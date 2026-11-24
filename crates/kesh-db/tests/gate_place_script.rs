@@ -4,8 +4,9 @@
 //! Le test lui-même vit dans `scripts/tests/gate-place.test.sh` : il éprouve le
 //! script avec un `docker`, un `flock`, un `/proc/meminfo` et une pause factices
 //! (`KESH_DOCKER`, `KESH_FLOCK`, `KESH_MEMINFO`, `KESH_SLEEP`) — jamais le vrai
-//! `docker` ni un serveur MariaDB — et ses verrous dans un dossier `mktemp -d`. Un seul
-//! cas emploie le vrai `flock`, sauté s'il manque.
+//! `docker` ni un serveur MariaDB — et ses verrous dans un dossier `mktemp -d`. Trois
+//! cas emploient le vrai `flock` (verrou tenu par la commande, par un processus laissé en
+//! arrière-plan, et deux appels concurrents), sautés s'il manque.
 //!
 //! Il loge ici, à côté des enveloppes de `check-dev-grants.test.sh` et de
 //! `gate-ci.test.sh`, dont il reprend la forme : les places sont des serveurs de dev

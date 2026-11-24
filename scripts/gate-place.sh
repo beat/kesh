@@ -13,8 +13,9 @@
 #      appel à la fois cherche une place ; les autres attendent derrière lui ;
 #   2. au guichet, tant qu'il n'a pas de place : plancher de mémoire disponible
 #      (`MemAvailable`), puis chaque place dans l'ordre de la liste — conteneur en
-#      marche et verrou de la place libre (`flock -n`). Sinon, une pause, et l'on
-#      recommence ;
+#      marche et verrou de la place libre (`flock -n`). Une place en redémarrage
+#      s'attend ; une place arrêtée, absente ou hors service (verrou impossible à
+#      ouvrir, port introuvable) est sautée. Sinon, une pause, et l'on recommence ;
 #   3. la place prise, le guichet se rend, et la commande REMPLACE le script
 #      (`exec`) en gardant le verrou de sa place : il tombe avec le dernier processus
 #      qui détient le descripteur — la commande et tout ce qu'elle lance en tâche de
@@ -27,8 +28,9 @@
 #
 # Injections de test : KESH_DOCKER, KESH_FLOCK, KESH_MEMINFO, KESH_SLEEP.
 #
-# Codes : 2 usage ou configuration refusée, 3 aucune place en marche, 75 attente
-# dépassée (`KESH_GATE_ATTENTE_MAX`) ; sinon, celui de la commande.
+# Codes : 2 usage ou configuration refusée, 3 aucune place en marche et utilisable
+# (ou docker injoignable), 75 attente dépassée (`KESH_GATE_ATTENTE_MAX`) ; sinon,
+# celui de la commande.
 
 set -uo pipefail
 
@@ -61,8 +63,8 @@ Exemples :
   KESH_GATE_PLACES="mariadb-a:3401 mariadb-b:3402" \
     scripts/gate-place.sh sh -c 'docker exec "$KESH_DB_CONTAINER" mariadb -e "select 1"'
 
-Codes : 2 usage, 3 aucune place en marche, 75 attente dépassée ; sinon celui de la
-commande. Méthode : docs/testing.md § « Places de gate et gates en parallèle ».
+Codes : 2 usage, 3 aucune place en marche et utilisable (ou docker injoignable),
+75 attente dépassée ; sinon celui de la commande. Méthode : docs/testing.md § « Places de gate et gates en parallèle ».
 AIDE
 }
 
@@ -108,8 +110,15 @@ for p in ${PLACES//,/ }; do
 done
 [ ${#CONTENEURS[@]} -gt 0 ] || refus "KESH_GATE_PLACES ne nomme aucune place" 2
 
-en_marche() {
-  [ -n "$("$DOCKER" ps --filter "name=^$1\$" --filter status=running --format '{{.Names}}' 2>/dev/null)" ]
+# États des conteneurs, relus à chaque tour : une ligne « nom état » par conteneur.
+# Docker injoignable (démon arrêté, socket interdit) se dit comme tel : ce n'est pas
+# « aucune place en marche ».
+lire_etats() {
+  ETATS=$("$DOCKER" ps -a --format '{{.Names}} {{.State}}' 2>/dev/null) \
+    || refus "docker injoignable (« $DOCKER ps » a échoué) : démon arrêté, ou socket interdit" 3
+}
+etat_de() {
+  awk -v n="$1" '$1 == n { print $2; trouve = 1; exit } END { if (!trouve) print "absent" }' <<<"$ETATS"
 }
 
 port_de() {
@@ -142,21 +151,47 @@ else
   "$FLOCK" "$GUICHET" || refus "verrou du guichet refusé" 2
 fi
 
+# Une place hors service — fichier de verrou impossible à ouvrir, port introuvable —
+# est écartée pour tout l'appel, dite une fois, et ne compte plus parmi les places
+# utilisables : sans quoi l'appel attendrait sans fin une place qu'il ne peut prendre.
+declare -A HORS_SERVICE=()
+hors_service() {
+  HORS_SERVICE[$1]=$2
+  echo "gate-place : place « $1 » écartée : $2" >&2
+}
+
 dit_attente=
 while :; do
   if mem_ok; then
+    lire_etats
     vivantes=0
+    redemarrent=
+    bilan=
     for i in "${!CONTENEURS[@]}"; do
       c=${CONTENEURS[$i]}
-      en_marche "$c" || continue
-      vivantes=$((vivantes + 1))
-      exec {PLACE}>>"$LOCK_DIR/kesh-gate-place-$c.lock" || continue
+      if [ -n "${HORS_SERVICE[$c]:-}" ]; then
+        bilan+=" $c (${HORS_SERVICE[$c]})"
+        continue
+      fi
+      etat=$(etat_de "$c")
+      case "$etat" in
+        running) ;;
+        restarting) redemarrent+=" $c"; bilan+=" $c (en redémarrage)"; continue ;;
+        *) bilan+=" $c ($etat)"; continue ;;
+      esac
+      verrou="$LOCK_DIR/kesh-gate-place-$c.lock"
+      if ! { exec {PLACE}>>"$verrou"; } 2>/dev/null; then
+        hors_service "$c" "fichier de verrou « $verrou » impossible à ouvrir (propriétaire, droits ?)"
+        bilan+=" $c (${HORS_SERVICE[$c]})"
+        continue
+      fi
       if "$FLOCK" -n "$PLACE"; then
         port=${PORTS[$i]}
         [ -n "$port" ] || port=$(port_de "$c") || port=
         if [ -z "$port" ]; then
-          echo "gate-place : port de « $c » introuvable (docker port) ; place sautée" >&2
           exec {PLACE}>&-
+          hors_service "$c" "port introuvable (docker port $c 3306/tcp)"
+          bilan+=" $c (${HORS_SERVICE[$c]})"
           continue
         fi
         exec {GUICHET}>&-
@@ -165,9 +200,15 @@ while :; do
         exec "$@"
       fi
       exec {PLACE}>&-
+      vivantes=$((vivantes + 1))
     done
-    [ "$vivantes" -gt 0 ] || refus "aucune place en marche parmi « $PLACES »" 3
-    raison="toutes les places sont prises"
+    if [ "$vivantes" -gt 0 ]; then
+      raison="toutes les places sont prises"
+    elif [ -n "$redemarrent" ]; then
+      raison="aucune place libre ; en redémarrage :$redemarrent"
+    else
+      refus "aucune place en marche et utilisable :$bilan" 3
+    fi
   else
     raison="moins de ${MEM_MIN_MIO} Mio de mémoire disponible"
   fi
