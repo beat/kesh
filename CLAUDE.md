@@ -153,6 +153,7 @@ Toute story qui ajoute ou modifie un **contrôle visible** (bouton, avis, dialog
   ```
   *Motif : sans plafond, oomd tue l'onglet entier, session de travail comprise.*
 - **Tout gate lourd prend aussi le verrou** `flock <kesh-gate-logs>/.gate.lock`.
+  Plusieurs serveurs MariaDB de dev (« places ») et leur file, `scripts/gate-place.sh` : `docs/testing.md` § *Places de gate et gates en parallèle*.
 - **Avant d'incriminer le gate en cours d'un OOM**, lire `scripts/mem-guard.sh --status` et `ps -eo pid,rss,args --sort=-rss | head` : la pression vient souvent d'une autre fenêtre.
 - **Ne pas activer `MemoryHigh`** sans refaire la mesure : il étrangle sans tuer.
 - **Réglages de parallélisme** : `[build] jobs = 4` et mold `--thread-count=4` (`.cargo/config.toml`, qui écrase celui de la station : toute modification de la station s'y répercute), `[profile.dev] debug = "line-tables-only"` (pour un débogage pas à pas : `CARGO_PROFILE_DEV_DEBUG=full`), vitest `maxWorkers: 4`, nextest `test-threads = 8` (borné par MariaDB, pas par la mémoire).
