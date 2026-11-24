@@ -706,28 +706,33 @@ Un gate complet occupe un serveur MariaDB pendant plus d'une heure. Deux gates s
 
 ### Ajouter une place
 
-Une place de plus est un service de dev de plus, **copie du service `mariadb`** : même image, même tmpfs, mêmes options de durabilité et **même montage `./scripts/mariadb-init`**, qui donne à `kesh` ses droits sur `kesh%` et `\_sqlx\_test%` et crée `kesh_e2e` à chaque démarrage. Seuls changent le nom du conteneur et le port. Un fichier local, non versionné, à côté de `docker-compose.dev.yml` — ici deux places, les places n° 2 et n° 3, que la recette d'une branche de PR emploie plus bas :
+Une place de plus est un service de dev de plus, **copie du service `mariadb`** : même image, même tmpfs, mêmes options de durabilité et **même montage `./scripts/mariadb-init`**, qui donne à `kesh` ses droits sur `kesh%` et `\_sqlx\_test%` et crée `kesh_e2e` à chaque démarrage. Seuls changent le nom du conteneur et le port. Un fichier local, non versionné, à côté de `docker-compose.dev.yml` — ici deux places, les places n° 2 et n° 3, que la recette d'une branche de PR emploie plus bas. Leurs noms et leurs ports ne ressemblent à aucun serveur de dev qu'on crée à la main (`kesh-mariadb-dev2`, 3307…) :
 
 ```yaml
 # docker-compose.places.yml — local ; `!override` remplace la liste des ports au lieu de l'allonger
 services:
   mariadb-2:
     extends: { file: docker-compose.dev.yml, service: mariadb }
-    container_name: kesh-mariadb-dev2
+    container_name: kesh-gate-place-2
     ports: !override
-      - "127.0.0.1:3307:3306"
+      - "127.0.0.1:3317:3306"
   mariadb-3:
     extends: { file: docker-compose.dev.yml, service: mariadb }
-    container_name: kesh-mariadb-dev3
+    container_name: kesh-gate-place-3
     ports: !override
-      - "127.0.0.1:3308:3306"
+      - "127.0.0.1:3318:3306"
 ```
 
 ```sh
 # depuis le DÉPÔT PRINCIPAL, jamais un worktree (le montage des droits est relatif) ;
-# projet à part : rien ne touche au conteneur kesh-mariadb-dev
-docker compose -p kesh-places -f docker-compose.places.yml up -d mariadb-2 mariadb-3
-for c in kesh-mariadb-dev2 kesh-mariadb-dev3; do
+# projet à part : rien ne touche au conteneur kesh-mariadb-dev.
+# Avant la première création : aucun conteneur de ces noms, aucun de ces ports.
+if docker ps -a --format '{{.Names}} {{.Ports}}' | grep -E 'kesh-gate-place-|:33(17|18)->'; then
+  echo "nom ou port déjà pris : en choisir d'autres" >&2
+else
+  docker compose -p kesh-places -f docker-compose.places.yml up -d mariadb-2 mariadb-3
+fi
+for c in kesh-gate-place-2 kesh-gate-place-3; do
   docker exec -e MYSQL_PWD=kesh_dev_root "$c" mariadb -uroot -e "SHOW GRANTS FOR 'kesh'@'%'"
 done
 ```
@@ -737,77 +742,98 @@ Les règles du conteneur principal valent pour chaque place : création depuis l
 ### La file — `scripts/gate-place.sh`
 
 ```sh
-KESH_GATE_PLACES="kesh-mariadb-dev:3306 kesh-mariadb-dev2:3307" \
+KESH_GATE_PLACES="kesh-gate-place-2:3317 kesh-gate-place-3:3318" \
   scripts/gate-place.sh <commande> [arguments…]
 ```
 
-Le script prend une place libre, attend s'il n'y en a pas, puis remplace son propre processus par la commande, avec `KESH_DB_CONTAINER`, `KESH_DB_PORT` et `KESH_GATE_PLACE` posés pour elle. Trois mécanismes, dans cet ordre :
+Le script prend une place libre, attend s'il n'y en a pas, puis remplace son propre processus par la commande, avec `KESH_DB_CONTAINER`, `KESH_DB_PORT` et `KESH_GATE_PLACE` (le rang de la place dans la liste) posés pour elle. Trois mécanismes, dans cet ordre :
 
 - **un guichet** — un verrou `flock` bloquant, commun à toutes les places : un seul appel à la fois cherche une place, les autres attendent derrière lui au lieu de se disputer la première qui se libère ;
 - **un plancher de mémoire** — aucune place ne se prend sous `KESH_GATE_MEM_MIN_MIO` de `MemAvailable` (6 Gio par défaut) ;
-- **un verrou par place** (`flock -n`), dans l'ordre de la liste. Une place dont le conteneur redémarre (`restarting`) s'attend ; une place arrêtée ou absente est sautée ; une place **hors service** — fichier de verrou impossible à ouvrir (un `/tmp` partagé où il appartient à un autre utilisateur), port introuvable — est écartée pour tout l'appel, et la raison dite une fois. S'il ne reste aucune place en marche et utilisable, le script s'arrête (code 3) en nommant l'état de chacune, au lieu d'attendre une place qui ne viendra pas ; un Docker injoignable (démon arrêté, socket interdit) donne le même code, avec son propre message.
+- **un verrou par place** (`flock -n`), dans l'ordre de la liste. Une place dont le conteneur redémarre (`restarting`) s'attend ; une place arrêtée ou absente est sautée ; une place **hors service** — fichier de verrou impossible à ouvrir (un `/tmp` partagé où il appartient à un autre utilisateur), port introuvable — est écartée pour tout l'appel, et la raison dite une fois. S'il ne reste aucune place en marche et utilisable, le script s'arrête (code 69) en nommant l'état de chacune, au lieu d'attendre une place qui ne viendra pas ; un Docker injoignable (démon arrêté, socket interdit) donne le même code, avec son propre message.
 
-**L'attente est polie** : une pause de `KESH_GATE_PAUSE` secondes entre deux essais, et sa raison dite **une fois**, non à chaque tour ; `KESH_GATE_ATTENTE_MAX` la borne (code 75). Le verrou de la place est un descripteur hérité par la commande : il tient **tant que vit le dernier processus qui l'a**, la commande et ce qu'elle lance en tâche de fond. Un backend d'E2E oublié garde donc sa place — c'est voulu, et c'est lui qu'il faut arrêter. Les verrous vivent dans `KESH_GATE_LOCK_DIR` (`$TMPDIR` ou `/tmp`) : tous les appels qui se partagent des places doivent nommer le même dossier. Détail et codes : `scripts/gate-place.sh --help` ; test : `scripts/tests/gate-place.test.sh`.
+**L'attente est polie** : une pause de `KESH_GATE_PAUSE` secondes entre deux essais, et sa raison dite **une fois**, non à chaque tour ; `KESH_GATE_ATTENTE_MAX` la borne (code 75). Une place en boucle de redémarrage s'attend donc sans fin si rien ne borne l'attente, et peut être prise pendant un bref passage en `running`. Le verrou de la place est un descripteur hérité par la commande : il tient **tant que vit le dernier processus qui l'a**, la commande et ce qu'elle lance en tâche de fond. Un backend d'E2E oublié garde donc sa place — c'est voulu, et c'est lui qu'il faut arrêter. Les verrous vivent dans `KESH_GATE_LOCK_DIR` (`$TMPDIR` ou `/tmp`) : tous les appels qui se partagent des places doivent nommer le même dossier.
 
-⚠️ **Le script ne connaît que ses verrous.** Un gate lancé à côté, sous le seul `flock <kesh-gate-logs>/.gate.lock` (`CLAUDE.md` § *Plafonds mémoire*), ne compte pas dans ses places, et inversement : sur une station, tous les gates à base passent par le même mécanisme, ou aucun.
+**Ses codes** sont pris à `sysexits.h` — 64 usage, 69 aucune place, 75 attente dépassée — pour ne pas se confondre avec ceux de la commande qu'il lance (`scripts/gate-ci.sh` rend 2 à 5 pour lui-même) ; ses messages commencent par `gate-place :`. Détail : `scripts/gate-place.sh --help` ; test : `scripts/tests/gate-place.test.sh`.
+
+⚠️ **Le script ne connaît que ses verrous**, et **il ne vérifie pas qu'un conteneur est bien une place** : il prend ce que `KESH_GATE_PLACES` lui nomme, serveur de dev d'un autre usage compris. Un gate lancé à côté, sous le seul `flock <kesh-gate-logs>/.gate.lock` (`CLAUDE.md` § *Plafonds mémoire*), ne compte pas dans ses places, et inversement : sur une station, tous les gates à base passent par le même mécanisme, ou aucun.
 
 ⚠️ **`CARGO_BUILD_JOBS` hérité de la session écrase le `jobs = 4` de `.cargo/config.toml`** (un réglage d'environnement l'emporte sur le fichier). Deux gates en parallèle à 24 compilations chacun ont épuisé la mémoire de la station : le poser explicitement dans la commande lancée.
 
 ### La recette d'une branche de PR
 
-Pour une branche prête à devenir une PR, la suite backend passe **une** fois, et non plus deux (nextest, puis `gate-ci.sh`), et l'E2E tourne pendant ce temps. La recette emploie les **deux places ajoutées** plus haut, `kesh-mariadb-dev2` (3307) et `kesh-mariadb-dev3` (3308), et **laisse la place n° 1 hors de la liste** : `kesh-mariadb-dev` est le serveur partagé de l'itération (nextest, backend de dev, bases `kesh_<clé>` des worktrees, `docs/agents-orchestration.md` § 4), et la remise à zéro qui précède un gate complet (`CLAUDE.md`, § *Un gate laisse la base piégée*) le redémarre, ce qui effacerait les bases d'un gate en cours. Sur une station où personne d'autre n'y travaille, une seule place ajoutée suffit : `KESH_GATE_PLACES="kesh-mariadb-dev:3306 kesh-mariadb-dev2:3307"`.
+Pour une branche prête à devenir une PR, la suite backend passe **une** fois, et non plus deux (nextest, puis `gate-ci.sh`), et l'E2E tourne pendant ce temps. La recette emploie les **deux places ajoutées** plus haut, et **laisse la place n° 1 hors de la liste** : `kesh-mariadb-dev` est le serveur partagé de l'itération (nextest, backend de dev, bases `kesh_<clé>` des worktrees, `docs/agents-orchestration.md` § 4), et la remise à zéro qui précède un gate complet (`CLAUDE.md`, § *Un gate laisse la base piégée*) le redémarre, ce qui effacerait les bases d'un gate en cours. Sur une station où personne d'autre n'y travaille, une seule place ajoutée suffit : `KESH_GATE_PLACES="kesh-mariadb-dev:3306 kesh-gate-place-2:3317"`.
 
-1. **Pré-vol, sans place** (il n'ouvre aucune base) : `cargo fmt --all -- --check` puis `cargo clippy --workspace --all-targets -- -D warnings`, sous `scripts/mem-guard.sh`. Rouge : on s'arrête là.
-2. **Puis, en parallèle, chacun sur sa place** : `scripts/gate-ci.sh` sur l'une, l'**E2E complet** (`npm run test:e2e`, montage de § *Prérequis Playwright local*) sur l'autre.
+1. **Pré-vol, sans place** (rien n'y ouvre de base) : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, puis les quatre gates frontend de `CLAUDE.md` (`npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build`). Rouge : on s'arrête là.
+2. **Puis, en parallèle, chacun sur sa place** : `scripts/gate-ci.sh` sur l'une, l'**E2E complet** sur l'autre.
 3. **Pas de nextest séparé** : `gate-ci.sh` exécute toute la suite backend comme la CI (`cargo test --workspace -j1 -- --test-threads=1`), ce qui couvre ce que nextest couvrirait, et attrape en plus ce qu'il ne voit pas (l'état d'un processus partagé par les tests d'un binaire). Nextest reste le gate d'itération d'une story.
 
+Tout passe par `scripts/mem-guard.sh`, comme l'exige `CLAUDE.md` — `gate-ci.sh` s'y relance de lui-même. Là où `mem-guard` ne peut pas servir (bus refusé, ci-dessous), `MG=` le retire partout d'un coup, et la recette tourne **sans plafond** : c'est une dérogation, et le plancher de mémoire et le nombre de places restent alors les seules bornes.
+
 ```sh
-scripts/mem-guard.sh sh -c 'cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings' && {
-  export KESH_GATE_PLACES="kesh-mariadb-dev2:3307 kesh-mariadb-dev3:3308"
-  scripts/gate-place.sh bash /chemin/vers/gate-ci-place.sh > gate-ci.console 2>&1 &   # ci-dessous
-  scripts/gate-place.sh bash /chemin/vers/e2e-place.sh > e2e.console 2>&1 &           # ci-dessous
-  wait
+MG=${MG-scripts/mem-guard.sh}                 # MG= : sans plafond, là où mem-guard échoue
+[ -n "$MG" ] || export KESH_NO_MEMGUARD=1     # pour que gate-ci.sh ne s'y relance pas
+export KESH_GATE_PLACES="kesh-gate-place-2:3317 kesh-gate-place-3:3318"
+$MG sh -c 'cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings' &&
+$MG sh -c 'cd frontend && npm run check && npm run lint-i18n-ownership && npm run test:unit && npm run build' && {
+  scripts/gate-place.sh bash /chemin/vers/gate-ci-place.sh > gate-ci.console 2>&1 & P_CI=$!
+  scripts/gate-place.sh $MG bash /chemin/vers/e2e-place.sh > e2e.console 2>&1 & P_E2E=$!
+  wait "$P_CI"; echo "gate-ci : code $?"
+  wait "$P_E2E"; echo "E2E : code $? (non nul tant qu'il reste des échecs attendus)"
 }
 ```
 
-Les deux fragments se lancent **depuis la racine du worktree de la branche**, et se gardent hors du dépôt (comme `docker-compose.places.yml`) : le `git archive` de `gate-ci-place.sh` ne doit pas les emporter, ni `gate-ci.sh` les juger.
+Les deux fragments se lancent **depuis la racine du worktree de la branche**, et se gardent hors du dépôt (comme `docker-compose.places.yml`) : le `git archive` de `gate-ci-place.sh` ne doit pas les emporter, ni `gate-ci.sh` les juger. Chaque `wait` rend le code de son gate ; celui de l'E2E reste non nul tant que la suite a des échecs attendus, et se juge donc au journal, fichier par fichier (§ *Les échecs attendus*).
 
-**Le second appel n'attend pas le premier**, et cela se vérifie : le guichet n'est tenu que le temps de chercher une place — quelques millisecondes —, rendu **avant** le lancement de la commande ; le premier appel tient alors `kesh-mariadb-dev2`, le second prend `kesh-mariadb-dev3` (cas « deux appels concurrents » de `scripts/tests/gate-place.test.sh`, au vrai `flock`). Rien d'autre ne les sérialise : `gate-ci-place.sh` compile dans sa cible persistante et l'E2E dans celle du worktree — deux cibles, donc deux verrous de compilation de cargo —, et l'E2E n'est pas lancé sous `mem-guard`, dont l'outil global ne laisse tourner que deux exécutions à la fois. Seul le plancher de mémoire peut retenir le second appel, s'il n'y a plus `KESH_GATE_MEM_MIN_MIO` de disponible au moment où il arrive.
+**Le second appel n'attend pas le premier**, et cela se vérifie : le guichet n'est tenu que le temps de chercher une place — quelques millisecondes —, rendu **avant** le lancement de la commande ; le premier appel tient alors une place, le second prend l'autre (cas « deux appels concurrents » de `scripts/tests/gate-place.test.sh`, au vrai `flock`). `gate-ci-place.sh` compile dans sa cible persistante et l'E2E dans celle du worktree — deux cibles, donc deux verrous de compilation de cargo. Seuls peuvent retenir le second appel : le plancher de mémoire, s'il n'y a plus `KESH_GATE_MEM_MIN_MIO` de disponible au moment où il arrive, et l'outil global `mem-guard`, qui ne laisse tourner que deux exécutions à la fois sur la station — les deux gates de la recette, s'il n'y en a pas d'autre.
 
-L'E2E d'une place ne diffère du montage de § *Prérequis Playwright local* que par sa base (`kesh_e2e_<clé>`, recréée vide sur `$KESH_DB_CONTAINER` par `kesh`, à qui `kesh%` suffit, migrée et seedée comme au § 4 de `docs/agents-orchestration.md`), son `DATABASE_URL` (`127.0.0.1:$KESH_DB_PORT`), ses dossiers et un `KESH_PORT` à lui, autre que 3000 si un autre E2E tourne :
+L'E2E d'une place suit le montage de § *Prérequis Playwright local*, avec ce qui lui est propre :
+
+- **sa base**, `kesh_e2e_place<rang>`, recréée vide sur `$KESH_DB_CONTAINER` par `kesh`, à qui `kesh%` suffit. Ni `sqlx-cli` ni seed : le backend applique les migrations à son démarrage, et `/_test/seed`, qu'appelle la suite, vide la base avant de la peupler ;
+- **ses ports et son dossier**, dérivés du rang de la place (`KESH_GATE_PLACE`, ou le premier argument) : backend sur 3100 + rang, serveur de prestataire simulé sur 3200 + rang, `/tmp/kesh-e2e-place<rang>`. Le rang n'est unique que si tous les appels partagent la même liste de places : le fragment **refuse de démarrer** si un backend répond déjà sur son port, et vérifie, après `/health`, que c'est **son** backend qui vit (`kill -0`) — sans quoi Playwright jugerait celui d'une autre exécution ;
+- **le serveur de prestataire simulé** (§ *Le serveur de prestataire simulé*) : sans lui, le test 3 de `paypal-download.spec.ts` est ignoré ;
+- **la locale** : `LC_ALL` ou `LC_CTYPE` hérités de la session priment sur `LANG=fr_CH.UTF-8` ; le fragment les retire.
 
 ```sh
 #!/usr/bin/env bash
-# e2e-place.sh — lancé par gate-place.sh depuis la racine du worktree :
-# KESH_DB_CONTAINER et KESH_DB_PORT sont posés.
+# e2e-place.sh [rang] — lancé par gate-place.sh depuis la racine du worktree :
+# KESH_DB_CONTAINER, KESH_DB_PORT et KESH_GATE_PLACE sont posés.
 set -eu
-CLE=pr; BASE=kesh_e2e_$CLE; PORT_API=${KESH_E2E_PORT:-3100}; D=/tmp/kesh-e2e-$CLE
-export DATABASE_URL="mysql://kesh:kesh_dev@127.0.0.1:$KESH_DB_PORT/$BASE"
+R=${1:-$KESH_GATE_PLACE}
+BASE=kesh_e2e_place$R; D=/tmp/kesh-e2e-place$R
+PORT_API=$((3100 + R)); PORT_MOCK=$((3200 + R)); URL=http://127.0.0.1:$PORT_API
+curl -sf "$URL/health" > /dev/null && { echo "port $PORT_API déjà pris : un backend y répond" >&2; exit 1; }
 docker exec -e MYSQL_PWD=kesh_dev "$KESH_DB_CONTAINER" mariadb -ukesh \
   -e "DROP DATABASE IF EXISTS $BASE; CREATE DATABASE $BASE"
-sqlx migrate run --source crates/kesh-db/migrations
-docker exec -i -e MYSQL_PWD=kesh_dev "$KESH_DB_CONTAINER" mariadb -ukesh "$BASE" < scripts/seed-dev-db.sql
 rm -rf "$D"; mkdir -p "$D/inbox" "$D/documents" "$D/backup"
 (cd frontend && npm run build)
 CARGO_BUILD_JOBS=4 cargo build -p kesh-api
-KESH_TEST_MODE=true KESH_HOST=127.0.0.1 KESH_COOKIE_SECURE=false \
+DATABASE_URL="mysql://kesh:kesh_dev@127.0.0.1:$KESH_DB_PORT/$BASE" \
+  KESH_TEST_MODE=true KESH_HOST=127.0.0.1 KESH_COOKIE_SECURE=false \
   KESH_PORT=$PORT_API KESH_STATIC_DIR="$PWD/frontend/build" \
   KESH_INBOX_DIR=$D/inbox KESH_DOCUMENTS_DIR=$D/documents KESH_ADMIN_BACKUP_DIR=$D/backup \
   KESH_ADMIN_USERNAME=admin KESH_ADMIN_PASSWORD=e2e-admin-password-12chars \
   KESH_SMTP_HOST=smtp.invalid KESH_SMTP_USER=e2e \
   KESH_SMTP_PASSWORD=e2e KESH_SMTP_FROM=kesh@example.invalid \
   KESH_JWT_SECRET="dev-secret-at-least-32-bytes-long-for-testing" \
+  KESH_PAYPAL_1_ACCOUNT='PayPal API E2E' \
+  KESH_PAYPAL_1_CLIENT_ID=e2e-client-fictif KESH_PAYPAL_1_SECRET=e2e-secret-fictif \
+  KESH_PAYPAL_BASE_URL=http://127.0.0.1:$PORT_MOCK \
   "${CARGO_TARGET_DIR:-target}/debug/kesh-api" > e2e-backend.log 2>&1 &
 API=$!; trap 'kill "$API" 2>/dev/null' EXIT        # le backend tient la place : l'arrêter
-for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT_API/health" > /dev/null && break; sleep 1; done
-curl -sf "http://127.0.0.1:$PORT_API/health" > /dev/null || { echo "backend muet : e2e-backend.log" >&2; exit 1; }
+for _ in $(seq 1 60); do curl -sf "$URL/health" > /dev/null && break; sleep 1; done
+kill -0 "$API" 2>/dev/null && curl -sf "$URL/health" > /dev/null \
+  || { echo "backend mort ou muet : e2e-backend.log" >&2; exit 1; }
 cd frontend
+unset LC_ALL LC_CTYPE
 LANG=fr_CH.UTF-8 KESH_TEST_MODE=true PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 \
-  KESH_BACKEND_URL="http://127.0.0.1:$PORT_API" KESH_INBOX_DIR=$D/inbox KESH_DOCUMENTS_DIR=$D/documents \
-  npm run test:e2e
+  KESH_BACKEND_URL="$URL" KESH_INBOX_DIR=$D/inbox KESH_DOCUMENTS_DIR=$D/documents \
+  KESH_E2E_PROVIDER_MOCK_PORT=$PORT_MOCK npm run test:e2e
 ```
 
 Le backend, lancé en tâche de fond, hérite du verrou de la place : le `trap` l'arrête à la fin du fragment, sans quoi la place resterait prise (§ *La file*). Le rouge de l'E2E se juge contre § *Les échecs attendus*, comme ailleurs.
+
+⚠️ **Le `.env` du dépôt principal atteint ce backend.** `kesh-api` lit `.env` en remontant les dossiers parents (`dotenvy::dotenv()`), et un worktree de `.claude/worktrees/` est sous le dépôt principal. Les variables que le fragment pose l'emportent (`dotenvy` n'écrase pas l'environnement) ; une variable du `.env` qu'il ne pose pas, elle, passe. `gate-ci.sh` refuse ce cas ; le fragment ne le fait pas : relire le `.env` du dépôt principal avant de s'y fier.
 
 ### `gate-ci.sh` sur une place : deux enveloppes, une cible persistante, `tar -x -m`
 
@@ -841,29 +867,35 @@ CARGO_TARGET_DIR="$HOME/.cache/kesh-target-gate-ci" KESH_DOCKER="$ENV/docker" KE
 - **La cible persistante** : `gate-ci.sh` transmet `CARGO_TARGET_DIR` à `cargo` (c'est l'une des variables de sa liste fermée). Une cible partagée d'une branche de PR à l'autre garde les dépendances compilées ; une cible neuve, c'est la compilation complète du workspace, à `-j1` sans l'enveloppe.
 - **Une copie `git archive`, pas le worktree** : `gate-ci.sh` refuse un `.env` atteignable, la copie juge exactement le commit, et le worktree reste libre pour le build de l'E2E qui tourne à côté.
 - **`tar -x -m`, et pas `tar -x`** : `git archive` date chaque fichier de l'heure du **commit**. Dans une cible persistante, les artefacts des crates de Kesh, construits pour la branche précédente, sont **plus récents** que ces sources : cargo, qui compare les dates, les reprend tels quels et teste le code d'une **autre** branche — sans rien signaler. `-m` date les fichiers de l'extraction, et les crates de Kesh se recompilent.
-- **`mem-guard`** : `gate-ci.sh` se relance sous `scripts/mem-guard.sh`, dont le comportement sans le bus systemd de l'utilisateur (un agent, une session distante) dépend de ce qu'il trouve :
-  - **l'outil global `mem-guard`**, s'il est dans le `PATH` : le script lui délègue tout (`exec mem-guard`), et c'est lui qui décide ; il **peut échouer** sans le bus — `mem-guard --help` sur la station ;
-  - **sinon, le repli local** du script : sans `systemd-run` ou sans le bus, il **avertit** (« systemd utilisateur indisponible — exécution SANS plafond mémoire ») **puis lance la commande sans plafond** ; il n'échoue pas.
+- **`mem-guard`** : `gate-ci.sh` se relance sous `scripts/mem-guard.sh`, dont le comportement dépend de ce qu'il trouve :
+  - **l'outil global `mem-guard`**, s'il est dans le `PATH` : le script lui délègue tout (`exec mem-guard`), et c'est lui qui décide — **non vérifié** sans le bus systemd de l'utilisateur, sur une station qui ne l'a pas ;
+  - **sinon, le repli local**, selon le bus :
+    - **pas de `systemd-run`, ou pas de socket** `$XDG_RUNTIME_DIR/systemd/private` (CI, conteneur) : il avertit (« systemd utilisateur indisponible — exécution SANS plafond mémoire ») puis lance la commande sans plafond ;
+    - **socket présent, mais le bus refuse la connexion** (une session distante, un agent) : le script ne le voit pas, lance `systemd-run`, qui **échoue avec le code 1 avant tout test** — constaté sur la `pr/38` le 23 novembre 2026 (« Failed to connect to user scope bus via local transport: Connection refused », `gate-ci rc=1`). Sous `gate-place.sh`, ce code est celui de la commande : rien ne le distingue d'un rouge, sinon la console.
 
-  Dans les deux cas, `KESH_NO_MEMGUARD=1` fait sauter la relance, **et le plafond mémoire ne s'applique plus** — d'où le plancher et le nombre de places, seules bornes qui restent. Un avertissement du repli local passé inaperçu dans une console redirigée a le même effet, en silence.
+  La parade, là où le bus est refusé : `KESH_NO_MEMGUARD=1`, qui fait sauter la relance — **et le plafond mémoire ne s'applique plus**, d'où le plancher et le nombre de places, seules bornes qui restent (c'est le `MG=` de la recette). Un avertissement du repli local passé inaperçu dans une console redirigée a le même effet, en silence.
 
 ### Ce qui a été mesuré, et les limites
 
-Mesuré du 23 au 24 novembre 2026 sur trois branches de PR, station de 30 Gio, cible de `gate-ci` chaude, deux places :
+Mesuré du 23 au 24 novembre 2026 sur trois branches de PR, station de 30 Gio, cible de `gate-ci` chaude, deux places, **avant** que les gates frontend n'entrent dans la recette :
 
 | Étape | Durée |
 |---|---|
 | pré-vol (fmt, clippy) | 121 à 135 s |
+| gates frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`) | non mesurés dans cette recette ; environ 7 min sur la `pr/38` |
 | `gate-ci.sh` | 82 à 90 min, dont la pré-construction 6 à 11 min et l'exécution `-j1` 76 à 79 min |
 | E2E complet | 52 à 55 min (frontend ≈ 1 min, `cargo build -p kesh-api` 1,5 à 2,5 min, Playwright 49 à 51 min) |
 | attente d'une place | 0 à 16 min, **en plus** du total ci-dessous |
-| **une branche entière** | **84 à 92 min** hors attente d'une place (pré-vol compris), contre **environ 3 h**, mesurées une seule fois, gates en série (nextest, `gate-ci.sh` puis l'E2E) : la branche `pr/38`, le 23 novembre 2026, de 18 h 45 à 21 h 45 environ |
+| **une branche entière** | **84 à 92 min** mesurées hors attente et hors gates frontend ; environ **91 à 99 min** avec eux, estimées |
 
-Le gain vient de deux choses, qu'on ne confondra pas : le nextest supprimé (redondant avec `gate-ci.sh`), et le parallélisme — la durée d'une branche est celle de son étape la plus longue, `gate-ci.sh`.
+**Le point de comparaison, mesuré une seule fois** : la branche `pr/38`, le 23 novembre 2026, gates en série, de 18 h 45 (`fmt`) à 22 h 02 (fin de l'E2E), soit **3 h 17**. Ce temps contient, dans l'ordre : fmt, clippy et nextest (≈ 23 min, dont nextest ≈ 21 min, compilation comprise), les gates frontend (≈ 7 min), un premier `gate-ci.sh` tombé sur le bus de `mem-guard` puis relancé avec `KESH_NO_MEMGUARD=1` (**≈ 13 min perdues**, de 19 h 15 à 19 h 28), un `gate-ci.sh` à **cible froide** (102 min, de 19 h 28 à 21 h 10) et l'E2E (51 min).
+
+Le gain ne se lit donc pas « 3 h 17 contre 1 h 30 ». Sans l'incident et à cible chaude (≈ 86 min au lieu de 102), la même série aurait pris **environ 2 h 45** (estimé, non mesuré). L'écart qui reste, **environ 1 h 10**, vient de deux choses : l'E2E qui tourne pendant `gate-ci.sh` au lieu de le suivre (≈ 51 min), et le nextest supprimé, redondant avec `gate-ci.sh` (≈ 21 min). La durée d'une branche est celle de son étape la plus longue, `gate-ci.sh`, plus le pré-vol.
 
 ⚠️ **Ce que ces mesures n'établissent pas** :
 
 - **La mémoire et le swap pleins en fin de run.** Sur la station de 30 Gio, avec deux places occupées, la mémoire et le swap ont été vus pleins en fin d'exécution. Le plancher se lit **au départ** : il ne borne rien de ce qui grossit ensuite — tmpfs des places, binaires de test, navigateurs de Playwright. Sur cette station, il a dû être relevé de 6 à 8 Gio après un OOM du noyau (`KESH_GATE_MEM_MIN_MIO=8192`).
+- **Ces runs tournaient sans plafond** (`gate-ci.sh` sous `KESH_NO_MEMGUARD=1`, bus refusé ; l'E2E hors de `mem-guard`) : l'E2E sous `mem-guard`, tel que la recette le lance, n'a pas été mesuré. Il construit le frontend et `kesh-api`, puis fait tourner le backend et les navigateurs : un code 137 se lit comme une mort par le plafond, que `KESH_MEM_MAX` relève.
 - **Pas plus de deux gates lourds à la fois** sur une station de cette taille, quel que soit le nombre de places : une place en plus multiplie les serveurs, non la mémoire. Une troisième place sert de réserve, non de troisième voie.
 - **Trois branches, deux places** : un échantillon, non une loi. Une cible froide, une autre station ou une suite qui a grandi changent tous ces chiffres ; ils se remesurent avant d'être cités.
 - **Les échecs attendus de l'E2E** (§ *Les échecs attendus*) sont les mêmes sur une place que sur le serveur principal : un rouge s'y juge fichier par fichier, comme ailleurs.

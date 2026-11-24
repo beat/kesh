@@ -19,8 +19,8 @@
 # Trois cas emploient le vrai `flock` (util-linux), pour éprouver la sémantique réelle :
 # le verrou tenu par la commande, puis par un processus qu'elle laisse en arrière-plan,
 # et deux appels concurrents qui passent le guichet et prennent chacun sa place. Ils
-# sont sautés, en le disant, sans `flock`. Leurs synchronisations se font par fichier,
-# non par durée.
+# sont sautés, en le disant, sans `flock`. Leurs synchronisations et leurs assertions
+# se font par fichier, jamais par durée.
 #
 # Lançable seul : `bash scripts/tests/gate-place.test.sh`.
 
@@ -143,11 +143,11 @@ lance -- --help
 
 nouveau_cas "sans commande"
 lance --
-attendu 2 - "refus, code 2"
+attendu 64 - "refus, code 64"
 
 nouveau_cas "option inconnue"
 lance -- --vite true
-attendu 2 - "refus, code 2"
+attendu 64 - "refus, code 64"
 
 nouveau_cas "défaut : le service du dépôt"
 lance -- sh -c "$MONTRE"
@@ -175,22 +175,26 @@ grep -q 'kesh-gate-place-dev-a.lock' "$ETAT/journal" \
 nouveau_cas "aucune place en marche"
 : > "$ETAT/en-marche"
 lance KESH_GATE_PLACES="dev-a:3401 dev-b:3402" -- true
-attendu 3 - "refus, code 3"
+attendu 69 - "refus, code 69"
 
 nouveau_cas "port introuvable : place sautée"
 printf 'dev-a\ndev-b\n' > "$ETAT/en-marche"
 lance KESH_GATE_PLACES="dev-a dev-b:3402" -- sh -c "$MONTRE"
 attendu 0 "C=dev-b P=3402 R=2" "dev-a sans port, dev-b prise"
+lance KESH_GATE_PLACES="dev-a dev-b:3402" -- sh -c 'ls -l /proc/$$/fd'
+grep -q 'kesh-gate-place-dev-a.lock' <<<"$SORTIE" \
+  && fail "la commande hérite du verrou de dev-a, place écartée : « $SORTIE »" \
+  || ok "le verrou de dev-a est rendu avant de passer à dev-b"
 
 nouveau_cas "configuration refusée"
 for mauvais in "dev-a:34x" "-dev:3306" "a;b:3306"; do
   lance KESH_GATE_PLACES="$mauvais" -- true
-  attendu 2 - "« $mauvais » refusé"
+  attendu 64 - "« $mauvais » refusé"
 done
 lance KESH_GATE_PAUSE=abc -- true
-attendu 2 - "KESH_GATE_PAUSE non entier refusé"
+attendu 64 - "KESH_GATE_PAUSE non entier refusé"
 lance KESH_GATE_LOCK_DIR="$ETAT/absent" -- true
-attendu 2 - "dossier de verrous absent refusé"
+attendu 64 - "dossier de verrous absent refusé"
 
 nouveau_cas "toutes prises, puis libérées : attente polie"
 printf 'dev-a\ndev-b\n' > "$ETAT/en-marche"
@@ -222,6 +226,12 @@ nouveau_cas "code de la commande rendu"
 lance -- sh -c 'exit 7'
 attendu 7 "" "code 7"
 
+nouveau_cas "la commande remplace le script (exec)"
+lance -- sh -c 'tr "\\0" " " < /proc/$PPID/cmdline'
+grep -qF 'gate-place.sh' <<<"$SORTIE" \
+  && fail "le script reste le parent de la commande : « $SORTIE »" \
+  || ok "aucun gate-place.sh au-dessus de la commande"
+
 nouveau_cas "la commande tient le verrou de sa place, pas le guichet"
 lance -- sh -c 'ls -l /proc/$$/fd'
 if grep -q 'kesh-gate-place-kesh-mariadb-dev.lock' <<<"$SORTIE" && ! grep -q 'guichet' <<<"$SORTIE"; then
@@ -243,7 +253,7 @@ grep -q -- '-n .*kesh-gate-guichet' "$ETAT/journal" \
 nouveau_cas "guichet refusé : aucune place demandée"
 : > "$ETAT/guichet-refuse"
 lance -- sh -c "$MONTRE"
-attendu 2 "" "refus, code 2, commande non lancée"
+attendu 69 "" "refus, code 69, commande non lancée"
 grep -q 'kesh-gate-place-' "$ETAT/journal" && fail "une place a été demandée sans le guichet" \
   || ok "aucune place demandée"
 lance KESH_GATE_ATTENTE_MAX=5 -- sh -c "$MONTRE"
@@ -254,7 +264,7 @@ grep -q -- '-w 5 ' "$ETAT/journal" && ok "le guichet s'attend au plus 5 s (-w 5)
 nouveau_cas "docker injoignable"
 : > "$ETAT/docker-en-panne"
 lance -- true
-attendu 3 - "code 3"
+attendu 69 - "code 69"
 grep -q 'docker injoignable' <<<"$ERREUR" && ok "le message dit docker injoignable" \
   || fail "erreur : « $ERREUR »"
 
@@ -270,7 +280,7 @@ nouveau_cas "place arrêtée : son état est dit"
 : > "$ETAT/en-marche"
 echo "dev-a exited" > "$ETAT/etats"
 lance KESH_GATE_PLACES="dev-a:3401 dev-b:3402" -- true
-attendu 3 - "code 3"
+attendu 69 - "code 69"
 grep -q 'dev-a (exited) dev-b (absent)' <<<"$ERREUR" && ok "états dits : exited, absent" \
   || fail "erreur : « $ERREUR »"
 
@@ -280,14 +290,14 @@ mkdir "$ETAT/verrous/kesh-gate-place-dev-a.lock"   # un dossier : `>>` échoue
 lance KESH_GATE_PLACES="dev-a:3401 dev-b:3402" -- sh -c "$MONTRE"
 attendu 0 "C=dev-b P=3402 R=2" "dev-a écartée, dev-b prise"
 lance KESH_GATE_PLACES="dev-a:3401" -- true
-attendu 3 - "seule place inouvrable : code 3, sans attente"
+attendu 69 - "seule place inouvrable : code 69, sans attente"
 [ "$(grep -c 'impossible à ouvrir' <<<"$ERREUR")" = 2 ] \
   && ok "dit une fois, et repris au refus" || fail "erreur : « $ERREUR »"
 [ -f "$ETAT/pauses" ] && fail "pause faite pour une place inouvrable" || ok "aucune pause"
 
 nouveau_cas "port introuvable : dit une fois, place non comptée"
 lance KESH_GATE_PLACES="kesh-mariadb-dev" -- true
-attendu 3 - "seule place sans port : code 3, sans attente"
+attendu 69 - "seule place sans port : code 69, sans attente"
 [ "$(grep -c 'place « kesh-mariadb-dev » écartée' <<<"$ERREUR")" = 1 ] \
   && ok "message d'éviction dit une fois" || fail "erreur : « $ERREUR »"
 [ -f "$ETAT/pauses" ] && fail "pause faite pour une place sans port" || ok "aucune pause"
@@ -339,7 +349,7 @@ else
   echo "    – sauté : flock absent"
 fi
 
-nouveau_cas "vrai flock : deux appels concurrents, chacun sa place, sans s'attendre"
+nouveau_cas "vrai flock : deux appels concurrents, chacun sa place, en même temps"
 if command -v flock >/dev/null 2>&1; then
   printf 'dev-a\ndev-b\n' > "$ETAT/en-marche"
   KESH_GATE_PLACES="dev-a:3401 dev-b:3402"
@@ -350,8 +360,6 @@ if command -v flock >/dev/null 2>&1; then
     places=$(cat "$ETAT/tenue-1.r" "$ETAT/tenue-2.r" | sort | tr '\n' ' ')
     [ "$places" = "R=1 R=2 " ] && ok "les deux tiennent chacun sa place, en même temps" \
       || fail "places : « $places »"
-    grep -qE "après [01] s d'attente" "$ETAT/un.log" && grep -qE "après [01] s d'attente" "$ETAT/deux.log" \
-      && ok "aucun n'a attendu l'autre" || fail "journaux : $(cat "$ETAT/un.log" "$ETAT/deux.log")"
     lance KESH_FLOCK=flock KESH_SLEEP=sleep KESH_GATE_PAUSE=1 KESH_GATE_ATTENTE_MAX=1 \
       KESH_GATE_PLACES="dev-a:3401 dev-b:3402" -- true
     attendu 75 - "un troisième appel attend, puis renonce"

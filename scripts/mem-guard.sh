@@ -23,8 +23,12 @@
 #
 # REPLI : sans l'outil global (autre machine), le script pose lui-même un
 # plafond, sans limite de simultanéité ; sans systemd utilisateur (CI,
-# conteneur), il exécute la commande telle quelle. Il n'échoue jamais pour la
-# seule raison qu'il ne peut pas poser de plafond.
+# conteneur : pas de `systemd-run`, ou pas de socket `systemd/private`), il
+# exécute la commande telle quelle, sans plafond. ⚠️ Il ne vérifie pas que le bus
+# RÉPOND : si le socket existe mais refuse la connexion (session distante,
+# agent), `systemd-run` échoue, code 1, avant la commande (constaté le
+# 2026-11-23, « Failed to connect to user scope bus ») — ne pas passer par lui ;
+# `scripts/gate-ci.sh` le permet par KESH_NO_MEMGUARD=1.
 #
 # ⚠️ `MemoryHigh` reste désactivé (infinity) : mesuré nuisible le 2026-08-11,
 # cf. CLAUDE.md § « `MemoryHigh` est un piège ».

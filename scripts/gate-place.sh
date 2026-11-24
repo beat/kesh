@@ -28,9 +28,17 @@
 #
 # Injections de test : KESH_DOCKER, KESH_FLOCK, KESH_MEMINFO, KESH_SLEEP.
 #
-# Codes : 2 usage ou configuration refusée, 3 aucune place en marche et utilisable
-# (ou docker injoignable), 75 attente dépassée (`KESH_GATE_ATTENTE_MAX`) ; sinon,
-# celui de la commande.
+# Codes, pris à `sysexits.h` pour ne pas se confondre avec ceux des commandes
+# lancées (`scripts/gate-ci.sh` rend 2, 3, 4, 5 pour lui-même) : 64 usage ou
+# configuration refusée, 69 aucune place en marche et utilisable (ou docker
+# injoignable, ou guichet refusé), 75 attente dépassée (`KESH_GATE_ATTENTE_MAX`) ;
+# sinon, celui de la commande.
+#
+# Ce que le script ne vérifie pas : qu'un conteneur de la liste est bien une place
+# (un serveur de dev voué aux gates) — il prend ce qu'on lui nomme ; et qu'une place
+# en boucle de redémarrage finira par démarrer — il l'attend, sans fin si
+# `KESH_GATE_ATTENTE_MAX` vaut 0, et peut la prendre pendant un bref passage en
+# `running`.
 
 set -uo pipefail
 
@@ -56,15 +64,19 @@ Variables :
                            Défaut : 6144 (6 Gio) ; 0 désactive le plancher.
   KESH_GATE_PAUSE          secondes entre deux essais. Défaut : 10.
   KESH_GATE_ATTENTE_MAX    attente maximale en secondes, guichet compris ;
-                           0 = sans limite (défaut). Dépassée : code 75.
+                           0 = sans limite (défaut). Dépassée : code 75. Une
+                           place en boucle de redémarrage s'attend jusque-là.
+
+Le script ne vérifie pas qu'un conteneur nommé est bien une place : il prend ce
+qu'on lui nomme.
 
 Exemples :
   scripts/gate-place.sh scripts/test-fast.sh
   KESH_GATE_PLACES="mariadb-a:3401 mariadb-b:3402" \
     scripts/gate-place.sh sh -c 'docker exec "$KESH_DB_CONTAINER" mariadb -e "select 1"'
 
-Codes : 2 usage, 3 aucune place en marche et utilisable (ou docker injoignable),
-75 attente dépassée ; sinon celui de la commande. Méthode : docs/testing.md § « Places de gate et gates en parallèle ».
+Codes : 64 usage, 69 aucune place en marche et utilisable (ou docker injoignable,
+ou guichet refusé), 75 attente dépassée ; sinon celui de la commande. Méthode : docs/testing.md § « Places de gate et gates en parallèle ».
 AIDE
 }
 
@@ -76,9 +88,9 @@ refus() {
 case "${1:-}" in
   -h|--help) aide; exit 0 ;;
   --) shift ;;
-  -*) refus "option inconnue « $1 » (--help)" 2 ;;
+  -*) refus "option inconnue « $1 » (--help)" 64 ;;
 esac
-[ $# -gt 0 ] || { aide >&2; exit 2; }
+[ $# -gt 0 ] || { aide >&2; exit 64; }
 
 DOCKER=${KESH_DOCKER:-docker}
 FLOCK=${KESH_FLOCK:-flock}
@@ -92,9 +104,9 @@ PAUSE=${KESH_GATE_PAUSE:-10}
 ATTENTE_MAX=${KESH_GATE_ATTENTE_MAX:-0}
 
 for v in MEM_MIN_MIO PAUSE ATTENTE_MAX; do
-  [[ "${!v}" =~ ^[0-9]+$ ]] || refus "KESH_GATE_${v} « ${!v} » : un entier positif est attendu" 2
+  [[ "${!v}" =~ ^[0-9]+$ ]] || refus "KESH_GATE_${v} « ${!v} » : un entier positif est attendu" 64
 done
-[ -d "$LOCK_DIR" ] && [ -w "$LOCK_DIR" ] || refus "dossier de verrous « $LOCK_DIR » absent ou non inscriptible" 2
+[ -d "$LOCK_DIR" ] && [ -w "$LOCK_DIR" ] || refus "dossier de verrous « $LOCK_DIR » absent ou non inscriptible" 64
 
 # --- Les places --------------------------------------------------------------
 CONTENEURS=()
@@ -103,19 +115,19 @@ for p in ${PLACES//,/ }; do
   c=${p%%:*}
   port=
   [ "$c" = "$p" ] || port=${p#*:}
-  [[ "$c" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || refus "place « $p » : nom de conteneur invalide" 2
-  [ -z "$port" ] || [[ "$port" =~ ^[0-9]+$ ]] || refus "place « $p » : port invalide" 2
+  [[ "$c" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || refus "place « $p » : nom de conteneur invalide" 64
+  [ -z "$port" ] || [[ "$port" =~ ^[0-9]+$ ]] || refus "place « $p » : port invalide" 64
   CONTENEURS+=("$c")
   PORTS+=("$port")
 done
-[ ${#CONTENEURS[@]} -gt 0 ] || refus "KESH_GATE_PLACES ne nomme aucune place" 2
+[ ${#CONTENEURS[@]} -gt 0 ] || refus "KESH_GATE_PLACES ne nomme aucune place" 64
 
 # États des conteneurs, relus à chaque tour : une ligne « nom état » par conteneur.
 # Docker injoignable (démon arrêté, socket interdit) se dit comme tel : ce n'est pas
 # « aucune place en marche ».
 lire_etats() {
   ETATS=$("$DOCKER" ps -a --format '{{.Names}} {{.State}}' 2>/dev/null) \
-    || refus "docker injoignable (« $DOCKER ps » a échoué) : démon arrêté, ou socket interdit" 3
+    || refus "docker injoignable (« $DOCKER ps » a échoué) : démon arrêté, ou socket interdit" 69
 }
 etat_de() {
   awk -v n="$1" '$1 == n { print $2; trouve = 1; exit } END { if (!trouve) print "absent" }' <<<"$ETATS"
@@ -144,11 +156,11 @@ delai_depasse() {
 }
 
 # --- Le guichet --------------------------------------------------------------
-exec {GUICHET}>>"$LOCK_DIR/kesh-gate-guichet.lock" || refus "verrou du guichet impossible à ouvrir" 2
+exec {GUICHET}>>"$LOCK_DIR/kesh-gate-guichet.lock" || refus "verrou du guichet impossible à ouvrir" 64
 if [ "$ATTENTE_MAX" -gt 0 ]; then
   "$FLOCK" -w "$ATTENTE_MAX" "$GUICHET" || refus "attente du guichet dépassée (${ATTENTE_MAX} s)" 75
 else
-  "$FLOCK" "$GUICHET" || refus "verrou du guichet refusé" 2
+  "$FLOCK" "$GUICHET" || refus "verrou du guichet refusé" 69
 fi
 
 # Une place hors service — fichier de verrou impossible à ouvrir, port introuvable —
@@ -207,7 +219,7 @@ while :; do
     elif [ -n "$redemarrent" ]; then
       raison="aucune place libre ; en redémarrage :$redemarrent"
     else
-      refus "aucune place en marche et utilisable :$bilan" 3
+      refus "aucune place en marche et utilisable :$bilan" 69
     fi
   else
     raison="moins de ${MEM_MIN_MIO} Mio de mémoire disponible"
