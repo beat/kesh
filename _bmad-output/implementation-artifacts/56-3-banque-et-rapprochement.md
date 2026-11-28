@@ -277,7 +277,7 @@ Relevé à `origin/main` `fbfa64a27`.
      - `accountId = p.candidates[0].counterpartyAccountId` (nul : du texte) ;
      - `at = { date: p.transaction.valueDate ?? p.transaction.bookingDate }` : l'**exercice de la transaction**, à la date
        que prendra l'écriture (`accept_one_rule` date l'écriture `value_date.unwrap_or(booking_date)`,
-       `crates/kesh-db/src/repositories/reconciliation.rs:4489-4490` ; même règle que R7, D3) ; la proposition n'est pas
+       `crates/kesh-api/src/routes/reconciliation.rs:4489` ; même règle que R7, D3) ; la proposition n'est pas
        encore comptabilisée, rien n'est surligné ;
      - `testId = candidate-rule-counterparty-link-{p.transaction.id}` (nom relevé au T0).
    - « {règle} → » reste du texte ; le `data-testid="candidate-top-1"` et ses attributs restent sur leur `<span>`, dont le

@@ -54,7 +54,7 @@ moins d'issues ouvertes au tag qu'au tag précédent ; c'est un objectif, non un
 **Issues anciennes peu coûteuses** (règle du mainteneur du 2026-11-26 : quelques P3 ou P4 des modules touchés, déclarées au
 kickoff) : **aucune retenue** (2026-11-28). Le fichier d'epic n'en nommait aucune, et l'agent de l'epic n'a pas `gh`
 pour les relever : c'est un **écart à la règle**, non un choix ; le mainteneur ou son agent peut en proposer, dans la limite
-des six stories.
+des six stories (Q19).
 
 **Règles des fichiers communs** (`CLAUDE.md` § *Travailler à plusieurs développeurs*) :
 - aucune ligne au `CHANGELOG.md` en cours d'epic ; chaque fiche a sa *Note de version* ;
@@ -371,7 +371,7 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
     par le mainteneur** (Q18) : la déconnexion volontaire (menu, `+layout.svelte`) efface elle aussi la session avant de
     partir, et n'est donc pas retenue ; la redirection vers `/setup` d'une installation à configurer
     (`handle423Redirect`) ne l'efface pas et quitte par `window.location` (avertissement du navigateur s'il y a une
-    saisie). Défaut de l'epic : laisser ainsi, dit au manuel.
+    saisie). Défaut de l'epic : laisser ainsi, dit au manuel (56-4, AC-7).
   - **Le module** : `lib/shared/navigation/unsaved-changes.svelte.ts` (`guardUnsavedChanges({ isDirty })`), et le dialogue
     `lib/shared/navigation/UnsavedChangesDialog.svelte`, monté **une fois** dans `routes/(app)/+layout.svelte` (un import
     et une balise, comptés avec `lib/shared/navigation`, D10). Posés par la 56-3, repris par la 56-4. Kesh n'avait aucune
@@ -601,7 +601,7 @@ branches ouvertes.
 | `frontend/src/lib/features/reports/reports-url.ts` (créé par la 55-1a), `reports.api.ts` (`ledgerHref`) | 56-1 | **Epic 55** (55-1a, 55-1b, 55-2) ; **Epic 46** (`reports.api.ts` : paramètres de regroupement, `getReportExportUrl`) | `entryId` ajouté en fin d'ordre canonique ; sortie sans `entryId` inchangée à l'octet |
 | `frontend/src/lib/features/reports/AccountLink.svelte` (créé par la 55-2) | 56-1 | **Epic 55** (55-2) | propriétés ajoutées en fin, facultatives (D1) ; `number`, `from` et `to` deviennent facultatifs avec `label`, `children` et `at` |
 | `frontend/src/lib/features/reports/GeneralLedgerView.svelte` | 56-1, 56-5 (lien de la pièce) | **Epic 55** (55-2 : contreparties et titre ; 55-3b : icône des justificatifs) ; ni l'Epic 46 ni l'Epic 47 (diff vide) | surlignage par une classe et un attribut sur le `<tr>` ; aucune colonne neuve |
-| `frontend/src/routes/(app)/reports/+page.svelte` | 56-1 | **Epic 55** (fort), **Epic 46** (`pr/46-rapports-groupes-v2`, et `+page.ts`) | deux clés (URL, requête), comparaison au rapport affiché, `highlightEntryId` transmis à la vue, qui centre elle-même (D4) ; amende les points 3 et 4 de la 55-1a |
+| `frontend/src/routes/(app)/reports/+page.svelte` | 56-1, 56-5 (période de Q1, 2026-11-28) | **Epic 55** (fort), **Epic 46** (`pr/46-rapports-groupes-v2`, et `+page.ts`) | deux clés (URL, requête), comparaison au rapport affiché, `highlightEntryId` transmis à la vue, qui centre elle-même (D4) ; amende les points 3 et 4 de la 55-1a |
 | `frontend/src/lib/features/reports/link-period.ts` (neuf : `fiscalYearBoundsFor`, `fiscalYearsOnce`), `frontend/src/lib/shared/navigation/highlight.ts` (neuf : `HIGHLIGHT_CLASSES = { row, firstCell }`, estompage compris ; `LINK_CLASS` vient de `link-class.ts`, 55-2), `positive-int.ts` (neuf : `parsePositiveSafeInt`, déplacé de `reports-url.ts`) | 56-1, repris par 56-5 | — | `fiscal-years.api.ts` et `provider-review.ts` lus par import, non modifiés |
 | `frontend/src/lib/shared/utils/split-around-placeholder.ts` (neuf) | 56-3 (R7), 56-4 (X1) | — | — |
 | `frontend/src/lib/shared/navigation/return-scroll.svelte.ts` (neuf), `frontend/src/routes/(app)/+layout.svelte` (un import et l'appel `installReturnScroll()`) | 56-2 | **#1583** (`fbfa64a27`, nom de la comptabilité dans l'en-tête et le titre de l'onglet) a touché le layout ; **Epic 39** (`pr/39-wise-v2` : entrée de menu Wise) | une ligne et un import ; la 56-2 joue l'E2E complet à sa clôture |
@@ -685,7 +685,8 @@ l'historique git de ce fichier (`194da76e2`).
 18. **Q18 — La déconnexion volontaire n'est pas retenue par la garde** (effet de bord de « jamais de blocage d'une
     déconnexion forcée », D12) : la laisser ainsi (*défaut*), ou retenir la déconnexion du menu quand une saisie est
     modifiée ? Le second demanderait de toucher le layout.
-
+19. **Q19 — Les issues anciennes peu coûteuses** : l'agent de l'epic n'a pas `gh` pour les relever ; le mainteneur ou son
+    agent en propose-t-il quelques-unes des modules touchés (règle du 2026-11-26), dans la limite des six stories ?
 ## Historique de la validation
 
 - **P1, 2026-11-26** : fichier d'epic (Opus) 0/2/9/7. Fiches : 56-1 (Opus) 0/0/5/8, 56-2 (Opus) 0/3/6/10, 56-3 (Sonnet)
@@ -763,6 +764,8 @@ l'historique git de ce fichier (`194da76e2`).
     (garde sur toute la page `/settings`), V-3 (logique de la pièce dans la vue, D4 et R-2), V-4 (`testId` de Q1), et les
     LOW V-5, V-7, V-8, V-9, V-11, V-12 ; V-6 au mainteneur (Q18) ; V-10 laissé (Q4 reste listée « non soumis », comme
     demandé).
+  - **P2 ciblée** (Sonnet) 0/0/3/3, remédiée : W-1 (chemin de `accept_one_rule`), W-2 (six modules de la 56-5 propagés,
+    fichiers communs), W-3 (sept hôtes de garde de `/settings`), W-4 à W-6.
 
 ## Annexe — l'inventaire complet
 

@@ -201,7 +201,7 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
      le lien — *Rester sur la page* ou *Quitter sans enregistrer* (D12, récrite le 2026-11-28).
    - § *Réglages* (comptes de change, relevé au T0) et § des comptes de TVA désignés de la facturation (relevé au T0) :
      une phrase sur l'icône « Grand livre » à côté du sélecteur, et sur la confirmation demandée si des réglages modifiés
-     ne sont pas enregistrés.
+     ne sont pas enregistrés ; et la limite de D12 (Q18) : la déconnexion volontaire n'est pas retenue.
    - § *Revenus, dépenses et principaux postes* (vers `:276`) : rien, la phrase restant vraie.
 
    Le PDF aplati est contrôlé, par `pdftotext` puis `grep -F`, et la phrase est citée. `.tex` seul.
@@ -240,18 +240,28 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
      - `/settings` : **chaque section modifiable** porte sa garde, sur ses propres valeurs chargées. La section des devises
        (S1) : `CurrencySettingsSection` appelle `guardUnsavedChanges({ isDirty: () => dirty })`, sur son `dirty` existant
        (`:113-119`), qui compare déjà aux valeurs chargées (`company`) ; l'enregistrement réussi met `company` à jour
-       (`onSaved`), et la garde tombe. Les autres sections de `routes/(app)/settings/+page.svelte` (société : nom,
-       adresse, courriel, téléphone, site ; verrou des livres ; durée de session ; relevées au T0, `:771-1184` à
-       `ec93c63a2`) : la page relève leurs valeurs au chargement et après chaque enregistrement réussi de la section, et
-       pose une garde par section (plusieurs gardes, un seul dialogue : 56-3, AC-9). Tout reste dans le module
-       `routes/(app)/settings`, déjà compté.
+       (`onSaved`), et la garde tombe. Les **sept hôtes** de garde de la page, ensemble clos relevé à `ec93c63a2` (les
+       sections banque, clés d'API et utilisateurs n'ont aucun champ) :
+       1. à 4. les **quatre blocs de la société** de `routes/(app)/settings/+page.svelte` — nom, courriel, contact
+          (téléphone, site), adresse : chacun en édition (`nameEditing`, `emailEditing`, `contactEditing`,
+          `addressEditing`) garde sa saisie sur la **référence qu'il tient déjà**, `nameBase`, `emailBase`, `contactBase`,
+          `addressBase` (`:174-194`), par `sameBlockValues` (avec `ADDRESS_NORMALIZERS` pour l'adresse) : sale si un bloc en
+          édition diffère de sa base ; fermer ou enregistrer le bloc lève sa garde ;
+       5. la **section des devises** (S1), ci-dessus ;
+       6. le **verrou des livres** (`:1155-1184`) : ses champs commencent vides, donc « modifié » veut dire « non vide »
+          (différent de l'état chargé) ; la pose ou la levée réussie du verrou vide les champs et lève la garde ;
+       7. la **durée de session** (`lib/features/settings/SessionIdleSection.svelte`, module `lib/features/settings`
+          déjà compté) : sale si la valeur saisie diffère de la valeur lue ; l'enregistrement réussi la fait tomber.
+
+       Plusieurs gardes, un seul dialogue (56-3, AC-9). Le nombre de modules ne change pas.
      - `/settings/invoicing` (S5 à S7) : la page relève, au chargement, après chaque enregistrement réussi (`save`,
        `:291`) **et après le rechargement sur conflit 409** (`:366-385`), les valeurs de ses champs ; `isDirty` compare les
        valeurs courantes à ce relevé (tous les champs du formulaire, non les seuls comptes de TVA).
    - *Constat* : Vitest de `CurrencySettingsSection` et de la page de facturation : `href` de chaque icône (exercice
      courant), rien sans compte, icône présente pour un rôle en lecture (S1), icône qui suit le compte choisi ; garde :
      un champ changé retient le lien de l'icône, remis à sa valeur il part, après enregistrement il part, après le
-     rechargement sur 409 il part ; sur `/settings`, une adresse de la société modifiée retient aussi le lien de S1. E2E, bloc
+     rechargement sur 409 il part ; sur `/settings`, **chacun des sept hôtes** modifié retient le lien de S1 et redevient
+     propre à sa valeur d'origine (un cas par hôte ; mutation : garde d'un hôte retirée → son cas rougit). E2E, bloc
      `56-4` : sur `/settings/invoicing`, clic sur l'icône du compte de TVA due → grand livre de ce compte → *Retour* →
      `/settings/invoicing`, `window.scrollY` rendu ; un champ changé, clic sur l'icône → dialogue → *Rester*. `axe` sans
      violation sur les deux pages.
@@ -389,3 +399,6 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-28 : remédiation de la passe ciblée P1 (Opus) 0/1/3/8 : V-2 (garde sur toute la page `/settings`, une par
   section), V-5 (relevé après le 409), V-7 (dialogues empilés : *Rester* et Échap gardent la réévaluation ouverte),
   V-11 (phrase du manuel périmée retirée), V-12 (lignes).
+- 2026-11-28 : remédiation de la passe ciblée P2 (Sonnet) 0/0/3/3 : W-3 (sept hôtes de garde, ensemble clos, références
+  existantes des blocs de la société, verrou à vide, session dans `lib/features/settings`, un cas par hôte) ; W-6 (limite
+  de la déconnexion volontaire au manuel).

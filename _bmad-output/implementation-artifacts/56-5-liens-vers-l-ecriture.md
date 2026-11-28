@@ -57,13 +57,14 @@ afin d'aller du rapport à la pièce comme de la pièce au rapport, avec le mêm
 
 ## Modules touchés (règle de splitting préventif)
 
-Cinq modules, comptés selon la règle du fichier d'epic (D10) :
+**Six modules** depuis le 2026-11-28 (cinq avant), comptés selon la règle du fichier d'epic (D10) :
 - `lib/shared/navigation` : `EntryLink.svelte`, neuf, qui reprend `highlight.ts` de la 56-1 ;
 - `routes/(app)/journal-entries` : la liste, et la vue `[id]` pour le surlignage d'une ligne ;
 - `lib/features/reports` : `JournalReportView.svelte`, `GeneralLedgerView.svelte` et `ProjectExpensesView.svelte` ; depuis
   le 2026-11-28, `LedgerIconLink.svelte` (neuf) et `AccountLink.svelte` (`hideUnresolved`) ;
 - `lib/features/open-items` : `OpenItemsTable.svelte`, `LetteringGroupPanel.svelte` et `ProposalsPanel.svelte` ; depuis
   le 2026-11-28, `OpenItemsScreen.svelte` (L1) ;
+- `routes/(app)/reports` *(2026-11-28)* : `+page.svelte`, qui passe à `ProjectExpensesView` la période de Q1 (AC-10) ;
 - `docs/manual/fr/user-manual.tex`.
 
 Aucune clé i18n neuve (D9) : le texte `sr-only` de l'icône reprend `reports-ledger-open-from-balance` (55-2) ; ce site d'appel
@@ -75,7 +76,7 @@ neuf fait bouger `sitesTotal`, relevé par la garde. S'y ajoute `frontend/tests/
 que `{ report }`, et le DTO ne porte que `periodLabel` et `mode`) : `routes/(app)/reports/+page.svelte` est le **sixième
 module**. ⚠️ **Signal de splitting déclaré au mainteneur** (fichier d'epic, Q17) ; *repli* s'il le refuse : Q1 sort vers une
 issue, la story revient à cinq modules. La logique de l'AC-8 reste dans la vue (si le T0 montre que la page doit
-enregistrer la clé, c'est le même sixième module).
+enregistrer la clé, elle le fait dans ce même module, déjà compté).
 
 ## Ce qui se lit au code
 
@@ -225,8 +226,8 @@ Relevé à `origin/main` `fbfa64a27`.
      autre clic dans le Grand livre n'écrit l'URL.
    - **Où vit la logique.** Dans la vue (`lib/features/reports`), non dans la page : la propriété `onOpenEntry` que
      l'AC-15 faisait passer par la page n'est pas créée. Si le T0 montre qu'un changement d'`entryId` écrit par la vue
-     déclenche une requête ou un recentrage indésirable, la page enregistre la clé (`lastHandledKey`) et devient le
-     sixième module (déclaré).
+     déclenche une requête ou un recentrage indésirable, la page enregistre la clé (`lastHandledKey`) ; elle est déjà
+     comptée (Q1), le nombre de modules ne change pas.
    - À l'arrivée sur un Grand livre surligné (lien, rechargement, *Retour*, *Suivant*), après le centrage de la 56-1,
      **le focus va au lien de la pièce** de la première ligne surlignée (`focus({ preventScroll: true })`), au lieu de la
      ligne.
@@ -268,11 +269,15 @@ Relevé à `origin/main` `fbfa64a27`.
      (un compte peut paraître sous plusieurs sous-projets ; la clé de ligne existante est `${projectId}:${accountId}`).
      **La période** : la page des Rapports passe à la vue une propriété neuve, facultative, `period?: { from: string; to:
      string } | null`, égale aux bornes qu'elle a envoyées (`periodStart`, `periodEnd`, `reports/+page.svelte:542-543`) ; en
-     mode cumulé, sans borne, `period` est nul et l'icône prend `at = { today: true }` (l'exercice courant).
+     mode cumulé, sans borne, `period` est nul et l'icône prend `at = { today: true }` (l'exercice courant ; **choix de la
+     fiche**, non une décision du mainteneur, dit au Change Log). La période est celle de la **requête du rapport
+     affiché** (`displayedProject['project-expenses']`, `reports/+page.svelte:732` à `ec93c63a2`), non l'état vivant des
+     champs de la page.
    - Le filtre, son libellé et son `data-testid` restent inchangés ; l'icône suit le champ sur la même ligne (D14).
    - *Constat* : Vitest de la page de la liste des écritures, d'`OpenItemsScreen` et de `ProjectExpensesView` : `href` de
      l'icône (période, compte), rien sans compte, `testId` unique pour un compte sous deux sous-projets, mode cumulé sur
-     l'exercice courant ; Vitest de la page des Rapports : `period` passé égal aux bornes envoyées. E2E, bloc `56-5` : sur `/journal-entries`, filtrer un compte, défiler,
+     l'exercice courant ; Vitest de la page des Rapports : `period` passé égal aux bornes de la requête du rapport affiché, non aux champs modifiés
+     depuis (mutation : `projectQuery()` vivant → rouge). E2E, bloc `56-5` : sur `/journal-entries`, filtrer un compte, défiler,
      cliquer sur l'icône → grand livre du compte sur la période → *Retour* → même URL filtrée, `window.scrollY` rendu ;
      `axe` sans violation sur la liste filtrée et les postes ouverts.
 
@@ -332,7 +337,7 @@ ouvre le grand livre de ce compte. (refs #À-VENIR)
 - **C-56-5-1 — `lineId` sans avis d'absence.** L'écriture tient sur un écran, et une ligne absente ne cache rien.
 - **C-56-5-2 — `EntryLink` sous `lib/shared/navigation`.** Il ne construit qu'une chaîne et ne dépend d'aucune feature :
   les Rapports, les postes ouverts et la liste l'importent sans dépendance croisée. C'est aussi ce qui tient la story à
-  cinq modules (D10).
+  cinq modules (D10). *(2026-11-28 : six, depuis Q1 ; voir § Modules touchés.)*
 
 ### References
 
@@ -434,7 +439,10 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-26 (soir) : passe ciblée hors décompte (Sonnet) 0/0/1/1 ; aucune remédiation : R-3 au T0.
 - 2026-11-28 : **décisions du mainteneur versées** (fichier d'epic, § *Décisions du mainteneur du 2026-11-28*) : AC-8
   récrite (porte l'AC-15 de la 56-1, logique dans la vue) ; AC-9 neuve (`LedgerIconLink`, `hideUnresolved`) ; AC-10 neuve
-  (E1, L1, Q1) ; story avant la 56-4 ; toujours cinq modules. Passe ciblée de validation sur le versement
+  (E1, L1, Q1) ; story avant la 56-4 ; toujours cinq modules (*six après la P1 ciblée, ligne suivante*). Passe ciblée de validation sur le versement
   (`kesh-gate-logs/s56-dev2/validation-decisions/`).
 - 2026-11-28 : remédiation de la passe ciblée P1 (Opus) 0/1/3/8 : V-1 (Q1 sans période : la page la passe, six modules,
   Q17), V-3 (R-2 récrite, logique dans la vue), V-4 (`testId` unique de Q1).
+- 2026-11-28 : remédiation de la passe ciblée P2 (Sonnet) 0/0/3/3 : W-2 (six modules propagés, `routes/(app)/reports` listé), W-4
+  (période de Q1 prise sur la requête du rapport affiché ; mode cumulé : choix de la fiche), W-5 (restes de l'ancienne
+  logique).

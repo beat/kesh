@@ -477,6 +477,13 @@ avis dit si l'écriture n'est pas parmi les lignes affichées. (refs #À-VENIR)
   avant le développement.
 - **C-56-1-5 — La période résolue par `AccountLink`.** Aucune page hôte ne charge les exercices (D3). Le cache tient une
   requête par session, plus une relecture après une résolution manquée. Les fichiers des exercices ne sont pas touchés.
+- **C-56-1-6 — Un chargement de lignes caduc n'est pas annulé, il est écarté** (écart à l'AC-12, déclaré à la revue de
+  code P1, R1-6). L'AC-12 dit qu'une demande neuve « annule » un chargement en vol. `api-client.ts` ne propose aucune
+  annulation réseau (55-1a, AC-21, même règle pour toutes les demandes de la page) : la requête de `loadMoreLedger` va
+  au bout, et sa réponse est jetée par les gardes `mySeq !== genSeq` et `generalLedger !== shown`. Ce qui se voit est
+  celui de l'AC — rien n'est ajouté, aucun message, constaté par le Vitest « une demande neuve de la page rend caduc un
+  chargement en vol » ; seule la requête réseau continue. Passer un signal d'annulation à `getGeneralLedger` toucherait
+  le client HTTP commun, hors du périmètre de la story.
 
 ### References
 
@@ -506,7 +513,8 @@ clic avec modificateur sans remplacement), en attente de confirmation du mainten
 **Fait** : AC-1 à AC-14 (écran), AC-S1 à AC-S5 (serveur). **Renvoyé à la 56-5 : AC-15** (« ouvrir une pièce remplace
 d'abord l'URL ») — son seul déclencheur est le lien de la pièce, que pose la 56-5 ; sans lui, la propriété
 `onOpenEntry` n'aurait aucun appelant et aucun constat possible (le Vitest de la page et l'E2E de la 56-5, AC-7, sont
-ses constats). La dépendance est d'ordre des stories, non une des trois décisions ; à porter au T0 de la 56-5.
+ses constats). La dépendance est d'ordre des stories, non une des trois décisions ; à porter au T0 de la 56-5. *(2026-11-28 : la 56-5 porte la logique dans la vue,
+`onOpenEntry` n'est pas créée — fiche 56-5, AC-8.)*
 
 **T0 — points R-n et LOW renvoyés, ligne lue** :
 - R-5 (DC-4) : `docs/manual/fr/user-manual.tex`, la note `keshnote` « L'écran s'arrête à \textbf{500 lignes par compte} et
@@ -734,3 +742,27 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   attendues : aucune ne touche la 56-1 ; AC-15 renvoyé à la 56-5 (son déclencheur) ; Q13 laissée ouverte, serveur dans
   un commit à part ; défauts de Q15 retenus. T0 et gates au Dev Agent Record. Statut `review`, **sans revue de code**
   (accord du mainteneur attendu).
+- 2026-11-28 : revue de code P1 (Opus, trois lentilles) 0/0/2/8, remédiée en un lot (les LOW du périmètre se corrigent
+  dans la story). Prémisse de chaque finding lue au code avant le correctif ; symptôme cherché dans le dépôt après.
+  - **R1-1 MEDIUM** (`+page.svelte`, dérivé `highlightEntryId`) : confirmé — même clé, écriture hors des lignes chargées,
+    requête `focusEntryId` en échec, l'avis « absente » paraissait. Vitest rouge d'abord (« même clé … pas d'avis
+    « absente » »), puis l'état `displayedLedgerFocus` (le `focusEntryId` de la requête du rapport affiché, posé à sa
+    réponse) : la vue ne reçoit l'écriture que si le rapport affiché la porte ou a été demandé autour d'elle.
+  - **R1-2 MEDIUM** (tests) : trois Vitest de `children` avec `createRawSnippet` — dans le lien (classe, `data-testid`),
+    en repli sans compte, en repli avec un `at` qui ne se résout pas.
+  - **R1-3 LOW** (`GeneralLedgerView.svelte`) : estompage tenu par clé (`fadedKey`, `faded` dérivé) et deux
+    `requestAnimationFrame` ; deux Vitest rouges d'abord (deux cadres ; lignes d'une clé neuve d'emblée en fond soutenu,
+    relevé par `MutationObserver`). Le commentaire de `highlight.ts` suit.
+  - **R1-4 LOW** (`loadActiveIfNeeded`) : un rapport affiché déjà demandé autour de l'écriture ne se redemande pas
+    (même état que R1-1) ; Vitest rouge d'abord (une requête au lieu de deux).
+  - **R1-5 LOW** : `aria-disabled` sur tous les boutons « Charger » tant qu'un chargement court ; Vitest rouge d'abord.
+  - **R1-6 LOW** : écart déclaré (C-56-1-6), code inchangé — aucune annulation réseau dans le client HTTP commun.
+  - **R1-7 LOW** (`AccountLink.svelte`) : titre choisi sur `isPositiveSafeInt(entryId)`, comme l'adresse ; Vitest rouge
+    d'abord (`0`, `-1`, `1.5`).
+  - **R1-8 LOW** (tests) : le remontage se constate seul — monter, un appel, démonter, remonter, exactement deux.
+  - **R1-9 LOW** (E2E) : la ligne focalisée est comparée au `data-line-id` de la première ligne du tableau.
+  - **R1-10 LOW** (manuel, `.tex` seul) : « … sans être rechargé --- sauf, au grand livre, si l'écriture désignée n'est
+    pas parmi ses lignes chargées : il est alors redemandé autour d'elle ».
+  - La remédiation **touche la production** (`+page.svelte`, `GeneralLedgerView.svelte`, `AccountLink.svelte`) : la
+    boucle continue (passe P2). Gates de la remédiation : voir le rapport de l'orchestrateur et `$GATE_LOGS/s56-dev2/56-1/`.
+
