@@ -1,6 +1,6 @@
 # Story 56-1 : le Grand livre surligne l'écriture et l'amène à l'écran
 
-Status: ready-for-dev
+Status: review
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1 à D4, D9 et **D11**, et § *Le surlignage et le
 serveur*. Issue : #À-VENIR (a, `enhancement`, P4). Release : celle de l'epic, à fixer par le mainteneur. **Serveur et
@@ -486,13 +486,142 @@ avis dit si l'écriture n'est pas parmi les lignes affichées. (refs #À-VENIR)
 
 ### Agent Model Used
 
+Claude Opus 5.5 (écran et orchestration) ; une fourche du même modèle pour la partie serveur (AC-S1 à AC-S5).
+
 ### Completion Notes List
+
+**Tri préalable (2026-11-28), au regard des trois décisions attendues du mainteneur** — les vingt « à discuter »
+(Q3), la garde des modifications non enregistrées (D12, 56-3 et 56-4) et la recherche dans le Grand livre (issue i) :
+**aucun AC de la 56-1 n'en dépend**. La 56-1 est la destination des liens ; aucun des vingt endroits n'y est ; la garde
+ne touche que `/bank-accounts` et la réévaluation ; la recherche est hors de l'epic, et la fenêtre de la 56-1 ne la
+préjuge pas (une recherche « en base » demanderait sa propre requête, la fenêtre se recentrerait sur le résultat par
+`focusEntryId`). **Q13** (découpage proposé, « le T0 ne commence pas le code avant sa réponse ») n'est pas parmi les
+trois décisions nommées par le responsable de l'epic, qui a demandé de commencer : les trois voies de Q13 livrent le
+même code ; la partie serveur est donc dans des **commits à part** (fichiers `crates/` et `docs/api-external.md`
+seulement), pour que le découpage en 56-1a / 56-1b, s'il est retenu, reste mécanique. Q15 (choix de la fiche sur D11) :
+défauts retenus (chargement par section sur le Grand livre de tous les comptes ; focus sur la première ligne chargée ;
+clic avec modificateur sans remplacement), en attente de confirmation du mainteneur.
+
+**Fait** : AC-1 à AC-14 (écran), AC-S1 à AC-S5 (serveur). **Renvoyé à la 56-5 : AC-15** (« ouvrir une pièce remplace
+d'abord l'URL ») — son seul déclencheur est le lien de la pièce, que pose la 56-5 ; sans lui, la propriété
+`onOpenEntry` n'aurait aucun appelant et aucun constat possible (le Vitest de la page et l'E2E de la 56-5, AC-7, sont
+ses constats). La dépendance est d'ordre des stories, non une des trois décisions ; à porter au T0 de la 56-5.
+
+**T0 — points R-n et LOW renvoyés, ligne lue** :
+- R-5 (DC-4) : `docs/manual/fr/user-manual.tex`, la note `keshnote` « L'écran s'arrête à \textbf{500 lignes par compte} et
+  le dit quand il tronque » (§ *Grand livre*) devenait fausse : récrite (lignes chargées, impression, exports complets) ;
+  deux items ajoutés (« Une écriture surlignée », « Lignes chargées ») ; « Naviguer dans les rapports » gagne « l'écriture
+  surlignée ».
+- R-6 (DC-5) : sites propagés — l'AC-14 est tenu par l'E2E (620 écritures), non par le Vitest seul ; la recette visuelle
+  porte les états neufs (boutons, « Lignes N à M », estompage) ; six clés à l'AC-9 ; avis « tronqué » retiré
+  (`reports-ledger-truncated` supprimée des quatre locales : plus aucun site, `grep -rn reports-ledger-truncated` sur
+  `frontend/src`, `crates`, `docs` vide hors fiches).
+- R-7 (DC-6) : depuis D16 de l'Epic 55, le Grand livre filtré n'a plus de *Générer*
+  (`+page.svelte`, `{#if ledgerAccountId === null}` autour de `ledger-generate`). Gestes qui écrivent une adresse sans
+  `entryId` : `commitLedger` (exercice, sortie des dates, Entrée, *Exercice entier*, compte, comptes sans mouvement),
+  `selectTab`, `generateLedger` (tous les comptes). Le retrait se fait en un seul site, `writeUrl` (« un geste qui écrit
+  une adresse sans `entryId` retire le surlignage »), plus `generateLedger` avant sa demande. Test : « AC-2, AC-4 — un
+  geste qui écrit une adresse sans `entryId` retire le surlignage » (comptes sans mouvement).
+- R-8 (DC-7) : focus de l'AC-12 — « la première ligne chargée » lue comme **la première ligne du bloc ajouté** (pour les
+  précédentes, la nouvelle première ; pour les suivantes, celle qui suit l'ancienne fin), `focus({ preventScroll: true })`
+  (`GeneralLedgerView.svelte`, `loadMore`). L'AC-14 (E2E) ne couvre que « précédentes » ; « suivantes » est au Vitest
+  (`aria-disabled`, focus gardé).
+- V6-4 : `border-amber-500` sur `bg-amber-50` est sous 3:1 (contraste non textuel, WCAG 1.4.11) : `border-amber-700`
+  retenu (`lib/shared/navigation/highlight.ts`, `firstCell`).
+- V6-1 (troisième voie) : `SCROLL_TARGET_ATTRIBUTE` exportée de `highlight.ts`, pour le module de *Retour* de la 56-2.
+- V7-1 : la seconde ligne en devise porte `aria-current` et les classes, **pas** `data-scroll-target` (une seule cible
+  par ligne comptable) ; l'AC-5 vise « le premier `<tr>` surligné ».
+- AC-4 (amendé) : `bg-amber-200` puis `bg-amber-50` un cadre plus tard (repli `setTimeout` de 16 ms sans
+  `requestAnimationFrame`), `transition-colors duration-[1750ms] motion-reduce:transition-none`.
+- AC-5 : `navigating` de `$app/state` est réactif (objet d'état ; la vue lit `navigating.type` dans un `$effect`, qui
+  repasse quand il devient nul) ; mémoire des clés centrées par instance (`Set` local).
+- AC-14 : le coût de création des 620 écritures est journalisé par la spec (`console.log`, journal E2E).
+- Écart déclaré : l'E2E prend un seul jeu de données (620 écritures) pour l'AC-5, l'AC-8 et l'AC-14, au lieu de deux
+  (60 puis 620) ; la fenêtre basse 1280 × 420 et `scrollY > 0` y sont constatés.
+
+**Partie serveur (AC-S1 à AC-S5)**, commit `ee1e6764a` (fichiers `crates/` et `docs/api-external.md` seuls) :
+- R-3 (DC-1) : la page est bornée par `MAX_LEDGER_LIMIT = 500` (`general_ledger.rs:87`) ; le test prend 702 lignes
+  (700 écritures d'une ligne, une à deux lignes) : rang 400 → `offset` 150, 500 lignes.
+- R-4 (DC-2) : les fixtures dorées sont comparées **à l'octet** (`tests/rapports_mono_devise.rs:366`,
+  `assert!(attendu == octets, …)`), clés triées : régénérées par `KESH_FIXTURES_ENREGISTRER=1`, diff limité à douze
+  lignes `"offset": 0,` (six par fichier, `fixtures/mono_devise/{chf,multi_sans_devise}/grand_livre.json`).
+- DC-3 : littéraux de `LedgerSection` à `general_ledger.rs:987`, `:1068`, `csv.rs:1923`, `pdf.rs:3589` ;
+  `benches/export.rs` n'en a aucun ; `LedgerOptions` complets de `tests/documents.rs:595`, `:857` (`focus_entry_id: None`).
+- AC-S4 (audit) : `DetailsTrace::GrandLivre { period, account_ids }` (`services/rapports.rs:441-444`) ne note pas
+  `offset` : l'audit est inchangé.
+- MCP : `mcp/outils/grand_livre.rs:151`, littéral seul (`focus_entry_id: None`).
+- Contrat : paramètre `focusEntryId` (entier, retenu si `accountIds` n'a qu'un identifiant, valeur > 0 et une ligne de
+  l'écriture sur le compte dans la période ; il remplace alors l'`offset` demandé par `max(0, p − 250)`) ; chaque
+  section porte `"offset"` (décalage appliqué, 0 à l'export ; l'export ne lit pas le paramètre). L'ordre des lignes est
+  une constante partagée (`ORDRE_DES_LIGNES`), le rang se lit en une requête (`focus_rank`, `MIN` du
+  `ROW_NUMBER() OVER (ORDER BY …) - 1`).
+- Tests (3, `crates/kesh-api/tests/reports_e2e.rs`, écritures créées à rebours des dates) :
+  `general_ledger_focus_window_starts_250_lines_before_entry`, `general_ledger_focus_window_near_start_and_two_lines`,
+  `general_ledger_focus_ignored_when_not_applicable` ; rouges avant (`kesh-gate-logs/s56-1/serveur-rouge-avant.log`).
+- Mutations (`kesh-gate-logs/s56-1/serveur/mutations.log`), toutes tuées : `− 250` retiré (les trois) ; `MIN` → `MAX`
+  (`…_near_start_and_two_lines`) ; ordre du rang `ORDER BY jel.id` (`…_starts_250_lines_before_entry` et
+  `…_near_start_and_two_lines`) — l'ordre étant une constante partagée, cette mutation simule son contournement.
+
+**Tests** (périmètre : de `main` au dernier commit de code de la story) :
+- Vitest : 53 blocs `it` ajoutés et 1 récrit (« dit la fenêtre… », qui remplace celui de l'avis de troncature) —
+  `git diff 1359db684..HEAD -- 'frontend/*.test.ts' | grep -cE '^\+\s*it(\.each)?\('` (53) et `^-` (1) ; un `it.each`
+  compte pour un. Fichiers neufs : `GeneralLedgerView.highlight.test.ts` (13), `link-period.test.ts` (11),
+  `ledger-window.test.ts` (5), `shared/navigation/positive-int.test.ts` (3) ; blocs `56-1` dans `reports-url.test.ts`
+  (6), `AccountLink.test.ts` (4), `reports-page-url.test.ts` (9). Simulations de `$app/state` des quatre Vitest de la
+  page complétées de `navigating` (amendement de l'AC-6 de la 55-1a). `sitesTotal` relevé par la garde : 3970.
+- Mutations constatées rouges pendant l'itération : écriture « hors chargées » sans requête ; troncature au dédoublonnage
+  (les tests nommant leur mutation sont cités dans chaque `it`). La preuve du rouge d'avant n'a pas été journalisée
+  séparément pour l'écran (tests écrits avec le code, rougis puis corrigés à `vitest-iter2.log`) : écart déclaré.
+- Rust : 3 tests (partie serveur, ci-dessus).
+- E2E : `frontend/tests/e2e/account-links.spec.ts`, bloc `56-1` (un test : AC-5, AC-8, AC-14, avis « absente », `axe`).
+  620 écritures créées en 9,2 s (journal E2E).
+
+**Gates** — gate ciblé et partiel, revue de code non lancée (accord du mainteneur attendu) :
+- `scripts/test-fast.sh --ci` (fmt, clippy `-D warnings`, nextest du workspace, profil `ci`) au dernier commit de code
+  `ee1e6764a` : **6992 exécutés, 6992 passés, 19 ignorés** (`kesh-gate-logs/s56-1/test-fast-ci.log`), base remise à
+  zéro avant.
+- Frontend à `265f903c4` (aucun fichier frontend changé depuis) : `check` 0 erreur (30 avertissements, aucun dans les
+  fichiers de la story), `lint-i18n-ownership` vert, Vitest **5830 passés (333 fichiers)**, `build` vert
+  (`kesh-gate-logs/s56-1/front-2/`).
+- E2E partiel, binaire du dernier commit de code : 11 specs — `account-links`, `reports`, `reports-navigation`,
+  `reports-entry-documents`, `reports-currency`, `reports-export-pdf`, `reports-groupes`, `reports-balance-groupes`,
+  `reports-groupes-export`, `homepage-charts`, `open-items` : **59 passés, 0 échec** (`kesh-gate-logs/s56-1/e2e-1/`).
+- `kesh-i18n` et `textes_coherents` : compris dans le nextest du workspace ci-dessus.
+- Manuel : `make user` sur une copie hors dépôt, rc 0, trois passes ; phrases neuves lues dans le PDF aplati ; la
+  phrase « L'écran s'arrête à 500 lignes par compte et le dit quand il tronque » n'y est plus. Aucun PDF commité.
+- **Non lancés** : l'E2E complet (exigé à la clôture par la fiche depuis D11) et `gate-ci.sh` — à la fin de l'epic, ou
+  à la clôture de la story après la revue de code ; la revue de code elle-même (accord du mainteneur attendu).
+- Recette visuelle (thème clair, `kesh-gate-logs/s56-1/captures/`) : `56-1-1-ligne-surlignee-au-centre.png`,
+  `56-1-2-bouton-precedentes.png`, `56-1-3-toutes-les-lignes-chargees.png`, `56-1-4-avis-absente.png`. Non capturés :
+  l'écriture à deux lignes, le compte en devise et le fond soutenu avant estompage (couverts par le Vitest).
 
 ### Issues à ouvrir
 
 Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-1 ».
 
+- Aucune à ce jour (pas de revue de code).
+
 ### File List
+
+- `frontend/src/lib/shared/navigation/positive-int.ts` (neuf), `positive-int.test.ts` (neuf), `highlight.ts` (neuf)
+- `frontend/src/lib/features/reports/link-period.ts` (neuf), `link-period.test.ts` (neuf)
+- `frontend/src/lib/features/reports/ledger-window.ts` (neuf), `ledger-window.test.ts` (neuf)
+- `frontend/src/lib/features/reports/navigating.test-helper.svelte.ts` (neuf),
+  `GeneralLedgerView.highlight.test.ts` (neuf)
+- `frontend/src/lib/features/reports/reports-url.ts`, `reports.api.ts`, `reports.types.ts`, `AccountLink.svelte`,
+  `GeneralLedgerView.svelte`, et leurs tests `reports-url.test.ts`, `AccountLink.test.ts`, `GeneralLedgerView.test.ts`
+- `frontend/src/routes/(app)/reports/+page.svelte`, `page-url.test-helper.svelte.ts`, `reports-page.test.ts`,
+  `reports-page-groupes.test.ts`, `reports-page-url.test.ts`, `reports-page-55-2.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`)
+- `frontend/tests/e2e/account-links.spec.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/user-manual.tex`
+- Serveur : `crates/kesh-report/src/{general_ledger,csv,pdf}.rs`, `crates/kesh-report/tests/documents.rs`,
+  `crates/kesh-report/tests/fixtures/mono_devise/{chf,multi_sans_devise}/grand_livre.json`,
+  `crates/kesh-api/src/routes/reports.rs`, `crates/kesh-api/src/services/rapports.rs`,
+  `crates/kesh-api/src/mcp/outils/grand_livre.rs`, `crates/kesh-api/tests/{reports_e2e,services_motif}.rs`,
+  `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (bloc de l'Epic 56)
 
 ## Change Log
 
@@ -600,3 +729,7 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   points au T0 (R-3 et suivants).
 - 2026-11-26 (soir) : passe ciblée hors décompte (Sonnet) 0/0/6/3 sur ce versement ; **aucune remédiation** (au-delà de la
   sixième passe) : R-3 à R-8 au T0.
+- 2026-11-28 : développement (branche `epic/56-liens-de-compte-v2`, refaite sur `main`). Tri au regard des trois décisions
+  attendues : aucune ne touche la 56-1 ; AC-15 renvoyé à la 56-5 (son déclencheur) ; Q13 laissée ouverte, serveur dans
+  un commit à part ; défauts de Q15 retenus. T0 et gates au Dev Agent Record. Statut `review`, **sans revue de code**
+  (accord du mainteneur attendu).
