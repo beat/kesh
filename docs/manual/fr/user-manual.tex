@@ -159,6 +159,16 @@ L'interface Kesh est organisée comme suit :
     autres à leur prochain chargement.
 \end{itemize}
 
+\paragraph{Les liens de compte et le bouton \emph{Retour}.} Sur une écriture, une facture ou un avoir, le
+compte d'une ligne ouvre le \textbf{grand livre} de ce compte, les lignes de la pièce surlignées. Le bouton
+\emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti, avec les \textbf{filtres tenus dans son
+adresse} (liste des écritures, des factures, Rapports\ldots) et à la \textbf{même hauteur} de défilement~;
+\emph{Suivant} fait de même dans l'autre sens. Ce que \emph{Retour} ne rend pas~: un dialogue ouvert au moment
+du clic, ni un filtre qui n'est pas dans l'adresse. La hauteur est bornée si la page a changé de longueur entre-temps, et une page qui se
+vide le temps de recharger ses données peut ne pas la retrouver. Un geste de votre part (molette, touche,
+clic) pendant le rechargement l'emporte~: la page reste où vous l'avez mise. Au grand livre, la ligne
+surlignée prime sur la hauteur mémorisée. Après un \textbf{rechargement} de la page, la hauteur est perdue.
+
 \subsection{Choix de la langue}
 
 Kesh gère le français, l'allemand, l'italien et l'anglais pour les messages du
@@ -704,6 +714,10 @@ d'état « brouillon » : il n'y a rien à valider, et une écriture apparaît d
 dès son enregistrement. Elle reste \textbf{modifiable} --- et \textbf{supprimable} ---
 tant que son exercice est ouvert, dans le cadre décrit ci-dessous --- sauf si l'une de ses
 lignes est \textbf{lettrée}~: délettrez-la d'abord (\S\ref{sec:lettrage}).
+
+Sur la fiche d'une écriture, le compte de chaque ligne est un \textbf{lien}~: il ouvre le grand livre de ce
+compte sur l'exercice de l'écriture, les lignes de cette écriture \textbf{surlignées}~; \emph{Retour} vous
+ramène à la fiche, à la même hauteur.
 
 \subsection{Modifier ou supprimer une écriture}\label{sec:modifier-ecriture}
 
@@ -1598,7 +1612,7 @@ Une facture passe par trois états :
 
 \begin{enumerate}
     \item \textbf{Brouillon} : modification libre, n'apparaît pas dans les rapports. Un brouillon n'a en général \emph{pas} de numéro --- sauf s'il vient d'être \textbf{dévalidé}, auquel cas il \textbf{conserve} celui qu'il portait, et le reprendra à la revalidation (cf. \S\ref{sec:suppression-facture}).
-    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail, où les lignes suivant le compte par défaut de la société l'affichent avec la mention \emph{(défaut)}. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers.
+    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail~: le compte inscrit à la validation, ou un tiret~(«~---~») pour une ligne restée sans compte. La mention \emph{(défaut)} n'apparaît que sur un \textbf{brouillon}, pour une ligne qui suivra le compte par défaut de la société. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers~: le compte de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de la facture, où les lignes de l'écriture de la facture sont \textbf{surlignées} (sur un brouillon, sans écriture, le grand livre s'ouvre sans surlignage).
     \item \textbf{Payée} : \textbf{soldée} par un ou plusieurs règlements --- enregistrés à la main
           depuis la fiche, ou par le rapprochement d'une transaction bancaire entrante
           (\S\ref{sec:reglement-client}). Une facture réglée en partie reste \emph{validée}, avec
@@ -2042,7 +2056,7 @@ Un avoir (note de crédit) annule une facture validée : c'est le moyen \textbf{
     \item bascule la facture d'origine au statut \textbf{« annulée »} (sa propre écriture reste intacte, hors la marque de lettrage, qui la rattache à l'avoir).
 \end{itemize}
 
-L'avoir est consultable dans \emph{Avoirs} (menu \emph{Quotidien}), avec un \textbf{PDF « Avoir »} téléchargeable (mention « Avoir », référence à la facture d'origine, sans section QR de paiement). Le \emph{Décompte TVA} de la période tient compte de l'annulation (la TVA de la facture annulée est exclue).
+L'avoir est consultable dans \emph{Avoirs} (menu \emph{Quotidien}), avec un \textbf{PDF « Avoir »} téléchargeable (mention « Avoir », référence à la facture d'origine, sans section QR de paiement). Sur sa fiche, le compte de produit de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de l'avoir, les lignes de l'écriture de contre-passation \textbf{surlignées}~; une ligne sans compte affiche un tiret, sans lien. Le \emph{Décompte TVA} de la période tient compte de l'annulation (la TVA de la facture annulée est exclue).
 
 \begin{keshwarning}
 \textbf{Avoir refusé : « la facture porte un règlement ».} Un avoir annule \emph{toute} la facture. Si
