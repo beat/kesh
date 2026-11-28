@@ -608,7 +608,8 @@ ses constats). La dépendance est d'ordre des stories, non une des trois décisi
 
 Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-1 ».
 
-- Aucune à ce jour (pas de revue de code).
+- Aucune à ce jour : les dix findings de la revue de code P1 sont corrigés dans la story, ou déclarés en écart (R1-6,
+  C-56-1-6).
 
 ### File List
 
@@ -764,5 +765,13 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   - **R1-10 LOW** (manuel, `.tex` seul) : « … sans être rechargé --- sauf, au grand livre, si l'écriture désignée n'est
     pas parmi ses lignes chargées : il est alors redemandé autour d'elle ».
   - La remédiation **touche la production** (`+page.svelte`, `GeneralLedgerView.svelte`, `AccountLink.svelte`) : la
-    boucle continue (passe P2). Gates de la remédiation : voir le rapport de l'orchestrateur et `$GATE_LOGS/s56-dev2/56-1/`.
+    boucle continue (passe P2).
+  - Gates de la remédiation (journaux `$GATE_LOGS/s56-dev2/56-1/p1-*`) : Vitest ciblé rouge d'abord, 6 échecs attendus
+    (`p1-rouge`), puis vert, 28 fichiers, 561 tests (`p1-vert`, `src/lib/features/reports/` et la page des Rapports) ;
+    `front.sh` : `test:unit` 6021 passés, `lint-i18n-ownership` et `build` verts, `check` rouge de 40 erreurs, toutes
+    dans les tests rouges de la 56-2 en cours (`return-scroll.svelte.test.ts`, `credit-note-display-page.test.ts`,
+    `invoice-display-page.test.ts`), aucune dans un fichier de la 56-1 ; E2E `account-links.spec.ts --grep 56-1` :
+    1 passé (`p1-e2e`) ; `textes_coherents` : 35/35. Serveur inchangé : ni clippy ni `reports_e2e`.
+  - Le hunk R1-9 de `account-links.spec.ts` est entré dans le commit des tests rouges de la 56-2 (`81879afb7`), le
+    fichier étant partagé ; il n'a pas de commit propre à la 56-1.
 
