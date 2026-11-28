@@ -1,7 +1,7 @@
 // Story 15-1c-i (#518) — panneau des propositions (AC5), panneau d'un groupe
 // (AC6), lien de code (AC11) ; rôles (AC10).
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent } from '@testing-library/svelte';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -14,6 +14,10 @@ import LetteringGroupPanel from './LetteringGroupPanel.svelte';
 import LetteringCodeLink from './LetteringCodeLink.svelte';
 import { group, groupLine, proposal, proposalLine, proposals } from './open-items.test.fixtures';
 import type { GroupState, ProposalsState } from './open-items.types';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 
 afterEach(() => cleanup());
 
@@ -163,5 +167,62 @@ describe('AC11 — le lien de code (test 12)', () => {
 	it('ne lit aucune clé i18n — le code est son propre texte', () => {
 		const src = readFileSync('src/lib/features/open-items/LetteringCodeLink.svelte', 'utf-8');
 		expect(src).not.toMatch(/i18nMsg|i18n\.svelte/);
+	});
+});
+
+// Story 56-3 (AC-2, L2) — le compte du groupe ouvre son grand livre, sur l'exercice de la DERNIÈRE écriture
+// du groupe (date maximale, puis identifiant maximal à date égale), cette écriture surlignée (défaut de Q10).
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
+	...(await orig<typeof import('$lib/features/fiscal-years/fiscal-years.api')>()),
+	listFiscalYears: vi.fn(),
+}));
+
+describe('AC-2 (56-3) — le compte du groupe ouvre le grand livre', () => {
+	const exercice = (id: number, y: number): FiscalYearResponse =>
+		({ id, name: String(y), startDate: `${y}-01-01`, endDate: `${y}-12-31`, status: 'Open' }) as FiscalYearResponse;
+
+	beforeEach(() => {
+		resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		vi.mocked(listFiscalYears).mockResolvedValue([exercice(1, 2026), exercice(2, 2027)]);
+	});
+	afterEach(() => authState.clearSession({ broadcast: false }));
+
+	async function lien(state: GroupState) {
+		const r = renderGroup(state);
+		await waitFor(() => expect(r.getByTestId('lettering-group-account-link').tagName).toBe('A'));
+		return r.getByTestId('lettering-group-account-link');
+	}
+
+	it('href : la dernière écriture du groupe, l’exercice de sa ligne ; le numéro garde sa chasse fixe', async () => {
+		const a = await lien({ status: 'ready', data: group() });
+		expect(a.getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=7&from=2026-01-01&to=2026-12-31&entryId=11',
+		);
+		expect(a.querySelector('.font-mono')?.textContent).toBe('1091');
+		expect(a.textContent?.replace(/\s+/g, ' ').trim()).toBe('1091 Compte de passage');
+	});
+
+	it('à date égale, l’identifiant d’écriture le plus grand (mutation : première ligne)', async () => {
+		const g = group({
+			lines: [
+				groupLine({ id: 1, entryId: 30, date: '2026-05-01' }),
+				groupLine({ id: 2, entryId: 31, date: '2026-05-01' }),
+				groupLine({ id: 3, entryId: 29, date: '2026-05-01' }),
+			],
+		});
+		expect((await lien({ status: 'ready', data: g })).getAttribute('href')).toMatch(/entryId=31$/);
+	});
+
+	it('groupe à deux exercices : l’exercice de la plus récente (mutation : date minimale)', async () => {
+		const g = group({
+			lines: [
+				groupLine({ id: 1, entryId: 50, date: '2027-01-15', fiscalYearId: 2 }),
+				groupLine({ id: 2, entryId: 60, date: '2026-12-20', fiscalYearId: 1 }),
+			],
+		});
+		expect((await lien({ status: 'ready', data: g })).getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=7&from=2027-01-01&to=2027-12-31&entryId=50',
+		);
 	});
 });
