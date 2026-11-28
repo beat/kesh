@@ -80,23 +80,28 @@
 		highlightEntryId !== null &&
 			dto.sections.some((s) => s.lines.some((l) => l.entryId === highlightEntryId)),
 	);
-	// AC-4 : fond soutenu au premier rendu d'une clé, puis, un cadre plus tard, le fond pâle (transition).
-	let faded = $state(false);
+	// AC-4 : fond soutenu au premier rendu d'une clé, puis, un cadre peint plus tard, le fond pâle
+	// (transition). Revue de code P1 (R1-3) : l'estompage est tenu PAR CLÉ — les lignes d'une clé neuve se
+	// rendent d'emblée en fond soutenu, sans passer par le pâle de la clé précédente.
+	let fadedKey = $state<string | null>(null);
+	const faded = $derived(highlightKey !== null && fadedKey === highlightKey);
 	// AC-5 : les clés déjà centrées DANS CETTE INSTANCE (une vue remontée centre de nouveau).
 	const centered = new Set<string>();
 
 	$effect(() => {
 		const key = highlightKey;
 		if (key === null || !highlightShown) return;
-		untrack(() => {
-			faded = false;
-		});
-		// Un cadre plus tard (un délai court là où le navigateur n'a pas de cadres, p. ex. jsdom).
+		if (untrack(() => fadedKey) === key) return;
+		// Un délai court là où le navigateur n'a pas de cadres (p. ex. jsdom).
 		if (typeof requestAnimationFrame !== 'function') {
-			const t = setTimeout(() => (faded = true), 16);
+			const t = setTimeout(() => (fadedKey = key), 16);
 			return () => clearTimeout(t);
 		}
-		const frame = requestAnimationFrame(() => (faded = true));
+		// Deux cadres : le rappel du premier tourne avant la peinture de ce cadre-là ; celui du second, après
+		// qu'il a été peint avec le fond soutenu, si bien que la transition a lieu (R1-3).
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => (fadedKey = key));
+		});
 		return () => cancelAnimationFrame(frame);
 	});
 
@@ -136,7 +141,8 @@
 
 	/**
 	 * Un clic sur « Charger » : le bouton garde le focus (`aria-disabled`, jamais `disabled`, qui le lui
-	 * ferait perdre) ; s'il disparaît, tout étant chargé, le focus va à la première ligne chargée.
+	 * ferait perdre) ; s'il disparaît, tout étant chargé, le focus va à la première ligne chargée. Un seul
+	 * chargement à la fois : pendant qu'il court, TOUS les boutons « Charger » portent `aria-disabled` (R1-5).
 	 */
 	async function loadMore(s: LedgerSection, direction: LoadDirection): Promise<void> {
 		if (!onLoadMore || loadingAccount !== null) return;
@@ -358,7 +364,7 @@
 	<button
 		type="button"
 		class="m-2 rounded border border-border px-3 py-1 text-xs aria-disabled:opacity-50"
-		aria-disabled={loadingAccount === s.accountId ? 'true' : undefined}
+		aria-disabled={loadingAccount !== null ? 'true' : undefined}
 		onclick={() => loadMore(s, direction)}
 		data-testid="ledger-load-{direction}-{s.accountId}"
 	>

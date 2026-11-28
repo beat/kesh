@@ -14,6 +14,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 	import { ledgerHref } from './reports.api';
 	import { resolveLinkPeriod, type LinkPeriod, type LinkPeriodAt } from './link-period';
 
@@ -80,8 +81,9 @@
 		at !== undefined ? resolved : from !== undefined && to !== undefined ? { from, to } : null,
 	);
 	const text = $derived(label ?? number ?? '');
+	// Revue de code P1 (R1-7) — le même critère que `ledgerHref`, qui retire un `entryId` invalide.
 	const title = $derived(
-		entryId != null
+		isPositiveSafeInt(entryId)
 			? i18nMsg('reports-ledger-entry-open', 'Voir cette écriture dans le grand livre')
 			: i18nMsg('reports-ledger-open-from-balance', 'Voir le détail dans le grand livre'),
 	);

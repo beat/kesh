@@ -243,12 +243,22 @@
 	let displayedLedger: LedgerQuery | null = null;
 
 	/**
+	 * Story 56-1 (revue de code P1, R1-1, R1-4) — l'écriture autour de laquelle a été demandé le grand
+	 * livre AFFICHÉ (`focusEntryId` de sa requête), `null` s'il ne l'a été autour d'aucune.
+	 */
+	let displayedLedgerFocus = $state<number | null>(null);
+
+	/**
 	 * Story 56-1 (AC-4) — l'écriture que la vue surligne : celle de l'adresse, seulement si le rapport
-	 * AFFICHÉ est celui de l'adresse (clés de requête égales) ; sinon `null` (p. ex. après un échec, le
-	 * rapport précédent reste affiché, sans surlignage).
+	 * AFFICHÉ est celui de l'adresse (clés de requête égales) ET qu'il porte l'écriture ou a été demandé
+	 * autour d'elle ; sinon `null`. Revue de code P1 (R1-1) : après l'échec de la requête `focusEntryId`
+	 * d'une adresse de même clé, le rapport précédent reste affiché sans surlignage ni avis « absente » —
+	 * il n'a jamais cherché cette écriture, qui peut avoir une ligne hors de ses lignes chargées.
 	 */
 	const highlightEntryId = $derived(
-		ledgerTarget !== null && displayedKeys['general-ledger'] === ledgerTarget.key
+		ledgerTarget !== null &&
+			displayedKeys['general-ledger'] === ledgerTarget.key &&
+			(displayedLedgerFocus === ledgerTarget.entryId || ledgerShowsEntry(ledgerTarget.entryId))
 			? ledgerTarget.entryId
 			: null,
 	);
@@ -677,6 +687,7 @@
 				if (mySeq === genSeq) {
 					generalLedger = result;
 					displayedLedger = base;
+					displayedLedgerFocus = focus;
 					displayedKeys[myTab] = ledgerKey(q);
 				}
 			} catch (e) {
@@ -889,7 +900,9 @@
 			return false;
 		}
 		const shown = displayedKeys[tab];
-		if (shown === key && focus === null) {
+		// Revue de code P1 (R1-4) — un rapport affiché déjà demandé autour de l'écriture (absente du compte,
+		// AC-6) ne se redemande pas : le serveur ignorerait de nouveau `focusEntryId`.
+		if (shown === key && (focus === null || displayedLedgerFocus === focus)) {
 			if (inFlightTab === tab) invalidateInFlight();
 			return false;
 		}
