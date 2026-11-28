@@ -641,3 +641,42 @@ facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou
   - R10 (LOW, record) : périmètre des tests corrigé en `81879afb7^..e642e2ef8`.
   - Vitest ciblé (cinq fichiers : module, trois vues, `account-label.test.ts`) : 125 passés
     (`56-2/remed-p1/vitest-vert.log`).
+  - **Gates de la remédiation** (arbre de travail partagé avec la 56-3, dont le code non commité était présent à
+    chaque construction : les gates mesurent la 56-2 **avec** l'état en cours de la 56-3).
+    - Frontend complet (`56-2/remed-p1/front/`) : `lint-i18n-ownership` et `build` verts ; `test:unit` 6084 passés,
+      7 échecs ; `check` 13 erreurs. Tous dans des fichiers de la 56-3 en cours (`CancelReconciliationDialog`,
+      `ReconciliationProposals`, `UnsavedChangesDialog`, `unsaved-changes`, `bank-accounts-page-links`,
+      `modals-no-ledger-link`, et les gardes i18n `i18n-keys` et `i18n-libelle-en-dur`, que les catalogues modifiés
+      par la 56-3 font bouger) ; aucun dans un fichier de la 56-2, dont les cinq fichiers Vitest sont verts (ci-dessus).
+    - E2E ciblé (`56-2/remed-p1/e2e-cible/`, `journal-entries`, `invoice-revenue-account`, `credit-notes`, bloc 56-2
+      d'`account-links`) : 34 passés, 6 ignorés, aucun échec ; les quatre tests du bloc 56-2 verts.
+    - **E2E, suite complète** au dernier commit de code de la remédiation (`be66f0231`, `56-2/remed-p1/e2e-complet/`,
+      17:00 à 17:57) : 556 passés, 19 échecs, 20 ignorés, 6 non joués (56,9 min). Jugés spec par spec :
+      - sept de la KF-029 (#97), attendus : `mode-expert.spec.ts:26`, `:41`, `onboarding-path-b.spec.ts:65`, `:92`,
+        `onboarding.spec.ts:57`, `:77`, `:150` ;
+      - quatre du bloc 56-3 d'`account-links.spec.ts` (`:452`, `:524`, `:649`, `:673`), story en développement ;
+      - huit autres (`bank-accounts-crud.spec.ts:81`, `bank-import.spec.ts:130`, `fiscal-years.spec.ts:475`,
+        `homepage-charts.spec.ts:121`, `:263`, `homepage-dashboard.spec.ts:53`, `invoices-settle-unknown-outcome.spec.ts:139`,
+        `reconciliation-unreject.spec.ts:134`). **Environnement en cause pour l'essentiel, établi par les journaux** :
+        à 17:18:07, un E2E de la 56-3 (`56-3/e2e-1/`) a recréé la base `kesh_e56_e2e` et remplacé la copie servie
+        pendant que la suite tournait ; son backend n'a pas pu se lier au port 3556 (`Address already in use`), et
+        ses six tests ont tourné contre le backend de la suite. Datés par les durées cumulées (estimation qui retarde
+        d'une à trois minutes), cinq des huit tombent après 17:18 ; `bank-accounts-crud:81`, `bank-import:130` et
+        `fiscal-years:475` avant.
+      - **Rejeu seul des sept specs** (`56-2/remed-p1/e2e-rejeu-2/`, 18:03 à 18:07, aucun autre E2E pendant,
+        backend lié sans erreur) : 46 passés, **1 échec**, `bank-import.spec.ts:130` (« refuses a CAMT.053 statement
+        it cannot reread ») : `toHaveCount(rowsBefore)` attend 0 ligne, en reçoit 1. Le test lit `rowsBefore` dès que
+        le titre est visible, peut-être avant que la liste ait chargé l'import du test précédent (`:102`) ; il
+        passait à la suite complète de la 56-2 (`56-2/e2e-complet-1/`). Hypothèse, non établie (trace non ouverte) ;
+        aucun fichier de l'import bancaire n'a changé dans la 56-2 ni dans sa remédiation. Issue à ouvrir ci-dessous.
+      - Un premier rejeu (`56-2/remed-p1/e2e-rejeu/`) est sans valeur : il a croisé un second E2E de la 56-3
+        (`56-3/e2e-2/`, 17:59), qui tenait le binaire (`Text file busy`) et le port.
+    - Clôture (manuel changé) : `nextest -p kesh-api -E 'binary(textes_coherents)'` 35 passés
+      (`56-2/remed-p1/nextest-textes.log`).
+  - Issues à ouvrir, à transmettre à l'orchestrateur :
+    - outillage des gates de l'epic (hors dépôt) : `e2e.sh` n'a pas de verrou d'ensemble ; deux E2E du même worktree
+      partagent la base `kesh_e56_e2e`, le port 3556, la copie servie et le binaire copié, et le second, dont le
+      backend ne se lie pas, joue ses tests contre le backend du premier (il ne vérifie que `/health`). C'est ce qui a
+      faussé la suite complète de la remédiation. À poser sous un verrou, ou à faire échouer le second.
+    - `bank-import.spec.ts:130` rouge au rejeu seul (ci-dessus), à confirmer : lecture de `rowsBefore` avant le
+      chargement de la liste ? P3 (test défaillant), à trier.
