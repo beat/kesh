@@ -38,7 +38,7 @@
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
-	import { invoiceRevenueAccountLabel } from '$lib/features/accounts/account-label';
+	import { invoiceRevenueAccountLabel, NO_ACCOUNT_LABEL } from '$lib/features/accounts/account-label';
 	// Story 56-2 (F1, AC-2) — le compte de produit ouvre son grand livre, l'écriture surlignée.
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
@@ -128,8 +128,6 @@
 
 	/** Colonnes du tableau des lignes (six `<th>` du `<thead>`) : un commentaire les couvre toutes. */
 	const COLONNES_LIGNES = 6;
-	/** Le libellé d'une ligne sans compte (`invoiceRevenueAccountLabel`) : du texte, sans lien. */
-	const NO_REVENUE_ACCOUNT_LABEL = '—';
 
 	let invoice = $state<InvoiceResponse | null>(null);
 	let loading = $state(true);
@@ -338,7 +336,7 @@
 		// Story 56-2 (F1, AC-2 ; revue P1, R4) — le compte du lien se déduit du libellé, seule source de la
 		// règle : une ligne à `null` nomme le défaut de la société, sauf quand le libellé est « — » (hors
 		// brouillon, ou défaut absent), qui reste du texte.
-		const id = revenueAccountId ?? (label === NO_REVENUE_ACCOUNT_LABEL ? null : defaultId);
+		const id = revenueAccountId ?? (label === NO_ACCOUNT_LABEL ? null : defaultId);
 		return { id, label };
 	}
 

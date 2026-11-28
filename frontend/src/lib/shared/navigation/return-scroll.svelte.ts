@@ -126,10 +126,14 @@ function isNavigationKey(e: KeyboardEvent): boolean {
 
 /**
  * Un choix de l'utilisateur (revue P1, R5) : clic du bouton principal, Entrée ou Espace non répétés. Il
- * arrête l'attente même pendant la grâce, l'inertie ne le produisant pas.
+ * arrête l'attente même pendant la grâce, l'inertie ne le produisant pas. Le `pointerdown` d'un toucher n'en
+ * est pas un (revue P2, R2-1) : il accompagne le `touchstart`, que la grâce ignore comme inertie.
  */
 function isChoice(e: Event): boolean {
-	if (e.type === 'pointerdown') return (e as PointerEvent).button === 0;
+	if (e.type === 'pointerdown') {
+		const p = e as PointerEvent;
+		return p.button === 0 && p.pointerType !== 'touch';
+	}
 	if (e.type === 'keydown') {
 		const k = e as KeyboardEvent;
 		return !k.repeat && (k.key === 'Enter' || k.key === ' ');
