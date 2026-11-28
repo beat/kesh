@@ -304,6 +304,26 @@ describe('return-scroll (56-2, AC-5) — gestes', () => {
 		});
 	}
 
+	// Revue P2 (R2-1) — le `pointerdown` d'un toucher porte `button === 0` : pendant la grâce, il est l'inertie du
+	// geste de *Retour* comme le `touchstart` qui le précède, non un choix ; après la grâce, il arrête l'attente.
+	const touchDown = (): Event => {
+		const e = new MouseEvent('pointerdown', { button: 0 });
+		Object.defineProperty(e, 'pointerType', { value: 'touch' });
+		return e;
+	};
+	it('un `pointerdown` tactile pendant la grâce est ignoré (mutation : le toucher compté comme un choix)', () => {
+		const rs = waiting();
+		vi.advanceTimersByTime(100);
+		window.dispatchEvent(touchDown());
+		expect(rs.state).toBe('waiting');
+	});
+	it('un `pointerdown` tactile après la grâce arrête l’attente', () => {
+		const rs = waiting();
+		vi.advanceTimersByTime(301);
+		window.dispatchEvent(touchDown());
+		expect(rs.state).toBe('idle');
+	});
+
 	it('une touche Entrée répétée (encore enfoncée) pendant la grâce est ignorée', () => {
 		const rs = waiting();
 		vi.advanceTimersByTime(100);
