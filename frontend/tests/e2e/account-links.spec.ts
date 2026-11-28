@@ -19,7 +19,15 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
-import { createJournalEntryViaApi } from './helpers/api-fixtures';
+import {
+	createJournalEntryViaApi,
+	createContactWithAddressViaApi,
+	createInvoiceWithLinesViaApi,
+	createAndValidateInvoiceViaApi,
+	createCreditNoteViaApi,
+	createJournalEntryWithLinesViaApi,
+} from './helpers/api-fixtures';
+import { ajouterJoursIso } from './helpers/dates';
 
 const N = 620;
 
@@ -141,6 +149,9 @@ test.describe('56-1', () => {
 		await expect(precedentes).toHaveCount(0);
 		await expect(page.getByTestId(`ledger-window-range-${m.accountId}`)).toContainText(`Lignes 1 à ${N} sur ${N}`);
 		await expect(page.locator('tr[data-line-id]:focus')).toHaveCount(1);
+		// Revue de code P1, R1-9 — la ligne qui a le focus est la PREMIÈRE chargée (rang 0 du tableau).
+		const premiere = await page.locator('[data-testid="general-ledger"] tr[data-line-id]').first().getAttribute('data-line-id');
+		await expect(page.locator('tr[data-line-id]:focus')).toHaveAttribute('data-line-id', premiere!);
 		await capture(page, '3-toutes-les-lignes-chargees');
 
 		// 4. AC-8 — un lien de compte de la ligne surlignée, puis Retour : surlignée, dans la fenêtre.
@@ -158,5 +169,142 @@ test.describe('56-1', () => {
 		await page.goto(href(m, m.elsewhere));
 		await expect(page.getByTestId('ledger-entry-not-shown')).toBeVisible({ timeout: 15000 });
 		await capture(page, '4-avis-absente');
+	});
+});
+
+/*
+ * Bloc `56-2` (AC-7) — depuis une écriture, une facture ou la liste des écritures, le lien de compte ouvre le
+ * grand livre, la ligne surlignée, et *Retour* rend la page à la même hauteur (module de *Retour*, D5).
+ *
+ * Fenêtre basse (1280 × 420, la mise en page imposant `min-w-[1280px]`) pour que les pages défilent ;
+ * chaque page est défilée par le test avant le clic, et le clic se fait par `dispatchEvent('click')`,
+ * dont l'absence de défilement automatique garde la position de référence (`window.scrollY`, lue juste
+ * avant le clic). Après le *Retour*, la position est lue par `expect.poll` en moins de 2 s, avant le délai
+ * de trois secondes du module.
+ */
+async function capture562(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/56-2-${nom}.png`, fullPage: false });
+}
+
+/** Amène `testId` au milieu de la fenêtre, attend son lien, rend `window.scrollY`. */
+async function defiler(page: Page, testId: string): Promise<number> {
+	const lien = page.getByTestId(testId);
+	// Le repli d'`AccountLink` porte le même `data-testid` sur du texte : attendre le lien.
+	await expect(lien).toHaveAttribute('href', /./, { timeout: 15000 });
+	await lien.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await page.waitForTimeout(200);
+	const y = await page.evaluate(() => window.scrollY);
+	expect(y, 'la page a défilé').toBeGreaterThan(100);
+	return y;
+}
+
+async function positionRendue(page: Page, y: number): Promise<void> {
+	await expect
+		.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - y), { timeout: 2000 })
+		.toBeLessThanOrEqual(2);
+}
+
+async function axeSansViolation(page: Page): Promise<void> {
+	const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).include('main').analyze();
+	expect(axe.violations).toEqual([]);
+}
+
+test.describe('56-2', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 420 });
+		await login(page);
+	});
+
+	test('écriture de 24 lignes : le compte de la ligne 20 ouvre le grand livre surligné ; Retour rend la hauteur', async ({ page }) => {
+		test.setTimeout(90_000);
+		const e = await createJournalEntryWithLinesViaApi(page, 'E2E 56-2 — vingt-quatre lignes', 24);
+		await page.goto(`/journal-entries/${e.id}`);
+		const testId = `journal-entry-line-account-${e.lineIds[19]}`;
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`entryId=${e.id}$`), { timeout: 15000 });
+		await capture562(page, '1-vue-ecriture');
+		await axeSansViolation(page);
+		const y = await defiler(page, testId);
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger.*entryId=${e.id}`));
+		await expect(page.getByTestId('ledger-line-highlighted').first()).toHaveAttribute('aria-current', 'true', {
+			timeout: 15000,
+		});
+		await capture562(page, '5-grand-livre-arrivee');
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${e.id}$`));
+		await positionRendue(page, y);
+	});
+
+	test('facture validée de six lignes : le compte de produit de la dernière ouvre le grand livre ; Retour rend la hauteur', async ({ page }) => {
+		test.setTimeout(90_000);
+		const contactId = await createContactWithAddressViaApi(page, `Client 56-2 ${Date.now()}`);
+		const invoiceId = await createInvoiceWithLinesViaApi(page, contactId, 6);
+		await page.goto(`/invoices/${invoiceId}`);
+		const testId = 'invoice-line-revenue-account-link-5';
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', /entryId=/, { timeout: 15000 });
+		await capture562(page, '2-facture-validee');
+		await axeSansViolation(page);
+		const y = await defiler(page, testId);
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(/\/reports\?tab=general-ledger.*entryId=/);
+		await expect(page.getByTestId('ledger-line-highlighted').first()).toHaveAttribute('aria-current', 'true', {
+			timeout: 15000,
+		});
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`/invoices/${invoiceId}$`));
+		await positionRendue(page, y);
+
+		// Recette visuelle : un brouillon au compte par défaut (« (défaut) » dans le lien), et un avoir.
+		const draftId = await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+		await page.goto(`/invoices/${draftId}`);
+		await expect(page.getByTestId('invoice-line-revenue-account-link-0')).toContainText('(défaut)', { timeout: 15000 });
+		await expect(page.getByTestId('invoice-line-revenue-account-link-0')).toHaveAttribute('href', /accountId=/);
+		await page.getByTestId('invoice-line-revenue-account-link-0').scrollIntoViewIfNeeded();
+		await capture562(page, '3-facture-brouillon-defaut');
+	});
+
+	test('avoir émis : le compte de produit est un lien vers le grand livre, l’écriture surlignée ; axe', async ({ page }) => {
+		const contactId = await createContactWithAddressViaApi(page, `Client avoir 56-2 ${Date.now()}`);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+		const creditNoteId = await createCreditNoteViaApi(page, invoiceId);
+		await page.goto(`/credit-notes/${creditNoteId}`);
+		await expect(page.getByTestId('credit-note-line-revenue-account-link-0')).toHaveAttribute('href', /entryId=/, {
+			timeout: 15000,
+		});
+		await capture562(page, '4-avoir');
+		await axeSansViolation(page);
+	});
+
+	test('liste des écritures filtrée (40) : chevron d’une écriture basse, Retour ; le filtre et la hauteur sont rendus', async ({ page }) => {
+		test.setTimeout(120_000);
+		const ctx = await authedApiContext(page);
+		const fys: Array<{ startDate: string; endDate: string }> = await (await ctx.get('/api/v1/fiscal-years')).json();
+		await disposeContextSafe(ctx);
+		const fy = fys.sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+		// Un jour propre à ce test (le bloc 56-1 date ses écritures du premier jour de l'exercice).
+		const jour = ajouterJoursIso(fy.startDate, 3);
+		for (let i = 0; i < 40; i += 10) {
+			await Promise.all(
+				Array.from({ length: 10 }, (_, k) =>
+					createJournalEntryWithLinesViaApi(page, `E2E 56-2 liste n° ${i + k + 1}`, 2, jour),
+				),
+			);
+		}
+		await page.goto(`/journal-entries?dateFrom=${jour}&dateTo=${jour}`);
+		const chevrons = page.getByTestId('journal-entry-open');
+		await expect(chevrons).toHaveCount(40, { timeout: 15000 });
+		const cible = chevrons.nth(35);
+		await cible.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await page.waitForTimeout(200);
+		const y = await page.evaluate(() => window.scrollY);
+		expect(y, 'la liste a défilé').toBeGreaterThan(100);
+		const href = await cible.getAttribute('href');
+		await cible.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`dateFrom=${jour}`));
+		await expect(page).toHaveURL(new RegExp(`dateTo=${jour}`));
+		await positionRendue(page, y);
 	});
 });

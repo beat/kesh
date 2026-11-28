@@ -656,3 +656,67 @@ describe('fiche d’écriture — date en forme suisse (v0172, #880)', () => {
 		expect(main).not.toContain('2026-03-04');
 	});
 });
+
+// Story 56-2 (E3, AC-1) — le compte de chaque ligne devient un lien vers son grand livre, sur l'exercice
+// de l'écriture, l'écriture surlignée (`entryId`) ; le texte est celui d'aujourd'hui. La période est
+// résolue par `AccountLink` (cache `fiscalYearsOnce` de la 56-1, vidé avant chaque cas).
+describe('fiche d’écriture — le compte en lien vers le grand livre (56-2, AC-1)', () => {
+	const FY = {
+		id: 1,
+		companyId: 1,
+		name: '2026',
+		startDate: '2026-01-01',
+		endDate: '2026-12-31',
+		status: 'Open'
+	} as FiscalYearResponse;
+	const ACCOUNTS = [{ id: 10, number: '1020', name: 'Banque' }] as AccountResponse[];
+
+	beforeEach(async () => {
+		const { resetLinkPeriodCache } = await import('$lib/features/reports/link-period');
+		resetLinkPeriodCache();
+		fetchAccountsMock.mockResolvedValue(ACCOUNTS);
+	});
+
+	it('`href` exact (`ledgerHref(…, entry.id)`), texte inchangé ; un libellé `#id` reste un lien (mutations : `entryId` omis, autre période)', async () => {
+		listFiscalYearsMock.mockResolvedValue([FY]);
+		await renderEntry(entry());
+		const a = await waitFor(() => {
+			const el = screen.getByTestId('journal-entry-line-account-1');
+			expect(el.tagName).toBe('A');
+			return el;
+		});
+		expect(a.getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31&entryId=7'
+		);
+		await waitFor(() => expect(a.textContent).toBe('1020 — Banque'));
+		const b = screen.getByTestId('journal-entry-line-account-2');
+		expect(b.tagName).toBe('A');
+		expect(b.textContent).toBe('#11');
+		expect(b.getAttribute('href')).toContain('accountId=11&');
+	});
+
+	it('exercices non résolus : le texte sans lien (mutation : lien rendu sans période)', async () => {
+		let resolve: (v: FiscalYearResponse[]) => void = () => {};
+		listFiscalYearsMock.mockImplementation(() => new Promise((r) => (resolve = r)));
+		await renderEntry(entry());
+		const el = screen.getByTestId('journal-entry-line-account-1');
+		expect(el.tagName).toBe('SPAN');
+		await waitFor(() => expect(el.textContent).toBe('1020 — Banque'));
+		resolve([FY]);
+		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('A'));
+	});
+
+	it('exercices en échec : le texte sans lien, sans erreur', async () => {
+		listFiscalYearsMock.mockRejectedValue(new Error('500'));
+		await renderEntry(entry());
+		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').textContent).toBe('1020 — Banque'));
+		expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('SPAN');
+		expect(screen.queryAllByRole('link').some((l) => l.getAttribute('href')?.includes('general-ledger'))).toBe(false);
+	});
+
+	it('une écriture d’un exercice clos reste liée (mutation : lien réservé aux exercices ouverts)', async () => {
+		listFiscalYearsMock.mockResolvedValue([{ ...FY, status: 'Closed' }]);
+		await renderEntry(entry());
+		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('A'));
+	});
+});

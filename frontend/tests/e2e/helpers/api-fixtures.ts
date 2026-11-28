@@ -178,6 +178,100 @@ export async function createAndValidateInvoiceViaApi(
 }
 
 /**
+ * Story 56-2 (AC-7) — une facture **validée** de `n` lignes **sans TVA**, aux montants ronds (la
+ * validation refuse une facture que son PDF ne contient pas : six lignes sans TVA y tiennent). Les
+ * lignes suivent le compte de produit par défaut de la société. `status: 'draft'` la laisse en brouillon.
+ * Rend son id.
+ */
+export async function createInvoiceWithLinesViaApi(
+	page: Page,
+	contactId: number,
+	n: number,
+	status: 'validated' | 'draft' = 'validated',
+): Promise<number> {
+	const today = todayInZurich();
+	const ctx = await authedApiContext(page);
+	try {
+		const createRes = await ctx.post('/api/v1/invoices', {
+			data: {
+				contactId,
+				date: today,
+				dueDate: today,
+				paymentTerms: '30 jours net',
+				lines: Array.from({ length: n }, (_, i) => ({
+					description: `Prestation ${i + 1}`,
+					quantity: '1',
+					unitPrice: `${(i + 1) * 100}.00`,
+					vatRate: '0.00',
+				})),
+			},
+		});
+		expect(createRes.ok(), `create invoice failed: ${createRes.status()}`).toBeTruthy();
+		const invoice = (await createRes.json()) as { id: number };
+		if (status === 'validated') {
+			const validateRes = await ctx.post(`/api/v1/invoices/${invoice.id}/validate`);
+			expect(validateRes.ok(), `validate failed: ${validateRes.status()}`).toBeTruthy();
+		}
+		return invoice.id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 56-2 (AC-7) — émet l'avoir total d'une facture validée (`POST /credit-notes`), daté du jour.
+ * Rend son id.
+ */
+export async function createCreditNoteViaApi(page: Page, invoiceId: number): Promise<number> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/credit-notes', { data: { invoiceId, date: todayInZurich() } });
+		expect(res.ok(), `create credit note failed: ${res.status()}`).toBeTruthy();
+		return ((await res.json()) as { id: number }).id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 56-2 (AC-7) — une écriture équilibrée de `n` lignes (`n` pair), datée de `entryDate` (par défaut
+ * le jour à Zurich) : des paires débit sur un compte de classe 10, crédit sur un compte de classe 3.
+ * Rend son id et les identifiants de ses lignes, dans l'ordre, lus par l'API.
+ */
+export async function createJournalEntryWithLinesViaApi(
+	page: Page,
+	description: string,
+	n: number,
+	entryDate: string = todayInZurich(),
+): Promise<{ id: number; lineIds: number[] }> {
+	const ctx = await authedApiContext(page);
+	try {
+		const accRes = await ctx.get('/api/v1/accounts?includeArchived=false');
+		expect(accRes.ok(), `list accounts: ${accRes.status()}`).toBeTruthy();
+		const accounts: Array<{ id: number; number: string }> = await accRes.json();
+		const debit = accounts.find((a) => /^10[0-9]{2}$/.test(a.number)) ?? accounts[0];
+		const credit = accounts.find((a) => /^3[0-9]{3}$/.test(a.number)) ?? accounts[1];
+		const lines = Array.from({ length: n }, (_, i) =>
+			i % 2 === 0
+				? { accountId: debit.id, debit: '10.00', credit: '0.00' }
+				: { accountId: credit.id, debit: '0.00', credit: '10.00' },
+		);
+		const res = await ctx.post('/api/v1/journal-entries', {
+			data: { entryDate, journal: 'OD', description, lines },
+		});
+		expect(res.ok(), `create entry: ${res.status()}`).toBeTruthy();
+		const id = ((await res.json()) as { id: number }).id;
+		const detail = (await (await ctx.get(`/api/v1/journal-entries/${id}`)).json()) as {
+			lines: Array<{ id: number; lineOrder: number }>;
+		};
+		const lineIds = [...detail.lines].sort((a, b) => a.lineOrder - b.lineOrder).map((l) => l.id);
+		return { id, lineIds };
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
  * Story 25-6-a (#388) — poste une écriture équilibrée à deux lignes (compte de
  * classe 10 au débit, de classe 3 au crédit), datée du jour : la plus récente,
  * donc en tête de la tuile « Dernières écritures ». Renvoie son id.
