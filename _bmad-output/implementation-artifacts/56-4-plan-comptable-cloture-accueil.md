@@ -197,9 +197,8 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
    - § *Préparer la clôture*, item K9 (vers `:963-978`) : une phrase sur le lien.
    - § *La réévaluation de fin d'exercice*, *L'aperçu* (`\paragraph{L'aperçu.}`, `:1292` à `origin/main`, `:1285` sur la base
      de la branche) : la phrase reste vraie, puisque le nom reste dans
-     le lien. S'y ajoute une phrase : depuis le dialogue de réévaluation, suivre ce lien abandonne les cours saisis.
-     *(Récrit par D12, puis le 2026-11-28 : la phrase dit que, des cours ou des cases ayant été modifiés, Kesh demande
-     confirmation avant de suivre le lien — *Rester sur la page* ou *Quitter sans enregistrer*.)*
+     le lien. S'y ajoute une phrase : des cours ou des cases ayant été modifiés, Kesh demande confirmation avant de suivre
+     le lien — *Rester sur la page* ou *Quitter sans enregistrer* (D12, récrite le 2026-11-28).
    - § *Réglages* (comptes de change, relevé au T0) et § des comptes de TVA désignés de la facturation (relevé au T0) :
      une phrase sur l'icône « Grand livre » à côté du sélecteur, et sur la confirmation demandée si des réglages modifiés
      ne sont pas enregistrés.
@@ -219,8 +218,9 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
    - Aucune clé neuve.
    - *Constat* : Vitest de `RevaluationPanel` — cours modifié : `cancel` au lien, dialogue demandé ; cours remis à sa
      valeur : le lien part ; mode `notice` : aucune garde. E2E, bloc `56-4` : cours changé dans le dialogue, clic sur X3 →
-     l'URL ne change pas, le dialogue de confirmation paraît ; *Rester* → le cours saisi est toujours là ; *Quitter sans
-     enregistrer* → le grand livre.
+     l'URL ne change pas, le dialogue de confirmation paraît ; *Rester* (et, dans un second passage, Échap) → le dialogue
+     de confirmation se ferme, **le dialogue de réévaluation reste ouvert**, le cours saisi est toujours là, le focus
+     revient au lien X3 ; *Quitter sans enregistrer* → le grand livre.
 9. **AC-9 — L'icône « Grand livre » des réglages (S1, S5, S6, S7)** (groupe A des décisions du mainteneur du 2026-11-28,
    D14).
    - **S1** — `CurrencySettingsSection.svelte`, à côté de chacun des trois sélecteurs (gain, perte, conversion ;
@@ -229,22 +229,29 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
      Visible pour tout rôle, le sélecteur fût-il désactivé (lecture pour qui n'est pas Administrateur) ; rien sans compte
      choisi.
    - **S5, S6, S7** — `routes/(app)/settings/invoicing/+page.svelte`, à côté des sélecteurs du compte de TVA due, du
-     compte de TVA récupérable et du compte de décompte de TVA (`:620-662`) : un `LedgerIconLink`, `accountId` =
+     compte de TVA récupérable et du compte de décompte de TVA (sélecteurs `:624`, `:639`, `:654` à `ec93c63a2`) : un `LedgerIconLink`, `accountId` =
      `vatPayableId`, `vatRecoverableId`, `vatDecompteId`, `at = { today: true }`,
      `testId = settings-invoicing-vat-{payable|recoverable|decompte}-ledger`. Les autres sélecteurs (S2 à S4, S8, S9)
      restent sans icône.
    - **Même motif** : l'icône suit le sélecteur sur la même ligne (`flex items-center gap-2`, le sélecteur gardant sa
      largeur utile) ; libellés, `id`, `for` et `data-testid` existants inchangés.
-   - **La garde** (D12) : les deux pages de réglages sont des pages d'édition que l'icône fait quitter.
-     - S1 : `CurrencySettingsSection` appelle `guardUnsavedChanges({ isDirty: () => dirty })`, sur son `dirty` existant
+   - **La garde** (D12) : les deux pages de réglages sont des pages d'édition que l'icône fait quitter ; la garde couvre
+     **toute la page**, non la seule section de l'icône (validation ciblée du 2026-11-28, V-2).
+     - `/settings` : **chaque section modifiable** porte sa garde, sur ses propres valeurs chargées. La section des devises
+       (S1) : `CurrencySettingsSection` appelle `guardUnsavedChanges({ isDirty: () => dirty })`, sur son `dirty` existant
        (`:113-119`), qui compare déjà aux valeurs chargées (`company`) ; l'enregistrement réussi met `company` à jour
-       (`onSaved`), et la garde tombe.
-     - S5 à S7 : la page relève, au chargement et après chaque enregistrement réussi (`save`, `:291`), les valeurs de ses
-       champs ; `isDirty` compare les valeurs courantes à ce relevé (tous les champs du formulaire, non les seuls comptes
-       de TVA).
+       (`onSaved`), et la garde tombe. Les autres sections de `routes/(app)/settings/+page.svelte` (société : nom,
+       adresse, courriel, téléphone, site ; verrou des livres ; durée de session ; relevées au T0, `:771-1184` à
+       `ec93c63a2`) : la page relève leurs valeurs au chargement et après chaque enregistrement réussi de la section, et
+       pose une garde par section (plusieurs gardes, un seul dialogue : 56-3, AC-9). Tout reste dans le module
+       `routes/(app)/settings`, déjà compté.
+     - `/settings/invoicing` (S5 à S7) : la page relève, au chargement, après chaque enregistrement réussi (`save`,
+       `:291`) **et après le rechargement sur conflit 409** (`:366-385`), les valeurs de ses champs ; `isDirty` compare les
+       valeurs courantes à ce relevé (tous les champs du formulaire, non les seuls comptes de TVA).
    - *Constat* : Vitest de `CurrencySettingsSection` et de la page de facturation : `href` de chaque icône (exercice
      courant), rien sans compte, icône présente pour un rôle en lecture (S1), icône qui suit le compte choisi ; garde :
-     un champ changé retient le lien de l'icône, remis à sa valeur il part, après enregistrement il part. E2E, bloc
+     un champ changé retient le lien de l'icône, remis à sa valeur il part, après enregistrement il part, après le
+     rechargement sur 409 il part ; sur `/settings`, une adresse de la société modifiée retient aussi le lien de S1. E2E, bloc
      `56-4` : sur `/settings/invoicing`, clic sur l'icône du compte de TVA due → grand livre de ce compte → *Retour* →
      `/settings/invoicing`, `window.scrollY` rendu ; un champ changé, clic sur l'icône → dialogue → *Rester*. `axe` sans
      violation sur les deux pages.
@@ -379,3 +386,6 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   récrite (dialogue de confirmation) ; AC-9 neuve (S1, S5 à S7 : icône de D14 et garde) ; story après la 56-5 ; six
   modules, signal déclaré (Q16) ; Q4 non soumis, hors périmètre. Passe ciblée de validation sur le versement
   (`kesh-gate-logs/s56-dev2/validation-decisions/`).
+- 2026-11-28 : remédiation de la passe ciblée P1 (Opus) 0/1/3/8 : V-2 (garde sur toute la page `/settings`, une par
+  section), V-5 (relevé après le 409), V-7 (dialogues empilés : *Rester* et Échap gardent la réévaluation ouverte),
+  V-11 (phrase du manuel périmée retirée), V-12 (lignes).

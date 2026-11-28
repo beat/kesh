@@ -53,7 +53,8 @@ moins d'issues ouvertes au tag qu'au tag précédent ; c'est un objectif, non un
 
 **Issues anciennes peu coûteuses** (règle du mainteneur du 2026-11-26 : quelques P3 ou P4 des modules touchés, déclarées au
 kickoff) : **aucune retenue** (2026-11-28). Le fichier d'epic n'en nommait aucune, et l'agent de l'epic n'a pas `gh`
-pour les relever ; le mainteneur ou son agent peut en proposer, dans la limite des six stories.
+pour les relever : c'est un **écart à la règle**, non un choix ; le mainteneur ou son agent peut en proposer, dans la limite
+des six stories.
 
 **Règles des fichiers communs** (`CLAUDE.md` § *Travailler à plusieurs développeurs*) :
 - aucune ligne au `CHANGELOG.md` en cours d'epic ; chaque fiche a sa *Note de version* ;
@@ -75,7 +76,7 @@ décisions (D12 récrite, D14 neuve), aux tableaux et aux fiches 56-2 à 56-5 le
    | B — un compte écrit dans une phrase traduite | O1, O4, X4, V2, V3, V4 | **pas de lien**, et **aucune phrase n'est découpée** | — |
    | C — un lien qui ferait perdre une saisie ou fermerait un dialogue | E11, P5, P8 | **pas de lien**, et **pas de nouvel onglet** | — |
    | D — un refus qui nomme un compte archivé | F3, F4, F5 | **pas de lien vers le Grand livre** ; le bon geste mènerait au compte dans le plan comptable, pour le réactiver : **issue #1774**, milestone « Plus tard », hors de l'epic | — |
-   | E — le compte de contrepartie d'une proposition de rapprochement | R1 | **un lien**, sur l'**exercice de la transaction** | 56-3 |
+   | E — le compte de contrepartie d'une proposition de rapprochement | R1 | **un lien**, sur l'**exercice de la transaction** (sa date de valeur, sinon sa date de comptabilisation : la date que prendra l'écriture, D3) | 56-3 |
 
    - **X3** (la réévaluation, déjà liée) passe à `AccountLink`, comme recommandé (56-4, AC-4, inchangé).
    - **Q4** (surligner les réévaluations passées) **n'a pas été soumis** : il reste **hors du périmètre**, marqué « non
@@ -91,9 +92,11 @@ décisions (D12 récrite, D14 neuve), aux tableaux et aux fiches 56-2 à 56-5 le
    la demandera, sur la base du fenêtrage `focusEntryId` de la 56-1.
 
 **Ordre des stories** (conséquence, 2026-11-28) : la **56-5 passe avant la 56-4**. L'icône (D14) vit à côté
-d'`AccountLink`, dans `lib/features/reports`, module que la 56-5 touche déjà et que la 56-4 ne touche pas ; la poser dans
-la 56-5 la garde à cinq modules, avec E1, L1 et Q1, qui siègent dans des modules qu'elle touche déjà (liste des écritures,
-postes ouverts, Rapports). La 56-4 la reprend par import pour S1, S5, S6 et S7.
+d'`AccountLink`, dans `lib/features/reports`, module que la 56-5 touche déjà et que la 56-4 ne touche pas ; E1 et L1
+siègent dans des modules que la 56-5 touche déjà (liste des écritures, postes ouverts). **Q1 demande la période du rapport,
+que seule la page des Rapports connaît** (`ProjectExpensesView` ne reçoit que `{ report }`) : la 56-5 touche donc
+`routes/(app)/reports` et passe à **six modules** (Q17, signal déclaré). La 56-4 reprend l'icône par import pour S1, S5,
+S6 et S7.
 
 **Taille** (conséquence, 2026-11-28) : la **56-4 passe à six modules** (`lib/features/settings` pour S1,
 `routes/(app)/settings` pour S5 à S7, en plus des quatre). ⚠️ **Signal de splitting déclaré au mainteneur** (Q16), comme
@@ -162,12 +165,12 @@ Ce décompte **ne compte pas** les sites des Rapports, que l'Epic 55 couvre (55-
 | X1 | *Préparer la clôture*, contrôle K9, `lib/features/fiscal-years/FiscalYearChecks.svelte:360-364` | non | exercice contrôlé | 56-4 |
 | X3 | réévaluation, `lib/features/fiscal-years/RevaluationPanel.svelte:355-361` (**déjà un lien**) | à discuter (Q4) | exercice réévalué | 56-4 |
 | H1 | accueil, poste de charge, `lib/features/homepage/ExpensePieCard.svelte:202` (**déjà un lien**) | non | exercice du résumé | 56-4 |
-| R1 | *(2026-11-28, groupe E)* proposition par règle, contrepartie, `lib/features/reconciliation/ReconciliationProposals.svelte:797-800` | non (la proposition n'est pas comptabilisée) | exercice de la transaction (`p.transaction.bookingDate`) | 56-3 |
+| R1 | *(2026-11-28, groupe E)* proposition par règle, contrepartie, `lib/features/reconciliation/ReconciliationProposals.svelte:797-800` | non (la proposition n'est pas comptabilisée) | exercice de la transaction (`valueDate ?? bookingDate`, la date de l'écriture à venir, `accept_one_rule`) | 56-3 |
 | E1 | *(2026-11-28, groupe A, icône D14)* filtre « Compte » de la liste des écritures, `routes/(app)/journal-entries/+page.svelte:561-564` | non | `dateFrom`–`dateTo` si les deux sont posées, sinon l'exercice courant | 56-5 |
 | L1 | *(idem)* compte des postes ouverts, `lib/features/open-items/OpenItemsScreen.svelte:401-406` | non | exercice qui contient `asOf`, sinon l'exercice courant | 56-5 |
-| Q1 | *(idem)* dépenses par compte analytique, à côté du bouton de la ligne, `lib/features/reports/ProjectExpensesView.svelte:70` | non | période du rapport | 56-5 |
+| Q1 | *(idem)* dépenses par compte analytique, à côté du bouton de la ligne, `lib/features/reports/ProjectExpensesView.svelte:70` | non | période demandée par la page (`periodStart`–`periodEnd`) ; en mode cumulé, sans borne, l'exercice courant | 56-5 |
 | S1 | *(idem)* comptes de change des réglages, `lib/features/settings/CurrencySettingsSection.svelte:237-293` (trois sélecteurs) | non | exercice courant | 56-4 |
-| S5, S6, S7 | *(idem)* comptes de TVA désignés, `routes/(app)/settings/invoicing/+page.svelte:630-662` | non | exercice courant | 56-4 |
+| S5, S6, S7 | *(idem)* comptes de TVA désignés, `routes/(app)/settings/invoicing/+page.svelte:624`, `:639`, `:654` (sélecteurs, à `ec93c63a2`) | non | exercice courant | 56-4 |
 
 ### Les vingt « à discuter »
 
@@ -312,7 +315,7 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
   - **Une ligne surlignée prime sur la position mémorisée** (`data-scroll-target`, D5).
   - ***Retour* depuis une pièce** (56-5). Au clic sur la pièce d'une ligne du Grand livre, la vue *(2026-11-28 ; « la page »
     avant)* **remplace d'abord** l'URL par la même, `entryId` égal à l'écriture de cette pièce (`goto(…, { replaceState: true, keepFocus: true, noScroll:
-    true })`, clé enregistrée comme écrite par la page, aucune requête), **puis** navigue vers la vue de l'écriture. Le
+    true })`, que la page des Rapports traite comme un changement d'`entryId` seul, sans requête, l'écriture étant chargée — D2 ; *avant le 2026-11-28* : « clé enregistrée comme écrite par la page »), **puis** navigue vers la vue de l'écriture. Le
     premier *Retour* ramène à la ligne d'où l'on a ouvert, surlignée, centrée, le focus sur sa pièce ; le *Retour* suivant
     ramène à la page d'origine du Grand livre. **Seule l'ouverture d'une pièce empile une entrée d'historique**, jamais un
     simple clic dans le Grand livre, qui ne change pas l'URL. Un clic avec modificateur (Ctrl, Maj, Méta, bouton du
@@ -364,16 +367,20 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
   - **Jamais de blocage d'une déconnexion forcée** : session expirée (`expireSession`, `api-client.ts`), fermeture pour
     inactivité (`session-idle.svelte.ts`) ou révoquée. Toutes effacent l'état de session (`authState.clearSession()`)
     **avant** `window.location.replace('/login…')` : la garde ne retient rien quand `authState.isAuthenticated` est faux.
-    La déconnexion volontaire (menu, `+layout.svelte`) passe par le même chemin et n'est pas retenue non plus. Ni
-    `api-client.ts`, ni `session-idle.svelte.ts`, ni `auth.svelte.ts` ne sont touchés.
+    Ni `api-client.ts`, ni `session-idle.svelte.ts`, ni `auth.svelte.ts` ne sont touchés. ⚠️ **Effet de bord, non tranché
+    par le mainteneur** (Q18) : la déconnexion volontaire (menu, `+layout.svelte`) efface elle aussi la session avant de
+    partir, et n'est donc pas retenue ; la redirection vers `/setup` d'une installation à configurer
+    (`handle423Redirect`) ne l'efface pas et quitte par `window.location` (avertissement du navigateur s'il y a une
+    saisie). Défaut de l'epic : laisser ainsi, dit au manuel.
   - **Le module** : `lib/shared/navigation/unsaved-changes.svelte.ts` (`guardUnsavedChanges({ isDirty })`), et le dialogue
     `lib/shared/navigation/UnsavedChangesDialog.svelte`, monté **une fois** dans `routes/(app)/+layout.svelte` (un import
     et une balise, comptés avec `lib/shared/navigation`, D10). Posés par la 56-3, repris par la 56-4. Kesh n'avait aucune
     garde de ce genre.
   - **Portée : les pages que l'Epic 56 fait quitter** (décision du mainteneur) : `/bank-accounts` (formulaires de création
     et de modification en ligne, à côté des liens B1 ; 56-3), la réévaluation en mode `full` (cours et cases, lien X3 ;
-    56-4), et les réglages qui portent une icône de D14 : les comptes de change (S1, `/settings` ; 56-4) et les comptes de
-    TVA désignés (S5 à S7, `/settings/invoicing` ; 56-4). La garde de toute l'application est l'issue h), qui reprendra
+    56-4), et les deux pages de réglages qui portent une icône de D14 : **toute la page** `/settings` — chaque section
+    modifiable (société, devises S1, verrou des livres, session…) porte sa garde, sur ses propres valeurs chargées — et
+    `/settings/invoicing` (S5 à S7, tout le formulaire ; 56-4). La garde de toute l'application est l'issue h), qui reprendra
     ces règles.
   - **Le *Retour* de la 56-2** : une navigation annulée n'a pas d'`afterNavigate` ; l'automate du module de *Retour* revient
     au repos à la navigation suivante (56-2, AC-5) — la navigation rejouée par *Quitter sans enregistrer* comprise.
@@ -527,7 +534,7 @@ absente.
 | 56-2 | Depuis une écriture, une facture ou un avoir : le compte ouvre le grand livre, ligne surlignée ; *Retour* rend la page | avec surlignage | 56-1 | M | `56-2-depuis-l-ecriture-et-la-facture.md` |
 | 56-3 | Banque et rapprochement : annulation d'un rapprochement et lettrage (surlignage), comptes bancaires, règles et proposition par règle (R1, 2026-11-28) (sans) ; la garde des modifications non enregistrées, dialogue de confirmation (D12 récrite) | avec et sans | 56-2 | M (six modules, Q14) | `56-3-banque-et-rapprochement.md` |
 | 56-4 | Plan comptable, clôture, réévaluation, accueil : le compte ouvre le grand livre de la période de la page ; l'icône des réglages (S1, S5 à S7, D14, 2026-11-28) ; la garde sur la réévaluation et les réglages (D12) | sans surlignage | 56-2, 56-3 (`splitAroundPlaceholder`, `guardUnsavedChanges`), **56-5** (`LedgerIconLink`) | M (six modules, Q16) | `56-4-plan-comptable-cloture-accueil.md` |
-| 56-5 | Le numéro d'écriture ouvre la vue de l'écriture, sa ligne surlignée ; *Retour* depuis la pièce du Grand livre (D4, D13 ; l'AC-15 de la 56-1) ; l'icône « Grand livre » (D14) et ses trois sites de filtre, E1, L1, Q1 (2026-11-28) | vers l'écriture | 56-1, 56-2, 56-3 | M | `56-5-liens-vers-l-ecriture.md` |
+| 56-5 | Le numéro d'écriture ouvre la vue de l'écriture, sa ligne surlignée ; *Retour* depuis la pièce du Grand livre (D4, D13 ; l'AC-15 de la 56-1) ; l'icône « Grand livre » (D14) et ses trois sites de filtre, E1, L1, Q1 (2026-11-28) | vers l'écriture | 56-1, 56-2, 56-3 | M (six modules, Q17) | `56-5-liens-vers-l-ecriture.md` |
 | 56-6 | Solde de la dette de l'epic (plafond : **2 issues**) | — | toutes | S | `56-6-solde-dette-epic.md` |
 
 Ordre : 56-1, puis 56-2, qui pose le module de *Retour*. Ensuite la 56-3, puis **la 56-5, puis la 56-4** (*ordre changé le
@@ -672,6 +679,12 @@ l'historique git de ce fichier (`194da76e2`).
     à S7 dans `routes/(app)/settings`) y ajoutent deux modules. *Recommandation* : l'accepter, comme la 56-3 (les deux
     modules sont ceux des *Réglages*, et la story n'y pose que l'icône et la garde). *Sinon* : S1 et S5 à S7 sortent de
     l'epic vers une issue.
+17. **Q17 — La 56-5 à six modules** (2026-11-28) : Q1 demande la période du rapport, que seule la page des Rapports
+    connaît ; la 56-5 touche donc `routes/(app)/reports`. *Recommandation* : l'accepter (la page ne fait que passer la
+    période à la vue). *Sinon* : Q1 sort de l'epic vers une issue, et la 56-5 revient à cinq modules.
+18. **Q18 — La déconnexion volontaire n'est pas retenue par la garde** (effet de bord de « jamais de blocage d'une
+    déconnexion forcée », D12) : la laisser ainsi (*défaut*), ou retenir la déconnexion du menu quand une saisie est
+    modifiée ? Le second demanderait de toucher le layout.
 
 ## Historique de la validation
 
@@ -746,6 +759,10 @@ l'historique git de ce fichier (`194da76e2`).
 - **Décisions du mainteneur du 2026-11-28**, versées le même jour (§ *Décisions du mainteneur du 2026-11-28*, D12
   récrite, D14 neuve, tableaux, *Stories*, *Fichiers communs*, Q retirées, Q16) et dans les fiches 56-2 à 56-5 ; une
   **passe de validation ciblée** relit ce seul versement (journal `kesh-gate-logs/s56-dev2/validation-decisions/`).
+  - **P1 ciblée** (Opus) 0/1/3/8, remédiée : V-1 (Q1 sans période : la page la passe, 56-5 à six modules, Q17), V-2
+    (garde sur toute la page `/settings`), V-3 (logique de la pièce dans la vue, D4 et R-2), V-4 (`testId` de Q1), et les
+    LOW V-5, V-7, V-8, V-9, V-11, V-12 ; V-6 au mainteneur (Q18) ; V-10 laissé (Q4 reste listée « non soumis », comme
+    demandé).
 
 ## Annexe — l'inventaire complet
 

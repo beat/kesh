@@ -275,14 +275,18 @@ Relevé à `origin/main` `fbfa64a27`.
      d'une proposition par règle devient un `AccountLink`, avec :
      - `label` = le texte d'aujourd'hui, `counterpartyAccountName ?? #id` ;
      - `accountId = p.candidates[0].counterpartyAccountId` (nul : du texte) ;
-     - `at = { date: p.transaction.bookingDate }` : l'**exercice de la transaction** (la proposition n'est pas encore
-       comptabilisée, rien n'est surligné) ;
+     - `at = { date: p.transaction.valueDate ?? p.transaction.bookingDate }` : l'**exercice de la transaction**, à la date
+       que prendra l'écriture (`accept_one_rule` date l'écriture `value_date.unwrap_or(booking_date)`,
+       `crates/kesh-db/src/repositories/reconciliation.rs:4489-4490` ; même règle que R7, D3) ; la proposition n'est pas
+       encore comptabilisée, rien n'est surligné ;
      - `testId = candidate-rule-counterparty-link-{p.transaction.id}` (nom relevé au T0).
    - « {règle} → » reste du texte ; le `data-testid="candidate-top-1"` et ses attributs restent sur leur `<span>`, dont le
      `textContent` est inchangé.
    - Le lien n'est pas dans un bouton ni dans un champ (relevé au T0) ; s'il l'était, l'icône de D14 le remplacerait, à
      côté.
-   - *Constat* : Vitest du composant (fichier relevé au T0) : `href` sur l'exercice de `bookingDate`, `#id` lié,
+   - *Constat* : Vitest du composant (fichier relevé au T0) : `href` sur l'exercice de la date de valeur — une transaction
+     comptabilisée le 30.12 et valorisée le 2.1 donne l'exercice suivant (mutation : `bookingDate` seule → rouge) —, puis
+     de `bookingDate` sans date de valeur ; `#id` lié,
      contrepartie nulle en texte, `textContent` de `candidate-top-1` inchangé. E2E : une proposition par règle, clic sur
      la contrepartie → grand livre du compte → *Retour* → `/reconciliation…` (URL d'origine), `window.scrollY` rendu.
 
@@ -418,3 +422,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   récrite (dialogue de confirmation, trois clés `common-unsaved-changes-{title,stay,leave}`, déconnexion forcée jamais
   retenue, comparaison à la valeur chargée) ; AC-10 neuve (R1) ; L1 renvoyé à la 56-5 ; modules : six, inchangés (Q14
   retirée). Passe ciblée de validation sur le versement (`kesh-gate-logs/s56-dev2/validation-decisions/`).
+- 2026-11-28 : remédiation de la passe ciblée P1 (Opus) 0/1/3/8 : V-8 (R1 à la date de valeur, comme l'écriture à venir) ;
+  V-6 renvoyé au mainteneur (fichier d'epic, Q18).

@@ -342,7 +342,8 @@ T0.
     151 à 620 sur 620 » (décalage 150, aucun bouton « suivantes ») ; un clic sur « Charger les 150 précédentes » fait
     disparaître le bouton et porte le focus sur la première ligne ; « Lignes 1 à 620 sur 620 ». Le coût de la création
     est mesuré au T0 ; au-delà d'une minute, l'E2E passe à un compte plus court et le Vitest couvre le reste.
-15. **AC-15 — Ouvrir une pièce remplace d'abord l'URL** (D4 récrite). La page passe à `GeneralLedgerView` une propriété
+15. **AC-15 — Ouvrir une pièce remplace d'abord l'URL** (D4 récrite). *(Renvoyée à la 56-5 ; récrite le 2026-11-28 dans sa fiche, AC-8 :
+    la logique vit dans la vue, `onOpenEntry` n'est pas créée. Le texte ci-dessous est celui d'origine.)* La page passe à `GeneralLedgerView` une propriété
     `onOpenEntry(entryId: number, href: string)`. Appelée au clic **sans modificateur** sur la pièce d'une ligne (le lien
     est posé par la 56-5), elle : (1) remplace l'URL courante par la même avec `entryId` = cette écriture (`goto(…, {
     replaceState: true, keepFocus: true, noScroll: true })`, clé posée dans `lastHandledKey` avant l'appel, aucune requête) ;

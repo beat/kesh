@@ -12,8 +12,9 @@ au-dessus de LOW vont ici, en R-3 et suivants, à trancher au **T0**, ligne lue 
 
 - **R-1 (D13)** — L'écriture s'ouvre toujours **en vue**, avec son bouton d'édition pour qui a `canWrite` (AC-7) ; le
   surlignage d'une ligne s'estompe comme au Grand livre (AC-3 amendé).
-- **R-2 (D4 récrite)** — La pièce du Grand livre (BE2) appelle `onOpenEntry` de la 56-1 (AC-15 de la 56-1), qui remplace
-  d'abord l'URL par la ligne ouverte ; à l'arrivée sur un Grand livre surligné, le focus va au lien de la pièce (AC-8).
+- **R-2 (D4 récrite)** — La pièce du Grand livre (BE2) remplace d'abord l'URL par la ligne ouverte, **par la vue**
+  (`openEntry` de `GeneralLedgerView`, AC-8 récrite le 2026-11-28 ; la propriété `onOpenEntry` de l'AC-15 de la 56-1
+  n'est pas créée) ; à l'arrivée sur un Grand livre surligné, le focus va au lien de la pièce (AC-8).
 - **R-3 (DC-8, MEDIUM, passe ciblée du 2026-11-26 au soir, `kesh-gate-logs/s55-56-decisions/epic-56-decisions-validation.md`)** — La prémisse de l'AC-7 est fausse : `editing` n'est
   posé à `false` qu'à l'initialisation (`journal-entries/[id]/+page.svelte:317`) et par *Annuler* ou l'enregistrement
   (`:360`, `:366`, `:537`) ; `loadEntry` ne le remet pas. Un lien ou un *Retour* depuis le mode édition rouvre l'autre
@@ -68,11 +69,13 @@ Cinq modules, comptés selon la règle du fichier d'epic (D10) :
 Aucune clé i18n neuve (D9) : le texte `sr-only` de l'icône reprend `reports-ledger-open-from-balance` (55-2) ; ce site d'appel
 neuf fait bouger `sitesTotal`, relevé par la garde. S'y ajoute `frontend/tests/e2e`.
 
-**Toujours cinq modules** depuis le 2026-11-28 : E1 est dans la liste des écritures (`routes/(app)/journal-entries`, déjà
-comptée pour BE4), L1 dans `lib/features/open-items`, Q1, l'icône et l'AC-15 dans `lib/features/reports`. ⚠️ L'AC-15
-nommait la page des Rapports (`routes/(app)/reports/+page.svelte`, `lastHandledKey`) ; elle est portée par la vue (AC-8).
-Si le T0 montre que la page doit enregistrer la clé, `routes/(app)/reports` devient un **sixième module**, déclaré au
-Change Log et au mainteneur.
+**Six modules** depuis le 2026-11-28 (validation ciblée, V-1) : E1 est dans la liste des écritures
+(`routes/(app)/journal-entries`, déjà comptée pour BE4), L1 dans `lib/features/open-items`, l'icône et l'AC-8 dans
+`lib/features/reports` ; **Q1 demande la période du rapport**, que seule la page connaît (`ProjectExpensesView` ne reçoit
+que `{ report }`, et le DTO ne porte que `periodLabel` et `mode`) : `routes/(app)/reports/+page.svelte` est le **sixième
+module**. ⚠️ **Signal de splitting déclaré au mainteneur** (fichier d'epic, Q17) ; *repli* s'il le refuse : Q1 sort vers une
+issue, la story revient à cinq modules. La logique de l'AC-8 reste dans la vue (si le T0 montre que la page doit
+enregistrer la clé, c'est le même sixième module).
 
 ## Ce qui se lit au code
 
@@ -261,11 +264,15 @@ Relevé à `origin/main` `fbfa64a27`.
      `LedgerIconLink`, `accountId` = le compte choisi, `at = { date: asOf }` (l'exercice qui contient la date
      d'arrêté ; sans `asOf`, `{ today: true }`), `testId = open-items-account-ledger`.
    - **Q1** — `lib/features/reports/ProjectExpensesView.svelte`, à côté du bouton qui déplie la ligne (`:65-73`), **hors**
-     du bouton : `LedgerIconLink`, `accountId = row.accountId`, `from`/`to` = la période du rapport,
-     `testId = project-expenses-ledger-{accountId}`.
+     du bouton : `LedgerIconLink`, `accountId = row.accountId`, `testId = project-expenses-ledger-{projectId}-{accountId}`
+     (un compte peut paraître sous plusieurs sous-projets ; la clé de ligne existante est `${projectId}:${accountId}`).
+     **La période** : la page des Rapports passe à la vue une propriété neuve, facultative, `period?: { from: string; to:
+     string } | null`, égale aux bornes qu'elle a envoyées (`periodStart`, `periodEnd`, `reports/+page.svelte:542-543`) ; en
+     mode cumulé, sans borne, `period` est nul et l'icône prend `at = { today: true }` (l'exercice courant).
    - Le filtre, son libellé et son `data-testid` restent inchangés ; l'icône suit le champ sur la même ligne (D14).
    - *Constat* : Vitest de la page de la liste des écritures, d'`OpenItemsScreen` et de `ProjectExpensesView` : `href` de
-     l'icône (période, compte), rien sans compte. E2E, bloc `56-5` : sur `/journal-entries`, filtrer un compte, défiler,
+     l'icône (période, compte), rien sans compte, `testId` unique pour un compte sous deux sous-projets, mode cumulé sur
+     l'exercice courant ; Vitest de la page des Rapports : `period` passé égal aux bornes envoyées. E2E, bloc `56-5` : sur `/journal-entries`, filtrer un compte, défiler,
      cliquer sur l'icône → grand livre du compte sur la période → *Retour* → même URL filtrée, `window.scrollY` rendu ;
      `axe` sans violation sur la liste filtrée et les postes ouverts.
 
@@ -429,3 +436,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   récrite (porte l'AC-15 de la 56-1, logique dans la vue) ; AC-9 neuve (`LedgerIconLink`, `hideUnresolved`) ; AC-10 neuve
   (E1, L1, Q1) ; story avant la 56-4 ; toujours cinq modules. Passe ciblée de validation sur le versement
   (`kesh-gate-logs/s56-dev2/validation-decisions/`).
+- 2026-11-28 : remédiation de la passe ciblée P1 (Opus) 0/1/3/8 : V-1 (Q1 sans période : la page la passe, six modules,
+  Q17), V-3 (R-2 récrite, logique dans la vue), V-4 (`testId` unique de Q1).
