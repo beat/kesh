@@ -160,7 +160,8 @@ L'interface Kesh est organisée comme suit :
 \end{itemize}
 
 \paragraph{Les liens de compte et le bouton \emph{Retour}.} Sur une écriture, une facture ou un avoir, le
-compte d'une ligne ouvre le \textbf{grand livre} de ce compte, les lignes de la pièce surlignées. Le bouton
+compte d'une ligne ouvre le \textbf{grand livre} de ce compte, les lignes de la pièce surlignées (hors
+brouillon, qui n'a pas encore d'écriture). Le bouton
 \emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti, avec les \textbf{filtres tenus dans son
 adresse} (liste des écritures, des factures, Rapports\ldots) et à la \textbf{même hauteur} de défilement~;
 \emph{Suivant} fait de même dans l'autre sens. Ce que \emph{Retour} ne rend pas~: un dialogue ouvert au moment
@@ -1612,7 +1613,7 @@ Une facture passe par trois états :
 
 \begin{enumerate}
     \item \textbf{Brouillon} : modification libre, n'apparaît pas dans les rapports. Un brouillon n'a en général \emph{pas} de numéro --- sauf s'il vient d'être \textbf{dévalidé}, auquel cas il \textbf{conserve} celui qu'il portait, et le reprendra à la revalidation (cf. \S\ref{sec:suppression-facture}).
-    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail~: le compte inscrit à la validation, ou un tiret~(«~---~») pour une ligne restée sans compte. La mention \emph{(défaut)} n'apparaît que sur un \textbf{brouillon}, pour une ligne qui suivra le compte par défaut de la société. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers~: le compte de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de la facture, où les lignes de l'écriture de la facture sont \textbf{surlignées} (sur un brouillon, sans écriture, le grand livre s'ouvre sans surlignage).
+    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail~: le compte inscrit à la validation, ou un tiret~(«~---~») pour une ligne restée sans compte. La mention \emph{(défaut)} n'apparaît que sur un \textbf{brouillon}, pour une ligne qui suivra le compte par défaut de la société. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers~: le compte de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de la facture, où les lignes de l'écriture de la facture sont \textbf{surlignées} (sur un brouillon, sans écriture, le grand livre s'ouvre sans surlignage~; un brouillon daté hors de tout exercice garde ses comptes en texte, sans lien). Un tiret («~---~») reste du texte, sans lien.
     \item \textbf{Payée} : \textbf{soldée} par un ou plusieurs règlements --- enregistrés à la main
           depuis la fiche, ou par le rapprochement d'une transaction bancaire entrante
           (\S\ref{sec:reglement-client}). Une facture réglée en partie reste \emph{validée}, avec
