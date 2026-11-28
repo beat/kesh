@@ -222,9 +222,9 @@ test.describe('56-2', () => {
 		await page.goto(`/journal-entries/${e.id}`);
 		const testId = `journal-entry-line-account-${e.lineIds[19]}`;
 		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`entryId=${e.id}$`), { timeout: 15000 });
-		await capture562(page, '1-vue-ecriture');
 		await axeSansViolation(page);
 		const y = await defiler(page, testId);
+		await capture562(page, '1-vue-ecriture');
 		await page.getByTestId(testId).dispatchEvent('click');
 		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger.*entryId=${e.id}`));
 		await expect(page.getByTestId('ledger-line-highlighted').first()).toHaveAttribute('aria-current', 'true', {
@@ -243,9 +243,9 @@ test.describe('56-2', () => {
 		await page.goto(`/invoices/${invoiceId}`);
 		const testId = 'invoice-line-revenue-account-link-5';
 		await expect(page.getByTestId(testId)).toHaveAttribute('href', /entryId=/, { timeout: 15000 });
-		await capture562(page, '2-facture-validee');
 		await axeSansViolation(page);
 		const y = await defiler(page, testId);
+		await capture562(page, '2-facture-validee');
 		await page.getByTestId(testId).dispatchEvent('click');
 		await expect(page).toHaveURL(/\/reports\?tab=general-ledger.*entryId=/);
 		await expect(page.getByTestId('ledger-line-highlighted').first()).toHaveAttribute('aria-current', 'true', {
@@ -272,6 +272,7 @@ test.describe('56-2', () => {
 		await expect(page.getByTestId('credit-note-line-revenue-account-link-0')).toHaveAttribute('href', /entryId=/, {
 			timeout: 15000,
 		});
+		await page.getByTestId('credit-note-line-revenue-account-link-0').scrollIntoViewIfNeeded();
 		await capture562(page, '4-avoir');
 		await axeSansViolation(page);
 	});
