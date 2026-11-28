@@ -21,12 +21,16 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { page } from '$app/state';
+	// Story 56-2 (D5, AC-5) — Retour rend la position de défilement de la page d'origine.
+	import { installReturnScroll } from '$lib/shared/navigation/return-scroll.svelte';
 
 	type NavItem =
 		| { i18nKey: string; fallback: string; href: string }
 		| { label: string; href: string };
 
 	let { children } = $props();
+
+	installReturnScroll();
 
 	let searchToastShown = false;
 	function handleSearchFocus() {

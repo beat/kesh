@@ -42,6 +42,8 @@
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
+	// Story 56-2 (E3, AC-1) — le compte d'une ligne ouvre son grand livre, l'écriture surlignée.
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 
@@ -658,7 +660,15 @@
 			{#each entry.lines as line (line.id)}
 				<tr class="border-b border-border">
 					<td class="py-2 pr-2">
-						{accountLabel(line.accountId)}
+						<!-- Story 56-2 (E3, AC-1) — le libellé d'aujourd'hui, en lien vers le grand livre du compte sur
+						     l'exercice de l'écriture, la ligne surlignée ; un libellé `#id` reste un lien (D3). -->
+						<AccountLink
+							accountId={line.accountId}
+							label={accountLabel(line.accountId)}
+							entryId={entry.id}
+							at={{ fiscalYearId: entry.fiscalYearId }}
+							testId="journal-entry-line-account-{line.id}"
+						/>
 						<!-- Story 37-3b (AC-3) : montant en devise, cours, provenance. -->
 						{#if line.foreign}
 							<span class="block text-xs text-muted-foreground" data-testid="entry-line-fx-{line.id}">

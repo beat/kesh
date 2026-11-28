@@ -39,6 +39,8 @@
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
 	import { invoiceRevenueAccountLabel } from '$lib/features/accounts/account-label';
+	// Story 56-2 (F1, AC-2) — le compte de produit ouvre son grand livre, l'écriture surlignée.
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
 	import SettleInvoiceDialog, {
 		type SettlementPayload,
@@ -329,6 +331,17 @@
 			invoiceSettings?.defaultRevenueAccountId ?? null,
 			invoice?.status === 'draft'
 		);
+	}
+
+	/**
+	 * Story 56-2 (F1, AC-2) — le compte affiché dans la cellule : celui de la ligne, ou, sur un brouillon
+	 * dont la ligne est à `null`, le compte par défaut de la société (le libellé dit « (défaut) ») ; `null`
+	 * quand la cellule montre « — » (le texte reste du texte).
+	 */
+	function revenueAccountCellId(revenueAccountId: number | null): number | null {
+		if (revenueAccountId !== null) return revenueAccountId;
+		if (invoice?.status !== 'draft') return null;
+		return invoiceSettings?.defaultRevenueAccountId ?? null;
 	}
 
 	let projects = $state<ProjectResponse[]>([]);
@@ -1387,7 +1400,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each invoice.lines as l (l.id)}
+				{#each invoice.lines as l, index (l.id)}
 					{#if estLigneDeTexte(l.lineType)}
 						<!-- Story 49-1c (D7) — un commentaire (ou un titre, jusqu'à la 49-3) :
 						     une cellule sur toutes les colonnes, sauts de ligne gardés, sans
@@ -1405,7 +1418,15 @@
 						<td class="py-2 pr-2 font-mono">{formatInvoiceTotal(l.unitPrice)}</td>
 						<td class="py-2 pr-2">{l.vatRate}%</td>
 						<td class="py-2 pr-2" data-testid="invoice-line-revenue-account">
-							{revenueAccountCell(l.revenueAccountId)}
+							<!-- Story 56-2 (F1, AC-2) — hors brouillon, l'écriture de la facture est surlignée ;
+							     « — » reste du texte (aucun compte). -->
+							<AccountLink
+								accountId={revenueAccountCellId(l.revenueAccountId)}
+								label={revenueAccountCell(l.revenueAccountId)}
+								entryId={invoice.status === 'draft' ? null : invoice.journalEntryId}
+								at={{ date: invoice.date }}
+								testId="invoice-line-revenue-account-link-{index}"
+							/>
 						</td>
 						<td class="py-2 pr-2 text-right font-mono">
 							{formatInvoiceTotal(l.lineTotal)}
