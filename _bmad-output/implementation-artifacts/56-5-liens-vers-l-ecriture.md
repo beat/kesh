@@ -70,7 +70,7 @@ afin d'aller du rapport à la pièce comme de la pièce au rapport, avec le mêm
 Aucune clé i18n neuve (D9) : le texte `sr-only` de l'icône reprend `reports-ledger-open-from-balance` (55-2) ; ce site d'appel
 neuf fait bouger `sitesTotal`, relevé par la garde. S'y ajoute `frontend/tests/e2e`.
 
-**Six modules** depuis le 2026-11-28 (validation ciblée, V-1) : E1 est dans la liste des écritures
+*Pourquoi six* (validation ciblée du 2026-11-28, V-1) : E1 est dans la liste des écritures
 (`routes/(app)/journal-entries`, déjà comptée pour BE4), L1 dans `lib/features/open-items`, l'icône et l'AC-8 dans
 `lib/features/reports` ; **Q1 demande la période du rapport**, que seule la page connaît (`ProjectExpensesView` ne reçoit
 que `{ report }`, et le DTO ne porte que `periodLabel` et `mode`) : `routes/(app)/reports/+page.svelte` est le **sixième
@@ -272,7 +272,8 @@ Relevé à `origin/main` `fbfa64a27`.
      mode cumulé, sans borne, `period` est nul et l'icône prend `at = { today: true }` (l'exercice courant ; **choix de la
      fiche**, non une décision du mainteneur, dit au Change Log). La période est celle de la **requête du rapport
      affiché** (`displayedProject['project-expenses']`, `reports/+page.svelte:732` à `ec93c63a2`), non l'état vivant des
-     champs de la page.
+     champs de la page. `displayedProject` étant un `let` non réactif (`:273`), la page tient la période passée dans un
+     `$state`, posé à l'application de la réponse (aucun avertissement `non_reactive_update` au `check`).
    - Le filtre, son libellé et son `data-testid` restent inchangés ; l'icône suit le champ sur la même ligne (D14).
    - *Constat* : Vitest de la page de la liste des écritures, d'`OpenItemsScreen` et de `ProjectExpensesView` : `href` de
      l'icône (période, compte), rien sans compte, `testId` unique pour un compte sous deux sous-projets, mode cumulé sur
@@ -291,7 +292,11 @@ Relevé à `origin/main` `fbfa64a27`.
     (adaptation nommée au Change Log) ;
   - `panels.test.ts`, qui importe les deux panneaux (`:12-13`), à compléter, et dont l'assertion
     `a[href="/journal-entries/51"]` (`:38`) est adaptée de même.
-- Aucune clé neuve : `sitesTotal` ne change pas, ce que la garde constate.
+- *(2026-11-28)* `LedgerIconLink.test.ts`, `AccountLink.test.ts` (`hideUnresolved`), le Vitest d'`OpenItemsScreen`, celui de
+  `ProjectExpensesView` et celui de la page des Rapports (`period`, avec le cas « régénérer avec d'autres dates dans le
+  même exercice »), pour l'AC-9 et l'AC-10.
+- Aucune clé neuve ; le texte `sr-only` de l'icône est un **site d'appel neuf** de `reports-ledger-open-from-balance` :
+  `sitesTotal` bouge, relevé par la garde.
 - Rouges sans le correctif. Journal : `kesh-gate-logs/s56-5/vitest-rouge-avant.log`.
 
 ## Recette visuelle
@@ -446,3 +451,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-28 : remédiation de la passe ciblée P2 (Sonnet) 0/0/3/3 : W-2 (six modules propagés, `routes/(app)/reports` listé), W-4
   (période de Q1 prise sur la requête du rapport affiché ; mode cumulé : choix de la fiche), W-5 (restes de l'ancienne
   logique).
+- 2026-11-28 : remédiation de la passe ciblée P3 (Opus) 0/0/1/5 : X-3 (période de Q1 tenue dans un `$state`), X-5 (tests
+  nommés), X-6 (un seul paragraphe « Six modules ») ; `sitesTotal` bouge (site d'appel neuf).

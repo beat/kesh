@@ -98,8 +98,9 @@ que seule la page des Rapports connaît** (`ProjectExpensesView` ne reçoit que 
 `routes/(app)/reports` et passe à **six modules** (Q17, signal déclaré). La 56-4 reprend l'icône par import pour S1, S5,
 S6 et S7.
 
-**Taille** (conséquence, 2026-11-28) : la **56-4 passe à six modules** (`lib/features/settings` pour S1,
-`routes/(app)/settings` pour S5 à S7, en plus des quatre). ⚠️ **Signal de splitting déclaré au mainteneur** (Q16), comme
+**Taille** (conséquence, 2026-11-28) : la **56-4 passe à six modules** (`lib/features/settings` pour S1 et la
+garde de la durée de session, `routes/(app)/settings` pour S5 à S7 et les gardes de la société et du verrou, en plus des
+quatre). ⚠️ **Signal de splitting déclaré au mainteneur** (Q16), comme
 la 56-3 (Q14) : les deux modules neufs sont ceux des *Réglages*, et la story n'y fait que poser l'icône et la garde.
 *Repli*, si le mainteneur le refuse : S1 et S5 à S7 sortent de l'epic vers une issue, la 56-4 revient à quatre modules.
 
@@ -371,7 +372,7 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
     par le mainteneur** (Q18) : la déconnexion volontaire (menu, `+layout.svelte`) efface elle aussi la session avant de
     partir, et n'est donc pas retenue ; la redirection vers `/setup` d'une installation à configurer
     (`handle423Redirect`) ne l'efface pas et quitte par `window.location` (avertissement du navigateur s'il y a une
-    saisie). Défaut de l'epic : laisser ainsi, dit au manuel (56-4, AC-7).
+    saisie). **Défaut proposé, la question Q18 restant ouverte** : laisser ainsi, dit au manuel (56-4, AC-7).
   - **Le module** : `lib/shared/navigation/unsaved-changes.svelte.ts` (`guardUnsavedChanges({ isDirty })`), et le dialogue
     `lib/shared/navigation/UnsavedChangesDialog.svelte`, monté **une fois** dans `routes/(app)/+layout.svelte` (un import
     et une balise, comptés avec `lib/shared/navigation`, D10). Posés par la 56-3, repris par la 56-4. Kesh n'avait aucune
@@ -379,7 +380,8 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
   - **Portée : les pages que l'Epic 56 fait quitter** (décision du mainteneur) : `/bank-accounts` (formulaires de création
     et de modification en ligne, à côté des liens B1 ; 56-3), la réévaluation en mode `full` (cours et cases, lien X3 ;
     56-4), et les deux pages de réglages qui portent une icône de D14 : **toute la page** `/settings` — chaque section
-    modifiable (société, devises S1, verrou des livres, session…) porte sa garde, sur ses propres valeurs chargées — et
+    modifiable — les sept hôtes de la 56-4, AC-9 : quatre blocs de la société, devises S1, verrou des livres, durée de
+    session — porte sa garde, sur sa propre référence (valeur lue, base d'édition, état vide du verrou) — et
     `/settings/invoicing` (S5 à S7, tout le formulaire ; 56-4). La garde de toute l'application est l'issue h), qui reprendra
     ces règles.
   - **Le *Retour* de la 56-2** : une navigation annulée n'a pas d'`afterNavigate` ; l'automate du module de *Retour* revient
@@ -630,7 +632,7 @@ branches ouvertes.
 | `frontend/src/lib/features/reports/LedgerIconLink.svelte` (neuf, D14), `AccountLink.svelte` (`hideUnresolved`) | 56-5 (le pose), 56-4 (le reprend) | **Epic 55** | propriété ajoutée en fin, facultative |
 | `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` (R1) | 56-3 | **Epic 39** (`pr/39-wise-v2`) | le second arrivé garde les deux intentions |
 | `frontend/src/lib/features/open-items/OpenItemsScreen.svelte` (L1) | 56-5 | — | — |
-| `frontend/src/lib/features/settings/CurrencySettingsSection.svelte` (S1), `routes/(app)/settings/invoicing/+page.svelte` (S5 à S7) | 56-4 | — | — |
+| `frontend/src/lib/features/settings/CurrencySettingsSection.svelte` (S1, garde), `SessionIdleSection.svelte` (garde), `routes/(app)/settings/+page.svelte` (gardes de la société et du verrou), `routes/(app)/settings/invoicing/+page.svelte` (S5 à S7, garde) | 56-4 | — | — |
 | `_bmad-output/implementation-artifacts/sprint-status.yaml` | toutes | tous | bloc propre à l'Epic 56 |
 
 **Epic 53** (du mainteneur : écritures, ouverture, assistant). Ses fichiers déclarés sont `JournalEntryForm.svelte`,
@@ -687,6 +689,7 @@ l'historique git de ce fichier (`194da76e2`).
     modifiée ? Le second demanderait de toucher le layout.
 19. **Q19 — Les issues anciennes peu coûteuses** : l'agent de l'epic n'a pas `gh` pour les relever ; le mainteneur ou son
     agent en propose-t-il quelques-unes des modules touchés (règle du 2026-11-26), dans la limite des six stories ?
+
 ## Historique de la validation
 
 - **P1, 2026-11-26** : fichier d'epic (Opus) 0/2/9/7. Fiches : 56-1 (Opus) 0/0/5/8, 56-2 (Opus) 0/3/6/10, 56-3 (Sonnet)
@@ -766,6 +769,7 @@ l'historique git de ce fichier (`194da76e2`).
     demandé).
   - **P2 ciblée** (Sonnet) 0/0/3/3, remédiée : W-1 (chemin de `accept_one_rule`), W-2 (six modules de la 56-5 propagés,
     fichiers communs), W-3 (sept hôtes de garde de `/settings`), W-4 à W-6.
+  - **P3 ciblée** (Opus) 0/0/1/5, remédiée : X-1 (fichiers des gardes nommés), X-2 à X-6.
 
 ## Annexe — l'inventaire complet
 
