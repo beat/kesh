@@ -55,7 +55,7 @@ function section(lines: LedgerLine[], over: Partial<LedgerSection> = {}): Ledger
 	};
 }
 const dto = (sections: LedgerSection[]): GeneralLedgerDto => ({ period: { from: '2026-01-01', to: '2026-12-31' }, sections });
-const frame = () => new Promise((r) => setTimeout(r, 50));
+const frame = () => new Promise((r) => setTimeout(r, 150));
 const pause = () => new Promise((r) => setTimeout(r, 0));
 
 let scroll: ReturnType<typeof vi.fn>;

@@ -774,4 +774,10 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
     1 passé (`p1-e2e`) ; `textes_coherents` : 35/35. Serveur inchangé : ni clippy ni `reports_e2e`.
   - Le hunk R1-9 de `account-links.spec.ts` est entré dans le commit des tests rouges de la 56-2 (`81879afb7`), le
     fichier étant partagé ; il n'a pas de commit propre à la 56-1.
-
+- 2026-11-28 : revue de code P2 ciblée (Sonnet, chasseur de régressions) **0/0/0/2** — aucun finding au-dessus de LOW,
+  **revue de code terminée**. Tendance : P1 Opus 0/0/2/8 → P2 Sonnet 0/0/0/2. Les deux LOW, hors production, corrigés
+  dans la story : R2-1 (attente d'estompage portée de 50 à 150 ms, `GeneralLedgerView.highlight.test.ts:58` ; Vitest du
+  fichier vert, `$GATE_LOGS/s56-dev2/56-1/p2-low.log`) ; R2-2 (manuel : « et n'y a pas déjà été cherchée »). La remédiation
+  ne touchant aucune ligne de production, la boucle se clôt (CLAUDE.md § *Review Iteration Rule*). Observation non comptée
+  de la P2 : `fadedKey` n'est pas remis à zéro quand la clé disparaît (A → aucune → A s'affiche en fond pâle), cohérent
+  avec `centered`.
