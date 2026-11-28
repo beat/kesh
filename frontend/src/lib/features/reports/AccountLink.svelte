@@ -55,9 +55,11 @@
 		at,
 	}: Props = $props();
 
-	if (import.meta.env.DEV && number === undefined && label === undefined && children === undefined) {
-		console.error('AccountLink : `number`, `label` ou `children` est requis.');
-	}
+	$effect(() => {
+		if (import.meta.env.DEV && number === undefined && label === undefined && children === undefined) {
+			console.error('AccountLink : `number`, `label` ou `children` est requis.');
+		}
+	});
 
 	// La période résolue d'après `at` ; sans `at`, rien n'est lu (le cache des exercices n'est pas touché).
 	let resolved = $state<LinkPeriod | null>(null);

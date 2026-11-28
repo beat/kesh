@@ -500,9 +500,10 @@ export interface LedgerSection {
 	lineCount: number;
 	/**
 	 * Story 56-1 (D11, AC-S3) — le décalage appliqué à la section : le rang, compté depuis 0, de sa première
-	 * ligne rendue parmi les `lineCount` lignes de la période (0 à l'export).
+	 * ligne rendue parmi les `lineCount` lignes de la période (0 à l'export). Toujours rendu par le serveur ;
+	 * facultatif ici pour les réponses simulées d'avant la 56-1 (lu `offset ?? 0`).
 	 */
-	offset: number;
+	offset?: number;
 	/** Story 37-4 — devise du compte ; absente (avec les champs suivants) pour un compte
 	 *  en devise principale. */
 	currency?: string;

@@ -1290,7 +1290,10 @@ const ATTENDU = {
 	// Fusion de pr/46-rapports-groupes-v2 (ecf6cf835, main avec les Epics 39 et 40, garde de la 46-5) dans
 	// epic/55-navigation (2026-11-26) : les deux côtés gardés ; 3958 (pr/46) + 7 (Epic 55, 3789 → 3796 de son côté)
 	// = **3965**, confirmé par la garde (`kesh-gate-logs/s55-revue/fusion/gardes-1.log`).
-	sitesTotal: 3965,
+	// Story 56-1 (2026-11-28) : **3970** relevé par la garde (« expected 3970 to be 3965 »,
+	// `kesh-gate-logs/s56-1/front-1/front-test-unit.log`) — six appels neufs de l'Epic 56 (titre de l'écriture,
+	// avis « absente », deux boutons « Charger », fenêtre, impression), moins l'avis de troncature retiré : +5.
+	sitesTotal: 3970,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

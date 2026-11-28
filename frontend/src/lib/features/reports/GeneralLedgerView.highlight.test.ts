@@ -205,11 +205,12 @@ describe('56-1 — charger les lignes (AC-12)', () => {
 
 	it('quand le bouton disparaît, tout étant chargé, le focus va à la première ligne chargée', async () => {
 		const d0 = dto([section(lignes(151, 3), { offset: 150, lineCount: 153 })]);
-		let r!: ReturnType<typeof render>;
+		const suite = { rerender: async (_p: object): Promise<void> => {} };
 		const onLoadMore = vi.fn(async () => {
-			await r.rerender({ dto: dto([section(lignes(1, 153), { offset: 0, lineCount: 153 })]), onLoadMore });
+			await suite.rerender({ dto: dto([section(lignes(1, 153), { offset: 0, lineCount: 153 })]), onLoadMore });
 		});
-		r = render(GeneralLedgerView, { dto: d0, onLoadMore });
+		const r = render(GeneralLedgerView, { dto: d0, onLoadMore });
+		suite.rerender = (p) => r.rerender(p);
 		await fireEvent.click(r.getByTestId('ledger-load-previous-7'));
 		await pause();
 		expect(r.queryByTestId('ledger-load-previous-7')).toBeNull();
