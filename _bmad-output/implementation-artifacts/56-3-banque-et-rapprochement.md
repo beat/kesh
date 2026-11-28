@@ -5,7 +5,12 @@ Status: ready-for-dev
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
 l'inventaire :
 - avec surlignage : **R7** et **L2** ;
-- sans surlignage : **B1** et **R9**.
+- sans surlignage : **B1**, **R9** et, depuis le 2026-11-28, **R1** (groupe E des décisions du mainteneur).
+
+**Décisions du mainteneur du 2026-11-28** (fichier d'epic, § *Décisions du mainteneur du 2026-11-28*), versées ici le
+même jour : **R1** (la contrepartie d'une proposition par règle) devient un lien sur l'exercice de la transaction
+(AC-10) ; la **garde** devient un **dialogue de confirmation** (AC-9 récrite, D12 récrite) ; le compte des postes
+ouverts (**L1**, groupe A) va à la **56-5**, qui pose l'icône de D14.
 
 Issue : #À-VENIR (a). Release : celle de l'epic. **Frontend seulement.** Cette story suit la 56-2, dont elle reprend le
 rendu du défilement au *Retour*.
@@ -17,25 +22,32 @@ je veux que les comptes suivants ouvrent le grand livre de ce compte :
 - le compte de l'écart d'un rapprochement à annuler ;
 - le compte d'un groupe de lettrage ;
 - le compte comptable lié d'un compte bancaire ;
-- la contrepartie d'une règle d'affectation,
+- la contrepartie d'une règle d'affectation ;
+- la contrepartie d'une proposition de rapprochement par règle,
 
 afin de contrôler une transaction ou un solde là où je le vois, puis de revenir par *Retour*.
 
 ## Modules touchés (règle de splitting préventif)
 
-*(Depuis D12, 2026-11-26 au soir : **six**, avec `kesh-i18n` — une clé neuve pour l'avis de la garde, AC-9 ;
-`lib/shared` compte déjà, par `split-around-placeholder.ts`. Déclaré au mainteneur, fichier d'epic, Q14.)* Cinq modules,
-comptés selon la règle du fichier d'epic (D10) :
-- `reconciliation` : `CancelReconciliationDialog.svelte`, `rules/RulesList.svelte` ;
+*(Depuis D12, 2026-11-26 au soir : **six**, avec `kesh-i18n` — les textes de la garde, AC-9 ;
+`lib/shared` compte déjà, par `split-around-placeholder.ts`. Déclaré au mainteneur, fichier d'epic, Q14, retirée le
+2026-11-28 : la garde approuvée.)* **Six modules**, comptés selon la règle du fichier d'epic (D10) :
+- `reconciliation` : `CancelReconciliationDialog.svelte`, `rules/RulesList.svelte`, `ReconciliationProposals.svelte`
+  (R1, 2026-11-28) ;
 - `open-items` : `LetteringGroupPanel.svelte` ;
 - `bank-accounts` : `routes/(app)/bank-accounts/+page.svelte` ;
-- `lib/shared/utils` : `split-around-placeholder.ts`, neuf (D7), que la 56-4 reprend ;
+- `lib/shared` : `utils/split-around-placeholder.ts`, neuf (D7), que la 56-4 reprend, et, depuis D12,
+  `navigation/unsaved-changes.svelte.ts` et `navigation/UnsavedChangesDialog.svelte`, neufs ; le dialogue est monté
+  dans `routes/(app)/+layout.svelte` par un import et une balise, comptés avec `lib/shared` (D10) ;
+- `kesh-i18n` : les trois textes du dialogue (AC-9) ;
 - `docs/manual/fr/user-manual.tex`.
 
 S'y ajoute `frontend/tests/e2e`.
 
-**Aucune clé i18n neuve** : le message de R7 est coupé sur un marqueur (D7). *(Sauf, depuis D12,
-`common-unsaved-changes-blocked`, AC-9.)*
+**Aucune clé i18n neuve pour les liens** : le message de R7 est coupé sur un marqueur (D7). **Trois clés neuves pour la
+garde** (AC-9, D12 récrite le 2026-11-28) : `common-unsaved-changes-title`, `common-unsaved-changes-stay` et
+`common-unsaved-changes-leave`, dans l'espace `common`. *(La clé `common-unsaved-changes-blocked` de la première forme
+de D12 n'est pas créée.)*
 
 **Aucune page hôte ne charge les exercices** : `AccountLink` résout `at` (56-1). Le défilement vient de la 56-2, et les
 postes ouverts tiennent leur état dans l'URL. **Une page pose un `snapshot`** : `/bank-accounts`, pour ses deux bascules
@@ -198,44 +210,87 @@ Relevé à `origin/main` `fbfa64a27`.
 8. **AC-8 — Manuel.** Une phrase chacun :
    - § *Comptes bancaires* (`user-manual.tex:2938`), qui dit aussi que *Retour* garde les bascules « clos » et
      « archivés » ;
-   - § *Règles d'affectation* (`:3867`) ;
+   - § *Règles d'affectation* (`:3867`) ; et, pour R1, la phrase sur la proposition par règle (§ relevé au T0) ;
    - § *Annuler un rapprochement* (`:3899`), où le règlement groupé « nomme l'écart et son compte » : son compte ouvre le
      grand livre de l'exercice de l'écriture, et *Retour* ramène à la page ;
    - § *Voir et défaire un groupe* (`:4103`, « La vue du groupe dit son compte »), avec « la dernière écriture du groupe ».
 
+   - la garde : une phrase au § *Comptes bancaires* sur le dialogue « Vous avez des modifications non enregistrées » et ses
+     deux boutons, et la fermeture de l'onglet qui fait paraître l'avertissement du navigateur.
+
    Les lignes sont celles d'`origin/main` et se relèvent au T0. Le PDF aplati est contrôlé. `.tex` seul.
 
-9. **AC-9 — Une saisie en cours refuse de partir** (D12 — décision de l'utilisateur et avis UX du 2026-11-26, soir).
-   - **Le module** `lib/shared/navigation/unsaved-changes.svelte.ts` (neuf) : `guardUnsavedChanges({ isDirty, focusTarget
-     })`, appelée pendant l'initialisation d'une page, pose un `beforeNavigate` : si `isDirty()` est vrai, `cancel()`,
-     **quel que soit le type** — `link`, `goto` (menu, onglets), `popstate` (le *Retour* du navigateur) — ; pour `leave`
-     (fermeture de l'onglet, rechargement), `cancel()` fait paraître le `beforeunload` générique du navigateur, sans avis
-     de Kesh. Pour les autres types, elle passe `blocked` à vrai et rend le focus à `focusTarget()` (le premier champ du
-     formulaire). `blocked` retombe dès que `isDirty()` redevient faux.
-   - **L'avis** `lib/shared/navigation/UnsavedChangesAlert.svelte` (neuf), placé par la page près du formulaire :
-     `role="alert"`, `data-testid="unsaved-changes-blocked"`, « **Modifications non enregistrées.** Enregistrez-les ou
-     annulez-les avant de quitter cette page. » (`common-unsaved-changes-blocked`, espace `common`, quatre locales :
-     « **Ungespeicherte Änderungen.** Speichern oder verwerfen Sie sie, bevor Sie diese Seite verlassen. », « **Modifiche
-     non salvate.** Salvatele o annullatele prima di lasciare questa pagina. », « **Unsaved changes.** Save or discard them
-     before leaving this page. » ; la partie en gras est une balise du composant, non une concaténation : deux clés si le
-     catalogue ne porte pas de balisage, à trancher au T0 contre `i18n-libelle-en-dur`).
-   - **Appliqué à `/bank-accounts`** : `isDirty` est vrai quand un formulaire en ligne est ouvert (`mode.kind` vaut
-     `create`, `edit-full`, `edit-journal` ou `opening-balance`, `bank-accounts/+page.svelte:96-104`) **et** qu'une
-     valeur diffère de celle relevée à son ouverture ; *Annuler* et l'enregistrement réussi le remettent à faux. Les liens
-     B1 des autres lignes restent cliquables, et c'est eux que la garde retient.
-   - **Le *Retour* de la 56-2** : une navigation refusée n'a pas d'`afterNavigate` ; l'automate du module de *Retour* revient
-     au repos à la navigation suivante (56-2, AC-5) ; c'est constaté.
-   - Kesh n'avait aucune garde de ce genre ; la garde de toute l'application est l'issue h) du fichier d'epic.
-   - *Constat* : Vitest du module — `cancel` appelé pour `link`, `goto`, `popstate`, `leave` si sale, jamais si propre ;
-     `blocked` posé sauf pour `leave` ; focus rendu ; mutation : type `popstate` exclu → rouge. Vitest de la page — formulaire
-     ouvert sans changement : le lien B1 part ; un champ changé : il ne part pas, l'avis paraît, le focus revient au champ.
-     E2E, bloc `56-3` : champ de création changé, clic sur un lien B1 → URL inchangée, avis visible ; *Retour* du
-     navigateur → URL inchangée ; *Annuler* puis *Retour* → la page précédente. `axe` sans violation avec l'avis.
+9. **AC-9 — Une saisie en cours demande confirmation avant de partir** (D12, *récrite le 2026-11-28 par la décision du
+   mainteneur* ; la première forme refusait le départ par un avis).
+   - **Le module** `lib/shared/navigation/unsaved-changes.svelte.ts` (neuf) : `guardUnsavedChanges({ isDirty })`,
+     appelée pendant l'initialisation d'une page ou d'un composant, pose un `beforeNavigate`. Quand `isDirty()` est vrai,
+     que la navigation n'est pas celle que rejoue *Quitter sans enregistrer*, et que `authState.isAuthenticated` est vrai :
+     - type `leave` (fermeture de l'onglet, rechargement) : `cancel()`, qui fait paraître l'avertissement standard du
+       navigateur (`beforeunload`), sans dialogue de Kesh ;
+     - tout autre type — `link`, `goto` (menu, onglets), `form`, `popstate` (*Retour* et *Suivant*) — : `cancel()`, puis
+       le dialogue s'ouvre, la navigation retenue gardée (`to.url`, `type`, `delta`).
+     - Sans saisie modifiée, ou session effacée (déconnexion forcée : `expireSession`, fermeture pour inactivité,
+       session révoquée, qui appellent `authState.clearSession()` avant `window.location.replace`), rien n'est retenu.
+       `api-client.ts`, `session-idle.svelte.ts` et `auth.svelte.ts` ne sont pas touchés.
+     - Plusieurs gardes peuvent être posées à la fois (une page et un composant) : la navigation est retenue dès que
+       l'une est sale, et le dialogue ne s'ouvre qu'une fois. Une garde se retire au démontage de son hôte.
+   - **Le dialogue** `lib/shared/navigation/UnsavedChangesDialog.svelte` (neuf), monté **une fois** dans
+     `routes/(app)/+layout.svelte`, sur le `Dialog` de `lib/components/ui` (ou l'`AlertDialog` s'il existe, relevé au T0) :
+     - titre « **Vous avez des modifications non enregistrées** » (`common-unsaved-changes-title`), `role="alertdialog"`,
+       `data-testid="unsaved-changes-dialog"` ;
+     - « **Rester sur la page** » (`common-unsaved-changes-stay`, `data-testid="unsaved-changes-stay"`), **par défaut** :
+       focus à l'ouverture ; Échap, le clic hors du dialogue et sa fermeture valent ce choix ; le focus revient à
+       l'élément qui l'avait (le lien cliqué) ;
+     - « **Quitter sans enregistrer** » (`common-unsaved-changes-leave`, `data-testid="unsaved-changes-leave"`) : la
+       navigation retenue est rejouée une fois sans garde — `goto(to.url)` pour `link`, `goto` et `form`,
+       `history.go(delta)` pour `popstate` ;
+     - les quatre locales : de-CH « Sie haben ungespeicherte Änderungen », « Auf der Seite bleiben », « Ohne Speichern
+       verlassen » ; it-CH « Ci sono modifiche non salvate », « Rimanere sulla pagina », « Uscire senza salvare » ; en-CH
+       « You have unsaved changes », « Stay on this page », « Leave without saving ».
+   - **« Modifié » veut dire différent de ce qui a été chargé.** Remettre la valeur d'origine lève la garde ; un
+     enregistrement réussi la fait tomber.
+   - **Appliqué à `/bank-accounts`** : à l'ouverture d'un formulaire en ligne (`mode.kind` vaut `create`, `edit-full`,
+     `edit-journal` ou `opening-balance`, `bank-accounts/+page.svelte:96-104`), la page relève les valeurs de ses champs ;
+     `isDirty` est vrai quand une valeur courante diffère de ce relevé. *Annuler* et l'enregistrement réussi (le
+     formulaire se ferme) le remettent à faux. Les liens B1 des autres lignes restent cliquables, et c'est eux que la
+     garde retient.
+   - **Le *Retour* de la 56-2** : une navigation annulée n'a pas d'`afterNavigate` ; l'automate du module de *Retour*
+     revient au repos à la navigation suivante, la navigation rejouée comprise (56-2, AC-5, note du 2026-11-28).
+   - *Constat* :
+     - Vitest du module : `cancel` appelé pour `link`, `goto`, `form`, `popstate` et `leave` si sale, jamais si propre ;
+       jamais si `authState.isAuthenticated` est faux (mutation : test d'authentification retiré → rouge) ; le dialogue
+       demandé pour tout type sauf `leave` ; *Quitter* rejoue `goto(to.url)`, ou `history.go(delta)` pour un `popstate`
+       (mutation : `goto` pour un `popstate` → rouge), et la navigation rejouée n'est pas retenue ; *Rester* ne rejoue
+       rien ; deux gardes sales, un seul dialogue ; garde retirée au démontage ; valeur d'origine remise → propre.
+     - Vitest du dialogue : focus initial sur *Rester* ; Échap vaut *Rester* ; textes des clés.
+     - Vitest de la page `/bank-accounts` : formulaire ouvert sans changement, le lien B1 part ; un champ changé, il ne
+       part pas et le dialogue est demandé ; le champ remis à sa valeur, il part ; après un enregistrement réussi, il part.
+     - E2E, bloc `56-3` : champ de création changé, clic sur un lien B1 → URL inchangée, dialogue visible, focus sur
+       *Rester* ; *Rester* → la saisie est toujours là ; nouveau clic puis *Quitter sans enregistrer* → le grand livre ;
+       *Retour* → `/bank-accounts`. Un second parcours : champ changé, *Retour* du navigateur → dialogue → *Quitter* → la
+       page précédente. `axe` sans violation, dialogue ouvert.
+
+10. **AC-10 — Proposition par règle (R1)** (groupe E des décisions du mainteneur du 2026-11-28).
+   - Dans `ReconciliationProposals.svelte` (`:797-800` à la base de la branche, relevé au T0), le nom de la contrepartie
+     d'une proposition par règle devient un `AccountLink`, avec :
+     - `label` = le texte d'aujourd'hui, `counterpartyAccountName ?? #id` ;
+     - `accountId = p.candidates[0].counterpartyAccountId` (nul : du texte) ;
+     - `at = { date: p.transaction.bookingDate }` : l'**exercice de la transaction** (la proposition n'est pas encore
+       comptabilisée, rien n'est surligné) ;
+     - `testId = candidate-rule-counterparty-link-{p.transaction.id}` (nom relevé au T0).
+   - « {règle} → » reste du texte ; le `data-testid="candidate-top-1"` et ses attributs restent sur leur `<span>`, dont le
+     `textContent` est inchangé.
+   - Le lien n'est pas dans un bouton ni dans un champ (relevé au T0) ; s'il l'était, l'icône de D14 le remplacerait, à
+     côté.
+   - *Constat* : Vitest du composant (fichier relevé au T0) : `href` sur l'exercice de `bookingDate`, `#id` lié,
+     contrepartie nulle en texte, `textContent` de `candidate-top-1` inchangé. E2E : une proposition par règle, clic sur
+     la contrepartie → grand livre du compte → *Retour* → `/reconciliation…` (URL d'origine), `window.scrollY` rendu.
 
 ## Tests à écrire, et la preuve du rouge
 
 - **Vitest** : `CancelReconciliationDialog.test.ts`, `split-around-placeholder.test.ts`, `panels.test.ts`,
-  `bank-accounts-page*.test.ts`, `RulesList.test.ts` et le test des modales.
+  `bank-accounts-page*.test.ts`, `RulesList.test.ts`, le test des modales, et depuis le 2026-11-28
+  `unsaved-changes.svelte.test.ts`, `UnsavedChangesDialog.test.ts` et le Vitest de `ReconciliationProposals`.
 - Rouges sans le correctif, **sauf** des filets déclarés tels, sans preuve du rouge : la sentinelle de texte `:267-269`,
   le test des modales, le test des quatre locales, « texte sans lien avant lecture ou en échec », et « Non configuré ». Journal :
   `kesh-gate-logs/s56-3/vitest-rouge-avant.log`.
@@ -248,7 +303,9 @@ Captures en thème clair, dans `kesh-gate-logs/s56-3/` :
 - un groupe de lettrage ;
 - les comptes bancaires, y compris une ligne atténuée ;
 - les règles ;
-- le grand livre d'arrivée depuis le lettrage.
+- le grand livre d'arrivée depuis le lettrage ;
+- la proposition par règle, contrepartie liée (R1) ;
+- le dialogue « Vous avez des modifications non enregistrées » sur `/bank-accounts`.
 
 ## Tâches
 
@@ -258,7 +315,8 @@ Captures en thème clair, dans `kesh-gate-logs/s56-3/` :
 - [ ] **T2** — `splitAroundPlaceholder` et R7, avec la lecture de l'écriture.
 - [ ] **T3** — L2.
 - [ ] **T4** — B1 et R9.
-- [ ] **T4bis** — La garde (AC-9) : module, avis, clé, `/bank-accounts`.
+- [ ] **T4bis** — La garde (AC-9, D12 récrite) : module, dialogue, trois clés, `/bank-accounts`.
+- [ ] **T4ter** — R1 (AC-10).
 - [ ] **T5** — Manuel, E2E et captures.
 - [ ] **T6** — Gates.
 
@@ -266,7 +324,8 @@ Captures en thème clair, dans `kesh-gate-logs/s56-3/` :
 
 - **Frontend** : les quatre commandes.
 - **E2E** : `account-links.spec.ts`, `open-items.spec.ts`, `reconciliation-group.spec.ts`, `bank-accounts-crud.spec.ts`,
-  `bank-accounts-closed.spec.ts`, `bank-account-journal-link.spec.ts` et `reconciliation-rules.spec.ts`.
+  `bank-accounts-closed.spec.ts`, `bank-account-journal-link.spec.ts`, `reconciliation-rules.spec.ts` et, pour R1, la
+  spec des propositions par règle (relevée au T0).
 - **À la clôture** : `nextest -p kesh-i18n` et `binary(textes_coherents)`, le manuel changeant.
 
 ## Note de version
@@ -275,7 +334,10 @@ Captures en thème clair, dans `kesh-gate-logs/s56-3/` :
 - le compte de l'écart d'un rapprochement à annuler ouvre le grand livre de l'exercice de l'écriture, la ligne surlignée ;
 - le compte d'un groupe de lettrage fait de même, sur sa dernière écriture ;
 - le compte comptable d'un compte bancaire, et la contrepartie d'une règle, ouvrent le grand livre de l'exercice en
-  cours ; *Retour* garde les bascules « clos » et « archivés » des comptes bancaires.
+  cours ; *Retour* garde les bascules « clos » et « archivés » des comptes bancaires ;
+- la contrepartie d'une proposition de rapprochement par règle ouvre le grand livre de l'exercice de la transaction ;
+- un formulaire de compte bancaire modifié demande confirmation avant de quitter la page (« Rester sur la page » ou
+  « Quitter sans enregistrer »).
 
 *Retour* ramène à la page. (refs #À-VENIR)
 
@@ -352,3 +414,7 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   `guardUnsavedChanges`, avis `UnsavedChangesAlert`, clé `common-unsaved-changes-blocked`, appliqués à `/bank-accounts`
   (AC-9, T4bis) ; six modules, déclaré (Q14). Sans passe de remédiation (la prochaine passe serait la sixième) : une passe
   ciblée hors décompte la relit, ses points au-dessus de LOW vont au T0.
+- 2026-11-28 : **décisions du mainteneur versées** (fichier d'epic, § *Décisions du mainteneur du 2026-11-28*) : AC-9
+  récrite (dialogue de confirmation, trois clés `common-unsaved-changes-{title,stay,leave}`, déconnexion forcée jamais
+  retenue, comparaison à la valeur chargée) ; AC-10 neuve (R1) ; L1 renvoyé à la 56-5 ; modules : six, inchangés (Q14
+  retirée). Passe ciblée de validation sur le versement (`kesh-gate-logs/s56-dev2/validation-decisions/`).

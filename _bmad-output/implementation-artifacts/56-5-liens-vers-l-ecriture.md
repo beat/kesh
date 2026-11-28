@@ -21,9 +21,22 @@ au-dessus de LOW vont ici, en R-3 et suivants, à trancher au **T0**, ligne lue 
   qui rejoint l'issue h de la garde), avec un Vitest « en édition, changement d'`id` → la vue » ; le Vitest prévu ne
   l'attrape pas.
 
-Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D5, D8 et D9. Sites de l'inventaire,
+## Décisions du mainteneur du 2026-11-28, versées le même jour
+
+Fichier d'epic, § *Décisions du mainteneur du 2026-11-28* :
+- **L'icône « Grand livre » à côté d'un champ** (groupe A, D14) est **posée ici** : `LedgerIconLink.svelte`, à côté
+  d'`AccountLink` (AC-9), et ses trois sites de filtre, **E1** (filtre « Compte » de la liste des écritures), **L1** (compte
+  des postes ouverts) et **Q1** (dépenses par compte analytique) (AC-10). La 56-4 la reprend pour les réglages (S1, S5 à
+  S7) : la **56-5 passe avant la 56-4**.
+- **L'AC-15 de la 56-1** (ouvrir une pièce remplace d'abord l'URL) est **portée ici** (AC-8, récrite) : son seul
+  déclencheur est le lien de la pièce (BE2).
+- La recherche du Grand livre est hors de l'epic (#1647).
+
+Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D5, D8, D9 et, depuis le 2026-11-28,
+D14. Sites de l'inventaire,
 section B :
 - vers l'écriture : **BE1**, **BE2**, **BE3** et **BE4** ;
+- *(2026-11-28)* l'icône « Grand livre » à côté d'un filtre : **E1**, **L1** et **Q1** (inventaire, section A) ;
 - surlignage d'une ligne à l'arrivée : **BE10**, **BE11** et **BE12**.
 
 Issue : #À-VENIR (b, `enhancement`, P4). Release : celle de l'epic. **Frontend seulement.**
@@ -46,11 +59,20 @@ afin d'aller du rapport à la pièce comme de la pièce au rapport, avec le mêm
 Cinq modules, comptés selon la règle du fichier d'epic (D10) :
 - `lib/shared/navigation` : `EntryLink.svelte`, neuf, qui reprend `highlight.ts` de la 56-1 ;
 - `routes/(app)/journal-entries` : la liste, et la vue `[id]` pour le surlignage d'une ligne ;
-- `lib/features/reports` : `JournalReportView.svelte`, `GeneralLedgerView.svelte` et `ProjectExpensesView.svelte` ;
-- `lib/features/open-items` : `OpenItemsTable.svelte`, `LetteringGroupPanel.svelte` et `ProposalsPanel.svelte` ;
+- `lib/features/reports` : `JournalReportView.svelte`, `GeneralLedgerView.svelte` et `ProjectExpensesView.svelte` ; depuis
+  le 2026-11-28, `LedgerIconLink.svelte` (neuf) et `AccountLink.svelte` (`hideUnresolved`) ;
+- `lib/features/open-items` : `OpenItemsTable.svelte`, `LetteringGroupPanel.svelte` et `ProposalsPanel.svelte` ; depuis
+  le 2026-11-28, `OpenItemsScreen.svelte` (L1) ;
 - `docs/manual/fr/user-manual.tex`.
 
-Aucune clé i18n neuve (D9). S'y ajoute `frontend/tests/e2e`.
+Aucune clé i18n neuve (D9) : le texte `sr-only` de l'icône reprend `reports-ledger-open-from-balance` (55-2) ; ce site d'appel
+neuf fait bouger `sitesTotal`, relevé par la garde. S'y ajoute `frontend/tests/e2e`.
+
+**Toujours cinq modules** depuis le 2026-11-28 : E1 est dans la liste des écritures (`routes/(app)/journal-entries`, déjà
+comptée pour BE4), L1 dans `lib/features/open-items`, Q1, l'icône et l'AC-15 dans `lib/features/reports`. ⚠️ L'AC-15
+nommait la page des Rapports (`routes/(app)/reports/+page.svelte`, `lastHandledKey`) ; elle est portée par la vue (AC-8).
+Si le T0 montre que la page doit enregistrer la clé, `routes/(app)/reports` devient un **sixième module**, déclaré au
+Change Log et au mainteneur.
 
 ## Ce qui se lit au code
 
@@ -172,7 +194,9 @@ Relevé à `origin/main` `fbfa64a27`.
    - § *Grand livre* (`:4261`), la pièce ;
    - § *Les deux rapports par compte analytique* (`:4554`) ;
    - § *Recherche d'écritures* (`:924`), la liste ;
-   - § *L'écran Postes ouverts* (`:4022`).
+   - § *L'écran Postes ouverts* (`:4022`) ;
+   - *(2026-11-28)* l'icône « Grand livre » : une phrase au § *Recherche d'écritures* (le filtre « Compte »), au § *L'écran
+     Postes ouverts* (le compte choisi) et au § *Les deux rapports par compte analytique* (la ligne d'un compte).
 
    Les lignes sont celles d'`origin/main`, à relever au T0. Le PDF aplati est contrôlé : aucune phrase ne devient fausse,
    relevé à la P1. `.tex` seul.
@@ -182,18 +206,68 @@ Relevé à `origin/main` `fbfa64a27`.
    `lineId` (relevé au T0 : `journal-entries/[id]/+page.svelte:317`), et le bouton d'édition reste celui d'aujourd'hui,
    pour qui a `canWrite` (`:290-292`, `:446`). *Constat* : Vitest de la page — arrivée par `?lineId=` : la vue, le bouton
    d'édition présent pour un rôle qui écrit, absent pour la consultation.
-8. **AC-8 — La pièce du Grand livre et le *Retour*** (D4 récrite).
-   - Le lien de la pièce (BE2, `ledger-piece-link-{lineId}`) appelle, au clic **sans modificateur**,
-     `onOpenEntry(l.entryId, href)` (propriété de `GeneralLedgerView`, posée par la 56-1, AC-15) et empêche la navigation
-     par défaut ; avec Ctrl, Maj, Méta ou le bouton du milieu, le navigateur fait ce qu'il fait d'un lien.
+8. **AC-8 — La pièce du Grand livre et le *Retour*** (D4 récrite ; *récrite le 2026-11-28 : elle porte l'AC-15 de la
+   56-1*).
+   - Le lien de la pièce (BE2, `ledger-piece-link-{lineId}`), au clic **sans modificateur** (ni Ctrl, ni Maj, ni Méta, ni
+     Alt, bouton principal), empêche la navigation par défaut et appelle `openEntry(l.entryId, href)` de
+     `GeneralLedgerView`, qui :
+     1. **remplace** l'URL courante par la même, `entryId` égal à l'écriture de cette pièce : `goto(url, { replaceState:
+        true, keepFocus: true, noScroll: true })`, `url` construite depuis `page.url` (`$app/state`) par `reports-url.ts`
+        (ordre canonique, D2) ; la page des Rapports la traite comme un changement d'`entryId` seul : l'écriture étant
+        dans les lignes chargées, **aucune requête** (D2, 56-1) ;
+     2. **puis** navigue vers `href`, **après** que le remplacement est fait (`await` du premier `goto` ; ordre constaté au
+        T0 contre `client.js`, un second `goto` dans la même tâche pouvant abandonner le premier — 55-1a, *Où l'URL
+        s'écrit*).
+   - Avec un modificateur ou le bouton du milieu, le navigateur fait ce qu'il fait d'un lien, sans remplacement. Aucun
+     autre clic dans le Grand livre n'écrit l'URL.
+   - **Où vit la logique.** Dans la vue (`lib/features/reports`), non dans la page : la propriété `onOpenEntry` que
+     l'AC-15 faisait passer par la page n'est pas créée. Si le T0 montre qu'un changement d'`entryId` écrit par la vue
+     déclenche une requête ou un recentrage indésirable, la page enregistre la clé (`lastHandledKey`) et devient le
+     sixième module (déclaré).
    - À l'arrivée sur un Grand livre surligné (lien, rechargement, *Retour*, *Suivant*), après le centrage de la 56-1,
      **le focus va au lien de la pièce** de la première ligne surlignée (`focus({ preventScroll: true })`), au lieu de la
      ligne.
-   - *Constat* : Vitest de `GeneralLedgerView` (appel d'`onOpenEntry`, rien avec modificateur ; focus sur le lien) ; E2E
+   - *Constat* : Vitest de `GeneralLedgerView` — ordre des deux `goto` (le second après la résolution du premier),
+     options du premier, URL du premier égale à celle de la page avec le seul `entryId` changé, aucun `goto` avec
+     modificateur ni bouton du milieu ; focus sur le lien ; Vitest de la page des Rapports : un changement d'`entryId`
+     seul vers une écriture chargée ne fait aucune requête (filet, la règle étant celle de la 56-1). E2E
      `account-links.spec.ts`, bloc `56-5` : Bilan → lien d'un compte → Grand livre → clic sur une pièce → vue de
      l'écriture ; *Retour* → le Grand livre, **cette** ligne surlignée (`aria-current`), dans la fenêtre, le focus sur sa
      pièce ; *Retour* → le Bilan. `history.length` n'a gagné qu'une entrée pour l'ouverture de la pièce. Rouge sans le
      correctif (le premier *Retour* ne surligne rien).
+9. **AC-9 — L'icône « Grand livre » à côté d'un champ** (D14, décision du mainteneur du 2026-11-28).
+   - **`LedgerIconLink.svelte`** (neuf, `lib/features/reports`) : propriétés `{ accountId: number | null | undefined;
+     testId?: string } & ({ from: string; to: string } | { at: LinkPeriodAt })`. Il rend un `AccountLink` (lu par import,
+     même dossier) avec :
+     - `hideUnresolved` (propriété neuve d'`AccountLink`, facultative, en fin, par défaut faux) : sans période résolue, en
+       échec, ou sans compte, **rien n'est rendu** — ni lien, ni icône ;
+     - `children` : l'icône `BookOpen` de `@lucide/svelte` (`aria-hidden="true"`, `h-4 w-4`), puis un `<span
+       class="sr-only">` au texte de `reports-ledger-open-from-balance` (« Voir le détail dans le grand livre ») ;
+     - `linkClass` : une cible d'au moins 24 × 24 px (`inline-flex h-6 w-6 items-center justify-center rounded`), la
+       couleur des liens et un anneau de focus visible (`focus-visible:ring-2`) ;
+     - le `title` d'`AccountLink`, inchangé.
+   - `accountId` nul ou non défini : rien n'est rendu (un filtre vide, « Tous les comptes »).
+   - `AccountLink` sans `hideUnresolved` : comportement d'aujourd'hui, à l'octet (les Vitest existants passent sans
+     changement).
+   - *Constat* : Vitest `LedgerIconLink.test.ts` — `href` avec `from`/`to` et avec `at` ; rien avant résolution, rien en
+     échec, rien sans compte ; nom accessible (texte `sr-only`) ; icône `aria-hidden` ; Vitest d'`AccountLink` :
+     `hideUnresolved` ne rend rien en repli, et son absence garde le repli en texte (mutation : défaut à vrai → rouge).
+10. **AC-10 — Les trois filtres : E1, L1, Q1** (groupe A).
+   - **E1** — `routes/(app)/journal-entries/+page.svelte`, à côté du déclencheur du filtre « Compte » (`:561-564` à la
+     base de la branche) : `LedgerIconLink`, `accountId` = le compte filtré, la période `dateFrom`–`dateTo` si les deux
+     sont posées, sinon `at = { today: true }`, `testId = journal-entries-account-filter-ledger`. Sans filtre de compte,
+     rien.
+   - **L1** — `lib/features/open-items/OpenItemsScreen.svelte`, à côté du sélecteur du compte (`:401-406`) :
+     `LedgerIconLink`, `accountId` = le compte choisi, `at = { date: asOf }` (l'exercice qui contient la date
+     d'arrêté ; sans `asOf`, `{ today: true }`), `testId = open-items-account-ledger`.
+   - **Q1** — `lib/features/reports/ProjectExpensesView.svelte`, à côté du bouton qui déplie la ligne (`:65-73`), **hors**
+     du bouton : `LedgerIconLink`, `accountId = row.accountId`, `from`/`to` = la période du rapport,
+     `testId = project-expenses-ledger-{accountId}`.
+   - Le filtre, son libellé et son `data-testid` restent inchangés ; l'icône suit le champ sur la même ligne (D14).
+   - *Constat* : Vitest de la page de la liste des écritures, d'`OpenItemsScreen` et de `ProjectExpensesView` : `href` de
+     l'icône (période, compte), rien sans compte. E2E, bloc `56-5` : sur `/journal-entries`, filtrer un compte, défiler,
+     cliquer sur l'icône → grand livre du compte sur la période → *Retour* → même URL filtrée, `window.scrollY` rendu ;
+     `axe` sans violation sur la liste filtrée et les postes ouverts.
 
 ## Tests à écrire, et la preuve du rouge
 
@@ -215,7 +289,9 @@ Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
 - le Grand livre ;
 - les dépenses par compte analytique ;
 - la liste des écritures ;
-- la vue d'une écriture, ligne surlignée.
+- la vue d'une écriture, ligne surlignée ;
+- l'icône « Grand livre » à côté du filtre de la liste des écritures, des postes ouverts et des dépenses par compte
+  analytique, et son focus clavier.
 
 ## Tâches
 
@@ -223,6 +299,7 @@ Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
 - [ ] **T1** — Écrire les tests rouges.
 - [ ] **T2** — `EntryLink`, et les sites BE1 à BE4.
 - [ ] **T3** — `lineId` sur la vue d'une écriture, et BE10 à BE12.
+- [ ] **T3bis** — `LedgerIconLink`, `hideUnresolved`, et E1, L1, Q1 (AC-9, AC-10) ; l'ouverture d'une pièce (AC-8).
 - [ ] **T4** — Manuel, E2E et captures.
 - [ ] **T5** — Gates.
 
@@ -237,7 +314,9 @@ Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
 
 *Rapports, écritures, postes ouverts* : le numéro d'une écriture ouvre l'écriture. Depuis un poste ouvert ou le grand
 livre, la ligne concernée est surlignée, et l'écriture s'ouvre toujours en lecture, avec son bouton de modification
-pour qui peut écrire. Après avoir ouvert une pièce du Grand livre, *Retour* ramène à sa ligne, surlignée. (refs #À-VENIR)
+pour qui peut écrire. Après avoir ouvert une pièce du Grand livre, *Retour* ramène à sa ligne, surlignée. Une icône « Grand livre » à côté du
+filtre « Compte » des écritures, du compte des postes ouverts et de chaque compte des dépenses par compte analytique
+ouvre le grand livre de ce compte. (refs #À-VENIR)
 
 ## Dev Notes
 
@@ -346,3 +425,7 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   D4 récrite, la pièce du Grand livre et le *Retour* (AC-8) ; `LINK_CLASS` venue de la 55-2 ; R-1, R-2. Passe ciblée hors
   décompte ; ses points au T0 (R-3 et suivants).
 - 2026-11-26 (soir) : passe ciblée hors décompte (Sonnet) 0/0/1/1 ; aucune remédiation : R-3 au T0.
+- 2026-11-28 : **décisions du mainteneur versées** (fichier d'epic, § *Décisions du mainteneur du 2026-11-28*) : AC-8
+  récrite (porte l'AC-15 de la 56-1, logique dans la vue) ; AC-9 neuve (`LedgerIconLink`, `hideUnresolved`) ; AC-10 neuve
+  (E1, L1, Q1) ; story avant la 56-4 ; toujours cinq modules. Passe ciblée de validation sur le versement
+  (`kesh-gate-logs/s56-dev2/validation-decisions/`).

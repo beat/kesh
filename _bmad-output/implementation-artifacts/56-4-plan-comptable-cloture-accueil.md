@@ -3,11 +3,21 @@
 Status: ready-for-dev
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
-l'inventaire : **P1**, **X1**, **X3** et **H1**, tous **sans surlignage**. Issue : #À-VENIR (a). Release : celle de
+l'inventaire : **P1**, **X1**, **X3** et **H1**, tous **sans surlignage**, et, depuis le 2026-11-28, **S1**, **S5**, **S6**
+et **S7** (groupe A des décisions du mainteneur : l'icône de D14). Issue : #À-VENIR (a). Release : celle de
 l'epic. **Frontend seulement.**
 
-Cette story suit la 56-2, pour le rendu du défilement, et la 56-3, pour `splitAroundPlaceholder` : elle se développe
-**après la 56-3**.
+Cette story suit la 56-2, pour le rendu du défilement, la 56-3, pour `splitAroundPlaceholder` et `guardUnsavedChanges`,
+et, **depuis le 2026-11-28, la 56-5**, pour `LedgerIconLink` (D14) : elle se développe **après la 56-5** (ordre changé
+au fichier d'epic, § *Décisions du mainteneur du 2026-11-28*).
+
+**Décisions du mainteneur du 2026-11-28**, versées ici le même jour :
+- **S1, S5, S6 et S7** reçoivent l'icône « Grand livre » à côté de leur sélecteur (AC-9) ;
+- la **garde** devient un **dialogue de confirmation** (D12 récrite) : l'AC-8 (réévaluation) est récrite, et les deux
+  pages de réglages qui portent l'icône sont gardées (AC-9) ;
+- **X3** passe à `AccountLink` (AC-4, inchangé) ;
+- **Q4** (surligner les réévaluations passées) **non soumis** : hors du périmètre, la story n'en a pas besoin ;
+- la contrepartie d'une réévaluation (**X4**, groupe B) reste du texte, sans coupe.
 
 ## Story
 
@@ -17,19 +27,28 @@ par le même composant :
 - un compte du plan comptable ;
 - un compte en devise non réévalué (*Préparer la clôture*) ;
 - une ligne de réévaluation ;
-- un poste de charge de l'accueil,
+- un poste de charge de l'accueil ;
+- un compte de change ou de TVA désigné des réglages, par une icône à côté de son sélecteur,
 
 afin de passer de la liste ou du contrôle au détail des mouvements, puis de revenir par *Retour*.
 
 ## Modules touchés (règle de splitting préventif)
 
-Quatre modules, comptés selon la règle du fichier d'epic (D10) :
+**Six modules** depuis le 2026-11-28 (quatre avant), comptés selon la règle du fichier d'epic (D10). ⚠️ **Signal de
+splitting déclaré au mainteneur** (fichier d'epic, Q16) ; *repli* s'il le refuse : S1 et S5 à S7 sortent vers une issue, la
+story revient à quatre modules.
 - `accounts` : `routes/(app)/accounts/+page.svelte` ;
 - `fiscal-years` : `FiscalYearChecks.svelte`, `closing-checks-labels.ts`, `RevaluationPanel.svelte` ;
 - `homepage` : `ExpensePieCard.svelte` ;
+- `settings` (feature) : `lib/features/settings/CurrencySettingsSection.svelte` (S1, garde) ;
+- `settings` (route) : `routes/(app)/settings/invoicing/+page.svelte` (S5 à S7, garde) ;
 - `docs/manual/fr/user-manual.tex`.
 
-S'y ajoute `frontend/tests/e2e`. **Aucune clé i18n neuve** : les messages K9 sont coupés sur un marqueur (D7). Les
+`LedgerIconLink` (56-5), `guardUnsavedChanges` (56-3) et `splitAroundPlaceholder` (56-3) sont lus par import et ne comptent
+pas.
+
+S'y ajoute `frontend/tests/e2e`. **Aucune clé i18n neuve** : les messages K9 sont coupés sur un marqueur (D7), l'icône
+reprend le titre de la 55-2 et le dialogue de la garde ses trois clés de la 56-3. Les
 fichiers de test ne comptent pas (D10). Le compteur de `lib/shared/i18n-libelle-en-dur.test.ts` ne devrait pas bouger,
 la story ne créant aucune fonction `…Label` ou `…Text`. S'il bouge, la garde le dit, et la valeur relevée va au Change
 Log.
@@ -179,23 +198,56 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
    - § *La réévaluation de fin d'exercice*, *L'aperçu* (`\paragraph{L'aperçu.}`, `:1292` à `origin/main`, `:1285` sur la base
      de la branche) : la phrase reste vraie, puisque le nom reste dans
      le lien. S'y ajoute une phrase : depuis le dialogue de réévaluation, suivre ce lien abandonne les cours saisis.
-     *(Récrit par D12 : la phrase dit que, des cours ou des cases ayant été modifiés, Kesh retient le lien et demande de
-     réévaluer ou de fermer le dialogue d'abord.)*
+     *(Récrit par D12, puis le 2026-11-28 : la phrase dit que, des cours ou des cases ayant été modifiés, Kesh demande
+     confirmation avant de suivre le lien — *Rester sur la page* ou *Quitter sans enregistrer*.)*
+   - § *Réglages* (comptes de change, relevé au T0) et § des comptes de TVA désignés de la facturation (relevé au T0) :
+     une phrase sur l'icône « Grand livre » à côté du sélecteur, et sur la confirmation demandée si des réglages modifiés
+     ne sont pas enregistrés.
    - § *Revenus, dépenses et principaux postes* (vers `:276`) : rien, la phrase restant vraie.
 
    Le PDF aplati est contrôlé, par `pdftotext` puis `grep -F`, et la phrase est citée. `.tex` seul.
 
-8. **AC-8 — La réévaluation modifiée retient le lien** (D12 — décision de l'utilisateur et avis UX du 2026-11-26, soir).
+8. **AC-8 — La réévaluation modifiée demande confirmation** (D12, *récrite le 2026-11-28 par la décision du mainteneur*).
    - `RevaluationPanel.svelte`, en mode `full` seulement, appelle `guardUnsavedChanges` (56-3, AC-9, lu par import :
-     aucun module de plus) : `isDirty` est vrai quand un cours ou une case diffère de l'aperçu lu (`fetchRates`, cases
-     d'aujourd'hui) ; la réévaluation passée (`onPosted`) le remet à faux. Le mode `notice` (K9, lecture) n'a pas de garde.
-   - Le lien X3, le menu, un onglet et le *Retour* du navigateur sont retenus ; `UnsavedChangesAlert` (56-3) s'affiche
-     dans le dialogue, au-dessus des cours, et le focus revient au premier champ de cours. La fermeture du dialogue par
-     son bouton n'est pas une navigation : elle reste celle d'aujourd'hui (hors de la décision ; issue h).
-   - Aucune clé neuve (`common-unsaved-changes-blocked` est posée par la 56-3).
-   - *Constat* : Vitest de `RevaluationPanel` — cours modifié : `cancel` au lien, avis, focus ; cours inchangé : le lien
-     part ; mode `notice` : aucune garde. E2E, bloc `56-4` : cours changé dans le dialogue, clic sur X3 → l'URL ne change
-     pas, l'avis paraît.
+     aucun module de plus) : `isDirty` est vrai quand un cours ou une case **diffère de l'aperçu chargé** (`fetchRates`,
+     cases d'aujourd'hui) ; remettre la valeur d'origine le remet à faux ; la réévaluation passée (`onPosted`) le fait
+     tomber. Le mode `notice` (K9, lecture) n'a pas de garde.
+   - Le lien X3, le menu, un onglet et le *Retour* du navigateur font paraître le dialogue de la 56-3 (« Vous avez des
+     modifications non enregistrées », *Rester sur la page* par défaut, *Quitter sans enregistrer*) ; la fermeture de
+     l'onglet, l'avertissement du navigateur. La fermeture du dialogue de réévaluation par son bouton n'est pas une
+     navigation : elle reste celle d'aujourd'hui (hors de la décision ; issue h).
+   - Aucune clé neuve.
+   - *Constat* : Vitest de `RevaluationPanel` — cours modifié : `cancel` au lien, dialogue demandé ; cours remis à sa
+     valeur : le lien part ; mode `notice` : aucune garde. E2E, bloc `56-4` : cours changé dans le dialogue, clic sur X3 →
+     l'URL ne change pas, le dialogue de confirmation paraît ; *Rester* → le cours saisi est toujours là ; *Quitter sans
+     enregistrer* → le grand livre.
+9. **AC-9 — L'icône « Grand livre » des réglages (S1, S5, S6, S7)** (groupe A des décisions du mainteneur du 2026-11-28,
+   D14).
+   - **S1** — `CurrencySettingsSection.svelte`, à côté de chacun des trois sélecteurs (gain, perte, conversion ;
+     `:237-293` à la base de la branche, relevés au T0) : un `LedgerIconLink` (56-5), `accountId` = la valeur courante du
+     sélecteur (`gainId`, `lossId`, `transitId`), `at = { today: true }`, `testId = settings-fx-{gain|loss|transit}-ledger`.
+     Visible pour tout rôle, le sélecteur fût-il désactivé (lecture pour qui n'est pas Administrateur) ; rien sans compte
+     choisi.
+   - **S5, S6, S7** — `routes/(app)/settings/invoicing/+page.svelte`, à côté des sélecteurs du compte de TVA due, du
+     compte de TVA récupérable et du compte de décompte de TVA (`:620-662`) : un `LedgerIconLink`, `accountId` =
+     `vatPayableId`, `vatRecoverableId`, `vatDecompteId`, `at = { today: true }`,
+     `testId = settings-invoicing-vat-{payable|recoverable|decompte}-ledger`. Les autres sélecteurs (S2 à S4, S8, S9)
+     restent sans icône.
+   - **Même motif** : l'icône suit le sélecteur sur la même ligne (`flex items-center gap-2`, le sélecteur gardant sa
+     largeur utile) ; libellés, `id`, `for` et `data-testid` existants inchangés.
+   - **La garde** (D12) : les deux pages de réglages sont des pages d'édition que l'icône fait quitter.
+     - S1 : `CurrencySettingsSection` appelle `guardUnsavedChanges({ isDirty: () => dirty })`, sur son `dirty` existant
+       (`:113-119`), qui compare déjà aux valeurs chargées (`company`) ; l'enregistrement réussi met `company` à jour
+       (`onSaved`), et la garde tombe.
+     - S5 à S7 : la page relève, au chargement et après chaque enregistrement réussi (`save`, `:291`), les valeurs de ses
+       champs ; `isDirty` compare les valeurs courantes à ce relevé (tous les champs du formulaire, non les seuls comptes
+       de TVA).
+   - *Constat* : Vitest de `CurrencySettingsSection` et de la page de facturation : `href` de chaque icône (exercice
+     courant), rien sans compte, icône présente pour un rôle en lecture (S1), icône qui suit le compte choisi ; garde :
+     un champ changé retient le lien de l'icône, remis à sa valeur il part, après enregistrement il part. E2E, bloc
+     `56-4` : sur `/settings/invoicing`, clic sur l'icône du compte de TVA due → grand livre de ce compte → *Retour* →
+     `/settings/invoicing`, `window.scrollY` rendu ; un champ changé, clic sur l'icône → dialogue → *Rester*. `axe` sans
+     violation sur les deux pages.
 
 ## Tests à écrire, et la preuve du rouge
 
@@ -217,7 +269,9 @@ Captures en thème clair, dans `kesh-gate-logs/s56-4/` :
 - le plan comptable ;
 - le dialogue *Préparer la clôture*, K9 ;
 - la réévaluation, avec le titre au survol ;
-- l'accueil, avec le titre au survol.
+- l'accueil, avec le titre au survol ;
+- les réglages des devises (S1) et de la facturation (S5 à S7), avec l'icône, et le dialogue de confirmation ;
+- la réévaluation modifiée, dialogue de confirmation ouvert.
 
 ## Tâches
 
@@ -228,6 +282,7 @@ Captures en thème clair, dans `kesh-gate-logs/s56-4/` :
 - [ ] **T3** — X1.
 - [ ] **T4** — X3 et H1 sur `AccountLink`.
 - [ ] **T4bis** — La garde sur la réévaluation (AC-8), après la 56-3.
+- [ ] **T4ter** — L'icône et la garde des réglages (AC-9), après la 56-5.
 - [ ] **T5** — Manuel, E2E et captures.
 - [ ] **T6** — Gates.
 
@@ -235,7 +290,8 @@ Captures en thème clair, dans `kesh-gate-logs/s56-4/` :
 
 - **Frontend** : les quatre commandes.
 - **E2E** : `account-links.spec.ts`, `homepage-charts.spec.ts`, `fx-revaluation.spec.ts`,
-  `fiscal-year-closing-journey.spec.ts`, `account-links-k9.spec.ts` et `accounts.spec.ts`.
+  `fiscal-year-closing-journey.spec.ts`, `account-links-k9.spec.ts`, `accounts.spec.ts` et, depuis le 2026-11-28, les specs
+  des réglages (devises, facturation ; relevées au T0).
 - **À la clôture** : `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'`, le manuel changeant. Le test des
   catalogues K9 est un Vitest, lancé par `npm run test:unit`.
 
@@ -243,7 +299,9 @@ Captures en thème clair, dans `kesh-gate-logs/s56-4/` :
 
 *Plan comptable, clôture, accueil* : un compte du plan comptable ouvre son grand livre de l'exercice en cours (ou du plus
 récent), et un compte
-en devise non réévalué celui de l'exercice à clore. *Retour* ramène à la liste, filtre « archivés » compris. (refs
+en devise non réévalué celui de l'exercice à clore. *Retour* ramène à la liste, filtre « archivés » compris. Dans les
+réglages, une icône « Grand livre » à côté des comptes de change et des comptes de TVA désignés ouvre leur grand livre ;
+des réglages ou des cours de réévaluation modifiés demandent confirmation avant de quitter la page. (refs
 #À-VENIR)
 
 ## Dev Notes
@@ -317,3 +375,7 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-26 (soir) : **D12 versée** (décision de l'utilisateur et avis UX) — la réévaluation modifiée retient le lien X3,
   le menu, les onglets et le *Retour* (AC-8, T4bis ; AC-4 et AC-7 annotés) ; dépend de la 56-3 pour le module. Sans passe
   de remédiation : une passe ciblée hors décompte la relit, ses points au-dessus de LOW vont au T0.
+- 2026-11-28 : **décisions du mainteneur versées** (fichier d'epic, § *Décisions du mainteneur du 2026-11-28*) : AC-8
+  récrite (dialogue de confirmation) ; AC-9 neuve (S1, S5 à S7 : icône de D14 et garde) ; story après la 56-5 ; six
+  modules, signal déclaré (Q16) ; Q4 non soumis, hors périmètre. Passe ciblée de validation sur le versement
+  (`kesh-gate-logs/s56-dev2/validation-decisions/`).

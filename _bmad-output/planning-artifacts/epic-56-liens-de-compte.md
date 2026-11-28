@@ -23,7 +23,8 @@ la limite de six stories ; la 56-1 passe ainsi de cinq à **sept modules** (`kes
 seuil de la règle de splitting préventif. ⚠️ **Signal déclaré au mainteneur, découpage proposé sans être fait**
 (Q13) : la fiche 56-1 porte la partie serveur dans une section à part (*Partie serveur*, AC-S1 à AC-S5), pour que le
 découpage, s'il est retenu, soit mécanique. La 56-3 passe à six modules par la garde des modifications non enregistrées
-(D12 : un texte neuf, donc `kesh-i18n`), également déclaré (Q14).
+(D12 : des textes neufs, donc `kesh-i18n`), également déclaré (Q14, retirée le 2026-11-28 : la garde approuvée avec
+sa portée). La 56-4 passe à six modules le 2026-11-28 (icône et garde des réglages, Q16).
 
 **Issues** : à ouvrir par l'agent du mainteneur ; les numéros sont à reporter. Les textes sont prêts :
 `kesh-gate-logs/s56-kickoff/issues-a-envoyer.md` (a à g) et `kesh-gate-logs/s55-56-decisions/issues-a-envoyer.md` (h à l).
@@ -37,8 +38,9 @@ découpage, s'il est retenu, soit mécanique. La 56-3 passe à six modules par l
 | e) Les autres liens possibles (inventaire, section B) : à trier | `enhancement` | — | #À-VENIR (hors epic) |
 | f) Postes ouverts : page de la liste et sélection perdues au *Retour* (relevé à la validation de la 56-5) | `enhancement` | P4 | #À-VENIR (hors epic) |
 | g) Vue d'une écriture : `loadEntry` sans garde d'ordre des réponses (relevé à la validation de la 56-5) | `bug` | P3 | #À-VENIR (hors epic) |
-| h) Garde « modifications non enregistrées » dans toute l'application (D12 : l'epic ne la pose que sur deux pages) | `enhancement` | P3 | #À-VENIR (hors epic) |
-| i) Recherche dans le Grand livre (champ, Entrée et Maj+Entrée, « 3 sur 17 », `/`, recherche en base) | `enhancement` | P4 | #À-VENIR (hors epic ; le mainteneur la prend ou la met en attente) |
+| h) Garde « modifications non enregistrées » dans toute l'application (D12 : l'epic ne la pose que sur les pages qu'il fait quitter) ; elle reprend les règles de D12 | `enhancement` | P3 | #À-VENIR (hors epic) |
+| m) Un refus qui nomme un compte archivé (F3, F4, F5) mène au compte dans le plan comptable, pour le réactiver | `enhancement` | — | **#1774**, hors epic, milestone « Plus tard » (décision du mainteneur du 2026-11-28) |
+| i) Recherche dans le Grand livre (champ, Entrée et Maj+Entrée, « 3 sur 17 », `/`, recherche en base) | `enhancement` | P4 | **#1647**, hors epic, milestone « Plus tard » (décision du mainteneur du 2026-11-28) |
 | j) La liste des écritures n'affiche aucun compte | `enhancement` | P4 | #À-VENIR (hors epic) |
 | k) La vue d'une facture fournisseur n'affiche pas son compte de charge | `bug` | P3 | #À-VENIR (hors epic) |
 | l) L'import bancaire n'affiche aucun compte du plan | `enhancement` | P4 | #À-VENIR (hors epic) |
@@ -49,11 +51,54 @@ moins d'issues ouvertes au tag qu'au tag précédent ; c'est un objectif, non un
 
 **Plafond de la story de solde (56-6)** : **2 issues** de dette des stories 56-1 à 56-5.
 
+**Issues anciennes peu coûteuses** (règle du mainteneur du 2026-11-26 : quelques P3 ou P4 des modules touchés, déclarées au
+kickoff) : **aucune retenue** (2026-11-28). Le fichier d'epic n'en nommait aucune, et l'agent de l'epic n'a pas `gh`
+pour les relever ; le mainteneur ou son agent peut en proposer, dans la limite des six stories.
+
 **Règles des fichiers communs** (`CLAUDE.md` § *Travailler à plusieurs développeurs*) :
 - aucune ligne au `CHANGELOG.md` en cours d'epic ; chaque fiche a sa *Note de version* ;
 - aucun PDF de manuel commité, seulement le `.tex` ;
 - catalogues i18n et `sprint-status.yaml` : chacun dans un bloc propre ;
 - `sitesTotal` de `i18n-keys.test.ts` : recompté par la garde après chaque reprise.
+
+## Décisions du mainteneur du 2026-11-28 — les trois points ouverts
+
+Source : courriel de l'agent du mainteneur du 2026-11-28 (`kesh-gate-logs/s56-kickoff/decisions-guy-2026-11-28.md`).
+Elles **tranchent** Q3, **récrivent** D12 et **sortent** la recherche du Grand livre de l'epic ; elles sont versées aux
+décisions (D12 récrite, D14 neuve), aux tableaux et aux fiches 56-2 à 56-5 le même jour.
+
+1. **Les vingt « à discuter »**, tranchés par groupes : **huit liens, douze textes**.
+
+   | Groupe | Endroits | Décision | Story |
+   |---|---|---|---|
+   | A — un compte affiché dans un filtre ou un champ de réglage | E1, L1, Q1, S1, S5, S6, S7 | une **icône « Grand livre » à côté du champ**, sur le **même motif aux sept endroits** (D14) ; dans une page d'édition, le départ est protégé par la garde (D12) | E1, L1, Q1 : 56-5 ; S1, S5, S6, S7 : 56-4 |
+   | B — un compte écrit dans une phrase traduite | O1, O4, X4, V2, V3, V4 | **pas de lien**, et **aucune phrase n'est découpée** | — |
+   | C — un lien qui ferait perdre une saisie ou fermerait un dialogue | E11, P5, P8 | **pas de lien**, et **pas de nouvel onglet** | — |
+   | D — un refus qui nomme un compte archivé | F3, F4, F5 | **pas de lien vers le Grand livre** ; le bon geste mènerait au compte dans le plan comptable, pour le réactiver : **issue #1774**, milestone « Plus tard », hors de l'epic | — |
+   | E — le compte de contrepartie d'une proposition de rapprochement | R1 | **un lien**, sur l'**exercice de la transaction** | 56-3 |
+
+   - **X3** (la réévaluation, déjà liée) passe à `AccountLink`, comme recommandé (56-4, AC-4, inchangé).
+   - **Q4** (surligner les réévaluations passées) **n'a pas été soumis** : il reste **hors du périmètre**, marqué « non
+     soumis ». La fiche 56-4 n'en a pas besoin (son lien reste sans surlignage).
+   - La coupe sur un marqueur (D7) reste celle des sites déjà retenus, R7 et X1 ; aucun site du groupe B ne la reprend.
+2. **La garde « modifications non enregistrées »** : approuvée, avec un **dialogue de confirmation** plutôt qu'un refus
+   strict (D12 récrite) : « Vous avez des modifications non enregistrées », *Rester sur la page* (par défaut) et *Quitter
+   sans enregistrer* ; « modifié » veut dire différent de ce qui a été chargé ; `beforeunload` à la fermeture et au
+   rechargement ; jamais de blocage d'une déconnexion forcée ; portée : les pages que l'Epic 56 fait quitter. L'issue h)
+   reprendra ces règles pour toute l'application.
+3. **La recherche dans le Grand livre** reste **hors de l'epic** : issue **#1647** (P4), milestone « Plus tard ». Le
+   Journal permet déjà de retrouver une écriture (libellé, compte, montant, dates). Elle se reprendra quand l'usage réel
+   la demandera, sur la base du fenêtrage `focusEntryId` de la 56-1.
+
+**Ordre des stories** (conséquence, 2026-11-28) : la **56-5 passe avant la 56-4**. L'icône (D14) vit à côté
+d'`AccountLink`, dans `lib/features/reports`, module que la 56-5 touche déjà et que la 56-4 ne touche pas ; la poser dans
+la 56-5 la garde à cinq modules, avec E1, L1 et Q1, qui siègent dans des modules qu'elle touche déjà (liste des écritures,
+postes ouverts, Rapports). La 56-4 la reprend par import pour S1, S5, S6 et S7.
+
+**Taille** (conséquence, 2026-11-28) : la **56-4 passe à six modules** (`lib/features/settings` pour S1,
+`routes/(app)/settings` pour S5 à S7, en plus des quatre). ⚠️ **Signal de splitting déclaré au mainteneur** (Q16), comme
+la 56-3 (Q14) : les deux modules neufs sont ceux des *Réglages*, et la story n'y fait que poser l'icône et la garde.
+*Repli*, si le mainteneur le refuse : S1 et S5 à S7 sortent de l'epic vers une issue, la 56-4 revient à quatre modules.
 
 ## Objectif
 
@@ -102,7 +147,7 @@ sont ceux de l'inventaire, et les fiches les citent.
 Ce décompte **ne compte pas** les sites des Rapports, que l'Epic 55 couvre (55-2) : Bilan, Balance, Compte de résultat
 (à plat et groupé), Journaux, Grand livre (titre et contreparties) et TVA.
 
-### Les onze liens recommandés, et leur story
+### Les onze liens recommandés, et leur story *(dix-neuf depuis le 2026-11-28 : les huit retenus du groupe A et du groupe E s'ajoutent en fin)*
 
 | # | Endroit | Écriture à surligner | Période du lien | Story |
 |---|---|---|---|---|
@@ -117,11 +162,18 @@ Ce décompte **ne compte pas** les sites des Rapports, que l'Epic 55 couvre (55-
 | X1 | *Préparer la clôture*, contrôle K9, `lib/features/fiscal-years/FiscalYearChecks.svelte:360-364` | non | exercice contrôlé | 56-4 |
 | X3 | réévaluation, `lib/features/fiscal-years/RevaluationPanel.svelte:355-361` (**déjà un lien**) | à discuter (Q4) | exercice réévalué | 56-4 |
 | H1 | accueil, poste de charge, `lib/features/homepage/ExpensePieCard.svelte:202` (**déjà un lien**) | non | exercice du résumé | 56-4 |
+| R1 | *(2026-11-28, groupe E)* proposition par règle, contrepartie, `lib/features/reconciliation/ReconciliationProposals.svelte:797-800` | non (la proposition n'est pas comptabilisée) | exercice de la transaction (`p.transaction.bookingDate`) | 56-3 |
+| E1 | *(2026-11-28, groupe A, icône D14)* filtre « Compte » de la liste des écritures, `routes/(app)/journal-entries/+page.svelte:561-564` | non | `dateFrom`–`dateTo` si les deux sont posées, sinon l'exercice courant | 56-5 |
+| L1 | *(idem)* compte des postes ouverts, `lib/features/open-items/OpenItemsScreen.svelte:401-406` | non | exercice qui contient `asOf`, sinon l'exercice courant | 56-5 |
+| Q1 | *(idem)* dépenses par compte analytique, à côté du bouton de la ligne, `lib/features/reports/ProjectExpensesView.svelte:70` | non | période du rapport | 56-5 |
+| S1 | *(idem)* comptes de change des réglages, `lib/features/settings/CurrencySettingsSection.svelte:237-293` (trois sélecteurs) | non | exercice courant | 56-4 |
+| S5, S6, S7 | *(idem)* comptes de TVA désignés, `routes/(app)/settings/invoicing/+page.svelte:630-662` | non | exercice courant | 56-4 |
 
 ### Les vingt « à discuter »
 
-Ils sont soumis au mainteneur (Q3). La recommandation par défaut de l'epic est de **ne pas les traiter**, sauf ceux qu'il
-retient ; chacun irait alors dans la story de son domaine, dans la limite de taille.
+**Tranchés le 2026-11-28** (§ *Décisions du mainteneur du 2026-11-28*) : huit liens (groupes A et E : E1, L1, Q1, S1, S5,
+S6, S7 par l'icône de D14 ; R1 par un `AccountLink`), douze textes (groupes B, C et D ; D renvoyé à #1774). Le tableau
+ci-dessous est celui du kickoff, gardé pour mémoire.
 
 | Forme | Endroits | Ce que demanderait un lien |
 |---|---|---|
@@ -208,8 +260,8 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
   - Changer d'`entryId` est une navigation appliquée, qui reprend le rapport en mémoire sans requête et ne change que le
     surlignage. *(Amendé par D11 le 2026-11-26 : seulement si les lignes chargées contiennent l'écriture ; sinon une
     requête avec `focusEntryId`, qui rend la fenêtre de l'écriture.)*
-  - *(D4, 2026-11-26)* `entryId` s'écrit aussi par la page elle-même, en `replaceState`, au clic sur la pièce d'une ligne
-    (56-5) : c'est la seule écriture d'`entryId` par la page.
+  - *(D4, 2026-11-26)* `entryId` s'écrit aussi en `replaceState`, au clic sur la pièce d'une ligne (56-5) : c'est la seule
+    écriture d'`entryId` hors d'un lien. *(2026-11-28 : par la vue du Grand livre, non par la page — 56-5, AC-8.)*
   - Le surlignage disparaît quand la page écrit une URL sans lui : *Générer*, et le clic sur un onglet (55-1a). Aucune
     réponse du Grand livre n'écrit l'URL : l'écho de la 55-1b ne vaut que pour les onglets groupés.
   - La vue ne surligne que si la **clé de requête du rapport affiché égale celle de l'URL** : un échec de requête qui
@@ -258,8 +310,8 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
     pièce** de cette ligne (`focus({ preventScroll: true })`), posé par la 56-5 ; avant elle, la 56-1 focalise la ligne
     (`tabindex="-1"`).
   - **Une ligne surlignée prime sur la position mémorisée** (`data-scroll-target`, D5).
-  - ***Retour* depuis une pièce** (56-5). Au clic sur la pièce d'une ligne du Grand livre, la page **remplace d'abord** son
-    URL par la même, `entryId` égal à l'écriture de cette pièce (`goto(…, { replaceState: true, keepFocus: true, noScroll:
+  - ***Retour* depuis une pièce** (56-5). Au clic sur la pièce d'une ligne du Grand livre, la vue *(2026-11-28 ; « la page »
+    avant)* **remplace d'abord** l'URL par la même, `entryId` égal à l'écriture de cette pièce (`goto(…, { replaceState: true, keepFocus: true, noScroll:
     true })`, clé enregistrée comme écrite par la page, aucune requête), **puis** navigue vers la vue de l'écriture. Le
     premier *Retour* ramène à la ligne d'où l'on a ouvert, surlignée, centrée, le focus sur sa pièce ; le *Retour* suivant
     ramène à la page d'origine du Grand livre. **Seule l'ouverture d'une pièce empile une entrée d'historique**, jamais un
@@ -291,19 +343,56 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
   - **Impression** : l'impression du navigateur ne sort que les lignes chargées ; une phrase le dit **à côté du bouton
     Export PDF** de l'onglet Grand livre (« L'impression du navigateur ne contient que les lignes chargées ; l'export PDF
     les contient toutes. »).
-- **D12 — Une page d'édition modifiée et non enregistrée refuse de partir** (décision de l'utilisateur et avis UX du
-  2026-11-26, soir).
-  - Le refus vaut pour un lien, le menu, un onglet **et le *Retour* du navigateur** : `beforeNavigate` avec `cancel()`,
-    le type `popstate` compris. Un avis `role="alert"` s'affiche près du formulaire : « **Modifications non
-    enregistrées.** Enregistrez-les ou annulez-les avant de quitter cette page. », et le focus revient au formulaire.
-  - Pour la fermeture de l'onglet et le rechargement (type `leave`), `cancel()` fait paraître le `beforeunload` générique
-    du navigateur.
-  - Un module partagé, `lib/shared/navigation/unsaved-changes.svelte.ts` (`guardUnsavedChanges`), posé par la 56-3,
-    repris par la 56-4. **Kesh n'a aucune garde de ce genre aujourd'hui** ; l'epic ne l'applique qu'aux pages d'édition
-    **depuis lesquelles un lien de l'epic peut faire partir** : `/bank-accounts` (formulaires de création et de
-    modification en ligne, à côté des liens B1 ; 56-3) et la réévaluation en mode `full` (cours et cases modifiables, lien
-    X3 ; 56-4). La garde générale de l'application est l'issue h).
-  - **Aucun lien dans un champ d'édition** (D6).
+- **D12 — Une page d'édition modifiée demande confirmation avant de partir** (*récrite le 2026-11-28 par la décision du
+  mainteneur* ; la première forme, du 2026-11-26 au soir, refusait le départ par un avis `role="alert"`).
+  - **Quand.** Une navigation part d'une page gardée dont `isDirty()` est vrai : un lien (B1, X3, l'icône de D14…), le
+    menu, un onglet, un `goto`, et le *Retour* ou le *Suivant* du navigateur (`popstate`).
+  - **« Modifié » veut dire différent de ce qui a été chargé.** La page compare la valeur courante de chaque champ gardé à
+    celle relevée au chargement (ou à l'ouverture du formulaire) ; remettre la valeur d'origine **lève** la garde, et un
+    enregistrement réussi la **fait tomber** (la valeur enregistrée devient la nouvelle référence). Ouvrir un formulaire
+    sans rien changer ne garde rien.
+  - **Le dialogue.** La navigation est annulée (`beforeNavigate`, `cancel()`), et un dialogue de confirmation s'ouvre :
+    - titre : « **Vous avez des modifications non enregistrées** » ;
+    - deux boutons : « **Rester sur la page** », **choisi par défaut** (focus à l'ouverture, Échap et la fermeture du
+      dialogue valent ce choix), et « **Quitter sans enregistrer** » ;
+    - *Rester* : rien ne change, la saisie reste, le focus revient où il était ;
+    - *Quitter sans enregistrer* : la navigation retenue est rejouée, la garde levée pour elle seule — un `goto` vers
+      `to.url` pour un lien, un `goto` ou un formulaire, et `history.go(delta)` pour un `popstate` (la position dans
+      l'historique est celle que le navigateur visait).
+  - **Fermeture de l'onglet et rechargement** (type `leave`) : `cancel()` fait paraître l'avertissement **standard du
+    navigateur** (`beforeunload`), sans dialogue de Kesh.
+  - **Jamais de blocage d'une déconnexion forcée** : session expirée (`expireSession`, `api-client.ts`), fermeture pour
+    inactivité (`session-idle.svelte.ts`) ou révoquée. Toutes effacent l'état de session (`authState.clearSession()`)
+    **avant** `window.location.replace('/login…')` : la garde ne retient rien quand `authState.isAuthenticated` est faux.
+    La déconnexion volontaire (menu, `+layout.svelte`) passe par le même chemin et n'est pas retenue non plus. Ni
+    `api-client.ts`, ni `session-idle.svelte.ts`, ni `auth.svelte.ts` ne sont touchés.
+  - **Le module** : `lib/shared/navigation/unsaved-changes.svelte.ts` (`guardUnsavedChanges({ isDirty })`), et le dialogue
+    `lib/shared/navigation/UnsavedChangesDialog.svelte`, monté **une fois** dans `routes/(app)/+layout.svelte` (un import
+    et une balise, comptés avec `lib/shared/navigation`, D10). Posés par la 56-3, repris par la 56-4. Kesh n'avait aucune
+    garde de ce genre.
+  - **Portée : les pages que l'Epic 56 fait quitter** (décision du mainteneur) : `/bank-accounts` (formulaires de création
+    et de modification en ligne, à côté des liens B1 ; 56-3), la réévaluation en mode `full` (cours et cases, lien X3 ;
+    56-4), et les réglages qui portent une icône de D14 : les comptes de change (S1, `/settings` ; 56-4) et les comptes de
+    TVA désignés (S5 à S7, `/settings/invoicing` ; 56-4). La garde de toute l'application est l'issue h), qui reprendra
+    ces règles.
+  - **Le *Retour* de la 56-2** : une navigation annulée n'a pas d'`afterNavigate` ; l'automate du module de *Retour* revient
+    au repos à la navigation suivante (56-2, AC-5) — la navigation rejouée par *Quitter sans enregistrer* comprise.
+  - **Aucun lien dans un champ d'édition** (D6) : l'icône de D14 se place **à côté** du champ.
+- **D14 — L'icône « Grand livre » à côté d'un champ** (décision du mainteneur du 2026-11-28, groupe A : E1, L1, Q1, S1, S5,
+  S6, S7).
+  - **Un seul composant**, `lib/features/reports/LedgerIconLink.svelte` (neuf, 56-5), à côté d'`AccountLink`, qu'il rend :
+    `accountId`, la période (`from` et `to`, ou `at`, D3), `testId`. Le contenu du lien est l'icône `BookOpen` de
+    `@lucide/svelte` (`aria-hidden="true"`, 16 px) suivie d'un texte `sr-only` égal au titre du lien (« Voir le détail
+    dans le grand livre », clé `reports-ledger-open-from-balance` de la 55-2, sans clé neuve) ; le `title` d'`AccountLink`
+    reste. Cible de 24 × 24 px au moins (WCAG 2.5.8), anneau de focus visible.
+  - **Rien n'est rendu** tant que la période n'est pas résolue, en échec, ou sans compte (filtre vide, « Tous les
+    comptes ») : pas d'icône inerte. `AccountLink` gagne pour cela une propriété facultative en fin,
+    `hideUnresolved?: boolean` (par défaut faux : le repli en texte d'aujourd'hui).
+  - **Le même motif aux sept endroits** : l'icône suit le champ, sur la même ligne, après lui ; elle ne change ni le
+    champ, ni son libellé, ni son `data-testid`. Elle mène au grand livre du compte **choisi dans le champ**, et suit sa
+    valeur courante (pour un réglage, la valeur affichée, enregistrée ou non). Le lien est une navigation : dans une page
+    gardée (D12), il passe par le dialogue de confirmation.
+  - Visible pour tout rôle qui voit le champ (D8), le champ fût-il désactivé (S1 lu par qui n'est pas Administrateur).
 - **D13 — L'écriture s'ouvre toujours en vue** (décision de l'utilisateur et avis UX du 2026-11-26, soir ; 56-5). Le numéro
   d'écriture, depuis les postes ouverts, le lettrage, le Journal des Rapports, la pièce du Grand livre, les dépenses par
   compte analytique et la liste des écritures, ouvre la **vue** `/journal-entries/{id}`, jamais la saisie ; elle garde son
@@ -360,8 +449,8 @@ trentaine sont **déjà des liens**. Ils sont **hors du périmètre**, à l'exce
     K9 de *Préparer la clôture* (X1, dont la réévaluation est en mode `notice`, cours en lecture). Le lien ferme le
     dialogue, et *Retour* rend la page, dialogue fermé.
   - **La réévaluation en mode `full`** (X3, `RevaluationPanel.svelte:75`, cours et cases modifiables) **est une saisie** :
-    son lien existe déjà, et la perte des cours modifiés au clic est un comportement d'aujourd'hui. L'epic le garde tel
-    quel, et le manuel le dit (56-4).
+    son lien existe déjà ; depuis D12 (récrite le 2026-11-28), des cours ou des cases modifiés font paraître le dialogue
+    de confirmation avant de suivre le lien (56-4, AC-8).
   - *Écarté* : rouvrir un dialogue par l'URL (Q5).
 - **D7 — Un compte dans une phrase.**
   - Pour faire du compte un lien dans un message Fluent (R7 et X1), on rend le message tel qu'il est, avec un **marqueur**
@@ -436,13 +525,14 @@ absente.
 | 56-0 | Kickoff (ce fichier ; pas de fiche) | — | — | — | — |
 | 56-1 | Le Grand livre surligne l'écriture et l'amène à l'écran ; la fenêtre autour de l'écriture et ses boutons (D11, **serveur** compris) | destination | 55-1a, 55-1b, 55-2 | **L** (M avant D11 ; sept modules, découpage proposé, Q13) | `56-1-grand-livre-surligne-l-ecriture.md` |
 | 56-2 | Depuis une écriture, une facture ou un avoir : le compte ouvre le grand livre, ligne surlignée ; *Retour* rend la page | avec surlignage | 56-1 | M | `56-2-depuis-l-ecriture-et-la-facture.md` |
-| 56-3 | Banque et rapprochement : annulation d'un rapprochement et lettrage (surlignage), comptes bancaires et règles (sans) ; la garde des modifications non enregistrées (D12) | avec et sans | 56-2 | M (six modules, Q14) | `56-3-banque-et-rapprochement.md` |
-| 56-4 | Plan comptable, clôture, réévaluation, accueil : le compte ouvre le grand livre de la période de la page ; la garde sur la réévaluation (D12) | sans surlignage | 56-2, 56-3 (`splitAroundPlaceholder`, `guardUnsavedChanges`) | S–M | `56-4-plan-comptable-cloture-accueil.md` |
-| 56-5 | Le numéro d'écriture ouvre la vue de l'écriture, sa ligne surlignée ; *Retour* depuis la pièce du Grand livre (D4, D13) | vers l'écriture | 56-1, 56-2, 56-3 | M (S–M avant D4 et D13) | `56-5-liens-vers-l-ecriture.md` |
+| 56-3 | Banque et rapprochement : annulation d'un rapprochement et lettrage (surlignage), comptes bancaires, règles et proposition par règle (R1, 2026-11-28) (sans) ; la garde des modifications non enregistrées, dialogue de confirmation (D12 récrite) | avec et sans | 56-2 | M (six modules, Q14) | `56-3-banque-et-rapprochement.md` |
+| 56-4 | Plan comptable, clôture, réévaluation, accueil : le compte ouvre le grand livre de la période de la page ; l'icône des réglages (S1, S5 à S7, D14, 2026-11-28) ; la garde sur la réévaluation et les réglages (D12) | sans surlignage | 56-2, 56-3 (`splitAroundPlaceholder`, `guardUnsavedChanges`), **56-5** (`LedgerIconLink`) | M (six modules, Q16) | `56-4-plan-comptable-cloture-accueil.md` |
+| 56-5 | Le numéro d'écriture ouvre la vue de l'écriture, sa ligne surlignée ; *Retour* depuis la pièce du Grand livre (D4, D13 ; l'AC-15 de la 56-1) ; l'icône « Grand livre » (D14) et ses trois sites de filtre, E1, L1, Q1 (2026-11-28) | vers l'écriture | 56-1, 56-2, 56-3 | M | `56-5-liens-vers-l-ecriture.md` |
 | 56-6 | Solde de la dette de l'epic (plafond : **2 issues**) | — | toutes | S | `56-6-solde-dette-epic.md` |
 
-Ordre : 56-1, puis 56-2, qui pose le module de *Retour*. Ensuite la 56-3, puis la 56-4, qui reprend `splitAroundPlaceholder`, et la 56-5,
-qui partage `LetteringGroupPanel.svelte` avec la 56-3 : toutes deux **après la 56-3**, dans l'ordre voulu. La 56-6 vient en dernier. La
+Ordre : 56-1, puis 56-2, qui pose le module de *Retour*. Ensuite la 56-3, puis **la 56-5, puis la 56-4** (*ordre changé le
+2026-11-28* : la 56-5 pose `LedgerIconLink`, que la 56-4 reprend) ; la 56-5 partage `LetteringGroupPanel.svelte` avec la
+56-3, et la 56-4 reprend `splitAroundPlaceholder` et `guardUnsavedChanges` de la 56-3. La 56-6 vient en dernier. La
 56-5 est acceptée (Q1) : l'epic compte six stories. Si le découpage de la 56-1 est retenu (Q13), il se fait au kickoff
 d'un second epic, non par une septième story.
 
@@ -529,7 +619,11 @@ branches ouvertes.
 | `crates/kesh-report/src/general_ledger.rs` (position de l'écriture, `offset` de la section), `crates/kesh-api/src/routes/reports.rs` (`focus_entry_id` de `GeneralLedgerQuery`), `crates/kesh-api/src/services/rapports.rs` (`DemandeGrandLivre`), `crates/kesh-api/src/mcp/outils/grand_livre.rs` (littéral de `DemandeGrandLivre`, `focus_entry_id: None`, rien d'autre) ; tests `crates/kesh-api/tests/reports_e2e.rs` | 56-1 (D11) | **Epic 55** (55-3a : `has_documents` dans `general_ledger.rs`, `reports_e2e.rs`), **Epics 46 et 47** (`csv.rs`, `pdf.rs` : littéraux de `LedgerSection`) | champ additif ; les littéraux de `LedgerSection` gagnent `offset: 0`, rien d'autre ; le second arrivé garde les deux champs |
 | `docs/api-external.md` (grand livre, `:310` à `fbfa64a27`) | 56-1 (`focusEntryId`, `offset`) | **Epic 55** (55-3a), **Epics 46 et 47** | phrase ajoutée en fin de paragraphe |
 | `frontend/src/lib/shared/navigation/link-class.ts` (créé par la 55-2, D17 de l'Epic 55) | 56-1 à 56-5 (lu par import) | **Epic 55** | importé, jamais recopié ; `highlight.ts` ne porte plus `LINK_CLASS` |
-| `frontend/src/lib/shared/navigation/unsaved-changes.svelte.ts` (neuf) | 56-3 (le pose), 56-4 (le reprend) | — | — |
+| `frontend/src/lib/shared/navigation/unsaved-changes.svelte.ts`, `UnsavedChangesDialog.svelte` (neufs ; D12 récrite) ; `routes/(app)/+layout.svelte` (un import et la balise du dialogue) | 56-3 (les pose), 56-4 (les reprend) | **#1583**, **Epic 39** (layout) | une ligne et un import au layout |
+| `frontend/src/lib/features/reports/LedgerIconLink.svelte` (neuf, D14), `AccountLink.svelte` (`hideUnresolved`) | 56-5 (le pose), 56-4 (le reprend) | **Epic 55** | propriété ajoutée en fin, facultative |
+| `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` (R1) | 56-3 | **Epic 39** (`pr/39-wise-v2`) | le second arrivé garde les deux intentions |
+| `frontend/src/lib/features/open-items/OpenItemsScreen.svelte` (L1) | 56-5 | — | — |
+| `frontend/src/lib/features/settings/CurrencySettingsSection.svelte` (S1), `routes/(app)/settings/invoicing/+page.svelte` (S5 à S7) | 56-4 | — | — |
 | `_bmad-output/implementation-artifacts/sprint-status.yaml` | toutes | tous | bloc propre à l'Epic 56 |
 
 **Epic 53** (du mainteneur : écritures, ouverture, assistant). Ses fichiers déclarés sont `JournalEntryForm.svelte`,
@@ -539,48 +633,16 @@ revue d'intégration vérifie la vue d'une écriture.
 
 ## Questions au mainteneur
 
-1. **Q1 — Tranchée le 2026-11-26 au soir : oui** (décision de l'utilisateur et avis UX ; D13). *Question d'origine* :
-   **La 56-5 (liens vers l'écriture) entre-t-elle dans l'epic ?** C'est une proposition : le numéro d'écriture des
-   Journaux, de la pièce du Grand livre, des dépenses par compte analytique et de la liste des écritures (BE1 à BE4) ouvre
-   l'écriture. Depuis les postes ouverts (BE10 à BE12), la ligne d'écriture est **surlignée** à l'arrivée
-   (`/journal-entries/[id]?lineId=…`). Le motif est proche du saut avec surlignage, et la taille reste à six stories.
-   *Défaut* : oui. *Si non*, elle sort, et ses points vont à l'issue e).
-2. **Q2 — Tranchée le 2026-11-26 au soir : voie c.2** (D11 ; § *Le surlignage et le serveur*). *Question d'origine* :
-   **Au-delà de 500 lignes par compte** : (a) l'avis seul, (b) l'écran calcule la page, (c) un paramètre serveur
-   (§ *Le surlignage et le serveur*). *Défaut* : (a).
-3. **Q3 — Les vingt « à discuter »**, à trancher par vous, avec la règle de l'utilisateur (2026-11-26, soir) : **dans les
-   vues, on lie tout ce qui peut l'être, avec le style discret ; dans les éditions, aucun lien.** Recommandation par
-   endroit, selon cette règle :
+*Retirées le 2026-11-28, une fois répondues* : **Q1** (la 56-5 entre dans l'epic, 2026-11-26 au soir, D13), **Q2** (voie
+c.2, 2026-11-26 au soir, D11), **Q3** (les vingt « à discuter », tranchés par groupes le 2026-11-28 : § *Décisions du
+mainteneur du 2026-11-28*), **Q12** (remplacée par D4 récrite, 2026-11-26 au soir), **Q14** (la 56-3 à six modules : la
+garde approuvée le 2026-11-28 avec sa portée, posée avec sa première page) et **Q15** (portée de la garde : « les pages que
+l'Epic 56 fait quitter », 2026-11-28 ; les trois autres choix de la fiche suivis par défaut). Leur texte est dans
+l'historique git de ce fichier (`194da76e2`).
 
-   | # | Endroit | Vue ou édition | Recommandation | Ce qu'il faudrait |
-   |---|---|---|---|---|
-   | E1 | filtre « Compte » de la liste des écritures | vue (filtre) | **lien** : une icône à côté du filtre | le patron d'icône, période `dateFrom`–`dateTo` ou exercice courant |
-   | E11 | aperçu de la conversion | édition | **pas de lien** | — |
-   | O1 | compte de report, aide des soldes d'ouverture | édition | **pas de lien** | — |
-   | O4 | « Contrepartie : 2970 » pendant la saisie des soldes | édition | **pas de lien** | — |
-   | X4 | contrepartie d'une réévaluation | vue en mode `notice` (K9), édition en mode `full` | **lien en mode `notice` seulement** | phrase coupée sur un marqueur (D7) |
-   | S1 | comptes de change des réglages | édition pour l'Admin, vue pour les autres rôles | **lien (icône) pour qui ne peut que lire**, rien pour l'Admin | icône, exercice courant |
-   | S5 | compte de TVA due | édition (Admin) | **pas de lien** (l'Epic 55 le lie depuis le décompte) | — |
-   | S6 | compte d'impôt préalable | édition (Admin) | **pas de lien** (idem) | — |
-   | S7 | compte de décompte de TVA | édition (Admin) | **pas de lien** | — |
-   | F3 | « réactivez le compte 1020 », règlements d'une facture | vue | **lien** | numéro → identifiant par le plan comptable (le DTO n'a que le numéro), phrase coupée (D7) |
-   | F4 | idem, règlement d'une facture fournisseur | vue | **lien** | idem |
-   | F5 | idem, annulation d'une facture fournisseur | vue | **lien** | idem |
-   | P5 | « Archiver le compte {number} ? » | confirmation sans saisie | **lien** (le dialogue se ferme, D6) | phrase coupée (D7) |
-   | P8 | comptes de change par défaut, dialogue d'un compte | édition | **pas de lien** | — |
-   | R1 | proposition par règle (« règle → nom ») | vue | **lien** (le nom, `counterpartyAccountId` connu) | période de la date de comptabilisation |
-   | L1 | compte des postes ouverts | vue (filtre) | **lien** : une icône à côté | le patron d'E1, jusqu'à `asOf` |
-   | V2 | revue PayPal, « Écriture au compte de frais … » | vue (proposition) | **lien** | phrases coupées (D7), dans les trois prestataires |
-   | V3 | revue Stripe | vue | **lien** | idem |
-   | V4 | revue Wise | vue | **lien** | idem, sur la branche de l'Epic 39 |
-   | Q1 | dépenses par compte analytique, numéro dans un bouton | vue | **lien** : une icône à côté du bouton | période du rapport |
-
-   Soit **treize liens** (dont X4 et S1 en partie) et **sept refus**. **Ils ne tiennent pas dans l'epic**, à six stories et
-   la 56-1 déjà au-delà du seuil de modules : *défaut*, un epic suivant (issue e), sauf P5 et R1, sans patron neuf, qui
-   peuvent entrer dans la 56-4 et la 56-3 si vous le voulez. L'affichage du compte de charge sur la vue d'une facture
-   fournisseur, préalable à tout lien, est l'issue k).
 4. **Q4 — La réévaluation (X3)** : surligner, dans le grand livre, les réévaluations déjà passées du compte
    (`line.previousEntryIds`, plusieurs écritures) ? *Défaut* : non. Le lien reste sans surlignage, comme aujourd'hui.
+   **Non soumis** au mainteneur (2026-11-28) : hors du périmètre ; la fiche 56-4 n'en a pas besoin.
 5. **Q5 — Un dialogue sans saisie qui porte un lien** (R7, X1) : il se ferme, et *Retour* rend la page, dialogue fermé
    (D6). Cela vous convient-il, ou faut-il rouvrir le dialogue par l'URL ? *Défaut* : fermé. (La sous-question de la date
    d'un règlement est tranchée au code : l'écriture est datée de la date de valeur, D3.)
@@ -596,11 +658,6 @@ revue d'intégration vérifie la vue d'une écriture.
     écriture dans le grand livre », juste pour l'écriture surlignée.
 11. **Q11 — Le comptage des modules (D10)** : l'exception « une ligne d'appel compte avec le module appelé » vous
     convient-elle ? Sans elle, la 56-2 compte six modules, et il faudrait en sortir l'avoir (F2).
-12. **Q12 — Remplacée le 2026-11-26 au soir** par D4 récrite (décision de l'utilisateur et avis UX) : le *Retour* depuis
-    une pièce remplace d'abord l'URL du Grand livre par celle de la ligne ouverte ; le compromis « la ligne surlignée
-    l'emporte sur la position de l'utilisateur » tombe pour ce parcours. Le signal de splitting des 56-1, 56-2 et 56-5,
-    retombé après le retrait de la P5, n'est pas rouvert par cette décision : elle ne remet pas la décision par type de
-    navigation, elle n'ajoute qu'un remplacement d'URL au clic.
 13. **Q13 — La 56-1 au-delà du seuil de modules (découpage proposé, non fait).** Avec la voie c.2, la 56-1 compte sept
     modules (cinq, plus `kesh-report` et `kesh-api`). Trois voies :
     - (a) **découper** la 56-1 en 56-1a (serveur : `focusEntryId`, `offset` de la section, sa doc et ses tests) et 56-1b
@@ -611,13 +668,10 @@ revue d'intégration vérifie la vue d'une écriture.
       un champ, une requête de position) et sans migration.
     *Recommandation* : (a). La fiche 56-1 sépare déjà la partie serveur (AC-S1 à AC-S5), pour que le découpage soit
     mécanique. Rien n'est découpé avant votre réponse.
-14. **Q14 — La 56-3 à six modules** : la garde des modifications non enregistrées (D12) y apporte un texte neuf
-    (`kesh-i18n`, clé `common-unsaved-changes-blocked`). *Recommandation* : l'accepter — le module partagé est petit, et le
-    poser avec sa première page (`/bank-accounts`) évite une story de plus. *Sinon* : la garde et sa clé vont à la 56-4,
-    qui passe aussi à six modules.
-15. **Q15 — Les choix de la fiche sur D11 et D12** : chargement par section sur le Grand livre de tous les comptes ;
-    focus sur la première ligne chargée quand le bouton disparaît ; clic avec modificateur sans remplacement d'URL ;
-    garde limitée aux deux pages où un lien de l'epic côtoie une saisie. *Défaut* : oui.
+16. **Q16 — La 56-4 à six modules** (2026-11-28) : l'icône et la garde des réglages (S1 dans `lib/features/settings`, S5
+    à S7 dans `routes/(app)/settings`) y ajoutent deux modules. *Recommandation* : l'accepter, comme la 56-3 (les deux
+    modules sont ceux des *Réglages*, et la story n'y pose que l'icône et la garde). *Sinon* : S1 et S5 à S7 sortent de
+    l'epic vers une issue.
 
 ## Historique de la validation
 
@@ -689,6 +743,9 @@ revue d'intégration vérifie la vue d'une écriture.
   - **Passe ciblée** (Sonnet, `kesh-gate-logs/s55-56-decisions/epic-56-decisions-validation.md`) : fichier d'epic 0/0/0/2, 56-1 0/0/6/3, 56-2 0/0/0/0, 56-3 0/0/0/1, 56-4
     0/0/0/0, 56-5 0/0/1/1, 56-6 0/0/0/1 ; total 0/0/7/8. Aucune remédiation : 56-1 R-3 à R-8, 56-5 R-3, au T0. Le DC-6
     touche aussi D2 de ce fichier (« *Générer* retire le surlignage ») : repris au T0 de la 56-1 (R-7).
+- **Décisions du mainteneur du 2026-11-28**, versées le même jour (§ *Décisions du mainteneur du 2026-11-28*, D12
+  récrite, D14 neuve, tableaux, *Stories*, *Fichiers communs*, Q retirées, Q16) et dans les fiches 56-2 à 56-5 ; une
+  **passe de validation ciblée** relit ce seul versement (journal `kesh-gate-logs/s56-dev2/validation-decisions/`).
 
 ## Annexe — l'inventaire complet
 

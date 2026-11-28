@@ -22,6 +22,17 @@ remédiation) ; le **T0** les relit, ligne lue citée au Change Log :
   sans rien appliquer (AC-5) : à constater par un Vitest au T0 (un `popstate` annoncé puis aucun `afterNavigate`, puis un
   lien : rien n'est appliqué, puis un *Retour* : la position est rendue).
 
+## Note du 2026-11-28 — décisions du mainteneur
+
+Versée sans changer les critères de cette fiche (fichier d'epic, § *Décisions du mainteneur du 2026-11-28*) :
+- **Aucun site neuf** dans la 56-2. Le filtre « Compte » de la liste des écritures (E1, groupe A) va à la **56-5**, qui
+  pose l'icône de D14 et touche déjà la liste des écritures ; la 56-2 reste à cinq modules.
+- **D12 récrite** (dialogue de confirmation au lieu d'un refus) : la note ci-dessus reste juste. Une navigation annulée
+  par la garde n'a pas d'`afterNavigate`, et celle que rejoue *Quitter sans enregistrer* (un `goto`, ou `history.go(delta)`
+  pour un `popstate`) est une navigation ordinaire pour l'automate de l'AC-5 : un `popstate` rejoué est annoncé par son
+  `beforeNavigate` et rend la position mémorisée, comme un *Retour*. Le Vitest du T0 de la note ci-dessus le constate
+  aussi pour ce rejeu.
+
 ## Story
 
 En tant que comptable,
@@ -456,3 +467,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
     - V6-7 : *Suivant*, même `popstate` (`delta` > 0).
 - 2026-11-26 : au **T0** (P7 de la 56-1, V7-2), le cas Vitest « `[data-scroll-target]` présent : aucune application » précise que l'attribut apparaît pendant l'*attente*, avant l'agrandissement ou le délai.
 - 2026-11-26 (soir) : note d'en-tête sur D4 récrite et D12 (garde), à relire au T0 ; sans passe de remédiation.
+- 2026-11-28 : note des décisions du mainteneur (E1 à la 56-5, D12 récrite en dialogue) ; aucun critère changé ; passe
+  ciblée de validation sur le versement (`kesh-gate-logs/s56-dev2/validation-decisions/`).
