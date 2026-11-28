@@ -1,6 +1,6 @@
 # Story 56-1 : le Grand livre surligne l'écriture et l'amène à l'écran
 
-Status: review
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1 à D4, D9 et **D11**, et § *Le surlignage et le
 serveur*. Issue : #À-VENIR (a, `enhancement`, P4). Release : celle de l'epic, à fixer par le mainteneur. **Serveur et
