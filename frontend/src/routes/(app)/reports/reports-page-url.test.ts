@@ -21,6 +21,7 @@ import {
 	rechercheCourante,
 	retour,
 	suivant,
+	navigatingState,
 } from './page-url.test-helper.svelte';
 
 const m = vi.hoisted(() => ({
@@ -36,7 +37,7 @@ const m = vi.hoisted(() => ({
 	goto: vi.fn(),
 }));
 
-vi.mock('$app/state', () => ({ page: pageState }));
+vi.mock('$app/state', () => ({ page: pageState, navigating: navigatingState }));
 vi.mock('$app/navigation', () => ({ goto: m.goto }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
@@ -1103,3 +1104,173 @@ function reportPartDe(s: string): string {
 	for (const n of ['view', 'level', 'subtotals', 'open', 'closed']) qs.delete(n);
 	return qs.toString();
 }
+
+// =====================================================================================================
+// Story 56-1 (D2, D11) — l'écriture surlignée dans l'adresse du grand livre : deux clés (URL et requête),
+// la fenêtre autour de l'écriture (`focusEntryId`), le surlignage lié au rapport affiché, le chargement de
+// 250 lignes de plus. ⚠️ Chaque test nomme la mutation qu'il attrape.
+// =====================================================================================================
+
+describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
+	const BASE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+
+	/** Un grand livre d'un compte : `n` lignes de l'écriture `firstEntry` et suivantes, au décalage `offset`. */
+	function livreCompte(
+		q: { from: string; to: string; offset?: number; limit?: number },
+		opts: { lineCount?: number; offset?: number; first?: number; n?: number } = {},
+	): GeneralLedgerDto {
+		const offset = opts.offset ?? q.offset ?? 0;
+		const n = opts.n ?? q.limit ?? 3;
+		const first = opts.first ?? offset + 1;
+		const lines = Array.from({ length: n }, (_, i) => ({
+			lineId: first + i,
+			entryId: first + i,
+			entryDate: '2026-02-01',
+			fiscalYearId: 2,
+			fiscalYearName: 'Exercice 2026',
+			entryNumber: first + i,
+			journal: 'OD',
+			description: `Écriture ${first + i}`,
+			counterpart: ['6000'],
+			debit: '1.00',
+			credit: '0.00',
+			runningBalance: String(first + i),
+			letteringCode: null,
+		}));
+		return {
+			period: { from: q.from, to: q.to },
+			sections: [
+				{
+					accountId: 5,
+					accountNumber: '1020',
+					accountName: 'Banque',
+					accountType: 'Asset',
+					active: true,
+					balanceSide: 'debit',
+					opening: '0.00',
+					lines,
+					totalDebit: '0.00',
+					totalCredit: '0.00',
+					closing: '0.00',
+					unnaturalBalance: false,
+					fiscalYearBreaks: [],
+					lineCount: opts.lineCount ?? n,
+					offset,
+				},
+			],
+		} as GeneralLedgerDto;
+	}
+
+	beforeEach(() => {
+		m.getGeneralLedger.mockImplementation(async (q: { from: string; to: string }) => livreCompte(q));
+	});
+
+	it('AC-2, AC-11 — deux adresses qui ne diffèrent que par une écriture CHARGÉE : une seule requête', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		naviguer(`/reports?${BASE}&entryId=3`);
+		await tick();
+		await pause();
+		// Mutation : `entryId` dans la clé de requête → deux requêtes, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 3');
+	});
+
+	it('AC-11 — une écriture hors des lignes chargées : une requête, avec `focusEntryId`', async () => {
+		await monter(`/reports?${BASE}&entryId=2`);
+		expect(m.getGeneralLedger.mock.calls[0][0].focusEntryId).toBe(2);
+		naviguer(`/reports?${BASE}&entryId=900`);
+		await tick();
+		await pause();
+		expect(appels(m.getGeneralLedger)).toBe(2);
+		expect(m.getGeneralLedger.mock.calls[1][0]).toMatchObject({ accountIds: [5], focusEntryId: 900 });
+	});
+
+	it('AC-2 — après la réponse d’une arrivée, l’adresse garde `entryId` et `goto` n’est pas appelé', async () => {
+		await monter(`/reports?${BASE}&entryId=2`);
+		expect(rechercheCourante()).toBe(`${BASE}&entryId=2`);
+		// Mutation : une réponse du grand livre qui réécrit l'adresse → `goto` appelé, rouge.
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
+	it('AC-1 — `entryId` sans compte est retiré à la normalisation', async () => {
+		await monter('/reports?tab=general-ledger&from=2026-01-01&to=2026-12-31&entryId=2');
+		expect(rechercheCourante()).not.toContain('entryId');
+	});
+
+	it('AC-2, AC-4 — un geste qui écrit une adresse sans `entryId` retire le surlignage', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		expect(r.getAllByTestId('ledger-line-highlighted').length).toBeGreaterThan(0);
+		await fireEvent.click(r.getByTestId('ledger-include-zero'));
+		await tick();
+		await pause();
+		expect(rechercheCourante()).not.toContain('entryId');
+		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
+	});
+
+	it('AC-4 — après une requête en échec, le rapport précédent reste, sans surlignage', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		m.getGeneralLedger.mockImplementationOnce(async () => {
+			throw new Error('panne');
+		});
+		naviguer('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-06-30&entryId=2');
+		await tick();
+		await pause();
+		// Mutation : passer `entryId` sans comparer les clés → la ligne reste surlignée, rouge.
+		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
+	});
+
+	it('AC-12 — « Charger les précédentes » : ce compte seul, `offset` et `limit` de la fenêtre, lignes ajoutées avant', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}&entryId=152`);
+		const bouton = r.getByTestId('ledger-load-previous-5');
+		expect(bouton.textContent).toContain('Charger les 150 précédentes');
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 0, first: 1, n: 150, lineCount: 620 }),
+		);
+		await fireEvent.click(bouton);
+		await tick();
+		await pause();
+		expect(m.getGeneralLedger.mock.calls[1][0]).toEqual({
+			from: '2026-01-01',
+			to: '2026-12-31',
+			accountIds: [5],
+			includeZero: false,
+			offset: 0,
+			limit: 150,
+		});
+		expect(r.queryByTestId('ledger-load-previous-5')).toBeNull();
+		expect(r.getByTestId('ledger-window-range-5').textContent).toContain('Lignes 1 à 153 sur 620');
+		// Charger plus ne change pas l'adresse.
+		expect(rechercheCourante()).toBe(`${BASE}&entryId=152`);
+	});
+
+	it('AC-12 — une demande neuve de la page rend caduc un chargement en vol, sans message', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}&entryId=152`);
+		const liberer = suspendre(m.getGeneralLedger, (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 0, first: 1, n: 150, lineCount: 620 }),
+		);
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		naviguer('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-06-30');
+		await tick();
+		await pause();
+		liberer();
+		await pause();
+		// Le rapport de la nouvelle adresse (3 lignes) n'a pas reçu les 150 lignes du chargement caduc.
+		// Mutation : retirer les deux gardes (`mySeq !== genSeq`, `generalLedger !== shown`) → 153 lignes, rouge.
+		expect(r.getByTestId('ledger-section-1020').querySelectorAll('tr[data-line-id]')).toHaveLength(3);
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
+	it('AC-13 — la phrase de l’impression, à côté de l’export PDF', async () => {
+		const r = await monter(`/reports?${BASE}`);
+		expect(r.getByTestId('ledger-print-note').textContent).toContain(
+			'L’impression du navigateur'.replace('’', "'"),
+		);
+	});
+});

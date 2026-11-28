@@ -4615,6 +4615,19 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           comptes sont affichés. Le retour arrière du navigateur ramène au rapport d'où vous veniez,
           avec son exercice et sa période, sans le recharger. Un lien se reconnaît à son
           soulignement léger, sans compter sur la couleur.
+    \item \textbf{Une écriture surlignée.} Sur le grand livre \textbf{d'un compte}, l'adresse peut
+          désigner une écriture~: ses lignes y sont \textbf{surlignées} --- un fond soutenu qui
+          s'estompe vers un fond pâle, et une bordure à gauche qui reste --- et la première est
+          amenée au centre de l'écran. Si l'écriture n'a pas de ligne sur ce compte dans la période,
+          un avis le dit. Un nouveau choix (compte, période, exercice, comptes sans mouvement) ou un
+          clic sur un onglet retire le surlignage~; le retour arrière vers une telle adresse le
+          rétablit.
+    \item \textbf{Lignes chargées.} Le grand livre s'ouvre sur \textbf{500 lignes par compte} au plus~:
+          ouvert sur une écriture, les lignes qui l'entourent~; sinon, les premières. Il n'y a pas
+          d'autre limite~: au-dessus
+          du tableau, \emph{Charger les 250 précédentes}~; en dessous, \emph{Charger les 250
+          suivantes} (ou le reste, s'il en manque moins)~; et «~Lignes N à M sur T~» dit lesquelles
+          sont affichées. Charger des lignes ne change pas l'adresse.
     \item \textbf{Lettrage.} La colonne \emph{Lettrage} porte le \textbf{code} du groupe d'une
           ligne lettrée, en lien vers ce groupe~; une ligne ouverte l'a vide
           (\S\ref{sec:lettrage}). L'en-tête d'un compte lettrable porte le lien
@@ -4633,9 +4646,9 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
 \end{itemize}
 
 \begin{keshnote}
-L'écran s'arrête à \textbf{500 lignes par compte} et le dit quand il tronque. \textbf{Les
-exports, eux, ne sont jamais tronqués} : c'est le fichier produit qui vaut présentation des
-livres.
+L'écran ne montre que les \textbf{lignes chargées}, et l'\textbf{impression du navigateur} aussi~: la
+page le rappelle à côté du bouton PDF. \textbf{Les exports, eux, contiennent toutes les lignes}~: c'est
+le fichier produit qui vaut présentation des livres.
 \end{keshnote}
 
 \subsection{Les rapports d'une société multi-devises}\label{sec:rapports-devise}
@@ -4774,7 +4787,7 @@ que la concordance annuelle exige (art.~72 al.~1 LTVA), et Kesh ne l'outille pas
 
 \paragraph{Naviguer dans les rapports.} L'onglet, l'exercice, la période, la présentation du bilan, du compte de
 résultat et de la balance (hiérarchie, niveau, sous-totaux, groupes ouverts ou fermés à la main) et, au grand
-livre, le compte et les comptes sans mouvement suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
+livre, le compte, les comptes sans mouvement et l'écriture surlignée suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
 retrouvent~: chaque clic sur un onglet est une étape de l'historique (les flèches du clavier, elles, n'en ajoutent
 pas), et un rapport déjà affiché revient sans être rechargé. L'adresse se copie~: ouverte par un utilisateur
 connecté, ou rechargée, elle rouvre le même rapport avec ses réglages, sans autre geste. Elle retient le dernier

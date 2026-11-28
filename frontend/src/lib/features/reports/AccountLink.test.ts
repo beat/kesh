@@ -9,6 +9,12 @@ import { render } from '@testing-library/svelte';
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
+// Story 56-1 — le cache des exercices (`at`), lu seulement avec `at`.
+const fy = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: fy.list }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Admin' } },
+}));
 
 import AccountLink from './AccountLink.svelte';
 import { LINK_CLASS, LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
@@ -66,5 +72,41 @@ describe('AccountLink (55-2)', () => {
 		});
 		expect(queryByRole('link')).toBeNull();
 		expect(container.textContent).toBe('1020');
+	});
+});
+
+// Story 56-1 (D1, D3, AC-3, AC-7) — les cinq propriétés ajoutées.
+describe('AccountLink (56-1)', () => {
+	it('`entryId` : `&entryId=` en fin, et le titre de l’écriture', () => {
+		const { getByRole } = render(AccountLink, { accountId: 5, number: '1020', from: '2026-01-01', to: '2026-12-31', entryId: 42 });
+		const a = getByRole('link', { name: '1020' });
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31&entryId=42');
+		expect(a.getAttribute('title')).toBe('Voir cette écriture dans le grand livre');
+	});
+
+	it('`label` et `linkClass` : le texte et la classe du lien', () => {
+		const { getByRole } = render(AccountLink, {
+			accountId: 5,
+			label: '1020 Banque',
+			linkClass: 'x-lien',
+			from: '2026-01-01',
+			to: '2026-12-31',
+		});
+		expect(getByRole('link', { name: '1020 Banque' }).getAttribute('class')).toBe('x-lien');
+	});
+
+	it('`at`, tant que la période n’est pas résolue : le libellé en texte ; puis le lien', async () => {
+		fy.list.mockResolvedValue([{ id: 3, name: 'E', startDate: '2025-07-01', endDate: '2026-06-30' }]);
+		const { queryByRole, findByRole, getByText } = render(AccountLink, { accountId: 5, number: '1020', at: { fiscalYearId: 3 } });
+		expect(queryByRole('link')).toBeNull();
+		expect(getByText('1020').tagName).toBe('SPAN');
+		const a = await findByRole('link', { name: '1020' });
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=5&from=2025-07-01&to=2026-06-30');
+	});
+
+	it('sans `at`, le cache des exercices n’est pas lu', () => {
+		fy.list.mockClear();
+		render(AccountLink, { accountId: 5, number: '1020', from: '2026-01-01', to: '2026-12-31' });
+		expect(fy.list).not.toHaveBeenCalled();
 	});
 });

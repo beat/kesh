@@ -59,6 +59,11 @@
 		type TabId,
 	} from '$lib/features/reports/reports-url';
 	import { etatDuMenu, type EtatMenu } from '$lib/features/reports/fiscal-year-menu';
+	import {
+		loadRange,
+		mergeLedgerChunk,
+		type LoadDirection,
+	} from '$lib/features/reports/ledger-window';
 	import ProjectExpensesView from '$lib/features/reports/ProjectExpensesView.svelte';
 	import ProjectReturnView from '$lib/features/reports/ProjectReturnView.svelte';
 	import { listProjects } from '$lib/features/projects/projects.api';
@@ -147,6 +152,12 @@
 	let ledgerPeriodInvalid = $state(false);
 	let ledgerAccountId = $state<number | null>(null);
 	let ledgerIncludeZero = $state(false);
+	/**
+	 * Story 56-1 (D2, AC-2, AC-4) — l'écriture désignée par la dernière adresse APPLIQUÉE, avec la clé de
+	 * requête de cette adresse (sans `entryId`). Elle n'entre jamais dans la mémoire du rapport ni dans la
+	 * clé de requête ; tout geste qui écrit une adresse sans `entryId` la retire (`writeUrl`).
+	 */
+	let ledgerTarget = $state<{ key: string; entryId: number } | null>(null);
 	let accounts = $state<AccountResponse[]>([]);
 	// Export CSV réservé Comptable+ (D24) — inutile d'afficher un bouton qui prendra 403.
 	const canManage = $derived(
@@ -230,6 +241,35 @@
 	let displayedClassic: Partial<Record<ClassicTab, ReportQuery>> = {};
 	let inFlightClassic: ReportQuery | null = null;
 	let displayedLedger: LedgerQuery | null = null;
+
+	/**
+	 * Story 56-1 (AC-4) — l'écriture que la vue surligne : celle de l'adresse, seulement si le rapport
+	 * AFFICHÉ est celui de l'adresse (clés de requête égales) ; sinon `null` (p. ex. après un échec, le
+	 * rapport précédent reste affiché, sans surlignage).
+	 */
+	const highlightEntryId = $derived(
+		ledgerTarget !== null && displayedKeys['general-ledger'] === ledgerTarget.key
+			? ledgerTarget.entryId
+			: null,
+	);
+	/** L'écriture visée de la demande du grand livre en vol (`focusEntryId`), `null` sinon. */
+	let inFlightLedgerFocus: number | null = null;
+
+	/** Vrai si le rapport du grand livre affiché porte une ligne de l'écriture. */
+	function ledgerShowsEntry(entryId: number): boolean {
+		return generalLedger?.sections.some((s) => s.lines.some((l) => l.entryId === entryId)) ?? false;
+	}
+
+	/**
+	 * Story 56-1 (D11, AC-11) — l'écriture autour de laquelle demander le grand livre de la clé `key` : celle
+	 * de l'adresse appliquée, sauf si le rapport en mémoire pour cette clé en porte déjà une ligne (alors
+	 * aucune requête, seul le surlignage change).
+	 */
+	function ledgerFocusFor(key: string): number | null {
+		if (ledgerTarget === null || ledgerTarget.key !== key) return null;
+		if (displayedKeys['general-ledger'] === key && ledgerShowsEntry(ledgerTarget.entryId)) return null;
+		return ledgerTarget.entryId;
+	}
 	let displayedProject: Partial<Record<ProjectReportType, ProjectReportQuery>> = {};
 
 	/**
@@ -247,6 +287,7 @@
 		inFlightTab = null;
 		inFlightKey = null;
 		inFlightClassic = null;
+		inFlightLedgerFocus = null;
 		loading = false;
 		refreshing = false;
 		return genSeq;
@@ -620,18 +661,22 @@
 		const myTab = activeTab;
 		// Story 24-1 — grand livre : période libre, sans exercice.
 		if (isLedgerTab) {
-			const q = ledgerQuery();
-			if (!q) return;
+			const base = ledgerQuery();
+			if (!base) return;
+			// Story 56-1 (AC-11) — la fenêtre autour de l'écriture de l'adresse (grand livre d'un compte).
+			const focus = ledgerFocusFor(ledgerKey(base));
+			const q: LedgerQuery = focus === null ? base : { ...base, focusEntryId: focus };
 			const mySeq = invalidateInFlight();
 			inFlightTab = myTab;
 			inFlightKey = ledgerKey(q);
+			inFlightLedgerFocus = focus;
 			loading = true;
 			errorMsg = null;
 			try {
 				const result = await getGeneralLedger(q);
 				if (mySeq === genSeq) {
 					generalLedger = result;
-					displayedLedger = q;
+					displayedLedger = base;
 					displayedKeys[myTab] = ledgerKey(q);
 				}
 			} catch (e) {
@@ -641,6 +686,7 @@
 					loading = false;
 					inFlightTab = null;
 					inFlightKey = null;
+					inFlightLedgerFocus = null;
 					afterGeneration(myTab);
 				}
 			}
@@ -836,9 +882,14 @@
 		const tab = activeTab;
 		const key = fieldsKey(tab);
 		if (key === null) return false;
-		if (inFlightTab === tab && inFlightKey === key) return false;
+		// Story 56-1 (AC-11) — le grand livre d'une adresse qui désigne une écriture hors des lignes chargées
+		// se redemande, autour d'elle ; une écriture déjà chargée ne coûte aucune requête.
+		const focus = tab === 'general-ledger' ? ledgerFocusFor(key) : null;
+		if (inFlightTab === tab && inFlightKey === key && (tab !== 'general-ledger' || inFlightLedgerFocus === focus)) {
+			return false;
+		}
 		const shown = displayedKeys[tab];
-		if (shown === key) {
+		if (shown === key && focus === null) {
 			if (inFlightTab === tab) invalidateInFlight();
 			return false;
 		}
@@ -1100,6 +1151,8 @@
 	 */
 	function writeUrl(search: string, replace: boolean): void {
 		lastHandledKey = search;
+		// Story 56-1 (AC-2) — un geste qui écrit une adresse sans `entryId` retire le surlignage.
+		if (!new URLSearchParams(search).has('entryId')) ledgerTarget = null;
 		if (page.url.search.replace(/^\?/, '') === search) return;
 		void goto(`?${search}`, { replaceState: replace, keepFocus: true, noScroll: true });
 	}
@@ -1118,6 +1171,15 @@
 		const tab: TabId = p.tab ?? 'balance-sheet';
 		activeTab = tab;
 		errorMsg = null;
+		// Story 56-1 (AC-1, AC-2) — l'écriture de l'adresse (valide seulement sur le grand livre d'un compte et
+		// une période complète, `parseReportUrl`), rattachée à la clé de requête de l'adresse.
+		ledgerTarget =
+			p.entryId !== null
+				? {
+						key: buildReportSearch({ ...p, tab, entryId: null }),
+						entryId: p.entryId,
+					}
+				: null;
 		let requested = false;
 		if (isClassicTab(tab)) {
 			const r = resolveClassicPeriod(p, data.fiscalYears);
@@ -1144,15 +1206,62 @@
 		} else if (tab === 'aged-receivables') {
 			requested = loadActiveIfNeeded();
 		}
+		const ledgerFields = fieldsKey(tab);
 		const canonical =
 			tab === 'general-ledger'
 				? (p.from && p.to) || requested
-					? (fieldsKey(tab) ?? buildReportSearch({ ...p, tab }))
+					? ledgerFields !== null
+						? withEntry(ledgerFields)
+						: buildReportSearch({ ...p, tab })
 					: buildReportSearch({ ...p, tab })
 				: urlForTab(tab);
 		// Règle de la 46-2 (V8-1) : un rapport groupé repris de la mémoire est remis d'accord.
 		if (!requested) resyncActiveGroupedTab();
 		writeUrl(canonical, true);
+	}
+
+	/**
+	 * Story 56-1 (AC-1) — la clé des champs du grand livre, suivie de l'écriture de l'adresse appliquée si
+	 * elle désigne ce rapport (ordre canonique : `entryId` en dernier).
+	 */
+	function withEntry(fields: string): string {
+		if (ledgerTarget === null || ledgerTarget.key !== fields) return fields;
+		return `${fields}&entryId=${ledgerTarget.entryId}`;
+	}
+
+	/**
+	 * Story 56-1 (D11, AC-12) — « Charger les 250 précédentes / suivantes » d'une section : ce compte seul,
+	 * les mêmes dates et « comptes sans mouvement », `offset` et `limit` de la fenêtre ; les lignes s'ajoutent
+	 * au rapport affiché (et à sa mémoire), sans changer l'adresse. Une demande neuve de la page (`genSeq`)
+	 * rend la réponse caduque, sans message.
+	 */
+	async function loadMoreLedger(accountId: number, direction: LoadDirection): Promise<void> {
+		const shown = generalLedger;
+		const base = displayedLedger;
+		const section = shown?.sections.find((x) => x.accountId === accountId);
+		if (!shown || !base || !section) return;
+		const mySeq = genSeq;
+		const range = loadRange(section, direction);
+		try {
+			const chunk = await getGeneralLedger({
+				from: base.from,
+				to: base.to,
+				accountIds: [accountId],
+				includeZero: base.includeZero,
+				offset: range.offset,
+				limit: range.limit,
+			});
+			const part = chunk.sections.find((x) => x.accountId === accountId);
+			if (mySeq !== genSeq || generalLedger !== shown || !part) return;
+			generalLedger = {
+				...shown,
+				sections: shown.sections.map((x) =>
+					x.accountId === accountId ? mergeLedgerChunk(x, part, direction) : x,
+				),
+			};
+		} catch (e) {
+			if (mySeq === genSeq && generalLedger === shown) errorMsg = formatError(e);
+		}
 	}
 
 	/**
@@ -1299,6 +1408,8 @@
 
 	/** Grand livre (24-1) — *Générer* (tous les comptes) : la demande, puis l'URL de ses champs, remplacée. */
 	function generateLedger(): void {
+		// Story 56-1 (AC-2) — *Générer* retire l'écriture surlignée.
+		ledgerTarget = null;
 		void generate();
 		const key = fieldsKey('general-ledger');
 		if (key) writeUrl(key, true);
@@ -1500,6 +1611,13 @@
 					>
 						CSV
 					</button>
+					<!-- Story 56-1 (D11, AC-13) — l'impression du navigateur ne voit que les lignes chargées. -->
+					<p class="self-center text-xs text-gray-600" data-testid="ledger-print-note">
+						{i18nMsg(
+							'reports-ledger-print-loaded-only',
+							"L'impression du navigateur ne contient que les lignes chargées ; l'export PDF les contient toutes.",
+						)}
+					</p>
 				{/snippet}
 			</ReportSelector>
 		</div>
@@ -1682,6 +1800,8 @@
 				{:else if activeTab === 'general-ledger' && generalLedger}
 					<GeneralLedgerView
 						dto={generalLedger}
+						{highlightEntryId}
+						onLoadMore={loadMoreLedger}
 						{letterableAccountIds}
 						{accountIdByNumber}
 						fiscalYears={data.fiscalYears}
