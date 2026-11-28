@@ -37,7 +37,7 @@ import {
 	unsavedChanges,
 } from './unsaved-changes.svelte';
 
-const ORIGIN = 'http://localhost';
+const ORIGIN = window.location.origin;
 
 interface FakeNav {
 	type: string;

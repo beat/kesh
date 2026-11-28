@@ -1304,7 +1304,10 @@ const ATTENDU = {
 	// `kesh-gate-logs/s56-1/front-1/front-test-unit.log`) — six appels neufs de l'Epic 56 (titre de l'écriture,
 	// avis « absente », deux boutons « Charger », fenêtre, impression), moins l'avis de troncature retiré : +5.
 	// Fusion de la 0.20.1 dans epic/56-liens-de-compte-v2 (2026-11-28) : les deux côtés gardés, 3985 (main) + 5 (56-1) = **3990**, à relever par la garde.
-	sitesTotal: 3990,
+	// Story 56-3 (2026-11-28, relevé par la garde, « expected 3993 to be 3990 », `$GATE_LOGS/s56-dev2/56-3/front-1/
+	// front-test-unit.log`) — les trois appels du dialogue des modifications non enregistrées (titre, Rester,
+	// Quitter) : +3 ; le lien de R7 ne fait aucun site neuf (la clé de l'écart garde son unique appel, D7).
+	sitesTotal: 3993,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

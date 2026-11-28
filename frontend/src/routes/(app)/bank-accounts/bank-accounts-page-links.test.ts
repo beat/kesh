@@ -135,7 +135,10 @@ afterEach(() => {
 	authState.clearSession({ broadcast: false });
 });
 
-async function lienDe(r: ReturnType<typeof render>, id: number): Promise<HTMLElement> {
+/** La part du rendu que lisent les aides (le type générique de `render` ne se passe pas tel quel). */
+type Rendu = { getByTestId: (id: string) => HTMLElement };
+
+async function lienDe(r: Rendu, id: number): Promise<HTMLElement> {
 	await waitFor(() => expect(r.getByTestId(`journal-account-link-${id}`).tagName).toBe('A'));
 	return r.getByTestId(`journal-account-link-${id}`);
 }
@@ -206,7 +209,7 @@ describe('Retour rend les bascules — `snapshot` (Story 56-3, AC-3)', () => {
 });
 
 describe('La garde des modifications non enregistrées sur /bank-accounts (Story 56-3, AC-9)', () => {
-	async function ouvrirModification(r: ReturnType<typeof render>) {
+	async function ouvrirModification(r: Rendu) {
 		await lienDe(r, 5);
 		await fireEvent.click(r.getByTestId('edit-button-5'));
 		return r.getByTestId('edit-bank-name') as HTMLInputElement;
@@ -243,6 +246,17 @@ describe('La garde des modifications non enregistrées sur /bank-accounts (Story
 		expect(naviguer('goto')).toHaveBeenCalled();
 		await fireEvent.click(r.getByTestId('form-cancel'));
 		expect(naviguer('goto')).not.toHaveBeenCalled();
+	});
+
+	it('« Lier » : un autre compte choisi retient, le compte lié remis lève la garde (garde du formulaire)', async () => {
+		const r = render(Page);
+		await lienDe(r, 5);
+		await fireEvent.click(r.getByTestId('link-button-5'));
+		const select = r.getByTestId('journal-account-select') as HTMLSelectElement;
+		await fireEvent.change(select, { target: { value: '21' } });
+		expect(naviguer()).toHaveBeenCalled();
+		await fireEvent.change(select, { target: { value: '20' } });
+		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
 	it('après un enregistrement réussi : le lien part', async () => {

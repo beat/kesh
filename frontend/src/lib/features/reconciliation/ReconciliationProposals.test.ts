@@ -2346,7 +2346,8 @@ describe('ReconciliationProposals — la contrepartie d’une règle ouvre le gr
 		const v = monter(ruleCandidate(9, 3000), '2026-05-15', null);
 		await lien(v);
 		const top = v.getByTestId('candidate-top-1');
-		expect(top.textContent).toBe('Dubois → 3000 Ventes');
+		// Relevé sur le composant d'avant la story (2026-11-28, même cas) : la même chaîne, blancs compris.
+		expect(top.textContent).toBe('Dubois\n\t\t\t\t\t\t\t\t\t\t→ 3000 Ventes');
 		expect(top.getAttribute('data-candidate-type')).toBe('rule');
 		expect(top.getAttribute('data-rule-id')).toBe('9');
 	});

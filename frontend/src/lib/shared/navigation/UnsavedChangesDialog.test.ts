@@ -32,7 +32,7 @@ import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 import { guardUnsavedChanges, resetUnsavedChangesForTests, unsavedChanges } from './unsaved-changes.svelte';
 
 function retenir(): void {
-	const n = { type: 'link', to: { url: new URL('http://localhost/reports?tab=general-ledger') }, cancel: vi.fn() };
+	const n = { type: 'link', to: { url: new URL(`${window.location.origin}/reports?tab=general-ledger`) }, cancel: vi.fn() };
 	for (const fn of [...nav.before]) fn(n);
 }
 
@@ -93,7 +93,7 @@ describe('UnsavedChangesDialog (Story 56-3, AC-9)', () => {
 		const r = render(UnsavedChangesDialog);
 		retenir();
 		await fireEvent.click(await r.findByTestId('unsaved-changes-leave'));
-		await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('http://localhost/reports?tab=general-ledger'));
+		await waitFor(() => expect(nav.goto).toHaveBeenCalledWith(`${window.location.origin}/reports?tab=general-ledger`));
 		await waitFor(() => expect(r.queryByTestId('unsaved-changes-dialog')).toBeNull());
 	});
 });

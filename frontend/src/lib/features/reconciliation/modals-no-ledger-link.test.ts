@@ -105,7 +105,7 @@ afterEach(() => cleanup());
 describe('modales de saisie de la réconciliation — aucun lien vers le grand livre (Story 56-3, AC-6, filet)', () => {
 	for (const [nom, C, props] of cas) {
 		it(nom, async () => {
-			render(C, { props: props as never });
+			render(C as never, { props: props as never });
 			await new Promise((r) => setTimeout(r, 20));
 			expect(document.body.textContent?.length ?? 0, `${nom} est rendue`).toBeGreaterThan(0);
 			expect(document.querySelectorAll('a[href^="/reports"]')).toHaveLength(0);

@@ -4559,6 +4559,11 @@ reports-ledger-load-next = Die nächsten { $count } laden
 reports-ledger-window-range = Zeilen { $first } bis { $last } von { $total }
 reports-ledger-print-loaded-only = Der Druck des Browsers enthält nur die geladenen Zeilen; der PDF-Export enthält alle.
 
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Sie haben ungespeicherte Änderungen
+common-unsaved-changes-stay = Auf der Seite bleiben
+common-unsaved-changes-leave = Ohne Speichern verlassen
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab
 wise-csv-line-date = Datum unlesbar oder im falschen Format (TT-MM-JJJJ oder JJJJ-MM-TT erwartet)

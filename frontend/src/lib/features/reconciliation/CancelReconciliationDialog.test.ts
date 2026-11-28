@@ -377,10 +377,10 @@ describe('CancelReconciliationDialog — le compte de l’écart ouvre le grand 
 			view({ ...groupe, bookingDate: '2026-12-30', matchedEntryId: 77 }),
 		);
 		vi.mocked(getJournalEntry).mockResolvedValue({ id: 77, fiscalYearId: 2 } as JournalEntryDetailResponse);
-		const { findByTestId } = monter();
-		const lien = await findByTestId('reconciliation-cancel-group-gap-account-link');
-		await waitFor(() => expect(lien.tagName).toBe('A'));
-		const l = await findByTestId('reconciliation-cancel-group-gap-account-link');
+		const { findByTestId, getByTestId } = monter();
+		await findByTestId('reconciliation-cancel-group-gap-account-link');
+		await waitFor(() => expect(getByTestId('reconciliation-cancel-group-gap-account-link').tagName).toBe('A'));
+		const l = getByTestId('reconciliation-cancel-group-gap-account-link');
 		expect(l.getAttribute('href')).toBe(
 			'/reports?tab=general-ledger&accountId=6940&from=2027-01-01&to=2027-12-31&entryId=77',
 		);

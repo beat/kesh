@@ -38,6 +38,9 @@
 	import type { GroupedPieceRef } from './reconciliation.types';
 	import { displayDue, parseUnits } from './group-settlement';
 	import { gapSenseLabel } from './gap-label';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { getJournalEntry } from '$lib/features/journal-entries/journal-entries.api';
+	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 
 	/** Story 43-3 — le numéro d'une facture d'un groupe, `#id` à défaut. */
 	function pieceLabel(p: GroupedPieceRef): string {
@@ -77,6 +80,32 @@
 			loading = false;
 		}
 	}
+
+	/**
+	 * Story 56-3 (AC-1, R7, D3) — l'exercice de l'écriture du règlement, lu sur l'écriture même : elle est
+	 * datée de la date de valeur (`grouped_settlements.rs`), que la vue ne porte pas. Lue seulement s'il y a
+	 * un écart et son compte ; tant qu'elle n'est pas lue, ou si la lecture échoue, le compte reste du texte.
+	 */
+	let gapFiscalYearId = $state<number | null>(null);
+	$effect(() => {
+		const v = view;
+		gapFiscalYearId = null;
+		if (v?.kind !== 'grouped_settlement' || !v.differenceAccount || v.matchedEntryId === null) return;
+		const g = parseUnits(v.gap ?? null);
+		if (g === null || g === 0n) return;
+		const entryId = v.matchedEntryId;
+		let alive = true;
+		getJournalEntry(entryId)
+			.then((e) => {
+				if (alive && typeof e?.fiscalYearId === 'number') gapFiscalYearId = e.fiscalYearId;
+			})
+			.catch(() => {
+				// Écriture illisible : le compte reste du texte, la phrase est la même.
+			});
+		return () => {
+			alive = false;
+		};
+	});
 
 	/** Le motif affiché à la place de la confirmation, ou `null`. */
 	const motif = $derived.by(() => {
@@ -119,12 +148,21 @@
 				{ gap: label },
 			);
 		}
+		// Story 56-3 (D7) — le message est rendu avec un marqueur à la place du compte, puis coupé : le
+		// compte devient un lien entre les deux morceaux, la phrase restant celle de la locale.
 		return i18nMsg(
 			'reconciliation-cancel-confirm-group-gap',
 			'{ $gap }, passé au compte { $account }, sera contre-passé avec l’écriture.',
-			{ gap: label, account: `${account.number} ${account.name}` },
+			{ gap: label, account: MARKER },
 		);
 	});
+
+	/** Story 56-3 — le compte de l'écart, tel qu'il s'affiche (« numéro nom »). */
+	const gapAccountLabel = $derived(
+		view?.differenceAccount ? `${view.differenceAccount.number} ${view.differenceAccount.name}` : '',
+	);
+	/** Story 56-3 (D7) — les deux morceaux autour du compte ; `null` : texte entier, marqueur remplacé. */
+	const gapParts = $derived(groupGapText === null ? null : splitAroundPlaceholder(groupGapText, MARKER));
 
 	const confirmText = $derived.by(() => {
 		// Story 34-11b (#972, AC-4b) — un côté d'un virement rattaché des deux côtés : seul le lien
@@ -232,7 +270,15 @@
 				</ul>
 			{/if}
 			{#if groupGapText}
-				<p class="text-sm" data-testid="reconciliation-cancel-group-gap">{groupGapText}</p>
+				<!-- Story 56-3 (AC-1, R7) — le compte de l'écart ouvre le grand livre de l'exercice de
+				     l'écriture, l'écriture surlignée ; le clic quitte la page (le dialogue avec elle). -->
+				<p class="text-sm" data-testid="reconciliation-cancel-group-gap">{#if gapParts && view?.differenceAccount}{gapParts.before}{#if gapFiscalYearId !== null}<AccountLink
+								accountId={view.differenceAccount.id}
+								label={gapAccountLabel}
+								entryId={view.matchedEntryId}
+								at={{ fiscalYearId: gapFiscalYearId }}
+								testId="reconciliation-cancel-group-gap-account-link"
+							/>{:else}<span data-testid="reconciliation-cancel-group-gap-account-link">{gapAccountLabel}</span>{/if}{gapParts.after}{:else}{groupGapText.replaceAll(MARKER, gapAccountLabel)}{/if}</p>
 			{/if}
 		{/if}
 

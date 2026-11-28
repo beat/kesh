@@ -4640,6 +4640,11 @@ reports-ledger-load-next = Charger les { $count } suivantes
 reports-ledger-window-range = Lignes { $first } à { $last } sur { $total }
 reports-ledger-print-loaded-only = L'impression du navigateur ne contient que les lignes chargées ; l'export PDF les contient toutes.
 
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Vous avez des modifications non enregistrées
+common-unsaved-changes-stay = Rester sur la page
+common-unsaved-changes-leave = Quitter sans enregistrer
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = nombre de cellules différent de l’en-tête
 wise-csv-line-date = date illisible ou hors format (JJ-MM-AAAA ou AAAA-MM-JJ attendu)

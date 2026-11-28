@@ -23,6 +23,8 @@
 	import { page } from '$app/state';
 	// Story 56-2 (D5, AC-5) — Retour rend la position de défilement de la page d'origine.
 	import { installReturnScroll } from '$lib/shared/navigation/return-scroll.svelte';
+	// Story 56-3 (AC-9, D12) — le dialogue des modifications non enregistrées, monté une fois.
+	import UnsavedChangesDialog from '$lib/shared/navigation/UnsavedChangesDialog.svelte';
 
 	type NavItem =
 		| { i18nKey: string; fallback: string; href: string }
@@ -493,6 +495,7 @@
 		<main class="flex-1 overflow-auto" style="padding: var(--kesh-padding);">
 			{@render children()}
 		</main>
+		<UnsavedChangesDialog />
 	</div>
 
 	<!-- Footer discret -->
