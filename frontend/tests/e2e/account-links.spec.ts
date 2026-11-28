@@ -302,7 +302,8 @@ test.describe('56-2', () => {
 		expect(y, 'la liste a défilé').toBeGreaterThan(100);
 		const href = await cible.getAttribute('href');
 		await cible.dispatchEvent('click');
-		await expect(page).toHaveURL(new RegExp(`${href}$`));
+		// Revue P1 (R8) : comparée telle quelle, l'adresse n'est pas lue comme une expression régulière.
+		await expect(page).toHaveURL((u) => u.pathname + u.search === href);
 		await page.goBack();
 		await expect(page).toHaveURL(new RegExp(`dateFrom=${jour}`));
 		await expect(page).toHaveURL(new RegExp(`dateTo=${jour}`));

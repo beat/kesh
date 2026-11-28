@@ -707,9 +707,16 @@ describe('fiche d’écriture — le compte en lien vers le grand livre (56-2, A
 	});
 
 	it('exercices en échec : le texte sans lien, sans erreur', async () => {
-		listFiscalYearsMock.mockRejectedValue(new Error('500'));
+		// Revue P1 (R3) : le contrôle du `SPAN` attend que le rejet ait été consommé, sinon il passerait
+		// avant toute résolution, quel que soit le comportement en échec.
+		const rejet = Promise.reject(new Error('500'));
+		rejet.catch(() => {});
+		listFiscalYearsMock.mockReturnValue(rejet);
 		await renderEntry(entry());
 		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').textContent).toBe('1020 — Banque'));
+		await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalled());
+		await rejet.catch(() => {});
+		await new Promise((res) => setTimeout(res, 0));
 		expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('SPAN');
 		expect(screen.queryAllByRole('link').some((l) => l.getAttribute('href')?.includes('general-ledger'))).toBe(false);
 	});

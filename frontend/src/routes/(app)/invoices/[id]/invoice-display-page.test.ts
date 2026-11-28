@@ -493,9 +493,15 @@ describe("fiche facture — le compte de produit en lien (56-2, AC-2)", () => {
   });
 
   it("exercices en échec : le libellé en texte, sans erreur", async () => {
-    listFiscalYearsMock.mockRejectedValue(new Error("500"));
+    // Revue P1 (R3) : le contrôle du `SPAN` attend que le rejet ait été consommé.
+    const rejet = Promise.reject(new Error("500"));
+    rejet.catch(() => {});
+    listFiscalYearsMock.mockReturnValue(rejet);
     const { r } = await lien({ lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
     await waitFor(() => expect(r.getByTestId("invoice-line-revenue-account-link-0").textContent).toBe("3200 — Honoraires"));
+    await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalled());
+    await rejet.catch(() => {});
+    await new Promise((res) => setTimeout(res, 0));
     expect(r.getByTestId("invoice-line-revenue-account-link-0").tagName).toBe("SPAN");
   });
 

@@ -275,6 +275,44 @@ describe('return-scroll (56-2, AC-5) — gestes', () => {
 		expect(rs.state).toBe('waiting');
 	});
 
+	it('un `touchstart` des 300 premières ms est ignoré, comme le `wheel` (inertie)', () => {
+		const rs = waiting();
+		vi.advanceTimersByTime(100);
+		window.dispatchEvent(new Event('touchstart'));
+		expect(rs.state).toBe('waiting');
+	});
+
+	// Revue P1 (R5) — un choix (clic, Entrée, Espace) pendant la grâce arrête l'attente : un tri, une page ou
+	// un onglet traduits par un `goto` du même chemin ne doivent pas voir la position s'appliquer après eux.
+	const choices: Array<[string, () => Event]> = [
+		['un clic (bouton 0)', () => new MouseEvent('pointerdown', { button: 0 })],
+		['Entrée', () => new KeyboardEvent('keydown', { key: 'Enter' })],
+		['Espace', () => new KeyboardEvent('keydown', { key: ' ' })],
+	];
+	for (const [name, make] of choices) {
+		it(`${name} pendant la grâce arrête l’attente, même suivi d’un \`goto\` du même chemin (mutation : tout geste ignoré pendant la grâce)`, () => {
+			const rs = waiting();
+			vi.advanceTimersByTime(100);
+			window.dispatchEvent(make());
+			expect(rs.state).toBe('idle');
+			rs.before(n('goto', '/a', '/a?tri=2'));
+			rs.after(n('goto', '/a', '/a?tri=2'));
+			scrollHeight = 2000;
+			resize();
+			vi.advanceTimersByTime(5000);
+			expect(scrollTo).not.toHaveBeenCalled();
+		});
+	}
+
+	it('une touche Entrée répétée (encore enfoncée) pendant la grâce est ignorée', () => {
+		const rs = waiting();
+		vi.advanceTimersByTime(100);
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true }));
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }));
+		window.dispatchEvent(new MouseEvent('pointerdown', { button: 2 }));
+		expect(rs.state).toBe('waiting');
+	});
+
 	it('un `wheel` horizontal est ignoré (mutation : `|deltaX| > |deltaY|` non testé)', () => {
 		const rs = waiting();
 		vi.advanceTimersByTime(301);
@@ -324,6 +362,20 @@ describe('return-scroll (56-2, AC-5) — l’automate', () => {
 		scrollHeight = 1300;
 		resize();
 		expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 800);
+	});
+
+	it('un `goto` du même chemin redirigé ailleurs (`afterNavigate` vers `/c`) : repos, aucun `scrollTo` (mutation : `toIdle` omis dans `after` en attente)', () => {
+		const rs = createReturnScroll();
+		leaveByLink(rs, '/a', '/b', 0, 800);
+		back(rs, '/b', '/a');
+		rs.before(n('goto', '/a', '/a?x=1'));
+		expect(rs.state).toBe('waiting');
+		rs.after(n('goto', '/a', '/c'));
+		expect(rs.state).toBe('idle');
+		scrollHeight = 2000;
+		resize();
+		vi.advanceTimersByTime(5000);
+		expect(scrollTo).not.toHaveBeenCalled();
 	});
 
 	it('aucune écriture de la table pour l’adresse en attente (mutation : Départ sans exception)', () => {
