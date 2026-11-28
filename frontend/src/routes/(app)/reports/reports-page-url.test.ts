@@ -1220,6 +1220,38 @@ describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
 		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
 	});
 
+	it('AC-4, AC-11 — même clé, écriture hors des lignes chargées, requête `focusEntryId` en échec : pas d’avis « absente »', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		m.getGeneralLedger.mockImplementationOnce(async () => {
+			throw new Error('panne');
+		});
+		naviguer(`/reports?${BASE}&entryId=900`);
+		await tick();
+		await pause();
+		expect(m.getGeneralLedger.mock.calls[1][0]).toMatchObject({ focusEntryId: 900 });
+		expect(r.getByRole('alert')).toBeTruthy();
+		// Revue de code P1, R1-1. Mutation : dire « absente » d'un rapport de même clé qui n'a pas été
+		// demandé autour de l'écriture (la seule égalité des clés) → l'avis paraît, rouge.
+		expect(r.queryByTestId('ledger-entry-not-shown')).toBeNull();
+		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
+	});
+
+	it('AC-6, AC-11 — une écriture absente du compte, déjà cherchée : la même adresse ne redemande rien', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=900`);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getByTestId('ledger-entry-not-shown')).toBeTruthy();
+		naviguer(`/reports?${BASE}`);
+		await tick();
+		await pause();
+		naviguer(`/reports?${BASE}&entryId=900`);
+		await tick();
+		await pause();
+		// Revue de code P1, R1-4. Mutation : ne pas retenir l'écriture de la requête affichée → le même
+		// grand livre est redemandé avec `focusEntryId` (que le serveur ignore), deux requêtes, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getByTestId('ledger-entry-not-shown')).toBeTruthy();
+	});
+
 	it('AC-12 — « Charger les précédentes » : ce compte seul, `offset` et `limit` de la fenêtre, lignes ajoutées avant', async () => {
 		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
 			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),

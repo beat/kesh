@@ -5,6 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/svelte';
+import { createRawSnippet, tick } from 'svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
@@ -108,5 +109,74 @@ describe('AccountLink (56-1)', () => {
 		fy.list.mockClear();
 		render(AccountLink, { accountId: 5, number: '1020', from: '2026-01-01', to: '2026-12-31' });
 		expect(fy.list).not.toHaveBeenCalled();
+	});
+
+	/** Un contenu mis en forme, comme le passerait une vue (`children`). */
+	const contenu = () =>
+		createRawSnippet(() => ({ render: () => '<strong data-testid="contenu">1020 Banque</strong>' }));
+
+	it('`children` dans le lien : le contenu mis en forme, la classe et le `data-testid` du lien', () => {
+		const { getByRole, getByTestId } = render(AccountLink, {
+			accountId: 5,
+			children: contenu(),
+			linkClass: 'x-lien',
+			from: '2026-01-01',
+			to: '2026-12-31',
+			testId: 'lien',
+		});
+		const a = getByRole('link', { name: '1020 Banque' });
+		// Revue de code P1, R1-2. Mutation : `{text}` à la place de `children` dans `<a>` → texte vide, rouge.
+		expect(a.querySelector('strong[data-testid="contenu"]')).not.toBeNull();
+		expect(a.getAttribute('class')).toBe('x-lien');
+		expect(a.getAttribute('data-testid')).toBe('lien');
+		expect(getByTestId('lien').tagName).toBe('A');
+	});
+
+	it('`children` en repli, sans compte : le contenu mis en forme sans `<a>`, ni classe de lien', () => {
+		const { queryByRole, getByTestId } = render(AccountLink, {
+			accountId: null,
+			children: contenu(),
+			from: '2026-01-01',
+			to: '2026-12-31',
+			testId: 'repli',
+		});
+		// Mutation : le repli `{text}` à la place de `children` → contenu perdu, rouge.
+		expect(queryByRole('link')).toBeNull();
+		const span = getByTestId('repli');
+		expect(span.tagName).toBe('SPAN');
+		expect(span.getAttribute('class')).toBeNull();
+		expect(span.querySelector('strong[data-testid="contenu"]')?.textContent).toBe('1020 Banque');
+	});
+
+	it('`children` en repli, `at` qui ne se résout pas : le contenu mis en forme sans `<a>`', async () => {
+		fy.list.mockResolvedValue([{ id: 3, name: 'E', startDate: '2025-07-01', endDate: '2026-06-30' }]);
+		const { queryByRole, getByTestId } = render(AccountLink, {
+			accountId: 5,
+			children: contenu(),
+			at: { fiscalYearId: 99 },
+			testId: 'repli',
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		await tick();
+		expect(queryByRole('link')).toBeNull();
+		expect(getByTestId('repli').tagName).toBe('SPAN');
+		expect(getByTestId('contenu').textContent).toBe('1020 Banque');
+	});
+
+	it('`entryId` qui n’est pas un entier positif : ni écriture dans l’adresse, ni titre d’écriture', () => {
+		for (const entryId of [0, -1, 1.5]) {
+			const { getByRole, unmount } = render(AccountLink, {
+				accountId: 5,
+				number: '1020',
+				from: '2026-01-01',
+				to: '2026-12-31',
+				entryId,
+			});
+			const a = getByRole('link', { name: '1020' });
+			expect(a.getAttribute('href')).not.toContain('entryId');
+			// Revue de code P1, R1-7. Mutation : titre choisi sur `entryId != null` → titre d'écriture, rouge.
+			expect(a.getAttribute('title')).toBe(TITRE);
+			unmount();
+		}
 	});
 });

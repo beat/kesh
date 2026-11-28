@@ -107,6 +107,49 @@ describe('56-1 — surlignage (AC-4)', () => {
 		expect(tr.className).not.toContain('bg-amber-200');
 		expect(tr.className).toContain('motion-reduce:transition-none');
 	});
+
+	it('estompage : le fond pâle attend DEUX cadres (le premier est peint avec le fond soutenu)', async () => {
+		const cadres: FrameRequestCallback[] = [];
+		vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => cadres.push(cb));
+		vi.stubGlobal('cancelAnimationFrame', () => {});
+		try {
+			const r = render(GeneralLedgerView, { dto: dto([section([line(1, 9)])]), highlightEntryId: 9 });
+			const tr = r.getByTestId('ledger-line-highlighted');
+			const cadre = async () => {
+				cadres.splice(0).forEach((cb) => cb(0));
+				await tick();
+			};
+			await cadre();
+			// Revue de code P1, R1-3. Mutation : un seul `requestAnimationFrame` → fond pâle dès le premier
+			// cadre, avant toute peinture du fond soutenu, rouge.
+			expect(tr.className).toContain('bg-amber-200');
+			await cadre();
+			expect(tr.className).toContain('bg-amber-50');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('autre écriture déjà chargée (même instance) : ses lignes se rendent d’abord en fond soutenu', async () => {
+		const d = dto([section([line(1, 9), line(2, 8)])]);
+		const r = render(GeneralLedgerView, { dto: d, highlightEntryId: 9 });
+		await frame();
+		await tick();
+		const tr = r.container.querySelector<HTMLElement>('tr[data-line-id="2"]')!;
+		const valeurs: string[] = [];
+		const obs = new MutationObserver((recs) => recs.forEach((x) => valeurs.push(x.oldValue ?? '')));
+		obs.observe(tr, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+		await r.rerender({ dto: d, highlightEntryId: 8 });
+		await frame();
+		await tick();
+		obs.disconnect();
+		valeurs.push(tr.className);
+		const premiere = valeurs.findIndex((v) => v.includes('bg-amber-'));
+		// Revue de code P1, R1-3. Mutation : `faded` booléen remis à faux dans l'effet → la ligne neuve se
+		// rend d'abord en fond pâle, puis bascule au soutenu, rouge.
+		expect(valeurs[premiere]).toContain('bg-amber-200');
+		expect(valeurs.at(-1)).toContain('bg-amber-50');
+	});
 });
 
 describe('56-1 — amenée à l’écran (AC-5)', () => {
@@ -147,10 +190,18 @@ describe('56-1 — amenée à l’écran (AC-5)', () => {
 		expect(scroll).not.toHaveBeenCalled();
 		expect(document.activeElement).toBe(document.body);
 		a.unmount();
-		render(GeneralLedgerView, { dto: d, highlightEntryId: 9 }).unmount();
+	});
+
+	it('une vue remontée centre de nouveau : exactement un appel par montage', async () => {
+		const d = dto([section([line(1, 9)])]);
+		const premier = render(GeneralLedgerView, { dto: d, highlightEntryId: 9 });
+		await pause();
+		expect(scroll).toHaveBeenCalledTimes(1);
+		premier.unmount();
 		render(GeneralLedgerView, { dto: d, highlightEntryId: 9 });
 		await pause();
-		expect(scroll.mock.calls.length).toBeGreaterThanOrEqual(1);
+		// Revue de code P1, R1-8. Mutation : `centered` au niveau du module → un seul appel, rouge.
+		expect(scroll).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -201,6 +252,23 @@ describe('56-1 — charger les lignes (AC-12)', () => {
 		liberer();
 		await pause();
 		expect(document.activeElement).toBe(r.getByTestId('ledger-load-next-7'));
+	});
+
+	it('pendant le chargement d’une section, les boutons des AUTRES sections portent aussi `aria-disabled`', async () => {
+		let liberer!: () => void;
+		const onLoadMore = vi.fn(() => new Promise<void>((res) => (liberer = res)));
+		const autre = section(lignes(10, 3), { accountId: 8, accountNumber: '1030', lineCount: 600 });
+		const r = render(GeneralLedgerView, { dto: dto([section(lignes(1, 3), { lineCount: 600 }), autre]), onLoadMore });
+		await fireEvent.click(r.getByTestId('ledger-load-next-7'));
+		await tick();
+		// Revue de code P1, R1-5. Mutation : `aria-disabled` sur la seule section en cours → le bouton de
+		// l'autre section paraît actif alors que son clic est ignoré, rouge.
+		expect(r.getByTestId('ledger-load-next-8').getAttribute('aria-disabled')).toBe('true');
+		await fireEvent.click(r.getByTestId('ledger-load-next-8'));
+		expect(onLoadMore).toHaveBeenCalledTimes(1);
+		liberer();
+		await pause();
+		expect(r.getByTestId('ledger-load-next-8').hasAttribute('aria-disabled')).toBe(false);
 	});
 
 	it('quand le bouton disparaît, tout étant chargé, le focus va à la première ligne chargée', async () => {
