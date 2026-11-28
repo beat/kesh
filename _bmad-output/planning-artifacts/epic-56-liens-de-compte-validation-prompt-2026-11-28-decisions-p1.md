@@ -2,9 +2,9 @@
 
 Lentille unique, contexte frais. **Lecture seule** : n'écris, ne modifie, ne commite rien dans le dépôt ; n'exécute aucun
 script mutant (`scripts/prepare-release.sh`, `npm install`, `cargo`, `git commit`, `git stash`…), ni `gh`. Ton seul
-fichier écrit est ton rapport, dans `/home/beat/claude/kesh-gate-logs/s56-dev2/validation-decisions/rapport-p<N>.md`.
+fichier écrit est ton rapport, dans `$GATE_LOGS/s56-dev2/validation-decisions/rapport-p<N>.md`.
 
-Dépôt : `/home/beat/claude/kesh/.claude/worktrees/kesh-e56` (branche `epic/56-liens-de-compte-v2`).
+Dépôt : `le worktree de l'epic (donné par l'orchestrateur)` (branche `epic/56-liens-de-compte-v2`).
 
 ## Objet
 
@@ -13,7 +13,7 @@ fichier d'epic `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md` et l
 `_bmad-output/implementation-artifacts/56-2-*.md`, `56-3-*.md`, `56-4-*.md`, `56-5-*.md` (et `sprint-status.yaml`).
 
 La référence : les décisions du mainteneur, verbatim,
-`/home/beat/claude/kesh-gate-logs/s56-kickoff/decisions-guy-2026-11-28.md`.
+`$GATE_LOGS/s56-kickoff/decisions-guy-2026-11-28.md`.
 
 ## Axes (déclare, pour chacun, s'il a été exercé)
 

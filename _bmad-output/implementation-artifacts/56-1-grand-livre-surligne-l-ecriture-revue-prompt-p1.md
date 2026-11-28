@@ -3,9 +3,9 @@
 Contexte frais. **Lecture seule** : n'écris, ne modifie, ne commite rien dans le dépôt ; n'exécute aucun script mutant
 (`scripts/prepare-release.sh`, `npm install`, `git commit`, `git stash`…), ni `gh` ; ne lance ni serveur ni base. Tu peux
 lancer des lectures (`git diff`, `git show`, `grep`, `Read`). Ton seul fichier écrit est ton rapport :
-`/home/beat/claude/kesh-gate-logs/s56-dev2/revue-56-1/rapport-p<N>.md`.
+`$GATE_LOGS/s56-dev2/revue-56-1/rapport-p<N>.md`.
 
-Dépôt : `/home/beat/claude/kesh/.claude/worktrees/kesh-e56`. Diff de la story (aplati) :
+Dépôt : `le worktree de l'epic (donné par l'orchestrateur)`. Diff de la story (aplati) :
 `git diff <BASE> <HEAD> -- . ':(exclude)_bmad-output'` (bornes données par l'orchestrateur). La fiche :
 `_bmad-output/implementation-artifacts/56-1-grand-livre-surligne-l-ecriture.md` (critères, Dev Agent Record) ; le fichier
 d'epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md` (D1 à D4, D11). Règles : `CLAUDE.md`.
