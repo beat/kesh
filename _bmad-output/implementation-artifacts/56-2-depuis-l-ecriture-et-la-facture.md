@@ -1,6 +1,6 @@
 # Story 56-2 : depuis une écriture, une facture ou un avoir, le compte ouvre le grand livre, ligne surlignée, et *Retour* rend la page
 
-Status: ready-for-dev
+Status: review
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5 et D8. Sites de l'inventaire :
 **E3**, **F1** et **F2**. Issue : #À-VENIR (a, `enhancement`, P4). Release : celle de l'epic. **Frontend seulement, aucune
@@ -321,18 +321,18 @@ Captures en thème clair, dans `kesh-gate-logs/s56-2/` :
 
 ## Tâches
 
-- [ ] **T0** — Relever les lignes sur la branche, après la 56-1. Constater le défaut du `replaceState` sur la liste des
+- [x] **T0** — Relever les lignes sur la branche, après la 56-1. Constater le défaut du `replaceState` sur la liste des
       écritures (E2E de l'AC-7, rouge), et le défilement sur `window`. Relever les E2E qui reviennent par *Retour*.
       Constater ce que la page des Rapports affiche pendant une requête lancée par *Retour* (AC-6).
 - Les Vitest des trois vues, `journal-entry-page.test.ts`, `invoice-display-page.test.ts` et
   `credit-note-display-page.test.ts`, posent `authState.currentUser` (`authState.login`, comme `accounts-page.test.ts`). Ils
   simulent `listFiscalYears` et appellent `resetLinkPeriodCache()` : sans utilisateur, il n'y a pas de cache, et le lien
   reste du texte (56-1, AC-7).
-- [ ] **T1** — Écrire les tests rouges.
-- [ ] **T2** — Le module et son installation.
-- [ ] **T3** — E3, F1 et F2.
-- [ ] **T4** — Manuel, E2E et captures.
-- [ ] **T5** — Gates.
+- [x] **T1** — Écrire les tests rouges.
+- [x] **T2** — Le module et son installation.
+- [x] **T3** — E3, F1 et F2.
+- [x] **T4** — Manuel, E2E et captures.
+- [x] **T5** — Gates.
 
 ## Gates
 
@@ -368,13 +368,121 @@ ligne surlignée. *Retour* ramène à la page à la même hauteur, avec les filt
 
 ### Agent Model Used
 
+Claude Opus 5.5 (2026-11-28).
+
 ### Completion Notes List
+
+**T0 — relevé sur la branche `epic/56-liens-de-compte-v2`, après la 56-1** (lignes lues) :
+- Vue d'une écriture : `accountLabel` à `journal-entries/[id]/+page.svelte:226-229` (inchangé) ; la boucle des lignes
+  était à `:658`, le libellé à `:661`. La page lit déjà `listFiscalYears` elle-même (`:132-143`), ce que l'AC-4 exclut du
+  compte.
+- Facture : `revenueAccountCell` à `invoices/[id]/+page.svelte:325-332`, cellule à `:1407-1409` ; avoir :
+  `revenueAccountCell` à `credit-notes/[id]/+page.svelte:82-84`, cellule à `:198-200`. Statuts de l'avoir lus à
+  `credit-notes.types.ts:8` (`draft`, `issued`, `cancelled`), `journalEntryId: number | null` à `:46`.
+- Mise en page : `min-h-screen min-w-[1280px]` à `(app)/+layout.svelte:331` (la fiche disait `:329`), `<main
+  class="flex-1 overflow-auto">` à `:489` (`:483`), sans hauteur bornée : la page défile sur `window` — **constaté** par
+  l'E2E (les positions lues sont celles de `window.scrollY`, 368 à 1708 px).
+- SvelteKit 2.70.3 (`node_modules/@sveltejs/kit/package.json`) : le défilement de fin de navigation (`client.js:2002-2014`)
+  précède les rappels `afterNavigate` (`:2038-2040`) : une position appliquée dans `afterNavigate` n'est pas défaite.
+  `_before_navigate` n'appelle pas les rappels pendant une navigation (`:1683-1686`) ; un `popstate` annulé est
+  contrebalancé par `history.go`, filtré à `:2877-2879`.
+- `replaceState` au montage : liste des écritures `journal-entries/+page.svelte:225-233` (le `goto` à `:232`), liste des
+  factures `invoices/+page.svelte:153`. **Défaut constaté** par l'E2E de la liste des écritures, rouge sans le module
+  (écart de 1708 px au retour).
+- E2E qui reviennent par *Retour* : `grep -rn "goBack" frontend/tests/e2e` n'est **plus vide** (il l'était à
+  `fbfa64a27`) : `reports-navigation.spec.ts` (7), `reports-entry-documents.spec.ts` (1), `account-links.spec.ts` (bloc
+  56-1, 1) — ceux de l'Epic 55 et de la 56-1, fusionnés depuis. Ils passent sans modification dans la suite complète
+  (ci-dessous).
+- La seule redirection dans `(app)` : `users/+page.ts:8-10`, vers `/` (V6-3).
+- **Page des Rapports pendant une requête lancée par *Retour*** (AC-6), **établi par lecture, non constaté à
+  l'exécution** : sans rapport gardé, la page n'affiche que « Chargement… » (`reports/+page.svelte:780`, `:1787-1790`) ;
+  avec un rapport gardé, l'ancien reste grisé (`:779`, `:1795`). Arrivée par *Retour* d'une autre route, la page est
+  remontée et courte pendant la requête : le module attend la hauteur. La limite écrite à l'AC-6 vaut pour le cas où la
+  position a déjà été appliquée et où la page se vide ensuite.
+- D4 récrite (note du 2026-11-26) et D12 (notes des 2026-11-26 et 2026-11-28), relues : la ligne surlignée prime
+  (`[data-scroll-target]`, cas Vitest) ; un `popstate` annulé puis un lien, puis un *Retour*, et le rejeu par
+  `history.go` : deux cas Vitest.
+- LOW V6 repris : V6-1 (modificateurs seuls ignorés, cas Vitest), V6-2 (limite après le délai ou un geste, au manuel et au
+  commentaire du module), V6-3 (ci-dessus), V6-6 (table bornée : cas Vitest), V6-7 (*Suivant* : cas Vitest). V6-4 et V6-5
+  sans objet ici.
+
+**Code** : `lib/shared/navigation/return-scroll.svelte.ts` (neuf) — la table en `sessionStorage` (50 entrées), l'automate
+de l'AC-5 (`createReturnScroll`, testé seul) et `installReturnScroll()`, appelé une fois dans `(app)/+layout.svelte`. E3,
+F1 et F2 passent par `AccountLink` (56-1), libellés et fonctions de libellé inchangés (`account-label.ts` non touché) ; la
+facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou le défaut sur un brouillon, sinon `null`,
+« — » restant du texte).
+
+**Tests** (de `ea3c3fb78^` à la fin de la story, fichiers de la 56-2 seulement) :
+- `return-scroll.svelte.test.ts`, neuf : 40 cas (`vitest-vert-2.log`).
+- Vues : 4 cas pour l'écriture, 9 pour la facture (AC-2 et AC-4), 5 pour l'avoir — tous rouges sans le correctif :
+  `56-2/vitest-rouge-avant.log`, 18 échecs (4 + 9 + 5) et le fichier du module introuvable.
+- **Mutations** du module (`56-2/mutations.log`, `mutation-m1.log`) : douze, toutes tuées — `y - 1` → `y`, Départ sans
+  exception, repli sur `from`, `[data-scroll-target]` ignoré, `scrollTo(0, y)`, grâce de 300 ms omise, `wheel` horizontal,
+  `popstate` non annoncé ignoré, lecture sur `to` au `goto` supplantant, transition avant le Départ, boutons 3 et 4,
+  nettoyage omis. (La première M1 avait muté le commentaire d'en-tête, non le code : rejouée sur la ligne de code.)
+- E2E `account-links.spec.ts`, bloc `56-2` : quatre tests (écriture de 24 lignes, facture validée de six lignes sans TVA,
+  avoir, liste filtrée de 40 écritures) ; trois helpers neufs dans `helpers/api-fixtures.ts`
+  (`createJournalEntryWithLinesViaApi`, `createInvoiceWithLinesViaApi`, `createCreditNoteViaApi`).
+  - *Preuve du rouge sans le module* (`56-2/e2e-rouge-sans-module/e2e.log`, pages liées, module absent) : écarts de 853,
+    368 et 1708 px au retour sur l'écriture, la facture et la liste ; l'avoir (sans *Retour*) passe.
+  - *Sans le correctif, aucun lien* : établi par les Vitest rouges ci-dessus, non par un E2E de plus.
+  - `axe` (`wcag2a`, `wcag2aa`, sur `main`) sur la vue d'une écriture, une facture validée et un avoir.
+
+**Gates** :
+- Frontend complet (`56-2/front-1/`) : `lint-i18n-ownership`, `test:unit` (338 fichiers, 6021 tests) et `build` verts ;
+  `check` rouge sur le typage de deux tests neufs (39 erreurs, toutes dans `invoice-display-page.test.ts` et
+  `credit-note-display-page.test.ts`), corrigé (`36a8868eb`) puis `npm run check` seul vert (`56-2/check-2/`, 0 erreur).
+  `sitesTotal` et `CANDIDATES_ATTENDUES` inchangés (aucune clé ni libellé neufs ; gardes vertes).
+- **E2E, suite complète** au dernier commit de code (`d131534ea`, `56-2/e2e-complet-1/`) : 595 tests, **561 passés, 14
+  échecs, 20 ignorés** (56,4 min). Jugés spec par spec contre `docs/testing.md` § *Les échecs attendus* :
+  - sept échecs de la KF-029 (#97), tous attendus : `mode-expert.spec.ts:26`, `:41`, `onboarding-path-b.spec.ts:65`,
+    `:92`, `onboarding.spec.ts:57`, `:77`, `:150` ;
+  - sept échecs des sept premiers tests de la suite (`account-links.spec.ts`, cinq ; `accounts-groups.spec.ts:86`,
+    `:186`), tous à l'attente de `#username` dans la page de connexion : le `npm run build` du gate frontend, lancé en
+    parallèle, réécrivait `frontend/build` que le serveur de l'E2E servait (gate frontend fini à 15 h 34, E2E parti à 15 h
+    28). Faute d'environnement, non de code : les deux specs **rejouées seules**, sans autre construction en cours,
+    passent (`56-2/e2e-cible-2/` : 7 passés ; `56-2/e2e-cible-3/`, après le déplacement des captures : 5 passés).
+  - Les specs de navigation de l'Epic 55 et des trois pages passent sans modification dans la suite complète :
+    `reports-navigation` (14), `reports-entry-documents` (5), `homepage-charts` (11), `journal-entries` (25),
+    `invoice-revenue-account` (3), `credit-notes` (2), `fx-entries` (9).
+  - Les commits suivants ne touchent que des tests (`36a8868eb`, typage Vitest ; capture déplacée dans
+    `account-links.spec.ts`), rejoués par `e2e-cible-3`.
+- **Clôture** (manuel changé) : `nextest -p kesh-i18n` 42 passés, `-p kesh-api -E 'binary(textes_coherents)'` 35 passés
+  (`56-2/nextest-i18n.log`, `56-2/nextest-textes.log`).
+- **Captures** (thème clair, `s56-dev2/captures/`) : `56-2-1-vue-ecriture`, `56-2-2-facture-validee`,
+  `56-2-3-facture-brouillon-defaut`, `56-2-4-avoir`, `56-2-5-grand-livre-arrivee`.
+
+**Écarts à la fiche** :
+- Le manuel ne dit pas encore que le plan comptable et les comptes bancaires gardent leurs cases au *Retour* (AC-6) : ces
+  `snapshot` sont posés par la 56-3 et la 56-4 ; l'écrire maintenant serait faux. Le commentaire du module le dit, avec
+  les stories.
+- Les captures sont dans `s56-dev2/captures/` (consigne de l'orchestrateur), préfixe `56-2-`, non dans `s56-2/`.
+- Le cas Vitest « `popstate` redirigé hors de `(app)` » simule le démontage du layout (`destroy`), le module ne voyant
+  pas la redirection elle-même.
 
 ### Issues à ouvrir
 
-Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-2 ».
+- LOW, outillage des gates de l'epic (hors dépôt) : `front.sh` et `e2e.sh` construisent tous deux `frontend/build` dans le
+  même worktree ; lancés en parallèle, le premier réécrit ce que sert le second et fait tomber les tests qui tournent à ce
+  moment (sept faux échecs ici). À ne pas lancer ensemble, ou à séparer les sorties. Pas une issue du produit : à
+  transmettre à l'orchestrateur, Epic 56, story 56-2.
 
 ### File List
+
+- `frontend/src/lib/shared/navigation/return-scroll.svelte.ts` (neuf)
+- `frontend/src/lib/shared/navigation/return-scroll.svelte.test.ts` (neuf)
+- `frontend/src/routes/(app)/+layout.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/journal-entry-page.test.ts`
+- `frontend/src/routes/(app)/invoices/[id]/+page.svelte`
+- `frontend/src/routes/(app)/invoices/[id]/invoice-display-page.test.ts`
+- `frontend/src/routes/(app)/credit-notes/[id]/+page.svelte`
+- `frontend/src/routes/(app)/credit-notes/[id]/credit-note-display-page.test.ts`
+- `frontend/tests/e2e/account-links.spec.ts`
+- `frontend/tests/e2e/helpers/api-fixtures.ts`
+- `docs/manual/fr/user-manual.tex`
+- `_bmad-output/implementation-artifacts/56-2-depuis-l-ecriture-et-la-facture.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
 
 ## Change Log
 
@@ -469,3 +577,12 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-26 (soir) : note d'en-tête sur D4 récrite et D12 (garde), à relire au T0 ; sans passe de remédiation.
 - 2026-11-28 : note des décisions du mainteneur (E1 à la 56-5, D12 récrite en dialogue) ; aucun critère changé ; passe
   ciblée de validation sur le versement (`kesh-gate-logs/s56-dev2/validation-decisions/`).
+- 2026-11-28 : développement (`bmad-dev-story`) — T0 (lignes lues au Dev Agent Record), tests rouges, module de *Retour*
+  et son installation, E3, F1, F2, manuel ; statut `review`, sans revue de code.
+  - Manuel (lignes de la branche) : § *Vue d'ensemble de l'interface* (`:140`, la fiche disait `:137`) gagne le
+    paragraphe du *Retour* ; § *Cycle de vie d'une écriture* (`:700`, fiche `:618`) ; § *Validation d'une facture*
+    (`:1595`, fiche `:1514`) et la phrase de `:1601` (fiche `:1520`) corrigée : « (défaut) » sur un brouillon, sur une
+    facture émise le compte inscrit ou « — » ; § *Avoirs et notes de crédit* (`:2034`, fiche `:1952`).
+  - Adaptations des Vitest existants : aucune ; les trois fichiers de vues gagnent leurs cas, et la facture et l'avoir un
+    simulacre de `listFiscalYears` (et, pour l'avoir, de l'utilisateur connecté).
+
