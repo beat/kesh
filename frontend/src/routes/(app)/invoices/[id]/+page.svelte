@@ -128,6 +128,8 @@
 
 	/** Colonnes du tableau des lignes (six `<th>` du `<thead>`) : un commentaire les couvre toutes. */
 	const COLONNES_LIGNES = 6;
+	/** Le libellé d'une ligne sans compte (`invoiceRevenueAccountLabel`) : du texte, sans lien. */
+	const NO_REVENUE_ACCOUNT_LABEL = '—';
 
 	let invoice = $state<InvoiceResponse | null>(null);
 	let loading = $state(true);
@@ -322,26 +324,22 @@
 	 * fiduciaire qui reprend un dossier.
 	 *
 	 * Règle déléguée à `account-label` — l'écran d'AVOIR utilise la fonction
-	 * jumelle, dont la seule différence est le traitement de `null`.
+	 * jumelle, dont la seule différence est le traitement de `null`. Rend le
+	 * libellé et le compte qu'il nomme, vers lequel pointe le lien (56-2).
 	 */
-	function revenueAccountCell(revenueAccountId: number | null): string {
-		return invoiceRevenueAccountLabel(
+	function revenueAccountCell(revenueAccountId: number | null): { id: number | null; label: string } {
+		const defaultId = invoiceSettings?.defaultRevenueAccountId ?? null;
+		const label = invoiceRevenueAccountLabel(
 			accounts,
 			revenueAccountId,
-			invoiceSettings?.defaultRevenueAccountId ?? null,
+			defaultId,
 			invoice?.status === 'draft'
 		);
-	}
-
-	/**
-	 * Story 56-2 (F1, AC-2) — le compte affiché dans la cellule : celui de la ligne, ou, sur un brouillon
-	 * dont la ligne est à `null`, le compte par défaut de la société (le libellé dit « (défaut) ») ; `null`
-	 * quand la cellule montre « — » (le texte reste du texte).
-	 */
-	function revenueAccountCellId(revenueAccountId: number | null): number | null {
-		if (revenueAccountId !== null) return revenueAccountId;
-		if (invoice?.status !== 'draft') return null;
-		return invoiceSettings?.defaultRevenueAccountId ?? null;
+		// Story 56-2 (F1, AC-2 ; revue P1, R4) — le compte du lien se déduit du libellé, seule source de la
+		// règle : une ligne à `null` nomme le défaut de la société, sauf quand le libellé est « — » (hors
+		// brouillon, ou défaut absent), qui reste du texte.
+		const id = revenueAccountId ?? (label === NO_REVENUE_ACCOUNT_LABEL ? null : defaultId);
+		return { id, label };
 	}
 
 	let projects = $state<ProjectResponse[]>([]);
@@ -1411,6 +1409,7 @@
 							>
 						</tr>
 					{:else}
+					{@const cell = revenueAccountCell(l.revenueAccountId)}
 					<tr class="border-b border-border">
 						<td class="py-2 pr-2">{l.description}</td>
 						<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
@@ -1421,8 +1420,8 @@
 							<!-- Story 56-2 (F1, AC-2) — hors brouillon, l'écriture de la facture est surlignée ;
 							     « — » reste du texte (aucun compte). -->
 							<AccountLink
-								accountId={revenueAccountCellId(l.revenueAccountId)}
-								label={revenueAccountCell(l.revenueAccountId)}
+								accountId={cell.id}
+								label={cell.label}
 								entryId={invoice.status === 'draft' ? null : invoice.journalEntryId}
 								at={{ date: invoice.date }}
 								testId="invoice-line-revenue-account-link-{index}"

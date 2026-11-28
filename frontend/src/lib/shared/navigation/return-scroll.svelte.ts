@@ -23,6 +23,9 @@
  * - **Appliquer** : dans l'état *attente*, la position est appliquée dès que la page est assez haute
  *   (`scrollHeight - clientHeight >= y - 1`), surveillée par un `ResizeObserver` ; un geste de
  *   l'utilisateur l'abandonne ; au bout de trois secondes, elle est appliquée, bornée par le navigateur.
+ *   Pendant les 300 premières millisecondes, seuls les choix (clic du bouton principal, Entrée, Espace)
+ *   arrêtent l'attente : la molette et le toucher peuvent n'être que l'inertie du geste de *Retour*, et une
+ *   touche répétée, une touche encore enfoncée.
  * - **La page qui se positionne elle-même l'emporte** : un élément `[data-scroll-target]` (ligne surlignée
  *   du Grand livre, 56-1) fait abandonner l'attente sans rien appliquer.
  *
@@ -31,11 +34,12 @@
  * Il rend l'adresse, avec les filtres qui y sont tenus, et la position de défilement. Il ne rend pas un
  * dialogue ouvert au moment du clic, ni un filtre tenu dans un `$state`, sauf les pages qui posent leur
  * `snapshot` : le plan comptable (56-4) et les comptes bancaires (56-3). Une page dont le contenu se
- * vide pendant un chargement lancé par *Retour* sur la même route peut perdre la position : elle est bornée si la hauteur passe sous `y` pendant l'attente, et de même
- * après le délai ou après un geste. La position est bornée si la page a changé de hauteur. Une ligne
- * surlignée du Grand livre prime sur la position mémorisée. Au rechargement, la position est perdue : le
- * module n'agit qu'au *Retour* et au *Suivant*, jamais à un lien ni au démarrage. Deux visites de la même
- * adresse dans l'historique partagent une position, la dernière mémorisée.
+ * vide pendant un chargement lancé par *Retour* sur la même route peut perdre la position : pendant
+ * l'attente, la position attend que la page regrandisse ; après le délai ou un geste, le module n'agit
+ * plus, et la page qui se vide ensuite la perd. La position est bornée si la page a changé de hauteur.
+ * Une ligne surlignée du Grand livre prime sur la position mémorisée. Au rechargement, la position est
+ * perdue : le module n'agit qu'au *Retour* et au *Suivant*, jamais à un lien ni au démarrage. Deux visites
+ * de la même adresse dans l'historique partagent une position, la dernière mémorisée.
  */
 
 import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -48,7 +52,10 @@ export const RETURN_SCROLL_STORAGE_KEY = 'kesh-return-scroll';
 export const RETURN_SCROLL_MAX_ENTRIES = 50;
 /** Le délai au bout duquel la position est appliquée quoi qu'il arrive. */
 export const RETURN_SCROLL_TIMEOUT_MS = 3000;
-/** Les gestes des premières millisecondes de l'attente sont ignorés (inertie, touche encore enfoncée). */
+/**
+ * Les gestes des premières millisecondes de l'attente sont ignorés (inertie, touche encore enfoncée), sauf
+ * un choix : un tri, une page ou un onglet choisis doivent arrêter l'attente avant leur `goto`.
+ */
 export const RETURN_SCROLL_GESTURE_GRACE_MS = 300;
 
 /** La part de l'objet `Navigation` de SvelteKit que le module lit. */
@@ -117,6 +124,19 @@ function isNavigationKey(e: KeyboardEvent): boolean {
 	return (e.altKey || e.metaKey) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
 }
 
+/**
+ * Un choix de l'utilisateur (revue P1, R5) : clic du bouton principal, Entrée ou Espace non répétés. Il
+ * arrête l'attente même pendant la grâce, l'inertie ne le produisant pas.
+ */
+function isChoice(e: Event): boolean {
+	if (e.type === 'pointerdown') return (e as PointerEvent).button === 0;
+	if (e.type === 'keydown') {
+		const k = e as KeyboardEvent;
+		return !k.repeat && (k.key === 'Enter' || k.key === ' ');
+	}
+	return false;
+}
+
 type State =
 	| { kind: 'idle' }
 	| { kind: 'announced'; u: string }
@@ -159,7 +179,7 @@ export function createReturnScroll(): ReturnScroll {
 		const opts: AddEventListenerOptions = { capture: true, passive: true };
 
 		const onGesture = (e: Event): void => {
-			if (Date.now() - start < RETURN_SCROLL_GESTURE_GRACE_MS) return;
+			if (Date.now() - start < RETURN_SCROLL_GESTURE_GRACE_MS && !isChoice(e)) return;
 			if (e.type === 'keydown' && isNavigationKey(e as KeyboardEvent)) return;
 			if (e.type === 'pointerdown') {
 				const b = (e as PointerEvent).button;
