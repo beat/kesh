@@ -416,3 +416,6 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   modules et les tests), X-2 (verrou : champs visibles seuls), X-4 (référence de chaque hôte).
 - 2026-11-28 : remédiation de la passe ciblée P4 (Sonnet) 0/0/1/3 : V-1 (`unlockThrough` dans la garde du verrou), V-2
   (Q18 dite ouverte), V-4 (fichier de test nommé).
+- 2026-11-28 : passe ciblée P5 (Opus) 0/0/0/3, validation du versement terminée ; au **T0** : deux cas Vitest pour le verrou,
+  mutation « `unlockThrough` retiré de la garde » nommée (P5 V-2) ; la pose réussie lève la garde de `lockThrough` seul,
+  le panneau de déverrouillage gardant la sienne (P5 V-3).

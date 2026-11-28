@@ -456,3 +456,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-28 : remédiation de la passe ciblée P3 (Opus) 0/0/1/5 : X-3 (période de Q1 tenue dans un `$state`), X-5 (tests
   nommés), X-6 (un seul paragraphe « Six modules ») ; `sitesTotal` bouge (site d'appel neuf).
 - 2026-11-28 : remédiation de la passe ciblée P4 (Sonnet) 0/0/1/3 : V-3 (période de Q1 vidée au changement d'exercice).
+- 2026-11-28 : passe ciblée P5 (Opus) 0/0/0/3, validation du versement terminée ; au **T0** : citer `reports/+page.svelte:459-462`
+  et `:733` à `ec93c63a2` (P5 V-1).

@@ -771,6 +771,10 @@ l'historique git de ce fichier (`194da76e2`).
     fichiers communs), W-3 (sept hôtes de garde de `/settings`), W-4 à W-6.
   - **P3 ciblée** (Opus) 0/0/1/5, remédiée : X-1 (fichiers des gardes nommés), X-2 à X-6 (X-2 et X-6 achevés en P4).
   - **P4 ciblée** (Sonnet) 0/0/1/3, remédiée : V-1 (`unlockThrough` dans la garde du verrou), V-2 à V-4.
+  - **P5 ciblée** (Opus) 0/0/0/3 — **validation du versement terminée**. Tendance : P1 Opus 0/1/3/8 → P2 Sonnet 0/0/3/3 →
+    P3 Opus 0/0/1/5 → P4 Sonnet 0/0/1/3 → P5 Opus 0/0/0/3. Les trois LOW vont au **T0** des fiches : 56-5 (lignes de
+    `fiscalYearChanged` `:459-462` et `:733` à `ec93c63a2`), 56-4 (deux cas Vitest pour le verrou, mutation « `unlockThrough`
+    retiré » ; la pose lève la garde de ce seul champ).
 
 ## Annexe — l'inventaire complet
 
