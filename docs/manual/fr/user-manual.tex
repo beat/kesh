@@ -165,7 +165,8 @@ brouillon, qui n'a pas encore d'écriture). Le bouton
 \emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti, avec les \textbf{filtres tenus dans son
 adresse} (liste des écritures, des factures, Rapports\ldots) et à la \textbf{même hauteur} de défilement~;
 \emph{Suivant} fait de même dans l'autre sens. Ce que \emph{Retour} ne rend pas~: un dialogue ouvert au moment
-du clic, ni un filtre qui n'est pas dans l'adresse. La hauteur est bornée si la page a changé de longueur entre-temps, et une page qui se
+du clic, ni un filtre qui n'est pas dans l'adresse, sauf les bascules des comptes bancaires
+(\S\ref{sec:comptes-bancaires}). La hauteur est bornée si la page a changé de longueur entre-temps, et une page qui se
 vide le temps de recharger ses données peut ne pas la retrouver. Un geste de votre part (molette, touche,
 clic) pendant le rechargement l'emporte~: la page reste où vous l'avez mise. Au grand livre, la ligne
 surlignée prime sur la hauteur mémorisée. Après un \textbf{rechargement} de la page, la hauteur est perdue.
@@ -3045,6 +3046,8 @@ Les comptes bancaires de la société se gèrent dans \emph{Administration} → 
     \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
 \end{itemize}
 
+Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même archivé (il s'affiche alors par son numéro interne, «~\#12~»)~; «~Non configuré~» n'est pas un lien. \emph{Retour} ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, \emph{Retour}) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
+
 \subsection{La description d'un compte}
 
 Avec une description, Kesh nomme le compte « UBS --- Personnel » partout où il le montre : dans \textbf{les listes de comptes} (cette page, la tuile des comptes de l'accueil, \emph{Paramètres}) et dans \textbf{les sélecteurs} --- import bancaire, réconciliation, règlement d'une facture, règlement d'une facture fournisseur, lot de paiement ---, où l'IBAN reste affiché à la suite ; pour une carte de crédit, ce sont ses quatre derniers chiffres, « Visa --- Personnel (\textbullet\textbullet\textbullet\textbullet~2041) » (\S\ref{sec:carte-credit}). Un compte \textbf{sans description} s'affiche exactement comme avant. Deux comptes peuvent porter la même description : l'IBAN les distingue, ou, pour deux cartes, leurs quatre derniers chiffres.
@@ -4068,7 +4071,7 @@ Exemple : le loyer est prélevé chaque mois par la régie. Une règle «~Loyer~
 
 \subsubsection{Application des règles}
 
-Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Depuis la version~0.14.0, l'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). \emph{Écriture manuelle} ne convient que si la transaction ne règle \textbf{aucune} facture saisie et n'est comptabilisée par \textbf{aucune} écriture~: sinon la charge ou le produit serait compté deux fois --- rattachez-la plutôt à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations.
+Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Depuis la version~0.14.0, l'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). \emph{Écriture manuelle} ne convient que si la transaction ne règle \textbf{aucune} facture saisie et n'est comptabilisée par \textbf{aucune} écriture~: sinon la charge ou le produit serait compté deux fois --- rattachez-la plutôt à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations. Dans la réconciliation, le compte de contrepartie d'une proposition par règle ouvre le \textbf{grand livre} de ce compte sur l'exercice de la transaction --- celui de sa date de valeur, à défaut de sa date de comptabilisation, la date que prendra l'écriture~; \emph{Retour} ramène à la réconciliation. Dans la liste des règles, le compte de contrepartie de chaque règle ouvre de même son grand livre, sur l'exercice en cours.
 
 \subsubsection{Désactiver, archiver, réactiver}
 
@@ -4115,6 +4118,9 @@ Avant de confirmer, Kesh dit ce qui va se passer. À la confirmation~:
 (\S\ref{sec:reglement-groupe}) s'annule \textbf{en entier} --- jamais une facture seule. La
 confirmation liste ses factures, qui redeviendront toutes à régler (ou, pour des factures
 fournisseur, validées, à payer), et nomme l'écart et son compte, contre-passés avec l'écriture.
+Le compte de l'écart ouvre le \textbf{grand livre} de ce compte sur l'exercice de l'écriture du
+règlement (datée de la date de valeur), cette écriture surlignée~; \emph{Retour} ramène à la page,
+le dialogue fermé.
 Quand l'annulation est refusée à cause d'\textbf{une} de ses factures --- créditée, soldée, ou
 lettrage figé ---, Kesh nomme cette facture («~Une des factures de ce rapprochement, \ldots~»).
 
@@ -4285,7 +4291,9 @@ contre-passation, reviennent ouvertes \textbf{sans pièce} --- le règlement n'e
 Un groupe s'ouvre par son \textbf{code}, de partout où il s'affiche~: le message qui suit un
 lettrage, le motif «~lettrée après cette date~» de la liste, la colonne \textbf{Lettrage} de la
 fiche d'une écriture et du Grand livre (\S\ref{sec:grand-livre}), et le motif d'une écriture
-que son lettrage empêche de modifier. La vue du groupe dit son compte, son origine et ses
+que son lettrage empêche de modifier. La vue du groupe dit son compte --- un lien qui ouvre le
+\textbf{grand livre} du compte sur l'exercice de la dernière écriture du groupe, cette écriture
+surlignée~; \emph{Retour} ramène aux postes ouverts, le groupe ouvert ---, son origine et ses
 lignes, avec leur pièce~; ouvert hors de la liste de son compte (depuis un lien), il offre le bouton \emph{Afficher les
 postes ouverts de ce compte}, qui ramène à la liste.
 
