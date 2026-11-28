@@ -1,6 +1,6 @@
 # Story 56-2 : depuis une écriture, une facture ou un avoir, le compte ouvre le grand livre, ligne surlignée, et *Retour* rend la page
 
-Status: review
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5 et D8. Sites de l'inventaire :
 **E3**, **F1** et **F2**. Issue : #À-VENIR (a, `enhancement`, P4). Release : celle de l'epic. **Frontend seulement, aucune
@@ -199,7 +199,7 @@ Relevé à `origin/main` `fbfa64a27`.
      - Les touches de navigation sont ignorées : `Alt` ou `Meta` avec une flèche, `BrowserBack`, ainsi que les boutons
        *Précédent* et *Suivant* d'une souris (`pointerdown` des boutons 3 et 4).
      - Les événements des 300 premières millisecondes sont ignorés. *(Annoté le 2026-11-28, revue de code P1, R5 :
-       sauf un choix — `pointerdown` du bouton 0, `keydown` Entrée ou Espace non répété —, sans quoi la phrase
+       sauf un choix — `pointerdown` du bouton 0 hors toucher (revue P2, R2-1), `keydown` Entrée ou Espace non répété —, sans quoi la phrase
        suivante était fausse pendant la grâce.)*
      - Un `wheel` horizontal est ignoré (`|deltaX| > |deltaY|`, balayage arrière d'un pavé).
      - Un tri, une page ou un onglet choisis par l'utilisateur passent par un geste : l'attente s'arrête avant leur
@@ -680,3 +680,17 @@ facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou
       faussé la suite complète de la remédiation. À poser sous un verrou, ou à faire échouer le second.
     - `bank-import.spec.ts:130` rouge au rejeu seul (ci-dessus), à confirmer : lecture de `rowsBefore` avant le
       chargement de la liste ? P3 (test défaillant), à trier.
+- 2026-11-28 : **revue de code P2 ciblée** (Sonnet, chasseur de régressions, prompt `…-revue-prompt-p2.md`) **0/0/0/2**,
+  deux LOW de production corrigés en un lot : R2-1, un `pointerdown` tactile (`button === 0`) arrêtait l'attente pendant
+  la grâce alors que le `touchstart` du même toucher y est ignoré — `isChoice` exclut `pointerType === 'touch'`
+  (`35de61c60` rouge d'abord, `$GATE_LOGS/s56-dev2/56-2/remed-p2/vitest-rouge.log` : 1 échec sur 48 ; `b1ec802df`) ;
+  R2-2, le tiret « — » recopié dans `invoices/[id]/+page.svelte` — `NO_ACCOUNT_LABEL` exporté d'`account-label.ts`,
+  seule source, utilisé par les deux fonctions de libellé et par la page (symptôme grepé : aucune autre comparaison à un
+  tiret littéral dans `frontend/src`). AC-5 annotée (« hors toucher »). Gates : Vitest ciblé (module, `account-label`,
+  pages facture, écriture, avoir) 229 passés (`56-2/remed-p2/vitest-vert.log`) ; E2E `account-links.spec.ts -g 56-2`
+  4 passés (`56-2/remed-p2/e2e-cible/`), build frontend compris ; `npm run check` complet au gate frontend de la 56-3.
+- 2026-11-28 : **revue de code P3 ciblée** (Haiku, prompt `…-revue-prompt-p3.md`) **0/0/0/0** : **revue de code
+  terminée**. Tendance : P1 Opus 0/0/1/9 → P2 Sonnet 0/0/0/2 → P3 Haiku 0/0/0/0. Statut `done`.
+  - Suite E2E complète au dernier commit de code (D7) : les deux suites de la story sont faussées (la première par un
+    `check` concurrent, la seconde par la collision avec `56-3/e2e-1`) ; la suite complète propre se joue à la tête de
+    l'epic, après la 56-3 (`$GATE_LOGS/s56-dev2/enquete-connexion/constat-2026-11-28.md`), et sera citée ici.
