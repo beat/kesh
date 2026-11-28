@@ -40,8 +40,10 @@ story revient à quatre modules.
 - `accounts` : `routes/(app)/accounts/+page.svelte` ;
 - `fiscal-years` : `FiscalYearChecks.svelte`, `closing-checks-labels.ts`, `RevaluationPanel.svelte` ;
 - `homepage` : `ExpensePieCard.svelte` ;
-- `settings` (feature) : `lib/features/settings/CurrencySettingsSection.svelte` (S1, garde) ;
-- `settings` (route) : `routes/(app)/settings/invoicing/+page.svelte` (S5 à S7, garde) ;
+- `settings` (feature) : `lib/features/settings/CurrencySettingsSection.svelte` (S1, garde) et
+  `SessionIdleSection.svelte` (garde de la durée de session) ;
+- `settings` (route) : `routes/(app)/settings/+page.svelte` (gardes des blocs de la société et du verrou) et
+  `routes/(app)/settings/invoicing/+page.svelte` (S5 à S7, garde) ;
 - `docs/manual/fr/user-manual.tex`.
 
 `LedgerIconLink` (56-5), `guardUnsavedChanges` (56-3) et `splitAroundPlaceholder` (56-3) sont lus par import et ne comptent
@@ -237,7 +239,8 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
      largeur utile) ; libellés, `id`, `for` et `data-testid` existants inchangés.
    - **La garde** (D12) : les deux pages de réglages sont des pages d'édition que l'icône fait quitter ; la garde couvre
      **toute la page**, non la seule section de l'icône (validation ciblée du 2026-11-28, V-2).
-     - `/settings` : **chaque section modifiable** porte sa garde, sur ses propres valeurs chargées. La section des devises
+     - `/settings` : **chaque section modifiable** porte sa garde, sur sa propre référence (la valeur lue, la base
+       d'édition d'un bloc de la société, l'état vide du verrou ; détail ci-dessous). La section des devises
        (S1) : `CurrencySettingsSection` appelle `guardUnsavedChanges({ isDirty: () => dirty })`, sur son `dirty` existant
        (`:113-119`), qui compare déjà aux valeurs chargées (`company`) ; l'enregistrement réussi met `company` à jour
        (`onSaved`), et la garde tombe. Les **sept hôtes** de garde de la page, ensemble clos relevé à `ec93c63a2` (les
@@ -249,7 +252,10 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
           édition diffère de sa base ; fermer ou enregistrer le bloc lève sa garde ;
        5. la **section des devises** (S1), ci-dessus ;
        6. le **verrou des livres** (`:1155-1184`) : ses champs commencent vides, donc « modifié » veut dire « non vide »
-          (différent de l'état chargé) ; la pose ou la levée réussie du verrou vide les champs et lève la garde ;
+          (différent de l'état chargé), **pour les seuls champs visibles** : la date du verrou (`lockThrough`) toujours, le
+          motif de déverrouillage (`unlockMotif`) seulement quand son panneau est ouvert (replier le panneau, `:1164`, ne
+          laisse pas de garde sur un champ caché). La pose réussie vide `lockThrough` (`:713`) et lève la garde ; la levée
+          réussie, de même pour `unlockMotif` (relevé au T0) ;
        7. la **durée de session** (`lib/features/settings/SessionIdleSection.svelte`, module `lib/features/settings`
           déjà compté) : sale si la valeur saisie diffère de la valeur lue ; l'enregistrement réussi la fait tomber.
 
@@ -272,6 +278,8 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
   - le Vitest de la page du plan comptable ;
   - `FiscalYearChecks.k9.test.ts`, pour le lien ;
   - le test du titre neuf de H1 et de X3 ;
+  - *(2026-11-28)* `CurrencySettingsSection.test.ts`, `SessionIdleSection.test.ts`, `settings-page.test.ts` (existant), la
+    page de facturation (fichier relevé au T0) et `RevaluationPanel.test.ts`, pour l'icône et la garde (AC-8, AC-9) ;
 - **Filets de non-régression**, déclarés tels (verts avant le correctif) :
   - le texte de `HomepageCharts.test.ts` et de `RevaluationPanel.test.ts` ;
   - l'égalité `href` / `data-href` ;
@@ -402,3 +410,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-28 : remédiation de la passe ciblée P2 (Sonnet) 0/0/3/3 : W-3 (sept hôtes de garde, ensemble clos, références
   existantes des blocs de la société, verrou à vide, session dans `lib/features/settings`, un cas par hôte) ; W-6 (limite
   de la déconnexion volontaire au manuel).
+- 2026-11-28 : remédiation de la passe ciblée P3 (Opus) 0/0/1/5 : X-1 (fichiers des gardes de `/settings` nommés dans les
+  modules et les tests), X-2 (verrou : champs visibles seuls), X-4 (référence de chaque hôte).
