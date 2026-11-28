@@ -426,6 +426,9 @@ describe("fiche facture — le compte de produit en lien (56-2, AC-2)", () => {
     listFiscalYearsMock.mockResolvedValue([FY]);
   });
 
+  /** La seule requête dont les cas ont besoin (le type générique de `render` ne s'y réduit pas). */
+  type Requetes = { getByTestId: (id: string) => HTMLElement };
+
   async function lien(over: Partial<InvoiceResponse>, index = 0) {
     getInvoiceMock.mockResolvedValue(invoice(over));
     const r = render(Page);
@@ -433,7 +436,7 @@ describe("fiche facture — le compte de produit en lien (56-2, AC-2)", () => {
     return { r, el };
   }
 
-  async function estLien(testId: string, r: ReturnType<typeof render>) {
+  async function estLien(testId: string, r: Requetes) {
     return waitFor(() => {
       const el = r.getByTestId(testId);
       expect(el.tagName).toBe("A");

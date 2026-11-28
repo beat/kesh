@@ -185,7 +185,7 @@ describe('fiche d’un avoir — le compte de produit en lien (56-2, AC-3)', () 
 		);
 		return render(Page);
 	}
-	async function estLien(r: ReturnType<typeof render>) {
+	async function estLien(r: { getByTestId: (id: string) => HTMLElement }) {
 		return waitFor(() => {
 			const el = r.getByTestId('credit-note-line-revenue-account-link-0');
 			expect(el.tagName).toBe('A');
