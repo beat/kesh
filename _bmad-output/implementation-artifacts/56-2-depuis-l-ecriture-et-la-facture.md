@@ -198,7 +198,9 @@ Relevé à `origin/main` `fbfa64a27`.
      *attente*.
      - Les touches de navigation sont ignorées : `Alt` ou `Meta` avec une flèche, `BrowserBack`, ainsi que les boutons
        *Précédent* et *Suivant* d'une souris (`pointerdown` des boutons 3 et 4).
-     - Les événements des 300 premières millisecondes sont ignorés.
+     - Les événements des 300 premières millisecondes sont ignorés. *(Annoté le 2026-11-28, revue de code P1, R5 :
+       sauf un choix — `pointerdown` du bouton 0, `keydown` Entrée ou Espace non répété —, sans quoi la phrase
+       suivante était fausse pendant la grâce.)*
      - Un `wheel` horizontal est ignoré (`|deltaX| > |deltaY|`, balayage arrière d'un pavé).
      - Un tri, une page ou un onglet choisis par l'utilisateur passent par un geste : l'attente s'arrête avant leur
        `goto`.
@@ -412,7 +414,7 @@ F1 et F2 passent par `AccountLink` (56-1), libellés et fonctions de libellé in
 facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou le défaut sur un brouillon, sinon `null`,
 « — » restant du texte).
 
-**Tests** (de `ea3c3fb78^` à la fin de la story, fichiers de la 56-2 seulement) :
+**Tests** (de `81879afb7^` à `e642e2ef8`, fichiers de la 56-2 seulement ; périmètre corrigé à la revue P1, R10 — il disait « de `ea3c3fb78^` », un commit de la 56-1 postérieur aux commits de code de la 56-2) :
 - `return-scroll.svelte.test.ts`, neuf : 40 cas (`vitest-vert-2.log`).
 - Vues : 4 cas pour l'écriture, 9 pour la facture (AC-2 et AC-4), 5 pour l'avoir — tous rouges sans le correctif :
   `56-2/vitest-rouge-avant.log`, 18 échecs (4 + 9 + 5) et le fichier du module introuvable.
@@ -438,10 +440,26 @@ facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou
   - sept échecs de la KF-029 (#97), tous attendus : `mode-expert.spec.ts:26`, `:41`, `onboarding-path-b.spec.ts:65`,
     `:92`, `onboarding.spec.ts:57`, `:77`, `:150` ;
   - sept échecs des sept premiers tests de la suite (`account-links.spec.ts`, cinq ; `accounts-groups.spec.ts:86`,
-    `:186`), tous à l'attente de `#username` dans la page de connexion : le `npm run build` du gate frontend, lancé en
-    parallèle, réécrivait `frontend/build` que le serveur de l'E2E servait (gate frontend fini à 15 h 34, E2E parti à 15 h
-    28). Faute d'environnement, non de code : les deux specs **rejouées seules**, sans autre construction en cours,
-    passent (`56-2/e2e-cible-2/` : 7 passés ; `56-2/e2e-cible-3/`, après le déplacement des captures : 5 passés).
+    `:186`), tous à l'attente de `#username` dans la page de connexion. **Récrit à la revue P1 (R1)** : la cause
+    d'abord écrite ici (« le `npm run build` du gate frontend réécrivait `frontend/build` ») n'est pas celle que
+    montrent les journaux. Ce qu'ils établissent :
+    - `front.sh` (`56-2/front-1/`) et `e2e.sh` sont partis à la **même seconde**, 15:26:54 (naissance de
+      `front-check.log` et de `e2e-front-build.log`) : le `npm run check` du gate frontend (`svelte-kit sync &&
+      svelte-check`, fini à 15:27:36) a tourné pendant le `vite build` de l'E2E (fini à 15:28:02) ;
+    - le backend de l'E2E démarre à 15:28:08 et Playwright à 15:28:09 ; le test 1 (3,0 min) puis les tests 2 à 7
+      (30,1 s chacun) occupent la plage de 15:28:10 à 15:34:30 environ ;
+    - le `vite build` du gate frontend ne commence qu'après Vitest, à 15:33:11, et finit à 15:34:14 : les tests 1 à 5
+      ont échoué **avant** lui, seuls les tests 6 et 7 pendant ;
+    - `e2e-backend.log` ne reçoit **aucune requête d'API** de 15:28:08 à 15:34:39 (hors la sauvegarde automatique de
+      15:33:08) : l'application servie ne faisait aucun appel, donc ne s'exécutait pas, dès le départ ; la première
+      requête arrive 25 s après la fin du build du gate frontend, et la suite passe ensuite.
+    Il s'ensuit que les 554 tests suivants ont été servis par le build du gate frontend, non par celui de l'E2E (même
+    code de production, `d131534ea`). **Hypothèse, non établie** (les traces de Playwright n'ont pas été ouvertes) : le
+    `svelte-kit sync` concurrent a réécrit `.svelte-kit/` pendant le `vite build` de l'E2E, qui a produit une sortie
+    inutilisable. Faute d'environnement, non de code : tous les échecs attendent `#username` sans qu'aucune requête
+    n'atteigne le serveur, et les deux specs **rejouées seules**, sans autre construction en cours, passent
+    (`56-2/e2e-cible-2/` : 7 passés ; `56-2/e2e-cible-3/`, après le déplacement des captures : 5 passés). La suite
+    complète a été rejouée à la remédiation P1 (Change Log).
   - Les specs de navigation de l'Epic 55 et des trois pages passent sans modification dans la suite complète :
     `reports-navigation` (14), `reports-entry-documents` (5), `homepage-charts` (11), `journal-entries` (25),
     `invoice-revenue-account` (3), `credit-notes` (2), `fx-entries` (9).
@@ -462,10 +480,14 @@ facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou
 
 ### Issues à ouvrir
 
-- LOW, outillage des gates de l'epic (hors dépôt) : `front.sh` et `e2e.sh` construisent tous deux `frontend/build` dans le
-  même worktree ; lancés en parallèle, le premier réécrit ce que sert le second et fait tomber les tests qui tournent à ce
-  moment (sept faux échecs ici). À ne pas lancer ensemble, ou à séparer les sorties. Pas une issue du produit : à
-  transmettre à l'orchestrateur, Epic 56, story 56-2.
+- LOW, outillage des gates de l'epic (hors dépôt ; récrit à la revue P1, R1) : lancés à la même seconde, `front.sh`
+  et `e2e.sh` ont fait tomber les sept premiers tests de la suite complète (paragraphe des gates ci-dessus, faits et
+  hypothèse). L'outillage a changé depuis (16:31) : les deux `npm run build` passent sous un verrou commun et
+  l'E2E sert une copie à part du build. **Reste ouvert** : le `npm run check` de
+  `front.sh` (`svelte-kit sync`, qui réécrit `.svelte-kit/`) n'est pas sous ce verrou, alors que c'est lui qui
+  tournait pendant le build de l'E2E ; si l'hypothèse est juste, le cas se reproduirait. À mettre sous le même
+  verrou, ou à ne pas lancer les deux ensemble. Pas une issue du produit : à transmettre à l'orchestrateur, Epic 56,
+  story 56-2.
 
 ### File List
 
@@ -586,3 +608,36 @@ facture gagne `revenueAccountCellId` (le compte affiché : celui de la ligne, ou
   - Adaptations des Vitest existants : aucune ; les trois fichiers de vues gagnent leurs cas, et la facture et l'avoir un
     simulacre de `listFiscalYears` (et, pour l'avoir, de l'utilisateur connecté).
 
+- 2026-11-28 : **revue de code P1** (Opus, trois lentilles) 0/0/1/9, remédiée en un lot (`f7f658f8c` tests,
+  `ae241d451` code, `be66f0231` manuel). Prémisse de chaque finding lue au code ou aux journaux avant correction.
+  - R1 (MEDIUM, record) : paragraphe des gates et *Issues à ouvrir* récrits d'après les horodatages de
+    `56-2/e2e-complet-1/` et `56-2/front-1/` (départ simultané à 15:26:54, `check` du gate frontend pendant le build de
+    l'E2E, tests 1 à 5 tombés avant le build du gate frontend, aucune requête d'API avant 15:34:39). La cause est
+    écrite comme hypothèse (`svelte-kit sync` concurrent), non établie. Reste ouvert, à l'issue : le `check` de
+    `front.sh` n'est pas sous le verrou de build posé depuis.
+  - R2 (LOW, D7) : la suite E2E complète est rejouée au dernier commit de code de cette remédiation (ci-dessous).
+  - R3 (LOW, tests) : les trois cas « exercices en échec » attendent l'appel de `listFiscalYears`, la consommation de
+    son rejet et un tour de minuterie avant de contrôler le `SPAN`.
+  - R4 (LOW, DRY, production) : `revenueAccountCellId` retiré ; `revenueAccountCell` rend `{ id, label }`, le compte du
+    lien se déduisant du libellé de `invoiceRevenueAccountLabel` (seule source de la règle) : une ligne à `null` vise le
+    défaut de la société, sauf quand le libellé est « — ». Un seul appel par ligne (`{@const}`). Reste dans la page :
+    `account-label.ts` n'est pas touché, le compte des modules (D10) ne change pas. Même symptôme cherché ailleurs :
+    l'avoir et l'écriture passent le compte de la ligne tel quel, sans règle dupliquée.
+  - R5 (LOW, production) : pendant la grâce de 300 ms, un choix — `pointerdown` du bouton 0, `keydown` Entrée ou
+    Espace non répété — arrête l'attente (`isChoice`) ; `wheel`, `touchstart`, une touche répétée et les autres
+    boutons restent ignorés. Rouge d'abord : `56-2/remed-p1/vitest-rouge-r5.log`, 3 échecs (clic, Entrée, Espace),
+    puis vert. Cas neufs : les trois choix suivis d'un `goto` du même chemin (aucun `scrollTo`), `touchstart` de la
+    grâce ignoré, Entrée répétée, `PageDown` et bouton 2 de la grâce ignorés. AC-5 annotée (phrase des 300 ms),
+    commentaire du module complété.
+  - R6 (LOW, commentaire) : la limite « page qui se vide » reformulée (pendant l'attente, la position attend ; après
+    le délai ou un geste, le module n'agit plus et la page qui se vide la perd), lignes recoupées.
+  - R7 (LOW, manuel, `.tex` seul) : « hors brouillon » à l'aperçu du *Retour* (`:162`) ; au § *Validation d'une
+    facture*, un brouillon daté hors de tout exercice garde ses comptes en texte, et un tiret reste sans lien.
+  - R8 (LOW, E2E) : `toHaveURL((u) => u.pathname + u.search === href)` au lieu d'une expression régulière non
+    échappée. Même symptôme cherché (`new RegExp(\`${`) : les autres sites d'`account-links.spec.ts` interpolent des
+    identifiants numériques ou une date ; `journal-entries.spec.ts:769` (hors story) interpole un préfixe constant.
+  - R9 (LOW, tests) : cas « `goto` du même chemin redirigé ailleurs » ; mutation « `toIdle` omis dans `after` en
+    attente » tuée (`56-2/remed-p1/mutation-r9.log`, 1 échec), module rétabli.
+  - R10 (LOW, record) : périmètre des tests corrigé en `81879afb7^..e642e2ef8`.
+  - Vitest ciblé (cinq fichiers : module, trois vues, `account-label.test.ts`) : 125 passés
+    (`56-2/remed-p1/vitest-vert.log`).
