@@ -203,7 +203,8 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
      le lien — *Rester sur la page* ou *Quitter sans enregistrer* (D12, récrite le 2026-11-28).
    - § *Réglages* (comptes de change, relevé au T0) et § des comptes de TVA désignés de la facturation (relevé au T0) :
      une phrase sur l'icône « Grand livre » à côté du sélecteur, et sur la confirmation demandée si des réglages modifiés
-     ne sont pas enregistrés ; et la limite de D12 (Q18) : la déconnexion volontaire n'est pas retenue.
+     ne sont pas enregistrés ; et la limite de D12 (Q18, **défaut proposé, la question restant ouverte** ; la phrase suit
+     la réponse du mainteneur) : la déconnexion volontaire n'est pas retenue.
    - § *Revenus, dépenses et principaux postes* (vers `:276`) : rien, la phrase restant vraie.
 
    Le PDF aplati est contrôlé, par `pdftotext` puis `grep -F`, et la phrase est citée. `.tex` seul.
@@ -252,10 +253,11 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
           édition diffère de sa base ; fermer ou enregistrer le bloc lève sa garde ;
        5. la **section des devises** (S1), ci-dessus ;
        6. le **verrou des livres** (`:1155-1184`) : ses champs commencent vides, donc « modifié » veut dire « non vide »
-          (différent de l'état chargé), **pour les seuls champs visibles** : la date du verrou (`lockThrough`) toujours, le
-          motif de déverrouillage (`unlockMotif`) seulement quand son panneau est ouvert (replier le panneau, `:1164`, ne
+          (différent de l'état chargé), **pour les seuls champs visibles** : la date du verrou (`lockThrough`) toujours, la
+          date et le motif de déverrouillage (`unlockThrough`, `unlockMotif`) seulement quand leur panneau est ouvert (replier le panneau, `:1164`, ne
           laisse pas de garde sur un champ caché). La pose réussie vide `lockThrough` (`:713`) et lève la garde ; la levée
-          réussie, de même pour `unlockMotif` (relevé au T0) ;
+          réussie vide `unlockThrough` et `unlockMotif` (`submitUnlock`, `:736-738`) et la lève de même ; une date de
+          déverrouillage saisie seule suffit à garder (cas Vitest) ;
        7. la **durée de session** (`lib/features/settings/SessionIdleSection.svelte`, module `lib/features/settings`
           déjà compté) : sale si la valeur saisie diffère de la valeur lue ; l'enregistrement réussi la fait tomber.
 
@@ -279,7 +281,7 @@ Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan 
   - `FiscalYearChecks.k9.test.ts`, pour le lien ;
   - le test du titre neuf de H1 et de X3 ;
   - *(2026-11-28)* `CurrencySettingsSection.test.ts`, `SessionIdleSection.test.ts`, `settings-page.test.ts` (existant), la
-    page de facturation (fichier relevé au T0) et `RevaluationPanel.test.ts`, pour l'icône et la garde (AC-8, AC-9) ;
+    page de facturation (`routes/(app)/settings/invoicing/settings-invoicing-page.test.ts`) et `RevaluationPanel.test.ts`, pour l'icône et la garde (AC-8, AC-9) ;
 - **Filets de non-régression**, déclarés tels (verts avant le correctif) :
   - le texte de `HomepageCharts.test.ts` et de `RevaluationPanel.test.ts` ;
   - l'égalité `href` / `data-href` ;
@@ -412,3 +414,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   de la déconnexion volontaire au manuel).
 - 2026-11-28 : remédiation de la passe ciblée P3 (Opus) 0/0/1/5 : X-1 (fichiers des gardes de `/settings` nommés dans les
   modules et les tests), X-2 (verrou : champs visibles seuls), X-4 (référence de chaque hôte).
+- 2026-11-28 : remédiation de la passe ciblée P4 (Sonnet) 0/0/1/3 : V-1 (`unlockThrough` dans la garde du verrou), V-2
+  (Q18 dite ouverte), V-4 (fichier de test nommé).

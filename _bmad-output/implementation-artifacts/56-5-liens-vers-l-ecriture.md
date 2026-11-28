@@ -273,7 +273,9 @@ Relevé à `origin/main` `fbfa64a27`.
      fiche**, non une décision du mainteneur, dit au Change Log). La période est celle de la **requête du rapport
      affiché** (`displayedProject['project-expenses']`, `reports/+page.svelte:732` à `ec93c63a2`), non l'état vivant des
      champs de la page. `displayedProject` étant un `let` non réactif (`:273`), la page tient la période passée dans un
-     `$state`, posé à l'application de la réponse (aucun avertissement `non_reactive_update` au `check`).
+     `$state`, posé à l'application de la réponse et **vidé avec `displayedProject`** au changement d'exercice
+     (`fiscalYearChanged`, `reports/+page.svelte:472` à `ec93c63a2`) — aucun avertissement `non_reactive_update` au
+     `check`.
    - Le filtre, son libellé et son `data-testid` restent inchangés ; l'icône suit le champ sur la même ligne (D14).
    - *Constat* : Vitest de la page de la liste des écritures, d'`OpenItemsScreen` et de `ProjectExpensesView` : `href` de
      l'icône (période, compte), rien sans compte, `testId` unique pour un compte sous deux sous-projets, mode cumulé sur
@@ -453,3 +455,4 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   logique).
 - 2026-11-28 : remédiation de la passe ciblée P3 (Opus) 0/0/1/5 : X-3 (période de Q1 tenue dans un `$state`), X-5 (tests
   nommés), X-6 (un seul paragraphe « Six modules ») ; `sitesTotal` bouge (site d'appel neuf).
+- 2026-11-28 : remédiation de la passe ciblée P4 (Sonnet) 0/0/1/3 : V-3 (période de Q1 vidée au changement d'exercice).
