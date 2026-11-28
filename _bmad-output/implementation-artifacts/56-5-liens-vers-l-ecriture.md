@@ -1,0 +1,348 @@
+# Story 56-5 : le numéro d'écriture ouvre l'écriture, sa ligne surlignée
+
+Status: ready-for-dev
+
+**Entrée dans l'epic le 2026-11-26 au soir** (décision de l'utilisateur et avis UX ; fichier d'epic, Q1 tranchée, D13).
+*Avant* : story proposée.
+
+## ⚠️ Décisions du 2026-11-26 (soir), versées au-delà de la sixième passe
+
+La fiche était validée en P7 ; les décisions y entrent sans passe de remédiation. Une passe ciblée les relit ; ses points
+au-dessus de LOW vont ici, en R-3 et suivants, à trancher au **T0**, ligne lue citée au Change Log.
+
+- **R-1 (D13)** — L'écriture s'ouvre toujours **en vue**, avec son bouton d'édition pour qui a `canWrite` (AC-7) ; le
+  surlignage d'une ligne s'estompe comme au Grand livre (AC-3 amendé).
+- **R-2 (D4 récrite)** — La pièce du Grand livre (BE2) appelle `onOpenEntry` de la 56-1 (AC-15 de la 56-1), qui remplace
+  d'abord l'URL par la ligne ouverte ; à l'arrivée sur un Grand livre surligné, le focus va au lien de la pièce (AC-8).
+- **R-3 (DC-8, MEDIUM, passe ciblée du 2026-11-26 au soir, `kesh-gate-logs/s55-56-decisions/epic-56-decisions-validation.md`)** — La prémisse de l'AC-7 est fausse : `editing` n'est
+  posé à `false` qu'à l'initialisation (`journal-entries/[id]/+page.svelte:317`) et par *Annuler* ou l'enregistrement
+  (`:360`, `:366`, `:537`) ; `loadEntry` ne le remet pas. Un lien ou un *Retour* depuis le mode édition rouvre l'autre
+  écriture en saisie. Au T0 : remettre `editing` à `false` au changement d'`id` (et décider du sort d'une saisie en cours,
+  qui rejoint l'issue h de la garde), avec un Vitest « en édition, changement d'`id` → la vue » ; le Vitest prévu ne
+  l'attrape pas.
+
+Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D5, D8 et D9. Sites de l'inventaire,
+section B :
+- vers l'écriture : **BE1**, **BE2**, **BE3** et **BE4** ;
+- surlignage d'une ligne à l'arrivée : **BE10**, **BE11** et **BE12**.
+
+Issue : #À-VENIR (b, `enhancement`, P4). Release : celle de l'epic. **Frontend seulement.**
+
+Cette story suit :
+- la 56-2, pour le *Retour* ;
+- la **56-3**, parce que `LetteringGroupPanel.svelte` est touché par les deux ;
+- la 55-2 et la 55-3b, qui touchent `JournalReportView` et `GeneralLedgerView`.
+
+## Story
+
+En tant que comptable,
+je veux que le numéro d'une écriture ouvre l'écriture, dans le journal, le grand livre, le rapport des dépenses par compte
+analytique et la liste des écritures,
+et qu'en arrivant depuis un poste ouvert la ligne concernée soit surlignée,
+afin d'aller du rapport à la pièce comme de la pièce au rapport, avec le même *Retour*.
+
+## Modules touchés (règle de splitting préventif)
+
+Cinq modules, comptés selon la règle du fichier d'epic (D10) :
+- `lib/shared/navigation` : `EntryLink.svelte`, neuf, qui reprend `highlight.ts` de la 56-1 ;
+- `routes/(app)/journal-entries` : la liste, et la vue `[id]` pour le surlignage d'une ligne ;
+- `lib/features/reports` : `JournalReportView.svelte`, `GeneralLedgerView.svelte` et `ProjectExpensesView.svelte` ;
+- `lib/features/open-items` : `OpenItemsTable.svelte`, `LetteringGroupPanel.svelte` et `ProposalsPanel.svelte` ;
+- `docs/manual/fr/user-manual.tex`.
+
+Aucune clé i18n neuve (D9). S'y ajoute `frontend/tests/e2e`.
+
+## Ce qui se lit au code
+
+Relevé à `origin/main` `fbfa64a27`.
+
+- **BE1** — `lib/features/reports/JournalReportView.svelte:60` : `<span class="font-mono">#{entry.entryNumber}</span>`,
+  avec la clé de boucle `entry.entryId` (`:57`).
+- **BE2** — `GeneralLedgerView.svelte:286` : `<td class="px-2 py-1 font-mono">{piece(s, l)}</td>` (`piece`, `:151-155`).
+  `l.entryId` et `l.lineId` sont connus (`reports.types.ts:331-332`).
+- **BE3** — `ProjectExpensesView.svelte:79` : « #n — date — libellé » des écritures dépliées. C'est un `<td>`, hors du
+  bouton de la ligne du compte (`:65-73`).
+- **BE4** — `routes/(app)/journal-entries/+page.svelte:644` : `<td class="py-2 tabular-nums">{entry.entryNumber}</td>`. Le
+  chevron (`:663-670`, `href` `:664`) est déjà un lien.
+- **BE10 à BE12** sont **déjà des liens** `href="/journal-entries/{…}"`, qui connaissent la ligne :
+  - BE10 : `OpenItemsTable.svelte:120`, `item.lineId` ;
+  - BE11 : `LetteringGroupPanel.svelte:97-98`, `l.id`, l'identifiant de ligne ;
+  - BE12 : `ProposalsPanel.svelte:30-31`, `l.lineId`.
+- **Les autres liens vers une écriture**, hors de la story, ont tous la forme `href="/journal-entries/{…}"` :
+  `supplier-invoices/[id]/+page.svelte:903,1229`, `bank-import/[id]/+page.svelte:190`, `ProviderReviewPage.svelte:547,604`,
+  `reconciliation/stripe/+page.svelte:162`, `InvoiceSettlements.svelte:83`, `RecentEntriesCard.svelte:35`,
+  `RevaluationPanel.svelte:393,456`, `journal-entries/[id]/+page.svelte:568,577`, `FiscalYearChecks.svelte:280`, et le
+  chevron de la liste, `journal-entries/+page.svelte:664`, qui reste.
+- **La vue d'une écriture.**
+  - Elle rend une ligne par `line` (`journal-entries/[id]/+page.svelte:658`, `line.id`) et ne lit que `page.params.id`
+    (`:88`).
+  - Elle recharge par un `$effect` sur `id` (`:100-102`), et après ses actions (`:361`, `:367`, `:388`, `:424`). Pendant
+    `{#if loading}` (`:518`), le tableau est démonté.
+  - SvelteKit réutilise le composant d'une écriture à l'autre.
+  - `GET /api/v1/journal-entries/{id}` est ouvert à tout rôle (`crates/kesh-api/src/lib.rs:1226-1228`).
+- **La 55-3b** ajoute une icône de justificatifs sur la ligne d'en-tête d'une écriture du Journal (« `#numéro`, date »), et
+  une colonne au grand livre.
+
+## Critères d'acceptation
+
+1. **AC-1 — `EntryLink`.**
+   - Le composant `lib/shared/navigation/EntryLink.svelte` a pour propriétés `{ entryId: number; label: string;
+     lineId?: number | null; testId?: string; linkClass?: string }`. Il ne dépend d'aucune feature : il construit une
+     chaîne d'URL.
+   - Il rend un `<a href={url}>`, une **expression**, où `url` vaut `/journal-entries/<entryId>`, suivi de `?lineId=<n>`
+     si `lineId` est un entier positif sûr (`Number.isSafeInteger(lineId) && lineId > 0`). Un `lineId` invalide (0,
+     négatif, non entier) est omis.
+   - **Sans titre** (D9). Le texte (« #12 ») est le nom accessible, à côté de la date et du libellé.
+   - `linkClass` vaut par défaut `LINK_CLASS` (`lib/shared/navigation/link-class.ts`, 55-2, D17 de l'Epic 55 ; et non
+     `highlight.ts`). BE10 à BE12 passent la leur, `text-primary
+     underline`.
+   - *Constat* : Vitest `EntryLink.test.ts` :
+     - `href` sans `lineId`, avec, avec `lineId` nul, et avec `lineId` invalide ;
+     - classe par défaut, et classe passée ;
+     - `data-testid`.
+2. **AC-2 — Les numéros deviennent des liens (BE1 à BE4).**
+   - Le numéro est rendu par `EntryLink`, avec le texte d'aujourd'hui.
+   - Pour BE2, la pièce passe `lineId = l.lineId` : depuis le grand livre, l'écriture s'ouvre sur sa ligne.
+   - Pour BE4, le chevron reste.
+   - Les classes de mise en forme d'aujourd'hui restent sur leur élément : le `<span class="font-mono">` de BE1 garde sa
+     classe et contient le lien, `tabular-nums` reste sur la cellule de BE4.
+   - Pour BE3, seul « #n » est lié, avec un soulignement : `linkClass = \`${LINK_CLASS} underline\``, la classe complète,
+     qui ne retire pas celle du lien. Il est pris dans un texte atténué,
+     et la couleur seule ne le distinguerait pas (règle `link-in-text-block`, WCAG 1.4.1). La date et le libellé restent
+     du texte. La classe est constatée par le Vitest de `ProjectExpensesView` (elle contient `LINK_CLASS` et `underline`),
+     non par un `axe`.
+   - Les `data-testid` sont `journal-entry-link-{entryId}` (BE1), `ledger-piece-link-{lineId}` (BE2),
+     `project-expenses-entry-link-{entryId}` (BE3) et `journal-entries-number-link-{entryId}` (BE4).
+   - Dans le Journal, le lien et l'icône de la 55-3b sont deux contrôles voisins : le lien d'abord, puis l'icône, chacun
+     avec son nom accessible.
+   - *Constat* :
+     - Vitest de `JournalReportView`, `GeneralLedgerView` (`href` avec `lineId`), `ProjectExpensesView` et de la page de la
+       liste des écritures (`href` d'`entry.id`, chevron conservé) ;
+     - garde : `grep -rnE 'href="/journal-entries/\{' frontend/src --include=*.svelte`. **Au T0**, on relève sa sortie sur
+       la base de la branche ; la liste de la P2 compte 17 lignes à `origin/main`, `FiscalYearChecks.svelte:280` compris,
+       et d'autres lignes s'ajoutent avec l'Epic 39 ou 53.
+       La comparaison se fait **sans numéros de ligne**, la story décalant les lignes des fichiers qu'elle touche :
+       `grep -rhoE 'href="/journal-entries/\{[^}]*\}' frontend/src --include=*.svelte | sort | uniq -c`, et le même motif
+       en `-rlE` pour la liste des fichiers. Après la story, le résultat est celui du T0, moins BE10 à BE12.
+       `EntryLink.svelte` n'y figure pas, son `href` étant une expression. Les deux sorties vont au Change Log.
+3. **AC-3 — Surlignage d'une ligne à l'arrivée (BE10 à BE12).** *(Amendé par D13 : vaut aussi pour la pièce du Grand
+   livre, BE2, qui passe `lineId` ; le surlignage **s'estompe** vers un fond pâle qui reste visible, par les mêmes
+   `HIGHLIGHT_CLASSES` que la 56-1, AC-4 — sans transition sous `prefers-reduced-motion`.)*
+   - Les trois liens passent par `EntryLink`, avec `lineId`.
+   - Sur `/journal-entries/[id]?lineId=<n>`, la ligne `line.id === n` porte `aria-current="true"`,
+     `data-testid="entry-line-highlighted"` et `HIGHLIGHT_CLASSES` (56-1).
+   - Le `lineId` de l'URL suit la règle d'`entryId`, par le même analyseur, `parsePositiveSafeInt`
+     (`lib/shared/navigation/positive-int.ts`, 56-1). Seule la première valeur compte si le paramètre est répété.
+   - Une valeur invalide, ou une ligne absente de l'écriture : rien n'est surligné, sans avis. L'écriture entière est à
+     l'écran. L'URL n'est pas réécrite.
+   - **Pas d'amenée à l'écran** (*retrait à la P6*) : la ligne est surlignée, sans centrage, sans `navigating`, sans
+     `data-scroll-target`. L'écriture tient sur un écran (C-56-5-1), et le *Retour* revient entièrement au module de la
+     56-2. Le centrage d'une longue écriture va à l'issue e), parmi les autres liens à trier.
+   - **Une `lineId` morte.** Modifier une écriture supprime et réinsère ses lignes
+     (`crates/kesh-db/src/repositories/journal_entries.rs:1925`). Un lien ancien ne surligne donc plus rien, sans avis
+     (C-56-5-1). C'est testé.
+   - *Constat* :
+     - Vitest de la page :
+       - ligne surlignée, `lineId` invalide, ligne d'une autre écriture, `lineId` morte ;
+       - un changement de `lineId` seul, qui ne rejoue pas `loadEntry`.
+     - Préparation : `journal-entry-page.test.ts:22-24` simule `$app/state` avec `page` seul, et
+       `page-state.test-helper.svelte.ts:13` n'a que `params`. Les deux gagnent `url`. Ces adaptations sont nommées au
+       Change Log ;
+     - Vitest des trois composants des postes ouverts : `href` avec `lineId`.
+4. **AC-4 — *Retour*.**
+   - Le défilement vient de la 56-2, et l'état de la page d'origine de l'URL : 55-1a pour les Rapports, et l'URL des
+     postes ouverts.
+   - *Constat* : E2E `account-links.spec.ts`, bloc `56-5`, fenêtre basse, pages défilées à la main.
+     - **Journaux**
+       - Données : douze écritures dans l'exercice du preset, créées par l'API.
+       - Parcours : rapport généré (période de l'exercice), clic sur un `#n` bas → vue de l'écriture → *Retour* → même
+         URL, rapport affiché sans *Générer*, `window.scrollY` rendu.
+     - **Postes ouverts**
+       - Données : quinze postes ouverts sur un compte lettrable, sur le modèle d'`open-items.spec.ts`, pour que la liste
+         défile à `1280 × 420`.
+       - Parcours : clic sur la référence d'un poste → écriture, ligne surlignée (`aria-current`) → *Retour* → même URL de
+         `/open-items`, `window.scrollY` rendu. La liste est défilée avant le clic (`window.scrollY > 0` constaté). Il en va de même pour
+         les Journaux.
+       - Preuve du rouge : sans le correctif, aucune ligne surlignée.
+5. **AC-5 — Rien d'autre ne bouge.** Les exports PDF et CSV, les colonnes, les textes affichés et les droits sont
+   inchangés. `axe` sans violation sur le Journal, le grand livre et la vue d'une écriture surlignée, dans
+   `account-links.spec.ts`, bloc `56-5`.
+6. **AC-6 — Manuel.** Une phrase chacun, à ces endroits :
+   - § *Journal des écritures* (`user-manual.tex:4393`) ;
+   - § *Grand livre* (`:4261`), la pièce ;
+   - § *Les deux rapports par compte analytique* (`:4554`) ;
+   - § *Recherche d'écritures* (`:924`), la liste ;
+   - § *L'écran Postes ouverts* (`:4022`).
+
+   Les lignes sont celles d'`origin/main`, à relever au T0. Le PDF aplati est contrôlé : aucune phrase ne devient fausse,
+   relevé à la P1. `.tex` seul.
+
+7. **AC-7 — Toujours la vue** (D13). Tout lien de la story mène à `/journal-entries/{id}` (avec `?lineId=` s'il y a une
+   ligne), page qui s'ouvre **en vue**, jamais en saisie : `editing` vaut `false` à chaque changement d'`id` ou de
+   `lineId` (relevé au T0 : `journal-entries/[id]/+page.svelte:317`), et le bouton d'édition reste celui d'aujourd'hui,
+   pour qui a `canWrite` (`:290-292`, `:446`). *Constat* : Vitest de la page — arrivée par `?lineId=` : la vue, le bouton
+   d'édition présent pour un rôle qui écrit, absent pour la consultation.
+8. **AC-8 — La pièce du Grand livre et le *Retour*** (D4 récrite).
+   - Le lien de la pièce (BE2, `ledger-piece-link-{lineId}`) appelle, au clic **sans modificateur**,
+     `onOpenEntry(l.entryId, href)` (propriété de `GeneralLedgerView`, posée par la 56-1, AC-15) et empêche la navigation
+     par défaut ; avec Ctrl, Maj, Méta ou le bouton du milieu, le navigateur fait ce qu'il fait d'un lien.
+   - À l'arrivée sur un Grand livre surligné (lien, rechargement, *Retour*, *Suivant*), après le centrage de la 56-1,
+     **le focus va au lien de la pièce** de la première ligne surlignée (`focus({ preventScroll: true })`), au lieu de la
+     ligne.
+   - *Constat* : Vitest de `GeneralLedgerView` (appel d'`onOpenEntry`, rien avec modificateur ; focus sur le lien) ; E2E
+     `account-links.spec.ts`, bloc `56-5` : Bilan → lien d'un compte → Grand livre → clic sur une pièce → vue de
+     l'écriture ; *Retour* → le Grand livre, **cette** ligne surlignée (`aria-current`), dans la fenêtre, le focus sur sa
+     pièce ; *Retour* → le Bilan. `history.length` n'a gagné qu'une entrée pour l'ouverture de la pièce. Rouge sans le
+     correctif (le premier *Retour* ne surligne rien).
+
+## Tests à écrire, et la preuve du rouge
+
+- **Vitest** :
+  - `EntryLink.test.ts` ;
+  - les trois vues des Rapports ;
+  - la page de la liste et la page de la vue d'une écriture ;
+  - `OpenItemsTable.test.ts`, dont l'assertion `a[href="/journal-entries/10"]` (`:37`) est adaptée au `?lineId=`
+    (adaptation nommée au Change Log) ;
+  - `panels.test.ts`, qui importe les deux panneaux (`:12-13`), à compléter, et dont l'assertion
+    `a[href="/journal-entries/51"]` (`:38`) est adaptée de même.
+- Aucune clé neuve : `sitesTotal` ne change pas, ce que la garde constate.
+- Rouges sans le correctif. Journal : `kesh-gate-logs/s56-5/vitest-rouge-avant.log`.
+
+## Recette visuelle
+
+Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
+- le Journal, avec l'icône de la 55-3b ;
+- le Grand livre ;
+- les dépenses par compte analytique ;
+- la liste des écritures ;
+- la vue d'une écriture, ligne surlignée.
+
+## Tâches
+
+- [ ] **T0** — Relever les lignes sur la branche, après la 56-3, la 55-2 et la 55-3b.
+- [ ] **T1** — Écrire les tests rouges.
+- [ ] **T2** — `EntryLink`, et les sites BE1 à BE4.
+- [ ] **T3** — `lineId` sur la vue d'une écriture, et BE10 à BE12.
+- [ ] **T4** — Manuel, E2E et captures.
+- [ ] **T5** — Gates.
+
+## Gates
+
+- **Frontend** : les quatre commandes.
+- **E2E** : `account-links.spec.ts`, `reports*.spec.ts`, `open-items.spec.ts`, `journal-entr*.spec.ts`.
+- **À la clôture** : `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'`, le manuel changeant. `kesh-i18n` n'est
+  pas touché.
+
+## Note de version
+
+*Rapports, écritures, postes ouverts* : le numéro d'une écriture ouvre l'écriture. Depuis un poste ouvert ou le grand
+livre, la ligne concernée est surlignée, et l'écriture s'ouvre toujours en lecture, avec son bouton de modification
+pour qui peut écrire. Après avoir ouvert une pièce du Grand livre, *Retour* ramène à sa ligne, surlignée. (refs #À-VENIR)
+
+## Dev Notes
+
+### Choix et écarts
+
+- **C-56-5-1 — `lineId` sans avis d'absence.** L'écriture tient sur un écran, et une ligne absente ne cache rien.
+- **C-56-5-2 — `EntryLink` sous `lib/shared/navigation`.** Il ne construit qu'une chaîne et ne dépend d'aucune feature :
+  les Rapports, les postes ouverts et la liste l'importent sans dépendance croisée. C'est aussi ce qui tient la story à
+  cinq modules (D10).
+
+### References
+
+- `epic-56-liens-de-compte.md`, Q1.
+- Inventaire, section B.1.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Completion Notes List
+
+### Issues à ouvrir
+
+Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-5 ».
+
+### File List
+
+## Change Log
+
+- 2026-11-26 : fiche créée au kickoff de l'Epic 56.
+- 2026-11-26 : validation P1 (Sonnet) 0/0/4/5, remédiée et récrite.
+  - V1-1 : garde `grep` au motif réel, avec un ensemble clos attendu ; BE10 à BE12 par `EntryLink`.
+  - V1-2 : règle du défilement, et pas de recentrage au `popstate`.
+  - V1-3 : constats.
+  - V1-4 : contrat d'`EntryLink` et dossier, titre et clé.
+  - LOW V1-5 à V1-9 repris : grammaire de `lineId`, ordre après la 56-3, manuel, lignes, données de l'E2E, voisinage de
+    la 55-3b.
+- 2026-11-26 : validation P2 (Opus) 0/0/2/6, remédiée.
+  - V2-1 : la garde se relève au T0, `FiscalYearChecks.svelte:280` compris, avec le cas d'`EntryLink`.
+  - V2-2 : l'E2E des postes ouverts a 30 lignes, une fenêtre basse et un rouge prouvé.
+  - LOW V2-3 à V2-8 repris :
+    - `lineId` morte ;
+    - cibles partagées nommées (`highlight.ts`, `parsePositiveSafeInt`, `trackArrival`) ;
+    - types de navigation, par le helper commun ;
+    - préparation des tests ;
+    - rédaction et `testId` ;
+    - ordre au fichier d'epic.
+  - `EntryLink` passe sous `lib/shared/navigation`, sans titre ni clé neuve, pour tenir cinq modules (D10).
+- 2026-11-26 : validation P3 (Sonnet) 0/0/1/7, remédiée.
+  - V3-1 : la garde compare sans numéros de ligne ; le `href` d'`EntryLink` est une expression.
+  - LOW repris :
+    - les deux assertions à adapter, et `panels.test.ts` ;
+    - résidus i18n retirés ;
+    - « dit au manuel » retiré ;
+    - données et défilement préalable de l'E2E ;
+    - chemin `kesh-db` ;
+    - `FiscalYearChecks:280` ;
+    - mécanique du défilement : `claimArrival` synchrone, `<tr>` cherché après `tick()` ;
+    - BE3 souligné ;
+    - `lineId` invalide.
+- 2026-11-26 : validation P4 ciblée (Opus) 0/1/4/4, et P4 du fichier d'epic (V4-1, V4-2, V4-8), remédiées.
+  - V4-1 : `navigating.type`, l'API publique (56-1).
+  - V4-2 : `untrack`, et `centerLineId` posé seulement sur un vrai.
+  - V4-3 : mémoire par instance et par navigation (`createArrival`), et second clic à l'E2E.
+  - V4-4 : simulations existantes nommées et adaptées.
+  - V4-5 : `EntryLink` sans import de feature.
+  - LOW repris :
+    - N postes fixé ;
+    - centrage après la fin de la navigation ;
+    - classe complète pour BE3 ;
+    - le résidu du fichier d'epic.
+- 2026-11-26 : validation P5 ciblée (Sonnet) 0/1/1/5, remédiée par la **simplification de la 56-1** :
+  - plus de décision par type de navigation ;
+  - centrage au premier rendu d'une clé dans l'instance, après la fin de la navigation ;
+  - `data-scroll-target` ;
+  - effet distinct de celui du chargement.
+
+  V5-1 et V5-2 tombent avec le mécanisme. V5-5 est repris (effet distinct, `lineId` invalide). V5-6 est aligné sur la
+  56-1. V5-3 et V5-4 vont à la 56-2. V5-7 est repris.
+
+  **Signal de splitting** : la P4 avait remonté un HIGH (`navigating.current`) après une P3 à MEDIUM, né de la remédiation
+  de la 56-1. C'est un recyclage, déclaré au mainteneur (Q12).
+- 2026-11-26 : validation P6 (Opus) 0/0/3/5. **Sixième passe : l'orchestrateur ne remédie plus, il retire** (`CLAUDE.md`
+  § *Review Iteration Rule*).
+  - V6-1 : variante « retrait » retenue. L'amenée à l'écran est retirée de la 56-5, seule la ligne surlignée reste, et
+    `navigating` et `data-scroll-target` partent de la vue d'une écriture.
+  - V6-2 : la phrase sur le `popstate` tombe avec elle.
+  - V6-3 : le contrôle de BE3 passe au Vitest, l'`axe` qui ne la couvrait pas étant retiré.
+  - Les LOW V6-4 à V6-8 se reprennent **au T0**, ligne lue citée au Change Log : V6-4 tombe ; V6-5 (nom accessible de BE2
+    et BE4) ; V6-6 (pagination et sélection des postes ouverts perdues au *Retour* : limite à écrire et issue à ouvrir) ;
+    V6-7 (`loadEntry` sans garde d'ordre, `:210` : *Issues à ouvrir*) ; V6-8 (phrases du manuel et note de version).
+  - Passe P7 ciblée sur ce retrait.
+- 2026-11-26 : validation P7 ciblée (Sonnet) 0/0/0/4 — **validation terminée**.
+  - Tendance : P1 Sonnet 0/0/4/5 → P2 Opus 0/0/2/6 → P3 Sonnet 0/0/1/7 → P4 ciblée Opus 0/1/4/4 → P5 ciblée Sonnet
+    0/1/1/5 → P6 Opus 0/0/3/5 (retrait) → P7 ciblée Sonnet 0/0/0/4.
+  - Sous réserve de Q1 : la story est proposée.
+  - Les quatre LOW se reprennent **au T0**, ligne lue citée au Change Log :
+    - V7-1 : « tient en général sur un écran », et le centrage d'une longue écriture à *Issues à ouvrir*
+      (`enhancement`, P4) plutôt qu'à l'issue e) ;
+    - V7-2 : le poste sur la seconde ligne, et un `entry-line-highlighted` unique qui porte le compte lettrable ;
+    - V7-3 : `aria-current` qui change de ligne, et un seul appel de `getJournalEntry` ;
+    - V7-4 : `:23-25`, lignes `:63-64` devenues inutiles, ligne `:145` récrite, constat de BE3 rappelé.
+- 2026-11-26 : au **T0** (P7 de la 56-1, V7-3), « l'écriture tient le plus souvent sur un écran », même point que V7-1 de la P7 de la 56-5.
+- 2026-11-26 (soir) : **Q1 tranchée, la story entre dans l'epic** ; décisions de l'utilisateur et avis UX versées sans
+  passe de remédiation (fiche au-delà de la sixième passe) : D13, toujours la vue (AC-7), surlignage estompé (AC-3) ;
+  D4 récrite, la pièce du Grand livre et le *Retour* (AC-8) ; `LINK_CLASS` venue de la 55-2 ; R-1, R-2. Passe ciblée hors
+  décompte ; ses points au T0 (R-3 et suivants).
+- 2026-11-26 (soir) : passe ciblée hors décompte (Sonnet) 0/0/1/1 ; aucune remédiation : R-3 au T0.

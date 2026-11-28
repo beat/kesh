@@ -1,0 +1,319 @@
+# Story 56-4 : plan comptable, clôture, réévaluation, accueil — le compte ouvre le grand livre de la période de la page
+
+Status: ready-for-dev
+
+Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
+l'inventaire : **P1**, **X1**, **X3** et **H1**, tous **sans surlignage**. Issue : #À-VENIR (a). Release : celle de
+l'epic. **Frontend seulement.**
+
+Cette story suit la 56-2, pour le rendu du défilement, et la 56-3, pour `splitAroundPlaceholder` : elle se développe
+**après la 56-3**.
+
+## Story
+
+En tant que comptable,
+je veux que le libellé de quatre sortes de comptes ouvre le grand livre de ce compte sur la période naturelle de la page,
+par le même composant :
+- un compte du plan comptable ;
+- un compte en devise non réévalué (*Préparer la clôture*) ;
+- une ligne de réévaluation ;
+- un poste de charge de l'accueil,
+
+afin de passer de la liste ou du contrôle au détail des mouvements, puis de revenir par *Retour*.
+
+## Modules touchés (règle de splitting préventif)
+
+Quatre modules, comptés selon la règle du fichier d'epic (D10) :
+- `accounts` : `routes/(app)/accounts/+page.svelte` ;
+- `fiscal-years` : `FiscalYearChecks.svelte`, `closing-checks-labels.ts`, `RevaluationPanel.svelte` ;
+- `homepage` : `ExpensePieCard.svelte` ;
+- `docs/manual/fr/user-manual.tex`.
+
+S'y ajoute `frontend/tests/e2e`. **Aucune clé i18n neuve** : les messages K9 sont coupés sur un marqueur (D7). Les
+fichiers de test ne comptent pas (D10). Le compteur de `lib/shared/i18n-libelle-en-dur.test.ts` ne devrait pas bouger,
+la story ne créant aucune fonction `…Label` ou `…Text`. S'il bouge, la garde le dit, et la valeur relevée va au Change
+Log.
+
+## Ce qui se lit au code
+
+Relevé à `origin/main` `fbfa64a27`, et `epic/47-comptes-miroirs` pour le plan comptable.
+
+- **P1 — le plan comptable.**
+  - `routes/(app)/accounts/+page.svelte:589-590` rend le numéro (`account-row-{n}-number`) et le nom de chaque ligne.
+  - `showArchived` est un `$state` (`:89`), hors de l'URL.
+  - `loadAccounts()` lit `showArchived` (`accounts = await fetchAccounts(showArchived)`, `:218-222`). Elle est appelée par
+    le `$effect` de chargement (`:546-552`) et par l'`onchange` de la case (`:563`).
+  - Les actions sont réservées à `canModify` (`:541-544`).
+  - Tests : `accounts-page.test.ts` et `accounts-currency.test.ts`. Ils simulent `accounts.api` (`:39`, `:26`), mais pas
+    `fiscal-years.api`.
+  - L'Epic 47 ajoute les comptes miroirs (`AccountMirrorField`).
+- **X1 — le contrôle K9.**
+  - `FiscalYearChecks.svelte:360-364` rend `<li>{notRevaluedText(a)}</li>`.
+  - `notRevaluedText` (`closing-checks-labels.ts:95-120`) compose quatre messages qui commencent par « { $account } : »
+    en français et par « { $account }: » dans les autres locales (`fr-CH:1159-1162`, `de-CH`, `en-CH` et
+    `it-CH:1090-1093`), avec `account = ${a.number} ${a.name}`.
+  - Les quatre messages sont `fiscal-years-checks-k9-not-postable`, `-no-rate`, `-out-of-range` et `-delta`.
+  - Tests : `FiscalYearChecks.k9.test.ts:58-60`, qui lit le `textContent`.
+  - La garde `i18n-libelle-en-dur.test.ts:383` nomme `notRevaluedText`.
+  - La période est `checks.startDate` / `checks.endDate` (`:136`).
+  - Le dialogue des contrôles (`fiscal-years/+page.svelte:796`) monte `FiscalYearChecks`, qui monte la réévaluation en mode
+    `notice`, cours en lecture (`FiscalYearChecks.svelte:369`).
+- **X3 — la réévaluation.**
+  - `RevaluationPanel.svelte:355-361` est **déjà un lien** :
+    `<a class="underline" href={ledgerHref(line.accountId, preview.startDate, preview.endDate)}
+    data-testid="revaluation-ledger-{id}">{line.accountNumber} {line.accountName}</a>`, sans `title`.
+  - En mode `full` (`fiscal-years/+page.svelte:823-836`, `RevaluationPanel.svelte:75`), le panneau a des champs de cours
+    (`:224-231`) et des cases (`:341-350`).
+  - Le manuel dit « numéro et nom (lien vers son grand livre) » (`user-manual.tex:1292` à `origin/main`, `:1285` sur la
+    base de la branche).
+- **H1 — l'accueil.**
+  - `ExpensePieCard.svelte:202` : `<a class="text-primary underline" href={postHref(post.accountId)}
+    data-testid="homepage-chart-post-link">{post.number} {post.name}</a>`, sans `title`.
+  - `postHref` (`:63-64`, sur `ledgerHref`) sert aussi la marque de chaque part du graphique (`data-href`, `:128` ; suivie
+    par `followMark`, `:91`).
+  - Tests : `HomepageCharts.test.ts:135` (`textContent` qui contient « Loyer »), et `homepage-charts.spec.ts:129` (clic
+    sur l'arc).
+
+## Critères d'acceptation
+
+1. **AC-1 — Plan comptable (P1).**
+   - Chaque ligne devient un `AccountLink` à `children`, sans `label` (les deux sont exclusifs, 56-1), avec
+     `accountId = account.id` et `at = { today: true }` : le grand livre de l'exercice en cours, sinon du plus récent (D3).
+   - La mise en forme d'aujourd'hui est gardée par la propriété `children` (56-1). Les deux `<span>` d'aujourd'hui
+     deviennent le contenu du lien, avec leurs classes et leurs `data-testid` : `account-row-{n}-number`, et
+     `account-row-{n}-name`, que lit `accounts.spec.ts:136`.
+   - `linkClass` vaut `flex items-center gap-3 min-w-0` plus la classe du lien. Le lien reprend ainsi le `gap-3` de `:588`,
+     et la troncature `truncate` du nom (`:590`) reste possible.
+   - **Le repli**, avant la résolution de la période, rend les mêmes `children` **sans `<a>`** (56-1). Les `data-testid` et
+     la mise en forme sont donc présents dès le premier rendu.
+   - **Tous les comptes sont liés** : archivés, non imputables (un compte devenu non imputable peut porter un solde,
+     manuel `:978` sur la base de la branche, « non imputable qui porte encore un solde ») et miroirs de l'Epic 47. Un grand livre vide est un résultat juste.
+   - *Constat* : Vitest de la page.
+     - Cas :
+       - `href` ;
+       - compte archivé ;
+       - compte non imputable ;
+       - avant résolution, les `data-testid` sont présents, sans `<a>`.
+     - `accounts-page.test.ts`, `accounts-currency.test.ts` et `accounts-mirror.test.ts` (Epic 47, s'il est repris)
+       simulent `listFiscalYears` par `vi.mock` de `fiscal-years.api` (qui ne rend que `{ listFiscalYears }`, aucun autre
+       export n'étant lu, `provider-review.ts:7` n'en important qu'un type). Ils appellent `resetLinkPeriodCache()` avant
+       chaque test, et déjà `authState.login`.
+     - « Avant résolution » : `listFiscalYears` rend une promesse tenue en suspens, puis résolue.
+2. **AC-2 — Le filtre du plan comptable revient au *Retour*.**
+   - La page pose un `snapshot` : `capture` rend `{ showArchived }`, `restore` le remet. Le rechargement suit le
+     `$effect` existant, qui dépend de `showArchived` (`:546-552`). Cette dépendance est voulue, et elle est écrite en
+     commentaire.
+   - Une réponse arrivée avec un `showArchived` périmé est ignorée, par un numéro de séquence comme ailleurs dans le dépôt.
+   - SvelteKit rétablit aussi le `snapshot` **au rechargement** (`client.js:742`, `:2662-2665`). Le filtre survit donc à
+     un rechargement de la page, ce qui est voulu, car c'est le même onglet.
+   - *Constat* :
+     - Vitest : après `restore({ showArchived: true })`, la liste chargée contient la ligne archivée ; une réponse `false`
+       arrivée après est ignorée ;
+     - E2E (AC-6) : une **ligne archivée est visible** après *Retour*, et après `page.reload()`.
+3. **AC-3 — Contrôle K9 (X1).**
+   - `notRevaluedText(a, account = \`${a.number} ${a.name}\`)` gagne un second paramètre, facultatif. Le `<li>` l'appelle
+     avec le marqueur de `splitAroundPlaceholder` (56-3), puis coupe le texte. Les quatre branches ne sont pas recopiées.
+     Si la coupe échoue (`null`), le message ordinaire est rendu, le compte en texte.
+   - Le compte est un `AccountLink`, avec `label` = « numéro nom », `accountId = a.accountId`, la période de l'exercice
+     contrôlé (`from = checks.startDate`, `to = checks.endDate`) et `testId = fiscal-year-checks-k9-link-{accountId}`. Le
+     Vitest K9 le cible par ce `data-testid`.
+   - **Aucune clé neuve.** La ponctuation de chaque locale est celle du message.
+   - Le clic quitte la page, donc ferme le dialogue (D6).
+   - *Constat* :
+     - `FiscalYearChecks.k9.test.ts` : `href` du lien neuf, et `textContent` identique à aujourd'hui (`:58-60`), pour les
+       motifs de ses données ; le quatrième motif (`out-of-range`) est couvert par un cas de Vitest ajouté ;
+     - le compteur de `i18n-libelle-en-dur.test.ts` est relevé de la garde, non additionné, et sa nouvelle valeur va au
+       Change Log.
+4. **AC-4 — Réévaluation (X3) et accueil (H1).**
+   - Les deux liens passent par `AccountLink`, avec :
+     - `label` = « numéro nom », le texte d'aujourd'hui ;
+     - `linkClass` = la classe d'aujourd'hui : `underline` pour X3, `text-primary underline` pour H1 ;
+     - le `data-testid` d'aujourd'hui ;
+     - la période d'aujourd'hui, celle que le code construit déjà.
+   - **Seul changement visible** : le titre de la 55-2 (« Voir le détail dans le grand livre ») apparaît au survol. Il
+     est dit au Change Log et capturé.
+   - **H1, une source pour deux URL.** `postHref` reste la source de l'URL de la marque du graphique. Le lien du tableau
+     rend un `AccountLink` dont le `href` doit lui être égal.
+   - **La garde DRY** : `grep -rn "ledgerHref(" frontend/src --include=*.svelte` ne rend que `AccountLink.svelte` et
+     la fonction `postHref` d'`ExpensePieCard.svelte`, qui sert la marque. La sortie va au Change Log.
+   - **X3 en mode `full` est une saisie** (D6). Le lien existe déjà, et la perte des cours modifiés au clic est un
+     comportement d'aujourd'hui. Il reste inchangé, et le manuel le dit (AC-7). *(Remplacé par D12, 2026-11-26 au soir :
+     des cours ou des cases modifiés retiennent le lien, AC-8 ; le lien reste.)*
+   - Le surlignage des réévaluations passées est **hors de la story** (Q4).
+   - *Constat* :
+     - `HomepageCharts.test.ts` et `RevaluationPanel.test.ts` passent sans changement d'assertion de texte ;
+     - Vitest : le titre neuf sur H1 et sur X3 ;
+     - Vitest, **filet** déclaré tel (vert avant le correctif) : `href` du lien du tableau égal au `data-href` de la
+       marque.
+5. **AC-5 — Rien d'autre ne bouge.**
+   - Aucun lien dans les dialogues de création, de modification ou d'archivage d'un compte (P2 à P9), ni dans les cases de
+     la réévaluation (X2).
+   - Les droits sont inchangés.
+   - `axe` sans violation, sur le plan comptable et sur le dialogue *Préparer la clôture*, dans les blocs E2E de l'AC-6.
+   - Les Vitest existants passent, et les adaptations sont nommées au Change Log : `FiscalYearChecks.k9.test.ts`,
+     `accounts-page.test.ts`, `accounts-currency.test.ts`, `HomepageCharts.test.ts`, `RevaluationPanel.test.ts`, et
+     `accounts-mirror.test.ts` si l'Epic 47 est repris.
+6. **AC-6 — E2E du *Retour*.** `frontend/tests/e2e/account-links.spec.ts`, bloc `56-4`, fenêtre basse (56-2, AC-7), page
+   défilée à la main.
+   - **Plan comptable** :
+     1. un compte archivé par l'API ;
+     2. cocher « archivés », défiler, cliquer sur un compte : le grand livre de l'exercice courant s'ouvre ;
+     3. revenir par *Retour* : `/accounts`, la case est cochée, la ligne archivée est visible, et `window.scrollY` est
+        rendu à ±2 px.
+   - **Préparer la clôture**, dans un fichier à part, `account-links-k9.spec.ts`, qui a sa propre mise en place :
+     1. le montage de `fx-revaluation.spec.ts` : preset `with-company-no-fy` et réensemencement (`:40-42`), activation du
+        multi-devises (`:114`), exercice (`:131`), puis un compte en devise non réévalué. Les helpers locaux de ce fichier
+        (`:48-76`) et le montage du corps du test (`:107-140` : activation, compte USD, exercice, cours, écriture) sont
+        **extraits** dans `helpers/api-fixtures.ts`, sous une fonction `mountFxRevaluation(ctx)` (DRY), et non recopiés.
+        `login` est importé de `helpers/bank-import-fixtures.ts:26`, où il existe déjà ;
+     2. défiler, ouvrir le dialogue, puis cliquer sur le lien K9 (`data-testid="fiscal-year-checks-k9-link-{accountId}"`, pour
+        ne pas le confondre avec le lien X3 du même compte, dans le panneau) : le grand livre de l'exercice
+        contrôlé s'ouvre ;
+     3. revenir par *Retour* : `/settings/fiscal-years`, le dialogue est fermé, et le `body` n'a gardé ni
+        `pointer-events: none` ni blocage du défilement, et `window.scrollY`, lu avant l'ouverture du dialogue, est rendu à
+        ±2 px.
+   - Sans le correctif, le test rougit : aucun lien sur le plan comptable, aucun sur K9.
+7. **AC-7 — Manuel.** Les lignes sont relevées au T0, sur la base de la branche.
+   - § *Plan comptable*, *Visualisation* (vers `:429-432`) : une phrase sur le lien et l'exercice courant.
+   - § *Préparer la clôture*, item K9 (vers `:963-978`) : une phrase sur le lien.
+   - § *La réévaluation de fin d'exercice*, *L'aperçu* (`\paragraph{L'aperçu.}`, `:1292` à `origin/main`, `:1285` sur la base
+     de la branche) : la phrase reste vraie, puisque le nom reste dans
+     le lien. S'y ajoute une phrase : depuis le dialogue de réévaluation, suivre ce lien abandonne les cours saisis.
+     *(Récrit par D12 : la phrase dit que, des cours ou des cases ayant été modifiés, Kesh retient le lien et demande de
+     réévaluer ou de fermer le dialogue d'abord.)*
+   - § *Revenus, dépenses et principaux postes* (vers `:276`) : rien, la phrase restant vraie.
+
+   Le PDF aplati est contrôlé, par `pdftotext` puis `grep -F`, et la phrase est citée. `.tex` seul.
+
+8. **AC-8 — La réévaluation modifiée retient le lien** (D12 — décision de l'utilisateur et avis UX du 2026-11-26, soir).
+   - `RevaluationPanel.svelte`, en mode `full` seulement, appelle `guardUnsavedChanges` (56-3, AC-9, lu par import :
+     aucun module de plus) : `isDirty` est vrai quand un cours ou une case diffère de l'aperçu lu (`fetchRates`, cases
+     d'aujourd'hui) ; la réévaluation passée (`onPosted`) le remet à faux. Le mode `notice` (K9, lecture) n'a pas de garde.
+   - Le lien X3, le menu, un onglet et le *Retour* du navigateur sont retenus ; `UnsavedChangesAlert` (56-3) s'affiche
+     dans le dialogue, au-dessus des cours, et le focus revient au premier champ de cours. La fermeture du dialogue par
+     son bouton n'est pas une navigation : elle reste celle d'aujourd'hui (hors de la décision ; issue h).
+   - Aucune clé neuve (`common-unsaved-changes-blocked` est posée par la 56-3).
+   - *Constat* : Vitest de `RevaluationPanel` — cours modifié : `cancel` au lien, avis, focus ; cours inchangé : le lien
+     part ; mode `notice` : aucune garde. E2E, bloc `56-4` : cours changé dans le dialogue, clic sur X3 → l'URL ne change
+     pas, l'avis paraît.
+
+## Tests à écrire, et la preuve du rouge
+
+- **Rouges sans le correctif** :
+  - le Vitest de la page du plan comptable ;
+  - `FiscalYearChecks.k9.test.ts`, pour le lien ;
+  - le test du titre neuf de H1 et de X3 ;
+- **Filets de non-régression**, déclarés tels (verts avant le correctif) :
+  - le texte de `HomepageCharts.test.ts` et de `RevaluationPanel.test.ts` ;
+  - l'égalité `href` / `data-href` ;
+  - un Vitest qui lit les quatre `messages.ftl` et vérifie que chacune des quatre clés visées porte un et un seul
+    `{ $account }` : `fiscal-years-checks-k9-not-postable`, `-no-rate`, `-out-of-range` et `-delta`. Une traduction qui
+    perdrait le marqueur retomberait sinon en texte, sans signal.
+- Journal : `kesh-gate-logs/s56-4/vitest-rouge-avant.log`.
+
+## Recette visuelle
+
+Captures en thème clair, dans `kesh-gate-logs/s56-4/` :
+- le plan comptable ;
+- le dialogue *Préparer la clôture*, K9 ;
+- la réévaluation, avec le titre au survol ;
+- l'accueil, avec le titre au survol.
+
+## Tâches
+
+- [ ] **T0** — Relever les lignes sur la branche, après la reprise de l'Epic 47 si elle a eu lieu. Prouver que
+      `page.reload()` garde le `snapshot` (`persist_state` à `beforeunload`).
+- [ ] **T1** — Écrire les tests rouges.
+- [ ] **T2** — P1 et le `snapshot` de la page.
+- [ ] **T3** — X1.
+- [ ] **T4** — X3 et H1 sur `AccountLink`.
+- [ ] **T4bis** — La garde sur la réévaluation (AC-8), après la 56-3.
+- [ ] **T5** — Manuel, E2E et captures.
+- [ ] **T6** — Gates.
+
+## Gates
+
+- **Frontend** : les quatre commandes.
+- **E2E** : `account-links.spec.ts`, `homepage-charts.spec.ts`, `fx-revaluation.spec.ts`,
+  `fiscal-year-closing-journey.spec.ts`, `account-links-k9.spec.ts` et `accounts.spec.ts`.
+- **À la clôture** : `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'`, le manuel changeant. Le test des
+  catalogues K9 est un Vitest, lancé par `npm run test:unit`.
+
+## Note de version
+
+*Plan comptable, clôture, accueil* : un compte du plan comptable ouvre son grand livre de l'exercice en cours (ou du plus
+récent), et un compte
+en devise non réévalué celui de l'exercice à clore. *Retour* ramène à la liste, filtre « archivés » compris. (refs
+#À-VENIR)
+
+## Dev Notes
+
+### Choix et écarts
+
+- **C-56-4-1 — L'exercice en cours, sinon le plus récent, pour le plan comptable.** La page n'a pas de période, et l'exercice du jour est la
+  question la plus fréquente.
+- **C-56-4-2 — K9 coupé sur un marqueur.** Il n'y a ni clé neuve ni concaténation.
+- **C-56-4-3 — H1 et X3 gardent leur texte et leur classe.** Seul le titre s'ajoute.
+
+### References
+
+- `epic-56-liens-de-compte.md`, D1, D3, D5, D6 et D7.
+- Inventaire : P1, X1, X3 et H1.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Completion Notes List
+
+### Issues à ouvrir
+
+Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-4 ».
+
+### File List
+
+## Change Log
+
+- 2026-11-26 : fiche créée au kickoff de l'Epic 56.
+- 2026-11-26 : validation P1 (Sonnet) 0/1/6/5, remédiée et récrite.
+  - V1-1 : `AccountLink` gagne `label` et `linkClass` (56-1), ce qui garde le texte et la classe de H1 et X3.
+  - V1-2 : exception `postHref`, et test d'égalité.
+  - V1-3 : tous les comptes sont liés.
+  - V1-4 : `restore` recharge explicitement, et le test porte sur une ligne archivée.
+  - V1-5 : coupe sur marqueur, ponctuation des locales gardée.
+  - V1-6 : X3 en mode `full` est une saisie, comportement d'aujourd'hui, dit au manuel.
+  - V1-7 : tests existants nommés.
+  - LOW V1-8 à V1-12 repris : lignes du manuel, miroirs de l'Epic 47, dialogue fermé, données de K9, rédaction.
+- 2026-11-26 : validation P2 (Opus) 0/0/4/7, remédiée.
+  - V2-1 : `children` d'`AccountLink`, qui garde les deux `<span>` et leurs `data-testid`.
+  - V2-2 : le rechargement garde le filtre, voulu et constaté.
+  - V2-3 : un fichier E2E à part pour K9, avec le montage nommé.
+  - V2-4 : la 56-4 après la 56-3, dans le fichier d'epic.
+  - LOW V2-5 à V2-11 repris :
+    - cache lu seulement avec `at` ;
+    - `accounts-mirror.test.ts` ;
+    - `href` neuf et motifs ;
+    - dépendance de l'effet écrite ;
+    - signature de `notRevaluedText` ;
+    - filet et titre ;
+    - rédaction.
+- 2026-11-26 : validation P3 (Sonnet) 0/0/2/8, remédiée.
+  - V3-1 : `label` et `children` exclusifs, repli sans `<a>` qui garde les `data-testid` (56-1).
+  - V3-2 : cache de 60 s (56-1, D3), qui couvre un exercice créé dans la session.
+  - LOW repris :
+    - simulation de `listFiscalYears` ;
+    - lignes du manuel, des deux bases ;
+    - filets et test du titre ;
+    - spec K9 aux gates ;
+    - compteur hors comptage ;
+    - helpers K9 extraits, et `testId` du lien K9 ;
+    - rédaction ;
+    - `linkClass` en `flex` ;
+    - `axe` nommé ;
+    - `reload` prouvé au T0 ;
+    - garde des catalogues K9.
+- 2026-11-26 : validation P4 ciblée (Opus) 0/0/1/6, et P4 du fichier d'epic (V4-7), remédiées : garde des catalogues K9 rangée parmi les filets, et retirée de la ligne `nextest` (V4-1) ; les quatre clés nommées (V4-2) ; renvoi au manuel `:978` rétabli (V4-3) ; raison de la simulation et promesse en suspens (V4-4) ; `testId` du lien K9 à l'AC-3 (V4-5) ; extraction `mountFxRevaluation` et import de `login` (V4-6) ; V4-7 à la 56-2.
+- 2026-11-26 : validation P5 ciblée (Sonnet) 0/0/0/4 — **validation terminée**. Tendance : P1 Sonnet 0/1/6/5 → P2 Opus 0/0/4/7 → P3 Sonnet 0/0/2/8 → P4 ciblée Opus 0/0/1/6 → P5 ciblée Sonnet 0/0/0/4. Les quatre LOW se reprennent au **T0**, ligne lue citée au Change Log : V5-1 (`mountFxRevaluation(ctx)` rend `{ fyId, usdId, capitalId }`, rangés dans les `let` de `fx-revaluation.spec.ts`, dont les deux tests restent verts), V5-2 (citation `provider-review.ts:7` retirée : « `link-period.ts` ne lit que `listFiscalYears` »), V5-3 (fichier de la garde K9 nommé, lecture des `.ftl` par `fs` depuis `crates/kesh-i18n/locales/`, comme la garde « entre locales »), V5-4 (clauses de D10 rappelées dans la 56-6).
+- 2026-11-26 (soir) : **D12 versée** (décision de l'utilisateur et avis UX) — la réévaluation modifiée retient le lien X3,
+  le menu, les onglets et le *Retour* (AC-8, T4bis ; AC-4 et AC-7 annotés) ; dépend de la 56-3 pour le module. Sans passe
+  de remédiation : une passe ciblée hors décompte la relit, ses points au-dessus de LOW vont au T0.

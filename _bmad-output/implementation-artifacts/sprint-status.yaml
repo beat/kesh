@@ -1332,3 +1332,16 @@ development_status:
 
   # 2026-11-25 — Stories hors epic de la 0.20.0 (demandes du Project Lead) : visées vendredi 2026-11-27 ; non closes le jeudi soir, elles passent à la 0.21.0 sans retarder la release (décision du Project Lead).
   1582-nom-comptabilite: done  # 2026-11-25 close : revue de code P1 (Opus 0/0/0/8) et P2 ciblée (Haiku 0/0/0/2), gates et E2E verts (7 échecs KF-029) ; fiche écrite (Sonnet 5.5), validations P1 (Opus) et P2 (Sonnet) faites et remédiées, P3 ciblée (Haiku) remédiée, passe ciblée P4 (Sonnet) à lancer : 1582-nom-comptabilite-validation-prompt-p4.md ; #1582 (P3) ; nom de la comptabilité sous le logo et dans le titre de l'onglet ; frontend seul, sans migration ni changement d'API ; questions Q1 à Q3 au Project Lead (Change Log de la fiche)
+
+  # 2026-11-26 — Epic 56 « Liens de compte dans toute l'application » (numéro attribué par le mainteneur le 2026-11-26, contributeur) ;
+  # dépend de l'Epic 55 (branche epic/56-liens-de-compte partie de epic/55-navigation) ; release à fixer par le mainteneur ;
+  # fichier epic-56-liens-de-compte.md ; six stories, solde compris (à la borne), la 56-5 acceptée (Q1, 2026-11-26 soir) ; aucune migration ; serveur additif dans la 56-1 (D11, voie c.2), découpage proposé (Q13).
+  epic-56: backlog  # kickoff 2026-11-26 ; inventaire de 77 endroits (11 liens, 46 sans lien, 20 à discuter) ; issues #À-VENIR
+  56-0-kickoff: done  # 2026-11-26 : fichier d'epic, inventaire, fiches
+  56-1-grand-livre-surligne-l-ecriture: ready-for-dev  # 2026-11-26 soir : D4 récrite et D11 (fenêtre c.2, serveur) versées au-delà de la sixième passe, points au T0, développement suspendu à Q13 (sept modules) ; 2026-11-26 validation terminée en P7 (0/0/0/3), LOW au T0 ; destination : entryId dans l'URL du Grand livre, surlignage, centrage au premier rendu d'une clé
+  56-2-depuis-l-ecriture-et-la-facture: ready-for-dev  # 2026-11-26 validation terminée en P6 (0/0/0/7), LOW au T0 ; E3, F1, F2 avec surlignage ; module de Retour du layout (automate, table URL-position)
+  56-3-banque-et-rapprochement: ready-for-dev  # 2026-11-26 soir : garde des modifications non enregistrées (D12) versée, six modules (Q14), points au T0 ; 2026-11-26 validation terminée en P5 (0/0/0/2), LOW au T0 ; R7, L2 avec surlignage ; B1, R9 sans ; snapshot des bascules des comptes bancaires
+  56-4-plan-comptable-cloture-accueil: ready-for-dev  # 2026-11-26 soir : garde de la réévaluation (D12) versée, points au T0 ; 2026-11-26 validation terminée en P5 (0/0/0/4), LOW au T0 ; P1, X1, X3, H1 sans surlignage
+  56-5-liens-vers-l-ecriture: ready-for-dev  # 2026-11-26 soir : acceptée (Q1), D13 et D4 récrite versées, points au T0 ; 2026-11-26 proposée (Q1) ; validation terminée en P7 (0/0/0/4), LOW au T0 ; numéro d'écriture vers l'écriture, ligne surlignée (sans centrage)
+  56-6-solde-dette-epic: ready-for-dev  # 2026-11-26 validation terminée en P3 (0/0/0/3), LOW au T0 ; story de solde ; plafond : 2 issues
+  epic-56-retrospective: optional
