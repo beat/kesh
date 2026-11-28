@@ -2,7 +2,8 @@
  * Story 56-1 (AC-4, AC-5, D4) — le surlignage d'une écriture, partagé par le Grand livre et la vue d'une
  * écriture (56-5).
  *
- * - Au premier rendu, la ligne prend un fond soutenu (`rowInitial`) ; un cadre plus tard, le fond pâle final
+ * - Au premier rendu, la ligne prend un fond soutenu (`rowInitial`) ; un cadre peint plus tard (deux
+ *   `requestAnimationFrame`, revue de code P1 de la 56-1), le fond pâle final
  *   (`row`), par une transition de couleur que `prefers-reduced-motion: reduce` supprime.
  * - La bordure gauche (`firstCell`), sur la première cellule, reste : la couleur n'est pas le seul signe
  *   (WCAG 1.4.1). `border-amber-700` plutôt que `-500` : contraste non textuel d'au moins 3:1 sur le fond
