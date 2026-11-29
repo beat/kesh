@@ -367,7 +367,7 @@ Hors les 56 issues masquées du compte de l'agent du responsable de l'epic (#126
 
 **Objectif de l'epic** (règle de release, non barrière) : moins d'issues ouvertes au tag de sa release qu'au tag de la
 release précédente (la 0.20.0, compte **à relever au tag v0.20.0**) ; le compte au tag de l'Epic 47 s'écrit à sa PR
-de release et à sa rétrospective, avec l'écart et sa cause. *(Annoté le 2026-11-28 : une release est sortie entre-temps, celle du 28 novembre (`287deea33`) ; le tag précédent de la release du 4 décembre est désormais le sien.)*
+de release et à sa rétrospective, avec l'écart et sa cause. *(Annoté le 2026-11-28 : une release est sortie entre-temps, celle du 28 novembre (`287deea33`) ; le tag précédent de la release du 4 décembre est désormais le sien.)* *(Annoté le 2026-11-29 : la v0.21.0 (`6510735c1`) est sortie depuis ; le tag précédent de la release du 4 décembre est désormais **v0.21.0**, et l'objectif se mesure contre son compte, à relever par le Project Lead.)*
 
 ## Questions — répondues (Guy, 2026-11-19), réponses adoptées (Guy et le responsable de l'epic, 2026-11-19)
 
