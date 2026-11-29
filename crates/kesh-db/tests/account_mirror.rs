@@ -757,11 +757,16 @@ async fn aucune_ecriture_ne_se_passe_sur_un_compte_miroir(pool: MySqlPool) {
     modifier(&pool, &s, cible, |u| u.postable = true)
         .await
         .unwrap();
+    // Libellé distinct : depuis la 0.21.0 (Story 53-1a), une saisie identique à
+    // l'écriture automatique qui précède serait refusée comme doublon
+    // (`JournalEntryProbableDuplicate`), ce que ce test ne vise pas.
+    let mut apres_retrait = ecriture(&s, cible, s.accounts["1000"]);
+    apres_retrait.description = "Miroir, après retrait".into();
     journal_entries::create(
         &pool,
         s.fiscal_year_id,
         Acteur::utilisateur(s.admin_user_id),
-        ecriture(&s, cible, s.accounts["1000"]),
+        apres_retrait,
     )
     .await
     .expect("saisie manuelle après retrait");
