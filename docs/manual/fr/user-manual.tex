@@ -1036,7 +1036,7 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
 fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
 qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
 le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
-posées, sinon sur l'exercice en cours. \emph{Retour} ramène à la liste filtrée.
+posées, sinon sur l'exercice en cours. Le \emph{Retour} du navigateur ramène à la liste filtrée.
 
 \textbf{Taper une date dans un filtre.} Depuis la version~0.17.5, ici comme dans la liste des
 factures, l'échéancier et le journal d'audit, un filtre de date ne s'applique qu'une fois la date
@@ -4225,7 +4225,7 @@ Réconciliation~; les comptes bancaires n'apparaissent pas ici.~»}
 
 Chaque ligne ouverte dit sa date, son écriture (exercice et numéro, en lien~: la fiche de l'écriture
 s'ouvre en lecture, la ligne du poste \textbf{surlignée}~; de même dans un groupe de lettrage et dans
-les rapprochements proposés~; \emph{Retour} ramène à l'écran, au même compte et à la même date, mais sur la première page de la liste et sans les lignes cochées), son journal, son libellé,
+les rapprochements proposés~; le \emph{Retour} du navigateur ramène à l'écran, au même compte et à la même date, mais sur la première page de la liste et sans les lignes cochées), son journal, son libellé,
 sa \textbf{pièce} --- facture, avoir, facture fournisseur (par son numéro interne, à défaut celui du fournisseur), règlement, transaction bancaire, en
 lien vers sa fiche quand elle en a une ---, son débit ou son crédit, et son \textbf{motif}, sur
 deux lignes~:
@@ -4655,9 +4655,10 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           rétablit.
     \item \textbf{La pièce ouvre l'écriture.} Le numéro de pièce d'une ligne est un lien vers la
           fiche de l'écriture, en lecture, cette ligne surlignée. Sur le grand livre d'un compte,
-          \emph{Retour} ramène à la ligne d'où vous l'avez ouverte, surlignée et au centre de
-          l'écran, le curseur sur sa pièce~; un second \emph{Retour}, à la page d'avant le grand
-          livre.
+          le \emph{Retour} du navigateur ramène aux lignes de cette écriture sur ce compte,
+          surlignées, la première au centre de l'écran, le curseur sur sa pièce~; un second
+          \emph{Retour}, à la page d'avant le grand livre. (Le bouton \emph{Retour} en tête de la
+          fiche de l'écriture, lui, mène à la liste des écritures.)
     \item \textbf{Lignes chargées.} Le grand livre s'ouvre sur \textbf{500 lignes par compte} au plus~:
           ouvert sur une écriture, les lignes qui l'entourent~; sinon, les premières. Il n'y a pas
           d'autre limite~: au-dessus
