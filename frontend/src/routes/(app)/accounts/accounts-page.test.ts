@@ -411,6 +411,18 @@ describe('Story 56-4 (AC-1) — un compte du plan comptable ouvre son grand livr
 		);
 	});
 
+	it('une espace sépare le numéro du nom, dans le repli sans lien comme dans le lien (revue P1, R1-5 ; mutation : `<span>` accolés)', async () => {
+		const exercices = deferred<unknown[]>();
+		fy.list.mockReturnValue(exercices.promise);
+		render(Page);
+		const numero = await screen.findByTestId('account-row-6500-number');
+		// Le repli : un `<span>` en ligne, où « 6500Frais de bureau » se lirait accolé.
+		expect(numero.parentElement!.textContent).toBe('6500 Frais de bureau');
+		exercices.resolve([EXERCICE]);
+		await waitFor(() => expect(screen.getByTestId('account-row-6500-number').closest('a')).not.toBeNull());
+		expect(screen.getByTestId('account-row-6500-number').closest('a')!.textContent).toBe('6500 Frais de bureau');
+	});
+
 	it('avant la résolution de l’exercice : les `data-testid` sont là, sans `<a>` ; puis le lien', async () => {
 		const exercices = deferred<unknown[]>();
 		fy.list.mockReturnValue(exercices.promise);
@@ -436,6 +448,16 @@ describe('Story 56-4 (AC-2) — le filtre « archivés » revient au Retour (`sn
 		expect(snapOf(r).capture()).toEqual({ showArchived: false });
 		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
 		expect(snapOf(r).capture()).toEqual({ showArchived: true });
+	});
+
+	it('cocher « Afficher les archivés » ne lance qu’une lecture (revue P1, issue 2 du Dev Agent Record ; mutation : `onchange` qui relit aussi)', async () => {
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledTimes(1));
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(fetchAccountsMock).toHaveBeenCalledTimes(2);
 	});
 
 	it('restore({ showArchived: true }) coche la case et recharge avec les archivés (mutation : restore sans effet)', async () => {

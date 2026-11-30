@@ -394,7 +394,21 @@ describe('RevaluationPanel — un cours ou une case modifiés demandent confirma
 		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
-	it('la réévaluation passée fait tomber la garde (mutation : référence non reprise après la passation)', async () => {
+	it('un cours tapé, le champ gardant le focus (sans `change`), retient le *Retour* ; effacé à sa valeur, il part (revue P1, R1-1 ; mutation : saleté lue au seul `change`)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: '0.95' } });
+		expect(naviguer('popstate')).toHaveBeenCalled();
+		expect(unsavedChanges.pending).not.toBeNull();
+		resetUnsavedChangesForTests();
+		await fireEvent.input(champ, { target: { value: '0.9119300000' } });
+		expect(naviguer('popstate')).not.toHaveBeenCalled();
+		// La frappe seule ne relit pas l'aperçu : la relecture reste au `change`.
+		expect(previewMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('la réévaluation passée fait tomber la garde, même si la relecture qui suit échoue (mutation : référence non reprise après la passation)', async () => {
 		previewMock.mockResolvedValue(deux());
 		postMock.mockResolvedValue({ entryIds: [91] });
 		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
@@ -404,8 +418,12 @@ describe('RevaluationPanel — un cours ou une case modifiés demandent confirma
 		await waitFor(() =>
 			expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(false)
 		);
+		// La relecture d'après la passation échoue : `load()` ne remet rien à zéro, seule la reprise
+		// de la référence dans `submit` fait tomber la garde (revue P1, R1-2).
+		previewMock.mockRejectedValueOnce(new Error('réseau'));
 		await fireEvent.click(screen.getByTestId('revaluation-submit'));
 		await screen.findByTestId('revaluation-posted');
+		await screen.findByTestId('revaluation-error');
 		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
