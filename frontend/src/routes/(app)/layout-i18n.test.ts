@@ -48,7 +48,9 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: vi.fn(() => Promise.resolve({})),
 }));
 vi.mock('$app/state', () => ({ page: { url: { pathname: '/' } } }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// Fusion de la 0.22.0 dans l'Epic 56 (revue d'intégration, F1) : la coque installe le module de *Retour* (56-2)
+// et la garde des modifications non enregistrées (56-3), qui s'abonnent aux rappels de navigation.
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 
 import Layout from './+layout.svelte';
