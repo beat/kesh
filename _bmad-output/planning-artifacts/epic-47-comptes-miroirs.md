@@ -78,7 +78,7 @@ comptable et la révision de ses plafonds, le contrôle de clôture K10 (ancienn
 - **NFR-47-1** Aucune écriture comptable produite ; balance et grand livre identiques avant/après.
 - **NFR-47-2** Équation du bilan et résultat net identiques en brut et en présenté (test de propriété).
 - **NFR-47-3** Sauvegarde 0.19.0 et 0.20.0 importable ; aucun relèvement de version minimale.
-- **NFR-47-4** Exemple chiffré ci-dessous rejoué par un test d'intégration et tenu égal au manuel par une garde (G26).
+- **NFR-47-4** Exemple chiffré ci-dessous rejoué par un test d'intégration et tenu égal au manuel par une garde (G27 ; G26 jusqu'à la reprise de la v0.22.0, dont la G26 est la garde des noms de tiers, #1802).
 
 ### Exemple chiffré (source unique ; le test de la 47-3, l'E2E et le manuel de la 47-4 le reprennent)
 
@@ -257,7 +257,7 @@ compte de résultat de l'ancien logiciel ligne à ligne. L'epic rend ces écritu
 | 47-1 `47-1-miroir-modele-et-depot` | migration (une colonne), entité, règles R2–R4, garde des lignes au point de passage, lecteur tolérant, sauvegarde, colonne de `accounts.csv`, erreurs mappées et messages (sous-match exhaustif de `DbError`) | 5 | 13 | **oui**, non breaking | — |
 | 47-2 `47-2-miroir-api-et-ecran-du-plan` | API des comptes (`mirrorAccountId`), un `<select>` au dialogue, refus à l'écran, archivage refusé, manuel utilisateur (plan comptable), manuel d'administration (mise à jour), `api-external.md` (comptes), E2E | 5 | 12 | non | 47-1 |
 | 47-3 `47-3-miroir-presentation-rapports` | fonction pure de présentation, service toujours présenté, `mirrorOf`, MCP (descriptions), accueil brut, exemple rejoué, `api-external.md` (rapports) | 5 | 14 | non | 47-1 ; **avant** le regroupement de l'Epic 46 (recâblage à sa fusion) |
-| 47-4 `47-4-miroir-ecrans-rapports-manuel-e2e` | mention « Solde de … » aux écrans des rapports, E2E du parcours, manuel utilisateur (rapports, exemple), garde G26 | 5 | 10 | non | 47-2, 47-3 |
+| 47-4 `47-4-miroir-ecrans-rapports-manuel-e2e` | mention « Solde de … » aux écrans des rapports, E2E du parcours, manuel utilisateur (rapports, exemple), garde G27 | 5 | 10 | non | 47-2, 47-3 |
 | 47-5 `47-5-solde-dette-epic` | solde de la dette de l'epic (**plafond : 2 issues**, fixé au kickoff ; annoté le 2026-11-22 : le second temps, décidé par le responsable de l'epic, a corrigé en plus les LOW reportés des 47-1 et 47-2, hors plafond d'issues) | selon les issues | 6 | non | 47-1 à 47-4 closes (fin d'epic, avant le tag) |
 
 **Dans la borne de six** (`CLAUDE.md` § *Numérotation des versions* : au plus six stories, solde comprise) : cinq
@@ -279,7 +279,7 @@ Chaque story compte au plus cinq modules (règle de splitting préventif), décl
    catalogues i18n, `docs/api-external.md`, manuel d'administration ; chacune y écrit son bloc, la seconde fusionnée
    dans la branche d'epic résout en gardant les deux.
 3. **Reprise de `main`** (Epic 46, #1327, #1346, 48-11 si fusionnés) avant le recâblage de la 47-3 et avant la 47-4.
-4. **47-4** après 47-2 et 47-3 (E2E du parcours complet, manuel utilisateur, garde G26).
+4. **47-4** après 47-2 et 47-3 (E2E du parcours complet, manuel utilisateur, garde G27).
 5. **47-5** en dernier, une fois 47-1 à 47-4 closes.
 
 **Si le temps manque** (coupure du jeudi soir : n'entrent que les stories closes ; `CLAUDE.md` § *Cadence*) : epic de
@@ -336,7 +336,7 @@ dans l'Epic 46, un point d'entrée unique où les lignes passent avant d'être g
 | `docs/manual/fr/admin-manual.tex`, `docs/api-external.md` | 47-2 (comptes, mise à jour), 47-3 (rapports, MCP) | oui | oui | oui | oui |
 | `kesh-db/migrations/`, audit, `test-schema/`, `migrations_upgrade_path.rs`, `account_columns_inventory.rs` | 47-1 | si migration | — | — | — |
 | `kesh-api/src/exports/csv_tables.rs` | 47-1 (colonne) | — | — | — | — |
-| `kesh-api/tests/textes_coherents.rs` (G26) | 47-4 | — | — | — | — |
+| `kesh-api/tests/textes_coherents.rs` (G27) | 47-4 | — | — | — | — |
 | `kesh-api/tests/homepage_summary_e2e.rs`, `reports_e2e.rs` | 47-3 | possible | — | — | — |
 
 **Plus touchés par l'epic depuis la refonte** : `kesh-api/tests/services_motif.rs` (aucune clé d'audit neuve),
@@ -367,7 +367,7 @@ Hors les 56 issues masquées du compte de l'agent du responsable de l'epic (#126
 
 **Objectif de l'epic** (règle de release, non barrière) : moins d'issues ouvertes au tag de sa release qu'au tag de la
 release précédente (la 0.20.0, compte **à relever au tag v0.20.0**) ; le compte au tag de l'Epic 47 s'écrit à sa PR
-de release et à sa rétrospective, avec l'écart et sa cause. *(Annoté le 2026-11-28 : une release est sortie entre-temps, celle du 28 novembre (`287deea33`) ; le tag précédent de la release du 4 décembre est désormais le sien.)* *(Annoté le 2026-11-29 : la v0.21.0 (`6510735c1`) est sortie depuis ; le tag précédent de la release du 4 décembre est désormais **v0.21.0**, et l'objectif se mesure contre son compte, à relever par le Project Lead.)*
+de release et à sa rétrospective, avec l'écart et sa cause. *(Annoté le 2026-11-28 : une release est sortie entre-temps, celle du 28 novembre (`287deea33`) ; le tag précédent de la release du 4 décembre est désormais le sien.)* *(Annoté le 2026-11-29 : la v0.21.0 (`6510735c1`) est sortie depuis ; le tag précédent de la release du 4 décembre est désormais **v0.21.0**, et l'objectif se mesure contre son compte, à relever par le Project Lead.)* *(Annoté le 2026-11-30 : la v0.22.0 (`0865ab9f7`) est sortie depuis, sans migration ; le tag précédent de la release du 4 décembre est désormais **v0.22.0**, et l'epic s'y publie en **0.23.0**, numéro à confirmer au tag.)*
 
 ## Questions — répondues (Guy, 2026-11-19), réponses adoptées (Guy et le responsable de l'epic, 2026-11-19)
 
