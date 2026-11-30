@@ -17,7 +17,12 @@ import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years
 import { goto } from '$app/navigation';
 
 vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// Story 56-5 (suite, V7-1) — `afterNavigate` capturé : chaque test rejoue la fin d'une navigation.
+const nav = vi.hoisted(() => ({ after: [] as Array<(n: { type: string }) => void> }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	afterNavigate: (fn: (n: { type: string }) => void) => nav.after.push(fn)
+}));
 // Revue P1 de la 29-1b (B-1, E-3) — `page` réactif : changer `pageState.params.id`
 // simule une navigation d'une écriture à l'autre (même composant, autre paramètre).
 vi.mock('$app/state', async () => ({
@@ -146,6 +151,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	nav.after.length = 0;
 	await authState.logout();
 	vi.clearAllMocks();
 	pageState.params.id = '7';
@@ -729,8 +735,8 @@ describe('fiche d’écriture — le compte en lien vers le grand livre (56-2, A
 	});
 });
 
-// Story 56-5 (AC-3, AC-7 ; D13 ; R-3) — `?lineId=` surligne la ligne de l'écriture (sans avis, sans amenée à
-// l'écran) ; la page s'ouvre toujours en vue, `editing` remis à faux à chaque changement d'`id` ou de `lineId`.
+// Story 56-5 (AC-3, AC-7 ; D13 ; R-3) — `?lineId=` surligne la ligne de l'écriture, sans avis (l'amenée à
+// l'écran : bloc suivant) ; la page s'ouvre toujours en vue, `editing` remis à faux à chaque changement d'`id` ou de `lineId`.
 describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-3)', () => {
 	const arriver = (search: string) => (pageState.url = new URL(`http://localhost/journal-entries/7${search}`));
 	const surlignees = () => screen.queryAllByTestId('entry-line-highlighted');
@@ -745,8 +751,6 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 		expect(hl[0].querySelector('[data-testid="journal-entry-line-account-2"]')).not.toBeNull();
 		expect(hl[0].className).toMatch(/bg-amber-(200|50)/);
 		expect(hl[0].querySelector('td')?.className).toContain('border-l-4');
-		// Pas d'amenée à l'écran (retrait P6) : aucune cible de défilement.
-		expect(hl[0].hasAttribute('data-scroll-target')).toBe(false);
 		// Estompage : le fond pâle vient ensuite.
 		await waitFor(() => expect(surlignees()[0].className).toContain('bg-amber-50'));
 	});
@@ -826,6 +830,63 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 		expect(surlignees()).toHaveLength(1);
 		// Mutation : `loadEntry` rejoué au changement de `lineId` → deux lectures, rouge.
 		expect(getJournalEntryMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story 56-5 (suite, V7-1) — la ligne de `?lineId=` est amenée au centre de l'écran à la fin de la navigation,
+// l'écriture lue ; pas au *Retour* du navigateur, qui rend la position enregistrée.
+describe('fiche d’écriture — la ligne surlignée amenée à l’écran (56-5, V7-1)', () => {
+	const arriver = (search: string) => (pageState.url = new URL(`http://localhost/journal-entries/7${search}`));
+	const finNavigation = (type: string) => {
+		for (const fn of [...nav.after]) fn({ type });
+	};
+	let scroll: ReturnType<typeof vi.fn>;
+	beforeEach(() => {
+		scroll = vi.fn();
+		HTMLElement.prototype.scrollIntoView = scroll as unknown as HTMLElement['scrollIntoView'];
+	});
+	afterEach(() => {
+		delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+	});
+
+	it('arrivée par un lien : la ligne surlignée est centrée, une fois (mutation : pas d’amenée à l’écran)', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		finNavigation('link');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+		expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('entry-line-highlighted'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+
+	it('fin de navigation avant la lecture de l’écriture : le centrage attend l’écriture', async () => {
+		arriver('?lineId=2');
+		let rendre: (e: JournalEntryDetailResponse) => void = () => {};
+		getJournalEntryMock.mockReturnValue(new Promise((r) => (rendre = r)));
+		render(Page);
+		finNavigation('goto');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+		rendre(entry());
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('entry-line-highlighted'));
+	});
+
+	it('*Retour* du navigateur : pas de centrage, la position enregistrée reste (mutation : `popstate` centré)', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		finNavigation('popstate');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+	});
+
+	it('sans `lineId`, ou une ligne absente : rien n’est centré', async () => {
+		arriver('?lineId=99');
+		await renderEntry(entry());
+		finNavigation('link');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
 	});
 });
 

@@ -492,7 +492,7 @@ Opus 5.5 (agent de développement), 2026-11-30.
 - *(Revue P1 : les deux premières issues de cette liste sont soldées dans la story — numéro et nom accolés, R1-5 ; la
   double lecture de la case des archivés, corrigée avec son test.)*
 
-- **LOW** (revue de code P2, R2-5, antérieur) — `frontend/src/lib/features/fiscal-years/RevaluationPanel.svelte` (`differsFromDefault`) : un cours effacé sans être retapé ne retient pas le *Retour* (un champ vide n'est pas « différent du défaut »). Epic 56, story 56-4.
+- **LOW** (revue de code P2, R2-5, antérieur) — `frontend/src/lib/features/fiscal-years/RevaluationPanel.svelte` (`differsFromDefault`) : un cours effacé sans être retapé ne retient pas le *Retour* (un champ vide n'est pas « différent du défaut »). Epic 56, story 56-4. *(Annoté le 2026-11-30 : corrigé dans la story, voir le Change Log ; plus à ouvrir.)*
 ### File List
 
 - `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`, `accounts-currency.test.ts`
@@ -659,3 +659,10 @@ Opus 5.5 (agent de développement), 2026-11-30.
   toutes les règles) ; corrigés en commentaires et titre seuls (`ae25b0f32`), aucune ligne de comportement. Aucun finding
   au-dessus de LOW : **revue de code terminée**. Tendance : P1 Opus 0/0/3/6 → P2 Sonnet 0/0/0/5 → P3 Haiku 0/0/0/3.
   Statut `done` ; la suite E2E complète se joue à la tête de l'epic.
+- 2026-11-30 : **revue de code P2, R2-5, corrigé dans la story** (règle du mainteneur du 2026-11-27). Un cours effacé est
+  une saisie (`rateEdited`) : il retient tout départ comme un cours tapé, et la relecture de l'aperçu ne le remplit plus
+  du cours par défaut — ce qu'elle faisait, constaté par le test rouge. *Passer les écritures* reste désactivé tant
+  qu'une devise d'un compte coché a son champ vide (`missingSelectedRate`) : la passation partirait au cours retenu par
+  la société, que le champ ne montre pas. Vitest : deux cas d'aide et deux cas du panneau, rouges avant le correctif ;
+  E2E : `account-links-k9.spec.ts`, cours effacé, *Retour*, relecture, passation désactivée. Manuel (§ *L'aperçu* de la
+  réévaluation) complété.

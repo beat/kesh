@@ -408,6 +408,40 @@ describe('RevaluationPanel — un cours ou une case modifiés demandent confirma
 		expect(previewMock).toHaveBeenCalledTimes(1);
 	});
 
+	// Story 56-4, suite de la revue P2 (R2-5) — un cours effacé est une saisie, comme un cours tapé.
+	it('un cours effacé, le champ gardant le focus, retient le *Retour* ; retapé à sa valeur, il part (mutation : champ vide hors de la garde)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: '' } });
+		expect(naviguer('popstate')).toHaveBeenCalled();
+		expect(unsavedChanges.pending).not.toBeNull();
+		resetUnsavedChangesForTests();
+		await fireEvent.input(champ, { target: { value: '0.9119300000' } });
+		expect(naviguer('popstate')).not.toHaveBeenCalled();
+	});
+
+	it('un cours effacé reste vide à la relecture de l’aperçu, retient toujours, et « Passer les écritures » attend un cours (mutation : cours par défaut remis au champ)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.change(champ, { target: { value: '' } });
+		// La relecture part (sélection non vide), sans le cours vide.
+		await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
+		expect(previewMock).toHaveBeenLastCalledWith(1, { accountIds: [10, 11], rates: {} });
+		await waitFor(() => expect(screen.getByTestId('revaluation-panel')).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 0));
+		expect((screen.getByTestId('revaluation-rate-input-USD') as HTMLInputElement).value).toBe('');
+		expect(naviguer()).toHaveBeenCalled();
+		expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(true);
+		// Le compte USD décoché : le cours vide ne compte plus, la passation se réactive.
+		resetUnsavedChangesForTests();
+		await fireEvent.click(screen.getByTestId('revaluation-select-10'));
+		await waitFor(() =>
+			expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(false)
+		);
+	});
+
 	it('la réévaluation passée fait tomber la garde, même si la relecture qui suit échoue (mutation : référence non reprise après la passation)', async () => {
 		previewMock.mockResolvedValue(deux());
 		postMock.mockResolvedValue({ entryIds: [91] });

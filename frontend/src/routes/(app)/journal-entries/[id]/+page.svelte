@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { tick, untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ArrowLeft } from '@lucide/svelte';
 	import Big from 'big.js';
@@ -97,7 +97,7 @@
 	 * Story 56-5 (AC-3) — la ligne à surligner, lue dans l'adresse par l'analyseur partagé (`lineId` invalide :
 	 * `null` ; paramètre répété : la première valeur). Elle ne relit pas l'écriture : seul le surlignage suit.
 	 * Une ligne absente de l'écriture (autre écriture, ligne réinsérée par une modification) ne surligne rien,
-	 * sans avis (C-56-5-1), et l'adresse n'est pas réécrite. Pas d'amenée à l'écran (retrait P6).
+	 * sans avis (C-56-5-1), et l'adresse n'est pas réécrite. La ligne est amenée à l'écran plus bas (V7-1).
 	 */
 	let lineId = $derived(parsePositiveSafeInt(page.url.searchParams.get('lineId')));
 	/** La clé du surlignage affiché, `null` si aucune ligne de l'écriture n'est désignée. */
@@ -120,6 +120,30 @@
 		const key = highlightKey;
 		if (key === null || untrack(() => fadedKey) === key) return;
 		return afterFirstPaint(() => (fadedKey = key));
+	});
+
+	/**
+	 * Story 56-5, suite de la validation (V7-1) — la ligne surlignée d'une longue écriture est amenée au centre
+	 * de l'écran, comme au Grand livre. Le centrage attend la **fin de la navigation** (`afterNavigate`, qui
+	 * passe après le défilement de SvelteKit en haut de page) **et** l'écriture lue, dans un ordre ou dans
+	 * l'autre ; il se fait une fois par navigation. Le *Retour* du navigateur (`popstate`) ne centre pas : il
+	 * rend la position de défilement enregistrée. Une ligne absente ne centre rien.
+	 */
+	let centerPending = $state(false);
+	let entryTable = $state<HTMLElement>();
+	afterNavigate((n) => {
+		centerPending = n.type !== 'popstate';
+	});
+	$effect(() => {
+		if (!centerPending || loading) return;
+		const key = highlightKey;
+		untrack(() => (centerPending = false));
+		if (key === null) return;
+		void tick().then(() =>
+			entryTable
+				?.querySelector<HTMLElement>('tr[data-testid="entry-line-highlighted"]')
+				?.scrollIntoView?.({ block: 'center' })
+		);
 	});
 
 	/**
@@ -698,7 +722,7 @@
 		</div>
 	</dl>
 
-	<table class="w-full border-collapse text-sm">
+	<table class="w-full border-collapse text-sm" bind:this={entryTable}>
 		<thead>
 			<tr class="border-b border-border text-left">
 				<th class="py-2 pr-2">Compte</th>

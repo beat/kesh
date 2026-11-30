@@ -158,6 +158,42 @@ test.describe('56-4', () => {
 		await expect(page).toHaveURL(GRAND_LIVRE_2025(scene.usdId));
 	});
 
+	// Suite de la revue P2 (R2-5) — un cours effacé est une saisie : il retient le *Retour*, la relecture de
+	// l'aperçu ne le remplit pas, et « Passer les écritures » attend un cours.
+	test('réévaluation : un cours effacé retient Retour, reste vide à la relecture ; la passation attend un cours', async ({ page }) => {
+		test.setTimeout(90_000);
+		await page.goto('/journal-entries');
+		await page.getByTestId('nav-link-settings-fiscal-years').dispatchEvent('click');
+		await expect(page).toHaveURL(/\/settings\/fiscal-years$/);
+		await page.getByTestId(`fiscal-year-revaluation-${scene.fyId}`).click();
+		const dialog = page.getByTestId('fiscal-year-revaluation-dialog');
+		const cours = dialog.getByTestId('revaluation-rate-input-USD');
+		await expect(cours).not.toHaveValue('', { timeout: 15000 });
+		const soumettre = dialog.getByTestId('revaluation-submit');
+		await expect(soumettre).toBeEnabled();
+		// Effacé, le champ gardant le focus : *Retour* demande confirmation (rouge sans le correctif).
+		await cours.fill('');
+		await expect(cours).toBeFocused();
+		const confirmation = page.getByTestId('unsaved-changes-dialog');
+		await page.goBack();
+		await expect(confirmation).toBeVisible();
+		await page.getByTestId('unsaved-changes-stay').click();
+		await expect(confirmation).toHaveCount(0);
+		await expect(cours).toHaveValue('');
+		await expect(soumettre).toBeDisabled();
+		// Le champ quitté : la relecture de l'aperçu part, et ne remet pas le cours par défaut.
+		const relecture = page.waitForResponse((r) => r.url().includes('/fx-revaluation/preview'));
+		await cours.press('Tab');
+		await relecture;
+		await expect(cours).toHaveValue('');
+		await expect(soumettre).toBeDisabled();
+		await capture(page, '8-reevaluation-cours-efface');
+		await page.goBack();
+		await expect(confirmation).toBeVisible();
+		await page.getByTestId('unsaved-changes-leave').click();
+		await expect(page).toHaveURL(/\/journal-entries$/);
+	});
+
 	test('section des devises (S1) : l’icône « Grand livre » à côté des trois comptes ; un compte changé la retient ; axe', async ({ page }) => {
 		test.setTimeout(60_000);
 		await page.goto('/settings');

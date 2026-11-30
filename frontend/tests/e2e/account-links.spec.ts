@@ -902,6 +902,32 @@ test.describe('56-5', () => {
 		await expect(page).toHaveURL(bilanUrl);
 	});
 
+	// Suite de la validation (V7-1) — la ligne de `?lineId=` d'une longue écriture est amenée à l'écran, à
+	// l'ouverture de la page comme après une navigation dans l'application (le défilement en haut de page de
+	// SvelteKit passé). Rouge sans le correctif : la ligne 20 reste sous le bord de la fenêtre de 420 px.
+	test('écriture de 24 lignes : la ligne 20 de `?lineId=` amenée à l’écran, à l’ouverture et depuis la pièce du Grand livre', async ({ page }) => {
+		test.setTimeout(90_000);
+		const e = await createJournalEntryWithLinesViaApi(page, 'E2E 56-5 — ligne basse', 24);
+		const cible = e.lineIds[19];
+		await page.goto(`/journal-entries/${e.id}?lineId=${cible}`);
+		const surlignee = page.getByTestId('entry-line-highlighted');
+		await expect(surlignee).toHaveCount(1, { timeout: 15000 });
+		await expect(surlignee.getByTestId(`journal-entry-line-account-${cible}`)).toHaveCount(1);
+		await expect(surlignee).toBeInViewport();
+		await capture565(page, '8-longue-ecriture-ligne-centree');
+		// Le compte de la ligne ouvre le Grand livre, la pièce de la même ligne rouvre l'écriture.
+		const compte = page.getByTestId(`journal-entry-line-account-${cible}`);
+		await expect(compte).toHaveAttribute('href', new RegExp(`entryId=${e.id}$`));
+		await compte.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger.*entryId=${e.id}`));
+		const piece = page.getByTestId(`ledger-piece-link-${cible}`);
+		await expect(piece).toHaveAttribute('href', `/journal-entries/${e.id}?lineId=${cible}`, { timeout: 15000 });
+		await piece.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${e.id}\\?lineId=${cible}$`));
+		await expect(surlignee).toHaveCount(1, { timeout: 15000 });
+		await expect(surlignee).toBeInViewport();
+	});
+
 	test('liste filtrée sur un compte : le numéro ouvre l’écriture ; l’icône du filtre ouvre le grand livre ; Retour rend le filtre et la hauteur', async ({ page }) => {
 		test.setTimeout(120_000);
 		const { accountId, lignes } = await compteEtEcritures(page, 'L', 30);

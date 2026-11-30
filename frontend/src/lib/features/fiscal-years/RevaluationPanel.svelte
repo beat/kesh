@@ -12,8 +12,9 @@
 	// Règles de relecture (AC-1, AC-4) : toute relecture porte la sélection courante et
 	// les cours MODIFIÉS de ses seules devises ; seule la dernière réponse est retenue ;
 	// à sélection vide, aucune relecture. Après une récupération de cours, un champ non
-	// modifié reprend le nouveau cours par défaut. La passation reçoit les cours AFFICHÉS
-	// des devises d'au moins un compte coché.
+	// modifié reprend le nouveau cours par défaut (un champ vidé est modifié). La passation
+	// reçoit les cours AFFICHÉS des devises d'au moins un compte coché, et attend qu'aucun
+	// ne soit vide (56-4, suite de R2-5).
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -37,11 +38,13 @@
 		differsFromDefault,
 		isMonthlyFallback,
 		kindLabel,
+		missingSelectedRate,
 		monthFetchRequest,
 		naturalAmount,
 		originLabel,
 		postRequest,
 		previewRequest,
+		rateEdited,
 		sourceLabel
 	} from './revaluation.helpers';
 	import type { RevaluationPreview, RevaluationRate } from './fiscal-years.types';
@@ -139,10 +142,11 @@
 	 * Story 56-4 (revue P1, R1-1) — chaque frappe tient le cours saisi et son état « modifié » : la garde
 	 * voit le cours dès qu'il est tapé, même si le champ garde le focus (le *Retour* au clavier ou par la
 	 * souris ne le déplace pas, et aucun `change` ne part). La relecture de l'aperçu reste au `change`.
+	 * Un champ effacé est modifié (`rateEdited`) : la garde le retient, et la relecture ne le remplit pas.
 	 */
 	function typeRate(rate: RevaluationRate, value: string): void {
 		inputs = { ...inputs, [rate.currency]: value };
-		modified = { ...modified, [rate.currency]: differsFromDefault(value, rate) };
+		modified = { ...modified, [rate.currency]: rateEdited(value, rate) };
 	}
 
 	function changeRate(rate: RevaluationRate, value: string): void {
@@ -180,6 +184,7 @@
 
 	async function submit(): Promise<void> {
 		if (!preview || rereading > 0 || loadState === 'loading') return;
+		if (editable && missingSelectedRate(preview, inputs, selected)) return;
 		posting = true;
 		postError = '';
 		try {
@@ -500,7 +505,11 @@
 			<Button
 				type="button"
 				data-testid="revaluation-submit"
-				disabled={posting || rereading > 0 || loadState === 'loading' || !canPost(preview, selected)}
+				disabled={posting ||
+					rereading > 0 ||
+					loadState === 'loading' ||
+					!canPost(preview, selected) ||
+					(editable && missingSelectedRate(preview, inputs, selected))}
 				onclick={submit}
 			>
 				{mode === 'full'

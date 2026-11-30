@@ -334,7 +334,7 @@ P1, R1-12) :
 ## Note de version
 
 *Rapports, écritures, postes ouverts* : le numéro d'une écriture ouvre l'écriture. Depuis un poste ouvert ou le grand
-livre, la ligne concernée est surlignée, et l'écriture s'ouvre toujours en lecture, avec son bouton de modification
+livre, la ligne concernée est surlignée et amenée à l'écran, et l'écriture s'ouvre toujours en lecture, avec son bouton de modification
 pour qui peut écrire. Après avoir ouvert une pièce du Grand livre, le *Retour* du navigateur ramène à sa ligne, surlignée. Une icône « Grand livre » à côté du
 filtre « Compte » des écritures, du compte des postes ouverts et de chaque compte des dépenses par compte analytique
 ouvre le grand livre de ce compte. (refs #À-VENIR)
@@ -447,6 +447,7 @@ be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTEN
   d'une écriture surligne la ligne de `?lineId=` sans l'amener à l'écran ; une longue écriture peut la laisser hors de la
   fenêtre. *Texte* : « Vue d'une écriture : amener à l'écran la ligne surlignée d'une longue écriture (`?lineId=`), comme
   le Grand livre (centrage après la fin de la navigation). » Epic 56, story 56-5 (V7-1).
+  *(Annoté le 2026-11-30 : corrigé dans la story, voir le Change Log ; plus à ouvrir.)*
 - **P4, `enhancement`** (revue de code P1, R1-3) — `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
   (bouton « Retour » en tête de la vue, antérieur à la story) : il fait `goto('/journal-entries')` et mène à la liste,
   non à la page d'origine, alors que la vue d'une écriture est désormais la page d'arrivée des liens du Grand livre, des
@@ -624,3 +625,11 @@ be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTEN
   le suit, et au § *Grand livre*, déjà précisé par la P1). Aucune ligne de code de production touchée par cette
   remédiation, aucun finding au-dessus de LOW : **revue de code terminée**. Tendance : P1 Opus 0/0/3/9 → P2 Sonnet
   0/0/0/3. Statut `done` ; la suite E2E complète se joue à la tête de l'epic.
+- 2026-11-30 : **suite de la validation, V7-1, corrigée dans la story** (règle du mainteneur du 2026-11-27 : un point du
+  périmètre se corrige dans la story plutôt que de s'ouvrir en issue). La vue d'une écriture amène la ligne de
+  `?lineId=` au centre de l'écran à la fin de la navigation (`afterNavigate`, après le défilement de SvelteKit en haut
+  de page) et l'écriture lue, dans un ordre ou dans l'autre ; le *Retour* du navigateur (`popstate`) ne centre pas. Le
+  retrait de la P6 (AC-3, « Pas d'amenée à l'écran ») est levé ; le mécanisme n'est pas celui que la P4 avait mis en
+  cause (`navigating`). Vitest : quatre cas (lien, écriture lue après la fin de la navigation, `popstate`, ligne
+  absente), deux rouges avant le correctif ; E2E : écriture de 24 lignes, à l'ouverture et depuis la pièce du Grand
+  livre. Manuel (§ *Grand livre*, « La pièce ouvre l'écriture ») et note de version complétés.
