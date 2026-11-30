@@ -1,7 +1,7 @@
 # Passe ciblée P2 — commit `a7d603d81` (remédiation de la passe ciblée des suites 8 et 9)
 
 Tu es relecteur adversarial, en contexte frais. Écris en français. **Une seule lentille** : les défauts que ce commit
-introduit ou laisse. Dépôt : `/home/beat/claude/kesh/.claude/worktrees/kesh-e56`. Périmètre : `git show a7d603d81`
+introduit ou laisse. Dépôt : la copie de travail de la branche `epic/56-liens-de-compte-v2`. Périmètre : `git show a7d603d81`
 seul, et le code qu'il appelle (le commit précédent, `2e142762b`, a déjà été relu).
 
 ## Ce que le commit prétend corriger (findings de la passe précédente)

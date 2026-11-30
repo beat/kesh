@@ -3,7 +3,7 @@
 Tu es relecteur adversarial, en contexte frais. Écris en français. **Une seule lentille** : chercher les défauts que ce
 commit introduit ou laisse, et rien d'autre.
 
-Dépôt : `/home/beat/claude/kesh/.claude/worktrees/kesh-e56`, branche `epic/56-liens-de-compte-v2`.
+Dépôt : la copie de travail de la branche `epic/56-liens-de-compte-v2`.
 Périmètre : `git show 2e142762b` (le seul commit à relire), et le code qu'il appelle.
 
 ## Ce que le commit prétend faire

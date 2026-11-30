@@ -678,4 +678,7 @@ Opus 5.5 (agent de développement), 2026-11-30.
   l'écran ; en-CH « Empty rate »). S89b-4 consigné sans correctif : une relecture en échec après une récupération laisse
   le champ vide non retenu par la garde, la passation restant désactivée et l'avis visible. Le lot touche la production :
   passe ciblée P3.
+- 2026-11-30 : **passe ciblée P3 des suites** (Sonnet, prompt `56-5-liens-vers-l-ecriture-revue-prompt-suite-8-9-p3.md`)
+  sur `5bcd91090` : 0/0/0/0 — **revue des suites 8 et 9 terminée**. Tendance : P1 0/0/2/3 → P2 0/0/0/4 → P3 0/0/0/0.
+  La garde `textes_coherents` a relevé ensuite un chemin de station dans les prompts des passes : retiré.
 
