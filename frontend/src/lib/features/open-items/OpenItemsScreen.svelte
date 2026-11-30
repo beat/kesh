@@ -399,25 +399,25 @@
 	<div class="flex flex-wrap items-end gap-4">
 		<!-- Story 56-5 (AC-10, L1) — l'icône suit le sélecteur, sur la même ligne, sans le changer. -->
 		<div class="flex items-end gap-1">
-		<label class="flex flex-col gap-1 text-sm">
-			<span>{i18nMsg('open-items-account-label', 'Compte')}</span>
-			<select
-				class="rounded border px-2 py-1"
-				value={accountId === null ? '' : String(accountId)}
-				onchange={onAccountChange}
-				disabled={busy}
-				data-testid="open-items-account"
-			>
-				<option value="">{i18nMsg('open-items-account-placeholder', 'Choisissez un compte')}</option>
-				{#each accounts as a (a.id)}
-					<option value={String(a.id)}>
-						{a.number} — {a.name}{#if !a.active}
-							({i18nMsg('open-items-account-archived', 'archivé')}){/if}
-					</option>
-				{/each}
-			</select>
-		</label>
-		<span class="pb-1"><LedgerIconLink {accountId} at={ledgerAt} testId="open-items-account-ledger" /></span>
+			<label class="flex flex-col gap-1 text-sm">
+				<span>{i18nMsg('open-items-account-label', 'Compte')}</span>
+				<select
+					class="rounded border px-2 py-1"
+					value={accountId === null ? '' : String(accountId)}
+					onchange={onAccountChange}
+					disabled={busy}
+					data-testid="open-items-account"
+				>
+					<option value="">{i18nMsg('open-items-account-placeholder', 'Choisissez un compte')}</option>
+					{#each accounts as a (a.id)}
+						<option value={String(a.id)}>
+							{a.number} — {a.name}{#if !a.active}
+								({i18nMsg('open-items-account-archived', 'archivé')}){/if}
+						</option>
+					{/each}
+				</select>
+			</label>
+			<span class="pb-1"><LedgerIconLink {accountId} at={ledgerAt} testId="open-items-account-ledger" /></span>
 		</div>
 		<label class="flex flex-col gap-1 text-sm">
 			<span>{i18nMsg('open-items-as-of-label', 'Date')}</span>

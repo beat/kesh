@@ -564,35 +564,35 @@
 				</label>
 				<!-- Story 56-5 (AC-10, E1) — l'icône suit le champ, sur la même ligne, sans le changer. -->
 				<div class="flex items-center gap-1">
-				<Select.Root
-					type="single"
-					value={accountFilter === null ? '' : String(accountFilter)}
-					onValueChange={onAccountFilterChange}
-				>
-					<Select.Trigger id="filter-account">
-						{accountFilter === null
-							? i18nMsg('journal-entries-filter-account-all', 'Tous')
-							: accountFilterLabel(accountFilter)}
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="">
-							{i18nMsg('journal-entries-filter-account-all', 'Tous')}
-						</Select.Item>
-						{#each accounts as a (a.id)}
-							<Select.Item value={String(a.id)}>{a.number} — {a.name}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-				{#if ledgerFilterPeriod}
-					<LedgerIconLink
-						accountId={accountFilter}
-						from={ledgerFilterPeriod.from}
-						to={ledgerFilterPeriod.to}
-						testId="journal-entries-account-filter-ledger"
-					/>
-				{:else}
-					<LedgerIconLink accountId={accountFilter} at={LEDGER_TODAY} testId="journal-entries-account-filter-ledger" />
-				{/if}
+					<Select.Root
+						type="single"
+						value={accountFilter === null ? '' : String(accountFilter)}
+						onValueChange={onAccountFilterChange}
+					>
+						<Select.Trigger id="filter-account">
+							{accountFilter === null
+								? i18nMsg('journal-entries-filter-account-all', 'Tous')
+								: accountFilterLabel(accountFilter)}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="">
+								{i18nMsg('journal-entries-filter-account-all', 'Tous')}
+							</Select.Item>
+							{#each accounts as a (a.id)}
+								<Select.Item value={String(a.id)}>{a.number} — {a.name}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					{#if ledgerFilterPeriod}
+						<LedgerIconLink
+							accountId={accountFilter}
+							from={ledgerFilterPeriod.from}
+							to={ledgerFilterPeriod.to}
+							testId="journal-entries-account-filter-ledger"
+						/>
+					{:else}
+						<LedgerIconLink accountId={accountFilter} at={LEDGER_TODAY} testId="journal-entries-account-filter-ledger" />
+					{/if}
 				</div>
 			</div>
 		</div>
