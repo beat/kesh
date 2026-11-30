@@ -506,6 +506,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **173** (story 56-3, 2026-11-28) : 172 + 1 (`gapAccountLabel` de `CancelReconciliationDialog.svelte`, le compte
 // de l'écart « numéro nom », chaîne vide sans compte : `ecartee`) ; `conforme` **150**, `ecartee` **23**, relevés
 // par la garde (« expected 173 to be 172 », `$GATE_LOGS/s56-dev2/56-3/front-1/front-test-unit.log`).
+// **173**, ventilation déplacée (story 56-2, revue P2, R2-2, 2026-11-30) : `invoiceRevenueAccountLabel` et
+// `creditNoteRevenueAccountLabel` rendent la constante `NO_ACCOUNT_LABEL` au lieu du littéral « — » ; `ecartee`
+// **21** (23 − 2), `conforme` **152** (150 + 2), relevés par la garde (`$GATE_LOGS/s56-dev2/56-3/vitest-libelle.log`).
 const CANDIDATES_ATTENDUES = 173;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
@@ -1023,7 +1026,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 150 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 152 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
