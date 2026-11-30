@@ -559,7 +559,8 @@
 
 	// Initial load
 	// Story 56-4 (AC-2) — l'effet dépend aussi de `showArchived`, lu par `loadAccounts()` avant son premier
-	// `await` : c'est voulu, et c'est ce qui recharge la liste quand `restore` du `snapshot` rend la case.
+	// `await` : c'est voulu, et c'est ce qui recharge la liste quand `restore` du `snapshot` rend la case,
+	// comme quand on la coche (la case n'a pas d'`onchange` : il lançait une seconde lecture, revue P1).
 	$effect(() => {
 		if (authState.isAuthenticated) {
 			loadAccounts();
@@ -598,7 +599,7 @@
 	<h1 class="text-2xl font-semibold text-text">{i18nMsg('accounts-title', 'Plan comptable')}</h1>
 	<div class="flex items-center gap-3">
 		<label class="flex items-center gap-2 text-sm text-text-muted">
-			<input type="checkbox" data-testid="account-show-archived-toggle" bind:checked={showArchived} onchange={() => loadAccounts()} class="h-4 w-4 rounded border-border" />
+			<input type="checkbox" data-testid="account-show-archived-toggle" bind:checked={showArchived} class="h-4 w-4 rounded border-border" />
 			{i18nMsg('accounts-show-archived', 'Afficher les archivés')}
 		</label>
 		{#if canModify()}
@@ -630,8 +631,10 @@
 			>
 				<div class="flex items-center gap-3 min-w-0">
 					<!-- Story 56-4 (AC-1) — numéro et nom ouvrent le grand livre du compte, archivé ou non imputable
-					     compris ; avant la résolution de l'exercice, le même contenu sans lien. -->
-					{#snippet accountLabel()}<span class="font-mono text-sm text-text-muted whitespace-nowrap" data-testid="account-row-{account.number}-number">{account.number}</span><span class="text-sm text-text truncate" data-testid="account-row-{account.number}-name">{account.name}</span>{/snippet}
+					     compris ; avant la résolution de l'exercice, le même contenu sans lien. L'espace entre les deux
+					     `<span>` sépare numéro et nom dans le repli en ligne et dans le nom accessible ; entre les éléments
+					     flexibles du lien, elle n'est pas rendue (revue P1, R1-5). -->
+					{#snippet accountLabel()}<span class="font-mono text-sm text-text-muted whitespace-nowrap" data-testid="account-row-{account.number}-number">{account.number}</span> <span class="text-sm text-text truncate" data-testid="account-row-{account.number}-name">{account.name}</span>{/snippet}
 					<AccountLink accountId={account.id} at={LEDGER_TODAY} linkClass={ACCOUNT_LINK_CLASS} children={accountLabel} />
 					<span class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary whitespace-nowrap" data-testid="account-row-{account.number}-type-badge">
 						{typeLabel(account.accountType)}

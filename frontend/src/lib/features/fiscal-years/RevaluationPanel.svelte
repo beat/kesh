@@ -135,9 +135,18 @@
 		void reread();
 	}
 
-	function changeRate(rate: RevaluationRate, value: string): void {
+	/**
+	 * Story 56-4 (revue P1, R1-1) — chaque frappe tient le cours saisi et son état « modifié » : la garde
+	 * voit le cours dès qu'il est tapé, même si le champ garde le focus (le *Retour* au clavier ou par la
+	 * souris ne le déplace pas, et aucun `change` ne part). La relecture de l'aperçu reste au `change`.
+	 */
+	function typeRate(rate: RevaluationRate, value: string): void {
 		inputs = { ...inputs, [rate.currency]: value };
 		modified = { ...modified, [rate.currency]: differsFromDefault(value, rate) };
+	}
+
+	function changeRate(rate: RevaluationRate, value: string): void {
+		typeRate(rate, value);
 		void reread();
 	}
 
@@ -176,13 +185,13 @@
 		try {
 			const r = await postRevaluation(fiscalYearId, postRequest(preview, inputs, selected));
 			posted = r.entryIds;
-			// Story 56-4 (AC-8) — la réévaluation passée fait tomber la garde : la saisie est enregistrée.
+			// Story 56-4 (AC-8) — la réévaluation passée fait tomber la garde : la saisie est enregistrée,
+			// et la garde tombe même si la relecture qui suit échoue. Les deux modes relisent ensuite :
+			// l'avis de K9 resté monté (un compte archivé ou sans cours le garde en attention) ne montre
+			// pas les écarts passés.
 			modified = {};
 			loadedSelection = new Set(selected);
 			onPosted?.(r.entryIds);
-			// Les deux modes relisent : l'avis de K9 resté monté (un compte archivé
-			// ou sans cours le garde en attention) ne montre pas les écarts passés.
-			modified = {};
 			await load();
 		} catch (err) {
 			postError = errorMessageOf(err);
@@ -253,6 +262,7 @@
 								})}
 								data-testid="revaluation-rate-input-{rate.currency}"
 								value={inputs[rate.currency] ?? ''}
+								oninput={(e) => typeRate(rate, (e.currentTarget as HTMLInputElement).value)}
 								onchange={(e) => changeRate(rate, (e.currentTarget as HTMLInputElement).value)}
 							/>
 						{:else}
