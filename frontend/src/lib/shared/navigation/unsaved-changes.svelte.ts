@@ -128,8 +128,9 @@ export async function leaveWithoutSaving(): Promise<void> {
 		// par `void`). La navigation n'a pas eu lieu : la saisie reste, la garde aussi.
 		try {
 			await goto(p.url.href);
-		} catch {
-			// rien : la page reste, gardée
+		} catch (err) {
+			// La page reste, gardée ; l'échec est tracé pour le diagnostic (revue P2, R2-2).
+			console.error('[leaveWithoutSaving]', err);
 		} finally {
 			bypassNext = false;
 		}

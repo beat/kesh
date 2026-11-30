@@ -141,7 +141,7 @@ describe('guardUnsavedChanges — ce qui est retenu (Story 56-3, AC-9)', () => {
 });
 
 describe('le choix du dialogue (Story 56-3, AC-9)', () => {
-	/** Le `goto` simulé déclenche ses rappels comme le vrai (`_before_navigate`, avant sa première attente). */
+	/** Le `goto` simulé déclenche ses rappels comme le vrai (`_before_navigate`, avant que `goto` se résolve). */
 	function gotoQuiNavigue(): { rejouee: FakeNav | null } {
 		const r: { rejouee: FakeNav | null } = { rejouee: null };
 		nav.goto.mockImplementationOnce((async (href: string) => {
@@ -180,7 +180,9 @@ describe('le choix du dialogue (Story 56-3, AC-9)', () => {
 		nav.goto.mockImplementationOnce(async () => {
 			throw new Error('navigation interrompue');
 		});
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 		await expect(leaveWithoutSaving()).resolves.toBeUndefined();
+		expect(err).toHaveBeenCalled(); // revue P2 (R2-2) : l'échec est tracé, non avalé
 		expect(naviguer('link').cancel).toHaveBeenCalled();
 	});
 
