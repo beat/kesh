@@ -1,6 +1,6 @@
 # Story 56-4 : plan comptable, clôture, réévaluation, accueil — le compte ouvre le grand livre de la période de la page
 
-Status: in-progress
+Status: review
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
 l'inventaire : **P1**, **X1**, **X3** et **H1**, tous **sans surlignage**, et, depuis le 2026-11-28, **S1**, **S5**, **S6**
@@ -302,16 +302,16 @@ Captures en thème clair, dans `kesh-gate-logs/s56-4/` :
 
 ## Tâches
 
-- [ ] **T0** — Relever les lignes sur la branche, après la reprise de l'Epic 47 si elle a eu lieu. Prouver que
+- [x] **T0** — Relever les lignes sur la branche, après la reprise de l'Epic 47 si elle a eu lieu. Prouver que
       `page.reload()` garde le `snapshot` (`persist_state` à `beforeunload`).
-- [ ] **T1** — Écrire les tests rouges.
-- [ ] **T2** — P1 et le `snapshot` de la page.
-- [ ] **T3** — X1.
-- [ ] **T4** — X3 et H1 sur `AccountLink`.
-- [ ] **T4bis** — La garde sur la réévaluation (AC-8), après la 56-3.
-- [ ] **T4ter** — L'icône et la garde des réglages (AC-9), après la 56-5.
-- [ ] **T5** — Manuel, E2E et captures.
-- [ ] **T6** — Gates.
+- [x] **T1** — Écrire les tests rouges.
+- [x] **T2** — P1 et le `snapshot` de la page.
+- [x] **T3** — X1.
+- [x] **T4** — X3 et H1 sur `AccountLink`.
+- [x] **T4bis** — La garde sur la réévaluation (AC-8), après la 56-3.
+- [x] **T4ter** — L'icône et la garde des réglages (AC-9), après la 56-5.
+- [x] **T5** — Manuel, E2E et captures.
+- [x] **T6** — Gates.
 
 ## Gates
 
@@ -349,13 +349,130 @@ des réglages ou des cours de réévaluation modifiés demandent confirmation av
 
 ### Agent Model Used
 
+Opus 5.5 (agent de développement), 2026-11-30.
+
 ### Completion Notes List
+
+- **Commits** (sur `epic/56-liens-de-compte-v2`) : `a5a3cddd3` T0 ; `977380994` tests rouges ; `cb44c52a6` code (et la
+  correction des quatre tests du plan comptable, voir plus bas) ; `16a7a64f7` manuel ; `5b6ba1be0` E2E ; puis ce record.
+- **Gates** (journaux sous `$GATE_LOGS/s56-dev2/56-4/`) :
+  - frontend complet, au commit `cb44c52a6` (`front-1/`) : `check` 0, `lint-i18n-ownership` 0, `test:unit` **360
+    fichiers, 6417 tests verts** (gardes `sitesTotal` et `CANDIDATES_ATTENDUES` comprises, inchangées), `build` 0 ;
+  - `cargo fmt --check` 0 et `clippy --workspace --all-targets -D warnings` 0 (`clippy/`) ;
+  - nextest `-p kesh-i18n` **43/43** (`nextest-i18n.log`), `-p kesh-api -E 'binary(textes_coherents)'` **38/38**, G26
+    comprise (`nextest-textes.log`) ;
+  - E2E de la story, au commit `5b6ba1be0` (`e2e-2/`) : `account-links-k9.spec.ts` (3), `account-links.spec.ts`
+    **entier** (19, blocs 56-1 à 56-5) et `fx-revaluation.spec.ts` (2), **24/24** ; un premier passage (`e2e-1/`) avait
+    rendu 2 échecs, tous deux de mes tests (voir E6 et E7) ;
+  - E2E des écrans voisins (`e2e-voisins/`) : `accounts`, `homepage-charts`, `fiscal-year-closing-journey`,
+    `fiscal-years`, `multi-currency`, `company-address`, `company-contact-details`, `company-name`, `settings-email-test`,
+    `settings-rounding-account`, `invoice-settings-write-off-accounts`, `invoice-minimum-amount`, `homepage-settings` :
+    **60/60** ;
+  - pas de suite E2E complète (fin d'epic).
+- **Captures** (thème clair, `$GATE_LOGS/s56-dev2/captures/`) : `56-4-1-plan-comptable-compte-archive`,
+  `-2-accueil-poste-titre`, `-3-facturation-icone-tva-due`, `-4-facturation-dialogue-modifications`,
+  `-5-k9-lien-du-compte`, `-6-reevaluation-titre-du-lien`, `-7-reevaluation-dialogue-modifications`,
+  `-8-devises-icones`, `-9-devises-dialogue-modifications`. Le titre au survol n'est pas rendu par une capture
+  (infobulle du navigateur) : le survol est fait, et l'attribut `title` est vérifié par Vitest et par l'E2E. Au plan
+  comptable, le numéro garde sa couleur atténuée et le nom celle du texte (classes des `<span>` d'aujourd'hui) : le
+  soulignement léger du lien seul signale le lien.
+- **Rouge constaté** (`$GATE_LOGS/s56-dev2/56-4/vitest-rouge-avant.log`, avant tout code) : 10 fichiers, **33 rouges**,
+  278 verts — chacun des cas nommés « rouges sans le correctif » ; les filets déclarés tels restaient verts (catalogues
+  K9, 16 cas ; égalité `href` / `data-href` de H1 ; mode `notice` sans garde ; « rien sans compte » des icônes).
+- **Après le code** : `vitest-vert-1.log` 12 fichiers, 359 verts, 4 rouges — les quatre cas AC-1 du plan comptable, faute
+  du **test** et non du code (diagnostic écrit dans le document : le lien était rendu ; le test gardait l'élément `<span>`
+  du repli, remplacé par celui du lien à la résolution de l'exercice, et le relisait détaché). Les tests relisent
+  l'élément ; `vitest-vert-2.log` 2 fichiers, 34 verts.
+- **P1 (AC-1, AC-2)** : `AccountLink` à `children` (les deux `<span>` d'aujourd'hui, leurs classes et `data-testid`),
+  `at = { today: true }`, `linkClass = flex items-center gap-3 min-w-0` + `LINK_CLASS` importée ; tous les comptes liés.
+  `snapshot { showArchived }` ; le rechargement suit l'`$effect` existant (dépendance écrite en commentaire) ; numéro de
+  séquence `loadSeq` dans `loadAccounts()`.
+- **X1 (AC-3)** : `notRevaluedText(a, account = …)` ; `k9Line()` passe `MARKER`, coupe par `splitAroundPlaceholder`, rend
+  `AccountLink` (`label`, `from`/`to` de l'exercice contrôlé, `testId = fiscal-year-checks-k9-link-{id}`) ; `null` → le
+  message en texte, compte remis. Aucune clé neuve ; **compteurs inchangés** : `sitesTotal` et `CANDIDATES_ATTENDUES`
+  n'ont pas bougé (garde verte au gate frontend, aucune valeur à relever).
+- **X3, H1 (AC-4)** : `AccountLink`, texte, classe (`underline`, `text-primary underline`), `data-testid` et période
+  d'aujourd'hui ; le titre « Voir le détail dans le grand livre » s'ajoute (seul changement visible, capturé).
+  **Garde DRY** après : `grep -rn "ledgerHref(" frontend/src --include=*.svelte` →
+  `ExpensePieCard.svelte:69` (`postHref`, la marque du graphique) et `AccountLink.svelte:5,102` (commentaire et lien) ;
+  `RevaluationPanel.svelte` n'appelle plus `ledgerHref`.
+- **AC-8** : `RevaluationPanel`, mode `full` seulement, `guardUnsavedChanges` : sale si un cours est modifié
+  (`modified`, d'aujourd'hui) ou si les cases diffèrent de la présélection chargée (`loadedSelection`, relevée par
+  `apply(…, false)`) ; la passation réussie remet la référence avant `onPosted`. Le mode `notice` ne pose aucun
+  `beforeNavigate`.
+- **AC-9** : `LedgerIconLink` à côté de S1 (`settings-fx-{gain|loss|transit}-ledger`) et de S5 à S7
+  (`settings-invoicing-vat-{payable|recoverable|decompte}-ledger`), même ligne (`flex items-center gap-2`, sélecteur
+  `min-w-0 flex-1`) ; gardes : S1 sur `dirty` ; session sur la valeur lue ; `/settings` : les quatre blocs de la société
+  (sur leur `*Base`, par `sameBlockValues`, `ADDRESS_NORMALIZERS` pour l'adresse) et le verrou (champs non vides, ceux du
+  panneau seulement s'il est ouvert) ; `/settings/invoicing` : relevé `loadedForm` de tous les champs au chargement,
+  après l'enregistrement et après le rechargement sur 409.
+- **Fichiers de test adaptés** (AC-5) : `accounts-page.test.ts` (simulation de `fetchAccounts` qui transmet son
+  argument ; `listFiscalYears` simulée ; cache vidé), `accounts-currency.test.ts` (`listFiscalYears` simulée vide, cache
+  vidé : aucune assertion changée), `FiscalYearChecks.k9.test.ts` (simulation d'`i18nMsg` pilotable pour le repli),
+  `RevaluationPanel.test.ts`, `CurrencySettingsSection.test.ts`, `SessionIdleSection.test.ts`, `settings-page.test.ts`
+  et `settings-invoicing-page.test.ts` (simulation de `$app/navigation`, et des exercices pour les trois derniers) ;
+  `HomepageCharts.test.ts` sans changement de simulation. Aucune assertion existante modifiée ; `accounts-mirror.test.ts`
+  sans objet (Epic 47 non repris).
+- **E2E** : `mountFxRevaluation(ctx)` extrait dans `helpers/api-fixtures.ts` avec `createAccountViaApi`,
+  `accountIdViaApi`, `writeUsdViaApi` ; `fx-revaluation.spec.ts` s'en sert et importe `login` de
+  `helpers/bank-import-fixtures.ts`.
+
+### Écarts à la fiche
+
+- **E1 — Une garde pour la page `/settings`, non une par bloc** : un seul `guardUnsavedChanges` de la page, dont
+  `isDirty` est la disjonction des clauses des quatre blocs et du verrou, chacune sur sa propre référence ; S1 et la
+  session gardent dans leur composant. Comportement identique (un seul dialogue), et chaque clause a son cas Vitest.
+- **E2 — PDF du manuel non compilé** : `.tex` seul (consigne commune), comme la 56-3 (E3) ; `textes_coherents` a
+  tourné. Les phrases écrites sont dans le `.tex`, d'un seul paragraphe chacune (pas de coupure qui trompe un `grep`).
+- **E3 — Le bloc E2E de l'AC-8 (réévaluation gardée) et la capture de S1 sont dans `account-links-k9.spec.ts`**, non
+  dans `account-links.spec.ts` : ils demandent une société multi-devises, activation irréversible que ce fichier isole
+  (même raison que pour K9). Le bloc s'y appelle aussi `56-4`.
+- **E4 — `axe` du plan comptable avant de cocher « archivés »** : une ligne archivée est atténuée (`opacity-50`,
+  antérieure à la story), comme la ligne close de la 56-3, dont l'atténuation échouait au contraste ; par précaution,
+  l'axe est contrôlé sur la liste sans archivés (le contraste de la ligne archivée n'a pas été mesuré).
+- **E5 — Repli du plan comptable** : avant la résolution de l'exercice (premier affichage, cache vide), le repli
+  d'`AccountLink` est un `<span>` sans classe : numéro et nom y sont accolés, sans l'écart `gap-3`, le temps d'une
+  lecture des exercices. `AccountLink` (56-1) n'est pas touché (module hors de la story).
+- **E6 — `axe` du dialogue *Préparer la clôture* borné à la ligne K9** : le dialogue entier rend des violations
+  antérieures à la story (`e2e-1/e2e.log`) : contraste de « Rien à signaler » (`text-success`, `#16a34a` sur blanc,
+  3.29 pour 4.5, trois nœuds) et `nested-interactive` / `no-focusable-content` du bouton *Fermer* (`Button` dans
+  `Dialog.Close`). Aucune ne porte sur le lien neuf ; issues ci-dessous.
+- **E7 — défilement du plan comptable** : le plan du preset `with-company` est court ; la page défile de quelques
+  dizaines de pixels (34 px mesurés), et l'E2E exige un défilement non nul, comme `defilerBas` du bloc 56-3.
+- **Q16 et Q18** : non tranchées à ce jour ; défauts de la fiche appliqués (six modules ; la déconnexion volontaire
+  n'est pas retenue, dit au manuel).
 
 ### Issues à ouvrir
 
-Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-4 ».
+- **LOW** — `frontend/src/lib/features/reports/AccountLink.svelte` (repli `<span>` sans classe) : « Le repli d'un lien
+  de compte à contenu mis en forme perd la mise en page du lien (plan comptable : numéro et nom accolés, sans écart,
+  avant la lecture des exercices) ». Epic 56, story 56-4.
+- **LOW** — `frontend/src/routes/(app)/accounts/+page.svelte` (case « Afficher les archivés ») : « Cocher la case lance
+  deux lectures du plan comptable (l'`onchange` et l'`$effect`, qui dépend de la case) ; la seconde seule vaut (numéro de
+  séquence), la première est superflue ». Epic 56, story 56-4.
+- **LOW** — `frontend/src/lib/features/fiscal-years/FiscalYearChecks.svelte` (« Rien à signaler », `text-success`) :
+  « Le statut « Rien à signaler » du panneau *Préparer la clôture* manque de contraste (3.29 pour 4.5, WCAG 1.4.3) ».
+  Epic 56, story 56-4 (relevé par `axe`, antérieur).
+- **LOW** — `frontend/src/routes/(app)/settings/fiscal-years/+page.svelte` (bouton *Fermer* des dialogues
+  *Préparer la clôture* et *Réévaluer les devises*, `Button` dans `Dialog.Close`) : « Bouton imbriqué dans un bouton
+  (`nested-interactive`, `no-focusable-content` d'axe) ». Epic 56, story 56-4 (relevé par `axe`, antérieur ; à
+  rapprocher de toute issue déjà ouverte sur le motif `Dialog.Close` + `Button`).
+- La fermeture du dialogue de réévaluation par son bouton, non gardée, relève de l'issue h) de l'epic (déjà prévue).
 
 ### File List
+
+- `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`, `accounts-currency.test.ts`
+- `frontend/src/lib/features/fiscal-years/FiscalYearChecks.svelte`, `closing-checks-labels.ts`,
+  `RevaluationPanel.svelte`, `FiscalYearChecks.k9.test.ts`, `RevaluationPanel.test.ts`, `k9-catalogues.test.ts` (neuf)
+- `frontend/src/lib/features/homepage/ExpensePieCard.svelte`, `HomepageCharts.test.ts`
+- `frontend/src/lib/features/settings/CurrencySettingsSection.svelte`, `SessionIdleSection.svelte`,
+  `CurrencySettingsSection.test.ts`, `SessionIdleSection.test.ts`
+- `frontend/src/routes/(app)/settings/+page.svelte`, `settings-page.test.ts`
+- `frontend/src/routes/(app)/settings/invoicing/+page.svelte`, `settings-invoicing-page.test.ts`
+- `frontend/tests/e2e/account-links.spec.ts`, `account-links-k9.spec.ts` (neuf), `fx-revaluation.spec.ts`,
+  `helpers/api-fixtures.ts`
+- `docs/manual/fr/user-manual.tex`
+- `_bmad-output/implementation-artifacts/56-4-plan-comptable-cloture-accueil.md`, `sprint-status.yaml` (bloc de l'Epic 56)
 
 ## Change Log
 
@@ -468,3 +585,6 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   - **Questions ouvertes, défauts appliqués** : Q16 (six modules) non tranchée par le mainteneur à ce jour — la
     recommandation de la fiche est suivie (S1, S5 à S7 dans la story) ; Q18 — défaut : la déconnexion volontaire n'est
     pas retenue, et le manuel le dit.
+- 2026-11-30 : **développée** (T0 à T6) — AC-1 à AC-9 ; rouge 33 avant le code ; gates : frontend complet vert (6417
+  Vitest), fmt et clippy, nextest i18n 43/43 et `textes_coherents` 38/38, E2E de la story 24/24 et des écrans voisins
+  60/60 ; écarts E1 à E7 et issues au Dev Agent Record ; statut `review`, revue de code à faire.
