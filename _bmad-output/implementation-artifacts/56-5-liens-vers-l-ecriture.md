@@ -1,6 +1,6 @@
 # Story 56-5 : le numéro d'écriture ouvre l'écriture, sa ligne surlignée
 
-Status: review
+Status: done
 
 **Entrée dans l'epic le 2026-11-26 au soir** (décision de l'utilisateur et avis UX ; fichier d'epic, Q1 tranchée, D13).
 *Avant* : story proposée.
@@ -608,9 +608,19 @@ be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTEN
     passés — R1-4, R1-5, R1-6, R1-9 rouges comme attendu ; le cinquième (R1-11, mode cumulé) était un défaut du test
     (aucun utilisateur connecté, `{ today }` non résolu), corrigé dans le test. R1-7 et R1-11 (changement d'exercice)
     verts d'emblée : tests de comportements déjà justes.
-  - **Gates**, au commit `70ea8c232` (dernier commit de code) : Vitest ciblé (six fichiers) 265/265 (`vitest-vert.log`) ;
+  - **Gates**, au commit `70ea8c232` (le manuel ; derniers commits de code `e94d942fb`, `61d26be88`, `8858503f4`, `92ec52619`, tous antérieurs aux gates — annoté à la revue P2, R2-2) : Vitest ciblé (six fichiers) 265/265 (`vitest-vert.log`) ;
     `front.sh` complet vert — `check` 0 erreur, 30 avertissements (autant qu'à `tete-1`, aucun dans un fichier touché),
     `lint-i18n-ownership` vert, `test:unit` 6156/6156 (346 fichiers ; +9 tests), build vert (`front/`) ; E2E
     `account-links.spec.ts` entier 16 passés, aucun échec, `axe` du Journal compris (`e2e-account-links/`) ; nextest
     `-p kesh-api -E 'binary(textes_coherents)'` 35/35 (`nextest-textes.log`). Journaux sous `s56-dev2/56-5/remed-p1/`.
     Statut laissé à `review` ; prochaine passe à décider par l'orchestrateur (le correctif touche la production).
+- 2026-11-30 : **revue de code P2** (Sonnet, trois lentilles sur la remédiation, `…-revue-prompt-p2.md`) **0/0/0/3** :
+  R2-1 réfuté à la lecture — `errorMessageOf` trace bien (`error-message.ts:66`, `console.error('[errorMessageOf]', err)`
+  pour une erreur qui n'est pas une `ApiError`) : le commentaire de `GeneralLedgerView.svelte` dit vrai, inchangé ; R2-2
+  (désignation du « dernier commit de code » de l'entrée P1, annotée) ; R2-3 (manuel, `.tex` seul : « le *Retour* du
+  navigateur » dans les phrases de l'Epic 56 qui disaient « *Retour* ramène… », § *Écritures*, *Comptes bancaires*,
+  *Règles d'affectation*, *Annuler un rapprochement*, *Postes ouverts* ; symptôme grepé : `\emph{Retour}` sans « du
+  navigateur » ne reste qu'au titre du paragraphe d'introduction, qui le définit, à « Ce que *Retour* ne rend pas » qui
+  le suit, et au § *Grand livre*, déjà précisé par la P1). Aucune ligne de code de production touchée par cette
+  remédiation, aucun finding au-dessus de LOW : **revue de code terminée**. Tendance : P1 Opus 0/0/3/9 → P2 Sonnet
+  0/0/0/3. Statut `done` ; la suite E2E complète se joue à la tête de l'epic.
