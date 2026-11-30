@@ -344,14 +344,18 @@
 	/**
 	 * Story 56-3 (AC-3) — *Retour* (et le rechargement) rend les bascules « archivés » et « clos », qui ne
 	 * sont pas dans l'adresse : `restore` les remet, puis recharge la liste (la lecture du montage, partie
-	 * avec les bascules par défaut, est alors périmée et ignorée, `reloadSeq`).
+	 * avec les bascules par défaut, est alors périmée et ignorée, `reloadSeq`) — sauf si elles n'ont pas changé.
 	 */
 	export const snapshot = {
 		capture: (): { includeArchived: boolean; includeClosed: boolean } => ({ includeArchived, includeClosed }),
 		restore: (v: { includeArchived?: unknown; includeClosed?: unknown } | null | undefined): void => {
 			if (!v) return;
-			includeArchived = v.includeArchived === true;
-			includeClosed = v.includeClosed === true;
+			const archived = v.includeArchived === true;
+			const closed = v.includeClosed === true;
+			// Revue P1 (R1-4) : bascules inchangées, la lecture du montage est la bonne — pas de seconde lecture.
+			if (archived === includeArchived && closed === includeClosed) return;
+			includeArchived = archived;
+			includeClosed = closed;
 			void reload();
 		},
 	};

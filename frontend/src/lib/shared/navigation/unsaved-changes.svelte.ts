@@ -123,7 +123,16 @@ export async function leaveWithoutSaving(): Promise<void> {
 	} else if (p.url.origin !== window.location.origin) {
 		window.location.assign(p.url.href);
 	} else {
-		await goto(p.url.href);
+		// Revue P1 (R1-2) : un `goto` rejeté, ou qui ne passe pas par les rappels (navigation déjà en cours),
+		// ne laisse ni l'exemption armée pour le départ suivant, ni un rejet non géré (le dialogue l'appelle
+		// par `void`). La navigation n'a pas eu lieu : la saisie reste, la garde aussi.
+		try {
+			await goto(p.url.href);
+		} catch {
+			// rien : la page reste, gardée
+		} finally {
+			bypassNext = false;
+		}
 	}
 }
 

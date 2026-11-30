@@ -95,9 +95,7 @@
 		if (g === null || g === 0n) return;
 		const entryId = v.matchedEntryId;
 		let alive = true;
-		// Une lecture qui lève d'emblée (sans promesse) est traitée comme un échec.
-		Promise.resolve()
-			.then(() => getJournalEntry(entryId))
+		getJournalEntry(entryId)
 			.then((e) => {
 				if (alive && typeof e?.fiscalYearId === 'number') gapFiscalYearId = e.fiscalYearId;
 			})
