@@ -1346,7 +1346,9 @@ const ATTENDU = {
 	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
 	// Reprise de la 0.22.0 (0865ab9f7) dans epic/56-liens-de-compte-v2 (2026-11-30) : les deux côtés gardés ;
 	// 4071 (main) + 9 (Epic 56, 3985 → 3994 de son côté) = **4080**, confirmé par la garde avant le commit de la fusion (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
-	sitesTotal: 4080,
+	// Suites 8 et 9 de l'Epic 56 (2026-11-30, passe ciblée, S89-3 ; relevé par la garde, « expected 4081 to be
+	// 4080 ») — l'avis du cours vide de la réévaluation, `fiscal-years-revaluation-rate-empty`, clé neuve : +1.
+	sitesTotal: 4081,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

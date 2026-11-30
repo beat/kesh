@@ -666,3 +666,10 @@ Opus 5.5 (agent de développement), 2026-11-30.
   la société, que le champ ne montre pas. Vitest : deux cas d'aide et deux cas du panneau, rouges avant le correctif ;
   E2E : `account-links-k9.spec.ts`, cours effacé, *Retour*, relecture, passation désactivée. Manuel (§ *L'aperçu* de la
   réévaluation) complété.
+- 2026-11-30 : **passe ciblée des suites 8 et 9** (Sonnet, contexte frais, prompt
+  `56-5-liens-vers-l-ecriture-revue-prompt-suite-8-9.md`) : 0/0/2/3. S89-1 (MEDIUM, E2E : la relecture attendue après
+  son départ) et S89-2 (MEDIUM : un champ vidé ne reprenait plus le cours récupéré) corrigés ; LOW corrigés dans le même
+  lot : S89-3 (avis du cours vide, clé `fiscal-years-revaluation-rate-empty` dans les quatre locales, `sitesTotal`
+  4080 → 4081 relevé par la garde), S89-4 et S89-5 (côté 56-5). Le correctif touche la production : passe ciblée de
+  plus.
+

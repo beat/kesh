@@ -1212,6 +1212,7 @@ fiscal-years-revaluation-closing-month = Cours de clôture : cours mensuel de { 
 fiscal-years-revaluation-rate-input = Cours { $currency }
 fiscal-years-revaluation-rate-missing = Aucun cours de clôture : récupérez-le, ou saisissez-le à l’écran Cours de change.
 fiscal-years-revaluation-rate-default = Cours retenu par la société : { $rate }. Ce cours ne vaut que pour cette passation : la clôture vérifie au cours retenu par la société.
+fiscal-years-revaluation-rate-empty = Cours vide : saisissez un cours, ou décochez les comptes de cette devise, pour passer les écritures.
 fiscal-years-revaluation-source-request = manuel
 fiscal-years-revaluation-source-afc = AFC
 fiscal-years-revaluation-source-manual = cours saisi

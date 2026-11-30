@@ -1143,6 +1143,7 @@ fiscal-years-revaluation-closing-month = Tasso di chiusura: tasso mensile di { $
 fiscal-years-revaluation-rate-input = Tasso { $currency }
 fiscal-years-revaluation-rate-missing = Nessun tasso di chiusura: recuperalo, o inseriscilo nella schermata Tassi di cambio.
 fiscal-years-revaluation-rate-default = Tasso fissato dalla società: { $rate }. Questo tasso vale solo per questa registrazione: la chiusura verifica al tasso fissato dalla società.
+fiscal-years-revaluation-rate-empty = Tasso vuoto: inserite un tasso, o deselezionate i conti di questa valuta, per registrare le scritture.
 fiscal-years-revaluation-source-request = manuale
 fiscal-years-revaluation-source-afc = AFC
 fiscal-years-revaluation-source-manual = tasso inserito

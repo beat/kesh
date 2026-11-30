@@ -434,12 +434,36 @@ describe('RevaluationPanel — un cours ou une case modifiés demandent confirma
 		expect((screen.getByTestId('revaluation-rate-input-USD') as HTMLInputElement).value).toBe('');
 		expect(naviguer()).toHaveBeenCalled();
 		expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(true);
+		// Le motif est dit sous le champ (S89-3).
+		expect(screen.getByTestId('revaluation-rate-empty-USD').textContent).toMatch(/Cours vide/);
 		// Le compte USD décoché : le cours vide ne compte plus, la passation se réactive.
 		resetUnsavedChangesForTests();
 		await fireEvent.click(screen.getByTestId('revaluation-select-10'));
 		await waitFor(() =>
 			expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(false)
 		);
+	});
+
+	// Passe ciblée des suites (S89-2) — la récupération répond au champ vide : il reprend le cours récupéré.
+	it('un cours effacé, puis « Récupérer le cours » : le champ reprend le cours récupéré, la garde tombe (mutation : champ vidé gardé « modifié »)', async () => {
+		previewMock.mockResolvedValueOnce(preview({ rates: [fallback] }));
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		previewMock.mockResolvedValueOnce(preview({ rates: [fallback] }));
+		await fireEvent.change(champ, { target: { value: '' } });
+		await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
+		expect(naviguer()).toHaveBeenCalled();
+		resetUnsavedChangesForTests();
+		fetchMock.mockResolvedValue({});
+		previewMock.mockResolvedValueOnce(preview());
+		await fireEvent.click(screen.getByTestId('revaluation-fetch-day-USD'));
+		await waitFor(() =>
+			expect((screen.getByTestId('revaluation-rate-input-USD') as HTMLInputElement).value).toBe(
+				'0.9119300000'
+			)
+		);
+		expect(screen.queryByTestId('revaluation-rate-empty-USD')).toBeNull();
+		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
 	it('la réévaluation passée fait tomber la garde, même si la relecture qui suit échoue (mutation : référence non reprise après la passation)', async () => {

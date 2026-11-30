@@ -881,12 +881,49 @@ describe('fiche d’écriture — la ligne surlignée amenée à l’écran (56-
 		expect(scroll).not.toHaveBeenCalled();
 	});
 
-	it('sans `lineId`, ou une ligne absente : rien n’est centré', async () => {
-		arriver('?lineId=99');
+	for (const search of ['', '?lineId=99']) {
+		it(`\`${search || 'sans lineId'}\` : rien n’est centré`, async () => {
+			arriver(search);
+			await renderEntry(entry());
+			finNavigation('link');
+			await new Promise((r) => setTimeout(r, 0));
+			expect(scroll).not.toHaveBeenCalled();
+		});
+	}
+
+	it('`lineId` seul qui change (même écriture) : la nouvelle ligne est centrée', async () => {
+		arriver('?lineId=1');
 		await renderEntry(entry());
+		finNavigation('link');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		arriver('?lineId=2');
+		finNavigation('link');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+		expect(scroll.mock.contexts[1]).toBe(screen.getByTestId('entry-line-highlighted'));
+		expect(screen.getByTestId('entry-line-highlighted').querySelector('[data-testid="journal-entry-line-account-2"]')).not.toBeNull();
+	});
+
+	it('d’une écriture à l’autre (composant réutilisé), fin de navigation avant la lecture : la ligne de la nouvelle est centrée (S89-5)', async () => {
+		await renderEntry(entry());
+		let rendre: (e: JournalEntryDetailResponse) => void = () => {};
+		getJournalEntryMock.mockReturnValue(new Promise((r) => (rendre = r)));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5?lineId=31');
 		finNavigation('link');
 		await new Promise((r) => setTimeout(r, 0));
 		expect(scroll).not.toHaveBeenCalled();
+		rendre(
+			entry({
+				id: 5,
+				entryNumber: 3,
+				lines: [
+					line({ id: 30, accountId: 10, debit: '100.00', credit: '0.00' }),
+					line({ id: 31, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2 }),
+				],
+			}),
+		);
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('entry-line-highlighted'));
 	});
 });
 

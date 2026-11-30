@@ -1143,6 +1143,7 @@ fiscal-years-revaluation-closing-month = Abschlusskurs: Monatskurs { $month }
 fiscal-years-revaluation-rate-input = Kurs { $currency }
 fiscal-years-revaluation-rate-missing = Kein Abschlusskurs: Holen Sie ihn ab oder erfassen Sie ihn in der Ansicht Wechselkurse.
 fiscal-years-revaluation-rate-default = Von der Firma festgelegter Kurs: { $rate }. Dieser Kurs gilt nur für diese Buchung: Der Abschluss prüft zum von der Firma festgelegten Kurs.
+fiscal-years-revaluation-rate-empty = Kurs leer: Geben Sie einen Kurs ein oder heben Sie die Auswahl der Konten dieser Währung auf, um die Buchungen vorzunehmen.
 fiscal-years-revaluation-source-request = manuell
 fiscal-years-revaluation-source-afc = ESTV
 fiscal-years-revaluation-source-manual = erfasster Kurs

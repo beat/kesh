@@ -12,7 +12,7 @@
 	// Règles de relecture (AC-1, AC-4) : toute relecture porte la sélection courante et
 	// les cours MODIFIÉS de ses seules devises ; seule la dernière réponse est retenue ;
 	// à sélection vide, aucune relecture. Après une récupération de cours, un champ non
-	// modifié reprend le nouveau cours par défaut (un champ vidé est modifié). La passation
+	// modifié, ou vidé, reprend le nouveau cours par défaut. La passation
 	// reçoit les cours AFFICHÉS des devises d'au moins un compte coché, et attend qu'aucun
 	// ne soit vide (56-4, suite de R2-5).
 	import { onMount } from 'svelte';
@@ -168,6 +168,11 @@
 				await load();
 				onRatesFetched?.();
 			} else {
+				// Story 56-4 (passe ciblée des suites, S89-2) — un champ vidé reprend le cours
+				// récupéré : la récupération est la réponse au champ vide, il n'y a rien à garder.
+				if ((inputs[rate.currency] ?? '').trim() === '') {
+					modified = { ...modified, [rate.currency]: false };
+				}
 				// L'écran complet relit avec la sélection ; à sélection vide (devise sans
 				// cours : aucune case cochable), l'aperçu se recharge entier, faute de quoi
 				// le cours récupéré ne paraîtrait jamais (37-5-CR-P2-1).
@@ -323,6 +328,16 @@
 							{i18nMsg(
 								'fiscal-years-revaluation-day-not-published',
 								'Date de clôture pas encore passée : cours du jour non publié.'
+							)}
+						</p>
+					{/if}
+					{#if editable && rate.defaultRate !== null && (inputs[rate.currency] ?? '').trim() === ''}
+						<!-- Story 56-4 (passe ciblée des suites, S89-3) — le motif de « Passer les écritures »
+						     désactivé par un cours vide. -->
+						<p class="mt-1 text-xs text-text-muted" data-testid="revaluation-rate-empty-{rate.currency}">
+							{i18nMsg(
+								'fiscal-years-revaluation-rate-empty',
+								'Cours vide : saisissez un cours, ou décochez les comptes de cette devise, pour passer les écritures.'
 							)}
 						</p>
 					{/if}

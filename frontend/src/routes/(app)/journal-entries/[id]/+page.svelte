@@ -135,7 +135,8 @@
 		centerPending = n.type !== 'popstate';
 	});
 	$effect(() => {
-		if (!centerPending || loading) return;
+		// L'écriture de l'adresse, lue : une autre encore affichée ne consomme pas le centrage (S89-5).
+		if (!centerPending || loading || entry?.id !== id) return;
 		const key = highlightKey;
 		untrack(() => (centerPending = false));
 		if (key === null) return;

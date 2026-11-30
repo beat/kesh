@@ -175,15 +175,18 @@ test.describe('56-4', () => {
 		await cours.fill('');
 		await expect(cours).toBeFocused();
 		const confirmation = page.getByTestId('unsaved-changes-dialog');
+		// La relecture part au premier `change` du champ : à l'ouverture de la confirmation, qui prend le focus,
+		// ou au plus tard au `blur` qui suit *Rester* (passe ciblée des suites, S89-1). Attendue dès avant.
+		const relecture = page.waitForResponse((r) => r.url().includes('/fx-revaluation/preview'));
 		await page.goBack();
 		await expect(confirmation).toBeVisible();
 		await page.getByTestId('unsaved-changes-stay').click();
 		await expect(confirmation).toHaveCount(0);
 		await expect(cours).toHaveValue('');
 		await expect(soumettre).toBeDisabled();
-		// Le champ quitté : la relecture de l'aperçu part, et ne remet pas le cours par défaut.
-		const relecture = page.waitForResponse((r) => r.url().includes('/fx-revaluation/preview'));
-		await cours.press('Tab');
+		await expect(dialog.getByTestId('revaluation-rate-empty-USD')).toBeVisible();
+		// Le champ quitté : la relecture de l'aperçu ne remet pas le cours par défaut.
+		await cours.blur();
 		await relecture;
 		await expect(cours).toHaveValue('');
 		await expect(soumettre).toBeDisabled();

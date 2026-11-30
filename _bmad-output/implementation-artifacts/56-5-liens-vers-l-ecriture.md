@@ -633,3 +633,7 @@ be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTEN
   cause (`navigating`). Vitest : quatre cas (lien, écriture lue après la fin de la navigation, `popstate`, ligne
   absente), deux rouges avant le correctif ; E2E : écriture de 24 lignes, à l'ouverture et depuis la pièce du Grand
   livre. Manuel (§ *Grand livre*, « La pièce ouvre l'écriture ») et note de version complétés.
+- 2026-11-30 : **passe ciblée des suites 8 et 9** (Sonnet) : S89-4 (LOW, tests : cas sans `lineId`, `lineId` seul qui
+  change, d'une écriture à l'autre) et S89-5 (LOW : le centrage n'est consommé que par l'écriture de l'adresse,
+  `entry?.id === id`) corrigés ; le détail est au Change Log de la 56-4.
+
