@@ -537,3 +537,19 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   V-6 renvoyé au mainteneur (fichier d'epic, Q18).
 - 2026-11-30 : développement terminé par l'orchestrateur (E2E commités `005c09f64`, gates au Dev Agent Record), statut
   `review`.
+- 2026-11-30 : **revue de code P1** (Opus, trois lentilles, `…-revue-prompt-p1.md`) **0/0/0/5**, LOW en un lot (prémisse
+  de chacun lue au code) : R1-1, la lecture de l'écriture du dialogue d'annulation redevient directe (`getJournalEntry`
+  est `async`), la simulation du test rendant une promesse au lieu de `undefined` ; R1-2, `leaveWithoutSaving` désarme
+  l'exemption après le `goto` rejoué (`finally`) et n'en laisse plus fuir le rejet (rouge d'abord :
+  `56-3/remed-p1/vitest-rouge-r1-2.log`, 2 échecs) ; R1-3, l'E2E de la garde vérifie le focus rendu au lien après
+  *Rester* ; R1-4, `restore` ne relit pas la liste à bascules inchangées (cas Vitest neuf) ; R1-5, ce Change Log et le
+  § Gates. Commits `1a89bc5a3` (tests), `28b0c1514` (code). Vitest ciblé 993 passés, aucune erreur non gérée
+  (`56-3/remed-p1/vitest-vert.log`).
+- 2026-11-30 : **revue de code P2 ciblée** (Sonnet) **0/0/0/2** : R2-1 (commentaire du `goto` simulé : les rappels de
+  SvelteKit tournent avant que `goto` se résolve, non avant sa première attente) ; R2-2 (production : l'échec du `goto`
+  rejoué est tracé par `console.error`, forme d'`error-message.ts`). Commit `36fa33eb1` ; Vitest 27/27.
+- 2026-11-30 : **revue de code P3 ciblée** (Haiku) **0/0/0/2** : R3-1 (test : la trace vérifiée avec son étiquette et son
+  erreur, `dd8b5207c`, Vitest 21/21) ; R3-2 (repère de passe dans un commentaire, convention du fichier) laissé. Aucun
+  finding au-dessus de LOW, la remédiation de la P3 ne touche aucune ligne de production : **revue de code terminée**.
+  Tendance : P1 Opus 0/0/0/5 → P2 Sonnet 0/0/0/2 → P3 Haiku 0/0/0/2. Reste, avant `done` : l'E2E du bloc 56-3 (focus de
+  R1-3) au dernier commit de code.
