@@ -1032,6 +1032,12 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Statut (brouillon / validée / annulée).
 \end{itemize}
 
+\textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
+fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
+qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
+le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
+posées, sinon sur l'exercice en cours. \emph{Retour} ramène à la liste filtrée.
+
 \textbf{Taper une date dans un filtre.} Depuis la version~0.17.5, ici comme dans la liste des
 factures, l'échéancier et le journal d'audit, un filtre de date ne s'applique qu'une fois la date
 complète, année comprise~: pendant la frappe, la liste garde son
@@ -4210,13 +4216,16 @@ Un groupe a l'une de trois origines, que sa vue nomme~:
 \emph{Mensuel} → \emph{Postes ouverts}. Choisissez un \textbf{compte} --- seuls les comptes
 lettrables sont proposés, archivés compris, signalés comme tels --- et une \textbf{date},
 aujourd'hui par défaut. L'adresse de la page garde le compte, la date et le groupe ouvert~: un
-signet, ou un rechargement, retrouve la même vue.
+signet, ou un rechargement, retrouve la même vue. Une \textbf{icône de livre}, à côté du compte
+choisi, ouvre son grand livre sur l'exercice qui contient la date.
 
 L'écran rappelle sa frontière en tête~: \emph{«~Cet écran solde entre elles les lignes des
 comptes de tiers et de passage. Le rapprochement des relevés bancaires se fait dans Mensuel →
 Réconciliation~; les comptes bancaires n'apparaissent pas ici.~»}
 
-Chaque ligne ouverte dit sa date, son écriture (exercice et numéro), son journal, son libellé,
+Chaque ligne ouverte dit sa date, son écriture (exercice et numéro, en lien~: la fiche de l'écriture
+s'ouvre en lecture, la ligne du poste \textbf{surlignée}~; de même dans un groupe de lettrage et dans
+les rapprochements proposés~; \emph{Retour} ramène à l'écran, au même compte et à la même date, mais sur la première page de la liste et sans les lignes cochées), son journal, son libellé,
 sa \textbf{pièce} --- facture, avoir, facture fournisseur (par son numéro interne, à défaut celui du fournisseur), règlement, transaction bancaire, en
 lien vers sa fiche quand elle en a une ---, son débit ou son crédit, et son \textbf{motif}, sur
 deux lignes~:
@@ -4644,6 +4653,11 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           un avis le dit. Un nouveau choix (compte, période, exercice, comptes sans mouvement) ou un
           clic sur un onglet retire le surlignage~; le retour arrière vers une telle adresse le
           rétablit.
+    \item \textbf{La pièce ouvre l'écriture.} Le numéro de pièce d'une ligne est un lien vers la
+          fiche de l'écriture, en lecture, cette ligne surlignée. Sur le grand livre d'un compte,
+          \emph{Retour} ramène à la ligne d'où vous l'avez ouverte, surlignée et au centre de
+          l'écran, le curseur sur sa pièce~; un second \emph{Retour}, à la page d'avant le grand
+          livre.
     \item \textbf{Lignes chargées.} Le grand livre s'ouvre sur \textbf{500 lignes par compte} au plus~:
           ouvert sur une écriture, les lignes qui l'entourent~; sinon, les premières. Il n'y a pas
           d'autre limite~: au-dessus
@@ -4746,7 +4760,7 @@ Les factures dont les rappels sont \textbf{suspendus restent comptées} dans la 
 
 \subsection{Journal des écritures}
 
-\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}).
+\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}), et le numéro d'une écriture («~\#12~») ouvre sa fiche, en lecture.
 
 \paragraph{Les justificatifs d'une écriture.}\label{sec:journal-justificatifs} Une écriture qui a un justificatif porte, à côté de son numéro, une \textbf{icône de document}~; un clic l'ouvre dans la visionneuse, sans passer par l'écriture ni par la pièce. Les justificatifs sont le \textbf{PDF de la facture} (l'écriture de vente), le \textbf{PDF de l'avoir}, et le \textbf{document de la facture fournisseur} (son achat)~; l'écriture d'un \textbf{règlement} montre la ou les factures qu'il règle, client ou fournisseur. Avec un seul justificatif, la visionneuse l'ouvre directement~; avec plusieurs, leur liste paraît en haut, et un clic dans la liste change le document affiché. Une facture dont le PDF n'est pas encore émis n'est pas affichée~: la visionneuse dit «~PDF pas encore émis~» --- l'ouvrir depuis les rapports \textbf{ne la fige pas} (\S\ref{sec:pdf-fige}). La visionneuse se ferme par \emph{Fermer}, par un clic à côté ou par la touche Échap~; Échap reste sans effet quand le curseur est dans le PDF lui-même (cliquez à côté ou sur \emph{Fermer}). Le Grand livre porte la même icône sur ses lignes (\S\ref{sec:grand-livre}).
 
@@ -4986,7 +5000,10 @@ en vue par \textbf{exercice} ou \textbf{cumulée depuis l'origine} du compte ana
 \begin{itemize}
     \item \textbf{Dépenses par compte analytique} — toutes les charges taguées, groupées par
           sous-compte analytique puis par compte, avec sous-totaux et total. Chaque compte se
-          \textbf{déplie} pour afficher les écritures qui le composent (drill-down).
+          \textbf{déplie} pour afficher les écritures qui le composent (drill-down)~; le numéro
+          («~\#12~») de chacune ouvre sa fiche, en lecture. Une \textbf{icône de livre}, à côté de
+          chaque compte, ouvre son grand livre sur la période du rapport affiché (en vue cumulée,
+          sur l'exercice en cours).
           Idéal pour préparer une déclaration fiscale sans rien oublier.
     \item \textbf{Rendement par compte analytique} — \textbf{coût investi} (charges + actifs immobilisés
           ; la trésorerie banque/caisse en est exclue pour ne pas gonfler le coût),
