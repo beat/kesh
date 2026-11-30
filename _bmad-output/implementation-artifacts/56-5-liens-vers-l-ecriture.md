@@ -299,11 +299,13 @@ Relevé à `origin/main` `fbfa64a27`.
   même exercice »), pour l'AC-9 et l'AC-10.
 - Aucune clé neuve ; le texte `sr-only` de l'icône est un **site d'appel neuf** de `reports-ledger-open-from-balance` :
   `sitesTotal` bouge, relevé par la garde.
-- Rouges sans le correctif. Journal : `kesh-gate-logs/s56-5/vitest-rouge-avant.log`.
+- Rouges sans le correctif. Journal : `kesh-gate-logs/s56-dev2/56-5/vitest-rouge-avant.log` *(chemin corrigé à la revue
+  de code P1, R1-12 : la fiche disait `s56-5/`, dossier qui n'a jamais existé)*.
 
 ## Recette visuelle
 
-Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
+Captures en thème clair, dans `kesh-gate-logs/s56-dev2/captures/` (préfixe `56-5-` ; chemin corrigé à la revue de code
+P1, R1-12) :
 - le Journal, avec l'icône de la 55-3b ;
 - le Grand livre ;
 - les dépenses par compte analytique ;
@@ -333,7 +335,7 @@ Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
 
 *Rapports, écritures, postes ouverts* : le numéro d'une écriture ouvre l'écriture. Depuis un poste ouvert ou le grand
 livre, la ligne concernée est surlignée, et l'écriture s'ouvre toujours en lecture, avec son bouton de modification
-pour qui peut écrire. Après avoir ouvert une pièce du Grand livre, *Retour* ramène à sa ligne, surlignée. Une icône « Grand livre » à côté du
+pour qui peut écrire. Après avoir ouvert une pièce du Grand livre, le *Retour* du navigateur ramène à sa ligne, surlignée. Une icône « Grand livre » à côté du
 filtre « Compte » des écritures, du compte des postes ouverts et de chaque compte des dépenses par compte analytique
 ouvre le grand livre de ce compte. (refs #À-VENIR)
 
@@ -445,6 +447,13 @@ be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTEN
   d'une écriture surligne la ligne de `?lineId=` sans l'amener à l'écran ; une longue écriture peut la laisser hors de la
   fenêtre. *Texte* : « Vue d'une écriture : amener à l'écran la ligne surlignée d'une longue écriture (`?lineId=`), comme
   le Grand livre (centrage après la fin de la navigation). » Epic 56, story 56-5 (V7-1).
+- **P4, `enhancement`** (revue de code P1, R1-3) — `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+  (bouton « Retour » en tête de la vue, antérieur à la story) : il fait `goto('/journal-entries')` et mène à la liste,
+  non à la page d'origine, alors que la vue d'une écriture est désormais la page d'arrivée des liens du Grand livre, des
+  postes ouverts et des rapports. *Texte* : « Vue d'une écriture : le bouton « Retour » mène à la liste des écritures,
+  non à la page d'où l'on vient (Grand livre, postes ouverts) ; le renommer « Liste des écritures », ou revenir en
+  arrière (`history.back()`) quand on vient d'une page de Kesh. » Epic 56, story 56-5. Le manuel le dit en attendant
+  (§ *Grand livre*).
 - Déjà au fichier d'epic, rappelés : f) page et sélection des postes ouverts perdues au *Retour* ; g) `loadEntry` sans
   garde d'ordre (`journal-entries/[id]/+page.svelte`, `loadEntry`) ; h) garde des modifications non enregistrées dans
   toute l'application (une saisie en cours dans la vue d'une écriture est abandonnée au changement d'`id`).
@@ -567,3 +576,41 @@ be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTEN
   V6-5 à V6-8 et V7-1 à V7-4) ; neuf écarts écrits ; Vitest rouge 31 échecs puis 794/794 ciblés ; `front.sh` vert sauf
   `sitesTotal`, relevé par la garde (3993 → 3994) ; clippy, nextest `kesh-i18n` 42/42 et `textes_coherents` 35/35 ;
   E2E du bloc `56-5` 5/5 ; E2E voisins (`journal-entries`, `open-items`, `homepage-charts`, `reports*`, onze specs) 83 passés, 6 ignorés, aucun échec (`e2e-voisins/e2e.log`). Revue de code à faire.
+- 2026-11-30 : **revue de code P1** (Opus, complète, trois lentilles) 0/0/3/9 (rapport : `kesh-gate-logs/s56-dev2/revue-56-5/rapport-p1.md`),
+  remédiée ; un commit par finding, sauf R1-3 et R1-8 (même phrase du manuel, un commit).
+  - R1-1 (MEDIUM) : `axeSansViolation` sur le Journal, test « Journaux » du bloc `56-5`, avant le clic ; aucune exclusion
+    nécessaire (`61d26be88`).
+  - R1-2 (MEDIUM) : `account-links.spec.ts` **entier** a tourné à la tête `3d25474aa` (code de la 56-5 compris) :
+    16 passés (`s56-dev2/tete-1/e2e-account-links/`) ; frontend complet au même commit : `check` 0 erreur, `test:unit`
+    6147/6147, build vert (`s56-dev2/tete-1/front/`). Rejoué après cette remédiation (ci-dessous).
+  - R1-3 (MEDIUM) : manuel (§ *Recherche d'écritures*, *L'écran Postes ouverts*, *Grand livre*) et note de version : « le
+    *Retour* du navigateur » ; au § *Grand livre*, une phrase dit que le bouton *Retour* de la fiche mène à la liste. Le
+    bouton lui-même, antérieur à la story, va aux *Issues à ouvrir* (P4, `enhancement`) (`70ea8c232`, fiche ci-dessus).
+  - R1-4 : `startEdit` capture une génération que l'effet de l'AC-7 avance à chaque changement d'`id` ou de `lineId` ;
+    une génération dépassée à la fin des lectures n'ouvre pas la saisie (`ef71f8318`).
+  - R1-5 : `fadedKey` remis à `null` à chaque changement d'`id` (effet distinct) ; le retour sur 12|5 après 13 repart du
+    fond soutenu (`92ec52619`).
+  - R1-6 : le second `goto` d'`openEntry` dans un `try/catch`, l'échec tracé par
+    `console.error('[GeneralLedgerView.openEntry]', err)`, comme `errorMessageOf` (`1f16bc3c1`).
+  - R1-7 : deux tests — adresse déjà juste (un seul `goto`), premier `goto` rejeté (le second part) (`3d1ce6ce4`).
+  - R1-8 : manuel, « ramène aux lignes de cette écriture sur ce compte, surlignées, la première au centre de l'écran, le
+    curseur sur sa pièce » (`70ea8c232`).
+  - R1-9 : choix le plus simple, la période corrigée par repli — `dateFrom <= dateTo` exigé, sinon l'exercice courant
+    comme sans dates ; une seule journée reste cette journée (`8858503f4`).
+  - R1-10 : contenu des deux conteneurs réindenté, blancs seuls (`git diff -w` vide) (`27a191506`).
+  - R1-11 : deux tests à la page des Rapports — changement d'exercice (plus de rapport ni d'icône ; régénéré, la période
+    du nouvel exercice) et mode cumulé après un rapport sur une période (l'exercice courant, non l'ancienne période) ;
+    la liste des exercices est simulée pour la résolution de `{ today }`. La remise à nul de `projectExpensesPeriod` dans
+    `fiscalYearChanged` n'est pas observable seule : elle accompagne celle de `projectExpenses`, et les deux ne
+    s'écrivent qu'ensemble à la réponse (`e94d942fb`).
+  - R1-12 : chemins de la fiche corrigés (`s56-dev2/56-5/`, `s56-dev2/captures/`) (ce commit).
+  - **Preuve du rouge** (`s56-dev2/56-5/remed-p1/vitest-rouge.log`, quatre fichiers, avant le code) : 5 échecs, 194
+    passés — R1-4, R1-5, R1-6, R1-9 rouges comme attendu ; le cinquième (R1-11, mode cumulé) était un défaut du test
+    (aucun utilisateur connecté, `{ today }` non résolu), corrigé dans le test. R1-7 et R1-11 (changement d'exercice)
+    verts d'emblée : tests de comportements déjà justes.
+  - **Gates**, au commit `70ea8c232` (dernier commit de code) : Vitest ciblé (six fichiers) 265/265 (`vitest-vert.log`) ;
+    `front.sh` complet vert — `check` 0 erreur, 30 avertissements (autant qu'à `tete-1`, aucun dans un fichier touché),
+    `lint-i18n-ownership` vert, `test:unit` 6156/6156 (346 fichiers ; +9 tests), build vert (`front/`) ; E2E
+    `account-links.spec.ts` entier 16 passés, aucun échec, `axe` du Journal compris (`e2e-account-links/`) ; nextest
+    `-p kesh-api -E 'binary(textes_coherents)'` 35/35 (`nextest-textes.log`). Journaux sous `s56-dev2/56-5/remed-p1/`.
+    Statut laissé à `review` ; prochaine passe à décider par l'orchestrateur (le correctif touche la production).
