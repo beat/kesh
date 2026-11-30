@@ -636,3 +636,101 @@ export async function setDesignatedAccountsViaApi(
 		await disposeContextSafe(ctx);
 	}
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Story 43-3 (#823), extraits à la Story 56-3 (AC-5, DRY : `reconciliation-group.spec.ts` et
+// `account-links.spec.ts`) — le décor d'un règlement groupé : un compte de charge unique, des factures
+// client validées, la modale du règlement groupé et l'ajout d'une facture, deux factures et un crédit.
+// ---------------------------------------------------------------------------------------------------
+
+export type PlanAccount = { id: number; number: string; name: string; accountType: string; active: boolean; postable: boolean };
+
+/** Un compte de charge imputable, créé à un numéro unique (les comptes désignés de l'écart). */
+export async function expenseAccount(ctx: APIRequestContext, name: string): Promise<PlanAccount> {
+	const number = `G${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+	const res = await ctx.post('/api/v1/accounts', {
+		data: { number, name, accountType: 'Expense' },
+	});
+	expect(res.ok(), `compte ${name} : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return (await res.json()) as PlanAccount;
+}
+
+/**
+ * Une facture client validée d'une ligne sans TVA, de `quantity × unitPrice`, datée `date`.
+ * Rend son id, son numéro et son reste dû (le total, lu par l'API).
+ */
+export async function clientInvoice(
+	ctx: APIRequestContext,
+	contactId: number,
+	unitPrice: string,
+	date: string,
+	quantity = '1',
+): Promise<{ id: number; number: string; total: string }> {
+	const created = await ctx.post('/api/v1/invoices', {
+		data: {
+			contactId,
+			date,
+			dueDate: date,
+			paymentTerms: '30 jours net',
+			lines: [{ description: 'Prestation 43-3', quantity, unitPrice, vatRate: '0.00' }],
+		},
+	});
+	expect(created.ok(), `facture : ${created.status()} ${await created.text()}`).toBeTruthy();
+	const { id } = (await created.json()) as { id: number };
+	const validated = await ctx.post(`/api/v1/invoices/${id}/validate`);
+	expect(validated.ok(), `validation : ${validated.status()}`).toBeTruthy();
+	const inv = (await validated.json()) as { invoiceNumber: string };
+	// Le reste dû (TTC) lu sur la fiche : `totalAmount` est le HT (`routes/invoices.rs`).
+	const fiche = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as { amountDue: string };
+	return { id, number: inv.invoiceNumber, total: fiche.amountDue };
+}
+
+/** Additionne des montants décimaux en centimes entiers (montants à deux décimales). */
+export function sumCents(...amounts: string[]): number {
+	return amounts.reduce((s, a) => s + Math.round(Number(a) * 100), 0);
+}
+
+/** Ouvre la modale du règlement groupé sur la transaction `txId`. */
+export async function openGroup(page: Page, bankAccountId: number, txId: number) {
+	await page.goto('/reconciliation');
+	await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
+	const ligne = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${txId}"]`);
+	await expect(ligne).toBeVisible({ timeout: 10000 });
+	await ligne.getByTestId('group-settlement-button').click();
+	const modal = page.getByTestId('group-settlement-modal');
+	await expect(modal).toBeVisible();
+	return { ligne, modal };
+}
+
+/** Cherche par `q`, puis ajoute la facture `invoiceId`. */
+export async function add(modal: ReturnType<Page['getByTestId']>, q: string, invoiceId: number) {
+	await modal.getByTestId('group-search-input').fill(q);
+	const bouton = modal.locator(`[data-testid="group-add"][data-invoice-id="${invoiceId}"]`);
+	await expect(bouton).toBeVisible({ timeout: 10000 });
+	await bouton.click();
+	await expect(
+		modal.locator(`[data-testid="group-imputed-row"][data-invoice-id="${invoiceId}"]`),
+	).toBeVisible();
+}
+
+/** Le décor client : deux factures de deux clients, un crédit de `sum + deltaCents`. */
+export async function clientScene(page: Page, iban: string, tag: string, deltaCents: number) {
+	const unique = `${Date.now()}-${tag}`;
+	const today = todayInZurich();
+	const bankAccountId = await wiredBankAccountViaApi(page, iban);
+	const ctx = await authedApiContext(page);
+	const a = await createContactWithAddressViaApi(page, `Groupe A ${unique}`);
+	const b = await createContactWithAddressViaApi(page, `Groupe B ${unique}`);
+	const base = 10000 + (Date.now() % 20000);
+	const fa = await clientInvoice(ctx, a, (base / 100).toFixed(2), today);
+	const fb = await clientInvoice(ctx, b, ((base + 3700) / 100).toFixed(2), today);
+	const amount = ((sumCents(fa.total, fb.total) + deltaCents) / 100).toFixed(2);
+	const { importId, txId } = await createManualCreditStatementViaApi(ctx, {
+		bankAccountId,
+		bookingDate: today,
+		amount,
+		counterpartyName: `Groupe A ${unique}`,
+		details: `Règlement groupé ${unique}`,
+	});
+	return { ctx, unique, bankAccountId, fa, fb, a, b, amount, importId, txId };
+}

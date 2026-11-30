@@ -26,6 +26,13 @@ import {
 	createAndValidateInvoiceViaApi,
 	createCreditNoteViaApi,
 	createJournalEntryWithLinesViaApi,
+	// Story 56-3 (AC-5) — le décor d'un règlement groupé, extrait de `reconciliation-group.spec.ts`.
+	clientScene,
+	expenseAccount,
+	setDesignatedAccountsViaApi,
+	todayInZurich,
+	wiredBankAccountViaApi,
+	type DesignatedAccounts,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
@@ -308,5 +315,412 @@ test.describe('56-2', () => {
 		await expect(page).toHaveURL(new RegExp(`dateFrom=${jour}`));
 		await expect(page).toHaveURL(new RegExp(`dateTo=${jour}`));
 		await positionRendue(page, y);
+	});
+});
+
+/**
+ * Bloc `56-3` (AC-5, AC-9, AC-10) — banque et rapprochement : le compte de l'écart d'un rapprochement à annuler,
+ * le compte d'un groupe de lettrage, le compte lié d'un compte bancaire, la contrepartie d'une règle et celle
+ * d'une proposition par règle ouvrent le grand livre ; *Retour* rend la page (adresse, bascules des comptes
+ * bancaires, hauteur). Puis la garde des modifications non enregistrées sur `/bank-accounts`.
+ *
+ * Même fenêtre basse que le bloc `56-2` ; les données sont créées par l'API, à des valeurs uniques.
+ */
+async function capture563(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/56-3-${nom}.png`, fullPage: false });
+}
+
+/** Amène `testId` en bas de la fenêtre (la page défile au plus), attend son lien, rend `window.scrollY`. */
+async function defilerBas(page: Page, testId: string): Promise<number> {
+	const lien = page.getByTestId(testId);
+	await expect(lien).toHaveAttribute('href', /./, { timeout: 15000 });
+	await lien.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+	await page.waitForTimeout(200);
+	const y = await page.evaluate(() => window.scrollY);
+	console.log(`56-3 : ${testId} — scrollY ${y}`);
+	expect(y, 'la page a défilé').toBeGreaterThan(0);
+	return y;
+}
+
+const uniq = () => `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+
+/** Six IBAN suisses valides, propres à ce bloc. */
+const IBANS_563 = [
+	'CH4100762000000560300',
+	'CH1400762000000560301',
+	'CH8400762000000560302',
+	'CH5700762000000560303',
+	'CH3000762000000560304',
+	'CH0300762000000560305',
+];
+
+/** Six comptes bancaires, chacun lié à son compte de liquidités ; le dernier est clos. Rend leurs ids. */
+async function sixComptesBancaires(page: Page): Promise<number[]> {
+	const ctx = await authedApiContext(page);
+	try {
+		const existants = (await (await ctx.get('/api/v1/bank-accounts?includeClosed=true&includeArchived=true')).json()) as Array<{
+			id: number;
+			iban: string | null;
+			version: number;
+			closedOn: string | null;
+		}>;
+		// Déjà créés par un test précédent du bloc (même base pour toute la spec) : repris tels quels.
+		if (IBANS_563.every((iban) => existants.some((b) => b.iban === iban))) {
+			return IBANS_563.map((iban) => existants.find((b) => b.iban === iban)!.id);
+		}
+		const ids: number[] = [];
+		for (const [i, iban] of IBANS_563.entries()) {
+			const number = `L${uniq()}${i}`.slice(0, 10);
+			const acc = await ctx.post('/api/v1/accounts', {
+				data: { number, name: `Banque 56-3 n° ${i + 1}`, accountType: 'Asset', postable: true, role: null },
+			});
+			expect(acc.ok(), `compte ${number} : ${acc.status()} ${await acc.text()}`).toBeTruthy();
+			const ledger = ((await acc.json()) as { id: number }).id;
+			const ba = await ctx.post('/api/v1/bank-accounts', {
+				data: { bankName: `Banque 56-3 n° ${i + 1}`, iban, isPrimary: false, journalAccountId: ledger },
+			});
+			expect(ba.ok(), `compte bancaire ${i + 1} : ${ba.status()} ${await ba.text()}`).toBeTruthy();
+			ids.push(((await ba.json()) as { id: number }).id);
+		}
+		const last = ids[ids.length - 1];
+		const liste = (await (await ctx.get('/api/v1/bank-accounts?includeClosed=true')).json()) as Array<{
+			id: number;
+			version: number;
+		}>;
+		const v = liste.find((b) => b.id === last)!.version;
+		const closed = await ctx.post(`/api/v1/bank-accounts/${last}/close`, {
+			data: { version: v, closedOn: todayInZurich() },
+		});
+		expect(closed.ok(), `clôture : ${closed.status()} ${await closed.text()}`).toBeTruthy();
+		return ids;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/** Un relevé saisi à la main de `n` débits, chacun nommant `contrepartie`, sur `bankAccountId`. Rend les ids. */
+async function releveDeDebits(page: Page, bankAccountId: number, contrepartie: string, n: number): Promise<number[]> {
+	const ctx = await authedApiContext(page);
+	try {
+		const today = todayInZurich();
+		const [y, m] = today.split('-');
+		const lastDay = new Date(Date.UTC(Number(y), Number(m), 0)).getUTCDate();
+		const lines = Array.from({ length: n }, (_, i) => ({
+			bookingDate: today,
+			details: `Abonnement 56-3 n° ${i + 1}`,
+			counterpartyName: `${contrepartie} SA`,
+			amount: `${(17 + i).toFixed(0)}.${String(i).padStart(2, '0')}`,
+			direction: 'debit',
+		}));
+		const total = lines.reduce((s, l) => s + Math.round(Number(l.amount) * 100), 0);
+		const res = await ctx.post('/api/v1/bank-imports/manual', {
+			data: {
+				bankAccountId,
+				periodFrom: `${y}-${m}-01`,
+				periodTo: `${y}-${m}-${String(lastDay).padStart(2, '0')}`,
+				openingBalance: '0.00',
+				closingBalance: (-total / 100).toFixed(2),
+				lines,
+				confirmDuplicateFile: true,
+				confirmDuplicateLines: true,
+				confirmOpeningBalanceGap: true,
+			},
+		});
+		expect(res.status(), `relevé : ${await res.text()}`).toBe(201);
+		const importId = ((await res.json()) as { id: number }).id;
+		const detail = (await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json()) as {
+			transactions: Array<{ id: number }>;
+		};
+		return detail.transactions.map((t) => t.id);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+async function axe563(page: Page, selector = 'main', exclude: string[] = []): Promise<void> {
+	let b = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).include(selector);
+	for (const e of exclude) b = b.exclude(e);
+	const axe = await b.analyze();
+	expect(axe.violations).toEqual([]);
+}
+
+test.describe('56-3', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 420 });
+		await login(page);
+	});
+
+	test('proposition par règle : la contrepartie ouvre le grand livre de l’exercice de la transaction ; Retour', async ({ page }) => {
+		test.setTimeout(90_000);
+		const ctx = await authedApiContext(page);
+		const company = (await (await ctx.get('/api/v1/companies/current')).json()) as {
+			bankAccounts: Array<{ id: number; iban: string | null }>;
+		};
+		// La page de réconciliation choisit le premier compte bancaire : le relevé y est saisi, pour que
+		// *Retour* retrouve les mêmes lignes.
+		const premier = company.bankAccounts[0] ?? null;
+		const bankAccountId = premier?.iban
+			? await wiredBankAccountViaApi(page, premier.iban)
+			: await wiredBankAccountViaApi(page, 'CH4431999123000889012');
+		const charge = await expenseAccount(ctx, 'Abonnements 56-3');
+		const valeur = `Regle563${uniq()}`;
+		const rule = await ctx.post('/api/v1/reconciliation/rules', {
+			data: { label: `E2E 56-3 ${valeur}`, matchType: 'counterparty_contains', matchValue: valeur, counterpartyAccountId: charge.id },
+		});
+		expect(rule.status(), await rule.text()).toBe(201);
+		await disposeContextSafe(ctx);
+		const txIds = await releveDeDebits(page, bankAccountId, valeur, 15);
+
+		await page.goto('/reconciliation');
+		await expect(page.getByTestId('bank-account-select')).toHaveValue(String(bankAccountId));
+		// La ligne affichée la plus bas (l'ordre de la liste n'est pas celui de la saisie).
+		const lignes = page.locator('[data-testid="reconciliation-row"]');
+		await expect(lignes.locator(`[data-testid="candidate-rule-counterparty-link-${txIds[0]}"]`)).toHaveCount(1, { timeout: 15000 });
+		const dernier = Number(await lignes.last().getAttribute('data-tx-id'));
+		expect(txIds).toContain(dernier);
+		const testId = `candidate-rule-counterparty-link-${dernier}`;
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`accountId=${charge.id}&from=`), {
+			timeout: 15000,
+		});
+		await expect(page.getByTestId(testId)).not.toHaveAttribute('href', /entryId=/);
+		const y = await defilerBas(page, testId);
+		await capture563(page, '6-proposition-par-regle');
+		const origine = page.url();
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger&accountId=${charge.id}&`));
+		await page.goBack();
+		await expect(page).toHaveURL(origine);
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', /./, { timeout: 15000 });
+		await positionRendue(page, y);
+	});
+
+	test('règles d’affectation : la contrepartie de la dernière ouvre le grand livre ; Retour rend la hauteur ; axe', async ({ page }) => {
+		test.setTimeout(90_000);
+		const ctx = await authedApiContext(page);
+		const charge = await expenseAccount(ctx, 'Loyers 56-3');
+		const ids: number[] = [];
+		for (let i = 0; i < 12; i++) {
+			const r = await ctx.post('/api/v1/reconciliation/rules', {
+				data: {
+					label: `Règle 56-3 n° ${i + 1}`,
+					matchType: 'counterparty_contains',
+					matchValue: `R563-${uniq()}-${i}`,
+					counterpartyAccountId: charge.id,
+					priority: 900 + i,
+				},
+			});
+			expect(r.status(), await r.text()).toBe(201);
+			ids.push(((await r.json()) as { id: number }).id);
+		}
+		await disposeContextSafe(ctx);
+		await page.goto('/reconciliation/rules');
+		const testId = `rule-counterparty-link-${ids[ids.length - 1]}`;
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`accountId=${charge.id}&`), { timeout: 15000 });
+		await axe563(page);
+		const y = await defilerBas(page, testId);
+		await capture563(page, '4-regles');
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger&accountId=${charge.id}&`));
+		await page.goBack();
+		await expect(page).toHaveURL(/\/reconciliation\/rules$/);
+		await positionRendue(page, y);
+	});
+
+	test('postes ouverts : le compte du groupe ouvre le grand livre, la dernière écriture surlignée ; Retour', async ({ page }) => {
+		test.setTimeout(90_000);
+		const ctx = await authedApiContext(page);
+		const number = `T${uniq()}`.slice(0, 10);
+		const accRes = await ctx.post('/api/v1/accounts', { data: { number, name: `Passage 56-3 ${number}`, accountType: 'Asset' } });
+		expect(accRes.ok(), `compte : ${accRes.status()}`).toBeTruthy();
+		const accountId = ((await accRes.json()) as { id: number }).id;
+		const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as Array<{ id: number; number: string }>;
+		const caisse = accounts.find((a) => a.number === '1000')!;
+		const ecrire = async (debit: number, credit: number, value: string, label: string) => {
+			const res = await ctx.post('/api/v1/journal-entries', {
+				data: {
+					entryDate: todayInZurich(),
+					journal: 'OD',
+					description: label,
+					lines: [
+						{ accountId: debit, debit: value, credit: '0.00' },
+						{ accountId: credit, debit: '0.00', credit: value },
+					],
+				},
+			});
+			expect(res.ok(), `écriture : ${res.status()}`).toBeTruthy();
+			const e = (await res.json()) as { id: number; lines: Array<{ id: number; accountId: number }> };
+			return { entry: e.id, line: e.lines.find((l) => l.accountId === accountId)!.id };
+		};
+		const a = await ecrire(accountId, caisse.id, '563.10', `Avance ${number}`);
+		const b = await ecrire(caisse.id, accountId, '563.10', `Remboursement ${number}`);
+		// Des postes ouverts de plus, pour que la page défile.
+		for (let i = 0; i < 14; i++) await ecrire(accountId, caisse.id, `${10 + i}.00`, `Ouvert ${number} n° ${i + 1}`);
+		const lettered = await ctx.post('/api/v1/letterings', { data: { lineIds: [a.line, b.line] } });
+		expect(lettered.ok(), `lettrage : ${lettered.status()}`).toBeTruthy();
+		const code = ((await lettered.json()) as { code: string }).code;
+		await disposeContextSafe(ctx);
+
+		await page.goto(`/open-items?accountId=${accountId}&group=${code}`);
+		await expect(page.getByTestId('lettering-group-panel')).toBeVisible({ timeout: 15000 });
+		const testId = 'lettering-group-account-link';
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`accountId=${accountId}&.*entryId=${b.entry}$`), {
+			timeout: 15000,
+		});
+		// Le pied de la liste (`<dl>` qui contient un `<p>`, règle `definition-list`) est un défaut antérieur à
+		// la story, hors de ce qu'elle touche : exclu, tracé en issue (Dev Agent Record de la 56-3).
+		await axe563(page, 'main', ['[data-testid="open-items-footer"]']);
+		await capture563(page, '2-groupe-de-lettrage');
+		// Le panneau du groupe est en tête de page : la page est défilée jusqu'en bas (le lien sort de la fenêtre,
+		// le clic est envoyé tel quel), pour que *Retour* ait une hauteur à rendre.
+		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+		await page.waitForTimeout(200);
+		const y = await page.evaluate(() => window.scrollY);
+		console.log(`56-3 : /open-items — scrollY ${y}`);
+		expect(y, 'la page a défilé').toBeGreaterThan(0);
+		const origine = page.url();
+		expect(origine).toMatch(/asOf=/);
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger.*entryId=${b.entry}`));
+		await expect(page.getByTestId('ledger-line-highlighted').first()).toHaveAttribute('aria-current', 'true', { timeout: 15000 });
+		await capture563(page, '5-grand-livre-depuis-le-lettrage');
+		await page.goBack();
+		await expect(page).toHaveURL(origine);
+		await expect(page.getByTestId('lettering-group-panel')).toBeVisible();
+		await positionRendue(page, y);
+	});
+
+	test.describe('annulation d’un rapprochement', () => {
+		let before: DesignatedAccounts | null = null;
+		test.afterEach(async ({ page }) => {
+			if (before) {
+				await login(page);
+				await setDesignatedAccountsViaApi(page, before);
+				before = null;
+			}
+		});
+
+		test('le compte de l’écart ouvre le grand livre de l’exercice de l’écriture, surlignée ; Retour, dialogue fermé', async ({ page }) => {
+			test.setTimeout(90_000);
+			const ctx0 = await authedApiContext(page);
+			const fees = await expenseAccount(ctx0, 'Frais bancaires 56-3');
+			const rounding = await expenseAccount(ctx0, 'Différences d’arrondi 56-3');
+			await disposeContextSafe(ctx0);
+			before = await setDesignatedAccountsViaApi(page, {
+				defaultRoundingAccountId: rounding.id,
+				defaultBankFeesAccountId: fees.id,
+				roundTo5Centimes: false,
+			});
+			const s = await clientScene(page, 'CH4431999123000889012', '56-3', -40);
+			try {
+				const accepted = await s.ctx.post('/api/v1/reconciliation/accept', {
+					data: {
+						bankAccountId: s.bankAccountId,
+						proposals: [
+							{ type: 'invoice_group', bankTransactionId: s.txId, invoiceIds: [s.fa.id, s.fb.id], differenceAccountId: fees.id },
+						],
+					},
+				});
+				const body = await accepted.json();
+				expect(body.failed, JSON.stringify(body)).toEqual([]);
+				const view = (await (await s.ctx.get(`/api/v1/reconciliation/transactions/${s.txId}`)).json()) as {
+					matchedEntryId: number;
+				};
+
+				await page.goto(`/bank-import/${s.importId}`);
+				const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${s.txId}"]`);
+				await row.getByTestId('detail-tx-cancel-reconciliation').scrollIntoViewIfNeeded();
+				const y = await page.evaluate(() => window.scrollY);
+				console.log(`56-3 : /bank-import — scrollY ${y}`);
+				await row.getByTestId('detail-tx-cancel-reconciliation').click();
+				const dialog = page.getByTestId('reconciliation-cancel-dialog');
+				const lien = dialog.getByTestId('reconciliation-cancel-group-gap-account-link');
+				await expect(lien).toHaveAttribute('href', new RegExp(`accountId=${fees.id}&.*entryId=${view.matchedEntryId}$`), {
+					timeout: 15000,
+				});
+				await expect(dialog.getByTestId('reconciliation-cancel-group-gap')).toContainText(`${fees.number} ${fees.name}`);
+				// Le dialogue bloque le défilement du `body` sans changer la position (bits-ui).
+				expect(await page.evaluate(() => window.scrollY)).toBe(y);
+				await axe563(page, '[data-testid="reconciliation-cancel-dialog"]');
+				await capture563(page, '1-dialogue-annulation');
+				await lien.click();
+				await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger.*entryId=${view.matchedEntryId}`));
+				await expect(page.getByTestId('ledger-line-highlighted').first()).toHaveAttribute('aria-current', 'true', {
+					timeout: 15000,
+				});
+				await page.goBack();
+				await expect(page).toHaveURL(new RegExp(`/bank-import/${s.importId}$`));
+				await expect(row).toBeVisible({ timeout: 15000 });
+				await expect(page.getByTestId('reconciliation-cancel-dialog')).toHaveCount(0);
+				await positionRendue(page, y);
+			} finally {
+				await s.ctx.post(`/api/v1/reconciliation/transactions/${s.txId}/cancel`, { data: {} });
+				await disposeContextSafe(s.ctx);
+			}
+		});
+	});
+
+	test('comptes bancaires : bascule des clos, compte lié d’une ligne close ; Retour garde la bascule et la hauteur ; rechargement', async ({ page }) => {
+		test.setTimeout(90_000);
+		const ids = await sixComptesBancaires(page);
+		const clos = ids[ids.length - 1];
+		await page.goto('/bank-accounts');
+		await expect(page.getByTestId('bank-accounts-list')).toBeVisible({ timeout: 15000 });
+		await page.getByTestId('toggle-closed').click();
+		await expect(page.getByTestId(`closed-badge-${clos}`)).toBeVisible({ timeout: 15000 });
+		const testId = `journal-account-link-${clos}`;
+		// Le contraste de la ligne close atténuée (`opacity-50` des cellules, 28-4b) échoue (3.04 pour 4.5) :
+		// défaut de l'atténuation existante, le texte d'avant la story l'étant aussi (AC-3) ; la ligne est exclue
+		// du contrôle, et le défaut tracé en issue (Dev Agent Record de la 56-3).
+		await axe563(page, 'main', [`[data-testid="bank-account-row-${clos}"]`]);
+		const y = await defilerBas(page, testId);
+		await capture563(page, '3-comptes-bancaires-ligne-close');
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(/\/reports\?tab=general-ledger&accountId=/);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/bank-accounts$/);
+		await expect(page.getByTestId(`closed-badge-${clos}`)).toBeVisible({ timeout: 15000 });
+		await expect(page.getByTestId('toggle-closed')).toHaveText(/Masquer les comptes clos/);
+		await positionRendue(page, y);
+		await page.reload();
+		await expect(page.getByTestId(`closed-badge-${clos}`)).toBeVisible({ timeout: 15000 });
+	});
+
+	test('garde : un formulaire modifié retient le lien et Retour ; Rester garde la saisie, Quitter part ; axe du dialogue', async ({ page }) => {
+		test.setTimeout(90_000);
+		const ids = await sixComptesBancaires(page);
+		const lie = `journal-account-link-${ids[0]}`;
+		// Arrivée par le menu : *Retour* est alors une navigation de la page (`popstate`), non un rechargement.
+		await page.goto('/journal-entries');
+		// Le lien du menu est dans un groupe replié : le clic est envoyé tel quel, SvelteKit le prend en charge.
+		await page.getByTestId('nav-link-bank-accounts').dispatchEvent('click');
+		await expect(page).toHaveURL(/\/bank-accounts$/);
+		await expect(page.getByTestId(lie)).toHaveAttribute('href', /./, { timeout: 15000 });
+		await page.getByTestId('create-bank-account-button').click();
+		await page.getByTestId('form-bank-name').fill('Banque en cours de saisie');
+		await page.getByTestId(lie).click();
+		const dialog = page.getByTestId('unsaved-changes-dialog');
+		await expect(dialog).toBeVisible();
+		await expect(page).toHaveURL(/\/bank-accounts$/);
+		await expect(page.getByTestId('unsaved-changes-stay')).toBeFocused();
+		await axe563(page, '[data-testid="unsaved-changes-dialog"]');
+		await capture563(page, '7-dialogue-modifications-non-enregistrees');
+		await page.getByTestId('unsaved-changes-stay').click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByTestId('form-bank-name')).toHaveValue('Banque en cours de saisie');
+		await page.getByTestId(lie).click();
+		await page.getByTestId('unsaved-changes-leave').click();
+		await expect(page).toHaveURL(/\/reports\?tab=general-ledger&accountId=/);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/bank-accounts$/);
+
+		// Second parcours : *Retour* du navigateur, saisie modifiée.
+		await page.getByTestId('create-bank-account-button').click();
+		await page.getByTestId('form-bank-name').fill('Autre saisie');
+		await page.evaluate(() => history.back());
+		await expect(dialog).toBeVisible();
+		await expect(page).toHaveURL(/\/bank-accounts$/);
+		await page.getByTestId('unsaved-changes-leave').click();
+		await expect(page).toHaveURL(/\/journal-entries$/);
 	});
 });
