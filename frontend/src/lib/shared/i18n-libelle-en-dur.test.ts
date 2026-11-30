@@ -526,7 +526,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **175** (revue P1 de la 66-1b, lot des LOW, 2026-11-29) : 174 + 1 (`sendingText`, l'appel `i18nMsg` unique de
 // l'état « Envoi… », partagé par le bouton et la région vivante) ; `conforme` **153**, `ecartee` **22**, relevés par la garde.
 // **178** (reprise de la 0.22.0, 0865ab9f7, dans epic/56-liens-de-compte-v2, 2026-11-30) : 177 (main) + 1 (Epic 56,
-// `gapAccountLabel`) ; `conforme` **157** (155 + 2, `NO_ACCOUNT_LABEL`), `ecartee` **21** (22 + 1 − 2), à confirmer par la garde.
+// `gapAccountLabel`) ; `conforme` **157** (155 + 2, `NO_ACCOUNT_LABEL`), `ecartee` **21** (22 + 1 − 2), confirmés par la garde avant le commit de la fusion
+// (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
 const CANDIDATES_ATTENDUES = 178;
 
 /** Les trois délimiteurs de littéral en JS/TS. */

@@ -1345,7 +1345,7 @@ const ATTENDU = {
 	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
 	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
 	// Reprise de la 0.22.0 (0865ab9f7) dans epic/56-liens-de-compte-v2 (2026-11-30) : les deux côtés gardés ;
-	// 4071 (main) + 9 (Epic 56, 3985 → 3994 de son côté) = **4080**, à confirmer par la garde.
+	// 4071 (main) + 9 (Epic 56, 3985 → 3994 de son côté) = **4080**, confirmé par la garde avant le commit de la fusion (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
 	sitesTotal: 4080,
 	sitesNonResolus: 31,
 	relais: 6,
