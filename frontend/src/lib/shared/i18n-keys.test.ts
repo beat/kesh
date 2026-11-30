@@ -1307,7 +1307,10 @@ const ATTENDU = {
 	// Story 56-3 (2026-11-28, relevé par la garde, « expected 3993 to be 3990 », `$GATE_LOGS/s56-dev2/56-3/front-1/
 	// front-test-unit.log`) — les trois appels du dialogue des modifications non enregistrées (titre, Rester,
 	// Quitter) : +3 ; le lien de R7 ne fait aucun site neuf (la clé de l'écart garde son unique appel, D7).
-	sitesTotal: 3993,
+	// Story 56-5 (2026-11-30, relevé par la garde, « expected 3994 to be 3993 », `$GATE_LOGS/s56-dev2/56-5/front-1/
+	// front-test-unit.log`) — le texte `sr-only` de l'icône « Grand livre » (`LedgerIconLink`), site d'appel neuf de
+	// `reports-ledger-open-from-balance` (D9, aucune clé neuve) : +1.
+	sitesTotal: 3994,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
