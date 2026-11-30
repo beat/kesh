@@ -141,15 +141,24 @@ describe('guardUnsavedChanges — ce qui est retenu (Story 56-3, AC-9)', () => {
 });
 
 describe('le choix du dialogue (Story 56-3, AC-9)', () => {
+	/** Le `goto` simulé déclenche ses rappels comme le vrai (`_before_navigate`, avant sa première attente). */
+	function gotoQuiNavigue(): { rejouee: FakeNav | null } {
+		const r: { rejouee: FakeNav | null } = { rejouee: null };
+		nav.goto.mockImplementationOnce((async (href: string) => {
+			r.rejouee = naviguer('goto', new URL(href).pathname + new URL(href).search);
+		}) as never);
+		return r;
+	}
+
 	it('Quitter sans enregistrer, lien : goto(to.url), puis la navigation rejouée n’est pas retenue', async () => {
 		guardUnsavedChanges({ isDirty: () => dirty });
 		naviguer('link', '/reports?tab=general-ledger&accountId=4');
+		const r = gotoQuiNavigue();
 		await leaveWithoutSaving();
 		expect(nav.goto).toHaveBeenCalledWith(`${ORIGIN}/reports?tab=general-ledger&accountId=4`);
 		expect(unsavedChanges.pending).toBeNull();
 		// La navigation que le `goto` déclenche passe, la page étant toujours sale.
-		const rejouee = naviguer('goto', '/reports?tab=general-ledger&accountId=4');
-		expect(rejouee.cancel).not.toHaveBeenCalled();
+		expect(r.rejouee?.cancel).not.toHaveBeenCalled();
 		// La suivante est de nouveau retenue.
 		expect(naviguer('link').cancel).toHaveBeenCalled();
 	});
@@ -158,8 +167,28 @@ describe('le choix du dialogue (Story 56-3, AC-9)', () => {
 		guardUnsavedChanges({ isDirty: () => true });
 		guardUnsavedChanges({ isDirty: () => true });
 		naviguer('link');
+		const r = gotoQuiNavigue();
 		await leaveWithoutSaving();
-		expect(naviguer('goto').cancel).not.toHaveBeenCalled();
+		expect(r.rejouee?.cancel).not.toHaveBeenCalled();
+	});
+
+	// Revue P1 de la 56-3 (R1-2) — un `goto` rejeté, ou qui ne déclenche aucun rappel (navigation déjà en cours),
+	// ne laisse pas l'exemption armée pour le départ suivant, et ne laisse aucun rejet non géré.
+	it('goto rejeté : aucun rejet propagé, et la navigation suivante est retenue (mutation : exemption restée armée)', async () => {
+		guardUnsavedChanges({ isDirty: () => dirty });
+		naviguer('link');
+		nav.goto.mockImplementationOnce(async () => {
+			throw new Error('navigation interrompue');
+		});
+		await expect(leaveWithoutSaving()).resolves.toBeUndefined();
+		expect(naviguer('link').cancel).toHaveBeenCalled();
+	});
+
+	it('goto sans rappel (navigation déjà en cours) : la navigation suivante est retenue', async () => {
+		guardUnsavedChanges({ isDirty: () => dirty });
+		naviguer('link');
+		await leaveWithoutSaving();
+		expect(naviguer('link').cancel).toHaveBeenCalled();
 	});
 
 	it('Quitter, popstate : history.go(delta), jamais goto (mutation : goto pour un popstate)', async () => {

@@ -189,6 +189,17 @@ describe('Retour rend les bascules — `snapshot` (Story 56-3, AC-3)', () => {
 		expect(r.getByTestId('toggle-closed').textContent?.trim()).toBe('Masquer les comptes clos');
 	});
 
+	it('restore des bascules par défaut : aucune seconde lecture (revue P1, R1-4)', async () => {
+		listBankAccountsMock.mockImplementation(async () => [LIE]);
+		const r = render(Page);
+		await r.findByTestId('bank-account-row-5');
+		const avant = listBankAccountsMock.mock.calls.length;
+		const snap = (r.component as unknown as { snapshot: { restore: (v: unknown) => void } }).snapshot;
+		snap.restore({ includeArchived: false, includeClosed: false });
+		await new Promise((res) => setTimeout(res, 0));
+		expect(listBankAccountsMock.mock.calls.length).toBe(avant);
+	});
+
 	it('la réponse du montage, arrivée APRÈS celle du restore, est ignorée (mutation : numéro de séquence retiré)', async () => {
 		const montage = deferred<BankAccountSummary[]>();
 		const retour = deferred<BankAccountSummary[]>();

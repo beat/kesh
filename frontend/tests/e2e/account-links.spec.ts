@@ -707,6 +707,8 @@ test.describe('56-3', () => {
 		await capture563(page, '7-dialogue-modifications-non-enregistrees');
 		await page.getByTestId('unsaved-changes-stay').click();
 		await expect(dialog).toHaveCount(0);
+		// AC-9 (revue P1, R1-3) : *Rester* rend le focus au lien cliqué.
+		await expect(page.getByTestId(lie)).toBeFocused();
 		await expect(page.getByTestId('form-bank-name')).toHaveValue('Banque en cours de saisie');
 		await page.getByTestId(lie).click();
 		await page.getByTestId('unsaved-changes-leave').click();

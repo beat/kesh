@@ -346,7 +346,11 @@ describe('CancelReconciliationDialog — règlement groupé (Story 43-3)', () =>
 // Story 56-3 (AC-1, R7, D7) — le compte de l'écart ouvre le grand livre de l'exercice de l'ÉCRITURE du
 // règlement (datée de la date de valeur, `grouped_settlements.rs`), lue par `GET /journal-entries/{id}` ;
 // le texte de la phrase reste celui d'aujourd'hui, le lien placé sur le compte par la coupe sur marqueur.
-vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({ getJournalEntry: vi.fn() }));
+// Revue P1 de la 56-3 (R1-1) : une écriture qui n'arrive pas par défaut — la simulation rend une promesse, comme
+// la fonction réelle (`async`), et non `undefined` ; la production n'a pas à s'en garder.
+vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
+	getJournalEntry: vi.fn(() => new Promise(() => {}))
+}));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
 	...(await orig<typeof import('$lib/features/fiscal-years/fiscal-years.api')>()),
 	listFiscalYears: vi.fn(),
