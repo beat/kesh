@@ -182,7 +182,7 @@ describe('le choix du dialogue (Story 56-3, AC-9)', () => {
 		});
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 		await expect(leaveWithoutSaving()).resolves.toBeUndefined();
-		expect(err).toHaveBeenCalled(); // revue P2 (R2-2) : l'échec est tracé, non avalé
+		expect(err).toHaveBeenCalledWith('[leaveWithoutSaving]', expect.objectContaining({ message: 'navigation interrompue' })); // revue P2 (R2-2), P3 (R3-1) : l'échec est tracé, non avalé
 		expect(naviguer('link').cancel).toHaveBeenCalled();
 	});
 
