@@ -1,6 +1,6 @@
 # Story 56-5 : le numéro d'écriture ouvre l'écriture, sa ligne surlignée
 
-Status: ready-for-dev
+Status: review
 
 **Entrée dans l'epic le 2026-11-26 au soir** (décision de l'utilisateur et avis UX ; fichier d'epic, Q1 tranchée, D13).
 *Avant* : story proposée.
@@ -314,13 +314,13 @@ Captures en thème clair, dans `kesh-gate-logs/s56-5/` :
 
 ## Tâches
 
-- [ ] **T0** — Relever les lignes sur la branche, après la 56-3, la 55-2 et la 55-3b.
-- [ ] **T1** — Écrire les tests rouges.
-- [ ] **T2** — `EntryLink`, et les sites BE1 à BE4.
-- [ ] **T3** — `lineId` sur la vue d'une écriture, et BE10 à BE12.
-- [ ] **T3bis** — `LedgerIconLink`, `hideUnresolved`, et E1, L1, Q1 (AC-9, AC-10) ; l'ouverture d'une pièce (AC-8).
-- [ ] **T4** — Manuel, E2E et captures.
-- [ ] **T5** — Gates.
+- [x] **T0** — Relever les lignes sur la branche, après la 56-3, la 55-2 et la 55-3b.
+- [x] **T1** — Écrire les tests rouges.
+- [x] **T2** — `EntryLink`, et les sites BE1 à BE4.
+- [x] **T3** — `lineId` sur la vue d'une écriture, et BE10 à BE12.
+- [x] **T3bis** — `LedgerIconLink`, `hideUnresolved`, et E1, L1, Q1 (AC-9, AC-10) ; l'ouverture d'une pièce (AC-8).
+- [x] **T4** — Manuel, E2E et captures.
+- [x] **T5** — Gates.
 
 ## Gates
 
@@ -355,13 +355,118 @@ ouvre le grand livre de ce compte. (refs #À-VENIR)
 
 ### Agent Model Used
 
+Claude Opus 5.5 (agent de développement de l'Epic 56), 2026-11-30.
+
 ### Completion Notes List
+
+**T0 — lignes lues sur la branche, à `64ee18a15` (après la 56-1, la 56-2, la 56-3 en revue, la 55-2 et la 55-3b).**
+
+- BE1 `JournalReportView.svelte:75` (`#{entry.entryNumber}` dans le `<span class="font-mono">`) ; BE2
+  `GeneralLedgerView.svelte:496` (`{piece(s, l)}`, `piece` `:309`) ; BE3 `ProjectExpensesView.svelte:79`, hors du
+  bouton `:63` ; BE4 `journal-entries/+page.svelte:644`, chevron `:664` ; BE10 `OpenItemsTable.svelte:120`
+  (`item.lineId`) ; BE11 `LetteringGroupPanel.svelte:122` (`l.id`) ; BE12 `ProposalsPanel.svelte:30` (`l.lineId`).
+- E1 `journal-entries/+page.svelte:560` (`Select.Trigger id="filter-account"`) ; L1 `OpenItemsScreen.svelte:399`
+  (`data-testid="open-items-account"`) ; Q1 `ProjectExpensesView.svelte:63` (bouton qui déplie).
+- **R-3, lue** : `journal-entries/[id]/+page.svelte:319` (`let editing = $state(false)`), `:354` (`editing = true`),
+  `:362`, `:368`, `:539` (*Annuler*) ; le `$effect` de chargement `:103` (`void loadEntry(id)`) ne remet pas `editing`.
+  Prémisse confirmée : corrigée par un effet sur `id` et `lineId` (AC-7). **Sort d'une saisie en cours** : abandonnée,
+  comme aujourd'hui en quittant la page ; elle rejoint l'issue h (garde de toute l'application).
+- `canWrite` `:292` ; `page.params.id` `:90`.
+- **P5 V-1 de la validation des décisions, cité** : `reports/+page.svelte:552-553` (bornes `periodStart`/`periodEnd`
+  de `projectQuery`, `:544`) et `:744` (`displayedProject['project-expenses'] = q`) à `64ee18a15` — les numéros de la
+  fiche (`:459-462`, `:733` à `ec93c63a2`) ont glissé avec la 56-1 ; `displayedProject` `:283`, `fiscalYearChanged`
+  `:469-472`. La période est posée à l'application de la réponse et vidée dans `fiscalYearChanged` et dans l'effet de
+  changement de compte analytique ou de mode (`:505-516`).
+- **Garde `href` (AC-2), sans numéros de ligne** : au T0, 18 lignes (17 à `origin/main` plus Wise,
+  `reconciliation/wise/+page.svelte`) — sortie au journal `$GATE_LOGS/s56-dev2/56-5/garde-href-t0.txt` ; après la story,
+  `garde-href-apres.txt` : **le T0 moins BE10 à BE12, exactement** (`{item.entryId}` ×1 et `{l.entryId}` ×2 retirés,
+  `OpenItemsTable`, `LetteringGroupPanel`, `ProposalsPanel` sortis de la liste des fichiers ; `EntryLink.svelte` n'y
+  figure pas, son `href` étant une expression).
+- **AC-8, ordre des deux `goto`** : le premier est attendu (`await`) avant le second ; constaté par le Vitest
+  (`GeneralLedgerView.piece.test.ts`, le second ne part qu'après la résolution du premier) et par l'E2E (une seule entrée
+  d'historique gagnée, la ligne surlignée au *Retour*). La page des Rapports n'a pas eu besoin d'enregistrer la clé : le
+  changement d'`entryId` seul vers une écriture chargée ne fait aucune requête (Vitest de la page, filet).
+- **LOW repris au T0** :
+  - V6-4 tombe (fiche) ; **V6-5** (nom accessible de BE2 et BE4) : le numéro seul, sous l'en-tête « Pièce » ou « N° »,
+    sans titre ni clé neuve (D9) — gardé ; **V6-6** : la page de la liste et la sélection des postes ouverts ne sont pas
+    rendues au *Retour* — écrit au manuel (§ *L'écran Postes ouverts*), issue f) ; **V6-7** : `loadEntry` sans garde
+    d'ordre — issue g) ; **V6-8** : phrases du manuel et note de version relues.
+  - **V7-1** : « tient le plus souvent sur un écran » ; le centrage d'une longue écriture → *Issues à ouvrir*.
+  - **V7-2** : l'E2E vise le poste de la ligne du compte lettrable, `entry-line-highlighted` unique qui contient le lien
+    de ce compte (`journal-entry-line-account-{lineId}`).
+  - **V7-3** : Vitest « `lineId` seul qui change » — `aria-current` change de ligne, un seul `getJournalEntry`.
+  - **V7-4** : les simulations `$app/state` adaptées (ci-dessous) ; constat de BE3 au Vitest.
+
+**Écarts à la fiche.**
+
+1. `EntryLink` gagne une propriété facultative `onclick` (le clic de la pièce, AC-8), et exporte `entryHref(entryId,
+   lineId)` (bloc `module`) que la vue du Grand livre réutilise pour l'adresse de `openEntry` — sans copie de la règle.
+2. BE3 garde la classe par défaut `LINK_CLASS`, qui **contient déjà `underline`** (D17 de la 55-2) :
+   `${LINK_CLASS} underline` aurait répété la classe ; le Vitest constate `LINK_CLASS` et `underline`.
+3. AC-8 : **pas de remplacement** quand l'adresse ne peut pas porter d'écriture (Grand livre de tous les comptes,
+   sans `accountId` : `entryId` n'y vaut rien, D2) ou qu'elle est déjà la bonne ; seul le `goto` vers l'écriture part.
+   Un remplacement rejeté n'empêche pas d'ouvrir l'écriture.
+4. `LedgerIconLink` ne monte pas `AccountLink` sans compte : aucune lecture des exercices pour un filtre vide.
+5. L'estompage (deux cadres) est extrait en `afterFirstPaint` dans `highlight.ts`, partagé par le Grand livre (sa
+   mécanique de la 56-1, à l'identique) et la vue d'une écriture.
+6. Q1, mode cumulé : `at = { today: true }`, l'exercice courant — **choix de la fiche**, non une décision du mainteneur.
+7. Six modules (Q17) : tenus tels que déclarés ; aucun repli.
+8. **Preuve du rouge en E2E non rejouée** (postes ouverts, AC-8) : le rouge est prouvé par les Vitest (journal
+   `vitest-rouge-avant.log`) ; l'E2E n'a pas été lancé sur le code d'avant.
+9. `axe` des postes ouverts : le pied de la liste (`<p>` dans un `<dl>`, règle `definition-list`) est exclu, comme au
+   bloc `56-3` — défaut antérieur à l'epic.
+
+**Adaptations de tests existants (nommées).** `GeneralLedgerView.highlight.test.ts` (le focus va au lien de la pièce,
+AC-8) ; `OpenItemsTable.test.ts` (`/journal-entries/10` → `?lineId=1`) ; `panels.test.ts` (`/journal-entries/51` →
+`?lineId=42`, plus BE11) ; `page-state.test-helper.svelte.ts` gagne `url`, remise à zéro dans l'`afterEach` de
+`journal-entry-page.test.ts` ; `OpenItemsScreen.test.ts` et `ProjectExpensesView.test.ts` doublent la liste des
+exercices (vide par défaut) ; `i18n-keys.test.ts` : `sitesTotal` 3993 → 3994, relevé par la garde (« expected 3994 to
+be 3993 », `front-1/front-test-unit.log`), commentaire daté. `CANDIDATES_ATTENDUES` et la ventilation de
+`i18n-libelle-en-dur.test.ts` ne bougent pas (garde verte).
+
+**Ce qui a tourné** (journaux sous `$GATE_LOGS/s56-dev2/56-5/`).
+
+- Vitest rouge : `vitest-rouge-avant.log` — 13 fichiers, **31 échecs**, 282 passés (deux fichiers sans composant).
+- Vitest ciblé vert : `vitest-vert-2.log` — 39 fichiers, **794 tests**, aucune erreur non capturée
+  (`vitest-vert-1.log` passait aussi, avec des rejets non gérés : doublures d'exercices sans valeur, corrigées).
+- `front.sh` complet (`front-1/`) : `check` 0 erreur (aucun avertissement sur les fichiers touchés),
+  `lint-i18n-ownership` vert, `build` vert ; `test:unit` 6146/6147 avant le relevé de `sitesTotal`, puis la garde
+  (`vitest-sites.log`, 2 fichiers, 52 tests) verte après. Le `test:unit` complet n'a pas été rejoué après le relevé.
+- `clippy.sh` (`clippy/`) : fmt et clippy verts ; nextest `-p kesh-i18n` **42/42**, `-p kesh-api -E
+  'binary(textes_coherents)'` **35/35** (manuel changé ; `messages.ftl` inchangé).
+- E2E du bloc `56-5` (`e2e-2/e2e.log`) : **5 passés** (`e2e-1` : 4 passés, 1 échec `axe` sur le pied des postes
+  ouverts, voir écart 9). Captures `56-5-1` à `56-5-7` dans `$GATE_LOGS/s56-dev2/captures/`, relues.
+- E2E des specs voisines (`e2e-voisins/e2e.log`) : `journal-entries`, `open-items`, `homepage-charts` et les huit
+  `reports*` — **83 passés, 6 ignorés, 0 échec**. La suite complète n'a pas tourné (fin d'epic).
 
 ### Issues à ouvrir
 
-Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-5 ».
+- **P4, `enhancement`** — `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte` (rendu des lignes) : la vue
+  d'une écriture surligne la ligne de `?lineId=` sans l'amener à l'écran ; une longue écriture peut la laisser hors de la
+  fenêtre. *Texte* : « Vue d'une écriture : amener à l'écran la ligne surlignée d'une longue écriture (`?lineId=`), comme
+  le Grand livre (centrage après la fin de la navigation). » Epic 56, story 56-5 (V7-1).
+- Déjà au fichier d'epic, rappelés : f) page et sélection des postes ouverts perdues au *Retour* ; g) `loadEntry` sans
+  garde d'ordre (`journal-entries/[id]/+page.svelte`, `loadEntry`) ; h) garde des modifications non enregistrées dans
+  toute l'application (une saisie en cours dans la vue d'une écriture est abandonnée au changement d'`id`).
+- Le pied des postes ouverts (`OpenItemsTable.svelte`, `<dl data-testid="open-items-footer">` qui contient un `<p>`,
+  règle `axe` `definition-list`) : tracé par la 56-3 (son Dev Agent Record) ; à ne pas ouvrir deux fois.
 
 ### File List
+
+- `frontend/src/lib/shared/navigation/EntryLink.svelte` (neuf), `EntryLink.test.ts` (neuf), `highlight.ts`
+- `frontend/src/lib/features/reports/LedgerIconLink.svelte` (neuf), `LedgerIconLink.test.ts` (neuf),
+  `AccountLink.svelte`, `AccountLink.test.ts`, `GeneralLedgerView.svelte`, `GeneralLedgerView.piece.test.ts` (neuf),
+  `GeneralLedgerView.highlight.test.ts`, `JournalReportView.svelte`, `JournalReportView.test.ts`,
+  `ProjectExpensesView.svelte`, `ProjectExpensesView.test.ts`
+- `frontend/src/lib/features/open-items/OpenItemsTable.svelte`, `ProposalsPanel.svelte`, `LetteringGroupPanel.svelte`,
+  `OpenItemsScreen.svelte`, `OpenItemsTable.test.ts`, `panels.test.ts`, `OpenItemsScreen.test.ts`
+- `frontend/src/routes/(app)/journal-entries/+page.svelte`, `journal-entries-list-page.test.ts`,
+  `[id]/+page.svelte`, `[id]/journal-entry-page.test.ts`, `[id]/page-state.test-helper.svelte.ts`
+- `frontend/src/routes/(app)/reports/+page.svelte`, `reports-page-url.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/account-links.spec.ts` (bloc `56-5`)
+- `docs/manual/fr/user-manual.tex` (§ *Recherche d'écritures*, *L'écran Postes ouverts*, *Grand livre*, *Journal des
+  écritures*, *Les deux rapports par compte analytique*)
 
 ## Change Log
 
@@ -458,3 +563,7 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-28 : remédiation de la passe ciblée P4 (Sonnet) 0/0/1/3 : V-3 (période de Q1 vidée au changement d'exercice).
 - 2026-11-28 : passe ciblée P5 (Opus) 0/0/0/3, validation du versement terminée ; au **T0** : citer `reports/+page.svelte:459-462`
   et `:733` à `ec93c63a2` (P5 V-1).
+- 2026-11-30 : **développée** (T0 à T5), statut `review`. T0 cité au Dev Agent Record (R-3, P5 V-1, garde `href`, LOW
+  V6-5 à V6-8 et V7-1 à V7-4) ; neuf écarts écrits ; Vitest rouge 31 échecs puis 794/794 ciblés ; `front.sh` vert sauf
+  `sitesTotal`, relevé par la garde (3993 → 3994) ; clippy, nextest `kesh-i18n` 42/42 et `textes_coherents` 35/35 ;
+  E2E du bloc `56-5` 5/5 ; E2E voisins (`journal-entries`, `open-items`, `homepage-charts`, `reports*`, onze specs) 83 passés, 6 ignorés, aucun échec (`e2e-voisins/e2e.log`). Revue de code à faire.
