@@ -1,6 +1,6 @@
 # Story 56-3 : banque et rapprochement — annulation d'un rapprochement et lettrage (surlignage), comptes bancaires et règles (sans)
 
-Status: ready-for-dev
+Status: review
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
 l'inventaire :
@@ -364,13 +364,124 @@ Captures en thème clair, dans `kesh-gate-logs/s56-3/` :
 
 ### Agent Model Used
 
+Opus 5.5 (développement, 2026-11-28).
+
 ### Completion Notes List
+
+**T0 — relevé à la base de la branche** (`epic/56-liens-de-compte-v2`, après la 56-2 à `c41cc4989`) :
+- R7 : `CancelReconciliationDialog.svelte:106-127` (`groupGapText`), rendu `:234-236` — conformes ; `reconciliation.types.ts:291-293`
+  (`bookingDate`, `matchedEntryId`, sans date de valeur) ; quatre locales, `{ $account }` une fois chacune (vérifié par le test).
+- L2 : `LetteringGroupPanel.svelte:69-72` conforme ; `LetteringDetailLine.fiscalYearId` à `open-items.types.ts:126`.
+  **Q10 non tranchée par le mainteneur** : le défaut est appliqué (une écriture, la plus récente, date puis identifiant).
+- B1 : `bank-accounts/+page.svelte` — `accountLabel` `:355-361`, rendu `:1470` (la fiche disait `:1435`), bascules `:92` et
+  `:94` (fiche `:94`, `:96`), modes `:106-114`, `reload()` `:291-301`, `onMount` `:325-328`, commentaire B-3 `:951-958`.
+- R9 : `RulesList.svelte:27-31`, rendu `:181` — conformes. R1 : `ReconciliationProposals.svelte:793-801` — conforme ; le lien
+  n'est ni dans un bouton ni dans un champ (cellule `<td>`).
+- **`testId` de R1** : `candidate-rule-counterparty-link-{p.bankTransactionId}` — `TransactionSummary` n'a pas d'`id`
+  (`reconciliation.types.ts:10-18`), l'identifiant est celui de la proposition.
+- **AlertDialog** : `lib/components/ui` n'en a pas (`button`, `dialog`, `dropdown-menu`, …) ; le dialogue prend
+  l'`AlertDialog` de bits-ui 2.16.5 (`role="alertdialog"`), `interactOutsideBehavior="close"` (clic hors du dialogue =
+  *Rester*), la mise en forme reprise du `Dialog` de la bibliothèque.
+- Spec E2E de R1 : `reconciliation-priority.spec.ts` (seule spec qui lit `candidate-rule-badge`).
+- Manuel, à la branche : § *Comptes bancaires* `:3034` (fiche `:2938`), § *Règles d'affectation* `:4046` (`:3867`),
+  *Application des règles* `:4071`, § *Annuler un rapprochement* `:4078` (`:3899`), *Voir et défaire un groupe* `:4282`
+  (`:4103`).
+- Fichiers de test réels : `bank-accounts/bank-accounts-page-links.test.ts` (neuf, à côté de `bank-accounts-page*.test.ts`),
+  `reconciliation/modals-no-ledger-link.test.ts` (neuf, le filet des modales).
+- LOW de validation : **V5-1** appliqué partout (`authState.login({…}, { broadcast: false })` en `beforeEach`,
+  `clearSession({ broadcast: false })` en `afterEach`, précédent lu `reconciliation.api.test.ts:35-36`) ; **V5-2** appliqué
+  sans limite : `reload()` abaisse lui-même `loading` à l'application de la dernière lecture lancée.
+- AC-7 (Wise) : l'Epic 39 est dans la branche (`bank-accounts/+page.svelte`, `wise` de 39-11d) : B1 et R9 s'appliquent
+  aux comptes Wise par les mêmes fichiers, sans code propre.
+- AC-6 : `grep -rln "AccountLink" frontend/src/lib/features/reconciliation --include='*Modal.svelte'` → **vide** (rc=1).
+
+**Ce qui a été fait**
+- `lib/shared/utils/split-around-placeholder.ts` (neuf, D7) ; R7 : la phrase de l'écart rendue avec `MARKER`, coupée, le
+  compte en `AccountLink` (`entryId = matchedEntryId`, `at = { fiscalYearId }` de l'écriture lue par `getJournalEntry`) ;
+  texte sans lien avant la lecture, en échec, ou sans `matchedEntryId` ; repli `replaceAll` si le marqueur manque.
+- L2 : `latestLine()` (date maximale, puis `entryId` maximal), `AccountLink` à `children` (numéro en `font-mono`).
+- B1 : `AccountLink` à `{ today: true }`, `#id` lié, « Non configuré » en texte ; `snapshot` des deux bascules ; `reloadSeq`
+  (réponse périmée ignorée ; commentaire B-3 récrit).
+- R9 et R1 (`at = { date: valueDate ?? bookingDate }`, aucun `entryId`).
+- La garde (AC-9) : `lib/shared/navigation/unsaved-changes.svelte.ts` (neuf), `UnsavedChangesDialog.svelte` (neuf), monté
+  au layout (un import, une balise) ; trois clés `common-unsaved-changes-{title,stay,leave}` dans les quatre locales ;
+  `/bank-accounts` relève les valeurs du formulaire ouvert après les présélections (`tick()`), et compare.
+- Manuel (`.tex` seul) : les cinq phrases de l'AC-8, la garde au § *Comptes bancaires*, et le paragraphe « Ce que *Retour*
+  ne rend pas » (`:167`) corrigé pour les bascules (propagation du symptôme).
+- E2E : bloc `56-3` d'`account-links.spec.ts` (six tests) ; extraction des fonctions du règlement groupé
+  (`expenseAccount`, `clientInvoice`, `sumCents`, `openGroup`, `add`, `clientScene`, type `PlanAccount`) vers
+  `helpers/api-fixtures.ts`, `clientScene` prenant l'IBAN en paramètre.
+
+**Écarts à la fiche**
+- **E1 — la garde du formulaire « Lier »** (`mode.kind = 'edit-journal'`) est posée dans `BankAccountJournalLinkForm.svelte`
+  (`lib/features/bank-accounts`), qui tient seul sa saisie, et non par la page : un fichier hors de la liste des modules
+  (même domaine `bank-accounts`) ; un cas Vitest la couvre.
+- **E2 — le cas « Lier »** et le cas « création : Annuler lève la garde » ont été ajoutés au Vitest de la page après T1
+  (hors du journal du rouge).
+- **E3 — PDF aplati non contrôlé** : le manuel n'est pas compilé dans la story (`.tex` seul, consigne commune) ; la garde
+  `textes_coherents` a tourné.
+- **E4 — `testId` de R1** sur `p.bankTransactionId` (T0).
+
+**Tests et preuves**
+- Rouge : 11 échecs sur 158 tests, 8 fichiers sur 9 en échec (les quatre modules neufs absents) ; le filet des modales
+  vert, comme déclaré — `$GATE_LOGS/s56-3/vitest-rouge-avant.log`.
+- Mutations (`$GATE_LOGS/s56-3/mutations.sh`, `mutations.log`) : M1 numéro de séquence retiré, M2 test d'authentification
+  retiré, M3 `goto` pour un `popstate`, M4 R1 sur `bookingDate`, M5 R7 sur `bookingDate`, M6 L2 sans départage, M7 garde de
+  la page retirée, M8b focus par défaut, M9 garde non retirée au démontage, M10 `restore` sans rechargement — **toutes
+  rouges**. (M8, qui ne retirait que `preventDefault`, restait verte : mutation mal formée, remplacée par M8b.)
+- Filet `candidate-top-1` : `textContent` relevé sur le composant d'avant la story (`Dubois\n\t×10→ 3000 Ventes`), égal après.
+
+**Gates** (journaux sous `$GATE_LOGS/s56-dev2/56-3/` ; le développement repris le 2026-11-30 par l'orchestrateur, l'agent
+de développement s'étant arrêté le 2026-11-28 à 18:01 avant de commiter ses E2E) :
+- fmt vide, clippy `--workspace --all-targets -D warnings` vert (`clippy/`) ; nextest `-p kesh-i18n` 42/42 et
+  `binary(textes_coherents)` 35/35 (`nextest-*.out`), à `35670bdea`.
+- Frontend complet à `187ad4c90` + E2E non commités (`front-3/`) : `check` 0 erreur (30 avertissements, 4 fichiers,
+  antérieurs) ; `lint-i18n-ownership` vert ; `test:unit` 6092 passés, 1 échec — la ventilation de la garde des libellés
+  en dur, déplacée par la remédiation P2 de la 56-2 (`NO_ACCOUNT_LABEL`), relevée à `1a0f8aac0` (garde et
+  `i18n-keys.test.ts` : 52/52, `vitest-libelle-2.log`) ; `build` vert.
+- E2E `account-links.spec.ts -g 56-3` : **6 passés**, seul (`e2e-3/`). Les deux essais précédents sont faussés par
+  d'autres E2E lancés en même temps sur le même port (`e2e-1` à 17:18 contre la suite complète de la 56-2 ; `e2e-2`, dont
+  la copie servie a été remplacée à 18:00:26 par le rejeu de la 56-2), constat dans
+  `$GATE_LOGS/s56-dev2/enquete-connexion/constat-2026-11-28.md`.
+- E2E voisins (`bank-account*`, `bank-accounts-*`, `open-items`, `reconciliation-*`, 25 specs) : **86 passés**
+  (`e2e-voisins/`), dont `reconciliation-group.spec.ts` (fonctions déplacées) et `reconciliation-priority.spec.ts` (R1).
+- Captures (thème clair) : `$GATE_LOGS/s56-dev2/captures/56-3-1` à `56-3-7` (dialogue d'annulation, groupe de lettrage,
+  ligne close, règles, grand livre depuis le lettrage, proposition par règle, dialogue des modifications non
+  enregistrées).
+- Suite E2E complète : à la tête de l'epic (règle D7, dernier commit de code de l'epic).
 
 ### Issues à ouvrir
 
 Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), texte de l'issue, et « Epic 56, story 56-3 ».
 
+- **P3 (a11y) — contraste d'une ligne de compte bancaire close ou archivée** — `routes/(app)/bank-accounts/+page.svelte`,
+  `dimClass` (`opacity-50` des cellules) : *axe* `color-contrast` 3.04 pour 4.5 (texte `#8f949d` sur blanc) sur toute
+  cellule atténuée, lien du compte lié compris. Défaut de l'atténuation de la 28-4b, antérieur à la story ; la ligne close
+  est exclue du contrôle *axe* de l'E2E. Epic 56, story 56-3.
+- **P4 (a11y) — pied de la liste des postes ouverts** — `lib/features/open-items/OpenItemsScreen.svelte`,
+  `data-testid="open-items-footer"` : un `<dl>` contient un `<p>` (`open-items-balance-equal`), *axe* `definition-list`
+  (serious). Exclu du contrôle de l'E2E. Epic 56, story 56-3.
+- **P4 — la navigation rejouée par *Quitter sans enregistrer* perd les options d'un `goto` d'origine** (`replaceState`,
+  `noScroll`, `keepFocus`) — `lib/shared/navigation/unsaved-changes.svelte.ts`, `leaveWithoutSaving` ; sans effet sur
+  `/bank-accounts` (seuls des liens et le menu y partent). À reprendre par l'issue h). Epic 56, story 56-3.
+
 ### File List
+
+- `frontend/src/lib/shared/utils/split-around-placeholder.ts` (neuf), `split-around-placeholder.test.ts` (neuf)
+- `frontend/src/lib/shared/navigation/unsaved-changes.svelte.ts` (neuf), `unsaved-changes.svelte.test.ts` (neuf)
+- `frontend/src/lib/shared/navigation/UnsavedChangesDialog.svelte` (neuf), `UnsavedChangesDialog.test.ts` (neuf)
+- `frontend/src/routes/(app)/+layout.svelte` (import et balise du dialogue)
+- `frontend/src/lib/features/reconciliation/CancelReconciliationDialog.svelte`, `CancelReconciliationDialog.test.ts`
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte`, `ReconciliationProposals.test.ts`
+- `frontend/src/lib/features/reconciliation/rules/RulesList.svelte`, `RulesList.test.ts`
+- `frontend/src/lib/features/reconciliation/modals-no-ledger-link.test.ts` (neuf)
+- `frontend/src/lib/features/open-items/LetteringGroupPanel.svelte`, `panels.test.ts`
+- `frontend/src/routes/(app)/bank-accounts/+page.svelte`, `bank-accounts-page-links.test.ts` (neuf)
+- `frontend/src/lib/features/bank-accounts/BankAccountJournalLinkForm.svelte`
+- `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`), `i18n-libelle-en-dur.test.ts` (`CANDIDATES_ATTENDUES`)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` (trois clés)
+- `docs/manual/fr/user-manual.tex`
+- `frontend/tests/e2e/account-links.spec.ts`, `helpers/api-fixtures.ts`, `reconciliation-group.spec.ts`
 
 ## Change Log
 
@@ -424,3 +535,5 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   retirée). Passe ciblée de validation sur le versement (`kesh-gate-logs/s56-dev2/validation-decisions/`).
 - 2026-11-28 : remédiation de la passe ciblée P1 (Opus) 0/1/3/8 : V-8 (R1 à la date de valeur, comme l'écriture à venir) ;
   V-6 renvoyé au mainteneur (fichier d'epic, Q18).
+- 2026-11-30 : développement terminé par l'orchestrateur (E2E commités `005c09f64`, gates au Dev Agent Record), statut
+  `review`.
