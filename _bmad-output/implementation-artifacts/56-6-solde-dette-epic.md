@@ -1,6 +1,6 @@
 # Story 56-6 : solde de la dette de l'epic
 
-Status: ready-for-dev
+Status: in-progress
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`. Release : celle de l'epic, **avant le tag**. Règle :
 `CLAUDE.md` § *Priorités des défauts*, puces « Un LOW de revue qui touche la production peut se corriger dans la story » et
@@ -106,11 +106,48 @@ d'epic), avec `refs #N` par ligne ; une correction sans effet visible (test manq
 
 ### Agent Model Used
 
+Opus 5.5 (orchestrateur de l'epic, 2026-11-30).
+
 ### Completion Notes List
+
+**T0 — candidates** (sources : *Issues à ouvrir* et Change Logs des fiches 56-1 à 56-5 à `5862cc8e1`, journal de la
+revue d'intégration `$GATE_LOGS/s56-integration/journal.md`). Aucun numéro d'issue : l'agent de l'epic n'a pas `gh`,
+les points ne sont pas encore ouverts (AC-1 : « le numéro peut manquer au T0 »).
+- C1 — 56-3, P4 : la navigation rejouée par *Quitter sans enregistrer* perd les options d'un `goto` d'origine
+  (`unsaved-changes.svelte.ts`, `leaveWithoutSaving`). **Écartée** : l'objet `Navigation` que `beforeNavigate` passe ne
+  porte ni `replaceState`, ni `noScroll`, ni `keepFocus` ; le correctif demanderait d'envelopper `goto` partout. Sans
+  effet sur les pages gardées (seuls des liens, le menu et le *Retour* du navigateur y partent). Reste en issue.
+- C2 — revue d'intégration de la 0.22.0, F2 (LOW) : le dialogue d'annulation lit l'écriture du règlement pour son
+  exercice alors que la vue porte sa date depuis la 53-6a (`reversalDate`, « celle de l'écriture du rapprochement »,
+  `crates/kesh-api/src/routes/reconciliation.rs:6121-6124`) ; requête redondante, commentaire faux. **Retenue** (code de
+  la 56-3).
+- C3 — revue d'intégration, F3 (LOW) : commentaires des compteurs de la fusion « à confirmer » alors que la garde les
+  avait confirmés. **Retenue** (texte de tests, écrit par la fusion de l'epic).
+- Exclues (code antérieur à l'epic, à leur issue) : contraste d'une ligne close des comptes bancaires (28-4b), pied
+  `<dl>` des postes ouverts, `<dl>` de la section Organisation de `/settings`, contraste de « Rien à signaler » de K9,
+  `Button` dans `Dialog.Close` des exercices ; enhancements : ligne surlignée amenée à l'écran (56-5), bouton *Retour* de
+  la vue d'une écriture (antérieur). Soldées dans leur story : les issues 1 et 2 de la 56-4.
+- Motif du choix : C2 touche un comportement (une requête par ouverture du dialogue), C3 un texte faux ; C1 n'a pas de
+  correctif dans le périmètre.
+
+**T1 — corrections et preuves**
+- C2 : rouge d'abord (`$GATE_LOGS/s56-6/vitest-rouge.log` : 1 échec sur 32, le lien restait en `SPAN`) ; `gapAt` dérivé
+  (`{ date: reversalDate }`, sinon l'exercice lu), la lecture de l'écriture gardée comme repli ; Vitest
+  `features/reconciliation` 611/611 (`vitest-vert.log`). Commits `13abf1d5c`, `bd15465bf`. Symptôme grepé : aucune
+  autre lecture d'écriture pour un exercice déjà porté par une vue de rapprochement (`grep -rn getJournalEntry
+  frontend/src/lib/features/reconciliation`).
+- C3 : `i18n-keys.test.ts:1348`, `i18n-libelle-en-dur.test.ts:529` ; gardes 52/52 (`gardes.log`). Commit `74aed67b0`.
 
 ### Issues à ouvrir
 
+- **P4** — C1 ci-dessus (« Epic 56, story 56-6 », site `frontend/src/lib/shared/navigation/unsaved-changes.svelte.ts`,
+  `leaveWithoutSaving`) : la navigation rejouée après *Quitter sans enregistrer* part sans les options du `goto`
+  d'origine (`replaceState`, `noScroll`, `keepFocus`), que SvelteKit ne transmet pas à `beforeNavigate`.
+
 ### File List
+
+- `frontend/src/lib/features/reconciliation/CancelReconciliationDialog.svelte`, `CancelReconciliationDialog.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
 
 ## Change Log
 
@@ -119,3 +156,4 @@ d'epic), avec `refs #N` par ligne ; une correction sans effet visible (test manq
 - 2026-11-26 : validation P2 ciblée (Haiku) 0/0/1/5, remédiée : table de routage des points trouvés (V2-1) ; chemins absolus, `heavy.sh`, dossier créé (V2-2) ; T2 dans un worktree voisin hors de l'arbre au `.env` (V2-3) ; « module » défini (V2-5) ; note de version des seules corrections visibles (V2-6). Annoté : l'entrée de la P1 disait « LOW V1-5 à V1-9 repris » ; V1-6 et V1-7 ne l'étaient qu'à moitié (V2-4).
 - 2026-11-26 : validation P3 ciblée (Sonnet) 0/0/0/3 — **validation terminée**. Tendance : P1 Sonnet 0/0/4/5 → P2 ciblée Haiku 0/0/1/5 → P3 ciblée Sonnet 0/0/0/3. Les trois LOW se reprennent au **T0**, ligne lue citée au Change Log : V3-1 (« module » défini par énumération, sans renvoi à D1 ; i18n et manuel suivent la correction), V3-2 (citer `scripts/gate-ci.sh:55-58` et `docs/ci.md:102` ; worktree détaché `git worktree add --detach` puis `cp -al` de `node_modules`), V3-3 (ligne 3 de la table élargie aux passes AC-6 et aux gates).
 - 2026-11-26 : définition du module alignée sur D10 (P4 du fichier d'epic, V4-5), sans autre changement ; V3-1 de la P3 est ainsi repris.
+- 2026-11-30 : T0 et T1 (orchestrateur) : C2 et C3 retenues, C1 écartée (Completion Notes) ; passe ciblée de C2 à suivre.
