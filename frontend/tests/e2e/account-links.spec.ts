@@ -817,6 +817,8 @@ test.describe('56-5', () => {
 		await expect(page.getByTestId(testId)).toHaveAttribute('href', `/journal-entries/${derniere}`, { timeout: 30000 });
 		const y = await defiler(page, testId);
 		await capture565(page, '1-journal');
+		// AC-5 (revue de code P1, R1-1) — `axe` sur le Journal : le lien de la 56-5 à côté de l'icône de la 55-3b.
+		await axeSansViolation(page);
 		const rapport = page.url();
 		await page.getByTestId(testId).dispatchEvent('click');
 		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`));
