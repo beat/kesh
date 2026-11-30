@@ -39,7 +39,9 @@ describe('AC5 — le panneau des propositions (test 8)', () => {
 		const credit = getByTestId('proposal-line-42');
 		expect(credit.textContent).toContain('Exercice 2026 n° 14');
 		expect(credit.textContent).toContain('Contre-passation n° 12');
-		expect(credit.querySelector('a[href="/journal-entries/51"]')).not.toBeNull();
+		// Story 56-5 (AC-3, BE12) — adaptée : le lien porte la ligne de la proposition (`?lineId=`).
+		expect(credit.querySelector('a[href="/journal-entries/51?lineId=42"]')).not.toBeNull();
+		expect(credit.querySelector('a')?.getAttribute('class')).toBe('text-primary underline');
 	});
 
 	it('pas de repère sans reversalPair', () => {
@@ -89,6 +91,11 @@ describe('AC6 — le panneau d’un groupe (test 9)', () => {
 		expect(getByTestId('lettering-group-account').textContent).toContain('1091');
 		expect(getByTestId('lettering-group-account').textContent).toContain('Compte de passage');
 		expect(getByTestId('lettering-group-line-2').textContent).toContain('Exercice 2026 n° 13');
+		// Story 56-5 (AC-3, BE11) — le lien de l'écriture porte l'identifiant de LIGNE du groupe (`l.id`).
+		const lien = getByTestId('lettering-group-line-2').querySelector('a[href^="/journal-entries/"]');
+		// Mutation : `lineId = l.entryId` ou omis → rouge.
+		expect(lien?.getAttribute('href')).toBe('/journal-entries/11?lineId=2');
+		expect(lien?.getAttribute('class')).toBe('text-primary underline');
 		await fireEvent.click(getByTestId('lettering-group-dissolve'));
 		expect(onDissolve).toHaveBeenCalledWith('AA');
 	});

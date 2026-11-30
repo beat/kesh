@@ -3,7 +3,7 @@
 //
 // ⚠️ Chaque test nomme la mutation qu'il attrape.
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 
@@ -178,5 +178,56 @@ describe('AccountLink (56-1)', () => {
 			expect(a.getAttribute('title')).toBe(TITRE);
 			unmount();
 		}
+	});
+});
+
+// Story 56-5 (AC-9, D14) — `hideUnresolved` : sans période résolue, en échec, ou sans compte, rien n'est rendu.
+describe('AccountLink (56-5, `hideUnresolved`)', () => {
+	beforeEach(async () => {
+		(await import('./link-period')).resetLinkPeriodCache();
+	});
+
+	it('`hideUnresolved` : rien en repli (sans compte), ni lien ni texte', () => {
+		const { container, queryByTestId } = render(AccountLink, {
+			accountId: null,
+			number: '1020',
+			from: '2026-01-01',
+			to: '2026-12-31',
+			hideUnresolved: true,
+			testId: 't',
+		});
+		expect(queryByTestId('t')).toBeNull();
+		expect(container.textContent?.trim()).toBe('');
+	});
+
+	it('`hideUnresolved` : rien tant que `at` n’est pas résolu', () => {
+		fy.list.mockImplementation(() => new Promise(() => {}));
+		const { container } = render(AccountLink, { accountId: 5, number: '1020', at: { fiscalYearId: 3 }, hideUnresolved: true });
+		expect(container.textContent?.trim()).toBe('');
+	});
+
+	it('sans `hideUnresolved` : le repli en texte d’aujourd’hui (mutation : défaut à vrai → rouge)', () => {
+		const { getByTestId } = render(AccountLink, {
+			accountId: null,
+			number: '1020',
+			from: '2026-01-01',
+			to: '2026-12-31',
+			testId: 't',
+		});
+		expect(getByTestId('t').tagName).toBe('SPAN');
+		expect(getByTestId('t').textContent).toBe('1020');
+	});
+
+	it('`hideUnresolved` ne change rien au lien résolu', () => {
+		const { getByRole } = render(AccountLink, {
+			accountId: 5,
+			number: '1020',
+			from: '2026-01-01',
+			to: '2026-12-31',
+			hideUnresolved: true,
+		});
+		expect(getByRole('link', { name: '1020' }).getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31',
+		);
 	});
 });

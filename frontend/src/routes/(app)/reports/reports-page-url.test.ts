@@ -1306,3 +1306,122 @@ describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
 		);
 	});
 });
+
+// =====================================================================================================
+// Story 56-5 (AC-10 Q1, AC-8) — la période passée aux dépenses par compte analytique est celle du rapport
+// AFFICHÉ ; l'ouverture d'une pièce du Grand livre ne fait aucune requête. ⚠️ Chaque test nomme sa mutation.
+// =====================================================================================================
+
+describe('56-5 — la période de l’icône « Grand livre » des dépenses par compte analytique (Q1)', () => {
+	const RAPPORT = {
+		reportType: 'project-expenses',
+		project: { id: 5, code: 'P5', name: 'Projet' },
+		mode: 'fiscal_year',
+		periodLabel: '2026',
+		grandTotal: '10.00',
+		sections: [
+			{
+				project: { id: 5, code: 'P5', name: 'Projet' },
+				isRoot: true,
+				subtotal: '10.00',
+				rows: [{ accountId: 40, accountNumber: '4000', accountName: 'Charges', amount: '10.00', entries: [] }],
+			},
+		],
+	};
+	const icone = (r: R) => r.getByTestId('project-expenses-ledger-5-40');
+
+	async function generer() {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		m.getProjectExpenses.mockImplementation(async () => RAPPORT);
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() => expect(r.queryByTestId('project-expenses-view')).not.toBeNull());
+		return r;
+	}
+
+	it('la période envoyée pour le rapport affiché, non les champs modifiés depuis', async () => {
+		const r = await generer();
+		expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31');
+		await fireEvent.input(au(r), { target: { value: '2026-03-31' } });
+		await tick();
+		// Mutation : `projectQuery()` vivant → l'icône suit le champ, rouge.
+		expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('régénéré avec d’autres dates dans le même exercice : la période du nouveau rapport', async () => {
+		const r = await generer();
+		await fireEvent.input(du(r), { target: { value: '2026-02-01' } });
+		await fireEvent.input(au(r), { target: { value: '2026-03-31' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() => expect(appels(m.getProjectExpenses)).toBe(2));
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-02-01&to=2026-03-31'),
+		);
+	});
+});
+
+describe('56-5 — ouvrir une pièce du Grand livre : un changement d’`entryId` seul, sans requête (AC-8, filet)', () => {
+	const BASE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+
+	it('clic sur la pièce : l’adresse remplacée par la même avec `entryId`, aucune requête de plus, puis l’écriture', async () => {
+		m.getGeneralLedger.mockImplementation(async (q: { from: string; to: string }) => ({
+			period: { from: q.from, to: q.to },
+			sections: [
+				{
+					accountId: 5,
+					accountNumber: '1020',
+					accountName: 'Banque',
+					accountType: 'Asset',
+					active: true,
+					balanceSide: 'debit',
+					opening: '0.00',
+					lines: [1, 2, 3].map((n) => ({
+						lineId: 100 + n,
+						entryId: n,
+						entryDate: '2026-02-01',
+						fiscalYearId: 2,
+						fiscalYearName: 'Exercice 2026',
+						entryNumber: n,
+						journal: 'OD',
+						description: `Écriture ${n}`,
+						counterpart: ['6000'],
+						debit: '1.00',
+						credit: '0.00',
+						runningBalance: String(n),
+						letteringCode: null,
+					})),
+					totalDebit: '0.00',
+					totalCredit: '0.00',
+					closing: '0.00',
+					unnaturalBalance: false,
+					fiscalYearBreaks: [],
+					lineCount: 3,
+					offset: 0,
+				},
+			],
+		}));
+		// La vue d'une écriture n'est pas une adresse des Rapports : la page la quitterait (démontée).
+		const versEcriture = vi.fn();
+		m.goto.mockImplementation((href: string, opts?: { replaceState?: boolean }) => {
+			if (String(href).startsWith('/journal-entries/')) {
+				versEcriture(href);
+				return Promise.resolve();
+			}
+			naviguer(href, opts?.replaceState === true);
+			return Promise.resolve();
+		});
+		const r = await monter(`/reports?${BASE}`);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		const avant = historique.entrees.length;
+		await fireEvent.click(r.getByTestId('ledger-piece-link-102'));
+		await waitFor(() => expect(versEcriture).toHaveBeenCalledWith('/journal-entries/2?lineId=102'));
+		expect(rechercheCourante()).toBe(`${BASE}&entryId=2`);
+		// Remplacement : aucune entrée d'historique de plus pour les Rapports.
+		expect(historique.entrees.length).toBe(avant);
+		// Mutation : `entryId` dans la clé de requête, ou une requête `focusEntryId` → deux requêtes, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 2');
+	});
+});

@@ -161,7 +161,8 @@ describe('56-1 — amenée à l’écran (AC-5)', () => {
 		expect(scroll).toHaveBeenCalledWith({ block: 'center' });
 		const first = r.getAllByTestId('ledger-line-highlighted')[0];
 		expect(scroll.mock.contexts[0]).toBe(first);
-		expect(document.activeElement).toBe(first);
+		// Story 56-5 (AC-8) — le focus va au lien de la pièce de cette ligne, et non plus à la ligne.
+		expect(document.activeElement).toBe(first.querySelector('[data-testid^="ledger-piece-link-"]'));
 		// Même clé : aucun second appel. Autre écriture : un appel.
 		await r.rerender({ dto: { ...d }, highlightEntryId: 9 });
 		await pause();
