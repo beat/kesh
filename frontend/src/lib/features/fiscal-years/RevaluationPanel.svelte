@@ -21,7 +21,9 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatChfBalance } from '$lib/features/bank-accounts/format';
-	import { formatSwissDate, ledgerHref } from '$lib/features/reports/reports.api';
+	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import { fetchRates } from '$lib/features/exchange-rates/exchange-rates.api';
 	import { fetchFailureText } from '$lib/features/exchange-rates/exchange-rates-labels';
 	import { formatRate } from '$lib/features/exchange-rates/exchange-rates-grid';
@@ -63,6 +65,8 @@
 	let inputs = $state<Record<string, string>>({});
 	let modified = $state<Record<string, boolean>>({});
 	let selected = $state<Set<number>>(new Set());
+	/** Story 56-4 (AC-8) — les cases de l'aperçu chargé (présélection), référence de la garde. */
+	let loadedSelection = $state<Set<number>>(new Set());
 	let fetchMessage = $state<Record<string, string>>({});
 	let fetching = $state<string | null>(null);
 	let posting = $state(false);
@@ -85,6 +89,7 @@
 		inputs = next;
 		if (!keepSelection) {
 			selected = new Set(p.lines.filter((l) => l.selected).map((l) => l.accountId));
+			loadedSelection = new Set(selected);
 		}
 		loadState = 'ready';
 	}
@@ -171,6 +176,9 @@
 		try {
 			const r = await postRevaluation(fiscalYearId, postRequest(preview, inputs, selected));
 			posted = r.entryIds;
+			// Story 56-4 (AC-8) — la réévaluation passée fait tomber la garde : la saisie est enregistrée.
+			modified = {};
+			loadedSelection = new Set(selected);
 			onPosted?.(r.entryIds);
 			// Les deux modes relisent : l'avis de K9 resté monté (un compte archivé
 			// ou sans cours le garde en attention) ne montre pas les écarts passés.
@@ -186,6 +194,23 @@
 	onMount(() => {
 		void load();
 	});
+
+	/**
+	 * Story 56-4 (AC-8, D12) — en mode `full`, des cours ou des cases qui diffèrent de l'aperçu chargé
+	 * retiennent tout départ (le lien d'un compte, le menu, un onglet, le *Retour*) par le dialogue de
+	 * confirmation ; remis à leur valeur, ou la réévaluation passée, ils ne retiennent plus. Le mode `notice`
+	 * (K9, cours en lecture) n'a pas de garde. La fermeture du dialogue de réévaluation par son bouton n'est
+	 * pas une navigation : elle reste sans garde.
+	 */
+	function isDirty(): boolean {
+		if (Object.values(modified).some(Boolean)) return true;
+		if (selected.size !== loadedSelection.size) return true;
+		for (const id of selected) if (!loadedSelection.has(id)) return true;
+		return false;
+	}
+	// `mode` est fixé par l'hôte au montage (le dialogue de réévaluation, ou l'avis de K9).
+	// svelte-ignore state_referenced_locally
+	if (mode === 'full') guardUnsavedChanges({ isDirty });
 
 	function chf(v: string | null): string {
 		return v === null ? '—' : formatChfBalance(v);
@@ -352,13 +377,16 @@
 								</td>
 							{/if}
 							<td class="p-1">
-								<a
-									class="underline"
-									href={ledgerHref(line.accountId, preview.startDate, preview.endDate)}
-									data-testid="revaluation-ledger-{line.accountId}"
-								>
-									{line.accountNumber} {line.accountName}
-								</a>
+								<!-- Story 56-4 (AC-4) — le lien d'aujourd'hui, par AccountLink : même texte, même classe,
+								     même période ; le titre s'ajoute. -->
+								<AccountLink
+									accountId={line.accountId}
+									label="{line.accountNumber} {line.accountName}"
+									linkClass="underline"
+									from={preview.startDate}
+									to={preview.endDate}
+									testId="revaluation-ledger-{line.accountId}"
+								/>
 								{#if line.reason === 'ACCOUNT_ARCHIVED'}
 									<span class="block text-warning" data-testid="revaluation-archived-{line.accountId}">
 										{i18nMsg(

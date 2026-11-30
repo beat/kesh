@@ -37,6 +37,8 @@
 		type FxAccountField,
 	} from '$lib/features/accounts/fx-accounts';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 
 	const ACCOUNT_TYPES: AccountType[] = ['Asset', 'Liability', 'Revenue', 'Expense'];
@@ -216,18 +218,29 @@
 	);
 
 	// --- API ---
+	/**
+	 * Story 56-4 (AC-2) — le numéro de la dernière lecture lancée : une réponse d'une lecture plus ancienne
+	 * est ignorée. Au *Retour* et au rechargement, le montage lit la liste sans les archivés, puis `restore`
+	 * du `snapshot` coche la case, ce qui relance la lecture : deux lectures concurrentes, la seconde seule vaut.
+	 */
+	let loadSeq = 0;
+
 	async function loadAccounts() {
+		const seq = ++loadSeq;
 		loading = true;
 		try {
-			accounts = await fetchAccounts(showArchived);
+			const result = await fetchAccounts(showArchived);
+			if (seq !== loadSeq) return; // une lecture plus récente est partie : celle-ci est périmée
+			accounts = result;
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			if (isApiError(err)) {
 				toast.error(err.message);
 			} else {
 				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
 			}
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -545,12 +558,36 @@
 	}
 
 	// Initial load
+	// Story 56-4 (AC-2) — l'effet dépend aussi de `showArchived`, lu par `loadAccounts()` avant son premier
+	// `await` : c'est voulu, et c'est ce qui recharge la liste quand `restore` du `snapshot` rend la case.
 	$effect(() => {
 		if (authState.isAuthenticated) {
 			loadAccounts();
 			void loadCompany();
 		}
 	});
+
+	/**
+	 * Story 56-4 (AC-2, D5) — *Retour* (et le rechargement, SvelteKit rétablissant le `snapshot` au démarrage)
+	 * rend la case « Afficher les archivés », qui n'est pas dans l'adresse. Le rechargement suit l'effet
+	 * ci-dessus ; une case inchangée ne relance rien.
+	 */
+	export const snapshot = {
+		capture: (): { showArchived: boolean } => ({ showArchived }),
+		restore: (v: { showArchived?: unknown } | null | undefined): void => {
+			if (!v) return;
+			showArchived = v.showArchived === true;
+		},
+	};
+
+	/**
+	 * Story 56-4 (AC-1, D3) — le lien d'un compte couvre son numéro et son nom ; le conteneur flexible garde
+	 * l'écart entre les deux et la troncature du nom. ⚠️ Chaîne entière : Tailwind ne lit que les classes
+	 * écrites telles quelles ; `LINK_CLASS` est importée, non recopiée.
+	 */
+	const ACCOUNT_LINK_CLASS = `flex items-center gap-3 min-w-0 ${LINK_CLASS}`;
+	/** Le grand livre de l'exercice en cours, sinon du plus récent (C-56-4-1). */
+	const LEDGER_TODAY = { today: true } as const;
 </script>
 
 <svelte:head>
@@ -592,8 +629,10 @@
 				data-testid="account-row-{account.number}"
 			>
 				<div class="flex items-center gap-3 min-w-0">
-					<span class="font-mono text-sm text-text-muted whitespace-nowrap" data-testid="account-row-{account.number}-number">{account.number}</span>
-					<span class="text-sm text-text truncate" data-testid="account-row-{account.number}-name">{account.name}</span>
+					<!-- Story 56-4 (AC-1) — numéro et nom ouvrent le grand livre du compte, archivé ou non imputable
+					     compris ; avant la résolution de l'exercice, le même contenu sans lien. -->
+					{#snippet accountLabel()}<span class="font-mono text-sm text-text-muted whitespace-nowrap" data-testid="account-row-{account.number}-number">{account.number}</span><span class="text-sm text-text truncate" data-testid="account-row-{account.number}-name">{account.name}</span>{/snippet}
+					<AccountLink accountId={account.id} at={LEDGER_TODAY} linkClass={ACCOUNT_LINK_CLASS} children={accountLabel} />
 					<span class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary whitespace-nowrap" data-testid="account-row-{account.number}-type-badge">
 						{typeLabel(account.accountType)}
 					</span>

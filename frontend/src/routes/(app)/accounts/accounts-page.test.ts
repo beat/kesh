@@ -379,9 +379,11 @@ const GRAND_LIVRE = (id: number) =>
 describe('Story 56-4 (AC-1) — un compte du plan comptable ouvre son grand livre de l’exercice courant', () => {
 	it('le numéro et le nom forment le lien, avec leurs `data-testid` et leur mise en forme (mutation : pas de lien)', async () => {
 		render(Page);
-		const numero = await screen.findByTestId('account-row-6500-number');
-		await waitFor(() => expect(numero.closest('a')).not.toBeNull());
-		const a = numero.closest('a')!;
+		// Le repli rend les mêmes `<span>` sans lien, puis le lien les remplace : l'élément se relit.
+		const lien = () => screen.getByTestId('account-row-6500-number').closest('a');
+		await waitFor(() => expect(lien()).not.toBeNull());
+		const a = lien()!;
+		const numero = screen.getByTestId('account-row-6500-number');
 		expect(a.getAttribute('href')).toBe(GRAND_LIVRE(42));
 		expect(a.getAttribute('title')).toBe('Voir le détail dans le grand livre');
 		// Les deux `<span>` d'aujourd'hui sont le contenu du lien, avec leurs classes.
@@ -396,26 +398,30 @@ describe('Story 56-4 (AC-1) — un compte du plan comptable ouvre son grand livr
 	it('un compte archivé est lié aussi (son grand livre existe)', async () => {
 		fetchAccountsMock.mockResolvedValue([account({ id: 77, number: '6510', name: 'Ancien', active: false })]);
 		render(Page);
-		const numero = await screen.findByTestId('account-row-6510-number');
-		await waitFor(() => expect(numero.closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(77)));
+		await waitFor(() =>
+			expect(screen.getByTestId('account-row-6510-number').closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(77)),
+		);
 	});
 
 	it('un compte non imputable est lié aussi (il peut porter un solde)', async () => {
 		fetchAccountsMock.mockResolvedValue([account({ id: 78, number: '6000', name: 'Groupe', postable: false })]);
 		render(Page);
-		const numero = await screen.findByTestId('account-row-6000-number');
-		await waitFor(() => expect(numero.closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(78)));
+		await waitFor(() =>
+			expect(screen.getByTestId('account-row-6000-number').closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(78)),
+		);
 	});
 
 	it('avant la résolution de l’exercice : les `data-testid` sont là, sans `<a>` ; puis le lien', async () => {
 		const exercices = deferred<unknown[]>();
 		fy.list.mockReturnValue(exercices.promise);
 		render(Page);
-		const numero = await screen.findByTestId('account-row-6500-number');
+		await screen.findByTestId('account-row-6500-number');
 		expect(screen.getByTestId('account-row-6500-name')).toBeTruthy();
 		expect(screen.getByTestId('account-row-6500').querySelector('a')).toBeNull();
 		exercices.resolve([EXERCICE]);
-		await waitFor(() => expect(numero.closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(42)));
+		await waitFor(() =>
+			expect(screen.getByTestId('account-row-6500-number').closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(42)),
+		);
 	});
 });
 
