@@ -51,6 +51,17 @@ describe('UnsavedChangesDialog (Story 56-3, AC-9)', () => {
 		expect(r.queryByTestId('unsaved-changes-dialog')).toBeNull();
 	});
 
+	it('au-dessus d’un dialogue ouvert, quel que soit l’ordre de montage (Story 56-4, revue P1 ; mutation : `z-50` des dialogues)', async () => {
+		// Le dialogue est monté par le layout ; un dialogue de page monté APRÈS lui (page atteinte par le menu)
+		// insère son portail plus loin dans le `body` : à `z-50` égal, il passerait par-dessus la confirmation.
+		const r = render(UnsavedChangesDialog);
+		retenir();
+		const d = await r.findByTestId('unsaved-changes-dialog');
+		expect(d.className.split(' ')).toContain('z-[60]');
+		const overlay = document.querySelector('[data-unsaved-changes-overlay]') as HTMLElement;
+		expect(overlay.className.split(' ')).toContain('z-[60]');
+	});
+
 	it('navigation retenue : alertdialog, titre et deux boutons, textes des trois clés', async () => {
 		const r = render(UnsavedChangesDialog);
 		retenir();
