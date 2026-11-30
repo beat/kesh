@@ -1,6 +1,6 @@
 # Story 56-4 : plan comptable, clôture, réévaluation, accueil — le compte ouvre le grand livre de la période de la page
 
-Status: review
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
 l'inventaire : **P1**, **X1**, **X3** et **H1**, tous **sans surlignage**, et, depuis le 2026-11-28, **S1**, **S5**, **S6**
@@ -492,6 +492,7 @@ Opus 5.5 (agent de développement), 2026-11-30.
 - *(Revue P1 : les deux premières issues de cette liste sont soldées dans la story — numéro et nom accolés, R1-5 ; la
   double lecture de la case des archivés, corrigée avec son test.)*
 
+- **LOW** (revue de code P2, R2-5, antérieur) — `frontend/src/lib/features/fiscal-years/RevaluationPanel.svelte` (`differsFromDefault`) : un cours effacé sans être retapé ne retient pas le *Retour* (un champ vide n'est pas « différent du défaut »). Epic 56, story 56-4.
 ### File List
 
 - `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`, `accounts-currency.test.ts`
@@ -643,3 +644,18 @@ Opus 5.5 (agent de développement), 2026-11-30.
   - Trouvé en remédiant (E10, production, module de la 56-3) : la confirmation passait sous la réévaluation quand la
     page était atteinte par le menu ; `UnsavedChangesDialog` en `z-[60]` — `aec8de0df` (rouge), `86c7aeee0`.
   - Gates au Dev Agent Record. Statut laissé à `review`.
+- 2026-11-30 : **revue de code P2** (Sonnet, trois lentilles sur la remédiation, `…-revue-prompt-p2.md`) **0/0/0/5**, LOW en
+  un lot (orchestrateur) : R2-1 (production) la confirmation des modifications non enregistrées passe en `z-[55]`,
+  au-dessus des dialogues `z-50` et SOUS l'avis de fin de session `z-[60]`, qui garde sa préséance (C-v0174s-13) ; R2-2
+  (production) la société lue par son propre effet, plus à chaque coche de « Afficher les archivés » (rouge d'abord sur
+  la page d'avant : `56-4/remed-p2/vitest-rouge-r2-2.log`, « expected 2 to be 1 ») ; R2-3 `axe` de `/settings` : le seul
+  `dl.grid-cols-2` exclu au lieu de la règle `definition-list` sur toute la page ; R2-4 titre du test ; R2-5 (cours
+  effacé non retenu, `differsFromDefault`, antérieur) → *Issues à ouvrir*. Commits `072d315f7` (tests), `7b71738ca`
+  (code). Vitest ciblé 158/158 (`56-4/remed-p2/vitest-vert.log`) ; E2E `account-links.spec.ts`,
+  `account-links-k9.spec.ts`, `fx-revaluation.spec.ts`, `session-idle-warning.spec.ts`, `accounts.spec.ts` : **40 passés**
+  (`56-4/remed-p2/e2e/`, avis de fin de session au-dessus d'un dialogue compris).
+- 2026-11-30 : **revue de code P3 ciblée** (Haiku, `…-revue-prompt-p3.md`) **0/0/0/3** : commentaire de
+  `SessionIdleWarning.svelte`, titre du test d'empilement, commentaire de l'exclusion `axe` (qui sort le sous-arbre de
+  toutes les règles) ; corrigés en commentaires et titre seuls (`ae25b0f32`), aucune ligne de comportement. Aucun finding
+  au-dessus de LOW : **revue de code terminée**. Tendance : P1 Opus 0/0/3/6 → P2 Sonnet 0/0/0/5 → P3 Haiku 0/0/0/3.
+  Statut `done` ; la suite E2E complète se joue à la tête de l'epic.
