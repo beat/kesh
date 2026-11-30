@@ -51,7 +51,7 @@ describe('UnsavedChangesDialog (Story 56-3, AC-9)', () => {
 		expect(r.queryByTestId('unsaved-changes-dialog')).toBeNull();
 	});
 
-	it('niveau d’empilement : au-dessus des dialogues (`z-50`), sous l’avis de fin de session (`z-[60]`) (Story 56-4, revues P1 et P2 ; mutations : `z-50`, `z-[60]`)', async () => {
+	it('classe d’empilement `z-[55]` du dialogue et de son voile (Story 56-4, revues P1 à P3 ; mutations : `z-50`, `z-[60]`) — l’ordre entre `z-50` et `z-[60]` se juge à l’E2E', async () => {
 		// Le dialogue est monté par le layout ; un dialogue de page monté APRÈS lui (page atteinte par le menu)
 		// insère son portail plus loin dans le `body` : à `z-50` égal, il passerait par-dessus la confirmation.
 		const r = render(UnsavedChangesDialog);

@@ -170,7 +170,8 @@ test.describe('56-4', () => {
 		// L'AC-9 : la page entière, non la seule section des devises (revue P1, R1-3). Le seul `<dl>` de la section
 		// Organisation est écarté (antérieur à l'epic, aucune balise touchée par la story, il viole
 		// `definition-list`) ; écart E9 et issue au Dev Agent Record. Revue P2 (R2-3) : écarté par son sélecteur,
-		// et non la règle sur toute la page.
+		// et non la règle sur toute la page — ce qui sort ce seul sous-arbre de TOUTES les règles (revue P3, R3-3) ;
+		// le sélecteur est unique sur la page (`settings/+page.svelte`, section Organisation).
 		await axeSansViolation(page, 'main', ['dl.grid-cols-2']);
 		await gain.scrollIntoViewIfNeeded();
 		await gain.focus();
