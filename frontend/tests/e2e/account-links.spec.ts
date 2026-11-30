@@ -963,3 +963,168 @@ test.describe('56-5', () => {
 		await expect(page).toHaveURL(new RegExp(`/journal-entries/${lignes[0].entryId}$`));
 	});
 });
+
+/*
+ * Bloc `56-4` (AC-1, AC-2, AC-4, AC-5, AC-6, AC-9) — un compte du plan comptable ouvre son grand livre de l'exercice
+ * courant, et *Retour* rend la page, case « archivés » cochée, à sa hauteur, rechargement compris ; le poste de
+ * charge de l'accueil porte le titre du lien ; l'icône « Grand livre » du compte de TVA due de la facturation ouvre
+ * son grand livre, et un réglage modifié la retient par le dialogue de confirmation. Le contrôle K9, la réévaluation
+ * et la section des devises, qui demandent une société multi-devises (irréversible), sont dans
+ * `account-links-k9.spec.ts`.
+ *
+ * Même fenêtre basse que les blocs précédents ; données créées par l'API, à des valeurs uniques.
+ */
+async function capture564(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/56-4-${nom}.png`, fullPage: false });
+}
+
+/** Un compte créé à un numéro unique, rendu avec son identifiant. */
+async function compteNeuf(page: Page, prefixe: string, accountType: string): Promise<{ id: number; number: string; version: number }> {
+	const ctx = await authedApiContext(page);
+	try {
+		const number = `${prefixe}${uniq()}`.slice(0, 10);
+		const res = await ctx.post('/api/v1/accounts', { data: { number, name: `E2E 56-4 ${number}`, accountType } });
+		expect(res.ok(), `compte : ${res.status()}`).toBeTruthy();
+		const a = (await res.json()) as { id: number; version: number };
+		return { id: a.id, number, version: a.version };
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+test.describe('56-4', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 420 });
+		await login(page);
+	});
+
+	test('plan comptable : un compte archivé ouvre le grand livre de l’exercice courant ; Retour rend la case et la hauteur ; rechargement ; axe', async ({ page }) => {
+		test.setTimeout(90_000);
+		const fy = await exerciceDuJour(page);
+		// Un numéro en « 99… » : la ligne est au bas de la liste.
+		const compte = await compteNeuf(page, '99', 'Expense');
+		const ctx = await authedApiContext(page);
+		try {
+			const res = await ctx.put(`/api/v1/accounts/${compte.id}/archive`, { data: { version: compte.version } });
+			expect(res.ok(), `archivage : ${res.status()} ${await res.text()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.goto('/accounts');
+		await expect(page.getByTestId('account-table')).toBeVisible({ timeout: 15000 });
+		await expect(page.getByTestId(`account-row-${compte.number}`)).toHaveCount(0);
+		// axe avant la case : une ligne archivée est atténuée (`opacity-50`, antérieur à la story).
+		await expect(page.getByTestId('account-table').locator('a').first()).toHaveAttribute('href', /./, { timeout: 15000 });
+		await axeSansViolation(page);
+		await page.getByTestId('account-show-archived-toggle').check();
+		const lien = page.getByTestId(`account-row-${compte.number}`).locator('a');
+		await expect(lien).toHaveAttribute(
+			'href',
+			`/reports?tab=general-ledger&accountId=${compte.id}&from=${fy.startDate}&to=${fy.endDate}`,
+			{ timeout: 15000 },
+		);
+		await lien.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+		await page.waitForTimeout(200);
+		const y = await page.evaluate(() => window.scrollY);
+		// Le plan du preset est court : la page défile peu, mais défile (comme `defilerBas` du bloc 56-3).
+		expect(y, 'la page a défilé').toBeGreaterThan(0);
+		await lien.hover();
+		await capture564(page, '1-plan-comptable-compte-archive');
+		await lien.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`tab=general-ledger&accountId=${compte.id}&from=${fy.startDate}&to=${fy.endDate}`));
+		await page.goBack();
+		await expect(page).toHaveURL(/\/accounts$/);
+		await expect(page.getByTestId('account-show-archived-toggle')).toBeChecked();
+		await expect(page.getByTestId(`account-row-${compte.number}`)).toBeVisible({ timeout: 15000 });
+		await positionRendue(page, y);
+		await page.reload();
+		await expect(page.getByTestId('account-show-archived-toggle')).toBeChecked();
+		await expect(page.getByTestId(`account-row-${compte.number}`)).toBeVisible({ timeout: 15000 });
+	});
+
+	test('accueil : le poste de charge garde son texte et gagne le titre du lien', async ({ page }) => {
+		test.setTimeout(60_000);
+		const compte = await compteNeuf(page, '68', 'Expense');
+		const ctx = await authedApiContext(page);
+		try {
+			const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
+			const caisse = accounts.find((a) => a.number === '1000')!;
+			const res = await ctx.post('/api/v1/journal-entries', {
+				data: {
+					entryDate: todayInZurich(),
+					journal: 'OD',
+					description: `E2E 56-4 charge ${compte.number}`,
+					lines: [
+						{ accountId: compte.id, debit: '987654.00', credit: '0.00' },
+						{ accountId: caisse.id, debit: '0.00', credit: '987654.00' },
+					],
+				},
+			});
+			expect(res.ok(), `écriture : ${res.status()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.goto('/');
+		const poste = page.getByTestId('homepage-chart-post-link').filter({ hasText: compte.number });
+		await expect(poste).toHaveAttribute('title', 'Voir le détail dans le grand livre', { timeout: 15000 });
+		await expect(poste).toHaveText(`${compte.number} E2E 56-4 ${compte.number}`);
+		await poste.scrollIntoViewIfNeeded();
+		await poste.hover();
+		await capture564(page, '2-accueil-poste-titre');
+	});
+
+	test('facturation : l’icône du compte de TVA due ouvre son grand livre ; Retour rend la hauteur ; un réglage modifié la retient ; axe', async ({ page }) => {
+		test.setTimeout(90_000);
+		const fy = await exerciceDuJour(page);
+		const ctx = await authedApiContext(page);
+		let tvaDue: number;
+		try {
+			const settings = await (await ctx.get('/api/v1/company/invoice-settings')).json();
+			tvaDue = settings.defaultVatPayableAccountId;
+			if (tvaDue == null) {
+				const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
+				tvaDue = accounts.find((a) => a.number === '2200')!.id;
+				const put = await ctx.put('/api/v1/company/invoice-settings', {
+					data: { ...settings, defaultVatPayableAccountId: tvaDue },
+				});
+				expect(put.ok(), `TVA due : ${put.status()} ${await put.text()}`).toBeTruthy();
+			}
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.goto('/settings/invoicing');
+		const icone = page.getByTestId('settings-invoicing-vat-payable-ledger');
+		await expect(icone).toHaveAttribute(
+			'href',
+			`/reports?tab=general-ledger&accountId=${tvaDue}&from=${fy.startDate}&to=${fy.endDate}`,
+			{ timeout: 15000 },
+		);
+		await axeSansViolation(page);
+		await icone.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await page.waitForTimeout(200);
+		const y = await page.evaluate(() => window.scrollY);
+		expect(y, 'la page a défilé').toBeGreaterThan(100);
+		await icone.focus();
+		await capture564(page, '3-facturation-icone-tva-due');
+		await icone.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`tab=general-ledger&accountId=${tvaDue}&from=${fy.startDate}`));
+		await page.goBack();
+		await expect(page).toHaveURL(/\/settings\/invoicing$/);
+		await expect(icone).toBeVisible({ timeout: 15000 });
+		await positionRendue(page, y);
+
+		// Un réglage modifié retient l'icône : le dialogue de confirmation, Rester garde la saisie.
+		await page.getByTestId('settings-minimum-invoice-amount').fill('12.50');
+		await icone.click();
+		const dialog = page.getByTestId('unsaved-changes-dialog');
+		await expect(dialog).toBeVisible();
+		await expect(page).toHaveURL(/\/settings\/invoicing$/);
+		await expect(page.getByTestId('unsaved-changes-stay')).toBeFocused();
+		await capture564(page, '4-facturation-dialogue-modifications');
+		await page.getByTestId('unsaved-changes-stay').click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByTestId('settings-minimum-invoice-amount')).toHaveValue('12.50');
+		await expect(icone).toBeFocused();
+	});
+});

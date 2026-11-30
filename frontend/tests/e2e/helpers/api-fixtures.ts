@@ -734,3 +734,96 @@ export async function clientScene(page: Page, iban: string, tag: string, deltaCe
 	});
 	return { ctx, unique, bankAccountId, fa, fb, a, b, amount, importId, txId };
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Story 37-5, extraits à la Story 56-4 (AC-6, DRY : `fx-revaluation.spec.ts` et
+// `account-links-k9.spec.ts`) — le décor de la réévaluation : société passée en multi-devises, un compte
+// USD, un exercice 2025, le cours mensuel de décembre 2025, et USD 1000 écrits à 0.85. Le montage suppose
+// une société sans exercice (`with-company-no-fy`) : celui du preset `with-company` chevaucherait 2025.
+// ---------------------------------------------------------------------------------------------------
+
+/** Crée un compte, rend son identifiant. */
+export async function createAccountViaApi(ctx: APIRequestContext, data: Record<string, unknown>): Promise<number> {
+	const res = await ctx.post('/api/v1/accounts', { data });
+	expect(res.ok(), `compte ${data.number} : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return ((await res.json()) as { id: number }).id;
+}
+
+/** L'identifiant du compte qui porte ce numéro. */
+export async function accountIdViaApi(ctx: APIRequestContext, number: string): Promise<number> {
+	const res = await ctx.get('/api/v1/accounts');
+	const found = ((await res.json()) as { id: number; number: string }[]).find((a) => a.number === number);
+	expect(found, `compte ${number}`).toBeTruthy();
+	return found!.id;
+}
+
+/** Une écriture : `amount` USD au débit du compte USD, au cours `rate` (`chf` en francs), contre le capital. */
+export async function writeUsdViaApi(
+	ctx: APIRequestContext,
+	usd: number,
+	capital: number,
+	date: string,
+	amount: string,
+	chf: string,
+	rate: string,
+): Promise<void> {
+	const res = await ctx.post('/api/v1/journal-entries', {
+		data: {
+			entryDate: date,
+			journal: 'OD',
+			description: `E2E 37-5 — USD ${amount}`,
+			lines: [
+				{ accountId: usd, debit: chf, credit: '0', foreign: { amount, rate, rateSource: 'manual' } },
+				{ accountId: capital, debit: '0', credit: chf },
+			],
+		},
+	});
+	expect(res.ok(), `écriture : ${res.status()} ${await res.text()}`).toBeTruthy();
+}
+
+/** Les identifiants du décor de la réévaluation. */
+export interface FxRevaluationScene {
+	fyId: number;
+	usdId: number;
+	capitalId: number;
+}
+
+/**
+ * Le décor de la réévaluation, sur une société sans exercice : comptes de change, activation du
+ * multi-devises (irréversible), compte USD `1027`, exercice 2025, cours mensuel de décembre 2025 (source
+ * factice : USD 0.8800), puis USD 1000 à 0.85 le 15.06.2025 — un compte en devise non réévalué (écart 30.00).
+ */
+export async function mountFxRevaluation(ctx: APIRequestContext): Promise<FxRevaluationScene> {
+	const transit = await createAccountViaApi(ctx, { number: '1092', name: 'Conversion', accountType: 'Asset' });
+	const gain = await createAccountViaApi(ctx, { number: '6951', name: 'Gains de change', accountType: 'Revenue' });
+	const loss = await createAccountViaApi(ctx, { number: '6941', name: 'Pertes de change', accountType: 'Expense' });
+	const company = await ctx.get('/api/v1/companies/current');
+	const version = ((await company.json()) as { company: { version: number } }).company.version;
+	const activate = await ctx.put('/api/v1/companies/current/currency-settings', {
+		data: {
+			multiCurrencyEnabled: true,
+			fxGainAccountId: gain,
+			fxLossAccountId: loss,
+			fxTransitAccountId: transit,
+			version,
+		},
+	});
+	expect(activate.ok(), `activation : ${activate.status()} ${await activate.text()}`).toBeTruthy();
+	const usdId = await createAccountViaApi(ctx, {
+		number: '1027',
+		name: 'Banque USD',
+		accountType: 'Asset',
+		currency: 'USD',
+	});
+	const capitalId = await accountIdViaApi(ctx, '2000');
+	const fy = await ctx.post('/api/v1/fiscal-years', {
+		data: { name: 'Exercice 2025 E2E', startDate: '2025-01-01', endDate: '2025-12-31' },
+	});
+	expect(fy.ok(), `exercice : ${fy.status()} ${await fy.text()}`).toBeTruthy();
+	const fyId = ((await fy.json()) as { id: number }).id;
+	// Le cours mensuel de décembre 2025 (source factice : USD 0.8800).
+	const month = await ctx.post('/api/v1/exchange-rates/fetch', { data: { year: 2025, month: 12 } });
+	expect(month.ok(), `cours de décembre : ${month.status()} ${await month.text()}`).toBeTruthy();
+	await writeUsdViaApi(ctx, usdId, capitalId, '2025-06-15', '1000', '850.00', '0.85');
+	return { fyId, usdId, capitalId };
+}
