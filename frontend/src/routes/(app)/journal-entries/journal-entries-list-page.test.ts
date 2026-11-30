@@ -326,6 +326,23 @@ describe('liste du journal — l’icône « Grand livre » du filtre « Compte 
 		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
 	});
 
+	// Revue de code P1 de la 56-5 (R1-9) — un filtre aux dates inversées (liste vide) ne donne pas un Grand livre
+	// à période inversée : repli sur l'exercice courant, comme sans dates.
+	it('dates inversées (`dateFrom` après `dateTo`) : l’exercice courant (R1-9)', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-03-31&dateTo=2026-02-01');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		// Mutation : la garde `dateFrom <= dateTo` retirée → `from=2026-03-31&to=2026-02-01`, rouge.
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('une seule journée (`dateFrom` égale à `dateTo`) : cette journée', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-03-31&dateTo=2026-03-31');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-03-31&to=2026-03-31');
+	});
+
 	it('sans filtre de compte : rien', async () => {
 		const { container, queryByTestId } = render(Page);
 		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));

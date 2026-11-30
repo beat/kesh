@@ -285,9 +285,12 @@
 	}
 	/**
 	 * Story 56-5 (AC-10, E1) — la période de l'icône « Grand livre » du filtre « Compte » : `dateFrom`–`dateTo`
-	 * si les deux sont posées, sinon l'exercice courant (`LEDGER_TODAY`, une seule référence).
+	 * si les deux sont posées, dans l'ordre, sinon l'exercice courant (`LEDGER_TODAY`, une seule référence). Des
+	 * dates inversées (liste vide) se replient sur l'exercice courant, comme sans dates (revue de code P1, R1-9).
 	 */
-	const ledgerFilterPeriod = $derived(dateFrom && dateTo ? { from: dateFrom, to: dateTo } : null);
+	const ledgerFilterPeriod = $derived(
+		dateFrom && dateTo && dateFrom <= dateTo ? { from: dateFrom, to: dateTo } : null,
+	);
 	const LEDGER_TODAY = { today: true } as const;
 
 	/** Libellé d'un compte dans le filtre : « 1020 — Banque ». */
