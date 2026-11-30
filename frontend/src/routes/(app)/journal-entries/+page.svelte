@@ -38,6 +38,9 @@
 	import { entryForeignLabels } from '$lib/features/journal-entries/fx-display';
 	// v0172-correctifs (#880) : dates en forme suisse (liste, bandeau du verrou).
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	// Story 56-5 (AC-2 BE4, AC-10 E1) — le numéro ouvre l'écriture ; l'icône « Grand livre » du filtre « Compte ».
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
+	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
 	import {
 		parseQueryFromUrl,
 		serializeQuery
@@ -280,6 +283,13 @@
 		accountFilter = value ? Number(value) : null;
 		immediateLoad();
 	}
+	/**
+	 * Story 56-5 (AC-10, E1) — la période de l'icône « Grand livre » du filtre « Compte » : `dateFrom`–`dateTo`
+	 * si les deux sont posées, sinon l'exercice courant (`LEDGER_TODAY`, une seule référence).
+	 */
+	const ledgerFilterPeriod = $derived(dateFrom && dateTo ? { from: dateFrom, to: dateTo } : null);
+	const LEDGER_TODAY = { today: true } as const;
+
 	/** Libellé d'un compte dans le filtre : « 1020 — Banque ». */
 	function accountFilterLabel(id: number): string {
 		const a = accounts.find((x) => x.id === id);
@@ -552,6 +562,8 @@
 				<label for="filter-account" class="block text-xs font-medium mb-1">
 					{i18nMsg('journal-entries-filter-account', 'Compte')}
 				</label>
+				<!-- Story 56-5 (AC-10, E1) — l'icône suit le champ, sur la même ligne, sans le changer. -->
+				<div class="flex items-center gap-1">
 				<Select.Root
 					type="single"
 					value={accountFilter === null ? '' : String(accountFilter)}
@@ -571,6 +583,17 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
+				{#if ledgerFilterPeriod}
+					<LedgerIconLink
+						accountId={accountFilter}
+						from={ledgerFilterPeriod.from}
+						to={ledgerFilterPeriod.to}
+						testId="journal-entries-account-filter-ledger"
+					/>
+				{:else}
+					<LedgerIconLink accountId={accountFilter} at={LEDGER_TODAY} testId="journal-entries-account-filter-ledger" />
+				{/if}
+				</div>
 			</div>
 		</div>
 
@@ -641,7 +664,13 @@
 				<tbody>
 					{#each entries as entry (entry.id)}
 						<tr class="border-b border-border/50">
-							<td class="py-2 tabular-nums">{entry.entryNumber}</td>
+							<td class="py-2 tabular-nums"
+								><EntryLink
+									entryId={entry.id}
+									label={String(entry.entryNumber)}
+									testId="journal-entries-number-link-{entry.id}"
+								/></td
+							>
 							<td class="py-2">{formatSwissDate(entry.entryDate)}</td>
 							<td class="py-2">{journalLabel(entry.journal)}</td>
 							<td class="py-2">

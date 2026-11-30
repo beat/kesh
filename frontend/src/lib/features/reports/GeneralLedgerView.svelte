@@ -7,9 +7,11 @@
 	// ruptures d'exercice sont matérialisées dans le tableau, à l'endroit où
 	// le solde d'un compte de résultat repart de zéro.
 	import { tick, untrack } from 'svelte';
-	import { navigating } from '$app/state';
+	import { navigating, page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { HIGHLIGHT_CLASSES } from '$lib/shared/navigation/highlight';
+	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
+	import EntryLink, { entryHref } from '$lib/shared/navigation/EntryLink.svelte';
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
 	import { openItemsHref } from '$lib/features/open-items/open-items';
 	import Big from 'big.js';
@@ -25,7 +27,7 @@
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
 	import ReportPeriodHeading from './ReportPeriodHeading.svelte';
-	import type { ExerciceBornes } from './reports-url';
+	import { buildReportSearch, parseReportUrl, type ExerciceBornes } from './reports-url';
 	import { nextCount, previousCount, showsWindowRange, type LoadDirection } from './ledger-window';
 
 	interface Props {
@@ -92,17 +94,8 @@
 		const key = highlightKey;
 		if (key === null || !highlightShown) return;
 		if (untrack(() => fadedKey) === key) return;
-		// Un délai court là où le navigateur n'a pas de cadres (p. ex. jsdom).
-		if (typeof requestAnimationFrame !== 'function') {
-			const t = setTimeout(() => (fadedKey = key), 16);
-			return () => clearTimeout(t);
-		}
-		// Deux cadres : le rappel du premier tourne avant la peinture de ce cadre-là ; celui du second, après
-		// qu'il a été peint avec le fond soutenu, si bien que la transition a lieu (R1-3).
-		let frame = requestAnimationFrame(() => {
-			frame = requestAnimationFrame(() => (fadedKey = key));
-		});
-		return () => cancelAnimationFrame(frame);
+		// Deux cadres (R1-3) ; Story 56-5 : la mécanique est partagée avec la vue d'une écriture.
+		return afterFirstPaint(() => (fadedKey = key));
 	});
 
 	$effect(() => {
@@ -120,12 +113,55 @@
 
 	let root = $state<HTMLElement>();
 
-	/** Centre la première ligne surlignée et lui donne le focus clavier, sans défilement de plus (AC-5). */
+	/**
+	 * Centre la première ligne surlignée (AC-5) ; Story 56-5 (AC-8, D4) : le focus clavier va au lien de sa
+	 * pièce (la ligne, faute de lien), sans défilement de plus.
+	 */
 	function centerHighlight(): void {
 		const row = root?.querySelector<HTMLElement>('tr[data-scroll-target]');
 		if (!row) return;
 		row.scrollIntoView?.({ block: 'center' });
-		row.focus({ preventScroll: true });
+		const piece = row.querySelector<HTMLElement>('a[data-testid^="ledger-piece-link-"]');
+		(piece ?? row).focus({ preventScroll: true });
+	}
+
+	// ----- Story 56-5 (AC-8, D4 récrite) — ouvrir une pièce, et revenir à sa ligne -----------------------
+
+	/**
+	 * Le clic sur la pièce d'une ligne. Sans modificateur ni autre bouton que le principal, la vue navigue
+	 * elle-même (`openEntry`) ; sinon, le navigateur fait ce qu'il fait d'un lien, sans remplacement.
+	 */
+	function onPieceClick(e: MouseEvent, l: LedgerLine): void {
+		if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+		e.preventDefault();
+		void openEntry(l.entryId, entryHref(l.entryId, l.lineId));
+	}
+
+	/**
+	 * Remplace d'abord l'adresse courante par la même, `entryId` égal à l'écriture de la pièce (ordre canonique
+	 * de `reports-url.ts`) — la page des Rapports la traite comme un changement d'`entryId` seul, sans requête,
+	 * l'écriture étant chargée (D2) —, **puis**, ce remplacement fait, navigue vers l'écriture : le premier
+	 * *Retour* ramène à cette ligne, surlignée, le focus sur sa pièce. Les deux `goto` se suivent (`await`) : un
+	 * second `goto` lancé dans la même tâche pourrait abandonner le premier (55-1a). Sans compte filtré, l'adresse
+	 * ne peut pas porter d'écriture (`entryId` n'y vaut rien) : pas de remplacement.
+	 */
+	async function openEntry(entryId: number, href: string): Promise<void> {
+		const current = page.url.search.replace(/^\?/, '');
+		const p = parseReportUrl(
+			new URLSearchParams(current),
+			fiscalYears.map((f) => f.id),
+		);
+		if (p.tab === 'general-ledger') {
+			const search = buildReportSearch({ ...p, tab: 'general-ledger', entryId });
+			if (search !== current) {
+				try {
+					await goto(`${page.url.pathname}?${search}`, { replaceState: true, keepFocus: true, noScroll: true });
+				} catch {
+					// Un remplacement manqué n'empêche pas d'ouvrir l'écriture.
+				}
+			}
+		}
+		await goto(href);
 	}
 
 	/** Les classes d'une ligne surlignée (`<tr>`), ou rien. */
@@ -493,7 +529,16 @@
 							<td class="px-2 py-1 whitespace-nowrap {hl ? HIGHLIGHT_CLASSES.firstCell : ''}"
 								>{formatSwissDate(l.entryDate)}</td
 							>
-							<td class="px-2 py-1 font-mono">{piece(s, l)}</td>
+							<!-- Story 56-5 (AC-2 BE2, AC-8) — la pièce ouvre l'écriture sur cette ligne. -->
+							<td class="px-2 py-1 font-mono"
+								><EntryLink
+									entryId={l.entryId}
+									label={piece(s, l)}
+									lineId={l.lineId}
+									testId="ledger-piece-link-{l.lineId}"
+									onclick={(e) => onPieceClick(e, l)}
+								/></td
+							>
 							<td class="px-2 py-1">{l.journal}</td>
 							<td class="px-2 py-1">{l.description}</td>
 							{#if hasDocuments}

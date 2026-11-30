@@ -11,7 +11,8 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 
 // Story 56-5 (AC-10, L1) — l'icône « Grand livre » du compte choisi résout l'exercice de la date d'arrêté.
-const fiscalYearsMock = vi.hoisted(() => vi.fn());
+// Par défaut, aucun exercice : l'icône ne se rend pas (les tests d'avant la 56-5 n'en voient aucune).
+const fiscalYearsMock = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
 
 const fetchAccountsMock = vi.fn();

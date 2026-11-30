@@ -281,6 +281,12 @@
 		return ledgerTarget.entryId;
 	}
 	let displayedProject: Partial<Record<ProjectReportType, ProjectReportQuery>> = {};
+	/**
+	 * Story 56-5 (AC-10, Q1) — la période de la requête des dépenses par compte analytique AFFICHÉES (non les
+	 * champs, modifiables depuis), pour l'icône « Grand livre » de chaque compte ; nulle en mode cumulé. Un
+	 * `$state` : `displayedProject` n'est pas réactif. Posée à l'application de la réponse, vidée avec le rapport.
+	 */
+	let projectExpensesPeriod = $state<{ from: string; to: string } | null>(null);
 
 	/**
 	 * Périme toute demande en vol, de quelque onglet qu'elle soit, et rabaisse ses drapeaux (`loading`,
@@ -470,6 +476,7 @@
 		projectExpenses = null;
 		projectReturn = null;
 		displayedProject = {};
+		projectExpensesPeriod = null;
 		if (inFlightTab === 'project-expenses' || inFlightTab === 'project-return') invalidateInFlight();
 	}
 
@@ -508,6 +515,7 @@
 		if (key !== lastProjectSel) {
 			if (lastProjectSel !== null) {
 				projectExpenses = null;
+				projectExpensesPeriod = null;
 				projectReturn = null;
 				errorMsg = null;
 				invalidateInFlight();
@@ -742,6 +750,8 @@
 					if (mySeq === genSeq) {
 						projectExpenses = result;
 						displayedProject['project-expenses'] = q;
+						projectExpensesPeriod =
+							q.periodStart && q.periodEnd ? { from: q.periodStart, to: q.periodEnd } : null;
 					}
 				} else {
 					const result = await getProjectReturn(q);
@@ -1805,7 +1815,7 @@
 				{:else if activeTab === 'vat' && vatReport}
 					<VatReportView dto={vatReport} fiscalYears={data.fiscalYears} {vatAccounts} />
 				{:else if activeTab === 'project-expenses' && projectExpenses}
-					<ProjectExpensesView report={projectExpenses} />
+					<ProjectExpensesView report={projectExpenses} period={projectExpensesPeriod} />
 				{:else if activeTab === 'project-return' && projectReturn}
 					<ProjectReturnView report={projectReturn} />
 				{:else if activeTab === 'aged-receivables' && agedReceivables}

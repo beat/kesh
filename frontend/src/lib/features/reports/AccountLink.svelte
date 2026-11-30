@@ -35,6 +35,12 @@
 		linked?: boolean;
 		/** `data-testid` du lien ou du texte, choisi par la vue. */
 		testId?: string;
+		/**
+		 * Story 56-5 (D14, AC-9) — vrai : sans lien (période non résolue, en échec, sans compte), **rien** n'est
+		 * rendu, au lieu du contenu en texte ; c'est l'icône « Grand livre » d'un champ (`LedgerIconLink`), qui
+		 * ne s'affiche pas inerte. Faux par défaut : le repli d'aujourd'hui.
+		 */
+		hideUnresolved?: boolean;
 	};
 	type Props = Common &
 		(
@@ -51,6 +57,7 @@
 		linkClass = LINK_CLASS,
 		linked = true,
 		testId,
+		hideUnresolved = false,
 		from,
 		to,
 		at,
@@ -97,6 +104,8 @@
 		data-testid={testId}
 		>{#if children}{@render children()}{:else}{text}{/if}</a
 	>
+{:else if hideUnresolved}
+	<!-- Story 56-5 (AC-9) — rien : pas d'icône inerte. -->
 {:else if children}
 	<span data-testid={testId}>{@render children()}</span>
 {:else}

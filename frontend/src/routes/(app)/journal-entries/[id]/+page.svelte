@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ArrowLeft } from '@lucide/svelte';
@@ -44,6 +45,9 @@
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
 	// Story 56-2 (E3, AC-1) — le compte d'une ligne ouvre son grand livre, l'écriture surlignée.
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	// Story 56-5 (AC-3) — la ligne de `?lineId=` surlignée, comme au Grand livre (56-1).
+	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
+	import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 
@@ -88,6 +92,27 @@
 	let errorMsg = $state('');
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
+
+	/**
+	 * Story 56-5 (AC-3) — la ligne à surligner, lue dans l'adresse par l'analyseur partagé (`lineId` invalide :
+	 * `null` ; paramètre répété : la première valeur). Elle ne relit pas l'écriture : seul le surlignage suit.
+	 * Une ligne absente de l'écriture (autre écriture, ligne réinsérée par une modification) ne surligne rien,
+	 * sans avis (C-56-5-1), et l'adresse n'est pas réécrite. Pas d'amenée à l'écran (retrait P6).
+	 */
+	let lineId = $derived(parsePositiveSafeInt(page.url.searchParams.get('lineId')));
+	/** La clé du surlignage affiché, `null` si aucune ligne de l'écriture n'est désignée. */
+	let highlightKey = $derived(
+		entry !== null && lineId !== null && entry.lines.some((l) => l.id === lineId)
+			? `${entry.id}|${lineId}`
+			: null
+	);
+	// Le fond soutenu au premier rendu d'une clé, puis le fond pâle, un cadre peint plus tard (D4, D13).
+	let fadedKey = $state<string | null>(null);
+	$effect(() => {
+		const key = highlightKey;
+		if (key === null || untrack(() => fadedKey) === key) return;
+		return afterFirstPaint(() => (fadedKey = key));
+	});
 
 	/**
 	 * ⛔ **`$effect` et non `onMount`.** SvelteKit RÉUTILISE le composant quand on
@@ -317,6 +342,17 @@
 
 	// --- Mode édition (Story 15-8a, D8) ---------------------------------
 	let editing = $state(false);
+	/**
+	 * Story 56-5 (AC-7, D13, R-3) — l'écriture s'ouvre toujours en vue : `editing` revient à faux à chaque
+	 * changement d'`id` ou de `lineId` (SvelteKit réutilise le composant ; `loadEntry` ne le remettait pas, si
+	 * bien qu'un lien ou un *Retour* depuis la saisie ouvrait l'autre écriture en saisie). Une saisie en cours
+	 * est abandonnée, comme aujourd'hui en quittant la page (garde de toute l'application : issue h).
+	 */
+	$effect(() => {
+		void id;
+		void lineId;
+		untrack(() => (editing = false));
+	});
 	let editLoading = $state(false);
 	let editProjects = $state<ProjectResponse[]>([]);
 	let editBooksLockedThrough = $state<string | null>(null);
@@ -658,8 +694,18 @@
 		</thead>
 		<tbody>
 			{#each entry.lines as line (line.id)}
-				<tr class="border-b border-border">
-					<td class="py-2 pr-2">
+				{@const hl = highlightKey !== null && line.id === lineId}
+				<!-- Story 56-5 (AC-3) — la ligne de `?lineId=` : `aria-current`, fond qui s'estompe, bordure gauche. -->
+				<tr
+					class="border-b border-border {hl
+						? fadedKey === highlightKey
+							? HIGHLIGHT_CLASSES.row
+							: HIGHLIGHT_CLASSES.rowInitial
+						: ''}"
+					aria-current={hl ? 'true' : undefined}
+					data-testid={hl ? 'entry-line-highlighted' : undefined}
+				>
+					<td class="py-2 pr-2 {hl ? HIGHLIGHT_CLASSES.firstCell : ''}">
 						<!-- Story 56-2 (E3, AC-1) — le libellé d'aujourd'hui, en lien vers le grand livre du compte sur
 						     l'exercice de l'écriture, la ligne surlignée ; un libellé `#id` reste un lien (D3). -->
 						<AccountLink

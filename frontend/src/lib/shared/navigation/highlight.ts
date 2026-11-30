@@ -25,3 +25,21 @@ export const HIGHLIGHT_CLASSES = {
  * n'applique pas sa position mémorisée quand la page en porte une.
  */
 export const SCROLL_TARGET_ATTRIBUTE = 'data-scroll-target';
+
+/**
+ * Story 56-5 (AC-3) — l'estompage, partagé par le Grand livre et la vue d'une écriture : `faded` est appelé un
+ * cadre peint après le premier rendu (deux `requestAnimationFrame` : le rappel du premier tourne avant la
+ * peinture de ce cadre ; celui du second, après qu'il a été peint avec le fond soutenu, si bien que la
+ * transition a lieu — revue de code P1 de la 56-1, R1-3), ou au bout de 16 ms là où le navigateur n'a pas de
+ * cadres (p. ex. jsdom). Rend l'annulation, à rendre par l'effet qui l'appelle.
+ */
+export function afterFirstPaint(faded: () => void): () => void {
+	if (typeof requestAnimationFrame !== 'function') {
+		const t = setTimeout(faded, 16);
+		return () => clearTimeout(t);
+	}
+	let frame = requestAnimationFrame(() => {
+		frame = requestAnimationFrame(faded);
+	});
+	return () => cancelAnimationFrame(frame);
+}

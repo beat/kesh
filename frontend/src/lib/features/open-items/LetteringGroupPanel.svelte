@@ -10,6 +10,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DocumentCell from './DocumentCell.svelte';
+	// Story 56-5 (AC-3) — la référence d'écriture ouvre l'écriture, la ligne surlignée.
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { groupDocument } from './open-items';
 	import {
 		dissolutionBlockerLabel,
@@ -119,9 +121,13 @@
 						<tr class="border-b" data-testid="lettering-group-line-{l.id}">
 							<td class="px-2 py-1 whitespace-nowrap">{formatSwissDate(l.date)}</td>
 							<td class="px-2 py-1 whitespace-nowrap">
-								<a href="/journal-entries/{l.entryId}" class="text-primary underline"
-									>{entryRefLabel(l.fiscalYearName, l.entryNumber)}</a
-								>
+								<!-- `l.id` : l'identifiant de LIGNE du groupe. -->
+								<EntryLink
+									entryId={l.entryId}
+									lineId={l.id}
+									label={entryRefLabel(l.fiscalYearName, l.entryNumber)}
+									linkClass="text-primary underline"
+								/>
 							</td>
 							<td class="px-2 py-1">{l.journal}</td>
 							<td class="px-2 py-1">{l.description}</td>

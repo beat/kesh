@@ -8,7 +8,8 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
 // Story 56-5 (AC-10, Q1) — l'icône « Grand livre » en mode cumulé résout l'exercice courant.
-const fy = vi.hoisted(() => ({ list: vi.fn() }));
+// Par défaut, aucun exercice : en mode cumulé, l'icône ne se rend pas.
+const fy = vi.hoisted(() => ({ list: vi.fn(async () => [] as unknown[]) }));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: fy.list }));
 vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: { currentUser: { userId: '1', username: 'a', role: 'Admin' } },
@@ -120,7 +121,7 @@ describe('ProjectExpensesView — « #n » ouvre l’écriture (56-5, BE3)', () 
 describe('ProjectExpensesView — l’icône « Grand livre » (56-5, Q1)', () => {
 	beforeEach(async () => {
 		(await import('./link-period')).resetLinkPeriodCache();
-		fy.list.mockReset();
+		fy.list.mockClear();
 	});
 
 	it('période passée : le grand livre du compte sur la période, hors du bouton ; `testId` unique par sous-projet', async () => {
