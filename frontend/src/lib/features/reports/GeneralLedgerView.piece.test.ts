@@ -167,6 +167,28 @@ describe('56-5 — ouvrir une pièce : l’adresse remplacée, puis l’écritur
 		expect(nav.goto.mock.calls[1][0]).toBe('/journal-entries/9?lineId=31');
 	});
 
+	// Revue de code P1 de la 56-5 (R1-6) — le second `goto` rejeté est attrapé et tracé, sans rejet non géré.
+	it('la navigation vers l’écriture rejetée : tracée, sans rejet non géré (R1-6)', async () => {
+		const trace = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const nonGeres: unknown[] = [];
+		const ecoute = (raison: unknown) => nonGeres.push(raison);
+		process.on('unhandledRejection', ecoute);
+		try {
+			const echec = new Error('navigation abandonnée');
+			nav.goto.mockResolvedValueOnce(undefined).mockRejectedValueOnce(echec);
+			const r = render(GeneralLedgerView, { dto: dto([section([line(31, 9)])]) });
+			await fireEvent.click(r.getByTestId('ledger-piece-link-31'));
+			await new Promise((res) => setTimeout(res, 20));
+			expect(nav.goto).toHaveBeenCalledTimes(2);
+			// Mutation : le second `goto` sans `try/catch` → rejet non géré, aucune trace, rouge.
+			expect(nonGeres).toEqual([]);
+			expect(trace).toHaveBeenCalledWith('[GeneralLedgerView.openEntry]', echec);
+		} finally {
+			process.off('unhandledRejection', ecoute);
+			trace.mockRestore();
+		}
+	});
+
 	it('Grand livre de tous les comptes (sans `accountId`) : pas de remplacement, seulement l’écriture', async () => {
 		const tous = 'tab=general-ledger&from=2026-01-01&to=2026-12-31';
 		nav.url = new URL(`http://localhost/reports?${tous}`);

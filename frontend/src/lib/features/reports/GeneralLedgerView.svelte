@@ -161,7 +161,13 @@
 				}
 			}
 		}
-		await goto(href);
+		// Revue de code P1 de la 56-5 (R1-6) — l'appelant jette la promesse (`void`) : une navigation rejetée est
+		// tracée ici, sans rejet non géré (même trace que `errorMessageOf`).
+		try {
+			await goto(href);
+		} catch (err) {
+			console.error('[GeneralLedgerView.openEntry]', err);
+		}
 	}
 
 	/** Les classes d'une ligne surlignée (`<tr>`), ou rien. */
