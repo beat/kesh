@@ -167,10 +167,11 @@ test.describe('56-4', () => {
 		});
 		await expect(page.getByTestId('settings-fx-loss-ledger')).toBeVisible();
 		await expect(page.getByTestId('settings-fx-transit-ledger')).toBeVisible();
-		// L'AC-9 : la page entière, non la seule section des devises (revue P1, R1-3). La règle `definition-list`
-		// seule est écartée : le `<dl>` de la section Organisation (antérieur à l'epic, aucune balise touchée par
-		// la story) la viole ; écart E9 et issue au Dev Agent Record. Le reste de la section reste contrôlé.
-		await axeSansViolation(page, 'main', [], ['definition-list']);
+		// L'AC-9 : la page entière, non la seule section des devises (revue P1, R1-3). Le seul `<dl>` de la section
+		// Organisation est écarté (antérieur à l'epic, aucune balise touchée par la story, il viole
+		// `definition-list`) ; écart E9 et issue au Dev Agent Record. Revue P2 (R2-3) : écarté par son sélecteur,
+		// et non la règle sur toute la page.
+		await axeSansViolation(page, 'main', ['dl.grid-cols-2']);
 		await gain.scrollIntoViewIfNeeded();
 		await gain.focus();
 		await capture(page, '8-devises-icones');

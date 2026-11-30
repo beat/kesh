@@ -51,15 +51,16 @@ describe('UnsavedChangesDialog (Story 56-3, AC-9)', () => {
 		expect(r.queryByTestId('unsaved-changes-dialog')).toBeNull();
 	});
 
-	it('au-dessus d’un dialogue ouvert, quel que soit l’ordre de montage (Story 56-4, revue P1 ; mutation : `z-50` des dialogues)', async () => {
+	it('niveau d’empilement : au-dessus des dialogues (`z-50`), sous l’avis de fin de session (`z-[60]`) (Story 56-4, revues P1 et P2 ; mutations : `z-50`, `z-[60]`)', async () => {
 		// Le dialogue est monté par le layout ; un dialogue de page monté APRÈS lui (page atteinte par le menu)
 		// insère son portail plus loin dans le `body` : à `z-50` égal, il passerait par-dessus la confirmation.
 		const r = render(UnsavedChangesDialog);
 		retenir();
 		const d = await r.findByTestId('unsaved-changes-dialog');
-		expect(d.className.split(' ')).toContain('z-[60]');
+		// Seule la classe est vérifiée (jsdom ne calcule pas l'empilement) ; le rendu se juge à l'E2E.
+		expect(d.className.split(' ')).toContain('z-[55]');
 		const overlay = document.querySelector('[data-unsaved-changes-overlay]') as HTMLElement;
-		expect(overlay.className.split(' ')).toContain('z-[60]');
+		expect(overlay.className.split(' ')).toContain('z-[55]');
 	});
 
 	it('navigation retenue : alertdialog, titre et deux boutons, textes des trois clés', async () => {

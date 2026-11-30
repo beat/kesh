@@ -45,8 +45,12 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 }));
 // Story 37-1 : la page lit la société (multi-devises) ; ici, une lecture qui
 // échoue laisse l'écran du mono-devise, celui que ces tests exercent.
+const company = vi.hoisted(() => ({ reads: 0 }));
 vi.mock('$lib/features/settings/settings.api', () => ({
-	fetchCompanyCurrent: () => Promise.reject(new Error('non simulée')),
+	fetchCompanyCurrent: () => {
+		company.reads += 1;
+		return Promise.reject(new Error('non simulée'));
+	},
 }));
 // Story 56-4 (AC-1) — le lien de chaque compte résout l'exercice du jour par la liste des exercices
 // (`link-period.ts`, qui ne lit que `listFiscalYears`).
@@ -458,6 +462,17 @@ describe('Story 56-4 (AC-2) — le filtre « archivés » revient au Retour (`sn
 		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
 		await new Promise((res) => setTimeout(res, 0));
 		expect(fetchAccountsMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('cocher « Afficher les archivés » ne relit pas la société (revue P2, R2-2 ; mutation : société lue dans l’effet de la liste)', async () => {
+		company.reads = 0;
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await waitFor(() => expect(company.reads).toBe(1));
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(company.reads).toBe(1);
 	});
 
 	it('restore({ showArchived: true }) coche la case et recharge avec les archivés (mutation : restore sans effet)', async () => {
