@@ -4,7 +4,7 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type {
@@ -46,6 +46,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: m.listProjects }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: async () => [] }));
+// Revue de code P1 de la 56-5 (R1-11) — l'icône « Grand livre » d'un rapport cumulé résout l'exercice courant
+// (`{ today }`) par la liste des exercices : la même que celle de la page, lue sans réseau.
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async () => ({
+	listFiscalYears: async () => [
+		{ id: 2, companyId: 7, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open', multiCurrency: false },
+		{ id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false },
+	],
+}));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const vrai = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
 	return {
@@ -1358,6 +1366,47 @@ describe('56-5 — la période de l’icône « Grand livre » des dépenses par
 		await waitFor(() => expect(appels(m.getProjectExpenses)).toBe(2));
 		await waitFor(() =>
 			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-02-01&to=2026-03-31'),
+		);
+	});
+
+	// Revue de code P1 de la 56-5 (R1-11) — la période suit le rapport à travers un changement d'exercice et de mode.
+	it('changement d’exercice : plus de rapport ni d’icône ; régénéré, la période du nouvel exercice (R1-11)', async () => {
+		const r = await generer();
+		expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31');
+		await fireEvent.input(du(r), { target: { value: '2025-01-01' } });
+		await fireEvent.input(au(r), { target: { value: '2025-12-31' } });
+		await tick();
+		// Mutation : le rapport gardé au changement d'exercice → l'icône sur l'ancienne période, rouge.
+		expect(r.queryByTestId('project-expenses-ledger-5-40')).toBeNull();
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2025-01-01&to=2025-12-31'),
+		);
+	});
+
+	it('mode cumulé après un rapport sur une période : l’exercice courant, non l’ancienne période (R1-11)', async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		// La période `{ today }` ne se résout que pour un utilisateur connecté.
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		onTestFinished(async () => {
+			await authState.logout();
+		});
+		const r = await generer();
+		await fireEvent.input(du(r), { target: { value: '2026-02-01' } });
+		await fireEvent.input(au(r), { target: { value: '2026-03-31' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-02-01&to=2026-03-31'),
+		);
+		await fireEvent.change(r.getByTestId('project-report-mode'), { target: { value: 'cumulative' } });
+		await tick();
+		expect(r.queryByTestId('project-expenses-ledger-5-40')).toBeNull();
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() => expect(appels(m.getProjectExpenses)).toBe(3));
+		// Mutation : la période gardée sans `periodStart` (mode cumulé) → `from=2026-02-01&to=2026-03-31`, rouge.
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31'),
 		);
 	});
 });
