@@ -845,6 +845,28 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
 	});
 
+	// Revue de code P1 de la 56-5 (R1-4) — un `startEdit` en vol (quatre lectures) ne repose pas `editing` à
+	// vrai après un changement d'écriture : l'autre écriture s'ouvre en vue.
+	it('« Modifier » puis un changement d’`id` avant la fin des lectures : la vue de l’autre écriture (R1-4)', async () => {
+		await renderEntry(entry());
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		let resoudre!: (v: FiscalYearResponse[]) => void;
+		listFiscalYearsMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		screen.getByTestId('edit-entry').click();
+		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5');
+		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		resoudre([]);
+		await new Promise((r) => setTimeout(r, 10));
+		// Mutation : `editing = true` posé sans contrôle à la reprise → le formulaire de l'écriture 5, rouge.
+		expect(screen.getByTestId('edit-entry')).toBeTruthy();
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+	});
+
 	it('en modification, un changement de `lineId` seul : la vue', async () => {
 		await renderEntry(entry());
 		await ouvrirModification();

@@ -343,6 +343,12 @@
 	// --- Mode édition (Story 15-8a, D8) ---------------------------------
 	let editing = $state(false);
 	/**
+	 * Revue de code P1 de la 56-5 (R1-4) — la génération de l'ouverture de la saisie : l'effet ci-dessous
+	 * l'avance à chaque changement d'`id` ou de `lineId`, si bien qu'un `startEdit` en vol (quatre lectures)
+	 * n'ouvre pas la saisie d'une écriture quittée entre-temps — ni celle de l'autre, avec l'exercice de la première.
+	 */
+	let editGeneration = 0;
+	/**
 	 * Story 56-5 (AC-7, D13, R-3) — l'écriture s'ouvre toujours en vue : `editing` revient à faux à chaque
 	 * changement d'`id` ou de `lineId` (SvelteKit réutilise le composant ; `loadEntry` ne le remettait pas, si
 	 * bien qu'un lien ou un *Retour* depuis la saisie ouvrait l'autre écriture en saisie). Une saisie en cours
@@ -351,7 +357,10 @@
 	$effect(() => {
 		void id;
 		void lineId;
-		untrack(() => (editing = false));
+		untrack(() => {
+			editing = false;
+			editGeneration++;
+		});
 	});
 	let editLoading = $state(false);
 	let editProjects = $state<ProjectResponse[]>([]);
@@ -367,6 +376,7 @@
 	 */
 	async function startEdit() {
 		if (!entry) return;
+		const generation = editGeneration;
 		editLoading = true;
 		try {
 			const [projectsR, companyR, settingsR, yearsR] = await Promise.allSettled([
@@ -386,6 +396,8 @@
 				yearsR.status === 'fulfilled'
 					? yearsR.value.find((y) => y.id === entry?.fiscalYearId)
 					: undefined;
+			// R1-4 — l'écriture a changé pendant les lectures : la vue reste (AC-7).
+			if (generation !== editGeneration) return;
 			editFiscalYear = fy ? { startDate: fy.startDate, endDate: fy.endDate } : null;
 			editing = true;
 		} finally {
