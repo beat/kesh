@@ -790,6 +790,31 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 		expect(surlignees()).toHaveLength(0);
 	});
 
+	// Revue de code P1 de la 56-5 (R1-5) — l'estompage recommence à chaque arrivée sur une écriture : la clé
+	// déjà estompée dans l'instance (12|5 → 13 → *Retour* sur 12|5) ne fait pas arriver la ligne au fond pâle.
+	it('retour sur une ligne déjà estompée après une autre écriture : le fond soutenu d’abord (R1-5)', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		await waitFor(() => expect(surlignees()[0].className).toContain('bg-amber-50'));
+		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5');
+		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		// Le cadre suivant ne vient jamais : seul le premier rendu est observé.
+		vi.stubGlobal('requestAnimationFrame', () => 0);
+		vi.stubGlobal('cancelAnimationFrame', () => undefined);
+		try {
+			getJournalEntryMock.mockResolvedValue(entry());
+			pageState.params.id = '7';
+			arriver('?lineId=2');
+			await waitFor(() => expect(surlignees()).toHaveLength(1));
+			// Mutation : `fadedKey` gardé d'une écriture à l'autre → fond pâle d'emblée, rouge.
+			expect(surlignees()[0].className).toContain('bg-amber-200');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('`lineId` seul qui change : la ligne surlignée suit, sans relire l’écriture (V7-3)', async () => {
 		arriver('?lineId=1');
 		await renderEntry(entry());

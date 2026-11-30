@@ -108,6 +108,14 @@
 	);
 	// Le fond soutenu au premier rendu d'une clé, puis le fond pâle, un cadre peint plus tard (D4, D13).
 	let fadedKey = $state<string | null>(null);
+	/**
+	 * Revue de code P1 de la 56-5 (R1-5) — l'estompage recommence à chaque écriture ouverte : SvelteKit réutilise
+	 * l'instance, et une clé déjà estompée (12|5 → 13 → *Retour* sur 12|5) arrivait au fond pâle d'emblée.
+	 */
+	$effect(() => {
+		void id;
+		untrack(() => (fadedKey = null));
+	});
 	$effect(() => {
 		const key = highlightKey;
 		if (key === null || untrack(() => fadedKey) === key) return;
