@@ -726,3 +726,238 @@ test.describe('56-3', () => {
 		await expect(page).toHaveURL(/\/journal-entries$/);
 	});
 });
+
+/*
+ * Bloc `56-5` (AC-4, AC-5, AC-8, AC-10) — le numéro d'une écriture ouvre l'écriture (Journal, Grand livre, liste),
+ * la référence d'un poste ouvert l'ouvre sur sa ligne surlignée, toujours en vue ; la pièce du Grand livre
+ * remplace d'abord l'adresse, si bien que *Retour* ramène à sa ligne, surlignée, le focus sur la pièce ; l'icône
+ * « Grand livre » d'un filtre ouvre le grand livre du compte. *Retour* rend chaque page à sa hauteur.
+ *
+ * Même fenêtre basse que les blocs `56-2` et `56-3` ; données créées par l'API, à des valeurs uniques, datées du
+ * jour (Zurich), dans l'exercice qui le contient.
+ */
+async function capture565(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/56-5-${nom}.png`, fullPage: false });
+}
+
+/** L'exercice qui contient le jour (Zurich). */
+async function exerciceDuJour(page: Page): Promise<{ id: number; startDate: string; endDate: string }> {
+	const ctx = await authedApiContext(page);
+	try {
+		const fys: Array<{ id: number; startDate: string; endDate: string }> = await (await ctx.get('/api/v1/fiscal-years')).json();
+		const jour = todayInZurich();
+		const fy = fys.find((f) => f.startDate <= jour && jour <= f.endDate);
+		expect(fy, 'un exercice contient le jour').toBeTruthy();
+		return fy!;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Un compte d'actif neuf (lettrable : jamais lié à un compte bancaire) et `n` écritures sur lui contre la caisse
+ * `1000`, datées du jour, au débit du compte, à des montants distincts. Rend le compte et, dans l'ordre de
+ * création, chaque écriture et sa ligne sur le compte.
+ */
+async function compteEtEcritures(
+	page: Page,
+	prefixe: string,
+	n: number,
+	projectId: number | null = null,
+): Promise<{ accountId: number; number: string; lignes: Array<{ entryId: number; lineId: number }> }> {
+	const ctx = await authedApiContext(page);
+	try {
+		const number = `${prefixe}${uniq()}`.slice(0, 10);
+		const accRes = await ctx.post('/api/v1/accounts', {
+			data: { number, name: `E2E 56-5 ${number}`, accountType: projectId === null ? 'Asset' : 'Expense' },
+		});
+		expect(accRes.ok(), `compte : ${accRes.status()}`).toBeTruthy();
+		const accountId = ((await accRes.json()) as { id: number }).id;
+		const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
+		const caisse = accounts.find((a) => a.number === '1000')!;
+		const lignes: Array<{ entryId: number; lineId: number }> = [];
+		for (let i = 0; i < n; i++) {
+			const montant = `${10 + i}.${String((Date.now() + i) % 97).padStart(2, '0')}`;
+			const res = await ctx.post('/api/v1/journal-entries', {
+				data: {
+					entryDate: todayInZurich(),
+					journal: 'OD',
+					description: `E2E 56-5 ${number} n° ${i + 1}`,
+					lines: [
+						{ accountId, debit: montant, credit: '0.00', projectId },
+						{ accountId: caisse.id, debit: '0.00', credit: montant },
+					],
+				},
+			});
+			expect(res.ok(), `écriture : ${res.status()}`).toBeTruthy();
+			const e = (await res.json()) as { id: number; lines: Array<{ id: number; accountId: number }> };
+			lignes.push({ entryId: e.id, lineId: e.lines.find((l) => l.accountId === accountId)!.id });
+		}
+		return { accountId, number, lignes };
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+test.describe('56-5', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 420 });
+		await login(page);
+	});
+
+	test('Journaux : le numéro d’une écriture basse ouvre l’écriture ; Retour rend le rapport, sans Générer, à sa hauteur', async ({ page }) => {
+		test.setTimeout(120_000);
+		const fy = await exerciceDuJour(page);
+		const { lignes } = await compteEtEcritures(page, 'J', 12);
+		const derniere = lignes[11].entryId;
+		const url = `/reports?tab=journals&fy=${fy.id}&from=${fy.startDate}&to=${fy.endDate}`;
+		await page.goto(url);
+		const testId = `journal-entry-link-${derniere}`;
+		await expect(page.getByTestId(testId)).toHaveAttribute('href', `/journal-entries/${derniere}`, { timeout: 30000 });
+		const y = await defiler(page, testId);
+		await capture565(page, '1-journal');
+		const rapport = page.url();
+		await page.getByTestId(testId).dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`));
+		// Toujours la vue (D13) : le bouton « Modifier » d'un administrateur, aucun formulaire.
+		await expect(page.getByTestId('edit-entry')).toBeVisible({ timeout: 15000 });
+		await page.goBack();
+		await expect(page).toHaveURL(rapport);
+		await expect(page.getByTestId(testId)).toBeVisible({ timeout: 15000 });
+		await positionRendue(page, y);
+	});
+
+	test('Postes ouverts : la référence d’un poste bas ouvre l’écriture, sa ligne surlignée ; Retour rend la liste à sa hauteur ; icône du compte', async ({ page }) => {
+		test.setTimeout(120_000);
+		const { accountId, lignes } = await compteEtEcritures(page, 'P', 15);
+		const cible = lignes[12];
+		const url = `/open-items?accountId=${accountId}&asOf=${todayInZurich()}`;
+		await page.goto(url);
+		const lien = page.getByTestId(`open-item-row-${cible.lineId}`).locator('a[href^="/journal-entries/"]');
+		await expect(lien).toHaveAttribute('href', `/journal-entries/${cible.entryId}?lineId=${cible.lineId}`, { timeout: 15000 });
+		// Le pied (`<p>` dans un `<dl>`, violation antérieure à l'epic) est exclu, comme au bloc `56-3`.
+		await axe563(page, 'main', ['[data-testid="open-items-footer"]']);
+		// L1 — l'icône « Grand livre » du compte choisi, et son focus clavier.
+		const icone = page.getByTestId('open-items-account-ledger');
+		await expect(icone).toHaveAttribute('href', new RegExp(`tab=general-ledger&accountId=${accountId}&from=`));
+		await icone.focus();
+		await capture565(page, '7-icone-postes-ouverts-focus');
+		await lien.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await page.waitForTimeout(200);
+		const y = await page.evaluate(() => window.scrollY);
+		expect(y, 'la liste a défilé').toBeGreaterThan(0);
+		await lien.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${cible.entryId}\\?lineId=${cible.lineId}$`));
+		// Preuve du rouge : sans le correctif, aucune ligne surlignée.
+		const surlignee = page.getByTestId('entry-line-highlighted');
+		await expect(surlignee).toHaveCount(1, { timeout: 15000 });
+		await expect(surlignee).toHaveAttribute('aria-current', 'true');
+		await expect(surlignee.getByTestId(`journal-entry-line-account-${cible.lineId}`)).toHaveCount(1);
+		await expect(page.getByTestId('edit-entry')).toBeVisible();
+		await axeSansViolation(page);
+		await capture565(page, '5-ecriture-ligne-surlignee');
+		await page.goBack();
+		await expect(page).toHaveURL(url);
+		await positionRendue(page, y);
+	});
+
+	test('Bilan → Grand livre → pièce → écriture ; Retour : la ligne surlignée, focus sur sa pièce ; Retour : le Bilan', async ({ page }) => {
+		test.setTimeout(120_000);
+		const fy = await exerciceDuJour(page);
+		const { accountId, lignes } = await compteEtEcritures(page, 'G', 30);
+		const cible = lignes[24];
+		const bilan = `/reports?tab=balance-sheet&fy=${fy.id}&from=${fy.startDate}&to=${fy.endDate}`;
+		await page.goto(bilan);
+		const lienCompte = page.locator(`[data-testid="report-content"] a[href*="accountId=${accountId}&"]`).first();
+		await expect(lienCompte).toBeVisible({ timeout: 30000 });
+		// L'adresse normalisée du Bilan (présentation comprise, 55-1b), celle que le second *Retour* doit rendre.
+		const bilanUrl = page.url();
+		await lienCompte.click();
+		await expect(page).toHaveURL(new RegExp(`tab=general-ledger&accountId=${accountId}&`));
+		const piece = page.getByTestId(`ledger-piece-link-${cible.lineId}`);
+		await expect(piece).toHaveAttribute('href', `/journal-entries/${cible.entryId}?lineId=${cible.lineId}`, { timeout: 15000 });
+		await axeSansViolation(page);
+		await capture565(page, '2-grand-livre');
+		const avant = await page.evaluate(() => history.length);
+		const livre = page.url();
+		await piece.click();
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${cible.entryId}\\?lineId=${cible.lineId}$`));
+		await expect(page.getByTestId('entry-line-highlighted')).toHaveCount(1, { timeout: 15000 });
+		// Une seule entrée d'historique pour l'ouverture de la pièce (le remplacement n'en ajoute pas).
+		expect(await page.evaluate(() => history.length)).toBe(avant + 1);
+		await page.goBack();
+		// Rouge sans le correctif : l'adresse du Grand livre sans `entryId`, rien de surligné.
+		await expect(page).toHaveURL(`${livre}&entryId=${cible.entryId}`);
+		const ligne = page.getByTestId('ledger-line-highlighted');
+		await expect(ligne).toHaveCount(1, { timeout: 15000 });
+		await expect(ligne).toHaveAttribute('aria-current', 'true');
+		await expect(ligne).toHaveAttribute('data-line-id', String(cible.lineId));
+		await expect(ligne).toBeInViewport();
+		await expect(page.getByTestId(`ledger-piece-link-${cible.lineId}`)).toBeFocused();
+		await page.goBack();
+		await expect(page).toHaveURL(bilanUrl);
+	});
+
+	test('liste filtrée sur un compte : le numéro ouvre l’écriture ; l’icône du filtre ouvre le grand livre ; Retour rend le filtre et la hauteur', async ({ page }) => {
+		test.setTimeout(120_000);
+		const { accountId, lignes } = await compteEtEcritures(page, 'L', 30);
+		const jour = todayInZurich();
+		const url = `/journal-entries?dateFrom=${jour}&dateTo=${jour}&accountId=${accountId}`;
+		await page.goto(url);
+		const premiere = lignes[0].entryId;
+		await expect(page.getByTestId(`journal-entries-number-link-${premiere}`)).toHaveAttribute(
+			'href',
+			`/journal-entries/${premiere}`,
+			{ timeout: 15000 },
+		);
+		const icone = page.getByTestId('journal-entries-account-filter-ledger');
+		await expect(icone).toHaveAttribute('href', `/reports?tab=general-ledger&accountId=${accountId}&from=${jour}&to=${jour}`);
+		await axeSansViolation(page);
+		await capture565(page, '4-liste-des-ecritures');
+		await icone.focus();
+		await capture565(page, '6-icone-filtre-compte-focus');
+		// Défilée à la main, puis le clic sur l'icône, sans défilement automatique.
+		await page.evaluate(() => window.scrollTo(0, 400));
+		await page.waitForTimeout(200);
+		const y = await page.evaluate(() => window.scrollY);
+		expect(y, 'la liste a défilé').toBeGreaterThan(100);
+		await icone.dispatchEvent('click');
+		await expect(page).toHaveURL(new RegExp(`tab=general-ledger&accountId=${accountId}&from=${jour}&to=${jour}`));
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`accountId=${accountId}`));
+		await expect(page).toHaveURL(new RegExp(`dateFrom=${jour}`));
+		await positionRendue(page, y);
+	});
+
+	test('dépenses par compte analytique : « #n » ouvre l’écriture ; l’icône du compte, sur la période du rapport', async ({ page }) => {
+		test.setTimeout(120_000);
+		const ctx = await authedApiContext(page);
+		const code = `P565${uniq()}`.slice(0, 10);
+		const projet = (await (
+			await ctx.post('/api/v1/projects', {
+				data: { parentId: null, code, name: 'Projet E2E 56-5', description: null, startDate: null, endDate: null },
+			})
+		).json()) as { id: number };
+		await disposeContextSafe(ctx);
+		const { accountId, lignes } = await compteEtEcritures(page, '6', 3, projet.id);
+		await page.goto(`/reports?tab=project-expenses`);
+		await page.getByTestId('project-report-project').selectOption(String(projet.id));
+		await page.getByTestId('project-report-generate').click();
+		const ligne = page.getByTestId(`project-expenses-row-${projet.id}-${accountId}`);
+		await expect(ligne).toBeVisible({ timeout: 15000 });
+		const icone = page.getByTestId(`project-expenses-ledger-${projet.id}-${accountId}`);
+		// La période du rapport affiché (l'exercice choisi par défaut, qui contient les écritures du jour).
+		await expect(icone).toHaveAttribute(
+			'href',
+			new RegExp(`^/reports\\?tab=general-ledger&accountId=${accountId}&from=\\d{4}-\\d{2}-\\d{2}&to=\\d{4}-\\d{2}-\\d{2}$`),
+		);
+		await ligne.click();
+		const lien = page.getByTestId(`project-expenses-entry-link-${lignes[0].entryId}`);
+		await expect(lien).toHaveAttribute('href', `/journal-entries/${lignes[0].entryId}`);
+		await icone.focus();
+		await capture565(page, '3-depenses-par-compte-analytique');
+		await lien.click();
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${lignes[0].entryId}$`));
+	});
+});
