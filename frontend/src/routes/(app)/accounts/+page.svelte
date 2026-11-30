@@ -562,10 +562,11 @@
 	// `await` : c'est voulu, et c'est ce qui recharge la liste quand `restore` du `snapshot` rend la case,
 	// comme quand on la coche (la case n'a pas d'`onchange` : il lançait une seconde lecture, revue P1).
 	$effect(() => {
-		if (authState.isAuthenticated) {
-			loadAccounts();
-			void loadCompany();
-		}
+		if (authState.isAuthenticated) loadAccounts();
+	});
+	// Revue P2 (R2-2) : la société ne dépend pas de la case ; son propre effet ne la relit pas à chaque coche.
+	$effect(() => {
+		if (authState.isAuthenticated) void loadCompany();
 	});
 
 	/**
