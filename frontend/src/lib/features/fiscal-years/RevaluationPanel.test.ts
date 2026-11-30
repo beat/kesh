@@ -436,12 +436,13 @@ describe('RevaluationPanel — un cours ou une case modifiés demandent confirma
 		expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(true);
 		// Le motif est dit sous le champ (S89-3).
 		expect(screen.getByTestId('revaluation-rate-empty-USD').textContent).toMatch(/Cours vide/);
-		// Le compte USD décoché : le cours vide ne compte plus, la passation se réactive.
+		// Le compte USD décoché : le cours vide ne compte plus, la passation se réactive, l'avis part (S89b-1).
 		resetUnsavedChangesForTests();
 		await fireEvent.click(screen.getByTestId('revaluation-select-10'));
 		await waitFor(() =>
 			expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(false)
 		);
+		expect(screen.queryByTestId('revaluation-rate-empty-USD')).toBeNull();
 	});
 
 	// Passe ciblée des suites (S89-2) — la récupération répond au champ vide : il reprend le cours récupéré.

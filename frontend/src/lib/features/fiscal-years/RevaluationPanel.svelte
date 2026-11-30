@@ -45,6 +45,7 @@
 		postRequest,
 		previewRequest,
 		rateEdited,
+		selectedCurrencies,
 		sourceLabel
 	} from './revaluation.helpers';
 	import type { RevaluationPreview, RevaluationRate } from './fiscal-years.types';
@@ -331,9 +332,9 @@
 							)}
 						</p>
 					{/if}
-					{#if editable && rate.defaultRate !== null && (inputs[rate.currency] ?? '').trim() === ''}
-						<!-- Story 56-4 (passe ciblée des suites, S89-3) — le motif de « Passer les écritures »
-						     désactivé par un cours vide. -->
+					{#if editable && rate.defaultRate !== null && (inputs[rate.currency] ?? '').trim() === '' && selectedCurrencies(preview.lines, selected).has(rate.currency)}
+						<!-- Story 56-4 (passe ciblée des suites, S89-3 ; S89b-1) — le motif de « Passer les
+						     écritures » désactivé par un cours vide : seulement si un compte coché a cette devise. -->
 						<p class="mt-1 text-xs text-text-muted" data-testid="revaluation-rate-empty-{rate.currency}">
 							{i18nMsg(
 								'fiscal-years-revaluation-rate-empty',

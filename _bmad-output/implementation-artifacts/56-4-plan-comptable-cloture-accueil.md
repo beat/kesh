@@ -672,4 +672,10 @@ Opus 5.5 (agent de développement), 2026-11-30.
   lot : S89-3 (avis du cours vide, clé `fiscal-years-revaluation-rate-empty` dans les quatre locales, `sitesTotal`
   4080 → 4081 relevé par la garde), S89-4 et S89-5 (côté 56-5). Le correctif touche la production : passe ciblée de
   plus.
+- 2026-11-30 : **passe ciblée P2 des suites** (Sonnet, prompt `56-5-liens-vers-l-ecriture-revue-prompt-suite-8-9-p2.md`)
+  sur `a7d603d81` : 0/0/0/4. Corrigés en un lot : S89b-1 (l'avis du cours vide seulement si un compte coché a cette
+  devise), S89b-2 (le manuel ne promet la récupération que quand le bouton est proposé), S89b-3 (it-CH au *tu* comme
+  l'écran ; en-CH « Empty rate »). S89b-4 consigné sans correctif : une relecture en échec après une récupération laisse
+  le champ vide non retenu par la garde, la passation restant désactivée et l'avis visible. Le lot touche la production :
+  passe ciblée P3.
 
