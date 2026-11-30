@@ -1,6 +1,6 @@
 # Story 56-3 : banque et rapprochement — annulation d'un rapprochement et lettrage (surlignage), comptes bancaires et règles (sans)
 
-Status: review
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
 l'inventaire :
@@ -553,3 +553,7 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
   finding au-dessus de LOW, la remédiation de la P3 ne touche aucune ligne de production : **revue de code terminée**.
   Tendance : P1 Opus 0/0/0/5 → P2 Sonnet 0/0/0/2 → P3 Haiku 0/0/0/2. Reste, avant `done` : l'E2E du bloc 56-3 (focus de
   R1-3) au dernier commit de code.
+- 2026-11-30 : gates au dernier commit de code de la story, à la tête `3d25474aa` (56-5 comprise) : front complet vert
+  (`check` 0 erreur, `test:unit` 6147/6147, build ; `$GATE_LOGS/s56-dev2/tete-1/front/`) ; `account-links.spec.ts`
+  entier **16 passés** (blocs 56-1 à 56-3 et 56-5, focus rendu au lien après *Rester* compris ;
+  `tete-1/e2e-account-links/`). Statut `done`.
