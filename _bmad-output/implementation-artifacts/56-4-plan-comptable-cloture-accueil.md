@@ -1,6 +1,6 @@
 # Story 56-4 : plan comptable, clôture, réévaluation, accueil — le compte ouvre le grand livre de la période de la page
 
-Status: ready-for-dev
+Status: in-progress
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`, décisions D1, D3, D5, D6 et D7. Sites de
 l'inventaire : **P1**, **X1**, **X3** et **H1**, tous **sans surlignage**, et, depuis le 2026-11-28, **S1**, **S5**, **S6**
@@ -419,3 +419,52 @@ Chaque point non corrigé y est écrit : sévérité, site (`chemin:ligne`), tex
 - 2026-11-28 : passe ciblée P5 (Opus) 0/0/0/3, validation du versement terminée ; au **T0** : deux cas Vitest pour le verrou,
   mutation « `unlockThrough` retiré de la garde » nommée (P5 V-2) ; la pose réussie lève la garde de `lockThrough` seul,
   le panneau de déverrouillage gardant la sienne (P5 V-3).
+- 2026-11-30 : **T0 du développement** (branche `epic/56-liens-de-compte-v2`, tête `1e25c09b8` ; lignes lues
+  dans le worktree, non recopiées de la fiche).
+  - **Epic 47 non repris** : `grep -rln "AccountMirrorField\|accounts-mirror" frontend/src` ne rend rien ;
+    `accounts-mirror.test.ts` n'existe pas. Les cas « miroir » de l'AC-1 et de l'AC-5 sont donc sans objet.
+  - **P1** : `accounts/+page.svelte:89` `let showArchived = $state(false);` ; `:219-232` `loadAccounts()`, qui lit
+    `showArchived` avant son premier `await` (`accounts = await fetchAccounts(showArchived)`, `:222`) — d'où la
+    dépendance de l'`$effect` `:547-553` (`if (authState.isAuthenticated) { loadAccounts(); void loadCompany(); }`) ;
+    `:564` l'`onchange={() => loadAccounts()}` de la case ; `:594` `<div class="flex items-center gap-3 min-w-0">`,
+    `:595` le numéro (`account-row-{n}-number`), `:596` le nom (`account-row-{n}-name`, `truncate`).
+  - **X1** : `closing-checks-labels.ts:95` `export function notRevaluedText(a: NotRevaluedAccount): string {`, quatre
+    branches jusqu'à `:120` ; `FiscalYearChecks.svelte:367` `<li>{notRevaluedText(a)}</li>` ; `:372-377` la réévaluation
+    en mode `notice`. Catalogues : `fr-CH:1201-1204` (« { $account } : »), `de-CH`, `it-CH`, `en-CH:1132-1135`
+    (« { $account }: »), un seul `{ $account }` chacune. `FiscalYearChecks.k9.test.ts:19-22` simule
+    `./fiscal-years.api` sans `listFiscalYears` : sans incidence, K9 passe `from`/`to`, non `at`.
+  - **X3** : `RevaluationPanel.svelte:355-361` (`<a class="underline" href={ledgerHref(line.accountId,
+    preview.startDate, preview.endDate)} data-testid="revaluation-ledger-{id}">`, sans `title`) ; les cours
+    `:224-231` (`onchange` → `changeRate`, `:133-137`, qui tient `modified[currency] = differsFromDefault(…)`) ; les
+    cases `:341-350` (`toggle`, `:124-131`) ; la passation `submit`, `:167-184` (`modified = {}` puis `load()`).
+  - **H1** : `ExpensePieCard.svelte:63-65` `postHref` sur `ledgerHref`, `:202` le lien du tableau (`text-primary
+    underline`, `homepage-chart-post-link`, sans `title`).
+  - **Garde DRY avant** : `grep -rn "ledgerHref(" frontend/src --include=*.svelte` rend `ExpensePieCard.svelte:64`,
+    `RevaluationPanel.svelte:357` et `AccountLink.svelte:5,102`.
+  - **S1** : `CurrencySettingsSection.svelte:113-119` `dirty` (comparé à `company`) ; sélecteurs `:237-300`
+    (`settings-currency-gain`, `-loss`, `-transit`), sous `{#if enabled}`, `disabled={!editable}`.
+  - **S5 à S7** : `settings/invoicing/+page.svelte:610-665` (sélecteurs `:624`, `:639`, `:654`, sans `data-testid`) ;
+    chargement `onMount` `:242-289` ; `save()` `:291-396`, succès `:357-360`, rechargement sur 409 `:364-385`.
+  - **Sept hôtes de `/settings`** : `+page.svelte` `nameEditing`/`nameBase` `:355-380`, `emailEditing`/`emailBase`
+    `:249-272`, `contactEditing`/`contactBase` `:455-480`, `addressEditing`/`addressBase` `:555-578` (chaque
+    enregistrement réussi ferme le bloc, p. ex. `closeEmailEdit()` `:293`) ; S1 `:1057-1061` ; verrou `:696-745`
+    (`submitLock` vide `lockThrough` `:714`, `submitUnlock` vide `unlockThrough` et `unlockMotif` `:737-739`),
+    panneau `:1173-1197`, bascule `:1165` ; session `SessionIdleSection.svelte` (valeur lue `apply`, `:29-32`).
+  - **Manuel** (`docs/manual/fr/user-manual.tex`) : *Visualisation* `:453-457` ; K9 `:1186` (item *Comptes en devise à
+    réévaluer*) ; *L'aperçu* `:1493` ; comptes de change `:1319-1333` ; comptes de TVA `:265` (aucune section des
+    réglages de facturation n'existe : la phrase va à côté de la mention des comptes de TVA) ; accueil `:299`, inchangé.
+  - **`page.reload()` garde le `snapshot`** : `@sveltejs/kit` 2.70.3, `src/runtime/client/client.js:2662-2665`
+    (`addEventListener('beforeunload', …) { … persist_state(); …`), `:521-527` (`persist_state` → `capture_snapshot`
+    puis `storage.set(SNAPSHOT_KEY, snapshots)`), `:742` (`restore_snapshot(current_navigation_index)` au démarrage).
+  - **LOW de la validation P5 (2026-11-26)** : V5-1 suivi — `mountFxRevaluation(ctx)` rend `{ fyId, usdId, capitalId }`,
+    rangés dans les `let` de `fx-revaluation.spec.ts` (`:99-101`) ; V5-2 suivi — `link-period.ts` ne lit que
+    `listFiscalYears` (`:18`), les simulations ne rendent que lui ; V5-3 suivi — la garde des catalogues K9 est
+    `lib/features/fiscal-years/k9-catalogues.test.ts`, qui lit les `.ftl` par `fs` depuis
+    `../crates/kesh-i18n/locales/` (comme `lib/shared/i18n-entrees-a-variables.test.ts:34`) ; V5-4 hors de cette story
+    (56-6).
+  - **LOW de la passe ciblée P5 du versement (2026-11-28)** : P5 V-2 — deux cas Vitest pour le verrou (`lockThrough` ;
+    panneau ouvert, `unlockThrough` seul) et un troisième, panneau replié avec une date saisie, propre ; P5 V-3 — la pose
+    réussie lève la garde de `lockThrough` seul.
+  - **Questions ouvertes, défauts appliqués** : Q16 (six modules) non tranchée par le mainteneur à ce jour — la
+    recommandation de la fiche est suivie (S1, S5 à S7 dans la story) ; Q18 — défaut : la déconnexion volontaire n'est
+    pas retenue, et le manuel le dit.
