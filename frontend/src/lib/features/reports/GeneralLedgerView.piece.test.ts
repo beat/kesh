@@ -145,6 +145,28 @@ describe('56-5 — ouvrir une pièce : l’adresse remplacée, puis l’écritur
 		expect(nav.goto).not.toHaveBeenCalled();
 	});
 
+	// Revue de code P1 de la 56-5 (R1-7) — les deux comportements de l'écart 3.
+	it('adresse déjà la bonne (`entryId` de la pièce) : pas de remplacement, seulement l’écriture (R1-7)', async () => {
+		nav.url = new URL(`http://localhost/reports?${BASE}&entryId=9`);
+		nav.goto.mockResolvedValue(undefined);
+		const r = render(GeneralLedgerView, { dto: dto([section([line(31, 9)])]) });
+		await fireEvent.click(r.getByTestId('ledger-piece-link-31'));
+		await pause();
+		// Mutation : la comparaison `search !== current` retirée → deux `goto`, rouge.
+		expect(nav.goto).toHaveBeenCalledTimes(1);
+		expect(nav.goto.mock.calls[0][0]).toBe('/journal-entries/9?lineId=31');
+	});
+
+	it('un remplacement rejeté n’empêche pas d’ouvrir l’écriture (R1-7)', async () => {
+		nav.goto.mockRejectedValueOnce(new Error('remplacement abandonné')).mockResolvedValue(undefined);
+		const r = render(GeneralLedgerView, { dto: dto([section([line(31, 9)])]) });
+		await fireEvent.click(r.getByTestId('ledger-piece-link-31'));
+		await pause();
+		// Mutation : le `try/catch` du premier `goto` retiré → le second jamais appelé, rouge.
+		expect(nav.goto).toHaveBeenCalledTimes(2);
+		expect(nav.goto.mock.calls[1][0]).toBe('/journal-entries/9?lineId=31');
+	});
+
 	it('Grand livre de tous les comptes (sans `accountId`) : pas de remplacement, seulement l’écriture', async () => {
 		const tous = 'tab=general-ledger&from=2026-01-01&to=2026-12-31';
 		nav.url = new URL(`http://localhost/reports?${tous}`);
