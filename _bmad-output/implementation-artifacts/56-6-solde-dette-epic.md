@@ -1,6 +1,6 @@
 # Story 56-6 : solde de la dette de l'epic
 
-Status: in-progress
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-56-liens-de-compte.md`. Release : celle de l'epic, **avant le tag**. Règle :
 `CLAUDE.md` § *Priorités des défauts*, puces « Un LOW de revue qui touche la production peut se corriger dans la story » et
@@ -138,6 +138,26 @@ les points ne sont pas encore ouverts (AC-1 : « le numéro peut manquer au T0 �
   frontend/src/lib/features/reconciliation`).
 - C3 : `i18n-keys.test.ts:1348`, `i18n-libelle-en-dur.test.ts:529` ; gardes 52/52 (`gardes.log`). Commit `74aed67b0`.
 
+**T2 — gates de fin d'epic** à la tête `917afd2c3` (après la reprise de la 0.22.0 et toutes les stories ; journaux
+`$GATE_LOGS/s56-dev2/fin/`) :
+- `cargo fmt --all -- --check` vide, `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy/`).
+- `scripts/gate-ci.sh kesh_ci_e56` sur un clone `git clone --shared` de la branche à `917afd2c3`, hors de l'arbre qui
+  porte le `.env` (`gate-ci.sh` de `fin/`, cible `kesh-targets/gate-ci-e56`) : **7227 passés, 0 échec, 24 ignorés**
+  (`gate-ci-3.log`). Un premier essai par `git archive` (`gate-ci-1.log`) faisait échouer les deux gardes de
+  `textes_coherents` qui lisent `git ls-files` (G26, chemins de station) : outillage, corrigé par le clone.
+- Frontend : `check` 0 erreur (30 avertissements antérieurs), `lint-i18n-ownership` vert, `test:unit` **6423/6423**
+  (360 fichiers), `build` vert (`front/`).
+- E2E complet, seul en vol : **616 passés, 8 échecs, 20 ignorés** (`e2e-complet/`), jugés fichier par fichier : les sept
+  de la KF-029 (#97 : `mode-expert` ×2, `onboarding-path-b` ×2, `onboarding` ×3) et `bank-import.spec.ts:130` (#1489,
+  `rowsBefore` compté avant le chargement de la liste ; même échec sur d'autres branches, `$GATE_LOGS/s55-main/`,
+  `s47-4/`, `s37-1/final3/` ; l'epic ne touche ni la page ni le module de l'import bancaire). Aucune attente de connexion
+  (enquête : `$GATE_LOGS/s56-dev2/enquete-connexion/constat-2026-11-28.md`).
+- AC-8 : aucun rouge imputable à l'epic ; aucun commit de code après ces gates.
+
+**T3 — clôture** : les numéros des issues a) à l) et des points des *Issues à ouvrir* restent à reporter par le
+mainteneur ou son agent (l'agent de l'epic n'a pas `gh`) ; le décompte des issues ouvertes et des bugs à la préparation
+du tag est demandé au mainteneur.
+
 ### Issues à ouvrir
 
 - **P4** — C1 ci-dessus (« Epic 56, story 56-6 », site `frontend/src/lib/shared/navigation/unsaved-changes.svelte.ts`,
@@ -163,3 +183,4 @@ les points ne sont pas encore ouverts (AC-1 : « le numéro peut manquer au T0 �
   datée dans son exercice ; une date hors exercice laisse le compte en texte). `reversalDate` vérifié : `je.entry_date`
   de l'écriture liée (`crates/kesh-db/src/repositories/reconciliation_cancel.rs:611-627`). **Revue de T1 terminée.**
   Reste T2 (gates de fin d'epic) et T3.
+- 2026-11-30 : T2 (gates de fin d'epic verts à `917afd2c3`) et T3 ; statut `done`.
