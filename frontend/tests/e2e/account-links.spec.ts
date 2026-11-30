@@ -33,6 +33,7 @@ import {
 	todayInZurich,
 	wiredBankAccountViaApi,
 	type DesignatedAccounts,
+	type PlanAccount,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
@@ -979,20 +980,6 @@ async function capture564(page: Page, nom: string): Promise<void> {
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/56-4-${nom}.png`, fullPage: false });
 }
 
-/** Un compte créé à un numéro unique, rendu avec son identifiant. */
-async function compteNeuf(page: Page, prefixe: string, accountType: string): Promise<{ id: number; number: string; version: number }> {
-	const ctx = await authedApiContext(page);
-	try {
-		const number = `${prefixe}${uniq()}`.slice(0, 10);
-		const res = await ctx.post('/api/v1/accounts', { data: { number, name: `E2E 56-4 ${number}`, accountType } });
-		expect(res.ok(), `compte : ${res.status()}`).toBeTruthy();
-		const a = (await res.json()) as { id: number; version: number };
-		return { id: a.id, number, version: a.version };
-	} finally {
-		await disposeContextSafe(ctx);
-	}
-}
-
 test.describe('56-4', () => {
 	test.beforeEach(async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 420 });
@@ -1002,11 +989,13 @@ test.describe('56-4', () => {
 	test('plan comptable : un compte archivé ouvre le grand livre de l’exercice courant ; Retour rend la case et la hauteur ; rechargement ; axe', async ({ page }) => {
 		test.setTimeout(90_000);
 		const fy = await exerciceDuJour(page);
-		// Un numéro en « 99… » : la ligne est au bas de la liste.
-		const compte = await compteNeuf(page, '99', 'Expense');
 		const ctx = await authedApiContext(page);
+		let compte: PlanAccount;
 		try {
-			const res = await ctx.put(`/api/v1/accounts/${compte.id}/archive`, { data: { version: compte.version } });
+			// Un numéro en « 99… » : la ligne est au bas de la liste.
+			const cree = await expenseAccount(ctx, 'E2E 56-4 archivé', '99');
+			const res = await ctx.put(`/api/v1/accounts/${cree.id}/archive`, { data: { version: cree.version } });
+			compte = cree;
 			expect(res.ok(), `archivage : ${res.status()} ${await res.text()}`).toBeTruthy();
 		} finally {
 			await disposeContextSafe(ctx);
@@ -1014,8 +1003,13 @@ test.describe('56-4', () => {
 		await page.goto('/accounts');
 		await expect(page.getByTestId('account-table')).toBeVisible({ timeout: 15000 });
 		await expect(page.getByTestId(`account-row-${compte.number}`)).toHaveCount(0);
+		// Le nom accessible du lien sépare le numéro du nom (revue P1, R1-5) : un compte actif du preset.
+		const premier = page.getByTestId('account-table').locator('a').first();
+		await expect(premier).toHaveAttribute('href', /./, { timeout: 15000 });
+		const numero = (await premier.locator('[data-testid$="-number"]').textContent())!.trim();
+		const nom = (await premier.locator('[data-testid$="-name"]').textContent())!.trim();
+		await expect(premier).toHaveAccessibleName(`${numero} ${nom}`);
 		// axe avant la case : une ligne archivée est atténuée (`opacity-50`, antérieur à la story).
-		await expect(page.getByTestId('account-table').locator('a').first()).toHaveAttribute('href', /./, { timeout: 15000 });
 		await axeSansViolation(page);
 		await page.getByTestId('account-show-archived-toggle').check();
 		const lien = page.getByTestId(`account-row-${compte.number}`).locator('a');
@@ -1045,9 +1039,10 @@ test.describe('56-4', () => {
 
 	test('accueil : le poste de charge garde son texte et gagne le titre du lien', async ({ page }) => {
 		test.setTimeout(60_000);
-		const compte = await compteNeuf(page, '68', 'Expense');
 		const ctx = await authedApiContext(page);
+		let compte: PlanAccount;
 		try {
+			compte = await expenseAccount(ctx, 'E2E 56-4 charge', '68');
 			const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
 			const caisse = accounts.find((a) => a.number === '1000')!;
 			const res = await ctx.post('/api/v1/journal-entries', {
@@ -1068,7 +1063,7 @@ test.describe('56-4', () => {
 		await page.goto('/');
 		const poste = page.getByTestId('homepage-chart-post-link').filter({ hasText: compte.number });
 		await expect(poste).toHaveAttribute('title', 'Voir le détail dans le grand livre', { timeout: 15000 });
-		await expect(poste).toHaveText(`${compte.number} E2E 56-4 ${compte.number}`);
+		await expect(poste).toHaveText(`${compte.number} ${compte.name}`);
 		await poste.scrollIntoViewIfNeeded();
 		await poste.hover();
 		await capture564(page, '2-accueil-poste-titre');
@@ -1085,14 +1080,12 @@ test.describe('56-4', () => {
 			if (tvaDue == null) {
 				const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
 				tvaDue = accounts.find((a) => a.number === '2200')!.id;
-				const put = await ctx.put('/api/v1/company/invoice-settings', {
-					data: { ...settings, defaultVatPayableAccountId: tvaDue },
-				});
-				expect(put.ok(), `TVA due : ${put.status()} ${await put.text()}`).toBeTruthy();
 			}
 		} finally {
 			await disposeContextSafe(ctx);
 		}
+		// Le compte de TVA due désigné (inchangé s'il l'était déjà).
+		await setDesignatedAccountsViaApi(page, { defaultVatPayableAccountId: tvaDue });
 		await page.goto('/settings/invoicing');
 		const icone = page.getByTestId('settings-invoicing-vat-payable-ledger');
 		await expect(icone).toHaveAttribute(

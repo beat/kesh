@@ -604,14 +604,17 @@ export async function createExpenseEntryViaApi(
  * multiple de 5 centimes, et aucun reste à fraction de centime ne se forme).
  */
 export interface DesignatedAccounts {
-	defaultRoundingAccountId: number | null;
-	defaultBankFeesAccountId: number | null;
+	defaultRoundingAccountId?: number | null;
+	defaultBankFeesAccountId?: number | null;
 	roundTo5Centimes?: boolean;
+	/** Story 56-4 — le compte de TVA due (l'icône « Grand livre » de la facturation). */
+	defaultVatPayableAccountId?: number | null;
 }
 
 /**
  * Story 43-3 (#823) — désigne le compte de différences d'arrondi et le compte de frais
- * bancaires (`PUT /company/invoice-settings`, les autres réglages repris tels quels). Rend les
+ * bancaires, et, depuis la Story 56-4, le compte de TVA due — les seuls champs passés
+ * (`PUT /company/invoice-settings`, les autres réglages repris tels quels). Rend les
  * valeurs d'avant, que l'appelant **restaure en `finally`** par un second appel : la base E2E
  * est partagée entre les specs.
  */
@@ -626,6 +629,7 @@ export async function setDesignatedAccountsViaApi(
 			defaultRoundingAccountId: settings.defaultRoundingAccountId ?? null,
 			defaultBankFeesAccountId: settings.defaultBankFeesAccountId ?? null,
 			roundTo5Centimes: settings.roundTo5Centimes,
+			defaultVatPayableAccountId: settings.defaultVatPayableAccountId ?? null,
 		};
 		const put = await ctx.put('/api/v1/company/invoice-settings', {
 			data: { ...settings, ...accounts },
@@ -645,14 +649,22 @@ export async function setDesignatedAccountsViaApi(
 
 export type PlanAccount = { id: number; number: string; name: string; accountType: string; active: boolean; postable: boolean };
 
-/** Un compte de charge imputable, créé à un numéro unique (les comptes désignés de l'écart). */
-export async function expenseAccount(ctx: APIRequestContext, name: string): Promise<PlanAccount> {
-	const number = `G${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+/**
+ * Un compte de charge imputable, créé à un numéro unique (les comptes désignés de l'écart). Le
+ * numéro commence par `prefix` (Story 56-4 : `99…` le range au bas du plan comptable) ; la
+ * réponse porte aussi la `version` du compte (son archivage la demande).
+ */
+export async function expenseAccount(
+	ctx: APIRequestContext,
+	name: string,
+	prefix = 'G',
+): Promise<PlanAccount & { version: number }> {
+	const number = `${prefix}${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
 	const res = await ctx.post('/api/v1/accounts', {
 		data: { number, name, accountType: 'Expense' },
 	});
 	expect(res.ok(), `compte ${name} : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return (await res.json()) as PlanAccount;
+	return (await res.json()) as PlanAccount & { version: number };
 }
 
 /**

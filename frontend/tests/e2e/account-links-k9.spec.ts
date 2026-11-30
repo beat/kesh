@@ -39,9 +39,11 @@ async function capture(page: Page, nom: string): Promise<void> {
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/56-4-${nom}.png`, fullPage: false });
 }
 
-async function axeSansViolation(page: Page, selector: string): Promise<void> {
-	const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).include(selector).analyze();
-	expect(axe.violations).toEqual([]);
+async function axeSansViolation(page: Page, selector: string, exclude: string[] = []): Promise<void> {
+	let b = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).include(selector);
+	for (const e of exclude) b = b.exclude(e);
+	const axe = await b.analyze();
+	expect(axe.violations.map((v) => ({ id: v.id, cibles: v.nodes.map((n) => n.target.join(' ')) }))).toEqual([]);
 }
 
 const GRAND_LIVRE_2025 = (id: number) => `/reports?tab=general-ledger&accountId=${id}&from=2025-01-01&to=2025-12-31`;
@@ -100,7 +102,10 @@ test.describe('56-4', () => {
 
 	test('réévaluation modifiée : le lien du compte demande confirmation ; Rester et Échap gardent la saisie ; Quitter part', async ({ page }) => {
 		test.setTimeout(90_000);
-		await page.goto('/settings/fiscal-years');
+		// Arrivée par le menu : *Retour* est alors une navigation de la page (`popstate`), que la garde retient.
+		await page.goto('/journal-entries');
+		await page.getByTestId('nav-link-settings-fiscal-years').dispatchEvent('click');
+		await expect(page).toHaveURL(/\/settings\/fiscal-years$/);
 		await page.getByTestId(`fiscal-year-revaluation-${scene.fyId}`).click();
 		const dialog = page.getByTestId('fiscal-year-revaluation-dialog');
 		const lien = dialog.getByTestId(`revaluation-ledger-${scene.usdId}`);
@@ -109,11 +114,20 @@ test.describe('56-4', () => {
 		await lien.hover();
 		await capture(page, '6-reevaluation-titre-du-lien');
 
+		// Le cours tapé, le champ gardant le focus (aucun `change`) : la garde le voit dès la frappe (revue P1,
+		// R1-1), et *Retour* au clavier ou par la souris, qui ne déplace pas le focus, demande confirmation.
 		const cours = dialog.getByTestId('revaluation-rate-input-USD');
 		await cours.fill('0.95');
-		await cours.press('Tab');
+		await expect(cours).toBeFocused();
 		await expect(dialog.getByTestId('revaluation-rate-default-USD')).toBeVisible();
 		const confirmation = page.getByTestId('unsaved-changes-dialog');
+		await page.goBack();
+		await expect(confirmation).toBeVisible();
+		await expect(page).toHaveURL(/\/settings\/fiscal-years$/);
+		await page.getByTestId('unsaved-changes-stay').click();
+		await expect(confirmation).toHaveCount(0);
+		await expect(dialog).toBeVisible();
+		await expect(cours).toHaveValue('0.95');
 
 		// Rester : la confirmation se ferme, la réévaluation reste ouverte, le cours saisi aussi, focus au lien.
 		await lien.click();
@@ -135,6 +149,7 @@ test.describe('56-4', () => {
 		await expect(confirmation).toHaveCount(0);
 		await expect(dialog).toBeVisible();
 		await expect(cours).toHaveValue('0.95');
+		await expect(lien).toBeFocused();
 
 		// Quitter sans enregistrer : le grand livre.
 		await lien.click();
@@ -151,7 +166,8 @@ test.describe('56-4', () => {
 		});
 		await expect(page.getByTestId('settings-fx-loss-ledger')).toBeVisible();
 		await expect(page.getByTestId('settings-fx-transit-ledger')).toBeVisible();
-		await axeSansViolation(page, '[data-testid="settings-currency"]');
+		// L'AC-9 : la page entière, non la seule section des devises (revue P1, R1-3).
+		await axeSansViolation(page, 'main');
 		await gain.scrollIntoViewIfNeeded();
 		await gain.focus();
 		await capture(page, '8-devises-icones');
