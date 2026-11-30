@@ -2789,7 +2789,7 @@ async fn s55_3a_has_documents_au_journal_et_au_grand_livre(pool: MySqlPool) {
 
 // exemple-presentation:debut
 /// Les montants de l'exemple chiffré du fichier d'epic (sans signe ni apostrophe),
-/// que le manuel reprend : la garde G26 de la 47-4 les lit entre ces marqueurs.
+/// que le manuel reprend : la garde G27 de la 47-4 les lit entre ces marqueurs.
 const EXEMPLE_PRESENTATION: [&str; 14] = [
     "13700.00", "11700.00", "3800.00", "1800.00", "9900.00", "8200.00", "1200.00", "800.00",
     "2000.00", "1750.00", "300.00", "250.00", "50.00", "1700.00",
