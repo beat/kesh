@@ -473,6 +473,9 @@ describe('CancelReconciliationDialog — le compte de l’écart ouvre le grand 
 		gap: '-0.40',
 		differenceAccount: { id: 6940, number: '6940', name: 'Frais bancaires' },
 		cancelBlockedInvoice: null,
+		// Story 56-6 : sans `reversalDate` (vue d'un serveur antérieur, retrait seul), l'exercice se lit sur
+		// l'écriture ; les cas qui suivent exercent ce chemin.
+		reversalDate: null,
 	};
 	const PHRASE = 'Moins-payé de 0.40, passé au compte 6940 Frais bancaires, sera contre-passé avec l’écriture.';
 
@@ -482,6 +485,22 @@ describe('CancelReconciliationDialog — le compte de l’écart ouvre le grand 
 		vi.mocked(listFiscalYears).mockResolvedValue([exercice(1, 2026), exercice(2, 2027)]);
 	});
 	afterEach(() => authState.clearSession({ broadcast: false }));
+
+	// Story 56-6 (revue d'intégration de la 0.22.0, F2) — la vue porte la date de l'écriture du rapprochement
+	// (`reversalDate`, 53-6a) : l'exercice se résout par cette date, sans lire l'écriture.
+	it('avec reversalDate : exercice de cette date, aucune lecture de l’écriture (mutation : lecture gardée)', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(
+			view({ ...groupe, bookingDate: '2026-12-30', reversalDate: '2027-01-04', matchedEntryId: 77 }),
+		);
+		const { findByTestId, getByTestId } = monter();
+		await findByTestId('reconciliation-cancel-group-gap-account-link');
+		await waitFor(() => expect(getByTestId('reconciliation-cancel-group-gap-account-link').tagName).toBe('A'));
+		expect(getByTestId('reconciliation-cancel-group-gap-account-link').getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=6940&from=2027-01-01&to=2027-12-31&entryId=77',
+		);
+		expect(getJournalEntry).not.toHaveBeenCalled();
+		expect(getByTestId('reconciliation-cancel-group-gap').textContent).toBe(PHRASE);
+	});
 
 	it('l’écriture dans l’exercice suivant la date de comptabilisation : bornes de l’exercice de l’écriture (mutation : bookingDate)', async () => {
 		mockApi.getReconciliationTransaction.mockResolvedValue(
