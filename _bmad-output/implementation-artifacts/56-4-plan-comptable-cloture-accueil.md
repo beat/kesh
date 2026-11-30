@@ -417,6 +417,17 @@ Opus 5.5 (agent de développement), 2026-11-30.
   `accountIdViaApi`, `writeUsdViaApi` ; `fx-revaluation.spec.ts` s'en sert et importe `login` de
   `helpers/bank-import-fixtures.ts`.
 
+- **Revue de code P1 remédiée** (2026-11-30 ; journaux sous `$GATE_LOGS/s56-dev2/56-4/remed-p1/`) — voir le Change
+  Log. Gates : Vitest rouge (`vitest-rouge.log` 1 rouge / 22 ; `vitest-rouge-plan.log` 2 rouges / 21 ;
+  `vitest-rouge-z.log` 1 rouge / 6), vert (`vitest-vert.log` 2 fichiers, 46 verts) ; mutation R1-2 exécutée
+  (`vitest-mutation-r1-2.log` : lignes de reprise retirées de `submit`, le cas rougit) ; frontend complet au dernier
+  commit (`front-3/`, à `4c1a24177`) : `check` 0 erreur (5565 fichiers), `lint-i18n-ownership` 0, `test:unit` **360
+  fichiers, 6421 verts**, `build` 0 — `npm run check` type donc aussi les specs E2E (R1-4) ; E2E (`e2e-2/`, à
+  `86c7aeee0`, dernier commit de production) : `account-links.spec.ts` entier, `account-links-k9.spec.ts`,
+  `fx-revaluation.spec.ts`, `reconciliation-group.spec.ts` (aides élargies) : **39 passés, 1 rouge** (axe de
+  `/settings`, E9) ; `account-links-k9.spec.ts` rejoué au dernier commit (`e2e-3/`) : **3/3**. Manuel inchangé :
+  `textes_coherents` non rejoué.
+
 ### Écarts à la fiche
 
 - **E1 — Une garde pour la page `/settings`, non une par bloc** : un seul `guardUnsavedChanges` de la page, dont
@@ -431,8 +442,11 @@ Opus 5.5 (agent de développement), 2026-11-30.
   antérieure à la story), comme la ligne close de la 56-3, dont l'atténuation échouait au contraste ; par précaution,
   l'axe est contrôlé sur la liste sans archivés (le contraste de la ligne archivée n'a pas été mesuré).
 - **E5 — Repli du plan comptable** : avant la résolution de l'exercice (premier affichage, cache vide), le repli
-  d'`AccountLink` est un `<span>` sans classe : numéro et nom y sont accolés, sans l'écart `gap-3`, le temps d'une
-  lecture des exercices. `AccountLink` (56-1) n'est pas touché (module hors de la story).
+  d'`AccountLink` est un `<span>` sans classe, sans l'écart `gap-3` ; et si la lecture des exercices échoue,
+  `resolveLinkPeriod` rend `null` et le repli reste jusqu'à la navigation suivante (revue P1, R1-5 : plus qu'« le temps
+  d'une lecture »). Une espace entre les deux `<span>` du snippet sépare numéro et nom dans ce repli (« 6500 Frais de
+  bureau ») et dans le nom accessible du lien ; entre les éléments flexibles du lien, elle n'est pas rendue.
+  `AccountLink` (56-1) n'est pas touché (module hors de la story).
 - **E6 — `axe` du dialogue *Préparer la clôture* borné à la ligne K9** : le dialogue entier rend des violations
   antérieures à la story (`e2e-1/e2e.log`) : contraste de « Rien à signaler » (`text-success`, `#16a34a` sur blanc,
   3.29 pour 4.5, trois nœuds) et `nested-interactive` / `no-focusable-content` du bouton *Fermer* (`Button` dans
@@ -442,14 +456,27 @@ Opus 5.5 (agent de développement), 2026-11-30.
 - **Q16 et Q18** : non tranchées à ce jour ; défauts de la fiche appliqués (six modules ; la déconnexion volontaire
   n'est pas retenue, dit au manuel).
 
+- **E8 — Section « E-mail d'essai » de `/settings` hors de la garde** (revue P1, R1-6, décision écrite sans code) :
+  la section (66-1b), arrivée par la fusion de la 0.22.0 après l'ensemble clos des « sept hôtes », porte deux champs
+  (`settings-email-test-to`, `settings-email-test-language`). Ce ne sont pas des réglages : rien ne s'y enregistre, le
+  bouton envoie un e-mail d'essai et l'adresse saisie n'est retenue nulle part. Partir en les laissant remplis ne perd
+  aucune donnée de la société ; les garder retiendrait l'utilisateur pour une saisie jetable. Ils restent donc hors de
+  la garde, comme la fermeture du dialogue de réévaluation par son bouton (issue h de l'epic). Le manuel, qui énumère
+  les saisies gardées, ne les nomme pas et reste juste.
+- **E9 — `axe` de `/settings` sur `main`** (revue P1, R1-3) : l'AC-9 contrôlée sur la page entière, non plus sur la
+  seule section des devises. Une violation antérieure à l'epic : `definition-list` sur le `<dl>` de la section
+  Organisation (`settings/+page.svelte:791`, balise de 2026-04, aucune balise de cette section touchée par la story ;
+  `e2e-2/e2e.log`). La seule règle `definition-list` est écartée sur cette page (le reste de la section reste
+  contrôlé) ; issue ci-dessous.
+- **E10 — Confirmation sous la réévaluation** (trouvé en remédiant R1-1, hors du rapport) : arrivé sur
+  `/settings/fiscal-years` par le menu, *Retour* depuis la réévaluation modifiée faisait bien paraître la
+  confirmation, mais sous le dialogue de réévaluation (`unsaved-changes-stay` couvert, `e2e/e2e.log`). Le portail de
+  bits-ui (2.16.5, `utilities/portal/portal.svelte`) se place dans le `body` au montage de son composant : la page,
+  montée après le layout par la navigation, place son dialogue plus loin, et à `z-50` égal il passe devant. L'E2E
+  d'avant arrivait par `page.goto`, d'où le vert. Correctif : `UnsavedChangesDialog` (56-3) en `z-[60]`, comme
+  `SessionIdleWarning` ; cas Vitest, et l'E2E arrive désormais par le menu.
 ### Issues à ouvrir
 
-- **LOW** — `frontend/src/lib/features/reports/AccountLink.svelte` (repli `<span>` sans classe) : « Le repli d'un lien
-  de compte à contenu mis en forme perd la mise en page du lien (plan comptable : numéro et nom accolés, sans écart,
-  avant la lecture des exercices) ». Epic 56, story 56-4.
-- **LOW** — `frontend/src/routes/(app)/accounts/+page.svelte` (case « Afficher les archivés ») : « Cocher la case lance
-  deux lectures du plan comptable (l'`onchange` et l'`$effect`, qui dépend de la case) ; la seconde seule vaut (numéro de
-  séquence), la première est superflue ». Epic 56, story 56-4.
 - **LOW** — `frontend/src/lib/features/fiscal-years/FiscalYearChecks.svelte` (« Rien à signaler », `text-success`) :
   « Le statut « Rien à signaler » du panneau *Préparer la clôture* manque de contraste (3.29 pour 4.5, WCAG 1.4.3) ».
   Epic 56, story 56-4 (relevé par `axe`, antérieur).
@@ -457,7 +484,13 @@ Opus 5.5 (agent de développement), 2026-11-30.
   *Préparer la clôture* et *Réévaluer les devises*, `Button` dans `Dialog.Close`) : « Bouton imbriqué dans un bouton
   (`nested-interactive`, `no-focusable-content` d'axe) ». Epic 56, story 56-4 (relevé par `axe`, antérieur ; à
   rapprocher de toute issue déjà ouverte sur le motif `Dialog.Close` + `Button`).
+- **LOW** — `frontend/src/routes/(app)/settings/+page.svelte:791` (`<dl class="grid grid-cols-2 …">` de la section
+  Organisation) : « Le `<dl>` de la section Organisation des paramètres enfreint la règle `definition-list` d'axe
+  (WCAG 1.3.1) ». Epic 56, story 56-4 (relevé par `axe` à la revue P1, antérieur à l'epic ; la règle est écartée de
+  l'axe de `/settings` dans `account-links-k9.spec.ts`).
 - La fermeture du dialogue de réévaluation par son bouton, non gardée, relève de l'issue h) de l'epic (déjà prévue).
+- *(Revue P1 : les deux premières issues de cette liste sont soldées dans la story — numéro et nom accolés, R1-5 ; la
+  double lecture de la case des archivés, corrigée avec son test.)*
 
 ### File List
 
@@ -469,6 +502,7 @@ Opus 5.5 (agent de développement), 2026-11-30.
   `CurrencySettingsSection.test.ts`, `SessionIdleSection.test.ts`
 - `frontend/src/routes/(app)/settings/+page.svelte`, `settings-page.test.ts`
 - `frontend/src/routes/(app)/settings/invoicing/+page.svelte`, `settings-invoicing-page.test.ts`
+- `frontend/src/lib/shared/navigation/UnsavedChangesDialog.svelte`, `UnsavedChangesDialog.test.ts` (revue P1, E10)
 - `frontend/tests/e2e/account-links.spec.ts`, `account-links-k9.spec.ts` (neuf), `fx-revaluation.spec.ts`,
   `helpers/api-fixtures.ts`
 - `docs/manual/fr/user-manual.tex`
@@ -588,3 +622,24 @@ Opus 5.5 (agent de développement), 2026-11-30.
 - 2026-11-30 : **développée** (T0 à T6) — AC-1 à AC-9 ; rouge 33 avant le code ; gates : frontend complet vert (6417
   Vitest), fmt et clippy, nextest i18n 43/43 et `textes_coherents` 38/38, E2E de la story 24/24 et des écrans voisins
   60/60 ; écarts E1 à E7 et issues au Dev Agent Record ; statut `review`, revue de code à faire.
+- 2026-11-30 : **revue de code P1** (Opus, trois lentilles) 0/0/3/6, remédiée (`$GATE_LOGS/s56-dev2/56-4/remed-p1/`).
+  - R1-1 (MEDIUM, production) : la garde de la réévaluation tient le cours à chaque frappe (`oninput` → `typeRate`),
+    la relecture restant au `change` ; cas Vitest `fireEvent.input` sans `change` (rouge avant), E2E sans `Tab` avec
+    *Retour* retenu — `ff4b78991`, `43972d96d`, `6dabcc722`.
+  - R1-2 (MEDIUM) : le cas de la passation fait échouer la relecture qui suit, la garde ne tombe alors que par la
+    reprise dans `submit` ; mutation exécutée, le cas rougit — `ff4b78991`.
+  - R1-3 (MEDIUM) : `axe` sur `main` de `/settings` ; `definition-list` antérieure écartée, déclarée (E9) — `6dabcc722`,
+    `4c1a24177`.
+  - R1-4 (LOW) : `front.sh` complet au dernier commit (`front-3/`).
+  - R1-5 (LOW, production) : espace entre les deux `<span>` du snippet ; Vitest (repli et lien), nom accessible vérifié
+    par l'E2E ; E5 récrit ; issue 1 retirée — `ff4b78991`, `43972d96d`, `6dabcc722`.
+  - R1-6 (LOW) : décision écrite, section « E-mail d'essai » hors garde (E8), sans code.
+  - R1-7 (LOW) : focus au lien après Échap vérifié par l'E2E — `6dabcc722`.
+  - R1-8 (LOW) : `expenseAccount` (préfixe, `version` rendue) et `setDesignatedAccountsViaApi` (compte de TVA due,
+    champs facultatifs) réutilisés ; `compteNeuf` et le `PUT` en ligne retirés — `6dabcc722`.
+  - R1-9 (LOW, production) : une seule remise à zéro de `modified` dans `submit`, commentaires réunis — `43972d96d`.
+  - LOW de la liste *Issues à ouvrir*, n° 2 : la case « Afficher les archivés » perd son `onchange`, l'`$effect` seul
+    relit ; cas Vitest (une lecture) rouge avant — `ff4b78991`, `43972d96d`.
+  - Trouvé en remédiant (E10, production, module de la 56-3) : la confirmation passait sous la réévaluation quand la
+    page était atteinte par le menu ; `UnsavedChangesDialog` en `z-[60]` — `aec8de0df` (rouge), `86c7aeee0`.
+  - Gates au Dev Agent Record. Statut laissé à `review`.
