@@ -157,3 +157,9 @@ les points ne sont pas encore ouverts (AC-1 : « le numéro peut manquer au T0 �
 - 2026-11-26 : validation P3 ciblée (Sonnet) 0/0/0/3 — **validation terminée**. Tendance : P1 Sonnet 0/0/4/5 → P2 ciblée Haiku 0/0/1/5 → P3 ciblée Sonnet 0/0/0/3. Les trois LOW se reprennent au **T0**, ligne lue citée au Change Log : V3-1 (« module » défini par énumération, sans renvoi à D1 ; i18n et manuel suivent la correction), V3-2 (citer `scripts/gate-ci.sh:55-58` et `docs/ci.md:102` ; worktree détaché `git worktree add --detach` puis `cp -al` de `node_modules`), V3-3 (ligne 3 de la table élargie aux passes AC-6 et aux gates).
 - 2026-11-26 : définition du module alignée sur D10 (P4 du fichier d'epic, V4-5), sans autre changement ; V3-1 de la P3 est ainsi repris.
 - 2026-11-30 : T0 et T1 (orchestrateur) : C2 et C3 retenues, C1 écartée (Completion Notes) ; passe ciblée de C2 à suivre.
+- 2026-11-30 : **passe ciblée P1** (Sonnet, `…-revue-prompt-p1.md`, `$GATE_LOGS/s56-6/revue-p1.md`) **0/0/0/2**, aucun
+  correctif requis : R1-1 (le repli n'est exercé qu'avec `reversalDate` nul ; `matchedEntryId` nul avec une date ne vient
+  pas du serveur) ; R1-2 (résolution par la date et non par l'exercice de l'écriture, identiques tant que l'écriture est
+  datée dans son exercice ; une date hors exercice laisse le compte en texte). `reversalDate` vérifié : `je.entry_date`
+  de l'écriture liée (`crates/kesh-db/src/repositories/reconciliation_cancel.rs:611-627`). **Revue de T1 terminée.**
+  Reste T2 (gates de fin d'epic) et T3.
