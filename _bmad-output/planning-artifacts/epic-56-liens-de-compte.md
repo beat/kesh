@@ -778,8 +778,10 @@ l'historique git de ce fichier (`194da76e2`).
 
 ## Suivis possibles
 
-- **Performance (LOW 3 de la revue du code d'intégration du mainteneur, PR #1814, 2026-12-01)** : relevé sans correction
-  ni issue pour l'instant ; à reprendre si une mesure sur des livres réels le justifie. Les deux autres LOW de cette
+- **Performance (LOW 3 de la revue du code d'intégration du mainteneur, PR #1814, 2026-12-01)** : la recherche de
+  l'écriture ciblée (`focusEntryId`) parcourt tout le compte, et l'écran accumule les lignes chargées par « Charger les
+  250 précédentes / suivantes ». Relevé sans correction ni issue pour l'instant ; à reprendre si une mesure sur des
+  livres réels le justifie. Les deux autres LOW de cette
   revue, de documentation, sont corrigés dans la branche (guide de l'API et manuel utilisateur).
 
 ## Annexe — l'inventaire complet
