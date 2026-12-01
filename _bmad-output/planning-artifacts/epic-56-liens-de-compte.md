@@ -776,6 +776,12 @@ l'historique git de ce fichier (`194da76e2`).
     `fiscalYearChanged` `:459-462` et `:733` à `ec93c63a2`), 56-4 (deux cas Vitest pour le verrou, mutation « `unlockThrough`
     retiré » ; la pose lève la garde de ce seul champ).
 
+## Suivis possibles
+
+- **Performance (LOW 3 de la revue du code d'intégration du mainteneur, PR #1814, 2026-12-01)** : relevé sans correction
+  ni issue pour l'instant ; à reprendre si une mesure sur des livres réels le justifie. Les deux autres LOW de cette
+  revue, de documentation, sont corrigés dans la branche (guide de l'API et manuel utilisateur).
+
 ## Annexe — l'inventaire complet
 
 Reporté de `kesh-gate-logs/s56-kickoff/inventaire-comptes.md` (relevé du 2026-11-26, `origin/main` à `fbfa64a27` ; Wise `[wise]` sur `pr/39-wise-v2` à `0f02999bf`). Chemins relatifs à `frontend/src/`.
