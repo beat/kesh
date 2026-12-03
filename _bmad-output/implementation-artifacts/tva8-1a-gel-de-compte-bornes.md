@@ -83,9 +83,12 @@ d'avant ne bougent pas (convention des Stories 37-1 et 47-1 ; un lecteur par pos
 noms `frozen_full_through` puis `frozen_amounts_through`. À mettre à jour avec elles, tous dans le même fichier : le
 littéral `Account { … }` de `sample_account()` (le seul littéral d'`Account` hors du dépôt `kesh-db` : il ne compile
 plus sans les deux champs), les en-têtes écrits en dur par les tests de sérialisation d'`accounts.csv`
-(`serialize_accounts_csv_includes_role_and_postable`, `serialize_accounts_csv_carries_the_mirror_account`), avec un
-test de sérialisation neuf (date posée, cellule vide), et les assertions d'en-tête de `exports_global_e2e.rs` s'il y
-en a pour `accounts.csv`.
+(`serialize_accounts_csv_includes_role_and_postable`, qui fige l'en-tête entier et son message « 16 colonnes » ;
+`serialize_accounts_csv_carries_the_mirror_account`, dont `header.last() == "mirror_account_id"` et
+`ends_with(";42")` ne tiennent plus — le miroir se lit alors à son index tiré de l'en-tête, comme dans
+`serialize_accounts_csv_carries_currency_and_own_fx_accounts`), avec un test de sérialisation neuf (date posée,
+cellule vide). `exports_global_e2e.rs` ne fige pas l'en-tête d'`accounts.csv` (il y lit la seule position de
+`company_id`, relu à la validation P5) : rien à y changer.
 
 **AC-2 bis — Une restauration qui lève un gel se voit.** La restauration d'une sauvegarde (import d'installation,
 `crates/kesh-api/src/routes/admin.rs`) peut retirer ou reculer une borne : c'est une levée, et elle doit laisser une
@@ -204,7 +207,9 @@ qu'à la pose évite un site `NewAuditLogEntry::user` de plus à inventorier.
 écrit** sur un refus (bornes et `version` relues, aucune ligne d'audit) ; la pose de chacune des deux bornes seule et
 des deux ensemble ; l'avance ; le recul et le retrait par la levée ; l'isolation entre sociétés (le compte d'une autre
 société rend `NotFound`, sans écriture) ; l'audit exact (action, entité, `details`, acteur : un `Acteur` porteur d'une
-clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancée d'une unité.
+clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancée d'une unité. `aujourd_hui` y est une
+date **fixe** passée en argument (jamais tirée de `Utc::now()` ni de `.date_naive()` : la garde
+`crates/kesh-api/tests/date_du_jour_garde.rs` balaie aussi `crates/*/tests` et rougirait).
 
 ### API
 
@@ -240,7 +245,12 @@ clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancé
   `("post", "accounts::unfreeze_account", Traced, SansEcritureAuJournal)`. Les deux handlers répondent par l'aide
   locale `response(&state, account)` (elle calcule `letterable` et `currency_locked` que demande
   `AccountResponse::new`), comme `archive_account`, et rendent le compte relu par le dépôt. Un test par champ prouve le refus d'une année hors de 1000 à 9999, sous la forme des lignes
-  de `dates_bornes_e2e.rs` (`"POST books-lock through"` en est le patron), quatre lignes neuves.
+  de `dates_bornes_e2e.rs` (`"POST books-lock through"` en est le patron), quatre lignes neuves. ⚠️ Le patron de la
+  levée des livres (`c_verrou_retrait`) est `facultatif` parce que `through` absent y **retire** la borne ; ici, un
+  champ absent vaut « ne pas toucher », et un corps sans aucune borne rend `accountFreezeNothingToDo` (`400`) : le
+  relevé « champ absent » de la macro exige un `2xx`. Chaque ligne porte donc **l'autre borne** dans son corps (une
+  date passée valide), et la préparation remet les bornes du compte en SQL avant chaque essai (comme `verrou(m, …)`) :
+  à `NULL` pour la pose, à une date postérieure au témoin pour la levée — sans quoi le témoin rend `409`.
 - « Aujourd'hui » est la date de Zurich de l'horloge de la requête, comme pour `books-lock` :
   `state.horloge.aujourd_hui()` (`routes/companies.rs`, `lock_company_books`), lue une fois par requête.
 - Codes : les trois codes `InvalidInput` des AC-4 et AC-5 (constantes publiques dans `accounts.rs`, comme
@@ -257,10 +267,20 @@ clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancé
   verrou des livres ; l'écran prévient ce refus (AC-9) plutôt que de l'expliquer.
 - Les registres que les tests de structure exigent, chacun cité au Change Log : `audit_route_registry.rs` (les deux
   handlers, `Traced`, `SansEcritureAuJournal`, comme `archive_account`, rejouée sur interblocage sans écrire au
-  journal — AC-4) ; `admin_pat_denied_e2e.rs` (la route de
+  journal — AC-4) **et ses assertions de partition, codées en dur**, relevées : dans
+  `the_registry_partition_is_what_the_story_declares`, `LIB_ROUTES.len()` (167 à la rédaction → 169), `traced`
+  (159 → 161) et `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` (171 → 173) ; dans
+  `the_replay_partition_is_what_the_story_declares`, `sans_ecriture` (135 → 137) et `tout.len()` (171 → 173), chacune
+  avec son message ; le décompte en commentaire des routes `SansEcritureAuJournal` rejouées (point (vi) de l'en-tête,
+  « trente-sept » → trente-neuf) ; et la phrase du manuel d'administration que
+  `le_manuel_dit_le_compte_du_registre` confronte à ces nombres (AC-10). Les valeurs se **recomptent** depuis le
+  registre au moment du commit, non s'incrémentent de celles d'ici (un autre epic peut avoir ajouté une route) ;
+  `admin_pat_denied_e2e.rs` (la route de
   levée est montée **entre les marqueurs `KESH-ADMIN-ROUTES-BEGIN` et `-END`** de `lib.rs`, à côté de
-  `books-lock/release`, et son couple `("POST", "/api/v1/accounts/1/freeze/release")` entre à `ADMIN_COUPLES` :
-  compteur des constructeurs relevé d'une unité (57 à la rédaction) et tuple de répartition) ;
+  `books-lock/release`, et son couple `("POST", "/api/v1/accounts/1/freeze/release")` entre à `ADMIN_COUPLES` ; aucune
+  assertion n'y code le total en dur — total, ventilation par méthode et nombre de chemins distincts se dérivent de la
+  liste —, mais le décompte écrit en commentaire, au marqueur de `lib.rs` (« exige exactement 57 ») et à la
+  doc-comment d'`ADMIN_COUPLES` (« Les 57 constructeurs »), passe à 58 avec son historique) ;
   `audit_labels.rs` (`account.frozen`, `account.unfrozen`, `account.freeze_restored` de l'AC-2 bis, dans l'ordre
   alphabétique de la liste `ACTIONS`, que `les_trois_listes_sont_triees_et_sans_doublon` impose : `account.created`,
   **`account.freeze_restored`, `account.frozen`**, `account.reactivated`, `account.retyped`, **`account.unfrozen`**,
@@ -315,7 +335,10 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   un dialogue vit dans ce dossier (dette #30 de la liste `KNOWN_VIOLATIONS`) ; `sitesTotal` de `i18n-keys.test.ts`
   **recompté** depuis la source s'il change ;
 - tests Vitest de la marque, des deux dialogues (champs envoyés, rôle, refus affiché) ;
-- un test E2E Playwright (spec neuve) : poser un gel, le voir dans la liste, le lever avec motif ;
+- un test E2E Playwright (spec neuve) : poser un gel, le voir dans la liste, le lever avec motif ; ses dates se
+  tirent de `todayInZurich()` et `ajouterJoursIso` (`tests/e2e/helpers/`), jamais d'un `new Date()` ni d'un
+  `Date.now` (garde `local-date-guard.test.ts`, qui balaie aussi les specs) ; à l'écran, les dates des marques
+  passent par `formatSwissDate` (même garde : pas de date affichée par troncature) ;
 - **captures d'écran**, thème clair : liste avec marques, dialogue de pose, dialogue de levée, refus affiché — sous
   `kesh-gate-logs/epic-tva/tva-8/captures/` (hors dépôt).
 
@@ -329,7 +352,14 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   (son AC-14) — les deux stories partant dans la même release, cette phrase ne sera jamais publiée.
 - `docs/manual/fr/admin-manual.tex` : la levée réservée à l'Administrateur, l'audit `account.frozen`,
   `account.unfrozen` et `account.freeze_restored` (la restauration qui lève un gel, AC-2 bis, à côté de
-  `books.restored`) ; la pose ouverte aux clés `read-write`, à son nom.
+  `books.restored`) ; la pose ouverte aux clés `read-write`, à son nom. Et la phrase du journal d'audit
+  « 159 des 167 routes à verbe mutant » et sa somme « 159 + 4 + 4 = 167 » (section du journal d'audit), que la garde
+  `le_manuel_dit_le_compte_du_registre` (`audit_route_registry.rs`) exige égales à la partition du registre : elles
+  passent aux nombres recomptés à l'AC-7 (161 et 169 à la rédaction).
+- Textes des deux manuels, de `api-external.md` et des catalogues : l'axe analytique s'écrit « compte analytique »,
+  jamais « projet » (garde G25 de `textes_coherents.rs` — la liste des attributs encore modifiables sous gel des
+  montants l'appelle) ; le menu s'appelle « Paramètres » (G2) ; un numéro de compte cité en exemple existe dans un
+  plan livré, sous son nom (G4-bis).
 - `docs/api-external.md` : les deux routes (table des ressources et note), les champs de `AccountResponse`, les codes,
   et le paragraphe de l'export global qui décrit `accounts.csv` (« **seize colonnes** », `mirror_account_id` « en fin
   de ligne, après `updated_at` ») : il passe à **dix-huit** colonnes, les deux neuves nommées après
@@ -363,7 +393,8 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   `Account` (`entities/account.rs`), `AccountResponse` et `AccountResponse::new`, l'en-tête, la ligne et le
   littéral `sample_account()` de `csv_tables.rs`. La résolution garde les deux côtés ; les colonnes de gel restent
   **après** celles de TVA-1 dans le CSV s'il y en a (ordre d'arrivée, à décider à l'intégration, jamais au milieu
-  de la ligne).
+  de la ligne). Tout epic qui ajoute une route touche aussi les nombres de partition d'`audit_route_registry.rs` et
+  la phrase « N des M routes à verbe mutant » du manuel d'administration (AC-7, AC-10) : recomptés après la fusion.
 - La story est dense (db, api, restauration, écran, manuels) : elle **n'est pas découpée** (choix C-1a-11 du
   registre : quatre crates, relecture par couche). La coupe qui avait été envisagée — AC-2 bis en story `tva8-1a2` —
   ne se rouvre que par une décision écrite au registre avant le premier commit de code, jamais en cours de route.
@@ -443,6 +474,23 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   qui en dépendent, et aide `response` (AC-7) ; repli Rust égal à la valeur `fr-CH` (garde G9) ; ordre de `ACTIONS`
   écrit en entier ; précédent d'`archive_account` ramené à son enveloppe (il verrouille d'autres lignes que la
   sienne). À reporter : voir le rapport de passe.
+- 2026-12-03 — **Validation P5 (modèle A)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous remédiés dans la fiche. Les
+  remédiations des P1 à P4 ont été relues au code et tiennent (`NewAuditLogEntry::par` reconnu par l'extracteur
+  d'`audit_label_registry.rs` ; ligne `SITES` de `run_backup_and_restore` à `User, 2` ; `present_or_null` privé ;
+  motif de classe B de `dates_recues_garde.rs` ; `dayAfter` seul dans `exchange-rates-grid.ts`, un seul appelant ;
+  `sample_account()` seul littéral d'`Account` hors `kesh-db` ; toutes les lectures d'`Account` passent par
+  `columns!()` ; `archive_account` classé `Traced, SansEcritureAuJournal` et enveloppé). MEDIUM : les assertions de
+  partition codées en dur d'`audit_route_registry.rs` (`LIB_ROUTES.len()` 167, `traced` 159, registre 171,
+  `sans_ecriture` 135, `tout.len()` 171 à la rédaction) et la phrase « 159 des 167 routes à verbe mutant » /
+  « 159 + 4 + 4 = 167 » du manuel d'administration, que `le_manuel_dit_le_compte_du_registre` confronte au registre,
+  n'étaient pas nommées : deux routes neuves les font rougir (AC-7, AC-10, Dev Notes). LOW : décompte
+  d'`admin_pat_denied_e2e.rs` ramené à ce qu'il est (commentaires, aucune assertion de total ni « tuple de
+  répartition ») ; lignes de `dates_bornes_e2e.rs` — le patron `facultatif` de la levée des livres ne se recopie pas
+  tel quel (corps sans borne = `400`), bornes remises en SQL avant chaque essai ; textes des manuels et catalogues
+  sous les gardes G25 (« compte analytique »), G2 et G4-bis ; dates fixes dans les tests du dépôt
+  (`date_du_jour_garde.rs`), `todayInZurich`/`ajouterJoursIso` dans la spec E2E et `formatSwissDate` à l'écran
+  (`local-date-guard.test.ts`) ; tests CSV précisés (`ends_with(";42")` du miroir, aucun en-tête figé dans
+  `exports_global_e2e.rs`). À reporter : voir le rapport de passe.
 
 ## Dev Agent Record
 
