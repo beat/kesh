@@ -97,6 +97,11 @@ produit sont écrites à part, et le développement suit la proposition de la co
   borne vaut `NULL`, et une année déposée est toujours réglée). Alternative : la lecture par inscription (écartée :
   elle contredirait l'AC-5 et avertirait à tort d'un simple changement de numéro). Réversible (règles de
   `kesh-core`).
+- **C-3-22** (validation P5) — `dryRun` n'exige jamais le motif : une simulation dont un avertissement est de
+  nature `exception` rend `200 { warnings }` sans `reason`, et seule la mutation réelle rend
+  `400 VAT_SETTINGS_REASON_REQUIRED`. Motif : l'écran appelle `dryRun` avant de savoir qu'il doit demander un motif.
+  Alternative : rendre le `400` dès la simulation (écartée : le flux de l'écran, AC-15, s'y briserait). Réversible
+  (règle de route). Le paramètre se lit à la main (`true` / `false`) pour rendre le JSON `VALIDATION_ERROR`.
 
 ## Questions produit
 

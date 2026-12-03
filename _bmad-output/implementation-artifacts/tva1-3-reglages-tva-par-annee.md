@@ -77,7 +77,7 @@ Epics 38 et 40 et celle de tva1-1a.
 | `company_id` | `BIGINT NOT NULL` | FK `companies(id)` `ON DELETE RESTRICT` |
 | `registered_from` | `DATE NOT NULL` | premier jour assujetti |
 | `registered_to` | `DATE NULL` | **dernier jour assujetti, inclus** (radiation) ; `NULL` = en cours ; `CHECK (registered_to IS NULL OR registered_to >= registered_from)` |
-| `vat_number` | `VARCHAR(12) NOT NULL` | forme normalisée `CHE` + 9 chiffres, `CHECK (BINARY vat_number REGEXP '^CHE[0-9]{9}$')` (forme de `companies.ide_number`, `20260404000001_initial_schema.sql:8,21`, durcie par `BINARY` comme `exchange_rates.currency`, `20261114000002_exchange_rates.sql:87` : la collation `utf8mb4_unicode_ci` rend sinon le `REGEXP` insensible à la casse et admettrait `che109322551`) ; le suffixe `TVA` / `MWST` / `IVA` / `VAT` est d'affichage (C-3-2) |
+| `vat_number` | `VARCHAR(12) NOT NULL` | forme normalisée `CHE` + 9 chiffres, `CHECK (BINARY vat_number REGEXP '^CHE[0-9]{9}$')` (forme de `companies.ide_number`, `20260404000001_initial_schema.sql:8,21`, durcie par `BINARY` comme `exchange_rates.currency`, `20261114000002_exchange_rates.sql:138` (et `_kesh_fetched_exchange_rates.currency`, `:87`) : la collation `utf8mb4_unicode_ci` rend sinon le `REGEXP` insensible à la casse et admettrait `che109322551`) ; le suffixe `TVA` / `MWST` / `IVA` / `VAT` est d'affichage (C-3-2) |
 | `version` | `INT NOT NULL DEFAULT 0` | verrou optimiste |
 | `created_at`, `updated_at` | `DATETIME(3)` | patron `vat_rates` |
 
@@ -309,8 +309,13 @@ jamais recopié), prend le verrou de société, lit `org_type`, les autres anné
 
 **AC-11 — Simulation, motif et audit.**
 - `?dryRun=true` sur toute mutation exécute **les mêmes** contrôles (même code, DRY) et rend `200 { warnings }`
-  sans rien écrire ni auditer ; un refus y rend le même code d'erreur que la mutation réelle. L'écran s'en sert pour
-  montrer les avertissements avant d'enregistrer.
+  sans rien écrire ni auditer ; un refus (`VAT_*`, `VALIDATION_ERROR`, `409`) y rend le même code d'erreur que la
+  mutation réelle. **Le motif n'y est jamais exigé** : sans `reason`, une simulation dont un avertissement est de
+  nature `exception` rend `200 { warnings }` (c'est ainsi que l'écran apprend qu'il doit le demander), et non
+  `VAT_SETTINGS_REASON_REQUIRED`, réservé à la mutation réelle (C-3-22). Le paramètre se lit en `Option<String>`
+  analysé à la main (`true` / `false`, absent = `false`), comme le `date` de `GET /status` (AC-12) : un `Query<bool>`
+  rendrait un `400` en texte brut sur `dryRun=oui`, non le JSON `VALIDATION_ERROR`. L'écran s'en sert pour montrer les
+  avertissements avant d'enregistrer.
 - Une mutation réelle dont un avertissement est de nature `exception` exige `reason` (texte non blanc, 500
   caractères au plus) ; sans motif → `400 VAT_SETTINGS_REASON_REQUIRED`, `details.warnings` portant la liste, rien
   n'est écrit. Les avertissements `to_verify` et `information` n'exigent pas de motif ; un motif fourni est
@@ -346,7 +351,7 @@ que le refus **nomme le champ**, `method`, `periodicity` et `consideration` se r
 `FromStr` (AC-4) dans le handler, et les dates par `borner` / `borner_opt` (`dates_recues.rs:55,66`) avec le nom
 camelCase du champ. Le `date` de `GET /status` se reçoit en `Option<String>` et s'analyse à la main (patron `asOf`,
 `routes/letterings.rs:312`) : un `Query<…>` daté rendrait un `400` en texte brut, non le JSON `VALIDATION_ERROR`
-promis. Tests : une méthode `'Effective'`, une date `2026-13-01` et un corps non JSON, chacun `400 VALIDATION_ERROR`.
+promis. Tests : une méthode `'Effective'`, une date `2026-13-01`, un `dryRun=oui` et un corps non JSON, chacun `400 VALIDATION_ERROR`.
 
 **Garde des dates reçues.** `crates/kesh-api/tests/dates_recues_garde.rs` tient l'inventaire clos des champs datés
 des items `Deserialize` de `src/routes` : un champ `NaiveDate` sans `deserialize_with = dates_recues::…` doit figurer
@@ -360,7 +365,7 @@ toute route datée depuis la Story 33-4.
 chaque refus de l'AC-12 ; RBAC (Comptable et Consultation lisent, ne modifient pas ; clé d'API lit, mutation →
 `403 API_KEY_ADMIN_FORBIDDEN` pour une clé `read-write` créée par un Administrateur, `403 API_KEY_READ_ONLY` pour une
 clé `read`, arrêtée avant, `docs/api-external.md` § 4) ; `dryRun` n'écrit rien et ne trace rien (comptage de `audit_log` avant et après) ;
-motif exigé pour une `exception`, non exigé pour un `to_verify` ; entrée d'audit complète (avant, après,
+motif exigé pour une `exception` (non exigé par `dryRun`), non exigé pour un `to_verify` ; entrée d'audit complète (avant, après,
 avertissements, motif) ; horloge de l'état de test fixée par `crates/kesh-api/tests/common/horloge.rs::avec_horloge` (patron des stories 35-5 ; **jamais** `KESH_TEST_INSTANT`, variable de processus que tous les tests du binaire partageraient sous `cargo test`) pour
 `ANNOUNCEMENT_DEADLINE_PASSED` (`to_verify`, sans motif exigé) et `MID_YEAR_CHANGE` (`exception`, motif exigé) ; `flat_rate` d'une société `Association` admis, d'une `Pme`
 refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux sociétés.
@@ -381,8 +386,10 @@ refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux soci
   l'onboarding n'écrivant rien dans les deux tables (AC-18) et le montage n'en peuplant aucune, `vat_registrations` et
   `vat_years` y **entrent** (avec celles de tva1-1a) — rouge constaté d'abord, sauf si le montage en pose une ligne,
   auquel cas elles entrent à la liste des tables peuplées (`:2101-2118`). Tests : aller-retour export → import d'une société
-  portant deux inscriptions et deux années, identiques ; import d'une sauvegarde sans les deux tables, accepté,
-  tables vides.
+  portant deux inscriptions et deux années, identiques — dans `crates/kesh-api/tests/admin_backup_e2e.rs`, dont le seed
+  riche (`seed_mcp` pour le patron) peuple les deux tables et dont la liste des tables « à baseline > 0 » (dix noms, pour
+  que l'équivalence ne passe pas à vide) les reçoit ; la boucle `TABLES_TO_TRUNCATE` couvre déjà leur comptage ; import
+  d'une sauvegarde sans les deux tables, accepté, tables vides.
 - Export CSV global (données de la tenue des livres, C-3-7) : les deux tables entrent dans **tous** les sites de
   l'export de `crates/kesh-api/src/exports/global.rs` — `TABLES_EXPORTEES` (`:124-158`), le chargeur (patron du bloc
   `exchange_rates_rows`, `:404`), l'assemblage `push_csv!` (patron `exchange_rates.csv`, `:557`), le commentaire de
@@ -429,6 +436,13 @@ refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux soci
   `test_schema_guard.rs` vert ; la régénération se fait **après** la fusion de tva1-1a dans la branche, le squash
   étant un fichier généré que les deux stories réécrivent ;
   `crates/kesh-db/tests/migrations_fresh_install.rs` liste les deux tables.
+- **Le manuel d'administration dit le compte du registre** : `le_manuel_dit_le_compte_du_registre`
+  (`crates/kesh-api/tests/audit_route_registry.rs:1335`) lit `docs/manual/fr/admin-manual.tex` et exige, **une seule
+  fois chacune**, les phrases « N des M routes à verbe mutant » et « N + E + R = M » avec `traced` et `LIB_ROUTES.len()`
+  (`admin-manual.tex:3703` : « 159 des 167 routes à verbe mutant », « 159 + 4 + 4 = 167 » à la base). Les cinq routes
+  neuves (+ 5 à `traced` et à `LIB_ROUTES.len()`, **plus** celles de tva1-1a) les font **rougir** : le `.tex` se met à
+  jour **dans cette story** (aucun PDF commité), les deux nombres se **recomptant** depuis le registre à la fusion
+  (`the_registry_partition_is_what_the_story_declares`), jamais ajoutés de confiance.
 - `crates/kesh-api/tests/audit_route_registry.rs` (à côté de `:504-506`) et `crates/kesh-api/tests/admin_pat_denied_e2e.rs`
   inscrivent les **cinq** constructeurs mutants (`Traced`, `SansEcritureAuJournal`) ; le compte du bloc borné
   (`lib.rs:328`, 57 à `fb291efc2`, plus ceux de tva1-1a) est **recompté** depuis la source.
@@ -454,7 +468,7 @@ libellés, validation). La page *Paramètres* porte une carte « TVA » avec *G�
 - montre le message du serveur à chaque refus (400, 409) et recharge au conflit de version.
 
 **AC-16 — Textes.** Clés i18n dans les quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
-dans un bloc propre à la story : méthodes, périodicités, modes, natures et codes d'avertissement (un libellé par code
+dans un bloc propre à la story, **toutes les clés de l'écran préfixées `vat-settings-`** (nom du dossier de la feature : `lint-i18n-ownership.js` n'admet dans `features/vat-settings/` que les clés `vat-settings-*` ou d'un espace global `common-`, `error-`…, `keyBelongsToFeature` `:184-193` ; la carte de `settings/+page.svelte` et la route, hors de `features/`, ne sont pas lues par la lint) : méthodes, périodicités, modes, natures et codes d'avertissement (un libellé par code
 de l'AC-7, paramétré), codes de refus, messages de l'écran, suffixe du numéro TVA par langue (`TVA`, `MWST`, `IVA`,
 `VAT`). `npm run lint-i18n-ownership` vert ; `sitesTotal` de `i18n-keys.test.ts` **recompté** depuis la source. Les codes
 d'avertissement et de refus forment une **liste close** de `kesh-core` ; un test lit cette liste et exige, pour chaque
@@ -520,12 +534,12 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - [ ] **T4 — API** (AC-10 à AC-13) : `crates/kesh-api/tests/vat_settings_e2e.rs`, puis `routes/vat_settings.rs`,
   erreurs neuves (`errors.rs`), montage dans `lib.rs`, `audit_labels`, registre d'audit, `admin_pat_denied_e2e`,
   extracteurs `impl_validation_extractor!`, `EXCEPTIONS` de `dates_recues_garde.rs` et tests de
-  `dates_bornes_e2e.rs` (AC-12).
+  `dates_bornes_e2e.rs` (AC-12), `admin-manual.tex` (« N des M routes », AC-14).
 - [ ] **T5 — Sauvegarde et export** (AC-14) : tests d'aller-retour et d'import ancien, puis inventaire, absences
   admises, export CSV.
 - [ ] **T6 — Écran** (AC-15, AC-16) : Vitest, puis feature et route, carte de *Paramètres*, clés i18n ×4,
   `sitesTotal`.
-- [ ] **T7 — Manuel et API** (AC-17).
+- [ ] **T7 — Manuel et API** (AC-17) ; le compte du registre dans `docs/manual/fr/admin-manual.tex:3703` (AC-14), de pair avec T4.
 - [ ] **T8 — E2E et captures** (AC-19) ; non-régression (AC-18).
 - [ ] **T9 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend, E2E
   partiel des specs touchées et neuves ; ne déclarer que ce qui a tourné, avec ses chiffres.
@@ -574,8 +588,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 ### Décisions propres à la story
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-3-1 à
-C-3-21 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
-C-3-20 et C-3-21 : validation P4). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
+C-3-22 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
+C-3-20 et C-3-21 : validation P4 ; C-3-22 : validation P5). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
 d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif exigé pour les seules exceptions
 (C-3-4) ; point d'accroche des dépôts gardé (C-3-5).
 
@@ -715,3 +729,11 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   `YEARLY_RETURN_TOO_EARLY`, l'horloge `avec_horloge`, `date_du_jour_garde`, `EMPTY_BEFORE_RESET` et les lignes
   d'`exports_global_e2e.rs` relus au code, sans écart. Symptômes grepés dans la fiche et le registre
   (`IF NOT EXISTS`, `verdict`, `REGEXP`, `une inscription couvre`, `C-3-19`).
+- 2026-12-03 — **Validation P5** (passe de validation, contexte frais ; rapport `tva1-3-validate-p5.md` hors dépôt) :
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. Remédiés tous les six : `le_manuel_dit_le_compte_du_registre`
+  (`audit_route_registry.rs:1335`) lit `admin-manual.tex:3703` (« 159 des 167 », « 159 + 4 + 4 = 167 ») et rougit sur
+  les cinq routes neuves : le `.tex` du manuel d'administration entre à l'AC-14 (MEDIUM). LOW : `dryRun` n'exige jamais
+  le motif et se lit à la main (C-3-22) ; clés de l'écran préfixées `vat-settings-` (lint d'ownership) ; fichier de
+  l'aller-retour de sauvegarde nommé (`admin_backup_e2e.rs`) ; citation du `CHECK` `BINARY` de `exchange_rates`
+  (`:138`) ; le P4 relu au code (extracteur, `EXCEPTIONS`, classe B, `403`, réunion, `CHECK BINARY`) sans autre écart.
+  Symptômes grepés dans la fiche et le registre (`159`, `167`, `dryRun`, `:87`, `vat-settings-`).
