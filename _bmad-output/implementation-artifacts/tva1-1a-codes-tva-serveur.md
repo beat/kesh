@@ -223,7 +223,9 @@ avant `installation.demo_seeded` (`kesh-seed/src/lib.rs:437`), dont le détail `
 `expected_path` (`:279-282`, l'entrée suit les quatre `vat_rate.created`, avant `fiscal_year.created`), **le test 4
 `finalize_traces_only_what_it_inserted`** (`:574-580`, où deux `vat_rate.created` précèdent l'entrée, puis
 `fiscal_year.created`), et, côté démonstration, `seed_demo_writes_its_synthesis_then_the_step` (`:1339`) et sa variante
-par clé d'API (`:1522`), où `vat_code.swiss_set_installed` **précède** `installation.demo_seeded` ; `expected_demo_details`
+par clé d'API (`:1522`), où `vat_code.swiss_set_installed` **précède** `installation.demo_seeded` — dans cette
+variante, le décompte des entrées après le marqueur, `assert_eq!(rows.len(), 2)` (`:1533`), passe à **3**, chacune
+attribuée à la clé (`actor_type = 'api_key'`, ce que la composition par `for_actor` garantit) ; `expected_demo_details`
 reste inchangée (`vat_rates_created` ne compte que les taux de 2024, 4) — **et**
 `crates/kesh-api/tests/onboarding_path_b_e2e.rs` (séquences `:495-498` et `:866-869`, où `vat_code.swiss_set_installed`
 suit les quatre `vat_rate.created` ; la fenêtre `&actions[actions.len() - 7..]` de `:863` passe à `- 8`, son tableau de
@@ -253,7 +255,7 @@ jeu** pour les sociétés existantes : elles passent par l'action de l'AC-10.
 | `GET /vat-codes` | tout rôle authentifié, clés d'API comprises | codes actifs ; `?includeInactive=true` : tous. Tri par genre dans l'ordre de déclaration de `VatCodeKind` (`sale`, `purchase`, `acquisition`, `outside`, `correction`), puis par `code` (ordre des octets, **en Rust** : l'`ORDER BY` de la base suit la collation insensible à la casse, AC-2). Chaque code porte ses `equivalences` |
 | `POST /vat-codes` | Administrateur | crée ; `201` |
 | `PUT /vat-codes/{id}` | Administrateur | remplace `code`, `label`, `kind`, `formBox`, `rateCategory`, `methods`, `deductiblePct`, `active`, `equivalences`, avec `version` |
-| `DELETE /vat-codes/{id}` | Administrateur | supprime un code **sans emploi** ; corps `{ version }` ; `204` (patron de `delete_dunning_level`) |
+| `DELETE /vat-codes/{id}` | Administrateur | supprime un code **sans emploi** ; corps `{ version }` ; `204` (patron de `delete_dunning_level` pour le statut et le corps ; son `Json<…>` nu non : extracteur de l'AC-11) |
 | `POST /vat-codes/swiss-set` | Administrateur | installe le jeu suisse (AC-8) ; `200` et le compte rendu |
 
 Représentation JSON en camelCase : `id`, `code`, `label`, `kind`, `formBox`, `rateCategory`, `methods` (tableau de
@@ -270,7 +272,15 @@ taux installé : un second appel rend son compte rendu et n'écrit rien).
 **AC-11 — Refus.** `400 VALIDATION_ERROR` qui nomme le champ : code vide (après `trim`, AC-2) ou de plus de 16 caractères, libellé vide ou
 de plus de 128, genre inconnu, `methods` vide ou valeur inconnue, toute règle de `valider_code` (AC-4), catégorie
 `rateCategory` qu'aucun taux de la société ne porte (`vat_rates`, actif ou non), `deductiblePct` hors de 0 à 100 ou à
-plus de deux décimales. `409 VAT_CODE_DUPLICATE` : code déjà pris dans la société. `409 OPTIMISTIC_LOCK_CONFLICT`
+plus de deux décimales. **Extracteur** (C-1-25) : les corps de `POST`, `PUT` et `DELETE` se lisent par un extracteur
+déclaré par `impl_validation_extractor!` (`crates/kesh-api/src/extractors.rs:18`, patron
+`routes/exchange_rates.rs:96`), **non** par un `Json<…>` nu comme `routes/vat.rs:296` : celui-ci rend le `422` d'Axum
+en texte sur un corps illisible, un champ manquant ou d'un autre type. Et pour que le `400` **nomme le champ**, `kind`,
+chaque valeur de `methods`, `equivalences[].method` et `deductiblePct` se reçoivent en **chaîne** (`String`) et
+s'analysent dans le handler (`FromStr` de l'AC-4, analyse décimale) : un `VatCodeKind` ou un `Decimal` désérialisé par
+serde ne rendrait, même par l'extracteur, que le message générique « corps JSON malformé ». Tests : genre inconnu,
+méthode inconnue, `deductiblePct` illisible → `400 VALIDATION_ERROR` en JSON, message qui nomme le champ ; corps
+illisible et `DELETE` sans corps → `400 VALIDATION_ERROR`. `409 VAT_CODE_DUPLICATE` : code déjà pris dans la société. `409 OPTIMISTIC_LOCK_CONFLICT`
 (code existant de l'API) sur `version` périmée. **Règle des codes employés** (conception § 1.1 : « un code employé ne
 se supprime pas ; il se désactive ») : `DELETE` d'un code employé → `409 VAT_CODE_IN_USE` ; `PUT` qui change `kind`,
 `formBox`, `rateCategory` ou `methods` d'un code employé → `409 VAT_CODE_IN_USE` (le code, le libellé, `deductiblePct`,
@@ -345,8 +355,15 @@ jointure sur leur code), avec leur lecture et leurs entrées de fichier dans `bu
 codées (C-1-8). Tests touchés, à mettre à jour d'abord : la liste des fichiers et les décomptes de
 `crates/kesh-api/tests/exports_global_e2e.rs` (`:1094` et voisins : 0 code pour une société de
 `seed_accounting_company`, C-1-18), et `export_global_chaque_colonne_decimal_a_l_echelle_du_schema` (`:2461`), qui
-rougit sur la colonne `DECIMAL` neuve `deductible_pct` : une ligne `vat_codes` y est posée et ses décomptes écrits à
-la main (38 colonnes, 10 à deux décimales) sont **recomptés**.
+rougit sur la colonne `DECIMAL` neuve `deductible_pct` : une ligne `vat_codes` y est posée (genre `purchase`,
+`deductible_pct` à la valeur `v2`, `1.12`, sans quoi la garde « aucune ligne ne porte la valeur posée » rougit), et ses
+décomptes écrits à la main sont **recomptés** aux trois sites — le n-uplet `(38, 25, 10, 3)` (`:2738`) passe à
+`(39, 25, 11, 3)`, `assert_eq!(verifiees, 38)` (`:2806`) à 39, et le doc-comment (`:2445`, « 38 colonnes : 25 à quatre
+décimales, 10 à deux, 3 à dix »). **En-têtes CSV** : la garde de colonnes de `csv_tables.rs` (`:2802-2813`) lit les
+colonnes du squash et exige que chacune figure à l'en-tête sous **son nom de colonne** (ou à `COLONNES_HORS_EXPORT`,
+avec un motif) : `vat_codes.csv` porte donc les trois booléens `valid_effective`, `valid_net_tax_rate`,
+`valid_flat_rate` (non un champ `methods`), `company_id`, `form_box`, `rate_category`, `deductible_pct`, etc. ;
+`vat_code_equivalences.csv` porte `id`, `code_id`, `method`, `equivalent_code_id`.
 
 **AC-15 — Garde-fous P5 à P8 et schéma de test.**
 - P5 : ligne au tableau de `docs/migrations-idempotence-audit.md` (verdict `tracked-by-sqlx` : deux `CREATE TABLE` sans
@@ -359,7 +376,11 @@ la main (38 colonnes, 10 à deux décimales) sont **recomptés**.
   `kesh-db/tests/*_backfill.rs`, résolus par version via `migrations_before`) ; **et surtout**
   `kesh-db/tests/migrations_upgrade_path.rs`, couplage positionnel assumé : `assert_eq!(total, 99)` (`:140-144`)
   passe à 100 avec sa ligne de généalogie (`:139`), et la fenêtre `total - 65` (`:238`, `:245-248`) passe à 66 pour
-  garder la frontière à la 35ᵉ migration (100 − 66 = 34), commentaire compris ; les autres montages du fichier
+  garder la frontière à la 35ᵉ migration (100 − 66 = 34), commentaires compris — **tous** les sites qui écrivent ces
+  nombres : le message de `apply_migrations_up_to` (`:49-54`, « `total - 65` », « `total == 99` »), son doc-comment
+  (`:68-69`, « `total - 65` », « les **65** dernières »), les commentaires de l'étape 1 (`:146`, `:161`) et la
+  généalogie de la fenêtre (ligne neuve après `:238`, « Story tva1-1a : 65 → 66 ») ; repérage `grep -nE '\b(65|99)\b'` sur le
+  fichier, chaque occurrence triée (les généalogies historiques restent) ; les autres montages du fichier
   (`:660`, `:740`, `:921`, `:1194`, `:1209`, `:1387`, `:1805`, `:1811`, `:1835`, `:1877`, `:2175` et suivants) sont
   résolus par version (`migrations_before`) ; `kesh-api/src/pre_upgrade_backup/tests.rs` porte en outre la liste
   littérale `TABLES_EN_ATTENTE` (`:53`), à compléter (AC-13). tva1-3 et tva1-4 ajoutant chacune
@@ -440,7 +461,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - [ ] **T4 — Onboarding et démonstration** (AC-9) : tests de comptage et d'audit mis à jour d'abord, puis l'appel dans
   `finalize` et `kesh-seed`.
 - [ ] **T5 — API** (AC-10, AC-11, AC-12, AC-16) : tests d'intégration `crates/kesh-api/tests/vat_codes_e2e.rs` (CRUD,
-  refus, codes employés, équivalences, RBAC, clé d'API, multi-société, audit, idempotence de l'installation, #394,
+  refus — en `400` JSON qui nomme le champ, par l'extracteur de l'AC-11 —, codes employés, équivalences, RBAC, clé d'API, multi-société, audit, idempotence de l'installation, #394,
   `GET /vat-rates` par défaut et `?date=`) et la ligne de `dates_bornes_e2e.rs` (rouges d'abord), puis
   `routes/vat_codes.rs`, montage dans `lib.rs`, registre d'audit et `admin_pat_denied_e2e`.
 - [ ] **T6 — Sauvegarde et export** (AC-13, AC-14) : tests d'aller-retour et d'import ancien, puis inventaire,
@@ -469,7 +490,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - **Routes TVA** : `crates/kesh-api/src/routes/vat.rs` — lecture `list_vat_rates` (`:160`), CRUD admin
   (`:293`, `:375`, `:462`), garde `assert_onboarding_complete` (`:197`), validations en messages français littéraux
   (pas d'i18n côté serveur), audit dans la transaction (`:354`). **Patron à suivre** pour `routes/vat_codes.rs`
-  (fichier neuf, pour ne pas alourdir `vat.rs` que tva1-2 modifie en parallèle).
+  (fichier neuf, pour ne pas alourdir `vat.rs` que tva1-2 modifie en parallèle), **sauf ses extracteurs** :
+  `Json<CreateVatRateBody>` nu (`:296`, `:379`, `:466`) rend `422` sur un corps illisible ; les corps de
+  `/vat-codes` passent par `impl_validation_extractor!` (AC-11, C-1-25).
 - **Montage** : `crates/kesh-api/src/lib.rs:332-361` (bloc `admin_routes`, borné et compté par
   `admin_pat_denied_e2e`), `:1314` (lecture).
 - **Onboarding** : `crates/kesh-api/src/routes/onboarding.rs:1195-1212` (taux dans la transaction de `finalize`),
@@ -491,7 +514,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 ### Décisions de conception propres à la story
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-1-1 à C-1-14 (C-1-15 : la découpe ; C-1-16 à C-1-18 : validation P1 ; C-1-19 à C-1-22 : validation P2 ; C-1-23 : validation P3,
-libellés propres aux taux 2018-2023).
+libellés propres aux taux 2018-2023 ; C-1-24 : validation P4, graphies par locale, audit en snake_case, `204` ; C-1-25 :
+validation P5, extracteur des corps et champs reçus en chaîne).
 L'essentiel (validation P2 : audit de l'installation écrit seulement si quelque chose est installé et par un seul écrivain, C-1-19 ; collation de `code`, C-1-20 ; compte rendu détaillé, C-1-21) : méthodes en trois booléens (C-1-1) ; pas d'`activity_id` avant TVA-6 (C-1-2) ; ni `form_box` ni
 `rate_category` en liste fermée de base, les règles vivant dans `kesh-core` (C-1-3) ; `exempt` refusée comme catégorie
 d'un code (C-1-4) ; libellés du jeu en clés i18n (C-1-5).
@@ -635,3 +659,20 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   `DELETE` (AC-10) ; fichiers de l'export global au § 7 de `docs/api-external.md` (AC-17). Symptômes grepés dans la
   fiche (`\b45\b`, `7,70`, `len() - 7`, `aucun \`INSERT\``). Rapport hors dépôt. Une passe P5 est requise (findings au-dessus
   de LOW).
+- 2026-12-03 — **Validation P5** (revue adversariale complète, contexte frais, passe P5 (modèle A)). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW**. Changements de la P4 relus au code, ligne citée :
+  `assert_eq!(data_count, 45, …)` (`admin_full_export_e2e.rs:281`) et 45 entrées à `TABLES_TO_TRUNCATE`
+  (`backup.rs:46-134`), d'où 47 ; séquences d'audit `:279-282`, `:574-580`, `:1339`, `:1522` et fenêtre
+  `&actions[actions.len() - 7..]` (`onboarding_path_b_e2e.rs:863`) ; graphies `8,10 %` (`fr-CH:600`, `it-CH:606`),
+  `8.10 %` / `8.10%` (`de-CH:606`, `en-CH:606`) ; `delete_dunning_level` rend `StatusCode` (`dunning_levels.rs:221`) ;
+  justes. Remédiés : M-1 (AC-11 promettait des `400 VALIDATION_ERROR` qui nomment le champ, que le patron désigné —
+  `Json<…>` nu de `routes/vat.rs:296` — ne tient pas : `422` d'Axum sur corps illisible ou énumération inconnue ;
+  extracteur `impl_validation_extractor!`, champs énumérés et `deductiblePct` reçus en chaîne, tests, C-1-25). LOW
+  remédiés : décompte `rows.len() == 2 → 3` de la variante par clé d'API (`onboarding_audit_e2e.rs:1533`, AC-9) ; test
+  d'échelle `DECIMAL` : trois sites (`:2738`, `:2806`, `:2445`) et valeur `1.12` de la ligne posée (AC-14) ; en-têtes CSV
+  aux noms de colonnes du schéma, trois booléens compris (garde `csv_tables.rs:2802-2813`, AC-14) ; sites de `65`/`99`
+  de `migrations_upgrade_path.rs` hors des lignes citées (`:49-54`, `:68-69`, `:146`, `:161`, AC-15) ; C-1-24 absent des
+  Dev Notes ; `delete_dunning_level` patron du statut seulement (AC-10). Symptômes grepés dans la fiche et le registre
+  (`Json<`, `422`, `patron`, `\b38\b`, `total - 65`, `rows.len`). Axe signalé par la passe de la fiche sœur tva1-3 (refus
+  `?date=` d'un `Query` en texte, classe C) : conforme à l'AC-12, aucune exception à `dates_recues_garde.rs`. Rapport
+  hors dépôt. Une passe P6 est requise (un finding au-dessus de LOW).
