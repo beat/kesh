@@ -176,7 +176,13 @@ rendent toujours le même code : tous les `VALIDATION_ERROR` d'abord (corps illi
 d'autorisation en `agreed`, fin avant début, numéro invalide), puis `404`, puis `409 OPTIMISTIC_LOCK_CONFLICT` (la
 `version` se compare à la ligne lue sous le verrou, **avant** la fonction pure), puis les refus de droit dans l'ordre
 `VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, `VAT_FLAT_RATE_NOT_ALLOWED`, `VAT_PERIODICITY_INCOMPATIBLE`, puis, pour
-la seule mutation réelle, `VAT_SETTINGS_REASON_REQUIRED` (AC-11). Tests : une année déposée **et** d'une périodicité
+la seule mutation réelle, `VAT_SETTINGS_REASON_REQUIRED` (AC-11). Les `VALIDATION_ERROR` que décident les règles de
+`kesh-core` (champs d'autorisation en `agreed`, fin avant début, numéro invalide) sortent donc d'une **fonction pure de
+validation des champs**, du même module, appelée par le handler avant toute lecture en base : c'est elle que
+désignent, pour ces trois refus, les tables de l'AC-6 et de l'AC-7, et `controler_annee` / `controler_inscription` ne
+les refont pas (une seule source, DRY). Laissés dans la fonction de droit, appelée après le `409`, ils rendraient
+`409` là où l'ordre promet `400`. Tests : des champs d'autorisation en `agreed` avec une `version` périmée →
+`400 VALIDATION_ERROR` ; une année déposée **et** d'une périodicité
 incompatible → `VAT_YEAR_FILED` ; une `version` périmée sur une année déposée → `409 OPTIMISTIC_LOCK_CONFLICT`.
 
 Tests unitaires : chaque couple (méthode, périodicité) des douze, admis ou refusé selon la table de l'AC-4 ;
@@ -230,7 +236,12 @@ inscriptions jointives qui couvrent `N` à elles deux n'émettent ni `YEAR_PARTI
 Pour une **inscription** (AC-10), une fonction pure `controler_inscription` rend :
 `REGISTRATION_YEARS_NOT_SET` (`information` : au moins un jour de la plage couvre une année sans réglage, donc non
 assujettie pour Kesh ; `params.years` : la liste triée de ces années ; émis à la création et à la modification, jamais
-à la suppression), `EXEMPTION_THRESHOLD` (`to_verify` : seuil de libération `SEUIL_LIBERATION` et renonciation d'au moins
+à la suppression ; la plage est **bornée** — pour une inscription en cours (`registered_to` `NULL`), elle s'arrête au
+31 décembre de la plus grande des deux années, celle du jour (horloge de Zurich, portée par le contexte comme pour
+`controler_annee`) et celle de `registered_from` : sans borne, la liste irait jusqu'à 9999 (`ANNEE_MAX`) ; une année
+future au-delà n'est pas encore à régler ; C-3-29 ; tests : inscription en cours commencée le 1er janvier de l'année
+du jour − 3, sans réglage → ces quatre années, l'année du jour comprise, et aucune au-delà ; inscription en cours
+commençant l'an prochain → cette seule année), `EXEMPTION_THRESHOLD` (`to_verify` : seuil de libération `SEUIL_LIBERATION` et renonciation d'au moins
 une période, art. 10 al. 2 let. a, 11, 14 LTVA ; émis à la création et à la modification qui change `registered_from`,
 jamais à la suppression ni quand seuls la fin ou le numéro changent ; un test par cas), et refuse le chevauchement (`VAT_REGISTRATION_OVERLAP`), une fin avant le début
 (`VALIDATION_ERROR`), un numéro invalide (`VALIDATION_ERROR` via `CheNumber::new`, contrôle modulo 11,
@@ -267,19 +278,29 @@ complète (AC-5) et peut rendre un réglage ultérieur prématuré. Mêmes règl
 compté). Test : raccourcir une inscription pour rendre partielle la dernière des trois années effectives qui précèdent
 une année en TDFN émet `NET_TAX_RATE_TOO_EARLY` pour celle-ci.
 
-**Par différence** (C-3-24). Les avertissements d'une mutation sont ceux de l'état **après** la mutation **moins** ceux
+**Par différence** (C-3-24, amendée par C-3-28). Les avertissements d'une mutation sont ceux de l'état **après** la mutation **moins** ceux
 déjà présents dans l'état **avant** : la même fonction d'évaluation s'applique aux deux états, et la comparaison porte
-sur `(code, params.year)`. Un avertissement qui existait déjà n'est ni rendu ni compté pour le motif (AC-11) : sans
+sur `(code, params.year, nature)` — **tout** avertissement d'année porte `params.year`, celui de l'année `N` mutée
+compris ; la **nature** entre dans la clé parce qu'une mutation peut **confirmer** un écart : `N-1` et `N` effectives
+complètes, `N+1` en TDFN, `N-2` non réglée — `NET_TAX_RATE_TOO_EARLY` vaut `to_verify` pour `N+1` (décompte arrêté sur
+une année inconnue) ; créer `N-2` en TDFN le rend `exception` (arrêté sur une année connue non effective), et une clé
+sans la nature le tiendrait pour « déjà présent », si bien que l'écart confirmé ne serait ni rendu ni motivé (C-3-28).
+Un avertissement qui existait déjà n'est ni rendu ni compté pour le motif (AC-11) : sans
 cette règle, changer la seule convention `round_payable_to_5ct` d'une année `M` dont l'année suivante porte déjà une
 `exception` (ou d'une année en TDFN prématurée) ferait exiger de nouveau un motif pour un écart que la mutation n'a pas
-créé. `MID_YEAR_CHANGE`,
-qui dépend de l'opération et non de l'état, n'a pas d'« avant » : il se juge comme à la table. Pour une création, l'état
+créé. Les avertissements **d'opération** — `MID_YEAR_CHANGE`, et, pour une inscription, `REGISTRATION_YEARS_NOT_SET`
+et `EXEMPTION_THRESHOLD` —, qui dépendent de l'opération et non du seul état, n'ont pas d'« avant » : ils se jugent
+comme à leur table (conditions d'émission ci-dessus), hors différence ; la différence ne porte que sur les
+avertissements d'année. Pour une création, l'état
 d'avant est l'année absente (tous les avertissements de l'année sont rendus) ; pour une suppression, l'état d'après est
 l'année absente (restent `MID_YEAR_CHANGE` et ceux des années suivantes, par différence). Tests : une modification de
 `round_payable_to_5ct` seule, sur une année en TDFN qui portait déjà `NET_TAX_RATE_TOO_EARLY` (`exception`), ne rend
 aucun avertissement et n'exige aucun motif ; la même modification sur une année `M` dont `M+1` porte déjà
 `NET_TAX_RATE_TOO_EARLY` ne rend rien pour `M+1` ; la modification de la méthode de `N-2` (effective → TDFN, cas de « Années suivantes »)
-le fait en revanche émettre pour `N+1` (absent avant, présent après).
+le fait en revanche émettre pour `N+1` (absent avant, présent après) ; la création de `N-2` en TDFN, `N-1` et `N`
+effectives, `N+1` en TDFN, fait rendre `NET_TAX_RATE_TOO_EARLY` pour `N+1` en `exception` (présent avant en
+`to_verify`) et exige le motif (C-3-28) ; la modification du seul numéro d'une inscription rend
+`REGISTRATION_YEARS_NOT_SET` si une année de sa plage n'est pas réglée (avertissement d'opération).
 
 **AC-8 — Point d'accroche des dépôts (TVA-4).** Les dépôts n'existent qu'en TVA-4.1 (`vat_returns`). Le refus
 `VAT_YEAR_FILED` est donc **décidé** par la fonction pure (AC-6, AC-7), testée avec `annee_deposee = true`, et
@@ -340,7 +361,7 @@ jamais recopié), prend le verrou de société, lit `org_type`, les autres anné
   analysé à la main (`true` / `false`, absent = `false`), comme le `date` de `GET /status` (AC-12) : un `Query<bool>`
   rendrait un `400` en texte brut sur `dryRun=oui`, non le JSON `VALIDATION_ERROR`. L'écran s'en sert pour montrer les
   avertissements avant d'enregistrer.
-- Une mutation réelle dont un avertissement **rendu** (par différence, AC-7, C-3-24) est de nature `exception` exige `reason` (texte non blanc, 500
+- Une mutation réelle dont un avertissement **rendu** (par différence, AC-7, C-3-24, C-3-28) est de nature `exception` exige `reason` (texte non blanc, 500
   caractères au plus) ; sans motif → `400 VAT_SETTINGS_REASON_REQUIRED`, `details.warnings` portant la liste, rien
   n'est écrit. Les avertissements `to_verify` et `information` n'exigent pas de motif ; un motif fourni est
   toujours enregistré.
@@ -505,9 +526,14 @@ libellés, validation). La page *Paramètres* porte une carte « TVA » avec *G�
 dans un bloc propre à la story, **toutes les clés de l'écran préfixées `vat-settings-`** (nom du dossier de la feature : `lint-i18n-ownership.js` n'admet dans `features/vat-settings/` que les clés `vat-settings-*` ou d'un espace global `common-`, `error-`…, `keyBelongsToFeature` `:184-193` ; la carte de `settings/+page.svelte` et la route, hors de `features/`, ne sont pas lues par la lint) : méthodes, périodicités, modes, natures et codes d'avertissement (un libellé par code
 de l'AC-7, paramétré), codes de refus, messages de l'écran, suffixe du numéro TVA par langue (`TVA`, `MWST`, `IVA`,
 `VAT`). `npm run lint-i18n-ownership` vert ; `sitesTotal` de `i18n-keys.test.ts` **recompté** depuis la source. Les codes
-d'avertissement et de refus forment une **liste close** de `kesh-core` ; un test lit cette liste et exige, pour chaque
+d'avertissement et de refus forment une **liste close** de `kesh-core` — les dix-sept codes d'avertissement de
+l'AC-7 et les deux de `controler_inscription`, et les **cinq** refus `VAT_*` (`VAT_PERIODICITY_INCOMPATIBLE`,
+`VAT_FLAT_RATE_NOT_ALLOWED`, `VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, et `VAT_SETTINGS_REASON_REQUIRED`, qui
+y figure bien que l'API le décide, AC-11, pour que l'écran le traduise aussi) ; un test lit cette liste et exige, pour chaque
 code, sa clé dans les **quatre** catalogues, et une table de l'écran (code → clé) qui a exactement les mêmes codes,
-dans les deux sens (patron de la garde G24, `textes_coherents.rs`) : un code sans libellé s'afficherait brut.
+dans les deux sens (patron de la garde G24, `textes_coherents.rs:2701`) : un code sans libellé s'afficherait brut.
+L'extracteur de G24, `cles_de_la_table_des_reason` (`textes_coherents.rs:2618`), est lié à la constante
+`OUVERTURE_DES_REASON` : il se **paramètre** par l'ouverture de la table (ses témoins gardés), jamais ne se recopie.
 
 **Les gardes Vitest de l'i18n, que la fiche ne nommait pas** (C-3-27) — chacune rougit sur une forme de libellé, et
 se tient par la même tâche (T6) :
@@ -523,7 +549,15 @@ se tient par la même tâche (T6) :
   relais local d'`i18nMsg` le ferait changer, et se déclare alors (les « 6 relais » sont comptés).
 - **`i18n-libelle-en-dur.test.ts`** : une fonction `*Label`, `*Text` ou `*Display` qui retourne un littéral sans passer
   par `i18nMsg` est refusée ; **`i18n-entrees-a-variables.test.ts`** : un repli et un catalogue qui portent `{ $year }`
-  s'accordent avec l'appel qui passe `year`, dans les quatre locales ; **`i18n-un-repli-par-cle.test.ts`** et
+  s'accordent avec l'appel qui passe `year`, dans les quatre locales — ⚠️ **pour les seuls sites à clé littérale**
+  (`sitesAVariables`, `i18n-entrees-a-variables.test.ts:125` : `if (site.arg?.kind !== 'literal') continue;`) : les
+  libellés **paramétrés** des avertissements, servis par la table et un site à gabarit, échappent aux maillons
+  site ↔ repli et repli ↔ catalogue (seul l'accord entre locales les voit). Leur garde est donc écrite par la story
+  (C-3-30) : `kesh-core` déclare, pour chaque code d'avertissement, le nom de ses paramètres (`year`, `years`…) ; le
+  test Rust de la liste close exige que l'entrée des **quatre** catalogues porte exactement ces variables, et un test
+  Vitest rend chaque libellé de la table avec ses paramètres dans les quatre locales sans qu'aucun `{ $x }` ne survive
+  (patron « aucun placeholder ne survit au rendu » du même fichier, `:243`) ; `params.years`, une liste, se met en texte
+  (années jointes) avant l'appel, Fluent ne prenant que des variables plates ; **`i18n-un-repli-par-cle.test.ts`** et
   **`i18n-repli-divergent-actif.test.ts`** : une clé n'a qu'un repli.
 
 **AC-17 — Manuel et API.**
@@ -558,7 +592,11 @@ l'assujettissement se déclare, C-3-8) ; les tests d'onboarding et de comptage d
   depuis le jour de Zurich — `todayInZurich()` de `tests/e2e/helpers/api-fixtures.ts:527`, jamais `new Date()` ni
   `Date.now()`, que la garde `src/lib/shared/utils/local-date-guard.test.ts` refuse dans les specs ; sélecteurs par
   `data-testid`, non par libellé français, que `src/lib/shared/e2e-selecteurs-traduits.test.ts` refuse —, jamais écrite en dur : le serveur E2E tourne sur l'horloge réelle, et une année figée
-  rendrait le statut du jour « non assujettie » dès l'année suivante) : déclarer une inscription couvrant l'année
+  rendrait le statut du jour « non assujettie » dès l'année suivante) ; `seedTestState('with-company')` en
+  `beforeAll`, patron des 145 specs (`helpers/test-state.ts`) : `truncate_all` vide les deux tables (elles entrent à
+  `TABLES_TO_TRUNCATE`, AC-14) et pose la société du seed CI en `Independant`
+  (`crates/kesh-db/src/test_fixtures.rs:69,112`) — aucune spec ne laisse l'`org_type` changé : seules les specs
+  d'onboarding le choisissent, sur le preset `fresh`, et toute spec réensemence le sien ; déclarer une inscription couvrant l'année
   courante ; régler cette année en effective, trimestriel, convenu (statut du jour « assujettie ») ; en changer la
   méthode pour la TDFN, en semestriel (le trimestriel n'y est pas admis) → avertissement `MID_YEAR_CHANGE`, motif
   exigé, enregistré ; la liste des périodicités suit la méthode ;
@@ -651,9 +689,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 ### Décisions propres à la story
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-3-1 à
-C-3-27 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
+C-3-30 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
 C-3-20 et C-3-21 : validation P4 ; C-3-22 : validation P5 ; C-3-23 : validation P6 ;
-C-3-24 à C-3-27 : validation P7). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
+C-3-24 à C-3-27 : validation P7 ; C-3-28 à C-3-30 : validation P8, C-3-28 amendant C-3-24). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
 d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif exigé pour les seules exceptions
 (C-3-4) ; point d'accroche des dépôts gardé (C-3-5).
 
@@ -667,8 +705,8 @@ d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif
   enregistrements simultanés ne doivent pas se valider l'un contre l'état d'avant l'autre.
 - **`dryRun` et l'enregistrement partagent la même fonction** : une divergence ferait accepter ce que la simulation
   a annoncé refusé.
-- **Les avertissements se jugent par différence** (AC-7, C-3-24) : un écart déjà présent avant la mutation n'exige pas
-  de nouveau un motif. **Les refus ont un ordre** (AC-6, C-3-25).
+- **Les avertissements se jugent par différence** (AC-7, C-3-24, C-3-28) : un écart déjà présent avant la mutation,
+  **à la même nature**, n'exige pas de nouveau un motif ; un `to_verify` devenu `exception` l'exige. **Les refus ont un ordre** (AC-6, C-3-25).
 - **Avertissements calculés contre l'année `N-1` telle qu'elle est en base** ; les années réglées `N+1` à `N+3`
   sont réévaluées, et de même après une mutation d'inscription, selon les règles « Années suivantes » et
   « Couverture modifiée par une inscription » de l'AC-7 (jamais de refus, motif compté).
@@ -834,3 +872,40 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   contre `droit-tva.md` § 1, 2, 3.2, 4.1, 5, 11, sans écart de droit ; RBAC et multi-société des sept routes relus sans
   écart. Symptômes grepés dans la fiche et le registre (`message du serveur`, `traduit par le code`, `C-3-22`,
   `sitesGabarit`).
+- 2026-12-03 — **Validation P8** (huitième et dernière passe permise, contexte frais ; rapport
+  `tva1-3-validate-p8.md` hors dépôt) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 4 LOW. Remédiés tous les huit dans la fiche et
+  le registre (C-3-28 à C-3-30). MEDIUM : (1) la différence des avertissements sur la clé `(code, params.year)` tenait
+  pour « déjà présent » un `to_verify` devenu `exception` (cas refait à la main : `N-2` non réglée puis créée en TDFN
+  devant `N-1`, `N` effectives et `N+1` en TDFN) — clé `(code, params.year, nature)`, `params.year` sur tout
+  avertissement d'année, test ajouté (AC-7, C-3-28) ; (2) `REGISTRATION_YEARS_NOT_SET` d'une inscription en cours
+  listait les années jusqu'à 9999 — plage bornée à l'année du jour ou à celle de `registered_from` (AC-7, C-3-29) ;
+  (3) la règle de différence contredisait l'émission « à la modification » de `REGISTRATION_YEARS_NOT_SET` et
+  d'`EXEMPTION_THRESHOLD` (clé sans `params.year`) — ils sont, avec `MID_YEAR_CHANGE`, des avertissements d'opération,
+  hors différence (AC-7) ; (4) l'AC-16 attribuait à `i18n-entrees-a-variables.test.ts` la garde des libellés
+  paramétrés, qu'il ne voit pas (sites à clé littérale seuls) — garde propre (paramètres déclarés par code, variables
+  des quatre catalogues, rendu sans `{ $x }`) (AC-16, C-3-30). LOW : les `VALIDATION_ERROR` de `kesh-core` sortent
+  d'une fonction pure de validation appelée avant la base, sans quoi l'ordre de l'AC-6 rendait `409` avant `400` ;
+  `seedTestState('with-company')` en `beforeAll` de l'E2E (société `Independant` ; aucune spec ne laisse l'`org_type`
+  changé : seules les specs d'onboarding le choisissent, sur `fresh`, et toute spec réensemence) ; liste close
+  nommée (dix-neuf avertissements, cinq refus `VAT_*` dont `VAT_SETTINGS_REASON_REQUIRED`) ; extracteur de G24
+  paramétré, non recopié. Prémisses de la P7 relues au code sans autre écart : `i18n-keys.test.ts:1376-1385`
+  (`sitesTotal` 4114, `sitesNonResolus` 31, `relais` 6, `sitesGabarit` 12), `MOTIFS_DYNAMIQUES` `:1417`,
+  `CARDINALITES` `:1500`, `SITES_GABARIT_ATTENDUS` `:1591`, assertions `:1796-1806` ; G24 `textes_coherents.rs:2701`
+  ; `errorMessageOf` `error-message.ts:59`, `formatSwissDate` `swiss-date.ts:67`, `todayLocal` `local-date.ts:13` ;
+  quatre cas de « Années suivantes » et de « Par différence » refaits à la main, justes. Symptômes grepés dans la
+  fiche et le registre (`params.year)`, `C-3-24`, `C-3-27`, `entrees-a-variables`).
+  **À recontrôler à l'étape 0 du développement (T0), ligne lue citée au Change Log** — remédiations écrites après la
+  dernière passe permise, relues par personne :
+  - `frontend/src/lib/shared/i18n-entrees-a-variables.test.ts:125` filtre toujours `site.arg?.kind !== 'literal'`
+    (prémisse du MEDIUM 4) et `:243` porte le test « aucun placeholder ne survit au rendu » (patron de C-3-30) ;
+  - `crates/kesh-api/tests/textes_coherents.rs:2610` (`OUVERTURE_DES_REASON`) et `:2618`
+    (`cles_de_la_table_des_reason`) : l'extracteur se paramètre sans casser `g24_l_extracteur_de_la_table_des_reason` ;
+  - `crates/kesh-db/src/test_fixtures.rs:69,112` (`org_type` `Independant` du preset `with-company`), `:432` (boucle
+    de `truncate_all` sur `TABLES_TO_TRUNCATE`) et `crates/kesh-api/src/routes/test_endpoints.rs:192` (le seed
+    tronque d'abord) ;
+  - `crates/kesh-core/src/dates.rs:16` (`ANNEE_MAX`, la borne que C-3-29 évite d'atteindre) ;
+  - la règle de différence de l'AC-7 (clé avec la nature, avertissements d'opération hors différence) se prouve par
+    les tests unitaires de T1 avant le code — en particulier le cas de C-3-28, à constater rouge sous une clé sans la
+    nature ;
+  - l'ordre de l'AC-6 : un corps aux champs d'autorisation en `agreed` **et** à `version` périmée rend `400
+    VALIDATION_ERROR`, non `409` (test à ajouter à T4).

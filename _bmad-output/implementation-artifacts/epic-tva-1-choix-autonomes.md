@@ -111,6 +111,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   cela, la modification d'une simple convention, ou d'une année éloignée, ferait exiger de nouveau un motif pour un
   avertissement `exception` d'une année voisine déjà enregistrée. Alternative : tout réémettre à chaque mutation
   (écartée : motif exigé pour un écart qui ne vient pas de la mutation). Réversible (règle de `kesh-core`).
+  *(Amendée à la validation P8 : C-3-28.)*
 - **C-3-25** (validation P7) — Ordre des contrôles d'une mutation, identique en simulation et en mutation réelle :
   tous les `VALIDATION_ERROR`, puis `404`, puis `409 OPTIMISTIC_LOCK_CONFLICT`, puis les refus de droit
   (`VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, `VAT_FLAT_RATE_NOT_ALLOWED`, `VAT_PERIODICITY_INCOMPATIBLE`), puis,
@@ -125,6 +126,24 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (un `i18nMsg` par valeur) ; codes d'avertissement et de refus par deux tables littérales, patron de la G24, soit
   deux familles dynamiques de `i18n-keys.test.ts`. Alternative : tout en tables (écartée : cinq familles dynamiques
   de plus à tenir aux gardes pour douze valeurs). Réversible (écran).
+- **C-3-28** (validation P8, amende C-3-24) — La différence des avertissements porte sur la clé
+  `(code, params.year, nature)`, et **tout** avertissement d'année porte `params.year` (l'année mutée comprise). Motif :
+  une mutation peut confirmer un écart — `NET_TAX_RATE_TOO_EARLY` d'une année passe de `to_verify` (décompte arrêté sur
+  une année inconnue) à `exception` quand l'année manquante est créée dans une autre méthode ; sans la nature, l'écart
+  confirmé serait tenu pour « déjà présent », ni rendu ni motivé. Les avertissements d'opération (`MID_YEAR_CHANGE`,
+  `REGISTRATION_YEARS_NOT_SET`, `EXEMPTION_THRESHOLD`) restent hors différence. Alternative : ne rendre que
+  l'avertissement dont la nature s'aggrave (écartée : un ordre des natures à définir pour un gain nul, un `to_verify`
+  rendu de nouveau n'exigeant rien). Réversible (règle de `kesh-core`).
+- **C-3-29** (validation P8) — La plage d'une inscription en cours, pour `REGISTRATION_YEARS_NOT_SET`, s'arrête au
+  31 décembre de la plus grande des années du jour (Zurich) et de `registered_from`. Motif : sans borne, la liste
+  des années non réglées irait jusqu'à 9999. Alternatives : la dernière année réglée (écartée : une société sans
+  réglage n'aurait aucune borne), l'année suivant celle du jour (écartée : elle n'est pas encore à régler).
+  Réversible (règle de `kesh-core`).
+- **C-3-30** (validation P8) — Les libellés paramétrés des avertissements ont leur propre garde : `kesh-core` déclare
+  les paramètres de chaque code, le test Rust de la liste close exige les mêmes variables dans les quatre catalogues,
+  un test Vitest rend chaque libellé sans `{ $x }` survivant. Motif : `i18n-entrees-a-variables.test.ts` ne relève
+  que les sites à clé littérale, et la table passe par un site à gabarit. Alternative : un `i18nMsg` littéral par code
+  (écartée : dix-neuf sites au lieu d'une table, contre C-3-27). Réversible (tests).
 
 ## Questions produit
 
