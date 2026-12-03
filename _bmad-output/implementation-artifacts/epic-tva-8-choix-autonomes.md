@@ -21,6 +21,32 @@ retenue : TVA-8 ne l'écrit pas ; il fournit la fonction de décision qu'il appe
 Contexte : les trois stories s'enchaînent (1a → 1b → 2). Option retenue : un worktree, une branche par story partie
 de la branche d'epic et fusionnée en `--no-ff`. Réversible : oui.
 
+## tva8-1a
+
+**C-1a-1 — Le gel se pose sur tout compte, l'écran ne l'offre que pour un compte imputable.** Contexte : un compte
+non imputable ne porte aucune ligne ; refuser côté serveur ajouterait un code et un cas (un compte peut redevenir
+imputable). Option retenue : aucune garde d'état au serveur (archivé compris), action d'écran réservée aux comptes
+imputables. Réversible : oui.
+
+**C-1a-2 — La borne doit être strictement passée, pour la pose comme pour le recul.** Contexte : la contre-passation
+du jour doit rester permise (conception § 7.1) ; même motif que `BOOKS_LOCK_BOUND_NOT_PAST`. Réversible : oui.
+
+## tva8-1b
+
+**C-1b-1 — Le lettrage système n'est pas refusé par le gel.** Contexte : la contre-passation lettre l'écriture
+d'origine avec la sienne (`Origin::Reversal`, `Mode::System`), et un règlement lettre la ligne de créance de la
+facture ; la conception permet la contre-passation datée après la borne. Refuser ce lettrage rendrait impossibles la
+contre-passation d'une écriture gelée et le règlement d'une facture dont la créance est gelée. Option retenue : le gel
+complet refuse le lettrage **manuel** seul. Alternative écartée : refuser tout lettrage d'une ligne gelée
+complètement (lettre de la table § 7.2, « autres attributs refusés »). Réversible : oui. → Question produit Q1.
+
+**C-1b-2 — Un `PUT` identique sur une écriture gelée complètement est refusé, non un no-op.** Contexte : « lecture
+seule » ; un `200` laisserait croire qu'une modification a été acceptée. Sous gel des montants, le no-op reste un
+no-op. Réversible : oui.
+
 ## Questions produit
 
-*(à compléter par les fiches)*
+**Q1 (tva8-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une
+ligne gelée est permis (C-1b-1) ; seul le lettrage manuel est refusé. La table § 7.2 de la conception dit « autres
+attributs refusés ». Proposition retenue en attendant : permis, pour que régler une facture ancienne et contre-passer
+une écriture gelée restent possibles.
