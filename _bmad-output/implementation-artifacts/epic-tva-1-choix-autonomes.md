@@ -106,6 +106,25 @@ produit sont écrites à part, et le développement suit la proposition de la co
   s'appellent « Paramètres TVA », du nom de l'écran (*Paramètres → TVA*), et non « Réglages TVA » : la garde G2
   `aucun_renvoi_au_menu_reglages` refuse le mot capitalisé « Réglages » dans les manuels français et le `README.md`.
   Alternatives : « Assujettissement et années de TVA » (écartée : ne renvoie pas à l'écran). Réversible (texte).
+- **C-3-24** (validation P7) — Les avertissements d'une mutation se jugent **par différence** : ceux de l'état après,
+  moins ceux déjà présents dans l'état avant (même fonction d'évaluation, clé `(code, params.year)`). Motif : sans
+  cela, la modification d'une simple convention, ou d'une année éloignée, ferait exiger de nouveau un motif pour un
+  avertissement `exception` d'une année voisine déjà enregistrée. Alternative : tout réémettre à chaque mutation
+  (écartée : motif exigé pour un écart qui ne vient pas de la mutation). Réversible (règle de `kesh-core`).
+- **C-3-25** (validation P7) — Ordre des contrôles d'une mutation, identique en simulation et en mutation réelle :
+  tous les `VALIDATION_ERROR`, puis `404`, puis `409 OPTIMISTIC_LOCK_CONFLICT`, puis les refus de droit
+  (`VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, `VAT_FLAT_RATE_NOT_ALLOWED`, `VAT_PERIODICITY_INCOMPATIBLE`), puis,
+  pour la mutation réelle seule, `VAT_SETTINGS_REASON_REQUIRED`. Motif : un `Result<_, Refus>` unique rend le premier
+  refus ; sans ordre écrit, deux règles violées à la fois rendraient un code au hasard de l'écriture. Alternative :
+  laisser libre (écartée : test non déterministe). Réversible.
+- **C-3-26** (validation P7) — L'écran affiche un refus par le libellé traduit de son **code** quand le code figure à
+  la table des libellés (codes `VAT_*`), et le message du serveur (`errorMessageOf`) pour tout autre refus
+  (`VALIDATION_ERROR`, qui nomme le champ, `OPTIMISTIC_LOCK_CONFLICT`). Alternative : toujours le message du serveur
+  (écartée : en français littéral, il serait lu tel quel en allemand, en italien et en anglais). Réversible (écran).
+- **C-3-27** (validation P7) — Libellés de l'écran : méthodes, périodicités, modes et natures par **clés littérales**
+  (un `i18nMsg` par valeur) ; codes d'avertissement et de refus par deux tables littérales, patron de la G24, soit
+  deux familles dynamiques de `i18n-keys.test.ts`. Alternative : tout en tables (écartée : cinq familles dynamiques
+  de plus à tenir aux gardes pour douze valeurs). Réversible (écran).
 
 ## Questions produit
 

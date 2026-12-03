@@ -171,6 +171,14 @@ Les deux **conventions** `prices_include_vat` et `round_payable_to_5ct` restent 
 la première n'est pas légale et ne donne que le défaut des documents (`droit-tva.md` § 1.2), la seconde est
 « modifiable au dépôt » (conception § 2.1) — une modification qui ne touche qu'elles n'est pas refusée (C-3-13).
 
+**Ordre des contrôles** (C-3-25), le même en simulation et en mutation réelle, pour que deux règles violées à la fois
+rendent toujours le même code : tous les `VALIDATION_ERROR` d'abord (corps illisible, champ hors plage, champs
+d'autorisation en `agreed`, fin avant début, numéro invalide), puis `404`, puis `409 OPTIMISTIC_LOCK_CONFLICT` (la
+`version` se compare à la ligne lue sous le verrou, **avant** la fonction pure), puis les refus de droit dans l'ordre
+`VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, `VAT_FLAT_RATE_NOT_ALLOWED`, `VAT_PERIODICITY_INCOMPATIBLE`, puis, pour
+la seule mutation réelle, `VAT_SETTINGS_REASON_REQUIRED` (AC-11). Tests : une année déposée **et** d'une périodicité
+incompatible → `VAT_YEAR_FILED` ; une `version` périmée sur une année déposée → `409 OPTIMISTIC_LOCK_CONFLICT`.
+
 Tests unitaires : chaque couple (méthode, périodicité) des douze, admis ou refusé selon la table de l'AC-4 ;
 `flat_rate` admis pour une association, refusé pour `Independant` et `Pme` à la création et au passage à `flat_rate`, **admis** à la modification d'une année déjà en `flat_rate` d'une société `Pme` ; `received` combiné à `net_tax_rate`
 admis (art. 82 OTVA ; conception § 2.2) ; champs d'autorisation en `agreed` ; `annee_deposee = true` refuse la
@@ -220,9 +228,11 @@ inscriptions jointives qui couvrent `N` à elles deux n'émettent ni `YEAR_PARTI
 `NEW_REGISTRANT_NET_TAX_RATE` au titre de la seconde ; une reprise après un jour de trou l'émet.
 
 Pour une **inscription** (AC-10), une fonction pure `controler_inscription` rend :
-`REGISTRATION_YEARS_NOT_SET` (`information` : années couvertes sans réglage, donc non assujetties pour Kesh),
-`EXEMPTION_THRESHOLD` (`to_verify` : seuil de libération `SEUIL_LIBERATION` et renonciation d'au moins une période,
-art. 10 al. 2 let. a, 11, 14 LTVA), et refuse le chevauchement (`VAT_REGISTRATION_OVERLAP`), une fin avant le début
+`REGISTRATION_YEARS_NOT_SET` (`information` : au moins un jour de la plage couvre une année sans réglage, donc non
+assujettie pour Kesh ; `params.years` : la liste triée de ces années ; émis à la création et à la modification, jamais
+à la suppression), `EXEMPTION_THRESHOLD` (`to_verify` : seuil de libération `SEUIL_LIBERATION` et renonciation d'au moins
+une période, art. 10 al. 2 let. a, 11, 14 LTVA ; émis à la création et à la modification qui change `registered_from`,
+jamais à la suppression ni quand seuls la fin ou le numéro changent ; un test par cas), et refuse le chevauchement (`VAT_REGISTRATION_OVERLAP`), une fin avant le début
 (`VALIDATION_ERROR`), un numéro invalide (`VALIDATION_ERROR` via `CheNumber::new`, contrôle modulo 11,
 `crates/kesh-core/src/types/che_number.rs:39`), et toute création, modification ou suppression qui **change la couverture**
 (ajout ou retrait d'un jour) d'une année déposée (`VAT_YEAR_FILED`, AC-8) : les années concernées sont celles qui
@@ -256,6 +266,20 @@ et, pour chacune, les années réglées des trois suivantes : une année devenue
 complète (AC-5) et peut rendre un réglage ultérieur prématuré. Mêmes règles (jamais de refus, `params.year`, motif
 compté). Test : raccourcir une inscription pour rendre partielle la dernière des trois années effectives qui précèdent
 une année en TDFN émet `NET_TAX_RATE_TOO_EARLY` pour celle-ci.
+
+**Par différence** (C-3-24). Les avertissements d'une mutation sont ceux de l'état **après** la mutation **moins** ceux
+déjà présents dans l'état **avant** : la même fonction d'évaluation s'applique aux deux états, et la comparaison porte
+sur `(code, params.year)`. Un avertissement qui existait déjà n'est ni rendu ni compté pour le motif (AC-11) : sans
+cette règle, changer la seule convention `round_payable_to_5ct` d'une année `M` dont l'année suivante porte déjà une
+`exception` (ou d'une année en TDFN prématurée) ferait exiger de nouveau un motif pour un écart que la mutation n'a pas
+créé. `MID_YEAR_CHANGE`,
+qui dépend de l'opération et non de l'état, n'a pas d'« avant » : il se juge comme à la table. Pour une création, l'état
+d'avant est l'année absente (tous les avertissements de l'année sont rendus) ; pour une suppression, l'état d'après est
+l'année absente (restent `MID_YEAR_CHANGE` et ceux des années suivantes, par différence). Tests : une modification de
+`round_payable_to_5ct` seule, sur une année en TDFN qui portait déjà `NET_TAX_RATE_TOO_EARLY` (`exception`), ne rend
+aucun avertissement et n'exige aucun motif ; la même modification sur une année `M` dont `M+1` porte déjà
+`NET_TAX_RATE_TOO_EARLY` ne rend rien pour `M+1` ; la modification de la méthode de `N-2` (effective → TDFN, cas de « Années suivantes »)
+le fait en revanche émettre pour `N+1` (absent avant, présent après).
 
 **AC-8 — Point d'accroche des dépôts (TVA-4).** Les dépôts n'existent qu'en TVA-4.1 (`vat_returns`). Le refus
 `VAT_YEAR_FILED` est donc **décidé** par la fonction pure (AC-6, AC-7), testée avec `annee_deposee = true`, et
@@ -316,7 +340,7 @@ jamais recopié), prend le verrou de société, lit `org_type`, les autres anné
   analysé à la main (`true` / `false`, absent = `false`), comme le `date` de `GET /status` (AC-12) : un `Query<bool>`
   rendrait un `400` en texte brut sur `dryRun=oui`, non le JSON `VALIDATION_ERROR`. L'écran s'en sert pour montrer les
   avertissements avant d'enregistrer.
-- Une mutation réelle dont un avertissement est de nature `exception` exige `reason` (texte non blanc, 500
+- Une mutation réelle dont un avertissement **rendu** (par différence, AC-7, C-3-24) est de nature `exception` exige `reason` (texte non blanc, 500
   caractères au plus) ; sans motif → `400 VAT_SETTINGS_REASON_REQUIRED`, `details.warnings` portant la liste, rien
   n'est écrit. Les avertissements `to_verify` et `information` n'exigent pas de motif ; un motif fourni est
   toujours enregistré.
@@ -340,7 +364,8 @@ invalide, énumération inconnue, `afcReference` blanche ou de plus de 64 caract
 (messages qui disent la règle et sa source). `409 VAT_REGISTRATION_OVERLAP`, `409 VAT_YEAR_FILED`,
 `409 OPTIMISTIC_LOCK_CONFLICT` (code existant) sur `version` périmée ou omise pour une année existante, et sur `version` fournie pour une année absente (supprimée entre-temps) ; `400 VALIDATION_ERROR` pour un `date` de `GET /status` mal formé ou hors plage. `404` pour
 une inscription d'une autre société ou absente, et pour le `DELETE` d'une année non réglée. Messages en français littéral, comme `routes/vat.rs` (pas d'i18n
-côté serveur) ; l'écran traduit par le code.
+côté serveur) ; l'écran traduit par le code les refus `VAT_*` de sa table de libellés et montre le message du serveur
+pour les autres (AC-15, C-3-26).
 
 **Extraction — ce qui rend ces `400` atteignables.** Le patron `routes/vat.rs` lit ses corps par `Json<…>` nu
 (`:296`, `:379`, `:466`) : un corps illisible y rend le `422` natif d'Axum, et une énumération inconnue désérialisée
@@ -468,7 +493,13 @@ libellés, validation). La page *Paramètres* porte une carte « TVA » avec *G�
 - à l'enregistrement : appel `dryRun` ; s'il rend des avertissements, ils s'affichent groupés par nature (« Exception
   — un motif est exigé », « À vérifier », « À savoir »), avec un champ *Motif* obligatoire si une `exception` est
   présente ; puis l'enregistrement réel ;
-- montre le message du serveur à chaque refus (400, 409) et recharge au conflit de version.
+- montre chaque refus (400, 409) : le libellé traduit de son **code** quand il figure à la table des libellés de
+  l'AC-16 (les `VAT_*`, avec la règle et sa source dans la langue de l'interface), sinon le message du serveur par
+  `errorMessageOf` (`VALIDATION_ERROR`, qui nomme le champ ; `OPTIMISTIC_LOCK_CONFLICT`) — C-3-26 ; recharge au conflit
+  de version ; toute erreur attrapée passe par `errorMessageOf` (garde `erreurs-en-texte.test.ts`) ;
+- affiche les dates par `formatSwissDate` (jamais un horodatage tronqué) et, s'il lui faut le jour du jour, le prend de `todayLocal`
+  (garde `local-date-guard.test.ts`, qui parcourt aussi les sources de l'écran) ; le suffixe du numéro TVA vient d'une
+  clé par langue, non d'un littéral.
 
 **AC-16 — Textes.** Clés i18n dans les quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
 dans un bloc propre à la story, **toutes les clés de l'écran préfixées `vat-settings-`** (nom du dossier de la feature : `lint-i18n-ownership.js` n'admet dans `features/vat-settings/` que les clés `vat-settings-*` ou d'un espace global `common-`, `error-`…, `keyBelongsToFeature` `:184-193` ; la carte de `settings/+page.svelte` et la route, hors de `features/`, ne sont pas lues par la lint) : méthodes, périodicités, modes, natures et codes d'avertissement (un libellé par code
@@ -477,6 +508,23 @@ de l'AC-7, paramétré), codes de refus, messages de l'écran, suffixe du numér
 d'avertissement et de refus forment une **liste close** de `kesh-core` ; un test lit cette liste et exige, pour chaque
 code, sa clé dans les **quatre** catalogues, et une table de l'écran (code → clé) qui a exactement les mêmes codes,
 dans les deux sens (patron de la garde G24, `textes_coherents.rs`) : un code sans libellé s'afficherait brut.
+
+**Les gardes Vitest de l'i18n, que la fiche ne nommait pas** (C-3-27) — chacune rougit sur une forme de libellé, et
+se tient par la même tâche (T6) :
+- **Forme des tables** : comme `MANUAL_STATEMENT_REASON_LABELS` (`manual-statement-reason-label.ts`, lu par un test
+  Rust), un seul objet `export const … = {` par table, **une entrée par ligne**, clé littérale en début de ligne, repli
+  compris, **aucun commentaire dans le bloc** ; deux tables (avertissements, refus), donc deux familles dynamiques
+  (`vat-settings-warning-`, `vat-settings-refusal-`). Les méthodes, périodicités, modes et natures s'écrivent en clés
+  **littérales** (un `i18nMsg` par valeur), sans famille dynamique.
+- **`i18n-keys.test.ts`** : en plus de `sitesTotal` (recompté), chaque famille dynamique entre à `MOTIFS_DYNAMIQUES`
+  (valeurs écrites en dur), à `CARDINALITES` (longueur de la table importée), à `SITES_GABARIT_ATTENDUS` (fichier et
+  préfixe), et `ATTENDU.sitesGabarit` passe de 12 à 14 (à recompter à la fusion : les stories de l'epic y touchent
+  aussi) ; `sitesNonResolus` (31 à la base) ne bouge pas si aucun premier argument n'est ni littéral ni gabarit — un
+  relais local d'`i18nMsg` le ferait changer, et se déclare alors (les « 6 relais » sont comptés).
+- **`i18n-libelle-en-dur.test.ts`** : une fonction `*Label`, `*Text` ou `*Display` qui retourne un littéral sans passer
+  par `i18nMsg` est refusée ; **`i18n-entrees-a-variables.test.ts`** : un repli et un catalogue qui portent `{ $year }`
+  s'accordent avec l'appel qui passe `year`, dans les quatre locales ; **`i18n-un-repli-par-cle.test.ts`** et
+  **`i18n-repli-divergent-actif.test.ts`** : une clé n'a qu'un repli.
 
 **AC-17 — Manuel et API.**
 - `docs/manual/fr/user-manual.tex` : une section *Paramètres TVA* — du nom de l'écran (*Paramètres → TVA*), **jamais**
@@ -548,12 +596,12 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   garde `ACCROCHE-TVA-4` ; puis `entities/vat_settings.rs`, `repositories/vat_settings.rs`.
 - [ ] **T4 — API** (AC-10 à AC-13) : `crates/kesh-api/tests/vat_settings_e2e.rs`, puis `routes/vat_settings.rs`,
   erreurs neuves (`errors.rs`), montage dans `lib.rs`, `audit_labels`, registre d'audit, `admin_pat_denied_e2e`,
-  extracteurs `impl_validation_extractor!`, `EXCEPTIONS` de `dates_recues_garde.rs` et tests de
+  extracteurs `impl_validation_extractor!`, ordre des contrôles (AC-6, C-3-25), `EXCEPTIONS` de `dates_recues_garde.rs` et tests de
   `dates_bornes_e2e.rs` (AC-12), `admin-manual.tex` (« N des M routes », AC-14).
 - [ ] **T5 — Sauvegarde et export** (AC-14) : tests d'aller-retour et d'import ancien, puis inventaire, absences
   admises, export CSV.
 - [ ] **T6 — Écran** (AC-15, AC-16) : Vitest, puis feature et route, carte de *Paramètres*, clés i18n ×4,
-  `sitesTotal`.
+  `sitesTotal` et les déclarations de familles de `i18n-keys.test.ts` (AC-16).
 - [ ] **T7 — Manuel et API** (AC-17) ; le compte du registre dans `docs/manual/fr/admin-manual.tex:3703` (AC-14), de pair avec T4.
 - [ ] **T8 — E2E et captures** (AC-19) ; non-régression (AC-18).
 - [ ] **T9 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend, E2E
@@ -603,8 +651,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 ### Décisions propres à la story
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-3-1 à
-C-3-22 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
-C-3-20 et C-3-21 : validation P4 ; C-3-22 : validation P5). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
+C-3-27 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
+C-3-20 et C-3-21 : validation P4 ; C-3-22 : validation P5 ; C-3-23 : validation P6 ;
+C-3-24 à C-3-27 : validation P7). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
 d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif exigé pour les seules exceptions
 (C-3-4) ; point d'accroche des dépôts gardé (C-3-5).
 
@@ -618,6 +667,8 @@ d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif
   enregistrements simultanés ne doivent pas se valider l'un contre l'état d'avant l'autre.
 - **`dryRun` et l'enregistrement partagent la même fonction** : une divergence ferait accepter ce que la simulation
   a annoncé refusé.
+- **Les avertissements se jugent par différence** (AC-7, C-3-24) : un écart déjà présent avant la mutation n'exige pas
+  de nouveau un motif. **Les refus ont un ordre** (AC-6, C-3-25).
 - **Avertissements calculés contre l'année `N-1` telle qu'elle est en base** ; les années réglées `N+1` à `N+3`
   sont réévaluées, et de même après une mutation d'inscription, selon les règles « Années suivantes » et
   « Couverture modifiée par une inscription » de l'AC-7 (jamais de refus, motif compté).
@@ -767,3 +818,19 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   `configuration_transmise.rs`) ; `exports_global_e2e.rs` relu (le test des colonnes `DECIMAL`, `:2717`, n'est pas
   touché : aucune colonne `DECIMAL` neuve). Symptômes grepés dans la fiche et le registre (`Réglages`, `dix noms`,
   `todayInZurich`).
+- 2026-12-03 — **Validation P7** (passe de validation, contexte frais ; rapport `tva1-3-validate-p7.md` hors dépôt) :
+  0 CRITICAL, 0 HIGH, 3 MEDIUM, 4 LOW. Remédiés tous les sept : les avertissements d'une mutation se jugent **par
+  différence** (état après moins état avant) — par état seul, la modification d'une convention ou d'une année voisine
+  faisait réexiger un motif pour une `exception` déjà enregistrée (AC-7, AC-11, C-3-24 ; MEDIUM) ; l'AC-16 ne nommait
+  pas les déclarations de familles dynamiques de `i18n-keys.test.ts` (`MOTIFS_DYNAMIQUES`, `CARDINALITES`,
+  `SITES_GABARIT_ATTENDUS`, `sitesGabarit` 12 → 14), la forme imposée des tables (patron G24) ni les gardes
+  `i18n-libelle-en-dur`, `i18n-entrees-a-variables`, `i18n-un-repli-par-cle`, `i18n-repli-divergent-actif` (C-3-27 ;
+  MEDIUM) ; l'AC-15 (« le message du serveur ») contredisait l'AC-12 et l'AC-16 (« l'écran traduit par le code »)
+  (C-3-26 ; MEDIUM). LOW : ordre des contrôles d'une mutation (AC-6, C-3-25) ; conditions d'émission de
+  `REGISTRATION_YEARS_NOT_SET` et d'`EXEMPTION_THRESHOLD` (AC-7) ; dates de l'écran par `formatSwissDate` et
+  `todayLocal`, erreurs par `errorMessageOf` (AC-15) ; renvoi du registre des choix (C-3-1 à C-3-27) rendu à jour dans
+  les Dev Notes. Prémisses de la P6 relues au code sans écart (G1 `vat_rates.rs:387`, G2 `textes_coherents.rs:168`,
+  G18 `:1462`, spec E2E et ses deux gardes Vitest, `column_snapshot` `admin_backup_e2e.rs:220`) ; AC-7 relu cas par cas
+  contre `droit-tva.md` § 1, 2, 3.2, 4.1, 5, 11, sans écart de droit ; RBAC et multi-société des sept routes relus sans
+  écart. Symptômes grepés dans la fiche et le registre (`message du serveur`, `traduit par le code`, `C-3-22`,
+  `sitesGabarit`).
