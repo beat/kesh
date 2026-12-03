@@ -3,8 +3,8 @@
 Tu relis, en lecture seule et en contexte frais, **la seule remédiation de la validation P2** d'une fiche de story.
 Réponds en français.
 
-**Fiche** : `/home/beat/claude/kesh-wt/tva-3-xml/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`.
-**Diff à relire** : `git -C /home/beat/claude/kesh-wt/tva-3-xml show HEAD -- _bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`
+**Fiche** : `<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`.
+**Diff à relire** : `git -C <worktree> show HEAD -- _bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`
 (le dernier commit, « validation P2 … remédiée dans la fiche »). Le Change Log de la fiche dit ce que la P2 a trouvé
 et comment chaque point a été remédié.
 

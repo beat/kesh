@@ -3,12 +3,12 @@
 Tu fais une revue de code adversariale, en lecture seule, de la crate Rust `kesh-vat` (décompte de TVA suisse au
 format eCH-0217 2.0.0). Réponds en français.
 
-**Code** : le commit `87346e42a` du worktree `/home/beat/claude/kesh-wt/tva-3-xml`
-(`git -C /home/beat/claude/kesh-wt/tva-3-xml show 87346e42a --stat`), soit `crates/kesh-vat/**`, et l'ajout au
+**Code** : le commit `87346e42a` du worktree `<worktree>`
+(`git -C <worktree> show 87346e42a --stat`), soit `crates/kesh-vat/**`, et l'ajout au
 workspace (`Cargo.toml`). **Fiche (contrat)** :
-`/home/beat/claude/kesh-wt/tva-3-xml/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md` (décisions D1 à
+`<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md` (décisions D1 à
 D17, AC1 à AC12, bloc API). **Norme** (texte extrait) : `/tmp/ech0217-fr.txt` ; XSD :
-`/home/beat/claude/kesh/data-not-committed/compta2025/tva-ech0217/eCH-0217-2-0-0.xsd`. Ne lis PAS
+`<copie locale des XSD>/eCH-0217-2-0-0.xsd`. Ne lis PAS
 `…/compta2025/tva-gen/entrees/` (données réelles).
 
 Mène **trois lentilles** et nomme-les dans le rapport :

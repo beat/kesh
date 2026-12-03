@@ -2,8 +2,9 @@
 //! officiel, indentation par tabulations, fins de ligne LF (fiche tva3-5a, AC3).
 //!
 //! Les éléments facultatifs absents ne sont pas écrits (norme § 4.1 : aucun élément vide, sauf le
-//! transfert explicite d'une chaîne vide — `descriptionVariousDeduction` vide s'écrit
-//! `<…></…>`).
+//! transfert explicite d'une chaîne vide). Un texte vide s'écrit tel quel : seule
+//! `descriptionVariousDeduction` l'admet (XSD : `minLength` 0), les autres textes étant refusés
+//! vides par les contrôles de forme.
 
 use crate::amount::Amount;
 use crate::model::{ReportingMethod, VatReturn};

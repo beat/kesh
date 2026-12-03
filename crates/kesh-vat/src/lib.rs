@@ -255,7 +255,8 @@ pub fn generate(ret: &VatReturn, opts: &Options) -> Result<Declaration, Rejectio
 
     // D16 : les montants **calculés** (500/510 quand la crate le calcule, base 383 issue d'une
     // agrégation) restent dans la borne des entrées ; un montant d'entrée est déjà contrôlé par
-    // `checks::form`, et n'est pas signalé deux fois.
+    // `checks::form`. Limite connue : une ligne 383 d'entrée hors borne, agrégée avec une autre au
+    // même taux, est signalée deux fois (en entrée et en ligne écrite).
     let mut computed: Vec<(&'static str, Amount)> = Vec::new();
     if ret.payable_tax.is_none() {
         computed.extend(payable.map(|p| ("payableTax", p)));

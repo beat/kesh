@@ -2,17 +2,17 @@
 
 Tu valides, en lecture seule, une fiche de story BMAD avant développement. Réponds en français.
 
-**Fiche** : `/home/beat/claude/kesh-wt/tva-3-xml/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`
+**Fiche** : `<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`
 (story : une crate Rust pure, `kesh-vat`, qui écrit le décompte de TVA suisse au format eCH-0217 2.0.0).
 
 **Sources à confronter** (lecture seule) :
-- la conception : `/home/beat/claude/kesh-gate-logs/epic-tva/conception-finale.md` (§ 3.1, § 5, § 11, § 12 TVA-3) ;
+- la conception : `<dossier de conception>/conception-finale.md` (§ 3.1, § 5, § 11, § 12 TVA-3) ;
 - la norme, texte extrait : `/tmp/ech0217-fr.txt` ; PDF, XSD `eCH-0217-2-0-0.xsd` et ses imports (eCH-0108-7-0,
   eCH-0058-5-0), exemple officiel `eCH-0217_V2.0.0_example_effectiveReportingMethod.xml`, tous dans
-  `/home/beat/claude/kesh/data-not-committed/compta2025/tva-ech0217/` ;
-- le prototype dont la logique se porte : `/home/beat/claude/kesh/data-not-committed/compta2025/tva-gen/src/lib.rs`
+  `<copie locale des XSD>/` ;
+- le prototype dont la logique se porte : `<prototype>/src/lib.rs`
   et `tests/decomptes.rs` (ne lis PAS `tva-gen/entrees/` : données réelles) ;
-- le dépôt : `/home/beat/claude/kesh-wt/tva-3-xml` (`CLAUDE.md`, `Cargo.toml`, `crates/kesh-core/Cargo.toml`).
+- le dépôt : `<worktree>` (`CLAUDE.md`, `Cargo.toml`, `crates/kesh-core/Cargo.toml`).
 
 **Axes** (exerce-les tous et dis lesquels tu as réellement exercés, et lesquels non) :
 1. Fidélité à la norme : ordre et noms des éléments, types, bornes, formules de 500/510 (tableaux 22 et 25),

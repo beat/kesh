@@ -3,14 +3,14 @@
 Tu fais une revue de code adversariale, en lecture seule, de la crate Rust `kesh-vat` (décompte de TVA suisse au
 format eCH-0217 2.0.0). Réponds en français.
 
-**Code** : `crates/kesh-vat/**` à `HEAD` du worktree `/home/beat/claude/kesh-wt/tva-3-xml`, soit le développement
-(`87346e42a`) et la remédiation de la revue P1 (`898860e19`, `git -C /home/beat/claude/kesh-wt/tva-3-xml show
+**Code** : `crates/kesh-vat/**` à `HEAD` du worktree `<worktree>`, soit le développement
+(`87346e42a`) et la remédiation de la revue P1 (`898860e19`, `git -C <worktree> show
 898860e19`). La P1 a rendu 4 MEDIUM et 6 LOW, tous remédiés (Change Log de la fiche). **Relis d'abord la
 remédiation** : a-t-elle introduit un défaut (montants calculés bornés, arithmétique contrôlée, paramètres `rule` et
 `method`, déplacement de l'exemple officiel, nouveaux tests) ? Puis la crate entière, avec les trois lentilles. **Fiche (contrat)** :
-`/home/beat/claude/kesh-wt/tva-3-xml/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md` (décisions D1 à
+`<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md` (décisions D1 à
 D17, AC1 à AC12, bloc API). **Norme** (texte extrait) : `/tmp/ech0217-fr.txt` ; XSD :
-`/home/beat/claude/kesh/data-not-committed/compta2025/tva-ech0217/eCH-0217-2-0-0.xsd`. Ne lis PAS
+`<copie locale des XSD>/eCH-0217-2-0-0.xsd`. Ne lis PAS
 `…/compta2025/tva-gen/entrees/` (données réelles).
 
 Mène **trois lentilles** et nomme-les dans le rapport :

@@ -273,7 +273,7 @@ fn computed_payable_tax_stays_within_the_bound() {
     assert_eq!(codes(&r.errors), vec![FindingCode::Form], "{:?}", r.errors);
     let p = &r.errors[0].params;
     assert!(p.contains(&("element", "payableTax".to_string())), "{p:?}");
-    // Fourni, le même montant n'est signalé qu'une fois (par la forme, comme une entrée).
+    // Un 500 fourni hors borne n'est signalé qu'une fois (par la forme, comme une entrée).
     let mut ret = effective_net_first_filing();
     ret.payable_tax = Some(Amount::from_cents(100_000_000_000_000_000));
     let r = generate(&ret, &no_business()).unwrap_err();

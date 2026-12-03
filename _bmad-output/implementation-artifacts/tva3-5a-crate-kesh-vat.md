@@ -1,6 +1,6 @@
 # Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
 
-Status: review (développement terminé ; validation terminée en P4, voir le Change Log)
+Status: review (revue close ; gate complet final au Dev Agent Record)
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-03, en autonomie, sur `epic/tva-3-xml` (partie de `main` à fb291efc2). Validations : voir le Change Log. -->
 
@@ -377,6 +377,19 @@ fois.
   - L8 — doc de module de `xml.rs` : l'exception de la chaîne vide explicite.
   Gates ciblés : `cargo test -p kesh-vat` 55 passés (22 + 21 + 11 + 1), 3 ignorés ; tests ignorés : 3 passés, 8 XML
   valides (`xsd-ignored-r2.log`) ; clippy `-p kesh-vat`, `cargo doc` verts.
+- 2026-12-03 — **Revue de code P3 ciblée** (Haiku, une lentille sur le commit `7bab5af51`, prompt
+  `tva3-5a-crate-kesh-vat-review-prompt-p3-ciblee.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 3 LOW, tous trois sur des
+  commentaires ; vérifié : `round` (−10,025 avec et sans reste, −999,945, extrêmes), `unreachable!` et
+  `debug_assert!` inatteignables, montants des tests, UID et horodatage remplacés, mutations pensées ; non vérifié :
+  exécution, XSD pour la chaîne vide. Remédiés **sans changer le comportement** : commentaire de la borne D16 (il
+  promettait « pas de double signalement » ; limite écrite : une ligne 383 d'entrée hors borne agrégée avec une autre
+  au même taux est signalée deux fois, sans effet sur l'acceptation), commentaire du test de borne de 500, doc de
+  module de `xml.rs`. **Boucle de revue close** : tendance 4 → 0 → 0 MEDIUM (P1 Opus, P2 Sonnet, P3 ciblée Haiku).
+- 2026-12-03 — **Gate complet** (nextest, profil `ci`, base `kesh_tva3x_gate` remise à zéro sur dev4, place 2) au
+  commit `7bab5af51` : 7356 exécutés, **7355 passés, 1 échec**, 23 ignorés — `textes_coherents::
+  aucun_chemin_de_station_dans_les_fichiers_versionnes` : les six prompts de passe de cette story citaient des
+  chemins absolus de la station. Corrigé (chemins remplacés par `<worktree>`, `<copie locale des XSD>`…), binaire
+  `textes_coherents` rejoué : 40/40. Gate complet rejoué au commit final (ci-dessous, Dev Agent Record).
 
 ## Dev Agent Record
 
