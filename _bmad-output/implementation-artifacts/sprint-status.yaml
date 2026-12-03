@@ -1439,7 +1439,7 @@ development_status:
   # fichier epic-tva-1-codes.md ; branche epic/tva-1-codes ; solde plafonné à 4 issues.
   epic-tva-1: in-progress  # 2026-12-03 kickoff
   tva1-1-codes-tva: backlog  # closes #394 ; migration
-  tva1-2-taux-a-la-date: backlog  # closes #395
+  tva1-2-taux-a-la-date: drafted  # closes #395 ; 2026-12-03 fiche écrite, validation à venir
   tva1-3-reglages-tva-par-annee: backlog  # migration
   tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
   tva1-5-ligne-codee-saisie: backlog  # refs #396
