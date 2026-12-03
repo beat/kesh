@@ -112,6 +112,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   une ligne pour son taux — le serveur tranche. Alternative : refuser sur la liste périmée (refuserait un taux valide à
   la nouvelle date) ou bloquer l'enregistrement pendant le rechargement (une attente de plus pour un cas que le
   serveur juge déjà). Réversible.
+  Précisé en validation P8 : le critère exact du refus client est « la date du champ égale la date de la liste
+  affichée » ; un champ de date non valide, la liste restant à son ancienne date, n'est jamais refusé pour son taux.
+  Réversible.
 
 ## Questions produit
 
