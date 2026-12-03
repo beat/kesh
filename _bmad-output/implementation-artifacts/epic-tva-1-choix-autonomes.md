@@ -233,6 +233,24 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `KNOWN_VIOLATIONS` (écartée : liste de dette) ; un second site de gabarit dans la route (écarté : DRY).
   *Réversibilité* : totale.
 
+### Story tva1-1b — validation P3 (2026-12-04)
+
+- **C-1b-7** — *Contexte* : le test G1 doit admettre sept taux 2018-2023 « sur les lignes du passage », mais le source
+  LaTeX est coupé en lignes et un taux n'est pas forcément sur la ligne du repère. *Retenu* : le passage est un bloc
+  entre deux commentaires `% taux-2018-2023:debut` / `:fin` (patron de `bloc_marque`, G23) ; G1 en retire le bloc avant
+  `perimes` et échoue si un marqueur manque. *Alternatives* : repère sur une seule ligne (écarté : un taux sur la ligne
+  suivante rougirait) ; G1 déplacé dans `kesh-api` (écarté : un test de plus déplacé sans rapport avec le sujet).
+  *Réversibilité* : totale (test et un commentaire TeX).
+- **C-1b-8** — *Contexte* : les deux raisons du compte rendu (`exists`, `overlap`) n'ont pas d'ensemble fermé
+  énumérable côté serveur (`RateSkipReason` sans `ALL`), alors que la fiche les rangeait parmi les familles à gabarit et
+  à garde croisée. *Retenu* : deux clés littérales, sans gabarit ni garde croisée ; un cas de Vitest par raison.
+  *Alternatives* : ajouter `RateSkipReason::ALL` à `kesh-db` (écarté : production de `kesh-db` touchée, nextest et module
+  de plus pour deux valeurs). *Réversibilité* : totale.
+- **C-1b-9** — *Contexte* : `ANGLE_MORT_CLE_EN_COLONNE` est épinglée à la ligne `vat-rates/+page.svelte:63`, que le retrait
+  de `categoryLabel` (C-1b-6) décale. *Retenu* : la ligne se relève après le retrait, par la garde ; le site neuf du
+  libellé de code est nommé de même. *Alternatives* : épingler au nom de fonction (écarté : changer la garde sort du
+  périmètre). *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs
