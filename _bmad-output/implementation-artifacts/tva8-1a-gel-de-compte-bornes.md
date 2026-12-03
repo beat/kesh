@@ -168,8 +168,9 @@ forment pas de cycle entre elles, mais leur verrou exclusif **en attente** sur u
 des écrivains qui lisent plusieurs comptes en partagé (tva8-1b, AC-3 : une demande partagée neuve attend derrière une
 demande exclusive en file sur la même ligne), et InnoDB désigne alors comme victime la transaction la plus légère —
 la pose ou la levée. Leurs handlers sont donc enveloppés par `crate::retry::retry_app_on_deadlock`, comme
-`archive_account` (`routes/accounts.rs`, `retry_app_on_deadlock("accounts::archive", …)`, une seule ligne verrouillée
-elle aussi) ; leurs routes restent classées `SansEcritureAuJournal` (AC-7), statut qui ne dit rien de l'enveloppe.
+`archive_account` (`routes/accounts.rs`, `retry_app_on_deadlock("accounts::archive", …)`, même enveloppe ; l'archivage
+verrouille, lui, d'autres lignes en plus de la sienne — ses doc-comments le disent —, la pose et la levée n'en
+verrouillent aucune autre) ; leurs routes restent classées `SansEcritureAuJournal` (AC-7), statut qui ne dit rien de l'enveloppe.
 
 Le gel se pose sur un compte **archivé** comme sur un actif (aucune garde d'état : un compte archivé porte des lignes
 anciennes). Il se pose sur un compte non imputable sans effet (aucune ligne ne s'y écrit) : l'écran n'offre l'action
@@ -231,7 +232,14 @@ clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancé
   `UnlockBooksRequest.through` — sans quoi la garde rougit (la preuve de classe B se cherche au fichier : les deux
   structures de requête ont les mêmes noms de champ, d'où un test par champ et par route). Les **deux structures de
   requête et les deux handlers vivent dans `routes/accounts.rs`** : `present_or_null` y est privé (`fn`, non `pub`),
-  et ne se déplace pas. Un test par champ prouve le refus d'une année hors de 1000 à 9999, sous la forme des lignes
+  et ne se déplace pas. **Noms retenus** (les registres des tests de structure les citent : `EXCEPTIONS` par
+  `(fichier, structure, champ)`, `audit_route_registry.rs` par `module::handler`) : structures `FreezeAccountRequest`
+  et `UnfreezeAccountRequest` (`#[serde(rename_all = "camelCase")]`), handlers `freeze_account` et
+  `unfreeze_account` — d'où `("routes/accounts.rs", "FreezeAccountRequest", "full_through", ClasseB)` et les trois
+  autres entrées de même forme, et `("post", "accounts::freeze_account", Traced, SansEcritureAuJournal)` et
+  `("post", "accounts::unfreeze_account", Traced, SansEcritureAuJournal)`. Les deux handlers répondent par l'aide
+  locale `response(&state, account)` (elle calcule `letterable` et `currency_locked` que demande
+  `AccountResponse::new`), comme `archive_account`, et rendent le compte relu par le dépôt. Un test par champ prouve le refus d'une année hors de 1000 à 9999, sous la forme des lignes
   de `dates_bornes_e2e.rs` (`"POST books-lock through"` en est le patron), quatre lignes neuves.
 - « Aujourd'hui » est la date de Zurich de l'horloge de la requête, comme pour `books-lock` :
   `state.horloge.aujourd_hui()` (`routes/companies.rs`, `lock_company_books`), lue une fois par requête.
@@ -239,7 +247,9 @@ clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancé
   `BOOKS_LOCK_BOUND_NOT_PAST`) entrent à la liste blanche de `AppError` (`crates/kesh-api/src/errors.rs`, à côté de
   `"booksLockBoundNotPast"`) avec un message par locale (quatre catalogues `kesh-i18n`, clés
   `accounts-error-freeze-nothing-to-do`, `accounts-error-freeze-bound-not-past` et
-  `accounts-error-unfreeze-motif-required`, sur le patron des `accounts-error-*` existants) — tous trois traversent la
+  `accounts-error-unfreeze-motif-required`, sur le patron des `accounts-error-*` existants ; le texte de repli
+  écrit dans `errors.rs` **égale** la valeur `fr-CH` de la clé, sans quoi la garde G9 de `textes_coherents.rs`
+  rougit) — tous trois traversent la
   frontière en `400` de code `INVALID_INPUT` (bras `DbError::InvalidInput` d'`errors.rs`, comme `booksLockBoundNotPast`) :
   c'est le **message** traduit qui les distingue, et c'est lui que les tests de l'AC-8 vérifient ; `NotFound` → `404` ;
   `IllegalStateTransition` → `409 ILLEGAL_STATE_TRANSITION`, message générique « Transition d'état interdite »
@@ -252,7 +262,8 @@ clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancé
   `books-lock/release`, et son couple `("POST", "/api/v1/accounts/1/freeze/release")` entre à `ADMIN_COUPLES` :
   compteur des constructeurs relevé d'une unité (57 à la rédaction) et tuple de répartition) ;
   `audit_labels.rs` (`account.frozen`, `account.unfrozen`, `account.freeze_restored` de l'AC-2 bis, dans l'ordre
-  alphabétique de la liste : `account.freeze_restored`, `account.frozen`, puis `account.unfrozen` avant
+  alphabétique de la liste `ACTIONS`, que `les_trois_listes_sont_triees_et_sans_doublon` impose : `account.created`,
+  **`account.freeze_restored`, `account.frozen`**, `account.reactivated`, `account.retyped`, **`account.unfrozen`**,
   `account.updated`), sa garde `audit_label_registry.rs`, et les clés `audit-log-action-account-frozen`, `-unfrozen`,
   `-freeze-restored` des quatre catalogues (sur le patron de `audit-log-action-books-unlocked`) ;
   `audit_acteur_garde.rs` : **aucune entrée neuve pour `freeze` et `unfreeze`** (elles écrivent par
@@ -281,11 +292,16 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
 - l'action **Geler…** (rôles Administrateur et Comptable, compte imputable) ouvre un dialogue à deux champs de date
   facultatifs, préremplis vides, qui rappelle les bornes courantes et ce que veut dire chacune (une phrase) ; chaque
   champ porte un `max` à la veille du jour de Zurich (`dayBefore(todayInZurich())`, comme le verrou de période de
-  *Paramètres*) et un `min` au lendemain de la borne courante s'il y en a une, par un `dayAfter` posé dans
-  `shared/utils/local-date.ts` à côté de `dayBefore`, les deux sur **une** fonction privée de décalage d'un jour
-  (aucune troisième écriture de l'arithmétique de dates ; pas d'import de `features/invoices/invoice-helpers.ts`
-  depuis le plan comptable, aucun écran n'important les aides d'une autre fonctionnalité) — confort de saisie, le refus
-  qui fait autorité restant celui du serveur ; il n'envoie que les champs saisis ; les refus du serveur s'affichent en
+  *Paramètres*) et un `min` au lendemain de la borne courante s'il y en a une. Ce `dayAfter` **existe déjà**
+  (`features/exchange-rates/exchange-rates-grid.ts`, `export function dayAfter`, employé par la grille des cours) :
+  il **se déplace** dans `shared/utils/local-date.ts` à côté de `dayBefore`, les deux sur **une** fonction privée de
+  décalage d'un jour (ni seconde fonction de même nom, ni aucune écriture de plus de l'arithmétique de dates ; la
+  grille des cours l'importe de là — le développeur greppe `dayAfter` avant le déplacement, aucun autre appelant n'est
+  attendu —, et un test de `local-date` couvre les deux sens, dont un changement de mois et d'année et le 29 février ;
+  pas d'import de `features/invoices/invoice-helpers.ts` depuis le plan comptable, aucun écran n'important les aides
+  d'une autre fonctionnalité) — confort de saisie, le refus qui fait autorité restant celui du serveur. Quand le
+  `min` dépasse le `max` (borne courante à la veille du jour : plus rien à avancer), le champ est désactivé et le
+  dialogue le dit ; il n'envoie que les champs saisis ; les refus du serveur s'affichent en
   clair (message traduit du serveur, pas de code brut) ; après un succès, la liste est rechargée (`loadAccounts()`,
   comme après l'archivage), pour que le compte y porte sa `version` neuve ;
 - l'action **Lever le gel…** (Administrateur seul, compte qui porte au moins une borne) ouvre un dialogue : pour chaque
@@ -294,7 +310,10 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
 - les types (`accounts.types.ts`) portent `frozenFullThrough?: string` et `frozenAmountsThrough?: string`,
   **facultatifs** (champs absents quand vides, AC-7) ;
 - textes dans les quatre catalogues (`fr-CH`, `de-CH`, `it-CH`, `en-CH`), propriété des clés conforme
-  (`npm run lint-i18n-ownership`), `sitesTotal` de `i18n-keys.test.ts` **recompté** depuis la source s'il change ;
+  (`npm run lint-i18n-ownership`) : les clés de l'écran portent le préfixe `accounts-` (pluriel, comme le dossier
+  `features/accounts/` et `accounts-mirror-*`) — `accounts-freeze-*` et `accounts-unfreeze-*` —, jamais `account-` si
+  un dialogue vit dans ce dossier (dette #30 de la liste `KNOWN_VIOLATIONS`) ; `sitesTotal` de `i18n-keys.test.ts`
+  **recompté** depuis la source s'il change ;
 - tests Vitest de la marque, des deux dialogues (champs envoyés, rôle, refus affiché) ;
 - un test E2E Playwright (spec neuve) : poser un gel, le voir dans la liste, le lever avec motif ;
 - **captures d'écran**, thème clair : liste avec marques, dialogue de pose, dialogue de levée, refus affiché — sous
@@ -411,6 +430,19 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   après la pose comme après la levée ; champs facultatifs des types de l'écran ; fichier de tests de l'API nommé ;
   Dev Notes alignées sur C-1a-11 (story non découpée). À reporter au registre (C-1a-8 amendé) et à tva8-1b (Dev Note
   « aucun cycle avec elles ») : voir le rapport de passe.
+- 2026-12-03 — **Validation P4 (modèle B)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW, tous remédiés dans la fiche. Les
+  remédiations des P1 à P3 ont été relues au code et tiennent (`NewAuditLogEntry::par`, `Acteur` `Copy`,
+  `FIND_BY_ID_FOR_UPDATE_SQL`, `present_or_null` privé, motif de classe B de `dates_recues_garde.rs`, ligne `SITES` de
+  `run_backup_and_restore` à `User, 2`, segment de `echecs_avant_sauvegarde_tous_convertis`, « seize colonnes » de
+  `api-external.md`, `unlock_books` qui admet la borne égale, `AccountResponse::new` seul constructeur, aucun autre
+  littéral d'`Account` hors `kesh-db`). MEDIUM : le `dayAfter` que l'écran devait « poser » existe déjà dans
+  `exchange-rates-grid.ts` — une seconde fonction de même nom aurait dupliqué l'arithmétique de dates que l'AC-9
+  voulait unique : il se déplace dans `local-date.ts`, sur la fonction de décalage partagée avec `dayBefore` (AC-9).
+  LOW : champ de date désactivé quand `min` dépasse `max` ; préfixe `accounts-` des clés de l'écran (ownership) ;
+  noms des structures de requête et des handlers fixés, avec les entrées d'`EXCEPTIONS` et du registre de routes
+  qui en dépendent, et aide `response` (AC-7) ; repli Rust égal à la valeur `fr-CH` (garde G9) ; ordre de `ACTIONS`
+  écrit en entier ; précédent d'`archive_account` ramené à son enveloppe (il verrouille d'autres lignes que la
+  sienne). À reporter : voir le rapport de passe.
 
 ## Dev Agent Record
 

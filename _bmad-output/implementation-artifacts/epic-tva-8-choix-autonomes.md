@@ -61,6 +61,9 @@ comme l'archivage (validation P2).
 **C-1a-11 — tva8-1a n'est pas découpée** malgré sa densité (la trace de restauration aurait pu partir en tva8-1a2) :
 elle reste dans le périmètre de quatre crates et se relit par couche. Réversible : oui.
 
+**C-1a-12 — `dayAfter` se déplace dans `shared/utils/local-date.ts`** (la grille des cours l'importe de là), à côté de
+`dayBefore` ; un second `dayAfter` est écarté (validation P4). Réversible : oui.
+
 ## tva8-1b
 
 **C-1b-1 — Le lettrage système n'est pas refusé par le gel.** Contexte : la contre-passation lettre l'écriture
