@@ -27,6 +27,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `list_active_for_company`. tva1-2a écrit donc la liste datée dans `vat_rates.rs` (portées `ALaDate` / `NonEchuAu`),
   retire les deux filtres Rust de la route et retire `list_active_for_company`. `list_all_by_company` n'a que deux
   appelants (vue historique `?history=true`, export global) : la sauvegarde parcourt les tables sans passer par lui.
+  **Complété en validation P8 de tva1-2a** : les deux lectures SQL de `vat_rates` écrites par tva1-1a hors du dépôt
+  (`repositories/vat_codes.rs:461`, existence d'une clé avant installation ; `routes/vat_codes.rs:319`, existence d'une
+  catégorie) se déplacent de préférence dans `vat_rates.rs`, comme fonctions non datées listées avec leur motif.
 - **C-2-2** — Un avoir se juge à la **date de la facture créditée** (conception § 1.6 : avoir codé avec le code de la vente, donc au taux de la vente ; l'art. 41 LTVA ne fixe que la période),
   non à la sienne : un avoir de 2024 sur une facture de 2023 à 7,7 % est accepté. Alternative : date de l'avoir (lettre
   de la conception, refuserait une correction légitime). Question Q-2-1.
@@ -125,7 +128,10 @@ produit sont écrites à part, et le développement suit la proposition de la co
   **Complété en validation P6 de tva1-2a** : cette route remplace tout le taux (`label`, `validTo` absents → libellé =
   catégorie, sans fin) ; une réactivation qui n'envoie que `active: true` et `version` rend un taux échu valide sans fin
   si aucun autre taux actif de sa catégorie ne la refuse pour chevauchement. Le message, le manuel et les notes de
-  version disent de renvoyer les valeurs actuelles.
+  version disent de renvoyer les valeurs actuelles. **Complété en validation P8 de tva1-2a** : quand un autre taux
+  actif de la catégorie couvre la période (taux désactivé puis remplacé), la réactivation est refusée pour
+  chevauchement ; il ne reste qu'un taux daté sous une autre catégorie, à un `valid_from` autre que celui du taux
+  désactivé (clé unique `(company_id, rate, valid_from)`).
 - **Q-2-3** (tva1-2, validation P2) — Prestation effectuée avant un changement de taux et facturée après : le taux se
   juge à la date de la facture (conception § 9.2), si bien qu'une facture de janvier 2024 pour une prestation de
   décembre 2023 à 7,7 % est refusée, alors que le régime transitoire (art. 115 LTVA ; à confirmer, absent de
