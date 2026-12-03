@@ -110,7 +110,9 @@ exhaustifs : sa définition et l'arm de `DbError::error_code()` (`crates/kesh-db
 DesignatedAccountsWrongType(_) => "DESIGNATED_ACCOUNT_WRONG_TYPE"`, validation P5, L-5), puis le rendu de
 `AppError` ; `crates/kesh-api/src/errors.rs` la rend en
 **`400`**, code **`VAT_RATE_NOT_VALID_AT_DATE`**, `details` = `{ "date": "AAAA-MM-JJ", "rates": ["7.70"], "basis":
-"documentDate" | "invoiceDate" | "today" }` (les taux en chaîne à deux décimales, comme la réponse de `/vat-rates`) et
+"documentDate" | "invoiceDate" | "today" }` (les taux en chaîne à deux décimales, comme la réponse de `/vat-rates` ; un taux reçu à plus de deux décimales, que
+rien ne borne avant ce contrôle, s'écrit **tel que reçu, sans arrondi** — `8.101` et non `8.10`, qui est un taux
+valide : validation P7, L-3) et
 un `message` traduit (catalogues serveur `crates/kesh-i18n/locales/*/messages.ftl`, fonction `t_args` avec littéral
 de repli écrit en entier pour la garde G9, patron `designated_account_wrong_type_response`, `errors.rs:2600-2640`) :
 - `documentDate` (`error-vat-rate-not-valid-at-date`) : « Taux de TVA hors vigueur au { $date } : { $rates } %.
@@ -122,7 +124,8 @@ de repli écrit en entier pour la garde G9, patron `designated_account_wrong_typ
 - `invoiceDate` (avoir, clé **propre** `error-vat-rate-not-valid-at-invoice-date`, validation P2, M-1 ; reformulée à la
   validation P5, L-3 et M-2) : « L'avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } %
   (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l'administrateur installe le jeu
-  suisse (Paramètres → Codes TVA) ; un taux désactivé ne se réactive pas depuis l'écran : seule une requête
+  suisse (Paramètres → Codes TVA) ; pour une date d'avant 2018 ou un taux jamais défini, il saisit le taux daté
+  (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas (validation P7, L-5) ; un taux désactivé ne se réactive pas depuis l'écran : seule une requête
   d'Administrateur en session à l'API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l'identifiant du taux, actif
   à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels). » — la phrase dit les deux causes et les
   deux remèdes qui existent, sans accord en nombre (comme `documentDate`) ; aucun ne passe par une modification de la
@@ -291,7 +294,9 @@ Tests d'abord, rouge constaté, puis vert.
   posée par le test (7,70 `valid_to = 2024-01-01` pour l'échu, un taux `active = FALSE` pour le désactivé), faute de
   quoi le refus d'un 7,70 absent de la fixture ne prouve rien de la date ; (iii) l'**ordre des refus de la
   validation** (Pièges) : un brouillon qui cumule une capacité de PDF dépassée et un taux hors date rend d'abord
-  `INVOICE_LINES_DO_NOT_FIT_PDF`, puis, la capacité rétablie, le refus du taux.
+  `INVOICE_LINES_DO_NOT_FIT_PDF`, puis, la capacité rétablie, le refus du taux. **Ajouts de la validation P7** :
+  (iv) un taux de plus de deux décimales (`8.101`) est refusé et écrit tel quel dans `details.rates` (L-3) ; (v) un
+  `PUT` sur une facture validée à un taux hors de sa date rend `400 VAT_RATE_NOT_VALID_AT_DATE`, non `409` (L-4).
 
 **AC-12 — Inventaire des sites non résolus (serveur, mère AC-17 partie Rust).** Une garde (test de `kesh-api` ou de `kesh-db`, lecture des sources)
 établit que **aucune lecture SQL de `vat_rates`** n'existe dans `crates/*/src` hors de `repositories/vat_rates.rs`, sauf
@@ -322,10 +327,14 @@ company_id = ? AND rate = ? AND valid_from = ?` dans `install_swiss_set_in_tx` (
 installation : ne choisit ni ne contrôle le taux d'un document) — à déplacer dans `vat_rates.rs` de préférence.
 La garde établit aussi que `find_active_by_rate`, `verify_vat_rates_against_db`, `validate_vat_rate`,
 `list_active_for_company` n'apparaissent plus
-dans `crates/` (validation P3, M-3 : **hors du fichier de la garde**, qui les écrit en toutes lettres — elle s'exclut par son chemin, ou compose les noms par concaténation — et sa sonde prouve que le même nom dans un autre fichier est relevé ; sans cela la garde rougit sur elle-même ou passe à vide). Dans `vat_rates.rs`, les fonctions de lecture non datées restantes sont listées au doc-comment du
+dans les fichiers `.rs` de `crates/*/src` et `crates/*/tests` — **jamais** dans `crates/kesh-db/migrations/`
+(validation P7, M-1 : le commentaire de `20260613000001_vat_rates_crud.sql:23` cite `list_active_for_company` ; une
+migration appliquée ne se modifie pas, pas même un commentaire, P8 ; cette occurrence reste, c'est un fait historique) (validation P3, M-3 : **hors du fichier de la garde**, qui les écrit en toutes lettres — elle s'exclut par son chemin, ou compose les noms par concaténation — et sa sonde prouve que le même nom dans un autre fichier est relevé ; sans cela la garde rougit sur elle-même ou passe à vide). Dans `vat_rates.rs`, les fonctions de lecture non datées restantes sont listées au doc-comment du
 module avec leur motif : `list_all_by_company` (vue historique `?history=true`, export global — la sauvegarde ne
 l'appelle pas, elle parcourt les tables, validation P6, L-4), `find_by_id_for_company` et
-`has_overlap_in_category` (CRUD admin). Les appelants de `list_all_by_company` dans `crates/*/src` forment une liste
+`has_overlap_in_category` (CRUD admin). Les appelants de **`vat_rates::list_all_by_company`** (le nom nu est celui de vingt-cinq autres dépôts : le motif
+est la forme **qualifiée** `vat_rates::list_all_by_company`, plus un `use …vat_rates::list_all_by_company` qui
+l'importerait nu — validation P7, L-2) dans `crates/*/src` forment une liste
 close à **deux** entrées (`routes/vat.rs`, `exports/global.rs` à `fb291efc2`), que la garde contrôle avec la même sonde
 « entrée sans cible » (validation P6, M-1 : sans elle, une route pourrait relire toute la table et refiltrer en Rust,
 comme le fait la branche de tva1-1a). La garde rougit sur un site neuf.
@@ -355,7 +364,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `create_credit_note` ; non-régression fournisseur. Relevé dynamique des tests Rust rouges (temps 3).
 - [ ] **T5 — Retrait de `kesh-api`** (AC-3) : `vat.rs` nettoyé, tests directs et commentaires suivis ; `grep -rn
   "find_active_by_rate\|verify_vat_rates_against_db\|validate_vat_rate\|VAT_REJECTED_MSG\|list_active_for_company" crates/ frontend/ docs/` vide
-  (hors historique daté des fiches, hors `docs/known-failures.md` et `docs/change_request.md`, archivés et jamais mis à jour — le premier porte `validate_vat_rate` à la ligne 62, validation P3, M-3 — et hors le fichier de la garde de l'AC-12).
+  **hors `crates/kesh-db/migrations/`** (`--exclude-dir=migrations` : le commentaire de
+  `20260613000001_vat_rates_crud.sql:23` reste, migration appliquée, P8 — validation P7, M-1 ; la modifier ferait
+  refuser le démarrage de toute base existante) et (hors historique daté des fiches, hors `docs/known-failures.md` et `docs/change_request.md`, archivés et jamais mis à jour — le premier porte `validate_vat_rate` à la ligne 62, validation P3, M-3 — et hors le fichier de la garde de l'AC-12).
 - [ ] **T6 — Documentation** (AC-10, AC-13) : `docs/api-external.md` ; `cargo nextest run -E
   'binary(textes_coherents)'`.
 - [ ] **T7 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), `cargo fmt` et clippy ;
@@ -463,7 +474,12 @@ puisque `exempt` 0.00 est valide dès 2024) ; `kesh-db/src/backup.rs:2528` (test
 - **Ordre des refus de la validation** : le contrôle de capacité du PDF reste avant la transaction ; un test fixe
   l'ordre relatif PDF / taux.
 - **`Decimal` scale-invariant** : `8.1`, `8.10`, `8.100` sont un seul taux (MariaDB `DECIMAL(5,2)` et
-  `BTreeSet<Decimal>`) ; les taux refusés s'écrivent à deux décimales dans `details`.
+  `BTreeSet<Decimal>`) ; les taux refusés s'écrivent à deux décimales dans `details` (sans arrondi au-delà : AC-2,
+  validation P7, L-3 ; un test : `8.101` refusé, écrit `8.101`).
+- **Ordre taux / statut au `PUT`** (validation P7, L-4) : `update_invoice` contrôle les taux **avant** le statut
+  (`invoices.rs:894`, comme aujourd'hui pour un taux inconnu) ; un `PUT` sur une facture déjà validée à un taux hors de
+  sa date rend donc `400 VAT_RATE_NOT_VALID_AT_DATE` et non `409 ILLEGAL_STATE_TRANSITION`. Ordre conservé, un test
+  le constate.
 - **Chemins de création** (validation P1, relevé fait) : factures et avoirs ne naissent que des routes
   `POST /invoices`, `PUT /invoices/{id}`, la validation et `POST /credit-notes` (API externe comprise : mêmes routes) et
   de la fixture `kesh-seed/pieges.rs` ; le serveur MCP n'écrit aucune pièce ; aucune facture récurrente ni duplication
@@ -514,7 +530,9 @@ G9, AC-9), les tests Rust repris (Pièges), `docs/api-external.md`.
 - **Avoirs** : un avoir reprend les taux de la facture et les juge à la date de la facture ; il est refusé si l'un
   d'eux n'y était pas en vigueur ou a été **désactivé** depuis. Désactiver un taux employé par des factures validées
   empêche donc leurs avoirs ; la réactivation ne se fait que par l'API (`PUT /api/v1/vat-rates/{id}`, `active: true`),
-  avec le jeton de session d'un Administrateur : une clé d'API n'a pas accès à cette route. Cette route remplace le
+  avec le jeton de session d'un Administrateur : une clé d'API n'a pas accès à cette route. La réactivation est
+  elle-même refusée (`400 VALIDATION_ERROR`, chevauchement) si un autre taux actif de la catégorie couvre déjà la
+  période du taux (validation P7, L-6). Cette route remplace le
   taux en entier : renvoyez son libellé (`label`), sa fin de validité (`validTo`) et sa `version` actuels, lus par
   `GET /vat-rates?history=true` — un `validTo` omis rend le taux valide sans fin.
 - Limite : les factures fournisseur ne sont pas encore contrôlées côté serveur (à venir avec les documents codés).
@@ -633,3 +651,18 @@ Reportées au registre ; le développement suit la proposition en attendant.
   `:1666-1669` exacts ; motif de la garde AC-12 et son angle mort exacts ; L-1 à L-8 de la P5 tiennent (68 et 44
   fichiers, 25 et 11 recomptés). Symptômes grepés sur la fiche et le registre après chaque patch (« liste datée de
   tva1-1a », `list_active_for_company`, `{id}`, `active: true`, « sauvegarde », « 412-416 »).
+- 2026-12-03 — **Validation P7** (passe complète, contexte frais ; la P8 est la dernière permise). **0 CRITICAL, 0
+  HIGH, 1 MEDIUM, 5 LOW** avant remédiation (rapport `tva1-2a-validate-p7.md`, hors dépôt). Remédié : M-1 (le grep de
+  T5 et la garde de l'AC-12, écrits sur `crates/`, relevaient le commentaire de la migration appliquée
+  `20260613000001_vat_rates_crud.sql:23`, qui cite `list_active_for_company` : critère inatteignable, ou migration
+  modifiée contre P8 ; périmètre réduit aux `.rs` de `src` et `tests`, migrations exclues) ; L-1 (registre C-2-1 :
+  « export, sauvegarde » et « liste datée de tva1-1a » périmés après la P6) ; L-2 (la garde des appelants de
+  `list_all_by_company` porte sur la forme qualifiée `vat_rates::…`, le nom nu étant celui de vingt-cinq dépôts) ;
+  L-3 (`details.rates` : un taux à plus de deux décimales s'écrit sans arrondi ; test) ; L-4 (ordre taux / statut au
+  `PUT`, `400` et non `409` sur une facture validée hors date ; test) ; L-5 (message de l'avoir : remède d'une date
+  d'avant 2018 ou d'un taux jamais défini) ; L-6 (la réactivation peut être refusée pour chevauchement : AC-7 et notes
+  de version). Prémisses de la P6 relues au code : tva1-1a (`e7abb60c3`) filtre bien en Rust dans `list_vat_rates`
+  (`routes/vat.rs:189-201`) ; `list_all_by_company` a deux appelants (`vat.rs:179`, `exports/global.rs:343`) ;
+  `vat_codes.rs:461` ; `PUT /vat-rates/{id}` remplace tout (`UpdateVatRateBody`, `has_overlap_in_category`) ; table G9
+  fermée (`textes_coherents.rs:921-930`) ; les lignes de l'AC-2 à AC-7 exactes à `fb291efc2`. Symptômes grepés
+  (`crates/`, `list_all_by_company`, « deux décimales », « sauvegarde », « liste datée de tva1-1a »).

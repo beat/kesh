@@ -17,10 +17,10 @@ produit sont écrites à part, et le développement suit la proposition de la co
 
 - **C-2-1** — « `find_for_category_at_date` comme seul accès » se lit comme **un prédicat daté unique**
   (`active AND valid_from <= date AND (valid_to IS NULL OR date < valid_to)`), écrit une fois dans
-  `repositories/vat_rates.rs` et employé par `find_for_category_at_date`, la liste datée de tva1-1a et le contrôle
+  `repositories/vat_rates.rs` et employé par `find_for_category_at_date`, la liste datée (écrite par tva1-2a) et le contrôle
   par valeur de taux ; les documents portant un taux et non une catégorie jusqu'à TVA-5, le contrôle ne peut pas passer
   par la catégorie. Retirés : `find_active_by_rate`, `validate_vat_rate`, `verify_vat_rates_against_db`. Restent non
-  datés, avec motif au doc-comment : `list_all_by_company` (historique, export, sauvegarde), `find_by_id_for_company`,
+  datés, avec motif au doc-comment : `list_all_by_company` (historique, export global ; la sauvegarde ne l'appelle pas), `find_by_id_for_company`,
   `has_overlap_in_category` (CRUD). Alternative : un appel de `find_for_category_at_date` par catégorie, puis
   comparaison (N requêtes, même résultat). Réversible. **Complété en validation P6 de tva1-2a** : tva1-1a (branche,
   `724150101`) ne crée pas de liste datée en SQL ; elle filtre en Rust dans `list_vat_rates` après
