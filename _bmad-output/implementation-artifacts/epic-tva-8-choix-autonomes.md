@@ -150,6 +150,17 @@ l'étape 6-bis ; ne pas avancer cette lecture) (validation P2).
 **C-2-14 — La réaffectation ne construit que des gels de compte** ; `period_exposure_in_tx` reste inchangée et seule source
 de l'accusé (validation P3).
 
+**C-2-15 — Le nom de l'exercice clos est `Option`, lu à l'écran seul** : les requêtes d'exercice des écrivains ne changent
+pas (des tests de concurrence les reconnaissent à leur texte) (validation P4).
+
+**C-2-16 — La fonction de dépôt des faits sert l'écran seul**, en mode `Conseil` ; les écrivains lisent les bornes à leur
+rang, en mode `Verrouillante` (validation P4).
+
+**C-2-17 — Le lettrage manuel juge le geste `OtherAttributes`** (le gel des montants ne le refuse pas) (validation P4).
+
+**C-2-18 — tva8-2 n'est pas découpée** : section « Dérogation règle de splitting » de la fiche, deux séries de commits,
+détachement possible en tva8-2b (validation P4). Réversible : oui.
+
 ## Questions produit
 
 **Q1 (tva8-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une
