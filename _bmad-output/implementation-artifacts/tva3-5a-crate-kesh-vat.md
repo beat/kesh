@@ -38,7 +38,7 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 
 Écarts voulus à ce texte (validation P2, L2) : TVA-0004 est renvoyé (Dev Notes : il exige le registre des dépôts,
 TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_payable_to_5ct` est faux par défaut
-(conception § 2, tableau des réglages) — le dépôt le confirme, la crate reçoit le choix fait.
+(réglage de la conception § 2, « modifiable au dépôt ») — la crate reçoit le choix fait.
 4. **Les remarques du portail** : le portail ne garde qu'**une ligne 383** — Kesh n'écrit jamais deux éléments pour
    ce chiffre, il les agrège et avertit quand l'agrégation réunit des taux différents ; le portail affiche un **faux
    avertissement d'écart sur 500/510** — l'écran de dépôt et le manuel le disent, et un test vérifie que 500/510
@@ -96,9 +96,10 @@ TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_pa
   vaut `None` : la crate le calcule avec `Options::rounding` (`Cent` par défaut, `FiveCentsInFavour` si
   `round_payable_to_5ct`). `Some(m)` : TVA-0006 contrôle que `m` est l'arrondi commercial au centime (demi loin de
   zéro : glossaire de la norme, « 5 à 9 au chiffre supérieur ») **ou** l'arrondi aux 5 centimes inférieurs, de
-  l'impôt exact calculé **sur les lignes écrites** (après l'agrégation 383, D8) — exactement ce que l'AFC recalcule.
-  Un `m` juste seulement sur les lignes d'origine, ou au voisin inférieur d'un demi-centime, est **refusé** : il le
-  serait par l'AFC. L'appelant qui fournit `m` le calcule donc sur les lignes écrites (`tax::merge_acquisitions`,
+  l'impôt exact calculé **sur les lignes écrites** (après l'agrégation 383, D8), qui sont ce que l'AFC reçoit.
+  Un `m` juste seulement sur les lignes d'origine, ou, à un demi-centime exact, le voisin **le plus proche de zéro**
+  (950,54 pour 950,545 ; −950,54 pour −950,545), est **refusé** : on suppose que l'AFC le refuserait aussi
+  (hypothèse tirée de la norme § 6.2.2 et § 7.5, non constatée au portail). L'appelant qui fournit `m` le calcule donc sur les lignes écrites (`tax::merge_acquisitions`,
   public) ; l'écran de la 3.2 affiche `Declaration::payable_tax`, celui du XML (P2, L5). `Options::rounding` est
   ignoré quand `payable_tax` est fourni.
 - **D11 — Calcul exact** (révisé à la validation P1, M1). L'impôt se calcule en entiers, en 10⁻¹² franc (`i128`),
@@ -134,6 +135,7 @@ TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_pa
   `acquisitionTax`, **diverge** du texte du contrôle (§ 7.5 renvoie pourtant au § 6.4) : Kesh suit le texte du
   contrôle. **Point non confirmé**, constante `TVA_0005_COUNTS_ACQUISITIONS = false` (P2, L1). Un test vérifie qu'une
   ligne 383 ne compte pas.
+
 ## Critères d'acceptation
 
 1. **AC1 — Crate au workspace.** `crates/kesh-vat` membre du workspace, `version` = celle des autres crates
@@ -184,7 +186,8 @@ TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_pa
 8. **AC8 — 500/510** : D9, D10, D11, D12. Exemples de la norme : arrondi aux 5 centimes de 950,54 → 950,50 et de
    −950,51 → −950,55. Le test de D9 tourne aussi avec `payable_tax` **fourni** (P2, M1). Deux tests de valeur brute
    négative sur la même partie entière, avec et sans reste, rendent deux arrondis différents (P2, L6). Un
-   demi-centime exact, positif et négatif, s'arrondit loin de zéro, et le voisin inférieur est refusé (P2, M1).
+   demi-centime exact, positif et négatif, s'arrondit loin de zéro, et le voisin le plus proche de zéro est refusé
+   (P2, M1 ; P3, M1).
 9. **AC9 — Tests en CI (sans fichier externe)** : un test **par méthode** (effective nette, effective brute, TDFN,
    taux forfaitaire) et **par type** (1, 2, 3 — le type 3 avec des montants négatifs, un delta) ; refus et
    avertissements de chaque contrôle d'AC5 et d'AC6 nommés par leur code ; pour un refus de **forme**, le test
@@ -201,15 +204,15 @@ TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_pa
     (imports transitifs d'eCH-0108 compris, L6) ; une **sonde négative** (montant à trois décimales) est **refusée**
     et la sortie du validateur **nomme l'élément fautif** (pour qu'un import non résolu ne passe pas pour un refus) ; l'exemple officiel est régénéré à l'identique (AC4). Ces tests ont tourné au moins
     une fois, et leur sortie est au journal de gate.
+11. **AC11 — Gates** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ;
+    `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert.
 12. **AC12 — Points non confirmés, en constantes nommées et testées** (conception § 11 point 3 ; P2, M4) : chacun a
     sa constante, une doc « point non confirmé » ou « source », et un test qui l'exerce :
     `PUBLISHED_RATES` (TVA-0007), `TECHNICAL_ACTIVITY_IDS` (tableau 15), `SIMPLE_METHOD_FIRST_DAY` (01.01.2025),
     `PERIOD_MONTHS_EFFECTIVE`, `PERIOD_MONTHS_NET_TAX_RATE`, `PERIOD_MONTHS_FLAT_TAX_RATE` (non confirmé),
     `PERIOD_MONTHS_ANNUAL_RECONCILIATION` (TVA-0003), `TVA_0005_COUNTS_ACQUISITIONS` (non confirmé, D17),
     `MAX_ABS_CENTS` (D16). L'arrondi commercial au centime n'est plus un point ouvert (glossaire de la norme, D10).
-11. **AC11 — Gates** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-    `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ;
-    `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert.
 
 ## API publique (contrat de la 3.5b)
 
@@ -257,6 +260,8 @@ pub struct ExactAmount { .. }      // plancher en 10⁻¹² fr. + drapeau « res
 pub struct Overflow;               // débordement : CALCULATION_OVERFLOW
 pub fn exact_tax(method: &ReportingMethod) -> Result<ExactAmount, Overflow>;   // sur les lignes passées
 pub fn merge_acquisitions(lines: &[RatedTurnover]) -> Result<Option<MergedAcquisition>, Overflow>;
+pub struct MergedAcquisition { pub line, pub rates, pub original_tax, pub merged_tax }
+// TaxRate::from_hundredths et Timestamp::from_unix_seconds rendent un Result (ParseError).
 pub fn round(e: ExactAmount, r: Rounding) -> Result<Amount, Overflow>;
 ```
 
@@ -314,6 +319,14 @@ fois.
   L5 → D10 ; L6 → AC8 ; L7 → AC5 ; L8 → statut, D14 replacée. Le brouillon de code a suivi (TVA-0006, paramètres de
   forme, constante de D17, ordre du XSD sur un cas synthétique). Signal de découpage : sévérité P1 → P2 en baisse
   (8 → 4 MEDIUM), défauts distincts, aucun recyclage : pas de découpage.
+- 2026-12-03 — **Validation P3 ciblée** (Haiku, une lentille sur le commit de la remédiation P2, prompt
+  `tva3-5a-crate-kesh-vat-validation-prompt-p3-ciblee.md`) : 0 CRITICAL, 0 HIGH, **2 MEDIUM**, 5 LOW ; vérifié : fiche,
+  `src/`, constantes d'AC12, bloc API ; non vérifié : valeurs de la norme, conception, exécution. Remédiés : M1 →
+  D10 et AC8 (« voisin le plus proche de zéro », non « inférieur », faux en négatif) ; M2 → doc de
+  `Rounding::Cent` (gardait « les deux voisins », résidu de la règle de la P1 : symptôme grepé, « deux voisins »
+  n'apparaît plus ni dans `crates/kesh-vat` ni dans la fiche hors Change Log) ; L1 → sources des deux constantes
+  de durée (couvertes par `tva_0003_period_warnings` : TDFN au trimestre, concordance au trimestre) ; L2 → recopie ;
+  L3 → D10 dit l'hypothèse ; L4 → bloc API ; L5 → ordre AC11, AC12. Un MEDIUM appelle une passe de plus (P4).
 
 ## Dev Agent Record
 
