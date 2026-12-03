@@ -82,7 +82,12 @@ comptes, ni ses montants (seulement le journal, le libellé, les projets) reste 
 - `fn classify_update(avant, après) -> EntryGesture` : `ChangeAttributes` si la date, le nombre de lignes et, ligne à
   ligne dans l'ordre, le compte, le débit, le crédit et la partie en devise (montant, cours, provenance) sont
   identiques ; sinon `ChangeAmounts` (des lignes identiques dans un autre ordre comptent comme `ChangeAmounts` :
-  choix conservateur, écrit au doc-comment). ⚠️ DRY : `is_no_op_change` (`journal_entries.rs`) compare déjà ces
+  choix conservateur, écrit au doc-comment). **Le journal est un attribut**, comme le libellé et les projets : la
+  conception (§ 7.1) ne le nomme pas parmi les attributs modifiables sous gel des montants, et `is_no_op_change` le
+  compare à part des montants ; changer l'écriture de journal ne touche ni compte, ni montant, ni date, mais déplace
+  l'écriture d'un total à l'autre du rapport « Journal ». Choix pris ici (à inscrire au registre : « À reporter » de la
+  validation P4, alternative écartée : le journal compte comme un montant) ; le gel complet le refuse comme tout
+  `PUT`. ⚠️ DRY : `is_no_op_change` (`journal_entries.rs`) compare déjà ces
   champs ; la comparaison « montants » ne s'écrit qu'une fois — `is_no_op_change` = « `classify_update` rend
   `ChangeAttributes` » **et** journal, libellé et projets identiques —, sur une vue des lignes propre à `kesh-core`
   (le dépôt la construit depuis `JournalEntryLine` et `NewJournalEntryLine`) ;
@@ -103,7 +108,9 @@ du registre de l'inventaire (AC-10) qui citent une fonction de garde de cette st
 dit le niveau (gel complet : l'écriture est en lecture seule ; gel des montants : seuls les attributs restent
 modifiables) — deux messages, ou une variante Fluent sur `level`. Aucun
 texte français dans l'erreur `DbError` (code + détails seulement ; le texte de repli de `kesh-api/src/errors.rs` suit
-le patron de `PERIOD_LOCKED`). `attempted` est la date de l'état gelé : la date de l'écriture à la création et à la
+le patron de `PERIOD_LOCKED` : dates en forme suisse, repli égal à la valeur fr-CH de la clé **et inscrit à la table
+fermée G9** de `kesh-api/tests/textes_coherents.rs`, `les_replis_rust_suivent_le_catalogue`, entrée `errors.rs`, comme
+`journal-entries-period-locked` — chaque clé du message, avec ses paramètres). `attempted` est la date de l'état gelé : la date de l'écriture à la création et à la
 suppression ; au `PUT`, l'ancienne date si c'est l'état « avant » qui refuse, la nouvelle sinon (AC-5). **Un seul
 constructeur** (DRY) : une fonction de dépôt unique (p. ex. `freeze_refusal(FrozenBy, attempted) -> DbError`, à côté de
 la lecture de l'AC-3) construit `DbError::AccountFrozen` ; les cinq écrivains (création, modification, suppression,
@@ -126,9 +133,12 @@ lignes lues sous le verrou d'écriture que le geste tient déjà. **Deux modes d
 fonction prend le mode de lecture en paramètre (verrouillante, `LOCK IN SHARE MODE`, pour les gestes ; **non
 verrouillante** pour la lecture détaillée du lettrage, `find_group_detail`, qui n'ouvre aucune transaction d'écriture —
 même patron que `lettering_guard(…, Lecture::Verrouillante | Lecture::Conseil)`, `journal_entries.rs` ; le paramètre
-est cette même énumération `Lecture`, aujourd'hui privée au module `journal_entries` (`enum Lecture`, sans `pub`), rendue
-`pub(crate)` ou déplacée dans un module commun du dépôt **dès cette story** — non une seconde énumération ; tva8-2,
-AC-2 (b), s'appuie sur ce même type) : le refus
+est cette même énumération `Lecture`, aujourd'hui privée au module `journal_entries` (`enum Lecture`, sans `pub`),
+**rendue `pub(crate)` à sa place** dès cette story (sans la déplacer : tva8-2 la désigne ainsi) — non une seconde
+énumération ; tva8-2, AC-2 (b), s'appuie sur ce même type. ⚠️ Le doc-comment de `Lecture::Verrouillante` dit
+aujourd'hui `FOR UPDATE` (le lettrage) : il est réécrit — « lecture verrouillante, dont le verrou est celui de
+l'appelant (`FOR UPDATE` pour les lignes du lettrage, `LOCK IN SHARE MODE` pour les bornes d'un compte) » —, et la
+fonction des bornes fait le `match` sur `Verrouillante` / `Conseil` pour choisir sa clause) : le refus
 du geste et la prédiction de la lecture lisent les mêmes bornes par le même code. **Aucune lecture de bornes en mode
 `System`** du lettrage (AC-7) : elle n'y servirait à rien et ajouterait un verrou partagé sur des chemins — règlement,
 contre-passation — qui tiennent déjà un compte `FOR UPDATE` puis l'exercice.
@@ -192,7 +202,11 @@ de lettrage (étape 3-quinquies), **quel que soit `enforce_ownership`** (la gard
 l'appelant — même règle que le drapeau, doc de `delete_in_tx`). Toute suppression de pièce qui passe par
 `delete_in_tx` en hérite. Appelants relevés à la rédaction (à recontrôler à l'étape 0) : `delete_by_id` (la route,
 `true`), `invoices::unvalidate` (`invoices.rs`, `false`), `supplier_invoices::unvalidate_in_tx`
-(`supplier_invoices.rs`, deux appels `false` : la contre-passation, puis l'achat).
+(`supplier_invoices.rs`, deux appels `false` : la contre-passation, puis l'achat). **Lecture des comptes** : `delete_in_tx`
+ne lit les lignes qu'à l'étape 4 (`lines_of_entry_sql()`, après la marque de lettrage) ; la garde du gel, placée avant
+l'étape 3-quater, a besoin des comptes plus tôt. Une **seule** lecture des lignes (DRY), déplacée juste avant la garde
+du gel complet (après 3-ter, l'écriture étant tenue `FOR UPDATE`, donc ses lignes stables), sert à la fois la garde et
+l'instantané de l'étape 4 ; la marque de lettrage (3-quinquies) garde sa lecture verrouillante propre.
 
 **AC-7 — Lettrage** (`letterings::create_group_inner`, `dissolve_group_inner`) : en mode **manuel**, une ligne du
 groupe dont l'écriture est gelée **complètement** → `AccountFrozen` (le gel des montants n'empêche pas le lettrage).
@@ -266,7 +280,10 @@ qui commence comme `journal_entr…`, n'est pas visé). La clé est le couple `(
 `GardeeParAppelants(<appelants>)`, `Exception(<raison>)`. Sites relevés à la rédaction (à confirmer au code) :
 `journal_entries.rs` — `insert_lines` (gardée par ses deux seuls appelants, `create_in_tx_inner` et
 `update_in_tx`), `create_in_tx_inner`, `update_in_tx`, `delete_in_tx`, `delete_all_by_company` (exception : démontage
-des tests, sans appelant de production) ; `letterings.rs` — `create_group_inner`, `dissolve_group_inner` ;
+des tests ; fonction `pub`, **aucun appelant de production** à la rédaction — recontrôler à l'étape 0 par
+`grep -rn "delete_all_by_company(" crates --include=*.rs` hors `tests/` et hors blocs de test — : la raison de
+l'exception le dit, et un appelant de production futur est un contournement du gel que seule la revue verrait ; le
+doc-comment du test l'écrit parmi ses angles morts) ; `letterings.rs` — `create_group_inner`, `dissolve_group_inner` ;
 `project_reassignment.rs` — `reassign_lines_in_tx` (ses deux `UPDATE`, lignes et `version`) : fonction **publique**
 qui n'a pas de garde propre — la garde de l'AC-8 vit chez son seul appelant, `reassign_invoice` (ligne 517 à la
 rédaction) —, d'où le statut `GardeeParAppelants(reassign_invoice)` et l'inventaire par appelant (c) ci-dessous.
@@ -359,8 +376,9 @@ OLICo Art. 9* — ajouter le gel de compte à l'énumération de ce qui fige une
 - [ ] T0 — Relire les points renvoyés « à l'étape 0 » ; citer les lignes lues.
 - [ ] T1 — Tests rouges : unitaires (AC-1), dépôt (AC-11), API (AC-12), inventaire (AC-10), Vitest (AC-13).
 - [ ] T2 — Module pur (AC-1), erreur (AC-2), lecture des bornes (AC-3).
-- [ ] T3 — Gardes : création, modification, suppression, lettrage, réaffectation (AC-4 à AC-8).
-- [ ] T4 — Lots (AC-9), prédictions (AC-9 bis), inventaires (AC-10), frontend (AC-13).
+- [ ] T3 — **Série 1** : gardes de création, modification et suppression (AC-4 à AC-6) ; lots (AC-9) ; frontend (AC-13).
+- [ ] T4 — **Série 2** : lettrage et réaffectation (AC-7, AC-8) ; prédictions (AC-9 bis) ; inventaires (AC-10), qui ne
+  passent au vert qu'ici (les écrivains du lettrage et de la réaffectation restent sans garde en fin de série 1).
 - [ ] T5 — Manuel, `api-external.md` (AC-14).
 - [ ] T6 — Gates au dernier commit de code : nextest complète, gate frontend, E2E partiel.
 
@@ -386,6 +404,14 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   comptes en partagé : elles sont rejouées (`retry_app_on_deadlock`, report de la validation P3 de tva8-1a), et la
   lecture des bornes se fait **dans l'ordre des `id`** (`ORDER BY id`, comme `check_fx_accounts_in_tx`) pour réduire
   ces cycles.
+- **`docs/MULTI-TENANT-SCOPING-PATTERNS.md`, Pattern 5 (« Where This Applies »)** : le registre des ordres de verrous
+  est lui aussi écrit hors du code, et la story en rend plusieurs phrases fausses. À mettre à jour dans cette story :
+  les lignes du tableau du `PUT` et du `DELETE /journal-entries/{id}`, de `POST` / `DELETE /letterings` (comptes en
+  partagé, par `id`, ajoutés après les exercices), la puce du `PUT` (comptes des lignes **anciennes** et nouvelles), la
+  puce du `DELETE` (« It takes neither the `companies` sentinel, nor a project, nor an account » — elle prend désormais
+  les comptes de l'écriture en partagé, après son verrou d'écriture et d'exercice), la puce des lettrages, et une
+  ligne pour la réaffectation analytique si elle est absente (`grep -n "reassign_invoice\|reassign-project\|project_reassignment"
+  docs/MULTI-TENANT-SCOPING-PATTERNS.md` n'en rend aucune à la rédaction). Anglais, comme le fichier.
 - Ne pas confondre avec `DbError::AccountsNotPostable`, `InactiveOrInvalidAccounts` ni la garde du compte miroir
   (Story 47-1), qui refusent un compte, non une date.
 - L'epic TVA-1 (1.4) touche aussi `journal_entries.rs` (colonnes de TVA sur la ligne) : conflit attendu à
@@ -447,6 +473,20 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   `api-external.md` (AC-14) ; message qui dit le niveau (AC-2). Remédiations de P1 et P2 contrôlées au code (rangs des
   trois écrivains, lignes 864 et 2242, 1176 et 1398, routes rejouées, `OriginDate` des annulations) : conformes. Changements
   proposés au fichier d'epic et au registre : rapport de passe, section « À reporter ».
+- 2026-12-03 — **Validation P4 (modèle B)**, revue adversariale complète, remédiations de P1 à P3 et reports de
+  l'orchestrateur relus contre le code. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**. Remédié
+  dans la fiche : M1 le registre des ordres de verrous `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (Pattern 5), dont la
+  puce du `DELETE` (« ni compte ») devient fausse par la story, est ajouté aux documents à mettre à jour (Dev Notes) ;
+  M2 le **journal** compté comme attribut sous gel des montants, silencieux jusque-là et absent de la liste de la
+  conception (§ 7.1), est écrit en choix à inscrire au registre (AC-1). LOW, tous remédiés : lecture des lignes de
+  `delete_in_tx` avant la garde, une seule lecture réutilisée par l'instantané (AC-6) ; `Lecture` rendue `pub(crate)`
+  à sa place et doc-comment de `Verrouillante` réécrit (`FOR UPDATE` contre `LOCK IN SHARE MODE`, AC-3) ; repli du
+  message inscrit à la table G9 de `textes_coherents.rs` (AC-2) ; `delete_all_by_company`, publique, sans appelant de
+  production, raison d'exception complétée (AC-10) ; tâches T3 et T4 alignées sur les deux séries de la dérogation.
+  Remédiations de P1 à P3 contrôlées au code (rangs des trois écrivains, 864 et 2242, 1176 et 1398, constructions de
+  `Mode::System` — 1775, 1888, `supplier_invoices.rs:1888`, `journal_entries.rs:3996` —, `LockedLine`, routes rejouées,
+  `OriginDate`, sept fonctions de `provider_accept.rs`, quatorze fichiers `PERIOD_LOCKED` du frontend) : conformes.
+  Changements proposés au registre : rapport de passe, section « À reporter ».
 
 ## Dev Agent Record
 

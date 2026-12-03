@@ -107,6 +107,10 @@ Réversible : oui.
 **C-1b-7 — La garde de la réaffectation vit chez l'appelant** (`reassign_invoice`), `reassign_lines_in_tx` étant publique
 et sans garde propre ; l'inventaire par appelant de l'AC-10 la tient (validation P3).
 
+**C-1b-8 — Sous gel des montants, le journal d'une écriture est un attribut** (modifiable), comme le libellé et les
+projets ; il n'est pas dans la liste de la conception (§ 7.1). Alternative écartée : le compter comme un montant.
+Réversible : oui. → Question produit Q2.
+
 ## tva8-2
 
 **C-2-1 — Une seule ligne pour les deux gels d'exercice** dans la table (exercice clos, exercice postérieur clos :
@@ -167,3 +171,8 @@ détachement possible en tva8-2b (validation P4). Réversible : oui.
 ligne gelée est permis (C-1b-1) ; seul le lettrage manuel est refusé. La table § 7.2 de la conception dit « autres
 attributs refusés ». Proposition retenue en attendant : permis, pour que régler une facture ancienne et contre-passer
 une écriture gelée restent possibles.
+
+**Q2 (tva8-1b)** — Sous gel des montants, changer le journal d'une écriture reste permis (C-1b-8) ; l'écriture change
+alors de totaux dans le rapport « Journal ». Proposition retenue en attendant : permis (ce n'est ni un montant, ni un
+compte, ni une date).
+
