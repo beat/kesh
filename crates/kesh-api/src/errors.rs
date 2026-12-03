@@ -1020,6 +1020,17 @@ pub enum AppError {
     #[error("Le compte bancaire {bank_account_id} porte déjà des transactions")]
     ProviderAccountInUse { bank_account_id: i64 },
 
+    /// Story tva1-1a (AC-11) — code TVA déjà pris dans la société (à la casse et
+    /// au remplissage près) → `409 VAT_CODE_DUPLICATE`, `details: { code }`.
+    #[error("Le code TVA {code} existe déjà")]
+    VatCodeDuplicate { code: String },
+
+    /// Story tva1-1a (AC-11) — code TVA employé : il ne se supprime pas, et ne
+    /// change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes → `409
+    /// VAT_CODE_IN_USE`, `details: { id }`.
+    #[error("Le code TVA {id} est employé")]
+    VatCodeInUse { id: i64 },
+
     /// Import : aucun compte bancaire non archivé n'est le solde de ce compte du
     /// prestataire → `404 PROVIDER_ACCOUNT_NOT_FOUND`, `details: { account }`.
     #[error("Aucun compte bancaire pour le compte {account}")]
@@ -4073,6 +4084,33 @@ impl IntoResponse for AppError {
                             "Ce compte porte déjà des transactions : son compte de prestataire et son compte du plan ne se changent plus (le compte de frais, si).",
                         ),
                         "details": { "bankAccountId": bank_account_id }
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            // ----- Story tva1-1a — les codes TVA -----
+            AppError::VatCodeDuplicate { code } => {
+                let mut args = FluentArgs::new();
+                args.set("code", code.clone());
+                let fallback = format!("Le code TVA « {code} » existe déjà dans la société.");
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "VAT_CODE_DUPLICATE",
+                        "message": t_args("error-vat-code-duplicate", &fallback, &args),
+                        "details": { "code": code }
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            AppError::VatCodeInUse { id } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "VAT_CODE_IN_USE",
+                        "message": t(
+                            "error-vat-code-in-use",
+                            "Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes (il se désactive).",
+                        ),
+                        "details": { "id": id }
                     }
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
