@@ -15,7 +15,7 @@ des lots, test d'inventaire), `kesh-i18n` (message), `frontend` (message d'erreu
 à cette granularité. ⚠️ À la granularité des modules métier de premier niveau (§ *Règle de splitting préventif* de
 `CLAUDE.md`), la story en touche davantage : dépôts `journal_entries`, `letterings`, `project_reassignment`,
 `accounts`, `grouped_settlements` ; routes `reconciliation`, `reconciliation_group`, `provider_accept`, `letterings` ;
-fonctionnalités frontend `journal-entries`, `reconciliation`, `supplier-invoices`, `provider`, `shared`. **Dérogation
+fonctionnalités frontend `journal-entries`, `reconciliation`, `supplier-invoices`, `provider`, `open-items`, `shared`. **Dérogation
 écrite**, section ci-dessous. L'écran qui dit **pourquoi** une écriture est en lecture seule est en tva8-2.
 
 ### Dérogation règle de splitting *(ajoutée à la validation P2)*
@@ -85,14 +85,13 @@ comptes, ni ses montants (seulement le journal, le libellé, les projets) reste 
   choix conservateur, écrit au doc-comment). **Le journal est un attribut**, comme le libellé et les projets : la
   conception (§ 7.1) ne le nomme pas parmi les attributs modifiables sous gel des montants, et `is_no_op_change` le
   compare à part des montants ; changer l'écriture de journal ne touche ni compte, ni montant, ni date, mais déplace
-  l'écriture d'un total à l'autre du rapport « Journal ». Choix pris ici (à inscrire au registre : « À reporter » de la
-  validation P4, alternative écartée : le journal compte comme un montant) ; le gel complet le refuse comme tout
-  `PUT`. ⚠️ DRY : `is_no_op_change` (`journal_entries.rs`) compare déjà ces
+  l'écriture d'un total à l'autre du rapport « Journal ». Choix inscrit au registre (C-1b-8, alternative écartée : le
+  journal compte comme un montant ; question produit Q2) ; le gel complet le refuse comme tout `PUT`. ⚠️ DRY : `is_no_op_change` (`journal_entries.rs`) compare déjà ces
   champs ; la comparaison « montants » ne s'écrit qu'une fois — `is_no_op_change` = « `classify_update` rend
   `ChangeAttributes` » **et** journal, libellé et projets identiques —, sur une vue des lignes propre à `kesh-core`
   (le dépôt la construit depuis `JournalEntryLine` et `NewJournalEntryLine`) ;
 - tests unitaires de la table complète (deux niveaux × quatre gestes × date avant, à, après la borne ; deux comptes
-  gelés à des niveaux différents ; classification de chaque champ qui change).
+  gelés à des niveaux différents ; classification de chaque champ qui change, journal compris).
 
 Ce module est **le seul** endroit où se décide qu'un gel de compte refuse un geste ; tva8-2 l'étend en fonction
 unique de tous les gels (ne pas dupliquer sa logique dans les dépôts). **Reprise par tva8-2** (orchestrateur, report de la
@@ -102,7 +101,8 @@ du registre de l'inventaire (AC-10) qui citent une fonction de garde de cette st
 ### Refus
 
 **AC-2 — Erreur.** `DbError::AccountFrozen { account_id, account_number, level, frozen_through, attempted }`
-(`crates/kesh-db/src/errors.rs`) → `409 ACCOUNT_FROZEN` (`crates/kesh-api/src/errors.rs`), `details` = `{
+(`crates/kesh-db/src/errors.rs`, code `ACCOUNT_FROZEN` à la table de `DbError::error_code()`) → `409 ACCOUNT_FROZEN`
+(`crates/kesh-api/src/errors.rs` ; ⚠️ `PERIOD_LOCKED` y est un `400` : ne pas recopier son statut), `details` = `{
 "accountId", "accountNumber", "level": "full" | "amounts", "frozenThrough": "AAAA-MM-JJ", "attempted":
 "AAAA-MM-JJ" }`, message traduit dans les quatre locales (« Le compte 1020 est gelé jusqu'au 31.12.2026 … »), qui
 dit le niveau (gel complet : l'écriture est en lecture seule ; gel des montants : seuls les attributs restent
@@ -224,9 +224,13 @@ refus 3 (règle des périodes), dernier refus avant `Allowed`. Pour la dissoluti
 d'ordre partagée `manual_dissolution_step` (un fait de plus, `any_frozen: Option<bool>`, demandé après la période — la fonction pure change de signature, ses
 appelants et ses tests de table suivent ; une étape neuve de `DissolutionStep` qui demande ce fait, sur le patron de
 `NeedOwnership` et `NeedPeriod`, pour garder l'évaluation paresseuse ; une variante de `ManualDissolutionBlocker`, dont
-le code est celui d'`ACCOUNT_FROZEN`), pour que la lecture détaillée (`find_group_detail`, `manualDissolutionBlockedBy`) et le
+le code est celui d'`ACCOUNT_FROZEN`, lu par `ManualDissolutionBlocker::code()` sur une variante de remplissage de
+`DbError::AccountFrozen`, comme `LineOwnedByDocument` — d'où la ligne `ACCOUNT_FROZEN` de `DbError::error_code()`,
+`errors.rs`, écrite à l'AC-2 ; la variante ne porte aucune donnée (`Copy`) : la dissolution garde le `FrozenBy` lu à
+l'étape neuve, sur le patron de `refus_proprietaire`, et construit le refus par `freeze_refusal` quand l'étape rend ce
+motif, jamais depuis la variante), pour que la lecture détaillée (`find_group_detail`, `manualDissolutionBlockedBy`) et le
 geste ne divergent pas — c'est la raison d'être de cette fonction (Story 15-1c-0, AC15) ; la valeur neuve de
-`manualDissolutionBlockedBy` est additive (`docs/api-external.md`). La prédiction `manually_letterable` de la vue des
+`manualDissolutionBlockedBy` est additive (`docs/api-external.md`) — et l'écran la lit (AC-13, lettrage). La prédiction `manually_letterable` de la vue des
 postes ouverts (`letterings/open_items.rs`) n'est **pas** étendue : angle mort écrit au Change Log, issue à ouvrir
 (« À reporter » du registre). Rangs et nouvelle étape écrits aux doc-comments des deux fonctions ; un test de
 précédence par geste.
@@ -310,7 +314,12 @@ aucun rejeu de production n'écrit aujourd'hui `journal_entries` ni `journal_ent
 lettrage `20261010000001` (qui écrit `journal_entry_lines.lettering_key`) n'est plus qu'au registre
 `RETIRED_BACKFILLS`, réservé aux tests, et `20261010000002` est exemptée (`EXEMPT_MIGRATIONS`), jamais rejouée ; un
 backfill futur qui écrirait ces tables échapperait au test, d'où l'angle mort écrit — ; requête assemblée de plusieurs
-littéraux ; appel par chemin importé.
+littéraux ; appel par chemin importé. Il écrit aussi pourquoi les **écritures par clé étrangère** n'y sont pas : la
+seule action référentielle qui écrit `journal_entry_lines` est `fk_jel_entry … ON DELETE CASCADE`, déclenchée par une
+suppression de `journal_entries` que l'inventaire tient déjà (`delete_in_tx`, `delete_all_by_company`) ; `fk_jel_account`
+et `fk_jel_project` n'ont ni `ON DELETE SET NULL` ni `ON UPDATE CASCADE`, et aucune clé étrangère vers
+`journal_entries` n'est en cascade depuis `companies` ou `fiscal_years` (schéma de test, à recontrôler à l'étape 0) —
+une action référentielle neuve sur ces tables échapperait au test.
 
 ### Tests
 
@@ -346,6 +355,16 @@ recopier `ACCOUNT_FROZEN`) ; c'est son test, `provider-labels.test.ts`, qui suit
 `provider_accept.rs` importe de `reconciliation.rs` (sept à la rédaction, huit si la fonction du refus par proposition
 d'`ACCOUNT_FROZEN` y est importée) et la liste `CODES_MOTEUR`. Les **décomptes de codes** écrits et testés se
 recomptent depuis la source.
+**Lettrage** *(ajouté à la validation P5 : le grep de `PERIOD_LOCKED` ne trouve pas ces sites, les refus du lettrage
+ne le nomment pas)* — la valeur neuve de `manualDissolutionBlockedBy` (AC-7) est lue par l'écran des postes ouverts :
+le type `ManualDissolutionBlocker` (`open-items/open-items.types.ts`, union fermée de trois codes) la reçoit, et
+`dissolutionBlockerLabel` (`open-items/open-items-labels.ts`, `switch` exhaustif dont la branche `default` rend `''`)
+lui donne son texte — sans quoi `LetteringGroupPanel.svelte` masquerait *Délettrer* sous une explication vide. Le
+texte est générique (la prévision ne porte que le code, ni compte ni borne) et, comme les trois autres, celui d'une
+clé du serveur ou d'une clé propre déclarée ; test Vitest de la table. Les refus du `POST` et du `DELETE` du lettrage
+(`OpenItemsScreen.svelte`, `isStaleRefusal` : tout `409` recharge la liste) retombent sur le message du serveur, à citer
+au Change Log. La prévision de l'écran `letterBlocker` (`open-items/open-items.ts`, recopie de `manually_letterable`)
+n'annonce pas le gel : angle mort au Change Log, à joindre à l'issue de `manually_letterable` (AC-9 bis).
 Textes dans les quatre catalogues, `npm run lint-i18n-ownership` vert, `sitesTotal` de `i18n-keys.test.ts` recompté.
 Dans `editRefusalOutcome` (`journal-entries/form-helpers.ts`), `ACCOUNT_FROZEN` est classé **`stay`** : la saisie est
 en cause (date ou compte déplacé dans la période gelée), le formulaire reste ouvert et le message du serveur
@@ -377,7 +396,8 @@ OLICo Art. 9* — ajouter le gel de compte à l'énumération de ce qui fige une
 - [ ] T1 — Tests rouges : unitaires (AC-1), dépôt (AC-11), API (AC-12), inventaire (AC-10), Vitest (AC-13).
 - [ ] T2 — Module pur (AC-1), erreur (AC-2), lecture des bornes (AC-3).
 - [ ] T3 — **Série 1** : gardes de création, modification et suppression (AC-4 à AC-6) ; lots (AC-9) ; frontend (AC-13).
-- [ ] T4 — **Série 2** : lettrage et réaffectation (AC-7, AC-8) ; prédictions (AC-9 bis) ; inventaires (AC-10), qui ne
+- [ ] T4 — **Série 2** : lettrage et réaffectation (AC-7, AC-8), écran du lettrage compris (AC-13, *Lettrage*) ;
+  prédictions (AC-9 bis) ; inventaires (AC-10), qui ne
   passent au vert qu'ici (les écrivains du lettrage et de la réaffectation restent sans garde en fin de série 1).
 - [ ] T5 — Manuel, `api-external.md` (AC-14).
 - [ ] T6 — Gates au dernier commit de code : nextest complète, gate frontend, E2E partiel.
@@ -487,6 +507,20 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   `Mode::System` — 1775, 1888, `supplier_invoices.rs:1888`, `journal_entries.rs:3996` —, `LockedLine`, routes rejouées,
   `OriginDate`, sept fonctions de `provider_accept.rs`, quatorze fichiers `PERIOD_LOCKED` du frontend) : conformes.
   Changements proposés au registre : rapport de passe, section « À reporter ».
+- 2026-12-03 — **Validation P5 (modèle A)**, revue adversariale complète, remédiations de P1 à P4 relues contre le
+  code. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**. Remédié dans la fiche : M1 la valeur
+  neuve de `manualDissolutionBlockedBy` (AC-7) n'avait pas de lecteur à l'écran — le type `ManualDissolutionBlocker`
+  (`open-items.types.ts`) et le `switch` exhaustif de `dissolutionBlockerLabel` (`open-items-labels.ts`, branche
+  `default` à `''`), hors de l'inventaire par `PERIOD_LOCKED` — : AC-13 (*Lettrage*), avec la prévision `letterBlocker`
+  en angle mort, liste des fonctionnalités frontend et T4. LOW, tous remédiés : la dissolution reconstruit le refus
+  depuis le `FrozenBy` gardé, non depuis la variante sans donnée, et `DbError::error_code()` reçoit le code (AC-7,
+  AC-2) ; actions référentielles des clés étrangères écrites parmi les angles morts de l'inventaire (AC-10) ; choix
+  du journal cité au registre (C-1b-8, Q2) et dans la table des tests (AC-1) ; statut `409` d'`ACCOUNT_FROZEN` distingué
+  du `400` de `PERIOD_LOCKED` (AC-2). Remédiations de P1 à P4 contrôlées au code (étapes 0-bis, 1, 1-a, 1-bis de la
+  création ; 6-bis, 7, 7-bis du `PUT` ; 3-bis à 3-quinquies de la suppression ; `Lecture` privée et doc de
+  `Verrouillante` ; `LockedLine` ; écrivains littéraux du journal, tous rattachés aux fonctions citées ; constructions de
+  `Mode::System` ; routes rejouées ; sites `OriginDate` du grep de l'AC-4, dans les sept fichiers des annulations nommées) : conformes. Changements proposés au registre :
+  rapport de passe, section « À reporter ».
 
 ## Dev Agent Record
 
