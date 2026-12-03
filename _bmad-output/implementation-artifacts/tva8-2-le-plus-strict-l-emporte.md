@@ -355,9 +355,12 @@ possible par lecteur, aucun pris » plutôt que « un seul `FOR UPDATE` ».
 **AC-7 — Fiche d'écriture** (`frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`, messages de
 `frontend/src/lib/features/journal-entries/blocker-messages.ts`, catalogues `crates/kesh-i18n/locales/*/messages.ftl`) :
 quand le geste `amounts` est refusé, la fiche dit la cause la plus stricte (une phrase traduite, avec le compte et la
-date en forme suisse pour un gel de compte, mis en forme à partir de `details`), puis ce qui reste permis (« le libellé et
-les projets restent modifiables » pour un gel des montants ; « tout est en lecture seule » pour un gel complet), et, s'il
-y a plusieurs gels, les autres en une ligne (« Aussi : … »). Le motif de `modificationBlockedBy` et la phrase de
+date en forme suisse pour un gel de compte, mis en forme à partir de `details`), puis ce qui reste permis (« le journal,
+le libellé et les projets restent modifiables » pour un gel des montants — le journal est un attribut, C-1b-8, comme au
+formulaire de l'AC-8 et aux notes de version ; si la question produit Q2 du registre est tranchée autrement, la phrase,
+le formulaire et les notes changent ensemble ; « l'écriture est en lecture seule » pour un gel complet, un gel
+d'exercice ou le verrou de période, sous lesquels le `PUT` refuse tout, AC-1 bis — sans « tout », la contre-passation
+restant offerte selon `reversable`), et, s'il y a plusieurs gels, les autres en une ligne (« Aussi : … »). Le motif de `modificationBlockedBy` et la phrase de
 `editPermission` ne se répètent pas (la fiche n'affiche pas deux fois la même cause, comme `showModificationReason`) :
 règle, quand le code de `modificationBlockedBy` égale celui de `editPermission.amounts.cause` (exercice clos, exercice
 postérieur clos, verrou de période, `ACCOUNT_FROZEN_FULL`), seule la phrase de `editPermission` s'affiche (elle dit en
@@ -410,7 +413,8 @@ gel complet rend `ACCOUNT_FROZEN` (`full`, `attempted` = nouvelle date : un seul
 d'écrit (AC-4) ; la conversion d'un `Gel::LaterFiscalYearClosed` en `DbError` conserve l'identifiant de l'exercice ; pour
 chaque écrivain, une écriture sous deux gels à la fois (verrou de période et gel complet ; exercice clos et gel des
 montants) rend la cause du rang le plus strict ; un `PUT` d'attributs seuls sous exercice clos, sous verrou de période
-et sous gel complet est refusé, sous gel des montants il passe (`200`) ; réaffectation et lettrage selon l'AC-4 ; la
+et sous gel complet est refusé, sous gel des montants il passe (`200`), qu'il change le libellé, les projets ou le
+journal (C-1b-8) ; réaffectation et lettrage selon l'AC-4 ; la
 projection `editPermission` et le motif `ACCOUNT_FROZEN_FULL` traversent la frontière HTTP (test e2e de l'API), et le
 serveur MCP rend sa sortie inchangée.
 
@@ -425,7 +429,9 @@ modifie »), qui doit dire que le gel des montants refuse la suppression sans fe
 `PUT`, celui du `DELETE`, la table générale des codes d'erreur) : ce sont des causes d'écran, non des codes d'erreur ;
 le refus HTTP reste `ACCOUNT_FROZEN`, que tva8-1b y inscrit (AC-14 de sa fiche). Le paragraphe du `GET` dit aussi que
 `modifiable: true` n'ouvre pas tous les gestes — sous gel des montants, `editPermission.amounts` dit qu'on n'y déplace ni
-ne supprime rien. PDF non commité.
+ne supprime rien — et, *(validation P6)* réciproquement, que `editPermission` ne décrit que les **gels** : un verdict
+`allowed` n'ouvre pas un geste que `modifiable: false` ferme pour un autre motif (pièce, réévaluation, lettrage, contre-
+passation). PDF non commité.
 
 ## Tasks / Subtasks
 
@@ -538,6 +544,16 @@ ne supprime rien. PDF non commité.
   et fixtures (AC-7, AC-8) ; code et étiquette d'un gel écrits une fois (AC-6) ; `MODIFICATION_LABEL_IN_MESSAGE` et son
   test (AC-7) ; la lecture détaillée déjà passée au formulaire en `initialEntry` (AC-8) ; nuance du paragraphe du `GET`
   (AC-10). Aucune entrée de passe passée n'a été réécrite.
+- 2026-12-03 — **Validation P6 (modèle A)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW avant remédiation (rapport de passe :
+  `kesh-gate-logs/epic-tva/tva-8/tva8-2-validate-p6.md`) ; priorité donnée aux remédiations de P1 à P5 et au report de
+  l'orchestrateur (journal compté comme attribut, C-1b-8), affirmations sur le code relues au dépôt. Remédié dans la
+  fiche : MEDIUM — la phrase d'écran du gel des montants omettait le journal, que le formulaire (AC-8) et les notes de
+  version laissent modifiable : phrase alignée, lien à la question produit Q2 (AC-7). LOW — phrase des gels d'exercice et
+  du verrou de période précisée, « tout est en lecture seule » ramené à « l'écriture » (contre-passation encore offerte)
+  (AC-7) ; test du `PUT` qui ne change que le journal sous gel des montants (AC-9) ; `editPermission` ne décrit que les
+  gels, `allowed` n'ouvre pas ce que `modifiable: false` ferme (AC-10). Signalés sans changement : nom de champ `gels`
+  dans un contrat en anglais ; deux fichiers attribués à tva8-2 par le fichier d'epic que la fiche ne touche pas
+  (rapport de passe, « À reporter »). Aucune entrée de passe passée n'a été réécrite.
 
 ## Dev Agent Record
 

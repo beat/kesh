@@ -171,6 +171,12 @@ comme C-15-8-14 (jamais pour le rôle Consultation ni en édition) (validation P
 **C-2-20 — `ACCOUNT_FROZEN_FULL` et les autres causes de `editPermission` ne s'inscrivent pas aux tableaux de refus
 d'`api-external.md`** : ce sont des causes d'écran ; l'erreur HTTP reste `ACCOUNT_FROZEN` (validation P5).
 
+**C-2-21 — La phrase d'écran du gel des montants nomme le journal** (« le journal, le libellé et les projets restent
+modifiables », C-1b-8), liée à Q2 (validation P6). Réversible : oui.
+
+**C-2-22 — Le champ de la liste des gels actifs s'appelle `freezes`** (et non `gels`) : le contrat de l'API est en
+anglais (validation P6, L5 ; à appliquer à la fiche par la passe suivante). Réversible : oui, avant publication.
+
 ## Questions produit
 
 **Q1 (tva8-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une
