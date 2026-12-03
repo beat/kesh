@@ -1,0 +1,151 @@
+/**
+ * Story tva8-1a (AC-9) — les dialogues « Geler… » et « Lever le gel… » du plan
+ * comptable : champs envoyés, bornes des champs, refus du serveur affiché.
+ *
+ * ⚠️ Chaque test nomme la MUTATION qu'il attrape.
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, fireEvent, cleanup } from '@testing-library/svelte';
+
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (_k: string, fallback: string) => fallback,
+}));
+
+import AccountFreezeDialog from './AccountFreezeDialog.svelte';
+import AccountUnfreezeDialog from './AccountUnfreezeDialog.svelte';
+import type { AccountResponse } from './accounts.types';
+
+const TODAY = '2026-06-15';
+
+function account(o: Partial<AccountResponse> = {}): AccountResponse {
+	return {
+		id: 7,
+		companyId: 1,
+		number: '1020',
+		name: 'Banque',
+		accountType: 'Asset',
+		parentId: null,
+		active: true,
+		role: null,
+		postable: true,
+		letterable: false,
+		version: 3,
+		createdAt: '2026-01-01T00:00:00',
+		updatedAt: '2026-01-01T00:00:00',
+		...o,
+	};
+}
+
+function poser(a: AccountResponse, onConfirm = vi.fn(), errorMsg = '') {
+	return render(AccountFreezeDialog, {
+		props: { open: true, onOpenChange: vi.fn(), account: a, today: TODAY, errorMsg, onConfirm },
+	});
+}
+
+function lever(a: AccountResponse, onConfirm = vi.fn(), errorMsg = '') {
+	return render(AccountUnfreezeDialog, {
+		props: { open: true, onOpenChange: vi.fn(), account: a, today: TODAY, errorMsg, onConfirm },
+	});
+}
+
+afterEach(() => cleanup());
+
+describe('AccountFreezeDialog', () => {
+	it('n’envoie que le champ saisi (mutation : les deux champs envoyés vides)', async () => {
+		const onConfirm = vi.fn();
+		const r = poser(account(), onConfirm);
+		await fireEvent.input(r.getByTestId('account-freeze-amounts'), {
+			target: { value: '2026-03-31' },
+		});
+		await fireEvent.click(r.getByTestId('account-freeze-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith({ amountsThrough: '2026-03-31' });
+	});
+
+	it('rien de saisi : confirmation désactivée (mutation : corps vide envoyé)', async () => {
+		const onConfirm = vi.fn();
+		const r = poser(account(), onConfirm);
+		const confirm = r.getByTestId('account-freeze-confirm') as HTMLButtonElement;
+		expect(confirm.disabled).toBe(true);
+		await fireEvent.click(confirm);
+		expect(onConfirm).not.toHaveBeenCalled();
+	});
+
+	it('max à la veille du jour, min au lendemain de la borne courante (mutation : bornes absentes)', () => {
+		const r = poser(account({ frozenFullThrough: '2025-12-31' }));
+		const full = r.getByTestId('account-freeze-full') as HTMLInputElement;
+		const amounts = r.getByTestId('account-freeze-amounts') as HTMLInputElement;
+		expect(full.max).toBe('2026-06-14');
+		expect(full.min).toBe('2026-01-01');
+		expect(amounts.max).toBe('2026-06-14');
+		expect(amounts.min).toBe('');
+		// Les bornes courantes sont rappelées.
+		expect(r.getByTestId('account-freeze-current').textContent).toContain('31.12.2025');
+	});
+
+	it('borne courante à la veille : champ désactivé et dit (mutation : champ actif)', () => {
+		const r = poser(account({ frozenAmountsThrough: '2026-06-14' }));
+		expect((r.getByTestId('account-freeze-amounts') as HTMLInputElement).disabled).toBe(true);
+		expect(r.getByTestId('account-freeze-amounts-exhausted')).toBeTruthy();
+	});
+
+	it('le refus du serveur s’affiche (mutation : erreur muette)', () => {
+		const r = poser(account(), vi.fn(), 'La date du gel doit être antérieure à aujourd’hui.');
+		expect(r.getByTestId('account-freeze-error').textContent).toContain('antérieure');
+	});
+});
+
+describe('AccountUnfreezeDialog', () => {
+	const gele = account({ frozenFullThrough: '2025-12-31', frozenAmountsThrough: '2026-03-31' });
+
+	it('retirer une borne, garder l’autre, avec motif (mutation : garder envoyé comme retrait)', async () => {
+		const onConfirm = vi.fn();
+		const r = lever(gele, onConfirm);
+		await fireEvent.click(r.getByTestId('account-unfreeze-full-remove'));
+		await fireEvent.input(r.getByTestId('account-unfreeze-motif'), {
+			target: { value: 'Erreur de pose' },
+		});
+		await fireEvent.click(r.getByTestId('account-unfreeze-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith({ fullThrough: null, motif: 'Erreur de pose' });
+	});
+
+	it('reculer une borne, date bornée à la veille de la borne (mutation : max absent)', async () => {
+		const onConfirm = vi.fn();
+		const r = lever(gele, onConfirm);
+		await fireEvent.click(r.getByTestId('account-unfreeze-amounts-move-back'));
+		const date = r.getByTestId('account-unfreeze-amounts-date') as HTMLInputElement;
+		expect(date.max).toBe('2026-03-30');
+		await fireEvent.input(date, { target: { value: '2026-01-31' } });
+		await fireEvent.input(r.getByTestId('account-unfreeze-motif'), {
+			target: { value: 'Relevé corrigé' },
+		});
+		await fireEvent.click(r.getByTestId('account-unfreeze-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith({
+			amountsThrough: '2026-01-31',
+			motif: 'Relevé corrigé',
+		});
+	});
+
+	it('sans motif ou sans changement, confirmation désactivée (mutation : motif facultatif)', async () => {
+		const onConfirm = vi.fn();
+		const r = lever(gele, onConfirm);
+		const confirm = r.getByTestId('account-unfreeze-confirm') as HTMLButtonElement;
+		await fireEvent.input(r.getByTestId('account-unfreeze-motif'), { target: { value: 'm' } });
+		expect(confirm.disabled).toBe(true);
+		await fireEvent.click(r.getByTestId('account-unfreeze-full-remove'));
+		await fireEvent.input(r.getByTestId('account-unfreeze-motif'), { target: { value: '   ' } });
+		expect(confirm.disabled).toBe(true);
+		await fireEvent.click(confirm);
+		expect(onConfirm).not.toHaveBeenCalled();
+	});
+
+	it('seules les bornes posées sont proposées (mutation : borne absente proposée)', () => {
+		const r = lever(account({ frozenFullThrough: '2025-12-31' }));
+		expect(r.getByTestId('account-unfreeze-full-remove')).toBeTruthy();
+		expect(r.queryByTestId('account-unfreeze-amounts-remove')).toBeNull();
+	});
+
+	it('le refus du serveur s’affiche (mutation : erreur muette)', () => {
+		const r = lever(gele, vi.fn(), 'Transition d’état interdite');
+		expect(r.getByTestId('account-unfreeze-error').textContent).toContain('interdite');
+	});
+});
