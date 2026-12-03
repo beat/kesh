@@ -16,6 +16,7 @@
 
 use std::collections::BTreeSet;
 
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -45,6 +46,20 @@ pub struct ListVatRatesQuery {
     /// (`valid_from <= date < valid_to`). Incompatible avec `history=true`.
     #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
     pub date: Option<NaiveDate>,
+}
+
+/// Les paramètres de requête d'un `GET`, ou le refus en `400 VALIDATION_ERROR`
+/// JSON : sans cela, Axum rejette en texte une clé répétée
+/// (`?includeInactive=true&includeInactive=false`) ou une valeur mal formée,
+/// avant que le handler ne parle (revue de code P2, L-1).
+pub(crate) fn requete<T>(brut: Result<Query<T>, QueryRejection>) -> Result<T, AppError> {
+    brut.map(|Query(q)| q).map_err(|e| {
+        let detail = e.body_text();
+        let detail = detail
+            .strip_prefix("Failed to deserialize query string: ")
+            .unwrap_or(&detail);
+        AppError::Validation(format!("paramètre de requête invalide : {detail}"))
+    })
 }
 
 /// Message d'erreur unique partagé entre `products` et `invoices` quand un
@@ -165,8 +180,9 @@ impl From<VatRate> for VatRateResponse {
 pub async fn list_vat_rates(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    Query(query): Query<ListVatRatesQuery>,
+    query: Result<Query<ListVatRatesQuery>, QueryRejection>,
 ) -> Result<Json<Vec<VatRateResponse>>, AppError> {
+    let query = requete(query)?;
     let history = query.history.unwrap_or(false);
     if history && query.date.is_some() {
         return Err(AppError::Validation(

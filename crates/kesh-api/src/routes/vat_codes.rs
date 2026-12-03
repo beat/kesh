@@ -17,6 +17,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::str::FromStr;
 
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -38,7 +39,7 @@ use crate::errors::AppError;
 use crate::extractors::impl_validation_extractor;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
-use crate::routes::vat::assert_onboarding_complete;
+use crate::routes::vat::{assert_onboarding_complete, requete};
 
 /// Longueurs maximales, alignées sur le schéma (`code VARCHAR(16)`,
 /// `label VARCHAR(128)`).
@@ -437,9 +438,9 @@ async fn response_in_tx(
 pub async fn list_vat_codes(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    Query(query): Query<ListVatCodesQuery>,
+    query: Result<Query<ListVatCodesQuery>, QueryRejection>,
 ) -> Result<Json<Vec<VatCodeResponse>>, AppError> {
-    let include_inactive = query.include_inactive()?;
+    let include_inactive = requete(query)?.include_inactive()?;
     let company_id = current_user.company_id;
     let mut codes = vat_codes::list_by_company(&state.pool, company_id, include_inactive).await?;
     let eqs = vat_codes::list_equivalences_by_company(&state.pool, company_id).await?;

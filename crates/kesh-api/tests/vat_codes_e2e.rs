@@ -539,6 +539,42 @@ async fn include_inactive_mal_forme_rend_un_400_json(pool: MySqlPool) {
     }
 }
 
+/// Revue de code P2, L-1 : une clé répétée rend aussi le 400 JSON qui nomme le
+/// paramètre (Axum la rejetait en texte avant le handler).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn include_inactive_repete_rend_un_400_json(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    for q in [
+        "includeInactive=true&includeInactive=false",
+        "includeInactive=true&includeInactive=true",
+    ] {
+        let (st, r) = get(&app, &format!("/api/v1/vat-codes?{q}"), &s.jwt).await;
+        assert_eq!(st, 400, "{q} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{r}");
+        assert!(msg.contains("includeInactive"), "« {msg} »");
+    }
+}
+
+/// Même patron sur `GET /vat-rates` : `?date=` répétée ou mal formée, `history=`
+/// mal formé, rendent le 400 JSON et non le texte d'Axum.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn vat_rates_requete_mal_formee_rend_un_400_json(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    for (q, nom) in [
+        ("date=2024-01-01&date=2024-02-01", "date"),
+        ("date=pas-une-date", "date"),
+        ("history=true&history=false", "history"),
+        ("history=oui", "history"),
+    ] {
+        let (st, r) = get(&app, &format!("/api/v1/vat-rates?{q}"), &s.jwt).await;
+        assert_eq!(st, 400, "{q} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{q} : {r}");
+        assert!(msg.contains(nom), "{q} : « {msg} »");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Équivalences et codes employés
 // ---------------------------------------------------------------------------

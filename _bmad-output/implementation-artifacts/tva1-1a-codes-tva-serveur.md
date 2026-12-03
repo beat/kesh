@@ -958,3 +958,13 @@ Modifiés :
   (`mcp_transport_e2e abandon_au_delai_le_permis_reste_pris`), `test_schema_guard` vert (sept tests, dont
   `squash_matches_real_schema_structure`). Frontend non touché (pas de `front.sh`) ; aucun écran changé (pas d'E2E).
   Fichiers de production touchés : `kesh-core/src/accounting/vat_codes.rs`, `kesh-api/src/routes/vat_codes.rs`.
+- **Lot des LOW de la revue P2** (L-1) — `GET /vat-codes?includeInactive=true&includeInactive=false` (clé répétée) était
+  rejeté en texte par Axum avant `include_inactive()` ; même patron sur `GET /vat-rates` (`history`, `date`, typés).
+  Prémisse vérifiée par le test, rouge sans le correctif (`include_inactive_repete_rend_un_400_json`, nextest ciblée,
+  `FAIL`, 1 échec sur 8 exécutés, fail-fast). Correctif : l'extracteur des deux handlers est un
+  `Result<Query<_>, QueryRejection>` converti par `vat::requete` en `400 VALIDATION_ERROR` JSON dont le message reprend
+  le détail de serde (qui nomme le champ pour une clé répétée). Les valeurs mal formées de `includeInactive` gardent
+  leur refus nommé. `vat-rates` aligné (même helper) ; test `vat_rates_requete_mal_formee_rend_un_400_json`
+  (`date` répétée ou mal formée, `history` répété ou mal formé). **Gates** : fmt et clippy workspace verts ; nextest
+  ciblée `vat_codes_e2e | vat_rates_e2e | dates_recues_garde`, place 1 : **40 exécutés, 40 passés** ; `kesh-db` non
+  touché. Production touchée : `kesh-api/src/routes/vat.rs`, `vat_codes.rs`. Passe ciblée à suivre sur ce seul lot.
