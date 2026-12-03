@@ -42,6 +42,18 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (`kesh-seed`) n'est pas touchée (un module de moins ; les captures se font par l'écran).
 - **C-3-9** — Une seule action d'audit `vat_settings.changed` pour toutes les mutations, types d'entité
   `vat_registration` et `vat_year`, détails `{ operation, before, after, warnings, reason }`.
+- **C-3-10** (validation P1) — Refus `VALIDATION_ERROR` d'une date ou d'une référence d'autorisation de l'AFC sur une
+  année en mode `agreed` (la conception § 2.2 ne parle que d'avertir sans autorisation en `received`). Motif :
+  intégrité des données, l'écran ne montre ces champs qu'en reçu, et le passage reçu → convenu les vide. Alternative :
+  les admettre sans effet (écartée : une valeur orpheline serait lue plus tard comme une autorisation valide).
+  Réversible (règle de `kesh-core`, non de la base).
+- **C-3-11** (validation P1) — `ANNOUNCEMENT_DEADLINE_PASSED` est de nature `to_verify` et non `exception` : le jour
+  de saisie dans Kesh n'est pas la date de l'annonce faite à l'AFC (donnée absente de Kesh, définition de C-3-4).
+  Alternative : `exception` avec motif (écartée : elle exigerait un motif pour toute reprise d'une année passée).
+  Réversible.
+- **C-3-12** (validation P1) — Toute mutation d'une année `N` évalue aussi l'année `N+1` réglée (avertissements,
+  jamais de refus, `params.year`). Alternative : ne rien dire (écartée : le changement passerait sous silence).
+  Réversible.
 
 ## Questions produit
 
