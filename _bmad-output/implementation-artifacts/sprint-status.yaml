@@ -1443,7 +1443,7 @@ development_status:
   tva3-3-concordance: backlog  # closes #392
   tva3-4-corrections-impot-prealable: backlog  # closes #393
   tva3-5-xml-ech0217: split  # 2026-12-03 en tva3-5a (crate pure) et tva3-5b (route, dépend de tva3-1)
-  tva3-5a-crate-kesh-vat: backlog  # crate pure kesh-vat, XML eCH-0217 2.0.0
+  tva3-5a-crate-kesh-vat: ready-for-dev  # 2026-12-03 fiche créée, validation à venir ; crate pure kesh-vat, XML eCH-0217 2.0.0
   tva3-5b-route-xml: backlog  # dépend de tva3-1 et tva3-5a
   tva3-6-solde: backlog
   epic-tva-3-retrospective: optional

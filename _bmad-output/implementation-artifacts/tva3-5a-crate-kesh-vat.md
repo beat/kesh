@@ -1,0 +1,248 @@
+# Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
+
+Status: ready-for-dev
+
+<!-- Fiche écrite par bmad-create-story le 2026-12-03, en autonomie, sur `epic/tva-3-xml` (partie de `main` à fb291efc2). Validations : voir le Change Log. -->
+
+## Story
+
+En tant qu'**assujetti à la TVA qui tient ses livres dans Kesh**,
+je veux **que Kesh écrive mon décompte de TVA au format XML que le portail de l'AFC importe (eCH-0217 2.0.0)**,
+afin de **déposer le décompte sans le ressaisir chiffre par chiffre, avec les mêmes contrôles que ceux que l'AFC
+refait à l'import**.
+
+- Epic **TVA-3** (numéro provisoire), ébauche `_bmad-output/planning-artifacts/epic-tva-3-xml.md`. Story **3.5** de la
+  conception, découpée (registre, C-0-1) : la **3.5a** est la crate pure, la **3.5b** la route `…/xml` (dépend de la
+  3.1, backlog).
+- **Aucune issue rattachée** (C-0-2). **Aucune migration, aucune route, aucun écran, aucune clé i18n, aucun manuel** :
+  la crate n'est appelée par rien dans cette story ; la 3.5b la branchera. Le manuel et les notes de version suivront
+  la 3.5b, qui rend la fonction visible.
+- **Type de release** : aucun effet sur une installation (crate neuve non appelée).
+
+## Ce que la conception demande (recopié, fait foi pour le développement)
+
+Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point 3 :
+
+1. **Une crate neuve, `kesh-vat`**, pure et sans I/O, comme `kesh-core`. Elle porte la logique du prototype local
+   autonome : le modèle du formulaire aux noms des éléments XML, les montants en centimes entiers (jamais de
+   flottant), les contrôles, le chiffre de contrôle de l'UID, et un écrivain XML. **Seule la logique se porte** ;
+   aucune donnée d'entrée du prototype n'entre dans le dépôt. Les tests partent de l'exemple officiel de la norme,
+   régénéré à l'identique, et de cas synthétiques.
+2. **Ce que la crate couvre** : espace de noms `http://www.ech.ch/xmlns/eCH-0217/2`, racine `VATDeclaration` ;
+   `generalInformation` (période, `typeOfSubmission` 1, 2 ou 3, `formOfReporting`, `businessReferenceId`,
+   `sendingApplication`, `generationTime`) ; `effectiveReportingMethod` ; `simpleTaxRateMethod` par `activityID`
+   (TDFN et taux forfaitaires depuis 2025). `netTaxRateMethod` et `flatTaxRateMethod` (périodes jusqu'au 31.12.2024)
+   sont **hors périmètre**.
+3. **L'arrondi** : deux décimales, sans arrondi intermédiaire. L'arrondi aux 5 centimes ne s'applique qu'à 500 et
+   510, et il est **facultatif** (réglage `round_payable_to_5ct`, faux par défaut).
+4. **Les remarques du portail** : le portail ne garde qu'**une ligne 383** — Kesh n'écrit jamais deux éléments pour
+   ce chiffre, il les agrège et avertit quand l'agrégation réunit des taux différents ; le portail affiche un **faux
+   avertissement d'écart sur 500/510** — l'écran de dépôt et le manuel le disent, et un test vérifie que 500/510
+   égale bien la somme des chiffres, pour que l'avertissement ne puisse pas cacher un défaut réel du fichier.
+5. **Validation XSD** : un test valide chaque XML produit contre le XSD 2.0.0 et ses imports, réseau coupé, avec une
+   sonde négative. Il tourne en CI si la licence permet de versionner les XSD ; **sinon un test de forme sans XSD
+   tourne en CI, et la validation XSD se joue au gate local, consignée au journal** (question au mainteneur, non
+   tranchée : D7).
+6. **Points de droit non confirmés** (§ 11, point 3) : chacun est une **constante nommée et testée** de `kesh-vat`,
+   qu'on corrige en un seul endroit.
+
+## Décisions
+
+- **D1 — Zéro dépendance.** Ni interne ni externe (le prototype n'en avait aucune). Dates, horodatage, montants et
+  écriture XML sont écrits à la main. `[dependencies]` vide ; `[dev-dependencies]` vide aussi.
+- **D2 — Non publiable.** La conception dit « comme `kesh-core` », qui n'est pas publié ; `publish = false`, aucun
+  `cargo publish --dry-run`, `ci.yml` inchangé (C-5a-1). Réversible : la crate n'a aucune dépendance.
+- **D3 — Identifiants en anglais, documentation en français**, comme le reste du workspace. Les champs portent le nom
+  de l'élément XML en `snake_case` et leur doc-comment le **chiffre** du formulaire (200, 220, …).
+- **D4 — Aucune horloge.** La crate ne lit pas l'heure : `generationTime` est une entrée (`Timestamp`), fournie par
+  l'horloge injectable de Kesh à la 3.5b. Le prototype appelait `SystemTime::now()` ; c'est une I/O, écartée.
+- **D5 — L'UID se valide en deux temps.** `Uid::parse` vérifie le motif d'eCH-0108 (`CHE[1-9][0-9]{8}`, séparateurs
+  `-`, `.`, espaces et suffixe `MWST`/`TVA`/`IVA` acceptés puis retirés) ; le **chiffre de contrôle** (modulo 11,
+  poids 5 4 3 2 7 6 5 4) est un **contrôle métier** (code `UID_CHECK_DIGIT`). Motif : l'exemple officiel porte
+  `CHE123456789`, dont le chiffre de contrôle est faux, et doit se régénérer.
+- **D6 — Deux niveaux de contrôle.** Les **contrôles de forme** (ce que le XSD exige : longueurs, nombre de lignes,
+  motif de l'UID, dates) se font **toujours** et refusent. Les **contrôles métier** (TVA-0003, -0005, -0006, -0007,
+  chiffre de contrôle de l'UID, codes d'activité techniques, méthode simple avant 2025, taux en double) se font si
+  `Options::business_checks` est vrai (**défaut : vrai**) ; seule la régénération de l'exemple officiel les coupe
+  (ses chiffres, `1.12` partout, violent TVA-0005, -0006 et -0007).
+- **D7 — Les XSD et l'exemple officiel ne sont pas versionnés** tant que le mainteneur n'a pas répondu sur la licence
+  (conception § 13, question 4). Les tests qui en ont besoin sont **`#[ignore]`** et lisent le répertoire local
+  donné par la variable **`KESH_ECH0217_DIR`** (XSD eCH-0217 2.0.0 et ses imports, plus
+  `eCH-0217_V2.0.0_example_effectiveReportingMethod.xml`). Lancés sans elle, ils **échouent** avec un message qui la
+  nomme (un test ignoré qu'on lance ne doit pas passer à vide). Commande :
+  `KESH_ECH0217_DIR=<copie locale> cargo test -p kesh-vat -- --ignored`. Validateur : `xmllint` s'il est installé
+  (catalogue XML local écrit dans `CARGO_TARGET_TMPDIR`, `--nonet`), sinon `python3 -I` avec lxml
+  (`crates/kesh-vat/tests/xsd/validate.py`, réseau coupé, imports résolus sur le répertoire local). Le résultat de
+  ce passage s'écrit au Dev Agent Record et au journal de gate.
+- **D8 — Ligne 383 : agréger, jamais refuser.** Plusieurs lignes `acquisitionTax` deviennent **une seule** :
+  - même taux partout → somme exacte des bases, **sans** avertissement ;
+  - taux différents → une ligne au **taux le plus élevé** des lignes (TVA-0007 contrôlé sur les lignes d'origine),
+    dont la base vaut l'impôt total exact divisé par ce taux, arrondie au centime ; avertissement
+    `PORTAL_383_MIXED_RATES`, qui nomme les taux réunis et l'écart d'impôt introduit (inférieur au centime). Le
+    prototype refusait ; la conception demande d'agréger. Alternative écartée : garder le taux de la plus grosse
+    base (l'écart d'impôt serait le même, mais le choix moins prévisible).
+  - L'impôt de 500/510 se calcule **sur les lignes écrites** (après agrégation) : c'est ce que l'AFC recalcule.
+- **D9 — Le faux écart 500/510.** `Declaration::notices` porte **toujours** la remarque
+  `PORTAL_500_510_FALSE_DIFFERENCE` (texte constant, en français, à reprendre à l'écran de dépôt par la 3.5b). Un
+  test **relit le XML produit**, recalcule 500/510 par les formules de la norme (§ 6.2.3 et § 6.2.5) **sans passer
+  par le code de calcul de la crate**, et vérifie l'égalité.
+- **D10 — 500/510 calculé ou contrôlé.** `VatReturn::payable_tax` vaut `None` : la crate le calcule avec
+  `Options::rounding` (`Cent` par défaut, `FiveCentsInFavour` si `round_payable_to_5ct`). `Some(m)` : TVA-0006
+  contrôle que `m` est l'arrondi au centime **ou** aux 5 centimes de l'impôt exact (les deux sont admis par la norme,
+  § 6.2.1) ; sinon erreur.
+- **D11 — Calcul exact.** L'impôt se calcule en entiers, en 10⁻¹² franc (`i128`), **groupé par taux** : les bases
+  d'un même taux s'additionnent d'abord exactement, une seule division par taux distinct. Net :
+  `base × t / 100` ; brut (`grossOrNet = 2`) : `base × t / (100 + t)` ; acquisitions toujours nettes ; méthode
+  simple : `base × t / 100` (base TVA comprise, taux net). Arrondi final seulement : au centime, demi loin de zéro ;
+  ou aux 5 centimes **vers le bas** (`div_euclid`), ce qui est en faveur de l'assujetti qu'il paie ou reçoive (norme
+  § 6.2.1 : 950,54 → 950,50 ; −950,51 → −950,55).
+- **D12 — Signes de 500/510** : effective : `+ 3xx + 38x − 400 − 405 − 410 + 415 + 420` ; simple :
+  `+ 3xx + 38x + 415` (norme, tableaux 22 et 25).
+- **D13 — Éléments facultatifs.** `None` → élément omis ; `Some(0)` → élément écrit (`0.00` n'est pas vide). Le
+  choix d'omettre un chiffre nul revient à l'appelant (la 3.1). `otherFlowsOfFunds` s'omet si ses deux montants
+  sont `None`.
+- **D14 — Le « contact ».** eCH-0217 2.0.0 ne porte **aucun** contact (ni personne, ni téléphone, ni adresse) :
+  `generalInformation` n'a que l'UID et `organisationName` (nom inscrit au registre IDE). La crate prend donc
+  `organisation_name` ; le contact reste dans Kesh, hors du fichier (C-5a-2).
+
+## Critères d'acceptation
+
+1. **AC1 — Crate au workspace.** `crates/kesh-vat` membre du workspace, `version` = celle des autres crates
+   (0.23.0), `edition.workspace`, `license.workspace`, `publish = false`, **aucune** dépendance ; `#![forbid(unsafe_code)]`,
+   `#![deny(missing_docs)]` ; doc de module qui dit ce que la crate fait et ne fait pas. Aucune I/O dans `src/`
+   (`grep -nE "std::(fs|net|process|env|time)" crates/kesh-vat/src` vide).
+2. **AC2 — Modèle typé** (API ci-dessous) : montants en centimes `i64`, taux en centièmes de pour cent, dates et
+   horodatage validés à la construction, `SubmissionType` (1, 2, 3), `FormOfReporting` (1 convenu, 2 reçu),
+   `GrossOrNet` (1 net, 2 brut), `ReportingMethod::{Effective, SimpleTaxRate}`, `SimpleVariant::{NetTaxRate,
+   FlatTaxRate}`.
+3. **AC3 — Écrivain.** UTF-8 sans BOM, déclaration `<?xml version="1.0" encoding="UTF-8"?>`, racine et
+   déclarations d'espaces de noms **identiques à l'exemple officiel**, indentation par tabulations, fins de ligne
+   LF, une fin de ligne finale ; les cinq échappements de la norme (§ 4.1) ; textes réduits en `xs:token` ; montants
+   toujours à deux décimales (`-1234.50`), taux sous leur forme la plus courte (`8.1`, `0`, `3.75`) ; ordre des
+   éléments du XSD.
+4. **AC4 — Exemple officiel.** Avec les valeurs de l'exemple officiel (méthode effective, tout facultatif présent,
+   `business_checks = false`), le XML produit est identique au fichier officiel **à trois écarts près, documentés et
+   seuls admis** : le commentaire d'outil de la première ligne n'est pas reproduit, la déclaration XML est écrite, et
+   les fins de ligne sont LF (fin de ligne finale comprise). Test `#[ignore]` (D7) ; en CI, un test de forme vérifie
+   la suite des éléments et leurs valeurs sans le fichier.
+5. **AC5 — Contrôles de forme (toujours, refus)** : longueurs après réduction en `xs:token` (`organisationName`
+   1-255, `businessReferenceId` 1-50, `manufacturer` et `product` 1-30, `productVersion` 1-10,
+   `descriptionVariousDeduction` 0-50) ; caractères interdits en XML 1.0 refusés ; au plus 100 lignes
+   `suppliesPerTaxRate` ; `activityID` de 5 caractères exactement ; `reportingPeriodFrom` ≤ `reportingPeriodTill`.
+6. **AC6 — Contrôles métier (refus, sauf TVA-0003 qui avertit)** :
+   - **TVA-0005** : `200 − (220 + 221 + 225 + 230 + 235 + 280)` = somme des bases `suppliesPerTaxRate`, au centime ;
+   - **TVA-0006** : D10 ;
+   - **TVA-0007** : taux de `suppliesPerTaxRate` (effective) et de `acquisitionTax` (les deux méthodes) parmi
+     `PUBLISHED_RATES` (8.1, 2.6, 3.8, 7.7, 2.5, 3.7 : taux en vigueur depuis 2024 et de 2018 à 2023, une prestation
+     antérieure pouvant se déclarer plus tard) ; les taux nets de la méthode simple ne sont pas contrôlés ici
+     (TVA-0008 : seuls ceux accordés par l'AFC, que la 3.5b connaîtra par les réglages) ;
+   - **UID_CHECK_DIGIT** : D5 ;
+   - **ACTIVITY_ID** : un `activityID` est cinq chiffres, ou un code technique `T0001` à `T0020` dont le taux est
+     **celui du tableau 15 de la norme** (constante `TECHNICAL_ACTIVITY_IDS`) ;
+   - **SIMPLE_METHOD_BEFORE_2025** : `simpleTaxRateMethod` refusé pour une période qui commence avant le 01.01.2025 ;
+   - **DUPLICATE_RATE** : deux lignes `suppliesPerTaxRate` au même taux (effective) — la norme veut un cumul par
+     taux (§ 3.2) ; idem deux lignes au même couple (`activityID`, taux) en méthode simple ;
+   - **TVA-0003 (avertissement)** : période qui ne commence pas un 1er ou ne finit pas le dernier jour d'un mois ;
+     durée hors {1, 3, 12} mois (effective), {6, 12} (TDFN), {3, 12} (taux forfaitaire) ; type 3 sur une durée autre
+     que 12 mois. Avertir et non refuser : l'AFC admet des dérogations (début ou fin d'assujettissement, exercice
+     annuel), que Kesh ne connaît pas (principe 5 de la conception).
+7. **AC7 — Ligne 383** : D8. Jamais plus d'un élément `acquisitionTax` écrit, quelle que soit la méthode.
+8. **AC8 — 500/510** : D9, D10, D11, D12. Exemples de la norme : arrondi aux 5 centimes de 950,54 → 950,50 et de
+   −950,51 → −950,55.
+9. **AC9 — Tests en CI (sans fichier externe)** : un test **par méthode** (effective nette, effective brute, TDFN,
+   taux forfaitaire) et **par type** (1, 2, 3 — le type 3 avec des montants négatifs, un delta) ; refus et
+   avertissements de chaque contrôle d'AC5 et d'AC6 nommés par leur code ; le test de D9 (relecture du XML) ; les
+   cas synthétiques n'empruntent **aucune** donnée du prototype (noms, UID, montants) : sociétés fictives, UID
+   fictifs **calculés** (chiffre de contrôle juste), montants inventés.
+10. **AC10 — Tests XSD (`#[ignore]`, D7)** : chaque XML produit par les tests d'AC9 (les quatre méthodes, les trois
+    types, un nom à échapper) est **valide** contre le XSD ; une **sonde négative** (montant à trois décimales, UID
+    hors motif) est **refusée** ; l'exemple officiel est régénéré à l'identique (AC4). Ces tests ont tourné au moins
+    une fois, et leur sortie est au journal de gate.
+11. **AC11 — Gates** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ; `cargo doc -p
+    kesh-vat --no-deps` sans avertissement.
+
+## API publique (contrat de la 3.5b)
+
+```rust
+// amount
+pub struct Amount(i64);            // centimes ; from_cents, cents, parse("-1234.5"), Display "-1234.50"
+pub struct TaxRate(u32);           // centièmes de % (0..=10_000) ; from_hundredths, parse("8.1"), Display "8.1"
+// date
+pub struct Date { .. }             // new(y, m, d) / parse("AAAA-MM-JJ") ; year(), month(), day()
+pub struct Timestamp { .. }        // UTC ; from_unix_seconds(i64) / parse("AAAA-MM-JJThh:mm:ssZ")
+// uid
+pub struct Uid(String);            // parse (motif, normalisé "CHE123456789") ; has_valid_check_digit()
+// model
+pub struct VatReturn { pub general: GeneralInformation, pub turnover: TurnoverComputation,
+                       pub method: ReportingMethod, pub payable_tax: Option<Amount>,
+                       pub other_flows: OtherFlowsOfFunds }
+pub struct GeneralInformation { uid, organisation_name, generation_time, reporting_period_from,
+                       reporting_period_till, type_of_submission: SubmissionType,
+                       form_of_reporting: FormOfReporting, business_reference_id,
+                       sending_application: SendingApplication }
+pub struct TurnoverComputation { total_consideration /*200*/, supplies_to_foreign_countries /*220*/,
+                       supplies_abroad /*221*/, transfer_notification_procedure /*225*/,
+                       supplies_exempt_from_tax /*230*/, reduction_of_consideration /*235*/,
+                       various_deduction: Option<VariousDeduction> /*280*/ }
+pub enum ReportingMethod { Effective(EffectiveMethod), SimpleTaxRate(SimpleTaxRateMethod) }
+pub struct EffectiveMethod { gross_or_net, opted /*205*/, supplies_per_tax_rate: Vec<RatedTurnover> /*3xx*/,
+                       acquisition_tax: Vec<RatedTurnover> /*38x*/, input_tax_material_and_services /*400*/,
+                       input_tax_investments /*405*/, subsequent_input_tax_deduction /*410*/,
+                       input_tax_corrections /*415*/, input_tax_reductions /*420*/ }
+pub struct SimpleTaxRateMethod { variant: SimpleVariant, supplies_per_activity: Vec<ActivityTurnover>,
+                       acquisition_tax: Vec<RatedTurnover>, input_tax_corrections /*415*/ }
+pub struct OtherFlowsOfFunds { subsidies /*900*/, donations /*910*/ }
+// generate
+pub struct Options { pub rounding: Rounding, pub business_checks: bool }   // Default : Cent, true
+pub enum Rounding { Cent, FiveCentsInFavour }
+pub fn generate(ret: &VatReturn, opts: &Options) -> Result<Declaration, Rejection>;
+pub struct Declaration { pub xml: String, pub payable_tax: Amount,
+                         pub warnings: Vec<Finding>, pub notices: Vec<Finding> }
+pub struct Rejection { pub errors: Vec<Finding>, pub warnings: Vec<Finding> }
+pub struct Finding { pub code: FindingCode, pub message: String }   // code stable, message en français
+// tax (public, pour le formulaire de la 3.1/3.2)
+pub fn exact_tax(method: &ReportingMethod) -> ExactAmount;  pub fn round(ExactAmount, Rounding) -> Amount;
+```
+
+`generate` **réunit tous** les refus (il ne s'arrête pas au premier), pour que l'écran de la 3.5b les montre en une
+fois.
+
+## Tâches
+
+- [ ] T1 — Crate, workspace, docs de module (AC1).
+- [ ] T2 — Tests d'abord : unitaires des types (montants, taux, dates, horodatage, UID, échappement, `xs:token`),
+  puis tests d'intégration `tests/` d'AC9 (rouges), puis tests `#[ignore]` d'AC10 et le script
+  `tests/xsd/validate.py`.
+- [ ] T3 — `amount`, `date`, `uid` (AC2).
+- [ ] T4 — `model`, `tax` (D11, D12), agrégation 383 (D8).
+- [ ] T5 — `checks` (AC5, AC6), `generate`, `xml` (AC3).
+- [ ] T6 — Gates (AC11) ; passage des tests `--ignored` avec la copie locale (AC10), journal.
+
+## Dev Notes
+
+- **Prototype** (lecture seule, hors dépôt, jamais copié : ni ses entrées JSON, ni ses UID, montants ou noms) : la
+  logique de `Montant`, `Taux`, `normaliser_uid`, `impot_exact`, `arrondir`, `controler`, `ecrire_xml`, `horodatage`
+  se porte ; son lecteur JSON **ne se porte pas** (l'entrée est une structure typée).
+- **Norme** : eCH-0217 2.0.0 (2025-09-08), § 4.1 (forme), § 5.3 (types), tableau 15 (codes techniques), § 6.2 à
+  6.4 (calculs), § 7 (contrôles). XSD : `eCH-0217-2-0-0.xsd` importe eCH-0108 v7 (`uidType` : token de 12,
+  `CHE[1-9][0-9]{8}` ; `unitNameType` : token 1-255) et eCH-0058 v5 (`businessReferenceIdType` : token 1-50 ;
+  `sendingApplicationType`).
+- **Écarts au XSD à connaître** : l'élément est `activityID` (D majuscule) au XSD, `activityId` dans le texte de la
+  norme ; le XSD fait foi.
+- **Non couvert, renvoyé** : TVA-0001 (le XSD, couvert par AC10 hors CI), TVA-0002 (méthode enregistrée à l'AFC),
+  TVA-0004 (un seul premier dépôt : le registre des dépôts est en TVA-4), TVA-0008 (taux nets accordés : la 3.5b,
+  par les réglages), TVA-0009 (UID enregistré).
+- **Fichiers** : `Cargo.toml` (membre), `Cargo.lock` (régénéré), `crates/kesh-vat/**`. Rien d'autre.
+
+## Change Log
+
+- 2026-12-03 — Fiche créée (bmad-create-story).
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Completion Notes List
+
+### File List
