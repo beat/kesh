@@ -195,6 +195,26 @@ produit sont écrites à part, et le développement suit la proposition de la co
   neuve vers un code inactif reste refusée. À reprendre par l'écran de tva1-1b (renvoyer les équivalences telles
   quelles). *Réversibilité* : code seul.
 
+### Story tva1-1b — validation P1 (2026-12-04)
+
+- **C-1b-1** — *Contexte* : `VatCodeKind::form_boxes()` admet 200 pour `sale`, alors que 200 est le total des
+  contre-prestations calculé par le décompte (conception § 3.1, `droit-tva.md` § 9.2) et que le jeu n'en porte aucun
+  (AC-6 de tva1-1a). *Retenu* : l'écran ne propose pas 200 ; le serveur l'admet toujours (à tracer en issue par
+  l'orchestrateur : refuser 200 serait un changement de tva1-1a). *Alternatives* : le proposer (un code sans effet) ;
+  le refuser côté serveur (hors périmètre). *Réversibilité* : totale (table de l'écran).
+- **C-1b-2** — *Contexte* : le serveur n'exige pas que la cible d'une équivalence soit du même genre que sa source.
+  *Retenu* : l'écran propose les codes actifs valides pour la méthode, autres que le code, groupés par genre, celui du
+  code en premier ; aucune restriction de genre. *Alternatives* : restreindre au genre (écarté : plus strict que le
+  serveur, sans règle de droit pour l'imposer). *Réversibilité* : totale.
+- **C-1b-3** — *Contexte* : les règles de l'AC-4 de tva1-1a (chiffres, catégorie) sont recopiées côté écran pour proposer
+  les champs. *Retenu* : un module `vat-codes.rules.ts` en entrées d'une ligne, et un test de `kesh-db` qui l'égale à
+  `form_boxes()` et `valider_code` dans les deux sens ; le serveur reste l'autorité. *Alternatives* : route de règles
+  côté serveur (écartée : aucune route neuve dans cette story) ; recopie sans garde (écartée : dérive silencieuse).
+  *Réversibilité* : totale.
+- **C-1b-4** — *Contexte* : le `PUT` remplace tout ; le libellé d'un code du jeu est une clé i18n. *Retenu* : tout
+  enregistrement renvoie le `label` brut reçu quand le champ n'est pas modifié ; une saisie modifiée est un texte libre.
+  *Alternatives* : toujours renvoyer le texte affiché (écartée : perte de la traduction). *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs

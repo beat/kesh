@@ -12,8 +12,9 @@ tva1-1a (API `/api/v1/vat-codes`, jeu suisse, clés de libellé `vat-code-std-�
 *Paramètres → TVA* voisin, mêmes fichiers `settings/` et catalogues).
 
 **Modules touchés (trois, borne respectée)** : `frontend`, `kesh-i18n` (messages de l'écran, bloc propre), manuels
-(`docs/manual/fr/*.tex`, sans PDF) ; plus un test de `kesh-db` (G1, `vat_rates.rs`, lecture seule du manuel, aucun
-code de production). **Aucune migration, aucune route.**
+(`docs/manual/fr/*.tex`, sans PDF) ; plus deux tests de `kesh-db` (G1, `vat_rates.rs`, et la garde du miroir des règles
+de l'écran, `vat_codes.rs`, AC-1 ; lectures seules du manuel et d'un fichier du frontend, aucun code de production).
+**Aucune migration, aucune route.**
 
 **Correspondance avec la mère `tva1-1-codes-tva.md`** : AC-16 mère → AC-1 ici ; AC-17 mère (messages de l'écran) →
 AC-2 ici (les libellés du jeu sont à tva1-1a AC-18) ; AC-18 mère (manuels, test G1) → AC-3 ici (volet
@@ -41,75 +42,143 @@ catégorie selon la table de l'AC-4 de tva1-1a et montre le message du serveur �
 ### Écran, textes
 
 **AC-1 — Écran *Paramètres → Codes TVA*.** *(AC-16 de la mère.)* Route `frontend/src/routes/(app)/settings/vat-codes/`, réservée à
-l'Administrateur (patron `settings/vat-rates/+page.ts`), feature `frontend/src/lib/features/vat-codes/` (types,
-client API, validation). La page *Paramètres* porte une carte « Codes TVA » avec *Gérer*, à côté de la carte « Taux de
-TVA » (`settings/+page.svelte:1266-1270`). L'écran :
-- liste les codes groupés par genre (Ventes, Impôt préalable, Acquisitions, Hors champ, Corrections) : code, libellé
-  (clé i18n résolue, texte libre sinon), chiffre du formulaire (ou « selon le taux »), catégorie de taux, méthodes,
-  part déductible, état ; case *Afficher les codes inactifs* ;
-- crée et modifie un code dans un dialogue (genre, chiffre, catégorie proposés selon le genre, conformément à l'AC-4 de tva1-1a, `valider_code`) ;
-  méthodes en cases à cocher ; équivalences par méthode non couverte) ; les champs figés d'un code employé sont en
-  lecture seule, avec la raison ;
-- désactive et réactive ; supprime un code sans emploi, après confirmation ; le bouton *Supprimer* n'est pas offert
-  pour un code employé ;
-- offre *Installer le jeu suisse* : un dialogue de confirmation dit, en termes généraux, que l'action ajoute les codes
-  et les taux 2018-2023 qui manquent sans rien modifier (tva1-1a n'a pas de route d'aperçu : la liste exacte ne se
-  connaît qu'après), puis le compte rendu détaillé de la route (`codesInstalled`, `codesSkipped`, `ratesInstalled`,
-  `ratesSkipped` avec `reason` : `exists` « déjà présent », `overlap` « un taux actif de la catégorie couvre déjà la
-  période » — tva1-1a AC-8) ;
-- montre le message du serveur à chaque refus (400, 409), et recharge au conflit de version.
-
+l'Administrateur (patron `settings/vat-rates/+page.ts`), feature `frontend/src/lib/features/vat-codes/` (types, client API, règles,
+validation). La page *Paramètres* porte une carte « Codes TVA » avec *Gérer*, à côté de la carte « Taux de TVA »
+(`settings/+page.svelte:1267-1275`) ; **contrairement à celle-ci, qui s'affiche à tous les rôles et mène un Comptable à
+une redirection, la carte « Codes TVA » n'est montrée qu'à l'Administrateur** (`{#if isAdmin}`, patron de la section
+*E-mail d'essai*, `:1294-1301` ; test de `settings-page.test.ts` : carte présente pour un Administrateur, absente pour un
+Comptable). **Source des données** : une seule lecture `GET /vat-codes?includeInactive=true` au chargement et après chaque
+mutation ; la case *Afficher les codes inactifs* filtre côté client (les cibles d'équivalence et les marques « employé »
+se lisent sur la liste complète). L'écran :
+- liste les codes groupés par genre, dans l'ordre du serveur (Ventes, Impôt préalable, Acquisitions, Hors champ,
+  Corrections) : code, libellé, chiffre du formulaire (ou « selon le taux » quand `formBox` est nul), catégorie de taux,
+  méthodes, part déductible, état ; case *Afficher les codes inactifs*. **Libellé** : `i18nMsg(label, label)` (patron de
+  `settings/vat-rates/+page.svelte:63`) ; ce site, dont la clé vient d'une colonne, s'ajoute à l'inventaire des sites non
+  résolus de la garde i18n (AC-2) ;
+- crée et modifie un code dans un dialogue dont les champs sont : code (16 caractères au plus), libellé (128 au plus),
+  genre, chiffre du formulaire, catégorie de taux, méthodes (cases à cocher, au moins une), **part déductible** (champ
+  proposé pour les seuls genres `purchase` et `acquisition`, 0 à 100, deux décimales au plus, virgule ou point lus, envoyée
+  en chaîne ; 100 sinon), **état actif** (coché à la création) et équivalences. **Règles proposées** : chiffres admis,
+  présence ou absence de la catégorie, selon le tableau de l'AC-4 de tva1-1a, recopié dans un module `vat-codes.rules.ts`
+  (une entrée par ligne : genre, chiffre, catégorie `required`/`forbidden`), **gardé contre dérive** par un test de
+  `kesh-db` (`vat_codes.rs`, lecture seule) qui lit ce fichier et l'égale à `VatCodeKind::form_boxes()` et à
+  `valider_code` pour chaque couple genre-chiffre, dans les deux sens (le serveur reste l'autorité : un refus montre son
+  message, AC-1 dernier point). **Chiffres proposés** : tous ceux que le serveur admet pour le genre, **sauf 200**
+  (total calculé par le décompte, qu'aucune ligne ne porte : AC-6 de tva1-1a ; C-1b-1) ; le serveur continue de l'admettre
+  (point tracé, C-1b-1). **Catégories proposées** : celles que porte `GET /vat-rates?history=true`
+  (`listVatRates(true)`, patron de l'écran des taux), sans doublon, **sans `exempt`** (comparaison insensible à la casse,
+  comme `est_categorie_refusee`), libellées par `vat-category-<catégorie>` avec la catégorie pour repli ;
+- **libellé d'un code du jeu** : le champ est prérempli par le texte résolu de la clé ; à l'enregistrement, **un champ non
+  modifié renvoie la clé d'origine** (`label` reçu du serveur), un champ modifié le texte libre saisi. Il en va de même
+  de tout enregistrement sans dialogue (désactivation, réactivation) : le `PUT` renvoie les valeurs reçues telles quelles
+  (`label` brut, `deductiblePct` en chaîne, `methods`, `equivalences`, `version`), sans retraduire ni normaliser ;
+- **équivalences** (une par méthode que le code ne couvre pas) : candidats = codes **actifs**, valides pour la méthode,
+  autres que le code lui-même, groupés par genre (celui du code en premier ; C-1b-2) ; **les équivalences déjà portées
+  sont renvoyées telles quelles au `PUT`**, y compris celles dont la cible a été désactivée depuis (marquées
+  « inactif », conservables ou retirables ; le serveur ne refuse que les équivalences **neuves** vers un code inactif,
+  C-1a-rp1-3) ; cocher une méthode pour laquelle une équivalence existe **retire cette équivalence** (le serveur refuse
+  « le code est déjà valide pour la méthode ») ;
+- les champs figés d'un code employé (`inUse`) — genre, chiffre, catégorie, méthodes — sont en lecture seule, avec la
+  raison ; code, libellé, part déductible, état et équivalences restent modifiables ;
+- désactive et réactive (`PUT` plein, ci-dessus) ; supprime un code sans emploi, après confirmation, par
+  `DELETE /vat-codes/{id}` **avec le corps `{ version }`** (`apiClient.delete(url, { version })`, patron
+  `features/api-keys/api-keys.api.ts:42`) ; le bouton *Supprimer* n'est pas offert pour un code employé ;
+- offre *Installer le jeu suisse* (`POST /vat-codes/swiss-set`, sans corps) : un dialogue de confirmation dit, en termes
+  généraux, que l'action ajoute les codes et les taux 2018-2023 qui manquent sans rien modifier (tva1-1a n'a pas de route
+  d'aperçu : la liste exacte ne se connaît qu'après), puis le compte rendu détaillé de la route (`codesInstalled`,
+  `codesSkipped` : listes de codes ; `ratesInstalled` : `{ category, validFrom }` ; `ratesSkipped` : `{ category,
+  validFrom, reason }` avec `reason` `exists` « déjà présent » ou `overlap` « un taux actif de la catégorie couvre déjà
+  la période » — tva1-1a AC-8), puis recharge la liste ;
+- montre le message du serveur à chaque refus (400, 409 `VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE`), et recharge au
+  conflit de version (`OPTIMISTIC_LOCK_CONFLICT`). Les `400 VALIDATION_ERROR` du serveur sont en français littéral
+  préfixé du champ (`kind : …`, C-1a-dev-4) : la validation de l'écran, traduite, les devance (code, libellé, longueurs,
+  genre, méthodes, déductible, règles du tableau) ; le message du serveur ne s'affiche que pour ce qu'elle ne couvre pas.
 
 **AC-2 — Messages de l'écran.** Clés i18n des quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
-dans un bloc propre à la story, **distinct** du bloc des libellés du jeu de tva1-1a : genres, méthodes, chiffres du
-formulaire, intitulés, boutons, avis et messages de l'écran, dont les deux raisons du compte rendu (`exists`,
-`overlap`). **Repli Svelte du nombre de tables de l'export** : `frontend/src/routes/(app)/export/+page.svelte:76`
-(repli de la clé `export-global-content-includes`) passe de « 31 tables » à « 33 tables » et gagne « codes TVA » dans
-son énumération, comme le texte des catalogues, que tva1-1a corrige (AC-14 de tva1-1a, C-1-28). `npm run lint-i18n-ownership` vert ; `sitesTotal` de
-`i18n-keys.test.ts` **recompté** depuis la source. *(Volet « messages » de l'AC-17 de la mère.)*
+dans un bloc propre à la story, **distinct** du bloc des libellés du jeu de tva1-1a (`vat-code-std-…`) : genres, méthodes,
+chiffres du formulaire (libellés d'après l'objet des chiffres de l'eCH-0217, `droit-tva.md` § 9.2), intitulés, boutons,
+avis et messages de l'écran, dont les deux raisons du compte rendu (`exists`, `overlap`). **Toutes les clés neuves
+portent le préfixe `vat-codes-`** : la garde `lint-i18n-ownership` n'admet, dans `features/vat-codes/`, que les clés qui
+commencent par le nom du dossier. Chaque repli Svelte égale la valeur `fr-CH` de sa clé, une clé n'ayant qu'un repli
+(gardes `i18n-repli-divergent-actif`, `i18n-un-repli-par-cle`, `i18n-entrees-a-variables`, `i18n-libelle-en-dur`, toutes de
+`npm run test:unit`). **Gardes d'inventaire de `i18n-keys.test.ts`, à tenir à jour en même temps** (chacune rougit
+d'elle-même, relevé noté au Dev Agent Record) : `sitesTotal` **recompté** depuis la source, **`sitesNonResolus`** (+1 :
+le libellé du code, clé portée par la donnée), et, pour chaque famille de clés construite par gabarit (genre, méthode,
+chiffre du formulaire, raison du compte rendu, catégorie), soit une table littérale dans un module de la feature (patron
+`manual-statement-reason-label.ts`) entrée à `MOTIFS_DYNAMIQUES`, `CARDINALITES` et `SITES_GABARIT_ATTENDUS` (et
+`sitesGabarit` relevé), avec **une garde croisée Rust** égalant la table aux ensembles fermés du serveur
+(`VatCodeKind::ALL`, `VatMethod::ALL`, les chiffres admis ; patron G24, `textes_coherents.rs:2602`) — ou des clés écrites
+une à une en littéral, sans gabarit. La catégorie réutilise `vat-category-` (déjà inventorié) sans nouveau site de
+gabarit si l'écran des taux et celui-ci partagent le même assistant (DRY). **Le repli Svelte du nombre de tables de
+l'export est déjà fait par tva1-1a** (`export/+page.svelte:76`, « 33 tables », C-1a-dev-1, que `vocabulaire-analytique.test.ts`
+impose avec le catalogue) : cette story n'y touche pas. `npm run lint-i18n-ownership` vert. *(Volet « messages » de
+l'AC-17 de la mère.)*
 
 ### Manuel
 
 **AC-3 — Manuel et test G1.** *(Volet manuel de l'AC-18 de la mère ; le volet `docs/api-external.md` est à tva1-1a.)*
 - `docs/manual/fr/user-manual.tex` : une section *Codes TVA* (ce qu'est un code, différence avec un taux, les trois
-  régimes à 0 % et leur code, le jeu suisse et son installation, la règle des codes employés), et la mention des taux
-  2018-2023 installés avec le jeu ; renvoi depuis la ligne `\textbf{Taux TVA}` (`:1704`) ;
-- `docs/manual/fr/admin-manual.tex` : le paragraphe de mise à jour de la release dit que les sociétés existantes
-  installent le jeu par l'action explicite, et que la mise à jour exige la sauvegarde complète (migration) ;
-- le test **G1** `le_manuel_cite_les_taux_poses_par_kesh` (`crates/kesh-db/src/repositories/vat_rates.rs:387-421`),
-  qui refuse aujourd'hui toute mention de 2.5 / 3.7 / 7.7 dans un manuel (`:406`), est adapté : il admet ces taux sur
-  les seules lignes du passage qui les présente comme taux 2018-2023 (repère textuel nommé dans le test) et exige que
-  ce passage cite les trois taux non nuls de `kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023` (AC-7 de
-  tva1-1a ; `kesh-db` dépend de `kesh-core`) ; toute autre occurrence reste refusée. Test
-  d'abord : rouge sur le manuel modifié, puis adapté. ⚠️ Ce fichier est dans `kesh-db` : **nextest complète**
-  obligatoire (consignes communes) ;
+  régimes à 0 % et leur code — exonéré, 220 ; exclu, 230 ; hors champ, 900 et 910 —, le jeu suisse et son installation,
+  la règle des codes employés), et la mention des taux 2018-2023 installés avec le jeu ; renvoi depuis la ligne
+  `\textbf{Taux TVA}` (`:1704`). **Le manuel ne dit comme règle de droit que ce que le jeu et la conception établissent** :
+  les méthodes de validité des codes du jeu (Q-1-2) et le contenu des codes 205, 221, 225, 280 (C-1-27) y sont donnés
+  pour des **réglages de départ que l'administrateur peut modifier**, « à confirmer avec votre fiduciaire », non pour la
+  lecture de la loi ; aucun renvoi à un article de loi qui ne figure pas aux libellés du jeu ; aucun nom de logiciel
+  ou d'entreprise tiers (garde G26) et « compte analytique » (G25) s'il y est question d'analytique ;
+- `docs/manual/fr/admin-manual.tex` : **pas de section « Passer à la 0.x »** (le numéro de la release est inconnu avant
+  le tag : C-1a-dev-7 ; elle s'écrit à la préparation de la release, comme les autres sections de ce genre). La story
+  ajoute **un paragraphe sans numéro de version** à la section de configuration de la société la plus proche de la TVA
+  (à défaut, après le paragraphe sur le numéro de version, `:2819-2823`, qui dit déjà la sauvegarde complète avant une
+  migration) : *les sociétés existantes n'ont pas de code TVA après la mise à jour ; un administrateur installe le jeu
+  suisse par* Paramètres → Codes TVA → Installer le jeu suisse *(les sociétés neuves et la démonstration l'ont d'office)* ;
+  la sauvegarde d'avant la mise à jour reste exigée, par le renvoi à ce paragraphe, non recopiée ;
+- le test **G1** `le_manuel_cite_les_taux_poses_par_kesh` (`crates/kesh-db/src/repositories/vat_rates.rs:387-419`),
+  qui refuse aujourd'hui toute mention de 2.5 / 3.7 / 7.7 dans un manuel (expression `perimes`, `:406`), est adapté : il
+  admet ces taux sur les seules lignes du passage qui les présente comme taux 2018-2023 (repère textuel nommé dans le
+  test) et exige que ce passage cite les trois taux non nuls de
+  `kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023` (AC-7 de tva1-1a ; `kesh-db` dépend de `kesh-core`) ; toute
+  autre occurrence reste refusée. **Ordre** : (1) écrire le passage du manuel, G1 d'origine **rouge** sur le taux cité ;
+  (2) adapter G1, **vert** ; (3) preuve que l'adaptation garde : retirer provisoirement du passage un des trois taux, puis
+  citer 7.7 hors du passage, G1 **rouge** les deux fois (mutations jouées, non commitées, relevé au Dev Agent Record).
+  ⚠️ Ce fichier est dans `kesh-db` : **nextest complète** obligatoire (consignes communes) ;
 - **aucun PDF** commité (régénérés à la release).
 
 ### Recette
 
 **AC-4 — Tests et recette visuelle.** *(AC-20 de la mère.)*
-- E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` : la société du préréglage `with-company` **ne porte
-  pas** le jeu (`seed_accounting_company`, C-1-18 de tva1-1a) ; la spec l'installe d'abord par le bouton *Installer le
-  jeu suisse* (compte rendu : vingt et un codes et quatre taux installés), puis l'écran le liste ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en double) affiché ; *Installer le
-  jeu suisse* sur une société où un code a été supprimé : il revient, les autres sont « déjà présents » ; un
-  Comptable est redirigé. Les specs `vat-rates.spec.ts` et `vat-rates-form.spec.ts` restent vertes (AC-12 de tva1-1a).
-- Vitest : client API, validation du formulaire (règles de l'AC-4 côté écran), page.
+- E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` (`describe` en mode série, `seedTestState('with-company')`
+  en `beforeAll`, patron `vat-rates.spec.ts`) : la société du préréglage `with-company` **ne porte pas** le jeu
+  (`seed_accounting_company`, C-1-18 de tva1-1a) et ses quatre taux sont ceux de 2024 ; la spec l'installe d'abord par le
+  bouton *Installer le jeu suisse* (compte rendu : **vingt et un codes installés, aucun ignoré, quatre taux installés**),
+  puis l'écran liste les vingt et un codes ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en
+  double) affiché ; **un code employé** (créer `X1`, vente à la catégorie normale, méthode effective, avec l'équivalence
+  `flat_rate` vers `220`, valide pour les trois méthodes : `220` devient employé) dont les champs figés sont en lecture
+  seule et sans bouton *Supprimer* ; *Installer le jeu suisse* après suppression de `VN` : **`VN` installé, vingt codes
+  ignorés, aucun taux installé, quatre taux ignorés, raison `exists`** ; un Comptable (`createUser(page, 'Comptable')`,
+  `helpers/api-fixtures.ts:37`) est redirigé et ne voit pas la carte de *Paramètres*. Les specs `vat-rates.spec.ts` et
+  `vat-rates-form.spec.ts` restent vertes (AC-12 de tva1-1a).
+- Vitest : client API (dont le `DELETE` avec corps, et le `PUT` qui renvoie le `label` brut), validation du formulaire
+  (règles de l'AC-4 côté écran), page (libellé : clé résolue, texte libre, champ non modifié renvoyant la clé ;
+  équivalence d'une cible inactive conservée ; méthode cochée retirant l'équivalence), carte de *Paramètres*.
 - **Captures d'écran** (thème clair), sur une base de démonstration, jointes au Dev Agent Record et au prompt de la
   revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva11b/captures/`) : la carte de *Paramètres* ; la liste
-  (actifs, puis inactifs affichés) ; le dialogue de création, genre `sale` puis `purchase` ; un refus ; le dialogue
-  d'un code employé (champs figés) ; la confirmation de suppression ; le dialogue *Installer le jeu suisse* et son
-  compte rendu.
+  (actifs, puis inactifs affichés) ; le dialogue de création, genre `sale` puis `purchase` (part déductible
+  visible) ; un refus ; le dialogue d'un code employé (champs figés) ; la confirmation de suppression ; le dialogue
+  *Installer le jeu suisse* et son compte rendu.
 
 
 ## Tasks / Subtasks
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : tva1-1a fusionnée dans la branche de l'epic ; relire au code chaque ligne citée par cette
-  fiche (elles valent à `fb291efc2`, hors apport de tva1-1a) ; écart déclaré au Change Log, ligne lue citée.
-- [ ] **T1 — Écran** (AC-1, AC-2) : Vitest (client, validation, page), puis feature et route, carte de *Paramètres*,
-  clés i18n ×4, `sitesTotal`.
-- [ ] **T2 — Manuel et test G1** (AC-3) : test G1 adapté (rouge sur le manuel modifié), puis manuels.
+- [ ] **T0 — Étape 0** : tva1-1a fusionnée dans la branche de l'epic (elle l'est) ; relire au code chaque ligne citée
+  par cette fiche (relevées au code de `080f869f3`, apport de tva1-1a compris) ; écart déclaré au Change Log, ligne lue
+  citée.
+- [ ] **T1 — Écran** (AC-1, AC-2) : Vitest (client, validation, page, carte), puis feature, règles et leur garde de
+  `kesh-db`, route, carte de *Paramètres*, clés i18n ×4, gardes d'inventaire de `i18n-keys.test.ts` (relevé de chacune
+  au Dev Agent Record).
+- [ ] **T2 — Manuel et test G1** (AC-3) : passage du manuel (G1 d'origine rouge), G1 adapté (vert), mutations de
+  preuve, puis le reste des manuels.
 - [ ] **T3 — E2E et captures** (AC-4).
 - [ ] **T4 — Gates** (consignes communes) : nextest **complète** (le test G1 est dans `kesh-db`), gate frontend, E2E
   partiel (`vat-codes.spec.ts`, `vat-rates*.spec.ts`) ; ne déclarer que ce qui a tourné, avec ses chiffres.
@@ -120,8 +189,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 - **Écran des taux** : `frontend/src/routes/(app)/settings/vat-rates/` (`+page.ts` : redirection d'un non-administrateur ;
   `+page.svelte`, 456 lignes, patron du CRUD groupé par catégorie), feature `frontend/src/lib/features/vat-rates/`.
-- **Carte de *Paramètres*** : `settings/+page.svelte:1266-1270` (carte « Taux de TVA »).
-- **Test G1** : `crates/kesh-db/src/repositories/vat_rates.rs:387-421` (refus ligne `:406`).
+- **Carte de *Paramètres*** : `settings/+page.svelte:1267-1275` (carte « Taux de TVA », non limitée à l'Administrateur) ; section réservée à l'Administrateur prise pour patron : `:1294-1301`.
+- **Test G1** : `crates/kesh-db/src/repositories/vat_rates.rs:387-419` (expression des taux périmés `:406`, refus `:414-416`).
 - **API à consommer** (tva1-1a AC-10) : `GET/POST /vat-codes`, `PUT/DELETE /vat-codes/{id}`,
   `POST /vat-codes/swiss-set` ; représentation camelCase (`inUse`, `equivalences`, `methods`…), verrou optimiste
   `version`, refus `400`, `409 VAT_CODE_DUPLICATE`, `409 VAT_CODE_IN_USE`, `409 OPTIMISTIC_LOCK_CONFLICT`.
@@ -133,7 +202,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md` : C-1-5 (libellés du jeu en clés i18n,
 résolues par l'écran, texte libre sinon), C-1-14 (écran réservé à l'Administrateur, patron de *Taux de TVA*),
-C-1-15 (la découpe).
+C-1-15 (la découpe), C-1a-rp1-3 (équivalences renvoyées telles quelles), C-1b-1 à C-1b-4 (validation P1 de cette fiche :
+chiffre 200 non proposé, candidats d'équivalence, miroir des règles gardé, clé de libellé renvoyée).
 
 ### Pièges
 
@@ -141,14 +211,21 @@ C-1-15 (la découpe).
 - **Fichiers communs** avec tva1-3 (`settings/`, catalogues i18n) : un bloc propre par story ; `sitesTotal` recompté à
   la fusion.
 - **Un libellé du jeu est une clé** (`vat-code-std-…`) : l'écran la résout ; un code créé par l'utilisateur porte un
-  texte libre. Ne pas afficher la clé brute.
+  texte libre. Ne pas afficher la clé brute — **et ne jamais la remplacer par son texte traduit à l'enregistrement** :
+  un `PUT` plein qui renverrait « Vente au taux normal » ferait perdre la traduction du code (AC-1).
+- **Le `PUT` remplace tout** : désactiver un code exige de renvoyer ses équivalences, son `label` brut et sa
+  `deductiblePct` telles que reçues ; un champ oublié efface ou réinitialise la valeur (équivalences, part déductible
+  ramenée à 100).
+- **Les règles de l'écran copient celles du serveur** (`vat-codes.rules.ts`) : la garde de `kesh-db` rougit le jour où
+  `form_boxes()` ou `valider_code` change sans elle.
 
 ### Project Structure Notes
 
-Fichiers neufs : `frontend/src/lib/features/vat-codes/`, `frontend/src/routes/(app)/settings/vat-codes/`,
-`frontend/tests/e2e/vat-codes.spec.ts`. Modifiés : `settings/+page.svelte`, catalogues i18n (bloc propre),
-`i18n-keys.test.ts` (`sitesTotal`), `docs/manual/fr/{user-manual,admin-manual}.tex`,
-`crates/kesh-db/src/repositories/vat_rates.rs` (test G1 seulement).
+Fichiers neufs : `frontend/src/lib/features/vat-codes/` (dont `vat-codes.rules.ts`), `frontend/src/routes/(app)/settings/vat-codes/`,
+`frontend/tests/e2e/vat-codes.spec.ts`. Modifiés : `settings/+page.svelte` et `settings-page.test.ts`, catalogues i18n (bloc
+propre), `i18n-keys.test.ts` (inventaires et `sitesTotal`), `textes_coherents.rs` seulement si la garde croisée des tables
+y est posée (patron G24), `docs/manual/fr/{user-manual,admin-manual}.tex`, `crates/kesh-db/src/repositories/vat_rates.rs`
+(test G1 seulement) et `crates/kesh-db/src/repositories/vat_codes.rs` (module de tests seulement : garde du miroir).
 
 ### References
 
@@ -190,3 +267,19 @@ dérogation à la borne de six stories, sept).
 - 2026-12-03 — Propagation de la **validation P8 de tva1-1a** (passe P8 (modèle B)) : AC-4, compte rendu de l'E2E
   « dix-sept codes » → « vingt et un codes » (propagation de la P7 de tva1-1a, C-1-27) ; AC-2, repli Svelte du nombre de
   tables de l'export global (`export/+page.svelte:76`, 31 → 33, C-1-28). Aucune validation de cette fiche n'a encore eu lieu.
+- 2026-12-04 — **Validation P1** (passe P1 (modèle B), contexte frais ; code de tva1-1a fusionné lu au `grep -nF`, lignes
+  citées). Décompte **avant remédiation : 0 CRITICAL, 0 HIGH, 9 MEDIUM, 6 LOW**. Remédié, tout dans la fiche (rapport :
+  `kesh-gate-logs/epic-tva/tva1/tva1-1b-validate-p1.md`) : M-1 le repli Svelte de l'export est déjà fait par tva1-1a
+  (C-1a-dev-1), retiré de l'AC-2 ; M-2 l'écran renvoie la clé de libellé d'origine à tout `PUT` (champ non modifié,
+  désactivation), AC-1 ; M-3 équivalences renvoyées telles quelles (cibles inactives comprises), candidats, méthode
+  cochée qui retire l'équivalence, AC-1 ; M-4 gardes d'inventaire de la garde i18n (`sitesNonResolus`, gabarits,
+  `MOTIFS_DYNAMIQUES`, garde croisée), préfixe `vat-codes-`, replis, AC-2 ; M-5 champs oubliés du dialogue (part
+  déductible, état, `DELETE` avec `{ version }`, chiffre 200 non proposé), AC-1 ; M-6 miroir des règles de l'écran gardé
+  contre dérive (test de `kesh-db`), AC-1, Dev Notes ; M-7 source et filtre des catégories (`exempt` exclu), AC-1 ; M-8
+  paragraphe de l'administrateur sans numéro de version ni section « Passer à la 0.x » inexistante, AC-3 ; M-9 le manuel
+  ne donne pas pour loi ce que Q-1-2 et C-1-27 laissent à confirmer, AC-3. LOW remédiés : parenthèse orpheline de l'AC-1 ;
+  numéros de ligne périmés (`+page.svelte:1267-1275`, G1 `:387-419`) ; ordre rouge-vert-mutation de G1 ; carte
+  réservée à l'Administrateur ; chiffres attendus des E2E et scénario du code employé ; lecture unique
+  `includeInactive=true`. Registre : C-1b-1 à C-1b-4. Propagation : valeurs `1266`, `387-421`, « rouge sur le manuel
+  modifié », « 31 → 33 » grepées dans la fiche, plus de copie hors de ce journal et des entrées passées. Une passe
+  suivante (modèle différent) est due.
