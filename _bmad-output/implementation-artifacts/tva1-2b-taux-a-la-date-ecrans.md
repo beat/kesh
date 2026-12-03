@@ -70,15 +70,28 @@ n'y figure pas (leçon de #882).
 cache par date est **borné** (32 clés, la plus anciennement lue évincée) : une date change à chaque frappe valide, et la
 liste d'une date est de quelques lignes mais l'état d'une session longue ne doit pas croître sans fin. `date` et
 `history = true` ne se combinent jamais : le serveur rend `400` (tva1-1a, AC-12) ; `listVatRates(true, d)` est une
-erreur de programmation, que la fonction refuse (exception) plutôt que d'envoyer (validation P5, L-3).
+erreur de programmation, que la fonction refuse (la promesse rendue est rejetée, sans requête — fonction `async` ; test `rejects`) plutôt que d'envoyer (validation P5, L-3 ; validation P6, L-2).
 ⚠️ **Un seul chargeur daté** (validation P5, M-1 : DRY, règle du `CLAUDE.md`) : les trois formulaires datés (AC-2,
 AC-3) ne réécrivent pas chacun la même mécanique. `frontend/src/lib/features/vat-rates/vat-rates-at-date.svelte.ts`
 (fichier neuf) exporte un chargeur à runes (une classe, une instance par formulaire) qui porte, une fois pour toutes :
 la **liste affichée** et sa **date** (`null` pour la liste par défaut) ; l'**état** — `loading` (aucune liste encore
 reçue), `error` (aucune liste reçue, dernier chargement en échec), `loaded` (une liste reçue, **éventuellement
-vide**) ; une méthode `charger(date)` qui ne part que si `estDateStockable(date)` (sinon rien ne change : la liste
-affichée reste, à sa propre date), appelle `getVatRates(date)` du store, et ignore une réponse périmée (compteur de
-séquence interne, patron `reloadSeq` de `routes/(app)/bank-accounts/+page.svelte:311-325`) ; un rechargement qui
+vide**) ; **deux méthodes d'entrée** (validation P6, M-1 : la fiche n'en écrivait qu'une, `charger(date)`, qui ne part
+jamais sans date valide, alors que l'assistant doit charger la liste par défaut au premier chargement, AC-3 — et que la
+garde de l'AC-8 exigeait un argument de date à chaque appel du chargeur) : `charger(date)` ne part que si
+`estDateStockable(date)` (sinon rien ne change : la liste affichée reste, à sa propre date) ; `chargerParDefaut()` ne
+part que si **aucune liste n'a encore été reçue** (état `loading` ou `error`) — seul chemin de la liste par défaut, il ne
+remplace jamais une liste affichée, datée ou non. Les deux passent par **un seul site d'appel** du store, une méthode
+privée `lancer(cle: string | undefined)` qui contient l'**unique** `getVatRates(` du fichier, avec un argument (la date,
+ou `undefined` écrit pour la liste par défaut : ni appel vide, ni second site, AC-8) ; une réponse périmée est ignorée
+(compteur de séquence interne, patron `reloadSeq` de `routes/(app)/bank-accounts/+page.svelte:311-325`). **Le chargeur
+importe `getVatRates` de `./vat-rates.store.svelte` (chemin du fichier, non de l'index `$lib/features/vat-rates`)** et
+chaque formulaire importe le libellé d'option de son fichier (`vat-rates-at-date.svelte`), non de l'index (validation P6,
+M-2 : les tests existants moquent l'index — `InvoiceForm.test.ts:45`, `products-page.test.ts:62` — ou le fichier du
+store — `VatPurchaseAssistant.fx.test.ts:17` —, deux chemins que `vi.mock` distingue ; l'AC-7 dit ce que les tests
+reprennent). Un `$effect` de formulaire qui appelle `charger(date)` ne lit **que** `date` : la méthode ne lit aucun état
+réactif du chargeur de façon synchrone (appel sous `untrack` au besoin), sans quoi l'effet se re-déclencherait à chaque
+changement d'état du chargeur (validation P6, L-6) ; un rechargement qui
 **échoue** alors qu'une liste est déjà affichée **garde** cette liste et sa date (état `loaded` inchangé, l'échec est
 seulement signalé par un drapeau du dernier essai) — la règle vaut pour les trois formulaires (elle n'était écrite que
 pour le fournisseur, validation P4, L-9). Une liste initiale fournie par l'appelant (prop de la page fournisseur, AC-3)
@@ -136,8 +149,10 @@ importée ne porte aucune date, `ImportedSupplierInvoice` n'en a pas, et le form
 « à vérifier », `SupplierInvoiceForm.svelte:218-233` ; la date de la facture pour une modification — validation P4,
 L-1 : `[id]/edit/+page.svelte:80-86` lit aujourd'hui la facture **et** les taux dans le même `Promise.all`, la date
 n'est donc pas connue au moment du chargement des taux ; le taux se charge **après** la facture, par une promesse
-enchaînée dans ce `Promise.all`, `getSupplierInvoice(id).then((inv) => getVatRates(inv.invoiceDate))`, les autres
-lectures restant parallèles) **et la prop devient la liste initiale** ; **le formulaire
+enchaînée dans ce `Promise.all` — **la même promesse** de la facture sert aux deux : `const factureP =
+getSupplierInvoice(id)`, puis `factureP` et `factureP.then((inv) => getVatRates(inv.invoiceDate))` dans le tableau
+(un second `getSupplierInvoice(id)` ferait deux lectures de la facture ; validation P6, L-1), les autres lectures
+restant parallèles) **et la prop devient la liste initiale** ; **le formulaire
 la tient ensuite dans son chargeur daté** (AC-1 : la prop s'y pose comme liste initiale, à la date initiale du
 formulaire, `start.invoiceDate`, celle à laquelle la page l'a chargée), qu'il recharge par ce chargeur — donc par
 `getVatRates(date)` du store — quand `fInvoiceDate` change et devient une date valide (même règle qu'à l'AC-2 : jamais
@@ -162,7 +177,7 @@ pas la liste** (validation P5, M-2) : la même règle qu'à l'AC-2 — `entryDat
 mais aussi **pendant l'édition** du champ (un `<input type="date">` dont un segment est vidé rend `''`,
 `date-filtre.ts:11-12`) ; basculer alors sur la liste par défaut ferait changer la liste à chaque frappe et laisserait
 le suffixe « (non valide au …) » sans date. La **liste par défaut** n'est donc chargée qu'au **premier** chargement,
-si `entryDate` n'est pas valide à ce moment (cas que `JournalEntryForm.svelte:170`, qui part de la date du jour, ne
+par `chargerParDefaut()` du chargeur (AC-1, validation P6, M-1), si `entryDate` n'est pas valide à ce moment (cas que `JournalEntryForm.svelte:170`, qui part de la date du jour, ne
 produit pas en pratique) ; ensuite une date non valide garde la liste affichée, à sa propre date. Le suffixe porte la
 date de la liste affichée ; un taux choisi ne peut être absent que d'une liste datée chargée après son choix, si bien
 que le suffixe a toujours une date.
@@ -229,7 +244,11 @@ garde les taux de la facture, jugés à sa date, et qu'il est refusé si l'un d'
 **désactivé** depuis — avec le remède (réactivation par l'API, l'écran ne la proposant pas ; ⚠️ c'est une requête
 d'**Administrateur en session**, `PUT /api/v1/vat-rates/{id}` avec `active: true` et le jeton de session, qu'une **clé
 d'API ne peut pas jouer** : route d'administration, `403 API_KEY_ADMIN_FORBIDDEN` — tva1-2a, AC-2, validation P5
-de 2a, M-2, reportée ici à la P5) ; ⚠️ **ce que l'utilisateur voit ailleurs** (validation P5, M-3 : le manuel ne
+de 2a, M-2, reportée ici à la P5 ; ⚠️ **et la route remplace tout le taux** (validation P6, L-5, report de la P6 de 2a,
+M-2 ; `routes/vat.rs:225-232`, `:399-430`) : le manuel dit, comme le message du serveur (tva1-2a, AC-2), de renvoyer
+avec `active: true` le **libellé (`label`), la fin de validité (`validTo`) et la `version` actuels** du taux, lus
+d'abord sur l'écran *Taux de TVA* ou par `GET /api/v1/vat-rates?history=true` — un `validTo` ou un `label` omis
+efface la fin de validité ou ramène le libellé à la catégorie, et peut rendre valide sans fin un taux échu) ; ⚠️ **ce que l'utilisateur voit ailleurs** (validation P5, M-3 : le manuel ne
 décrivait que la facture) — la saisie d'une facture fournisseur (*Saisir une facture fournisseur*, `:2377`, « taux de
 TVA applicable ») propose les taux de la date de la facture, garde et marque « (non valide au …) » un taux de ligne
 hors de cette date, **sans** le refuser (le serveur ne contrôle pas encore les factures fournisseur) ; l'*Assistant
@@ -265,6 +284,23 @@ d'abord, rouge constaté, puis vert.
   « 7.70% (désactivé) » et le message `invoice-line-vat-rate-disabled-error`, `:755`) passe à la règle à la date ;
   les mocks sans argument (`InvoiceForm.test.ts:46`, `products-page.test.ts:61-63`, `VatPurchaseAssistant.fx.test.ts:18`,
   `new-page.test.ts:61`, `edit-page.test.ts:68`) vérifient désormais l'argument de date là où il est attendu.
+  ⚠️ **Chemin des mocks** (validation P6, M-2) : le chargeur appelle le store par `./vat-rates.store.svelte` ; or
+  `InvoiceForm.test.ts:45` moque l'**index** `$lib/features/vat-rates` (avec le seul `getVatRates`) et
+  `VatPurchaseAssistant.fx.test.ts:17` le **fichier du store**. Un mock de l'index n'intercepte pas un import du
+  fichier : `InvoiceForm`, qui passe désormais par le chargeur, appellerait le vrai store et le vrai réseau dans tous
+  les tests d'`InvoiceForm.test.ts` (rouge en bloc, sans rapport avec la règle). Les tests d'`InvoiceForm` et de
+  `SupplierInvoiceForm` (qui monte son chargeur, validation P4, L-9) moquent donc **`vat-rates.store.svelte`**, comme
+  celui de l'assistant ; ceux de `products-page.test.ts` gardent le mock de l'index (la page des articles importe
+  l'index et n'emploie pas le chargeur) ; `InvoiceForm.test.ts:758-866` et `:2125-2136`, qui redéfinissent
+  `getVatRates` par `vi.mocked(...)` depuis l'index, sont repris sur le nouveau chemin. Aucun formulaire n'importe le
+  libellé d'option depuis l'index (un mock de l'index, sans cet export, ferait échouer l'import).
+  **Refus serveur affichés** (validation P6, M-3 : l'AC-2 et l'AC-4 demandent d'afficher `VAT_RATE_NOT_VALID_AT_DATE`
+  par son `message`, et de fermer le dialogue de validation, sans qu'aucun test ne l'éprouve — la spec E2E n'exerce que
+  le refus **client**) : Vitest de `invoice-validate-page.test.ts` (la validation refusée par ce code affiche le
+  `message` et **ferme** le dialogue, comme `DESIGNATED_ACCOUNT_WRONG_TYPE`), de `invoice-edit-page.test.ts` (refus à
+  l'enregistrement d'un brouillon : `message` affiché), de `products-page.test.ts` (enregistrement d'un article refusé
+  par le serveur : `message` affiché) et de `invoice-display-page.test.ts` ou du fichier où vit la création d'avoir
+  (`creditNoteError` = `message`, nommant la date de la **facture**).
 - **E2E** : spec neuve `frontend/tests/e2e/vat-rate-at-date.spec.ts` (jeu suisse installé par l'API d'abord) —
   facture datée 2023 : 7,70 proposé, brouillon enregistré ; date passée en 2026 : ligne marquée « non valide au… »,
   enregistrement refusé, message ; taux changé, enregistrement et validation acceptés. Specs existantes rejouées :
@@ -296,8 +332,9 @@ validation P4, L-10 ; après la story, le **chargeur daté** de l'AC-1 (`vat-rat
 appel direct dans l'un d'eux rougit (validation P5, M-1) ; les fichiers de test `*.test.ts` sont hors de la liste) : un
 fichier neuf rougit ; et, dans les fichiers qui chargent pour un **document daté** (le chargeur, les deux pages de
 facture fournisseur), **chaque** appel porte un argument de date — un `getVatRates()` / `listVatRates()` sans argument
-y rougit (la liste par défaut du premier chargement de l'assistant sans date valide passe une valeur absente,
-`getVatRates(dateValide ?? undefined)`, non un appel vide), faute de quoi un formulaire pourrait revenir à la liste
+y rougit (le chargeur n'a **qu'un** appel, `lancer(cle)` de l'AC-1, qui reçoit la date ou un `undefined` écrit pour la
+liste par défaut du premier chargement de l'assistant sans date valide — non un appel vide ; validation P6, M-1 : la
+première rédaction prêtait cet appel à l'assistant, qui n'appelle plus le store), faute de quoi un formulaire pourrait revenir à la liste
 non datée sans que la liste de fichiers le voie (validation P2, L-3).
 
 ## Tasks / Subtasks
@@ -337,7 +374,8 @@ et `[id]/edit/+page.svelte:84` (API directe, passées en prop à `SupplierInvoic
 
 **E2E concernés** : `vat-rates.spec.ts`, `vat-rates-form.spec.ts`, `invoices.spec.ts`, `invoice-*.spec.ts`,
 `credit-notes.spec.ts`, `products.spec.ts`, `product-revenue-account.spec.ts`, `supplier-invoice*.spec.ts`,
-`vat-purchase-assistant.spec.ts`. Specs portant des dates d'avant 2024 (`grep -lE "20(1[0-9]|2[0-3])-[01][0-9]-"`) :
+`vat-purchase-assistant.spec.ts`. Specs portant des dates de 2010 à 2023 (`grep -lE "20(1[0-9]|2[0-3])-[01][0-9]-"` — expression étroite, qui manque
+le 1900 de `fiscal-years` ; le relevé exécutable des Pièges, plus large, la remplace — validation P6, L-4) :
 `date-filtre-frappe`, `error-messages`, `fx-entries`, `stripe-import`, `wise-import`, `fiscal-years`, `paypal-import`
 — à relire : celles qui créent des factures ou des articles à ces dates rougiront sans les taux 2018-2023.
 
@@ -346,8 +384,15 @@ et `[id]/edit/+page.svelte:84` (API directe, passées en prop à `SupplierInvoic
 - **Recensement exécutable des tests qui rougiront** (volets Vitest et E2E ; le volet Rust est à tva1-2a, Pièges ;
   validation P2, M-5) : E2E : `grep -rlE` des dates d'avant 2024 sur `frontend/tests/e2e/*.ts` croisé avec
   `invoices|credit-notes|products` (**deux** fichiers à `fb291efc2` : `date-filtre-frappe`, `fiscal-years` — seul le
-  second crée une facture datée, au **1900-01-01**, `fiscal-years.spec.ts:289` ; validation P5, L-5 : « trois fichiers »
-  et `audit-log`, écrits jusqu'ici, ne se retrouvent pas, `audit-log.spec.ts` ne portant aucune date d'avant 2024) ; Vitest :
+  second crée une facture datée, au **1900-01-01**, `fiscal-years.spec.ts:289` ; validation P6, L-4 : l'expression
+  `20(1[0-9]|2[0-3])-[01][0-9]-` ne trouve **pas** ce 1900 — elle ne couvre que 2010-2023 ; le relevé se fait avec
+  `(19[0-9]{2}|20(0[0-9]|1[0-9]|2[0-3]))-[01][0-9]-[0-3][0-9]`, relevé à `fb291efc2` : `audit-log` (`:119-120`,
+  `'2000-01-01'`, filtre de date du journal, **sans création de document** : faux positif du recensement, dit tel quel),
+  `error-messages` (`:69`, verrou de période), `date-filtre-frappe`, `fx-entries` (`:213`, exercice), `fiscal-years` ;
+  hors `fiscal-years`, aucun n'y crée de document daté ; validation P5, L-5 : « trois fichiers »
+  écrit jusqu'ici ; validation P6, L-3 : `audit-log.spec.ts` **porte** une date d'avant 2024 — `:119-120`, `'2000-01-01'`
+  —, mais pour filtrer le journal, sans créer de document : c'est un faux positif de l'expression large de 2a, non
+  l'absence de date que cette fiche affirmait) ; Vitest :
   `grep -rln "getVatRates\|listVatRates\|désactivé)" frontend/src --include=*.test.ts` (le bloc #882 d'`InvoiceForm.test.ts`
   et les mocks sans argument, AC-7). Le résultat trié va au Change Log, fichier par fichier. Relevé **dynamique,
   exhaustif** : Vitest (`front.sh`) à la fin de T5, E2E partiel au T7 ; tout test rouge absent du relevé statique
@@ -468,3 +513,23 @@ AC-2) et **Q-2-3** (taux jugé à la date de la facture ; limite au manuel, AC-6
   (captures de chaque état touché), L-10 (libellé du suffixe résolu en un seul site), L-11 (`import-page.test.ts` sans
   reset), L-12 (lignes de `settings/vat-rates/+page.svelte`). Les remédiations touchent des AC (chargeur, assistant,
   manuel) : une passe de plus est due.
+- 2026-12-03 — **Validation P6** (modèle différent de P5 ; rapport `tva1-2b-validate-p6.md`, hors dépôt) : **0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 6 LOW** (avant remédiation). Prémisses relues au code (store, API cliente, `InvoiceForm`,
+  `SupplierInvoiceForm`, pages fournisseur, assistant, articles, page de facture, page des taux, tests Vitest cités,
+  specs E2E, manuel `.tex`). Remédiés : **M-1** (le chargeur daté de la P5 n'avait que `charger(date)`, qui ne part jamais
+  sans date valide : la liste par défaut du premier chargement de l'assistant n'avait aucun chemin, et la garde de
+  l'AC-8 prêtait l'appel `getVatRates(dateValide ?? undefined)` à l'assistant, qui n'appelle plus le store ; deux
+  entrées, `charger(date)` et `chargerParDefaut()`, un seul site d'appel `lancer(cle)`, AC-1, AC-3, AC-8, C-2-16) ;
+  **M-2** (les tests moquent l'index `$lib/features/vat-rates` — `InvoiceForm.test.ts:45` — ou le fichier du store —
+  `VatPurchaseAssistant.fx.test.ts:17` — : un chargeur qui importe le fichier du store n'est pas intercepté par un mock
+  de l'index, et tout `InvoiceForm.test.ts` aurait appelé le vrai réseau ; chemin d'import fixé, tests repris, AC-1,
+  AC-7) ; **M-3** (aucun test des refus **serveur** `VAT_RATE_NOT_VALID_AT_DATE` : message de la page de facture,
+  fermeture du dialogue de validation, enregistrement d'un brouillon, article, avoir ; la spec E2E n'exerce que le refus
+  client ; Vitest ajoutés à l'AC-7). LOW remédiés : L-1 (la page de modification fournisseur lit la facture **une**
+  fois, la même promesse sert aux taux), L-2 (`listVatRates(true, d)` : promesse rejetée, fonction `async`), L-3 (report
+  (a) de la P6 de 2a : `audit-log.spec.ts:119-120` porte `'2000-01-01'`, filtre du journal sans document, faux positif
+  du relevé large, dit tel quel ; l'affirmation de la P5 de cette fiche était fausse), L-4 (l'expression du
+  recensement, 2010-2023, ne trouve pas le 1900 de `fiscal-years` : expression élargie, relevé daté), L-5 (report (b) de
+  la P6 de 2a : le manuel dit de renvoyer `label`, `validTo` et `version` actuels à la réactivation, le `PUT` remplaçant
+  tout le taux), L-6 (un `$effect` ne lit que `date`, la méthode du chargeur ne lit aucun état réactif en synchrone).
+  Les remédiations touchent des AC (chargeur, tests) : une passe de plus est due.

@@ -97,6 +97,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
   non valide (vide pendant l'édition du champ compris) garde la liste affichée ; la liste par défaut n'est chargée
   qu'au premier chargement sans date valide. Alternative : la mécanique écrite dans chaque formulaire (trois copies,
   contraire au DRY ; c'est elle qui a produit les MEDIUM recyclés des P3 et P4). Réversible.
+  Précisé en validation P6 : le chargeur a **deux** entrées, `charger(date)` (date valide seulement) et
+  `chargerParDefaut()` (seulement tant qu'aucune liste n'a été reçue, seul chemin de la liste par défaut), et **un seul**
+  site d'appel du store (`lancer(cle)`, toujours avec un argument) ; il importe le store par `./vat-rates.store.svelte`
+  et les formulaires le libellé d'option par `vat-rates-at-date.svelte` (jamais par l'index, que des tests moquent).
+  Alternative : un `charger(date | null)` unique, qui mêle « date non valide : rien » et « pas de date : liste par
+  défaut » — le défaut même de la rédaction précédente. Réversible.
 
 ## Questions produit
 
