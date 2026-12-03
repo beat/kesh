@@ -48,6 +48,9 @@ l'Epic 37 pour les champs additifs nullables du compte ; validation P1). Révers
 (validation P2).
 
 **C-1a-8 — Pas de rejeu sur interblocage pour la pose et la levée** : un seul verrou, sur le compte (validation P2).
+*Amendé (validation P3) : rejeu par `retry_app_on_deadlock`, comme `archive_account` — le verrou exclusif en attente
+peut fermer un cycle avec un écrivain qui lit plusieurs comptes en `LOCK IN SHARE MODE` ; classement
+`SansEcritureAuJournal` inchangé.*
 
 **C-1a-9 — Les deux colonnes de l'export CSV vont en fin de ligne**, après `mirror_account_id` (convention des Stories
 37-1 et 47-1) ; le guide passe à « dix-huit colonnes » (validation P2).
@@ -66,8 +69,8 @@ facture ; la conception permet la contre-passation datée après la borne. Refus
 contre-passation d'une écriture gelée et le règlement d'une facture dont la créance est gelée. Option retenue : le gel
 complet refuse le lettrage **manuel** seul. *Précision (validation P2) : l'exemption ne rend permises que
 les contre-passations que la création laisse passer — `/reverse` et `/reverse-at-next-fiscal-year-start`, datées
-après la borne ; les annulations datées de l'origine (règlement, paiement fournisseur, facture fournisseur,
-dé-rapprochement, Stories 63-1 et 53-6a) tombent sous la borne et sont refusées par la création.* Alternative
+après la borne ; les annulations datées de l'origine (règlement, règlement groupé, paiement fournisseur, facture
+fournisseur, dé-rapprochement, Stories 63-1 et 53-6a) tombent sous la borne et sont refusées par la création.* Alternative
 écartée : refuser tout lettrage d'une ligne gelée
 complètement (lettre de la table § 7.2, « autres attributs refusés »). Réversible : oui. → Question produit Q1.
 
@@ -87,7 +90,7 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 ## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
 
 - *(tva8-1b, validation P1)* Les prédictions de lecture `SettlementCancelBlocker`, `blockers[]` de l'aperçu de
-  réévaluation et `manually_letterable` n'annoncent pas `ACCOUNT_FROZEN` : à traiter par tva8-2 ou ici, sinon une
+  réévaluation et `manually_letterable` (et sa recopie MCP `lettrable_a_la_main`) n'annoncent pas `ACCOUNT_FROZEN` : à traiter par tva8-2 ou ici, sinon une
   issue par prédiction (AC-9 bis de tva8-1b). tva8-2 ne les reprend pas (validation P2 de tva8-2) : une issue
   chacune.
 - *(tva8-1b, validation P2)* Les annulations datées de l'origine sous un gel ne sont annoncées refusées par aucune
@@ -97,6 +100,9 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 la section « Dérogation règle de splitting » de la fiche écrit le risque, deux séries de commits, et le critère de
 bascule vers une story tva8-1c (lettrage et réaffectation) si la revue de code ne converge pas (validation P2).
 Réversible : oui.
+
+**C-1b-7 — La garde de la réaffectation vit chez l'appelant** (`reassign_invoice`), `reassign_lines_in_tx` étant publique
+et sans garde propre ; l'inventaire par appelant de l'AC-10 la tient (validation P3).
 
 ## tva8-2
 
@@ -132,6 +138,14 @@ l'étape 6-bis ; ne pas avancer cette lecture) (validation P2).
 
 **C-2-11 — `VatReturnFiled` / `VAT_RETURN_FILED` sont des noms provisoires** ; TVA-4.1 les aligne sur
 `VAT_RETURN_FROZEN` et `VAT_PERIOD_FILED` de la conception (validation P2).
+
+**C-2-12 — `Gel::LaterFiscalYearClosed` porte `fiscal_year_id`**, qu'exige `DbError::LaterFiscalYearClosed` (validation P3).
+
+**C-2-13 — `writer_refusal(&[Gel], Gesture) -> Option<usize>`, un seul appel sur la tranche des deux états du `PUT`**
+(« avant » puis « après »), date tentée en parallèle (validation P3).
+
+**C-2-14 — La réaffectation ne construit que des gels de compte** ; `period_exposure_in_tx` reste inchangée et seule source
+de l'accusé (validation P3).
 
 ## Questions produit
 

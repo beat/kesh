@@ -67,7 +67,8 @@ pour ce travail). Question au mainteneur.
 | `crates/kesh-db/src/entities/account.rs`, `crates/kesh-db/src/repositories/accounts.rs`, `crates/kesh-api/src/routes/accounts.rs` | tva8-1a | TVA-1 (code par défaut du compte) |
 | `crates/kesh-api/src/routes/admin.rs` (restauration, trace d'un gel reculé), `crates/kesh-api/src/exports/csv_tables.rs` | tva8-1a | 41, #1609 |
 | registres des tests de structure : `dates_recues_garde.rs`, `admin_pat_denied_e2e.rs`, `audit_route_registry.rs`, `audit_label_registry.rs` | tva8-1a | tout epic à route neuve |
-| `crates/kesh-db/src/errors.rs`, `crates/kesh-api/src/services/ecritures.rs`, `crates/kesh-api/src/mcp/outils/ecritures.rs`, `frontend/…/journal-entries/form-helpers.ts` | tva8-1b, tva8-2 | TVA-1 (1.4, 1.5), TVA-2 (2.2) |
+| `crates/kesh-db/src/errors.rs`, `frontend/…/journal-entries/form-helpers.ts` | tva8-1b, tva8-2 | TVA-1 (1.4, 1.5), TVA-2 (2.2) |
+| `crates/kesh-api/src/services/ecritures.rs`, `crates/kesh-api/src/mcp/outils/ecritures.rs`, `mcp/outils/postes_ouverts.rs` | tva8-2 | TVA-2 (2.2) |
 | `crates/kesh-db/src/repositories/journal_entries.rs` (gardes de création, `PUT`, suppression, `modification_blocker`) | tva8-1b, tva8-2 | TVA-1 (1.4), TVA-2 (2.2), TVA-4 (4.1), 51 |
 | `crates/kesh-db/src/repositories/{letterings,project_reassignment}.rs` | tva8-1b | TVA-2 (2.2 suit le patron de la réaffectation) |
 | `crates/kesh-api/src/errors.rs`, `routes/{reconciliation,provider_accept}.rs` (refus des lots) | tva8-1b | 74 |
