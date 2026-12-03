@@ -103,6 +103,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
   et les formulaires le libellé d'option par `vat-rates-at-date.svelte` (jamais par l'index, que des tests moquent).
   Alternative : un `charger(date | null)` unique, qui mêle « date non valide : rien » et « pas de date : liste par
   défaut » — le défaut même de la rédaction précédente. Réversible.
+  Précisé en validation P7 : `chargerParDefaut()` lit l'état du chargeur sous `untrack` et ne part pas tant qu'un
+  chargement daté est en vol ; et, tant que la date de la liste affichée diffère de la date valide du champ
+  (rechargement en vol ou en échec), un formulaire qui refuse côté écran (facture) garde le marquage mais ne refuse pas
+  une ligne pour son taux — le serveur tranche. Alternative : refuser sur la liste périmée (refuserait un taux valide à
+  la nouvelle date) ou bloquer l'enregistrement pendant le rechargement (une attente de plus pour un cas que le
+  serveur juge déjà). Réversible.
 
 ## Questions produit
 
