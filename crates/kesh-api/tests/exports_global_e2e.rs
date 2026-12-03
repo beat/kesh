@@ -1122,6 +1122,96 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
     }
 }
 
+/// Story tva1-1a, revue de code P1 (L-4) : `vat_codes.csv` et
+/// `vat_code_equivalences.csv` ne portent que les lignes de la société de
+/// l'appelant. Deux sociétés ayant chacune deux codes et une équivalence :
+/// l'export de A rend deux codes et une équivalence, tous de A.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
+    let ctx_a = seed_company(&pool, "co_a_tva", Role::Admin).await;
+    let ctx_b = seed_company(&pool, "co_b_tva", Role::Admin).await;
+    let mut codes_par_societe: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for company_id in [ctx_a.company_id, ctx_b.company_id] {
+        let mut ids = Vec::new();
+        for code in ["X1", "X2"] {
+            let r = sqlx::query(
+                "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+                 valid_effective, valid_flat_rate) VALUES (?, ?, 'L', 'sale', 220, NULL, ?, ?)",
+            )
+            .bind(company_id)
+            .bind(code)
+            .bind(code == "X1")
+            .bind(code == "X2")
+            .execute(&pool)
+            .await
+            .unwrap();
+            ids.push(r.last_insert_id() as i64);
+        }
+        sqlx::query(
+            "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+             VALUES (?, 'flat_rate', ?)",
+        )
+        .bind(ids[0])
+        .bind(ids[1])
+        .execute(&pool)
+        .await
+        .unwrap();
+        codes_par_societe.insert(company_id, ids);
+    }
+    let a: std::collections::HashSet<String> = codes_par_societe[&ctx_a.company_id]
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&ctx_a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+
+    // Lignes de données d'un CSV, par nom de colonne.
+    let lignes = |name: &str| -> Vec<BTreeMap<String, String>> {
+        let raw = entry_bytes(&entries, name);
+        let texte = std::str::from_utf8(&raw[3..]).unwrap();
+        let mut it = texte.split("\r\n").filter(|l| !l.is_empty());
+        let cols: Vec<String> = it
+            .next()
+            .unwrap()
+            .split(';')
+            .map(|c| c.trim_matches('"').to_string())
+            .collect();
+        it.map(|l| {
+            cols.iter()
+                .cloned()
+                .zip(l.split(';').map(|c| c.trim_matches('"').to_string()))
+                .collect()
+        })
+        .collect()
+    };
+
+    let codes = lignes("vat_codes.csv");
+    assert_eq!(codes.len(), 2, "{codes:?}");
+    for c in &codes {
+        assert_eq!(c["company_id"], ctx_a.company_id.to_string(), "{c:?}");
+        assert!(a.contains(&c["id"]), "{c:?}");
+    }
+    let eqs = lignes("vat_code_equivalences.csv");
+    assert_eq!(eqs.len(), 1, "une équivalence de B est sortie : {eqs:?}");
+    assert!(a.contains(&eqs[0]["code_id"]), "{eqs:?}");
+    assert!(a.contains(&eqs[0]["equivalent_code_id"]), "{eqs:?}");
+    let meta = extract_meta(&entries);
+    assert_eq!(
+        meta["tables"]["vat_code_equivalences.csv"]["rowCount"].as_u64(),
+        Some(1)
+    );
+}
+
 // ============================================================
 // AC #29(g) — Large dataset perf (1000 entries, < 10s, < 5 MB)
 // ============================================================

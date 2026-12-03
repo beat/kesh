@@ -919,3 +919,42 @@ Modifiés :
   171 → 175) et la ligne de `migrations.sha384`. Développement : T1 à T8 (Dev Agent Record), choix C-1a-dev-1 à
   C-1a-dev-8 au registre, commits `724150101` (code) et `e7abb60c3` (docs). G1 (`vat_rates.rs:387`) inchangé et vert au
   gate complet (aucun manuel lu par G1 touché hors des deux nombres et de la liste de l'export).
+- 2026-12-03 — **Revue de code P1** (passe complète, trois lentilles, contexte frais (modèle A) ; remédiation par
+  l'agent). Décompte : **0 CRITICAL, 1 HIGH, 1 MEDIUM, 6 LOW**. Prémisses relues au code avant tout correctif.
+  **Corrigés** : H-1 (la catégorie `exempt` passait par `"Exempt"`, `"EXEMPT"` ou `"exémpt"` : `valider_code` comparait à
+  l'octet, `controler_en_base` vérifiait l'existence en collation `utf8mb4_unicode_ci` et `analyser` gardait la graphie
+  saisie) — `controler_en_base` relit la graphie **canonique** dans `vat_rates` (`SELECT category … ORDER BY id LIMIT 1`),
+  la substitue à la saisie et y applique le refus ; `kesh-core` refuse en plus sans casse ASCII
+  (`est_categorie_refusee`) ; tests `la_categorie_se_compare_comme_en_base` (`POST` des quatre graphies → `400
+  rateCategory`, `"NORMAL"` → `201` et `normal` en base, `PUT` en `"Normal"` → `200`, en `"Exempt"` → `400`) et variantes de
+  casse de `categorie_exempt_refusee` (C-1a-rp1-2). M-1 (le `PUT` d'une source dont la cible a été désactivée était
+  refusé, `equivalences[0] : le code équivalent est inactif`) — une équivalence déjà portée par le code (même méthode,
+  même cible) se garde sans le contrôle `active`, une neuve vers un code inactif reste refusée ; test dans
+  `equivalences_et_codes_employes` (`PUT` libellé neuf → `200`, équivalence conservée ; ajout d'une équivalence vers la
+  cible inactive → `400 equivalences[1]`) (C-1a-rp1-3). L-1 (squash régénéré par un autre client, en-têtes changés sur
+  tout le fichier) — décision de l'orchestrateur : squash minimal, fichier de la branche de l'epic plus l'en-tête 99 →
+  100 et les deux `CREATE TABLE` à leur place alphabétique, dans la forme `/*!50503 …*/` d'origine (diff : 1 ligne
+  changée, 51 ajoutées ; C-1a-rp1-1). L-2 (`docs/api-external.md` : la phrase des deux fichiers neufs sortie du paragraphe
+  multi-devises, en paragraphe propre après l'avertissement). L-3 (`?includeInactive=abc` rendait le 400 texte d'Axum) —
+  reçu en chaîne, `true`/`false` seuls, autre valeur → `400 VALIDATION_ERROR` qui nomme `includeInactive` ; test
+  `include_inactive_mal_forme_rend_un_400_json`. L-4 (tests faibles) — onboarding inachevé : `412
+  ONBOARDING_NOT_COMPLETE` attendu au lieu de `assert_ne!(st, 200)` ; Comptable refusé en `403` sur `PUT`, `DELETE` et
+  `POST /swiss-set`, code inchangé et jeu non installé ; clé `read` sur `GET /vat-codes` → `200` ; export global à deux
+  sociétés ayant chacune deux codes et une équivalence (`export_global_zip_codes_tva_et_equivalences_scopes`) : l'export
+  de A ne porte que ses deux codes et son équivalence. L-6 (ordre des refus non écrit) — note ¹ᶜ de
+  `docs/api-external.md` : forme, existence et `version`, catégorie et équivalences, doublon ; elle dit aussi la graphie
+  canonique, la règle de l'équivalence gardée et `includeInactive`. **Renvoyé en issue** (texte au rapport, aucune issue
+  ouverte) : L-5 (troisième copie de `begin`/`commit` dans `routes/vat_codes.rs`, après `mcp_prompts.rs` et
+  `mcp_keys.rs`). **Rejeté** : aucun. Valeurs grepées dans le dépôt : `CATEGORIE_REFUSEE` / `== "exempt"` (aucun autre
+  comparateur), `le code équivalent est inactif` (un site), `includeInactive` (route et `api-external.md`), « fichiers
+  neufs » / `vat_code_equivalences.csv` (aucun test ne lit la phrase déplacée) ; manuels FR sans détail d'API touché.
+  **Rougissement sans correctif, exécuté** : route remise à `HEAD` le temps d'un run de `binary(vat_codes_e2e)` (`kesh-core`
+  corrigé) : 3 échecs sur 9 — `la_categorie_se_compare_comme_en_base` (`exémpt` créé en `201`),
+  `include_inactive_mal_forme_rend_un_400_json`, `equivalences_et_codes_employes` (`400 equivalences[0]`) — puis fichier
+  restauré à l'identique (`cmp`). Le rougissement des variantes de casse de `kesh-core` est établi par lecture
+  (comparaison à l'octet avant le correctif), non exécuté. **Gates** : `cargo fmt --all` (appliqué) et `cargo clippy
+  --workspace --all-targets -D warnings` verts ; `kesh-db` touché (squash) ⇒ nextest **complète**, place 1 :
+  **7349 exécutés, 7349 passés, 20 ignorés**, 1 flaky passé au second essai hors périmètre
+  (`mcp_transport_e2e abandon_au_delai_le_permis_reste_pris`), `test_schema_guard` vert (sept tests, dont
+  `squash_matches_real_schema_structure`). Frontend non touché (pas de `front.sh`) ; aucun écran changé (pas d'E2E).
+  Fichiers de production touchés : `kesh-core/src/accounting/vat_codes.rs`, `kesh-api/src/routes/vat_codes.rs`.

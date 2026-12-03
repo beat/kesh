@@ -196,6 +196,12 @@ impl MethodSet {
 /// 0 % se dit par le genre et le chiffre, jamais par une catégorie de taux nulle.
 pub const CATEGORIE_REFUSEE: &str = "exempt";
 
+/// `categorie` est-elle la catégorie refusée, sans égard à la casse ASCII ni aux
+/// espaces de bord ? (`"Exempt"`, `" EXEMPT "` le sont.)
+pub fn est_categorie_refusee(categorie: &str) -> bool {
+    categorie.trim().eq_ignore_ascii_case(CATEGORIE_REFUSEE)
+}
+
 /// Ce qui, d'un code TVA, se contrôle sans base (AC-4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VatCodeRules<'a> {
@@ -303,7 +309,10 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
         _ => {}
     }
     let categorie = c.rate_category.map(str::trim).filter(|s| !s.is_empty());
-    if categorie == Some(CATEGORIE_REFUSEE) {
+    // Sans casse : la base compare les catégories en `utf8mb4_unicode_ci`, si bien
+    // que « Exempt » y désigne `exempt` (revue de code P1, H-1). Les variantes
+    // accentuées se règlent côté API, sur la graphie canonique relue en base.
+    if categorie.is_some_and(est_categorie_refusee) {
         return Err(VatCodeRuleError::ExemptCategory);
     }
     match (categorie_exigee(c.kind, c.form_box), categorie) {
@@ -728,6 +737,16 @@ mod tests {
             Err(VatCodeRuleError::ExemptCategory)
         );
         assert_eq!(VatCodeRuleError::ExemptCategory.champ(), "rateCategory");
+        // Sans casse (revue de code P1, H-1) : la base tient « Exempt » pour `exempt`.
+        for variante in ["Exempt", "EXEMPT", " eXeMpT "] {
+            assert_eq!(
+                valider_code(&r(K::Sale, None, Some(variante))),
+                Err(VatCodeRuleError::ExemptCategory),
+                "{variante}"
+            );
+        }
+        assert!(est_categorie_refusee("Exempt"));
+        assert!(!est_categorie_refusee("exempted"));
     }
 
     #[test]

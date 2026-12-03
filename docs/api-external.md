@@ -1385,7 +1385,9 @@ C'est un **changement de contrat** : un client d'API qui envoyait des lignes sou
 
 **Les exports CSV des rapports, mono-devise compris** *(depuis la v0.19.0)*. Tous les exports CSV des rapports (journal, grand livre, balance, bilan, compte de résultat, balance âgée, rapports par compte analytique) passent leurs cellules **texte** — libellés, numéros et noms de compte, noms de contact et de compte analytique, nom d'exercice — par l'échappement des autres exports CSV de Kesh : une cellule qui commence par `=`, `+`, `-` ou `@` (blancs de tête ignorés) est précédée d'une apostrophe `'`, et une tabulation ou un retour à la ligne y devient une espace. Les montants ne changent pas. Un tel fichier peut donc différer de celui d'avant **même sans compte en devise**, sur ces seules cellules.
 
-**L'export global** (`GET /exports/global.zip`) gagne des colonnes, **avec ou sans activation** du multi-devises (vides, ou `false`, en mono-devise) : `company.csv` quatre (`multi_currency_enabled`, `fx_gain_account_id`, `fx_loss_account_id`, `fx_transit_account_id`), insérées après `is_stub`, avant `version` ; `accounts.csv` trois (`currency`, `fx_gain_account_id`, `fx_loss_account_id`), après `postable`, avant `version` ; `fiscal_years.csv` trois (`multi_currency`, `opening_rate_kind`, `closing_rate_kind`), après `status`, avant `created_at` ; `journal_entry_lines.csv` trois en fin de ligne (`amount_currency`, `exchange_rate`, `rate_source`) ; et un fichier neuf, `exchange_rates.csv` (les cours retenus par la société). *Depuis la release de l'Epic TVA-1*, deux fichiers neufs s'y ajoutent : `vat_codes.csv` (les codes TVA de la société : `id`, `company_id`, `code`, `label`, `kind`, `form_box`, `rate_category`, `valid_effective`, `valid_net_tax_rate`, `valid_flat_rate`, `deductible_pct`, `active`, `version`, `created_at`, `updated_at`) et `vat_code_equivalences.csv` (`id`, `code_id`, `method`, `equivalent_code_id`) ; aucun fichier existant ne change. ⚠️ Les colonnes insérées au milieu décalent les suivantes : un lecteur qui lit ces fichiers **par position** doit être adapté ; un lecteur qui lit les en-têtes n'a rien à changer.
+**L'export global** (`GET /exports/global.zip`) gagne des colonnes, **avec ou sans activation** du multi-devises (vides, ou `false`, en mono-devise) : `company.csv` quatre (`multi_currency_enabled`, `fx_gain_account_id`, `fx_loss_account_id`, `fx_transit_account_id`), insérées après `is_stub`, avant `version` ; `accounts.csv` trois (`currency`, `fx_gain_account_id`, `fx_loss_account_id`), après `postable`, avant `version` ; `fiscal_years.csv` trois (`multi_currency`, `opening_rate_kind`, `closing_rate_kind`), après `status`, avant `created_at` ; `journal_entry_lines.csv` trois en fin de ligne (`amount_currency`, `exchange_rate`, `rate_source`) ; et un fichier neuf, `exchange_rates.csv` (les cours retenus par la société). ⚠️ Les colonnes insérées au milieu décalent les suivantes : un lecteur qui lit ces fichiers **par position** doit être adapté ; un lecteur qui lit les en-têtes n'a rien à changer.
+
+**L'export global et les codes TVA** *(depuis la release de l'Epic TVA-1)*. Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` : `vat_codes.csv` (les codes TVA de la société : `id`, `company_id`, `code`, `label`, `kind`, `form_box`, `rate_category`, `valid_effective`, `valid_net_tax_rate`, `valid_flat_rate`, `deductible_pct`, `active`, `version`, `created_at`, `updated_at`) et `vat_code_equivalences.csv` (`id`, `code_id`, `method`, `equivalent_code_id`) ; aucun fichier existant ne change de colonnes.
 
 **L'export global et le règlement groupé** *(depuis la v0.19.0, [#823](https://github.com/guycorbaz/kesh/issues/823))*. Pour toute société, trois autres fichiers gagnent une colonne, **insérée au milieu de la ligne** : `company_invoice_settings.csv`, `group_settlement_max_difference` (le plafond de l'écart, `5.0000` par défaut), avant `version` ; `supplier_invoices.csv`, `settlement_journal_entry_line_id` (la ligne de dette d'un règlement groupé, vide sinon), avant `paid_at` ; `invoice_settlements.csv`, `journal_entry_line_id` (la ligne de créance d'un règlement groupé, vide sinon), avant `created_at`. ⚠️ Même conséquence pour un lecteur par position.
 
@@ -1620,7 +1622,15 @@ ratesSkipped }` (un taux ignoré porte `reason` : `exists` ou `overlap`). Refus 
 `400 VALIDATION_ERROR` dont le message nomme le champ (`kind`, `methods[0]`,
 `rateCategory`, `deductiblePct`, `equivalences[0]`…) ; `409 VAT_CODE_DUPLICATE` ;
 `409 VAT_CODE_IN_USE` ; `409 OPTIMISTIC_LOCK_CONFLICT`. Un code d'une autre
-société rend `404`.
+société rend `404`. Les refus se jugent dans cet ordre : la forme du corps, puis
+l'existence et la `version` du code (`PUT`), puis la catégorie et les
+équivalences, puis le doublon — un code en double qui porte aussi une catégorie
+inconnue rend donc `400 rateCategory`, non `409 VAT_CODE_DUPLICATE`. La catégorie
+se compare sans casse ni accent, comme en base, et s'enregistre dans la graphie
+des taux (`"NORMAL"` devient `normal`) ; la catégorie `exempt` est refusée sous
+toutes ses graphies. Une équivalence vers un code inactif est refusée si elle est
+neuve, gardée si le code la portait déjà. `?includeInactive=` n'admet que `true`
+ou `false` (autre valeur : `400 VALIDATION_ERROR`).
 
 ---
 

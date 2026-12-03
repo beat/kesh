@@ -465,6 +465,80 @@ async fn les_refus_nomment_le_champ(pool: MySqlPool) {
     assert_eq!(compter_audit(&pool, "vat_code.created").await, 0);
 }
 
+/// Revue de code P1, H-1 (#394, AC-16) : la base compare les catégories sans
+/// casse ni accent ; la catégorie `exempt` est refusée sous toutes ses
+/// graphies, et toute catégorie s'enregistre dans la graphie des taux.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_categorie_se_compare_comme_en_base(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    for (i, variante) in ["Exempt", "EXEMPT", " eXeMpT ", "exémpt"]
+        .iter()
+        .enumerate()
+    {
+        let (st, r) = post(
+            &app,
+            "/api/v1/vat-codes",
+            &s.jwt,
+            code_body(&format!("E{i}"), "sale", None, Some(variante)),
+        )
+        .await;
+        assert_eq!(st, 400, "{variante} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{variante}");
+        assert!(msg.starts_with("rateCategory"), "{variante} : « {msg} »");
+    }
+    assert_eq!(compter_audit(&pool, "vat_code.created").await, 0);
+
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("N1", "sale", None, Some("NORMAL")),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    assert_eq!(c["rateCategory"], "normal");
+    let id = c["id"].as_i64().unwrap();
+    let en_base: String = sqlx::query_scalar("SELECT rate_category FROM vat_codes WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(en_base, "normal");
+
+    // `PUT` : même règle ; « Normal » ne change pas le sens du code.
+    let mut maj = code_body("N1", "sale", None, Some("Normal"));
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["rateCategory"], "normal");
+    let mut exempt = code_body("N1", "sale", None, Some("Exempt"));
+    exempt["version"] = json!(1);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, exempt).await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("rateCategory"), "{r}");
+}
+
+/// Revue de code P1, L-3 : `?includeInactive=` mal formé rend le 400 JSON.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn include_inactive_mal_forme_rend_un_400_json(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let (st, r) = get(&app, "/api/v1/vat-codes?includeInactive=abc", &s.jwt).await;
+    assert_eq!(st, 400, "{r}");
+    let (code, msg) = erreur(&r);
+    assert_eq!(code, "VALIDATION_ERROR");
+    assert!(msg.starts_with("includeInactive"), "« {msg} »");
+    for ok in ["true", "false"] {
+        let (st, _) = get(
+            &app,
+            &format!("/api/v1/vat-codes?includeInactive={ok}"),
+            &s.jwt,
+        )
+        .await;
+        assert_eq!(st, 200, "{ok}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Équivalences et codes employés
 // ---------------------------------------------------------------------------
@@ -593,12 +667,40 @@ async fn equivalences_et_codes_employes(pool: MySqlPool) {
     neuf["equivalences"] = json!([{ "method": "flat_rate", "equivalentCodeId": cible_id }]);
     let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, neuf).await;
     assert_eq!(st, 400, "{r}");
+    // Revue de code P1, M-1 : la source, qui garde son équivalence inchangée
+    // vers la cible désactivée, se modifie encore ; une équivalence NEUVE vers
+    // la cible inactive est refusée.
+    let mut libelle = src.clone();
+    libelle["label"] = json!("Ventes, libellé neuf");
+    libelle["version"] = json!(0);
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-codes/{src_id}"),
+        &s.jwt,
+        libelle.clone(),
+    )
+    .await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["label"], "Ventes, libellé neuf");
+    assert_eq!(
+        r["equivalences"],
+        json!([{ "method": "net_tax_rate", "equivalentCodeId": cible_id }])
+    );
+    let mut ajout = libelle.clone();
+    ajout["version"] = json!(1);
+    ajout["equivalences"] = json!([
+        { "method": "net_tax_rate", "equivalentCodeId": cible_id },
+        { "method": "flat_rate", "equivalentCodeId": cible_id },
+    ]);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{src_id}"), &s.jwt, ajout).await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("equivalences[1]"), "{r}");
     // Supprimer la source libère la cible.
     let (st, _) = delete(
         &app,
         &format!("/api/v1/vat-codes/{src_id}"),
         &s.jwt,
-        Some(json!({ "version": 0 })),
+        Some(json!({ "version": 1 })),
     )
     .await;
     assert_eq!(st, 204);
@@ -632,6 +734,45 @@ async fn roles_cles_d_api_et_onboarding(pool: MySqlPool) {
     .await;
     assert_eq!(st, 403);
 
+    // Revue de code P1, L-4 : le Comptable est refusé sur les quatre
+    // mutations, et un code existant n'en est pas touché.
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("A1", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    let id = c["id"].as_i64().unwrap();
+    let mut maj = code_body("A1", "sale", None, Some("normal"));
+    maj["label"] = json!("Changé par le Comptable");
+    maj["version"] = json!(0);
+    let (st, _) = put(&app, &format!("/api/v1/vat-codes/{id}"), &jwt_c, maj).await;
+    assert_eq!(st, 403);
+    let (st, _) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{id}"),
+        &jwt_c,
+        Some(json!({ "version": 0 })),
+    )
+    .await;
+    assert_eq!(st, 403);
+    let (st, _) = post(&app, "/api/v1/vat-codes/swiss-set", &jwt_c, json!({})).await;
+    assert_eq!(st, 403);
+    let (label, version): (String, i32) =
+        sqlx::query_as("SELECT label, version FROM vat_codes WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((label.as_str(), version), ("Libellé A1", 0));
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "le jeu suisse ne s'est pas installé");
+
     let (_, key) =
         common::create_key_via_http(&app.client, &app.base_url, &s.jwt, "k", "read-write").await;
     let (st, _) = get(&app, "/api/v1/vat-codes", &key).await;
@@ -639,19 +780,26 @@ async fn roles_cles_d_api_et_onboarding(pool: MySqlPool) {
     let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &key, json!({})).await;
     assert_eq!(st, 403);
     assert_eq!(erreur(&r).0, "API_KEY_ADMIN_FORBIDDEN");
+    // Une clé `read` lit les codes.
+    let (_, ro) =
+        common::create_key_via_http(&app.client, &app.base_url, &s.jwt, "ro", "read").await;
+    let (st, l) = get(&app, "/api/v1/vat-codes", &ro).await;
+    assert_eq!(st, 200, "{l}");
+    assert_eq!(l.as_array().unwrap().len(), 1);
 
-    // Onboarding inachevé : mutations refusées.
+    // Onboarding inachevé : mutations refusées, en `412 ONBOARDING_NOT_COMPLETE`.
     sqlx::query("UPDATE onboarding_state SET step_completed = 3, is_demo = FALSE")
         .execute(&pool)
         .await
         .unwrap();
-    let (st, _) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
-    assert_ne!(st, 200);
+    let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 412, "{r}");
+    assert_eq!(erreur(&r).0, "ONBOARDING_NOT_COMPLETE");
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(n, 0);
+    assert_eq!(n, 1);
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

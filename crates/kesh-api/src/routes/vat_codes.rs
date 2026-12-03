@@ -21,7 +21,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use kesh_core::accounting::vat_codes::{
-    MethodSet, VatCodeKind, VatCodeRules, VatMethod, valider_code,
+    MethodSet, VatCodeKind, VatCodeRuleError, VatCodeRules, VatMethod, est_categorie_refusee,
+    valider_code,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -48,9 +49,25 @@ const LABEL_MAX_LEN: usize = 128;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListVatCodesQuery {
-    /// `true` : codes actifs et inactifs.
+    /// `true` : codes actifs et inactifs ; `false` ou absent : actifs seuls.
+    /// Reçu en chaîne pour qu'une autre valeur rende `400 VALIDATION_ERROR`
+    /// en JSON, et non le rejet en texte d'Axum (revue de code P1, L-3).
     #[serde(default)]
-    pub include_inactive: bool,
+    pub include_inactive: Option<String>,
+}
+
+impl ListVatCodesQuery {
+    /// La valeur de `includeInactive`, ou le refus qui nomme le paramètre.
+    fn include_inactive(&self) -> Result<bool, AppError> {
+        match self.include_inactive.as_deref() {
+            None | Some("false") => Ok(false),
+            Some("true") => Ok(true),
+            Some(autre) => Err(champ(
+                "includeInactive",
+                format!("« {autre} » n'est pas un booléen (true ou false)"),
+            )),
+        }
+    }
 }
 
 /// Une équivalence, en réponse.
@@ -306,30 +323,49 @@ fn analyser(b: &VatCodeBody) -> Result<Analyse, AppError> {
 
 /// Contrôles qui lisent la base, sous le verrou de société : la catégorie
 /// existe parmi les taux de la société ; chaque cible d'équivalence est un
-/// code de la société, autre que le code lui-même, actif et valide pour la
-/// méthode.
+/// code de la société, autre que le code lui-même, valide pour la méthode, et
+/// actif si l'équivalence est **neuve**.
+///
+/// La catégorie saisie est remplacée par sa graphie **canonique**, celle des
+/// taux : la base la compare en `utf8mb4_unicode_ci`, si bien que `"Exempt"`,
+/// `"EXEMPT"` ou `"exémpt"` y désignent `exempt`, et `"NORMAL"` désigne
+/// `normal`. Le refus de la catégorie `exempt` porte sur cette graphie
+/// canonique (revue de code P1, H-1, #394).
+///
+/// Une équivalence déjà portée par le code (même méthode, même cible) se garde
+/// même si sa cible a été désactivée depuis : un `PUT` qui renvoie les
+/// équivalences inchangées n'est pas refusé (revue de code P1, M-1, AC-11).
 async fn controler_en_base(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     self_id: Option<i64>,
-    a: &Analyse,
+    a: &mut Analyse,
 ) -> Result<(), AppError> {
-    if let Some(cat) = a.fields.rate_category.as_deref() {
-        let existe: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM vat_rates WHERE company_id = ? AND category = ? LIMIT 1",
+    if let Some(cat) = a.fields.rate_category.clone() {
+        let canonique: Option<String> = sqlx::query_scalar(
+            "SELECT category FROM vat_rates WHERE company_id = ? AND category = ? \
+             ORDER BY id LIMIT 1",
         )
         .bind(company_id)
-        .bind(cat)
+        .bind(&cat)
         .fetch_optional(&mut **tx)
         .await
         .map_err(map_db_error)?;
-        if existe.is_none() {
+        let Some(canonique) = canonique else {
             return Err(champ(
                 "rateCategory",
                 format!("aucun taux de la société ne porte la catégorie « {cat} »"),
             ));
+        };
+        if est_categorie_refusee(&canonique) {
+            return Err(champ("rateCategory", VatCodeRuleError::ExemptCategory));
         }
+        a.fields.rate_category = Some(canonique);
     }
+    let deja: Vec<VatCodeEquivalence> = match self_id {
+        Some(id) => vat_codes::equivalences_of_in_tx(tx, id).await?,
+        None => Vec::new(),
+    };
     for (i, (m, cible_id)) in a.equivalences.iter().enumerate() {
         let nom = format!("equivalences[{i}]");
         if Some(*cible_id) == self_id {
@@ -338,7 +374,10 @@ async fn controler_en_base(
         let cible = vat_codes::find_by_id_for_company(tx, company_id, *cible_id)
             .await?
             .ok_or_else(|| champ(&nom, "le code équivalent est introuvable"))?;
-        if !cible.active {
+        let neuve = !deja
+            .iter()
+            .any(|e| e.method == m.as_str() && e.equivalent_code_id == *cible_id);
+        if neuve && !cible.active {
             return Err(champ(&nom, "le code équivalent est inactif"));
         }
         if !cible.methods().contains(*m) {
@@ -400,9 +439,9 @@ pub async fn list_vat_codes(
     Extension(current_user): Extension<CurrentUser>,
     Query(query): Query<ListVatCodesQuery>,
 ) -> Result<Json<Vec<VatCodeResponse>>, AppError> {
+    let include_inactive = query.include_inactive()?;
     let company_id = current_user.company_id;
-    let mut codes =
-        vat_codes::list_by_company(&state.pool, company_id, query.include_inactive).await?;
+    let mut codes = vat_codes::list_by_company(&state.pool, company_id, include_inactive).await?;
     let eqs = vat_codes::list_equivalences_by_company(&state.pool, company_id).await?;
     let in_use: HashSet<i64> = vat_codes::in_use_ids(&state.pool, company_id).await?;
     // Genre dans l'ordre de déclaration (un genre inconnu, que la base refuse,
@@ -431,12 +470,12 @@ pub async fn create_vat_code(
     Extension(current_user): Extension<CurrentUser>,
     CreateVatCodeExtractor(body): CreateVatCodeExtractor,
 ) -> Result<(StatusCode, Json<VatCodeResponse>), AppError> {
-    let a = analyser(&body)?;
+    let mut a = analyser(&body)?;
     assert_onboarding_complete(&state.pool).await?;
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
-    controler_en_base(&mut tx, company_id, None, &a).await?;
+    controler_en_base(&mut tx, company_id, None, &mut a).await?;
     if vat_codes::code_exists_in_tx(&mut tx, company_id, &a.fields.code, None).await? {
         return Err(AppError::VatCodeDuplicate {
             code: a.fields.code.clone(),
@@ -471,7 +510,7 @@ pub async fn update_vat_code(
     Path(id): Path<i64>,
     UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
 ) -> Result<Json<VatCodeResponse>, AppError> {
-    let a = analyser(&body.fields)?;
+    let mut a = analyser(&body.fields)?;
     assert_onboarding_complete(&state.pool).await?;
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
@@ -482,7 +521,7 @@ pub async fn update_vat_code(
     if before.version != body.version {
         return Err(AppError::Database(DbError::OptimisticLockConflict));
     }
-    controler_en_base(&mut tx, company_id, Some(id), &a).await?;
+    controler_en_base(&mut tx, company_id, Some(id), &mut a).await?;
     if vat_codes::code_exists_in_tx(&mut tx, company_id, &a.fields.code, Some(id)).await? {
         return Err(AppError::VatCodeDuplicate {
             code: a.fields.code.clone(),
