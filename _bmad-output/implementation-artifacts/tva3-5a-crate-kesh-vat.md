@@ -1,6 +1,6 @@
 # Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
 
-Status: ready-for-dev (validation terminée en P4, voir le Change Log)
+Status: review (développement terminé ; validation terminée en P4, voir le Change Log)
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-03, en autonomie, sur `epic/tva-3-xml` (partie de `main` à fb291efc2). Validations : voir le Change Log. -->
 
@@ -272,13 +272,13 @@ fois.
 
 ## Tâches
 
-- [ ] T1 — Crate, workspace, docs de module (AC1).
-- [ ] T2 — Tests d'abord : unitaires des types (montants, taux, dates, horodatage, UID, échappement, `xs:token`),
+- [x] T1 — Crate, workspace, docs de module (AC1).
+- [x] T2 — Tests d'abord : unitaires des types (montants, taux, dates, horodatage, UID, échappement, `xs:token`),
   puis tests d'intégration `tests/` d'AC9 (rouges), puis tests `#[ignore]` d'AC10 et le script
   `tests/xsd/validate.py`.
-- [ ] T3 — `amount`, `date`, `uid` (AC2).
-- [ ] T4 — `model`, `tax` (D11, D12), agrégation 383 (D8).
-- [ ] T5 — `checks` (AC5, AC6), `generate`, `xml` (AC3).
+- [x] T3 — `amount`, `date`, `uid` (AC2).
+- [x] T4 — `model`, `tax` (D11, D12), agrégation 383 (D8).
+- [x] T5 — `checks` (AC5, AC6), `generate`, `xml` (AC3).
 - [ ] T6 — Gates (AC11) ; passage des tests `--ignored` avec la copie locale (AC10), journal.
 
 ## Dev Notes
@@ -335,11 +335,45 @@ fois.
   bloc API (`admissible_roundings`, noms des paramètres), AC12 (test par le comportement), doc de `PUBLISHED_RATES`
   (source). **Validation terminée** : tendance 8 → 4 → 2 → 0 MEDIUM, modèles Sonnet, Opus, Haiku (ciblée), Sonnet
   (ciblée) ; les LOW de la P4 ne touchent que la fiche et un doc-comment.
+- 2026-12-03 — **Développement** (bmad-dev-story) : crate `kesh-vat` et ses tests ; gates : `cargo fmt --check`
+  vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (journal `kesh-gate-logs/tva-3-xml/
+  clippy-workspace.log`) ; `cargo test -p kesh-vat` 49 passés, 3 ignorés ; tests ignorés joués avec la copie locale,
+  3 passés ; `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert. Nextest complet du workspace : à la
+  fin de la boucle de revue, au dernier commit de code.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Agent de développement en autonomie (orchestrateur de l'epic), 2026-12-03.
+
 ### Completion Notes List
 
+- **Ordre de travail, déclaré** : un brouillon de `amount`, `date`, `uid`, `model`, `tax`, `xml` a été écrit pendant
+  la validation P1 (le validateur l'a signalé) ; il a été repris contre la fiche remédiée (P1 à P4). Les tests
+  d'intégration (`tests/methods.rs`, `tests/checks.rs`, `tests/xsd.rs`) ont été écrits avant `checks` et
+  `generate` dans leur forme finale ; leurs montants attendus sont calculés à la main dans les doc-comments des
+  fixtures (`tests/common/mod.rs`), non relus depuis le code.
+- **Tests** (`cargo test -p kesh-vat`, au commit de développement) : unitaires 20 ; `tests/checks.rs` 17 ;
+  `tests/methods.rs` 11 ; doctest 1 ; `tests/xsd.rs` 3 ignorés. Total 49 exécutés, 0 échec.
+- **Tests XSD (AC10, AC4)**, joués au gate local avec la copie locale des XSD et de l'exemple (lxml, `xmllint`
+  absent de la station) : `KESH_ECH0217_DIR=<copie locale> cargo test -p kesh-vat --test xsd -- --ignored` → **3
+  passés** : huit XML valides (effective nette type 1, brute type 2, type 3 négatif, TDFN, forfait, nom à échapper,
+  383 agrégée, exemple), sonde négative refusée sur `totalConsideration` (« fractionDigits »), exemple officiel
+  régénéré à l'identique aux trois écarts près. Journal : `kesh-gate-logs/tva-3-xml/xsd-ignored.log`. Sans la
+  variable, les trois tests échouent en la nommant (constaté).
+- **Données réelles (AC9, M6)** : `grep` hors dépôt des chaînes sensibles du prototype (UID, nom, montants de ses
+  entrées et de ses tests) contre `crates/kesh-vat` : **deux** occurrences trouvées au premier passage — deux
+  montants recopiés des tests unitaires du prototype dans `amount.rs` —, remplacées par des montants inventés ;
+  second passage **vide**. Aucun chemin `/home/` dans la crate.
+- **AC1** : `grep -rnE "std::(fs|net|process|env|time)" crates/kesh-vat/src` vide.
+- **Écart au prototype** : `xs:token` réduit les seuls blancs XML (le prototype réduisait aussi les blancs Unicode,
+  comme l'espace insécable) ; test `escaping_and_tokens`.
+
 ### File List
+
+- `Cargo.toml` (membre `crates/kesh-vat`), `Cargo.lock`
+- `crates/kesh-vat/Cargo.toml`
+- `crates/kesh-vat/src/{lib,amount,date,uid,model,tax,checks,xml}.rs`
+- `crates/kesh-vat/tests/{methods,checks,xsd}.rs`, `crates/kesh-vat/tests/common/mod.rs`,
+  `crates/kesh-vat/tests/xsd/validate.py`
