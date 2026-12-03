@@ -35,7 +35,9 @@ sauvegarde complète obligatoire avant la mise à jour. ⚠️ Un changement de 
 | tva1-1 — Codes TVA | `split` (règle de splitting préventif, six modules) : voir tva1-1a et tva1-1b | closes #394 | oui | — |
 | tva1-1a — Codes TVA, côté serveur | tables `vat_codes` et `vat_code_equivalences` (`kind`, `methods` avec toutes leurs valeurs) ; catalogue `kesh-core` ; dépôt ; jeu suisse installé à l'onboarding, à la démonstration ou par route ; taux 2018-2023 en catégories datées ; API ; sauvegarde et export ; libellés du jeu ; `GET /vat-rates` sans taux échus | closes #394 | oui | — |
 | tva1-1b — Codes TVA, écran | écran *Paramètres → Codes TVA*, messages i18n, manuel et test G1, E2E et captures | refs #394 | non | tva1-1a |
-| tva1-2 — Taux contrôlé à la date | `find_for_category_at_date` comme seul accès ; contrôles des factures, articles et avoirs à la date du document ; `find_active_by_rate` retiré | closes #395 | non | tva1-1a |
+| tva1-2 — Taux contrôlé à la date | `split` (recyclage des remédiations aux validations P3 et P4, côté écrans) : voir tva1-2a et tva1-2b ; `find_for_category_at_date` comme seul accès ; contrôles des factures, articles et avoirs à la date du document ; `find_active_by_rate` retiré | closes #395 | non | tva1-1a |
+| tva1-2a — Taux à la date, serveur | accès daté unique, retrait des accès sans date, contrôles des factures, articles et avoirs, code `VAT_RATE_NOT_VALID_AT_DATE`, garde d'inventaire, API externe | closes #395 | non | tva1-1a |
+| tva1-2b — Taux à la date, écrans | chargeur daté unique des taux, formulaires (facture, avoir, article, facture fournisseur, assistant d'achat), i18n, manuel, E2E et captures | refs #395 | non | tva1-2a |
 | tva1-3 — Réglages TVA par année | `vat_registrations` et `vat_years` (toutes les valeurs de `method`, `periodicity`, `consideration`) ; contrôles du § 2.2 (refus et avertissements, audit) ; écran *Paramètres → TVA* | — | oui | tva1-1a |
 | tva1-4 — Ligne d'écriture codée, côté serveur | `accounts.default_vat_code_id` ; `journal_entry_lines.vat_code_id`, `vat_role` (rôles différés compris), `vat_group`, `vat_base_amount` ; index ; rôles de compte `VatPayableDeferred` et `VatRecoverableDeferred` ; proposition par le compte et l'équivalence ; contrôles ; scission déductible et non déductible ; API | refs #396 | oui | tva1-1a, tva1-3 |
 | tva1-5 — Ligne d'écriture codée, côté saisie | formulaire d'écriture : colonne de code, proposition, ligne de TVA générée et liée, écart d'arrondi averti ; code affiché au grand livre et au journal | refs #396 | non | tva1-4 |
@@ -46,9 +48,10 @@ peuvent avancer ensemble (deux stories au plus à la fois). Les autres s'enchaî
 
 ## Dérogation à la borne de six stories
 
-L'epic compte **sept stories** (tva1-1a, tva1-1b, tva1-2 à tva1-6) au lieu de six : tva1-1 touchait six crates ou
-paquets et a été découpée par la règle de splitting préventif (§ *Review Iteration Rule* de `CLAUDE.md`), sans rien
-ajouter au périmètre. **Dérogation à confirmer par le mainteneur** (Question produit Q-1-4).
+L'epic compte **huit stories** (tva1-1a, tva1-1b, tva1-2a, tva1-2b, tva1-3 à tva1-6) au lieu de six : tva1-1
+(six crates) et tva1-2 (recyclage des remédiations côté écrans) ont été découpées par la règle de splitting préventif
+(§ *Review Iteration Rule* de `CLAUDE.md`), sans rien ajouter au périmètre. **Dérogation acceptée** (2026-12-04,
+consigne transmise par le coordinateur : elle découle de la règle de découpage préventif).
 
 ## Story de solde — plafond
 
