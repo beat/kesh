@@ -38,7 +38,7 @@ société comme le fait le verrou de période.
   borne reste permise.
 
 **Le modèle dans le code** : le verrou de période (Story 24-4c, #380) — `companies::lock_books` et
-`companies::unlock_books` (`crates/kesh-db/src/repositories/companies.rs`, vers les lignes 1163 et 1255), routes
+`companies::unlock_books` (`crates/kesh-db/src/repositories/companies.rs`, `pub async fn lock_books` et `pub async fn unlock_books`, vers les lignes 1190 et 1268 au kickoff), routes
 `POST /api/v1/companies/current/books-lock` (rôles Admin et Comptable, `comptable_routes`) et
 `POST /api/v1/companies/current/books-lock/release` (Admin seul, `admin_routes`), dans
 `crates/kesh-api/src/lib.rs`. Cette story en reprend les gardes de valeur, une par une (AC-4, AC-5), en les
@@ -68,11 +68,30 @@ nullable). Elle ajoute :
   (assertion de total codée en dur relevée d'une unité si un site en porte une, avec son motif).
 
 **AC-2 — Sauvegarde et restauration.** Les deux colonnes voyagent dans le `.keshbackup` (export et import
-d'installation) sans code neuf si le mécanisme est générique — **à vérifier au code** (`crates/kesh-db/src/backup.rs`)
-et cité au Change Log. Un `.keshbackup` antérieur, sans les colonnes, s'importe : les bornes y valent `NULL` (aucun
-compte gelé). Un test d'import d'un instantané sans ces colonnes le prouve (ou un test existant qui couvre déjà
-l'absence d'une colonne nullable est cité, ligne lue). L'export CSV global (`crates/kesh-api/src/exports/`) : si la
-table `accounts` y est exportée par liste explicite de colonnes, les deux colonnes s'y ajoutent ; sinon, constat cité.
+d'installation) sans code neuf : l'export lit les colonnes au schéma (`backup::export_table`, liste tirée de
+`information_schema`), et l'import ne refuse qu'une colonne `ColumnConstraint::is_required` (`NOT NULL` sans
+défaut, `backup.rs`, `is_required`) — constat relu au code et cité au Change Log. Un `.keshbackup` antérieur, sans
+les colonnes, s'importe : les bornes y valent `NULL` (aucun compte gelé), **sans** entrée à
+`ABSENCES_ADMISES_EPIC_37` (réservée à l'Epic 37). Un test le prouve, sur le patron de
+`full_import_keeps_mirrors_and_takes_a_0_19_0_backup_without_them` (`kesh-api/tests/admin_full_import_e2e.rs`,
+Story 47-1 : une sauvegarde sans `mirror_account_id` s'importe, colonne facultative). L'export CSV global : la table
+`accounts` y est exportée par liste explicite de colonnes (`serialize_accounts_csv`,
+`crates/kesh-api/src/exports/csv_tables.rs`) et la garde `chaque_colonne_du_schema_est_exportee_ou_ecartee` (même
+fichier) rougit sur toute colonne du schéma de test absente de l'en-tête : les deux colonnes **s'y ajoutent**
+(`AAAA-MM-JJ` ou cellule vide), avec leur test de sérialisation.
+
+**AC-2 bis — Une restauration qui lève un gel se voit.** La restauration d'une sauvegarde (import d'installation,
+`crates/kesh-api/src/routes/admin.rs`) peut retirer ou reculer une borne : c'est une levée, et elle doit laisser une
+trace, comme le recul du verrou de période y écrit `books.restored` (même fichier, bloc « Story 24-4c (#380) : la
+borne a-t-elle RECULÉ ? »). Les bornes des comptes de la société sont lues **avant** le remplacement des tables et
+relues après, dans la même transaction, appariées par **numéro de compte** (les identifiants d'une sauvegarde ne sont
+pas ceux de l'installation) ; pour chaque compte dont une borne a reculé ou disparu (compte absent après compris), une
+entrée `account.freeze_restored` (et non `account.unfrozen`, qui n'a qu'un producteur), entité `account`, identifiant
+du compte restauré (ou `0` s'il n'existe plus), signée comme `books.restored` (`MIN(id)` des administrateurs du jeu
+restauré, `triggered_by_user` au détail), `details` = `{ "number", "before": { "fullThrough", "amountsThrough" },
+"after": { … }, "motif": "restauration de sauvegarde", "triggered_by_user" }`. Libellé d'audit, registre des libellés
+et quatre catalogues comme `account.frozen` (AC-7). Test : une sauvegarde prise avant la pose d'un gel, importée après,
+écrit l'entrée ; une sauvegarde qui porte le même gel n'en écrit aucune. Le manuel d'administration le dit (AC-10).
 
 ### Domaine et dépôt
 
@@ -83,26 +102,46 @@ ne les modifie : `create`, `update` (remplacement complet), `apply_groups`, `arc
 les laissent telles quelles (un compte créé naît sans gel). Test : un `update` d'un compte gelé conserve ses deux
 bornes.
 
-**AC-4 — Pose (`accounts::freeze`).** `freeze(pool, user_id, company_id, account_id, full_through: Option<NaiveDate>,
-amounts_through: Option<NaiveDate>, aujourd_hui: NaiveDate) -> Result<Account, DbError>` pose ou **avance** l'une des
-bornes, ou les deux. Une borne `None` en entrée signifie « ne pas toucher cette borne ». Gardes, dans cet ordre :
+Les deux bornes sont **indépendantes** : aucune relation n'est imposée entre elles (un gel complet postérieur au gel
+des montants rend celui-ci sans effet jusqu'à sa propre borne ; tva8-1b applique le plus strict à la date). Test :
+une pose de `fullThrough` postérieure à `amountsThrough` est acceptée.
+
+**`version` du compte** : la pose et la levée font avancer `version` (`version = version + 1`), comme l'archivage et
+la réactivation (`accounts.rs`, `UPDATE accounts SET active = FALSE, version = version + 1`) : une modification
+ouverte sur une version antérieure reçoit le `409` de verrou optimiste et relit le compte, au lieu de manquer en
+silence un changement du compte (le défaut qu'écrit `docs/api-external.md` pour le parent d'une réactivation, « sans
+hausse de sa `version` »). Les routes de gel ne prennent pas de `version` en entrée (comme `books-lock`) : le verrou
+`FOR UPDATE` les sérialise. Test : la `version` rendue vaut la précédente plus un, et un refus la laisse inchangée.
+
+**AC-4 — Pose (`accounts::freeze`).** `freeze(pool, acteur: Acteur, company_id, account_id, full_through:
+Option<NaiveDate>, amounts_through: Option<NaiveDate>, aujourd_hui: NaiveDate) -> Result<Account, DbError>` pose ou
+**avance** l'une des bornes, ou les deux. Une borne `None` en entrée signifie « ne pas toucher cette borne ».
+L'acteur est l'`Acteur` de la requête (`From<&CurrentUser>`, `crates/kesh-api/src/audit.rs`) : la route est ouverte
+aux clés `read-write`, et une pose par une clé s'écrit à son nom (#431, Story 35-8a1). ⛔ Pas de `user_id: i64` nu ni
+de `NewAuditLogEntry::user` : la garde `crates/kesh-api/tests/audit_acteur_garde.rs` inventorie ces sites (`lock_books`
+y figure `AConvertir`, c'est une dette, non un patron). Gardes, dans cet ordre :
 
 1. aucune des deux bornes fournie → `InvalidInput("accountFreezeNothingToDo")` ;
 2. une borne fournie ≥ `aujourd_hui` → `InvalidInput("accountFreezeBoundNotPast")` — même motif que
    `BOOKS_LOCK_BOUND_NOT_PAST` : une borne posée au jour même refuserait la contre-passation du jour, datée du jour ;
-3. transaction ; `SELECT … FROM accounts WHERE id = ? AND company_id = ? FOR UPDATE` ; absent ou autre société →
-   `NotFound` ;
+3. transaction ; lecture verrouillée du compte (`FIND_BY_ID_FOR_UPDATE_SQL` de `accounts.rs`, réutilisée — DRY) ;
+   absent, ou `company_id` différent → `ROLLBACK`, `NotFound` (même réponse dans les deux cas : l'existence d'un compte
+   d'une autre société ne se révèle pas) ;
 4. pour chaque borne fournie dont la valeur courante est non nulle : nouvelle valeur ≤ courante →
    `IllegalStateTransition` (avancer veut dire avancer ; reculer relève de la levée) ;
-5. `UPDATE` des seules bornes fournies ; audit `account.frozen` (acteur utilisateur), `details` =
-   `{ "before": { "fullThrough", "amountsThrough" }, "after": { … } }` ;
+5. `UPDATE` des seules bornes fournies et de `version` ; audit `account.frozen` par `NewAuditLogEntry::par(acteur,
+   …)`, entité `account`, identifiant du compte, `details` = `{ "before": { "fullThrough", "amountsThrough" },
+   "after": { … } }` ;
 6. `COMMIT` ; rend le compte relu.
+
+Le verrou pris est la seule ligne du compte, en exclusif : aucun autre verrou, donc aucun ordre de verrous à tenir
+avec les écrivains d'écritures, qui liront ces bornes en partage (tva8-1b, AC-3) et se sérialiseront avec la pose.
 
 Le gel se pose sur un compte **archivé** comme sur un actif (aucune garde d'état : un compte archivé porte des lignes
 anciennes). Il se pose sur un compte non imputable sans effet (aucune ligne ne s'y écrit) : l'écran n'offre l'action
 que pour un compte imputable (AC-9) — choix au registre.
 
-**AC-5 — Levée (`accounts::unfreeze`).** `unfreeze(pool, user_id, company_id, account_id, full_through:
+**AC-5 — Levée (`accounts::unfreeze`).** `unfreeze(pool, acteur: Acteur, company_id, account_id, full_through:
 FreezeTarget, amounts_through: FreezeTarget, motif: String, aujourd_hui) -> Result<Account, DbError>` où
 `FreezeTarget` vaut `Keep` (ne pas toucher), `Remove` (retirer la borne) ou `MoveBack(date)` (reculer la borne).
 Gardes, dans cet ordre :
@@ -111,45 +150,72 @@ Gardes, dans cet ordre :
 2. les deux cibles `Keep` → `InvalidInput("accountFreezeNothingToDo")` ;
 3. une cible `MoveBack(d)` avec `d ≥ aujourd_hui` → `InvalidInput("accountFreezeBoundNotPast")` (le trou béant
    qu'avait le déverrouillage des livres, fermé ici d'emblée) ;
-4. transaction, compte `FOR UPDATE`, absent ou autre société → `NotFound` ;
+4. transaction, compte `FOR UPDATE` (même lecture qu'à l'AC-4), absent ou autre société → `NotFound` ;
 5. pour chaque cible non `Keep` : borne courante nulle → `IllegalStateTransition` (rien à lever : `account.unfrozen`
    n'a qu'un producteur et ne ment jamais) ; `MoveBack(d)` avec `d ≥` courante → `IllegalStateTransition` (lever
-   n'avance pas) ;
-6. `UPDATE` ; audit `account.unfrozen`, `details` = `{ "before", "after", "motif" }` ;
+   n'avance pas ; plus strict que `unlock_books`, qui admet la borne égale) ;
+6. `UPDATE` des bornes visées et de `version` ; audit `account.unfrozen` par `NewAuditLogEntry::par(acteur, …)`,
+   entité `account`, `details` = `{ "before": { "fullThrough", "amountsThrough" }, "after": { … }, "motif" }` (même
+   forme qu'à l'AC-4) ;
 7. `COMMIT` ; rend le compte relu.
+
+La levée est fermée aux clés (route d'administration) : l'`Acteur` n'y porte jamais de clé, mais la même signature
+qu'à la pose évite un site `NewAuditLogEntry::user` de plus à inventorier.
 
 **AC-6 — Tests du dépôt** (fichier neuf `crates/kesh-db/tests/account_freezes.rs`, base de test par
 `#[sqlx::test]` sur le schéma de test) : chaque garde des AC-4 et AC-5 a son test, qui vérifie aussi que **rien n'est
-écrit** sur un refus (bornes relues, aucune ligne d'audit) ; la pose de chacune des deux bornes seule et des deux
-ensemble ; l'avance ; le recul et le retrait par la levée ; l'isolation entre sociétés (le compte d'une autre société
-rend `NotFound`, sans écriture) ; l'audit exact (action, `details`).
+écrit** sur un refus (bornes et `version` relues, aucune ligne d'audit) ; la pose de chacune des deux bornes seule et
+des deux ensemble ; l'avance ; le recul et le retrait par la levée ; l'isolation entre sociétés (le compte d'une autre
+société rend `NotFound`, sans écriture) ; l'audit exact (action, entité, `details`, acteur : un `Acteur` porteur d'une
+clé écrit `actor_type = api_key` et `actor_api_key_id`) ; la `version` avancée d'une unité.
 
 ### API
 
 **AC-7 — Routes.**
 
 - `POST /api/v1/accounts/{id}/freeze` — rôles Administrateur et Comptable (`comptable_routes`), clé d'API
-  `read-write` admise (comme `books-lock`) ; corps `{ "fullThrough"?: "AAAA-MM-JJ", "amountsThrough"?:
-  "AAAA-MM-JJ" }` (champs absents = ne pas toucher ; `null` refusé en `400 VALIDATION_ERROR`, pour qu'un client ne
-  croie pas lever par la pose) ; `200` avec le compte.
+  `read-write` admise (comme `books-lock`), clé `read` refusée (`403 API_KEY_READ_ONLY`) ; corps `{ "fullThrough"?:
+  "AAAA-MM-JJ", "amountsThrough"?: "AAAA-MM-JJ" }` (champs absents = ne pas toucher ; `null` refusé en
+  `400 VALIDATION_ERROR`, pour qu'un client ne croie pas lever par la pose) ; `200` avec le compte.
 - `POST /api/v1/accounts/{id}/freeze/release` — Administrateur seul (`admin_routes`, donc fermée aux clés :
   `403 API_KEY_ADMIN_FORBIDDEN`) ; corps `{ "fullThrough"?: "AAAA-MM-JJ" | null, "amountsThrough"?: "AAAA-MM-JJ" |
   null, "motif": string }` — champ absent = `Keep`, `null` = `Remove`, date = `MoveBack` ; `200` avec le compte.
-- « Aujourd'hui » est la date de Zurich de l'horloge de la requête, comme pour `books-lock` (même source, citée au
-  Change Log).
-- Codes : les trois codes `InvalidInput` des AC-4 et AC-5 entrent à la liste blanche de `AppError`
-  (`crates/kesh-api/src/errors.rs`) avec un message par locale (quatre catalogues `kesh-i18n`) ; `NotFound` → `404` ;
-  `IllegalStateTransition` → le code et le statut qu'il a déjà pour le verrou des livres (cité). Les routes entrent
-  aux registres que les tests de structure exigent (`audit_route_registry.rs`, `audit_label_registry.rs` et libellés
-  `audit_labels.rs` pour `account.frozen` et `account.unfrozen`, garde anti-clé des routes d'administration) — liste
-  relevée au code par le développement et citée.
-- `AccountResponse` porte `frozenFullThrough` et `frozenAmountsThrough` (`AAAA-MM-JJ` ou `null`), sur `GET
-  /accounts` et toutes les réponses qui rendent un compte. Champs additifs.
+  `motif` porte `#[serde(default)]` : absent, il vaut la chaîne vide et rend le même `400` que le motif blanc (non le
+  `422` en texte d'un champ requis manquant).
+- **Les dates reçues** : distinguer « absent » de `null` se fait par le désérialiseur existant `present_or_null`
+  (`crates/kesh-api/src/routes/accounts.rs`, réutilisé — DRY) sur des `Option<Option<NaiveDate>>` ; ⚠️ `date_opt`
+  de `dates_recues.rs` ne convient pas, il rend `null` et l'absence identiques (`None`). La plage d'années se contrôle
+  donc dans le handler, avant tout usage, par `dates_recues::borner_opt(…, "fullThrough")` et
+  `borner_opt(…, "amountsThrough")` (`400 VALIDATION_ERROR`, classe B), et les quatre champs entrent à la liste
+  `EXCEPTIONS` de `crates/kesh-api/tests/dates_recues_garde.rs` en `ClasseB`, comme `LockBooksRequest.through` et
+  `UnlockBooksRequest.through` — sans quoi la garde rougit. Un test par champ prouve le refus d'une année hors de
+  1000 à 9999.
+- « Aujourd'hui » est la date de Zurich de l'horloge de la requête, comme pour `books-lock` :
+  `state.horloge.aujourd_hui()` (`routes/companies.rs`, `lock_company_books`), lue une fois par requête.
+- Codes : les trois codes `InvalidInput` des AC-4 et AC-5 (constantes publiques dans `accounts.rs`, comme
+  `BOOKS_LOCK_BOUND_NOT_PAST`) entrent à la liste blanche de `AppError` (`crates/kesh-api/src/errors.rs`, à côté de
+  `"booksLockBoundNotPast"`) avec un message par locale (quatre catalogues `kesh-i18n`) ; `NotFound` → `404` ;
+  `IllegalStateTransition` → `409 ILLEGAL_STATE_TRANSITION`, message générique « Transition d'état interdite »
+  (`errors.rs`, bras `DbError::IllegalStateTransition`, le texte Rust n'étant que journalisé) — le même que pour le
+  verrou des livres ; l'écran prévient ce refus (AC-9) plutôt que de l'expliquer.
+- Les registres que les tests de structure exigent, chacun cité au Change Log : `audit_route_registry.rs` (les deux
+  handlers, `Traced`, `SansEcritureAuJournal`, comme `lock_company_books`) ; `admin_pat_denied_e2e.rs` (la route de
+  levée entre au bloc clos des routes d'administration, à côté de `books-lock/release`, compteur relevé) ;
+  `audit_labels.rs` (`account.frozen`, `account.unfrozen`, `account.freeze_restored` de l'AC-2 bis), sa garde
+  `audit_label_registry.rs`, et les clés `audit-log-action-account-frozen`, `-unfrozen`, `-freeze-restored` des
+  quatre catalogues (sur le patron de `audit-log-action-books-unlocked`) ; `audit_acteur_garde.rs` reste vert sans
+  entrée neuve (AC-4).
+- `AccountResponse` porte `frozenFullThrough` et `frozenAmountsThrough` (`AAAA-MM-JJ`), **absents quand ils sont
+  vides** (`skip_serializing_if = "Option::is_none"`, convention de l'Epic 37 pour les champs neufs des comptes :
+  le JSON d'un compte non gelé ne change pas), sur `GET /accounts` et toutes les réponses qui rendent un compte
+  (`AccountResponse::new`, seul constructeur). Champs additifs. Le serveur MCP (`kesh_plan_comptable`) ne change pas.
 
 **AC-8 — Tests de l'API** (fichier e2e de `kesh-api/tests/`, neuf) : les deux routes, chacun des rôles (Comptable
-pose et ne lève pas : `403` ; Consultation ne pose pas : `403` ; clé `read-write` pose ; clé refusée à la levée), le
-corps `null` refusé à la pose, chaque code de refus traversant la frontière HTTP avec son statut, la réponse portant
-les bornes, l'isolation entre sociétés (`404`).
+pose et ne lève pas : `403` ; Consultation ne pose pas : `403` ; clé `read-write` pose, et l'audit porte la clé ;
+clé `read` refusée à la pose ; clé refusée à la levée), le corps `null` refusé à la pose, le motif absent rendu en
+`400` comme le motif blanc, l'année hors plage refusée, chaque code de refus traversant la frontière HTTP avec son
+statut, la réponse portant les bornes (et ne les portant pas pour un compte non gelé), l'isolation entre sociétés
+(`404`).
 
 ### Écran
 
@@ -159,10 +225,14 @@ les bornes, l'isolation entre sociétés (`404`).
 - la liste montre, pour un compte gelé, une marque « Gelé jusqu'au JJ.MM.AAAA » (gel complet) et/ou « Montants gelés
   jusqu'au JJ.MM.AAAA », dates en forme suisse ;
 - l'action **Geler…** (rôles Administrateur et Comptable, compte imputable) ouvre un dialogue à deux champs de date
-  facultatifs, préremplis vides, qui rappelle les bornes courantes et ce que veut dire chacune (une phrase) ; il
-  n'envoie que les champs saisis ; les refus du serveur s'affichent en clair (message traduit, pas de code brut) ;
+  facultatifs, préremplis vides, qui rappelle les bornes courantes et ce que veut dire chacune (une phrase) ; chaque
+  champ porte un `max` à la veille du jour de Zurich (`dayBefore(todayInZurich())`, comme le verrou de période de
+  *Paramètres*) et un `min` au lendemain de la borne courante s'il y en a une — confort de saisie, le refus qui fait
+  autorité restant celui du serveur ; il n'envoie que les champs saisis ; les refus du serveur s'affichent en clair
+  (message traduit du serveur, pas de code brut) ;
 - l'action **Lever le gel…** (Administrateur seul, compte qui porte au moins une borne) ouvre un dialogue : pour chaque
-  borne posée, « garder », « reculer au… » ou « retirer », et un motif obligatoire ;
+  borne posée, « garder », « reculer au… » (date bornée au plus tard à la veille de la borne courante) ou
+  « retirer », et un motif obligatoire ; après un succès, la liste adopte le compte rendu (sa `version` neuve) ;
 - textes dans les quatre catalogues (`fr-CH`, `de-CH`, `it-CH`, `en-CH`), propriété des clés conforme
   (`npm run lint-i18n-ownership`), `sitesTotal` de `i18n-keys.test.ts` **recompté** depuis la source s'il change ;
 - tests Vitest de la marque, des deux dialogues (champs envoyés, rôle, refus affiché) ;
@@ -176,10 +246,11 @@ les bornes, l'isolation entre sociétés (`404`).
 
 - `docs/manual/fr/user-manual.tex`, section *Plan comptable* : une sous-section « Geler un compte » — les deux
   niveaux, qui pose, qui lève, la borne strictement passée, la différence avec le verrou de période (§ *Arrêter les
-  livres à une date*) ; elle dit que le refus des écritures arrive avec tva8-1b (une phrase, à retirer par tva8-1b —
-  ou, si tva8-1b est fusionnée dans la même release, écrite directement au présent par tva8-1b).
-- `docs/manual/fr/admin-manual.tex` : la levée réservée à l'Administrateur, l'audit `account.frozen` et
-  `account.unfrozen`.
+  livres à une date*) ; elle dit que le refus des écritures arrive avec tva8-1b, en une phrase que tva8-1b retire
+  (son AC-14) — les deux stories partant dans la même release, cette phrase ne sera jamais publiée.
+- `docs/manual/fr/admin-manual.tex` : la levée réservée à l'Administrateur, l'audit `account.frozen`,
+  `account.unfrozen` et `account.freeze_restored` (la restauration qui lève un gel, AC-2 bis, à côté de
+  `books.restored`) ; la pose ouverte aux clés `read-write`, à son nom.
 - `docs/api-external.md` : les deux routes (table des ressources et note), les champs de `AccountResponse`, les codes.
 - Le PDF n'est pas commité. Aucun `CHANGELOG.md` : notes de version ci-dessous.
 
@@ -187,7 +258,8 @@ les bornes, l'isolation entre sociétés (`404`).
 
 - [ ] T0 — Relire les points renvoyés « à l'étape 0 » par le Change Log ; citer les lignes lues.
 - [ ] T1 — Tests rouges : `account_freezes.rs` (AC-6), e2e API (AC-8), Vitest (AC-9).
-- [ ] T2 — Migration, audit des migrations, schéma de test, P6, P7 (AC-1) ; constat de la sauvegarde (AC-2).
+- [ ] T2 — Migration, audit des migrations, schéma de test, P6, P7 (AC-1) ; sauvegarde, CSV et restauration (AC-2,
+  AC-2 bis).
 - [ ] T3 — Entité, colonnes, `freeze`, `unfreeze` (AC-3 à AC-5).
 - [ ] T4 — Routes, liste blanche, i18n des codes, registres (AC-7).
 - [ ] T5 — Écran, i18n, E2E, captures (AC-9).
@@ -208,13 +280,32 @@ les bornes, l'isolation entre sociétés (`404`).
 ## Notes de version
 
 - **Ajouté** — Geler un compte jusqu'à une date, entièrement ou pour ses seuls montants (plan comptable, *Geler…*) ;
-  lever un gel, Administrateur seul, avec motif ; traces `account.frozen` et `account.unfrozen`. Routes
-  `POST /api/v1/accounts/{id}/freeze` et `…/freeze/release` ; champs `frozenFullThrough`, `frozenAmountsThrough`.
+  lever un gel, Administrateur seul, avec motif ; traces `account.frozen` et `account.unfrozen` (une pose par une clé
+  d'API s'écrit au nom de la clé), et `account.freeze_restored` quand une restauration de sauvegarde lève un gel.
+  Routes `POST /api/v1/accounts/{id}/freeze` (clés `read-write` admises) et `…/freeze/release` (fermée aux clés) ;
+  champs `frozenFullThrough`, `frozenAmountsThrough` des comptes, absents pour un compte non gelé ; la pose et la
+  levée font avancer la `version` du compte. Export CSV global : deux colonnes de plus à `accounts.csv`.
 - ⚠️ Migration (DDL seul, non breaking) : sauvegarde complète avant la mise à jour.
 
 ## Change Log
 
 - 2026-12-03 — Fiche écrite (orchestrateur).
+- 2026-12-03 — **Validation P1 (modèle A)** : 0 CRITICAL, 1 HIGH, 3 MEDIUM, 12 LOW, tous remédiés dans la fiche.
+  HIGH : l'audit de la pose était écrit « acteur utilisateur » avec un `user_id` nu, alors que la route admet les clés
+  `read-write` — une pose par une clé aurait été tracée au nom d'une personne (#431) et la garde
+  `audit_acteur_garde.rs` aurait rougi ; `freeze` et `unfreeze` prennent l'`Acteur`, audit par
+  `NewAuditLogEntry::par` (AC-4, AC-5, AC-6, AC-8). MEDIUM : (1) les dates reçues — `null` à distinguer de
+  l'absence par `present_or_null` (et non `date_opt`, qui les confond), plage d'années par `borner_opt`, quatre
+  entrées `ClasseB` à `dates_recues_garde.rs` (AC-7) ; (2) une restauration de sauvegarde qui retire ou recule une
+  borne ne laissait aucune trace — AC-2 bis, `account.freeze_restored`, sur le patron de `books.restored` ; (3) la
+  `version` du compte n'était pas réglée — la pose et la levée la font avancer, testé (AC-3). LOW : export CSV rendu
+  ferme (garde `chaque_colonne_du_schema_est_exportee_ou_ecartee`) et mécanisme du `.keshbackup` cité (AC-2) ; champs
+  de réponse absents quand vides (convention de l'Epic 37) ; registres nommés (`admin_pat_denied_e2e.rs`, clés
+  `audit-log-action-*`) ; motif absent en `400` ; clé `read` refusée à la pose ; `min`/`max` des dates à l'écran et
+  message générique du `409 ILLEGAL_STATE_TRANSITION` cité ; lignes de `lock_books`/`unlock_books` corrigées ;
+  indépendance des deux bornes ; phrase du manuel désambiguïsée ; lecture `FOR UPDATE` réutilisée et `NotFound` sans
+  révéler la société ; entité d'audit précisée. Choix à reporter au registre (version, apparier par numéro à la
+  restauration, champs absents quand vides) : écrits au rapport de passe, non au registre.
 
 ## Dev Agent Record
 

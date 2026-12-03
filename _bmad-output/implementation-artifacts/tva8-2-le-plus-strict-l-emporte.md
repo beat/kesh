@@ -13,7 +13,9 @@ de `epic/tva-8-gels` **après la fusion de tva8-1b**. **Issue** : aucune. **Migr
 
 **Splitting préventif** : `kesh-core` (fonction), `kesh-db` (faits et appels, `modification_blocker`), `kesh-api`
 (projection de la fiche d'écriture), `kesh-i18n`, `frontend` (fiche d'écriture) — cinq modules, le seuil : la story
-n'est pas découpée.
+n'est pas découpée. Le module `kesh-api` comprend la route, le service de lecture partagé avec le serveur MCP et la
+garde lexicale qui le surveille ; la fiche reste à la limite de la règle : si l'ampleur du code l'impose au développement,
+le frontend et le manuel (AC-7, AC-8, AC-10) se détachent en une story sœur, sans changer l'API.
 
 ## Story
 
@@ -52,13 +54,33 @@ période (au moins une ligne ouverte), qui n'est **pas** un gel de l'écriture e
 
 **AC-1 — `edit_permission`** (`kesh_core::accounting::freezes`, sans I/O), la **seule** table de décision des gels :
 
-- `Gel` (cause) : `FiscalYearClosed`, `LaterFiscalYearClosed { fiscal_year_name }`, `VatReturnFiled { … }` (**inerte**
-  jusqu'à TVA-4.1 : jamais construit en production, tests seulement ; doc-comment qui le dit), `AccountFrozenFull {
-  account_id, account_number, through }`, `PeriodLocked { through }`, `AccountFrozenAmounts { … }` ;
-- `Gesture` : `Amounts` (créer, supprimer, changer date, compte ou montant), `VatAttributes`, `OtherAttributes` ;
+- `Gel` (cause), avec ses champs : `FiscalYearClosed { fiscal_year_name }`, `LaterFiscalYearClosed {
+  fiscal_year_name }`, `VatReturnFiled { period_start, period_end }` (**inerte** jusqu'à TVA-4.1 : jamais construit en
+  production, tests seulement ; doc-comment qui le dit), `AccountFrozenFull { account_id, account_number, through }`,
+  `PeriodLocked { through }`, `AccountFrozenAmounts { account_id, account_number, through }`. Un `Gel` ne porte **pas** la
+  date tentée (`attempted`) : elle appartient au geste, que l'écrivain connaît (AC-3) ;
+- `Gesture` : `Amounts` (créer, supprimer, changer date, compte ou montant), `VatAttributes`, `OtherAttributes`.
+  ⚠️ **Ce type remplace `EntryGesture` de tva8-1b** (`Create`, `ChangeAmounts` et `Delete` deviennent `Amounts` ;
+  `ChangeAttributes` devient `OtherAttributes`) : `classify_update` rend un `Gesture` (`Amounts` ou `OtherAttributes` ;
+  `VatAttributes` s'y ajoutera à l'intégration de TVA-1.4, quand la ligne porte des attributs de TVA), et la fonction
+  `refuses(FreezeLevel, EntryGesture)` de tva8-1b est **supprimée** au profit de `verdict_of` — une seule table, ses
+  tests unitaires repris dans ceux de l'AC-9. `level_at`, `entry_freeze` (niveau le plus strict, puis compte de plus
+  petit numéro) et `FrozenBy` de tva8-1b restent : ce sont eux qui produisent les `Gel` de compte, **un par niveau**
+  (`AccountFrozenFull` pour le compte gelé complètement de plus petit numéro, `AccountFrozenAmounts` de même) ;
 - `Verdict` : `Allowed`, `NeedsAcknowledgement(Gel)`, `Refused(Gel)` ;
-- `fn verdict_of(&Gel, Gesture) -> Verdict` : **la table de la conception, ligne à ligne** (testée exhaustivement :
-  six gels × trois gestes) ;
+- `fn verdict_of(&Gel, Gesture) -> Verdict` : **la table de la conception, ligne à ligne**, testée exhaustivement (six
+  gels × trois gestes, dix-huit cases). Les deux gels d'exercice partagent **une seule ligne** — la conception n'en écrit
+  qu'une (« Exercice clos »), et la réaffectation analytique (`period_exposure_in_tx`) traite l'exercice clos et
+  l'exercice postérieur clos de même — :
+
+  | Gel | `Amounts` | `VatAttributes` | `OtherAttributes` |
+  |---|---|---|---|
+  | `FiscalYearClosed`, `LaterFiscalYearClosed` | refusé | refusé | accusé |
+  | `VatReturnFiled` (inerte) | refusé | refusé | permis |
+  | `AccountFrozenFull` | refusé | refusé | refusé |
+  | `PeriodLocked` | refusé | accusé | accusé |
+  | `AccountFrozenAmounts` | refusé | permis | permis |
+
 - `fn edit_permission(gels: &[Gel]) -> EditPermission` : pour chaque geste, le verdict le plus strict (`Refused` >
   `NeedsAcknowledgement` > `Allowed`) et, à verdict égal, la cause de **rang** le plus strict ; plus la liste de tous les
   gels actifs, du plus strict au moins strict.
@@ -67,30 +89,79 @@ période (au moins une ligne ouverte), qui n'est **pas** un gel de l'écriture e
   `AccountFrozenFull` (refuse tout, Administrateur et motif), `PeriodLocked` (attributs avec accusé, Administrateur et
   motif), `AccountFrozenAmounts` (attributs permis). Ce rang est celui des refus des écrivains (AC-3) : il garde la
   précédence existante (exercice clos, exercice postérieur clos, …, verrou de période) et place les gels de compte
-  comme tva8-1b (AC-5 bis).
+  comme tva8-1b (AC-5 bis). *(La conception range le refus du décompte déposé dans `modification_guard`, donc avant le
+  rang de réévaluation ; TVA-4.1 décidera du rang d'écriture de ce refus, le rang ci-dessus ne fixant ici que
+  l'ordre des causes à verdict égal — note d'intégration.)*
 
-**AC-2 — Faits.** Une fonction de dépôt rassemble les gels d'une écriture existante — exercice (statut), exercice
-postérieur clos, borne du verrou de période, bornes des comptes de ses lignes (tva8-1b, AC-3) — en `Vec<Gel>`, en
-**lecture de conseil** pour l'écran (dans la transaction de lecture, sans verrou, comme `modification_blocker`) et
-sous les verrous existants pour les écrivains. Une seule fonction de construction des `Gel` à partir des faits (DRY).
+**AC-1 bis — Ce que veut dire `NeedsAcknowledgement` pour un écrivain.** Un accusé n'existe que dans les gestes qui
+l'offrent (la réaffectation analytique, AC-4). Les écrivains du journal — `create_in_tx_inner`, `update_in_tx`,
+`delete_in_tx` — n'ont **aucun canal d'accusé** : pour eux, **tout verdict autre que `Allowed` est un refus**, de la
+cause que porte le verdict. Conséquence voulue et testée : un `PUT` d'attributs seuls sur une écriture d'un exercice clos
+ou d'une période verrouillée reste refusé (`FISCAL_YEAR_CLOSED`, `PERIOD_LOCKED`), comme aujourd'hui ; seuls les gels de
+compte, dont le verdict d'attributs est `Allowed` (montants) ou `Refused` (complet), changent ce qu'un `PUT` d'attributs
+peut faire.
+
+**AC-2 — Faits.** Deux fonctions, et seulement deux :
+
+- une fonction **pure** `gels_from_facts(&GelFacts, dates: &[NaiveDate]) -> Vec<Gel>` (DRY : le **seul** endroit où des
+  faits deviennent des `Gel`) ; `GelFacts` porte l'exercice (nom, statut), l'exercice postérieur clos s'il y en a un, la
+  borne du verrou de période, les bornes des comptes concernés (tva8-1b, AC-3), et la liste de décomptes déposés
+  (toujours vide jusqu'à TVA-4.1) ;
+- une fonction de **dépôt** qui lit ces faits pour une écriture **existante** (exercice, exercice postérieur clos,
+  `companies.books_locked_through`, bornes des comptes de ses lignes, **scopés par `company_id`**), avec le paramètre
+  `Lecture` déjà employé par `lettering_guard` (`journal_entries.rs`) : `Conseil` (sans verrou, dans la transaction de
+  lecture, comme `modification_blocker`) pour l'écran, `Verrouillante` — les verrous existants et le `LOCK IN SHARE
+  MODE` des comptes de tva8-1b — pour les écrivains.
+
+Les écrivains jugent aussi des états qui **n'existent pas encore** : la création (date et comptes proposés) et l'état
+**après** d'un `PUT` (nouvelle date, nouveaux comptes). Ils lisent alors les faits **là où ils les lisent aujourd'hui**
+(AC-3) et appellent `gels_from_facts` avec les dates à juger — `[date]` à la création et à la suppression, `[ancienne,
+nouvelle]` au `PUT`, la liste des gels étant l'union des deux états ; aucune seconde construction de `Gel` n'existe.
 
 ### Les écrivains
 
-**AC-3 — Une décision, aux rangs existants.** Dans `create_in_tx_inner`, `update_in_tx` et `delete_in_tx`, chaque refus
-de gel (exercice clos, exercice postérieur clos, gel complet, verrou de période, gel des montants) se décide par
-`edit_permission` sur le geste `Amounts` (création, suppression et modification qui change date, compte ou montant)
-ou sur le geste que rend `classify_update` (tva8-1b) pour un `PUT` d'attributs seuls (`OtherAttributes`) — la
-logique propre au gel de compte de tva8-1b dans les dépôts est remplacée par cet appel, sans doublon. Les rangs des
-refus ne changent pas : les deux gels d'exercice gardent leur rang précoce, comme **raccourci** dont un test prouve
-qu'il rend la cause que rendrait `edit_permission` (le rang 1 et 2 de la table) ; les autres gels se jugent à la
-position du verrou de période, par **un** appel. Les tests de précédence existants (et ceux de tva8-1b) restent verts
-sans modification de leurs assertions.
+**AC-3 — Une décision, aux rangs existants.** Dans `create_in_tx_inner`, `update_in_tx` et `delete_in_tx`, **chaque**
+refus de gel — exercice clos, exercice postérieur clos, gel complet, verrou de période, gel des montants — se décide par
+**un appel à `edit_permission`**, sur le geste `Amounts` (création, suppression, modification qui change date, compte ou
+montant) ou sur celui que rend `classify_update` (`OtherAttributes`, pour un `PUT` d'attributs seuls) ; l'écrivain
+convertit la cause du verdict en `DbError` (`FiscalYearClosed`, `LaterFiscalYearClosed`, `AccountFrozen`,
+`PeriodLocked`), en y ajoutant la date tentée qu'il connaît (AC-1), et applique l'AC-1 bis. La logique propre au gel de
+compte que tva8-1b a écrite dans les dépôts est **remplacée** par cet appel, sans doublon. Les rangs des refus ne
+changent pas, et il y a **deux positions d'appel**, un seul appelant de la fonction :
 
-**AC-4 — Les gestes d'attributs existants.** La réaffectation analytique (`project_reassignment`) obtient son verdict
-par `edit_permission` sur `OtherAttributes` : `Refused` → le refus de sa cause (`AccountFrozen` pour le gel complet) ;
-`NeedsAcknowledgement` → son régime d'accusé actuel (`403`/`409`, `refuse_if_exposed`), **inchangé** ; le refus
-propre au gel de compte écrit par tva8-1b (AC-8) est remplacé par cet appel. Le lettrage manuel : son refus par le gel
-complet (tva8-1b, AC-7) s'obtient de même ; sa règle de période (au moins une ligne ouverte) reste la sienne.
+1. **le rang précoce des exercices** (création : étapes 1 et 1-a ; `PUT` : étapes 2 et 2-bis ; suppression : étapes 3 et
+   2-bis, `journal_entries.rs`) — appel de `edit_permission` sur les **seuls gels d'exercice** que les faits déjà lus
+   permettent de construire, avant `modification_guard` et les autres refus intermédiaires (`DATE_OUTSIDE_FISCAL_YEAR`,
+   pièce, réévaluation, version) ;
+2. **la position du verrou de période** (création : étape 1-bis ; `PUT` : étape 7 ; suppression : étape 3-quater) —
+   **un** appel sur **tous** les gels (verrou de période, gel complet, gel des montants, et les gels d'exercice déjà
+   éprouvés), avant la marque de lettrage (étapes 7-bis et 3-quinquies, qui restent le dernier refus, C126).
+
+Un test unitaire prouve que l'appel précoce rend la **même cause** que l'appel complet quand un gel d'exercice est
+présent (il tient au rang `FiscalYearClosed` > `LaterFiscalYearClosed` du verdict `Amounts`). Les tests de précédence
+existants (et ceux de tva8-1b) restent verts sans modification de leurs assertions ; l'inventaire clos de tva8-1b
+(`journal_frozen_inventory.rs`, AC-10) renvoie désormais, pour ses entrées `Gardee(…)`, à `edit_permission` et à la
+fonction de conversion, et son registre est mis à jour dans le même commit.
+
+**AC-4 — Les gestes d'attributs existants.**
+
+- **Réaffectation analytique** (`project_reassignment`) : pour chaque écriture qui changerait (`entries_that_change`),
+  `edit_permission` sur `OtherAttributes`. `Refused` → le refus de sa cause (`AccountFrozen`, seul gel qui refuse les
+  « autres attributs ») ; il se juge **au rang de tva8-1b (AC-8), après le calcul de l'exposition et avant tout
+  `UPDATE`** : l'accusé ne lève pas un gel de compte, et une exposition non accusée garde son `403`/`409` d'abord.
+  `NeedsAcknowledgement` → le régime d'accusé actuel, **inchangé** : l'exposition (nombre d'écritures, noms des exercices,
+  borne), qui alimente le dialogue d'accusé, reste calculée par `period_exposure_in_tx` et appliquée par
+  `refuse_if_exposed` ; `edit_permission` n'y décide **que** du refus par gel de compte, de sorte qu'il n'existe pas deux
+  sources de l'accusé. Un test prouve la concordance : pour toute écriture, `OtherAttributes` est `NeedsAcknowledgement`
+  si et seulement si l'exposition la compte, sur les gels d'exercice et de période. Le refus propre au gel de compte écrit
+  par tva8-1b est remplacé par cet appel.
+- **Lettrage manuel** (`letterings::create_group_inner`, `dissolve_group_inner`, tva8-1b AC-7) : le lettrage manuel
+  **n'obtient de `edit_permission` que son refus par gel complet**. Il construit les `Gel` de **compte seulement** et
+  ne lit **que** `Refused` : il ne consulte ni exercice, ni verrou de période, ni décompte, dont les verdicts d'attributs
+  (`NeedsAcknowledgement`) fermeraient à tort un lettrage que sa règle de période (`any_line_in_open_period`,
+  `LetteringAllLinesInClosedPeriods`) permet aujourd'hui sur une écriture d'exercice clos ou de période verrouillée ; cette
+  règle reste la sienne. Mode système : aucun refus, comme tva8-1b. Un test fixe qu'un lettrage manuel sur une ligne
+  dont l'écriture est en période verrouillée, sans gel de compte, passe encore.
 
 **AC-5 — Le point d'accroche de TVA-2.2 et TVA-4.1** : un doc-comment de `edit_permission` dit que le geste
 « attributs de ligne » (TVA-2.2) l'appellera sur `VatAttributes` et `OtherAttributes`, et que le dépôt d'un décompte
@@ -98,66 +169,141 @@ complet (tva8-1b, AC-7) s'obtient de même ; sa règle de période (au moins une
 
 ### L'écran
 
-**AC-6 — Projection.** La lecture d'une écriture (`GET /api/v1/journal-entries/{id}`, et la réponse des gestes qui la
-rendent) porte, en plus de `modificationBlockedBy` / `modificationBlockedLabel` (inchangés, compatibilité), un champ
-additif `editPermission` : `{ "amounts": { "verdict": "allowed" | "needsAcknowledgement" | "refused", "cause": {
-"code", "label" } | null }, "vatAttributes": {…}, "otherAttributes": {…}, "gels": [ { "code", "label" } ] }`. Codes :
-`FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN_FULL`, `PERIOD_LOCKED`, `ACCOUNT_FROZEN_AMOUNTS`
-(`VAT_RETURN_FILED` réservé) ; étiquettes : nom de l'exercice, borne `AAAA-MM-JJ`, et pour un gel de compte le numéro
-du compte et sa borne. `modification_blocker` se construit sur la même fonction pour ses rangs de gel (un seul
-calcul).
+**AC-6 — Projection.** Seule la lecture d'une écriture, `GET /api/v1/journal-entries/{id}`
+(`JournalEntryDetailResponse`, `crates/kesh-api/src/routes/journal_entries.rs`), porte le champ additif
+`editPermission` — **ni la liste, ni les réponses du `POST` et du `PUT`** (`JournalEntryResponse`), qui ne portent pas
+non plus `modificationBlockedBy` : l'écran relit la fiche après un geste. Forme :
+
+```
+"editPermission": {
+  "amounts":         { "verdict": "allowed" | "needsAcknowledgement" | "refused", "cause": Cause | null },
+  "vatAttributes":   { … },
+  "otherAttributes": { … },
+  "gels": [ Cause, … ]            // tous les gels actifs, du plus strict au moins strict
+}
+Cause = { "code", "label", "details": { … } | null }
+```
+
+Codes de cause : `FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN_FULL`, `PERIOD_LOCKED`,
+`ACCOUNT_FROZEN_AMOUNTS` (`VAT_RETURN_FILED` réservé). ⚠️ Ce sont des **causes** d'écran, non des codes d'erreur :
+l'erreur HTTP reste `409 ACCOUNT_FROZEN` (tva8-1b). `label` est une chaîne **non traduite** (nom de l'exercice ;
+borne `AAAA-MM-JJ` ; numéro du compte pour un gel de compte) et `details` porte les données structurées que la fiche met
+en forme suisse : `{ "accountId", "accountNumber", "through" }` pour un gel de compte, `{ "through" }` pour le verrou de
+période, `{ "fiscalYearName" }` pour un exercice, `null` sinon. **Un seul calcul** : le service de lecture rend, dans la
+même transaction de lecture et au même instantané, le motif de modification et `EditPermission` ; `modification_blocker`
+se construit sur le même `EditPermission` pour ses rangs de gel (ci-dessous), et ne relit pas les faits une seconde fois.
+
+**Le motif d'écran `modificationBlockedBy` / `modifiable` se définit sur la même fonction.** Rangs inchangés (exercice
+clos, exercice postérieur clos, garde d'écriture, réévaluation, verrou de période, lettrage), avec **une** insertion : le
+gel complet, **juste avant** `PERIOD_LOCKED`, sous un code neuf `ACCOUNT_FROZEN_FULL` — **quatorzième valeur** de
+`modificationBlockedBy`, `modifiable` à `false`, étiquette `modificationBlockedLabel` = numéro du compte ; un `PUT` est
+alors refusé quel que soit son corps. Le gel des montants **ne produit aucun motif** : `modifiable` reste `true`, car un
+`PUT` d'attributs y passe (AC-8) ; c'est `editPermission.amounts` qui dit qu'on n'y supprime ni ne déplace rien.
+Conséquences à tenir dans le même commit : la variante `ModificationBlocker::AccountFrozenFull` et son `code()` /
+`label()` (`crates/kesh-db/src/errors.rs`), les doc-comments « treize valeurs » (`errors.rs`, `routes/journal_entries.rs`),
+le type et le test « exactement treize codes » (`journal-entries.types.ts`, `blocker-messages.test.ts`,
+`blocker-messages-keys.test.ts`), et le décompte des codes vus dans `journal_entry_reversal_e2e.rs`.
+
+**Le service de lecture** (`services::ecritures::detail`, partagé par la route et le serveur MCP) : sa structure
+`DetailEcriture` gagne l'`EditPermission` ; le serveur MCP **ne l'expose pas** (sa sortie ne change pas : son
+destructuring nomme le champ avec `_`, comme `blocage_modification`). La garde lexicale
+`get_journal_entry_reads_in_one_transaction` (couples module–lecteur, **un** appel par lecteur, dans la transaction) est
+mise à jour avec le lecteur neuf, qui lit en `Lecture::Conseil` — **aucun `FOR UPDATE` ni `LOCK IN SHARE MODE`** :
+`tests/services_rollout.rs` et `tests/services_motif.rs` exécutent ce service sur une connexion en lecture seule, et
+doivent rester verts sans modification de leurs assertions. La liste de `services/mod.rs` qui énumère les lecteurs du
+détail est mise à jour.
 
 **AC-7 — Fiche d'écriture** (`frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`, messages de
-`frontend/src/lib/features/journal-entries/blocker-messages.ts`) : quand le geste `amounts` est refusé, la fiche dit
-la cause la plus stricte (une phrase traduite, avec le compte et la date en forme suisse pour un gel de compte), puis
-ce qui reste permis (« le libellé et les projets restent modifiables » pour un gel des montants ; « tout est en
-lecture seule » pour un gel complet), et, s'il y a plusieurs gels, les autres en une ligne (« Aussi : … »). Les quatre
-catalogues ; `sitesTotal` recompté ; tests Vitest (une écriture par cause, et une à deux gels) ; un E2E partiel (gel
-complet et gel des montants vus à la fiche) ; **captures** thème clair (gel complet, gel des montants, deux gels) sous
-`kesh-gate-logs/epic-tva/tva-8/captures/`.
+`frontend/src/lib/features/journal-entries/blocker-messages.ts`, catalogues `crates/kesh-i18n/locales/*/messages.ftl`) :
+quand le geste `amounts` est refusé, la fiche dit la cause la plus stricte (une phrase traduite, avec le compte et la
+date en forme suisse pour un gel de compte, mis en forme à partir de `details`), puis ce qui reste permis (« le libellé et
+les projets restent modifiables » pour un gel des montants ; « tout est en lecture seule » pour un gel complet), et, s'il
+y a plusieurs gels, les autres en une ligne (« Aussi : … »). Le motif de `modificationBlockedBy` et la phrase de
+`editPermission` ne se répètent pas (la fiche n'affiche pas deux fois la même cause, comme `showModificationReason`).
+Les quatre catalogues ; `sitesTotal` recompté ; tests Vitest (une écriture par cause, et une à deux gels) ; un E2E
+partiel (gel complet et gel des montants vus à la fiche) ; **captures** thème clair (gel complet, gel des montants, deux
+gels) sous `kesh-gate-logs/epic-tva/tva-8/captures/`.
 
-**AC-8 — Le `PUT` d'attributs seuls depuis la fiche** : sous gel des montants, le bouton *Modifier* reste offert ; le
-formulaire d'édition rend non modifiables la date, les comptes et les montants (désactivés, avec l'explication), et
-laisse le journal, le libellé et les projets. Test Vitest et E2E (modifier le libellé d'une écriture gelée en
-montants : `200`). Sous gel complet, *Modifier* et *Supprimer* ne sont pas offerts.
+**AC-8 — La fiche sous gel.** Les boutons se décident sur `editPermission`, non sur `modifiable` seul :
+
+- *Modifier* : offert si `modifiable` (donc sous gel des montants) ; non offert sous gel complet (`modifiable` faux).
+- *Supprimer* : offert **si et seulement si** `editPermission.amounts.verdict` est `allowed` **et** (`modifiable`, ou
+  la règle de réévaluation de `canDeleteEntry`, `form-helpers.ts`) — sous gel des montants, *Supprimer* n'est **pas**
+  offert (sans ce terme, `modifiable` vrai l'offrirait pour un refus certain, `409 ACCOUNT_FROZEN`). Test Vitest de
+  `canDeleteEntry` : gel des montants, gel complet, réévaluation sous gel.
+- Le **`PUT` d'attributs seuls** : sous gel des montants, le formulaire d'édition rend non modifiables la date, les
+  comptes et les montants (désactivés, avec l'explication), et laisse le journal, le libellé et les projets. Test Vitest
+  et E2E (modifier le libellé d'une écriture gelée en montants : `200`).
 
 ### Tests et documentation
 
-**AC-9 — Tests.** Unitaires : la table (AC-1), le rang, la combinaison de deux et trois gels, le raccourci des gels
-d'exercice (AC-3). Dépôt et API : pour chaque écrivain, une écriture sous deux gels à la fois (verrou de période et gel
-complet ; exercice clos et gel des montants) rend la cause du rang le plus strict ; la projection `editPermission`
-traverse la frontière HTTP (test e2e de l'API).
+**AC-9 — Tests.** Unitaires : la table (AC-1, dix-huit cases), le rang, la combinaison de deux et trois gels, l'appel
+précoce contre l'appel complet (AC-3), la conversion de verdict en refus d'écrivain (AC-1 bis). Dépôt et API : pour
+chaque écrivain, une écriture sous deux gels à la fois (verrou de période et gel complet ; exercice clos et gel des
+montants) rend la cause du rang le plus strict ; un `PUT` d'attributs seuls sous exercice clos, sous verrou de période
+et sous gel complet est refusé, sous gel des montants il passe (`200`) ; réaffectation et lettrage selon l'AC-4 ; la
+projection `editPermission` et le motif `ACCOUNT_FROZEN_FULL` traversent la frontière HTTP (test e2e de l'API), et le
+serveur MCP rend sa sortie inchangée.
 
 **AC-10 — Documentation.** `docs/manual/fr/user-manual.tex` : une sous-section « Pourquoi une écriture est en lecture
 seule » — le tableau des gels (sans le décompte déposé, qui arrive avec TVA-4), le plus strict l'emporte, ce que dit la
-fiche. `docs/api-external.md` : le champ `editPermission`, ses codes. PDF non commité.
+fiche, ce qui reste permis sous gel des montants, et un renvoi à la sous-section « Geler un compte » de tva8-1a.
+`docs/api-external.md` : le champ `editPermission` et ses codes de cause ; le motif `ACCOUNT_FROZEN_FULL` à la liste des
+valeurs de `modificationBlockedBy` (paragraphe du `GET /journal-entries/{id}`, qui dit « borne du verrou, code de
+lettrage… ») et à la table des codes ; le paragraphe sur la suppression (« dans le même cadre qu'elle se modifie »),
+qui doit dire que le gel des montants refuse la suppression sans fermer la modification. PDF non commité.
 
 ## Tasks / Subtasks
 
-- [ ] T0 — Relire les points renvoyés « à l'étape 0 » ; citer les lignes lues.
+- [ ] T0 — Relire, avant d'écrire, et citer les lignes lues : (a) les noms et signatures **réels** du module `freezes`
+  tel que tva8-1b les a livrés (`EntryGesture`, `refuses`, `entry_freeze`, `classify_update`) ; (b) les rangs des trois
+  écrivains (`journal_entries.rs` : `update_in_tx` étapes 2 à 7-bis, `delete_in_tx` étapes 2 à 3-quinquies,
+  `create_in_tx_inner` étapes 1 à 1-bis) ; (c) `modification_blocker` ; (d) `services::ecritures::detail`, sa garde
+  lexicale et les tests de lecture seule ; (e) `period_exposure_in_tx` / `refuse_if_exposed` ; (f) la règle de période du
+  lettrage manuel ; (g) l'état de TVA-1.4 si l'epic TVA-1 est déjà fusionné (colonnes de TVA de la ligne).
 - [ ] T1 — Tests rouges (AC-9, AC-7, AC-8).
-- [ ] T2 — Fonction et rang (AC-1), faits (AC-2).
-- [ ] T3 — Écrivains et gestes d'attributs (AC-3, AC-4, AC-5) ; `modification_blocker` (AC-6).
-- [ ] T4 — Projection API, fiche d'écriture, formulaire (AC-6 à AC-8) ; captures.
+- [ ] T2 — Fonction, rang, retrait de `refuses` (AC-1, AC-1 bis), faits (AC-2).
+- [ ] T3 — Écrivains et gestes d'attributs (AC-3, AC-4, AC-5) ; `modification_blocker`, `ModificationBlocker`,
+  service de lecture et garde lexicale (AC-6).
+- [ ] T4 — Projection API, fiche d'écriture, formulaire, `canDeleteEntry` (AC-6 à AC-8) ; captures.
 - [ ] T5 — Manuel, `api-external.md` (AC-10).
-- [ ] T6 — Gates au dernier commit de code : nextest complète, gate frontend, E2E partiel.
+- [ ] T6 — Gates au dernier commit de code : nextest complète (la story touche `kesh-db`), gate frontend, E2E partiel.
 
 ## Dev Notes
 
 - Ne pas déplacer les rangs documentés des refus (« ne pas réordonner ») : la fonction décide, les écrivains gardent
-  leurs positions.
-- `modificationBlockedBy` garde ses valeurs (compatibilité de l'API) ; `editPermission` est additif.
+  leurs positions ; il n'y a que **deux** positions d'appel (AC-3).
+- `modificationBlockedBy` garde ses valeurs et en gagne **une** (`ACCOUNT_FROZEN_FULL`, AC-6) ; `editPermission` est
+  additif. Un client qui ne connaît pas la valeur neuve lit `modifiable: false` : c'est le comportement voulu.
 - Le décompte déposé n'existe pas : ne pas créer de table ni de lecture ; la variante est inerte.
+- Aucune migration : P1 à P8 sans objet ; aucune table neuve, donc rien pour le `.keshbackup` ni le schéma de test.
+- Le rôle (Consultation, Comptable, Administrateur) et la clé d'API ne changent rien au calcul : `editPermission` décrit
+  l'écriture, non l'acteur ; lectures scopées par société, comme `modification_blocker`.
+- Deux concurrences à ne pas défaire : l'écran **conseille** sans verrou, l'écrivain **tranche** sous verrou (AC-2) ;
+  l'ordre des verrous de tva8-1b (exercice, puis comptes en partagé) ne change pas.
+- Conflit attendu à l'intégration avec TVA-1 (1.4) et TVA-2 (2.2) sur `journal_entries.rs` et sur la fiche d'écriture :
+  `classify_update` devra rendre `VatAttributes` pour un `PUT` qui ne change que le code ou le rôle de TVA d'une ligne.
 
 ## Notes de version
 
 - **Ajouté** — La fiche d'une écriture dit pourquoi elle est en lecture seule (exercice clos, verrou de période, gel
   complet ou des montants d'un compte), ce qui reste permis, et les autres gels. Sous gel des montants, le libellé, le
-  journal et les projets restent modifiables. Champ `editPermission` (additif) sur la lecture d'une écriture.
+  journal et les projets restent modifiables. Champ `editPermission` (additif) sur la lecture d'une écriture ;
+  `modificationBlockedBy` gagne la valeur `ACCOUNT_FROZEN_FULL` (écriture sur un compte gelé complètement).
 
 ## Change Log
 
 - 2026-12-03 — Fiche écrite (orchestrateur).
+- 2026-12-03 — **Validation P1 (modèle B)** : 0 CRITICAL, 2 HIGH, 9 MEDIUM, 5 LOW avant remédiation (rapport de
+  passe : `kesh-gate-logs/epic-tva/tva-8/tva8-2-validate-p1.md`). Remédié dans la fiche : HIGH — accusé et lettrage
+  (AC-1 bis, AC-4 : `NeedsAcknowledgement` est un refus pour les écrivains du journal ; le lettrage manuel ne lit que le
+  refus par gel complet) ; MEDIUM — deux positions d'appel et un seul appelant (AC-3), ligne unique des gels d'exercice
+  et champs des `Gel` (AC-1), faits d'états hypothétiques et date tentée (AC-1, AC-2), `Gesture` remplace `EntryGesture`
+  et `refuses` (AC-1), motif d'écran, quatorzième valeur et bouton *Supprimer* (AC-6, AC-8), cause structurée (AC-6),
+  projection du seul `GET` détail et lignes de `api-external.md` (AC-6, AC-10), service de lecture, serveur MCP et garde
+  lexicale (AC-6), réaffectation : une seule source de l'accusé (AC-4) ; LOW — registre de l'inventaire (AC-3), note de
+  taille (en-tête), rang du décompte déposé (AC-1), T0 détaillée, fichiers de catalogue et tests de décompte des codes
+  (AC-6, AC-7). Aucune entrée de passe passée n'a été réécrite.
 
 ## Dev Agent Record
 

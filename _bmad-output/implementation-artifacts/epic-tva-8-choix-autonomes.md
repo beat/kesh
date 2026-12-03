@@ -31,6 +31,18 @@ imputables. Réversible : oui.
 **C-1a-2 — La borne doit être strictement passée, pour la pose comme pour le recul.** Contexte : la contre-passation
 du jour doit rester permise (conception § 7.1) ; même motif que `BOOKS_LOCK_BOUND_NOT_PAST`. Réversible : oui.
 
+**C-1a-3 — La pose et la levée font avancer la `version` du compte**, comme l'archivage et la réactivation (validation
+P1). Réversible : oui.
+
+**C-1a-4 — Une restauration qui recule une borne s'écrit à l'audit** (`account.freeze_restored`, par compte, apparié
+par numéro), sur le modèle de `books.restored` du verrou de période (validation P1). Réversible : oui.
+
+**C-1a-5 — `frozenFullThrough` et `frozenAmountsThrough` absents de la réponse quand ils sont vides** (convention de
+l'Epic 37 pour les champs additifs nullables du compte ; validation P1). Réversible : oui.
+
+**C-1a-6 — L'audit de la pose et de la levée porte l'acteur réel** (utilisateur ou clé d'API, `Acteur`), la pose
+étant ouverte aux clés `read-write` (validation P1, garde `audit_acteur_garde.rs`).
+
 ## tva8-1b
 
 **C-1b-1 — Le lettrage système n'est pas refusé par le gel.** Contexte : la contre-passation lettre l'écriture
@@ -43,6 +55,29 @@ complètement (lettre de la table § 7.2, « autres attributs refusés »). Rév
 **C-1b-2 — Un `PUT` identique sur une écriture gelée complètement est refusé, non un no-op.** Contexte : « lecture
 seule » ; un `200` laisserait croire qu'une modification a été acceptée. Sous gel des montants, le no-op reste un
 no-op. Réversible : oui.
+
+## tva8-2
+
+**C-2-1 — Une seule ligne pour les deux gels d'exercice** dans la table (exercice clos, exercice postérieur clos :
+même verdict, même levée) ; six causes, trois gestes (validation P1).
+
+**C-2-2 — Pour les écrivains du journal, tout verdict autre que `Allowed` est un refus** : ils n'ont aucun canal
+d'accusé ; l'accusé n'existe que pour les gestes d'attributs qui le portent déjà (réaffectation analytique, 36-16a)
+(validation P1).
+
+**C-2-3 — Le lettrage manuel ne lit que les gels de compte, et seulement `Refused`** : sa règle de période (au moins une
+ligne ouverte) reste la sienne ; appliquer `OtherAttributes` aux gels de période l'aurait durci (validation P1).
+
+**C-2-4 — `modificationBlockedBy` reçoit une quatorzième valeur, `ACCOUNT_FROZEN_FULL`** (avant `PERIOD_LOCKED`) ; le
+gel des montants n'est pas un motif de lecture seule (validation P1).
+
+**C-2-5 — La cause d'un gel est structurée `{ code, label, details }`**, pour que l'écran forme la date en forme suisse
+(validation P1).
+
+**C-2-6 — `editPermission` sur le seul `GET` détail d'une écriture**, absent de la sortie MCP (inchangée) (validation P1).
+
+**C-2-7 — La réaffectation garde son rang et sa source d'accusé** (l'exposition aux périodes closes) ; le gel complet
+s'y ajoute par la fonction (validation P1).
 
 ## Questions produit
 
