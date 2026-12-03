@@ -1439,7 +1439,9 @@ development_status:
   # fichier epic-tva-1-codes.md ; branche epic/tva-1-codes ; solde plafonné à 4 issues.
   epic-tva-1: in-progress  # 2026-12-03 kickoff
   tva1-1-codes-tva: backlog  # closes #394 ; migration
-  tva1-2-taux-a-la-date: drafted  # closes #395 ; 2026-12-03 fiche écrite, validation à venir
+  tva1-2-taux-a-la-date: split  # closes #395 ; 2026-12-03 découpée en 2a (serveur) et 2b (écrans) : recyclage de sévérité aux P3 et P4, côté écrans
+  tva1-2a-taux-a-la-date-serveur: drafted  # refs #395 ; 2026-12-03 fille serveur, validation à venir
+  tva1-2b-taux-a-la-date-ecrans: drafted  # refs #395 ; 2026-12-03 fille écrans, dépend de 2a, publiée avec elle
   tva1-3-reglages-tva-par-annee: backlog  # migration
   tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
   tva1-5-ligne-codee-saisie: backlog  # refs #396

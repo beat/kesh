@@ -1,6 +1,8 @@
 # Story tva1-2 : Taux contrôlé à la date
 
-Status: drafted
+Status: split
+
+> **Fiche découpée le 2026-12-03 (statut `split`)** : recyclage de sévérité aux passes P3 et P4 (MEDIUM nés des remédiations, tous côté écrans), découpe serveur / écrans, décision de l'orchestrateur (registre C-2-14). Filles : `tva1-2a-taux-a-la-date-serveur.md` (accès daté, contrôles serveur, erreur, contrat de l'API) et `tva1-2b-taux-a-la-date-ecrans.md` (formulaires, store, i18n d'écran, E2E, manuel). Cette fiche reste l'historique de la validation P1 à P4 ; le développement suit les filles.
 
 <!-- Fiche écrite le 2026-12-03 par l'agent de fiche (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->

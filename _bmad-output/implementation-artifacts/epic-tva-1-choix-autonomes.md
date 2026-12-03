@@ -72,6 +72,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
   Alternative : clé `vat-purchase-…` (entrée de `KNOWN_VIOLATIONS`). Réversible. (Validation P3.) Précisé en
   validation P4 : `noRates` vaut aussi sur un échec de chargement, avec ou sans date — l'échec est un état propre de
   l'assistant, non une liste vide ; seule une liste datée reçue vide prend la phrase datée.
+- **C-2-14** — Découpage de tva1-2 en **tva1-2a** (serveur : accès daté, contrôles, erreur, contrat de l'API, 3 modules)
+  et **tva1-2b** (écrans : formulaires, store, i18n d'écran, E2E, manuel, 2 modules), après quatre passes de
+  validation de la fiche mère dont les MEDIUM des P3 et P4 sont nés des remédiations précédentes, tous côté écrans
+  (recyclage, règle de splitting préventif du `CLAUDE.md`). 2a et 2b sont publiées ensemble (tva1-1a exclut les taux échus
+  de la liste sans date, les formulaires en dépendent). Alternative : fiche unique à validation longue (la sévérité
+  décroissait, 3 M puis 2 M). Réversible. (2026-12-03.)
 
 ## Questions produit
 
@@ -91,3 +97,5 @@ produit sont écrites à part, et le développement suit la proposition de la co
   avertissement écrit à l'audit au lieu du refus pour un taux valide dans les douze mois précédents.
 - **Q-2-2** (tva1-2) — Brouillons existants à un taux hors date refusés à la validation, sans migration ni
   avertissement préalable. *Proposition suivie* : oui, dit aux notes de version.
+- **Q-2-4** (tva1-2, découpage) — Dérogation à la borne de six stories d'un epic de correction : l'epic TVA-1 compte huit
+  stories avec le découpage de tva1-2 en 2a et 2b. *Proposition suivie* : découpage maintenu ; le mainteneur tranche.
