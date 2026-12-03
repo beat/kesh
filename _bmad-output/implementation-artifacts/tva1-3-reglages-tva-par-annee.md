@@ -75,7 +75,7 @@ Epics 38 et 40 et celle de tva1-1a.
 | `company_id` | `BIGINT NOT NULL` | FK `companies(id)` `ON DELETE RESTRICT` |
 | `registered_from` | `DATE NOT NULL` | premier jour assujetti |
 | `registered_to` | `DATE NULL` | **dernier jour assujetti, inclus** (radiation) ; `NULL` = en cours ; `CHECK (registered_to IS NULL OR registered_to >= registered_from)` |
-| `vat_number` | `VARCHAR(12) NOT NULL` | forme normalisée `CHE` + 9 chiffres, `CHECK (vat_number REGEXP '^CHE[0-9]{9}$')` (patron de `companies.ide_number`, `20260404000001_initial_schema.sql:8,21`) ; le suffixe `TVA` / `MWST` / `IVA` est d'affichage (C-3-2) |
+| `vat_number` | `VARCHAR(12) NOT NULL` | forme normalisée `CHE` + 9 chiffres, `CHECK (vat_number REGEXP '^CHE[0-9]{9}$')` (patron de `companies.ide_number`, `20260404000001_initial_schema.sql:8,21`) ; le suffixe `TVA` / `MWST` / `IVA` / `VAT` est d'affichage (C-3-2) |
 | `version` | `INT NOT NULL DEFAULT 0` | verrou optimiste |
 | `created_at`, `updated_at` | `DATETIME(3)` | patron `vat_rates` |
 
@@ -124,7 +124,7 @@ renvoi à `droit-tva.md` § 11 :
 |---|---|---|---|
 | `PERIODICITES_EFFECTIVE` | mensuel, trimestriel, annuel | art. 35 al. 1 et 1bis LTVA ; TVA-0003 | oui |
 | `PERIODICITES_TDFN` | semestriel, annuel | art. 35 al. 1 LTVA ; TVA-0003 | oui |
-| `PERIODICITES_TAUX_FORFAITAIRE` | les quatre | — | **non** (`droit-tva.md` n'en dit rien ; Q-3-1) |
+| `PERIODICITES_TAUX_FORFAITAIRE` | les quatre | art. 35a LTVA pour l'annuel (`droit-tva.md` § 3.2 : « admis dans les trois méthodes », acomptes « au taux forfaitaire ») | **non** pour le mensuel, le trimestriel et le semestriel (non relus ; Q-3-1) ; l'annuel est confirmé |
 | `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` | 3 | art. 37 al. 4 LTVA (« trois ans ») ; Info TVA 12 ch. 2.2.1 (« trois périodes complètes ») | **non** (§ 11.2) |
 | `PERIODES_MIN_TDFN_AVANT_EFFECTIVE` | 1 | art. 37 al. 4 LTVA ; art. 81 al. 1 OTVA | oui |
 | `PERIODES_MIN_TAUX_FORFAITAIRE` | 1 | art. 98 al. 2 et 4 OTVA | oui |
@@ -151,8 +151,10 @@ pas le prédicat. Tests : trois années effectives complètes ; deux complètes 
 inscription au 1er juillet de la première année (année partielle, non complète) ; trou d'un jour entre deux
 inscriptions (année non complète).
 
-**AC-6 — Refus (l'impossible).** Fonction pure `controler_annee(proposee, contexte) -> Result<Vec<Avertissement>,
-Refus>` où `contexte` porte les autres années de la société, ses inscriptions, `est_association: bool` (lu de
+**AC-6 — Refus (l'impossible).** Fonction pure `controler_annee(operation, contexte) -> Result<Vec<Avertissement>,
+Refus>` où `operation` vaut `Creation { proposee }`, `Modification { avant, proposee }` ou `Suppression { avant }`
+(l'état d'avant est nécessaire à `MID_YEAR_CHANGE` et au refus `VAT_YEAR_FILED`, qui épargne les conventions), et `contexte`
+porte les autres années de la société, ses inscriptions, `est_association: bool` (lu de
 `companies.org_type`, `crates/kesh-db/src/entities/company.rs:14-21`), la date du jour (horloge de Zurich) et
 `annee_deposee: bool` (AC-8). Elle **refuse** :
 
@@ -161,11 +163,17 @@ Refus>` où `contexte` porte les autres années de la société, ses inscription
 | périodicité hors de la liste admise pour la méthode (AC-4) | `VAT_PERIODICITY_INCOMPATIBLE` | art. 35 al. 1 LTVA ; TVA-0003 (le XML la refuserait) |
 | méthode `flat_rate` pour une société qui n'est pas `Association` | `VAT_FLAT_RATE_NOT_ALLOWED` | art. 37 al. 5 LTVA ; art. 97 OTVA ; conception § 1.4 |
 | `received_authorized_on` ou `afc_reference` renseigné en mode `agreed` | `VALIDATION_ERROR` (nomme le champ) | art. 39 al. 2 LTVA (l'autorisation ne vaut que pour le reçu) ; refus d'intégrité des données ajouté à la conception § 2.2 (choix C-3-10) |
-| création, modification ou suppression d'une année dont une période est déposée | `VAT_YEAR_FILED` | eCH-0217 TVA-0002 ; conception § 2.2 et § 6 |
+| création ou suppression d'une année dont une période est déposée, ou modification de sa méthode, de sa périodicité, de son mode, de `received_authorized_on` ou d'`afc_reference` | `VAT_YEAR_FILED` | eCH-0217 TVA-0002 ; conception § 2.2 et § 6 |
+
+Les deux **conventions** `prices_include_vat` et `round_payable_to_5ct` restent modifiables sur une année déposée :
+la première n'est pas légale et ne donne que le défaut des documents (`droit-tva.md` § 1.2), la seconde est
+« modifiable au dépôt » (conception § 2.1) — une modification qui ne touche qu'elles n'est pas refusée (C-3-13).
 
 Tests unitaires : chaque couple (méthode, périodicité) des douze, admis ou refusé selon la table de l'AC-4 ;
-`flat_rate` admis pour une association, refusé pour `Independant` et `Pme` ; champs d'autorisation en `agreed` ;
-`annee_deposee = true` refuse toute opération. ⚠️ **Limite écrite** : les collectivités publiques et les fondations,
+`flat_rate` admis pour une association, refusé pour `Independant` et `Pme` ; `received` combiné à `net_tax_rate`
+admis (art. 82 OTVA ; conception § 2.2) ; champs d'autorisation en `agreed` ; `annee_deposee = true` refuse la
+création, la suppression et la modification de chacun des cinq champs gouvernés, et admet celle des seules
+conventions. ⚠️ **Limite écrite** : les collectivités publiques et les fondations,
 qui ont aussi droit au taux forfaitaire, ne sont pas modélisées par `org_type` (conception § 1.4) ; elles ne peuvent
 pas le choisir tant qu'une issue (à ouvrir à la fin de la story, « on trace toujours ») ne les modélise pas.
 
@@ -186,16 +194,16 @@ Avertissements, **tous** couverts par un test unitaire (cas émis et cas non ém
 | `NET_TAX_RATE_THRESHOLDS` | méthode TDFN | `to_verify` (seuils `SEUIL_TDFN_*` sur l'année précédente, non calculables avant TVA-3) | art. 37 al. 1 LTVA ; art. 79 al. 2 OTVA |
 | `EFFECTIVE_TOO_EARLY` | année `N` en effective, `N-1` en TDFN, moins de `PERIODES_MIN_TDFN_AVANT_EFFECTIVE` période complète en TDFN | `exception` / `to_verify` (même règle d'arrêt) | art. 37 al. 4 LTVA ; art. 81 al. 1 OTVA |
 | `FLAT_RATE_TOO_SHORT` | `N-1` en taux forfaitaire, `N` dans une autre méthode, moins de `PERIODES_MIN_TAUX_FORFAITAIRE` période complète en taux forfaitaire | `exception` / `to_verify` | art. 98 al. 2 et 4 OTVA |
-| `FLAT_RATE_PERIODICITY_UNCONFIRMED` | méthode taux forfaitaire | `to_verify` (périodicité non confirmée, Q-3-1) | — |
+| `FLAT_RATE_PERIODICITY_UNCONFIRMED` | méthode taux forfaitaire, périodicité autre qu'annuelle | `to_verify` (périodicité non confirmée, Q-3-1) | — (l'annuel est confirmé, art. 35a LTVA) |
 | `NEW_REGISTRANT_NET_TAX_RATE` | année `N` en TDFN et `N` est l'année de `registered_from` de la **première** inscription de la société | `to_verify` (choix dans les 60 jours de la notification du numéro, que Kesh ne connaît pas) | art. 78 al. 1 et 3 OTVA |
 | `ANNOUNCEMENT_DEADLINE_PASSED` | la méthode ou le passage au / depuis l'annuel change par rapport à `N-1` (réglée), et le jour de l'enregistrement est postérieur au 1er janvier `N` + `DELAI_ANNONCE_JOURS` | `to_verify` (Kesh ignore la date réelle de l'annonce à l'AFC : le jour de saisie n'est pas celui de l'annonce ; C-3-4 reste la règle des natures) | art. 79 al. 1, 81 al. 1, 98 OTVA ; art. 76a-76c OTVA |
 | `YEARLY_TOO_SHORT` | `N-1` en annuel, `N` non annuel, moins de `PERIODES_MIN_ANNUEL` période complète en annuel | `exception` / `to_verify` | art. 35a LTVA |
-| `YEARLY_RETURN_TOO_EARLY` | `N` en annuel, et l'une des années `N-PERIODES_AVANT_RETOUR_ANNUEL` à `N-1` est connue en annuel suivie d'une année non annuelle | `exception` | art. 35a LTVA |
+| `YEARLY_RETURN_TOO_EARLY` | `N` en annuel, et l'une des années `N-PERIODES_AVANT_RETOUR_ANNUEL` à `N-1` est connue en annuel suivie d'une année non annuelle ou inconnue | `exception` si l'année qui suit l'annuel est connue non annuelle ; `to_verify` si elle est inconnue | art. 35a LTVA |
 | `YEARLY_CONDITIONS` | périodicité annuelle | `to_verify` (chiffre d'affaires sous `SEUIL_DECOMPTE_ANNUEL`, trois périodes déposées et payées à temps : TVA-4) | art. 35a LTVA ; art. 76a-76c OTVA |
 | `MONTHLY_CONDITIONS` | périodicité mensuelle | `to_verify` (excédent régulier d'impôt préalable) | art. 35 al. 1bis LTVA |
 | `CONSIDERATION_TOO_SHORT` | le mode change par rapport à `N-1` après moins de `PERIODES_MIN_MODE` période complète dans l'ancien mode | `exception` / `to_verify` | art. 39 al. 3 LTVA |
 | `RECEIVED_NOT_AUTHORIZED` | mode `received` sans `received_authorized_on` | `exception` | art. 39 al. 2 LTVA |
-| `MID_YEAR_CHANGE` | **modification** d'une année `N` existante dont la méthode, la périodicité ou le mode change, alors que le jour de l'enregistrement est au 1er janvier `N` ou après | `exception` (un changement ne prend effet qu'au 1er janvier ; seule une décision de l'AFC le justifie en cours d'année) | art. 37 al. 4 LTVA ; art. 80, 81 al. 2 OTVA ; TVA-0002 |
+| `MID_YEAR_CHANGE` | **modification** d'une année `N` existante dont la méthode, la périodicité ou le mode change, ou **suppression** d'une année `N`, alors que le jour de l'enregistrement est au 1er janvier `N` ou après | `exception` (un changement ne prend effet qu'au 1er janvier ; seule une décision de l'AFC le justifie en cours d'année) | art. 37 al. 4 LTVA ; art. 80, 81 al. 2 OTVA ; TVA-0002 |
 | `TRANSITION_ENTRIES_NOT_PROPOSED` | la méthode ou le mode change par rapport à `N-1` | `information` (les écritures de transition du § 2.3 de la conception ne sont pas encore proposées par Kesh) | art. 79 al. 3-4, 81 al. 4-5, 106-107 OTVA |
 | `YEAR_NOT_REGISTERED` | aucune inscription ne couvre un seul jour de `N` | `information` (l'année reste non assujettie, AC-9) | conception § 2.1 |
 | `YEAR_PARTIALLY_REGISTERED` | une inscription couvre une partie seulement de `N` | `information` (les jours hors inscription sont non assujettis) | art. 14 LTVA |
@@ -210,13 +218,30 @@ art. 10 al. 2 let. a, 11, 14 LTVA), et refuse le chevauchement (`VAT_REGISTRATIO
 contiennent un jour de la différence symétrique entre l'ancienne et la nouvelle plage, chacune soumise à
 `year_has_filed_period`. Tests unitaires de chaque cas.
 
-**Année suivante.** Toute mutation d'une année `N` (création, modification, suppression) évalue aussi l'année `N+1` si
-elle est réglée, par la même table d'avertissements vue depuis `N+1` (contre l'état de `N` **après** la mutation) ;
-ces avertissements portent `params.year = N+1`, sont rendus avec les autres, comptent pour l'exigence de motif
-(AC-11), et ne produisent **jamais** de refus (un réglage voisin déjà enregistré n'est pas remis en cause). Tests : la
-modification de `N` qui rend `N+1` incohérente (ex. `N` passe d'effective à TDFN avec `N+1` en effective, trois
-périodes non complètes) émet l'avertissement de `N+1` ; la suppression de `N` l'émet aussi (`N+1` sans année
-précédente : décompte sur année inconnue, `to_verify`).
+**Année précédente inconnue.** Les avertissements **de changement** (`NET_TAX_RATE_TOO_EARLY`, `EFFECTIVE_TOO_EARLY`,
+`FLAT_RATE_TOO_SHORT`, `YEARLY_TOO_SHORT`, `CONSIDERATION_TOO_SHORT`, `ANNOUNCEMENT_DEADLINE_PASSED`,
+`TRANSITION_ENTRIES_NOT_PROPOSED`) comparent `N` à `N-1` **réglée** : si `N-1` n'est pas réglée, aucun changement
+n'est connu et ils ne sont pas émis ; une année inconnue rencontrée **plus haut** dans un décompte de périodes
+(`N-2`, `N-3`…) rend `to_verify` (AC-5). Tests : `N` en TDFN sans `N-1` réglée n'émet pas `NET_TAX_RATE_TOO_EARLY`.
+
+**Années suivantes.** Toute mutation d'une année `N` (création, modification, suppression) réévalue aussi les années
+**réglées** `N+1` à `N+3` — la plus longue remontée des règles (`PERIODES_MIN_EFFECTIVE_AVANT_TDFN`,
+`PERIODES_AVANT_RETOUR_ANNUEL`) —, contre l'état **après** la mutation, par les seuls avertissements de changement
+ci-dessus et `YEARLY_RETURN_TOO_EARLY` (les autres ne dépendent pas de `N` et seraient du bruit). Ces avertissements
+portent `params.year` (l'année évaluée), sont rendus avec les autres, comptent pour l'exigence de motif (AC-11), et ne
+produisent **jamais** de refus (un réglage voisin déjà enregistré n'est pas remis en cause). Tests, toutes les années
+entièrement couvertes par une inscription : `N-3` en TDFN, `N-2`, `N-1`, `N` en effective et `N+1` en TDFN (aucun
+avertissement pour `N+1`) ; la modification de `N-2` en TDFN fait émettre
+`NET_TAX_RATE_TOO_EARLY` pour `N+1` (deux périodes effectives complètes, puis une année connue en TDFN : `exception`) ;
+la suppression de `N-2` le fait émettre aussi (deux périodes, puis une année inconnue : `to_verify`) ; la suppression
+de `N` n'émet rien pour `N+1` (année précédente inconnue, règle ci-dessus).
+
+**Couverture modifiée par une inscription.** Toute création, modification ou suppression d'une inscription réévalue de
+même les années réglées qui contiennent un jour de la différence symétrique des plages (AC-6, refus `VAT_YEAR_FILED`)
+et, pour chacune, les années réglées des trois suivantes : une année devenue partielle cesse d'être une période
+complète (AC-5) et peut rendre un réglage ultérieur prématuré. Mêmes règles (jamais de refus, `params.year`, motif
+compté). Test : raccourcir une inscription pour rendre partielle la dernière des trois années effectives qui précèdent
+une année en TDFN émet `NET_TAX_RATE_TOO_EARLY` pour celle-ci.
 
 **AC-8 — Point d'accroche des dépôts (TVA-4).** Les dépôts n'existent qu'en TVA-4.1 (`vat_returns`). Le refus
 `VAT_YEAR_FILED` est donc **décidé** par la fonction pure (AC-6, AC-7), testée avec `annee_deposee = true`, et
@@ -245,7 +270,7 @@ inscription ; année réglée sans inscription ; deux inscriptions successives a
 
 | Route | Rôle | Effet |
 |---|---|---|
-| `GET /vat-settings` | tout rôle authentifié, clés d'API comprises | `{ registrations, years }`, triées par date et par année |
+| `GET /vat-settings` | tout rôle authentifié, clés d'API comprises | `{ registrations, years, rules }`, triées par date et par année ; `rules` = `{ periodicitiesByMethod, flatRateAllowed }`, tiré des constantes de l'AC-4 et d'`org_type` (C-3-15) |
 | `GET /vat-settings/status?date=AAAA-MM-JJ` | idem | le statut de l'AC-9 ; sans `date`, le jour de Zurich |
 | `POST /vat-settings/registrations` | Administrateur | crée une inscription ; `201` |
 | `PUT /vat-settings/registrations/{id}` | Administrateur | remplace `registeredFrom`, `registeredTo`, `vatNumber`, avec `version` |
@@ -257,8 +282,10 @@ Représentation JSON en camelCase : inscription `{ id, registeredFrom, registere
 `CHE109322551`), `vatNumberFormatted` (`CHE-109.322.551`, `CheNumber::formatted`), `version }` ; année `{ year,
 method, periodicity, consideration, receivedAuthorizedOn, afcReference, pricesIncludeVat, roundPayableTo5ct,
 version, registration` (`full`, `partial` ou `none`) `}` ; jamais `companyId`. Toute réponse de mutation porte en
-plus `warnings: [{ code, nature, params }]`. Le suffixe `TVA` / `MWST` / `IVA` est ajouté à l'affichage, dans la
-langue de l'interface (C-3-2). Les mutations sont montées dans `admin_routes` (`crates/kesh-api/src/lib.rs:325-618`,
+plus `warnings: [{ code, nature, params }]`. Le corps de **toute** mutation (`POST`, `PUT`, `DELETE`) accepte
+`reason?` (AC-11). Le suffixe `TVA` / `MWST` / `IVA` / `VAT` est ajouté à l'affichage, dans la langue de l'interface
+(C-3-2) ; `CheNumber` apprend à retirer `VAT` comme les trois autres (`che_number.rs:70`, un test), pour qu'un numéro
+copié de l'écran anglais se ressaisisse (C-3-16). Les mutations sont montées dans `admin_routes` (`crates/kesh-api/src/lib.rs:325-618`,
 bloc borné compté par `admin_pat_denied_e2e`), donc fermées aux clés d'API (`403 API_KEY_ADMIN_FORBIDDEN`) ; les deux
 `GET` avec les lectures (à côté de `lib.rs:1314`). Toute mutation exige l'onboarding terminé (le garde
 `assert_onboarding_complete`, `routes/vat.rs:199`, **réutilisé** — tva1-1a l'expose pour `routes/vat_codes.rs` ;
@@ -306,7 +333,10 @@ refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux soci
   de `vat_rates`, `:125`, et des tables de tva1-1a), enfants de `companies` ; `backup_inventory_matches_schema` reste
   vert. Les deux tables entrent dans `ABSENCES_ADMISES_EPIC_37` (`backup.rs:170`) avec la version
   `20261203000003` (patron C-1-7 de tva1-1a) : une sauvegarde antérieure se réimporte, tables vides — la société est
-  alors non assujettie jusqu'à ce que l'Administrateur la règle. Tests : aller-retour export → import d'une société
+  alors non assujettie jusqu'à ce que l'Administrateur la règle. Cette inscription est aussi ce qui garde ouverte
+  la fenêtre d'import : `post_restore::creates_application_table` (`crates/kesh-db/src/post_restore.rs:992-1012`)
+  ignore les tables admises absentes ; sans elle, la migration fermerait la fenêtre et
+  `registry_entries_are_within_import_window` rougirait. Tests : aller-retour export → import d'une société
   portant deux inscriptions et deux années, identiques ; import d'une sauvegarde sans les deux tables, accepté,
   tables vides.
 - Export CSV global (données de la tenue des livres, C-3-7) : les deux tables entrent dans **tous** les sites de
@@ -329,12 +359,25 @@ refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux soci
   `kesh-db/tests/migrations_upgrade_path.rs` (une trentaine de sites). ⚠️ Ce dernier porte un **total codé en dur** —
   `assert_eq!(total, 99, …)` (`:142`, 99 migrations à la base) : il **rougit** dès la première migration ajoutée ; chaque
   story de l'epic le relève d'un cran et ajoute sa ligne de généalogie (commentaire `+ <migration> = N`), le total se
-  **recomptant** à la fusion (`ls crates/kesh-db/migrations/*.sql | wc -l`). Les autres sites sont à classer « résolu
-  par version » ou « couplage assumé avec garde-fou », jamais supposés tels.
+  **recomptant** à la fusion (`ls crates/kesh-db/migrations/*.sql | wc -l`). ⚠️ **Et le soustracteur de la fenêtre
+  d'upgrade bouge du même pas** : `let n_before_upgrade_window = total - 65;` (`:245`, avec le commentaire
+  `:146-238` qui porte une ligne de généalogie par story, le doc-comment `:68-69` et le message
+  d'`apply_migrations_up_to` `:49`) garde la frontière à
+  la 35ᵉ migration (99 − 65 = 34) ; il passe à `total - 66` avec tva1-1a et à `total - 67` avec tva1-3 (101 − 67 =
+  34). Relever `total` seul ferait glisser la fenêtre et rougir le test sur `COUNT(accounts)`, un échec sans rapport
+  apparent avec sa cause (le commentaire `:240-244` le raconte). Les autres sites sont à classer « résolu par
+  version » ou « couplage assumé avec garde-fou », jamais supposés tels.
+- **Listes et totaux codés en dur hors P6**, à mettre à jour d'abord (rouges constatés) et à **recompter** à la
+  fusion : `kesh-api/src/pre_upgrade_backup/tests.rs:53` (`TABLES_EN_ATTENTE` : les tables créées après
+  `PREMIERE_EN_ATTENTE`, absentes de la base partielle — les deux tables y entrent, comme celles de tva1-1a) ;
+  `kesh-api/tests/audit_route_registry.rs` — `LIB_ROUTES.len()` (`:1212`, 167 à la base), `traced` (`:1269`, 159),
+  `sans_ecriture` (`:1739`, 135) et `tout.len()` (`:1787`, 171), chacun **+ 5** pour cette story avec sa ligne de
+  généalogie.
 - P7 : la migration n'écrit aucune donnée ; `every_data_backfill_migration_is_triaged` reste vert **sans** entrée au
   registre ni à `EXEMPT_MIGRATIONS`.
 - P8 : la migration ne change plus après son premier passage dans une base persistante d'un autre agent.
-- Schéma de test `crates/kesh-db/test-schema/0001_schema_squash.sql` resynchronisé, `test_schema_guard.rs` vert ;
+- Schéma de test `crates/kesh-db/test-schema/0001_schema_squash.sql` resynchronisé (par `scripts/regen-test-schema.sh`,
+  l'outil que nomme le message de la garde), `test_schema_guard.rs` vert ;
   `crates/kesh-db/tests/migrations_fresh_install.rs` liste les deux tables.
 - `crates/kesh-api/tests/audit_route_registry.rs` (à côté de `:504-506`) et `crates/kesh-api/tests/admin_pat_denied_e2e.rs`
   inscrivent les **cinq** constructeurs mutants (`Traced`, `SansEcritureAuJournal`) ; le compte du bloc borné
@@ -352,7 +395,8 @@ libellés, validation). La page *Paramètres* porte une carte « TVA » avec *G�
   supprimer dans un dialogue ;
 - section **Années** : une ligne par année réglée (méthode, périodicité, mode, autorisation, prix TTC, arrondi,
   couverture `full` / `partial` / `none`), *Régler une année* ; le dialogue propose les **seules** périodicités
-  admises pour la méthode choisie (AC-4), n'offre le taux forfaitaire qu'à une société `Association` (avec la phrase
+  admises pour la méthode choisie (lues dans `rules` de `GET /vat-settings`, jamais recopiées des constantes de
+  l'AC-4 : DRY), n'offre le taux forfaitaire qu'à une société `Association` (avec la phrase
   qui dit pourquoi sinon), et ne montre les champs d'autorisation qu'en mode reçu ;
 - à l'enregistrement : appel `dryRun` ; s'il rend des avertissements, ils s'affichent groupés par nature (« Exception
   — un motif est exigé », « À vérifier », « À savoir »), avec un champ *Motif* obligatoire si une `exception` est
@@ -370,7 +414,8 @@ de l'AC-7, paramétré), codes de refus, messages de l'écran, suffixe du numér
   avertit, le motif et l'audit, « non assujettie » par défaut), renvoi depuis la ligne `\textbf{Taux TVA}` (`:1704`)
   et depuis `\subsection{Décompte TVA}` (`:5066`) ; les points de droit à confirmer y sont dits comme tels ;
 - `docs/api-external.md` : ligne *Réglages TVA* au tableau du § 7 (`:241`), note des mutations réservées (patron de la
-  note ¹, `:1587`), `dryRun`, avertissements et codes d'erreur neufs au § 10 ;
+  note ¹, `:1587`), les réglages TVA ajoutés à la liste des opérations d'administration fermées aux clés du § 4
+  (« création et modification des taux de TVA… », `:82`), `dryRun`, avertissements et codes d'erreur neufs au § 10 ;
 - **aucun PDF** commité (régénérés à la release).
 
 **AC-18 — Non-régression.** Une société sans inscription ni année se comporte exactement comme avant (aucune route
@@ -378,18 +423,22 @@ existante ne lit encore ces tables) ; l'onboarding n'écrit rien dans les deux t
 l'assujettissement se déclare, C-3-8) ; les tests d'onboarding et de comptage de tables restent verts.
 
 **AC-19 — E2E et recette visuelle.**
-- E2E Playwright neuve `frontend/tests/e2e/vat-settings.spec.ts` : déclarer une inscription ; régler 2026 en
-  effective, trimestriel, convenu (statut du jour « assujettie ») ; changer la méthode de 2026 en cours d'année →
-  avertissement `MID_YEAR_CHANGE`, motif exigé, enregistré ; la liste des périodicités suit la méthode ; refus
-  `VAT_FLAT_RATE_NOT_ALLOWED` affiché (société du seed CI, non association) ; supprimer l'année ; un Comptable est
-  redirigé.
+- E2E Playwright neuve `frontend/tests/e2e/vat-settings.spec.ts`, sur l'**année courante** (calculée dans la spec
+  depuis le jour de Zurich, jamais écrite en dur : le serveur E2E tourne sur l'horloge réelle, et une année figée
+  rendrait le statut du jour « non assujettie » dès l'année suivante) : déclarer une inscription couvrant l'année
+  courante ; régler cette année en effective, trimestriel, convenu (statut du jour « assujettie ») ; en changer la
+  méthode → avertissement `MID_YEAR_CHANGE`, motif exigé, enregistré ; la liste des périodicités suit la méthode ;
+  le taux forfaitaire n'est pas offert, avec sa phrase d'explication (société du seed CI, non association) — le refus
+  `400 VAT_FLAT_RATE_NOT_ALLOWED` lui-même se vérifie par l'API (`authedApiContext`), l'écran ne permettant pas de le
+  provoquer ; une inscription qui chevauche la première → refus `409 VAT_REGISTRATION_OVERLAP` affiché ; supprimer
+  l'année ; un Comptable est redirigé.
 - Vitest : client API, validation du dialogue (périodicités par méthode, champs du reçu), regroupement des
   avertissements, page.
 - **Captures d'écran** (thème clair), sur une base de démonstration, jointes au Dev Agent Record et au prompt de la
   revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva13/captures/`) : la carte de *Paramètres* ; l'écran
   vide (non assujettie) ; le dialogue d'inscription ; l'écran avec une inscription et deux années ; le dialogue d'une
   année en effective puis en TDFN (périodicités filtrées) ; le mode reçu (champs d'autorisation) ; les
-  avertissements avec motif exigé ; un refus.
+  avertissements avec motif exigé ; un refus (le chevauchement d'inscriptions).
 
 ## Tasks / Subtasks
 
@@ -401,7 +450,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - [ ] **T1 — Domaine** (AC-4 à AC-7, AC-9) : tests des constantes, des périodes complètes, des refus, de chaque
   avertissement (émis et non émis) et du statut à une date ; puis `kesh-core/src/accounting/vat_settings.rs`.
 - [ ] **T2 — Migration et schéma** (AC-1 à AC-3, AC-14) : tests de contraintes sur le squash (rouges : tables
-  absentes), puis migration, squash, `migrations_fresh_install`, ligne d'audit et compteurs recomptés, P6 inspecté.
+  absentes), puis migration, squash, `migrations_fresh_install`, ligne d'audit et compteurs recomptés, P6 inspecté
+  (`total` et soustracteur de la fenêtre du même pas), listes et totaux codés en dur de l'AC-14 mis à jour.
 - [ ] **T3 — Dépôt** (AC-8, AC-9) : tests du dépôt (CRUD scopé, verrou optimiste, `status_at`, chargeur) et de la
   garde `ACCROCHE-TVA-4` ; puis `entities/vat_settings.rs`, `repositories/vat_settings.rs`.
 - [ ] **T4 — API** (AC-10 à AC-13) : `crates/kesh-api/tests/vat_settings_e2e.rs`, puis `routes/vat_settings.rs`,
@@ -421,7 +471,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 ### L'existant, lu au code (`fb291efc2`)
 
-- **`companies.org_type`** : `VARCHAR(20)`, `CHECK (BINARY org_type IN ('Independant','Association','Pme'))`
+- **`companies.org_type`** : `VARCHAR(20)`, `CHECK (BINARY org_type IN (BINARY 'Independant', BINARY 'Association', BINARY 'Pme'))`
   (`crates/kesh-db/migrations/20260404000001_initial_schema.sql:9,16`) ; entité `OrgType`
   (`crates/kesh-db/src/entities/company.rs:14-40`). ⚠️ Il **se modifie** (`repositories/companies.rs:916,932`) : une
   société qui cesse d'être `Association` garde ses années en taux forfaitaire — cette story ne touche pas la route
@@ -431,7 +481,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `ide_number` (une inscription passée peut porter un autre numéro ; l'IDE est facultatif) ; l'écran pré-remplit
   le numéro avec l'IDE de la société s'il existe (C-3-2).
 - **`CheNumber`** (`crates/kesh-core/src/types/che_number.rs:30-80`) : normalise (`CHE-109.322.551 TVA` → `CHE109322551`,
-  suffixes `MWST`/`TVA`/`IVA` retirés), vérifie le modulo 11, `formatted()` ; à réutiliser, jamais recopier.
+  suffixes `MWST`/`TVA`/`IVA` retirés, `VAT` ajouté par cette story, C-3-16), vérifie le modulo 11, `formatted()` ; à réutiliser, jamais recopier.
 - **`fiscal_years`** (`initial_schema.sql:39-53`) : exercices comptables, sans lien avec l'année de TVA (civile).
 - **Audit** : `audit_log::insert_in_tx` + `NewAuditLogEntry::for_actor(user_id, api_key_id, action, entity_type,
   entity_id, details)` dans la transaction (`routes/vat.rs:354-366`) ; liste close des actions et types
@@ -454,7 +504,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 ### Décisions propres à la story
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-3-1 à
-C-3-9. L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
+C-3-16 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
 d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif exigé pour les seules exceptions
 (C-3-4) ; point d'accroche des dépôts gardé (C-3-5).
 
@@ -468,8 +518,9 @@ d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif
   enregistrements simultanés ne doivent pas se valider l'un contre l'état d'avant l'autre.
 - **`dryRun` et l'enregistrement partagent la même fonction** : une divergence ferait accepter ce que la simulation
   a annoncé refusé.
-- **Avertissements calculés contre l'année `N-1` telle qu'elle est en base** ; l'année `N+1` déjà réglée est évaluée
-  aussi, selon la règle « Année suivante » de l'AC-7 (jamais de refus, motif compté).
+- **Avertissements calculés contre l'année `N-1` telle qu'elle est en base** ; les années réglées `N+1` à `N+3`
+  sont réévaluées, et de même après une mutation d'inscription, selon les règles « Années suivantes » et
+  « Couverture modifiée par une inscription » de l'AC-7 (jamais de refus, motif compté).
 - **Fichiers communs** avec tva1-1a/1b (migrations, `backup.rs`, `global.rs`, `audit_labels`, `settings/+page.svelte`,
   catalogues) et tva1-4 (lecture de l'AC-9) : un bloc par story, compteurs recomptés à la fusion.
 
@@ -507,8 +558,8 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_settings.rs`,
 
 Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit la proposition en attendant.
 
-- **Q-3-1** — Périodicités du taux forfaitaire (non couvertes par la note de droit). *Proposition* : les quatre
-  admises, avertissement `to_verify` systématique, constante unique à corriger.
+- **Q-3-1** — Périodicités du taux forfaitaire (la note de droit ne confirme que l'annuel, § 3.2). *Proposition* : les quatre
+  admises, avertissement `to_verify` pour les trois non annuelles, constante unique à corriger.
 - **Q-3-2** — Durée avant le passage de l'effective à la TDFN : « trois ans » (loi) ou « trois périodes complètes »
   (Info TVA 12) ? *Proposition* : trois périodes complètes, constante nommée, avertissement seulement.
 - **Q-3-3** — Une société qui cesse d'être `Association` alors qu'une année est en taux forfaitaire : faut-il refuser
@@ -545,3 +596,18 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   dépôt (`BINARY 'x'`) ; `version` pour une année absente et date mal formée au contrat de l'API ; couverture d'une
   inscription (ajout ou retrait) liée au refus d'année déposée ; seuil de libération limité à la lettre a ; refus des
   champs d'autorisation en convenu inscrit au registre (C-3-10).
+- 2026-12-03 — **Validation P2** (passe de validation, contexte frais ; rapport `tva1-3-validate-p2.md` hors dépôt) :
+  0 CRITICAL, 0 HIGH, 7 MEDIUM, 12 LOW. Remédiés tous les dix-neuf : P6 — le soustracteur `total - 65` de
+  `migrations_upgrade_path.rs:245` bouge avec `total` (67 avec tva1-1a et tva1-3) ; listes et totaux codés en dur
+  ajoutés à l'AC-14 (`TABLES_EN_ATTENTE` de `pre_upgrade_backup/tests.rs:53` ; `audit_route_registry.rs:1212`,
+  `:1269`, `:1739`, `:1787`, + 5 chacun) ; `VAT_YEAR_FILED` n'interdit plus les conventions `prices_include_vat` et
+  `round_payable_to_5ct` (conception § 2.1, C-3-13) ; test « année suivante » contradictoire avec la table
+  (suppression de `N` sur `N-1` inconnue) remplacé par une règle « année précédente inconnue » et des cas vérifiables ;
+  réévaluation étendue à `N+1`…`N+3` et aux mutations d'inscription (C-3-14) ; E2E sur l'année courante et non 2026
+  écrite en dur ; refus du taux forfaitaire vérifié par l'API (l'écran ne l'offre pas), refus affiché à l'écran
+  remplacé par le chevauchement. LOW : annuel confirmé pour le taux forfaitaire (Q-3-1, constante et avertissement) ;
+  `reason?` dans tout corps de mutation ; signature `controler_annee(operation, contexte)` ; suffixe `VAT` retiré par
+  `CheNumber` (C-3-16) ; citation du `CHECK` d'`org_type` ; fenêtre d'import gardée par `ABSENCES_ADMISES_EPIC_37`
+  (`post_restore.rs:992-1012`) ; § 4 de `docs/api-external.md` ; test reçu + TDFN admis ; `rules` dans
+  `GET /vat-settings` (DRY, C-3-15) ; `MID_YEAR_CHANGE` à la suppression ; `scripts/regen-test-schema.sh` nommé ;
+  `YEARLY_RETURN_TOO_EARLY` sur année inconnue (`to_verify`).

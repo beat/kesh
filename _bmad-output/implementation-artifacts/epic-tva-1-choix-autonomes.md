@@ -54,11 +54,28 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-3-12** (validation P1) — Toute mutation d'une année `N` évalue aussi l'année `N+1` réglée (avertissements,
   jamais de refus, `params.year`). Alternative : ne rien dire (écartée : le changement passerait sous silence).
   Réversible.
+- **C-3-13** (validation P2) — Sur une année dont une période est déposée, `VAT_YEAR_FILED` refuse la création, la
+  suppression et la modification de la méthode, de la périodicité, du mode et des champs d'autorisation ; les
+  conventions `prices_include_vat` (non légale) et `round_payable_to_5ct` (« modifiable au dépôt », conception
+  § 2.1) restent modifiables. Alternative : tout refuser (écartée : contredit la conception). Réversible.
+- **C-3-14** (validation P2, précise C-3-12) — La réévaluation porte sur les années réglées `N+1` à `N+3` (plus
+  longue remontée des règles), par les seuls avertissements de changement et `YEARLY_RETURN_TOO_EARLY` ; elle
+  s'applique aussi aux mutations d'inscription (années dont la couverture change et leurs trois suivantes). Une
+  année `N-1` non réglée ne déclenche aucun avertissement de changement. Alternative : `N+1` seule (écartée : un
+  changement de `N` peut rendre `N+3` prématurée sans rien dire). Réversible.
+- **C-3-15** (validation P2) — `GET /vat-settings` rend `rules` (`periodicitiesByMethod`, `flatRateAllowed`) tiré
+  des constantes de `kesh-core` et d'`org_type` : l'écran ne recopie pas la table des périodicités (DRY).
+  Alternative : table recopiée dans le frontend (écartée : deux sources). Réversible (champ ajouté).
+- **C-3-16** (validation P2) — `CheNumber` retire aussi le suffixe `VAT` (affichage en anglais), pour qu'un numéro
+  copié de l'écran se ressaisisse. Alternative : afficher `TVA` en anglais (écartée : `VAT` est l'usage anglais).
+  Réversible.
 
 ## Questions produit
 
-- **Q-3-1** (tva1-3) — Périodicités admises pour le taux forfaitaire (non couvertes par la note de droit).
-  *Proposition suivie* : les quatre admises, avertissement `to_verify` systématique, constante unique.
+- **Q-3-1** (tva1-3) — Périodicités admises pour le taux forfaitaire (la note de droit ne confirme que l'annuel,
+  § 3.2 — précisé à la validation P2 de tva1-3 ; l'avertissement ne vise plus que les trois autres).
+  *Proposition suivie* : les quatre admises, avertissement `to_verify` pour les trois non annuelles (systématique
+  avant la validation P2), constante unique.
 - **Q-3-2** (tva1-3) — Effective → TDFN : « trois ans » (loi) ou « trois périodes complètes » (Info TVA 12) ?
   *Proposition suivie* : trois périodes complètes, constante nommée, avertissement seulement.
 - **Q-3-3** (tva1-3) — Société qui cesse d'être `Association` avec une année en taux forfaitaire : refuser le
