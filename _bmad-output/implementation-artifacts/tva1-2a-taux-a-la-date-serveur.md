@@ -12,7 +12,9 @@ l'epic à ce moment : la fiche est écrite sur `fb291efc2`, sans le code de tva1
 de l'epic (`closes #395` dans le corps de la PR, jamais dans un commit ; commits en `refs #395`). **Migration** : non.
 **Dépend de** : tva1-1a (taux 2018-2023 du jeu suisse, `GET /vat-rates?date=`, filtre par défaut sans taux échu).
 **Ne dépend pas** de tva1-1b ni de tva1-3 (fichiers communs : catalogues i18n, `docs/api-external.md` — un bloc propre
-par story, union à la fusion). **Précède** : tva1-2b (les écrans). ⚠️ **2a et 2b sont publiées ensemble**, avec tva1-1a :
+par story, union à la fusion), **sauf d'un texte** : les messages de l'AC-2 renvoient à l'écran *Paramètres → Codes TVA*,
+que livre tva1-1b ; ils ne sont justes qu'une fois 1b fusionnée, ce que garantit la publication de l'epic en une release
+(validation P5, L-8). **Précède** : tva1-2b (les écrans). ⚠️ **2a et 2b sont publiées ensemble**, avec tva1-1a :
 tva1-1a exclut les taux échus de la liste sans date, et les formulaires (2b) en dépendent ; sans 2a, la validation d'une
 facture accepterait 7,7 % en 2026 (*tva1-1a ne doit pas être publiée sans tva1-2*). Aucune des deux ne se publie seule.
 
@@ -95,7 +97,10 @@ retiré.
   aucune autre fonction **non datée** du dépôt ne sert à choisir ou contrôler un taux (inventaire de l'AC-12).
 
 **AC-2 — Le refus : `400 VAT_RATE_NOT_VALID_AT_DATE`.** Une variante neuve de `DbError` (par exemple
-`VatRatesNotValidAtDate { date, rates, basis }`) porte le refus ; `crates/kesh-api/src/errors.rs` la rend en
+`VatRatesNotValidAtDate { date, rates, basis }`) porte le refus — la variante s'ajoute à **trois** sites de `match`
+exhaustifs : sa définition et l'arm de `DbError::error_code()` (`crates/kesh-db/src/errors.rs:3053`, patron `Self::
+DesignatedAccountsWrongType(_) => "DESIGNATED_ACCOUNT_WRONG_TYPE"`, validation P5, L-5), puis le rendu de
+`AppError` ; `crates/kesh-api/src/errors.rs` la rend en
 **`400`**, code **`VAT_RATE_NOT_VALID_AT_DATE`**, `details` = `{ "date": "AAAA-MM-JJ", "rates": ["7.70"], "basis":
 "documentDate" | "invoiceDate" | "today" }` (les taux en chaîne à deux décimales, comme la réponse de `/vat-rates`) et
 un `message` traduit (catalogues serveur `crates/kesh-i18n/locales/*/messages.ftl`, fonction `t_args` avec littéral
@@ -106,13 +111,21 @@ de repli écrit en entier pour la garde G9, patron `designated_account_wrong_typ
   chevauche pas. » (phrase **sans accord en nombre** : `{ $rates }` porte un ou plusieurs taux, et aucun sélecteur de
   pluriel n'est employé, précédent `designated_account_wrong_type_response` ; date au format suisse `JJ.MM.AAAA`,
   `kesh_i18n::formatting::format_date`) ;
-- `invoiceDate` (avoir, clé **propre** `error-vat-rate-not-valid-at-invoice-date`, validation P2, M-1) : « L'avoir
-  reprend les taux de la facture du { $date } : { $rates } % n'y est pas en vigueur, ou a été désactivé depuis. Pour
-  une date de 2018 à 2023, l'administrateur installe le jeu suisse (Paramètres → Codes TVA) ; un taux désactivé ne se
-  réactive que par l'API (`PUT /api/v1/vat-rates/{id}`, `active: true`), l'écran ne le proposant pas. » — la phrase
-  dit les deux causes et les deux remèdes qui existent ; aucun ne passe par une modification de la facture validée ;
-- `today` (article, clé `error-vat-rate-not-valid-today`) : « Taux de TVA échu : { $rates } %. Un article ne peut porter qu'un taux valide aujourd'hui ou
-  plus tard ; choisissez un taux en vigueur. »
+- `invoiceDate` (avoir, clé **propre** `error-vat-rate-not-valid-at-invoice-date`, validation P2, M-1 ; reformulée à la
+  validation P5, L-3 et M-2) : « L'avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } %
+  (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l'administrateur installe le jeu
+  suisse (Paramètres → Codes TVA) ; un taux désactivé ne se réactive pas depuis l'écran : seule une requête
+  d'Administrateur en session à l'API le rétablit (`PUT /api/v1/vat-rates/{id}`, `active: true`). » — la phrase dit les
+  deux causes et les deux remèdes qui existent, sans accord en nombre (comme `documentDate`) ; aucun ne passe par une
+  modification de la facture validée. ⚠️ **Le remède de la réactivation est étroit** (validation P5, M-2) : `PUT
+  /api/v1/vat-rates/{id}` est une route d'**administration** (`crates/kesh-api/src/lib.rs:357-361`, Administrateur) ; une
+  **clé d'API** y reçoit `403 API_KEY_ADMIN_FORBIDDEN` (`docs/api-external.md` § 4 ; la ligne *Taux de TVA* du tableau
+  des routes, `:241`, ne ferme que `GET` aux clés). « Par l'API » ne veut donc dire que : une requête portant le jeton de
+  session d'un Administrateur. Le remède n'a aucun geste d'écran : c'est un fait de plus au dossier de Q-2-1 ;
+- `today` (article, clé `error-vat-rate-not-valid-today`) : « Taux de TVA non valable : { $rates } % (échu, désactivé
+  ou inconnu de la société). Un article ne peut porter qu'un taux valide aujourd'hui ou plus tard ; choisissez un taux
+  en vigueur. » (validation P5, L-3 : le code couvre aussi le taux jamais défini et le taux désactivé, que « échu »
+  ne dit pas.)
 Ce code remplace **tout** refus de taux de ces routes, y compris celui d'un taux inconnu de la société, rendu jusqu'ici
 en `400 VALIDATION_ERROR` « Taux TVA non autorisé pour cette entreprise. » (`VAT_REJECTED_MSG`, `vat.rs:50`, retirée).
 ⚠️ Changement de contrat (AC-10). Le refus survient **avant toute écriture** : ni brouillon, ni numéro, ni écriture
@@ -134,8 +147,12 @@ fonction (AC-1) : repris sur la liste datée de tva1-1a si elle la remplace.
 **AC-4 — Facture : création et modification du brouillon.** `create_invoice` (`invoices.rs:779`) et `update_invoice`
 (`:879`) contrôlent les taux des **seules lignes chiffrées** (`taux_des_lignes_chiffrees`, `:640-655`, inchangé : un
 commentaire ne porte pas de taux appliqué) **à la date reçue** `req.date` (déjà bornée par `borner`, `:784`), portée
-`ALaDate`, `basis = "documentDate"`. Un `PUT` qui change la date d'un brouillon est jugé à la **nouvelle** date. Les
-devises étrangères (Epic 37) suivent la même règle.
+`ALaDate`, `basis = "documentDate"`. Un `PUT` qui change la date d'un brouillon est jugé à la **nouvelle** date. Le
+taux ne dépend pas de la devise et une facture n'en porte aucune à `fb291efc2` (ni colonne `currency` sur `invoices`
+ni champ de devise dans `routes/invoices.rs` ; `repositories/invoices.rs:734` refuse un compte de produit en devise
+étrangère, « la facture se comptabilise en CHF », Story 37-3a) : aucun cas
+de devise à prévoir ni à tester (validation P5, L-1 : la phrase « les devises étrangères suivent la même règle »,
+reprise de la mère, ne décrivait aucun chemin existant).
 
 **AC-5 — Facture : validation.** `invoices::validate_invoice` (`crates/kesh-db/src/repositories/invoices.rs:2197`)
 contrôle, **dans sa transaction**, après le verrou de la facture et le contrôle du statut `draft`, et **avant** toute
@@ -187,7 +204,8 @@ facture, message propre de l'AC-2) dans **deux** cas, tous deux énumérés et t
    **après** cette story : l'écran *Taux de TVA* propose *Désactiver* (« restera dans l'historique ») et n'offre pas
    de réactivation (manuel, `user-manual.tex:1735`), et le jeu suisse ne réinstalle pas un taux dont la clé `(company_id,
    rate, valid_from)` existe déjà (tva1-1a, AC-7 : « signalé, jamais modifié ») ; le seul remède est la réactivation par
-   l'API, que le message nomme (AC-2) et que le manuel dit (2b AC-6).
+   l'API, **réservée à un Administrateur en session** (route d'administration : une clé d'API reçoit `403
+   API_KEY_ADMIN_FORBIDDEN`, validation P5, M-2), que le message nomme (AC-2) et que le manuel dit (2b AC-6).
 Rien n'est écrit sur un refus (séquence d'avoirs, écriture, statut de la facture inchangés). L'abandon de
 créance (`POST /invoices/{id}/write-off`, TVA ventilée par taux de la facture, `write_off_vat_shares`,
 `invoice_settlements_write.rs:675`) **n'est pas contrôlé** (hors du
@@ -234,14 +252,30 @@ Tests d'abord, rouge constaté, puis vert.
   non contrôlée ; validation d'un brouillon inséré hors date refusée ; article 8,10 accepté, 7,70 refusé (`basis
   "today"`), taux futur accepté, mise à jour d'un article à taux échu refusée ; avoir (cas de l'AC-7) ; facture
   fournisseur à 7,70 en 2026 acceptée (AC-8) ; multi-société : un taux d'une autre société n'est valide pour personne.
-  Horloge injectée (`KESH_TEST_INSTANT` / horloge de test) pour « aujourd'hui ».
+  Horloge injectée (`KESH_TEST_INSTANT` / horloge de test) pour « aujourd'hui ». **Ajouts de la validation P5, L-4** :
+  (i) un taux **jamais défini** pour la société (8,05) rend le **même** code `VAT_RATE_NOT_VALID_AT_DATE`, et non plus
+  `400 VALIDATION_ERROR` (le changement de contrat de l'AC-2 et de l'AC-10, sinon sans test), sur une facture et sur un
+  article ; (ii) **échu**, **désactivé** et **inconnu** sont trois cas distincts, chacun avec sa ligne de `vat_rates`
+  posée par le test (7,70 `valid_to = 2024-01-01` pour l'échu, un taux `active = FALSE` pour le désactivé), faute de
+  quoi le refus d'un 7,70 absent de la fixture ne prouve rien de la date ; (iii) l'**ordre des refus de la
+  validation** (Pièges) : un brouillon qui cumule une capacité de PDF dépassée et un taux hors date rend d'abord
+  `INVOICE_LINES_DO_NOT_FIT_PDF`, puis, la capacité rétablie, le refus du taux.
 
 **AC-12 — Inventaire des sites non résolus (serveur, mère AC-17 partie Rust).** Une garde (test de `kesh-api` ou de `kesh-db`, lecture des sources)
 établit que **aucune lecture SQL de `vat_rates`** n'existe dans `crates/*/src` hors de `repositories/vat_rates.rs`, sauf
 une liste close **justifiée** — **vide à `fb291efc2`** (validation P3, M-2) : le seul site hors `vat_rates.rs` est `routes/vat.rs:96`, retiré par l'AC-3 ; `test_fixtures.rs:971` (`SELECT COUNT(*) FROM vat_rates`) est dans `mod tests` (`:732-733`), que la garde coupe, et n'est donc **pas** un site : l'y inscrire ferait rougir la garde (« entrée sans cible »). Le motif est **large** (règle P7 :
 chercher large) : `vat_rates` précédé de `FROM`, `JOIN` ou `UPDATE`/`DELETE` (écrits sur une ligne ou séparés d'une
 continuation `\` + retour à la ligne : le texte est **normalisé** — continuations et espaces blancs repliés — avant la
-recherche). ⚠️ **Exclusions, à écrire dans la garde même** (validation P2, L-3) : la lecture de
+recherche), **le nom de table pouvant être entre apostrophes inverses et qualifié** (`` FROM `vat_rates` ``, `FROM
+kesh.vat_rates` : motif `(?:\`?\w+\`?\.)?\`?vat_rates\`?`, validation P5, M-3 ; une sonde de plus pour chacune de ces
+deux formes). ⚠️ **Angle mort assumé, écrit en tête de la garde** (validation P5, M-3) : elle ne voit pas un nom de
+table **composé à l'exécution**, et il en existe plus d'une dizaine à `fb291efc2` (`grep -rnE "(FROM|JOIN|UPDATE|INTO|TABLE)\s+\`?\{"
+crates/*/src` : `crates/kesh-db/src/backup.rs:367`, `:910`, `:962`, qui parcourent la liste des tables dont
+`"vat_rates"` (`backup.rs:125`) ; `crates/kesh-api/src/exports/global.rs:137` ; `crates/kesh-seed/src/lib.rs:628` ;
+`crates/kesh-db/src/test_fixtures.rs:433` ; `repositories/companies.rs:333`, `:367`, `:561`…). Aucun ne **choisit ni
+ne contrôle un taux** : ils sauvegardent, exportent, effacent ou comptent des tables entières. Ils ne sont pas
+inventoriés un à un — leur liste est ouverte par nature — et la garde ne prétend pas les couvrir : ce qu'elle établit,
+c'est qu'**aucun SQL écrit en littéral** ne lit `vat_rates` hors du dépôt. ⚠️ **Exclusions, à écrire dans la garde même** (validation P2, L-3) : la lecture de
 `tests/dates_recues_garde.rs` ne fait que **couper au premier `#[cfg(test)]\nmod `** (`:345`) ; elle ne retire aucun
 commentaire. La garde coupe de même le module de test, **et** retire elle-même les commentaires (`//`, `///`, `//!`,
 `/* … */`) avant de chercher, sans quoi un doc-comment qui cite une requête la ferait rougir, ou, pire, une liste
@@ -351,14 +385,34 @@ puisque `exempt` 0.00 est valide dès 2024) ; `kesh-db/src/backup.rs:2528` (test
   qu'aux dates anciennes ; il tient à la **paire taux × date** contre les taux de 2024 de la fixture (8,10, 3,80, 2,60,
   0,00). Quatre sites créent puis **valident au dépôt** (`invoices::validate_invoice`, sans passer par la route) une
   facture **datée de 2026 à 7,70** — taux échu depuis 2024 — et rougiront à l'AC-5 : `pdf_avant_apres_e2e.rs:253-262`
-  (pièce A, multi-taux 7,70 et 2,60, `:269-272`, puis avoir `:289`), `company_address_e2e.rs:214-232`,
-  `invoice_pdf_e2e.rs:189-217` et `:276-285`. Le premier est un test de **non-régression de PDF** (avant/après) : y
-  changer le taux change le contenu comparé, la correction est de reprendre les deux pièces à 8,10 et de **relire** ce
-  que le test compare, non de fixer le taux par un `INSERT` de test qui rendrait 7,70 valide en 2026. Inventaire à
+  (`PIECE_A` à 7,70, `:269`, `PIECE_B` à 7,70 et 2,60, `:271-274`, montées dans `derouler`, `:284-288`, puis l'avoir de
+  `PIECE_B`, `:289`),
+  `company_address_e2e.rs:214-232`, `invoice_pdf_e2e.rs:189-217` et `:276-285`. **Le premier ne se corrige pas en
+  changeant le taux** (validation P5, M-1) : c'est un test de **non-régression de PDF** dont les références
+  (`crates/kesh-api/tests/fixtures/avant-0.20.0/{a,b,d}-*.empreinte`) sont l'empreinte du **texte dessiné** par le code
+  de la 0.19.0 (`crates/kesh-qrbill/src/empreinte.rs`, condensat des opérations de contenu, montants et taux compris) ;
+  reprendre `PIECE_A` et `PIECE_B` à 8,10 change les montants dessinés, donc rougit trois références que **rien ne
+  peut recapturer** sur le code courant (`ecrire_sans_ecraser` refuse d'écraser, et la capture se fait sur le commit de
+  la 0.19.0 : en-tête du fichier). La correction est dans `seed()` du test (`pdf_avant_apres_e2e.rs:176`) : il **déclare
+  lui-même** le taux de ses pièces, par un `INSERT INTO vat_rates` direct d'un 7,70 de catégorie `custom`,
+  `valid_from = 2018-01-01`, `valid_to` absente, valide aux dates des pièces (2026-04-14 et 2026-04-20) ; les pièces,
+  leur ordre, leurs dates et les identifiants des pièces ne changent pas (`vat_rates` a son propre compteur), les
+  références restent égales, et le test dit en tête pourquoi (choix C-2-15 du registre). Ce n'est pas un affaiblissement
+  du contrôle : l'`INSERT` est celui d'un test de rendu, qui n'éprouve pas le taux. Les trois autres sites n'ont pas de
+  référence : les reprendre à 8,10 **après avoir relu** que leurs assertions ne lisent ni le taux ni un montant qui en
+  découle. Inventaire à
   T0, au-delà des dates : `grep -rnE "dec!\(7\.70\)|vat_rate: dec!\((19|20|5)" crates/*/tests` croisé avec les appelants de
-  `validate_invoice` / `create_credit_note` (une quarantaine de fichiers, `grep -rlE "validate_invoice|create_credit_note"
-  crates/*/tests crates/*/src`) ; les tests qui ne valident pas (fixtures `INSERT INTO invoice_lines`, `qrbill`) ne sont
-  pas touchés.
+  `validate_invoice` / `create_credit_note` (68 fichiers à `fb291efc2`, `grep -rlE "validate_invoice|create_credit_note"
+  crates/*/tests crates/*/src`, périmètre : tests et sources de tous les crates, 44 avec la parenthèse d'appel ; recompté
+  à la validation P5) ; les tests qui ne valident pas (fixtures `INSERT INTO invoice_lines`, `qrbill`) ne sont pas
+  touchés. **Troisième classe, ni date ni taux** (validation P5, L-6) : les tests dont la **société n'a aucun taux**
+  en `vat_rates` — `validate_invoice` et `create_credit_note` ne contrôlaient aucun taux, une société montée à la main
+  (et non par `seed_accounting_company`) y validait donc des factures à 0 % : `crates/kesh-api/tests/reports_e2e.rs:1591-1666`
+  (société de `create_company`, `:145`, validée par `invoices::validate_invoice` à 0 %, aucun taux, aucune date
+  ancienne) rougira à l'AC-5, et le grep des dates comme celui des taux ne le voient pas. Relevé : les fichiers de la
+  liste ci-dessus dont la société ne vient pas de `seed_accounting_company`, `seed_demo` ou `seed_default_swiss_rates`
+  (`grep -L`) ; correction : y poser les quatre taux 2024 par `vat_rates::seed_default_swiss_rates`, jamais en
+  affaiblissant le contrôle ; le relevé dynamique (temps 3) reste le filet qui les attrape tous.
 - **Le contrôle dans la transaction** (AC-5, AC-7) se fait avec l'exécuteur de la transaction (`&mut *tx`), pas avec
   le pool : sous REPEATABLE READ, une lecture hors transaction ne voit pas le même état.
 - **Le message dit la date du jugement** : pour un avoir, la date de la **facture**, non celle de l'avoir.
@@ -380,7 +434,8 @@ Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, 
 prédicat daté unique et lecture de « seul accès » (C-2-1) ; avoir à la date de la facture créditée (C-2-2) ; article
 « non échu au jour de Zurich » (C-2-3) ; contrôle de la validation et de l'avoir dans la transaction (C-2-4) ; code
 d'erreur unique (C-2-5) ; article contrôlé à chaque modification (C-2-7) ; aucune garde serveur côté fournisseur
-(C-2-8). Le registre porte aussi C-2-14 (le découpage). Les choix d'écran (C-2-6, C-2-9 à C-2-13) sont à tva1-2b.
+(C-2-8) ; le test de non-régression de PDF déclare son propre taux (C-2-15, validation P5). Le registre porte aussi
+C-2-14 (le découpage). Les choix d'écran (C-2-6, C-2-9 à C-2-13) sont à tva1-2b.
 
 ### Cohérence avec tva1-3
 
@@ -413,7 +468,8 @@ un test de garde existant). Modifiés : ceux de la table ci-dessus, `crates/kesh
   avec ce taux marqué « non valide au … » (écrans, tva1-2b) et ne se valide qu'une fois le taux corrigé.
 - **Avoirs** : un avoir reprend les taux de la facture et les juge à la date de la facture ; il est refusé si l'un
   d'eux n'y était pas en vigueur ou a été **désactivé** depuis. Désactiver un taux employé par des factures validées
-  empêche donc leurs avoirs ; la réactivation ne se fait que par l'API (`PUT /api/v1/vat-rates/{id}`, `active: true`).
+  empêche donc leurs avoirs ; la réactivation ne se fait que par l'API (`PUT /api/v1/vat-rates/{id}`, `active: true`),
+  avec le jeton de session d'un Administrateur : une clé d'API n'a pas accès à cette route.
 - Limite : les factures fournisseur ne sont pas encore contrôlées côté serveur (à venir avec les documents codés).
 - Limite : le taux se juge à la **date de la facture** ; une prestation effectuée avant un changement de taux et
   facturée après ne peut pas porter l'ancien taux (Q-2-3).
@@ -441,7 +497,10 @@ Reportées au registre ; le développement suit la proposition en attendant.
   message propre (`error-vat-rate-not-valid-at-invoice-date`) qui nomme les deux remèdes existants. Trois faits
   s'ajoutent au dossier du mainteneur : (a) le refus frappe aussi une facture **validée régulièrement** dont un taux a
   été **désactivé** ensuite — l'écran propose la désactivation (« restera dans l'historique »), pas la réactivation, et
-  le jeu suisse ne réinstalle pas une clé `(company_id, rate, valid_from)` existante ; seule l'API la rétablit ;
+  le jeu suisse ne réinstalle pas une clé `(company_id, rate, valid_from)` existante ; seule l'API la rétablit — et
+  **par une requête d'Administrateur en session** : `PUT /vat-rates/{id}` est une route d'administration, fermée aux
+  clés d'API (`403 API_KEY_ADMIN_FORBIDDEN`), sans geste d'écran (validation P5, M-2) : le remède réel d'un comptable
+  est de demander à un administrateur de forger une requête ;
   (b) l'abandon de créance de la même facture (`POST /invoices/{id}/write-off`, TVA ventilée par ses taux) n'est pas
   contrôlé : l'avoir refusé et l'abandon accepté coexistent ; (c) si le mainteneur retient la recommandation de la
   P1, l'AC-7 se réduit à aucun contrôle (et une trace d'audit), la clé `error-vat-rate-not-valid-at-invoice-date` et
@@ -490,3 +549,19 @@ Reportées au registre ; le développement suit la proposition en attendant.
   les AC-1 à AC-8 de la mère inchangés, les parties serveur des AC-13, AC-14, AC-16, AC-17 et l'AC-18 (correspondance en
   tête). **3 modules** (`kesh-db`, `kesh-api`, `kesh-i18n`). Statut `drafted`, la validation de la fille repart à zéro
   (passe P1 sur cette fiche : modèle différent de P4, à définir par l'orchestrateur).
+- 2026-12-03 — **Validation P5** (première passe sur cette fiche fille ; numérotation continue après les quatre passes
+  de la mère). **0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW** avant remédiation (rapport
+  `tva1-2a-validate-p5.md`, hors dépôt). Fidélité du découpage : AC-1 à AC-8 de la mère reprises à l'identique (diff
+  texte : seuls les renvois d'AC changent), rien de perdu, rien de doublé sauf Q-2-2 et Q-2-3, recopiées dans 2b (L-7,
+  signalé, 2b non touchée). Remédié : M-1 (le test de non-régression de PDF `pdf_avant_apres_e2e.rs` ne se reprend pas
+  à 8,10, ses références `avant-0.20.0` étant l'empreinte du texte dessiné par la 0.19.0 : il déclare son propre
+  taux, C-2-15) ; M-2 (la réactivation d'un taux est une route d'administration fermée aux clés d'API, sans geste
+  d'écran : message, AC-7, notes de version, Q-2-1 et registre le disent) ; M-3 (motif de la garde de l'AC-12 :
+  apostrophes inverses et nom qualifié, angle mort des noms de table composés à l'exécution écrit) ; L-1 (« devises
+  étrangères » : aucune devise sur une facture) ; L-2 (68 fichiers, non « une quarantaine ») ; L-3 (messages de
+  l'avoir et de l'article : accord en nombre, « échu » faux pour un taux inconnu) ; L-4 (trois tests ajoutés à
+  l'AC-11 : taux inconnu, trois cas distincts, ordre PDF / taux) ; L-5 (arm de `DbError::error_code()`) ; L-6
+  (troisième classe de tests rouges : société sans taux, `reports_e2e.rs:1591-1666`) ; L-8 (dépendance textuelle à
+  l'écran *Codes TVA* de tva1-1b). Symptômes grepés sur la fiche et le registre après chaque patch (« par l'API »,
+  « échu », « quarantaine », « devises », « 8,10 » des tests). Prémisses relues au code (`fb291efc2`), ligne citée
+  au rapport : lignes de l'AC-3, AC-4, AC-5, AC-7, de la garde de l'AC-12 et de `docs/api-external.md` exactes.

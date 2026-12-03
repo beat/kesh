@@ -78,6 +78,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (recyclage, règle de splitting préventif du `CLAUDE.md`). 2a et 2b sont publiées ensemble (tva1-1a exclut les taux échus
   de la liste sans date, les formulaires en dépendent). Alternative : fiche unique à validation longue (la sévérité
   décroissait, 3 M puis 2 M). Réversible. (2026-12-03.)
+- **C-2-15** (tva1-2a, validation P5) — Le test de non-régression de PDF `pdf_avant_apres_e2e.rs`, dont les pièces
+  sont à 7,70 en 2026, **déclare lui-même** le taux de ses pièces (`INSERT` direct dans `seed()` d'un 7,70 de catégorie
+  `custom`, valide depuis 2018-01-01 sans fin) au lieu d'être repris à 8,10 : ses références
+  (`tests/fixtures/avant-0.20.0/*.empreinte`) sont l'empreinte du texte dessiné par le code de la 0.19.0 et ne se
+  recapturent pas sur le code courant. Alternatives : reprendre les pièces à 8,10 et recapturer les références sur le
+  commit de la 0.19.0 (travail d'une capture en worktree, références neuves sans témoin de l'ancien rendu) ;
+  abandonner le test. Les trois autres tests à 7,70 de 2026 sont repris à 8,10. Réversible.
 
 ## Questions produit
 
@@ -88,7 +95,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   trace à l'audit. **Complété en validation P2** : le prédicat comprend `active`, si bien que l'avoir est refusé aussi
   pour une facture validée régulièrement dont un taux a été **désactivé** ensuite (l'écran n'offre pas la
   réactivation, le jeu suisse ne réinstalle pas une clé existante ; seule l'API la rétablit) ; l'abandon de créance de
-  la même facture n'est pas contrôlé. Ce qui est implémenté en attendant est écrit à l'AC-7 de la fiche.
+  la même facture n'est pas contrôlé. Ce qui est implémenté en attendant est écrit à l'AC-7 de la fiche. **Complété en
+  validation P5** : la réactivation d'un taux (`PUT /vat-rates/{id}`) est une route d'administration, fermée aux clés
+  d'API (`403 API_KEY_ADMIN_FORBIDDEN`) et sans geste d'écran : seul un Administrateur en session peut la jouer.
 - **Q-2-3** (tva1-2, validation P2) — Prestation effectuée avant un changement de taux et facturée après : le taux se
   juge à la date de la facture (conception § 9.2), si bien qu'une facture de janvier 2024 pour une prestation de
   décembre 2023 à 7,7 % est refusée, alors que le régime transitoire (art. 115 LTVA ; à confirmer, absent de
