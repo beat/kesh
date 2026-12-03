@@ -1108,6 +1108,10 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         ("bank_transactions.csv", 0),
         ("reconciliation_rules.csv", 0),
         ("bank_profiles.csv", 0),
+        // Story tva1-1a (AC-14, C-1-18) : `seed_accounting_company` n'installe pas
+        // le jeu suisse — aucun code, aucune équivalence.
+        ("vat_codes.csv", 0),
+        ("vat_code_equivalences.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -2442,7 +2446,7 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
 ///
 /// ⛔ Ce test n'est pas vrai par construction : l'ensemble des colonnes et leur
 /// échelle viennent d'`information_schema`, non du code testé ; les décomptes
-/// (38 colonnes : 25 à quatre décimales, 10 à deux, 3 à dix) sont écrits à la
+/// (39 colonnes : 25 à quatre décimales, 11 à deux, 3 à dix) sont écrits à la
 /// main ; les valeurs attendues viennent de la base (`CAST(… AS CHAR)`), non du
 /// sérialiseur. Une colonne `DECIMAL` ajoutée par une migration fait rougir le
 /// décompte et se nomme.
@@ -2604,6 +2608,15 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         cid,
         v2
     );
+    // vat_codes (Story tva1-1a) : impôt préalable, seule forme où une part
+    // déductible autre que 100 a un sens.
+    ins!(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, deductible_pct) \
+         VALUES (?, '400N', 'Impôt préalable', 'purchase', 400, 'normal', TRUE, ?) RETURNING id",
+        cid,
+        v2
+    );
     // bank_imports / bank_transactions
     let bank_id: i64 =
         sqlx::query_scalar("SELECT id FROM bank_accounts WHERE company_id = ? LIMIT 1")
@@ -2735,7 +2748,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
             par_echelle(2),
             par_echelle(10)
         ),
-        (38, 25, 10, 3),
+        // Story tva1-1a : + `vat_codes.deductible_pct` (à deux décimales).
+        (39, 25, 11, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -2803,5 +2817,5 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         );
         verifiees += 1;
     }
-    assert_eq!(verifiees, 38);
+    assert_eq!(verifiees, 39);
 }

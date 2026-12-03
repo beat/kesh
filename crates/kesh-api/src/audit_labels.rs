@@ -55,6 +55,8 @@ pub const ENTITY_TYPES: &[&str] = &[
     "report",
     "supplier_invoice",
     "user",
+    // Story tva1-1a (#394) — les codes TVA.
+    "vat_code",
     "vat_rate",
 ];
 
@@ -236,6 +238,11 @@ pub const ACTIONS: &[&str] = &[
     "user.password_reset",
     "user.role_changed",
     "user.updated",
+    // Story tva1-1a (#394) — les codes TVA et l'installation du jeu suisse.
+    "vat_code.created",
+    "vat_code.deleted",
+    "vat_code.swiss_set_installed",
+    "vat_code.updated",
     "vat_rate.created",
     "vat_rate.deactivated",
     "vat_rate.updated",

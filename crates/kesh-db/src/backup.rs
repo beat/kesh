@@ -122,6 +122,8 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "contact_persons", // #213 — enfant de contacts + companies (CASCADE) ; avant `contacts`.
     "contacts",
     "fiscal_years",
+    "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
+    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
     "email_templates", // Story 20-1 (#224) — enfant de companies (CASCADE), aucune table ne référence email_templates.
     "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK — hard-delete + renumérotation sûrs).
@@ -230,6 +232,19 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("journal_entry_lines", "rate_source"),
         migration: 20261114000003,
+    },
+    // Story tva1-1a (#394, choix C-1-7) — `20261203000001_vat_codes` : les codes
+    // TVA. Hors de l'Epic 37, la liste garde son nom (renommage laissé à une
+    // story de dette) : une sauvegarde antérieure, sans codes, se réimporte et
+    // laisse les deux tables vides ; la société réinstalle le jeu suisse par
+    // `POST /vat-codes/swiss-set`.
+    AbsenceAdmise {
+        absence: Absence::Table("vat_code_equivalences"),
+        migration: 20261203000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_codes"),
+        migration: 20261203000001,
     },
 ];
 

@@ -1,0 +1,728 @@
+//! Routes `/api/v1/vat-codes` — les codes TVA d'une société (Story tva1-1a, #394).
+//!
+//! - `GET /vat-codes` (tout rôle, clés d'API comprises) : les codes actifs, ou
+//!   tous avec `?includeInactive=true`, triés par genre (ordre de
+//!   `VatCodeKind`) puis par code, octet par octet (en Rust : la collation de la
+//!   base est insensible à la casse).
+//! - `POST`, `PUT /{id}`, `DELETE /{id}`, `POST /swiss-set` (Administrateur,
+//!   montées dans `admin_routes`, fermées aux clés d'API).
+//!
+//! Toute mutation exige l'onboarding terminé, prend le verrou de société et
+//! écrit son audit dans la même transaction. Les corps se lisent par un
+//! extracteur `impl_validation_extractor!` (tout rejet → `400
+//! VALIDATION_ERROR`), et `kind`, `methods`, `equivalences[].method` et
+//! `deductiblePct` se reçoivent en chaîne pour que le refus **nomme le champ**
+//! (AC-11, choix C-1-25).
+
+use std::collections::{BTreeSet, HashSet};
+use std::str::FromStr;
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use kesh_core::accounting::vat_codes::{
+    MethodSet, VatCodeKind, VatCodeRules, VatMethod, valider_code,
+};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use sqlx::{MySql, Transaction};
+
+use kesh_db::entities::audit_log::NewAuditLogEntry;
+use kesh_db::entities::{VatCode, VatCodeEquivalence, VatCodeFields};
+use kesh_db::errors::{DbError, map_db_error};
+use kesh_db::repositories::{audit_log, bank_accounts, vat_codes};
+
+use crate::AppState;
+use crate::errors::AppError;
+use crate::extractors::impl_validation_extractor;
+use crate::middleware::auth::CurrentUser;
+use crate::routes::limits::scale_within;
+use crate::routes::vat::assert_onboarding_complete;
+
+/// Longueurs maximales, alignées sur le schéma (`code VARCHAR(16)`,
+/// `label VARCHAR(128)`).
+const CODE_MAX_LEN: usize = 16;
+const LABEL_MAX_LEN: usize = 128;
+
+/// Query params de `GET /api/v1/vat-codes`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListVatCodesQuery {
+    /// `true` : codes actifs et inactifs.
+    #[serde(default)]
+    pub include_inactive: bool,
+}
+
+/// Une équivalence, en réponse.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EquivalenceResponse {
+    pub method: String,
+    pub equivalent_code_id: i64,
+}
+
+/// Représentation JSON d'un code TVA — jamais `companyId`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatCodeResponse {
+    pub id: i64,
+    pub code: String,
+    pub label: String,
+    pub kind: String,
+    pub form_box: Option<i16>,
+    pub rate_category: Option<String>,
+    /// Méthodes de validité, dans l'ordre de déclaration ; jamais vide.
+    pub methods: Vec<&'static str>,
+    /// Part déductible, chaîne décimale (`"100.00"`).
+    pub deductible_pct: String,
+    pub active: bool,
+    /// Verrou optimiste — à renvoyer au `PUT` et au `DELETE`.
+    pub version: i32,
+    /// `true` si le code est employé (cible d'une équivalence aujourd'hui).
+    pub in_use: bool,
+    pub equivalences: Vec<EquivalenceResponse>,
+}
+
+impl VatCodeResponse {
+    fn build(c: VatCode, in_use: bool, eqs: Vec<&VatCodeEquivalence>) -> Self {
+        let methods = c
+            .methods()
+            .to_vec()
+            .into_iter()
+            .map(|m| m.as_str())
+            .collect();
+        Self {
+            id: c.id,
+            code: c.code,
+            label: c.label,
+            kind: c.kind,
+            form_box: c.form_box,
+            rate_category: c.rate_category,
+            methods,
+            deductible_pct: c.deductible_pct.to_string(),
+            active: c.active,
+            version: c.version,
+            in_use,
+            equivalences: eqs
+                .into_iter()
+                .map(|e| EquivalenceResponse {
+                    method: e.method.clone(),
+                    equivalent_code_id: e.equivalent_code_id,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Une équivalence, reçue.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EquivalenceBody {
+    /// Méthode, reçue en chaîne (refus qui nomme l'entrée).
+    pub method: String,
+    pub equivalent_code_id: i64,
+}
+
+/// Champs d'un code, reçus par `POST` et `PUT`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatCodeBody {
+    pub code: String,
+    pub label: String,
+    /// Genre, reçu en chaîne.
+    pub kind: String,
+    #[serde(default)]
+    pub form_box: Option<i64>,
+    #[serde(default)]
+    pub rate_category: Option<String>,
+    /// Méthodes, reçues en chaînes.
+    pub methods: Vec<String>,
+    /// Part déductible, chaîne décimale ; `"100"` par défaut.
+    #[serde(default)]
+    pub deductible_pct: Option<String>,
+    /// `true` par défaut.
+    #[serde(default)]
+    pub active: Option<bool>,
+    #[serde(default)]
+    pub equivalences: Vec<EquivalenceBody>,
+}
+
+/// Corps de `PUT /api/v1/vat-codes/{id}` : les champs et la `version`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateVatCodeBody {
+    #[serde(flatten)]
+    pub fields: VatCodeBody,
+    pub version: i32,
+}
+
+/// Corps de `DELETE /api/v1/vat-codes/{id}`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteVatCodeBody {
+    pub version: i32,
+}
+
+impl_validation_extractor!(
+    CreateVatCodeExtractor,
+    VatCodeBody,
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`"
+);
+impl_validation_extractor!(
+    UpdateVatCodeExtractor,
+    UpdateVatCodeBody,
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `version` i32"
+);
+impl_validation_extractor!(DeleteVatCodeExtractor, DeleteVatCodeBody, "`version` i32");
+
+/// Refus `400` qui nomme le champ.
+fn champ(nom: &str, message: impl std::fmt::Display) -> AppError {
+    AppError::Validation(format!("{nom} : {message}"))
+}
+
+/// Ce que le corps dit, analysé : les champs du code et ses équivalences.
+struct Analyse {
+    fields: VatCodeFields,
+    equivalences: Vec<(VatMethod, i64)>,
+}
+
+/// Analyse et contrôle de forme d'un corps (AC-11), sans base.
+fn analyser(b: &VatCodeBody) -> Result<Analyse, AppError> {
+    let code = b.code.trim();
+    if code.is_empty() {
+        return Err(champ("code", "le code est requis"));
+    }
+    if code.chars().count() > CODE_MAX_LEN {
+        return Err(champ(
+            "code",
+            format!("le code ne peut dépasser {CODE_MAX_LEN} caractères"),
+        ));
+    }
+    let label = b.label.trim();
+    if label.is_empty() {
+        return Err(champ("label", "le libellé est requis"));
+    }
+    if label.chars().count() > LABEL_MAX_LEN {
+        return Err(champ(
+            "label",
+            format!("le libellé ne peut dépasser {LABEL_MAX_LEN} caractères"),
+        ));
+    }
+    let kind = VatCodeKind::from_str(&b.kind).map_err(|e| champ("kind", e))?;
+    let form_box = match b.form_box {
+        None => None,
+        Some(n) => Some(u16::try_from(n).map_err(|_| {
+            champ(
+                "formBox",
+                format!("le chiffre {n} du formulaire n'est pas admis"),
+            )
+        })?),
+    };
+    let rate_category = b
+        .rate_category
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if b.methods.is_empty() {
+        return Err(champ(
+            "methods",
+            "un code doit être valide pour au moins une méthode",
+        ));
+    }
+    let mut methods = MethodSet::default();
+    for (i, m) in b.methods.iter().enumerate() {
+        let m = VatMethod::from_str(m).map_err(|e| champ(&format!("methods[{i}]"), e))?;
+        if methods.contains(m) {
+            return Err(champ(
+                &format!("methods[{i}]"),
+                format!("la méthode « {m} » est répétée"),
+            ));
+        }
+        methods.insert(m);
+    }
+    let deductible_pct = match b.deductible_pct.as_deref() {
+        None => Decimal::new(10000, 2),
+        Some(s) => {
+            let d = Decimal::from_str(s.trim()).map_err(|_| {
+                champ(
+                    "deductiblePct",
+                    format!("« {s} » n'est pas un nombre décimal"),
+                )
+            })?;
+            if !scale_within(&d, 2) {
+                return Err(champ(
+                    "deductiblePct",
+                    "la part déductible ne peut avoir plus de deux décimales",
+                ));
+            }
+            d
+        }
+    };
+    valider_code(&VatCodeRules {
+        kind,
+        form_box,
+        rate_category: rate_category.as_deref(),
+        methods,
+        deductible_pct,
+    })
+    .map_err(|e| champ(e.champ(), e))?;
+
+    let mut vues = BTreeSet::new();
+    let mut equivalences = Vec::with_capacity(b.equivalences.len());
+    for (i, e) in b.equivalences.iter().enumerate() {
+        let nom = format!("equivalences[{i}]");
+        let m =
+            VatMethod::from_str(&e.method).map_err(|err| champ(&format!("{nom}.method"), err))?;
+        if !vues.insert(m) {
+            return Err(champ(
+                &nom,
+                format!("une seule équivalence par méthode (« {m} » répétée)"),
+            ));
+        }
+        if methods.contains(m) {
+            return Err(champ(
+                &nom,
+                format!("le code est déjà valide pour la méthode « {m} »"),
+            ));
+        }
+        equivalences.push((m, e.equivalent_code_id));
+    }
+
+    Ok(Analyse {
+        fields: VatCodeFields {
+            code: code.to_string(),
+            label: label.to_string(),
+            kind,
+            form_box,
+            rate_category,
+            methods,
+            deductible_pct,
+            active: b.active.unwrap_or(true),
+        },
+        equivalences,
+    })
+}
+
+/// Contrôles qui lisent la base, sous le verrou de société : la catégorie
+/// existe parmi les taux de la société ; chaque cible d'équivalence est un
+/// code de la société, autre que le code lui-même, actif et valide pour la
+/// méthode.
+async fn controler_en_base(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    self_id: Option<i64>,
+    a: &Analyse,
+) -> Result<(), AppError> {
+    if let Some(cat) = a.fields.rate_category.as_deref() {
+        let existe: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM vat_rates WHERE company_id = ? AND category = ? LIMIT 1",
+        )
+        .bind(company_id)
+        .bind(cat)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+        if existe.is_none() {
+            return Err(champ(
+                "rateCategory",
+                format!("aucun taux de la société ne porte la catégorie « {cat} »"),
+            ));
+        }
+    }
+    for (i, (m, cible_id)) in a.equivalences.iter().enumerate() {
+        let nom = format!("equivalences[{i}]");
+        if Some(*cible_id) == self_id {
+            return Err(champ(&nom, "un code ne peut être son propre équivalent"));
+        }
+        let cible = vat_codes::find_by_id_for_company(tx, company_id, *cible_id)
+            .await?
+            .ok_or_else(|| champ(&nom, "le code équivalent est introuvable"))?;
+        if !cible.active {
+            return Err(champ(&nom, "le code équivalent est inactif"));
+        }
+        if !cible.methods().contains(*m) {
+            return Err(champ(
+                &nom,
+                format!("le code équivalent n'est pas valide pour la méthode « {m} »"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Instantané d'un code pour l'audit (`snake_case`).
+fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
+    serde_json::json!({
+        "code": c.code,
+        "label": c.label,
+        "kind": c.kind,
+        "form_box": c.form_box,
+        "rate_category": c.rate_category,
+        "methods": c.methods().to_vec().iter().map(|m| m.as_str()).collect::<Vec<_>>(),
+        "deductible_pct": c.deductible_pct.to_string(),
+        "active": c.active,
+        "version": c.version,
+        "equivalences": eqs.iter().map(|e| serde_json::json!({
+            "method": e.method,
+            "equivalent_code_id": e.equivalent_code_id,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+async fn begin(state: &AppState) -> Result<Transaction<'static, MySql>, AppError> {
+    state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))
+}
+
+async fn commit(tx: Transaction<'_, MySql>) -> Result<(), AppError> {
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))
+}
+
+/// La réponse d'un code relu dans la transaction.
+async fn response_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    c: VatCode,
+    eqs: &[VatCodeEquivalence],
+) -> Result<VatCodeResponse, AppError> {
+    let in_use = !vat_codes::references_of_in_tx(tx, c.id).await?.is_empty();
+    Ok(VatCodeResponse::build(c, in_use, eqs.iter().collect()))
+}
+
+/// `GET /api/v1/vat-codes` — les codes de la société de l'appelant.
+pub async fn list_vat_codes(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Query(query): Query<ListVatCodesQuery>,
+) -> Result<Json<Vec<VatCodeResponse>>, AppError> {
+    let company_id = current_user.company_id;
+    let mut codes =
+        vat_codes::list_by_company(&state.pool, company_id, query.include_inactive).await?;
+    let eqs = vat_codes::list_equivalences_by_company(&state.pool, company_id).await?;
+    let in_use: HashSet<i64> = vat_codes::in_use_ids(&state.pool, company_id).await?;
+    // Genre dans l'ordre de déclaration (un genre inconnu, que la base refuse,
+    // irait en dernier), puis code octet par octet.
+    codes.sort_by(|a, b| {
+        let ka = a.kind().map(|k| k as u8).unwrap_or(u8::MAX);
+        let kb = b.kind().map(|k| k as u8).unwrap_or(u8::MAX);
+        ka.cmp(&kb)
+            .then_with(|| a.code.as_bytes().cmp(b.code.as_bytes()))
+    });
+    Ok(Json(
+        codes
+            .into_iter()
+            .map(|c| {
+                let id = c.id;
+                let own = eqs.iter().filter(|e| e.code_id == id).collect();
+                VatCodeResponse::build(c, in_use.contains(&id), own)
+            })
+            .collect(),
+    ))
+}
+
+/// `POST /api/v1/vat-codes` — crée un code (Administrateur). `201`.
+pub async fn create_vat_code(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    CreateVatCodeExtractor(body): CreateVatCodeExtractor,
+) -> Result<(StatusCode, Json<VatCodeResponse>), AppError> {
+    let a = analyser(&body)?;
+    assert_onboarding_complete(&state.pool).await?;
+    let company_id = current_user.company_id;
+    let mut tx = begin(&state).await?;
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
+    controler_en_base(&mut tx, company_id, None, &a).await?;
+    if vat_codes::code_exists_in_tx(&mut tx, company_id, &a.fields.code, None).await? {
+        return Err(AppError::VatCodeDuplicate {
+            code: a.fields.code.clone(),
+        });
+    }
+    let created = vat_codes::create_in_tx(&mut tx, company_id, &a.fields).await?;
+    vat_codes::replace_equivalences_in_tx(&mut tx, created.id, &a.equivalences).await?;
+    let eqs = vat_codes::equivalences_of_in_tx(&mut tx, created.id).await?;
+    audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "vat_code.created",
+            "vat_code",
+            created.id,
+            Some(snapshot(&created, &eqs)),
+        ),
+    )
+    .await?;
+    let resp = response_in_tx(&mut tx, created, &eqs).await?;
+    commit(tx).await?;
+    Ok((StatusCode::CREATED, Json(resp)))
+}
+
+/// `PUT /api/v1/vat-codes/{id}` — remplace un code (Administrateur). Un code
+/// employé ne change ni de genre, ni de chiffre, ni de catégorie, ni de
+/// méthodes (`409 VAT_CODE_IN_USE`).
+pub async fn update_vat_code(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
+) -> Result<Json<VatCodeResponse>, AppError> {
+    let a = analyser(&body.fields)?;
+    assert_onboarding_complete(&state.pool).await?;
+    let company_id = current_user.company_id;
+    let mut tx = begin(&state).await?;
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
+    let before = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+        .await?
+        .ok_or(AppError::Database(DbError::NotFound))?;
+    if before.version != body.version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    controler_en_base(&mut tx, company_id, Some(id), &a).await?;
+    if vat_codes::code_exists_in_tx(&mut tx, company_id, &a.fields.code, Some(id)).await? {
+        return Err(AppError::VatCodeDuplicate {
+            code: a.fields.code.clone(),
+        });
+    }
+    let change_le_sens = before.kind() != Some(a.fields.kind)
+        || before.form_box_u16() != a.fields.form_box
+        || before.rate_category != a.fields.rate_category
+        || before.methods() != a.fields.methods;
+    if change_le_sens
+        && !vat_codes::references_of_in_tx(&mut tx, id)
+            .await?
+            .is_empty()
+    {
+        return Err(AppError::VatCodeInUse { id });
+    }
+    let eqs_before = vat_codes::equivalences_of_in_tx(&mut tx, id).await?;
+    let updated = vat_codes::update_in_tx(&mut tx, company_id, id, &a.fields, body.version).await?;
+    vat_codes::replace_equivalences_in_tx(&mut tx, id, &a.equivalences).await?;
+    let eqs = vat_codes::equivalences_of_in_tx(&mut tx, id).await?;
+    audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "vat_code.updated",
+            "vat_code",
+            id,
+            Some(serde_json::json!({
+                "before": snapshot(&before, &eqs_before),
+                "after": snapshot(&updated, &eqs),
+            })),
+        ),
+    )
+    .await?;
+    let resp = response_in_tx(&mut tx, updated, &eqs).await?;
+    commit(tx).await?;
+    Ok(Json(resp))
+}
+
+/// `DELETE /api/v1/vat-codes/{id}` — supprime un code **sans emploi**
+/// (Administrateur). `204`.
+pub async fn delete_vat_code(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    DeleteVatCodeExtractor(body): DeleteVatCodeExtractor,
+) -> Result<StatusCode, AppError> {
+    assert_onboarding_complete(&state.pool).await?;
+    let company_id = current_user.company_id;
+    let mut tx = begin(&state).await?;
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
+    let existing = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+        .await?
+        .ok_or(AppError::Database(DbError::NotFound))?;
+    if existing.version != body.version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    if !vat_codes::references_of_in_tx(&mut tx, id)
+        .await?
+        .is_empty()
+    {
+        return Err(AppError::VatCodeInUse { id });
+    }
+    let eqs = vat_codes::equivalences_of_in_tx(&mut tx, id).await?;
+    let deleted = vat_codes::delete_in_tx(&mut tx, company_id, id, body.version).await?;
+    audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "vat_code.deleted",
+            "vat_code",
+            id,
+            Some(snapshot(&deleted, &eqs)),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/vat-codes/swiss-set` — installe le jeu suisse (Administrateur) :
+/// n'ajoute que ce qui manque, ne modifie rien ; `200` et le compte rendu. Ne
+/// s'inscrit à l'audit que si quelque chose est installé.
+pub async fn install_swiss_set(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    assert_onboarding_complete(&state.pool).await?;
+    let mut tx = begin(&state).await?;
+    let report = vat_codes::install_swiss_set_in_tx(&mut tx, current_user.company_id).await?;
+    vat_codes::trace_swiss_set_in_tx(
+        &mut tx,
+        current_user.user_id,
+        current_user.api_key_id,
+        &report,
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Json(report.to_json(true)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(kind: &str, form_box: Option<i64>, cat: Option<&str>, methods: &[&str]) -> VatCodeBody {
+        VatCodeBody {
+            code: " X1 ".into(),
+            label: "Libellé".into(),
+            kind: kind.into(),
+            form_box,
+            rate_category: cat.map(str::to_string),
+            methods: methods.iter().map(|s| s.to_string()).collect(),
+            deductible_pct: None,
+            active: None,
+            equivalences: vec![],
+        }
+    }
+
+    fn message(e: AppError) -> String {
+        match e {
+            AppError::Validation(m) => m,
+            autre => panic!("attendu Validation, reçu {autre:?}"),
+        }
+    }
+
+    #[test]
+    fn analyse_rogne_le_code_et_pose_les_defauts() {
+        let a = analyser(&body("sale", None, Some("normal"), &["effective"])).unwrap();
+        assert_eq!(a.fields.code, "X1");
+        assert_eq!(a.fields.deductible_pct, Decimal::new(10000, 2));
+        assert!(a.fields.active);
+    }
+
+    #[test]
+    fn chaque_refus_nomme_son_champ() {
+        let cas: Vec<(VatCodeBody, &str)> = vec![
+            (
+                VatCodeBody {
+                    code: "  ".into(),
+                    ..body("sale", None, Some("normal"), &["effective"])
+                },
+                "code :",
+            ),
+            (
+                VatCodeBody {
+                    code: "X".repeat(17),
+                    ..body("sale", None, Some("normal"), &["effective"])
+                },
+                "code :",
+            ),
+            (
+                VatCodeBody {
+                    label: "L".repeat(129),
+                    ..body("sale", None, Some("normal"), &["effective"])
+                },
+                "label :",
+            ),
+            (body("vente", None, None, &["effective"]), "kind :"),
+            (body("sale", None, Some("normal"), &[]), "methods :"),
+            (
+                body("sale", None, Some("normal"), &["tdfn"]),
+                "methods[0] :",
+            ),
+            (
+                body("sale", None, Some("normal"), &["effective", "effective"]),
+                "methods[1] :",
+            ),
+            (
+                body("sale", None, Some("exempt"), &["effective"]),
+                "rateCategory :",
+            ),
+            (
+                body("outside", Some(220), None, &["effective"]),
+                "formBox :",
+            ),
+            (body("outside", Some(-1), None, &["effective"]), "formBox :"),
+            (
+                VatCodeBody {
+                    deductible_pct: Some("abc".into()),
+                    ..body("purchase", Some(400), Some("normal"), &["effective"])
+                },
+                "deductiblePct :",
+            ),
+            (
+                VatCodeBody {
+                    deductible_pct: Some("50.123".into()),
+                    ..body("purchase", Some(400), Some("normal"), &["effective"])
+                },
+                "deductiblePct :",
+            ),
+            (
+                VatCodeBody {
+                    deductible_pct: Some("100.01".into()),
+                    ..body("purchase", Some(400), Some("normal"), &["effective"])
+                },
+                "deductiblePct :",
+            ),
+            (
+                VatCodeBody {
+                    equivalences: vec![EquivalenceBody {
+                        method: "tdfn".into(),
+                        equivalent_code_id: 1,
+                    }],
+                    ..body("sale", None, Some("normal"), &["effective"])
+                },
+                "equivalences[0].method :",
+            ),
+            (
+                VatCodeBody {
+                    equivalences: vec![EquivalenceBody {
+                        method: "effective".into(),
+                        equivalent_code_id: 1,
+                    }],
+                    ..body("sale", None, Some("normal"), &["effective"])
+                },
+                "equivalences[0] :",
+            ),
+            (
+                VatCodeBody {
+                    equivalences: vec![
+                        EquivalenceBody {
+                            method: "flat_rate".into(),
+                            equivalent_code_id: 1,
+                        },
+                        EquivalenceBody {
+                            method: "flat_rate".into(),
+                            equivalent_code_id: 2,
+                        },
+                    ],
+                    ..body("sale", None, Some("normal"), &["effective"])
+                },
+                "equivalences[1] :",
+            ),
+        ];
+        for (b, prefixe) in cas {
+            let m = message(analyser(&b).err().expect(prefixe));
+            assert!(m.starts_with(prefixe), "{prefixe} attendu, reçu « {m} »");
+        }
+    }
+}
