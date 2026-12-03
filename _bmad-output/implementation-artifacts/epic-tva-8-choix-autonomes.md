@@ -35,7 +35,8 @@ du jour doit rester permise (conception § 7.1) ; même motif que `BOOKS_LOCK_BO
 P1). Réversible : oui.
 
 **C-1a-4 — Une restauration qui recule une borne s'écrit à l'audit** (`account.freeze_restored`, par compte, apparié
-par numéro), sur le modèle de `books.restored` du verrou de période (validation P1). Réversible : oui.
+par numéro), sur le modèle de `books.restored` du verrou de période (validation P1). *Amendé (validation P2) : l'entrée s'écrit
+dans `run_backup_and_restore` ; la ligne `SITES` d'`audit_acteur_garde.rs` passe de 2 à 3 sites.* Réversible : oui.
 
 **C-1a-5 — `frozenFullThrough` et `frozenAmountsThrough` absents de la réponse quand ils sont vides** (convention de
 l'Epic 37 pour les champs additifs nullables du compte ; validation P1). Réversible : oui.
@@ -43,13 +44,31 @@ l'Epic 37 pour les champs additifs nullables du compte ; validation P1). Révers
 **C-1a-6 — L'audit de la pose et de la levée porte l'acteur réel** (utilisateur ou clé d'API, `Acteur`), la pose
 étant ouverte aux clés `read-write` (validation P1, garde `audit_acteur_garde.rs`).
 
+**C-1a-7 — L'instantané d'audit des comptes ne porte pas les bornes** (inchangé ; les bornes ont leurs propres traces)
+(validation P2).
+
+**C-1a-8 — Pas de rejeu sur interblocage pour la pose et la levée** : un seul verrou, sur le compte (validation P2).
+
+**C-1a-9 — Les deux colonnes de l'export CSV vont en fin de ligne**, après `mirror_account_id` (convention des Stories
+37-1 et 47-1) ; le guide passe à « dix-huit colonnes » (validation P2).
+
+**C-1a-10 — Le `FOR UPDATE` de la pose porte sur `id` seul ; la société se contrôle sur la ligne lue** (`NotFound` sinon),
+comme l'archivage (validation P2).
+
+**C-1a-11 — tva8-1a n'est pas découpée** malgré sa densité (la trace de restauration aurait pu partir en tva8-1a2) :
+elle reste dans le périmètre de quatre crates et se relit par couche. Réversible : oui.
+
 ## tva8-1b
 
 **C-1b-1 — Le lettrage système n'est pas refusé par le gel.** Contexte : la contre-passation lettre l'écriture
 d'origine avec la sienne (`Origin::Reversal`, `Mode::System`), et un règlement lettre la ligne de créance de la
 facture ; la conception permet la contre-passation datée après la borne. Refuser ce lettrage rendrait impossibles la
 contre-passation d'une écriture gelée et le règlement d'une facture dont la créance est gelée. Option retenue : le gel
-complet refuse le lettrage **manuel** seul. Alternative écartée : refuser tout lettrage d'une ligne gelée
+complet refuse le lettrage **manuel** seul. *Précision (validation P2) : l'exemption ne rend permises que
+les contre-passations que la création laisse passer — `/reverse` et `/reverse-at-next-fiscal-year-start`, datées
+après la borne ; les annulations datées de l'origine (règlement, paiement fournisseur, facture fournisseur,
+dé-rapprochement, Stories 63-1 et 53-6a) tombent sous la borne et sont refusées par la création.* Alternative
+écartée : refuser tout lettrage d'une ligne gelée
 complètement (lettre de la table § 7.2, « autres attributs refusés »). Réversible : oui. → Question produit Q1.
 
 **C-1b-2 — Un `PUT` identique sur une écriture gelée complètement est refusé, non un no-op.** Contexte : « lecture
@@ -69,7 +88,15 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 
 - *(tva8-1b, validation P1)* Les prédictions de lecture `SettlementCancelBlocker`, `blockers[]` de l'aperçu de
   réévaluation et `manually_letterable` n'annoncent pas `ACCOUNT_FROZEN` : à traiter par tva8-2 ou ici, sinon une
-  issue par prédiction (AC-9 bis de tva8-1b).
+  issue par prédiction (AC-9 bis de tva8-1b). tva8-2 ne les reprend pas (validation P2 de tva8-2) : une issue
+  chacune.
+- *(tva8-1b, validation P2)* Les annulations datées de l'origine sous un gel ne sont annoncées refusées par aucune
+  lecture (`cancelBlockedBy`, `ReversalDateVerdict`) : à joindre à l'issue `SettlementCancelBlocker`.
+
+**C-1b-6 — tva8-1b n'est pas découpée** : cinq crates (le seuil, non au-delà, même décompte que les fiches de TVA-1) ;
+la section « Dérogation règle de splitting » de la fiche écrit le risque, deux séries de commits, et le critère de
+bascule vers une story tva8-1c (lettrage et réaffectation) si la revue de code ne converge pas (validation P2).
+Réversible : oui.
 
 ## tva8-2
 
@@ -93,6 +120,18 @@ gel des montants n'est pas un motif de lecture seule (validation P1).
 
 **C-2-7 — La réaffectation garde son rang et sa source d'accusé** (l'exposition aux périodes closes) ; le gel complet
 s'y ajoute par la fonction (validation P1).
+
+**C-2-8 — La cause d'un refus d'écrivain se choisit au rang** (`writer_refusal` : premier gel au rang dont le verdict
+n'est pas `Allowed`) ; l'écran rend le plus strict selon `edit_permission` ; l'écart est écrit et testé (validation P2).
+
+**C-2-9 — Au rang précoce du `PUT`, le geste jugé est `OtherAttributes`** (les lignes d'avant ne sont lues qu'à
+l'étape 6-bis ; ne pas avancer cette lecture) (validation P2).
+
+**C-2-10 — Une fonction unique `modification_state` pour l'écran** ; `modification_blocker` en devient l'enveloppe
+(validation P2).
+
+**C-2-11 — `VatReturnFiled` / `VAT_RETURN_FILED` sont des noms provisoires** ; TVA-4.1 les aligne sur
+`VAT_RETURN_FROZEN` et `VAT_PERIOD_FILED` de la conception (validation P2).
 
 ## Questions produit
 

@@ -11,8 +11,24 @@ Status: drafted
 (les deux bornes `accounts.frozen_full_through`, `frozen_amounts_through`, l'entité `Account`). **Bloque** : tva8-2.
 
 **Splitting préventif** : `kesh-core` (décision pure), `kesh-db` (gardes), `kesh-api` (erreur, refus par proposition
-des lots, test d'inventaire), `kesh-i18n` (message), `frontend` (message d'erreur) — cinq modules, le seuil, non
-au-delà : la story n'est pas découpée. L'écran qui dit **pourquoi** une écriture est en lecture seule est en tva8-2.
+des lots, test d'inventaire), `kesh-i18n` (message), `frontend` (message d'erreur) — cinq crates ou paquets, le seuil
+à cette granularité. ⚠️ À la granularité des modules métier de premier niveau (§ *Règle de splitting préventif* de
+`CLAUDE.md`), la story en touche davantage : dépôts `journal_entries`, `letterings`, `project_reassignment`,
+`accounts`, `grouped_settlements` ; routes `reconciliation`, `reconciliation_group`, `provider_accept`, `letterings` ;
+fonctionnalités frontend `journal-entries`, `reconciliation`, `supplier-invoices`, `provider`, `shared`. **Dérogation
+écrite**, section ci-dessous. L'écran qui dit **pourquoi** une écriture est en lecture seule est en tva8-2.
+
+### Dérogation règle de splitting *(ajoutée à la validation P2)*
+
+*Justification* : le rang des refus (AC-5 bis), la lecture unique des bornes (AC-3) et l'inventaire clos (AC-10) ne se
+tiennent qu'ensemble — un écrivain laissé sans garde met l'inventaire au rouge, et la décision unique de tva8-2 les
+remplace tous d'un geste. Le fichier d'epic réunit déjà tva8-1a, tva8-1b et tva8-2 sur une branche d'epic sans
+fusion intermédiaire vers `main` (registre, C-kickoff-3). *Risque accepté* : une boucle de revue longue sur une fiche large.
+*Atténuation* : le développement se livre en **deux séries de commits** relues chacune par son lot de tests — (série 1)
+décision pure, erreur, lecture des bornes, création, modification, suppression, lots, frontend ; (série 2) lettrage,
+réaffectation, prédictions, inventaires — et la revue de code peut se faire série par série. Si la validation de code
+rend un finding de sévérité stagnante ou croissante, la série 2 devient une story propre (tva8-1c), décidée par
+l'orchestrateur.
 
 ## Story
 
@@ -57,6 +73,9 @@ comptes, ni ses montants (seulement le journal, le libellé, les projets) reste 
   plus strict sur les comptes de l'écriture (`Full` avant `Amounts`), et, à niveau égal, le compte au plus petit numéro
   (ordre des chaînes `accounts.number`, puis `account_id` en cas d'égalité : déterministe) — `FrozenBy { account_id,
   account_number, level, through }` ;
+  *(Report de la validation P2 de tva8-2, orchestrateur : tva8-2 étend cette fonction à **un gel par niveau** — le
+  plus strict et, s'il existe, celui de l'autre niveau —, pour que l'écran nomme tous les gels ; la forme ci-dessus
+  suffit à cette story.)*
 - `EntryGesture::{Create, ChangeAmounts, ChangeAttributes, Delete}` et `fn refuses(FreezeLevel, EntryGesture) ->
   bool` : `Full` refuse les quatre ; `Amounts` refuse `Create`, `ChangeAmounts`, `Delete`, et admet
   `ChangeAttributes` ;
@@ -83,7 +102,10 @@ du registre de l'inventaire (AC-10) qui citent une fonction de garde de cette st
 "AAAA-MM-JJ" }`, message traduit dans les quatre locales (« Le compte 1020 est gelé jusqu'au 31.12.2026 … »). Aucun
 texte français dans l'erreur `DbError` (code + détails seulement ; le texte de repli de `kesh-api/src/errors.rs` suit
 le patron de `PERIOD_LOCKED`). `attempted` est la date de l'état gelé : la date de l'écriture à la création et à la
-suppression ; au `PUT`, l'ancienne date si c'est l'état « avant » qui refuse, la nouvelle sinon (AC-5).
+suppression ; au `PUT`, l'ancienne date si c'est l'état « avant » qui refuse, la nouvelle sinon (AC-5). **Un seul
+constructeur** (DRY) : une fonction de dépôt unique (p. ex. `freeze_refusal(FrozenBy, attempted) -> DbError`, à côté de
+la lecture de l'AC-3) construit `DbError::AccountFrozen` ; les cinq écrivains (création, modification, suppression,
+lettrage, réaffectation) l'appellent, aucun ne l'écrit à la main.
 
 **AC-3 — Lecture des bornes, sous verrou partagé.** Une **seule** fonction de dépôt (DRY), p. ex.
 `accounts::freeze_bounds_in_tx(tx, company_id, account_ids)`, lit `number`, `frozen_full_through` et
@@ -98,7 +120,13 @@ rang du gel complet). Comptes lus, par geste : création — les comptes des lig
 lignes anciennes (`before_lines`, étape 6-bis) et nouvelles, en un appel ; suppression — les comptes des lignes de
 l'écriture ; lettrage et réaffectation — les comptes de **toutes** les lignes des écritures concernées (et non des
 seules lignes du groupe, qui sont toutes sur un même compte : le gel peut venir d'un autre compte de l'écriture), ces
-lignes lues sous le verrou d'écriture que le geste tient déjà.
+lignes lues sous le verrou d'écriture que le geste tient déjà. **Deux modes de lecture, une seule fonction** : la
+fonction prend le mode de lecture en paramètre (verrouillante, `LOCK IN SHARE MODE`, pour les gestes ; **non
+verrouillante** pour la lecture détaillée du lettrage, `find_group_detail`, qui n'ouvre aucune transaction d'écriture —
+même patron que `lettering_guard(…, Lecture::Verrouillante | Lecture::Conseil)`, `journal_entries.rs`) : le refus
+du geste et la prédiction de la lecture lisent les mêmes bornes par le même code. **Aucune lecture de bornes en mode
+`System`** du lettrage (AC-7) : elle n'y servirait à rien et ajouterait un verrou partagé sur des chemins — règlement,
+contre-passation — qui tiennent déjà un compte `FOR UPDATE` puis l'exercice.
 
 **AC-4 — Création** (`create_in_tx_inner`, par où passent toutes les créations : saisie, documents, règlements,
 rapprochements, prestataires, réévaluation, ouverture, conversion, contre-passation) : une ligne sur un compte gelé
@@ -109,6 +137,16 @@ exercice, puis comptes en partagé) ; un compte inconnu **ou d'une autre sociét
 celui de l'étape 2 (un compte archivé de la société, gelé, rend en revanche `ACCOUNT_FROZEN` avant
 `INACTIVE_OR_INVALID_ACCOUNTS` : conséquence assumée du rang, testée). Une contre-passation datée après la borne passe (sa date est
 celle de la contre-passation) ; datée au plus la borne, elle est refusée comme toute création.
+**Selon la datation** (`ReversalDating` / `CancellationDating`, `journal_entries.rs`) : `/reverse` est datée **du jour**
+(`Today`) et `/reverse-at-next-fiscal-year-start` du premier jour de l'exercice suivant — elles passent dès que cette
+date dépasse la borne ; les annulations depuis la fiche (règlement ou solde client, paiement fournisseur, facture
+fournisseur) et le dé-rapprochement sont datées de **l'écriture d'origine** (`OriginDate`, Story 63-1 et 53-6a) :
+l'origine étant gelée à la borne ou en deçà, leur contre-passation l'est aussi et elles sont **refusées**
+(`ACCOUNT_FROZEN`), exactement comme `PERIOD_LOCKED` les refuse sous la borne des livres — la levée du gel (tva8-1a)
+précède alors l'annulation. Ce refus n'est annoncé par aucune lecture (`cancelBlockedBy`, AC-9 bis). **Position de la
+lecture des bornes** : juste après le verrou de l'exercice (étape 1), **avant** la lecture ordinaire de la borne des
+livres (étape 0-bis) ; étant une lecture verrouillante, elle ne fait pas naître l'instantané `REPEATABLE READ`, que
+l'étape 0-bis continue de faire naître après l'attente de l'exercice (comme l'exige son doc-comment).
 
 **AC-5 — Modification** (`update_in_tx`) : l'écriture **avant** (date ancienne, comptes anciens) et **après** (date
 nouvelle, comptes nouveaux) sont évaluées ; le geste est classé par `classify_update` ; refus si l'un des deux états
@@ -118,7 +156,9 @@ montants → seul un `PUT` qui ne change que le journal, le libellé ou les proj
 refusé. Rang : celui de l'AC-5 bis, autour du verrou de période (étape 7), **avant** la marque de lettrage (étape 7-bis,
 qui doit rester le dernier refus — C126) ; à chaque niveau, l'état « avant » se juge avant l'état « après » (comme
 l'ancienne date avant la nouvelle à l'étape 7). Les bornes se lisent après l'étape 6-bis (`before_lines`) et avant
-l'étape 7. Le court-circuit no-op (étape 8) ne change pas : un `PUT` identique sur une écriture gelée
+l'étape 7. `classify_update` s'applique aux lignes **après** le contrôle central des lignes en devise (étape 6-bis,
+`controler_lignes`, qui résout la provenance des cours dans `updated.lines`), comme `is_no_op_change` — jamais sur le
+corps brut de la requête. Le court-circuit no-op (étape 8) ne change pas : un `PUT` identique sur une écriture gelée
 complètement est **refusé** (lecture seule veut dire lecture seule, et le doc-comment de `update` le dit déjà des
 gels : « un `PUT` identique sur une écriture gelée rend le refus ») ; sous gel des montants seul, il reste un no-op
 (`classify_update` rend `ChangeAttributes`) — registre C-1b-2, testé.
@@ -145,14 +185,17 @@ groupe dont l'écriture est gelée **complètement** → `AccountFrozen` (le gel
 En mode **système** (synchronisation d'une pièce, contre-passation : `Mode::System`), **aucun refus par le gel** : ces
 lettrages accompagnent un geste déjà jugé (la contre-passation, permise après la borne ; le règlement, daté de son
 jour), et les refuser rendrait impossible de régler une facture dont la créance est gelée, ou de contre-passer une
-écriture gelée — ce que la conception permet expressément. Choix au registre (C-1b-1), avec cet argument ; question
-produit Q1.
+écriture gelée **par `/reverse` ou `/reverse-at-next-fiscal-year-start`** — ce que la conception permet expressément ;
+les annulations depuis la fiche et le dé-rapprochement, datés de l'origine, restent refusés par la création de leur
+contre-passation (AC-4) avant tout lettrage : l'exemption ne les rend pas permises, elle ne vaut que pour les gestes
+que la création laisse passer. Choix au registre (C-1b-1), avec cet argument ; question produit Q1.
 
 **Rang, en mode manuel.** Création (`create_group_inner`) : rang **4 ter**, juste après la règle des périodes (rang 4
 bis, `LetteringAllLinesInClosedPeriods`) et avant la pièce (rang 5) ; dissolution (`dissolve_group_inner`) : après le
 refus 3 (règle des périodes), dernier refus avant `Allowed`. Pour la dissolution, le refus entre dans la fonction
-d'ordre partagée `manual_dissolution_step` (un fait de plus, demandé après la période ; une variante de
-`ManualDissolutionBlocker`), pour que la lecture détaillée (`find_group_detail`, `manualDissolutionBlockedBy`) et le
+d'ordre partagée `manual_dissolution_step` (un fait de plus, `any_frozen: Option<bool>`, demandé après la période — la fonction pure change de signature, ses
+appelants et ses tests de table suivent ; une variante de `ManualDissolutionBlocker`, dont le code est celui
+d'`ACCOUNT_FROZEN`), pour que la lecture détaillée (`find_group_detail`, `manualDissolutionBlockedBy`) et le
 geste ne divergent pas — c'est la raison d'être de cette fonction (Story 15-1c-0, AC15) ; la valeur neuve de
 `manualDissolutionBlockedBy` est additive (`docs/api-external.md`). La prédiction `manually_letterable` de la vue des
 postes ouverts (`letterings/open_items.rs`) n'est **pas** étendue : angle mort écrit au Change Log, issue à ouvrir
@@ -181,8 +224,9 @@ proposition n'escalade en erreur HTTP de la requête.
 
 **AC-9 bis — Prédictions de lecture.** Plusieurs lectures **annoncent** un refus que le geste rendra (`*Blocker` de
 `kesh-db/src/errors.rs` portant une variante `PeriodLocked` : `ModificationBlocker`, `SettlementCancelBlocker` ;
-`blockers[]` de l'aperçu de réévaluation, `fx_revaluation.rs` ; `manualDissolutionBlockedBy`, AC-7). Inventaire clos
-par le même grep ; pour chacune : `modification_blocker` → **tva8-2** (AC-6 de sa fiche), rien ici ;
+`blockers[]` de l'aperçu de réévaluation, `fx_revaluation.rs` ; `manualDissolutionBlockedBy`, AC-7 ; et le verdict
+de datation `ReversalDateVerdict::PeriodLocked` que lit la queue commune des annulations, `settlement_cancellation.rs`,
+qui ne connaît pas le gel). Inventaire clos par le même grep ; pour chacune : `modification_blocker` → **tva8-2** (AC-6 de sa fiche), rien ici ;
 `manual_dissolution_step` → étendue ici (AC-7) ; les autres → **angle mort écrit** au Change Log (« la lecture
 n'annonce pas `ACCOUNT_FROZEN`, le geste le rend au clic »), une issue à ouvrir par prédiction (« À reporter » du
 registre). Le geste reste la seule autorité : aucune prédiction n'autorise.
@@ -196,7 +240,8 @@ littéral qui porte `INSERT [IGNORE] INTO`, `REPLACE INTO`, `UPDATE` ou `DELETE 
 `journal_entry_lines`, le rattache à sa fonction englobante, et exige que chaque couple `(fichier, fonction)` figure au
 registre avec un statut **et une raison non vide** — diff dans les deux sens (site neuf non classé : rouge, en le
 nommant ; entrée sans site : rouge). Le nom de table se reconnaît au mot entier (`journal_entry_number_sequences`,
-qui commence comme `journal_entr…`, n'est pas visé). Statuts : `Gardee(<fonction de garde et AC>)`,
+qui commence comme `journal_entr…`, n'est pas visé). La clé est le couple `(fichier, fonction)` : les fonctions homonymes `insert_lines` de `invoices.rs` et de
+`supplier_invoices.rs` écrivent d'autres tables et ne sont pas visées. Statuts : `Gardee(<fonction de garde et AC>)`,
 `GardeeParAppelants(<appelants>)`, `Exception(<raison>)`. Sites relevés à la rédaction (à confirmer au code) :
 `journal_entries.rs` — `insert_lines` (gardée par ses deux seuls appelants, `create_in_tx_inner` et
 `update_in_tx`), `create_in_tx_inner`, `update_in_tx`, `delete_in_tx`, `delete_all_by_company` (exception : démontage
@@ -204,8 +249,12 @@ des tests, sans appelant de production) ; `letterings.rs` — `create_group_inne
 `project_reassignment.rs` — `reassign_lines_in_tx` (ses deux `UPDATE`, lignes et `version`, gardés par l'AC-8).
 
 **Inventaires par appelant** (sur le patron du second inventaire de `bank_account_closed_inventory.rs`), diff dans
-les deux sens, chaque appel hors tests avec sa raison : (a) les appelants de `insert_lines` ; (b) les sites qui
-construisent `letterings::Mode::System` — le lettrage système **n'est pas** jugé par le gel (AC-7), c'est donc un
+les deux sens, chaque appel hors tests avec sa raison : (a) les appelants de `insert_lines` **de `journal_entries.rs`**
+(deux à la rédaction, lignes 864 et 2242, hors le test) ; (b) les sites qui
+**construisent** `letterings::Mode::System` — le motif cherché est la construction `Mode::System {` hors des
+filtrages de `match` (`create_group_inner` et `dissolve_group_inner` portent chacune un bras `Mode::System { … }` qui
+**consomme** le mode, `letterings.rs` lignes 1176 et 1398 : ils ne sont pas des sites, et un extracteur naïf les
+compterait) — le lettrage système **n'est pas** jugé par le gel (AC-7), c'est donc un
 drapeau de contournement, et un futur appelant l'obtiendrait sans que rien ne rougisse ; relevés à la rédaction :
 `sync_document_in_tx` et `dissolve_document_in_tx` (`letterings.rs`), `supplier_invoices.rs` (repassage en
 brouillon), `reverse_in_tx_inner` (`journal_entries.rs`), chacun avec le geste déjà jugé qu'il accompagne.
@@ -222,15 +271,17 @@ appel par chemin importé.
 **AC-11 — Tests de dépôt** (fichier neuf `crates/kesh-db/tests/account_freezes_refusals.rs`) : pour chaque geste des
 AC-4 à AC-8, un test **refusé** (complet et montants, selon la table de l'AC-1) qui vérifie que **rien n'est écrit**
 (lignes, en-tête, version, audit) et un test **permis** à la même borne (date du lendemain, autre compte, gel des
-montants pour un attribut) ; la contre-passation datée après la borne d'une écriture gelée complètement, **et son
-lettrage système** ; le règlement d'une facture dont la ligne de créance est gelée complètement (lettrage système
+montants pour un attribut) ; la contre-passation datée après la borne d'une écriture gelée complètement (`Today`), **et son
+lettrage système** ; **par contraste**, l'annulation d'un règlement client et le dé-rapprochement (datés de
+l'origine) dont l'écriture d'origine est gelée à la borne : `ACCOUNT_FROZEN`, rien d'écrit ; le règlement d'une facture dont la ligne de créance est gelée complètement (lettrage système
 permis) ; la sérialisation : une pose de gel concurrente d'une création sur le même compte (deux connexions) — l'une
 attend l'autre, et le résultat est cohérent (création refusée si la pose a commité avant, ou pose après une création
 commitée). 
 
 **AC-12 — Tests de l'API** : le `409 ACCOUNT_FROZEN` et ses `details` traversent la frontière HTTP pour
 `POST /journal-entries`, `PUT`, `DELETE`, `POST /letterings`, `DELETE /letterings/{key}`, la réaffectation d'une
-facture (`POST /invoices/{id}/reassign-project`), par session et par clé d'API `read-write` (le gel vaut pour tout
+facture (`POST /invoices/{id}/reassign-project`), et **`POST /journal-entries/{id}/reverse` permis** d'une écriture
+gelée dont le jour dépasse la borne (par contraste avec une annulation depuis la fiche, refusée), par session et par clé d'API `read-write` (le gel vaut pour tout
 acteur, Administrateur compris : seule la levée lui est réservée) ; un lot de rapprochement
 (`POST /reconciliation/accept`) rend `ACCOUNT_FROZEN` dans `failed[]` en `200`, et un règlement groupé le rend par son
 refus de groupe (AC-9).
@@ -247,6 +298,9 @@ serveur, déjà traduit, ou comme relevant de tva8-2. Les tables de libellés de
 que `failed[]` peut porter) reçoivent le code, et leurs **décomptes de codes** écrits et testés se recomptent depuis
 la source.
 Textes dans les quatre catalogues, `npm run lint-i18n-ownership` vert, `sitesTotal` de `i18n-keys.test.ts` recompté.
+Dans `editRefusalOutcome` (`journal-entries/form-helpers.ts`), `ACCOUNT_FROZEN` est classé **`stay`** : la saisie est
+en cause (date ou compte déplacé dans la période gelée), le formulaire reste ouvert et le message du serveur
+s'affiche ; recharger (`stale`) perdrait la saisie, et l'explication d'un gel survenu entre-temps est celle de tva8-2.
 Tests Vitest des sites modifiés. Un test E2E partiel : modifier une écriture d'un compte gelé dans la fiche d'écriture
 → le message s'affiche ; **capture** du message (état d'écran touché), thème clair, sous
 `kesh-gate-logs/epic-tva/tva-8/captures/`.
@@ -256,9 +310,14 @@ Tests Vitest des sites modifiés. Un test E2E partiel : modifier une écriture d
 **AC-14** — `docs/manual/fr/user-manual.tex`, sous-section « Geler un compte » (tva8-1a) : ce qui est refusé, à
 quel niveau, la contre-passation permise, le lettrage et le règlement permis ; la phrase de tva8-1a qui annonçait le
 refus à venir est retirée. `docs/api-external.md` : `409 ACCOUNT_FROZEN` à la table des codes (§ 10), ses `details`,
-les routes concernées, le refus par proposition des lots et le refus de groupe du règlement groupé, la valeur neuve de
+les routes concernées (sections `PUT` et `DELETE` d'une écriture, lettrage, dévalidation d'une facture, annulation de
+règlement et de facture fournisseur, réaffectation analytique ; **les deux tableaux de refus du lettrage** et la liste
+ordonnée dont `manualDissolutionBlockedBy` suit l'ordre ; **les annulations datées de l'origine refusées sous gel**),
+le refus par proposition des lots et le refus de groupe du règlement groupé, la valeur neuve de
 `manualDissolutionBlockedBy` (AC-7) ; les prédictions qui ne l'annoncent pas (AC-9 bis) ; ⚠️ changement de contrat (un
 geste qui réussissait est refusé, sur un compte gelé seulement). PDF non commité.
+*(Report de la validation P2 de tva8-1a, orchestrateur : `docs/manual/fr/admin-manual.tex`, section *Conformité
+OLICo Art. 9* — ajouter le gel de compte à l'énumération de ce qui fige une écriture.)*
 
 ## Tasks / Subtasks
 
@@ -280,7 +339,10 @@ geste qui réussissait est refusé, sur un compte gelé seulement). PDF non comm
 - Verrous neufs : le lettrage et la réaffectation prennent désormais des comptes en partagé **après** leurs
   exercices, comme le `PUT` (cycle hérité exercice ↔ compte avec le règlement client et le complément 25-7, qui
   tiennent un compte `FOR UPDATE` puis l'exercice). Vérifier que leurs routes sont rejouées (`retry_on_deadlock`,
-  routes `Rejouee`) et l'écrire à « Ordre des verrous » des doc-comments touchés. La pose et la levée (tva8-1a) ne
+  routes `Rejouee`) et l'écrire à « Ordre des verrous » des doc-comments touchés. *(Relevé à la validation P2 : les
+routes du lettrage sont enveloppées par `retry_on_deadlock` — `routes/letterings.rs` lignes 215 et 275 — et la
+réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'étape 0 qu'aucun autre appelant de
+`create_in_tx_inner`, `update_in_tx` ou `delete_in_tx` n'est sans rejeu.)* La pose et la levée (tva8-1a) ne
   prennent que le compte : aucun cycle avec elles.
 - Ne pas confondre avec `DbError::AccountsNotPostable`, `InactiveOrInvalidAccounts` ni la garde du compte miroir
   (Story 47-1), qui refusent un compte, non une date.
@@ -292,7 +354,9 @@ geste qui réussissait est refusé, sur un compte gelé seulement). PDF non comm
 
 - **Ajouté** — Un compte gelé refuse, jusqu'à sa borne, la création, la modification et la suppression des écritures
   qui le touchent (gel complet : aussi le lettrage manuel et la réaffectation analytique) ; la contre-passation datée
-  après la borne, et le lettrage qu'elle ou un règlement entraîne, restent permis.
+  après la borne, et le lettrage qu'elle ou un règlement entraîne, restent permis. L'annulation d'un règlement ou d'une
+  facture fournisseur et le dé-rapprochement, datés de l'écriture d'origine, sont refusés tant que cette écriture est
+  gelée : lever le gel d'abord.
 - ⚠️ **Contrat de l'API** : `409 ACCOUNT_FROZEN` (`details.accountId`, `accountNumber`, `level`, `frozenThrough`,
   `attempted`) sur un geste qui réussissait, pour un compte gelé seulement ; dans `failed[]` pour les lots.
 
@@ -313,6 +377,19 @@ geste qui réussissait est refusé, sur un compte gelé seulement). PDF non comm
   l'AC-12 ; mot entier au détecteur (`journal_entry_number_sequences`) ; rejeu post-restauration nommé ; DRY
   `classify_update` / `is_no_op_change` ; appelants de `delete_in_tx` cités ; i18n (`sitesTotal`, propriété des
   clés) ; verrous neufs (Dev Notes). Changements proposés au registre : rapport de passe, section « À reporter ».
+- 2026-12-03 — **Validation P2 (modèle B)**, revue adversariale complète, remédiations de la P1 relues contre le code.
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 9 LOW**. Remédié dans la fiche : M1 les annulations
+  datées de l'origine (`OriginDate`) sont refusées sous gel, seules `/reverse` et `/reverse-at-next-fiscal-year-start`
+  passent — AC-4, AC-7 (portée de l'exemption), AC-11, AC-12, Notes de version ; M2 la lecture des bornes prend un mode
+  de lecture (verrouillante / non verrouillante) pour la prédiction de `find_group_detail`, signature de
+  `manual_dissolution_step` — AC-3, AC-7 ; M3 dérogation écrite à la règle de splitting, livraison en deux séries de
+  commits. LOW, tous remédiés : classification après 6-bis (AC-5) ; position de la lecture et instantané (AC-4) ;
+  aucune lecture de bornes en mode système (AC-3) ; inventaires `insert_lines` homonymes et constructions
+  `Mode::System` contre motifs de `match` (AC-10) ; `ACCOUNT_FROZEN` classé `stay` à `editRefusalOutcome` (AC-13) ;
+  tableaux de refus de `api-external.md` (AC-14) ; constructeur unique de `DbError::AccountFrozen` (AC-2) ; verdict
+  `ReversalDateVerdict` aux prédictions (AC-9 bis) ; routes rejouées relevées (Dev Notes). Remédiations de la P1
+  contrôlées au code : H1 (filtre de société), M1 à M8 conformes aux lignes citées, sans régression relevée. Changements
+  proposés au registre : rapport de passe, section « À reporter ».
 
 ## Dev Agent Record
 
