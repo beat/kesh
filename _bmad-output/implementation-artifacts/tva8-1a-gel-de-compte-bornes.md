@@ -1,6 +1,6 @@
 # Story tva8-1a : Gel de compte — les deux bornes, leur pose et leur levée
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -402,15 +402,15 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
 
 ## Tasks / Subtasks
 
-- [ ] T0 — Relire les points renvoyés « à l'étape 0 » par le Change Log ; citer les lignes lues.
-- [ ] T1 — Tests rouges : `account_freezes.rs` (AC-6), e2e API (AC-8), Vitest (AC-9).
-- [ ] T2 — Migration, audit des migrations, schéma de test, P6, P7 (AC-1) ; sauvegarde, CSV et restauration (AC-2,
+- [x] T0 — Relire les points renvoyés « à l'étape 0 » par le Change Log ; citer les lignes lues.
+- [x] T1 — Tests rouges : `account_freezes.rs` (AC-6), e2e API (AC-8), Vitest (AC-9).
+- [x] T2 — Migration, audit des migrations, schéma de test, P6, P7 (AC-1) ; sauvegarde, CSV et restauration (AC-2,
   AC-2 bis).
-- [ ] T3 — Entité, colonnes, `freeze`, `unfreeze` (AC-3 à AC-5).
-- [ ] T4 — Routes, liste blanche, i18n des codes, registres (AC-7).
-- [ ] T5 — Écran, i18n, E2E, captures (AC-9).
-- [ ] T6 — Manuels FR, `api-external.md` (AC-10).
-- [ ] T7 — Gates au dernier commit de code : nextest complète (la story touche `kesh-db`), gate frontend, E2E partiel
+- [x] T3 — Entité, colonnes, `freeze`, `unfreeze` (AC-3 à AC-5).
+- [x] T4 — Routes, liste blanche, i18n des codes, registres (AC-7).
+- [x] T5 — Écran, i18n, E2E, captures (AC-9).
+- [x] T6 — Manuels FR, `api-external.md` (AC-10).
+- [x] T7 — Gates au dernier commit de code : nextest complète (la story touche `kesh-db`), gate frontend, E2E partiel
   des specs touchées et neuves.
 
 ## Dev Notes
@@ -554,7 +554,141 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
   reçoivent pas les bornes, dit (AC-3) ; (3) le point (vi) d'`audit_route_registry.rs` énumère chaque route rejouée :
   les deux handlers y entrent, non seulement son décompte (AC-7) ; (4) `jour_suisse_nuit_e2e.rs`, qui teste déjà le
   verrou des livres de nuit, cité comme patron (AC-8). Rien à reporter.
+- 2026-12-04 — **Développement** (agent de développement, `bmad-dev-story`, mode non interactif) : tests rouges
+  (`d33fb4f22`), code (`675a2044d`), docs (`438182669`), deux corrections relevées par les gates (`fef19329d`,
+  `840f8d63c`). Statut `review`. Détail au Dev Agent Record.
 
 ## Dev Agent Record
 
-*(à remplir par le développement)*
+### Étape 0 (T0)
+
+Aucun point du Change Log n'est renvoyé « au T0 » ni « à l'étape 0 » : `grep -n "T0\|étape 0"` sur la fiche ne rend
+que la ligne de la tâche elle-même (« - [ ] T0 — Relire les points renvoyés « à l'étape 0 » par le Change Log ; citer
+les lignes lues. »). Les sites que les validations citaient au code ont été relus avant d'écrire : `lock_books` /
+`unlock_books` (`companies.rs:1190`, `:1268`), `FIND_BY_ID_FOR_UPDATE_SQL` (`accounts.rs:63`), `present_or_null`
+(`routes/accounts.rs:207`, privé), la ligne `SITES` de `run_backup_and_restore` à `User, 2`
+(`audit_acteur_garde.rs:203`), `assert_eq!(total, 99` et `total - 65` (`migrations_upgrade_path.rs:142`, `:245`),
+`COMPTE_CHAMPS: usize = 74` (`dates_recues_garde.rs:554`), partition d'`audit_route_registry.rs` (167, 159, 171, 135,
+171), « 159 des 167 routes à verbe mutant » (`admin-manual.tex:3703`), « seize colonnes » (`api-external.md:1465`),
+`sample_account()` (`csv_tables.rs:1926`), `dayAfter` (`exchange-rates-grid.ts:172`, un seul appelant, ligne 403).
+
+### Tests d'abord (T1)
+
+Écrits avant le code et constatés rouges (journaux sous `kesh-gate-logs/epic-tva/tva-8/logs/`) :
+`1a-rouge-rust.log` — `account_freezes.rs` ne compile pas (33 erreurs : `freeze`, `unfreeze`, les trois constantes,
+`FreezeTarget`, les deux champs d'`Account` absents) ; `1a-rouge-vitest.log` — 3 fichiers rouges (`freeze` et les
+deux dialogues introuvables, 6 tests `dayAfter` en `TypeError`). Commit `d33fb4f22`.
+
+### Implémentation
+
+- **Migration** `20261210000001_account_freezes.sql` : un `ALTER TABLE accounts` (deux `DATE NULL`, sans défaut),
+  DDL seul, non breaking, `kesh_version_min_required` inchangé (0.17.6), pas de bump Cargo. Registre
+  `migrations.sha384` : ligne ajoutée (somme du fichier final). Audit des migrations : ligne `tracked-by-sqlx`,
+  en-tête et `Total` **100**, partition recomptée sur le tableau : `yes` 14, `tracked-by-sqlx` **86**, `no` 0
+  (`ls …/*.sql | wc -l` = 100, `grep -c '^| \`20'` = 100). Squash régénéré par `scripts/regen-test-schema.sh`
+  (100 migrations, 50 tables, rejeu vérifié ; C-1a-13). **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to"
+  crates/` relu ; seul site positionnel à total codé en dur : `upgrade_path_preserves_data` — `total` 99 → **100**,
+  soustracteur 65 → **66**, frontière 34 inchangée, valeurs `\b65\b`/`\b99\b` grepées dans le fichier (doc-comment,
+  commentaire, `.expect`, message de l'assertion de `apply_migrations_up_to`) ; les autres sites sont relatifs
+  (`pre_upgrade_backup/tests.rs:187/194/509`, `sauvegarde_avant_migration.rs:28/43`, `grouped_settlements.rs:1304`)
+  ou résolus par version (`common::migrations_before` des six fichiers de backfill) et ne bougent pas. **P7** :
+  DDL seul, `every_data_backfill_migration_is_triaged` vert sans entrée neuve.
+- **Sauvegarde (AC-2)** : rien de neuf à l'export/import (`export_table` lit le schéma ; `is_required` ne refuse
+  qu'une colonne `NOT NULL` sans défaut) ; prouvé par `full_import_keeps_account_freezes_and_takes_a_backup_without_them`
+  (aucune entrée à `ABSENCES_ADMISES_EPIC_37`). CSV : deux colonnes en fin de ligne après `mirror_account_id`
+  (`fmt_opt_date`), tests de sérialisation mis à jour et neuf (`…_carries_the_freeze_bounds`).
+- **Restauration (AC-2 bis)** : dans `run_backup_and_restore`, lecture des comptes gelés de la première société
+  après `write_pre_import_backup` et à côté de `books_lock_before`, relecture après le restore, appariement par
+  numéro ; `account.freeze_restored` par compte dont une borne a reculé ou disparu (identifiant 0 si le compte
+  n'existe plus), signée `audit_uid`, `details` = `number`, `before`, `after`, `motif`, `triggered_by_user`. La
+  comparaison « a reculé » est extraite en `borne_a_recule`, partagée avec `books.restored` (comportement
+  inchangé). `audit_acteur_garde.rs` : `run_backup_and_restore` `User, 2` → **3**.
+- **Dépôt (AC-3 à AC-5)** : `Account` porte les deux bornes, lues par `columns!()` ; `NewAccount` / `AccountUpdate`
+  inchangés ; `FreezeTarget` (`Keep`, `Remove`, `MoveBack`) dans `entities/account.rs`. `accounts::freeze` et
+  `accounts::unfreeze` suivent les gardes de la fiche dans l'ordre ; lecture `FIND_BY_ID_FOR_UPDATE_SQL` partagée
+  (`lock_account_of_company_in_tx`), écriture, audit et relecture partagés (`write_freeze_bounds`), l'action écrite
+  en toutes lettres à chaque site par `NewAuditLogEntry::par` (la garde `audit_label_registry.rs` lit les littéraux
+  — un premier jet passait l'action par paramètre et la garde l'a refusé). `version + 1` à chaque pose et levée.
+- **API (AC-7)** : `FreezeAccountRequest`, `UnfreezeAccountRequest` (`present_or_null`, `motif` en
+  `#[serde(default)]`), handlers `freeze_account` (`comptable_routes`) et `unfreeze_account` (entre les marqueurs
+  `KESH-ADMIN-ROUTES`), `null` refusé à la pose en `400 VALIDATION_ERROR`, `borner_opt` sur les quatre champs,
+  `retry_app_on_deadlock("accounts::freeze" | "accounts::unfreeze")`, jour de Zurich par `state.horloge`. Liste
+  blanche d'`errors.rs` : trois codes, replis égaux aux valeurs `fr-CH`. `AccountResponse` : deux champs absents
+  quand vides. Registres : `audit_route_registry.rs` (deux entrées `Traced, SansEcritureAuJournal`, point (vi)
+  « trente-neuf », partition `LIB_ROUTES` **169**, `traced` **161**, registre **173**, `sans_ecriture` **137**,
+  `tout` **173**, recomptés par la garde), `admin_pat_denied_e2e.rs` (couple ajouté, commentaires 57 → 58,
+  répartition `(15, 42)` → **`(15, 43)`**, relevée par la garde), `audit_labels.rs` (trois actions, ordre
+  alphabétique), `dates_recues_garde.rs` (quatre `ClasseB`, `COMPTE_CHAMPS` 74 → **78**, recompté par la garde),
+  `dates_bornes_e2e.rs` (quatre lignes, l'autre borne dans le corps, bornes remises en SQL).
+- **i18n** : quatre catalogues — trois `accounts-error-*`, trois `audit-log-action-account-*`, 26 clés d'écran
+  `accounts-freeze-*` / `accounts-unfreeze-*`.
+- **Écran (AC-9)** : `freeze.ts` (marques, droits, bornes des champs, corps), `AccountFreezeDialog.svelte`,
+  `AccountUnfreezeDialog.svelte` (C-1a-14), page du plan comptable (marques en forme suisse, boutons, liste
+  rechargée après succès). `dayAfter` déplacé dans `local-date.ts` sur `decalerJour` partagé avec `dayBefore`.
+  `sitesTotal` 4114 → **4147** et la garde des libellés en dur 178 → **180** (`conforme` 157 → 159), relevés par
+  les gardes. Spec E2E neuve `accounts-freeze.spec.ts`.
+- **Docs (AC-10)** : manuel utilisateur, sous-section « Geler un compte » (`sec:gel-compte`), avec la phrase que
+  tva8-1b retire ; manuel d'administration (item du gel, audit, « 161 des 169 », « 161 + 4 + 4 = 169 ») ;
+  `api-external.md` (tableau, note ¹⁵, section « Geler un compte », `accounts.csv` à dix-huit colonnes). PDF non
+  commités ; aucun `CHANGELOG.md`.
+
+### Gates réellement exécutés
+
+- En cours : `cargo fmt --all -- --check` et `cargo clippy --workspace --all-targets -- -D warnings` verts (dernier
+  passage après `fef19329d`, code Rust inchangé depuis) ; ciblés : `1a-db` (61 tests, 61 passés), `1a-api2`
+  (388 tests, 386 passés, 2 échecs — `admin_pat_denied_e2e` et `audit_label_registry`, corrigés), `1a-api3`
+  (69 tests, 69 passés) ; Vitest ciblé (280 puis 227 passés).
+- `1a-final` (nextest complète, profil ci, à `438182669`, Rust identique à `fef19329d`) : **7336 exécutés, 7334
+  passés, 2 échecs, 20 ignorés** — les deux échecs, `kesh-i18n loader::tests::les_prescriptions_de_reouverture_*`
+  (garde G8 : le verbe « rouvre » du texte `accounts-unfreeze-description`), corrigés par `840f8d63c`.
+- Gate frontend `1a-final2` (à `fef19329d`) : check 0 erreur (30 avertissements, aucun dans les fichiers de la
+  story), lint-i18n-ownership vert, test:unit **6597 passés (373 fichiers)**, build vert.
+- E2E partiel `1a-e2e` (port 3481 ; `accounts-freeze`, `accounts`, `accounts-mirror`, `accounts-groups`) :
+  **17 passés**.
+- **Gates finaux, au dernier commit de code `840f8d63c`** :
+  - nextest complète `1a-final3` (profil ci, base remise à zéro, `kesh-mariadb-dev4`) : **7336 exécutés, 7336
+    passés, 20 ignorés** (référence de l'epic avant code, `logs/baseline.log` : 7302 passés, 20 ignorés ; +34) ;
+  - gate frontend `1a-final3` : check 0 erreur (30 avertissements préexistants, aucun dans les fichiers de la
+    story), lint-i18n-ownership vert, test:unit **6597 passés (373 fichiers)**, build vert ;
+  - E2E partiel `1a-e2e2` (port 3481 ; `accounts-freeze`, `accounts`, `accounts-mirror`) : **15 passés** ;
+  - `cargo fmt --check` et `clippy -D warnings` : verts au code Rust de `fef19329d`, inchangé par `840f8d63c`
+    (catalogue `fr-CH` et un `.svelte`).
+
+### Écarts à la fiche
+
+- Le texte de l'avertissement du dialogue de levée ne dit pas « rouvre » (garde G8 du catalogue, réservée à la
+  réouverture d'exercice) : « Lever un gel rend de nouveau modifiables les lignes du compte. »
+- Les marques de gel et *Lever le gel…* s'affichent aussi sur un compte archivé ou non imputable (C-1a-15).
+- Le test de nuit vit dans `account_freezes_e2e.rs` (fichier neuf de l'AC-8), sur le patron de
+  `jour_suisse_nuit_e2e.rs`, non dans ce dernier.
+
+### Choix (registre)
+
+C-1a-13 (squash régénéré par le client de la station), C-1a-14 (deux composants de dialogue et `freeze.ts`),
+C-1a-15 (marques et levée sur tout compte gelé), C-1a-16 (jour de Zurich lu à l'ouverture du dialogue).
+
+### Captures (thème clair, hors dépôt)
+
+`kesh-gate-logs/epic-tva/tva-8/captures/1a-liste-marques.png`, `1a-dialogue-pose.png`, `1a-refus-affiche.png`,
+`1a-dialogue-levee.png`.
+
+### File List
+
+- `crates/kesh-db/migrations/20261210000001_account_freezes.sql` (neuf), `crates/kesh-db/migrations.sha384`,
+  `crates/kesh-db/test-schema/0001_schema_squash.sql`, `crates/kesh-db/src/entities/account.rs`,
+  `crates/kesh-db/src/entities/mod.rs`, `crates/kesh-db/src/repositories/accounts.rs`,
+  `crates/kesh-db/tests/account_freezes.rs` (neuf), `crates/kesh-db/tests/migrations_upgrade_path.rs`
+- `crates/kesh-api/src/routes/accounts.rs`, `crates/kesh-api/src/routes/admin.rs`, `crates/kesh-api/src/lib.rs`,
+  `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/audit_labels.rs`, `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/tests/account_freezes_e2e.rs` (neuf), `admin_full_import_e2e.rs`, `admin_pat_denied_e2e.rs`,
+  `audit_acteur_garde.rs`, `audit_route_registry.rs`, `dates_bornes_e2e.rs`, `dates_recues_garde.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/accounts/freeze.ts` (neuf), `freeze.test.ts` (neuf), `AccountFreezeDialog.svelte`
+  (neuf), `AccountUnfreezeDialog.svelte` (neuf), `AccountFreezeDialogs.test.ts` (neuf), `accounts.api.ts`,
+  `accounts.types.ts` ; `frontend/src/lib/shared/utils/local-date.ts`, `local-date.test.ts` ;
+  `frontend/src/lib/features/exchange-rates/exchange-rates-grid.ts` ; `frontend/src/routes/(app)/accounts/+page.svelte` ;
+  `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` ;
+  `frontend/tests/e2e/accounts-freeze.spec.ts` (neuf)
+- `docs/migrations-idempotence-audit.md`, `docs/api-external.md`, `docs/manual/fr/user-manual.tex`,
+  `docs/manual/fr/admin-manual.tex`
+- `_bmad-output/implementation-artifacts/epic-tva-8-choix-autonomes.md`, `sprint-status.yaml`, cette fiche
