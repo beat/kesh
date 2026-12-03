@@ -1,6 +1,6 @@
 # Story tva8-1a : Gel de compte — les deux bornes, leur pose et leur levée
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -70,9 +70,16 @@ nullable). Elle ajoute :
   `let n_before_upgrade_window = total - 65;`). Les deux nombres se bougent **du même pas** (total + 1,
   soustracteur + 1 : la frontière de 34 migrations ne bouge pas, faute de quoi la fenêtre glisse et le test rougit sur
   `COUNT(accounts)` et non sur son compteur), avec l'historique en commentaire (« Story tva8-1a : 65 → 66, frontière
-  inchangée ») et le message de l'assertion de `apply_migrations_up_to` qui cite `total - 65` et `total == 99` ; les autres sites (`pre_upgrade_backup/tests.rs`,
-  `sauvegarde_avant_migration.rs`) sont relatifs et ne bougent pas. Valeurs **recomptées** à la fusion (TVA-1 ajoute
-  aussi une migration) ;
+  inchangée ») et le message de l'assertion de `apply_migrations_up_to` qui cite `total - 65` et `total == 99` ; les
+  autres occurrences de ces deux valeurs dans le même fichier suivent (doc-comment « `total - 65` migrations
+  appliquées » du test, commentaire « sauf les 65 dernières », `.expect("apply_migrations_up_to(total - 65) failed")`,
+  message « 99 migrations attendues (98 précédentes + … ) » et la liste des ajouts en commentaire) — le développeur
+  grepe les **valeurs** `\b65\b` et `\b99\b` dans le fichier, non une phrase. Les autres sites du grep sont relatifs
+  (`pre_upgrade_backup/tests.rs`, `sauvegarde_avant_migration.rs`, `assert_eq!(total, avec_cle)` de
+  `grouped_settlements.rs`) ou résolus par version (`common::migrations_before`, dans `accounts_role_backfill.rs`,
+  `audit_log_company_id_backfill.rs`, `closing_accounts_backfill.rs`, `invoice_lines_revenue_account_backfill.rs`,
+  `journal_entry_number_sequences_bootstrap.rs`, `lettering_documents_backfill.rs`) et ne bougent pas. Valeurs
+  **recomptées** à la fusion (TVA-1 ajoute aussi une migration) ;
 - le registre des checksums **`crates/kesh-db/migrations.sha384`** (append-only, une ligne `<version> <sha384>` par
   migration) : la nouvelle migration s'y **inscrit** — c'est le geste qui la déclare publiée —, faute de quoi
   `published_migrations_keep_their_checksums` (`test_schema_guard.rs`) rougit (« migration(s) absente(s) du registre ») ;
@@ -133,7 +140,9 @@ sauvegarde qui avance la borne n'en écrit aucune. Le manuel d'administration le
 `frozen_full_through: Option<NaiveDate>` et `frozen_amounts_through: Option<NaiveDate>`, lues par la liste de
 colonnes du dépôt (`COLUMNS`, `crates/kesh-db/src/repositories/accounts.rs`). **Aucune** écriture existante du compte
 ne les modifie : `create`, `update` (remplacement complet), `apply_groups`, `archive`, `reactivate`, `bulk_create*`
-les laissent telles quelles (un compte créé naît sans gel). Test : un `update` d'un compte gelé conserve ses deux
+les laissent telles quelles (un compte créé naît sans gel). `NewAccount` et la structure de modification du compte
+**ne reçoivent pas** ces champs : les bornes ne s'écrivent que par `freeze` et `unfreeze` (et un littéral de
+`NewAccount`, écrit dans des dizaines de tests, ne bouge pas). Test : un `update` d'un compte gelé conserve ses deux
 bornes.
 
 Les deux bornes sont **indépendantes** : aucune relation n'est imposée entre elles (un gel complet postérieur au gel
@@ -287,8 +296,10 @@ date **fixe** passée en argument (jamais tirée de `Utc::now()` ni de `.date_na
   `the_registry_partition_is_what_the_story_declares`, `LIB_ROUTES.len()` (167 à la rédaction → 169), `traced`
   (159 → 161) et `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` (171 → 173) ; dans
   `the_replay_partition_is_what_the_story_declares`, `sans_ecriture` (135 → 137) et `tout.len()` (171 → 173), chacune
-  avec son message ; le décompte en commentaire des routes `SansEcritureAuJournal` rejouées (point (vi) de l'en-tête,
-  « trente-sept » → trente-neuf) ; et la phrase du manuel d'administration que
+  avec son message ; le point (vi) de l'en-tête, qui énumère chaque route `SansEcritureAuJournal` rejouée avec son
+  enveloppe et son opération : les deux handlers y entrent (`retry_app_on_deadlock`, opérations `accounts::freeze` et
+  `accounts::unfreeze`, aucune preuve dynamique du rejeu, comme `accounts::apply_groups`), et son décompte
+  (« trente-sept » → trente-neuf) ; et la phrase du manuel d'administration que
   `le_manuel_dit_le_compte_du_registre` confronte à ces nombres (AC-10). Les valeurs se **recomptent** depuis le
   registre au moment du commit, non s'incrémentent de celles d'ici (un autre epic peut avoir ajouté une route) ;
   `admin_pat_denied_e2e.rs` (la route de
@@ -317,7 +328,8 @@ clé `read` refusée à la pose ; clé refusée à la levée), le corps `null` r
 `400` comme le motif blanc, l'année hors plage refusée, chaque code de refus traversant la frontière HTTP avec son
 statut, la réponse portant les bornes (et ne les portant pas pour un compte non gelé), l'isolation entre sociétés
 (`404`). Les dates de ces tests se tirent de `common::jour::aujourd_hui_test()` (jamais de `Utc::now()` : la garde
-`date_du_jour_garde.rs` rougirait). Un test **de nuit** (patron de `horloge_routes_e2e.rs` : `HorlogeFixe` à
+`date_du_jour_garde.rs` rougirait). Un test **de nuit** (patron de `horloge_routes_e2e.rs`, et de `jour_suisse_nuit_e2e.rs`, qui le fait déjà pour
+`books-lock` et `books-lock/release` : `HorlogeFixe` à
 `2025-12-31T23:30:00Z`, soit le 1er janvier 2026 à Zurich) prouve que « aujourd'hui » est le jour de Zurich : une borne
 posée au `2025-12-31` est acceptée, une borne au `2026-01-01` refusée en `accountFreezeBoundNotPast`, à la pose comme
 au recul de la levée. Les tests de l'API portent `#[sqlx::test(migrations = "../kesh-db/test-schema")]`, ceux du
@@ -529,6 +541,19 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
   `common::jour::aujourd_hui_test()` ; test de nuit sur l'horloge de l'état (jour de Zurich) ; graphies de
   `#[sqlx::test(migrations = …)]` que le garde du schéma de test admet (AC-8) ; dérogation à la règle de splitting
   écrite comme telle (Dev Notes). Rien à reporter à une fiche sœur ou au registre.
+- 2026-12-03 — **Validation P7 (modèle A)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, tous remédiés dans la fiche. Les
+  remédiations des P5 et P6 ont été relues au code et tiennent (`migrations.sha384` et
+  `published_migrations_keep_their_checksums`, `test_schema_guard.rs:615` ; `assert_eq!(total, 99` et
+  `let n_before_upgrade_window = total - 65;`, `migrations_upgrade_path.rs:142` et `:245` ; `COMPTE_CHAMPS: usize =
+  74`, `dates_recues_garde.rs:554`, et un champ en `present_or_null` compté non borné, donc en exception ; partition
+  d'`audit_route_registry.rs` à 167, 159, 171, 135, 171 et phrase « 159 des 167 routes à verbe mutant » du manuel
+  d'administration ; ligne `SITES` de `run_backup_and_restore` à `User, 2`). LOW : (1) les autres sites du grep P6
+  étaient énumérés comme deux fichiers relatifs ; huit autres existent, tous résolus par version ou relatifs —
+  nommés, et les autres occurrences de 65 et 99 dans `migrations_upgrade_path.rs` (doc-comment, commentaire,
+  `.expect`, message) renvoyées au grep de la valeur (AC-1) ; (2) `NewAccount` et la structure de modification ne
+  reçoivent pas les bornes, dit (AC-3) ; (3) le point (vi) d'`audit_route_registry.rs` énumère chaque route rejouée :
+  les deux handlers y entrent, non seulement son décompte (AC-7) ; (4) `jour_suisse_nuit_e2e.rs`, qui teste déjà le
+  verrou des livres de nuit, cité comme patron (AC-8). Rien à reporter.
 
 ## Dev Agent Record
 
