@@ -1434,3 +1434,16 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
+  # 2026-12-03 — Epic TVA-3 « Le décompte tiré du grand livre, et son XML » (numéro provisoire, à attribuer par le mainteneur) ;
+  # ébauche : seule la crate pure kesh-vat (XML eCH-0217 2.0.0) part tôt, en parallèle de TVA-1 ; aucune migration ;
+  # fichier epic-tva-3-xml.md ; branche epic/tva-3-xml. Le kickoff complet suit la fin de TVA-1.
+  epic-tva-3: in-progress  # 2026-12-03 ébauche (XML seulement)
+  tva3-1-formulaire-effectif-calcul: backlog  # closes #390, closes #1605, refs #391 ; dépend de TVA-1
+  tva3-2-formulaire-ecran-pdf: backlog
+  tva3-3-concordance: backlog  # closes #392
+  tva3-4-corrections-impot-prealable: backlog  # closes #393
+  tva3-5-xml-ech0217: split  # 2026-12-03 en tva3-5a (crate pure) et tva3-5b (route, dépend de tva3-1)
+  tva3-5a-crate-kesh-vat: backlog  # crate pure kesh-vat, XML eCH-0217 2.0.0
+  tva3-5b-route-xml: backlog  # dépend de tva3-1 et tva3-5a
+  tva3-6-solde: backlog
+  epic-tva-3-retrospective: optional
