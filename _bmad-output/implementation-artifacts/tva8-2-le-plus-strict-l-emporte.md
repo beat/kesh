@@ -82,7 +82,8 @@ période (au moins une ligne ouverte), qui n'est **pas** un gel de l'écriture e
 - `Gesture` : `Amounts` (créer, supprimer, changer date, compte ou montant), `VatAttributes`, `OtherAttributes`.
   ⚠️ **Ce type remplace `EntryGesture` de tva8-1b** (`Create`, `ChangeAmounts` et `Delete` deviennent `Amounts` ;
   `ChangeAttributes` devient `OtherAttributes` ; `is_no_op_change`, que tva8-1b écrit sur « `classify_update` rend
-  `ChangeAttributes` », lit désormais `OtherAttributes`) : `classify_update` rend un `Gesture` (`Amounts` ou `OtherAttributes` ;
+  `ChangeAttributes` », lit désormais `OtherAttributes`) : `classify_update` rend un `Gesture` (`Amounts` ou `OtherAttributes` — *report de la validation P4 de tva8-1b,
+orchestrateur : le journal est un attribut, C-1b-8* ;
   `VatAttributes` s'y ajoutera à l'intégration de TVA-1.4, quand la ligne porte des attributs de TVA), et la fonction
   `refuses(FreezeLevel, EntryGesture)` de tva8-1b est **supprimée** au profit de `verdict_of` — une seule table, ses
   tests unitaires repris dans ceux de l'AC-9. `level_at` et `FrozenBy` de tva8-1b restent ; `entry_freeze`, qui ne rend
@@ -212,8 +213,9 @@ doublon. Les rangs des refus ne changent pas, et il y a **deux positions d'appel
    l'écriture est ouvert (`find_later_closed`, dans le bras du `match`) : cette lecture conditionnelle reste, l'appel
    précoce se faisant sur les gels lus à ce point (exercice clos seul, puis exercice postérieur clos) ;
 2. **la position du verrou de période** (création : étape 1-bis ; `PUT` : étape 7 ; suppression : étape 3-quater) —
-   **un** appel sur **tous** les gels (verrou de période, gel complet, gel des montants, et les gels d'exercice déjà
-   éprouvés), avant la marque de lettrage (étapes 7-bis et 3-quinquies, qui restent le dernier refus, C126).
+   **un** appel sur **tous** les gels (verrou de période, gel complet, gel des montants), avant la marque de lettrage (étapes 7-bis et 3-quinquies, qui restent le dernier refus, C126). *(Validation P5)* Les gels d'exercice n'y figurent pas : s'il y en avait un,
+   la position précoce aurait déjà refusé, aucun gel d'exercice n'étant `Allowed` pour aucun geste ; les faits
+   d'exercice ne sont donc pas conservés d'une position à l'autre.
 
 Le nom de l'exercice que porte `Gel::FiscalYearClosed` (`Option<String>`, AC-1) **ne se lit qu'à l'écran** : colonne
 `fy.name` ajoutée à la jointure de lecture de `modification_state` (AC-6 ; aujourd'hui `SELECT fy.status,
@@ -323,7 +325,10 @@ se liraient deux fois).
 clos, exercice postérieur clos, garde d'écriture, réévaluation, verrou de période, lettrage), avec **une** insertion : le
 gel complet, **juste avant** `PERIOD_LOCKED`, sous un code neuf `ACCOUNT_FROZEN_FULL` — **quatorzième valeur** de
 `modificationBlockedBy`, `modifiable` à `false`, étiquette `modificationBlockedLabel` = numéro du compte ; un `PUT` est
-alors refusé quel que soit son corps. Le gel des montants **ne produit aucun motif** : `modifiable` reste `true`, car un
+alors refusé quel que soit son corps. *(Validation P5, DRY)* Le code et l'étiquette d'un gel complet s'écrivent **une
+fois** : `ModificationBlocker::AccountFrozenFull { account_number }` reprend le code `ACCOUNT_FROZEN_FULL` et l'étiquette
+(numéro du compte) de la cause de `editPermission`, par la même fonction (p. ex. `Gel::code()` et `Gel::label()` de
+`kesh-core`, que la projection de la route et `ModificationBlocker` appellent) — pas deux tables de chaînes. Le gel des montants **ne produit aucun motif** : `modifiable` reste `true`, car un
 `PUT` d'attributs y passe (AC-8) ; c'est `editPermission.amounts` qui dit qu'on n'y supprime ni ne déplace rien.
 Conséquences à tenir dans le même commit : la variante `ModificationBlocker::AccountFrozenFull` et son `code()` /
 `label()` (`crates/kesh-db/src/errors.rs`), les doc-comments « treize valeurs » (`errors.rs`, `routes/journal_entries.rs`),
@@ -331,8 +336,9 @@ le type et le test « exactement treize codes » (`journal-entries.types.ts`, `b
 `blocker-messages-keys.test.ts`), et le décompte des codes vus dans `journal_entry_reversal_e2e.rs`.
 
 **Le service de lecture** (`services::ecritures::detail`, partagé par la route et le serveur MCP) : sa structure
-`DetailEcriture` gagne l'`EditPermission` ; le serveur MCP **ne l'expose pas** (sa sortie ne change pas : son
-destructuring nomme le champ avec `_`, comme `blocage_modification`). La garde lexicale
+`DetailEcriture` gagne l'`EditPermission` ; le serveur MCP **ne l'expose pas** (sa sortie ne change pas). *(Validation P5)* Son
+destructuring de `DetailEcriture` (`mcp/outils/ecritures.rs`) est **exhaustif, sans `..`** : il nomme le champ neuf avec
+`_`, comme `blocage_modification: _`, faute de quoi il ne compile plus. La garde lexicale
 `get_journal_entry_reads_in_one_transaction` (couples module–lecteur, **un** appel par lecteur, dans la transaction) voit
 son couple `("journal_entries", "modification_blocker")` **remplacé** par `("journal_entries", "modification_state")`,
 qui lit en `Lecture::Conseil` (l'énumération du dépôt, à ne pas confondre avec le type `Lecture` des services) —
@@ -356,6 +362,16 @@ y a plusieurs gels, les autres en une ligne (« Aussi : … »). Le motif de `mo
 règle, quand le code de `modificationBlockedBy` égale celui de `editPermission.amounts.cause` (exercice clos, exercice
 postérieur clos, verrou de période, `ACCOUNT_FROZEN_FULL`), seule la phrase de `editPermission` s'affiche (elle dit en
 plus ce qui reste permis) ; sinon les deux (p. ex. une pièce et un gel des montants). Test Vitest de chaque cas.
+**Rôle et mode** *(validation P5)* : comme les boutons et le motif de `modificationBlockedBy` (« Rôle Consultation :
+aucun des trois, sans motif », C-15-8-14, commentaire du gabarit de la fiche), les phrases de `editPermission` se
+rendent **dans le même bloc** que ce motif — `entry && canWrite && !editing` (`[id]/+page.svelte`) — donc jamais pour le
+rôle Consultation ni pendant l'édition (où le formulaire porte ses propres explications, AC-8) ; test Vitest : rôle
+Consultation sous gel complet, aucune phrase ; mode édition, aucune phrase. Le code neuf `ACCOUNT_FROZEN_FULL` entre dans
+`modificationBlockerLabel` (`blocker-messages.ts`, `switch` dont le `default` affecte à `never`) ; son étiquette, le
+numéro du compte, est **portée par le message** : le code s'ajoute à `MODIFICATION_LABEL_IN_MESSAGE` (pas de suffixe
+en double), et le test `blocker-messages.test.ts` qui fige cet ensemble à deux codes suit. Le type TypeScript
+de la lecture d'une écriture (`JournalEntryDetailResponse`, `journal-entries.types.ts`) gagne `editPermission` (et le
+type `Cause`) ; ses fixtures de tests le portent.
 Les quatre catalogues, dont les replis (`i18nMsg`) égaux à la valeur fr-CH de leur clé et **un seul repli par clé**
 (gardes `i18n-un-repli-par-cle.test.ts` et `lint-i18n-ownership`) ; `sitesTotal` recompté ; tests Vitest (une écriture par cause, et une à deux gels) ; un E2E
 partiel (gel complet et gel des montants vus à la fiche) ; **captures** thème clair (gel complet, gel des montants, deux
@@ -367,9 +383,14 @@ gels) sous `kesh-gate-logs/epic-tva/tva-8/captures/`.
 - *Supprimer* : offert **si et seulement si** `editPermission.amounts.verdict` est `allowed` **et** (`modifiable`, ou
   la règle de réévaluation de `canDeleteEntry`, `form-helpers.ts`) — sous gel des montants, *Supprimer* n'est **pas**
   offert (sans ce terme, `modifiable` vrai l'offrirait pour un refus certain, `409 ACCOUNT_FROZEN`). Test Vitest de
-  `canDeleteEntry` : gel des montants, gel complet, réévaluation sous gel.
+  `canDeleteEntry` : gel des montants, gel complet, réévaluation sous gel. *(Validation P5)* `canDeleteEntry` prend
+  `editPermission` dans son premier argument (champ **requis** du type, AC-6) : ses assertions actuelles
+  (`fx-support.test.ts`, lignes 197 à 202) sont reprises avec un `editPermission` sans gel dans leurs fixtures, **sans
+  changer leurs valeurs attendues** ; un `editPermission` absent (bundle périmé face à un serveur plus ancien) vaut
+  « non offert ».
 - Le **`PUT` d'attributs seuls** : sous gel des montants, le formulaire d'édition (`JournalEntryForm.svelte`, ouvert
-  par la fiche en mode édition ; tests à côté de `JournalEntryForm.edit.test.ts`) rend non modifiables la date, les
+  par la fiche en mode édition avec `initialEntry={entry}`, la lecture détaillée qui porte `editPermission` : aucune
+  prop de plus ; tests à côté de `JournalEntryForm.edit.test.ts`) rend non modifiables la date, les
   comptes, les montants, la partie en devise d'une ligne (montant en devise, cours — `classify_update` les compare, un
   changement y vaut `Amounts`) et l'ajout, le retrait ou l'ordre des lignes (désactivés, avec l'explication), et laisse
   le journal, le libellé et les projets. Test Vitest
@@ -397,9 +418,14 @@ serveur MCP rend sa sortie inchangée.
 seule » — le tableau des gels (sans le décompte déposé, qui arrive avec TVA-4), le plus strict l'emporte, ce que dit la
 fiche, ce qui reste permis sous gel des montants, et un renvoi à la sous-section « Geler un compte » de tva8-1a.
 `docs/api-external.md` : le champ `editPermission` et ses codes de cause ; le motif `ACCOUNT_FROZEN_FULL` à la liste des
-valeurs de `modificationBlockedBy` (paragraphe du `GET /journal-entries/{id}`, qui dit « borne du verrou, code de
-lettrage… ») et à la table des codes ; le paragraphe sur la suppression (« dans le même cadre qu'elle se modifie »),
-qui doit dire que le gel des montants refuse la suppression sans fermer la modification. PDF non commité.
+valeurs de `modificationBlockedBy` (paragraphe du `GET /journal-entries/{id}`, qui dit « borne du verrou ou code de
+lettrage », et son étiquette : le numéro du compte) ; le paragraphe sur la suppression (« dans le même cadre qu'elle se
+modifie »), qui doit dire que le gel des montants refuse la suppression sans fermer la modification. *(Validation P5)*
+⛔ **Ni `ACCOUNT_FROZEN_FULL` ni les autres causes ne s'inscrivent aux tableaux de refus** (le tableau de seize lignes du
+`PUT`, celui du `DELETE`, la table générale des codes d'erreur) : ce sont des causes d'écran, non des codes d'erreur ;
+le refus HTTP reste `ACCOUNT_FROZEN`, que tva8-1b y inscrit (AC-14 de sa fiche). Le paragraphe du `GET` dit aussi que
+`modifiable: true` n'ouvre pas tous les gestes — sous gel des montants, `editPermission.amounts` dit qu'on n'y déplace ni
+ne supprime rien. PDF non commité.
 
 ## Tasks / Subtasks
 
@@ -501,6 +527,17 @@ qui doit dire que le gel des montants refuse la suppression sans fermer la modif
   (AC-7) ; `JournalEntryForm.svelte` nommé (AC-8) ; `is_no_op_change` (AC-1) ; « gels actifs » sans lecture de plus,
   lecteurs de `edit_permission` (AC-1, AC-5). Changements proposés au registre : rapport de passe, section « À
   reporter ». Aucune entrée de passe passée n'a été réécrite.
+- 2026-12-03 — **Validation P5 (modèle B)** : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW avant remédiation (rapport de passe :
+  `kesh-gate-logs/epic-tva/tva-8/tva8-2-validate-p5.md`) ; priorité donnée aux remédiations de P1 à P4, affirmations sur
+  le code relues au dépôt. Remédié dans la fiche : MEDIUM — les phrases de `editPermission` ignoraient la règle du rôle
+  Consultation et du mode édition (« aucun des trois, sans motif », C-15-8-14) : rendues dans le bloc du motif,
+  `canWrite && !editing`, test Vitest (AC-7) ; l'AC-10 inscrivait `ACCOUNT_FROZEN_FULL` à « la table des codes » de
+  `docs/api-external.md`, alors que c'est une cause d'écran et non un code d'erreur : exclu des tableaux de refus, et
+  `modifiable: true` nuancé au paragraphe du `GET` (AC-10). LOW — destructuring exhaustif du serveur MCP (AC-6) ; gels
+  d'exercice absents de la seconde position d'appel (AC-3) ; signature de `canDeleteEntry`, type `editPermission` requis
+  et fixtures (AC-7, AC-8) ; code et étiquette d'un gel écrits une fois (AC-6) ; `MODIFICATION_LABEL_IN_MESSAGE` et son
+  test (AC-7) ; la lecture détaillée déjà passée au formulaire en `initialEntry` (AC-8) ; nuance du paragraphe du `GET`
+  (AC-10). Aucune entrée de passe passée n'a été réécrite.
 
 ## Dev Agent Record
 

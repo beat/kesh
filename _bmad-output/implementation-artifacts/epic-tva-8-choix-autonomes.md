@@ -165,6 +165,12 @@ rang, en mode `Verrouillante` (validation P4).
 **C-2-18 — tva8-2 n'est pas découpée** : section « Dérogation règle de splitting » de la fiche, deux séries de commits,
 détachement possible en tva8-2b (validation P4). Réversible : oui.
 
+**C-2-19 — Les phrases de `editPermission` se rendent dans le bloc `canWrite && !editing`** de la fiche d'écriture,
+comme C-15-8-14 (jamais pour le rôle Consultation ni en édition) (validation P5).
+
+**C-2-20 — `ACCOUNT_FROZEN_FULL` et les autres causes de `editPermission` ne s'inscrivent pas aux tableaux de refus
+d'`api-external.md`** : ce sont des causes d'écran ; l'erreur HTTP reste `ACCOUNT_FROZEN` (validation P5).
+
 ## Questions produit
 
 **Q1 (tva8-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une
