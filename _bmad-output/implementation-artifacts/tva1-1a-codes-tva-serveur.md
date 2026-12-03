@@ -1,6 +1,6 @@
 # Story tva1-1a : Codes TVA, côté serveur
 
-Status: review
+Status: done
 
 <!-- Fille de tva1-1 (découpe du 2026-12-03, règle de splitting préventif). Fiche autonome ; la mère
      `tva1-1-codes-tva.md` reste pour l'historique, statut `split`. -->
@@ -979,3 +979,8 @@ Modifiés :
   nextest ciblée `vat_codes_e2e | vat_rates_e2e | dates_recues_garde | lib kesh-api`, place 1 : **930 exécutés, 930
   passés** (un premier passage a rougi sur `dates_recues_garde`, le module de test ayant été posé au milieu de
   `vat.rs` : déplacé en fin de fichier). Passe ciblée P4 à suivre.
+- **Revue de code P4** (passe ciblée sur `b2e894b57`, modèle C) : 0 CRITICAL, 0 HIGH, **0 MEDIUM**, 2 LOW — boucle
+  close. LOW-1 corrigé (test seul : `include_inactive_mal_forme_rend_un_400_json` compare la phrase exacte ; nextest
+  ciblée `binary(vat_codes_e2e)` place 1 : 11/11) ; LOW-2 sans remède (repli générique atteint par le seul test
+  unitaire). Tendance de la revue : P1 complète 0/1/1/6 → P2 ciblée 0/0/0/2 → P3 ciblée 0/0/1 (hors périmètre, en
+  issue)/3 → P4 ciblée 0/0/0/2. Statut `done` (2026-12-04).

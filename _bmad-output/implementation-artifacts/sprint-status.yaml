@@ -1439,7 +1439,7 @@ development_status:
   # fichier epic-tva-1-codes.md ; branche epic/tva-1-codes ; solde plafonné à 4 issues.
   epic-tva-1: in-progress  # 2026-12-03 kickoff
   tva1-1-codes-tva: split  # 2026-12-03 fiche tva1-1-codes-tva.md (20 AC, choix C-1-1 à C-1-14, Q-1-1 à Q-1-3) ; 2026-12-03 : découpée en tva1-1a et tva1-1b, règle de splitting préventif, six modules — closes #394 ; migration
-  tva1-1a-codes-tva-serveur: review  # 2026-12-03 fille de tva1-1 : schéma, catalogue, dépôt, onboarding et démo, API, sauvegarde et export, libellés du jeu ; closes #394 ; migration ; 2026-12-03 validation terminée au plafond de huit passes, ready-for-dev ; 2026-12-03 développement commencé, in-progress ; 2026-12-03 développement terminé (code 724150101), gates verts (nextest 7346/7346, front 6570, E2E vat-rates 4/4), review
+  tva1-1a-codes-tva-serveur: done  # 2026-12-04 revue de code close (P1 0/1/1/6 → P2 0/0/0/2 → P3 0/0/1 hors périmètre/3 → P4 0/0/0/2) ; 2026-12-03 fille de tva1-1 : schéma, catalogue, dépôt, onboarding et démo, API, sauvegarde et export, libellés du jeu ; closes #394 ; migration ; 2026-12-03 validation terminée au plafond de huit passes, ready-for-dev ; 2026-12-03 développement commencé, in-progress ; 2026-12-03 développement terminé (code 724150101), gates verts (nextest 7346/7346, front 6570, E2E vat-rates 4/4), review
   tva1-1b-codes-tva-ecran: drafted  # 2026-12-03 fille de tva1-1 : écran Paramètres → Codes TVA, textes, manuel, test G1, E2E et captures ; dépend de tva1-1a ; refs #394 ; validation à lancer
   tva1-2-taux-a-la-date: backlog  # closes #395
   tva1-3-reglages-tva-par-annee: backlog  # migration

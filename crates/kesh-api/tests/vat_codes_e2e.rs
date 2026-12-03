@@ -527,7 +527,10 @@ async fn include_inactive_mal_forme_rend_un_400_json(pool: MySqlPool) {
     assert_eq!(st, 400, "{r}");
     let (code, msg) = erreur(&r);
     assert_eq!(code, "VALIDATION_ERROR");
-    assert!(msg.starts_with("includeInactive"), "« {msg} »");
+    assert_eq!(
+        msg, "includeInactive : « abc » n'est pas un booléen (true ou false)",
+        "« {msg} »"
+    );
     for ok in ["true", "false"] {
         let (st, _) = get(
             &app,
