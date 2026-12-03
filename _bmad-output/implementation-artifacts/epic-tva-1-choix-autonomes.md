@@ -60,6 +60,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (installation idempotente) : une spec de tva1-1b qui supposerait une société sans jeu dépendrait de l'ordre — à
   vérifier à l'union. Alternative : vider à chaque ouverture de formulaire (requêtes en plus, cache sans objet).
   Réversible. (Validation P2.)
+- **C-2-12** — Signature des accès clients aux taux : `listVatRates(history = false, date?: string)` et
+  `getVatRates(date?: string)` (positionnelle conservée, aucun autre appelant à changer) ; les deux pages de facture
+  fournisseur chargent par `getVatRates(date)` du store (cache vidé après une mutation, C-2-11) et non par
+  `listVatRates()`. Alternative : objet d'options (`{ history, date }`), qui change `settings/vat-rates/+page.svelte` et
+  ses mocks. Réversible. (Validation P3.)
+- **C-2-13** — Assistant d'achat sur une date sans taux valide : phrase propre en clé `common-vat-rates-none-at-date`
+  (et non « aucun taux configuré ») ; `noRates` ne vaut que sans date ; l'insertion ne dépend plus de `noRates`.
+  Alternative : clé `vat-purchase-…` (entrée de `KNOWN_VIOLATIONS`). Réversible. (Validation P3.)
 
 ## Questions produit
 

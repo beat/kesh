@@ -101,17 +101,17 @@ retiré.
 un `message` traduit (catalogues serveur `crates/kesh-i18n/locales/*/messages.ftl`, fonction `t_args` avec littéral
 de repli écrit en entier pour la garde G9, patron `designated_account_wrong_type_response`, `errors.rs:2600-2640`) :
 - `documentDate` (`error-vat-rate-not-valid-at-date`) : « Taux de TVA hors vigueur au { $date } : { $rates } %.
-  Choisissez un taux valide à cette date ; pour une date d'avant 2024, l'administrateur installe le jeu suisse
-  (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne
+  Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l'administrateur installe le jeu suisse
+  (Paramètres → Codes TVA) ; sinon (dont une date d'avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne
   chevauche pas. » (phrase **sans accord en nombre** : `{ $rates }` porte un ou plusieurs taux, et aucun sélecteur de
   pluriel n'est employé, précédent `designated_account_wrong_type_response` ; date au format suisse `JJ.MM.AAAA`,
   `kesh_i18n::formatting::format_date`) ;
 - `invoiceDate` (avoir, clé **propre** `error-vat-rate-not-valid-at-invoice-date`, validation P2, M-1) : « L'avoir
   reprend les taux de la facture du { $date } : { $rates } % n'y est pas en vigueur, ou a été désactivé depuis. Pour
-  une date d'avant 2024, l'administrateur installe le jeu suisse (Paramètres → Codes TVA) ; un taux désactivé ne se
+  une date de 2018 à 2023, l'administrateur installe le jeu suisse (Paramètres → Codes TVA) ; un taux désactivé ne se
   réactive que par l'API (`PUT /api/v1/vat-rates/{id}`, `active: true`), l'écran ne le proposant pas. » — la phrase
   dit les deux causes et les deux remèdes qui existent ; aucun ne passe par une modification de la facture validée ;
-- `today` (article) : « Taux de TVA échu : { $rates } %. Un article ne peut porter qu'un taux valide aujourd'hui ou
+- `today` (article, clé `error-vat-rate-not-valid-today`) : « Taux de TVA échu : { $rates } %. Un article ne peut porter qu'un taux valide aujourd'hui ou
   plus tard ; choisissez un taux en vigueur. »
 Ce code remplace **tout** refus de taux de ces routes, y compris celui d'un taux inconnu de la société, rendu jusqu'ici
 en `400 VALIDATION_ERROR` « Taux TVA non autorisé pour cette entreprise. » (`VAT_REJECTED_MSG`, `vat.rs:50`, retirée).
@@ -197,7 +197,7 @@ valide), et le doc-comment du test renvoie à TVA-5.5 (#396 a).
 ### Écrans
 
 **AC-9 — API cliente et cache des taux par date.** `frontend/src/lib/features/vat-rates/vat-rates.api.ts` :
-`listVatRates` accepte une date (`?date=AAAA-MM-JJ`), en plus de `history` ; `vat-rates.store.svelte.ts` met en cache
+`listVatRates(history = false, date?: string)` accepte une date (`?date=AAAA-MM-JJ`) en second argument (signature positionnelle conservée : `settings/vat-rates/+page.svelte:87` appelle `listVatRates(true)`, choix C-2-12) ; `getVatRates(date?: string)` ; `vat-rates.store.svelte.ts` met en cache
 **par clé** (`'default'` ou la date), avec le même patron *inflight + génération* (une promesse en vol par clé ; un
 `resetVatRatesCache()` neutralise toutes les clés). `getVatRates()` sans argument garde son sens (liste par défaut). Le
 cache par date est **borné** (32 clés, la plus anciennement lue évincée) : une date change à chaque frappe valide, et la
@@ -213,7 +213,7 @@ pour l'union à la fusion, C-2-11). Vitest : une mutation réussie vide le cache
 **AC-10 — Formulaire de facture.** `frontend/src/lib/components/invoices/InvoiceForm.svelte` (`:71-95`, `:255-270`,
 `:700-720`) charge les taux **à la date de la facture** et les recharge quand la date change et devient une date
 valide (pas pendant la frappe d'une date incomplète) ; un chargement plus ancien qui revient après un plus récent est
-ignoré (compteur de séquence, patron `reloadSeq` de `routes/(app)/bank-accounts/+page.svelte:311-325`). ⚠️ **Liste
+ignoré (compteur de séquence, patron `reloadSeq` de `routes/(app)/bank-accounts/+page.svelte:311-325`). « Date valide » (validation P3, L-6) = `AAAA-MM-JJ` d'une date réelle dans la plage que le serveur accepte (années 1000 à 9999, `dates_recues::date_opt`) : une autre ne lance aucun chargement (le serveur la refuserait en `400`). **Pendant un rechargement**, la liste précédente reste affichée et jugée (ni liste vide, ni `<select>` désactivé) : le serveur reste l'arbitre à l'enregistrement. ⚠️ **Liste
 vide à une date valide** (validation P2, M-7) : aujourd'hui `vatOptions` vide veut dire « en chargement ou en échec »
 (`<select>` désactivé, `inactiveRates` vide, `validateClient` sans contrôle de taux, `:262-272`, `:710`) ; à une date où
 la société n'a **aucun** taux valide (société sans le jeu suisse et facture de 2023 — le cas même que la story
@@ -234,7 +234,7 @@ page de modification est l'endroit où le corriger.
 `SupplierInvoiceForm.svelte` possède la date (`fInvoiceDate`, `:274`) et ses deux pages parentes
 (`supplier-invoices/new/+page.svelte:116`, `[id]/edit/+page.svelte:84`) possèdent la liste (`vatRates`, passée en prop,
 `:129`) : une liste chargée par la page ne peut pas suivre une date que la page ne voit pas. Choix (registre C-2-9) : **la
-page charge la liste de la date initiale** (aujourd'hui pour une facture neuve, la date de la facture pour une
+page charge la liste de la date initiale, par `getVatRates(date)` du store et non plus par `listVatRates()` en direct** (validation P3, L-5 : la liste passe ainsi par le cache vidé après une mutation des taux, AC-9, et l'effet de montage du formulaire la trouve en cache ; C-2-12) (aujourd'hui pour une facture neuve, la date de la facture pour une
 modification, la date lue du document pour une pièce importée) **et la prop devient la liste initiale** ; **le formulaire
 la tient ensuite dans un état local**, qu'il recharge par `getVatRates(date)` (store, AC-9) quand `fInvoiceDate` change et
 devient une date valide (même règle qu'à l'AC-10 : jamais pendant la frappe, compteur de séquence contre les réponses
@@ -259,6 +259,7 @@ n'est plus dans la nouvelle liste, `selectedRate` (`:100`) vaut `null`, le décl
 **que l'écran ne montre plus**. Le taux choisi est donc gardé **et montré** : le déclencheur et la liste le portent,
 suivi de « (non valide au …) » (même clé que les autres formulaires, AC-13) ; il n'est jamais changé ni vidé en
 silence ; l'insertion reste permise (aucune garde serveur, AC-8).
+⚠️ **Liste vide à la date** (validation P3, M-1) : `noRates` (`VatPurchaseAssistant.svelte:89`) vaut aujourd'hui « aucun taux configuré » ; il entre dans `canInsert` (`:191`) et dans le message (`:266`, `vat-purchase-no-rates` : « voir Paramètres → Taux de TVA »). À une date où la société n'a aucun taux valide (écriture de 2023, société sans le jeu suisse), ce message serait faux (des taux existent, hors de cette date) et, un taux déjà choisi étant gardé et montré, l'insertion promise ci-dessus serait bloquée. `noRates` ne s'applique donc qu'**sans `entryDate`** (liste par défaut vide, ou échec de chargement) et `canInsert` n'en dépend plus (`ratePercent !== null` suffit : sans liste ni taux choisi, rien ne s'insère) ; avec une `entryDate` valide, une liste chargée vide affiche une phrase propre, clé **`common-vat-rates-none-at-date`** (espace `common-` : une clé `vat-purchase-…` neuve exigerait une entrée de `KNOWN_VIOLATIONS` du lint, C-2-10) : « Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l'administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA). » (date au format suisse, reçue formatée).
 Le parcours d'import (`supplier-invoices/import/+page.svelte`) ne charge aucun taux (relevé : aucune occurrence) ; il mène
 à la page `new`, qui applique la règle ci-dessus.
 
@@ -281,7 +282,8 @@ recopie les lignes).
 (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, bloc propre à la story) : les trois messages
 serveur de l'AC-2 (`error-vat-rate-not-valid-at-date`, `error-vat-rate-not-valid-at-invoice-date`,
 `error-vat-rate-not-valid-today`), le refus de ligne de l'AC-10 (`invoice-line-vat-rate-not-valid-at-date-error`), le
-suffixe d'option **commun** aux trois formulaires datés (`common-vat-rate-option-not-valid-at-date`, AC-10, AC-11), et
+suffixe d'option **commun** aux trois formulaires datés (`common-vat-rate-option-not-valid-at-date`, AC-10, AC-11), la phrase de l'assistant sans taux à la date
+(`common-vat-rates-none-at-date`, AC-11, validation P3, M-1), et
 les deux textes de l'article de l'AC-12 (`product-vat-rate-expired-option`, `product-vat-rate-expired-error`).
 ⚠️ **Espace de noms du suffixe** (validation P2, L-1) : `scripts/lint-i18n-ownership.js` n'admet, dans un fichier de
 `src/lib/features/<f>/`, que les clés de `<f>` ou d'un espace global (`common`, `error`, …) ; une clé `vat-rate-…`
@@ -303,7 +305,7 @@ locale) ; taux et date reçus en argument, déjà formatés. `npm run lint-i18n-
 créditée pour un avoir, un taux désactivé depuis la validation compris ; non échu au jour pour un article) est
 refusé en `400 VAT_RATE_NOT_VALID_AT_DATE`, détails
 `date`, `rates`, `basis`, là où un taux actif à une autre date était accepté et où un taux inconnu rendait `400
-VALIDATION_ERROR` ; ligne du code au tableau du § 10 (`:1645`) ; la ligne *Taux de TVA* (`:241`) renvoie à `?date=` de
+VALIDATION_ERROR` ; ligne du code au tableau du § 10 (titre `:1645`, lignes du tableau `:1666-1669`) ; la ligne *Taux de TVA* (`:241`) renvoie à `?date=` de
 tva1-1a. Même texte, ⚠️ en tête, aux Notes de version.
 
 **AC-15 — Manuel utilisateur FR.** `docs/manual/fr/user-manual.tex` : le passage des lignes de facture (`:1735`,
@@ -314,7 +316,7 @@ garde les taux de la facture, jugés à sa date, et qu'il est refusé si l'un d'
 **désactivé** depuis — avec le remède (réactivation par l'API, l'écran ne la proposant pas) ; la phrase existante
 « L'écran *Taux de TVA* ne propose pas de réactiver un taux désactivé » (`:1735`) gagne la conséquence : désactiver un
 taux employé par des factures validées empêche leurs avoirs (validation P2, M-1) ; une phrase pour les sociétés sans
-les taux d'avant 2024 (installer le jeu suisse) ; une **limite** : une prestation effectuée avant un changement de taux
+les taux de 2018 à 2023 (installer le jeu suisse ; avant 2018, aucun taux n'est fourni : l'administrateur saisit des taux datés) ; une **limite** : une prestation effectuée avant un changement de taux
 et facturée après se voit refuser l'ancien taux (Question produit Q-2-3, validation P2, M-6). Seul le `.tex` change (PDF à la release). Les gardes des manuels (`crates/kesh-api/tests/textes_coherents.rs`)
 restent vertes.
 
@@ -339,7 +341,7 @@ restent vertes.
   enregistrement refusé) ; `SupplierInvoiceForm` / pages (liste initiale à la date de la page, rechargement au
   changement de `fInvoiceDate` et au montage, réponse périmée ignorée, **ligne à 8,10 gardée et marquée quand la date
   passe en 2023** — `extraRates` dérivé) et `VatPurchaseAssistant` (appel avec `?date=` de `entryDate`, rechargement
-  au changement de date, **taux choisi absent de la nouvelle liste montré et marqué**, jamais un déclencheur
+  au changement de date, **liste vide à la date** (phrase `common-vat-rates-none-at-date`, non « aucun taux configuré » ; insertion permise avec un taux choisi gardé), **taux choisi absent de la nouvelle liste montré et marqué**, jamais un déclencheur
   « Choisir un taux » avec une insertion permise) ; page des articles (taux hors vigueur gardé, marqué « (hors
   vigueur) », enregistrement refusé, création sur `vatOptions[0]`) ; garde frontend de l'AC-17 ; cache borné (AC-9).
   **Tests existants à reprendre** (validation P2, M-5) : le bloc #882 d'`InvoiceForm.test.ts` (`:741-850`, il attend
@@ -364,7 +366,7 @@ restent vertes.
 
 **AC-17 — Inventaire des sites non résolus.** Une garde (test de `kesh-api` ou de `kesh-db`, lecture des sources)
 établit que **aucune lecture SQL de `vat_rates`** n'existe dans `crates/*/src` hors de `repositories/vat_rates.rs`, sauf
-une liste close **justifiée** (à `fb291efc2` : `test_fixtures.rs:971`, compte de test). Le motif est **large** (règle P7 :
+une liste close **justifiée** — **vide à `fb291efc2`** (validation P3, M-2) : le seul site hors `vat_rates.rs` est `routes/vat.rs:96`, retiré par l'AC-3 ; `test_fixtures.rs:971` (`SELECT COUNT(*) FROM vat_rates`) est dans `mod tests` (`:732-733`), que la garde coupe, et n'est donc **pas** un site : l'y inscrire ferait rougir la garde (« entrée sans cible »). Le motif est **large** (règle P7 :
 chercher large) : `vat_rates` précédé de `FROM`, `JOIN` ou `UPDATE`/`DELETE` (écrits sur une ligne ou séparés d'une
 continuation `\` + retour à la ligne : le texte est **normalisé** — continuations et espaces blancs repliés — avant la
 recherche). ⚠️ **Exclusions, à écrire dans la garde même** (validation P2, L-3) : la lecture de
@@ -384,7 +386,7 @@ un test Vitest (lecture des sources) tient la liste close des fichiers qui appel
 `SupplierInvoiceForm`, les deux pages de facture fournisseur, `VatPurchaseAssistant`), **chaque** appel porte un
 argument de date — un `getVatRates()` / `listVatRates()` sans argument y rougit, faute de quoi un formulaire listé
 pourrait revenir à la liste non datée sans que la liste de fichiers le voie (validation P2, L-3) ; et que `find_active_by_rate`, `verify_vat_rates_against_db`, `validate_vat_rate` n'apparaissent plus
-dans `crates/`. Dans `vat_rates.rs`, les fonctions de lecture non datées restantes sont listées au doc-comment du
+dans `crates/` (validation P3, M-3 : **hors du fichier de la garde**, qui les écrit en toutes lettres — elle s'exclut par son chemin, ou compose les noms par concaténation — et sa sonde prouve que le même nom dans un autre fichier est relevé ; sans cela la garde rougit sur elle-même ou passe à vide). Dans `vat_rates.rs`, les fonctions de lecture non datées restantes sont listées au doc-comment du
 module avec leur motif : `list_all_by_company` (vue historique, export, sauvegarde), `find_by_id_for_company` et
 `has_overlap_in_category` (CRUD admin). La garde rougit sur un site neuf.
 
@@ -411,7 +413,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `create_credit_note` ; non-régression fournisseur.
 - [ ] **T5 — Retrait de `kesh-api`** (AC-3) : `vat.rs` nettoyé, tests directs et commentaires suivis ; `grep -rn
   "find_active_by_rate\|verify_vat_rates_against_db\|validate_vat_rate\|VAT_REJECTED_MSG" crates/ frontend/ docs/` vide
-  (hors historique daté des fiches).
+  (hors historique daté des fiches, hors `docs/known-failures.md` et `docs/change_request.md`, archivés et jamais mis à jour — le premier porte `validate_vat_rate` à la ligne 62, validation P3, M-3 — et hors le fichier de la garde de l'AC-17).
 - [ ] **T6 — Écrans** (AC-9 à AC-12, AC-13 écran) : Vitest (rouges), puis API cliente et store, `InvoiceForm`,
   formulaires fournisseur, assistant, affichage des refus ; clés ×4, `sitesTotal` recompté.
 - [ ] **T7 — Documentation** (AC-14, AC-15, AC-18) : `docs/api-external.md`, manuel FR ; `cargo nextest run -E
@@ -441,7 +443,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 | `routes/supplier_invoices.rs`, `imported_supplier_invoices.rs` | bornes 0-100 seulement | inchangés (AC-8, TVA-5.5) |
 | tests : `kesh-db/tests/vat_rates_repository.rs:49-520`, `kesh-api/tests/vat_rates_e2e.rs:306-390`, `:636`, `:666`, `idor_multi_tenant_e2e.rs:208` | | suivis (AC-1, AC-3) |
 
-Lectures SQL de `vat_rates` hors du dépôt : `vat.rs:96` (retirée), `test_fixtures.rs:971` (compte de test). Les
+Lectures SQL de `vat_rates` hors du dépôt, hors commentaires et hors modules de test : `vat.rs:96` seul (retirée) ; `test_fixtures.rs:971` est un compte dans `mod tests` (`:732`), hors du champ de la garde de l'AC-17 (validation P3, M-2). Les
 `INSERT` de `test_fixtures.rs:203`, `:357` et `post_restore.rs:1650` sont des écritures, hors de la garde de l'AC-17.
 
 **Autres écrivains de documents** (`grep -rn "invoices::create(\|invoices::validate_invoice(\|credit_notes::create_credit_note(" crates`) :
@@ -521,13 +523,14 @@ et `[id]/edit/+page.svelte:84` (API directe, passées en prop à `SupplierInvoic
 
 ### Décisions de conception propres à la story
 
-Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées **C-2-1 à C-2-11** :
+Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées **C-2-1 à C-2-13** :
 prédicat daté unique et lecture de « seul accès » (C-2-1) ; avoir à la date de la facture créditée (C-2-2) ; article
 « non échu au jour de Zurich » (C-2-3) ; contrôle de la validation et de l'avoir dans la transaction (C-2-4) ; code
 d'erreur unique (C-2-5) ; cache des taux par date et taux de ligne jamais changé (C-2-6) ; article contrôlé à chaque
 modification (C-2-7) ; aucune garde serveur côté fournisseur (C-2-8) ; la page charge la liste initiale, le formulaire
 fournisseur la recharge au changement de date (C-2-9) ; suffixe « (non valide au …) » en clé `common-` unique
-(C-2-10) ; cache des taux vidé après toute mutation des taux et l'installation du jeu suisse (C-2-11).
+(C-2-10) ; cache des taux vidé après toute mutation des taux et l'installation du jeu suisse (C-2-11) ; signature des accès clients aux taux et pages fournisseur par le store (C-2-12) ;
+assistant d'achat sans taux à la date (C-2-13).
 
 ### Cohérence avec tva1-3
 
@@ -563,7 +566,8 @@ garde de l'AC-17 (fichier de test neuf ou ajout à un test de garde existant). M
   avec ce taux marqué « non valide au … » et ne se valide qu'une fois le taux corrigé.
 - **Listes de taux datées** : les formulaires de facture, de facture fournisseur et l'assistant TVA achat proposent
   les taux en vigueur à la date du document ; une facture de 2023 propose 7,7 %. Une société qui n'a pas les taux
-  d'avant 2024 les obtient en installant le jeu suisse (*Paramètres → Codes TVA*).
+  d'avant 2024 les obtient, pour 2018 à 2023, en installant le jeu suisse (*Paramètres → Codes TVA*) ; avant 2018, elle
+  saisit des taux datés (*Paramètres → Taux de TVA*).
 - **Avoirs** : un avoir reprend les taux de la facture et les juge à la date de la facture ; il est refusé si l'un
   d'eux n'y était pas en vigueur ou a été **désactivé** depuis. Désactiver un taux employé par des factures validées
   empêche donc leurs avoirs ; la réactivation ne se fait que par l'API (`PUT /api/v1/vat-rates/{id}`, `active: true`).
@@ -586,7 +590,7 @@ Reportées au registre ; le développement suit la proposition en attendant.
   P1** : accepter l'avoir sans contrôle de taux (il copie les lignes d'une facture déjà validée et annule exactement
   ce qui a été comptabilisé), avec une trace à l'audit — au mainteneur de trancher ; la fiche garde la proposition de la
   conception tant qu'il ne l'a pas fait, et le message de refus nomme le remède réel (installer le jeu suisse pour une date
-  d'avant 2024 ; sinon saisir le taux daté sous une autre catégorie que celle qui couvre la date).
+  de 2018 à 2023 ; sinon saisir le taux daté sous une autre catégorie que celle qui couvre la date).
   **Précisé à la validation P2 (M-1)** — *ce qui est implémenté en attendant* est écrit à l'AC-7 : la proposition de
   la conception (« refusé si non valide à la date du document »), le document étant la facture créditée (§ 0.2 : le
   taux à la date de l'**opération** ; § 1.6), prédicat daté **`active` compris**, refus dans les deux cas énumérés,
@@ -655,3 +659,17 @@ Reportées au registre ; le développement suit la proposition en attendant.
   `reloadSeq`) et clés orphelines `product-error-vat-invalid`, `invoice-error-vat-invalid` retirées ; L-6 jeu suisse
   persistant dans la base E2E ; L-7 rechargement au montage du formulaire fournisseur. Registre : C-2-9 précisé,
   C-2-10, C-2-11, Q-2-1 complétée, Q-2-3. Rapport : `tva1-2-validate-p2.md` (hors dépôt).
+- 2026-12-03 — **Validation P3** (modèle A, passe complète, contexte frais) : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW**
+  avant remédiation. Remédiés dans la fiche : M-1 (AC-11, AC-13, AC-16 : `noRates` de l'assistant, `:89`, `:191`, `:266`,
+  rendait « aucun taux configuré » et bloquait l'insertion à une date sans taux valide — `noRates` limité au cas sans
+  date, phrase propre en clé `common-`) ; M-2 (AC-17, Dev Notes : `test_fixtures.rs:971` est dans `mod tests`, coupé par
+  la garde — la liste close part vide, l'inscrire la faisait rougir) ; M-3 (AC-17, T5 : le grep de retrait et la garde
+  se heurtaient à `docs/known-failures.md:62` archivé et au fichier de la garde lui-même). LOW remédiés : L-1 (remède du
+  message : jeu suisse « de 2018 à 2023 », pas « avant 2024 » — avant 2018 aucun taux n'existe), L-2 (signature de
+  `listVatRates` / `getVatRates`, C-2-12), L-3 (clé du message article nommée à l'AC-2), L-4 (`api-external.md:1645` est le
+  titre, tableau `:1666-1669`), L-5 (pages fournisseur par `getVatRates(date)`, cache et effet de montage), L-6 (« date
+  valide » définie ; liste précédente gardée pendant un rechargement). Origine : M-1, M-2 et M-3 viennent des
+  remédiations précédentes (recyclage : M-1 prolonge M-3 et M-7 de la P2, M-2 et M-3 sont des suites de la
+  remédiation L-3 de la P2 et de M-5 de la P1, écrites sans relire le fichier cité) ; aucun défaut de conception
+  d'origine. Découpe serveur / écrans : le signal reste **déclaré, non appliqué** — la sévérité décroît (P2 : 7 M, P3 : 3 M).
+  Rapport : `tva1-2-validate-p3.md` (hors dépôt).
