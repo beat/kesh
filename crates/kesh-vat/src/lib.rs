@@ -253,20 +253,24 @@ pub fn generate(ret: &VatReturn, opts: &Options) -> Result<Declaration, Rejectio
         }
     };
 
-    // D16 : les montants calculés (500/510, base 383 agrégée) restent dans la borne des entrées.
-    let mut computed: Vec<(&'static str, Amount)> =
-        payable.map(|p| ("payableTax", p)).into_iter().collect();
-    match &written.method {
-        ReportingMethod::Effective(e) => computed.extend(
-            e.acquisition_tax
-                .iter()
-                .map(|l| ("acquisitionTax", l.turnover)),
-        ),
-        ReportingMethod::SimpleTaxRate(s) => computed.extend(
-            s.acquisition_tax
-                .iter()
-                .map(|l| ("acquisitionTax", l.turnover)),
-        ),
+    // D16 : les montants **calculés** (500/510 quand la crate le calcule, base 383 issue d'une
+    // agrégation) restent dans la borne des entrées ; un montant d'entrée est déjà contrôlé par
+    // `checks::form`, et n'est pas signalé deux fois.
+    let mut computed: Vec<(&'static str, Amount)> = Vec::new();
+    if ret.payable_tax.is_none() {
+        computed.extend(payable.map(|p| ("payableTax", p)));
+    }
+    let (given, written_lines) = match (&ret.method, &written.method) {
+        (ReportingMethod::Effective(a), ReportingMethod::Effective(b)) => {
+            (&a.acquisition_tax, &b.acquisition_tax)
+        }
+        (ReportingMethod::SimpleTaxRate(a), ReportingMethod::SimpleTaxRate(b)) => {
+            (&a.acquisition_tax, &b.acquisition_tax)
+        }
+        _ => unreachable!("la méthode écrite est un clone de la méthode d'entrée"),
+    };
+    if given != written_lines {
+        computed.extend(written_lines.iter().map(|l| ("acquisitionTax", l.turnover)));
     }
     for (name, a) in computed {
         if a.cents().unsigned_abs() > checks::MAX_ABS_CENTS {
@@ -294,7 +298,10 @@ pub fn generate(ret: &VatReturn, opts: &Options) -> Result<Declaration, Rejectio
                 checks::PORTAL_500_510_NOTICE,
             )],
         }),
-        _ => Err(Rejection { errors, warnings }),
+        _ => {
+            debug_assert!(!errors.is_empty(), "un refus porte au moins une erreur");
+            Err(Rejection { errors, warnings })
+        }
     }
 }
 

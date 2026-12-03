@@ -1,7 +1,9 @@
 //! L'écrivain XML : UTF-8 sans BOM, déclaration XML, racine et espaces de noms de l'exemple
 //! officiel, indentation par tabulations, fins de ligne LF (fiche tva3-5a, AC3).
 //!
-//! Les éléments facultatifs absents ne sont pas écrits (norme § 4.1 : aucun élément vide).
+//! Les éléments facultatifs absents ne sont pas écrits (norme § 4.1 : aucun élément vide, sauf le
+//! transfert explicite d'une chaîne vide — `descriptionVariousDeduction` vide s'écrit
+//! `<…></…>`).
 
 use crate::amount::Amount;
 use crate::model::{ReportingMethod, VatReturn};

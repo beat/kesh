@@ -100,8 +100,15 @@ pub fn round(exact: ExactAmount, rounding: Rounding) -> Result<Amount, Overflow>
         Rounding::Cent => {
             // |v| = −u (exact) ou dans ]−u − 1, −u[ (reste non nul).
             let neg = u.checked_neg().ok_or(Overflow)?;
-            let abs_floor = if inexact { neg - 1 } else { neg };
-            -(abs_floor + half).div_euclid(UNITS_PER_CENT)
+            let abs_floor = if inexact {
+                neg.checked_sub(1).ok_or(Overflow)?
+            } else {
+                neg
+            };
+            -abs_floor
+                .checked_add(half)
+                .ok_or(Overflow)?
+                .div_euclid(UNITS_PER_CENT)
         }
         Rounding::FiveCentsInFavour => u.div_euclid(5 * UNITS_PER_CENT) * 5,
     };
@@ -460,7 +467,16 @@ mod tests {
         for r in [Rounding::Cent, Rounding::FiveCentsInFavour] {
             assert_eq!(round(ExactAmount::from_units(i128::MAX), r), Err(Overflow));
             assert_eq!(round(ExactAmount::from_units(i128::MIN), r), Err(Overflow));
+            assert_eq!(
+                round(ExactAmount::from_units(i128::MIN + 1), r),
+                Err(Overflow)
+            );
         }
+        let near_min = ExactAmount {
+            floor_units: i128::MIN + 1,
+            inexact: true,
+        };
+        assert_eq!(round(near_min, Rounding::Cent), Err(Overflow));
     }
 
     #[test]
@@ -487,6 +503,26 @@ mod tests {
         assert_eq!(m.rates.len(), 1);
         assert_eq!(m.original_tax, m.merged_tax);
         assert!(merge_acquisitions(&[]).unwrap().is_none());
+    }
+
+    #[test]
+    fn merge_mixed_signs_and_a_zero_total() {
+        // +100,00 à 8,1 % (8,10) et −400,00 à 2,6 % (−10,40) : −2,30 ; base −28,395… → −28,40.
+        let m = merge_acquisitions(&[rt(810, 10_000), rt(260, -40_000)])
+            .unwrap()
+            .unwrap();
+        assert_eq!(m.line, rt(810, -2_840));
+        assert_eq!(
+            m.original_tax,
+            ExactAmount::from_units(-230 * UNITS_PER_CENT)
+        );
+        // Impôt total nul avec des lignes non nulles : base nulle au taux le plus élevé.
+        // 26,00 à 8,1 % (2,106) et −81,00 à 2,6 % (−2,106) : 0.
+        let z = merge_acquisitions(&[rt(810, 2_600), rt(260, -8_100)])
+            .unwrap()
+            .unwrap();
+        assert_eq!(z.line, rt(810, 0));
+        assert_eq!(z.merged_tax, ExactAmount::default());
     }
 
     #[test]

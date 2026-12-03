@@ -361,6 +361,22 @@ fois.
     **la branche `xmllint` n'a jamais tourné** (absent de la station), seule la branche lxml est éprouvée.
   Gates ciblés : `cargo test -p kesh-vat` 52 passés (21 + 19 + 11 + 1), 3 ignorés ; tests ignorés avec la copie
   locale : 3 passés, 8 XML valides (journal `xsd-ignored-r1.log`) ; clippy `-p kesh-vat` et `cargo doc` verts.
+- 2026-12-03 — **Revue de code P2** (Sonnet, passe complète, trois lentilles, prompt
+  `tva3-5a-crate-kesh-vat-review-prompt-p2.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 8 LOW ; non exercés : exécution,
+  `validate.py`, glossaire. Les huit LOW sont dans le périmètre et corrigés dans la story (règle des LOW de revue),
+  ce qui touche la production : la boucle se rouvre sur une passe ciblée (P3).
+  - L1 — `round` près de `i128::MIN` : soustraction et addition contrôlées, test à `i128::MIN + 1` ;
+  - L2 — un montant d'entrée hors borne n'est plus signalé deux fois : D16 ne contrôle que 500 calculé par la crate
+    et une ligne 383 issue d'une agrégation ;
+  - L3 — test de la borne sur 500 calculé (`computed_payable_tax_stays_within_the_bound`) ;
+  - L4 — test `calculation_overflow_is_a_refusal` (cent taux bruts distincts), `debug_assert` sur un refus vide ;
+  - L5 — paramètres `rule`, `expected_rate`, `method`, `months`, `allowed` assertés ;
+  - L6 — ligne 383 à signes mélangés et à impôt total nul (`merge_mixed_signs_and_a_zero_total`) ;
+  - L7 — l'UID et l'horodatage de l'exemple officiel retirés des tests de CI et des doc-comments (valeurs inventées) ;
+    ils ne vivent plus que dans `tests/xsd.rs` ;
+  - L8 — doc de module de `xml.rs` : l'exception de la chaîne vide explicite.
+  Gates ciblés : `cargo test -p kesh-vat` 55 passés (22 + 21 + 11 + 1), 3 ignorés ; tests ignorés : 3 passés, 8 XML
+  valides (`xsd-ignored-r2.log`) ; clippy `-p kesh-vat`, `cargo doc` verts.
 
 ## Dev Agent Record
 

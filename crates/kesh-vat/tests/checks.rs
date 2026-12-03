@@ -262,6 +262,42 @@ fn tva_0006_is_checked_on_the_written_383_line_not_the_original_lines() {
 }
 
 #[test]
+fn computed_payable_tax_stays_within_the_bound() {
+    // Treize lignes de 999 999 999 999 999 fr. à 8,1 %, chacune dans la borne : l'impôt calculé,
+    // environ 1,05 × 10¹⁵ fr., la dépasse. Contrôles métier coupés (taux en double, TVA-0005)
+    // pour isoler la borne des montants calculés (D16).
+    let mut ret = effective_net_first_filing();
+    effective_mut(&mut ret).supplies_per_tax_rate =
+        (0..13).map(|_| line("8.1", "999999999999999")).collect();
+    let r = generate(&ret, &no_business()).unwrap_err();
+    assert_eq!(codes(&r.errors), vec![FindingCode::Form], "{:?}", r.errors);
+    let p = &r.errors[0].params;
+    assert!(p.contains(&("element", "payableTax".to_string())), "{p:?}");
+    // Fourni, le même montant n'est signalé qu'une fois (par la forme, comme une entrée).
+    let mut ret = effective_net_first_filing();
+    ret.payable_tax = Some(Amount::from_cents(100_000_000_000_000_000));
+    let r = generate(&ret, &no_business()).unwrap_err();
+    assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+}
+
+#[test]
+fn calculation_overflow_is_a_refusal() {
+    // Cent taux bruts distincts (contrôles métier coupés) : le dénominateur commun déborde.
+    let mut ret = effective_gross_corrective();
+    let mut e = effective(GrossOrNet::Gross);
+    e.supplies_per_tax_rate = (1..=100)
+        .map(|h| RatedTurnover {
+            tax_rate: TaxRate::from_hundredths(h).unwrap(),
+            turnover: chf("0.01"),
+        })
+        .collect();
+    ret.method = ReportingMethod::Effective(e);
+    ret.turnover = turnover("1");
+    let r = generate(&ret, &no_business()).unwrap_err();
+    assert_eq!(codes(&r.errors), vec![FindingCode::CalculationOverflow]);
+}
+
+#[test]
 fn computed_amounts_stay_within_the_bound() {
     // Deux lignes 383 au même taux, chacune dans la borne : la ligne écrite la dépasse.
     let mut ret = effective_net_first_filing();
@@ -312,7 +348,7 @@ fn tva_0007_published_rates_only() {
 #[test]
 fn uid_check_digit() {
     let mut ret = effective_net_first_filing();
-    ret.general.uid = Uid::parse("CHE123456789").unwrap();
+    ret.general.uid = Uid::parse("CHE100000019").unwrap();
     only_error(&ret, FindingCode::UidCheckDigit);
     // Préfixe dont le contrôle vaudrait 10 : jamais attribué, refusé.
     ret.general.uid = Uid::parse("CHE101000010").unwrap();
@@ -323,10 +359,19 @@ fn uid_check_digit() {
 fn technical_activity_ids() {
     let mut ret = simple_net_tax_rate();
     simple_mut(&mut ret).supplies_per_activity[2] = activity("T0021", "0.1", "500");
-    only_error(&ret, FindingCode::ActivityId);
+    let r = only_error(&ret, FindingCode::ActivityId);
+    assert!(
+        r.errors[0]
+            .params
+            .contains(&("rule", "unknown_technical_id".to_string()))
+    );
     let mut ret = simple_net_tax_rate();
     simple_mut(&mut ret).supplies_per_activity[2] = activity("T0001", "0.6", "500");
-    only_error(&ret, FindingCode::ActivityId);
+    let r = only_error(&ret, FindingCode::ActivityId);
+    let p = &r.errors[0].params;
+    assert!(p.contains(&("rule", "technical_rate".to_string())), "{p:?}");
+    assert!(p.contains(&("expected_rate", "0.1".to_string())), "{p:?}");
+    assert!(p.contains(&("rate", "0.6".to_string())), "{p:?}");
     let mut ret = simple_net_tax_rate();
     simple_mut(&mut ret).supplies_per_activity[2] = activity("T0013", "1.2", "500");
     assert!(generate(&ret, &Options::default()).is_ok());
@@ -373,7 +418,7 @@ fn duplicate_rates() {
 #[test]
 fn all_refusals_are_gathered() {
     let mut ret = effective_net_first_filing();
-    ret.general.uid = Uid::parse("CHE123456789").unwrap();
+    ret.general.uid = Uid::parse("CHE100000019").unwrap();
     ret.general.business_reference_id = String::new();
     ret.turnover.total_consideration = chf("1");
     effective_mut(&mut ret).supplies_per_tax_rate[2] = line("5", "4000");
@@ -435,6 +480,24 @@ fn tva_0003_period_warnings() {
         w[0].params
             .contains(&("method", "net_tax_rate".to_string()))
     );
+    assert!(w[0].params.contains(&("months", "3".to_string())));
+    assert!(w[0].params.contains(&("allowed", "6, 12".to_string())));
+    for (mut ret, from, method) in [
+        (effective_net_first_filing(), "2025-11-01", "effective"),
+        (simple_flat_tax_rate(), "2025-01-01", "flat_tax_rate"),
+        (
+            effective_annual_reconciliation(),
+            "2025-10-01",
+            "annual_reconciliation",
+        ),
+    ] {
+        ret.general.reporting_period_from = Date::parse(from).unwrap();
+        let w = warnings_of(&ret);
+        assert!(
+            w[0].params.contains(&("method", method.to_string())),
+            "{method}"
+        );
+    }
     // Deux mois en effective.
     let mut ret = effective_net_first_filing();
     ret.general.reporting_period_from = Date::parse("2025-11-01").unwrap();

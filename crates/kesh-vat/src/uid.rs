@@ -11,13 +11,13 @@ use crate::amount::ParseError;
 /// Poids du modulo 11 de l'IDE, appliqués aux huit premiers chiffres.
 pub const UID_WEIGHTS: [u32; 8] = [5, 4, 3, 2, 7, 6, 5, 4];
 
-/// UID normalisé, `CHE` suivi de neuf chiffres, sans séparateur (`CHE123456789`).
+/// UID normalisé, `CHE` suivi de neuf chiffres, sans séparateur (`CHE100000012`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Uid(String);
 
 impl Uid {
-    /// Lit un UID sous sa forme courante (`CHE-123.456.789`, `CHE123456789`,
-    /// `CHE-123.456.789 MWST`) : retire les tirets, points et espaces, puis le suffixe `MWST`,
+    /// Lit un UID sous sa forme courante (`CHE-100.000.012`, `CHE100000012`,
+    /// `CHE-100.000.012 MWST`) : retire les tirets, points et espaces, puis le suffixe `MWST`,
     /// `TVA` ou `IVA`, et contrôle le motif `CHE[1-9][0-9]{8}`.
     pub fn parse(s: &str) -> Result<Uid, ParseError> {
         let compact: String = s
@@ -109,9 +109,9 @@ mod tests {
                 .unwrap()
                 .has_valid_check_digit()
         );
-        // L'UID de l'exemple officiel : contrôle attendu 8, porté 9.
-        let ex = Uid::parse("CHE123456789").unwrap();
-        assert_eq!(ex.expected_check_digit(), Some(8));
+        // Contrôle attendu 2, porté 9.
+        let ex = Uid::parse("CHE100000019").unwrap();
+        assert_eq!(ex.expected_check_digit(), Some(2));
         assert!(!ex.has_valid_check_digit());
         // Somme pondérée ≡ 1 (mod 11) : le contrôle vaudrait 10, aucun chiffre ne convient.
         // 1,0,1,0,0,0,0,1 → 5 + 3 + 4 = 12 ≡ 1.
