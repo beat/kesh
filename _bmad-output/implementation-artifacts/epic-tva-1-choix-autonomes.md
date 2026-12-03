@@ -59,7 +59,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   dans les formulaires avant une reconnexion. La spec E2E de tva1-2 installe le jeu suisse dans la base E2E partagée
   (installation idempotente) : une spec de tva1-1b qui supposerait une société sans jeu dépendrait de l'ordre — à
   vérifier à l'union. Alternative : vider à chaque ouverture de formulaire (requêtes en plus, cache sans objet).
-  Réversible. (Validation P2.)
+  Réversible. (Validation P2.) Précisé en validation P4 : vidé après **toute tentative** de mutation, quelle qu'en
+  soit l'issue (`finally`) — la bascule d'un taux enchaîne un `PUT` puis un `POST`, et un `POST` en échec ou d'issue
+  inconnue laisse l'état des taux changé ; un vidage réservé au succès y garderait l'ancien taux clos.
 - **C-2-12** — Signature des accès clients aux taux : `listVatRates(history = false, date?: string)` et
   `getVatRates(date?: string)` (positionnelle conservée, aucun autre appelant à changer) ; les deux pages de facture
   fournisseur chargent par `getVatRates(date)` du store (cache vidé après une mutation, C-2-11) et non par
@@ -67,7 +69,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   ses mocks. Réversible. (Validation P3.)
 - **C-2-13** — Assistant d'achat sur une date sans taux valide : phrase propre en clé `common-vat-rates-none-at-date`
   (et non « aucun taux configuré ») ; `noRates` ne vaut que sans date ; l'insertion ne dépend plus de `noRates`.
-  Alternative : clé `vat-purchase-…` (entrée de `KNOWN_VIOLATIONS`). Réversible. (Validation P3.)
+  Alternative : clé `vat-purchase-…` (entrée de `KNOWN_VIOLATIONS`). Réversible. (Validation P3.) Précisé en
+  validation P4 : `noRates` vaut aussi sur un échec de chargement, avec ou sans date — l'échec est un état propre de
+  l'assistant, non une liste vide ; seule une liste datée reçue vide prend la phrase datée.
 
 ## Questions produit
 
