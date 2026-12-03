@@ -71,7 +71,9 @@ comptes, ni ses montants (seulement le journal, le libellé, les projets) reste 
   gelés à des niveaux différents ; classification de chaque champ qui change).
 
 Ce module est **le seul** endroit où se décide qu'un gel de compte refuse un geste ; tva8-2 l'étend en fonction
-unique de tous les gels (ne pas dupliquer sa logique dans les dépôts).
+unique de tous les gels (ne pas dupliquer sa logique dans les dépôts). **Reprise par tva8-2** (orchestrateur, report de la
+validation P1 de tva8-2) : `EntryGesture` et `refuses` y sont remplacés par `Gesture` et `verdict_of` ; les entrées
+du registre de l'inventaire (AC-10) qui citent une fonction de garde de cette story seront mises à jour par tva8-2.
 
 ### Refus
 

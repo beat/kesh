@@ -101,7 +101,8 @@ ou d'une période verrouillée reste refusé (`FISCAL_YEAR_CLOSED`, `PERIOD_LOCK
 compte, dont le verdict d'attributs est `Allowed` (montants) ou `Refused` (complet), changent ce qu'un `PUT` d'attributs
 peut faire.
 
-**AC-2 — Faits.** Deux fonctions, et seulement deux :
+**AC-2 — Faits.** *(Report de la validation P1 de tva8-1b, orchestrateur : la construction des faits réutilise la
+lecture des bornes scopée par société de tva8-1b, AC-3 — aucune seconde lecture.)* Deux fonctions, et seulement deux :
 
 - une fonction **pure** `gels_from_facts(&GelFacts, dates: &[NaiveDate]) -> Vec<Gel>` (DRY : le **seul** endroit où des
   faits deviennent des `Gel`) ; `GelFacts` porte l'exercice (nom, statut), l'exercice postérieur clos s'il y en a un, la
@@ -143,7 +144,10 @@ existants (et ceux de tva8-1b) restent verts sans modification de leurs assertio
 (`journal_frozen_inventory.rs`, AC-10) renvoie désormais, pour ses entrées `Gardee(…)`, à `edit_permission` et à la
 fonction de conversion, et son registre est mis à jour dans le même commit.
 
-**AC-4 — Les gestes d'attributs existants.**
+**AC-4 — Les gestes d'attributs existants.** *(Report de la validation P1 de tva8-1b, orchestrateur : la
+réaffectation juge le gel complet **avant** `refuse_if_exposed`, rang fixé par tva8-1b ; la dissolution manuelle passe
+par l'étape ajoutée à `manual_dissolution_step` par tva8-1b, que l'appel à la fonction remplace sans changer son
+rang.)*
 
 - **Réaffectation analytique** (`project_reassignment`) : pour chaque écriture qui changerait (`entries_that_change`),
   `edit_permission` sur `OtherAttributes`. `Refused` → le refus de sa cause (`AccountFrozen`, seul gel qui refuse les

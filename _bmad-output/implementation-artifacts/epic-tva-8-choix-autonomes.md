@@ -56,6 +56,21 @@ complètement (lettre de la table § 7.2, « autres attributs refusés »). Rév
 seule » ; un `200` laisserait croire qu'une modification a été acceptée. Sous gel des montants, le no-op reste un
 no-op. Réversible : oui.
 
+**C-1b-3 — Rang du lettrage manuel** : à la création d'un groupe, rang 4 ter ; à la dissolution, dernier refus, par une
+étape ajoutée à `manual_dissolution_step` (que partage `find_group_detail`) (validation P1).
+
+**C-1b-4 — La réaffectation juge le gel complet avant `refuse_if_exposed`** : un refus l'emporte sur un accusé
+(validation P1).
+
+**C-1b-5 — Lecture des bornes par une fonction dédiée, scopée par société** ; `validate_lines_accounts_in_tx` n'est
+pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait avant le contrôle d'appartenance).
+
+## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
+
+- *(tva8-1b, validation P1)* Les prédictions de lecture `SettlementCancelBlocker`, `blockers[]` de l'aperçu de
+  réévaluation et `manually_letterable` n'annoncent pas `ACCOUNT_FROZEN` : à traiter par tva8-2 ou ici, sinon une
+  issue par prédiction (AC-9 bis de tva8-1b).
+
 ## tva8-2
 
 **C-2-1 — Une seule ligne pour les deux gels d'exercice** dans la table (exercice clos, exercice postérieur clos :
