@@ -11,9 +11,9 @@ l'epic, jamais par un commit ; l'écran de tva1-1b n'est pas nécessaire à ce q
 DDL seul, non breaking. **Dépend de** : rien. **Bloque** : tva1-1b, tva1-2, tva1-3, tva1-4.
 
 **Modules touchés (cinq, borne respectée)** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-seed`, `kesh-i18n`
-(les vingt clés de libellé du jeu — dix-sept codes, trois taux 2018-2023 — et les cinq libellés d'audit, AC-18, un bloc
+(les vingt-quatre clés de libellé du jeu — vingt et un codes, trois taux 2018-2023 — et les cinq libellés d'audit, AC-18, un bloc
 propre). Hors code : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
-`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (Pattern 5, AC-9). **Aucun frontend** (il va à tva1-1b) et **un seul passage de manuel, en chiffres** : `docs/manual/fr/admin-manual.tex` ligne 3703 dit le compte du registre d'audit, que la garde `le_manuel_dit_le_compte_du_registre` relit (AC-15) ; le reste des manuels va à tva1-1b.
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (Pattern 5, AC-9). **Aucun frontend** (il va à tva1-1b) et **deux passages de manuel, qui disent ce que le code de cette story change** : `docs/manual/fr/admin-manual.tex` ligne 3703 dit le compte du registre d'audit, que la garde `le_manuel_dit_le_compte_du_registre` relit (AC-15), et `docs/manual/fr/user-manual.tex` lignes 5378-5380 la liste des fichiers de l'export global, qui gagne `vat_codes.csv` et `vat_code_equivalences.csv` (AC-14) ; le reste des manuels va à tva1-1b.
 
 **Correspondance avec la fiche mère `tva1-1-codes-tva.md`** : AC-1 à AC-15 de la mère gardent leur numéro ici ;
 AC-16 mère (écran) → tva1-1b AC-1 ; AC-17 mère (textes) → clés de libellé du jeu ici (AC-18), messages de l'écran en
@@ -147,6 +147,10 @@ Rule*).
 | `VS` | sale | — | special | effective | vente au taux spécial (hébergement) |
 | `220` | sale | 220 | — | les trois | exportation, prestation exonérée (art. 23 LTVA) |
 | `230` | sale | 230 | — | les trois | prestation exclue (art. 21 LTVA) |
+| `205` | sale | 205 | normal | les trois | prestation exclue pour laquelle il a été opté (option, art. 22 LTVA), imposée au taux normal (catégorie à confirmer, C-1-27) |
+| `221` | sale | 221 | — | les trois | prestation fournie à l'étranger (`suppliesAbroad`, `droit-tva.md` § 9.2 ; base légale à confirmer, C-1-27) |
+| `225` | sale | 225 | — | les trois | transfert selon la procédure de déclaration (`transferNotificationProcedure`, `droit-tva.md` § 9.2 ; base légale à confirmer, C-1-27) |
+| `280` | sale | 280 | — | les trois | divers (`variousDeduction`, `droit-tva.md` § 9.2 ; contenu à confirmer, C-1-27) |
 | `900` | outside | 900 | — | les trois | subventions et autres contributions des pouvoirs publics |
 | `910` | outside | 910 | — | les trois | dons, dividendes, dédommagements et autres hors champ |
 | `400N`, `400R`, `400S` | purchase | 400 | normal / reduced / special | effective | impôt préalable sur le matériel et les prestations |
@@ -156,9 +160,15 @@ Rule*).
 | `415` | correction | 415 | — | les trois | corrections de l'impôt préalable (double affectation, part privée) |
 | `420` | correction | 420 | — | effective | réductions de la déduction de l'impôt préalable (subventions, art. 33) |
 
-Dix-sept codes, `deductible_pct` 100, aucune équivalence (les équivalences vers les codes d'activité TDFN naissent en
-TVA-6). Les méthodes marquées « les trois » relèvent d'une lecture du droit à confirmer (Question produit Q2) : elles
-sont des données, modifiables par l'utilisateur, et non une contrainte du schéma.
+Vingt et un codes, `deductible_pct` 100, aucune équivalence (les équivalences vers les codes d'activité TDFN naissent en
+TVA-6). Les méthodes marquées « les trois » relèvent d'une lecture du droit à confirmer (Question produit Q-1-2) : elles
+sont des données, modifiables par l'utilisateur, et non une contrainte du schéma. **Couverture du formulaire** (C-1-27) :
+la conception étant générique, le jeu porte au moins un code pour **chaque** chiffre de `form_box` qu'énumère son § 1.1
+— 205, 220, 221, 225, 230, 280, 400, 405, 410, 415, 420, 900, 910 —, à l'exception de 200, total du chiffre d'affaires
+que le rapport calcule (conception § 3.1) et qu'aucune ligne ne porte ; s'y ajoute 383 (AC-4). Un test de `kesh-core`
+le constate : l'ensemble des `form_box` de `JEU_SUISSE` égale cette liste écrite (treize chiffres et 383), dans les deux
+sens. Les libellés et les genres des codes `205`, `221`, `225` et `280` suivent l'objet des chiffres de l'eCH-0217
+(`droit-tva.md` § 9.2) ; ce que ce relevé ne dit pas (base légale, catégorie du `205`) est marqué « à confirmer ».
 
 **AC-7 — Taux 2018-2023.** Le jeu installe aussi, en catégories datées, les taux du 2018-01-01 (inclus) au
 2024-01-01 (exclu), **dans cet ordre** (celui de `DEFAULT_SWISS_RATES`, `vat_rates.rs:281-286`) : `normal` 7.70,
@@ -199,7 +209,8 @@ réinsérée) ; taux `normal` personnalisé qui chevauche 2020 (taux 2018 non
 inséré, signalé `overlap`, aucun chevauchement créé).
 
 **AC-9 — À l'onboarding.** La finalisation de l'onboarding (chemin B, `routes/onboarding.rs:1195-1212`, après
-`seed_default_swiss_rates_in_tx`) et la société de démonstration (chemin A, `kesh-seed`, `lib.rs:429`, juste après
+`seed_default_swiss_rates_in_tx` et **avant** `audit_finalize_seed`, `:1212`, pour que la séquence des verrous dite
+ci-dessous — `vat_codes` avant `audit_log` — soit la réelle) et la société de démonstration (chemin A, `kesh-seed`, `lib.rs:429`, juste après
 `seed_default_swiss_rates_in_tx`) installent le jeu dans **la même transaction** ; un échec annule tout (rollback,
 patron existant). Les deux chemins écrivent, dans cette transaction, **une** entrée d'audit
 `vat_code.swiss_set_installed` (entité `vat_code`, `entity_id` « aucun » comme `installation.demo_seeded`) qui porte
@@ -215,12 +226,14 @@ fonction `vat_codes::trace_swiss_set_in_tx(tx, user_id, api_key_id, &compte_rend
 déjà tenue : `finalize` la verrouille, `seed_demo` la modifie par `clear_stub_in_tx`) ; la séquence **réelle** de `finalize` et de
 `seed_demo` est donc `… → vat_rates` (les quatre taux de 2024, déjà insérés) `→ vat_codes → vat_rates` (2018-2023) `→ audit_log`, et c'est elle que
 disent le Pattern 5 et le doc-comment ; l'interblocage entre chemins est exclu par le verrou de société que chacun tient jusqu'à la fin de sa transaction (C-1-26) ; elle est écrite au
-Pattern 5 de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (lignes de `POST /onboarding/finalize`, `:334`, et de
-`kesh_seed::seed_demo`, `:342`, plus une ligne neuve pour les mutations de `/vat-codes` : `companies` → `vat_codes` →
+Pattern 5 de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (lignes de `POST /onboarding/finalize`, `:334` — qui ne nomme
+aujourd'hui ni `vat_rates` ni `audit_log` et finit par `→ bank_accounts → fiscal_years` : la séquence
+`→ vat_rates → vat_codes → vat_rates → audit_log` s'y insère entre `bank_accounts` et `fiscal_years` —, et de
+`kesh_seed::seed_demo`, `:342`, où `vat_codes → vat_rates` s'insère entre `vat_rates` et `audit_log`, plus une ligne neuve pour les mutations de `/vat-codes` : `companies` → `vat_codes` →
 `vat_code_equivalences` → `vat_rates` → `audit_log`) et au doc-comment de `final_body` (`kesh-seed/src/lib.rs:381-386`).
 Ordre de l'audit : au chemin B, juste après les entrées de `audit_finalize_seed` (`onboarding.rs:1414`, donc avant `fiscal_year.created`) ; au chemin A, juste
 avant `installation.demo_seeded` (`kesh-seed/src/lib.rs:437`), dont le détail `vat_rates_created` reste celui de
-`seed_default_swiss_rates_in_tx` (4). **Le test de la finalisation `production_path`** (`onboarding_audit_e2e.rs:431-435`) compare les détails des `vat_rate.created` (quatre) à `vat_rate_rows_json`, qui relit **toutes** les lignes de `vat_rates` de la société (`ORDER BY id`, `:483-497`) : avec les taux 2018-2023 la base en porte huit, et `assert_eq!(rates, vat_rate_rows_json(…))` rougit — le montage de `vat_rate_rows_json` se borne aux quatre premières lignes (`ORDER BY id LIMIT 4`, les taux de 2024, que seul le seed de 2024 trace) ou compare aux huit en ajoutant les quatre de 2018-2023 à la liste attendue ; le choix se déclare au Dev Agent Record. Le test d'annulation de la dernière transaction (`assert_last_transaction_wrote_nothing`, `:1608-1620`) gagne `count_for_company(pool, "vat_codes", company_id) == 0`. Les séquences d'audit attendues des tests d'onboarding sont mises à jour **d'abord**
+`seed_default_swiss_rates_in_tx` (4). **Le test de la finalisation `production_path`** (`onboarding_audit_e2e.rs:431-435`) compare les détails des `vat_rate.created` (quatre) à `vat_rate_rows_json`, qui relit **toutes** les lignes de `vat_rates` de la société (`ORDER BY id`, `:483-497`) : avec les taux 2018-2023 la base en porte huit, et `assert_eq!(rates, vat_rate_rows_json(…))` rougit — le montage de `vat_rate_rows_json` se borne aux quatre premières lignes (`ORDER BY id LIMIT 4`, les taux de 2024, que seul le seed de 2024 trace) ou compare aux huit en ajoutant les quatre de 2018-2023 à la liste attendue ; le choix se déclare au Dev Agent Record. Le test d'annulation de la dernière transaction (`assert_last_transaction_wrote_nothing`, `:1608-1620`) gagne `count_for_company(pool, "vat_codes", company_id) == 0`, de même que le test d'atomicité de la dernière transaction de la démonstration (`seed_demo_last_transaction_is_atomic`, `:1422-1460`, assertion `vat_rates` à 0 de `:1456`) ; ce test gagne une troisième variante dont le déclencheur sélectif (`selective_trigger`, `:1408`) fait échouer `vat_code.swiss_set_installed` (aucun code, aucun taux 2018-2023, aucune entrée), et le doc-comment de sa variante `installation.demo_seeded` (`:1491-1492`, « la PREMIÈRE écriture ») se corrige : l'entrée de l'installation la précède désormais. Les séquences d'audit attendues des tests d'onboarding sont mises à jour **d'abord**
 (rouge constaté), **site par site** : `crates/kesh-api/tests/onboarding_audit_e2e.rs` — la séquence de finalisation
 `expected_path` (`:279-282`, l'entrée suit les quatre `vat_rate.created`, avant `fiscal_year.created`), **le test 4
 `finalize_traces_only_what_it_inserted`** (`:574-580`, où deux `vat_rate.created` précèdent l'entrée, puis
@@ -234,7 +247,7 @@ suit les quatre `vat_rate.created` ; la fenêtre `&actions[actions.len() - 7..]`
 sept actions à huit). `grep -rn 'actions_after\|audit_sequence\|"vat_rate.created"' crates/kesh-api/tests` repère les
 sites, chacun est trié et le tri déclaré au Dev Agent Record. La fixture du serveur MCP (`kesh-seed/src/pieges.rs:409`, `societe_complete`) n'est
 **pas** une démonstration et n'installe pas le jeu (C-1-12, précisé). Les tests qui comptent ou énumèrent les taux d'une société
-passée par `finalize` ou `seed_demo` passent de 4 à 8 et comptent les codes (17) :
+passée par `finalize` ou `seed_demo` passent de 4 à 8 et comptent les codes (21) :
 `crates/kesh-api/tests/onboarding_audit_e2e.rs:1399` et `:1765` ; `fiscal_years_e2e.rs:1472` (`COUNT(*) FROM vat_rates`,
 4 → 8 ; la liste `GET /vat-rates` du même test, `:1485`, **reste à 4** : les taux 2018-2023 sont échus, AC-12) ;
 `onboarding_path_b_e2e.rs:420-442` (catégories lues `ORDER BY id` : les quatre de 2024, puis les quatre de 2018-2023).
@@ -366,6 +379,10 @@ colonnes du squash et exige que chacune figure à l'en-tête sous **son nom de c
 avec un motif) : `vat_codes.csv` porte donc les trois booléens `valid_effective`, `valid_net_tax_rate`,
 `valid_flat_rate` (non un champ `methods`), `company_id`, `form_box`, `rate_category`, `deductible_pct`, etc. ;
 `vat_code_equivalences.csv` porte `id`, `code_id`, `method`, `equivalent_code_id`.
+**Manuel** : la liste des fichiers de l'export global du manuel utilisateur (`docs/manual/fr/user-manual.tex:5378-5380`,
+item *Paramètres et traçabilité*, qui nomme `vat_rates.csv` et `exchange_rates.csv`) nomme les deux fichiers neufs,
+dans le `.tex` seul (aucune garde ne relie cette liste à `TABLES_EXPORTEES` : la relecture se fait à la revue, au PDF
+régénéré à la release, `pdftotext … | tr '\n' ' '`).
 
 **AC-15 — Garde-fous P5 à P8 et schéma de test.**
 - P5 : ligne au tableau de `docs/migrations-idempotence-audit.md` (verdict `tracked-by-sqlx` : deux `CREATE TABLE` sans
@@ -397,7 +414,9 @@ avec un motif) : `vat_codes.csv` porte donc les trois booléens `valid_effective
   mutantes (`Traced`, `SansEcritureAuJournal`), leurs compteurs recomptés — dont les assertions de partition de
   `the_registry_partition_is_what_the_story_declares` (167 routes de `lib.rs`, `:1210-1212`, et 171 au registre,
   `:1318-1324`, aujourd'hui ; +4 chacune, avec leur généalogie, et la ventilation `Traced` qu'il recompte) et
-  `the_replay_partition_is_what_the_story_declares` (`:1718`, 33 `Rejouee`, inchangé ; ses autres compteurs recomptés), et
+  `the_replay_partition_is_what_the_story_declares` (`:1718`, 33 `Rejouee` et 3 `Exemptee`, inchangés ;
+  `sans_ecriture`, 135 à `:1739`, passe à **139** avec sa généalogie — les quatre routes neuves sont
+  `SansEcritureAuJournal` —, l'égalité de `:1755` recomptant le total), et
   le nombre de constructeurs de méthode, 57 aujourd'hui, **61** avec les quatre, écrit en
   commentaire du bloc `admin_routes` (`lib.rs:328-329`) et au doc-comment de `admin_pat_denied_e2e.rs:46`, aux AC et au
   titre de `:808`, à greper (`\b57\b`) et à tenir égal au test (la liste `ADMIN_COUPLES` porte les couples) ;
@@ -425,9 +444,9 @@ fermées aux clés du § 4 (`:82`, « création et modification des taux de TVA 
 `:1387`) gagne deux fichiers, `vat_codes.csv` et `vat_code_equivalences.csv` (AC-14). *(Volet API de l'AC-18 de la mère ; le test G1 et les manuels vont à tva1-1b : G1 ne lit
 que les manuels, ce que tva1-1a ne modifie pas, donc il reste vert ici — à constater à l'étape 0.)*
 
-**AC-18 — Libellés du jeu.** Les dix-sept codes du jeu (AC-6) portent un libellé en clé i18n `vat-code-std-…`
+**AC-18 — Libellés du jeu.** Les vingt et un codes du jeu (AC-6) portent un libellé en clé i18n `vat-code-std-…`
 (C-1-5), et les trois taux non nuls de 2018-2023 les clés `product-vat-{normal,special,reduced}-2018` (AC-7, C-1-23) ;
-ces vingt clés existent dans les quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
+ces vingt-quatre clés existent dans les quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
 dans un bloc propre à la story (un bloc par epic, conflit résolu en gardant les deux côtés). Un test de `kesh-api`
 (qui dépend de `kesh-core` et de `kesh-i18n` ; ni l'une ni l'autre ne dépend de l'autre, aucune dépendance neuve)
 établit que chaque clé de libellé de `JEU_SUISSE` et de `TAUX_SUISSES_2018_2023` existe dans les quatre locales, et que
@@ -456,7 +475,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 - [ ] **T0 — Étape 0** : relire au code chaque ligne citée par cette fiche (elles valent à `fb291efc2`) ; écart déclaré
   au Change Log, ligne lue citée.
-- [ ] **T1 — Domaine** (AC-4, AC-6) : tests de `valider_code` et du catalogue, puis `kesh-core/src/accounting/vat_codes.rs`.
+- [ ] **T1 — Domaine** (AC-4, AC-6) : tests de `valider_code`, du catalogue et de sa couverture des chiffres du formulaire, puis `kesh-core/src/accounting/vat_codes.rs`.
 - [ ] **T2 — Migration et schéma** (AC-1 à AC-3, AC-15) : tests de contraintes sur le squash (rouges : tables
   absentes), puis migration, squash, `migrations_fresh_install`, ligne d'audit et compteurs recomptés, P6 inspecté.
 - [ ] **T3 — Dépôt** (AC-5, AC-7, AC-8) : tests du dépôt, de la garde d'inventaire des emplois et de l'installation,
@@ -469,9 +488,10 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `routes/vat_codes.rs`, montage dans `lib.rs`, registre d'audit et `admin_pat_denied_e2e`.
 - [ ] **T6 — Sauvegarde et export** (AC-13, AC-14) : tests d'aller-retour et d'import ancien, puis inventaire,
   absences admises, `TABLES_EN_ATTENTE` de la sauvegarde d'avant migration, export CSV.
-- [ ] **T7 — Libellés, documentation de l'API et manuel (chiffres)** (AC-17, AC-18) : test des clés ×4 et garde d'audit d'abord, puis
+- [ ] **T7 — Libellés, documentation de l'API et manuels (compte du registre, fichiers de l'export)** (AC-17, AC-18) : test des clés ×4 et garde d'audit d'abord, puis
   le bloc de clés (jeu, taux 2018-2023 et audit), `audit_labels.rs`, `docs/api-external.md` et le Pattern 5 de
-  `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, et les deux nombres de `admin-manual.tex:3703` (AC-15) ; `cargo nextest run -E
+  `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, les deux nombres de `admin-manual.tex:3703` (AC-15) et les deux fichiers
+  de l'export global à `user-manual.tex:5378-5380` (AC-14) ; `cargo nextest run -E
   'binary(textes_coherents)' -E 'binary(audit_route_registry)'` à la fin de la tâche : les gardes G4-bis, G4-ter (numéros de compte cités en exemple) et
   G26 (noms tiers) lisent les catalogues et `docs/api-external.md`, que la tâche modifie.
 - [ ] **T8 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend
@@ -518,7 +538,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-1-1 à C-1-14 (C-1-15 : la découpe ; C-1-16 à C-1-18 : validation P1 ; C-1-19 à C-1-22 : validation P2 ; C-1-23 : validation P3,
 libellés propres aux taux 2018-2023 ; C-1-24 : validation P4, graphies par locale, audit en snake_case, `204` ; C-1-25 :
-validation P5, extracteur des corps et champs reçus en chaîne ; C-1-26 : validation P6, séquence réelle des verrous de l'installation).
+validation P5, extracteur des corps et champs reçus en chaîne ; C-1-26 : validation P6, séquence réelle des verrous de l'installation ; C-1-27 : validation P7, vingt et un codes au jeu, un par chiffre de `form_box` de la conception).
 L'essentiel (validation P2 : audit de l'installation écrit seulement si quelque chose est installé et par un seul écrivain, C-1-19 ; collation de `code`, C-1-20 ; compte rendu détaillé, C-1-21) : méthodes en trois booléens (C-1-1) ; pas d'`activity_id` avant TVA-6 (C-1-2) ; ni `form_box` ni
 `rate_category` en liste fermée de base, les règles vivant dans `kesh-core` (C-1-3) ; `exempt` refusée comme catégorie
 d'un code (C-1-4) ; libellés du jeu en clés i18n (C-1-5).
@@ -556,7 +576,8 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_codes.rs`, `crates/kesh-db
 - ⚠️ **Sauvegarde complète avant la mise à jour** (base, `.keshbackup`, dossier des documents) : la release porte des
   migrations, non breaking.
 - **Codes TVA, côté serveur** : un jeu de codes qui dit ce qu'est chaque opération pour le décompte — ventes à chaque
-  taux, exportation, prestations exclues, hors champ, impôt préalable sur le matériel et sur les investissements,
+  taux, exportation, prestations exclues, prestations exclues avec option, prestations fournies à l'étranger,
+  procédure de déclaration, divers, hors champ, impôt préalable sur le matériel et sur les investissements,
   acquisitions, corrections. Une société neuve le reçoit ; une société existante l'installe par la route
   `POST /api/v1/vat-codes/swiss-set` (et par l'écran, tva1-1b), qui n'ajoute que ce qui manque et ne modifie rien. Les
   taux 2018-2023 (7,7 / 2,5 / 3,7 %, et 0 % exonéré) s'installent avec lui. Après l'import d'une sauvegarde antérieure,
@@ -571,15 +592,19 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
 
 - **Q-1-1** — #394 se ferme-t-elle à cette story (conception § 12), alors que les documents choisissent encore un taux
   jusqu'à TVA-5 ? *Proposition* : oui, avec la limite dite au commentaire de clôture.
-- **Q-1-2** — Méthodes de validité des codes du jeu (export, exclus, hors champ, acquisitions et 415 valides en
-  TDFN et taux forfaitaire ; 410 et 420 en effective seulement) et chiffre 383 unique pour les acquisitions : lecture du
+- **Q-1-2** — Méthodes de validité des codes du jeu (export, exclus, option, prestations à l'étranger, procédure de
+  déclaration, divers, hors champ, acquisitions et 415 valides en TDFN et taux forfaitaire ; 410 et 420 en effective
+  seulement) et chiffre 383 unique pour les acquisitions : lecture du
   droit et du formulaire à confirmer (conception § 11, risque 3). *Proposition* : telles qu'à l'AC-6, modifiables par
   l'utilisateur.
 - **Q-1-3** — `GET /vat-rates` sans paramètre cesse de rendre les taux échus (AC-12), pour que les taux 2018-2023 ne
   paraissent pas dans les listes ; `?date=` rend ceux d'une date, et les formulaires de documents l'emploient dès
   tva1-2 (C-1-17). *Proposition* : oui, dans la release de TVA-1, à côté du changement de contrat de tva1-2.
 
-- **Q-1-5** — Le jeu suisse n'a pas de code pour le chiffre 221 (prestations dont le lieu est à l'étranger), ni pour 205, 225 et 280, que `valider_code` admet pourtant ; la conception (§ 1.1) ne cite que l'exportation (art. 23) et les prestations exclues. *Proposition* : le jeu reste à dix-sept codes ; l'utilisateur crée le 221 par `POST /vat-codes` ; un code 221 au jeu se décide avec la lecture du formulaire (Q-1-2).
+- **Q-1-5** — *Fermée en validation P7 (choix C-1-27)* : le jeu suisse porte aussi les codes `205`, `221`, `225` et
+  `280` (AC-6), la conception étant générique ; leur base légale et la catégorie du `205` restent à confirmer avec la
+  lecture du formulaire (Q-1-2). *(Proposition d'origine, remplacée : le jeu restait à dix-sept codes et l'utilisateur
+  créait le 221.)*
 
 ## Dev Agent Record
 
@@ -699,3 +724,27 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   dernière transaction de la démonstration : `vat_codes` à 0 (AC-9). Symptômes grepés dans la fiche et le registre (`aucun manuel`,
   `vat_rate_rows_json`, `167`, `171`, `resynchronisé`, `vat_codes puis`). Rapport hors dépôt. Une passe P7 est requise (findings
   au-dessus de LOW).
+- 2026-12-03 — **Validation P7** (revue adversariale complète, contexte frais, passe P7 (modèle A)). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW**. Changements de la P6 relus au code, ligne citée :
+  `admin-manual.tex:3703` (« 159 des 167 », « 159 + 4 + 4 = 167 », une fois chacune), garde
+  `le_manuel_dit_le_compte_du_registre` (`audit_route_registry.rs:1335-1370`), d'où « 163 des 171 » et
+  « 163 + 4 + 4 = 171 » ; `onboarding_audit_e2e.rs:431-436` et `vat_rate_rows_json` (`:483-497`, `ORDER BY id`) ;
+  `:1759-1765` (séquence du rejeu, `vat_rates` à 4) ; `:1611` (`vat_rates` à 0) ; séquence de `finalize`
+  (`onboarding.rs:1201`, `:1212`, `:1231`) et de `final_body` (`kesh-seed/src/lib.rs:429`) ; en-tête du squash
+  (« Équivalent des 99 migrations ») et `scripts/regen-test-schema.sh` ; justes. **Décision de l'orchestrateur appliquée**
+  (Q-1-5 fermée, C-1-27) : le jeu porte vingt et un codes, `205`, `221`, `225` et `280` ajoutés (AC-6), avec un test de
+  couverture des chiffres de `form_box` du § 1.1 de la conception ; comptes « dix-sept » / 17 / « vingt clés » repris
+  (en-tête, AC-6, AC-9, AC-18, Q-1-2, Q-1-5, notes de version, T1). Remédiés : M-1 (la liste des fichiers de l'export
+  global du manuel utilisateur, `user-manual.tex:5378-5380`, devenait fausse sans qu'aucune des deux fiches ne la nomme :
+  à tva1-1a, AC-14, T7, en-tête) ; L-1 (place de l'installation dans `finalize`, avant `audit_finalize_seed`, AC-9) ;
+  L-2 (la ligne `finalize` du Pattern 5 ne nomme ni `vat_rates` ni `audit_log` : point d'insertion dit, AC-9) ; L-3
+  (compteur `sans_ecriture` 135 → 139 de `the_replay_partition_is_what_the_story_declares` nommé, AC-15) ; L-4 (le test
+  d'atomicité de la démonstration, `onboarding_audit_e2e.rs:1422-1460`, n'était pas nommé : `vat_codes` à 0, variante
+  qui fait échouer `vat_code.swiss_set_installed`, doc-comment « PREMIÈRE écriture » de `:1491` corrigé, AC-9). **Non
+  remédié, hors du périmètre d'écriture de la passe** : M-2, la fiche sœur `tva1-1b-codes-tva-ecran.md:91` attend
+  « dix-sept codes » au compte rendu de l'E2E — à propager par l'orchestrateur. Axes exercés sans finding : partition
+  d'`audit_route_registry.rs` (`traced` 159, `exempt` 4, `no_matter` 4, registre 171 ; `Rejouee` 33), `textes_coherents`
+  (G4-bis, G9, G25, G26 : aucun nombre de quatre chiffres hors années dans les libellés prévus), serveur MCP (aucun outil
+  ne lit `vat_rates` ni ne liste les tables ; `sommes_de_controle` lit le schéma), `company_referencing_columns` (lue
+  dans le schéma). Symptômes grepés dans la fiche et le registre (`dix-sept`, `\b17\b`, `vingt`, `Q-1-5`, `\b135\b`,
+  `exchange_rates.csv`). Rapport hors dépôt. Une passe P8 est requise (findings au-dessus de LOW).
