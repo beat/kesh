@@ -1,6 +1,6 @@
 # Story tva8-2 : Le plus strict l'emporte — une seule fonction de décision des gels, et la cause à l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -108,7 +108,8 @@ orchestrateur : le journal est un attribut, C-1b-8* ;
 
 - `fn edit_permission(gels: &[Gel]) -> EditPermission` : pour chaque geste, le verdict le plus strict (`Refused` >
   `NeedsAcknowledgement` > `Allowed`) et, à verdict égal, la cause de **rang** le plus strict ; plus la liste de tous les
-  gels actifs, du plus strict au moins strict. « Actifs » = ceux que construit `gels_from_facts` sur les faits lus
+  gels actifs, du plus strict au moins strict, dans le champ `freezes` d'`EditPermission` (champ du contrat de l'API,
+  AC-6 : nom anglais, comme le reste du contrat). « Actifs » = ceux que construit `gels_from_facts` sur les faits lus
   (AC-2) : comme aujourd'hui dans `modification_blocker`, l'exercice postérieur clos ne se cherche que si l'exercice de
   l'écriture est ouvert, si bien que la liste ne porte pas les deux gels d'exercice à la fois — aucune lecture de plus.
 - **Rang** (du plus strict au moins strict), écrit en tête du module avec son motif : `FiscalYearClosed`,
@@ -142,7 +143,7 @@ verrou de période et dont l'état « après » est sous gel complet rend `ACCOU
 clos avant tout le reste). ⚠️ Elle **diffère** de la cause que rend `edit_permission` pour l'écran quand les verdicts
 diffèrent : sous exercice clos **et** gel complet, un `PUT` d'attributs seuls est refusé `FISCAL_YEAR_CLOSED` (rang),
 alors que `editPermission.otherAttributes` dit `refused` par `ACCOUNT_FROZEN_FULL` (verdict le plus strict) — les deux
-sont des refus, l'écran les cite tous deux (`gels`), et le motif d'écran `modificationBlockedBy` dit, lui,
+sont des refus, l'écran les cite tous deux (`freezes`), et le motif d'écran `modificationBlockedBy` dit, lui,
 `FISCAL_YEAR_CLOSED`, au rang de l'écrivain. Pour le geste `Amounts`, tous les gels refusent : les deux causes
 coïncident toujours. Écart testé (AC-9).
 
@@ -302,7 +303,7 @@ non plus `modificationBlockedBy` : l'écran relit la fiche après un geste. Form
   "amounts":         { "verdict": "allowed" | "needsAcknowledgement" | "refused", "cause": Cause | null },
   "vatAttributes":   { … },
   "otherAttributes": { … },
-  "gels": [ Cause, … ]            // tous les gels actifs, du plus strict au moins strict
+  "freezes": [ Cause, … ]         // tous les gels actifs, du plus strict au moins strict
 }
 Cause = { "code", "label", "details": { … } | null }
 ```
@@ -554,6 +555,16 @@ passation). PDF non commité.
   gels, `allowed` n'ouvre pas ce que `modifiable: false` ferme (AC-10). Signalés sans changement : nom de champ `gels`
   dans un contrat en anglais ; deux fichiers attribués à tva8-2 par le fichier d'epic que la fiche ne touche pas
   (rapport de passe, « À reporter »). Aucune entrée de passe passée n'a été réécrite.
+
+- 2026-12-03 — **Validation P7 (modèle B)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW avant remédiation (rapport de passe :
+  `kesh-gate-logs/epic-tva/tva-8/tva8-2-validate-p7.md`) ; priorité donnée aux remédiations de P5 et P6 (relues au dépôt :
+  rangs et étapes des trois écrivains, `modification_blocker`, service de lecture et garde lexicale, destructuring du
+  serveur MCP, `canDeleteEntry`, `MODIFICATION_LABEL_IN_MESSAGE`, fragments des tests de concurrence, paragraphes de
+  `api-external.md`) et à la décision C-2-22 du registre. Remédié dans la fiche : LOW — le champ de la liste des gels
+  actifs de `editPermission` se nomme `freezes`, non `gels` (AC-1, AC-1 bis, AC-6 ; toutes les occurrences de la valeur
+  greppées, une seule restant, dans l'entrée de la passe P6, laissée telle quelle). Signalé sans changement : phrase de
+  l'AC-1 sur `classify_update` à coupure de ligne maladroite (rédaction, sans effet). Aucune entrée de passe passée n'a
+  été réécrite.
 
 ## Dev Agent Record
 

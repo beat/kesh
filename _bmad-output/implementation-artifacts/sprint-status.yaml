@@ -1441,5 +1441,5 @@ development_status:
   epic-tva-8: in-progress  # 2026-12-03 kickoff
   tva8-1a-gel-de-compte-bornes: backlog  # migration
   tva8-1b-refus-account-frozen: ready-for-dev  # 2026-12-03 validation terminée en P6 (0 au-dessus de LOW) ; P1 0/1/8/13 → P2 0/0/3/9 → P3 0/0/2/11 → P4 0/0/2/5 → P5 0/0/1/4 → P6 0/0/0/3
-  tva8-2-le-plus-strict-l-emporte: backlog
+  tva8-2-le-plus-strict-l-emporte: ready-for-dev  # 2026-12-03 validation terminée en P7 (0 au-dessus de LOW) ; P1 0/2/9/5 → P2 0/1/5/7 → P3 0/0/4/2 → P4 0/0/4/9 → P5 0/0/2/7 → P6 0/0/1/6 → P7 0/0/0/2
   epic-tva-8-retrospective: optional
