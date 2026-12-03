@@ -387,8 +387,11 @@ refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux soci
   `vat_years` y **entrent** (avec celles de tva1-1a) — rouge constaté d'abord, sauf si le montage en pose une ligne,
   auquel cas elles entrent à la liste des tables peuplées (`:2101-2118`). Tests : aller-retour export → import d'une société
   portant deux inscriptions et deux années, identiques — dans `crates/kesh-api/tests/admin_backup_e2e.rs`, dont le seed
-  riche (`seed_mcp` pour le patron) peuple les deux tables et dont la liste des tables « à baseline > 0 » (dix noms, pour
-  que l'équivalence ne passe pas à vide) les reçoit ; la boucle `TABLES_TO_TRUNCATE` couvre déjà leur comptage ; import
+  riche (`seed_mcp` pour le patron) peuple les deux tables et dont la liste des tables « à baseline > 0 »
+  (`admin_backup_e2e.rs:725-736`, dix noms, pour que l'équivalence ne passe pas à vide) les reçoit, son commentaire
+  (`:719`, « les 10 tables ») **recompté** ; la boucle `TABLES_TO_TRUNCATE` couvre déjà leur comptage ; l'identité
+  se prouve **colonne par colonne** par `column_snapshot` (`:220`, patron du test des tables MCP, `:322`) — dates,
+  booléens et jetons d'énumération compris —, un comptage égal ne suffisant pas ; import
   d'une sauvegarde sans les deux tables, accepté, tables vides.
 - Export CSV global (données de la tenue des livres, C-3-7) : les deux tables entrent dans **tous** les sites de
   l'export de `crates/kesh-api/src/exports/global.rs` — `TABLES_EXPORTEES` (`:124-158`), le chargeur (patron du bloc
@@ -476,11 +479,21 @@ code, sa clé dans les **quatre** catalogues, et une table de l'écran (code →
 dans les deux sens (patron de la garde G24, `textes_coherents.rs`) : un code sans libellé s'afficherait brut.
 
 **AC-17 — Manuel et API.**
-- `docs/manual/fr/user-manual.tex` : une section *Réglages TVA* (assujettissement daté au jour, année civile et non
+- `docs/manual/fr/user-manual.tex` : une section *Paramètres TVA* — du nom de l'écran (*Paramètres → TVA*), **jamais**
+  « Réglages » : la garde G2 `aucun_renvoi_au_menu_reglages` (`tests/textes_coherents.rs:168`) refuse le mot
+  capitalisé « Réglages » sous toute forme dans les trois manuels français, le `README.md` et `.env.example`
+  (C-3-23) — (assujettissement daté au jour, année civile et non
   exercice, méthodes, périodicités admises, convenu et reçu, conventions de saisie, ce que Kesh refuse, ce dont il
   avertit, le motif et l'audit, « non assujettie » par défaut), renvoi depuis la ligne `\textbf{Taux TVA}` (`:1704`)
-  et depuis `\subsection{Décompte TVA}` (`:5066`) ; les points de droit à confirmer y sont dits comme tels ;
-- `docs/api-external.md` : ligne *Réglages TVA* au tableau du § 7 (`:241`), note des mutations réservées (patron de la
+  et depuis `\subsection{Décompte TVA}` (`:5066`) ; les points de droit à confirmer y sont dits comme tels.
+  ⚠️ La ligne `\textbf{Taux TVA}` est lue par la garde G1 `le_manuel_cite_les_taux_poses_par_kesh`
+  (`crates/kesh-db/src/repositories/vat_rates.rs:386`) : le renvoi s'y ajoute **sur la même ligne de source**, sans
+  la couper ni en retirer les quatre taux ; et aucun taux d'avant 2024 (2,5 %, 3,7 %, 7,7 %, toute graphie) ne paraît
+  dans la section neuve, fût-ce en exemple historique (la même garde lit tous les `.tex` de `docs/manual/fr`). La
+  section ne dit pas non plus « autre société », « toutes les sociétés » ni `companies` (motif `MULTI_SOCIETE` de la
+  garde G18, `textes_coherents.rs:1462`, qui lit aussi le catalogue `fr-CH` par G18-ter : les libellés neufs y sont
+  soumis de même) ;
+- `docs/api-external.md` : ligne *Paramètres TVA* au tableau du § 7 (`:241`), note des mutations réservées (patron de la
   note ¹, `:1587`), les réglages TVA ajoutés à la liste des opérations d'administration fermées aux clés du § 4
   (« création et modification des taux de TVA… », `:82`), `dryRun`, avertissements et codes d'erreur neufs au § 10 ;
 - gardes de texte : `tests/textes_coherents.rs` rejoué à cette tâche (G4-bis et G4-ter : aucun numéro de compte cité en
@@ -494,7 +507,9 @@ l'assujettissement se déclare, C-3-8) ; les tests d'onboarding et de comptage d
 
 **AC-19 — E2E et recette visuelle.**
 - E2E Playwright neuve `frontend/tests/e2e/vat-settings.spec.ts`, sur l'**année courante** (calculée dans la spec
-  depuis le jour de Zurich, jamais écrite en dur : le serveur E2E tourne sur l'horloge réelle, et une année figée
+  depuis le jour de Zurich — `todayInZurich()` de `tests/e2e/helpers/api-fixtures.ts:527`, jamais `new Date()` ni
+  `Date.now()`, que la garde `src/lib/shared/utils/local-date-guard.test.ts` refuse dans les specs ; sélecteurs par
+  `data-testid`, non par libellé français, que `src/lib/shared/e2e-selecteurs-traduits.test.ts` refuse —, jamais écrite en dur : le serveur E2E tourne sur l'horloge réelle, et une année figée
   rendrait le statut du jour « non assujettie » dès l'année suivante) : déclarer une inscription couvrant l'année
   courante ; régler cette année en effective, trimestriel, convenu (statut du jour « assujettie ») ; en changer la
   méthode pour la TDFN, en semestriel (le trimestriel n'y est pas admis) → avertissement `MID_YEAR_CHANGE`, motif
@@ -630,7 +645,7 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_settings.rs`,
 
 - ⚠️ **Sauvegarde complète avant la mise à jour** (base, `.keshbackup`, dossier des documents) : la release porte des
   migrations, non breaking.
-- **Réglages TVA** : *Paramètres → TVA* date l'assujettissement au jour (inscriptions successives, numéro
+- **Paramètres TVA** : *Paramètres → TVA* date l'assujettissement au jour (inscriptions successives, numéro
   `CHE-…-TVA`) et règle chaque année civile : méthode (effective, taux de la dette fiscale nette, taux forfaitaire),
   périodicité, convenu ou reçu, autorisation de l'AFC, prix saisis TVA comprise, arrondi aux 5 centimes. Kesh refuse
   une périodicité que la méthode n'admet pas et le taux forfaitaire hors des associations ; il avertit sur les durées
@@ -737,3 +752,18 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   l'aller-retour de sauvegarde nommé (`admin_backup_e2e.rs`) ; citation du `CHECK` `BINARY` de `exchange_rates`
   (`:138`) ; le P4 relu au code (extracteur, `EXCEPTIONS`, classe B, `403`, réunion, `CHECK BINARY`) sans autre écart.
   Symptômes grepés dans la fiche et le registre (`159`, `167`, `dryRun`, `:87`, `vat-settings-`).
+- 2026-12-03 — **Validation P6** (passe de validation, contexte frais ; rapport `tva1-3-validate-p6.md` hors dépôt) :
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW. Remédiés tous les cinq : la section du manuel utilisateur et la ligne du
+  § 7 du guide d'API s'appelaient « Réglages TVA », que la garde G2 `aucun_renvoi_au_menu_reglages`
+  (`textes_coherents.rs:168`) refuse dans les trois manuels et le `README.md` — renommées « Paramètres TVA », du nom
+  de l'écran, notes de version comprises (AC-17, C-3-23 ; MEDIUM). LOW : la ligne `\textbf{Taux TVA}` que touche le
+  renvoi est lue par la garde G1 `le_manuel_cite_les_taux_poses_par_kesh` (`vat_rates.rs:386`), et le texte neuf est
+  soumis au motif `MULTI_SOCIETE` de G18 / G18-ter ; l'E2E prend l'année de `todayInZurich()` et des `data-testid`
+  (gardes `local-date-guard.test.ts`, `e2e-selecteurs-traduits.test.ts`) ; l'aller-retour de `admin_backup_e2e.rs`
+  compare colonne par colonne (`column_snapshot`) et recompte le commentaire « les 10 tables ». Prémisses de la P5
+  relues au code sans écart (`audit_route_registry.rs:1335,1344`, `admin-manual.tex:3703`, `lint-i18n-ownership.js:184-193`,
+  `admin_backup_e2e.rs:725-736`, `exchange_rates.sql:87,138`) ; gardes qui lisent un manuel ou `docs/` inventoriées
+  (`textes_coherents.rs`, `audit_route_registry.rs`, `vat_rates.rs`, `reports_e2e.rs`, `mcp_matrice_manuel.rs`,
+  `configuration_transmise.rs`) ; `exports_global_e2e.rs` relu (le test des colonnes `DECIMAL`, `:2717`, n'est pas
+  touché : aucune colonne `DECIMAL` neuve). Symptômes grepés dans la fiche et le registre (`Réglages`, `dix noms`,
+  `todayInZurich`).
