@@ -85,6 +85,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
   recapturent pas sur le code courant. Alternatives : reprendre les pièces à 8,10 et recapturer les références sur le
   commit de la 0.19.0 (travail d'une capture en worktree, références neuves sans témoin de l'ancien rendu) ;
   abandonner le test. Les trois autres tests à 7,70 de 2026 sont repris à 8,10. Réversible.
+- **C-2-16** (tva1-2b, validation P5) — Un **chargeur daté unique** (`frontend/src/lib/features/vat-rates/
+  vat-rates-at-date.svelte.ts`, une instance par formulaire) porte pour la facture, la facture fournisseur et
+  l'assistant d'achat la liste affichée et sa date, les états chargement / échec / chargée (éventuellement vide), le
+  filtre `estDateStockable`, le compteur contre les réponses périmées et la règle « un rechargement qui échoue garde la
+  liste affichée » ; le libellé « (non valide au …) » y est résolu en un seul site. Dans l'assistant, une `entryDate`
+  non valide (vide pendant l'édition du champ compris) garde la liste affichée ; la liste par défaut n'est chargée
+  qu'au premier chargement sans date valide. Alternative : la mécanique écrite dans chaque formulaire (trois copies,
+  contraire au DRY ; c'est elle qui a produit les MEDIUM recyclés des P3 et P4). Réversible.
 
 ## Questions produit
 
