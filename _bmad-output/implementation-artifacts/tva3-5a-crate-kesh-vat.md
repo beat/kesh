@@ -1,6 +1,6 @@
 # Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
 
-Status: ready-for-dev (validation en cours, voir le Change Log)
+Status: ready-for-dev (validation terminée en P4, voir le Change Log)
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-03, en autonomie, sur `epic/tva-3-xml` (partie de `main` à fb291efc2). Validations : voir le Change Log. -->
 
@@ -86,7 +86,7 @@ TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_pa
     `PORTAL_383_MIXED_RATES`, qui nomme les taux réunis et l'écart d'impôt introduit (inférieur au centime). Le
     prototype refusait ; la conception demande d'agréger. Alternative écartée : garder le taux de la plus grosse
     base (l'écart d'impôt serait le même, mais le choix moins prévisible).
-  - L'impôt de 500/510 se calcule **sur les lignes écrites** (après agrégation) : c'est ce que l'AFC recalcule.
+  - L'impôt de 500/510 se calcule **sur les lignes écrites** (après agrégation) : c'est ce que l'AFC reçoit (D10 : hypothèse).
 - **D9 — Le faux écart 500/510** (L5 : constaté sur un import en méthode effective ; la remarque est rendue pour les
   deux méthodes, par prudence). `Declaration::notices` porte **toujours** la remarque
   `PORTAL_500_510_FALSE_DIFFERENCE` (texte constant, en français, à reprendre à l'écran de dépôt par la 3.5b). Un
@@ -208,7 +208,7 @@ TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_pa
     `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ;
     `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert.
 12. **AC12 — Points non confirmés, en constantes nommées et testées** (conception § 11 point 3 ; P2, M4) : chacun a
-    sa constante, une doc « point non confirmé » ou « source », et un test qui l'exerce :
+    sa constante, une doc « point non confirmé » ou « source », et un test qui l'exerce (par le comportement) :
     `PUBLISHED_RATES` (TVA-0007), `TECHNICAL_ACTIVITY_IDS` (tableau 15), `SIMPLE_METHOD_FIRST_DAY` (01.01.2025),
     `PERIOD_MONTHS_EFFECTIVE`, `PERIOD_MONTHS_NET_TAX_RATE`, `PERIOD_MONTHS_FLAT_TAX_RATE` (non confirmé),
     `PERIOD_MONTHS_ANNUAL_RECONCILIATION` (TVA-0003), `TVA_0005_COUNTS_ACQUISITIONS` (non confirmé, D17),
@@ -262,7 +262,9 @@ pub fn exact_tax(method: &ReportingMethod) -> Result<ExactAmount, Overflow>;   /
 pub fn merge_acquisitions(lines: &[RatedTurnover]) -> Result<Option<MergedAcquisition>, Overflow>;
 pub struct MergedAcquisition { pub line, pub rates, pub original_tax, pub merged_tax }
 // TaxRate::from_hundredths et Timestamp::from_unix_seconds rendent un Result (ParseError).
-pub fn round(e: ExactAmount, r: Rounding) -> Result<Amount, Overflow>;
+pub fn round(exact: ExactAmount, rounding: Rounding) -> Result<Amount, Overflow>;
+pub fn admissible_roundings(exact: ExactAmount) -> Result<[Amount; 2], Overflow>;   // TVA-0006
+// (bloc non exhaustif : accesseurs d'ExactAmount, UNITS_PER_CENT, constantes de checks)
 ```
 
 `generate` **réunit tous** les refus (il ne s'arrête pas au premier), pour que l'écran de la 3.5b les montre en une
@@ -327,6 +329,12 @@ fois.
   n'apparaît plus ni dans `crates/kesh-vat` ni dans la fiche hors Change Log) ; L1 → sources des deux constantes
   de durée (couvertes par `tva_0003_period_warnings` : TDFN au trimestre, concordance au trimestre) ; L2 → recopie ;
   L3 → D10 dit l'hypothèse ; L4 → bloc API ; L5 → ordre AC11, AC12. Un MEDIUM appelle une passe de plus (P4).
+- 2026-12-03 — **Validation P4 ciblée** (Sonnet, une lentille sur le commit de la remédiation P3, prompt
+  `tva3-5a-crate-kesh-vat-validation-prompt-p4-ciblee.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 4 LOW ; vérifié :
+  diff, fiche, signatures et tests du demi-centime ; non vérifié : norme, exécution. LOW remédiés : D8 (hypothèse),
+  bloc API (`admissible_roundings`, noms des paramètres), AC12 (test par le comportement), doc de `PUBLISHED_RATES`
+  (source). **Validation terminée** : tendance 8 → 4 → 2 → 0 MEDIUM, modèles Sonnet, Opus, Haiku (ciblée), Sonnet
+  (ciblée) ; les LOW de la P4 ne touchent que la fiche et un doc-comment.
 
 ## Dev Agent Record
 
