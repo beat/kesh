@@ -1440,7 +1440,7 @@ development_status:
   epic-tva-1: in-progress  # 2026-12-03 kickoff
   tva1-1-codes-tva: backlog  # closes #394 ; migration
   tva1-2-taux-a-la-date: backlog  # closes #395
-  tva1-3-reglages-tva-par-annee: backlog  # migration
+  tva1-3-reglages-tva-par-annee: drafted  # 2026-12-03 fiche tva1-3-reglages-tva-par-annee.md écrite (19 AC, choix C-3-1 à C-3-9, Q-3-1 à Q-3-6) ; migration 20261203000003 ; signal de splitting (six crates ou paquets, découpe 3a/3b proposée) ; validation à venir
   tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
   tva1-5-ligne-codee-saisie: backlog  # refs #396
   tva1-6-solde: backlog  # plafond 4 issues
