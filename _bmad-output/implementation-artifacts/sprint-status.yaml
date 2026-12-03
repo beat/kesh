@@ -1440,6 +1440,6 @@ development_status:
   # Reste de TVA-8 hors de cette partie : 8.3 (prix TTC, dépend de TVA-5), 8.4 (manuel TVA, dépend de toutes), 8.5 (solde).
   epic-tva-8: in-progress  # 2026-12-03 kickoff
   tva8-1a-gel-de-compte-bornes: backlog  # migration
-  tva8-1b-refus-account-frozen: backlog
+  tva8-1b-refus-account-frozen: ready-for-dev  # 2026-12-03 validation terminée en P6 (0 au-dessus de LOW) ; P1 0/1/8/13 → P2 0/0/3/9 → P3 0/0/2/11 → P4 0/0/2/5 → P5 0/0/1/4 → P6 0/0/0/3
   tva8-2-le-plus-strict-l-emporte: backlog
   epic-tva-8-retrospective: optional

@@ -1,6 +1,6 @@
 # Story tva8-1b : Refus `ACCOUNT_FROZEN` sur tous les chemins d'écriture
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -138,8 +138,12 @@ est cette même énumération `Lecture`, aujourd'hui privée au module `journal_
 énumération ; tva8-2, AC-2 (b), s'appuie sur ce même type. ⚠️ Le doc-comment de `Lecture::Verrouillante` dit
 aujourd'hui `FOR UPDATE` (le lettrage) : il est réécrit — « lecture verrouillante, dont le verrou est celui de
 l'appelant (`FOR UPDATE` pour les lignes du lettrage, `LOCK IN SHARE MODE` pour les bornes d'un compte) » —, et la
-fonction des bornes fait le `match` sur `Verrouillante` / `Conseil` pour choisir sa clause) : le refus
-du geste et la prédiction de la lecture lisent les mêmes bornes par le même code. **Aucune lecture de bornes en mode
+fonction des bornes fait le `match` sur `Verrouillante` / `Conseil` pour choisir sa clause ; la phrase « Privé au
+module … ses trois appelants sont ici » du doc-comment de `Lecture` devient fausse et est réécrite — visible du crate,
+appelants dans `journal_entries` et `accounts`) : le refus
+du geste et la prédiction de la lecture lisent les mêmes bornes par le même code. **Liste vide** : la fonction rend un résultat vide **sans requête** pour une liste de comptes vide
+(`IN ()` est une erreur de syntaxe, et la lecture de la création précède le refus d'une écriture sans ligne, étape 2,
+`DbError::Invariant`, qui garde son rang). **Aucune lecture de bornes en mode
 `System`** du lettrage (AC-7) : elle n'y servirait à rien et ajouterait un verrou partagé sur des chemins — règlement,
 contre-passation — qui tiennent déjà un compte `FOR UPDATE` puis l'exercice.
 
@@ -148,7 +152,9 @@ rapprochements, prestataires, réévaluation, ouverture, conversion, contre-pass
 (l'un ou l'autre niveau) à la date de l'écriture → `AccountFrozen`, au rang de l'AC-5 bis. Les bornes des comptes des
 lignes se lisent donc **après** le verrou de l'exercice (étape 1) et **avant** l'évaluation du verrou de période
 (étape 1-bis), par la fonction de l'AC-3, distincte de `validate_lines_accounts_in_tx` (ordre des verrous inchangé :
-exercice, puis comptes en partagé) ; un compte inconnu **ou d'une autre société** n'y a pas de borne, son refus reste
+exercice, puis comptes en partagé ; **la lecture se fait en tête, le refus se juge à son rang** — gel complet entre
+`DateOutsideFiscalYear` (fin du bloc de l'étape 1-a) et l'étape 1-bis, gel des montants juste après elle —, comme la
+borne de période, lue à l'étape 0-bis et évaluée à l'étape 1-bis) ; un compte inconnu **ou d'une autre société** n'y a pas de borne, son refus reste
 celui de l'étape 2 (un compte archivé de la société, gelé, rend en revanche `ACCOUNT_FROZEN` avant
 `INACTIVE_OR_INVALID_ACCOUNTS` : conséquence assumée du rang, testée). Une contre-passation datée après la borne passe (sa date est
 celle de la contre-passation) ; datée au plus la borne, elle est refusée comme toute création.
@@ -521,6 +527,17 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   `Verrouillante` ; `LockedLine` ; écrivains littéraux du journal, tous rattachés aux fonctions citées ; constructions de
   `Mode::System` ; routes rejouées ; sites `OriginDate` du grep de l'AC-4, dans les sept fichiers des annulations nommées) : conformes. Changements proposés au registre :
   rapport de passe, section « À reporter ».
+
+- 2026-12-03 — **Validation P6 (modèle B)**, revue adversariale complète, remédiations de P1 à P5 relues contre le
+  code. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Remédié dans la fiche : doc-comment de
+  `Lecture` (« Privé au module ») devenu faux par la visibilité `pub(crate)` (AC-3) ; lecture des bornes sur liste de
+  comptes vide, qui précède le refus d'une écriture sans ligne de la création (AC-3) ; lecture en tête et jugement au
+  rang, rang du gel écrit par rapport à `DateOutsideFiscalYear` et à l'étape 1-bis (AC-4). Remédiations de P1 à P5
+  contrôlées au code (étapes 0-bis, 1, 1-a, 1-bis, 2, 2-bis de la création ; 6-bis, 7, 7-bis, 8 du `PUT` ; 2, 3-ter à
+  3-quinquies, 4 de la suppression ; écrivains littéraux hors tests de `journal_entries`, `letterings`,
+  `project_reassignment` ; sept fonctions importées par `provider_accept.rs` ; quatorze fichiers `PERIOD_LOCKED` du
+  frontend ; constructions de `Mode::System`) : conformes. Changements proposés au fichier d'epic : rapport de passe,
+  section « À reporter ».
 
 ## Dev Agent Record
 

@@ -73,6 +73,7 @@ pour ce travail). Question au mainteneur.
 | `crates/kesh-db/src/repositories/{letterings,project_reassignment}.rs` | tva8-1b | TVA-2 (2.2 suit le patron de la réaffectation) |
 | `crates/kesh-api/src/errors.rs`, `routes/{reconciliation,provider_accept}.rs` (refus des lots) | tva8-1b | 74 |
 | `frontend/src/routes/(app)/accounts/`, `frontend/…/journal-entries/` (fiche d'écriture) | tva8-1a, tva8-2 | TVA-1 (1.5), 51 |
+| `crates/kesh-core/src/accounting/freezes.rs`, `crates/kesh-db/src/repositories/grouped_settlements.rs`, `frontend/src/lib/features/open-items/{open-items.types,open-items-labels}.ts`, `crates/kesh-api/tests/{journal_frozen_inventory,textes_coherents}.rs` | tva8-1b, tva8-2 | 74 (prestataires) |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
 | `docs/manual/fr/user-manual.tex`, `admin-manual.tex`, `docs/api-external.md` | toutes | tous ; PDF régénérés à la release seulement |
 | `sprint-status.yaml` | toutes | un bloc par epic |
