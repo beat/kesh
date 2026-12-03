@@ -13,7 +13,7 @@ DDL seul, non breaking. **Dépend de** : rien. **Bloque** : tva1-1b, tva1-2, tva
 **Modules touchés (cinq, borne respectée)** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-seed`, `kesh-i18n`
 (les vingt-quatre clés de libellé du jeu — vingt et un codes, trois taux 2018-2023 — et les cinq libellés d'audit, AC-18, un bloc
 propre). Hors code : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
-`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (Pattern 5, AC-9). **Aucun frontend** (il va à tva1-1b) et **deux passages de manuel, qui disent ce que le code de cette story change** : `docs/manual/fr/admin-manual.tex` ligne 3703 dit le compte du registre d'audit, que la garde `le_manuel_dit_le_compte_du_registre` relit (AC-15), et `docs/manual/fr/user-manual.tex` lignes 5378-5380 la liste des fichiers de l'export global, qui gagne `vat_codes.csv` et `vat_code_equivalences.csv` (AC-14) ; le reste des manuels va à tva1-1b.
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (Pattern 5, AC-9). **Aucun frontend** (il va à tva1-1b) et **trois passages de manuel, qui disent ce que le code de cette story change** : `docs/manual/fr/admin-manual.tex` ligne 3703 dit le compte du registre d'audit, que la garde `le_manuel_dit_le_compte_du_registre` relit (AC-15), et `docs/manual/fr/user-manual.tex` ligne 5362 le nombre de tables de l'export global (31 → 33) et lignes 5378-5380 la liste de ses fichiers, qui gagne `vat_codes.csv` et `vat_code_equivalences.csv` (AC-14) ; le reste des manuels va à tva1-1b.
 
 **Correspondance avec la fiche mère `tva1-1-codes-tva.md`** : AC-1 à AC-15 de la mère gardent leur numéro ici ;
 AC-16 mère (écran) → tva1-1b AC-1 ; AC-17 mère (textes) → clés de libellé du jeu ici (AC-18), messages de l'écran en
@@ -382,7 +382,17 @@ avec un motif) : `vat_codes.csv` porte donc les trois booléens `valid_effective
 **Manuel** : la liste des fichiers de l'export global du manuel utilisateur (`docs/manual/fr/user-manual.tex:5378-5380`,
 item *Paramètres et traçabilité*, qui nomme `vat_rates.csv` et `exchange_rates.csv`) nomme les deux fichiers neufs,
 dans le `.tex` seul (aucune garde ne relie cette liste à `TABLES_EXPORTEES` : la relecture se fait à la revue, au PDF
-régénéré à la release, `pdftotext … | tr '\n' ' '`).
+régénéré à la release, `pdftotext … | tr '\n' ' '`). **Le nombre de tables de l'export global** est écrit à
+cinq endroits qui passent de **31 à 33** (recompté à la source : `TABLES_EXPORTEES` porte 31 noms, `global.rs:118-159`) :
+le manuel utilisateur (`user-manual.tex:5362`, « Les trente et une tables » → « Les trente-trois tables », même
+fichier que la liste ci-dessus) et la clé `export-global-content-includes` des **quatre** catalogues
+(`fr-CH/messages.ftl:2733`, `de-CH`, `it-CH` et `en-CH` `:2639`, « 31 tables » / « 31 Tabellen » / « 31 tabelle »), dont
+l'énumération gagne « codes TVA » (et leurs équivalences) à côté de « taux de TVA » ; précédent : Story 37-2, qui a porté
+30 à 31 aux mêmes sites (rétrospective de l'Epic 37, relevé 3). Le **repli Svelte** de cette clé
+(`frontend/src/routes/(app)/export/+page.svelte:76`, même texte) est un fichier du frontend : il va à **tva1-1b**
+(AC-2), qui touche déjà ce module (C-1-28) ; aucun test ne relit ce nombre (`grep` du jeton `31 tables`, constaté à la
+validation P8), `grep -rnE '\b31 (tables|tabelle|Tabellen)|trente et une tables'` le repère. Un `31` qui subsisterait
+après la story est un défaut.
 
 **AC-15 — Garde-fous P5 à P8 et schéma de test.**
 - P5 : ligne au tableau de `docs/migrations-idempotence-audit.md` (verdict `tracked-by-sqlx` : deux `CREATE TABLE` sans
@@ -490,8 +500,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   absences admises, `TABLES_EN_ATTENTE` de la sauvegarde d'avant migration, export CSV.
 - [ ] **T7 — Libellés, documentation de l'API et manuels (compte du registre, fichiers de l'export)** (AC-17, AC-18) : test des clés ×4 et garde d'audit d'abord, puis
   le bloc de clés (jeu, taux 2018-2023 et audit), `audit_labels.rs`, `docs/api-external.md` et le Pattern 5 de
-  `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, les deux nombres de `admin-manual.tex:3703` (AC-15) et les deux fichiers
-  de l'export global à `user-manual.tex:5378-5380` (AC-14) ; `cargo nextest run -E
+  `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, les deux nombres de `admin-manual.tex:3703` (AC-15), le nombre de tables
+  (`:5362`) et les deux fichiers de l'export global à `user-manual.tex:5378-5380` (AC-14), et le texte
+  `export-global-content-includes` des quatre catalogues (31 → 33, AC-14) ; `cargo nextest run -E
   'binary(textes_coherents)' -E 'binary(audit_route_registry)'` à la fin de la tâche : les gardes G4-bis, G4-ter (numéros de compte cités en exemple) et
   G26 (noms tiers) lisent les catalogues et `docs/api-external.md`, que la tâche modifie.
 - [ ] **T8 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend
@@ -538,7 +549,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-1-1 à C-1-14 (C-1-15 : la découpe ; C-1-16 à C-1-18 : validation P1 ; C-1-19 à C-1-22 : validation P2 ; C-1-23 : validation P3,
 libellés propres aux taux 2018-2023 ; C-1-24 : validation P4, graphies par locale, audit en snake_case, `204` ; C-1-25 :
-validation P5, extracteur des corps et champs reçus en chaîne ; C-1-26 : validation P6, séquence réelle des verrous de l'installation ; C-1-27 : validation P7, vingt et un codes au jeu, un par chiffre de `form_box` de la conception).
+validation P5, extracteur des corps et champs reçus en chaîne ; C-1-26 : validation P6, séquence réelle des verrous de l'installation ; C-1-27 : validation P7, vingt et un codes au jeu, un par chiffre de `form_box` de la conception ; C-1-28 : validation P8, nombre de tables de l'export global, 31 → 33, repli Svelte à tva1-1b).
 L'essentiel (validation P2 : audit de l'installation écrit seulement si quelque chose est installé et par un seul écrivain, C-1-19 ; collation de `code`, C-1-20 ; compte rendu détaillé, C-1-21) : méthodes en trois booléens (C-1-1) ; pas d'`activity_id` avant TVA-6 (C-1-2) ; ni `form_box` ni
 `rate_category` en liste fermée de base, les règles vivant dans `kesh-core` (C-1-3) ; `exempt` refusée comme catégorie
 d'un code (C-1-4) ; libellés du jeu en clés i18n (C-1-5).
@@ -748,3 +759,26 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   ne lit `vat_rates` ni ne liste les tables ; `sommes_de_controle` lit le schéma), `company_referencing_columns` (lue
   dans le schéma). Symptômes grepés dans la fiche et le registre (`dix-sept`, `\b17\b`, `vingt`, `Q-1-5`, `\b135\b`,
   `exchange_rates.csv`). Rapport hors dépôt. Une passe P8 est requise (findings au-dessus de LOW).
+- 2026-12-03 — **Validation P8** (revue adversariale complète, contexte frais, huitième et dernière passe (modèle B)).
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW**. Changements de la P7 relus au code, ligne citée :
+  `admin-manual.tex:3703` (« 159 des 167 »), `audit_route_registry.rs:1269` (`traced, 159`), `:1212` (167), `:1324` (171),
+  `:1739` (`sans_ecriture, 135`), `admin_pat_denied_e2e.rs:46` (57 constructeurs), `lib.rs:328` ; `user-manual.tex:5378-5380`
+  (liste des fichiers de l'export) ; `fr-CH/messages.ftl:597-600` (`product-vat-exempt` existante, taux 2024 à 8,10) ;
+  catalogue AC-6 contre `droit-tva.md` § 9.2 (205 `opted`, 220, 221, 225, 230, 280 ; 289 hors 205 selon la conception § 3.1)
+  et conception § 1.1 (treize chiffres plus 383, vingt et un codes recomptés : 3 + 6 + 2 + 3 + 3 + 1 + 3 ; vingt-quatre clés
+  avec les trois taux) : justes. Propagation de 17 → 21 grepée (`\b17\b`, `dix-sept`, `vingt`, `\b20\b`) dans la fiche, la fiche
+  sœur et le registre : plus aucune valeur périmée hors historique (C-1-6, Q-1-5, Change Log P7). Remédiés : M-1 (le nombre de
+  tables de l'export global, 31, est écrit au manuel utilisateur `:5362`, dans `export-global-content-includes` des quatre
+  catalogues et dans son repli Svelte `export/+page.svelte:76`, que les deux tables neuves rendent faux ; AC-14, en-tête, T7,
+  C-1-28 ; repli Svelte à tva1-1b AC-2) ; L-1 (fiche sœur tva1-1b AC-4 : « dix-sept codes » → « vingt et un codes »,
+  propagation laissée par la P7). Symptômes grepés (`\b31 (tables|tabelle|Tabellen)`, `trente et une`, `export-global-content-includes`)
+  dans tout le dépôt hors historiques d'epics : cinq sites, tous nommés. Axes non exercés : exécution de quoi que ce soit
+  (aucun gate, aucune compilation) ; compte de 61 constructeurs et 163/171 pris des P6/P7, non recomptés au détail du `lib.rs`.
+  Rapport hors dépôt. **Boucle au plafond de huit passes** : le MEDIUM remédié ci-dessus est recontrôlé à l'étape 0.
+  **À recontrôler au T0 (ligne et prémisse)** : (1) `exports/global.rs:118-159`, `TABLES_EXPORTEES` porte 31 noms avant
+  la story, 33 après ; (2) `user-manual.tex:5362` dit « trente et une tables » ; (3) `export-global-content-includes` dit
+  31 aux quatre catalogues (`fr-CH:2733`, `de-CH`, `it-CH`, `en-CH` `:2639`) et au repli `export/+page.svelte:76` ; (4)
+  aucun test ne lit le jeton `31 tables` ni la clé (`grep -rn` dans `crates/*/tests`, `frontend/src/**/*.test.ts`) ;
+  (5) la clé figure à `vocabulaire-analytique.test.ts:52` (liste de vocabulaire, non de nombre) : vérifier que le texte
+  modifié n'enfreint pas ce test ; (6) propagation 17 → 21 : `grep -nE '\b17\b|dix-sept'` sur les deux fiches ne rend que
+  des historiques ; (7) tout compte que la P6 et la P7 ont posé (163/171, 61, 139, 47) se recompte à la source.

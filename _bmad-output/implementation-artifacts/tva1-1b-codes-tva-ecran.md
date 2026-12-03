@@ -63,7 +63,9 @@ TVA » (`settings/+page.svelte:1266-1270`). L'écran :
 **AC-2 — Messages de l'écran.** Clés i18n des quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
 dans un bloc propre à la story, **distinct** du bloc des libellés du jeu de tva1-1a : genres, méthodes, chiffres du
 formulaire, intitulés, boutons, avis et messages de l'écran, dont les deux raisons du compte rendu (`exists`,
-`overlap`). `npm run lint-i18n-ownership` vert ; `sitesTotal` de
+`overlap`). **Repli Svelte du nombre de tables de l'export** : `frontend/src/routes/(app)/export/+page.svelte:76`
+(repli de la clé `export-global-content-includes`) passe de « 31 tables » à « 33 tables » et gagne « codes TVA » dans
+son énumération, comme le texte des catalogues, que tva1-1a corrige (AC-14 de tva1-1a, C-1-28). `npm run lint-i18n-ownership` vert ; `sitesTotal` de
 `i18n-keys.test.ts` **recompté** depuis la source. *(Volet « messages » de l'AC-17 de la mère.)*
 
 ### Manuel
@@ -88,7 +90,7 @@ formulaire, intitulés, boutons, avis et messages de l'écran, dont les deux rai
 **AC-4 — Tests et recette visuelle.** *(AC-20 de la mère.)*
 - E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` : la société du préréglage `with-company` **ne porte
   pas** le jeu (`seed_accounting_company`, C-1-18 de tva1-1a) ; la spec l'installe d'abord par le bouton *Installer le
-  jeu suisse* (compte rendu : dix-sept codes et quatre taux installés), puis l'écran le liste ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en double) affiché ; *Installer le
+  jeu suisse* (compte rendu : vingt et un codes et quatre taux installés), puis l'écran le liste ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en double) affiché ; *Installer le
   jeu suisse* sur une société où un code a été supprimé : il revient, les autres sont « déjà présents » ; un
   Comptable est redirigé. Les specs `vat-rates.spec.ts` et `vat-rates-form.spec.ts` restent vertes (AC-12 de tva1-1a).
 - Vitest : client API, validation du formulaire (règles de l'AC-4 côté écran), page.
@@ -185,3 +187,6 @@ dérogation à la borne de six stories, sept).
   raisons) ; AC-3 (constante du G1 nommée, `TAUX_SUISSES_2018_2023`, trois taux non nuls) ; AC-4 (le préréglage des E2E
   ne porte pas le jeu, C-1-18 : la spec l'installe d'abord — contradiction relevée en M-3) ; Dev Notes (`GET /vat-rates`
   filtré et `?date=`, clés de libellé `product-vat-…-2018`, C-1-23). Aucune validation de cette fiche n'a encore eu lieu.
+- 2026-12-03 — Propagation de la **validation P8 de tva1-1a** (passe P8 (modèle B)) : AC-4, compte rendu de l'E2E
+  « dix-sept codes » → « vingt et un codes » (propagation de la P7 de tva1-1a, C-1-27) ; AC-2, repli Svelte du nombre de
+  tables de l'export global (`export/+page.svelte:76`, 31 → 33, C-1-28). Aucune validation de cette fiche n'a encore eu lieu.
