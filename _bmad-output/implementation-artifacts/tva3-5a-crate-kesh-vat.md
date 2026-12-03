@@ -340,6 +340,27 @@ fois.
   clippy-workspace.log`) ; `cargo test -p kesh-vat` 49 passés, 3 ignorés ; tests ignorés joués avec la copie locale,
   3 passés ; `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert. Nextest complet du workspace : à la
   fin de la boucle de revue, au dernier commit de code.
+- 2026-12-03 — **Revue de code P1** (Opus, passe complète, trois lentilles — chasseur aveugle, cas limites, auditeur
+  d'acceptation —, prompt `tva3-5a-crate-kesh-vat-review-prompt-p1.md`) : 0 CRITICAL, 0 HIGH, **4 MEDIUM**, 6 LOW ;
+  non exercés : exécution (interdite), catalogue `xmllint`, glossaire de la norme, contrôle des données du
+  prototype (hors de portée de la lentille ; fait par le développement, ci-dessous). Remédiés, LOW compris (correctifs
+  dans le périmètre) :
+  - M1 — aucun test ne distinguait 500 « lignes écrites » de « lignes d'origine » : fixture `effective_mixed_383`
+    (5 280,16 écrit, 5 280,17 sur l'origine) et test `tva_0006_is_checked_on_the_written_383_line_not_the_original_lines` ;
+    **mutation** jouée (`exact_tax(&ret.method)` dans `generate`) : le test rougit, puis code restauré ;
+  - M2 — le test de D9 ne voyait que des montants multiples de 5 centimes : cas inexact et cas 383 agrégé ajoutés
+    (21 vérifications), montant écrit multiple de 5 centimes sous `FiveCentsInFavour` ;
+  - M3 — doc de `tax::exact_tax` qui gardait « lignes d'origine » (résidu de la P1 de validation) : corrigée ; symptôme
+    grepé (`lignes d'origine` : restent TVA-0007 et `MergedAcquisition::original_tax`, justes) ;
+  - M4 — les valeurs de l'exemple officiel tournaient en CI : `official_example()` déplacée dans `tests/xsd.rs` (tests
+    ignorés seulement) ; les deux tests de CI qui l'employaient passent sur des cas synthétiques ;
+  - L1 — `round` et `merge_acquisitions` en arithmétique contrôlée (test aux extrêmes `i128`), doc de
+    `TaxRate::new_const` (panique hors constante) ; L2 — montants **calculés** (500, base 383) bornés comme les
+    entrées (D16), test ; L3 — paramètres `rule` et `method` pour TVA-0003 et `ACTIVITY_ID` ; L4 — éléments et voisins
+    admis des refus de forme ; L5 — commentaire de test ; L6 — catalogue `xmllint` par processus, chemin encodé ;
+    **la branche `xmllint` n'a jamais tourné** (absent de la station), seule la branche lxml est éprouvée.
+  Gates ciblés : `cargo test -p kesh-vat` 52 passés (21 + 19 + 11 + 1), 3 ignorés ; tests ignorés avec la copie
+  locale : 3 passés, 8 XML valides (journal `xsd-ignored-r1.log`) ; clippy `-p kesh-vat` et `cargo doc` verts.
 
 ## Dev Agent Record
 
@@ -355,7 +376,8 @@ Agent de développement en autonomie (orchestrateur de l'epic), 2026-12-03.
   `generate` dans leur forme finale ; leurs montants attendus sont calculés à la main dans les doc-comments des
   fixtures (`tests/common/mod.rs`), non relus depuis le code.
 - **Tests** (`cargo test -p kesh-vat`, au commit de développement) : unitaires 20 ; `tests/checks.rs` 17 ;
-  `tests/methods.rs` 11 ; doctest 1 ; `tests/xsd.rs` 3 ignorés. Total 49 exécutés, 0 échec.
+  `tests/methods.rs` 11 ; doctest 1 ; `tests/xsd.rs` 3 ignorés. Total 49 exécutés, 0 échec. *(Après la revue P1 :
+  21, 19, 11, 1 = 52 ; voir le Change Log.)*
 - **Tests XSD (AC10, AC4)**, joués au gate local avec la copie locale des XSD et de l'exemple (lxml, `xmllint`
   absent de la station) : `KESH_ECH0217_DIR=<copie locale> cargo test -p kesh-vat --test xsd -- --ignored` → **3
   passés** : huit XML valides (effective nette type 1, brute type 2, type 3 négatif, TDFN, forfait, nom à échapper,

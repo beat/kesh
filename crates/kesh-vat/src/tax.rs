@@ -93,10 +93,14 @@ pub fn round(exact: ExactAmount, rounding: Rounding) -> Result<Amount, Overflow>
     let (u, inexact) = (exact.floor_units, exact.inexact);
     let half = UNITS_PER_CENT / 2;
     let cents = match rounding {
-        Rounding::Cent if u >= 0 => (u + half).div_euclid(UNITS_PER_CENT),
+        Rounding::Cent if u >= 0 => u
+            .checked_add(half)
+            .ok_or(Overflow)?
+            .div_euclid(UNITS_PER_CENT),
         Rounding::Cent => {
             // |v| = −u (exact) ou dans ]−u − 1, −u[ (reste non nul).
-            let abs_floor = if inexact { -u - 1 } else { -u };
+            let neg = u.checked_neg().ok_or(Overflow)?;
+            let abs_floor = if inexact { neg - 1 } else { neg };
             -(abs_floor + half).div_euclid(UNITS_PER_CENT)
         }
         Rounding::FiveCentsInFavour => u.div_euclid(5 * UNITS_PER_CENT) * 5,
@@ -194,8 +198,8 @@ fn signed(a: Option<Amount>, negate: bool) -> ExactAmount {
 /// - simple : `+ 3xx + 38x + 415`.
 ///
 /// Calcule sur les lignes **telles qu'elles sont données**. [`crate::generate`] écrit une seule
-/// ligne 383 ([`merge_acquisitions`]) et contrôle 500/510 sur les lignes écrites comme sur les
-/// lignes d'origine.
+/// ligne 383 ([`merge_acquisitions`]) et contrôle 500/510 **sur les seules lignes écrites**
+/// (fiche tva3-5a, D10).
 pub fn exact_tax(method: &ReportingMethod) -> Result<ExactAmount, Overflow> {
     let mut total = match method {
         ReportingMethod::Effective(e) => {
@@ -268,7 +272,12 @@ pub fn merge_acquisitions(lines: &[RatedTurnover]) -> Result<Option<MergedAcquis
         // base (centimes) = impôt (10⁻¹² fr.) × 10 000 / (taux × 10¹⁰) = impôt / (taux × 10⁶).
         let div = i128::from(top) * 1_000_000;
         let o = original.floor_units;
-        let q = (o.abs() + div / 2) / div;
+        let q = o
+            .checked_abs()
+            .ok_or(Overflow)?
+            .checked_add(div / 2)
+            .ok_or(Overflow)?
+            / div;
         (top, o.signum() * q)
     };
     let line = RatedTurnover {
@@ -369,7 +378,7 @@ mod tests {
             round(below, Rounding::Cent).unwrap(),
             Amount::from_cents(1002)
         );
-        // v un peu au-dessus de −10,05 : plancher −10,05 − 1 unité ; aux 5 ct vers le bas : −10,05.
+        // v un peu au-dessus de −10,05 (plancher −10,05, reste) : aux 5 ct vers le bas, −10,05.
         let neg5 = ExactAmount {
             floor_units: -1005 * UNITS_PER_CENT,
             inexact: true,
@@ -444,6 +453,14 @@ mod tests {
         // Une valeur brute négative réelle porte bien un reste : −1 centime brut à 8,1 %.
         let g = by_rate([(TaxRate::new_const(810), Amount::from_cents(-1))].into_iter()).unwrap();
         assert!(!tax_of(&g, true).unwrap().is_exact());
+    }
+
+    #[test]
+    fn rounding_extremes_report_overflow_without_panicking() {
+        for r in [Rounding::Cent, Rounding::FiveCentsInFavour] {
+            assert_eq!(round(ExactAmount::from_units(i128::MAX), r), Err(Overflow));
+            assert_eq!(round(ExactAmount::from_units(i128::MIN), r), Err(Overflow));
+        }
     }
 
     #[test]

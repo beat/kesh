@@ -19,6 +19,66 @@ use std::process::Command;
 use common::*;
 use kesh_vat::*;
 
+/// L'exemple officiel de la norme (`eCH-0217_V2.0.0_example_effectiveReportingMethod.xml`) :
+/// valeurs de remplissage, à régénérer sans contrôles métier.
+fn official_example() -> VatReturn {
+    let a = || "a".to_string();
+    let v = chf("1.12");
+    VatReturn {
+        general: GeneralInformation {
+            uid: Uid::parse("CHE123456789").unwrap(),
+            organisation_name: a(),
+            generation_time: Timestamp::parse("2001-12-17T09:30:47Z").unwrap(),
+            reporting_period_from: Date::parse("1967-08-13").unwrap(),
+            reporting_period_till: Date::parse("1967-08-13").unwrap(),
+            type_of_submission: SubmissionType::FirstFiling,
+            form_of_reporting: FormOfReporting::Agreed,
+            business_reference_id: a(),
+            sending_application: SendingApplication {
+                manufacturer: a(),
+                product: a(),
+                product_version: a(),
+            },
+        },
+        turnover: TurnoverComputation {
+            total_consideration: v,
+            supplies_to_foreign_countries: Some(v),
+            supplies_abroad: Some(v),
+            transfer_notification_procedure: Some(v),
+            supplies_exempt_from_tax: Some(v),
+            reduction_of_consideration: Some(v),
+            various_deduction: Some(VariousDeduction {
+                amount: v,
+                description: "token".into(),
+            }),
+        },
+        method: ReportingMethod::Effective(EffectiveMethod {
+            gross_or_net: GrossOrNet::Net,
+            opted: Some(v),
+            supplies_per_tax_rate: vec![line("0", "1.12")],
+            acquisition_tax: vec![line("0", "1.12")],
+            input_tax_material_and_services: Some(v),
+            input_tax_investments: Some(v),
+            subsequent_input_tax_deduction: Some(v),
+            input_tax_corrections: Some(v),
+            input_tax_reductions: Some(v),
+        }),
+        payable_tax: Some(v),
+        other_flows: OtherFlowsOfFunds {
+            subsidies: Some(v),
+            donations: Some(v),
+        },
+    }
+}
+
+/// Options de la régénération de l'exemple officiel.
+fn example_options() -> Options {
+    Options {
+        rounding: Rounding::Cent,
+        business_checks: false,
+    }
+}
+
 const ENV: &str = "KESH_ECH0217_DIR";
 const EXAMPLE: &str = "eCH-0217_V2.0.0_example_effectiveReportingMethod.xml";
 
@@ -82,12 +142,16 @@ fn validate(files: &[PathBuf]) -> (bool, String) {
                 let major = rest.split('-').next().unwrap();
                 cat.push_str(&format!(
                     "  <uri name=\"http://www.ech.ch/xmlns/{a}-{b}/{major}/{n}\" uri=\"file://{}\"/>\n",
-                    p.display()
+                    p.display().to_string().replace(' ', "%20")
                 ));
             }
         }
         cat.push_str("</catalog>\n");
-        let c = write_tmp("catalogue-ech.xml", &cat);
+        // Un catalogue par processus de test : deux tests ne s'écrasent pas le même fichier.
+        let c = write_tmp(
+            &format!("catalogue-ech-{:?}.xml", std::thread::current().id()),
+            &cat,
+        );
         Command::new("xmllint")
             .env("XML_CATALOG_FILES", &c)
             .args(["--noout", "--nonet", "--schema"])

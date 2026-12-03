@@ -68,6 +68,10 @@ fn form_lengths_and_characters() {
     let mut ret = effective_net_first_filing();
     ret.general.business_reference_id = " \t ".into();
     form_error(&ret, "businessReferenceId", "length");
+    ret.general.business_reference_id = "x".repeat(50);
+    assert!(generate(&ret, &Options::default()).is_ok());
+    ret.general.business_reference_id = "x".repeat(51);
+    form_error(&ret, "businessReferenceId", "length");
 
     let mut ret = effective_net_first_filing();
     ret.general.sending_application.product_version = "0.23.0-beta".into(); // 11
@@ -78,6 +82,9 @@ fn form_lengths_and_characters() {
     let mut ret = effective_net_first_filing();
     ret.general.organisation_name = "Atelier\u{1}Fictif".into();
     form_error(&ret, "organisationName", "xml_char");
+    // Une tabulation est un blanc XML : réduite, admise.
+    ret.general.organisation_name = "Atelier\tFictif".into();
+    assert!(generate(&ret, &Options::default()).is_ok());
 
     let mut ret = effective_net_first_filing();
     ret.turnover.various_deduction = Some(VariousDeduction {
@@ -109,10 +116,11 @@ fn form_period_lines_and_amount_bounds() {
     effective_mut(&mut ret).supplies_per_tax_rate = (0..101).map(|_| line("8.1", "0")).collect();
     let r = generate(&ret, &no_business()).unwrap_err();
     assert_eq!(codes(&r.errors), vec![FindingCode::Form]);
+    let p = &r.errors[0].params;
+    assert!(p.contains(&("rule", "max_lines".to_string())), "{p:?}");
     assert!(
-        r.errors[0]
-            .params
-            .contains(&("rule", "max_lines".to_string()))
+        p.contains(&("element", "suppliesPerTaxRate".to_string())),
+        "{p:?}"
     );
     effective_mut(&mut ret).supplies_per_tax_rate.pop();
     assert!(generate(&ret, &no_business()).is_ok());
@@ -121,11 +129,19 @@ fn form_period_lines_and_amount_bounds() {
         .map(|i| activity(&format!("{:05}", 10_000 + i), "6.2", "0"))
         .collect();
     let r = generate(&ret, &no_business()).unwrap_err();
+    assert_eq!(codes(&r.errors), vec![FindingCode::Form]);
+    let p = &r.errors[0].params;
+    assert!(p.contains(&("rule", "max_lines".to_string())), "{p:?}");
     assert!(
-        r.errors[0]
-            .params
-            .contains(&("rule", "max_lines".to_string()))
+        p.contains(&("element", "suppliesPerTaxRate".to_string())),
+        "{p:?}"
     );
+    simple_mut(&mut ret).supplies_per_activity.pop();
+    assert!(generate(&ret, &no_business()).is_ok());
+    // Période d'un jour (from = till) : admise par la forme (avertie par TVA-0003).
+    let mut ret = effective_net_first_filing();
+    ret.general.reporting_period_from = Date::parse("2025-12-31").unwrap();
+    assert!(generate(&ret, &Options::default()).is_ok());
 
     let mut ret = effective_net_first_filing();
     ret.other_flows.donations = Some(Amount::from_cents(100_000_000_000_000_000));
@@ -136,9 +152,10 @@ fn form_period_lines_and_amount_bounds() {
 
 #[test]
 fn form_checks_hold_even_without_business_checks() {
-    let mut ret = official_example();
+    let mut ret = effective_net_first_filing();
     ret.general.organisation_name = String::new();
-    let r = generate(&ret, &example_options()).unwrap_err();
+    ret.general.uid = Uid::parse("CHE101000010").unwrap(); // refus métier, coupé
+    let r = generate(&ret, &no_business()).unwrap_err();
     assert_eq!(codes(&r.errors), vec![FindingCode::Form]);
 }
 
@@ -225,6 +242,42 @@ fn tva_0006_half_cent_tie_rounds_away_from_zero() {
     );
     ret.payable_tax = Some(chf("-999.94"));
     only_error(&ret, FindingCode::Tva0006);
+}
+
+#[test]
+fn tva_0006_is_checked_on_the_written_383_line_not_the_original_lines() {
+    // Le seul cas où les deux calculs divergent (common::effective_mixed_383) : 5 280,16 écrit,
+    // 5 280,17 sur les lignes d'origine, refusé.
+    let mut ret = effective_mixed_383();
+    let d = generate(&ret, &Options::default()).unwrap();
+    assert_eq!(d.payable_tax, chf("5280.16"));
+    assert!(
+        d.xml
+            .contains("<eCH-0217:turnover>100.80</eCH-0217:turnover>")
+    );
+    ret.payable_tax = Some(chf("5280.16"));
+    assert!(generate(&ret, &Options::default()).is_ok());
+    ret.payable_tax = Some(chf("5280.17"));
+    only_error(&ret, FindingCode::Tva0006);
+}
+
+#[test]
+fn computed_amounts_stay_within_the_bound() {
+    // Deux lignes 383 au même taux, chacune dans la borne : la ligne écrite la dépasse.
+    let mut ret = effective_net_first_filing();
+    effective_mut(&mut ret).acquisition_tax = vec![
+        line("8.1", "900000000000000"),
+        line("8.1", "900000000000000"),
+    ];
+    let r = rejected(&ret);
+    assert!(
+        r.errors.iter().any(|f| f.code == FindingCode::Form
+            && f.params
+                .contains(&("element", "acquisitionTax".to_string()))
+            && f.params.contains(&("rule", "amount_bound".to_string()))),
+        "{:?}",
+        r.errors
+    );
 }
 
 #[test]
@@ -340,8 +393,14 @@ fn all_refusals_are_gathered() {
 }
 
 #[test]
-fn business_checks_can_be_turned_off_for_the_official_example_only() {
-    let r = generate(&official_example(), &Options::default()).unwrap_err();
+fn business_checks_off_skips_only_business_refusals() {
+    let mut ret = effective_net_first_filing();
+    ret.general.uid = Uid::parse("CHE101000010").unwrap();
+    ret.turnover.total_consideration = chf("1");
+    effective_mut(&mut ret).supplies_per_tax_rate[2] = line("5", "4000");
+    effective_mut(&mut ret).acquisition_tax = vec![line("4", "1")];
+    ret.payable_tax = Some(chf("1.12"));
+    let r = generate(&ret, &Options::default()).unwrap_err();
     let mut c = codes(&r.errors);
     c.sort();
     assert_eq!(
@@ -354,7 +413,8 @@ fn business_checks_can_be_turned_off_for_the_official_example_only() {
             FindingCode::UidCheckDigit,
         ]
     );
-    assert!(generate(&official_example(), &example_options()).is_ok());
+    let d = generate(&ret, &no_business()).unwrap();
+    assert_eq!(d.payable_tax, chf("1.12"), "500 fourni, non contrôlé");
 }
 
 // --- Avertissements ----------------------------------------------------------------------------
@@ -366,6 +426,15 @@ fn tva_0003_period_warnings() {
     ret.general.reporting_period_till = Date::parse("2025-11-15").unwrap();
     let w = warnings_of(&ret);
     assert_eq!(codes(&w), vec![FindingCode::Tva0003]);
+    assert!(w[0].params.contains(&("rule", "month_bounds".to_string())));
+    let mut ret = simple_net_tax_rate();
+    ret.general.reporting_period_till = Date::parse("2025-03-31").unwrap();
+    let w = warnings_of(&ret);
+    assert!(w[0].params.contains(&("rule", "duration".to_string())));
+    assert!(
+        w[0].params
+            .contains(&("method", "net_tax_rate".to_string()))
+    );
     // Deux mois en effective.
     let mut ret = effective_net_first_filing();
     ret.general.reporting_period_from = Date::parse("2025-11-01").unwrap();

@@ -1,8 +1,8 @@
 //! Cas de test **synthétiques** : sociétés fictives, UID fictifs au chiffre de contrôle calculé,
 //! montants inventés. Aucune donnée réelle (fiche tva3-5a, AC9).
 //!
-//! Plus l'exemple officiel de la norme (valeurs de remplissage `a`, `1.12`, `0`), régénéré par les
-//! tests `exemple_officiel_*`.
+//! L'exemple officiel de la norme n'est pas ici : ses valeurs ne vivent que dans `tests/xsd.rs`,
+//! dont les tests sont ignorés tant que la licence n'est pas tranchée (fiche tva3-5a, AC4, D7).
 
 #![allow(dead_code)]
 
@@ -202,6 +202,33 @@ pub fn simple_flat_tax_rate() -> VatReturn {
     }
 }
 
+/// Effective nette dont la ligne 383 réunit deux taux et dont 500 diffère d'un centime entre les
+/// lignes d'origine et la ligne écrite : 100,00 à 8,1 % (8,10) + 2,50 à 2,6 % (0,065) = 8,165 ;
+/// ligne écrite : 8,165 / 8,1 % = 100,802… → 100,80 à 8,1 %, impôt 8,1648. Sans la ligne 383, 500
+/// vaudrait 5 272,00 : 5 280,165 → 5 280,17 sur l'origine, 5 280,1648 → 5 280,16 sur l'écrit.
+pub fn effective_mixed_383() -> VatReturn {
+    let mut ret = effective_net_first_filing();
+    if let ReportingMethod::Effective(e) = &mut ret.method {
+        e.acquisition_tax = vec![line("8.1", "100"), line("2.6", "2.50")];
+    }
+    ret
+}
+
+/// Effective nette à impôt inexact : 1 234,56 à 8,1 % = 99,99936 ; 400 = 0,30 ; 99,69936 → 99,70
+/// au centime, 99,65 aux 5 centimes.
+pub fn effective_inexact() -> VatReturn {
+    let mut e = effective(GrossOrNet::Net);
+    e.supplies_per_tax_rate = vec![line("8.1", "1234.56")];
+    e.input_tax_material_and_services = Some(chf("0.30"));
+    VatReturn {
+        general: general(SubmissionType::FirstFiling, "2025-07-01", "2025-09-30"),
+        turnover: turnover("1234.56"),
+        method: ReportingMethod::Effective(e),
+        payable_tax: None,
+        other_flows: OtherFlowsOfFunds::default(),
+    }
+}
+
 /// Les cas synthétiques valides, nommés, avec leur 500/510 attendu.
 pub fn valid_cases() -> Vec<(&'static str, VatReturn, Amount)> {
     vec![
@@ -223,66 +250,6 @@ pub fn valid_cases() -> Vec<(&'static str, VatReturn, Amount)> {
         ("tdfn-type1", simple_net_tax_rate(), chf("3811.50")),
         ("forfait-type1", simple_flat_tax_rate(), chf("260")),
     ]
-}
-
-/// L'exemple officiel de la norme (`eCH-0217_V2.0.0_example_effectiveReportingMethod.xml`) :
-/// valeurs de remplissage, à régénérer sans contrôles métier.
-pub fn official_example() -> VatReturn {
-    let a = || "a".to_string();
-    let v = chf("1.12");
-    VatReturn {
-        general: GeneralInformation {
-            uid: Uid::parse("CHE123456789").unwrap(),
-            organisation_name: a(),
-            generation_time: Timestamp::parse("2001-12-17T09:30:47Z").unwrap(),
-            reporting_period_from: Date::parse("1967-08-13").unwrap(),
-            reporting_period_till: Date::parse("1967-08-13").unwrap(),
-            type_of_submission: SubmissionType::FirstFiling,
-            form_of_reporting: FormOfReporting::Agreed,
-            business_reference_id: a(),
-            sending_application: SendingApplication {
-                manufacturer: a(),
-                product: a(),
-                product_version: a(),
-            },
-        },
-        turnover: TurnoverComputation {
-            total_consideration: v,
-            supplies_to_foreign_countries: Some(v),
-            supplies_abroad: Some(v),
-            transfer_notification_procedure: Some(v),
-            supplies_exempt_from_tax: Some(v),
-            reduction_of_consideration: Some(v),
-            various_deduction: Some(VariousDeduction {
-                amount: v,
-                description: "token".into(),
-            }),
-        },
-        method: ReportingMethod::Effective(EffectiveMethod {
-            gross_or_net: GrossOrNet::Net,
-            opted: Some(v),
-            supplies_per_tax_rate: vec![line("0", "1.12")],
-            acquisition_tax: vec![line("0", "1.12")],
-            input_tax_material_and_services: Some(v),
-            input_tax_investments: Some(v),
-            subsequent_input_tax_deduction: Some(v),
-            input_tax_corrections: Some(v),
-            input_tax_reductions: Some(v),
-        }),
-        payable_tax: Some(v),
-        other_flows: OtherFlowsOfFunds {
-            subsidies: Some(v),
-            donations: Some(v),
-        },
-    }
-}
-
-/// Options de la régénération de l'exemple officiel.
-pub fn example_options() -> Options {
-    Options {
-        rounding: Rounding::Cent,
-        business_checks: false,
-    }
 }
 
 /// Valeurs des feuilles `<préfixe:nom>valeur</préfixe:nom>` du XML, dans l'ordre, nom sans

@@ -349,7 +349,15 @@ fn payable_tax_equals_the_sum_of_the_written_figures() {
         ..Options::default()
     };
     let mut checked = 0;
-    for (name, ret, expected) in valid_cases() {
+    let mut cases = valid_cases();
+    // Cas où le choix de l'arrondi compte, et cas où la ligne 383 écrite diffère des données.
+    cases.push(("effective-inexacte", effective_inexact(), chf("99.70")));
+    cases.push((
+        "effective-383-agregee",
+        effective_mixed_383(),
+        chf("5280.16"),
+    ));
+    for (name, ret, expected) in cases {
         let mut given = ret.clone();
         given.payable_tax = Some(expected);
         for (ret, opts) in [
@@ -372,11 +380,18 @@ fn payable_tax_equals_the_sum_of_the_written_figures() {
             if ret.payable_tax.is_none() {
                 match opts.rounding {
                     Rounding::Cent => assert!(cent_ok, "{name}"),
-                    Rounding::FiveCentsInFavour => assert!(five_ok, "{name}"),
+                    Rounding::FiveCentsInFavour => {
+                        assert!(five_ok, "{name}");
+                        assert_eq!(
+                            written % 5,
+                            0,
+                            "{name} : {written} n'est pas aux 5 centimes"
+                        );
+                    }
                 }
             }
             checked += 1;
         }
     }
-    assert_eq!(checked, 15);
+    assert_eq!(checked, 21);
 }

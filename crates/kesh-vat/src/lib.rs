@@ -253,6 +253,37 @@ pub fn generate(ret: &VatReturn, opts: &Options) -> Result<Declaration, Rejectio
         }
     };
 
+    // D16 : les montants calculés (500/510, base 383 agrégée) restent dans la borne des entrées.
+    let mut computed: Vec<(&'static str, Amount)> =
+        payable.map(|p| ("payableTax", p)).into_iter().collect();
+    match &written.method {
+        ReportingMethod::Effective(e) => computed.extend(
+            e.acquisition_tax
+                .iter()
+                .map(|l| ("acquisitionTax", l.turnover)),
+        ),
+        ReportingMethod::SimpleTaxRate(s) => computed.extend(
+            s.acquisition_tax
+                .iter()
+                .map(|l| ("acquisitionTax", l.turnover)),
+        ),
+    }
+    for (name, a) in computed {
+        if a.cents().unsigned_abs() > checks::MAX_ABS_CENTS {
+            errors.push(
+                Finding::new(
+                    FindingCode::Form,
+                    format!(
+                        "{name} : montant calculé {a} hors de la borne de quinze chiffres entiers"
+                    ),
+                )
+                .with("element", name)
+                .with("rule", "amount_bound")
+                .with("amount", a),
+            );
+        }
+    }
+
     match payable {
         Some(payable) if errors.is_empty() => Ok(Declaration {
             xml: xml::write(&written, payable),

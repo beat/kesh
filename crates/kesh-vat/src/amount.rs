@@ -106,7 +106,9 @@ impl TaxRate {
 
     /// Taux pour une constante connue juste (`810` pour 8,1 %), utilisable en `const`.
     ///
-    /// Panique à la compilation d'une constante si `h` dépasse 100 %.
+    /// Réservé aux constantes : si `h` dépasse 100 %, l'évaluation d'une constante échoue à la
+    /// compilation, et un appel hors contexte constant **panique**. Hors constante, employer
+    /// [`TaxRate::from_hundredths`].
     pub const fn new_const(h: u32) -> TaxRate {
         assert!(h <= Self::MAX_HUNDREDTHS, "taux hors de 0 à 100");
         TaxRate(h)

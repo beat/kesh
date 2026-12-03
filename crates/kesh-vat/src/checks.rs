@@ -482,7 +482,8 @@ pub(crate) fn business(ret: &VatReturn, errors: &mut Vec<Finding>, warnings: &mu
                                 FindingCode::ActivityId,
                                 format!("code d'activité technique inconnu : {}", l.activity_id),
                             )
-                            .with("activity", &l.activity_id),
+                            .with("activity", &l.activity_id)
+                            .with("rule", "unknown_technical_id"),
                         ),
                         Some((_, rate)) if *rate != l.tax_rate => errors.push(
                             Finding::new(
@@ -493,6 +494,7 @@ pub(crate) fn business(ret: &VatReturn, errors: &mut Vec<Finding>, warnings: &mu
                                 ),
                             )
                             .with("activity", &l.activity_id)
+                            .with("rule", "technical_rate")
                             .with("expected_rate", rate)
                             .with("rate", l.tax_rate),
                         ),
@@ -523,29 +525,37 @@ fn period(ret: &VatReturn, warnings: &mut Vec<Finding>) {
                      d'assujettissement)"
                 ),
             )
+            .with("rule", "month_bounds")
             .with("from", from)
             .with("till", till),
         );
         return;
     }
     let months = till.month_index() - from.month_index() + 1;
-    let (allowed, label): (&[i32], &str) =
+    let (allowed, label, method): (&[i32], &str, &str) =
         if g.type_of_submission == SubmissionType::AnnualReconciliation {
             (
                 std::slice::from_ref(&PERIOD_MONTHS_ANNUAL_RECONCILIATION),
                 "une concordance annuelle",
+                "annual_reconciliation",
             )
         } else {
             match &ret.method {
-                ReportingMethod::Effective(_) => (&PERIOD_MONTHS_EFFECTIVE, "la méthode effective"),
+                ReportingMethod::Effective(_) => (
+                    &PERIOD_MONTHS_EFFECTIVE,
+                    "la méthode effective",
+                    "effective",
+                ),
                 ReportingMethod::SimpleTaxRate(s) => match s.variant {
                     SimpleVariant::NetTaxRate => (
                         &PERIOD_MONTHS_NET_TAX_RATE,
                         "la méthode des taux de la dette fiscale nette",
+                        "net_tax_rate",
                     ),
                     SimpleVariant::FlatTaxRate => (
                         &PERIOD_MONTHS_FLAT_TAX_RATE,
                         "la méthode des taux forfaitaires",
+                        "flat_tax_rate",
                     ),
                 },
             }
@@ -564,6 +574,8 @@ fn period(ret: &VatReturn, warnings: &mut Vec<Finding>) {
                      sauf dérogation accordée par l'AFC"
                 ),
             )
+            .with("rule", "duration")
+            .with("method", method)
             .with("from", from)
             .with("till", till)
             .with("months", months)
