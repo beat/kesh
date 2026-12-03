@@ -32,15 +32,23 @@ sauvegarde complète obligatoire avant la mise à jour. ⚠️ Un changement de 
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| tva1-1 — Codes TVA | tables `vat_codes` et `vat_code_equivalences` (`kind`, `methods` avec toutes leurs valeurs) ; jeu suisse installé à l'onboarding ou par action ; taux 2018-2023 en catégories datées ; écran *Paramètres → Codes TVA* | closes #394 | oui | — |
-| tva1-2 — Taux contrôlé à la date | `find_for_category_at_date` comme seul accès ; contrôles des factures, articles et avoirs à la date du document ; `find_active_by_rate` retiré | closes #395 | non | tva1-1 |
-| tva1-3 — Réglages TVA par année | `vat_registrations` et `vat_years` (toutes les valeurs de `method`, `periodicity`, `consideration`) ; contrôles du § 2.2 (refus et avertissements, audit) ; écran *Paramètres → TVA* | — | oui | tva1-1 |
-| tva1-4 — Ligne d'écriture codée, côté serveur | `accounts.default_vat_code_id` ; `journal_entry_lines.vat_code_id`, `vat_role` (rôles différés compris), `vat_group`, `vat_base_amount` ; index ; rôles de compte `VatPayableDeferred` et `VatRecoverableDeferred` ; proposition par le compte et l'équivalence ; contrôles ; scission déductible et non déductible ; API | refs #396 | oui | tva1-1, tva1-3 |
+| tva1-1 — Codes TVA | `split` (règle de splitting préventif, six modules) : voir tva1-1a et tva1-1b | closes #394 | oui | — |
+| tva1-1a — Codes TVA, côté serveur | tables `vat_codes` et `vat_code_equivalences` (`kind`, `methods` avec toutes leurs valeurs) ; catalogue `kesh-core` ; dépôt ; jeu suisse installé à l'onboarding, à la démonstration ou par route ; taux 2018-2023 en catégories datées ; API ; sauvegarde et export ; libellés du jeu ; `GET /vat-rates` sans taux échus | closes #394 | oui | — |
+| tva1-1b — Codes TVA, écran | écran *Paramètres → Codes TVA*, messages i18n, manuel et test G1, E2E et captures | refs #394 | non | tva1-1a |
+| tva1-2 — Taux contrôlé à la date | `find_for_category_at_date` comme seul accès ; contrôles des factures, articles et avoirs à la date du document ; `find_active_by_rate` retiré | closes #395 | non | tva1-1a |
+| tva1-3 — Réglages TVA par année | `vat_registrations` et `vat_years` (toutes les valeurs de `method`, `periodicity`, `consideration`) ; contrôles du § 2.2 (refus et avertissements, audit) ; écran *Paramètres → TVA* | — | oui | tva1-1a |
+| tva1-4 — Ligne d'écriture codée, côté serveur | `accounts.default_vat_code_id` ; `journal_entry_lines.vat_code_id`, `vat_role` (rôles différés compris), `vat_group`, `vat_base_amount` ; index ; rôles de compte `VatPayableDeferred` et `VatRecoverableDeferred` ; proposition par le compte et l'équivalence ; contrôles ; scission déductible et non déductible ; API | refs #396 | oui | tva1-1a, tva1-3 |
 | tva1-5 — Ligne d'écriture codée, côté saisie | formulaire d'écriture : colonne de code, proposition, ligne de TVA générée et liée, écart d'arrondi averti ; code affiché au grand livre et au journal | refs #396 | non | tva1-4 |
 | tva1-6 — Solde | dette des stories tva1-1 à tva1-5, plafonnée (ci-dessous) | — | non | tva1-1 à tva1-5 |
 
 **Parallélisme** : tva1-2 et tva1-3 ne dépendent que de tva1-1 et touchent des fichiers de code distincts ; elles
 peuvent avancer ensemble (deux stories au plus à la fois). Les autres s'enchaînent.
+
+## Dérogation à la borne de six stories
+
+L'epic compte **sept stories** (tva1-1a, tva1-1b, tva1-2 à tva1-6) au lieu de six : tva1-1 touchait six crates ou
+paquets et a été découpée par la règle de splitting préventif (§ *Review Iteration Rule* de `CLAUDE.md`), sans rien
+ajouter au périmètre. **Dérogation à confirmer par le mainteneur** (Question produit Q-1-4).
 
 ## Story de solde — plafond
 
@@ -56,7 +64,7 @@ GitHub pour ce travail). Question au mainteneur ; la story de solde peut en abso
 
 | Fichier ou module | Stories | Autres epics connus |
 |---|---|---|
-| `crates/kesh-db/migrations/`, `crates/kesh-db/test-schema/`, `docs/migrations-idempotence-audit.md` (compteurs) | tva1-1, tva1-3, tva1-4 | tout epic à migration ; compteurs recomptés après fusion |
+| `crates/kesh-db/migrations/`, `crates/kesh-db/test-schema/`, `docs/migrations-idempotence-audit.md` (compteurs) | tva1-1a, tva1-3, tva1-4 | tout epic à migration ; compteurs recomptés après fusion |
 | `crates/kesh-db/src/post_restore.rs` (triage P7), inventaire du `.keshbackup` (`routes/admin_backup*`) | tva1-1, tva1-3, tva1-4 | 41, #1609 |
 | `crates/kesh-db/src/repositories/vat_rates.rs`, `crates/kesh-api/src/routes/vat.rs` | tva1-1, tva1-2 | — |
 | `crates/kesh-api/src/routes/{invoices,products,credit_notes}.rs` (contrôle du taux) | tva1-2 | 54, 67, 70, 72 |

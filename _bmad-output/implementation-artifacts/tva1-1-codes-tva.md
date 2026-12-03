@@ -1,6 +1,10 @@
 # Story tva1-1 : Codes TVA
 
-Status: drafted
+Status: split
+
+> **Découpée le 2026-12-03** en `tva1-1a-codes-tva-serveur.md` et `tva1-1b-codes-tva-ecran.md` (règle de splitting
+> préventif, six modules). Cette fiche reste pour l'historique ; ce sont les filles qui font foi pour le
+> développement (correspondance des AC en tête de chacune).
 
 <!-- Fiche écrite le 2026-12-03 par l'agent de fiche (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
