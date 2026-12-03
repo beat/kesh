@@ -79,7 +79,7 @@ Après la mise à jour en 0.13.0, une clé qui désignait une société effacée
 
 > ⚠️ **Et cette intersection ne suffit pas : l'administration est fermée aux clés API, sans exception.** Aucune route réservée au rôle **Administrateur** n'est atteignable avec une clé, **quel que soit le rôle de son créateur** — y compris une clé `read-write` créée par un Administrateur. La réponse est `403 API_KEY_ADMIN_FORBIDDEN`.
 >
-> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA et des niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.22.0* ; la route et l'écran qui la commande sortent dans la même release), export et import d'installation, réouverture d'un exercice clôturé.
+> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA, des codes TVA (et l'installation du jeu suisse, *depuis la release de l'Epic TVA-1*) et des niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.22.0* ; la route et l'écran qui la commande sortent dans la même release), export et import d'installation, réouverture d'un exercice clôturé.
 >
 > Le motif est le même que pour la gestion des clés : **une clé compromise ne doit pas pouvoir créer un compte administrateur**, sans quoi la révoquer n'arrêterait plus l'incident.
 
@@ -238,7 +238,8 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), … |
 | Lettrages | `GET /letterings/{key}` ⁵ | `POST /letterings` ⁵, `DELETE /letterings/{key}` ⁵ |
 | Postes ouverts et rapprochements proposés | `GET /accounts/{id}/open-items` ⁶, `GET /accounts/{id}/lettering-proposals` ⁶ | — (accepter une proposition : `POST /letterings`) |
-| Taux de TVA | `GET /vat-rates` | — ¹ |
+| Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
+| Codes TVA ¹ᶜ | `GET /vat-codes` (*depuis la release de l'Epic TVA-1*) | — ¹ |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
 | Imports bancaires | `GET /bank-imports`, `GET /bank-imports/{id}` | `POST /bank-imports/preview`, `POST /bank-imports` ⁸ ; `POST /bank-imports/manual/preview`, `POST /bank-imports/manual` (relevé saisi à la main, *depuis la v0.17.0*) ; `POST /paypal-imports` (relevé CSV d'un compte PayPal, *depuis la v0.20.0*, § « Le compte PayPal ») ; `POST /wise-imports` (relevés CSV d'un compte Wise, *depuis la v0.20.0*, § « Le compte Wise ») |
 | Rapprochement PayPal | `GET /paypal/review` (*depuis la v0.20.0*, § « Rapprocher un compte PayPal ») | `POST /paypal/accept` |
@@ -1386,6 +1387,8 @@ C'est un **changement de contrat** : un client d'API qui envoyait des lignes sou
 
 **L'export global** (`GET /exports/global.zip`) gagne des colonnes, **avec ou sans activation** du multi-devises (vides, ou `false`, en mono-devise) : `company.csv` quatre (`multi_currency_enabled`, `fx_gain_account_id`, `fx_loss_account_id`, `fx_transit_account_id`), insérées après `is_stub`, avant `version` ; `accounts.csv` trois (`currency`, `fx_gain_account_id`, `fx_loss_account_id`), après `postable`, avant `version` ; `fiscal_years.csv` trois (`multi_currency`, `opening_rate_kind`, `closing_rate_kind`), après `status`, avant `created_at` ; `journal_entry_lines.csv` trois en fin de ligne (`amount_currency`, `exchange_rate`, `rate_source`) ; et un fichier neuf, `exchange_rates.csv` (les cours retenus par la société). ⚠️ Les colonnes insérées au milieu décalent les suivantes : un lecteur qui lit ces fichiers **par position** doit être adapté ; un lecteur qui lit les en-têtes n'a rien à changer.
 
+**L'export global et les codes TVA** *(depuis la release de l'Epic TVA-1)*. Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` : `vat_codes.csv` (les codes TVA de la société : `id`, `company_id`, `code`, `label`, `kind`, `form_box`, `rate_category`, `valid_effective`, `valid_net_tax_rate`, `valid_flat_rate`, `deductible_pct`, `active`, `version`, `created_at`, `updated_at`) et `vat_code_equivalences.csv` (`id`, `code_id`, `method`, `equivalent_code_id`) ; aucun fichier existant ne change de colonnes.
+
 **L'export global et le règlement groupé** *(depuis la v0.19.0, [#823](https://github.com/guycorbaz/kesh/issues/823))*. Pour toute société, trois autres fichiers gagnent une colonne, **insérée au milieu de la ligne** : `company_invoice_settings.csv`, `group_settlement_max_difference` (le plafond de l'écart, `5.0000` par défaut), avant `version` ; `supplier_invoices.csv`, `settlement_journal_entry_line_id` (la ligne de dette d'un règlement groupé, vide sinon), avant `paid_at` ; `invoice_settlements.csv`, `journal_entry_line_id` (la ligne de créance d'un règlement groupé, vide sinon), avant `created_at`. ⚠️ Même conséquence pour un lecteur par position.
 
 **L'export global change de forme : les montants à quatre décimales** *(depuis la v0.20.0, [#1245](https://github.com/guycorbaz/kesh/issues/1245))*. Dans `GET /exports/global.zip`, chaque colonne décimale s'écrit **à l'échelle où Kesh la garde** : quatre décimales pour les montants, prix, quantités et totaux (`150.25` devient `150.2500`), deux pour les taux de TVA, les frais de rappel et les montants des relevés, dix pour les cours de change. Aucune valeur enregistrée ne change : une fraction de centime que l'export coupait jusqu'ici à deux décimales y paraît désormais entière (`10.0050`). ⚠️ Un lecteur qui compare des chaînes ou lit deux décimales fixes doit être adapté ; un tableur ou un lecteur numérique relit le même nombre.
@@ -1588,7 +1591,49 @@ d'API ; le `GET` reste ouvert à toute clé.
 réservées au rôle **Administrateur**, et l'administration est fermée aux clés
 API quel que soit le rôle du créateur (`403 API_KEY_ADMIN_FORBIDDEN`, cf. §4).
 Ces opérations se font dans l'interface web. La **lecture** reste ouverte à
-toute clé.
+toute clé. Il en va de même des mutations de codes TVA (`POST /vat-codes`,
+`PUT /vat-codes/{id}`, `DELETE /vat-codes/{id}`, `POST /vat-codes/swiss-set`).
+
+¹ᵇ **`GET /vat-rates` sans taux échu, à une date sur demande** *(depuis la
+release de l'Epic TVA-1 ; ⚠️ changement de contrat)*. Sans paramètre, la liste
+rend les taux **actifs non échus** (un taux dont `validTo` est passée — horloge
+de Zurich — n'y figure plus ; un taux futur, si). `?date=AAAA-MM-JJ` rend les
+taux actifs **valides à cette date** (`validFrom <= date < validTo`), ce dont un
+document daté d'avant un changement de taux a besoin. `?history=true` est
+inchangé (tous les taux). `date` avec `history=true`, ou une date mal formée ou
+hors des années 1000 à 9999, ou un paramètre répété ou mal formé (`history=oui`) :
+`400 VALIDATION_ERROR`, dont le message nomme le paramètre (« paramètre « date » répété »,
+« paramètre « history » invalide »).
+
+¹ᶜ **Codes TVA** *(depuis la release de l'Epic TVA-1, [#394](https://github.com/guycorbaz/kesh/issues/394))*.
+Un code dit ce qu'est une opération pour le décompte de l'AFC ; le taux en
+découle à la date par sa catégorie. `GET /vat-codes` rend les codes actifs de la
+société (`?includeInactive=true` : tous ; une autre valeur que `true` ou `false`,
+ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par genre (`sale`, `purchase`,
+`acquisition`, `outside`, `correction`) puis par code ; chaque code porte `id`,
+`code`, `label` (clé de traduction `vat-code-std-…` pour le jeu suisse), `kind`,
+`formBox` (chiffre du formulaire ou `null`), `rateCategory` (ou `null`),
+`methods` (`effective`, `net_tax_rate`, `flat_rate`, jamais vide),
+`deductiblePct` (chaîne décimale), `active`, `version`, `inUse` et
+`equivalences` (`[{ method, equivalentCodeId }]`). Les mutations, réservées à
+l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
+`version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
+**sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu
+suisse de vingt et un codes et les taux 2018-2023, n'ajoute que ce qui manque, ne
+modifie rien, et rend `{ codesInstalled, codesSkipped, ratesInstalled,
+ratesSkipped }` (un taux ignoré porte `reason` : `exists` ou `overlap`). Refus :
+`400 VALIDATION_ERROR` dont le message nomme le champ (`kind`, `methods[0]`,
+`rateCategory`, `deductiblePct`, `equivalences[0]`…) ; `409 VAT_CODE_DUPLICATE` ;
+`409 VAT_CODE_IN_USE` ; `409 OPTIMISTIC_LOCK_CONFLICT`. Un code d'une autre
+société rend `404`. Les refus se jugent dans cet ordre : la forme du corps, puis
+l'existence et la `version` du code (`PUT`), puis la catégorie et les
+équivalences, puis le doublon — un code en double qui porte aussi une catégorie
+inconnue rend donc `400 rateCategory`, non `409 VAT_CODE_DUPLICATE`. La catégorie
+se compare sans casse ni accent, comme en base, et s'enregistre dans la graphie
+des taux (`"NORMAL"` devient `normal`) ; la catégorie `exempt` est refusée sous
+toutes ses graphies. Une équivalence vers un code inactif est refusée si elle est
+neuve, gardée si le code la portait déjà. `?includeInactive=` n'admet que `true`
+ou `false` (autre valeur : `400 VALIDATION_ERROR`).
 
 ---
 
@@ -1679,6 +1724,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `VALIDATION_ERROR` | `POST /bank-accounts`, `PUT /bank-accounts/{id}` : réglages de plusieurs prestataires (`paypal`, `wise`, `stripe`) posés ensemble — un compte bancaire n'est le solde que d'un seul prestataire. *(depuis la v0.20.0.)* |
 | `409` | `PROVIDER_CURRENCY_DUPLICATE` | `POST /bank-accounts`, `PUT /bank-accounts/{id}`, `POST /paypal-imports`, `POST /wise-imports`, `POST /stripe-imports` : le compte du prestataire (même prestataire, même libellé) a déjà un compte bancaire dans cette devise. `details: { account, currency, bankAccountId }`. *(depuis la v0.20.0.)* |
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
+| `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`vn` heurte `VN`). `details.code`. *(depuis la release de l'Epic TVA-1.)* |
+| `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic TVA-1.)* |
 | `409` | `BANK_ACCOUNT_IS_PROVIDER` | Imports CAMT et CSV (aperçu, création), relevé saisi à la main (aperçu, création), `POST /invoices/{id}/settlements`, `POST /supplier-invoices/{id}/pay`, `POST /payment-batches` : le compte est le solde d'un compte de prestataire (PayPal, Wise, Stripe). Rien n'est écrit. `details.bankAccountId`. Aussi en `failed[]` de `POST /reconciliation/accept` (proposition « facture fournisseur »). *(depuis la v0.20.0.)* |
 | `200` (`failed[]`) | `COUNTERPARTY_CURRENCY_MISMATCH` | `POST /paypal/accept`, `POST /wise/accept`, proposition `rule` : la règle désigne un compte tenu dans une devise qui n'est ni le CHF ni celle de la transaction. `details: { accountId, accountCurrency, transactionCurrency }`. Choisir un compte en CHF ou dans la devise de la transaction. *(depuis la v0.20.0.)* |
 | `200` (`failed[]`) | `PROVIDER_PROPOSAL_STALE` | `POST /paypal/accept`, `POST /wise/accept`, `POST /stripe/accept` : la proposition, rejugée sous verrou, ne vaut plus (transaction rapprochée, écriture rattachée, règle ou paramètres du compte changés entre la revue et l'acceptation ; pour Stripe, `details.reason`, dont le compte de versement changé, archivé ou le versement rejugé). Relire la revue. *(depuis la v0.20.0.)* |

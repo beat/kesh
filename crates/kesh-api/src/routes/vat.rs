@@ -16,6 +16,7 @@
 
 use std::collections::BTreeSet;
 
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -36,10 +37,51 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 
 /// Query params de `GET /api/v1/vat-rates`. `?history=true` → liste complète
-/// (actifs + inactifs/expirés) pour la vue admin ; défaut = actifs seulement.
+/// (actifs + inactifs/expirés) pour la vue admin ; défaut = actifs **non échus**
+/// (Story tva1-1a, AC-12) ; `?date=AAAA-MM-JJ` → actifs valides à cette date.
 #[derive(Debug, Deserialize)]
 pub struct ListVatRatesQuery {
     pub history: Option<bool>,
+    /// Story tva1-1a (AC-12) — les taux actifs valides à cette date
+    /// (`valid_from <= date < valid_to`). Incompatible avec `history=true`.
+    #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
+    pub date: Option<NaiveDate>,
+}
+
+/// Les paramètres de requête d'un `GET`, ou le refus en `400 VALIDATION_ERROR`
+/// JSON : sans cela, Axum rejette en texte une clé répétée
+/// (`?includeInactive=true&includeInactive=false`) ou une valeur mal formée,
+/// avant que le handler ne parle (revue de code P2, L-1).
+pub(crate) fn requete<T>(brut: Result<Query<T>, QueryRejection>) -> Result<T, AppError> {
+    brut.map(|Query(q)| q).map_err(|e| {
+        let detail = e.body_text();
+        let detail = detail
+            .strip_prefix("Failed to deserialize query string: ")
+            .unwrap_or(&detail);
+        AppError::Validation(message_requete_invalide(detail))
+    })
+}
+
+/// Traduit le détail (anglais) de la désérialisation d'une requête en une phrase
+/// française fixe qui nomme le paramètre : « paramètre « x » répété » pour une clé
+/// répétée (`duplicate field `x``), « paramètre « x » invalide » pour une valeur
+/// mal formée (`x: …`), une phrase générique sinon. Le texte de serde ne passe
+/// jamais tel quel au client (revue de code P3, L-1).
+fn message_requete_invalide(detail: &str) -> String {
+    if let Some(champ) = detail
+        .strip_prefix("duplicate field `")
+        .and_then(|reste| reste.split('`').next())
+        .filter(|c| !c.is_empty())
+    {
+        return format!("paramètre « {champ} » répété");
+    }
+    if let Some((champ, _)) = detail.split_once(':') {
+        let champ = champ.trim();
+        if !champ.is_empty() && champ.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return format!("paramètre « {champ} » invalide");
+        }
+    }
+    "paramètre de requête invalide".to_string()
 }
 
 /// Message d'erreur unique partagé entre `products` et `invoices` quand un
@@ -160,9 +202,16 @@ impl From<VatRate> for VatRateResponse {
 pub async fn list_vat_rates(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    Query(query): Query<ListVatRatesQuery>,
+    query: Result<Query<ListVatRatesQuery>, QueryRejection>,
 ) -> Result<Json<Vec<VatRateResponse>>, AppError> {
-    let rates = if query.history.unwrap_or(false) {
+    let query = requete(query)?;
+    let history = query.history.unwrap_or(false);
+    if history && query.date.is_some() {
+        return Err(AppError::Validation(
+            "date : incompatible avec history=true".into(),
+        ));
+    }
+    let rates = if history {
         // Vue historique admin : actifs + inactifs/expirés, ré-ordonnés
         // `valid_from DESC, rate ASC` pour l'affichage (la fn repo trie `id ASC`).
         let mut all = vat_rates::list_all_by_company(&state.pool, current_user.company_id).await?;
@@ -173,8 +222,24 @@ pub async fn list_vat_rates(
         });
         all
     } else {
-        // Comportement v0.1 préservé (non-régression facturation/produits).
-        vat_rates::list_active_for_company(&state.pool, current_user.company_id).await?
+        // Story tva1-1a (AC-12) : les taux actifs, sans les échus (sans quoi les
+        // taux 2018-2023 du jeu suisse paraîtraient dans toutes les listes de
+        // taux), ou ceux valides à la date demandée. Tri `rate DESC` du dépôt.
+        let actifs =
+            vat_rates::list_active_for_company(&state.pool, current_user.company_id).await?;
+        match query.date {
+            Some(date) => actifs
+                .into_iter()
+                .filter(|r| r.valid_from <= date && r.valid_to.is_none_or(|to| date < to))
+                .collect(),
+            None => {
+                let aujourd_hui = state.horloge.aujourd_hui();
+                actifs
+                    .into_iter()
+                    .filter(|r| r.valid_to.is_none_or(|to| to > aujourd_hui))
+                    .collect()
+            }
+        }
     };
     Ok(Json(rates.into_iter().map(VatRateResponse::from).collect()))
 }
@@ -195,8 +260,9 @@ const LABEL_MAX_LEN: usize = 64;
 
 /// Garde : les mutations TVA exigent l'onboarding complété (step ≥ 7) ou le
 /// mode demo. Dupliqué de `bank_accounts` (helper trivial — éviter un couplage
-/// cross-domaine vat→bank_accounts pour 5 lignes).
-async fn assert_onboarding_complete(pool: &MySqlPool) -> Result<(), AppError> {
+/// cross-domaine vat→bank_accounts pour 5 lignes). Story tva1-1a : partagée avec
+/// `routes/vat_codes` (`pub(crate)`, plutôt qu'une troisième copie).
+pub(crate) async fn assert_onboarding_complete(pool: &MySqlPool) -> Result<(), AppError> {
     match onboarding::get_state(pool).await? {
         Some(s) if s.step_completed >= 7 || s.is_demo => Ok(()),
         Some(_) | None => Err(AppError::OnboardingNotComplete),
@@ -502,4 +568,27 @@ pub async fn deactivate_vat_rate(
         .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
 
     Ok(Json(VatRateResponse::from(deactivated)))
+}
+
+// Placé en fin de fichier : la garde `dates_recues_garde.rs` arrête sa lecture
+// des structures au premier `#[cfg(test)]`.
+#[cfg(test)]
+mod tests_message_requete {
+    use super::message_requete_invalide;
+
+    #[test]
+    fn cle_repetee_valeur_mal_formee_et_repli() {
+        assert_eq!(
+            message_requete_invalide("duplicate field `history`"),
+            "paramètre « history » répété"
+        );
+        assert_eq!(
+            message_requete_invalide("date: input contains invalid characters"),
+            "paramètre « date » invalide"
+        );
+        assert_eq!(
+            message_requete_invalide("quelque chose d'inattendu"),
+            "paramètre de requête invalide"
+        );
+    }
 }

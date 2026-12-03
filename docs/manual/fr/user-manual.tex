@@ -5359,7 +5359,7 @@ contestation, complétez cet export par un dispositif d'archivage tiers.
 
 \subsection{Contenu du ZIP}
 
-L'archive contient \textbf{un fichier CSV par table}, plus un manifeste. Les trente et une tables
+L'archive contient \textbf{un fichier CSV par table}, plus un manifeste. Les trente-trois tables
 couvrent l'ensemble de votre comptabilité~:
 
 \begin{itemize}
@@ -5377,6 +5377,8 @@ couvrent l'ensemble de votre comptabilité~:
           \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv}, \texttt{bank\_profiles.csv}.
     \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv},
           \texttt{exchange\_rates.csv} (les cours de change retenus par la société),
+          \texttt{vat\_codes.csv} et \texttt{vat\_code\_equivalences.csv} (les codes TVA et
+          leurs équivalences),
           \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv},
           \texttt{company\_dunning\_settings.csv}, et \texttt{audit\_log.csv} --- le journal d'audit.
     \item \texttt{metadata.json}~: le manifeste (version de Kesh, date, auteur, et le hash
