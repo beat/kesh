@@ -82,16 +82,27 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
     prototype refusait ; la conception demande d'agréger. Alternative écartée : garder le taux de la plus grosse
     base (l'écart d'impôt serait le même, mais le choix moins prévisible).
   - L'impôt de 500/510 se calcule **sur les lignes écrites** (après agrégation) : c'est ce que l'AFC recalcule.
-- **D9 — Le faux écart 500/510.** `Declaration::notices` porte **toujours** la remarque
+- **D9 — Le faux écart 500/510** (L5 : constaté sur un import en méthode effective ; la remarque est rendue pour les
+  deux méthodes, par prudence). `Declaration::notices` porte **toujours** la remarque
   `PORTAL_500_510_FALSE_DIFFERENCE` (texte constant, en français, à reprendre à l'écran de dépôt par la 3.5b). Un
   test **relit le XML produit**, recalcule 500/510 par les formules de la norme (§ 6.2.3 et § 6.2.5) **sans passer
   par le code de calcul de la crate**, et vérifie l'égalité.
-- **D10 — 500/510 calculé ou contrôlé.** `VatReturn::payable_tax` vaut `None` : la crate le calcule avec
+- **D10 — 500/510 calculé ou contrôlé** (révisé à la validation P1, M2, M3, L4). `VatReturn::payable_tax` vaut `None` : la crate le calcule avec
   `Options::rounding` (`Cent` par défaut, `FiveCentsInFavour` si `round_payable_to_5ct`). `Some(m)` : TVA-0006
   contrôle que `m` est l'arrondi au centime **ou** aux 5 centimes de l'impôt exact (les deux sont admis par la norme,
-  § 6.2.1) ; sinon erreur.
-- **D11 — Calcul exact.** L'impôt se calcule en entiers, en 10⁻¹² franc (`i128`), **groupé par taux** : les bases
-  d'un même taux s'additionnent d'abord exactement, une seule division par taux distinct. Net :
+  § 6.2.1), calculé **sur les lignes écrites ou sur les lignes d'origine** (avant l'agrégation 383, D8 : l'appelant
+  peut avoir calculé sur les siennes) ; à **égalité exacte** sur un demi-centime, les **deux voisins** sont admis
+  (la norme ne fixe pas le départage ; « demi loin de zéro » est le défaut de calcul, point non confirmé, constante
+  documentée). Sinon erreur. `Options::rounding` est ignoré quand `payable_tax` est fourni.
+- **D11 — Calcul exact** (révisé à la validation P1, M1). L'impôt se calcule en entiers, en 10⁻¹² franc (`i128`),
+  **groupé par taux** : les bases d'un même taux s'additionnent d'abord exactement, une seule division par taux
+  distinct. Les divisions nettes et de la méthode simple sont exactes à cette échelle ; les divisions brutes
+  (`÷ (10 000 + t)`) gardent leur **reste**, et les restes se somment **exactement** sur le dénominateur commun des
+  taux bruts distincts (arithmétique contrôlée). `ExactAmount` est donc **exact** : partie entière (plancher, en
+  10⁻¹² franc) et un drapeau « reste non nul », qui suffit à arrondir juste au centime comme aux 5 centimes, en
+  positif et en négatif (une frontière d'arrondi est un entier à cette échelle). Si le dénominateur commun déborde
+  (plus de taux bruts distincts que l'`i128` ne permet, impossible avec les six taux publiés), refus
+  `CALCULATION_OVERFLOW`. Net :
   `base × t / 100` ; brut (`grossOrNet = 2`) : `base × t / (100 + t)` ; acquisitions toujours nettes ; méthode
   simple : `base × t / 100` (base TVA comprise, taux net). Arrondi final seulement : au centime, demi loin de zéro ;
   ou aux 5 centimes **vers le bas** (`div_euclid`), ce qui est en faveur de l'assujetti qu'il paie ou reçoive (norme
@@ -101,6 +112,16 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 - **D13 — Éléments facultatifs.** `None` → élément omis ; `Some(0)` → élément écrit (`0.00` n'est pas vide). Le
   choix d'omettre un chiffre nul revient à l'appelant (la 3.1). `otherFlowsOfFunds` s'omet si ses deux montants
   sont `None`.
+- **D15 — Constatations traduisibles** (validation P1, M7). `Finding { code, message, params }` : `code` stable,
+  `params` les valeurs nommées (`("rates", "2.6 %, 8.1 %")`…), `message` un **repli en français**. La 3.5b traduit
+  par code et paramètres (clés i18n des quatre locales) ; elle n'affiche le repli qu'à défaut.
+- **D16 — Bornes des montants** (validation P1, M5). Tout montant d'entrée est borné à ±(10¹⁷ − 1) centimes (quinze
+  chiffres entiers, comme le prototype) : contrôle de forme `FORM`. Les sommes se font en `i128` ; la conversion du
+  résultat en `i64` est contrôlée (`CALCULATION_OVERFLOW`).
+- **D17 — TVA-0005 ne compte pas les acquisitions** (validation P1, M4). Le chiffre 299 se compare aux seules lignes
+  `suppliesPerTaxRate` (3xx), dans les deux méthodes : le texte du contrôle (§ 7.5) dit « chiffres 300 – 34x », le
+  prototype ne comptait pas 38x et son XML a été importé par le portail sans refus. Le tableau 27, qui liste aussi
+  `acquisitionTax`, est lu comme la définition d'un autre total. Un test vérifie qu'une ligne 383 ne compte pas.
 - **D14 — Le « contact ».** eCH-0217 2.0.0 ne porte **aucun** contact (ni personne, ni téléphone, ni adresse) :
   `generalInformation` n'a que l'UID et `organisationName` (nom inscrit au registre IDE). La crate prend donc
   `organisation_name` ; le contact reste dans Kesh, hors du fichier (C-5a-2).
@@ -127,10 +148,13 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
    la suite des éléments et leurs valeurs sans le fichier.
 5. **AC5 — Contrôles de forme (toujours, refus)** : longueurs après réduction en `xs:token` (`organisationName`
    1-255, `businessReferenceId` 1-50, `manufacturer` et `product` 1-30, `productVersion` 1-10,
-   `descriptionVariousDeduction` 0-50) ; caractères interdits en XML 1.0 refusés ; au plus 100 lignes
+   `descriptionVariousDeduction` 0-50 ; réduction ASCII seule — espace, tabulation, LF, CR —, L1) ; caractères
+   interdits en XML 1.0 refusés dans tous les textes (U+0000 à U+001F hors blancs, U+FFFE, U+FFFF) ; montants
+   bornés (D16) ; au plus 100 lignes
    `suppliesPerTaxRate` ; `activityID` de 5 caractères exactement ; `reportingPeriodFrom` ≤ `reportingPeriodTill`.
 6. **AC6 — Contrôles métier (refus, sauf TVA-0003 qui avertit)** :
-   - **TVA-0005** : `200 − (220 + 221 + 225 + 230 + 235 + 280)` = somme des bases `suppliesPerTaxRate`, au centime ;
+   - **TVA-0005** : `200 − (220 + 221 + 225 + 230 + 235 + 280)` = somme des bases `suppliesPerTaxRate`, au centime,
+     dans les deux méthodes ; les acquisitions n'y comptent pas (D17) ;
    - **TVA-0006** : D10 ;
    - **TVA-0007** : taux de `suppliesPerTaxRate` (effective) et de `acquisitionTax` (les deux méthodes) parmi
      `PUBLISHED_RATES` (8.1, 2.6, 3.8, 7.7, 2.5, 3.7 : taux en vigueur depuis 2024 et de 2018 à 2023, une prestation
@@ -146,21 +170,28 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
      durée hors {1, 3, 12} mois (effective), {6, 12} (TDFN), {3, 12} (taux forfaitaire) ; type 3 sur une durée autre
      que 12 mois. Avertir et non refuser : l'AFC admet des dérogations (début ou fin d'assujettissement, exercice
      annuel), que Kesh ne connaît pas (principe 5 de la conception).
+   - **Limite connue (L8)** : TVA-0007 accepte les six taux quelle que soit la période (7,7 % sur 2025 passe, une
+     prestation de 2023 pouvant s'y déclarer) ; la 3.5b peut avertir par la date des lignes.
 7. **AC7 — Ligne 383** : D8. Jamais plus d'un élément `acquisitionTax` écrit, quelle que soit la méthode.
 8. **AC8 — 500/510** : D9, D10, D11, D12. Exemples de la norme : arrondi aux 5 centimes de 950,54 → 950,50 et de
    −950,51 → −950,55.
 9. **AC9 — Tests en CI (sans fichier externe)** : un test **par méthode** (effective nette, effective brute, TDFN,
    taux forfaitaire) et **par type** (1, 2, 3 — le type 3 avec des montants négatifs, un delta) ; refus et
    avertissements de chaque contrôle d'AC5 et d'AC6 nommés par leur code ; le test de D9 (relecture du XML) ; les
-   cas synthétiques n'empruntent **aucune** donnée du prototype (noms, UID, montants) : sociétés fictives, UID
-   fictifs **calculés** (chiffre de contrôle juste), montants inventés.
+   tests (unitaires et d'intégration) et la documentation de `src/` n'empruntent **aucune** donnée du prototype
+   (noms, UID, montants, y compris ceux de ses propres tests unitaires) : sociétés fictives, UID fictifs de la plage
+   `CHE10000…` **calculés** (chiffre de contrôle juste), montants inventés. Contrôle **hors dépôt** au Dev Agent
+   Record : `grep` des chaînes sensibles du prototype contre `crates/kesh-vat`, résultat vide consigné, sans recopier
+   les chaînes (M6). Les fixtures vivent dans `tests/common/mod.rs`, partagé par AC9 et AC10 (M8).
 10. **AC10 — Tests XSD (`#[ignore]`, D7)** : chaque XML produit par les tests d'AC9 (les quatre méthodes, les trois
-    types, un nom à échapper) est **valide** contre le XSD ; une **sonde négative** (montant à trois décimales, UID
-    hors motif) est **refusée** ; l'exemple officiel est régénéré à l'identique (AC4). Ces tests ont tourné au moins
+    types, un nom à échapper) est **valide** contre le XSD, et le test **asserte le nombre** de fichiers validés ; sans
+    validateur (ni `xmllint` ni lxml), le test **échoue** ; le catalogue mappe **tous** les XSD du répertoire
+    (imports transitifs d'eCH-0108 compris, L6) ; une **sonde négative** (montant à trois décimales) est **refusée**
+    et la sortie du validateur **nomme l'élément fautif** (pour qu'un import non résolu ne passe pas pour un refus) ; l'exemple officiel est régénéré à l'identique (AC4). Ces tests ont tourné au moins
     une fois, et leur sortie est au journal de gate.
 11. **AC11 — Gates** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-    `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ; `cargo doc -p
-    kesh-vat --no-deps` sans avertissement.
+    `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ;
+    `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert.
 
 ## API publique (contrat de la 3.5b)
 
@@ -228,6 +259,12 @@ fois.
   6.4 (calculs), § 7 (contrôles). XSD : `eCH-0217-2-0-0.xsd` importe eCH-0108 v7 (`uidType` : token de 12,
   `CHE[1-9][0-9]{8}` ; `unitNameType` : token 1-255) et eCH-0058 v5 (`businessReferenceIdType` : token 1-50 ;
   `sendingApplicationType`).
+- **Coquilles de la norme** (L7) : tableau 25 écrit `netTaxRateMethod.acquisitionTax` (lire
+  `simpleTaxRateMethod`) ; tableau 14 type `activityId` en `amountType` (le XSD : token de 5) ; § 4.1 écrit `&quot`
+  sans point-virgule. Une `descriptionVariousDeduction` vide s'écrit `<…></…>` (minLength 0 : chaîne vide explicite).
+- **`Options::business_checks`** (L2) : public pour la seule régénération de l'exemple officiel ; la doc dit que le
+  code de production le laisse à vrai.
+- **Notes de version** : aucune pour cette story (rien d'appelé) ; la 3.5b les écrira.
 - **Écarts au XSD à connaître** : l'élément est `activityID` (D majuscule) au XSD, `activityId` dans le texte de la
   norme ; le XSD fait foi.
 - **Non couvert, renvoyé** : TVA-0001 (le XSD, couvert par AC10 hors CI), TVA-0002 (méthode enregistrée à l'AFC),
@@ -238,6 +275,13 @@ fois.
 ## Change Log
 
 - 2026-12-03 — Fiche créée (bmad-create-story).
+- 2026-12-03 — **Validation P1** (Sonnet, passe complète, prompt `tva3-5a-crate-kesh-vat-validation-prompt-p1.md`) :
+  0 CRITICAL, 0 HIGH, **8 MEDIUM**, 9 LOW, six axes déclarés exercés (compilation non exercée, interdite). Tous
+  remédiés dans la fiche : M1 → D11 exact (restes sommés) ; M2, M3, L4 → D10 ; M4 → D17 ; M5 → D16 ; M6 → AC9 ;
+  M7 → D15 ; M8 → AC9, AC10 ; L1 → AC5 ; L2, L7 → Dev Notes ; L3 (déjà au brouillon : années 1 à 9999) ; L5 → D9 ;
+  L6 → AC10 ; L8 → AC6 ; L9 → AC11, Dev Notes. Le validateur a signalé un brouillon de code non suivi dans
+  `crates/kesh-vat/` : écrit pendant la passe, **avant** la fin de la validation ; il sera repris contre la fiche
+  remédiée au développement, et la boucle de validation continue.
 
 ## Dev Agent Record
 
