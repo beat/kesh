@@ -69,6 +69,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-3-16** (validation P2) — `CheNumber` retire aussi le suffixe `VAT` (affichage en anglais), pour qu'un numéro
   copié de l'écran se ressaisisse. Alternative : afficher `TVA` en anglais (écartée : `VAT` est l'usage anglais).
   Réversible.
+- **C-3-17** (validation P3) — `VAT_FLAT_RATE_NOT_ALLOWED` ne se contrôle qu'à la création d'une année et quand la
+  modification fait devenir `flat_rate` la méthode ; une année déjà en taux forfaitaire d'une société qui a cessé
+  d'être `Association` reste modifiable. Alternative : refuser toute sauvegarde d'une telle année (écartée : elle
+  bloquerait la correction d'une convention, sans rien protéger). Réversible (règle de `kesh-core`).
+- **C-3-18** (validation P3) — `YEARLY_RETURN_TOO_EARLY` exige `N-1` non connue en annuel : une année annuelle qui
+  prolonge l'annuel de `N-1` n'est pas un retour. Alternative : la formule sans cette condition (écartée : elle
+  réavertissait `exception`, motif exigé, à chaque année annuelle qui suit un retour prématuré déjà motivé). Réversible.
+- **C-3-19** (validation P3) — `NEW_REGISTRANT_NET_TAX_RATE` vise l'année du `registered_from` de toute inscription
+  (la première, ou une reprise après cessation, nouvel assujettissement), non de la seule première ; nature
+  `to_verify`, sans motif. Alternative : la première seule (écartée : une reprise est un nouvel assujettissement au
+  sens de l'art. 78 OTVA, point à confirmer). Réversible.
 
 ## Questions produit
 
@@ -86,3 +97,6 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `VAT_YEAR_FILED`. *Proposition suivie* : garder le refus ; la réouverture du dépôt (TVA-4.4) le lève.
 - **Q-3-6** (tva1-3) — Motif exigé pour les seuls avertissements `exception`, non pour les « à vérifier ».
   *Proposition suivie* : oui.
+- **Q-3-7** (tva1-3) — Radiation en cours d'année après le dépôt d'une période : `VAT_YEAR_FILED` se juge par année.
+  *Proposition suivie* : garder le refus par année, la réouverture (TVA-4.4) le levant ; un refus par période se
+  décidera en TVA-4 avec `vat_returns`.
