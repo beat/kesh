@@ -64,8 +64,20 @@ nullable). Elle ajoute :
   même dossier ; `test_schema_guard.rs` vert) ;
 - le triage P7 : le détecteur de `post_restore.rs` ne la classe pas comme backfill (DDL seul) ;
   `every_data_backfill_migration_is_triaged` reste vert sans entrée nouvelle ;
-- P6 : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` relu, chaque site inspecté et cité au Change Log
-  (assertion de total codée en dur relevée d'une unité si un site en porte une, avec son motif).
+- P6 : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` relu, chaque site inspecté et cité au Change Log.
+  Le site positionnel qui porte un total codé en dur existe : `upgrade_path_preserves_data`
+  (`crates/kesh-db/tests/migrations_upgrade_path.rs`, `assert_eq!(total, 99, …)` et son message, puis
+  `let n_before_upgrade_window = total - 65;`). Les deux nombres se bougent **du même pas** (total + 1,
+  soustracteur + 1 : la frontière de 34 migrations ne bouge pas, faute de quoi la fenêtre glisse et le test rougit sur
+  `COUNT(accounts)` et non sur son compteur), avec l'historique en commentaire (« Story tva8-1a : 65 → 66, frontière
+  inchangée ») et le message de l'assertion de `apply_migrations_up_to` qui cite `total - 65` et `total == 99` ; les autres sites (`pre_upgrade_backup/tests.rs`,
+  `sauvegarde_avant_migration.rs`) sont relatifs et ne bougent pas. Valeurs **recomptées** à la fusion (TVA-1 ajoute
+  aussi une migration) ;
+- le registre des checksums **`crates/kesh-db/migrations.sha384`** (append-only, une ligne `<version> <sha384>` par
+  migration) : la nouvelle migration s'y **inscrit** — c'est le geste qui la déclare publiée —, faute de quoi
+  `published_migrations_keep_their_checksums` (`test_schema_guard.rs`) rougit (« migration(s) absente(s) du registre ») ;
+  la somme se calcule sur le fichier **final** (P8 : une fois inscrite, elle ne se modifie plus) ; en conflit avec
+  TVA-1 à l'intégration, garder les deux lignes.
 
 **AC-2 — Sauvegarde et restauration.** Les deux colonnes voyagent dans le `.keshbackup` (export et import
 d'installation) sans code neuf : l'export lit les colonnes au schéma (`backup::export_table`, liste tirée de
@@ -235,7 +247,11 @@ date **fixe** passée en argument (jamais tirée de `Utc::now()` ni de `.date_na
   `flatten()` sur le double `Option` ; `400 VALIDATION_ERROR`, classe B), et les quatre champs entrent à la liste
   `EXCEPTIONS` de `crates/kesh-api/tests/dates_recues_garde.rs` en `ClasseB`, comme `LockBooksRequest.through` et
   `UnlockBooksRequest.through` — sans quoi la garde rougit (la preuve de classe B se cherche au fichier : les deux
-  structures de requête ont les mêmes noms de champ, d'où un test par champ et par route). Les **deux structures de
+  structures de requête ont les mêmes noms de champ, d'où un test par champ et par route). ⚠️ Le même fichier code en
+  dur le **nombre de champs datés de l'inventaire** : `const COMPTE_CHAMPS: usize = 74` (`l_inventaire_n_est_pas_vide`,
+  qui égale aussi `bornes + EXCEPTIONS.len()` à ce nombre) passe à **78** (quatre champs neufs, tous bornés par
+  exception de classe B), avec le décompte en commentaire de la fonction et celui de la constante ; la valeur se
+  **recompte** depuis l'inventaire au commit, non depuis celle d'ici. Les **deux structures de
   requête et les deux handlers vivent dans `routes/accounts.rs`** : `present_or_null` y est privé (`fn`, non `pub`),
   et ne se déplace pas. **Noms retenus** (les registres des tests de structure les citent : `EXCEPTIONS` par
   `(fichier, structure, champ)`, `audit_route_registry.rs` par `module::handler`) : structures `FreezeAccountRequest`
@@ -300,7 +316,12 @@ pose et ne lève pas : `403` ; Consultation ne pose pas : `403` ; clé `read-wri
 clé `read` refusée à la pose ; clé refusée à la levée), le corps `null` refusé à la pose, le motif absent rendu en
 `400` comme le motif blanc, l'année hors plage refusée, chaque code de refus traversant la frontière HTTP avec son
 statut, la réponse portant les bornes (et ne les portant pas pour un compte non gelé), l'isolation entre sociétés
-(`404`).
+(`404`). Les dates de ces tests se tirent de `common::jour::aujourd_hui_test()` (jamais de `Utc::now()` : la garde
+`date_du_jour_garde.rs` rougirait). Un test **de nuit** (patron de `horloge_routes_e2e.rs` : `HorlogeFixe` à
+`2025-12-31T23:30:00Z`, soit le 1er janvier 2026 à Zurich) prouve que « aujourd'hui » est le jour de Zurich : une borne
+posée au `2025-12-31` est acceptée, une borne au `2026-01-01` refusée en `accountFreezeBoundNotPast`, à la pose comme
+au recul de la levée. Les tests de l'API portent `#[sqlx::test(migrations = "../kesh-db/test-schema")]`, ceux du
+dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard.rs` admet).
 
 ### Écran
 
@@ -395,8 +416,11 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   **après** celles de TVA-1 dans le CSV s'il y en a (ordre d'arrivée, à décider à l'intégration, jamais au milieu
   de la ligne). Tout epic qui ajoute une route touche aussi les nombres de partition d'`audit_route_registry.rs` et
   la phrase « N des M routes à verbe mutant » du manuel d'administration (AC-7, AC-10) : recomptés après la fusion.
-- La story est dense (db, api, restauration, écran, manuels) : elle **n'est pas découpée** (choix C-1a-11 du
-  registre : quatre crates, relecture par couche). La coupe qui avait été envisagée — AC-2 bis en story `tva8-1a2` —
+- **Dérogation règle de splitting** : la story est dense (db, api, restauration, écran, manuels) et, comptée en
+  modules métier de premier niveau (dépôt et entité des comptes, restauration, export CSV, liste blanche d'erreurs,
+  routes des comptes, écran des comptes, utilitaires de date), elle dépasse cinq ; elle **n'est pas découpée** (choix
+  C-1a-11 du registre : quatre crates, relecture par couche ; le chemin d'écriture est unique et linéaire, sans cycle de
+  dépendance à couper). Risque accepté : une passe de revue plus large ; la coupe de repli est celle ci-dessous. La coupe qui avait été envisagée — AC-2 bis en story `tva8-1a2` —
   ne se rouvre que par une décision écrite au registre avant le premier commit de code, jamais en cours de route.
 
 ## Notes de version
@@ -491,6 +515,20 @@ statut, la réponse portant les bornes (et ne les portant pas pour un compte non
   (`date_du_jour_garde.rs`), `todayInZurich`/`ajouterJoursIso` dans la spec E2E et `formatSwissDate` à l'écran
   (`local-date-guard.test.ts`) ; tests CSV précisés (`ends_with(";42")` du miroir, aucun en-tête figé dans
   `exports_global_e2e.rs`). À reporter : voir le rapport de passe.
+- 2026-12-03 — **Validation P6 (modèle B)** : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 3 LOW, tous remédiés dans la fiche. Les
+  remédiations des P1 à P5 ont été relues au code et tiennent (ligne `SITES` de `run_backup_and_restore` à `User, 2`
+  avec deux `NewAuditLogEntry::user(` aux lignes 595 et 656 d'`admin.rs` ; `present_or_null` privé, `borner_opt` ;
+  motif de classe B de `dates_recues_garde.rs` ; partition d'`audit_route_registry.rs` à 167, 159, 171, 135 ; 57
+  constructeurs d'`ADMIN_COUPLES` ; `FIND_BY_ID_FOR_UPDATE_SQL` ; `sample_account()` seul littéral d'`Account` ;
+  `kesh_plan_comptable` qui construit sa sortie champ par champ). MEDIUM : (1) le registre
+  `crates/kesh-db/migrations.sha384`, que `published_migrations_keep_their_checksums` exige complet, n'était pas
+  nommé (AC-1) ; (2) le total codé en dur `assert_eq!(total, 99)` et le soustracteur `total - 65` de
+  `upgrade_path_preserves_data` (`migrations_upgrade_path.rs`) étaient renvoyés à « si un site en porte une » : ils
+  se bougent du même pas, nommés (AC-1) ; (3) `COMPTE_CHAMPS = 74` de `dates_recues_garde.rs`, nombre de champs datés de
+  l'inventaire, passe à 78 avec les quatre champs neufs (AC-7). LOW : dates des tests de l'API tirées de
+  `common::jour::aujourd_hui_test()` ; test de nuit sur l'horloge de l'état (jour de Zurich) ; graphies de
+  `#[sqlx::test(migrations = …)]` que le garde du schéma de test admet (AC-8) ; dérogation à la règle de splitting
+  écrite comme telle (Dev Notes). Rien à reporter à une fiche sœur ou au registre.
 
 ## Dev Agent Record
 
