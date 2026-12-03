@@ -1601,12 +1601,15 @@ de Zurich — n'y figure plus ; un taux futur, si). `?date=AAAA-MM-JJ` rend les
 taux actifs **valides à cette date** (`validFrom <= date < validTo`), ce dont un
 document daté d'avant un changement de taux a besoin. `?history=true` est
 inchangé (tous les taux). `date` avec `history=true`, ou une date mal formée ou
-hors des années 1000 à 9999 : `400`.
+hors des années 1000 à 9999, ou un paramètre répété ou mal formé (`history=oui`) :
+`400 VALIDATION_ERROR`, dont le message nomme le paramètre (« paramètre « date » répété »,
+« paramètre « history » invalide »).
 
 ¹ᶜ **Codes TVA** *(depuis la release de l'Epic TVA-1, [#394](https://github.com/guycorbaz/kesh/issues/394))*.
 Un code dit ce qu'est une opération pour le décompte de l'AFC ; le taux en
 découle à la date par sa catégorie. `GET /vat-codes` rend les codes actifs de la
-société (`?includeInactive=true` : tous), triés par genre (`sale`, `purchase`,
+société (`?includeInactive=true` : tous ; une autre valeur que `true` ou `false`,
+ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par genre (`sale`, `purchase`,
 `acquisition`, `outside`, `correction`) puis par code ; chaque code porte `id`,
 `code`, `label` (clé de traduction `vat-code-std-…` pour le jeu suisse), `kind`,
 `formBox` (chiffre du formulaire ou `null`), `rateCategory` (ou `null`),

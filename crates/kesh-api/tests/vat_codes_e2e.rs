@@ -552,7 +552,7 @@ async fn include_inactive_repete_rend_un_400_json(pool: MySqlPool) {
         assert_eq!(st, 400, "{q} : {r}");
         let (code, msg) = erreur(&r);
         assert_eq!(code, "VALIDATION_ERROR", "{r}");
-        assert!(msg.contains("includeInactive"), "« {msg} »");
+        assert_eq!(msg, "paramètre « includeInactive » répété", "« {msg} »");
     }
 }
 
@@ -561,17 +561,21 @@ async fn include_inactive_repete_rend_un_400_json(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn vat_rates_requete_mal_formee_rend_un_400_json(pool: MySqlPool) {
     let (app, s) = montage(&pool).await;
-    for (q, nom) in [
-        ("date=2024-01-01&date=2024-02-01", "date"),
-        ("date=pas-une-date", "date"),
-        ("history=true&history=false", "history"),
-        ("history=oui", "history"),
+    // Phrase française fixe, sans texte de serde (revue de code P3, L-1 et L-3).
+    for (q, attendu) in [
+        (
+            "date=2024-01-01&date=2024-02-01",
+            "paramètre « date » répété",
+        ),
+        ("date=pas-une-date", "paramètre « date » invalide"),
+        ("history=true&history=false", "paramètre « history » répété"),
+        ("history=oui", "paramètre « history » invalide"),
     ] {
         let (st, r) = get(&app, &format!("/api/v1/vat-rates?{q}"), &s.jwt).await;
         assert_eq!(st, 400, "{q} : {r}");
         let (code, msg) = erreur(&r);
         assert_eq!(code, "VALIDATION_ERROR", "{q} : {r}");
-        assert!(msg.contains(nom), "{q} : « {msg} »");
+        assert_eq!(msg, attendu, "{q} : « {msg} »");
     }
 }
 

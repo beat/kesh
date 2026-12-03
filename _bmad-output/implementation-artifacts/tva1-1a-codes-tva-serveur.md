@@ -968,3 +968,14 @@ Modifiés :
   (`date` répétée ou mal formée, `history` répété ou mal formé). **Gates** : fmt et clippy workspace verts ; nextest
   ciblée `vat_codes_e2e | vat_rates_e2e | dates_recues_garde`, place 1 : **40 exécutés, 40 passés** ; `kesh-db` non
   touché. Production touchée : `kesh-api/src/routes/vat.rs`, `vat_codes.rs`. Passe ciblée à suivre sur ce seul lot.
+- **Revue de code P3** (passe ciblée sur `e6e302c5e`, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW. Le MEDIUM est
+  **hors périmètre et antérieur à la story** (aucun `GET` du dépôt ne refuse un paramètre de requête inconnu :
+  `includeinactive=true` ou `dte=…` sont ignorés en silence) ; le refuser changerait le contrat de toutes les routes :
+  renvoyé en issue (dette documentée, hors story). LOW du périmètre corrigés en un lot par l'orchestrateur :
+  L-1, le message du 400 ne laisse plus passer le texte anglais de serde (`message_requete_invalide` :
+  « paramètre « x » répété », « paramètre « x » invalide », repli générique ; test unitaire en fin de `vat.rs`, la
+  garde `dates_recues_garde.rs:345` coupant la source au premier `#[cfg(test)]\nmod`) ; L-2, `docs/api-external.md`
+  ¹ᵇ et ¹ᶜ décrivent ces 400 ; L-3, les tests comparent la phrase exacte. **Gates** : fmt et clippy workspace verts ;
+  nextest ciblée `vat_codes_e2e | vat_rates_e2e | dates_recues_garde | lib kesh-api`, place 1 : **930 exécutés, 930
+  passés** (un premier passage a rougi sur `dates_recues_garde`, le module de test ayant été posé au milieu de
+  `vat.rs` : déplacé en fin de fichier). Passe ciblée P4 à suivre.

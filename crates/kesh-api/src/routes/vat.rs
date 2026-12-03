@@ -58,8 +58,30 @@ pub(crate) fn requete<T>(brut: Result<Query<T>, QueryRejection>) -> Result<T, Ap
         let detail = detail
             .strip_prefix("Failed to deserialize query string: ")
             .unwrap_or(&detail);
-        AppError::Validation(format!("paramètre de requête invalide : {detail}"))
+        AppError::Validation(message_requete_invalide(detail))
     })
+}
+
+/// Traduit le détail (anglais) de la désérialisation d'une requête en une phrase
+/// française fixe qui nomme le paramètre : « paramètre « x » répété » pour une clé
+/// répétée (`duplicate field `x``), « paramètre « x » invalide » pour une valeur
+/// mal formée (`x: …`), une phrase générique sinon. Le texte de serde ne passe
+/// jamais tel quel au client (revue de code P3, L-1).
+fn message_requete_invalide(detail: &str) -> String {
+    if let Some(champ) = detail
+        .strip_prefix("duplicate field `")
+        .and_then(|reste| reste.split('`').next())
+        .filter(|c| !c.is_empty())
+    {
+        return format!("paramètre « {champ} » répété");
+    }
+    if let Some((champ, _)) = detail.split_once(':') {
+        let champ = champ.trim();
+        if !champ.is_empty() && champ.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return format!("paramètre « {champ} » invalide");
+        }
+    }
+    "paramètre de requête invalide".to_string()
 }
 
 /// Message d'erreur unique partagé entre `products` et `invoices` quand un
@@ -546,4 +568,27 @@ pub async fn deactivate_vat_rate(
         .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
 
     Ok(Json(VatRateResponse::from(deactivated)))
+}
+
+// Placé en fin de fichier : la garde `dates_recues_garde.rs` arrête sa lecture
+// des structures au premier `#[cfg(test)]`.
+#[cfg(test)]
+mod tests_message_requete {
+    use super::message_requete_invalide;
+
+    #[test]
+    fn cle_repetee_valeur_mal_formee_et_repli() {
+        assert_eq!(
+            message_requete_invalide("duplicate field `history`"),
+            "paramètre « history » répété"
+        );
+        assert_eq!(
+            message_requete_invalide("date: input contains invalid characters"),
+            "paramètre « date » invalide"
+        );
+        assert_eq!(
+            message_requete_invalide("quelque chose d'inattendu"),
+            "paramètre de requête invalide"
+        );
+    }
 }
