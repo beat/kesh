@@ -1443,7 +1443,7 @@ development_status:
   tva3-3-concordance: backlog  # closes #392
   tva3-4-corrections-impot-prealable: backlog  # closes #393
   tva3-5-xml-ech0217: split  # 2026-12-03 en tva3-5a (crate pure) et tva3-5b (route, dépend de tva3-1)
-  tva3-5a-crate-kesh-vat: review  # 2026-12-03 développement terminé, revue à venir ; validation terminée (P1 Sonnet 0/0/8/9 → P2 Opus 0/0/4/8 → P3 ciblée Haiku 0/0/2/5 → P4 ciblée Sonnet 0/0/0/4) ; crate pure kesh-vat, XML eCH-0217 2.0.0
+  tva3-5a-crate-kesh-vat: done  # 2026-12-03 close (validation P1 Sonnet 0/0/8/9 → P2 Opus 0/0/4/8 → P3 ciblée Haiku 0/0/2/5 → P4 ciblée Sonnet 0/0/0/4 ; revue P1 Opus 0/0/4/6 → P2 Sonnet 0/0/0/8 → P3 ciblée Haiku 0/0/0/3 ; nextest 7356/7356 à b51a8e830) ; crate pure kesh-vat, XML eCH-0217 2.0.0
   tva3-5b-route-xml: backlog  # dépend de tva3-1 et tva3-5a
   tva3-6-solde: backlog
   epic-tva-3-retrospective: optional

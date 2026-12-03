@@ -1,6 +1,6 @@
 # Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
 
-Status: review (revue close ; gate complet final au Dev Agent Record)
+Status: done (2026-12-03 ; validation P1-P4 8 → 4 → 2 → 0 MEDIUM ; revue P1-P3 4 → 0 → 0 MEDIUM ; gate complet vert à b51a8e830)
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-03, en autonomie, sur `epic/tva-3-xml` (partie de `main` à fb291efc2). Validations : voir le Change Log. -->
 
@@ -418,6 +418,14 @@ Agent de développement en autonomie (orchestrateur de l'epic), 2026-12-03.
   montants recopiés des tests unitaires du prototype dans `amount.rs` —, remplacées par des montants inventés ;
   second passage **vide**. Aucun chemin `/home/` dans la crate.
 - **AC1** : `grep -rnE "std::(fs|net|process|env|time)" crates/kesh-vat/src` vide.
+- **Gate complet final** au commit `b51a8e830` (dernier commit de code) : `cargo nextest run --profile ci`, base
+  `kesh_tva3x_gate` remise à zéro sur dev4 (3309), place 2 de la station : **7356 exécutés, 7356 passés, 23
+  ignorés** (journal `kesh-gate-logs/tva-3-xml/full-nextest-final.log`) ; `cargo fmt --check` et
+  `cargo clippy -p kesh-vat --all-targets -D warnings` verts au même commit ; `cargo clippy --workspace --all-targets
+  -D warnings` vert au commit de développement (`clippy-workspace.log` ; depuis, seule `kesh-vat` a changé). Pas
+  d'E2E : aucun frontend ni route touchés, la crate n'est appelée par rien.
+- **Branche `xmllint` des tests XSD** : jamais exécutée (outil absent de la station) ; seule la branche lxml est
+  éprouvée.
 - **Écart au prototype** : `xs:token` réduit les seuls blancs XML (le prototype réduisait aussi les blancs Unicode,
   comme l'espace insécable) ; test `escaping_and_tokens`.
 
