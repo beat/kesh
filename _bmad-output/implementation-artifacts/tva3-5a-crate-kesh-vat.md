@@ -1,6 +1,6 @@
 # Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
 
-Status: ready-for-dev
+Status: ready-for-dev (validation en cours, voir le Change Log)
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-03, en autonomie, sur `epic/tva-3-xml` (partie de `main` à fb291efc2). Validations : voir le Change Log. -->
 
@@ -25,16 +25,20 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 
 1. **Une crate neuve, `kesh-vat`**, pure et sans I/O, comme `kesh-core`. Elle porte la logique du prototype local
    autonome : le modèle du formulaire aux noms des éléments XML, les montants en centimes entiers (jamais de
-   flottant), les contrôles, le chiffre de contrôle de l'UID, et un écrivain XML. **Seule la logique se porte** ;
+   flottant), les contrôles TVA-0003 à TVA-0007, le chiffre de contrôle de l'UID, et un écrivain XML. **Seule la logique se porte** ;
    aucune donnée d'entrée du prototype n'entre dans le dépôt. Les tests partent de l'exemple officiel de la norme,
    régénéré à l'identique, et de cas synthétiques.
 2. **Ce que la crate couvre** : espace de noms `http://www.ech.ch/xmlns/eCH-0217/2`, racine `VATDeclaration` ;
    `generalInformation` (période, `typeOfSubmission` 1, 2 ou 3, `formOfReporting`, `businessReferenceId`,
-   `sendingApplication`, `generationTime`) ; `effectiveReportingMethod` ; `simpleTaxRateMethod` par `activityID`
+   `sendingApplication`, `generationTime`) ; `effectiveReportingMethod` ; `simpleTaxRateMethod` par `activityId`
    (TDFN et taux forfaitaires depuis 2025). `netTaxRateMethod` et `flatTaxRateMethod` (périodes jusqu'au 31.12.2024)
    sont **hors périmètre**.
 3. **L'arrondi** : deux décimales, sans arrondi intermédiaire. L'arrondi aux 5 centimes ne s'applique qu'à 500 et
-   510, et il est **facultatif** (réglage `round_payable_to_5ct`, faux par défaut).
+   510, et il est **facultatif** (réglage `round_payable_to_5ct`, confirmé au dépôt).
+
+Écarts voulus à ce texte (validation P2, L2) : TVA-0004 est renvoyé (Dev Notes : il exige le registre des dépôts,
+TVA-4) ; l'élément s'écrit `activityID`, casse du XSD (Dev Notes) ; `round_payable_to_5ct` est faux par défaut
+(conception § 2, tableau des réglages) — le dépôt le confirme, la crate reçoit le choix fait.
 4. **Les remarques du portail** : le portail ne garde qu'**une ligne 383** — Kesh n'écrit jamais deux éléments pour
    ce chiffre, il les agrège et avertit quand l'agrégation réunit des taux différents ; le portail affiche un **faux
    avertissement d'écart sur 500/510** — l'écran de dépôt et le manuel le disent, et un test vérifie que 500/510
@@ -59,7 +63,8 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 - **D5 — L'UID se valide en deux temps.** `Uid::parse` vérifie le motif d'eCH-0108 (`CHE[1-9][0-9]{8}`, séparateurs
   `-`, `.`, espaces et suffixe `MWST`/`TVA`/`IVA` acceptés puis retirés) ; le **chiffre de contrôle** (modulo 11,
   poids 5 4 3 2 7 6 5 4) est un **contrôle métier** (code `UID_CHECK_DIGIT`). Motif : l'exemple officiel porte
-  `CHE123456789`, dont le chiffre de contrôle est faux, et doit se régénérer.
+  `CHE123456789`, dont le chiffre de contrôle est faux, et doit se régénérer. Un préfixe dont le contrôle vaudrait 10
+  (jamais attribué) est refusé par `UID_CHECK_DIGIT` (P2, L3 ; test `uid_check_digit`).
 - **D6 — Deux niveaux de contrôle.** Les **contrôles de forme** (ce que le XSD exige : longueurs, nombre de lignes,
   motif de l'UID, dates) se font **toujours** et refusent. Les **contrôles métier** (TVA-0003, -0005, -0006, -0007,
   chiffre de contrôle de l'UID, codes d'activité techniques, méthode simple avant 2025, taux en double) se font si
@@ -87,13 +92,15 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
   `PORTAL_500_510_FALSE_DIFFERENCE` (texte constant, en français, à reprendre à l'écran de dépôt par la 3.5b). Un
   test **relit le XML produit**, recalcule 500/510 par les formules de la norme (§ 6.2.3 et § 6.2.5) **sans passer
   par le code de calcul de la crate**, et vérifie l'égalité.
-- **D10 — 500/510 calculé ou contrôlé** (révisé à la validation P1, M2, M3, L4). `VatReturn::payable_tax` vaut `None` : la crate le calcule avec
-  `Options::rounding` (`Cent` par défaut, `FiveCentsInFavour` si `round_payable_to_5ct`). `Some(m)` : TVA-0006
-  contrôle que `m` est l'arrondi au centime **ou** aux 5 centimes de l'impôt exact (les deux sont admis par la norme,
-  § 6.2.1), calculé **sur les lignes écrites ou sur les lignes d'origine** (avant l'agrégation 383, D8 : l'appelant
-  peut avoir calculé sur les siennes) ; à **égalité exacte** sur un demi-centime, les **deux voisins** sont admis
-  (la norme ne fixe pas le départage ; « demi loin de zéro » est le défaut de calcul, point non confirmé, constante
-  documentée). Sinon erreur. `Options::rounding` est ignoré quand `payable_tax` est fourni.
+- **D10 — 500/510 calculé ou contrôlé** (révisé aux validations P1 — M2, M3, L4 — et P2 — M1). `VatReturn::payable_tax`
+  vaut `None` : la crate le calcule avec `Options::rounding` (`Cent` par défaut, `FiveCentsInFavour` si
+  `round_payable_to_5ct`). `Some(m)` : TVA-0006 contrôle que `m` est l'arrondi commercial au centime (demi loin de
+  zéro : glossaire de la norme, « 5 à 9 au chiffre supérieur ») **ou** l'arrondi aux 5 centimes inférieurs, de
+  l'impôt exact calculé **sur les lignes écrites** (après l'agrégation 383, D8) — exactement ce que l'AFC recalcule.
+  Un `m` juste seulement sur les lignes d'origine, ou au voisin inférieur d'un demi-centime, est **refusé** : il le
+  serait par l'AFC. L'appelant qui fournit `m` le calcule donc sur les lignes écrites (`tax::merge_acquisitions`,
+  public) ; l'écran de la 3.2 affiche `Declaration::payable_tax`, celui du XML (P2, L5). `Options::rounding` est
+  ignoré quand `payable_tax` est fourni.
 - **D11 — Calcul exact** (révisé à la validation P1, M1). L'impôt se calcule en entiers, en 10⁻¹² franc (`i128`),
   **groupé par taux** : les bases d'un même taux s'additionnent d'abord exactement, une seule division par taux
   distinct. Les divisions nettes et de la méthode simple sont exactes à cette échelle ; les divisions brutes
@@ -112,6 +119,9 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 - **D13 — Éléments facultatifs.** `None` → élément omis ; `Some(0)` → élément écrit (`0.00` n'est pas vide). Le
   choix d'omettre un chiffre nul revient à l'appelant (la 3.1). `otherFlowsOfFunds` s'omet si ses deux montants
   sont `None`.
+- **D14 — Le « contact ».** eCH-0217 2.0.0 ne porte **aucun** contact (ni personne, ni téléphone, ni adresse) :
+  `generalInformation` n'a que l'UID et `organisationName` (nom inscrit au registre IDE). La crate prend donc
+  `organisation_name` ; le contact reste dans Kesh, hors du fichier (C-5a-2).
 - **D15 — Constatations traduisibles** (validation P1, M7). `Finding { code, message, params }` : `code` stable,
   `params` les valeurs nommées (`("rates", "2.6 %, 8.1 %")`…), `message` un **repli en français**. La 3.5b traduit
   par code et paramètres (clés i18n des quatre locales) ; elle n'affiche le repli qu'à défaut.
@@ -121,11 +131,9 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 - **D17 — TVA-0005 ne compte pas les acquisitions** (validation P1, M4). Le chiffre 299 se compare aux seules lignes
   `suppliesPerTaxRate` (3xx), dans les deux méthodes : le texte du contrôle (§ 7.5) dit « chiffres 300 – 34x », le
   prototype ne comptait pas 38x et son XML a été importé par le portail sans refus. Le tableau 27, qui liste aussi
-  `acquisitionTax`, est lu comme la définition d'un autre total. Un test vérifie qu'une ligne 383 ne compte pas.
-- **D14 — Le « contact ».** eCH-0217 2.0.0 ne porte **aucun** contact (ni personne, ni téléphone, ni adresse) :
-  `generalInformation` n'a que l'UID et `organisationName` (nom inscrit au registre IDE). La crate prend donc
-  `organisation_name` ; le contact reste dans Kesh, hors du fichier (C-5a-2).
-
+  `acquisitionTax`, **diverge** du texte du contrôle (§ 7.5 renvoie pourtant au § 6.4) : Kesh suit le texte du
+  contrôle. **Point non confirmé**, constante `TVA_0005_COUNTS_ACQUISITIONS = false` (P2, L1). Un test vérifie qu'une
+  ligne 383 ne compte pas.
 ## Critères d'acceptation
 
 1. **AC1 — Crate au workspace.** `crates/kesh-vat` membre du workspace, `version` = celle des autres crates
@@ -144,14 +152,14 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 4. **AC4 — Exemple officiel.** Avec les valeurs de l'exemple officiel (méthode effective, tout facultatif présent,
    `business_checks = false`), le XML produit est identique au fichier officiel **à trois écarts près, documentés et
    seuls admis** : le commentaire d'outil de la première ligne n'est pas reproduit, la déclaration XML est écrite, et
-   les fins de ligne sont LF (fin de ligne finale comprise). Test `#[ignore]` (D7) ; en CI, un test de forme vérifie
-   la suite des éléments et leurs valeurs sans le fichier.
+   les fins de ligne sont LF (fin de ligne finale comprise). Test `#[ignore]` (D7) ; en CI, un test vérifie l'**ordre
+   des éléments du XSD** sur un cas **synthétique** où tout facultatif est présent, sans les valeurs de l'exemple
+   (P2, L4 : ne pas versionner le contenu de l'exemple tant que la licence est en suspens).
 5. **AC5 — Contrôles de forme (toujours, refus)** : longueurs après réduction en `xs:token` (`organisationName`
    1-255, `businessReferenceId` 1-50, `manufacturer` et `product` 1-30, `productVersion` 1-10,
    `descriptionVariousDeduction` 0-50 ; réduction ASCII seule — espace, tabulation, LF, CR —, L1) ; caractères
    interdits en XML 1.0 refusés dans tous les textes (U+0000 à U+001F hors blancs, U+FFFE, U+FFFF) ; montants
-   bornés (D16) ; au plus 100 lignes
-   `suppliesPerTaxRate` ; `activityID` de 5 caractères exactement ; `reportingPeriodFrom` ≤ `reportingPeriodTill`.
+   bornés (D16) ; au plus 100 lignes `suppliesPerTaxRate`, **dans les deux méthodes** (P2, L7) ; `activityID` de 5 caractères exactement ; `reportingPeriodFrom` ≤ `reportingPeriodTill`.
 6. **AC6 — Contrôles métier (refus, sauf TVA-0003 qui avertit)** :
    - **TVA-0005** : `200 − (220 + 221 + 225 + 230 + 235 + 280)` = somme des bases `suppliesPerTaxRate`, au centime,
      dans les deux méthodes ; les acquisitions n'y comptent pas (D17) ;
@@ -174,10 +182,14 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
      prestation de 2023 pouvant s'y déclarer) ; la 3.5b peut avertir par la date des lignes.
 7. **AC7 — Ligne 383** : D8. Jamais plus d'un élément `acquisitionTax` écrit, quelle que soit la méthode.
 8. **AC8 — 500/510** : D9, D10, D11, D12. Exemples de la norme : arrondi aux 5 centimes de 950,54 → 950,50 et de
-   −950,51 → −950,55.
+   −950,51 → −950,55. Le test de D9 tourne aussi avec `payable_tax` **fourni** (P2, M1). Deux tests de valeur brute
+   négative sur la même partie entière, avec et sans reste, rendent deux arrondis différents (P2, L6). Un
+   demi-centime exact, positif et négatif, s'arrondit loin de zéro, et le voisin inférieur est refusé (P2, M1).
 9. **AC9 — Tests en CI (sans fichier externe)** : un test **par méthode** (effective nette, effective brute, TDFN,
    taux forfaitaire) et **par type** (1, 2, 3 — le type 3 avec des montants négatifs, un delta) ; refus et
-   avertissements de chaque contrôle d'AC5 et d'AC6 nommés par leur code ; le test de D9 (relecture du XML) ; les
+   avertissements de chaque contrôle d'AC5 et d'AC6 nommés par leur code ; pour un refus de **forme**, le test
+   asserte aussi les paramètres `element` et `rule` (`length`, `xml_char`, `period_order`, `amount_bound`,
+   `max_lines`), et un cas voisin admis passe (P2, M3) ; le test de D9 (relecture du XML) ; les
    tests (unitaires et d'intégration) et la documentation de `src/` n'empruntent **aucune** donnée du prototype
    (noms, UID, montants, y compris ceux de ses propres tests unitaires) : sociétés fictives, UID fictifs de la plage
    `CHE10000…` **calculés** (chiffre de contrôle juste), montants inventés. Contrôle **hors dépôt** au Dev Agent
@@ -189,6 +201,12 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
     (imports transitifs d'eCH-0108 compris, L6) ; une **sonde négative** (montant à trois décimales) est **refusée**
     et la sortie du validateur **nomme l'élément fautif** (pour qu'un import non résolu ne passe pas pour un refus) ; l'exemple officiel est régénéré à l'identique (AC4). Ces tests ont tourné au moins
     une fois, et leur sortie est au journal de gate.
+12. **AC12 — Points non confirmés, en constantes nommées et testées** (conception § 11 point 3 ; P2, M4) : chacun a
+    sa constante, une doc « point non confirmé » ou « source », et un test qui l'exerce :
+    `PUBLISHED_RATES` (TVA-0007), `TECHNICAL_ACTIVITY_IDS` (tableau 15), `SIMPLE_METHOD_FIRST_DAY` (01.01.2025),
+    `PERIOD_MONTHS_EFFECTIVE`, `PERIOD_MONTHS_NET_TAX_RATE`, `PERIOD_MONTHS_FLAT_TAX_RATE` (non confirmé),
+    `PERIOD_MONTHS_ANNUAL_RECONCILIATION` (TVA-0003), `TVA_0005_COUNTS_ACQUISITIONS` (non confirmé, D17),
+    `MAX_ABS_CENTS` (D16). L'arrondi commercial au centime n'est plus un point ouvert (glossaire de la norme, D10).
 11. **AC11 — Gates** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
     `cargo test -p kesh-vat` verts ; nextest complet du workspace une fois (le workspace change) ;
     `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert.
@@ -200,8 +218,8 @@ Conception finale de la TVA opposable, § 5 et § 12 (story 3.5), et § 11 point
 pub struct Amount(i64);            // centimes ; from_cents, cents, parse("-1234.5"), Display "-1234.50"
 pub struct TaxRate(u32);           // centièmes de % (0..=10_000) ; from_hundredths, parse("8.1"), Display "8.1"
 // date
-pub struct Date { .. }             // new(y, m, d) / parse("AAAA-MM-JJ") ; year(), month(), day()
-pub struct Timestamp { .. }        // UTC ; from_unix_seconds(i64) / parse("AAAA-MM-JJThh:mm:ssZ")
+pub struct Date { .. }             // new(y, m, d) / parse("AAAA-MM-JJ"), années 1 à 9999 ; year(), month(), day()
+pub struct Timestamp { .. }        // UTC ; from_unix_seconds(i64) -> Result / parse("AAAA-MM-JJThh:mm:ssZ")
 // uid
 pub struct Uid(String);            // parse (motif, normalisé "CHE123456789") ; has_valid_check_digit()
 // model
@@ -223,17 +241,23 @@ pub struct EffectiveMethod { gross_or_net, opted /*205*/, supplies_per_tax_rate:
                        input_tax_corrections /*415*/, input_tax_reductions /*420*/ }
 pub struct SimpleTaxRateMethod { variant: SimpleVariant, supplies_per_activity: Vec<ActivityTurnover>,
                        acquisition_tax: Vec<RatedTurnover>, input_tax_corrections /*415*/ }
+pub struct ActivityTurnover { activity_id: ActivityId, tax_rate, turnover }  // ActivityId::parse : 5 chiffres ou T + 4
 pub struct OtherFlowsOfFunds { subsidies /*900*/, donations /*910*/ }
 // generate
 pub struct Options { pub rounding: Rounding, pub business_checks: bool }   // Default : Cent, true
 pub enum Rounding { Cent, FiveCentsInFavour }
 pub fn generate(ret: &VatReturn, opts: &Options) -> Result<Declaration, Rejection>;
-pub struct Declaration { pub xml: String, pub payable_tax: Amount,
+pub struct Declaration { pub xml: String, pub payable_tax: Amount,      // payable_tax : celui du XML
                          pub warnings: Vec<Finding>, pub notices: Vec<Finding> }
 pub struct Rejection { pub errors: Vec<Finding>, pub warnings: Vec<Finding> }
-pub struct Finding { pub code: FindingCode, pub message: String }   // code stable, message en français
+pub struct Finding { pub code: FindingCode, pub message: String,        // message : repli français (D15)
+                     pub params: Vec<(&'static str, String)> }
 // tax (public, pour le formulaire de la 3.1/3.2)
-pub fn exact_tax(method: &ReportingMethod) -> ExactAmount;  pub fn round(ExactAmount, Rounding) -> Amount;
+pub struct ExactAmount { .. }      // plancher en 10⁻¹² fr. + drapeau « reste non nul » (D11)
+pub struct Overflow;               // débordement : CALCULATION_OVERFLOW
+pub fn exact_tax(method: &ReportingMethod) -> Result<ExactAmount, Overflow>;   // sur les lignes passées
+pub fn merge_acquisitions(lines: &[RatedTurnover]) -> Result<Option<MergedAcquisition>, Overflow>;
+pub fn round(e: ExactAmount, r: Rounding) -> Result<Amount, Overflow>;
 ```
 
 `generate` **réunit tous** les refus (il ne s'arrête pas au premier), pour que l'écran de la 3.5b les montre en une
@@ -282,6 +306,14 @@ fois.
   L6 → AC10 ; L8 → AC6 ; L9 → AC11, Dev Notes. Le validateur a signalé un brouillon de code non suivi dans
   `crates/kesh-vat/` : écrit pendant la passe, **avant** la fin de la validation ; il sera repris contre la fiche
   remédiée au développement, et la boucle de validation continue.
+- 2026-12-03 — **Validation P2** (Opus, passe complète, prompt `tva3-5a-crate-kesh-vat-validation-prompt-p2.md`) :
+  0 CRITICAL, 0 HIGH, **4 MEDIUM**, 8 LOW ; axes 1 à 4 exercés, conformité au `CLAUDE.md` partiellement (rien
+  d'exécuté), tests du prototype survolés. Remédiés : M1 → D10 (TVA-0006 sur les seules lignes écrites, arrondi
+  commercial seul, test de D9 avec 500 fourni) ; M2 → bloc API aligné sur D11, D15, D16 ; M3 → AC9 (paramètres
+  `element` et `rule`) ; M4 → AC12 ; L1 → D17 ; L2 → écarts voulus écrits sous la recopie ; L3 → D5 ; L4 → AC4 ;
+  L5 → D10 ; L6 → AC8 ; L7 → AC5 ; L8 → statut, D14 replacée. Le brouillon de code a suivi (TVA-0006, paramètres de
+  forme, constante de D17, ordre du XSD sur un cas synthétique). Signal de découpage : sévérité P1 → P2 en baisse
+  (8 → 4 MEDIUM), défauts distincts, aucun recyclage : pas de découpage.
 
 ## Dev Agent Record
 
