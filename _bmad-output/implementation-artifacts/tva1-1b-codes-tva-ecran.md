@@ -52,14 +52,18 @@ TVA » (`settings/+page.svelte:1266-1270`). L'écran :
   lecture seule, avec la raison ;
 - désactive et réactive ; supprime un code sans emploi, après confirmation ; le bouton *Supprimer* n'est pas offert
   pour un code employé ;
-- offre *Installer le jeu suisse* : un dialogue dit ce qui sera ajouté sans rien modifier, puis le compte rendu
-  (codes et taux ajoutés, ignorés et pourquoi) ;
+- offre *Installer le jeu suisse* : un dialogue de confirmation dit, en termes généraux, que l'action ajoute les codes
+  et les taux 2018-2023 qui manquent sans rien modifier (tva1-1a n'a pas de route d'aperçu : la liste exacte ne se
+  connaît qu'après), puis le compte rendu détaillé de la route (`codesInstalled`, `codesSkipped`, `ratesInstalled`,
+  `ratesSkipped` avec `reason` : `exists` « déjà présent », `overlap` « un taux actif de la catégorie couvre déjà la
+  période » — tva1-1a AC-8) ;
 - montre le message du serveur à chaque refus (400, 409), et recharge au conflit de version.
 
 
 **AC-2 — Messages de l'écran.** Clés i18n des quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
 dans un bloc propre à la story, **distinct** du bloc des libellés du jeu de tva1-1a : genres, méthodes, chiffres du
-formulaire, intitulés, boutons, avis et messages de l'écran. `npm run lint-i18n-ownership` vert ; `sitesTotal` de
+formulaire, intitulés, boutons, avis et messages de l'écran, dont les deux raisons du compte rendu (`exists`,
+`overlap`). `npm run lint-i18n-ownership` vert ; `sitesTotal` de
 `i18n-keys.test.ts` **recompté** depuis la source. *(Volet « messages » de l'AC-17 de la mère.)*
 
 ### Manuel
@@ -73,7 +77,8 @@ formulaire, intitulés, boutons, avis et messages de l'écran. `npm run lint-i18
 - le test **G1** `le_manuel_cite_les_taux_poses_par_kesh` (`crates/kesh-db/src/repositories/vat_rates.rs:387-421`),
   qui refuse aujourd'hui toute mention de 2.5 / 3.7 / 7.7 dans un manuel (`:406`), est adapté : il admet ces taux sur
   les seules lignes du passage qui les présente comme taux 2018-2023 (repère textuel nommé dans le test) et exige que
-  ce passage cite les trois taux de la constante de l'AC-7 de tva1-1a ; toute autre occurrence reste refusée. Test
+  ce passage cite les trois taux non nuls de `kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023` (AC-7 de
+  tva1-1a ; `kesh-db` dépend de `kesh-core`) ; toute autre occurrence reste refusée. Test
   d'abord : rouge sur le manuel modifié, puis adapté. ⚠️ Ce fichier est dans `kesh-db` : **nextest complète**
   obligatoire (consignes communes) ;
 - **aucun PDF** commité (régénérés à la release).
@@ -81,8 +86,9 @@ formulaire, intitulés, boutons, avis et messages de l'écran. `npm run lint-i18
 ### Recette
 
 **AC-4 — Tests et recette visuelle.** *(AC-20 de la mère.)*
-- E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` : la société du seed CI porte le jeu ; l'écran le
-  liste ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en double) affiché ; *Installer le
+- E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` : la société du préréglage `with-company` **ne porte
+  pas** le jeu (`seed_accounting_company`, C-1-18 de tva1-1a) ; la spec l'installe d'abord par le bouton *Installer le
+  jeu suisse* (compte rendu : dix-sept codes et quatre taux installés), puis l'écran le liste ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en double) affiché ; *Installer le
   jeu suisse* sur une société où un code a été supprimé : il revient, les autres sont « déjà présents » ; un
   Comptable est redirigé. Les specs `vat-rates.spec.ts` et `vat-rates-form.spec.ts` restent vertes (AC-12 de tva1-1a).
 - Vitest : client API, validation du formulaire (règles de l'AC-4 côté écran), page.
@@ -117,6 +123,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - **API à consommer** (tva1-1a AC-10) : `GET/POST /vat-codes`, `PUT/DELETE /vat-codes/{id}`,
   `POST /vat-codes/swiss-set` ; représentation camelCase (`inUse`, `equivalences`, `methods`…), verrou optimiste
   `version`, refus `400`, `409 VAT_CODE_DUPLICATE`, `409 VAT_CODE_IN_USE`, `409 OPTIMISTIC_LOCK_CONFLICT`.
+- **`GET /vat-rates`** (tva1-1a AC-12) ne rend plus les taux échus sans paramètre et gagne `?date=` (consommé par
+  tva1-2, non par cet écran) ; l'écran *Taux de TVA* lit `?history=true` (`settings/vat-rates/+page.svelte:87`) et
+  montre donc toujours les taux 2018-2023, libellés par leurs clés propres `product-vat-…-2018` (C-1-23).
 
 ### Décisions de conception propres à la story
 
@@ -171,3 +180,8 @@ dérogation à la borne de six stories, sept).
 
 - 2026-12-03 — Fiche fille issue de la découpe de `tva1-1-codes-tva.md` (règle de splitting préventif, six modules) ;
   AC de la mère renumérotés (correspondance en tête) ; statut `drafted`, validation à lancer.
+- 2026-12-03 — Propagation de la **validation P3 de tva1-1a** (passe P3 (modèle A)) : AC-1 (pas de route d'aperçu,
+  confirmation en termes généraux, compte rendu détaillé avec `reason` `exists`/`overlap`) ; AC-2 (messages des deux
+  raisons) ; AC-3 (constante du G1 nommée, `TAUX_SUISSES_2018_2023`, trois taux non nuls) ; AC-4 (le préréglage des E2E
+  ne porte pas le jeu, C-1-18 : la spec l'installe d'abord — contradiction relevée en M-3) ; Dev Notes (`GET /vat-rates`
+  filtré et `?date=`, clés de libellé `product-vat-…-2018`, C-1-23). Aucune validation de cette fiche n'a encore eu lieu.
