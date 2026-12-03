@@ -45,7 +45,21 @@ produit sont écrites à part, et le développement suit la proposition de la co
   TVA-5.5 (#396 a) ; leurs listes passent à la date (C-1-17). Un test de non-régression le constate.
 - **C-2-9** — Facture fournisseur : le formulaire possède la date, la page la liste ; **la page charge la liste de la
   date initiale (prop) et le formulaire la recharge par le store au changement de date** (état local). Alternative :
-  remonter la date à la page par un rappel (couplage, double état). Réversible. (Validation P1.)
+  remonter la date à la page par un rappel (couplage, double état). Réversible. (Validation P1.) Précisé en
+  validation P2 : l'effet de rechargement du formulaire joue aussi au montage, sur sa date initiale ; `extraRates`
+  devient dérivé des lignes et de la liste courantes.
+- **C-2-10** — Le suffixe « (non valide au …) » des trois formulaires datés (facture, facture fournisseur, assistant
+  d'achat) est **une** clé de l'espace global `common-` (`common-vat-rate-option-not-valid-at-date`) : le lint
+  d'appartenance (`frontend/scripts/lint-i18n-ownership.js`) refuserait une clé d'un autre préfixe dans
+  `features/supplier-invoices/` et `features/journal-entries/`. Alternative : une clé par formulaire (trois textes
+  identiques, contraire au DRY). Réversible. (Validation P2.)
+- **C-2-11** — Le cache des taux (store) est vidé après toute création, modification ou désactivation réussie d'un taux
+  (`settings/vat-rates/+page.svelte`) et après l'installation du jeu suisse (écran des codes, tva1-1b : appel ajouté
+  par l'union si tva1-1b n'est pas fusionnée au T0 de tva1-2) ; sans cela, le remède que dit le refus n'apparaît pas
+  dans les formulaires avant une reconnexion. La spec E2E de tva1-2 installe le jeu suisse dans la base E2E partagée
+  (installation idempotente) : une spec de tva1-1b qui supposerait une société sans jeu dépendrait de l'ordre — à
+  vérifier à l'union. Alternative : vider à chaque ouverture de formulaire (requêtes en plus, cache sans objet).
+  Réversible. (Validation P2.)
 
 ## Questions produit
 
@@ -53,6 +67,15 @@ produit sont écrites à part, et le développement suit la proposition de la co
   de la conception ; refus de l'avoir d'une facture dont un taux n'est pas valide à sa propre date. *Proposition
   suivie* : date de la facture, refus. Alternative, **recommandée par la validation P1** : accepter sans contrôle (l'avoir annule
   ce qui a été comptabilisé ; le remède du refus — saisir le taux daté — se heurte au non-chevauchement par catégorie), avec
-  trace à l'audit.
+  trace à l'audit. **Complété en validation P2** : le prédicat comprend `active`, si bien que l'avoir est refusé aussi
+  pour une facture validée régulièrement dont un taux a été **désactivé** ensuite (l'écran n'offre pas la
+  réactivation, le jeu suisse ne réinstalle pas une clé existante ; seule l'API la rétablit) ; l'abandon de créance de
+  la même facture n'est pas contrôlé. Ce qui est implémenté en attendant est écrit à l'AC-7 de la fiche.
+- **Q-2-3** (tva1-2, validation P2) — Prestation effectuée avant un changement de taux et facturée après : le taux se
+  juge à la date de la facture (conception § 9.2), si bien qu'une facture de janvier 2024 pour une prestation de
+  décembre 2023 à 7,7 % est refusée, alors que le régime transitoire (art. 115 LTVA ; à confirmer, absent de
+  `droit-tva.md`) applique le taux du moment de la prestation. *Proposition suivie* : refus à la date de la facture,
+  limite écrite au manuel et aux notes de version. Alternatives : date de la prestation sur les documents (TVA-5) ;
+  avertissement écrit à l'audit au lieu du refus pour un taux valide dans les douze mois précédents.
 - **Q-2-2** (tva1-2) — Brouillons existants à un taux hors date refusés à la validation, sans migration ni
   avertissement préalable. *Proposition suivie* : oui, dit aux notes de version.
