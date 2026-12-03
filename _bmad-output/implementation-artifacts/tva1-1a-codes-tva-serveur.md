@@ -52,7 +52,9 @@ postérieur à la dernière migration, `20261120000003_stripe_import.sql`) crée
 `IF NOT EXISTS` (patron de `exchange_rates`, `20261114000002_exchange_rates.sql:111`) : le test de garde des
 absences admises (`absences_admises_epic_37_sont_gardees`, `backup.rs:1148-1167`) exige que le SQL de la migration
 contienne la chaîne `CREATE TABLE VAT_CODES` (une fois normalisé), que la forme `CREATE TABLE IF NOT EXISTS` ne
-satisfait pas ; la migration n'écrit pas, et ne se rejoue pas hors de sqlx. Elle ne contient **aucun** `INSERT`, `UPDATE`, `REPLACE` ni `DELETE`, ne relève pas
+satisfait pas ; la migration n'écrit pas, et ne se rejoue pas hors de sqlx. Elle ne contient **aucune instruction** `INSERT`, `UPDATE`, `REPLACE` ni `DELETE` (hors commentaires : l'en-tête
+cite la ligne de `_sqlx_migrations` à retirer ; et `ON UPDATE CURRENT_TIMESTAMP(3)` des colonnes `updated_at` est du DDL,
+comme au triage P7), ne relève pas
 `kesh_version_min_required` et n'impose aucun bump Cargo (P1, P2, P2-bis). Son en-tête porte le SQL qui la défait
 (`DROP TABLE vat_code_equivalences; DROP TABLE vat_codes;` puis la ligne de `_sqlx_migrations`, en commentaire), comme les
 migrations des Epics 38 et 40.
@@ -201,7 +203,8 @@ inséré, signalé `overlap`, aucun chevauchement créé).
 `seed_default_swiss_rates_in_tx`) installent le jeu dans **la même transaction** ; un échec annule tout (rollback,
 patron existant). Les deux chemins écrivent, dans cette transaction, **une** entrée d'audit
 `vat_code.swiss_set_installed` (entité `vat_code`, `entity_id` « aucun » comme `installation.demo_seeded`) qui porte
-le compte rendu ; les taux 2018-2023 insérés y figurent (aucune entrée `vat_rate.created` de plus, choix C-1-13).
+le compte rendu, **en clés snake_case** (`codes_installed`, `codes_skipped`, `rates_installed`, `rates_skipped`,
+convention des entrées neuves, `onboarding.rs:1440`), non en camelCase comme la réponse de la route ; les taux 2018-2023 insérés y figurent (aucune entrée `vat_rate.created` de plus, choix C-1-13).
 **Quand l'entrée s'écrit** (C-1-19) : seulement si le compte rendu porte au moins un code ou un taux **installé**
 (patron de `vat_rate.created`, que `finalize` n'écrit que pour un taux réellement inséré, `onboarding.rs:1201`) :
 un second `finalize`, ou un second appel de la route de l'AC-10, n'écrit rien à l'audit. **Un seul écrivain** : la
@@ -216,9 +219,16 @@ Pattern 5 de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (lignes de `POST /onboardin
 Ordre de l'audit : au chemin B, juste après les entrées de `audit_finalize_seed` (`onboarding.rs:1414`, donc avant `fiscal_year.created`) ; au chemin A, juste
 avant `installation.demo_seeded` (`kesh-seed/src/lib.rs:437`), dont le détail `vat_rates_created` reste celui de
 `seed_default_swiss_rates_in_tx` (4). Les séquences d'audit attendues des tests d'onboarding sont mises à jour **d'abord**
-(rouge constaté) : `crates/kesh-api/tests/onboarding_audit_e2e.rs` (`audit_sequence`, `expected_demo_details`, la
-séquence de finalisation `:279-280`) **et** `crates/kesh-api/tests/onboarding_path_b_e2e.rs` (séquences `:495-498` et
-`:866-869`, où `vat_code.swiss_set_installed` suit les quatre `vat_rate.created`). La fixture du serveur MCP (`kesh-seed/src/pieges.rs:409`, `societe_complete`) n'est
+(rouge constaté), **site par site** : `crates/kesh-api/tests/onboarding_audit_e2e.rs` — la séquence de finalisation
+`expected_path` (`:279-282`, l'entrée suit les quatre `vat_rate.created`, avant `fiscal_year.created`), **le test 4
+`finalize_traces_only_what_it_inserted`** (`:574-580`, où deux `vat_rate.created` précèdent l'entrée, puis
+`fiscal_year.created`), et, côté démonstration, `seed_demo_writes_its_synthesis_then_the_step` (`:1339`) et sa variante
+par clé d'API (`:1522`), où `vat_code.swiss_set_installed` **précède** `installation.demo_seeded` ; `expected_demo_details`
+reste inchangée (`vat_rates_created` ne compte que les taux de 2024, 4) — **et**
+`crates/kesh-api/tests/onboarding_path_b_e2e.rs` (séquences `:495-498` et `:866-869`, où `vat_code.swiss_set_installed`
+suit les quatre `vat_rate.created` ; la fenêtre `&actions[actions.len() - 7..]` de `:863` passe à `- 8`, son tableau de
+sept actions à huit). `grep -rn 'actions_after\|audit_sequence\|"vat_rate.created"' crates/kesh-api/tests` repère les
+sites, chacun est trié et le tri déclaré au Dev Agent Record. La fixture du serveur MCP (`kesh-seed/src/pieges.rs:409`, `societe_complete`) n'est
 **pas** une démonstration et n'installe pas le jeu (C-1-12, précisé). Les tests qui comptent ou énumèrent les taux d'une société
 passée par `finalize` ou `seed_demo` passent de 4 à 8 et comptent les codes (17) :
 `crates/kesh-api/tests/onboarding_audit_e2e.rs:1399` et `:1765` ; `fiscal_years_e2e.rs:1472` (`COUNT(*) FROM vat_rates`,
@@ -243,7 +253,7 @@ jeu** pour les sociétés existantes : elles passent par l'action de l'AC-10.
 | `GET /vat-codes` | tout rôle authentifié, clés d'API comprises | codes actifs ; `?includeInactive=true` : tous. Tri par genre dans l'ordre de déclaration de `VatCodeKind` (`sale`, `purchase`, `acquisition`, `outside`, `correction`), puis par `code` (ordre des octets, **en Rust** : l'`ORDER BY` de la base suit la collation insensible à la casse, AC-2). Chaque code porte ses `equivalences` |
 | `POST /vat-codes` | Administrateur | crée ; `201` |
 | `PUT /vat-codes/{id}` | Administrateur | remplace `code`, `label`, `kind`, `formBox`, `rateCategory`, `methods`, `deductiblePct`, `active`, `equivalences`, avec `version` |
-| `DELETE /vat-codes/{id}` | Administrateur | supprime un code **sans emploi** ; corps `{ version }` |
+| `DELETE /vat-codes/{id}` | Administrateur | supprime un code **sans emploi** ; corps `{ version }` ; `204` (patron de `delete_dunning_level`) |
 | `POST /vat-codes/swiss-set` | Administrateur | installe le jeu suisse (AC-8) ; `200` et le compte rendu |
 
 Représentation JSON en camelCase : `id`, `code`, `label`, `kind`, `formBox`, `rateCategory`, `methods` (tableau de
@@ -314,7 +324,12 @@ et laisse les deux tables vides (C-1-7) ; `post_restore::creates_application_tab
 (`onboarding_audit_e2e.rs:2068-2135`) tient une **liste close** des tables vides avant la remise à zéro
 (`EMPTY_BEFORE_RESET`) et une liste des tables qui doivent être peuplées (`:2101-2118`) : `vat_codes` entre à la seconde (le
 seed de démonstration la peuple, AC-9), `vat_code_equivalences` à la première (le jeu n'a aucune équivalence), sauf si
-le montage en pose une — rouge constaté d'abord. Le commentaire de `global.rs:172` (« les 45 tables ») se recompte.
+le montage en pose une — rouge constaté d'abord. Le commentaire de `global.rs:172` (« les 45 tables ») se recompte, et **le compte codé en dur de l'export
+d'installation** aussi : `crates/kesh-api/tests/admin_full_export_e2e.rs:280-283`
+(`assert_eq!(data_count, 45, "45 fichiers data/<table>.ndjson …")`) passe à **47**, son message nommant les deux tables
+qui entrent (`+vat_codes`, `+vat_code_equivalences`) ; le total de `TABLES_TO_TRUNCATE` est de 45 aujourd'hui
+(recompté à la source). Le repérage se fait par `grep -rnE '\b45\b' crates/kesh-api/tests/admin_full_*.rs` et chaque
+occurrence est triée.
 La liste littérale `TABLES_EN_ATTENTE` de `crates/kesh-api/src/pre_upgrade_backup/tests.rs:53` (les tables
 applicatives absentes de la base partielle, montée jusqu'à `20261027000001` exclue, d'où l'inventaire de départ
 `inventaire_de_depart`) reçoit `vat_code_equivalences` et `vat_codes` (précédent : `exchange_rates`, Story 37-2) ;
@@ -382,7 +397,8 @@ conception (§ 12) ; le commentaire de clôture dit cette limite (Question produ
 mutations réservées (patron de la note ¹, `:1587`), les codes TVA ajoutés à la liste des opérations d'administration
 fermées aux clés du § 4 (`:82`, « création et modification des taux de TVA »), refus et codes d'erreur neufs
 (`VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE`) au § 10, et `GET /vat-rates` : le filtre par défaut et le paramètre `date`
-(AC-12). *(Volet API de l'AC-18 de la mère ; le test G1 et les manuels vont à tva1-1b : G1 ne lit
+(AC-12) ; **l'export global** (`GET /exports/global.zip`, § 7 de la même page, ligne qui annonce `exchange_rates.csv`
+`:1387`) gagne deux fichiers, `vat_codes.csv` et `vat_code_equivalences.csv` (AC-14). *(Volet API de l'AC-18 de la mère ; le test G1 et les manuels vont à tva1-1b : G1 ne lit
 que les manuels, ce que tva1-1a ne modifie pas, donc il reste vert ici — à constater à l'étape 0.)*
 
 **AC-18 — Libellés du jeu.** Les dix-sept codes du jeu (AC-6) portent un libellé en clé i18n `vat-code-std-…`
@@ -391,8 +407,11 @@ ces vingt clés existent dans les quatre locales (`crates/kesh-i18n/locales/{fr-
 dans un bloc propre à la story (un bloc par epic, conflit résolu en gardant les deux côtés). Un test de `kesh-api`
 (qui dépend de `kesh-core` et de `kesh-i18n` ; ni l'une ni l'autre ne dépend de l'autre, aucune dépendance neuve)
 établit que chaque clé de libellé de `JEU_SUISSE` et de `TAUX_SUISSES_2018_2023` existe dans les quatre locales, et que
-le texte de chaque clé de taux porte **son** taux à la forme suisse (`7,70`, `3,70`, `2,50`, `0,00`) — ce qui refuse
-la réutilisation d'une clé des taux 2024.
+le texte de chaque clé de taux porte **son** taux, **dans la graphie de sa locale** — virgule en `fr-CH` et `it-CH`
+(`7,70`, `3,70`, `2,50`, `0,00`), point en `de-CH` et `en-CH` (`7.70`, `3.70`, `2.50`, `0.00`), comme le font déjà les
+clés des taux 2024 (`product-vat-normal = 8.10 % — Normalsatz`, `8.10% — Standard rate`, `de-CH/messages.ftl:606`,
+`en-CH/messages.ftl:606`) ; le test tient donc une table `(locale, graphie)` et non une seule forme — ce qui refuse la
+réutilisation d'une clé des taux 2024, dont le texte porte 8.10, 3.80 ou 2.60.
 **Libellés d'audit** : l'entité `vat_code` et les quatre actions (`vat_code.created`, `vat_code.updated`,
 `vat_code.deleted`, `vat_code.swiss_set_installed`) entrent dans `ENTITY_TYPES` et `ACTIONS`
 (`crates/kesh-api/src/audit_labels.rs:24`, `:71`, listes triées), avec leurs clés `audit-log-entity-vat-code` et
@@ -601,3 +620,18 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   nommée, raisons du compte rendu, pas d'aperçu avant installation. Symptômes grepés dans la fiche, la fiche sœur et le
   registre (`product-vat-normal`, `dix-sept`, `seed CI`, `TABLES_EN_ATTENTE`, `constante de l'AC-7`). Rapport hors
   dépôt. Une passe P4 est requise (findings au-dessus de LOW).
+- 2026-12-03 — **Validation P4** (revue adversariale complète, contexte frais, passe P4 (modèle B)). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 4 LOW**. Les prémisses de la P3 relues au code, ligne citée :
+  `product-vat-normal` = « 8,10 % » (`fr-CH/messages.ftl:600`), `DEFAULT_SWISS_RATES` dans l'ordre normal, special,
+  reduced, exempt (`vat_rates.rs:281-286`), `date_opt` + `default` (`dates_recues.rs:48`), macro `champ_requete!` à cinq
+  arguments (`dates_bornes_e2e.rs:645`), `TABLES_EN_ATTENTE` (`pre_upgrade_backup/tests.rs:53`), garde
+  `absences_admises_epic_37_sont_gardees` (`backup.rs:1148`), partition de remise à zéro lue dans le schéma
+  (`backup.rs:1300`) : justes. Remédiés : M-1 (AC-13 : le compte codé en dur de l'export d'installation,
+  `admin_full_export_e2e.rs:280-283`, 45 → 47, oublié) ; M-2 (AC-9 : sites de séquence d'audit non nommés — test 4
+  `finalize_traces_only_what_it_inserted` `:574-580`, démonstration `:1339` et `:1522`, fenêtre `len() - 7` de
+  `onboarding_path_b_e2e.rs:863`) ; M-3 (AC-18 : le test du texte des clés de taux exigeait la virgule dans les quatre
+  locales, or `de-CH` et `en-CH` écrivent le point — table `(locale, graphie)`). LOW remédiés : « aucun `INSERT`… »
+  de l'AC-1 précisé hors commentaires et `ON UPDATE` ; clés de l'audit de l'installation en snake_case (AC-9) ; `204` du
+  `DELETE` (AC-10) ; fichiers de l'export global au § 7 de `docs/api-external.md` (AC-17). Symptômes grepés dans la
+  fiche (`\b45\b`, `7,70`, `len() - 7`, `aucun \`INSERT\``). Rapport hors dépôt. Une passe P5 est requise (findings au-dessus
+  de LOW).
