@@ -402,7 +402,11 @@ async fn la_pose_refuse_null_et_l_annee_hors_plage(pool: MySqlPool) {
     ] {
         let (s, b) = ctx.app.post(&ctx.admin, &pose(id), corps.clone()).await;
         assert_eq!(s, 400, "{corps} : {b}");
-        assert_eq!(b["error"]["code"], json!("VALIDATION_ERROR"), "{corps} : {b}");
+        assert_eq!(
+            b["error"]["code"],
+            json!("VALIDATION_ERROR"),
+            "{corps} : {b}"
+        );
     }
     let a = compte_liste(&ctx, id).await;
     assert!(a.get("frozenFullThrough").is_none(), "{a}");
@@ -558,12 +562,20 @@ async fn aujourd_hui_est_le_jour_de_zurich_la_nuit(pool: MySqlPool) {
 
     let (s, b) = ctx
         .app
-        .post(&ctx.admin, &pose(id), json!({ "fullThrough": "2026-01-01" }))
+        .post(
+            &ctx.admin,
+            &pose(id),
+            json!({ "fullThrough": "2026-01-01" }),
+        )
         .await;
     assert_message(s, &b, 400, "INVALID_INPUT", "antérieure à aujourd'hui");
     let (s, b) = ctx
         .app
-        .post(&ctx.admin, &pose(id), json!({ "fullThrough": "2025-12-31" }))
+        .post(
+            &ctx.admin,
+            &pose(id),
+            json!({ "fullThrough": "2025-12-31" }),
+        )
         .await;
     assert_eq!(s, 200, "veille du jour suisse : {b}");
 

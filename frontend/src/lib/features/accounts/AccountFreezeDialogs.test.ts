@@ -8,7 +8,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_k: string, fallback: string) => fallback,
+	i18nMsg: (_k: string, fallback: string, args?: Record<string, unknown>) =>
+		fallback.replace(/\{ \$(\w+) \}/g, (_m, n: string) => String(args?.[n] ?? '')),
 }));
 
 import AccountFreezeDialog from './AccountFreezeDialog.svelte';

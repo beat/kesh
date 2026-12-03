@@ -167,7 +167,7 @@
 //!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
-//! - **(vi)** **trente-sept routes `SansEcritureAuJournal` sont rejouées quand
+//! - **(vi)** **trente-neuf routes `SansEcritureAuJournal` sont rejouées quand
 //!   même** : `fiscal_years::update_fiscal_year` (enveloppe `DbError`, opération
 //!   `fiscal_years::update_name`, Story 34-7, #945 : le renommage tient l'exercice
 //!   puis son homonyme par la lecture de doublon, alors que la clôture tient ses
@@ -397,8 +397,18 @@
 //!   deux demandes sur des numéros voisins, ou des déplacements croisés,
 //!   peuvent s'interbloquer ; tenue par sa revue, **aucune preuve dynamique du
 //!   rejeu**.
+//!   Et — Story tva8-1a — `accounts::freeze_account` et
+//!   `accounts::unfreeze_account` (enveloppe `AppError`
+//!   `crate::retry::retry_app_on_deadlock`, opérations `accounts::freeze` et
+//!   `accounts::unfreeze`) : elles ne verrouillent que la ligne du compte, mais
+//!   leur verrou exclusif en attente peut fermer un cycle avec un écrivain qui
+//!   lit plusieurs comptes en partagé (tva8-1b), et InnoDB désigne alors la
+//!   transaction la plus légère ; **aucune preuve dynamique du rejeu**, comme
+//!   `accounts::apply_groups`.
 //!
-//!   **Décompte : trente-sept**, recompté le 2026-11-26 à la fusion anticipée de
+//!   **Décompte : trente-neuf** à la Story tva8-1a : les trente-sept ci-dessous,
+//!   plus la pose et la levée d'un gel de compte.
+//!   **Trente-sept**, recompté le 2026-11-26 à la fusion anticipée de
 //!   `pr/39-wise-v2` dans `pr/46-rapports-groupes-v2`, additionné et non recompté en
 //!   entier : les trente-six de `pr/39-wise-v2`, plus `accounts::apply_groups` (Story
 //!   46-5a, trente-trois sur sa branche le 2026-11-22).
@@ -571,6 +581,11 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("put", "accounts::update_account", Traced, SansEcritureAuJournal),
     ("put", "accounts::archive_account", Traced, SansEcritureAuJournal),
     ("put", "accounts::reactivate_account", Traced, SansEcritureAuJournal),
+    // Story tva8-1a : la pose et la levée d'un gel de compte — `account.frozen`
+    // et `account.unfrozen`, écrites par `accounts::freeze` et `unfreeze` ;
+    // aucune écriture comptable ; rejouées sur interblocage (point (vi)).
+    ("post", "accounts::freeze_account", Traced, SansEcritureAuJournal),
+    ("post", "accounts::unfreeze_account", Traced, SansEcritureAuJournal),
     ("post", "journal_entries::create_journal_entry", Traced, Rejouee),
     // Story 37-3b (AC-2 bis) : la conversion entre devises — deux écritures dans une
     // transaction, `journal_entry.created` ×2 par `create_in_tx` ; enveloppe
@@ -1209,8 +1224,8 @@ fn the_registry_partition_is_what_the_story_declares() {
 
     assert_eq!(
         LIB_ROUTES.len(),
-        167,
-        "l'inventaire porte sur 167 routes (+ 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
+        169,
+        "l'inventaire porte sur 169 routes (+ 2 : la pose et la levée d'un gel de compte, tva8-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
          envoi MCP, 32-8b ; + 5 : les routes mutantes des prompts du serveur MCP, 32-10a-iii ; \
          + 1 : le rattachement d'une transaction à une écriture, v017-3a ; + 2 : l'aperçu et \
          la création d'un relevé saisi à la main, v016-2a ; + 4 : le `PUT`, le `DELETE`, la \
@@ -1265,8 +1280,10 @@ fn the_registry_partition_is_what_the_story_declares() {
     // Story 46-5a (Epic 46) : 157 → 158 (la création de groupes du plan, tracée par
     // `account.created` et `account.updated`).
     // Story 66-1a (Epic 66) : 158 → 159 (l'e-mail d'essai, tracé par `admin.email_test`).
+    // Story tva8-1a (Epic TVA-8) : 159 → 161 (la pose et la levée d'un gel de
+    // compte, tracées par `account.frozen` et `account.unfrozen`).
     assert_eq!(
-        traced, 159,
+        traced, 161,
         "73 tracées avant la 25-1b, plus ses 14, plus la dévalidation (25-2-b-1, #440), \
          plus l'annulation d'un règlement client (25-3-a-1) et fournisseur (25-3-a-2, #414), \
          plus l'annulation d'un rapprochement (25-3-b, #418), plus le solde du reste \
@@ -1302,7 +1319,8 @@ fn the_registry_partition_is_what_the_story_declares() {
          téléchargement par l'API PayPal (38-12a), plus l'import des relevés Wise (39-11b), plus l'acceptation de la revue \
          PayPal (38-11c2), plus l'import du rapport Stripe (40-7b) et l'acceptation de la revue \
          Stripe (40-7c), plus l'acceptation de la revue Wise (39-11c), plus le téléchargement par l'API Stripe (40-8b), plus la création de groupes du plan (46-5a), \
-         plus l'e-mail d'essai (66-1a, refs #1771)"
+         plus l'e-mail d'essai (66-1a, refs #1771), plus la pose et la levée d'un gel de \
+         compte (tva8-1a)"
     );
     assert_eq!(
         exempt, 4,
@@ -1319,9 +1337,9 @@ fn the_registry_partition_is_what_the_story_declares() {
         // 40-7b et 38-11c2, unies par la 40-7c : 164 → 165 ; 40-7c : 166 ; 39-11b,
         // unie à l'intégration des Epics 39 et 40 : 167 ; 39-11c, de même : 168 ;
         // 40-8b, unie par la propagation d'epic/40-stripe : 169 ; 46-5a (Epic 46) : 170 ;
-        // 66-1a (Epic 66) : 171.
+        // 66-1a (Epic 66) : 171 ; tva8-1a (Epic TVA-8) : 173.
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        171,
+        173,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
@@ -1736,8 +1754,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     );
     assert_eq!(exemptees, 3, "full_import, /seed, /reset");
     assert_eq!(
-        sans_ecriture, 135,
-        "133 routes de lib.rs (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
+        sans_ecriture, 137,
+        "135 routes de lib.rs (tva8-1a : + 2 — la pose et la levée d'un gel de compte) — 133 avant (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
          `Rejouee`) — 119 avant (33-5 : + 1 — l'adresse de la société ; v0172-session : + 2 — le réglage de la durée d'inactivité \
          et le battement d'activité ; v017-4a : + 4 — la saisie fournisseur et la complétion \
          d'import reclassées, le `PUT` et le `DELETE` d'un brouillon) — 112 avant \
@@ -1784,7 +1802,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     // 168 → 169 (le téléchargement par l'API Stripe).
     // Story 46-5a (Epic 46) : 169 → 170 (la création de groupes du plan).
     // Story 66-1a (Epic 66) : 170 → 171 (l'e-mail d'essai).
-    assert_eq!(tout.len(), 171);
+    // Story tva8-1a (Epic TVA-8) : 171 → 173 (la pose et la levée d'un gel de compte).
+    assert_eq!(tout.len(), 173);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive

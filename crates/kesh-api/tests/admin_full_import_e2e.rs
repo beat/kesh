@@ -7327,11 +7327,7 @@ async fn compte_gele(
 async fn gels_par_numero(
     pool: &MySqlPool,
     company_id: i64,
-) -> Vec<(
-    String,
-    Option<chrono::NaiveDate>,
-    Option<chrono::NaiveDate>,
-)> {
+) -> Vec<(String, Option<chrono::NaiveDate>, Option<chrono::NaiveDate>)> {
     sqlx::query_as(
         "SELECT number, frozen_full_through, frozen_amounts_through FROM accounts \
          WHERE company_id = ? AND (frozen_full_through IS NOT NULL \
@@ -7370,7 +7366,14 @@ async fn full_import_keeps_account_freezes_and_takes_a_backup_without_them(pool:
     let app = spawn_app(pool.clone()).await;
     let admin = seed_admin(&pool, "Gels").await;
     let c = admin.company_id;
-    compte_gele(&pool, c, "1020", Some(jour(2025, 12, 31)), Some(jour(2026, 3, 31))).await;
+    compte_gele(
+        &pool,
+        c,
+        "1020",
+        Some(jour(2025, 12, 31)),
+        Some(jour(2026, 3, 31)),
+    )
+    .await;
     compte_gele(&pool, c, "1021", None, Some(jour(2026, 1, 31))).await;
     let attendu = gels_par_numero(&pool, c).await;
     assert_eq!(attendu.len(), 2);
@@ -7378,7 +7381,11 @@ async fn full_import_keeps_account_freezes_and_takes_a_backup_without_them(pool:
     let backup = export_backup(&app, &admin.jwt).await;
     let resp = post_import(&app, &admin.jwt, backup.clone()).await;
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
-    assert_eq!(gels_par_numero(&pool, c).await, attendu, "bornes conservées");
+    assert_eq!(
+        gels_par_numero(&pool, c).await,
+        attendu,
+        "bornes conservées"
+    );
     assert!(
         traces_de_gel_restaure(&pool).await.is_empty(),
         "les mêmes bornes : aucune levée"
@@ -7445,13 +7452,12 @@ async fn full_import_traces_a_receding_account_freeze(pool: MySqlPool) {
     let resp = post_import(&app, &admin.jwt, backup).await;
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
 
-    let restaure: i64 = sqlx::query_scalar(
-        "SELECT id FROM accounts WHERE company_id = ? AND number = '1020'",
-    )
-    .bind(c)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let restaure: i64 =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE company_id = ? AND number = '1020'")
+            .bind(c)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     let traces = traces_de_gel_restaure(&pool).await;
     assert_eq!(traces.len(), 2, "{traces:?}");
     let (id_1020, user, d1020) = traces
@@ -7460,7 +7466,10 @@ async fn full_import_traces_a_receding_account_freeze(pool: MySqlPool) {
         .cloned()
         .expect("trace du 1020");
     assert_eq!(id_1020, restaure, "identifiant du compte restauré");
-    assert_eq!(user, admin.user_id, "signée par le premier administrateur restauré");
+    assert_eq!(
+        user, admin.user_id,
+        "signée par le premier administrateur restauré"
+    );
     assert_eq!(
         d1020["before"],
         json!({ "fullThrough": "2025-12-31", "amountsThrough": "2026-03-31" })
@@ -7488,7 +7497,10 @@ async fn full_import_traces_a_receding_account_freeze(pool: MySqlPool) {
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(usurpations, 0, "une restauration n'est pas une levée délibérée");
+    assert_eq!(
+        usurpations, 0,
+        "une restauration n'est pas une levée délibérée"
+    );
 }
 
 /// AC-2 bis — une sauvegarde qui porte le même gel, ou une borne plus tardive,

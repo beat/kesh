@@ -131,6 +131,32 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
         "through",
         ClasseB,
     ),
+    // Story tva8-1a : les bornes du gel de compte, en `present_or_null` (absent
+    // ≠ `null`), bornées dans le handler par `borner_opt`.
+    (
+        "routes/accounts.rs",
+        "FreezeAccountRequest",
+        "full_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "FreezeAccountRequest",
+        "amounts_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "UnfreezeAccountRequest",
+        "full_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "UnfreezeAccountRequest",
+        "amounts_through",
+        ClasseB,
+    ),
     (
         "routes/credit_notes.rs",
         "CreateCreditNoteRequest",
@@ -550,8 +576,10 @@ fn l_inventaire_n_est_pas_vide() {
 /// 70 depuis la Story 37-1 (AC-11 : `FinalizeRequest`, deux dates ; 68 avant) ;
 /// 72 depuis la Story 38-12a (`DownloadRequest` du téléchargement PayPal, `from`
 /// et `to`, bornés par `dates_recues::date`) ; 74 depuis la Story 40-8b (le
-/// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes).
-const COMPTE_CHAMPS: usize = 74;
+/// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ;
+/// 78 depuis la Story tva8-1a (`FreezeAccountRequest` et
+/// `UnfreezeAccountRequest`, deux bornes chacune, en exception de classe B).
+const COMPTE_CHAMPS: usize = 78;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

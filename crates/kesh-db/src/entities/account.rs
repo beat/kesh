@@ -1,6 +1,6 @@
 //! Entité `Account` : compte du plan comptable d'une company.
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use sqlx::{Decode, Encode, MySql, Type, encode::IsNull, error::BoxDynError, mysql::MySqlTypeInfo};
 
@@ -256,6 +256,17 @@ pub struct Account {
     /// sans clé étrangère, tenu par le dépôt (`accounts::check_mirror`) ; un lien
     /// hors règle (import, SQL) est lu comme absent (`accounts::retain_valid_links`).
     pub mirror_account_id: Option<i64>,
+    /// **Gel complet** du compte jusqu'à cette date incluse (Story tva8-1a) :
+    /// aucune ligne du compte datée jusque-là ne se crée, ne se modifie, ne se
+    /// supprime ni ne se recode (refus : tva8-1b). `None` = aucun gel. Écrit
+    /// par `accounts::freeze` et `accounts::unfreeze` seulement : ni
+    /// [`NewAccount`] ni [`AccountUpdate`] ne le portent.
+    pub frozen_full_through: Option<NaiveDate>,
+    /// **Gel des montants** jusqu'à cette date incluse (Story tva8-1a) :
+    /// montant, compte, date, création et suppression figés, attributs
+    /// modifiables. Indépendant de [`Self::frozen_full_through`] : aucune
+    /// relation n'est imposée entre les deux. Même régime d'écriture.
+    pub frozen_amounts_through: Option<NaiveDate>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -346,6 +357,41 @@ impl MirrorChange {
             Self::Unchanged => current,
             Self::Clear => None,
             Self::Set(id) => Some(*id),
+        }
+    }
+}
+
+/// Cible de la **levée** d'une borne de gel (Story tva8-1a, AC-5) — trois
+/// états, sur le patron de [`MirrorChange`], résolus dans le dépôt sous le
+/// `FOR UPDATE` du compte (`accounts::unfreeze`).
+///
+/// Côté API : champ **absent** = [`Self::Keep`], `null` = [`Self::Remove`],
+/// une date = [`Self::MoveBack`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FreezeTarget {
+    /// Ne pas toucher cette borne.
+    #[default]
+    Keep,
+    /// Retirer la borne (`NULL`).
+    Remove,
+    /// Reculer la borne à cette date (strictement antérieure à la borne
+    /// courante et au jour).
+    MoveBack(NaiveDate),
+}
+
+impl FreezeTarget {
+    /// `true` si la cible ne touche pas la borne.
+    pub fn is_keep(&self) -> bool {
+        matches!(self, Self::Keep)
+    }
+
+    /// La borne après la levée, depuis la borne courante.
+    pub fn resolve(&self, current: Option<NaiveDate>) -> Option<NaiveDate> {
+        match self {
+            Self::Keep => current,
+            Self::Remove => None,
+            Self::MoveBack(d) => Some(*d),
         }
     }
 }

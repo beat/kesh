@@ -332,6 +332,10 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
         // Story 47-1 (AC-13) : le compte miroir, à la fin de la ligne (vide =
         // aucun) — l'ordre des colonnes d'avant ne bouge pas.
         "mirror_account_id",
+        // Story tva8-1a (AC-2) : les deux bornes de gel, en fin de ligne après
+        // le miroir (`AAAA-MM-JJ`, vide = aucun gel).
+        "frozen_full_through",
+        "frozen_amounts_through",
     ])
     .map_err(|e| map_csv_err("accounts", e))?;
     for a in rows {
@@ -352,6 +356,8 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
             fmt_dt(a.created_at),
             fmt_dt(a.updated_at),
             fmt_opt_i64(a.mirror_account_id),
+            fmt_opt_date(a.frozen_full_through),
+            fmt_opt_date(a.frozen_amounts_through),
         ])
         .map_err(|e| map_csv_err("accounts", e))?;
     }

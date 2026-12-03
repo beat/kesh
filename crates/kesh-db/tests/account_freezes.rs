@@ -103,7 +103,10 @@ async fn rien_ecrit(pool: &MySqlPool, avant: &Account, audits_avant: i64) {
     let apres = lire(pool, avant.id).await;
     assert_eq!(apres.frozen_full_through, avant.frozen_full_through);
     assert_eq!(apres.frozen_amounts_through, avant.frozen_amounts_through);
-    assert_eq!(apres.version, avant.version, "un refus ne consomme pas la version");
+    assert_eq!(
+        apres.version, avant.version,
+        "un refus ne consomme pas la version"
+    );
     assert_eq!(audits_de_gel(pool, avant.id).await, audits_avant);
 }
 
@@ -208,7 +211,11 @@ async fn poser_le_gel_complet_seul(pool: MySqlPool) {
     .expect("pose");
     assert_eq!(a.frozen_full_through, Some(d(2025, 12, 31)));
     assert_eq!(a.frozen_amounts_through, None);
-    assert_eq!(a.version, avant.version + 1, "la pose fait avancer la version");
+    assert_eq!(
+        a.version,
+        avant.version + 1,
+        "la pose fait avancer la version"
+    );
 
     let (details, actor_type, cle, user) = dernier_audit(&pool, id, "account.frozen").await;
     assert_eq!(
@@ -264,7 +271,11 @@ async fn poser_les_deux_bornes_ensemble_independantes(pool: MySqlPool) {
     .expect("pose des deux bornes");
     assert_eq!(a.frozen_full_through, Some(d(2026, 5, 31)));
     assert_eq!(a.frozen_amounts_through, Some(d(2026, 3, 31)));
-    assert_eq!(audits_de_gel(&pool, id).await, 1, "une seule entrée par pose");
+    assert_eq!(
+        audits_de_gel(&pool, id).await,
+        1,
+        "une seule entrée par pose"
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -284,7 +295,11 @@ async fn avancer_une_borne(pool: MySqlPool) {
     )
     .await
     .expect("avance");
-    assert_eq!(a.frozen_full_through, Some(d(2025, 12, 31)), "borne non fournie intacte");
+    assert_eq!(
+        a.frozen_full_through,
+        Some(d(2025, 12, 31)),
+        "borne non fournie intacte"
+    );
     assert_eq!(a.frozen_amounts_through, Some(d(2026, 4, 30)));
     assert_eq!(a.version, avant.version + 1);
     let (details, ..) = dernier_audit(&pool, id, "account.frozen").await;
@@ -302,7 +317,16 @@ async fn la_pose_sans_borne_est_refusee(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let id = caisse(&s);
     let avant = lire(&pool, id).await;
-    let r = accounts::freeze(&pool, admin(&s), s.company_id, id, None, None, aujourd_hui()).await;
+    let r = accounts::freeze(
+        &pool,
+        admin(&s),
+        s.company_id,
+        id,
+        None,
+        None,
+        aujourd_hui(),
+    )
+    .await;
     code_invalide(r, accounts::ACCOUNT_FREEZE_NOTHING_TO_DO);
     rien_ecrit(&pool, &avant, 0).await;
 }
@@ -507,7 +531,11 @@ async fn lever_en_retirant_et_en_reculant(pool: MySqlPool) {
     .expect("levée");
     assert_eq!(a.frozen_full_through, None);
     assert_eq!(a.frozen_amounts_through, Some(d(2026, 1, 31)));
-    assert_eq!(a.version, avant.version + 1, "la levée fait avancer la version");
+    assert_eq!(
+        a.version,
+        avant.version + 1,
+        "la levée fait avancer la version"
+    );
 
     let (details, actor_type, _, user) = dernier_audit(&pool, id, "account.unfrozen").await;
     assert_eq!(

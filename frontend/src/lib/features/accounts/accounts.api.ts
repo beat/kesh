@@ -5,6 +5,8 @@ import type {
 	UpdateAccountRequest,
 	ArchiveAccountRequest,
 	ReactivateAccountRequest,
+	FreezeAccountRequest,
+	UnfreezeAccountRequest,
 } from './accounts.types';
 import type { ApplyGroupsRequest, ApplyGroupsResponse } from './group-proposals';
 
@@ -57,4 +59,23 @@ export async function reactivateAccount(
  */
 export async function applyGroups(req: ApplyGroupsRequest): Promise<ApplyGroupsResponse> {
 	return apiClient.post<ApplyGroupsResponse>('/api/v1/accounts/groups', req);
+}
+
+/**
+ * Story tva8-1a — pose ou avance le gel d'un compte (Administrateur, Comptable).
+ * Refus : `400 INVALID_INPUT` (message traduit), `409 ILLEGAL_STATE_TRANSITION`.
+ */
+export async function freezeAccount(
+	id: number,
+	req: FreezeAccountRequest
+): Promise<AccountResponse> {
+	return apiClient.post<AccountResponse>(`/api/v1/accounts/${id}/freeze`, req);
+}
+
+/** Story tva8-1a — recule ou retire le gel d'un compte (Administrateur seul, motif obligatoire). */
+export async function unfreezeAccount(
+	id: number,
+	req: UnfreezeAccountRequest
+): Promise<AccountResponse> {
+	return apiClient.post<AccountResponse>(`/api/v1/accounts/${id}/freeze/release`, req);
 }

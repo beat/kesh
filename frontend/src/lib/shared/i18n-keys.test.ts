@@ -1373,7 +1373,11 @@ const ATTENDU = {
 	// la base de la branche (4074) à sa tête.
 	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
 	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
-	sitesTotal: 4114,
+	// Story tva8-1a (gel de compte) : **4114 → 4147** (+33 : le dialogue de pose +13, celui de la levée +11,
+	// la page du plan comptable +9 — deux marques, deux libellés d'action en `aria-label` et `title`, deux
+	// confirmations, l'erreur inattendue), relevé par la garde (« expected 4147 to be 4114 ») ;
+	// `sitesNonResolus` inchangé.
+	sitesTotal: 4147,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
