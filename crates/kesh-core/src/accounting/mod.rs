@@ -21,6 +21,7 @@ pub mod fx;
 pub mod fx_revaluation;
 pub mod purchase;
 pub mod vat;
+pub mod vat_codes;
 
 pub use balance::{
     BalancedEntry, Journal, JournalEntryDraft, JournalEntryLineDraft, fx_line_error, validate,

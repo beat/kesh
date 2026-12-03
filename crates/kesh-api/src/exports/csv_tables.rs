@@ -978,6 +978,81 @@ pub fn serialize_exchange_rates_csv<W: Write>(
     csv.flush().map_err(|e| map_flush_err("exchange_rates", e))
 }
 
+/// Sérialise les **codes TVA** de la société (Story tva1-1a, #394) : genre,
+/// chiffre du formulaire, catégorie de taux, les trois méthodes de validité sous
+/// leur nom de colonne, part déductible à deux décimales.
+pub fn serialize_vat_codes_csv<W: Write>(
+    rows: &[kesh_db::entities::VatCode],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "code",
+        "label",
+        "kind",
+        "form_box",
+        "rate_category",
+        "valid_effective",
+        "valid_net_tax_rate",
+        "valid_flat_rate",
+        "deductible_pct",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_codes", e))?;
+    for c in rows {
+        csv.write_record([
+            c.id.to_string(),
+            c.company_id.to_string(),
+            txt(c.code.clone()),
+            txt(c.label.clone()),
+            txt(c.kind.clone()),
+            c.form_box.map(|b| b.to_string()).unwrap_or_default(),
+            fmt_opt_str(&c.rate_category),
+            fmt_bool(c.valid_effective),
+            fmt_bool(c.valid_net_tax_rate),
+            fmt_bool(c.valid_flat_rate),
+            fmt_decimal_scale(c.deductible_pct, DEC_5_2),
+            fmt_bool(c.active),
+            c.version.to_string(),
+            fmt_dt(c.created_at),
+            fmt_dt(c.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_codes", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_codes", e))
+}
+
+/// Sérialise les **équivalences** des codes TVA (Story tva1-1a) : pour une
+/// méthode où le code n'est pas valide, le code à employer à sa place.
+pub fn serialize_vat_code_equivalences_csv<W: Write>(
+    rows: &[kesh_db::entities::VatCodeEquivalence],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "code_id", "method", "equivalent_code_id"])
+        .map_err(|e| map_csv_err("vat_code_equivalences", e))?;
+    for e in rows {
+        csv.write_record([
+            e.id.to_string(),
+            e.code_id.to_string(),
+            txt(e.method.clone()),
+            e.equivalent_code_id.to_string(),
+        ])
+        .map_err(|e| map_csv_err("vat_code_equivalences", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_code_equivalences", e))
+}
+
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
 pub fn serialize_dunning_levels_csv<W: Write>(
     rows: &[DunningLevel],
@@ -2912,6 +2987,12 @@ mod tests {
             (
                 "exchange_rates",
                 entete(|w| serialize_exchange_rates_csv(&[], w)),
+            ),
+            // Story tva1-1a (#394).
+            ("vat_codes", entete(|w| serialize_vat_codes_csv(&[], w))),
+            (
+                "vat_code_equivalences",
+                entete(|w| serialize_vat_code_equivalences_csv(&[], w)),
             ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table

@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 99 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 100 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1443,6 +1443,55 @@ CREATE TABLE `users` (
   CONSTRAINT `chk_users_role` CHECK (cast(`role` as char charset binary) in (cast('Admin' as char charset binary),cast('Comptable' as char charset binary),cast('Consultation' as char charset binary))),
   CONSTRAINT `chk_users_username_nonempty` CHECK (char_length(trim(`username`)) > 0),
   CONSTRAINT `chk_users_password_hash_len` CHECK (octet_length(`password_hash`) >= 20)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_code_equivalences`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_code_equivalences` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `code_id` bigint(20) NOT NULL,
+  `method` varchar(16) NOT NULL COMMENT 'effective, net_tax_rate, flat_rate',
+  `equivalent_code_id` bigint(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_code_equivalences_code_method` (`code_id`,`method`),
+  KEY `fk_vat_code_equivalences_equivalent` (`equivalent_code_id`),
+  CONSTRAINT `fk_vat_code_equivalences_code` FOREIGN KEY (`code_id`) REFERENCES `vat_codes` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_vat_code_equivalences_equivalent` FOREIGN KEY (`equivalent_code_id`) REFERENCES `vat_codes` (`id`),
+  CONSTRAINT `chk_vat_code_equivalences_method` CHECK (cast(`method` as char charset binary) in (cast('effective' as char charset binary),cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_code_equivalences_not_self` CHECK (`code_id` <> `equivalent_code_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_codes`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_codes` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `code` varchar(16) NOT NULL COMMENT 'Code court, unique par société (collation insensible à la casse)',
+  `label` varchar(128) NOT NULL COMMENT 'Libellé ou clé i18n (vat-code-std-…) pour le jeu suisse',
+  `kind` varchar(16) NOT NULL COMMENT 'sale, purchase, acquisition, outside, correction',
+  `form_box` smallint(6) DEFAULT NULL COMMENT 'Chiffre du formulaire AFC ; NULL = vente imposable (chiffre déduit du taux)',
+  `rate_category` varchar(32) DEFAULT NULL COMMENT 'Catégorie datée de vat_rates ; NULL = régime sans taux',
+  `valid_effective` tinyint(1) NOT NULL DEFAULT 0,
+  `valid_net_tax_rate` tinyint(1) NOT NULL DEFAULT 0,
+  `valid_flat_rate` tinyint(1) NOT NULL DEFAULT 0,
+  `deductible_pct` decimal(5,2) NOT NULL DEFAULT 100.00 COMMENT 'Part déductible (impôt préalable, acquisitions)',
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_codes_company_code` (`company_id`,`code`),
+  KEY `idx_vat_codes_company_active` (`company_id`,`active`),
+  CONSTRAINT `fk_vat_codes_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_codes_code_not_empty` CHECK (char_length(trim(`code`)) > 0),
+  CONSTRAINT `chk_vat_codes_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
+  CONSTRAINT `chk_vat_codes_kind` CHECK (cast(`kind` as char charset binary) in (cast('sale' as char charset binary),cast('purchase' as char charset binary),cast('acquisition' as char charset binary),cast('outside' as char charset binary),cast('correction' as char charset binary))),
+  CONSTRAINT `chk_vat_codes_form_box` CHECK (`form_box` is null or `form_box` between 100 and 999),
+  CONSTRAINT `chk_vat_codes_rate_category` CHECK (`rate_category` is null or char_length(trim(`rate_category`)) > 0),
+  CONSTRAINT `chk_vat_codes_methods` CHECK (`valid_effective` <> 0 or `valid_net_tax_rate` <> 0 or `valid_flat_rate` <> 0),
+  CONSTRAINT `chk_vat_codes_deductible_pct` CHECK (`deductible_pct` >= 0 and `deductible_pct` <= 100)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_rates`;

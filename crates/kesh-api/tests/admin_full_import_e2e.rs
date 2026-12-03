@@ -6337,6 +6337,110 @@ async fn full_import_round_trip_keeps_the_company_exchange_rates(pool: MySqlPool
     }
 }
 
+/// Les codes TVA et leurs équivalences de la base, toutes colonnes, en texte.
+async fn codes_tva(pool: &MySqlPool) -> Vec<String> {
+    let mut v: Vec<String> = sqlx::query_scalar(
+        "SELECT CONCAT_WS('|', id, company_id, code, label, kind, IFNULL(form_box, '-'), \
+             IFNULL(rate_category, '-'), valid_effective, valid_net_tax_rate, valid_flat_rate, \
+             deductible_pct, active, version, created_at, updated_at) \
+         FROM vat_codes ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let eq: Vec<String> = sqlx::query_scalar(
+        "SELECT CONCAT_WS('|', 'eq', id, code_id, method, equivalent_code_id) \
+         FROM vat_code_equivalences ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    v.extend(eq);
+    v
+}
+
+/// Story tva1-1a (AC-13) — **aller-retour** des codes TVA : le jeu suisse, un
+/// code modifié (part déductible, désactivé) et une équivalence reviennent
+/// identiques, toutes colonnes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Aller-retour tva1-1a").await;
+    let c = biz.ctx.company_id;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, c)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE vat_codes SET deductible_pct = 75.50, active = FALSE, version = 2 \
+         WHERE company_id = ? AND code = '405N'",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+         SELECT s.id, 'net_tax_rate', t.id FROM vat_codes s, vat_codes t \
+         WHERE s.company_id = ? AND t.company_id = s.company_id \
+           AND s.code = 'VN' AND t.code = '220'",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let avant = codes_tva(&pool).await;
+    assert_eq!(
+        avant.len(),
+        22,
+        "montage : vingt et un codes et une équivalence"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM vat_code_equivalences")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM vat_codes")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(codes_tva(&pool).await, avant, "codes TVA identiques");
+}
+
+/// Story tva1-1a (AC-13, C-1-7) — une sauvegarde **antérieure**, sans les deux
+/// tables des codes TVA (simulée : retirées du manifeste et des données), se
+/// réimporte : 200, tables vides, même si la base portait des codes avant
+/// l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_codes_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans codes tva1-1a").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_codes", "vat_code_equivalences"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, biz.ctx.company_id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(
+        codes_tva(&pool).await.is_empty(),
+        "aucun code après l'import"
+    );
+}
+
 /// Revue P2 (E2) — un `.keshbackup` retouché à la main, `account_kind = "BANK"`
 /// (empreinte recalculée) : l'`INSERT` du restore heurte
 /// `chk_bank_accounts_account_kind`, la transaction est annulée — refus

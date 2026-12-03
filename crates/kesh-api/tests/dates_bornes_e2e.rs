@@ -798,6 +798,8 @@ champ_requete!(
     CRequete,
     true
 );
+// Story tva1-1a (AC-12) — les taux de TVA valides à une date.
+champ_requete!(q_taux_tva_date, "/api/v1/vat-rates", "date", CRequete, true);
 // Chaînes analysées par `analyser_date` : 400 JSON de validation.
 champ_requete!(
     q_ecritures_date_from,
