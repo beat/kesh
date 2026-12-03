@@ -125,7 +125,7 @@
 			<Dialog.Description>
 				{i18nMsg(
 					'accounts-unfreeze-description',
-					"Lever un gel rouvre à la modification les lignes du compte. Le motif est inscrit au journal d'audit.",
+					"Lever un gel rend de nouveau modifiables les lignes du compte. Le motif est inscrit au journal d'audit.",
 				)}
 			</Dialog.Description>
 		</Dialog.Header>
