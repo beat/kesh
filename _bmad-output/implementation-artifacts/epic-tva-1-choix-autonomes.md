@@ -23,7 +23,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   datés, avec motif au doc-comment : `list_all_by_company` (historique, export, sauvegarde), `find_by_id_for_company`,
   `has_overlap_in_category` (CRUD). Alternative : un appel de `find_for_category_at_date` par catégorie, puis
   comparaison (N requêtes, même résultat). Réversible.
-- **C-2-2** — Un avoir se juge à la **date de la facture créditée** (art. 41 LTVA, taux de la prestation d'origine),
+- **C-2-2** — Un avoir se juge à la **date de la facture créditée** (conception § 1.6 : avoir codé avec le code de la vente, donc au taux de la vente ; l'art. 41 LTVA ne fixe que la période),
   non à la sienne : un avoir de 2024 sur une facture de 2023 à 7,7 % est accepté. Alternative : date de l'avoir (lettre
   de la conception, refuserait une correction légitime). Question Q-2-1.
 - **C-2-3** — Un article se juge par le prédicat « non échu au jour de Zurich » (actif, `valid_to` absente ou
@@ -43,12 +43,16 @@ produit sont écrites à part, et le développement suit la proposition de la co
   ensuite). Réversible.
 - **C-2-8** — Aucune garde serveur côté fournisseur (factures fournisseur, pièces importées, assistant d'achat) :
   TVA-5.5 (#396 a) ; leurs listes passent à la date (C-1-17). Un test de non-régression le constate.
+- **C-2-9** — Facture fournisseur : le formulaire possède la date, la page la liste ; **la page charge la liste de la
+  date initiale (prop) et le formulaire la recharge par le store au changement de date** (état local). Alternative :
+  remonter la date à la page par un rappel (couplage, double état). Réversible. (Validation P1.)
 
 ## Questions produit
 
-- **Q-2-1** (tva1-2) — Avoir : jugé à la date de la facture créditée (art. 41 LTVA) et non « à la date du document »
+- **Q-2-1** (tva1-2) — Avoir : jugé à la date de la facture créditée (taux de la vente, conception § 1.6) et non « à la date du document »
   de la conception ; refus de l'avoir d'une facture dont un taux n'est pas valide à sa propre date. *Proposition
-  suivie* : date de la facture, refus. Alternative : accepter (l'avoir annule ce qui a été comptabilisé), avec
-  avertissement à l'audit.
+  suivie* : date de la facture, refus. Alternative, **recommandée par la validation P1** : accepter sans contrôle (l'avoir annule
+  ce qui a été comptabilisé ; le remède du refus — saisir le taux daté — se heurte au non-chevauchement par catégorie), avec
+  trace à l'audit.
 - **Q-2-2** (tva1-2) — Brouillons existants à un taux hors date refusés à la validation, sans migration ni
   avertissement préalable. *Proposition suivie* : oui, dit aux notes de version.
