@@ -18,7 +18,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `companies.ide_number`), validé par `CheNumber` (modulo 11) ; le suffixe `TVA` / `MWST` / `IVA` / `VAT` est
   d'affichage, dans la langue de l'interface. Non dérivé de `companies.ide_number` (une inscription passée peut porter
   un autre numéro ; l'IDE est facultatif) ; l'écran le pré-remplit avec l'IDE. Alternative : stocker la chaîne
-  affichée `CHE-…-TVA` (écartée : comparaison et contrôle plus fragiles).
+  affichée `CHE-…-TVA` (écartée : comparaison et contrôle plus fragiles). *(Précisé en validation P4 : le `CHECK`
+  porte `BINARY`, comme `exchange_rates.currency`, la collation de la table rendant sinon le `REGEXP` insensible à la
+  casse.)*
 - **C-3-3** — Seules les **listes d'énumération** (`method`, `periodicity`, `consideration`, toutes leurs valeurs)
   sont en `CHECK` ; les règles croisées (périodicité selon la méthode, autorisation réservée au reçu, taux forfaitaire
   réservé aux associations, non-chevauchement des inscriptions) vivent dans `kesh-core` et l'API. Motif : un point de
@@ -30,6 +32,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   tva1-3** (lignes codées en tva1-4, formulaire en TVA-3) : les avertissements de seuil sont tous `to_verify` jusqu'à
   ce qu'une story les calcule. Les durées minimales se calculent sur les années réglées (« période complète » = année
   réglée entièrement couverte par une inscription) ; un décompte qui bute sur une année inconnue rend `to_verify`.
+  *(Précisé en validation P3 : couverte par la **réunion** des inscriptions, AC-5 ; voir C-3-21.)*
 - **C-3-5** — Refus « année déposée » : décidé par la fonction pure (testée avec `annee_deposee = true`), alimenté
   par le seul site `vat_settings::year_has_filed_period`, qui rend `false` jusqu'à TVA-4.1 ; une garde rougit dès
   qu'une table `vat_returns` existe alors que le marqueur `ACCROCHE-TVA-4` est encore dans la source.
@@ -80,6 +83,20 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (la première, ou une reprise après cessation, nouvel assujettissement), non de la seule première ; nature
   `to_verify`, sans motif. Alternative : la première seule (écartée : une reprise est un nouvel assujettissement au
   sens de l'art. 78 OTVA, point à confirmer). Réversible.
+- **C-3-20** (validation P4) — La migration crée ses deux tables par `CREATE TABLE` **sans** `IF NOT EXISTS`, verdict
+  P5 `tracked-by-sqlx`. Motif : c'est la forme de toutes les migrations du dépôt et de tva1-1a, et la garde
+  `absences_admises_epic_37_sont_gardees` (`backup.rs:1168`) cherche `CREATE TABLE <TABLE>` dans le SQL normalisé —
+  la forme conditionnelle la ferait rougir. Alternative : garder `IF NOT EXISTS` et apprendre la forme à la garde
+  (écartée : un fichier de plus touché, pour une idempotence que sqlx assure déjà). Réversible avant la première
+  application dans une base persistante (P8).
+- **C-3-21** (validation P4) — Conséquences de la couverture par la réunion des inscriptions : `YEAR_NOT_REGISTERED`
+  et `YEAR_PARTIALLY_REGISTERED` se jugent sur la réunion ; une inscription **jointive** à la précédente (lendemain
+  de son `registered_to`) n'est pas un nouvel assujettissement pour `NEW_REGISTRANT_NET_TAX_RATE` ; dans
+  `YEARLY_RETURN_TOO_EARLY`, « connue » veut dire réglée, quelle que soit la couverture ; le refus `VAT_YEAR_FILED`
+  d'une mutation d'inscription n'interroge que les années réglées (la différence des plages est infinie quand une
+  borne vaut `NULL`, et une année déposée est toujours réglée). Alternative : la lecture par inscription (écartée :
+  elle contredirait l'AC-5 et avertirait à tort d'un simple changement de numéro). Réversible (règles de
+  `kesh-core`).
 
 ## Questions produit
 

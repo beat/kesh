@@ -61,8 +61,10 @@ document (TVA-5, TVA-8.3).
 
 **AC-1 — Migration DDL seule.** Un fichier `crates/kesh-db/migrations/20261203000003_vat_settings.sql` (horodatage
 **postérieur** à celui de tva1-1a, `20261203000001_vat_codes.sql` ; `…000002` est laissé libre pour une éventuelle
-seconde migration de tva1-1 ; tva1-4 prendra un horodatage supérieur à `…000003` — choix C-3-1) crée deux tables en
-`CREATE TABLE IF NOT EXISTS`. Il ne contient **aucun** `INSERT`, `UPDATE`, `REPLACE` ni `DELETE`, ne relève pas
+seconde migration de tva1-1 ; tva1-4 prendra un horodatage supérieur à `…000003` — choix C-3-1) crée deux tables par
+`CREATE TABLE <nom> (` **sans** `IF NOT EXISTS` — la forme de toutes les migrations du dépôt et de tva1-1a, et la seule
+que reconnaît la garde `absences_admises_epic_37_sont_gardees` (`crates/kesh-db/src/backup.rs:1168`, qui cherche
+`CREATE TABLE <TABLE>` dans le SQL normalisé : un `IF NOT EXISTS` intercalé la ferait rougir ; C-3-20). Il ne contient **aucun** `INSERT`, `UPDATE`, `REPLACE` ni `DELETE`, ne relève pas
 `kesh_version_min_required` et n'impose aucun bump Cargo (P1, P2, P2-bis). Son en-tête porte le SQL qui la défait
 (`DROP TABLE vat_years; DROP TABLE vat_registrations;` puis la ligne de `_sqlx_migrations`), comme les migrations des
 Epics 38 et 40 et celle de tva1-1a.
@@ -75,7 +77,7 @@ Epics 38 et 40 et celle de tva1-1a.
 | `company_id` | `BIGINT NOT NULL` | FK `companies(id)` `ON DELETE RESTRICT` |
 | `registered_from` | `DATE NOT NULL` | premier jour assujetti |
 | `registered_to` | `DATE NULL` | **dernier jour assujetti, inclus** (radiation) ; `NULL` = en cours ; `CHECK (registered_to IS NULL OR registered_to >= registered_from)` |
-| `vat_number` | `VARCHAR(12) NOT NULL` | forme normalisée `CHE` + 9 chiffres, `CHECK (vat_number REGEXP '^CHE[0-9]{9}$')` (patron de `companies.ide_number`, `20260404000001_initial_schema.sql:8,21`) ; le suffixe `TVA` / `MWST` / `IVA` / `VAT` est d'affichage (C-3-2) |
+| `vat_number` | `VARCHAR(12) NOT NULL` | forme normalisée `CHE` + 9 chiffres, `CHECK (BINARY vat_number REGEXP '^CHE[0-9]{9}$')` (forme de `companies.ide_number`, `20260404000001_initial_schema.sql:8,21`, durcie par `BINARY` comme `exchange_rates.currency`, `20261114000002_exchange_rates.sql:87` : la collation `utf8mb4_unicode_ci` rend sinon le `REGEXP` insensible à la casse et admettrait `che109322551`) ; le suffixe `TVA` / `MWST` / `IVA` / `VAT` est d'affichage (C-3-2) |
 | `version` | `INT NOT NULL DEFAULT 0` | verrou optimiste |
 | `created_at`, `updated_at` | `DATETIME(3)` | patron `vat_rates` |
 
@@ -107,8 +109,8 @@ dont l'assouplissement serait une migration breaking (C-3-3). **Aucune clé étr
 de TVA est civile.
 
 Un test SQL direct (`#[sqlx::test]` sur le squash) établit, pour chaque contrainte des AC-2 et AC-3, qu'une ligne
-qui la viole est refusée : `registered_to` avant `registered_from`, numéro `CHE12345678` (8 chiffres) et
-`CHE-123.456.789` (non normalisé), année 999 et 10000, méthode, périodicité et mode inconnus (`'Effective'` compris :
+qui la viole est refusée : `registered_to` avant `registered_from`, numéro `CHE12345678` (8 chiffres),
+`CHE-123.456.789` (non normalisé) et `che109322551` (minuscules : `BINARY`), année 999 et 10000, méthode, périodicité et mode inconnus (`'Effective'` compris :
 `BINARY`), `afc_reference` blanche, doublon `(company_id, year)` refusé et admis dans une autre société.
 
 ### Domaine (`kesh-core`)
@@ -195,24 +197,27 @@ Avertissements, **tous** couverts par un test unitaire (cas émis et cas non ém
 | `EFFECTIVE_TOO_EARLY` | année `N` en effective, `N-1` en TDFN, moins de `PERIODES_MIN_TDFN_AVANT_EFFECTIVE` période complète en TDFN | `exception` / `to_verify` (même règle d'arrêt) | art. 37 al. 4 LTVA ; art. 81 al. 1 OTVA |
 | `FLAT_RATE_TOO_SHORT` | `N-1` en taux forfaitaire, `N` dans une autre méthode, moins de `PERIODES_MIN_TAUX_FORFAITAIRE` période complète en taux forfaitaire | `exception` / `to_verify` | art. 98 al. 2 et 4 OTVA |
 | `FLAT_RATE_PERIODICITY_UNCONFIRMED` | méthode taux forfaitaire, périodicité autre qu'annuelle | `to_verify` (périodicité non confirmée, Q-3-1) | — (l'annuel est confirmé, art. 35a LTVA) |
-| `NEW_REGISTRANT_NET_TAX_RATE` | année `N` en TDFN et `N` est l'année du `registered_from` d'**une** inscription de la société — la première, ou une reprise après cessation, nouvel assujettissement (C-3-19) | `to_verify` (choix dans les 60 jours de la notification du numéro, que Kesh ne connaît pas) | art. 78 al. 1 et 3 OTVA |
+| `NEW_REGISTRANT_NET_TAX_RATE` | année `N` en TDFN et `N` est l'année du `registered_from` d'**une** inscription de la société — la première, ou une reprise après cessation, nouvel assujettissement (C-3-19) ; une inscription **jointive** à la précédente (son `registered_from` est le lendemain du `registered_to` de l'autre : changement de numéro, sans cessation, AC-5) n'est pas un nouvel assujettissement (C-3-21) | `to_verify` (choix dans les 60 jours de la notification du numéro, que Kesh ne connaît pas) | art. 78 al. 1 et 3 OTVA |
 | `ANNOUNCEMENT_DEADLINE_PASSED` | la méthode ou le passage au / depuis l'annuel change par rapport à `N-1` (réglée), et le jour de l'enregistrement est postérieur au 1er janvier `N` + `DELAI_ANNONCE_JOURS` | `to_verify` (Kesh ignore la date réelle de l'annonce à l'AFC : le jour de saisie n'est pas celui de l'annonce ; C-3-4 reste la règle des natures) | art. 79 al. 1, 81 al. 1, 98 OTVA ; art. 76a-76c OTVA |
 | `YEARLY_TOO_SHORT` | `N-1` en annuel, `N` non annuel, moins de `PERIODES_MIN_ANNUEL` période complète en annuel | `exception` / `to_verify` | art. 35a LTVA |
-| `YEARLY_RETURN_TOO_EARLY` | `N` en annuel, `N-1` **non connue en annuel** (sinon `N` prolonge l'annuel et n'est pas un retour), et l'une des années `N-PERIODES_AVANT_RETOUR_ANNUEL` à `N-1` est connue en annuel suivie d'une année non annuelle ou inconnue | `exception` si l'année qui suit l'annuel est connue non annuelle ; `to_verify` si elle est inconnue | art. 35a LTVA |
+| `YEARLY_RETURN_TOO_EARLY` | `N` en annuel, `N-1` **non connue en annuel** (sinon `N` prolonge l'annuel et n'est pas un retour), et l'une des années `N-PERIODES_AVANT_RETOUR_ANNUEL` à `N-1` est connue en annuel suivie d'une année non annuelle ou inconnue | `exception` si l'année qui suit l'annuel est connue non annuelle ; `to_verify` si elle est inconnue. Ici, « connue » veut dire **réglée** (ligne `vat_years`), quelle que soit sa couverture : la périodicité est un réglage, la couverture n'y change rien (à la différence du décompte de périodes complètes de l'AC-5 ; C-3-21) | art. 35a LTVA |
 | `YEARLY_CONDITIONS` | périodicité annuelle | `to_verify` (chiffre d'affaires sous `SEUIL_DECOMPTE_ANNUEL`, trois périodes déposées et payées à temps : TVA-4) | art. 35a LTVA ; art. 76a-76c OTVA |
 | `MONTHLY_CONDITIONS` | périodicité mensuelle | `to_verify` (excédent régulier d'impôt préalable) | art. 35 al. 1bis LTVA |
 | `CONSIDERATION_TOO_SHORT` | le mode change par rapport à `N-1` après moins de `PERIODES_MIN_MODE` période complète dans l'ancien mode | `exception` / `to_verify` | art. 39 al. 3 LTVA |
 | `RECEIVED_NOT_AUTHORIZED` | mode `received` sans `received_authorized_on` | `exception` | art. 39 al. 2 LTVA |
 | `MID_YEAR_CHANGE` | **modification** d'une année `N` existante dont la méthode, la périodicité ou le mode change, ou **suppression** d'une année `N`, alors que le jour de l'enregistrement est au 1er janvier `N` ou après | `exception` (un changement ne prend effet qu'au 1er janvier ; seule une décision de l'AFC le justifie en cours d'année) | art. 37 al. 4 LTVA ; art. 80, 81 al. 2 OTVA ; TVA-0002 |
 | `TRANSITION_ENTRIES_NOT_PROPOSED` | la méthode ou le mode change par rapport à `N-1` | `information` (les écritures de transition du § 2.3 de la conception ne sont pas encore proposées par Kesh) | art. 79 al. 3-4, 81 al. 4-5, 106-107 OTVA |
-| `YEAR_NOT_REGISTERED` | aucune inscription ne couvre un seul jour de `N` | `information` (l'année reste non assujettie, AC-9) | conception § 2.1 |
-| `YEAR_PARTIALLY_REGISTERED` | une inscription couvre une partie seulement de `N` | `information` (les jours hors inscription sont non assujettis) | art. 14 LTVA |
+| `YEAR_NOT_REGISTERED` | la **réunion** des inscriptions ne couvre aucun jour de `N` (couverture `none`, AC-5) | `information` (l'année reste non assujettie, AC-9) | conception § 2.1 |
+| `YEAR_PARTIALLY_REGISTERED` | la **réunion** des inscriptions couvre une partie seulement de `N` (couverture `partial`, AC-5 : deux inscriptions jointives qui la couvrent ensemble ne l'émettent pas) | `information` (les jours hors inscription sont non assujettis) | art. 14 LTVA |
 
 Tests de `YEARLY_RETURN_TOO_EARLY` (années entièrement couvertes) : `N-2` annuel, `N-1` trimestriel, `N` annuel →
 émis, `exception` ; `N-2` annuel, `N-1` non réglée, `N` annuel → émis, `to_verify` ; `N-3` annuel, `N-2` trimestriel,
 `N-1` annuel, `N` annuel → **non émis** pour `N` (`N-1` annuel : `N` prolonge l'annuel ; `N-1` est, lui, averti
 `exception`, retour après une seule période) ; `N-4` annuel, `N-3`, `N-2`, `N-1` trimestriels, `N` annuel → non émis
-(trois périodes écoulées) ; aucun annuel connu avant `N` → non émis.
+(trois périodes écoulées) ; aucun annuel connu avant `N` → non émis ; `N-2` annuel mais partiellement couvert,
+`N-1` trimestriel, `N` annuel → émis, `exception` (« connue » = réglée). Tests de la réunion (C-3-21) : deux
+inscriptions jointives qui couvrent `N` à elles deux n'émettent ni `YEAR_PARTIALLY_REGISTERED` ni, pour `N` en TDFN,
+`NEW_REGISTRANT_NET_TAX_RATE` au titre de la seconde ; une reprise après un jour de trou l'émet.
 
 Pour une **inscription** (AC-10), une fonction pure `controler_inscription` rend :
 `REGISTRATION_YEARS_NOT_SET` (`information` : années couvertes sans réglage, donc non assujetties pour Kesh),
@@ -222,7 +227,10 @@ art. 10 al. 2 let. a, 11, 14 LTVA), et refuse le chevauchement (`VAT_REGISTRATIO
 `crates/kesh-core/src/types/che_number.rs:39`), et toute création, modification ou suppression qui **change la couverture**
 (ajout ou retrait d'un jour) d'une année déposée (`VAT_YEAR_FILED`, AC-8) : les années concernées sont celles qui
 contiennent un jour de la différence symétrique entre l'ancienne et la nouvelle plage, chacune soumise à
-`year_has_filed_period`. Tests unitaires de chaque cas.
+`year_has_filed_period` — **parmi les seules années réglées** : la différence est infinie dès qu'une borne vaut
+`NULL` (inscription en cours), et une année déposée est toujours réglée (sa suppression est refusée, AC-6), si bien
+que la borne ne laisse rien échapper (C-3-21). Tests unitaires de chaque cas, dont une inscription en cours
+raccourcie (différence non bornée, seules les années réglées interrogées).
 
 **Année précédente inconnue.** Les avertissements **de changement** (`NET_TAX_RATE_TOO_EARLY`, `EFFECTIVE_TOO_EARLY`,
 `FLAT_RATE_TOO_SHORT`, `YEARLY_TOO_SHORT`, `CONSIDERATION_TOO_SHORT`, `ANNOUNCEMENT_DEADLINE_PASSED`,
@@ -329,9 +337,29 @@ invalide, énumération inconnue, `afcReference` blanche ou de plus de 64 caract
 une inscription d'une autre société ou absente, et pour le `DELETE` d'une année non réglée. Messages en français littéral, comme `routes/vat.rs` (pas d'i18n
 côté serveur) ; l'écran traduit par le code.
 
+**Extraction — ce qui rend ces `400` atteignables.** Le patron `routes/vat.rs` lit ses corps par `Json<…>` nu
+(`:296`, `:379`, `:466`) : un corps illisible y rend le `422` natif d'Axum, et une énumération inconnue désérialisée
+en `enum` aussi. Les cinq corps de cette story se lisent donc par un extracteur déclaré avec
+`crate::extractors::impl_validation_extractor!` (`crates/kesh-api/src/extractors.rs:18`, patron
+`routes/exchange_rates.rs:96`, `routes/fiscal_years.rs:380`) : tout rejet du corps rend `400 VALIDATION_ERROR`. Pour
+que le refus **nomme le champ**, `method`, `periodicity` et `consideration` se reçoivent en `String` et se lisent par
+`FromStr` (AC-4) dans le handler, et les dates par `borner` / `borner_opt` (`dates_recues.rs:55,66`) avec le nom
+camelCase du champ. Le `date` de `GET /status` se reçoit en `Option<String>` et s'analyse à la main (patron `asOf`,
+`routes/letterings.rs:312`) : un `Query<…>` daté rendrait un `400` en texte brut, non le JSON `VALIDATION_ERROR`
+promis. Tests : une méthode `'Effective'`, une date `2026-13-01` et un corps non JSON, chacun `400 VALIDATION_ERROR`.
+
+**Garde des dates reçues.** `crates/kesh-api/tests/dates_recues_garde.rs` tient l'inventaire clos des champs datés
+des items `Deserialize` de `src/routes` : un champ `NaiveDate` sans `deserialize_with = dates_recues::…` doit figurer
+à sa liste `EXCEPTIONS` (`:60`) avec son motif. `registeredFrom`, `registeredTo` et `receivedAuthorizedOn`
+(`NaiveDate` du corps) y entrent en **classe B** (`borner(…, "<champ>")` dans le même fichier, motif cherché par la
+garde, `:454-461`) ; une date mal formée y rend le `400 VALIDATION_ERROR` de l'extracteur. Un test par champ
+(quatre valeurs hors plage et un témoin valide) s'ajoute à `crates/kesh-api/tests/dates_bornes_e2e.rs`, comme pour
+toute route datée depuis la Story 33-4.
+
 **AC-13 — Tests d'intégration** `crates/kesh-api/tests/vat_settings_e2e.rs` : CRUD des inscriptions et des années ;
 chaque refus de l'AC-12 ; RBAC (Comptable et Consultation lisent, ne modifient pas ; clé d'API lit, mutation →
-`403 API_KEY_ADMIN_FORBIDDEN`) ; `dryRun` n'écrit rien et ne trace rien (comptage de `audit_log` avant et après) ;
+`403 API_KEY_ADMIN_FORBIDDEN` pour une clé `read-write` créée par un Administrateur, `403 API_KEY_READ_ONLY` pour une
+clé `read`, arrêtée avant, `docs/api-external.md` § 4) ; `dryRun` n'écrit rien et ne trace rien (comptage de `audit_log` avant et après) ;
 motif exigé pour une `exception`, non exigé pour un `to_verify` ; entrée d'audit complète (avant, après,
 avertissements, motif) ; horloge de l'état de test fixée par `crates/kesh-api/tests/common/horloge.rs::avec_horloge` (patron des stories 35-5 ; **jamais** `KESH_TEST_INSTANT`, variable de processus que tous les tests du binaire partageraient sous `cargo test`) pour
 `ANNOUNCEMENT_DEADLINE_PASSED` (`to_verify`, sans motif exigé) et `MID_YEAR_CHANGE` (`exception`, motif exigé) ; `flat_rate` d'une société `Association` admis, d'une `Pme`
@@ -364,7 +392,9 @@ refusé ; `GET /status` aux bornes d'une inscription ; isolation entre deux soci
   exigent des données par table reçoivent les fixtures des deux tables ; `admin_full_export_e2e.rs:282` porte un
   **total codé en dur** (`45` fichiers `data/*.ndjson`), à **recompter** depuis la source avec les tables de tva1-1a
   (l'export complet suit `TABLES_TO_TRUNCATE`).
-- P5 : ligne au tableau de `docs/migrations-idempotence-audit.md` (verdict `yes` : `CREATE TABLE IF NOT EXISTS`) et
+- P5 : ligne au tableau de `docs/migrations-idempotence-audit.md` (verdict `tracked-by-sqlx` : deux `CREATE TABLE`
+  sans `IF NOT EXISTS`, une re-exécution hors sqlx échouerait en erreur 1050 ; patron de la ligne `exchange_rates` et
+  de tva1-1a ; C-3-20) et
   compteurs **recomptés depuis le tableau** (en-tête `## Table d'audit (N migrations)` et ligne `Total`, partition) —
   N vaut 101 si tva1-1a est fusionnée, sinon on recompte à la fusion.
 - P6 : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` exécuté, **chaque** site inspecté et déclaré au
@@ -453,14 +483,18 @@ l'assujettissement se déclare, C-3-8) ; les tests d'onboarding et de comptage d
   depuis le jour de Zurich, jamais écrite en dur : le serveur E2E tourne sur l'horloge réelle, et une année figée
   rendrait le statut du jour « non assujettie » dès l'année suivante) : déclarer une inscription couvrant l'année
   courante ; régler cette année en effective, trimestriel, convenu (statut du jour « assujettie ») ; en changer la
-  méthode → avertissement `MID_YEAR_CHANGE`, motif exigé, enregistré ; la liste des périodicités suit la méthode ;
+  méthode pour la TDFN, en semestriel (le trimestriel n'y est pas admis) → avertissement `MID_YEAR_CHANGE`, motif
+  exigé, enregistré ; la liste des périodicités suit la méthode ;
   le taux forfaitaire n'est pas offert, avec sa phrase d'explication (société du seed CI, non association) — le refus
   `400 VAT_FLAT_RATE_NOT_ALLOWED` lui-même se vérifie par l'API (`authedApiContext`), l'écran ne permettant pas de le
   provoquer ; une inscription qui chevauche la première → refus `409 VAT_REGISTRATION_OVERLAP` affiché ; supprimer
-  l'année ; un Comptable (utilisateur créé par `createUser`, `helpers/api-fixtures.ts:37`) est redirigé. La
+  l'année (en cours d'année : `MID_YEAR_CHANGE`, motif exigé) ; un Comptable (utilisateur créé par `createUser`, `helpers/api-fixtures.ts:37`) est redirigé. La
   base E2E persiste d'un passage à l'autre : la spec **supprime ses inscriptions et ses années** en tête et en fin de
   test (`afterEach` par l'API, même en cas d'échec), une inscription laissée par un passage interrompu rendant le
-  suivant `409 VAT_REGISTRATION_OVERLAP`.
+  suivant `409 VAT_REGISTRATION_OVERLAP` ; le nettoyage supprime **les années d'abord, avec un `reason`** (la
+  suppression d'une année en cours émet `MID_YEAR_CHANGE`, `exception` : sans motif, `400
+  VAT_SETTINGS_REASON_REQUIRED` et rien n'est supprimé), puis les inscriptions, et échoue bruyamment s'il ne vide
+  pas tout.
 - Vitest : client API, validation du dialogue (périodicités par méthode, champs du reçu), regroupement des
   avertissements, page.
 - **Captures d'écran** (thème clair), sur une base de démonstration, jointes au Dev Agent Record et au prompt de la
@@ -484,7 +518,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - [ ] **T3 — Dépôt** (AC-8, AC-9) : tests du dépôt (CRUD scopé, verrou optimiste, `status_at`, chargeur) et de la
   garde `ACCROCHE-TVA-4` ; puis `entities/vat_settings.rs`, `repositories/vat_settings.rs`.
 - [ ] **T4 — API** (AC-10 à AC-13) : `crates/kesh-api/tests/vat_settings_e2e.rs`, puis `routes/vat_settings.rs`,
-  erreurs neuves (`errors.rs`), montage dans `lib.rs`, `audit_labels`, registre d'audit, `admin_pat_denied_e2e`.
+  erreurs neuves (`errors.rs`), montage dans `lib.rs`, `audit_labels`, registre d'audit, `admin_pat_denied_e2e`,
+  extracteurs `impl_validation_extractor!`, `EXCEPTIONS` de `dates_recues_garde.rs` et tests de
+  `dates_bornes_e2e.rs` (AC-12).
 - [ ] **T5 — Sauvegarde et export** (AC-14) : tests d'aller-retour et d'import ancien, puis inventaire, absences
   admises, export CSV.
 - [ ] **T6 — Écran** (AC-15, AC-16) : Vitest, puis feature et route, carte de *Paramètres*, clés i18n ×4,
@@ -494,7 +530,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - [ ] **T9 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend, E2E
   partiel des specs touchées et neuves ; ne déclarer que ce qui a tourné, avec ses chiffres.
 - [ ] **T10 — Traçage** : ouvrir (ou faire ouvrir par l'orchestrateur, aucun accès GitHub pour l'agent) l'issue des
-  collectivités publiques et fondations (AC-6, limite) ; la citer au Change Log.
+  collectivités publiques et fondations (AC-6, limite, Q-3-4) et celle du changement d'`org_type` d'une société
+  qui a une année en taux forfaitaire (Q-3-3, refus proposé) ; les citer au Change Log.
 
 ## Dev Notes
 
@@ -537,7 +574,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 ### Décisions propres à la story
 
 Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-3-1 à
-C-3-19 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
+C-3-21 (C-3-10 à C-3-12 : validation P1 ; C-3-13 à C-3-16 : validation P2 ; C-3-17 à C-3-19 : validation P3 ;
+C-3-20 et C-3-21 : validation P4). L'essentiel : migration `20261203000003` (C-3-1) ; numéro normalisé, suffixe d'affichage (C-3-2) ; listes
 d'énumération seules en `CHECK` (C-3-3) ; trois natures d'avertissement, motif exigé pour les seules exceptions
 (C-3-4) ; point d'accroche des dépôts gardé (C-3-5).
 
@@ -662,3 +700,18 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   ordre de `scripts/regen-test-schema.sh` ; garde des libellés (liste close ↔ quatre catalogues ↔ écran) ; gardes de
   `textes_coherents.rs` ; nettoyage de l'E2E et `createUser` ; note de version sur la sauvegarde antérieure ; Q-3-7.
   Symptômes grepés dans la fiche et le registre (`KESH_TEST_INSTANT`, `EMPTY_BEFORE_RESET`, `première`, `total - 65`).
+- 2026-12-03 — **Validation P4** (passe de validation, contexte frais ; rapport `tva1-3-validate-p4.md` hors dépôt) :
+  0 CRITICAL, 0 HIGH, 3 MEDIUM, 7 LOW. Remédiés tous les dix : la migration crée ses tables par `CREATE TABLE` sans
+  `IF NOT EXISTS`, verdict P5 `tracked-by-sqlx` — la forme conditionnelle faisait rougir la garde
+  `absences_admises_epic_37_sont_gardees` (`backup.rs:1168`) (AC-1, AC-14, C-3-20) ; contrat d'extraction de l'AC-12 :
+  `impl_validation_extractor!`, énumérations en `String` lues par `FromStr`, `date` de `GET /status` analysé à la main
+  (le `Json` nu du patron `routes/vat.rs` rendait `422`, un `Query` daté un `400` en texte) ; inventaire clos
+  `EXCEPTIONS` de `dates_recues_garde.rs` (classe B) et tests de `dates_bornes_e2e.rs` (AC-12, T4). LOW : `CHECK`
+  du numéro en `BINARY` (collation insensible à la casse) ; réunion propagée à `YEAR_NOT_REGISTERED`,
+  `YEAR_PARTIALLY_REGISTERED` et `NEW_REGISTRANT_NET_TAX_RATE` (inscription jointive), « connue » = réglée dans
+  `YEARLY_RETURN_TOO_EARLY`, refus `VAT_YEAR_FILED` d'une inscription borné aux années réglées (C-3-21) ; codes
+  `403` de la clé `read` et de la clé `read-write` (AC-13) ; E2E : méthode cible TDFN semestriel, suppression de
+  l'année avec motif, nettoyage années d'abord et avec `reason` ; T10 : issue de Q-3-3. Les cinq cas de
+  `YEARLY_RETURN_TOO_EARLY`, l'horloge `avec_horloge`, `date_du_jour_garde`, `EMPTY_BEFORE_RESET` et les lignes
+  d'`exports_global_e2e.rs` relus au code, sans écart. Symptômes grepés dans la fiche et le registre
+  (`IF NOT EXISTS`, `verdict`, `REGEXP`, `une inscription couvre`, `C-3-19`).
