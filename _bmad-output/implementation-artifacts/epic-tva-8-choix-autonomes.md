@@ -64,6 +64,27 @@ elle reste dans le périmètre de quatre crates et se relit par couche. Réversi
 **C-1a-12 — `dayAfter` se déplace dans `shared/utils/local-date.ts`** (la grille des cours l'importe de là), à côté de
 `dayBefore` ; un second `dayAfter` est écarté (validation P4). Réversible : oui.
 
+**C-1a-13 — Le squash du schéma de test est régénéré par `scripts/regen-test-schema.sh` avec le client de la
+station** (développement). Contexte : le client `mariadb-dump` 11.8 de la station réécrit les en-têtes conditionnels
+(`/*!50503 …*/` → `/*!40101 …*/`, ligne « sandbox mode ») du fichier produit précédemment par un autre client ; le
+diff porte donc des lignes sans effet sur le schéma, en plus des deux colonnes. Le client exige aussi `skip-ssl`, donné
+par un `my.cnf` hors dépôt (`MYSQL_HOME`). Option retenue : garder la sortie du script telle quelle (le fichier « se
+régénère, il ne s'édite jamais ») ; le rejeu est vérifié par le script et par `test_schema_guard.rs`. Alternative
+écartée : n'insérer à la main que les deux colonnes (contraire au README du dossier). Réversible : oui (régénération).
+
+**C-1a-14 — Les dialogues de gel sont deux composants de `features/accounts/`** (`AccountFreezeDialog`,
+`AccountUnfreezeDialog`) et la logique pure un module `freeze.ts` (marques, droits, bornes des champs, corps envoyés),
+sur le patron de `WriteOffDialog` (le dialogue émet `onConfirm`, la page appelle l'API et rend le refus par
+`errorMsg`). Contexte : la page du plan comptable compte déjà plus de mille lignes ; les tests Vitest visent les
+composants. Alternative écartée : les dialogues dans `+page.svelte`. Réversible : oui.
+
+**C-1a-15 — Les marques de gel s'affichent aussi sur un compte archivé ou non imputable**, et le bouton *Lever le gel…*
+sur tout compte qui porte une borne (Administrateur) ; seul *Geler…* est réservé aux comptes imputables (C-1a-1).
+Contexte : une borne posée doit pouvoir se voir et se lever quel que soit l'état du compte. Réversible : oui.
+
+**C-1a-16 — Les dates de la pose et de la levée sont jugées sur le jour de Zurich lu à l'ouverture du dialogue**
+(`todayInZurich()`), pour les `min`/`max` des champs ; le serveur juge sur sa propre horloge. Réversible : oui.
+
 ## tva8-1b
 
 **C-1b-1 — Le lettrage système n'est pas refusé par le gel.** Contexte : la contre-passation lettre l'écriture
