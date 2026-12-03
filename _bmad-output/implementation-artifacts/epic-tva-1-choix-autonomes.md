@@ -215,6 +215,24 @@ produit sont écrites à part, et le développement suit la proposition de la co
   enregistrement renvoie le `label` brut reçu quand le champ n'est pas modifié ; une saisie modifiée est un texte libre.
   *Alternatives* : toujours renvoyer le texte affiché (écartée : perte de la traduction). *Réversibilité* : totale.
 
+### Story tva1-1b — validation P2 (2026-12-04)
+
+- **C-1b-5** (précise C-1b-1 et C-1b-3) — *Contexte* : la garde du miroir des règles était placée dans un module de
+  tests de `kesh-db` (`repositories/vat_codes.rs`), alors que la garde des tables de libellés suit le patron G24 dans
+  `crates/kesh-api/tests/textes_coherents.rs` (deux extracteurs de fichiers TypeScript dans deux crates) ; et la table
+  « sans 200 » contredisait une égalité « dans les deux sens » avec `form_boxes()`. *Retenu* : les deux gardes dans
+  `textes_coherents.rs`, un seul extracteur qui échoue fort (patron de `cles_de_la_table_des_reason`) ; la table de
+  l'écran est le miroir exact du serveur, 200 et « vente sans chiffre » compris, et l'exclusion de 200 vit dans une
+  constante nommée `CHIFFRES_NON_PROPOSES`, que la garde exige incluse dans `form_boxes()`. *Alternatives* : garde dans
+  `kesh-core` (un module de plus) ou dans `kesh-db` (écartée : sans rapport avec la persistance, extracteur dupliqué).
+  *Réversibilité* : totale (tests seuls).
+- **C-1b-6** — *Contexte* : `lint-i18n-ownership.js` refuse un gabarit `vat-category-…` écrit sous
+  `lib/features/vat-codes/` ou `lib/features/vat-rates/` (dossier à tiret : préfixe du dossier exigé). *Retenu* :
+  l'assistant de libellé de catégorie vit dans `frontend/src/lib/shared/`, employé par l'écran des codes et par celui des
+  taux ; l'entrée de la page des taux à `SITES_GABARIT_ATTENDUS` passe à l'assistant. *Alternatives* : entrée à
+  `KNOWN_VIOLATIONS` (écartée : liste de dette) ; un second site de gabarit dans la route (écarté : DRY).
+  *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs
