@@ -430,3 +430,18 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (*non relu dans `droit-tva.md`*) y soumet une personne non inscrite au-delà de 10 000 CHF d'acquisitions par année
   civile ; le rang 3 de tva1-4b refuse pourtant un code `acquisition` à une date non assujettie (C-4-16). *Proposition
   suivie* : refus (conception § 1.3, `droit-tva.md` § 5), limite écrite ; à trancher avant TVA-3.
+
+### Story tva1-4b — validation P2 (2026-12-04)
+
+- **C-4b-p2-1** — La course d'un changement de réglage TVA pendant l'écriture est une limite écrite : le réglage se lit
+  sans verrou (`status_at_on`, instantané de la transaction), comme la borne du verrou de période. Alternative : verrou
+  partagé sur les réglages (chaque écriture attendrait toute modification de réglage, gain nul). Issue à ouvrir : « une
+  écriture codée peut être jugée sur le réglage TVA d'avant un changement validé pendant sa transaction » (limite
+  assumée de tva1-4b, bornée dès TVA-4 par `VAT_PERIOD_FILED`). Réversible.
+- **C-4b-p2-2** — Le refus de TVA du dépôt (`DbError::VatLineRefused`) est rendu par un bras du `match db_err` d'
+  `AppError::Database` et une table `vat_line_db_refusal`, non par une variante `AppError` dédiée (que rien ne
+  produirait). Alternative : variante dédiée avec conversion explicite dans les routes (un second chemin d'erreur).
+  Corrige le transport de C-4b-v1-1 (le champ `vat_warnings` est inchangé). Réversible.
+- **C-4b-p2-3** — `JournalEntryWithLines.vat_warnings` est `#[serde(skip)]` et la déstructuration du serveur MCP prend
+  `..`. Alternative : dériver `serde` sur `AvertissementTva` et sérialiser (changerait un JSON qu'aucune route ne rend).
+  Réversible.
