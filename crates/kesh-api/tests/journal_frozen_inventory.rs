@@ -476,7 +476,11 @@ fn every_journal_writer_is_classified() {
         "{}",
         detail.join("\n")
     );
-    assert_eq!(sites.len(), 13, "sites vus :\n{}", detail.join("\n"));
+    // 14 depuis la revue de code P1 (M2) : l'analyseur commun voit aussi le message
+    // d'invariant « last_insert_id == 0 après INSERT journal_entries » de
+    // `create_in_tx_inner` — faux positif sans effet (même fonction, déjà gardée), le
+    // prix d'une reconnaissance large plutôt qu'étroite.
+    assert_eq!(sites.len(), 14, "sites vus :\n{}", detail.join("\n"));
 }
 
 #[test]
