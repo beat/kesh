@@ -928,6 +928,24 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
+                // hors vigueur, un seul site chacun :
+                // `vat_rate_not_valid_at_date_response`.
+                (
+                    "error-vat-rate-not-valid-at-date",
+                    1,
+                    &[("{ $date }", "{date}"), ("{ $rates }", "{rates}")],
+                ),
+                (
+                    "error-vat-rate-not-valid-at-invoice-date",
+                    1,
+                    &[("{ $date }", "{date}"), ("{ $rates }", "{rates}")],
+                ),
+                (
+                    "error-vat-rate-not-valid-today",
+                    1,
+                    &[("{ $rates }", "{rates}")],
+                ),
                 ("error-designated-account-setting-receivable", 1, &[]),
                 ("error-designated-account-setting-vat-payable", 1, &[]),
                 ("error-designated-account-setting-payable", 1, &[]),

@@ -458,16 +458,7 @@ pub async fn install_swiss_set_in_tx(
             category: t.category.to_string(),
             valid_from: t.valid_from_date(),
         };
-        let exists: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM vat_rates WHERE company_id = ? AND rate = ? AND valid_from = ? LIMIT 1",
-        )
-        .bind(company_id)
-        .bind(t.rate())
-        .bind(t.valid_from_date())
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
-        if exists.is_some() {
+        if vat_rates::key_exists_in_tx(tx, company_id, t.rate(), t.valid_from_date()).await? {
             report.rates_skipped.push((r, RateSkipReason::Exists));
             continue;
         }

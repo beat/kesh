@@ -336,8 +336,21 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
         .expect("create invoice");
 
     // Changement de config APRÈS création, AVANT validation : taux normal 8.10 → 9.00.
+    // Story tva1-2a (#395) : le changement se fait comme la loi le fait, par un
+    // taux daté — le 8.10 prend fin au 2026-07-01, le 9.00 lui succède. Réécrire
+    // le taux en place rendait le 8.10 inconnu, et la validation (qui contrôle
+    // désormais les taux à la date de la facture, 2026-06-15) le refuserait.
     sqlx::query(
-        "UPDATE vat_rates SET rate = 9.00 WHERE company_id = ? AND label = 'product-vat-normal'",
+        "UPDATE vat_rates SET valid_to = '2026-07-01' \
+         WHERE company_id = ? AND label = 'product-vat-normal'",
+    )
+    .bind(seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from) \
+         VALUES (?, 'normal', 'product-vat-normal', 9.00, '2026-07-01')",
     )
     .bind(seeded.company_id)
     .execute(&pool)

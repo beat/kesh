@@ -4811,4 +4811,10 @@ audit-log-action-vat-code-swiss-set-installed = Schweizer Satz von MWST-Codes in
 error-vat-code-duplicate = Der MWST-Code « { $code } » besteht in dieser Firma bereits.
 error-vat-code-in-use = Dieser MWST-Code wird verwendet: Er lässt sich nicht löschen und ändert weder Art, Ziffer, Kategorie noch Methoden (er lässt sich deaktivieren).
 
+## Story tva1-2a (Epic TVA-1, #395) — MWST-Satz am Datum geprüft: die drei
+## Ablehnungen `VAT_RATE_NOT_VALID_AT_DATE` (Beleg, Gutschrift, Artikel).
+error-vat-rate-not-valid-at-date = MWST-Satz am { $date } nicht in Kraft: { $rates } %. Wählen Sie einen an diesem Datum gültigen Satz; für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes, der deren Sätze anlegt,; andernfalls (auch für ein Datum vor 2018, das der Satz nicht abdeckt) erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet.
+error-vat-rate-not-valid-at-invoice-date = Die Gutschrift übernimmt die Sätze der Rechnung vom { $date }. Abgelehnte Sätze: { $rates } % (an diesem Datum nicht in Kraft oder seither deaktiviert). Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes, der deren Sätze anlegt,; für ein Datum vor 2018 oder einen nie erfassten Satz erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet; ein deaktivierter Satz lässt sich nicht über die Oberfläche reaktivieren: nur eine Anfrage einer angemeldeten Administratorin oder eines angemeldeten Administrators an die API stellt ihn wieder her (PUT auf /api/v1/vat-rates/ gefolgt von der Kennung des Satzes, aktiv auf wahr, mit seiner aktuellen Bezeichnung, seinem aktuellen Gültigkeitsende und seiner aktuellen Version).
+error-vat-rate-not-valid-today = MWST-Satz nicht gültig: { $rates } % (abgelaufen, deaktiviert oder der Firma unbekannt). Ein Artikel kann nur einen heute oder später gültigen Satz tragen; wählen Sie einen geltenden Satz.
+
 reminders-error-pdf-with-message = { $label }: { $message }

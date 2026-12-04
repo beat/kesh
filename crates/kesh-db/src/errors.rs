@@ -4,6 +4,42 @@ use thiserror::Error;
 
 use crate::entities::AccountType;
 
+/// Story tva1-2a (#395) — la date qui juge les taux d'un refus
+/// [`DbError::VatRatesNotValidAtDate`] (`details.basis`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VatRateBasis {
+    /// La date du document (facture : création, modification, validation).
+    DocumentDate,
+    /// La date de la facture créditée (avoir, choix C-2-2).
+    InvoiceDate,
+    /// Le jour de Zurich (article : taux non échu au jour, choix C-2-3).
+    Today,
+}
+
+impl VatRateBasis {
+    /// La valeur côté API (`details.basis`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DocumentDate => "documentDate",
+            Self::InvoiceDate => "invoiceDate",
+            Self::Today => "today",
+        }
+    }
+}
+
+/// Story tva1-2a (#395) — un taux de TVA tel qu'un refus l'écrit
+/// (`details.rates`, message) : **normalisé**, zéros de fin retirés, puis
+/// complété à deux décimales, **sans arrondi** au-delà — `8.1`, `8.10`, `8.100`
+/// → `8.10` ; `8.101`, `8.1010` → `8.101`. L'écriture ne dépend donc pas de la
+/// graphie du premier de deux taux égaux qu'un `BTreeSet` garde.
+pub fn taux_affiche(rate: &rust_decimal::Decimal) -> String {
+    let mut n = rate.normalize();
+    if n.scale() < 2 {
+        n.rescale(2);
+    }
+    n.to_string()
+}
+
 /// Le champ d'un compte de différence de change refusé (Story 37-1, AC-3,
 /// AC-4 bis) — `details.field` de `FX_ACCOUNT_INVALID`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -1948,6 +1984,22 @@ pub enum DbError {
         minimum: rust_decimal::Decimal,
     },
 
+    /// Story tva1-2a (#395) — un ou plusieurs taux de TVA ne sont pas valides à
+    /// la date qui les juge : date du document (facture), de la facture créditée
+    /// (avoir) ou jour de Zurich (article, taux non échu). Un taux échu,
+    /// désactivé, futur (pour un document) ou inconnu de la société y tombe.
+    ///
+    /// `rates` : les taux refusés, dédupliqués, en ordre croissant. Mappé vers
+    /// HTTP **400 `VAT_RATE_NOT_VALID_AT_DATE`**, `details { date, rates, basis }`
+    /// (taux écrits par [`taux_affiche`]). Levé **avant toute écriture** : ni
+    /// brouillon, ni numéro, ni écriture, ni version, ni audit.
+    #[error("Taux de TVA non valables au {date} : {rates:?}")]
+    VatRatesNotValidAtDate {
+        date: chrono::NaiveDate,
+        rates: Vec<rust_decimal::Decimal>,
+        basis: VatRateBasis,
+    },
+
     /// Une ligne de facture fournisseur dont `quantité × prix` n'est pas au
     /// centime (Story v017-3b, #687) : refusée à la saisie comme à la
     /// complétion d'une pièce importée, par la passe de forme
@@ -3055,6 +3107,7 @@ impl DbError {
             Self::RoundingAccountNotConfigured { .. } => "ROUNDING_ACCOUNT_NOT_CONFIGURED",
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
+            Self::VatRatesNotValidAtDate { .. } => "VAT_RATE_NOT_VALID_AT_DATE",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
             Self::AccountHasEntries { .. } => "ACCOUNT_HAS_ENTRIES",

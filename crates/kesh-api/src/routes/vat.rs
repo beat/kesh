@@ -1,20 +1,18 @@
-//! Validation des taux TVA — DB-driven (Story 7.2 — KF-003 closure).
-//!
-//! Remplace l'ancienne whitelist hardcodée (`ALLOWED_VAT_RATES: LazyLock<[Decimal; 4]>`)
-//! par une consultation directe de la table `vat_rates` scopée par tenant.
+//! Taux de TVA — liste (`GET /api/v1/vat-rates`) et CRUD d'administration
+//! (Story 7.2, Story 11-1, Story tva1-1a, Story tva1-2a).
 //!
 //! **Pattern shape-check (sync) / VAT-check (async)** :
 //! - `validate_line` (`invoices.rs`) et `validate_common` (`products.rs`) restent
-//!   **sync** et ne valident plus le `vat_rate` — uniquement la forme (non-empty,
+//!   **sync** et ne valident pas le `vat_rate` — uniquement la forme (non-empty,
 //!   ranges, scale).
-//! - Les handlers appellent ensuite `verify_vat_rates_against_db(...)` qui
-//!   déduplique les rates via `BTreeSet<&Decimal>` et fait 1 SELECT par rate
-//!   distinct (typiquement 1-2 sur factures réelles, max 4-10).
+//! - Les handlers contrôlent ensuite les taux **à la date** par
+//!   `kesh_db::repositories::vat_rates::ensure_rates_valid` (Story tva1-2a, #395) :
+//!   une requête pour tous les taux distincts, prédicat daté unique écrit dans le
+//!   dépôt ; refus `400 VAT_RATE_NOT_VALID_AT_DATE`. Ce module n'écrit plus aucun
+//!   SQL sur `vat_rates`.
 //!
-//! **Multi-tenant** : `find_active_by_rate` exige `company_id` ; aucune fuite
+//! **Multi-tenant** : toutes les lectures exigent `company_id` ; aucune fuite
 //! cross-tenant possible.
-
-use std::collections::BTreeSet;
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
@@ -27,7 +25,7 @@ use sqlx::mysql::MySqlPool;
 
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{NewVatRate, UpdateVatRate, VatRate};
-use kesh_db::errors::{DbError, map_db_error};
+use kesh_db::errors::DbError;
 use kesh_db::repositories::{audit_log, bank_accounts, onboarding, vat_rates};
 
 use crate::AppState;
@@ -82,74 +80,6 @@ fn message_requete_invalide(detail: &str) -> String {
         }
     }
     "paramètre de requête invalide".to_string()
-}
-
-/// Message d'erreur unique partagé entre `products` et `invoices` quand un
-/// taux TVA n'est pas autorisé pour la company de l'utilisateur courant.
-///
-/// Pas de liste hardcodée dans le message — la liste à jour est
-/// consultable via `GET /api/v1/vat-rates`.
-pub const VAT_REJECTED_MSG: &str = "Taux TVA non autorisé pour cette entreprise.";
-
-/// Vérifie qu'un taux TVA donné est actif pour la company courante.
-///
-/// Délègue au repo `vat_rates::find_active_by_rate`. Scale-invariant
-/// (`Decimal::eq` ignore le scale, `DECIMAL(5,2)` aussi côté MariaDB).
-///
-/// Erreurs DB transitives bubble up (le caller mappe via `?` ou
-/// `AppError::Database`).
-pub async fn validate_vat_rate(
-    pool: &MySqlPool,
-    company_id: i64,
-    rate: &Decimal,
-) -> Result<bool, DbError> {
-    vat_rates::find_active_by_rate(pool, company_id, rate)
-        .await
-        .map(|opt| opt.is_some())
-}
-
-/// Vérifie qu'un ensemble de taux TVA sont tous autorisés pour la company.
-///
-/// Déduplique via `BTreeSet<&Decimal>` (`Decimal::cmp` ignore le scale en
-/// `rust_decimal` ≥ 1.30 — projet en 1.41, OK) puis émet **une seule**
-/// requête `SELECT ... WHERE rate IN (?, ?, ...)`. Évite l'amplification
-/// O(N) qui transformerait MAX_LINES (200) lignes distinctes en 200
-/// round-trips DB.
-///
-/// Si tous les rates sont valides → `Ok(())`. Sinon → `AppError::Validation`
-/// avec `VAT_REJECTED_MSG`.
-pub async fn verify_vat_rates_against_db(
-    pool: &MySqlPool,
-    company_id: i64,
-    rates: &[Decimal],
-) -> Result<(), AppError> {
-    let unique: BTreeSet<&Decimal> = rates.iter().collect();
-    if unique.is_empty() {
-        return Ok(());
-    }
-
-    // SELECT COUNT(DISTINCT rate) WHERE rate IN (?, ?, ...) — un seul
-    // round-trip DB quel que soit le nombre de rates distincts. Les
-    // placeholders `?` sont liés via `.bind()` (pas d'interpolation).
-    let placeholders = std::iter::repeat_n("?", unique.len())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let sql = format!(
-        "SELECT COUNT(DISTINCT rate) FROM vat_rates \
-         WHERE company_id = ? AND active = TRUE AND rate IN ({placeholders})",
-    );
-
-    let mut query = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
-    for rate in &unique {
-        query = query.bind(*rate);
-    }
-    let matched = query.fetch_one(pool).await.map_err(map_db_error)?;
-
-    if matched as usize == unique.len() {
-        Ok(())
-    } else {
-        Err(AppError::Validation(VAT_REJECTED_MSG.into()))
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -224,22 +154,14 @@ pub async fn list_vat_rates(
     } else {
         // Story tva1-1a (AC-12) : les taux actifs, sans les échus (sans quoi les
         // taux 2018-2023 du jeu suisse paraîtraient dans toutes les listes de
-        // taux), ou ceux valides à la date demandée. Tri `rate DESC` du dépôt.
-        let actifs =
-            vat_rates::list_active_for_company(&state.pool, current_user.company_id).await?;
-        match query.date {
-            Some(date) => actifs
-                .into_iter()
-                .filter(|r| r.valid_from <= date && r.valid_to.is_none_or(|to| date < to))
-                .collect(),
-            None => {
-                let aujourd_hui = state.horloge.aujourd_hui();
-                actifs
-                    .into_iter()
-                    .filter(|r| r.valid_to.is_none_or(|to| to > aujourd_hui))
-                    .collect()
-            }
-        }
+        // taux), ou ceux valides à la date demandée. Story tva1-2a (AC-1) : le
+        // prédicat daté est celui du dépôt, le même que le contrôle des
+        // documents ; tri `rate DESC` du dépôt.
+        let portee = match query.date {
+            Some(date) => vat_rates::PorteeTaux::ALaDate(date),
+            None => vat_rates::PorteeTaux::NonEchuAu(state.horloge.aujourd_hui()),
+        };
+        vat_rates::list_valid_for_company(&state.pool, current_user.company_id, portee).await?
     };
     Ok(Json(rates.into_iter().map(VatRateResponse::from).collect()))
 }

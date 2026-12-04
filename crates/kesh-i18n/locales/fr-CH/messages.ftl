@@ -4892,4 +4892,11 @@ audit-log-action-vat-code-swiss-set-installed = Jeu suisse de codes TVA install�
 error-vat-code-duplicate = Le code TVA « { $code } » existe déjà dans la société.
 error-vat-code-in-use = Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes (il se désactive).
 
+## Story tva1-2a (Epic TVA-1, #395) — taux de TVA contrôlé à la date : les trois
+## refus `VAT_RATE_NOT_VALID_AT_DATE` (document, avoir, article). Taux et date
+## reçus déjà formatés ; aucun sélecteur de pluriel.
+error-vat-rate-not-valid-at-date = Taux de TVA hors vigueur au { $date } : { $rates } %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas.
+error-vat-rate-not-valid-at-invoice-date = L’avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels).
+error-vat-rate-not-valid-today = Taux de TVA non valable : { $rates } % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.
+
 reminders-error-pdf-with-message = { $label } : { $message }

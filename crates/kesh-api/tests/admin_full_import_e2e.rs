@@ -859,6 +859,13 @@ async fn seed_business(pool: &MySqlPool, label: &str) -> Business {
     .expect("contact client")
     .id;
 
+    // Story tva1-2a (#395) : la validation contrôle les taux à la date ; la
+    // société montée à la main reçoit les quatre taux 2024 (dont le 0 % de ses
+    // factures), comme à l'onboarding.
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(pool, ctx.company_id)
+        .await
+        .expect("taux 2024");
+
     Business {
         ctx,
         accounts: accounts_map,
