@@ -89,6 +89,30 @@ describe('AccountFreezeDialog', () => {
 		expect(r.getByTestId('account-freeze-amounts-exhausted')).toBeTruthy();
 	});
 
+	it('date hors limites : phrase, confirmation désactivée, rien envoyé (mutation : date hors bornes envoyée)', async () => {
+		const onConfirm = vi.fn();
+		const r = poser(account({ frozenFullThrough: '2026-02-28' }), onConfirm);
+		const confirm = r.getByTestId('account-freeze-confirm') as HTMLButtonElement;
+		// Le jour même : hors max.
+		await fireEvent.input(r.getByTestId('account-freeze-full'), { target: { value: TODAY } });
+		expect(r.getByTestId('account-freeze-full-out-of-range')).toBeTruthy();
+		expect(confirm.disabled).toBe(true);
+		await fireEvent.click(confirm);
+		expect(onConfirm).not.toHaveBeenCalled();
+		// La borne courante : hors min.
+		await fireEvent.input(r.getByTestId('account-freeze-full'), {
+			target: { value: '2026-02-28' },
+		});
+		expect(r.getByTestId('account-freeze-full-out-of-range')).toBeTruthy();
+		expect(confirm.disabled).toBe(true);
+		// Dans les limites : la phrase disparaît, la confirmation se rouvre.
+		await fireEvent.input(r.getByTestId('account-freeze-full'), {
+			target: { value: '2026-03-01' },
+		});
+		expect(r.queryByTestId('account-freeze-full-out-of-range')).toBeNull();
+		expect(confirm.disabled).toBe(false);
+	});
+
 	it('le refus du serveur s’affiche (mutation : erreur muette)', () => {
 		const r = poser(account(), vi.fn(), 'La date du gel doit être antérieure à aujourd’hui.');
 		expect(r.getByTestId('account-freeze-error').textContent).toContain('antérieure');
@@ -137,6 +161,23 @@ describe('AccountUnfreezeDialog', () => {
 		expect(confirm.disabled).toBe(true);
 		await fireEvent.click(confirm);
 		expect(onConfirm).not.toHaveBeenCalled();
+	});
+
+	it('recul hors limites : phrase et confirmation désactivée (mutation : recul à la borne courante envoyé)', async () => {
+		const onConfirm = vi.fn();
+		const r = lever(gele, onConfirm);
+		await fireEvent.click(r.getByTestId('account-unfreeze-amounts-move-back'));
+		await fireEvent.input(r.getByTestId('account-unfreeze-motif'), { target: { value: 'm' } });
+		const confirm = r.getByTestId('account-unfreeze-confirm') as HTMLButtonElement;
+		const date = r.getByTestId('account-unfreeze-amounts-date');
+		await fireEvent.input(date, { target: { value: '2026-03-31' } }); // la borne courante
+		expect(r.getByTestId('account-unfreeze-amounts-out-of-range')).toBeTruthy();
+		expect(confirm.disabled).toBe(true);
+		await fireEvent.click(confirm);
+		expect(onConfirm).not.toHaveBeenCalled();
+		await fireEvent.input(date, { target: { value: '2026-03-30' } }); // la limite, incluse
+		expect(r.queryByTestId('account-unfreeze-amounts-out-of-range')).toBeNull();
+		expect(confirm.disabled).toBe(false);
 	});
 
 	it('seules les bornes posées sont proposées (mutation : borne absente proposée)', () => {

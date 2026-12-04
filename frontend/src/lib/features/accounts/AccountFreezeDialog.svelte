@@ -13,7 +13,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
-	import { buildFreezeRequest, freezeFieldBounds } from './freeze';
+	import { buildFreezeRequest, dateOutOfRange, freezeFieldBounds } from './freeze';
 	import type { AccountResponse, FreezeAccountRequest } from './accounts.types';
 
 	type Props = {
@@ -52,9 +52,11 @@
 	let amountsBounds = $derived(freezeFieldBounds(account?.frozenAmountsThrough, today));
 	let request = $derived(buildFreezeRequest({ fullThrough, amountsThrough }));
 	let nothing = $derived(Object.keys(request).length === 0);
+	let fullOut = $derived(dateOutOfRange(fullThrough, fullBounds.min, fullBounds.max));
+	let amountsOut = $derived(dateOutOfRange(amountsThrough, amountsBounds.min, amountsBounds.max));
 
 	function handleConfirm() {
-		if (nothing || submitting) return;
+		if (nothing || fullOut || amountsOut || submitting) return;
 		onConfirm(request);
 	}
 </script>
@@ -121,6 +123,14 @@
 						"Aucune ligne de ce compte datée jusqu'à cette date ne se crée, ne se modifie ni ne se supprime.",
 					)}
 				</p>
+				{#if fullOut}
+					<p class="mt-1 text-xs text-destructive" data-testid="account-freeze-full-out-of-range">
+						{i18nMsg(
+							'accounts-freeze-out-of-range',
+							"La date doit suivre la borne actuelle et précéder aujourd'hui.",
+						)}
+					</p>
+				{/if}
 				{#if fullBounds.disabled}
 					<p class="mt-1 text-xs text-text-muted" data-testid="account-freeze-full-exhausted">
 						{i18nMsg(
@@ -146,9 +156,17 @@
 				<p class="mt-1 text-xs text-text-muted">
 					{i18nMsg(
 						'accounts-freeze-amounts-help',
-						"Jusqu'à cette date, montants, comptes et dates sont figés ; le libellé, le compte analytique et les justificatifs restent modifiables.",
+						"Jusqu'à cette date, montants, comptes et dates sont figés ; le libellé, le compte analytique, le lettrage et les justificatifs restent modifiables.",
 					)}
 				</p>
+				{#if amountsOut}
+					<p class="mt-1 text-xs text-destructive" data-testid="account-freeze-amounts-out-of-range">
+						{i18nMsg(
+							'accounts-freeze-out-of-range',
+							"La date doit suivre la borne actuelle et précéder aujourd'hui.",
+						)}
+					</p>
+				{/if}
 				{#if amountsBounds.disabled}
 					<p class="mt-1 text-xs text-text-muted" data-testid="account-freeze-amounts-exhausted">
 						{i18nMsg(
@@ -176,7 +194,7 @@
 			</Button>
 			<Button
 				onclick={handleConfirm}
-				disabled={submitting || nothing}
+				disabled={submitting || nothing || fullOut || amountsOut}
 				data-testid="account-freeze-confirm"
 			>
 				{i18nMsg('accounts-freeze-confirm', 'Geler')}

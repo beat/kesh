@@ -652,17 +652,17 @@ async fn run_backup_and_restore(
                     audit_uid,
                     "account.freeze_restored",
                     "account",
-                    apres.map_or(0, |g| g.id),
+                    apres.map_or(AUDIT_ENTITY_ID_NONE, |g| g.id),
                     Some(serde_json::json!({
                         "number": avant.number,
-                        "before": {
-                            "fullThrough": avant.frozen_full_through,
-                            "amountsThrough": avant.frozen_amounts_through,
-                        },
-                        "after": {
-                            "fullThrough": full_apres,
-                            "amountsThrough": amounts_apres,
-                        },
+                        "before": kesh_db::repositories::accounts::freeze_bounds_json(
+                            avant.frozen_full_through,
+                            avant.frozen_amounts_through,
+                        ),
+                        "after": kesh_db::repositories::accounts::freeze_bounds_json(
+                            full_apres,
+                            amounts_apres,
+                        ),
                         "motif": "restauration de sauvegarde",
                         "triggered_by_user": current_user.user_id,
                     })),

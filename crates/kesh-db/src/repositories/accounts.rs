@@ -4159,8 +4159,13 @@ pub const ACCOUNT_FREEZE_BOUND_NOT_PAST: &str = "accountFreezeBoundNotPast";
 /// Code de refus — la levée d'un gel exige un motif non blanc.
 pub const ACCOUNT_UNFREEZE_MOTIF_REQUIRED: &str = "accountUnfreezeMotifRequired";
 
-/// Les deux bornes, sous la forme des `details` d'audit (`AAAA-MM-JJ` ou `null`).
-fn freeze_bounds_json(full: Option<NaiveDate>, amounts: Option<NaiveDate>) -> serde_json::Value {
+/// Les deux bornes, sous la forme des `details` d'audit (`AAAA-MM-JJ` ou `null`) ;
+/// partagée par la pose et la levée d'un gel et par la restauration d'une sauvegarde
+/// (`account.freeze_restored`), pour que la forme s'écrive une seule fois.
+pub fn freeze_bounds_json(
+    full: Option<NaiveDate>,
+    amounts: Option<NaiveDate>,
+) -> serde_json::Value {
     serde_json::json!({ "fullThrough": full, "amountsThrough": amounts })
 }
 

@@ -53,6 +53,21 @@ export function freezeFieldBounds(current: string | undefined, today: string): F
 	return { min, max, disabled: min !== undefined && min > max };
 }
 
+/**
+ * La date saisie est-elle hors de ses limites `[min, max]` (comparaison de chaînes
+ * `AAAA-MM-JJ`) ? Un champ vide n'est jamais hors limites : « rien saisi » se juge ailleurs.
+ */
+export function dateOutOfRange(
+	value: string,
+	min: string | undefined,
+	max: string | undefined,
+): boolean {
+	if (value === '') return false;
+	if (min !== undefined && value < min) return true;
+	if (max !== undefined && value > max) return true;
+	return false;
+}
+
 /** La saisie du dialogue de pose : `''` = champ laissé vide. */
 export interface FreezeForm {
 	fullThrough: string;

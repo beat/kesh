@@ -1377,7 +1377,10 @@ const ATTENDU = {
 	// la page du plan comptable +9 — deux marques, deux libellés d'action en `aria-label` et `title`, deux
 	// confirmations, l'erreur inattendue), relevé par la garde (« expected 4147 to be 4114 ») ;
 	// `sitesNonResolus` inchangé.
-	sitesTotal: 4147,
+	// Remédiation de la revue de code P1 de la tva8-1a : **4147 → 4150** (+3 : la phrase de date hors
+	// limites, deux fois au dialogue de pose — un champ chacun — et une fois au dialogue de la levée),
+	// relevé par la garde (« expected 4150 to be 4147 ») ; `sitesNonResolus` inchangé.
+	sitesTotal: 4150,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

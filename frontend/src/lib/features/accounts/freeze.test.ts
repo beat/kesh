@@ -8,6 +8,7 @@ import {
 	buildUnfreezeRequest,
 	canFreeze,
 	canUnfreeze,
+	dateOutOfRange,
 	freezeFieldBounds,
 	freezeMarks,
 	moveBackMax,
@@ -123,5 +124,35 @@ describe('moveBackMax — au plus tard la veille de la borne et du jour', () => 
 	});
 	it('la veille du jour si la borne est plus tardive', () => {
 		expect(moveBackMax('2026-12-31', '2026-06-15')).toBe('2026-06-14');
+	});
+});
+
+describe('dateOutOfRange — la date saisie contre ses limites', () => {
+	const bounds = freezeFieldBounds('2026-02-28', '2026-06-15'); // min 2026-03-01, max 2026-06-14
+
+	it('un champ vide n’est jamais hors limites', () => {
+		expect(dateOutOfRange('', bounds.min, bounds.max)).toBe(false);
+	});
+
+	it('pose : les limites sont incluses, le lendemain-moins-un et le jour même sont exclus', () => {
+		expect(dateOutOfRange('2026-03-01', bounds.min, bounds.max)).toBe(false);
+		expect(dateOutOfRange('2026-06-14', bounds.min, bounds.max)).toBe(false);
+		expect(dateOutOfRange('2026-02-28', bounds.min, bounds.max)).toBe(true); // la borne courante
+		expect(dateOutOfRange('2026-06-15', bounds.min, bounds.max)).toBe(true); // aujourd'hui
+	});
+
+	it('pose sans borne courante : seul le max compte', () => {
+		const b = freezeFieldBounds(undefined, '2026-06-15');
+		expect(dateOutOfRange('2000-01-01', b.min, b.max)).toBe(false);
+		expect(dateOutOfRange('2026-06-15', b.min, b.max)).toBe(true);
+	});
+
+	it('recul : au plus la veille de la borne et du jour', () => {
+		const max = moveBackMax('2026-03-31', '2026-06-15'); // 2026-03-30
+		expect(dateOutOfRange('2026-03-30', undefined, max)).toBe(false);
+		expect(dateOutOfRange('2026-03-31', undefined, max)).toBe(true); // la borne courante
+		const max2 = moveBackMax('2026-12-31', '2026-06-15'); // 2026-06-14
+		expect(dateOutOfRange('2026-06-14', undefined, max2)).toBe(false);
+		expect(dateOutOfRange('2026-06-15', undefined, max2)).toBe(true); // aujourd'hui
 	});
 });

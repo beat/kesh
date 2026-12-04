@@ -106,15 +106,27 @@ test('poser un gel, le voir dans la liste, lever une borne avec motif', async ({
 		expect(gele.frozenFullThrough).toBe(complet);
 		expect(gele.frozenAmountsThrough).toBe(montants);
 
-		// Un refus du serveur s'affiche dans le dialogue : une borne au jour même.
+		// Une date hors des limites est prévenue à l'écran : phrase, confirmation désactivée.
 		await page.getByTestId(`account-row-${compte.number}-freeze-button`).click();
 		await page.getByTestId('account-freeze-full').fill(jour);
-		await page.getByTestId('account-freeze-confirm').click();
-		const refus = page.getByTestId('account-freeze-error');
-		await expect(refus).toContainText(/antérieure à aujourd/);
-		await page.screenshot({ path: capturePath(testInfo, '1a-refus-affiche') });
+		await expect(page.getByTestId('account-freeze-full-out-of-range')).toBeVisible();
+		await expect(page.getByTestId('account-freeze-confirm')).toBeDisabled();
+		await page.screenshot({ path: capturePath(testInfo, '1a-date-hors-limites') });
+		// La borne courante elle-même est hors limites ; le lendemain d'elle est dans les limites.
+		await page.getByTestId('account-freeze-full').fill(complet);
+		await expect(page.getByTestId('account-freeze-full-out-of-range')).toBeVisible();
+		await page.getByTestId('account-freeze-full').fill(ajouterJoursIso(complet, 1));
+		await expect(page.getByTestId('account-freeze-full-out-of-range')).toHaveCount(0);
+		await expect(page.getByTestId('account-freeze-confirm')).toBeEnabled();
 		await page.keyboard.press('Escape');
 		await expect(page.getByTestId('account-freeze-confirm')).toHaveCount(0);
+
+		// Le serveur reste l'autorité : la même borne au jour même, envoyée par l'API, est refusée.
+		const refus = await ctx.post(`/api/v1/accounts/${compte.id}/freeze`, {
+			data: { fullThrough: jour },
+		});
+		expect(refus.status()).toBe(400);
+		expect(await refus.text()).toMatch(/antérieure à aujourd/);
 
 		// Lever le gel complet, garder celui des montants.
 		await page.getByTestId(`account-row-${compte.number}-unfreeze-button`).click();

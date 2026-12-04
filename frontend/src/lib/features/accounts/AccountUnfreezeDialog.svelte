@@ -14,6 +14,7 @@
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import {
 		buildUnfreezeRequest,
+		dateOutOfRange,
 		moveBackMax,
 		unfreezeChoiceReady,
 		type UnfreezeChoice,
@@ -74,8 +75,18 @@
 		].filter((r): r is typeof r & { current: string } => !!r.current),
 	);
 
+	/** Une date de recul saisie hors de sa limite (strictement avant la borne et le jour). */
+	function outOfRange(key: 'full' | 'amounts'): boolean {
+		const row = rows.find((r) => r.key === key);
+		const choice = choiceOf(key);
+		if (!row || choice.mode !== 'moveBack') return false;
+		return dateOutOfRange(choice.date, undefined, moveBackMax(row.current, today));
+	}
+
 	let ready = $derived(
 		motif.trim() !== '' &&
+			!outOfRange('full') &&
+			!outOfRange('amounts') &&
 			(full.mode !== 'keep' || amounts.mode !== 'keep') &&
 			unfreezeChoiceReady(full) &&
 			unfreezeChoiceReady(amounts),
@@ -167,6 +178,14 @@
 							disabled={submitting}
 							data-testid="account-unfreeze-{row.key}-date"
 						/>
+						{#if outOfRange(row.key)}
+							<p class="text-xs text-destructive" data-testid="account-unfreeze-{row.key}-out-of-range">
+								{i18nMsg(
+									'accounts-unfreeze-out-of-range',
+									"La nouvelle borne doit précéder la borne actuelle et aujourd'hui.",
+								)}
+							</p>
+						{/if}
 					{/if}
 				</fieldset>
 			{/each}
