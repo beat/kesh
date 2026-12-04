@@ -789,6 +789,7 @@ Refus, **dans cet ordre** :
 | Compte de produit d'une ligne archivé | `CREDIT_NOTE_REVENUE_ACCOUNT_ARCHIVED` | `400`, `details.rejected[]` nomme la ligne |
 | Compte de produit par défaut non désigné dans les réglages (exigé dans tous les cas), ou compte de TVA due non désigné alors que l'avoir porte de la TVA | `CONFIGURATION_REQUIRED` | `400` |
 | Numéro de l'avoir impossible à produire par le format des réglages (trop long, accolade dans le nom de l'exercice, déjà attribué, format illisible) — aucun avoir créé, aucun numéro consommé *(depuis la v0.17.7 ; jusqu'à la v0.17.6 : `500`, ou `409 RESOURCE_CONFLICT` pour un numéro déjà attribué)* | `NUMBER_FORMAT_UNRENDERABLE` | `400`, `details { document: "credit_note", cause }` (§ 10) |
+| Taux d'une ligne de la facture créditée non en vigueur à la date de cette facture, ou désactivé depuis sa validation — jugé **avant** les réglages et la numérotation, aucun avoir créé *(depuis la release de l'Epic TVA-1 ; voir § *Le taux de TVA à la date du document*)* | `VAT_RATE_NOT_VALID_AT_DATE` | `400`, `details { date, rates, basis: "invoiceDate" }` |
 
 ⚠️ **Changement** *(v0.13.0)* : un compte débiteurs, d'arrondi ou de TVA due archivé rendait `400 INACTIVE_OR_INVALID_ACCOUNTS` (ou `ROUNDING_ACCOUNT_NOT_CONFIGURED` pour l'arrondi) ; un réglage débiteurs vide rendait `CONFIGURATION_REQUIRED`.
 

@@ -6802,14 +6802,6 @@ impl IntoResponse for AppError {
                         "Cette écriture a été contre-passée : elle ne peut plus être modifiée ni supprimée.",
                     ),
                 ),
-                // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
-                // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
-                // ressource visée (asymétrie figée par la 24-4a et suivie par la
-                // 24-4b).
-                //
-                // ⚠️ Le message NOMME LES DEUX BORNES — jusqu'où les livres sont
-                // fermés, et de quand est l'écriture refusée. Un refus qui ne dit
-                // pas où s'arrête le verrou envoie l'utilisateur deviner.
                 // Story tva1-2a (#395) — un taux de TVA hors vigueur à la date
                 // qui le juge (facture, validation, avoir, article). Remplace
                 // tout refus de taux de ces routes, l'inconnu compris (jusqu'à
@@ -6867,6 +6859,14 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
+                // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
+                // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
+                // ressource visée (asymétrie figée par la 24-4a et suivie par la
+                // 24-4b).
+                //
+                // ⚠️ Le message NOMME LES DEUX BORNES — jusqu'où les livres sont
+                // fermés, et de quand est l'écriture refusée. Un refus qui ne dit
+                // pas où s'arrête le verrou envoie l'utilisateur deviner.
                 DbError::PeriodLocked {
                     locked_through,
                     attempted,

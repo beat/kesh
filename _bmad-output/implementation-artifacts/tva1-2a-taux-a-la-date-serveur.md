@@ -856,3 +856,25 @@ Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva12/` : `baseline.log` (l
   brouillon daté du 1900-01-01 à 8,10 est désormais refusé à la création (`create draft invoice failed: 400`),
   régression annoncée par la fiche (T7, Pièges) et laissée à tva1-2b, publiée avec cette story.
   Écarts à la fiche : E-1 à E-5 du Dev Agent Record. Statut `review`.
+
+### Revue de code P1 (passe complète, modèle A)
+
+**Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW** (deux hors périmètre). Prémisses relues au code avant correction.
+
+- **Corrigés, en un lot (dans le périmètre)** :
+  - L-1 : virgule parasite « anlegt,; » retirée aux deux messages de-CH (`messages.ftl`, lignes 4816 et 4817 ; `grep -rnF "anlegt,;"` ensuite : vide).
+  - L-2 : le commentaire du verrou de période (24-4c) est recollé à son bras `DbError::PeriodLocked` (`errors.rs`), le bras du taux n'en porte plus.
+  - L-3 : ligne `VAT_RATE_NOT_VALID_AT_DATE` ajoutée au tableau des refus de `POST /credit-notes` (`docs/api-external.md`).
+  - L-4 : `validate_uses_line_rate_snapshot_immune_to_vat_rates_change` réécrit le taux normal en place à 9.00 et déclare 8.10 sous `custom` (`declare_custom_vat_rate`) : une lecture par catégorie rendrait 90.00, le test ne passe que sur l'instantané de la ligne.
+  - L-5 : la garde d'inventaire ne coupe plus qu'au premier module de test **en ligne** (`#[cfg(test)]\nmod x {`), une déclaration `mod x;` ne masque plus le reste ; sonde neuve ; angle mort des appels par alias ou `super::` écrit en tête de la garde.
+  - L-6 : commentaire de `sprint-status.yaml` mis à jour (validation terminée au plafond de huit passes).
+- **Rejetés** : aucun.
+- **Renvoyés** : L-7 (manuel utilisateur FR, « taux actif ») et L-8 (E2E de l'epic rouge entre 2a et 2b) relèvent de tva1-2b, non touchés ; pas d'issue.
+- **Fichiers de production touchés** : `errors.rs` (déplacement d'un commentaire, aucune ligne de code) ; les catalogues de-CH (texte).
+- **Gates** : voir l'entrée de clôture ci-dessous (écrite après leur passage).
+  **Gates de la revue P1 (réellement exécutés, au dernier commit de code)** : `cargo fmt --all -- --check` vert ;
+  `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy-p1.log`) ; nextest complète (un fichier de
+  `crates/kesh-db/tests/` touché ; place 1, `review-p1.log`) : **7386 exécutés, 7385 passés, 1 échec — la ligne de base
+  `dates_bornes_e2e::q_taux_tva_date`, identique au développement**, 20 ignorés ; les 11 sondes de la garde
+  d'inventaire et le test de L-4 passent. Gate frontend et E2E non rejoués : aucun fichier du frontend ni aucune
+  spec touchés. Rouge de L-4 et de la sonde de L-5 non rejoué sur l'ancien code (correctifs de test et de garde).

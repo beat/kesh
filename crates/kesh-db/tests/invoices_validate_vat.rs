@@ -337,25 +337,21 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
 
     // Changement de config APRÈS création, AVANT validation : taux normal 8.10 → 9.00.
     // Story tva1-2a (#395) : le changement se fait comme la loi le fait, par un
-    // taux daté — le 8.10 prend fin au 2026-07-01, le 9.00 lui succède. Réécrire
-    // le taux en place rendait le 8.10 inconnu, et la validation (qui contrôle
-    // désormais les taux à la date de la facture, 2026-06-15) le refuserait.
+    // taux normal réécrit en place à 9.00 (un re-lookup par catégorie le verrait),
+    // et le 8.10 de la ligne déclaré sous `custom` pour rester en vigueur à la
+    // date de la facture, que la validation contrôle désormais : seul
+    // l'instantané de la ligne rend 81.00.
     sqlx::query(
-        "UPDATE vat_rates SET valid_to = '2026-07-01' \
+        "UPDATE vat_rates SET rate = 9.00 \
          WHERE company_id = ? AND label = 'product-vat-normal'",
     )
     .bind(seeded.company_id)
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query(
-        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from) \
-         VALUES (?, 'normal', 'product-vat-normal', 9.00, '2026-07-01')",
-    )
-    .bind(seeded.company_id)
-    .execute(&pool)
-    .await
-    .unwrap();
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, seeded.company_id, dec!(8.10))
+        .await
+        .unwrap();
 
     let v = invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
         .await

@@ -20,7 +20,8 @@
 //!    Rust, hors du prédicat unique.
 //!
 //! Les sources sont lues **hors du module de test de fin de fichier** (coupées au
-//! premier `#[cfg(test)]\nmod `) et **sans leurs commentaires** (`//`, `///`,
+//! premier `#[cfg(test)]\nmod x {` en ligne ; une déclaration `mod x;` ne coupe
+//! pas) et **sans leurs commentaires** (`//`, `///`,
 //! `//!`, `/* … */`), puis les continuations de chaîne (`\` en fin de ligne) et
 //! les blancs sont repliés, si bien qu'une requête coupée sur plusieurs lignes est
 //! vue.
@@ -31,6 +32,11 @@
 //! tables dont `vat_rates` ; aucun ne choisit ni ne contrôle un taux. Leur liste
 //! est ouverte par nature et n'est pas inventoriée ; cette garde établit seulement
 //! qu'aucun SQL écrit en littéral ne lit `vat_rates` hors du dépôt.
+//!
+//! ⚠️ **Autre angle mort assumé** : l'assertion 3 ne voit pas un appel de
+//! `list_all_by_company` par alias de module (`use …::vat_rates as vr;`) ni par
+//! chemin relatif (`super::list_all_by_company`) ; elle cherche le nom qualifié
+//! `vat_rates::list_all_by_company`.
 //!
 //! Chaque assertion a ses sondes : sans elles, la garde pourrait passer à vide.
 
@@ -196,7 +202,13 @@ fn sans_commentaires(source: &str) -> String {
 /// Le source de production : coupé au module de test, sans commentaires,
 /// continuations et blancs repliés.
 fn normalise(source: &str) -> String {
-    let source = source.split("#[cfg(test)]\nmod ").next().unwrap();
+    // Coupe au premier module de test EN LIGNE (`mod x {`) : une déclaration
+    // `#[cfg(test)]\nmod x;` posée en tête de fichier ne masque pas le reste.
+    let module_de_test = Regex::new(r"#\[cfg\(test\)\]\r?\nmod \w+ \{").unwrap();
+    let source = match module_de_test.find(source) {
+        Some(m) => &source[..m.start()],
+        None => source,
+    };
     let texte = sans_commentaires(source);
     let continuation = Regex::new(r"\\\r?\n\s*").unwrap();
     let texte = continuation.replace_all(&texte, " ");
@@ -386,6 +398,10 @@ fn sonde_un_sql_en_commentaire_ou_en_test_n_est_pas_releve() {
             "{s}"
         );
     }
+    // Un module de test DÉCLARÉ en tête (`mod x;`) ne masque pas la production
+    // qui suit (L-5 de la revue P1).
+    let s = "#[cfg(test)]\nmod essai;\nfn f() { let q = \"SELECT 1 FROM vat_rates\"; }";
+    assert_eq!(fautes_sql(&un("crates/x/src/a.rs", s), &[]).len(), 1);
     // Une URL dans une chaîne ne coupe pas la ligne : le SQL qui la suit est vu.
     let s = "let u = \"https://x\"; let q = \"SELECT 1 FROM vat_rates\";";
     assert_eq!(fautes_sql(&un("crates/x/src/a.rs", s), &[]).len(), 1);
