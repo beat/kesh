@@ -195,6 +195,54 @@ produit sont écrites à part, et le développement suit la proposition de la co
   neuve vers un code inactif reste refusée. À reprendre par l'écran de tva1-1b (renvoyer les équivalences telles
   quelles). *Réversibilité* : code seul.
 
+### Story tva1-4 — Ligne d'écriture codée, côté serveur (fiche du 2026-12-04)
+
+- **C-4-1** — Migration `20261204000001_journal_lines_vat.sql`, postérieure à `20261203000003` de tva1-3. Réversible
+  avant publication.
+- **C-4-2** — Un seul champ `vat: Option<LineVat>` sur `NewJournalEntryLine` (et un objet `vat` dans la requête et la
+  réponse de l'API, omis quand absent), patron de `foreign` (Story 37-3a). Alternatives : quatre champs à plat (quatre
+  lignes de plus à chaque site de construction, JSON moins lisible) ; un `Default` (contraire au principe du type).
+  Réversible avant publication.
+- **C-4-3** — Index `idx_jel_vat_code (vat_code_id, entry_id)` ; la date vit sur `journal_entries` et son index
+  `(company_id, entry_date)` existe déjà. Alternative : dénormaliser la date sur la ligne (colonne de plus, à tenir
+  au `PUT`) ; écartée, mesure de performance laissée à TVA-3. Réversible (index seul).
+- **C-4-4** — `vat_base_amount` positif, sens donné par le côté de la ligne ; `CHECK` de cohérence (tout ou rien,
+  groupe 1-999, base sur rôle `tax`/`tax_deferred` seulement), en plus de la liste des quatre rôles. Alternative : les
+  règles en Rust seulement ; écartée, la forme est stable (patron `chk_jel_fx_all_or_none`). Assouplir un `CHECK` plus
+  tard reste hors de la liste de P3.
+- **C-4-5** — Rôles différés **non singletons** : `singleton_role` inchangée (la modifier serait un `MODIFY COLUMN`),
+  plans comptables inchangés. Alternative : singletons (garde des plans `chart_of_accounts/mod.rs:787` → comptes neufs
+  dans les trois plans, rien pour les sociétés existantes). Question Q-4-3.
+- **C-4-6** — `chk_accounts_role` supprimée puis recréée à douze valeurs, **sans** marqueur `-- breaking-skip-bump:` :
+  l'opération n'est pas dans la liste de P3 et élargit la liste ; commentaire SQL explicatif. Alternative : le marqueur
+  par prudence ; écartée (P4 vise les opérations listées). La passe de validation peut le contester.
+- **C-4-7** — L'écran des comptes (liste des rôles, libellés `account-role-*`, tests de longueur du frontend) est
+  laissé à tva1-5 : tva1-4 ne touche aucun fichier du frontend. Un compte de rôle différé posé par l'API s'affiche
+  d'ici là sans libellé propre.
+- **C-4-8** — Rôles `base_deferred` et `tax_deferred` admis par la base, **refusés par l'API** (`400
+  VAT_ROLE_DEFERRED_NOT_SUPPORTED`) jusqu'à TVA-7. Réversible (TVA-7 lève le refus).
+- **C-4-9** — Le contrôle des doublons du `POST` ignore les attributs de TVA.
+- **C-4-10** — La contre-passation recopie les attributs de TVA (débit et crédit permutés) et ne les contrôle pas :
+  elle reflète une écriture acceptée. Alternative : la contrôler (bloquerait une contre-passation datée d'une année
+  non assujettie).
+- **C-4-11** — Colonnes neuves **hors** `ABSENCES_ADMISES_EPIC_37` (précédent 47-1 ; la règle générique tolère une
+  colonne nullable absente). Alternative : les y inscrire (patron 37-3a).
+- **C-4-12** — `journal_entry_lines.vat_code_id` et `accounts.default_vat_code_id` sont deux **emplois** (`ON DELETE
+  RESTRICT`) : un code défaut d'un compte ne se supprime pas et ses champs structurants se figent. Alternative : le
+  défaut en `ON DELETE SET NULL`, hors emplois (modification des comptes sans entrée d'audit) ; écartée.
+- **C-4-13** — La proposition est servie par une route de lecture `GET /vat-codes/proposal`, source unique pour
+  tva1-5. Alternative : recalcul côté client depuis `GET /accounts`, `GET /vat-codes` et le statut (règle dupliquée).
+- **C-4-14** — Le serveur ne recopie jamais d'office le défaut du compte sur une ligne reçue sans `vat`. Question Q-4-4.
+- **C-4-15** — Au `PUT`, un code inactif déjà porté par l'écriture avant la modification est admis (patron C-1a-rp1-3).
+- **C-4-16** — Hors assujettissement, refus des codes `sale` à catégorie de taux, `purchase`, `acquisition`,
+  `correction`. Question Q-4-5.
+- **C-4-17** — « Compte de TVA » se décide par le rôle du compte (`VatPayable`, `VatRecoverable`, et les variantes
+  différées pour le refus d'une base), non par les désignations des paramètres de facturation ; une ligne `tax` exige
+  `VatPayable` ou `VatRecoverable`. Question Q-4-2.
+- **C-4-18** — Scission : la part non déductible est une ligne ordinaire sans code sur le compte de la charge ; le
+  serveur contrôle la part déductible par l'avertissement base × taux × part déductible (`scinder_tva`, arrondi de
+  `line_vat_amount`). Question Q-4-1.
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs
@@ -210,3 +258,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-1-4** (epic) — Dérogation à la borne de six stories (sept, par le découpage de tva1-1). *Proposition suivie* :
   oui, la découpe n'ajoute rien au périmètre.
 - **Q-1-5** (tva1-1a) — *Fermée en validation P7 de tva1-1a par C-1-27 (vingt et un codes).* Pas de code 221 (lieu de la prestation à l'étranger) au jeu suisse, ni 205, 225, 280 : la conception ne cite que l'exportation et les prestations exclues. *Proposition suivie* : dix-sept codes, l'utilisateur crée le 221 ; à décider avec la lecture du formulaire (Q-1-2).
+- **Q-4-1** (tva1-4) — Part non déductible d'un code d'achat : ligne ordinaire sans code sur le compte de la charge, ou
+  ligne codée (même code, rôle `base`) ? *Proposition suivie* : sans code (C-4-18).
+- **Q-4-2** (tva1-4) — « Compte de TVA » par le rôle du compte seul, ou aussi par les désignations des paramètres de
+  facturation ? *Proposition suivie* : le rôle seul (C-4-17).
+- **Q-4-3** (tva1-4) — Rôles différés non singletons dès TVA-1 ; en faire des singletons plus tard serait un
+  `MODIFY COLUMN` de `singleton_role`. *Proposition suivie* : non singletons (C-4-5).
+- **Q-4-4** (tva1-4) — Le serveur recopie-t-il d'office le défaut du compte sur une ligne reçue sans code ?
+  *Proposition suivie* : non, contrat des intégrations inchangé (C-4-14).
+- **Q-4-5** (tva1-4) — Codes refusés hors assujettissement. *Proposition suivie* : ventes imposables, impôt préalable,
+  acquisitions, corrections ; hors champ et ventes sans taux admis (C-4-16).

@@ -1443,7 +1443,7 @@ development_status:
   tva1-1b-codes-tva-ecran: drafted  # 2026-12-03 fille de tva1-1 : écran Paramètres → Codes TVA, textes, manuel, test G1, E2E et captures ; dépend de tva1-1a ; refs #394 ; validation à lancer
   tva1-2-taux-a-la-date: backlog  # closes #395
   tva1-3-reglages-tva-par-annee: backlog  # migration
-  tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
+  tva1-4-ligne-codee-serveur: drafted  # 2026-12-04 fiche tva1-4-ligne-codee-serveur.md (13 AC en deux parties, choix C-4-1 à C-4-18, Q-4-1 à Q-4-5) ; signal de splitting (sept modules) déclaré, découpe tva1-4a / tva1-4b proposée non appliquée ; dépend de tva1-3 ; refs #396 ; migration ; validation à lancer
   tva1-5-ligne-codee-saisie: backlog  # refs #396
   tva1-6-solde: backlog  # plafond 4 issues
   epic-tva-1-retrospective: optional
