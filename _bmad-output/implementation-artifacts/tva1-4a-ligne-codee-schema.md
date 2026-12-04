@@ -174,8 +174,8 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   test de `balance.rs:254`, `:268`.
 - `NewJournalEntryLine` (`entities/journal_entry.rs:251`) gagne **un** champ `vat: Option<LineVat>` (C-4-2), sans
   `Default` (le principe du type : « chaque site de construction dit ce qu'il pose ») ; **tous** les sites de
-  construction reçoivent `vat: None`, sauf la contre-passation (AC-6) et la saisie (AC-5). Recensés à la fiche : 49
-  en production (dont `invoice_settlements.rs` 7, `grouped_settlements.rs` 5, `supplier_invoices.rs` 5, `invoices.rs`
+  construction reçoivent `vat: None`, sauf la contre-passation (AC-6) et la saisie (AC-5). Recensés à la fiche : 42
+  en production, hors `mod tests` (dont `invoice_settlements.rs` 7, `grouped_settlements.rs` 5, `supplier_invoices.rs` 5, `invoices.rs`
   4, `credit_notes.rs` 4, `fx_revaluation.rs` 2, `journal_entry_conversions.rs` 2, `opening_complement.rs` 1,
   `journal_entries.rs:3800` 1, `routes/journal_entries.rs` 1, `opening_balances.rs` 1, `provider_accept.rs` 1,
   `wise.rs` 1, `kesh-reconciliation` `manual.rs` 2 et `split.rs` 2, `kesh-seed/src/pieges.rs` 2,
@@ -188,7 +188,7 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   `vat_group: Option<i16>` — `SMALLINT` signé —, `vat_base_amount: Option<Decimal>`) (et une méthode `vat() -> Option<LineVat>`, patron
   `foreign()`, qui lit le rôle par `FromStr` ; `is_no_op_change` compare les **colonnes**, non `vat()`, pour qu'un rôle
   illisible ne se confonde pas avec « sans TVA ») ; les littéraux `JournalEntryLine { … }` reçoivent les quatre champs :
-  `exports/csv_tables.rs:2072`, `routes/journal_entries.rs:1350` et `:1385` (tests unitaires) et ceux des dossiers
+  `exports/csv_tables.rs:2072`, `routes/journal_entries.rs:1324`, `:1350` et `:1385` (tests unitaires) et ceux des dossiers
   `tests/` (le compilateur les donne ; recomptés au Dev Agent Record) ; aucun chemin ne sérialise `JournalEntryLine` tel
   quel (les réponses passent par `JournalEntryLineResponse`, le MCP par `ecriture`, l'audit par `line_snapshot_json`,
   vérifié à la validation P2) ; `LINE_COLUMNS` (`repositories/journal_entries.rs:108-110`) et la copie de
@@ -259,7 +259,8 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   `VatCodeReferenceRefused { field, reason }` (`reason` : inconnu ou d'une autre société, inactif ; le **même**
   constructeur de réponse sert la traduction des 1452 de l'AC-7, avec `reason` inconnu) et
   `VatDefaultOnVatAccount { account_id: Option<i64> }`, traduites par la traduction globale de `kesh-api/src/errors.rs`
-  (C-4a-p6-2, C-4a-p7-1) ; un test unitaire de `errors.rs` par code (statut, code d'erreur, `details.accountId`
+  (C-4a-p6-2, C-4a-p7-1) et nommées au `match` exhaustif de `DbError::error_code` (`kesh-db/src/errors.rs:3015`, patron
+  `FxAccountInvalid` `:3023`) ; un test unitaire de `errors.rs` par code (statut, code d'erreur, `details.accountId`
   posé avec `Some`, `details` absent avec `None`, message non vide en quatre locales), et un test de route par
   chemin (création : sans `details` ; modification : `details.accountId` du compte). Un code supprimé entre la lecture et l'écriture ne peut pas se produire pour un
   compte — la transaction du compte tient `companies` en partage et le `DELETE` d'un code le demande `FOR UPDATE` —,
@@ -805,3 +806,22 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   1452 filet), registre (C-4a-p6-1 à C-4a-p6-3), i18n (bloc après `fr-CH:4893`). Symptômes grepés (`account_id }`,
   `details.accountId`, `:1388`, `audit_route_registry`) dans la fiche, la fiche sœur, le fichier d'epic et le
   registre ; restent les entrées passées du Change Log et du registre, annotées.
+- 2026-12-04 — **Validation P8** (huitième et dernière passe permise ; revue adversariale complète, contexte frais ;
+  rapport hors dépôt). Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Remédiations de la P7 relues
+  au code et confirmées : `delete_vat_code` (`routes/vat_codes.rs:568-604` : onboarding en amont, sentinelle, lecture,
+  `references_of_in_tx`, `delete_in_tx` `:591`, audit, commit), enveloppe `retry_app_on_deadlock` (`retry.rs:40`) et
+  patrons (`routes/accounts.rs:534`, `journal_entries.rs:1126`), patron `code_de_production` (`routes/admin.rs:1142`),
+  `find_by_id_for_company` non verrouillante (`repositories/vat_codes.rs:108`), `acquire_company_sentinel_lock`
+  (`bank_accounts.rs:2070`, `companies … FOR UPDATE`), 1451 / 1452 sans numéro (`kesh-db/src/errors.rs:3175-3176`),
+  traduction #184 (`kesh-api/src/errors.rs:5749`), `role` exigé au `PUT` (`routes/accounts.rs:577`), `Account` jamais
+  sérialisé tel quel (seuls `routes/accounts.rs` et `exports/csv_tables.rs` portent `mirror_account_id`),
+  `docs/api-external.md:1390`. LOW remédiés : (1) « 49 » sites de construction de `NewJournalEntryLine` en production,
+  incohérent avec sa propre ventilation (somme 42, recomptée au source : 40 hors `mod tests` plus `journal_entries.rs:3800`
+  et `test_fixtures::chf_line`) → 42 ; (2) littéral `JournalEntryLine { … }` de `routes/journal_entries.rs:1324`
+  absent de la liste → ajouté ; (3) `DbError::error_code` (`match` exhaustif, `errors.rs:3015`) non nommé pour les deux
+  variantes neuves → nommé à l'AC-4. Non remédiable ici (fichier hors périmètre) : le fichier d'epic dit encore « huit
+  stories ». **À recontrôler à l'étape 0 du développement** (aucun MEDIUM remédié en P8 ; liste des seules prémisses
+  neuves de cette passe) : (a) 42 sites de production de `NewJournalEntryLine` — `grep -rn 'NewJournalEntryLine {' crates/`
+  hors `tests/`, `mod tests` et signatures ; (b) arms de `DbError::error_code` (`kesh-db/src/errors.rs:3015`) ; (c) littéral
+  `JournalEntryLine {` de `routes/journal_entries.rs:1324`. Symptômes grepés (`\b49\b`, `:1350`, `error_code`) dans la
+  fiche et le registre.
