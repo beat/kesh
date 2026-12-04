@@ -228,7 +228,8 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   l'insertion du plan livré (`bulk_create_from_chart`, `:2589`) et les tests le laissent `NULL` (colonne nullable, non
   citée) ; `bulk_create` (`:2431`, `INSERT` `:2447`), qui reçoit des `NewAccount`, **lie** le champ comme la devise —
   son commentaire (Story 37-1) le veut : « un `INSERT` qui les ignorerait les perdrait en silence » — même sans
-  appelant de production aujourd'hui (validation P3). Sites
+  appelant de production aujourd'hui (validation P3) ; il **ne juge pas** les refus ci-dessous (ni société ni état
+  du code) : son doc-comment le dit, et tout appelant futur les juge avant lui (validation P7). Sites
   de construction de `NewAccount` et `AccountUpdate` : `None` ou valeur reprise, recomptés au Dev Agent Record.
 - API (`routes/accounts.rs`) : `CreateAccountRequest` (`:40`) accepte `defaultVatCodeId` facultatif ;
   `UpdateAccountRequest` (`:224`) l'accepte en `Option<Option<i64>>` (désérialiseur `present_or_null`, `:207`, celui de
@@ -250,13 +251,17 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   (argument `field`), **sauf** si ce code est déjà le défaut du compte (patron C-1a-rp1-3) ; défaut sur un compte de
   rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred` ou `VatRecoverableDeferred` (conception § 1.2), y
   compris quand c'est le rôle qui change sur un compte qui porte un défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT`
-  (message i18n `error-vat-default-on-vat-account`, `details.accountId`). Ces refus étant jugés dans le dépôt, qui
+  (message i18n `error-vat-default-on-vat-account`, sans argument ; `details.accountId` **à la modification
+  seulement** — à la création, le refus précède l'`INSERT` et le compte n'a pas encore d'identifiant : `details`
+  absent, C-4a-p7-1). Les trois refus se jugent dans cet ordre : code inconnu ou d'une autre société, code inactif,
+  compte de TVA (un rôle de TVA avec un code inconnu rend donc le premier). Ces refus étant jugés dans le dépôt, qui
   rend des `DbError`, ils sont portés par **deux variantes neuves de `DbError`** (`kesh-db/src/errors.rs`) :
   `VatCodeReferenceRefused { field, reason }` (`reason` : inconnu ou d'une autre société, inactif ; le **même**
   constructeur de réponse sert la traduction des 1452 de l'AC-7, avec `reason` inconnu) et
-  `VatDefaultOnVatAccount { account_id }`, traduites par la traduction globale de `kesh-api/src/errors.rs`
-  (C-4a-p6-2) ; un test unitaire de `errors.rs` par code (statut, code d'erreur, `details.accountId`, message
-  non vide en quatre locales). Un code supprimé entre la lecture et l'écriture ne peut pas se produire pour un
+  `VatDefaultOnVatAccount { account_id: Option<i64> }`, traduites par la traduction globale de `kesh-api/src/errors.rs`
+  (C-4a-p6-2, C-4a-p7-1) ; un test unitaire de `errors.rs` par code (statut, code d'erreur, `details.accountId`
+  posé avec `Some`, `details` absent avec `None`, message non vide en quatre locales), et un test de route par
+  chemin (création : sans `details` ; modification : `details.accountId` du compte). Un code supprimé entre la lecture et l'écriture ne peut pas se produire pour un
   compte — la transaction du compte tient `companies` en partage et le `DELETE` d'un code le demande `FOR UPDATE` —,
   et la traduction de la 1452 de `fk_accounts_default_vat_code` (AC-7) n'est qu'un filet, éprouvé au dépôt et à la
   traduction, non par la route. L'archivage et la réactivation ne touchent pas le défaut. Changer le défaut ne touche **aucune** ligne (test : une ligne codée d'après
@@ -399,7 +404,9 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
     toute autre erreur — en particulier un interblocage (1213), que le rejeu ci-dessous doit pouvoir reconnaître
     (`crate::retry::is_app_deadlock` vrai avant et après la traduction) ; (4) route — `delete_vat_code` passe par
     le rejeu : test de forme du module `routes/vat_codes.rs` (`mod tests`, lecture de son propre source par
-    `include_str!`, patron de `audit_route_registry.rs`) qui isole le corps de `delete_vat_code` et exige, dans
+    `include_str!`, **code de production seul** — coupé avant `#[cfg(test)]`, lignes de commentaire `//` écartées,
+    patron `code_de_production` de `routes/admin.rs:1142` —, sans quoi les textes fabriqués des sondes, qui portent
+    les mêmes chaînes, seraient lus comme le corps réel) qui isole le corps de `delete_vat_code` et exige, dans
     l'ordre, `retry_app_on_deadlock("vat_codes::delete"` puis `delete_in_tx` ; la fonction de contrôle est pure et se
     teste sur des textes fabriqués (sondes anti-test-muet : un corps sans le rejeu, et un corps où `delete_in_tx`
     précède le rejeu, sont refusés) — aucun test à deux connexions.
@@ -465,9 +472,12 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
 **AC-8 — `docs/api-external.md` et i18n (part de la story).** *(Correspond à l'AC-13 de la fiche mère, part A.)*
 - `docs/api-external.md` : § « Saisir une écriture » / « Modifier une écriture » : l'objet `vat` des lignes (requête,
   réponse, omis quand absent), les refus de forme de l'AC-5 et `VAT_ROLE_DEFERRED_NOT_SUPPORTED`, la contre-passation
-  qui recopie les codes ; § des comptes : `defaultVatCodeId`, `VAT_DEFAULT_ON_VAT_ACCOUNT`, les deux rôles de compte
+  qui recopie les codes ; § des comptes : `defaultVatCodeId` (absent = inchangé, `null` = retiré), ses refus —
+  code inconnu ou d'une autre société, code inactif (sauf s'il est déjà le défaut du compte), dans cet ordre, en
+  `400 VALIDATION_ERROR` nommant `defaultVatCodeId` —, `VAT_DEFAULT_ON_VAT_ACCOUNT` (`details.accountId` à la
+  modification seulement, C-4a-p7-1), les deux rôles de compte
   neufs (liste des rôles et colonnes de `accounts.csv` de `:1468`, « seize colonnes » → dix-sept) ; colonnes de
-  `journal_entry_lines.csv` ; et le paragraphe de `:1388` (« L'export global et les codes TVA »), dont la phrase
+  `journal_entry_lines.csv` ; et le paragraphe de `:1390` (« L'export global et les codes TVA »), dont la phrase
   « aucun fichier existant ne change de colonnes » devient fausse : elle nomme désormais les colonnes ajoutées à
   `accounts.csv` et à `journal_entry_lines.csv` (en fin de ligne) ; le `422` d'un `codeId` ou `group` non entier (`POST`, `PUT`) et le `400` de la conversion
   (AC-5) ; le `400` d'un champ de `vat` absent (AC-5, C-4a-p3-3) ; le refus de `vat` dans une conversion (AC-5) ;
@@ -507,13 +517,15 @@ Tests d'abord, constatés rouges, puis le code.
 - [ ] **T2 — Rôles** (AC-2) : tests de l'énumération et du `CHECK` (rouges), deux copies, bilan.
 - [ ] **T3 — Transport** (AC-3, AC-5, AC-6) : test du `PUT` qui garde les codes, test de contre-passation qui les
   recopie, test d'audit inchangé, tests de forme (dont `group` 40000 → `400`, `group` chaîne → `422` au `POST` et au `PUT`, `400` à la conversion),
-  `baseAmount` hors `DECIMAL(19,4)` → `400`, champ de `vat` absent → `400`, `PUT` sans `vat` qui retire le code,
+  `baseAmount` hors `DECIMAL(19,4)` → `400`, champ de `vat` absent → `400`, rôle différé →
+  `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (`POST` et `PUT`), `PUT` sans `vat` qui retire le code,
   test de la conversion qui refuse `vat` ; `vat_lines.rs` (`VatLineRole`, `LineVat`), `JournalEntryLineDraft.vat`, `vat: None`
   partout, `insert_lines`, `LINE_COLUMNS`, `is_no_op_change`, `line_snapshot_json`, lecture `OriginLine` de la
   contre-passation, DTO.
-- [ ] **T4 — Comptes** (AC-4) : tests des refus, de l'absence = inchangé et de l'audit (`defaultVatCodeId` dans
-  l'instantané) ; lecture du code par `find_by_id_for_company` (non verrouillante, C-0-4) ; entité, dépôt
-  (`bulk_create` compris), route.
+- [ ] **T4 — Comptes** (AC-4) : tests des refus (ordre compris, `details` à la création et à la modification), de
+  l'absence = inchangé et de l'audit (`defaultVatCodeId` dans l'instantané), tests unitaires de traduction des deux
+  variantes `DbError` neuves ; lecture du code par `find_by_id_for_company` (non verrouillante, C-0-4) ; entité,
+  dépôt (`bulk_create` compris), variantes `VatCodeReferenceRefused` et `VatDefaultOnVatAccount`, route.
 - [ ] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export, et
   tests de la traduction des 1451 / 1452 (AC-7, « Intégrité des emplois, sans verrou neuf ») ; puis `EMPLOIS`,
   traduction 1451 dans `delete_vat_code`, traductions 1452 dans la traduction globale, CSV. Aucune lecture
@@ -583,7 +595,8 @@ C-4a-p3-1 et C-4a-p4-1 à C-4a-p4-3 — l'intégrité repose sur les clés étra
 limite écrite (AC-7) ; **C-4a-p5-1** (traductions 1451 / 1452 : lieu, critère du message, tests sans concurrence) ;
 **C-4a-p6-1 à C-4a-p6-3** (validation P6 : rejeu du seul `DELETE` d'un code par l'enveloppe `AppError`, refus du
 défaut d'un compte rendus par des variantes `DbError` et message du code inactif, forme de
-`VAT_ROLE_DEFERRED_NOT_SUPPORTED`).
+`VAT_ROLE_DEFERRED_NOT_SUPPORTED`) ; **C-4a-p7-1** (validation P7 : `details.accountId` de
+`VAT_DEFAULT_ON_VAT_ACCOUNT` à la modification seulement, ordre des refus du défaut).
 Question **Q-4-3**
 (rôles différés non singletons) ; **Q-4-6** (dérogation : l'epic compte neuf stories).
 
@@ -771,3 +784,24 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   `ConversionBody`), AC-7 hors rejeu, i18n (parité, gardes), RBAC (aucune route neuve). Symptômes grepés (`deux
   limites`, `limite (b)`, `rejeu neuf`, `aucun rejeu`, `23 sites`, `29`, `reference-unknown`) dans la fiche et le
   registre après chaque patch ; restent les entrées passées du Change Log et du registre, annotées.
+- 2026-12-04 — **Validation P7** (revue adversariale complète, contexte frais ; rapport hors dépôt). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW**. Remédiations de la P6 relues au code et confirmées :
+  enveloppe `AppError` `retry_app_on_deadlock` et `is_app_deadlock` (`kesh-api/src/retry.rs:29`, `:40`), corps de
+  `delete_vat_code` (`routes/vat_codes.rs:568-604` : onboarding en amont, sentinelle, lectures, `delete_in_tx`,
+  audit, commit), patrons `accounts::create` (`routes/accounts.rs:534`) et `update_journal_entry` (`:1195`), `retry_with`
+  partagé, 1451 / 1452 sans numéro (`kesh-db/src/errors.rs:3175-3176`), traduction globale et #184
+  (`kesh-api/src/errors.rs:5749`), 1213 → 500 (`:7226`), précédent de variante `DbError` métier (`FxAccountInvalid`,
+  `field` / `reason`), `role` exigé au `PUT` d'un compte (`routes/accounts.rs:577`), décompte `kesh-report` (20
+  constructions hors trois signatures, dont trois en `..chf_line(..)` : 17). MEDIUM : (1) *neuf, né de la P6* —
+  `VatDefaultOnVatAccount { account_id }` et `details.accountId` étaient prescrits aussi pour la **création**, où le
+  refus précède l'`INSERT` et le compte n'a pas d'identifiant → `account_id: Option<i64>`, `details` absent à la
+  création, test par chemin (AC-4, AC-8, T4, C-4a-p7-1). LOW remédiés : ordre des trois refus du défaut non écrit ;
+  test de forme du rejeu qui lirait aussi les textes fabriqués de ses sondes (code de production seul, patron
+  `code_de_production`, `routes/admin.rs:1142`) ; refus du code inactif de `defaultVatCodeId` absent de l'AC-8
+  (`docs/api-external.md`) ; `docs/api-external.md:1388` → `:1390` ; T3 et T4 sans les tests de
+  `VAT_ROLE_DEFERRED_NOT_SUPPORTED` et des variantes `DbError` ; `bulk_create` qui ne juge pas les refus (dit). Axes
+  relus sans autre finding : concurrence du `DELETE` rejoué (ordres de verrous `companies` → code au compte et à la
+  création d'écriture, cycle avec le `PUT` d'écriture seul), fiche sœur tva1-4b (AC-4 : lecture non verrouillante,
+  1452 filet), registre (C-4a-p6-1 à C-4a-p6-3), i18n (bloc après `fr-CH:4893`). Symptômes grepés (`account_id }`,
+  `details.accountId`, `:1388`, `audit_route_registry`) dans la fiche, la fiche sœur, le fichier d'epic et le
+  registre ; restent les entrées passées du Change Log et du registre, annotées.

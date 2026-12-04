@@ -370,10 +370,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `VatDefaultOnVatAccount { account_id }` (`400 VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId`). Alternatives :
   `DbError::InvalidInput(String)` (ne porte ni le champ ni l'identifiant) ; un contrôle en pré-vol de la route par le
   pool (écarté en P2 : refus jugés hors transaction). Réversible avant publication.
+  *(Précisé en validation P7 de tva1-4a : `account_id` devient `Option<i64>`, C-4a-p7-1.)*
 - **C-4a-p6-3** (validation P6 de tva1-4a) — `VAT_ROLE_DEFERRED_NOT_SUPPORTED` est une variante `AppError` dédiée avec
   `details.line` (rang 1-based) et un message sans argument, contrôlée dans `parse_entry_body` après le contrôle du
   rôle et avant celui du groupe. Alternative : un `VALIDATION_ERROR` de forme (perd le code stable que TVA-7 lèvera).
   Réversible (TVA-7 lève le refus).
+- **C-4a-p7-1** (validation P7 de tva1-4a) — `VAT_DEFAULT_ON_VAT_ACCOUNT` à la **création** d'un compte : le refus
+  précède l'`INSERT`, le compte n'a pas d'identifiant ; la variante porte `account_id: Option<i64>`, `details.accountId`
+  posé à la modification, `details` absent à la création. Ordre des refus du défaut : code inconnu ou d'une autre
+  société, code inactif, compte de TVA. Alternatives : `details.accountId: null` à la création (un champ toujours
+  présent mais vide, contre la convention « omis quand absent ») ; `details.role` (le rôle refusé) à la place de
+  l'identifiant (perd le compte visé à la modification). Réversible avant publication.
 
 ## Questions produit
 
