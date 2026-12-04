@@ -39,7 +39,9 @@ sauvegarde complète obligatoire avant la mise à jour. ⚠️ Un changement de 
 | tva1-2a — Taux à la date, serveur | accès daté unique, retrait des accès sans date, contrôles des factures, articles et avoirs, code `VAT_RATE_NOT_VALID_AT_DATE`, garde d'inventaire, API externe | closes #395 | non | tva1-1a |
 | tva1-2b — Taux à la date, écrans | chargeur daté unique des taux, formulaires (facture, avoir, article, facture fournisseur, assistant d'achat), i18n, manuel, E2E et captures | refs #395 | non | tva1-2a |
 | tva1-3 — Réglages TVA par année | `vat_registrations` et `vat_years` (toutes les valeurs de `method`, `periodicity`, `consideration`) ; contrôles du § 2.2 (refus et avertissements, audit) ; écran *Paramètres → TVA* | — | oui | tva1-1a |
-| tva1-4 — Ligne d'écriture codée, côté serveur | `accounts.default_vat_code_id` ; `journal_entry_lines.vat_code_id`, `vat_role` (rôles différés compris), `vat_group`, `vat_base_amount` ; index ; rôles de compte `VatPayableDeferred` et `VatRecoverableDeferred` ; proposition par le compte et l'équivalence ; contrôles ; scission déductible et non déductible ; API | refs #396 | oui | tva1-1a, tva1-3 |
+| tva1-4 — Ligne d'écriture codée, côté serveur | `split` (sept modules) : voir tva1-4a et tva1-4b ; `accounts.default_vat_code_id` ; `journal_entry_lines.vat_code_id`, `vat_role` (rôles différés compris), `vat_group`, `vat_base_amount` ; index ; rôles de compte `VatPayableDeferred` et `VatRecoverableDeferred` ; proposition par le compte et l'équivalence ; contrôles ; scission déductible et non déductible ; API | refs #396 | oui | tva1-1a, tva1-3 |
+| tva1-4a — Ligne codée, schéma et transport | migration (colonnes de compte et de ligne, index, rôles de compte différés), attributs portés par le `PUT` et la contre-passation, `defaultVatCodeId`, inventaire clos des chemins d'écriture, sauvegarde et export | refs #396 | oui | tva1-1a |
+| tva1-4b — Ligne codée, contrôles | réglage à la date, proposition par le compte et l'équivalence, refus et avertissements du § 1.3, scission déductible et non déductible, audit | refs #396 | non | tva1-4a, tva1-3 |
 | tva1-5 — Ligne d'écriture codée, côté saisie | formulaire d'écriture : colonne de code, proposition, ligne de TVA générée et liée, écart d'arrondi averti ; code affiché au grand livre et au journal | refs #396 | non | tva1-4 |
 | tva1-6 — Solde | dette des stories tva1-1 à tva1-5, plafonnée (ci-dessous) | — | non | tva1-1 à tva1-5 |
 
@@ -48,8 +50,8 @@ peuvent avancer ensemble (deux stories au plus à la fois). Les autres s'enchaî
 
 ## Dérogation à la borne de six stories
 
-L'epic compte **huit stories** (tva1-1a, tva1-1b, tva1-2a, tva1-2b, tva1-3 à tva1-6) au lieu de six : tva1-1
-(six crates) et tva1-2 (recyclage des remédiations côté écrans) ont été découpées par la règle de splitting préventif
+L'epic compte **neuf stories** (tva1-1a, tva1-1b, tva1-2a, tva1-2b, tva1-3, tva1-4a, tva1-4b, tva1-5, tva1-6) au lieu
+de six : tva1-1 (six crates), tva1-2 (recyclage des remédiations côté écrans) et tva1-4 (sept modules) ont été découpées par la règle de splitting préventif
 (§ *Review Iteration Rule* de `CLAUDE.md`), sans rien ajouter au périmètre. **Dérogation acceptée** (2026-12-04,
 consigne transmise par le coordinateur : elle découle de la règle de découpage préventif).
 

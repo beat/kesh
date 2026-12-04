@@ -1441,7 +1441,9 @@ development_status:
   tva1-1-codes-tva: split  # 2026-12-03 fiche tva1-1-codes-tva.md (20 AC, choix C-1-1 à C-1-14, Q-1-1 à Q-1-3) ; 2026-12-03 : découpée en tva1-1a et tva1-1b, règle de splitting préventif, six modules — closes #394 ; migration
   tva1-1a-codes-tva-serveur: done  # 2026-12-04 revue de code close (P1 0/1/1/6 → P2 0/0/0/2 → P3 0/0/1 hors périmètre/3 → P4 0/0/0/2) ; 2026-12-03 fille de tva1-1 : schéma, catalogue, dépôt, onboarding et démo, API, sauvegarde et export, libellés du jeu ; closes #394 ; migration ; 2026-12-03 validation terminée au plafond de huit passes, ready-for-dev ; 2026-12-03 développement commencé, in-progress ; 2026-12-03 développement terminé (code 724150101), gates verts (nextest 7346/7346, front 6570, E2E vat-rates 4/4), review
   tva1-1b-codes-tva-ecran: drafted  # 2026-12-03 fille de tva1-1 : écran Paramètres → Codes TVA, textes, manuel, test G1, E2E et captures ; dépend de tva1-1a ; refs #394 ; validation à lancer
-  tva1-2-taux-a-la-date: backlog  # closes #395
+  tva1-2-taux-a-la-date: split  # closes #395 ; 2026-12-03 découpée en 2a (serveur) et 2b (écrans) : recyclage de sévérité aux P3 et P4, côté écrans
+  tva1-2a-taux-a-la-date-serveur: done  # 2026-12-04 revue de code close (P1 0/0/0/8 → P2 ciblée 0/0/0/2) ; refs #395 ; 2026-12-03 fille serveur, validation terminée au plafond de huit passes ; 2026-12-04 développement terminé (code deb779b1f), nextest 7385/7386 (seul échec : dates_bornes_e2e::q_taux_tva_date, ligne de base, hors story), front Vitest 6570, E2E partiel 62/63 (fiscal-years.spec.ts:282, annoncé, à tva1-2b), review
+  tva1-2b-taux-a-la-date-ecrans: drafted  # refs #395 ; 2026-12-03 fille écrans, dépend de 2a, publiée avec elle
   tva1-3-reglages-tva-par-annee: backlog  # migration
   tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
   tva1-5-ligne-codee-saisie: backlog  # refs #396

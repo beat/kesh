@@ -2648,6 +2648,67 @@ fn designated_account_wrong_type_response(
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
 }
 
+/// Réponse **400 `VAT_RATE_NOT_VALID_AT_DATE`** (Story tva1-2a, #395) : un ou
+/// plusieurs taux de TVA hors vigueur à la date qui les juge. `details { date,
+/// rates, basis }` — la date en ISO, les taux normalisés
+/// ([`kesh_db::errors::taux_affiche`]), la base (`documentDate`, `invoiceDate`,
+/// `today`) ; le message dit la date au format suisse et un remède par base.
+/// Aucun sélecteur de pluriel : les phrases valent pour un ou plusieurs taux.
+///
+/// Un littéral de repli par clé, écrit en entier : la garde G9
+/// (`textes_coherents.rs`) ne compare que des littéraux.
+fn vat_rate_not_valid_at_date_response(
+    date: chrono::NaiveDate,
+    rates: &[rust_decimal::Decimal],
+    basis: kesh_db::errors::VatRateBasis,
+) -> Response {
+    use kesh_db::errors::VatRateBasis as B;
+    let ecrits: Vec<String> = rates.iter().map(kesh_db::errors::taux_affiche).collect();
+    let rates = ecrits.join(", ");
+    let date_suisse = kesh_i18n::format_date(&date);
+    let mut args = FluentArgs::new();
+    args.set("rates", rates.clone());
+    args.set("date", date_suisse.clone());
+    let message = {
+        let date = &date_suisse;
+        match basis {
+            B::DocumentDate => t_args(
+                "error-vat-rate-not-valid-at-date",
+                &format!(
+                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
+                ),
+                &args,
+            ),
+            B::InvoiceDate => t_args(
+                "error-vat-rate-not-valid-at-invoice-date",
+                &format!(
+                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
+                ),
+                &args,
+            ),
+            B::Today => t_args(
+                "error-vat-rate-not-valid-today",
+                &format!(
+                    "Taux de TVA non valable : {rates} % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur."
+                ),
+                &args,
+            ),
+        }
+    };
+    let body = serde_json::json!({
+        "error": {
+            "code": "VAT_RATE_NOT_VALID_AT_DATE",
+            "message": message,
+            "details": {
+                "date": date.to_string(),
+                "rates": ecrits,
+                "basis": basis.as_str(),
+            },
+        }
+    });
+    (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
 /// Réponse **400 `NUMBER_FORMAT_UNRENDERABLE`** (Story 35-1, #948, D4, D5) : une
 /// phrase sur la pièce (facture ou avoir), une sur la cause — qui nomme le
 /// format, l'exercice, et dit où corriger —, `details { document, cause }`.
@@ -6741,14 +6802,13 @@ impl IntoResponse for AppError {
                         "Cette écriture a été contre-passée : elle ne peut plus être modifiée ni supprimée.",
                     ),
                 ),
-                // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
-                // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
-                // ressource visée (asymétrie figée par la 24-4a et suivie par la
-                // 24-4b).
-                //
-                // ⚠️ Le message NOMME LES DEUX BORNES — jusqu'où les livres sont
-                // fermés, et de quand est l'écriture refusée. Un refus qui ne dit
-                // pas où s'arrête le verrou envoie l'utilisateur deviner.
+                // Story tva1-2a (#395) — un taux de TVA hors vigueur à la date
+                // qui le juge (facture, validation, avoir, article). Remplace
+                // tout refus de taux de ces routes, l'inconnu compris (jusqu'à
+                // cette story : `400 VALIDATION_ERROR`, taux non autorisé).
+                DbError::VatRatesNotValidAtDate { date, rates, basis } => {
+                    vat_rate_not_valid_at_date_response(date, &rates, basis)
+                }
                 // Story 25-4-e (#495) — la facture sous le montant minimum : le
                 // message nomme les deux montants, au centime.
                 DbError::InvoiceBelowMinimum { total, minimum } => {
@@ -6799,6 +6859,14 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
+                // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
+                // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
+                // ressource visée (asymétrie figée par la 24-4a et suivie par la
+                // 24-4b).
+                //
+                // ⚠️ Le message NOMME LES DEUX BORNES — jusqu'où les livres sont
+                // fermés, et de quand est l'écriture refusée. Un refus qui ne dit
+                // pas où s'arrête le verrou envoie l'utilisateur deviner.
                 DbError::PeriodLocked {
                     locked_through,
                     attempted,
