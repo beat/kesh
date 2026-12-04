@@ -290,8 +290,12 @@ const PREFIXES = [
  * Story 63-1 (#1754) : **480 → 481**, relevé par la garde (`expected 481 to be 480`,
  * `$GATE_LOGS/e63/t4-vitest-1.log`) — `supplier-invoices-cancel-blocked-period-locked`
  * (`invoice-cancel.ts`), le motif de la période verrouillée.
+ *
+ * Story tva8-1b : **481 → 482**, relevé par la garde (`expected 482 to be 481`,
+ * `logs/1b-final/front-test-unit.log`) — `error-lettering-account-frozen`
+ * (`open-items-labels.ts`), la prévision du délettrage d'un groupe gelé.
  */
-const CLES_RELEVEES = 481;
+const CLES_RELEVEES = 482;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

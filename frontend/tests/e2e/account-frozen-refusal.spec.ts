@@ -94,7 +94,7 @@ test('modifier une écriture d’un compte gelé : le refus nomme le compte et l
 		await page.getByTestId('edit-entry').click();
 		await expect(page.locator('#entry-description')).toHaveValue(libelle);
 		await page.fill('#entry-description', `${libelle} corrigé`);
-		await page.getByRole('button', { name: 'Valider' }).click();
+		await page.getByTestId('journal-entry-submit').click();
 
 		const message = page.getByText(`Le compte ${gele.number} est gelé jusqu'au ${suisse(borne)}`);
 		await expect(message).toBeVisible({ timeout: 10000 });
