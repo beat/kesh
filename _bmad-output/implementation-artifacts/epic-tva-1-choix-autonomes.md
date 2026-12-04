@@ -345,6 +345,29 @@ produit sont écrites à part, et le développement suit la proposition de la co
   un test Vitest rend chaque libellé sans `{ $x }` survivant. Motif : `i18n-entrees-a-variables.test.ts` ne relève
   que les sites à clé littérale, et la table passe par un site à gabarit. Alternative : un `i18nMsg` littéral par code
   (écartée : dix-neuf sites au lieu d'une table, contre C-3-27). Réversible (tests).
+- **C-3-31** (développement) — Le dépôt `vat_settings` expose deux formes de lecture : générique en exécuteur
+  (`load_for_company`, `status_at`, par `sqlx::Acquire` : pool, connexion, transaction) et sur connexion
+  (`load_for_company_on`, `status_at_on`, `&mut MySqlConnection`). Motif : le futur d'un handler Axum qui appelle la
+  forme générique sur `&mut **tx` n'est pas `Send` (inférence de durée de vie de `Acquire<'a>`), ce qui rend le
+  handler non montable ; la forme sur connexion le permet, et tva1-4 l'appellera dans sa transaction. Alternative :
+  une seule forme sur connexion (écartée : l'export global et les tests lisent sur le pool). Réversible.
+- **C-3-32** (développement) — `year_has_filed_period` prend `&mut Transaction` (et non un exécuteur générique) :
+  il n'est appelé que sous le verrou de société. Réversible à la branche des dépôts (TVA-4.1).
+- **C-3-33** (développement) — L'avertissement d'année réévalué pour une **inscription** touche l'année elle-même
+  (tous ses avertissements d'année, dont la couverture `YEAR_PARTIALLY_REGISTERED`) et ses trois suivantes réglées
+  (avertissements de changement seuls), toujours par différence. Motif : « Couverture modifiée par une inscription »
+  (AC-7) nomme les années touchées et leurs suivantes ; la couverture d'une année touchée est l'information la plus
+  directe. Alternative : n'évaluer que les avertissements de changement aussi pour l'année touchée (écartée : la
+  couverture devenue partielle ne serait pas dite). Réversible (`kesh-core`).
+- **C-3-34** (développement) — Messages des refus `VAT_*` : `Display` de `Refus` dans `kesh-core`, première lettre
+  capitalisée et point final par l'API ; `details` porte `{ method, periodicity }`, `{ otherRegistrationId }` ou
+  `{ year }`. Le statut de `GET /status` rend `reason` `not_registered` ou `year_not_set`. Réversible.
+- **C-3-35** (développement) — La garde Rust de la liste close est **G28** de `textes_coherents.rs` (numéro suivant
+  G27) ; une autre story de l'epic qui ajouterait une garde la renumérote à la fusion. Le suffixe de clé d'un code se
+  dérive du code (`VAT_` et `SETTINGS_` retirés, minuscules, tirets) et Vitest l'égale à la table. Réversible.
+- **C-3-36** (développement) — Le numéro TVA s'affiche par une clé à variable (`vat-settings-number-display` :
+  `{ $number } TVA`, `MWST`, `IVA`, `VAT`), et l'écran pré-remplit une inscription neuve avec l'IDE de la société
+  (`GET /companies/current`), sans bloquer si la lecture échoue. Réversible.
 
 ## Questions produit
 

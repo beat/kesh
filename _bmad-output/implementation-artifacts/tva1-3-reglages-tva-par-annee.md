@@ -1,6 +1,6 @@
 # Story tva1-3 : Réglages TVA par année
 
-Status: drafted
+Status: review
 
 <!-- Fiche écrite le 2026-12-03 par l'agent de fiche (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -622,29 +622,29 @@ l'assujettissement se déclare, C-3-8) ; les tests d'onboarding et de comptage d
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : relire au code chaque ligne citée (elles valent à `fb291efc2`, plus tva1-1a fusionnée) ;
+- [x] **T0 — Étape 0** : relire au code chaque ligne citée (elles valent à `fb291efc2`, plus tva1-1a fusionnée) ;
   écart déclaré au Change Log, ligne lue citée. Relire la fiche et le code de tva1-1a : `VatMethod`, garde
   d'onboarding exposée, horodatage de sa migration, entrées de `ABSENCES_ADMISES_EPIC_37`.
-- [ ] **T1 — Domaine** (AC-4 à AC-7, AC-9) : tests des constantes, des périodes complètes, des refus, de chaque
+- [x] **T1 — Domaine** (AC-4 à AC-7, AC-9) : tests des constantes, des périodes complètes, des refus, de chaque
   avertissement (émis et non émis) et du statut à une date ; puis `kesh-core/src/accounting/vat_settings.rs`.
-- [ ] **T2 — Migration et schéma** (AC-1 à AC-3, AC-14) : tests de contraintes sur le squash (rouges : tables
+- [x] **T2 — Migration et schéma** (AC-1 à AC-3, AC-14) : tests de contraintes sur le squash (rouges : tables
   absentes), puis migration, squash, `migrations_fresh_install`, ligne d'audit et compteurs recomptés, P6 inspecté
   (`total` et soustracteur de la fenêtre du même pas), listes et totaux codés en dur de l'AC-14 mis à jour (`EMPTY_BEFORE_RESET` de `onboarding_audit_e2e.rs` compris).
-- [ ] **T3 — Dépôt** (AC-8, AC-9) : tests du dépôt (CRUD scopé, verrou optimiste, `status_at`, chargeur) et de la
+- [x] **T3 — Dépôt** (AC-8, AC-9) : tests du dépôt (CRUD scopé, verrou optimiste, `status_at`, chargeur) et de la
   garde `ACCROCHE-TVA-4` ; puis `entities/vat_settings.rs`, `repositories/vat_settings.rs`.
-- [ ] **T4 — API** (AC-10 à AC-13) : `crates/kesh-api/tests/vat_settings_e2e.rs`, puis `routes/vat_settings.rs`,
+- [x] **T4 — API** (AC-10 à AC-13) : `crates/kesh-api/tests/vat_settings_e2e.rs`, puis `routes/vat_settings.rs`,
   erreurs neuves (`errors.rs`), montage dans `lib.rs`, `audit_labels`, registre d'audit, `admin_pat_denied_e2e`,
   extracteurs `impl_validation_extractor!`, ordre des contrôles (AC-6, C-3-25), `EXCEPTIONS` de `dates_recues_garde.rs` et tests de
   `dates_bornes_e2e.rs` (AC-12), `admin-manual.tex` (« N des M routes », AC-14).
-- [ ] **T5 — Sauvegarde et export** (AC-14) : tests d'aller-retour et d'import ancien, puis inventaire, absences
+- [x] **T5 — Sauvegarde et export** (AC-14) : tests d'aller-retour et d'import ancien, puis inventaire, absences
   admises, export CSV.
-- [ ] **T6 — Écran** (AC-15, AC-16) : Vitest, puis feature et route, carte de *Paramètres*, clés i18n ×4,
+- [x] **T6 — Écran** (AC-15, AC-16) : Vitest, puis feature et route, carte de *Paramètres*, clés i18n ×4,
   `sitesTotal` et les déclarations de familles de `i18n-keys.test.ts` (AC-16).
-- [ ] **T7 — Manuel et API** (AC-17) ; le compte du registre dans `docs/manual/fr/admin-manual.tex:3703` (AC-14), de pair avec T4.
-- [ ] **T8 — E2E et captures** (AC-19) ; non-régression (AC-18).
-- [ ] **T9 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend, E2E
+- [x] **T7 — Manuel et API** (AC-17) ; le compte du registre dans `docs/manual/fr/admin-manual.tex:3703` (AC-14), de pair avec T4.
+- [x] **T8 — E2E et captures** (AC-19) ; non-régression (AC-18).
+- [x] **T9 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), gate frontend, E2E
   partiel des specs touchées et neuves ; ne déclarer que ce qui a tourné, avec ses chiffres.
-- [ ] **T10 — Traçage** : ouvrir (ou faire ouvrir par l'orchestrateur, aucun accès GitHub pour l'agent) l'issue des
+- [x] **T10 — Traçage** : ouvrir (ou faire ouvrir par l'orchestrateur, aucun accès GitHub pour l'agent) l'issue des
   collectivités publiques et fondations (AC-6, limite, Q-3-4) et celle du changement d'`org_type` d'une société
   qui a une année en taux forfaitaire (Q-3-3, refus proposé) ; les citer au Change Log.
 
@@ -771,11 +771,136 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
 
 ### Agent Model Used
 
+Agent de développement (`bmad-dev-story`, mode non interactif), le 2026-12-04.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/tva1/tva13/` : `t2-rouge.log` (rouge du schéma), `regen.log`
+(squash), `t2-cible2.log` (gate ciblé), `final.log` (nextest complète), `final2/`, `final3/` (gate frontend),
+`e2e-final2/` (E2E partiel). Captures sous `kesh-gate-logs/epic-tva/tva1/tva1-3/captures/` (onze, thème clair).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — points « à recontrôler », lignes lues :**
+- `frontend/src/lib/shared/i18n-entrees-a-variables.test.ts:125` : `if (site.arg?.kind !== 'literal') continue;` ;
+  `:243` : `it('aucun placeholder ne survit au rendu, dans les quatre locales', () => {` — prémisses de C-3-30 vraies.
+- `crates/kesh-api/tests/textes_coherents.rs:2610` : `const OUVERTURE_DES_REASON: &str = "export const
+  MANUAL_STATEMENT_REASON_LABELS";` ; `:2618` : `fn cles_de_la_table_des_reason(source: &str)` — paramétré par
+  `cles_d_une_table(source, ouverture)`, l'ancienne fonction devenue son appel ; `g24_l_extracteur_de_la_table_des_reason`
+  vert (gate ciblé et complet).
+- `crates/kesh-db/src/test_fixtures.rs:69` (« org_type `Independant` »), `:112` (`… 'CH', 'Independant', 'FR', 'FR')`),
+  `:432` (`for table in TABLES_TO_TRUNCATE {`) ; `crates/kesh-api/src/routes/test_endpoints.rs:192` (`truncate_all(&state.pool)`) — sans écart.
+- `crates/kesh-core/src/dates.rs:16` : `pub const ANNEE_MAX: i32 = 9999;` — sans écart.
+- Règle de différence (C-3-28) : prouvée par `difference_un_ecart_confirme_est_rendu_et_exige_le_motif`, **constaté
+  rouge** sous une clé sans la nature (mutation temporaire de `Avertissement::cle`), vert une fois rétablie.
+- Ordre de l'AC-6 : `validation_avant_version` (`vat_settings_e2e.rs`) — champs d'autorisation en `agreed` et `version`
+  périmée → `400 VALIDATION_ERROR`, en mutation et en `dryRun` ; version périmée et périodicité incompatible → `409`.
+- tva1-1a relue : `VatMethod` (`vat_codes.rs:97`), garde d'onboarding `pub(crate)` (`routes/vat.rs`), migration
+  `20261203000001`, absences admises `vat_code_equivalences`, `vat_codes` — sans écart.
+
+**Ce qui est livré** (AC-1 à AC-19) : domaine `kesh-core::accounting::vat_settings` (énumérations, quatorze constantes
+dont six « à confirmer » listées par `CONSTANTES_A_CONFIRMER`, couverture par la réunion, périodes complètes, refus
+dans l'ordre de l'AC-6, dix-neuf avertissements, différence à la clé `(code, année, nature)`, années suivantes et
+couverture modifiée, statut à une date) ; migration `20261203000003_vat_settings` ; dépôt `vat_settings` (CRUD scopé,
+verrou optimiste, `load_for_company`, `status_at` générique et sur connexion, `year_has_filed_period` marqué
+`ACCROCHE-TVA-4` et gardé) ; routes `/api/v1/vat-settings` (sept, dont cinq mutations Administrateur, `dryRun`, motif,
+audit `vat_settings.changed`) ; `.keshbackup` (inventaire, absences admises), export global (deux CSV) ; écran
+*Paramètres → TVA* et carte de *Paramètres* ; textes des quatre langues ; manuel utilisateur, guide d'API, ordre des
+verrous. `CheNumber` retire le suffixe `VAT`.
+
+**Tests ajoutés** (de `037ef9d28`, base de la branche, à `d9ffb62ef`) : `kesh-core` 63 (`vat_settings_tests.rs`) + 1
+(`che_number`) ; `kesh-db` 4 (`vat_settings_schema.rs`) + 4 (`vat_settings_repository.rs`) ; `kesh-api` 11
+(`vat_settings_e2e.rs`) + 2 (unitaires de `routes/vat_settings.rs`) + 2 (G28, `textes_coherents.rs`) + 3
+(`dates_bornes_e2e.rs`) + 1 (`admin_backup_e2e.rs`) + 1 (`admin_full_import_e2e.rs`) ; Vitest 19 (quatre fichiers) ;
+Playwright 2 (`vat-settings.spec.ts`).
+
+**Rouge d'abord, ce qui a été constaté** : le domaine (`che_number` `VAT`, la liste « à confirmer », C-3-28 par
+mutation) ; le schéma (trois tests rouges sur le squash d'avant, tables absentes — le quatrième passait **à vide**,
+d'où un témoin positif ajouté) ; les garde-compteurs i18n (« expected 4198 to be 4114 », « expected 187 to be 178 ») et
+la garde des titres d'onglet ; l'E2E (avertissement attendu à tort, corrigé). Les tests d'API et d'écran ont été
+écrits avec le code, non constatés rouges un à un : écart à la consigne « tests d'abord », déclaré.
+
+**Gates réellement exécutés** :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (sous mem-guard,
+  env.sh 3), au dernier commit de code Rust.
+- nextest ciblé (place 2, dev4), 23 binaires et les bibliothèques des trois crates : 2379 exécutés, 2378 passés,
+  1 échec (`q_taux_tva_date`, ci-dessous), 7 ignorés.
+- **nextest complète** (`place.sh 2 nextest.sh 3 final`, profil ci, base remise à zéro) au commit `ccb630032` :
+  **7444 exécutés, 7443 passés, 1 échec, 20 ignorés**. L'échec : `kesh-api::dates_bornes_e2e q_taux_tva_date`
+  (deux essais) — **hors périmètre, préexistant sur la branche de l'epic** : depuis le lot P2/P3 de la revue de
+  tva1-1a, `GET /vat-rates?date=` hors plage rend un `400` JSON « paramètre « date » invalide » (enveloppe `requete()`
+  de `routes/vat.rs`) là où le test attend la classe `CRequete` (400 en texte avec le marqueur de plage). Déterministe
+  (vu au ciblé et au complet) ; diagnostiqué, non corrigé (code de tva1-1a) ; issue proposée. Les deux commits
+  suivants (`3965bb57f`, `d9ffb62ef`) ne touchent que trois fichiers du frontend, qu'aucun test Rust ne lit.
+- **Gate frontend** (`front.sh 3`) : `final2` au commit `3965bb57f` et `final3` au dernier commit de code
+  `d9ffb62ef` : check 0, lint-i18n-ownership 0, test:unit **6589/6589 (375 fichiers)**, build 0. (`final` à
+  `ccb630032` : 1 échec, la garde des titres d'onglet, corrigé par `3965bb57f`.)
+- **E2E partiel** (`place.sh 2 e2e.sh 3 e2e-final2 3463`) au code de `d9ffb62ef` : `vat-settings.spec.ts` (2),
+  `homepage-settings.spec.ts` (3, la page *Paramètres* touchée), `vat-rates-form.spec.ts` (2, la carte voisine) et la
+  spec temporaire des captures (1, non versionnée) : **8/8 passés**. Premier passage (`e2e-final`) : 2 échecs de la
+  story (attente d'un avertissement qui ne vient pas pour une année entièrement couverte ; touche Échap qui fermait le
+  dialogue dans la spec des captures), corrigés.
+
+**P1 à P8** : P1/P2/P2-bis — DDL seul, non breaking, aucun bump. P3 — sans objet. P5 — ligne d'audit
+(`tracked-by-sqlx`) et compteurs **recomptés** : 101 fichiers, 101 lignes, `yes` 14 + `tracked-by-sqlx` 87 = 101.
+P6 — `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` inspecté : `migrations_upgrade_path.rs`, couplage
+positionnel assumé avec garde-fou, `total` 100 → 101 **et** soustracteur 66 → 67 (frontière 34), généalogie,
+doc-comment, messages `:49`, `:51`, `:248` ; `sauvegarde_avant_migration.rs:28,43`, `pre_upgrade_backup/tests.rs:195,
+202,517`, `grouped_settlements.rs:1304` et les tests de backfill (`common::migrations_before`) : résolus par version.
+P7 — DDL seul, `every_data_backfill_migration_is_triaged` vert sans entrée. P8 — la migration n'a pas changé après son
+premier passage ; son empreinte est inscrite à `migrations.sha384`. Squash régénéré (`scripts/regen-test-schema.sh`,
+client `skip-ssl` par `MYSQL_HOME`), `test_schema_guard` vert ; `migrations_fresh_install` liste les deux tables.
+
+**Listes et totaux codés en dur, recomptés** : `TABLES_EN_ATTENTE` (+2) ; `audit_route_registry.rs` — `LIB_ROUTES`
+171 → 176, `traced` 163 → 168, `sans_ecriture` 139 → 144, `tout` 175 → 180, registre 175 → 180 ; manuel
+d'administration « 168 des 176 », « 168 + 4 + 4 = 176 » ; `admin_pat_denied_e2e` 61 → 66 couples, répartition
+(15, 46) → (15, 51) ; `dates_recues_garde` 75 → 78 ; `admin_full_export_e2e` 47 → 49 ; `EMPTY_BEFORE_RESET` +2 ;
+`admin_backup_e2e` 10 → 12 tables « baseline > 0 » ; `i18n-keys.test.ts` `sitesTotal` 4114 → 4198, `sitesGabarit`
+12 → 14, deux familles ; `i18n-libelle-en-dur.test.ts` 178 → 187 (`conforme` 157 → 166). Tous à recompter à la
+fusion avec les autres stories de l'epic.
+
+**Écarts à la fiche** : (1) le refus `VAT_*` en JSON n'est pas traduit côté serveur (fiche : « français littéral »),
+conforme ; (2) l'aller-retour colonne par colonne est dans `admin_backup_e2e.rs` (fiche) et l'import d'une sauvegarde
+sans les tables dans `admin_full_import_e2e.rs` (patron de tva1-1a) ; (3) la garde Rust de la liste close s'appelle
+G28 (C-3-35) ; (4) le dépôt expose une forme sur connexion en plus de la forme générique (C-3-31) ;
+(5) écart de processus : deux remplacements de texte faits par script (une ligne de `accounting/mod.rs`, trois clés
+de `VatSettingsScreen.svelte` alors neuf) au lieu de l'outil d'édition, contraire à la consigne commune ; sans effet
+sur le contenu.
+
+**Choix** : C-3-31 à C-3-36 au registre. **Questions produit** : aucune nouvelle (Q-3-1 à Q-3-7 suivies).
+**Issues à ouvrir** (T10, textes dans `kesh-gate-logs/epic-tva/tva1/issues-a-ouvrir.md`, n° 9 à 11) : le rouge
+`q_taux_tva_date` (tva1-1a) ; Q-3-3 (changement d'`org_type` avec une année en taux forfaitaire) ; Q-3-4
+(collectivités publiques et fondations).
+
 ### File List
+
+Neufs : `crates/kesh-core/src/accounting/vat_settings.rs`, `crates/kesh-core/src/accounting/vat_settings_tests.rs`,
+`crates/kesh-db/migrations/20261203000003_vat_settings.sql`, `crates/kesh-db/src/entities/vat_settings.rs`,
+`crates/kesh-db/src/repositories/vat_settings.rs`, `crates/kesh-db/tests/vat_settings_schema.rs`,
+`crates/kesh-db/tests/vat_settings_repository.rs`, `crates/kesh-api/src/routes/vat_settings.rs`,
+`crates/kesh-api/tests/vat_settings_e2e.rs`, `frontend/src/lib/features/vat-settings/` (`VatSettingsScreen.svelte`,
+`VatSettingsScreen.test.ts`, `vat-settings-labels.ts`, `vat-settings-labels.test.ts`, `vat-settings.api.ts`,
+`vat-settings.api.test.ts`, `vat-settings.types.ts`, `vat-settings.validate.ts`, `vat-settings.validate.test.ts`),
+`frontend/src/routes/(app)/settings/vat/+page.svelte`, `frontend/src/routes/(app)/settings/vat/+page.ts`,
+`frontend/tests/e2e/vat-settings.spec.ts`.
+
+Modifiés : `crates/kesh-core/src/accounting/mod.rs`, `crates/kesh-core/src/types/che_number.rs`,
+`crates/kesh-db/migrations.sha384`, `crates/kesh-db/src/backup.rs`, `crates/kesh-db/src/entities/mod.rs`,
+`crates/kesh-db/src/repositories/mod.rs`, `crates/kesh-db/test-schema/0001_schema_squash.sql`,
+`crates/kesh-db/tests/migrations_fresh_install.rs`, `crates/kesh-db/tests/migrations_upgrade_path.rs`,
+`crates/kesh-api/src/audit_labels.rs`, `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/exports/csv_tables.rs`,
+`crates/kesh-api/src/exports/global.rs`, `crates/kesh-api/src/lib.rs`, `crates/kesh-api/src/pre_upgrade_backup/tests.rs`,
+`crates/kesh-api/src/routes/mod.rs`, `crates/kesh-api/tests/admin_backup_e2e.rs`,
+`crates/kesh-api/tests/admin_full_export_e2e.rs`, `crates/kesh-api/tests/admin_full_import_e2e.rs`,
+`crates/kesh-api/tests/admin_pat_denied_e2e.rs`, `crates/kesh-api/tests/audit_route_registry.rs`,
+`crates/kesh-api/tests/dates_bornes_e2e.rs`, `crates/kesh-api/tests/dates_recues_garde.rs`,
+`crates/kesh-api/tests/exports_global_e2e.rs`, `crates/kesh-api/tests/onboarding_audit_e2e.rs`,
+`crates/kesh-api/tests/textes_coherents.rs`, `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`,
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md`, `docs/api-external.md`, `docs/manual/fr/admin-manual.tex`,
+`docs/manual/fr/user-manual.tex`, `docs/migrations-idempotence-audit.md`, `frontend/src/lib/shared/i18n-keys.test.ts`,
+`frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`, `frontend/src/routes/(app)/settings/+page.svelte`,
+`_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`,
+`_bmad-output/implementation-artifacts/sprint-status.yaml`, cette fiche.
 
 ## Change Log
 
@@ -909,3 +1034,13 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
     nature ;
   - l'ordre de l'AC-6 : un corps aux champs d'autorisation en `agreed` **et** à `version` périmée rend `400
     VALIDATION_ERROR`, non `409` (test à ajouter à T4).
+- 2026-12-04 — **Développement** (agent de développement, `bmad-dev-story`, mode non interactif). Étape 0 : les six
+  points « à recontrôler » relus, lignes citées au Dev Agent Record (`i18n-entrees-a-variables.test.ts:125,243`,
+  `textes_coherents.rs:2610,2618`, `test_fixtures.rs:69,112,432`, `test_endpoints.rs:192`, `dates.rs:16`, C-3-28 constaté
+  rouge sous une clé sans la nature, ordre de l'AC-6 testé) — sans écart. T1 à T10 faits ; commits `f66208f8c`
+  (serveur), `5f9e0de18` (écran, E2E), `ccb630032` (documentation), `3965bb57f` et `d9ffb62ef` (écran : titre
+  d'onglet, colonnes ; E2E). Gates : fmt et clippy verts ; nextest complète **7444 exécutés, 7443 passés, 1 échec hors
+  périmètre** (`dates_bornes_e2e::q_taux_tva_date`, préexistant depuis la revue de tva1-1a, issue proposée), 20
+  ignorés, au commit `ccb630032` ; gate frontend au dernier commit de code `d9ffb62ef` (`final3`) : check, lint,
+  **6589/6589 Vitest (375 fichiers)**, build verts ; E2E partiel **8/8** (`vat-settings`, `homepage-settings`,
+  `vat-rates-form`, captures). Choix C-3-31 à C-3-36 au registre ; onze captures hors dépôt. Statut `review`.

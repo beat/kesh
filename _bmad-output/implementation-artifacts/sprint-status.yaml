@@ -1442,7 +1442,7 @@ development_status:
   tva1-1a-codes-tva-serveur: done  # 2026-12-04 revue de code close (P1 0/1/1/6 → P2 0/0/0/2 → P3 0/0/1 hors périmètre/3 → P4 0/0/0/2) ; 2026-12-03 fille de tva1-1 : schéma, catalogue, dépôt, onboarding et démo, API, sauvegarde et export, libellés du jeu ; closes #394 ; migration ; 2026-12-03 validation terminée au plafond de huit passes, ready-for-dev ; 2026-12-03 développement commencé, in-progress ; 2026-12-03 développement terminé (code 724150101), gates verts (nextest 7346/7346, front 6570, E2E vat-rates 4/4), review
   tva1-1b-codes-tva-ecran: drafted  # 2026-12-03 fille de tva1-1 : écran Paramètres → Codes TVA, textes, manuel, test G1, E2E et captures ; dépend de tva1-1a ; refs #394 ; validation à lancer
   tva1-2-taux-a-la-date: backlog  # closes #395
-  tva1-3-reglages-tva-par-annee: drafted  # 2026-12-03 fiche tva1-3-reglages-tva-par-annee.md écrite (19 AC, choix C-3-1 à C-3-9, Q-3-1 à Q-3-6) ; migration 20261203000003 ; signal de splitting (six crates ou paquets, découpe 3a/3b proposée) ; validation à venir
+  tva1-3-reglages-tva-par-annee: review  # 2026-12-04 développement terminé (code d9ffb62ef), nextest 7443/7444 (1 rouge hors périmètre, q_taux_tva_date de tva1-1a), front 6589, E2E 8/8, review ; 2026-12-04 développement commencé, in-progress ; 2026-12-03 fiche tva1-3-reglages-tva-par-annee.md écrite (19 AC, choix C-3-1 à C-3-9, Q-3-1 à Q-3-6) ; migration 20261203000003 ; signal de splitting (six crates ou paquets, découpe 3a/3b proposée) ; validation à venir
   tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
   tva1-5-ligne-codee-saisie: backlog  # refs #396
   tva1-6-solde: backlog  # plafond 4 issues
