@@ -291,19 +291,6 @@ pub async fn declare_custom_vat_rate(
     Ok(())
 }
 
-/// Story tva1-2a (#395) — installe pour `company_id` le jeu suisse de codes TVA
-/// et ses taux 2018-2023 (tva1-1a, `vat_codes::install_swiss_set_in_tx`), pour
-/// les tests qui datent une facture de 2018 à 2023.
-pub async fn install_swiss_set(
-    pool: &MySqlPool,
-    company_id: i64,
-) -> Result<(), crate::errors::DbError> {
-    let mut tx = pool.begin().await.map_err(crate::errors::map_db_error)?;
-    crate::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, company_id).await?;
-    tx.commit().await.map_err(crate::errors::map_db_error)?;
-    Ok(())
-}
-
 /// Variante de [`seed_accounting_company`] qui **omet le `fiscal_year`**.
 ///
 /// Cas d'usage : tester l'AC #34 de Story 9-1 (Issue #90) — page `/reports`
