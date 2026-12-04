@@ -245,6 +245,26 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-4-19** — Découpage de tva1-4 (sept modules) : tva1-4a (partie A, schéma et transport ; dérogation écrite pour les trois
   crates qui ne reçoivent que `vat: None`) et tva1-4b (partie B, proposition et contrôles, quatre modules). Alternative :
   découpe plus fine du rollout mécanique ; écartée, il ne porte aucune règle. Réversible tant que tva1-4a n'est pas développée.
+- **C-4a-v1-1** (validation P1 de tva1-4a) — `POST /journal-entries/conversions` partage la ligne de requête de la
+  saisie : une ligne d'une conversion qui porte `vat` est **refusée** (`400 VALIDATION_ERROR`, `details.entry`), avant
+  la transaction. Alternative : transporter le code comme à la saisie (les contrôles de tva1-4b s'appliqueraient par
+  `create_in_tx_with_policy`) ; écartée, une conversion entre devises ne porte pas de TVA, et le refus laisse l'ouverture
+  possible plus tard sans rupture. Réversible.
+- **C-4a-v1-2** (validation P1 de tva1-4a) — tva1-4a ne lit pas le code reçu : inconnu → `400 FOREIGN_KEY_VIOLATION`
+  générique, d'une autre société → enregistré ; remplacés par `400 VAT_CODE_NOT_FOUND` en tva1-4b ; la branche de
+  l'epic ne se publie pas sans tva1-4b, et aucun test de tva1-4a ne fige ces comportements. Alternative : porter le rang 1
+  de tva1-4b dans tva1-4a ; écartée pour garder la frontière transport / contrôles. Réversible.
+- **C-4a-v1-3** (validation P1 de tva1-4a) — `codeId` et `group` reçus en `i64` : un `group` hors 1-999, même hors
+  `i16`, rend le `400` de forme ; un type non entier rend le `422` d'Axum, comme `accountId`. Alternative : chaînes
+  (patron `ForeignLineRequest`, `400` partout) ; écartée, `accountId` et `projectId` sont déjà des entiers. Réversible
+  avant publication.
+- **C-4a-v1-4** (validation P1 de tva1-4a) — `defaultVatCodeId` omis de la réponse d'un compte quand il n'est pas posé
+  (patron `currency`, `mirrorAccountId`, C-37-9). Alternative : toujours rendu, `null` compris ; écartée, le JSON d'un
+  compte sans défaut changerait. Réversible avant publication.
+- **C-4a-v1-5** (validation P1 de tva1-4a) — Concurrence des emplois : `PUT` et `DELETE /vat-codes/{id}` lisent la
+  ligne du code `FOR UPDATE` puis comptent les emplois en lecture verrouillante (`LOCK IN SHARE MODE`), les écritures
+  et les comptes ne prenant pas le verrou sentinelle de la société. Alternative : faire prendre le verrou sentinelle à
+  toute écriture codée ; écartée, elle sérialiserait toute la saisie d'une société. Réversible.
 
 ## Questions produit
 
