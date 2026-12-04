@@ -1383,8 +1383,10 @@ const ATTENDU = {
 	// Story tva8-1b : **4150 → 4153** (+3 : le refus `ACCOUNT_FROZEN` d'un lot, avec et sans
 	// compte nommé, dans `failed-proposal-label.ts`, et la prévision du délettrage d'un groupe
 	// gelé dans `open-items-labels.ts`), relevé par la garde (« expected 4153 to be 4150 ») ;
-	// `sitesNonResolus` inchangé.
-	sitesTotal: 4153,
+	// `sitesNonResolus` inchangé. Revue de code P1 de tva8-1b : **4153 → 4154** (+1 : le refus
+	// `ACCOUNT_FROZEN` du repassage en brouillon d'une facture fournisseur), relevé par la garde
+	// (« expected 4154 to be 4153 »).
+	sitesTotal: 4154,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

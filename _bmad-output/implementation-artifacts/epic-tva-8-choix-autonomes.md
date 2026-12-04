@@ -113,6 +113,10 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 
 ## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
 
+- *(tva8-1b, revue de code P1, M2)* `bank_account_closed_inventory.rs` garde un détecteur d'écritures recopié et plus
+  étroit que `kesh_db::sql_lexical` (`INSERT` sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN`, `TRUNCATE` non vus) :
+  le faire passer par l'analyseur commun, comme `journal_frozen_inventory.rs`.
+
 - *(tva8-1a, revue de code P1, L3)* Le motif de levée n'a aucune longueur maximale : ni `unfreeze` (gel de compte)
   ni `unlock_books` (verrou des livres) ne bornent le motif, que seul `trim()` touche avant l'écriture aux
   `details` d'audit, et l'`Input` du motif n'a pas de `maxlength` ; la réouverture d'exercice, elle, borne le
@@ -162,6 +166,9 @@ refusée aux deux niveaux, le texte « aucune écriture ne peut y être datée �
 `ACCOUNT_FROZEN`** (déjà traduit, compte et borne en forme suisse), sauf `editRefusalOutcome` (`stay`, prescrit), le
 `switch` du formulaire d'écriture (bras explicite), la table des lots et la prévision du délettrage. Liste au Change
 Log de la fiche. Réversible : oui.
+
+*Correction de C-1b-14 (revue de code P1, M1) : le repassage en brouillon d'une facture fournisseur ne retombait pas
+sur le message du serveur ; il a désormais son message propre (`ACCOUNT_FROZEN`, compte et borne).*
 
 ## tva8-2
 

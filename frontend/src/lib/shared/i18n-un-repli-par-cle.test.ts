@@ -293,9 +293,11 @@ const PREFIXES = [
  *
  * Story tva8-1b : **481 → 482**, relevé par la garde (`expected 482 to be 481`,
  * `logs/1b-final/front-test-unit.log`) — `error-lettering-account-frozen`
- * (`open-items-labels.ts`), la prévision du délettrage d'un groupe gelé.
+ * (`open-items-labels.ts`), la prévision du délettrage d'un groupe gelé. Revue de code P1 de
+ * tva8-1b : **482 → 483** (`expected 483 to be 482`) —
+ * `supplier-invoices-unvalidate-blocked-account-frozen` (`supplier-invoice-unvalidate.ts`).
  */
-const CLES_RELEVEES = 482;
+const CLES_RELEVEES = 483;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

@@ -582,6 +582,19 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   rougissaient sur `Unknown column 'frozen_full_through'` — colonnes du gel ajoutées au patron des colonnes posées le
   temps du semis (`tests/common/mod.rs`, `1421645b4`).
 
+- 2026-12-04 — **Revue de code P1** (passe complète, trois lentilles, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**,
+  tous dans le périmètre, remédiés par l'orchestrateur (`43c91fb48`, `e2464ea84`). M1 : le repassage en brouillon d'une
+  facture fournisseur gelée tombait sur le message générique (`supplierInvoiceUnvalidateMessage`) — `ACCOUNT_FROZEN`
+  ajouté à `SUPPLIER_INVOICE_UNVALIDATE_CODES`, clé `supplier-invoices-unvalidate-blocked-account-frozen` (quatre
+  locales), test Vitest ; C-1b-14 corrigée au registre. M2 : le détecteur de l'inventaire clos était une copie plus
+  étroite — il juge désormais la suite du littéral depuis chaque verbe par `kesh_db::sql_lexical` (`est_ecriture`,
+  `tables_nommees`) : `INSERT` sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN`, `TRUNCATE` vus, testés
+  (`the_detector_sees_the_wider_forms`) ; le patron `bank_account_closed_inventory.rs` garde sa copie (issue au
+  registre). L1 doc-comment de `Lecture` ; L2 message du gel complet qui ne parle plus d'une écriture « en lecture
+  seule » pour une création (quatre locales, repli Rust et son test) ; L3 test de sérialisation dans l'autre sens
+  (`une_pose_attend_une_ecriture_en_vol_puis_passe`) ; L4 manuel (« quand l'une des écritures qu'il changerait est
+  gelée ») ; L5 E2E sauté du 1er au 3 janvier, motif dit.
+
 ## Dev Agent Record
 
 ### Agent Model Used
