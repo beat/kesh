@@ -1,7 +1,10 @@
 # Story tva1-4 : Ligne d'écriture codée, côté serveur
 
-Status: drafted
+Status: split
 
+<!-- 2026-12-04 : découpée en tva1-4a (partie A, schéma et transport) et tva1-4b (partie B, proposition et contrôles)
+     par le découpage décidé par l'orchestrateur, sept modules ; les deux filles reprennent les AC, renumérotés pour tva1-4b.
+     Fiche conservée pour la trace, non développée. -->
 <!-- Fiche écrite le 2026-12-04 par l'agent de fiche (bmad-create-story, mode non interactif), sur la branche de
      l'epic après la fusion de tva1-1a (commit 0b1a1bf75). Statut `drafted` jusqu'à la clôture de la boucle de
      validation ; `ready-for-dev` ensuite. -->
@@ -20,7 +23,7 @@ fonctions pures de proposition, de contrôle et de scission), `kesh-db` (migrati
 `kesh-api` (routes, erreurs, export), `kesh-i18n` (messages serveur), et, **par le seul déploiement mécanique** du
 champ neuf de `NewJournalEntryLine` (`vat: None`), `kesh-reconciliation` (4 sites), `kesh-seed` (2 sites) et
 `kesh-report` (23 sites de test) : **sept modules, au-delà de la borne de cinq.** ⚠️ **Signal de splitting levé** ;
-la découpe proposée (non appliquée, à décider par l'orchestrateur) est écrite au § *Découpe proposée*, et les AC sont
+la découpe proposée (appliquée le 2026-12-04, cf. Change Log) est écrite au § *Découpe proposée*, et les AC sont
 groupés en deux parties qui s'y prêtent : **partie A** (schéma, transport, inventaire) et **partie B** (proposition,
 contrôles, scission, avertissements). Le frontend n'est pas touché (tva1-5).
 
@@ -486,3 +489,6 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
 
 - 2026-12-04 — Fiche créée (agent de fiche, mode non interactif). Choix C-4-1 à C-4-18, questions Q-4-1 à Q-4-5.
   Signal de splitting levé (sept modules), découpe proposée non appliquée.
+- 2026-12-04 — **Découpage (2026-12-04)** : fiche passée en statut `split` ; découpée en `tva1-4a-ligne-codee-schema.md`
+  (AC-1 à AC-7, plus la part A de l'AC-13) et `tva1-4b-ligne-codee-controles.md` (AC-8 à AC-12, plus la part B de l'AC-13).
+  Choix C-4-19, question Q-4-6.

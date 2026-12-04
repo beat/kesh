@@ -242,6 +242,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-4-18** — Scission : la part non déductible est une ligne ordinaire sans code sur le compte de la charge ; le
   serveur contrôle la part déductible par l'avertissement base × taux × part déductible (`scinder_tva`, arrondi de
   `line_vat_amount`). Question Q-4-1.
+- **C-4-19** — Découpage de tva1-4 (sept modules) : tva1-4a (partie A, schéma et transport ; dérogation écrite pour les trois
+  crates qui ne reçoivent que `vat: None`) et tva1-4b (partie B, proposition et contrôles, quatre modules). Alternative :
+  découpe plus fine du rollout mécanique ; écartée, il ne porte aucune règle. Réversible tant que tva1-4a n'est pas développée.
 
 ## Questions produit
 
@@ -268,3 +271,5 @@ produit sont écrites à part, et le développement suit la proposition de la co
   *Proposition suivie* : non, contrat des intégrations inchangé (C-4-14).
 - **Q-4-5** (tva1-4) — Codes refusés hors assujettissement. *Proposition suivie* : ventes imposables, impôt préalable,
   acquisitions, corrections ; hors champ et ventes sans taux admis (C-4-16).
+- **Q-4-6** (tva1-4) — Dérogation à la borne de six stories de l'epic : neuf stories, par les découpages de tva1-1, tva1-2 et tva1-4.
+  *Proposition suivie* : oui, la découpe n'ajoute rien au périmètre.
