@@ -137,6 +137,32 @@ et sans garde propre ; l'inventaire par appelant de l'AC-10 la tient (validation
 projets ; il n'est pas dans la liste de la conception (§ 7.1). Alternative écartée : le compter comme un montant.
 Réversible : oui. → Question produit Q2.
 
+*Choix du développement (2026-12-04) :*
+
+**C-1b-9 — La lecture des bornes, le constructeur du refus et la décision par écriture vivent dans
+`accounts.rs`** (`freeze_bounds_in_tx`, `freeze_refusal`, `entry_frozen_by`, `first_full_freeze_in_tx`), à côté
+de la pose et de la levée (tva8-1a) ; `Lecture` reste dans `journal_entries.rs`, rendue `pub(crate)`. Alternative
+écartée : un module `freezes` propre au dépôt. Réversible : oui (déplacement).
+
+**C-1b-10 — Lettrage et réaffectation : `attempted` est la date de la première écriture gelée complètement, dans
+l'ordre des lignes du groupe (`id` croissant) ou des écritures qui changeraient.** Déterministe ; le compte nommé
+est celui d'`entry_freeze` (le plus petit numéro). Réversible : oui.
+
+**C-1b-11 — Le `failed[]` d'`ACCOUNT_FROZEN` porte exactement les `details` HTTP, sans `projectId`** (à la
+différence de `PERIOD_LOCKED`) : un seul constructeur des `details` (`errors::account_frozen_details`) pour la
+réponse et les lots. Réversible : oui (additif).
+
+**C-1b-12 — Le texte de la prévision du délettrage est une clé propre et générique (`error-lettering-account-frozen`)**
+— la prévision ne porte que le code, le refus du serveur nomme compte et borne. Réversible : oui.
+
+**C-1b-13 — Le libellé du lot (`reconciliation-failed-account-frozen`) ne lit pas `level`** : une création est
+refusée aux deux niveaux, le texte « aucune écriture ne peut y être datée » vaut pour les deux. Réversible : oui.
+
+**C-1b-14 — Les sites frontend qui traitent `PERIOD_LOCKED` par son code retombent sur le message du serveur pour
+`ACCOUNT_FROZEN`** (déjà traduit, compte et borne en forme suisse), sauf `editRefusalOutcome` (`stay`, prescrit), le
+`switch` du formulaire d'écriture (bras explicite), la table des lots et la prévision du délettrage. Liste au Change
+Log de la fiche. Réversible : oui.
+
 ## tva8-2
 
 **C-2-1 — Une seule ligne pour les deux gels d'exercice** dans la table (exercice clos, exercice postérieur clos :
