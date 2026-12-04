@@ -66,7 +66,10 @@ pub(crate) fn requete<T>(brut: Result<Query<T>, QueryRejection>) -> Result<T, Ap
 /// française fixe qui nomme le paramètre : « paramètre « x » répété » pour une clé
 /// répétée (`duplicate field `x``), « paramètre « x » invalide » pour une valeur
 /// mal formée (`x: …`), une phrase générique sinon. Le texte de serde ne passe
-/// jamais tel quel au client (revue de code P3, L-1).
+/// jamais tel quel au client (revue de code P3, L-1). Le refus de plage d'une
+/// date (`dates_recues::date_opt`) garde son texte français, que la garde
+/// `dates_bornes_e2e.rs` exige : « paramètre « date » invalide (année hors de
+/// 1000 à 9999) ».
 fn message_requete_invalide(detail: &str) -> String {
     if let Some(champ) = detail
         .strip_prefix("duplicate field `")
@@ -78,6 +81,12 @@ fn message_requete_invalide(detail: &str) -> String {
     if let Some((champ, _)) = detail.split_once(':') {
         let champ = champ.trim();
         if !champ.is_empty() && champ.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            if detail.contains(crate::dates_recues::HORS_PLAGE) {
+                return format!(
+                    "paramètre « {champ} » invalide ({})",
+                    crate::dates_recues::HORS_PLAGE
+                );
+            }
             return format!("paramètre « {champ} » invalide");
         }
     }
@@ -585,6 +594,10 @@ mod tests_message_requete {
         assert_eq!(
             message_requete_invalide("date: input contains invalid characters"),
             "paramètre « date » invalide"
+        );
+        assert_eq!(
+            message_requete_invalide("date: année hors de 1000 à 9999"),
+            "paramètre « date » invalide (année hors de 1000 à 9999)"
         );
         assert_eq!(
             message_requete_invalide("quelque chose d'inattendu"),
