@@ -458,7 +458,8 @@ fn every_journal_writer_is_classified() {
         assert!(!statut.raison().trim().is_empty(), "{f}::{n} : raison vide");
     }
     // Anti-muet : un détecteur qui cesserait de voir rendrait un registre
-    // « vert » vide. Treize sites à la rédaction : deux `INSERT` de lignes
+    // « vert » vide. Treize sites à la rédaction (quatorze depuis la revue P1, voir
+    // l'assertion) : deux `INSERT` de lignes
     // (`insert_lines`), deux `INSERT` d'en-tête (création), `DELETE` + `UPDATE`
     // du `PUT`, `DELETE` de la suppression, `UPDATE` + `DELETE` du démontage,
     // les deux `UPDATE` du lettrage, les deux `UPDATE` de la réaffectation.

@@ -539,7 +539,7 @@ journal-entries-modify-blocked-lettered = This entry is matched: unmatch it firs
 journal-entries-period-locked = Entries are locked through { $lockedThrough }; this one is dated { $attempted }.
 # Story tva8-1b — the ACCOUNT_FROZEN refusal, by freeze level.
 journal-entries-account-frozen-full = Account { $accountNumber } is frozen through { $frozenThrough }: no entry dated { $attempted } that touches it can be created, changed or deleted.
-journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: of the entry of { $attempted }, only the journal, the description and the analytical accounts can still be changed.
+journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: an entry dated { $attempted } cannot be created or deleted on it, nor change its date, account or amounts; only its journal, description and analytical accounts can still be changed.
 settings-books-lock-title = Period lock
 settings-books-lock-none = No lock: any date within an open fiscal year is accepted.
 settings-books-lock-current = Books locked through { $date } inclusive.

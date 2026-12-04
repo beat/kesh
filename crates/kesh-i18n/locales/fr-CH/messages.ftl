@@ -533,7 +533,7 @@ journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délett
 journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lockedThrough } ; celle-ci est datée du { $attempted }.
 # Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : aucune écriture datée du { $attempted } ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.
-journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : de l'écriture du { $attempted }, seuls le journal, le libellé et les comptes analytiques restent modifiables.
+journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : une écriture datée du { $attempted } ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.
 settings-books-lock-title = Verrou de période
 settings-books-lock-none = Aucun verrou : toutes les dates d'un exercice ouvert sont acceptées.
 settings-books-lock-current = Livres verrouillés jusqu'au { $date } inclus.
