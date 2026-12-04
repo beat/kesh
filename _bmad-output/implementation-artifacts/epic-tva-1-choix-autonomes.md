@@ -25,6 +25,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   sur tva1-4b qui en dépendaient sont retirés. Sans effet sur le comportement visible hors de ces courses.
   Alternatives : garder le dispositif (recyclage constaté) ; verrou sentinelle sur toute écriture codée (sérialise la
   saisie). Réversible : un verrou se rajoute sans changer le contrat.
+  *(Précisé en validation P6 de tva1-4a : « aucun rejeu ajouté » vaut pour les lectures et les routes d'écriture ; le
+  `DELETE` d'un code est rejoué sur interblocage, décision de l'orchestrateur, C-4a-p6-1.)*
 - **C-0-1** (kickoff) — Plafond de la story de solde fixé à 4 issues. Alternative : 2 (Epic 56) ; écartée, l'epic
   porte trois migrations et un écran neuf. Réversible au kickoff suivant.
 
@@ -351,6 +353,27 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `details.line`, que la 1452 ne peut pas fournir). Réversible.
   *(C-4a-v1-2 précisé du même coup : un `codeId` inexistant rend ce `400` nommant `lines[].vat.codeId`, et non plus le
   `FOREIGN_KEY_VIOLATION` générique.)*
+- **C-4a-p6-1** (orchestrateur, validation P6 de tva1-4a ; remplace la limite (b) écrite en P5) — Le `DELETE
+  /vat-codes/{id}` est rejoué sur interblocage au lieu d'écrire l'interblocage `DELETE` d'un code ↔ `PUT` d'une
+  écriture qui le garde comme limite : la tentative entière de `delete_vat_code` est enveloppée dans l'enveloppe
+  **`AppError`** `crate::retry::retry_app_on_deadlock` (`retry.rs:40`), la 1451 étant traduite dans la tentative et
+  tout autre `AppError` (1213 compris) rendu inchangé. Ce n'est pas l'enveloppe `DbError`
+  `kesh_db::retry::retry_on_deadlock` qu'emploie `update_journal_entry` (`routes/journal_entries.rs:1195`) : la
+  tentative du `DELETE` ouvre sa transaction dans le handler et rend `AppError` ; les deux enveloppes partagent
+  `retry_with`. Aucune lecture verrouillante ajoutée ; le `PUT` d'un code n'est pas rejoué ; test de forme (le corps
+  de `delete_vat_code` appelle le rejeu avant `delete_in_tx`), pas de test à deux connexions. Alternative : limite
+  écrite et issue (P5) ; écartée par l'orchestrateur. Réversible.
+- **C-4a-p6-2** (validation P6 de tva1-4a) — Les refus du défaut d'un compte, jugés dans le dépôt, se portent par deux
+  variantes neuves de `DbError` : `VatCodeReferenceRefused { field, reason }` (inconnu ou d'une autre société,
+  inactif ; réponse `400 VALIDATION_ERROR` nommant le champ, clés `error-vat-code-reference-unknown` et
+  `error-vat-code-reference-inactive`, la première étant aussi celle de la traduction des 1452) et
+  `VatDefaultOnVatAccount { account_id }` (`400 VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId`). Alternatives :
+  `DbError::InvalidInput(String)` (ne porte ni le champ ni l'identifiant) ; un contrôle en pré-vol de la route par le
+  pool (écarté en P2 : refus jugés hors transaction). Réversible avant publication.
+- **C-4a-p6-3** (validation P6 de tva1-4a) — `VAT_ROLE_DEFERRED_NOT_SUPPORTED` est une variante `AppError` dédiée avec
+  `details.line` (rang 1-based) et un message sans argument, contrôlée dans `parse_entry_body` après le contrôle du
+  rôle et avant celui du groupe. Alternative : un `VALIDATION_ERROR` de forme (perd le code stable que TVA-7 lèvera).
+  Réversible (TVA-7 lève le refus).
 
 ## Questions produit
 

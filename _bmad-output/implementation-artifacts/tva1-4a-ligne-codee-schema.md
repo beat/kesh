@@ -21,7 +21,7 @@ transporte des codes **non contrôlés** (limite écrite à l'AC-5).
 **Modules touchés (règle de splitting, choix C-0-2 : crates Rust et paquets npm seuls) : sept** — `kesh-core` (les deux
 rôles de compte, `VatLineRole` et `LineVat`, le champ `vat` du brouillon `JournalEntryLineDraft`), `kesh-db` (migration, entités, dépôt, sauvegarde), `kesh-api` (routes,
 erreurs, export), `kesh-i18n` (messages serveur), et, **par le seul déploiement mécanique** du champ neuf
-`vat: None` de `NewJournalEntryLine`, `kesh-reconciliation` (4 sites), `kesh-seed` (2 sites) et `kesh-report` (23 sites
+`vat: None` de `NewJournalEntryLine`, `kesh-reconciliation` (4 sites), `kesh-seed` (2 sites) et `kesh-report` (17 sites
 de test). Le frontend n'est pas touché (tva1-5).
 
 ## Dérogation à la règle de splitting
@@ -29,13 +29,13 @@ de test). Le frontend n'est pas touché (tva1-5).
 La story dépasse la borne de cinq modules (sept). Dérogation écrite, justifiée par la nature de l'excédent :
 
 - **Trois des sept modules** (`kesh-reconciliation`, `kesh-seed`, `kesh-report`) ne reçoivent **aucune règle** :
-  seulement l'ajout de `vat: None` aux constructions de `NewJournalEntryLine` (4, 2 et 23 sites ; le compilateur fait
+  seulement l'ajout de `vat: None` aux constructions de `NewJournalEntryLine` (4, 2 et 17 sites ; le compilateur fait
   l'inventaire, et le Dev Agent Record le recompte). C'est le « rollout strictement mécanique » que la règle de
   splitting préventif (§ *Comment splitter*) traite par revue fichier par fichier et non par passes adversariales
   globales. Précédent de même forme : le champ `foreign` (Story 37-3a).
 - Les quatre autres modules portent un seul sujet cohérent (une colonne de lignes et son transport) ; les règles
   (proposition, contrôles, scission, avertissements) sont **hors de cette story**, dans tva1-4b (quatre modules).
-- **Risque accepté** : une passe de revue peut ne pas relire les 29 sites mécaniques un à un. Parade : le compilateur
+- **Risque accepté** : une passe de revue peut ne pas relire les 23 sites mécaniques un à un. Parade : le compilateur
   refuse tout site oublié (pas de `Default`), et le Dev Agent Record recompte `grep -rn 'NewJournalEntryLine {' crates/`
   aux deux bornes.
 - **Limiter les sites touchés (choix du développement, non imposé), dans les tests seulement** : le patron
@@ -245,12 +245,21 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   prennent `FOR UPDATE`, `routes/vat_codes.rs:518`, `:577` : les deux gestes s'excluent déjà), seulement quand le corps
   pose un code (`Set`, ou création avec un code), rôle effectif = celui du corps (il est exigé au `PUT` comme à la
   création) — et non en pré-vol par le pool : code inconnu ou d'une autre société →
-  `400 VALIDATION_ERROR` nommant `defaultVatCodeId` (un code supprimé entre la lecture et l'écriture échouerait à la
-  clé étrangère, 1452, traduite en ce même `400`, AC-7) ; code inactif → refusé, **sauf** s'il est déjà le défaut du
-  compte (patron C-1a-rp1-3) ; défaut sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred` ou
-  `VatRecoverableDeferred` (conception § 1.2), y compris quand c'est le rôle qui change sur un compte qui porte un
-  défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT` (variante dédiée, message i18n, `details.accountId`). L'archivage et la
-  réactivation ne touchent pas le défaut. Changer le défaut ne touche **aucune** ligne (test : une ligne codée d'après
+  `400 VALIDATION_ERROR` nommant `defaultVatCodeId`, message `error-vat-code-reference-unknown` (argument `field`) ;
+  code inactif → `400 VALIDATION_ERROR` nommant `defaultVatCodeId`, message `error-vat-code-reference-inactive`
+  (argument `field`), **sauf** si ce code est déjà le défaut du compte (patron C-1a-rp1-3) ; défaut sur un compte de
+  rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred` ou `VatRecoverableDeferred` (conception § 1.2), y
+  compris quand c'est le rôle qui change sur un compte qui porte un défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT`
+  (message i18n `error-vat-default-on-vat-account`, `details.accountId`). Ces refus étant jugés dans le dépôt, qui
+  rend des `DbError`, ils sont portés par **deux variantes neuves de `DbError`** (`kesh-db/src/errors.rs`) :
+  `VatCodeReferenceRefused { field, reason }` (`reason` : inconnu ou d'une autre société, inactif ; le **même**
+  constructeur de réponse sert la traduction des 1452 de l'AC-7, avec `reason` inconnu) et
+  `VatDefaultOnVatAccount { account_id }`, traduites par la traduction globale de `kesh-api/src/errors.rs`
+  (C-4a-p6-2) ; un test unitaire de `errors.rs` par code (statut, code d'erreur, `details.accountId`, message
+  non vide en quatre locales). Un code supprimé entre la lecture et l'écriture ne peut pas se produire pour un
+  compte — la transaction du compte tient `companies` en partage et le `DELETE` d'un code le demande `FOR UPDATE` —,
+  et la traduction de la 1452 de `fk_accounts_default_vat_code` (AC-7) n'est qu'un filet, éprouvé au dépôt et à la
+  traduction, non par la route. L'archivage et la réactivation ne touchent pas le défaut. Changer le défaut ne touche **aucune** ligne (test : une ligne codée d'après
   l'ancien défaut garde son code).
 - Audit : `account_snapshot_json` (`repositories/accounts.rs:74`) gagne `"defaultVatCodeId"`, **`null` compris**
   (forme existante : chaque champ du compte y figure toujours, patron `mirrorAccountId`, Story 47-1, sans quoi le diff
@@ -290,7 +299,11 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   du champ `message` de la variante, « Message traduit » (`errors.rs:663`), est amendé : « traduit, ou littéral en
   français pour un refus de forme de la route, comme `AppError::Validation` »), message nommant
   le champ (`lines[i].vat.role`…), champ absent compris. Rôles différés : `base_deferred` et `tax_deferred` sont
-  **refusés par l'API** jusqu'à TVA-7 → `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED` (C-4-8).
+  **refusés par l'API** jusqu'à TVA-7 → `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED` (C-4-8), variante dédiée
+  `AppError::VatRoleDeferredNotSupported { line }` (rang 1-based), réponse `details: { line }`, message
+  `error-vat-role-deferred-not-supported` sans argument ; contrôlé dans `parse_entry_body` **juste après** celui de
+  « `role` hors des quatre valeurs » et avant celui de `group` (un rôle inconnu reste le `VALIDATION_ERROR` de
+  forme) ; test par rôle différé, `POST` et `PUT` (C-4a-p6-3).
 - Le contrôle des doublons du `POST` (`JOURNAL_ENTRY_PROBABLE_DUPLICATE`) **ignore** les attributs de TVA (C-4-9) :
   deux écritures identiques qui ne diffèrent que par le code restent des doublons probables. Test.
 - Une ligne en devise peut être codée ; `vat_base_amount` est en CHF.
@@ -351,11 +364,11 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   (`crates/kesh-db/tests/vat_codes_repository.rs:58-91`) reste verte ; tests : `DELETE /vat-codes/{id}` d'un code porté
   par une ligne ou par un défaut → `409 VAT_CODE_IN_USE` ; `inUse` de `GET /vat-codes` vrai ; champs structurants figés.
 - **Intégrité des emplois, sans verrou neuf** (C-0-4, qui remplace le dispositif de verrous des validations P1 à P4 :
-  C-4a-v1-5, C-4a-p2-4, C-4a-p3-1 pour sa part « lecture verrouillante », C-4a-p4-1 à C-4a-p4-3). Aucune lecture
-  verrouillante neuve, aucune fonction `*_locked` ni `*_for_update` dans `vat_codes`, aucun rejeu ajouté : le `PUT` et
-  le `DELETE` d'un code gardent leurs lectures non verrouillantes (`find_by_id_for_company`, `:108` ;
-  `references_of_in_tx`, `:303`), sous la sentinelle qu'ils prennent déjà (`routes/vat_codes.rs:518`, `:577`).
-  L'intégrité repose sur les clés étrangères `RESTRICT` de l'AC-1 :
+  C-4a-v1-5, C-4a-p2-4, C-4a-p3-1 pour sa part « lecture verrouillante », C-4a-p4-1 à C-4a-p4-3 ; **un seul rejeu**,
+  celui du `DELETE` d'un code, C-4a-p6-1). Aucune lecture verrouillante neuve, aucune fonction `*_locked` ni
+  `*_for_update` dans `vat_codes` : le `PUT` et le `DELETE` d'un code gardent leurs lectures non verrouillantes
+  (`find_by_id_for_company`, `:108` ; `references_of_in_tx`, `:303`), sous la sentinelle qu'ils prennent déjà
+  (`routes/vat_codes.rs:518`, `:577`). L'intégrité repose sur les clés étrangères `RESTRICT` de l'AC-1 :
   - **`DELETE` d'un code employé entre le décompte et la suppression** (une ligne validée après l'instantané du
     décompte, ou en cours d'écriture : le contrôle de clé étrangère du `DELETE` est une lecture courante, qui attend la
     ligne non validée) → MariaDB 1451, traduite **dans la route** `delete_vat_code` (`routes/vat_codes.rs:568`) autour
@@ -382,19 +395,38 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
     unitaires de `errors.rs` (patron `db_fk_violation_journal_entry_linked_to_invoice_maps_to_409_actionable`,
     `:8539`) : les deux 1452 rendent leur `400` nommant le champ, une 1451 sur `fk_jel_vat_code` hors de la route du
     `DELETE` reste le générique ; (3) route — la fonction de traduction du `DELETE`, isolée, rend
-    `VatCodeInUse { id }` pour une 1451 et laisse passer toute autre erreur.
-  - **Limites écrites** (fiche, `docs/api-external.md` § des codes TVA, AC-8) : (a) **gel des champs structurants
-    sans verrou** — un `PUT` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code pendant qu'une
+    `VatCodeInUse { id }` pour une 1451 et rend **inchangée** (même variante `AppError::Database`, même `DbError`)
+    toute autre erreur — en particulier un interblocage (1213), que le rejeu ci-dessous doit pouvoir reconnaître
+    (`crate::retry::is_app_deadlock` vrai avant et après la traduction) ; (4) route — `delete_vat_code` passe par
+    le rejeu : test de forme du module `routes/vat_codes.rs` (`mod tests`, lecture de son propre source par
+    `include_str!`, patron de `audit_route_registry.rs`) qui isole le corps de `delete_vat_code` et exige, dans
+    l'ordre, `retry_app_on_deadlock("vat_codes::delete"` puis `delete_in_tx` ; la fonction de contrôle est pure et se
+    teste sur des textes fabriqués (sondes anti-test-muet : un corps sans le rejeu, et un corps où `delete_in_tx`
+    précède le rejeu, sont refusés) — aucun test à deux connexions.
+  - **`DELETE` d'un code rejoué sur interblocage** (C-4a-p6-1, décision de l'orchestrateur, qui remplace la limite (b)
+    de la P5) : la tentative — `assert_onboarding_complete` restant en amont —, c'est-à-dire l'ouverture de la
+    transaction, la sentinelle, les lectures, `delete_in_tx`, l'audit et le commit de `delete_vat_code`
+    (`routes/vat_codes.rs:568`), est enveloppée dans `crate::retry::retry_app_on_deadlock` (`crate::retry`, `retry.rs:40` :
+    l'enveloppe **`AppError`** — la tentative ouvre sa transaction dans le handler et rend `AppError` ; ce n'est
+    **pas** l'enveloppe `kesh_db::retry::retry_on_deadlock` de `update_journal_entry`,
+    `routes/journal_entries.rs:1195`, dont la tentative est une seule fonction de dépôt rendant `DbError` ; les deux
+    reposent sur le même `retry_with`, `kesh-db/src/retry.rs:198`) ; patrons de l'enveloppe `AppError` :
+    `accounts::create` (`routes/accounts.rs:534`), `journal_entries::conversion` (`routes/journal_entries.rs:1126`).
+    La fermeture est `Fn` et reconstruit tout par tentative (copie de `company_id`, `id`, `version`, de
+    l'identifiant d'utilisateur et de clé ; `state.pool.clone()`) ; la traduction de la 1451 se fait **dans** la
+    tentative, sur le résultat de `delete_in_tx` seul. Au second passage, le décompte voit les lignes que le `PUT`
+    d'écriture vient de valider et rend `409 VAT_CODE_IN_USE`. Aucune lecture verrouillante n'est ajoutée ; le
+    `PUT` d'un code n'est pas rejoué (il n'entre dans aucun cycle : il ne tient que `companies` et la ligne du code).
+  - **Limite écrite** (fiche, `docs/api-external.md` § des codes TVA, AC-8) : **gel des champs structurants sans
+    verrou** — un `PUT` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code pendant qu'une
     écriture le pose pour la première fois peut passer (son décompte, non verrouillant, ne voit pas la ligne non encore
     validée) : la ligne porte alors un code dont les champs structurants ont changé après son emploi ; fenêtre de
-    l'ordre de la transaction d'écriture, sur un geste d'administration ; (b) **interblocage `DELETE` d'un code ↔ `PUT`
-    d'une écriture qui le garde** — le contrôle de clé étrangère du `DELETE` attend les lignes supprimées par le `PUT`
-    (`:2224`), qui attendent le code pour leur réinsertion (`:2242`) : InnoDB rompt le cycle (1213) ; le `PUT`
-    d'écriture est rejoué (`routes/journal_entries.rs:1195`), le `DELETE` d'un code ne l'est pas et rendrait alors
-    `500 INTERNAL_ERROR` (`errors.rs:7226`) au lieu du `409` — un nouvel essai rend le `409`. Le `PUT` d'un code, sans
-    lecture verrouillante des lignes, n'entre dans aucun cycle (il ne tient que `companies` et la ligne du code). Les
-    deux limites sont des défauts tracés : **issues à ouvrir par l'orchestrateur** (cette passe n'emploie pas `gh`),
-    leurs numéros reportés ici au développement.
+    l'ordre de la transaction d'écriture, sur un geste d'administration. Défaut tracé : **issue à ouvrir par
+    l'orchestrateur** (cette passe n'emploie pas `gh`), son numéro reporté ici au développement. *(L'ancienne limite
+    (b), l'interblocage `DELETE` d'un code ↔ `PUT` d'une écriture qui le garde — le contrôle de clé étrangère du
+    `DELETE` attend les lignes supprimées par le `PUT`, `:2224`, qui attendent le code pour leur réinsertion, `:2242`,
+    InnoDB rompt le cycle en 1213, `errors.rs:7226` le rendant en `500` — est levée par le rejeu ci-dessus : après
+    épuisement des tentatives, le `500` d'un interblocage persistant reste celui de toute route rejouée.)*
 - **Export CSV global** : `accounts.csv` gagne `default_vat_code_id` et `journal_entry_lines.csv` les quatre colonnes,
   **en fin d'en-tête** (`exports/csv_tables.rs:312-355` et `:411-458`) ; la garde de colonnes de `csv_tables.rs` reste
   verte ; tests à épingle mis à jour d'abord (`:2348-2359` « 16 colonnes depuis la Story 47-1 » → 17, `:2385`
@@ -439,17 +471,21 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   « aucun fichier existant ne change de colonnes » devient fausse : elle nomme désormais les colonnes ajoutées à
   `accounts.csv` et à `journal_entry_lines.csv` (en fin de ligne) ; le `422` d'un `codeId` ou `group` non entier (`POST`, `PUT`) et le `400` de la conversion
   (AC-5) ; le `400` d'un champ de `vat` absent (AC-5, C-4a-p3-3) ; le refus de `vat` dans une conversion (AC-5) ;
-  « *depuis la release de l'Epic TVA-1* » (C-1a-dev-7). § 8 bis (sémantique de remplacement du `PUT`, `:1660`) :
+  « *depuis la release de l'Epic TVA-1* » (C-1a-dev-7) ; ⚠️ la garde G25 de `textes_coherents.rs` lit
+  `docs/api-external.md` : l'axe analytique s'y nomme « compte analytique » (`projectId` ne s'écrit que comme nom de
+  champ). § 8 bis (sémantique de remplacement du `PUT`, `:1660`) :
   un `PUT` dont une ligne omet `vat` l'écrit sans code — relire l'écriture et renvoyer `vat` (AC-3, C-4a-p3-2).
   § des codes TVA (`:1617-1627`) et ligne `VAT_CODE_IN_USE` du tableau (`:1728`) : un code est **employé** s'il est
   l'équivalent d'un autre code, s'il est posé sur une ligne d'écriture ou s'il est le défaut d'un compte (`inUse`
-  compris) ; les deux **limites** de l'AC-7 (gel des champs structurants sans verrou, `500` possible d'un `DELETE`
-  de code en interblocage avec la modification d'une écriture qui le garde ; C-0-4) ; le `400 VALIDATION_ERROR` d'un
+  compris) ; la **limite** de l'AC-7 (gel des champs structurants sans verrou ; C-0-4) ; le `409 VAT_CODE_IN_USE` d'un
+  `DELETE` qui rencontre un emploi en course (1451, traduite, rejeu sur interblocage ; C-4a-p6-1) ; le `400 VALIDATION_ERROR` d'un
   code inexistant ou supprimé entre-temps (`lines[].vat.codeId`, `defaultVatCodeId`). Tableau des codes d'erreur
   (§ 10) : les deux codes de cette story ; ceux des contrôles sont ajoutés par tva1-4b.
 - Catalogues `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` :
-  `error-vat-role-deferred-not-supported`, `error-vat-default-on-vat-account` et `error-vat-code-reference-unknown`
-  (argument `field` : la traduction des 1452 de l'AC-7, C-0-4), dans un **bloc propre** à la story
+  `error-vat-role-deferred-not-supported`, `error-vat-default-on-vat-account`, `error-vat-code-reference-unknown`
+  (argument `field` : le code inconnu du défaut d'un compte et la traduction des 1452 de l'AC-7, C-0-4) et
+  `error-vat-code-reference-inactive` (argument `field` : le code inactif du défaut d'un compte, AC-4), dans un
+  **bloc propre** à la story
   (après celui des clés `error-vat-code-*` de tva1-1a, `fr-CH` `:4892-4893`). Gardes concernées : celles du serveur (parité des
   quatre locales et syntaxe, `crates/kesh-api/tests/textes_coherents.rs`, et les tests de `kesh-i18n`), relues à T0.
   **Non concernés** : `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` (il compte les sites d'appel du
@@ -481,7 +517,7 @@ Tests d'abord, constatés rouges, puis le code.
 - [ ] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export, et
   tests de la traduction des 1451 / 1452 (AC-7, « Intégrité des emplois, sans verrou neuf ») ; puis `EMPLOIS`,
   traduction 1451 dans `delete_vat_code`, traductions 1452 dans la traduction globale, CSV. Aucune lecture
-  verrouillante, aucun rejeu neuf (C-0-4).
+  verrouillante ; un seul rejeu, celui du `DELETE` d'un code (C-0-4, C-4a-p6-1), et son test de forme (AC-7).
 - [ ] **T6 — Documentation et i18n** (AC-8).
 - [ ] **T7 — Gates** : nextest **complète** (la story touche `kesh-db`), gate frontend (aucun fichier frontend touché :
   non-régression), E2E partiel des specs touchant les écritures et les comptes (`journal-entries*.spec.ts`,
@@ -521,6 +557,11 @@ Tests d'abord, constatés rouges, puis le code.
   18-1) : par le rôle seulement.
 - **Ne pas élargir `singleton_role`** : ce serait un `MODIFY COLUMN` (P3).
 - **Le `CHECK` doit admettre les lignes tout `NULL`** : sinon l'import d'une sauvegarde antérieure échoue.
+- **`references_of_in_tx` compte** (`COUNT(*)`, `repositories/vat_codes.rs:303`) et la liste `GET /vat-codes` l'appelle
+  par code : avec `journal_entry_lines` aux emplois, le coût suit le nombre de lignes du code (parcours de
+  `idx_jel_vat_code`, index couvrant). Gardé tel quel — les tests de dépôt (`vat_codes_repository.rs:148`, `:168`,
+  `:173`) lisent les nombres, et aucune route n'en a besoin que de la nullité ; la mesure est celle de TVA-3
+  (risque 11).
 - **Propagation** : après tout correctif de revue, greper le symptôme (`vat_role`, `VatLineRole`, les codes d'erreur)
   sur code, fiche, `docs/api-external.md` et les quatre catalogues.
 
@@ -539,7 +580,10 @@ absents en `400`) ; **C-4a-p4-1 à C-4a-p4-3** (validation P4 : `PUT` / `DELETE`
 ordre `companies` → code et obligation de tva1-4b, tests de concurrence qui exercent le verrou). ⚠️ **Retirés en
 validation P5 par C-0-4** (décision de l'orchestrateur) : C-4a-v1-5, C-4a-p2-4, la part « lecture verrouillante » de
 C-4a-p3-1 et C-4a-p4-1 à C-4a-p4-3 — l'intégrité repose sur les clés étrangères `RESTRICT`, 1451 et 1452 traduites,
-limites écrites (AC-7) ; **C-4a-p5-1** (traductions 1451 / 1452 : lieu, critère du message, tests sans concurrence).
+limite écrite (AC-7) ; **C-4a-p5-1** (traductions 1451 / 1452 : lieu, critère du message, tests sans concurrence) ;
+**C-4a-p6-1 à C-4a-p6-3** (validation P6 : rejeu du seul `DELETE` d'un code par l'enveloppe `AppError`, refus du
+défaut d'un compte rendus par des variantes `DbError` et message du code inactif, forme de
+`VAT_ROLE_DEFERRED_NOT_SUPPORTED`).
 Question **Q-4-3**
 (rôles différés non singletons) ; **Q-4-6** (dérogation : l'epic compte neuf stories).
 
@@ -700,3 +744,30 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   Symptômes grepés (`_locked`, `LOCK IN SHARE`, `retry_app`, `Partage`, `Exclusif`, `FOREIGN_KEY_VIOLATION`,
   `C-4a-p3-1`, `C-4a-p4`) dans la fiche, la fiche sœur et le registre après chaque patch ; restent les entrées passées
   du Change Log et du registre, annotées.
+- 2026-12-04 — **Validation P6** (revue adversariale complète, contexte frais ; rapport hors dépôt). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW**. Décision de l'orchestrateur sur la P5-3 appliquée (C-4a-p6-1) :
+  la limite (b) (interblocage `DELETE` d'un code ↔ `PUT` d'une écriture) est retirée de l'AC-7 et de l'AC-8 ; le
+  `DELETE` d'un code est rejoué par l'enveloppe **`AppError`** `crate::retry::retry_app_on_deadlock` (`retry.rs:40`) —
+  l'enveloppe `kesh_db::retry::retry_on_deadlock` de `update_journal_entry` (`routes/journal_entries.rs:1195`) ne convient
+  pas : la tentative ouvre sa transaction dans le handler et rend `AppError` —, la traduction de la 1451 se faisant dans
+  la tentative et laissant passer le 1213 inchangé ; test de forme, pas de test à deux connexions. Prémisses de la P5
+  relues au code et confirmées : `1451 | 1452` sans numéro (`kesh-db/src/errors.rs:3175-3176`), traduction globale et
+  #184 (`kesh-api/src/errors.rs:5749-5773`), `VatCodeInUse { id }` (`:1032`, `:4105`), 1213 → 500 (`:7226`), clés vers
+  `vat_codes` (`EMPLOIS`, `CLES_QUI_NE_SONT_PAS_DES_EMPLOIS`, `repositories/vat_codes.rs:43-48` ; `ON DELETE CASCADE`,
+  `20261203000001_vat_codes.sql:86-87`), sentinelle et lectures du `PUT` et du `DELETE` (`routes/vat_codes.rs:518`, `:536`,
+  `:577`, `:584`, `:591`), `companies` en partage d'un compte (`accounts.rs:233`, `:1348`, `LOCK IN SHARE MODE`
+  `:3025`), `update_in_tx` sans verrou de `companies` (cycle possible). MEDIUM : (1) *neuf* — les refus du défaut d'un
+  compte étant jugés dans le dépôt, ils exigent des variantes `DbError` que la fiche ne nommait pas, et le refus d'un
+  code **inactif** n'avait ni code d'erreur ni message ni clé i18n → deux variantes (`VatCodeReferenceRefused`,
+  `VatDefaultOnVatAccount`), clé `error-vat-code-reference-inactive`, tests par code (AC-4, AC-8, C-4a-p6-2). LOW
+  remédiés : forme de `VAT_ROLE_DEFERRED_NOT_SUPPORTED` indéfinie (variante, `details.line`, place du contrôle,
+  C-4a-p6-3) ; l'AC-4 disait qu'un code supprimé entre-temps échouerait en 1452 pour un compte, alors que
+  `companies` en partage l'exclut (la traduction n'est qu'un filet) ; décompte `kesh-report` : 20 occurrences du motif
+  à `e8cfd9909`, dont trois en `..chf_line(..)` qui ne cassent pas, soit **17** sites et non 23 (et 23 sites
+  mécaniques au total, non 29) ; garde G25 qui lit `docs/api-external.md` (« compte analytique ») ; coût de
+  `COUNT(*)` de `references_of_in_tx` avec `journal_entry_lines` aux emplois, noté aux Dev Notes. Axes relus sans autre
+  finding : AC-2 (deux copies, `accepts_account_type`, `check_role_account_type`, test de cohérence du `CHECK`, bilan),
+  AC-3 (sites du brouillon, `OriginLine` à 13 colonnes, `LINE_COLUMNS`, `is_no_op_change`), AC-5 (conversion,
+  `ConversionBody`), AC-7 hors rejeu, i18n (parité, gardes), RBAC (aucune route neuve). Symptômes grepés (`deux
+  limites`, `limite (b)`, `rejeu neuf`, `aucun rejeu`, `23 sites`, `29`, `reference-unknown`) dans la fiche et le
+  registre après chaque patch ; restent les entrées passées du Change Log et du registre, annotées.
