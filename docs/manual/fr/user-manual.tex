@@ -722,8 +722,8 @@ Un compte porte \textbf{deux bornes}, indépendantes l'une de l'autre~:
   \item le \textbf{gel complet}~: aucune ligne de ce compte datée jusqu'à la borne ne se crée, ne
         se modifie, ne se supprime ni ne se recode --- son écriture est en lecture seule~;
   \item le \textbf{gel des montants}~: jusqu'à la borne, le montant, le compte, la date, la
-        création et la suppression d'une ligne sont figés~; le libellé, le compte analytique, le
-        lettrage et les justificatifs restent modifiables.
+        création et la suppression d'une ligne sont figés~; le journal, le libellé, le compte
+        analytique, le lettrage et les justificatifs restent modifiables.
 \end{itemize}
 
 On peut ainsi geler les montants du compte \texttt{1020 Banque} jusqu'au dernier relevé, et tout
@@ -744,8 +744,39 @@ le gel du compte})~: pour chaque borne, il la garde, la recule à une date anté
 donne un \textbf{motif}, inscrit au journal d'audit. Lever un gel défait une garantie, comme le
 déverrouillage des livres.
 
-\keshAttention\ \emph{Dans cette version, les bornes se posent, se lèvent et se voient, mais ne
-refusent encore aucune écriture~: le refus vient avec l'étape suivante du gel.}
+\paragraph{Ce que le gel refuse.} Le gel se juge \textbf{écriture par écriture}~: une écriture
+est gelée dès qu'\textbf{une} de ses lignes porte un compte gelé et que sa \textbf{date} est au
+plus la borne (borne comprise). Kesh refuse alors, quel que soit l'écran ou la route employé, et
+pour tout utilisateur, Administrateur compris~:
+
+\begin{itemize}
+  \item sous \textbf{gel complet}~: la création d'une écriture datée jusqu'à la borne, toute
+        modification (même un enregistrement sans changement), la suppression --- y compris par la
+        dévalidation d'une facture ou le repassage en brouillon d'une facture fournisseur ---, le
+        lettrage et le délettrage \textbf{à la main} d'une ligne de l'écriture, et le changement de
+        compte analytique d'une facture dont une écriture est gelée~;
+  \item sous \textbf{gel des montants}~: la création, la suppression et toute modification de la
+        date, d'un compte, d'un montant ou de l'ordre des lignes~; une modification qui ne change
+        que le journal, le libellé ou les comptes analytiques reste permise.
+\end{itemize}
+
+Déplacer une écriture \textbf{dans} la période gelée d'un compte, ou y ajouter une ligne sur un
+compte gelé, est refusé de même. Le message nomme le compte, la borne et la date en cause, et dit
+ce que le niveau laisse modifier~; les deux gels se combinent avec le verrou de période~: le gel
+complet parle avant lui, le gel des montants après lui.
+
+Ce qui \textbf{reste permis}~: la \textbf{contre-passation} datée après la borne (\emph{Contre-passer},
+datée du jour, ou au début de l'exercice suivant), et le lettrage qu'elle pose~; le
+\textbf{règlement} daté après la borne d'une facture dont la créance est gelée, et son lettrage.
+En revanche, les annulations datées de l'écriture d'origine --- l'annulation d'un règlement (groupé
+compris) ou d'un paiement fournisseur, l'annulation d'une facture fournisseur, le
+dé-rapprochement d'une transaction --- tombent sous la borne quand l'origine est gelée~: elles sont
+refusées, et il faut \textbf{lever le gel d'abord}. Le refus n'est découvert qu'au clic~: les écrans
+qui annoncent d'avance qu'une annulation ou un lettrage est impossible ne tiennent pas encore compte
+du gel, sauf la fiche d'un lettrage, qui le dit pour \emph{Délettrer}.
+
+Le gel s'applique aussi aux lots~: une acceptation par lot du rapprochement bancaire refuse la
+proposition dont l'écriture tomberait sur un compte gelé, et accepte les autres.
 
 \subsection{Rôles des comptes}
 
