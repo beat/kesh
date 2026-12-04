@@ -281,10 +281,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{i18nMsg('vat-settings-title', 'Paramètres TVA')} — Kesh</title>
-</svelte:head>
-
 <div class="mx-auto max-w-4xl space-y-6 p-4">
 	<header>
 		<h1 class="text-2xl font-semibold">{i18nMsg('vat-settings-title', 'Paramètres TVA')}</h1>
