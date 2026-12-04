@@ -29,7 +29,9 @@ use kesh_db::repositories::{
     invoice_settlements_write, invoices, journal_entries, project_reassignment,
     reconciliation_cancel,
 };
-use kesh_db::test_fixtures::{SeededCompany, attendre_une_requete_en_cours, seed_accounting_company};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+};
 use reglement_version::settle_at_current_version;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -205,7 +207,13 @@ async fn la_creation_sous_un_gel_des_montants_est_refusee_sans_rien_ecrire(pool:
         ecriture(&s, d(2026, 2, 1), "1000", "3000", dec!(50)),
     )
     .await;
-    gele(r, s.accounts["3000"], "3000", FreezeLevel::Amounts, d(2026, 2, 1));
+    gele(
+        r,
+        s.accounts["3000"],
+        "3000",
+        FreezeLevel::Amounts,
+        d(2026, 2, 1),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 }
 
@@ -214,7 +222,12 @@ async fn la_creation_sous_un_gel_des_montants_est_refusee_sans_rien_ecrire(pool:
 async fn la_creation_le_lendemain_ou_sur_un_autre_compte_passe(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     gel_complet(&pool, s.accounts["1000"]).await;
-    creer(&pool, &s, ecriture(&s, lendemain(), "1000", "3000", dec!(50))).await;
+    creer(
+        &pool,
+        &s,
+        ecriture(&s, lendemain(), "1000", "3000", dec!(50)),
+    )
+    .await;
     creer(&pool, &s, ecriture(&s, borne(), "1100", "3000", dec!(50))).await;
 }
 
@@ -323,7 +336,10 @@ async fn creation_la_date_hors_exercice_parle_avant_le_gel(pool: MySqlPool) {
         ecriture(&s, d(2031, 1, 1), "1000", "3000", dec!(50)),
     )
     .await;
-    assert!(matches!(r, Err(DbError::DateOutsideFiscalYear)), "reçu {r:?}");
+    assert!(
+        matches!(r, Err(DbError::DateOutsideFiscalYear)),
+        "reçu {r:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -401,16 +417,34 @@ async fn sous_gel_des_montants_montant_compte_et_date_sont_refuses(pool: MySqlPo
 
     let montant = ecriture(&s, d(2026, 3, 15), "1000", "3000", dec!(60));
     let r = journal_entries::update(&pool, s.company_id, id, 1, admin(&s), montant).await;
-    gele(r, s.accounts["1000"], "1000", FreezeLevel::Amounts, d(2026, 3, 15));
+    gele(
+        r,
+        s.accounts["1000"],
+        "1000",
+        FreezeLevel::Amounts,
+        d(2026, 3, 15),
+    );
 
     let compte = ecriture(&s, d(2026, 3, 15), "1000", "4000", dec!(50));
     let r = journal_entries::update(&pool, s.company_id, id, 1, admin(&s), compte).await;
-    gele(r, s.accounts["1000"], "1000", FreezeLevel::Amounts, d(2026, 3, 15));
+    gele(
+        r,
+        s.accounts["1000"],
+        "1000",
+        FreezeLevel::Amounts,
+        d(2026, 3, 15),
+    );
 
     // Déplacer l'écriture APRÈS la borne : l'état « avant » refuse encore.
     let date = ecriture(&s, lendemain(), "1000", "3000", dec!(50));
     let r = journal_entries::update(&pool, s.company_id, id, 1, admin(&s), date).await;
-    gele(r, s.accounts["1000"], "1000", FreezeLevel::Amounts, d(2026, 3, 15));
+    gele(
+        r,
+        s.accounts["1000"],
+        "1000",
+        FreezeLevel::Amounts,
+        d(2026, 3, 15),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 }
 
@@ -419,7 +453,12 @@ async fn sous_gel_des_montants_montant_compte_et_date_sont_refuses(pool: MySqlPo
 #[sqlx::test(migrations = "./test-schema")]
 async fn deplacer_dans_la_periode_gelee_ou_ajouter_un_compte_gele_est_refuse(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
-    let id = creer(&pool, &s, ecriture(&s, lendemain(), "1100", "3000", dec!(50))).await;
+    let id = creer(
+        &pool,
+        &s,
+        ecriture(&s, lendemain(), "1100", "3000", dec!(50)),
+    )
+    .await;
     gel_complet(&pool, s.accounts["1100"]).await;
     let r = journal_entries::update(
         &pool,
@@ -430,7 +469,13 @@ async fn deplacer_dans_la_periode_gelee_ou_ajouter_un_compte_gele_est_refuse(poo
         ecriture(&s, d(2026, 3, 20), "1100", "3000", dec!(50)),
     )
     .await;
-    gele(r, s.accounts["1100"], "1100", FreezeLevel::Full, d(2026, 3, 20));
+    gele(
+        r,
+        s.accounts["1100"],
+        "1100",
+        FreezeLevel::Full,
+        d(2026, 3, 20),
+    );
 
     let id2 = creer(&pool, &s, ecriture(&s, borne(), "1000", "3000", dec!(50))).await;
     let r = journal_entries::update(
@@ -464,7 +509,12 @@ async fn deplacer_dans_la_periode_gelee_ou_ajouter_un_compte_gele_est_refuse(poo
 #[sqlx::test(migrations = "./test-schema")]
 async fn put_rang_le_gel_complet_de_l_apres_parle_avant_le_verrou_de_l_avant(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
-    let id = creer(&pool, &s, ecriture(&s, d(2026, 1, 10), "1000", "3000", dec!(50))).await;
+    let id = creer(
+        &pool,
+        &s,
+        ecriture(&s, d(2026, 1, 10), "1000", "3000", dec!(50)),
+    )
+    .await;
     verrouiller_les_livres(&pool, &s, d(2026, 1, 31)).await;
     gel_complet(&pool, s.accounts["1100"]).await;
     let r = journal_entries::update(
@@ -476,7 +526,13 @@ async fn put_rang_le_gel_complet_de_l_apres_parle_avant_le_verrou_de_l_avant(poo
         ecriture(&s, d(2026, 3, 10), "1100", "3000", dec!(50)),
     )
     .await;
-    gele(r, s.accounts["1100"], "1100", FreezeLevel::Full, d(2026, 3, 10));
+    gele(
+        r,
+        s.accounts["1100"],
+        "1100",
+        FreezeLevel::Full,
+        d(2026, 3, 10),
+    );
 
     // Verrou et gel des montants seulement : le verrou parle.
     geler(&pool, s.accounts["1100"], None, Some(borne())).await;
@@ -498,7 +554,9 @@ async fn put_rang_le_gel_complet_de_l_apres_parle_avant_le_verrou_de_l_avant(poo
 async fn put_le_gel_parle_avant_la_marque_de_lettrage(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let (a, _b, lignes) = deux_ecritures_lettrables(&pool, &s).await;
-    letterings_manuel(&pool, &s, &lignes).await.expect("lettrage");
+    letterings_manuel(&pool, &s, &lignes)
+        .await
+        .expect("lettrage");
     gel_des_montants(&pool, s.accounts["3000"]).await;
     let r = journal_entries::update(
         &pool,
@@ -509,7 +567,13 @@ async fn put_le_gel_parle_avant_la_marque_de_lettrage(pool: MySqlPool) {
         ecriture(&s, d(2026, 3, 10), "1100", "3000", dec!(75)),
     )
     .await;
-    gele(r, s.accounts["3000"], "3000", FreezeLevel::Amounts, d(2026, 3, 10));
+    gele(
+        r,
+        s.accounts["3000"],
+        "3000",
+        FreezeLevel::Amounts,
+        d(2026, 3, 10),
+    );
     // Un `PUT` d'attribut seul passe le gel des montants et tombe sur la marque.
     let mut libelle = ecriture(&s, d(2026, 3, 10), "1100", "3000", dec!(70));
     libelle.description = "Autre libellé".into();
@@ -543,7 +607,12 @@ async fn la_suppression_d_une_ecriture_gelee_est_refusee_aux_deux_niveaux(pool: 
     journal_entries::delete_by_id(&pool, s.company_id, id, admin(&s))
         .await
         .expect("suppression permise sans gel");
-    let id = creer(&pool, &s, ecriture(&s, lendemain(), "1000", "3000", dec!(50))).await;
+    let id = creer(
+        &pool,
+        &s,
+        ecriture(&s, lendemain(), "1000", "3000", dec!(50)),
+    )
+    .await;
     gel_complet(&pool, s.accounts["3000"]).await;
     journal_entries::delete_by_id(&pool, s.company_id, id, admin(&s))
         .await
@@ -579,7 +648,13 @@ async fn la_devalidation_d_une_facture_gelee_est_refusee(pool: MySqlPool) {
         .await
         .unwrap();
     let r = invoices::unvalidate(&pool, s.company_id, inv, s.admin_user_id, version).await;
-    gele(r, s.accounts["3000"], "3000", FreezeLevel::Full, d(2026, 3, 1));
+    gele(
+        r,
+        s.accounts["3000"],
+        "3000",
+        FreezeLevel::Full,
+        d(2026, 3, 1),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 }
 
@@ -592,7 +667,12 @@ async fn la_devalidation_d_une_facture_gelee_est_refusee(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn la_contre_passation_datee_apres_la_borne_passe_avec_son_lettrage(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
-    let id = creer(&pool, &s, ecriture(&s, d(2026, 3, 10), "1100", "3000", dec!(50))).await;
+    let id = creer(
+        &pool,
+        &s,
+        ecriture(&s, d(2026, 3, 10), "1100", "3000", dec!(50)),
+    )
+    .await;
     gel_complet(&pool, s.accounts["1100"]).await;
     let cp = journal_entries::reverse(&pool, s.company_id, id, admin(&s), d(2026, 4, 10))
         .await
@@ -609,10 +689,21 @@ async fn la_contre_passation_datee_apres_la_borne_passe_avec_son_lettrage(pool: 
     assert!(lettrees >= 2, "le lettrage système de la paire est posé");
 
     // Datée au plus la borne, elle est refusée comme toute création.
-    let id2 = creer(&pool, &s, ecriture(&s, d(2026, 3, 10), "1000", "4000", dec!(5))).await;
+    let id2 = creer(
+        &pool,
+        &s,
+        ecriture(&s, d(2026, 3, 10), "1000", "4000", dec!(5)),
+    )
+    .await;
     gel_complet(&pool, s.accounts["4000"]).await;
     let r = journal_entries::reverse(&pool, s.company_id, id2, admin(&s), d(2026, 3, 20)).await;
-    gele(r, s.accounts["4000"], "4000", FreezeLevel::Full, d(2026, 3, 20));
+    gele(
+        r,
+        s.accounts["4000"],
+        "4000",
+        FreezeLevel::Full,
+        d(2026, 3, 20),
+    );
 }
 
 /// Par contraste : l'annulation d'un règlement client, datée de l'écriture
@@ -644,7 +735,13 @@ async fn l_annulation_d_un_reglement_gele_est_refusee(pool: MySqlPool) {
     let avant = empreinte(&pool).await;
     let r = invoice_settlements_write::cancel_settlement(&pool, admin(&s), s.company_id, inv, sid)
         .await;
-    gele(r, s.accounts["1000"], "1000", FreezeLevel::Full, d(2026, 3, 5));
+    gele(
+        r,
+        s.accounts["1000"],
+        "1000",
+        FreezeLevel::Full,
+        d(2026, 3, 5),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 }
 
@@ -684,12 +781,23 @@ async fn le_reglement_d_une_facture_a_creance_gelee_passe(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn le_de_rapprochement_d_une_ecriture_gelee_est_refuse(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
-    let entry = creer(&pool, &s, ecriture(&s, d(2026, 3, 10), "1000", "3000", dec!(80))).await;
+    let entry = creer(
+        &pool,
+        &s,
+        ecriture(&s, d(2026, 3, 10), "1000", "3000", dec!(80)),
+    )
+    .await;
     let tx_id = rapprocher(&pool, &s, entry, d(2026, 3, 10)).await;
     gel_complet(&pool, s.accounts["1000"]).await;
     let avant = empreinte(&pool).await;
     let r = reconciliation_cancel::cancel(&pool, s.company_id, tx_id, admin(&s)).await;
-    gele(r, s.accounts["1000"], "1000", FreezeLevel::Full, d(2026, 3, 10));
+    gele(
+        r,
+        s.accounts["1000"],
+        "1000",
+        FreezeLevel::Full,
+        d(2026, 3, 10),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
     let lien: Option<i64> =
         sqlx::query_scalar("SELECT matched_entry_id FROM bank_transactions WHERE id = ?")
@@ -707,8 +815,18 @@ async fn le_de_rapprochement_d_une_ecriture_gelee_est_refuse(pool: MySqlPool) {
 /// Deux écritures dont les lignes 1100 se soldent : `A = D 1100 / C 3000` et
 /// `B = D 1000 / C 1100`, de 70. Rend `(A, B, [ligne 1100 de A, ligne 1100 de B])`.
 async fn deux_ecritures_lettrables(pool: &MySqlPool, s: &SeededCompany) -> (i64, i64, Vec<i64>) {
-    let a = creer(pool, s, ecriture(s, d(2026, 3, 10), "1100", "3000", dec!(70))).await;
-    let b = creer(pool, s, ecriture(s, d(2026, 3, 12), "1000", "1100", dec!(70))).await;
+    let a = creer(
+        pool,
+        s,
+        ecriture(s, d(2026, 3, 10), "1100", "3000", dec!(70)),
+    )
+    .await;
+    let b = creer(
+        pool,
+        s,
+        ecriture(s, d(2026, 3, 12), "1000", "1100", dec!(70)),
+    )
+    .await;
     let lignes: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM journal_entry_lines WHERE entry_id IN (?, ?) AND account_id = ? \
          ORDER BY id",
@@ -749,8 +867,8 @@ async fn delettrer_manuel(
     key: i64,
 ) -> Result<letterings::LetteringGroup, DbError> {
     let mut tx = pool.begin().await.unwrap();
-    let r = letterings::dissolve_group_in_tx(&mut tx, s.company_id, key, Mode::Manual, admin(s))
-        .await;
+    let r =
+        letterings::dissolve_group_in_tx(&mut tx, s.company_id, key, Mode::Manual, admin(s)).await;
     if r.is_ok() {
         tx.commit().await.unwrap();
     }
@@ -766,7 +884,13 @@ async fn le_lettrage_manuel_d_une_ecriture_gelee_completement_est_refuse(pool: M
     gel_complet(&pool, s.accounts["3000"]).await;
     let avant = empreinte(&pool).await;
     let r = letterings_manuel(&pool, &s, &lignes).await;
-    gele(r, s.accounts["3000"], "3000", FreezeLevel::Full, d(2026, 3, 10));
+    gele(
+        r,
+        s.accounts["3000"],
+        "3000",
+        FreezeLevel::Full,
+        d(2026, 3, 10),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 
     gel_des_montants(&pool, s.accounts["3000"]).await;
@@ -795,7 +919,9 @@ async fn lettrage_rang_les_periodes_closes_parlent_avant_le_gel(pool: MySqlPool)
 async fn la_dissolution_manuelle_d_un_groupe_gele_est_refusee_et_annoncee(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let (_a, _b, lignes) = deux_ecritures_lettrables(&pool, &s).await;
-    let groupe = letterings_manuel(&pool, &s, &lignes).await.expect("lettrage");
+    let groupe = letterings_manuel(&pool, &s, &lignes)
+        .await
+        .expect("lettrage");
     gel_complet(&pool, s.accounts["1000"]).await;
 
     let mut conn = pool.acquire().await.unwrap();
@@ -807,12 +933,21 @@ async fn la_dissolution_manuelle_d_un_groupe_gele_est_refusee_et_annoncee(pool: 
         detail.manual_dissolution_blocked_by,
         Some(ManualDissolutionBlocker::AccountFrozen)
     );
-    assert_eq!(ManualDissolutionBlocker::AccountFrozen.code(), "ACCOUNT_FROZEN");
+    assert_eq!(
+        ManualDissolutionBlocker::AccountFrozen.code(),
+        "ACCOUNT_FROZEN"
+    );
     drop(conn);
 
     let avant = empreinte(&pool).await;
     let r = delettrer_manuel(&pool, &s, groupe.key).await;
-    gele(r, s.accounts["1000"], "1000", FreezeLevel::Full, d(2026, 3, 12));
+    gele(
+        r,
+        s.accounts["1000"],
+        "1000",
+        FreezeLevel::Full,
+        d(2026, 3, 12),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 
     // Sous gel des montants : la dissolution passe, et la lecture ne l'annonce pas.
@@ -834,7 +969,9 @@ async fn la_dissolution_manuelle_d_un_groupe_gele_est_refusee_et_annoncee(pool: 
 async fn dissolution_rang_les_periodes_closes_parlent_avant_le_gel(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let (_a, _b, lignes) = deux_ecritures_lettrables(&pool, &s).await;
-    let groupe = letterings_manuel(&pool, &s, &lignes).await.expect("lettrage");
+    let groupe = letterings_manuel(&pool, &s, &lignes)
+        .await
+        .expect("lettrage");
     gel_complet(&pool, s.accounts["1000"]).await;
     verrouiller_les_livres(&pool, &s, borne()).await;
     let r = delettrer_manuel(&pool, &s, groupe.key).await;
@@ -880,7 +1017,13 @@ async fn la_reaffectation_d_une_facture_gelee_completement_est_refusee(pool: MyS
         true,
     )
     .await;
-    gele(r, s.accounts["3000"], "3000", FreezeLevel::Full, d(2026, 3, 1));
+    gele(
+        r,
+        s.accounts["3000"],
+        "3000",
+        FreezeLevel::Full,
+        d(2026, 3, 1),
+    );
     assert_eq!(empreinte(&pool).await, avant, "rien n'est écrit");
 
     // Rang : le gel complet parle avant l'exposition à une période close.
@@ -896,7 +1039,13 @@ async fn la_reaffectation_d_une_facture_gelee_completement_est_refusee(pool: MyS
         false,
     )
     .await;
-    gele(r, s.accounts["3000"], "3000", FreezeLevel::Full, d(2026, 3, 1));
+    gele(
+        r,
+        s.accounts["3000"],
+        "3000",
+        FreezeLevel::Full,
+        d(2026, 3, 1),
+    );
     verrouiller_les_livres(&pool, &s, d(2026, 1, 1)).await;
 
     // Le gel des montants ne l'empêche pas.
@@ -953,7 +1102,10 @@ async fn une_creation_attend_une_pose_concurrente_puis_refuse(pool: MySqlPool) {
     )
     .await;
     if !vue {
-        panic!("la création a fini sans attendre la pose : {:?}", creation.await);
+        panic!(
+            "la création a fini sans attendre la pose : {:?}",
+            creation.await
+        );
     }
     pose.commit().await.unwrap();
     let r = creation.await.expect("tâche");

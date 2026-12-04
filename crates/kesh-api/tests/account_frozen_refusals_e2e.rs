@@ -417,7 +417,10 @@ async fn lettrage_et_delettrage_d_une_ecriture_gelee(pool: MySqlPool) {
         )
         .await;
     assert_eq!(s, 200, "{detail}");
-    assert_eq!(detail["manualDissolutionBlockedBy"], "ACCOUNT_FROZEN", "{detail}");
+    assert_eq!(
+        detail["manualDissolutionBlockedBy"], "ACCOUNT_FROZEN",
+        "{detail}"
+    );
     let (s, b) = ctx
         .req(
             &ctx.admin,

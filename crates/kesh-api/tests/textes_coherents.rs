@@ -848,6 +848,26 @@ fn les_replis_rust_suivent_le_catalogue() {
                         ("{ $attempted }", "{tentee}"),
                     ],
                 ),
+                // Story tva8-1b (AC-2) — le refus `ACCOUNT_FROZEN`, une clé par
+                // niveau, un seul site chacune (`account_frozen_message`).
+                (
+                    "journal-entries-account-frozen-full",
+                    1,
+                    &[
+                        ("{ $accountNumber }", "{numero}"),
+                        ("{ $frozenThrough }", "{borne}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
+                (
+                    "journal-entries-account-frozen-amounts",
+                    1,
+                    &[
+                        ("{ $accountNumber }", "{numero}"),
+                        ("{ $frozenThrough }", "{borne}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
                 // Story 37-1 (D-CR7-2) — un seul site,
                 // `later_fiscal_year_mono_currency_response`.
                 ("error-fiscal-year-create-later-mono-currency", 1, NOM),

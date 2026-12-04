@@ -71,6 +71,8 @@ error-lettering-line-owned-by-document = Une de ces lignes appartient à une pi�
 error-lettering-line-already-lettered = Une de ces lignes est déjà lettrée (code { $code }).
 error-lettering-unbalanced = Ces lignes ne se soldent pas : écart de { $difference }.
 error-lettering-all-lines-in-closed-periods = Toutes ces lignes sont dans une période close — exercice clôturé, exercice suivi d'un exercice clôturé, ou période verrouillée : le lettrage n'y change plus.
+# Story tva8-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
+error-lettering-account-frozen = Une écriture de ce lettrage touche un compte gelé complètement : le lettrage n'y change plus tant que le gel n'est pas levé.
 error-lettering-is-document = Ce lettrage est celui d'une pièce : il suit la pièce et ses règlements, et ne se défait pas à la main.
 error-lettering-concurrent-change = Le lettrage a changé entre-temps ; réessayez.
 
@@ -529,6 +531,9 @@ journal-entries-modify-blocked-period-locked = La période est verrouillée jusq
 journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, il reste figé. Corrigez-le par une contre-passation.
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
 journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lockedThrough } ; celle-ci est datée du { $attempted }.
+# Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
+journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : l'écriture du { $attempted } est en lecture seule.
+journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : de l'écriture du { $attempted }, seuls le journal, le libellé et les comptes analytiques restent modifiables.
 settings-books-lock-title = Verrou de période
 settings-books-lock-none = Aucun verrou : toutes les dates d'un exercice ouvert sont acceptées.
 settings-books-lock-current = Livres verrouillés jusqu'au { $date } inclus.
@@ -1768,6 +1773,9 @@ reconciliation-failed-invoice-sale-entry-malformed = L’écriture de vente de c
 reconciliation-failed-later-fiscal-year-closed = Exercice postérieur « { $name } » clôturé : aucune écriture ne peut être datée avant lui.
 reconciliation-failed-later-fiscal-year-closed-generic = Un exercice postérieur est clôturé : aucune écriture ne peut être datée avant lui.
 reconciliation-failed-period-locked = La date de cette transaction tombe dans la période verrouillée : aucune écriture ne peut y être datée (voir le verrou de période).
+# Story tva8-1b — un compte de l'écriture est gelé à la date de la transaction.
+reconciliation-failed-account-frozen = Le compte { $account } est gelé jusqu'au { $through } : aucune écriture ne peut y être datée jusqu'à cette date.
+reconciliation-failed-account-frozen-generic = Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée.
 reconciliation-failed-project-archived = Le compte analytique est archivé.
 reconciliation-failed-project-not-found = Compte analytique introuvable.
 reconciliation-failed-currency-mismatch = Seules les transactions en CHF peuvent être rapprochées d’une facture ou d’une règle.

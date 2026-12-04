@@ -73,8 +73,8 @@
 mod lexique;
 
 use lexique::{
-    bloc_apres, blocs_de_test, decouper, fonction_englobante, fonctions,
-    neutraliser_echappements, racine_crates, sources,
+    bloc_apres, blocs_de_test, decouper, fonction_englobante, fonctions, neutraliser_echappements,
+    racine_crates, sources,
 };
 use std::collections::BTreeSet;
 

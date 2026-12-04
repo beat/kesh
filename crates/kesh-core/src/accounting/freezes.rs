@@ -239,7 +239,10 @@ mod tests {
     fn the_full_table_of_levels_gestures_and_dates() {
         use EntryGesture::*;
         let gestes = [Create, ChangeAmounts, ChangeAttributes, Delete];
-        for (freeze, niveau) in [(complet(), FreezeLevel::Full), (montants(), FreezeLevel::Amounts)] {
+        for (freeze, niveau) in [
+            (complet(), FreezeLevel::Full),
+            (montants(), FreezeLevel::Amounts),
+        ] {
             for date in [d(2026, 3, 30), borne(), d(2026, 4, 1)] {
                 let gel = level_at(&freeze, date);
                 for geste in gestes {
@@ -349,7 +352,12 @@ mod tests {
         };
         let ref_devise = devise(dec!(95), dec!(1.05), "afc");
         assert_eq!(
-            classify_update(date, &ref_devise, date, &devise(dec!(95), dec!(1.05), "afc")),
+            classify_update(
+                date,
+                &ref_devise,
+                date,
+                &devise(dec!(95), dec!(1.05), "afc")
+            ),
             EntryGesture::ChangeAttributes
         );
         for autre in [

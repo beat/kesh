@@ -83,6 +83,7 @@ use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
 use sqlx::{QueryBuilder, Row};
 
+use kesh_core::accounting::freezes::{self, EntryGesture, FreezeLevel, LineAmounts};
 use kesh_core::listing::{SortBy, SortDirection};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
@@ -623,6 +624,26 @@ async fn create_in_tx_inner(
     .await
     .map_err(map_db_error)?;
 
+    // Étape 1-gel (Story tva8-1b, AC-4) : LIRE les bornes de gel des comptes
+    // des lignes, juste après le verrou de l'exercice et AVANT la lecture
+    // ordinaire de l'étape 0-bis. Lecture VERROUILLANTE (`LOCK IN SHARE MODE`,
+    // scopée par société) : elle ne fait pas naître l'instantané `REPEATABLE
+    // READ`, que l'étape 0-bis continue de faire naître après l'attente de
+    // l'exercice ; et une pose de gel concurrente (`FOR UPDATE` sur le compte)
+    // se sérialise avec cette création. Ordre des verrous inchangé : exercice,
+    // puis comptes en partagé. La lecture se fait ici ; le refus se juge à son
+    // rang (AC-5 bis) — gel complet après `DateOutsideFiscalYear`, gel des
+    // montants après le verrou de période.
+    let comptes_des_lignes: Vec<i64> = new.lines.iter().map(|l| l.account_id).collect();
+    let bornes_gel = super::accounts::freeze_bounds_in_tx(
+        tx,
+        new.company_id,
+        &comptes_des_lignes,
+        Lecture::Verrouillante,
+    )
+    .await?;
+    let gel = super::accounts::entry_frozen_by(&bornes_gel, new.entry_date, &comptes_des_lignes);
+
     // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
     // **après** le verrou de l'exercice (Story 53-1a, D3).
     //
@@ -664,7 +685,8 @@ async fn create_in_tx_inner(
             // changerait en silence le bilan de l'exercice clos. Précédence,
             // celle du `PUT` : `NotFound` → `FISCAL_YEAR_CLOSED` →
             // `LATER_FISCAL_YEAR_CLOSED` → `DATE_OUTSIDE_FISCAL_YEAR` →
-            // `PERIOD_LOCKED`.
+            // `ACCOUNT_FROZEN` (gel complet, Story tva8-1b) → `PERIOD_LOCKED`
+            // → `ACCOUNT_FROZEN` (gel des montants).
             //
             // ⚠️ Lecture NON verrouillante, et c'est un choix (C89, C100) : la
             // sûreté repose sur (α) l'invariant I du module `fiscal_years`, vrai
@@ -701,6 +723,21 @@ async fn create_in_tx_inner(
         }
     }
 
+    // Étape 1-ter (Story tva8-1b, AC-4, AC-5 bis) : le GEL COMPLET d'un compte
+    // des lignes, juste avant le verrou de période — le plus strict l'emporte :
+    // il refuse tout et se lève comme le verrou. Un compte inconnu ou d'une
+    // autre société n'a pas de borne (son refus reste celui de l'étape 2) ; un
+    // compte ARCHIVÉ de la société, gelé, rend `ACCOUNT_FROZEN` avant
+    // `INACTIVE_OR_INVALID_ACCOUNTS` (conséquence assumée du rang).
+    // ⚠️ La contre-passation traverse cette garde comme le verrou : datée
+    // après la borne, elle passe ; datée de l'origine gelée (annulations
+    // `OriginDate`), elle est refusée ici.
+    if let Some(by) = &gel
+        && by.level == FreezeLevel::Full
+    {
+        return Err(super::accounts::freeze_refusal(by.clone(), new.entry_date));
+    }
+
     // Étape 1-bis (Story 24-4c, #380) : LE VERROU DE PÉRIODE, évalué en dernier
     // des trois refus de date (cf. étape 0-bis).
     //
@@ -725,6 +762,15 @@ async fn create_in_tx_inner(
             locked_through,
             attempted: new.entry_date,
         });
+    }
+
+    // Étape 1-quater (Story tva8-1b, AC-4, AC-5 bis) : le GEL DES MONTANTS,
+    // juste après le verrou de période — une création y est refusée
+    // (`refuses(Amounts, Create)`).
+    if let Some(by) = gel
+        && freezes::refuses(by.level, EntryGesture::Create)
+    {
+        return Err(super::accounts::freeze_refusal(by, new.entry_date));
     }
 
     // Étape 2 : vérifier que tous les comptes existent, appartiennent
@@ -1684,19 +1730,26 @@ pub fn modification_refusal(guard: ModificationGuard) -> DbError {
     }
 }
 
-/// Mode de lecture de `lettering_guard` — **une** requête, un paramètre :
-/// pas deux fonctions qui divergeraient.
+/// Mode de lecture d'une garde — **une** requête, un paramètre : pas deux
+/// fonctions qui divergeraient. Employé par `lettering_guard` (ce module) et,
+/// depuis la Story tva8-1b, par la lecture des bornes de gel
+/// (`accounts::freeze_bounds_in_tx`), si bien que le refus d'un geste et la
+/// prédiction d'une lecture lisent par le même code.
 ///
-/// Privé au module (revue de code P1, B-3/E-1) : ses trois appelants sont ici.
+/// Visible du crate (Story tva8-1b, AC-3) : appelants dans `journal_entries`,
+/// `accounts` et `letterings`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lecture {
-    /// `FOR UPDATE` — dans les transactions du `PUT` et du `DELETE`, sous le
-    /// verrou de l'en-tête (défense en profondeur : une lecture courante ne
-    /// dépend d'aucune vue).
+pub(crate) enum Lecture {
+    /// Lecture verrouillante, dont le verrou est celui de l'appelant (`FOR
+    /// UPDATE` pour les lignes du lettrage, `LOCK IN SHARE MODE` pour les
+    /// bornes d'un compte) — dans les transactions des gestes, sous le verrou
+    /// de l'en-tête (défense en profondeur : une lecture courante ne dépend
+    /// d'aucune vue).
     Verrouillante,
-    /// Sans verrou — [`modification_blocker`], dans la transaction de lecture
-    /// de la route : l'écran conseille, le `PUT` tranche. Une lecture
-    /// verrouillante y attendrait derrière tout lettrage en cours.
+    /// Sans verrou — [`modification_blocker`] et la lecture détaillée d'un
+    /// lettrage (`letterings::find_group_detail`), dans la transaction de
+    /// lecture de la route : l'écran conseille, le geste tranche. Une lecture
+    /// verrouillante y attendrait derrière tout geste en cours.
     Conseil,
 }
 
@@ -1843,35 +1896,61 @@ pub async fn modification_blocker(
 /// comparaison — la devise suit le compte, déjà comparé. Appelée **après** la
 /// résolution de la provenance (AC-4, rang 4) : elle ne compare jamais un
 /// `None`.
+///
+/// ⛔ **DRY (Story tva8-1b, AC-1)** : la comparaison des « montants » (date,
+/// comptes, débit, crédit, partie en devise, ordre des lignes) est celle de
+/// [`freezes::classify_update`], la même que juge le gel des montants ; s'y
+/// ajoutent ici les attributs — journal, libellé, comptes analytiques.
 fn is_no_op_change(
     before_entry: &JournalEntry,
     before_lines: &[JournalEntryLine],
     updated: &NewJournalEntry,
 ) -> bool {
-    if before_entry.entry_date != updated.entry_date
-        || before_entry.journal != updated.journal
-        || before_entry.description != updated.description
-    {
-        return false;
+    update_gesture(before_entry.entry_date, before_lines, updated) == EntryGesture::ChangeAttributes
+        && before_entry.journal == updated.journal
+        && before_entry.description == updated.description
+        && before_lines
+            .iter()
+            .zip(updated.lines.iter())
+            .all(|(b, c)| b.project_id == c.project_id.or(updated.project_id))
+}
+
+/// La partie « montants » d'une ligne persistée (vue de `kesh-core`).
+fn stored_line_amounts(l: &JournalEntryLine) -> LineAmounts<'_> {
+    LineAmounts {
+        account_id: l.account_id,
+        debit: l.debit,
+        credit: l.credit,
+        foreign: l
+            .amount_currency
+            .map(|amount| (amount, l.exchange_rate, l.rate_source.as_deref())),
     }
-    if before_lines.len() != updated.lines.len() {
-        return false;
+}
+
+/// La partie « montants » d'une ligne du corps (vue de `kesh-core`), après la
+/// résolution de la provenance (étape 6-bis du `PUT`).
+fn new_line_amounts(l: &NewJournalEntryLine) -> LineAmounts<'_> {
+    LineAmounts {
+        account_id: l.account_id,
+        debit: l.debit,
+        credit: l.credit,
+        foreign: l
+            .foreign
+            .as_ref()
+            .map(|f| (f.amount, Some(f.rate), f.source.map(|s| s.as_str()))),
     }
-    before_lines.iter().zip(updated.lines.iter()).all(|(b, c)| {
-        b.account_id == c.account_id
-            && b.debit == c.debit
-            && b.credit == c.credit
-            && b.project_id == c.project_id.or(updated.project_id)
-            && match (&c.foreign, b.amount_currency) {
-                (None, None) => true,
-                (Some(f), Some(amount)) => {
-                    amount == f.amount
-                        && b.exchange_rate == Some(f.rate)
-                        && b.rate_source.as_deref() == f.source.map(|s| s.as_str())
-                }
-                _ => false,
-            }
-    })
+}
+
+/// Le geste d'un `PUT` au regard du gel (Story tva8-1b, AC-5) :
+/// [`freezes::classify_update`] sur l'état persisté et le corps.
+fn update_gesture(
+    before_date: NaiveDate,
+    before_lines: &[JournalEntryLine],
+    updated: &NewJournalEntry,
+) -> EntryGesture {
+    let avant: Vec<LineAmounts<'_>> = before_lines.iter().map(stored_line_amounts).collect();
+    let apres: Vec<LineAmounts<'_>> = updated.lines.iter().map(new_line_amounts).collect();
+    freezes::classify_update(before_date, &avant, updated.entry_date, &apres)
 }
 
 /// Issue de [`update_in_tx`] : la transaction se valide seulement si quelque
@@ -1931,7 +2010,9 @@ enum UpdateOutcome {
 /// # Ordre des verrous
 ///
 /// **écriture → [sentinelle `companies` → projets nouveaux] → exercice →
-/// exercices postérieurs (par `start_date` croissant) → lignes de l'écriture
+/// exercices postérieurs (par `start_date` croissant) → comptes des lignes
+/// nouvelles (étape 6) puis des lignes anciennes et nouvelles, en partagé, par
+/// `id` (étape 6-ter, bornes de gel, Story tva8-1b) → lignes de l'écriture
 /// (étape 7-bis, `FOR UPDATE`, Story 15-1a-ii) → (comptes, en partagé, par
 /// les clés étrangères de l'`INSERT` ; intervalle des lignes, au `DELETE`)**.
 /// L'écriture se verrouille **seule** : la verrouiller avec son exercice puis
@@ -1949,7 +2030,10 @@ enum UpdateOutcome {
 /// quatrième, **non hérité** (Story 15-1a-ii) :
 ///
 /// - **exercice ↔ compte** : le `PUT` tient l'exercice puis demande le verrou
-///   partagé de clé étrangère d'un compte à l'`INSERT` des lignes ; le règlement
+///   partagé d'un compte (étapes 6 et 6-ter, et clé étrangère à l'`INSERT` des
+///   lignes ; depuis la Story tva8-1b, aussi les comptes des lignes
+///   **anciennes**) ; une pose ou une levée de gel concurrente tient le compte
+///   `FOR UPDATE` (rejouée de son côté) ; le règlement
 ///   client et le complément 25-7 tiennent un compte `FOR UPDATE` puis
 ///   demandent l'exercice ;
 /// - **exercice ↔ `companies`** : le `PUT` tient la sentinelle (projets
@@ -1988,11 +2072,16 @@ enum UpdateOutcome {
 /// refusée, C-15-8-4) → contrôle central des lignes en devise (étape 6-bis,
 /// Story 37-3a : `MULTI_CURRENCY_DISABLED`, `FX_MULTIPLE_CURRENCIES` si
 /// l'ensemble des devises s'élargit, accord ligne-compte, provenance des seules
-/// lignes `afc` nouvelles ou modifiées) → verrou de période, ancienne puis nouvelle date (400)
+/// lignes `afc` nouvelles ou modifiées) → gel complet d'un compte, état
+/// « avant » puis « après » (409 `ACCOUNT_FROZEN`, étape 6-quater, Story
+/// tva8-1b) → verrou de période, ancienne puis nouvelle date (400) → gel des
+/// montants, état « avant » puis « après », pour tout geste autre qu'un
+/// changement d'attributs (409 `ACCOUNT_FROZEN`, étape 7-gel)
 /// → marque de lettrage (409 `ENTRY_LETTERED`, étape 7-bis, Story 15-1a-ii :
 /// elle parle après tout refus que le délettrage ne lèverait pas, C126).
 /// Le court-circuit **no-op** vient après toutes les gardes (KF-004) : un `PUT`
-/// identique sur une écriture gelée rend le refus, pas un 200 trompeur.
+/// identique sur une écriture gelée rend le refus, pas un 200 trompeur — sauf
+/// sous gel des montants seul, où l'identique reste un no-op (C-1b-2).
 #[allow(clippy::too_many_arguments)]
 pub async fn update(
     pool: &MySqlPool,
@@ -2179,6 +2268,45 @@ async fn update_in_tx(
     )
     .await?;
 
+    // Étape 6-ter (Story tva8-1b, AC-5) — les bornes de gel des comptes des
+    // lignes ANCIENNES et NOUVELLES, en un appel, sous `LOCK IN SHARE MODE`
+    // (après le verrou de l'écriture et les exercices : comptes en partagé,
+    // par `id`). Le geste se classe sur les lignes APRÈS le contrôle central
+    // des lignes en devise (provenance résolue), comme le no-op — jamais sur
+    // le corps brut. Les deux états, « avant » (date et comptes anciens) et
+    // « après » (date et comptes nouveaux), sont jugés.
+    let comptes_avant: Vec<i64> = before_lines.iter().map(|l| l.account_id).collect();
+    let comptes_apres: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
+    let bornes_gel = super::accounts::freeze_bounds_in_tx(
+        tx,
+        company_id,
+        &[comptes_avant.as_slice(), comptes_apres.as_slice()].concat(),
+        Lecture::Verrouillante,
+    )
+    .await?;
+    let geste = update_gesture(old_date, &before_lines, &updated);
+    let etats = [
+        (
+            super::accounts::entry_frozen_by(&bornes_gel, old_date, &comptes_avant),
+            old_date,
+        ),
+        (
+            super::accounts::entry_frozen_by(&bornes_gel, updated.entry_date, &comptes_apres),
+            updated.entry_date,
+        ),
+    ];
+
+    // Étape 6-quater (Story tva8-1b, AC-5 bis) — le GEL COMPLET, avant le
+    // verrou de période, sur l'état « avant » puis « après » : lecture seule,
+    // tout `PUT` est refusé, l'identique compris (C-1b-2).
+    for (gel, date) in &etats {
+        if let Some(by) = gel
+            && by.level == FreezeLevel::Full
+        {
+            return Err(super::accounts::freeze_refusal(by.clone(), *date));
+        }
+    }
+
     // Étape 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
     // nouvelle. Le verrou parle en dernier des refus de date, comme à la
     // création.
@@ -2190,6 +2318,18 @@ async fn update_in_tx(
                     attempted,
                 });
             }
+        }
+    }
+
+    // Étape 7-gel (Story tva8-1b, AC-5 bis) — le GEL DES MONTANTS, après le
+    // verrou de période, sur l'état « avant » puis « après » : seul un `PUT` qui
+    // ne change que le journal, le libellé ou les comptes analytiques passe
+    // (`ChangeAttributes`, C-1b-8) ; l'identique reste un no-op.
+    for (gel, date) in etats {
+        if let Some(by) = gel
+            && freezes::refuses(by.level, geste)
+        {
+            return Err(super::accounts::freeze_refusal(by, date));
         }
     }
 
@@ -2299,7 +2439,8 @@ async fn update_in_tx(
 /// `enforce_ownership = true` : la suppression suit **le cadre de la
 /// modification** ([`update`], Story 15-8a) — exercice ouvert, aucun exercice
 /// postérieur clos, ni contre-passée ni contre-passation, aucune pièce, pas un
-/// paiement détaché, date postérieure à la borne du verrou de période, aucune
+/// paiement détaché, date postérieure à la borne du verrou de période, aucun
+/// compte gelé à sa date (Story tva8-1b), aucune
 /// ligne lettrée (Story 15-1a-ii). Les
 /// refus, leur ordre et la sérialisation sont au doc-comment de
 /// [`delete_in_tx`] — c'est cette fonction-ci qu'on ouvre en premier quand on
@@ -2353,9 +2494,15 @@ pub async fn delete_by_id(
 ///   ([`modification_guard`] → [`modification_refusal`]) : contre-passation,
 ///   pièce, rapprochement bancaire, paiement détaché →
 ///   [`DbError::EntryNotModifiable`] ;
+/// - **3-ter-ter** (Story tva8-1b ; **quel que soit** `enforce_ownership`) —
+///   une ligne sur un compte **gelé complètement** à la date de l'écriture →
+///   [`DbError::AccountFrozen`] (niveau `full`) : juste avant le verrou de
+///   période ;
 /// - **3-quater** — date ≤ `books_locked_through` (seuil inclusif) →
-///   [`DbError::PeriodLocked`] : le verrou de période parle avant-dernier — la
-///   marque de lettrage parle après lui ;
+///   [`DbError::PeriodLocked`] : le verrou de période parle avant le gel des
+///   montants et la marque de lettrage ;
+/// - **3-quater-bis** (Story tva8-1b) — une ligne sur un compte gelé **pour
+///   les montants** → [`DbError::AccountFrozen`] (niveau `amounts`) ;
 /// - **3-quinquies** (Story 15-1a-ii, AC8 ; **quel que soit**
 ///   `enforce_ownership`) — une ligne lettrée (`lettering_guard`) →
 ///   [`DbError::EntryNotModifiable`] (`ENTRY_LETTERED`) : après tout refus que
@@ -2387,7 +2534,14 @@ pub async fn delete_by_id(
 /// la requête de l'étape 2 à son texte (`je.fiscal_year_id`, `FOR UPDATE`) : la
 /// changer, c'est changer leurs motifs.
 ///
-/// La garde de lettrage (étape 3-quinquies, Story 15-1a-ii) verrouille ensuite
+/// Depuis la Story tva8-1b, l'étape 3-ter-bis prend les **comptes** de
+/// l'écriture en partagé (`LOCK IN SHARE MODE`, par `id`, bornes de gel),
+/// après l'écriture et son exercice : cycle hérité exercice ↔ compte avec le
+/// règlement client et le complément 25-7 (qui tiennent un compte `FOR UPDATE`
+/// puis l'exercice), et avec une pose de gel concurrente ; défendu par le
+/// rejeu des routes (`journal_entries::delete`, `invoices::unvalidate`,
+/// `supplier_invoices::unvalidate`). La garde de lettrage (étape 3-quinquies,
+/// Story 15-1a-ii) verrouille ensuite
 /// les **lignes** de l'écriture : ordre écriture → lignes, opposé à l'acte 1 du
 /// lettrage (ligne → écriture) — cycle connu, défendu par le rejeu de la route
 /// (`retry_on_deadlock`, `"journal_entries::delete"`).
@@ -2407,7 +2561,8 @@ pub async fn delete_by_id(
 ///   dont l'étape 3-bis passe alors (`reversed_by` ne rend plus rien) ; ses
 ///   gardes propres y ajoutent le paiement détaché non contre-passé et le
 ///   rapprochement de la contre-passation. Les étapes 2-bis,
-///   3, 3-bis, 3-quater et 3-quinquies tiennent quand même — l'étape 2-bis depuis la
+///   3, 3-bis, 3-ter-ter, 3-quater, 3-quater-bis et 3-quinquies tiennent quand
+///   même (le gel de compte depuis la Story tva8-1b) — l'étape 2-bis depuis la
 ///   Story 15-12b (#543) : avant elle, l'exercice postérieur clos n'était pas
 ///   contrôlé sur ce chemin (C-15-8-29).
 ///
@@ -2487,6 +2642,33 @@ pub(crate) async fn delete_in_tx(
         return Err(modification_refusal(guard));
     }
 
+    // Étape 3-ter-bis (Story tva8-1b, AC-6) : les LIGNES de l'écriture, lues
+    // UNE fois ici (l'écriture est tenue `FOR UPDATE` depuis l'étape 2 : ses
+    // lignes sont stables) — elles servent la garde du gel et l'instantané de
+    // l'étape 4 (DRY) ; puis les bornes de gel de leurs comptes, sous `LOCK IN
+    // SHARE MODE` (comptes en partagé, par `id`, après l'écriture et son
+    // exercice). La garde vit ICI, non chez l'appelant : elle tient quel que
+    // soit `enforce_ownership` (la dévalidation d'une facture en hérite).
+    let before_lines: Vec<JournalEntryLine> =
+        sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let comptes: Vec<i64> = before_lines.iter().map(|l| l.account_id).collect();
+    let bornes_gel =
+        super::accounts::freeze_bounds_in_tx(tx, company_id, &comptes, Lecture::Verrouillante)
+            .await?;
+    let gel = super::accounts::entry_frozen_by(&bornes_gel, entry_date, &comptes);
+
+    // Étape 3-ter-ter (Story tva8-1b, AC-5 bis) : le GEL COMPLET, juste avant
+    // le verrou de période.
+    if let Some(by) = &gel
+        && by.level == FreezeLevel::Full
+    {
+        return Err(super::accounts::freeze_refusal(by.clone(), entry_date));
+    }
+
     // Étape 3-quater (Story 25-2-b-zero, #443) : le VERROU DE PÉRIODE. Une
     // écriture datée d'une période verrouillée ne disparaît pas — sans quoi les
     // totaux d'un trimestre déjà déclaré changeraient en silence, le rapport TVA
@@ -2511,6 +2693,14 @@ pub(crate) async fn delete_in_tx(
         });
     }
 
+    // Étape 3-quater-bis (Story tva8-1b, AC-5 bis) : le GEL DES MONTANTS, juste
+    // après le verrou de période — une suppression y est refusée.
+    if let Some(by) = gel
+        && freezes::refuses(by.level, EntryGesture::Delete)
+    {
+        return Err(super::accounts::freeze_refusal(by, entry_date));
+    }
+
     // Étape 3-quinquies (Story 15-1a-ii, AC8) : la MARQUE DE LETTRAGE, hors du
     // drapeau `enforce_ownership`, APRÈS le verrou de période (C126) — quand
     // elle parle, le délettrage qu'elle prescrit aboutit. Lecture VERROUILLANTE
@@ -2520,7 +2710,7 @@ pub(crate) async fn delete_in_tx(
         return Err(modification_refusal(guard));
     }
 
-    // Étape 4 : snapshot avant suppression.
+    // Étape 4 : snapshot avant suppression (les lignes, lues à 3-ter-bis).
     let before_entry: JournalEntry = sqlx::query_as::<_, JournalEntry>(&format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"
     ))
@@ -2528,13 +2718,6 @@ pub(crate) async fn delete_in_tx(
     .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)?;
-
-    let before_lines: Vec<JournalEntryLine> =
-        sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
-            .bind(id)
-            .fetch_all(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
 
     let snapshot = entry_snapshot_json(&before_entry, &before_lines);
 

@@ -71,6 +71,8 @@ error-lettering-line-owned-by-document = Una di queste righe appartiene a un doc
 error-lettering-line-already-lettered = Una di queste righe è già abbinata (codice { $code }).
 error-lettering-unbalanced = Queste righe non si pareggiano: differenza di { $difference }.
 error-lettering-all-lines-in-closed-periods = Tutte queste righe sono in un periodo chiuso — esercizio chiuso, esercizio seguito da un esercizio chiuso, o periodo bloccato: l'abbinamento lì non cambia più.
+# Story tva8-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
+error-lettering-account-frozen = Una registrazione di questo abbinamento tocca un conto bloccato completamente: l'abbinamento non cambia più finché il blocco non è tolto.
 error-lettering-is-document = Questo abbinamento è quello di un documento: segue il documento e i suoi pagamenti, e non si annulla a mano.
 error-lettering-concurrent-change = L'abbinamento è cambiato nel frattempo; riprovate.
 
@@ -535,6 +537,9 @@ journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { 
 journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene a una fattura fornitore annullata: il denaro è uscito, resta bloccato. Correggetelo con uno storno.
 journal-entries-modify-blocked-lettered = Questa scrittura è abbinata: disabbinatela prima.
 journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThrough }; questa è datata { $attempted }.
+# Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
+journal-entries-account-frozen-full = Il conto { $accountNumber } è bloccato fino al { $frozenThrough }: la registrazione del { $attempted } è in sola lettura.
+journal-entries-account-frozen-amounts = Gli importi del conto { $accountNumber } sono bloccati fino al { $frozenThrough }: della registrazione del { $attempted } restano modificabili solo il giornale, la descrizione e i conti analitici.
 settings-books-lock-title = Blocco di periodo
 settings-books-lock-none = Nessun blocco: tutte le date di un esercizio aperto sono accettate.
 settings-books-lock-current = Libri bloccati fino al { $date } incluso.
@@ -1686,6 +1691,9 @@ reconciliation-failed-invoice-sale-entry-malformed = La scrittura di vendita di 
 reconciliation-failed-later-fiscal-year-closed = Esercizio successivo « { $name } » chiuso: nessuna scrittura può essere datata prima di esso.
 reconciliation-failed-later-fiscal-year-closed-generic = Un esercizio successivo è chiuso: nessuna scrittura può essere datata prima di esso.
 reconciliation-failed-period-locked = La data di questa transazione cade nel periodo bloccato: nessuna scrittura può esservi datata (vedere il blocco del periodo).
+# Story tva8-1b — un compte de l'écriture est gelé à la date de la transaction.
+reconciliation-failed-account-frozen = Il conto { $account } è bloccato fino al { $through }: nessuna registrazione può esservi datata fino a quella data.
+reconciliation-failed-account-frozen-generic = Un conto della registrazione è bloccato alla data di questa transazione: nessuna registrazione può esservi datata.
 reconciliation-failed-project-archived = Il conto analitico è archiviato.
 reconciliation-failed-project-not-found = Conto analitico introvabile.
 reconciliation-failed-currency-mismatch = Solo le transazioni in CHF possono essere riconciliate con una fattura o una regola.
