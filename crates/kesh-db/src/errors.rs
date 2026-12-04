@@ -680,11 +680,13 @@ impl ModificationBlocker {
 /// des variantes ci-dessous, et c'est celle qu'un test vérifie ; sans quoi le
 /// motif rendu dépendrait de l'ordre des requêtes.
 ///
-/// ⚠️ **Les quatre autres empêchements (exercice clos, exercice postérieur clos,
-/// contre-passée, période verrouillée) ne sont PAS ici** : ils vivent dans
+/// ⚠️ **Les autres empêchements (exercice clos, exercice postérieur clos,
+/// contre-passée, gel complet de compte, période verrouillée, gel des
+/// montants) ne sont PAS ici** : ils vivent dans
 /// [`super::repositories::journal_entries::delete_in_tx`] et gardent leurs
 /// variantes propres — `FiscalYearClosed`, `LaterFiscalYearClosed` (Story
-/// 15-12b), `EntryIsReversed`, `PeriodLocked`. La marque de lettrage
+/// 15-12b), `EntryIsReversed`, `AccountFrozen` (niveau `full`, Story tva8-1b),
+/// `PeriodLocked`, `AccountFrozen` (niveau `amounts`). La marque de lettrage
 /// (`ModificationGuard::Lettered`, Story 15-1a-ii) est tenue au même point de
 /// passage, mais elle est inatteignable par la dévalidation d'une facture
 /// **client** (une facture lettrée a un règlement ou un avoir, refusés avant) :
@@ -758,7 +760,8 @@ impl UnvalidationBlocker {
 /// contre-passation, annulée) → les refus de `delete_in_tx` pour la
 /// **contre-passation** (annulée), puis pour l'**achat** : `FISCAL_YEAR_CLOSED`,
 /// `LATER_FISCAL_YEAR_CLOSED`, `ENTRY_IS_REVERSED` (inatteignable),
-/// `PERIOD_LOCKED`, `ENTRY_LETTERED` — patron de sa fonction sœur
+/// `ACCOUNT_FROZEN` (gel complet, Story tva8-1b), `PERIOD_LOCKED`,
+/// `ACCOUNT_FROZEN` (gel des montants), `ENTRY_LETTERED` — patron de sa fonction sœur
 /// `invoices::unvalidate`, dont les empêchements propres à la pièce précèdent
 /// ceux de `delete_in_tx` (C-v017-4-40).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2584,6 +2587,28 @@ pub enum DbError {
         attempted: chrono::NaiveDate,
     },
 
+    /// Une écriture touche un compte **gelé** à sa date (Story tva8-1b, AC-2) :
+    /// une de ses lignes porte un compte dont la borne de gel (`level`, borne
+    /// `frozen_through` incluse) couvre la date de l'état gelé, `attempted` —
+    /// la date de l'écriture à la création et à la suppression ; au `PUT`,
+    /// l'ancienne date si c'est l'état « avant » qui refuse, la nouvelle sinon.
+    ///
+    /// ⚠️ C'est un **409** (l'état du compte refuse le geste), non le `400` de
+    /// [`DbError::PeriodLocked`]. Code `ACCOUNT_FROZEN` ; le texte vient de
+    /// `kesh-api` (aucun texte ici, code et détails seulement).
+    ///
+    /// ⛔ **Un seul constructeur** : `accounts::freeze_refusal`, qu'appellent
+    /// les cinq écrivains gardés (création, modification, suppression,
+    /// lettrage, réaffectation).
+    #[error("ACCOUNT_FROZEN ({account_number}, {level:?}, {frozen_through}, {attempted})")]
+    AccountFrozen {
+        account_id: i64,
+        account_number: String,
+        level: kesh_core::accounting::freezes::FreezeLevel,
+        frozen_through: chrono::NaiveDate,
+        attempted: chrono::NaiveDate,
+    },
+
     // --- Changer le compte analytique après coup (Story 36-16a, #1167) ---
     //
     // Le geste change des écritures d'un exercice clos ou d'une période
@@ -3106,6 +3131,7 @@ impl DbError {
             // vient du mappage `kesh-api`, qui rend `guard.code()`.
             Self::EntryNotModifiable(_) => "ENTRY_NOT_MODIFIABLE",
             Self::PeriodLocked { .. } => "PERIOD_LOCKED",
+            Self::AccountFrozen { .. } => "ACCOUNT_FROZEN",
             Self::ProjectReassignmentClosedPeriod(_) => "PROJECT_REASSIGNMENT_CLOSED_PERIOD",
             Self::ProjectReassignmentClosedPeriodAdminOnly(_) => {
                 "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY"

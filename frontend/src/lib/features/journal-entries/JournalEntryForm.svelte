@@ -869,6 +869,9 @@
 					case 'ACCOUNT_NOT_POSTABLE':
 					// Story 15-8a — le message nomme la borne et la date refusée.
 					case 'PERIOD_LOCKED':
+					// Story tva8-1b — le message nomme le compte gelé, sa borne et ce
+					// que le niveau laisse modifier (dates en forme suisse).
+					case 'ACCOUNT_FROZEN':
 					case 'VALIDATION_ERROR':
 						toast.error(err.message);
 						break;

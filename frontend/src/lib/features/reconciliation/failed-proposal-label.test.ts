@@ -109,6 +109,10 @@ const EXPECTED_KEYS: Record<string, string> = {
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
 	FX_RATE_NOT_AFC: 'error-fx-screen-rate-not-afc-manual',
+	// Story tva8-1b (AC-9, AC-13) — le gel de compte, posé par `DbError::error_code()` (forme
+	// non littérale) dans les quatre voies du lot et par le refus de groupe ; sans `details`, la
+	// forme générique.
+	ACCOUNT_FROZEN: 'reconciliation-failed-account-frozen-generic',
 };
 
 describe('failedProposalLabel', () => {
@@ -116,8 +120,23 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 48 codes relevés (37 + trois du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b)', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(48);
+	it('couvre les 49 codes relevés (37 + trois du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story tva8-1b)', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(49);
+	});
+
+	// Story tva8-1b (AC-13) — le refus d'un compte gelé nomme le compte et la borne, en date
+	// suisse ; le niveau n'y change rien (une création est refusée aux deux niveaux).
+	it('ACCOUNT_FROZEN + details → le compte et la borne en date suisse', () => {
+		const label = failedProposalLabel('ACCOUNT_FROZEN', {
+			accountId: 4,
+			accountNumber: '1020',
+			level: 'amounts',
+			frozenThrough: '2026-06-30',
+			attempted: '2026-06-20',
+		});
+		expect(calls).toEqual(['reconciliation-failed-account-frozen']);
+		expect(label).toContain('1020');
+		expect(label).toContain('30.06.2026');
 	});
 
 	// Story 28-4b (#642, AC13) — le refus d'un compte clos (compte clos dans un autre

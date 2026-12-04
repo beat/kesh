@@ -1,6 +1,6 @@
 # Story tva8-1b : Refus `ACCOUNT_FROZEN` sur tous les chemins d'écriture
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -398,15 +398,15 @@ OLICo Art. 9* — ajouter le gel de compte à l'énumération de ce qui fige une
 
 ## Tasks / Subtasks
 
-- [ ] T0 — Relire les points renvoyés « à l'étape 0 » ; citer les lignes lues.
-- [ ] T1 — Tests rouges : unitaires (AC-1), dépôt (AC-11), API (AC-12), inventaire (AC-10), Vitest (AC-13).
-- [ ] T2 — Module pur (AC-1), erreur (AC-2), lecture des bornes (AC-3).
-- [ ] T3 — **Série 1** : gardes de création, modification et suppression (AC-4 à AC-6) ; lots (AC-9) ; frontend (AC-13).
-- [ ] T4 — **Série 2** : lettrage et réaffectation (AC-7, AC-8), écran du lettrage compris (AC-13, *Lettrage*) ;
+- [x] T0 — Relire les points renvoyés « à l'étape 0 » ; citer les lignes lues.
+- [x] T1 — Tests rouges : unitaires (AC-1), dépôt (AC-11), API (AC-12), inventaire (AC-10), Vitest (AC-13).
+- [x] T2 — Module pur (AC-1), erreur (AC-2), lecture des bornes (AC-3).
+- [x] T3 — **Série 1** : gardes de création, modification et suppression (AC-4 à AC-6) ; lots (AC-9) ; frontend (AC-13).
+- [x] T4 — **Série 2** : lettrage et réaffectation (AC-7, AC-8), écran du lettrage compris (AC-13, *Lettrage*) ;
   prédictions (AC-9 bis) ; inventaires (AC-10), qui ne
   passent au vert qu'ici (les écrivains du lettrage et de la réaffectation restent sans garde en fin de série 1).
-- [ ] T5 — Manuel, `api-external.md` (AC-14).
-- [ ] T6 — Gates au dernier commit de code : nextest complète, gate frontend, E2E partiel.
+- [x] T5 — Manuel, `api-external.md` (AC-14).
+- [x] T6 — Gates au dernier commit de code : nextest complète, gate frontend, E2E partiel.
 
 ## Dev Notes
 
@@ -539,6 +539,145 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   frontend ; constructions de `Mode::System`) : conformes. Changements proposés au fichier d'epic : rapport de passe,
   section « À reporter ».
 
+- 2026-12-04 — **Développement** (agent, `bmad-dev-story`, non interactif), en deux séries de commits comme le prescrit
+  la dérogation (série 1 : `7e89d4fb3` ; série 2 : `5d8c184c8`) ; tests rouges d'abord (`74ced81fe`). **Étape 0**,
+  lignes relues :
+  - `grep -rn "CancellationDating::OriginDate" crates/kesh-db/src crates/kesh-api/src` : `invoice_settlements_write.rs:1278`,
+    `supplier_invoices.rs:3067, 3234, 3662, 3766`, `grouped_settlements.rs:1659, 1714, 1849, 2038`,
+    `reconciliation_cancel.rs:450, 462, 472, 942, 959, 978`, `settlement_cancellation.rs:214`, `services/factures.rs:594`
+    — les annulations nommées à l'AC-4, aucune autre ;
+  - `grep -rn "delete_all_by_company(" crates --include=*.rs` hors `tests/` : définition `journal_entries.rs:2637` et
+    appels dans le seul `mod tests` du même fichier — **aucun appelant de production** ;
+  - appelants de `delete_in_tx` : `delete_by_id` (`journal_entries.rs:2325`, `true`), `invoices.rs:1812` (`false`),
+    `supplier_invoices.rs:1924, 1926` (`false`, contre-passation puis achat) — conformes ;
+  - schéma de test : `fk_jel_entry … ON DELETE CASCADE` (seule cascade sur `journal_entry_lines`), `fk_jel_account`,
+    `fk_jel_project` sans action, `fk_journal_entries_company` / `_fiscal_year` sans cascade
+    (`test-schema/0001_schema_squash.sql:950-984`) — conforme à l'angle mort de l'AC-10 ;
+  - routes rejouées : `retry_on_deadlock` à `routes/journal_entries.rs:579, 616, 954, 1195, 1235`,
+    `routes/invoices.rs:995, 1046, 1331, 1410, 1484, 1622`, `routes/supplier_invoices.rs:947, 976, 1007, 1042`,
+    `routes/letterings.rs:215, 275`, `routes/accounts.rs:991, 1021` (pose et levée) — aucun appelant de
+    `create_in_tx_inner`, `update_in_tx` ou `delete_in_tx` sans rejeu relevé ;
+  - constructions de `Mode::System {` : `letterings.rs:1775` (`sync_document_in_tx`), `1888`
+    (`dissolve_document_in_tx`), `supplier_invoices.rs:1888` (`unvalidate_in_tx_with_policy`), `journal_entries.rs:3996`
+    (`reverse_in_tx_inner`) ; bras de filtrage `letterings.rs:1176, 1398`.
+  **Inventaire AC-9** (`grep -rn "PeriodLocked" crates/kesh-api/src crates/kesh-db/src`, hors tests) : lots —
+  `reconciliation.rs` `project_error_to_failed_proposal`, `supplier_payment_error_to_failed_proposal`, la voie par règle
+  (`if let` d'`accept_one_rule`), `provider_accept.rs::entry_refusal`, `grouped_settlements.rs` (conversion en
+  `GroupRefusal`) + `reconciliation_group.rs` (traduction, rang 26) → bras `AccountFrozen` ajouté à chacun ; réponse
+  d'erreur `errors.rs` (bras HTTP, `409`) ; prédictions `errors.rs:6524, 7265, 7333`
+  (`SettlementCancelBlocker::PeriodLocked`), `settlement_cancellation.rs` (`ReversalDateVerdict`), `fx_revaluation.rs:611`
+  (`blockers[]`), `journal_entries.rs` `modification_blocker` → classés prédictions (AC-9 bis) ; le reste : définitions,
+  doc-comments, tests. **AC-9 bis** : `modification_blocker` → tva8-2 ; `manual_dissolution_step` → étendue (refus 4,
+  `NeedFreeze`) ; `SettlementCancelBlocker` / `cancelBlockedBy`, `ReversalDateVerdict`, `blockers[]` de la
+  réévaluation, `manually_letterable` (`letterings/open_items.rs`), sa recopie MCP `lettrable_a_la_main` et la prévision
+  frontend `letterBlocker` → **angles morts** : « la lecture n'annonce pas `ACCOUNT_FROZEN`, le geste le rend au clic »
+  (issues à ouvrir, rapport). **AC-13, sites frontend `PERIOD_LOCKED`** : `form-helpers.ts` (`stay`) et
+  `JournalEntryForm.svelte` (bras explicite, message du serveur) modifiés ; `failed-proposal-label.ts` reçoit le code ;
+  `blocker-messages.ts`, `journal-entries.types.ts` → tva8-2 (prédiction) ; `reconciliation-cancel.ts`,
+  `settlement-cancel-blocked.ts`, `invoice-cancel.ts`, `supplier-invoice-unvalidate.ts`, `reconciliation.types.ts`,
+  `journal-entries.api.ts` et les trois pages `[id]/+page.svelte` → **retombent sur le message du serveur** (C-1b-14) ;
+  lettrage : `open-items.types.ts`, `open-items-labels.ts` modifiés, `OpenItemsScreen.svelte` (tout `409` recharge)
+  retombe sur le message du serveur. Écart rencontré au gate complet : neuf tests qui sèment par le dépôt courant une
+  base d'avant la migration tva8-1a (`migrations_upgrade_path`, `lettering_documents_backfill`, `grouped_settlements`)
+  rougissaient sur `Unknown column 'frozen_full_through'` — colonnes du gel ajoutées au patron des colonnes posées le
+  temps du semis (`tests/common/mod.rs`, `1421645b4`).
+
+- 2026-12-04 — **Revue de code P1** (passe complète, trois lentilles, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**,
+  tous dans le périmètre, remédiés par l'orchestrateur (`43c91fb48`, `e2464ea84`). M1 : le repassage en brouillon d'une
+  facture fournisseur gelée tombait sur le message générique (`supplierInvoiceUnvalidateMessage`) — `ACCOUNT_FROZEN`
+  ajouté à `SUPPLIER_INVOICE_UNVALIDATE_CODES`, clé `supplier-invoices-unvalidate-blocked-account-frozen` (quatre
+  locales), test Vitest ; C-1b-14 corrigée au registre. M2 : le détecteur de l'inventaire clos était une copie plus
+  étroite — il juge désormais la suite du littéral depuis chaque verbe par `kesh_db::sql_lexical` (`est_ecriture`,
+  `tables_nommees`) : `INSERT` sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN`, `TRUNCATE` vus, testés
+  (`the_detector_sees_the_wider_forms`) ; le patron `bank_account_closed_inventory.rs` garde sa copie (issue au
+  registre). L1 doc-comment de `Lecture` ; L2 message du gel complet qui ne parle plus d'une écriture « en lecture
+  seule » pour une création (quatre locales, repli Rust et son test) ; L3 test de sérialisation dans l'autre sens
+  (`une_pose_attend_une_ecriture_en_vol_puis_passe`) ; L4 manuel (« quand l'une des écritures qu'il changerait est
+  gelée ») ; L5 E2E sauté du 1er au 3 janvier, motif dit.
+
+- 2026-12-04 — **Revue de code, synthèse (boucle close)** : P1 complète (modèle A) 0/0/2/5 → P2 complète sur la
+  remédiation (modèle B) 0/0/0/7 → P3 ciblée sur la dernière remédiation `c1138a2ce` (modèle C) 0/0/0/1. P2 : F2 (message
+  du gel des montants pour tout geste), F3 (vocabulaire de-CH et it-CH, « gesperrt » / « bloccato »), F4 (deux
+  commentaires de décompte) corrigés ; F1 (test de sérialisation inverse qui simule l'écriture en vol), F5 (pas de test
+  d'écran du repassage en brouillon gelé), F6 (tournure du message du gel complet) acceptés ; F7 recompté par le gate.
+  P3-L1 (la phrase du gel des montants ne cite pas le lettrage ni les justificatifs, qui ne passent pas par le `PUT`)
+  accepté. Gates au dernier commit de code `c1138a2ce` : nextest complète **7382 passés, 20 ignorés** (`logs/1b-final3`,
+  dev4) ; frontend vert, Vitest **6609** (`logs/1b-final3`) ; E2E partiel **27 passés, 6 ignorés**
+  (`account-frozen-refusal`, `accounts-freeze`, `journal-entries` ; `logs/1b-e2e-final`).
+
 ## Dev Agent Record
 
-*(à remplir par le développement)*
+### Agent Model Used
+
+Agent de développement de l'epic (consignes communes TVA-8).
+
+### Implementation Plan
+
+- `kesh-core::accounting::freezes` : `AccountFreeze`, `FreezeLevel`, `level_at`, `FrozenBy`, `entry_freeze`,
+  `EntryGesture`, `refuses`, `LineAmounts`, `classify_update` (pur, sans I/O).
+- `kesh-db` : `DbError::AccountFrozen` (`ACCOUNT_FROZEN`) ; dans `accounts.rs`, la lecture unique
+  `freeze_bounds_in_tx(conn, company_id, ids, Lecture)` (scopée, `ORDER BY id`, `LOCK IN SHARE MODE` ou conseil,
+  liste vide sans requête), `entry_frozen_by`, le constructeur unique `freeze_refusal`, et `first_full_freeze_in_tx`
+  (lettrage, réaffectation) ; `Lecture` rendue `pub(crate)`. Création : lecture après le verrou de l'exercice, gel
+  complet après `DateOutsideFiscalYear`, gel des montants après le verrou de période. `PUT` : bornes des comptes anciens
+  et nouveaux après 6-bis, `update_gesture` (`classify_update`, partagé avec `is_no_op_change`, DRY), états avant puis
+  après à chaque niveau. Suppression : lignes lues une fois (3-ter-bis), gel complet avant 3-quater, montants après.
+  Lettrage manuel : rang 4 ter (création), refus 4 / étape `NeedFreeze` de `manual_dissolution_step` (dissolution et
+  lecture détaillée, mode conseil). Réaffectation : `LockedLine.account_id`, garde générique `refuse_if_frozen` avant
+  `refuse_if_exposed`. `GroupRefusal::AccountFrozen`.
+- `kesh-api` : `409 ACCOUNT_FROZEN`, `account_frozen_details` (une forme pour HTTP et lots), message par niveau
+  (`journal-entries-account-frozen-full` / `-amounts`, replis inscrits à G9) ; `account_frozen_failed_proposal` dans les
+  quatre voies du lot, le moteur des prestataires et le refus de groupe.
+- Frontend : `ACCOUNT_FROZEN` `stay`, bras du formulaire, libellé du lot (compte et borne en date suisse), quatrième
+  motif de la prévision du délettrage.
+
+### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/tva-8/logs/` : `1b-rouge-rust.log` (rouge : `DbError::AccountFrozen` et
+`ManualDissolutionBlocker::AccountFrozen` absents, compilation), `1b-rouge-inventaire.log` (4/5, la garde de la
+réaffectation absente), `1b-rouge-vitest.log` (6 rouges / 174), `1b-clippy.log`, `1b-cible.log`, `1b-final.log`
+(9 rouges, colonnes du gel sur les semis anciens), `1b-fix-colonnes.log`, `1b-final2.log`, `1b-final2/`,
+`1b-e2e/`, `1b-e2e-2/`.
+
+### Completion Notes List
+
+- Gates **réellement exécutés**, au dernier commit de code `1421645b4` :
+  - `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (0 avertissement).
+  - nextest ciblée (`1b-cible`) : 557/557 ; nextest ciblée après correctif (`1b-fix-colonnes`) : 77/77.
+  - **nextest complète** (`1b-final2`, profil ci, base remise à zéro) : **7380 exécutés, 7380 passés** (1 flaky passé
+    au second essai : `kesh-db::recette_montee_script recette_montee_refuse_ce_qui_sort_de_son_perimetre_et_enchaine_ses_phases`,
+    lenteur, hors périmètre), 20 ignorés — référence tva8-1a 7336 : **+44 tests** (26 `account_freezes_refusals`, 4
+    `account_frozen_refusals_e2e`, 5 `journal_frozen_inventory`, 6 unitaires `freezes`, 1 `errors.rs`, 1
+    `reconciliation.rs`, 1 `reconciliation_group_e2e`). Le premier passage complet (`1b-final`) avait rendu 9 rouges,
+    corrigés par `1421645b4`.
+  - **Gate frontend** (`front.sh 1b-final2`) : check 0, lint-i18n-ownership 0, test:unit **6608/6608** (373 fichiers),
+    build 0.
+  - **E2E partiel** (`e2e.sh 1b-e2e 3481`, specs `account-frozen-refusal`, `accounts-freeze`, `journal-entries`) : 26
+    passés, 6 ignorés, 1 échec hors périmètre (`journal-entries.spec.ts:797`, la page de connexion n'a pas chargé,
+    `#username` introuvable en 30 s) ; **relance** (`1b-e2e-2`, mêmes specs) : **27 passés, 6 ignorés, 0 échec**.
+- Capture (thème clair) : `kesh-gate-logs/epic-tva/tva-8/captures/1b-refus-ecriture-gelee.png` (fiche d'écriture,
+  refus nommant le compte et la borne, formulaire resté ouvert).
+- Écarts à la fiche : aucun sur le comportement. Le module pur a été écrit avec ses tests dans le même commit que les
+  tests rouges (le rouge observé est celui des tests de dépôt, d'API, d'inventaire et Vitest). Les colonnes du gel ont
+  dû être ajoutées au patron des semis anciens (`tests/common/mod.rs`), non prévu par la fiche.
+- Choix : C-1b-9 à C-1b-14 au registre.
+- Le critère de bascule vers tva8-1c ne s'est pas présenté au développement (aucune revue encore).
+
+### File List
+
+- `crates/kesh-core/src/accounting/freezes.rs` (neuf), `crates/kesh-core/src/accounting/mod.rs`
+- `crates/kesh-db/src/errors.rs`, `crates/kesh-db/src/repositories/{accounts,journal_entries,letterings,project_reassignment,grouped_settlements}.rs`
+- `crates/kesh-db/tests/account_freezes_refusals.rs` (neuf), `crates/kesh-db/tests/common/mod.rs`
+- `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/routes/{reconciliation,reconciliation_group,provider_accept}.rs`
+- `crates/kesh-api/tests/account_frozen_refusals_e2e.rs` (neuf), `crates/kesh-api/tests/journal_frozen_inventory.rs`
+  (neuf), `crates/kesh-api/tests/reconciliation_group_e2e.rs`, `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/journal-entries/{form-helpers.ts,form-helpers.test.ts,JournalEntryForm.svelte}`
+- `frontend/src/lib/features/reconciliation/{failed-proposal-label.ts,failed-proposal-label.test.ts}`
+- `frontend/src/lib/features/open-items/{open-items.types.ts,open-items-labels.ts,open-items-labels.test.ts}`
+- `frontend/src/lib/features/provider/provider-labels.test.ts`
+- `frontend/src/lib/shared/{i18n-keys.test.ts,i18n-un-repli-par-cle.test.ts}`
+- `frontend/tests/e2e/account-frozen-refusal.spec.ts` (neuf)
+- `docs/manual/fr/user-manual.tex`, `docs/manual/fr/admin-manual.tex`, `docs/api-external.md`,
+  `docs/MULTI-TENANT-SCOPING-PATTERNS.md`
+- `_bmad-output/implementation-artifacts/{tva8-1b-refus-account-frozen.md,sprint-status.yaml,epic-tva-8-choix-autonomes.md}`

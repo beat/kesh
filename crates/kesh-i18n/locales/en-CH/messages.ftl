@@ -71,6 +71,8 @@ error-lettering-line-owned-by-document = One of these lines belongs to a documen
 error-lettering-line-already-lettered = One of these lines is already matched (code { $code }).
 error-lettering-unbalanced = These lines do not balance: difference of { $difference }.
 error-lettering-all-lines-in-closed-periods = All these lines are in a closed period — closed fiscal year, fiscal year followed by a closed fiscal year, or locked period: matching no longer changes there.
+# Story tva8-1b — the dissolution forecast: an entry of the group is fully frozen.
+error-lettering-account-frozen = An entry of this matching touches a fully frozen account: the matching no longer changes until the freeze is lifted.
 error-lettering-is-document = This matching group belongs to a document: it follows the document and its settlements, and cannot be undone by hand.
 error-lettering-concurrent-change = The matching group changed in the meantime; please try again.
 
@@ -535,6 +537,9 @@ journal-entries-modify-blocked-period-locked = The period is locked through { $d
 journal-entries-modify-blocked-detached-settlement = This payment belongs to a cancelled supplier invoice: the money has left, it stays fixed. Correct it with a reversal.
 journal-entries-modify-blocked-lettered = This entry is matched: unmatch it first.
 journal-entries-period-locked = Entries are locked through { $lockedThrough }; this one is dated { $attempted }.
+# Story tva8-1b — the ACCOUNT_FROZEN refusal, by freeze level.
+journal-entries-account-frozen-full = Account { $accountNumber } is frozen through { $frozenThrough }: no entry dated { $attempted } that touches it can be created, changed or deleted.
+journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: an entry dated { $attempted } cannot be created or deleted on it, nor change its date, account or amounts; only its journal, description and analytical accounts can still be changed.
 settings-books-lock-title = Period lock
 settings-books-lock-none = No lock: any date within an open fiscal year is accepted.
 settings-books-lock-current = Books locked through { $date } inclusive.
@@ -1686,6 +1691,9 @@ reconciliation-failed-invoice-sale-entry-malformed = This invoice's sales entry 
 reconciliation-failed-later-fiscal-year-closed = Later fiscal year "{ $name }" closed: no entry can be dated before it.
 reconciliation-failed-later-fiscal-year-closed-generic = A later fiscal year is closed: no entry can be dated before it.
 reconciliation-failed-period-locked = This transaction's date falls in the locked period: no entry can be dated there (see the period lock).
+# Story tva8-1b — an account of the entry is frozen at the transaction date.
+reconciliation-failed-account-frozen = Account { $account } is frozen through { $through }: no entry can be dated there up to that date.
+reconciliation-failed-account-frozen-generic = An account of the entry is frozen at this transaction's date: no entry can be dated there.
 reconciliation-failed-project-archived = The analytical account is archived.
 reconciliation-failed-project-not-found = Analytical account not found.
 reconciliation-failed-currency-mismatch = Only CHF transactions can be reconciled with an invoice or a rule.
@@ -3415,6 +3423,7 @@ supplier-invoices-unvalidate-blocked-reversed = The purchase entry of this invoi
 supplier-invoices-unvalidate-blocked-period-locked = The purchase entry of this invoice is dated within a locked period: to return it to draft, an administrator must move the period lock back before its date.
 supplier-invoices-unvalidate-blocked-period-locked-named = The purchase entry of this invoice is dated within the period locked through { $date }: to return it to draft, an administrator must move the period lock back before its date.
 supplier-invoices-unvalidate-blocked-lettered = The purchase entry of this invoice is matched in a lettering: unletter it first, then return the invoice to draft.
+supplier-invoices-unvalidate-blocked-account-frozen = The purchase entry of this invoice touches account { $account }, frozen until { $date }: to return it to draft, an administrator must first lift this freeze or move it back before its date.
 supplier-invoices-unvalidate-error = The invoice could not be returned to draft.
 supplier-invoices-edit-title = Edit the draft
 supplier-invoices-edit-not-draft = Only a draft can be edited: return the invoice to draft first.

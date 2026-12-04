@@ -38,6 +38,12 @@
 //!    `start_date` croissant, leur statut lu sous ce verrou ; **puis**, pour
 //!    chacun resté ouvert, l'exercice postérieur clos, verrouillé
 //!    ([`fiscal_years::find_later_closed_in_tx`]) ;
+//!    6 bis. (Story tva8-1b, AC-8) une écriture qui changerait, **gelée
+//!    complètement** à sa date → `409 ACCOUNT_FROZEN` ([`refuse_if_frozen`],
+//!    garde générique du patron, qu'hérite tout geste futur) : les comptes de
+//!    toutes ses lignes, en partagé (`LOCK IN SHARE MODE`, par `id`), après les
+//!    exercices ; avant le refus de l'exposition, qu'un accusé lèverait (le gel
+//!    des montants ne l'empêche pas) ;
 //! 7. l'exposition → `403` (pas un Administrateur en session) ou `409` (sans
 //!    accusé) ;
 //! 8. les `UPDATE`, l'audit, le `COMMIT`.
@@ -73,6 +79,9 @@ pub struct LockedLine {
     pub id: i64,
     pub entry_id: i64,
     pub project_id: Option<i64>,
+    /// Le compte de la ligne (Story tva8-1b, AC-8) — lu par la même lecture
+    /// verrouillante, pour la garde du gel ([`refuse_if_frozen`]).
+    pub account_id: i64,
 }
 
 /// Ce que rend le geste sur une facture client : la facture et ses lignes lues
@@ -183,10 +192,10 @@ pub async fn lock_entries_and_lines_in_tx(
     }
 
     let sql = format!(
-        "SELECT id, entry_id, project_id FROM journal_entry_lines \
+        "SELECT id, entry_id, project_id, account_id FROM journal_entry_lines \
          WHERE entry_id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64)>(&sql);
     for id in ids {
         q = q.bind(id);
     }
@@ -195,13 +204,57 @@ pub async fn lock_entries_and_lines_in_tx(
         .await
         .map_err(map_db_error)?
         .into_iter()
-        .map(|(id, entry_id, project_id)| LockedLine {
+        .map(|(id, entry_id, project_id, account_id)| LockedLine {
             id,
             entry_id,
             project_id,
+            account_id,
         })
         .collect();
     Ok((entries, lines))
+}
+
+/// Étape 6 bis (Story tva8-1b, AC-8, C-1b-4, C-1b-7) — **la garde générique du
+/// gel** pour tout geste du patron : une écriture de `changing` (celles qui
+/// changeraient) gelée **complètement** à sa date → [`DbError::AccountFrozen`],
+/// avant tout `UPDATE`. Le gel des montants ne l'empêche pas (le compte
+/// analytique est un attribut). Les comptes sont ceux de **toutes** les lignes
+/// de ces écritures (`lines`, lues sous verrou par
+/// [`lock_entries_and_lines_in_tx`]) ; leurs bornes sous `LOCK IN SHARE MODE`.
+///
+/// ⛔ [`reassign_lines_in_tx`] n'a pas de garde propre : tout appelant appelle
+/// celle-ci **avant** elle (inventaire par appelant de
+/// `kesh-api/tests/journal_frozen_inventory.rs`). Rang : après le calcul de
+/// l'exposition, **avant** son refus (`refuse_if_exposed`) — un refus que
+/// l'accusé ne lève pas parle avant celui qu'il lève.
+pub async fn refuse_if_frozen(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    changing: &[LockedEntry],
+    lines: &[LockedLine],
+) -> Result<(), DbError> {
+    let ecritures: Vec<(i64, NaiveDate, Vec<i64>)> = changing
+        .iter()
+        .map(|e| {
+            let comptes = lines
+                .iter()
+                .filter(|l| l.entry_id == e.id)
+                .map(|l| l.account_id)
+                .collect();
+            (e.id, e.entry_date, comptes)
+        })
+        .collect();
+    match super::accounts::first_full_freeze_in_tx(
+        tx,
+        company_id,
+        &ecritures,
+        super::journal_entries::Lecture::Verrouillante,
+    )
+    .await?
+    {
+        Some((by, date)) => Err(super::accounts::freeze_refusal(by, date)),
+        None => Ok(()),
+    }
 }
 
 /// Les écritures qui changeraient : celles dont au moins une ligne ne porte pas
@@ -510,6 +563,9 @@ pub async fn reassign_invoice(
     // (6) et (7) L'exposition à une période close, et son refus.
     let exposure =
         period_exposure_in_tx(&mut tx, company_id, &changing, books_locked_through).await?;
+    // (6 bis) Story tva8-1b (AC-8) — une écriture qui changerait, gelée
+    //     complètement : refus, avant celui de l'exposition (C-1b-4).
+    refuse_if_frozen(&mut tx, company_id, &changing, &lines).await?;
     refuse_if_exposed(&exposure, may_acknowledge, acknowledge)?;
 
     // (8) Les écritures, la facture, l'audit.
@@ -601,6 +657,7 @@ mod tests {
             id,
             entry_id,
             project_id,
+            account_id: 1,
         }
     }
 

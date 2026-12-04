@@ -113,6 +113,10 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 
 ## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
 
+- *(tva8-1b, revue de code P1, M2)* `bank_account_closed_inventory.rs` garde un détecteur d'écritures recopié et plus
+  étroit que `kesh_db::sql_lexical` (`INSERT` sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN`, `TRUNCATE` non vus) :
+  le faire passer par l'analyseur commun, comme `journal_frozen_inventory.rs`.
+
 - *(tva8-1a, revue de code P1, L3)* Le motif de levée n'a aucune longueur maximale : ni `unfreeze` (gel de compte)
   ni `unlock_books` (verrou des livres) ne bornent le motif, que seul `trim()` touche avant l'écriture aux
   `details` d'audit, et l'`Input` du motif n'a pas de `maxlength` ; la réouverture d'exercice, elle, borne le
@@ -136,6 +140,35 @@ et sans garde propre ; l'inventaire par appelant de l'AC-10 la tient (validation
 **C-1b-8 — Sous gel des montants, le journal d'une écriture est un attribut** (modifiable), comme le libellé et les
 projets ; il n'est pas dans la liste de la conception (§ 7.1). Alternative écartée : le compter comme un montant.
 Réversible : oui. → Question produit Q2.
+
+*Choix du développement (2026-12-04) :*
+
+**C-1b-9 — La lecture des bornes, le constructeur du refus et la décision par écriture vivent dans
+`accounts.rs`** (`freeze_bounds_in_tx`, `freeze_refusal`, `entry_frozen_by`, `first_full_freeze_in_tx`), à côté
+de la pose et de la levée (tva8-1a) ; `Lecture` reste dans `journal_entries.rs`, rendue `pub(crate)`. Alternative
+écartée : un module `freezes` propre au dépôt. Réversible : oui (déplacement).
+
+**C-1b-10 — Lettrage et réaffectation : `attempted` est la date de la première écriture gelée complètement, dans
+l'ordre des lignes du groupe (`id` croissant) ou des écritures qui changeraient.** Déterministe ; le compte nommé
+est celui d'`entry_freeze` (le plus petit numéro). Réversible : oui.
+
+**C-1b-11 — Le `failed[]` d'`ACCOUNT_FROZEN` porte exactement les `details` HTTP, sans `projectId`** (à la
+différence de `PERIOD_LOCKED`) : un seul constructeur des `details` (`errors::account_frozen_details`) pour la
+réponse et les lots. Réversible : oui (additif).
+
+**C-1b-12 — Le texte de la prévision du délettrage est une clé propre et générique (`error-lettering-account-frozen`)**
+— la prévision ne porte que le code, le refus du serveur nomme compte et borne. Réversible : oui.
+
+**C-1b-13 — Le libellé du lot (`reconciliation-failed-account-frozen`) ne lit pas `level`** : une création est
+refusée aux deux niveaux, le texte « aucune écriture ne peut y être datée » vaut pour les deux. Réversible : oui.
+
+**C-1b-14 — Les sites frontend qui traitent `PERIOD_LOCKED` par son code retombent sur le message du serveur pour
+`ACCOUNT_FROZEN`** (déjà traduit, compte et borne en forme suisse), sauf `editRefusalOutcome` (`stay`, prescrit), le
+`switch` du formulaire d'écriture (bras explicite), la table des lots et la prévision du délettrage. Liste au Change
+Log de la fiche. Réversible : oui.
+
+*Correction de C-1b-14 (revue de code P1, M1) : le repassage en brouillon d'une facture fournisseur ne retombait pas
+sur le message du serveur ; il a désormais son message propre (`ACCOUNT_FROZEN`, compte et borne).*
 
 ## tva8-2
 

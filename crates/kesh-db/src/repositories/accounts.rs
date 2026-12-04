@@ -26,7 +26,9 @@ use crate::errors::{
     FxAccountReason, FxDesignation, GroupStepError, MirrorReason, MirrorSourceAccount,
     ParentDesignation, map_db_error,
 };
+use crate::repositories::journal_entries::Lecture;
 use crate::repositories::{audit_log, company_invoice_settings};
+use kesh_core::accounting::freezes::{self, AccountFreeze, FreezeLevel, FrozenBy};
 
 /// Colonnes de `accounts` sélectionnées pour hydrater [`Account`], sous forme de
 /// littéral — un `macro_rules!` plutôt qu'un `const` pour rester utilisable dans
@@ -4396,6 +4398,128 @@ pub async fn unfreeze(
         )
     })
     .await
+}
+
+// ---------------------------------------------------------------------------
+// Story tva8-1b — lire les bornes de gel, construire le refus
+// ---------------------------------------------------------------------------
+
+/// Les bornes de gel de comptes : `(identifiant, numéro, bornes)`, par `id`.
+pub(crate) type FreezeBounds = Vec<(i64, String, AccountFreeze)>;
+
+/// **La** lecture des bornes de gel des comptes `account_ids` de la société
+/// (Story tva8-1b, AC-3) — une seule fonction pour tous les écrivains du
+/// journal et pour la prédiction de la lecture détaillée d'un lettrage.
+///
+/// - **Scopée par société** (`WHERE company_id = ? AND id IN (…)`) : un compte
+///   d'une autre société n'y a pas de borne et ne livre jamais son numéro
+///   (KF-002) ; son refus reste celui du contrôle d'appartenance.
+/// - `lecture` : [`Lecture::Verrouillante`] → `LOCK IN SHARE MODE` (⛔ pas `FOR
+///   SHARE`, refusé par MariaDB 10.11), dans la transaction du geste — la pose
+///   et la levée d'un gel prennent le compte `FOR UPDATE`, si bien qu'un gel et
+///   un geste sur le même compte se **sérialisent** ; [`Lecture::Conseil`] →
+///   sans verrou, pour une lecture qui n'ouvre aucune transaction d'écriture.
+/// - **Dans l'ordre des `id`** (`ORDER BY id`, comme `check_fx_accounts_in_tx`),
+///   pour réduire les cycles avec le verrou exclusif d'une pose concurrente.
+/// - **Liste vide** : un résultat vide **sans requête** (`IN ()` est une erreur
+///   de syntaxe ; la création lit les bornes avant de refuser une écriture sans
+///   ligne, qui garde son rang).
+///
+/// Doublons admis en entrée. Rollback-agnostique.
+pub(crate) async fn freeze_bounds_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_ids: &[i64],
+    lecture: Lecture,
+) -> Result<FreezeBounds, DbError> {
+    let mut ids = account_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let verrou = match lecture {
+        Lecture::Verrouillante => " LOCK IN SHARE MODE",
+        Lecture::Conseil => "",
+    };
+    let sql = format!(
+        "SELECT id, number, frozen_full_through, frozen_amounts_through FROM accounts \
+         WHERE company_id = ? AND id IN ({}) ORDER BY id{verrou}",
+        vec!["?"; ids.len()].join(",")
+    );
+    type Row = (i64, String, Option<NaiveDate>, Option<NaiveDate>);
+    let mut q = sqlx::query_as::<_, Row>(&sql).bind(company_id);
+    for id in &ids {
+        q = q.bind(id);
+    }
+    Ok(q.fetch_all(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+        .into_iter()
+        .map(|(id, number, full_through, amounts_through)| {
+            (
+                id,
+                number,
+                AccountFreeze {
+                    full_through,
+                    amounts_through,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Le gel d'une écriture datée `date` dont les lignes portent `account_ids`,
+/// parmi les bornes lues `bounds` (la décision est celle de
+/// [`kesh_core::accounting::freezes::entry_freeze`]).
+pub(crate) fn entry_frozen_by(
+    bounds: &[(i64, String, AccountFreeze)],
+    date: NaiveDate,
+    account_ids: &[i64],
+) -> Option<FrozenBy> {
+    let comptes: FreezeBounds = bounds
+        .iter()
+        .filter(|(id, _, _)| account_ids.contains(id))
+        .cloned()
+        .collect();
+    freezes::entry_freeze(date, &comptes)
+}
+
+/// ⛔ **Le seul constructeur** de [`DbError::AccountFrozen`] (Story tva8-1b,
+/// AC-2) : les cinq écrivains gardés l'appellent, aucun ne l'écrit à la main.
+/// `attempted` est la date de l'état gelé.
+pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
+    DbError::AccountFrozen {
+        account_id: by.account_id,
+        account_number: by.account_number,
+        level: by.level,
+        frozen_through: by.through,
+        attempted,
+    }
+}
+
+/// La première écriture **gelée complètement** d'un ensemble (Story tva8-1b,
+/// AC-7, AC-8) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
+/// dans l'ordre où l'appelant veut le refus. Lit les bornes de l'union des
+/// comptes en **un** appel à [`freeze_bounds_in_tx`] ; rend le gel et la date
+/// de l'écriture gelée. Le gel des montants n'y compte pas : il n'empêche ni le
+/// lettrage manuel ni la réaffectation analytique.
+pub(crate) async fn first_full_freeze_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entries: &[(i64, NaiveDate, Vec<i64>)],
+    lecture: Lecture,
+) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+    let union: Vec<i64> = entries
+        .iter()
+        .flat_map(|(_, _, comptes)| comptes.iter().copied())
+        .collect();
+    let bounds = freeze_bounds_in_tx(conn, company_id, &union, lecture).await?;
+    Ok(entries.iter().find_map(|(_, date, comptes)| {
+        entry_frozen_by(&bounds, *date, comptes)
+            .filter(|by| by.level == FreezeLevel::Full)
+            .map(|by| (by, *date))
+    }))
 }
 
 /// Story 47-1 — les fonctions pures du compte miroir, sans base.

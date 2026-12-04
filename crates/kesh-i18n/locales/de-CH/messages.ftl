@@ -71,6 +71,8 @@ error-lettering-line-owned-by-document = Eine dieser Zeilen gehört zu einem Bel
 error-lettering-line-already-lettered = Eine dieser Zeilen ist bereits ausgeglichen (Code { $code }).
 error-lettering-unbalanced = Diese Zeilen gleichen sich nicht aus: Differenz von { $difference }.
 error-lettering-all-lines-in-closed-periods = Alle diese Zeilen liegen in einer abgeschlossenen Periode — abgeschlossenes Geschäftsjahr, Geschäftsjahr mit einem abgeschlossenen Folgejahr oder gesperrte Periode: Der Ausgleich ändert sich dort nicht mehr.
+# Story tva8-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
+error-lettering-account-frozen = Eine Buchung dieses Ausgleichs betrifft ein vollständig gesperrtes Konto: Der Ausgleich ändert sich nicht mehr, solange die Sperre nicht aufgehoben ist.
 error-lettering-is-document = Dieser Ausgleich ist der eines Belegs: Er folgt dem Beleg und seinen Zahlungen und lässt sich nicht von Hand aufheben.
 error-lettering-concurrent-change = Der Ausgleich wurde inzwischen geändert; versuchen Sie es erneut.
 
@@ -260,7 +262,7 @@ accounts-freeze-current-none = Dieses Konto ist nicht gesperrt.
 accounts-freeze-current-full = Aktuelle vollständige Sperre: bis { $date }
 accounts-freeze-current-amounts = Aktuelle Sperre der Beträge: bis { $date }
 accounts-freeze-exhausted = Diese Grenze reicht bereits bis gestern: Es gibt nichts mehr vorzurücken.
-accounts-freeze-out-of-range = Das Datum muss vor heute liegen und, falls das Konto bereits eingefroren ist, nach der aktuellen Grenze.
+accounts-freeze-out-of-range = Das Datum muss vor heute liegen und, falls das Konto bereits gesperrt ist, nach der aktuellen Grenze.
 accounts-freeze-confirm = Sperren
 accounts-freeze-success = Konto { $number } gesperrt
 accounts-unfreeze-action-aria = Sperre von Konto { $number } aufheben
@@ -535,6 +537,9 @@ journal-entries-modify-blocked-period-locked = Die Periode ist bis zum { $date }
 journal-entries-modify-blocked-detached-settlement = Diese Zahlung gehört zu einer stornierten Lieferantenrechnung: Das Geld ist abgeflossen, sie bleibt unveränderlich. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-lettered = Diese Buchung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf.
 journal-entries-period-locked = Die Buchungen sind bis zum { $lockedThrough } gesperrt; diese ist auf den { $attempted } datiert.
+# Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
+journal-entries-account-frozen-full = Das Konto { $accountNumber } ist bis zum { $frozenThrough } gesperrt: Keine Buchung vom { $attempted }, die es betrifft, kann erstellt, geändert oder gelöscht werden.
+journal-entries-account-frozen-amounts = Die Beträge des Kontos { $accountNumber } sind bis zum { $frozenThrough } gesperrt: Eine Buchung vom { $attempted } kann darauf weder erstellt noch gelöscht werden, und Datum, Konto und Beträge bleiben unverändert; nur Journal, Text und analytische Konten bleiben änderbar.
 settings-books-lock-title = Periodensperre
 settings-books-lock-none = Keine Sperre: Alle Daten eines offenen Geschäftsjahres werden akzeptiert.
 settings-books-lock-current = Bücher gesperrt bis und mit { $date }.
@@ -1686,6 +1691,9 @@ reconciliation-failed-invoice-sale-entry-malformed = Die Verkaufsbuchung dieser 
 reconciliation-failed-later-fiscal-year-closed = Späteres Geschäftsjahr „{ $name }“ abgeschlossen: Vor seinem Beginn kann keine Buchung datiert werden.
 reconciliation-failed-later-fiscal-year-closed-generic = Ein späteres Geschäftsjahr ist abgeschlossen: Vor seinem Beginn kann keine Buchung datiert werden.
 reconciliation-failed-period-locked = Das Datum dieser Transaktion liegt in der gesperrten Periode: Dort kann keine Buchung datiert werden (siehe Periodensperre).
+# Story tva8-1b — un compte de l'écriture est gelé à la date de la transaction.
+reconciliation-failed-account-frozen = Das Konto { $account } ist bis zum { $through } gesperrt: Bis zu diesem Datum kann dort keine Buchung datiert werden.
+reconciliation-failed-account-frozen-generic = Ein Konto der Buchung ist am Datum dieser Transaktion gesperrt: Dort kann keine Buchung datiert werden.
 reconciliation-failed-project-archived = Das analytische Konto ist archiviert.
 reconciliation-failed-project-not-found = Analytisches Konto nicht gefunden.
 reconciliation-failed-currency-mismatch = Nur Transaktionen in CHF können mit einer Rechnung oder einer Regel abgeglichen werden.
@@ -3409,6 +3417,7 @@ supplier-invoices-unvalidate-blocked-reversed = Die Einkaufsbuchung dieser Rechn
 supplier-invoices-unvalidate-blocked-period-locked = Die Einkaufsbuchung dieser Rechnung ist in einer gesperrten Periode datiert: Damit sie in den Entwurf zurückgesetzt werden kann, muss ein Administrator die Periodensperre vor dieses Datum zurücksetzen.
 supplier-invoices-unvalidate-blocked-period-locked-named = Die Einkaufsbuchung dieser Rechnung ist in der bis zum { $date } gesperrten Periode datiert: Damit sie in den Entwurf zurückgesetzt werden kann, muss ein Administrator die Periodensperre vor dieses Datum zurücksetzen.
 supplier-invoices-unvalidate-blocked-lettered = Die Einkaufsbuchung dieser Rechnung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf und setzen Sie die Rechnung dann in den Entwurf zurück.
+supplier-invoices-unvalidate-blocked-account-frozen = Die Einkaufsbuchung dieser Rechnung betrifft das Konto { $account }, gesperrt bis zum { $date }: Um sie in den Entwurf zurückzusetzen, muss ein Administrator die Sperre zuerst aufheben oder vor ihr Datum zurückverlegen.
 supplier-invoices-unvalidate-error = Die Rechnung konnte nicht in den Entwurf zurückgesetzt werden.
 supplier-invoices-edit-title = Entwurf bearbeiten
 supplier-invoices-edit-not-draft = Nur ein Entwurf lässt sich bearbeiten: Setzen Sie die Rechnung zuerst in den Entwurf zurück.
