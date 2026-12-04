@@ -1,0 +1,80 @@
+/**
+ * Types de la feature `vat-codes` — l'écran *Paramètres → Codes TVA* (Story tva1-1b, #394).
+ *
+ * Représentation camelCase de `GET /api/v1/vat-codes` (Story tva1-1a, `VatCodeResponse`).
+ * `deductiblePct` est une chaîne décimale (`"100.00"`), renvoyée telle quelle au `PUT`.
+ */
+
+/** Genre d'un code : ce qu'est l'opération pour le formulaire (`VatCodeKind`, `kesh-core`). */
+export type VatCodeKind = 'sale' | 'purchase' | 'acquisition' | 'outside' | 'correction';
+
+/** Méthode de décompte (`VatMethod`, `kesh-core`). */
+export type VatMethod = 'effective' | 'net_tax_rate' | 'flat_rate';
+
+/** Les cinq genres, dans l'ordre de tri du serveur. */
+export const VAT_CODE_KINDS: readonly VatCodeKind[] = [
+	'sale',
+	'purchase',
+	'acquisition',
+	'outside',
+	'correction',
+];
+
+/** Les trois méthodes, dans l'ordre de déclaration du serveur. */
+export const VAT_METHODS: readonly VatMethod[] = ['effective', 'net_tax_rate', 'flat_rate'];
+
+/** Une équivalence : pour `method`, que le code ne couvre pas, le code `equivalentCodeId`. */
+export type VatCodeEquivalence = {
+	method: VatMethod;
+	equivalentCodeId: number;
+};
+
+/** Un code TVA, tel que le serveur le rend. */
+export type VatCodeResponse = {
+	id: number;
+	code: string;
+	/** Clé i18n (`vat-code-std-…`, codes du jeu) ou texte libre. */
+	label: string;
+	kind: VatCodeKind;
+	/** Chiffre du formulaire, ou `null` (vente imposable : le chiffre suit le taux). */
+	formBox: number | null;
+	rateCategory: string | null;
+	methods: VatMethod[];
+	deductiblePct: string;
+	active: boolean;
+	version: number;
+	/** `true` si le code est employé (cible d'une équivalence) : genre, chiffre, catégorie et méthodes figés. */
+	inUse: boolean;
+	equivalences: VatCodeEquivalence[];
+};
+
+/** Corps de `POST /api/v1/vat-codes`. */
+export type VatCodePayload = {
+	code: string;
+	label: string;
+	kind: VatCodeKind;
+	formBox: number | null;
+	rateCategory: string | null;
+	methods: VatMethod[];
+	/** Chaîne décimale au point (`Decimal::from_str` du serveur ne lit pas la virgule). */
+	deductiblePct: string;
+	active: boolean;
+	equivalences: VatCodeEquivalence[];
+};
+
+/** Corps de `PUT /api/v1/vat-codes/{id}` : le code entier et sa `version`. */
+export type UpdateVatCodePayload = VatCodePayload & { version: number };
+
+/** Un taux du jeu, désigné par sa catégorie et son début de validité. */
+export type SwissSetRate = { category: string; validFrom: string };
+
+/** Raison d'un taux ignoré : `exists` (déjà présent), `overlap` (un taux actif couvre la période). */
+export type SwissSetSkipReason = 'exists' | 'overlap';
+
+/** Compte rendu de `POST /api/v1/vat-codes/swiss-set`. */
+export type SwissSetReport = {
+	codesInstalled: string[];
+	codesSkipped: string[];
+	ratesInstalled: SwissSetRate[];
+	ratesSkipped: (SwissSetRate & { reason: SwissSetSkipReason })[];
+};

@@ -30,6 +30,8 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
+//! | G28 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; chiffres non proposés admis par le serveur ; genres à part déductible égaux à ceux de `valider_code` |
+//! | G29 | #394 (tva1-1b) | les tables de libellés de l'écran des codes TVA (`vat-codes-labels.ts`) ont exactement les valeurs de `VatCodeKind::ALL`, `VatMethod::ALL` et des chiffres de `form_boxes()`, chacune sa clé dans les quatre catalogues |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -2634,29 +2636,56 @@ const OUVERTURE_DES_REASON: &str = "export const MANUAL_STATEMENT_REASON_LABELS"
 /// commentaire) est une erreur, non une ligne ignorée. Erreur aussi si le bloc est
 /// introuvable, non fermé, ou vide — jamais un ensemble vide muet.
 fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
-    // Revue de code P2, P7 : l'ouverture en début de ligne, suivie exactement de `:`, ` ` ou
-    // `=` — une déclaration `…_LABELS_V2` n'est pas la table.
-    let declaration = Regex::new(&format!(
-        r"(?m)^{}[:= ]",
-        regex::escape(OUVERTURE_DES_REASON)
-    ))
-    .expect("motif valide");
+    cles_d_une_table(source, OUVERTURE_DES_REASON)
+}
+
+/// Les clés d'une table `clé: [ … ]` fermée par `};` : l'extracteur unique
+/// ([`entrees_d_une_table`]) avec le motif d'entrée de G24. G24 l'emploie pour la table des
+/// `reason`, G29 pour les tables de libellés de l'écran *Codes TVA* (Story tva1-1b, AC-2).
+fn cles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\[").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|mut groupes| groupes.remove(0))
+        .collect())
+}
+
+/// **L'extracteur unique des tables TypeScript gardées** (G24 ; G28 et G29, Story tva1-1b,
+/// AC-1 et AC-2) — paramétré par la **déclaration**, le **motif d'entrée** et la **ligne de
+/// fermeture**. Le bloc part de la ligne qui **commence** par `ouverture` suivie exactement de
+/// `:`, ` ` ou `=` (une mention en commentaire, ou une déclaration `…_V2`, n'est pas la table :
+/// revue de code P1, B4 = E4 = A5, et P2, P7, de la v016-2b) et va jusqu'à la première ligne
+/// qui commence par `fermeture`. Chaque ligne non vide du bloc doit correspondre à `entree` ;
+/// les groupes de capture (1 et suivants) sont rendus, un absent rendu vide. Une ligne d'une
+/// autre forme (continuation, commentaire) est une erreur, non une ligne ignorée ; erreur aussi
+/// si le bloc est introuvable, non fermé, ou vide — jamais un ensemble vide muet.
+fn entrees_d_une_table(
+    source: &str,
+    ouverture: &str,
+    entree: &Regex,
+    fermeture: &str,
+) -> Result<Vec<Vec<String>>, String> {
+    let declaration =
+        Regex::new(&format!(r"(?m)^{}[:= ]", regex::escape(ouverture))).expect("motif valide");
     let debut = declaration
         .find(source)
         .map(|m| m.start())
-        .ok_or_else(|| format!("déclaration `{OUVERTURE_DES_REASON}` introuvable"))?;
+        .ok_or_else(|| format!("déclaration `{ouverture}` introuvable"))?;
     let bloc = &source[debut..];
     let fin = bloc
-        .find("\n};")
-        .ok_or_else(|| "fin de la table (`};`) introuvable".to_string())?;
-    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\[").expect("motif valide");
-    let mut cles = Vec::new();
+        .find(&format!("\n{fermeture}"))
+        .ok_or_else(|| format!("fin de la table (`{fermeture}`) introuvable"))?;
+    let mut entrees = Vec::new();
     for ligne in bloc[..fin].lines().skip(1).map(str::trim) {
         if ligne.is_empty() {
             continue;
         }
         match entree.captures(ligne) {
-            Some(c) => cles.push(c[1].to_string()),
+            Some(c) => entrees.push(
+                (1..c.len())
+                    .map(|i| c.get(i).map_or(String::new(), |m| m.as_str().to_string()))
+                    .collect(),
+            ),
             None => {
                 return Err(format!(
                     "ligne de la table qui n'est pas une entrée : {ligne}"
@@ -2664,10 +2693,38 @@ fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
             }
         }
     }
-    if cles.is_empty() {
-        return Err("table des `reason` vide".to_string());
+    if entrees.is_empty() {
+        return Err(format!("table `{ouverture}` vide"));
     }
-    Ok(cles)
+    Ok(entrees)
+}
+
+/// Une liste TypeScript **sur une ligne** (`export const NOM: T[] = [a, 'b'];`), de la même
+/// famille que [`entrees_d_une_table`] et qui échoue aussi fort (Story tva1-1b, AC-1) : la
+/// déclaration en début de ligne, la liste entière sur cette ligne, chaque élément un mot
+/// `[A-Za-z0-9_]+`, cité ou non. Erreur si la liste est introuvable (absente, ou écrite sur
+/// plusieurs lignes), vide, ou porte un élément d'une autre forme.
+fn liste_sur_une_ligne(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
+    let motif = Regex::new(&format!(
+        r"(?m)^{}[:= ][^\n]*?=\s*\[([^\]\n]*)\];[ \t]*$",
+        regex::escape(ouverture)
+    ))
+    .expect("motif valide");
+    let c = motif
+        .captures(source)
+        .ok_or_else(|| format!("liste `{ouverture}` introuvable sur une ligne"))?;
+    let element = Regex::new(r"^'?([A-Za-z0-9_]+)'?$").expect("motif valide");
+    let mut valeurs = Vec::new();
+    for brut in c[1].split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        match element.captures(brut) {
+            Some(m) => valeurs.push(m[1].to_string()),
+            None => return Err(format!("élément de `{ouverture}` illisible : {brut}")),
+        }
+    }
+    if valeurs.is_empty() {
+        return Err(format!("liste `{ouverture}` vide"));
+    }
+    Ok(valeurs)
 }
 
 #[test]
@@ -3874,5 +3931,349 @@ fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
     assert!(
         absents.is_empty(),
         "G27 — montant(s) de l'exemple absent(s) du manuel : {absents:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G28 — les règles de l'écran des codes TVA sont le miroir de celles du serveur
+// G29 — les tables de libellés de l'écran des codes TVA égalent les ensembles fermés
+// (Story tva1-1b, #394, AC-1, AC-2 ; noms provisoires tant que tva1-3 n'est pas fusionnée)
+// ---------------------------------------------------------------------------
+
+/// Les règles proposées par l'écran (miroir du tableau de l'AC-4 de tva1-1a).
+const TABLE_DES_REGLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes.rules.ts";
+const OUVERTURE_DES_REGLES: &str = "export const VAT_CODE_RULES";
+const OUVERTURE_NON_PROPOSES: &str = "export const CHIFFRES_NON_PROPOSES";
+const OUVERTURE_PART_DEDUCTIBLE: &str = "export const GENRES_A_PART_DEDUCTIBLE";
+
+/// Les tables de libellés de l'écran.
+const TABLE_DES_LIBELLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes-labels.ts";
+
+/// Une règle : genre, chiffre (`None` : vente imposable), `required` ou `forbidden`.
+type RegleCode = (String, Option<u16>, String);
+
+/// **Fonction pure de G28** — les règles de `VAT_CODE_RULES`, une entrée par ligne de la forme
+/// `{ kind: '<genre>', formBox: <chiffre|null>, category: '<required|forbidden>' },`, lues par
+/// l'extracteur unique (fermeture `];`).
+fn regles_de_l_ecran(source: &str) -> Result<Vec<RegleCode>, String> {
+    let entree = Regex::new(
+        r"^\{ kind: '([a-z_]+)', formBox: (null|\d+), category: '(required|forbidden)' \},$",
+    )
+    .expect("motif valide");
+    entrees_d_une_table(source, OUVERTURE_DES_REGLES, &entree, "];")?
+        .into_iter()
+        .map(|g| {
+            let chiffre = match g[1].as_str() {
+                "null" => None,
+                n => Some(n.parse::<u16>().map_err(|e| format!("chiffre {n} : {e}"))?),
+            };
+            Ok((g[0].clone(), chiffre, g[2].clone()))
+        })
+        .collect()
+}
+
+/// Les règles du **serveur**, déduites de `valider_code` seul (et non recopiées) : pour chaque
+/// genre et chaque chiffre de `None` et de 0 à 999, un couple admis avec une catégorie et
+/// refusé sans est `required`, l'inverse `forbidden`, refusé des deux façons non admis.
+fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    let mut out = std::collections::BTreeSet::new();
+    for kind in VatCodeKind::ALL {
+        for form_box in std::iter::once(None).chain((0u16..=999).map(Some)) {
+            let regles = |cat: Option<&'static str>| VatCodeRules {
+                kind,
+                form_box,
+                rate_category: cat,
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(100, 0),
+            };
+            let avec = valider_code(&regles(Some("normal"))).is_ok();
+            let sans = valider_code(&regles(None)).is_ok();
+            let categorie = match (avec, sans) {
+                (true, false) => "required",
+                (false, true) => "forbidden",
+                (false, false) => continue,
+                (true, true) => panic!("{kind} {form_box:?} : catégorie ni exigée ni interdite"),
+            };
+            out.insert((kind.as_str().to_string(), form_box, categorie.to_string()));
+        }
+    }
+    out
+}
+
+#[test]
+fn g28_l_extracteur_des_regles_et_des_listes() {
+    // Témoin vert : une entrée par ligne, chiffre ou `null`.
+    let ok = "export const VAT_CODE_RULES: readonly R[] = [\n\t{ kind: 'sale', formBox: null, category: 'required' },\n\t{ kind: 'sale', formBox: 200, category: 'forbidden' },\n];\n";
+    assert_eq!(
+        regles_de_l_ecran(ok),
+        Ok(vec![
+            ("sale".to_string(), None, "required".to_string()),
+            ("sale".to_string(), Some(200), "forbidden".to_string()),
+        ])
+    );
+    // Témoins rouges : bloc absent, non fermé, vide, commentaire dans le bloc, entrée sur
+    // deux lignes, catégorie inconnue.
+    assert!(regles_de_l_ecran("const AUTRE = [];").is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale', formBox: null, category: 'required' },"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran("export const VAT_CODE_RULES = [\n];").is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t// note\n\t{ kind: 'sale', formBox: null, category: 'required' },\n];"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale',\n\t formBox: null, category: 'required' },\n];"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale', formBox: null, category: 'maybe' },\n];"
+    )
+    .is_err());
+    // Une mention en commentaire avant la déclaration n'est pas la table.
+    let mention = "/** `export const VAT_CODE_RULES = [` */\nexport const VAT_CODE_RULES: R = [\n\t{ kind: 'outside', formBox: 900, category: 'forbidden' },\n];\n";
+    assert_eq!(regles_de_l_ecran(mention).map(|r| r.len()), Ok(1));
+
+    // La liste sur une ligne.
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_NON_PROPOSES: readonly number[] = [200];\n",
+            OUVERTURE_NON_PROPOSES
+        ),
+        Ok(vec!["200".to_string()])
+    );
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE: readonly K[] = ['purchase', 'acquisition'];",
+            OUVERTURE_PART_DEDUCTIBLE
+        ),
+        Ok(vec!["purchase".to_string(), "acquisition".to_string()])
+    );
+    // Témoins rouges : absente, sur plusieurs lignes, vide, élément d'une autre forme.
+    assert!(liste_sur_une_ligne("const X = [1];", OUVERTURE_NON_PROPOSES).is_err());
+    assert!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_NON_PROPOSES = [\n\t200,\n];",
+            OUVERTURE_NON_PROPOSES
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_NON_PROPOSES = [];",
+            OUVERTURE_NON_PROPOSES
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_NON_PROPOSES = [2 + 0];",
+            OUVERTURE_NON_PROPOSES
+        )
+        .is_err()
+    );
+}
+
+/// **G28** (Story tva1-1b, #394, AC-1, C-1b-3, C-1b-5) — la table des règles de l'écran
+/// (`VAT_CODE_RULES`) est le **miroir exact** de celles du serveur, dans les deux sens, le
+/// couple « vente, aucun chiffre » et 200 compris : déduites de `valider_code` (chiffres de
+/// 0 à 999) et égales aux couples de `VatCodeKind::form_boxes()`. `CHIFFRES_NON_PROPOSES` est
+/// incluse dans `form_boxes()`, et `GENRES_A_PART_DEDUCTIBLE` égale les genres pour lesquels
+/// `valider_code` admet une part déductible de 50 (champs par ailleurs valides).
+#[test]
+fn g28_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLES_CODES);
+    let lues = regles_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G28 — {TABLE_DES_REGLES_CODES} : {e}"));
+    let ecran: BTreeSet<RegleCode> = lues.iter().cloned().collect();
+    assert_eq!(ecran.len(), lues.len(), "G28 — règle en double : {lues:?}");
+    let serveur = regles_du_serveur();
+    let manquantes: Vec<_> = serveur.difference(&ecran).collect();
+    let en_trop: Vec<_> = ecran.difference(&serveur).collect();
+    assert!(
+        manquantes.is_empty() && en_trop.is_empty(),
+        "G28 — règles du serveur absentes de l'écran : {manquantes:?} ; règles de l'écran inconnues du serveur : {en_trop:?}"
+    );
+
+    // Les couples admis égalent `form_boxes()`, plus « vente, aucun chiffre ».
+    let couples: BTreeSet<(String, Option<u16>)> =
+        serveur.iter().map(|(k, b, _)| (k.clone(), *b)).collect();
+    let mut attendus: BTreeSet<(String, Option<u16>)> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| {
+            k.form_boxes()
+                .iter()
+                .map(move |b| (k.as_str().to_string(), Some(*b)))
+        })
+        .collect();
+    attendus.insert((VatCodeKind::Sale.as_str().to_string(), None));
+    assert_eq!(
+        couples, attendus,
+        "G28 — valider_code et form_boxes() divergent"
+    );
+
+    // Les chiffres non proposés sont des chiffres admis.
+    let tous: BTreeSet<u16> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| k.form_boxes().iter().copied())
+        .collect();
+    let non_proposes = liste_sur_une_ligne(&source, OUVERTURE_NON_PROPOSES)
+        .unwrap_or_else(|e| panic!("G28 — {TABLE_DES_REGLES_CODES} : {e}"));
+    for c in &non_proposes {
+        let n: u16 = c
+            .parse()
+            .unwrap_or_else(|e| panic!("G28 — chiffre {c} : {e}"));
+        assert!(
+            tous.contains(&n),
+            "G28 — chiffre non proposé {n} inconnu du serveur"
+        );
+    }
+
+    // Les genres à part déductible.
+    let ecran_part: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_PART_DEDUCTIBLE)
+        .unwrap_or_else(|e| panic!("G28 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .collect();
+    let serveur_part: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            let (_, form_box, cat) = serveur
+                .iter()
+                .find(|(g, _, _)| g == k.as_str())
+                .expect("au moins une règle par genre");
+            valider_code(&VatCodeRules {
+                kind: **k,
+                form_box: *form_box,
+                rate_category: (cat == "required").then_some("normal"),
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(50, 0),
+            })
+            .is_ok()
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    assert_eq!(
+        ecran_part, serveur_part,
+        "G28 — genres à part déductible de l'écran ≠ ceux de valider_code"
+    );
+}
+
+/// **Fonction pure de G29** — les entrées `clé: ['suffixe', 'repli'],` d'une table de
+/// libellés : `(clé, suffixe)`, lues par l'extracteur unique.
+fn libelles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)',").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|g| (g[0].clone(), g[1].clone()))
+        .collect())
+}
+
+#[test]
+fn g29_l_extracteur_des_tables_de_libelles() {
+    let ok = "export const VAT_CODE_METHOD_LABELS: R = {\n\teffective: ['effective', 'A'],\n\tnet_tax_rate: ['net-tax-rate', 'B'],\n};\nexport const VAT_CODE_FORM_BOX_LABELS: R = {\n\t200: ['200', 'C'],\n};\n";
+    assert_eq!(
+        libelles_d_une_table(ok, "export const VAT_CODE_METHOD_LABELS"),
+        Ok(vec![
+            ("effective".to_string(), "effective".to_string()),
+            ("net_tax_rate".to_string(), "net-tax-rate".to_string()),
+        ])
+    );
+    assert_eq!(
+        cles_d_une_table(ok, "export const VAT_CODE_FORM_BOX_LABELS"),
+        Ok(vec!["200".to_string()])
+    );
+    // Témoins rouges : table absente, suffixe d'une autre forme, commentaire dans le bloc.
+    assert!(libelles_d_une_table(ok, "export const VAT_CODE_KIND_LABELS").is_err());
+    assert!(
+        libelles_d_une_table(
+            "export const T = {\n\tsale: [SUFFIXE, 'A'],\n};",
+            "export const T"
+        )
+        .is_err()
+    );
+    assert!(
+        libelles_d_une_table(
+            "export const T = {\n\t// x\n\tsale: ['sale', 'A'],\n};",
+            "export const T"
+        )
+        .is_err()
+    );
+}
+
+/// **G29** (Story tva1-1b, #394, AC-2) — les trois tables de libellés de l'écran des codes
+/// TVA (`vat-codes-labels.ts`) ont exactement les valeurs des ensembles fermés du serveur,
+/// dans les deux sens : `VatCodeKind::ALL`, `VatMethod::ALL`, les chiffres de `form_boxes()`
+/// (200 compris, qu'un code posé par l'API peut porter) ; le suffixe de clé est la valeur à
+/// tirets (`net_tax_rate` → `net-tax-rate`), et chaque clé existe dans les quatre catalogues.
+#[test]
+fn g29_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
+    use kesh_core::accounting::vat_codes::{VatCodeKind, VatMethod};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_LIBELLES_CODES);
+    let chiffres: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| k.form_boxes().iter().map(|b| b.to_string()))
+        .collect();
+    let tables: [(&str, BTreeSet<String>, &str); 3] = [
+        (
+            "export const VAT_CODE_KIND_LABELS",
+            VatCodeKind::ALL
+                .iter()
+                .map(|k| k.as_str().to_string())
+                .collect(),
+            "vat-codes-kind-",
+        ),
+        (
+            "export const VAT_CODE_METHOD_LABELS",
+            VatMethod::ALL
+                .iter()
+                .map(|m| m.as_str().to_string())
+                .collect(),
+            "vat-codes-method-",
+        ),
+        (
+            "export const VAT_CODE_FORM_BOX_LABELS",
+            chiffres,
+            "vat-codes-box-",
+        ),
+    ];
+    let catalogues: Vec<(&str, HashMap<String, String>)> = ["fr-CH", "de-CH", "it-CH", "en-CH"]
+        .into_iter()
+        .map(|l| (l, catalogue(l)))
+        .collect();
+    let mut ecarts = Vec::new();
+    for (ouverture, serveur, famille) in tables {
+        let lues = libelles_d_une_table(&source, ouverture)
+            .unwrap_or_else(|e| panic!("G29 — {TABLE_DES_LIBELLES_CODES} : {e}"));
+        let table: BTreeSet<String> = lues.iter().map(|(k, _)| k.clone()).collect();
+        assert_eq!(table.len(), lues.len(), "G29 — clé en double : {lues:?}");
+        for v in serveur.difference(&table) {
+            ecarts.push(format!("{famille} : valeur du serveur sans libellé {v}"));
+        }
+        for v in table.difference(&serveur) {
+            ecarts.push(format!("{famille} : libellé sans valeur du serveur {v}"));
+        }
+        for (cle, suffixe) in &lues {
+            if *suffixe != cle.replace('_', "-") {
+                ecarts.push(format!("{famille} : suffixe « {suffixe} » pour {cle}"));
+            }
+            let cle_i18n = format!("{famille}{suffixe}");
+            for (locale, cat) in &catalogues {
+                if !cat.contains_key(&cle_i18n) {
+                    ecarts.push(format!("{locale} : clé {cle_i18n} absente"));
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G29 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
     );
 }
