@@ -166,7 +166,7 @@ de code (`vat-codes`, quatrième ensemble ouvert : colonne libre). La catégorie
 (déjà inventorié, `MOTIFS_DYNAMIQUES` et `CARDINALITES` inchangés) par **un assistant partagé** placé dans
 `frontend/src/lib/shared/utils/` (hors de `lib/features/`, AC-1 : garde d'appartenance), qu'emploient cet écran et
 `settings/vat-rates/+page.svelte` (`categoryLabel`, `:57-59`, retiré de la page) : l'entrée de cette page à
-`SITES_GABARIT_ATTENDUS` (`i18n-keys.test.ts:1600`) est remplacée par celle de l'assistant, `sitesGabarit` relevé (DRY). **Le repli Svelte du nombre de tables de
+`SITES_GABARIT_ATTENDUS` (`i18n-keys.test.ts:1600`) est remplacée par celle de l'assistant (remplacement : **net zéro** pour `sitesGabarit`, qui ne monte que des familles neuves ci-dessus, relevé par la garde) (DRY). **Le repli Svelte du nombre de tables de
 l'export est déjà fait par tva1-1a** (`export/+page.svelte:76`, « 33 tables », C-1a-dev-1, que `vocabulaire-analytique.test.ts`
 impose avec le catalogue) : cette story n'y touche pas. `npm run lint-i18n-ownership` vert. *(Volet « messages » de
 l'AC-17 de la mère.)*
@@ -178,7 +178,7 @@ l'AC-17 de la mère.)*
   régimes à 0 % et leur code — exonéré, 220 ; exclu, 230 ; hors champ, 900 et 910 —, le jeu suisse et son installation,
   la règle des codes employés), et la mention des taux 2018-2023 installés avec le jeu ; renvoi depuis la ligne
   `\textbf{Taux TVA}` (`:1704`), qui garde ses quatre taux en vigueur sur la même ligne (G1 les y cherche) ; la section
-  neuve **n'écrit pas** le repère `\textbf{Taux TVA}` (G1 prend la **première** ligne qui le porte, `vat_rates.rs:392-395`).
+  neuve **n'écrit pas** le repère `\textbf{Taux TVA}` (G1 prend la **première** ligne qui le porte, `vat_rates.rs:392-395`), ni le second repère de G1, `\textbf{TVA due} : la TVA facturée` (`user-manual.tex:5071`, même règle, ses quatre taux en vigueur).
   Les trois régimes y sont présentés comme ceux que la seule catégorie à 0 % confondait (#394), non comme les seuls
   chiffres sans impôt : 221, 225 et 280 le sont aussi, et le manuel les nomme parmi les réglages de départ ci-dessous. **Le manuel ne dit comme règle de droit que ce que le jeu et la conception établissent** :
   les méthodes de validité des codes du jeu (Q-1-2) et le contenu des codes 205, 221, 225, 280 (C-1-27) y sont donnés
@@ -213,7 +213,7 @@ l'AC-17 de la mère.)*
   admet ces taux sur les seules lignes du passage qui les présente comme taux 2018-2023. **Le passage est un bloc
   marqué**, au patron de `bloc_marque` de G23 (`textes_coherents.rs:2430`) : deux lignes de commentaire TeX
   `% taux-2018-2023:debut` et `% taux-2018-2023:fin` dans `user-manual.tex`, le texte courant — retours à la ligne
-  compris, un taux peut s'écrire sur une autre ligne que le repère — entre elles ; G1 (qui ne peut importer une fonction
+  compris, un taux peut s'écrire sur une autre ligne que le repère — entre elles ; G1 ne lit ce bloc que dans `user-manual.tex` : les autres `.tex` de `docs/manual/fr` se jugent sans retrait, sans marqueur exigé, et refusent donc tout taux 2018-2023 ; G1 (qui ne peut importer une fonction
   de `kesh-api`) en retire ce bloc avant d'appliquer `perimes`, **échoue** si un marqueur manque, s'il n'est pas fermé ou
   si le bloc est vide, et exige que ce bloc cite les trois taux non nuls de
   `kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023` (AC-7 de tva1-1a ; `kesh-db` dépend de `kesh-core`) **sous la
@@ -228,8 +228,8 @@ l'AC-17 de la mère.)*
 ### Recette
 
 **AC-4 — Tests et recette visuelle.** *(AC-20 de la mère.)*
-- E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` (`describe` en mode série, `seedTestState('with-company')`
-  en `beforeAll`, patron `vat-rates.spec.ts`) : la société du préréglage `with-company` **ne porte pas** le jeu
+- E2E Playwright neuve `frontend/tests/e2e/vat-codes.spec.ts` (`describe` en mode série — `test.describe.configure({ mode: 'serial' })`, patron `backup-schedule.spec.ts:44` : les étapes se suivent sur un même état, ce que `vat-rates.spec.ts` ne fait pas —, `seedTestState('with-company')`
+  en `beforeAll`, patron `vat-rates.spec.ts:21-23`) : la société du préréglage `with-company` **ne porte pas** le jeu
   (`seed_accounting_company`, C-1-18 de tva1-1a) et ses quatre taux sont ceux de 2024 ; la spec l'installe d'abord par le
   bouton *Installer le jeu suisse* (compte rendu : **vingt et un codes installés, aucun ignoré, quatre taux installés**),
   puis l'écran liste les vingt et un codes ; créer un code, le modifier, le désactiver, le supprimer ; un refus (code en
@@ -444,3 +444,17 @@ dérogation à la borne de six stories, huit depuis le découpage de tva1-2 — 
   tva1-3, dette tracée (C-1b-11). Propagation : valeurs `:424\``, `backup.rs:299`, `sept taux`, `Fichiers communs`,
   `les trois taux non nuls`, `validée avec ses clés` grepées dans la fiche et le registre ; plus de copie hors des
   entrées passées. Une passe suivante (modèle différent) est due (un MEDIUM rendu).
+- 2026-12-04 — **Validation P5** (passe P5 (modèle B), contexte frais ; code de la branche lu au `grep -nF`, lignes
+  citées ; relecture d'abord des remédiations de la P4 : fichiers communs avec tva1-2a, tva1-2b et tva1-3 (fiches
+  lues), extracteur de G24 `textes_coherents.rs:2618`, absence de G28 et G29 ailleurs, bloc de G1 face à la phrase de
+  tva1-2b, inventaire des manuels `:230`, `:256`, `:425`, `:1704`, `:5582`, `:5594`, `admin-manual.tex:1730`, `:1780`,
+  `:3667`, `i18n-keys.test.ts:1391`, `:1474`, `:1582`, `:1600`, `:1804` — toutes confirmées). Décompte **avant
+  remédiation : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW** (rapport : `kesh-gate-logs/epic-tva/tva1/tva1-1b-validate-p5.md`).
+  Remédié, tout dans la fiche : L-1 la spec E2E à étapes successives est en mode série, patron `backup-schedule.spec.ts:44`
+  (`vat-rates.spec.ts` ne l'est pas), AC-4 ; L-2 G1 a un second repère, `\textbf{TVA due} : la TVA facturée`
+  (`user-manual.tex:5071`), que la section neuve n'écrit pas non plus, AC-3 ; L-3 G1 ne lit le bloc marqué que dans
+  `user-manual.tex`, les autres `.tex` se jugent sans retrait ni marqueur exigé, AC-3 ; L-4 remplacer l'entrée de la
+  page des taux par celle de l'assistant est net zéro pour `sitesGabarit`, AC-2. Registre : aucun choix neuf.
+  Propagation : valeurs `patron \`vat-rates.spec.ts\``, `sitesGabarit\` relevé`, `repère \`\textbf{Taux TVA}\`` grepées dans
+  la fiche ; plus de copie hors des entrées passées. Aucun MEDIUM rendu : boucle close sur cette passe si la règle de
+  clôture (aucun finding au-dessus de LOW, remédiation hors production) est tenue — les quatre LOW ne touchent que la fiche.
