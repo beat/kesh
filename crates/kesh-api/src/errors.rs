@@ -7138,6 +7138,20 @@ impl IntoResponse for AppError {
                             "settings-books-lock-motif-required".to_string(),
                             "Un motif est obligatoire pour déverrouiller.",
                         ),
+                        // Story tva8-1a — les refus de valeur du gel de compte
+                        // (`accounts::freeze`, `accounts::unfreeze`).
+                        "accountFreezeNothingToDo" => (
+                            "accounts-error-freeze-nothing-to-do".to_string(),
+                            "Aucune borne à poser ou à lever : indiquez au moins une date.",
+                        ),
+                        "accountFreezeBoundNotPast" => (
+                            "accounts-error-freeze-bound-not-past".to_string(),
+                            "La date du gel doit être antérieure à aujourd'hui : geler le jour même refuserait toute correction faite aujourd'hui.",
+                        ),
+                        "accountUnfreezeMotifRequired" => (
+                            "accounts-error-unfreeze-motif-required".to_string(),
+                            "Un motif est obligatoire pour lever un gel.",
+                        ),
                         // B13 (review pass 1 G2 B) : whitelist stricte —
                         // un code non listé ne doit PAS construire dynamiquement
                         // une clé FTL (potentielle pollution si le code provient

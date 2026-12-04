@@ -10,15 +10,17 @@
 //! comptes, Story 15-7b1) ; l'onboarding de production, appelant de la variante
 //! `_in_tx`, écrit une entrée agrégée `account.chart_loaded` (Story 15-7a2).
 
+use chrono::NaiveDate;
 use sqlx::mysql::MySqlPool;
 
 use crate::entities::Company;
 use crate::entities::account::{
-    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FxAccounts, FxAccountsOrigin,
-    GroupKind, GroupMember, GroupProposal, GroupsOutcome, MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS,
-    MirrorChange, MirrorLink, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FreezeTarget, FxAccounts,
+    FxAccountsOrigin, GroupKind, GroupMember, GroupProposal, GroupsOutcome, MAX_GROUP_MEMBERS,
+    MAX_GROUP_PROPOSALS, MirrorChange, MirrorLink, NewAccount, OwnFxAccounts, OwnFxAccountsChange,
+    ParentChange,
 };
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::errors::{
     AccountGroupReason, AccountIsMirrorReason, CurrencyUseSite, DbError, FxAccountField,
     FxAccountReason, FxDesignation, GroupStepError, MirrorReason, MirrorSourceAccount,
@@ -43,6 +45,7 @@ macro_rules! columns {
     () => {
         "id, company_id, number, name, account_type, parent_id, active, role, postable, \
          currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id, \
+         frozen_full_through, frozen_amounts_through, \
          version, created_at, updated_at"
     };
 }
@@ -4135,6 +4138,264 @@ where
         )
         .collect();
     Ok(retain_valid_links(rows))
+}
+
+// ---------------------------------------------------------------------------
+// Story tva8-1a — le gel de compte : deux bornes, leur pose et leur levée
+// ---------------------------------------------------------------------------
+
+/// Code de refus — ni la pose ni la levée ne visent aucune borne.
+///
+/// ⛔ **Un CODE, pas un message** (comme `companies::BOOKS_LOCK_BOUND_NOT_PAST`) :
+/// `AppError` le confronte à une liste blanche et le traduit ; un code inconnu
+/// y retomberait sur « Entrée invalide ».
+pub const ACCOUNT_FREEZE_NOTHING_TO_DO: &str = "accountFreezeNothingToDo";
+
+/// Code de refus — une borne posée ou reculée n'est pas strictement passée.
+/// Même motif que le verrou de période : une borne au jour même refuserait la
+/// contre-passation du jour, datée du jour.
+pub const ACCOUNT_FREEZE_BOUND_NOT_PAST: &str = "accountFreezeBoundNotPast";
+
+/// Code de refus — la levée d'un gel exige un motif non blanc.
+pub const ACCOUNT_UNFREEZE_MOTIF_REQUIRED: &str = "accountUnfreezeMotifRequired";
+
+/// Les deux bornes, sous la forme des `details` d'audit (`AAAA-MM-JJ` ou `null`) ;
+/// partagée par la pose et la levée d'un gel et par la restauration d'une sauvegarde
+/// (`account.freeze_restored`), pour que la forme s'écrive une seule fois.
+pub fn freeze_bounds_json(
+    full: Option<NaiveDate>,
+    amounts: Option<NaiveDate>,
+) -> serde_json::Value {
+    serde_json::json!({ "fullThrough": full, "amountsThrough": amounts })
+}
+
+/// Le compte `account_id` de la société, lu sous verrou **exclusif**
+/// (`FIND_BY_ID_FOR_UPDATE_SQL`, par identifiant seul) ; `None` s'il est absent
+/// ou appartient à une autre société — même réponse dans les deux cas, pour ne
+/// pas révéler l'existence d'un compte d'une autre société (C-1a-10).
+async fn lock_account_of_company_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<Account>, DbError> {
+    let account = sqlx::query_as::<_, Account>(FIND_BY_ID_FOR_UPDATE_SQL)
+        .bind(account_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    Ok(account.filter(|a| a.company_id == company_id))
+}
+
+/// Écrit les bornes résolues, fait avancer `version`, trace l'audit construit
+/// par `entree` depuis les `details` (`before`, `after` et, pour la levée,
+/// `motif`), valide la transaction et rend le compte relu. Partagé par
+/// [`freeze`] et [`unfreeze`] ; chacun écrit son action **en toutes lettres**
+/// dans `entree` (la garde `audit_label_registry.rs` lit les littéraux).
+async fn write_freeze_bounds(
+    mut tx: sqlx::Transaction<'_, sqlx::MySql>,
+    before: &Account,
+    full: Option<NaiveDate>,
+    amounts: Option<NaiveDate>,
+    motif: Option<&str>,
+    entree: impl FnOnce(serde_json::Value) -> NewAuditLogEntry,
+) -> Result<Account, DbError> {
+    sqlx::query(
+        "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ?, \
+         version = version + 1 WHERE id = ?",
+    )
+    .bind(full)
+    .bind(amounts)
+    .bind(before.id)
+    .execute(&mut *tx)
+    .await
+    .map_err(map_db_error)?;
+
+    let mut details = serde_json::json!({
+        "before": freeze_bounds_json(before.frozen_full_through, before.frozen_amounts_through),
+        "after": freeze_bounds_json(full, amounts),
+    });
+    if let Some(motif) = motif {
+        details["motif"] = serde_json::json!(motif);
+    }
+    audit_log::insert_in_tx(&mut tx, entree(details)).await?;
+
+    let account = sqlx::query_as::<_, Account>(FIND_BY_ID_SQL)
+        .bind(before.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(account)
+}
+
+/// Pose ou **avance** l'une des deux bornes de gel d'un compte, ou les deux
+/// (Story tva8-1a, AC-4). Une borne `None` en entrée n'est pas touchée.
+///
+/// Autorisé aux rôles Administrateur et Comptable, et aux clés `read-write` :
+/// l'audit `account.frozen` est écrit au nom de l'`acteur` (#431). Le gel se
+/// pose sur un compte archivé comme sur un actif (C-1a-1).
+///
+/// # Gardes, dans cet ordre
+///
+/// 1. aucune borne fournie → `InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO)` ;
+/// 2. une borne fournie ≥ `aujourd_hui` → `InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST)`
+///    (la contre-passation du jour doit rester possible) ;
+/// 3. compte absent ou d'une autre société → `NotFound` ;
+/// 4. une borne fournie ≤ la borne courante non nulle → `IllegalStateTransition` :
+///    avancer veut dire avancer, reculer relève de la levée ([`unfreeze`]).
+///
+/// **Verrou** : la seule ligne du compte, en exclusif ; la route est rejouée
+/// sur interblocage (C-1a-8). `version` avance d'une unité.
+pub async fn freeze(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    company_id: i64,
+    account_id: i64,
+    full_through: Option<NaiveDate>,
+    amounts_through: Option<NaiveDate>,
+    aujourd_hui: NaiveDate,
+) -> Result<Account, DbError> {
+    if full_through.is_none() && amounts_through.is_none() {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO.into()));
+    }
+    if [full_through, amounts_through]
+        .into_iter()
+        .flatten()
+        .any(|d| d >= aujourd_hui)
+    {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST.into()));
+    }
+
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let Some(before) = lock_account_of_company_in_tx(&mut tx, company_id, account_id).await? else {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::NotFound);
+    };
+
+    for (vise, courant, nom) in [
+        (full_through, before.frozen_full_through, "le gel complet"),
+        (
+            amounts_through,
+            before.frozen_amounts_through,
+            "le gel des montants",
+        ),
+    ] {
+        if let (Some(vise), Some(courant)) = (vise, courant)
+            && vise <= courant
+        {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::IllegalStateTransition(format!(
+                "{nom} du compte {} court déjà jusqu'au {courant} — avancer la borne exige \
+                 une date postérieure ; la reculer relève de la levée (Admin, motif obligatoire)",
+                before.number
+            )));
+        }
+    }
+
+    let full = full_through.or(before.frozen_full_through);
+    let amounts = amounts_through.or(before.frozen_amounts_through);
+    write_freeze_bounds(tx, &before, full, amounts, None, |details| {
+        NewAuditLogEntry::par(
+            acteur,
+            "account.frozen",
+            "account",
+            account_id,
+            Some(details),
+        )
+    })
+    .await
+}
+
+/// **Recule ou retire** l'une des deux bornes de gel d'un compte, ou les deux
+/// (Story tva8-1a, AC-5).
+///
+/// ⛔ Réservé à l'Administrateur (route d'administration, fermée aux clés), et
+/// le **motif est obligatoire** : lever un gel défait une garantie, comme le
+/// déverrouillage des livres (`companies::unlock_books`). L'action
+/// `account.unfrozen` a **un seul producteur**, cette fonction ; la restauration
+/// d'une sauvegarde qui lève un gel écrit `account.freeze_restored`.
+///
+/// # Gardes, dans cet ordre
+///
+/// 1. motif blanc → `InvalidInput(ACCOUNT_UNFREEZE_MOTIF_REQUIRED)` ;
+/// 2. les deux cibles [`FreezeTarget::Keep`] → `InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO)` ;
+/// 3. une cible `MoveBack(d)` avec `d ≥ aujourd_hui` → `InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST)` ;
+/// 4. compte absent ou d'une autre société → `NotFound` ;
+/// 5. pour chaque cible non `Keep` : borne courante nulle (rien à lever), ou
+///    `MoveBack(d)` avec `d ≥` borne courante (lever n'avance ni ne laisse égal)
+///    → `IllegalStateTransition`.
+#[allow(clippy::too_many_arguments)]
+pub async fn unfreeze(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    company_id: i64,
+    account_id: i64,
+    full_through: FreezeTarget,
+    amounts_through: FreezeTarget,
+    motif: String,
+    aujourd_hui: NaiveDate,
+) -> Result<Account, DbError> {
+    let motif = motif.trim();
+    if motif.is_empty() {
+        return Err(DbError::InvalidInput(
+            ACCOUNT_UNFREEZE_MOTIF_REQUIRED.into(),
+        ));
+    }
+    if full_through.is_keep() && amounts_through.is_keep() {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO.into()));
+    }
+    if [full_through, amounts_through]
+        .iter()
+        .any(|t| matches!(t, FreezeTarget::MoveBack(d) if *d >= aujourd_hui))
+    {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST.into()));
+    }
+
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let Some(before) = lock_account_of_company_in_tx(&mut tx, company_id, account_id).await? else {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::NotFound);
+    };
+
+    for (cible, courant, nom) in [
+        (full_through, before.frozen_full_through, "gel complet"),
+        (
+            amounts_through,
+            before.frozen_amounts_through,
+            "gel des montants",
+        ),
+    ] {
+        let refus = match (cible, courant) {
+            (FreezeTarget::Keep, _) => None,
+            (_, None) => Some(format!(
+                "le compte {} ne porte aucun {nom} : rien à lever",
+                before.number
+            )),
+            (FreezeTarget::MoveBack(d), Some(c)) if d >= c => Some(format!(
+                "le {nom} du compte {} court jusqu'au {c} — lever recule la borne, \
+                 avancer relève de la pose",
+                before.number
+            )),
+            _ => None,
+        };
+        if let Some(refus) = refus {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::IllegalStateTransition(refus));
+        }
+    }
+
+    let full = full_through.resolve(before.frozen_full_through);
+    let amounts = amounts_through.resolve(before.frozen_amounts_through);
+    write_freeze_bounds(tx, &before, full, amounts, Some(motif), |details| {
+        NewAuditLogEntry::par(
+            acteur,
+            "account.unfrozen",
+            "account",
+            account_id,
+            Some(details),
+        )
+    })
+    .await
 }
 
 /// Story 47-1 — les fonctions pures du compte miroir, sans base.
