@@ -95,7 +95,13 @@ VALIDATION_ERROR` nommant le paramètre (`date` analysé à la main, patron du `
 C'est la source unique de la proposition pour tva1-5 (C-4-13). **Le serveur ne recopie jamais d'office** le défaut sur
 une ligne reçue sans `vat` : le contrat des clients existants ne change pas (C-4-14, Q-4-4).
 
-**AC-4 — Contrôles à l'enregistrement, refus.** *(Mère : AC-11.)* Pour toute écriture dont une ligne porte `vat`, au `POST` et au `PUT`,
+**AC-4 — Contrôles à l'enregistrement, refus.** *(Mère : AC-11.)* **Lecture des codes (obligation de tva1-4a,
+C-4a-p3-1 et C-4a-p4-2)** : le code de chaque ligne se lit par `vat_codes::find_by_id_for_company_locked(…, Partage)`
+(`LOCK IN SHARE MODE`), non par `find_by_id_for_company` (non verrouillante) ; ordre des verrous `companies` → code :
+à la **création**, la transaction prend `companies` en partage (`SELECT id FROM companies WHERE id = ? LOCK IN SHARE
+MODE`, avancé : l'`INSERT` de l'en-tête le prend de toute façon) **avant** la première lecture d'un code, seulement si une
+ligne porte `vat` (sans cela, interblocage avec la sentinelle du `PUT` d'un code) ; à la **modification**, la lecture
+précède le `DELETE` des lignes (`:2224`). Pour toute écriture dont une ligne porte `vat`, au `POST` et au `PUT`,
 dans la transaction, **après** le contrôle des comptes (`validate_lines_accounts_in_tx`, `journal_entries.rs:269`,
 étendu pour lire `role`, `account_type` et `default_vat_code_id`) et le contrôle des devises (`:2166` au `PUT`, son
 pendant au `POST`), **avant** `PERIOD_LOCKED` (`:2185`) ; l'ordre se documente au doc-comment d'`update_in_tx`
@@ -186,7 +192,8 @@ Tests d'abord, constatés rouges, puis le code.
   (`:78`) — patron `VatCodeDuplicate` (`:1026`, `:4092`). Avertissements non bloquants : aucun sur les écritures ;
   précédents `provider_imports.rs:192` (`ImportWarning`), `bank_statements_manual.rs:79`.
 - **Codes** : `VatCode` (`entities/vat_code.rs:22`, `kind()`, `methods()`), `VatCodeEquivalence` (`:64`) ;
-  `vat_codes::find_by_id_for_company` (`repositories/vat_codes.rs:108`, transaction), `equivalences_of_in_tx` (`:124`).
+  `vat_codes::find_by_id_for_company` (`repositories/vat_codes.rs:108`, transaction, **non verrouillante** : la lecture du
+  code d'une ligne passe par `find_by_id_for_company_locked(…, Partage)`, que tva1-4a crée, AC-4), `equivalences_of_in_tx` (`:124`).
 - **Taux** : `vat_rates::find_for_category_at_date(pool, company_id, category, date)` (`repositories/vat_rates.rs:89`,
   pool seulement à la fiche ; tva1-2a en fait l'accès daté unique) ; `line_vat_amount` (`kesh-core/src/accounting/vat.rs:40`).
 - **Réglages** : `vat_settings::status_at` de tva1-3 (fiche `tva1-3-reglages-tva-par-annee.md`, AC-9), générique en
@@ -264,3 +271,7 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
 - 2026-12-04 — **Correction (validation P2 de tva1-4a)** : `vat_lines.rs` n'est plus un fichier neuf de cette story —
   tva1-4a le crée (`VatLineRole`, `LineVat`) ; l'AC-2 et les *Project Structure Notes* disent désormais que tva1-4b le
   complète. Aucun autre changement.
+- 2026-12-04 — **Correction (validation P4 de tva1-4a)** : l'AC-4 et les Dev Notes lisent le code de chaque ligne par
+  `find_by_id_for_company_locked(…, Partage)` (créée par tva1-4a, C-4a-p3-1) et non par `find_by_id_for_company`, avec
+  l'ordre `companies` → code : à la création, `companies` en partage avant la première lecture d'un code (seulement si
+  une ligne porte `vat`), à la modification, lecture avant le `DELETE` des lignes (C-4a-p4-2). Aucun autre changement.

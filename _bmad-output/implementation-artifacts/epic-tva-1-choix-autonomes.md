@@ -308,6 +308,20 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (patron `ForeignLineRequest`) : un `codeId`, un `role` ou un `group` absent rend le `400` de forme nommant le champ,
   et non le `422` « missing field » d'Axum ; `vat` absent ou `null` = ligne sans TVA. Alternative : champs requis
   (`422`) ; écartée, un client recevrait deux codes pour deux défauts de même nature. Réversible avant publication.
+- **C-4a-p4-1** (validation P4 de tva1-4a) — Les routes `PUT` et `DELETE /vat-codes/{id}` rejouent leur transaction
+  entière sur interblocage (`crate::retry::retry_app_on_deadlock`) : un cycle existe avec le `PUT` d'une écriture
+  (lignes supprimées portant le code, puis réinsertion, contre le décompte verrouillant du code). Alternative : un
+  décompte sans verrou sur les lignes (rouvre la fenêtre de C-4a-v1-5) ; écartée. Le `PUT` d'écriture est déjà rejoué.
+  Réversible.
+- **C-4a-p4-2** (validation P4 de tva1-4a) — Corrige « ordre des verrous inchangé » de C-4a-p3-1, vrai pour un compte,
+  faux pour la création d'écriture : l'ordre à tenir est `companies` → code ; à la création, tva1-4b prend `companies`
+  en partage (avancé, non neuf : l'en-tête le prend) avant la première lecture d'un code, seulement si une ligne porte
+  `vat` ; à la modification, la lecture précède le `DELETE` des lignes. Alternative : lire le code après l'en-tête
+  (le refus de forme viendrait après une écriture à défaire). Réversible.
+- **C-4a-p4-3** (validation P4 de tva1-4a) — Les tests de concurrence des emplois : le détenteur du code est une
+  **modification** d'écriture (la création et le compte prennent `companies` d'abord, la sentinelle bloquerait avant le
+  verrou du code) ; le test du compte affirme l'attente sur `companies` ; mutation du `FOR UPDATE` constatée. Sans
+  alternative utile (un test qui ne peut pas rougir ne protège rien). Réversible.
 
 ## Questions produit
 
