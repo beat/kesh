@@ -349,6 +349,26 @@ produit sont écrites à part, et le développement suit la proposition de la co
   d'une autre société. *Retenu* : `vat_rates::list_all_by_company` filtré sur `active` (les tests ne sont pas dans le
   périmètre de la liste close des appelants, `crates/*/src`). *Alternatives* : la liste datée (une date arbitraire dans
   un test d'IDOR). *Réversibilité* : totale.
+- **C-2a-dev-7** — *Contexte* : Pièges, tests existants rougis par le contrôle (relevé dynamique, temps 3). *Retenu* :
+  une aide de fixture `test_fixtures::declare_custom_vat_rate` (taux `custom` dès 2018, sans fin), étendant C-2-15 aux
+  tests dont le taux n'est pas l'objet et dont la date ou les montants le sont : `pdf_avant_apres_e2e` (7,70,
+  C-2-15), `invoice_ttc_parity` (1 %, arrondi limite), `vat_report_e2e` (8 %, arrondi par ligne), `services_rollout`
+  (8,10 en 2021, dates échues et TTC ronds aux 5 centimes de l'objet). Les sociétés montées à la main
+  (`reports_e2e`, `admin_full_import_e2e`) reçoivent les quatre taux 2024 (`seed_default_swiss_rates`) ; les
+  sites à 7,70 en 2026 sans référence (`company_address_e2e`, `invoice_pdf_e2e`) passent à 8,10 ; le montage de
+  `lettering_documents_backfill` (factures de 2019 et 2022, schéma antérieur aux codes TVA) reçoit en SQL le
+  `exempt` 0.00 de 2018-2023 que pose le jeu suisse ; `invoices_validate_vat` (photographie du taux) change le taux
+  normal par un taux daté (fin du 8,10 au 2026-07-01, 9,00 ensuite) au lieu de le réécrire en place.
+  *Alternatives* : installer le jeu suisse (codes compris) dans chaque test daté de 2018-2023 (impossible au montage
+  du lettrage, dont le schéma précède les codes ; et rien de plus pour les autres) ; reprendre dates ou montants
+  (changerait l'objet des tests). Jamais un affaiblissement du contrôle. *Réversibilité* : totale (tests).
+- **C-2a-dev-8** — *Contexte* : garde G3-bis (`kesh-i18n/src/loader.rs`, `les_chemins_cites_aux_catalogues_existent`) :
+  un chemin « Paramètres → X » d'un catalogue doit désigner une section réelle ; « Codes TVA » n'en est pas une
+  avant tva1-1b. *Retenu* : les messages de l'AC-2 disent « l’administrateur installe le jeu suisse de codes TVA, qui
+  en pose les taux » (quatre locales), sans chemin d'écran ; le jeu s'installe aujourd'hui par
+  `POST /vat-codes/swiss-set`. *Alternatives* : inscrire une section « Codes TVA » à la garde et une clé de titre
+  avant l'écran (fausse jusqu'à tva1-1b, et clé que 1b nommerait peut-être autrement) ; laisser la garde rouge.
+  *Réversibilité* : totale — tva1-1b peut rétablir le chemin quand l'écran existe (proposé au rapport).
 
 ## Questions produit
 

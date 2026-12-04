@@ -1,6 +1,6 @@
 # Story tva1-2a : Taux contrôlé à la date, côté serveur
 
-Status: drafted
+Status: review
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
      `tva1-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
@@ -365,30 +365,30 @@ datées (tva1-2b).
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : partir de `epic/tva-1-codes` après la fusion de tva1-1a ; relire au code chaque ligne citée
+- [x] **T0 — Étape 0** : partir de `epic/tva-1-codes` après la fusion de tva1-1a ; relire au code chaque ligne citée
   (elles valent à `fb291efc2`, sans tva1-1a) et la forme du filtre de `?date=` de tva1-1a (filtre Rust dans la route sur sa branche, AC-1) ; écart déclaré au Change Log, ligne
   lue citée. Recensement des tests Rust qui rougiront, temps 1 et 2 (Pièges, *Recensement exécutable*) ; le temps 3 se
   joue à la fin de T4.
-- [ ] **T1 — Dépôt** (AC-1, AC-12) : tests de la fonction de contrôle et réécriture de
+- [x] **T1 — Dépôt** (AC-1, AC-12) : tests de la fonction de contrôle et réécriture de
   `vat_rates_repository.rs:102-165` (rouges), tests de la fonction de liste datée (deux portées) et reprise des tests de
   `list_active_for_company` (AC-3), puis prédicat unique, fonction de contrôle, fonction de liste datée, `list_vat_rates`
   passée à celle-ci sans ses deux filtres Rust, retrait de `find_active_by_rate` et de `list_active_for_company`, garde
   d'inventaire (validation P8, L-1 : la liste datée, ajoutée à l'AC-1 en P6, n'avait pas de tâche).
-- [ ] **T2 — Erreur** (AC-2, AC-9) : test de la réponse (code, `details`, message en fr-CH et repli) d'abord,
+- [x] **T2 — Erreur** (AC-2, AC-9) : test de la réponse (code, `details`, message en fr-CH et repli) d'abord,
   puis variante `DbError`, rendu dans `errors.rs`, clés serveur ×4, trois entrées à la table de G9 (AC-9) ; `cargo
   nextest run -E 'binary(textes_coherents)'`.
-- [ ] **T3 — Factures** (AC-4, AC-5) : tests d'intégration (rouges), puis routes et contrôle dans
+- [x] **T3 — Factures** (AC-4, AC-5) : tests d'intégration (rouges), puis routes et contrôle dans
   `validate_invoice`.
-- [ ] **T4 — Articles et avoirs** (AC-6, AC-7, AC-8) : tests (rouges), puis routes et contrôle dans
+- [x] **T4 — Articles et avoirs** (AC-6, AC-7, AC-8) : tests (rouges), puis routes et contrôle dans
   `create_credit_note` ; non-régression fournisseur. Relevé dynamique des tests Rust rouges (temps 3).
-- [ ] **T5 — Retrait de `kesh-api`** (AC-3) : `vat.rs` nettoyé, tests directs et commentaires suivis ; `grep -rnw
+- [x] **T5 — Retrait de `kesh-api`** (AC-3) : `vat.rs` nettoyé, tests directs et commentaires suivis ; `grep -rnw
   (mots entiers, validation P8, L-4) "find_active_by_rate\|verify_vat_rates_against_db\|validate_vat_rate\|VAT_REJECTED_MSG\|list_active_for_company" crates/ frontend/ docs/` vide
   **hors `crates/kesh-db/migrations/`** (`--exclude-dir=migrations` : le commentaire de
   `20260613000001_vat_rates_crud.sql:23` reste, migration appliquée, P8 — validation P7, M-1 ; la modifier ferait
   refuser le démarrage de toute base existante) et (hors historique daté des fiches, hors `docs/known-failures.md` et `docs/change_request.md`, archivés et jamais mis à jour — le premier porte `validate_vat_rate` à la ligne 62, validation P3, M-3 — et hors le fichier de la garde de l'AC-12).
-- [ ] **T6 — Documentation** (AC-10, AC-13) : `docs/api-external.md` ; `cargo nextest run -E
+- [x] **T6 — Documentation** (AC-10, AC-13) : `docs/api-external.md` ; `cargo nextest run -E
   'binary(textes_coherents)'`.
-- [ ] **T7 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), `cargo fmt` et clippy ;
+- [x] **T7 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-db`), `cargo fmt` et clippy ;
   ne déclarer que ce qui a tourné, avec ses chiffres. Le gate frontend et l'E2E sont ceux de tva1-2b (la story ne touche
   pas le frontend ; une régression d'E2E causée par le serveur — par exemple `fiscal-years.spec.ts:289` — se voit à
   2b, avec laquelle 2a est publiée).
@@ -615,11 +615,103 @@ Reportées au registre ; le développement suit la proposition en attendant.
 
 ### Agent Model Used
 
+L'agent de développement (passe de développement, modèle A), skill `bmad-dev-story`, mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva12/` : `baseline.log` (ligne de base, T0), `rouge.log`
+(tests neufs avant les contrôles de la validation et de l'avoir), `temps3.log` et `temps3-inventaire.txt`
+(relevé dynamique, temps 3), `temps1-statique.txt`, `temps1-taux.txt` (relevé statique, temps 1), `cible1.log`
+(gate ciblé après reprise), `final.log` (nextest complète au dernier commit de code), `final-front/`, `e2e-final/`,
+`clippy*.log`.
 
 ### Completion Notes List
 
+- **Accès daté unique (AC-1)** : `repositories/vat_rates.rs` porte `PorteeTaux` (`ALaDate`, `NonEchuAu`), les deux
+  formes du prédicat écrites une fois (`PREDICAT_A_LA_DATE`, `PREDICAT_NON_ECHU_AU`), la liste datée
+  `list_valid_for_company`, le contrôle `rates_not_valid` (dédupliqué par `BTreeSet<Decimal>`, une requête
+  `SELECT DISTINCT rate … rate IN (…)`, liste vide sans requête, refusés croissants), `ensure_rates_valid` (le refus) et
+  `rates_of_priced_lines` (collecte des lignes chiffrées côté dépôt). `find_for_category_at_date` emploie le même
+  prédicat. `find_active_by_rate` et `list_active_for_company` sont retirées ; `list_vat_rates` appelle la liste
+  datée et perd ses deux filtres Rust (tests de `?date=` et du filtre par défaut de tva1-1a verts sans modification).
+  Les deux SQL de tva1-1a hors du dépôt sont déplacés dans `vat_rates.rs` (`key_exists_in_tx`,
+  `canonical_category_in_tx`), listés au doc-comment du module avec les autres lectures non datées.
+- **Refus (AC-2, AC-9)** : `DbError::VatRatesNotValidAtDate { date, rates, basis }` (`VatRateBasis`), code
+  `VAT_RATE_NOT_VALID_AT_DATE` (`error_code()`), rendu `400` par `vat_rate_not_valid_at_date_response`
+  (`details { date, rates, basis }`, taux normalisés par `kesh_db::errors::taux_affiche` : au moins deux décimales,
+  sans arrondi), trois messages dans les quatre catalogues, trois entrées à la table G9.
+- **Contrôles (AC-4 à AC-7)** : création et modification de facture (`controler_les_taux`, date reçue, avant le
+  statut), validation (étape « (2 taux) » dans la transaction, avant « (2 ter) »), avoir (étape « (2 bis) », date de
+  la facture créditée, avant les réglages), articles (`controler_le_taux`, `NonEchuAu(jour de Zurich)`, à chaque
+  enregistrement). Doc-comments *Ordre des locks* de la validation et de l'avoir complétés. Factures fournisseur
+  inchangées (AC-8, test de non-régression).
+- **Retrait (AC-3, T5)** : `validate_vat_rate`, `verify_vat_rates_against_db`, `VAT_REJECTED_MSG` retirés ;
+  doc-comment de tête de `routes/vat.rs` réécrit ; commentaires et tests directs suivis. Grep de T5 (mots entiers,
+  `crates/ frontend/src frontend/tests docs/`, hors migrations, fichiers archivés et garde) : vide.
+- **Garde d'inventaire (AC-12)** : `crates/kesh-api/tests/vat_rates_acces_garde.rs`, trois assertions (SQL sur
+  `vat_rates` hors du dépôt, liste close vide ; noms retirés en mots entiers dans `src` et `tests` ; appelants de
+  `vat_rates::list_all_by_company`, liste close de deux), huit fonctions de sondes, angle mort écrit en tête.
+- **Contrat (AC-10)** : `docs/api-external.md`, section « Le taux de TVA à la date du document », ligne au § 10,
+  note ¹ᵇ, phrase du § *Lignes*. Notes de version : celles de la fiche, inchangées sauf l'écart E-1 ci-dessous.
+- **Tests** (attributs `#[test]` / `#[sqlx::test]` comptés dans les fichiers, de `0beb5ca3f` au dernier commit) :
+  `crates/kesh-db/tests/vat_rates_at_date.rs` 11, `crates/kesh-api/tests/vat_rate_at_date_e2e.rs` 11, garde 11
+  (3 assertions, 8 sondes) ; reprises : `vat_rates_repository.rs` (5 tests du contrôle au lieu des 4 de l'accès
+  retiré, 2 renommés) et `vat_rates_e2e.rs` (7 tests directs sur le contrôle).
+- **Écarts à la fiche** :
+  - **E-1** (C-2a-dev-8) — les messages ne citent pas « Paramètres → Codes TVA » : la garde G3-bis
+    (`kesh-i18n/src/loader.rs`, `les_chemins_cites_aux_catalogues_existent`) refuse un chemin d'écran qui n'existe
+    pas, et l'écran est à tva1-1b ; ils disent « l’administrateur installe le jeu suisse de codes TVA, qui en pose les
+    taux ». À rétablir par tva1-1b si l'écran le justifie.
+  - **E-2** — la méthode de la portée s'appelle `jour()`, non `date()` : la garde `date_du_jour_garde.rs` relève
+    toute méthode `date` sans argument.
+  - **E-3** — `services_motif.rs` (AC12 (iii)) : l'inventaire de `routes/invoices.rs` passe à 17 `async fn`, l'aide
+    `controler_les_taux` y entre (elle remplace l'appel au module `vat`).
+  - **E-4** (C-2a-dev-7) — reprise des tests rougis : au-delà de `pdf_avant_apres_e2e` (C-2-15), quatre fichiers
+    déclarent un taux `custom` au lieu de changer leurs dates ou leurs montants ; `invoices_validate_vat` change le
+    taux normal par un taux daté.
+  - **E-5** — aucun manuel ni capture : la fiche n'en prescrit pas (manuel à tva1-2b, AC-6 ; aucun contrôle visible).
+- **Ordre des refus de la validation** constaté par test (AC-11 (iii)) : capacité du PDF d'abord, puis taux.
+- **Dette acceptée** (AC-5) : la lecture des taux est sans verrou ; une désactivation commitée entre la lecture et
+  le commit de la validation peut passer (fenêtre de la milliseconde, même dette que le projet archivé, 19-4). Pas
+  d'issue tant que rien ne la rend observable.
+
 ### File List
+
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/vat_rates.rs`
+- `crates/kesh-db/src/repositories/vat_codes.rs`
+- `crates/kesh-db/src/repositories/invoices.rs`
+- `crates/kesh-db/src/repositories/credit_notes.rs`
+- `crates/kesh-db/src/test_fixtures.rs`
+- `crates/kesh-db/tests/vat_rates_at_date.rs` (neuf)
+- `crates/kesh-db/tests/vat_rates_repository.rs`
+- `crates/kesh-db/tests/invoice_ttc_parity.rs`
+- `crates/kesh-db/tests/invoices_validate_vat.rs`
+- `crates/kesh-db/tests/lettering_documents_backfill.rs`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/routes/vat.rs`
+- `crates/kesh-api/src/routes/vat_codes.rs`
+- `crates/kesh-api/src/routes/invoices.rs`
+- `crates/kesh-api/src/routes/products.rs`
+- `crates/kesh-api/tests/vat_rate_at_date_e2e.rs` (neuf)
+- `crates/kesh-api/tests/vat_rates_acces_garde.rs` (neuf)
+- `crates/kesh-api/tests/vat_rates_e2e.rs`
+- `crates/kesh-api/tests/idor_multi_tenant_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-api/tests/services_motif.rs`
+- `crates/kesh-api/tests/services_rollout.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/company_address_e2e.rs`
+- `crates/kesh-api/tests/invoice_line_types_e2e.rs`
+- `crates/kesh-api/tests/invoice_pdf_e2e.rs`
+- `crates/kesh-api/tests/pdf_avant_apres_e2e.rs`
+- `crates/kesh-api/tests/reports_e2e.rs`
+- `crates/kesh-api/tests/vat_report_e2e.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`
+- `_bmad-output/implementation-artifacts/tva1-2a-taux-a-la-date-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
 
 ## Change Log
 
@@ -711,3 +803,56 @@ Reportées au registre ; le développement suit la proposition en attendant.
   tout le taux (`UpdateVatRateBody`, `:225-232`) ; (4) `routes/invoices.rs:894` — le contrôle des taux précède le
   statut (ordre `400` avant `409`) ; (5) aucun identifiant neuf contenant `validate_vat_rate`, `find_active_by_rate`
   ou `list_active_for_company` comme préfixe ne doit être confondu par la garde (mots entiers).
+- 2026-12-04 — **Développement** (commits `f60c22ec5` code et tests, `147b436e9` documentation et registre,
+  `deb779b1f` retrait d'une aide de test inutilisée — dernier commit de code ; branche partie de `0beb5ca3f`, qui
+  porte tva1-1a fusionnée).
+  **Étape 0 — recontrôle des cinq points de la P8, lignes lues à `0beb5ca3f`** :
+  (1) `routes/vat_codes.rs:347` lit `SELECT category FROM vat_rates WHERE company_id = ? AND category = ? ORDER BY id
+  LIMIT 1` (graphie canonique de la catégorie, et non le `SELECT 1 … LIMIT 1` cité à `:319`) ;
+  `repositories/vat_codes.rs:462`, `SELECT 1 FROM vat_rates WHERE company_id = ? AND rate = ? AND valid_from = ?
+  LIMIT 1`, confirmé — les deux déplacés dans `vat_rates.rs` (C-2a-dev-5), liste close de la garde vide ;
+  (2) `routes/vat.rs` après la fusion de tva1-1a : `list_all_by_company` à `:217`, `list_active_for_company` à `:229`,
+  filtres Rust à `:233` (`r.valid_from <= date && r.valid_to.is_none_or(|to| date < to)`) et `:239`
+  (`r.valid_to.is_none_or(|to| to > aujourd_hui)`) — les numéros de la fiche (`:179`, `:191`, `:189-201`) avaient
+  bougé, la forme non ; (3) `update_vat_rate` refuse le chevauchement à `:477-489` (« Un autre taux actif de cette
+  catégorie chevauche cette période de validité. », `400 VALIDATION_ERROR`) et remplace tout le taux
+  (`UpdateVatRateBody` à `:291`, libellé vide → catégorie à `:465`, `valid_to = body.valid_to`) ; (4)
+  `routes/invoices.rs:894`, le contrôle des taux, précède `invoices::update` (`:931`), seul lecteur du statut ; (5)
+  `git grep -nE "\b(validate_vat_rate|find_active_by_rate|list_active_for_company|verify_vat_rates_against_db)\w+"`
+  à `0beb5ca3f` : seulement six noms de tests de `vat_rates_repository.rs` (`:49`, `:78`, `:102`, `:116`, `:144`,
+  `:155`), renommés ; la sonde « mot entier » de la garde le couvre.
+  **Recensement des tests rougis** : temps 1 (statique, commandes de la fiche, `temps1-statique.txt`,
+  `temps1-taux.txt`) : 27 fichiers par les dates, 9 par les taux, dont une majorité de faux positifs ; temps 2
+  (ligne de base, nextest complète au T0, place 1) : **7352 exécutés, 7351 passés, 1 échec**, 20 ignorés — l'échec,
+  `dates_bornes_e2e::q_taux_tva_date`, est hors story (le message de `requete()` de tva1-1a, revue P3, ne porte plus
+  la plage « 1000 à 9999 » que le test attend ; issue proposée au rapport) ; temps 3 (dynamique, contrôles en place,
+  aucun test existant corrigé) : **7386 exécutés, 66 échecs**, dont **57** portant `VatRatesNotValidAtDate` ou
+  `VAT_RATE_NOT_VALID_AT_DATE` (inventaire `temps3-inventaire.txt`) : `admin_full_import_e2e` 13,
+  `invoice_pdf_e2e` 26, `company_address_e2e` 5, `services_rollout` 3, `lettering_documents_backfill` 3,
+  `invoice_ttc_parity` 2, `pdf_avant_apres_e2e`, `reports_e2e`, `vat_report_e2e`, `invoice_line_types_e2e`,
+  `invoices_validate_vat` 1 chacun ; et 9 autres : la ligne de base, `date_du_jour_garde` 6 (E-2),
+  `services_motif` 1 (E-3), `kesh-i18n` `les_chemins_cites_aux_catalogues_existent` 1 (E-1). **Ce que le grep a
+  manqué** : `invoice_line_types_e2e` (refus d'un taux désactivé, code changé), `reports_e2e` et
+  `admin_full_import_e2e` (sociétés sans taux, troisième classe), `invoice_ttc_parity` (taux 1 %),
+  `vat_report_e2e` (taux 8 %), `invoices_validate_vat` (taux réécrit en place), `lettering_documents_backfill`
+  (factures de 2019 et 2022 montées par un module de support) et `services_rollout` relevé par les dates mais
+  non par le taux. Corrections : C-2a-dev-7 ; aucune n'affaiblit le contrôle.
+  **Tests d'abord** : les tests neufs ont été écrits avant le code de l'AC-1 à l'AC-7 ; ceux de l'AC-1, de l'AC-2 et
+  de l'AC-4 ont d'abord rougi par la compilation (fonctions et variante absentes) ; une passe ciblée, le code des
+  routes en place mais avant les contrôles de la validation et de l'avoir, a rendu **70 exécutés, 8 échecs** —
+  les cinq tests de validation et d'avoir de `kesh-db` et les trois de `kesh-api` (`rouge.log`), verts ensuite.
+  **Gates réellement exécutés** : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D
+  warnings` vert (sous mem-guard, env.sh 2) ; gate ciblé après les reprises (`cible1.log`, vingt binaires et
+  `kesh-i18n`) : **516 exécutés, 516 passés**, 1 ignoré ; **nextest complète au dernier commit de code**
+  (`deb779b1f`, place 1, `final.log`) : **7386 exécutés, 7385 passés, 1 échec — la ligne de base
+  `dates_bornes_e2e::q_taux_tva_date`, identique au T0**, 20 ignorés ; gate frontend (`front.sh 2 final-front`) :
+  `check` 0 erreur (30 avertissements préexistants), `lint-i18n-ownership` vert, Vitest **6570 passés (371
+  fichiers)**, `build` vert ; `cargo clippy` relancé après `deb779b1f` (`clippy3.log`) : vert.
+  **E2E partiel** (`e2e.sh 2 e2e-final 3462`, place 1, binaire de `deb779b1f`) — la story ne touche aucune spec ; les
+  neuf specs que le serveur atteint par les factures, avoirs, articles et taux : `fiscal-years`,
+  `date-filtre-frappe`, `vat-rates`, `vat-rates-form`, `invoices`, `invoice-comment-lines`,
+  `product-revenue-account`, `annulations-datees-origine`, `supplier-invoice-draft-cycle` : **63 tests, 62 passés,
+  1 échec** — `fiscal-years.spec.ts:282` (« FISCAL_YEAR_INVALID — validateInvoice avec date hors plage »), dont le
+  brouillon daté du 1900-01-01 à 8,10 est désormais refusé à la création (`create draft invoice failed: 400`),
+  régression annoncée par la fiche (T7, Pièges) et laissée à tva1-2b, publiée avec cette story.
+  Écarts à la fiche : E-1 à E-5 du Dev Agent Record. Statut `review`.
