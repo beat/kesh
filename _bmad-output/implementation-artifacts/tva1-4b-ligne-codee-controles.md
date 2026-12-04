@@ -72,7 +72,7 @@ company_id, date)` de tva1-3 (AC-9 de sa fiche), **dans la transaction** de l'é
 (`journal_entries.entry_date`, la seule date ; les lignes n'en ont pas). `StatutTva::NonAssujetti` ou
 `Assujetti { reglage.method, … }`. Rien n'est lu en base si aucune ligne de l'écriture ne porte d'attribut de TVA.
 
-**AC-2 — Fonctions pures (`kesh-core`).** *(Mère : AC-9.)* Un module `crates/kesh-core/src/accounting/vat_lines.rs` :
+**AC-2 — Fonctions pures (`kesh-core`).** *(Mère : AC-9.)* Le module `crates/kesh-core/src/accounting/vat_lines.rs`, **créé par tva1-4a** (`VatLineRole`, `LineVat`, déclaration et ré-export dans `accounting/mod.rs`) et que cette story complète :
 - `proposer_code(entree: EntreeProposition) -> Proposition` : `entree` = code saisi, code de l'article (toujours
   `None` dans cette story : **hors périmètre jusqu'à TVA-5**, le paramètre existe pour l'ordre), défaut du compte
   (`id`, `actif`, `methods`), équivalences du défaut (méthode → code, avec `actif` et `methods` du code cible), statut
@@ -213,8 +213,8 @@ assujettissement, « compte de TVA » par le rôle, scission) ; **C-4-19** (le d
 
 ### Project Structure Notes
 
-Fichiers neufs : `crates/kesh-core/src/accounting/vat_lines.rs`, `crates/kesh-api/tests/journal_entries_vat_e2e.rs` (nom
-libre). Modifiés : ceux cités aux AC. Aucune migration, aucun fichier du frontend.
+Fichier neuf : `crates/kesh-api/tests/journal_entries_vat_e2e.rs` (nom
+libre). Modifiés : ceux cités aux AC, dont `crates/kesh-core/src/accounting/vat_lines.rs` (créé par tva1-4a, complété ici de ses fonctions). Aucune migration, aucun fichier du frontend.
 
 ### References
 
@@ -261,3 +261,6 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
 - 2026-12-04 — **Découpage (2026-12-04)** : fille de tva1-4 (partie B de la fiche mère, AC-8 à AC-12 devenus AC-1 à
   AC-5, plus la part B de l'AC-13 devenue AC-6), quatre modules, sans dérogation de modules (choix C-4-19, question
   Q-4-6 pour l'epic). Reprend les choix C-4-13 à C-4-18 de la mère. Dépend de tva1-4a et de tva1-3.
+- 2026-12-04 — **Correction (validation P2 de tva1-4a)** : `vat_lines.rs` n'est plus un fichier neuf de cette story —
+  tva1-4a le crée (`VatLineRole`, `LineVat`) ; l'AC-2 et les *Project Structure Notes* disent désormais que tva1-4b le
+  complète. Aucun autre changement.

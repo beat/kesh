@@ -265,6 +265,29 @@ produit sont écrites à part, et le développement suit la proposition de la co
   ligne du code `FOR UPDATE` puis comptent les emplois en lecture verrouillante (`LOCK IN SHARE MODE`), les écritures
   et les comptes ne prenant pas le verrou sentinelle de la société. Alternative : faire prendre le verrou sentinelle à
   toute écriture codée ; écartée, elle sérialiserait toute la saisie d'une société. Réversible.
+- **C-4a-p2-1** (validation P2 de tva1-4a) — `accepts_account_type` ne change pas pour `VatPayableDeferred` et
+  `VatRecoverableDeferred` : son bras `_` accepte déjà actif et passif (décision D1 de la 14-3a). Alternative : fixer le
+  côté (passif / actif) des rôles différés ; écartée, contraire à D1 (le plan de l'utilisateur décide du côté).
+  Réversible.
+- **C-4a-p2-2** (validation P2 de tva1-4a) — `AccountUpdate` porte le défaut par un type à trois états
+  `DefaultVatCodeChange` (`Unchanged`, `Clear`, `Set`), patron `MirrorChange` ; les refus du défaut se jugent dans la
+  transaction du dépôt, sous le verrou de la ligne du compte. Alternative : `Option<i64>` et contrôles en pré-vol de la
+  route ; écartée, elle ne distingue pas « absent » de « `null` » et laisse une course avec l'archivage. Réversible.
+- **C-4a-p2-3** (validation P2 de tva1-4a) — Le refus de `vat` dans une conversion se lit sur les lignes de la requête,
+  avant `parse_entry_body` ; un `vat` de mauvais type rend le `400` de l'extracteur `ConversionBody` (et non le `422`
+  de `POST` / `PUT`), écrit à `docs/api-external.md`. Alternative : refuser après l'analyse de forme ; écartée, un `vat`
+  mal formé et un `vat` bien formé recevraient des messages différents pour la même raison. Réversible.
+- **C-4a-p2-4** (validation P2 de tva1-4a) — Les lectures verrouillantes de la concurrence des emplois sont deux
+  fonctions neuves du dépôt (`find_by_id_for_company_for_update`, `references_of_for_update_in_tx`) ; les fonctions
+  existantes restent non verrouillantes, tva1-4b lisant le code de chaque ligne à chaque écriture. Alternative : rendre
+  les fonctions existantes verrouillantes ; écartée (sérialisation de la saisie sur la ligne du code). Réversible.
+- **C-4a-p2-5** (validation P2 de tva1-4a) — `LineVat` dérive `Debug, Clone, PartialEq, Eq, Serialize, Deserialize`,
+  `VatLineRole` aussi et `Copy` : `JournalEntryLineDraft` les dérive et porte le champ. Sans alternative utile (le
+  brouillon ne compilerait pas). Réversible.
+- **C-4a-p2-6** (validation P2 de tva1-4a) — `insert_lines` nomme les quatre colonnes de TVA dans ses deux `INSERT`
+  (NULL liés pour une ligne sans `vat`), les montages de schéma antérieur recevant les colonnes neuves. Alternative :
+  ne nommer les colonnes que pour une ligne codée (quatre formes d'`INSERT`) ; écartée, la lecture exige de toute façon
+  les colonnes sur ces montages. Réversible.
 
 ## Questions produit
 
