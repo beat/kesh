@@ -99,9 +99,10 @@ test('inscription, année, changement de méthode avec motif, chevauchement, sup
 	await expect(page.getByTestId('vat-settings-flat-rate-hint')).toBeVisible();
 	await expect(periodicite.locator('option')).toHaveCount(3);
 	await periodicite.selectOption('quarterly');
+	// Année entièrement couverte, sans année précédente réglée : aucun avertissement, la
+	// simulation enchaîne directement sur l'enregistrement.
 	await page.getByTestId('vat-settings-submit').click();
-	await expect(page.getByTestId('vat-settings-warnings')).toBeVisible();
-	await page.getByTestId('vat-settings-submit').click();
+	await expect(page.getByTestId('vat-settings-dialog')).toHaveCount(0);
 	await expect(page.getByTestId('vat-settings-year-row')).toHaveCount(1);
 	await expect(page.getByTestId('vat-settings-status')).toHaveAttribute('data-subject', 'true');
 

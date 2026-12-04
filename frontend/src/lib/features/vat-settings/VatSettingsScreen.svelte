@@ -330,22 +330,22 @@
 				<table class="w-full text-sm">
 					<thead>
 						<tr class="text-muted-foreground text-left">
-							<th class="py-1">{i18nMsg('vat-settings-col-from', 'Du')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-to', 'Au')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-number', 'Numéro TVA')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-from', 'Du')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-to', 'Au')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-number', 'Numéro TVA')}</th>
 							<th class="py-1 text-right">{i18nMsg('vat-settings-col-actions', 'Actions')}</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#each data.registrations as r (r.id)}
 							<tr class="border-t" data-testid="vat-settings-registration-row">
-								<td class="py-2">{formatSwissDate(r.registeredFrom)}</td>
-								<td class="py-2">
+								<td class="py-2 pr-3">{formatSwissDate(r.registeredFrom)}</td>
+								<td class="py-2 pr-3">
 									{r.registeredTo
 										? formatSwissDate(r.registeredTo)
 										: i18nMsg('vat-settings-ongoing', 'en cours')}
 								</td>
-								<td class="py-2">{vatNumberDisplay(r.vatNumberFormatted)}</td>
+								<td class="py-2 pr-3">{vatNumberDisplay(r.vatNumberFormatted)}</td>
 								<td class="py-2 text-right">
 									<Button variant="outline" size="sm" onclick={() => openRegistration(r)} data-testid="vat-settings-registration-edit">
 										{i18nMsg('common-edit', 'Modifier')}
@@ -381,34 +381,34 @@
 				<table class="w-full text-sm">
 					<thead>
 						<tr class="text-muted-foreground text-left">
-							<th class="py-1">{i18nMsg('vat-settings-col-year', 'Année')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-method', 'Méthode')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-periodicity', 'Périodicité')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-consideration', 'Mode')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-authorization', 'Autorisation')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-prices', 'Prix TTC')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-rounding', 'Arrondi')}</th>
-							<th class="py-1">{i18nMsg('vat-settings-col-coverage', 'Couverture')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-year', 'Année')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-method', 'Méthode')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-periodicity', 'Périodicité')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-consideration', 'Mode')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-authorization', 'Autorisation')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-prices', 'Prix TTC')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-rounding', 'Arrondi')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-coverage', 'Couverture')}</th>
 							<th class="py-1 text-right">{i18nMsg('vat-settings-col-actions', 'Actions')}</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#each data.years as y (y.year)}
 							<tr class="border-t" data-testid="vat-settings-year-row" data-year={y.year}>
-								<td class="py-2 font-medium">{y.year}</td>
-								<td class="py-2" data-testid="vat-settings-year-method">{methodLabel(y.method)}</td>
-								<td class="py-2">{periodicityLabel(y.periodicity)}</td>
-								<td class="py-2">{considerationLabel(y.consideration)}</td>
-								<td class="py-2">
+								<td class="py-2 pr-3 font-medium">{y.year}</td>
+								<td class="py-2 pr-3" data-testid="vat-settings-year-method">{methodLabel(y.method)}</td>
+								<td class="py-2 pr-3">{periodicityLabel(y.periodicity)}</td>
+								<td class="py-2 pr-3">{considerationLabel(y.consideration)}</td>
+								<td class="py-2 pr-3">
 									{y.receivedAuthorizedOn ? formatSwissDate(y.receivedAuthorizedOn) : '—'}
 								</td>
-								<td class="py-2">
+								<td class="py-2 pr-3">
 									{y.pricesIncludeVat ? i18nMsg('vat-settings-yes', 'Oui') : i18nMsg('vat-settings-no', 'Non')}
 								</td>
-								<td class="py-2">
+								<td class="py-2 pr-3">
 									{y.roundPayableTo5ct ? i18nMsg('vat-settings-yes', 'Oui') : i18nMsg('vat-settings-no', 'Non')}
 								</td>
-								<td class="py-2">{coverageLabel(y.registration)}</td>
+								<td class="py-2 pr-3">{coverageLabel(y.registration)}</td>
 								<td class="py-2 text-right">
 									<Button variant="outline" size="sm" onclick={() => openYear(y)} data-testid="vat-settings-year-edit">
 										{i18nMsg('common-edit', 'Modifier')}
