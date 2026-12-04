@@ -445,3 +445,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-4b-p2-3** — `JournalEntryWithLines.vat_warnings` est `#[serde(skip)]` et la déstructuration du serveur MCP prend
   `..`. Alternative : dériver `serde` sur `AvertissementTva` et sérialiser (changerait un JSON qu'aucune route ne rend).
   Réversible.
+
+### Story tva1-4b — validation P3 (2026-12-04)
+
+- **C-4b-p3-1** — Les onze clés i18n des refus de ligne s'écrivent `error-vat-line-<code en minuscules à tirets>` (rang
+  3 : `error-vat-line-not-registered`, `error-vat-line-year-not-set`), et le message d'un refus d'une ligne passe par
+  `line_message` (`kesh-api/src/errors.rs`). Alternative : clés au soulignement du motif (`not_registered`), forme
+  que le catalogue n'emploie pas. Réversible avant publication.
+- **C-4b-p3-2** — La route de proposition lit compte, codes, équivalences et statut dans une seule transaction de
+  lecture ; `accounts::find_by_id_in_company` devient générique sur l'exécuteur. Alternative : lecture du compte sur le
+  pool, hors transaction (instantané différent des autres lectures). Réversible.

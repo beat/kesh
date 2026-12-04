@@ -72,9 +72,12 @@ leurs références dans le texte ci-dessous se lisent « AC-n de tva1-4a ».
 **AC-1 — Le réglage de la date.** *(Mère : AC-8.)* Les contrôles et la proposition lisent `vat_settings::status_at(executor,
 company_id, date)` de tva1-3 (AC-9 de sa fiche), **dans la transaction** de l'écriture, à la date de l'écriture
 (`journal_entries.entry_date`, la seule date ; les lignes n'en ont pas) — dans la transaction par
-`vat_settings::status_at_on(&mut **tx, …)` (son pendant sur connexion), à la route de proposition par `status_at`.
-`StatutTva::NonAssujetti { motif }` (`HorsInscription` ou `AnneeNonReglee`, `vat_settings.rs:425-447` de tva1-3) ou
-`Assujetti { reglage.method, … }`. Rien n'est lu en base si aucune ligne de l'écriture ne porte d'attribut de TVA.
+`vat_settings::status_at_on(&mut **tx, …)` (son pendant sur connexion), à la route de proposition par `status_at_on(&mut *tx, …)` dans sa transaction de
+lecture (AC-3).
+`StatutTva::NonAssujetti { motif }` (`HorsInscription` ou `AnneeNonReglee`, `kesh-core/src/accounting/vat_settings.rs:425-453`
+de tva1-3) ou `Assujetti { reglage.method, … }`. Au `PUT`, la date est celle de l'écriture **après** modification
+(`updated.entry_date`), comme pour les taux de l'AC-5 *(validation P3)*. Rien n'est lu en base si aucune ligne de
+l'écriture ne porte d'attribut de TVA.
 
 **AC-2 — Fonctions pures (`kesh-core`).** *(Mère : AC-9.)* Le module `crates/kesh-core/src/accounting/vat_lines.rs`, **créé par tva1-4a** (`VatLineRole`, `LineVat`, déclaration et ré-export dans `accounting/mod.rs`) et que cette story complète :
 - `proposer_code(entree: EntreeProposition) -> Proposition` : `entree` = code saisi, code de l'article (toujours
@@ -95,14 +98,21 @@ company_id, date)` de tva1-3 (AC-9 de sa fiche), **dans la transaction** de l'é
   (absent de la table = rang 1) ; `codes_avant` = les `vat_code_id` des lignes de l'écriture **avant** la modification
   (vide à la création ; exception C-4-15) ; `taux` = taux à la date **par catégorie** (`None` = aucun taux à la date).
   `RefusTva { code: CodeRefusTva, ligne: usize, groupe: Option<i16>, motif_non_assujetti: Option<MotifNonAssujetti> }`.
+  `CodeLu` = ce que les contrôles lisent d'un code : `kind` (`VatCodeKind`), `rate_category`, `methods` (`MethodSet`),
+  `active`, `deductible_pct` — construit par le dépôt depuis `VatCode` (`kind()`, `methods()`) ;
+  `AvertissementTva` = `code` (`VAT_AMOUNT_DEVIATION` ou `VAT_RATE_MISSING_AT_DATE`), `ligne`, `groupe`, `attendu` et
+  `trouve` (`Decimal`, mis en chaîne par la route), `categorie` ; il dérive `Debug` et `Clone`, que
+  `JournalEntryWithLines` dérive *(validation P3 : `CodeLu` et les champs d'`AvertissementTva` n'étaient pas définis)*.
   *(Validation P1 : la signature ne permettait ni l'exception du rang 2 ni la lecture du taux par catégorie.)*
   **Nom et types** *(validation P2)* : la fonction se nomme `controler_lignes` dans `vat_lines.rs` (kesh-core) et
   s'appelle **en chemin qualifié** (`vat_lines::controler_lignes`) : `journal_entry_fx::controler_lignes` (kesh-db,
   37-3a, `journal_entry_fx.rs:80`) existe déjà et est appelée aux deux mêmes sites (`journal_entries.rs:747`, `:2166`).
   `LigneACoder.role` et `.account_type` sont les types de **kesh-core** (`chart_of_accounts::{AccountRole, AccountType}`,
   copies assumées de celles de kesh-db, `chart_of_accounts/mod.rs:44-50` : aucune conversion n'existe entre les deux) ;
-  le dépôt lit `role` et `type` en texte et les parse (`AccountRole` a un `FromStr`, `:169` ; `AccountType` n'a que
-  `as_str` : le `FromStr` est à écrire dans kesh-core). Les montants d'une ligne : `|débit − crédit|` ; la somme de
+  le dépôt lit `role` et `account_type` en texte et les parse (`AccountRole` a un `FromStr`, `:169` ; `AccountType` n'a que
+  `as_str` : le `FromStr` est à écrire dans kesh-core) **seulement quand le contrôle court** : une valeur que la copie
+  de kesh-core ne connaît pas rend `DbError::Invariant` sur une écriture codée, jamais un refus d'une écriture sans TVA
+  *(validation P3)*. Les montants d'une ligne : `|débit − crédit|` ; la somme de
   plusieurs lignes : `|Σ (débit − crédit)|` (même sens que la base `B` de l'AC-5).
 - `scinder_tva(montant: Decimal, deductible_pct: Decimal) -> (Decimal, Decimal)` : part déductible =
   `line_vat_amount(montant, pct)` (`accounting/vat.rs:40` : `Money::round_to_centimes`, demi loin de zéro — **aucune
@@ -118,7 +128,11 @@ VALIDATION_ERROR` nommant le paramètre (`date` analysé à la main puis borné 
 patron du `GET /vat-settings/status` de tva1-3, `routes/vat_settings.rs:612-620` sur sa branche ; test d'une date hors
 1000-9999). Les lectures (compte, code, équivalences, code équivalent) se font dans une **transaction de lecture**
 ouverte par la route : `find_by_id_for_company` et `equivalences_of_in_tx` (`repositories/vat_codes.rs:108`, `:124`)
-prennent une `Transaction` ; le code équivalent se lit par `find_by_id_for_company` (portée par la société).
+prennent une `Transaction` ; le code équivalent se lit par `find_by_id_for_company` (portée par la société) ; le
+compte, par `accounts::find_by_id_in_company` (`repositories/accounts.rs:476`), aujourd'hui sur le **pool seul** :
+cette story la rend générique sur l'exécuteur (patron de `count_by_company`, même fichier, juste en dessous), le
+statut se lit par `status_at_on(&mut *tx, …)` dans la même transaction *(validation P3 : la fonction de lecture du
+compte n'était pas nommée et ne prend pas de transaction)*.
 Un compte archivé ou non imputable reçoit la proposition comme un autre (lecture seule : c'est l'écriture qui le
 refusera) *(validation P2)*. C'est la source unique de la proposition pour tva1-5 (C-4-13). **Le serveur ne recopie jamais d'office** le défaut sur
 une ligne reçue sans `vat` : le contrat des clients existants ne change pas (C-4-14, Q-4-4).
@@ -141,7 +155,8 @@ tracée). Pour toute écriture dont une ligne porte `vat`, au `POST` et au `PUT`
   transaction (C-4a-v1-1) ; les autres chemins de `create_in_tx_inner` passent `vat: None` et ne lisent rien.
   *(Validation P1 : branché tel quel dans `create_in_tx_inner`, le contrôle aurait jugé les contre-passations.)*
 - **Point d'insertion au `PUT`** : après le contrôle des comptes (`validate_lines_accounts_in_tx`,
-  `journal_entries.rs:269`, étendu pour lire aussi `role` et `type` — rien d'autre ; la requête reste une, au
+  `journal_entries.rs:269`, étendu pour lire aussi `role` et `account_type` — rien d'autre ; aucune requête ajoutée
+  (la première des deux, celle des comptes, gagne deux colonnes ; celle des miroirs ne change pas), au
   même verrou partagé `LOCK IN SHARE MODE`, qui sérialise aussi un changement de rôle ou de type d'un compte avec
   l'`INSERT` des lignes ; la fonction rend en plus de `devises` une table `account_id → (rôle, type)`, **sans** changer
   le type de `devises`, lu par `journal_entry_fx::Contexte` et `take_controlled_currencies` ; elle garde ses **deux**
@@ -158,13 +173,18 @@ tracée). Pour toute écriture dont une ligne porte `vat`, au `POST` et au `PUT`
   (rang 9 puis rang 10 pour un groupe, avant le groupe suivant). Le premier refus rencontré est rendu ; `details.line`
   d'un refus de groupe est la première ligne du groupe dans l'ordre de la requête.
 - **Transport** : `controler_lignes` (AC-2) est appelée par le dépôt ; son refus devient une variante neuve de
-  `DbError` (`VatLineRefused(RefusTva)`, avec son bras de `DbError::error_code()`, `kesh-db/src/errors.rs:3012`, seul
-  `match` exhaustif sur `DbError` à compléter ; `DbError` ne dérive que `Debug` : `RefusTva` doit au moins l'être).
+  `DbError` (`VatLineRefused(RefusTva)`, avec son bras de `DbError::error_code()`, `kesh-db/src/errors.rs:3012`, qui
+  rend `RefusTva.code` en `&'static str` ; `DbError` dérive `Debug` et `thiserror::Error` : la variante porte son
+  `#[error("…")]`, et `RefusTva` dérive au moins `Debug`). Deux `match` sur `DbError` sont **exhaustifs** et le
+  compilateur les fait compléter tous deux : `error_code` et le `match db_err` d'`AppError::into_response`
+  (`kesh-api/src/errors.rs:5304-7234`, sans bras `_`) *(validation P3 : la fiche disait `error_code` seul exhaustif)*.
   **Il n'y a pas de variante d'`AppError` dédiée** *(validation P2, qui corrige la P1)* : la route rend l'erreur du
   dépôt par `?`, qui l'enveloppe dans `AppError::Database` (`#[from]`, `errors.rs:207`), et c'est le `match db_err` de
   `AppError::into_response` (`:5304`) qui rend les refus du dépôt (patrons `PeriodLocked`, `:6802`, et la table
   `fx_db_refusal`, `:1838`, bras `:6234`). Cette story ajoute **un bras** à ce `match` — statut `400`, code
-  `RefusTva.code`, message par `t_args` (`:94`), `details` de l'AC-4 — et le range dans une fonction à table
+  `RefusTva.code`, message par `t_args` (`:94`) — pour les refus d'une ligne, par `line_message` (`:1947`, qui pose
+  déjà `$line` et le repli « Ligne n : … » des refus de `fx_db_refusal` ; DRY), par `t_args` avec `$line` et `$group`
+  pour les rangs 9 et 10 —, `details` de l'AC-4 — et le range dans une fonction à table
   `vat_line_db_refusal(&DbError)` (patron `fx_db_refusal`, une seule table pour la réponse HTTP et pour un futur
   `FailedProposal`) ; le Dev Agent Record recense les sites touchés (`error_code`, le bras, la table). Une variante
   `AppError` n'y serait jamais produite : aucune conversion `DbError` → `AppError` ne rend de variante dédiée.
@@ -174,8 +194,9 @@ Le refus est rendu en **`400`** avec `details: { "line": n }` (1-based, comme `V
 de groupe, `"group": g` ; pour le rang 3, `"reason": "not_registered" | "year_not_set"` (le `motif` de
 `StatutTva::NonAssujetti`, `MotifNonAssujetti::as_str` de tva1-3), et deux messages distincts (« la société n'est pas
 assujettie à cette date » / « l'année n'est pas réglée dans Paramètres → TVA ») : une société inscrite qui n'a pas
-réglé son année ne doit pas lire qu'elle n'est pas assujettie (C-4b-v1-2) ; message i18n `error-vat-line-<motif>`
-dans les **quatre** catalogues. Codes :
+réglé son année ne doit pas lire qu'elle n'est pas assujettie (C-4b-v1-2) ; messages i18n
+`error-vat-line-not-registered` et `error-vat-line-year-not-set` (liste des onze clés à l'AC-6) dans les **quatre**
+catalogues. Codes :
 
 | Ordre | Code | Condition |
 |---|---|---|
@@ -235,7 +256,10 @@ lignes `base` du groupe) → avertissement `{ "code": "VAT_AMOUNT_DEVIATION", "l
 "…", "found": "…" }`. Plusieurs lignes `tax` sans `baseAmount` dans un même groupe : c'est la **somme** de leurs
 montants qui se compare, l'avertissement portant la première d'entre elles ; une ligne `tax` qui porte `baseAmount`
 se compare **seule**, à sa propre base, et les autres lignes `tax` du groupe se comparent ensemble à la somme des
-lignes `base` *(validation P2 : le mélange n'était pas défini)*. **Groupe sans ligne `tax`** (méthode
+lignes `base` *(validation P2 : le mélange n'était pas défini)* ; la tolérance d'une ligne `tax` comparée à son propre
+`baseAmount` est de 0,01 (une seule base). Les avertissements se rangent groupe par groupe, par numéro de groupe
+croissant, puis dans l'ordre des lignes de la requête (ordre déterministe, que les tests comparent) *(validation P3)*.
+**Groupe sans ligne `tax`** (méthode
 effective seulement ; en TDFN et en taux forfaitaire, la ligne de TVA n'existe pas, § 1.4) dont le code a une
 `rate_category` et dont l'attendu (part déductible comprise pour un code d'achat) n'est pas nul → avertissement
 `VAT_AMOUNT_DEVIATION` sur la première ligne `base` du groupe, `found` = `"0.00"` : c'est l'erreur la plus courante,
@@ -280,9 +304,19 @@ tva1-2a pour les documents). Kesh **ne recalcule rien** et n'écrit aucune ligne
 - Catalogues `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` : **onze** clés `error-vat-line-*`
   par catalogue — les dix codes de l'AC-4, le rang 3 portant deux messages (`not_registered`, `year_not_set`) —, dans
   un **bloc propre** à la story ; chaque message nomme la ligne (`$line`) et, pour les rangs 9 et 10, le groupe
-  (`$group`), par `t_args`. Garde-fous, relus et **tranchés** *(validation P2)* : la parité des quatre catalogues
-  (`kesh-i18n/src/loader.rs`, `parity_between_locales`) et G9 (le repli Rust égale la valeur `fr-CH` de sa clé,
-  `crates/kesh-api/tests/textes_coherents.rs`) s'appliquent et doivent rester verts ; `i18n-keys.test.ts`
+  (`$group`), par `t_args`. Les onze clés *(validation P3 : elles n'étaient pas nommées)* :
+  `error-vat-line-code-not-found`, `error-vat-line-code-inactive`, `error-vat-line-not-registered`,
+  `error-vat-line-year-not-set`, `error-vat-line-code-not-valid-for-method`, `error-vat-line-tax-line-not-allowed`,
+  `error-vat-line-tax-line-not-on-vat-account`, `error-vat-line-base-line-on-vat-account`,
+  `error-vat-line-sale-code-on-expense-debit`, `error-vat-line-group-mixed-codes`,
+  `error-vat-line-tax-line-without-base` (le motif du rang 3 s'y écrit avec un tiret, `not_registered` →
+  `not-registered`, la valeur de `details.reason` gardant le soulignement). Garde-fous, relus et **tranchés**
+  *(validation P2, complétés en P3)* : la parité des quatre catalogues
+  (`kesh-i18n/src/loader.rs`, `parity_between_locales`), G9 (le repli Rust égale la valeur `fr-CH` de sa clé,
+  `crates/kesh-api/tests/textes_coherents.rs`) et le maillon 2 de
+  `frontend/src/lib/shared/i18n-entrees-a-variables.test.ts` (« les quatre locales déclarent le même jeu de variables
+  pour chaque clé » : il parcourt **toutes** les clés de `fr-CH`, celles du serveur comprises — les quatre locales
+  portent donc `$line`, et `$group` pour les rangs 9 et 10) s'appliquent et doivent rester verts ; `i18n-keys.test.ts`
   (`sitesTotal`, garde B) ne compte que les sites `i18nMsg` du frontend et `lint-i18n-ownership.js` ne lit que
   `frontend/src/lib/features` : cette story ne touche aucun fichier du frontend, ni l'un ni l'autre ne bouge — `npm run
   lint-i18n-ownership` et `test:unit` (T5) le constatent, sans recompte.
@@ -358,7 +392,8 @@ assujettissement, « compte de TVA » par le rôle, scission) ; **C-4-19** (le d
 `JournalEntryWithLines`, motif du non-assujettissement au refus, proposition alignée sur les contrôles hors
 assujettissement, groupe imposable sans ligne de TVA averti) ; **C-4b-p2-1 à C-4b-p2-3** (validation P2 : course d'un
 changement de réglage, refus rendu par un bras d'`AppError::Database` et non une variante dédiée, `vat_warnings` en
-`#[serde(skip)]`). Questions **Q-4-1**, **Q-4-2**, **Q-4-4**, **Q-4-5** ;
+`#[serde(skip)]`) ; **C-4b-p3-1 et C-4b-p3-2** (validation P3 : noms des onze clés et `line_message`, transaction de
+lecture unique de la route de proposition). Questions **Q-4-1**, **Q-4-2**, **Q-4-4**, **Q-4-5** ;
 **Q-4-6** (dérogation : l'epic compte neuf stories) ; **Q-4b-1** (impôt sur les acquisitions hors assujettissement).
 
 ### Project Structure Notes
@@ -463,3 +498,18 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   codes d'avertissement à `docs/api-external.md`. Symptômes grepés dans la fiche (`variante dédiée`, `arrondi_centime`,
   `dix littéraux`, `trois sites`, `AppError`, `sitesTotal`) : l'entrée P1 ci-dessus est l'historique, laissée telle
   quelle. Rapport hors dépôt (`tva1-4b-validate-p2.md`).
+- 2026-12-04 — **Validation P3** (passe complète, contexte frais) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW** avant
+  remédiation ; les remédiations de la P2 (transport par `AppError::Database` et `vat_line_db_refusal`,
+  `JournalEntryWithLines` et `#[serde(skip)]`, `line_vat_amount` et `format_two_decimals`, course du réglage, garde-fous
+  i18n) relues au code : justes, aucun défaut n'en vient. LOW remédiés — (1) le `match db_err` d'`AppError::into_response`
+  (`errors.rs:5304-7234`) est exhaustif lui aussi : « `error_code` seul exhaustif » corrigé, `#[error]` de la variante ;
+  (2) le maillon 2 de `i18n-entrees-a-variables.test.ts` lit toutes les clés de `fr-CH` et s'applique aux onze clés ;
+  (3) lecture du compte de la route de proposition : `accounts::find_by_id_in_company` (`:476`) est sur le pool seul →
+  rendue générique, statut par `status_at_on` dans la même transaction (AC-1 aligné) ; (4) les onze clés nommées, refus
+  d'une ligne par `line_message` (`errors.rs:1947`, DRY) ; (5) `CodeLu` et les champs d'`AvertissementTva` définis
+  (`Debug`, `Clone`) ; (6) date du `PUT` (`updated.entry_date`), tolérance d'une ligne à `baseAmount`, ordre des
+  avertissements ; (7) chemin de `StatutTva` (kesh-core), colonne `account_type`, deux requêtes de
+  `validate_lines_accounts_in_tx` (aucune ajoutée), parse du rôle et du type seulement quand le contrôle court.
+  Symptômes grepés dans la fiche et le registre (`seul \`match\``, `error-vat-line-<`, `par \`status_at\``,
+  `` `type` en texte ``, `requête reste une`) : seule reste l'entrée P2 ci-dessus, historique. Rapport hors dépôt
+  (`tva1-4b-validate-p3.md`).
