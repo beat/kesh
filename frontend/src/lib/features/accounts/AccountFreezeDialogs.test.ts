@@ -113,12 +113,14 @@ describe('AccountFreezeDialog', () => {
 		expect(confirm.disabled).toBe(false);
 	});
 
-	it('compte sans borne, date du jour : la phrase ne suppose pas de borne courante (mutation : phrase « suivre la borne actuelle » seule)', async () => {
+	it('compte sans borne, date du jour : la phrase ne suppose pas de borne courante, aux deux champs (mutation : retour à « La date doit suivre la borne actuelle … »)', async () => {
 		const r = poser(account());
-		await fireEvent.input(r.getByTestId('account-freeze-amounts'), { target: { value: TODAY } });
-		const phrase = r.getByTestId('account-freeze-amounts-out-of-range').textContent ?? '';
-		expect(phrase).toContain('précéder aujourd');
-		expect(phrase).toContain('si le compte est déjà gelé');
+		for (const champ of ['full', 'amounts']) {
+			await fireEvent.input(r.getByTestId(`account-freeze-${champ}`), { target: { value: TODAY } });
+			const phrase = r.getByTestId(`account-freeze-${champ}-out-of-range`).textContent ?? '';
+			expect(phrase).toContain('précéder aujourd');
+			expect(phrase).toContain('si le compte est déjà gelé');
+		}
 	});
 
 	it('le refus du serveur s’affiche (mutation : erreur muette)', () => {
