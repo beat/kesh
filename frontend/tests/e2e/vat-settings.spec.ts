@@ -121,11 +121,19 @@ test('inscription, année, changement de méthode avec motif, chevauchement, sup
 	await page.getByTestId('vat-settings-reason').fill("Décision de l'AFC");
 	await page.getByTestId('vat-settings-submit').click();
 	await expect(page.getByTestId('vat-settings-dialog')).toHaveCount(0);
-	await expect(page.getByTestId('vat-settings-year-method')).not.toHaveText(/^$/);
 
 	// Le taux forfaitaire, refusé par l'API (l'écran ne l'offre pas).
 	const ctx = await authedApiContext(page);
 	try {
+		// Le changement est bien enregistré : relu par l'API (revue P1, L1 — une
+		// assertion sur un texte non vide passait sans changement).
+		const lu = (await (await ctx.get('/api/v1/vat-settings')).json()) as {
+			years: { year: number; method: string; periodicity: string }[];
+		};
+		expect(lu.years.find((y) => y.year === ANNEE)).toMatchObject({
+			method: 'net_tax_rate',
+			periodicity: 'half_yearly',
+		});
 		const r = await ctx.put(`/api/v1/vat-settings/years/${ANNEE + 1}`, {
 			data: { method: 'flat_rate', periodicity: 'yearly', consideration: 'agreed' },
 		});
@@ -141,7 +149,11 @@ test('inscription, année, changement de méthode avec motif, chevauchement, sup
 	await page.getByTestId('vat-settings-registration-to').fill(`${ANNEE}-06-30`);
 	await page.getByTestId('vat-settings-registration-number').fill('CHE-109.322.551');
 	await page.getByTestId('vat-settings-submit').click();
-	await expect(page.getByTestId('vat-settings-error')).toBeVisible();
+	// Le refus traduit de `VAT_REGISTRATION_OVERLAP` (clé
+	// `vat-settings-refusal-registration-overlap`), non n'importe quelle erreur.
+	await expect(page.getByTestId('vat-settings-error')).toHaveText(
+		'Cette inscription chevauche une autre inscription.',
+	);
 	await page.getByTestId('vat-settings-cancel').click();
 	await expect(page.getByTestId('vat-settings-registration-row')).toHaveCount(1);
 

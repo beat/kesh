@@ -348,7 +348,8 @@ fn analyser_annee(year: i32, b: &VatYearBody) -> Result<ReglageAnnee, AppError> 
     let consideration =
         VatConsideration::from_str(&b.consideration).map_err(|e| champ("consideration", e))?;
     borner_opt(b.received_authorized_on, "receivedAuthorizedOn")?;
-    valider_champs_annee(
+    // La référence rognée, contrôlée et rendue par `kesh-core` (un seul rognage).
+    let afc_reference = valider_champs_annee(
         consideration,
         b.received_authorized_on,
         b.afc_reference.as_deref(),
@@ -360,7 +361,7 @@ fn analyser_annee(year: i32, b: &VatYearBody) -> Result<ReglageAnnee, AppError> 
         periodicity,
         consideration,
         received_authorized_on: b.received_authorized_on,
-        afc_reference: b.afc_reference.as_deref().map(|r| r.trim().to_string()),
+        afc_reference,
         prices_include_vat: b.prices_include_vat,
         round_payable_to_5ct: b.round_payable_to_5ct,
     })
@@ -536,7 +537,7 @@ async fn annees_deposees(
 ) -> Result<BTreeSet<i32>, AppError> {
     let mut out = BTreeSet::new();
     for &y in touchees {
-        if vat_settings::year_has_filed_period(tx, company_id, y).await? {
+        if vat_settings::year_has_filed_period(&mut *tx, company_id, y).await? {
             out.insert(y);
         }
     }

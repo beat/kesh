@@ -39,7 +39,7 @@ export const VAT_SETTINGS_WARNING_LABELS: Record<string, [string, string]> = {
 	MONTHLY_CONDITIONS: ['monthly-conditions', "Année { $year } : le décompte mensuel suppose un excédent régulier d'impôt préalable (art. 35 al. 1bis LTVA) — à vérifier."],
 	CONSIDERATION_TOO_SHORT: ['consideration-too-short', "Année { $year } : changement de mode de décompte avant une période complète dans l'ancien mode (art. 39 al. 3 LTVA)."],
 	RECEIVED_NOT_AUTHORIZED: ['received-not-authorized', "Année { $year } : décompte selon les contre-prestations reçues sans date d'autorisation de l'AFC (art. 39 al. 2 LTVA)."],
-	MID_YEAR_CHANGE: ['mid-year-change', "Année { $year } : changement en cours d'année — un réglage ne prend effet qu'au 1er janvier, sauf décision de l'AFC."],
+	MID_YEAR_CHANGE: ['mid-year-change', "Année { $year } : changement d'une année déjà commencée — un réglage ne prend effet qu'au 1er janvier, sauf décision de l'AFC."],
 	TRANSITION_ENTRIES_NOT_PROPOSED: ['transition-entries-not-proposed', 'Année { $year } : Kesh ne propose pas encore les écritures de transition du changement de méthode ou de mode.'],
 	YEAR_NOT_REGISTERED: ['year-not-registered', 'Année { $year } : aucune inscription ne la couvre ; elle reste non assujettie.'],
 	YEAR_PARTIALLY_REGISTERED: ['year-partially-registered', "Année { $year } : les inscriptions ne la couvrent qu'en partie ; les jours hors inscription sont non assujettis."],
@@ -50,7 +50,7 @@ export const VAT_SETTINGS_WARNING_LABELS: Record<string, [string, string]> = {
 /** Code de refus `VAT_*` → `[suffixe de clé, repli français]`. */
 export const VAT_SETTINGS_REFUSAL_LABELS: Record<string, [string, string]> = {
 	VAT_PERIODICITY_INCOMPATIBLE: ['periodicity-incompatible', "Cette périodicité n'est pas admise pour la méthode choisie (art. 35 al. 1 LTVA)."],
-	VAT_FLAT_RATE_NOT_ALLOWED: ['flat-rate-not-allowed', 'La méthode des taux forfaitaires est réservée aux associations (art. 37 al. 5 LTVA ; art. 97 OTVA).'],
+	VAT_FLAT_RATE_NOT_ALLOWED: ['flat-rate-not-allowed', "La méthode des taux forfaitaires est réservée aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association."],
 	VAT_REGISTRATION_OVERLAP: ['registration-overlap', 'Cette inscription chevauche une autre inscription.'],
 	VAT_YEAR_FILED: ['year-filed', "L'année porte une période déposée : sa méthode, sa périodicité, son mode et sa couverture ne changent plus."],
 	VAT_SETTINGS_REASON_REQUIRED: ['reason-required', "Un motif est exigé pour s'écarter d'une règle."],

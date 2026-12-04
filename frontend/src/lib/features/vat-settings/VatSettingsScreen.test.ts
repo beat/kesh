@@ -232,4 +232,41 @@ describe('VatSettingsScreen', () => {
 		);
 		expect(api.getVatSettings.mock.calls.length).toBeGreaterThan(avant);
 	});
+
+	it('après un conflit de version, le nouvel essai porte la version à jour (revue P1, L2)', async () => {
+		const aJour = donnees();
+		aJour.years[0].version = 3;
+		api.getVatSettings.mockResolvedValueOnce(donnees()).mockResolvedValue(aJour);
+		api.putYear
+			.mockRejectedValueOnce({
+				code: 'OPTIMISTIC_LOCK_CONFLICT',
+				status: 409,
+				message: 'Version périmée.',
+			})
+			.mockResolvedValue({ warnings: [] });
+		render(VatSettingsScreen);
+		await fireEvent.click(await screen.findByTestId('vat-settings-year-edit'));
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		await waitFor(() =>
+			expect(screen.getByTestId('vat-settings-error').textContent).toBe('Version périmée.'),
+		);
+		expect(api.putYear).toHaveBeenLastCalledWith(2031, expect.objectContaining({ version: 0 }), true);
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		await waitFor(() => expect(api.putYear).toHaveBeenCalledTimes(3));
+		expect(api.putYear.mock.calls[1]).toEqual([2031, expect.objectContaining({ version: 3 }), true]);
+		expect(api.putYear.mock.calls[2]).toEqual([2031, expect.objectContaining({ version: 3 }), false]);
+	});
+
+	it("une année en taux forfaitaire d'une société qui n'est plus Association garde sa méthode (revue P1, L3)", async () => {
+		const d = donnees(false);
+		d.years[0].method = 'flat_rate';
+		d.years[0].periodicity = 'yearly';
+		api.getVatSettings.mockResolvedValue(d);
+		render(VatSettingsScreen);
+		await fireEvent.click(await screen.findByTestId('vat-settings-year-edit'));
+		expect(options('vat-settings-year-method-select')).toContain('flat_rate');
+		expect((screen.getByTestId('vat-settings-year-method-select') as HTMLSelectElement).value).toBe(
+			'flat_rate',
+		);
+	});
 });

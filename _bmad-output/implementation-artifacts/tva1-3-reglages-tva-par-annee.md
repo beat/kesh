@@ -613,7 +613,8 @@ l'assujettissement se déclare, C-3-8) ; les tests d'onboarding et de comptage d
 - Vitest : client API, validation du dialogue (périodicités par méthode, champs du reçu), regroupement des
   avertissements, page.
 - **Captures d'écran** (thème clair), sur une base de démonstration, jointes au Dev Agent Record et au prompt de la
-  revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva13/captures/`) : la carte de *Paramètres* ; l'écran
+  revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva1-3/captures/` ; chemin aligné sur le dépôt réel des
+  captures à la revue de code P1, L9) : la carte de *Paramètres* ; l'écran
   vide (non assujettie) ; le dialogue d'inscription ; l'écran avec une inscription et deux années ; le dialogue d'une
   année en effective puis en TDFN (périodicités filtrées) ; le mode reçu (champs d'autorisation) ; les
   avertissements avec motif exigé ; un refus (le chevauchement d'inscriptions).
@@ -1044,3 +1045,57 @@ Modifiés : `crates/kesh-core/src/accounting/mod.rs`, `crates/kesh-core/src/type
   ignorés, au commit `ccb630032` ; gate frontend au dernier commit de code `d9ffb62ef` (`final3`) : check, lint,
   **6589/6589 Vitest (375 fichiers)**, build verts ; E2E partiel **8/8** (`vat-settings`, `homepage-settings`,
   `vat-rates-form`, captures). Choix C-3-31 à C-3-36 au registre ; onze captures hors dépôt. Statut `review`.
+- 2026-12-04 — **Revue de code P1** (passe complète, trois lentilles, modèle A ; rapport hors dépôt
+  `tva1-3-review-p1.md`) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 9 LOW**, tous dans le périmètre. Remédiation (agent de
+  remédiation), chaque prémisse relue au code avant correctif :
+  - **M1 corrigé** — prémisse confirmée (`git diff epic/tva-1-codes...` du squash : 103 insertions, 56 suppressions,
+    préambules `/*!40101 SET character_set_client` et `NOTE_VERBOSITY` d'un autre client). Squash repris de
+    `epic/tva-1-codes` et réduit à l'en-tête (100 → 101 migrations) et aux deux blocs `vat_registrations` et
+    `vat_years`, dans la forme `/*!50503 …*/` des autres tables, à leur place alphabétique après `vat_rates` (patron
+    du L-1 de tva1-1a) : le diff du squash contre la branche de l'epic ne compte plus que 1 suppression et 47 ajouts.
+    Vérifié par `test_schema_guard` (`squash_matches_real_schema_structure` et les cinq autres, verts).
+  - **M2 corrigé** — prémisse confirmée (`vat_settings.rs:693`, `fr-CH/messages.ftl:4947,4988`, leurs trois
+    traductions, les deux replis, `user-manual.tex:5074,5080`, `api-external.md:1655,1775`). La règle légale
+    (collectivités publiques, associations, fondations ; art. 37 al. 5 LTVA, art. 97 OTVA) puis la limite de Kesh
+    (sociétés de type Association seulement) sont dites séparément dans le message du refus, l'aide de l'écran (quatre
+    locales et replis), le doc-comment de `Refus`, le commentaire d'en-tête de l'écran, le manuel et le guide d'API.
+    Tests : `refus_du_taux_forfaitaire_dit_la_loi_puis_la_limite_de_kesh` (Rust) et « le taux forfaitaire : la règle
+    de la loi, puis la limite de Kesh » (Vitest, repli = catalogue FR), rouges sur l'ancien texte par construction.
+    Le comportement ne change pas (Q-3-4, issue n° 11 déjà proposée). C-3-39.
+  - **L1 corrigé** — l'E2E relit l'année par l'API (`net_tax_rate`, `half_yearly`) au lieu d'un texte non vide, et
+    compare le refus du chevauchement au texte traduit de `VAT_REGISTRATION_OVERLAP`.
+  - **L2 corrigé** — prémisse confirmée (`VatSettingsScreen.svelte:249-251` rechargeait sans toucher `dialogue`).
+    Après un `409 OPTIMISTIC_LOCK_CONFLICT`, `rafraichirDialogue` reprend la ligne à jour (sa `version`), garde la
+    saisie et refait la simulation ; une ligne disparue ferme le dialogue (refus en notification). Test Vitest : le
+    nouvel essai porte la version 3 relue. C-3-40.
+  - **L3 corrigé** — `offeredMethods(rules, current)` garde la méthode courante de l'année modifiée ; deux tests
+    (logique pure, écran : la liste montre et sélectionne `flat_rate`). C-3-40.
+  - **L4 corrigé** — prémisse confirmée (`vat_settings.rs:748` comptait la valeur brute, `routes/vat_settings.rs:363`
+    rognait après). `valider_champs_annee` rogne une seule fois, contrôle la longueur rognée et rend la référence
+    rognée, que la route enregistre. Test `reference_afc_rognee_avant_le_controle_de_longueur`.
+  - **L5 corrigé** (second remède du rapport) — le doc-comment de `CONSTANTES_A_CONFIRMER` nomme les sites de texte
+    qui recopient « trois périodes » (`PERIODES_MIN_EFFECTIVE_AVANT_TDFN`) et « 100 000 francs » (`SEUIL_LIBERATION`) ;
+    « 60 jours » (`DELAI_ANNONCE_JOURS`) est confirmé, hors liste.
+  - **L6 corrigé** — `MID_YEAR_CHANGE` se lit « changement d'une année déjà commencée » (quatre locales, repli,
+    manuel) ; comportement de l'AC-7 inchangé. C-3-41.
+  - **L7 corrigé** — `REGISTRATION_YEARS_NOT_SET` borné à `ANNEES_NON_REGLEES_MAX` = 50 premières années. Une
+    première borne à 10 a fait rougir `vat_settings_e2e::crud_des_inscriptions_et_des_annees` (onze années d'un cas
+    réel, `rp1-full.log`) : relevée à 50, cas réel de onze années ajouté au test
+    `registration_years_not_set_bornee_vers_le_passe`. C-3-38.
+  - **L8 corrigé** — `year_has_filed_period` générique en exécuteur (`Acquire`), comme l'AC-8 et `status_at` ; test du
+    dépôt appelé sur la transaction et sur le pool ; note sur le patron `status_at_on` si le corps rendait un handler
+    non `Send` (C-3-31). C-3-37 remplace C-3-32.
+  - **L9 corrigé** — chemin des captures de la fiche aligné sur `kesh-gate-logs/epic-tva/tva1/tva1-3/captures/`.
+  - Rejetés : aucun. Renvoyés en issue : aucun.
+  - Symptômes grepés sur le dépôt (code, tests, quatre catalogues, replis, manuel, `docs/`) : « réservé(e) aux
+    associations », « Vereinen vorbehalten », « riservato alle associazioni », « reserved for associations », « hors
+    d'une association », « en cours d'année » et ses traductions ; restent la fiche (ligne 106, Dev Notes) et l'entrée
+    C-3-3 du registre, qui nomment la règle telle que Kesh l'applique ; relevés datés laissés tels quels.
+  - Tests neufs (de `4cf3565c2` à ce commit) : 3 Rust (`kesh-core`), 4 Vitest ; un test Rust et un E2E modifiés.
+  - Gates : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert (0 avertissement) ; nextest **complète**
+    (kesh-db touché), place 2, `rp1-full2` : **7447 exécutés, 7446 passés, 1 échec hors périmètre**
+    (`dates_bornes_e2e::q_taux_tva_date`, préexistant, issue n° 9 proposée), 20 ignorés ; gate frontend `rp1-front`
+    (check, lint-i18n-ownership, **6593/6593 Vitest, 375 fichiers**, build) vert ; E2E partiel `rp1-e2e`, port 3463 : **7/7**
+    (`vat-settings`, `homepage-settings`, `vat-rates-form` ; la spec temporaire des captures, non versionnée, non
+    rejouée). Un premier passage nextest (`rp1-full`, borne de L7 à 10) rendait 2 échecs, dont celui de L7 corrigé
+    ci-dessus.

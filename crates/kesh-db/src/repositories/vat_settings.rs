@@ -125,11 +125,20 @@ pub async fn status_at_on(
 /// les périodes déposées de l'année) et retire ce marqueur ; la garde
 /// `l_accroche_des_depots_est_branchee_quand_vat_returns_existe`
 /// (`tests/vat_settings_repository.rs`) rougit tant qu'elle ne l'a pas fait.
-pub async fn year_has_filed_period(
-    _tx: &mut Transaction<'_, MySql>,
+///
+/// Générique en exécuteur comme [`status_at`] (AC-8 ; revue de code P1, L8) :
+/// un pool ou une transaction (`&mut *tx`). ⚠️ Quand le corps appellera
+/// `acquire().await`, le futur d'un handler qui le passe en transaction peut
+/// cesser d'être `Send` (C-3-31) : reprendre alors le patron
+/// [`status_at`] / [`status_at_on`] (une forme sur connexion pour les handlers).
+pub async fn year_has_filed_period<'a, A>(
+    _acq: A,
     _company_id: i64,
     _year: i32,
-) -> Result<bool, DbError> {
+) -> Result<bool, DbError>
+where
+    A: Acquire<'a, Database = MySql>,
+{
     Ok(false)
 }
 

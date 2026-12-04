@@ -44,6 +44,11 @@ describe('vat-settings.validate', () => {
 		]);
 	});
 
+	it("la méthode courante d'une année en taux forfaitaire reste offerte (revue P1, L3)", () => {
+		expect(offeredMethods(rules, 'flat_rate')).toEqual(['effective', 'net_tax_rate', 'flat_rate']);
+		expect(offeredMethods(rules, 'effective')).toEqual(['effective', 'net_tax_rate']);
+	});
+
 	it("les champs d'autorisation ne valent qu'en mode reçu", () => {
 		expect(showsAuthorization('received')).toBe(true);
 		expect(showsAuthorization('agreed')).toBe(false);

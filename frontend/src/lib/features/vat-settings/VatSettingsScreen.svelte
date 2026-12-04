@@ -6,8 +6,10 @@
   par une simulation (`dryRun`) : si elle rend des avertissements, ils
   s'affichent groupés par nature, avec un motif obligatoire quand une exception
   est présente ; puis l'enregistrement réel. Les périodicités viennent de
-  `rules` (jamais recopiées), le taux forfaitaire n'est offert qu'à une
-  association, les champs d'autorisation qu'en mode reçu.
+  `rules` (jamais recopiées), le taux forfaitaire n'est offert qu'à une société
+  de type Association (la loi l'ouvre aussi aux collectivités publiques et aux
+  fondations, que Kesh ne modélise pas), les champs d'autorisation qu'en mode
+  reçu.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -99,7 +101,11 @@
 	let yPricesInclude = $state(false);
 	let yRound = $state(false);
 
-	const methods = $derived(data ? offeredMethods(data.rules) : []);
+	const methods = $derived(
+		data
+			? offeredMethods(data.rules, dialogue.kind === 'year' ? dialogue.edit?.method : undefined)
+			: [],
+	);
 	const periodicities = $derived(data ? periodicitiesFor(data.rules, yMethod) : []);
 
 	async function load() {
@@ -248,10 +254,65 @@
 			await load();
 		} catch (e) {
 			formError = refusalText(e);
-			if (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT') await load();
+			if (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				await load();
+				rafraichirDialogue(formError);
+			}
 		} finally {
 			submitting = false;
 		}
+	}
+
+	/**
+	 * Après un conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`) et le
+	 * rechargement, le dialogue reprend la ligne **à jour** (sa `version`), en
+	 * gardant la saisie ; la simulation est à refaire sur l'état neuf. Une ligne
+	 * disparue ferme le dialogue, le refus passant en notification (revue de code
+	 * P1, L2 : sans cela, chaque nouvel essai rendait le même 409).
+	 */
+	function rafraichirDialogue(erreur: string) {
+		if (!data) return;
+		const d = dialogue;
+		const inscription = (id: number) => data?.registrations.find((r) => r.id === id) ?? null;
+		const annee = (y: number) => data?.years.find((a) => a.year === y) ?? null;
+		let suivant: Dialogue | null;
+		switch (d.kind) {
+			case 'registration': {
+				if (!d.edit) {
+					suivant = d;
+					break;
+				}
+				const r = inscription(d.edit.id);
+				suivant = r ? { kind: 'registration', edit: r } : null;
+				break;
+			}
+			case 'year': {
+				// Une année créée entre-temps devient la ligne modifiée.
+				const a = annee(d.edit?.year ?? yYear);
+				suivant = d.edit && !a ? null : { kind: 'year', edit: a };
+				break;
+			}
+			case 'delete-registration': {
+				const r = inscription(d.target.id);
+				suivant = r ? { kind: 'delete-registration', target: r } : null;
+				break;
+			}
+			case 'delete-year': {
+				const a = annee(d.target.year);
+				suivant = a ? { kind: 'delete-year', target: a } : null;
+				break;
+			}
+			case 'none':
+				suivant = d;
+				break;
+		}
+		if (suivant === null) {
+			fermer();
+			toast.error(erreur);
+			return;
+		}
+		dialogue = suivant;
+		warnings = null;
 	}
 
 	const groupes = $derived(warnings ? groupWarnings(warnings) : []);
@@ -490,7 +551,7 @@
 						<p class="text-muted-foreground text-xs" data-testid="vat-settings-flat-rate-hint">
 							{i18nMsg(
 								'vat-settings-flat-rate-hint',
-								"Le taux forfaitaire n'est pas offert : il est réservé aux associations (art. 37 al. 5 LTVA).",
+								"Le taux forfaitaire n'est pas offert : la loi le réserve aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA), et Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association.",
 							)}
 						</p>
 					{/if}

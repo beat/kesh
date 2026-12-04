@@ -1652,7 +1652,7 @@ jour assujetti ; `registeredTo`, **dernier jour, inclus**, `null` = en cours ;
 `full`, `partial` ou `none`). Une date est **assujettie** si une inscription la
 couvre et que son année est réglée. `GET /vat-settings` rend `{ registrations,
 years, rules }`, où `rules` donne les périodicités admises par méthode et
-`flatRateAllowed` (une association seulement) ; `GET /vat-settings/status?date=`
+`flatRateAllowed` (une société de type `Association` seulement, cf. `VAT_FLAT_RATE_NOT_ALLOWED`) ; `GET /vat-settings/status?date=`
 rend `{ date, subject, reason, registration, setting }` (sans `date` : le jour de
 Zurich ; `reason` : `not_registered` ou `year_not_set`). Les mutations,
 réservées à l'Administrateur : `POST /vat-settings/registrations` (`201`),
@@ -1772,7 +1772,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`vn` heurte `VN`). `details.code`. *(depuis la release de l'Epic TVA-1.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic TVA-1.)* |
 | `400` | `VAT_PERIODICITY_INCOMPATIBLE` | `PUT /vat-settings/years/{year}` : périodicité que la méthode n'admet pas (effective : mensuel, trimestriel, annuel ; TDFN : semestriel, annuel ; art. 35 al. 1 LTVA). `details: { method, periodicity }`. *(depuis la release de l'Epic TVA-1.)* |
-| `400` | `VAT_FLAT_RATE_NOT_ALLOWED` | `PUT /vat-settings/years/{year}` : méthode des taux forfaitaires pour une société qui n'est pas une association, à la création de l'année ou au passage à cette méthode (art. 37 al. 5 LTVA ; art. 97 OTVA). *(depuis la release de l'Epic TVA-1.)* |
+| `400` | `VAT_FLAT_RATE_NOT_ALLOWED` | `PUT /vat-settings/years/{year}` : méthode des taux forfaitaires pour une société dont le type (`orgType`) n'est pas `Association`, à la création de l'année ou au passage à cette méthode. La loi réserve cette méthode aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh, qui ne modélise pas les deux autres, ne l'offre aujourd'hui qu'aux sociétés de type `Association`. *(depuis la release de l'Epic TVA-1.)* |
 | `400` | `VAT_SETTINGS_REASON_REQUIRED` | Mutation réelle d'un réglage TVA dont un avertissement rendu est de nature `exception`, sans `reason` (texte non blanc). Rien n'est écrit. `details.warnings`. Jamais rendu par `?dryRun=true`. *(depuis la release de l'Epic TVA-1.)* |
 | `409` | `VAT_REGISTRATION_OVERLAP` | `POST`, `PUT /vat-settings/registrations…` : l'inscription chevauche une autre inscription de la société (bornes incluses). `details.otherRegistrationId`. *(depuis la release de l'Epic TVA-1.)* |
 | `409` | `VAT_YEAR_FILED` | Mutation d'un réglage TVA qui toucherait une année portant une période déposée : création ou suppression de l'année, changement de sa méthode, de sa périodicité, de son mode ou de son autorisation, ou d'une inscription qui change sa couverture (les deux conventions restent modifiables). `details.year`. Les dépôts n'existent pas encore : ce refus ne se produit pas avant leur arrivée. *(depuis la release de l'Epic TVA-1.)* |

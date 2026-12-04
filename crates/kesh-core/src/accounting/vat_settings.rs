@@ -204,6 +204,18 @@ pub const SEUIL_LIBERATION: Decimal = Decimal::from_parts(100_000, 0, 0, false, 
 /// Les constantes **à confirmer**, par leur nom (conception § 11, risque 3) : la
 /// confirmation d'un point de droit retire son nom d'ici et la mention de sa
 /// documentation, en un seul endroit.
+///
+/// ⚠️ **Deux valeurs sont aussi écrites en toutes lettres dans des textes**, qui
+/// ne lisent pas la constante (revue de code P1, L5) : une confirmation qui en
+/// change la valeur reprend aussi ces sites, dans les quatre catalogues
+/// (`crates/kesh-i18n/locales/*/messages.ftl`), les replis de
+/// `frontend/src/lib/features/vat-settings/vat-settings-labels.ts` et le manuel
+/// (`docs/manual/fr/user-manual.tex`, section *Paramètres TVA*) :
+/// - `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` (« trois périodes ») :
+///   `vat-settings-warning-net-tax-rate-too-early`, et la liste des exceptions
+///   du manuel ;
+/// - `SEUIL_LIBERATION` (« 100 000 francs ») :
+///   `vat-settings-warning-exemption-threshold`.
 pub const CONSTANTES_A_CONFIRMER: &[&str] = &[
     "PERIODICITES_TAUX_FORFAITAIRE",
     "PERIODES_MIN_EFFECTIVE_AVANT_TDFN",
@@ -650,8 +662,11 @@ pub enum Refus {
         method: VatMethod,
         periodicity: VatPeriodicity,
     },
-    /// Taux forfaitaire hors d'une association (art. 37 al. 5 LTVA ; art. 97
-    /// OTVA).
+    /// Taux forfaitaire pour une société qui n'est pas de type `Association`.
+    /// La loi ouvre la méthode aux collectivités publiques, aux associations et
+    /// aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh ne modélise que
+    /// la deuxième catégorie (`companies.org_type`) : sa limite, plus étroite
+    /// que la loi, se dit séparément de la règle.
     TauxForfaitaireRefuse,
     /// Deux inscriptions de la société se chevauchent.
     ChevauchementInscription { autre: Option<i64> },
@@ -690,8 +705,9 @@ impl fmt::Display for Refus {
                 )
             }
             Self::TauxForfaitaireRefuse => f.write_str(
-                "la méthode des taux forfaitaires est réservée aux associations \
-                 (art. 37 al. 5 LTVA ; art. 97 OTVA)",
+                "la méthode des taux forfaitaires est réservée aux collectivités publiques, \
+                 aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; \
+                 Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association",
             ),
             Self::ChevauchementInscription { .. } => {
                 f.write_str("cette inscription chevauche une autre inscription de la société")
@@ -732,14 +748,17 @@ pub const AFC_REFERENCE_MAX_LEN: usize = 64;
 
 /// Validation des champs d'une année, **avant** toute lecture en base (ordre de
 /// l'AC-6, C-3-25) : champs d'autorisation réservés au mode reçu (art. 39 al. 2
-/// LTVA, C-3-10), référence non blanche et de 64 caractères au plus.
+/// LTVA, C-3-10), référence non blanche et de 64 caractères au plus **une fois
+/// rognée**. Rend la référence rognée, celle qui s'enregistre : le rognage se
+/// fait une seule fois, ici, avant le contrôle de longueur.
 pub fn valider_champs_annee(
     consideration: VatConsideration,
     received_authorized_on: Option<NaiveDate>,
     afc_reference: Option<&str>,
-) -> Result<(), ErreurChamp> {
+) -> Result<Option<String>, ErreurChamp> {
+    let afc_reference = afc_reference.map(str::trim);
     if let Some(r) = afc_reference {
-        if r.trim().is_empty() {
+        if r.is_empty() {
             return Err(ErreurChamp::new(
                 "afcReference",
                 "la référence ne peut être blanche",
@@ -766,7 +785,7 @@ pub fn valider_champs_annee(
             ));
         }
     }
-    Ok(())
+    Ok(afc_reference.map(str::to_string))
 }
 
 /// Validation des champs d'une inscription, avant toute lecture en base : fin
@@ -1174,6 +1193,12 @@ pub fn annees_touchees(
     v
 }
 
+/// Nombre maximal d'années que liste `REGISTRATION_YEARS_NOT_SET` : les
+/// premières années sans réglage de l'inscription, dans l'ordre (revue de code
+/// P1, L7). Cinquante couvre toute inscription réelle (une durée d'activité
+/// entière) et borne le cas d'école d'une inscription du 1000-01-01.
+pub const ANNEES_NON_REGLEES_MAX: usize = 50;
+
 /// Contrôle une mutation d'inscription (AC-7, AC-10) : le refus de droit, dans
 /// l'ordre `VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, ou les avertissements
 /// neufs (par différence) et d'opération. Les refus de validation des champs
@@ -1225,8 +1250,12 @@ pub fn controler_inscription(
             || contexte.aujourd_hui.year().max(p.du.year()),
             |au| au.year(),
         );
+        // Bornée à `ANNEES_NON_REGLEES_MAX` (revue de code P1, L7) : une
+        // inscription du 1000-01-01, admise par les bornes, n'emplit ni la
+        // réponse, ni l'audit, ni l'écran de mille années.
         let non_reglees: Vec<i32> = (p.du.year()..=fin)
             .filter(|y| reglage(contexte.annees, *y).is_none())
+            .take(ANNEES_NON_REGLEES_MAX)
             .collect();
         if !non_reglees.is_empty() {
             out.push(Avertissement {

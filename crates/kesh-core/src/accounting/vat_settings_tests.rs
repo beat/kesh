@@ -385,6 +385,44 @@ fn champs_d_autorisation_en_convenu_refuses() {
     assert!(valider_champs_annee(Agreed, None, None).is_ok());
 }
 
+/// Revue de code P1, L4 : la longueur se contrôle sur la référence **rognée**,
+/// celle qui s'enregistre ; 64 caractères entourés d'espaces sont admis, et
+/// la valeur rendue est rognée.
+#[test]
+fn reference_afc_rognee_avant_le_controle_de_longueur() {
+    let soixante_quatre = "x".repeat(AFC_REFERENCE_MAX_LEN);
+    let brute = format!("  {soixante_quatre}  ");
+    assert_eq!(
+        valider_champs_annee(Received, None, Some(&brute)).unwrap(),
+        Some(soixante_quatre)
+    );
+    assert_eq!(
+        valider_champs_annee(Received, None, Some(" AFC-1 ")).unwrap(),
+        Some("AFC-1".to_string())
+    );
+    let e =
+        valider_champs_annee(Received, None, Some(&format!(" {} ", "x".repeat(65)))).unwrap_err();
+    assert_eq!(e.champ, "afcReference");
+    assert_eq!(valider_champs_annee(Agreed, None, None).unwrap(), None);
+}
+
+/// Revue de code P1, M2 : le refus dit la règle légale (collectivités
+/// publiques, associations, fondations ; art. 37 al. 5 LTVA) **puis** la limite
+/// propre à Kesh (sociétés de type Association), séparément.
+#[test]
+fn refus_du_taux_forfaitaire_dit_la_loi_puis_la_limite_de_kesh() {
+    let texte = Refus::TauxForfaitaireRefuse.to_string();
+    for attendu in [
+        "collectivités publiques",
+        "associations",
+        "fondations",
+        "art. 37 al. 5 LTVA",
+        "Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association",
+    ] {
+        assert!(texte.contains(attendu), "« {attendu} » absent de : {texte}");
+    }
+}
+
 #[test]
 fn annee_deposee_refuse_creation_suppression_et_champs_gouvernes() {
     let i = toujours();
@@ -1238,6 +1276,41 @@ fn registration_years_not_set_borne() {
     )
     .unwrap();
     assert!(a_le(&v, C::RegistrationYearsNotSet).is_none());
+}
+
+/// Revue de code P1, L7 : une inscription très ancienne (admise par les bornes)
+/// ne liste que les `ANNEES_NON_REGLEES_MAX` premières années sans réglage.
+#[test]
+fn registration_years_not_set_bornee_vers_le_passe() {
+    let vide = BTreeSet::new();
+    let p = Inscription {
+        id: None,
+        du: d(1000, 1, 1),
+        au: None,
+    };
+    let v = controler_inscription(
+        OperationInscription::Creation { proposee: &p },
+        ctx_ins(&[], &[], &vide, d(2034, 5, 10)),
+    )
+    .unwrap();
+    let a = a_le(&v, C::RegistrationYearsNotSet).unwrap();
+    assert_eq!(a.years, (1000..1050).collect::<Vec<i32>>());
+    assert_eq!(a.years.len(), ANNEES_NON_REGLEES_MAX);
+    // Une inscription réelle (onze années sans réglage) reste listée en entier.
+    let p = Inscription {
+        id: None,
+        du: d(2020, 1, 1),
+        au: None,
+    };
+    let v = controler_inscription(
+        OperationInscription::Creation { proposee: &p },
+        ctx_ins(&[], &[], &vide, d(2030, 6, 1)),
+    )
+    .unwrap();
+    assert_eq!(
+        a_le(&v, C::RegistrationYearsNotSet).unwrap().years,
+        (2020..=2030).collect::<Vec<i32>>()
+    );
 }
 
 #[test]

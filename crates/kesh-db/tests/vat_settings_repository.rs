@@ -203,7 +203,10 @@ async fn chargeur_trie_et_statut_a_la_date(pool: MySqlPool) {
         vs::status_at(&mut *tx, a, d(2026, 1, 1)).await.unwrap(),
         StatutTva::Assujetti { .. }
     ));
-    assert!(!vs::year_has_filed_period(&mut tx, a, 2026).await.unwrap());
+    assert!(!vs::year_has_filed_period(&mut *tx, a, 2026).await.unwrap());
+    // Générique en exécuteur comme `status_at` (revue de code P1, L8) : un pool
+    // aussi.
+    assert!(!vs::year_has_filed_period(&pool, a, 2026).await.unwrap());
 }
 
 /// AC-8 — garde du point d'accroche : tant que le marqueur `ACCROCHE-TVA-4` est

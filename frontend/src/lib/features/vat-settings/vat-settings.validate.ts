@@ -17,9 +17,15 @@ import type {
 /** Les méthodes, dans l'ordre de déclaration. */
 export const METHODS: readonly VatMethod[] = ['effective', 'net_tax_rate', 'flat_rate'];
 
-/** Les méthodes offertes : le taux forfaitaire seulement si la société le peut. */
-export function offeredMethods(rules: VatRules): VatMethod[] {
-	return METHODS.filter((m) => m !== 'flat_rate' || rules.flatRateAllowed);
+/**
+ * Les méthodes offertes : le taux forfaitaire seulement si la société le peut —
+ * ou si c'est la méthode **courante** de l'année modifiée (revue de code P1, L3) :
+ * une société qui n'est plus Association garde son année en taux forfaitaire
+ * (C-3-17), et une liste sans cette option ferait afficher une autre méthode que
+ * celle envoyée.
+ */
+export function offeredMethods(rules: VatRules, current?: VatMethod): VatMethod[] {
+	return METHODS.filter((m) => m !== 'flat_rate' || rules.flatRateAllowed || m === current);
 }
 
 /** Les périodicités admises pour une méthode, telles que le serveur les dit. */

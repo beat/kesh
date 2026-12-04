@@ -368,6 +368,31 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-3-36** (développement) — Le numéro TVA s'affiche par une clé à variable (`vat-settings-number-display` :
   `{ $number } TVA`, `MWST`, `IVA`, `VAT`), et l'écran pré-remplit une inscription neuve avec l'IDE de la société
   (`GET /companies/current`), sans bloquer si la lecture échoue. Réversible.
+- **C-3-37** (revue de code P1, L8) — `year_has_filed_period` devient générique en exécuteur (`Acquire`), comme
+  l'AC-8 le nomme et comme `status_at` ; remplace C-3-32. Le corps ne lit encore rien (pas d'`acquire().await`) :
+  les handlers restent `Send`. Si TVA-4.1, en branchant la requête, rend le futur d'un handler non `Send` (C-3-31),
+  elle reprend le patron `status_at` / `status_at_on` (note au doc-comment). Alternative : garder `&mut Transaction`
+  et écrire l'écart (écartée : l'AC-8 nomme un exécuteur). Réversible.
+- **C-3-38** (revue de code P1, L7) — `REGISTRATION_YEARS_NOT_SET` liste au plus `ANNEES_NON_REGLEES_MAX`
+  (cinquante) années, les **premières** sans réglage de l'inscription, dans l'ordre. Motif : une inscription du
+  1000-01-01, admise par les bornes, ne doit emplir ni la réponse, ni l'audit, ni l'écran ; cinquante couvre toute
+  inscription réelle (une borne de dix, essayée d'abord, tronquait les onze années d'un cas réel de
+  `vat_settings_e2e`) ; garder les premières dit où le réglage commence à manquer. Alternatives : les plus récentes
+  (écartée : une inscription jusqu'au 9999-12-31 rendrait les dernières années du calendrier) ; un paramètre « et N
+  autres » (écartée : nouveau paramètre de libellé dans les quatre
+  catalogues et G28 pour un cas d'école). Réversible (`kesh-core`).
+- **C-3-39** (revue de code P1, M2) — Le refus `VAT_FLAT_RATE_NOT_ALLOWED`, l'aide de l'écran, le manuel et le guide
+  d'API disent **la règle légale** (collectivités publiques, associations, fondations ; art. 37 al. 5 LTVA) **puis la
+  limite de Kesh** (sociétés de type Association seulement), séparément. Le comportement ne change pas (Q-3-4).
+  Réversible (textes).
+- **C-3-40** (revue de code P1, L2, L3) — Écran : après un `409 OPTIMISTIC_LOCK_CONFLICT`, le dialogue reprend la
+  ligne à jour (sa `version`) en gardant la saisie, et la simulation se refait ; une ligne disparue ferme le dialogue
+  (refus en notification). La méthode **courante** d'une année en taux forfaitaire reste offerte dans la liste
+  (`offeredMethods(rules, current)`), même si la société n'est plus Association (C-3-17). Réversible.
+- **C-3-41** (revue de code P1, L6) — `MID_YEAR_CHANGE` se lit « changement d'une année déjà commencée » (quatre
+  locales, repli, manuel) : il couvre l'année en cours comme une année passée qu'on corrige, conformément à la lettre
+  de l'AC-7 (émis dès le 1er janvier N). Alternative : ne l'émettre que pour l'année en cours (écartée : change le
+  comportement fixé par l'AC-7). Réversible (textes).
 
 ## Questions produit
 

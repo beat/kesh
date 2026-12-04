@@ -95,6 +95,22 @@ describe('vat-settings-labels', () => {
 		expect(refusalText(validation)).toBe('vatNumber : invalide');
 	});
 
+	it('le taux forfaitaire : la règle de la loi, puis la limite de Kesh (revue P1, M2)', () => {
+		const fr = catalogue('fr-CH');
+		const repli = VAT_SETTINGS_REFUSAL_LABELS.VAT_FLAT_RATE_NOT_ALLOWED[1];
+		expect(fr.get('vat-settings-refusal-flat-rate-not-allowed')).toBe(repli);
+		const attendus = [
+			'collectivités publiques',
+			'associations',
+			'fondations',
+			'art. 37 al. 5 LTVA',
+			'type Association',
+		];
+		for (const texte of [repli, fr.get('vat-settings-flat-rate-hint') ?? '']) {
+			for (const attendu of attendus) expect(texte).toContain(attendu);
+		}
+	});
+
 	it('le numéro TVA porte le suffixe de la langue', () => {
 		expect(vatNumberDisplay('CHE-109.322.551')).toBe('CHE-109.322.551 TVA');
 	});
