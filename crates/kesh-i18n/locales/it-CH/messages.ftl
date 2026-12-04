@@ -4812,4 +4812,10 @@ audit-log-action-vat-code-swiss-set-installed = Set svizzero di codici IVA insta
 error-vat-code-duplicate = Il codice IVA « { $code } » esiste già nella società.
 error-vat-code-in-use = Questo codice IVA è utilizzato: non si elimina e non cambia né genere, né cifra, né categoria, né metodi (si disattiva).
 
+## Story tva1-2a (Epic TVA-1, #395) — aliquota IVA controllata alla data: i tre
+## rifiuti `VAT_RATE_NOT_VALID_AT_DATE` (documento, nota di credito, articolo).
+error-vat-rate-not-valid-at-date = Aliquota IVA non in vigore al { $date }: { $rates } %. Scegliete un’aliquota valida a questa data; per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA, che ne pone le aliquote; altrimenti (anche per una data anteriore al 2018, che il set non copre) registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone.
+error-vat-rate-not-valid-at-invoice-date = La nota di credito riprende le aliquote della fattura del { $date }. Aliquote rifiutate: { $rates } % (non in vigore a questa data, o disattivate nel frattempo). Per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA, che ne pone le aliquote; per una data anteriore al 2018 o un’aliquota mai definita, registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone; un’aliquota disattivata non si riattiva dallo schermo: solo una richiesta di un amministratore connesso all’API la ripristina (PUT su /api/v1/vat-rates/ seguito dall’identificativo dell’aliquota, attiva a vero, rinviando la sua descrizione, la sua fine di validità e la sua versione attuali).
+error-vat-rate-not-valid-today = Aliquota IVA non valida: { $rates } % (scaduta, disattivata o sconosciuta alla società). Un articolo può portare solo un’aliquota valida oggi o in seguito; scegliete un’aliquota in vigore.
+
 reminders-error-pdf-with-message = { $label }: { $message }

@@ -269,6 +269,28 @@ pub async fn disable_rounding_to_5_centimes(
     Ok(())
 }
 
+/// Story tva1-2a (#395) — déclare pour `company_id` un taux de TVA de test,
+/// catégorie `custom`, valide du 2018-01-01 **sans fin**, pour les tests dont le
+/// taux n'est pas l'objet (calculs d'arrondi à un taux choisi, rendu figé d'une
+/// version antérieure) : depuis la tva1-2a, une facture ne se crée, ne se valide
+/// et ne se crédite qu'à un taux en vigueur à sa date. Jamais un affaiblissement
+/// du contrôle : le taux est déclaré, comme le ferait l'administrateur.
+pub async fn declare_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'test-custom', ?, '2018-01-01', NULL)",
+    )
+    .bind(company_id)
+    .bind(rate)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Variante de [`seed_accounting_company`] qui **omet le `fiscal_year`**.
 ///
 /// Cas d'usage : tester l'AC #34 de Story 9-1 (Issue #90) — page `/reports`

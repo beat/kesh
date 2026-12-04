@@ -2473,10 +2473,13 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     ),
     // Story 36-16a (#1167) : 13 → 14 `pub async fn`, 15 → 16 `async fn` — le
     // changement de compte analytique d'une facture, mutant qu'aucun outil ne sert.
+    // Story tva1-2a (#395) : 16 → 17 `async fn` — l'aide `controler_les_taux`, le
+    // contrôle des taux à la date des deux mutants `create_invoice` et
+    // `update_invoice` (remplace l'appel au module `vat`, hors de ce fichier).
     (
         "routes/invoices.rs",
         14,
-        16,
+        17,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -2490,6 +2493,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
             "write_off_invoice_handler",
         ],
         &[
+            "controler_les_taux",
             "ensure_contact_belongs_to_company",
             "with_draft_rounding_preview",
         ],

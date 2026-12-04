@@ -4817,4 +4817,10 @@ audit-log-action-vat-code-swiss-set-installed = Swiss set of VAT codes installed
 error-vat-code-duplicate = The VAT code “{ $code }” already exists in this company.
 error-vat-code-in-use = This VAT code is in use: it cannot be deleted, and its kind, box, category and methods cannot change (it can be deactivated).
 
+## Story tva1-2a (Epic TVA-1, #395) — VAT rate checked at the date: the three
+## `VAT_RATE_NOT_VALID_AT_DATE` refusals (document, credit note, product).
+error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }%. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes, which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
+error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates }% (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes, which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
+error-vat-rate-not-valid-today = VAT rate not valid: { $rates }% (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
+
 reminders-error-pdf-with-message = { $label }: { $message }

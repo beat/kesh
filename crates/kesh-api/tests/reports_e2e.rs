@@ -1607,6 +1607,11 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     .execute(pool)
     .await
     .unwrap();
+    // Story tva1-2a (#395) : la validation contrôle les taux à la date ; une
+    // société montée à la main reçoit les quatre taux 2024, comme à l'onboarding.
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(pool, ctx.company_id)
+        .await
+        .unwrap();
 
     let contact_id = contacts::create(
         pool,

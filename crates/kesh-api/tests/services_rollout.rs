@@ -1900,6 +1900,14 @@ impl Factures {
 
 async fn poser_factures(pool: &MySqlPool) -> Factures {
     let s = societe(pool).await;
+    // Story tva1-2a (#395) : les factures de 2021 (dates de l'objet du test,
+    // échues) portent 8,10 %, montants choisis pour un TTC rond aux 5 centimes ;
+    // la validation contrôle les taux à la date. Le test déclare ce taux
+    // (`custom`, dès 2018) plutôt que de reprendre ses montants au 7,70 de 2021 :
+    // le taux n'est pas l'objet de ces listes.
+    kesh_db::test_fixtures::declare_custom_vat_rate(pool, s.company_id, dec!(8.10))
+        .await
+        .expect("taux 8,10 déclaré dès 2018");
     let jour = |a, m, j| NaiveDate::from_ymd_opt(a, m, j).unwrap();
     let mut clients = [0; 5];
     for (i, nom) in ["Bravo SA", "Alpha SA", "Delta SA", "Charlie SA", "Echo SA"]
