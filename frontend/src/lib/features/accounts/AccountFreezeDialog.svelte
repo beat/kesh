@@ -127,7 +127,7 @@
 					<p class="mt-1 text-xs text-destructive" data-testid="account-freeze-full-out-of-range">
 						{i18nMsg(
 							'accounts-freeze-out-of-range',
-							"La date doit suivre la borne actuelle et précéder aujourd'hui.",
+							"La date doit précéder aujourd'hui et, si le compte est déjà gelé, suivre la borne actuelle.",
 						)}
 					</p>
 				{/if}
@@ -163,7 +163,7 @@
 					<p class="mt-1 text-xs text-destructive" data-testid="account-freeze-amounts-out-of-range">
 						{i18nMsg(
 							'accounts-freeze-out-of-range',
-							"La date doit suivre la borne actuelle et précéder aujourd'hui.",
+							"La date doit précéder aujourd'hui et, si le compte est déjà gelé, suivre la borne actuelle.",
 						)}
 					</p>
 				{/if}
