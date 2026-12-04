@@ -207,51 +207,46 @@ const APPELANTS_REAFFECTATION: &[(&str, &str, &str)] = &[(
     "refuse_if_frozen à l'étape 6 bis, avant refuse_if_exposed et toute écriture",
 )];
 
-/// Modificateurs qui peuvent séparer le verbe de `INTO` / `FROM` ou de la table.
-const MODIFICATEURS: [&str; 5] = [
-    "IGNORE",
-    "LOW_PRIORITY",
-    "HIGH_PRIORITY",
-    "DELAYED",
-    "QUICK",
-];
+/// Les verbes d'écriture cherchés, **où qu'ils soient** dans le littéral (un
+/// littéral peut porter son verbe après un fragment).
+const VERBES: [&str; 5] = ["INSERT", "REPLACE", "UPDATE", "DELETE", "TRUNCATE"];
 
-/// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`],
-/// au mot entier — insensible à la casse, blancs et échappements compris.
+/// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`] —
+/// insensible à la casse, blancs et échappements compris.
+///
+/// Revue de code P1 (M2) : la reconnaissance de la forme est celle du dépôt,
+/// `kesh_db::sql_lexical` (`est_ecriture`, `tables_nommees`), et non une copie
+/// plus étroite : pour chaque verbe d'écriture du texte, au mot entier, la
+/// suite du texte depuis ce verbe est jugée comme un statement. Ainsi `INSERT`
+/// sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN journal_entries`, les
+/// modificateurs (`IGNORE`, `LOW_PRIORITY`, …) et `TRUNCATE` sont vus.
 fn ecritures_du_texte(texte: &str) -> Vec<(&'static str, &'static str)> {
-    let mots: Vec<String> = texte
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|m| !m.is_empty())
-        .map(|m| m.to_ascii_uppercase())
-        .collect();
+    use kesh_db::sql_lexical::{est_ecriture, tables_nommees};
+    let octets = texte.as_bytes();
+    let est_mot = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let mut out = Vec::new();
-    for (n, mot) in mots.iter().enumerate() {
-        let (verbe, liaison): (&'static str, Option<&str>) = match mot.as_str() {
-            "INSERT" => ("INSERT", Some("INTO")),
-            "REPLACE" => ("REPLACE", Some("INTO")),
-            "DELETE" => ("DELETE", Some("FROM")),
-            "UPDATE" => ("UPDATE", None),
-            _ => continue,
-        };
-        let mut i = n + 1;
-        while mots
-            .get(i)
-            .is_some_and(|m| MODIFICATEURS.contains(&m.as_str()))
-        {
+    let mut i = 0;
+    while i < octets.len() {
+        if !est_mot(octets[i]) || (i > 0 && est_mot(octets[i - 1])) {
             i += 1;
+            continue;
         }
-        if let Some(l) = liaison {
-            if mots.get(i).map(String::as_str) != Some(l) {
-                continue;
+        let mut fin = i;
+        while fin < octets.len() && est_mot(octets[fin]) {
+            fin += 1;
+        }
+        let mot = &texte[i..fin];
+        if let Some(verbe) = VERBES.iter().find(|v| mot.eq_ignore_ascii_case(v)) {
+            let suite = &texte[i..];
+            if est_ecriture(suite) {
+                for nom in tables_nommees(suite) {
+                    if let Some(table) = TABLES.iter().find(|t| nom.eq_ignore_ascii_case(t)) {
+                        out.push((*verbe, *table));
+                    }
+                }
             }
-            i += 1;
         }
-        if let Some(table) = mots
-            .get(i)
-            .and_then(|m| TABLES.iter().find(|t| m.eq_ignore_ascii_case(t)))
-        {
-            out.push((verbe, *table));
-        }
+        i = fin;
     }
     out
 }
@@ -597,4 +592,43 @@ fn the_detectors_on_built_cases() {
         .map(|(_, n, _)| n)
         .collect();
     assert_eq!(appelants, ["appelle"]);
+}
+
+/// Revue de code P1 (M2) : les formes que l'ancienne copie ne voyait pas.
+#[test]
+fn the_detector_sees_the_wider_forms() {
+    let cas = [
+        (
+            "INSERT journal_entry_lines (a) VALUES (?)",
+            "INSERT journal_entry_lines",
+        ),
+        (
+            "DELETE jel FROM journal_entry_lines jel WHERE jel.entry_id = ?",
+            "DELETE journal_entry_lines",
+        ),
+        (
+            "UPDATE accounts a JOIN journal_entries je ON je.id = a.id SET a.x = 1",
+            "UPDATE journal_entries",
+        ),
+        ("TRUNCATE TABLE journal_entries", "TRUNCATE journal_entries"),
+        (
+            "UPDATE LOW_PRIORITY journal_entries SET x = 1",
+            "UPDATE journal_entries",
+        ),
+    ];
+    for (texte, attendu) in cas {
+        let vus: Vec<String> = ecritures_du_texte(texte)
+            .into_iter()
+            .map(|(v, t)| format!("{v} {t}"))
+            .collect();
+        assert!(vus.contains(&attendu.to_string()), "{texte} : {vus:?}");
+    }
+    // Ni une lecture verrouillante, ni un `ON DUPLICATE KEY UPDATE` de colonne.
+    assert!(
+        ecritures_du_texte("SELECT id FROM journal_entries WHERE id = ? FOR UPDATE").is_empty()
+    );
+    assert!(
+        ecritures_du_texte("INSERT INTO accounts (a) VALUES (?) ON DUPLICATE KEY UPDATE a = 1")
+            .is_empty()
+    );
 }
