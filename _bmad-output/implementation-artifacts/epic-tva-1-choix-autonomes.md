@@ -313,6 +313,43 @@ produit sont écrites à part, et le développement suit la proposition de la co
   affichée » ; un champ de date non valide, la liste restant à son ancienne date, n'est jamais refusé pour son taux.
   Réversible.
 
+### Story tva1-2a — développement (2026-12-04)
+
+- **C-2a-dev-1** — *Contexte* : AC-1, forme du prédicat unique et des accès datés. *Retenu* : dans
+  `repositories/vat_rates.rs`, un `enum PorteeTaux { ALaDate(date), NonEchuAu(jour) }` qui rend le fragment SQL (deux
+  constantes, `PREDICAT_A_LA_DATE`, `PREDICAT_NON_ECHU_AU`) et ses dates à lier ; `list_valid_for_company` (liste datée,
+  tri `rate DESC`), `rates_not_valid` (contrôle : taux refusés, croissants), `ensure_rates_valid` (le contrôle ou le
+  `DbError`), `rates_of_priced_lines` (collecte des lignes chiffrées côté dépôt), toutes génériques sur l'exécuteur
+  sauf la dernière ; `find_for_category_at_date` passe au même prédicat. `taux_affiche` (normalisation des taux d'un
+  refus) et `VatRateBasis` vivent dans `kesh_db::errors`, à côté de la variante. *Alternatives* : une fonction qui rend
+  le fragment SQL par portée sans enum (deux signatures pour un même concept) ; le prédicat en Rust après une liste non
+  datée (ce que la story retire). *Réversibilité* : totale, interne au dépôt.
+- **C-2a-dev-2** — *Contexte* : AC-5, AC-7, place du contrôle. *Retenu* : validation — étape notée « (2 taux) », juste
+  avant « (2 ter) » (l'étiquette « (2 bis'') » est déjà celle du montant minimum) ; avoir — étape « (2 bis) », juste
+  après la copie des lignes et **avant** les réglages (3), si bien qu'un refus n'a pas même posé la ligne de réglages
+  par `INSERT IGNORE`. *Alternatives* : après les réglages, comme la validation (le refus serait identique, la
+  transaction annulée). *Réversibilité* : totale.
+- **C-2a-dev-3** — *Contexte* : AC-12, garde d'inventaire. *Retenu* : un fichier de test neuf,
+  `crates/kesh-api/tests/vat_rates_acces_garde.rs` (trois assertions, onze sondes) ; motif sans égard à la casse sur
+  `FROM`, `JOIN`, `UPDATE` (`DELETE FROM` est couvert par `FROM`), les `INSERT` exclus (écritures, hors champ de l'AC-12) ;
+  commentaires retirés par un petit analyseur qui respecte chaînes, chaînes brutes et caractères (une URL `https://`
+  dans une chaîne ne coupe pas la ligne : sonde). Les noms retirés sont composés par concaténation dans la garde et le
+  fichier est exempté par son chemin. *Alternatives* : ajout à `dates_recues_garde.rs` (garde d'un autre objet).
+  *Réversibilité* : totale.
+- **C-2a-dev-4** — *Contexte* : AC-9, graphie du taux. *Retenu* : `{ $rates } %` (espace) en fr-CH, de-CH et it-CH,
+  comme `vat-purchase-description` ; `{ $rates }%` en en-CH, comme `invoice-detail-vat-rate` ; plusieurs taux joints
+  par « , » (`7.70, 2.50 %`). *Alternatives* : l'espace insécable fine en français (aucune clé voisine ne l'emploie).
+  *Réversibilité* : totale (textes).
+- **C-2a-dev-5** — *Contexte* : AC-12, les deux SQL de tva1-1a hors du dépôt (recontrôle (1) de l'étape 0).
+  *Retenu* : déplacés dans `vat_rates.rs`, `key_exists_in_tx` (installation du jeu suisse) et
+  `canonical_category_in_tx` (catégorie d'un code), listés au doc-comment du module comme lectures non datées ; la liste
+  close de la garde reste vide. *Alternatives* : les inscrire à la liste close (la fiche préfère le déplacement).
+  *Réversibilité* : totale.
+- **C-2a-dev-6** — *Contexte* : AC-3, tests de `vat_rates_e2e.rs` qui lisaient la liste non datée pour trouver un taux
+  d'une autre société. *Retenu* : `vat_rates::list_all_by_company` filtré sur `active` (les tests ne sont pas dans le
+  périmètre de la liste close des appelants, `crates/*/src`). *Alternatives* : la liste datée (une date arbitraire dans
+  un test d'IDOR). *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-2-1** (tva1-2) — Avoir : jugé à la date de la facture créditée (taux de la vente, conception § 1.6) et non « à la date du document »
