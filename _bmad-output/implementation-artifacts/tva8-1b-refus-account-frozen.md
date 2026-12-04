@@ -1,6 +1,6 @@
 # Story tva8-1b : Refus `ACCOUNT_FROZEN` sur tous les chemins d'écriture
 
-Status: review
+Status: done
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -594,6 +594,16 @@ réaffectation aussi, `routes/invoices.rs` ligne 1484 ; reste à confirmer à l'
   seule » pour une création (quatre locales, repli Rust et son test) ; L3 test de sérialisation dans l'autre sens
   (`une_pose_attend_une_ecriture_en_vol_puis_passe`) ; L4 manuel (« quand l'une des écritures qu'il changerait est
   gelée ») ; L5 E2E sauté du 1er au 3 janvier, motif dit.
+
+- 2026-12-04 — **Revue de code, synthèse (boucle close)** : P1 complète (modèle A) 0/0/2/5 → P2 complète sur la
+  remédiation (modèle B) 0/0/0/7 → P3 ciblée sur la dernière remédiation `c1138a2ce` (modèle C) 0/0/0/1. P2 : F2 (message
+  du gel des montants pour tout geste), F3 (vocabulaire de-CH et it-CH, « gesperrt » / « bloccato »), F4 (deux
+  commentaires de décompte) corrigés ; F1 (test de sérialisation inverse qui simule l'écriture en vol), F5 (pas de test
+  d'écran du repassage en brouillon gelé), F6 (tournure du message du gel complet) acceptés ; F7 recompté par le gate.
+  P3-L1 (la phrase du gel des montants ne cite pas le lettrage ni les justificatifs, qui ne passent pas par le `PUT`)
+  accepté. Gates au dernier commit de code `c1138a2ce` : nextest complète **7382 passés, 20 ignorés** (`logs/1b-final3`,
+  dev4) ; frontend vert, Vitest **6609** (`logs/1b-final3`) ; E2E partiel **27 passés, 6 ignorés**
+  (`account-frozen-refusal`, `accounts-freeze`, `journal-entries` ; `logs/1b-e2e-final`).
 
 ## Dev Agent Record
 
