@@ -1,6 +1,6 @@
 # Story tva8-1a : Gel de compte — les deux bornes, leur pose et leur levée
 
-Status: review
+Status: done
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -580,6 +580,15 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
   `accounts.spec.ts`, redirection vers `/login` sans rapport avec le gel, vert au rejeu ; un autre sur ma propre
   date de contrôle, corrigée avant le commit.) Une passe ciblée sur ce correctif est à lancer (le patch touche du
   code de production).
+
+- 2026-12-04 — **Revue de code, synthèse (boucle close)** : P1 complète (modèle A) 0/0/1/6 → P2 ciblée sur la remédiation
+  `3ef1e9b0d` (modèle C) 0/0/1/2 → P3 ciblée sur la remédiation de l'orchestrateur `76c3eac38` (modèle C) 0/0/0/2.
+  P2-M1 (la phrase de date hors limites supposait une borne courante) corrigé par l'orchestrateur ; P3-L2 (test du
+  champ complet) corrigé en test seul (`test(1a)`), P3-L1 accepté (la phrase vaut pour chaque champ, lue avec sa
+  propre borne). Hors périmètre : P1-L3 (longueur du motif, au registre « Issues à ouvrir »), P1-L4 (en-têtes du
+  squash, C-1a-13). Gates au dernier commit de code : nextest complète 7336 passés, 20 ignorés (`logs/1a-fix2-i18n`) ;
+  frontend vert, Vitest 6604 (`logs/1a-fix2`), plus Vitest ciblé 13/13 après le test de P3 ; E2E partiel 15 passés
+  (`logs/1a-e2e-final`).
 
 ## Dev Agent Record
 
