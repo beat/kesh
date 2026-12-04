@@ -13,6 +13,18 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-0-3** (orchestrateur, 2026-12-03) — Signal de splitting de tva1-2 (P3 : trois MEDIUM venus des remédiations
   précédentes, recyclage) déclaré et non appliqué : sévérité décroissante (5, 7, 3 MEDIUM), quatre modules. La P4
   relit toutes les remédiations au code. Découpe serveur / écrans possible si la P4 recycle encore.
+- **C-0-4** (orchestrateur, 2026-12-04, écrit en validation P5 de tva1-4a) — Le dispositif de verrous sur les codes
+  TVA (lectures verrouillantes, fonctions `*_locked`, ordre `companies` → code, rejeu des routes des codes, tests à deux
+  connexions) recyclait des défauts depuis trois passes (P1 → P4) : il est remplacé par le plus simple. (1) L'intégrité
+  repose sur les clés étrangères `RESTRICT` : un `DELETE` de code employé échoue en 1451, traduit en
+  `409 VAT_CODE_IN_USE` ; une ligne ou un compte qui vise un code supprimé entre-temps échoue en 1452, traduit en `400`
+  nommant le champ (`lines[].vat.codeId` / `defaultVatCodeId`) ; aucune lecture verrouillante neuve, aucune fonction
+  `*_locked` / `*_for_update`, aucun rejeu ajouté. (2) Le gel des champs structurants d'un code employé reste contrôlé
+  sans verrou : la fenêtre de course (première utilisation pendant un `PUT` du code) est une limite écrite (fiche,
+  `docs/api-external.md`), avec une issue à ouvrir. (3) Les AC, tâches, tests de concurrence et obligations reportées
+  sur tva1-4b qui en dépendaient sont retirés. Sans effet sur le comportement visible hors de ces courses.
+  Alternatives : garder le dispositif (recyclage constaté) ; verrou sentinelle sur toute écriture codée (sérialise la
+  saisie). Réversible : un verrou se rajoute sans changer le contrat.
 - **C-0-1** (kickoff) — Plafond de la story de solde fixé à 4 issues. Alternative : 2 (Epic 56) ; écartée, l'epic
   porte trois migrations et un écran neuf. Réversible au kickoff suivant.
 
@@ -265,6 +277,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   ligne du code `FOR UPDATE` puis comptent les emplois en lecture verrouillante (`LOCK IN SHARE MODE`), les écritures
   et les comptes ne prenant pas le verrou sentinelle de la société. Alternative : faire prendre le verrou sentinelle à
   toute écriture codée ; écartée, elle sérialiserait toute la saisie d'une société. Réversible.
+  *(Retiré en validation P5 de tva1-4a : C-0-4.)*
 - **C-4a-p2-1** (validation P2 de tva1-4a) — `accepts_account_type` ne change pas pour `VatPayableDeferred` et
   `VatRecoverableDeferred` : son bras `_` accepte déjà actif et passif (décision D1 de la 14-3a). Alternative : fixer le
   côté (passif / actif) des rôles différés ; écartée, contraire à D1 (le plan de l'utilisateur décide du côté).
@@ -283,6 +296,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   les fonctions existantes verrouillantes ; écartée (sérialisation de la saisie sur la ligne du code). Réversible.
   *(Précisé en validation P3 de tva1-4a, C-4a-p3-1 : la première fonction devient
   `find_by_id_for_company_locked` à deux modes ; le motif « sérialisation » ne vaut que pour un `FOR UPDATE`.)*
+  *(Retiré en validation P5 de tva1-4a : C-0-4, aucune fonction verrouillante neuve.)*
 - **C-4a-p2-5** (validation P2 de tva1-4a) — `LineVat` dérive `Debug, Clone, PartialEq, Eq, Serialize, Deserialize`,
   `VatLineRole` aussi et `Copy` : `JournalEntryLineDraft` les dérive et porte le champ. Sans alternative utile (le
   brouillon ne compilerait pas). Réversible.
@@ -299,6 +313,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   n'est pas sérialisée. Ordre des verrous inchangé (`companies` d'abord dans les deux gestes, puis le code). Alternative :
   lecture non verrouillante et fenêtre écrite comme limite ; écartée, le contrôle de tva1-4b porterait sur un code
   qu'un geste concurrent vient de changer. Réversible.
+  *(Retiré en validation P5 de tva1-4a : C-0-4 retient l'alternative — lecture non verrouillante, clés étrangères
+  `RESTRICT`, fenêtre écrite comme limite.)*
 - **C-4a-p3-2** (validation P3 de tva1-4a) — Un `PUT` d'écriture dont une ligne omet `vat` l'écrit **sans code**
   (sémantique de remplacement, comme `projectId` ; les lignes n'ont pas d'identifiant), écrit à `docs/api-external.md`
   § 8 bis et testé. **tva1-5** : le formulaire de modification relit et renvoie `vat` de chaque ligne (sinon l'écran
@@ -322,6 +338,19 @@ produit sont écrites à part, et le développement suit la proposition de la co
   **modification** d'écriture (la création et le compte prennent `companies` d'abord, la sentinelle bloquerait avant le
   verrou du code) ; le test du compte affirme l'attente sur `companies` ; mutation du `FOR UPDATE` constatée. Sans
   alternative utile (un test qui ne peut pas rougir ne protège rien). Réversible.
+  *(C-4a-p4-1 à C-4a-p4-3 retirés en validation P5 de tva1-4a : C-0-4 — ni rejeu des routes des codes, ni ordre de
+  verrous imposé à tva1-4b, ni test à deux connexions.)*
+- **C-4a-p5-1** (validation P5 de tva1-4a, application de C-0-4) — Traductions : la 1451 d'un `DELETE /vat-codes/{id}`
+  se traduit **dans la route** (`409 VAT_CODE_IN_USE`, `details.id` pris au chemin, le message de MariaDB ne portant
+  pas l'identifiant du parent), sur le préfixe `Cannot delete or update a parent row` (toute clé vers `vat_codes` qui
+  n'est pas un emploi est `CASCADE`) ; les 1452 de `fk_jel_vat_code` et `fk_accounts_default_vat_code` dans la
+  traduction **globale** (nom de contrainte et préfixe `Cannot add or update a child row`, patron #184), en
+  `400 VALIDATION_ERROR` nommant le champ, clé i18n `error-vat-code-reference-unknown` ; tests sans concurrence (forme
+  du message au dépôt, traduction en unitaire). Alternatives : un numéro d'erreur porté par `DbError` (changement de
+  la variante partagée, hors périmètre) ; un code d'erreur dédié (`VAT_CODE_NOT_FOUND` appartient à tva1-4b, avec
+  `details.line`, que la 1452 ne peut pas fournir). Réversible.
+  *(C-4a-v1-2 précisé du même coup : un `codeId` inexistant rend ce `400` nommant `lines[].vat.codeId`, et non plus le
+  `FOREIGN_KEY_VIOLATION` générique.)*
 
 ## Questions produit
 

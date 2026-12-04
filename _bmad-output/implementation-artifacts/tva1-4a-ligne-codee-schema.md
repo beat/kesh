@@ -239,11 +239,14 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   contre la convention des champs neufs du compte.)*
 - Refus, tous limités au champ neuf ou à sa combinaison avec un rôle de TVA, **jugés dans la transaction du dépôt**
   (la ligne `accounts` est déjà prise `FOR UPDATE` par `update`, `:1353`), après les refus existants de la création
-  et de la modification et avant l'écriture — code lu **en lecture courante partagée** (`LOCK IN SHARE MODE`, par la
-  fonction neuve de l'AC-7, mode partagé ; C-4a-p3-1), seulement quand le corps pose un code (`Set`, ou création avec
-  un code), rôle effectif = celui du corps (il est exigé au `PUT` comme à la création) — et non en pré-vol par le
-  pool : code inconnu ou d'une autre société →
-  `400 VALIDATION_ERROR` nommant `defaultVatCodeId` ; code inactif → refusé, **sauf** s'il est déjà le défaut du
+  et de la modification et avant l'écriture — code lu par la fonction existante, **non verrouillante**,
+  `vat_codes::find_by_id_for_company` (`repositories/vat_codes.rs:108`), aucune lecture verrouillante neuve (C-0-4 ;
+  la transaction d'un compte tient déjà `companies`, `accounts.rs:233`, `:1348`, que le `PUT` et le `DELETE` d'un code
+  prennent `FOR UPDATE`, `routes/vat_codes.rs:518`, `:577` : les deux gestes s'excluent déjà), seulement quand le corps
+  pose un code (`Set`, ou création avec un code), rôle effectif = celui du corps (il est exigé au `PUT` comme à la
+  création) — et non en pré-vol par le pool : code inconnu ou d'une autre société →
+  `400 VALIDATION_ERROR` nommant `defaultVatCodeId` (un code supprimé entre la lecture et l'écriture échouerait à la
+  clé étrangère, 1452, traduite en ce même `400`, AC-7) ; code inactif → refusé, **sauf** s'il est déjà le défaut du
   compte (patron C-1a-rp1-3) ; défaut sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred` ou
   `VatRecoverableDeferred` (conception § 1.2), y compris quand c'est le rôle qui change sur un compte qui porte un
   défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT` (variante dédiée, message i18n, `details.accountId`). L'archivage et la
@@ -303,11 +306,13 @@ reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
   `vat` passe, JSON de réponse inchangé. *(Validation P1 : chemin d'écriture absent de l'inventaire, où la conversion
   figurait en `vat: None`.)*
 - **Limite assumée jusqu'à tva1-4b** : cette story ne lit pas le code reçu. Un `codeId` inexistant échoue à la clé
-  étrangère (MariaDB 1452 → `400 FOREIGN_KEY_VIOLATION` générique, `errors.rs:5749`) ; un `codeId` d'une **autre
-  société** s'enregistrerait (aucune clé étrangère ne porte la société). tva1-4b remplace les deux par
-  `400 VAT_CODE_NOT_FOUND` (son rang 1). En conséquence : la branche de l'epic ne se publie pas sans tva1-4b (en-tête),
-  et **aucun test de cette story ne fige** ces deux comportements (les tests de transport emploient des codes de la
-  société) (C-4a-v1-2).
+  étrangère (MariaDB 1452), que la traduction de l'AC-7 rend en `400 VALIDATION_ERROR` nommant `lines[].vat.codeId`,
+  **sans** `details.line` (le message de MariaDB ne dit pas quelle ligne) ; un `codeId` d'une **autre société**
+  s'enregistrerait (aucune clé étrangère ne porte la société). tva1-4b remplace les deux par `400 VAT_CODE_NOT_FOUND`
+  (son rang 1, lu avant l'écriture) ; la traduction de la 1452 reste alors le filet d'un code supprimé entre cette
+  lecture et l'`INSERT` (C-0-4). En conséquence : la branche de l'epic ne se publie pas sans tva1-4b (en-tête), et
+  **aucun test de route de cette story ne fige** ces deux comportements (les tests de transport emploient des codes
+  de la société ; la traduction se teste sur l'erreur, AC-7) (C-4a-v1-2, précisé en validation P5).
 
 **AC-6 — Inventaire des chemins d'écriture sur `journal_entry_lines`, et leur traitement des colonnes neuves.**
 Un tableau au Dev Agent Record, **ensemble clos** relu au code à T0 (règle « inventorier les sites non résolus ») ;
@@ -319,7 +324,7 @@ celui de la fiche, lu au code de la branche de l'epic :
 | Modification `PUT /journal-entries/{id}` | `routes/journal_entries.rs:1179` → `update` (`:1997`) → `update_in_tx` (`:2020`), `DELETE` `:2224`, `insert_lines` `:2242` | portées depuis la requête ; contrôlées par tva1-4b ; traversent le remplacement |
 | Conversion entre devises saisie (`POST /journal-entries/conversions`, `routes/journal_entries.rs:1090`, `parse_entry_body` `:1111`) | `create_conversion_with_policy` → `create_in_tx_with_policy` (`journal_entry_conversions.rs:615`) | **refusées** à la forme si la requête porte `vat` (AC-5, C-4a-v1-1, avant `parse_entry_body` ; un `vat` de mauvais type rend le `400` de `ConversionBody`, C-4a-p2-3) ; sinon `NULL` |
 | Contre-passations (`reverse_in_tx` `:3137`, `reverse_owned_in_tx` `:3212`, `reverse_at_next_fiscal_year_start_in_tx` `:3508`, toutes par `reverse_in_tx_inner` `:3646` ; appelants : routes `:580`, `:619`, annulations `invoice_settlements_write.rs:1138`, `reconciliation_cancel.rs:973`, `supplier_invoices.rs:3223`, `:3547`, `grouped_settlements.rs:1844`, `:2033`) | lecture des lignes `:3758-3761` (le `SELECT` et le tuple `OriginLine` gagnent les quatre colonnes), reconstruction `:3800` | **recopiées** de l'origine (débit et crédit permutés, même code, rôle, groupe, base) ; **non contrôlées** (C-4-10) — une contre-passation de 2025 datée en 2026 sur une année non assujettie reste possible |
-| Factures (`invoices.rs:2552`), avoirs (`credit_notes.rs:753`), règlements et soldes (`invoice_settlements_write.rs:363`, `:744`), règlements groupés et lots (`grouped_settlements.rs:1179`), factures fournisseur et paiements (`supplier_invoices.rs:2304`, `:2715`), rapprochements (`routes/reconciliation.rs:3054`, `:4076`, `:4555`, `:5444`, `:5920`), prestataires (`provider_accept.rs:1616`), Wise (`wise.rs:1159`), conversions hors saisie (`journal_entry_conversions.rs:625`, branche sans politique du cœur ; `:747`, conversion de prestataire) et ligne de différence de change (`:981`), réévaluation (`fx_revaluation.rs:940`), soldes de départ (`opening_balances.rs:504`) et leur complément (`opening_complement.rs:741`), démonstration (`kesh-seed/src/pieges.rs:527`) | `create_in_tx*` | `vat: None` : colonnes `NULL` ; aucun codage automatique avant TVA-5 et TVA-7 |
+| Factures (`invoices.rs:2552`), avoirs (`credit_notes.rs:753`), règlements et soldes (`invoice_settlements_write.rs:363`, `:744`), règlements groupés et lots (`grouped_settlements.rs:1179`), factures fournisseur et paiements (`supplier_invoices.rs:2304`, `:2715`), rapprochements (`routes/reconciliation.rs:3054`, `:4076`, `:4555`, `:5444`, `:5920`), prestataires (`provider_accept.rs:1616`), Wise (`wise.rs:1159`), conversions hors saisie (`journal_entry_conversions.rs:625`, branche sans politique du cœur ; `:747`, conversion de prestataire) et ligne de différence de change (`:981`), réévaluation (`fx_revaluation.rs:940`), soldes de départ (`opening_balances.rs:504`) et leur complément (`opening_complement.rs:741`), démonstration (`kesh-seed/src/pieges.rs:527`) | `create_in_tx`, `create_in_tx_with_policy`, `create`, `create_copying_projects_in_tx` (règlements groupés, `journal_entries.rs:528`), `create_opening_entry` / `create_opening_in_tx` (soldes de départ et complément, `:1140`, `:490`) — toutes par `create_in_tx_inner` (`:579`) | `vat: None` : colonnes `NULL` ; aucun codage automatique avant TVA-5 et TVA-7 |
 | Suppressions (`delete_in_tx` `:2417`, `unvalidate` des factures et des factures fournisseur) | `DELETE FROM journal_entries`, cascade | sans objet |
 | Lettrage (`letterings.rs:1204`, `:1409`), réimputation analytique (`project_reassignment.rs:369`) | `UPDATE` de colonnes nommées | ne touchent pas les colonnes neuves (vérifié par lecture de leur `SET`) |
 | Restauration d'une sauvegarde (`backup.rs:896`, `restore_body`) et remise à zéro de la démonstration (`kesh-seed/src/lib.rs:635`) | génériques (colonnes lues de `information_schema` / `DELETE` de table) | colonnes copiées telles quelles ; `NULL` depuis une sauvegarde antérieure (AC-7) |
@@ -345,86 +350,58 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   "vat_code_id")` et `("accounts", "default_vat_code_id")` (C-4-12) ; la garde `toute_cle_vers_vat_codes_est_triee`
   (`crates/kesh-db/tests/vat_codes_repository.rs:58-91`) reste verte ; tests : `DELETE /vat-codes/{id}` d'un code porté
   par une ligne ou par un défaut → `409 VAT_CODE_IN_USE` ; `inUse` de `GET /vat-codes` vrai ; champs structurants figés.
-- **Concurrence des emplois** (C-4a-v1-5). Jusqu'ici le seul emploi (`vat_code_equivalences`) s'écrivait sous le verrou
-  sentinelle de la société, que prennent aussi `PUT` et `DELETE /vat-codes/{id}` (`routes/vat_codes.rs:518`, `:577`) ; une
-  ligne d'écriture s'écrit **sans** lui, sauf à la création (le partagé de clé étrangère `company_id` de
-  l'`INSERT INTO journal_entries`, `:818` / `:835`, précède celui du code à l'`INSERT` des lignes, `:864`) ; la
-  **modification** (`update_in_tx`) ne prend pas `companies`, et un compte la prend déjà (`lock_company_currency_in_tx`,
-  `accounts.rs:233` à la création, `:1348` à la modification : en partage, ou `FOR UPDATE` selon le geste) — *validation
-  P4 : la fiche disait qu'un compte s'écrit sans le verrou sentinelle, ce qui est faux* (voir le cadre « Verrous, ordre
-  et interblocages » plus bas). Or `find_by_id_for_company` (`repositories/vat_codes.rs:108`)
-  et `references_of_in_tx` (`:301-322`) sont des lectures **non verrouillantes** : un `PUT` qui change le genre, le
-  chiffre, la catégorie ou les méthodes d'un code pendant qu'une écriture le pose passerait (son instantané ne voit
-  pas la ligne), et un `DELETE` concurrent finirait en `400 FOREIGN_KEY_VIOLATION` (1451) au lieu de `409`. Correctif
-  de cette story : dans le `PUT` et le `DELETE` d'un code, la ligne du code se lit `FOR UPDATE` (une écriture qui pose
-  le code tient un verrou partagé sur elle par le contrôle de clé étrangère : le `PUT` l'attend), puis le décompte des
-  emplois se lit en **lecture verrouillante** (`LOCK IN SHARE MODE`), qui voit la ligne validée entre-temps et bloque
-  les insertions suivantes de ce code jusqu'au commit. **Deux fonctions neuves** du dépôt
-  (`find_by_id_for_company_locked(tx, company_id, id, mode)`, `mode` ∈ { `Partage` → `LOCK IN SHARE MODE`,
-  `Exclusif` → `FOR UPDATE` }, et `references_of_locked_in_tx`, qui lit en `LOCK IN SHARE MODE` — nom corrigé en
-  validation P4 : `…_for_update_…` promettait un `FOR UPDATE` qu'elle ne prend pas) ; le `PUT` et le `DELETE` d'un code l'appellent en
-  `Exclusif`, la création et la modification d'un compte qui pose un défaut en `Partage` (AC-4, C-4a-p3-1).
-  `find_by_id_for_company` et `references_of_in_tx` **restent non verrouillantes** : la première sert la lecture des
-  codes cibles d'équivalence (`routes/vat_codes.rs:375`), la seconde la réponse `inUse` (`response_in_tx`, `:433`)
-  (C-4a-p2-4). *(Validation P3 : la fiche disait qu'une lecture verrouillante du code d'une ligne « sérialiserait
-  toute la saisie sur la ligne du code » ; c'est vrai d'un `FOR UPDATE`, non d'une lecture partagée — deux verrous
-  partagés ne s'excluent pas, et le contrôle de clé étrangère de l'`INSERT` en prend déjà un. Une lecture **non**
-  verrouillante laisse au contraire une fenêtre : son instantané peut précéder le commit d'un `PUT` structurant ou
-  d'un `DELETE`, l'écriture se juge alors sur l'état ancien du code — ou finit en `400 FOREIGN_KEY_VIOLATION` (1452)
-  au lieu du refus de forme. D'où le mode partagé pour le défaut d'un compte, ici, et pour la lecture du code de
-  chaque ligne en tva1-4b, consignée au registre, C-4a-p3-1.)* Argument écrit en doc-comment de
-  `find_by_id_for_company_locked` ; tests à deux connexions dans `crates/kesh-db/tests/` (voir le cadre ci-dessous
-  pour ce que chacun peut établir), sinon l'argument seul, déclaré comme tel au Dev Agent Record.
-  *(Validation P1 : la fiche affirmait « champs structurants figés » sans la concurrence.)*
-  **Verrous, ordre et interblocages** (validation P4, C-4a-p4-1 à C-4a-p4-3 ; lus au code de la branche de l'epic) :
-  - **Ordre à tenir : `companies` → code** (jamais le code avant `companies`). Le `PUT` et le `DELETE` d'un code
-    prennent la sentinelle (`FOR UPDATE` sur `companies`, `routes/vat_codes.rs:518`, `:577`) puis le code `FOR UPDATE`.
-    Création et modification d'un compte prennent `companies` d'abord : ils s'excluent du `PUT` / `DELETE` d'un code dès
-    la sentinelle, et leur lecture partagée du code (C-4a-p3-1) est donc une défense en profondeur, sans cycle. La
-    **création** d'écriture prend `companies` en partage au partagé de clé étrangère de l'en-tête (`:818`), **avant** celui
-    du code (`:864`) : même ordre, sans cycle tant qu'aucune lecture du code ne précède l'en-tête.
-  - **Cycle de cette story : `PUT` d'un code ↔ `PUT` d'une écriture** (C-4a-p4-1). Le `PUT` d'écriture supprime ses
-    lignes (`:2224`, verrous exclusifs sur des lignes qui portent le code C, aucun verrou sur le code) puis réinsère
-    (`:2242`, partagé de clé étrangère sur C) ; le `PUT` d'un code tient C `FOR UPDATE` puis compte les emplois en
-    lecture verrouillante : il attend les lignes supprimées, qui attendent C. Interblocage (1213), possible dès cette
-    story pour toute écriture qui garde un code. Défense du dépôt (cycles hérités de `journal_entries.rs`, en-tête de
-    module) : le rejeu. `update_in_tx` est déjà rejoué (`kesh_db::retry::retry_on_deadlock`,
-    `routes/journal_entries.rs:1195`) ; les routes `PUT` et `DELETE /vat-codes/{id}` **ne le sont pas** : leur
-    transaction entière (sentinelle, lectures verrouillantes, écriture, audit, commit) passe sous
-    `crate::retry::retry_app_on_deadlock` (`retry.rs:40`), les analyses de corps restant avant. Test : une transaction
-    qui supprime la ligne codée sans valider, le `PUT` du code lancé en parallèle (vu en attente par
-    `attendre_une_requete_en_cours`, motifs `["journal_entry_lines", "LOCK IN SHARE MODE"]`), puis la réinsertion : l'un
-    des deux rend 1213, le `PUT` rejoué par l'enveloppe aboutit ; sinon l'argument seul, déclaré comme tel (le banc
-    `rejeu_interblocage_e2e.rs` est le précédent).
-  - **Obligation pour tva1-4b** (C-4a-p4-2, qui corrige « ordre des verrous inchangé » de C-4a-p3-1) : à la **création**,
-    la lecture partagée du code ne précède pas l'`INSERT` de l'en-tête (code partagé tenu, puis `companies` partagé
-    attendu derrière la sentinelle du `PUT` du code, qui attend le code : interblocage que l'enveloppe ne ferait que
-    rejouer) — la transaction prend `companies` en partage (`SELECT id FROM companies WHERE id = ? LOCK IN SHARE MODE`,
-    **avancé, non neuf** : l'en-tête le prend de toute façon) **avant** la première lecture d'un code, **seulement** si une
-    ligne porte `vat`. À la **modification**, la lecture précède le `DELETE` des lignes (`:2224`) et ne prend pas
-    `companies` (le graphe de `update_in_tx` ne s'en charge pas).
-  - **Ce que les tests à deux connexions peuvent établir** (C-4a-p4-3). (1) Le verrou du code contre une **modification**
-    d'écriture : la transaction A est un `update_in_tx` qui réinsère une ligne codée sans valider (elle ne tient pas
-    `companies`) ; la transaction B prend la sentinelle puis `find_by_id_for_company_locked(…, Exclusif)` ; B est vue en
-    attente (`attendre_une_requete_en_cours`, motifs `["FROM vat_codes", "FOR UPDATE"]`, qui ne nomme pas la requête de
-    la sentinelle `FROM companies`), A valide, B voit la ligne et rend `409 VAT_CODE_IN_USE` ; un montage qui remplace le
-    `FOR UPDATE` par une lecture simple fait rougir le test (mutation constatée). Avec une **création** pour A, B
-    attendrait sur la sentinelle (A tient `companies` en partage), le verrou du code ne serait pas exercé et le test
-    passerait à vide : interdit. Sonde de contrôle : `sonde_verrou_nowait` sur
-    `SELECT id FROM vat_codes WHERE id = ? LOCK IN SHARE MODE NOWAIT` rend `false` tant que B tient C. (2) Le défaut d'un
-    compte contre un `DELETE` de code : tous deux prennent `companies` d'abord, si bien que le `DELETE` bloque la pose
-    sur `FROM companies … LOCK IN SHARE MODE`, non sur le code ; le test affirme cette attente-là (motifs
-    `["FROM companies", "LOCK IN SHARE MODE"]`) puis le `400` nommant `defaultVatCodeId` ; la lecture partagée du code, que
-    la sentinelle rend inatteignable, ne s'établit que par son argument (doc-comment), déclaré au Dev Agent Record.
-  - Le décompte en lecture verrouillante pose des verrous d'intervalle sur l'index lu (`idx_jel_vat_code`, index de la
-    clé étrangère des comptes) : pendant un `PUT` ou un `DELETE` de code, une écriture qui poserait un code voisin
-    dans l'index peut attendre jusqu'au commit — opération d'administration, brève, acceptée (rejeu des deux côtés).
+- **Intégrité des emplois, sans verrou neuf** (C-0-4, qui remplace le dispositif de verrous des validations P1 à P4 :
+  C-4a-v1-5, C-4a-p2-4, C-4a-p3-1 pour sa part « lecture verrouillante », C-4a-p4-1 à C-4a-p4-3). Aucune lecture
+  verrouillante neuve, aucune fonction `*_locked` ni `*_for_update` dans `vat_codes`, aucun rejeu ajouté : le `PUT` et
+  le `DELETE` d'un code gardent leurs lectures non verrouillantes (`find_by_id_for_company`, `:108` ;
+  `references_of_in_tx`, `:303`), sous la sentinelle qu'ils prennent déjà (`routes/vat_codes.rs:518`, `:577`).
+  L'intégrité repose sur les clés étrangères `RESTRICT` de l'AC-1 :
+  - **`DELETE` d'un code employé entre le décompte et la suppression** (une ligne validée après l'instantané du
+    décompte, ou en cours d'écriture : le contrôle de clé étrangère du `DELETE` est une lecture courante, qui attend la
+    ligne non validée) → MariaDB 1451, traduite **dans la route** `delete_vat_code` (`routes/vat_codes.rs:568`) autour
+    de `vat_codes::delete_in_tx` (`:591`) : `DbError::ForeignKeyViolation(m)` dont le message commence par
+    `Cannot delete or update a parent row` → `409 VAT_CODE_IN_USE` (`details.id`, l'identifiant du chemin ; le message
+    de MariaDB ne porte pas celui du parent, d'où la route plutôt que la traduction globale). Toute 1451 sur ce `DELETE`
+    est un emploi : les clés vers `vat_codes` sont triées par `toute_cle_vers_vat_codes_est_triee`, et la seule qui
+    n'est pas un emploi (`vat_code_equivalences.code_id`) est `ON DELETE CASCADE` (`20261203000001_vat_codes.sql:86-87`).
+    Le doc-comment de `delete_in_tx` (« L'appelant a vérifié qu'il n'est pas employé », `repositories/vat_codes.rs:245`)
+    est amendé en conséquence.
+  - **Ligne ou compte qui vise un code supprimé entre-temps** (ou inexistant, AC-5) → MariaDB 1452, traduite dans la
+    traduction **globale** de `DbError::ForeignKeyViolation` (`kesh-api/src/errors.rs:5749`, patron de #184 `:5759` :
+    nom de contrainte **et** préfixe du message, `Cannot add or update a child row`, pour ne pas confondre 1451 et
+    1452, qui partagent la variante — `DbError` ne garde pas le numéro, `kesh-db/src/errors.rs:3175-3176`) :
+    `fk_jel_vat_code` → `400 VALIDATION_ERROR` nommant `lines[].vat.codeId` (sans `details.line`) ;
+    `fk_accounts_default_vat_code` → `400 VALIDATION_ERROR` nommant `defaultVatCodeId`. Message i18n
+    `error-vat-code-reference-unknown` (argument `field`, AC-8). Le générique `FOREIGN_KEY_VIOLATION` reste pour toute
+    autre contrainte.
+  - Tests, sans concurrence (déterministes) : (1) dépôt — `vat_codes::delete_in_tx` appelé **directement** (sans le
+    décompte de la route) sur un code porté par une ligne, puis par un défaut, rend `DbError::ForeignKeyViolation` dont
+    le message porte `Cannot delete or update a parent row` et le nom de la contrainte ; un `INSERT` de ligne, puis un
+    `UPDATE` de compte, vers un code inexistant rend le message `Cannot add or update a child row` et le nom de la
+    contrainte (ces deux tests figent la forme du message dont dépend la traduction) ; (2) traduction — tests
+    unitaires de `errors.rs` (patron `db_fk_violation_journal_entry_linked_to_invoice_maps_to_409_actionable`,
+    `:8539`) : les deux 1452 rendent leur `400` nommant le champ, une 1451 sur `fk_jel_vat_code` hors de la route du
+    `DELETE` reste le générique ; (3) route — la fonction de traduction du `DELETE`, isolée, rend
+    `VatCodeInUse { id }` pour une 1451 et laisse passer toute autre erreur.
+  - **Limites écrites** (fiche, `docs/api-external.md` § des codes TVA, AC-8) : (a) **gel des champs structurants
+    sans verrou** — un `PUT` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code pendant qu'une
+    écriture le pose pour la première fois peut passer (son décompte, non verrouillant, ne voit pas la ligne non encore
+    validée) : la ligne porte alors un code dont les champs structurants ont changé après son emploi ; fenêtre de
+    l'ordre de la transaction d'écriture, sur un geste d'administration ; (b) **interblocage `DELETE` d'un code ↔ `PUT`
+    d'une écriture qui le garde** — le contrôle de clé étrangère du `DELETE` attend les lignes supprimées par le `PUT`
+    (`:2224`), qui attendent le code pour leur réinsertion (`:2242`) : InnoDB rompt le cycle (1213) ; le `PUT`
+    d'écriture est rejoué (`routes/journal_entries.rs:1195`), le `DELETE` d'un code ne l'est pas et rendrait alors
+    `500 INTERNAL_ERROR` (`errors.rs:7226`) au lieu du `409` — un nouvel essai rend le `409`. Le `PUT` d'un code, sans
+    lecture verrouillante des lignes, n'entre dans aucun cycle (il ne tient que `companies` et la ligne du code). Les
+    deux limites sont des défauts tracés : **issues à ouvrir par l'orchestrateur** (cette passe n'emploie pas `gh`),
+    leurs numéros reportés ici au développement.
 - **Export CSV global** : `accounts.csv` gagne `default_vat_code_id` et `journal_entry_lines.csv` les quatre colonnes,
   **en fin d'en-tête** (`exports/csv_tables.rs:312-355` et `:411-458`) ; la garde de colonnes de `csv_tables.rs` reste
   verte ; tests à épingle mis à jour d'abord (`:2348-2359` « 16 colonnes depuis la Story 47-1 » → 17, `:2385`
   `header.last()`, `:2645-2725` lignes exactes) ; `export_global_chaque_colonne_decimal_a_l_echelle_du_schema`
   (`crates/kesh-api/tests/exports_global_e2e.rs:2555-2910`) : une ligne de montage porte `vat_base_amount` à la valeur
-  posée, et les décomptes passent de `(39, 25, 11, 3)` (`:2842`) à `(40, 26, 11, 3)` et `verifiees` (`:2910`) de 39 à
+  posée (avec un code de la société, `vat_role = 'tax'` et un groupe : les contraintes de l'AC-1 refusent une base
+  seule), et les décomptes passent de `(39, 25, 11, 3)` (`:2842`) à `(40, 26, 11, 3)` et `verifiees` (`:2910`) de 39 à
   40, doc-comment compris — **recomptés** à la source au développement, et de nouveau après la fusion de tva1-3 par le
   second arrivé (en-tête).
 - **P5** : ligne au tableau de `docs/migrations-idempotence-audit.md` (verdict `tracked-by-sqlx` : `ADD COLUMN` sans
@@ -466,10 +443,13 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   un `PUT` dont une ligne omet `vat` l'écrit sans code — relire l'écriture et renvoyer `vat` (AC-3, C-4a-p3-2).
   § des codes TVA (`:1617-1627`) et ligne `VAT_CODE_IN_USE` du tableau (`:1728`) : un code est **employé** s'il est
   l'équivalent d'un autre code, s'il est posé sur une ligne d'écriture ou s'il est le défaut d'un compte (`inUse`
-  compris). Tableau des codes d'erreur (§ 10) : les deux codes de cette story ; ceux des contrôles sont ajoutés par
-  tva1-4b.
+  compris) ; les deux **limites** de l'AC-7 (gel des champs structurants sans verrou, `500` possible d'un `DELETE`
+  de code en interblocage avec la modification d'une écriture qui le garde ; C-0-4) ; le `400 VALIDATION_ERROR` d'un
+  code inexistant ou supprimé entre-temps (`lines[].vat.codeId`, `defaultVatCodeId`). Tableau des codes d'erreur
+  (§ 10) : les deux codes de cette story ; ceux des contrôles sont ajoutés par tva1-4b.
 - Catalogues `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` :
-  `error-vat-role-deferred-not-supported` et `error-vat-default-on-vat-account`, dans un **bloc propre** à la story
+  `error-vat-role-deferred-not-supported`, `error-vat-default-on-vat-account` et `error-vat-code-reference-unknown`
+  (argument `field` : la traduction des 1452 de l'AC-7, C-0-4), dans un **bloc propre** à la story
   (après celui des clés `error-vat-code-*` de tva1-1a, `fr-CH` `:4892-4893`). Gardes concernées : celles du serveur (parité des
   quatre locales et syntaxe, `crates/kesh-api/tests/textes_coherents.rs`, et les tests de `kesh-i18n`), relues à T0.
   **Non concernés** : `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` (il compte les sites d'appel du
@@ -496,11 +476,12 @@ Tests d'abord, constatés rouges, puis le code.
   partout, `insert_lines`, `LINE_COLUMNS`, `is_no_op_change`, `line_snapshot_json`, lecture `OriginLine` de la
   contre-passation, DTO.
 - [ ] **T4 — Comptes** (AC-4) : tests des refus, de l'absence = inchangé et de l'audit (`defaultVatCodeId` dans
-  l'instantané) ; `find_by_id_for_company_locked` (AC-7, mode partagé ici) ; entité, dépôt (`bulk_create` compris),
-  route.
-- [ ] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export ; puis
-  `EMPLOIS`, lectures verrouillantes du `PUT` et du `DELETE` d'un code (mode exclusif, concurrence des emplois), leur
-  rejeu sur interblocage (`retry_app_on_deadlock`, AC-7 cadre « Verrous, ordre et interblocages »), CSV.
+  l'instantané) ; lecture du code par `find_by_id_for_company` (non verrouillante, C-0-4) ; entité, dépôt
+  (`bulk_create` compris), route.
+- [ ] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export, et
+  tests de la traduction des 1451 / 1452 (AC-7, « Intégrité des emplois, sans verrou neuf ») ; puis `EMPLOIS`,
+  traduction 1451 dans `delete_vat_code`, traductions 1452 dans la traduction globale, CSV. Aucune lecture
+  verrouillante, aucun rejeu neuf (C-0-4).
 - [ ] **T6 — Documentation et i18n** (AC-8).
 - [ ] **T7 — Gates** : nextest **complète** (la story touche `kesh-db`), gate frontend (aucun fichier frontend touché :
   non-régression), E2E partiel des specs touchant les écritures et les comptes (`journal-entries*.spec.ts`,
@@ -555,7 +536,11 @@ la conversion avant l'analyse et `400` de `ConversionBody`, fonctions verrouilla
 `LineVat`, forme de l'`INSERT` des lignes) ; **C-4a-p3-1 à C-4a-p3-3** (validation P3 : lecture partagée du code
 — défaut d'un compte ici, code de chaque ligne en tva1-4b —, `PUT` sans `vat` qui retire le code, champs de `vat`
 absents en `400`) ; **C-4a-p4-1 à C-4a-p4-3** (validation P4 : `PUT` / `DELETE` d'un code rejoués sur interblocage,
-ordre `companies` → code et obligation de tva1-4b, tests de concurrence qui exercent le verrou). Question **Q-4-3**
+ordre `companies` → code et obligation de tva1-4b, tests de concurrence qui exercent le verrou). ⚠️ **Retirés en
+validation P5 par C-0-4** (décision de l'orchestrateur) : C-4a-v1-5, C-4a-p2-4, la part « lecture verrouillante » de
+C-4a-p3-1 et C-4a-p4-1 à C-4a-p4-3 — l'intégrité repose sur les clés étrangères `RESTRICT`, 1451 et 1452 traduites,
+limites écrites (AC-7) ; **C-4a-p5-1** (traductions 1451 / 1452 : lieu, critère du message, tests sans concurrence).
+Question **Q-4-3**
 (rôles différés non singletons) ; **Q-4-6** (dérogation : l'epic compte neuf stories).
 
 ### Project Structure Notes
@@ -693,3 +678,25 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   `docs/api-external.md:1660`, lignes d'`accounts.rs`, `errors.rs:662`, `balance.rs:87`) : confirmés, rien à reprendre.
   Symptômes grepés (`references_of_for_update`, `sans\*\* lui`, `ordre des verrous inchangé`) dans la fiche, la fiche
   sœur et le registre après chaque patch.
+- 2026-12-04 — **Validation P5** (revue adversariale complète, contexte frais ; rapport hors dépôt). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 3 LOW**. Décision de l'orchestrateur appliquée (C-0-4, registre) : le
+  dispositif de verrous des codes TVA, qui recyclait des défauts de la P1 à la P4, est remplacé par les clés étrangères
+  `RESTRICT`. MEDIUM : (1) *recyclage* — dispositif retiré (lectures verrouillantes, `find_by_id_for_company_locked`,
+  `references_of_locked_in_tx`, ordre `companies` → code, rejeu des routes des codes, tests à deux connexions,
+  obligations de tva1-4b) ; AC-4, AC-7, T4, T5, Dev Notes, fiche sœur tva1-4b (entrée datée) ; (2) la traduction des
+  1451 / 1452 n'existait pas et ne peut pas se faire là où on l'attendrait — `DbError::ForeignKeyViolation` ne garde
+  que le message (`kesh-db/src/errors.rs:3175-3176`), et le message d'une 1451 ne porte pas l'identifiant du code →
+  1451 traduite dans `delete_vat_code` sur le préfixe du message, 1452 dans la traduction globale (nom de contrainte
+  et préfixe, patron #184), clé i18n `error-vat-code-reference-unknown`, tests sans concurrence (C-4a-p5-1) ; (3) sans
+  le rejeu retiré, le cycle **né des clés étrangères** `DELETE` d'un code ↔ `PUT` d'une écriture qui le garde reste
+  possible et rendrait `500` → limite écrite avec celle du gel des champs structurants, issues à ouvrir par
+  l'orchestrateur (AC-7, AC-8). LOW remédiés : limite de l'AC-5 (le `FOREIGN_KEY_VIOLATION` générique devient le `400`
+  nommant `lines[].vat.codeId`) ; colonne « Site » de l'AC-6 qui ne nommait pas `create_copying_projects_in_tx` ni
+  `create_opening_entry` / `create_opening_in_tx` ; ligne de montage de la garde des décimales qui doit porter code,
+  rôle `tax` et groupe. Axes relus en entier, sans autre finding : AC-1 (migration, P3, `chk_accounts_role` posé une
+  seule fois, squash), AC-6 (inventaire recompté au `grep` des `INSERT` / `UPDATE` / `DELETE` de `journal_entry_lines`,
+  des appelants de `create_*` et des `DELETE FROM journal_entries`), AC-7 hors concurrence (sauvegarde sous
+  `FOREIGN_KEY_CHECKS = 0`, remise à zéro de la démonstration, ordre de `TABLES_TO_TRUNCATE`, CSV, P5, P6, P8).
+  Symptômes grepés (`_locked`, `LOCK IN SHARE`, `retry_app`, `Partage`, `Exclusif`, `FOREIGN_KEY_VIOLATION`,
+  `C-4a-p3-1`, `C-4a-p4`) dans la fiche, la fiche sœur et le registre après chaque patch ; restent les entrées passées
+  du Change Log et du registre, annotées.
