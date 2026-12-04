@@ -382,6 +382,23 @@ produit sont écrites à part, et le développement suit la proposition de la co
   présent mais vide, contre la convention « omis quand absent ») ; `details.role` (le rôle refusé) à la place de
   l'identifiant (perd le compte visé à la modification). Réversible avant publication.
 
+### Story tva1-4b — Ligne codée, contrôles et proposition (validation P1, 2026-12-04)
+
+- **C-4b-v1-1** — Les avertissements de TVA remontent du dépôt par un champ `vat_warnings: Vec<AvertissementTva>` de
+  `JournalEntryWithLines` (vide hors contrôle), le refus par `DbError::VatLineRefused(RefusTva)` puis une variante
+  `AppError` dédiée. Alternatives : nouveaux types de retour de `create_with_policy` et d'`update` (signatures de
+  tous les appelants) ; recalcul des avertissements dans la route (lecture en double, et l'audit, écrit au dépôt, ne
+  les aurait pas). Réversible avant publication.
+- **C-4b-v1-2** — Le refus `VAT_CODE_NOT_REGISTERED` porte `details.reason` (`not_registered` / `year_not_set`, le
+  motif de `StatutTva::NonAssujetti` de tva1-3) et deux messages. Alternative : un message unique (une société
+  inscrite dont l'année n'est pas réglée lirait qu'elle n'est pas assujettie). Réversible.
+- **C-4b-v1-3** — Hors assujettissement, la proposition rend le défaut du compte s'il est actif et admis par le rang 3
+  (`outside`, `sale` sans catégorie), jamais d'équivalent. Alternative : ne rien proposer (une proposition plus
+  stricte que les contrôles, sans motif). Réversible.
+- **C-4b-v1-4** — En méthode effective, un groupe dont le code a une catégorie de taux et qui n'a aucune ligne `tax`
+  reçoit l'avertissement `VAT_AMOUNT_DEVIATION` (`found` = `0.00`) quand l'attendu n'est pas nul. Alternative : ne
+  contrôler que les lignes `tax` (la TVA oubliée passerait sans signal jusqu'à la concordance de TVA-3). Réversible.
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs
@@ -409,3 +426,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   acquisitions, corrections ; hors champ et ventes sans taux admis (C-4-16).
 - **Q-4-6** (tva1-4) — Dérogation à la borne de six stories de l'epic : neuf stories, par les découpages de tva1-1, tva1-2 et tva1-4.
   *Proposition suivie* : oui, la découpe n'ajoute rien au périmètre.
+- **Q-4b-1** (tva1-4b, validation P1) — Impôt sur les acquisitions hors assujettissement : l'art. 45 al. 2 let. b LTVA
+  (*non relu dans `droit-tva.md`*) y soumet une personne non inscrite au-delà de 10 000 CHF d'acquisitions par année
+  civile ; le rang 3 de tva1-4b refuse pourtant un code `acquisition` à une date non assujettie (C-4-16). *Proposition
+  suivie* : refus (conception § 1.3, `droit-tva.md` § 5), limite écrite ; à trancher avant TVA-3.
