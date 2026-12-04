@@ -557,6 +557,29 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
 - 2026-12-04 — **Développement** (agent de développement, `bmad-dev-story`, mode non interactif) : tests rouges
   (`d33fb4f22`), code (`675a2044d`), docs (`438182669`), deux corrections relevées par les gates (`fef19329d`,
   `840f8d63c`). Statut `review`. Détail au Dev Agent Record.
+- 2026-12-04 — **Revue de code P1** (passe complète, trois lentilles, lecture seule) : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 6 LOW** (M1, L1 à L6). Remédiés au commit `3ef1e9b0d`, prémisse de chacun relue au code : **M1** —
+  l'écran n'envoyait plus de date hors de ses limites : `dateOutOfRange` (`freeze.ts`, fonction pure, limites
+  incluses) juge la date saisie contre `[min, max]` (pose : strictement après la borne courante et avant le jour
+  de Zurich ; recul : strictement avant la borne courante et le jour), les deux dialogues désactivent *Geler* /
+  *Lever le gel* et disent pourquoi (clés `accounts-freeze-out-of-range` et `accounts-unfreeze-out-of-range`,
+  quatre locales ; `sitesTotal` 4147 → 4150, relevé par la garde) ; tests Vitest des limites incluses et exclues
+  et des deux dialogues ; la spec E2E tape désormais une date hors limites pour voir la phrase et le bouton
+  grisé (capture `1a-date-hors-limites.png`), et le refus du serveur est prouvé par l'API (`400`, « antérieure à
+  aujourd'hui »), en plus des tests Rust d'`account_freezes_e2e.rs`. **L1** — le manuel nomme l'icône de flocon
+  et l'icône de cadenas ouvert (infobulles), non des boutons à libellé. **L2** — le texte d'aide du gel des
+  montants cite le lettrage, comme le manuel et `api-external.md` (quatre locales et repli Svelte). **L5** —
+  `AUDIT_ENTITY_ID_NONE` au lieu de `0` dans `admin.rs`. **L6** — `freeze_bounds_json` rendue publique dans
+  `kesh-db` et employée par `admin.rs` pour `before` et `after` (la forme s'écrit une fois). **Non corrigés** :
+  **L3** (longueur maximale du motif de levée) — hors périmètre, parité avec le verrou des livres : inscrite au
+  registre sous « Issues à ouvrir », une issue commune aux deux gestes ; **L4** (en-têtes du squash régénéré par
+  un autre client) — choix C-1a-13, à traiter à l'intégration avec TVA-1, qui régénère aussi le fichier. Gates
+  au dernier commit de code : fmt, clippy (`-D warnings`), nextest complète 7336 passés, 20 ignorés ; Vitest 373
+  fichiers, 6603 tests ; `npm run check`, `lint-i18n-ownership`, `build` verts ; E2E partiel
+  `accounts-freeze` et `accounts` : 13 passés. (Un premier passage de l'E2E avait rougi sur un test de
+  `accounts.spec.ts`, redirection vers `/login` sans rapport avec le gel, vert au rejeu ; un autre sur ma propre
+  date de contrôle, corrigée avant le commit.) Une passe ciblée sur ce correctif est à lancer (le patch touche du
+  code de production).
 
 ## Dev Agent Record
 

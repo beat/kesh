@@ -113,6 +113,11 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 
 ## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
 
+- *(tva8-1a, revue de code P1, L3)* Le motif de levée n'a aucune longueur maximale : ni `unfreeze` (gel de compte)
+  ni `unlock_books` (verrou des livres) ne bornent le motif, que seul `trim()` touche avant l'écriture aux
+  `details` d'audit, et l'`Input` du motif n'a pas de `maxlength` ; la réouverture d'exercice, elle, borne le
+  sien (`error-fiscal-year-reopen-motif-too-long`). Une issue commune aux deux gestes.
+
 - *(tva8-1b, validation P1)* Les prédictions de lecture `SettlementCancelBlocker`, `blockers[]` de l'aperçu de
   réévaluation et `manually_letterable` (et sa recopie MCP `lettrable_a_la_main`, et la prévision frontend `letterBlocker`) n'annoncent pas `ACCOUNT_FROZEN` : à traiter par tva8-2 ou ici, sinon une
   issue par prédiction (AC-9 bis de tva8-1b). tva8-2 ne les reprend pas (validation P2 de tva8-2) : une issue
