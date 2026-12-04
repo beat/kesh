@@ -538,7 +538,7 @@ journal-entries-modify-blocked-detached-settlement = Diese Zahlung gehört zu ei
 journal-entries-modify-blocked-lettered = Diese Buchung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf.
 journal-entries-period-locked = Die Buchungen sind bis zum { $lockedThrough } gesperrt; diese ist auf den { $attempted } datiert.
 # Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
-journal-entries-account-frozen-full = Das Konto { $accountNumber } ist bis zum { $frozenThrough } gesperrt: Die Buchung vom { $attempted } kann nur gelesen werden.
+journal-entries-account-frozen-full = Das Konto { $accountNumber } ist bis zum { $frozenThrough } gesperrt: Keine Buchung vom { $attempted }, die es betrifft, kann erstellt, geändert oder gelöscht werden.
 journal-entries-account-frozen-amounts = Die Beträge des Kontos { $accountNumber } sind bis zum { $frozenThrough } gesperrt: An der Buchung vom { $attempted } bleiben nur Journal, Text und analytische Konten änderbar.
 settings-books-lock-title = Periodensperre
 settings-books-lock-none = Keine Sperre: Alle Daten eines offenen Geschäftsjahres werden akzeptiert.
@@ -3417,6 +3417,7 @@ supplier-invoices-unvalidate-blocked-reversed = Die Einkaufsbuchung dieser Rechn
 supplier-invoices-unvalidate-blocked-period-locked = Die Einkaufsbuchung dieser Rechnung ist in einer gesperrten Periode datiert: Damit sie in den Entwurf zurückgesetzt werden kann, muss ein Administrator die Periodensperre vor dieses Datum zurücksetzen.
 supplier-invoices-unvalidate-blocked-period-locked-named = Die Einkaufsbuchung dieser Rechnung ist in der bis zum { $date } gesperrten Periode datiert: Damit sie in den Entwurf zurückgesetzt werden kann, muss ein Administrator die Periodensperre vor dieses Datum zurücksetzen.
 supplier-invoices-unvalidate-blocked-lettered = Die Einkaufsbuchung dieser Rechnung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf und setzen Sie die Rechnung dann in den Entwurf zurück.
+supplier-invoices-unvalidate-blocked-account-frozen = Die Einkaufsbuchung dieser Rechnung betrifft das Konto { $account }, eingefroren bis { $date }: Um sie in den Entwurf zurückzusetzen, muss ein Administrator das Einfrieren zuerst aufheben oder vor ihr Datum zurückverlegen.
 supplier-invoices-unvalidate-error = Die Rechnung konnte nicht in den Entwurf zurückgesetzt werden.
 supplier-invoices-edit-title = Entwurf bearbeiten
 supplier-invoices-edit-not-draft = Nur ein Entwurf lässt sich bearbeiten: Setzen Sie die Rechnung zuerst in den Entwurf zurück.

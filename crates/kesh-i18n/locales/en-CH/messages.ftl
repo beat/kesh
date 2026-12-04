@@ -538,7 +538,7 @@ journal-entries-modify-blocked-detached-settlement = This payment belongs to a c
 journal-entries-modify-blocked-lettered = This entry is matched: unmatch it first.
 journal-entries-period-locked = Entries are locked through { $lockedThrough }; this one is dated { $attempted }.
 # Story tva8-1b — the ACCOUNT_FROZEN refusal, by freeze level.
-journal-entries-account-frozen-full = Account { $accountNumber } is frozen through { $frozenThrough }: the entry of { $attempted } is read-only.
+journal-entries-account-frozen-full = Account { $accountNumber } is frozen through { $frozenThrough }: no entry dated { $attempted } that touches it can be created, changed or deleted.
 journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: of the entry of { $attempted }, only the journal, the description and the analytical accounts can still be changed.
 settings-books-lock-title = Period lock
 settings-books-lock-none = No lock: any date within an open fiscal year is accepted.
@@ -3423,6 +3423,7 @@ supplier-invoices-unvalidate-blocked-reversed = The purchase entry of this invoi
 supplier-invoices-unvalidate-blocked-period-locked = The purchase entry of this invoice is dated within a locked period: to return it to draft, an administrator must move the period lock back before its date.
 supplier-invoices-unvalidate-blocked-period-locked-named = The purchase entry of this invoice is dated within the period locked through { $date }: to return it to draft, an administrator must move the period lock back before its date.
 supplier-invoices-unvalidate-blocked-lettered = The purchase entry of this invoice is matched in a lettering: unletter it first, then return the invoice to draft.
+supplier-invoices-unvalidate-blocked-account-frozen = The purchase entry of this invoice touches account { $account }, frozen until { $date }: to return it to draft, an administrator must first lift this freeze or move it back before its date.
 supplier-invoices-unvalidate-error = The invoice could not be returned to draft.
 supplier-invoices-edit-title = Edit the draft
 supplier-invoices-edit-not-draft = Only a draft can be edited: return the invoice to draft first.

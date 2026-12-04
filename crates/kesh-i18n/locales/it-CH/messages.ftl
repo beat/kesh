@@ -538,7 +538,7 @@ journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene
 journal-entries-modify-blocked-lettered = Questa scrittura è abbinata: disabbinatela prima.
 journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThrough }; questa è datata { $attempted }.
 # Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
-journal-entries-account-frozen-full = Il conto { $accountNumber } è bloccato fino al { $frozenThrough }: la registrazione del { $attempted } è in sola lettura.
+journal-entries-account-frozen-full = Il conto { $accountNumber } è bloccato fino al { $frozenThrough }: nessuna registrazione del { $attempted } che lo tocca può essere creata, modificata o eliminata.
 journal-entries-account-frozen-amounts = Gli importi del conto { $accountNumber } sono bloccati fino al { $frozenThrough }: della registrazione del { $attempted } restano modificabili solo il giornale, la descrizione e i conti analitici.
 settings-books-lock-title = Blocco di periodo
 settings-books-lock-none = Nessun blocco: tutte le date di un esercizio aperto sono accettate.
@@ -3418,6 +3418,7 @@ supplier-invoices-unvalidate-blocked-reversed = La scrittura d’acquisto di que
 supplier-invoices-unvalidate-blocked-period-locked = La scrittura d’acquisto di questa fattura è datata in un periodo bloccato: per poterla riportare in bozza, un amministratore deve arretrare il blocco prima della sua data.
 supplier-invoices-unvalidate-blocked-period-locked-named = La scrittura d’acquisto di questa fattura è datata nel periodo bloccato fino al { $date }: per poterla riportare in bozza, un amministratore deve arretrare il blocco prima della sua data.
 supplier-invoices-unvalidate-blocked-lettered = La scrittura d’acquisto di questa fattura è pareggiata: annulla prima il pareggio, poi riporta la fattura in bozza.
+supplier-invoices-unvalidate-blocked-account-frozen = La scrittura d’acquisto di questa fattura tocca il conto { $account }, congelato fino al { $date }: per riportarla in bozza, un amministratore deve prima revocare il congelamento o spostarlo prima della sua data.
 supplier-invoices-unvalidate-error = Non è stato possibile riportare la fattura in bozza.
 supplier-invoices-edit-title = Modifica la bozza
 supplier-invoices-edit-not-draft = Si modifica solo una bozza: riporta prima la fattura in bozza.

@@ -1737,7 +1737,7 @@ pub fn modification_refusal(guard: ModificationGuard) -> DbError {
 /// prédiction d'une lecture lisent par le même code.
 ///
 /// Visible du crate (Story tva8-1b, AC-3) : appelants dans `journal_entries`,
-/// `accounts` et `letterings`.
+/// `accounts`, `letterings` et `project_reassignment`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lecture {
     /// Lecture verrouillante, dont le verrou est celui de l'appelant (`FOR

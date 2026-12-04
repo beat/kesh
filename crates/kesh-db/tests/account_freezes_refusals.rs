@@ -1112,6 +1112,51 @@ async fn une_creation_attend_une_pose_concurrente_puis_refuse(pool: MySqlPool) {
     gele(r, caisse, "1000", FreezeLevel::Full, borne());
 }
 
+/// L'autre sens (revue de code P1, L3) : une écriture en vol tient le compte en
+/// partagé (lecture des bornes `LOCK IN SHARE MODE`) ; la pose d'un gel attend
+/// son `COMMIT`, puis passe — l'écriture, datée sous la borne, a été acceptée
+/// avant le gel, ce qui est l'ordre des engagements.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_pose_attend_une_ecriture_en_vol_puis_passe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let caisse = s.accounts["1000"];
+    let mut ecriture_en_vol = pool.begin().await.unwrap();
+    sqlx::query("SELECT frozen_full_through FROM accounts WHERE id = ? LOCK IN SHARE MODE")
+        .bind(caisse)
+        .execute(&mut *ecriture_en_vol)
+        .await
+        .unwrap();
+
+    let p = pool.clone();
+    let (company, acteur) = (s.company_id, admin(&s));
+    let pose = tokio::spawn(async move {
+        kesh_db::repositories::accounts::freeze(
+            &p,
+            acteur,
+            company,
+            caisse,
+            Some(borne()),
+            None,
+            lendemain(),
+        )
+        .await
+    });
+    let vue =
+        attendre_une_requete_en_cours(&pool, &["FROM accounts WHERE id", "FOR UPDATE"], || {
+            pose.is_finished()
+        })
+        .await;
+    if !vue {
+        panic!(
+            "la pose a fini sans attendre l'écriture en vol : {:?}",
+            pose.await
+        );
+    }
+    ecriture_en_vol.commit().await.unwrap();
+    let compte = pose.await.expect("tâche").expect("pose après l'écriture");
+    assert_eq!(compte.frozen_full_through, Some(borne()));
+}
+
 // ---------------------------------------------------------------------------
 // Montages partagés
 // ---------------------------------------------------------------------------

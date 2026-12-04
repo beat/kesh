@@ -2116,7 +2116,7 @@ fn account_frozen_message(
         FreezeLevel::Full => t_args(
             "journal-entries-account-frozen-full",
             &format!(
-                "Le compte {numero} est gelé jusqu'au {borne} : l'écriture du {tentee} est en lecture seule."
+                "Le compte {numero} est gelé jusqu'au {borne} : aucune écriture datée du {tentee} ne peut le toucher, ni se créer, ni se modifier, ni se supprimer."
             ),
             &args,
         ),
@@ -8590,7 +8590,7 @@ mod tests {
         for (level, texte, nom) in [
             (
                 FreezeLevel::Full,
-                "Le compte 1020 est gelé jusqu'au 31.03.2026 : l'écriture du 15.01.2026 est en lecture seule.",
+                "Le compte 1020 est gelé jusqu'au 31.03.2026 : aucune écriture datée du 15.01.2026 ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.",
                 "full",
             ),
             (

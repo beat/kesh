@@ -50,10 +50,16 @@ test('modifier une écriture d’un compte gelé : le refus nomme le compte et l
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
 
-	const ctx = await authedApiContext(page);
 	const jour = todayInZurich();
 	const borne = ajouterJoursIso(jour, -1);
 	const date = ajouterJoursIso(jour, -3);
+	// Revue de code P1 (L5) : du 1er au 3 janvier, la date de l'écriture tomberait dans
+	// l'exercice précédent, que le jeu E2E ne porte pas — le test se saute, dit pourquoi.
+	test.skip(
+		date.slice(0, 4) !== jour.slice(0, 4),
+		'du 1er au 3 janvier, l’écriture d’avant la borne tomberait hors de l’exercice semé',
+	);
+	const ctx = await authedApiContext(page);
 	const suffixe = Date.now().toString().slice(-5);
 	let gele: { id: number; number: string } | undefined;
 	try {

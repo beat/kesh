@@ -532,7 +532,7 @@ journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à u
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
 journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lockedThrough } ; celle-ci est datée du { $attempted }.
 # Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
-journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : l'écriture du { $attempted } est en lecture seule.
+journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : aucune écriture datée du { $attempted } ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.
 journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : de l'écriture du { $attempted }, seuls le journal, le libellé et les comptes analytiques restent modifiables.
 settings-books-lock-title = Verrou de période
 settings-books-lock-none = Aucun verrou : toutes les dates d'un exercice ouvert sont acceptées.
@@ -3458,6 +3458,7 @@ supplier-invoices-unvalidate-blocked-reversed = L’écriture d’achat de cette
 supplier-invoices-unvalidate-blocked-period-locked = L’écriture d’achat de cette facture est datée sous le verrou de période : pour pouvoir la repasser en brouillon, un administrateur doit faire reculer le verrou avant sa date.
 supplier-invoices-unvalidate-blocked-period-locked-named = L’écriture d’achat de cette facture est datée sous le verrou de période, posé jusqu’au { $date } : pour pouvoir la repasser en brouillon, un administrateur doit faire reculer le verrou avant sa date.
 supplier-invoices-unvalidate-blocked-lettered = L’écriture d’achat de cette facture est lettrée : délettrez-la d’abord, puis repassez la facture en brouillon.
+supplier-invoices-unvalidate-blocked-account-frozen = L’écriture d’achat de cette facture touche le compte { $account }, gelé jusqu’au { $date } : pour pouvoir la repasser en brouillon, un administrateur doit d’abord lever ce gel ou le faire reculer avant sa date.
 supplier-invoices-unvalidate-error = La facture n’a pas pu repasser en brouillon.
 supplier-invoices-edit-title = Modifier le brouillon
 supplier-invoices-edit-not-draft = Seul un brouillon se modifie : repassez d’abord la facture en brouillon.
