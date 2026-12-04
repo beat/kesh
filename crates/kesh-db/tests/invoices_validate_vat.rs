@@ -336,8 +336,9 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
         .expect("create invoice");
 
     // Changement de config APRÈS création, AVANT validation : taux normal 8.10 → 9.00.
-    // Story tva1-2a (#395) : le changement se fait comme la loi le fait, par un
-    // taux normal réécrit en place à 9.00 (un re-lookup par catégorie le verrait),
+    // Story tva1-2a (#395) : le taux normal est réécrit en place à 9.00 (une
+    // relecture par catégorie le verrait ; ce n'est pas un changement légal, c'est
+    // la sonde qui distingue instantané et relecture),
     // et le 8.10 de la ligne déclaré sous `custom` pour rester en vigueur à la
     // date de la facture, que la validation contrôle désormais : seul
     // l'instantané de la ligne rend 81.00.

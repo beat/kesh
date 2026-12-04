@@ -1,6 +1,6 @@
 # Story tva1-2a : Taux contrôlé à la date, côté serveur
 
-Status: review
+Status: done
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
      `tva1-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
@@ -878,3 +878,8 @@ Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva12/` : `baseline.log` (l
   `dates_bornes_e2e::q_taux_tva_date`, identique au développement**, 20 ignorés ; les 11 sondes de la garde
   d'inventaire et le test de L-4 passent. Gate frontend et E2E non rejoués : aucun fichier du frontend ni aucune
   spec touchés. Rouge de L-4 et de la sonde de L-5 non rejoué sur l'ancien code (correctifs de test et de garde).
+- **Revue de code P2** (passe ciblée sur `8bd382103`, modèle C) : 0 CRITICAL, 0 HIGH, **0 MEDIUM**, 2 LOW — boucle
+  close. Les deux LOW, corrigés par l'orchestrateur, ne touchent aucune ligne de production : la ligne
+  `VAT_RATE_NOT_VALID_AT_DATE` passe en tête du tableau des refus de `POST /credit-notes` (le contrôle précède les
+  réglages, `credit_notes.rs:479`) ; le commentaire de `invoices_validate_vat.rs:339` ne présente plus la réécriture en
+  place comme un changement légal. Tendance : P1 complète 0/0/0/8 → P2 ciblée 0/0/0/2. Statut `done` (2026-12-04).
