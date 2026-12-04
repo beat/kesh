@@ -251,6 +251,23 @@ produit sont écrites à part, et le développement suit la proposition de la co
   libellé de code est nommé de même. *Alternatives* : épingler au nom de fonction (écarté : changer la garde sort du
   périmètre). *Réversibilité* : totale.
 
+### Story tva1-1b — validation P4 (2026-12-04)
+
+- *Annotation de C-1b-7 (validation P4, 2026-12-04)* : « admettre sept taux 2018-2023 » se lit « admettre les taux
+  2018-2023 » — `TAUX_SUISSES_2018_2023` en porte quatre, dont trois non nuls, que G1 exige dans le bloc.
+- **C-1b-10** — *Contexte* : tva1-1b, tva1-2a, tva1-2b et tva1-3 touchent des fichiers communs que la fiche ne
+  nommait pas (`vat_rates.rs`, `settings/vat-rates/+page.svelte` épinglé par `ANGLE_MORT_CLE_EN_COLONNE`,
+  `user-manual.tex:1704` lu par G1, l'extracteur de G24 que tva1-1b et tva1-3 paramètrent tous deux, les numéros de
+  garde). *Retenu* : la seconde arrivée relève la ligne épinglée par la garde, reprend le paramétrage de l'extracteur de
+  la première, renumérote ses gardes ; un taux 2018-2023 ne s'écrit dans un manuel que dans le bloc
+  `% taux-2018-2023` ; la revue du code d'intégration de l'epic le vérifie. *Alternatives* : fixer d'avance l'ordre des
+  fusions (écarté : la règle « première terminée, première fusionnée » vaut). *Réversibilité* : totale.
+- **C-1b-11** — *Contexte* : la garde d'appartenance (`lint-i18n-ownership.js`) impose `vat-codes-` à tva1-1b et
+  `vat-settings-` à tva1-3 : les trois méthodes de décompte se traduisent deux fois. *Retenu* : deux familles, dette
+  tracée en issue à la story de solde (DRY, P4). *Alternatives* : famille partagée `vat-method-` dans
+  `lib/shared/utils/` (écarté ici : tva1-3 est déjà en développement avec ses clés ; à reprendre par l'issue).
+  *Réversibilité* : totale (clés et un assistant).
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs

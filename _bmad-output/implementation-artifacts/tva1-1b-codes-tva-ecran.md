@@ -80,7 +80,10 @@ se lisent sur la liste complète). L'écran :
   déclaration et le motif d'entrée** (table des règles, tables de libellés) ; la constante `CHIFFRES_NON_PROPOSES`, d'une
   autre forme (liste sur une ligne), se lit par un motif unique de la même famille qui échoue aussi fort. Les gardes
   s'appellent G28 (miroir des règles) et G29 (tables de libellés), à la suite de G27. Le serveur reste l'autorité : un refus montre son
-  message (AC-1 dernier point). **Chiffres proposés** : tous ceux de la table pour le genre, **sauf ceux d'une constante
+  message (AC-1 dernier point). **Part déductible** : les genres qui la portent (`purchase`, `acquisition`) sont une
+  constante nommée `GENRES_A_PART_DEDUCTIBLE` du même module (liste sur une ligne, lue comme `CHIFFRES_NON_PROPOSES`),
+  que G28 égale, dans les deux sens, aux genres pour lesquels `valider_code` admet une part de 50 (champs par ailleurs
+  valides) — la règle n'est pas écrite en dur dans le dialogue. **Chiffres proposés** : tous ceux de la table pour le genre, **sauf ceux d'une constante
   nommée `CHIFFRES_NON_PROPOSES = [200]`** (total calculé par le décompte, qu'aucune ligne ne porte : AC-6 de tva1-1a ;
   C-1b-1), que la garde exige incluse dans `form_boxes()` ; le serveur continue d'admettre 200 (point tracé, C-1b-1).
   **Valeur courante** : le dialogue d'un code existant montre toujours son chiffre et sa catégorie, même non proposés
@@ -121,7 +124,15 @@ se lisent sur la liste complète). L'écran :
   conflit de version (`OPTIMISTIC_LOCK_CONFLICT`) comme au `404` d'un code supprimé entre-temps (`PUT` et `DELETE` rendent
   `DbError::NotFound` pour un code absent ou d'une autre société). Les `400 VALIDATION_ERROR` du serveur sont en français littéral
   préfixé du champ (`kind : …`, C-1a-dev-4) : la validation de l'écran, traduite, les devance (code, libellé, longueurs,
-  genre, méthodes, déductible, règles du tableau) ; le message du serveur ne s'affiche que pour ce qu'elle ne couvre pas.
+  genre, méthodes, déductible, règles du tableau) ; le message du serveur ne s'affiche que pour ce qu'elle ne couvre pas ;
+- **identifiants de test** (`data-testid`, exigés par l'AC-4 : la garde `e2e-selecteurs-traduits` refuse
+  `getByText`, `getByLabel`, `getByRole(…, { name })` figés sur du français), au préfixe `vat-codes-` sauf la carte :
+  lien *Gérer* de la carte `settings-vat-codes-manage-link` (patron `settings-vat-rates-manage-link`,
+  `settings/+page.svelte:1270`) ; sur la page, la case des inactifs, le bouton *Installer le jeu suisse*, sa
+  confirmation, le compte rendu et ses quatre listes, le bouton de création ; par ligne (suffixée du code), la ligne,
+  *Modifier*, *Supprimer* ; dans le dialogue, chaque champ (code, libellé, genre, chiffre, catégorie, chaque méthode,
+  part déductible, état, chaque équivalence), la raison des champs figés, le message d'erreur, *Enregistrer* ; la
+  confirmation de suppression.
 
 **AC-2 — Messages de l'écran.** Clés i18n des quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`),
 dans un bloc propre à la story, **distinct** du bloc des libellés du jeu de tva1-1a (`vat-code-std-…`) : genres, méthodes,
@@ -144,7 +155,9 @@ d'`ALL` et la story ne touche pas la production de `kesh-db` ; deux clés litté
 Vitest par raison, aucune famille de gabarit (C-1b-8). **Les valeurs du serveur qui portent un trait bas** (`net_tax_rate`,
 `flat_rate`) sont écrites dans la table avec leur suffixe de clé à tirets (`net-tax-rate`, `flat-rate`), comme G24
 (`too_long` → `too-long`). **Titres** : `i18n-keys.test.ts` nomme les nombres dans ses titres (« les 10 préfixes dynamiques
-sont déclarés, et leurs 12 sites confrontés ») : les mettre à jour avec `sitesGabarit`. **Angle mort nommé et épinglé à
+sont déclarés, et leurs 12 sites confrontés », `:1804`) et dans les commentaires de ses tables (« Les 10 préfixes
+dynamiques », `:1391` ; « Les 12 sites de gabarit », `:1582`, avec leur ligne d'historique) : les mettre à jour avec
+`sitesGabarit`. **Angle mort nommé et épinglé à
 la ligne** : `ANGLE_MORT_CLE_EN_COLONNE` (`i18n-keys.test.ts:1474`) vaut `routes/(app)/settings/vat-rates/+page.svelte:63` ;
 le retrait de `categoryLabel` (`:56-59`) décale `rateLabel` de quelques lignes, et le test « le troisième ensemble ouvert
 est nommé » (`:1792`) rougit : relever la ligne **après** le retrait, par la garde (`releve.nonResolus`), la noter dans
@@ -164,7 +177,10 @@ l'AC-17 de la mère.)*
 - `docs/manual/fr/user-manual.tex` : une section *Codes TVA* (ce qu'est un code, différence avec un taux, les trois
   régimes à 0 % et leur code — exonéré, 220 ; exclu, 230 ; hors champ, 900 et 910 —, le jeu suisse et son installation,
   la règle des codes employés), et la mention des taux 2018-2023 installés avec le jeu ; renvoi depuis la ligne
-  `\textbf{Taux TVA}` (`:1704`). **Le manuel ne dit comme règle de droit que ce que le jeu et la conception établissent** :
+  `\textbf{Taux TVA}` (`:1704`), qui garde ses quatre taux en vigueur sur la même ligne (G1 les y cherche) ; la section
+  neuve **n'écrit pas** le repère `\textbf{Taux TVA}` (G1 prend la **première** ligne qui le porte, `vat_rates.rs:392-395`).
+  Les trois régimes y sont présentés comme ceux que la seule catégorie à 0 % confondait (#394), non comme les seuls
+  chiffres sans impôt : 221, 225 et 280 le sont aussi, et le manuel les nomme parmi les réglages de départ ci-dessous. **Le manuel ne dit comme règle de droit que ce que le jeu et la conception établissent** :
   les méthodes de validité des codes du jeu (Q-1-2) et le contenu des codes 205, 221, 225, 280 (C-1-27) y sont donnés
   pour des **réglages de départ que l'administrateur peut modifier**, « à confirmer avec votre fiduciaire », non pour la
   lecture de la loi ; aucun renvoi à un article de loi qui ne figure pas aux libellés du jeu ; aucun nom de logiciel
@@ -173,13 +189,16 @@ l'AC-17 de la mère.)*
   (`onboarding.rs:1216-1245`, `kesh-seed/src/lib.rs:431-443` ; tva1-1a renvoie « le reste des manuels » à cette story),
   inventoriés à `080f869f3` et corrigés **sans citer de taux 2018-2023 hors du passage de G1** :
   `user-manual.tex:230` (la démonstration : « les quatre taux de TVA suisses » — s'y ajoutent le jeu de codes et les taux
-  2018-2023), `:256` (la mise en place de l'onboarding : réglages, taux, exercice — et le jeu de codes), `:424`
+  2018-2023), `:256` (la mise en place de l'onboarding : réglages, taux, exercice — et le jeu de codes), `:424-425`
   (*Paramètres* : « les taux de TVA » — et, pour les administrateurs, les codes TVA), `:5578-5583` (entrées d'audit de la
   finalisation : s'y ajoute *Jeu suisse de codes TVA installé*), `:5590-5591` (« le chargement des données de
   démonstration s'inscrit en une seule entrée » : il est désormais précédé de l'entrée *Jeu suisse de codes TVA installé*,
-  `trace_swiss_set_in_tx` avant `installation.demo_seeded`) ; `admin-manual.tex:1780` (rôle Administrateur : « taux de
-  TVA » — et codes TVA), `:1730` (la réinitialisation vide « taux, réglages » : elle vide aussi les codes TVA : `reset_cleared_tables`
-  (`backup.rs:299`) dérive de la liste canonique, qui porte `vat_codes` (`:126`) ; la configuration de production qui suit
+  `trace_swiss_set_in_tx` avant `installation.demo_seeded`), `:5593-5594` (« le nombre de taux de TVA créés » de cette
+  entrée ne compte que les quatre taux de 2024 — `kesh-seed/src/lib.rs:432-434` ; codes et taux 2018-2023 sont au détail
+  de l'entrée *Jeu suisse de codes TVA installé*, sans citer les taux) ; `admin-manual.tex:1780` (rôle Administrateur : « taux de
+  TVA » — et codes TVA), `:3667` (routes d'administration fermées aux clés d'API : « taux de TVA » — et les mutations des
+  codes TVA, montées dans `admin_routes`, `routes/vat_codes.rs:7-8`), `:1730` (la réinitialisation vide « taux, réglages » : elle vide aussi les codes TVA : `reset_cleared_tables`
+  (`crates/kesh-db/src/backup.rs:299`) dérive de la liste canonique, qui porte `vat_codes` (`:126`) ; la configuration de production qui suit
   réinstalle le jeu, `onboarding.rs:1216`). Un grep de « taux de TVA » et de « quatre taux » sur les deux `.tex`, relevé au Dev Agent Record,
   confirme l'inventaire à l'étape 0 ;
 - `docs/manual/fr/admin-manual.tex` : **pas de section « Passer à la 0.x »** (le numéro de la release est inconnu avant
@@ -197,8 +216,9 @@ l'AC-17 de la mère.)*
   compris, un taux peut s'écrire sur une autre ligne que le repère — entre elles ; G1 (qui ne peut importer une fonction
   de `kesh-api`) en retire ce bloc avant d'appliquer `perimes`, **échoue** si un marqueur manque, s'il n'est pas fermé ou
   si le bloc est vide, et exige que ce bloc cite les trois taux non nuls de
-  `kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023` (AC-7 de tva1-1a ; `kesh-db` dépend de `kesh-core`) ; toute
-  autre occurrence reste refusée. **Ordre** : (1) écrire le passage du manuel, G1 d'origine **rouge** sur le taux cité ;
+  `kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023` (AC-7 de tva1-1a ; `kesh-db` dépend de `kesh-core`) **sous la
+  forme que rend `forme_latex(rate_centiemes)`** (`vat_rates.rs:366`, `7.7\%`, graphie de la ligne `:1704`), recherchée
+  dans le bloc ; toute autre occurrence reste refusée. **Ordre** : (1) écrire le passage du manuel, G1 d'origine **rouge** sur le taux cité ;
   (2) adapter G1, **vert** ; (3) preuve que l'adaptation garde : retirer provisoirement du passage un des trois taux, puis
   citer 7.7 hors du bloc, retirer un marqueur, G1 **rouge** les trois fois (mutations jouées, non commitées, relevé au
   Dev Agent Record).
@@ -272,13 +292,24 @@ C-1-15 (la découpe), C-1a-rp1-3 (équivalences renvoyées telles quelles), C-1b
 chiffre 200 non proposé, candidats d'équivalence, miroir des règles gardé, clé de libellé renvoyée), C-1b-5 et C-1b-6
 (validation P2 : gardes dans `textes_coherents.rs`, table miroir 200 compris ; assistant de catégorie dans `lib/shared/`),
 C-1b-7 à C-1b-9 (validation P3 : passage de G1 en bloc marqué ; raisons du compte rendu en clés littérales ; angle mort
-épinglé à la ligne).
+épinglé à la ligne), C-1b-10 et C-1b-11 (validation P4 : fichiers communs avec tva1-2a, tva1-2b et tva1-3 ;
+libellés des méthodes en double avec tva1-3).
 
 ### Pièges
 
 - **Le test G1** rougira dès que le manuel cite 7.7 % : l'adapter (AC-3), ne pas éviter de documenter.
-- **Fichiers communs** avec tva1-3 (`settings/`, catalogues i18n) : un bloc propre par story ; `sitesTotal` recompté à
-  la fusion.
+- **Fichiers communs** avec tva1-3 (`settings/+page.svelte`, catalogues i18n) : un bloc propre par story ; `sitesTotal`
+  recompté à la fusion. **tva1-3 paramètre aussi l'extracteur de G24** (`cles_de_la_table_des_reason`,
+  `textes_coherents.rs:2618`, par l'ouverture de la table : son AC-16) et ajoute sa propre garde de table : **la seconde
+  arrivée reprend le paramétrage de la première** (un seul extracteur, jamais deux variantes) et **renumérote ses
+  gardes** à la suite de celles déjà fusionnées (G28 et G29 sont des noms provisoires tant que tva1-3 n'est pas fusionnée).
+  **Et avec les deux filles de tva1-2** : tva1-2a modifie `repositories/vat_rates.rs` (production),
+  dont cette story change le module de tests (G1) ; tva1-2b modifie `settings/vat-rates/+page.svelte` — dont une ligne est
+  épinglée par `ANGLE_MORT_CLE_EN_COLONNE`, que les deux stories décalent : **la seconde arrivée relève la ligne par la
+  garde après la fusion**, jamais par fusion des deux valeurs — et `user-manual.tex` (la ligne `:1704` que G1 lit, et un
+  texte sur les sociétés sans les taux de 2018 à 2023). **La règle que cette story pose à G1 vaut pour toute story
+  suivante** : un taux 2018-2023 ne s'écrit dans un manuel qu'**à l'intérieur** du bloc `% taux-2018-2023`, sans quoi G1
+  rougit ; la revue du code d'intégration de l'epic le vérifie (C-1b-10).
 - **Un libellé du jeu est une clé** (`vat-code-std-…`) : l'écran la résout ; un code créé par l'utilisateur porte un
   texte libre. Ne pas afficher la clé brute — **et ne jamais la remplacer par son texte traduit à l'enregistrement** :
   un `PUT` plein qui renverrait « Vente au taux normal » ferait perdre la traduction du code (AC-1).
@@ -291,6 +322,9 @@ C-1b-7 à C-1b-9 (validation P3 : passage de G1 en bloc marqué ; raisons du com
   retirer `categoryLabel` la décale (AC-2).
 - **Le gabarit `vat-category-` ne s'écrit pas sous `lib/features/`** : la garde d'appartenance le refuserait (AC-1) ;
   l'assistant partagé vit dans `lib/shared/utils/`.
+- **Libellés des méthodes en double** avec tva1-3 (`vat-settings-…`) : la garde d'appartenance impose à chaque feature
+  son préfixe, d'où deux familles traduisant les trois mêmes méthodes. Dette assumée, non résolue ici (tva1-3 est
+  en développement avec ses clés) : à tracer en issue à la story de solde (C-1b-11).
 
 ### Project Structure Notes
 
@@ -391,3 +425,22 @@ dérogation à la borne de six stories, huit depuis le découpage de tva1-2 — 
   Propagation : valeurs `repère textuel`, `lib/shared/`, `raison du compte rendu`, `les deux fois`, `deux raisons`
   grepées dans la fiche et le registre ; plus de copie hors des entrées passées. Une passe suivante (modèle différent)
   est due.
+- 2026-12-04 — **Validation P4** (passe P4 (modèle A), contexte frais ; code de la branche, `080f869f3` et apport de
+  tva1-1a, lu au `grep -nF`, lignes citées ; relecture d'abord des remédiations P1 à P3 : `ANGLE_MORT_CLE_EN_COLONNE`
+  `:1474` et `vat-rates/+page.svelte:63` (`rateLabel`), `categoryLabel` `:56-59`, `RateSkipReason` sans `ALL`
+  (`vat_codes.rs:324`), `decimalOf` (`number-input.ts:13`), `bloc_marque` (`textes_coherents.rs:2430`), G1
+  (`vat_rates.rs:387-420`), `lint-i18n-ownership.js:184-193`, `SITES_GABARIT_ATTENDUS` `:1600`, `admin-manual.tex:1730`,
+  `backup.rs:299` et `:126` — toutes confirmées). Décompte **avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 9 LOW**
+  (rapport : `kesh-gate-logs/epic-tva/tva1/tva1-1b-validate-p4.md`). Remédié, tout dans la fiche et le registre : M-1
+  fichiers communs incomplets — tva1-2a (`vat_rates.rs`), tva1-2b (`settings/vat-rates/+page.svelte`, ligne épinglée ;
+  `user-manual.tex:1704` et texte sur les taux 2018-2023, que G1 refusera hors du bloc), tva1-3 (extracteur de G24
+  paramétré aussi, numéros de garde) : Pièges, C-1b-10. LOW remédiés : identifiants de test nommés à l'AC-1 (l'AC-4 y
+  renvoyait sans qu'elle en nomme aucun ; venu de la P3) ; forme des taux que G1 cherche dans le bloc (`forme_latex`,
+  venu de la P3) ; règle de la part déductible gardée par G28 (`GENRES_A_PART_DEDUCTIBLE`) ; inventaire des manuels :
+  `user-manual.tex:5593-5594`, `admin-manual.tex:3667`, `:424` → `:424-425` ; titres et commentaires d'`i18n-keys.test.ts`
+  (`:1391`, `:1582`, venu de la P3) ; repère `\textbf{Taux TVA}` non écrit dans la section neuve et ligne `:1704`
+  gardant ses taux ; les trois régimes présentés comme ceux de #394, non comme les seuls chiffres sans impôt ; chemin
+  `crates/kesh-db/src/backup.rs` ; « sept taux » de C-1b-7 annoté au registre ; libellés des méthodes en double avec
+  tva1-3, dette tracée (C-1b-11). Propagation : valeurs `:424\``, `backup.rs:299`, `sept taux`, `Fichiers communs`,
+  `les trois taux non nuls`, `validée avec ses clés` grepées dans la fiche et le registre ; plus de copie hors des
+  entrées passées. Une passe suivante (modèle différent) est due (un MEDIUM rendu).
