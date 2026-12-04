@@ -131,28 +131,33 @@ volontairement lâche, décision D1 de la 14-3a : le côté du bilan n'est jamai
 la TVA due un passif) ; les deux rôles différés en héritent, et `check_role_account_type`
 (`repositories/accounts.rs:104-131`) les retrouve dans `ALL` par `as_str`, d'où la nécessité des douze valeurs dans les
 **deux** copies (sinon `DbError::Invariant`). Le test `role_accepts_only_the_right_side_of_the_chart`
-(`chart_of_accounts/mod.rs:856`) gagne deux lignes : chaque rôle différé accepte `Asset` et `Liability`, refuse
+(`chart_of_accounts/mod.rs:857`) gagne deux lignes : chaque rôle différé accepte `Asset` et `Liability`, refuse
 `Revenue` et `Expense` (C-4a-p2-1). *(Validation P2 : la fiche prescrivait un côté fixe par rôle différé, contraire à D1.)*
 Le test
 `singleton_list_matches_sql_generation_expression` (`crates/kesh-db/src/repositories/accounts.rs:6634-6735`, dont la
 comparaison au `CHECK_CLAUSE` de `chk_accounts_role`, `:6700-6733`) reste vert sur douze rôles ; les commentaires
-« 10 rôles » / « 9 autres » (`account.rs:116`, `chart_of_accounts/mod.rs:148`, `:862`, et `repositories/accounts.rs:6713`
-« la liste FERMÉE des 10 rôles du CHECK ») sont recomptés (grep `\b(9|10|11)\b` sur ces trois fichiers, chaque
-occurrence triée). `crates/kesh-report/src/balance_sheet.rs:152-160` (match à
+« 10 rôles » / « 9 autres » (`account.rs:115-116`, `chart_of_accounts/mod.rs:79-80`, `:147`, `:863`, et
+`repositories/accounts.rs:6701` « la liste FERMÉE des 10 rôles du CHECK : un 11ᵉ rôle… ») sont recomptés (grep
+`\b(9|10|11)\b|11ᵉ` sur ces trois fichiers — `\b11\b` seul ne voit pas « 11ᵉ » —, chaque occurrence triée). `crates/kesh-report/src/balance_sheet.rs:152-160` (match à
 `_ => None`) : la partition se fait par le **type** du compte, et `equity_role_rank` ne reconnaît que les quatre rôles
 de fonds propres ; les deux rôles différés tombent dans `_ => None`, donc restent au passif réel (ou à l'actif), comme
-`VatPayable` ; test ajouté (un compte passif de rôle `VatPayableDeferred` n'entre pas dans les fonds propres). Les
+`VatPayable` ; la liste des rôles non equity du test existant (`balance_sheet.rs:503-510`) gagne les deux rôles
+différés, plutôt qu'un test neuf (validation P3). Les
 plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons : la garde de
 `chart_of_accounts/mod.rs:787` ne les exige pas). L'écran des comptes (`ACCOUNT_ROLES`, `ROLE_FALLBACK`, clés
-`account-role-*`) est laissé à **tva1-5** (C-4-7).
+`account-role-*`) est laissé à **tva1-5** (C-4-7), avec le test miroir
+`frontend/src/lib/features/accounts/accounts.test.ts:61` (« Miroir de `AccountRole::ALL` », liste écrite en dur, qui
+reste à dix rôles et vert jusque-là : il ne lit pas le serveur).
 
 **AC-3 — Entités et transport dans le dépôt.**
 - `kesh-core` déclare, dans un module neuf `crates/kesh-core/src/accounting/vat_lines.rs` (que tva1-4b complète de ses
   fonctions pures), l'énumération `VatLineRole` (quatre variantes, `as_str` / `FromStr`, patron
-  `kesh-db/src/entities/line_type.rs:19-80`) et la donnée `LineVat { code_id: i64, role: VatLineRole, group: i16,
+  `kesh-db/src/entities/line_type.rs:19-80` pour `as_str` / `FromStr` **seulement** : ses `impl` sqlx `Type` /
+  `Encode` / `Decode` n'ont pas cours dans `kesh-core`, sans I/O, et `kesh-db` ne peut pas les poser sur un type
+  étranger — la colonne `vat_role` se lit en `Option<String>` et se lie par `as_str()`) et la donnée `LineVat { code_id: i64, role: VatLineRole, group: i16,
   base_amount: Option<Decimal> }` (données pures, sans I/O) ; `LineVat` dérive `Debug, Clone, PartialEq, Eq, Serialize,
   Deserialize` et `VatLineRole` en plus `Copy` — `JournalEntryLineDraft`, qui portera le champ, dérive `Eq`, `Serialize`
-  et `Deserialize` (`balance.rs:86`), comme `ForeignAmount` (`fx.rs:85`) ; `accounting/mod.rs` déclare
+  et `Deserialize` (`balance.rs:87`), comme `ForeignAmount` (`fx.rs:86`) ; `accounting/mod.rs` déclare
   `pub mod vat_lines;` (à côté de `vat_codes`, `:24`) et ré-exporte les deux types (C-4a-p2-5). `kesh-db` les **réutilise** sans copie — il dépend déjà de
   `kesh-core` (`crates/kesh-db/Cargo.toml:8`), patron `VatMethod` de tva1-1a (`entities/vat_code.rs:14`) — et les
   ré-exporte depuis `entities`. *(Validation P1 : la fiche déclarait `VatLineRole` dans les deux crates à la fois, sous
@@ -179,7 +184,8 @@ plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons
   touchés par `grep -rn 'NewJournalEntryLine {' crates/` aux deux bornes, **moins** les signatures que ce motif attrape
   aussi (`-> NewJournalEntryLine {`, ex. `routes/wise.rs:848`, `test_fixtures.rs:93` ; 280 occurrences brutes à
   `3b78ce8e4`, dont 175 dans les dossiers `tests/`).
-- `JournalEntryLine` (`:152`) gagne les quatre colonnes (et une méthode `vat() -> Option<LineVat>`, patron
+- `JournalEntryLine` (`:152`) gagne les quatre colonnes (`vat_code_id: Option<i64>`, `vat_role: Option<String>`,
+  `vat_group: Option<i16>` — `SMALLINT` signé —, `vat_base_amount: Option<Decimal>`) (et une méthode `vat() -> Option<LineVat>`, patron
   `foreign()`, qui lit le rôle par `FromStr` ; `is_no_op_change` compare les **colonnes**, non `vat()`, pour qu'un rôle
   illisible ne se confonde pas avec « sans TVA ») ; les littéraux `JournalEntryLine { … }` reçoivent les quatre champs :
   `exports/csv_tables.rs:2072`, `routes/journal_entries.rs:1350` et `:1385` (tests unitaires) et ceux des dossiers
@@ -200,6 +206,15 @@ plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons
 - Garde `crates/kesh-db/tests/journal_entries_modification.rs:113-135` (`COLONNES_DES_LIGNES`, liste close comparée au
   schéma `:196-210`) : les quatre colonnes y entrent ; test neuf : un `PUT` qui reprend une ligne codée la rend
   codée à l'identique (les attributs **traversent** le `PUT`, `:2224` puis `:2242`).
+- **Un `PUT` dont une ligne n'a pas `vat` écrit cette ligne sans code** (C-4a-p3-2) : le `PUT` remplace toutes les
+  lignes (`:2224`) et elles n'ont pas d'identifiant, si bien que le serveur ne peut pas reprendre le code d'une ligne
+  « inchangée ». C'est la sémantique de remplacement déjà écrite pour `projectId` (`docs/api-external.md` § 8 bis,
+  `:1660`) : un client qui ne connaît pas `vat` **retire les codes** en modifiant une écriture codée. Écrit à
+  `docs/api-external.md` (AC-8) avec la consigne « relire l'écriture et renvoyer `vat` » ; test : une écriture codée,
+  modifiée par un `PUT` dont les lignes omettent `vat`, ressort sans code, audit `before` / `after` montrant le retrait.
+  Conséquence pour **tva1-5** (registre C-4a-p3-2) : le formulaire de modification relit et renvoie `vat` de chaque
+  ligne ; jusqu'à sa fusion, modifier à l'écran une écriture codée par l'API en retire les codes (branche de l'epic
+  seulement, non publiée).
 
 **AC-4 — Comptes : `defaultVatCodeId`.**
 - `accounts` : `Account`, `NewAccount`, `AccountUpdate` (`entities/account.rs:222`, `:447`, `:512`) et `columns!()`
@@ -210,7 +225,10 @@ plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons
   pas « absent = inchangé » de « `null` = retiré » ; la route le construit depuis `Option<Option<i64>>`
   (`None` → `Unchanged`, `Some(None)` → `Clear`, `Some(Some(id))` → `Set(id)`), `Unchanged` à tous les autres sites de
   construction d'`AccountUpdate` (C-4a-p2-2) ; l'`INSERT` de création (`:338`) et l'`UPDATE` de modification (`:1479`) l'écrivent ;
-  les insertions en lot du plan (`:2447`, `:2589`) et des tests le laissent `NULL` (colonne nullable, non citée). Sites
+  l'insertion du plan livré (`bulk_create_from_chart`, `:2589`) et les tests le laissent `NULL` (colonne nullable, non
+  citée) ; `bulk_create` (`:2431`, `INSERT` `:2447`), qui reçoit des `NewAccount`, **lie** le champ comme la devise —
+  son commentaire (Story 37-1) le veut : « un `INSERT` qui les ignorerait les perdrait en silence » — même sans
+  appelant de production aujourd'hui (validation P3). Sites
   de construction de `NewAccount` et `AccountUpdate` : `None` ou valeur reprise, recomptés au Dev Agent Record.
 - API (`routes/accounts.rs`) : `CreateAccountRequest` (`:40`) accepte `defaultVatCodeId` facultatif ;
   `UpdateAccountRequest` (`:224`) l'accepte en `Option<Option<i64>>` (désérialiseur `present_or_null`, `:207`, celui de
@@ -220,17 +238,22 @@ plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons
   d'un compte sans défaut ne change pas (C-4a-v1-4). *(Validation P1 : la fiche le rendait toujours, `null` compris,
   contre la convention des champs neufs du compte.)*
 - Refus, tous limités au champ neuf ou à sa combinaison avec un rôle de TVA, **jugés dans la transaction du dépôt**
-  (la ligne `accounts` est déjà prise `FOR UPDATE` par `update`, `:1353`) — code lu par
-  `vat_codes::find_by_id_for_company(tx, …)`, rôle effectif (celui du corps, sinon celui de la ligne relue) — et non en
-  pré-vol par le pool : code inconnu ou d'une autre société →
+  (la ligne `accounts` est déjà prise `FOR UPDATE` par `update`, `:1353`), après les refus existants de la création
+  et de la modification et avant l'écriture — code lu **en lecture courante partagée** (`LOCK IN SHARE MODE`, par la
+  fonction neuve de l'AC-7, mode partagé ; C-4a-p3-1), seulement quand le corps pose un code (`Set`, ou création avec
+  un code), rôle effectif = celui du corps (il est exigé au `PUT` comme à la création) — et non en pré-vol par le
+  pool : code inconnu ou d'une autre société →
   `400 VALIDATION_ERROR` nommant `defaultVatCodeId` ; code inactif → refusé, **sauf** s'il est déjà le défaut du
   compte (patron C-1a-rp1-3) ; défaut sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred` ou
   `VatRecoverableDeferred` (conception § 1.2), y compris quand c'est le rôle qui change sur un compte qui porte un
   défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT` (variante dédiée, message i18n, `details.accountId`). L'archivage et la
   réactivation ne touchent pas le défaut. Changer le défaut ne touche **aucune** ligne (test : une ligne codée d'après
   l'ancien défaut garde son code).
-- Audit : `account.created` / `account.updated` portent la valeur, selon la forme existante de leurs détails (à lire
-  à T0, `repositories/accounts.rs:415`, `:1581`).
+- Audit : `account_snapshot_json` (`repositories/accounts.rs:74`) gagne `"defaultVatCodeId"`, **`null` compris**
+  (forme existante : chaque champ du compte y figure toujours, patron `mirrorAccountId`, Story 47-1, sans quoi le diff
+  `before` / `after` d'un changement de défaut serait vide). L'instantané est partagé : `account.created` (`:397`),
+  `account.updated` / `account.retyped` (`:1535-1536`), l'archivage (`:2139`) et la réactivation (`:2411`) gagnent
+  tous la clé ; les tests qui comparent ces détails à l'identique se mettent à jour (recensés au Dev Agent Record).
 
 **AC-5 — API des écritures : champs facultatifs.**
 - `CreateJournalEntryLineRequest` (`routes/journal_entries.rs:71`, partagé par `POST` et `PUT`, `:163`) gagne
@@ -246,6 +269,10 @@ plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons
   `details.entry` ni `details.line` — comportement écrit à `docs/api-external.md` et testé (C-4a-v1-3, C-4a-p2-3).
   *(Validation P2 : la fiche annonçait le `422` pour toute route.)*
   *(Validation P1 : la fiche promettait un `400` pour tout `group` hors bornes, ce qu'un `i16` ne tient pas.)*
+  **Champ absent** (C-4a-p3-3) : les quatre champs de `VatLineRequest` sont des `Option` avec `#[serde(default)]`
+  (patron `ForeignLineRequest`), si bien qu'un `codeId`, un `role` ou un `group` **absent** (ou `null`) rend le `400`
+  de forme ci-dessous nommant le champ (`lines[i].vat.codeId`…), et non le `422` « missing field » d'Axum ; `vat`
+  absent ou `null` = ligne sans TVA.
 - `JournalEntryLineResponse` (`:173`) gagne `vat` **omis** quand la ligne n'en porte pas (patron `foreign`), si bien
   que le JSON d'une écriture sans TVA ne change pas ; `impl From<JournalEntryLine>` (`:299-322`) le remplit :
   `{ codeId, role, group, baseAmount? }`, `baseAmount` en chaîne à la forme de `debit` (`to_string()` du `DECIMAL`),
@@ -256,8 +283,10 @@ plans comptables (`assets/charts/*.json`) ne changent pas (rôles non singletons
   `DECIMAL(19,4)` (plus de quinze chiffres entiers : sans ce contrôle, MariaDB refuserait l'`INSERT` en 1264),
   `baseAmount` sur un rôle autre que `tax` → `400 VALIDATION_ERROR` avec `details.line` (variante `ValidationAtLine`,
   `errors.rs:662`, construite directement par la route avec un message en français littéral comme les refus de
-  `parse_line_amounts` — son seul constructeur actuel est `conversion_error`, `:1030` —, rang 1-based), message nommant
-  le champ (`lines[i].vat.role`…). Rôles différés : `base_deferred` et `tax_deferred` sont
+  `parse_line_amounts` — son seul constructeur actuel est `conversion_error`, `:1030` —, rang 1-based ; le doc-comment
+  du champ `message` de la variante, « Message traduit » (`errors.rs:663`), est amendé : « traduit, ou littéral en
+  français pour un refus de forme de la route, comme `AppError::Validation` »), message nommant
+  le champ (`lines[i].vat.role`…), champ absent compris. Rôles différés : `base_deferred` et `tax_deferred` sont
   **refusés par l'API** jusqu'à TVA-7 → `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED` (C-4-8).
 - Le contrôle des doublons du `POST` (`JOURNAL_ENTRY_PROBABLE_DUPLICATE`) **ignore** les attributs de TVA (C-4-9) :
   deux écritures identiques qui ne diffèrent que par le code restent des doublons probables. Test.
@@ -303,7 +332,8 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
 
 **AC-7 — `.keshbackup`, export global, garde-fous de migration.**
 - **`.keshbackup`** : l'export et la restauration sont génériques (`backup.rs:357`, `:896`) ; les colonnes neuves
-  sont nullables, donc tolérées absentes par `missing_required_columns` (`backup.rs:782`,
+  sont nullables, donc tolérées absentes par la règle générique (`ColumnConstraint::is_required`, `backup.rs:781` — le doc-comment
+  `:166` l'appelle `missing_required_columns`, nom d'aucune fonction —, appliquée par `check_schema_compat`,
   `admin_backup/import.rs:595-648`). Elles **n'entrent pas** à `ABSENCES_ADMISES_EPIC_37` (précédent de la Story 47-1,
   `accounts.mirror_account_id`, dont `admin_full_import_e2e.rs:7290-7298` affirme l'absence ; C-4-11). Tests :
   aller-retour d'une société portant une ligne codée (`base` et `tax` d'un même groupe, une `tax` avec
@@ -317,7 +347,7 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   par une ligne ou par un défaut → `409 VAT_CODE_IN_USE` ; `inUse` de `GET /vat-codes` vrai ; champs structurants figés.
 - **Concurrence des emplois** (C-4a-v1-5). Jusqu'ici le seul emploi (`vat_code_equivalences`) s'écrivait sous le verrou
   sentinelle de la société, que prennent aussi `PUT` et `DELETE /vat-codes/{id}` (`routes/vat_codes.rs:518`, `:577`) ; une
-  ligne d'écriture et un compte s'écrivent **sans** lui. Or `find_by_id_for_company` (`repositories/vat_codes.rs:107`)
+  ligne d'écriture et un compte s'écrivent **sans** lui. Or `find_by_id_for_company` (`repositories/vat_codes.rs:108`)
   et `references_of_in_tx` (`:301-322`) sont des lectures **non verrouillantes** : un `PUT` qui change le genre, le
   chiffre, la catégorie ou les méthodes d'un code pendant qu'une écriture le pose passerait (son instantané ne voit
   pas la ligne), et un `DELETE` concurrent finirait en `400 FOREIGN_KEY_VIOLATION` (1451) au lieu de `409`. Correctif
@@ -325,13 +355,22 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   le code tient un verrou partagé sur elle par le contrôle de clé étrangère : le `PUT` l'attend), puis le décompte des
   emplois se lit en **lecture verrouillante** (`LOCK IN SHARE MODE`), qui voit la ligne validée entre-temps et bloque
   les insertions suivantes de ce code jusqu'au commit. **Deux fonctions neuves** du dépôt
-  (`find_by_id_for_company_for_update`, `references_of_for_update_in_tx`), appelées par ces deux seules routes ;
+  (`find_by_id_for_company_locked(tx, company_id, id, mode)`, `mode` ∈ { `Partage` → `LOCK IN SHARE MODE`,
+  `Exclusif` → `FOR UPDATE` }, et `references_of_for_update_in_tx`) ; le `PUT` et le `DELETE` d'un code l'appellent en
+  `Exclusif`, la création et la modification d'un compte qui pose un défaut en `Partage` (AC-4, C-4a-p3-1).
   `find_by_id_for_company` et `references_of_in_tx` **restent non verrouillantes** : la première sert la lecture des
-  codes cibles d'équivalence (`routes/vat_codes.rs:375`) et, dès tva1-4b, celle du code de chaque ligne d'une écriture —
-  la rendre verrouillante sérialiserait toute la saisie sur la ligne du code —, la seconde la réponse `inUse`
-  (`response_in_tx`, `:433`) (C-4a-p2-4). Argument écrit en doc-comment de `references_of_for_update_in_tx` ;
-  test à deux connexions si le banc le permet (une transaction pose une ligne codée sans valider, le `PUT` structurant
-  attend puis rend `409 VAT_CODE_IN_USE`), sinon l'argument seul, déclaré comme tel au Dev Agent Record.
+  codes cibles d'équivalence (`routes/vat_codes.rs:375`), la seconde la réponse `inUse` (`response_in_tx`, `:433`)
+  (C-4a-p2-4). *(Validation P3 : la fiche disait qu'une lecture verrouillante du code d'une ligne « sérialiserait
+  toute la saisie sur la ligne du code » ; c'est vrai d'un `FOR UPDATE`, non d'une lecture partagée — deux verrous
+  partagés ne s'excluent pas, et le contrôle de clé étrangère de l'`INSERT` en prend déjà un. Une lecture **non**
+  verrouillante laisse au contraire une fenêtre : son instantané peut précéder le commit d'un `PUT` structurant ou
+  d'un `DELETE`, l'écriture se juge alors sur l'état ancien du code — ou finit en `400 FOREIGN_KEY_VIOLATION` (1452)
+  au lieu du refus de forme. D'où le mode partagé pour le défaut d'un compte, ici, et pour la lecture du code de
+  chaque ligne en tva1-4b, consignée au registre, C-4a-p3-1.)* Argument écrit en doc-comment de
+  `find_by_id_for_company_locked` ; tests à deux connexions si le banc le permet (une transaction pose une ligne codée,
+  ou un défaut de compte, sans valider : le `PUT` structurant attend puis rend `409 VAT_CODE_IN_USE` ; un `DELETE` qui
+  tient le code bloque la pose d'un défaut, qui rend ensuite `400 VALIDATION_ERROR` nommant `defaultVatCodeId`), sinon
+  l'argument seul, déclaré comme tel au Dev Agent Record.
   *(Validation P1 : la fiche affirmait « champs structurants figés » sans la concurrence.)*
 - **Export CSV global** : `accounts.csv` gagne `default_vat_code_id` et `journal_entry_lines.csv` les quatre colonnes,
   **en fin d'en-tête** (`exports/csv_tables.rs:312-355` et `:411-458`) ; la garde de colonnes de `csv_tables.rs` reste
@@ -375,11 +414,20 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
   `journal_entry_lines.csv` ; et le paragraphe de `:1388` (« L'export global et les codes TVA »), dont la phrase
   « aucun fichier existant ne change de colonnes » devient fausse : elle nomme désormais les colonnes ajoutées à
   `accounts.csv` et à `journal_entry_lines.csv` (en fin de ligne) ; le `422` d'un `codeId` ou `group` non entier (`POST`, `PUT`) et le `400` de la conversion
-  (AC-5) ; le refus de `vat` dans une conversion (AC-5) ; « *depuis la release de l'Epic TVA-1* » (C-1a-dev-7). Tableau des codes d'erreur
-  (§ 10) : les deux codes de cette story ; ceux des contrôles sont ajoutés par tva1-4b.
+  (AC-5) ; le `400` d'un champ de `vat` absent (AC-5, C-4a-p3-3) ; le refus de `vat` dans une conversion (AC-5) ;
+  « *depuis la release de l'Epic TVA-1* » (C-1a-dev-7). § 8 bis (sémantique de remplacement du `PUT`, `:1660`) :
+  un `PUT` dont une ligne omet `vat` l'écrit sans code — relire l'écriture et renvoyer `vat` (AC-3, C-4a-p3-2).
+  § des codes TVA (`:1617-1627`) et ligne `VAT_CODE_IN_USE` du tableau (`:1728`) : un code est **employé** s'il est
+  l'équivalent d'un autre code, s'il est posé sur une ligne d'écriture ou s'il est le défaut d'un compte (`inUse`
+  compris). Tableau des codes d'erreur (§ 10) : les deux codes de cette story ; ceux des contrôles sont ajoutés par
+  tva1-4b.
 - Catalogues `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` :
-  `error-vat-role-deferred-not-supported` et `error-vat-default-on-vat-account`, dans un **bloc propre** à la story ; les
-  garde-fous i18n du dépôt (propriété des clés, `sitesTotal` si une clé serveur y est comptée) relus à T0 et recomptés.
+  `error-vat-role-deferred-not-supported` et `error-vat-default-on-vat-account`, dans un **bloc propre** à la story
+  (après celui des clés `error-vat-code-*` de tva1-1a, `fr-CH` `:4892-4893`). Gardes concernées : celles du serveur (parité des
+  quatre locales et syntaxe, `crates/kesh-api/tests/textes_coherents.rs`, et les tests de `kesh-i18n`), relues à T0.
+  **Non concernés** : `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` (il compte les sites d'appel du
+  frontend, `:1652-1674`) et `npm run lint-i18n-ownership` (clés employées par `frontend/src/lib/features`), aucun
+  fichier du frontend n'étant touché.
 - Manuel utilisateur : **rien dans cette story** (aucun contrôle visible avant tva1-5, qui documente la saisie) ; le
   manuel d'administration ne change pas.
 
@@ -396,12 +444,15 @@ Tests d'abord, constatés rouges, puis le code.
 - [ ] **T2 — Rôles** (AC-2) : tests de l'énumération et du `CHECK` (rouges), deux copies, bilan.
 - [ ] **T3 — Transport** (AC-3, AC-5, AC-6) : test du `PUT` qui garde les codes, test de contre-passation qui les
   recopie, test d'audit inchangé, tests de forme (dont `group` 40000 → `400`, `group` chaîne → `422` au `POST` et au `PUT`, `400` à la conversion),
-  `baseAmount` hors `DECIMAL(19,4)` → `400`, test de la conversion qui refuse `vat` ; `vat_lines.rs` (`VatLineRole`, `LineVat`), `JournalEntryLineDraft.vat`, `vat: None`
+  `baseAmount` hors `DECIMAL(19,4)` → `400`, champ de `vat` absent → `400`, `PUT` sans `vat` qui retire le code,
+  test de la conversion qui refuse `vat` ; `vat_lines.rs` (`VatLineRole`, `LineVat`), `JournalEntryLineDraft.vat`, `vat: None`
   partout, `insert_lines`, `LINE_COLUMNS`, `is_no_op_change`, `line_snapshot_json`, lecture `OriginLine` de la
   contre-passation, DTO.
-- [ ] **T4 — Comptes** (AC-4) : tests des refus et de l'absence = inchangé ; entité, dépôt, route.
+- [ ] **T4 — Comptes** (AC-4) : tests des refus, de l'absence = inchangé et de l'audit (`defaultVatCodeId` dans
+  l'instantané) ; `find_by_id_for_company_locked` (AC-7, mode partagé ici) ; entité, dépôt (`bulk_create` compris),
+  route.
 - [ ] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export ; puis
-  `EMPLOIS`, lectures verrouillantes du `PUT` et du `DELETE` d'un code (concurrence des emplois), CSV.
+  `EMPLOIS`, lectures verrouillantes du `PUT` et du `DELETE` d'un code (mode exclusif, concurrence des emplois), CSV.
 - [ ] **T6 — Documentation et i18n** (AC-8).
 - [ ] **T7 — Gates** : nextest **complète** (la story touche `kesh-db`), gate frontend (aucun fichier frontend touché :
   non-régression), E2E partiel des specs touchant les écritures et les comptes (`journal-entries*.spec.ts`,
@@ -453,7 +504,9 @@ C-4a-v1-5** (validation P1 : `vat` refusé dans une conversion, limite des codes
 `group` en `i64`, `defaultVatCodeId` omis quand absent, lectures verrouillantes des emplois) ; **C-4a-p2-1 à
 C-4a-p2-6** (validation P2 : `accepts_account_type` inchangé, `DefaultVatCodeChange` à trois états, refus de `vat` de
 la conversion avant l'analyse et `400` de `ConversionBody`, fonctions verrouillantes neuves, dérivations de
-`LineVat`, forme de l'`INSERT` des lignes). Question **Q-4-3**
+`LineVat`, forme de l'`INSERT` des lignes) ; **C-4a-p3-1 à C-4a-p3-3** (validation P3 : lecture partagée du code
+— défaut d'un compte ici, code de chaque ligne en tva1-4b —, `PUT` sans `vat` qui retire le code, champs de `vat`
+absents en `400`). Question **Q-4-3**
 (rôles différés non singletons) ; **Q-4-6** (dérogation : l'epic compte neuf stories).
 
 ### Project Structure Notes
@@ -477,7 +530,8 @@ forme et le transport (nom libre). Modifiés : ceux cités aux AC. Aucun fichier
   breaking.
 - **Lignes d'écriture codées (API)** : une ligne peut porter un code TVA, son rôle (base ou TVA), le groupe qui lie la
   TVA à sa base et une base déclarée (`vat`). Les écritures existantes, sans code, ne changent pas ; une contre-passation
-  recopie les codes de l'écriture d'origine. La saisie à l'écran vient avec la story suivante.
+  recopie les codes de l'écriture d'origine. ⚠️ Comme `projectId`, une modification (`PUT`) dont une ligne omet `vat`
+  l'écrit sans code : relire l'écriture et renvoyer `vat`. La saisie à l'écran vient avec la story suivante.
 - **Comptes** : un code TVA par défaut (`defaultVatCodeId`) se propose à la saisie ; un compte de TVA n'en porte pas.
   Deux rôles de compte neufs, *TVA due sur créances ouvertes* et *impôt préalable sur dettes ouvertes*, préparent le
   mode « contre-prestations reçues ».
@@ -550,3 +604,23 @@ Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit 
   Non remédié ici (hors des fichiers de cette passe) : le fichier d'epic dit encore « huit stories ». La fiche sœur
   tva1-4b est corrigée (entrée datée à son Change Log). Symptômes grepés (`422`, `passif`, `find_by_id_for_company`,
   `references_of_in_tx`, `vat_lines`) dans la fiche et le registre après chaque patch.
+- 2026-12-04 — **Validation P3** (revue adversariale complète, contexte frais ; rapport hors dépôt). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 10 LOW**. Remédiations de la P2 relues au code et confirmées :
+  `accepts_account_type` (`chart_of_accounts/mod.rs:161-166`, bras `_`), `AccountUpdate` full-replace à champs à trois
+  états (`entities/account.rs:503-530`), `ConversionBody` (`extractors.rs:18-60`, tout `JsonDataError` en `400`),
+  fonctions de `vat_codes` (`:108`, `:303`) et appelants (`routes/vat_codes.rs:375`, `:433`, `:519`, `:578`),
+  `DECIMAL(19,4)` de `debit`. MEDIUM : (1) *recyclage partiel* (C-4a-v1-5, motif de C-4a-p2-4) — la lecture du code du
+  défaut d'un compte restait non verrouillante (fenêtre avec un `PUT` ou un `DELETE` de code : état ancien ou `1452`
+  au lieu du refus de forme), et le motif « une lecture verrouillante sérialiserait la saisie » est faux pour une
+  lecture partagée → `find_by_id_for_company_locked` (modes partagé / exclusif), mode partagé pour le défaut, obligation
+  consignée pour tva1-4b (AC-4, AC-7, C-4a-p3-1) ; (2) *neuf* — un `PUT` dont une ligne omet `vat` retire le code, sans
+  contrat écrit ni test → sémantique de remplacement écrite (AC-3, AC-8 § 8 bis, notes de version), obligation pour le
+  formulaire de tva1-5 (C-4a-p3-2). LOW remédiés : champs absents de `VatLineRequest` (`Option`, `400`, C-4a-p3-3) ;
+  doc-comment « Message traduit » de `ValidationAtLine` ; types des colonnes de `JournalEntryLine` et patron
+  `line_type.rs` limité à `as_str` / `FromStr` (pas d'`impl` sqlx dans `kesh-core`) ; `bulk_create` qui lie le champ ;
+  instantané d'audit `account_snapshot_json` partagé par quatre actions ; définition d'un code « employé » à
+  `docs/api-external.md` ; gardes i18n réellement concernées (`sitesTotal` et `lint-i18n-ownership` hors sujet) ;
+  `missing_required_columns` nommé d'après la vraie fonction ; test miroir des rôles du frontend nommé ; numéros de
+  ligne (`:857`, `:79-80`, `:147`, `:863`, `:6701`, « 11ᵉ » hors de `\b11\b`, `balance.rs:87`, `fx.rs:86`,
+  `vat_codes.rs:108`) et test du bilan étendu plutôt que neuf. Symptômes grepés (`find_by_id_for_company_for_update`,
+  `missing_required_columns`, `:6713`, `:856`, `:107`, `sitesTotal`) dans la fiche et le registre après chaque patch.

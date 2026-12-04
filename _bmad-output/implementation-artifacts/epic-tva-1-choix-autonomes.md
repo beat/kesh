@@ -281,6 +281,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   fonctions neuves du dépôt (`find_by_id_for_company_for_update`, `references_of_for_update_in_tx`) ; les fonctions
   existantes restent non verrouillantes, tva1-4b lisant le code de chaque ligne à chaque écriture. Alternative : rendre
   les fonctions existantes verrouillantes ; écartée (sérialisation de la saisie sur la ligne du code). Réversible.
+  *(Précisé en validation P3 de tva1-4a, C-4a-p3-1 : la première fonction devient
+  `find_by_id_for_company_locked` à deux modes ; le motif « sérialisation » ne vaut que pour un `FOR UPDATE`.)*
 - **C-4a-p2-5** (validation P2 de tva1-4a) — `LineVat` dérive `Debug, Clone, PartialEq, Eq, Serialize, Deserialize`,
   `VatLineRole` aussi et `Copy` : `JournalEntryLineDraft` les dérive et porte le champ. Sans alternative utile (le
   brouillon ne compilerait pas). Réversible.
@@ -288,6 +290,24 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (NULL liés pour une ligne sans `vat`), les montages de schéma antérieur recevant les colonnes neuves. Alternative :
   ne nommer les colonnes que pour une ligne codée (quatre formes d'`INSERT`) ; écartée, la lecture exige de toute façon
   les colonnes sur ces montages. Réversible.
+- **C-4a-p3-1** (validation P3 de tva1-4a) — Le code TVA lu pour une écriture qui le pose se lit en **lecture courante
+  partagée** (`LOCK IN SHARE MODE`) : le défaut d'un compte dès tva1-4a, le code de chaque ligne en **tva1-4b**. Une
+  fonction neuve `find_by_id_for_company_locked(tx, company_id, id, mode)` (`Partage` / `Exclusif`) sert ces lectures
+  et celles du `PUT` / `DELETE` d'un code (`Exclusif`). Motif : une lecture non verrouillante peut précéder le commit
+  d'un `PUT` structurant ou d'un `DELETE` du code (jugement sur un état ancien, ou `1452` au lieu du refus de forme) ;
+  deux verrous partagés ne s'excluent pas, et le contrôle de clé étrangère de l'écriture en prend déjà un — la saisie
+  n'est pas sérialisée. Ordre des verrous inchangé (`companies` d'abord dans les deux gestes, puis le code). Alternative :
+  lecture non verrouillante et fenêtre écrite comme limite ; écartée, le contrôle de tva1-4b porterait sur un code
+  qu'un geste concurrent vient de changer. Réversible.
+- **C-4a-p3-2** (validation P3 de tva1-4a) — Un `PUT` d'écriture dont une ligne omet `vat` l'écrit **sans code**
+  (sémantique de remplacement, comme `projectId` ; les lignes n'ont pas d'identifiant), écrit à `docs/api-external.md`
+  § 8 bis et testé. **tva1-5** : le formulaire de modification relit et renvoie `vat` de chaque ligne (sinon l'écran
+  retirerait les codes posés par l'API). Alternative : garder le code d'une ligne « inchangée » ; écartée, rien
+  n'identifie une ligne d'un `PUT` à l'autre. Réversible avant publication.
+- **C-4a-p3-3** (validation P3 de tva1-4a) — Les champs de `VatLineRequest` sont des `Option` à `#[serde(default)]`
+  (patron `ForeignLineRequest`) : un `codeId`, un `role` ou un `group` absent rend le `400` de forme nommant le champ,
+  et non le `422` « missing field » d'Axum ; `vat` absent ou `null` = ligne sans TVA. Alternative : champs requis
+  (`422`) ; écartée, un client recevrait deux codes pour deux défauts de même nature. Réversible avant publication.
 
 ## Questions produit
 
