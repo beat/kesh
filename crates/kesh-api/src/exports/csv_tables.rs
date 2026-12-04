@@ -1053,6 +1053,90 @@ pub fn serialize_vat_code_equivalences_csv<W: Write>(
         .map_err(|e| map_flush_err("vat_code_equivalences", e))
 }
 
+/// Sérialise les **inscriptions au registre de la TVA** (Story tva1-3) :
+/// premier et dernier jour assujetti (`registered_to` inclus, vide = en
+/// cours), numéro TVA normalisé.
+pub fn serialize_vat_registrations_csv<W: Write>(
+    rows: &[kesh_db::entities::VatRegistration],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "registered_from",
+        "registered_to",
+        "vat_number",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_registrations", e))?;
+    for r in rows {
+        csv.write_record([
+            r.id.to_string(),
+            r.company_id.to_string(),
+            fmt_date(r.registered_from),
+            fmt_opt_date(r.registered_to),
+            txt(r.vat_number.clone()),
+            r.version.to_string(),
+            fmt_dt(r.created_at),
+            fmt_dt(r.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_registrations", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_registrations", e))
+}
+
+/// Sérialise les **réglages TVA par année civile** (Story tva1-3) : méthode,
+/// périodicité, mode, autorisation de l'AFC et conventions de saisie.
+pub fn serialize_vat_years_csv<W: Write>(
+    rows: &[kesh_db::entities::VatYear],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "year",
+        "method",
+        "periodicity",
+        "consideration",
+        "received_authorized_on",
+        "afc_reference",
+        "prices_include_vat",
+        "round_payable_to_5ct",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_years", e))?;
+    for y in rows {
+        csv.write_record([
+            y.id.to_string(),
+            y.company_id.to_string(),
+            y.year.to_string(),
+            txt(y.method.clone()),
+            txt(y.periodicity.clone()),
+            txt(y.consideration.clone()),
+            fmt_opt_date(y.received_authorized_on),
+            fmt_opt_str(&y.afc_reference),
+            fmt_bool(y.prices_include_vat),
+            fmt_bool(y.round_payable_to_5ct),
+            y.version.to_string(),
+            fmt_dt(y.created_at),
+            fmt_dt(y.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_years", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_years", e))
+}
+
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
 pub fn serialize_dunning_levels_csv<W: Write>(
     rows: &[DunningLevel],
@@ -2994,6 +3078,12 @@ mod tests {
                 "vat_code_equivalences",
                 entete(|w| serialize_vat_code_equivalences_csv(&[], w)),
             ),
+            // Story tva1-3.
+            (
+                "vat_registrations",
+                entete(|w| serialize_vat_registrations_csv(&[], w)),
+            ),
+            ("vat_years", entete(|w| serialize_vat_years_csv(&[], w))),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
         // ajoutée demain à `TABLES_EXPORTEES` sans entrer ici échapperait,

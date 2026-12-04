@@ -1671,6 +1671,69 @@ champ_corps!(
     }
 );
 
+// Story tva1-3 (AC-12) — les réglages TVA, classe B.
+champ_corps!(
+    c_tva_inscription_debut,
+    "POST vat-settings/registrations registeredFrom",
+    B,
+    "2030-01-01",
+    |m, v| {
+        m.post(
+            "/api/v1/vat-settings/registrations",
+            avec(json!({"vatNumber": "CHE109322551"}), "registeredFrom", v),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_tva_inscription_fin,
+    "POST vat-settings/registrations registeredTo",
+    B,
+    "2031-01-01",
+    facultatif,
+    |m, v| {
+        // Le témoin (terminé) et l'absence (en cours) ne se chevauchent pas.
+        let du = if v.is_none() {
+            "2050-01-01"
+        } else {
+            "1990-01-01"
+        };
+        m.post(
+            "/api/v1/vat-settings/registrations",
+            avec(
+                json!({"vatNumber": "CHE109322551", "registeredFrom": du}),
+                "registeredTo",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_tva_annee_autorisation,
+    "PUT vat-settings/years receivedAuthorizedOn",
+    B,
+    "2030-01-01",
+    facultatif,
+    |m, v| {
+        // Une année neuve par appel ; le motif couvre l'exception du reçu sans
+        // autorisation (cas de l'absence).
+        let year = 2100 + seq();
+        m.put(
+            &format!("/api/v1/vat-settings/years/{year}"),
+            avec(
+                json!({"method": "effective", "periodicity": "quarterly",
+                       "consideration": "received", "reason": "Témoin"}),
+                "receivedAuthorizedOn",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
 /// `sent_at` (`NaiveDateTime`) : valeurs de son type (AC-2).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn c_rappel_manuel_sent_at(pool: MySqlPool) {

@@ -1,0 +1,358 @@
+//! Repository `vat_settings` — les inscriptions au registre des assujettis et les
+//! réglages TVA par année d'une société (Story tva1-3).
+//!
+//! **Multi-tenant** : toutes les fonctions exigent `company_id`.
+//!
+//! **Concurrence** : les mutations s'appellent sous le verrou de société
+//! (`bank_accounts::acquire_company_sentinel_lock`), pris par le handler — le
+//! non-chevauchement des inscriptions et les règles qui lisent les années
+//! voisines sont des contrôles inter-lignes.
+//!
+//! **Lecture à une date** : [`status_at`] est générique en exécuteur (pool,
+//! connexion ou transaction, par `Acquire`) : tva1-4 l'appelle dans la
+//! transaction d'une écriture.
+
+use chrono::{Datelike, NaiveDate};
+use kesh_core::accounting::vat_settings::{ReglageAnnee, StatutTva, statut_a_la_date};
+use sqlx::{Acquire, MySql, MySqlConnection, Transaction};
+
+use crate::entities::{VatRegistration, VatRegistrationFields, VatYear};
+use crate::errors::{DbError, map_db_error};
+
+const REGISTRATION_COLS: &str =
+    "id, company_id, registered_from, registered_to, vat_number, version, created_at, updated_at";
+
+const YEAR_COLS: &str = "id, company_id, year, method, periodicity, consideration, \
+     received_authorized_on, afc_reference, prices_include_vat, round_payable_to_5ct, version, \
+     created_at, updated_at";
+
+/// Toutes les inscriptions et toutes les années d'une société, triées par date
+/// de début et par année (chargeur des contrôles et de l'écran).
+pub async fn load_for_company<'a, A>(
+    acq: A,
+    company_id: i64,
+) -> Result<(Vec<VatRegistration>, Vec<VatYear>), DbError>
+where
+    A: Acquire<'a, Database = MySql>,
+{
+    let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    load_for_company_on(&mut conn, company_id).await
+}
+
+/// [`load_for_company`] sur une connexion (celle d'une transaction :
+/// `&mut *tx`) — la forme qu'appellent les handlers sous le verrou de société.
+pub async fn load_for_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<(Vec<VatRegistration>, Vec<VatYear>), DbError> {
+    let registrations = sqlx::query_as::<_, VatRegistration>(&format!(
+        "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? \
+         ORDER BY registered_from, id"
+    ))
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let years = sqlx::query_as::<_, VatYear>(&format!(
+        "SELECT {YEAR_COLS} FROM vat_years WHERE company_id = ? ORDER BY year"
+    ))
+    .bind(company_id)
+    .fetch_all(conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok((registrations, years))
+}
+
+/// Le statut TVA d'une société à une date (AC-9) : l'inscription qui couvre la
+/// date et le réglage de son année, en deux requêtes indexées, jugés par
+/// `statut_a_la_date`.
+pub async fn status_at<'a, A>(
+    acq: A,
+    company_id: i64,
+    date: NaiveDate,
+) -> Result<StatutTva, DbError>
+where
+    A: Acquire<'a, Database = MySql>,
+{
+    let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    status_at_on(&mut conn, company_id, date).await
+}
+
+/// [`status_at`] sur une connexion (celle d'une transaction : `&mut *tx`).
+pub async fn status_at_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+) -> Result<StatutTva, DbError> {
+    let registration = sqlx::query_as::<_, VatRegistration>(&format!(
+        "SELECT {REGISTRATION_COLS} FROM vat_registrations \
+         WHERE company_id = ? AND registered_from <= ? \
+           AND (registered_to IS NULL OR registered_to >= ?) \
+         ORDER BY registered_from LIMIT 1"
+    ))
+    .bind(company_id)
+    .bind(date)
+    .bind(date)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let year = sqlx::query_as::<_, VatYear>(&format!(
+        "SELECT {YEAR_COLS} FROM vat_years WHERE company_id = ? AND year = ?"
+    ))
+    .bind(company_id)
+    .bind(date.year())
+    .fetch_optional(conn)
+    .await
+    .map_err(map_db_error)?;
+    let inscriptions: Vec<_> = registration.iter().map(|r| r.inscription()).collect();
+    let annees: Vec<ReglageAnnee> = year
+        .map(|y| {
+            y.reglage().ok_or_else(|| {
+                DbError::Invariant(format!("vat_years {} : énumération inconnue", y.id))
+            })
+        })
+        .transpose()?
+        .into_iter()
+        .collect();
+    Ok(statut_a_la_date(&inscriptions, &annees, date))
+}
+
+/// Point d'accroche des dépôts (AC-8) : `true` si l'année porte une période de
+/// TVA **déposée**. Les dépôts n'existent qu'en TVA-4.1 (`vat_returns`) : la
+/// fonction rend aujourd'hui `false`.
+///
+/// ACCROCHE-TVA-4 — la story qui crée `vat_returns` réécrit ce site (requête sur
+/// les périodes déposées de l'année) et retire ce marqueur ; la garde
+/// `l_accroche_des_depots_est_branchee_quand_vat_returns_existe`
+/// (`tests/vat_settings_repository.rs`) rougit tant qu'elle ne l'a pas fait.
+pub async fn year_has_filed_period(
+    _tx: &mut Transaction<'_, MySql>,
+    _company_id: i64,
+    _year: i32,
+) -> Result<bool, DbError> {
+    Ok(false)
+}
+
+// ---------------------------------------------------------------------------
+// Inscriptions
+// ---------------------------------------------------------------------------
+
+/// Une inscription d'une société, par son id ; `None` si elle n'existe pas
+/// **ou** si elle est d'une autre société (indiscernables, 404).
+pub async fn find_registration_for_company(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<VatRegistration>, DbError> {
+    sqlx::query_as::<_, VatRegistration>(&format!(
+        "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE id = ? AND company_id = ?"
+    ))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Crée une inscription. À appeler sous le verrou de société, après contrôle.
+pub async fn create_registration_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    f: &VatRegistrationFields,
+) -> Result<VatRegistration, DbError> {
+    let result = sqlx::query(
+        "INSERT INTO vat_registrations (company_id, registered_from, registered_to, vat_number, \
+            version) VALUES (?, ?, ?, ?, 0)",
+    )
+    .bind(company_id)
+    .bind(f.registered_from)
+    .bind(f.registered_to)
+    .bind(&f.vat_number)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let id = i64::try_from(result.last_insert_id())
+        .map_err(|_| DbError::Invariant("last_insert_id overflow (vat_registrations)".into()))?;
+    find_registration_for_company(tx, company_id, id)
+        .await?
+        .ok_or_else(|| DbError::Invariant(format!("vat_registration {id} introuvable")))
+}
+
+/// Remplace une inscription, avec **verrou optimiste**. Absente ou d'une autre
+/// société → `NotFound` ; version périmée → `OptimisticLockConflict`.
+pub async fn update_registration_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    f: &VatRegistrationFields,
+    expected_version: i32,
+) -> Result<VatRegistration, DbError> {
+    let rows = sqlx::query(
+        "UPDATE vat_registrations SET registered_from = ?, registered_to = ?, vat_number = ?, \
+            version = version + 1 WHERE id = ? AND company_id = ? AND version = ?",
+    )
+    .bind(f.registered_from)
+    .bind(f.registered_to)
+    .bind(&f.vat_number)
+    .bind(id)
+    .bind(company_id)
+    .bind(expected_version)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 0 {
+        return Err(
+            match find_registration_for_company(tx, company_id, id).await? {
+                None => DbError::NotFound,
+                Some(_) => DbError::OptimisticLockConflict,
+            },
+        );
+    }
+    find_registration_for_company(tx, company_id, id)
+        .await?
+        .ok_or(DbError::NotFound)
+}
+
+/// Supprime une inscription, avec verrou optimiste ; rend la ligne supprimée.
+pub async fn delete_registration_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    expected_version: i32,
+) -> Result<VatRegistration, DbError> {
+    let existing = find_registration_for_company(tx, company_id, id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if existing.version != expected_version {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    let rows = sqlx::query(
+        "DELETE FROM vat_registrations WHERE id = ? AND company_id = ? AND version = ?",
+    )
+    .bind(id)
+    .bind(company_id)
+    .bind(expected_version)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 0 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    Ok(existing)
+}
+
+// ---------------------------------------------------------------------------
+// Années
+// ---------------------------------------------------------------------------
+
+/// Le réglage d'une année d'une société, ou `None`.
+pub async fn find_year_for_company(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    year: i32,
+) -> Result<Option<VatYear>, DbError> {
+    sqlx::query_as::<_, VatYear>(&format!(
+        "SELECT {YEAR_COLS} FROM vat_years WHERE company_id = ? AND year = ?"
+    ))
+    .bind(company_id)
+    .bind(year)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Crée le réglage d'une année. À appeler sous le verrou de société.
+pub async fn create_year_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    r: &ReglageAnnee,
+) -> Result<VatYear, DbError> {
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration, \
+            received_authorized_on, afc_reference, prices_include_vat, round_payable_to_5ct, \
+            version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+    )
+    .bind(company_id)
+    .bind(r.year)
+    .bind(r.method.as_str())
+    .bind(r.periodicity.as_str())
+    .bind(r.consideration.as_str())
+    .bind(r.received_authorized_on)
+    .bind(r.afc_reference.as_deref())
+    .bind(r.prices_include_vat)
+    .bind(r.round_payable_to_5ct)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    find_year_for_company(tx, company_id, r.year)
+        .await?
+        .ok_or_else(|| DbError::Invariant(format!("vat_year {} introuvable", r.year)))
+}
+
+/// Remplace le réglage d'une année, avec verrou optimiste.
+pub async fn update_year_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    r: &ReglageAnnee,
+    expected_version: i32,
+) -> Result<VatYear, DbError> {
+    let rows = sqlx::query(
+        "UPDATE vat_years SET method = ?, periodicity = ?, consideration = ?, \
+            received_authorized_on = ?, afc_reference = ?, prices_include_vat = ?, \
+            round_payable_to_5ct = ?, version = version + 1 \
+         WHERE company_id = ? AND year = ? AND version = ?",
+    )
+    .bind(r.method.as_str())
+    .bind(r.periodicity.as_str())
+    .bind(r.consideration.as_str())
+    .bind(r.received_authorized_on)
+    .bind(r.afc_reference.as_deref())
+    .bind(r.prices_include_vat)
+    .bind(r.round_payable_to_5ct)
+    .bind(company_id)
+    .bind(r.year)
+    .bind(expected_version)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 0 {
+        return Err(match find_year_for_company(tx, company_id, r.year).await? {
+            None => DbError::NotFound,
+            Some(_) => DbError::OptimisticLockConflict,
+        });
+    }
+    find_year_for_company(tx, company_id, r.year)
+        .await?
+        .ok_or(DbError::NotFound)
+}
+
+/// Supprime le réglage d'une année, avec verrou optimiste ; rend la ligne.
+pub async fn delete_year_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    year: i32,
+    expected_version: i32,
+) -> Result<VatYear, DbError> {
+    let existing = find_year_for_company(tx, company_id, year)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if existing.version != expected_version {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    let rows =
+        sqlx::query("DELETE FROM vat_years WHERE company_id = ? AND year = ? AND version = ?")
+            .bind(company_id)
+            .bind(year)
+            .bind(expected_version)
+            .execute(&mut **tx)
+            .await
+            .map_err(map_db_error)?
+            .rows_affected();
+    if rows == 0 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    Ok(existing)
+}
