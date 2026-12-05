@@ -731,6 +731,15 @@ produit sont écrites à part, et le développement suit la proposition de la co
   lever). Précise C-5-3. (c) **Génération par groupe éligible** : un geste sur une base rend son groupe éligible, et la
   génération s'évalue à chaque changement de ses entrées, arrivées asynchrones comprises (code proposé, statut, taux,
   cours) ; la colonne qui apparaît fait proposer les comptes déjà posés. Précise C-5-15. Réversible.
+- **C-5-28** (validation P4 de 81-5b, 2026-12-05) — Écran des comptes, quatre précisions. (a) **Chargement** : la liste
+  des codes et les réglages TVA se lisent une fois, dans un `$effect` propre (patron `loadCompany`), non dans celui de
+  `loadAccounts` relancé à chaque coche de `showArchived` ; deux lectures indépendantes à trois états. (b) **Refus du
+  serveur** (`VALIDATION_ERROR` sur `defaultVatCodeId`, `VAT_DEFAULT_ON_VAT_ACCOUNT`) : au pied du formulaire, message
+  du serveur tel quel ; alternative « sous le champ » écartée (aucun champ structuré dans `VALIDATION_ERROR`, il faudrait
+  lire le texte). (c) **Rôle de TVA choisi** : le champ se vide et ne se restaure pas au retour à un autre rôle ; la
+  requête porte alors le rôle et `defaultVatCodeId: null`, que 81-4a doit juger sur l'état résultant (contrôle à T0 ;
+  sinon la story s'arrête et le dit). (d) *Aucun* réemploie `accounts-mirror-none`. Précise C-5-8, C-5-25, C-5-27.
+  Réversible.
 
 ## Questions produit
 
