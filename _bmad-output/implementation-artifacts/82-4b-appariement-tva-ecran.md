@@ -90,8 +90,8 @@ contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis 
   TVA sur un groupe en acceptant l'avertissement) ; `RATE_MISSING` : « aucun taux de TVA à cette date : complétez les
   taux » ; `DEFERRED_VAT_ACCOUNT` : « pas encore pris en charge par Kesh » ; `NOT_ASSESSED` (raison d'écriture, **phrase
   propre à l'onglet**, C-82-4b-11) : « date hors de l'assujettissement, ou année de TVA non réglée : une ligne de TVA n'y a
-  pas sa place — vérifiez la date de l'écriture ou réglez l'année dans les paramètres TVA ; une année non réglée une fois réglée,
-  l'écriture redevient appariable » (82-4a : `MotifNonAssujetti::HorsInscription` et `AnneeNonReglee`, aucune paire ;
+  pas sa place — vérifiez la date de l'écriture ou réglez l'année dans les paramètres TVA ; si c'est
+  l'année qui n'était pas réglée, l'écriture redevient appariable une fois l'année réglée » (82-4a : `MotifNonAssujetti::HorsInscription` et `AnneeNonReglee`, aucune paire ;
   la même chaîne JSON désigne à 82-3c une **ligne de base** à qui choisir un code hors champ au sélecteur — un autre
   fait, un autre remède) ; **les deux raisons d'écriture partagées avec 82-3c** (`RECEIVED_MODE`, `NET_RATE_VAT_LINE`,
   mêmes chaînes JSON et même fait, 82-4a AC-1) : **la phrase de `raisonSansProposition` de 82-3c**, à laquelle
@@ -167,7 +167,11 @@ raisons propres à l'onglet (`AMBIGUOUS`, `NO_MATCH`, `NO_BASE`, `SEVERAL_CODES`
 `DEFERRED_VAT_ACCOUNT`, `NOT_ASSESSED` — C-82-4b-11), qui **délègue** les deux raisons partagées (`RECEIVED_MODE`,
 `NET_RATE_VAT_LINE`) à `raisonSansProposition` de 82-3c, sans seconde clé (C-82-4b-7) ; **le bloc `vat-recoding-pairing-reason-` compte
 sept clés** (cardinalité aux gardes), la note `vat-recoding-pairing-note-group-without-tax` est un **littéral** de l'onglet
-(AC-3) : `sitesNonResolus` et `relais` **ne bougent pas**, seuls `sitesTotal` (recompté) et les cardinalités changent ; inscrite aux tables des gardes de clés
+(AC-3) : `sitesNonResolus` et `relais` **ne bougent pas** ; changent, recomptés depuis la source après la fusion : `sitesTotal`,
+et, pour le **site de gabarit neuf** de `raisonARattacher` *(validation P6)*, `ATTENDU.sitesGabarit` (`:1470`, **+1**), une
+ligne de `SITES_GABARIT_ATTENDUS` (`<fichier de raisonARattacher>  vat-recoding-pairing-reason-`), un préfixe de
+`MOTIFS_DYNAMIQUES` (sept valeurs) et sa ligne de `CARDINALITES`, ainsi que les deux nombres du titre du test « les N préfixes
+dynamiques sont déclarés, et leurs M sites confrontés » (`:1912` ; 12 et 14 au code, avant 82-3c) ; inscrite aux tables des gardes de clés
 dynamiques de `frontend/src/lib/shared/i18n-keys.test.ts` (`MOTIFS_DYNAMIQUES` `:1506`, `CARDINALITES` `:1603`,
 `SITES_GABARIT_ATTENDUS` `:1697`, relues à T0) ; une raison inconnue s'affiche par son code, jamais vide ;
 `sitesTotal` recompté depuis la source après la fusion ; aucune fonction `*Label` à littéral ; un repli par clé. **Garde de
@@ -279,8 +283,9 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   `EcritureJugee` ; la phrase ci-dessus vaut à la date de la P1.)* **Contrat que cette story relit à T0** : (a) une coque d'écran à onglets qui tient la période, l'accusé et le compte rendu ; (b) un composant de filtre de
   période ; (c) une fonction de découpage en lots générique sur l'élément (clé d'écriture, nombre de lignes, partenaire
   contre-passé) ; (d) `etatEcriture` sur un type structurel commun aux deux projections (identité, `version`, verdicts,
-  `check`, partenaire), `choix` facultatif ; (e) le dialogue d'accusé et le compte rendu ; *(validation P5)* (f) deux
-  retouches de code de 82-3c sans changement de comportement, **comptées dans cette liste** : la table d'onglets
+  `check`, partenaire), `choix` facultatif ; (e) le dialogue d'accusé et le compte rendu ; *(validation P5)* (f) **au plus** deux
+  retouches de code de 82-3c sans changement de comportement, chacune **seulement si T0 la constate nécessaire** *(validation
+  P6)*, **comptées dans cette liste** : la table d'onglets
   substituable de la coque (AC-1) et la phrase d'avertissement de `avertissementApercu` / `VatRecodingReport` rendue
   substituable (AC-3). Les tests de 82-3c restent verts
   sans retouche d'assertion *(validation P4 : sauf le test « aucune barre avec un seul onglet », rejoué sur une table
@@ -314,7 +319,9 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   est retiré — il aurait laissé la branche « un seul onglet » de la coque sans test ; et 82-3c teste déjà sa coque avec un
   faux second onglet, donc elle reçoit une table d'essai. Option retenue : rejouer sur une table injectée ; à défaut
   d'injection, propriété facultative de table, par défaut la table réelle, ajoutée à la coque ; l'assertion est gardée.
-  AC-1.)*
+  AC-1.)* *(Validation P6 : « donc elle reçoit une table d'essai » est une inférence — le faux second onglet de l'AC-9 de
+  82-3c peut aussi passer par un module de table simulé par le test ; l'AC-1 fait foi : substitution probable, relue à T0,
+  propriété facultative ajoutée seulement si T0 n'en trouve aucune.)*
 - **C-82-4b-10** *(validation P3)* — **Avertissements de l'aperçu rendus comme à 82-3c** (`avertissementApercu`, compteur
   « dont K avec avertissement ») : l'aperçu de 82-4a rend tous les avertissements de 81-4b, dont `VAT_AMOUNT_DEVIATION` à
   `found` `"0.00"` d'un groupe existant sans ligne `tax` (C-82-4a-13) ; deux rendus d'un même fait divergeraient (DRY).
@@ -444,3 +451,22 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   143) ; raisons de ligne de 82-3c (`NOT_ASSESSED` avec sélecteur, ligne 166) ; préfixe `vat-recoding-pairing-` ; compteur K
   (AC-4) et test. Pas de signal de découpage (deux modules ; retouches de 82-3c comptées). Statut laissé `drafted` : un MEDIUM
   remédié (écrit dans la fiche seule, aucune production), passe P6 ciblée requise.
+- 2026-12-05 — **Validation P6** (passe ciblée sur la remédiation de la P5, commit `7b151ecdb`, contexte frais ; rapport
+  `82-4b-validate-p6.md`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW** avant remédiation. MEDIUM : (M1) l'AC-6 disait « seuls
+  `sitesTotal` (recompté) et les cardinalités changent », faux au code : le site de gabarit neuf de `raisonARattacher`
+  (`vat-recoding-pairing-reason-`) est relevé comme gabarit par la garde (`i18n-keys.test.ts`, `ATTENDU.sitesGabarit: 14`
+  `:1470`, `expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit)` et liste `SITES_GABARIT_ATTENDUS` `:1697`, préfixes
+  confrontés à `MOTIFS_DYNAMIQUES` `:1506`, titre « les 12 préfixes … leurs 14 sites » `:1912`) : `sitesGabarit` +1, une
+  ligne de `SITES_GABARIT_ATTENDUS`, un préfixe et sa cardinalité, titre du test ; AC-6 corrigé — origine : remédiation M1
+  de la P5 (**recyclage**, confiné au texte d'un AC). LOW remédiés : (L1) phrase de `NOT_ASSESSED` réécrite par la P5 devenue
+  agrammaticale (« une année non réglée une fois réglée »), récrite ; (L2) C-82-4b-9 affirmait encore « donc elle reçoit une
+  table d'essai », inférence adoucie par la P5 dans l'AC-1 seulement : annotation P6 ajoutée (annotation P4 non réécrite) ;
+  (L3) C-82-4b-2 (f) comptait « deux » retouches de 82-3c comme certaines, alors que l'AC-1 et l'AC-3 les rendent
+  conditionnelles à T0 : « au plus deux, seulement si T0 la constate nécessaire ». Relu et conforme au code : un
+  constructeur de phrase passé en fonction n'est ni un relais (`findRelays`, `i18n-literal-reader.js:366-389`, exige deux
+  paramètres `string` transmis à `i18nMsg`) ni un site non résolu (littéral dans l'onglet) — `sitesNonResolus: 31` et
+  `relais: 6` (`:1459-1460`) inchangés ; « garde B » nommée en tête de `i18n-keys.test.ts:2` ; AC-6 sept clés du bloc
+  `-reason-` ; test de l'AC-7 ; « faux second onglet d'essai » bien à l'AC-9 de 82-3c ; `avertissementApercu` et
+  `VatRecodingReport` (82-3c AC-3, AC-1 bis). Signal de découpage déclaré : second recyclage consécutif (P5 issu de la P4,
+  P6 issu de la P5), confiné à la rédaction des gardes ; deux modules, pas de découpage proposé. Statut laissé `drafted` :
+  un MEDIUM remédié (fiche seule, aucune production), passe P7 ciblée requise.
