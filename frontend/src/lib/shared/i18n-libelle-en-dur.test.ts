@@ -575,11 +575,15 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // équivalences passent au sélecteur de code TVA, dont les fonctions de libellé — `libelleOption`,
 // `libelleMarque`, `texteDeValeur` — ne portent aucun des suffixes relevés et rendent par `i18nMsg`) ;
 // `conforme` **182**, `ecartee` **22**, relevés par la garde (« expected 204 to be 205 »).
-// **206** (Story 81-5a, AC-11, 2026-12-05) : 204 + 2 (`vatWarningText` de `vat-entry-warnings.ts`,
+// **203** (Story 81-6, AC-6, 2026-12-05) : 204 − 2 + 1 (les deux `methodLabel`, de
+// `vat-settings-labels.ts` et de `vat-codes-labels.ts`, retirés ; `vatMethodLabel` de l'assistant
+// partagé `lib/shared/utils/vat-method-label.ts`, par `i18nMsg`, ajouté) ; `conforme` **181**,
+// `ecartee` **22**, relevés par la garde (« expected 203 to be 204 »).
+// **205** (Story 81-5a, AC-11, 2026-12-05) : 203 + 2 (`vatWarningText` de `vat-entry-warnings.ts`,
 // texte d'un avertissement TVA après l'envoi, et `notSubjectText` de `JournalEntryForm.svelte`, avis
-// « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **184**,
-// `ecartee` **22**, relevés par la garde (« expected 206 to be 204 »).
-const CANDIDATES_ATTENDUES = 206;
+// « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **183**,
+// `ecartee` **22** ; 206 et 184 sur la branche avant la fusion de 81-6, relevés par la garde.
+const CANDIDATES_ATTENDUES = 205;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1096,7 +1100,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 184 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 183 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

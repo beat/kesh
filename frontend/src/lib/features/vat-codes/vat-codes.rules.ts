@@ -1,15 +1,15 @@
 /**
  * Règles proposées par l'écran *Codes TVA* (Story tva1-1b, #394, AC-1) — **miroir exact**
  * du tableau de l'AC-4 de tva1-1a (`valider_code`, `VatCodeKind::form_boxes()`,
- * `crates/kesh-core/src/accounting/vat_codes.rs`), 200 compris.
+ * `crates/kesh-core/src/accounting/vat_codes.rs`). Le chiffre 200, total des
+ * contre-prestations que le décompte calcule, n'est le chiffre d'aucun code (Story 81-6).
  *
  * ⚠️ **Forme imposée : la garde G31 de `crates/kesh-api/tests/textes_coherents.rs` lit ce
  * fichier** et l'égale aux règles du serveur, dans les deux sens. `VAT_CODE_RULES` : la
  * déclaration en début de ligne, **une entrée par ligne** de la forme
  * `{ kind: '<genre>', formBox: <chiffre ou null>, category: '<required|forbidden>' },`,
- * fermée par `];`, sans commentaire dans le bloc. `CHIFFRES_NON_PROPOSES` et
- * `GENRES_A_PART_DEDUCTIBLE` : une liste **sur une ligne**. Toute autre forme fait échouer
- * la garde.
+ * fermée par `];`, sans commentaire dans le bloc. `GENRES_A_PART_DEDUCTIBLE` : une liste
+ * **sur une ligne**. Toute autre forme fait échouer la garde.
  *
  * Le serveur reste l'autorité : un refus montre son message.
  */
@@ -36,7 +36,6 @@ export type VatCodeRule = {
  */
 export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: null, category: 'required' },
-	{ kind: 'sale', formBox: 200, category: 'forbidden' },
 	{ kind: 'sale', formBox: 205, category: 'required' },
 	{ kind: 'sale', formBox: 220, category: 'forbidden' },
 	{ kind: 'sale', formBox: 221, category: 'forbidden' },
@@ -53,13 +52,6 @@ export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'correction', formBox: 415, category: 'required' },
 	{ kind: 'correction', formBox: 420, category: 'forbidden' },
 ];
-
-/**
- * Chiffres admis par le serveur que l'écran ne propose pas (choix C-1b-1) : 200 est le total
- * des contre-prestations, calculé par le décompte, qu'aucune ligne ne porte. Un code qui le
- * porte (posé par l'API) le montre toujours.
- */
-export const CHIFFRES_NON_PROPOSES: readonly number[] = [200];
 
 /** Les genres qui portent une part déductible autre que 100 (`valider_code`). */
 export const GENRES_A_PART_DEDUCTIBLE: readonly VatCodeKind[] = ['purchase', 'acquisition'];
@@ -80,15 +72,11 @@ export function categoryRule(kind: VatCodeKind, formBox: number | null): Categor
 }
 
 /**
- * Les chiffres proposés pour un genre, dans l'ordre du tableau, sans ceux de
- * `CHIFFRES_NON_PROPOSES` — sauf la valeur courante, toujours montrée (même hors tableau).
+ * Les chiffres proposés pour un genre, dans l'ordre du tableau, et la valeur courante,
+ * toujours montrée (même hors tableau : un chiffre posé hors de l'écran).
  */
 export function proposedFormBoxes(kind: VatCodeKind, current?: number | null): (number | null)[] {
-	const proposes = VAT_CODE_RULES.filter(
-		(r) =>
-			r.kind === kind &&
-			(r.formBox === null || !CHIFFRES_NON_PROPOSES.includes(r.formBox) || r.formBox === current),
-	).map((r) => r.formBox);
+	const proposes = VAT_CODE_RULES.filter((r) => r.kind === kind).map((r) => r.formBox);
 	if (current !== undefined && !proposes.includes(current)) proposes.push(current);
 	return proposes;
 }

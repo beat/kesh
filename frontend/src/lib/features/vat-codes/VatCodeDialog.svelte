@@ -33,7 +33,8 @@
 		validateVatCodeForm,
 		type VatCodeFormError,
 	} from './vat-codes.validate';
-	import { codeLabel, formBoxLabel, kindLabel, methodLabel } from './vat-codes-labels';
+	import { codeLabel, formBoxLabel, kindLabel } from './vat-codes-labels';
+	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
 	import VatCodeSelect from './VatCodeSelect.svelte';
 	import {
 		VAT_CODE_KINDS,
@@ -373,7 +374,7 @@
 							disabled={frozen}
 							data-testid={`vat-codes-method-${m}`}
 						/>
-						{methodLabel(m)}
+						{vatMethodLabel(m)}
 					</label>
 				{/each}
 			</fieldset>
@@ -410,7 +411,7 @@
 							jour de Zurich (81-1c), sans second chargement.
 						-->
 						<div class="grid gap-1">
-							<span class="text-sm">{methodLabel(m)}</span>
+							<span class="text-sm">{vatMethodLabel(m)}</span>
 							<VatCodeSelect
 								bind:value={fEq[m]}
 								stored={cibleRelue(m)}
@@ -420,7 +421,7 @@
 								jurisdiction={juridiction}
 								exclude={code?.id ?? null}
 								idPrefix={`vat-codes-equivalence-${m}`}
-								label={methodLabel(m)}
+								label={vatMethodLabel(m)}
 							/>
 						</div>
 					{/each}

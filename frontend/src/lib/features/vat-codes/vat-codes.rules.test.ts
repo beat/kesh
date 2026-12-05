@@ -4,9 +4,9 @@
  * ici, l'usage qu'en fait le dialogue.
  */
 import { describe, it, expect } from 'vitest';
+import * as regles from './vat-codes.rules';
 import {
 	VAT_CODE_RULES,
-	CHIFFRES_NON_PROPOSES,
 	GENRES_A_PART_DEDUCTIBLE,
 	categoryRule,
 	proposedFormBoxes,
@@ -15,15 +15,17 @@ import {
 } from './vat-codes.rules';
 
 describe('règles des codes TVA', () => {
-	it('la table porte 200 (miroir exact) et la vente sans chiffre', () => {
-		expect(VAT_CODE_RULES).toContainEqual({ kind: 'sale', formBox: 200, category: 'forbidden' });
+	// Story 81-6 (AC-2) : le chiffre 200, total que le décompte calcule, n'est le chiffre
+	// d'aucun code ; la liste des chiffres non proposés, qui n'avait que lui, disparaît.
+	it('la table ne porte pas 200 (miroir exact) et porte la vente sans chiffre', () => {
+		expect(VAT_CODE_RULES.some((r) => r.formBox === 200)).toBe(false);
 		expect(VAT_CODE_RULES).toContainEqual({ kind: 'sale', formBox: null, category: 'required' });
-		expect(CHIFFRES_NON_PROPOSES).toEqual([200]);
+		expect('CHIFFRES_NON_PROPOSES' in regles).toBe(false);
 	});
 
-	it('200 n’est pas proposé, sauf comme valeur courante', () => {
+	it('chiffres proposés par genre, la valeur courante hors table comprise', () => {
 		expect(proposedFormBoxes('sale')).toEqual([null, 205, 220, 221, 225, 230, 235, 280]);
-		expect(proposedFormBoxes('sale', 200)).toContain(200);
+		expect(proposedFormBoxes('sale', 200)).toEqual([null, 205, 220, 221, 225, 230, 235, 280, 200]);
 		expect(proposedFormBoxes('purchase')).toEqual([400, 405]);
 		// Story 81-1c (AC-13) : l'acquisition n'a aucun chiffre proposé (déduit du taux).
 		expect(proposedFormBoxes('acquisition')).toEqual([null]);
@@ -57,7 +59,7 @@ describe('règles des codes TVA', () => {
 
 	it('chiffres admis', () => {
 		expect(isFormBoxAllowed('sale', null)).toBe(true);
-		expect(isFormBoxAllowed('sale', 200)).toBe(true);
+		expect(isFormBoxAllowed('sale', 200)).toBe(false);
 		expect(isFormBoxAllowed('purchase', null)).toBe(false);
 		expect(isFormBoxAllowed('purchase', 220)).toBe(false);
 	});
