@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: drafted — validation PA5 (passe ciblée sur la remédiation de la PA4) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
+Status: drafted — validation PA6 (passe ciblée sur la remédiation de la PA5, point « code non offert » relu d'un seul tenant) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -96,10 +96,13 @@ de `methodLabel` (`vat-settings-labels.ts:84`) :
   pièce) ; **`explicitChoiceRequired`** (achat : ligne d'impôt préalable) : avis en `role="status"` « TVA déductible calculée
   du montant payé — à comparer à la pièce : elle n'est écrite que si vous choisissez ce code » (AC-2, choix C-82-5-36 ;
   jamais écrite par la seule acceptation) ; **code non offert par le sélecteur** *(validation PA3 : l'invitation
-  « choisissez ce code » serait impossible à suivre ; critère précisé en validation PA4)* — le code proposé n'est pas parmi
-  les options d'`optionsDuSelecteur` (`vat-code-select.ts:109`) : liste illisible (aucun sélecteur), code supprimé (absent
-  de `codes`), ou code présent dans `codes` mais filtré (`:114-120`, une autre juridiction : `:119`), que la valeur
-  `null` de ce cas ne fait pas garder en tête (`:133-136`) — : le même avis sans l'invitation — « … à
+  « choisissez ce code » serait impossible à suivre ; critère unifié en validation PA6)* — le code proposé est **absent de
+  la liste `codes` passée au sélecteur** (le critère même de la ligne « TVA : *nom* (*CODE*) », première puce) : liste
+  illisible (aucun sélecteur) ou code supprimé entre deux lectures. Un code proposé présent dans `codes` y est toujours
+  offert : la proposition du serveur est active et valide pour la méthode (`proposer_code`,
+  `crates/kesh-core/src/accounting/vat_lines.rs:214-223`), et `codes` ne garde que des codes suisses que le serveur
+  accepte (AC-2, *Réglages du sélecteur*), si bien qu'aucun filtre d'`optionsDuSelecteur` (`vat-code-select.ts:114-120`)
+  ne l'écarte — : le même avis sans l'invitation — « … à
   comparer à la pièce : elle ne sera pas écrite, ce code n'est pas offert ; rechargez la revue » (une clé sœur de celle
   de l'avis, préfixe `provider-vat-`, AC-5 ; une clé littérale par variante) ; **une fois ce code choisi dans le sélecteur** *(validation P5)*, la ligne
   dit « dont TVA déductible *montant* CHF (compte *numéro nom*), calculée du montant payé — à comparer à la pièce », sans
@@ -171,8 +174,11 @@ Une société non inscrite ne voit **aucun** contrôle neuf (choix C-82-5-18, am
 serveur propose un code** : une société non assujettie dont un compte de contrepartie porte un code **hors champ** par
 défaut reçoit `vat` (`coded`, `method` absente, base seule : 82-5a AC-4, « défaut hors champ → base seule ») et
 l'acceptation l'écrirait ; la ligne (« Sans ligne de TVA ») et le choix s'affichent donc pour cette proposition — rien
-n'est codé sans avoir été montré —, et, **`vat.method` absente, seuls les codes `outside` sont offerts** (un code
-imposable serait refusé, `VAT_CODE_NOT_REGISTERED`) *(validation P4)*. Les statuts
+n'est codé sans avoir été montré —, et, **`vat.method` absente, seuls les codes admis sans assujettissement sont offerts** :
+`outside`, et `sale` sans catégorie de taux (exportation…) — le prédicat du serveur, `exige_l_assujettissement`
+(`crates/kesh-core/src/accounting/vat_lines.rs:145-154`), qui laisse aussi proposer un tel code de vente à une société non
+assujettie (`:236-243`) ; un code qui l'exige serait refusé, `VAT_CODE_NOT_REGISTERED` *(validation P4 ; validation PA6 :
+« `outside` seuls » écartait de `codes` un défaut d'exportation que le serveur propose, montré « #*id* » au champ)*. Les statuts
 `foreign_counterparty` et `kind_not_automated` n'offrent aucun choix, **ni une proposition sans `vat` dont le compte de
 contrepartie est tenu en devise** *(validation P5, C-82-5-40 ; 82-5a C-82-5-30)* : une contrepartie en devise sans défaut
 n'a pas de `vat` (aucun code proposé), et un code qu'on y choisirait serait refusé
@@ -188,12 +194,15 @@ tolérant : un échec rend `[]` et la page reste utilisable, sans choix ; C-82-5
 `purchase` ou `outside`** (un code `acquisition` ou `correction` est refusé d'avance par le serveur,
 `VAT_CODE_KIND_NOT_AUTOMATED`, C-82-5-8 : il n'est pas offert) **et, quand `vat.method` est connue, valide pour cette
 méthode** (`methods` du code) — **`vat` présent sans `method`** (société non assujettie à la date, année non réglée
-comprise) : codes `outside` seuls — ; et « Sans code ». **Réglages du sélecteur** *(adaptation à 81-1d, C-82-5-46)* :
-`codes` = la liste **privée des genres que le serveur refuse** (`acquisition`, `correction` ; et, `vat` présent sans
-`method`, tout autre genre que `outside`) — un filtre de la liste, non une seconde règle d'offre ; `method` =
+comprise) : codes admis sans assujettissement seuls (`outside`, `sale` sans catégorie de taux, voir plus haut) — ; et « Sans code ». **Réglages du sélecteur** *(adaptation à 81-1d, C-82-5-46)* :
+`codes` = la liste lue **privée de ce que le serveur refuserait** : les codes d'une autre juridiction (`jurisdiction`
+posée et différente de `'CH'` ; absente vaut `'CH'`, comme `juridictionDe`, `vat-code-select.ts:66-68`) *(validation PA6,
+C-82-5-47)*, les genres `acquisition` et `correction`, et, `vat` présent sans `method`, les codes qui exigent
+l'assujettissement (tout genre autre que `outside`, et `sale` porteur d'une catégorie de taux) — un filtre de la liste,
+non une seconde règle d'offre ; une seule fonction pure, testée ; `method` =
 `vat.method ?? null` (le sélecteur n'offre que les codes valables pour elle, `optionsDuSelecteur`, `vat-code-select.ts:109`) ;
 `jurisdiction` = `'CH'` *(validation PA1, 81-1c, C-82-5-47)* : les revues de prestataire et les règles écrivent le décompte suisse, et le
-sélecteur (`vat-code-select.ts:119`) n'offre alors aucun code d'une autre juridiction, ni dans ses principales ni sous « Autres codes… » — seule exception, la valeur : un code étranger qui est le `value` proposé reste gardé en tête (`:133-136`, AC-1, test de la validation PA4) ;
+sélecteur (`vat-code-select.ts:119`) n'offre aucun code d'une autre juridiction ; `codes` n'en portant aucun, un code étranger n'est pas même gardé comme valeur (`:135` ne le trouve pas) : il n'est offert nulle part, sans exception *(validation PA6 : l'exception de la PA5, la valeur étrangère gardée en tête, tombe ; aucun code étranger ne se crée, C-1c-13, et 82-5a n'en propose aucun)* ;
 `accountType` = type du compte de contrepartie (prop `accounts`, `null` s'il n'y est pas : aucun filtre de tête), les
 autres genres admis sous « Autres codes… » ; `value` = le choix effectif (tableau ci-dessous : le code proposé, ou `null`
 sur `explicitChoiceRequired`, tant qu'il n'y a pas de choix) ; `provenance` = `vat.source` (`account`, `equivalence`)
@@ -379,7 +388,7 @@ Manuel d'administration : *(validation P8, renvoyé au développement)* la même
 `rule` codée en effective (ligne de TVA annoncée), une en TDFN, une `rate_missing`, **un achat à impôt préalable calculé
 (`explicitChoiceRequired`, « à comparer à la pièce », « Sans code » présélectionné)**, le sélecteur ouvert (« Autres codes… » déplié), le compte
 rendu d'un refus ; propositions du rapprochement avec un candidat de règle codé ; **une société non inscrite avec codes
-installés : revue sans aucun contrôle neuf** (état vide), **et la même société avec un compte à défaut hors champ : ligne « Sans ligne de TVA » et choix limité aux codes `outside`** (validation P4) ; **une proposition en devise (PayPal EUR, contrepartie CHF) : montants « CHF », « au cours du mois »** ; **le choix « Sans code » sur une proposition codée : la ligne ne dit plus « dont TVA »** ; **une règle PayPal vers un compte de contrepartie en EUR sans défaut : aucun sélecteur** (validation P5) ; **un paiement par carte Wise groupé : montants « CHF » sans « au cours du mois »** ; la liste des codes illisible (état d'erreur : ligne de TVA sans
+installés : revue sans aucun contrôle neuf** (état vide), **et la même société avec un compte à défaut hors champ : ligne « Sans ligne de TVA » et choix limité aux codes admis sans assujettissement (`outside`, ventes sans catégorie de taux)** (validation P4, PA6) ; **une proposition en devise (PayPal EUR, contrepartie CHF) : montants « CHF », « au cours du mois »** ; **le choix « Sans code » sur une proposition codée : la ligne ne dit plus « dont TVA »** ; **une règle PayPal vers un compte de contrepartie en EUR sans défaut : aucun sélecteur** (validation P5) ; **un paiement par carte Wise groupé : montants « CHF » sans « au cours du mois »** ; la liste des codes illisible (état d'erreur : ligne de TVA sans
 sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev Agent Record et au prompt de revue.
 
 **AC-8 — Tests.**
@@ -402,7 +411,7 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   repli inchangé ; *(validation P4)* forme de la ligne selon le choix effectif (code proposé, autre code, « Sans code »
   choisi, « Sans code » présélectionné sur `explicitChoiceRequired` : jamais « dont TVA »), testée avec la fonction
   d’envoi sur les mêmes cas ; montants suivis de « CHF » et « au cours du mois » pour une transaction en devise ;
-  `vat` sans `method` : codes `outside` seuls offerts ; `registration` tiré des inscriptions (bornes, inscription
+  `vat` sans `method` : codes admis sans assujettissement seuls offerts (`outside`, `sale` sans catégorie de taux) ; `registration` tiré des inscriptions (bornes, inscription
   ouverte, échec → `'unknown'`, une seule lecture de `GET /vat-settings` par chargement, compteur d’appels) ;
   avertissement `line: 2` → « Ligne 2 » (non 3) ; *(validation P5)* `rate_missing` : catégorie lue dans `vat.category` (omise :
   avis sans catégorie), `vat_account_missing` : côté lu dans `vat.role` (`VatPayable`, `VatRecoverable`, omis : sans côté) — la
@@ -412,7 +421,10 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   et « à comparer à la pièce », corps = le code ; `Map` des choix : clé absente ≠ `null` ; libellé du refus
   `VALIDATION_ERROR` de raison `vat_code_on_foreign_counterparty` (clé neuve) et toute autre raison inchangée
   (`error-validation`) ; *(validation PA1)* société non inscrite à qui `vat` `coded` hors champ est proposé : le sélecteur
-  est offert (`carriesCode: true`), codes `outside` seuls, alors que la même société sans `vat` n'en voit aucun ; code
+  est offert (`carriesCode: true`), codes admis sans assujettissement seuls, alors que la même société sans `vat` n'en voit aucun ;
+  *(validation PA6)* la même société à qui un défaut `sale` **sans catégorie de taux** (fixture à chiffre posé, retrouvée
+  sans nom) est proposé : le code est dans `codes`, champ « Selon compte : … », aucun « #*id* » ni ligne « TVA : nom
+  (CODE) » (le test rougit sous « `outside` seuls »), et un `sale` à catégorie de taux ou un `purchase` n'est pas offert ; code
   d'une autre juridiction (fixture : `jurisdiction: 'DE'`), non proposé, offert nulle part (ni options, ni « Autres codes… ») ; code de `vat` absent de la liste (liste
   illisible) : « TVA : nom (CODE) » par `codeLabel` sans appel à `libelleOption` ; choix offert : la ligne ne répète ni le
   code ni la provenance (un seul « Selon compte » dans le rendu, fixture `vat.source = 'account'`) ; *(validation PA2)*
@@ -420,13 +432,14 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   `showVatCodeField({ carriesCode: true })`), la ligne « TVA : nom (CODE) » présente, aucun « #*id* » dans le rendu ; liste
   lisible où le code de `vat` manque (code supprimé) : sélecteur offert et ligne « TVA : nom (CODE) » ; *(validation PA3)*
   « code absent de la liste » s'entend de la liste `codes` passée au sélecteur (`texteDeValeur` y cherche la valeur), non de
-  la liste lue ; *(validation PA4)* un code de `vat` d'une autre juridiction (fixture `jurisdiction: 'DE'`) **n'est pas**
-  absent : il reste dans `codes` (le filtre de juridiction est dans `optionsDuSelecteur`, `vat-code-select.ts:119`, non
-  dans `codes`) et, proposé sans `explicitChoiceRequired`, il est gardé en tête comme valeur (`:133-136`) : sélecteur
-  offert, champ « Selon compte : nom (CODE · DE) », **aucune** ligne « TVA : nom (CODE) » ; sur `explicitChoiceRequired`
-  avec un code non offert (liste illisible, code supprimé, et ce même code `DE`, présent dans `codes` mais non offert) :
-  l'avis sans l'invitation « choisissez ce code », corps `null` — le cas `DE` rougit si le critère n'est que « absent de
-  `codes` » ;
+  la liste lue ; *(validation PA6, remplace le cas de la validation PA4)* la fonction qui fait `codes` écarte un code
+  d'une autre juridiction (fixture `jurisdiction: 'DE'`, cas inatteignable hors fixture, C-1c-13) : **proposé**, il est
+  traité comme un code supprimé — ligne « TVA : nom (CODE) », offert nulle part (ni options, ni « Autres codes… », ni en
+  tête), et, sur `explicitChoiceRequired`, l'avis sans l'invitation « choisissez ce code », corps `null` ; le test rougit
+  si `codes` garde le code étranger (il serait alors filtré par `vat-code-select.ts:119` sans être « absent », et
+  l'invitation impossible reparaîtrait) ; sur `explicitChoiceRequired` avec un code non offert (liste illisible, code
+  supprimé) : de même l'avis sans l'invitation, corps `null` ; et, **un code proposé présent dans `codes`**, sur
+  `explicitChoiceRequired` (valeur `null`), il figure parmi les options et l'invitation est dite ;
   « Aucune » (jamais « Sans code ») dans les avis `rate_missing` et `vat_account_missing` et dans la phrase de refus.
 - E2E Playwright. **Prérequis constatés à T0** (une base E2E partagée, `seedTestState('with-company')`, ne porte ni
   inscription TVA, ni réglage d'année, ni code, ni compte de rôle de TVA) : le scénario les pose par l'API (inscription
@@ -520,7 +533,7 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
 
 - Revue PayPal, Stripe et Wise, et propositions de règle du rapprochement : le **code TVA proposé** et la ligne de TVA
   qui sera écrite s'affichent avant l'acceptation ; un choix permet un autre code ou « Aucune ». Une société non
-  inscrite à la TVA ne voit rien de changé, sauf le code hors champ qu’un compte porterait par défaut. La TVA déductible d'un achat, calculée du montant payé, est annoncée « à
+  inscrite à la TVA ne voit rien de changé, sauf le code hors champ ou d’exportation qu’un compte porterait par défaut. La TVA déductible d'un achat, calculée du montant payé, est annoncée « à
   comparer à la pièce » et n'est écrite que si le code est choisi.
 
 ## Choix autonomes et questions produit
@@ -533,7 +546,7 @@ Communs : fiche mère. Propres aux écrans :
   société a des codes actifs **et** n'est pas déclarée non inscrite (`showVatCodeField` de 81-5a) : l'utilisateur peut coder
   une contrepartie sans défaut, sans aller poser le défaut du compte. Sans code actif ou société non inscrite, rien ne
   s’affiche (écran inchangé) — *sauf* une proposition que le serveur code d’un défaut hors champ (82-5a AC-4), montrée avec
-  un choix limité aux codes `outside` (validation P4). *Alternative écartée* : l'offrir dès qu'un code existe (le jeu suisse, installé, rendrait le
+  un choix limité aux codes admis sans assujettissement (validation P4 ; *validation PA6* : `outside` et `sale` sans catégorie de taux, le prédicat `exige_l_assujettissement` du serveur, non `outside` seuls). *Alternative écartée* : l'offrir dès qu'un code existe (le jeu suisse, installé, rendrait le
   contrôle visible à une société non assujettie).
 - **C-82-5-31** — La fonction d'envoi (tableau de l'AC-2) fait que `vatCodeId` est **toujours** présent dans les corps
   `fee`, `rule`, `card_group` (`null` à défaut) : ce qui est écrit est ce qui a été montré, même si un défaut est posé
@@ -620,7 +633,12 @@ Communs : fiche mère. Propres aux écrans :
   « Autres codes… » les codes actifs de toute juridiction, alors que les prestataires et les règles écrivent le décompte
   suisse et que 82-5a ne propose aucun code étranger. *Écarté* : laisser `null` (un code étranger offert, que le décompte
   ne sait pas porter). *Limite* : quand une juridiction étrangère sera tenue (TVA-1.4), cette valeur devient celle du compte
-  ou de la société. Réversible.
+  ou de la société. *Amendé en validation PA6* : le filtre de juridiction s'applique aussi à la liste `codes` passée au
+  sélecteur (AC-2), non au seul `optionsDuSelecteur` ; un code étranger n'est ainsi offert nulle part, pas même gardé comme
+  valeur, et « non offert » se réduit à « absent de `codes` » (AC-1), un seul critère pour la ligne « TVA : *nom*
+  (*CODE*) » et pour l'avis sans invitation. *Écarté* : garder le code étranger dans `codes` et décrire son exception de
+  valeur (`vat-code-select.ts:133-136`), source des retouches des validations PA2 à PA5 pour un cas que seules les fixtures
+  atteignent. Réversible.
 - **C-82-5-48** *(validation PA1, « une fois »)* — **Le code et sa provenance ne s'écrivent qu'une fois.** Offert, le champ
   du sélecteur (« Selon compte : … ») les dit et la ligne commence aux montants ; code absent de la liste (liste
   illisible — le seul cas, pour une ligne codée, où le choix n'est pas offert —, ou code supprimé entre deux lectures,
@@ -930,3 +948,24 @@ Questions :
   l'AC-2 nomme l'exception (la valeur proposée), le test PA1 précise « non proposé » ; *origine : remédiation de la PA4
   (M1)*. Relevé `grep -n "VN\|400N\|provisoire"` sur la remédiation : rien ; « absent de la liste », « choisissez ce code »,
   « une clé sœur » regrepés : cohérents. Statut : `drafted` (un MEDIUM rendu ; passe suivante requise).
+- 2026-12-05 — **Validation PA6** (passe ciblée, une lentille : chasseur de régressions, contexte frais, sur la remédiation
+  de la PA5, `a66d19326`, et, à la demande de l'orchestrateur, sur le point « code non offert » relu d'un seul tenant :
+  AC-1, AC-2, AC-7, C-82-5-47, C-82-5-48, tests ; rapport hors dépôt). Relus au code de `HEAD` : `vat-code-select.ts:66-68`,
+  `:109-143` (filtre `:114-120`, juridiction `:119`, valeurs gardées `:133-136`, `:135`), `:264-274`,
+  `vat-code-visibility.ts:36-38` ; `crates/kesh-core/src/accounting/vat_lines.rs:145-154` (`exige_l_assujettissement`),
+  `:214-261` (`proposer_code` : proposé toujours actif et valide pour la méthode) ; `JEU_SUISSE` (`EXPORT` : `sale`, chiffre
+  220, sans catégorie, `vat_codes.rs:499-505`) ; `crates/kesh-db/src/repositories/vat_codes.rs:16-17` (aucun code étranger
+  ne se crée, C-1c-13). La remédiation de la PA5 est juste au code. Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 2 LOW**. Remédiés : (M1) `vat` sans `method` : « codes `outside` seuls » écartait de `codes` un code de vente
+  sans catégorie de taux (exportation) que le serveur propose à une société non assujettie (`vat_lines.rs:236-243`,
+  `exige_l_assujettissement` faux) et accepte : champ « #*id* », code non rechoisissable → filtre aligné sur le prédicat du
+  serveur (AC-2 deux sites, AC-7, C-82-5-18, tests, Notes de version) ; *origine : validation P4, non une remédiation
+  récente* ; (L1) le cas du code étranger proposé, inatteignable hors fixture, portait une exception de valeur
+  (`:133-136`) et un second critère (« non offert » distinct d'« absent de `codes` ») retouchés de la PA2 à la PA5 →
+  simplifié : `codes` écarte les codes d'une autre juridiction, « non offert » = « absent de `codes` », un seul critère
+  pour la ligne « TVA : nom (CODE) » et l'avis sans invitation (AC-1, AC-2, C-82-5-47 amendé, test de la PA4 remplacé, qui
+  rougit si `codes` garde le code étranger) ; (L2) Notes de version : « sauf le code hors champ » → « hors champ ou
+  d'exportation ». Relevé `grep -nE "\bVN\b|400N|provisoire"` : seuls des sites légitimes (consigne d'interdiction,
+  historique) ; `outside\` seuls`, `133-136`, `CODE · DE`, « gardé en tête », « seule exception » regrepés : ne restent que
+  le Change Log historique et le rappel de la remédiation. Statut : `drafted` (un MEDIUM rendu ; passe suivante requise,
+  ciblée sur cette remédiation).
