@@ -172,6 +172,7 @@ async fn creer(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate, debit: &str, credit
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     };
     journal_entries::create(
         pool,
@@ -532,6 +533,7 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["3000"],
@@ -539,6 +541,7 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

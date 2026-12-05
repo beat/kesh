@@ -156,6 +156,7 @@ async fn creer(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     };
     journal_entries::create(
         pool,

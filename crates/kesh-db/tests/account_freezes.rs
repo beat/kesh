@@ -173,6 +173,7 @@ async fn la_modification_d_un_compte_gele_conserve_ses_bornes(pool: MySqlPool) {
         own_fx_accounts: OwnFxAccountsChange::Unchanged,
         mirror: MirrorChange::Unchanged,
         parent: Default::default(),
+        default_vat_code: Default::default(),
     };
     let apres = accounts::update(&pool, id, a.version, s.admin_user_id, changes, true)
         .await

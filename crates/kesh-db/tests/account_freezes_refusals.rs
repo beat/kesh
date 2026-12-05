@@ -91,6 +91,7 @@ fn ligne(account_id: i64, debit: Decimal, credit: Decimal) -> NewJournalEntryLin
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     }
 }
 
