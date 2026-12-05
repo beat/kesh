@@ -386,7 +386,10 @@
 		</Dialog.Header>
 		{#if report}
 			<dl class="grid gap-3 text-sm">
-				<div data-testid="vat-codes-report-codes-installed">
+				<div
+					data-testid="vat-codes-report-codes-installed"
+					data-count={report.codesInstalled.length}
+				>
 					<dt class="font-medium">
 						{i18nMsg('vat-codes-report-codes-installed', 'Codes installés ({ $count })', {
 							count: report.codesInstalled.length,
@@ -398,7 +401,10 @@
 							: i18nMsg('vat-codes-report-none', 'aucun')}
 					</dd>
 				</div>
-				<div data-testid="vat-codes-report-codes-skipped">
+				<div
+					data-testid="vat-codes-report-codes-skipped"
+					data-count={report.codesSkipped.length}
+				>
 					<dt class="font-medium">
 						{i18nMsg('vat-codes-report-codes-skipped', 'Codes ignorés, déjà présents ({ $count })', {
 							count: report.codesSkipped.length,
@@ -410,7 +416,10 @@
 							: i18nMsg('vat-codes-report-none', 'aucun')}
 					</dd>
 				</div>
-				<div data-testid="vat-codes-report-rates-installed">
+				<div
+					data-testid="vat-codes-report-rates-installed"
+					data-count={report.ratesInstalled.length}
+				>
 					<dt class="font-medium">
 						{i18nMsg('vat-codes-report-rates-installed', 'Taux installés ({ $count })', {
 							count: report.ratesInstalled.length,
@@ -428,7 +437,10 @@
 						{/if}
 					</dd>
 				</div>
-				<div data-testid="vat-codes-report-rates-skipped">
+				<div
+					data-testid="vat-codes-report-rates-skipped"
+					data-count={report.ratesSkipped.length}
+				>
 					<dt class="font-medium">
 						{i18nMsg('vat-codes-report-rates-skipped', 'Taux ignorés ({ $count })', {
 							count: report.ratesSkipped.length,
@@ -438,7 +450,9 @@
 						{#if report.ratesSkipped.length}
 							<ul class="list-disc pl-5">
 								{#each report.ratesSkipped as r (r.category + r.validFrom)}
-									<li>{rateText(r)} — {skipReasonLabel(r.reason)}</li>
+									<li data-testid={`vat-codes-report-skip-${r.reason}`}>
+										{rateText(r)} — {skipReasonLabel(r.reason)}
+									</li>
 								{/each}
 							</ul>
 						{:else}
