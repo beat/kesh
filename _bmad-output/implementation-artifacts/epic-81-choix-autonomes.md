@@ -14,6 +14,10 @@ produit sont écrites à part, et le développement suit la proposition de la co
   d'écriture), réemployé par l'Epic 82. Les fiches 81-5a et 81-5b sont adaptées à ce composant ; le développement de
   81-5b, commencé, est suspendu. **Les fiches d'écran de l'Epic 82 (82-1b, 82-2b, 82-3c, 82-4b, 82-5b) devront être
   adaptées à ce composant** (le coordinateur s'en charge après la fusion de 81-1c). L'epic compte onze stories.
+- **C-0-9** (orchestrateur, 2026-12-05, consigne du coordinateur) — **81-1c suspendue** : sa conception peut encore
+  changer (étude en cours sur la TVA étrangère et une dimension de pays pour les codes, les taux et les décomptes). Sa
+  fiche s'écrit comme brouillon, sans validation ni code. Le reste de l'epic (81-4b, 81-5a, 81-5b, solde) continue
+  avec les codes actuels ; le développement de 81-5b reprend. C-0-8 vaut pour la reprise de 81-1c.
 - **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
   contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
   le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
