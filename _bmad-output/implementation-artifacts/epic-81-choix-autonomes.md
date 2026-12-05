@@ -1236,6 +1236,21 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   pas daté, C-5-25) ; sa valeur devient numérique et ses `data-testid` changent. Réversible ; Q-1d-2.
 - **C-1d-6** (81-1d) — Le taux du libellé se formate par une fonction propre au module (« 8,1 % »), le formateur des
   articles rendant « 8.10% ». Réversible.
+- **C-1d-7** (81-1d, validation P1) — Les options du sélecteur sont **groupées par genre** (ordre du serveur), comme les
+  `<optgroup>` du dialogue des codes, et un genre préféré (`kind`) met son groupe en tête et filtre les principales à ce
+  genre : dans le dialogue, une équivalence se cherche d'abord parmi les codes du genre du code édité, les autres sous
+  « Autres codes… ». Alternative : liste plate sans genre (écartée : 27 codes sans repère, et la fiche de 81-1c annonce le
+  groupement). Réversible.
+- **C-1d-8** (81-1d, validation P1) — Deux valeurs gardées : `stored` (la valeur enregistrée, tirée du compte ou de la
+  ligne ouverts) et `value` (la courante) ; une valeur non offerte (inactive, hors méthode) reste en tête, marquée. Reprend
+  la règle de `vatDefaultOptions` (81-5b) : tirée de la seule valeur courante, l'option d'un code inactif disparaîtrait au
+  premier autre choix. Réversible.
+- **C-1d-9** (81-1d, validation P1) — Dans le dialogue des codes, une équivalence n'offre que des codes de la juridiction
+  du code édité (`jurisdiction`) ; ailleurs, les codes étrangers restent sous « Autres codes… » (C-1d-2). Sans effet tant
+  qu'aucun code étranger n'existe (C-1c-13). Réversible.
+- **C-1d-10** (81-1d, validation P1) — Les clés neuves du sélecteur sont préfixées `vat-codes-` (contrainte de
+  `lint-i18n-ownership`), « (inactif) » réemploie `vat-codes-inactive-mark`, et `vat-codes-equivalence-none` se retire
+  quand plus rien ne la lit. Réversible (textes).
 
 #### Questions produit (81-1d)
 
