@@ -1181,6 +1181,12 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   81-4b : la correction se calcule base × taux, comme la liste arrêtée le dit en les distinguant par le taux ; le rang 8
   reste inchangé pour `DIMCP*` (un code de vente au débit d'une charge reste refusé). Alternative : couper les avertissements
   pour le genre `correction` (une condition ; Q-1c-8). Réversible.
+- **C-1c-27** (81-1c, validation P3) — Réalisation du gel de l'antériorité (C-1c-22) : `valider_code` et
+  `valider_code_modifie` partagent une fonction interne qui prend le gel en paramètre et, sous gel, saute le seul
+  contrôle gelé (chiffre posé d'une acquisition, catégorie exigée du 415) puis poursuit les autres — filtrer après coup
+  le résultat de `valider_code`, qui s'arrête au premier refus, sauterait les contrôles suivants (part déductible). Le dialogue
+  de l'écran applique le même gel (`validateVatCodeForm` reçoit l'antérieur ; la catégorie d'un ancien `383` reste
+  montrée et envoyée). Alternative : dupliquer `valider_code` sans les deux refus (écartée, DRY). Réversible.
 
 #### Questions produit (81-1c, reprise)
 
