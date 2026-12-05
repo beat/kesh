@@ -1,6 +1,6 @@
 # Story tva1-1b : Codes TVA, écran, textes, manuel
 
-Status: review
+Status: done
 
 <!-- Fille de tva1-1 (découpe du 2026-12-03, règle de splitting préventif). Fiche autonome ; la mère
      `81-1-codes-tva.md` reste pour l'historique, statut `split`. -->
@@ -627,3 +627,7 @@ G1) ; E2E — 5 tests.
   complète 7596/7596 (20 ignorés) ; front : check, lint d'appartenance, Vitest 7036 (399 fichiers) et build verts ; E2E
   partiel `vat-codes.spec.ts` 5/5 (+ spec de captures). Les corrections de production sont des libellés et un avis
   d'erreur : passe ciblée de la boucle à tenir.
+- **Revue de code P2** (passe ciblée sur `95862b555`, modèle C) : 0 CRITICAL, 0 HIGH, **0 MEDIUM**, 1 LOW — boucle close.
+  LOW-1 corrigé par l'orchestrateur, sans ligne de production : `securite.tex` ne renvoie plus à l'encadré « Dans quelle
+  version ? », qui ne parle pas des codes TVA. Tendance : P1 complète 0/0/1/4 → P2 ciblée 0/0/0/1. Statut `done`
+  (2026-12-05).
