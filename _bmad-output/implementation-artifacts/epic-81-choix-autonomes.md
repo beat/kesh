@@ -1452,6 +1452,16 @@ produit sont écrites à part, et le développement suit la proposition de la co
   seul site de vérité, le même que le libellé du sélecteur (C-1d-4) ; un chargeur de moins. *Alternatives* : garder
   `TauxALaDate` en parallèle (deux lectures du même taux, risque d'écart). *Réversibilité* : totale.
 
+- **C-5a-u-6** (81-5a, validation Pu1) — Sur une ligne dont le compte porte un rôle de TVA due ou d'impôt préalable
+  (`isVatTaxRole`), le sélecteur reçoit `accountType = null` (aucun filtre par type de compte). *Contexte* : le filtre de
+  81-1d range sous les principales d'un compte de passif le seul genre `outside` ; la ligne de TVA saisie sans code, que
+  l'avis du bouton invite à coder, aurait caché `TVA` sous « Autres codes… ». *Alternatives* : laisser le filtre (remède
+  à deux gestes) ; un mode du sélecteur (propriété de plus). *Réversibilité* : totale (frontal).
+- **C-5a-u-7** (81-5a, validation Pu1) — La liste datée du formulaire ne se charge que colonne affichée (au montage si une
+  ligne porte déjà un code, sinon à l'arrivée du statut qui affiche la colonne), jamais pour une société non inscrite dont
+  le jeu est installé. *Contexte* : l'AC-2 la chargeait « aussi au montage », contre l'AC-1 (aucun appel neuf). *Alternatives* :
+  la charger dès qu'un code est actif (un appel de plus pour toute société neuve). *Réversibilité* : totale.
+
 #### Questions produit (81-5a, mise à jour)
 
 - **Q-5a-u-1** — La fiche de l'écriture doit-elle montrer, pour chaque code, le taux et le chiffre du formulaire à la

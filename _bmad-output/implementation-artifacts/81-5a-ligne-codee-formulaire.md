@@ -147,7 +147,19 @@ n'est pas reçue, la prop `vatCodes`, sans `atDate` — le sélecteur la libelle
 = le type du compte de la ligne (`null` sans compte), `method` = `setting.method` du statut de la date si `subject`,
 sinon `null` (toutes méthodes), `jurisdiction` omis (principales `CH`, codes étrangers sous « Autres codes… », C-1d-2),
 `provenance`, `stored` et `accountDefault` selon l'AC-3, `onchoose` qui marque la ligne « choisie » (AC-3), `label` =
-« Code TVA, ligne n », `disabled` et `hint` selon l'AC-4 (compte de rôle différé). Le sélecteur porte le libellé (nom
+« Code TVA, ligne n », `disabled` et `hint` selon l'AC-4 (compte de rôle différé). **`accountType` = `null` pour une ligne dont le
+compte porte un rôle de TVA due ou d'impôt préalable** (`isVatTaxRole`) *(validation Pu1, L-4, C-5a-u-6)* : le filtre par
+type de compte de 81-1d ne range sous les principales d'un compte de passif (`VatPayable`) que le genre `outside` ; la ligne
+de TVA saisie sans code, que l'avis de l'AC-4 invite à coder, n'y trouverait pas `TVA` sans ouvrir « Autres codes… ».
+**Passage de la valeur** *(validation Pu1, M-1)* : 81-1d ne dit pas ce que reçoit `onchoose` ; le formulaire n'écrit donc
+jamais le code d'une ligne par la seule liaison de `value`. **Un point d'entrée par origine, une seule règle** :
+`chooseCode(uid, codeId | null)` (geste de l'utilisateur : pose le code, marque la ligne « choisie », `provenance` à `null`)
+et `proposeCode(uid, codeId, source)` (réponse de proposition : pose le code et sa provenance, ligne non choisie) appellent
+la **même** fonction pure `applyCode(lines, uid, codeId)` de `vat-lines.ts`, qui pose le code, dérive le rôle du compte et
+appelle `groupFor` (AC-4) — jamais deux copies. `value` se passe à sens unique (`value` = le code de la ligne) ou par liaison
+à fonctions dont le `set` appelle `chooseCode`, selon ce que T0 lit de `VatCodeSelect` (signature d'`onchoose` comprise) ; test
+(rouge d'abord) : un code **choisi dans le sélecteur** reçoit son rôle et son groupe comme un code proposé, et « Aucune »
+retire le groupe. Le sélecteur porte le libellé (nom
 clair, taux et chiffre à la date, par `libelleOption` et `codeLabel`), « Aucune », « Autres codes… », la recherche,
 les marques « (inactif) » et « (hors méthode) » d'une valeur gardée (`stored`, `value`) et les textes de provenance :
 **le formulaire n'en écrit aucun** (un code inactif ou hors méthode porté par une ligne relue s'affiche marqué et reste
@@ -188,9 +200,12 @@ d'une nouvelle : aucun taux, AC-4). `méthode` = `setting.method` si `subject`, 
 échec, `dernierEchec`), ou la liste sans date des pages ; aucun taux de la date courante n'est lu, le bouton n'est pas
 offert, et le même avis discret le dit (un seul texte pour les deux échecs). **Premier chargement au montage** : l'effet de date
 existant (`:306-318`) ne programme aucune recherche au montage (`lastDate` part de la date initiale) et ne court plus
-hors des états de saisie (`canWriteEntry`) ; il ne suffit donc pas — le statut et la liste datée se chargent aussi **au
-montage** (création : date du jour ; modification : date de l'écriture), par un appel explicite, puis à chaque
-changement de date valide. **Société non assujettie à la date** (`subject = false`, colonne affichée : `year_not_set`, ou `not_registered` avec
+hors des états de saisie (`canWriteEntry`) ; il ne suffit donc pas — le statut se charge aussi **au montage**
+(création : date du jour ; modification : date de l'écriture), par un appel explicite, puis à chaque changement de date
+valide ; **la liste datée ne se charge que colonne affichée** *(validation Pu1, M-2 : cette phrase la chargeait « aussi au
+montage », contre l'AC-1, qui n'en veut aucune pour une société non inscrite dont le jeu est installé)* — au montage si une
+ligne porte déjà un code (colonne affichée d'emblée), sinon à l'arrivée du statut qui affiche la colonne —, puis à chaque
+changement de date valide tant que la colonne l'est (C-5a-u-7). **Société non assujettie à la date** (`subject = false`, colonne affichée : `year_not_set`, ou `not_registered` avec
 une ligne codée) : un avis discret sous le tableau
 dit pourquoi aucune ligne de TVA n'est offerte et que les codes imposables seront refusés, **selon `reason`** —
 « société non assujettie à cette date » (`not_registered`) ou « année non réglée dans *Paramètres → TVA* »
@@ -214,8 +229,8 @@ les textes « proposé par le compte » / « équivalent pour la méthode » pro
 dupliquer*. Choisir un code, ou « Aucune », dans le sélecteur (`onchoose`) marque la ligne « choisie » : aucune
 proposition ne la touche plus, et `provenance` passe à `null`. **Ligne relue ou choisie** : `stored` = le code relu
 de la ligne (`null` pour une ligne neuve ; gardé et marqué s'il est devenu inactif ou hors méthode, 81-1d AC-1.2),
-`accountDefault` = le défaut du compte de la ligne (`defaultVatCodeId` de l'`AccountResponse`, `accounts.types.ts:100` ;
-`null` sans défaut), si bien qu'un code égal au défaut se lit « <libellé> (défaut du compte) ». **Ce que la proposition
+`accountDefault` = le défaut du compte de la ligne (`defaultVatCodeId` de l'`AccountResponse`, `accounts.types.ts:100`,
+**absent** sans défaut : `?? null`, le sélecteur attend `number | null` — validation Pu1, L-7), si bien qu'un code égal au défaut se lit « <libellé> (défaut du compte) ». **Ce que la proposition
 garantit** *(81-4b, revue de code P3)* : un code proposé passe les rangs 1 à 4 des contrôles (code, assujettissement,
 méthode) ; les rangs 5 à 10 dépendent de la ligne (côté, compte, groupe) et le serveur les juge à l'enregistrement, sous
 la ligne (AC-8) — p. ex. un code de vente proposé au débit d'un compte de charge (rang 8). Au changement de date, les lignes dont le code vient d'une proposition sont reproposées
@@ -270,7 +285,9 @@ formulaire :
   81-1c), et `isVatTaxRole`, neuf, pour les rôles qui portent une ligne `tax` posée par le formulaire (`VatPayable`,
   `VatRecoverable`, et les deux `Foreign*` après 81-1c) — paramètre `string | null` comme son voisin (C-5-24 ; le type
   `AccountRole` du frontend porte déjà les rôles différés, `accounts.types.ts:22-23`, et 81-1c y ajoute les deux rôles
-  étrangers : 81-5a ne touche pas `accounts.types.ts`) ;
+  étrangers : 81-5a ne touche pas `accounts.types.ts`) ; **troisième prédicat, neuf** *(validation Pu1, L-3)* :
+  `isVatDeferredRole(role: string | null)` (`VatPayableDeferred`, `VatRecoverableDeferred`), que lisent le sélecteur désactivé
+  ci-dessus et l'AC-3 — jamais une comparaison de chaînes écrite dans le composant ;
 - **groupe par code** (C-5-3) : les lignes `base` d'un même code partagent un groupe ; un code neuf prend le plus petit
   numéro libre (1-999) ; une ligne relue garde son groupe **tant que son code ne change pas** (une écriture posée par
   l'API peut porter deux groupes au même code). **Une ligne dont le code change** *(validation P4, M-2 : « une ligne
@@ -353,7 +370,8 @@ fixture, base ambiguë, base en devise sans CHF, montant nul, base nette nulle, 
 sans code sur le compte d'impôt préalable désigné qui n'a pas le rôle, groupe qui a déjà sa ligne `tax`) ; ligne codée d'un groupe A qui
 n'ôte pas le bouton du groupe B ; calcul de la ligne au clic : vente et achat (côté, compte, montant), deux bases au
 même code (une ligne, somme), base en devise (CHF), insertion après la dernière base ; numéro de groupe libre, groupe
-relu gardé, rôle dérivé du compte (`ForeignVatPayable` → `tax`), `isVatTaxRole`. Formulaire (`JournalEntryForm.vat.test.ts`) : **aucune ligne sans clic** — nouvelle
+relu gardé, rôle dérivé du compte (`ForeignVatPayable` → `tax`), `isVatTaxRole`, `isVatDeferredRole`, `isVatRecoverableSide` (six rôles),
+`applyCode` (code choisi ou proposé : même rôle, même groupe). Formulaire (`JournalEntryForm.vat.test.ts`) : **aucune ligne sans clic** — nouvelle
 écriture, compte choisi, code proposé, montant saisi : aucune ligne ajoutée tant que le bouton n'est pas cliqué ;
 écriture relue sans ligne de TVA codée ouverte puis libellé changé : aucune ligne ; clic → ligne insérée après la
 dernière base, refus de ligne décalé ; **jamais recalculée** : base modifiée après le clic, ou date changée, ou taux
@@ -410,7 +428,13 @@ La règle de comparaison est **une** fonction pure de `vat-lines.ts`, testée su
 centime, deux centimes, deux bases, `baseAmount`, déductible 50 %, deux lignes `tax` du même côté, acquisition `APSETR`
 juste à 100 % et à 50 % — aucun avis —, acquisition fausse d'un seul côté — avis sur ce côté —, groupe `COR` à catégorie
 — base 100.00 et TVA 8.10 sans avis, TVA 5.00 avertie, 81-1c AC-7 point 9) **et sur l'attendu nul** (`deductiblePct`
-= 0, taux nul : aucun avis « aucune ligne de TVA »). Le taux est l'`atDate.rate` du code (AC-2). (b) **Après l'envoi** : les
+= 0, taux nul : aucun avis « aucune ligne de TVA »). Le taux est l'`atDate.rate` du code (AC-2) ; **sans taux lu** (liste
+datée d'une autre date, en vol ou illisible, ou `atDate.rate` nul) : **aucun** avis d'écart ni « aucune ligne de TVA » — le
+serveur avertit après l'envoi (`VAT_RATE_MISSING_AT_DATE`, (b)) *(validation Pu1, L-1)* ; test. **Côtés, tranchés** *(validation
+Pu1, L-2 : « relu à T0 » laissait la table de tests sans réponse)* : côté **impôt préalable** = `VatRecoverable`,
+`VatRecoverableDeferred` et `ForeignVatRecoverable` (81-1c AC-7.8 : la part déductible vaut aussi pour lui) ; côté **TVA due** =
+tout autre rôle de ligne `tax` ; une fonction pure `isVatRecoverableSide(role)` de `vat-lines.ts`, testée sur les six rôles
+de TVA ; T0 relit le rangement de 81-1c et corrige cette liste s'il diffère. (b) **Après l'envoi** : les
 `warnings` de la réponse du `POST` / `PUT` (81-4b) s'affichent en avis non bloquant (toast d'avertissement, une ligne
 par avertissement, rang de ligne du formulaire par `formIndexOfServerLine`, `fx-lines.ts`, montants au format suisse) :
 `VAT_AMOUNT_DEVIATION` (« Ligne n : TVA attendue X, saisie Y ») et `VAT_RATE_MISSING_AT_DATE` (« Ligne n : aucun taux
@@ -498,8 +522,11 @@ des refus de ligne (`VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE`, `VAT_RATE_NOT_VALID
 retire un code rougit. (Le sous-ensemble « codes de ligne » ne se discerne pas dans le tableau : c'est pourquoi le test
 inventorie le reste.) Les onze codes de ligne de 81-4a et 81-4b et `VAT_DEFAULT_ON_VAT_ACCOUNT` **sont** au tableau
 de la § 10 — **constaté sur l'epic fusionné** (`be2858962`, `docs/api-external.md:1945-1956`, § 10 ouvrant en `:1905`),
-qui y porte vingt lignes `VAT_*` à colonne de statut : les douze ci-dessus, `VAT_RATE_NOT_VALID_AT_DATE`,
-`VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE` et les cinq des réglages ; le tableau des avertissements (`:2061-2062`) n'a pas
+qui y porte vingt lignes `VAT_*` à colonne de statut : les **onze** codes de ligne, `VAT_DEFAULT_ON_VAT_ACCOUNT`,
+`VAT_RATE_NOT_VALID_AT_DATE`, `VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE` et les cinq des réglages *(validation Pu1, L-5 :
+« les douze ci-dessus » nommait les douze codes de ligne d'après 81-1c, dont l'un, `VAT_TAX_LINE_JURISDICTION_MISMATCH`,
+n'est pas encore au tableau ; l'égalité des vingt tombait juste par hasard — **vingt et un** après 81-1c : douze codes de
+ligne, neuf en `AUTRES_CODES_VAT`)* ; le tableau des avertissements (`:2061-2062`) n'a pas
 de colonne de statut —, et 81-1c y ajoute `VAT_TAX_LINE_JURISDICTION_MISMATCH` (son AC-16) *(validation P8, L-1 ; mise
 à jour du 2026-12-05 : le recontrôle (3) de la P8 est fait)*. La
 garde exigeant l'égalité exacte, T0 relit néanmoins les lignes du tableau après la fusion de 81-1c ; **pour tout code de
@@ -526,7 +553,8 @@ offert, avis du compte n (compte désigné avec et sans le rôle) ; ligne d'imp�
 un compte `VatRecoverable` → ligne `tax` du groupe, pas de bouton. E2E `vat-purchase-assistant.spec.ts` vert.
 
 **AC-10 — Fiche de l'écriture.** La fiche (`routes/(app)/journal-entries/[id]/+page.svelte:728-780`) montre une colonne
-« Code TVA » si une ligne en porte un : le code court (et son libellé en bulle), le rôle « TVA » pour une ligne `tax`,
+« Code TVA » si une ligne en porte un, **placée après le crédit et avant « Lettrage »**, qui reste la dernière colonne
+(15-1c-ii, AC9 ; `:733-736`) *(validation Pu1, L-6)* : le code court (et son libellé en bulle), le rôle « TVA » pour une ligne `tax`,
 la base déclarée si posée. Le code se lit par la liste des codes (`GET /vat-codes`, inactifs compris, via la feature de
 81-1b) ; un identifiant absent de la liste s'affiche `#id`. Test de page.
 
@@ -648,7 +676,7 @@ Tests d'abord, constatés rouges, puis le code.
   81-5b y sont depuis `be2858962` ; sinon : s'arrêter et le dire ; aucune copie provisoire de leurs clients ni du
   sélecteur) ; relire au code chaque ligne citée (formulaire, pages, `form-helpers.ts`, `fx-lines.ts`, types : inchangés
   de `b293a4a8c` à `be2858962`, constaté par `git diff --stat` ; le reste relu à `be2858962`), écarts au Change Log, ligne
-  lue citée ; relire, **après 81-1c et 81-1d** : les propriétés de `VatCodeSelect` et ses `data-testid`, `CodesALaDate`
+  lue citée ; relire, **après 81-1c et 81-1d** : les propriétés de `VatCodeSelect` (signature d'`onchoose` comprise, AC-1, Pu1 M-1) et ses `data-testid`, `CodesALaDate`
   (`charger`, `etat`, `dernierEchec`), `listVatCodes` (paramètre `date`), la forme d'`atDate` et de `jurisdiction` dans
   `vat-codes.types.ts`, `VAT_ACCOUNT_ROLES` de `vat-lines.ts` (rôles `Foreign*`) et le côté où 81-1c range ces rôles
   dans l'avertissement (AC-6), le refus `VAT_TAX_LINE_JURISDICTION_MISMATCH` et la ligne qu'il ajoute à la § 10, les
@@ -791,9 +819,10 @@ C-5-19 c, la part « marques » de C-5-23, C-5-27 c, C-5-29 a et b ; tranche Q-5
 recalculé à la seule pose d'un code ; *Aucun* offert sur un compte de rôle différé qui porte un code — sa part (b) est
 reprise par C-5a-u-3), **C-0-7** (assistant non codé), **C-0-10** (ordre 81-1c, 81-1d, 81-5a ; 81-5a emploie le
 sélecteur), **C-0-11** (jeu définitif seul, ancien jeu non renommé : exemples et tests aux codes lisibles), C-1d-1 à
-C-1d-14 (sélecteur), C-4b-rp1-1, C-4b-rp2-1, C-4b-rp2-2 (avertissement côté par côté), **C-5a-u-1 à C-5a-u-5** (mise à
+C-1d-14 (sélecteur), C-4b-rp1-1, C-4b-rp2-1, C-4b-rp2-2 (avertissement côté par côté), **C-5a-u-1 à C-5a-u-7** (mise à
 jour du 2026-12-05 : liste sans date des pages et liste datée du formulaire, compte d'impôt préalable désigné, sélecteur
-actif sur un compte de rôle différé qui porte un code, bouton réservé aux codes `CH`, taux lu dans `atDate`).
+actif sur un compte de rôle différé qui porte un code, bouton réservé aux codes `CH`, taux lu dans `atDate` ; validation Pu1 :
+sélecteur sans filtre de type sur un compte de TVA, liste datée chargée seulement colonne affichée).
 Validation P3 : colonne conditionnée au statut TVA (Q-5-8, C-5-22), identité de ligne (C-5-23 ; ses marques sont
 retirées par C-0-5), prédicat de rôle élargi à `string | null` (C-5-24).
 Concernent cette fiche : ligne de TVA sur bouton (Q-5-1, **tranchée** en P6 par C-0-5) ; ligne de TVA au compte par
@@ -1063,6 +1092,27 @@ la part « comptes » de C-5-16 et de C-5-18 sont à 81-5b.
   Pièges, Notes de version, Références, Questions. Choix C-5a-u-1 à C-5a-u-5 et question Q-5a-u-1 au registre, par
   union. Recontrôles de la P8 : (3) et (5) faits, (4) sans objet (C-0-7), (1) et (2) restent au T0. Aucun gate
   (fiche seule). Statut `drafted` : **revalidation à faire**, ciblée sur les AC ci-dessus.
+
+- 2026-12-05 — **Validation Pu1** (revalidation complète après la mise à jour du 2026-12-05, contexte frais ; rapport hors
+  dépôt) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW** avant remédiation, tous remédiés. MEDIUM — **M-1** : 81-1d ne fixe ni ce
+  que reçoit `onchoose` ni la liaison de `value` ; sans point d'entrée unique, un code choisi dans le sélecteur pouvait ne
+  recevoir ni rôle ni groupe (AC-1 : `chooseCode` / `proposeCode` sur une même fonction pure `applyCode`, test rouge d'abord ;
+  T0 lit la signature) ; **M-2** : l'AC-2 chargeait « aussi au montage » la liste datée, contre l'AC-1 (aucun appel neuf pour
+  une société non inscrite dont le jeu est installé) — les deux AC se contredisaient sur le nombre d'appels que les tests
+  constatent (C-5a-u-7). LOW — L-1 aucun taux lu : aucun avis d'écart (AC-6) ; L-2 côtés des rôles `Foreign*` tranchés
+  (`ForeignVatRecoverable` côté impôt préalable, 81-1c AC-7.8), `isVatRecoverableSide` (AC-6) ; L-3 `isVatDeferredRole`
+  nommé (AC-4) ; L-4 `accountType = null` sur un compte de TVA due ou d'impôt préalable (AC-1, C-5a-u-6) ; L-5 décompte du
+  tableau de la § 10 (onze codes de ligne et `VAT_DEFAULT_ON_VAT_ACCOUNT` : vingt aujourd'hui, vingt et un après 81-1c ;
+  AC-8) ; L-6 colonne de la fiche placée avant « Lettrage » (AC-10) ; L-7 `defaultVatCodeId` absent → `?? null` (AC-3).
+  Revérifiés sans écart, au code (`be2858962`, epic inchangé depuis) : `showVatCodeField` et `isVatAccountRole` (signatures),
+  `ProposalResponse` (`routes/vat_codes.rs:450`, tout rôle, `lib.rs:1360`), `VECTEURS_SCISSION` (`:321`, sept vecteurs) et
+  `scinder_tva` (`vat_lines.rs:649`), `lineVatAmount` demi loin de zéro (négatif compris), `selectAccount`, effet de date,
+  `inflight`, `lookupDateValid`, `applyAccountChange` (préserve `vat`), `lineToPayload`, `listVatCodes()`, § 10 (vingt lignes
+  `:1930-1961`), règle côté par côté de 81-4b AC-5, jeu de 81-1c (`TVA`, `IPM`, `IPI`, `COR`, `EXPORT`, `APSETR`),
+  `GET /vat-codes/proposal` et routes de montage de l'E2E, `data-testid` existants (aucune collision). Valeurs grepées
+  après chaque patch : `aussi au montage`, `douze ci-dessus`, `C-5a-u-5`, `isVatTaxRole`, `defaultVatCodeId`, `Lettrage`.
+  Axes non exercés : compilation et exécution (fiche seule), 81-1c et 81-1d lues sur leur branche, non fusionnées. Statut
+  inchangé (`drafted`) ; une passe de contrôle de ces remédiations est due (aucune ne touche un module de production).
 
 ## Correspondance avec la fiche mère
 
