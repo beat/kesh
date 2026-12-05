@@ -776,6 +776,15 @@ produit sont écrites à part, et le développement suit la proposition de la co
   comprise, quel que soit son code (sans quoi la base passée au code B reprenait le numéro de la ligne de TVA du code
   A). S'ajoutent deux précisions sans alternative : évaluation de génération idempotente, et statut et taux datés
   (aucun recalcul sur ceux d'une autre date). Précise C-5-3, C-5-15, C-5-27. Réversible.
+- **C-5-31** (validation P5 de 81-5b, 2026-12-05) — Écran des comptes, deux précisions. (a) **L'envoi du défaut suit
+  l'affichage** : `vatDefaultFieldForCreate(selected, shown)` et `vatDefaultFieldForUpdate(account, selected, shown)`
+  rendent `{}` quand `shown` (le booléen même qui affiche le champ) est faux. Sans quoi le rôle de TVA choisi, qui vide
+  l'état du champ (C-5-28 c), envoyait `null` sur un compte qui porte un défaut alors que la liste des codes était en vol
+  ou en échec — un défaut retiré sur un échec de chargement, contre C-5-8. Dans ce cas, la clé est absente et le refus
+  `VAT_DEFAULT_ON_VAT_ACCOUNT` du serveur s'affiche au pied du formulaire. Alternative : ne vider l'état qu'à champ
+  affiché ; écartée (deux conditions au lieu d'une, et la fonction pure resterait aveugle au masquage). (b) *Aucun* a sa
+  clé, `accounts-vat-default-none`, et ne réemploie plus `accounts-mirror-none` : « Keines » (de-CH) s'accorde à
+  « das Konto », non à « der MWST-Code ». Remplace C-5-28 (d) ; précise C-5-8, C-5-28 c. Réversible.
 
 ## Questions produit
 
