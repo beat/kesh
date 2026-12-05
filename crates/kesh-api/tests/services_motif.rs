@@ -2477,9 +2477,11 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         // `conversion_refusal` (aide privée, réécrit la réponse d'un refus) — 8 / 9.
         // Story 55-3a : + `get_journal_entry_documents`, sur le service
         // `ecritures::justificatifs` (aucun `state.pool`) — 9 / 10.
+        // Story 82-1a : + `vat_assistant` (handler, pool : une transaction de
+        // lecture terminée par `rollback`, qui n'écrit rien) — 10 / 11.
         "routes/journal_entries.rs",
-        9,
         10,
+        11,
         &[
             "create_conversion",
             "create_journal_entry",
@@ -2487,6 +2489,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
             "reverse_journal_entry",
             "reverse_journal_entry_at_next_fiscal_year_start",
             "update_journal_entry",
+            "vat_assistant",
         ],
         &[],
     ),

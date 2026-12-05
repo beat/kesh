@@ -5023,6 +5023,31 @@ error-vat-line-sale-code-on-expense-debit = Ligne { $line } : un code de vente n
 error-vat-line-group-mixed-codes = Groupe { $group }, ligne { $line } : les lignes d’un même groupe portent le même code TVA.
 error-vat-line-tax-line-without-base = Groupe { $group }, ligne { $line } : la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).
 
+## Story 82-1a (Epic 82, #396) — refus de l’assistant de TVA
+## (POST /journal-entries/vat-assistant). Les messages `-line-*` reprennent ceux
+## de la Story tva1-4b sans rang de ligne : l’utilisateur ne voit pas les lignes
+## proposées. `category` : la catégorie de taux du code.
+error-vat-assistant-code-not-found = Code TVA inconnu dans la société.
+error-vat-assistant-code-required = La méthode effective exige un code TVA : choisissez-en un, ou donnez un code TVA par défaut au compte.
+error-vat-assistant-code-kind-mismatch-purchase = Ce code TVA n’est pas un code d’achat (impôt préalable) : choisissez un code d’achat.
+error-vat-assistant-code-kind-mismatch-sale = Ce code TVA n’est pas un code de vente : choisissez un code de vente.
+error-vat-assistant-no-tax-line-not-registered = La société n’est pas assujettie à la TVA à cette date : la pièce ne porte pas de TVA à saisir.
+error-vat-assistant-no-tax-line-year-not-set = L’année n’est pas réglée dans Paramètres → TVA : aucune TVA ne se saisit à cette date.
+error-vat-assistant-no-tax-line-method = La méthode de décompte de l’année (TDFN ou taux forfaitaire) ne passe pas de ligne de TVA : saisissez le montant TVA comprise, sans TVA facturée.
+error-vat-assistant-no-tax-line-no-rate-category = Ce code TVA n’a pas de taux (opération exonérée ou exportée) : la pièce ne porte pas de TVA.
+error-vat-assistant-rate-missing = Aucun taux de TVA de la catégorie « { $category } » à cette date : saisissez la TVA facturée, ou ajoutez le taux dans Paramètres → TVA.
+error-vat-assistant-vat-not-below-gross = La TVA doit être inférieure au montant TVA comprise.
+error-vat-assistant-tax-account-not-configured-purchase = Aucun compte d’impôt préalable n’est désigné dans les paramètres de facturation.
+error-vat-assistant-tax-account-not-configured-sale = Aucun compte de TVA due n’est désigné dans les paramètres de facturation.
+error-vat-assistant-tax-account-wrong-role-purchase = Le compte d’impôt préalable désigné dans les paramètres de facturation n’a pas le rôle d’impôt préalable.
+error-vat-assistant-tax-account-wrong-role-sale = Le compte de TVA due désigné dans les paramètres de facturation n’a pas le rôle de TVA due.
+error-vat-assistant-tax-account-as-line = Le compte de TVA désigné ne se choisit ni comme charge ou produit, ni comme contrepartie : l’assistant y passe lui-même la TVA.
+error-vat-assistant-line-code-inactive = Ce code TVA est désactivé.
+error-vat-assistant-line-not-registered = La société n’est pas assujettie à la TVA à cette date ; ce code TVA ne s’y emploie pas.
+error-vat-assistant-line-year-not-set = L’année n’est pas réglée dans Paramètres → TVA ; ce code TVA ne s’y emploie pas.
+error-vat-assistant-line-code-not-valid-for-method = Ce code TVA n’est pas valide pour la méthode de décompte de l’année.
+error-vat-assistant-line-base-line-on-vat-account = Un compte de TVA ne se choisit pas comme charge ou produit.
+
 ## Story tva1-1b (Epic TVA-1, #394) — écran Paramètres → Codes TVA : genres,
 ## méthodes, chiffres du formulaire (objet des chiffres de l'eCH-0217), intitulés,
 ## boutons, avis, messages, compte rendu du jeu suisse.

@@ -1255,6 +1255,395 @@ pub async fn create_journal_entry(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// Story 82-1a (#396 b, c) — l'assistant de TVA
+// ---------------------------------------------------------------------------
+
+/// Corps de `POST /api/v1/journal-entries/vat-assistant` (Story 82-1a, AC-3).
+///
+/// ⚠️ **Tous les champs sont facultatifs à la désérialisation** et jugés dans le
+/// handler, pour qu'un champ absent ou mal formé rende le `400 VALIDATION_ERROR`
+/// qui le nomme, et non le `422` en texte d'axum (patron [`VatLineRequest`]).
+/// `kind`, `date`, `amount` et `invoicedVat` sont des chaînes ; un identifiant
+/// qui n'est pas un entier JSON rend le `422` d'axum, comme `codeId` au `POST`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatAssistantRequest {
+    /// `purchase` ou `sale`.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// `AAAA-MM-JJ` : la date de l'écriture, qui fixe le réglage TVA.
+    #[serde(default)]
+    pub date: Option<String>,
+    /// La charge (achat) ou le produit (vente).
+    #[serde(default)]
+    pub account_id: Option<i64>,
+    /// La trésorerie, le débiteur ou le créancier.
+    #[serde(default)]
+    pub counterparty_account_id: Option<i64>,
+    /// Le code TVA ; absent, il est proposé par le compte.
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Le montant, HT ou TTC selon la convention de l'année (`amountMode`).
+    #[serde(default)]
+    pub amount: Option<String>,
+    /// La TVA de la pièce, prise telle quelle.
+    #[serde(default)]
+    pub invoiced_vat: Option<String>,
+}
+
+/// Une ligne proposée : la forme d'une ligne du `POST /journal-entries`
+/// (`vat` omis sans TVA) plus `part`, que le `POST` ignore (C-82-1a-2).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatAssistantLineResponse {
+    pub account_id: i64,
+    pub debit: String,
+    pub credit: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat: Option<VatLineResponse>,
+    /// `base`, `tax`, `nonDeductible` ou `counterparty`.
+    pub part: &'static str,
+}
+
+/// Réponse de `POST /api/v1/journal-entries/vat-assistant` (AC-3).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatAssistantResponse {
+    pub kind: &'static str,
+    pub date: NaiveDate,
+    /// La date est-elle assujettie ?
+    pub subject: bool,
+    /// `not_registered`, `year_not_set`, `null`.
+    pub reason: Option<&'static str>,
+    /// La méthode de l'année, `null` hors assujettissement.
+    pub method: Option<&'static str>,
+    /// `agreed`, `received`, `null` hors assujettissement — informatif
+    /// (C-82-1a-4).
+    pub consideration: Option<&'static str>,
+    /// `net`, `gross`, `null` hors assujettissement.
+    pub amount_mode: Option<&'static str>,
+    /// La convention de l'année, `null` hors assujettissement.
+    pub prices_include_vat: Option<bool>,
+    pub vat_code_id: Option<i64>,
+    /// `entered`, `account`, `equivalence`, `null`.
+    pub code_source: Option<&'static str>,
+    /// Le taux tel qu'enregistré, au moins deux décimales, sans arrondi.
+    pub rate: Option<String>,
+    /// `invoiced`, `computed`, `null`.
+    pub vat_source: Option<&'static str>,
+    pub lines: Vec<VatAssistantLineResponse>,
+    /// Les avertissements de 81-4b, omis sans avertissement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<serde_json::Value>,
+}
+
+/// Refus de forme du corps de l'assistant : `400 VALIDATION_ERROR` nommant le
+/// champ.
+fn assistant_champ(champ: &str, why: &str) -> AppError {
+    AppError::Validation(format!("{champ} : {why}"))
+}
+
+/// Un montant du corps de l'assistant, contrôlé **avant tout calcul**
+/// (C-82-1a-3, C-82-1a-5) : décimal, quatre décimales au plus, au plus
+/// `MAX_LINE_TOTAL` (10¹² : `montant × taux` ne déborde pas un `Decimal`), non
+/// négatif **avant l'arrondi** (`-0.004` est refusé, et non lu `0.00`), puis
+/// arrondi au centime.
+fn assistant_montant(champ: &str, s: &str) -> Result<Decimal, AppError> {
+    use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_LINE_TOTAL};
+    let d = Decimal::from_str(s.trim())
+        .map_err(|_| assistant_champ(champ, &format!("« {s} » n’est pas un montant décimal")))?;
+    if d.normalize().scale() > MAX_DECIMAL_SCALE {
+        return Err(assistant_champ(champ, "porte plus de quatre décimales"));
+    }
+    if d.is_sign_negative() && !d.is_zero() {
+        return Err(assistant_champ(champ, "ne peut être inférieur à zéro"));
+    }
+    if d.abs() > *MAX_LINE_TOTAL {
+        return Err(assistant_champ(champ, "dépasse 1 000 000 000 000"));
+    }
+    Ok(Money::new(d).round_to_centimes().amount())
+}
+
+/// Le taux tel qu'enregistré, en chaîne d'au moins deux décimales, **sans
+/// arrondi** (`8.10`, `8.101`).
+fn taux_texte(taux: Decimal) -> String {
+    let mut t = taux.normalize();
+    if t.scale() < 2 {
+        t.rescale(2);
+    }
+    t.to_string()
+}
+
+/// `POST /api/v1/journal-entries/vat-assistant` — propose, **sans rien écrire**,
+/// les lignes codées d'un achat ou d'une vente selon le réglage TVA de la date
+/// (Story 82-1a, #396 b et c) :
+///
+/// 1. refus de forme du corps (`400 VALIDATION_ERROR` nommant le champ) ;
+/// 2. dans **une transaction de lecture**, terminée par `rollback` : les
+///    réglages de facturation (`find_by_company`, sans création ni verrou), les
+///    deux comptes (`404` hors de la société), le compte de TVA du genre
+///    (`compte_tva_designe`, partagée avec 82-5a) et son refus comme ligne
+///    (`VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE`), le statut de la date, le code saisi
+///    (`VAT_CODE_NOT_FOUND`) ou proposé (la lecture de `GET /vat-codes/proposal`,
+///    `vat_lines::proposer_code`), le taux de sa catégorie à la date ;
+/// 3. `proposer_lignes` (`kesh-core`), puis `controler_lignes` (81-4b) sur les
+///    lignes proposées : ses refus sans rang dans le message (C-82-1a-7), ses
+///    avertissements dans `warnings`.
+///
+/// Les lignes rendues se postent telles quelles par `POST /journal-entries`.
+pub async fn vat_assistant(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Json(body): Json<VatAssistantRequest>,
+) -> Result<Json<VatAssistantResponse>, AppError> {
+    use kesh_core::accounting::vat_assistant::{
+        self as assistant, CompteTva, EntreeAssistant, GenreAssistant,
+    };
+    use kesh_core::accounting::vat_lines::{self as core_vat_lines, LigneACoder};
+    use kesh_core::accounting::vat_settings::StatutTva;
+    use kesh_db::entities::AccountRole as DbRole;
+    use kesh_db::repositories::{
+        accounts, company_invoice_settings, vat_codes, vat_lines, vat_rates, vat_settings,
+    };
+    use std::collections::{HashMap, HashSet};
+
+    use crate::errors::VatAssistantRefusal as Refus;
+    use crate::vat_tax_account::{CompteTvaDesigne, colonne_du_role, compte_tva_designe};
+
+    // 1. Forme du corps — aucune lecture.
+    let genre = match body.kind.as_deref() {
+        Some("purchase") => GenreAssistant::Achat,
+        Some("sale") => GenreAssistant::Vente,
+        None => return Err(assistant_champ("kind", "requis (purchase ou sale)")),
+        Some(autre) => {
+            return Err(assistant_champ(
+                "kind",
+                &format!("« {autre} » inconnu : purchase ou sale"),
+            ));
+        }
+    };
+    let date = match body.date.as_deref() {
+        None | Some("") => return Err(assistant_champ("date", "requise (AAAA-MM-JJ)")),
+        Some(s) => {
+            let d = NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| {
+                assistant_champ("date", &format!("« {s} » n’est pas une date AAAA-MM-JJ"))
+            })?;
+            borner(d, "date")?;
+            d
+        }
+    };
+    let account_id = body
+        .account_id
+        .ok_or_else(|| assistant_champ("accountId", "requis"))?;
+    let counterparty_id = body
+        .counterparty_account_id
+        .ok_or_else(|| assistant_champ("counterpartyAccountId", "requis"))?;
+    if account_id == counterparty_id {
+        return Err(assistant_champ(
+            "counterpartyAccountId",
+            "doit différer de accountId",
+        ));
+    }
+    let montant = match body.amount.as_deref() {
+        None => return Err(assistant_champ("amount", "requis")),
+        Some(s) => assistant_montant("amount", s)?,
+    };
+    if montant <= Decimal::ZERO {
+        return Err(assistant_champ(
+            "amount",
+            "doit être strictement positif (au centime)",
+        ));
+    }
+    // Le signe est jugé avant l'arrondi, par `assistant_montant`.
+    let tva_facturee = body
+        .invoiced_vat
+        .as_deref()
+        .map(|s| assistant_montant("invoicedVat", s))
+        .transpose()?;
+
+    // 2. Lectures, dans une transaction de lecture jamais validée.
+    let company_id = current_user.company_id;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let reglages = company_invoice_settings::find_by_company(&mut *tx, company_id).await?;
+    let principal = accounts::find_by_id_in_company(&mut *tx, account_id, company_id)
+        .await?
+        .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+    let contrepartie = accounts::find_by_id_in_company(&mut *tx, counterparty_id, company_id)
+        .await?
+        .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+    let role_tva = match genre {
+        GenreAssistant::Achat => DbRole::VatRecoverable,
+        GenreAssistant::Vente => DbRole::VatPayable,
+    };
+    let (designe, colonne) = match &reglages {
+        None => (CompteTvaDesigne::NonDesigne, None),
+        Some(r) => (
+            compte_tva_designe(&mut tx, company_id, r, role_tva).await?,
+            colonne_du_role(r, role_tva).flatten(),
+        ),
+    };
+    // Le compte de TVA désigné pris pour l'un des deux comptes, quel que soit
+    // son rôle et le statut de la date (Q-82-1b-1).
+    if let Some(id) = colonne {
+        if id == account_id {
+            return Err(AppError::VatAssistantRefused(Refus::TaxAccountAsLine {
+                field: "accountId",
+            }));
+        }
+        if id == counterparty_id {
+            return Err(AppError::VatAssistantRefused(Refus::TaxAccountAsLine {
+                field: "counterpartyAccountId",
+            }));
+        }
+    }
+    let statut = vat_settings::status_at_on(&mut tx, company_id, date).await?;
+    let (code, code_source) = match body.vat_code_id {
+        Some(id) => {
+            let c = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+                .await?
+                .ok_or(AppError::VatAssistantRefused(Refus::CodeNotFound))?;
+            (Some((id, vat_lines::code_lu(&c)?)), Some("entered"))
+        }
+        None => {
+            let (proposition, _) = vat_lines::proposer_code(&mut tx, company_id, account_id, date)
+                .await?
+                .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+            match proposition.code_id {
+                None => (None, None),
+                Some(id) => match vat_codes::find_by_id_for_company(&mut tx, company_id, id).await?
+                {
+                    None => (None, None),
+                    Some(c) => (
+                        Some((id, vat_lines::code_lu(&c)?)),
+                        proposition.source.map(|s| s.as_str()),
+                    ),
+                },
+            }
+        }
+    };
+    let categorie = code.as_ref().and_then(|(_, c)| c.rate_category.clone());
+    let taux = match &categorie {
+        Some(cat) => vat_rates::find_for_category_at_date(&mut *tx, company_id, cat, date)
+            .await?
+            .map(|r| r.rate),
+        None => None,
+    };
+    tx.rollback()
+        .await
+        .map_err(|e| AppError::Internal(format!("rollback tx: {e}")))?;
+
+    // 3. La proposition, puis les contrôles de 81-4b sur ses lignes.
+    let compte_tva = match &designe {
+        CompteTvaDesigne::Designe(a) => CompteTva::Designe(a.id),
+        CompteTvaDesigne::NonDesigne => CompteTva::NonDesigne,
+        CompteTvaDesigne::MauvaisRole => CompteTva::MauvaisRole,
+    };
+    let brouillon = assistant::proposer_lignes(EntreeAssistant {
+        genre,
+        statut: &statut,
+        code: code.as_ref().map(|(id, c)| (*id, c)),
+        taux,
+        montant,
+        tva_facturee,
+        compte_principal: account_id,
+        contrepartie: counterparty_id,
+        compte_tva,
+    })
+    .map_err(|refus| AppError::VatAssistantRefused(Refus::Assistant { refus, genre }))?;
+
+    // Rôle et type par la conversion de 81-4b (`vat_lines::role_et_type`).
+    let tva_lue = match &designe {
+        CompteTvaDesigne::Designe(a) => Some(&**a),
+        _ => None,
+    };
+    let mut comptes = HashMap::new();
+    for a in [&principal, &contrepartie].into_iter().chain(tva_lue) {
+        let lu = vat_lines::role_et_type(a.role.map(|r| r.as_str()), a.account_type.as_str())?;
+        comptes.insert(a.id, lu);
+    }
+    let mut a_coder = Vec::with_capacity(brouillon.lignes.len());
+    for (i, l) in brouillon.lignes.iter().enumerate() {
+        let (role, account_type) = comptes.get(&l.compte).copied().ok_or_else(|| {
+            AppError::Internal(format!("assistant de TVA : compte {} non lu", l.compte))
+        })?;
+        a_coder.push(LigneACoder {
+            rang: i + 1,
+            debit: l.debit,
+            credit: l.credit,
+            vat: l.vat.clone(),
+            role,
+            account_type,
+        });
+    }
+    let codes: HashMap<i64, core_vat_lines::CodeLu> =
+        code.iter().map(|(id, c)| (*id, c.clone())).collect();
+    let taux_par_categorie: HashMap<String, Option<Decimal>> =
+        categorie.iter().map(|c| (c.clone(), taux)).collect();
+    let avertissements = core_vat_lines::controler_lignes(
+        &a_coder,
+        &statut,
+        &codes,
+        &HashSet::new(),
+        &taux_par_categorie,
+    )
+    .map_err(|refus| {
+        let part = brouillon
+            .lignes
+            .get(refus.ligne.saturating_sub(1))
+            .map_or(assistant::Part::Base, |l| l.part);
+        AppError::VatAssistantRefused(Refus::Line { refus, part })
+    })?;
+
+    let (subject, reason, method, consideration, prices_include_vat) = match &statut {
+        StatutTva::NonAssujetti { motif } => (false, Some(motif.as_str()), None, None, None),
+        StatutTva::Assujetti { reglage, .. } => (
+            true,
+            None,
+            Some(reglage.method.as_str()),
+            Some(reglage.consideration.as_str()),
+            Some(reglage.prices_include_vat),
+        ),
+    };
+    let lines = brouillon
+        .lignes
+        .iter()
+        .map(|l| VatAssistantLineResponse {
+            account_id: l.compte,
+            debit: kesh_core::types::format_two_decimals(l.debit),
+            credit: kesh_core::types::format_two_decimals(l.credit),
+            vat: l.vat.as_ref().map(|v| VatLineResponse {
+                code_id: v.code_id,
+                role: v.role.as_str(),
+                group: v.group,
+                base_amount: None,
+            }),
+            part: l.part.as_str(),
+        })
+        .collect();
+    Ok(Json(VatAssistantResponse {
+        kind: genre.as_str(),
+        date,
+        subject,
+        reason,
+        method,
+        consideration,
+        amount_mode: brouillon.mode.map(|m| m.as_str()),
+        prices_include_vat,
+        vat_code_id: code.as_ref().map(|(id, _)| *id),
+        code_source,
+        rate: taux.map(taux_texte),
+        vat_source: brouillon.source_tva.map(|s| s.as_str()),
+        lines,
+        warnings: (!avertissements.is_empty())
+            .then(|| vat_lines::avertissements_json(&avertissements)),
+    }))
+}
+
 /// Corps de `POST /api/v1/journal-entries/conversions` (Story 37-3b, AC-2 bis).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

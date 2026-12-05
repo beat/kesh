@@ -951,6 +951,44 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // début de l'exercice suivant.
                 ("error-next-fiscal-year-missing", 1, NOM),
                 ("error-next-fiscal-year-closed", 1, NOM),
+                // Story 82-1a (#396, revue de code P1, L1) — les vingt refus de
+                // l'assistant de TVA, un seul site chacun (`vat_assistant_refusal`).
+                ("error-vat-assistant-code-not-found", 1, &[]),
+                ("error-vat-assistant-code-required", 1, &[]),
+                ("error-vat-assistant-code-kind-mismatch-purchase", 1, &[]),
+                ("error-vat-assistant-code-kind-mismatch-sale", 1, &[]),
+                ("error-vat-assistant-no-tax-line-not-registered", 1, &[]),
+                ("error-vat-assistant-no-tax-line-year-not-set", 1, &[]),
+                ("error-vat-assistant-no-tax-line-method", 1, &[]),
+                ("error-vat-assistant-no-tax-line-no-rate-category", 1, &[]),
+                (
+                    "error-vat-assistant-rate-missing",
+                    1,
+                    &[("{ $category }", "{categorie}")],
+                ),
+                ("error-vat-assistant-vat-not-below-gross", 1, &[]),
+                (
+                    "error-vat-assistant-tax-account-not-configured-purchase",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-vat-assistant-tax-account-not-configured-sale",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-vat-assistant-tax-account-wrong-role-purchase",
+                    1,
+                    &[],
+                ),
+                ("error-vat-assistant-tax-account-wrong-role-sale", 1, &[]),
+                ("error-vat-assistant-tax-account-as-line", 1, &[]),
+                ("error-vat-assistant-line-code-inactive", 1, &[]),
+                ("error-vat-assistant-line-not-registered", 1, &[]),
+                ("error-vat-assistant-line-year-not-set", 1, &[]),
+                ("error-vat-assistant-line-code-not-valid-for-method", 1, &[]),
+                ("error-vat-assistant-line-base-line-on-vat-account", 1, &[]),
                 // Story 27-1 (#632) — revue de code P1, E4 : les trois
                 // replis neufs ou modifiés de la suppression d'import.
                 ("error-api-key-operation-forbidden", 1, &[]),

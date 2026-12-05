@@ -4947,6 +4947,30 @@ error-vat-line-sale-code-on-expense-debit = Line { $line }: a sales code is not 
 error-vat-line-group-mixed-codes = Group { $group }, line { $line }: the lines of a group carry the same VAT code.
 error-vat-line-tax-line-without-base = Group { $group }, line { $line }: the VAT line of a group without a base line must declare its base (baseAmount).
 
+## Story 82-1a (Epic 82, #396) — refusals of the VAT assistant
+## (POST /journal-entries/vat-assistant). The `-line-*` messages repeat those of
+## Story tva1-4b without a line number. `category`: the code’s rate category.
+error-vat-assistant-code-not-found = VAT code unknown in the company.
+error-vat-assistant-code-required = The effective method requires a VAT code: choose one, or give the account a default VAT code.
+error-vat-assistant-code-kind-mismatch-purchase = This VAT code is not a purchase code (input tax): choose a purchase code.
+error-vat-assistant-code-kind-mismatch-sale = This VAT code is not a sales code: choose a sales code.
+error-vat-assistant-no-tax-line-not-registered = The company is not registered for VAT on this date: the document carries no VAT to enter.
+error-vat-assistant-no-tax-line-year-not-set = The year is not set in Settings → VAT: no VAT is entered on this date.
+error-vat-assistant-no-tax-line-method = The year’s reporting method (net tax rate or flat rate) posts no VAT line: enter the amount including VAT, without invoiced VAT.
+error-vat-assistant-no-tax-line-no-rate-category = This VAT code has no rate (exempt or exported transaction): the document carries no VAT.
+error-vat-assistant-rate-missing = No VAT rate of category “{ $category }” on this date: enter the invoiced VAT, or add the rate in Settings → VAT.
+error-vat-assistant-vat-not-below-gross = The VAT must be lower than the amount including VAT.
+error-vat-assistant-tax-account-not-configured-purchase = No input tax account is designated in the invoicing settings.
+error-vat-assistant-tax-account-not-configured-sale = No VAT payable account is designated in the invoicing settings.
+error-vat-assistant-tax-account-wrong-role-purchase = The input tax account designated in the invoicing settings does not have the input tax role.
+error-vat-assistant-tax-account-wrong-role-sale = The VAT payable account designated in the invoicing settings does not have the VAT payable role.
+error-vat-assistant-tax-account-as-line = The designated VAT account is chosen neither as expense or revenue nor as counterparty: the assistant posts the VAT to it itself.
+error-vat-assistant-line-code-inactive = This VAT code is deactivated.
+error-vat-assistant-line-not-registered = The company is not registered for VAT on this date; this VAT code cannot be used.
+error-vat-assistant-line-year-not-set = The year is not set in Settings → VAT; this VAT code cannot be used.
+error-vat-assistant-line-code-not-valid-for-method = This VAT code is not valid for the year’s reporting method.
+error-vat-assistant-line-base-line-on-vat-account = A VAT account is not chosen as expense or revenue.
+
 ## Story tva1-1b (Epic TVA-1, #394) — Settings → VAT codes screen.
 vat-codes-title = VAT codes
 vat-codes-settings-card = VAT codes say what each transaction is for the VAT return (sales, input tax, exemptions, outside the scope); install the Swiss set here.

@@ -53,6 +53,25 @@ pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
     })
 }
 
+/// Le rôle (texte, `None` = aucun) et le type (texte) d'un compte, dans les
+/// types de `kesh-core` que lisent les contrôles ([`LigneACoder`]) : la seule
+/// conversion, partagée par [`controler_lignes`] et l'assistant de TVA
+/// (Story 82-1a). Une valeur que `kesh-core` ne connaît pas rend
+/// [`DbError::Invariant`].
+pub fn role_et_type(
+    role: Option<&str>,
+    account_type: &str,
+) -> Result<(Option<AccountRole>, AccountType), DbError> {
+    let role = role
+        .map(str::parse::<AccountRole>)
+        .transpose()
+        .map_err(DbError::Invariant)?;
+    let account_type = account_type
+        .parse::<AccountType>()
+        .map_err(DbError::Invariant)?;
+    Ok((role, account_type))
+}
+
 /// Les contrôles de fond d'une écriture codée (AC-4) et ses avertissements
 /// base × taux (AC-5), dans la transaction de l'écriture, à sa date.
 ///
@@ -102,14 +121,7 @@ pub async fn controler_lignes(
         let (role, account_type) = comptes.get(&l.account_id).ok_or_else(|| {
             DbError::Invariant(format!("compte {} absent du contrôle", l.account_id))
         })?;
-        let role = role
-            .as_deref()
-            .map(str::parse::<AccountRole>)
-            .transpose()
-            .map_err(DbError::Invariant)?;
-        let account_type = account_type
-            .parse::<AccountType>()
-            .map_err(DbError::Invariant)?;
+        let (role, account_type) = role_et_type(role.as_deref(), account_type)?;
         a_coder.push(LigneACoder {
             rang: i + 1,
             debit: l.debit,

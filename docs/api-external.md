@@ -235,7 +235,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Contacts | `GET /contacts`, `GET /contacts/{id}` | `POST /contacts`, … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
-| Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), … |
+| Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), `POST /journal-entries/vat-assistant` (propose les lignes codées d'un achat ou d'une vente sans rien écrire, § « Assistant de TVA », *depuis la release de l'Epic 82*), … |
 | Lettrages | `GET /letterings/{key}` ⁵ | `POST /letterings` ⁵, `DELETE /letterings/{key}` ⁵ |
 | Postes ouverts et rapprochements proposés | `GET /accounts/{id}/open-items` ⁶, `GET /accounts/{id}/lettering-proposals` ⁶ | — (accepter une proposition : `POST /letterings`) |
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
@@ -542,6 +542,65 @@ Les rangs 4 et 5 ne s'appliquent qu'à une date assujettie ; les autres, dans le
 
 ⚠️ **Le `PUT` remplace toutes les lignes** : une ligne qui omet `vat` s'écrit **sans code** (§ 8 bis). Relisez l'écriture (`GET /journal-entries/{id}`) et renvoyez `vat` de chaque ligne codée.
 
+### Assistant de TVA — `POST /api/v1/journal-entries/vat-assistant`
+
+*Depuis la release de l'Epic 82* ([#396](https://github.com/guycorbaz/kesh/issues/396)). Depuis le montant d'une pièce, sa TVA facturée et ses comptes, la route **propose** les lignes codées de l'écriture selon le réglage TVA de la date (`GET /vat-settings/status`). Elle **n'écrit rien** — ni écriture, ni trace d'audit, pas même la ligne de réglages de facturation par défaut d'une société qui n'en a pas — mais, comme tout `POST`, elle est **refusée à une clé en lecture seule** (`403 API_KEY_READ_ONLY`) ; Administrateur et Comptable, clé `read-write` admise, Consultation `403`.
+
+```json
+{ "kind": "purchase", "date": "2026-03-10", "accountId": 12, "counterpartyAccountId": 34,
+  "vatCodeId": 5, "amount": "108.15", "invoicedVat": "8.15" }
+```
+
+- `kind` : `purchase` ou `sale` ; `accountId` : la charge (achat) ou le produit (vente) ; `counterpartyAccountId` : la trésorerie, le débiteur ou le créancier, différent de `accountId` ;
+- `vatCodeId` (facultatif) : le code ; absent, il est **proposé** par le compte, comme par `GET /vat-codes/proposal` (le défaut du compte s'il est valide pour la méthode, sinon son équivalent) ;
+- `amount` : le montant de la pièce, **HT ou TTC selon la convention de l'année** (`pricesIncludeVat` du réglage de l'année ; la réponse le dit dans `amountMode`) ; en TDFN et au taux forfaitaire, toujours TTC ;
+- `invoicedVat` (facultatif) : la TVA de la pièce, **prise telle quelle** — jamais recalculée ; son écart à base × taux est averti (`warnings`), non corrigé. Absente, la TVA est calculée au taux de la catégorie du code à la date.
+
+`amount` et `invoicedVat` sont des chaînes décimales (quatre décimales au plus, au plus 1 000 000 000 000), arrondies au centime avant le calcul ; un montant négatif est refusé avant l'arrondi, dans les deux champs (`-0.004` compris), puis `amount` doit rester strictement positif une fois arrondi. La ligne de contrepartie peut dépasser 1 000 000 000 000 (montant HT plus TVA) : `POST /journal-entries` l'accepte, ses montants n'étant bornés que par la colonne (quinze chiffres entiers). Les montants sont abstraits : la route ne connaît pas de devise (une ligne en devise se complète ensuite, § « Écritures en devise ») ; la ligne de TVA reste en CHF.
+
+Réponse `200` :
+
+```json
+{ "kind": "purchase", "date": "2026-03-10", "subject": true, "reason": null,
+  "method": "effective", "consideration": "agreed", "amountMode": "gross", "pricesIncludeVat": true,
+  "vatCodeId": 5, "codeSource": "account", "rate": "8.10", "vatSource": "invoiced",
+  "lines": [
+    { "accountId": 12, "debit": "100.00", "credit": "0.00", "vat": { "codeId": 5, "role": "base", "group": 1 }, "part": "base" },
+    { "accountId": 1170, "debit": "8.15", "credit": "0.00", "vat": { "codeId": 5, "role": "tax", "group": 1 }, "part": "tax" },
+    { "accountId": 34, "debit": "0.00", "credit": "108.15", "part": "counterparty" } ],
+  "warnings": [ { "code": "VAT_AMOUNT_DEVIATION", "line": 2, "group": 1, "expected": "8.10", "found": "8.15" } ] }
+```
+
+- `subject` / `reason` : le statut de la date (`reason` : `not_registered`, `year_not_set` ou `null`) ; `method`, `consideration`, `amountMode` (`net` \| `gross`) et `pricesIncludeVat` valent `null` hors assujettissement ;
+- `codeSource` : `entered`, `account`, `equivalence` ou `null` ; `rate` : le taux tel qu'enregistré, en chaîne d'au moins deux décimales, sans arrondi (`null` sans taux) ; `vatSource` : `invoiced`, `computed` ou `null` ;
+- `lines` a **la forme des lignes de `POST /journal-entries`** (`vat` omis sur une ligne sans TVA), plus `part` (`base`, `tax`, `nonDeductible`, `counterparty`), que le `POST` ignore : `lines` **se poste telle quelle** avec une date, un journal et un libellé ; l'écriture est équilibrée, sans ligne à zéro ;
+- `warnings` : les avertissements des lignes codées (§ « Lignes codées TVA »), omis quand il est vide.
+
+Les lignes, selon le réglage de la date :
+
+- **méthode effective** : un code est requis, du genre de la pièce (`purchase` pour un achat, `sale` pour une vente). Achat : la charge au débit (`base`), l'impôt préalable au débit (`tax`) sur le compte désigné dans les réglages de facturation (`defaultVatRecoverableAccountId`), la contrepartie au crédit. Vente : la contrepartie au débit, le produit au crédit (`base`), la TVA due au crédit (`tax`) sur le compte désigné (`defaultVatPayableAccountId`). **Scission** : un code d'achat dont la part déductible est inférieure à 100 % porte sa part déductible sur la ligne `tax` et sa part non déductible sur la charge, par une ligne ordinaire, sans `vat` (`part` `nonDeductible`). Un code sans catégorie de taux (vente exonérée, exportée) : deux lignes, sans TVA. Une TVA nulle (taux 0 %, TVA facturée `0.00`) : aucune ligne de TVA, la base reste codée ; une TVA facturée `0.00` sur un code dont le taux à la date n'est pas nul est en outre **avertie** (`VAT_AMOUNT_DEVIATION` sur la ligne `base`, `found` `0.00`), un code à taux 0 % ne l'est pas ;
+- **TDFN et taux forfaitaire** : deux lignes au montant TVA comprise, **aucune ligne de TVA**, la base codée si un code est retenu ;
+- **hors assujettissement** : deux lignes au montant saisi, sans TVA ; un code saisi est posé tel quel (un code imposable y est refusé, `VAT_CODE_NOT_REGISTERED`).
+
+Une TVA facturée de `0.00` vaut absente là où aucune ligne de TVA n'est possible. ⚠️ **Mode « contre-prestations reçues »** : l'assistant rend **les mêmes lignes**, en rôles `base` et `tax`, et dit le mode dans `consideration` ; une saisie manuelle contre un compte de débiteur ou de créancier compte alors la TVA à la date de l'écriture, et non à celle du paiement — saisissez l'achat ou la vente **à la date du paiement, contre la trésorerie**.
+
+**Refus** (`400`, rien n'est écrit) :
+
+| Code | Condition | `details` |
+|---|---|---|
+| `VALIDATION_ERROR` | corps mal formé : `kind` absent ou hors liste, `date` absente, mal formée ou d'une année hors 1000-9999, `accountId` ou `counterpartyAccountId` absent, les deux comptes égaux, `amount` absent, non décimal, de plus de quatre décimales, nul ou négatif au centime ou supérieur à 1 000 000 000 000, `invoicedVat` négatif, mal formé, de plus de quatre décimales ou supérieur à 1 000 000 000 000 — le message nomme le champ | — |
+| `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` | l'un des deux comptes est le compte de TVA que les réglages de facturation désignent pour le genre (quel que soit son rôle et le statut de la date) | `{ "field": "accountId" \| "counterpartyAccountId" }` |
+| `VAT_CODE_NOT_FOUND` | `vatCodeId` inconnu ou d'une autre société | `{ "field": "vatCodeId" }` |
+| `VAT_ASSISTANT_CODE_REQUIRED` | méthode effective, aucun code saisi ni proposé | — |
+| `VAT_ASSISTANT_CODE_KIND_MISMATCH` | un code de vente sur un achat ou d'achat sur une vente (dans tous les statuts) ; en méthode effective, tout code d'un autre genre que celui de la pièce | `{ "expected": "purchase" \| "sale" }` |
+| `VAT_ASSISTANT_NO_TAX_LINE` | `invoicedVat` non nulle alors qu'aucune ligne de TVA n'est possible | `{ "reason": "not_registered" \| "year_not_set" \| "method" \| "no_rate_category" }` |
+| `VAT_ASSISTANT_RATE_MISSING` | TVA à calculer, aucun taux de la catégorie du code à la date | `{ "category" }` |
+| `VAT_ASSISTANT_VAT_NOT_BELOW_GROSS` | montant TTC, TVA supérieure ou égale au montant | — |
+| `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` | une ligne de TVA à poser et aucun compte de TVA désigné pour le genre (ou aucune ligne de réglages de facturation), ou un compte désigné d'un autre rôle (`VatRecoverable` à l'achat, `VatPayable` à la vente) | `{ "reason": "not_configured" \| "wrong_role" }` |
+| refus des lignes codées (`VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_BASE_LINE_ON_VAT_ACCOUNT`) | les lignes proposées échouent au contrôle de § « Lignes codées TVA » ; le message ne nomme pas de ligne | ceux du contrôle (`line` : le rang dans les lignes que la réponse aurait portées ; `reason`) plus `part` |
+
+Un compte inconnu ou d'une autre société rend `404 NOT_FOUND`, sans dire lequel. Un compte archivé ou non imputable n'est pas refusé ici : c'est `POST /journal-entries` qui le refusera.
+
 ### Contre-passer au début de l'exercice suivant — `POST /api/v1/journal-entries/{id}/reverse-at-next-fiscal-year-start`
 
 *Depuis la v0.14.0* ([#232](https://github.com/guycorbaz/kesh/issues/232)) — pour les **transitoires** de fin d'exercice. Écriture (`read-write`), ouverte aux clés comme `/reverse`, **sans corps**. La contre-passation est celle de `/reverse` — mêmes lignes inversées, même liaison (`reversesEntryId`), même lettrage, mêmes refus —, à la date près : elle est datée du **premier jour de l'exercice qui suit** celui de l'écriture (le premier exercice de la société qui commence après la fin du sien, même après un trou), **dans cet exercice**. Réponse `201` et `JournalEntryResponse`, comme `/reverse`. Refus propres, `409` :
@@ -762,7 +821,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 - **Avoir** : il reprend les taux de la facture créditée et les juge **à la date de cette facture**, non à la sienne (un avoir de 2024 sur une facture de 2023 à 7,7 % est accepté) ; il est refusé si l'un d'eux n'y était pas en vigueur, ou a été **désactivé** depuis la validation. `basis = "invoiceDate"`, `date` = date de la facture. La réactivation d'un taux ne se fait que par `PUT /vat-rates/{id}` avec `active: true`, route d'**administration** (un Administrateur en session ; une clé d'API reçoit `403 API_KEY_ADMIN_FORBIDDEN`), qui **remplace le taux en entier** : renvoyez son `label`, son `validTo` et sa `version` actuels, lus par `GET /vat-rates?history=true` — un `validTo` omis rend le taux valide sans fin. Elle est refusée (`400 VALIDATION_ERROR`, chevauchement) si un autre taux actif de la catégorie couvre déjà la période du taux.
 - **Article** : un taux **non échu au jour** (horloge de Zurich) — actif, `validTo` absente ou postérieure à aujourd'hui ; un taux futur est admis —, le prédicat de `GET /vat-rates` sans paramètre ; contrôlé à chaque enregistrement, même pour un changement de nom. `basis = "today"`, `date` = aujourd'hui.
 - `rates` : les taux refusés, en chaînes d'au moins deux décimales, sans arrondi (`"8.10"`, `"8.101"`), en ordre croissant.
-- **Limites** : les factures fournisseur et l'assistant d'achat ne sont pas contrôlés côté serveur (à venir avec les documents codés). Le taux se juge à la **date de la facture** : une prestation effectuée avant un changement de taux et facturée après ne peut pas porter l'ancien taux. L'abandon de créance (`POST /invoices/{id}/write-off`) ne contrôle pas les taux.
+- **Limites** : les factures fournisseur ne sont pas contrôlées côté serveur (à venir avec les documents codés) ; la saisie d'un achat ou d'une vente passe, *depuis la release de l'Epic 82*, par l'assistant de TVA du serveur (§ « Assistant de TVA »), dont le taux est celui de la catégorie du code à la date de l'écriture. Le taux se juge à la **date de la facture** : une prestation effectuée avant un changement de taux et facturée après ne peut pas porter l'ancien taux. L'abandon de créance (`POST /invoices/{id}/write-off`) ne contrôle pas les taux.
 
 ### Dévalider une facture — `POST /api/v1/invoices/{id}/unvalidate`
 
@@ -1995,7 +2054,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`vn` heurte `VN`). `details.code`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
-| `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* *Depuis la release de l'Epic 82*, aussi `POST /journal-entries/vat-assistant` pour un `vatCodeId` inconnu ou d'une autre société, avec `details.field = "vatCodeId"` et sans `details.line` (§ « Assistant de TVA ») ; les refus de ligne qui suivent y sont rendus avec `details.part` en plus. |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_REGISTERED` | Idem : date non assujettie et code imposable ou d'impôt préalable. `details: { line, reason }`, `reason` : `not_registered` ou `year_not_set`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_VALID_FOR_METHOD` | Idem : code non valide pour la méthode de l'année. `details.line`. *(depuis la release de l'Epic 81.)* |
@@ -2005,6 +2064,13 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `VAT_SALE_CODE_ON_EXPENSE_DEBIT` | Idem : code de vente au débit d'un compte de charges. `details.line`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_GROUP_MIXED_CODES` | Idem : deux codes dans un même groupe. `details: { line, group }`, `line` étant la première ligne du groupe. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_TAX_LINE_WITHOUT_BASE` | Idem : ligne `tax` sans `baseAmount` dans un groupe sans ligne `base`. `details: { line, group }`. *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` | `POST /journal-entries/vat-assistant` : l'un des deux comptes est le compte de TVA désigné pour le genre. `details.field` (`accountId` ou `counterpartyAccountId`). § « Assistant de TVA ». *(depuis la release de l'Epic 82.)* |
+| `400` | `VAT_ASSISTANT_CODE_REQUIRED` | Idem : méthode effective, aucun code saisi ni proposé. *(depuis la release de l'Epic 82.)* |
+| `400` | `VAT_ASSISTANT_CODE_KIND_MISMATCH` | Idem : genre du code incompatible avec la pièce. `details.expected` (`purchase` ou `sale`). *(depuis la release de l'Epic 82.)* |
+| `400` | `VAT_ASSISTANT_NO_TAX_LINE` | Idem : TVA facturée non nulle alors qu'aucune ligne de TVA n'est possible. `details.reason` (`not_registered`, `year_not_set`, `method`, `no_rate_category`). *(depuis la release de l'Epic 82.)* |
+| `400` | `VAT_ASSISTANT_RATE_MISSING` | Idem : TVA à calculer sans taux de la catégorie du code à la date. `details.category`. *(depuis la release de l'Epic 82.)* |
+| `400` | `VAT_ASSISTANT_VAT_NOT_BELOW_GROSS` | Idem : montant TTC, TVA supérieure ou égale au montant. *(depuis la release de l'Epic 82.)* |
+| `400` | `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` | Idem : une ligne de TVA à poser sans compte de TVA désigné pour le genre, ou avec un compte désigné d'un autre rôle. `details.reason` (`not_configured`, `wrong_role`). *(depuis la release de l'Epic 82.)* |
 | `400` | `VAT_DEFAULT_ON_VAT_ACCOUNT` | `POST /accounts`, `PUT /accounts/{id}` : un code TVA par défaut sur un compte de TVA (`VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`), y compris quand c'est le rôle qui change. `details.accountId` à la modification seulement. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_PERIODICITY_INCOMPATIBLE` | `PUT /vat-settings/years/{year}` : périodicité que la méthode n'admet pas (effective : mensuel, trimestriel, annuel ; TDFN : semestriel, annuel ; art. 35 al. 1 LTVA). `details: { method, periodicity }`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_FLAT_RATE_NOT_ALLOWED` | `PUT /vat-settings/years/{year}` : méthode des taux forfaitaires pour une société dont le type (`orgType`) n'est pas `Association`, à la création de l'année ou au passage à cette méthode. La loi réserve cette méthode aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh, qui ne modélise pas les deux autres, ne l'offre aujourd'hui qu'aux sociétés de type `Association`. *(depuis la release de l'Epic 81.)* |

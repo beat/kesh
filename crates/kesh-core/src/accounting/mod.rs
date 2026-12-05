@@ -22,6 +22,7 @@ pub mod fx;
 pub mod fx_revaluation;
 pub mod purchase;
 pub mod vat;
+pub mod vat_assistant;
 pub mod vat_codes;
 pub mod vat_lines;
 pub mod vat_settings;
@@ -34,5 +35,9 @@ pub use fx::{
     rate_from_chf,
 };
 pub use purchase::{LineNotInCentimes, purchase_invoice_totals, purchase_line_total};
-pub use vat::line_vat_amount;
+pub use vat::{line_vat_amount, vat_from_gross};
+pub use vat_assistant::{
+    Brouillon, CompteTva, EntreeAssistant, GenreAssistant, LigneProposee, ModeMontant, Part,
+    RefusAssistant, SourceTva, proposer_lignes,
+};
 pub use vat_lines::{LineVat, VatLineRole};

@@ -4941,6 +4941,30 @@ error-vat-line-sale-code-on-expense-debit = Zeile { $line }: Ein Verkaufscode wi
 error-vat-line-group-mixed-codes = Gruppe { $group }, Zeile { $line }: Die Zeilen einer Gruppe tragen denselben MWST-Code.
 error-vat-line-tax-line-without-base = Gruppe { $group }, Zeile { $line }: Die MWST-Zeile einer Gruppe ohne Basiszeile muss ihre Basis angeben (baseAmount).
 
+## Story 82-1a (Epic 82, #396) — Ablehnungen des MWST-Assistenten
+## (POST /journal-entries/vat-assistant). Die Meldungen `-line-*` übernehmen jene
+## der Story tva1-4b ohne Zeilennummer. `category`: die Satzkategorie des Codes.
+error-vat-assistant-code-not-found = MWST-Code in der Firma unbekannt.
+error-vat-assistant-code-required = Die effektive Methode verlangt einen MWST-Code: Wählen Sie einen, oder geben Sie dem Konto einen Standard-MWST-Code.
+error-vat-assistant-code-kind-mismatch-purchase = Dieser MWST-Code ist kein Einkaufscode (Vorsteuer): Wählen Sie einen Einkaufscode.
+error-vat-assistant-code-kind-mismatch-sale = Dieser MWST-Code ist kein Verkaufscode: Wählen Sie einen Verkaufscode.
+error-vat-assistant-no-tax-line-not-registered = Die Firma ist an diesem Datum nicht MWST-pflichtig: Der Beleg trägt keine zu erfassende MWST.
+error-vat-assistant-no-tax-line-year-not-set = Das Jahr ist unter Einstellungen → MWST nicht eingestellt: An diesem Datum wird keine MWST erfasst.
+error-vat-assistant-no-tax-line-method = Die Abrechnungsmethode des Jahres (Saldosteuersatz oder Pauschalsteuersatz) bucht keine MWST-Zeile: Erfassen Sie den Betrag inklusive MWST, ohne fakturierte MWST.
+error-vat-assistant-no-tax-line-no-rate-category = Dieser MWST-Code hat keinen Satz (befreiter oder exportierter Umsatz): Der Beleg trägt keine MWST.
+error-vat-assistant-rate-missing = Kein MWST-Satz der Kategorie «{ $category }» an diesem Datum: Erfassen Sie die fakturierte MWST, oder legen Sie den Satz unter Einstellungen → MWST an.
+error-vat-assistant-vat-not-below-gross = Die MWST muss kleiner sein als der Betrag inklusive MWST.
+error-vat-assistant-tax-account-not-configured-purchase = In den Rechnungseinstellungen ist kein Vorsteuerkonto bestimmt.
+error-vat-assistant-tax-account-not-configured-sale = In den Rechnungseinstellungen ist kein Konto für die geschuldete MWST bestimmt.
+error-vat-assistant-tax-account-wrong-role-purchase = Das in den Rechnungseinstellungen bestimmte Vorsteuerkonto hat nicht die Rolle Vorsteuer.
+error-vat-assistant-tax-account-wrong-role-sale = Das in den Rechnungseinstellungen bestimmte Konto für die geschuldete MWST hat nicht die Rolle geschuldete MWST.
+error-vat-assistant-tax-account-as-line = Das bestimmte MWST-Konto wird weder als Aufwand oder Ertrag noch als Gegenkonto gewählt: Der Assistent bucht die MWST selbst darauf.
+error-vat-assistant-line-code-inactive = Dieser MWST-Code ist deaktiviert.
+error-vat-assistant-line-not-registered = Die Firma ist an diesem Datum nicht MWST-pflichtig; dieser MWST-Code ist hier nicht verwendbar.
+error-vat-assistant-line-year-not-set = Das Jahr ist unter Einstellungen → MWST nicht eingestellt; dieser MWST-Code ist hier nicht verwendbar.
+error-vat-assistant-line-code-not-valid-for-method = Dieser MWST-Code gilt nicht für die Abrechnungsmethode des Jahres.
+error-vat-assistant-line-base-line-on-vat-account = Ein MWST-Konto wird nicht als Aufwand oder Ertrag gewählt.
+
 ## Story tva1-1b (Epic TVA-1, #394) — Bildschirm Einstellungen → MWST-Codes.
 vat-codes-title = MWST-Codes
 vat-codes-settings-card = Die MWST-Codes sagen, was jeder Vorgang für die Abrechnung ist (Verkäufe, Vorsteuer, Befreiungen, ausserhalb des Geltungsbereichs); installieren Sie hier den Schweizer Satz.
