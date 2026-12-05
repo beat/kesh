@@ -1,6 +1,6 @@
 # Story 81-1d : Le sélecteur de code TVA
 
-Status: review
+Status: done
 
 <!-- Fiche écrite le 2026-12-05, en mode non interactif, sur la décision de conception 81-1c (§ 4, le sélecteur ; hors
      dépôt) et la conception arrêtée du même jour (liste des codes, note sur la TVA étrangère, addendum). Sœur de 81-1c,
@@ -621,3 +621,7 @@ comme la fiche le prescrit ; les libellés à taux sont couverts par Vitest.
   (413 fichiers), `svelte-check`, `lint-i18n-ownership` et `npm run build` verts ; E2E partiel `vat-codes` et
   `account-vat-default-reports` 9/9. Les trois tests neufs du frontend n'ont pas été rejoués sans leur correctif (preuve
   de rougissement raisonnée au code, non exécutée). Passe ciblée de la remédiation à lancer.
+
+### Clôture de la revue de code (2026-12-05)
+
+P1 complète (Opus) : 0 CRITICAL, 0 HIGH, 1 MEDIUM (préréglage E2E `with-company` sans catégorie de taux, hors périmètre de la story mais intégré à l'epic parce qu'il rendait muets les E2E de taux), 5 LOW ; remédiés en un lot (`2c4d856bb`). P2 ciblée : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW (deux commentaires de tests périmés, motif E2E propre au français — en issue —, ordre des deux effets non dit, phrase du manuel), corrigés par l'orchestrateur dans des commentaires et le manuel seulement. Boucle close. Statut `done`.
