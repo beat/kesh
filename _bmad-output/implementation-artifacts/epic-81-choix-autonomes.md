@@ -785,6 +785,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
   affiché ; écartée (deux conditions au lieu d'une, et la fonction pure resterait aveugle au masquage). (b) *Aucun* a sa
   clé, `accounts-vat-default-none`, et ne réemploie plus `accounts-mirror-none` : « Keines » (de-CH) s'accorde à
   « das Konto », non à « der MWST-Code ». Remplace C-5-28 (d) ; précise C-5-8, C-5-28 c. Réversible.
+- **C-5-32** (validation P6 de 81-5b, 2026-12-05) — Écran des comptes, deux précisions. (a) **Le champ « Code TVA par
+  défaut » est un composant**, `features/accounts/AccountVatDefaultField.svelte` (patron `AccountMirrorField.svelte` :
+  `<select>` natif, `idPrefix` `account-create` / `account-edit`, `data-testid` `{idPrefix}-dialog-vat-default` et
+  `-hint`), et les deux fonctions pures d'envoi sont dans `features/accounts/vat-default.ts` (patron `mirror.ts`).
+  Alternative : deux blocs dans les deux dialogues de la page ; écartée (DRY, page de 1070 lignes, aucun sélecteur
+  nommé pour les tests). (b) **Les lectures des codes et des réglages TVA ne se lancent que pour un rôle qui peut
+  modifier** (`canModify()`) : la consultation n'ouvre aucun dialogue. Alternative : les lire pour tout rôle ;
+  écartée (deux appels sans usage). Précise C-5-28 a. Réversible.
 
 ## Questions produit
 
