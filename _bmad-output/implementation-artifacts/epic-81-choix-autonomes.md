@@ -18,6 +18,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
   changer (étude en cours sur la TVA étrangère et une dimension de pays pour les codes, les taux et les décomptes). Sa
   fiche s'écrit comme brouillon, sans validation ni code. Le reste de l'epic (81-4b, 81-5a, 81-5b, solde) continue
   avec les codes actuels ; le développement de 81-5b reprend. C-0-8 vaut pour la reprise de 81-1c.
+- **C-0-10** (orchestrateur, 2026-12-05, consigne du coordinateur) — **81-1c reprise**, conception arrêtée
+  (`codes-tva-final.md`, `tva-internationale.md` § 5.2, addendum de la conception) ; découpée par la règle de splitting
+  en **81-1c** (serveur : jeu suisse définitif de 27 codes, chiffres datés, juridiction des codes, des taux et des
+  inscriptions, rôles `ForeignVatPayable`/`ForeignVatRecoverable`, accès aux taux par juridiction) et **81-1d**
+  (sélecteur unique). Les points de juridiction visant 81-4b (contrôle de la ligne `tax` par juridiction, filtre `CH`
+  en TDFN) vont dans 81-1c, 81-4b étant déjà en développement ; ordre : 81-4b et 81-5b fusionnées, puis 81-1c, 81-1d,
+  81-5a (qui emploie le sélecteur), le solde. L'epic compte douze stories.
 - **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
   contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
   le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
