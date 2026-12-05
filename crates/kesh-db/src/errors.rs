@@ -4,6 +4,42 @@ use thiserror::Error;
 
 use crate::entities::AccountType;
 
+/// Story tva1-2a (#395) — la date qui juge les taux d'un refus
+/// [`DbError::VatRatesNotValidAtDate`] (`details.basis`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VatRateBasis {
+    /// La date du document (facture : création, modification, validation).
+    DocumentDate,
+    /// La date de la facture créditée (avoir, choix C-2-2).
+    InvoiceDate,
+    /// Le jour de Zurich (article : taux non échu au jour, choix C-2-3).
+    Today,
+}
+
+impl VatRateBasis {
+    /// La valeur côté API (`details.basis`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DocumentDate => "documentDate",
+            Self::InvoiceDate => "invoiceDate",
+            Self::Today => "today",
+        }
+    }
+}
+
+/// Story tva1-2a (#395) — un taux de TVA tel qu'un refus l'écrit
+/// (`details.rates`, message) : **normalisé**, zéros de fin retirés, puis
+/// complété à deux décimales, **sans arrondi** au-delà — `8.1`, `8.10`, `8.100`
+/// → `8.10` ; `8.101`, `8.1010` → `8.101`. L'écriture ne dépend donc pas de la
+/// graphie du premier de deux taux égaux qu'un `BTreeSet` garde.
+pub fn taux_affiche(rate: &rust_decimal::Decimal) -> String {
+    let mut n = rate.normalize();
+    if n.scale() < 2 {
+        n.rescale(2);
+    }
+    n.to_string()
+}
+
 /// Le champ d'un compte de différence de change refusé (Story 37-1, AC-3,
 /// AC-4 bis) — `details.field` de `FX_ACCOUNT_INVALID`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -1573,10 +1609,11 @@ pub enum DbError {
     AccountCurrencyLocked,
 
     /// Un sous-compte demandé sous un compte de **bilan en devise** qui porte
-    /// au moins une ligne d'écriture (Story 37-5, 37-5-CR-P3-1) : le parent
-    /// deviendrait non imputable en gardant son solde, que la réévaluation ne
-    /// peut plus atteindre et que la clôture refuserait sans recours (un compte
-    /// qui a des sous-comptes actifs ne redevient pas imputable). Mappé vers
+    /// au moins une ligne d'écriture (Story 37-5, 37-5-CR-P3-1) : un compte de
+    /// groupe n'est pas imputable (le parent le devient, ou l'est déjà), et son
+    /// solde échappe alors à la réévaluation, et la clôture le refuserait sans
+    /// recours (un compte qui a des sous-comptes actifs ne redevient pas
+    /// imputable). Mappé vers
     /// HTTP **409** `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES`,
     /// `details: { parentAccountId, parentNumber, currency }`.
     #[error("Le compte parent {parent_number} est en {currency} et porte des écritures")]
@@ -1939,6 +1976,29 @@ pub enum DbError {
     #[error("Aucun compte utilisable n'est désigné pour la nature de solde {nature}")]
     WriteOffAccountNotConfigured { nature: &'static str },
 
+    /// Un paiement qui dépasse le reste dû porte des frais de rappel à écrire en
+    /// produit (Story 67-1a, #401, D2), mais aucun compte de produit utilisable
+    /// n'est désigné dans les réglages de rappel : réglage vide, ou compte
+    /// devenu archivé, non imputable, retypé ou en devise. HTTP **400**
+    /// `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`. Seul le règlement **avec excédent**
+    /// le rencontre ; un règlement ordinaire n'en a pas besoin.
+    #[error("Aucun compte de produit des frais de rappel utilisable n'est désigné")]
+    DunningFeeAccountNotConfigured,
+
+    /// Le compte proposé comme compte de produit des frais de rappel (écriture
+    /// des réglages de rappel) n'est pas utilisable : inconnu ou d'une autre
+    /// société, archivé, non imputable, autre qu'un compte de produit, en
+    /// devise, ou la créance désignée. HTTP **400** `DUNNING_FEE_ACCOUNT_INVALID`.
+    #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
+    DunningFeeAccountInvalid { account_id: i64 },
+
+    /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
+    /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
+    /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
+    /// l'encaissement, puis le rappel. HTTP **409** `REMINDER_FEE_COLLECTED`.
+    #[error("Les frais de rappel de la facture {invoice_id} sont encaissés")]
+    ReminderFeeCollected { invoice_id: i64 },
+
     /// Le total TTC arrondi d'une facture est inférieur au montant minimum fixé
     /// dans les paramètres de facturation (Story 25-4-e, #495) : elle ne s'émet
     /// pas. Les deux montants voyagent avec l'erreur pour que le message les nomme.
@@ -1946,6 +2006,22 @@ pub enum DbError {
     InvoiceBelowMinimum {
         total: rust_decimal::Decimal,
         minimum: rust_decimal::Decimal,
+    },
+
+    /// Story tva1-2a (#395) — un ou plusieurs taux de TVA ne sont pas valides à
+    /// la date qui les juge : date du document (facture), de la facture créditée
+    /// (avoir) ou jour de Zurich (article, taux non échu). Un taux échu,
+    /// désactivé, futur (pour un document) ou inconnu de la société y tombe.
+    ///
+    /// `rates` : les taux refusés, dédupliqués, en ordre croissant. Mappé vers
+    /// HTTP **400 `VAT_RATE_NOT_VALID_AT_DATE`**, `details { date, rates, basis }`
+    /// (taux écrits par [`taux_affiche`]). Levé **avant toute écriture** : ni
+    /// brouillon, ni numéro, ni écriture, ni version, ni audit.
+    #[error("Taux de TVA non valables au {date} : {rates:?}")]
+    VatRatesNotValidAtDate {
+        date: chrono::NaiveDate,
+        rates: Vec<rust_decimal::Decimal>,
+        basis: VatRateBasis,
     },
 
     /// Une ligne de facture fournisseur dont `quantité × prix` n'est pas au
@@ -2043,13 +2119,34 @@ pub enum DbError {
     /// `supplier_invoices::pay_in_tx_as` sur la ligne du compte lue sous verrou,
     /// par la création d'un lot pain.001 (`payment_batches::create_batch`,
     /// revue P1, M2) et par les routes des imports bancaires génériques (CAMT,
-    /// CSV, saisie manuelle). Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER`
-    /// (en `FailedProposal` du même code à l'acceptation d'une proposition
-    /// « facture fournisseur » de la réconciliation).
+    /// CSV, saisie manuelle). Story 74-1 (#1468) : aussi par les routes de la
+    /// réconciliation générique (`GET …/proposals`, `POST …/manual`, `POST
+    /// …/split`, `POST …/transactions/{id}/link`, `GET …/group-candidates`), à
+    /// leur pré-vol, et par
+    /// `bank_accounts::recheck_not_provider_locked_in_tx`, leur rejugement sous
+    /// verrou. Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER` (en
+    /// `FailedProposal` du même code pour chaque proposition de `POST
+    /// /reconciliation/accept`).
     #[error("Le compte bancaire {bank_account_id} est le solde d'un prestataire de paiement")]
     BankAccountIsProvider {
         /// Le compte bancaire en cause.
         bank_account_id: i64,
+    },
+
+    /// Story 74-2 (#1596) — la transaction bancaire est la réception d'un
+    /// versement de prestataire (Stripe, PayPal, Wise) dont l'écriture est déjà
+    /// passée et rapprochée du côté prestataire : la réconciliation générique
+    /// refuse d'en passer une seconde (`409
+    /// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` ; le remède est le
+    /// rattachement à cette écriture).
+    #[error(
+        "La transaction bancaire {bank_transaction_id} est déjà comptabilisée par l'écriture {journal_entry_id} d'un versement de prestataire"
+    )]
+    BankTransactionPostedByProvider {
+        /// La transaction refusée.
+        bank_transaction_id: i64,
+        /// L'écriture du versement, la plus proche par date.
+        journal_entry_id: i64,
     },
 
     /// Un rôle de compte **singleton** est déjà porté par un autre compte actif
@@ -2098,8 +2195,9 @@ pub enum DbError {
     },
 
     /// Changement de parent refusé : le parent demandé porte au moins une ligne
-    /// d'écriture — rangé dessous, il passerait non imputable avec un solde
-    /// qu'aucune saisie ne corrigerait plus (correctif `fix-api-parent-compte`,
+    /// d'écriture — un compte de groupe n'est pas imputable (le parent le
+    /// devient, ou l'est déjà), et ce solde ne se corrigerait plus par une
+    /// saisie (correctif `fix-api-parent-compte`,
     /// revue P1-2 ; motif de [`DbError::AccountForeignParentHasEntries`],
     /// étendu à toute devise au `PUT`). HTTP 409 `ACCOUNT_PARENT_HAS_ENTRIES`.
     ///
@@ -2917,6 +3015,9 @@ pub enum SettlementAccountRole {
     WriteOffNature,
     /// Le compte de TVA due des réglages (solde du reste).
     VatPayable,
+    /// Le compte de produit des frais de rappel des réglages de rappel (Story
+    /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
+    DunningFeeIncome,
 }
 
 impl SettlementAccountRole {
@@ -2927,6 +3028,7 @@ impl SettlementAccountRole {
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
             Self::VatPayable => "vat_payable",
+            Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
 }
@@ -3054,7 +3156,11 @@ impl DbError {
             Self::NumberFormatUnrenderable { .. } => "NUMBER_FORMAT_UNRENDERABLE",
             Self::RoundingAccountNotConfigured { .. } => "ROUNDING_ACCOUNT_NOT_CONFIGURED",
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
+            Self::VatRatesNotValidAtDate { .. } => "VAT_RATE_NOT_VALID_AT_DATE",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
             Self::AccountHasEntries { .. } => "ACCOUNT_HAS_ENTRIES",
@@ -3062,6 +3168,9 @@ impl DbError {
             Self::AccountLinkedToBankAccount { .. } => "ACCOUNT_LINKED_TO_BANK_ACCOUNT",
             Self::SettlementAccountIsCreditCard { .. } => "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
             Self::BankAccountIsProvider { .. } => "BANK_ACCOUNT_IS_PROVIDER",
+            Self::BankTransactionPostedByProvider { .. } => {
+                "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER"
+            }
             Self::AccountRoleAlreadyAssigned { .. } => "ACCOUNT_ROLE_ALREADY_ASSIGNED",
             Self::AccountParentArchived { .. } => "ACCOUNT_PARENT_ARCHIVED",
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",

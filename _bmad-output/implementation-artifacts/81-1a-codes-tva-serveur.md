@@ -3,9 +3,9 @@
 Status: done
 
 <!-- Fille de tva1-1 (découpe du 2026-12-03, règle de splitting préventif). Fiche autonome ; la mère
-     `tva1-1-codes-tva.md` reste pour l'historique, statut `split`. -->
+     `81-1-codes-tva.md` reste pour l'historique, statut `split`. -->
 
-**Epic** : TVA-1 (fichier `_bmad-output/planning-artifacts/epic-tva-1-codes.md`). **Branche** :
+**Epic** : TVA-1 (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** :
 `story/tva1-1a-codes-tva-serveur`, partie de `epic/tva-1-codes`. **Issue** : closes #394 (porté par la PR de
 l'epic, jamais par un commit ; l'écran de tva1-1b n'est pas nécessaire à ce que #394 constate). **Migration** : oui,
 DDL seul, non breaking. **Dépend de** : rien. **Bloque** : tva1-1b, tva1-2, tva1-3, tva1-4.
@@ -15,7 +15,7 @@ DDL seul, non breaking. **Dépend de** : rien. **Bloque** : tva1-1b, tva1-2, tva
 propre). Hors code : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
 `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (Pattern 5, AC-9). **Aucun frontend** (il va à tva1-1b) et **trois passages de manuel, qui disent ce que le code de cette story change** : `docs/manual/fr/admin-manual.tex` ligne 3703 dit le compte du registre d'audit, que la garde `le_manuel_dit_le_compte_du_registre` relit (AC-15), et `docs/manual/fr/user-manual.tex` ligne 5362 le nombre de tables de l'export global (31 → 33) et lignes 5378-5380 la liste de ses fichiers, qui gagne `vat_codes.csv` et `vat_code_equivalences.csv` (AC-14) ; le reste des manuels va à tva1-1b.
 
-**Correspondance avec la fiche mère `tva1-1-codes-tva.md`** : AC-1 à AC-15 de la mère gardent leur numéro ici ;
+**Correspondance avec la fiche mère `81-1-codes-tva.md`** : AC-1 à AC-15 de la mère gardent leur numéro ici ;
 AC-16 mère (écran) → tva1-1b AC-1 ; AC-17 mère (textes) → clés de libellé du jeu ici (AC-18), messages de l'écran en
 tva1-1b AC-2 ; AC-18 mère (manuel et API) → volet `docs/api-external.md` ici (AC-17), manuels et test G1 en
 tva1-1b AC-3 ; AC-19 mère → AC-16 ici ; AC-20 mère (tests, captures) → tva1-1b AC-4, la non-régression des E2E
@@ -547,7 +547,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 ### Décisions de conception propres à la story
 
-Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-1-1 à C-1-14 (C-1-15 : la découpe ; C-1-16 à C-1-18 : validation P1 ; C-1-19 à C-1-22 : validation P2 ; C-1-23 : validation P3,
+Consignées au registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, entrées C-1-1 à C-1-14 (C-1-15 : la découpe ; C-1-16 à C-1-18 : validation P1 ; C-1-19 à C-1-22 : validation P2 ; C-1-23 : validation P3,
 libellés propres aux taux 2018-2023 ; C-1-24 : validation P4, graphies par locale, audit en snake_case, `204` ; C-1-25 :
 validation P5, extracteur des corps et champs reçus en chaîne ; C-1-26 : validation P6, séquence réelle des verrous de l'installation ; C-1-27 : validation P7, vingt et un codes au jeu, un par chiffre de `form_box` de la conception ; C-1-28 : validation P8, nombre de tables de l'export global, 31 → 33, repli Svelte à tva1-1b).
 L'essentiel (validation P2 : audit de l'installation écrit seulement si quelque chose est installé et par un seul écrivain, C-1-19 ; collation de `code`, C-1-20 ; compte rendu détaillé, C-1-21) : méthodes en trois booléens (C-1-1) ; pas d'`activity_id` avant TVA-6 (C-1-2) ; ni `form_box` ni
@@ -578,7 +578,7 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_codes.rs`, `crates/kesh-db
 
 - Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 2 et 7), § 1.1, § 9.1, § 9.2, § 12 (TVA-1,
   ligne 1.1).
-- `_bmad-output/planning-artifacts/epic-tva-1-codes.md`, fiche mère `tva1-1-codes-tva.md`.
+- `_bmad-output/planning-artifacts/epic-81-codes-tva.md`, fiche mère `81-1-codes-tva.md`.
 - Issue #394 (relue dans le relevé des issues TVA, hors dépôt).
 - `CLAUDE.md` : *Migration breaking policy* (P1 à P8), *Review Iteration Rule*.
 
@@ -599,7 +599,7 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_codes.rs`, `crates/kesh-db
 
 ## Questions produit
 
-Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit la proposition en attendant.
+Reportées au registre `epic-81-choix-autonomes.md` ; le développement suit la proposition en attendant.
 
 - **Q-1-1** — #394 se ferme-t-elle à cette story (conception § 12), alors que les documents choisissent encore un taux
   jusqu'à TVA-5 ? *Proposition* : oui, avec la limite dite au commentaire de clôture.
@@ -703,14 +703,14 @@ finalisation).
 - Repli Svelte de `export-global-content-includes` changé ici (C-1a-dev-1, garde `vocabulaire-analytique.test.ts`) :
   une ligne du frontend ; tva1-1b n'a plus à le faire.
 - `GET /vat-rates` filtré dans le handler, sans fonction de dépôt neuve (C-1a-dev-2).
-- `docs/api-external.md` date les nouveautés « depuis la release de l'Epic TVA-1 » (C-1a-dev-7), à remplacer par le
+- `docs/api-external.md` date les nouveautés « depuis la release de l'Epic 81 » (C-1a-dev-7), à remplacer par le
   numéro à la préparation de la release.
 - Squash régénéré par le client `mariadb-dump` de la station : en-têtes conditionnels différents sur tout le fichier
   (C-1a-dev-6).
 - Captures d'écran : **aucune**, la story n'ajoute ni ne modifie aucun contrôle visible (le seul texte visible changé
   est la phrase « 33 tables » de l'écran d'export, dans le catalogue).
 
-**Choix** : C-1a-dev-1 à C-1a-dev-8 au registre `epic-tva-1-choix-autonomes.md` (par union).
+**Choix** : C-1a-dev-1 à C-1a-dev-8 au registre `epic-81-choix-autonomes.md` (par union).
 
 ### File List
 
@@ -740,11 +740,11 @@ Modifiés :
 - `frontend/src/routes/(app)/export/+page.svelte` (repli, une ligne)
 - `docs/migrations-idempotence-audit.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, `docs/api-external.md`,
   `docs/manual/fr/admin-manual.tex`, `docs/manual/fr/user-manual.tex`
-- `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, `sprint-status.yaml`, cette fiche
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, `sprint-status.yaml`, cette fiche
 
 ## Change Log
 
-- 2026-12-03 — Fiche fille issue de la découpe de `tva1-1-codes-tva.md` (règle de splitting préventif, six modules) ;
+- 2026-12-03 — Fiche fille issue de la découpe de `81-1-codes-tva.md` (règle de splitting préventif, six modules) ;
   AC de la mère renumérotés (correspondance en tête) ; statut `drafted`, validation à lancer.
 - 2026-12-03 — **Validation P1** (revue adversariale complète, contexte frais, passe P1 (modèle B)). Décompte avant
   remédiation : **0 CRITICAL, 1 HIGH, 7 MEDIUM, 13 LOW**. Remédiés dans la fiche : H-1 (AC-12 : le filtre des taux
@@ -867,7 +867,7 @@ Modifiés :
   (compteur `sans_ecriture` 135 → 139 de `the_replay_partition_is_what_the_story_declares` nommé, AC-15) ; L-4 (le test
   d'atomicité de la démonstration, `onboarding_audit_e2e.rs:1422-1460`, n'était pas nommé : `vat_codes` à 0, variante
   qui fait échouer `vat_code.swiss_set_installed`, doc-comment « PREMIÈRE écriture » de `:1491` corrigé, AC-9). **Non
-  remédié, hors du périmètre d'écriture de la passe** : M-2, la fiche sœur `tva1-1b-codes-tva-ecran.md:91` attend
+  remédié, hors du périmètre d'écriture de la passe** : M-2, la fiche sœur `81-1b-codes-tva-ecran.md:91` attend
   « dix-sept codes » au compte rendu de l'E2E — à propager par l'orchestrateur. Axes exercés sans finding : partition
   d'`audit_route_registry.rs` (`traced` 159, `exempt` 4, `no_matter` 4, registre 171 ; `Rejouee` 33), `textes_coherents`
   (G4-bis, G9, G25, G26 : aucun nombre de quatre chiffres hors années dans les libellés prévus), serveur MCP (aucun outil

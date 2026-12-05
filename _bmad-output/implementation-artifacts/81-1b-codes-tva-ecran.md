@@ -3,9 +3,9 @@
 Status: drafted
 
 <!-- Fille de tva1-1 (découpe du 2026-12-03, règle de splitting préventif). Fiche autonome ; la mère
-     `tva1-1-codes-tva.md` reste pour l'historique, statut `split`. -->
+     `81-1-codes-tva.md` reste pour l'historique, statut `split`. -->
 
-**Epic** : TVA-1 (fichier `_bmad-output/planning-artifacts/epic-tva-1-codes.md`). **Branche** :
+**Epic** : TVA-1 (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** :
 `story/tva1-1b-codes-tva-ecran`, partie de `epic/tva-1-codes` **après la fusion de tva1-1a dans la branche de
 l'epic**. **Issue** : refs #394 (le `closes` est porté par la PR de l'epic). **Migration** : non. **Dépend de** :
 tva1-1a (API `/api/v1/vat-codes`, jeu suisse, clés de libellé `vat-code-std-…`). **Bloque** : tva1-3 (écran
@@ -15,7 +15,7 @@ tva1-1a (API `/api/v1/vat-codes`, jeu suisse, clés de libellé `vat-code-std-�
 (`docs/manual/fr/*.tex`, sans PDF) ; plus un test de `kesh-db` (G1, `vat_rates.rs`, lecture seule du manuel, aucun
 code de production). **Aucune migration, aucune route.**
 
-**Correspondance avec la mère `tva1-1-codes-tva.md`** : AC-16 mère → AC-1 ici ; AC-17 mère (messages de l'écran) →
+**Correspondance avec la mère `81-1-codes-tva.md`** : AC-16 mère → AC-1 ici ; AC-17 mère (messages de l'écran) →
 AC-2 ici (les libellés du jeu sont à tva1-1a AC-18) ; AC-18 mère (manuels, test G1) → AC-3 ici (volet
 `api-external.md` à tva1-1a AC-17) ; AC-20 mère → AC-4 ici.
 
@@ -131,7 +131,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 ### Décisions de conception propres à la story
 
-Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md` : C-1-5 (libellés du jeu en clés i18n,
+Registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` : C-1-5 (libellés du jeu en clés i18n,
 résolues par l'écran, texte libre sinon), C-1-14 (écran réservé à l'Administrateur, patron de *Taux de TVA*),
 C-1-15 (la découpe).
 
@@ -152,8 +152,8 @@ Fichiers neufs : `frontend/src/lib/features/vat-codes/`, `frontend/src/routes/(a
 
 ### References
 
-- Fiche `tva1-1a-codes-tva-serveur.md` (API, jeu suisse, AC-4) ; fiche mère `tva1-1-codes-tva.md`.
-- `_bmad-output/planning-artifacts/epic-tva-1-codes.md` ; `CLAUDE.md` : *Recette visuelle*, *Review Iteration Rule*.
+- Fiche `81-1a-codes-tva-serveur.md` (API, jeu suisse, AC-4) ; fiche mère `81-1-codes-tva.md`.
+- `_bmad-output/planning-artifacts/epic-81-codes-tva.md` ; `CLAUDE.md` : *Recette visuelle*, *Review Iteration Rule*.
 
 ## Notes de version
 
@@ -165,7 +165,7 @@ Fichiers neufs : `frontend/src/lib/features/vat-codes/`, `frontend/src/routes/(a
 
 ## Questions produit
 
-Aucune propre à cette fiche. Voir le registre `epic-tva-1-choix-autonomes.md` (Q-1-1 à Q-1-3 de tva1-1a ; Q-1-4 :
+Aucune propre à cette fiche. Voir le registre `epic-81-choix-autonomes.md` (Q-1-1 à Q-1-3 de tva1-1a ; Q-1-4 :
 dérogation à la borne de six stories, sept).
 
 ## Dev Agent Record
@@ -180,7 +180,7 @@ dérogation à la borne de six stories, sept).
 
 ## Change Log
 
-- 2026-12-03 — Fiche fille issue de la découpe de `tva1-1-codes-tva.md` (règle de splitting préventif, six modules) ;
+- 2026-12-03 — Fiche fille issue de la découpe de `81-1-codes-tva.md` (règle de splitting préventif, six modules) ;
   AC de la mère renumérotés (correspondance en tête) ; statut `drafted`, validation à lancer.
 - 2026-12-03 — Propagation de la **validation P3 de tva1-1a** (passe P3 (modèle A)) : AC-1 (pas de route d'aperçu,
   confirmation en termes généraux, compte rendu détaillé avec `reason` `exists`/`overlap`) ; AC-2 (messages des deux

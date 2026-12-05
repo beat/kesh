@@ -31,8 +31,8 @@ use sqlx::{MySql, Transaction};
 
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{VatCode, VatCodeEquivalence, VatCodeFields};
-use kesh_db::errors::{DbError, map_db_error};
-use kesh_db::repositories::{audit_log, bank_accounts, vat_codes};
+use kesh_db::errors::DbError;
+use kesh_db::repositories::{audit_log, bank_accounts, vat_codes, vat_rates};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -343,15 +343,7 @@ async fn controler_en_base(
     a: &mut Analyse,
 ) -> Result<(), AppError> {
     if let Some(cat) = a.fields.rate_category.clone() {
-        let canonique: Option<String> = sqlx::query_scalar(
-            "SELECT category FROM vat_rates WHERE company_id = ? AND category = ? \
-             ORDER BY id LIMIT 1",
-        )
-        .bind(company_id)
-        .bind(&cat)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+        let canonique = vat_rates::canonical_category_in_tx(tx, company_id, &cat).await?;
         let Some(canonique) = canonique else {
             return Err(champ(
                 "rateCategory",

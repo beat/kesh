@@ -254,6 +254,36 @@ pub async fn designate_rounding_account(
     Ok(id)
 }
 
+/// Crée un compte de produit « Frais de rappel » (3490, `Revenue`, imputable) et le
+/// désigne comme compte de produit des frais de rappel de `company_id`
+/// (`company_dunning_settings.fee_income_account_id`, Story 67-1a, D2). Pose la ligne
+/// de réglages de rappel si elle manque. Rend l'identifiant du compte.
+pub async fn designate_dunning_fee_account(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Result<i64, FixtureError> {
+    let id = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3490', 'Frais de rappel', 'Revenue')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(company_id)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(id)
+    .bind(company_id)
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
 /// Désactive l'arrondi à 5 centimes pour `company_id` — pour les tests qui
 /// portent sur une facture émise SANS arrondi (Story 25-4-c4-a).
 pub async fn disable_rounding_to_5_centimes(
@@ -264,6 +294,28 @@ pub async fn disable_rounding_to_5_centimes(
         "UPDATE company_invoice_settings SET round_to_5_centimes = FALSE WHERE company_id = ?",
     )
     .bind(company_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Story tva1-2a (#395) — déclare pour `company_id` un taux de TVA de test,
+/// catégorie `custom`, valide du 2018-01-01 **sans fin**, pour les tests dont le
+/// taux n'est pas l'objet (calculs d'arrondi à un taux choisi, rendu figé d'une
+/// version antérieure) : depuis la tva1-2a, une facture ne se crée, ne se valide
+/// et ne se crédite qu'à un taux en vigueur à sa date. Jamais un affaiblissement
+/// du contrôle : le taux est déclaré, comme le ferait l'administrateur.
+pub async fn declare_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'test-custom', ?, '2018-01-01', NULL)",
+    )
+    .bind(company_id)
+    .bind(rate)
     .execute(pool)
     .await?;
     Ok(())

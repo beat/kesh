@@ -1377,11 +1377,85 @@ const ATTENDU = {
 	// la base de la branche (4074) à sa tête.
 	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
 	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
+	// Story 73-1a (#984) : **4071 → 4078** (+7, « expected 4078 to be 4071 ») — les cinq avis du conflit de version
+	// d'un compte bancaire (`bank-accounts-conflict-will-replace`, `-merged`, `-already-saved`, `-reload-failed`,
+	// `-reloaded`) et « oui »/« non » (`-yes`, `-no`) de la page `bank-accounts/+page.svelte`, chacun lu une fois.
+	// Revue P1 de la 73-1a (lot des LOW) : **4078 → 4079** (+1, « expected 4079 to be 4078 ») — `bank-accounts-labels-account-missing`
+	// (« (compte introuvable) », `missingAccountLabel`), qui remplace l'identifiant brut `#<id>`.
+	// Story 73-1c (#986) : +16 sur sa base (4080 → 4096, « expected 4096 to be 4080 »), les douze clés
+	// `supplier-invoices-edit-…` de l'édition d'un brouillon relu après un refus de version. Fusion dans
+	// epic/73 (2026-12-02) : 4079 (73-1a) + 25 = **4104**, relevé par la garde (« expected 4104 to be 4095 »).
+	// Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
+	// l'avis figé de la page des lots) ; fusion dans epic/73 (2026-12-02) : 4104 + 2 = **4106**,
+	// à confirmer par la garde.
+	// Fusion de l'Epic 73 dans release/2026-12-04 (2026-12-03) : les deux côtés gardés ; 4114 (main, v0.23.0) + 26 (Epic 73, ses seules stories : 73-1a +8, 73-1c +16, 73-1b +2) = **4140**, relevé par la garde (« expected 4140 to be 4149 » : l'estimation 4149 partait de la base 4071 de la branche d'epic, qui ne portait pas l'Epic 71).
+	// Correctif M1 de la revue d'intégration de release/2026-12-04 : **4140 → 4141** (+1, « expected 4141 to be 4140 ») —
+	// `bank-accounts-labels-account-archived` (« numéro — nom (archivé) »), lue une fois par `accountLabel`.
+	// Story 75-4 (2026-12-02, #1366 ; relevé par la garde, « expected 4099 to be 4090 ») : **4090 → 4099** (+9 :
+	// `ManualStatementForm.svelte`, sept clés de l'avis d'issue inconnue — avis, lien, relevé trouvé, lien du
+	// relevé, aucun relevé, relecture en échec, reprise — et deux de la ligne D7, texte et lien).
+	// Reprise de main (v0.23.0) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ; 4114 (main)
+	// + 9 (story 75-4) = **4123**, à confirmer par la garde.
+	// Fusion de la story 75-2 (#1354) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ;
+	// 4123 (epic, v0.23.0 et story 75-4) + 3 (story 75-2, 4090 → 4093) = **4126**, à confirmer par la garde.
+	// Story 75-2 (#1354, 2026-12-02 ; relevé par la garde, « expected 4093 to be 4090 ») — l'avis d'issue inconnue
+	// de la création d'une facture client, trois sites `i18nMsg` de `InvoiceForm.svelte` (`invoice-form-unknown-outcome`,
+	// `-link`, `invoice-form-resume-entry`) : +3 = **4093**.
+	// Fusion de la story 75-3 (#1357) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ;
+	// 4126 (epic, 75-4 et 75-2) + 6 (story 75-3, 4090 → 4096) = **4132**, à confirmer par la garde.
+	// Story 75-3 (#1357, 2026-12-02) : la fiche d'une facture dit l'issue inconnue d'un avoir : 4 avis + « Relire »
+	// (clé existante, nouveau site) = +5 ; 4090 → **4095**, relevé par la garde.
+	// Remédiation de la revue (M-1) : « Relecture en cours… » = +1 ; 4095 → **4096**.
+	// Fusion de l'Epic 75 dans release/2026-12-04 (2026-12-04) : les deux côtés gardés ; 4141 (release : main v0.23.0 + Epic 73 + correctif M1)
+	// + 18 (Epic 75 : 75-4 +9, 75-2 +3, 75-3 +6 ; 4132 − 4114) = **4159**, à confirmer par la garde.
+	// Story 67-1b (#401) : **4071 → 4116** (+45, « expected 4116 to be 4071 »,
+	// `kesh-gate-logs/e67/67-1b/vitest-1.log`) — quarante-cinq appels `i18nMsg` à clé littérale
+	// ajoutés par la story (frais de rappel : dialogue de règlement, fiche de la facture,
+	// annulation d'un rappel, champ « frais » des deux dialogues de rappel, réglages des rappels,
+	// règlement groupé et son annulation, libellés des refus) ; compté aussi sur le diff
+	// (`grep -o "i18nMsg("` des lignes ajoutées hors tests : 45, aucune retirée).
+	// D36 (2026-12-02) : **4116 → 4119** (+3 : avertissement du texte retouché et ses deux boutons,
+	// `ReminderSendDialog.svelte`), relevé par la garde (« expected 4119 to be 4116 »).
+	// Fusion de la 67-1b dans epic/67-ecritures-justes-suite (2026-12-04) : les deux côtés gardés ; 4114 (main 0.23.0,
+	// Epics 47, 56 et 71) + 48 (Story 67-1b et D36 : 4071 → 4119) = **4162**.
+	// Fusion de l'Epic 67 dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4159 (main, v0.23.1)
+	// + 48 (Epic 67 : 4114 → 4162, la 67-1b et sa D36 ; la 76-5 n'en ajoute pas) = **4207**, à confirmer par la garde.
+	// Story 74-3 (#1827) : **4114 → 4116** (+2 : les libellés « (comptes seuls) » du pied et du titre d'un groupe
+	// des capitaux propres, `GroupedReportRows`), relevé par la garde (« expected 4116 to be 4114 ») ;
+	// `sitesNonResolus` inchangé.
+	// Story 74-5 (#1718, #1724, #1725) : **4114 → 4118** sur sa branche (+4, un site chacun :
+	// `reports-nav-heading-part-named` de `ReportPeriodHeading`, `reports-nav-documents-item` et `-item-file`
+	// d'`entryDocumentItemLabel`, `reports-nav-documents-error-generic` d'`entryDocumentErrorMessage`), relevé par la
+	// garde (« expected 4118 to be 4114 ») ; `sitesNonResolus` inchangé. Reprise de l'epic (74-3 fusionnée) dans la
+	// branche de la 74-5 : les deux côtés gardés, 4114 + 2 + 4 = **4120**, relevé par la garde.
+	// Story 74-2 (#1596) : **4116 → 4120** (+4, un site chacun : les deux formes « versement » de
+	// l'avertissement, `reconciliation-labels-already-booked-provider` et `-provider-other`
+	// (`already-booked.ts`), et les libellés de `failed[]` `reconciliation-failed-already-posted-by-provider`
+	// et `reconciliation-failed-bank-account-is-provider` (`failed-proposal-label.ts`)), relevé par la garde
+	// (« expected 4120 to be 4116 ») ; `sitesNonResolus` inchangé. Périmètre : de la base de la branche
+	// (4116) à sa tête.
+	// Reprise de l'epic (74-5 fusionnée) dans la branche de la 74-2 : les deux côtés gardés, 4120 + 4 =
+	// **4124**, relevé par la garde.
+	// Story 74-4a : **4120 → 4135** (+15 : treize sites `reports-account-info-*` d'`AccountInfo` — dont trois de
+	// `-open-generic` : nom accessible, survol, titre de la bulle — et deux `common-link-new-tab`, `AccountLink` et
+	// `EntryLink`), relevé par la garde (« expected 4135 to be 4120 ») ; `sitesNonResolus` inchangé.
+	// Reprise de l'epic (74-2 fusionnée) dans la branche de la 74-4 : les deux côtés gardés, 4124 + 15 = **4139**,
+	// confirmé par la garde (Vitest complet vert après la reprise).
+	// Reprise de l'epic (74-2, 74-4a et 74-4b fusionnées) dans la branche de la 74-5, après sa revue de code (qui
+	// n'ajoute aucun site : fichiers de test seulement) : le côté de l'epic gardé, **4139**, relevé par la garde.
+	// Reprise de l'epic (74-1, 74-2, 74-5 après leur revue) dans la branche de la 74-4, après sa revue : les deux côtés
+	// gardés, **4139**, relevé par la garde.
+	// Story 74-6 (D2) : le libellé du solde d'ouverture de la bulle passe de deux branches à trois (années, nom saisi,
+	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
+	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
+	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
 	// Story tva1-3 (Epic TVA-1, 2026-12-04) : **4114 → 4198** (+ 84 : l'écran *Paramètres → TVA*,
 	// ses libellés et la carte de *Paramètres*), relevé par la garde (« expected 4198 to be
 	// 4114 ») ; `sitesNonResolus` et `relais` inchangés. À recompter à la fusion des stories de
 	// l'epic. Périmètre : de la base de la branche (4114) à sa tête.
-	sitesTotal: 4198,
+	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a) dans la branche de la 81-3 (2026-12-05) : les deux côtés
+	// gardés, 4233 + 84 = **4317**, relevé par la garde.
+	sitesTotal: 4317,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

@@ -341,6 +341,11 @@ async fn vat_report_rounds_per_line_not_global(pool: MySqlPool) {
     kesh_db::test_fixtures::disable_rounding_to_5_centimes(&pool, company_id)
         .await
         .unwrap();
+    // Story tva1-2a (#395) : le 8 % de l'arrondi par ligne n'est pas un taux
+    // suisse ; le test le déclare (la validation contrôle les taux à la date).
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, company_id, dec!(8.00))
+        .await
+        .unwrap();
     let contact_id = seed_contact(&pool, company_id, admin_id, "Client A").await;
     create_validated_invoice(
         &pool,

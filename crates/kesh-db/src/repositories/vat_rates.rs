@@ -11,14 +11,75 @@
 //! appelées par un handler qui a acquis le sentinel lock company
 //! (`bank_accounts::acquire_company_sentinel_lock`) en début de transaction —
 //! l'invariant de non-chevauchement par catégorie est une contrainte cross-row.
+//!
+//! **Le prédicat daté** (Story tva1-2a, #395, choix C-2-1) : la validité d'un
+//! taux à une date — `active AND valid_from <= date AND (valid_to IS NULL OR
+//! date < valid_to)`, borne de fin exclusive — et sa seconde forme, « non échu
+//! au jour » (`active AND (valid_to IS NULL OR jour < valid_to)`, un taux futur
+//! compris), sont écrits **une seule fois**, ici ([`PorteeTaux`]), et employés
+//! par [`find_for_category_at_date`], par la liste datée
+//! [`list_valid_for_company`] (`GET /vat-rates`) et par le contrôle
+//! [`rates_not_valid`] (factures, validation, avoirs, articles). Aucune autre
+//! lecture SQL de `vat_rates` n'existe hors de ce fichier (garde
+//! `crates/kesh-api/tests/vat_rates_acces_garde.rs`).
+//!
+//! **Lectures non datées restantes**, chacune avec son motif — aucune ne choisit
+//! ni ne contrôle le taux d'un document :
+//! - [`list_all_by_company`] : vue historique `?history=true` et export global ;
+//! - [`find_by_id_for_company`], [`has_overlap_in_category`] : CRUD admin ;
+//! - [`key_exists_in_tx`] : existence d'une clé `(company_id, rate, valid_from)`
+//!   avant l'installation du jeu suisse (tva1-1a) ;
+//! - [`canonical_category_in_tx`] : graphie canonique d'une catégorie parmi les
+//!   taux de la société, actifs ou non, à l'enregistrement d'un code TVA
+//!   (tva1-1a) ;
+//! - le décompte de contrôle de [`seed_default_swiss_rates_in_tx`].
+
+use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
-use crate::entities::{NewVatRate, UpdateVatRate, VatRate};
-use crate::errors::{DbError, map_db_error};
+use crate::entities::{InvoiceLine, NewVatRate, UpdateVatRate, VatRate};
+use crate::errors::{DbError, VatRateBasis, map_db_error};
+
+/// La portée d'un jugement de taux (Story tva1-2a, #395).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PorteeTaux {
+    /// Valide **à cette date** : actif, `valid_from <= date < valid_to`. Un
+    /// document (facture, avoir).
+    ALaDate(NaiveDate),
+    /// **Non échu à ce jour** : actif, `valid_to` absente ou postérieure au jour ;
+    /// un taux futur est admis. Un article (choix C-2-3) et la liste par défaut
+    /// de `GET /vat-rates` (tva1-1a).
+    NonEchuAu(NaiveDate),
+}
+
+/// Le prédicat daté, première forme (une date, liée deux fois).
+const PREDICAT_A_LA_DATE: &str =
+    "active = TRUE AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)";
+
+/// Le prédicat daté, seconde forme (un jour, lié une fois).
+const PREDICAT_NON_ECHU_AU: &str = "active = TRUE AND (valid_to IS NULL OR ? < valid_to)";
+
+impl PorteeTaux {
+    /// Le jour qui juge (nommé `jour` : la garde `date_du_jour_garde.rs` relève
+    /// toute méthode `date` sans argument, la forme du jour tiré d'un instant).
+    pub fn jour(self) -> NaiveDate {
+        match self {
+            Self::ALaDate(d) | Self::NonEchuAu(d) => d,
+        }
+    }
+
+    /// Le fragment SQL du prédicat, et les dates à lier dans l'ordre de ses `?`.
+    fn predicat(self) -> (&'static str, Vec<NaiveDate>) {
+        match self {
+            Self::ALaDate(d) => (PREDICAT_A_LA_DATE, vec![d, d]),
+            Self::NonEchuAu(d) => (PREDICAT_NON_ECHU_AU, vec![d]),
+        }
+    }
+}
 
 /// Liste de colonnes des `SELECT … FROM vat_rates` mappés sur [`VatRate`]
 /// (`FromRow` par nom → toutes les colonnes du struct doivent être présentes,
@@ -42,67 +103,184 @@ pub async fn list_all_by_company(
     .map_err(map_db_error)
 }
 
-/// Liste les taux TVA **actifs** d'une company, triés par taux décroissant.
-///
-/// Utilisé par `GET /api/v1/vat-rates` (sans param) — comportement v0.1
-/// **préservé** (non-régression facturation/produits).
-pub async fn list_active_for_company(
-    pool: &MySqlPool,
+/// Story tva1-2a (#395, AC-1) — les taux d'une société **valides selon la
+/// portée**, triés par taux décroissant : `ALaDate(d)` pour `GET
+/// /vat-rates?date=d`, `NonEchuAu(aujourd'hui)` pour la liste par défaut
+/// (tva1-1a, AC-12 : sans les taux échus, les taux futurs compris). Générique sur
+/// l'exécuteur (pool ou transaction).
+pub async fn list_valid_for_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<VatRate>, DbError> {
-    sqlx::query_as::<_, VatRate>(&format!(
+    portee: PorteeTaux,
+) -> Result<Vec<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let (predicat, dates) = portee.predicat();
+    let sql = format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
-         WHERE company_id = ? AND active = TRUE ORDER BY rate DESC"
-    ))
-    .bind(company_id)
-    .fetch_all(pool)
-    .await
-    .map_err(map_db_error)
+         WHERE company_id = ? AND {predicat} ORDER BY rate DESC"
+    );
+    let mut query = sqlx::query_as::<_, VatRate>(&sql).bind(company_id);
+    for d in dates {
+        query = query.bind(d);
+    }
+    query.fetch_all(executor).await.map_err(map_db_error)
 }
 
-/// Cherche un taux TVA actif pour `(company_id, rate)`. Utilisé par la
-/// validation backend (`verify_vat_rates_against_db`). Scale-invariant.
-pub async fn find_active_by_rate(
-    pool: &MySqlPool,
+/// Story tva1-2a (#395, AC-1) — **le** contrôle des taux d'un document ou d'un
+/// article : rend les taux de `rates` qui **ne sont pas** valides pour la
+/// société selon la portée (vide = tout est accepté), dédupliqués et en ordre
+/// croissant.
+///
+/// Déduplique par `BTreeSet<Decimal>` (scale-invariant : `8.1`, `8.10`, `8.100`
+/// sont un seul taux, comme `DECIMAL(5,2)`), puis émet **une** requête
+/// `SELECT DISTINCT rate … WHERE company_id = ? AND <prédicat> AND rate IN (…)`.
+/// Une liste vide est acceptée sans requête. Un taux échu, désactivé, futur
+/// (`ALaDate`) ou inconnu de la société est refusé. Générique sur l'exécuteur :
+/// dans une transaction, passer `&mut *tx` (sous REPEATABLE READ, une lecture
+/// hors transaction ne voit pas le même état). Lecture **sans verrou**.
+pub async fn rates_not_valid<'e, E>(
+    executor: E,
     company_id: i64,
-    rate: &Decimal,
-) -> Result<Option<VatRate>, DbError> {
-    sqlx::query_as::<_, VatRate>(&format!(
-        "SELECT {VAT_RATE_COLS} FROM vat_rates \
-         WHERE company_id = ? AND rate = ? AND active = TRUE LIMIT 1"
-    ))
-    .bind(company_id)
-    .bind(rate)
-    .fetch_optional(pool)
-    .await
-    .map_err(map_db_error)
+    portee: PorteeTaux,
+    rates: &[Decimal],
+) -> Result<Vec<Decimal>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let uniques: BTreeSet<Decimal> = rates.iter().copied().collect();
+    if uniques.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (predicat, dates) = portee.predicat();
+    let marques = std::iter::repeat_n("?", uniques.len())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "SELECT DISTINCT rate FROM vat_rates \
+         WHERE company_id = ? AND {predicat} AND rate IN ({marques})"
+    );
+    let mut query = sqlx::query_scalar::<_, Decimal>(&sql).bind(company_id);
+    for d in dates {
+        query = query.bind(d);
+    }
+    for r in &uniques {
+        query = query.bind(*r);
+    }
+    let valides: BTreeSet<Decimal> = query
+        .fetch_all(executor)
+        .await
+        .map_err(map_db_error)?
+        .into_iter()
+        .collect();
+    Ok(uniques
+        .into_iter()
+        .filter(|r| !valides.contains(r))
+        .collect())
+}
+
+/// [`rates_not_valid`], ou le refus [`DbError::VatRatesNotValidAtDate`] qui
+/// nomme la date de la portée, les taux refusés et la base du jugement.
+pub async fn ensure_rates_valid<'e, E>(
+    executor: E,
+    company_id: i64,
+    portee: PorteeTaux,
+    basis: VatRateBasis,
+    rates: &[Decimal],
+) -> Result<(), DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let refuses = rates_not_valid(executor, company_id, portee, rates).await?;
+    if refuses.is_empty() {
+        Ok(())
+    } else {
+        Err(DbError::VatRatesNotValidAtDate {
+            date: portee.jour(),
+            rates: refuses,
+            basis,
+        })
+    }
+}
+
+/// Story tva1-2a (#395, AC-5, AC-7) — les taux des **seules lignes chiffrées**
+/// d'une facture lue en base : un commentaire ou un titre porte un taux neutre,
+/// qui n'est pas un taux appliqué. Seul point de collecte côté dépôt (validation
+/// et avoir) ; la route a le sien, sur `NewInvoiceLine`.
+pub fn rates_of_priced_lines(lines: &[InvoiceLine]) -> Vec<Decimal> {
+    lines
+        .iter()
+        .filter(|l| l.line_type.is_priced())
+        .map(|l| l.vat_rate)
+        .collect()
 }
 
 /// Story 11-1 — **le** taux d'une catégorie en vigueur à une date donnée.
 ///
-/// Prédicat : `valid_from <= date AND (valid_to IS NULL OR date < valid_to)
-/// AND active`. **Déterministe** (au plus une ligne) grâce à l'invariant de
-/// non-chevauchement par catégorie (cf. [`has_overlap_in_category`]). Destinée à
-/// l'assistant de saisie de facture (résolution catégorie→taux à une date). Le
-/// rapport TVA (Story 11-2) groupe par `vat_rate` snapshoté sur la ligne et n'en
-/// a pas besoin.
+/// Prédicat daté de [`PorteeTaux::ALaDate`]. **Déterministe** (au plus une
+/// ligne) grâce à l'invariant de non-chevauchement par catégorie (cf.
+/// [`has_overlap_in_category`]). Destinée à l'assistant de saisie de facture
+/// (résolution catégorie→taux à une date). Le rapport TVA (Story 11-2) groupe par
+/// `vat_rate` snapshoté sur la ligne et n'en a pas besoin.
 pub async fn find_for_category_at_date(
     pool: &MySqlPool,
     company_id: i64,
     category: &str,
     date: NaiveDate,
 ) -> Result<Option<VatRate>, DbError> {
-    sqlx::query_as::<_, VatRate>(&format!(
+    let (predicat, dates) = PorteeTaux::ALaDate(date).predicat();
+    let sql = format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
-         WHERE company_id = ? AND category = ? AND active = TRUE \
-           AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to) \
-         LIMIT 1"
-    ))
+         WHERE company_id = ? AND category = ? AND {predicat} LIMIT 1"
+    );
+    let mut query = sqlx::query_as::<_, VatRate>(&sql)
+        .bind(company_id)
+        .bind(category);
+    for d in dates {
+        query = query.bind(d);
+    }
+    query.fetch_optional(pool).await.map_err(map_db_error)
+}
+
+/// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — une clé `(company_id,
+/// rate, valid_from)` existe-t-elle déjà, active ou non ? Lecture non datée :
+/// l'installation du jeu suisse ne réinstalle pas un taux dont la clé est prise.
+pub async fn key_exists_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    rate: Decimal,
+    valid_from: NaiveDate,
+) -> Result<bool, DbError> {
+    let exists: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM vat_rates WHERE company_id = ? AND rate = ? AND valid_from = ? LIMIT 1",
+    )
+    .bind(company_id)
+    .bind(rate)
+    .bind(valid_from)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(exists.is_some())
+}
+
+/// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — la graphie
+/// **canonique** d'une catégorie parmi les taux de la société, actifs ou non
+/// (`utf8mb4_unicode_ci` : `"EXEMPT"` désigne `exempt`), ou `None` si aucun taux
+/// ne la porte. Lecture non datée : elle contrôle la catégorie d'un code TVA,
+/// non le taux d'un document.
+pub async fn canonical_category_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    category: &str,
+) -> Result<Option<String>, DbError> {
+    sqlx::query_scalar(
+        "SELECT category FROM vat_rates WHERE company_id = ? AND category = ? \
+         ORDER BY id LIMIT 1",
+    )
     .bind(company_id)
     .bind(category)
-    .bind(date)
-    .bind(date)
-    .fetch_optional(pool)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)
 }
@@ -383,14 +561,58 @@ mod tests {
     /// P1, B-5 — la première version ne reconnaissait que `X.Y\%`).
     ///
     /// Test pur (`#[test]`, sans base) : il lit les `.tex` depuis le dépôt.
+    ///
+    /// Les manuels sont coupés en chapitres (story 77-0, #1507) : le test parcourt
+    /// **récursivement** `docs/manual/fr` (maîtres et `chapitres/**`) et cherche ses repères
+    /// dans n'importe quel chapitre du manuel utilisateur, sans assemblage (ce crate n'a pas
+    /// le helper de `kesh-api`). Positif de lecture dérivé de la liste fermée
+    /// `docs/manual/chapitres.txt` : au moins autant de fichiers lus que de chapitres
+    /// listés, et chaque chapitre listé lu et non vide — jamais un nombre en dur.
     #[test]
     fn le_manuel_cite_les_taux_poses_par_kesh() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/fr");
-        let manuel = std::fs::read_to_string(dir.join("user-manual.tex"))
-            .expect("lecture de docs/manual/fr/user-manual.tex");
+        let racine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = racine.join("docs/manual/fr");
+        let liste: Vec<String> = std::fs::read_to_string(racine.join("docs/manual/chapitres.txt"))
+            .expect("lecture de docs/manual/chapitres.txt")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(str::to_string)
+            .collect();
+        assert!(!liste.is_empty(), "docs/manual/chapitres.txt : liste vide");
+        let mut tex: Vec<std::path::PathBuf> = Vec::new();
+        let mut pile = vec![dir.clone()];
+        while let Some(d) = pile.pop() {
+            for entree in std::fs::read_dir(&d).expect("lecture de docs/manual/fr") {
+                let chemin = entree.unwrap().path();
+                if chemin.is_dir() {
+                    pile.push(chemin);
+                } else if chemin.extension().and_then(|e| e.to_str()) == Some("tex") {
+                    tex.push(chemin);
+                }
+            }
+        }
+        let textes: Vec<(std::path::PathBuf, String)> = tex
+            .into_iter()
+            .map(|c| {
+                let t = std::fs::read_to_string(&c).unwrap();
+                (c, t)
+            })
+            .collect();
+        for l in &liste {
+            let f = dir.join("chapitres").join(format!("{l}.tex"));
+            assert!(
+                textes.iter().any(|(c, t)| *c == f && !t.trim().is_empty()),
+                "chapitre listé non lu ou vide : {}",
+                f.display()
+            );
+        }
+        let utilisateur = dir.join("chapitres/utilisateur");
         for repere in ["\\textbf{Taux TVA}", "\\textbf{TVA due} : la TVA facturée"] {
-            let ligne = manuel
-                .lines()
+            let ligne = textes
+                .iter()
+                .filter(|(c, _)| c.starts_with(&utilisateur))
+                .flat_map(|(_, t)| t.lines())
                 .find(|l| l.contains(repere))
                 .unwrap_or_else(|| panic!("ligne « {repere} » absente du manuel utilisateur"));
             for (categorie, _, taux) in DEFAULT_SWISS_RATES {
@@ -404,18 +626,16 @@ mod tests {
         // 2.5 / 2,5 / 2.50, suivi d'un `%` ou `\%`, espace (insécable `~` comprise)
         // admise ; `\b` de tête : `12.5\%` n'est pas visé.
         let perimes = regex::Regex::new(r"\b(2[.,]50?|3[.,]70?|7[.,]70?)[ ~]?\\?%").unwrap();
-        let mut lus = 0;
-        for entree in std::fs::read_dir(&dir).expect("lecture de docs/manual/fr") {
-            let chemin = entree.unwrap().path();
-            if chemin.extension().and_then(|e| e.to_str()) != Some("tex") {
-                continue;
-            }
-            let texte = std::fs::read_to_string(&chemin).unwrap();
-            if let Some(m) = perimes.find(&texte) {
+        for (chemin, texte) in &textes {
+            if let Some(m) = perimes.find(texte) {
                 panic!("{} cite un taux périmé : {}", chemin.display(), m.as_str());
             }
-            lus += 1;
         }
-        assert!(lus >= 3, "manuels lus : {lus}");
+        assert!(
+            textes.len() >= liste.len(),
+            "fichiers lus : {}, chapitres listés : {}",
+            textes.len(),
+            liste.len()
+        );
     }
 }
