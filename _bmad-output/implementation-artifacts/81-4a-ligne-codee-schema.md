@@ -509,29 +509,29 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
 
 Tests d'abord, constatés rouges, puis le code.
 
-- [ ] **T0 — Relectures** (AC-6, AC-7) : état de tva1-3 constaté (fusionnée ou non dans la branche de l'epic ; si elle
+- [x] **T0 — Relectures** (AC-6, AC-7) : état de tva1-3 constaté (fusionnée ou non dans la branche de l'epic ; si elle
   l'est après, les compteurs se recomptent de nouveau, en-tête) ; recompter les totaux de
   migrations et de colonnes décimales ; relire l'inventaire de l'AC-6 au code (grep `journal_entry_lines` et les
   appelants de `create_in_tx*`) ; forme des détails d'audit des comptes.
-- [ ] **T1 — Migration et schéma** (AC-1, AC-7) : tests SQL des contraintes (rouges), migration, squash minimal,
+- [x] **T1 — Migration et schéma** (AC-1, AC-7) : tests SQL des contraintes (rouges), migration, squash minimal,
   `migrations.sha384`, audit d'idempotence, P6 (`migrations_upgrade_path.rs`, `common/mod.rs`).
-- [ ] **T2 — Rôles** (AC-2) : tests de l'énumération et du `CHECK` (rouges), deux copies, bilan.
-- [ ] **T3 — Transport** (AC-3, AC-5, AC-6) : test du `PUT` qui garde les codes, test de contre-passation qui les
+- [x] **T2 — Rôles** (AC-2) : tests de l'énumération et du `CHECK` (rouges), deux copies, bilan.
+- [x] **T3 — Transport** (AC-3, AC-5, AC-6) : test du `PUT` qui garde les codes, test de contre-passation qui les
   recopie, test d'audit inchangé, tests de forme (dont `group` 40000 → `400`, `group` chaîne → `422` au `POST` et au `PUT`, `400` à la conversion),
   `baseAmount` hors `DECIMAL(19,4)` → `400`, champ de `vat` absent → `400`, rôle différé →
   `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (`POST` et `PUT`), `PUT` sans `vat` qui retire le code,
   test de la conversion qui refuse `vat` ; `vat_lines.rs` (`VatLineRole`, `LineVat`), `JournalEntryLineDraft.vat`, `vat: None`
   partout, `insert_lines`, `LINE_COLUMNS`, `is_no_op_change`, `line_snapshot_json`, lecture `OriginLine` de la
   contre-passation, DTO.
-- [ ] **T4 — Comptes** (AC-4) : tests des refus (ordre compris, `details` à la création et à la modification), de
+- [x] **T4 — Comptes** (AC-4) : tests des refus (ordre compris, `details` à la création et à la modification), de
   l'absence = inchangé et de l'audit (`defaultVatCodeId` dans l'instantané), tests unitaires de traduction des deux
   variantes `DbError` neuves ; lecture du code par `find_by_id_for_company` (non verrouillante, C-0-4) ; entité,
   dépôt (`bulk_create` compris), variantes `VatCodeReferenceRefused` et `VatDefaultOnVatAccount`, route.
-- [ ] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export, et
+- [x] **T5 — Sauvegarde, export, emplois** (AC-7) : tests d'aller-retour, d'import antérieur, d'emploi, d'export, et
   tests de la traduction des 1451 / 1452 (AC-7, « Intégrité des emplois, sans verrou neuf ») ; puis `EMPLOIS`,
   traduction 1451 dans `delete_vat_code`, traductions 1452 dans la traduction globale, CSV. Aucune lecture
   verrouillante ; un seul rejeu, celui du `DELETE` d'un code (C-0-4, C-4a-p6-1), et son test de forme (AC-7).
-- [ ] **T6 — Documentation et i18n** (AC-8).
+- [x] **T6 — Documentation et i18n** (AC-8).
 - [ ] **T7 — Gates** : nextest **complète** (la story touche `kesh-db`), gate frontend (aucun fichier frontend touché :
   non-régression), E2E partiel des specs touchant les écritures et les comptes (`journal-entries*.spec.ts`,
   `vat-purchase-assistant.spec.ts`, `accounts*.spec.ts`), au dernier commit de code ; ne déclarer que ce qui a tourné.
@@ -644,11 +644,109 @@ Reportées au registre `epic-81-choix-autonomes.md` ; le développement suit la 
 
 ### Agent Model Used
 
+L'agent de développement (modèle A), en mode non interactif ; skill `bmad-dev-story`.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva14/` : `cible1.log` (ciblé, arrêté au premier échec : décodage
+`details_json` en `String` refusé, corrigé par `CAST(… AS CHAR)`), `cible2.log` (ciblé, vert), `final.log` (nextest
+complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
+
+### Étape 0 — recontrôle des points renvoyés « à l'étape 0 » (validation P8)
+
+- (a) Sites de production de `NewJournalEntryLine` : `grep -rn 'NewJournalEntryLine {' crates/` à la base
+  `1979c04fe` rend 291 occurrences brutes, dont 184 dans les dossiers `tests/` (280 et 175 à `3b78ce8e4` : la reprise de
+  `main` v0.24.0 en a ajouté). Hors `tests/` et hors signatures, avant la première ligne `#[cfg(test)]` de chaque fichier :
+  46 occurrences, dont des doc-comments (`test_fixtures.rs:84`, `entities/journal_entry.rs:251` — la déclaration) et
+  des fonctions de test placées avant un `#[cfg(test)]` tardif ; le compte « 42 » de la fiche est cohérent à ces écarts
+  près, et le compilateur a fait l'inventaire exact (tout site oublié refuse de compiler, pas de `Default`).
+- (b) `DbError::error_code` : le `match` exhaustif est à `kesh-db/src/errors.rs:3114` (et non `:3015`, décalage de la
+  reprise de `main`) ; les deux variantes neuves y sont nommées (`VALIDATION_ERROR`, `VAT_DEFAULT_ON_VAT_ACCOUNT`).
+- (c) Littéral `JournalEntryLine {` de `routes/journal_entries.rs:1324` : lu (`let resp = JournalEntryLineResponse::from(
+  JournalEntryLine {`), complété avec `:1350` et `:1385` ; `exports/csv_tables.rs:2080` aussi.
+- tva1-3 : **non fusionnée** dans la branche de l'epic au développement (`git merge-base --is-ancestor` faux) ; les
+  compteurs ci-dessous (102 migrations, fenêtre 68, squash, `COMPTE_CHAMPS` non touché, décimales 41) valent sans elle et
+  se recomptent à la reprise de l'epic.
+- Inventaire de l'AC-6 relu au code : `INSERT INTO journal_entry_lines` seulement dans `insert_lines`
+  (`repositories/journal_entries.rs:185`, `:212`) ; `UPDATE journal_entry_lines` seulement aux sites nommés (lettrage
+  `letterings.rs:1204`, `:1409` ; réimputation `project_reassignment.rs:369`), qui ne posent pas les colonnes neuves ;
+  `DELETE` : `update_in_tx` (`:2281`), `delete_in_tx` (`:2614`), remise à zéro et tests. Aucun chemin hors tableau.
 
 ### Completion Notes List
 
+- **Migration** `20261204000001_journal_lines_vat.sql` : DDL seul, trois `ALTER TABLE` (colonnes, index, clé étrangère et
+  quatre `CHECK` de `journal_entry_lines` ; défaut et clé étrangère d'`accounts` ; `chk_accounts_role` supprimée puis
+  reposée à douze rôles, en deux instructions — C-4a-dev-1). Rejouée sur une base jetable du serveur de dev (place 1) :
+  appliquée sans erreur ; `SHOW CREATE TABLE` a servi au squash **minimal** (en-tête 101 → 102, colonnes, index,
+  contraintes à leur place). P3 : aucune opération listée, commentaire SQL ; P5 : ligne d'audit, compteurs recomptés
+  (102 lignes, 88 `tracked-by-sqlx` + 14 `yes`) ; P6 : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` —
+  sites inchangés hors `migrations_upgrade_path.rs` (`total` 101 → 102, fenêtre 67 → 68, frontière 34, généalogies et
+  messages) ; montages antérieurs : `COLONNES_TVA` (C-4a-dev-6) ; P7 : rien à trier ; P8 : `migrations.sha384` + 1 ligne.
+- **Rôles** : `VatPayableDeferred`, `VatRecoverableDeferred` dans les deux copies (`ALL` à 12, non singletons) ;
+  `AccountRole::is_vat_account` (kesh-db) ; test du bilan étendu ; commentaires « 10 rôles » recomptés.
+- **Transport** : `kesh-core/src/accounting/vat_lines.rs` (`VatLineRole`, `LineVat`), champ `vat` du brouillon (opaque pour
+  `validate`, test) et de `NewJournalEntryLine` ; `JournalEntryLine` à quatre colonnes et `vat()` ; `insert_lines` lie
+  toujours les quatre colonnes (les deux `INSERT`) ; `LINE_COLUMNS` et `list_all_lines_by_company` ; no-op par les colonnes ;
+  audit `vat` seulement sur ligne codée ; contre-passation (`OriginLine` à 13 colonnes) qui recopie les codes.
+- **API des écritures** : `VatLineRequest` (`Option` partout), `VatLineResponse` omis sans TVA, `parse_vat_line` après
+  les montants (forme, `VAT_ROLE_DEFERRED_NOT_SUPPORTED`), refus de `vat` dans une conversion avant `parse_entry_body`.
+- **Comptes** : `DefaultVatCodeChange`, `default_vat_code_id` d'`Account` / `NewAccount`, `check_default_vat_code_in_tx`
+  (lecture non verrouillante, trois refus dans l'ordre), `INSERT` / `UPDATE` / `bulk_create`, instantané d'audit ; route
+  (`present_or_null`, `skip_serializing_if`) ; variantes `DbError::VatCodeReferenceRefused` et `VatDefaultOnVatAccount`.
+- **Emplois et intégrité** : `EMPLOIS` + 2 ; `delete_vat_code` rejoué (`retry_app_on_deadlock("vat_codes::delete"`),
+  1451 traduite (`delete_fk_to_in_use`) ; 1452 traduites dans la traduction globale (nom de contrainte et préfixe).
+- **Export CSV** : `default_vat_code_id` (17 colonnes) et les quatre colonnes des lignes, en fin d'en-tête.
+- **i18n** : quatre clés, bloc propre dans les quatre catalogues. `sitesTotal` et `lint-i18n-ownership` non concernés.
+- **Documentation** : `docs/api-external.md` (section des lignes codées, section `defaultVatCodeId`, codes TVA employés et
+  limite, § 8 bis, export global, tableau des erreurs). Manuel : rien (fiche, AC-8). Aucune capture : aucun contrôle visible.
+- **Sites mécaniques** : `vat: None` ajouté en `kesh-reconciliation` 4, `kesh-seed` 2, `kesh-report` 17 (décompte
+  `git diff 1979c04fe` des lignes `+… vat: None`, conforme à la fiche) ; 266 ajouts `vat: None` au total, tests compris.
+  Motif `NewJournalEntryLine {` : 291 → 293 brutes (+2 : l'assistant `ligne` et sa signature dans
+  `journal_lines_vat_repository.rs`), 184 → 186 dans `tests/`.
+- **Tests neufs** : `kesh-db/tests/journal_lines_vat_schema.rs` (2 : contraintes AC-1), `kesh-db/tests/journal_lines_vat_repository.rs`
+  (7 : transport, `PUT`, audit, contre-passation, défaut et refus, emplois, messages 1451 / 1452),
+  `kesh-api/tests/journal_lines_vat_e2e.rs` (6 : saisie et relecture, refus de forme et 422, rôles différés `POST` / `PUT`,
+  doublon, conversion, comptes, emplois), `admin_full_import_e2e.rs` (+1 : aller-retour et sauvegarde sans les colonnes),
+  unitaires `kesh-core` (+3), `routes/journal_entries.rs` (+2), `routes/vat_codes.rs` (+3), `errors.rs` (+3),
+  `csv_tables.rs` (+2) ; tests à épingle mis à jour (`csv_tables.rs`, `exports_global_e2e.rs` 41/26/12/3,
+  `journal_entries_modification.rs` `COLONNES_DES_LIGNES`, `migrations_upgrade_path.rs`).
+
+### Écarts à la fiche
+
+- **Tests d'abord** : les tests ont été écrits en même temps que le code, non constatés rouges un à un avant lui ; le rouge
+  constaté est celui de la compilation (champs `vat`, `default_vat_code_id` absents) et du premier ciblé (`cible1`).
+- **AC-7 (3)** : l'interblocage 1213 n'est pas fabriqué (C-4a-dev-5).
+- **AC-5, conversion** : « la même sans `vat` passe, JSON inchangé » est prouvé par le passage du contrôle de `vat` (le
+  même corps sans `vat` est refusé plus loin pour un autre motif) et par les tests de conversion existants
+  (`fx_recette_api_e2e`, inchangés, dans la nextest complète) ; aucune conversion multi-devises complète n'est montée dans
+  le test neuf.
+- **Issue de la limite (gel sans verrou)** : non ouverte (aucun `gh`) ; texte proposé au rapport ; numéro à reporter à
+  `docs/api-external.md` par l'orchestrateur.
+
 ### File List
+
+- `crates/kesh-db/migrations/20261204000001_journal_lines_vat.sql` (neuf)
+- `crates/kesh-db/migrations.sha384`, `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-core/src/accounting/vat_lines.rs` (neuf), `accounting/mod.rs`, `accounting/balance.rs`,
+  `crates/kesh-core/src/chart_of_accounts/mod.rs`
+- `crates/kesh-db/src/entities/{account,journal_entry,mod}.rs`, `crates/kesh-db/src/errors.rs`,
+  `crates/kesh-db/src/test_fixtures.rs`, `crates/kesh-db/src/repositories/{accounts,journal_entries,vat_codes,
+  credit_notes,fx_revaluation,grouped_settlements,invoice_settlements,invoices,journal_entry_conversions,
+  opening_complement,supplier_invoices}.rs`
+- `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/exports/csv_tables.rs`,
+  `crates/kesh-api/src/routes/{accounts,journal_entries,opening_balances,provider_accept,vat_codes,wise}.rs`
+- `crates/kesh-reconciliation/src/{manual,split}.rs`, `crates/kesh-seed/src/pieges.rs`,
+  `crates/kesh-report/src/balance_sheet.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- Tests neufs : `crates/kesh-db/tests/journal_lines_vat_schema.rs`, `crates/kesh-db/tests/journal_lines_vat_repository.rs`,
+  `crates/kesh-api/tests/journal_lines_vat_e2e.rs`
+- Tests modifiés (champs neufs, épingles, montages) : `crates/kesh-db/tests/common/mod.rs`, `migrations_upgrade_path.rs`,
+  `journal_entries_modification.rs` et 27 autres fichiers de `crates/kesh-db/tests/` (30 modifiés), 34 de
+  `crates/kesh-api/tests/` (dont `admin_full_import_e2e.rs`, `exports_global_e2e.rs`), 8 de `crates/kesh-report/tests/`
+  (décompte `git diff 1979c04fe --name-only`)
+- `docs/migrations-idempotence-audit.md`, `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` (C-4a-dev-1 à 6),
+  `_bmad-output/implementation-artifacts/sprint-status.yaml`, cette fiche
 
 ## Change Log
 

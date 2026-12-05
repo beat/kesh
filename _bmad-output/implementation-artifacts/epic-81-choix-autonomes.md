@@ -382,6 +382,31 @@ produit sont écrites à part, et le développement suit la proposition de la co
   présent mais vide, contre la convention « omis quand absent ») ; `details.role` (le rôle refusé) à la place de
   l'identifiant (perd le compte visé à la modification). Réversible avant publication.
 
+### Story tva1-4a — développement (2026-12-05)
+
+- **C-4a-dev-1** — `chk_accounts_role` se reconstruit en **deux** instructions `ALTER TABLE` (suppression, puis repose
+  sans `IF NOT EXISTS`), constaté au rejeu des migrations sur le serveur de dev ; le squash la reçoit en fin de liste des
+  contraintes d'`accounts`, à la place où MariaDB la rend après la repose. Alternative : une seule instruction (forme
+  dont le piège `IF NOT EXISTS` est documenté). Réversible avant fusion (P8).
+- **C-4a-dev-2** — `baseAmount` : « plus de quatre décimales » se juge sur la valeur **normalisée** (`1.50000` passe,
+  `1.23456` est refusé) ; la borne de `DECIMAL(19,4)` est `|v| < 10^15`. Alternative : refuser toute écriture à cinq
+  décimales, zéros terminaux compris (refus d'une valeur représentable). Réversible.
+- **C-4a-dev-3** — Message des refus de forme de `vat` : `ligne {rang} : lines[{index}].vat.{champ} …`, rang 1-based
+  (celui de `details.line`) et index JSON 0-based dans le chemin du champ. Alternative : chemin à index 1-based (contraire
+  à la lecture d'un chemin JSON). Réversible.
+- **C-4a-dev-4** — L'instantané d'audit d'une ligne (`line_snapshot_json`) et la réponse (`JournalEntryLineResponse`)
+  lisent les attributs TVA ainsi : l'audit sur les **colonnes** (un rôle illisible s'écrirait tel quel), la réponse par
+  `JournalEntryLine::vat()` (typée, rôle relu par `FromStr`). Un rôle illisible est exclu par `chk_jel_vat_role` ;
+  `vat()` le rendrait sans TVA. Alternative : les deux par `vat()`. Réversible.
+- **C-4a-dev-5** — Le test de traduction du `DELETE` d'un code (AC-7 (3)) ne fabrique pas d'interblocage 1213 (le type
+  `MySqlDatabaseError` n'a pas de constructeur public) : il exige que toute variante autre que la 1451 traverse la
+  traduction **inchangée** (même `AppError::Database(DbError::Sqlx(_))`), ce que `is_app_deadlock` lit. Alternative :
+  un test à deux connexions provoquant un interblocage réel (non déterministe, exclu par C-0-4). Réversible.
+- **C-4a-dev-6** — Les montages des bases antérieures (`tests/common/mod.rs`) reçoivent une liste `COLONNES_TVA`
+  (quatre colonnes de lignes, une de comptes, sans contrainte), chaînée à `colonnes_multi_devises` et à
+  `colonne_miroir`, et une fonction `colonnes_tva` pour une base d'après le miroir et d'avant la tva1-4a. Alternative :
+  rendre les colonnes de TVA facultatives à l'`INSERT` (contraire à C-4a-p2-6). Réversible.
+
 ### Story tva1-4b — Ligne codée, contrôles et proposition (validation P1, 2026-12-04)
 
 - **C-4b-v1-1** — Les avertissements de TVA remontent du dépôt par un champ `vat_warnings: Vec<AvertissementTva>` de
