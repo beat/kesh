@@ -56,6 +56,8 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   81-5a, absente de la branche : leurs codes sont relevés au Dev Agent Record et **classés par la fusion de 81-5a**
   dans la branche de l'epic, qui doit laisser la garde verte (C-82-0-8 tenu au moment où la garde existe). Écarte
   l'attente prescrite par la fiche 82-3b (« on attend ») : sans garde, aucune fusion ne la fait rougir. Réversible.
+  *(Annoté le 2026-12-05 : la coordination maintient l'attente de la fiche pour 82-3b et ce qui en dépend (82-4a) ;
+  le choix ne vaut donc que pour 82-1a et 82-5a, déjà développées.)*
 - **C-82-0-12** (orchestrateur, fusion de 82-2a, `24b61c6ce`) — `vat_lines::role_et_type` existait deux fois
   (82-1a, revue P1 : `pub` ; 82-2a : `pub(crate)`, identique) : la version publique est gardée, sa doc nomme les
   trois appelants ; `controler_lignes` garde la forme de 82-2a (mince appelant de `controler_tva_in_tx`), avec la
