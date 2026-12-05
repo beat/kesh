@@ -1,6 +1,6 @@
 # Story 82-1b : Assistant de TVA côté serveur — l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-1-assistant-tva-serveur.md` (mère `split`, découpée à sa création le 2026-12-05, choix C-82-1-8).
      Les dépendances, le contexte, les choix C-82-1-1 à C-82-1-7 et les questions Q-82-1-1 à Q-82-1-3 sont dans la
@@ -94,7 +94,8 @@ serait gardée en tête par `optionsDuSelecteur`, qui garde une `value` présent
 `jurisdiction` = `'CH'` (constante nommée de `vat-assistant.ts` : la juridiction du seul compte de TVA désigné que la route
 sait employer ; pour un code étranger, `TaxLineJurisdictionMismatch` rendrait le message de 81-4b **avec son rang**, ce
 que l'écran ne montre pas) ; `kind` = `purchase` à l'achat, `sale` à la vente (genre préféré : ses codes en tête, groupés ;
-hors effective, acquisitions, corrections et hors champ sous « Autres codes… ») ; `method` =
+hors effective, acquisitions, corrections et hors champ sous « Autres codes… » tant que le sélecteur est affiché, ci-dessus
+*(validation PA4, L-1)*) ; `method` =
 `setting.method` du statut **connu et assujetti**, sinon `null` (statut inconnu : toutes méthodes, la route juge) — le
 sélecteur n'offre alors que les codes valables pour la méthode de la date (`optionsDuSelecteur`, `vat-code-select.ts:109`) ;
 le libellé de chaque option est celui du sélecteur, « nom clair, taux à la date (CODE · chiffre) » (`libelleOption`,
@@ -982,3 +983,18 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   réintroduite. Valeurs grepées après patch (`vente en TDFN`, `seulement`, `rapports-comptables.tex:5`) : seules restent les
   entrées historiques. Modules : toujours deux. Statut : `drafted` (un MEDIUM trouvé : une passe
   ciblée de plus sur le commit PA3 ; la remédiation ne touche que du texte de fiche).
+- 2026-12-05 — **Validation PA4** (passe ciblée, lentille unique « chasseur de régressions », contexte frais, sur le seul commit
+  de la PA3 `eeb4bc518` ; rapport `82-1b-validate-pA4.md`, hors dépôt). **Avant remédiation : 0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  1 LOW.** **L-1** (copie restante du symptôme de la PA3, L-1, dans l'AC-1) : la parenthèse de `kind` disait « hors effective,
+  acquisitions, corrections et hors champ sous « Autres codes… » » sans la réserve du masquage (achat en TDFN ou au forfait :
+  sélecteur masqué) → « tant que le sélecteur est affiché, ci-dessus ». Relu sans écart au code : règle 0
+  (`vat_assistant.rs:256-264`) et règle 3 (`:303`) ; `optionsDuSelecteur` (`vat-code-select.ts:109-142` : offerts filtrés
+  par méthode, `null` = toutes ; principales du genre, autres genres sous « Autres codes… ») ; jeu suisse (`vat_codes.rs` :
+  codes de vente `TOUTES` existants, dont `DIVERS`, si bien qu'une vente en TDFN garde des principales ; `APSETR*`, `COR*`,
+  `SUBV`, `DONS` en `TOUTES`, `IPM*`, `IPI*`, `DEGR`, `REDDED` en `EFF` : achat à statut inconnu affiché, acquisitions,
+  corrections et hors champ offerts) ; puce « TVA due » à `rapports-comptables.tex:526`
+  (`grep -nF "validation de chaque facture de vente"`). Les tests prescrits de l'AC-9 (vente en TDFN, achat à statut inconnu)
+  ne se contredisent plus et peuvent rougir (un masquage ou une offre de `purchase`/`sale` les ferait échouer). Aucun ancien
+  nom de code hors de l'interdit, aucune « limite provisoire ». Valeurs grepées après patch (`qu'à la vente`, `statut
+  inconnu`, `vente en TDFN`, `hors effective`) : aucun autre résidu. Modules : toujours deux. Statut : `ready-for-dev`
+  (aucun finding au-dessus de LOW).
