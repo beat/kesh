@@ -88,8 +88,8 @@ l'écriture ne porte d'attribut de TVA.
   est actif et valide pour la méthode** ; sinon son équivalent actif et valide pour la méthode ; sinon rien. Société
   **non assujettie** à la date : le défaut est proposé **seulement s'il est actif et admis par le rang 3 de l'AC-4**
   (genre `outside`, ou `sale` sans catégorie de taux), jamais son équivalent (aucune méthode) ; un défaut imposable
-  n'est pas proposé (il y serait refusé). La proposition ne propose donc jamais un code que les rangs 1 à 5 des
-  contrôles (code, assujettissement, méthode) refuseraient (C-4b-v1-3) ; les rangs 6 à 10 dépendent de la ligne et
+  n'est pas proposé (il y serait refusé). La proposition ne propose donc jamais un code que les rangs 1 à 4 des
+  contrôles (code, assujettissement, méthode) refuseraient (C-4b-v1-3) ; les rangs 5 à 10 dépendent de la ligne et
   restent jugés à l'enregistrement *(revue de code P1, L-2)*. Tests : chaque branche, défaut inactif, équivalent inactif, équivalent non valide, aucune équivalence
   pour la méthode, non assujettie avec un défaut imposable (rien) et avec un défaut hors champ (proposé).
 - `controler_lignes(lignes: &[LigneACoder], statut: &StatutTva, codes: &HashMap<i64, CodeLu>, codes_avant:

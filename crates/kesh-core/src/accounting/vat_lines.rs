@@ -205,9 +205,9 @@ pub struct EntreeProposition<'a> {
 /// cette méthode ; sinon rien. Société **non assujettie** à la date : le défaut
 /// n'est proposé que s'il est actif et admis hors assujettissement
 /// ([`CodeLu::exige_l_assujettissement`] faux), jamais son équivalent. La
-/// proposition ne propose donc jamais un code que les rangs 1 à 5 de
+/// proposition ne propose donc jamais un code que les rangs 1 à 4 de
 /// [`controler_lignes`] refuseraient (C-4b-v1-3) — hors code saisi ou
-/// d'article, rendus tels quels ; les rangs 6 à 10 tiennent à la ligne et à
+/// d'article, rendus tels quels ; les rangs 5 à 10 tiennent à la ligne et à
 /// l'écriture, non au code, et ne se prévoient pas ici.
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {

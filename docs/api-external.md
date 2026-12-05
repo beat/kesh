@@ -1795,8 +1795,8 @@ de la date, sinon son équivalent pour cette méthode, actif et valide
 `method` est la méthode de l'année (`effective`, `net_tax_rate`, `flat_rate`),
 `null` à une date non assujettie — où le défaut n'est proposé que s'il est actif et
 admis hors assujettissement (hors champ, ou vente sans catégorie de taux), jamais
-son équivalent. La proposition ne propose donc pas un code que les rangs 1 à 5 de
-l'enregistrement (code, assujettissement, méthode) refuseraient ; les rangs 6 à 10
+son équivalent. La proposition ne propose donc pas un code que les rangs 1 à 4 de
+l'enregistrement (code, assujettissement, méthode) refuseraient ; les rangs 5 à 10
 dépendent de la ligne où le code se pose (compte, sens, groupe) et restent jugés à
 l'enregistrement. Un compte archivé ou non imputable reçoit la proposition comme un
 autre (c'est l'écriture qui le refusera). `accountId` d'une autre société ou
