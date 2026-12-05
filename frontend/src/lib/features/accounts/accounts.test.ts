@@ -58,14 +58,17 @@ describe('accountRoleKey', () => {
 		// Un rôle ajouté à l'enum sans clé i18n correspondante produirait un
 		// libellé manquant en silence ; ce test force la cohérence de la dérivation.
 		const keys = ACCOUNT_ROLES.map(accountRoleKey);
-		expect(keys).toHaveLength(12);
-		expect(new Set(keys).size).toBe(12);
+		expect(keys).toHaveLength(14);
+		expect(new Set(keys).size).toBe(14);
 		for (const k of keys) {
 			expect(k).toMatch(/^account-role-[a-z]+(-[a-z]+)*$/);
 		}
+		// Story 81-1c (AC-6) : les clés des deux rôles de TVA étrangère.
+		expect(accountRoleKey('ForeignVatPayable')).toBe('account-role-foreign-vat-payable');
+		expect(accountRoleKey('ForeignVatRecoverable')).toBe('account-role-foreign-vat-recoverable');
 	});
 
-	it("n'accepte que les 12 rôles du contrat backend", () => {
+	it("n'accepte que les 14 rôles du contrat backend", () => {
 		// Miroir de kesh_db::entities::account::AccountRole::ALL.
 		expect([...ACCOUNT_ROLES]).toEqual([
 			'Receivable',
@@ -80,6 +83,8 @@ describe('accountRoleKey', () => {
 			'CurrentYearResult',
 			'VatPayableDeferred',
 			'VatRecoverableDeferred',
+			'ForeignVatPayable',
+			'ForeignVatRecoverable',
 		] satisfies AccountRole[]);
 	});
 });

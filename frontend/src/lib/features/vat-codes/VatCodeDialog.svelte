@@ -359,7 +359,7 @@
 						{#each formBoxes as b (b ?? 'aucun')}
 							<option value={b === null ? '' : String(b)}>
 								{b === null
-									? i18nMsg('vat-codes-form-box-by-rate', 'selon le taux')
+									? i18nMsg('vat-codes-form-box-by-rate', 'chiffre déduit du taux à la date')
 									: `${b} — ${formBoxLabel(b)}`}
 							</option>
 						{/each}

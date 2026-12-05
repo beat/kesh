@@ -31,6 +31,7 @@ use std::str::FromStr;
 use chrono::{Datelike, Days, NaiveDate};
 use rust_decimal::Decimal;
 
+use super::juridiction::Juridiction;
 use super::vat_codes::VatMethod;
 use crate::types::CheNumber;
 
@@ -87,6 +88,75 @@ impl FromStr for VatPeriodicity {
             .into_iter()
             .find(|p| p.as_str() == s)
             .ok_or_else(|| format!("périodicité inconnue : {s}"))
+    }
+}
+
+/// Régime d'une inscription (Story 81-1c, AC-2 ; note sur la TVA étrangère,
+/// TVA-1.2). Les cinq valeurs sont déclarées dès TVA-1 ; la base ne contrôle que
+/// leur **forme** (`chk_vat_registrations_scheme`, aucune liste fermée) : un régime
+/// neuf n'élargira aucune contrainte. [`regime_admis`] dit lesquelles valent pour
+/// une juridiction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum VatScheme {
+    /// Assujettissement ordinaire dans la juridiction (registre suisse pour `CH`).
+    Domestic,
+    /// Guichet unique de l'Union (OSS « Union »).
+    OssUnion,
+    /// Guichet unique hors Union (OSS « non-Union »).
+    OssNonUnion,
+    /// Guichet unique à l'importation (IOSS).
+    Ioss,
+    /// Immatriculation ordinaire dans un État étranger.
+    ForeignDomestic,
+}
+
+impl VatScheme {
+    /// Les cinq régimes, dans l'ordre de déclaration.
+    pub const ALL: [VatScheme; 5] = [
+        Self::Domestic,
+        Self::OssUnion,
+        Self::OssNonUnion,
+        Self::Ioss,
+        Self::ForeignDomestic,
+    ];
+
+    /// Représentation persistée et JSON.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Domestic => "domestic",
+            Self::OssUnion => "oss_union",
+            Self::OssNonUnion => "oss_non_union",
+            Self::Ioss => "ioss",
+            Self::ForeignDomestic => "foreign_domestic",
+        }
+    }
+}
+
+impl fmt::Display for VatScheme {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for VatScheme {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|r| r.as_str() == s)
+            .ok_or_else(|| format!("régime inconnu : {s}"))
+    }
+}
+
+/// Le régime `scheme` vaut-il pour la juridiction `juridiction` ? `CH` n'admet que
+/// [`VatScheme::Domestic`] (le registre suisse des assujettis) ; une autre
+/// juridiction admet les quatre autres.
+pub fn regime_admis(juridiction: Juridiction, scheme: VatScheme) -> bool {
+    if juridiction.est_suisse() {
+        scheme == VatScheme::Domestic
+    } else {
+        scheme != VatScheme::Domestic
     }
 }
 
@@ -249,7 +319,9 @@ pub struct Inscription {
     pub au: Option<NaiveDate>,
 }
 
-/// Le réglage d'une année civile.
+/// Le réglage d'une année civile **du décompte suisse** (Story 81-1c, AC-2) :
+/// `vat_years` règle le décompte de l'AFC ; la périodicité du guichet unique et
+/// de l'IOSS, fixée par la loi, n'y vit pas.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReglageAnnee {
     pub year: i32,
@@ -788,21 +860,48 @@ pub fn valider_champs_annee(
     Ok(afc_reference.map(str::to_string))
 }
 
+/// Longueur maximale d'un numéro TVA étranger normalisé (`vat_number VARCHAR(20)`).
+pub const NUMERO_ETRANGER_MAX_LEN: usize = 20;
+
 /// Validation des champs d'une inscription, avant toute lecture en base : fin
-/// pas avant le début, numéro TVA valide (`CheNumber`, modulo 11). Rend le
-/// numéro normalisé.
+/// pas avant le début, numéro TVA valide. Rend le numéro **normalisé**.
+///
+/// Par juridiction (Story 81-1c, AC-2) : pour `CH`, `CheNumber` (forme
+/// `CHE` + 9 chiffres, modulo 11) ; pour une autre juridiction, le numéro rogné et
+/// mis en majuscules, de 2 à 20 lettres ASCII ou chiffres (`^[A-Z0-9]{2,20}$`,
+/// comme la contrainte de la base).
 pub fn valider_champs_inscription(
+    juridiction: Juridiction,
     du: NaiveDate,
     au: Option<NaiveDate>,
     numero: &str,
-) -> Result<CheNumber, ErreurChamp> {
+) -> Result<String, ErreurChamp> {
     if au.is_some_and(|au| au < du) {
         return Err(ErreurChamp::new(
             "registeredTo",
             "la fin de l'inscription ne peut précéder son début",
         ));
     }
-    CheNumber::new(numero).map_err(|e| ErreurChamp::new("vatNumber", e.to_string()))
+    if juridiction.est_suisse() {
+        return CheNumber::new(numero)
+            .map(|n| n.as_str().to_string())
+            .map_err(|e| ErreurChamp::new("vatNumber", e.to_string()));
+    }
+    let n = numero.trim().to_ascii_uppercase();
+    if (2..=NUMERO_ETRANGER_MAX_LEN).contains(&n.len())
+        && n.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    {
+        Ok(n)
+    } else {
+        Err(ErreurChamp::new(
+            "vatNumber",
+            format!(
+                "numéro TVA « {numero} » invalide pour {juridiction} : 2 à \
+                 {NUMERO_ETRANGER_MAX_LEN} lettres ou chiffres"
+            ),
+        ))
+    }
 }
 
 // ---------------------------------------------------------------------------

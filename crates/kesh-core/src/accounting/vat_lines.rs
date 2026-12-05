@@ -31,6 +31,7 @@ use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde::{Deserialize, Serialize};
 
+use crate::accounting::juridiction::Juridiction;
 use crate::accounting::vat::line_vat_amount;
 use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
@@ -113,11 +114,14 @@ pub struct LineVat {
 // ---------------------------------------------------------------------------
 
 /// Ce que les contrôles et la proposition lisent d'un code TVA, construit par le
-/// dépôt depuis `VatCode` (`kind()`, `methods()`).
+/// dépôt depuis `VatCode` (`kind()`, `methods()`, `juridiction()`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeLu {
     /// Le genre du code.
     pub kind: VatCodeKind,
+    /// La juridiction du code (Story 81-1c, AC-7) : `CH` pour le décompte
+    /// suisse ; une autre juridiction n'existe aujourd'hui qu'en fixture.
+    pub jurisdiction: Juridiction,
     /// La catégorie de taux (`vat_rates.category`), `None` pour un code sans taux.
     pub rate_category: Option<String>,
     /// Les méthodes pour lesquelles le code est valide.
@@ -133,7 +137,15 @@ impl CodeLu {
     /// C-4-16) : une vente avec catégorie de taux, un achat, une acquisition, une
     /// correction. Un tel code n'a pas de sens à une date non assujettie ; un
     /// code hors champ (`outside`) ou une vente sans catégorie (220, 230…) en a.
+    ///
+    /// **Faux pour un code d'une autre juridiction que `CH`** (Story 81-1c,
+    /// AC-7.2, Q-1c-5) : l'assujettissement **suisse** ne juge pas un code
+    /// étranger ; son inscription étrangère le jugera quand les codes étrangers
+    /// existeront.
     pub fn exige_l_assujettissement(&self) -> bool {
+        if !self.jurisdiction.est_suisse() {
+            return false;
+        }
         match self.kind {
             VatCodeKind::Sale => self.rate_category.is_some(),
             VatCodeKind::Purchase | VatCodeKind::Acquisition | VatCodeKind::Correction => true,
@@ -264,6 +276,10 @@ pub enum CodeRefusTva {
     TaxLineNotAllowed,
     /// Rang 6 — ligne de TVA hors compte de TVA.
     TaxLineNotOnVatAccount,
+    /// Rang 6 bis (Story 81-1c, AC-7.6) — ligne de TVA sur un compte de TVA de
+    /// l'autre juridiction (code `CH` sur un compte de TVA étrangère, code
+    /// étranger sur un compte de TVA suisse ou différé).
+    TaxLineJurisdictionMismatch,
     /// Rang 7 — ligne de base sur un compte de TVA.
     BaseLineOnVatAccount,
     /// Rang 8 — code de vente au débit d'une charge.
@@ -284,6 +300,7 @@ impl CodeRefusTva {
             Self::NotValidForMethod => "VAT_CODE_NOT_VALID_FOR_METHOD",
             Self::TaxLineNotAllowed => "VAT_TAX_LINE_NOT_ALLOWED",
             Self::TaxLineNotOnVatAccount => "VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT",
+            Self::TaxLineJurisdictionMismatch => "VAT_TAX_LINE_JURISDICTION_MISMATCH",
             Self::BaseLineOnVatAccount => "VAT_BASE_LINE_ON_VAT_ACCOUNT",
             Self::SaleCodeOnExpenseDebit => "VAT_SALE_CODE_ON_EXPENSE_DEBIT",
             Self::GroupMixedCodes => "VAT_GROUP_MIXED_CODES",
@@ -380,8 +397,14 @@ fn montant<'a>(lignes: impl IntoIterator<Item = &'a LigneACoder>) -> Decimal {
         .abs()
 }
 
-/// `true` pour un rôle de compte de TVA (rang 7 : les quatre, différés compris).
+/// `true` pour un rôle de compte de TVA (rang 7 : les six, différés et
+/// étrangers compris — Story 81-1c, AC-7.7).
 fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
+    est_compte_de_tva_suisse(role) || est_compte_de_tva_etrangere(role)
+}
+
+/// `true` pour un compte de TVA suisse, différé compris.
+fn est_compte_de_tva_suisse(role: Option<AccountRole>) -> bool {
     matches!(
         role,
         Some(
@@ -393,9 +416,18 @@ fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
     )
 }
 
+/// `true` pour un compte de TVA étrangère (Story 81-1c).
+fn est_compte_de_tva_etrangere(role: Option<AccountRole>) -> bool {
+    matches!(
+        role,
+        Some(AccountRole::ForeignVatPayable | AccountRole::ForeignVatRecoverable)
+    )
+}
+
 /// `true` pour le côté de l'impôt préalable (`VatRecoverable`, différé
-/// compris) ; tout autre compte — la TVA due, différée comprise — est du côté
-/// de la TVA due (AC-5 : chaque côté se compare séparément).
+/// compris, et `ForeignVatRecoverable` — Story 81-1c, AC-7.8) ; tout autre
+/// compte — la TVA due, différée ou étrangère comprise — est du côté de la TVA
+/// due (AC-5 : chaque côté se compare séparément).
 ///
 /// Les bras différés sont **inatteignables à l'avertissement** tant que le rang
 /// 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` : une
@@ -404,11 +436,15 @@ fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
 fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
     matches!(
         role,
-        Some(AccountRole::VatRecoverable | AccountRole::VatRecoverableDeferred)
+        Some(
+            AccountRole::VatRecoverable
+                | AccountRole::VatRecoverableDeferred
+                | AccountRole::ForeignVatRecoverable
+        )
     )
 }
 
-/// Les rangs 1 à 8 d'une ligne codée.
+/// Les rangs 1 à 8 d'une ligne codée (6 bis compris, Story 81-1c).
 fn refus_de_ligne(
     l: &LigneACoder,
     v: &LineVat,
@@ -443,17 +479,46 @@ fn refus_de_ligne(
         if !c.methods.contains(m) {
             return refus(CodeRefusTva::NotValidForMethod, None);
         }
-        if v.role.is_tax() && matches!(m, VatMethod::NetTaxRate | VatMethod::FlatRate) {
+        // Rang 5 pour un code `CH` seulement (Story 81-1c, AC-7.4) : en TDFN ou
+        // en taux forfaitaire, la ligne de TVA d'un code étranger est admise
+        // (note sur la TVA étrangère, § 5.3).
+        if v.role.is_tax()
+            && c.jurisdiction.est_suisse()
+            && matches!(m, VatMethod::NetTaxRate | VatMethod::FlatRate)
+        {
             return refus(CodeRefusTva::TaxLineNotAllowed, None);
         }
     }
-    if v.role.is_tax()
-        && !matches!(
-            l.role,
-            Some(AccountRole::VatPayable | AccountRole::VatRecoverable)
-        )
-    {
-        return refus(CodeRefusTva::TaxLineNotOnVatAccount, None);
+    if v.role.is_tax() {
+        // Rangs 6 et 6 bis, par juridiction (Story 81-1c, AC-7.5, AC-7.6) : une
+        // ligne de TVA d'un code `CH` va sur `VatPayable` ou `VatRecoverable`
+        // (les comptes différés restant à TVA-7 : rang 6), celle d'un code
+        // étranger sur un compte de TVA étrangère ; un compte de TVA de l'autre
+        // juridiction rend le rang 6 bis, tout autre compte le rang 6.
+        let (admis, autre_juridiction) = if c.jurisdiction.est_suisse() {
+            (
+                matches!(
+                    l.role,
+                    Some(AccountRole::VatPayable | AccountRole::VatRecoverable)
+                ),
+                est_compte_de_tva_etrangere(l.role),
+            )
+        } else {
+            (
+                est_compte_de_tva_etrangere(l.role),
+                est_compte_de_tva_suisse(l.role),
+            )
+        };
+        if !admis {
+            return refus(
+                if autre_juridiction {
+                    CodeRefusTva::TaxLineJurisdictionMismatch
+                } else {
+                    CodeRefusTva::TaxLineNotOnVatAccount
+                },
+                None,
+            );
+        }
     }
     if !v.role.is_tax() && est_compte_de_tva(l.role) {
         return refus(CodeRefusTva::BaseLineOnVatAccount, None);
@@ -470,7 +535,7 @@ fn avertissements_du_groupe(
     lignes: &[(&LigneACoder, &LineVat)],
     c: &CodeLu,
     statut: &StatutTva,
-    taux: &HashMap<String, Option<Decimal>>,
+    taux: &TauxALaDate,
 ) -> Vec<AvertissementTva> {
     let Some(categorie) = c.rate_category.as_deref() else {
         return Vec::new();
@@ -498,7 +563,11 @@ fn avertissements_du_groupe(
     let Some(premiere) = premiere else {
         return Vec::new();
     };
-    let Some(taux) = taux.get(categorie).copied().flatten() else {
+    let Some(taux) = taux
+        .get(&(c.jurisdiction, categorie.to_string()))
+        .copied()
+        .flatten()
+    else {
         return vec![AvertissementTva {
             code: CodeAvertissementTva::RateMissingAtDate,
             ligne: premiere.rang,
@@ -576,13 +645,18 @@ fn avertissements_du_groupe(
     sortie
 }
 
-/// Les dix refus de fond (AC-4) puis les avertissements base × taux (AC-5)
-/// d'une écriture codée.
+/// Le taux à la date **par juridiction et catégorie** (`None` = aucun taux de la
+/// catégorie à la date) : la table des avertissements de [`controler_lignes`]
+/// (Story 81-1c, AC-7.8 — le taux d'un code se lit dans **sa** juridiction).
+pub type TauxALaDate = HashMap<(Juridiction, String), Option<Decimal>>;
+
+/// Les dix refus de fond (AC-4, plus le rang 6 bis de la Story 81-1c) puis les
+/// avertissements base × taux (AC-5) d'une écriture codée.
 ///
 /// - `codes` : les codes lus (un code absent de la table = rang 1) ;
 /// - `codes_avant` : les codes des lignes de l'écriture **avant** la
 ///   modification (vide à la création ; exception du rang 2, C-4-15) ;
-/// - `taux` : le taux à la date **par catégorie** (`None` = aucun taux).
+/// - `taux` : le taux à la date **par juridiction et catégorie** ([`TauxALaDate`]).
 ///
 /// **Ordre** : les rangs 1 à 8 ligne par ligne dans l'ordre de la requête,
 /// puis les rangs 9 et 10 groupe par groupe (numéro croissant). Le premier
@@ -593,7 +667,7 @@ pub fn controler_lignes(
     statut: &StatutTva,
     codes: &HashMap<i64, CodeLu>,
     codes_avant: &HashSet<i64>,
-    taux: &HashMap<String, Option<Decimal>>,
+    taux: &TauxALaDate,
 ) -> Result<Vec<AvertissementTva>, RefusTva> {
     // Rangs 1 à 8, ligne par ligne.
     let codees: Vec<(&LigneACoder, &LineVat)> = lignes

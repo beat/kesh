@@ -44,8 +44,8 @@ export const VAT_CODE_FORM_BOX_LABELS: Record<string, [string, string]> = {
 	221: ['221', "Prestations fournies à l'étranger"],
 	225: ['225', 'Procédure de déclaration'],
 	230: ['230', 'Prestations exclues'],
+	235: ['235', 'Diminutions de la contre-prestation'],
 	280: ['280', 'Divers'],
-	383: ['383', 'Impôt sur les acquisitions'],
 	400: ['400', 'Impôt préalable sur le matériel et les prestations'],
 	405: ['405', 'Impôt préalable sur les investissements'],
 	410: ['410', "Dégrèvement ultérieur de l'impôt préalable"],
@@ -84,6 +84,44 @@ export function formBoxLabel(formBox: number): string {
  */
 export function codeLabel(c: { label: string }): string {
 	return i18nMsg(c.label, c.label);
+}
+
+/** Le préfixe des clés de libellé des codes du jeu suisse (`vat-code-std-…`). */
+const PREFIXE_DU_JEU = 'vat-code-std-';
+
+/** Le suffixe de la clé de description d'un code du jeu (`…-description`, choix C-1c-19). */
+const SUFFIXE_DE_DESCRIPTION = '-description';
+
+/**
+ * Description d'un code du jeu (Story 81-1c, AC-13, C-1c-19) : la clé
+ * `vat-code-std-<code>-description` de son libellé, résolue ; `null` pour un texte libre, qui
+ * n'a pas de description, ou une clé sans description au catalogue. ⚠️ Second site non résolu
+ * de l'écran (clé composée depuis `vat_codes.label`), à l'inventaire de `i18n-keys.test.ts`.
+ */
+export function codeDescription(c: { label: string }): string | null {
+	if (!c.label.startsWith(PREFIXE_DU_JEU)) return null;
+	const cle = c.label + SUFFIXE_DE_DESCRIPTION;
+	const texte = i18nMsg(cle, '');
+	return texte === '' ? null : texte;
+}
+
+/**
+ * Le chiffre d'un code dans la liste (Story 81-1c, AC-13) : le chiffre posé et son objet ; un
+ * chiffre déduit du taux, avec sa valeur à la date demandée (`atDate`, `GET /vat-codes?date=`)
+ * — « déduit du taux (303 aujourd'hui) » ; sans valeur à la date, « déduit du taux à la date ».
+ */
+export function formBoxDisplay(c: {
+	formBox: number | null;
+	atDate?: { formBox: number | null } | null;
+}): string {
+	if (c.formBox !== null) return `${c.formBox} — ${formBoxLabel(c.formBox)}`;
+	const aujourdhui = c.atDate?.formBox ?? null;
+	if (aujourdhui !== null) {
+		return i18nMsg('vat-codes-form-box-derived-today', 'déduit du taux ({ $box } aujourd’hui)', {
+			box: aujourdhui,
+		});
+	}
+	return i18nMsg('vat-codes-form-box-by-rate', 'chiffre déduit du taux à la date');
 }
 
 /** Raison d'un taux ignoré par l'installation du jeu ; la raison brute si elle est inconnue. */

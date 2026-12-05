@@ -1,6 +1,9 @@
 //! Story tva1-2a (#395, AC-12) — inventaire des accès à `vat_rates`.
 //!
-//! Trois assertions, sur les sources du dépôt :
+//! Quatre assertions, sur les sources du dépôt (la quatrième ajoutée par la
+//! Story 81-1c, AC-3 : **dans** le dépôt, toute requête `FROM vat_rates` hors de
+//! `list_all_by_company` et `find_by_id_for_company` porte `jurisdiction = ?` —
+//! l'accès aux taux se fait par juridiction, catégorie et date) :
 //!
 //! 1. **Aucun SQL écrit en littéral ne lit ni ne modifie `vat_rates` hors de
 //!    `crates/kesh-db/src/repositories/vat_rates.rs`** (`FROM`, `JOIN`, `UPDATE`,
@@ -405,6 +408,78 @@ fn sonde_un_sql_en_commentaire_ou_en_test_n_est_pas_releve() {
     // Une URL dans une chaîne ne coupe pas la ligne : le SQL qui la suit est vu.
     let s = "let u = \"https://x\"; let q = \"SELECT 1 FROM vat_rates\";";
     assert_eq!(fautes_sql(&un("crates/x/src/a.rs", s), &[]).len(), 1);
+}
+
+/// Story 81-1c (AC-3) — les fonctions du dépôt dont les lectures restent sans
+/// filtre de juridiction : `(fonction, motif)`.
+const SANS_JURIDICTION: &[(&str, &str)] = &[
+    (
+        "list_all_by_company",
+        "historique et export : tous les taux, colonne rendue",
+    ),
+    (
+        "find_by_id_for_company",
+        "lecture par identifiant ; les routes suisses décident sur la colonne",
+    ),
+];
+
+/// Les fautes de l'assertion 4 sur le source du dépôt : chaque requête qui
+/// contient `FROM vat_rates` (la chaîne littérale qui la porte, jusqu'à son
+/// guillemet fermant) doit porter `jurisdiction = ?`, sauf dans une fonction de
+/// [`SANS_JURIDICTION`] (la fonction est la dernière `fn` qui précède la
+/// requête).
+fn fautes_juridiction(source_du_depot: &str) -> Vec<String> {
+    let texte = normalise(source_du_depot);
+    let fonction = Regex::new(r"\bfn (\w+)").unwrap();
+    let requete = Regex::new(r#"FROM vat_rates[^"]*""#).unwrap();
+    let mut fautes = Vec::new();
+    let mut vues = 0;
+    for m in requete.find_iter(&texte) {
+        vues += 1;
+        let nom = fonction
+            .captures_iter(&texte[..m.start()])
+            .last()
+            .map(|c| c[1].to_string())
+            .unwrap_or_default();
+        if SANS_JURIDICTION.iter().any(|(f, _)| *f == nom) {
+            continue;
+        }
+        // La requête entière : depuis le guillemet ouvrant de sa chaîne.
+        let debut = texte[..m.start()].rfind('"').unwrap_or(0);
+        let sql = &texte[debut..m.end()];
+        if !sql.contains("jurisdiction = ?") {
+            fautes.push(format!("{nom} : requête sans `jurisdiction = ?` : {sql}"));
+        }
+    }
+    if vues == 0 {
+        fautes.push("aucune requête `FROM vat_rates` lue : garde à vide".into());
+    }
+    fautes
+}
+
+#[test]
+fn toute_lecture_du_depot_porte_la_juridiction() {
+    let source = std::fs::read_to_string(racine().join(DEPOT)).unwrap();
+    let f = fautes_juridiction(&source);
+    assert!(f.is_empty(), "{f:#?}");
+}
+
+#[test]
+fn sonde_une_lecture_sans_juridiction_est_relevee() {
+    let source = std::fs::read_to_string(racine().join(DEPOT)).unwrap();
+    // Copie du dépôt dont la clause est retirée : la garde rougit.
+    let copie = source.replace("jurisdiction = ? AND ", "");
+    assert_ne!(copie, source, "sonde : clause introuvable dans le dépôt");
+    assert!(!fautes_juridiction(&copie).is_empty());
+    // Une fonction exemptée n'est pas relevée ; une autre l'est.
+    let s = "fn list_all_by_company() { let q = \"SELECT 1 FROM vat_rates WHERE id = ?\"; }";
+    assert!(fautes_juridiction(s).is_empty());
+    let s = "fn autre() { let q = \"SELECT 1 FROM vat_rates WHERE id = ?\"; }";
+    assert_eq!(fautes_juridiction(s).len(), 1);
+    let s = "fn autre() { let q = \"SELECT 1 FROM vat_rates WHERE jurisdiction = ? AND id = ?\"; }";
+    assert!(fautes_juridiction(s).is_empty());
+    // Sans requête : la garde ne passe pas à vide.
+    assert_eq!(fautes_juridiction("fn f() {}").len(), 1);
 }
 
 #[test]

@@ -568,7 +568,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **204** (Story tva1-2b, #395, 2026-12-05) : 203 + 1 (`keptRateLabel` de
 // `VatPurchaseAssistant.svelte`, par `libelleTauxHorsDate`, donc `i18nMsg`) ; `conforme` **182**,
 // `ecartee` **22**, relevés par la garde (« expected 204 to be 203 »).
-const CANDIDATES_ATTENDUES = 204;
+// **205** (Story 81-1c, AC-13, 2026-12-05) : 204 + 1 (`formBoxDisplay` de `vat-codes-labels.ts`,
+// chiffre posé ou déduit du taux, par `i18nMsg`) ; `conforme` **183**, `ecartee` **22**, relevés
+// par la garde (« expected 205 to be 204 »).
+const CANDIDATES_ATTENDUES = 205;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1085,7 +1088,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 182 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 183 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -103,7 +103,23 @@ describe('validateVatCodeForm', () => {
 			validateVatCodeForm(form({ kind: 'purchase', formBox: 400, deductible: null })),
 		).toBe('deductible-required');
 		expect(
-			validateVatCodeForm(form({ kind: 'acquisition', formBox: 383, deductible: 100.01 })),
+			validateVatCodeForm(form({ kind: 'acquisition', formBox: null, deductible: 100.01 })),
 		).toBe('deductible-range');
+	});
+
+	// Story 81-1c (AC-10, AC-13) — l'acquisition sans chiffre est admise, catégorie exigée ;
+	// un chiffre posé y est refusé ; le 415 sans catégorie est refusé.
+	it('acquisition sans chiffre, 415 à catégorie', () => {
+		expect(validateVatCodeForm(form({ kind: 'acquisition', formBox: null }))).toBeNull();
+		expect(
+			validateVatCodeForm(form({ kind: 'acquisition', formBox: null, rateCategory: '' })),
+		).toBe('category-required');
+		expect(validateVatCodeForm(form({ kind: 'acquisition', formBox: 383 }))).toBe(
+			'form-box-not-allowed',
+		);
+		expect(
+			validateVatCodeForm(form({ kind: 'correction', formBox: 415, rateCategory: '' })),
+		).toBe('category-required');
+		expect(validateVatCodeForm(form({ kind: 'sale', formBox: 235 }))).toBeNull();
 	});
 });

@@ -12,7 +12,8 @@ import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (k: string, fallback: string, args?: Record<string, string | number>) => {
-		if (k === 'vat-code-std-vn') return 'Vente au taux normal';
+		if (k === 'vat-code-std-tva') return 'Ventes au taux normal';
+		if (k === 'vat-code-std-tva-description') return 'Livraisons et prestations au taux normal';
 		return args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a])) : fallback;
 	},
 }));
@@ -25,7 +26,7 @@ vi.mock('$lib/features/vat-codes/vat-codes.api', async (orig) => {
 	const vrai = await orig<typeof import('$lib/features/vat-codes/vat-codes.api')>();
 	return {
 		...vrai,
-		listVatCodes: () => listMock(),
+		listVatCodes: (...a: unknown[]) => listMock(...a),
 		createVatCode: vi.fn(),
 		updateVatCode: (...a: unknown[]) => updateMock(...a),
 		deleteVatCode: (...a: unknown[]) => deleteMock(...a),
@@ -50,8 +51,8 @@ import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 function code(over: Partial<VatCodeResponse>): VatCodeResponse {
 	return {
 		id: 1,
-		code: 'VN',
-		label: 'vat-code-std-vn',
+		code: 'TVA',
+		label: 'vat-code-std-tva',
 		kind: 'sale',
 		formBox: null,
 		rateCategory: 'normal',
@@ -66,11 +67,12 @@ function code(over: Partial<VatCodeResponse>): VatCodeResponse {
 }
 
 const CODES = [
-	code({}),
+	// Story 81-1c (AC-12, AC-13) : le chiffre déduit du taux, à la date du jour.
+	code({ atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 } }),
 	code({
 		id: 2,
-		code: '220',
-		label: 'vat-code-std-220',
+		code: 'EXPORT',
+		label: 'vat-code-std-export',
 		formBox: 220,
 		rateCategory: null,
 		methods: ['effective', 'net_tax_rate', 'flat_rate'],
@@ -79,7 +81,7 @@ const CODES = [
 	}),
 	code({
 		id: 3,
-		code: '400N',
+		code: 'IPM',
 		label: 'Mon impôt préalable',
 		kind: 'purchase',
 		formBox: 400,
@@ -104,50 +106,64 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('écran des codes TVA', () => {
-	it('lit la liste complète une fois, et les taux avec l’historique', async () => {
+	it('lit la liste complète une fois, à la date du jour, et les taux avec l’historique', async () => {
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-row-VN')).not.toBeNull());
+		await waitFor(() => expect(q('vat-codes-row-TVA')).not.toBeNull());
 		expect(listMock).toHaveBeenCalledTimes(1);
+		// Story 81-1c (AC-12) : la date du jour de Zurich, pour le chiffre déduit du taux.
+		expect(listMock.mock.calls[0][0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(ratesMock).toHaveBeenCalledWith(true);
 	});
 
-	it('groupe par genre, libellé du jeu résolu, « selon le taux » sans chiffre', async () => {
+	it('groupe par genre, libellé du jeu résolu, chiffre déduit du taux et description', async () => {
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-row-VN')).not.toBeNull());
+		await waitFor(() => expect(q('vat-codes-row-TVA')).not.toBeNull());
 		expect(q('vat-codes-group-sale')).not.toBeNull();
 		expect(q('vat-codes-group-purchase')).not.toBeNull();
 		expect(q('vat-codes-group-outside')).toBeNull();
-		const vn = q('vat-codes-row-VN')!.textContent!;
-		expect(vn).toContain('Vente au taux normal');
-		expect(vn).toContain('selon le taux');
-		expect(q('vat-codes-row-400N')!.textContent).toContain('Mon impôt préalable');
+		const tva = q('vat-codes-row-TVA')!.textContent!;
+		expect(tva).toContain('Ventes au taux normal');
+		// Story 81-1c (AC-13) : « déduit du taux (303 aujourd'hui) » et la description du jeu.
+		expect(q('vat-codes-form-box-TVA')!.textContent).toContain('déduit du taux (303 aujourd’hui)');
+		expect(q('vat-codes-description-TVA')!.textContent).toContain(
+			'Livraisons et prestations au taux normal',
+		);
+		expect(q('vat-codes-row-IPM')!.textContent).toContain('Mon impôt préalable');
+		// Un texte libre n'a pas de description ; un chiffre posé se lit tel quel.
+		expect(q('vat-codes-description-IPM')).toBeNull();
+		expect(q('vat-codes-form-box-IPM')!.textContent).toContain('400 —');
+		// Sans valeur à la date : le chiffre déduit sans nombre.
+		expect(q('vat-codes-form-box-OLD')).toBeNull();
 	});
 
 	it('les inactifs ne s’affichent qu’à la demande', async () => {
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-row-VN')).not.toBeNull());
+		await waitFor(() => expect(q('vat-codes-row-TVA')).not.toBeNull());
 		expect(q('vat-codes-row-OLD')).toBeNull();
 		await fireEvent.click(q('vat-codes-show-inactive')!);
 		expect(q('vat-codes-row-OLD')).not.toBeNull();
 		expect(listMock).toHaveBeenCalledTimes(1);
+		// Sans `atDate`, un chiffre déduit se dit sans valeur.
+		expect(q('vat-codes-form-box-OLD')!.textContent).toContain('chiffre déduit du taux à la date');
 	});
 
 	it('un code employé n’offre pas Supprimer', async () => {
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-row-220')).not.toBeNull());
-		expect(q('vat-codes-delete-220')).toBeNull();
-		expect(q('vat-codes-delete-VN')).not.toBeNull();
+		await waitFor(() => expect(q('vat-codes-row-EXPORT')).not.toBeNull());
+		expect(q('vat-codes-delete-EXPORT')).toBeNull();
+		expect(q('vat-codes-delete-TVA')).not.toBeNull();
 	});
 
 	it('désactiver : PUT plein, clé de libellé brute, équivalences et version reçues', async () => {
 		updateMock.mockResolvedValue(code({ active: false }));
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-toggle-VN')).not.toBeNull());
-		await fireEvent.click(q('vat-codes-toggle-VN')!);
+		await waitFor(() => expect(q('vat-codes-toggle-TVA')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-toggle-TVA')!);
 		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		// `atDate` et `jurisdiction` ne sont jamais renvoyés (Story 81-1c, AC-4, AC-12).
 		expect(updateMock).toHaveBeenCalledWith(1, {
-			code: 'VN',
-			label: 'vat-code-std-vn',
+			code: 'TVA',
+			label: 'vat-code-std-tva',
 			kind: 'sale',
 			formBox: null,
 			rateCategory: 'normal',
@@ -163,8 +179,8 @@ describe('écran des codes TVA', () => {
 	it('supprimer : confirmation, puis DELETE avec la version', async () => {
 		deleteMock.mockResolvedValue(undefined);
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-delete-VN')).not.toBeNull());
-		await fireEvent.click(q('vat-codes-delete-VN')!);
+		await waitFor(() => expect(q('vat-codes-delete-TVA')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-delete-TVA')!);
 		await waitFor(() => expect(q('vat-codes-delete-confirm')).not.toBeNull());
 		await fireEvent.click(q('vat-codes-delete-confirm')!);
 		await waitFor(() => expect(deleteMock).toHaveBeenCalledWith(1, 2));
@@ -173,8 +189,8 @@ describe('écran des codes TVA', () => {
 
 	it('installer le jeu suisse : confirmation, compte rendu détaillé, rechargement', async () => {
 		installMock.mockResolvedValue({
-			codesInstalled: ['VN'],
-			codesSkipped: ['220', 'VR'],
+			codesInstalled: ['TVA'],
+			codesSkipped: ['EXPORT', 'TVARED'],
 			ratesInstalled: [],
 			ratesSkipped: [
 				{ category: 'normal', validFrom: '2018-01-01', reason: 'exists' },
@@ -187,8 +203,8 @@ describe('écran des codes TVA', () => {
 		await waitFor(() => expect(q('vat-codes-install-confirm')).not.toBeNull());
 		await fireEvent.click(q('vat-codes-install-confirm')!);
 		await waitFor(() => expect(q('vat-codes-install-report')).not.toBeNull());
-		expect(q('vat-codes-report-codes-installed')!.textContent).toContain('VN');
-		expect(q('vat-codes-report-codes-skipped')!.textContent).toContain('VR');
+		expect(q('vat-codes-report-codes-installed')!.textContent).toContain('TVA');
+		expect(q('vat-codes-report-codes-skipped')!.textContent).toContain('TVARED');
 		expect(q('vat-codes-report-rates-installed')!.textContent).toContain('aucun');
 		const skipped = q('vat-codes-report-rates-skipped')!.textContent!;
 		expect(skipped).toContain('déjà présent');
@@ -224,7 +240,7 @@ describe('écran des codes TVA', () => {
 	it('échec de lecture des catégories : dit la cause au lieu de se taire (L-3)', async () => {
 		ratesMock.mockRejectedValue({ code: 'X', message: 'taux illisibles', status: 500 });
 		render(Page);
-		await waitFor(() => expect(q('vat-codes-row-VN')).not.toBeNull());
+		await waitFor(() => expect(q('vat-codes-row-TVA')).not.toBeNull());
 		await waitFor(() => expect(toast.error).toHaveBeenCalledWith('taux illisibles'));
 	});
 

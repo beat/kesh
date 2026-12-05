@@ -5075,7 +5075,8 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
         "G31 — règles du serveur absentes de l'écran : {manquantes:?} ; règles de l'écran inconnues du serveur : {en_trop:?}"
     );
 
-    // Les couples admis égalent `form_boxes()`, plus « vente, aucun chiffre ».
+    // Les couples admis égalent `form_boxes()`, plus « genre, aucun chiffre » pour les
+    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 : vente et acquisition).
     let couples: BTreeSet<(String, Option<u16>)> =
         serveur.iter().map(|(k, b, _)| (k.clone(), *b)).collect();
     let mut attendus: BTreeSet<(String, Option<u16>)> = VatCodeKind::ALL
@@ -5086,7 +5087,12 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 .map(move |b| (k.as_str().to_string(), Some(*b)))
         })
         .collect();
-    attendus.insert((VatCodeKind::Sale.as_str().to_string(), None));
+    for k in VatCodeKind::ALL
+        .iter()
+        .filter(|k| kesh_core::accounting::vat_codes::chiffre_facultatif(**k))
+    {
+        attendus.insert((k.as_str().to_string(), None));
+    }
     assert_eq!(
         couples, attendus,
         "G31 — valider_code et form_boxes() divergent"

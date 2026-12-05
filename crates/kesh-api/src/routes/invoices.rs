@@ -678,6 +678,7 @@ async fn controler_les_taux(
     vat_rates::ensure_rates_valid(
         &state.pool,
         company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
         vat_rates::PorteeTaux::ALaDate(date),
         VatRateBasis::DocumentDate,
         &taux_des_lignes_chiffrees(lines),

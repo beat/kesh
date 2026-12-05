@@ -11,23 +11,46 @@
 //! **Lecture à une date** : [`status_at`] est générique en exécuteur (pool,
 //! connexion ou transaction, par `Acquire`) : tva1-4 l'appelle dans la
 //! transaction d'une écriture.
+//!
+//! **Le réglage suisse** (Story 81-1c, AC-5) : les inscriptions portent une
+//! juridiction et un régime. Les lectures du réglage suisse ([`load_for_company`],
+//! [`status_at`], [`find_registration_for_company`]) et les écritures
+//! ([`create_registration_in_tx`], [`update_registration_in_tx`],
+//! [`delete_registration_in_tx`]) ne voient que les inscriptions `CH` /
+//! `domestic` — sans quoi une inscription au guichet unique rendrait la société
+//! « assujettie » en Suisse ; le dépôt se garde lui-même, la route n'étant pas la
+//! seule barrière. `vat_years` est le réglage du **décompte suisse**. Seule
+//! [`list_all_registrations_by_company`] (export global) lit toutes les
+//! inscriptions.
 
 use chrono::{Datelike, NaiveDate};
-use kesh_core::accounting::vat_settings::{ReglageAnnee, StatutTva, statut_a_la_date};
+use kesh_core::accounting::juridiction::Juridiction;
+use kesh_core::accounting::vat_settings::{ReglageAnnee, StatutTva, VatScheme, statut_a_la_date};
 use sqlx::{Acquire, MySql, MySqlConnection, Transaction};
 
 use crate::entities::{VatRegistration, VatRegistrationFields, VatYear};
 use crate::errors::{DbError, map_db_error};
 
-const REGISTRATION_COLS: &str =
-    "id, company_id, registered_from, registered_to, vat_number, version, created_at, updated_at";
+const REGISTRATION_COLS: &str = "id, company_id, registered_from, registered_to, vat_number, \
+     version, created_at, updated_at, jurisdiction, scheme";
+
+/// Les inscriptions du **réglage suisse** : juridiction `CH`, régime
+/// `domestic` (Story 81-1c, AC-5). Deux constantes liées, jamais écrites dans le
+/// SQL : chaque requête lie [`JURIDICTION_SUISSE`] et [`REGIME_SUISSE`] à ce
+/// fragment.
+const FILTRE_SUISSE: &str = "jurisdiction = ? AND scheme = ?";
+/// La juridiction du réglage suisse.
+const JURIDICTION_SUISSE: Juridiction = Juridiction::CH;
+/// Le régime du réglage suisse.
+const REGIME_SUISSE: VatScheme = VatScheme::Domestic;
 
 const YEAR_COLS: &str = "id, company_id, year, method, periodicity, consideration, \
      received_authorized_on, afc_reference, prices_include_vat, round_payable_to_5ct, version, \
      created_at, updated_at";
 
-/// Toutes les inscriptions et toutes les années d'une société, triées par date
-/// de début et par année (chargeur des contrôles et de l'écran).
+/// Les inscriptions **du réglage suisse** (`CH` / `domestic`, Story 81-1c) et
+/// toutes les années d'une société, triées par date de début et par année
+/// (chargeur des contrôles et de l'écran).
 pub async fn load_for_company<'a, A>(
     acq: A,
     company_id: i64,
@@ -47,9 +70,11 @@ pub async fn load_for_company_on(
 ) -> Result<(Vec<VatRegistration>, Vec<VatYear>), DbError> {
     let registrations = sqlx::query_as::<_, VatRegistration>(&format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? \
-         ORDER BY registered_from, id"
+         AND {FILTRE_SUISSE} ORDER BY registered_from, id"
     ))
     .bind(company_id)
+    .bind(JURIDICTION_SUISSE.as_str())
+    .bind(REGIME_SUISSE.as_str())
     .fetch_all(&mut *conn)
     .await
     .map_err(map_db_error)?;
@@ -86,11 +111,13 @@ pub async fn status_at_on(
 ) -> Result<StatutTva, DbError> {
     let registration = sqlx::query_as::<_, VatRegistration>(&format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations \
-         WHERE company_id = ? AND registered_from <= ? \
+         WHERE company_id = ? AND {FILTRE_SUISSE} AND registered_from <= ? \
            AND (registered_to IS NULL OR registered_to >= ?) \
          ORDER BY registered_from LIMIT 1"
     ))
     .bind(company_id)
+    .bind(JURIDICTION_SUISSE.as_str())
+    .bind(REGIME_SUISSE.as_str())
     .bind(date)
     .bind(date)
     .fetch_optional(&mut *conn)
@@ -146,34 +173,62 @@ where
 // Inscriptions
 // ---------------------------------------------------------------------------
 
-/// Une inscription d'une société, par son id ; `None` si elle n'existe pas
-/// **ou** si elle est d'une autre société (indiscernables, 404).
+/// Toutes les inscriptions d'une société, **toutes juridictions et tous régimes**,
+/// triées par `id` (Story 81-1c, AC-5) : l'export global, qui n'est pas une
+/// lecture du réglage suisse (`vat_registrations.csv` porte `jurisdiction` et
+/// `scheme`).
+pub async fn list_all_registrations_by_company<'a, A>(
+    acq: A,
+    company_id: i64,
+) -> Result<Vec<VatRegistration>, DbError>
+where
+    A: Acquire<'a, Database = MySql>,
+{
+    let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    sqlx::query_as::<_, VatRegistration>(&format!(
+        "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? ORDER BY id"
+    ))
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Une inscription **du réglage suisse** d'une société, par son id ; `None` si
+/// elle n'existe pas, si elle est d'une autre société **ou** d'une autre
+/// juridiction ou d'un autre régime (indiscernables, 404 ; Story 81-1c, AC-5).
 pub async fn find_registration_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     id: i64,
 ) -> Result<Option<VatRegistration>, DbError> {
     sqlx::query_as::<_, VatRegistration>(&format!(
-        "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE id = ? AND company_id = ?"
+        "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE id = ? AND company_id = ? \
+         AND {FILTRE_SUISSE}"
     ))
     .bind(id)
     .bind(company_id)
+    .bind(JURIDICTION_SUISSE.as_str())
+    .bind(REGIME_SUISSE.as_str())
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)
 }
 
-/// Crée une inscription. À appeler sous le verrou de société, après contrôle.
+/// Crée une inscription **suisse** (`CH`, `domestic`, écrits en toutes lettres ;
+/// Story 81-1c, AC-5). À appeler sous le verrou de société, après contrôle.
 pub async fn create_registration_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     f: &VatRegistrationFields,
 ) -> Result<VatRegistration, DbError> {
     let result = sqlx::query(
-        "INSERT INTO vat_registrations (company_id, registered_from, registered_to, vat_number, \
-            version) VALUES (?, ?, ?, ?, 0)",
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+            registered_to, vat_number, version) VALUES (?, ?, ?, ?, ?, ?, 0)",
     )
     .bind(company_id)
+    .bind(JURIDICTION_SUISSE.as_str())
+    .bind(REGIME_SUISSE.as_str())
     .bind(f.registered_from)
     .bind(f.registered_to)
     .bind(&f.vat_number)
@@ -196,16 +251,19 @@ pub async fn update_registration_in_tx(
     f: &VatRegistrationFields,
     expected_version: i32,
 ) -> Result<VatRegistration, DbError> {
-    let rows = sqlx::query(
+    let rows = sqlx::query(&format!(
         "UPDATE vat_registrations SET registered_from = ?, registered_to = ?, vat_number = ?, \
-            version = version + 1 WHERE id = ? AND company_id = ? AND version = ?",
-    )
+            version = version + 1 WHERE id = ? AND company_id = ? AND version = ? \
+            AND {FILTRE_SUISSE}"
+    ))
     .bind(f.registered_from)
     .bind(f.registered_to)
     .bind(&f.vat_number)
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
+    .bind(JURIDICTION_SUISSE.as_str())
+    .bind(REGIME_SUISSE.as_str())
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?
@@ -236,12 +294,15 @@ pub async fn delete_registration_in_tx(
     if existing.version != expected_version {
         return Err(DbError::OptimisticLockConflict);
     }
-    let rows = sqlx::query(
-        "DELETE FROM vat_registrations WHERE id = ? AND company_id = ? AND version = ?",
-    )
+    let rows = sqlx::query(&format!(
+        "DELETE FROM vat_registrations WHERE id = ? AND company_id = ? AND version = ? \
+         AND {FILTRE_SUISSE}"
+    ))
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
+    .bind(JURIDICTION_SUISSE.as_str())
+    .bind(REGIME_SUISSE.as_str())
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?

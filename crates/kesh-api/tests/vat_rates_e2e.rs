@@ -318,6 +318,7 @@ async fn verify_vat(pool: &MySqlPool, company_id: i64, rates: &[Decimal]) -> Res
     vat_rates::ensure_rates_valid(
         pool,
         company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
         vat_rates::PorteeTaux::ALaDate(chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()),
         VatRateBasis::DocumentDate,
         rates,

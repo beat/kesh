@@ -36,7 +36,10 @@ export type VatCodeResponse = {
 	/** Clé i18n (`vat-code-std-…`, codes du jeu) ou texte libre. */
 	label: string;
 	kind: VatCodeKind;
-	/** Chiffre du formulaire, ou `null` (vente imposable : le chiffre suit le taux). */
+	/**
+	 * Chiffre **posé** du formulaire, ou `null` : chiffre déduit du taux à la date (vente
+	 * imposable, acquisition — Story 81-1c) ou régime sans chiffre.
+	 */
 	formBox: number | null;
 	rateCategory: string | null;
 	methods: VatMethod[];
@@ -46,6 +49,22 @@ export type VatCodeResponse = {
 	/** `true` si le code est employé (cible d'une équivalence) : genre, chiffre, catégorie et méthodes figés. */
 	inUse: boolean;
 	equivalences: VatCodeEquivalence[];
+	/**
+	 * Juridiction du code (`CH` = décompte suisse ; Story 81-1c, AC-4). Toujours rendue par le
+	 * serveur, jamais envoyée ; facultative ici pour les fixtures antérieures.
+	 */
+	jurisdiction?: string;
+	/** Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans `date`. */
+	atDate?: VatCodeAtDate;
+};
+
+/** Le taux et le chiffre d'un code à une date (`GET /vat-codes?date=`, Story 81-1c). */
+export type VatCodeAtDate = {
+	date: string;
+	/** Chaîne décimale (`"8.10"`), ou `null` sans catégorie ou sans taux à la date. */
+	rate: string | null;
+	/** Chiffre du décompte suisse à la date (fixe ou déduit du taux), ou `null`. */
+	formBox: number | null;
 };
 
 /** Corps de `POST /api/v1/vat-codes`. */
