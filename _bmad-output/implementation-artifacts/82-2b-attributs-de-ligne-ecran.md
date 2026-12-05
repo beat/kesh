@@ -29,7 +29,9 @@ première ligne de code.
 | **82-2a** (serveur du geste) | tout | `PATCH /api/v1/journal-entries/{id}/line-attributes` (AC-1 de sa fiche : corps à trois états par champ, `version`, `acknowledgeClosedPeriods`), réponse `JournalEntryResponse` avec `warnings` (AC-2), codes `409 LINE_ATTRIBUTES_CLOSED_PERIOD` et `403 LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY` avec `details { entryCount, fiscalYears, lockedThrough }` (AC-5), refus de propriété et de réévaluation (AC-3, pas 4 et 5), messages serveur `error-line-attributes-*` | fiche **`drafted`** |
 | **88-2** (le plus strict l'emporte) | tout | projection `editPermission` du `GET /journal-entries/{id}` (AC-6 de sa fiche : `amounts`, `vatAttributes`, `otherAttributes`, chacun `{ verdict: allowed \| needsAcknowledgement \| refused, cause }`, `crates/kesh-api/src/routes/journal_entries.rs:287-303` sur `epic/tva-8-gels`) ; `modificationBlockedBy` (`:258-265`) ; `freezeCauseLabel` (`frontend/src/lib/features/journal-entries/edit-permission-messages.ts:17`) | **done** sur `epic/tva-8-gels` ; ni dans `main`, ni dans la branche de l'epic |
 | **81-5a** (formulaire et fiche de l'écriture codée) | tout | *(validation P3 : la ligne disait « les cellules TVA de ligne du formulaire », qui n'existent pas comme composant — 81-5a les écrit **dans** `JournalEntryForm.svelte` (1549 lignes) et range seulement l'orchestration dans un module à runes ; elle dit aussi que l'écran **n'a pas de sélecteur** de rôle ni de groupe)* : (a) la **logique pure** de `frontend/src/lib/features/journal-entries/vat-lines.ts` — `isVatAccountRole`, `isVatTaxRole`, `groupFor(lines, uid, codeId)` (AC-4 : rôle dérivé du compte, groupe dérivé à la pose d'un code), `readJournalAmount` pour la base déclarée — et `vat-refusals.ts` (`isVatRefusalCode`, refus de TVA rendus sous la ligne, AC-8) ; (b) `vat-entry-warnings.ts` (table des avertissements, AC-6 b) ; (c) `showVatCodeField` de `frontend/src/lib/features/vat-codes/vat-code-visibility.ts` (AC-1) ; (d) `vat-entry.svelte.ts` (orchestration du statut et des taux à la date, **une instance par formulaire**) : le dialogue ne le monte que si T0 constate qu'il se monte hors du formulaire, sinon il lit le statut par `getVatStatus` (81-3) ; (e) la colonne TVA de la fiche (AC-10 de sa fiche) et le chargement unique de `vatCodes` par la fiche `[id]` (AC-1). **Ne sont PAS attendus de 81-5a** : un composant de cellules, un sélecteur de rôle ou de groupe, une proposition de code à l'ouverture (C-82-2-22, C-82-2-23) | fiche **`drafted`** |
-| **81-1b** (écran des codes) | tout | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes()` (`vat-codes.api.ts:26`, pose `includeInactive=true`), le type `VatCodeResponse` et `codeLabel` (`vat-codes-labels.ts:85`, seul site de résolution du libellé d'un code, que 81-5a réemploie) pour la liste des codes du dialogue | code **en revue** (fiche `review`) |
+| **81-1b** (écran des codes) | tout | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes(date?)` (`vat-codes.api.ts:29`, pose `includeInactive=true`), le type `VatCodeResponse` et `codeLabel` (`vat-codes-labels.ts:85`, seul site de résolution du nom d'un code, lu par le sélecteur de 81-1d) | **fusionnée** |
+| **81-1c** (codes lisibles) | tout | jeu suisse aux codes lisibles (`TVA`, `IPM`, `IPI`…, `JEU_SUISSE`, `crates/kesh-core/src/accounting/vat_codes.rs:431`), `jurisdiction`, `GET /vat-codes?date=` et `atDate` (taux et chiffre à la date) ; les anciens noms (`VN`, `400N`…) n'existent plus | **fusionnée** |
+| **81-1d** (sélecteur de code) | tout | `VatCodeSelect.svelte` (`frontend/src/lib/features/vat-codes/`, props `:39-66`, `data-testid` `:261`, liste rendue **en place**, jamais dans un portail, testée dans le dialogue de l'application), `CodesALaDate` (`vat-codes-at-date.svelte.ts:39`) — **la cellule de code du dialogue** (AC-1) | **fusionnée** |
 | **81-3** (réglages par année) | tout *(validation P3)* | `getVatStatus(date)` (`frontend/src/lib/features/vat-settings/vat-settings.api.ts:34`), `VatStatusResponse` (`subject`, `reason` ∈ `not_registered` / `year_not_set`, `setting.method`, `vat-settings.types.ts:58-64`) : l'assujettissement et la méthode **à la date de l'écriture** décident des cellules du dialogue (AC-1) | **fusionnée** dans la branche de l'epic |
 
 ## Story
@@ -119,8 +121,15 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   `LINE_ATTRIBUTES_UNKNOWN_LINE` ne sort pas de la route (elle rend `400 VALIDATION_ERROR`). Test de la fonction pure sur
   les trois cas (requête, écriture, sans rang).
 - **Le dialogue** `frontend/src/lib/features/journal-entries/LineAttributesDialog.svelte` : les lignes (compte, débit,
-  crédit **en lecture seule**), et par ligne **la liste des codes** (codes actifs et code inactif déjà porté, libellé par
-  `codeLabel` de 81-1b, plus *Aucun*), le **rôle** et le **groupe** — **affichés, dérivés, non saisis** (C-82-2-22 :
+  crédit **en lecture seule**), et par ligne **le code TVA, par le sélecteur partagé de 81-1d** *(adaptation à 81-1d)* —
+  `VatCodeSelect` (`VatCodeSelect.svelte:39-66`), **aucune liste déroulante ni fonction de libellé propre au dialogue** :
+  `idPrefix` = `line-attributes-<lineId>` (champ `line-attributes-<lineId>-vat-code`), `label` = « Code TVA, ligne n »,
+  `codes` = la liste d'un chargeur `CodesALaDate` chargé **à la date de l'écriture** (`charger(entry.entryDate)`, à
+  l'ouverture ; libellés « nom clair, taux à la date (CODE · chiffre) »), `accountType` = type du compte de la ligne,
+  `method` = `setting.method` du statut de la date (`null` si non assujettie ou statut illisible), `stored` = le code
+  porté par la ligne relue (gardé et marqué « (inactif) » ou « (hors méthode) » s'il l'est devenu), `value` = le code
+  édité, `accountDefault` = `defaultVatCodeId` du compte de la ligne (« (défaut du compte) »), `provenance` = `null`
+  (le geste ne propose jamais rien, ci-dessous), « Aucune » pour retirer le code —, le **rôle** et le **groupe** — **affichés, dérivés, non saisis** (C-82-2-22 :
   81-5a n'offre aucun sélecteur de rôle ni de groupe ; le rôle se déduit du compte par `isVatAccountRole` / `isVatTaxRole`,
   le groupe se déduit à la pose d'un code par `groupFor`, **fonctions de `vat-lines.ts` réemployées, non recopiées** ;
   *validation P5, L4* : `groupFor(lines, uid, codeId)` lit des lignes de formulaire à `uid` — le dialogue les lui
@@ -143,7 +152,9 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
     ni ne supprime de ligne) ; il montre la phrase de 81-5a (« la base se saisit TVA comprise ») et retire le code d'une
     ligne `tax` si l'utilisateur le demande ; un code posé sur un compte de TVA (rôle `tax`) n'est pas empêché, **comme
     au formulaire** : le serveur le refuse sous la ligne (`VAT_TAX_LINE_NOT_ALLOWED`) *(validation P4, L4)*. **Rôles différés** (`VatPayableDeferred`, `VatRecoverableDeferred`) :
-    cellule du code désactivée sauf *Aucun* (`VAT_ROLE_DEFERRED_NOT_SUPPORTED` jusqu'à TVA-7). **Recoder une base**
+    cellule du code désactivée sauf *Aucun* (`VAT_ROLE_DEFERRED_NOT_SUPPORTED` jusqu'à TVA-7) — avec le sélecteur de 81-1d :
+    ligne sans code, `disabled` et `hint` (la phrase de la cause, reliée par `aria-describedby`) ; ligne codée, `codes`
+    réduits au seul code porté, si bien que le sélecteur n'offre que « Aucune » ou ce code *(adaptation à 81-1d)*. **Recoder une base**
     d'un groupe qui a une ligne `tax` laisse cette ligne sans base : le serveur la refuse
     (`VAT_TAX_LINE_WITHOUT_BASE` ou `VAT_GROUP_MIXED_CODES`), sous la ligne ; l'utilisateur recode la ligne `tax` dans le
     même envoi (le serveur juge l'écriture entière **après** modification, 82-2a AC-6) — le dialogue ne le fait pas à sa
@@ -191,7 +202,9 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   du dialogue** (`trapFocus` et `preventScroll` vrais par défaut dans bits-ui) : tout contrôle qu'un portail rend hors de
   `Dialog.Content` est inatteignable à la tabulation et au clic — la liste des codes et celle des projets sont donc des
   **`<select>` natifs**, comme `ProjectReassignDialog` (`project-reassign-{id}`), jamais un composant à portail
-  (`$lib/components/ui/select`, combobox) ; le dialogue reprend aussi `escapeKeydownBehavior`,
+  (`$lib/components/ui/select`, combobox) — **sauf le code TVA**, dont `VatCodeSelect` rend sa liste **en place** dans
+  `Dialog.Content`, consomme *Échap* liste ouverte et a été éprouvé dans le dialogue de l'application (81-1d, AC-3) : il
+  n'est pas un composant à portail *(adaptation à 81-1d)* ; le dialogue reprend aussi `escapeKeydownBehavior`,
   `interactOutsideBehavior` et `showCloseButton` conditionnés par `submitting` (`ProjectReassignDialog.svelte`), et
   une **largeur et une hauteur propres** — `Dialog.Content` est à `sm:max-w-sm` par défaut, trop étroit pour une ligne
   de huit cellules : `class="max-h-[85vh] overflow-y-auto sm:max-w-4xl"` (patron `EntryDocuments.svelte:114`),
@@ -292,14 +305,22 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   recodées dans un envoi), **cellules selon le statut** (`not_registered` sans ligne codée : aucune cellule ; `year_not_set` :
   cellules et avis ; TDFN : phrase de 81-5a, et un code posé sur un compte de TVA rend le refus
   `VAT_TAX_LINE_NOT_ALLOWED` sous la ligne (réponse simulée) ; comptes non chargés : cellules désactivées, avis ;
-  envoi désactivé sans changement ; rôle différé : *Aucun* seul ; base déclarée
+  envoi désactivé sans changement ; rôle différé : *Aucun* seul ; **cellule de code** = `VatCodeSelect` (testids
+  `line-attributes-<lineId>-vat-code`, `-option-<code>`, `-none`), chargé à la date de l'écriture, `stored` gardé et
+  marqué quand il est devenu inactif, « (défaut du compte) » sur le défaut du compte, aucun « Selon compte » — le
+  comportement du composant lui-même n'est pas re-testé (81-1d le couvre) ; **codes de test tirés de la fixture
+  `jeu-suisse.test-helper.ts` de 81-1d ou d'une fixture propre, retrouvés par genre et catégorie, jamais par un ancien nom
+  (`VN`, `400N`…)** ; base déclarée
   seulement sur une ligne `tax`), **aucun appel `proposeVatCode`** à l'ouverture ni au changement de code, parcours
   d'accusé (409 puis renvoi), 403 affiché (réponse simulée), refus du serveur affiché sans fermer le dialogue, `warnings`
   de la réponse affichés, accessibilité (ci-dessus).
 - **E2E partiel** (Playwright, spec neuve `frontend/tests/e2e/journal-entry-line-attributes.spec.ts`, patron
   `project-reassignment.spec.ts` : montage par l'API, verrou des livres levé en `finally` et par un `beforeAll`, utilisateur
   Comptable par `createUser`, captures sous `KESH_E2E_CAPTURES_DIR`) : société assujettie à l'année de l'écriture (réglage
-  de 81-3 et codes de 81-1a posés par l'API ; T0 relit les fixtures de l'E2E de 81-5a, AC-13 ; *validation P5, L6* : le
+  de 81-3 et codes de 81-1a posés par l'API ; T0 relit les fixtures de l'E2E de 81-5a, AC-13 ; *adaptation à 81-1c* : le
+  code à poser se retrouve par l'API du catalogue (`GET /api/v1/vat-codes?date=`) par son genre et sa catégorie (par
+  exemple vente, `rateCategory` `normal`, sans chiffre posé — `TVA` dans le jeu de 81-1c), jamais par un nom écrit en
+  dur, et se choisit dans le sélecteur par `line-attributes-<lineId>-vat-code-option-<code>` ; *validation P5, L6* : le
   réglage et l'inscription posés sont **retirés en `finally`** (patron `vat-settings.spec.ts:45-51`), la société d'essai
   étant partagée avec les autres specs : sinon elle reste assujettie et fait rougir celles qui la lisent non inscrite) ; sur une écriture d'une
   période verrouillée, l'Administrateur change le code d'une ligne et confirme : la fiche montre le nouveau code, la
@@ -360,7 +381,7 @@ PDF aplati (`pdftotext … | tr '\n' ' '`).
   `vat-code-visibility.ts` ; `vat-entry-warnings.ts` ; **où vivent réellement les cellules TVA** — composant ou balisage
   du formulaire — et si `vat-entry.svelte.ts` se monte hors du formulaire : sinon, T2 écrit les cellules du dialogue
   **sur les fonctions pures**, sans les recopier ni extraire le formulaire de 81-5a) ; 81-3 (`getVatStatus`) ; 81-1b
-  (`features/vat-codes/`, `codeLabel`). Relire les lignes citées, et les phrases de la fiche à réécrire
+  (`features/vat-codes/`, `codeLabel`) ; 81-1d, fusionnée (props et `data-testid` de `VatCodeSelect`, `CodesALaDate`). Relire les lignes citées, et les phrases de la fiche à réécrire
   (`blocker-messages.ts`, `edit-permission-messages.ts` de 88-2 et leurs tests ; *validation P4*). Écarts au Change
   Log, ligne lue citée.
 - [ ] **T1 — Client et types** (AC-1) : `patchLineAttributes`, types, test du client.
@@ -465,6 +486,15 @@ cette fille.
   montants, une pièce rendait `remaining = null` à côté du même bouton (`edit-permission-messages.test.ts:97-104` sur
   `epic/tva-8-gels`). Alternatives : laisser `null` (le bouton sans phrase sur une branche, une phrase sur l'autre) ;
   une phrase propre au gel des montants (une clé de plus pour le même sens). Réversible : une condition.
+
+- **C-82-2-33** *(adaptation à 81-1c et 81-1d, 2026-12-05)* — **La cellule de code du dialogue est le sélecteur
+  partagé de 81-1d.** Contexte : la décision de conception de 81-1c (§ 4) factorise le choix d'un code dans un seul
+  composant, réemployé par les fiches d'écran de l'Epic 82 ; la version précédente prescrivait un `<select>` natif à
+  cause du piège de focus, que le composant de 81-1d respecte (liste en place, *Échap* consommé, éprouvé dans le dialogue
+  de l'application). Retenu : `VatCodeSelect` chargé à la date de l'écriture, `accountType` du compte de la ligne,
+  `method` de la date, `stored` = code relu, `accountDefault` = défaut du compte, `provenance` toujours `null` ; rôle
+  différé : `codes` réduits au code porté. Alternatives : garder le `<select>` natif (doublon du sélecteur, contraire à la
+  décision) ; offrir la proposition de compte (contraire au geste, qui n'infère jamais un code). Réversible : oui.
 
 ### Questions produit
 
@@ -613,3 +643,13 @@ cette fille.
   n'est pas vrai quand le prédicat n'offre pas le bouton → reformulé. Aucun MEDIUM+ : rien ne vient d'une remédiation ;
   pas de signal de splitting (un module, aucun recyclage dans cette passe). **Validation terminée : statut
   `ready-for-dev`.** Rien à signaler sur la mère ni sur 82-2a.
+- 2026-12-05 — **Adaptation à 81-1c et 81-1d (orchestrateur)**. 81-1c (codes lisibles, `atDate`) et 81-1d (sélecteur
+  partagé `VatCodeSelect`, chargeur daté `CodesALaDate`) sont fusionnées dans la branche de l'epic ; relu au code :
+  `VatCodeSelect.svelte:39-66` (props), `:261` (`data-testid`), liste rendue en place (commentaire d'en-tête `:13-14`),
+  `vat-codes-at-date.svelte.ts:39`, `vat-codes.api.ts:29`, `JEU_SUISSE` `vat_codes.rs:431`. Changements : Dépendances
+  (81-1b, 81-1c, 81-1d fusionnées) ; AC-1, la cellule de code du dialogue est `VatCodeSelect` (chargé à la date de
+  l'écriture, `accountType` du compte de la ligne, `method` de la date, `stored`, `accountDefault`, `provenance` `null`),
+  exception au « `<select>` natif » du piège de focus (le projet reste natif), rôle différé par `codes` réduits au code
+  porté ; Vitest et E2E sans ancien nom de code (codes retrouvés par genre et catégorie, par l'API du catalogue) et
+  pilotés par les `data-testid` du sélecteur ; T0 ; choix C-82-2-33. Modules : toujours deux. Statut : `ready-for-dev`
+  (inchangé) ; changement localisé à la cellule de code : une passe ciblée suffit.
