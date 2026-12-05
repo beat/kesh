@@ -31,6 +31,46 @@ export interface JournalEntryLineResponse {
 	 * `currency` est la devise **du compte**, lue par le serveur (T3).
 	 */
 	foreign?: ForeignLineResponse;
+	/**
+	 * Story 81-5a (AC-7) — attributs TVA de la ligne (81-4a) ; **omis** pour une ligne sans
+	 * TVA. Le rôle porte les quatre valeurs de l'API : une ligne relue les renvoie telles
+	 * quelles au `PUT`.
+	 */
+	vat?: VatLineResponse;
+}
+
+/** Story 81-5a (AC-7) — rôle d'une ligne codée, les quatre valeurs de l'API. */
+export type VatLineRole = 'base' | 'tax' | 'base_deferred' | 'tax_deferred';
+
+/** Story 81-5a (AC-7) — `vat` d'une ligne rendue (81-4a, `VatLineResponse`). */
+export interface VatLineResponse {
+	codeId: number;
+	role: VatLineRole;
+	group: number;
+	/** Base déclarée d'une ligne `tax`, chaîne décimale ; omise sans base. */
+	baseAmount?: string;
+}
+
+/** Story 81-5a (AC-7) — `vat` d'une ligne envoyée (`VatLineRequest` du serveur). */
+export interface VatLineRequest {
+	codeId: number;
+	role: VatLineRole;
+	group: number;
+	baseAmount?: string;
+}
+
+/**
+ * Story 81-5a (AC-6 b) — un avertissement de la réponse du `POST` / `PUT`, **à plat**, tel que
+ * le serveur l'écrit (`avertissement_json`, `kesh-db/src/repositories/vat_lines.rs`) :
+ * `line` est le rang 1-based de la ligne dans le corps envoyé.
+ */
+export interface VatEntryWarning {
+	code: string;
+	line: number;
+	group: number;
+	expected?: string;
+	found?: string;
+	category?: string;
 }
 
 /** Story 37-3b (AC-3) — `foreign` d'une ligne rendue par le serveur. */
@@ -74,6 +114,11 @@ export interface JournalEntryResponse {
 	lines: JournalEntryLineResponse[];
 	createdAt: string;
 	updatedAt: string;
+	/**
+	 * Story 81-5a (AC-6 b) — avertissements TVA de la réponse du `POST` / `PUT` (81-4b) ;
+	 * omis sans avertissement. Jamais bloquants : l'écriture est enregistrée.
+	 */
+	warnings?: VatEntryWarning[];
 }
 
 /**
@@ -164,7 +209,17 @@ export interface CreateJournalEntryLineRequest {
 	projectId?: number | null;
 	/** Story 37-3b — partie en devise (absente pour une ligne CHF). */
 	foreign?: ForeignLineRequest;
+	/** Story 81-5a (AC-7) — attributs TVA ; absents pour une ligne sans code. */
+	vat?: VatLineRequest;
 }
+
+/**
+ * Story 81-5a (AC-7) — une entrée de la conversion : ses lignes ne portent pas `vat` (le
+ * serveur la refuse, C-4a-v1-1).
+ */
+export type ConversionEntryRequest = Omit<CreateJournalEntryRequest, 'lines'> & {
+	lines: Omit<CreateJournalEntryLineRequest, 'vat'>[];
+};
 
 /**
  * Story 37-3b (AC-2 bis) — corps de `POST /journal-entries/conversions` : deux
@@ -172,7 +227,7 @@ export interface CreateJournalEntryLineRequest {
  * différence (A31) — l'écran ne l'envoie pas, il porte la ligne qu'il montre.
  */
 export interface CreateConversionRequest {
-	entries: [CreateJournalEntryRequest, CreateJournalEntryRequest];
+	entries: [ConversionEntryRequest, ConversionEntryRequest];
 	completeDifference?: boolean;
 	/**
 	 * Story 53-1b (#1365) — la confirmation qui lève le refus
