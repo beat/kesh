@@ -52,8 +52,12 @@ exactement ce qui change**.
 table des onglets de la coque** de 82-3c (`VatRecodingScreen.svelte`, AC-1 bis de sa fiche) — « Lignes de TVA à apparier »,
 `?vue=appariement` — et la barre d'onglets, que la coque n'affiche qu'à partir de deux onglets, apparaît. ⚠️ **Le test de 82-3c « aucune barre
 avec un seul onglet » se joue sur la table réelle** : il rougit dès cette ligne ajoutée. La story le **rejoue sur une table
-d'un seul onglet injectée** (si la coque de 82-3c reçoit sa table en propriété ; T0 le relit) ou, sinon, le **remplace** par le
-test « barre à deux onglets » de l'AC-7 — **seule retouche d'assertion de 82-3c, écrite au Change Log** (C-82-4b-9). L'URL (`?vue=`,
+d'un seul onglet injectée** : 82-3c teste déjà sa coque « avec un faux second onglet d'essai » (AC-9 de sa fiche, vidage
+inter-onglets), donc la coque reçoit une table d'essai ; T0 relit par où (propriété ou autre). Si T0 ne trouve aucune
+injection, la story ajoute à la coque une propriété facultative de table, **par défaut la table réelle** (retouche de code
+de 82-3c sans changement de comportement), et y rejoue le test — l'assertion « aucune barre avec un seul onglet » est
+**gardée, non supprimée** ; seul son montage change, **seule retouche d'un test de 82-3c, écrite au Change Log**
+(C-82-4b-9). L'URL (`?vue=`,
 valeur inconnue → `lignes`, `goto` sans `replaceState`), le patron ARIA des onglets (`tablist`, `tab`, `tabpanel`, flèches)
 et la période partagée sont **ceux de la coque**, non réécrits ici ; le titre d'onglet de la page ne change pas. Composant
 `frontend/src/lib/features/vat-recoding/VatPairingTab.svelte` ; client et types dans la feature `vat-recoding/`
@@ -84,10 +88,14 @@ contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis 
   pas : rattachez sa TVA à la main à l'une des bases depuis la fiche, l'écart sera signalé » (82-4a Q-82-4a-4 : le `PUT`
   est refusé pour l'écriture d'une pièce, `crates/kesh-db/src/repositories/journal_entries.rs:1981-1983` ; le geste pose la
   TVA sur un groupe en acceptant l'avertissement) ; `RATE_MISSING` : « aucun taux de TVA à cette date : complétez les
-  taux » ; `DEFERRED_VAT_ACCOUNT` : « pas encore pris en charge par Kesh » ; **les trois raisons d'écriture partagées avec
-  82-3c** (`RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `NOT_ASSESSED`, mêmes chaînes JSON, 82-4a AC-1) : **la phrase de
-  `raisonSansProposition` de 82-3c**, à laquelle `raisonARattacher` délègue (une clé par raison, `vat-recoding-reason-` ;
-  C-82-4b-7) — dont la phrase de `NET_RATE_VAT_LINE` ne doit pas promettre une correction refusée pour l'écriture d'une
+  taux » ; `DEFERRED_VAT_ACCOUNT` : « pas encore pris en charge par Kesh » ; `NOT_ASSESSED` (raison d'écriture, **phrase
+  propre à l'onglet**, C-82-4b-11) : « date hors de l'assujettissement, ou année de TVA non réglée : une ligne de TVA n'y a
+  pas sa place — vérifiez la date de l'écriture ou réglez l'année dans les paramètres TVA ; une fois l'année réglée,
+  l'écriture redevient appariable » (82-4a : `MotifNonAssujetti::HorsInscription` et `AnneeNonReglee`, aucune paire ;
+  la même chaîne JSON désigne à 82-3c une **ligne de base** à qui choisir un code hors champ au sélecteur — un autre
+  fait, un autre remède) ; **les deux raisons d'écriture partagées avec 82-3c** (`RECEIVED_MODE`, `NET_RATE_VAT_LINE`,
+  mêmes chaînes JSON et même fait, 82-4a AC-1) : **la phrase de `raisonSansProposition` de 82-3c**, à laquelle
+  `raisonARattacher` délègue (une clé par raison, `vat-recoding-reason-` ; C-82-4b-7) — dont la phrase de `NET_RATE_VAT_LINE` ne doit pas promettre une correction refusée pour l'écriture d'une
   pièce (82-3c l'a remédié à sa validation P3 : « ses lignes de TVA sont à revoir dans l'écriture » ; T0 le relit, et un test
   refuse toute promesse de correction) — et le lien vers la fiche de l'écriture
   (`EntryLink`, `newTab`) ; aucune case ; une raison d'écriture (`pairing.reason`) se dit **une fois** pour l'écriture, non
@@ -96,9 +104,16 @@ contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis 
   permis, rôle `Admin` / `Comptable`), appelée **sans `choix`** (aucun sélecteur) : un refus à blanc (`check.refusal`)
   désactive les cases de l'écriture **sans libération possible** (la remédiation passe par la fiche ; C-82-4b-3) et
   s'affiche par `motifRefus(check.refusal.code, …)` de 82-3c avec le rang de la ligne ; `check.warnings` affichés comme
-  à 82-3c (AC-3) : **`avertissementApercu(w)` de 82-3c réemployée** (un `VAT_AMOUNT_DEVIATION` à `found` `"0.00"` — celui
-  d'un groupe existant resté sans ligne `tax`, que l'aperçu de 82-4a rend, C-82-4a-13 — devient la **note neutre**
-  `vat-recoding-note-no-tax-line`, non une alarme), tout autre avertissement par `vat-entry-warnings.ts` (81-5a) ; le
+  à 82-3c (AC-3) : **la règle d'`avertissementApercu(w)` de 82-3c réemployée** (un `VAT_AMOUNT_DEVIATION` à `found`
+  `"0.00"` — ici celui d'un groupe existant resté sans ligne `tax`, que l'aperçu de 82-4a rend, C-82-4a-13 — est une
+  **note neutre**, `role="note"`, non une alarme), tout autre avertissement par `vat-entry-warnings.ts` (81-5a). ⚠️ **Pas
+  la phrase de 82-3c** (`vat-recoding-note-no-tax-line`, « l'écriture ne porte pas de ligne de TVA… ») : une écriture de
+  cet onglet porte toujours une ligne de TVA, la phrase y serait fausse. Phrase propre
+  `vat-recoding-pairing-note-group-without-tax` : « Ligne n : aucune ligne de TVA n'est rattachée à ce groupe (attendue :
+  X). Si l'une des lignes de TVA de l'écriture lui revient, rattachez-la à la main depuis la fiche de l'écriture. » Si
+  `avertissementApercu` de 82-3c ne sépare pas son test de sa phrase, la story en fait un paramètre de clé (par défaut celle
+  de 82-3c) ou en extrait le prédicat, **sans changer la phrase ni les tests de 82-3c** ; le compte rendu
+  (`VatRecodingReport`) reçoit cette phrase par ses paramètres, comme ses libellés (C-82-4b-10) ; le
   compteur de l'AC-4 dit « dont K avec avertissement » comme celui de 82-3c (C-82-3c-11) ;
 - **sélection partielle dans une écriture** : quand une écriture porte plusieurs paires et que certaines seulement sont
   cochées, une phrase sous l'écriture dit que **les liens non cochés ne seront plus proposés** après l'application et se
@@ -115,7 +130,8 @@ contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis 
   (« Apparier la TVA de la ligne 3 de l'écriture n° 41 »), compteur et compte rendu en `aria-live="polite"`.
 
 **AC-4 — Sélection, envoi, accusé, compte rendu.** « Tout sélectionner sur la page » (paires des écritures
-sélectionnables) ; compteur « N liens dans M écritures » ; « Apparier la sélection », désactivé pendant l'envoi et sur
+sélectionnables) ; compteur « N liens dans M écritures, dont K avec avertissement » (K : écritures sélectionnées dont `check.warnings` n'est
+pas vide, notes neutres comprises, comme 82-3c C-82-3c-11) ; « Apparier la sélection », désactivé pendant l'envoi et sur
 sélection vide. Corps par une fonction pure `corpsAppariement(selection, entries)` (`vat-pairing.ts`) : par écriture,
 `entryId`, `version` de l'aperçu, les paires cochées (`taxLineId`, `vatCodeId`, `baseLineIds` tels que lus) ; découpage en
 lots aux bornes de 82-3b (constantes de `vat-recoding.types.ts`, 82-3c, réemployées ; lignes comptées = **les lignes
@@ -142,10 +158,10 @@ réemployée.
 
 **AC-6 — i18n et gardes.** Chaînes dans les quatre catalogues, préfixe `vat-recoding-pairing-` (la feature `vat-recoding/`
 garde son préfixe pour `lint-i18n-ownership`) ; `raisonARattacher` est une table close (raison → `[suffixe de clé, repli
-français]`, un seul site de gabarit `i18nMsg` sous `vat-recoding-pairing-reason-`, patron de `motifRefus`) des **six**
-raisons propres à l'appariement (`AMBIGUOUS`, `NO_MATCH`, `NO_BASE`, `SEVERAL_CODES`, `RATE_MISSING`,
-`DEFERRED_VAT_ACCOUNT`), qui **délègue** les trois raisons partagées (`RECEIVED_MODE`, `NET_RATE_VAT_LINE`,
-`NOT_ASSESSED`) à `raisonSansProposition` de 82-3c, sans seconde clé (C-82-4b-7) ; inscrite aux tables des gardes de clés
+français]`, un seul site de gabarit `i18nMsg` sous `vat-recoding-pairing-reason-`, patron de `motifRefus`) des **sept**
+raisons propres à l'onglet (`AMBIGUOUS`, `NO_MATCH`, `NO_BASE`, `SEVERAL_CODES`, `RATE_MISSING`,
+`DEFERRED_VAT_ACCOUNT`, `NOT_ASSESSED` — C-82-4b-11), qui **délègue** les deux raisons partagées (`RECEIVED_MODE`,
+`NET_RATE_VAT_LINE`) à `raisonSansProposition` de 82-3c, sans seconde clé (C-82-4b-7) ; inscrite aux tables des gardes de clés
 dynamiques de `frontend/src/lib/shared/i18n-keys.test.ts` (`MOTIFS_DYNAMIQUES` `:1506`, `CARDINALITES` `:1603`,
 `SITES_GABARIT_ATTENDUS` `:1697`, relues à T0) ; une raison inconnue s'affiche par son code, jamais vide ;
 `sitesTotal` recompté depuis la source après la fusion ; aucune fonction `*Label` à littéral ; un repli par clé. **Garde de
@@ -162,16 +178,17 @@ d'une unité.
 **AC-7 — Tests.**
 - **Vitest** : `corpsAppariement` (paires cochées seules, lot découpé au compte des lignes **citées** — un groupe existant
   à nombreuses bases déjà codées compte toutes ses bases —, paire contre-passée gardée, écriture sans paire cochée omise,
-  accusé) ; `raisonARattacher` (chaque raison propre, délégation des trois raisons partagées à `raisonSansProposition`,
-  raison inconnue) ; onglet : barre à deux onglets et URL, lien depuis la raison `VAT_LINE_TO_PAIR` de l'autre onglet,
+  accusé) ; `raisonARattacher` (chaque raison propre, `NOT_ASSESSED` par sa phrase propre et non par celle de 82-3c, délégation des
+  deux raisons partagées à `raisonSansProposition`, raison inconnue) ; onglet : barre à deux onglets et URL, lien depuis la raison `VAT_LINE_TO_PAIR` de l'autre onglet,
   période partagée, rendu d'une écriture de chaque état et de chaque raison, case décochée au départ, mention « la base
   recevra aussi ce code », phrase de sélection partielle (deux paires, une cochée), filtre local, paire contre-passée cochée
   ensemble (même `lineOrder` et même code ; sans paire de même rang : phrase), phrase de `SEVERAL_CODES` (deux recours :
   écriture saisie à la main, écriture d'une pièce), onglet périmé après application dans chacun des deux onglets, valeur de
   `vue` inconnue, clavier des onglets,
   confirmation d'accusé, compte rendu avec
-  `VAT_PAIRING_NO_LONGER_MATCHES` (rang de la ligne de TVA par `lineOrder`), `check.warnings` à `found` `"0.00"` rendu en
-  note neutre, relecture, double clic (un envoi), pagination.
+  `VAT_PAIRING_NO_LONGER_MATCHES` (rang de la ligne de TVA par `lineOrder` ; `taxLineId` absent de l'aperçu : phrase sans
+  rang, non vide), `check.warnings` à `found` `"0.00"` rendu en note neutre **par la phrase de l'onglet** (non celle de
+  82-3c), à l'aperçu et au compte rendu, compteur « dont K avec avertissement », relecture, double clic (un envoi), pagination.
 - **E2E partiel** (`frontend/tests/e2e/vat-pairing.spec.ts`, sélecteurs par `data-testid`) : société de démonstration
   assujettie (année réglée posée par l'API **après** la création des écritures, pour que celles-ci restent sans code), défaut
   de compte sur les charges, trois écritures d'achat sans code portant l'impôt préalable (une exacte, une à deux centimes,
@@ -206,7 +223,7 @@ identifiant de société passé, aucun cache entre sociétés. *Registres de rou
   `decouperEnLots`, `corpsApplication`, `motifRefus`, `raisonSansProposition`, phrase de `VAT_LINE_TO_PAIR`) et ce qui en
   est réemployable tel quel — sinon le rendre générique sans changer le comportement de
   l'onglet de 82-3c (ses tests verts sans retouche d'assertion, **sauf** le test « aucune barre avec un seul onglet », AC-1, C-82-4b-9) ; 81-1b, 88-2, 81-5a (`vat-entry-warnings.ts`), 82-2b (bouton
-  de la fiche) ; **phrase de `NOT_ASSESSED` de `raisonSansProposition`** relue : elle ne doit pas renvoyer à un sélecteur de code (aucun ici), sinon `raisonARattacher` la traite à part (écart au Change Log). Écarts au Change Log, ligne lue citée.
+  de la fiche) ; *(validation P4 : `NOT_ASSESSED` a sa phrase propre dans `raisonARattacher`, C-82-4b-11 — la phrase de 82-3c vise une ligne de base et son sélecteur ; T0 relit seulement que `raisonSansProposition` n'est pas appelée pour elle)* ; forme d'`avertissementApercu` de 82-3c relue (test de `found` nul séparable de sa phrase, ou non ; AC-3, C-82-4b-10). Écarts au Change Log, ligne lue citée.
 - [ ] **T1 — Fonctions pures et client** (AC-3, AC-4, AC-6) : `corpsAppariement`, `raisonARattacher` ; Vitest rouges d'abord.
 - [ ] **T2 — Onglets et onglet d'appariement** (AC-1 à AC-5) ; Vitest.
 - [ ] **T3 — i18n et gardes** (AC-6).
@@ -257,7 +274,8 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   période ; (c) une fonction de découpage en lots générique sur l'élément (clé d'écriture, nombre de lignes, partenaire
   contre-passé) ; (d) `etatEcriture` sur un type structurel commun aux deux projections (identité, `version`, verdicts,
   `check`, partenaire), `choix` facultatif ; (e) le dialogue d'accusé et le compte rendu. Les tests de 82-3c restent verts
-  sans retouche d'assertion ; si l'extraction touche plus que ces pièces, la story est redécoupée.
+  sans retouche d'assertion *(validation P4 : sauf le test « aucune barre avec un seul onglet », rejoué sur une table
+  injectée, C-82-4b-9)* ; si l'extraction touche plus que ces pièces, la story est redécoupée.
 - **C-82-4b-3** — **Pas de sélecteur de code ni de rattachement manuel dans l'onglet** : la proposition se confirme ou non ;
   le rattachement manuel passe par la fiche (dialogue de 82-2b). Alternative : un éditeur de paires dans l'onglet — un
   second écran du geste, à ajouter si l'usage le demande (Q-82-4b-2).
@@ -271,7 +289,8 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   seul.
 - **C-82-4b-7** *(validation P2)* — **Une clé par raison partagée** : `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `NOT_ASSESSED`
   (mêmes chaînes que `RaisonSansProposition` de 82-3b, 82-4a AC-1) se traduisent par `raisonSansProposition` de 82-3c, à
-  laquelle `raisonARattacher` délègue. Alternative : une seconde phrase par raison dans le bloc de cette story — deux textes
+  laquelle `raisonARattacher` délègue. *(Validation P4 : `NOT_ASSESSED` en sort, C-82-4b-11 ; restent `RECEIVED_MODE` et
+  `NET_RATE_VAT_LINE`.)* Alternative : une seconde phrase par raison dans le bloc de cette story — deux textes
   du même fait, qui divergeraient (DRY). Réversible : table interne.
 - **C-82-4b-8** *(validation P2)* — **Remède selon que l'écriture est modifiable** : la phrase renvoie à la fiche de
   l'écriture, où le formulaire (écriture modifiable) ou *Modifier les attributs* (82-2b, sinon) rattache la ligne ; l'onglet
@@ -282,11 +301,27 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   assertion de 82-3c que cette story retouche** : ajouter la ligne de la table rend la barre visible, et le test, joué sur
   la table réelle, rougirait. Option retenue : le rejouer sur une table d'un onglet injectée si la coque la reçoit en
   propriété, sinon le remplacer par le test à deux onglets de l'AC-7 ; écrit au Change Log. À signaler à 82-3c (fiche non
-  modifiée ici) : faire recevoir sa table d'onglets à la coque. Réversible (test seul).
+  modifiée ici) : faire recevoir sa table d'onglets à la coque. Réversible (test seul). *(Validation P4 : le remplacement
+  est retiré — il aurait laissé la branche « un seul onglet » de la coque sans test ; et 82-3c teste déjà sa coque avec un
+  faux second onglet, donc elle reçoit une table d'essai. Option retenue : rejouer sur une table injectée ; à défaut
+  d'injection, propriété facultative de table, par défaut la table réelle, ajoutée à la coque ; l'assertion est gardée.
+  AC-1.)*
 - **C-82-4b-10** *(validation P3)* — **Avertissements de l'aperçu rendus comme à 82-3c** (`avertissementApercu`, compteur
   « dont K avec avertissement ») : l'aperçu de 82-4a rend tous les avertissements de 81-4b, dont `VAT_AMOUNT_DEVIATION` à
   `found` `"0.00"` d'un groupe existant sans ligne `tax` (C-82-4a-13) ; deux rendus d'un même fait divergeraient (DRY).
   Alternative : la table de `vat-entry-warnings.ts` seule — une alarme pour un cas attendu, refusé par 82-3c. Réversible.
+  *(Validation P4 : la **règle** est réemployée — note neutre pour `found` nul —, non la **phrase** de 82-3c, fausse ici :
+  « l'écriture ne porte pas de ligne de TVA » alors qu'une écriture de cet onglet en porte toujours une. Phrase propre
+  `vat-recoding-pairing-note-group-without-tax`, passée au compte rendu par ses paramètres ; `avertissementApercu` rendue
+  paramétrable (clé par défaut celle de 82-3c) ou son prédicat extrait, sans changer la phrase ni les tests de 82-3c. AC-3.)*
+- **C-82-4b-11** *(validation P4)* — **`NOT_ASSESSED` a sa phrase propre dans l'onglet**, non celle de
+  `raisonSansProposition` : la même chaîne JSON nomme deux faits — à 82-3b/82-3c, une **ligne de base** à une date non
+  assujettie, à qui l'on choisit un code hors champ au sélecteur ; à 82-4a, une **écriture** dont la ligne de TVA tombe à
+  une date non assujettie ou dans une année non réglée (`MotifNonAssujetti::HorsInscription`, `AnneeNonReglee`), sans
+  sélecteur, remède « vérifier la date ou régler l'année ». Contexte : la P3 avait laissé à T0 le soin de constater
+  l'écart, avec un repli qui contredisait l'AC-6 (table de six raisons, trois déléguées) ; il se constate dès la fiche.
+  Alternative : un paramètre de contexte à `raisonSansProposition` (une table, deux phrases par raison — moins lisible).
+  Réversible : table interne ; une clé de plus au bloc `vat-recoding-pairing-reason-`.
 
 ### Questions produit
 
@@ -365,3 +400,23 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   lien `VAT_LINE_TO_PAIR`, C-82-4b-6, C-82-4b-7) : justes, aucun MEDIUM n'en vient. Signalé hors de cette fiche : 82-3c —
   faire recevoir sa table d'onglets à la coque (test à un onglet). Pas de signal de splitting (deux modules, aucun
   recyclage). Statut laissé `drafted` : MEDIUM remédiés, passe P4 ciblée requise.
+- 2026-12-05 — **Validation P4** (passe ciblée sur la remédiation de la P3, commit `a2e4815f9`, contexte frais ; rapport
+  `82-4b-validate-p4.md`) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW** avant remédiation. MEDIUM : (M1) la note neutre
+  réemployée de 82-3c (`vat-recoding-note-no-tax-line`, « l'écriture ne porte pas de ligne de TVA ») est **fausse dans cet
+  onglet**, dont chaque écriture porte une ligne de TVA : la règle d'`avertissementApercu` est gardée, la phrase devient
+  propre (`vat-recoding-pairing-note-group-without-tax`), passée au compte rendu par ses paramètres (AC-3, AC-7,
+  C-82-4b-10) — origine : remédiation M2 de la P3 (**recyclage**) ; (M2) `NOT_ASSESSED` délégué à `raisonSansProposition`
+  alors que la même chaîne nomme à 82-3c une ligne de base à coder hors champ au sélecteur, et à 82-4a une écriture à date
+  non assujettie ou d'année non réglée (82-4a, `MotifNonAssujetti::AnneeNonReglee`) ; le repli de T0 ajouté en P3
+  contredisait l'AC-6 (six raisons, trois déléguées) et l'AC-7 → phrase propre, sept raisons propres, deux déléguées
+  (AC-3, AC-6, AC-7, T0, C-82-4b-7, C-82-4b-11) — origine : conception d'origine (C-82-4b-7, P2) rendue contradictoire par
+  la remédiation de la P3. LOW remédiés : (L1) le repli « remplacer le test à un onglet » retiré — 82-3c teste déjà sa
+  coque avec un faux second onglet ; à défaut d'injection, propriété de table facultative par défaut réelle, assertion
+  gardée (AC-1, C-82-4b-9) ; (L2) compteur de l'AC-4 sans « dont K », contraire à l'AC-3 ; (L3) C-82-4b-2 disait encore
+  « tests de 82-3c sans retouche d'assertion » sans l'exception C-82-4b-9 ; (L4) tests manquants (compteur K, `taxLineId`
+  absent de l'aperçu → phrase sans rang). Relu et conforme : états des dépendances (82-4a P4, 82-3c P5, 82-2b P8
+  `ready-for-dev` ; 81-5a `drafted`) ; `journal_entries.rs:3745-3750` (commentaire de l'ordre contractuel) et `:3761`
+  (`ORDER BY line_order FOR UPDATE`), lignes de la contre-passation construites dans cet ordre ; AC-6 sans classement à
+  `AUTRES_CODES_VAT` (C-82-4a-14) ; adaptation `taxLineId` → `line` (82-4a : `details.taxLineId` d'une paire citée, donc
+  présente dans l'aperçu). Pas de signal de découpage (deux modules ; le recyclage M1 est confiné au texte d'un AC).
+  Statut laissé `drafted` : passe P5 ciblée requise.
