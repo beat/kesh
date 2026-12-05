@@ -1,6 +1,6 @@
 # Story 82-1b : Assistant de TVA côté serveur — l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-1-assistant-tva-serveur.md` (mère `split`, découpée à sa création le 2026-12-05, choix C-82-1-8).
      Les dépendances, le contexte, les choix C-82-1-1 à C-82-1-7 et les questions Q-82-1-1 à Q-82-1-3 sont dans la
@@ -130,7 +130,7 @@ valeur `"0.00"` du côté vide devenant `''`, patron d'aujourd'hui), le code
 retenu s'affiche **sous le sélecteur, sans en changer la valeur** (le sélecteur reste sur « Proposé par le compte »,
 afin qu'un changement de compte re-propose), sur une ligne « {code court} — {libellé} » (`codeLabel`) suivie de sa source
 entre parenthèses (« proposé par le compte », « équivalent pour la méthode » ; rien pour un code saisi), sans clé neuve
-pour la ligne elle-même *(validation P3, L-8)* ; `vatCodeId` `null` dans la réponse (aucun code : achat en TDFN, non
+pour la ligne elle-même *(validation P3, L-8)* ; `vatCodeId` `null` **ou absent** de la réponse (82-1a ne fixe pas la forme du champ sans code : les deux se lisent « aucun code », T0 relit ; *validation P7, L-2* ; aucun code : achat en TDFN, non
 assujettie sans défaut du compte) → aucune ligne de code retenu ; un code absent de `vatCodes` (liste en échec) → `#id`,
 comme le libellé proposé ci-dessous *(validation P6, L-4)*, et l'insertion passe par `handleAssistantApply` (confirmation de
 remplacement si le brouillon n'est pas vierge, `:598-605`). **Ce que l'assistant montre après l'appel n'est montré que si les lignes sont
@@ -383,7 +383,9 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   `seedTestState`, l'inscription et l'année de sa date de saisie (méthode effective, convention **HT** : `pricesIncludeVat`
   faux) ; les cas TTC de `vat-assistant.spec.ts` changent la convention de l'année par l'API de 81-3 au début du cas (les
   conventions restent modifiables, 81-3 AC-6) ; le cas non assujettie et le cas TDFN posent leur propre réglage.
-  *(validation P6, L-6)* La spec est en mode `serial` sur une base partagée (`workers: 1`) : **chaque cas pose le réglage
+  *(validation P6, L-6)* Les specs partagent une base (`playwright.config.ts:53`, `workers: 1`) ; `fx-entries.spec.ts` est
+  en mode `serial` (`:48`), l'ancienne `vat-purchase-assistant.spec.ts` ne l'est pas, et la spec renommée n'a pas à le devenir
+  *(validation P7, L-1 : la P6 la disait `serial`)* : **chaque cas pose le réglage
   qu'il suppose** au début (le cas HT remet la convention HT et la méthode effective), plutôt que de compter sur l'ordre
   des cas ou sur le seul `beforeAll`. Le code se
   **choisit dans le sélecteur** pour les cas de base ; un cas « proposé par le compte » pose d'abord le code par défaut du
@@ -732,3 +734,15 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   découpage : aucun (le MEDIUM vient de la rédaction d'origine ; les trois LOW recyclés sont des oublis de propagation, non de
   périmètre). Valeurs grepées après patch (`i18n-libelle-en-dur`, `CANDIDATES_ATTENDUES`, `(commentaire)`, `composant neuf contre`,
   `invoiced-vat-ambiguous`, `C-82-1b-10`) : aucun résidu. Statut : `drafted` (un MEDIUM trouvé : une passe P7 suit).
+- 2026-12-05 — **Validation P7** (passe ciblée sur le commit de la P6, lentille unique ; rapport `82-1b-validate-p7.md`, hors dépôt).
+  **Avant remédiation : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW.** Phrases changées par la P6 relues au code, justes :
+  `i18n-libelle-en-dur.test.ts` (`SUFFIXES` `:72`, `CANDIDATES_ATTENDUES` `:561` = 195, partition `:1078` = `ecartee` 21,
+  `conforme` 174, `rateLabel` `VatPurchaseAssistant.svelte:92`) ; `KNOWN_VIOLATIONS` `:94-118` jugé par fichier
+  (`lint-i18n-ownership.js:213-219`) ; commentaires `JournalEntryForm.svelte:112`, `:572`, `:1519` ; `getInvoiceSettings`
+  (`+page.svelte:204`, `[id]/+page.svelte:419`, tests `:40`, `:83`, `:956-958`, `:982-984`) ; stub (un seul bouton aujourd'hui) ;
+  lieu de réglage nommé « *Paramètres → TVA* » (carte « TVA » de la page Paramètres, titre `Paramètres TVA`), même forme que
+  82-5b ; C-82-1b-10 compatible avec la table de 81-5a (variables `$expected`, `$found`, étiquette ajoutée après la phrase).
+  LOW remédiés : L-1 (*recyclage* de la P6 L-6) l'affirmation « la spec est en mode `serial` » était fausse au code (seule
+  `fx-entries.spec.ts` l'est, `:48`) ; L-2 (*recyclage* de la P6 L-4) `vatCodeId` sans code : 82-1a ne dit pas `null` ou
+  omis, les deux se lisent « aucun code ». Modules : toujours deux. Signal de découpage : aucun. Valeurs grepées après patch
+  (`serial`, `vatCodeId` `null`) : aucun résidu. Statut : `ready-for-dev` (aucun finding au-dessus de LOW).
