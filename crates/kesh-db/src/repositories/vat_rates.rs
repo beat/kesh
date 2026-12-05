@@ -223,12 +223,19 @@ pub fn rates_of_priced_lines(lines: &[InvoiceLine]) -> Vec<Decimal> {
 /// [`has_overlap_in_category`]). Destinée à l'assistant de saisie de facture
 /// (résolution catégorie→taux à une date). Le rapport TVA (Story 11-2) groupe par
 /// `vat_rate` snapshoté sur la ligne et n'en a pas besoin.
-pub async fn find_for_category_at_date(
-    pool: &MySqlPool,
+///
+/// **Générique sur l'exécuteur** (Story tva1-4b, AC-5) : un pool, ou la
+/// transaction d'une écriture (`&mut **tx`) — les avertissements base × taux
+/// d'une écriture codée lisent le taux dans sa transaction.
+pub async fn find_for_category_at_date<'e, E>(
+    executor: E,
     company_id: i64,
     category: &str,
     date: NaiveDate,
-) -> Result<Option<VatRate>, DbError> {
+) -> Result<Option<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     let (predicat, dates) = PorteeTaux::ALaDate(date).predicat();
     let sql = format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
@@ -240,7 +247,7 @@ pub async fn find_for_category_at_date(
     for d in dates {
         query = query.bind(d);
     }
-    query.fetch_optional(pool).await.map_err(map_db_error)
+    query.fetch_optional(executor).await.map_err(map_db_error)
 }
 
 /// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — une clé `(company_id,

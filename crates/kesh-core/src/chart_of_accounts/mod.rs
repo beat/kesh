@@ -29,6 +29,23 @@ impl AccountType {
             Self::Expense => "Expense",
         }
     }
+
+    /// Les quatre types, dans l'ordre de déclaration.
+    pub const ALL: [AccountType; 4] = [Self::Asset, Self::Liability, Self::Revenue, Self::Expense];
+}
+
+/// Lecture **à l'octet** de la valeur stockée (`Asset`, `Liability`, `Revenue`,
+/// `Expense`) — Story tva1-4b : les contrôles de TVA lisent le type d'un compte
+/// en texte, sans conversion depuis le type de `kesh-db`.
+impl std::str::FromStr for AccountType {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .iter()
+            .find(|t| t.as_str() == s)
+            .copied()
+            .ok_or_else(|| format!("AccountType inconnu : {s}"))
+    }
 }
 
 /// Rôle métier explicite d'un compte (Story 14-3a).

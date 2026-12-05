@@ -287,12 +287,25 @@ async fn insert_lines(
 ///
 /// Précondition : `account_ids` non vide (garanti par les callers, qui rejettent
 /// une écriture sans lignes en amont — un `IN ()` serait du SQL invalide).
+///
+/// **Rend aussi le rôle et le type de chaque compte, en texte** (Story tva1-4b,
+/// AC-4) : la même requête, au même verrou partagé, lit deux colonnes de plus —
+/// un changement de rôle ou de type d'un compte se sérialise ainsi avec
+/// l'`INSERT` des lignes. Ils ne s'analysent que si le contrôle de TVA court
+/// (`vat_lines::controler_lignes`) ; le type de la table des devises ne change
+/// pas.
 async fn validate_lines_accounts_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     account_ids: &[i64],
     enforce_postable: bool,
-) -> Result<std::collections::HashMap<i64, Option<String>>, DbError> {
+) -> Result<
+    (
+        std::collections::HashMap<i64, Option<String>>,
+        super::vat_lines::RolesEtTypes,
+    ),
+    DbError,
+> {
     let placeholders = account_ids
         .iter()
         .map(|_| "?")
@@ -301,11 +314,19 @@ async fn validate_lines_accounts_in_tx(
     // Ni `active` ni `postable` dans le `WHERE` : la raison d'un refus se
     // décide ci-dessous, en Rust (Story 15-5a).
     let accounts_sql = format!(
-        "SELECT id, number, active, postable, currency FROM accounts \
+        "SELECT id, number, active, postable, currency, role, account_type FROM accounts \
          WHERE company_id = ? AND id IN ({placeholders}) LOCK IN SHARE MODE"
     );
 
-    type Row = (i64, String, bool, bool, Option<String>);
+    type Row = (
+        i64,
+        String,
+        bool,
+        bool,
+        Option<String>,
+        Option<String>,
+        String,
+    );
     let mut q = sqlx::query_as::<_, Row>(&accounts_sql).bind(company_id);
     for id in account_ids {
         q = q.bind(id);
@@ -317,12 +338,14 @@ async fn validate_lines_accounts_in_tx(
     unique_requested.dedup();
 
     // (1) Absent (inconnu / autre société) ou archivé — prime sur tout.
-    if found.len() != unique_requested.len() || found.iter().any(|(_, _, active, _, _)| !active) {
+    if found.len() != unique_requested.len() || found.iter().any(|r| !r.2) {
         return Err(DbError::InactiveOrInvalidAccounts);
     }
-    let devises: std::collections::HashMap<i64, Option<String>> = found
+    let devises: std::collections::HashMap<i64, Option<String>> =
+        found.iter().map(|r| (r.0, r.4.clone())).collect();
+    let roles_types: super::vat_lines::RolesEtTypes = found
         .iter()
-        .map(|(id, _, _, _, currency)| (*id, currency.clone()))
+        .map(|r| (r.0, (r.5.clone(), r.6.clone())))
         .collect();
 
     // (2) Story 47-1 (AC-6, R4) — les comptes désignés comme MIROIR par un
@@ -363,16 +386,16 @@ async fn validate_lines_accounts_in_tx(
     // message (`ACCOUNT_NOT_POSTABLE`).
     let non_postable: Vec<NonPostableAccount> = found
         .into_iter()
-        .filter(|(id, _, _, postable, _)| (enforce_postable && !postable) || mirrors.contains(id))
-        .map(|(account_id, account_number, _, _, _)| NonPostableAccount {
-            account_id,
-            account_number,
+        .filter(|r| (enforce_postable && !r.3) || mirrors.contains(&r.0))
+        .map(|r| NonPostableAccount {
+            account_id: r.0,
+            account_number: r.1,
         })
         .collect();
     if !non_postable.is_empty() {
         return Err(DbError::accounts_not_postable(non_postable));
     }
-    Ok(devises)
+    Ok((devises, roles_types))
 }
 
 /// Crée une écriture comptable (en-tête + lignes) dans une transaction
@@ -760,7 +783,7 @@ async fn create_in_tx_inner(
     // Validation factorisée (helper rollback-agnostique). La garde de
     // postabilité dépend de `enforce_postable` (D-A0) ; un compte non imputable
     // est refusé sous son nom, `AccountsNotPostable` (Story 15-5a).
-    let devises =
+    let (devises, roles_types) =
         validate_lines_accounts_in_tx(tx, new.company_id, &account_ids, enforce_postable).await?;
 
     // Étape 2-bis (Story 37-3a, AC-4 rangs 2 à 4) : le contrôle central des
@@ -780,6 +803,31 @@ async fn create_in_tx_inner(
         &mut new.lines,
     )
     .await?;
+
+    // Étape 2-ter (Story tva1-4b, AC-4, AC-5) : les contrôles de fond d'une
+    // écriture CODÉE — réglage TVA de la date, codes, taux —, après les comptes
+    // et les devises, avant le compteur et la règle anti-doublon (qui reste le
+    // dernier refus). Le verrou de période (étape 1-bis) les précède déjà : à la
+    // création, l'ordre des étapes n'est pas celui du `PUT`. ⛔ Ni lecture ni
+    // contrôle sans ligne codée, ni pour une contre-passation (C-4-10 : elle
+    // recopie les attributs sans contrôle) — `controle_tva_requis` est la seule
+    // porte.
+    let vat_warnings = if kesh_core::accounting::vat_lines::controle_tva_requis(
+        new.lines.iter().map(|l| l.vat.as_ref()),
+        reverses_entry_id.is_some(),
+    ) {
+        super::vat_lines::controler_lignes(
+            tx,
+            new.company_id,
+            new.entry_date,
+            &new.lines,
+            &roles_types,
+            &std::collections::HashSet::new(),
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
 
     // Étape 3 : consommer le prochain entry_number au COMPTEUR.
     //
@@ -922,7 +970,8 @@ async fn create_in_tx_inner(
     // Étape 8 (Story 3.5) : INSERT audit_log avant le COMMIT.
     // Le caller qui appelle create_in_tx peut ajouter son propre audit
     // (ex. validate_invoice ajoute « invoice.validated » en complément).
-    let snapshot = entry_snapshot_json(&entry, &lines);
+    let mut snapshot = entry_snapshot_json(&entry, &lines);
+    with_vat_warnings(&mut snapshot, &vat_warnings);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -954,7 +1003,30 @@ async fn create_in_tx_inner(
         .await?;
     }
 
-    Ok(JournalEntryWithLines { entry, lines })
+    Ok(JournalEntryWithLines {
+        entry,
+        lines,
+        vat_warnings,
+    })
+}
+
+/// Story tva1-4b (AC-5, principe 5 de la conception) — pose la clé
+/// `vatWarnings` à la **racine** des détails d'audit d'une écriture quand il y a
+/// des avertissements de TVA ; sans avertissement, les détails restent ceux
+/// d'avant la story, à l'octet.
+fn with_vat_warnings(
+    details: &mut serde_json::Value,
+    warnings: &[kesh_core::accounting::vat_lines::AvertissementTva],
+) {
+    if warnings.is_empty() {
+        return;
+    }
+    if let Some(o) = details.as_object_mut() {
+        o.insert(
+            "vatWarnings".into(),
+            super::vat_lines::avertissements_json(warnings),
+        );
+    }
 }
 
 /// La clé d'égalité d'une ligne pour la règle anti-doublon (Story 53-1a, D1) :
@@ -1310,7 +1382,11 @@ pub async fn find_by_id(
         .await
         .map_err(map_db_error)?;
 
-    Ok(Some(JournalEntryWithLines { entry, lines }))
+    Ok(Some(JournalEntryWithLines {
+        entry,
+        lines,
+        vat_warnings: Vec::new(),
+    }))
 }
 
 /// Limites hard sur la pagination (borne défensive, la source canonique
@@ -1517,7 +1593,11 @@ pub async fn list_by_company_paginated(
             .fetch_all(pool)
             .await
             .map_err(map_db_error)?;
-        items.push(JournalEntryWithLines { entry, lines });
+        items.push(JournalEntryWithLines {
+            entry,
+            lines,
+            vat_warnings: Vec::new(),
+        });
     }
 
     Ok(JournalEntryListResult {
@@ -2045,7 +2125,9 @@ enum UpdateOutcome {
 /// refusée, C-15-8-4) → contrôle central des lignes en devise (étape 6-bis,
 /// Story 37-3a : `MULTI_CURRENCY_DISABLED`, `FX_MULTIPLE_CURRENCIES` si
 /// l'ensemble des devises s'élargit, accord ligne-compte, provenance des seules
-/// lignes `afc` nouvelles ou modifiées) → verrou de période, ancienne puis nouvelle date (400)
+/// lignes `afc` nouvelles ou modifiées) → contrôles de fond d'une écriture codée
+/// (étape 6-ter, Story tva1-4b : les dix refus `VAT_*` (400), seulement si une
+/// ligne porte `vat`) → verrou de période, ancienne puis nouvelle date (400)
 /// → marque de lettrage (409 `ENTRY_LETTERED`, étape 7-bis, Story 15-1a-ii :
 /// elle parle après tout refus que le délettrage ne lèverait pas, C126).
 /// Le court-circuit **no-op** vient après toutes les gardes (KF-004) : un `PUT`
@@ -2205,7 +2287,8 @@ async fn update_in_tx(
         ));
     }
     let account_ids: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
-    let devises = validate_lines_accounts_in_tx(tx, company_id, &account_ids, true).await?;
+    let (devises, roles_types) =
+        validate_lines_accounts_in_tx(tx, company_id, &account_ids, true).await?;
 
     // Étape 6-bis (Story 37-3a, AC-4) — les lignes d'avant, lues ici (et non
     // plus à l'étape 8), sous le verrou de l'écriture : la règle d'une devise
@@ -2235,6 +2318,30 @@ async fn update_in_tx(
         &mut updated.lines,
     )
     .await?;
+
+    // Étape 6-ter (Story tva1-4b, AC-4, AC-5) — les contrôles de fond d'une
+    // écriture CODÉE, à la date d'APRÈS la modification, avec les codes des
+    // lignes d'avant (exception du rang 2, C-4-15). Après les comptes et les
+    // devises, avant le verrou de période. Ni lecture ni contrôle sans ligne
+    // codée (`controle_tva_requis`).
+    let vat_warnings = if kesh_core::accounting::vat_lines::controle_tva_requis(
+        updated.lines.iter().map(|l| l.vat.as_ref()),
+        false,
+    ) {
+        let codes_avant: std::collections::HashSet<i64> =
+            before_lines.iter().filter_map(|l| l.vat_code_id).collect();
+        super::vat_lines::controler_lignes(
+            tx,
+            company_id,
+            updated.entry_date,
+            &updated.lines,
+            &roles_types,
+            &codes_avant,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
 
     // Étape 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
     // nouvelle. Le verrou parle en dernier des refus de date, comme à la
@@ -2269,9 +2376,11 @@ async fn update_in_tx(
     .await
     .map_err(map_db_error)?;
     if is_no_op_change(&before_entry, &before_lines, &updated) {
+        // Les avertissements calculés sont rendus ; aucune entrée d'audit.
         return Ok(UpdateOutcome::NoOp(JournalEntryWithLines {
             entry: before_entry,
             lines: before_lines,
+            vat_warnings,
         }));
     }
     let before_json = entry_snapshot_json(&before_entry, &before_lines);
@@ -2330,6 +2439,8 @@ async fn update_in_tx(
         .map_err(map_db_error)?;
     take_controlled_currencies(&mut after_lines, &devises);
     let after_json = entry_snapshot_json(&after_entry, &after_lines);
+    let mut details = serde_json::json!({ "before": before_json, "after": after_json });
+    with_vat_warnings(&mut details, &vat_warnings);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -2337,7 +2448,7 @@ async fn update_in_tx(
             "journal_entry.updated",
             "journal_entry",
             id,
-            Some(serde_json::json!({ "before": before_json, "after": after_json })),
+            Some(details),
         ),
     )
     .await?;
@@ -2345,6 +2456,7 @@ async fn update_in_tx(
     Ok(UpdateOutcome::Updated(JournalEntryWithLines {
         entry: after_entry,
         lines: after_lines,
+        vat_warnings,
     }))
 }
 

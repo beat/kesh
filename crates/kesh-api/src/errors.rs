@@ -1986,6 +1986,95 @@ fn line_message(key: &str, line: usize, suite: &str) -> String {
     t_args(key, &format!("Ligne {line} : {suite}"), &args)
 }
 
+/// Story tva1-4b (AC-4) — statut, code, message traduit et `details` d'un refus
+/// de fond d'une écriture codée ([`DbError::VatLineRefused`]). `None` pour
+/// toute autre variante. Une seule table pour la réponse HTTP et pour un futur
+/// `FailedProposal` (patron de [`fx_db_refusal`]).
+///
+/// `details` : `{ line }`, plus `group` pour les refus de groupe (rangs 9 et
+/// 10) et `reason` (`not_registered` / `year_not_set`) pour le rang 3, qui a
+/// deux messages (C-4b-v1-2) : une société inscrite dont l'année n'est pas
+/// réglée ne doit pas lire qu'elle n'est pas assujettie.
+pub(crate) fn vat_line_db_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_core::accounting::vat_lines::CodeRefusTva as C;
+    use kesh_core::accounting::vat_settings::MotifNonAssujetti;
+    let DbError::VatLineRefused(r) = e else {
+        return None;
+    };
+    let line = r.ligne;
+    let mut details = serde_json::json!({ "line": line });
+    let par_ligne = |key: &str, suite: &str| line_message(key, line, suite);
+    let message = match r.code {
+        C::CodeNotFound => par_ligne(
+            "error-vat-line-code-not-found",
+            "code TVA inconnu dans la société.",
+        ),
+        C::CodeInactive => par_ligne("error-vat-line-code-inactive", "ce code TVA est désactivé."),
+        C::NotRegistered => {
+            let motif = r
+                .motif_non_assujetti
+                .unwrap_or(MotifNonAssujetti::HorsInscription);
+            details["reason"] = motif.as_str().into();
+            match motif {
+                MotifNonAssujetti::HorsInscription => par_ligne(
+                    "error-vat-line-not-registered",
+                    "la société n’est pas assujettie à la TVA à cette date ; ce code TVA ne s’y emploie pas.",
+                ),
+                MotifNonAssujetti::AnneeNonReglee => par_ligne(
+                    "error-vat-line-year-not-set",
+                    "l’année n’est pas réglée dans Paramètres → TVA ; ce code TVA ne s’y emploie pas.",
+                ),
+            }
+        }
+        C::NotValidForMethod => par_ligne(
+            "error-vat-line-code-not-valid-for-method",
+            "ce code TVA n’est pas valide pour la méthode de décompte de l’année.",
+        ),
+        C::TaxLineNotAllowed => par_ligne(
+            "error-vat-line-tax-line-not-allowed",
+            "la méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA.",
+        ),
+        C::TaxLineNotOnVatAccount => par_ligne(
+            "error-vat-line-tax-line-not-on-vat-account",
+            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable.",
+        ),
+        C::BaseLineOnVatAccount => par_ligne(
+            "error-vat-line-base-line-on-vat-account",
+            "une ligne de base ne se passe pas sur un compte de TVA.",
+        ),
+        C::SaleCodeOnExpenseDebit => par_ligne(
+            "error-vat-line-sale-code-on-expense-debit",
+            "un code de vente ne s’emploie pas au débit d’un compte de charges.",
+        ),
+        C::GroupMixedCodes | C::TaxLineWithoutBase => {
+            let group = r.groupe.unwrap_or_default();
+            details["group"] = group.into();
+            let (key, suite) = if r.code == C::GroupMixedCodes {
+                (
+                    "error-vat-line-group-mixed-codes",
+                    "les lignes d’un même groupe portent le même code TVA.",
+                )
+            } else {
+                (
+                    "error-vat-line-tax-line-without-base",
+                    "la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).",
+                )
+            };
+            let mut args = FluentArgs::new();
+            args.set("line", line as i64);
+            args.set("group", group as i64);
+            t_args(
+                key,
+                &format!("Groupe {group}, ligne {line} : {suite}"),
+                &args,
+            )
+        }
+    };
+    Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details))
+}
+
 /// Message traduit d'un refus de forme d'une conversion entre devises (Story
 /// 37-3b, AC-2 bis), rendu en `VALIDATION_ERROR` avec `details.line`.
 pub(crate) fn conversion_validation_message(
@@ -6540,6 +6629,13 @@ impl IntoResponse for AppError {
                 | DbError::EntryIsFxRevaluation) => {
                     let (status, code, message, details) =
                         fx_db_refusal(&e).expect("fx_db_refusal couvre les variantes de ce bras");
+                    coded_response(status, code, message, details)
+                }
+                // Story tva1-4b (AC-4) — les dix refus de fond d'une écriture
+                // codée : une table, `vat_line_db_refusal`.
+                e @ DbError::VatLineRefused(_) => {
+                    let (status, code, message, details) =
+                        vat_line_db_refusal(&e).expect("vat_line_db_refusal couvre VatLineRefused");
                     coded_response(status, code, message, details)
                 }
                 // Story 15-12a (#543) — la clôture d'un exercice précédé d'un

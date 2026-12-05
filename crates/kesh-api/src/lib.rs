@@ -1354,6 +1354,12 @@ pub fn build_router_avec_registre(
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
         // Story tva1-1a (#394) : lecture des codes TVA (tout rôle, clés d'API comprises).
         .route("/api/v1/vat-codes", get(routes::vat_codes::list_vat_codes))
+        // Story tva1-4b (#396) : le code TVA proposé pour un compte à une date
+        // (tout rôle, clés d'API comprises ; lecture seule).
+        .route(
+            "/api/v1/vat-codes/proposal",
+            get(routes::vat_codes::get_vat_code_proposal),
+        )
         // Story tva1-3 : lecture des réglages TVA et du statut à une date (tout
         // rôle, clés d'API comprises).
         .route(
