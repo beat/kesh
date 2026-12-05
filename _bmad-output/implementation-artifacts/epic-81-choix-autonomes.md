@@ -731,6 +731,43 @@ produit sont écrites à part, et le développement suit la proposition de la co
   avant l'écran (fausse jusqu'à tva1-1b, et clé que 1b nommerait peut-être autrement) ; laisser la garde rouge.
   *Réversibilité* : totale — tva1-1b peut rétablir le chemin quand l'écran existe (proposé au rapport).
 
+### Story tva1-2b — développement (2026-12-05)
+
+- **C-2b-dev-1** — *Contexte* : AC-5, site unique du libellé « (non valide au …) ». *Retenu* :
+  `libelleTauxHorsDate(taux, dateIso)` reçoit le taux **tel que le formulaire l'affiche** et la date **ISO** de la
+  liste affichée, qu'il formate lui-même (`formatSwissDate`) ; sans date, le taux seul. *Alternatives* : la date déjà
+  formatée par chaque appelant (la lettre de l'AC-5 : trois appels à `formatSwissDate` de plus, contraires au DRY que
+  l'AC vise). *Réversibilité* : totale.
+- **C-2b-dev-2** — *Contexte* : AC-1, AC-3, l'effet de montage du formulaire fournisseur. *Retenu* : `charger(date)`
+  part **même** pour la date de la liste affichée (servie par le cache du store) — c'est ce qui resynchronise, au
+  montage, une liste initiale posée à une date différente de celle de la page. *Alternatives* : sauter l'appel quand la
+  date est celle de la liste (rend l'effet de montage muet). *Réversibilité* : totale.
+- **C-2b-dev-3** — *Contexte* : AC-3, `extraRates` dérivé et l'écriture des taux. *Retenu* : `alignVatRate` extrait de
+  `formLineFromResponse` (même règle, un seul site) ; après un rechargement, un effet aligne l'écriture d'un taux de
+  ligne sur l'option de **même valeur décimale** (`7.7000` → `7.70`), sans quoi le `<select>` ne la trouverait pas ;
+  ce n'est jamais un autre taux. *Alternatives* : comparer en `Big` dans `extraRates` sans aligner (deux options
+  « 7.70% » à l'écran, ou une ligne qui ne trouve pas son option). *Réversibilité* : totale.
+- **C-2b-dev-4** — *Contexte* : AC-4, article ouvert avant la fin du chargement. *Retenu* : le `<select>` porte
+  toujours une option pour le taux du formulaire absent de la liste — « 7.70% » tant que la liste n'est pas chargée,
+  « 7.70% (hors vigueur) » ensuite ; le refus passe par `formValidation` (bouton désactivé, motif au pied, comme le
+  nom) et entre aux `nonPriceMessages` (la frappe du prix ne l'efface pas). *Alternatives* : refus au seul envoi
+  (`submitForm`), bouton actif (incohérent avec les autres motifs du pied). *Réversibilité* : totale.
+- **C-2b-dev-5** — *Contexte* : AC-2, ligne créée avant la première liste, liste reçue vide. *Retenu* : la marque
+  provisoire `_vatPlaceholder` tombe sans changer le taux (aucun taux à proposer), la ligne est marquée et refusée.
+  *Alternatives* : garder la marque (la ligne serait repointée en silence au changement de date suivant, P4 L-3).
+  *Réversibilité* : totale.
+- **C-2b-dev-6** — *Contexte* : AC-8, liste close des appelants. *Retenu* : `settings/vat-codes/+page.svelte`
+  (`listVatRates(true)`, écran de tva1-1b, absent de la fiche écrite à `fb291efc2`) y entre, classé « sans date ».
+  *Réversibilité* : totale.
+- **C-2b-dev-7** — *Contexte* : garde `i18n-libelle-en-dur.test.ts` (« aucune classe dans src/, hors admises »).
+  *Retenu* : `TauxALaDate` admise nommément, comme `SecretUnique` ; ses méthodes ne rendent aucun libellé, le libellé
+  est la fonction libre `libelleTauxHorsDate`, que la garde voit. *Alternatives* : un chargeur en fermeture (fonction
+  qui rend un objet à runes) — la fiche dit « une classe ». *Réversibilité* : totale.
+- **C-2b-dev-8** — *Contexte* : AC-3, assistant d'achat. *Retenu* : le chargement suit l'ouverture du panneau par un
+  effet (`expanded`, `entryDate`) : panneau fermé, rien ; ouvert, `charger(entryDate)` si la date est valide, sinon
+  `chargerParDefaut()` (sans effet après une liste reçue). Le taux choisi absent de la liste est ajouté en fin de
+  liste, marqué, et porté par le déclencheur. *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-2-1** (tva1-2) — Avoir : jugé à la date de la facture créditée (taux de la vente, conception § 1.6) et non « à la date du document »

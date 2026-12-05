@@ -1,6 +1,6 @@
 # Story tva1-2b : Taux contrôlé à la date, côté écrans
 
-Status: drafted
+Status: done
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
      `81-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
@@ -353,24 +353,24 @@ non datée sans que la liste de fichiers le voie (validation P2, L-3).
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : partir de `epic/tva-1-codes` après la fusion de tva1-2a et de tva1-1a ; relire au code chaque
+- [x] **T0 — Étape 0** : partir de `epic/tva-1-codes` après la fusion de tva1-2a et de tva1-1a ; relire au code chaque
   ligne citée (elles valent à `fb291efc2`) ; écart déclaré au Change Log, ligne lue citée. Recensement des tests
   Vitest et E2E qui rougiront (Pièges, *Recensement exécutable*, volets Vitest et E2E).
-- [ ] **T1 — API cliente, store et chargeur daté** (AC-1) : Vitest du store par date, du cache borné, du vidage après
+- [x] **T1 — API cliente, store et chargeur daté** (AC-1) : Vitest du store par date, du cache borné, du vidage après
   mutation et du chargeur daté (rouges), puis `vat-rates.api.ts`, `vat-rates.store.svelte.ts`,
   `vat-rates-at-date.svelte.ts` (neuf), `settings/vat-rates/+page.svelte`.
-- [ ] **T2 — Facture** (AC-2) : Vitest d'`InvoiceForm` (rouges), puis le formulaire et le dialogue de validation de
+- [x] **T2 — Facture** (AC-2) : Vitest d'`InvoiceForm` (rouges), puis le formulaire et le dialogue de validation de
   `invoices/[id]/+page.svelte`.
-- [ ] **T3 — Fournisseur et assistant** (AC-3) : Vitest (rouges), puis `SupplierInvoiceForm`, ses deux pages,
+- [x] **T3 — Fournisseur et assistant** (AC-3) : Vitest (rouges), puis `SupplierInvoiceForm`, ses deux pages,
   `VatPurchaseAssistant`.
-- [ ] **T4 — Articles et avoirs** (AC-4) : Vitest (rouges), puis `products/+page.svelte` et l'affichage du refus d'avoir.
-- [ ] **T5 — Clés i18n** (AC-5) : clés ×4, retraits, `lint-i18n-ownership`, `sitesTotal` recompté ; garde frontend
+- [x] **T4 — Articles et avoirs** (AC-4) : Vitest (rouges), puis `products/+page.svelte` et l'affichage du refus d'avoir.
+- [x] **T5 — Clés i18n** (AC-5) : clés ×4, retraits, `lint-i18n-ownership`, `sitesTotal` recompté ; garde frontend
   (AC-8).
-- [ ] **T6 — Manuel** (AC-6) : `user-manual.tex` ; `cargo nextest run -E 'binary(textes_coherents)'`.
-- [ ] **T7 — E2E et captures** (AC-7) : spec neuve, specs existantes adaptées (`fiscal-years.spec.ts:289` comprise),
+- [x] **T6 — Manuel** (AC-6) : `user-manual.tex` ; `cargo nextest run -E 'binary(textes_coherents)'`.
+- [x] **T7 — E2E et captures** (AC-7) : spec neuve, specs existantes adaptées (`fiscal-years.spec.ts:289` comprise),
   captures. Relevé dynamique des tests E2E rouges (celui des tests Vitest, `front.sh`, se fait à la fin de T5 —
   validation P5, L-6 : « T6 » écrit jusqu'ici venait de la numérotation de la mère ; T6 est ici le manuel).
-- [ ] **T8 — Gates** (consignes communes) : gate frontend (`front.sh`), E2E partiel des specs de l'AC-7, nextest
+- [x] **T8 — Gates** (consignes communes) : gate frontend (`front.sh`), E2E partiel des specs de l'AC-7, nextest
   complète si le code Rust a bougé (la story ne touche que les catalogues du crate `kesh-i18n` côté Rust) ; ne déclarer
   que ce qui a tourné, avec ses chiffres. 2b est publiée avec 2a : la nextest complète de 2a vaut pour le serveur.
 
@@ -484,11 +484,146 @@ AC-2) et **Q-2-3** (taux jugé à la date de la facture ; limite au manuel, AC-6
 
 ### Agent Model Used
 
+L'agent de développement (modèle A), skill `bmad-dev-story`, mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/tva1/tva12b/` : `final.log` (nextest complète),
+`final/front-*.log` (gate frontend), `e2e-final/e2e.log` (E2E partiel), `textes.log` et `textes2.log`
+(`binary(textes_coherents)`), `manuel-taux.log` (test de la garde G1, ciblé), `e2e-new*/`, `captures*/`
+(répétitions). Captures (thème clair) : `kesh-gate-logs/epic-tva/tva1/81-2b/captures/`.
 
 ### Completion Notes List
 
+**Base** : `da489fe9c` (`epic/tva-1-codes` : `main` v0.24.1, 81-1a, 81-1b, 81-2a, 81-3). **Dernier commit de
+code** : `98220a0fb` ; commits suivants : documentation (manuel) et compte rendu.
+
+**Gates réellement exécutés au dernier commit de code (`98220a0fb`)** :
+
+- nextest complète, place 2 (`dev4`), profil `ci` : **7596 exécutés, 7595 passés, 1 échec, 20 ignorés** (1365 s). Le
+  seul échec, `kesh-db repositories::vat_rates::tests::le_manuel_cite_les_taux_poses_par_kesh` (garde G1 de tva1-1b),
+  venait du manuel de cette story (« une facture de 2023 propose 7,7 % » cité hors du bloc 2018-2023) ; corrigé dans le
+  `.tex` (`3b96be18a`, documentation seule), puis le test rejoué seul : **1/1 passé**. `binary(textes_coherents)` :
+  **50/50** avant et après cette correction.
+- gate frontend (`front.sh 2b final`) : `check` rc 0 (0 erreur, 30 avertissements, aucun dans un fichier de la story),
+  `lint-i18n-ownership` rc 0, `test:unit` rc 0 — **Vitest 7105 tests, 404 fichiers, tous passés** —, `build` rc 0. Une
+  première exécution, au commit précédent, avait rendu `check` rc 1 (`fLines` lu avant sa déclaration dans
+  `SupplierInvoiceForm.svelte`) : corrigé par `98220a0fb`, gate rejoué en entier.
+- E2E partiel (`e2e.sh 2b e2e-final 3462`, 17 filtres) : **93 passés, 0 échec**, 21 fichiers de spec (dont la spec
+  neuve `vat-rate-at-date`, `fiscal-years` reprise, `invoices*`, `invoice-*`, `credit-notes`, `products`,
+  `product-revenue-account`, `supplier-invoice*`, `vat-purchase-assistant`, `vat-rates`, `vat-rates-form`,
+  `vat-codes`).
+- `cargo fmt`/`clippy` : non lancés — aucune ligne Rust touchée (seuls les catalogues `.ftl` du crate `kesh-i18n`) ;
+  `cargo nextest run -p kesh-i18n` : **43/43**.
+
+**Relevé Vitest et E2E (Pièges, *Recensement exécutable*)** — statique, à la base `da489fe9c` :
+`git grep -lE "getVatRates|listVatRates|désactivé\)"` sur les `*.test.ts` : `InvoiceForm.account-info`, `InvoiceForm`,
+`VatPurchaseAssistant.fx`, `products-page`, `vat-codes-page`, `vat-rates-page`, `edit-page`, `import-page`, `new-page`
+(repris, hors `import-page`, laissé tel quel comme le dit l'AC-7) ; `BankImportUpload`, `DeleteBankImportAction`,
+`McpSettingsSection` : faux positifs (« désactivé) » d'autres écrans). E2E, expression large : `audit-log`,
+`date-filtre-frappe`, `error-messages`, `fiscal-years`, `fx-entries`, `paypal-import`, `stripe-import`, `wise-import`,
+`helpers/dates.test.ts` et `reconciliation-already-booked-provider` (ces deux derniers absents du relevé de la fiche,
+écrite à `fb291efc2` ; aucun ne crée de document à taux) ; croisés avec `invoices|credit-notes|products` :
+`audit-log`, `date-filtre-frappe`, `fiscal-years` — seul le dernier crée une facture datée (`:289`, repris).
+Dynamique : Vitest — en plus du relevé, les gardes `i18n-keys.test.ts` (`sitesTotal`, ligne épinglée de
+`settings/vat-rates/+page.svelte`) et `i18n-libelle-en-dur.test.ts` (déclarations candidates, classe admise) ;
+E2E — aucun rouge hors de la spec neuve (une échéance oubliée dans la spec elle-même, corrigée).
+
+**Ce qui est livré, par AC** :
+
+- AC-1 : `listVatRates(history, date?)` (rejet sans requête de `history` + `date`) ; store par clé (`'default'` ou la
+  date), une promesse en vol par clé, cache des dates borné à 32 (la moins récemment lue évincée) ; chargeur daté
+  `TauxALaDate` (`vat-rates-at-date.svelte.ts`) : `charger(date)`, `chargerParDefaut()`, un seul `getVatRates(cle)` ;
+  `libelleTauxHorsDate` ; cache vidé dans le `finally` de création, bascule et désactivation (écran *Taux de TVA*) et de
+  l'installation du jeu suisse (écran *Codes TVA*, tva1-1b fusionnée).
+- AC-2 : `InvoiceForm` par le chargeur (effet sur `date` seule), trois états, taux hors date gardé et marqué à la date
+  de la liste affichée, refus client seulement si la date du champ égale celle de la liste, liste vide marquée et
+  refusée, `_vatPlaceholder` posé sur « aucune liste reçue » ; `VAT_RATE_NOT_VALID_AT_DATE` ferme le dialogue de
+  validation.
+- AC-3 : pages fournisseur par `getVatRates(date)` du store (modification : une lecture de la facture, taux enchaînés) ;
+  formulaire par le chargeur (montage et changement de date), `extraRates` dérivé, alignement d'écriture (C-2b-dev-3),
+  marquage sans refus ; assistant par le chargeur, taux choisi gardé et montré, `noRates` / phrase datée distincts,
+  `canInsert` sans `noRates`.
+- AC-4 : article ouvert avec son taux, marqué « (hors vigueur) », refusé (`formValidation`) ; création sur
+  `vatOptions[0]` ; refus serveur affiché (article, avoir).
+- AC-5 : cinq clés ×4, quatre retirées ×4 (`invoice-line-vat-rate-disabled-option`, `-error`,
+  `product-error-vat-invalid`, `invoice-error-vat-invalid`) ; graphie `{ $rate }%` dans les quatre catalogues ;
+  `sitesTotal` 4406 → 4409 (relevé par la garde).
+- AC-6 : manuel FR (chapitres `facturation`, `carnet-d-adresses`, `factures-fournisseurs-et-paiements`,
+  `ecritures-comptables`, `comptabilite-multi-devises`) ; aucun PDF.
+- AC-7 : Vitest (store, API, chargeur, page des taux, page des codes, `InvoiceForm`, fournisseur et pages, assistant —
+  fichier neuf `VatPurchaseAssistant.date.test.ts` —, articles, validation, avoir) ; E2E neuve et `fiscal-years`
+  reprise ; sept captures.
+- AC-8 : garde `vat-rates-appels.test.ts` (liste close de sept fichiers, sondes définition / commentaire, formulaires
+  datés sans appel direct, un seul appel au chargeur, appels datés avec argument).
+
+**Captures** (thème clair, `kesh-gate-logs/epic-tva/tva1/81-2b/captures/`) : `01-facture-ligne-marquee`,
+`02-facture-refus-enregistrement`, `03-fournisseur-ligne-marquee`, `04-assistant-taux-marque`,
+`05-assistant-aucun-taux`, `06-article-hors-vigueur` (le taux marqué et le refus au pied du formulaire),
+`07-avoir-refus`. Prises par une spec Playwright temporaire, non versionnée, sur une base E2E jetable (place 2).
+Le refus d'un article par le **serveur** n'a pas de capture (éprouvé en Vitest) : l'écran le refuse avant l'envoi.
+
+**Écarts à la fiche** :
+
+- `libelleTauxHorsDate` reçoit la date ISO et la formate (C-2b-dev-1) ; `charger(date)` part même pour la date affichée
+  (C-2b-dev-2) ; alignement `7.7000` → `7.70` dans le formulaire fournisseur (C-2b-dev-3) ; `settings/vat-codes` dans la
+  liste close de l'AC-8 (C-2b-dev-6) ; `TauxALaDate` admise par la garde des classes (C-2b-dev-7).
+- Le manuel n'est pas un fichier unique `user-manual.tex` mais des chapitres (`docs/manual/fr/chapitres/utilisateur/`,
+  depuis la v0.24.0) : les passages cités par numéro de ligne ont été retrouvés par leur titre.
+- `docs/api-external.md` : non modifié — aucun changement de contrat dans cette story (ceux de `?date=` et de
+  `VAT_RATE_NOT_VALID_AT_DATE` y sont depuis tva1-2a).
+- Deux ajouts de tests ont été écrits par une commande de shell (`python3` sur `vat-rates-page.test.ts`, un `cat >>`
+  sur `products-page.test.ts`) au lieu de l'outil d'édition, contrairement aux consignes ; le contenu est celui
+  qu'aurait produit l'outil, relu ensuite par les tests. Tout le reste est passé par l'outil d'édition.
+
+**Points à signaler à la revue** (non corrigés, LOW) : le `<select>` étroit d'une ligne de facture fournisseur tronque
+le libellé « (non valide au …) » (capture 03) ; la page des articles garde son `<select>` désactivé et le message
+« Chargement des taux TVA en cours » quand la liste par défaut est reçue **vide** (cas antérieur à la story).
+
 ### File List
+
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`
+- `docs/manual/fr/chapitres/utilisateur/comptabilite-multi-devises.tex`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex`
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/invoices/InvoiceForm.test.ts`
+- `frontend/src/lib/components/invoices/InvoiceForm.account-info.test.ts`
+- `frontend/src/lib/features/journal-entries/VatPurchaseAssistant.svelte`
+- `frontend/src/lib/features/journal-entries/VatPurchaseAssistant.date.test.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/VatPurchaseAssistant.fx.test.ts`
+- `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte`
+- `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.test.ts`
+- `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.account-info.test.ts`
+- `frontend/src/lib/features/supplier-invoices/supplier-invoice-form.ts`
+- `frontend/src/lib/features/vat-rates/vat-rates.api.ts`
+- `frontend/src/lib/features/vat-rates/vat-rates.api.test.ts` (neuf)
+- `frontend/src/lib/features/vat-rates/vat-rates.store.svelte.ts`
+- `frontend/src/lib/features/vat-rates/vat-rates.store.test.ts` (neuf)
+- `frontend/src/lib/features/vat-rates/vat-rates-at-date.svelte.ts` (neuf)
+- `frontend/src/lib/features/vat-rates/vat-rates-at-date.test.ts` (neuf)
+- `frontend/src/lib/features/vat-rates/vat-rates-appels.test.ts` (neuf)
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `frontend/src/routes/(app)/invoices/[id]/+page.svelte`
+- `frontend/src/routes/(app)/invoices/[id]/invoice-settlements-page.test.ts`
+- `frontend/src/routes/(app)/invoices/[id]/invoice-validate-page.test.ts`
+- `frontend/src/routes/(app)/products/+page.svelte`
+- `frontend/src/routes/(app)/products/products-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-codes/+page.svelte`
+- `frontend/src/routes/(app)/settings/vat-codes/vat-codes-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-rates/+page.svelte`
+- `frontend/src/routes/(app)/settings/vat-rates/vat-rates-page.test.ts`
+- `frontend/src/routes/(app)/supplier-invoices/new/+page.svelte`
+- `frontend/src/routes/(app)/supplier-invoices/new/new-page.test.ts`
+- `frontend/src/routes/(app)/supplier-invoices/[id]/edit/+page.svelte`
+- `frontend/src/routes/(app)/supplier-invoices/[id]/edit/edit-page.test.ts`
+- `frontend/tests/e2e/vat-rate-at-date.spec.ts` (neuf)
+- `frontend/tests/e2e/fiscal-years.spec.ts`
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` (C-2b-dev-1 à C-2b-dev-8)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`, cette fiche
 
 ## Change Log
 
@@ -590,3 +725,43 @@ AC-2) et **Q-2-3** (taux jugé à la date de la facture ; limite au manuel, AC-6
   vi.fn()`) ; (4) `vat-rates-page.test.ts:19` (mock de `vat-rates.api`) et l'import de `resetVatRatesCache` par la page
   des taux (index ou store) compatible avec ce mock ; (5) `invoices/[id]/+page.svelte:519-526` (liste des codes qui
   ferment le dialogue) ; (6) `InvoiceForm.svelte:262-272` et `:709-720`.
+- 2026-12-05 — **Étape 0 du développement** (base `da489fe9c`, `epic/tva-1-codes` après tva1-1a, tva1-1b, tva1-2a,
+  tva1-3 et `main` v0.24.1). Les six points renvoyés à l'étape 0 par la P8, relus au code : (1) l'effet 71-4 est à
+  `InvoiceForm.svelte:767-773` (« `if (clientErrorShown === null || errorMsg !== clientErrorShown) return;` »,
+  `:768`, puis `const fresh = validateClient();`) — il recalcule bien `validateClient`, qui lit désormais l'état du
+  chargeur : tenu ; (2) `SupplierInvoiceForm.svelte:287` (« `.filter((r, i, all) => r !== '0' && all.indexOf(r) ===
+  i)` ») et `:1178` (« `<option value="0">0%</option>` ») ; `supplier-invoice-form.ts:38` (« `vatRate: '0'` », non
+  `:33`) : tenu ; (3) **écart** — `InvoiceForm.test.ts:36` porte « `createInvoice: (req: unknown) =>
+  createInvoiceMock(req),` » : un mock **nommé**, non un `vi.fn()` anonyme ; le test le prend donc directement ; (4)
+  `vat-rates-page.test.ts:19` (« `vi.mock('$lib/features/vat-rates/vat-rates.api', …` ») ; la page des taux importe
+  `resetVatRatesCache` du **fichier du store**, que ce mock de l'API ne touche pas : compatible (le test moque en plus le
+  store pour espionner le vidage) ; (5) `invoices/[id]/+page.svelte:672-677` (« `err.code === 'FISCAL_YEAR_INVALID'
+  ||` » … « `err.code === 'LATER_FISCAL_YEAR_CLOSED'` ») : tenu, le code s'y ajoute ; (6) `InvoiceForm.svelte:270`
+  (« `const inactiveRates = $derived(` ») et `:742` (« `if (vatOptions.length > 0 &&
+  !vatOptions.includes(l.vatRate)) {` ») : décalées de quelques lignes depuis `fb291efc2`, contenu tenu. Autres lignes
+  citées : décalages sans changement de contenu ; le manuel n'est plus un fichier unique (chapitres, v0.24.0).
+- 2026-12-05 — **Développement** (agent de développement, modèle A) : tests d'abord, rouges constatés à chaque tâche
+  (T1 : 13 rouges ; T2 : 12 ; T3 : 7 puis 6 ; T4 : 2 ; validation : 1), puis vert. Commits `d7ab2f36e` (store,
+  chargeur, facture), `eebb475a0` (fournisseur, assistant), `95ad37139` (articles, refus serveur), `607850f34` (clés,
+  garde de l'AC-8), `fc82a1d77` (manuel, E2E), `cabf55ee5` (E2E), `98220a0fb` (svelte-check, dernier commit de code),
+  `3b96be18a` (manuel, garde G1). Choix au registre : C-2b-dev-1 à C-2b-dev-8. Gates au Dev Agent Record : nextest
+  7595/7596 (le rouge, garde G1 du manuel, corrigé et rejoué 1/1), Vitest 7105, E2E partiel 93/93. Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; rapport `81-2b-review-p1.md`, hors dépôt) : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 5 LOW. **Corrigés** : M-1 (la marque « (non valide au …) » tronquée dans le `<select>` fermé de la
+  facture client et de la facture fournisseur : reprise en rouge sous le champ, `aria-describedby` sur le `<select>`,
+  `data-testid` `invoice-line-vat-hint` et `supplier-invoice-line-vat-hint` ; manuel FR, deux puces ; captures 01 à 03
+  refaites) ; L-1 (article : création ouverte avant la fin du chargement, taux provisoire repointé sur le premier taux
+  reçu) ; L-2 (article : le refus « hors vigueur » posé par Entrée s'efface quand un taux en vigueur est choisi) ;
+  L-3 (angles morts de la garde de l'AC-8 écrits en en-tête du test). **Sans objet** : L-5 (déjà déclaré au Dev Agent
+  Record). **Renvoyé** : L-4 (inventaire des règles du manuel, R043/R044 : hors périmètre, texte d'issue dans le rapport
+  de remédiation). Tests rouges sans le correctif constatés (4 rouges : facture, fournisseur, deux de l'article), puis
+  verts. Ajouts de tests écrits par l'outil d'édition. Gates : Vitest ciblé 279/279 ; `front.sh` (`review-p1b`) :
+  svelte-check 0 erreur, lint-i18n-ownership PASS, Vitest 7107/7107 (404 fichiers), build vert ; E2E partiel
+  (`vat-rate-at-date`, `fiscal-years`, port 3462) 10/10 avec la spec temporaire de captures (non versionnée, retirée) ;
+  nextest ciblée `binary(textes_coherents)` 50/50 (le manuel change ; aucun Rust, aucun catalogue). Pas de nextest
+  complète : aucun fichier de `crates/kesh-db/` touché.
+- **Revue de code P2** (passe ciblée sur `003f3484e`, modèle C) : 0 CRITICAL, 0 HIGH, **0 MEDIUM**, 2 LOW — boucle close.
+  L-1 (indentation du `<select>` enveloppé dans `SupplierInvoiceForm.svelte`, sans effet) laissé tel quel ; L-2 hors
+  périmètre et préexistant (liste des taux reçue vide), déjà listé en issue. Écart de méthode déclaré : la remédiation P1
+  a appliqué M-1 aux deux `.svelte` par un script, relu et testé. Tendance : P1 complète 0/0/1/5 → P2 ciblée 0/0/0/2.
+  Statut `done` (2026-12-05).
