@@ -1251,6 +1251,13 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
 - **C-1d-10** (81-1d, validation P1) — Les clés neuves du sélecteur sont préfixées `vat-codes-` (contrainte de
   `lint-i18n-ownership`), « (inactif) » réemploie `vat-codes-inactive-mark`, et `vat-codes-equivalence-none` se retire
   quand plus rien ne la lit. Réversible (textes).
+- **C-1d-11** (81-1d, validation P2) — Le texte du champ fermé porte la marque d'état de la valeur (« (inactif) »,
+  « (hors méthode) »), par le prédicat unique `etatDuCode` que partagent la liste et le texte : le sélecteur absorbe ainsi
+  le point « code inactif posé » de 81-5b (L-4). Alternative : marque dans la liste ouverte seulement (écartée : le défaut
+  désactivé se verrait à l'ouverture, non à la lecture). Réversible.
+- **C-1d-12** (81-1d, validation P2) — *Échap* liste ouverte est consommé par le sélecteur (le dialogue reste ouvert) ;
+  « Autres codes… » est une option dont l'état se dit par son texte, non par `aria-expanded` ; « Aucune » n'est offerte
+  que tant que la recherche est vide. Réversible.
 
 #### Questions produit (81-1d)
 
