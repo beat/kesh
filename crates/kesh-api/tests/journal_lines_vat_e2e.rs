@@ -481,6 +481,36 @@ async fn le_defaut_d_un_compte_par_l_api(pool: MySqlPool) {
     );
     assert!(b["error"].get("details").is_none(), "{b}");
 
+    // Story 81-1c (AC-6) : les rôles de TVA étrangère se posent par l'API (non
+    // singletons : deux comptes actifs du même rôle), sans code par défaut.
+    for (numero, role) in [
+        ("2210", "ForeignVatPayable"),
+        ("1175", "ForeignVatRecoverable"),
+        ("1176", "ForeignVatRecoverable"),
+    ] {
+        let (s, b) = post(
+            &c,
+            "/api/v1/accounts",
+            json!({ "number": numero, "name": "TVA étrangère", "accountType": "Asset",
+                    "role": role }),
+        )
+        .await;
+        assert_eq!(s, 201, "{b}");
+        assert_eq!(b["role"], role, "{b}");
+    }
+    let (s, b) = post(
+        &c,
+        "/api/v1/accounts",
+        json!({ "number": "2211", "name": "TVA étrangère due", "accountType": "Liability",
+                "role": "ForeignVatPayable", "defaultVatCodeId": x }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (400, "VAT_DEFAULT_ON_VAT_ACCOUNT"),
+        "{b}"
+    );
+
     // Modification : absent = inchangé.
     let id = a["id"].as_i64().unwrap();
     let base = |nom: &str, version: &Value| json!({ "name": nom, "accountType": "Revenue", "role": null, "postable": true, "version": version });

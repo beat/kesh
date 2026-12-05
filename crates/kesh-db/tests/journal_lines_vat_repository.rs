@@ -485,6 +485,25 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         ),
         DbError::VatDefaultOnVatAccount { account_id: None }
     ));
+    // Story 81-1c (AC-6) : un compte de TVA étrangère ne porte jamais de code
+    // par défaut non plus.
+    for (numero, role) in [
+        ("2210", AccountRole::ForeignVatPayable),
+        ("1175", AccountRole::ForeignVatRecoverable),
+    ] {
+        assert!(role.is_vat_account());
+        assert!(matches!(
+            refus(
+                accounts::create(
+                    &pool,
+                    u,
+                    nouveau(&s, numero, AccountType::Liability, Some(role), Some(x))
+                )
+                .await
+            ),
+            DbError::VatDefaultOnVatAccount { account_id: None }
+        ));
+    }
     // Un rôle de TVA avec un code inconnu rend le premier refus.
     assert!(matches!(
         refus(

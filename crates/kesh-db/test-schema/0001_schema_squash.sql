@@ -152,7 +152,7 @@ CREATE TABLE `accounts` (
   CONSTRAINT `chk_accounts_currency_not_base` CHECK (`currency` is null or cast(`currency` as char charset binary) <> cast('CHF' as char charset binary)),
   CONSTRAINT `chk_accounts_fx_own_pair` CHECK (`fx_gain_account_id` is null = (`fx_loss_account_id` is null)),
   CONSTRAINT `chk_accounts_fx_own_foreign` CHECK (`fx_gain_account_id` is null or `currency` is not null),
-  CONSTRAINT `chk_accounts_role` CHECK (`role` is null or cast(`role` as char charset binary) in (cast('Receivable' as char charset binary),cast('DefaultRevenue' as char charset binary),cast('Payable' as char charset binary),cast('VatRecoverable' as char charset binary),cast('VatPayable' as char charset binary),cast('VatSettlement' as char charset binary),cast('EquityCapital' as char charset binary),cast('EquityOther' as char charset binary),cast('RetainedEarnings' as char charset binary),cast('CurrentYearResult' as char charset binary),cast('VatPayableDeferred' as char charset binary),cast('VatRecoverableDeferred' as char charset binary)))
+  CONSTRAINT `chk_accounts_role` CHECK (`role` is null or cast(`role` as char charset binary) in (cast('Receivable' as char charset binary),cast('DefaultRevenue' as char charset binary),cast('Payable' as char charset binary),cast('VatRecoverable' as char charset binary),cast('VatPayable' as char charset binary),cast('VatSettlement' as char charset binary),cast('EquityCapital' as char charset binary),cast('EquityOther' as char charset binary),cast('RetainedEarnings' as char charset binary),cast('CurrentYearResult' as char charset binary),cast('VatPayableDeferred' as char charset binary),cast('VatRecoverableDeferred' as char charset binary),cast('ForeignVatPayable' as char charset binary),cast('ForeignVatRecoverable' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `api_keys`;
@@ -1501,6 +1501,7 @@ CREATE TABLE `vat_codes` (
   `version` int(11) NOT NULL DEFAULT 0,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du code (ISO 3166-1 alpha-2) : CH = décompte suisse',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_vat_codes_company_code` (`company_id`,`code`),
   KEY `idx_vat_codes_company_active` (`company_id`,`active`),
@@ -1511,7 +1512,8 @@ CREATE TABLE `vat_codes` (
   CONSTRAINT `chk_vat_codes_form_box` CHECK (`form_box` is null or `form_box` between 100 and 999),
   CONSTRAINT `chk_vat_codes_rate_category` CHECK (`rate_category` is null or char_length(trim(`rate_category`)) > 0),
   CONSTRAINT `chk_vat_codes_methods` CHECK (`valid_effective` <> 0 or `valid_net_tax_rate` <> 0 or `valid_flat_rate` <> 0),
-  CONSTRAINT `chk_vat_codes_deductible_pct` CHECK (`deductible_pct` >= 0 and `deductible_pct` <= 100)
+  CONSTRAINT `chk_vat_codes_deductible_pct` CHECK (`deductible_pct` >= 0 and `deductible_pct` <= 100),
+  CONSTRAINT `chk_vat_codes_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_rates`;
@@ -1529,15 +1531,17 @@ CREATE TABLE `vat_rates` (
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `version` int(11) NOT NULL DEFAULT 0,
   `category` varchar(32) NOT NULL DEFAULT 'custom',
+  `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du taux (ISO 3166-1 alpha-2) : CH = décompte suisse',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_vat_rates_company_rate_valid_from` (`company_id`,`rate`,`valid_from`),
+  UNIQUE KEY `uq_vat_rates_company_jurisdiction_rate_valid_from` (`company_id`,`jurisdiction`,`rate`,`valid_from`),
   KEY `idx_vat_rates_company_active` (`company_id`,`active`),
   KEY `idx_vat_rates_company_category_active` (`company_id`,`category`,`active`),
   CONSTRAINT `fk_vat_rates_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_vat_rates_rate_range` CHECK (`rate` >= 0 and `rate` <= 100),
   CONSTRAINT `chk_vat_rates_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
   CONSTRAINT `chk_vat_rates_dates` CHECK (`valid_to` is null or `valid_to` > `valid_from`),
-  CONSTRAINT `chk_vat_rates_category_not_empty` CHECK (char_length(trim(`category`)) > 0)
+  CONSTRAINT `chk_vat_rates_category_not_empty` CHECK (char_length(trim(`category`)) > 0),
+  CONSTRAINT `chk_vat_rates_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_registrations`;
@@ -1548,15 +1552,19 @@ CREATE TABLE `vat_registrations` (
   `company_id` bigint(20) NOT NULL,
   `registered_from` date NOT NULL COMMENT 'Premier jour assujetti',
   `registered_to` date DEFAULT NULL COMMENT 'Dernier jour assujetti, inclus ; NULL = en cours',
-  `vat_number` varchar(12) NOT NULL COMMENT 'Numéro TVA normalisé : CHE + 9 chiffres',
+  `vat_number` varchar(20) NOT NULL COMMENT 'Numéro TVA normalisé : CHE + 9 chiffres pour CH',
   `version` int(11) NOT NULL DEFAULT 0,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction de l''inscription (ISO 3166-1 alpha-2) : CH = registre suisse',
+  `scheme` varchar(20) NOT NULL DEFAULT 'domestic' COMMENT 'Régime : domestic, oss_union, oss_non_union, ioss, foreign_domestic',
   PRIMARY KEY (`id`),
   KEY `idx_vat_registrations_company_from` (`company_id`,`registered_from`),
   CONSTRAINT `fk_vat_registrations_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_vat_registrations_range` CHECK (`registered_to` is null or `registered_to` >= `registered_from`),
-  CONSTRAINT `chk_vat_registrations_vat_number` CHECK (cast(`vat_number` as char charset binary) regexp '^CHE[0-9]{9}$')
+  CONSTRAINT `chk_vat_registrations_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$'),
+  CONSTRAINT `chk_vat_registrations_scheme` CHECK (cast(`scheme` as char charset binary) regexp '^[a-z][a-z_]{0,19}$'),
+  CONSTRAINT `chk_vat_registrations_vat_number` CHECK (cast(`jurisdiction` as char charset binary) = cast('CH' as char charset binary) and cast(`vat_number` as char charset binary) regexp '^CHE[0-9]{9}$' or cast(`jurisdiction` as char charset binary) <> cast('CH' as char charset binary) and cast(`vat_number` as char charset binary) regexp '^[A-Z0-9]{2,20}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_years`;

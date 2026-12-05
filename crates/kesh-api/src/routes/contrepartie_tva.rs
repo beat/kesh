@@ -326,9 +326,16 @@ pub async fn resoudre_codage_in_tx(
     if compte_exige.is_some()
         && let Some(categorie) = &lu.rate_category
     {
-        codage.taux = vat_rates::find_for_category_at_date(&mut **tx, company_id, categorie, date)
-            .await?
-            .map(|r| r.rate);
+        // Le taux se lit dans la juridiction du code (Story 81-1c, AC-7).
+        codage.taux = vat_rates::find_for_category_at_date(
+            &mut **tx,
+            company_id,
+            lu.jurisdiction,
+            categorie,
+            date,
+        )
+        .await?
+        .map(|r| r.rate);
     }
     if let Some(role) = compte_exige {
         let reglages = company_invoice_settings::find_by_company(&mut **tx, company_id).await?;

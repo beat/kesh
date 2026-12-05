@@ -19,6 +19,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
+use kesh_core::accounting::juridiction::Juridiction;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::mysql::MySqlPool;
@@ -113,6 +114,10 @@ pub struct VatRateResponse {
     pub active: bool,
     /// Verrou optimiste — le client doit le renvoyer au `PUT`/`DELETE`.
     pub version: i32,
+    /// Juridiction du taux (`CH` = décompte suisse ; Story 81-1c, AC-3,
+    /// C-1c-14). La liste datée ne rend que les taux `CH` ; `?history=true` les
+    /// rend tous.
+    pub jurisdiction: String,
 }
 
 impl From<VatRate> for VatRateResponse {
@@ -126,6 +131,7 @@ impl From<VatRate> for VatRateResponse {
             valid_to: v.valid_to,
             active: v.active,
             version: v.version,
+            jurisdiction: v.jurisdiction,
         }
     }
 }
@@ -170,7 +176,14 @@ pub async fn list_vat_rates(
             Some(date) => vat_rates::PorteeTaux::ALaDate(date),
             None => vat_rates::PorteeTaux::NonEchuAu(state.horloge.aujourd_hui()),
         };
-        vat_rates::list_valid_for_company(&state.pool, current_user.company_id, portee).await?
+        // Story 81-1c (AC-3, C-1c-14) : les seuls taux suisses.
+        vat_rates::list_valid_for_company(
+            &state.pool,
+            current_user.company_id,
+            Juridiction::CH,
+            portee,
+        )
+        .await?
     };
     Ok(Json(rates.into_iter().map(VatRateResponse::from).collect()))
 }
@@ -319,6 +332,7 @@ pub async fn create_vat_rate(
     if vat_rates::has_overlap_in_category(
         &mut tx,
         current_user.company_id,
+        Juridiction::CH,
         &category,
         body.valid_from,
         body.valid_to,
@@ -331,8 +345,10 @@ pub async fn create_vat_rate(
         ));
     }
 
+    // Story 81-1c (C-1c-13) : la route ne crée qu'un taux suisse.
     let new = NewVatRate {
         company_id: current_user.company_id,
+        jurisdiction: Juridiction::CH,
         category: category.clone(),
         label,
         rate: body.rate,
@@ -388,8 +404,12 @@ pub async fn update_vat_rate(
 
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
+    // Story 81-1c (AC-3, C-1c-23) : la route suisse ne modifie qu'un taux suisse ;
+    // un taux d'une autre juridiction rend `404`, avant le contrôle de
+    // chevauchement (qui le jugerait contre les taux suisses).
     let existing = vat_rates::find_by_id_for_company(&mut tx, current_user.company_id, id)
         .await?
+        .filter(|r| r.juridiction() == Some(Juridiction::CH))
         .ok_or(AppError::Database(DbError::NotFound))?;
 
     // Label vide → défaut = catégorie (contrainte DB non-vide ; cf. create).
@@ -408,6 +428,7 @@ pub async fn update_vat_rate(
         && vat_rates::has_overlap_in_category(
             &mut tx,
             current_user.company_id,
+            Juridiction::CH,
             &existing.category,
             existing.valid_from,
             body.valid_to,

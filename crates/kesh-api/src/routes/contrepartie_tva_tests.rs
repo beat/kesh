@@ -58,9 +58,11 @@ fn code(id: i64, kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> (VatCode
         version: 1,
         created_at: instant(),
         updated_at: instant(),
+        jurisdiction: "CH".into(),
     };
     let lu = CodeLu {
         kind,
+        jurisdiction: kesh_core::accounting::juridiction::Juridiction::CH,
         rate_category: c.rate_category.clone(),
         methods: MethodSet {
             effective: true,

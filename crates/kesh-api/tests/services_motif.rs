@@ -2479,13 +2479,15 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         // `ecritures::justificatifs` (aucun `state.pool`) — 9 / 10.
         // Story 82-1a : + `vat_assistant` (handler, pool : une transaction de
         // lecture terminée par `rollback`, qui n'écrit rien) — 10 / 11.
+        // Story 82-2a : + `patch_line_attributes` (handler, pool) — 11 / 12.
         "routes/journal_entries.rs",
-        10,
         11,
+        12,
         &[
             "create_conversion",
             "create_journal_entry",
             "delete_journal_entry",
+            "patch_line_attributes",
             "reverse_journal_entry",
             "reverse_journal_entry_at_next_fiscal_year_start",
             "update_journal_entry",

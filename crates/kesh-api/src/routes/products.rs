@@ -41,6 +41,7 @@ async fn controler_le_taux(
     vat_rates::ensure_rates_valid(
         &state.pool,
         company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
         vat_rates::PorteeTaux::NonEchuAu(state.horloge.aujourd_hui()),
         VatRateBasis::Today,
         &[rate],

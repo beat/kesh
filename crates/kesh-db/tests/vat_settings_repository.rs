@@ -209,6 +209,91 @@ async fn chargeur_trie_et_statut_a_la_date(pool: MySqlPool) {
     assert!(!vs::year_has_filed_period(&pool, a, 2026).await.unwrap());
 }
 
+/// Inscription d'une autre juridiction (fixture : aucune inscription étrangère ne
+/// se crée par l'API) ; rend son id.
+async fn inscription_etrangere(pool: &MySqlPool, c: i64, du: NaiveDate) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'DE', 'oss_union', ?, 'DE123456789') RETURNING id",
+    )
+    .bind(c)
+    .bind(du)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 81-1c (AC-5) — les lectures du réglage suisse ne voient que les
+/// inscriptions `CH` / `domestic` : une inscription `DE` au guichet unique ne
+/// rend pas la société assujettie en Suisse, ne se lit, ne se modifie ni ne se
+/// supprime par le dépôt suisse ; l'export la lit (lecture non filtrée).
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_inscription_etrangere_ne_touche_pas_le_reglage_suisse(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    let de = inscription_etrangere(&pool, a, d(2026, 1, 1)).await;
+    let mut tx = pool.begin().await.unwrap();
+    vs::create_year_in_tx(&mut tx, a, &reglage(2026))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // Seule inscription : étrangère → non assujettie en Suisse.
+    assert!(matches!(
+        vs::status_at(&pool, a, d(2026, 6, 1)).await.unwrap(),
+        StatutTva::NonAssujetti {
+            motif: MotifNonAssujetti::HorsInscription
+        }
+    ));
+    let (inscriptions, _) = vs::load_for_company(&pool, a).await.unwrap();
+    assert!(inscriptions.is_empty());
+
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        vs::find_registration_for_company(&mut tx, a, de)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        vs::update_registration_in_tx(&mut tx, a, de, &champs(d(2026, 1, 1), None), 0).await,
+        Err(DbError::NotFound)
+    ));
+    assert!(matches!(
+        vs::delete_registration_in_tx(&mut tx, a, de, 0).await,
+        Err(DbError::NotFound)
+    ));
+    // Une inscription CH chevauchante se crée : aucun refus de chevauchement en
+    // base (la route n'en juge que les inscriptions suisses), écrite CH/domestic.
+    let ch = vs::create_registration_in_tx(&mut tx, a, &champs(d(2026, 1, 1), None))
+        .await
+        .unwrap();
+    assert_eq!(
+        (ch.jurisdiction.as_str(), ch.scheme.as_str()),
+        ("CH", "domestic")
+    );
+    tx.commit().await.unwrap();
+
+    assert!(matches!(
+        vs::status_at(&pool, a, d(2026, 6, 1)).await.unwrap(),
+        StatutTva::Assujetti { .. }
+    ));
+    let (inscriptions, _) = vs::load_for_company(&pool, a).await.unwrap();
+    assert_eq!(
+        inscriptions.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [ch.id]
+    );
+    // L'inscription étrangère reste intacte, et l'export les lit toutes.
+    let toutes = vs::list_all_registrations_by_company(&pool, a)
+        .await
+        .unwrap();
+    assert_eq!(toutes.len(), 2);
+    let e = toutes.iter().find(|r| r.id == de).unwrap();
+    assert_eq!(
+        (e.jurisdiction.as_str(), e.scheme.as_str(), e.version),
+        ("DE", "oss_union", 0)
+    );
+}
+
 /// AC-8 — garde du point d'accroche : tant que le marqueur `ACCROCHE-TVA-4` est
 /// dans la source de `year_has_filed_period`, aucune table `vat_returns` ne doit
 /// exister au schéma. La story qui la crée doit brancher la requête et retirer

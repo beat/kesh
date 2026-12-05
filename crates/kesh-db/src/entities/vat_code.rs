@@ -9,8 +9,14 @@
 //! `kind` et `method` sont lus en `String` (et non en énumération) pour qu'une
 //! valeur inconnue ne casse jamais le décodage ; [`VatCode::kind`] et
 //! [`VatCode::methods`] les convertissent.
+//!
+//! Story 81-1c : un code porte sa **juridiction** (`jurisdiction`, `CH` pour le
+//! décompte suisse ; [`VatCode::juridiction`]). `form_box` est, pour **tout**
+//! code, le **chiffre du décompte suisse** (fixe ; `None` quand il se déduit du
+//! taux à la date, `kesh_core::accounting::vat_chiffres`).
 
 use chrono::NaiveDateTime;
+use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use rust_decimal::Decimal;
 
@@ -25,6 +31,8 @@ pub struct VatCode {
     pub code: String,
     pub label: String,
     pub kind: String,
+    /// Chiffre fixe du décompte suisse, quelle que soit la juridiction ; `None`
+    /// pour un chiffre déduit du taux à la date ou un régime sans chiffre.
     pub form_box: Option<i16>,
     pub rate_category: Option<String>,
     pub valid_effective: bool,
@@ -35,9 +43,17 @@ pub struct VatCode {
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Juridiction du code (`CH` = décompte suisse ; Story 81-1c).
+    pub jurisdiction: String,
 }
 
 impl VatCode {
+    /// La juridiction, si elle est bien formée (la base n'admet que deux
+    /// lettres majuscules).
+    pub fn juridiction(&self) -> Option<Juridiction> {
+        self.jurisdiction.parse().ok()
+    }
+
     /// Le genre, s'il est connu (la base n'admet que les cinq genres).
     pub fn kind(&self) -> Option<VatCodeKind> {
         self.kind.parse().ok()

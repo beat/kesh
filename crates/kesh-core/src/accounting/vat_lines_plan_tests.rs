@@ -42,6 +42,7 @@ fn effective() -> StatutTva {
 fn code(kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> CodeLu {
     CodeLu {
         kind,
+        jurisdiction: Juridiction::CH,
         rate_category: cat.map(str::to_string),
         methods: MethodSet {
             effective: true,

@@ -2045,7 +2045,12 @@ pub(crate) fn vat_line_db_refusal(
         ),
         C::TaxLineNotOnVatAccount => par_ligne(
             "error-vat-line-tax-line-not-on-vat-account",
-            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable.",
+            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable de la juridiction de son code.",
+        ),
+        // Story 81-1c (AC-7.6) — rang 6 bis.
+        C::TaxLineJurisdictionMismatch => par_ligne(
+            "error-vat-line-tax-line-jurisdiction-mismatch",
+            "une ligne de TVA se passe sur un compte de TVA de la même juridiction que son code (TVA suisse ou TVA étrangère).",
         ),
         C::BaseLineOnVatAccount => par_ligne(
             "error-vat-line-base-line-on-vat-account",
@@ -2277,6 +2282,12 @@ pub(crate) fn vat_assistant_refusal(
                 | C::SaleCodeOnExpenseDebit
                 | C::GroupMixedCodes
                 | C::TaxLineWithoutBase => message_81_4b,
+                // Story 81-1c (fusion dans l'Epic 82) : un code d'une autre
+                // juridiction que `CH` — qui n'existe aujourd'hui qu'en fixture —
+                // recevrait le compte de TVA suisse désigné ; le refus de 81-4b
+                // et son message, en attendant que l'assistant connaisse les
+                // comptes de TVA étrangère.
+                C::TaxLineJurisdictionMismatch => message_81_4b,
             };
             (status, code, message, details)
         }
@@ -2502,36 +2513,79 @@ fn account_frozen_message(
     }
 }
 
+/// Le geste dont [`closed_period_response`] rend le refus de période close.
+#[derive(Debug, Clone, Copy)]
+enum ClosedPeriodRefusal {
+    /// Changement de compte analytique d'une facture (Story 36-16a).
+    ProjectReassignment,
+    /// Attributs de ligne d'une écriture (Story 82-2a).
+    LineAttributes,
+}
+
+impl ClosedPeriodRefusal {
+    /// `(code, clé, repli)` du refus `403` (auteur qui n'est pas un
+    /// Administrateur en session).
+    fn admin_only(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::ProjectReassignment => (
+                "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY",
+                "error-project-reassignment-closed-period-admin-only",
+                // Revue P1, B-3 : le même refus sert le Comptable en session et
+                // la clé d'API ; il dit qui peut agir, sans renvoyer le Comptable
+                // vers l'interface où il est déjà.
+                "Seul un Administrateur connecté à l'interface web peut changer le compte \
+                 analytique d'un exercice clos ou d'une période verrouillée : demandez-le à un \
+                 Administrateur.",
+            ),
+            Self::LineAttributes => (
+                "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY",
+                "error-line-attributes-closed-period-admin-only",
+                "Seul un Administrateur connecté à l'interface web peut modifier les attributs \
+                 d'une écriture d'un exercice clos ou d'une période verrouillée : demandez-le à \
+                 un Administrateur.",
+            ),
+        }
+    }
+
+    /// `(code, clé, repli)` du refus `409` (Administrateur sans accusé).
+    fn unacknowledged(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::ProjectReassignment => (
+                "PROJECT_REASSIGNMENT_CLOSED_PERIOD",
+                "error-project-reassignment-closed-period",
+                "Changer le compte analytique modifierait des écritures d'un exercice clos ou \
+                 d'une période verrouillée. Confirmez pour continuer.",
+            ),
+            Self::LineAttributes => (
+                "LINE_ATTRIBUTES_CLOSED_PERIOD",
+                "error-line-attributes-closed-period",
+                "Modifier ces attributs toucherait des écritures d'un exercice clos ou d'une \
+                 période verrouillée. Confirmez pour continuer.",
+            ),
+        }
+    }
+}
+
 /// Corps des deux refus de période close d'un changement de compte analytique
 /// (Story 36-16a, #1167) : `409 PROJECT_REASSIGNMENT_CLOSED_PERIOD` pour un
 /// Administrateur en session sans accusé, `403
 /// PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY` pour tout autre auteur. Les
 /// mêmes `details { entryCount, fiscalYears, lockedThrough }`, pour que l'écran
 /// nomme l'exercice, la borne du verrou et le nombre d'écritures.
+///
+/// Story 82-2a (AC-5, C-82-2-6) — **généralisée** par le geste : [`ClosedPeriodRefusal`]
+/// porte le code, la clé et le repli de chaque refus ; le corps (statut, `details`,
+/// argument `entryCount`) est le même pour la réaffectation analytique et pour le
+/// geste « attributs de ligne ». Les deux codes de la 36-16a gardent leurs octets.
 fn closed_period_response(
     exposure: &kesh_db::errors::ClosedPeriodExposure,
+    refus: ClosedPeriodRefusal,
     admin_only: bool,
 ) -> Response {
-    let (status, code, key, fallback) = if admin_only {
-        (
-            StatusCode::FORBIDDEN,
-            "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY",
-            "error-project-reassignment-closed-period-admin-only",
-            // Revue P1, B-3 : le même refus sert le Comptable en session et la
-            // clé d'API ; il dit qui peut agir, sans renvoyer le Comptable vers
-            // l'interface où il est déjà.
-            "Seul un Administrateur connecté à l'interface web peut changer le compte \
-             analytique d'un exercice clos ou d'une période verrouillée : demandez-le à un \
-             Administrateur.",
-        )
+    let (status, (code, key, fallback)) = if admin_only {
+        (StatusCode::FORBIDDEN, refus.admin_only())
     } else {
-        (
-            StatusCode::CONFLICT,
-            "PROJECT_REASSIGNMENT_CLOSED_PERIOD",
-            "error-project-reassignment-closed-period",
-            "Changer le compte analytique modifierait des écritures d'un exercice clos ou \
-             d'une période verrouillée. Confirmez pour continuer.",
-        )
+        (StatusCode::CONFLICT, refus.unacknowledged())
     };
     let mut args = FluentArgs::new();
     args.set("entryCount", exposure.entry_count as i64);
@@ -7544,12 +7598,38 @@ impl IntoResponse for AppError {
                 // confirme), `403` à tout autre auteur. Les mêmes `details`, pour
                 // que l'écran nomme l'exercice, la borne du verrou et le nombre
                 // d'écritures.
-                DbError::ProjectReassignmentClosedPeriod(exposure) => {
-                    closed_period_response(&exposure, false)
-                }
+                DbError::ProjectReassignmentClosedPeriod(exposure) => closed_period_response(
+                    &exposure,
+                    ClosedPeriodRefusal::ProjectReassignment,
+                    false,
+                ),
                 DbError::ProjectReassignmentClosedPeriodAdminOnly(exposure) => {
-                    closed_period_response(&exposure, true)
+                    closed_period_response(
+                        &exposure,
+                        ClosedPeriodRefusal::ProjectReassignment,
+                        true,
+                    )
                 }
+                // Story 82-2a (AC-5) — le geste « attributs de ligne » sur une
+                // écriture d'une période close : même régime, mêmes `details`.
+                DbError::LineAttributesClosedPeriod(exposure) => {
+                    closed_period_response(&exposure, ClosedPeriodRefusal::LineAttributes, false)
+                }
+                DbError::LineAttributesClosedPeriodAdminOnly(exposure) => {
+                    closed_period_response(&exposure, ClosedPeriodRefusal::LineAttributes, true)
+                }
+                // Story 82-2a (AC-1, AC-5) — un `lineId` qui n'est pas une ligne
+                // de l'écriture : refus de forme, jugé sous verrou ; `details.line`
+                // = rang de l'élément dans `lines` de la requête.
+                DbError::LineAttributesUnknownLine { position } => coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VALIDATION_ERROR",
+                    format!(
+                        "ligne {position} : lines[{}].lineId n'est pas une ligne de cette écriture",
+                        position.saturating_sub(1)
+                    ),
+                    serde_json::json!({ "line": position }),
+                ),
                 // Story 43-6 (#823, #1167) — une facture réglée dans un groupe :
                 // son écriture porte aussi la banque et les autres factures.
                 // Le message vient d'ici ; l'écran l'affiche tel quel.

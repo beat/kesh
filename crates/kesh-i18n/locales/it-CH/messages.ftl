@@ -3826,6 +3826,7 @@ audit-log-entity-vat-rate = Aliquota IVA
 #
 audit-log-action-journal-entry-created = Registrazione creata
 audit-log-action-journal-entry-updated = Registrazione modificata
+audit-log-action-journal-entry-line-attributes-changed = Attributi di riga modificati
 audit-log-action-journal-entry-reversed = Registrazione stornata
 audit-log-action-journal-entry-deleted = Registrazione eliminata
 audit-log-action-lettering-created = Abbinamento posto
@@ -4558,6 +4559,11 @@ error-project-reassignment-closed-period = { $entryCount ->
    *[other] Cambiare il conto analitico modificherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
 }
 error-project-reassignment-closed-period-admin-only = Solo un amministratore connesso all'interfaccia web può cambiare il conto analitico di un esercizio chiuso o di un periodo bloccato: chiederlo a un amministratore.
+error-line-attributes-closed-period = { $entryCount ->
+    [one] Modificare questi attributi toccherebbe una registrazione di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
+   *[other] Modificare questi attributi toccherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
+}
+error-line-attributes-closed-period-admin-only = Solo un amministratore connesso all'interfaccia web può modificare gli attributi di una registrazione di un esercizio chiuso o di un periodo bloccato: chiederlo a un amministratore.
 error-project-reassignment-grouped-settlement = Questa fattura è stata saldata insieme ad altre con uno stesso bonifico: il suo conto analitico non si può cambiare. Annullate prima la riconciliazione di questo pagamento raggruppato.
 projects-reassign-open = Cambia il conto analitico
 projects-reassign-title = Cambia il conto analitico
@@ -4889,27 +4895,61 @@ layout-role-consultation = Consultazione
 
 ## Story tva1-1a (Epic TVA-1, #394) — codici IVA: denominazioni del set
 ## svizzero, aliquote 2018-2023, registro di audit, rifiuti dell'API.
-vat-code-std-vn = Vendita all'aliquota normale
-vat-code-std-vr = Vendita all'aliquota ridotta
-vat-code-std-vs = Vendita all'aliquota speciale (alloggio)
-vat-code-std-220 = Esportazione, prestazione esente (art. 23 LIVA)
-vat-code-std-230 = Prestazione esclusa (art. 21 LIVA)
-vat-code-std-205 = Prestazione esclusa imposta per opzione (art. 22 LIVA)
-vat-code-std-221 = Prestazione fornita all'estero
-vat-code-std-225 = Trasferimento con la procedura di notifica
-vat-code-std-280 = Diversi
-vat-code-std-900 = Sussidi e altri contributi degli enti pubblici
-vat-code-std-910 = Doni, dividendi, risarcimenti e altre operazioni fuori campo
-vat-code-std-400n = Imposta precedente su materiale e prestazioni di servizi, aliquota normale
-vat-code-std-400r = Imposta precedente su materiale e prestazioni di servizi, aliquota ridotta
-vat-code-std-400s = Imposta precedente su materiale e prestazioni di servizi, aliquota speciale
-vat-code-std-405n = Imposta precedente su investimenti e altri costi d'esercizio, aliquota normale
-vat-code-std-405r = Imposta precedente su investimenti e altri costi d'esercizio, aliquota ridotta
-vat-code-std-405s = Imposta precedente su investimenti e altri costi d'esercizio, aliquota speciale
-vat-code-std-383 = Imposta sull'acquisto (art. 45 LIVA)
-vat-code-std-410 = Sgravio fiscale successivo dell'imposta precedente
-vat-code-std-415 = Correzioni dell'imposta precedente (doppia utilizzazione, consumo proprio)
-vat-code-std-420 = Riduzioni della deduzione dell'imposta precedente (sussidi)
+## Story 81-1c — il set definitivo di ventisette codici leggibili : nome e descrizione.
+vat-code-std-tva = Vendite all'aliquota normale
+vat-code-std-tva-description = Forniture e prestazioni all'aliquota normale
+vat-code-std-tvared = Vendite all'aliquota ridotta
+vat-code-std-tvared-description = Forniture e prestazioni all'aliquota ridotta
+vat-code-std-tvaheb = Vendite all'aliquota speciale (alloggio)
+vat-code-std-tvaheb-description = Alloggio (aliquota speciale)
+vat-code-std-option = Prestazione esclusa imposta per opzione
+vat-code-std-option-description = Prestazione esclusa imposta per opzione (art. 22 LIVA)
+vat-code-std-dimcp = Diminuzione della controprestazione, aliquota normale
+vat-code-std-dimcp-description = Ribassi, sconti, perdite su crediti, aliquota normale
+vat-code-std-dimcpred = Diminuzione della controprestazione, aliquota ridotta
+vat-code-std-dimcpred-description = Ribassi, sconti, perdite su crediti, aliquota ridotta
+vat-code-std-dimcpheb = Diminuzione della controprestazione, aliquota speciale
+vat-code-std-dimcpheb-description = Ribassi, sconti, perdite su crediti, aliquota speciale
+vat-code-std-export = Esportazione di beni
+vat-code-std-export-description = Esportazione di beni (art. 23 LIVA)
+vat-code-std-exonere = Altra prestazione esente
+vat-code-std-exonere-description = Altre prestazioni esenti (art. 23, 107 LIVA)
+vat-code-std-psetr = Prestazione fornita all'estero
+vat-code-std-psetr-description = Prestazioni fornite all'estero
+vat-code-std-transf = Trasferimento con la procedura di notifica
+vat-code-std-transf-description = Trasferimento secondo la procedura di notifica (art. 38 LIVA)
+vat-code-std-exclu = Prestazione esclusa senza opzione
+vat-code-std-exclu-description = Prestazioni escluse senza opzione (art. 21 LIVA)
+vat-code-std-divers = Altre deduzioni dalla cifra d'affari
+vat-code-std-divers-description = Altre deduzioni dalla cifra d'affari
+vat-code-std-apsetr = Imposta sull'acquisto, aliquota normale
+vat-code-std-apsetr-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota normale
+vat-code-std-apsetrred = Imposta sull'acquisto, aliquota ridotta
+vat-code-std-apsetrred-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota ridotta
+vat-code-std-ipm = Imposta precedente — materiale e prestazioni
+vat-code-std-ipm-description = Materiale e prestazioni di servizi, aliquota normale
+vat-code-std-ipmred = Imposta precedente — materiale e prestazioni (aliquota ridotta)
+vat-code-std-ipmred-description = Materiale e prestazioni di servizi, aliquota ridotta
+vat-code-std-ipmheb = Imposta precedente — materiale e prestazioni (aliquota speciale)
+vat-code-std-ipmheb-description = Materiale e prestazioni di servizi, aliquota speciale
+vat-code-std-ipi = Imposta precedente — investimenti e costi
+vat-code-std-ipi-description = Investimenti e altri costi d'esercizio, aliquota normale
+vat-code-std-ipired = Imposta precedente — investimenti e costi (aliquota ridotta)
+vat-code-std-ipired-description = Investimenti e altri costi d'esercizio, aliquota ridotta
+vat-code-std-ipiheb = Imposta precedente — investimenti e costi (aliquota speciale)
+vat-code-std-ipiheb-description = Investimenti e altri costi d'esercizio, aliquota speciale
+vat-code-std-degr = Sgravio fiscale successivo dell'imposta precedente
+vat-code-std-degr-description = Sgravio fiscale successivo (art. 32 LIVA)
+vat-code-std-cor = Correzione dell'imposta precedente, aliquota normale
+vat-code-std-cor-description = Doppia utilizzazione, prestazioni a sé stessi, quota privata (art. 30 LIVA), aliquota normale
+vat-code-std-corred = Correzione dell'imposta precedente, aliquota ridotta
+vat-code-std-corred-description = Doppia utilizzazione, prestazioni a sé stessi, quota privata (art. 30 LIVA), aliquota ridotta
+vat-code-std-redded = Riduzione della deduzione dell'imposta precedente
+vat-code-std-redded-description = Riduzione della deduzione (sussidi, art. 33 LIVA)
+vat-code-std-subv = Sussidi e tasse di soggiorno
+vat-code-std-subv-description = Sussidi, tasse di soggiorno e simili (art. 18 cpv. 2 lett. a–c LIVA)
+vat-code-std-dons = Doni, dividendi, risarcimenti
+vat-code-std-dons-description = Doni, dividendi, risarcimenti e altro (art. 18 cpv. 2 lett. d–l LIVA)
 product-vat-normal-2018 = 7,70 % — Aliquota normale (2018-2023)
 product-vat-special-2018 = 3,70 % — Alloggio (2018-2023)
 product-vat-reduced-2018 = 2,50 % — Aliquota ridotta (2018-2023)
@@ -4936,7 +4976,8 @@ error-vat-line-not-registered = Riga { $line }: la società non è assoggettata 
 error-vat-line-year-not-set = Riga { $line }: l’anno non è impostato in Impostazioni → IVA; questo codice IVA non vi si usa.
 error-vat-line-code-not-valid-for-method = Riga { $line }: questo codice IVA non è valido per il metodo di rendiconto dell’anno.
 error-vat-line-tax-line-not-allowed = Riga { $line }: il metodo di rendiconto dell’anno (aliquote saldo o forfettarie) non ammette righe IVA.
-error-vat-line-tax-line-not-on-vat-account = Riga { $line }: una riga IVA si registra su un conto di IVA dovuta o di imposta precedente.
+error-vat-line-tax-line-not-on-vat-account = Riga { $line }: una riga IVA si registra su un conto di IVA dovuta o di imposta precedente della giurisdizione del suo codice.
+error-vat-line-tax-line-jurisdiction-mismatch = Riga { $line }: una riga IVA si registra su un conto IVA della stessa giurisdizione del suo codice (IVA svizzera o IVA estera).
 error-vat-line-base-line-on-vat-account = Riga { $line }: una riga di base non si registra su un conto IVA.
 error-vat-line-sale-code-on-expense-debit = Riga { $line }: un codice di vendita non si usa al dare di un conto di costi.
 error-vat-line-group-mixed-codes = Gruppo { $group }, riga { $line }: le righe di uno stesso gruppo portano lo stesso codice IVA.
@@ -5022,9 +5063,30 @@ vat-codes-field-deductible = Quota deducibile (%)
 vat-codes-field-active = Attivo
 vat-codes-field-equivalences = Equivalenze
 vat-codes-equivalence-hint = Per un metodo che questo codice non copre, il codice che ne fa le veci.
-vat-codes-equivalence-none = Nessuna
 vat-codes-inactive-mark = (inattivo)
-vat-codes-form-box-by-rate = secondo l'aliquota
+
+## Story 81-1d (Epic 81, #394) — il selettore del codice IVA: etichetta di un'opzione
+## (nome, aliquota e cifra alla data; giurisdizione di un codice estero), «Nessuna», testo
+## del campo chiuso, «Altri codici…», ricerca. I codici non si traducono.
+vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
+vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
+vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
+vat-codes-select-none = Nessuna
+vat-codes-select-by-account = Secondo il conto: { $label }
+vat-codes-select-by-equivalence = Secondo il conto, equivalente per il metodo: { $label }
+vat-codes-select-account-default = { $label } (predefinito del conto)
+vat-codes-select-others = Altri codici…
+vat-codes-select-others-hide = Nascondi gli altri codici
+vat-codes-select-off-method-mark = (fuori metodo)
+vat-codes-select-no-match = Nessun codice corrisponde
+vat-codes-select-placeholder = Cerca per nome, codice o cifra
+
+## Story tva1-1b (seguito) — schermata Impostazioni → Codici IVA.
+vat-codes-form-box-by-rate = cifra dedotta dall'aliquota alla data
+vat-codes-form-box-derived-today = dedotta dall'aliquota ({ $box } oggi)
 vat-codes-err-code-required = Inserite il codice.
 vat-codes-err-code-too-long = Il codice non può superare 16 caratteri.
 vat-codes-err-label-required = Inserite la descrizione.
@@ -5049,12 +5111,12 @@ vat-codes-method-net-tax-rate = Aliquote saldo
 vat-codes-method-flat-rate = Aliquote forfettarie
 vat-codes-box-200 = Totale delle controprestazioni
 vat-codes-box-205 = Prestazioni per le quali si è optato
-vat-codes-box-220 = Prestazioni esenti (esportazioni, art. 23 LIVA)
+vat-codes-box-220 = Prestazioni esenti (art. 23 e 107 LIVA, comprese le esportazioni)
 vat-codes-box-221 = Prestazioni fornite all'estero
 vat-codes-box-225 = Procedura di notifica
 vat-codes-box-230 = Prestazioni escluse
+vat-codes-box-235 = Diminuzioni della controprestazione
 vat-codes-box-280 = Diversi
-vat-codes-box-383 = Imposta sull'acquisto
 vat-codes-box-400 = Imposta precedente su materiale e prestazioni di servizi
 vat-codes-box-405 = Imposta precedente sugli investimenti
 vat-codes-box-410 = Sgravio fiscale successivo
@@ -5251,9 +5313,11 @@ common-link-new-tab = (si apre in una nuova scheda)
 ## Story 81-5b (Epic TVA-1, #396) — codice IVA predefinito di un conto, ruoli per le
 ## controprestazioni ricevute, codice IVA della riga nel libro mastro e nel giornale.
 accounts-vat-default-label = Codice IVA predefinito
-accounts-vat-default-none = Nessuno
 accounts-vat-default-vat-account-hint = Un conto IVA non porta un codice IVA predefinito.
 account-role-vat-payable-deferred = IVA dovuta su crediti aperti
 account-role-vat-recoverable-deferred = Imposta precedente su debiti aperti
+## Story 81-1c — ruoli di conto dell'IVA estera.
+account-role-foreign-vat-payable = IVA estera dovuta
+account-role-foreign-vat-recoverable = IVA estera recuperabile
 reports-ledger-column-vat-code = Codice IVA
 reports-journal-vat-code = Codice IVA { $code }

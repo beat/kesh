@@ -41,6 +41,7 @@ pub mod journal_entry_conversions;
 pub(crate) mod journal_entry_fx;
 pub mod journal_entry_number_sequences;
 pub mod letterings;
+pub mod line_attributes;
 pub mod mcp_keys;
 pub mod mcp_prompts;
 pub mod mcp_sends;

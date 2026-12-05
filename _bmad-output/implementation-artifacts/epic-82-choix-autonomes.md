@@ -51,6 +51,20 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   (C-1a-rp1-1), les deux colonnes de gel ajoutées après `default_vat_code_id` ; contrôlé par une régénération sur le
   serveur de test (seule différence normalisée : deux lignes propres au client). Gates de la fusion : nextest
   7785/7785 (20 ignorés), Vitest 7235, check, lint, build verts (`9907a58d8`).
+- **C-82-0-11** (orchestrateur, développement) — Les stories serveur qui ajoutent des codes `VAT_*` au § 10 de
+  `docs/api-external.md` (82-1a, 82-5a, 82-3b, 82-4a) se développent **sans attendre** la garde `AUTRES_CODES_VAT` de
+  81-5a, absente de la branche : leurs codes sont relevés au Dev Agent Record et **classés par la fusion de 81-5a**
+  dans la branche de l'epic, qui doit laisser la garde verte (C-82-0-8 tenu au moment où la garde existe). Écarte
+  l'attente prescrite par la fiche 82-3b (« on attend ») : sans garde, aucune fusion ne la fait rougir. Réversible.
+  *(Annoté le 2026-12-05 : la coordination maintient l'attente de la fiche pour 82-3b et ce qui en dépend (82-4a) ;
+  le choix ne vaut donc que pour 82-1a et 82-5a, déjà développées.)*
+- **C-82-0-12** (orchestrateur, fusion de 82-2a, `24b61c6ce`) — `vat_lines::role_et_type` existait deux fois
+  (82-1a, revue P1 : `pub` ; 82-2a : `pub(crate)`, identique) : la version publique est gardée, sa doc nomme les
+  trois appelants ; `controler_lignes` garde la forme de 82-2a (mince appelant de `controler_tva_in_tx`), avec la
+  juridiction de 81-1c. Registres recomptés : inventaire 180, tracées 171, registre élargi 184, `sans_ecriture`
+  147, `routes/journal_entries.rs` 11 / 12 ; `securite.tex` « 171 des 180 », « 171 + 4 + 5 = 180 ».
+- **C-82-0-13** (orchestrateur) — Mémoire de la station critique (2026-12-05) : un seul travail lourd à la fois pour
+  tout l'epic, par le verrou `.lourd.lock` que prennent les scripts de gate (hors dépôt).
 
 ### Choix des stories
 
@@ -73,7 +87,8 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 
 - **Q-82-1b-3** — L'assistant *Vente* écrit une TVA due au grand livre que l'ancien rapport TVA (tiré des factures
   validées) ne compte pas, jusqu'à TVA-3 : livrer avec cette limite écrite (proposition suivie), masquer *Vente*
-  jusqu'à TVA-3, ou publier TVA-2 et TVA-3 ensemble ?
+  jusqu'à TVA-3, ou publier TVA-2 et TVA-3 ensemble ? *(Résolue le 2026-12-05 : le mainteneur publie les Epics 81, 82
+  et 83 ensemble ; aucune note de limite n'est écrite.)*
 - **Q-82-1-1** — Changer le mode TTC/HT pour une seule saisie ? Proposition suivie : non.
 - **Q-82-1-2** — Le bouton « Ajouter la ligne de TVA » de 81-5a doit-il aussi passer par le serveur ? Proposition : non dans 82-1.
 - **Q-82-1-3** — Contrepartie par défaut d'une vente au comptant ? Proposition : non, champ libre.

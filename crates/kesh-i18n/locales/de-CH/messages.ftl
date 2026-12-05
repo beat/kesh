@@ -3825,6 +3825,7 @@ audit-log-entity-vat-rate = MWST-Satz
 #
 audit-log-action-journal-entry-created = Buchung erstellt
 audit-log-action-journal-entry-updated = Buchung geändert
+audit-log-action-journal-entry-line-attributes-changed = Zeilenattribute geändert
 audit-log-action-journal-entry-reversed = Buchung storniert
 audit-log-action-journal-entry-deleted = Buchung gelöscht
 audit-log-action-lettering-created = Ausgleich gesetzt
@@ -4557,6 +4558,11 @@ error-project-reassignment-closed-period = { $entryCount ->
    *[other] Das Ändern des analytischen Kontos würde { $entryCount } Buchungen eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern. Bestätigen Sie, um fortzufahren.
 }
 error-project-reassignment-closed-period-admin-only = Nur ein in der Weboberfläche angemeldeter Administrator kann das analytische Konto eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern: Bitten Sie einen Administrator darum.
+error-line-attributes-closed-period = { $entryCount ->
+    [one] Das Ändern dieser Attribute würde eine Buchung eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode betreffen. Bestätigen Sie, um fortzufahren.
+   *[other] Das Ändern dieser Attribute würde { $entryCount } Buchungen eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode betreffen. Bestätigen Sie, um fortzufahren.
+}
+error-line-attributes-closed-period-admin-only = Nur ein in der Weboberfläche angemeldeter Administrator kann die Attribute einer Buchung eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern: Bitten Sie einen Administrator darum.
 error-project-reassignment-grouped-settlement = Diese Rechnung wurde zusammen mit anderen durch dieselbe Überweisung beglichen: Das analytische Konto dieser Rechnung lässt sich nicht ändern. Heben Sie zuerst den Abgleich dieser Sammelzahlung auf.
 projects-reassign-open = Analytisches Konto ändern
 projects-reassign-title = Analytisches Konto ändern
@@ -4888,27 +4894,61 @@ layout-role-consultation = Lesezugriff
 
 ## Story tva1-1a (Epic TVA-1, #394) — MWST-Codes: Bezeichnungen des Schweizer
 ## Satzes, Sätze 2018-2023, Audit-Protokoll, Ablehnungen der API.
-vat-code-std-vn = Verkauf zum Normalsatz
-vat-code-std-vr = Verkauf zum reduzierten Satz
-vat-code-std-vs = Verkauf zum Sondersatz (Beherbergung)
-vat-code-std-220 = Export, von der Steuer befreite Leistung (Art. 23 MWSTG)
-vat-code-std-230 = Von der Steuer ausgenommene Leistung (Art. 21 MWSTG)
-vat-code-std-205 = Ausgenommene Leistung mit Option versteuert (Art. 22 MWSTG)
-vat-code-std-221 = Leistung im Ausland
-vat-code-std-225 = Übertragung im Meldeverfahren
-vat-code-std-280 = Diverses
-vat-code-std-900 = Subventionen und andere Beiträge der öffentlichen Hand
-vat-code-std-910 = Spenden, Dividenden, Schadenersatz und andere Nicht-Entgelte
-vat-code-std-400n = Vorsteuer auf Material- und Dienstleistungsaufwand, Normalsatz
-vat-code-std-400r = Vorsteuer auf Material- und Dienstleistungsaufwand, reduzierter Satz
-vat-code-std-400s = Vorsteuer auf Material- und Dienstleistungsaufwand, Sondersatz
-vat-code-std-405n = Vorsteuer auf Investitionen und übrigem Betriebsaufwand, Normalsatz
-vat-code-std-405r = Vorsteuer auf Investitionen und übrigem Betriebsaufwand, reduzierter Satz
-vat-code-std-405s = Vorsteuer auf Investitionen und übrigem Betriebsaufwand, Sondersatz
-vat-code-std-383 = Bezugsteuer (Art. 45 MWSTG)
-vat-code-std-410 = Einlageentsteuerung
-vat-code-std-415 = Korrekturen der Vorsteuer (gemischte Verwendung, Eigenverbrauch)
-vat-code-std-420 = Kürzungen des Vorsteuerabzugs (Subventionen)
+## Story 81-1c — der endgültige Satz von siebenundzwanzig lesbaren Codes : Name und Beschreibung.
+vat-code-std-tva = Verkäufe zum Normalsatz
+vat-code-std-tva-description = Lieferungen und Leistungen zum Normalsatz
+vat-code-std-tvared = Verkäufe zum reduzierten Satz
+vat-code-std-tvared-description = Lieferungen und Leistungen zum reduzierten Satz
+vat-code-std-tvaheb = Verkäufe zum Sondersatz (Beherbergung)
+vat-code-std-tvaheb-description = Beherbergung (Sondersatz)
+vat-code-std-option = Ausgenommene Leistung mit Option versteuert
+vat-code-std-option-description = Ausgenommene Leistung mit Option versteuert (Art. 22 MWSTG)
+vat-code-std-dimcp = Entgeltsminderung, Normalsatz
+vat-code-std-dimcp-description = Rabatte, Skonti, Debitorenverluste, Normalsatz
+vat-code-std-dimcpred = Entgeltsminderung, reduzierter Satz
+vat-code-std-dimcpred-description = Rabatte, Skonti, Debitorenverluste, reduzierter Satz
+vat-code-std-dimcpheb = Entgeltsminderung, Sondersatz
+vat-code-std-dimcpheb-description = Rabatte, Skonti, Debitorenverluste, Sondersatz
+vat-code-std-export = Ausfuhr von Gegenständen
+vat-code-std-export-description = Ausfuhr von Gegenständen (Art. 23 MWSTG)
+vat-code-std-exonere = Andere von der Steuer befreite Leistung
+vat-code-std-exonere-description = Andere von der Steuer befreite Leistungen (Art. 23, 107 MWSTG)
+vat-code-std-psetr = Im Ausland erbrachte Leistung
+vat-code-std-psetr-description = Im Ausland erbrachte Leistungen
+vat-code-std-transf = Übertragung im Meldeverfahren
+vat-code-std-transf-description = Übertragung im Meldeverfahren (Art. 38 MWSTG)
+vat-code-std-exclu = Ausgenommene Leistung ohne Option
+vat-code-std-exclu-description = Von der Steuer ausgenommene Leistungen ohne Option (Art. 21 MWSTG)
+vat-code-std-divers = Übrige Abzüge vom Umsatz
+vat-code-std-divers-description = Übrige Abzüge vom Umsatz
+vat-code-std-apsetr = Bezugsteuer, Normalsatz
+vat-code-std-apsetr-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), Normalsatz
+vat-code-std-apsetrred = Bezugsteuer, reduzierter Satz
+vat-code-std-apsetrred-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), reduzierter Satz
+vat-code-std-ipm = Vorsteuer — Material und Dienstleistungen
+vat-code-std-ipm-description = Material- und Dienstleistungsaufwand, Normalsatz
+vat-code-std-ipmred = Vorsteuer — Material und Dienstleistungen (reduzierter Satz)
+vat-code-std-ipmred-description = Material- und Dienstleistungsaufwand, reduzierter Satz
+vat-code-std-ipmheb = Vorsteuer — Material und Dienstleistungen (Sondersatz)
+vat-code-std-ipmheb-description = Material- und Dienstleistungsaufwand, Sondersatz
+vat-code-std-ipi = Vorsteuer — Investitionen und Betriebsaufwand
+vat-code-std-ipi-description = Investitionen und übriger Betriebsaufwand, Normalsatz
+vat-code-std-ipired = Vorsteuer — Investitionen und Betriebsaufwand (reduzierter Satz)
+vat-code-std-ipired-description = Investitionen und übriger Betriebsaufwand, reduzierter Satz
+vat-code-std-ipiheb = Vorsteuer — Investitionen und Betriebsaufwand (Sondersatz)
+vat-code-std-ipiheb-description = Investitionen und übriger Betriebsaufwand, Sondersatz
+vat-code-std-degr = Einlageentsteuerung
+vat-code-std-degr-description = Einlageentsteuerung (Art. 32 MWSTG)
+vat-code-std-cor = Vorsteuerkorrektur, Normalsatz
+vat-code-std-cor-description = Gemischte Verwendung, Eigenverbrauch, Privatanteil (Art. 30 MWSTG), Normalsatz
+vat-code-std-corred = Vorsteuerkorrektur, reduzierter Satz
+vat-code-std-corred-description = Gemischte Verwendung, Eigenverbrauch, Privatanteil (Art. 30 MWSTG), reduzierter Satz
+vat-code-std-redded = Kürzung des Vorsteuerabzugs
+vat-code-std-redded-description = Kürzung des Vorsteuerabzugs (Subventionen, Art. 33 MWSTG)
+vat-code-std-subv = Subventionen und Kurtaxen
+vat-code-std-subv-description = Subventionen, Kurtaxen und Ähnliches (Art. 18 Abs. 2 Bst. a bis c MWSTG)
+vat-code-std-dons = Spenden, Dividenden, Schadenersatz
+vat-code-std-dons-description = Spenden, Dividenden, Schadenersatz und Übriges (Art. 18 Abs. 2 Bst. d bis l MWSTG)
 product-vat-normal-2018 = 7.70 % — Normalsatz (2018-2023)
 product-vat-special-2018 = 3.70 % — Beherbergung (2018-2023)
 product-vat-reduced-2018 = 2.50 % — Reduzierter Satz (2018-2023)
@@ -4935,7 +4975,8 @@ error-vat-line-not-registered = Zeile { $line }: Die Firma ist an diesem Datum n
 error-vat-line-year-not-set = Zeile { $line }: Das Jahr ist unter Einstellungen → MWST nicht eingestellt; dieser MWST-Code ist hier nicht verwendbar.
 error-vat-line-code-not-valid-for-method = Zeile { $line }: Dieser MWST-Code gilt nicht für die Abrechnungsmethode des Jahres.
 error-vat-line-tax-line-not-allowed = Zeile { $line }: Die Abrechnungsmethode des Jahres (Saldosteuersatz oder Pauschalsteuersatz) lässt keine MWST-Zeile zu.
-error-vat-line-tax-line-not-on-vat-account = Zeile { $line }: Eine MWST-Zeile wird auf ein Konto für geschuldete MWST oder Vorsteuer gebucht.
+error-vat-line-tax-line-not-on-vat-account = Zeile { $line }: Eine MWST-Zeile wird auf ein Konto für geschuldete MWST oder Vorsteuer der Rechtsordnung ihres Codes gebucht.
+error-vat-line-tax-line-jurisdiction-mismatch = Zeile { $line }: Eine MWST-Zeile wird auf ein MWST-Konto derselben Rechtsordnung wie ihr Code gebucht (Schweizer oder ausländische MWST).
 error-vat-line-base-line-on-vat-account = Zeile { $line }: Eine Basiszeile wird nicht auf ein MWST-Konto gebucht.
 error-vat-line-sale-code-on-expense-debit = Zeile { $line }: Ein Verkaufscode wird nicht im Soll eines Aufwandkontos verwendet.
 error-vat-line-group-mixed-codes = Gruppe { $group }, Zeile { $line }: Die Zeilen einer Gruppe tragen denselben MWST-Code.
@@ -5021,9 +5062,30 @@ vat-codes-field-deductible = Abzugsfähiger Anteil (%)
 vat-codes-field-active = Aktiv
 vat-codes-field-equivalences = Entsprechungen
 vat-codes-equivalence-hint = Für eine Methode, die dieser Code nicht abdeckt, der Code, der an seine Stelle tritt.
-vat-codes-equivalence-none = Keine
 vat-codes-inactive-mark = (inaktiv)
-vat-codes-form-box-by-rate = nach Satz
+
+## Story 81-1d (Epic 81, #394) — der MWST-Code-Wähler: Bezeichnung einer Option (Name,
+## Satz und Ziffer zum Datum; Rechtsgebiet eines ausländischen Codes), „Keine“, Text des
+## geschlossenen Feldes, „Weitere Codes…“, Suche. Die Codes werden nicht übersetzt.
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
+vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
+vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
+vat-codes-select-none = Keine
+vat-codes-select-by-account = Gemäss Konto: { $label }
+vat-codes-select-by-equivalence = Gemäss Konto, Entsprechung für die Methode: { $label }
+vat-codes-select-account-default = { $label } (Standard des Kontos)
+vat-codes-select-others = Weitere Codes…
+vat-codes-select-others-hide = Weitere Codes ausblenden
+vat-codes-select-off-method-mark = (ausserhalb der Methode)
+vat-codes-select-no-match = Kein Code entspricht der Suche
+vat-codes-select-placeholder = Nach Name, Code oder Ziffer suchen
+
+## Story tva1-1b (Fortsetzung) — Bildschirm Einstellungen → MWST-Codes.
+vat-codes-form-box-by-rate = aus dem Satz zum Datum abgeleitet
+vat-codes-form-box-derived-today = aus dem Satz abgeleitet (heute { $box })
 vat-codes-err-code-required = Erfassen Sie den Code.
 vat-codes-err-code-too-long = Der Code darf höchstens 16 Zeichen lang sein.
 vat-codes-err-label-required = Erfassen Sie die Bezeichnung.
@@ -5048,12 +5110,12 @@ vat-codes-method-net-tax-rate = Saldosteuersätze
 vat-codes-method-flat-rate = Pauschalsteuersätze
 vat-codes-box-200 = Total der Entgelte
 vat-codes-box-205 = Optierte Leistungen
-vat-codes-box-220 = Steuerbefreite Leistungen (Exporte, Art. 23 MWSTG)
+vat-codes-box-220 = Steuerbefreite Leistungen (Art. 23 und 107 MWSTG, einschliesslich Exporte)
 vat-codes-box-221 = Leistungen im Ausland
 vat-codes-box-225 = Meldeverfahren
 vat-codes-box-230 = Von der Steuer ausgenommene Leistungen
+vat-codes-box-235 = Entgeltsminderungen
 vat-codes-box-280 = Diverses
-vat-codes-box-383 = Bezugsteuer
 vat-codes-box-400 = Vorsteuer auf Material- und Dienstleistungsaufwand
 vat-codes-box-405 = Vorsteuer auf Investitionen
 vat-codes-box-410 = Einlageentsteuerung
@@ -5250,9 +5312,11 @@ common-link-new-tab = (öffnet sich in einem neuen Tab)
 ## Story 81-5b (Epic TVA-1, #396) — Standard-MWST-Code eines Kontos, Rollen für
 ## vereinnahmte Entgelte, MWST-Code der Zeile im Hauptbuch und im Journal.
 accounts-vat-default-label = Standard-MWST-Code
-accounts-vat-default-none = Keiner
 accounts-vat-default-vat-account-hint = Ein MWST-Konto trägt keinen Standard-MWST-Code.
 account-role-vat-payable-deferred = Geschuldete MWST auf offenen Forderungen
 account-role-vat-recoverable-deferred = Vorsteuer auf offenen Verbindlichkeiten
+## Story 81-1c — Kontorollen der ausländischen MWST.
+account-role-foreign-vat-payable = Geschuldete ausländische MWST
+account-role-foreign-vat-recoverable = Rückforderbare ausländische MWST
 reports-ledger-column-vat-code = MWST-Code
 reports-journal-vat-code = MWST-Code { $code }

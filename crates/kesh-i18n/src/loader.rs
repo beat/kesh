@@ -380,10 +380,14 @@ mod tests {
     /// `entryCount` (nombre Fluent) : le dialogue partagé affiche `err.message` ou
     /// ses propres clés plates (`projects-reassign-warning-entries-one|-other`),
     /// jamais cette clé.
+    ///
+    /// `error-line-attributes-closed-period` (Story 82-2a) l'est par la même
+    /// fonction, généralisée, avec le même argument.
     const SELECTEURS_RESOLUS_COTE_SERVEUR: &[&str] = &[
         "contact-payment-terms-days-label",
         "error-account-not-postable",
         "error-designated-account-not-postable",
+        "error-line-attributes-closed-period",
         "error-project-reassignment-closed-period",
     ];
 

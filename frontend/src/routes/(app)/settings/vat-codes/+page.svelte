@@ -31,12 +31,14 @@
 		payloadOf,
 	} from '$lib/features/vat-codes/vat-codes.api';
 	import {
+		codeDescription,
 		codeLabel,
-		formBoxLabel,
+		formBoxDisplay,
 		kindLabel,
 		methodLabel,
 		skipReasonLabel,
 	} from '$lib/features/vat-codes/vat-codes-labels';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { hasDeductible } from '$lib/features/vat-codes/vat-codes.rules';
 	import VatCodeDialog from '$lib/features/vat-codes/VatCodeDialog.svelte';
 	import {
@@ -82,7 +84,8 @@
 		loading = true;
 		loadError = null;
 		try {
-			codes = await listVatCodes();
+			// Story 81-1c (AC-12, AC-13) : le chiffre déduit du taux, à la date du jour de Zurich.
+			codes = await listVatCodes(todayInZurich());
 		} catch (e) {
 			loadError = errorMessageOf(
 				e,
@@ -256,11 +259,19 @@
 						{#each list as c (c.id)}
 							<tr class="border-t align-top" data-testid={`vat-codes-row-${c.code}`}>
 								<td class="py-2 pr-2 font-medium">{c.code}</td>
-								<td class="py-2 pr-2">{codeLabel(c)}</td>
 								<td class="py-2 pr-2">
-									{c.formBox === null
-										? i18nMsg('vat-codes-form-box-by-rate', 'selon le taux')
-										: `${c.formBox} — ${formBoxLabel(c.formBox)}`}
+									{codeLabel(c)}
+									{#if codeDescription(c)}
+										<span
+											class="block text-xs text-text-muted"
+											data-testid={`vat-codes-description-${c.code}`}
+										>
+											{codeDescription(c)}
+										</span>
+									{/if}
+								</td>
+								<td class="py-2 pr-2" data-testid={`vat-codes-form-box-${c.code}`}>
+									{formBoxDisplay(c)}
 								</td>
 								<td class="py-2 pr-2">{c.rateCategory ? vatCategoryLabel(c.rateCategory) : '—'}</td>
 								<td class="py-2 pr-2">{c.methods.map(methodLabel).join(', ')}</td>

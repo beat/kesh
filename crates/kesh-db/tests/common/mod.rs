@@ -151,7 +151,16 @@ const COLONNES_MIROIR: &[(&str, &str, &str)] = &[("accounts", "mirror_account_id
 /// contrainte : le semis n'écrit que des lignes sans TVA. Posées et retirées
 /// avec les colonnes multi-devises et avec celle du miroir (toute base d'avant
 /// ces migrations est aussi d'avant la tva1-4a).
+///
+/// Story 81-1c (AC-1.7, P6) : `vat_rates.jurisdiction` de
+/// `20261205000001_vat_jurisdiction` s'y ajoute — le dépôt courant la lit
+/// (`VAT_RATE_COLS`) et filtre les taux par juridiction (`ensure_rates_valid`
+/// d'une facture validée par le semis). Les colonnes de juridiction de
+/// `vat_codes` et `vat_registrations` n'y sont pas : ces deux tables naissent
+/// des migrations `20261203…` (81-1a, 81-3), après toute base montée par ces
+/// helpers, et n'y existent donc pas.
 const COLONNES_TVA: &[(&str, &str, &str)] = &[
+    ("vat_rates", "jurisdiction", "CHAR(2) NOT NULL DEFAULT 'CH'"),
     ("journal_entry_lines", "vat_code_id", "BIGINT NULL"),
     ("journal_entry_lines", "vat_role", "VARCHAR(16) NULL"),
     ("journal_entry_lines", "vat_group", "SMALLINT NULL"),

@@ -46,9 +46,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 70` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 71` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 104` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 105` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -65,8 +65,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 70` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **70**
+/// AC #15a — cas générique upgrade path : `total - 71` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **71**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -143,16 +143,18 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // + vat_settings (Story 81-3, Epic 81) = 102.
     // + journal_lines_vat (Story 81-4a, Epic 81) = 103 (reprise de l'epic après
     //   la fusion de la 81-3, 2026-12-05 : les deux côtés gardés).
-    // + account_freezes (Story 88-1a, Epic 88) = 104 (fusion de l'Epic 88 dans
-    //   epic/82-saisie-recodage, 2026-12-05 : les deux côtés gardés ; 101 sur la
-    //   branche de l'Epic 88).
+    // + vat_jurisdiction (Story 81-1c, Epic 81) = 104 (sur la branche de l'Epic 81).
+    // + account_freezes (Story 88-1a, Epic 88) = 105 (fusion de l'Epic 88 puis de la
+    //   81-1c dans epic/82-saisie-recodage, 2026-12-05 : les deux côtés gardés ; 101
+    //   sur la branche de l'Epic 88).
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 104,
-        "104 migrations attendues (103 précédentes + Story 88-1a : account_freezes)"
+        total, 105,
+        "105 migrations attendues (103 précédentes + Story 81-1c : vat_jurisdiction \
+         + Story 88-1a : account_freezes)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 70 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 71 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -160,14 +162,14 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 104` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 105` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 70 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 71 restantes comme « fenêtre d’upgrade ».
     //
     // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 69
     // avec `total = 104` porterait la frontière à 35 : le test continuerait de
@@ -250,16 +252,19 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // Story 81-3 : 67 → 68, frontière inchangée (102 - 68 = 34).
     // Story 81-4a : 68 → 69, frontière inchangée (103 - 69 = 34).
     // Story 88-1a, fusion de l'Epic 88 : 69 → 70, frontière inchangée (104 - 70 = 34).
+    // Story 81-1c (sur la branche de l'Epic 81) : 69 → 70, frontière inchangée (104 - 70 = 34).
+    // Fusion de la 81-1c dans epic/82-saisie-recodage, deux migrations ajoutées des deux
+    // côtés : 70 → 71, frontière inchangée (105 - 71 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 70;
+    let n_before_upgrade_window = total - 71;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 70) failed");
+        .expect("apply_migrations_up_to(total - 71) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(

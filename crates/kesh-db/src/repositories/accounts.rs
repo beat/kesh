@@ -574,27 +574,70 @@ where
 /// syntaxe MariaDB qui remonterait en 500 (P3-ECH-LOW-1). Clause `IN`
 /// construite par placeholders bindés manuellement (pattern
 /// `reconciliation::find_contacts_by_ids`) — pas de N+1.
+///
+/// Story 82-2a (AC-6, C-82-2-28) — **mince appelant** de
+/// [`roles_types_by_ids`], la requête commune, toujours sous
+/// [`Lecture::Verrouillante`] : signature, retour et appelants inchangés. La
+/// garde `tests/opening_types_sous_verrou_lexical.rs` épingle la délégation sous
+/// verrou et le bras qui porte `LOCK IN SHARE MODE`.
 pub async fn lock_types_by_ids_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     ids: &[i64],
 ) -> Result<Vec<(i64, String)>, DbError> {
+    let lus = roles_types_by_ids(tx, company_id, ids, Lecture::Verrouillante).await?;
+    Ok(lus
+        .into_iter()
+        .map(|(id, _, account_type)| (id, account_type))
+        .collect())
+}
+
+/// **La** requête des `(id, role, account_type)` des comptes demandés, portée
+/// par la société, **sans refus de validité** (archivé, non imputable, miroir :
+/// rendus comme les autres) — Story 82-2a (AC-6, C-82-2-28). Partagée par
+/// [`lock_types_by_ids_in_tx`] (ouverture, verrouillante) et par la lecture du
+/// rôle et du type des comptes du geste « attributs de ligne »
+/// (`line_attributes::lire_roles_types_in_tx`, verrouillante au geste, conseil à
+/// l'aperçu du recodage).
+///
+/// - `FORCE INDEX (PRIMARY)` et `ORDER BY id` : le verrou ne porte que sur les
+///   lignes visées, dans un ordre stable (doc de [`lock_types_by_ids_in_tx`]) ;
+/// - `lecture` : [`Lecture::Verrouillante`] → verrou partagé (⛔ jamais la
+///   forme `FOR SHARE`, refusée par MariaDB 10.11) ; [`Lecture::Conseil`] →
+///   lecture simple, qui ne tient pas les comptes en partagé (elle bloquerait la
+///   pose d'un gel de compte, qui les prend en exclusif).
+///
+/// Une **connexion** (une transaction s'y déréférence), comme
+/// [`freeze_bounds_in_tx`]. `ids` vide → `Ok(vec![])` sans requête (`IN ()`
+/// est une erreur de syntaxe). Un id absent (inconnu ou d'une autre société)
+/// n'est pas une erreur ici : l'appelant juge. Rôle et type en texte : l'analyse
+/// est à l'appelant.
+pub(crate) async fn roles_types_by_ids(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    ids: &[i64],
+    lecture: Lecture,
+) -> Result<Vec<(i64, Option<String>, String)>, DbError> {
     if ids.is_empty() {
         return Ok(vec![]);
     }
     let placeholders = std::iter::repeat_n("?", ids.len())
         .collect::<Vec<_>>()
         .join(", ");
+    let verrou = match lecture {
+        Lecture::Verrouillante => " LOCK IN SHARE MODE",
+        Lecture::Conseil => "",
+    };
     let sql = format!(
-        "SELECT id, account_type FROM accounts FORCE INDEX (PRIMARY) \
+        "SELECT id, role, account_type FROM accounts FORCE INDEX (PRIMARY) \
          WHERE company_id = ? AND id IN ({placeholders}) \
-         ORDER BY id LOCK IN SHARE MODE"
+         ORDER BY id{verrou}"
     );
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, Option<String>, String)>(&sql).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
-    q.fetch_all(&mut **tx).await.map_err(map_db_error)
+    q.fetch_all(&mut *conn).await.map_err(map_db_error)
 }
 
 /// Refuse un compte **actif et non imputable** de la société, désigné par le
@@ -7228,8 +7271,9 @@ mod tests {
             );
         }
 
-        // Et la liste FERMÉE des 12 rôles du CHECK (dix d'origine, plus les deux
-        // rôles différés de la Story tva1-4a) doit couvrir l'enum : un 13ᵉ
+        // Et la liste FERMÉE des 14 rôles du CHECK (dix d'origine, plus les deux
+        // rôles différés de la Story tva1-4a et les deux rôles de TVA étrangère
+        // de la Story 81-1c) doit couvrir l'enum : un 15ᵉ
         // rôle ajouté côté Rust sans migration passerait la comparaison
         // ci-dessus (elle ne porte que sur les 8 singletons) puis échouerait au
         // premier POST en 4025 « CONSTRAINT chk_accounts_role failed ».

@@ -1168,14 +1168,70 @@ fn chevauchement_refuse() {
 
 #[test]
 fn champs_d_une_inscription() {
-    let e = valider_champs_inscription(d(2030, 2, 1), Some(d(2030, 1, 31)), "CHE-109.322.551")
+    let ch = Juridiction::CH;
+    let e = valider_champs_inscription(ch, d(2030, 2, 1), Some(d(2030, 1, 31)), "CHE-109.322.551")
         .unwrap_err();
     assert_eq!(e.champ, "registeredTo");
-    let e = valider_champs_inscription(d(2030, 1, 1), None, "CHE-109.322.552").unwrap_err();
+    let e = valider_champs_inscription(ch, d(2030, 1, 1), None, "CHE-109.322.552").unwrap_err();
     assert_eq!(e.champ, "vatNumber");
-    let n = valider_champs_inscription(d(2030, 1, 1), Some(d(2030, 1, 1)), "CHE-109.322.551 VAT")
-        .unwrap();
-    assert_eq!(n.as_str(), "CHE109322551");
+    let n = valider_champs_inscription(
+        ch,
+        d(2030, 1, 1),
+        Some(d(2030, 1, 1)),
+        "CHE-109.322.551 VAT",
+    )
+    .unwrap();
+    assert_eq!(n, "CHE109322551");
+}
+
+/// Story 81-1c (AC-2) — un numéro étranger : rogné, majuscules, 2 à 20 lettres
+/// ou chiffres ; un numéro suisse reste contrôlé par `CheNumber`.
+#[test]
+fn numero_d_une_inscription_etrangere() {
+    let de: Juridiction = "DE".parse().unwrap();
+    assert_eq!(
+        valider_champs_inscription(de, d(2030, 1, 1), None, " de123456789 ").unwrap(),
+        "DE123456789"
+    );
+    assert_eq!(
+        valider_champs_inscription(de, d(2030, 1, 1), None, "ATU12345678901234567").unwrap(),
+        "ATU12345678901234567"
+    );
+    for faux in ["D", "DE-123", "DE1234567890123456789", "", "DÉ123"] {
+        let e = valider_champs_inscription(de, d(2030, 1, 1), None, faux).unwrap_err();
+        assert_eq!(e.champ, "vatNumber", "{faux}");
+    }
+    // Un numéro étranger n'est pas un numéro suisse.
+    let e = valider_champs_inscription(Juridiction::CH, d(2030, 1, 1), None, "DE123456789")
+        .unwrap_err();
+    assert_eq!(e.champ, "vatNumber");
+}
+
+/// Story 81-1c (AC-2) — table de vérité de `regime_admis` (2 × 5).
+#[test]
+fn regimes_admis_par_juridiction() {
+    let de: Juridiction = "DE".parse().unwrap();
+    for s in VatScheme::ALL {
+        assert_eq!(
+            regime_admis(Juridiction::CH, s),
+            s == VatScheme::Domestic,
+            "CH {s}"
+        );
+        assert_eq!(regime_admis(de, s), s != VatScheme::Domestic, "DE {s}");
+        assert_eq!(s.as_str().parse::<VatScheme>(), Ok(s));
+    }
+    let noms: Vec<_> = VatScheme::ALL.iter().map(|s| s.as_str()).collect();
+    assert_eq!(
+        noms,
+        [
+            "domestic",
+            "oss_union",
+            "oss_non_union",
+            "ioss",
+            "foreign_domestic"
+        ]
+    );
+    assert!("Oss".parse::<VatScheme>().is_err());
 }
 
 #[test]

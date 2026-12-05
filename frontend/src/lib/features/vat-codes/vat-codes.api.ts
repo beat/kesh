@@ -22,9 +22,13 @@ import type {
 
 const BASE = '/api/v1/vat-codes';
 
-/** Tous les codes de la société, actifs et inactifs. */
-export async function listVatCodes(): Promise<VatCodeResponse[]> {
-	return apiClient.get<VatCodeResponse[]>(`${BASE}?includeInactive=true`);
+/**
+ * Tous les codes de la société, actifs et inactifs. Avec `date` (`AAAA-MM-JJ`, Story 81-1c,
+ * AC-12), chaque code porte `atDate` : taux et chiffre du formulaire à cette date.
+ */
+export async function listVatCodes(date?: string): Promise<VatCodeResponse[]> {
+	const suffixe = date ? `&date=${encodeURIComponent(date)}` : '';
+	return apiClient.get<VatCodeResponse[]>(`${BASE}?includeInactive=true${suffixe}`);
 }
 
 /** Crée un code (Administrateur). */
