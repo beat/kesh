@@ -89,7 +89,7 @@ faux → « Montant HT » ; `net_tax_rate` ou `flat_rate` (TDFN, taux forfaitair
 formulaire comme à la réponse** (`subject`, `method`, `pricesIncludeVat` de 82-1a AC-3) : `amountMode` seul (deux valeurs et
 `null`) ne distingue ni « TTC » de « TVA comprise » ni « Montant » d'un statut inconnu *(validation P2, M-1)*.
 `subject` faux l'emporte (`plain`) ; `pricesIncludeVat` de la réponse se lit `boolean | null` (`null` hors
-assujettissement : écart rapporté à 82-1a, *validation P3, L-2* ; T0 relit la forme que 82-1a a retenue). L'assistant ne dit pas **pourquoi** une société est non
+assujettissement : fixé par 82-1a, AC-3 et AC-5, *validation P3, L-2, P5, L-3* ; T0 relit la forme réelle de la réponse). L'assistant ne dit pas **pourquoi** une société est non
 assujettie (`not_registered` ou `year_not_set`) : le motif est celui de l'avis du formulaire (81-5a AC-2), qui s'affiche
 sous le tableau pour une année non réglée (*validation P3, L-10*). Le statut n'est
 **connu** que s'il est lu **et** que sa `date` (`VatStatusResponse.date`, `vat-settings.types.ts:58-59`) est la date de
@@ -204,10 +204,14 @@ qui citent l'ancien composant, à suivre : `AccountAutocomplete.test.ts:8`, `Acc
 `:1046` : ce que les stories 36-3 et 37-x ont ajouté à `sitesTotal`, `VatPurchaseAssistant.svelte` et
 `vat-purchase-ht-below-centime` compris) sont des relevés datés : ils **restent tels quels** (`CLAUDE.md`, *Recompter
 n'est pas réécrire l'historique*) ; seule une ligne neuve s'ajoute au-dessus de `sitesTotal` pour cette story (AC-7)
-*(validation P2, M-6 : la P1 faisait réécrire `:995`)*. Contrôle : `grep -rnE "vat-purchase|VatPurchase"
-frontend/src frontend/tests docs` ne rend plus que les trois clés `vat-purchase-replace-*` (C-82-1b-2), les commentaires
+*(validation P2, M-6 : la P1 faisait réécrire `:995`)*. Contrôle *(validation P5, M-2 : le dossier `frontend/scripts` portait dix-sept entrées
+`VatPurchaseAssistant.svelte:…` que le contrôle ne lisait pas ; L-1 : quatre commentaires nommaient « l'assistant TVA achat »)* :
+`grep -rnE "vat-purchase|VatPurchase" frontend/src frontend/tests frontend/scripts docs` ne rend plus que les trois clés
+`vat-purchase-replace-*` (C-82-1b-2 ; dont leurs trois entrées de `lint-i18n-ownership.js:119-121`), les commentaires
 d'historique de `i18n-keys.test.ts` ci-dessus (et l'historique de même nature que T0 trouverait, listé au Change Log)
-et, dans les fiches, leurs citations de l'existant ; `grep -rnF "lineVatAmount" frontend/src` ne rend que `vat-lines.ts`, ses tests,
+et, dans les fiches, leurs citations de l'existant ; `grep -rniE "assistant (tva )?(d'achat|achat)" frontend/src` ne rend plus que
+des relevés datés : les commentaires de `amount-ambiguity.ts:10`, `balance.ts:97` (qui disent où la lecture « 1.234 » s'applique)
+suivent le nouveau nom, ceux de `journal-entries/+page.svelte:63`, `:203` partent avec `recoverableAccountId` (AC-6) ; `grep -rnF "lineVatAmount" frontend/src` ne rend que `vat-lines.ts`, ses tests,
 `supplier-invoice-form.ts` et les usages de 81-5a.
 
 **AC-5 — Devises (C-82-1-5).** En société multi-devises, les règles de 37-3b restent : la charge (ou le produit) et la
@@ -248,7 +252,17 @@ plus ce compte : c'est la route qui refuse, par `VAT_ASSISTANT_TAX_ACCOUNT_AS_LI
 tel quel (C-82-1b-4).
 
 **AC-7 — i18n, quatre locales, gardes.** Clés neuves, bloc propre à la story, dans
-`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` : `vat-assistant-title`, `-kind-purchase`,
+`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`. **Préfixe imposé par le lint de propriété** *(validation
+P5, M-1)* : `VatAssistant.svelte` et `vat-assistant.ts` vivent dans `features/journal-entries/`, dossier à tiret, où
+`keyBelongsToFeature` (`frontend/scripts/lint-i18n-ownership.js`) n'admet que les clés commençant par
+`journal-entries-` (ou d'un espace global : `error`, `common`, …) ; des clés `vat-assistant-*` rougiraient le lint, et
+`KNOWN_VIOLATIONS` (dette #30) ne s'allonge pas pour du texte neuf (81-5a AC-11 a tranché de même : `journal-entries-vat-*`).
+Les clés neuves s'écrivent donc **`journal-entries-vat-assistant-<suffixe>`** au catalogue et dans les sites `i18nMsg`
+(`journal-entries-vat-two-currencies` suit déjà ce patron) ; dans toute la fiche, un identifiant `vat-assistant-<suffixe>`
+qui désigne un **texte** (AC-2, AC-3 : `-amount-read`, `-incomplete`, `-same-account`, `-date-invalid`…) est cette clé par son
+suffixe, tandis que les `data-testid` gardent `vat-assistant-<suffixe>` (aucune garde ne les rapproche des clés) ; les clés
+d'erreur de 82-1a (`error-vat-assistant-*`) sont dans l'espace global `error`, inchangées. Liste des suffixes :
+`-title`, `-kind-purchase`,
 `-kind-sale`, `-account-purchase`, `-account-sale`, `-code`, `-code-proposed`, `-code-source-account`,
 `-code-source-equivalence`, `-amount`, `-amount-net`, `-amount-gross`, `-amount-vat-included`, `-invoiced-vat`,
 `-invoiced-vat-hint`, `-counterparty`, `-insert`, `-description-purchase`, `-description-sale`, `-mode-changed`, `-network-error`, `-same-account`,
@@ -258,7 +272,7 @@ tel quel (C-82-1b-4).
 et les avertissements : `journal-entries-vat-two-currencies`, `journal-entries-vat-fx-rate`, `journal-entries-fx-rounds-to-zero`
 et la table `journal-entries-vat-warning-*` de 81-5a sont **gardées et réemployées** (AC-3, AC-5). Les clés sont des
 littéraux statiques, un site `i18nMsg` chacune (les quatre libellés du montant par une table de quatre littéraux, non par un
-gabarit `vat-assistant-amount-${mode}`, sans quoi `sitesNonResolus` bouge) ; les textes DE, IT et EN suivent
+gabarit `journal-entries-vat-assistant-amount-${mode}`, sans quoi `sitesNonResolus` bouge) ; les textes DE, IT et EN suivent
 `docs/i18n-glossaire.md` (TVA, code, compte de charge, compte de produit).
 Retirées (plus aucun site) : les clés `vat-purchase-*` de `VatPurchaseAssistant.svelte` (`fr-CH/messages.ftl:427-440`) **et `journal-entries-vat-ht-currency`** (`fr-CH/messages.ftl:4558` ; site `VatPurchaseAssistant.svelte:291`, AC-5),
 **sauf** `vat-purchase-replace-title`, `-message`, `-confirm` (`:441-443`), employées par la modale du formulaire
@@ -269,8 +283,15 @@ changements (jamais incrémenté de confiance), entrée `VatPurchaseAssistant.sv
 `sitesGabarit` (`:1470`, 14 sur la branche avant 81-1b et 81-5a, qui en ajoutent chacune un) et le commentaire « Les N
 sites de gabarit » (`:1688`) **recomptés** depuis la liste après les fusions ; le préfixe `vat-category-` reste déclaré
 (`MOTIFS_DYNAMIQUES` `:1512`, `CARDINALITES` `:1608`), la page des taux l'emploie encore (`:1706`) *(validation P2, L-2)* ; `i18n-repli-divergent-actif.test.ts:231` (`vat-purchase-no-rates`) retirée ; `i18n-entrees-a-variables.test.ts`
-(variables identiques) ; `npm run lint-i18n-ownership` vert ; `e2e-selecteurs-traduits.test.ts:177`
-(`vat-purchase-assistant.spec.ts :: Valider`) suit le renommage de la spec ; `docs/i18n-glossaire.md:122` (cite `vat-purchase-charge-account`) est mis à jour (le terme « compte de charge » porte désormais `vat-assistant-account-purchase`) ; les commentaires d'historique de `i18n-keys.test.ts` (`:993-995`,
+(variables identiques) ; `npm run lint-i18n-ownership` vert, **ce que le fichier du lint demande** *(validation P5, M-2)* : dans
+`KNOWN_VIOLATIONS` (`frontend/scripts/lint-i18n-ownership.js:94-118`) les dix-sept entrées `VatPurchaseAssistant.svelte:…`
+sont **retirées** (le fichier disparaît), les trois `JournalEntryForm.svelte:vat-purchase-replace-*` (`:119-121`) restent, et
+**deux entrées sont réécrites à l'identique pour le composant neuf** — `VatAssistant.svelte:journal-entry-form-amount-ambiguous`
+et `…:journal-entry-form-amount-unreadable`, les deux messages de lecture réemployés (AC-2), même dette #30 que l'entrée de
+l'ancien composant (`:102-104`), ni plus ni moins : le nombre d'entrées baisse de quinze ; aucune autre clé réemployée n'est hors
+espace (`journal-entries-*`, `error-*`, `common-*`) — T0 relit chaque `i18nMsg` du composant neuf contre le lint ; le bloc de commentaires
+`Story 18-1c` (`:94-99`) suit le renommage ; `e2e-selecteurs-traduits.test.ts:177`
+(`vat-purchase-assistant.spec.ts :: Valider`) suit le renommage de la spec ; `docs/i18n-glossaire.md:122` (cite `vat-purchase-charge-account`) est mis à jour (le terme « compte de charge » porte désormais `journal-entries-vat-assistant-account-purchase`) ; les commentaires d'historique de `i18n-keys.test.ts` (`:993-995`,
 `:1046`) restent tels quels (AC-4). La spec renommée ne vise les contrôles de l'assistant que par `data-testid` (aucune
 entrée neuve à l'allowlist de `e2e-selecteurs-traduits.test.ts`, hors le renommage ci-dessus et l'ouverture du panneau par
 `/Assistant TVA/`, une regex que la garde ne relève pas).
@@ -347,6 +368,16 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   `vat-assistant-fx-rate`, `vat-assistant-insert`, sélecteur de code au lieu de `vat-purchase-rate`), **et les montants attendus**
   (le cas 5 suppose un HT de 12.29 USD : sa date, 2026-03-18, se règle en HT dans son `beforeAll`, comme ci-dessus). Les testids neufs des refus de lecture (`vat-assistant-amount-ambiguous`, `-unreadable`, `-below-centime`)
   remplacent les `vat-purchase-ht-*`.
+- *(validation P5, L-2, L-4, L-5)* Cas ajoutés : **TVA facturée `0.00` sur un code imposable en méthode effective** (axe de
+  82-1a AC-3, validation P6) — le client simulé rend deux lignes sans ligne de TVA et **un seul** `VAT_AMOUNT_DEVIATION` (ligne
+  `base`, `found` `"0.00"`, posé par 81-4b, non par la route) : l'assistant l'affiche une fois, par la table de 81-5a, et le
+  formulaire offre ensuite son bouton « Ajouter la ligne de TVA » (81-5a AC-4) avec l'avis « aucune ligne de TVA » (AC-6a),
+  sans que l'assistant le cache ni le double ; **assistant en devise**, cas de référence de l'ancien test (12.29 USD au cours
+  0.8850, code à 8,1 %) : les lignes insérées passent par le calcul d'écart de 81-5a (AC-6a), dont T0 constate s'il avertit à
+  tort d'un centime d'arrondi de conversion (la TVA est calculée en devise puis convertie, l'écart de 81-5a se juge sur le CHF) ;
+  s'il le fait, la limite s'écrit au manuel et le Change Log l'annonce, sans que l'assistant recalcule ; **textes** : les quatre
+  catalogues portent les vingt-six clés et le repli français de chaque site `i18nMsg` est celui du catalogue fr-CH
+  (`i18n-repli-divergent-actif.test.ts` ; garde de parité de `kesh-i18n`).
 - **Captures** (recette visuelle, thème clair, hors dépôt sous `kesh-gate-logs/`) : assistant Achat en HT, en TTC avec
   TVA facturée, Vente, refus du compte non désigné, avertissement d'écart, assistant en devise ; jointes au Dev Agent
   Record et au prompt de revue.
@@ -617,3 +648,22 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   grepées après patch (`six clés`, `trois chapitres`, `onApply\` rend`, `ne dit pas sa valeur`, `invoicedVat`,
   `rapports-comptables`) : seules restent les occurrences des entrées P1 à P3, historiques. Statut : `drafted` (MEDIUM
   trouvés : une passe P5 suit).
+- 2026-12-05 — **Validation P5** (revue adversariale, contexte frais ; rapport `82-1b-validate-p5.md`, hors dépôt).
+  **Avant remédiation : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW.** Les deux MEDIUM viennent de la **conception d'origine**
+  (aucun recyclage : les remédiations de la P4 relues au code sont justes — `vat_report.rs:1-11`, `rapports-comptables.tex:514-515`,
+  `bits-ui` 2.16.5 `dialog.svelte:16-21`, signature d'`onApply`, sélecteur sans `vatCodes`). **M-1** : les clés neuves
+  `vat-assistant-*` d'un composant de `features/journal-entries/` rougissent `lint-i18n-ownership` (`keyBelongsToFeature`,
+  dossier à tiret : préfixe `journal-entries-` exigé), alors que l'AC-7 annonçait le lint vert → clés écrites
+  `journal-entries-vat-assistant-<suffixe>`, testids inchangés (AC-7). **M-2** : `frontend/scripts/lint-i18n-ownership.js:94-121`
+  porte dix-sept entrées `VatPurchaseAssistant.svelte:…` de `KNOWN_VIOLATIONS`, hors du contrôle `grep` de l'AC-4 (qui ne lisait pas
+  `frontend/scripts`), et le composant neuf réemploie deux messages hors espace (`journal-entry-form-amount-ambiguous`,
+  `-unreadable`) → dix-sept entrées retirées, deux réécrites pour `VatAssistant.svelte`, contrôle élargi (AC-4, AC-7). LOW remédiés :
+  L-1 commentaires `amount-ambiguity.ts:10`, `balance.ts:97`, `journal-entries/+page.svelte:63`, `:203` ; L-2 TVA facturée `0.00` sur un
+  code imposable (axe 0 : un seul avertissement de 81-4b, bouton de 81-5a ensuite) absente des tests (AC-9) ; L-3 « T0 relit la forme »
+  de `pricesIncludeVat` alors que 82-1a l'a fixée (AC-2) ; L-4 écart d'arrondi de conversion possible en devise sous le calcul
+  d'écart de 81-5a (AC-9, T0 constate) ; L-5 repli et parité des textes (AC-9). Axe 0 vérifié contre 82-1a à `2d4c8eddf` : l'avertissement
+  `0.00` n'est pas posé par la route (81-4b AC-5), `pricesIncludeVat` `null` hors assujettissement, `403 API_KEY_READ_ONLY`
+  sans objet à l'écran (session) — rien à changer. Modules : toujours deux. Signal de découpage : aucun (pas de recyclage ; défauts
+  d'outillage i18n, non de périmètre). Valeurs grepées après patch (`vat-assistant-title`, `vat-assistant-account-purchase`,
+  `lint-i18n-ownership`, `KNOWN_VIOLATIONS`, `frontend/src frontend/tests docs`) : seules restent les occurrences des entrées P1 à P4,
+  historiques. Statut : `drafted` (MEDIUM trouvés : une passe P6 suit).
