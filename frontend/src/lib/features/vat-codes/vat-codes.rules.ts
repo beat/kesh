@@ -3,7 +3,7 @@
  * du tableau de l'AC-4 de tva1-1a (`valider_code`, `VatCodeKind::form_boxes()`,
  * `crates/kesh-core/src/accounting/vat_codes.rs`), 200 compris.
  *
- * ⚠️ **Forme imposée : la garde G28 de `crates/kesh-api/tests/textes_coherents.rs` lit ce
+ * ⚠️ **Forme imposée : la garde G31 de `crates/kesh-api/tests/textes_coherents.rs` lit ce
  * fichier** et l'égale aux règles du serveur, dans les deux sens. `VAT_CODE_RULES` : la
  * déclaration en début de ligne, **une entrée par ligne** de la forme
  * `{ kind: '<genre>', formBox: <chiffre ou null>, category: '<required|forbidden>' },`,

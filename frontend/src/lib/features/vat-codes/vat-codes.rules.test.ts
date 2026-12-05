@@ -1,6 +1,6 @@
 /**
  * Story tva1-1b (#394, AC-1) — règles proposées par l'écran, miroir de l'AC-4 de tva1-1a.
- * Le miroir exact du serveur est gardé par G28 (`crates/kesh-api/tests/textes_coherents.rs`) ;
+ * Le miroir exact du serveur est gardé par G31 (`crates/kesh-api/tests/textes_coherents.rs`) ;
  * ici, l'usage qu'en fait le dialogue.
  */
 import { describe, it, expect } from 'vitest';

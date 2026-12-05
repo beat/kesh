@@ -2,7 +2,7 @@
  * Libellés de l'écran *Codes TVA* (Story tva1-1b, #394, AC-2) — patron de
  * `bank-import/manual-statement-reason-label.ts`.
  *
- * ⚠️ **Forme imposée : la garde G29 de `crates/kesh-api/tests/textes_coherents.rs` lit ce
+ * ⚠️ **Forme imposée : la garde G32 de `crates/kesh-api/tests/textes_coherents.rs` lit ce
  * fichier** et égale les clés de chaque table, dans les deux sens, aux ensembles fermés du
  * serveur : `VatCodeKind::ALL`, `VatMethod::ALL`, les chiffres de `form_boxes()` (200
  * compris). Un seul objet par table, `export const … = {` … `};`, **une entrée par ligne**,
@@ -40,7 +40,7 @@ export const VAT_CODE_METHOD_LABELS: Record<string, [string, string]> = {
 export const VAT_CODE_FORM_BOX_LABELS: Record<string, [string, string]> = {
 	200: ['200', 'Total des contre-prestations'],
 	205: ['205', 'Prestations pour lesquelles il a été opté'],
-	220: ['220', "Prestations exonérées, à l'étranger"],
+	220: ['220', 'Prestations exonérées (exportations, art. 23 LTVA)'],
 	221: ['221', "Prestations fournies à l'étranger"],
 	225: ['225', 'Procédure de déclaration'],
 	230: ['230', 'Prestations exclues'],

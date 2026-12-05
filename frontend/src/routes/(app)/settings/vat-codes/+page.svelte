@@ -93,8 +93,9 @@
 	async function loadCategories() {
 		try {
 			categories = categoriesOf(await listVatRates(true));
-		} catch {
+		} catch (e) {
 			categories = [];
+			toast.error(errorMessageOf(e));
 		}
 	}
 

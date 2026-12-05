@@ -562,7 +562,7 @@ mod tests {
     /// P1, B-5 — la première version ne reconnaissait que `X.Y\%`).
     ///
     /// **Exception, Story tva1-1b (#394, AC-3, C-1b-7)** : les taux 2018-2023 que le jeu suisse
-    /// installe (`TAUX_SUISSES_2018_2023`) se citent dans `user-manual.tex`, **et là seulement**,
+    /// installe (`TAUX_SUISSES_2018_2023`) se citent dans un chapitre du manuel utilisateur (`chapitres/utilisateur/`), **et là seulement**,
     /// à l'intérieur du bloc marqué `% taux-2018-2023:debut` … `% taux-2018-2023:fin` (patron
     /// de `bloc_marque`, G23) : G1 retire ce bloc avant de chercher les taux périmés, échoue si
     /// un marqueur manque, s'il n'est pas fermé ou si le bloc est vide, et exige que le bloc cite

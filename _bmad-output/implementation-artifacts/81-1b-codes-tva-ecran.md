@@ -612,3 +612,18 @@ G1) ; E2E — 5 tests.
   clippy workspace vert, nextest complète **7596/7596** (20 ignorés, dev4), front (`check`, lint d'appartenance,
   Vitest **7035** en 399 fichiers, `build`) vert, E2E partiel **14/14** (`vat-codes`, `vat-rates`, `vat-rates-form`,
   `vat-settings`, `homepage-settings`). Journaux : `kesh-gate-logs/epic-tva/tva1/tva11b/reprise*`. Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle B ; contexte frais, lecture seule). Décompte : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 4 LOW (rapport : `kesh-gate-logs/epic-tva/tva1/81-1b-review-p1.md`). Prémisses relues au code, toutes
+  confirmées. Corrigé en un lot : M-1 G28 → G31 (`vat-codes.rules.ts`, `vat-codes.rules.test.ts`), G29 → G32
+  (`vat-codes-labels.ts`), doc de G1 (`vat_rates.rs`) : « dans un chapitre du manuel utilisateur (`chapitres/utilisateur/`) » ;
+  L-1 manuel d'administration, « depuis la version qui les introduit » (le numéro se pose à la release, comme C-1a-dev-7)
+  et phrase finale complétée (codes TVA, seconde exception) ; L-2 libellé du chiffre 220 « Prestations exonérées
+  (exportations, art. 23 LTVA) » dans `vat-codes-labels.ts` et les quatre catalogues ; L-3 `loadCategories` dit la cause par
+  `toast.error`, avec un test Vitest qui rougit sans le correctif ; L-4 captures reprises sur l'état actuel (thème clair,
+  `kesh-gate-logs/epic-tva/tva1/tva11b/captures/`). Rejeté : rien. Renvoyé en issue : rien. Propagation : `\bG2[89]\b`
+  grepé sur le dossier de l'écran et `vat_rates.rs` (les mentions restantes de la fiche sont des entrées passées ou
+  l'historique du renommage, laissées) ; « à l'étranger » du 220 sans autre copie. Fichiers de production touchés : oui
+  (`+page.svelte`, libellés, catalogues ; commentaire seul dans `kesh-db`). Gates : fmt et clippy workspace verts ; nextest
+  complète 7596/7596 (20 ignorés) ; front : check, lint d'appartenance, Vitest 7036 (399 fichiers) et build verts ; E2E
+  partiel `vat-codes.spec.ts` 5/5 (+ spec de captures). Les corrections de production sont des libellés et un avis
+  d'erreur : passe ciblée de la boucle à tenir.

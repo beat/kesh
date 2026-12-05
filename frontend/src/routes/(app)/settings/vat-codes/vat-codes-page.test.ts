@@ -37,6 +37,7 @@ vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	listVatRates: (h: boolean) => ratesMock(h),
 }));
 
+import { toast } from 'svelte-sonner';
 import Page from './+page.svelte';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 
@@ -199,6 +200,13 @@ describe('écran des codes TVA', () => {
 			(o) => o.value,
 		);
 		expect(values).toEqual(['normal', 'reduced']);
+	});
+
+	it('échec de lecture des catégories : dit la cause au lieu de se taire (L-3)', async () => {
+		ratesMock.mockRejectedValue({ code: 'X', message: 'taux illisibles', status: 500 });
+		render(Page);
+		await waitFor(() => expect(q('vat-codes-row-VN')).not.toBeNull());
+		await waitFor(() => expect(toast.error).toHaveBeenCalledWith('taux illisibles'));
 	});
 
 	it('erreur de chargement montrée', async () => {
