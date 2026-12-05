@@ -793,6 +793,15 @@ produit sont écrites à part, et le développement suit la proposition de la co
   nommé pour les tests). (b) **Les lectures des codes et des réglages TVA ne se lancent que pour un rôle qui peut
   modifier** (`canModify()`) : la consultation n'ouvre aucun dialogue. Alternative : les lire pour tout rôle ;
   écartée (deux appels sans usage). Précise C-5-28 a. Réversible.
+- **C-5-33** (validation P7 de 81-5b, 2026-12-05) — Écran des comptes, deux précisions. (a) **Les options du champ « Code
+  TVA par défaut » se calculent depuis le défaut du compte ouvert** (propriété `current` du composant, fonction pure
+  `vatDefaultOptions(codes, current)` de `features/accounts/vat-default.ts` : codes actifs, plus `current` s'il est
+  inactif), non depuis la valeur courante du `<select>`, et sans l'effet d'`AccountMirrorField` qui vide une valeur
+  absente des candidats. Alternative : options tirées de `value` ; écartée (l'option du code inactif disparaîtrait au
+  premier changement de choix, sans retour possible). (b) **Le second compte de l'étape « rôle de TVA + `null` » de
+  l'E2E est un compte de passif** : les rôles autres que `DefaultRevenue` n'admettent que l'actif ou le passif
+  (`accepts_account_type`), un compte de produit recevrait `ACCOUNT_ROLE_INVALID_FOR_TYPE`. Précise C-5-32 a.
+  Réversible.
 
 ## Questions produit
 
