@@ -119,6 +119,8 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	const ctx = await authedApiContext(page);
 	let produit: Compte;
 	let passif: Compte;
+	let charge: Compte;
+	let ipiId: number;
 	let code: { id: number; code: string };
 	let jour: string;
 	let fyId: number;
@@ -136,7 +138,9 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 		const vente = codes.find((c) => c.active && c.kind === 'sale');
 		expect(vente, 'un code de vente actif du jeu suisse').toBeTruthy();
 		code = vente!;
+		ipiId = codes.find((c) => c.code === 'IPI')!.id;
 		produit = await creerCompte(ctx, { number: `39${k}`, name: `Ventes TVA E2E ${k}`, accountType: 'Revenue' });
+		charge = await creerCompte(ctx, { number: `49${k}`, name: `Charges TVA E2E ${k}`, accountType: 'Expense' });
 		passif = await creerCompte(ctx, {
 			number: `29${k}`,
 			name: `Passif TVA E2E ${k}`,
@@ -165,7 +169,8 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await page.goto('/accounts');
 	await page.getByTestId(`account-row-${produit.number}-edit-button`).click();
 	await expect(page.getByTestId('account-edit-dialog-submit')).toBeVisible();
-	await expect(page.getByTestId('account-edit-dialog-vat-default')).toHaveCount(0);
+	// Story 81-1d : l'identifiant du sélecteur (la preuve positive suit à l'étape 2).
+	await expect(page.getByTestId('account-edit-dialog-vat-default-vat-code')).toHaveCount(0);
 	await page.getByTestId('account-edit-dialog-submit').scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '01-champ-masque-societe-non-inscrite') });
 	await page.getByTestId('account-edit-dialog-cancel').click();
@@ -191,14 +196,42 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	}
 	await page.goto('/accounts');
 	await page.getByTestId(`account-row-${produit.number}-edit-button`).click();
-	const champ = page.getByTestId('account-edit-dialog-vat-default');
+	// Story 81-1d (AC-5) : le champ est le sélecteur de code TVA ; un compte de produit a les
+	// ventes parmi les principales, sans dépliage.
+	const champ = page.getByTestId('account-edit-dialog-vat-default-vat-code');
 	await expect(champ).toBeVisible();
 	await expect(champ).toBeEnabled();
-	await champ.selectOption(String(code.id));
+	await champ.click();
+	await page.getByTestId(`account-edit-dialog-vat-default-vat-code-option-${code.code}`).click();
+	await expect(champ).toHaveValue(new RegExp(`\\(${code.code}\\b`));
 	await champ.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '02-champ-actif-apres-inscription') });
 	await page.getByTestId('account-edit-dialog-submit').click();
 	await expect(page.getByTestId('account-edit-dialog-submit')).toHaveCount(0);
+
+	// 2 bis (Story 81-1d, AC-8). Un compte de charge : les principales sont l'impôt préalable,
+	// les acquisitions et les corrections ; les ventes attendent sous « Autres codes… ».
+	await page.getByTestId(`account-row-${charge.number}-edit-button`).click();
+	const champCharge = page.getByTestId('account-edit-dialog-vat-default-vat-code');
+	await champCharge.click();
+	const opt = (c: string) => page.getByTestId(`account-edit-dialog-vat-default-vat-code-option-${c}`);
+	for (const c of ['IPI', 'IPM', 'APSETR', 'COR']) await expect(opt(c)).toBeVisible();
+	await expect(opt('TVA')).toHaveCount(0);
+	await expect(page.getByTestId('account-edit-dialog-vat-default-vat-code-others')).toBeVisible();
+	await page.screenshot({ path: capturePath(testInfo, '02b-selecteur-compte-de-charge') });
+	await opt('IPI').click();
+	await expect(champCharge).toHaveValue(/\(IPI · 405\)/);
+	const putCharge = page.waitForResponse(
+		(r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/v1/accounts/${charge.id}`),
+	);
+	await page.getByTestId('account-edit-dialog-submit').click();
+	expect((await putCharge).status()).toBe(200);
+	const apiCharge = await authedApiContext(page);
+	try {
+		expect((await lireCompte(apiCharge, charge.id)).defaultVatCodeId).toBe(ipiId);
+	} finally {
+		await disposeContextSafe(apiCharge);
+	}
 
 	let sansId = 0;
 	let codeeId = 0;
@@ -277,15 +310,17 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	//    champ ; l'enregistrement retire le défaut (rôle et `null` dans le même `PUT`).
 	await page.goto('/accounts');
 	await page.getByTestId(`account-row-${passif.number}-edit-button`).click();
-	const champPassif = page.getByTestId('account-edit-dialog-vat-default');
-	await expect(champPassif).toHaveValue(String(code.id));
+	const champPassif = page.getByTestId('account-edit-dialog-vat-default-vat-code');
+	// Story 81-1d : le champ fermé montre le libellé du code (la valeur liée reste l'identifiant).
+	const libelleDuCode = new RegExp(`\\(${code.code}\\b`);
+	await expect(champPassif).toHaveValue(libelleDuCode);
 	await page.getByTestId('account-edit-dialog-role').click();
 	// Par la valeur de l'entrée, non par son libellé traduit (garde e2e-selecteurs-traduits).
 	await page.locator('[role="option"][data-value="VatPayableDeferred"]').click();
 	await expect(champPassif).toBeDisabled();
-	await expect(champPassif).toHaveValue('');
-	await expect(page.getByTestId('account-edit-dialog-vat-default-hint')).toBeVisible();
-	await page.getByTestId('account-edit-dialog-vat-default-hint').scrollIntoViewIfNeeded();
+	await expect(champPassif).not.toHaveValue(libelleDuCode);
+	await expect(page.getByTestId('account-edit-dialog-vat-default-vat-code-hint')).toBeVisible();
+	await page.getByTestId('account-edit-dialog-vat-default-vat-code-hint').scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '05-champ-desactive-role-tva') });
 	const put = page.waitForResponse(
 		(r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/v1/accounts/${passif.id}`),

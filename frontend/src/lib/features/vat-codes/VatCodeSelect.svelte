@@ -227,6 +227,7 @@
 	<div
 		id={item.domId}
 		role="option"
+		tabindex="-1"
 		aria-selected={index === highlight}
 		class={['cursor-pointer px-3 py-2 text-sm', index === highlight ? CLASSE_DESIGNEE : CLASSE_SURVOL]}
 		data-testid={item.type === 'code'

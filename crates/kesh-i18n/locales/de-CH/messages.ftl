@@ -4975,8 +4975,28 @@ vat-codes-field-deductible = Abzugsfähiger Anteil (%)
 vat-codes-field-active = Aktiv
 vat-codes-field-equivalences = Entsprechungen
 vat-codes-equivalence-hint = Für eine Methode, die dieser Code nicht abdeckt, der Code, der an seine Stelle tritt.
-vat-codes-equivalence-none = Keine
 vat-codes-inactive-mark = (inaktiv)
+
+## Story 81-1d (Epic 81, #394) — der MWST-Code-Wähler: Bezeichnung einer Option (Name,
+## Satz und Ziffer zum Datum; Rechtsgebiet eines ausländischen Codes), „Keine“, Text des
+## geschlossenen Feldes, „Weitere Codes…“, Suche. Die Codes werden nicht übersetzt.
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
+vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
+vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
+vat-codes-select-none = Keine
+vat-codes-select-by-account = Gemäss Konto: { $label }
+vat-codes-select-by-equivalence = Gemäss Konto, Entsprechung für die Methode: { $label }
+vat-codes-select-account-default = { $label } (Standard des Kontos)
+vat-codes-select-others = Weitere Codes…
+vat-codes-select-others-hide = Weitere Codes ausblenden
+vat-codes-select-off-method-mark = (ausserhalb der Methode)
+vat-codes-select-no-match = Kein Code entspricht der Suche
+vat-codes-select-placeholder = Nach Name, Code oder Ziffer suchen
+
+## Story tva1-1b (Fortsetzung) — Bildschirm Einstellungen → MWST-Codes.
 vat-codes-form-box-by-rate = aus dem Satz zum Datum abgeleitet
 vat-codes-form-box-derived-today = aus dem Satz abgeleitet (heute { $box })
 vat-codes-err-code-required = Erfassen Sie den Code.
@@ -5205,7 +5225,6 @@ common-link-new-tab = (öffnet sich in einem neuen Tab)
 ## Story 81-5b (Epic TVA-1, #396) — Standard-MWST-Code eines Kontos, Rollen für
 ## vereinnahmte Entgelte, MWST-Code der Zeile im Hauptbuch und im Journal.
 accounts-vat-default-label = Standard-MWST-Code
-accounts-vat-default-none = Keiner
 accounts-vat-default-vat-account-hint = Ein MWST-Konto trägt keinen Standard-MWST-Code.
 account-role-vat-payable-deferred = Geschuldete MWST auf offenen Forderungen
 account-role-vat-recoverable-deferred = Vorsteuer auf offenen Verbindlichkeiten

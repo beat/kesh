@@ -1480,7 +1480,14 @@ const ATTENDU = {
 	// site « selon le taux » de la page des codes passant à `formBoxDisplay`), relevé par la garde
 	// (« expected 4416 to be 4414 »). Périmètre : de la base de la branche (l'epic après la fusion
 	// de 81-4b et 81-5b, 4414) au commit du code.
-	sitesTotal: 4416,
+	// Story 81-1d (AC-6) : **4416 → 4430** (+14 : `vat-code-select.ts` +12 — six gabarits d'option,
+	// « Aucune », « (inactif) », « (hors méthode) », « Selon compte », « Selon compte, équivalent »,
+	// « (défaut du compte) » ; `VatCodeSelect.svelte` +5 — « Aucune », « Autres codes… », « Masquer
+	// les autres codes », « Aucun code ne correspond », texte d'aide ; `AccountVatDefaultField` −1,
+	// *Aucun* retiré ; `VatCodeDialog` −2, « Aucune » et « (inactif) » des `<select>` retirés),
+	// relevé par la garde (« expected 4430 to be 4416 »). Périmètre : de la base de la branche
+	// (`27d124020`, 4416) au commit du code.
+	sitesTotal: 4430,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
