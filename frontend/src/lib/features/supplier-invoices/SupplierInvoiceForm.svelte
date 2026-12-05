@@ -74,6 +74,7 @@
 		firstLineUnitPriceProblem,
 		formatLiveTotal,
 		formLineFromResponse,
+		alignVatRate,
 		readableAmount,
 		readableUnambiguousAmount,
 		lineNotInCentimes,
@@ -101,6 +102,9 @@
 	import { addDaysIso, hasSubCentime } from '$lib/features/invoices/invoice-helpers';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
+	// Story tva1-2b (#395, AC-3) : le chargeur daté et le libellé d'option, par leur fichier.
+	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import SupplierCreatePanel from './SupplierCreatePanel.svelte';
 
 	/**
@@ -128,6 +132,10 @@
 		/** Fournisseurs de la liste déroulante ; un fournisseur retenu ou créé y est ajouté. */
 		suppliers: ContactResponse[];
 		expenseAccounts: AccountResponse[];
+		/**
+		 * Story tva1-2b (#395, AC-3) — la liste des taux de la date initiale du formulaire,
+		 * chargée par la page ; le formulaire la recharge ensuite à sa date.
+		 */
 		vatRates: VatRateResponse[];
 		projects: ProjectResponse[];
 		/** Le document à côté duquel la facture se crée (ou son QR, à l'édition), ou `null`. */
@@ -277,19 +285,55 @@
 	}
 	const start = startState();
 
-	/**
-	 * Revue P1 (E-7) — les taux des lignes du brouillon qui ne sont plus dans la liste des
-	 * taux actifs (taux expiré) : proposés quand même, sans quoi le `<select>` les
-	 * afficherait vides alors que le total vivant et l'envoi les emploient.
-	 */
-	const extraRates = start.lines
-		.map((l) => l.vatRate)
-		.filter((r, i, all) => r !== '0' && all.indexOf(r) === i)
-		.filter((r) => !vatRates.some((v) => v.rate === r));
-
 	let fContactId = $state<number | null>(start.contactId);
 	let fNumber = $state(start.number);
 	let fInvoiceDate = $state(start.invoiceDate);
+
+	/**
+	 * Story tva1-2b (#395, AC-3, C-2-9) — la liste des taux suit la date de la facture. La
+	 * page charge la liste de la date initiale (prop `vatRates`) ; le formulaire la tient
+	 * dans le chargeur daté, posée à sa date initiale, et la recharge — par le store — au
+	 * montage (servie par le cache) et quand la date change et devient valide (jamais
+	 * pendant la frappe ; réponses périmées ignorées ; un rechargement qui échoue garde la
+	 * liste). Aucun refus de taux à l'écran : le serveur n'en a pas (tva1-2a, AC-8).
+	 */
+	// svelte-ignore state_referenced_locally
+	const taux = new TauxALaDate({
+		liste: vatRates,
+		date: estDateStockable(start.invoiceDate) ? start.invoiceDate : null,
+	});
+	$effect(() => {
+		taux.charger(fInvoiceDate);
+	});
+
+	/**
+	 * Revue P1 (E-7) — les taux des lignes qui ne sont pas dans la liste affichée : proposés
+	 * quand même, sans quoi le `<select>` les afficherait vides alors que le total vivant et
+	 * l'envoi les emploient. tva1-2b (validation P2, M-2) : **dérivés** des lignes COURANTES
+	 * et de la liste COURANTE — après un rechargement à une autre date, une ligne dont le
+	 * taux n'est plus dans la liste (8,10 quand la date passe en 2023) reste proposée,
+	 * marquée « (non valide au …) ». Le taux `'0'` est porté par l'option fixe `0%`, jamais
+	 * par une option marquée (validation P8, L-3).
+	 */
+	const extraRates = $derived(
+		fLines
+			.map((l) => l.vatRate)
+			.filter((r, i, all) => r !== '0' && all.indexOf(r) === i)
+			.filter((r) => !taux.liste.some((v) => v.rate === r)),
+	);
+	/**
+	 * Après un rechargement, une ligne dont le taux est la MÊME valeur décimale qu'une option
+	 * de la nouvelle liste (`7.7000` et `7.70`) prend l'écriture de l'option, comme à
+	 * l'ouverture (`formLineFromResponse`) : sans quoi le `<select>` ne la trouverait pas.
+	 * Ce n'est jamais un autre taux.
+	 */
+	$effect(() => {
+		const liste = taux.liste;
+		for (const l of fLines) {
+			const aligne = alignVatRate(l.vatRate, liste);
+			if (aligne !== l.vatRate && l.vatRate !== '' && aligne !== '0') l.vatRate = aligne;
+		}
+	});
 	let fDueDate = $state(start.dueDate);
 	let fIban = $state(start.iban);
 	let fReference = $state(start.reference);
@@ -1178,10 +1222,11 @@
 					<option value="0">0%</option>
 					{#each extraRates as r (r)}
 						<!-- Revue P2 (E2-5) : l'étiquette à l'échelle des taux actifs (7.7000 → 7.70),
-						     la valeur inchangée. -->
-						<option value={r}>{readableAmount(r, 2)}%</option>
+						     la valeur inchangée. tva1-2b (#395, AC-3) : marquée « (non valide au …) »,
+						     à la date de la liste affichée, sans refus. -->
+						<option value={r}>{libelleTauxHorsDate(readableAmount(r, 2), taux.date)}</option>
 					{/each}
-					{#each distinctVatRates(vatRates) as r (r.rate)}
+					{#each distinctVatRates(taux.liste) as r (r.rate)}
 						<option value={r.rate}>{r.rate}%</option>
 					{/each}
 				</select>

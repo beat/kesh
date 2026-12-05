@@ -69,11 +69,10 @@ export class TauxALaDate {
 	/** Charge la liste de `date` si c'est une date que le serveur accepte ; sinon rien. */
 	charger(date: string | null | undefined): void {
 		if (!estDateStockable(date)) return;
-		untrack(() => {
-			// Déjà affichée et rien en vol : inutile de réécrire l'état.
-			if (this.etat === 'loaded' && this.date === date && this.#enVol === null) return;
-			this.#lancer(date);
-		});
+		// Même date que la liste affichée : le chargement part quand même (servi par le cache
+		// du store) — au montage du formulaire fournisseur, une liste initiale posée à une
+		// autre date que celle de la page se resynchronise ainsi (validation P2, L-7).
+		untrack(() => this.#lancer(date));
 	}
 
 	/** Charge la liste par défaut, seulement si aucune liste n'a encore été reçue. */
