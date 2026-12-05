@@ -35,13 +35,13 @@
 	import {
 		considerationLabel,
 		coverageLabel,
-		methodLabel,
 		natureLabel,
 		periodicityLabel,
 		refusalText,
 		vatNumberDisplay,
 		warningText,
 	} from './vat-settings-labels';
+	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
 	import {
 		groupWarnings,
 		keepPeriodicity,
@@ -138,7 +138,7 @@
 				'vat-settings-status-subject',
 				'Assujettie — { $method }, { $periodicity }, { $consideration }',
 				{
-					method: methodLabel(st.setting.method),
+					method: vatMethodLabel(st.setting.method),
 					periodicity: periodicityLabel(st.setting.periodicity),
 					consideration: considerationLabel(st.setting.consideration),
 				},
@@ -457,7 +457,7 @@
 						{#each data.years as y (y.year)}
 							<tr class="border-t" data-testid="vat-settings-year-row" data-year={y.year}>
 								<td class="py-2 pr-3 font-medium">{y.year}</td>
-								<td class="py-2 pr-3" data-testid="vat-settings-year-method">{methodLabel(y.method)}</td>
+								<td class="py-2 pr-3" data-testid="vat-settings-year-method">{vatMethodLabel(y.method)}</td>
 								<td class="py-2 pr-3">{periodicityLabel(y.periodicity)}</td>
 								<td class="py-2 pr-3">{considerationLabel(y.consideration)}</td>
 								<td class="py-2 pr-3">
@@ -543,7 +543,7 @@
 							data-testid="vat-settings-year-method-select"
 						>
 							{#each methods as m (m)}
-								<option value={m}>{methodLabel(m)}</option>
+								<option value={m}>{vatMethodLabel(m)}</option>
 							{/each}
 						</select>
 					</label>

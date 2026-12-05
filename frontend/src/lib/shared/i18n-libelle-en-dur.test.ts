@@ -575,7 +575,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // équivalences passent au sélecteur de code TVA, dont les fonctions de libellé — `libelleOption`,
 // `libelleMarque`, `texteDeValeur` — ne portent aucun des suffixes relevés et rendent par `i18nMsg`) ;
 // `conforme` **182**, `ecartee` **22**, relevés par la garde (« expected 204 to be 205 »).
-const CANDIDATES_ATTENDUES = 204;
+// **203** (Story 81-6, AC-6, 2026-12-05) : 204 − 2 + 1 (les deux `methodLabel`, de
+// `vat-settings-labels.ts` et de `vat-codes-labels.ts`, retirés ; `vatMethodLabel` de l'assistant
+// partagé `lib/shared/utils/vat-method-label.ts`, par `i18nMsg`, ajouté) ; `conforme` **181**,
+// `ecartee` **22**, relevés par la garde (« expected 203 to be 204 »).
+const CANDIDATES_ATTENDUES = 203;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1092,7 +1096,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 182 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 181 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

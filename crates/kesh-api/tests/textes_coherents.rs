@@ -33,8 +33,8 @@
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
-//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; chiffres non proposés admis par le serveur ; genres à part déductible égaux à ceux de `valider_code` |
-//! | G32 | #394 (tva1-1b) | les tables de libellés de l'écran des codes TVA (`vat-codes-labels.ts`) ont exactement les valeurs de `VatCodeKind::ALL`, `VatMethod::ALL` et des chiffres de `form_boxes()`, chacune sa clé dans les quatre catalogues |
+//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
+//! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -4918,11 +4918,14 @@ fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
 /// Les règles proposées par l'écran (miroir du tableau de l'AC-4 de tva1-1a).
 const TABLE_DES_REGLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes.rules.ts";
 const OUVERTURE_DES_REGLES: &str = "export const VAT_CODE_RULES";
-const OUVERTURE_NON_PROPOSES: &str = "export const CHIFFRES_NON_PROPOSES";
 const OUVERTURE_PART_DEDUCTIBLE: &str = "export const GENRES_A_PART_DEDUCTIBLE";
 
 /// Les tables de libellés de l'écran.
 const TABLE_DES_LIBELLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes-labels.ts";
+
+/// La table des libellés des méthodes, partagée par les écrans des réglages et des codes
+/// (Story 81-6, AC-5).
+const TABLE_DES_LIBELLES_METHODES: &str = "frontend/src/lib/shared/utils/vat-method-label.ts";
 
 /// Une règle : genre, chiffre (`None` : vente imposable), `required` ou `forbidden`.
 type RegleCode = (String, Option<u16>, String);
@@ -5011,14 +5014,8 @@ fn g31_l_extracteur_des_regles_et_des_listes() {
     let mention = "/** `export const VAT_CODE_RULES = [` */\nexport const VAT_CODE_RULES: R = [\n\t{ kind: 'outside', formBox: 900, category: 'forbidden' },\n];\n";
     assert_eq!(regles_de_l_ecran(mention).map(|r| r.len()), Ok(1));
 
-    // La liste sur une ligne.
-    assert_eq!(
-        liste_sur_une_ligne(
-            "export const CHIFFRES_NON_PROPOSES: readonly number[] = [200];\n",
-            OUVERTURE_NON_PROPOSES
-        ),
-        Ok(vec!["200".to_string()])
-    );
+    // La liste sur une ligne. (Story 81-6, AC-2 : la liste `CHIFFRES_NON_PROPOSES`, qui
+    // n'avait que 200, a disparu ; les témoins rouges s'éprouvent sur la liste qui reste.)
     assert_eq!(
         liste_sur_une_ligne(
             "export const GENRES_A_PART_DEDUCTIBLE: readonly K[] = ['purchase', 'acquisition'];",
@@ -5027,25 +5024,25 @@ fn g31_l_extracteur_des_regles_et_des_listes() {
         Ok(vec!["purchase".to_string(), "acquisition".to_string()])
     );
     // Témoins rouges : absente, sur plusieurs lignes, vide, élément d'une autre forme.
-    assert!(liste_sur_une_ligne("const X = [1];", OUVERTURE_NON_PROPOSES).is_err());
+    assert!(liste_sur_une_ligne("const X = [1];", OUVERTURE_PART_DEDUCTIBLE).is_err());
     assert!(
         liste_sur_une_ligne(
-            "export const CHIFFRES_NON_PROPOSES = [\n\t200,\n];",
-            OUVERTURE_NON_PROPOSES
+            "export const GENRES_A_PART_DEDUCTIBLE = [\n\t'purchase',\n];",
+            OUVERTURE_PART_DEDUCTIBLE
         )
         .is_err()
     );
     assert!(
         liste_sur_une_ligne(
-            "export const CHIFFRES_NON_PROPOSES = [];",
-            OUVERTURE_NON_PROPOSES
+            "export const GENRES_A_PART_DEDUCTIBLE = [];",
+            OUVERTURE_PART_DEDUCTIBLE
         )
         .is_err()
     );
     assert!(
         liste_sur_une_ligne(
-            "export const CHIFFRES_NON_PROPOSES = [2 + 0];",
-            OUVERTURE_NON_PROPOSES
+            "export const GENRES_A_PART_DEDUCTIBLE = [2 + 0];",
+            OUVERTURE_PART_DEDUCTIBLE
         )
         .is_err()
     );
@@ -5053,9 +5050,9 @@ fn g31_l_extracteur_des_regles_et_des_listes() {
 
 /// **G31** (Story tva1-1b, #394, AC-1, C-1b-3, C-1b-5) — la table des règles de l'écran
 /// (`VAT_CODE_RULES`) est le **miroir exact** de celles du serveur, dans les deux sens, le
-/// couple « vente, aucun chiffre » et 200 compris : déduites de `valider_code` (chiffres de
-/// 0 à 999) et égales aux couples de `VatCodeKind::form_boxes()`. `CHIFFRES_NON_PROPOSES` est
-/// incluse dans `form_boxes()`, et `GENRES_A_PART_DEDUCTIBLE` égale les genres pour lesquels
+/// couple « vente, aucun chiffre » compris : déduites de `valider_code` (chiffres de 0 à 999)
+/// et égales aux couples de `VatCodeKind::form_boxes()` (sans 200, total que le décompte
+/// calcule, Story 81-6), et `GENRES_A_PART_DEDUCTIBLE` égale les genres pour lesquels
 /// `valider_code` admet une part déductible de 50 (champs par ailleurs valides).
 #[test]
 fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
@@ -5097,23 +5094,6 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
         couples, attendus,
         "G31 — valider_code et form_boxes() divergent"
     );
-
-    // Les chiffres non proposés sont des chiffres admis.
-    let tous: BTreeSet<u16> = VatCodeKind::ALL
-        .iter()
-        .flat_map(|k| k.form_boxes().iter().copied())
-        .collect();
-    let non_proposes = liste_sur_une_ligne(&source, OUVERTURE_NON_PROPOSES)
-        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
-    for c in &non_proposes {
-        let n: u16 = c
-            .parse()
-            .unwrap_or_else(|e| panic!("G31 — chiffre {c} : {e}"));
-        assert!(
-            tous.contains(&n),
-            "G31 — chiffre non proposé {n} inconnu du serveur"
-        );
-    }
 
     // Les genres à part déductible.
     let ecran_part: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_PART_DEDUCTIBLE)
@@ -5188,21 +5168,24 @@ fn g32_l_extracteur_des_tables_de_libelles() {
 
 /// **G32** (Story tva1-1b, #394, AC-2) — les trois tables de libellés de l'écran des codes
 /// TVA (`vat-codes-labels.ts`) ont exactement les valeurs des ensembles fermés du serveur,
-/// dans les deux sens : `VatCodeKind::ALL`, `VatMethod::ALL`, les chiffres de `form_boxes()`
-/// (200 compris, qu'un code posé par l'API peut porter) ; le suffixe de clé est la valeur à
-/// tirets (`net_tax_rate` → `net-tax-rate`), et chaque clé existe dans les quatre catalogues.
+/// dans les deux sens : `VatCodeKind::ALL`, les chiffres de `form_boxes()` (sans 200, total
+/// que le décompte calcule, Story 81-6) ; et, Story 81-6 (AC-6, C-6-6), la table des méthodes
+/// de l'assistant partagé (`lib/shared/utils/vat-method-label.ts`, famille `vat-method-`),
+/// `VatMethod::ALL` : **chaque table est lue dans son fichier**, par le même contrôle. Le
+/// suffixe de clé est la valeur à tirets (`net_tax_rate` → `net-tax-rate`), et chaque clé
+/// existe dans les quatre catalogues.
 #[test]
 fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
     use kesh_core::accounting::vat_codes::{VatCodeKind, VatMethod};
     use std::collections::BTreeSet;
 
-    let source = lire(TABLE_DES_LIBELLES_CODES);
     let chiffres: BTreeSet<String> = VatCodeKind::ALL
         .iter()
         .flat_map(|k| k.form_boxes().iter().map(|b| b.to_string()))
         .collect();
-    let tables: [(&str, BTreeSet<String>, &str); 3] = [
+    let tables: [(&str, &str, BTreeSet<String>, &str); 3] = [
         (
+            TABLE_DES_LIBELLES_CODES,
             "export const VAT_CODE_KIND_LABELS",
             VatCodeKind::ALL
                 .iter()
@@ -5211,14 +5194,16 @@ fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
             "vat-codes-kind-",
         ),
         (
-            "export const VAT_CODE_METHOD_LABELS",
+            TABLE_DES_LIBELLES_METHODES,
+            "export const VAT_METHOD_LABELS",
             VatMethod::ALL
                 .iter()
                 .map(|m| m.as_str().to_string())
                 .collect(),
-            "vat-codes-method-",
+            "vat-method-",
         ),
         (
+            TABLE_DES_LIBELLES_CODES,
             "export const VAT_CODE_FORM_BOX_LABELS",
             chiffres,
             "vat-codes-box-",
@@ -5229,9 +5214,9 @@ fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
         .map(|l| (l, catalogue(l)))
         .collect();
     let mut ecarts = Vec::new();
-    for (ouverture, serveur, famille) in tables {
-        let lues = libelles_d_une_table(&source, ouverture)
-            .unwrap_or_else(|e| panic!("G32 — {TABLE_DES_LIBELLES_CODES} : {e}"));
+    for (fichier, ouverture, serveur, famille) in tables {
+        let lues = libelles_d_une_table(&lire(fichier), ouverture)
+            .unwrap_or_else(|e| panic!("G32 — {fichier} : {e}"));
         let table: BTreeSet<String> = lues.iter().map(|(k, _)| k.clone()).collect();
         assert_eq!(table.len(), lues.len(), "G32 — clé en double : {lues:?}");
         for v in serveur.difference(&table) {

@@ -69,6 +69,8 @@ use crate::AppState;
 use crate::errors::{AppError, t};
 use crate::middleware::auth::CurrentUser;
 use crate::services::envois_mcp::rendre_visible;
+
+use super::tx::{begin, commit};
 use crate::services::prompts_mcp::{
     ChampPrompt, ContenuPrompt, ErreurContenu, MotifPrompt, OrigineVersion, RefusVersion,
     composer_version, valider_contenu,
@@ -422,20 +424,6 @@ fn erreur_ecriture(e: ErreurEcriturePrompt) -> AppError {
         }
         ErreurEcriturePrompt::Db(e) => AppError::Database(e),
     }
-}
-
-async fn begin(state: &AppState) -> Result<sqlx::Transaction<'static, sqlx::MySql>, AppError> {
-    state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))
-}
-
-async fn commit(tx: sqlx::Transaction<'static, sqlx::MySql>) -> Result<(), AppError> {
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))
 }
 
 /// Le prompt `id` de la société courante et son historique, ou 404 (un prompt

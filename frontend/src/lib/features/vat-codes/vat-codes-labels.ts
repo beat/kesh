@@ -4,15 +4,16 @@
  *
  * ⚠️ **Forme imposée : la garde G32 de `crates/kesh-api/tests/textes_coherents.rs` lit ce
  * fichier** et égale les clés de chaque table, dans les deux sens, aux ensembles fermés du
- * serveur : `VatCodeKind::ALL`, `VatMethod::ALL`, les chiffres de `form_boxes()` (200
- * compris). Un seul objet par table, `export const … = {` … `};`, **une entrée par ligne**,
- * clé littérale en début de ligne, repli compris, **aucun commentaire dans le bloc**. Le
- * suffixe de clé d'une valeur à trait bas s'écrit à tirets (`net_tax_rate` →
- * `net-tax-rate`).
+ * serveur : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (sans 200, total que le
+ * décompte calcule, Story 81-6). Un seul objet par table, `export const … = {` … `};`,
+ * **une entrée par ligne**, clé littérale en début de ligne, repli compris, **aucun
+ * commentaire dans le bloc**. Le suffixe de clé d'une valeur à trait bas s'écrit à tirets.
+ * Les méthodes de décompte ont leur assistant partagé, `vatMethodLabel`
+ * (`lib/shared/utils/vat-method-label.ts`, Story 81-6), commun aux réglages.
  *
- * Exportées aussi pour `i18n-keys.test.ts` (cardinalités des familles `vat-codes-kind-`,
- * `vat-codes-method-`, `vat-codes-box-` de `MOTIFS_DYNAMIQUES`) : toute entrée ajoutée ici
- * l'est aussi dans `MOTIFS_DYNAMIQUES` et dans les quatre catalogues.
+ * Exportées aussi pour `i18n-keys.test.ts` (cardinalités des familles `vat-codes-kind-` et
+ * `vat-codes-box-` de `MOTIFS_DYNAMIQUES`) : toute entrée ajoutée ici l'est aussi dans
+ * `MOTIFS_DYNAMIQUES` et dans les quatre catalogues.
  *
  * Les chiffres sont libellés d'après l'objet des chiffres de l'eCH-0217.
  */
@@ -29,16 +30,8 @@ export const VAT_CODE_KIND_LABELS: Record<string, [string, string]> = {
 	correction: ['correction', 'Corrections'],
 };
 
-/** Méthode → `[suffixe de clé, repli français]`. */
-export const VAT_CODE_METHOD_LABELS: Record<string, [string, string]> = {
-	effective: ['effective', 'Méthode effective'],
-	net_tax_rate: ['net-tax-rate', 'Taux de la dette fiscale nette (TDFN)'],
-	flat_rate: ['flat-rate', 'Taux forfaitaires'],
-};
-
 /** Chiffre du formulaire → `[suffixe de clé, repli français]`. */
 export const VAT_CODE_FORM_BOX_LABELS: Record<string, [string, string]> = {
-	200: ['200', 'Total des contre-prestations'],
 	205: ['205', 'Prestations pour lesquelles il a été opté'],
 	220: ['220', 'Prestations exonérées (art. 23 et 107 LTVA, exportations comprises)'],
 	221: ['221', "Prestations fournies à l'étranger"],
@@ -60,13 +53,6 @@ export function kindLabel(kind: string): string {
 	const entry = VAT_CODE_KIND_LABELS[kind];
 	if (entry) return i18nMsg(`vat-codes-kind-${entry[0]}`, entry[1]);
 	return kind;
-}
-
-/** Libellé traduit d'une méthode ; la méthode brute si elle est inconnue. */
-export function methodLabel(method: string): string {
-	const entry = VAT_CODE_METHOD_LABELS[method];
-	if (entry) return i18nMsg(`vat-codes-method-${entry[0]}`, entry[1]);
-	return method;
 }
 
 /** Objet traduit d'un chiffre du formulaire ; le chiffre seul s'il est inconnu. */
