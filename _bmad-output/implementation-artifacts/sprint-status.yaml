@@ -1462,7 +1462,7 @@ development_status:
   81-2-taux-a-la-date: split  # closes #395 ; 2026-12-03 découpée en 2a (serveur) et 2b (écrans) : recyclage de sévérité aux P3 et P4, côté écrans
   81-2a-taux-a-la-date-serveur: done  # 2026-12-04 revue de code close (P1 0/0/0/8 → P2 ciblée 0/0/0/2) ; refs #395 ; 2026-12-03 fille serveur, validation terminée au plafond de huit passes ; 2026-12-04 développement terminé (code deb779b1f), nextest 7385/7386 (seul échec : dates_bornes_e2e::q_taux_tva_date, ligne de base, hors story), front Vitest 6570, E2E partiel 62/63 (fiscal-years.spec.ts:282, annoncé, à tva1-2b), review
   81-2b-taux-a-la-date-ecrans: drafted  # refs #395 ; 2026-12-03 fille écrans, dépend de 2a, publiée avec elle
-  81-3-reglages-tva-par-annee: backlog  # migration
+  81-3-reglages-tva-par-annee: done  # 2026-12-05 revue de code close (P1 0/0/2/9 → P2 0/0/0/5 → P3 0/0/0/2) ; 2026-12-04 développement terminé (code d9ffb62ef), nextest 7443/7444 (1 rouge hors périmètre, q_taux_tva_date de tva1-1a), front 6589, E2E 8/8, review ; 2026-12-04 développement commencé, in-progress ; 2026-12-03 fiche tva1-3-reglages-tva-par-annee.md écrite (19 AC, choix C-3-1 à C-3-9, Q-3-1 à Q-3-6) ; migration 20261203000003 ; signal de splitting (six crates ou paquets, découpe 3a/3b proposée) ; validation à venir
   81-4-ligne-codee-serveur: backlog  # refs #396 ; migration
   81-5-ligne-codee-saisie: backlog  # refs #396
   81-6-solde: backlog  # plafond 4 issues

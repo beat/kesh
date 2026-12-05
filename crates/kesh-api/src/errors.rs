@@ -1044,6 +1044,20 @@ pub enum AppError {
     #[error("Le code TVA {id} est employé")]
     VatCodeInUse { id: i64 },
 
+    /// Story tva1-3 (AC-12) — refus de droit d'un réglage TVA :
+    /// `400 VAT_PERIODICITY_INCOMPATIBLE`, `400 VAT_FLAT_RATE_NOT_ALLOWED`,
+    /// `409 VAT_REGISTRATION_OVERLAP`, `409 VAT_YEAR_FILED`. Message en français
+    /// littéral (la règle et sa source), comme `routes/vat.rs` ; l'écran traduit
+    /// par le code.
+    #[error("Réglage TVA refusé : {0}")]
+    VatSettingsRefused(kesh_core::accounting::vat_settings::Refus),
+
+    /// Story tva1-3 (AC-11) — une mutation réelle dont un avertissement rendu est
+    /// de nature `exception` exige un motif → `400 VAT_SETTINGS_REASON_REQUIRED`,
+    /// `details: { warnings }`.
+    #[error("Un motif est exigé")]
+    VatSettingsReasonRequired { warnings: serde_json::Value },
+
     /// Import : aucun compte bancaire non archivé n'est le solde de ce compte du
     /// prestataire → `404 PROVIDER_ACCOUNT_NOT_FOUND`, `details: { account }`.
     #[error("Aucun compte bancaire pour le compte {account}")]
@@ -4246,6 +4260,57 @@ impl IntoResponse for AppError {
                     }
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            // ----- Story tva1-3 — les réglages TVA -----
+            AppError::VatSettingsRefused(refus) => {
+                use kesh_core::accounting::vat_settings::Refus;
+                let (status, details) = match &refus {
+                    Refus::PeriodiciteIncompatible {
+                        method,
+                        periodicity,
+                    } => (
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({
+                            "method": method.as_str(),
+                            "periodicity": periodicity.as_str(),
+                        }),
+                    ),
+                    Refus::TauxForfaitaireRefuse => {
+                        (StatusCode::BAD_REQUEST, serde_json::json!({}))
+                    }
+                    Refus::ChevauchementInscription { autre } => (
+                        StatusCode::CONFLICT,
+                        serde_json::json!({ "otherRegistrationId": autre }),
+                    ),
+                    Refus::AnneeDeposee { year } => {
+                        (StatusCode::CONFLICT, serde_json::json!({ "year": year }))
+                    }
+                };
+                let texte = refus.to_string();
+                let mut lettres = texte.chars();
+                let message: String = lettres
+                    .next()
+                    .map(|p| p.to_uppercase().chain(lettres).collect())
+                    .unwrap_or_default();
+                let body = serde_json::json!({
+                    "error": {
+                        "code": refus.code(),
+                        "message": format!("{message}."),
+                        "details": details,
+                    }
+                });
+                (status, Json(body)).into_response()
+            }
+            AppError::VatSettingsReasonRequired { warnings } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "VAT_SETTINGS_REASON_REQUIRED",
+                        "message": "Un motif est exigé : l'enregistrement s'écarte d'une règle \
+                                    (exception, art. 80 et 81 al. 2 OTVA).",
+                        "details": { "warnings": warnings },
+                    }
+                });
+                (StatusCode::BAD_REQUEST, Json(body)).into_response()
             }
             AppError::ProviderAccountNotFound { account } => {
                 let mut args = FluentArgs::new();

@@ -6498,6 +6498,50 @@ async fn full_import_of_a_backup_without_vat_codes_leaves_them_empty(pool: MySql
     );
 }
 
+/// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
+/// des réglages TVA (simulée : retirées du manifeste et des données), se
+/// réimporte : 200, tables vides — la société est non assujettie — même si la
+/// base portait des réglages avant l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_settings_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans réglages tva1-3").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_registrations", "vat_years"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, registered_from, vat_number) \
+         VALUES (?, '2024-01-01', 'CHE109322551')",
+    )
+    .bind(biz.ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES (?, 2024, 'effective', 'quarterly', 'agreed')",
+    )
+    .bind(biz.ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM vat_registrations) + (SELECT COUNT(*) FROM vat_years)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucun réglage TVA après l'import");
+}
+
 /// Revue P2 (E2) — un `.keshbackup` retouché à la main, `account_kind = "BANK"`
 /// (empreinte recalculée) : l'`INSERT` du restore heurte
 /// `chk_bank_accounts_account_kind`, la transaction est annulée — refus

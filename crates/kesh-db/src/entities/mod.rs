@@ -46,6 +46,7 @@ pub mod supplier_invoice;
 pub mod user;
 pub mod vat_code;
 pub mod vat_rate;
+pub mod vat_settings;
 
 pub use account::{
     Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FxAccounts, FxAccountsOrigin,
@@ -107,3 +108,4 @@ pub use supplier_invoice::{
 pub use user::{NewUser, Role, User, UserUpdate};
 pub use vat_code::{VatCode, VatCodeEquivalence, VatCodeFields};
 pub use vat_rate::{NewVatRate, UpdateVatRate, VatRate, vat_category};
+pub use vat_settings::{VatRegistration, VatRegistrationFields, VatYear};

@@ -1112,6 +1112,9 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         // le jeu suisse — aucun code, aucune équivalence.
         ("vat_codes.csv", 0),
         ("vat_code_equivalences.csv", 0),
+        // Story tva1-3 (AC-14, AC-18) : aucun réglage TVA par défaut.
+        ("vat_registrations.csv", 0),
+        ("vat_years.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();

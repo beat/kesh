@@ -2126,6 +2126,10 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "supplier_invoices",
     // Story tva1-1a (AC-13) : le jeu suisse n'a aucune équivalence.
     "vat_code_equivalences",
+    // Story tva1-3 (AC-14, AC-18) : l'onboarding n'écrit aucun réglage TVA,
+    // l'assujettissement se déclare.
+    "vat_registrations",
+    "vat_years",
 ];
 
 /// Test 4 (15-7b2, AC 2, 3, 5) — remise à zéro réussie d'une démonstration

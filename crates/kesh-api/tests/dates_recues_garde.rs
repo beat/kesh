@@ -265,6 +265,25 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
     ("routes/vat.rs", "CreateVatRateBody", "valid_from", ClasseB),
     ("routes/vat.rs", "CreateVatRateBody", "valid_to", ClasseB),
     ("routes/vat.rs", "UpdateVatRateBody", "valid_to", ClasseB),
+    // Story tva1-3 (AC-12) — les réglages TVA : `borner` dans le handler, 400 JSON.
+    (
+        "routes/vat_settings.rs",
+        "RegistrationFieldsBody",
+        "registered_from",
+        ClasseB,
+    ),
+    (
+        "routes/vat_settings.rs",
+        "RegistrationFieldsBody",
+        "registered_to",
+        ClasseB,
+    ),
+    (
+        "routes/vat_settings.rs",
+        "VatYearBody",
+        "received_authorized_on",
+        ClasseB,
+    ),
     // MCP, par le service : `analyser_date`, `parse_as_of`.
     (
         "mcp/outils/ecritures.rs",
@@ -555,8 +574,10 @@ fn l_inventaire_n_est_pas_vide() {
 /// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ; 75
 /// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B) ; 76 depuis la
 /// Story 81-1a (`ListVatRatesQuery::date`, requête, bornée par
-/// `dates_recues::date_opt`) — reprise de `main`, recompté.
-const COMPTE_CHAMPS: usize = 76;
+/// `dates_recues::date_opt`) — reprise de `main`, recompté ; 79 depuis la Story 81-3
+/// (`registered_from`, `registered_to` et `received_authorized_on` des réglages TVA,
+/// classe B).
+const COMPTE_CHAMPS: usize = 79;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

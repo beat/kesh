@@ -79,7 +79,7 @@ Après la mise à jour en 0.13.0, une clé qui désignait une société effacée
 
 > ⚠️ **Et cette intersection ne suffit pas : l'administration est fermée aux clés API, sans exception.** Aucune route réservée au rôle **Administrateur** n'est atteignable avec une clé, **quel que soit le rôle de son créateur** — y compris une clé `read-write` créée par un Administrateur. La réponse est `403 API_KEY_ADMIN_FORBIDDEN`.
 >
-> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA, des codes TVA (et l'installation du jeu suisse, *depuis la release de l'Epic TVA-1*) et des niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.22.0* ; la route et l'écran qui la commande sortent dans la même release), export et import d'installation, réouverture d'un exercice clôturé.
+> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA, des codes TVA (et l'installation du jeu suisse, *depuis la release de l'Epic TVA-1*) et des niveaux de rappel, réglages TVA — inscriptions au registre et réglage de chaque année (*depuis la release de l'Epic TVA-1*), modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.22.0* ; la route et l'écran qui la commande sortent dans la même release), export et import d'installation, réouverture d'un exercice clôturé.
 >
 > Le motif est le même que pour la gestion des clés : **une clé compromise ne doit pas pouvoir créer un compte administrateur**, sans quoi la révoquer n'arrêterait plus l'incident.
 
@@ -240,6 +240,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Postes ouverts et rapprochements proposés | `GET /accounts/{id}/open-items` ⁶, `GET /accounts/{id}/lettering-proposals` ⁶ | — (accepter une proposition : `POST /letterings`) |
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
 | Codes TVA ¹ᶜ | `GET /vat-codes` (*depuis la release de l'Epic TVA-1*) | — ¹ |
+| Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic TVA-1*) | — ¹ |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
 | Imports bancaires | `GET /bank-imports`, `GET /bank-imports/{id}` | `POST /bank-imports/preview`, `POST /bank-imports` ⁸ ; `POST /bank-imports/manual/preview`, `POST /bank-imports/manual` (relevé saisi à la main, *depuis la v0.17.0*) ; `POST /paypal-imports` (relevé CSV d'un compte PayPal, *depuis la v0.20.0*, § « Le compte PayPal ») ; `POST /wise-imports` (relevés CSV d'un compte Wise, *depuis la v0.20.0*, § « Le compte Wise ») |
 | Rapprochement PayPal | `GET /paypal/review` (*depuis la v0.20.0*, § « Rapprocher un compte PayPal ») | `POST /paypal/accept` |
@@ -1662,7 +1663,10 @@ réservées au rôle **Administrateur**, et l'administration est fermée aux cl�
 API quel que soit le rôle du créateur (`403 API_KEY_ADMIN_FORBIDDEN`, cf. §4).
 Ces opérations se font dans l'interface web. La **lecture** reste ouverte à
 toute clé. Il en va de même des mutations de codes TVA (`POST /vat-codes`,
-`PUT /vat-codes/{id}`, `DELETE /vat-codes/{id}`, `POST /vat-codes/swiss-set`).
+`PUT /vat-codes/{id}`, `DELETE /vat-codes/{id}`, `POST /vat-codes/swiss-set`) et
+des mutations des réglages TVA (`POST /vat-settings/registrations`,
+`PUT` et `DELETE /vat-settings/registrations/{id}`, `PUT` et
+`DELETE /vat-settings/years/{year}`).
 
 ¹ᵇ **`GET /vat-rates` sans taux échu, à une date sur demande** *(depuis la
 release de l'Epic TVA-1 ; ⚠️ changement de contrat)*. Sans paramètre, la liste
@@ -1707,6 +1711,47 @@ des taux (`"NORMAL"` devient `normal`) ; la catégorie `exempt` est refusée sou
 toutes ses graphies. Une équivalence vers un code inactif est refusée si elle est
 neuve, gardée si le code la portait déjà. `?includeInactive=` n'admet que `true`
 ou `false` (autre valeur : `400 VALIDATION_ERROR`).
+
+¹ᵈ **Paramètres TVA** *(depuis la release de l'Epic TVA-1)*. L'assujettissement
+se date **au jour** par des **inscriptions** au registre (`registeredFrom`, premier
+jour assujetti ; `registeredTo`, **dernier jour, inclus**, `null` = en cours ;
+`vatNumber`, forme normalisée `CHE109322551`, et `vatNumberFormatted`,
+`CHE-109.322.551`) ; chaque **année civile** se règle à part (`year`, `method` :
+`effective`, `net_tax_rate` ou `flat_rate` ; `periodicity` : `monthly`,
+`quarterly`, `half_yearly` ou `yearly` ; `consideration` : `agreed` ou
+`received` ; `receivedAuthorizedOn` et `afcReference`, réservés au mode reçu ;
+`pricesIncludeVat` et `roundPayableTo5ct`, conventions ; `version` ; et
+`registration`, la couverture de l'année par la réunion des inscriptions :
+`full`, `partial` ou `none`). Une date est **assujettie** si une inscription la
+couvre et que son année est réglée. `GET /vat-settings` rend `{ registrations,
+years, rules }`, où `rules` donne les périodicités admises par méthode et
+`flatRateAllowed` (une société de type `Association` seulement, cf. `VAT_FLAT_RATE_NOT_ALLOWED`) ; `GET /vat-settings/status?date=`
+rend `{ date, subject, reason, registration, setting }` (sans `date` : le jour de
+Zurich ; `reason` : `not_registered` ou `year_not_set`). Les mutations,
+réservées à l'Administrateur : `POST /vat-settings/registrations` (`201`),
+`PUT /vat-settings/registrations/{id}` (avec `version`),
+`DELETE /vat-settings/registrations/{id}` (corps `{ version, reason? }`),
+`PUT /vat-settings/years/{year}` (crée l'année si elle est absente, `version`
+omise, `201` ; la remplace sinon, `version` exigée, `200`) et
+`DELETE /vat-settings/years/{year}` (corps `{ version, reason? }` ; année non
+réglée : `404`). Toute réponse de mutation porte `warnings: [{ code, nature,
+params }]` ; `nature` vaut `exception` (une règle n'est pas respectée : un
+**motif** `reason`, 500 caractères au plus, est exigé), `to_verify` (la règle
+dépend de données que Kesh n'a pas) ou `information`. Les avertissements se
+jugent **par différence** : seuls ceux que la mutation fait apparaître sont
+rendus. **`?dryRun=true`** exécute les mêmes contrôles, n'écrit ni n'audite rien
+et rend `200 { warnings }` — sans jamais exiger le motif. Chaque mutation réelle
+écrit une entrée `vat_settings.changed` au journal d'audit (avant, après,
+avertissements, motif).
+
+**L'export global et les réglages TVA** *(depuis la release de l'Epic TVA-1)*.
+Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` :
+`vat_registrations.csv` (`id`, `company_id`, `registered_from`, `registered_to`,
+`vat_number`, `version`, `created_at`, `updated_at`) et `vat_years.csv` (`id`,
+`company_id`, `year`, `method`, `periodicity`, `consideration`,
+`received_authorized_on`, `afc_reference`, `prices_include_vat`,
+`round_payable_to_5ct`, `version`, `created_at`, `updated_at`) ; aucun fichier
+existant ne change de colonnes.
 
 ---
 
@@ -1800,6 +1845,11 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`vn` heurte `VN`). `details.code`. *(depuis la release de l'Epic TVA-1.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic TVA-1.)* |
+| `400` | `VAT_PERIODICITY_INCOMPATIBLE` | `PUT /vat-settings/years/{year}` : périodicité que la méthode n'admet pas (effective : mensuel, trimestriel, annuel ; TDFN : semestriel, annuel ; art. 35 al. 1 LTVA). `details: { method, periodicity }`. *(depuis la release de l'Epic TVA-1.)* |
+| `400` | `VAT_FLAT_RATE_NOT_ALLOWED` | `PUT /vat-settings/years/{year}` : méthode des taux forfaitaires pour une société dont le type (`orgType`) n'est pas `Association`, à la création de l'année ou au passage à cette méthode. La loi réserve cette méthode aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh, qui ne modélise pas les deux autres, ne l'offre aujourd'hui qu'aux sociétés de type `Association`. *(depuis la release de l'Epic TVA-1.)* |
+| `400` | `VAT_SETTINGS_REASON_REQUIRED` | Mutation réelle d'un réglage TVA dont un avertissement rendu est de nature `exception`, sans `reason` (texte non blanc). Rien n'est écrit. `details.warnings`. Jamais rendu par `?dryRun=true`. *(depuis la release de l'Epic TVA-1.)* |
+| `409` | `VAT_REGISTRATION_OVERLAP` | `POST`, `PUT /vat-settings/registrations…` : l'inscription chevauche une autre inscription de la société (bornes incluses). `details.otherRegistrationId`. *(depuis la release de l'Epic TVA-1.)* |
+| `409` | `VAT_YEAR_FILED` | Mutation d'un réglage TVA qui toucherait une année portant une période déposée : création ou suppression de l'année, changement de sa méthode, de sa périodicité, de son mode ou de son autorisation, ou d'une inscription qui change sa couverture (les deux conventions restent modifiables). `details.year`. Les dépôts n'existent pas encore : ce refus ne se produit pas avant leur arrivée. *(depuis la release de l'Epic TVA-1.)* |
 | `409` | `BANK_ACCOUNT_IS_PROVIDER` | Imports CAMT et CSV (aperçu, création), relevé saisi à la main (aperçu, création), `POST /invoices/{id}/settlements`, `POST /supplier-invoices/{id}/pay`, `POST /payment-batches` : le compte est le solde d'un compte de prestataire (PayPal, Wise, Stripe). Rien n'est écrit. `details.bankAccountId`. Aussi en `failed[]` de `POST /reconciliation/accept` (proposition « facture fournisseur »). *(depuis la v0.20.0.)* Et *(depuis la v0.24.0)* la réconciliation générique — `GET /reconciliation/proposals`, `POST /reconciliation/manual`, `POST /reconciliation/split`, `POST /reconciliation/transactions/{id}/link`, `GET …/group-candidates` en `409` ; chaque proposition de `POST /reconciliation/accept` en `failed[]`, quel que soit son type. |
 | `200` (`failed[]`) | `COUNTERPARTY_CURRENCY_MISMATCH` | `POST /paypal/accept`, `POST /wise/accept`, proposition `rule` : la règle désigne un compte tenu dans une devise qui n'est ni le CHF ni celle de la transaction. `details: { accountId, accountCurrency, transactionCurrency }`. Choisir un compte en CHF ou dans la devise de la transaction. *(depuis la v0.20.0.)* |
 | `200` (`failed[]`) | `PROVIDER_PROPOSAL_STALE` | `POST /paypal/accept`, `POST /wise/accept`, `POST /stripe/accept` : la proposition, rejugée sous verrou, ne vaut plus (transaction rapprochée, écriture rattachée, règle ou paramètres du compte changés entre la revue et l'acceptation ; pour Stripe, `details.reason`, dont le compte de versement changé, archivé ou le versement rejugé). Relire la revue. *(depuis la v0.20.0.)* |
