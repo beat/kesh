@@ -295,6 +295,7 @@ disent « Si cette écriture porte le compte d'impôt préalable, la TVA de sa p
 une ligne de **TVA due** (vente codée, AC-1) ou une base codée. La valeur devient « Si cette écriture porte une ligne de
 TVA ou un code TVA, la TVA de sa période change : … » (suite inchangée), dans les quatre locales, variables inchangées
 (aucune) ; aucune clé neuve, `sitesTotal` inchangé par elle (recompté de toute façon, garde B).
+*Propagation de la phrase (validation P7, C-82-5-45)* : la même phrase est épinglée ailleurs, et chaque site se met à jour dans le même commit — le test `CancelReconciliationDialog.test.ts:141-142` (AC-8), **l'E2E `frontend/tests/e2e/reconciliation-cancel.spec.ts:202-204`** (`toContainText("Si cette écriture porte le compte d'impôt préalable")`, omis jusqu'à la P6 : il rougirait à l'E2E complet du dernier commit), et le commentaire de `vatText` (`CancelReconciliationDialog.svelte:252-258`, « ne change la TVA de sa période que si l'écriture porte le compte d'impôt préalable ») ; relevé : `grep -rnF "porte le compte d'impôt préalable" frontend/ docs/manual/fr`. Texte neuf des quatre locales : fr « Si cette écriture porte une ligne de TVA ou un code TVA, la TVA de sa période change : … » ; de « Trägt diese Buchung eine MWST-Zeile oder einen MWST-Code, ändert sich die MWST ihrer Periode: … » ; it « Se questa scrittura porta una riga IVA o un codice IVA, l'IVA del suo periodo cambia: … » ; en « If this entry carries a VAT line or a VAT code, the VAT of its period changes: … » (suite de chaque locale inchangée ; vocabulaire MWST/IVA/VAT des catalogues existants relu à T4).
 
 **AC-6 — Manuel utilisateur FR.** `docs/manual/fr/chapitres/utilisateur/import-bancaire.tex` : un paragraphe commun
 aux §§ Wise (`\subsection{Comptes Wise}`, `:400`), PayPal (`:523`) et Stripe (`:583`) — ou un renvoi à un paragraphe
@@ -339,7 +340,7 @@ installés : revue sans aucun contrôle neuf** (état vide), **et la même soci�
   de corps (`paypal-review.test.ts`, `stripe-review.test.ts`, `wise-review.test.ts` ou leurs équivalents, relus à T0) ;
   `ReconciliationProposals.test.ts` (idem pour la règle, plusieurs transactions cochées, un choix par transaction) ;
   `CancelReconciliationDialog.test.ts` (`:141-142`, qui attend « Si cette écriture porte le compte d'impôt préalable » :
-  mis à jour sur le texte neuf de `reconciliation-cancel-confirm-vat`, phrase toujours conditionnelle, *validation P6*) ;
+  mis à jour sur le texte neuf de `reconciliation-cancel-confirm-vat`, phrase toujours conditionnelle, *validation P6*) ; `frontend/tests/e2e/reconciliation-cancel.spec.ts:202-204` (même attente, texte neuf, *validation P7*) ;
   `failed-proposal-label.test.ts` (nouveaux codes, recompte) ; `provider-labels.test.ts` (relu : liste des codes
   communs) ; le test du composant (filtre des codes par genre et méthode, absence de texte « TVA comprise » hors TDFN et
   taux forfaitaire, et pour un code `outside` en TDFN ou une liste de codes illisible ; avis `vat_account_missing` par
@@ -525,6 +526,7 @@ Communs : fiche mère. Propres aux écrans :
   écriture au compte d'impôt préalable change la TVA de sa période ; une règle codée écrit désormais une ligne de TVA due
   et une base codée. Réécrits ici (82-5b est la story qui rend la phrase fausse pour la règle). *Écarté* : une issue à
   part (la phrase resterait fausse à la release de 82-5). Réversible (texte).
+- **C-82-5-45** (validation P7) — Propagation de C-82-5-44 aux sites qui épinglent l'ancienne phrase : l'E2E `reconciliation-cancel.spec.ts:202-204` et le commentaire de `vatText` (`CancelReconciliationDialog.svelte:252-258`) sont mis à jour dans la story ; le texte neuf des quatre locales est écrit à l'AC-5. *Signalé hors fiche* : la phrase « ils ne portent aucune ligne de TVA » (règlement, paiement fournisseur, règlement groupé ; `vatText` non montré pour eux, manuel `reconciliation-bancaire.tex:306-308`) ne vaut que jusqu'au mode reçu (conception § 1.5 : le règlement porte alors des lignes de transfert, `vat_base_amount`) — la story du mode reçu (TVA-6, TVA-7) la réécrit avec son code. Réversible (texte).
 
 Questions :
 - **Q-82-5-31** — *Levée à la validation P2* : 82-5a (C-82-5-12 révisé à sa P1) écrit les frais et l'écart de change d'un
@@ -684,3 +686,19 @@ Questions :
   L2 à L4 ; aucun MEDIUM n'en vient. Signal de découpage : aucun (deux modules ; sévérité décroissante 5 → 1 MEDIUM ;
   le MEDIUM n'est pas un recyclage). Signalé hors fiche : la même phrase vaut pour une écriture saisie au journal codée
   en TVA due (81-5a, 81-5b), que 82-5b réécrit pour tous. Statut laissé `drafted` (un MEDIUM rendu ; passe suivante requise).
+- 2026-12-05 — **Validation P7** (passe ciblée, une lentille : régressions du commit de la P6 ; contexte frais). Relus au code :
+  `CancelReconciliationDialog.svelte:252-264` (`vatText`, montré pour `kind === 'entry'` ou absent seulement),
+  `CancelReconciliationDialog.test.ts:141-142`, `reconciliation-cancel.spec.ts:202-204`, quatre catalogues
+  (`fr-CH:1009`, `de-CH:947`, `it-CH:947`, `en-CH:947`), `reconciliation-bancaire.tex:305-311`, `+layout.svelte:162-191`
+  (`nav-invoicing` sous `nav-administration`, `adminOnly`), `settings/invoicing/+page.svelte:447`, `failed-proposal-label.ts:266-270`,
+  `:545`, `:576`, `:695`, `facturation.tex:244`, `wise.rs:287-289`, `ReconciliationProposals.svelte:142-165`, conception § 1.5.
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW**. (M1) l'E2E `reconciliation-cancel.spec.ts:202-204`
+  épingle l'ancienne phrase et la P6 ne l'a pas listé : il rougirait à l'E2E complet du dernier commit ; le commentaire de
+  `vatText` (`:252-258`) la répète aussi, et le texte neuf des trois locales autres que fr n'était pas écrit → AC-5 (propagation
+  et textes des quatre locales), AC-8, C-82-5-45 ; *origine : remédiation de la P6 (propagation incomplète, un site non grepé),
+  non conception d'origine*. (L1) la phrase « aucune ligne de TVA » des règlements cesse d'être vraie au mode reçu (§ 1.5) :
+  hors périmètre de 82-5b, signalée à C-82-5-45 pour la story du mode reçu. Justes, sans finding : lieu *Administration →
+  Facturation* (menu et titre de page, trois messages et manuel), `wise.rs:287-289`, commentaire `:266-270`, `Map` des choix,
+  vérité de la nouvelle phrase pour toute écriture propre (règle, éclatement, rapprochement manuel, journal, assistant
+  d'achat, prestataire). Signal de découpage : aucun (deux modules ; le MEDIUM vient d'un recyclage de la P6, défaut distinct,
+  sévérité 1 MEDIUM → 1 MEDIUM, déclaré). Statut laissé `drafted` (un MEDIUM rendu ; passe suivante requise).
