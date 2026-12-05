@@ -195,8 +195,131 @@ produit sont écrites à part, et le développement suit la proposition de la co
   neuve vers un code inactif reste refusée. À reprendre par l'écran de tva1-1b (renvoyer les équivalences telles
   quelles). *Réversibilité* : code seul.
 
+### Story tva1-1b — validation P1 (2026-12-04)
+
+- **C-1b-1** — *Contexte* : `VatCodeKind::form_boxes()` admet 200 pour `sale`, alors que 200 est le total des
+  contre-prestations calculé par le décompte (conception § 3.1, `droit-tva.md` § 9.2) et que le jeu n'en porte aucun
+  (AC-6 de tva1-1a). *Retenu* : l'écran ne propose pas 200 ; le serveur l'admet toujours (à tracer en issue par
+  l'orchestrateur : refuser 200 serait un changement de tva1-1a). *Alternatives* : le proposer (un code sans effet) ;
+  le refuser côté serveur (hors périmètre). *Réversibilité* : totale (table de l'écran).
+- **C-1b-2** — *Contexte* : le serveur n'exige pas que la cible d'une équivalence soit du même genre que sa source.
+  *Retenu* : l'écran propose les codes actifs valides pour la méthode, autres que le code, groupés par genre, celui du
+  code en premier ; aucune restriction de genre. *Alternatives* : restreindre au genre (écarté : plus strict que le
+  serveur, sans règle de droit pour l'imposer). *Réversibilité* : totale.
+- **C-1b-3** — *Contexte* : les règles de l'AC-4 de tva1-1a (chiffres, catégorie) sont recopiées côté écran pour proposer
+  les champs. *Retenu* : un module `vat-codes.rules.ts` en entrées d'une ligne, et un test de `kesh-db` qui l'égale à
+  `form_boxes()` et `valider_code` dans les deux sens ; le serveur reste l'autorité. *Alternatives* : route de règles
+  côté serveur (écartée : aucune route neuve dans cette story) ; recopie sans garde (écartée : dérive silencieuse).
+  *Réversibilité* : totale.
+- **C-1b-4** — *Contexte* : le `PUT` remplace tout ; le libellé d'un code du jeu est une clé i18n. *Retenu* : tout
+  enregistrement renvoie le `label` brut reçu quand le champ n'est pas modifié ; une saisie modifiée est un texte libre.
+  *Alternatives* : toujours renvoyer le texte affiché (écartée : perte de la traduction). *Réversibilité* : totale.
+
+### Story tva1-1b — validation P2 (2026-12-04)
+
+- **C-1b-5** (précise C-1b-1 et C-1b-3) — *Contexte* : la garde du miroir des règles était placée dans un module de
+  tests de `kesh-db` (`repositories/vat_codes.rs`), alors que la garde des tables de libellés suit le patron G24 dans
+  `crates/kesh-api/tests/textes_coherents.rs` (deux extracteurs de fichiers TypeScript dans deux crates) ; et la table
+  « sans 200 » contredisait une égalité « dans les deux sens » avec `form_boxes()`. *Retenu* : les deux gardes dans
+  `textes_coherents.rs`, un seul extracteur qui échoue fort (patron de `cles_de_la_table_des_reason`) ; la table de
+  l'écran est le miroir exact du serveur, 200 et « vente sans chiffre » compris, et l'exclusion de 200 vit dans une
+  constante nommée `CHIFFRES_NON_PROPOSES`, que la garde exige incluse dans `form_boxes()`. *Alternatives* : garde dans
+  `kesh-core` (un module de plus) ou dans `kesh-db` (écartée : sans rapport avec la persistance, extracteur dupliqué).
+  *Réversibilité* : totale (tests seuls).
+- **C-1b-6** — *Contexte* : `lint-i18n-ownership.js` refuse un gabarit `vat-category-…` écrit sous
+  `lib/features/vat-codes/` ou `lib/features/vat-rates/` (dossier à tiret : préfixe du dossier exigé). *Retenu* :
+  l'assistant de libellé de catégorie vit dans `frontend/src/lib/shared/`, employé par l'écran des codes et par celui des
+  taux ; l'entrée de la page des taux à `SITES_GABARIT_ATTENDUS` passe à l'assistant. *Alternatives* : entrée à
+  `KNOWN_VIOLATIONS` (écartée : liste de dette) ; un second site de gabarit dans la route (écarté : DRY).
+  *Réversibilité* : totale.
+
+### Story tva1-1b — validation P3 (2026-12-04)
+
+- **C-1b-7** — *Contexte* : le test G1 doit admettre sept taux 2018-2023 « sur les lignes du passage », mais le source
+  LaTeX est coupé en lignes et un taux n'est pas forcément sur la ligne du repère. *Retenu* : le passage est un bloc
+  entre deux commentaires `% taux-2018-2023:debut` / `:fin` (patron de `bloc_marque`, G23) ; G1 en retire le bloc avant
+  `perimes` et échoue si un marqueur manque. *Alternatives* : repère sur une seule ligne (écarté : un taux sur la ligne
+  suivante rougirait) ; G1 déplacé dans `kesh-api` (écarté : un test de plus déplacé sans rapport avec le sujet).
+  *Réversibilité* : totale (test et un commentaire TeX).
+- **C-1b-8** — *Contexte* : les deux raisons du compte rendu (`exists`, `overlap`) n'ont pas d'ensemble fermé
+  énumérable côté serveur (`RateSkipReason` sans `ALL`), alors que la fiche les rangeait parmi les familles à gabarit et
+  à garde croisée. *Retenu* : deux clés littérales, sans gabarit ni garde croisée ; un cas de Vitest par raison.
+  *Alternatives* : ajouter `RateSkipReason::ALL` à `kesh-db` (écarté : production de `kesh-db` touchée, nextest et module
+  de plus pour deux valeurs). *Réversibilité* : totale.
+- **C-1b-9** — *Contexte* : `ANGLE_MORT_CLE_EN_COLONNE` est épinglée à la ligne `vat-rates/+page.svelte:63`, que le retrait
+  de `categoryLabel` (C-1b-6) décale. *Retenu* : la ligne se relève après le retrait, par la garde ; le site neuf du
+  libellé de code est nommé de même. *Alternatives* : épingler au nom de fonction (écarté : changer la garde sort du
+  périmètre). *Réversibilité* : totale.
+
+### Story tva1-1b — validation P4 (2026-12-04)
+
+- *Annotation de C-1b-7 (validation P4, 2026-12-04)* : « admettre sept taux 2018-2023 » se lit « admettre les taux
+  2018-2023 » — `TAUX_SUISSES_2018_2023` en porte quatre, dont trois non nuls, que G1 exige dans le bloc.
+- **C-1b-10** — *Contexte* : tva1-1b, tva1-2a, tva1-2b et tva1-3 touchent des fichiers communs que la fiche ne
+  nommait pas (`vat_rates.rs`, `settings/vat-rates/+page.svelte` épinglé par `ANGLE_MORT_CLE_EN_COLONNE`,
+  `user-manual.tex:1704` lu par G1, l'extracteur de G24 que tva1-1b et tva1-3 paramètrent tous deux, les numéros de
+  garde). *Retenu* : la seconde arrivée relève la ligne épinglée par la garde, reprend le paramétrage de l'extracteur de
+  la première, renumérote ses gardes ; un taux 2018-2023 ne s'écrit dans un manuel que dans le bloc
+  `% taux-2018-2023` ; la revue du code d'intégration de l'epic le vérifie. *Alternatives* : fixer d'avance l'ordre des
+  fusions (écarté : la règle « première terminée, première fusionnée » vaut). *Réversibilité* : totale.
+- **C-1b-11** — *Contexte* : la garde d'appartenance (`lint-i18n-ownership.js`) impose `vat-codes-` à tva1-1b et
+  `vat-settings-` à tva1-3 : les trois méthodes de décompte se traduisent deux fois. *Retenu* : deux familles, dette
+  tracée en issue à la story de solde (DRY, P4). *Alternatives* : famille partagée `vat-method-` dans
+  `lib/shared/utils/` (écarté ici : tva1-3 est déjà en développement avec ses clés ; à reprendre par l'issue).
+  *Réversibilité* : totale (clés et un assistant).
+
+### Story tva1-1b — développement (2026-12-04)
+
+- **C-1b-dev-1** — *Contexte* : AC-1, forme du dialogue. *Retenu* : un composant `VatCodeDialog.svelte` de la feature
+  (`Dialog` du projet), la page en route ; confirmation de suppression et d'installation, compte rendu : trois
+  `Dialog` de la page. *Alternatives* : formulaires en ligne (patron de la page des taux) ; tout dans la page.
+  *Réversibilité* : totale.
+- **C-1b-dev-2** — *Contexte* : AC-1, champ de la part déductible. *Retenu* : `<input type="text" inputmode="decimal">`
+  lu par `decimalOf` (nombre, chaîne ou `null`), la virgule lue comme point : un champ numérique du navigateur ne
+  laisse pas toujours passer la virgule. *Alternatives* : `type="number"` (patron des taux, avec le cas `badInput`).
+  *Réversibilité* : totale.
+- **C-1b-dev-3** — *Contexte* : AC-1, l'extracteur unique de G24, G28 et G29. *Retenu* : `entrees_d_une_table(source,
+  ouverture, motif d'entrée, fermeture)` ; `cles_d_une_table(source, ouverture)` en est le cas `clé: [` / `};`, **même
+  nom et même signature que chez tva1-3** (C-3-27), pour que la fusion n'ait qu'un extracteur ; `liste_sur_une_ligne`
+  pour les deux constantes. *Alternatives* : paramétrer par l'ouverture seule (ne lit pas la table des règles, fermée
+  par `];`). *Réversibilité* : totale (tests seuls).
+- **C-1b-dev-4** — *Contexte* : AC-1, G28 « égale `valider_code` ». *Retenu* : les règles du serveur sont **déduites**
+  de `valider_code` (chiffres de 0 à 999 et aucun, avec et sans catégorie), puis égalées à `form_boxes()` : le miroir
+  ne recopie rien du serveur. *Alternatives* : recopier `categorie_exigee` (privée). *Réversibilité* : totale.
+- **C-1b-dev-5** — *Contexte* : E2E, nombres du compte rendu. *Retenu* : attribut `data-count` sur chaque liste du
+  compte rendu et `data-testid` par raison de taux ignoré (`vat-codes-report-skip-<raison>`), la spec ne lisant aucun
+  libellé traduit. *Alternatives* : compter les éléments d'une liste séparée par des virgules (fragile).
+  *Réversibilité* : totale.
+- **C-1b-dev-6** — *Contexte* : E-1 de tva1-2a (C-2a-dev-8). *Retenu* : le chemin « Paramètres → Codes TVA → Installer
+  le jeu suisse » rétabli dans les **deux** messages qui disent l'installation du jeu (`error-vat-rate-not-valid-at-date`,
+  `-at-invoice-date`, quatre locales, repli Rust et test e2e), `vat-codes-title` inscrit à `SECTIONS_PARAMETRES` ; le
+  troisième (`-today`, l'article) ne parle pas du jeu et reste tel quel. *Alternatives* : ajouter le chemin au troisième
+  (sans objet : le remède y est de choisir un taux en vigueur). *Réversibilité* : totale.
+  *(Annoté le 2026-12-05 pour C-1b-dev-3 et C-1b-dev-4 : G28 et G29 de cette story sont devenues G31 et G32 à la
+  reprise de l'epic, C-1b-dev-7.)*
+
+### Story tva1-1b — reprise de l'epic (2026-12-05)
+
+- **C-1b-dev-7** — *Contexte* : fusion de la branche de l'epic (main v0.24.0, renommage en Epic 81, 81-1a, 81-2a,
+  81-3, puis main v0.24.1) ; `textes_coherents.rs` y porte déjà G28 (81-3), G29 (manuels coupés), G30 (vitrine du
+  README, v0.24.1) et une définition de `cles_d_une_table` écrite par 81-3. *Retenu* : les gardes de cette story
+  deviennent **G31** et **G32** (en-tête, noms de tests, messages, commentaires ; G30 et G31 entre les deux fusions) ;
+  **une seule définition** de `cles_d_une_table`, celle de cette story (qui délègue à `entrees_d_une_table`), même nom
+  et même signature, employée par G24, G28 et G32 ; le message d'une table
+  vide nomme l'ouverture (`table \`<ouverture>\` vide`) au lieu de « table des `reason` vide ». G1 (`vat_rates.rs`)
+  cherche désormais le bloc 2018-2023 dans les chapitres du manuel utilisateur (un seul porteur exigé). *Alternatives* :
+  garder la définition de 81-3 et y adjoindre `entrees_d_une_table` (deux corps pour la même lecture, contre DRY).
+  *Réversibilité* : totale (tests seuls).
+- **C-1b-dev-8** — *Contexte* : la page *Paramètres* reçoit deux cartes TVA (81-3 et cette story). *Retenu* : les
+  deux gardées, *Codes TVA* (Administrateur seul) puis *TVA*, à la suite de *Taux de TVA*. *Alternatives* : une carte
+  unique (anticipe l'onglet *TVA* de l'epic interne, Q-1b-1). *Réversibilité* : totale.
+
 ## Questions produit
 
+- **Q-1b-1** (tva1-1b, reprise du 2026-12-05) — Les réglages TVA iront dans l'onglet *TVA* de *Paramètres*
+  (`/settings/vat`), qu'un epic interne prépare (note du mainteneur). L'écran des codes TVA (`/settings/vat-codes`)
+  s'y range-t-il aussi, avec les taux ? *Proposition suivie* : oui, comme sous-partie de l'onglet, décidé et fait dans
+  cet epic interne ; d'ici là, route et carte inchangées (fiche 81-1b, Dev Notes).
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs
   choisissent encore un taux jusqu'à TVA-5 ? *Proposition suivie* : oui, la limite dite au commentaire de clôture.
 - **Q-1-2** (tva1-1) — Méthodes de validité des codes du jeu (220, 230, 900, 910, 383 et 415 — et, depuis C-1-27,

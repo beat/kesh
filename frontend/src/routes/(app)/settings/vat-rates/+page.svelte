@@ -15,6 +15,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
+	// Story tva1-1b (#394, AC-2) : libellé de catégorie par l'assistant partagé (DRY avec les codes TVA).
+	import { vatCategoryLabel as categoryLabel } from '$lib/shared/utils/vat-category-label';
 	import {
 		listVatRates,
 		createVatRate,
@@ -52,11 +54,6 @@
 	let fRate = $state<RateInput>('');
 	let fValidFrom = $state('');
 	let fValidTo = $state('');
-
-	/** Libellé d'affichage d'une catégorie via sa clé i18n (fallback clé brute). */
-	function categoryLabel(category: string): string {
-		return i18nMsg(`vat-category-${category}`, category);
-	}
 
 	/** Libellé d'un taux : si `label` est une clé connue, la traduire, sinon afficher tel quel. */
 	function rateLabel(r: VatRateResponse): string {
