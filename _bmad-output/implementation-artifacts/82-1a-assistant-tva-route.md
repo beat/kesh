@@ -1,6 +1,6 @@
 # Story 82-1a : Assistant de TVA côté serveur — la route
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-1-assistant-tva-serveur.md` (mère `split`, découpée à sa création le 2026-12-05, choix C-82-1-8).
      Les dépendances, le contexte, les choix C-82-1-1 à C-82-1-7 et les questions Q-82-1-1 à Q-82-1-3 sont dans la
@@ -184,7 +184,7 @@ d'un centime, `VAT_RATE_MISSING_AT_DATE`) vont dans `warnings`. **La TVA factur�
 P6, qui corrige la P5 : la route ne pose aucun avertissement elle-même)* : elle ne produit aucune ligne `tax`, mais
 `controler_lignes` n'attend pas de ligne `tax` pour avertir — l'AC-5 de 81-4b (C-4b-v1-4) avertit déjà un **groupe sans
 ligne `tax`** (méthode effective) dont le code a une catégorie de taux et dont l'attendu (part déductible comprise pour
-un code d'achat) n'est pas nul : `VAT_AMOUNT_DEVIATION` sur la première ligne `base` du groupe, `found` `"0.00"`. Ce
+un code d'achat) n'est pas nul : `VAT_AMOUNT_DEVIATION` sur la première ligne `base` du groupe, `found` `"0.00"`. Cet
 avertissement vient donc de `controler_lignes` et se range dans `warnings` comme les autres ; **la route n'en ajoute pas
 un second** (il serait en double). Sans lui, une vente codée imposable porterait sa base au décompte sans TVA due au
 grand livre, en silence : T0 relit cette règle dans le code de 81-4b ; si elle n'y est pas, c'est un écart à signaler à
@@ -222,7 +222,7 @@ ligne rendue s'écrit par une **structure de réponse de la route** (`codeId`, `
 `warnings` est **omis** quand il est vide (comme au `POST` de 81-4b). Montants par
 `kesh_core::types::format_two_decimals` (garde `arrondi_centime_garde.rs`), jamais `{:.2}`.
 
-**AC-4 — Refus.** Tous en `400`, rien n'est écrit, messages i18n (AC-6) — hors un compte inconnu ou d'une autre société, `404` (AC-3), et une clé d'API en lecture seule (`scope=read`), refusée en amont en `403 API_KEY_READ_ONLY` comme tout `POST` (`middleware/auth.rs:146` : une clé qui ne fait que lire ne peut pas se servir de l'assistant, bien qu'il n'écrive rien ; testé, et dit dans `docs/api-external.md`) *(validation P6)* :
+**AC-4 — Refus.** Tous en `400`, rien n'est écrit, messages i18n (AC-6) — hors un compte inconnu ou d'une autre société, `404 NOT_FOUND` (AC-3 ; `DbError::NotFound`, `errors.rs:5513`, sans `details` : le message ne dit pas lequel des deux comptes, *validation P7*), et une clé d'API en lecture seule (`scope=read`), refusée en amont en `403 API_KEY_READ_ONLY` comme tout `POST` (`middleware/auth.rs:146` : une clé qui ne fait que lire ne peut pas se servir de l'assistant, bien qu'il n'écrive rien ; testé, et dit dans `docs/api-external.md`) *(validation P6)* :
 
 | Code | Condition | `details` |
 |---|---|---|
@@ -241,7 +241,7 @@ Le refus `RefusAssistant` de `kesh-core` devient `AppError` dans la route par **
 `fx_db_refusal` / `vat_line_db_refusal`), sans variante `DbError` (la route n'est pas un dépôt). Un compte archivé ou
 non imputable n'est **pas** refusé ici (lecture : c'est le `POST` qui le refusera, comme la proposition de 81-4b, AC-3).
 Tests e2e (`crates/kesh-api/tests/journal_entries_vat_assistant_e2e.rs`, fichier neuf) : un test par code, isolation
-entre deux sociétés (compte et code d'une autre société), Consultation `403`, clé d'API `read-write` admise, clé `read` refusée `403 API_KEY_READ_ONLY` ; pour
+entre deux sociétés (compte d'une autre société, principal puis contrepartie : `404 NOT_FOUND` ; code d'une autre société : `400 VAT_CODE_NOT_FOUND`, *validation P7*), Consultation `403`, clé d'API `read-write` admise, clé `read` refusée `403 API_KEY_READ_ONLY` ; pour
 `date` : absente, mal formée (`"2026-13-01"`), années 999 et 10000 — chacune `400 VALIDATION_ERROR` en JSON, non `422` ;
 un corps sans `accountId` : `400` nommant le champ ; un code saisi imposable sur une date non assujettie :
 `VAT_CODE_NOT_REGISTERED` (règle 1) ; une société sans ligne de réglages de facturation : **aucune ligne n'est créée** (compte des lignes
@@ -264,7 +264,7 @@ verts.
   paragraphe « Assistant de TVA — `POST /journal-entries/vat-assistant` » à côté de « Saisir une écriture » (`:419`) :
   n'écrit rien (pas même la ligne de réglages de facturation par défaut, *validation P5*) mais reste refusée à une clé en lecture seule (`403 API_KEY_READ_ONLY`, *validation P6*), corps, réponse, `amountMode`
   selon la convention de l'année, TVA facturée prise telle quelle et avertie, scission, TDFN sans ligne de TVA, mode
-  reçu (lignes en rôles ordinaires, limite C-82-1a-4), refus (tableau de l'AC-4), devises (montants abstraits, C-82-1-5) ;
+  reçu (lignes en rôles ordinaires, limite C-82-1a-4), refus (tableau de l'AC-4, plus le `404 NOT_FOUND` d'un compte inconnu ou d'une autre société, *validation P7*), devises (montants abstraits, C-82-1-5) ;
   tableau des codes d'erreur complété des sept codes `VAT_ASSISTANT_*` du tableau de l'AC-4 (`VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` compris) ; « *depuis la release de l'Epic 82* ». La
   phrase « l'assistant d'achat [n'est] pas contrôlé côté serveur » (`docs/api-external.md:685`) est corrigée (les
   factures fournisseur restent non contrôlées, TVA-5.5).
@@ -311,7 +311,7 @@ Tests d'abord, constatés rouges, puis le code.
 
 - [ ] **T0 — Relire au code les dépendances** : la fonction de choix du compte de TVA (AC-3, `compte_tva_designe`) déjà écrite par 82-5a ou non, **sous le nom et à l'emplacement arrêtés** (`crate::vat_tax_account::compte_tva_designe`, Q-82-1a-2 tranchée par C-82-0-5) — une seule fonction, jamais deux ; sinon cette story l'écrit ; `vat_from_gross` de même (AC-1) ; fusions de 81-4a et 81-4b dans la branche de l'epic constatées ; noms et
   signatures réels de `proposer_code`, `controler_lignes`, `scinder_tva`, `CodeLu`, `LigneACoder`, `RefusTva`,
-  `AvertissementTva`, `vat_line_db_refusal`, du handler de `GET /vat-codes/proposal` et de sa lecture (à factoriser,
+  `AvertissementTva`, `vat_line_db_refusal`, **la règle du groupe sans ligne `tax`** de `controler_lignes` (AC-5 de 81-4b, C-4b-v1-4 : `VAT_AMOUNT_DEVIATION`, `found` `"0.00"`, sur la première ligne `base` ; absente → écart signalé à l'orchestrateur, jamais comblé dans la route, AC-3, *validation P7*), du handler de `GET /vat-codes/proposal` et de sa lecture (à factoriser,
   AC-3) ; `find_for_category_at_date` et `accounts::find_by_id_in_company` génériques (sinon : l'ajout est à cette story,
   `kesh-db` touché, Change Log) ; `status_at_on` ; `company_invoice_settings::find_by_company` déjà écrite par 82-5a ou non (C-82-1a-11 : sinon cette story l'écrit, générique sur l'exécuteur, sans création ni verrou, avec son test « ligne absente : `None`, aucune ligne créée ») ;
   registres (`audit_route_registry.rs` — ses compteurs et la phrase du manuel d'administration qui les redit, AC-6 —, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs`) ; **la construction de `CodeLu` depuis un `VatCode`** et la conversion des `role` et `account_type` d'un `Account` de `kesh-db` vers les types de `kesh-core` de `LigneACoder` (81-4b, AC-2 : « construit par le dépôt », *visibilité non dite*) : publiques depuis `kesh-api`, sinon un petit assistant de la route (`as_str` puis `parse`, `AppError::Internal` si la copie de `kesh-core` ne connaît pas la valeur), le dire au Change Log. Écarts au Change Log, lignes
@@ -381,7 +381,7 @@ aucun fichier du frontend, aucun PDF (régénérés à la release).
 ### Multi-société, RBAC, audit
 
 Tout se lit par `company_id` de la session ou de la clé (comptes, code, taux, réglages) ; compte ou code d'une autre
-société : `404` / `400 VAT_CODE_NOT_FOUND`. Administrateur et Comptable (Consultation `403`). Aucun audit (rien
+société : `404` / `400 VAT_CODE_NOT_FOUND`. Administrateur et Comptable (Consultation `403`) ; clé d'API `read-write` admise, clé `read` refusée en amont `403 API_KEY_READ_ONLY` (AC-4, *validation P7*). Aucun audit (rien
 n'est écrit ; l'écriture enregistrée ensuite est auditée par le `POST`).
 
 ## Notes de version
@@ -484,7 +484,9 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   développées chacune sur sa fiche écriraient deux fonctions. *Proposition suivie* : celle de 82-1a (aucune lecture neuve dans
   `kesh-db`, le compte lu sert à `LigneACoder` comme au refus `CONFIGURATION_REQUIRED` de 82-5a) ; **l'orchestrateur aligne
   82-5a** (fichier que cette passe ne modifie pas). Si l'on préfère `kesh-db`, 82-1a passe à quatre modules (sous la borne) et
-  l'AC-3 se réécrit autour de la signature de 82-5a.
+  l'AC-3 se réécrit autour de la signature de 82-5a. *(Validation P7 : « aucune lecture neuve dans `kesh-db` » et « passe à
+  quatre modules » datent de la P4 ; depuis la P5, la lecture `find_by_company` est neuve dans `kesh-db` et 82-1a compte
+  déjà quatre modules, C-82-1a-11 — la fonction de choix, elle, reste dans `kesh-api`.)*
 
 ## Dev Agent Record
 
@@ -639,3 +641,19 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   l'entrée P5, historique. Aucune des fiches 82-1b, 82-5a, 82-5 modifiée ; à signaler à 82-1b : l'avertissement
   `VAT_AMOUNT_DEVIATION` d'une TVA facturée à `0.00` est unique et porte `line` = la ligne `base` (celle de 81-4b), ce que
   sa table `vat-entry-warnings` (81-5a) sait déjà lire. Statut : reste `drafted` (MEDIUM trouvé : une passe P7 suit).
+- 2026-12-05 — **Validation P7** (passe ciblée, une lentille : chasse aux régressions de la remédiation P6, commit
+  `2d4c8eddf` ; contexte frais ; rapport hors dépôt). Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW**.
+  Relu au code et dans la fiche 81-4b (AC-5, « Groupe sans ligne `tax` », C-4b-v1-4) : l'avertissement d'une TVA
+  facturée à `0.00` vient bien de `controler_lignes`, unique, sur la première ligne `base`, part déductible comprise pour
+  un code d'achat, méthode effective seulement — AC-3, AC-5, C-82-1a-10 et le tableau des dépendances sont justes ;
+  `403 API_KEY_READ_ONLY` à `middleware/auth.rs:146` (gate de scope `Read` sur toute méthode non sûre) : juste ; l'annotation
+  de 82-5a dans Q-82-1a-2 concorde avec la fiche 82-5a (`compte_tva_designe`, `CompteTvaDesigne`, `find_by_company`).
+  LOW remédiés : (L1) « Ce avertissement » → « Cet avertissement » (AC-3) ; (L2) le `404` de l'AC-4 sans code : `404
+  NOT_FOUND` (`DbError::NotFound`, `errors.rs:5513`, sans `details`), le test d'isolation dit les codes attendus (compte
+  `404`, code `400 VAT_CODE_NOT_FOUND`), et `docs/api-external.md` (AC-6) le nomme ; (L3) T0 ne nommait pas la règle de
+  81-4b que l'AC-3 lui fait relire : ajoutée ; (L4) Q-82-1a-2 disait encore « aucune lecture neuve dans `kesh-db` » et
+  « passe à quatre modules », périmés depuis C-82-1a-11 : annoté ; (L5) la section *Multi-société, RBAC, audit* omettait la
+  clé `read` refusée `403` : ajoutée. Valeurs grepées après patch (`Ce avertissement`, `` `404` (AC-3) ``, `aucune lecture
+  neuve`) : seules restent l'annotation P7 et une entrée passée du Change Log. **Signal de splitting** : aucun (sévérité
+  retombée à 0 au-dessus de LOW, aucun recyclage, quatre modules). Remédiations : fiche seulement. Statut :
+  **`ready-for-dev`**.
