@@ -622,6 +622,9 @@ produit sont écrites à part, et le développement suit la proposition de la co
   tracé en issue (fiche, AC-11 point 9). C-6-4 — étendu à tout `docs/`, manuel compris (`securite.tex:70`).)*
   *(Annoté en validation P2 de 81-6, 2026-12-05 : C-6-3 — onze fichiers, non treize, dont `routes/vat.rs` que l'epic
   touche ; 18 `commit tx` hors des quatre copies, non 22.)*
+  *(Annoté en validation P3 de 81-6, 2026-12-05 : C-6-4 — le manuel de 81-1b ne porte aucune occurrence de
+  « Epic TVA-1 » : `securite.tex:70` dit « depuis la version qui les introduit » ; la règle vaut pour ce que T0
+  relèverait. C-6-2 — le texte des réglages vaut dans chaque langue, TDFN comprise.)*
 - **C-6-5** (validation P1) — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur,
   éprouvée sur `sqlx::Error::PoolClosed`, sans base. Alternative : pool fermé dans un `#[sqlx::test]` (écartée : une
   base pour éprouver un `format!`, et `commit` non couvert). Réversible.

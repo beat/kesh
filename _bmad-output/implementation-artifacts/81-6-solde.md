@@ -75,7 +75,9 @@ d'alors.
   `VatCodeDialog.svelte:36`, `:395`, `:427` et `routes/(app)/settings/vat-codes/+page.svelte:34`, `:262`.
 - Écran des codes (branche 81-1b) : `vat-codes-labels.ts:66-69` (`methodLabel`, table `VAT_CODE_METHOD_LABELS`, clés
   `vat-codes-method-…`, catalogue `:5031-5033`). **Les textes divergent** : « Taux forfaitaires » (codes) contre
-  « Taux forfaitaire » (réglages).
+  « Taux forfaitaire » (réglages) en français ; en allemand, italien et anglais, la TDFN diverge aussi
+  (`Saldosteuersätze` / `Saldosteuersatz (SSS)`, `Aliquote saldo` / `Aliquota saldo (ASA)`, `Net tax rates` /
+  `Net tax rate`), comme le taux forfaitaire (pluriel contre singulier).
 - Gardes : `i18n-keys.test.ts` (déclarations de famille `'vat-codes-method-'` aux lignes `1572`, `1659`, `1758` de la
   branche 81-1b ; la famille `vat-settings-method-` n'y a pas de garde propre) ; G32 (`textes_coherents.rs:5139`).
   ⚠️ **Une seconde garde compte ces fonctions** : `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
@@ -104,9 +106,11 @@ antérieur ; onze fichiers, dont un seul, `routes/vat.rs`, est touché par l'epi
 **Point 4 — nom de l'epic.** Occurrences de « Epic TVA-1 » et `tva1-…` hors code : `docs/api-external.md` (19 fois
 « Epic TVA-1 », dont le tableau des routes, les notes ¹ᶜ et ¹ᵈ, le tableau d'erreurs) ;
 `docs/migrations-idempotence-audit.md` (2 « Epic TVA-1 », `tva1-1a`, `tva1-3`, lignes `123-124` et notes) ;
-`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (`tva1-1a` ×3, `tva1-3` ×1). La branche de 81-1b en ajoute une au **manuel**
-(`docs/manual/fr/chapitres/administration/securite.tex:70`, « depuis la release de l'Epic TVA-1 »), et les branches
-de 81-4a et 81-5a d'autres dans les trois fichiers de `docs/` : T0 recompte sur tout `docs/`. Les commentaires de code, les en-têtes de
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (`tva1-1a` ×3, `tva1-3` ×1). Le **manuel** n'en porte aucune sur la
+branche de 81-1b (`e8112f621`) : `docs/manual/fr/chapitres/administration/securite.tex:70` y dit « depuis la version qui
+les introduit » et « livrée avec la version qui les introduit » (numéro de version à poser à la release, AC-11
+point 7), non « Epic TVA-1 » ; les branches de 81-4a et 81-5a en ajoutent dans les trois fichiers de `docs/` : T0
+recompte sur tout `docs/`, manuel compris. Les commentaires de code, les en-têtes de
 migration (P8 : un fichier appliqué ne se modifie pas, pas même un commentaire), les catalogues (commentaires) et
 les tests citent aussi `tva1-…` : **historique laissé tel quel**.
 
@@ -135,7 +139,8 @@ des quatre catalogues, **et la liste attendue de la famille `vat-codes-box-` de 
 (tableau d'en-tête de `textes_coherents.rs`, `:36-37`) et l'en-tête `vat-codes.rules.ts:10-12` suivent. Les en-têtes qui disent « 200 compris » (`vat-codes.rules.ts:4`, `vat-codes-labels.ts:7-8`,
 commentaires de G31 et de G32) sont corrigés. La « valeur courante hors tableau » reste montrée par le dialogue
 (comportement existant : un chiffre posé par l'API s'affiche, son libellé retombe sur le chiffre seul) : le test
-« valeur courante : 200 » devient « valeur courante : un chiffre hors tableau », sur un autre chiffre fictif ;
+« valeur courante : 200 » devient « valeur courante : un chiffre hors tableau », sur un autre chiffre fictif, et
+le commentaire `VatCodeDialog.test.ts:142` (« 200 n'est pas proposé ») est retiré ;
 `isFormBoxAllowed('sale', 200)` devient faux (`vat-codes.rules.test.ts:48`). Le manuel
 (`rapports-comptables.tex:604-606`) ne dit plus « n'est pas proposé » mais que le chiffre 200, total que le décompte
 calcule, n'est pas un chiffre de code (`.tex` seul).
@@ -170,7 +175,9 @@ clés `vat-settings-method-*` et `vat-codes-method-*` sont supprimées des quatr
 **AC-6 — Gardes recomptées.** `i18n-keys.test.ts` : les déclarations des familles `vat-codes-method-` sont
 remplacées par `vat-method-` (clés attendues, cardinal `Object.keys(VAT_METHOD_LABELS).length`, fichier propriétaire
 `lib/shared/utils/vat-method-label.ts`) ; `sitesTotal` recompté ; le commentaire de `vat-codes-labels.ts:13-15`
-(familles exportées) suit. `CANDIDATES_ATTENDUES` de `i18n-libelle-en-dur.test.ts` est **recompté par la garde**
+(familles exportées) suit, ainsi que son en-tête (`:5-8`, qui range `VatMethod::ALL` parmi les tables de ce fichier)
+et les commentaires de `i18n-keys.test.ts` qui nomment `vat-codes-method-` (`:1480-1486`, `:1508-1511`, `:1737` sur
+81-1b ; le décompte des familles est inchangé, une famille en remplaçant une). `CANDIDATES_ATTENDUES` de `i18n-libelle-en-dur.test.ts` est **recompté par la garde**
 (deux `methodLabel` retirés, `vatMethodLabel` ajouté), avec sa ligne d'historique datée et `conforme`/`ecartee`
 relevés. **G32 est généralisée, non recopiée (DRY)** : chaque table qu'elle lit porte son fichier ; la table des
 méthodes passe de `vat-codes-labels.ts` (`vat-codes-method-`) à `lib/shared/utils/vat-method-label.ts`
@@ -180,8 +187,9 @@ pas une clé). Les tests de `methodLabel` de `vat-codes-labels.test.ts` (`:21`, 
 de l'assistant ; l'import `VatMethod` de `vat-settings-labels.ts` (`:21`), s'il n'a plus d'emploi, est retiré.
 
 **AC-7 — Le texte retenu.** Les libellés sont ceux des réglages : « Méthode effective », « Taux de la dette
-fiscale nette (TDFN) », « Taux forfaitaire » (singulier : nom de la méthode), dans les quatre langues ; la
-divergence « Taux forfaitaires » de l'écran des codes disparaît. Choix C-6-2. Aucun test, Vitest ou E2E, ne lit le libellé
+fiscale nette (TDFN) », « Taux forfaitaire » (singulier : nom de la méthode), dans les quatre langues — les
+textes `vat-settings-method-*` de chaque catalogue, TDFN comprise (`Saldosteuersatz (SSS)`, `Aliquota saldo (ASA)`,
+`Net tax rate`) ; les divergences de l'écran des codes (pluriels) disparaissent. Choix C-6-2. Aucun test, Vitest ou E2E, ne lit le libellé
 pluriel (recherche au 2026-12-05 : `vat-codes.spec.ts` et `VatCodeDialog.test.ts` ne lisent que des `data-testid`) ;
 les captures hors dépôt (T7) montrent le singulier.
 
@@ -206,9 +214,9 @@ au reste sans changement.
 ### Point 4 — nom de l'epic
 
 **AC-10 — Un seul nom.** Dans **tout `docs/`** — `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
-`docs/MULTI-TENANT-SCOPING-PATTERNS.md` et le manuel (`docs/manual/fr/chapitres/administration/securite.tex:70`
-sur 81-1b ; `.tex` seul, aucun PDF), plus tout site que T0 relève : « Epic TVA-1 » devient « Epic 81 » (« depuis la
-release de l'Epic 81 »), `tva1-N[x]` devient « Story 81-N[x] ». Le numéro de version des nouveautés (`docs/` et
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md`, et le manuel si T0 y relève une occurrence (aucune sur 81-1b ;
+`.tex` seul, aucun PDF), plus tout site que T0 relève : « Epic TVA-1 » devient « Epic 81 » (« depuis la release de
+l'Epic 81 »), `tva1-N[x]` devient « Story 81-N[x] ». Le numéro de version des nouveautés (`docs/` et
 manuel) n'est **pas** posé (il se pose à la release). Aucune migration, aucun commentaire de code, aucun catalogue
 n'est modifié (P8 et historique). Contrôle : `grep -rnEi "epic tva-?1|tva1-[0-9]" docs README.md website` ne rend
 rien ; les tests qui lisent ces fichiers (garde de l'audit
@@ -225,8 +233,8 @@ de 4** (ils ne sont pas absorbés) :
 4. course d'un changement de réglage TVA ;
 5. Q-3-3 (changement d'`org_type` d'une société avec une année en taux forfaitaire) ;
 6. Q-3-4 (collectivités publiques et fondations non modélisées) ;
-7. numéro de version des nouveautés de `docs/api-external.md` et du manuel (à la release, non une issue si la
-   release le fait) ;
+7. numéro de version des nouveautés de `docs/api-external.md` et du manuel (« depuis la version qui les
+   introduit », `securite.tex:70` sur 81-1b ; à la release, non une issue si la release le fait) ;
 8. renommage de la constante `ABSENCES_ADMISES_EPIC_37` (`kesh-db::backup`), qui porte depuis 81-1a les tables de
    l'Epic 81 aussi — laissé « à une story de dette » par C-1-7, non absorbé (plafond atteint) ;
 9. DRY : les 25 sites en ligne au message `begin tx: {e}` (et les 18 `commit tx: {e}` hors des quatre copies) de
@@ -272,7 +280,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   rougit : c'est voulu, la corriger plutôt que l'assouplir ; les auto-tests d'extracteur qui emploient 200 comme
   simple littéral (`textes_coherents.rs:4908`, `:4913`) peuvent le garder.
 - **Documentation.** Manuel utilisateur (écran des codes) : il cite le chiffre 200 (`rapports-comptables.tex:604-606`,
-  AC-2) ; vérifier qu'il ne cite pas « Taux forfaitaires » ; manuel d'administration : `securite.tex:70` (AC-10) ;
+  AC-2) ; vérifier qu'il ne cite pas « Taux forfaitaires » ; manuel d'administration : aucune occurrence de « Epic TVA-1 »
+  sur 81-1b (`securite.tex:70` dit « la version qui les introduit », AC-11 point 7), T0 recompte (AC-10) ;
   `.tex` seul, aucun PDF. Pas de `CHANGELOG.md`.
 - **Revue.** Passe sur le périmètre complet (quatre points, modules distincts mais corrections mécaniques) ;
   prompt versionné à côté de la fiche si une passe ciblée est jouée.
@@ -297,7 +306,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - **C-6-1** — Retrait du 200 sans migration ni reprise : l'epic n'est pas publié et l'écran ne proposait pas ce
   chiffre. Alternative : migration qui efface ou réécrit les lignes de 200 (écartée : aucune base publiée n'en
   porte ; une migration pour un cas hypothétique ajoute du risque P7/P8). Réversible (une ligne de `form_boxes()`).
-- **C-6-2** — Libellé de méthode : « Taux forfaitaire » (singulier) partout, texte des réglages. Alternative : le
+- **C-6-2** — Libellé de méthode : « Taux forfaitaire » (singulier) partout, texte des réglages (dans chaque langue,
+  TDFN comprise). Alternative : le
   pluriel des codes ; écartée, la méthode porte un nom. Réversible (textes).
 - **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes à copies de fonctions (dette de l'epic) ; les sites
   en ligne restent, y compris les 25 au message identique, qui pourraient passer à l'utilitaire sans changement de
@@ -307,7 +317,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   observable ; 25 sites portent le même message. Recompté en validation P2 : onze fichiers, non treize, dont `vat.rs`
   que l'epic touche ; 18 `commit tx` hors des quatre copies, non 22.)* Réversible.
 - **C-6-4** — Le nom « Epic 81 » s'applique à tout `docs/` : `docs/MULTI-TENANT-SCOPING-PATTERNS.md` et le manuel
-  aussi (même défaut que les deux fichiers nommés). Réversible.
+  aussi (même défaut que les deux fichiers nommés). Réversible. *(Annoté en validation P3 : le manuel de 81-1b ne
+  porte aucune occurrence — `securite.tex:70` dit « la version qui les introduit » ; la règle reste, pour ce que T0
+  relèverait.)*
 - **C-6-5** — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur, éprouvée sur
   `sqlx::Error::PoolClosed`, sans base. Alternative : un pool fermé dans un `#[sqlx::test]` (écartée : exige une
   base pour éprouver un `format!`, et ne couvre pas `commit`). Réversible.
@@ -359,3 +371,16 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   tranchée par l'orchestrateur (proposition suivie, § 3.1). Les MEDIUM M1 et M2 viennent des remédiations de la P1 ; M3
   est un défaut d'origine. Registre : C-6-3 annotée, Q-6-1 tranchée. Rapport hors dépôt (`81-6-validate-p2.md`).
   Une passe P3 est requise (MEDIUM rendus).
+- 2026-12-05 — **Validation P3** (passe complète, contexte frais ; remédiations de la P2 relues au code de l'epic et de
+  la branche de 81-1b, `e8112f621`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**, tous remédiés dans la fiche. MEDIUM :
+  (M1) point 4 et AC-10 nommaient une occurrence « depuis la release de l'Epic TVA-1 » au manuel
+  (`securite.tex:70`, 81-1b) qui n'existe pas : la ligne dit « depuis la version qui les introduit » et « livrée avec
+  la version qui les introduit » — défaut venu de la remédiation P1-M4 (déjà faux à sa date, 81-1b étant à
+  `e8112f621` depuis 08:58) ; existant, AC-10, AC-11 point 7, Dev Notes et C-6-4 (annotée, ici et au registre)
+  corrigés. Les remédiations de la P2 (liste `vat-codes-box-` de `i18n-keys.test.ts:1573-1575`, décomptes 29/25 et
+  22/18 en onze et dix fichiers, AC-9) sont justes au code. LOW : divergence des libellés de méthode aussi sur la TDFN
+  en allemand, italien et anglais (existant, AC-7, C-6-2) ; en-tête `vat-codes-labels.ts:5-8` et commentaires de
+  `i18n-keys.test.ts` (`:1480-1486`, `:1508-1511`, `:1737`) qui nomment la famille des méthodes (AC-6) ; commentaire
+  `VatCodeDialog.test.ts:142` (AC-2) ; la limite de l'AC-4 (code de 200 posé par l'API) n'a pas de test, ce qui
+  est admis (comportement par construction de `valider_code`, aucune installation n'en porte) — non remédié.
+  Rapport hors dépôt (`81-6-validate-p3.md`). Une passe P4 est requise (MEDIUM rendu).
