@@ -107,7 +107,7 @@ en session, clés d'API `read-write` ; Consultation et clé `read-only` → `403
   `kesh_core::accounting::validate` (`balance.rs:183`, `CoreError::EntryDescriptionEmpty`), dont le geste réemploie le
   message par `map_core_error(CoreError::EntryDescriptionEmpty)` (`routes/journal_entries.rs:366`), sans toucher
   `kesh-core`. **Au geste seulement**, le message de ces deux refus est préfixé du nom du champ (`description : …`,
-  C-82-2-25) : le `POST` et le `PUT` gardent le leur. `null` → `400 VALIDATION_ERROR`, message nommant `description`
+  C-82-2-27) : le `POST` et le `PUT` gardent le leur. `null` → `400 VALIDATION_ERROR`, message nommant `description`
   (désérialiseur `present_or_null`, qui distingue `null` de l'absent).
 - `lines` : facultatif ; chaque élément désigne une ligne **de cette écriture** par `lineId` (l'`id` de
   `JournalEntryLineResponse`, `routes/journal_entries.rs:174`). Pour chaque champ d'attribut : **absent = inchangé,
@@ -175,7 +175,7 @@ faire » de 36-16a, `project_reassignment.rs`, étape 4 ; C-82-2-7) ; la répons
 
 **Aucun `UPDATE` ne précède le pas 10** : un refus n'écrit rien (test par refus : `version` et `updated_at` de
 l'écriture, lignes et audit inchangés). Cycles de verrous connus (exercice ↔ `companies`, lignes ↔ écriture avec l'acte
-1 du lettrage, compte en partagé ↔ pose d'un gel `FOR UPDATE`, et écriture `FOR UPDATE` ↔ sentinelle de société en partagé avec la contre-passation, le `PUT` et toute création d'écriture, que le geste prend avant l'écriture, sentinelle puis écriture, là où elles prennent l'écriture puis la sentinelle, et — *validation P4* — lignes `FOR UPDATE` ↔ compte en partagé avec le changement d'un compte (37-1 : `has_journal_line_locked`, `accounts.rs:3559`, tient le compte `FOR UPDATE` puis une ligne du compte en partagé, quand le geste tient la ligne puis le compte au pas 7 ; hérité de 36-16a, même ordre ; `accounts::update_account` est rejouée de son côté) : bornés par le **rejeu** (`retry_on_deadlock`), la
+1 du lettrage, compte en partagé ↔ pose d'un gel `FOR UPDATE`, et écriture `FOR UPDATE` ↔ sentinelle de société en partagé avec la contre-passation, le `PUT` et toute création d'écriture, que le geste prend avant l'écriture, sentinelle puis écriture, là où elles prennent l'écriture puis la sentinelle, et — *validation P4* — lignes `FOR UPDATE` ↔ compte en partagé avec le changement d'un compte (37-1 : `has_journal_line_locked`, `accounts.rs:3554`, tient le compte `FOR UPDATE` puis une ligne du compte en partagé, quand le geste tient la ligne puis le compte au pas 7 ; hérité de 36-16a, même ordre ; `accounts::update_account` est rejouée de son côté) : bornés par le **rejeu** (`retry_on_deadlock`), la
 `version` rendant le rejeu sûr. La séquence s'ajoute à la table « Where This Applies » de Pattern 5
 (`docs/MULTI-TENANT-SCOPING-PATTERNS.md:330`).
 
@@ -285,10 +285,24 @@ contre-passations.)*
   : un retypage ou un changement de rôle concurrent d'un compte se sérialise avec le recodage). *(Validation P4, M1 :
   DRY.)* Elle **n'écrit pas une seconde requête** : le symétrique existe, `accounts::lock_types_by_ids_in_tx`
   (`crates/kesh-db/src/repositories/accounts.rs:547` : `SELECT id, account_type … FORCE INDEX (PRIMARY) WHERE company_id = ?
-  AND id IN (…) ORDER BY id LOCK IN SHARE MODE`, portée par la société, sans refus de validité) ; sa requête s'étend à
-  `role` (une seule requête, deux projections : ses appelants actuels gardent leur retour, par une sœur qui partage le
-  texte SQL, ou s'adaptent — choix de T0) et garde son `FORCE INDEX (PRIMARY)`, qui borne le verrou aux lignes visées
-  (sans lui, un verrou d'intervalle sur l'index de société bloquerait la création d'un compte, doc de `:527-541`). Le
+  AND id IN (…) ORDER BY id LOCK IN SHARE MODE`, portée par la société, sans refus de validité) ; **une seule requête**,
+  étendue à `role` et paramétrée par `Lecture`, qui garde son `FORCE INDEX (PRIMARY)` (il borne le verrou aux lignes
+  visées ; sans lui, un verrou d'intervalle sur l'index de société bloquerait la création d'un compte, doc de
+  `:527-541`). *(Validation P5, M1, C-82-2-28 : la forme est écrite ici, non laissée au T0.)* Elle prend une
+  **connexion** (`&mut sqlx::MySqlConnection`, comme `freeze_bounds_in_tx` : une transaction s'y déréférence, et la
+  lecture `Conseil` de 82-3b n'ouvre pas de transaction pour elle) ; `lock_types_by_ids_in_tx` **garde son nom, sa
+  signature et son retour** (`Vec<(i64, String)>`) et devient le mince appelant de cette requête commune sous
+  `Lecture::Verrouillante` : **ses appelants** (`create_opening_entry`, `journal_entries.rs:1198`, et
+  `opening_balances_repository.rs`) **ne bougent pas**. ⚠️ **Une garde épingle cette fonction** :
+  `crates/kesh-db/tests/opening_types_sous_verrou_lexical.rs` exige que les *littéraux du corps* de
+  `lock_types_by_ids_in_tx` portent `FORCE INDEX (PRIMARY)`, `ORDER BY id` et `LOCK IN SHARE MODE`
+  (`la_requete_epingle_index_ordre_et_verrou`, avec sa sonde de portée
+  `sonde_negative_l_extracteur_est_borne_a_la_fonction`), et que l'appel textuel
+  `super::accounts::lock_types_by_ids_in_tx(&mut tx, company_id, &account_ids).await?` reste unique et au niveau du corps
+  de `create_opening_entry` (#1657) : déplacer le SQL dans la requête commune la rougit. T0 **fait suivre la garde dans
+  le même commit** — la constante `LECTURE` de ses deux tests de requête vise la requête commune (les trois motifs y
+  restent des littéraux, `LOCK IN SHARE MODE` dans la branche `Verrouillante`), l'appel de `create_opening_entry` et ses
+  sondes restent inchangés — et ne l'affaiblit pas. Le
   rôle et le type se parsent en types de `kesh-core` dans `lire_roles_types_in_tx`, qui n'est appelée **que quand le
   contrôle court**, une valeur inconnue rendant `DbError::Invariant` sur une écriture codée, jamais un refus (81-4b,
   AC-2) ; un compte d'une ligne absent du résultat rend aussi `DbError::Invariant`. Test : recoder une ligne d'une
@@ -303,9 +317,12 @@ contre-passations.)*
   `controler_tva_in_tx(tx, company_id, entry_date, lignes: &[LigneACoder], codes_avant: &HashSet<i64>) ->
   Result<Vec<AvertissementTva>, DbError>` (noms confirmés à T0 ; elle reçoit des `LigneACoder`, la table des comptes
   étant déjà convertie par l'appelant : au `POST`/`PUT` à partir de `validate_lines_accounts_in_tx`, au geste et à l'aperçu
-  de 82-3b par la lecture ci-dessus, exposée `pub` sous le nom `lire_roles_types_in_tx(conn, company_id, account_ids,
-  lecture: Lecture) -> Result<HashMap<i64, (Option<AccountRole>, AccountType)>, DbError>`, bâtie sur la requête de
-  `lock_types_by_ids_in_tx`). *(Validation P4, demande de la P2 de 82-3b.)* `lecture` reprend l'énumération de l'Epic 88
+  de 82-3b par la lecture ci-dessus, `line_attributes::lire_roles_types_in_tx(conn: &mut sqlx::MySqlConnection, company_id,
+  account_ids, lecture: Lecture) -> Result<HashMap<i64, (Option<AccountRole>, AccountType)>, DbError>` *(validation P5,
+  L1 : dans `line_attributes`, nom que 82-3b cite ; `pub(crate)`, car `Lecture` l'est — une fonction `pub` à paramètre
+  `pub(crate)` lève `private_interfaces`, que `clippy -D warnings` refuse ; ses appelants, `apply_in_tx` et les fonctions
+  de dépôt de 82-3b, sont dans `kesh-db` ; si T0 trouve un appelant de `kesh-api`, `Lecture` devient `pub`, au même
+  commit)*, qui parse les colonnes de la requête commune ci-dessus). *(Validation P4, demande de la P2 de 82-3b.)* `lecture` reprend l'énumération de l'Epic 88
   (`journal_entries::Lecture`, `pub(crate)`, celle de `freeze_bounds_in_tx`) : `Lecture::Verrouillante` → `LOCK IN
   SHARE MODE`, que le geste passe toujours (pas 7) ; `Lecture::Conseil` → lecture simple, pour la liste et l'aperçu de
   82-3b, qui n'écrivent pas et ne doivent pas tenir les comptes en partagé (ils bloqueraient la pose d'un gel de compte,
@@ -429,7 +446,8 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
 - [ ] **T2 — Contrôles de TVA** (AC-6) : **extraction** du branchement de 81-4b en une fonction de dépôt unique (ses
   tests de 81-4b verts sans retouche), déclencheur nommé et testé, `codes_avant`, lecture du rôle et du type des comptes
   de lignes en base **sans refus de validité** (C-82-2-19), bâtie sur la requête de `accounts::lock_types_by_ids_in_tx`
-  étendue à `role` (AC-6, DRY), tests (dont contre-passation recodée, TDFN, taux forfaitaire,
+  étendue à `role` et à `Lecture` (AC-6, DRY, C-82-2-28), **avec la garde `opening_types_sous_verrou_lexical.rs`
+  suivie dans le même commit**, tests (dont contre-passation recodée, TDFN, taux forfaitaire,
   non assujetti, compte archivé depuis).
 - [ ] **T3 — Route et erreurs** (AC-1, AC-2, AC-5) : handler rejoué, analyse du corps (fonction d'analyse de `vat` et
   règle du libellé partagées avec `parse_entry_body`), `closed_period_response` généralisée, réponses ; tests e2e
@@ -493,7 +511,7 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
   (`LINE_FROM` joint `accounts` : sous `FOR UPDATE` il verrouillerait les comptes, `journal_entries.rs:112`) ; la
   relecture de la réponse emploie `lines_of_entry_sql()`.
 - **Messages de refus du corps** : `description: null`, un libellé vide et un libellé trop long disent `description`
-  dans le message du geste, par le préfixe `description : ` posé sur le message partagé (AC-1, C-82-2-25 ; le message de
+  dans le message du geste, par le préfixe `description : ` posé sur le message partagé (AC-1, C-82-2-27 ; le message de
   `map_core_error` ne nomme pas le champ, et celui du `PUT` ne change pas) ; un nom de champ étranger cité est tronqué à
   64 caractères.
 - **Pattern 5** (`docs/MULTI-TENANT-SCOPING-PATTERNS.md`) est rédigé en anglais : la ligne ajoutée l'est aussi.
@@ -557,13 +575,22 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   miroir) : il lit leur rôle et leur type sans refus (AC-6). Contexte : `validate_lines_accounts_in_tx` refuse un compte
   archivé à l'écriture de lignes neuves ; le geste ne change aucun compte. Alternative : refuser un recodage sur un compte
   archivé (fermerait le recodage historique de 82-3 sur les comptes clôturés depuis). Réversible.
-- **C-82-2-25** *(validation P4 ; numéro pris après C-82-2-20 à C-82-2-24 de 82-2b)* — **Messages du libellé au
+- **C-82-2-27** *(validation P4, sous le numéro C-82-2-25, que 82-2b a pris entre-temps ; renuméroté à la P5)* — **Messages du libellé au
   geste** : la règle (trim, longueur, non vide) et ses messages sont ceux de la saisie (fonction partagée avec
   `parse_entry_body`, message de `map_core_error` pour le vide), préfixés au geste de `description : ` ; le `POST` et
   le `PUT` gardent leurs octets. Contexte : l'AC-1 disait « le même `AppError` » et les Pièges « un message qui nomme
   `description` », deux promesses contraires. Alternatives : nommer le champ aussi au `PUT` (change un message
   existant, hors périmètre) ; ne pas le nommer au geste (le client d'API ne sait pas quel champ corriger dans un corps
   à trois parties). Réversible.
+- **C-82-2-28** *(validation P5)* — **Une requête commune pour les types et les rôles ; `lock_types_by_ids_in_tx` en
+  reste le mince appelant verrouillant.** Contexte : la P4 a imposé de ne pas écrire une seconde requête et laissé la
+  forme « au T0 », sans voir que `opening_types_sous_verrou_lexical.rs` épingle les littéraux du corps de cette fonction
+  et l'appel de `create_opening_entry`, et que sa signature prend une transaction quand la lecture `Conseil` de 82-3b
+  travaille sur une connexion. Option retenue : requête commune sur `&mut MySqlConnection`, paramétrée par `Lecture`
+  (patron de `freeze_bounds_in_tx`), `lock_types_by_ids_in_tx` inchangée de l'extérieur, garde de la 53-3 déplacée sur la
+  requête commune sans être affaiblie. Alternatives : laisser `lock_types_by_ids_in_tx` intacte et écrire une requête
+  sœur (reproduit le défaut que la P4 a corrigé ; deux textes SQL à tenir d'accord) ; changer le retour de
+  `lock_types_by_ids_in_tx` (touche les deux appelants et leurs tests, sans bénéfice). Réversible.
 
 ### Questions produit
 
@@ -628,3 +655,20 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   cycle neuf hors celui ci-dessus ; G25 (« projet » absent, `projectId` hors motif) ; `sites.len()` = 14 sur
   `epic/tva-8-gels`. Signal de splitting (recyclage) déclaré à l'orchestrateur : défauts distincts, de rédaction d'une
   seule fonction, trois modules ; découpage non proposé. Statut laissé `drafted` : un MEDIUM appelle une passe P5.
+- 2026-12-05 — **Validation P5** (passe ciblée, une lentille : le seul commit de la validation P4 ; rapport `82-2a-validate-p5.md`) :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW** avant remédiation. MEDIUM, **recyclage** de la remédiation P4 (M1) : la P4
+  avait imposé une requête unique étendue à `role` et laissé « sœur ou adaptation » au T0, sans voir que la garde
+  `opening_types_sous_verrou_lexical.rs` (53-3) épingle les littéraux du corps de `lock_types_by_ids_in_tx` et l'appel
+  textuel de `create_opening_entry`, et que la lecture `Conseil` de 82-3b travaille sur une connexion quand cette
+  fonction prend une transaction → forme écrite (requête commune sur connexion, paramétrée par `Lecture`,
+  `lock_types_by_ids_in_tx` mince appelant inchangé de l'extérieur, garde suivie dans le même commit ; AC-6, T2,
+  C-82-2-28). LOW remédiés : (L1) `lire_roles_types_in_tx` `pub` avec un paramètre `Lecture` `pub(crate)` lève
+  `private_interfaces` (refusé par `clippy -D warnings`) → dans `line_attributes`, `pub(crate)`, `Lecture` rendue `pub` si
+  un appelant de `kesh-api` apparaît ; (L2) `C-82-2-25` était déjà pris par 82-2b (phrases de la fiche de 88-2) →
+  le choix du libellé devient **C-82-2-27** (l'entrée P4 ci-dessus garde son numéro d'alors) ; citation
+  `has_journal_line_locked` `:3559` → `:3554` (la définition). Relus sans finding : préfixe `description : ` au geste
+  seul (`map_core_error`, `:366` ; `parse_entry_body` `:677`, `balance.rs:183`), `Option<AccountRole>` (`account.rs:231`,
+  81-4b ligne 97), cycle 37-1 (`accounts.rs:3554`), `extractors.rs:18`, inventaire (`sites.len()` = 14, le message
+  d'`Invariant` de la lecture ne cite ni verbe ni table de journal), note de la mère (C-82-2-21, -22, -24 de 82-2b
+  existent). Statut laissé `drafted` : un MEDIUM appelle une passe P6. Signal de splitting : recyclage (cinquième passe, un
+  MEDIUM de remédiation de plus sur la même fonction), trois modules ; déclaré à l'orchestrateur, découpage non proposé.
