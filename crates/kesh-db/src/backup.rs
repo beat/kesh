@@ -126,7 +126,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "contacts",
     "fiscal_years",
     "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
-    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences.
+    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
     "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.

@@ -106,7 +106,8 @@ configuration de production. Chaque étape est précédée de ce qu'elle a chang
 la société modifiée (langue, type d'organisation, langue comptable,
 coordonnées), le compte bancaire créé ou modifié --- sans jamais l'IBAN en clair
 ---, puis, à la finalisation, les réglages de facturation, les taux de TVA et le
-premier exercice. Le \textbf{plan comptable chargé s'inscrit en une seule entrée}
+premier exercice~; s'y ajoute l'entrée \emph{Jeu suisse de codes TVA installé} (type
+\emph{Code TVA}), dont le détail liste les codes et les taux installés. Le \textbf{plan comptable chargé s'inscrit en une seule entrée}
 (\emph{Plan comptable chargé}, type \emph{Compte}), qui liste les comptes
 créés~: filtrer sur le type \emph{Compte} et un numéro d'entité ne retrouve
 \textbf{pas} la création d'un compte du plan livré --- ouvrez le détail de cette
@@ -115,9 +116,12 @@ n'est pas inscrite~: seule la configuration qui suit l'est.
 
 Sur le chemin de démonstration, le \textbf{chargement des données de
 démonstration} s'inscrit en \textbf{une seule entrée} (\emph{Données de
-démonstration chargées}, type \emph{Installation}), suivie de l'étape franchie~;
+démonstration chargées}, type \emph{Installation}), précédée de l'entrée \emph{Jeu
+suisse de codes TVA installé} et suivie de l'étape franchie~;
 son détail donne la société, le nombre de comptes créés, l'exercice, le nombre de
-taux de TVA créés et si les réglages de facturation l'ont été. Les données
+taux de TVA créés --- les quatre taux en vigueur seulement~: les codes et les taux de
+2018 à 2023 sont au détail de l'entrée du jeu suisse --- et si les réglages de
+facturation l'ont été. Les données
 elles-mêmes n'ont pas d'entrée chacune. \keshAttention\ \emph{Cette entrée n'est écrite que
 lorsque le chargement aboutit.} Un chargement interrompu peut laisser une partie
 des données de démonstration --- la société renommée, le plan comptable,

@@ -852,6 +852,7 @@ fn entry_line(
         credit,
         project_id: None,
         foreign,
+        vat: None,
     }
 }
 

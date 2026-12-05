@@ -927,6 +927,7 @@ async fn post_in_tx(
                         source: Some(RateProvenance::Revaluation),
                         rate_derived: false,
                     }),
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: counterpart,
@@ -934,6 +935,7 @@ async fn post_in_tx(
                     credit: revalued_debit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         };

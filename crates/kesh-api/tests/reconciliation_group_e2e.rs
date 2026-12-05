@@ -357,6 +357,7 @@ impl Ctx {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.accounts["3000"],
@@ -364,6 +365,7 @@ impl Ctx {
                         credit: amount,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1738,6 +1740,7 @@ impl Ctx {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.accounts["2000"],
@@ -1745,6 +1748,7 @@ impl Ctx {
                         credit: amount,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

@@ -120,6 +120,17 @@ impl FxAccountReason {
     ];
 }
 
+/// Pourquoi une référence à un code TVA est refusée (Story tva1-4a, AC-4,
+/// AC-7) — porté par [`DbError::VatCodeReferenceRefused`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VatCodeReferenceReason {
+    /// Code inexistant, d'une autre société (non distingués, anti-IDOR), ou
+    /// supprimé entre-temps (1452 traduite).
+    Unknown,
+    /// Code inactif (sauf s'il est déjà le défaut du compte).
+    Inactive,
+}
+
 /// Le motif d'un refus `ACCOUNT_GROUP_INVALID` de la route groupée du plan
 /// (`POST /api/v1/accounts/groups`, Story 46-5a, AC-3) — `details.reason`.
 /// Ce que ni la création ni la modification d'un compte ne contrôlent.
@@ -325,7 +336,8 @@ impl FxDesignation {
 /// Le site de configuration qui débite un compte en CHF et lui interdit une
 /// devise (Story 37-1, AC-4) — `details` de `ACCOUNT_CURRENCY_IN_USE`.
 ///
-/// Inventaire **clos** des sites de configuration : les dix rôles, les dix
+/// Inventaire **clos** des sites de configuration : les douze rôles (dix
+/// avant la Story tva1-4a), les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
 /// bancaire, le compte de produit par défaut d'un article et la contrepartie
 /// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de
@@ -1578,6 +1590,40 @@ pub enum DbError {
         /// L'exercice mono-devise visé, quand le refus porte sur lui.
         fiscal_year_id: Option<i64>,
     },
+
+    /// Une référence à un code TVA est refusée (Story tva1-4a, AC-4, AC-7) :
+    /// le code par défaut d'un compte (`defaultVatCodeId`) inconnu, d'une autre
+    /// société ou inactif, jugé par `accounts::create` / `update` ; ou la
+    /// traduction d'une 1452 sur `fk_jel_vat_code` / `fk_accounts_default_vat_code`
+    /// (raison `Unknown`). Mappé vers HTTP **400** `VALIDATION_ERROR`, message
+    /// i18n nommant `field`.
+    #[error("Code TVA refusé pour {field} ({reason:?})")]
+    VatCodeReferenceRefused {
+        /// Le champ côté API (`defaultVatCodeId`, `lines[].vat.codeId`).
+        field: &'static str,
+        /// La raison.
+        reason: VatCodeReferenceReason,
+    },
+
+    /// Un code TVA par défaut sur un compte de TVA (rôles `VatPayable`,
+    /// `VatRecoverable` et leurs variantes différées ; conception § 1.2), y
+    /// compris quand c'est le rôle qui change sur un compte qui porte un défaut
+    /// (Story tva1-4a, AC-4). Mappé vers HTTP **400**
+    /// `VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId` à la modification
+    /// seulement (à la création, le compte n'a pas encore d'identifiant).
+    #[error("Un compte de TVA ne porte pas de code TVA par défaut")]
+    VatDefaultOnVatAccount {
+        /// Le compte modifié ; `None` à la création.
+        account_id: Option<i64>,
+    },
+
+    /// Un refus de fond d'une écriture codée (Story tva1-4b, AC-4) : les dix
+    /// codes `VAT_*` de `kesh_core::accounting::vat_lines::CodeRefusTva`, jugés
+    /// par `vat_lines::controler_lignes` dans la transaction de l'écriture.
+    /// Mappé vers HTTP **400** au code du refus, `details: { line }` (et
+    /// `group` pour les refus de groupe, `reason` pour le rang 3).
+    #[error("Ligne {} : codage TVA refusé ({})", .0.ligne, .0.code.as_str())]
+    VatLineRefused(kesh_core::accounting::vat_lines::RefusTva),
 
     /// Un code de devise hors de la liste ISO 4217 embarquée (Story 37-1,
     /// AC-4). Mappé vers HTTP **400** `CURRENCY_UNKNOWN`, `details: { value }`.
@@ -3125,6 +3171,9 @@ impl DbError {
             Self::FxAccountInvalid { .. } => "FX_ACCOUNT_INVALID",
             Self::MultiCurrencyIrreversible => "MULTI_CURRENCY_IRREVERSIBLE",
             Self::MultiCurrencyDisabled { .. } => "MULTI_CURRENCY_DISABLED",
+            Self::VatCodeReferenceRefused { .. } => "VALIDATION_ERROR",
+            Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
+            Self::VatLineRefused(refus) => refus.code.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
             Self::RateUnavailable { .. } => "RATE_UNAVAILABLE",
             Self::AccountCurrencyLocked => "ACCOUNT_CURRENCY_LOCKED",

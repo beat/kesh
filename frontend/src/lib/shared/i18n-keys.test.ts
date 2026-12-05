@@ -27,6 +27,11 @@ import { IMPORT_ERROR_LABELS } from '$lib/features/imported-supplier-invoices/er
 import { CSV_LINE_ERROR_LABELS } from '$lib/features/bank-import/csv-line-error-label';
 import { MANUAL_STATEMENT_REASON_LABELS } from '$lib/features/bank-import/manual-statement-reason-label';
 import {
+	VAT_CODE_KIND_LABELS,
+	VAT_CODE_METHOD_LABELS,
+	VAT_CODE_FORM_BOX_LABELS,
+} from '$lib/features/vat-codes/vat-codes-labels';
+import {
 	VAT_SETTINGS_REFUSAL_LABELS,
 	VAT_SETTINGS_WARNING_LABELS,
 } from '$lib/features/vat-settings/vat-settings-labels';
@@ -1455,8 +1460,25 @@ const ATTENDU = {
 	// l'epic. Périmètre : de la base de la branche (4114) à sa tête.
 	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a) dans la branche de la 81-3 (2026-12-05) : les deux côtés
 	// gardés, 4233 + 84 = **4317**, relevé par la garde.
-	sitesTotal: 4317,
-	sitesNonResolus: 31,
+	// Story tva1-1b (#394, AC-2) : **4114 → 4203** (+89 : l'écran *Codes TVA* — page, dialogue,
+	// libellés, assistant de catégorie — et la carte de *Paramètres* ; l'assistant partagé remplace
+	// `categoryLabel` de la page des taux, net zéro), relevé par la garde (« expected 4203 to be
+	// 4114 »). Périmètre : de la base de la branche (`9149042c1`, 4114) au commit du code.
+	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a, 81-3) dans la branche de la 81-1b
+	// (2026-12-05) : les deux côtés gardés, 4317 + 89 = **4406**, relevé par la garde.
+	// Story tva1-2b (#395, AC-5) : **4406 → 4409** (+3 : `InvoiceForm` −2 clés « désactivé »
+	// retirées, +1 refus à la date ; chargeur daté +1, libellé « (non valide au …) » ;
+	// assistant d'achat +1, phrase sans taux à la date ; page des articles +2, « (hors
+	// vigueur) » et son refus), relevé par la garde (« expected 4409 to be 4406 »). Périmètre :
+	// de la base de la branche (`da489fe9c`, 4406) au commit du code.
+	// Story 81-5b (#396, AC-3) : **4409 → 4414** (+5 : `AccountVatDefaultField` +3 — libellé,
+	// *Aucun*, phrase du compte de TVA ; `GeneralLedgerView` +1, branche `vat` de `columnLabel` ;
+	// `JournalReportView` +1, nom de la cellule du code), relevé par la garde (« expected 4414 to
+	// be 4409 »). Périmètre : de la base de la branche (`c5c545b94`, 4409) au commit du code.
+	sitesTotal: 4414,
+	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
+	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
+	sitesNonResolus: 32,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
 	// csv-line-error-label.ts` (`bank-import-csv-errors-`), table littérale des codes
@@ -1467,13 +1489,18 @@ const ATTENDU = {
 	// Story tva1-3 (AC-16, C-3-27) : **12 → 14** — `lib/features/vat-settings/
 	// vat-settings-labels.ts` (`vat-settings-warning-`, `vat-settings-refusal-`), les deux tables
 	// littérales des avertissements et des refus des réglages TVA, même patron.
-	sitesGabarit: 14,
+	// Story tva1-1b (#394, AC-2) : **12 → 15** sur sa branche — `lib/features/vat-codes/
+	// vat-codes-labels.ts` (`vat-codes-kind-`, `vat-codes-method-`, `vat-codes-box-`), trois tables
+	// littérales gardées par G32 ; l'entrée `vat-category-` de la page des taux passe à l'assistant
+	// partagé `lib/shared/utils/vat-category-label.ts` (net zéro). Reprise de l'Epic 81 (2026-12-05) :
+	// 14 + 3 = **17**, relevé par la garde.
+	sitesGabarit: 17,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 12 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 15 préfixes dynamiques et leurs valeurs, **écrites en dur**.
  *
  * (Story tva1-3 : 10 → 12, avec `vat-settings-warning-` et `vat-settings-refusal-` — les
  * codes d'avertissement et de refus des réglages TVA ; ce qui les lie au serveur est G28 de
@@ -1486,6 +1513,11 @@ const ATTENDU = {
  * d'un refus `BANK_STATEMENT_INVALID`. ⚠️ Cette liste recopie l'ensemble fermé ; ce qui le
  * lie au serveur est le test Rust croisé de `crates/kesh-api/tests/textes_coherents.rs`,
  * qui égale la table de production à `ManualStatementReason::ALL`.)
+ *
+ * (Story tva1-1b, #394 : 10 → 13 sur sa branche, avec `vat-codes-kind-`, `vat-codes-method-` et
+ * `vat-codes-box-` — les genres, les méthodes et les chiffres du formulaire des codes TVA,
+ * liés au serveur par G32 de `textes_coherents.rs` : `VatCodeKind::ALL`, `VatMethod::ALL`,
+ * `form_boxes()`, 200 compris. Reprise de l'Epic 81, 2026-12-05 : avec la tva1-3, 15.)
  *
  * ⚠️ Les lire depuis le code de production ferait qu'une carte vidée par erreur rendrait
  * le test vert à vide — le mode d'échec du test muet. La contrepartie est l'assertion de
@@ -1543,6 +1575,14 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
 		'unknown-direction'
 	],
+	// Story tva1-1b (#394, AC-2) — `lib/features/vat-codes/vat-codes-labels.ts`, trois tables
+	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
+	'vat-codes-kind-': ['sale', 'purchase', 'acquisition', 'outside', 'correction'],
+	'vat-codes-method-': ['effective', 'net-tax-rate', 'flat-rate'],
+	'vat-codes-box-': [
+		'200', '205', '220', '221', '225', '230', '280', '383', '400', '405', '410', '415', '420',
+		'900', '910'
+	],
 	// Story tva1-3 (AC-16, C-3-27) — `lib/features/vat-settings/vat-settings-labels.ts`.
 	'vat-settings-warning-': [
 		'net-tax-rate-too-early', 'net-tax-rate-thresholds', 'effective-too-early',
@@ -1572,9 +1612,20 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * (`:52` → `:54` le 2026-11-04, v0172-correctifs : deux lignes d'import de
  * `formatSwissDate` ajoutées au-dessus, #880 ; `:54` → `:62` le 2026-11-27, 64-1 : huit
  * lignes d'import et de type du validateur ajoutées au-dessus, #1178 ; `:62` → `:63` le
- * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7.)
+ * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:60` le
+ * 2026-12-04, tva1-1b : `categoryLabel` (cinq lignes) retiré au profit de l'assistant partagé,
+ * deux lignes d'import ajoutées, relevé par la garde après le retrait ; `:60` → `:64` le
+ * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:63';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
+
+/**
+ * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :
+ * le libellé d'un code TVA, `codeLabel`, écrit `i18nMsg(c.label, c.label)` — la clé vient de
+ * la colonne `vat_codes.label` (une clé `vat-code-std-…` pour un code du jeu suisse, un texte
+ * libre sinon). Site unique de l'écran des codes, épinglé à la ligne comme le précédent.
+ */
+const ANGLE_MORT_LIBELLE_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:86';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs
@@ -1613,6 +1664,10 @@ const CARDINALITES: Record<string, number> = {
 	'bank-import-csv-errors-': Object.keys(CSV_LINE_ERROR_LABELS).length,
 	// Story v016-2b (#816) : LUE depuis la production, comme les deux précédentes.
 	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length,
+	// Story tva1-1b (#394) : LUES depuis la production, comme les trois précédentes.
+	'vat-codes-kind-': Object.keys(VAT_CODE_KIND_LABELS).length,
+	'vat-codes-method-': Object.keys(VAT_CODE_METHOD_LABELS).length,
+	'vat-codes-box-': Object.keys(VAT_CODE_FORM_BOX_LABELS).length,
 	// Story tva1-3 (AC-16) : LUES depuis la production, comme les trois précédentes.
 	'vat-settings-warning-': Object.keys(VAT_SETTINGS_WARNING_LABELS).length,
 	'vat-settings-refusal-': Object.keys(VAT_SETTINGS_REFUSAL_LABELS).length
@@ -1666,7 +1721,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 	'account-role-': [
 		'receivable', 'default-revenue', 'payable', 'vat-recoverable', 'vat-payable',
 		'vat-settlement', 'equity-capital', 'equity-other', 'retained-earnings',
-		'current-year-result', 'none', 'archived-hint'
+		'current-year-result', 'none', 'archived-hint',
+		// Story 81-5b (AC-1) — les deux rôles différés.
+		'vat-payable-deferred', 'vat-recoverable-deferred'
 	],
 	// routes/(app)/contacts/+page.svelte:646, :732, :829 — ternaire de littéraux
 	'contact-type-': ['personne', 'entreprise'],
@@ -1685,10 +1742,12 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 12 sites de gabarit, **confrontés et non produits**.
+ * Les 15 sites de gabarit, **confrontés et non produits**.
  *
  * (Story 26-1 : 10 → 11, `csv-line-error-label.ts`. Story v016-2b, #816 : 11 → 12,
- * `manual-statement-reason-label.ts`.)
+ * `manual-statement-reason-label.ts`. Story tva1-1b, #394 : 12 → 15, les trois tables de
+ * `vat-codes-labels.ts` ; l'entrée `vat-category-` de la page des taux remplacée par
+ * l'assistant partagé `vat-category-label.ts`.)
  *
  * ⚠️ Le développeur ne doit pas *fabriquer* cette liste par l'extraction — c'est elle
  * qui a déjà échoué cinq fois. Il la *compare*. Un simple compte laisserait d'ailleurs
@@ -1703,10 +1762,13 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'routes/(app)/accounts/+page.svelte  account-type-',
 	'routes/(app)/invoices/due-dates/+page.svelte  due-dates-filter-',
 	'routes/(app)/journal-entries/+page.svelte  journal-',
-	'routes/(app)/settings/vat-rates/+page.svelte  vat-category-',
+	'lib/shared/utils/vat-category-label.ts  vat-category-',
 	'lib/features/imported-supplier-invoices/error-label.ts  imported-supplier-invoices-error-',
 	'lib/features/bank-import/csv-line-error-label.ts  bank-import-csv-errors-',
 	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-',
+	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-kind-',
+	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-method-',
+	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-box-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-warning-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-refusal-'
 ];
@@ -1898,6 +1960,8 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		// ont un préfixe et vivent dans MOTIFS_DYNAMIQUES ; le troisième n'en a pas — sa
 		// clé vient d'une colonne libre —, il est donc nommé par son site.
 		expect(releve.nonResolus).toContain(ANGLE_MORT_CLE_EN_COLONNE);
+		// Story tva1-1b : le quatrième, le libellé d'un code TVA, de la même sorte.
+		expect(releve.nonResolus).toContain(ANGLE_MORT_LIBELLE_DE_CODE);
 	});
 
 	it('chaque préfixe dynamique porte sa cardinalité — la table ne rétrécit pas en silence', () => {
@@ -1909,7 +1973,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 12 préfixes dynamiques sont déclarés, et leurs 14 sites confrontés', () => {
+	it('les 15 préfixes dynamiques sont déclarés, et leurs 17 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

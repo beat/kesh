@@ -660,7 +660,9 @@ pub enum AppError {
     /// avec `details: { line }` quand une ligne est visée.
     #[error("Requête invalide : {message}")]
     ValidationAtLine {
-        /// Message traduit.
+        /// Message traduit, ou littéral en français pour un refus de forme de
+        /// la route (attributs TVA d'une ligne, Story tva1-4a), comme
+        /// [`AppError::Validation`].
         message: String,
         /// Rang 1-based de la ligne dans le corps de l'écriture.
         line: Option<usize>,
@@ -1043,6 +1045,13 @@ pub enum AppError {
     /// VAT_CODE_IN_USE`, `details: { id }`.
     #[error("Le code TVA {id} est employé")]
     VatCodeInUse { id: i64 },
+
+    /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
+    /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
+    /// (mode « contre-prestations reçues ») → `400
+    /// VAT_ROLE_DEFERRED_NOT_SUPPORTED`, `details: { line }` (rang 1-based).
+    #[error("Rôle TVA différé non pris en charge (ligne {line})")]
+    VatRoleDeferredNotSupported { line: usize },
 
     /// Story tva1-3 (AC-12) — refus de droit d'un réglage TVA :
     /// `400 VAT_PERIODICITY_INCOMPATIBLE`, `400 VAT_FLAT_RATE_NOT_ALLOWED`,
@@ -1977,6 +1986,95 @@ fn line_message(key: &str, line: usize, suite: &str) -> String {
     t_args(key, &format!("Ligne {line} : {suite}"), &args)
 }
 
+/// Story tva1-4b (AC-4) — statut, code, message traduit et `details` d'un refus
+/// de fond d'une écriture codée ([`DbError::VatLineRefused`]). `None` pour
+/// toute autre variante. Une seule table pour la réponse HTTP et pour un futur
+/// `FailedProposal` (patron de [`fx_db_refusal`]).
+///
+/// `details` : `{ line }`, plus `group` pour les refus de groupe (rangs 9 et
+/// 10) et `reason` (`not_registered` / `year_not_set`) pour le rang 3, qui a
+/// deux messages (C-4b-v1-2) : une société inscrite dont l'année n'est pas
+/// réglée ne doit pas lire qu'elle n'est pas assujettie.
+pub(crate) fn vat_line_db_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_core::accounting::vat_lines::CodeRefusTva as C;
+    use kesh_core::accounting::vat_settings::MotifNonAssujetti;
+    let DbError::VatLineRefused(r) = e else {
+        return None;
+    };
+    let line = r.ligne;
+    let mut details = serde_json::json!({ "line": line });
+    let par_ligne = |key: &str, suite: &str| line_message(key, line, suite);
+    let message = match r.code {
+        C::CodeNotFound => par_ligne(
+            "error-vat-line-code-not-found",
+            "code TVA inconnu dans la société.",
+        ),
+        C::CodeInactive => par_ligne("error-vat-line-code-inactive", "ce code TVA est désactivé."),
+        C::NotRegistered => {
+            let motif = r
+                .motif_non_assujetti
+                .unwrap_or(MotifNonAssujetti::HorsInscription);
+            details["reason"] = motif.as_str().into();
+            match motif {
+                MotifNonAssujetti::HorsInscription => par_ligne(
+                    "error-vat-line-not-registered",
+                    "la société n’est pas assujettie à la TVA à cette date ; ce code TVA ne s’y emploie pas.",
+                ),
+                MotifNonAssujetti::AnneeNonReglee => par_ligne(
+                    "error-vat-line-year-not-set",
+                    "l’année n’est pas réglée dans Paramètres → TVA ; ce code TVA ne s’y emploie pas.",
+                ),
+            }
+        }
+        C::NotValidForMethod => par_ligne(
+            "error-vat-line-code-not-valid-for-method",
+            "ce code TVA n’est pas valide pour la méthode de décompte de l’année.",
+        ),
+        C::TaxLineNotAllowed => par_ligne(
+            "error-vat-line-tax-line-not-allowed",
+            "la méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA.",
+        ),
+        C::TaxLineNotOnVatAccount => par_ligne(
+            "error-vat-line-tax-line-not-on-vat-account",
+            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable.",
+        ),
+        C::BaseLineOnVatAccount => par_ligne(
+            "error-vat-line-base-line-on-vat-account",
+            "une ligne de base ne se passe pas sur un compte de TVA.",
+        ),
+        C::SaleCodeOnExpenseDebit => par_ligne(
+            "error-vat-line-sale-code-on-expense-debit",
+            "un code de vente ne s’emploie pas au débit d’un compte de charges.",
+        ),
+        C::GroupMixedCodes | C::TaxLineWithoutBase => {
+            let group = r.groupe.unwrap_or_default();
+            details["group"] = group.into();
+            let (key, suite) = if r.code == C::GroupMixedCodes {
+                (
+                    "error-vat-line-group-mixed-codes",
+                    "les lignes d’un même groupe portent le même code TVA.",
+                )
+            } else {
+                (
+                    "error-vat-line-tax-line-without-base",
+                    "la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).",
+                )
+            };
+            let mut args = FluentArgs::new();
+            args.set("line", line as i64);
+            args.set("group", group as i64);
+            t_args(
+                key,
+                &format!("Groupe {group}, ligne {line} : {suite}"),
+                &args,
+            )
+        }
+    };
+    Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details))
+}
+
 /// Message traduit d'un refus de forme d'une conversion entre devises (Story
 /// 37-3b, AC-2 bis), rendu en `VALIDATION_ERROR` avec `details.line`.
 pub(crate) fn conversion_validation_message(
@@ -2081,6 +2179,34 @@ fn account_group_invalid_message(reason: AccountGroupReason) -> (&'static str, &
             "Demande trop grande : au plus 100 propositions et 1000 comptes à ranger.",
         ),
     }
+}
+
+/// Le refus d'une référence à un code TVA (Story tva1-4a, AC-4, AC-7) :
+/// `400 VALIDATION_ERROR`, message i18n nommant le champ (`defaultVatCodeId`,
+/// `lines[].vat.codeId`) — code inconnu, d'une autre société ou supprimé
+/// entre-temps, ou code inactif. Partagé par la traduction des
+/// [`DbError::VatCodeReferenceRefused`] et des 1452 sur `fk_jel_vat_code` et
+/// `fk_accounts_default_vat_code`.
+fn vat_code_reference_response(
+    field: &str,
+    reason: kesh_db::errors::VatCodeReferenceReason,
+) -> Response {
+    use kesh_db::errors::VatCodeReferenceReason as R;
+    let mut args = FluentArgs::new();
+    args.set("field", field.to_string());
+    let message = match reason {
+        R::Unknown => t_args(
+            "error-vat-code-reference-unknown",
+            &format!("{field} : code TVA inconnu dans la société."),
+            &args,
+        ),
+        R::Inactive => t_args(
+            "error-vat-code-reference-inactive",
+            &format!("{field} : ce code TVA est désactivé."),
+            &args,
+        ),
+    };
+    build_response(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &message)
 }
 
 /// Une `Response` JSON structurée **avec** `details` :
@@ -2702,14 +2828,14 @@ fn vat_rate_not_valid_at_date_response(
             B::DocumentDate => t_args(
                 "error-vat-rate-not-valid-at-date",
                 &format!(
-                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
+                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
                 ),
                 &args,
             ),
             B::InvoiceDate => t_args(
                 "error-vat-rate-not-valid-at-invoice-date",
                 &format!(
-                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
+                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
                 ),
                 &args,
             ),
@@ -4261,6 +4387,16 @@ impl IntoResponse for AppError {
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
             }
+            // ----- Story tva1-4a — la ligne codée -----
+            AppError::VatRoleDeferredNotSupported { line } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "VAT_ROLE_DEFERRED_NOT_SUPPORTED",
+                t(
+                    "error-vat-role-deferred-not-supported",
+                    "Les rôles TVA différés (base_deferred, tax_deferred) ne sont pas encore pris en charge : employez base ou tax.",
+                ),
+                serde_json::json!({ "line": line }),
+            ),
             // ----- Story tva1-3 — les réglages TVA -----
             AppError::VatSettingsRefused(refus) => {
                 use kesh_core::accounting::vat_settings::Refus;
@@ -5975,7 +6111,25 @@ impl IntoResponse for AppError {
                     // On exige le préfixe « Cannot delete » (erreur 1451) pour ne PAS
                     // déclencher ce message sur une 1452 (insertion d'un enfant
                     // invalide), qui partage le même variant mais un sens opposé.
-                    if m.contains("fk_invoices_journal_entry") && m.contains("Cannot delete") {
+                    // Story tva1-4a (AC-7) — une ligne ou un compte qui vise un
+                    // code TVA inexistant ou supprimé entre-temps (1452) : le
+                    // 400 nommant le champ. Nom de contrainte ET préfixe du
+                    // message (« Cannot add or update a child row »), patron
+                    // #184 : une 1451 sur ces contraintes, hors de la route du
+                    // `DELETE` d'un code, reste le générique.
+                    let enfant = m.contains("Cannot add or update a child row");
+                    if enfant && m.contains("fk_jel_vat_code") {
+                        vat_code_reference_response(
+                            "lines[].vat.codeId",
+                            kesh_db::errors::VatCodeReferenceReason::Unknown,
+                        )
+                    } else if enfant && m.contains("fk_accounts_default_vat_code") {
+                        vat_code_reference_response(
+                            "defaultVatCodeId",
+                            kesh_db::errors::VatCodeReferenceReason::Unknown,
+                        )
+                    } else if m.contains("fk_invoices_journal_entry") && m.contains("Cannot delete")
+                    {
                         build_response(
                             StatusCode::CONFLICT,
                             "JOURNAL_ENTRY_LINKED_TO_INVOICE",
@@ -6234,6 +6388,28 @@ impl IntoResponse for AppError {
                     reason,
                     holder_account_id,
                 } => fx_account_invalid_response(field, reason, holder_account_id),
+                // Story tva1-4a (AC-4) — le code TVA par défaut d'un compte.
+                DbError::VatCodeReferenceRefused { field, reason } => {
+                    vat_code_reference_response(field, reason)
+                }
+                DbError::VatDefaultOnVatAccount { account_id } => {
+                    let message = t(
+                        "error-vat-default-on-vat-account",
+                        "Un compte de TVA ne porte pas de code TVA par défaut.",
+                    );
+                    let mut error = serde_json::json!({
+                        "code": "VAT_DEFAULT_ON_VAT_ACCOUNT",
+                        "message": message,
+                    });
+                    if let Some(id) = account_id {
+                        error["details"] = serde_json::json!({ "accountId": id });
+                    }
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({ "error": error })),
+                    )
+                        .into_response()
+                }
                 // Story 37-1 (CR-7, A34) — le mode multi-devises ne se
                 // désactive pas : 409, `details: {}`.
                 DbError::MultiCurrencyIrreversible => {
@@ -6453,6 +6629,13 @@ impl IntoResponse for AppError {
                 | DbError::EntryIsFxRevaluation) => {
                     let (status, code, message, details) =
                         fx_db_refusal(&e).expect("fx_db_refusal couvre les variantes de ce bras");
+                    coded_response(status, code, message, details)
+                }
+                // Story tva1-4b (AC-4) — les dix refus de fond d'une écriture
+                // codée : une table, `vat_line_db_refusal`.
+                e @ DbError::VatLineRefused(_) => {
+                    let (status, code, message, details) =
+                        vat_line_db_refusal(&e).expect("vat_line_db_refusal couvre VatLineRefused");
                     coded_response(status, code, message, details)
                 }
                 // Story 15-12a (#543) — la clôture d'un exercice précédé d'un
@@ -8798,6 +8981,111 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "FOREIGN_KEY_VIOLATION");
+    }
+
+    /// Story tva1-4a (AC-7) — les 1452 sur `fk_jel_vat_code` et
+    /// `fk_accounts_default_vat_code` rendent le `400 VALIDATION_ERROR` nommant
+    /// le champ ; une 1451 sur `fk_jel_vat_code` hors de la route du `DELETE`
+    /// reste le générique.
+    #[tokio::test]
+    async fn db_fk_1452_vers_un_code_tva_nomme_le_champ() {
+        for (contrainte, champ) in [
+            ("fk_jel_vat_code", "lines[].vat.codeId"),
+            ("fk_accounts_default_vat_code", "defaultVatCodeId"),
+        ] {
+            let resp = AppError::Database(DbError::ForeignKeyViolation(format!(
+                "Cannot add or update a child row: a foreign key constraint fails \
+                 (`k`.`t`, CONSTRAINT `{contrainte}` FOREIGN KEY (`c`) REFERENCES `vat_codes` (`id`))"
+            )))
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+            assert!(
+                body["error"]["message"].as_str().unwrap().contains(champ),
+                "{body}"
+            );
+        }
+        let resp = AppError::Database(DbError::ForeignKeyViolation(
+            "Cannot delete or update a parent row: a foreign key constraint fails \
+             (`k`.`journal_entry_lines`, CONSTRAINT `fk_jel_vat_code` …)"
+                .into(),
+        ))
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "FOREIGN_KEY_VIOLATION");
+    }
+
+    /// Story tva1-4a (AC-4) — les deux variantes `DbError` du défaut d'un compte.
+    #[tokio::test]
+    async fn db_vat_default_refusals_map_to_their_responses() {
+        use kesh_db::errors::VatCodeReferenceReason as R;
+        for reason in [R::Unknown, R::Inactive] {
+            let resp = AppError::Database(DbError::VatCodeReferenceRefused {
+                field: "defaultVatCodeId",
+                reason,
+            })
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+            assert!(
+                body["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("defaultVatCodeId"),
+                "{body}"
+            );
+        }
+        let resp = AppError::Database(DbError::VatDefaultOnVatAccount {
+            account_id: Some(42),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "VAT_DEFAULT_ON_VAT_ACCOUNT");
+        assert_eq!(body["error"]["details"]["accountId"], 42);
+        assert!(!body["error"]["message"].as_str().unwrap().is_empty());
+        let resp = AppError::Database(DbError::VatDefaultOnVatAccount { account_id: None })
+            .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body["error"].get("details").is_none(), "{body}");
+        let resp = AppError::VatRoleDeferredNotSupported { line: 3 }.into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "VAT_ROLE_DEFERRED_NOT_SUPPORTED");
+        assert_eq!(body["error"]["details"]["line"], 3);
+    }
+
+    /// Story tva1-4a (AC-8) — les quatre clés de la story, non vides dans les
+    /// quatre catalogues ; `field` dans les deux messages de référence.
+    #[test]
+    fn les_cles_de_la_ligne_codee_existent_en_quatre_locales() {
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            let chemin = format!(
+                "{}/../kesh-i18n/locales/{locale}/messages.ftl",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let texte = std::fs::read_to_string(&chemin).expect("catalogue");
+            for cle in [
+                "error-vat-role-deferred-not-supported",
+                "error-vat-default-on-vat-account",
+                "error-vat-code-reference-unknown",
+                "error-vat-code-reference-inactive",
+            ] {
+                let ligne = texte
+                    .lines()
+                    .find(|l| l.starts_with(&format!("{cle} = ")))
+                    .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+                let valeur = ligne.split_once(" = ").unwrap().1.trim();
+                assert!(!valeur.is_empty(), "{locale} : {cle} vide");
+                if cle.starts_with("error-vat-code-reference") {
+                    assert!(valeur.contains("{ $field }"), "{locale} : {cle} sans field");
+                }
+            }
+        }
     }
 
     #[tokio::test]
