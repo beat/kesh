@@ -1362,7 +1362,7 @@
 				{#if showVatColumn}
 					<!-- Story 81-5a (AC-1) — colonne affichée pour une société inscrite à la TVA à la
 					     date de l'écriture, ou dès qu'une ligne porte un code. -->
-					<th class="text-left py-2 text-sm font-medium w-72">
+					<th class="text-left py-2 pl-2 text-sm font-medium w-72">
 						{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}
 					</th>
 				{/if}
