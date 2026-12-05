@@ -293,7 +293,8 @@ impl LedgerLine {
     /// revaluation`) : elle s'affiche « Réévaluation au cours X », sans montant
     /// en devise (AC-2).
     pub fn is_revaluation(&self) -> bool {
-        self.rate_source.as_deref() == Some("revaluation")
+        self.rate_source.as_deref()
+            == Some(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
     }
 }
 

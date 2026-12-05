@@ -3826,6 +3826,7 @@ audit-log-entity-vat-rate = Aliquota IVA
 #
 audit-log-action-journal-entry-created = Registrazione creata
 audit-log-action-journal-entry-updated = Registrazione modificata
+audit-log-action-journal-entry-line-attributes-changed = Attributi di riga modificati
 audit-log-action-journal-entry-reversed = Registrazione stornata
 audit-log-action-journal-entry-deleted = Registrazione eliminata
 audit-log-action-lettering-created = Abbinamento posto
@@ -4558,6 +4559,11 @@ error-project-reassignment-closed-period = { $entryCount ->
    *[other] Cambiare il conto analitico modificherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
 }
 error-project-reassignment-closed-period-admin-only = Solo un amministratore connesso all'interfaccia web può cambiare il conto analitico di un esercizio chiuso o di un periodo bloccato: chiederlo a un amministratore.
+error-line-attributes-closed-period = { $entryCount ->
+    [one] Modificare questi attributi toccherebbe una registrazione di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
+   *[other] Modificare questi attributi toccherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
+}
+error-line-attributes-closed-period-admin-only = Solo un amministratore connesso all'interfaccia web può modificare gli attributi di una registrazione di un esercizio chiuso o di un periodo bloccato: chiederlo a un amministratore.
 error-project-reassignment-grouped-settlement = Questa fattura è stata saldata insieme ad altre con uno stesso bonifico: il suo conto analitico non si può cambiare. Annullate prima la riconciliazione di questo pagamento raggruppato.
 projects-reassign-open = Cambia il conto analitico
 projects-reassign-title = Cambia il conto analitico

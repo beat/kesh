@@ -102,16 +102,31 @@ use crate::repositories::duplicate_policy::DuplicatePolicy;
 use crate::repositories::journal_entry_fx::{self, PorteeDevises};
 use crate::util::search::escape_boolean_ft;
 
-const ENTRY_COLUMNS: &str = "id, company_id, fiscal_year_id, entry_number, entry_date, journal, description, \
+/// Colonnes d'un en-tête d'écriture. Visible du crate (Story 82-2a) : le geste
+/// « attributs de ligne » (`line_attributes`) lit l'en-tête entier sous verrou.
+pub(crate) const ENTRY_COLUMNS: &str = "id, company_id, fiscal_year_id, entry_number, entry_date, journal, description, \
      version, reverses_entry_id, created_at, updated_at";
+
+/// Les colonnes **propres** d'une ligne, qualifiées (`jel.`), sans la devise du
+/// compte — une macro pour que [`LINE_COLUMNS`] et [`LINE_OWN_COLUMNS`] n'en
+/// fassent qu'une liste (Story 82-2a, DRY).
+macro_rules! line_own_columns {
+    () => {
+        "jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
+         jel.project_id, jel.lettering_key, jel.lettering_origin, jel.amount_currency, jel.exchange_rate, \
+         jel.rate_source, jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount"
+    };
+}
 
 /// Colonnes d'une ligne, **qualifiées** (`jel.`), plus la devise du compte
 /// (`a.currency AS account_currency`, Story 37-3a, AC-2) : s'emploie toujours
 /// avec [`LINE_FROM`], qui porte la jointure.
-const LINE_COLUMNS: &str = "jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
-     jel.project_id, jel.lettering_key, jel.lettering_origin, jel.amount_currency, jel.exchange_rate, \
-     jel.rate_source, jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount, \
-     a.currency AS account_currency";
+const LINE_COLUMNS: &str = concat!(line_own_columns!(), ", a.currency AS account_currency");
+
+/// Les colonnes propres d'une ligne, **sans jointure** (Story 82-2a) : pour une
+/// lecture `FOR UPDATE` des lignes seules — la jointure de [`LINE_FROM`] y
+/// verrouillerait aussi les comptes. La devise du compte s'y lit à part.
+pub(crate) const LINE_OWN_COLUMNS: &str = line_own_columns!();
 
 /// Source des lectures de lignes (Story 37-3a, AC-2) : la ligne et son compte,
 /// dont elle lit la devise. Lectures **non verrouillantes** seulement — sous
@@ -146,9 +161,10 @@ async fn has_revaluation_line(
 ) -> Result<bool, DbError> {
     sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM journal_entry_lines \
-         WHERE entry_id = ? AND BINARY rate_source = 'revaluation'",
+         WHERE entry_id = ? AND BINARY rate_source = ?",
     )
     .bind(entry_id)
+    .bind(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
     .fetch_one(conn)
     .await
     .map(|n| n > 0)
@@ -1072,7 +1088,7 @@ async fn create_in_tx_inner(
 /// `vatWarnings` à la **racine** des détails d'audit d'une écriture quand il y a
 /// des avertissements de TVA ; sans avertissement, les détails restent ceux
 /// d'avant la story, à l'octet.
-fn with_vat_warnings(
+pub(crate) fn with_vat_warnings(
     details: &mut serde_json::Value,
     warnings: &[kesh_core::accounting::vat_lines::AvertissementTva],
 ) {
@@ -1672,7 +1688,13 @@ pub async fn list_by_company_paginated(
 /// Contient les champs utiles pour une reconstitution partielle :
 /// id, entryNumber, entryDate, journal, description, version, lines.
 /// Les montants sont sérialisés comme strings (évite erreurs d'arrondi JSON).
-fn entry_snapshot_json(entry: &JournalEntry, lines: &[JournalEntryLine]) -> serde_json::Value {
+///
+/// Visible du crate (Story 82-2a, AC-8) : l'audit du geste « attributs de
+/// ligne » porte le même instantané que le `PUT`.
+pub(crate) fn entry_snapshot_json(
+    entry: &JournalEntry,
+    lines: &[JournalEntryLine],
+) -> serde_json::Value {
     serde_json::json!({
         "id": entry.id,
         "entryNumber": entry.entry_number,
@@ -2266,7 +2288,10 @@ fn update_gesture(
 /// ceux du corps ? Compare les **colonnes** (et non [`JournalEntryLine::vat`]),
 /// pour qu'un rôle illisible ne se confonde pas avec « sans TVA ». Un `PUT` qui
 /// ne change qu'un code n'est donc pas un no-op.
-fn vat_columns_match(b: &JournalEntryLine, c: Option<&LineVat>) -> bool {
+///
+/// Visible du crate (Story 82-2a) : le « rien à faire » du geste « attributs
+/// de ligne » compare de même.
+pub(crate) fn vat_columns_match(b: &JournalEntryLine, c: Option<&LineVat>) -> bool {
     match c {
         None => {
             b.vat_code_id.is_none()

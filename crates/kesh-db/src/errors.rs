@@ -2812,6 +2812,40 @@ pub enum DbError {
     )]
     ProjectReassignmentClosedPeriodAdminOnly(ClosedPeriodExposure),
 
+    // --- Story 82-2a : le geste « attributs de ligne » -----------------------
+    //
+    // Même régime d'accusé que la réaffectation analytique (36-16a) : un geste
+    // en `NeedsAcknowledgement` (`freezes::edit_permission`) se refuse avant
+    // toute écriture, en nommant ce qui serait touché.
+    /// Des écritures exposées (exercice clos ou postérieur clos sur le libellé
+    /// ou un compte analytique, verrou de période) changeraient, et
+    /// l'Administrateur en session n'a pas accusé (`acknowledgeClosedPeriods`).
+    /// → `409 LINE_ATTRIBUTES_CLOSED_PERIOD`.
+    #[error(
+        "Modifier ces attributs toucherait {} écriture(s) d'une période close",
+        .0.entry_count
+    )]
+    LineAttributesClosedPeriod(ClosedPeriodExposure),
+
+    /// Même exposition, et l'auteur n'est pas un Administrateur en session
+    /// (Comptable, ou clé d'API quel que soit le rôle de son créateur) :
+    /// l'accusé n'y change rien. → `403
+    /// LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`.
+    #[error(
+        "Seul un Administrateur en session peut modifier les attributs de {} écriture(s) d'une période close",
+        .0.entry_count
+    )]
+    LineAttributesClosedPeriodAdminOnly(ClosedPeriodExposure),
+
+    /// Un `lineId` demandé n'est pas une ligne de l'écriture (autre écriture,
+    /// autre société, inexistant), jugé sous le verrou des lignes. `position` est
+    /// le rang 1-based de l'élément dans `lines` de la requête. → `400
+    /// VALIDATION_ERROR` à la route unitaire (`details.line` = `position`) ; code
+    /// interne `LINE_ATTRIBUTES_UNKNOWN_LINE`, que le lot du recodage rend tel
+    /// quel.
+    #[error("La ligne au rang {position} de la requête n'est pas une ligne de l'écriture")]
+    LineAttributesUnknownLine { position: usize },
+
     /// La facture est réglée dans un **groupe** (Story 43-6, #823, #1167) : un
     /// de ses règlements porte un identifiant de ligne
     /// (`invoice_settlements.journal_entry_line_id`), et son écriture porte
@@ -3327,6 +3361,13 @@ impl DbError {
             Self::ProjectReassignmentClosedPeriodAdminOnly(_) => {
                 "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY"
             }
+            Self::LineAttributesClosedPeriod(_) => "LINE_ATTRIBUTES_CLOSED_PERIOD",
+            Self::LineAttributesClosedPeriodAdminOnly(_) => {
+                "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY"
+            }
+            // Code interne (C-82-2a-p6-2) : la route unitaire rend
+            // `400 VALIDATION_ERROR` ; le lot du recodage le rend tel quel.
+            Self::LineAttributesUnknownLine { .. } => "LINE_ATTRIBUTES_UNKNOWN_LINE",
             Self::ProjectReassignmentGroupedSettlement { .. } => {
                 "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT"
             }

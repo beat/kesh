@@ -3904,6 +3904,7 @@ audit-log-entity-vat-rate = Taux de TVA
 #
 audit-log-action-journal-entry-created = Écriture créée
 audit-log-action-journal-entry-updated = Écriture modifiée
+audit-log-action-journal-entry-line-attributes-changed = Attributs de ligne modifiés
 audit-log-action-journal-entry-reversed = Écriture contre-passée
 audit-log-action-journal-entry-deleted = Écriture supprimée
 audit-log-action-lettering-created = Lettrage posé
@@ -4636,6 +4637,11 @@ error-project-reassignment-closed-period = { $entryCount ->
    *[other] Changer le compte analytique modifierait { $entryCount } écritures d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
 }
 error-project-reassignment-closed-period-admin-only = Seul un Administrateur connecté à l'interface web peut changer le compte analytique d'un exercice clos ou d'une période verrouillée : demandez-le à un Administrateur.
+error-line-attributes-closed-period = { $entryCount ->
+    [one] Modifier ces attributs toucherait une écriture d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
+   *[other] Modifier ces attributs toucherait { $entryCount } écritures d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
+}
+error-line-attributes-closed-period-admin-only = Seul un Administrateur connecté à l'interface web peut modifier les attributs d'une écriture d'un exercice clos ou d'une période verrouillée : demandez-le à un Administrateur.
 error-project-reassignment-grouped-settlement = Cette facture est réglée avec d'autres par un même virement : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement groupé.
 projects-reassign-open = Changer le compte analytique
 projects-reassign-title = Changer le compte analytique

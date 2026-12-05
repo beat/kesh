@@ -174,6 +174,8 @@ pub const ACTIONS: &[&str] = &[
     "journal_entry.created",
     "journal_entry.deleted",
     "journal_entry.duplicate_confirmed",
+    // Story 82-2a — le geste « attributs de ligne ».
+    "journal_entry.line_attributes_changed",
     "journal_entry.reversed",
     "journal_entry.updated",
     "lettering.created",

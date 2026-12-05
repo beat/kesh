@@ -205,20 +205,10 @@ fn own_fx_for_update(
     }
 }
 
-/// Désérialise un champ en distinguant **absent** de **`null`**.
-///
-/// `Option<Option<T>>` seul ne suffit pas : serde mappe `null` sur le `None`
-/// **externe**, rendant les deux cas indiscernables. En déléguant à
-/// `Option<T>` puis en enveloppant systématiquement dans `Some`, on obtient
-/// `None` uniquement quand serde n'appelle pas ce désérialiseur — c'est-à-dire
-/// quand la clé est absente (grâce à `#[serde(default)]`).
-fn present_or_null<'de, T, D>(de: D) -> Result<Option<Option<T>>, D::Error>
-where
-    T: serde::Deserialize<'de>,
-    D: serde::Deserializer<'de>,
-{
-    Option::<T>::deserialize(de).map(Some)
-}
+// Story 82-2a : le désérialiseur « absent / `null` / valeur » est partagé
+// (`crate::extractors::present_or_null`), employé aussi par le geste
+// « attributs de ligne ».
+use crate::extractors::present_or_null;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -16,7 +16,7 @@
 //! sens : un site neuf non classé rougit en le nommant, une entrée sans site
 //! rougit.
 //!
-//! Trois inventaires **par appelant** s'y ajoutent, diff dans les deux sens :
+//! Quatre inventaires **par appelant** s'y ajoutent, diff dans les deux sens :
 //!
 //! - (a) les appelants de `insert_lines` **de `journal_entries.rs`** (les
 //!   homonymes de `invoices.rs` et `supplier_invoices.rs` écrivent d'autres
@@ -28,7 +28,12 @@
 //!   sont pas des sites ;
 //! - (c) les appelants de `project_reassignment::reassign_lines_in_tx`, fonction
 //!   publique sans garde propre : chacun doit appeler la garde générique
-//!   `refuse_if_frozen(` **avant** elle (AC-8).
+//!   `refuse_if_frozen(` **avant** elle (AC-8) ;
+//! - (d) (Story 82-2a, AC-10) les appelants de
+//!   `line_attributes::write_attributes_in_tx`, fonction privée sans garde
+//!   propre du geste « attributs de ligne » : chacun doit appeler
+//!   `edit_permission(` **avant** elle, dans son propre corps (non par une
+//!   fonction d'aide que le test ne verrait pas).
 //!
 //! ⛔ **Ce que le test n'établit pas** : que la garde **s'exécute** — c'est
 //! l'affaire des tests de dépôt (`kesh-db/tests/account_freezes_refusals.rs`)
@@ -159,6 +164,13 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
             "reassign_invoice, qui appelle refuse_if_frozen avant elle (inventaire (c), AC-8, C-1b-7)",
         ),
     ),
+    (
+        "kesh-db/src/repositories/line_attributes.rs",
+        "write_attributes_in_tx",
+        Statut::GardeeParAppelants(
+            "apply_in_tx, qui appelle edit_permission sur VatAttributes / OtherAttributes, faits par entry_gel_facts_in_tx, avant elle (inventaire (d), 82-2a AC-4)",
+        ),
+    ),
 ];
 
 /// (a) Les appelants de `insert_lines` de `journal_entries.rs`.
@@ -205,6 +217,13 @@ const APPELANTS_REAFFECTATION: &[(&str, &str, &str)] = &[(
     "kesh-db/src/repositories/project_reassignment.rs",
     "reassign_invoice",
     "refuse_if_frozen à l'étape 6 bis, avant refuse_if_exposed et toute écriture",
+)];
+
+/// (d) Les appelants de `write_attributes_in_tx` (Story 82-2a, AC-10).
+const APPELANTS_ATTRIBUTS: &[(&str, &str, &str)] = &[(
+    "kesh-db/src/repositories/line_attributes.rs",
+    "apply_in_tx",
+    "edit_permission au pas 8, sur les gestes en jeu, avant les contrôles de TVA et toute écriture",
 )];
 
 /// Les verbes d'écriture cherchés, **où qu'ils soient** dans le littéral (un
@@ -481,7 +500,10 @@ fn every_journal_writer_is_classified() {
     // d'invariant « last_insert_id == 0 après INSERT journal_entries » de
     // `create_in_tx_inner` — faux positif sans effet (même fonction, déjà gardée), le
     // prix d'une reconnaissance large plutôt qu'étroite.
-    assert_eq!(sites.len(), 14, "sites vus :\n{}", detail.join("\n"));
+    // 16 depuis la Story 82-2a : les deux `UPDATE` (lignes, en-tête) de
+    // `line_attributes::write_attributes_in_tx` ; ses messages d'invariant ne
+    // citent ni verbe ni table.
+    assert_eq!(sites.len(), 16, "sites vus :\n{}", detail.join("\n"));
 }
 
 #[test]
@@ -525,21 +547,58 @@ fn system_lettering_constructions_are_classified() {
     );
 }
 
-#[test]
-fn reassignment_callers_call_the_freeze_guard_first() {
+/// Les appelants de `appel` dans `sources`, et ceux dont le corps n'appelle pas
+/// `garde` **avant** l'appel (texte masqué : commentaires et chaînes exclus).
+fn appelants_et_fautes(
+    sources: &[(String, String)],
+    appel: &str,
+    garde: &str,
+) -> (BTreeSet<(String, String)>, Vec<String>) {
     let mut couples = BTreeSet::new();
     let mut fautes = Vec::new();
-    for (fichier, source) in sources_lues() {
-        let (_, masque) = decouper(&source);
+    for (fichier, source) in sources {
+        let (_, masque) = decouper(source);
         let fns = fonctions(&masque);
-        for (f, n, p) in appels(&fichier, &source, "reassign_lines_in_tx(") {
+        for (f, n, p) in appels(fichier, source, appel) {
             let debut = fonction_englobante(&fns, p).map_or(0, |(_, de, _)| *de);
-            if !masque[debut..p].contains("refuse_if_frozen(") {
+            if !masque[debut..p].contains(garde) {
                 fautes.push(format!("{f}::{n}"));
             }
             couples.insert((f, n));
         }
     }
+    (couples, fautes)
+}
+
+/// (d) Story 82-2a (AC-10) — les appelants de `write_attributes_in_tx` appellent
+/// `edit_permission(` avant elle, dans leur propre corps.
+#[test]
+fn line_attributes_callers_call_edit_permission_first() {
+    let (couples, fautes) = appelants_et_fautes(
+        &sources_lues(),
+        "write_attributes_in_tx(",
+        "edit_permission(",
+    );
+    let (non_classes, sans_site) = ecarts(&couples, &classes_de(APPELANTS_ATTRIBUTS));
+    assert!(
+        non_classes.is_empty() && sans_site.is_empty(),
+        "appelants de write_attributes_in_tx — non classés : {non_classes:?} ; sans appel : \
+         {sans_site:?}"
+    );
+    assert!(
+        fautes.is_empty(),
+        "⛔ appel de write_attributes_in_tx sans edit_permission avant lui (82-2a AC-10) : \
+         {fautes:?}"
+    );
+}
+
+#[test]
+fn reassignment_callers_call_the_freeze_guard_first() {
+    let (couples, fautes) = appelants_et_fautes(
+        &sources_lues(),
+        "reassign_lines_in_tx(",
+        "refuse_if_frozen(",
+    );
     let (non_classes, sans_site) = ecarts(&couples, &classes_de(APPELANTS_REAFFECTATION));
     assert!(
         non_classes.is_empty() && sans_site.is_empty(),
@@ -597,6 +656,28 @@ fn the_detectors_on_built_cases() {
         .map(|(_, n, _)| n)
         .collect();
     assert_eq!(appelants, ["appelle"]);
+
+    // (d) Story 82-2a : un appelant de la fonction d'écriture sans
+    // `edit_permission(` avant elle (ou seulement dans un commentaire, ou après
+    // l'appel) est une faute ; un appelant qui l'appelle avant ne l'est pas.
+    let attributs = r#"
+        fn gardee() { let p = freezes::edit_permission(&g); write_attributes_in_tx(tx); }
+        fn sans_garde() { write_attributes_in_tx(tx); }
+        fn en_commentaire() { // edit_permission(&g)
+            write_attributes_in_tx(tx); }
+        fn apres() { write_attributes_in_tx(tx); edit_permission(&g); }
+    "#;
+    let (couples, mut fautes) = appelants_et_fautes(
+        &[("x.rs".to_string(), attributs.to_string())],
+        "write_attributes_in_tx(",
+        "edit_permission(",
+    );
+    fautes.sort();
+    assert_eq!(couples.len(), 4);
+    assert_eq!(
+        fautes,
+        ["x.rs::apres", "x.rs::en_commentaire", "x.rs::sans_garde"]
+    );
 }
 
 /// Revue de code P1 (M2) : les formes que l'ancienne copie ne voyait pas.

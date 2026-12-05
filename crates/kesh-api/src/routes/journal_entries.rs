@@ -35,7 +35,9 @@ use kesh_db::entities::{
     NewJournalEntryLine,
 };
 use kesh_db::repositories::duplicate_policy::DuplicatePolicy;
-use kesh_db::repositories::{fiscal_years, imported_supplier_invoices, journal_entries};
+use kesh_db::repositories::{
+    fiscal_years, imported_supplier_invoices, journal_entries, line_attributes,
+};
 
 use crate::AppState;
 use crate::dates_recues::borner;
@@ -832,6 +834,21 @@ fn prepare_new_journal_entry(
     Ok(draft_to_new_entry(company_id, balanced.into_draft()))
 }
 
+/// La règle de forme du libellé d'une écriture, **partagée** par la saisie
+/// ([`parse_entry_body`]) et le geste « attributs de ligne » (Story 82-2a,
+/// AC-1, DRY) : trim dès l'entrée (P5, unique source de vérité), puis longueur
+/// avant tout appel à la base (P6). Le « non vide » est celui de
+/// `accounting::validate` (`CoreError::EntryDescriptionEmpty`).
+fn trimmed_description(description: &str) -> Result<String, AppError> {
+    let trimmed = description.trim().to_string();
+    if trimmed.chars().count() > MAX_DESCRIPTION_LEN {
+        return Err(AppError::Validation(format!(
+            "libellé trop long (max {MAX_DESCRIPTION_LEN} caractères)"
+        )));
+    }
+    Ok(trimmed)
+}
+
 /// Partie de [`prepare_new_journal_entry`] **sans** `accounting::validate`
 /// (Story 37-3b, AC-2 bis — extraite, partagée par la route de conversion, qui
 /// ne valide l'équilibre qu'une fois l'écriture à compléter identifiée sous
@@ -844,15 +861,7 @@ fn parse_entry_body(
     description: &str,
     lines: &[CreateJournalEntryLineRequest],
 ) -> Result<JournalEntryDraft, AppError> {
-    // P5 : trim du libellé dès l'entrée — unique source de vérité.
-    let trimmed_description = description.trim().to_string();
-
-    // P6 : validation longueur libellé avant tout appel DB.
-    if trimmed_description.chars().count() > MAX_DESCRIPTION_LEN {
-        return Err(AppError::Validation(format!(
-            "libellé trop long (max {MAX_DESCRIPTION_LEN} caractères)"
-        )));
-    }
+    let trimmed_description = trimmed_description(description)?;
 
     // P7 : borne haute sur le nombre de lignes (vecteur DoS).
     if lines.len() > MAX_LINES_PER_ENTRY {
@@ -1888,6 +1897,233 @@ pub async fn update_journal_entry(
     .await?;
 
     Ok(Json(JournalEntryResponse::from(updated)))
+}
+
+// ---------------------------------------------------------------------------
+// Story 82-2a — le geste « attributs de ligne »
+// ---------------------------------------------------------------------------
+
+/// Corps de `PATCH /api/v1/journal-entries/{id}/line-attributes` (Story 82-2a,
+/// AC-1). `description` : absent = inchangé, chaîne = le libellé, `null` → `400`.
+/// `lines` : facultatif. Tout autre champ est **capturé** (`extra`) pour être
+/// refusé par son nom : `deny_unknown_fields` rendrait le `422` d'Axum sans le
+/// nommer (et ne se combine pas avec `flatten`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineAttributesRequest {
+    /// La `version` de l'écriture, exigée.
+    pub version: i32,
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub description: Option<Option<String>>,
+    /// Facultatif ; `null` → `400` (comme `description` : absent = aucun
+    /// élément, `null` ne veut rien dire ici).
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub lines: Option<Option<Vec<LineAttributesLineRequest>>>,
+    /// L'accusé de l'avertissement de période close — sans effet hors
+    /// Administrateur en session.
+    #[serde(default)]
+    pub acknowledge_closed_periods: bool,
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// Un élément de `lines` : la ligne (`lineId`, son `id` dans la réponse d'une
+/// écriture) et ses attributs — pour chacun, absent = inchangé, `null` =
+/// retiré, valeur = posée. Un `vat` posé **remplace l'objet entier** (même
+/// analyse que la saisie, [`parse_vat_line`]).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineAttributesLineRequest {
+    #[serde(default)]
+    pub line_id: Option<i64>,
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub vat: Option<Option<VatLineRequest>>,
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub project_id: Option<Option<i64>>,
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+crate::extractors::impl_validation_extractor!(
+    LineAttributesBody,
+    LineAttributesRequest,
+    "version (entier), description, lines (liste), acknowledgeClosedPeriods (booléen)"
+);
+
+/// Un nom de champ cité dans un message, tronqué à 64 caractères.
+fn nom_de_champ(nom: &str) -> String {
+    nom.chars().take(64).collect()
+}
+
+/// Le refus d'un champ que le geste ne modifie pas : les montants, les comptes
+/// et la date se modifient par `PUT`.
+const PAR_PUT: &str = "les montants, les comptes et la date d'une écriture se modifient par \
+     PUT /api/v1/journal-entries/{id}";
+
+/// Préfixe du nom du champ un refus de forme du libellé (C-82-2-27) : le `POST`
+/// et le `PUT` gardent leur message.
+fn refus_de_description(e: AppError) -> AppError {
+    match e {
+        AppError::Validation(m) => AppError::Validation(format!("description : {m}")),
+        other => other,
+    }
+}
+
+/// Analyse le corps du geste (AC-1), **sans lecture de la base** : rend la
+/// demande du dépôt et l'accusé. Les refus, dans cet ordre : champ étranger du
+/// corps ; `description` `null`, vide ou trop longue ; `lines` `null` ; rien à
+/// demander ; plus de [`MAX_LINES_PER_ENTRY`] éléments ; puis, élément par
+/// élément (`details.line` = rang 1-based dans `lines`) : champ étranger,
+/// `lineId` absent ou en double, ni `vat` ni `projectId`, forme de `vat` (rôles
+/// différés compris).
+fn parse_line_attributes_body(
+    entry_id: i64,
+    req: LineAttributesRequest,
+) -> Result<(line_attributes::EntryAttributesChange, bool), AppError> {
+    if let Some(nom) = req.extra.keys().next() {
+        return Err(AppError::Validation(format!(
+            "champ non modifiable par ce geste : {} — {PAR_PUT}",
+            nom_de_champ(nom)
+        )));
+    }
+    let description = match req.description {
+        None => None,
+        Some(None) => {
+            return Err(AppError::Validation(
+                "description : ne peut pas être null (absent = inchangé)".into(),
+            ));
+        }
+        Some(Some(d)) => {
+            let d = trimmed_description(&d).map_err(refus_de_description)?;
+            if d.is_empty() {
+                return Err(refus_de_description(map_core_error(
+                    CoreError::EntryDescriptionEmpty,
+                )));
+            }
+            Some(d)
+        }
+    };
+    let elements = match req.lines {
+        None => Vec::new(),
+        Some(None) => {
+            return Err(AppError::Validation(
+                "lines : ne peut pas être null (absent = aucun élément)".into(),
+            ));
+        }
+        Some(Some(elements)) => elements,
+    };
+    if description.is_none() && elements.is_empty() {
+        return Err(AppError::Validation(
+            "rien à modifier : ni description ni élément dans lines".into(),
+        ));
+    }
+    if elements.len() > MAX_LINES_PER_ENTRY {
+        return Err(AppError::Validation(format!(
+            "trop d'éléments dans lines (max {MAX_LINES_PER_ENTRY})"
+        )));
+    }
+    let a_la_ligne = |n: usize, suite: String| AppError::ValidationAtLine {
+        message: format!("ligne {n} : lines[{}].{suite}", n - 1),
+        line: Some(n),
+    };
+    let mut vus: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let mut lines = Vec::with_capacity(elements.len());
+    for (i, el) in elements.into_iter().enumerate() {
+        let n = i + 1;
+        if let Some(nom) = el.extra.keys().next() {
+            return Err(a_la_ligne(
+                n,
+                format!(
+                    "{} non modifiable par ce geste — {PAR_PUT}",
+                    nom_de_champ(nom)
+                ),
+            ));
+        }
+        let line_id = el
+            .line_id
+            .ok_or_else(|| a_la_ligne(n, "lineId requis".into()))?;
+        if !vus.insert(line_id) {
+            return Err(a_la_ligne(n, format!("lineId en double ({line_id})")));
+        }
+        if el.vat.is_none() && el.project_id.is_none() {
+            return Err(AppError::ValidationAtLine {
+                message: format!("ligne {n} : lines[{i}] ne porte ni vat ni projectId"),
+                line: Some(n),
+            });
+        }
+        let vat = match el.vat {
+            None => line_attributes::Change::Unchanged,
+            Some(None) => line_attributes::Change::Clear,
+            Some(Some(v)) => match parse_vat_line(n, Some(&v))? {
+                Some(v) => line_attributes::Change::Set(v),
+                None => line_attributes::Change::Clear,
+            },
+        };
+        let project_id = match el.project_id {
+            None => line_attributes::Change::Unchanged,
+            Some(None) => line_attributes::Change::Clear,
+            Some(Some(p)) => line_attributes::Change::Set(p),
+        };
+        lines.push(line_attributes::LineAttributesChange {
+            line_id,
+            vat,
+            project_id,
+        });
+    }
+    Ok((
+        line_attributes::EntryAttributesChange {
+            entry_id,
+            version: req.version,
+            description,
+            lines,
+        },
+        req.acknowledge_closed_periods,
+    ))
+}
+
+/// `PATCH /api/v1/journal-entries/{id}/line-attributes` — modifie le code TVA,
+/// le rôle, le groupe et la base déclarée d'une ligne, son compte analytique et
+/// le libellé de l'écriture, **sans remplacer les lignes** (Story 82-2a ; dépôt
+/// `line_attributes::apply_one`). Réponse `200` : l'écriture telle qu'un `PUT`
+/// la rend, lue dans la transaction (mêmes `id` de lignes), `warnings` omis
+/// quand vide ; rien à faire → `200`, rien d'écrit.
+///
+/// - Administrateur et Comptable en session, clés `read-write`.
+/// - Écriture d'une période verrouillée, ou libellé et compte analytique d'un
+///   exercice clos : **Administrateur en session seulement**, après l'accusé
+///   (`acknowledgeClosedPeriods`) — `403 LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`
+///   pour tout autre auteur, `409 LINE_ATTRIBUTES_CLOSED_PERIOD` sans accusé.
+/// - ⚠️ **Rejoué sur interblocage** (`retry_on_deadlock`) : la transaction est
+///   rejouée entière, la `version` rend le rejeu sûr. L'analyse du corps reste
+///   hors de la fermeture.
+pub async fn patch_line_attributes(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    LineAttributesBody(req): LineAttributesBody,
+) -> Result<Json<JournalEntryResponse>, AppError> {
+    let (change, acknowledge) = parse_line_attributes_body(id, req)?;
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let acteur = Acteur::from(&current_user);
+    let may_acknowledge =
+        current_user.role == kesh_db::entities::Role::Admin && current_user.api_key_id.is_none();
+    let applied =
+        kesh_db::retry::retry_on_deadlock("journal_entries::patch_line_attributes", || {
+            line_attributes::apply_one(
+                &state.pool,
+                acteur,
+                may_acknowledge,
+                company.id,
+                change.clone(),
+                acknowledge,
+            )
+        })
+        .await?;
+    Ok(Json(JournalEntryResponse::from(JournalEntryWithLines {
+        entry: applied.entry,
+        lines: applied.lines,
+        vat_warnings: applied.warnings,
+    })))
 }
 
 /// DELETE /api/v1/journal-entries/{id} — supprime une écriture **dans le cadre
