@@ -286,6 +286,7 @@ async fn poser_ecriture(
                     credit: Decimal::ZERO,
                     project_id: projet,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts[credit],
@@ -293,6 +294,7 @@ async fn poser_ecriture(
                     credit: montant,
                     project_id: projet,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1968,6 +1970,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         })
         .collect();
     lines.push(NewJournalEntryLine {
@@ -1976,6 +1979,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
         credit: Decimal::from(attendu),
         project_id: None,
         foreign: None,
+        vat: None,
     });
     journal_entries::create(
         &pool,

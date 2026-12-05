@@ -144,13 +144,47 @@ const COLONNES_MULTI_DEVISES: &[(&str, &str, &str)] = &[
 /// d'avant la 37-1 est aussi d'avant la 47-1), ou seule par [`colonne_miroir`].
 const COLONNES_MIROIR: &[(&str, &str, &str)] = &[("accounts", "mirror_account_id", "BIGINT NULL")];
 
+/// Les colonnes de `20261204000001_journal_lines_vat` (Story tva1-4a, AC-7 P6)
+/// que le dépôt courant **lit et écrit** : `LINE_COLUMNS` et les deux `INSERT`
+/// des lignes d'écriture (`insert_lines`, qui lie toujours les quatre colonnes
+/// de TVA), `columns!()` et les `INSERT` d'`Account`. Sans clé étrangère ni
+/// contrainte : le semis n'écrit que des lignes sans TVA. Posées et retirées
+/// avec les colonnes multi-devises et avec celle du miroir (toute base d'avant
+/// ces migrations est aussi d'avant la tva1-4a).
+const COLONNES_TVA: &[(&str, &str, &str)] = &[
+    ("journal_entry_lines", "vat_code_id", "BIGINT NULL"),
+    ("journal_entry_lines", "vat_role", "VARCHAR(16) NULL"),
+    ("journal_entry_lines", "vat_group", "SMALLINT NULL"),
+    (
+        "journal_entry_lines",
+        "vat_base_amount",
+        "DECIMAL(19,4) NULL",
+    ),
+    ("accounts", "default_vat_code_id", "BIGINT NULL"),
+];
+
 /// Story 47-1 — pose (`true`) ou retire (`false`) la colonne du compte miroir
 /// sur une base d'**avant** la migration 47-1 mais d'après la 37-1 : un semis
 /// qui passe par le dépôt courant (écritures, comptes) la lit. ⚠️ Le retrait est
-/// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même.
+/// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même. Story
+/// tva1-4a : les colonnes de TVA ([`COLONNES_TVA`]) vont avec elle.
 #[allow(dead_code)]
 pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
-    poser_ou_retirer(pool, COLONNES_MIROIR.iter(), poser).await;
+    poser_ou_retirer(
+        pool,
+        COLONNES_MIROIR.iter().chain(COLONNES_TVA.iter()),
+        poser,
+    )
+    .await;
+}
+
+/// Story tva1-4a (AC-7 P6) — pose (`true`) ou retire (`false`) les seules
+/// colonnes de TVA ([`COLONNES_TVA`]) sur une base d'**avant** la migration
+/// `20261204000001` mais d'après celles du miroir et du multi-devises.
+/// ⚠️ Le retrait est **obligatoire** avant `MIGRATOR.run()`.
+#[allow(dead_code)]
+pub async fn colonnes_tva(pool: &MySqlPool, poser: bool) {
+    poser_ou_retirer(pool, COLONNES_TVA.iter(), poser).await;
 }
 
 async fn poser_ou_retirer<'a>(
@@ -210,7 +244,8 @@ pub async fn colonnes_multi_devises(pool: &MySqlPool, poser: bool) {
         COLONNES_MULTI_DEVISES
             .iter()
             .chain(COLONNES_LIGNES_EN_DEVISE.iter())
-            .chain(COLONNES_MIROIR.iter()),
+            .chain(COLONNES_MIROIR.iter())
+            .chain(COLONNES_TVA.iter()),
         poser,
     )
     .await;

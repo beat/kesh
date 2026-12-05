@@ -4868,6 +4868,13 @@ audit-log-action-vat-code-swiss-set-installed = Set svizzero di codici IVA insta
 error-vat-code-duplicate = Il codice IVA « { $code } » esiste già nella società.
 error-vat-code-in-use = Questo codice IVA è utilizzato: non si elimina e non cambia né genere, né cifra, né categoria, né metodi (si disattiva).
 
+## Story tva1-4a (Epic 81, #396) — riga di registrazione codificata e codice IVA
+## predefinito di un conto. `field`: il campo dell’API.
+error-vat-role-deferred-not-supported = I ruoli IVA differiti (base_deferred, tax_deferred) non sono ancora supportati: usate base o tax.
+error-vat-default-on-vat-account = Un conto IVA non porta un codice IVA predefinito.
+error-vat-code-reference-unknown = { $field }: codice IVA sconosciuto nella società.
+error-vat-code-reference-inactive = { $field }: questo codice IVA è disattivato.
+
 ## Story tva1-2a (Epic TVA-1, #395) — aliquota IVA controllata alla data: i tre
 ## rifiuti `VAT_RATE_NOT_VALID_AT_DATE` (documento, nota di credito, articolo).
 error-vat-rate-not-valid-at-date = Aliquota IVA non in vigore al { $date }: { $rates } %. Scegliete un’aliquota valida a questa data; per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA, che ne pone le aliquote; altrimenti (anche per una data anteriore al 2018, che il set non copre) registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone.

@@ -11,8 +11,9 @@ use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::account::{
-    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, GroupKind, GroupMember,
-    GroupProposal, MirrorChange, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
+    GroupKind, GroupMember, GroupProposal, MirrorChange, NewAccount, OwnFxAccounts,
+    OwnFxAccountsChange, ParentChange,
 };
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason, GroupStepError, map_db_error};
 use kesh_db::repositories::{accounts, letterings};
@@ -64,6 +65,11 @@ pub struct CreateAccountRequest {
     /// compte de présentation, pas de chaîne) sont jugées par le dépôt.
     #[serde(default)]
     pub mirror_account_id: Option<i64>,
+    /// Code TVA par défaut (Story tva1-4a, AC-4) : un identifiant = posé ;
+    /// absent ou `null` = aucun. Jugé par le dépôt (code de la société, actif,
+    /// compte qui n'est pas un compte de TVA).
+    #[serde(default)]
+    pub default_vat_code_id: Option<i64>,
 }
 
 fn default_true() -> bool {
@@ -287,7 +293,24 @@ pub struct UpdateAccountRequest {
     /// le `FOR UPDATE` du compte.
     #[serde(default, deserialize_with = "present_or_null")]
     pub mirror_account_id: Option<Option<i64>>,
+    /// Code TVA par défaut (Story tva1-4a, AC-4), mêmes trois états que
+    /// `mirrorAccountId` : absent = **inchangé** (aucune exigence neuve pour
+    /// les clients existants), `null` = retiré, entier = posé. Traduit par
+    /// [`default_vat_code_for_update`] ; jugé par le dépôt.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub default_vat_code_id: Option<Option<i64>>,
     pub version: i32,
+}
+
+/// Traduit les trois états de `defaultVatCodeId` d'un `PUT` (Story tva1-4a,
+/// AC-4) en [`DefaultVatCodeChange`] : absent = inchangé, `null` = retiré,
+/// entier = posé.
+fn default_vat_code_for_update(field: Option<Option<i64>>) -> DefaultVatCodeChange {
+    match field {
+        None => DefaultVatCodeChange::Unchanged,
+        Some(None) => DefaultVatCodeChange::Clear,
+        Some(Some(id)) => DefaultVatCodeChange::Set(id),
+    }
 }
 
 /// Traduit les trois états de `mirrorAccountId` d'un `PUT` (Story 47-2, AC-1)
@@ -419,6 +442,10 @@ pub struct AccountResponse {
     /// déduit de la liste des comptes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mirror_account_id: Option<i64>,
+    /// Code TVA par défaut (Story tva1-4a, AC-4) ; **absent** quand le compte
+    /// n'en a pas (C-37-9 : le JSON d'un compte sans défaut ne change pas).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_vat_code_id: Option<i64>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -447,6 +474,7 @@ impl AccountResponse {
             fx_gain_account_id: a.fx_gain_account_id,
             fx_loss_account_id: a.fx_loss_account_id,
             mirror_account_id: a.mirror_account_id,
+            default_vat_code_id: a.default_vat_code_id,
             version: a.version,
             created_at: a.created_at,
             updated_at: a.updated_at,
@@ -522,6 +550,7 @@ pub async fn create_account(
         currency,
         own_fx_accounts,
         mirror_account_id: req.mirror_account_id,
+        default_vat_code_id: req.default_vat_code_id,
     };
 
     // ⚠️ **Rejouée sur interblocage** (Story 37-1, AC-4 bis, 37-1-CR3-P2-1 ;
@@ -616,6 +645,7 @@ pub async fn update_account(
         own_fx_accounts,
         mirror: mirror_for_update(req.mirror_account_id),
         parent,
+        default_vat_code: default_vat_code_for_update(req.default_vat_code_id),
     };
 
     // Story 25-2-a : le dépôt refuse en 409 `ACCOUNT_HAS_ENTRIES` si le compte

@@ -4873,6 +4873,13 @@ audit-log-action-vat-code-swiss-set-installed = Swiss set of VAT codes installed
 error-vat-code-duplicate = The VAT code “{ $code }” already exists in this company.
 error-vat-code-in-use = This VAT code is in use: it cannot be deleted, and its kind, box, category and methods cannot change (it can be deactivated).
 
+## Story tva1-4a (Epic 81, #396) — coded journal entry line and default VAT code
+## of an account. `field`: the API field.
+error-vat-role-deferred-not-supported = Deferred VAT roles (base_deferred, tax_deferred) are not supported yet: use base or tax.
+error-vat-default-on-vat-account = A VAT account does not carry a default VAT code.
+error-vat-code-reference-unknown = { $field }: VAT code unknown in the company.
+error-vat-code-reference-inactive = { $field }: this VAT code is deactivated.
+
 ## Story tva1-2a (Epic TVA-1, #395) — VAT rate checked at the date: the three
 ## `VAT_RATE_NOT_VALID_AT_DATE` refusals (document, credit note, product).
 error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }%. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes, which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.

@@ -22,6 +22,7 @@ pub mod fx_revaluation;
 pub mod purchase;
 pub mod vat;
 pub mod vat_codes;
+pub mod vat_lines;
 
 pub use balance::{
     BalancedEntry, Journal, JournalEntryDraft, JournalEntryLineDraft, fx_line_error, validate,
@@ -32,3 +33,4 @@ pub use fx::{
 };
 pub use purchase::{LineNotInCentimes, purchase_invoice_totals, purchase_line_total};
 pub use vat::line_vat_amount;
+pub use vat_lines::{LineVat, VatLineRole};

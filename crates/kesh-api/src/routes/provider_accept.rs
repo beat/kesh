@@ -1581,6 +1581,7 @@ pub async fn write_provider_entry(
         credit: if debit { Decimal::ZERO } else { chf },
         project_id: None,
         foreign,
+        vat: None,
     };
     let description: String = (ctx.spec.entry_label)(entry.kind, ctx.account, t)
         .chars()

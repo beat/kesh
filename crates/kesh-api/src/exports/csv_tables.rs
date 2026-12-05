@@ -334,6 +334,9 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
         // Story 47-1 (AC-13) : le compte miroir, à la fin de la ligne (vide =
         // aucun) — l'ordre des colonnes d'avant ne bouge pas.
         "mirror_account_id",
+        // Story tva1-4a (AC-7) : le code TVA par défaut, en fin de ligne (vide
+        // = aucun).
+        "default_vat_code_id",
     ])
     .map_err(|e| map_csv_err("accounts", e))?;
     for a in rows {
@@ -354,6 +357,7 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
             fmt_dt(a.created_at),
             fmt_dt(a.updated_at),
             fmt_opt_i64(a.mirror_account_id),
+            fmt_opt_i64(a.default_vat_code_id),
         ])
         .map_err(|e| map_csv_err("accounts", e))?;
     }
@@ -435,6 +439,12 @@ pub fn serialize_journal_entry_lines_csv<W: Write>(
         "amount_currency",
         "exchange_rate",
         "rate_source",
+        // Story tva1-4a (AC-7) — les attributs TVA, en fin de ligne (vides pour
+        // une ligne sans TVA) ; la base déclarée à l'échelle de sa colonne.
+        "vat_code_id",
+        "vat_role",
+        "vat_group",
+        "vat_base_amount",
     ])
     .map_err(|e| map_csv_err("journal_entry_lines", e))?;
     for jl in rows {
@@ -457,6 +467,10 @@ pub fn serialize_journal_entry_lines_csv<W: Write>(
             fmt_opt_decimal_scale(jl.amount_currency, DEC_19_4),
             fmt_opt_decimal_scale(jl.exchange_rate, DEC_20_10),
             fmt_opt_str(&jl.rate_source),
+            fmt_opt_i64(jl.vat_code_id),
+            fmt_opt_str(&jl.vat_role),
+            jl.vat_group.map(|g| g.to_string()).unwrap_or_default(),
+            fmt_opt_decimal_scale(jl.vat_base_amount, DEC_19_4),
         ])
         .map_err(|e| map_csv_err("journal_entry_lines", e))?;
     }
@@ -2021,6 +2035,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
             version: 1,
             created_at: naive_dt(2026, 1, 1, 0, 0, 0),
             updated_at: naive_dt(2026, 1, 2, 12, 30, 45),
@@ -2090,6 +2105,10 @@ mod tests {
             amount_currency: None,
             exchange_rate: None,
             rate_source: None,
+            vat_code_id: None,
+            vat_role: None,
+            vat_group: None,
+            vat_base_amount: None,
             account_currency: None,
         }
     }
@@ -2363,8 +2382,8 @@ mod tests {
             lines.next().unwrap(),
             "id;company_id;number;name;account_type;parent_id;active;role;postable;\
              currency;fx_gain_account_id;fx_loss_account_id;version;created_at;updated_at;\
-             mirror_account_id",
-            "en-tête CSV des comptes (16 colonnes depuis la Story 47-1)"
+             mirror_account_id;default_vat_code_id",
+            "en-tête CSV des comptes (17 colonnes depuis la Story tva1-4a)"
         );
 
         let row = lines.next().unwrap();
@@ -2390,11 +2409,34 @@ mod tests {
         let text = std::str::from_utf8(&buf[3..]).unwrap();
         let mut lines = text.split("\r\n");
         let header: Vec<&str> = lines.next().unwrap().split(';').collect();
-        assert_eq!(header.last(), Some(&"mirror_account_id"));
+        // Story tva1-4a : le code TVA par défaut suit le miroir, en fin de ligne.
+        assert_eq!(
+            &header[header.len() - 2..],
+            &["mirror_account_id", "default_vat_code_id"]
+        );
         let liee = lines.next().unwrap();
-        assert!(liee.ends_with(";42"), "miroir en fin de ligne : {liee}");
+        assert!(
+            liee.ends_with(";42;"),
+            "miroir avant la dernière cellule : {liee}"
+        );
         let sans = lines.next().unwrap();
-        assert!(sans.ends_with(";"), "cellule vide sans miroir : {sans}");
+        assert!(sans.ends_with(";;"), "cellules vides sans miroir : {sans}");
+    }
+
+    /// Story tva1-4a (AC-7) — le code TVA par défaut, dernière cellule de la
+    /// ligne ; vide sans défaut.
+    #[test]
+    fn serialize_accounts_csv_carries_the_default_vat_code() {
+        let mut compte = sample_account();
+        compte.default_vat_code_id = Some(9);
+        let mut buf = Vec::new();
+        serialize_accounts_csv(&[compte], &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let mut lines = text.split("\r\n");
+        let header: Vec<&str> = lines.next().unwrap().split(';').collect();
+        assert_eq!(header.len(), 17);
+        assert_eq!(header.last(), Some(&"default_vat_code_id"));
+        assert!(lines.next().unwrap().ends_with(";9"));
     }
 
     /// Story 37-1 (AC-6) — un compte en devise avec comptes de différence
@@ -2657,12 +2699,34 @@ mod tests {
         // Decimal à l'échelle de sa colonne (DECIMAL(19,4), Story 48-11) —
         // debit 150.25 → 150.2500 + credit 0.0000, project_id vide (ligne non
         // taguée, Story 19-2).
-        assert!(text.contains(";150.2500;0.0000;;;;;;\r\n"), "got: {text}");
+        assert!(
+            text.contains(";150.2500;0.0000;;;;;;;;;;\r\n"),
+            "got: {text}"
+        );
         // Header
         assert!(text.starts_with(
             "id;entry_id;account_id;line_order;debit;credit;project_id;lettering_key;lettering_origin;\
-             amount_currency;exchange_rate;rate_source\r\n"
+             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount\r\n"
         ));
+    }
+
+    /// Story tva1-4a (AC-7) — une ligne codée s'exporte avec ses quatre
+    /// attributs TVA en fin de ligne, la base à l'échelle de sa colonne.
+    #[test]
+    fn serialize_journal_entry_lines_csv_carries_vat_columns() {
+        let mut line = sample_line();
+        line.vat_code_id = Some(5);
+        line.vat_role = Some("tax".into());
+        line.vat_group = Some(2);
+        line.vat_base_amount = Some(dec!(100));
+        let mut buf = Vec::new();
+        serialize_journal_entry_lines_csv(&[line], &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let lignes: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lignes[1],
+            "100;10;1;1;150.2500;0.0000;;;;;;;5;tax;2;100.0000"
+        );
     }
 
     /// Story 37-3a (AC-8) — une ligne en devise s'exporte à l'échelle de ses
@@ -2681,7 +2745,7 @@ mod tests {
         let lignes: Vec<&str> = text.lines().collect();
         assert_eq!(
             lignes[1],
-            "100;10;1;1;1125.8300;0.0000;;;;1234.5600;0.9119281363;manual"
+            "100;10;1;1;1125.8300;0.0000;;;;1234.5600;0.9119281363;manual;;;;"
         );
     }
 
@@ -2707,7 +2771,10 @@ mod tests {
         let mut buf = Vec::new();
         serialize_journal_entry_lines_csv(&[line], &mut buf).expect("serialize ok");
         let text = std::str::from_utf8(&buf[3..]).unwrap();
-        assert!(text.contains(";150.2500;0.0000;7;;;;;\r\n"), "got: {text}");
+        assert!(
+            text.contains(";150.2500;0.0000;7;;;;;;;;;\r\n"),
+            "got: {text}"
+        );
     }
 
     /// Story 15-1a-i (AC14) — l'export des lignes porte la marque du lettrage :
@@ -2727,10 +2794,10 @@ mod tests {
         assert_eq!(
             lignes[0],
             "id;entry_id;account_id;line_order;debit;credit;project_id;lettering_key;lettering_origin;\
-             amount_currency;exchange_rate;rate_source"
+             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount"
         );
-        assert_eq!(lignes[1], "100;10;1;1;150.2500;0.0000;;100;manual;;;");
-        assert_eq!(lignes[2], "101;10;1;1;150.2500;0.0000;;;;;;");
+        assert_eq!(lignes[1], "100;10;1;1;150.2500;0.0000;;100;manual;;;;;;;");
+        assert_eq!(lignes[2], "101;10;1;1;150.2500;0.0000;;;;;;;;;;");
     }
 
     #[test]

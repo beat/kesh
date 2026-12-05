@@ -4948,6 +4948,14 @@ audit-log-action-vat-code-swiss-set-installed = Jeu suisse de codes TVA install�
 error-vat-code-duplicate = Le code TVA « { $code } » existe déjà dans la société.
 error-vat-code-in-use = Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes (il se désactive).
 
+## Story tva1-4a (Epic 81, #396) — la ligne d’écriture codée et le code TVA par
+## défaut d’un compte. `field` : le champ de l’API (`defaultVatCodeId`,
+## `lines[].vat.codeId`).
+error-vat-role-deferred-not-supported = Les rôles TVA différés (base_deferred, tax_deferred) ne sont pas encore pris en charge : employez base ou tax.
+error-vat-default-on-vat-account = Un compte de TVA ne porte pas de code TVA par défaut.
+error-vat-code-reference-unknown = { $field } : code TVA inconnu dans la société.
+error-vat-code-reference-inactive = { $field } : ce code TVA est désactivé.
+
 ## Story tva1-2a (Epic TVA-1, #395) — taux de TVA contrôlé à la date : les trois
 ## refus `VAT_RATE_NOT_VALID_AT_DATE` (document, avoir, article). Taux et date
 ## reçus déjà formatés ; aucun sélecteur de pluriel.
