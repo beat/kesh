@@ -114,6 +114,7 @@ async fn ecriture(
                     credit: *credit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         },

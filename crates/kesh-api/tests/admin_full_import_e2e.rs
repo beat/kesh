@@ -1804,6 +1804,7 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: payable,
@@ -1811,6 +1812,7 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
                     credit: dec!(20),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -7498,4 +7500,179 @@ async fn full_import_of_a_0_19_1_backup_without_any_new_column(pool: MySqlPool) 
     .await
     .unwrap();
     assert_eq!(comptes, 2, "les comptes du miroir sont importés, sans lien");
+}
+
+/// Story tva1-4a (AC-7) — les attributs TVA des lignes d'une société (par
+/// numéro d'écriture et rang) et le code par défaut de ses comptes (par
+/// numéro), colonne par colonne.
+#[allow(clippy::type_complexity)]
+async fn colonnes_tva(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> (
+    Vec<(
+        i64,
+        i32,
+        Option<i64>,
+        Option<String>,
+        Option<i16>,
+        Option<String>,
+    )>,
+    Vec<(String, Option<i64>)>,
+) {
+    let lignes = sqlx::query_as(
+        "SELECT je.entry_number, jel.line_order, jel.vat_code_id, jel.vat_role, jel.vat_group, \
+         CAST(jel.vat_base_amount AS CHAR) FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id WHERE je.company_id = ? \
+         ORDER BY je.entry_number, jel.line_order",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let comptes = sqlx::query_as(
+        "SELECT number, default_vat_code_id FROM accounts WHERE company_id = ? \
+         AND default_vat_code_id IS NOT NULL ORDER BY number",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (lignes, comptes)
+}
+
+/// Story tva1-4a (AC-7) — pose une écriture codée (`base` et `tax` d'un même
+/// groupe, la `tax` avec `vat_base_amount`) et un compte avec défaut, en SQL.
+async fn poser_une_ecriture_codee(pool: &MySqlPool, biz: &Business) {
+    let c = biz.ctx.company_id;
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'V81', 'Vente 8.1', 'sale', 'normal', TRUE) RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? LIMIT 1")
+        .bind(c)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let entry: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 9001, '2026-03-02', 'OD', 'Vente codée') RETURNING id",
+    )
+    .bind(c)
+    .bind(fy)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let ventes = biz.accounts["3200"];
+    for (ordre, compte, debit, credit, role, base) in [
+        (1, biz.accounts["1100"], "108.10", "0", None, None),
+        (2, ventes, "0", "100.00", Some("base"), None),
+        (
+            3,
+            biz.accounts["2200"],
+            "0",
+            "8.10",
+            Some("tax"),
+            Some("100.0000"),
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             vat_code_id, vat_role, vat_group, vat_base_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(entry)
+        .bind(compte)
+        .bind(ordre)
+        .bind(debit)
+        .bind(credit)
+        .bind(role.map(|_| code))
+        .bind(role)
+        .bind(role.map(|_| 1i16))
+        .bind(base)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(code)
+        .bind(ventes)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Story tva1-4a (AC-7, C-4-11) — l'aller-retour d'une sauvegarde neuve garde
+/// les attributs TVA colonne par colonne ; une sauvegarde privée des cinq
+/// colonnes neuves s'importe (colonnes `NULL`), sans entrée à
+/// `ABSENCES_ADMISES_EPIC_37`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Lignes codees").await;
+    let c = biz.ctx.company_id;
+    poser_une_ecriture_codee(&pool, &biz).await;
+    let avant = colonnes_tva(&pool, c).await;
+    assert_eq!(
+        avant.0.iter().filter(|l| l.2.is_some()).count(),
+        2,
+        "deux lignes codées : {avant:?}"
+    );
+    assert_eq!(avant.1.len(), 1, "{avant:?}");
+
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(colonnes_tva(&pool, c).await, avant, "relu à l'identique");
+
+    for colonne in [
+        "vat_code_id",
+        "vat_role",
+        "vat_group",
+        "vat_base_amount",
+        "default_vat_code_id",
+    ] {
+        assert!(
+            !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+                .iter()
+                .any(|e| matches!(
+                    e.absence,
+                    kesh_db::backup::Absence::Colonne(_, col) if col == colonne
+                )),
+            "{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+        );
+    }
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for (table, colonnes) in [
+        (
+            "journal_entry_lines",
+            &["vat_code_id", "vat_role", "vat_group", "vat_base_amount"][..],
+        ),
+        ("accounts", &["default_vat_code_id"][..]),
+    ] {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            for col in colonnes {
+                o.remove(*col);
+            }
+        });
+        for col in colonnes {
+            strip_column(&mut manifest, table, col);
+        }
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let apres = colonnes_tva(&pool, c).await;
+    assert_eq!(apres.0.len(), avant.0.len(), "les lignes sont importées");
+    assert!(
+        apres
+            .0
+            .iter()
+            .all(|l| l.2.is_none() && l.3.is_none() && l.4.is_none() && l.5.is_none()),
+        "{apres:?}"
+    );
+    assert!(apres.1.is_empty(), "{apres:?}");
 }

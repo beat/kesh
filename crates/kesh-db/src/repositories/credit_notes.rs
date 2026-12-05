@@ -291,6 +291,7 @@ fn generate_credit_note_journal_lines(
         project_id: None,
         // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
         foreign: None,
+        vat: None,
     });
     // (1..M) Débit produit HT par compte effectif (annule chaque crédit produit).
     // Mêmes clés, mêmes montants, même ordre que la ventilation de la facture :
@@ -303,6 +304,7 @@ fn generate_credit_note_journal_lines(
                 credit: Decimal::ZERO,
                 project_id: None,
                 foreign: None,
+                vat: None,
             });
         }
     }
@@ -321,6 +323,7 @@ fn generate_credit_note_journal_lines(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 });
             }
         }
@@ -771,6 +774,7 @@ pub async fn create_credit_note(
                 },
                 project_id: None,
                 foreign: None,
+                vat: None,
             });
         }
         let journal: Journal = settings.default_sales_journal;

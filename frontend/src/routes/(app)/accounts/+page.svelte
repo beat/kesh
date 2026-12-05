@@ -32,6 +32,18 @@
 		mirrorFieldForCreate,
 		mirrorFieldForUpdate,
 	} from '$lib/features/accounts/mirror';
+	import AccountVatDefaultField from '$lib/features/accounts/AccountVatDefaultField.svelte';
+	import {
+		vatDefaultFieldForCreate,
+		vatDefaultFieldForUpdate,
+		vatDefaultShown,
+		type Lecture,
+	} from '$lib/features/accounts/vat-default';
+	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 	import {
 		buildAccountTree,
 		parentCandidates,
@@ -76,6 +88,8 @@
 		EquityOther: 'Autres fonds propres',
 		RetainedEarnings: 'Bénéfice/perte reporté',
 		CurrentYearResult: "Résultat de l'exercice",
+		VatPayableDeferred: 'TVA due sur créances ouvertes',
+		VatRecoverableDeferred: 'Impôt préalable sur dettes ouvertes',
 	};
 
 	/** Libellé traduit d'un rôle ; `null` → « Aucun ».
@@ -111,6 +125,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let createMirrorId = $state('');
 	let createMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `''` = « Aucun ».
+	let createVatDefault = $state('');
 	let createSubmitting = $state(false);
 	let createError = $state('');
 
@@ -126,6 +142,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let editMirrorId = $state('');
 	let editMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `''` = « Aucun » ; posé à l'ouverture depuis le compte.
+	let editVatDefault = $state('');
 	let editSubmitting = $state(false);
 	let editError = $state('');
 
@@ -176,6 +194,35 @@
 		if (!isApiError(err) || err.code !== 'FX_ACCOUNT_INVALID') return null;
 		const field = readFxAccountField(err.details);
 		return field === 'fxGainAccountId' || field === 'fxLossAccountId' ? { [field]: err.message } : null;
+	}
+
+	// --- Story 81-5b (AC-1) : code TVA par défaut ---
+	//
+	// Deux lectures indépendantes, à trois états chacune, faites UNE fois (effet propre, patron
+	// de la société) et seulement pour un rôle qui ouvre les dialogues. Le champ s'affiche par
+	// le prédicat partagé `showVatCodeField` (C-5-27), liste des codes chargée : une société
+	// non inscrite voit l'écran d'avant, et un échec de chargement n'envoie jamais la clé.
+	let vatCodesLoad = $state<Lecture<VatCodeResponse[]>>({ etat: 'pending' });
+	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
+	let vatCodes = $derived(vatCodesLoad.etat === 'loaded' ? vatCodesLoad.value : []);
+	let createVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, null));
+	let editVatCurrent = $derived(editAccount?.defaultVatCodeId ?? null);
+	let editVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, editVatCurrent));
+
+	async function loadVatCodes() {
+		try {
+			vatCodesLoad = { etat: 'loaded', value: await listVatCodes() };
+		} catch {
+			vatCodesLoad = { etat: 'failed' };
+		}
+	}
+
+	async function loadVatSettings() {
+		try {
+			vatSettingsLoad = { etat: 'loaded', value: await getVatSettings() };
+		} catch {
+			vatSettingsLoad = { etat: 'failed' };
+		}
 	}
 
 	async function loadCompany() {
@@ -245,6 +292,7 @@
 		createPostable = true;
 		createMirrorId = '';
 		createMirrorError = '';
+		createVatDefault = '';
 		createError = '';
 		createCurrency = initialCurrencyForm(null);
 		createFxErrors = {};
@@ -279,6 +327,8 @@
 				...currencyFieldsForCreate(createCurrency, multiCurrency),
 				// Story 47-2 : seulement si un miroir est choisi.
 				...mirrorFieldForCreate(createMirrorId),
+				// Story 81-5b : seulement si un code est choisi et le champ affiché.
+				...vatDefaultFieldForCreate(createVatDefault, createVatShown),
 			});
 			toast.success(
 				i18nMsg('accounts-created', 'Compte { $number } créé', { number: createNumber.trim() })
@@ -318,6 +368,7 @@
 		editParentId = account.parentId !== null ? String(account.parentId) : '';
 		editMirrorId = account.mirrorAccountId != null ? String(account.mirrorAccountId) : '';
 		editMirrorError = '';
+		editVatDefault = account.defaultVatCodeId != null ? String(account.defaultVatCodeId) : '';
 		editError = '';
 		editCurrency = initialCurrencyForm(account);
 		editFxErrors = {};
@@ -363,6 +414,8 @@
 			// Story 47-2 : seulement s'il change (absent = inchangé) ; jamais pour un
 			// compte miroir, dont le dialogue ne montre pas le `<select>`.
 			...mirrorFieldForUpdate(editAccount, editMirrorId),
+			// Story 81-5b : seulement s'il change et que le champ est affiché (absent = inchangé).
+			...vatDefaultFieldForUpdate(editAccount, editVatDefault, editVatShown),
 		});
 	}
 
@@ -588,6 +641,13 @@
 	// Revue P2 (R2-2) : la société ne dépend pas de la case ; son propre effet ne la relit pas à chaque coche.
 	$effect(() => {
 		if (authState.isAuthenticated) void loadCompany();
+	});
+	// Story 81-5b (AC-1) — codes et réglages TVA, une fois, pour un rôle qui ouvre les dialogues.
+	$effect(() => {
+		if (authState.isAuthenticated && canModify()) {
+			void loadVatCodes();
+			void loadVatSettings();
+		}
 	});
 
 	/**
@@ -817,6 +877,15 @@
 				idPrefix="account-create"
 				error={createMirrorError}
 			/>
+			{#if createVatShown}
+				<AccountVatDefaultField
+					bind:value={createVatDefault}
+					codes={vatCodes}
+					current={null}
+					disabled={isVatAccountRole(createRole === NO_ROLE ? null : createRole)}
+					idPrefix="account-create"
+				/>
+			{/if}
 			{#if createError}
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
@@ -922,6 +991,15 @@
 				idPrefix="account-edit"
 				error={editMirrorError}
 			/>
+			{#if editVatShown}
+				<AccountVatDefaultField
+					bind:value={editVatDefault}
+					codes={vatCodes}
+					current={editVatCurrent}
+					disabled={isVatAccountRole(editRole === NO_ROLE ? null : editRole)}
+					idPrefix="account-edit"
+				/>
+			{/if}
 			{#if editError}
 				<p class="text-sm text-red-600" role="alert">{editError}</p>
 			{/if}

@@ -87,8 +87,8 @@ use kesh_core::listing::{SortBy, SortDirection};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::{
-    ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, NewJournalEntry,
-    NewJournalEntryLine, RateProvenance,
+    ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, LineVat,
+    NewJournalEntry, NewJournalEntryLine, RateProvenance,
 };
 use crate::errors::{
     ArchivedAccount, DbError, ExistingJournalEntry, ModificationBlocker, ModificationGuard,
@@ -107,7 +107,8 @@ const ENTRY_COLUMNS: &str = "id, company_id, fiscal_year_id, entry_number, entry
 /// avec [`LINE_FROM`], qui porte la jointure.
 const LINE_COLUMNS: &str = "jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
      jel.project_id, jel.lettering_key, jel.lettering_origin, jel.amount_currency, jel.exchange_rate, \
-     jel.rate_source, a.currency AS account_currency";
+     jel.rate_source, jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount, \
+     a.currency AS account_currency";
 
 /// Source des lectures de lignes (Story 37-3a, AC-2) : la ligne et son compte,
 /// dont elle lit la devise. Lectures **non verrouillantes** seulement — sous
@@ -154,9 +155,14 @@ async fn has_revaluation_line(
 /// Insère les lignes d'une écriture (Story 37-3a, AC-2) — les deux seuls
 /// `INSERT INTO journal_entry_lines` de production, [`create_in_tx_inner`] et
 /// [`update_in_tx`], passent ici. Une ligne en devise écrit ses trois colonnes
-/// (jamais de devise) ; une ligne CHF ne les nomme pas, ce qui garde l'`INSERT`
-/// valide sur un schéma de test monté avant la migration
-/// `20261114000003` (même raison que `reverses_entry_id`, étape 4).
+/// (jamais de devise) ; une ligne CHF ne les nomme pas.
+///
+/// **Colonnes de TVA (Story tva1-4a, AC-3)** : les deux `INSERT` écrivent
+/// toujours les quatre colonnes de TVA (`NULL` liés pour une ligne sans
+/// `vat`). Un schéma de test monté avant la migration `20261204000001` ne
+/// convient donc plus tel quel : les montages des bases antérieures
+/// (`tests/common/mod.rs`) y posent les colonnes neuves, comme celles des
+/// lignes en devise (P6).
 ///
 /// Une ligne en devise sans provenance est un invariant violé.
 async fn insert_lines(
@@ -168,12 +174,18 @@ async fn insert_lines(
     for (idx, line) in lines.iter().enumerate() {
         let line_order = (idx as i32) + 1;
         let project_id = line.project_id.or(document_project_id);
+        let vat = line.vat.as_ref();
+        let vat_code_id = vat.map(|v| v.code_id);
+        let vat_role = vat.map(|v| v.role.as_str());
+        let vat_group = vat.map(|v| v.group);
+        let vat_base_amount = vat.and_then(|v| v.base_amount);
         match &line.foreign {
             None => {
                 sqlx::query(
                     "INSERT INTO journal_entry_lines \
-                     (entry_id, account_id, line_order, debit, credit, project_id) \
-                     VALUES (?, ?, ?, ?, ?, ?)",
+                     (entry_id, account_id, line_order, debit, credit, project_id, \
+                      vat_code_id, vat_role, vat_group, vat_base_amount) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(entry_id)
                 .bind(line.account_id)
@@ -181,6 +193,10 @@ async fn insert_lines(
                 .bind(line.debit)
                 .bind(line.credit)
                 .bind(project_id)
+                .bind(vat_code_id)
+                .bind(vat_role)
+                .bind(vat_group)
+                .bind(vat_base_amount)
                 .execute(&mut **tx)
                 .await
                 .map_err(map_db_error)?;
@@ -195,8 +211,9 @@ async fn insert_lines(
                 sqlx::query(
                     "INSERT INTO journal_entry_lines \
                      (entry_id, account_id, line_order, debit, credit, project_id, \
-                      amount_currency, exchange_rate, rate_source) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      amount_currency, exchange_rate, rate_source, \
+                      vat_code_id, vat_role, vat_group, vat_base_amount) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(entry_id)
                 .bind(line.account_id)
@@ -207,6 +224,10 @@ async fn insert_lines(
                 .bind(f.amount)
                 .bind(f.rate)
                 .bind(source.as_str())
+                .bind(vat_code_id)
+                .bind(vat_role)
+                .bind(vat_group)
+                .bind(vat_base_amount)
                 .execute(&mut **tx)
                 .await
                 .map_err(map_db_error)?;
@@ -266,12 +287,25 @@ async fn insert_lines(
 ///
 /// Précondition : `account_ids` non vide (garanti par les callers, qui rejettent
 /// une écriture sans lignes en amont — un `IN ()` serait du SQL invalide).
+///
+/// **Rend aussi le rôle et le type de chaque compte, en texte** (Story tva1-4b,
+/// AC-4) : la même requête, au même verrou partagé, lit deux colonnes de plus —
+/// un changement de rôle ou de type d'un compte se sérialise ainsi avec
+/// l'`INSERT` des lignes. Ils ne s'analysent que si le contrôle de TVA court
+/// (`vat_lines::controler_lignes`) ; le type de la table des devises ne change
+/// pas.
 async fn validate_lines_accounts_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     account_ids: &[i64],
     enforce_postable: bool,
-) -> Result<std::collections::HashMap<i64, Option<String>>, DbError> {
+) -> Result<
+    (
+        std::collections::HashMap<i64, Option<String>>,
+        super::vat_lines::RolesEtTypes,
+    ),
+    DbError,
+> {
     let placeholders = account_ids
         .iter()
         .map(|_| "?")
@@ -280,11 +314,19 @@ async fn validate_lines_accounts_in_tx(
     // Ni `active` ni `postable` dans le `WHERE` : la raison d'un refus se
     // décide ci-dessous, en Rust (Story 15-5a).
     let accounts_sql = format!(
-        "SELECT id, number, active, postable, currency FROM accounts \
+        "SELECT id, number, active, postable, currency, role, account_type FROM accounts \
          WHERE company_id = ? AND id IN ({placeholders}) LOCK IN SHARE MODE"
     );
 
-    type Row = (i64, String, bool, bool, Option<String>);
+    type Row = (
+        i64,
+        String,
+        bool,
+        bool,
+        Option<String>,
+        Option<String>,
+        String,
+    );
     let mut q = sqlx::query_as::<_, Row>(&accounts_sql).bind(company_id);
     for id in account_ids {
         q = q.bind(id);
@@ -296,12 +338,14 @@ async fn validate_lines_accounts_in_tx(
     unique_requested.dedup();
 
     // (1) Absent (inconnu / autre société) ou archivé — prime sur tout.
-    if found.len() != unique_requested.len() || found.iter().any(|(_, _, active, _, _)| !active) {
+    if found.len() != unique_requested.len() || found.iter().any(|r| !r.2) {
         return Err(DbError::InactiveOrInvalidAccounts);
     }
-    let devises: std::collections::HashMap<i64, Option<String>> = found
+    let devises: std::collections::HashMap<i64, Option<String>> =
+        found.iter().map(|r| (r.0, r.4.clone())).collect();
+    let roles_types: super::vat_lines::RolesEtTypes = found
         .iter()
-        .map(|(id, _, _, _, currency)| (*id, currency.clone()))
+        .map(|r| (r.0, (r.5.clone(), r.6.clone())))
         .collect();
 
     // (2) Story 47-1 (AC-6, R4) — les comptes désignés comme MIROIR par un
@@ -342,16 +386,16 @@ async fn validate_lines_accounts_in_tx(
     // message (`ACCOUNT_NOT_POSTABLE`).
     let non_postable: Vec<NonPostableAccount> = found
         .into_iter()
-        .filter(|(id, _, _, postable, _)| (enforce_postable && !postable) || mirrors.contains(id))
-        .map(|(account_id, account_number, _, _, _)| NonPostableAccount {
-            account_id,
-            account_number,
+        .filter(|r| (enforce_postable && !r.3) || mirrors.contains(&r.0))
+        .map(|r| NonPostableAccount {
+            account_id: r.0,
+            account_number: r.1,
         })
         .collect();
     if !non_postable.is_empty() {
         return Err(DbError::accounts_not_postable(non_postable));
     }
-    Ok(devises)
+    Ok((devises, roles_types))
 }
 
 /// Crée une écriture comptable (en-tête + lignes) dans une transaction
@@ -739,7 +783,7 @@ async fn create_in_tx_inner(
     // Validation factorisée (helper rollback-agnostique). La garde de
     // postabilité dépend de `enforce_postable` (D-A0) ; un compte non imputable
     // est refusé sous son nom, `AccountsNotPostable` (Story 15-5a).
-    let devises =
+    let (devises, roles_types) =
         validate_lines_accounts_in_tx(tx, new.company_id, &account_ids, enforce_postable).await?;
 
     // Étape 2-bis (Story 37-3a, AC-4 rangs 2 à 4) : le contrôle central des
@@ -759,6 +803,31 @@ async fn create_in_tx_inner(
         &mut new.lines,
     )
     .await?;
+
+    // Étape 2-ter (Story tva1-4b, AC-4, AC-5) : les contrôles de fond d'une
+    // écriture CODÉE — réglage TVA de la date, codes, taux —, après les comptes
+    // et les devises, avant le compteur et la règle anti-doublon (qui reste le
+    // dernier refus). Le verrou de période (étape 1-bis) les précède déjà : à la
+    // création, l'ordre des étapes n'est pas celui du `PUT`. ⛔ Ni lecture ni
+    // contrôle sans ligne codée, ni pour une contre-passation (C-4-10 : elle
+    // recopie les attributs sans contrôle) — `controle_tva_requis` est la seule
+    // porte.
+    let vat_warnings = if kesh_core::accounting::vat_lines::controle_tva_requis(
+        new.lines.iter().map(|l| l.vat.as_ref()),
+        reverses_entry_id.is_some(),
+    ) {
+        super::vat_lines::controler_lignes(
+            tx,
+            new.company_id,
+            new.entry_date,
+            &new.lines,
+            &roles_types,
+            &std::collections::HashSet::new(),
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
 
     // Étape 3 : consommer le prochain entry_number au COMPTEUR.
     //
@@ -901,7 +970,8 @@ async fn create_in_tx_inner(
     // Étape 8 (Story 3.5) : INSERT audit_log avant le COMMIT.
     // Le caller qui appelle create_in_tx peut ajouter son propre audit
     // (ex. validate_invoice ajoute « invoice.validated » en complément).
-    let snapshot = entry_snapshot_json(&entry, &lines);
+    let mut snapshot = entry_snapshot_json(&entry, &lines);
+    with_vat_warnings(&mut snapshot, &vat_warnings);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -933,7 +1003,30 @@ async fn create_in_tx_inner(
         .await?;
     }
 
-    Ok(JournalEntryWithLines { entry, lines })
+    Ok(JournalEntryWithLines {
+        entry,
+        lines,
+        vat_warnings,
+    })
+}
+
+/// Story tva1-4b (AC-5, principe 5 de la conception) — pose la clé
+/// `vatWarnings` à la **racine** des détails d'audit d'une écriture quand il y a
+/// des avertissements de TVA ; sans avertissement, les détails restent ceux
+/// d'avant la story, à l'octet.
+fn with_vat_warnings(
+    details: &mut serde_json::Value,
+    warnings: &[kesh_core::accounting::vat_lines::AvertissementTva],
+) {
+    if warnings.is_empty() {
+        return;
+    }
+    if let Some(o) = details.as_object_mut() {
+        o.insert(
+            "vatWarnings".into(),
+            super::vat_lines::avertissements_json(warnings),
+        );
+    }
 }
 
 /// La clé d'égalité d'une ligne pour la règle anti-doublon (Story 53-1a, D1) :
@@ -1289,7 +1382,11 @@ pub async fn find_by_id(
         .await
         .map_err(map_db_error)?;
 
-    Ok(Some(JournalEntryWithLines { entry, lines }))
+    Ok(Some(JournalEntryWithLines {
+        entry,
+        lines,
+        vat_warnings: Vec::new(),
+    }))
 }
 
 /// Limites hard sur la pagination (borne défensive, la source canonique
@@ -1496,7 +1593,11 @@ pub async fn list_by_company_paginated(
             .fetch_all(pool)
             .await
             .map_err(map_db_error)?;
-        items.push(JournalEntryWithLines { entry, lines });
+        items.push(JournalEntryWithLines {
+            entry,
+            lines,
+            vat_warnings: Vec::new(),
+        });
     }
 
     Ok(JournalEntryListResult {
@@ -1544,6 +1645,20 @@ fn line_snapshot_json(l: &JournalEntryLine) -> serde_json::Value {
             "rate": f.rate.normalize().to_string(),
             "rateSource": f.source.as_str(),
         });
+    }
+    // Story tva1-4a (AC-3) : la clé `vat` n'est posée que pour une ligne codée
+    // — l'audit d'une écriture sans TVA reste identique à l'octet. Lue sur les
+    // colonnes (un rôle illisible s'écrit tel quel, il ne disparaît pas).
+    if let Some(code_id) = l.vat_code_id {
+        let mut vat = serde_json::json!({
+            "codeId": code_id,
+            "role": l.vat_role,
+            "group": l.vat_group,
+        });
+        if let Some(base) = l.vat_base_amount {
+            vat["baseAmount"] = serde_json::Value::String(base.to_string());
+        }
+        v["vat"] = vat;
     }
     v
 }
@@ -1871,7 +1986,29 @@ fn is_no_op_change(
                 }
                 _ => false,
             }
+            && vat_columns_match(b, c.vat.as_ref())
     })
+}
+
+/// Story tva1-4a (AC-3) : les attributs TVA d'une ligne persistée égalent-ils
+/// ceux du corps ? Compare les **colonnes** (et non [`JournalEntryLine::vat`]),
+/// pour qu'un rôle illisible ne se confonde pas avec « sans TVA ». Un `PUT` qui
+/// ne change qu'un code n'est donc pas un no-op.
+fn vat_columns_match(b: &JournalEntryLine, c: Option<&LineVat>) -> bool {
+    match c {
+        None => {
+            b.vat_code_id.is_none()
+                && b.vat_role.is_none()
+                && b.vat_group.is_none()
+                && b.vat_base_amount.is_none()
+        }
+        Some(v) => {
+            b.vat_code_id == Some(v.code_id)
+                && b.vat_role.as_deref() == Some(v.role.as_str())
+                && b.vat_group == Some(v.group)
+                && b.vat_base_amount == v.base_amount
+        }
+    }
 }
 
 /// Issue de [`update_in_tx`] : la transaction se valide seulement si quelque
@@ -1988,7 +2125,9 @@ enum UpdateOutcome {
 /// refusée, C-15-8-4) → contrôle central des lignes en devise (étape 6-bis,
 /// Story 37-3a : `MULTI_CURRENCY_DISABLED`, `FX_MULTIPLE_CURRENCIES` si
 /// l'ensemble des devises s'élargit, accord ligne-compte, provenance des seules
-/// lignes `afc` nouvelles ou modifiées) → verrou de période, ancienne puis nouvelle date (400)
+/// lignes `afc` nouvelles ou modifiées) → contrôles de fond d'une écriture codée
+/// (étape 6-ter, Story tva1-4b : les dix refus `VAT_*` (400), seulement si une
+/// ligne porte `vat`) → verrou de période, ancienne puis nouvelle date (400)
 /// → marque de lettrage (409 `ENTRY_LETTERED`, étape 7-bis, Story 15-1a-ii :
 /// elle parle après tout refus que le délettrage ne lèverait pas, C126).
 /// Le court-circuit **no-op** vient après toutes les gardes (KF-004) : un `PUT`
@@ -2148,7 +2287,8 @@ async fn update_in_tx(
         ));
     }
     let account_ids: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
-    let devises = validate_lines_accounts_in_tx(tx, company_id, &account_ids, true).await?;
+    let (devises, roles_types) =
+        validate_lines_accounts_in_tx(tx, company_id, &account_ids, true).await?;
 
     // Étape 6-bis (Story 37-3a, AC-4) — les lignes d'avant, lues ici (et non
     // plus à l'étape 8), sous le verrou de l'écriture : la règle d'une devise
@@ -2178,6 +2318,30 @@ async fn update_in_tx(
         &mut updated.lines,
     )
     .await?;
+
+    // Étape 6-ter (Story tva1-4b, AC-4, AC-5) — les contrôles de fond d'une
+    // écriture CODÉE, à la date d'APRÈS la modification, avec les codes des
+    // lignes d'avant (exception du rang 2, C-4-15). Après les comptes et les
+    // devises, avant le verrou de période. Ni lecture ni contrôle sans ligne
+    // codée (`controle_tva_requis`).
+    let vat_warnings = if kesh_core::accounting::vat_lines::controle_tva_requis(
+        updated.lines.iter().map(|l| l.vat.as_ref()),
+        false,
+    ) {
+        let codes_avant: std::collections::HashSet<i64> =
+            before_lines.iter().filter_map(|l| l.vat_code_id).collect();
+        super::vat_lines::controler_lignes(
+            tx,
+            company_id,
+            updated.entry_date,
+            &updated.lines,
+            &roles_types,
+            &codes_avant,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
 
     // Étape 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
     // nouvelle. Le verrou parle en dernier des refus de date, comme à la
@@ -2212,9 +2376,11 @@ async fn update_in_tx(
     .await
     .map_err(map_db_error)?;
     if is_no_op_change(&before_entry, &before_lines, &updated) {
+        // Les avertissements calculés sont rendus ; aucune entrée d'audit.
         return Ok(UpdateOutcome::NoOp(JournalEntryWithLines {
             entry: before_entry,
             lines: before_lines,
+            vat_warnings,
         }));
     }
     let before_json = entry_snapshot_json(&before_entry, &before_lines);
@@ -2273,6 +2439,8 @@ async fn update_in_tx(
         .map_err(map_db_error)?;
     take_controlled_currencies(&mut after_lines, &devises);
     let after_json = entry_snapshot_json(&after_entry, &after_lines);
+    let mut details = serde_json::json!({ "before": before_json, "after": after_json });
+    with_vat_warnings(&mut details, &vat_warnings);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -2280,7 +2448,7 @@ async fn update_in_tx(
             "journal_entry.updated",
             "journal_entry",
             id,
-            Some(serde_json::json!({ "before": before_json, "after": after_json })),
+            Some(details),
         ),
     )
     .await?;
@@ -2288,6 +2456,7 @@ async fn update_in_tx(
     Ok(UpdateOutcome::Updated(JournalEntryWithLines {
         entry: after_entry,
         lines: after_lines,
+        vat_warnings,
     }))
 }
 
@@ -2604,6 +2773,7 @@ pub async fn list_all_lines_by_company(
         "SELECT jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
                 jel.project_id, jel.lettering_key, jel.lettering_origin, \
                 jel.amount_currency, jel.exchange_rate, jel.rate_source, \
+                jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount, \
                 a.currency AS account_currency \
          FROM journal_entry_lines jel \
          JOIN journal_entries je ON jel.entry_id = je.id \
@@ -3524,8 +3694,10 @@ pub async fn reverse_at_next_fiscal_year_start_in_tx(
 
 /// Une ligne de l'origine lue par la contre-passation : `(id, account_id,
 /// debit, credit, project_id, lettering_key, amount_currency, exchange_rate,
-/// rate_source)` — Story 15-1a-ii (R6), Story 37-3a (AC-7 : les trois colonnes
-/// en devise, sans jointure — la devise suit le compte, inchangé).
+/// rate_source, vat_code_id, vat_role, vat_group, vat_base_amount)` — Story
+/// 15-1a-ii (R6), Story 37-3a (AC-7 : les trois colonnes en devise, sans
+/// jointure — la devise suit le compte, inchangé), Story tva1-4a (AC-6 : les
+/// quatre colonnes de TVA, recopiées telles quelles).
 type OriginLine = (
     i64,
     i64,
@@ -3536,6 +3708,10 @@ type OriginLine = (
     Option<Decimal>,
     Option<Decimal>,
     Option<String>,
+    Option<i64>,
+    Option<String>,
+    Option<i16>,
+    Option<Decimal>,
 );
 
 /// La contre-passation, **écrite une seule fois** (25-3-zero, 25-3-a-1).
@@ -3757,7 +3933,8 @@ async fn reverse_in_tx_inner(
     // contre-passation et des annulations qui l'appellent (toutes `Rejouee`).
     let origin_lines: Vec<OriginLine> = sqlx::query_as(
         "SELECT id, account_id, debit, credit, project_id, lettering_key, \
-                amount_currency, exchange_rate, rate_source \
+                amount_currency, exchange_rate, rate_source, \
+                vat_code_id, vat_role, vat_group, vat_base_amount \
          FROM journal_entry_lines WHERE entry_id = ? ORDER BY line_order FOR UPDATE",
     )
     .bind(id)
@@ -3781,8 +3958,30 @@ async fn reverse_in_tx_inner(
     // (réévaluation comprise), côtés inversés, sur le même compte ; la devise
     // annoncée est absente (chemin interne). Une provenance illisible est un
     // invariant violé (`chk_jel_fx_rate_source` l'interdit).
+    //
+    // Story tva1-4a (AC-6, C-4-10) — les quatre colonnes de TVA sont recopiées
+    // telles quelles (même code, rôle, groupe, base ; le sens vient du côté,
+    // inversé) et NE SONT PAS contrôlées : une contre-passation reste possible
+    // sur une année où le code n'aurait plus cours. Une ligne au rôle illisible
+    // est un invariant violé (`chk_jel_vat_role` l'interdit) ; des colonnes
+    // incomplètes, de même (`chk_jel_vat_all_or_none`).
     let mut reversal_lines: Vec<NewJournalEntryLine> = Vec::with_capacity(origin_lines.len());
-    for (_, account_id, debit, credit, project_id, _, amount, rate, source) in &origin_lines {
+    for (
+        _,
+        account_id,
+        debit,
+        credit,
+        project_id,
+        _,
+        amount,
+        rate,
+        source,
+        vat_code_id,
+        vat_role,
+        vat_group,
+        vat_base_amount,
+    ) in &origin_lines
+    {
         let foreign = match (amount, rate, source) {
             (Some(amount), Some(rate), Some(source)) => Some(ForeignAmount {
                 declared_currency: None,
@@ -3797,12 +3996,27 @@ async fn reverse_in_tx_inner(
             }),
             _ => None,
         };
+        let vat = match (vat_code_id, vat_role, vat_group) {
+            (None, None, None) => None,
+            (Some(code_id), Some(role), Some(group)) => Some(LineVat {
+                code_id: *code_id,
+                role: role.parse().map_err(DbError::Invariant)?,
+                group: *group,
+                base_amount: *vat_base_amount,
+            }),
+            _ => {
+                return Err(DbError::Invariant(
+                    "ligne à contre-passer aux colonnes de TVA incomplètes".into(),
+                ));
+            }
+        };
         reversal_lines.push(NewJournalEntryLine {
             account_id: *account_id,
             debit: *credit,
             credit: *debit,
             project_id: *project_id,
             foreign,
+            vat,
         });
     }
 
@@ -4294,6 +4508,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -4301,6 +4516,7 @@ mod tests {
                     credit: dec!(42),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -4364,6 +4580,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -4371,6 +4588,7 @@ mod tests {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -4416,6 +4634,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -4423,6 +4642,7 @@ mod tests {
                         credit: dec!(50),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -4462,6 +4682,7 @@ mod tests {
                 credit: dec!(0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: a2,
@@ -4469,6 +4690,7 @@ mod tests {
                 credit: dec!(10),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ]
     }
@@ -5440,6 +5662,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5447,6 +5670,7 @@ mod tests {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5534,6 +5758,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a1,
@@ -5541,6 +5766,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5548,6 +5774,7 @@ mod tests {
                     credit: dec!(50),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5587,6 +5814,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -5594,6 +5822,7 @@ mod tests {
                             credit: dec!(10),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -5633,6 +5862,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5640,6 +5870,7 @@ mod tests {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5658,6 +5889,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5665,6 +5897,7 @@ mod tests {
                     credit: dec!(50),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5725,6 +5958,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5732,6 +5966,7 @@ mod tests {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5753,6 +5988,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5760,6 +5996,7 @@ mod tests {
                     credit: dec!(20),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5810,6 +6047,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -5817,6 +6055,7 @@ mod tests {
                         credit: dec!(1),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -5868,6 +6107,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5875,6 +6115,7 @@ mod tests {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5941,6 +6182,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -5948,6 +6190,7 @@ mod tests {
                             credit: amount,
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -5986,6 +6229,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -5993,6 +6237,7 @@ mod tests {
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -6013,6 +6258,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -6020,6 +6266,7 @@ mod tests {
                     credit: dec!(20),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6061,6 +6308,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -6068,6 +6316,7 @@ mod tests {
                             credit: dec!(10),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -6139,6 +6388,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -6146,6 +6396,7 @@ mod tests {
                             credit: dec!(10),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -6203,6 +6454,7 @@ mod tests {
                 currency: None,
                 own_fx_accounts: None,
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -6219,6 +6471,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -6226,6 +6479,7 @@ mod tests {
                     credit: dec!(42),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6244,6 +6498,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -6251,6 +6506,7 @@ mod tests {
                     credit: dec!(7),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6307,6 +6563,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -6314,6 +6571,7 @@ mod tests {
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -6354,6 +6612,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a1,
@@ -6361,6 +6620,7 @@ mod tests {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6426,6 +6686,7 @@ mod tests {
             credit,
             project_id: None,
             foreign: None,
+            vat: None,
         }
     }
 
@@ -6441,6 +6702,7 @@ mod tests {
             credit,
             project_id: Some(project_id),
             foreign: None,
+            vat: None,
         }
     }
 
@@ -6894,6 +7156,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -6901,6 +7164,7 @@ mod tests {
                         credit: dec!(17),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             ),
@@ -7096,6 +7360,7 @@ mod tests {
                     credit: l.credit,
                     project_id: l.project_id,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         }
@@ -7660,6 +7925,7 @@ mod tests {
                 source: None,
                 rate_derived: false,
             }),
+            vat: None,
         };
         let e = insert_lines(&mut tx, entry_id, &[ligne], None)
             .await
@@ -7692,6 +7958,7 @@ mod tests {
                     source,
                     rate_derived: false,
                 }),
+                vat: None,
             };
         use crate::entities::RateProvenance as P;
         assert!(journal_entry_fx::verifier_provenances(&[ligne(None, false)]).is_ok());

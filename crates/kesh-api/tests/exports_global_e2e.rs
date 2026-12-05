@@ -256,6 +256,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -293,6 +294,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -300,6 +302,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2303,6 +2306,7 @@ async fn export_global_zip_carries_a_modified_entry_and_its_trace(pool: MySqlPoo
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     };
     let created = journal_entries::create(
         &pool,
@@ -2539,7 +2543,9 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
 ///
 /// ⛔ Ce test n'est pas vrai par construction : l'ensemble des colonnes et leur
 /// échelle viennent d'`information_schema`, non du code testé ; les décomptes
-/// (39 colonnes : 25 à quatre décimales, 11 à deux, 3 à dix) sont écrits à la
+/// (41 colonnes : 26 à quatre décimales, 12 à deux, 3 à dix, depuis la Story
+/// 81-4a ; le décompte de 39 que portait cette ligne datait d'avant les
+/// Stories 67-1a et 81-1a) sont écrits à la
 /// main ; les valeurs attendues viennent de la base (`CAST(… AS CHAR)`), non du
 /// sérialiseur. Une colonne `DECIMAL` ajoutée par une migration fait rougir le
 /// décompte et se nomme.
@@ -2703,13 +2709,26 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     );
     // vat_codes (Story tva1-1a) : impôt préalable, seule forme où une part
     // déductible autre que 100 a un sens.
-    ins!(
+    let code_400n = ins!(
         "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
          valid_effective, deductible_pct) \
          VALUES (?, '400N', 'Impôt préalable', 'purchase', 400, 'normal', TRUE, ?) RETURNING id",
         cid,
         v2
     );
+    // Story tva1-4a : L1 devient une ligne de TVA à base déclarée (code de la
+    // société, rôle `tax`, groupe — `chk_jel_vat_all_or_none` refuse une base
+    // seule ; `chk_jel_vat_base_amount` la veut positive sur un rôle de TVA).
+    sqlx::query(
+        "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = 'tax', vat_group = 1, \
+         vat_base_amount = ? WHERE id = ?",
+    )
+    .bind(code_400n)
+    .bind(v4)
+    .bind(lignes[0])
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     // bank_imports / bank_transactions
     let bank_id: i64 =
         sqlx::query_scalar("SELECT id FROM bank_accounts WHERE company_id = ? LIMIT 1")
@@ -2846,7 +2865,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
         // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
         // Story 81-1a : + `vat_codes.deductible_pct` (à deux décimales) : 40, à 2 : 12.
-        (40, 25, 12, 3),
+        // Story 81-4a : + `journal_entry_lines.vat_base_amount` (à quatre) : 41, à 4 : 26.
+        (41, 26, 12, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -2916,5 +2936,6 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     }
     // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
     // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
-    assert_eq!(verifiees, 40);
+    // Story 81-4a : une colonne de plus (`journal_entry_lines.vat_base_amount`).
+    assert_eq!(verifiees, 41);
 }
