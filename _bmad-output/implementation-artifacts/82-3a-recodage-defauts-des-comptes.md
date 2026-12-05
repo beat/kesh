@@ -1,6 +1,6 @@
 # Story 82-3a : Recodage — les codes TVA par défaut proposés pour les comptes
 
-Status: ready-for-dev
+Status: drafted
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -32,10 +32,10 @@ attend ; tout écart s'écrit au Change Log avant la première ligne de code.
 | **81-1a** (codes) | tout | table `vat_codes` (`kind`, `form_box`, `rate_category`, `active`, `code`), `VatCode::kind()` ; `vat_codes::list_by_company` (`crates/kesh-db/src/repositories/vat_codes.rs:65`) ; `JEU_SUISSE` (`crates/kesh-core/src/accounting/vat_codes.rs:431`, codes lisibles depuis 81-1c : par exemple `TVA` vente au taux normal, `EXCLU` prestations exclues (230), `IPM` matériel (400), `IPI` investissements (405), `SUBV` (900), `DONS` (910) hors champ) ; `VatCodeKind` | **fusionnée** (`done`) |
 | **81-1c** (codes lisibles) | tout | le jeu suisse définitif (vingt-sept codes, noms sans chiffre, `CodeDuJeu` `vat_codes.rs:370` : `code`, `kind`, `form_box` **posé**, `rate_category`, `methods`) ; `vat_codes.jurisdiction` (`CH` pour le jeu) ; chiffre **daté** des ventes imposables et des acquisitions (`form_box` posé `NULL`, chiffre lu à la date, `vat_chiffres.rs`) ; aucun ancien nom (`VN`, `400N`…) ne subsiste ; **les plans livrés ne portent aucune indication de TVA** (relu : `grep -n vatDefault crates/kesh-core/assets/charts/*.json` ne rend rien), si bien que l'indication de l'AC-2 est ajoutée ici | **fusionnée** |
 | **81-1d** (sélecteur de code) | AC-7 seulement | `VatCodeSelect.svelte` (`frontend/src/lib/features/vat-codes/`, props `:39-66`, `data-testid` `:261`), `libelleOption` (`vat-code-select.ts:162`), chargeur `CodesALaDate` (`vat-codes-at-date.svelte.ts:39`) ; le champ du code par défaut d'un compte qui le rend déjà (`AccountVatDefaultField.svelte:53`, `accountType`, `method={null}`) | **fusionnée** |
-| **81-4a** (schéma de la ligne codée, défaut des comptes) | tout | `accounts.default_vat_code_id` ; `Account.default_vat_code_id` ; `AccountUpdate.default_vat_code: DefaultVatCodeChange` ; `accounts::update_in_tx` (`crates/kesh-db/src/repositories/accounts.rs:1403` sur sa branche) qui juge le code (`check_default_vat_code_in_tx`, `:869` : code inconnu ou d'une autre société, inactif, compte de TVA → `DbError::VatCodeReferenceRefused`, `VatDefaultOnVatAccount`) et écrit `account.updated` avec `defaultVatCodeId` dans l'instantané (AC-4 de sa fiche) ; `AccountRole::is_vat_account` et les rôles différés (AC-2) | code **en revue** (`review`), non fusionnée |
-| **81-1b** (écran des codes) | AC-7 seulement | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes` (`vat-codes.api.ts`), `codeLabel` (`vat-codes-labels.ts`) | code **en revue** (`review`) |
-| **81-5b** (écran des comptes) | AC-7 seulement | `defaultVatCodeId?` dans `AccountResponse` (`frontend/src/lib/features/accounts/accounts.types.ts`, AC-1 de sa fiche) ; le champ *Code TVA par défaut* des dialogues, où l'utilisateur voit et corrige un défaut accepté ici | fiche **`drafted`** |
-| **81-5a** (formulaire d'écriture) | AC-7 seulement | le prédicat `showVatCodeField` (`frontend/src/lib/features/vat-codes/vat-code-visibility.ts`, AC-1 et C-5-27 de sa fiche ; la première des filles qui en a besoin l'ajoute avec son test, 81-5b la même règle) — **le bouton de la page le réemploie**, jamais une seconde règle (C-82-3a-11) | fiche **`drafted`** |
+| **81-4a** (schéma de la ligne codée, défaut des comptes) | tout | `accounts.default_vat_code_id` ; `Account.default_vat_code_id` ; `AccountUpdate.default_vat_code: DefaultVatCodeChange` ; `accounts::update_in_tx` (`crates/kesh-db/src/repositories/accounts.rs:1457` sur la branche de l'epic) qui juge le code (`check_default_vat_code_in_tx`, `:923` : code inconnu ou d'une autre société, inactif, compte de TVA → `DbError::VatCodeReferenceRefused`, `VatDefaultOnVatAccount`) et écrit `account.updated` avec `defaultVatCodeId` dans l'instantané (AC-4 de sa fiche) ; `AccountRole::is_vat_account` (`entities/account.rs:167`, **six** rôles depuis 81-1c : les deux de TVA suisse, leurs deux variantes différées, `ForeignVatPayable` et `ForeignVatRecoverable`) | **fusionnée** (`done`) |
+| **81-1b** (écran des codes) | AC-7 seulement | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes` (`vat-codes.api.ts:29`), `codeLabel` (`vat-codes-labels.ts:85`) | **fusionnée** (`done`) |
+| **81-5b** (écran des comptes) | AC-7 seulement | `defaultVatCodeId?` dans `AccountResponse` (`frontend/src/lib/features/accounts/accounts.types.ts`) ; le champ *Code TVA par défaut* des dialogues, où l'utilisateur voit et corrige un défaut accepté ici ; le prédicat `showVatCodeField` (`frontend/src/lib/features/vat-codes/vat-code-visibility.ts:36`, C-5-27, posé par 81-5b) et son application à l'écran des comptes, `registrationOf` et `vatDefaultShown` (`frontend/src/lib/features/accounts/vat-default.ts:50`, `:66`), que la page du plan comptable évalue déjà (`createVatShown`, `accounts/+page.svelte:227`) — **le bouton de la page le réemploie**, jamais une seconde règle (C-82-3a-11) | **fusionnée** (`done`) |
+| **81-5a** (formulaire d'écriture) | **non exigée** *(validation PA1, L-1)* | rien : `showVatCodeField`, que la fiche attendait d'elle, a été posé par 81-5b (ci-dessus) ; 81-5a l'importe | fiche **`drafted`** |
 
 **Ne dépend pas** de 81-4b (la proposition d'un **défaut de compte** n'est pas datée : elle ne lit ni le réglage de
 l'année ni les équivalences — c'est la proposition **sur la ligne** de 81-4b qui les applique, principe « le compte
@@ -61,8 +61,10 @@ accord.
 - **La « classe » sans numéro.** Kesh ne déduit rien d'un numéro de compte (`crates/kesh-core/src/chart_of_accounts/mod.rs`,
   doc d'`AccountRole` : « Aucune logique applicative ne doit déduire un rôle d'un numéro » ; manuel, *Rôles des
   comptes*). La classe se lit donc au **type** du compte (`AccountType` : `Asset`, `Liability`, `Revenue`, `Expense` ;
-  `kesh-core` et `kesh-db` ont chacun le leur : l'appelant convertit par `as_str`, patron de
-  `accepts_account_type(entry.account_type.as_str())`, `chart_of_accounts/mod.rs`) et
+  `kesh-core` et `kesh-db` ont chacun le leur : l'appelant convertit par la conversion partagée
+  `kesh_db::repositories::vat_lines::role_et_type` (`vat_lines.rs:70`, rôle et type d'un compte dans les types de
+  `kesh-core`, déjà employée par les contrôles de 81-4b, 82-1a et 82-2a ; *validation PA1, M-2*), non par une
+  conversion de plus) et
   à son **rôle**. Le type ne distingue pas une immobilisation d'un actif circulant, ni un salaire d'un achat : ce que la
   conception demande pour les immobilisations, et ce qu'exige la justesse pour les charges sans TVA, vient d'une
   **indication du plan livré**, donnée et non code (patron des marqueurs `rounding_difference` et `write_off_nature` du
@@ -97,9 +99,10 @@ accord.
   `CompteDeTva` et `NonImputable` n'y sortent jamais — seuls `Bilan` et `Plan` y paraissent) ;
 - `proposer_defaut(compte: &CompteAProposer, indication: Option<IndicationTva>) -> (DefautPropose, SourceDefaut,
   Option<MotifAucun>)`, où `CompteAProposer { account_type: AccountType, postable: bool, est_compte_de_tva: bool }`
-  (`est_compte_de_tva` = `AccountRole::is_vat_account` : `VatPayable`, `VatRecoverable` et les deux rôles différés,
-  **une seule définition par enum** — celle de `kesh-db` (81-4a, `entities/account.rs:158` sur sa branche) pour
-  l'appelant, et sa jumelle de `kesh-core` de l'AC-2 pour `validate_chart` ; le rôle lui-même n'entre pas dans la
+  (`est_compte_de_tva` = `AccountRole::is_vat_account` : `VatPayable`, `VatRecoverable`, les deux rôles différés et,
+  depuis 81-1c, `ForeignVatPayable` et `ForeignVatRecoverable` — **six** rôles *(validation PA1, M-1)* —,
+  **une seule définition par enum** — celle de `kesh-db` (81-4a, `entities/account.rs:167` sur la branche de l'epic)
+  pour l'appelant, et sa jumelle de `kesh-core` de l'AC-2 pour `validate_chart` ; le rôle lui-même n'entre pas dans la
   structure : il ne sert à rien d'autre, C-82-3a-3). Ordre :
   1. compte de TVA → `Aucun` (`MotifAucun::CompteDeTva`), **même si une indication dit autre chose** (conception § 1.2) ;
   2. compte non imputable → `Aucun` (`NonImputable`) ;
@@ -120,11 +123,15 @@ accord.
   `normal`), `EXCLU` (`Sale`, 230, sans catégorie, prestations exclues), `IPM` (`Purchase`, 400, `normal`), `IPI`
   (`Purchase`, 405, `normal`), `SUBV` (`Outside`, 900) et `DONS` (`Outside`, 910). *(Validation P2, M-2 : `Exclue`
   ajoutée, C-82-3a-14.)*
-- `choisir_code(criteres, codes: &[CodeCandidat { id, code: &str, kind, form_box, rate_category, active,
-  valid_effective, deductible_pct, jurisdiction: &str }]) -> Option<i64>` : parmi les codes **actifs**, **de juridiction
-  `CH`** (`vat_codes.jurisdiction` de 81-1c : un code étranger de mêmes genre et catégorie ne se propose jamais comme
-  défaut d'un compte suisse ; *adaptation à 81-1c*), **valides en méthode effective**
-  (`valid_effective`, le référentiel des défauts, Contexte) et **à 100 % déductibles** (`deductible_pct` = 100 : un
+- `choisir_code(criteres, codes: &[CodeCandidat { id: i64, code: &str, form_box: Option<u16>, lu: CodeLu }]) ->
+  Option<i64>` — **`CodeLu` est celui de `kesh-core`** (`accounting/vat_lines.rs:119` : `kind`, `jurisdiction:
+  Juridiction`, `rate_category`, `methods`, `active`, `deductible_pct`), construit par la conversion existante
+  `kesh_db::repositories::vat_lines::code_lu(&VatCode)` (`vat_lines.rs:44`), `form_box` par `VatCode::form_box_u16`
+  (`entities/vat_code.rs:72`) : aucune seconde projection d'un code *(validation PA1, M-2, DRY, C-82-3a-16)*. Parmi les
+  codes **actifs** (`lu.active`), **de juridiction suisse** (`lu.jurisdiction.est_suisse()`, `accounting/juridiction.rs:31`,
+  jamais une chaîne `"CH"` comparée ; `vat_codes.jurisdiction` de 81-1c : un code étranger de mêmes genre et catégorie ne
+  se propose jamais comme défaut d'un compte suisse ; *adaptation à 81-1c*), **valides en méthode effective**
+  (`lu.methods.contains(VatMethod::Effective)`, le référentiel des défauts, Contexte) et **à 100 % déductibles** (`lu.deductible_pct` = 100 : un
   code d'impôt préalable à part déductible réduite ne se propose pas d'office) dont les trois attributs égalent les
   critères, celui dont le `code` égale `code_du_jeu()` s'il en est un, sinon le plus petit `id` ; aucun → `None`.
   **Le code se cherche par ses attributs, non par son nom** : un code du jeu renommé par l'utilisateur reste trouvé ;
@@ -149,10 +156,15 @@ accord.
   `vatDefault`), l'indication est neuve ici.
 - `validate_chart` (`:329`) refuse : `investment` hors d'un compte `Asset` ; `excluded`, `outsideSubsidy` /
   `outsideDonation` hors d'un compte `Revenue` ; une indication sur une entrée qui porte un rôle de TVA — par `AccountRole::is_vat_account`
-  **de `kesh-core`** (méthode neuve sur l'enum `chart_of_accounts::AccountRole`, mêmes quatre rôles que celle de
-  `kesh-db`, `entities/account.rs:158` sur la branche de 81-4a ; **ni `kesh-db` ni `kesh-core` ne recopient la liste
-  ailleurs** : un test de parité de la famille de `singleton_list_matches_sql_generation_expression` compare les douze
-  rôles des deux enums, patron de l'avertissement « duplication assumée » du doc-comment, `mod.rs:34`). `vat_default`
+  **de `kesh-core`** (méthode neuve sur l'enum `chart_of_accounts::AccountRole`, mêmes **six** rôles que celle de
+  `kesh-db`, `entities/account.rs:167` ; **ni `kesh-db` ni `kesh-core` ne recopient la liste ailleurs** : un test de
+  parité de la famille de `singleton_list_matches_sql_generation_expression` compare les **quatorze** rôles des deux
+  enums, patron de l'avertissement « liste synchronisée » du doc-comment d'`is_singleton`, `mod.rs:150`). ⚠️ **La liste
+  existe déjà dans `kesh-core`** *(validation PA1, M-2)* : `vat_lines::est_compte_de_tva` (`accounting/vat_lines.rs:402`,
+  privée, union de `est_compte_de_tva_suisse` `:407` et `est_compte_de_tva_etrangere` `:420`) ; la méthode neuve en
+  devient la seule définition, `est_compte_de_tva(role)` se réécrit en `role.is_some_and(|r| r.is_vat_account())` (les
+  deux fonctions partielles restent : elles servent au contrôle par juridiction), et les tests de `vat_lines` restent
+  verts sans changement. `vat_default`
   **ne compte pas** parmi les marqueurs exclusifs (`rounding_difference`, `write_off_nature` : test `validate_chart_rejects_an_entry_with_two_markers`,
   `:1349`) — `6900` porte `writeOffNature` et `vatDefault` à la fois ; un test le dit.
 - Les trois plans (`crates/kesh-core/assets/charts/pme.json`, `independant.json`, `association.json`) reçoivent les
@@ -361,8 +373,17 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   `rejouees` (33, `:1737`), `exemptees` (3, `:1756`) et `examinees` (33, `:1596`, que le volet (c) ne compte que sur
   les `Rejouee`). *(Validation P5, L-2 : numéros de ligne à une ligne près — ceux de l'`assert_eq!(` ou de sa valeur
   selon le compteur ; c'est la valeur littérale qui se cherche.)* La phrase du manuel
-  garde « quatre autres routes qui n'écrivent rien ». Bouge aussi, au doc-comment de module, le nombre de la liste
-  (vi), à `:170` et au décompte daté de `:401`.)* Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (table des ordres de verrous, après
+  garde ses « autres routes qui n'écrivent rien » (leur nombre suit `no_matter`, qui ne bouge pas). Bouge aussi, au
+  doc-comment de module, le nombre de la liste (vi), à `:170` et au décompte daté de `:401`.)*
+  ⚠️ **Relevé de la validation PA1 (2026-12-05, branche de l'epic à `17bb4273c`)** — les valeurs ci-dessus sont
+  celles des passes P3 à P5 ; d'autres stories ont ajouté des routes depuis, et la source porte maintenant :
+  `LIB_ROUTES` **180** (`:1252`), `Traced` **171** (`:1316`), `exempt` **4** (`:1358`), `no_matter` **5** (`:1363`),
+  `LIB_ROUTES` + `TEST_ENDPOINT_ROUTES` **184** (`:1376`), `examinees` **34** (`:1631`), `rejouees` **34** (`:1772`),
+  `exemptees` **3** (`:1790`), `sans_ecriture` **147** (`:1792`), `tout.len()` **184** (`:1846`), liste (vi)
+  « trente-neuf » (`:170`), ligne d'`accounts::apply_groups` `:594` ; manuel, `securite.tex:106` : « 171 des 180 routes
+  à verbe mutant », « cinq autres routes », « 171 + 4 + 5 = 180 ». Les prévisions « 169, 177, 181 » et « 145 et 181 »
+  ci-dessus sont donc caduques : **T4 recompte à la source**, au moment de l'ajout, sans reprendre aucun de ces
+  nombres *(validation PA1, L-2)*. Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (table des ordres de verrous, après
   celle de `POST /accounts/groups`, `:349`) — par élément et par `accountId` croissant, la lecture non verrouillante du
   compte, puis ceux de `update_in_tx` : `companies` en partage, réglages de facturation en partage, le compte `FOR
   UPDATE`, la lecture non verrouillante du code (`check_default_vat_code_in_tx`) ; rejeu sur interblocage, tout le lot.
@@ -375,13 +396,14 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   de la ligne `:229` (« à sept exceptions près, toutes sept fermées aux clés ») **recomptée** à la source — une
   exception de plus, pas une phrase recopiée ; *(validation P2, L-2)* les deux autres énumérations des opérations
   fermées aux clés : la ligne « Création de groupes du plan réservée à l'interface web » du tableau des limitations
-  (§ 9, `:1796`, une ligne sœur) et la ligne `API_KEY_OPERATION_FORBIDDEN` du tableau des codes (§ 10, `:1827`,
+  (§ 9, `:1796` au relevé de la P2, `:2105` à celui de la PA1, une ligne sœur) et la ligne `API_KEY_OPERATION_FORBIDDEN` du tableau des codes (§ 10, `:1827`,
   « aujourd'hui, … ») ; *(validation P3, L-1)* deux énumérations **dans le code** : le doc-comment de
   `AppError::ApiKeyOperationForbidden` (`crates/kesh-api/src/errors.rs:264-273`, « Aujourd'hui : … ») et le
   texte d'appelants de `update_in_tx` de la garde `audit_acteur_garde.rs` (`:271`, qui cite `apply_groups` ;
   *validation P4, L-1 : `:267` est la ligne de `create_in_tx`, que le lot n'appelle pas — elle ne change pas* ; texte seul, aucun compte de site ne change : le lot n'écrit aucune entrée par un
   `NewAuditLogEntry::user(` de plus) ; tableau des codes d'erreur (§ 10) : `VAT_DEFAULT_ALREADY_SET` ; paragraphe « Interblocages »
-  (`:1948`) : la route s'ajoute aux routes rejouées.
+  (`:1948` au relevé de la P2, `:2287` à celui de la PA1, après la phrase sur `POST /accounts/groups`) : la route
+  s'ajoute aux routes rejouées. Les numéros de ligne de ce fichier se relisent à T4 (il grossit à chaque story).
 - **Serveur MCP** : inchangé (lecture seule ; il n'expose pas les comptes en écriture).
 
 **AC-6 — i18n.** `VAT_DEFAULT_ALREADY_SET` ne sort qu'en `failed[]` d'un lot, jamais en `AppError` : **aucun** message
@@ -394,12 +416,20 @@ quatre catalogues.
 - **Où** : `frontend/src/routes/(app)/accounts/vat-defaults/+page.svelte` (+ `+page.ts`, `messages.ts` si le patron
   l'emploie), patron de la page des groupes (`frontend/src/routes/(app)/accounts/groups/`, Story 46-5b) ; un bouton
   « Codes TVA par défaut » dans l'en-tête du plan comptable, à côté de « Créer des groupes »
-  (`frontend/src/routes/(app)/accounts/+page.svelte:629-632`, derrière `canModify()`), affiché seulement quand la
+  (`frontend/src/routes/(app)/accounts/+page.svelte:768-772` au relevé de la PA1, bouton `account-groups-button`,
+  derrière `canModify()`), affiché seulement quand la
   société **a au moins un code actif et est inscrite à la TVA** *(validation P1, M-4, C-82-3a-11)* : le **même
-  prédicat** que l'écran des comptes de 81-5b, `showVatCodeField({ carriesCode: false, hasActiveCode, registration })`
-  de `frontend/src/lib/features/vat-codes/vat-code-visibility.ts` (81-5a AC-1, C-5-27 ; `registration` tiré de
-  `getVatSettings` comme à 81-5b AC-1 : inscriptions non vides → `registered`, vides → `not_registered`, lecture en
-  vol → `pending`, échec → `unknown`), jamais une seconde règle ; la liste des codes doit être chargée. Une société non
+  prédicat** que l'écran des comptes de 81-5b, et **la même valeur** *(validation PA1, M-3)* : le bouton s'affiche par
+  `createVatShown` de la page du plan comptable (`accounts/+page.svelte:227`), soit `vatDefaultShown(vatCodesLoad,
+  vatSettingsLoad, null)` (`features/accounts/vat-default.ts:66`), qui exige la liste des codes chargée puis applique
+  `showVatCodeField({ carriesCode: false, hasActiveCode, registration: registrationOf(…) })` (`vat-code-visibility.ts:36`,
+  `vat-default.ts:50`) sur le chargeur `vatCodesLoader` et la lecture `vatSettingsLoad` **que cette page tient déjà**
+  (`:223-237`) — aucune seconde lecture de `getVatSettings`, aucune dérivation de l'inscription réécrite dans la page ou
+  dans le bouton ; un prédicat propre au bouton, s'il devait naître, s'écrirait dans `vat-default.ts` à côté de
+  `vatDefaultShown`, jamais ailleurs. Ce que cela donne : inscrite → bouton ; non inscrite → aucun bouton ; inscription
+  en vol (`pending`) → aucun bouton ; inscription illisible (`unknown`) → **bouton** (règle de `showVatCodeField` : une
+  société assujettie ne perd pas l'accès sur un échec passager) ; codes en vol ou en échec, ou aucun code actif → aucun
+  bouton. Une société non
   inscrite ne voit donc pas le bouton (le jeu suisse est installé à toute société neuve : « code actif » seul n'est pas
   le critère, 81-5b C-5-25) ; l'URL directe reste servie, le serveur ne lit pas l'inscription.
 - **Le tableau** : numéro, nom, type, proposition (libellé du code par `libelleOption` de 81-1d, `vat-code-select.ts:162`
@@ -416,7 +446,8 @@ quatre catalogues.
   proposé (`vatCodeId`) ou choisi, `stored` = `null` (le compte n'a pas de défaut, sinon il n'est pas listé), ni
   `provenance` ni `accountDefault` (ce champ **est** le défaut du compte, C-1d-5 de 81-1d) ; et une case « appliquer »
   cochée quand un code est choisi. **Accepter** = laisser ; **corriger** = choisir un autre code ; **laisser vide** =
-  « Aucune » du sélecteur ou décocher. `hasActiveCode` du bouton se lit sur la liste de ce même chargeur.
+  « Aucune » du sélecteur ou décocher. Ce chargeur est celui de la page des défauts ; le bouton, lui, vit sur la page
+  du plan comptable et lit le chargeur de celle-ci (ci-dessus) *(validation PA1, M-3)*.
   Un filtre « afficher aussi les comptes sans proposition » (décoché par défaut). Les comptes exclus se résument en une
   phrase (`excluded`).
 - **Envoi** : un bouton « Appliquer (N) » envoie les lignes cochées avec un code, par **lots de 500** au plus (un appel
@@ -435,7 +466,9 @@ quatre catalogues.
   par `i18nMsg`, y entrent : relevés par la garde, non additionnés, patron de la 46-5b).
 - **Vitest** : rendu (proposition, raison, source), sélection et décochage, filtre, corps envoyé (cas « laisser vide »
   absent du corps ; correction), découpage par 500, affichage des refus, bouton masqué sans code actif, pour une société
-  non inscrite (et `pending`, `unknown` : règle de `showVatCodeField`) et pour la Consultation ; le sélecteur de chaque
+  non inscrite, inscription en vol (`pending`) et liste des codes en échec, **affiché** pour une inscription illisible
+  (`unknown`) — la règle de `showVatCodeField`, lue par `createVatShown` *(validation PA1, M-3)* —, et masqué pour la
+  Consultation ; le sélecteur de chaque
   ligne se pilote par ses `data-testid` (`vat-defaults-<accountId>-vat-code`, `-option-<code>`, `-none`), son
   comportement n'est pas re-testé (81-1d le couvre) ; **codes de test tirés de la fixture `jeu-suisse.test-helper.ts` de
   81-1d ou d'une fixture propre, jamais d'un ancien nom (`VN`, `405N`…)**.
@@ -452,7 +485,10 @@ quatre catalogues.
   Agent Record et au prompt de la revue de code.
 
 **AC-8 — Manuel utilisateur FR.** `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex` : une sous-section « Codes
-TVA par défaut proposés » (après « Rôles des comptes ») — ce que Kesh propose et d'après quoi (type et rôle, indication
+TVA par défaut proposés » (après « Rôles des comptes », `:362`) — *(validation PA1, L-4)* le manuel décrit déjà le
+champ d'un compte, `\subsubsection{Code TVA par défaut}\label{sec:code-tva-defaut}` (`:50`, posé par 81-5b, inscription,
+sélecteur, six rôles de TVA) : la sous-section neuve y renvoie (`\S\ref{sec:code-tva-defaut}`) sans recopier ces
+règles, et la sous-sous-section existante gagne une phrase de renvoi vers la page des propositions — ce que Kesh propose et d'après quoi (type et rôle, indication
 du plan livré reconnue sur un compte intact), accepter / corriger / laisser vide, ce que le lot ne fait pas (retirer,
 remplacer, toucher une ligne : « changer le défaut d'un compte ne touche aucune ligne existante »), renvoi au recodage
 des lignes (82-3c) ; le bouton n'apparaît qu'à une société inscrite à la TVA (la sous-section le dit) ; les codes
@@ -471,7 +507,8 @@ branche (règle des fichiers communs).
   (`default_vat_code_id`, `DefaultVatCodeChange`, `update_in_tx` et ses refus, `is_vat_account`, instantané d'audit) ;
   81-1a et 81-1c, fusionnées (`JEU_SUISSE` aux codes lisibles, `CodeDuJeu`, `vat_codes.jurisdiction`,
   `list_by_company`) ; pour la page, 81-1b, 81-1d et 81-5b, fusionnées (`VatCodeSelect`, `libelleOption`,
-  `CodesALaDate`, `AccountVatDefaultField`, `defaultVatCodeId` des types). Relire les lignes citées (elles bougent avec ces fusions), la construction
+  `CodesALaDate`, `AccountVatDefaultField`, `defaultVatCodeId` des types, `vatDefaultShown`, `registrationOf`) ; en
+  `kesh-core`, `CodeLu` et `vat_lines::est_compte_de_tva`, en `kesh-db`, `code_lu` (réemployés, AC-1, AC-2). Relire les lignes citées (elles bougent avec ces fusions), la construction
   d'`AccountUpdate` dans `apply_groups`, l'ordre de `list_by_company`. Écarts au Change Log, ligne lue citée.
 - [ ] **T1 — Règle pure et plans** (AC-1, AC-2) : tests rouges d'abord ; `vat_defaults.rs` ; `ChartEntry.vat_default`,
   `validate_chart`, `AccountRole::is_vat_account` de `kesh-core` et son test de parité, indications des trois plans,
@@ -481,8 +518,8 @@ branche (règle des fichiers communs).
   d'élément qui remonte l'interblocage, `{ accepted, failed }`, rejeu ; tests e2e.
 - [ ] **T4 — Registres, i18n serveur, documentation** (AC-5, AC-6) : la ligne du registre **et** les cinq comptes en
   dur de `audit_route_registry.rs` (`:1226`, `:1285`, `:1342` ; `:1758` et `:1808` de la partition des rejeux,
-  validation P4, M-1), le nombre de la liste (vi) (`:170`, `:401`) et le compte du manuel (`securite.tex:106`),
-  recomptés (validation P3, M-1).
+  validation P4, M-1 ; `:1252`, `:1316`, `:1376`, `:1792`, `:1846` au relevé de la PA1), le nombre de la liste (vi)
+  (`:170`, `:401`) et le compte du manuel (`securite.tex:106`), recomptés à la source (validation P3, M-1).
 - [ ] **T5 — Page** (AC-7) : client, types, page, bouton, i18n, Vitest, E2E partiel, captures.
 - [ ] **T6 — Manuel** (AC-8).
 - [ ] **T7 — Gates** : par story, nextest (gate complet : la story touche un dépôt de `kesh-db`, ciblage interdit en
@@ -515,6 +552,19 @@ branche (règle des fichiers communs).
 - **Écran** : en-tête du plan comptable `frontend/src/routes/(app)/accounts/+page.svelte:620-638` ; page des groupes
   `frontend/src/routes/(app)/accounts/groups/` ; `features/accounts/` (`accounts.api.ts`, `accounts.types.ts`,
   `group-proposals.ts`, patron de fonction pure testée seule).
+- **Relu à la validation PA1** (branche de l'epic à `17bb4273c`, 81-4a, 81-4b, 81-1b, 81-1c, 81-1d et 81-5b fusionnées ;
+  les numéros ci-dessus valent à leur commit) : `ChartEntry` `mod.rs:296`, `load_chart` `:356`, `validate_chart` `:373`
+  (privée), test des deux marqueurs `:1429` ; `accounts::list_by_company` `repositories/accounts.rs:857` (`ORDER BY
+  number`, `:864`), `check_default_vat_code_in_tx` `:923`, `update_in_tx` `:1457`, `apply_groups` `:1886` ;
+  `is_vat_account` `entities/account.rs:167` (six rôles) ; `VatCodeReferenceReason` `errors.rs:126` (toujours `Unknown`,
+  `Inactive`) ; `code_lu` et `role_et_type` `repositories/vat_lines.rs:44`, `:70` ; `CodeLu` `kesh-core`
+  `accounting/vat_lines.rs:119`, `est_compte_de_tva` `:402` ; `Juridiction::est_suisse` `accounting/juridiction.rs:31` ;
+  `comptable_routes` `lib.rs:659`, groupes `:665` ; `routes/accounts.rs` `apply_groups` `:748`, refus de clé `:769`, rejeu
+  `:836` ; registre d'audit, ligne d'`apply_groups` `:594` ; bouton des groupes `accounts/+page.svelte:768-772`,
+  `createVatShown` `:227`, `vatCodesLoader` `:223`, `chargerParDefaut()` `:729` ; `vat-default.ts` (`registrationOf`
+  `:50`, `vatDefaultShown` `:66`) ; fixture `jeu-suisse.test-helper.ts` (`jeuSuisse()` `:66`, `par()` `:98`) ;
+  `VatCodeSelect.svelte` (props `:39-66`, `champId` `:86`, `data-testid` des options `:261`) ; manuel
+  `plan-comptable.tex` (`sec:code-tva-defaut` `:50`, *Rôles des comptes* `:362`).
 
 ### Pièges
 
@@ -613,6 +663,14 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   corps invalide rend le même `403` », que l'ordre des extracteurs d'Axum rend impossible pour un JSON illisible.
   Alternative : lire le corps en `Json<Value>` puis le désérialiser après le refus des clés — un second chemin de
   validation pour une seule route, sans gain (rien n'est écrit dans aucun des deux cas).
+- **C-82-3a-16** *(validation PA1, M-2)* — **Réemploi de `kesh-core` et de `kesh-db` pour lire un code et un rôle de
+  TVA** : `CodeCandidat` porte un `CodeLu` (construit par `code_lu`) plus `id`, `code` et `form_box` ; la juridiction se
+  juge par `Juridiction::est_suisse`, la méthode par `MethodSet::contains` ; `AccountRole::is_vat_account` de `kesh-core`
+  devient la seule liste des rôles de TVA du crate, et `vat_lines::est_compte_de_tva` l'appelle. Contexte : 81-4b et
+  81-1c ont posé ces types et cette liste après la rédaction de la fiche. Alternatives : une projection propre
+  (`valid_effective`, `jurisdiction: &str`) — une seconde conversion d'un `VatCode`, et une comparaison de chaîne que
+  `Juridiction` existe pour éviter ; une seconde liste de rôles — deux listes à tenir dans le même crate. Sans effet sur
+  le comportement ; réversible.
 
 ### Questions produit
 
@@ -771,3 +829,37 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   Q-82-3a-2 et Dev Notes aux noms neufs ; T0. Modules : toujours cinq (`frontend` comptait déjà). Statut :
   `ready-for-dev` (inchangé) ; le changement touche la règle pure (juridiction, dérivation du code du jeu) et la page :
   une passe de validation complète est conseillée.
+- 2026-12-05 — **Validation PA1** (première passe de la série de l'adaptation, complète, contexte frais ; hors du compte
+  des huit passes d'origine ; rapport hors dépôt). Statut remis à **`drafted`**. **0 CRITICAL, 0 HIGH, 3 MEDIUM,
+  4 LOW** avant remédiation, tous remédiés. MEDIUM — **M-1** *(défaut d'origine que 81-1c a rendu faux et que
+  l'adaptation n'a pas repris ; non une remédiation de passe)* `is_vat_account` décrit à quatre rôles (« mêmes quatre
+  rôles », « douze rôles des deux enums ») : depuis 81-1c, six (`ForeignVatPayable`, `ForeignVatRecoverable`,
+  `entities/account.rs:167`) et quatorze au total ; une jumelle `kesh-core` à quatre rôles laisserait `validate_chart`
+  accepter une indication sur un compte de TVA étrangère (AC-1, AC-2, Dépendances) ; **M-2** *(adaptation incomplète)*
+  DRY : `CodeCandidat` redécrivait `CodeLu` de `kesh-core` (`vat_lines.rs:119`, construit par `code_lu`,
+  `kesh-db/src/repositories/vat_lines.rs:44`), comparait la juridiction en chaîne au lieu de `Juridiction::est_suisse`,
+  et la liste des rôles de TVA existe déjà dans `kesh-core` (`vat_lines::est_compte_de_tva`, `:402`) : réemploi écrit
+  (AC-1, AC-2, Contexte avec `role_et_type`, T0, C-82-3a-16) ; **M-3** *(adaptation incomplète à 81-5b)* le bouton
+  redérivait l'inscription de `getVatSettings` alors que `registrationOf` et `vatDefaultShown`
+  (`features/accounts/vat-default.ts:50`, `:66`) existent et que la page du plan comptable calcule déjà la même valeur
+  (`createVatShown`, `:227`) ; « `hasActiveCode` du bouton se lit sur la liste de ce même chargeur » confondait le
+  chargeur de la page des défauts et celui du plan comptable ; la Vitest donnait `unknown` pour masqué, que
+  `showVatCodeField` affiche (`vat-code-visibility.ts:36-38`) : AC-7 réécrit. LOW — L-1 Dépendances périmées (81-4a,
+  81-1b, 81-5b fusionnées ; 81-5a n'est plus exigée, `showVatCodeField` venant de 81-5b) ; L-2 comptes du registre
+  d'audit et du manuel relevés à la source (180, 171, 4, 5, 184, 34, 34, 3, 147, 184, « trente-neuf », « 171 + 4 + 5 =
+  180 ») : prévisions « 169, 177, 181 » et « 145 et 181 » déclarées caduques, recompte à T4, la phrase du manuel ne
+  dit plus « quatre autres routes » ; L-3 numéros de ligne relus (bloc daté des Dev Notes, `api-external.md:2105`,
+  `:2287`, bouton des groupes `:768-772`), les relevés passés laissés tels quels ; L-4 manuel : la sous-sous-section
+  `sec:code-tva-defaut` (`plan-comptable.tex:50`, 81-5b) existe, la sous-section neuve y renvoie sans la recopier.
+  Axes de l'adaptation relus au code sans écart : `JEU_SUISSE` (`TVA` `Sale`/sans chiffre/`normal`, `EXCLU` 230,
+  `IPM` 400, `IPI` 405, `SUBV` 900, `DONS` 910 : chaque critère est satisfait par un seul code du jeu), `CodeDuJeu`
+  `:370` (`form_box` posé), `VatCode.jurisdiction` et `form_box_u16`, plans sans `vatDefault` (0 dans les trois JSON),
+  `VatCodeSelect` (props `:39-66`, `champId` `${idPrefix}-vat-code` `:86`, options `-option-<code>`, `-none` `:261`),
+  `libelleOption` `vat-code-select.ts:162`, `CodesALaDate` `:39`, `chargerParDefaut` `:63`, `AccountVatDefaultField`
+  (`method={null}`, `stored`, ni `provenance` ni `accountDefault`), fixture `jeu-suisse.test-helper.ts`, catalogue
+  `GET /api/v1/vat-codes` (`lib.rs:1385`, `formBox`, `rateCategory`, `kind`, `jurisdiction` rendus) ; aucun ancien nom
+  dans un test prescrit ; aucune note de version ni phrase de manuel de « limite provisoire ». Splitting : cinq
+  modules, inchangés ; aucun MEDIUM ne vient d'une remédiation de passe (deux de l'adaptation incomplète, un d'origine) :
+  pas de signal. Valeurs grepées après patch : `quatre rôles`, `douze`, `jurisdiction: &str`, `valid_effective`,
+  `quatre autres routes`, `81-5a`, `hasActiveCode`. **Statut `drafted`** : une passe PA2 (autre modèle, contexte frais)
+  est due.
