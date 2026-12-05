@@ -23,7 +23,9 @@ locales). Pas de découpage.
 | Story | Exigée pour | Ce que la fiche en attend | État au 2026-12-05 |
 |---|---|---|---|
 | **82-3b** (serveur du recodage) | tout | `GET /api/v1/vat-recoding/lines` (paramètres `from`, `to` **exigés**, `accountIds`, `cursor`, `limit` ; réponse `firstAssessedYear`, `totals`, `entries[]` avec toutes les lignes, `candidate`, `lineOrder`, `proposal { vatCodeId, source, group | reason }` (**sept** raisons : `NO_DEFAULT`, `NOT_ASSESSED`, `DEFAULT_NOT_VALID` par ligne ; `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `VAT_LINE_TO_PAIR`, `ENTRY_PARTLY_CODED` d'écriture, portées par chacune de ses candidates), `vatAttributes` (forme `GestureVerdictResponse` : `verdict`, `cause { code, label, details }`), `fxRevaluation`, `check { warnings | refusal { code, line, group, reason? } }` (`line` = `lineOrder` 1-based dans l'écriture ; `reason` ∈ `not_registered` \| `year_not_set`, au refus de rang 3 seulement) — **codes et rangs, jamais une phrase** —, `reversesEntryId` / `reversesEntryNumber`, `reversedByEntryId` / `reversedByEntryNumber`, `nextCursor` ; page bornée à 5000 lignes, `MAX_RECODING_PAGE_LINES`) et `POST /api/v1/vat-recoding/apply` (`entries[{ entryId, version, lines[{ lineId, vatCodeId }] }]`, `acknowledgeClosedPeriods`, réponse `{ accepted, failed }` où `failed[]` porte `errorCode` et `details` **sans message** (C-82-3b-14), dans l'**ensemble clos** de son AC-4, bornes 200 écritures / 1000 lignes) — AC-1 à AC-5 de sa fiche ; quatre codes `VAT_RECODING_*` (`BEFORE_FIRST_YEAR`, `LINE_ALREADY_CODED`, `RECEIVED_MODE`, `NET_RATE_VAT_LINE`) au tableau de la § 10 de `docs/api-external.md`, **classés à `AUTRES_CODES_VAT` de la garde de 81-5a par 82-3b elle-même** (82-3b AC-5, C-82-3b-19 ; décision C-82-0-8 de l'orchestrateur : aucune fusion ne laisse une garde rouge) — 82-3c ne touche ni ce tableau ni cette liste *(validation P4)* | fiche **`drafted`** |
-| **81-1b** (écran des codes) | tout | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes()` (`vat-codes.api.ts:26` sur la branche `story/tva1-1b…`), `codeLabel(c: { label: string })` (`vat-codes-labels.ts:85`), `VatCodeResponse` (`label`, `methods`, `active`) | code **en revue** (`review`), non fusionnée |
+| **81-1b** (écran des codes) | tout | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes(date?)` (`vat-codes.api.ts:29`), `codeLabel(c: { label: string })` (`vat-codes-labels.ts:85`), `VatCodeResponse` (`label`, `methods`, `active`) | **fusionnée** |
+| **81-1c** (codes lisibles) | tout | jeu suisse aux codes lisibles (`TVA`, `IPM`, `IPI`…, `JEU_SUISSE`, `crates/kesh-core/src/accounting/vat_codes.rs:431`), `jurisdiction`, `GET /vat-codes?date=` et `atDate` (taux et chiffre à la date) ; les anciens noms (`VN`, `400N`…) n'existent plus | **fusionnée** |
+| **81-1d** (sélecteur de code) | tout | `VatCodeSelect.svelte` (`frontend/src/lib/features/vat-codes/`, props `:39-66`, `data-testid` `:261`), `libelleOption` (`vat-code-select.ts:162`), `texteDeValeur` (`:264`), chargeur daté `CodesALaDate` (`vat-codes-at-date.svelte.ts:39`) — **le sélecteur de code de l'aperçu** (AC-3) | **fusionnée** |
 | **88-2** (le plus strict l'emporte) | causes des gels | `freezeCauseLabel(cause: FreezeCause)` (`frontend/src/lib/features/journal-entries/edit-permission-messages.ts:17` sur `epic/tva-8-gels`) et `FreezeCause`, `GestureVerdict` de `journal-entries.types.ts` (`:180`, `:199`) : **six** causes (`FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `VAT_RETURN_FILED`, `ACCOUNT_FROZEN_FULL`, `PERIOD_LOCKED`, `ACCOUNT_FROZEN_AMOUNTS`), une phrase par cause (« L’exercice { $name } est clôturé. »…) ; la cause d'un verdict s'affiche par **cette** fonction, non par une seconde table | **done** sur `epic/tva-8-gels`, non fusionnée |
 | **81-5a** (formulaire codé) | avertissements, comptes de TVA | `vat-entry-warnings.ts` (table close des avertissements de 81-4b, un gabarit `journal-entries-vat-warning-`) ; `isVatAccountRole(role)` de `vat-lines.ts` (AC-4 de sa fiche). ⚠️ **Elle n'offre PAS** de table de messages de refus : ses refus (`vat-refusals.ts`, `isVatRefusalCode`) s'affichent avec le **message du serveur** (AC-8 de sa fiche) ; or `check.refusal` et `failed[]` de 82-3b ne portent pas de message. Elle impose enfin une garde sur le tableau des codes `VAT_*` de `docs/api-external.md`, que 82-3b tient verte pour ses quatre codes (AC-8) | fiche **`drafted`** |
 | **82-2** (geste) et sa fille serveur **82-2a** | refus d'accusé | traduction côté client de `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` et patron du dialogue d'accusé (`ProjectReassignDialog.svelte`, `send(acknowledge)`, `frontend/src/lib/features/projects/ProjectReassignDialog.svelte:75`). 82-2 ne promet **aucun composant d'accusé partagé** (son AC-11 ne fait que renvoyer au patron) ; si son écran est détaché en `82-2b`, T0 relit ce que la fille livre et réemploie un composant seulement s'il existe | fiches **`drafted`** |
@@ -122,9 +124,19 @@ portent sur ces pièces ; 82-4b les réemploie sans retouche d'assertion.
 **AC-3 — L'aperçu, écriture par écriture.** Pour chaque écriture de la page : date (forme suisse, `formatSwissDate`,
 `frontend/src/lib/shared/utils/swiss-date.ts:67`), numéro (**`EntryLink`**, `frontend/src/lib/shared/navigation/EntryLink.svelte`,
 `newTab`, non un lien refait), journal, libellé, et **toutes ses lignes** (compte, débit, crédit, code actuel par
-`codeLabel`) ; pour les candidates : le code proposé (`codeLabel`), sa source (« défaut du compte » / « équivalent pour la
-méthode de l'année »), un **sélecteur natif** du code (codes **actifs** de `listVatCodes()` + *Aucun*, valeur initiale = la
-proposition ; une ligne sans proposition part de *Aucun*) et une case. **La case est décochée au départ** : un code n'est
+`libelleOption` de 81-1d, `vat-code-select.ts:162`, « nom clair, taux à la date (CODE · chiffre) ») ; pour les
+candidates : le **sélecteur partagé de 81-1d** *(adaptation à 81-1d, C-82-3c-14)* — `VatCodeSelect`
+(`VatCodeSelect.svelte:39-66`), **aucune liste déroulante ni fonction de libellé propre à l'écran** —, avec `idPrefix` =
+`vat-recoding-<lineId>` (champ `vat-recoding-<lineId>-vat-code`), `label` = le nom accessible de la ligne (ci-dessous,
+*Accessibilité*), `codes` = la liste du chargeur `CodesALaDate` **de la date de l'écriture** (un chargeur par date
+distincte de la page, tenu par l'écran, `charger(date)` ; C-82-3c-14), `accountType` = type du compte de la ligne (liste
+des comptes de l'onglet, AC-2), `method` = `null` (l'écran ne connaît pas la méthode de l'année : il offre les codes
+actifs et laisse le serveur refuser un code non valide pour elle, Contexte), `stored` = `null` (une candidate est sans
+code), `accountDefault` = `defaultVatCodeId` du compte de la ligne (« (défaut du compte) » après un choix égal), et
+`value` = la proposition (`proposal.vatCodeId`) tant que l'utilisateur n'a rien choisi, avec `provenance` =
+`proposal.source` (`account` → « Selon compte : … », `equivalence` → « Selon compte, équivalent pour la méthode : … » :
+**le texte du sélecteur dit la source**, sans colonne ni clé propre à l'écran) ; une ligne sans proposition part de
+`null` (« Aucune ») ; `onchoose(id)` pose le choix (`provenance` `null`) ; et une case. **La case est décochée au départ** : un code n'est
 posé que sur confirmation de l'utilisateur (§ *Un appariement automatique propose, il ne crée jamais*) ; « Tout
 sélectionner » est le geste de confirmation en bloc (AC-4). **États** (une fonction pure `etatEcriture(entry: EcritureJugee, role,
 choix?)` de `vat-recoding.ts`, testée seule, **seule source** de la désactivation ; `EcritureJugee` = type structurel commun
@@ -163,8 +175,8 @@ utilisateurs de l'écran sont en session web). **Précédence, dans cet ordre** 
 - Ligne **sans proposition** : raison traduite par une **table close** `raisonSansProposition(reason)` (`vat-recoding.ts`,
   patron de `motifRefus`, un seul site de gabarit `vat-recoding-reason-`, raison inconnue → son code) sur les **sept**
   raisons de 82-3b. **Raisons de ligne** — `NO_DEFAULT` (« compte sans code par défaut », lien vers 82-3a),
-  `NOT_ASSESSED`, `DEFAULT_NOT_VALID` — : case décochée, **cochée dès qu'un code est choisi** au sélecteur ; *Aucun* au
-  sélecteur la décoche. **Raisons d'écriture** (dites **une fois** pour l'écriture, non par ligne) : `ENTRY_PARTLY_CODED`
+  `NOT_ASSESSED`, `DEFAULT_NOT_VALID` — : case décochée, **cochée dès qu'un code est choisi** au sélecteur (`onchoose` avec
+  un identifiant) ; « Aucune » au sélecteur (`onchoose(null)`) la décoche. **Raisons d'écriture** (dites **une fois** pour l'écriture, non par ligne) : `ENTRY_PARTLY_CODED`
   (« l’écriture porte déjà des lignes codées : choisissez le code à la main ») et `VAT_LINE_TO_PAIR` (« sa ligne de TVA se
   rattache par l’appariement » ; le lien vers l'onglet `?vue=appariement` est ajouté par 82-4b) : sélecteurs offerts, le
   serveur ne les refuse pas (82-3b AC-4, pas 3) ; `RECEIVED_MODE` (« année en contre-prestations reçues : pas encore pris en
@@ -271,6 +283,12 @@ au Change Log et signalé à l'orchestrateur, non corrigé par cette story.
   `VAT_CODE_NOT_REGISTERED` sous ses deux `reason`, `check.refusal` adapté, code inconnu) ; `raisonSansProposition` (les
   sept raisons, raison inconnue) ; `remedeGel` (chaque cause, cause inconnue) ;
   `avertissementApercu` (`found` `"0.00"` → note neutre, autre écart → phrase de 81-5a) ; `causeDeRefus` (`LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN` pleins et des montants ; `null` pour des `details` absents ou incomplets et pour tout autre code) et `motifRefus` qui retombe alors sur sa ligne de table, sans trou ; `FISCAL_YEAR_CLOSED` à `details` nul par sa ligne de table ; `VAT_RECODING_BEFORE_FIRST_YEAR` à année entière et à `null` ; coque : après une application, les résultats de l'autre onglet sont vidés (dans les deux sens, avec un faux second onglet d'essai) ; `VatRecodingReport` avec d'autres libellés ;
+  sélecteur de 81-1d : réglages par ligne (`codes` du chargeur de la date de l'écriture, un seul chargement par date,
+  `accountType`, `accountDefault`, `provenance` de la proposition, « Selon compte : … » sans choix), `onchoose` qui coche
+  et « Aucune » qui décoche, pilotés par les `data-testid` du composant (`vat-recoding-<lineId>-vat-code`,
+  `-option-<code>`, `-none`) — le comportement du composant n'est pas re-testé (81-1d le couvre) ; **codes de test tirés
+  de la fixture `jeu-suisse.test-helper.ts` de 81-1d ou d'une fixture propre, retrouvés par genre et catégorie, jamais
+  par un ancien nom (`VN`, `400N`…)** ;
   page : coque (aucune barre d'onglets avec un seul onglet, `?vue` inconnue → `lignes`), raisons d'écriture (dites une
   fois ; aucun sélecteur pour `RECEIVED_MODE` et `NET_RATE_VAT_LINE` ; sélecteurs offerts pour `ENTRY_PARTLY_CODED` et
   `VAT_LINE_TO_PAIR`), page plus courte que `limit` avec `nextCursor`, filtres, défaut = année en cours, 400 de borne et bouton de borne, `firstAssessedYear: null`, liste vide et lien
@@ -281,7 +299,10 @@ au Change Log et signalé à l'orchestrateur, non corrigé par cette story.
   traduit — garde `e2e-selecteurs-traduits.test.ts`) : société de démonstration assujettie (année réglée et inscription
   posées par l'API), défauts posés (par 82-3a ou l'API des comptes), trois écritures d'achat et une facture validée sans
   code, un exercice clos antérieur avec une écriture ; l'écran montre les propositions, l'écriture de l'exercice clos
-  grisée avec sa cause ; l'utilisateur corrige un code, recode la sélection ; la fiche d'une écriture recodée montre le code
+  grisée avec sa cause ; l'utilisateur corrige un code — le code de remplacement se retrouve par l'API du catalogue
+  (`GET /api/v1/vat-codes?date=`, par genre, catégorie et chiffre ; par exemple achat, chiffre 405, `rateCategory`
+  `normal` : `IPI` dans le jeu de 81-1c), **jamais par un nom écrit en dur** *(adaptation à 81-1c)*, et se choisit par
+  `vat-recoding-<lineId>-vat-code-option-<code>` —, recode la sélection ; la fiche d'une écriture recodée montre le code
   (colonne de 81-5a), ses montants inchangés ; la liste relue ne montre plus ces lignes. Puis période verrouillée : un
   Administrateur confirme l'accusé et recode ; un Comptable voit la phrase et les cases désactivées.
 - **Captures** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`) : le bouton de la liste des
@@ -311,9 +332,11 @@ MCP* : aucun changement (`docs/api-external.md` est tenu par 82-3b). *Migration*
 ## Tasks / Subtasks
 
 - [ ] **T0 — Relire au code les dépendances avant de commencer** : 82-3b fusionnée (forme exacte des réponses,
-  `vat` des lignes, `check`, codes d'erreur, bornes) ; 81-1b (`codeLabel`, `listVatCodes`) ; 88-2 (`freezeCauseLabel`,
+  `vat` des lignes, `check`, codes d'erreur, bornes) ; 81-1b (`codeLabel`, `listVatCodes`) ; 81-1d, fusionnée
+  (`VatCodeSelect`, `libelleOption`, `CodesALaDate`) ; 88-2 (`freezeCauseLabel`,
   `FreezeCause`) ; 81-5a (`vat-entry-warnings.ts`, `isVatAccountRole`, les quatre `VAT_RECODING_*` déjà classés à `AUTRES_CODES_VAT` par 82-3b — AC-8, aucune retouche ici —, la fonction
-  d'options de code de la cellule — la réemployer pour le sélecteur si elle existe) ; 82-2 / 82-2a / 82-2b (composant
+  d'options de code de la cellule — sans objet depuis 81-1d : le sélecteur est `VatCodeSelect`, comme dans la cellule de
+  81-5a reprise) ; 82-2 / 82-2a / 82-2b (composant
   d'accusé, codes de refus) ; lignes citées de la liste des écritures et de `VatSettingsScreen.svelte` ; la fiche 82-4b
   (C-82-4b-2 : noms des pièces qu'elle réemploie, AC-1 bis) — écart de nom ou de forme écrit au Change Log et signalé à
   l'orchestrateur. Écarts au Change Log, ligne lue citée.
@@ -342,7 +365,7 @@ MCP* : aucun changement (`docs/api-external.md` est tenu par 82-3b). *Migration*
 - **Volume** : une écriture peut porter 500 lignes (82-3b) : toutes sont rendues, mais les lignes non candidates d'une
   écriture de plus de 20 lignes se replient sous « Afficher les autres lignes » (contexte, pas d'action).
 - **Délai du lot** *(validation P3)* : `apiClient.post` coupe à 30 s (`REQUEST_TIMEOUT_MS`, `api-client.ts:42`) et ne rejoue jamais un `POST` (`:405-420`). Un lot de 200 écritures peut dépasser ce délai sans que le serveur s'arrête : l'envoi passe `{ timeoutMs: 120_000, retry: false }` (`CallOptions`, `:75-80`), et un `TIMEOUT` ou `NETWORK_ERROR` reste traité en « réponse perdue » (AC-6).
-- **Rendu d'une page** : jusqu'à 5000 lignes (50 écritures par défaut) ; à mesurer au développement avec une page pleine, `limit` par défaut abaissé si le rendu des sélecteurs est trop lent (affichage seul).
+- **Rendu d'une page** : jusqu'à 5000 lignes (50 écritures par défaut) ; à mesurer au développement avec une page pleine, `limit` par défaut abaissé si le rendu des sélecteurs est trop lent (affichage seul). *(Adaptation à 81-1d : chaque ligne candidate rend un `VatCodeSelect`, dont la liste n'est rendue qu'ouverte ; les chargements de codes sont un par date distincte de la page, C-82-3c-14 — à compter avec la mesure.)*
 
 ### References
 
@@ -410,6 +433,17 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
   `error-fiscal-year-closed-generic` aurait fait un second site de gabarit hors du préfixe de la table. Alternatives :
   réemployer `error-fiscal-year-closed-generic` (phrase longue, citant le CO, faite pour une erreur unitaire) ; laisser
   `freezeCauseLabel` écrire une phrase à trou. Réversible : textes et fonction pure.
+
+- **C-82-3c-14** *(adaptation à 81-1c et 81-1d, 2026-12-05)* — **Le code se choisit par le sélecteur partagé de 81-1d,
+  chargé à la date de chaque écriture.** Contexte : la décision de conception de 81-1c (§ 4) factorise le choix d'un code
+  dans un seul composant, dont le libellé porte le taux **à la date de l'opération** ; une page couvre des écritures de
+  dates diverses. Retenu : `VatCodeSelect` par ligne candidate, `codes` d'un chargeur `CodesALaDate` par date distincte de
+  la page (au plus `limit` dates, 50 par défaut, un appel par date grâce au refus de doublon du chargeur), `method`
+  `null`, la proposition affichée par `provenance` (la colonne « source » et ses textes disparaissent). Alternatives :
+  un seul chargeur à la date de fin de période (taux faux pour les écritures d'avant un changement de taux) ; un chargeur
+  par année (moins d'appels, taux faux si une catégorie change en cours d'année) ; une liste sans date (aucun taux au
+  libellé). Réversible : affichage seul ; si la mesure des Dev Notes (*Rendu d'une page*) montre trop d'appels, le
+  regroupement par année est le repli, écrit au Change Log.
 
 ### Questions produit
 
@@ -537,3 +571,15 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
   recyclage constaté, pas de signal de découpage. Axes exercés : les phrases changées par la P4 (AC-3, AC-4, AC-6, AC-8,
   AC-9, Dépendances, T0, C-82-3c-13), citations de code, cohérence avec 82-3b ; non exercés : exécution (aucun gate), le
   reste de la fiche hors du diff. Statut : `ready-for-dev`.
+- 2026-12-05 — **Adaptation à 81-1c et 81-1d (orchestrateur)**. 81-1c (codes lisibles, `atDate`, juridiction) et 81-1d
+  (sélecteur partagé `VatCodeSelect`, chargeur daté `CodesALaDate`) sont fusionnées dans la branche de l'epic ; relu au
+  code : `VatCodeSelect.svelte:39-66` (props), `:261` (`data-testid`), `vat-code-select.ts:162`, `:264`,
+  `vat-codes-at-date.svelte.ts:39` (un appel par date, doublon ignoré), `vat-codes.api.ts:29`, `JEU_SUISSE`
+  `vat_codes.rs:431`. Changements : Dépendances (81-1b, 81-1c, 81-1d fusionnées) ; AC-3, le « sélecteur natif » devient
+  `VatCodeSelect` par ligne candidate (`codes` du chargeur de la date de l'écriture, `accountType`, `method` `null`,
+  `accountDefault`, proposition affichée par `provenance` — la colonne « source » et sa paire de textes disparaissent),
+  code actuel des autres lignes par `libelleOption`, case cochée par `onchoose` ; AC-9, Vitest et E2E sans ancien nom de
+  code (codes retrouvés par genre, catégorie et chiffre via l'API du catalogue), sélecteur piloté par ses `data-testid` ;
+  T0 ; Dev Notes (*Rendu d'une page*) ; choix C-82-3c-14 (un chargeur par date distincte de la page, repli par année).
+  Modules : inchangés. Statut : `ready-for-dev` (inchangé) ; l'adaptation touche l'AC-3 et ajoute un chargement par date :
+  une passe de validation complète est conseillée.
