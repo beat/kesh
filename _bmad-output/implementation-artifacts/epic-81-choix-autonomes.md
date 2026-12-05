@@ -6,6 +6,15 @@ produit sont écrites à part, et le développement suit la proposition de la co
 
 ## Choix
 
+- **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
+  contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
+  le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
+  dans `kesh-db`), et non internes à la route ; les fiches 82-1a, 82-2a, 82-3b, 82-4a et 82-5a les appellent par ces
+  noms. Sans effet sur le comportement prévu.
+- **C-0-7** (orchestrateur, 2026-12-05, même source) — 81-5a, AC-9 (codage tardif des lignes de l'assistant d'achat) :
+  réduit au minimum, l'assistant de 82-1b le remplaçant. 81-5a ne code pas les lignes de l'assistant ; le calcul
+  de l'assistant reste inchangé et ses lignes restent sans code (l'utilisateur peut les coder à la main par la colonne).
+  Évite d'écrire du code jeté ; sans effet sur ce que la conception prévoit à terme (TVA-2.1).
 - **C-0-2** (orchestrateur, 2026-12-03) — Décompte de modules de la règle de splitting préventif : seuls les crates
   Rust et paquets npm comptent ; les manuels et `docs/` n'en sont pas. tva1-3 (cinq modules) n'est donc pas découpée
   malgré le signal de sa fiche ; tva1-1 (six crates avec `kesh-seed`) l'est. Réversible : découpe possible à la
