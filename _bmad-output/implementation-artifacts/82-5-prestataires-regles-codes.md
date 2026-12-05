@@ -45,7 +45,7 @@ livre** (#1605 : aujourd'hui, le rapport de TVA est vide de ces opérations).
 
 Modules touchés par la story entière : `kesh-core` (calcul TVA comprise, plan de codage), `kesh-reconciliation`
 (propositions et revue), `kesh-api` (acceptation, écriture, revue, corps), `kesh-i18n` (catalogues des écrans),
-`frontend` (deux écrans) — **cinq**, à la borne, et **six** si l'étape 0 constate qu'une lecture de plus manque à `kesh-db` *(validation P2 de 82-5a : `kesh-db` est certain — compte de TVA désigné, décision C-82-0-5, et défaut du compte —, 82-5a compte quatre modules ; la story entière en compte six)*. La story est en outre longue :
+`frontend` (deux écrans) — **six** avec `kesh-db`, **certain** *(validation P4 de 82-5a : deux lectures, `company_invoice_settings::find_by_company` — réglages de facturation sans création ni verrou, partagée avec 82-1a, C-82-1a-11 — et le défaut du compte de contrepartie ; le compte de TVA désigné, lui, se choisit par `compte_tva_designe`, qui vit dans `kesh-api`, décision C-82-0-5 ; 82-5a compte quatre modules, la story entière six)*. La story est en outre longue :
 quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le manuel et l'E2E. Elle est donc découpée
 (choix **C-82-5-1**), sur le patron de 81-4 / 81-5 (serveur, puis écrans) :
 
@@ -69,8 +69,7 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
 
 ## Choix communs (numérotation unique pour la story et ses filles)
 
-- **C-82-5-1** — Découpage en 82-5a (serveur) et 82-5b (écrans). *Contexte* : cinq modules à la borne, six possibles
-  (lecture manquante à `kesh-db`), story longue. *Retenu* : découpage dès la fiche, patron 81-4 / 81-5. *Écarté* : une
+- **C-82-5-1** — Découpage en 82-5a (serveur) et 82-5b (écrans). *Contexte* : six modules dont `kesh-db` (deux lectures), story longue. *Retenu* : découpage dès la fiche, patron 81-4 / 81-5. *Écarté* : une
   story unique avec dérogation (une fiche de plus de quatre chemins d'écriture et deux écrans, où une passe de revue
   ne tiendrait pas le tout). *Réversible* avant la validation de 82-5a.
 - **C-82-5-2** — **Périmètre des chemins codés** : ceux où **une règle ou un réglage choisit la contrepartie** et où
@@ -108,3 +107,6 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
   proposition implicite) sont dans la fille. Statut inchangé (`split`).
 - 2026-12-05 — Validation P3 de 82-5a : correspondance « ligne de TVA » complétée (impôt préalable calculé seulement
   sur un code choisi, C-82-5-22 ; compte de TVA désigné, C-82-5-5). Statut inchangé (`split`).
+- 2026-12-05 — Validation P4 de 82-5a : décompte des modules rectifié (`kesh-db` : `find_by_company` et le défaut du compte ;
+  le compte de TVA désigné vit dans `kesh-api`) ; C-82-5-27 (plan calculé à l'application et à la revue) et C-82-5-28
+  sont dans la fille. Statut inchangé (`split`).
