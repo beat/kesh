@@ -528,10 +528,36 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **178** (reprise de la 0.22.0, 0865ab9f7, dans epic/56-liens-de-compte-v2, 2026-11-30) : 177 (main) + 1 (Epic 56,
 // `gapAccountLabel`) ; `conforme` **157** (155 + 2, `NO_ACCOUNT_LABEL`), `ecartee` **21** (22 + 1 − 2), confirmés par la garde avant le commit de la fusion
 // (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
+// **177 → 178** (Story 73-1a, #984, 2026-12-01) : `payoutLabel` (`bank-accounts/+page.svelte`, `conflictDisplayValues`),
+// le nom du compte de versement d'un compte Stripe relu, par `bankAccountName` (donnée) ou `#<id>` ; `conforme`
+// **155 → 156**, `ecartee` **22**, relevés par la garde (« expected 178 to be 177 », `e73/73-1a/vitest-complet.log`).
+// **178 → 179** (revue P1 de la 73-1a, lot des LOW) : `missingAccountLabel`, l'appel `i18nMsg` unique du libellé d'un compte
+// introuvable, qui remplace `#<id>` ; `conforme` **156 → 157**, `ecartee` **22**, relevés par la garde (« expected 179 to be 178 »).
+// **+1** (Story 73-1c, #986, 2026-12-01) : `changedFieldLabel` (`SupplierInvoiceForm.svelte` : chaque branche délègue
+// à `i18nMsg`, aucun littéral). Fusion dans epic/73 (2026-12-02) : 179 + 1, valeur recomptée par la garde.
+// **181** (fusion de l'Epic 73 dans release/2026-12-04, 2026-12-03) : 178 (main, v0.23.0) + 3 (Epic 73 : 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**, à confirmer par la garde.
+// **179** (story 76-1, #1818, 2026-12-03) : 178 + 1 (la fonction exportée `userRoleLabel` de `shared/utils/role-label.ts`, dont le nom
+// finit en `Label` ; `ROLE_OPTIONS` n'est pas retenue : la garde ne prend que les suffixes `Label`, `Text` ou `Display`) ; `conforme` **158**, `ecartee` **21**, relevés par la garde.
+// **182** (fusion de l'Epic 76 dans release/2026-12-04, 2026-12-03) : 181 + 1 (Epic 76 : 178 → 179, `userRoleLabel`) ; `conforme` **161**, `ecartee` **21**, à confirmer par la garde.
+// **177 → 179** (Story 67-1b, #401) : deux déclarations neuves, classées conformes par la garde ; `conforme`
+// **155 → 157**, `ecartee` **22**, relevés par la garde (« expected 179 to be 177 »,
+// `kesh-gate-logs/e67/67-1b/vitest-1.log`).
+// **180** (D36, 2026-12-02) : 179 + 1 (déclaration neuve de `ReminderSendDialog.svelte`, classée conforme) ;
+// `conforme` **158**, `ecartee` **22**, relevés par la garde (« expected 180 to be 179 »).
+// **181** (fusion de la 67-1b dans epic/67-ecritures-justes-suite, 2026-12-04) : 178 (main 0.23.0) + 3 (Story 67-1b et D36,
+// 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**.
+// **185** (fusion de l'Epic 67 dans release/2026-12-05, 2026-12-04) : 182 (main, v0.23.1) + 3 (Epic 67 : 178 → 181) ;
+// `conforme` **164** (161 + 3), `ecartee` **21**, à confirmer par la garde.
+// **179** (Story 74-4a) : 178 + 1 (`buttonLabel` d'`AccountInfo.svelte`, deux appels `i18nMsg` littéraux) ;
+// `conforme` **158**, `ecartee` **21**, relevés par la garde (« expected 179 to be 178 »).
+// **186** (fusion de l'Epic 74, PR #1861, dans release/2026-12-05, 2026-12-04) : 185 (main v0.23.1 et Epic 67) + 1
+// (Epic 74 : 178 → 179) ; `conforme` **165** (164 + 1), `ecartee` **21**, confirmés par la garde (vitest ciblé, 2026-12-04).
 // **180** (Story 88-1a, gel de compte) : 178 + 2 (`freezeMarkLabel` de la page du plan comptable et `modeLabel`
 // du dialogue de levée, chacune par des appels `i18nMsg` littéraux) ; `conforme` **159** (157 + 2), `ecartee`
 // **21**, relevés par la garde (« expected 180 to be 178 »).
-const CANDIDATES_ATTENDUES = 180;
+// **188** (reprise de `main` par l'Epic 88, 2026-12-05) : 186 (main) + 2 (Epic 88 : 178 → 180) ; `conforme` **167**
+// (165 + 2), `ecartee` **21**, à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 188;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1048,7 +1074,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 159 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 167 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

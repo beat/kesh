@@ -291,13 +291,24 @@ const PREFIXES = [
  * `$GATE_LOGS/e63/t4-vitest-1.log`) — `supplier-invoices-cancel-blocked-period-locked`
  * (`invoice-cancel.ts`), le motif de la période verrouillée.
  *
+ * Story 73-1c (#986) : **481 → 493**, relevé par la garde (`expected 493 to be 481`,
+ * `kesh-gate-logs/e73/73-1c/unit-1.log`), non additionné — les douze clés
+ * `supplier-invoices-edit-…` (trois avis et leurs liens, l'intitulé de la liste, cinq libellés
+ * courts de champ).
+ *
+ * Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
+ * page des lots) ; fusion dans epic/73 (2026-12-02) : 493 + 2 = **495**, à confirmer par la garde.
+ *
  * Story 88-1b : **481 → 482**, relevé par la garde (`expected 482 to be 481`,
  * `logs/1b-final/front-test-unit.log`) — `error-lettering-account-frozen`
  * (`open-items-labels.ts`), la prévision du délettrage d'un groupe gelé. Revue de code P1 de
  * 88-1b : **482 → 483** (`expected 483 to be 482`) —
  * `supplier-invoices-unvalidate-blocked-account-frozen` (`supplier-invoice-unvalidate.ts`).
+ *
+ * Reprise de `main` par l'Epic 88 (2026-12-05), les deux côtés gardés : 495 (main) + 2 (Epic 88 : 481 → 483)
+ * = **497**, à confirmer par la garde.
  */
-const CLES_RELEVEES = 483;
+const CLES_RELEVEES = 497;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

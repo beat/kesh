@@ -254,6 +254,8 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
         "value_date",
         ClasseB,
     ),
+    // Story 74-4a — le résumé d'un compte : `borner_opt(query.date, "date")` au handler.
+    ("routes/reports.rs", "AccountSummaryQuery", "date", ClasseB),
     ("routes/reports.rs", "GeneralLedgerQuery", "from", ClasseB),
     ("routes/reports.rs", "GeneralLedgerQuery", "to", ClasseB),
     (
@@ -576,10 +578,11 @@ fn l_inventaire_n_est_pas_vide() {
 /// 70 depuis la Story 37-1 (AC-11 : `FinalizeRequest`, deux dates ; 68 avant) ;
 /// 72 depuis la Story 38-12a (`DownloadRequest` du téléchargement PayPal, `from`
 /// et `to`, bornés par `dates_recues::date`) ; 74 depuis la Story 40-8b (le
-/// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ;
-/// 78 depuis la Story 88-1a (`FreezeAccountRequest` et
-/// `UnfreezeAccountRequest`, deux bornes chacune, en exception de classe B).
-const COMPTE_CHAMPS: usize = 78;
+/// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ; 75
+/// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B) ; 79 depuis la
+/// Story 88-1a (`FreezeAccountRequest` et `UnfreezeAccountRequest`, deux bornes
+/// chacune, en exception de classe B), à la reprise de `main`.
+const COMPTE_CHAMPS: usize = 79;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde
