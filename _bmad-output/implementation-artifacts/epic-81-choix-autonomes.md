@@ -25,6 +25,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (sélecteur unique). Les points de juridiction visant 81-4b (contrôle de la ligne `tax` par juridiction, filtre `CH`
   en TDFN) vont dans 81-1c, 81-4b étant déjà en développement ; ordre : 81-4b et 81-5b fusionnées, puis 81-1c, 81-1d,
   81-5a (qui emploie le sélecteur), le solde. L'epic compte douze stories.
+- **C-0-11** (orchestrateur, 2026-12-05, validation P4 de 81-1c) — **81-1c simplifiée** : la règle d'antériorité des codes
+  (C-1c-22, C-1c-24, C-1c-27) et le renommage de l'ancien jeu (C-1c-18, C-1c-25, Q-1c-7 ; moitié de C-1c-5) recyclaient
+  depuis trois passes pour un cas qui n'existe que sur des bases de développement ou de démonstration non publiées
+  (aucune version livrée n'a porté l'ancien jeu). *Installer le jeu suisse* n'installe que le jeu définitif et ignore un
+  code présent ; l'ancien jeu se recrée ; `valider_code` s'applique au `POST` et au `PUT`, avec une seule exception testée
+  — un `PUT` qui ne change que `active`. Alternative écartée : garder le renommage (coût de revue disproportionné).
+  Réversible.
 - **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
   contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
   le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
@@ -1150,6 +1157,7 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   troisième raison d'ignorer un renommage, `in_use`, quand la nouvelle définition change un champ gelé d'un code employé
   (`383` → `APSETR`, `415` → `COR`) ; le nouveau code s'installe alors à côté. Alternative : renommer quand même (écartée :
   contourne le gel des champs d'un code employé). Réversible ; Q-1c-7.
+  *(Retiré par C-0-11 : plus de renommage de l'ancien jeu.)*
 - **C-1c-19** (81-1c) — Deux clés par code du jeu : `vat-code-std-<code>` (nom clair, affiché dans les listes et le
   sélecteur) et `vat-code-std-<code>-description` (la description de la liste arrêtée, affichée sous le nom et cherchée
   par le sélecteur). Réversible (textes).
@@ -1164,6 +1172,7 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   laissé en place (`in_use`) ne pourrait plus être désactivé (le `PUT` revalide le code entier, le gel interdit de le
   rendre conforme). Alternatives : garder 383 admis pour `acquisition` (écartée : le chiffre est dérivé, conception) ;
   une route de désactivation à part (écartée : élargit le contrat pour un seul cas). Réversible.
+  *(Retiré par C-0-11 : plus de règle d'antériorité ; seule exception : un `PUT` qui ne change que `active`.)*
 - **C-1c-23** (81-1c, validation P1) — Routes suisses et objets étrangers : `PUT`/`DELETE /vat-rates/{id}` d'un taux non
   `CH` → `404`, comme les inscriptions (C-1c-15) ; l'export global lit toutes les inscriptions (lecture non filtrée), les
   lectures du réglage seules filtrent `CH`/`domestic`. Sans effet aujourd'hui (aucun objet étranger hors des fixtures).
@@ -1173,10 +1182,12 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   règle d'antériorité (C-1c-22) a besoin de l'état antérieur. Conséquence visible : un `PUT` fautif sur un code absent ou
   périmé rend `404`/`409` et non `400`. Alternative : lire l'antérieur avant `analyser` (écartée : lecture et verrou avant
   tout contrôle de forme). Réversible.
+  *(Annoté par C-0-11 : maintenu pour l'exception seule — la règle de `valider_code` se lève après la lecture du code.)*
 - **C-1c-25** (81-1c, validation P2) — `REMPLACEMENTS_JEU_1A` porte la **définition d'origine complète** de chacun des
   vingt et un anciens codes (copie de la liste de 81-1a), non les seuls noms : « porte encore sa définition d'origine » ne
   se décide pas sans elle. Un ancien code désactivé et intact est renommé et reste inactif ; raison d'ignorance : première
   vraie de `target_exists`, `modified`, `in_use`. Réversible.
+  *(Retiré par C-0-11 : plus de `REMPLACEMENTS_JEU_1A`.)*
 - **C-1c-26** (81-1c, validation P2) — `COR` et `CORRED` (415 à catégorie) entrent dans les avertissements base × taux de
   81-4b : la correction se calcule base × taux, comme la liste arrêtée le dit en les distinguant par le taux ; le rang 8
   reste inchangé pour `DIMCP*` (un code de vente au débit d'une charge reste refusé). Alternative : couper les avertissements
@@ -1190,10 +1201,12 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
 
 #### Questions produit (81-1c, reprise)
 
+  *(Retiré par C-0-11 : plus de gel ; sans objet.)*
 - **Q-1c-5** — Un code étranger se juge-t-il par l'assujettissement suisse (rang 3) ? *Proposition suivie* : non.
 - **Q-1c-6** — `COR` et `CORRED` valides pour les trois méthodes ? *Proposition suivie* : oui, comme l'ancien `415`.
 - **Q-1c-7** — Ancien code employé dont la nouvelle définition change un champ gelé : renommer ? *Proposition suivie* :
   non (`in_use`), le nouveau code s'installe à côté.
+  *(Retiré par C-0-11 : question retirée.)*
 - **Q-1c-8** — Le chiffre 415 se calcule-t-il base × taux (avertissements de 81-4b appliqués à `COR`/`CORRED`) ou est-il un
   montant d'impôt saisi tel quel ? *Proposition suivie* : base × taux (C-1c-26).
 
