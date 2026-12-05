@@ -1099,3 +1099,19 @@ Modifiés : `crates/kesh-core/src/accounting/mod.rs`, `crates/kesh-core/src/type
     (`vat-settings`, `homepage-settings`, `vat-rates-form` ; la spec temporaire des captures, non versionnée, non
     rejouée). Un premier passage nextest (`rp1-full`, borne de L7 à 10) rendait 2 échecs, dont celui de L7 corrigé
     ci-dessus.
+- 2026-12-05 — **Revue de code P2** (passe ciblée, une lentille, modèle B ; rapport hors dépôt
+  `kesh-gate-logs/epic-tva/tva1/tva1-3-review-p2.md`) : CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 5.
+  - **L-1 corrigé** — l'aide « le taux forfaitaire n'est pas offert » est conditionnée à
+    `!methods.includes('flat_rate')` (prémisse lue : l. 550 testait `rules.flatRateAllowed`, alors que la liste reçoit
+    la méthode courante) ; assertion d'absence de l'aide ajoutée au test L3 de l'écran.
+  - **L-2 corrigé** — la troncature à 50 années de `REGISTRATION_YEARS_NOT_SET` est dite au manuel FR (« la liste
+    s'arrête aux cinquante premières ») ; `docs/api-external.md` ne décrit pas ce code : rien à y changer.
+  - **L-3 corrigé** — test d'API `reference_afc_enregistree_rognee` (`vat_settings_e2e`) : `"  AFC-1  "` relu
+    `AFC-1`, 64 caractères entourés d'espaces admis et stockés rognés.
+  - **L-4 corrigé** — entrée C-3-32 du registre annotée « remplacé par C-3-37 ».
+  - **L-5 rejeté** — prémisse fausse : `main`, l'epic et la story ont la même forme d'en-têtes du squash ; les comptes
+    `/*!50503` et `/*!40101` ne diffèrent que des tables ajoutées. Renvoyé en issue : aucun.
+  - Fichiers de production : `VatSettingsScreen.svelte` seulement (L-1) ; kesh-db non touché.
+  - Gates : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert ; nextest ciblée `binary(vat_settings_e2e)`
+    **12/12** (place 2, `review-p2`) ; frontend : check 0 erreur, lint-i18n-ownership, Vitest **6593/6593** (6 tranches,
+    375 fichiers), build verts ; E2E partiel `vat-settings`, port 3463 : **2/2**.

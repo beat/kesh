@@ -1075,3 +1075,46 @@ async fn horloge_delai_d_annonce_et_changement_en_cours_d_annee(pool: MySqlPool)
     .await;
     assert_eq!(st, 200, "{r}");
 }
+
+/// Revue de code P2, L-3 : la route enregistre la référence AFC rognée, et admet
+/// une référence de 64 caractères entourée d'espaces (le rognage précède le contrôle de longueur).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reference_afc_enregistree_rognee(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    inscrire(&app, &s).await;
+    let corps = |reference: String| {
+        json!({"method": "effective", "periodicity": "quarterly", "consideration": "received",
+               "afcReference": reference, "reason": "Autorisation de l'AFC"})
+    };
+    let (st, r) = put(
+        &app,
+        "/api/v1/vat-settings/years/2031",
+        &s.jwt,
+        corps("  AFC-1  ".into()),
+    )
+    .await;
+    assert_eq!(st, 201, "{r}");
+    assert_eq!(r["afcReference"], "AFC-1", "{r}");
+    let stockee: Option<String> =
+        sqlx::query_scalar("SELECT afc_reference FROM vat_years WHERE year = 2031")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stockee.as_deref(), Some("AFC-1"));
+    // 64 caractères entourés d'espaces : admis une fois rognés.
+    let longue = "x".repeat(64);
+    let (st, r) = put(
+        &app,
+        "/api/v1/vat-settings/years/2032",
+        &s.jwt,
+        corps(format!("  {longue}  ")),
+    )
+    .await;
+    assert_eq!(st, 201, "{r}");
+    let stockee: Option<String> =
+        sqlx::query_scalar("SELECT afc_reference FROM vat_years WHERE year = 2032")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stockee.as_deref(), Some(longue.as_str()));
+}

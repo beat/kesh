@@ -268,5 +268,7 @@ describe('VatSettingsScreen', () => {
 		expect((screen.getByTestId('vat-settings-year-method-select') as HTMLSelectElement).value).toBe(
 			'flat_rate',
 		);
+		// revue P2, L-1 : pas d'aide « n'est pas offert » à côté d'un taux forfaitaire offert
+		expect(screen.queryByTestId('vat-settings-flat-rate-hint')).toBeNull();
 	});
 });

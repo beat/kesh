@@ -547,7 +547,7 @@
 							{/each}
 						</select>
 					</label>
-					{#if data && !data.rules.flatRateAllowed}
+					{#if data && !methods.includes('flat_rate')}
 						<p class="text-muted-foreground text-xs" data-testid="vat-settings-flat-rate-hint">
 							{i18nMsg(
 								'vat-settings-flat-rate-hint',

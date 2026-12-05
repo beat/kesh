@@ -351,7 +351,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   forme générique sur `&mut **tx` n'est pas `Send` (inférence de durée de vie de `Acquire<'a>`), ce qui rend le
   handler non montable ; la forme sur connexion le permet, et tva1-4 l'appellera dans sa transaction. Alternative :
   une seule forme sur connexion (écartée : l'export global et les tests lisent sur le pool). Réversible.
-- **C-3-32** (développement) — `year_has_filed_period` prend `&mut Transaction` (et non un exécuteur générique) :
+- **C-3-32** (développement ; *remplacé par C-3-37, annoté le 2026-12-04, revue P2*) — `year_has_filed_period` prend `&mut Transaction` (et non un exécuteur générique) :
   il n'est appelé que sous le verrou de société. Réversible à la branche des dépôts (TVA-4.1).
 - **C-3-33** (développement) — L'avertissement d'année réévalué pour une **inscription** touche l'année elle-même
   (tous ses avertissements d'année, dont la couverture `YEAR_PARTIALLY_REGISTERED`) et ses trois suivantes réglées
