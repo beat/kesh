@@ -15,7 +15,7 @@ partie de `epic/82-saisie-recodage`. **Issues** : aucune (`refs` seulement si un
 mot-clé de fermeture). **Migration** : **aucune**. **Type** : aucun changement du contrat de l'API (consomme la route
 de 82-2a), release `c`.
 
-**Modules touchés (règle de splitting préventif) : deux** — `frontend` (bouton, dialogue, client, types, tests),
+**Modules touchés (règle de splitting préventif) : deux** — `frontend` (bouton, dialogue, client, types, tests, et les phrases de la fiche de 88-2 devenues fausses, C-82-2-25),
 `kesh-i18n` (libellés de l'écran, quatre catalogues). Aucun crate Rust de code modifié.
 
 ## Dépendances
@@ -55,7 +55,17 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   couvre pas le besoin** — `entry.modifiable` faux **ou** `editPermission.amounts.verdict` différent de `allowed` — **et**
   qu'**au moins un champ du dialogue soit modifiable** (un verdict `vatAttributes` ou `otherAttributes` non `refused`
   **et**, pour `otherAttributes` seul, une écriture sans garde de propriété : sinon le dialogue s'ouvrirait entièrement
-  désactivé, test), et que l'écriture n'est pas une réévaluation. **Un verdict `needsAcknowledgement` compte comme
+  désactivé, test), et que l'écriture n'est pas une réévaluation. **`vatAttributes` ne compte comme modifiable que si
+  le dialogue montrerait des cellules de TVA** *(validation P4, M2)* : même prédicat `showVatCodeField` de 81-5a que
+  ci-dessous (« Quelles cellules ») — `carriesCode` = une ligne de l'écriture porte un code, `hasActiveCode` = `vatCodes`
+  (chargés par la fiche, 81-5a AC-1) compte un code actif, `registration` tiré du statut de la **date de l'écriture**
+  (`getVatStatus(entry.entryDate)`, lu par la fiche **seulement quand la décision en dépend** : aucune ligne codée, un
+  code actif, `vatAttributes` non refusé, et `otherAttributes` ne suffisant pas à offrir le bouton ; statut pas encore
+  arrivé → `'pending'`, bouton absent ; échec → `'unknown'`, bouton offert, le serveur juge). Sans cela, une société
+  non assujettie verrait le bouton sur **toutes** ses écritures de pièce, pour un dialogue sans aucun champ modifiable (C-82-2-26).
+  Tests : société `not_registered`, écriture de facture d'une période ouverte : absent, et aucun appel au statut quand
+  une ligne est codée ou qu'aucun code n'est actif ; même écriture, statut `subject` : présent ; statut en échec :
+  présent. **Un verdict `needsAcknowledgement` compte comme
   « modifiable » pour tout rôle d'écriture** *(validation P3)* : un Comptable ouvre alors un dialogue **informatif**
   (phrase de l'accusé, champs désactivés, envoi désactivé : ci-dessous), jamais un dialogue qui s'ouvre sans rien dire
   (C-82-2-24). **Deux boutons sous gel des montants** *(validation P3, C-82-2-21 : la phrase d'origine « pas deux
@@ -73,20 +83,29 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   `routes/journal_entries.rs:258-265` sur `epic/tva-8-gels`) : sur une écriture de pièce d'un exercice clos, il vaut
   `FISCAL_YEAR_CLOSED` et tait la pièce. L'écran **ne s'y fie donc pas seul** : la garde de propriété se lit aussi sur
   `reversalBlockedBy` (motifs de contre-passation, calculés **sans** les gels : toute valeur autre que
-  `ACCOUNT_ARCHIVED` est une garde de propriété, celle-là même que `modification_guard` retient, `journal_entries.rs:1637-1640`),
+  `ACCOUNT_ARCHIVED` est une garde de propriété, celle-là même que `modification_guard` retient, `repositories/journal_entries.rs:1637-1640` sur la branche de l'epic, `:1698` sur `epic/tva-8-gels`),
   et sur `modificationBlockedBy` ∈ {`OWNED_BY_*`, `IS_A_REVERSAL`, `ALREADY_REVERSED`, `MATCHED_BANK_TRANSACTION`,
   `DETACHED_SUPPLIER_SETTLEMENT`} ; la réévaluation, sur `modificationBlockedBy` = `ENTRY_IS_FX_REVALUATION`. T0 relit
   le calcul de `reversalBlockedBy`. **Limite écrite** : une réévaluation, ou un règlement de facture fournisseur
   annulée dont le paiement est détaché (`DETACHED_SUPPLIER_SETTLEMENT`, absent des motifs de contre-passation :
-  `modification_guard` le lit à part, `journal_entries.rs:1648-1658`),
+  `modification_guard` le lit à part, `repositories/journal_entries.rs:1648-1658` sur la branche de l'epic, `:1707` sur `epic/tva-8-gels`),
   d'un exercice clos ou d'une période verrouillée **n'est pas reconnu à l'écran** (aucun champ ne le porte alors, et
   l'API ne s'élargit pas pour lui) ; le bouton s'offre, et le serveur le refuse (`409 ENTRY_IS_FX_REVALUATION`, ou
   `ENTRY_NOT_MODIFIABLE` pour le libellé et le projet), message affiché dans le dialogue. Plus généralement, tout refus
   du serveur (`409 ENTRY_NOT_MODIFIABLE`, `ENTRY_IS_REVERSED`, `ENTRY_IS_FX_REVALUATION`, `OPTIMISTIC_LOCK_CONFLICT`,
-  `400` de TVA avec `details.line` = rang de la ligne dans l'écriture) s'affiche par son message dans le dialogue, sans
-  le fermer. Tests Vitest : écriture de facture d'un exercice clos (libellé et projet désactivés, TVA désactivée par le
-  verdict) ; écriture de pièce d'une période verrouillée (TVA active, libellé et projet désactivés) ; refus `409`
+  `400` d'une ligne, `details.line` traduit selon sa famille : puce suivante) s'affiche par son message dans le dialogue, sans
+  le fermer. Tests Vitest : écriture **saisie à la main** d'un exercice clos (TVA désactivée par le verdict, libellé et
+  projet ouverts, avec accusé) ; écriture de **facture** d'un exercice clos : bouton absent (TVA refusée, libellé et
+  projet gardés : rien de modifiable — *validation P4, M1 : le test décrivait un dialogue que le bouton n'ouvre
+  jamais*) ; écriture de pièce d'une période verrouillée (TVA active, libellé et projet désactivés) ; refus `409`
   affiché.
+- **Le rang d'une ligne refusée a deux sens** *(validation P4, M4)* : les refus de **forme** du geste (`400
+  VALIDATION_ERROR` sur `lines[i].vat.baseAmount` ou `lines[i].lineId`, `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED`) portent
+  `details.line` = **rang dans `lines` de la requête** (82-2a, AC-1), et le dialogue n'envoie que les lignes changées ;
+  les refus de **contrôle** (les dix codes de 81-4b) portent le **rang dans l'écriture** (82-2a, AC-6). Le dialogue
+  traduit donc par famille : rang de la requête → `lineId` de l'élément envoyé → ligne affichée ; rang d'écriture →
+  ligne affichée (l'ordre de `line_order`). Une fonction pure, testée sur les deux familles (une base « 0 » sur la
+  seconde ligne changée, qui est la quatrième de l'écriture, s'affiche sous la quatrième).
 - **Le dialogue** `frontend/src/lib/features/journal-entries/LineAttributesDialog.svelte` : les lignes (compte, débit,
   crédit **en lecture seule**), et par ligne **la liste des codes** (codes actifs et code inactif déjà porté, libellé par
   `codeLabel` de 81-1b, plus *Aucun*), le **rôle** et le **groupe** — **affichés, dérivés, non saisis** (C-82-2-22 :
@@ -95,7 +114,10 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   **base déclarée** (`baseAmount`, champ montant lu par `readJournalAmount`, **seulement sur une ligne `tax`**), le projet
   (liste des projets chargée à l'ouverture, comme `editProjects` du formulaire) ; le libellé de l'écriture. **Les
   comptes** (leur rôle) se lisent de la liste des comptes que la fiche charge déjà pour le formulaire ou, à défaut, par le
-  même client que lui (T0). *(Validation P3.)*
+  même client que lui (T0). *(Validation P3.)* **Comptes non chargés** (`accountsLoadError`, `[id]/+page.svelte:272-277`)
+  *(validation P4, L2)* : le rôle ne se dérive plus ; les cellules de TVA s'affichent **désactivées**, avec un avis
+  (« Les comptes n'ont pas pu être chargés : rechargez la page pour corriger la TVA »), le libellé et le projet restant
+  ouverts selon leur verdict — jamais un rôle `base` posé par défaut sur un compte qu'on ne connaît pas.
   - **Quelles cellules de TVA, selon la date de l'écriture** (C-82-2-23) : le statut de la date (`getVatStatus`, 81-3)
     et le prédicat `showVatCodeField` de 81-5a décident, **comme au formulaire** : société non inscrite
     (`not_registered`) et aucune ligne codée → **aucune cellule de TVA** (le dialogue ne porte que le libellé et les
@@ -103,7 +125,8 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
     statut illisible → cellules et avis (le serveur juge). **Méthode TDFN ou taux forfaitaire** : aucune ligne `tax`
     ne s'ajoute ni ne se garde (`VAT_TAX_LINE_NOT_ALLOWED`) — le dialogue **n'ajoute jamais de ligne** (le geste ne crée
     ni ne supprime de ligne) ; il montre la phrase de 81-5a (« la base se saisit TVA comprise ») et retire le code d'une
-    ligne `tax` si l'utilisateur le demande. **Rôles différés** (`VatPayableDeferred`, `VatRecoverableDeferred`) :
+    ligne `tax` si l'utilisateur le demande ; un code posé sur un compte de TVA (rôle `tax`) n'est pas empêché, **comme
+    au formulaire** : le serveur le refuse sous la ligne (`VAT_TAX_LINE_NOT_ALLOWED`) *(validation P4, L4)*. **Rôles différés** (`VatPayableDeferred`, `VatRecoverableDeferred`) :
     cellule du code désactivée sauf *Aucun* (`VAT_ROLE_DEFERRED_NOT_SUPPORTED` jusqu'à TVA-7). **Recoder une base**
     d'un groupe qui a une ligne `tax` laisse cette ligne sans base : le serveur la refuse
     (`VAT_TAX_LINE_WITHOUT_BASE` ou `VAT_GROUP_MIXED_CODES`), sous la ligne ; l'utilisateur recode la ligne `tax` dans le
@@ -113,13 +136,17 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
     n'est **pas** appelé (le compte étant en lecture seule, aucun « choix de compte » ne le déclencherait d'ailleurs) ;
     proposer un lot de codes est l'affaire du recodage (82-3).
   - **Refus de TVA sous la ligne** : les codes `VAT_*` du `400` (`details.line` = rang de la ligne **dans
-    l'écriture**, soit l'ordre des lignes affichées : le dialogue les montre toutes, sans saut) se rendent sous la ligne
+    l'écriture** pour les dix codes de contrôle, soit l'ordre des lignes affichées : le dialogue les montre toutes, sans
+    saut ; rang dans la requête pour `VAT_ROLE_DEFERRED_NOT_SUPPORTED`, refus de forme — traduction de la puce « Le rang
+    d'une ligne refusée a deux sens ») se rendent sous la ligne
     par `vat-refusals.ts` de 81-5a (`isVatRefusalCode`), non par un second tableau ; un code inconnu s'affiche par son
     message de serveur.
   Les champs se désactivent selon `editPermission` : TVA si `vatAttributes` est `refused`, libellé et
   projet si `otherAttributes` est `refused` ou si l'écriture porte une garde de propriété (ci-dessus) : phrase « Le
   libellé d'une écriture de pièce ne se change pas ; son projet se change depuis la pièce, quand elle l'offre ».
-  Le dialogue n'envoie que **ce qui a changé** (diff local ; la `version` de la fiche).
+  Le dialogue n'envoie que **ce qui a changé** (diff local ; la `version` de la fiche) ; **rien de changé, envoi
+  désactivé** (et gardé dans la fonction d'envoi, patron `if (submitting || !changed) return;`,
+  `ProjectReassignDialog.svelte:78`) : 82-2a refuse en `400` une requête sans libellé ni ligne *(validation P4, L1)*.
 - **L'accusé** : patron du dialogue partagé de la réaffectation (`frontend/src/lib/features/projects/ProjectReassignDialog.svelte`,
   `send(acknowledge)`, `:75-84`) — sur `409 LINE_ATTRIBUTES_CLOSED_PERIOD`, une confirmation qui nomme les exercices et
   la borne (dates en forme suisse), puis le renvoi avec `acknowledgeClosedPeriods: true` ; sur `403 …_ADMIN_ONLY`, le
@@ -147,7 +174,29 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   `frontend/scripts/lint-i18n-ownership.js:62-66` ; patron de 81-5a, `journal-entries-vat-warning-`) *(validation P2)* ;
   un seul repli `i18nMsg` par clé égal à la valeur fr-CH (gardes `i18n-un-repli-par-cle.test.ts`,
   `lint-i18n-ownership`), **`sitesTotal`** de `i18n-keys.test.ts` recompté depuis la source après la fusion. Les messages
-  d'erreur du serveur (`error-line-attributes-*`) sont ceux de 82-2a, non recopiés.
+  d'erreur du serveur (`error-line-attributes-*`) sont ceux de 82-2a, non recopiés. *(Validation P4, L3.)* **Deux gardes
+  de plus** : `i18n-libelle-en-dur.test.ts` — toute déclaration neuve en `*Label`, `*Text` ou `*Display` passe par
+  `i18nMsg` (ou rend une donnée) et fait bouger `CANDIDATES_ATTENDUES` (`:561`) et la ventilation (`:1078`), recomptés
+  par la garde et la déclaration **nommée** au commentaire, non ajustés au jugé ; `i18n-entrees-a-variables.test.ts` —
+  une entrée à variables (libellé d'accessibilité « Code TVA, ligne { $line } », avis d'accusé) a un repli en
+  `{ $x }`, jamais un gabarit JS, ses arguments en objet littéral en 3ᵉ argument d'`i18nMsg`, et les mêmes variables
+  dans les quatre locales. Le rôle affiché (« Base », « TVA ») reprend le libellé de rôle de la colonne TVA de 81-5a
+  (AC-10 de sa fiche), non une seconde clé.
+- **Textes de la fiche devenus faux** *(validation P4, M3, C-82-2-25)* : à côté du bouton, des phrases de la fiche
+  disent l'écriture figée ou en lecture seule — motifs `modificationBlockerLabel` (`blocker-messages.ts:90`, `:95`,
+  `:109` sur `epic/tva-8-gels`, clés `journal-entries-modify-blocked-fiscal-year-closed`, `-later-fiscal-year-closed`,
+  `-period-locked` : « … elle est figée. Corrigez-la par une contre-passation. ») et `editPermissionNotice` de 88-2
+  (`edit-permission-messages.ts:119`, `journal-entries-freeze-remaining-read-only` « L'écriture est en lecture seule. »,
+  dont le test `edit-permission-messages.test.ts:124-127` est le cas même d'une pièce sous verrou où le bouton s'offre ;
+  `:124`, `journal-entries-freeze-remaining-attributes`, qui sous gel des montants ne nomme pas le code TVA). Les trois
+  motifs se réécrivent pour ne parler que **des montants** (« … ses montants restent figés : corrigez-les par une
+  contre-passation. »), vrai que le bouton s'offre ou non ; `remaining` rend, **quand le bouton est offert**, une phrase
+  neuve (`journal-entries-line-attributes-remaining`, « Les montants ne se modifient plus ; le code TVA, la base
+  déclarée, le libellé et les projets se corrigent par *Modifier les attributs*. ») au lieu de « lecture seule » ; la
+  phrase du gel des montants nomme aussi le code TVA. Valeurs changées dans les quatre catalogues et dans les replis
+  (garde `i18n-un-repli-par-cle`) ; tests de `blocker-messages.test.ts` et `edit-permission-messages.test.ts` mis à
+  jour, cas « pièce sous verrou » : la phrase neuve. Le prédicat « bouton offert » est **une** fonction pure, partagée par
+  le bouton et `editPermissionNotice` (DRY).
 - **Tests Vitest** : visibilité du bouton (modifiable sans gel : absent ; verrou de période : présent ; gel complet :
   absent ; gel des montants : présent, **à côté de *Modifier*** (C-82-2-21) ; Consultation : absent ; pièce d'un exercice
   clos : absent — TVA refusée, autres attributs gardés ; **Comptable sous verrou de période : présent, dialogue
@@ -156,7 +205,9 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   groupe dérivés** (code posé sur une base : rôle `base` et groupe de `groupFor` ; code posé sur un compte de TVA : rôle
   `tax` ; base d'un code changée dont la ligne `tax` est gardée : refus de TVA sous la ligne, puis les deux lignes
   recodées dans un envoi), **cellules selon le statut** (`not_registered` sans ligne codée : aucune cellule ; `year_not_set` :
-  cellules et avis ; TDFN : aucune ligne `tax` offerte, phrase de 81-5a ; rôle différé : *Aucun* seul ; base déclarée
+  cellules et avis ; TDFN : phrase de 81-5a, et un code posé sur un compte de TVA rend le refus
+  `VAT_TAX_LINE_NOT_ALLOWED` sous la ligne (réponse simulée) ; comptes non chargés : cellules désactivées, avis ;
+  envoi désactivé sans changement ; rôle différé : *Aucun* seul ; base déclarée
   seulement sur une ligne `tax`), **aucun appel `proposeVatCode`** à l'ouverture ni au changement de code, parcours
   d'accusé (409 puis renvoi), 403 affiché (réponse simulée), refus du serveur affiché sans fermer le dialogue, `warnings`
   de la réponse affichés, accessibilité (ci-dessus).
@@ -167,14 +218,14 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   période verrouillée, l'Administrateur change le code d'une ligne et confirme : la fiche montre le nouveau code, la
   `version` a augmenté, les montants sont inchangés (relus par `GET`, la valeur qui traverse la frontière HTTP) ; un
   Comptable voit la phrase, les champs désactivés, et ne peut pas envoyer.
-- **Captures** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`) : la fiche avec le bouton, le
+- **Captures** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`) : la fiche avec le bouton et sa phrase des gels (C-82-2-25, pièce sous verrou de période), le
   dialogue sans gel, sous gel des montants, sous exercice clos (TVA désactivée), la confirmation d'accusé, le dialogue
   informatif d'un Comptable (phrase, champs désactivés) — jointes au Dev Agent Record et au prompt de la revue de code.
 
 **AC-2 — Manuel utilisateur FR** (AC-12 de la mère). `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex` :
 une sous-section « Modifier les attributs d'une écriture » — ce qui change (code TVA, base déclarée, projet, libellé ; le
 rôle et le groupe se déduisent du compte et du code), ce qui ne change pas (montants, comptes, date), quand le bouton
-apparaît (dont : sous gel des montants, à côté de *Modifier*), la table des gels (renvoi, par son `\label`, à la
+apparaît (dont : sous gel des montants, à côté de *Modifier* ; et pourquoi il n'apparaît pas sur une écriture de pièce d'une société non inscrite à la TVA), la table des gels (renvoi, par son `\label`, à la
 sous-section de 88-2 « Pourquoi une écriture est en lecture seule », que 88-2 écrit à son AC-10 et dont T0 relève le
 chemin et l'étiquette — la fiche de 88-2 dit `user-manual.tex`, les chapitres vivent sous `chapitres/utilisateur/`),
 l'accusé de l'Administrateur (et ce que voit un Comptable), les écritures de pièce (TVA oui ; libellé non ; projet
@@ -186,8 +237,9 @@ chapitre n'a pas de catalogue d'actions, la phrase s'ajoute à la puce « Les fi
 corrigées dans le même commit** : `ecritures-comptables.tex:134` (« Une fois l'exercice clôturé, ou la période verrouillée,
 l'écriture est figée et ne se corrige plus que par contre-passation ») et `:292` (liste des écritures « figées »), et tout
 passage de la section du verrou de période (`:161-230`) ou de `exercices-comptables.tex` qui dit qu'on ne peut rien y
-corriger sans réserver les attributs ; greper `figée`, `ne se corrige`, `contre-passation` dans `docs/manual/fr/chapitres/`
-avant d'écrire. Le **PDF n'est pas commité** dans la
+corriger sans réserver les attributs ; greper `figée`, `ne se corrige`, `contre-passation` et `lecture seule` dans
+`docs/manual/fr/chapitres/` avant d'écrire — le titre même de la sous-section de 88-2 « Pourquoi une écriture est en
+lecture seule » ne vaut plus que pour les montants, et sa phrase d'ouverture le dit *(validation P4, L6)*. Le **PDF n'est pas commité** dans la
 branche (règle des fichiers communs) : il se régénère à la release ; la revue contrôle le `.tex` et, à la release, le
 PDF aplati (`pdftotext … | tr '\n' ' '`).
 
@@ -199,10 +251,13 @@ PDF aplati (`pdftotext … | tr '\n' ' '`).
   `vat-code-visibility.ts` ; `vat-entry-warnings.ts` ; **où vivent réellement les cellules TVA** — composant ou balisage
   du formulaire — et si `vat-entry.svelte.ts` se monte hors du formulaire : sinon, T2 écrit les cellules du dialogue
   **sur les fonctions pures**, sans les recopier ni extraire le formulaire de 81-5a) ; 81-3 (`getVatStatus`) ; 81-1b
-  (`features/vat-codes/`, `codeLabel`). Relire les lignes citées. Écarts au Change Log, ligne lue citée.
+  (`features/vat-codes/`, `codeLabel`). Relire les lignes citées, et les phrases de la fiche à réécrire
+  (`blocker-messages.ts`, `edit-permission-messages.ts` de 88-2 et leurs tests ; *validation P4*). Écarts au Change
+  Log, ligne lue citée.
 - [ ] **T1 — Client et types** (AC-1) : `patchLineAttributes`, types, test du client.
-- [ ] **T2 — Dialogue et bouton** (AC-1) : tests Vitest rouges d'abord, puis le dialogue et le bouton ; i18n quatre
-  catalogues.
+- [ ] **T2 — Dialogue et bouton** (AC-1) : tests Vitest rouges d'abord, puis le dialogue et le bouton (prédicat
+  « bouton offert » unique, statut de la date lu à la demande, traduction du rang d'une ligne refusée), les phrases de
+  la fiche devenues fausses (C-82-2-25) ; i18n quatre catalogues.
 - [ ] **T3 — E2E partiel et captures** (AC-1).
 - [ ] **T4 — Manuel** (AC-2).
 - [ ] **T5 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel de la story ;
@@ -217,9 +272,14 @@ PDF aplati (`pdftotext … | tr '\n' ' '`).
 - **Projection 88-2** (`epic/tva-8-gels`) : `EditPermissionResponse` et `GestureVerdictResponse`
   (`crates/kesh-api/src/routes/journal_entries.rs:287`, `:299`), verdicts `allowed` / `needsAcknowledgement` / `refused` ;
   `reversalBlockedBy` (même structure de détail, `:246`, premier motif de `reversal_blockers`, `services/ecritures.rs:264-265`) ; `modificationBlockedBy` (`:265`).
-- **Garde de propriété au serveur** : `modification_guard` (`crates/kesh-db/src/repositories/journal_entries.rs:1629`)
-  retient le premier motif de contre-passation autre que `AccountArchived` (`:1637-1640`), puis le règlement détaché.
-- **i18n** : `frontend/scripts/lint-i18n-ownership.js` (préfixe du dossier) ; `sitesTotal` recompté après fusion.
+- **Garde de propriété au serveur** : `modification_guard` (`crates/kesh-db/src/repositories/journal_entries.rs:1629` sur la branche de l'epic, `:1687` sur `epic/tva-8-gels`, où T0 la relit)
+  retient le premier motif de contre-passation autre que `AccountArchived` (`:1637-1640`, `:1698` sur `epic/tva-8-gels`), puis le règlement détaché.
+- **Phrases de la fiche** (`epic/tva-8-gels`) : `frontend/src/lib/features/journal-entries/blocker-messages.ts:90`,
+  `:95`, `:109` ; `edit-permission-messages.ts:97` (`editPermissionNotice`), `:119`, `:124` ; test
+  `edit-permission-messages.test.ts:124-127` ; fr-CH `messages.ftl:536`, `:539`, `:554`, `:555`. Ces fichiers sont
+  de l'Epic 88 : leur modification se déclare au tableau des fichiers communs du fichier d'epic (orchestrateur).
+- **i18n** : `frontend/scripts/lint-i18n-ownership.js` (préfixe du dossier) ; `sitesTotal` recompté après fusion ;
+  `CANDIDATES_ATTENDUES` de `i18n-libelle-en-dur.test.ts` recompté par la garde.
 - Revue de code : le prompt de chaque passe nomme le manuel (`.tex`, puis le PDF à la release) et les captures ; passes
   complètes en rotation de modèles, passe ciblée en fin de boucle ; une boucle ne se clôt que sur une passe sans finding
   au-dessus de LOW.
@@ -263,6 +323,18 @@ cette fille.
   champs et envoi désactivés), et le `403 …_ADMIN_ONLY` ne se teste que par réponse simulée. Alternative : masquer le
   bouton au Comptable (rien à y faire, mais aucune explication à l'écran, alors que la fiche dit pourquoi un bouton
   manque). Réversible : une condition de l'écran.
+- **C-82-2-25** *(validation P4)* — **Les phrases de la fiche qui disent l'écriture figée parlent désormais des
+  montants, et « lecture seule » cède la place à une phrase qui nomme le bouton quand il est offert.** Contexte : sous
+  verrou de période, la fiche disait « reste figée. Corrigez-la par une contre-passation » et « L'écriture est en lecture
+  seule » à côté d'un bouton qui corrige le code TVA (88-2 : `blocker-messages.ts`, `edit-permission-messages.ts`).
+  Option retenue : réécrire les trois motifs (vrais que le bouton s'offre ou non) et faire dépendre la phrase
+  `remaining` du prédicat « bouton offert », partagé avec le bouton. Alternatives : laisser les phrases et ajouter une
+  ligne sous le bouton (deux textes contradictoires sur la même fiche) ; ne rien toucher (texte faux). Réversible :
+  des valeurs de catalogue et une condition.
+- **C-82-2-26** *(validation P4)* — **La TVA ne rend le bouton offert que si le dialogue en montrerait des cellules**
+  (`showVatCodeField`, statut de la date lu à la demande ; en attente : bouton absent ; en échec : offert). Contexte :
+  sur une société non assujettie, toutes les écritures de pièce auraient offert un dialogue vide. Alternative : offrir
+  le bouton et afficher « rien à modifier » dans le dialogue (un clic pour rien). Réversible : une condition.
 
 ### Questions produit
 
@@ -309,3 +381,23 @@ cette fille.
   `reversal_blocker`, `services/ecritures.rs:265`), sa règle « autre que `ACCOUNT_ARCHIVED` = garde de propriété » est
   exacte (`ACCOUNT_ARCHIVED` est le dernier motif, `repositories/journal_entries.rs:1637-1640`) ; préfixe i18n conforme
   (`lint-i18n-ownership.js:187-190`). Statut laissé `drafted` : des MEDIUM appellent une passe P4.
+- 2026-12-05 — **Validation P4** (passe complète, contexte frais ; rapport `82-2b-validate-p4.md`) : **0 CRITICAL, 0 HIGH,
+  4 MEDIUM, 6 LOW** avant remédiation. MEDIUM — (M1, rédaction P2) un test décrivait le dialogue d'une écriture de facture
+  d'un exercice clos, que le bouton n'ouvre jamais → test porté sur une écriture saisie à la main, facture : bouton absent ;
+  (M2, **recyclage** de C-82-2-23, P3) la condition du bouton comptait `vatAttributes` comme modifiable même quand le
+  dialogue ne montrerait aucune cellule de TVA (société non inscrite : bouton sur toutes les écritures de pièce, dialogue
+  vide) → `showVatCodeField` dans la condition, statut de la date lu à la demande, tests (C-82-2-26) ; (M3, **propagation
+  incomplète** de la remédiation P3 du manuel) les phrases de la fiche « figée … contre-passation » (`blocker-messages.ts`)
+  et « lecture seule » (`edit-permission-messages.ts` de 88-2, test `:124-127` : le cas même d'une pièce sous verrou)
+  deviennent fausses à côté du bouton → réécrites, prédicat « bouton offert » partagé (C-82-2-25) ; (M4, rédaction P2)
+  `details.line` a deux sens dans les refus du geste (rang dans la requête pour les refus de forme, dans l'écriture pour
+  les contrôles, 82-2a AC-1 et AC-6), le dialogue n'envoie que les lignes changées → traduction par famille, test. LOW
+  remédiés : envoi désactivé sans changement ; comptes non chargés ; gardes `i18n-libelle-en-dur` et
+  `i18n-entrees-a-variables` nommées, libellé de rôle de 81-5a réemployé ; test TDFN précisé ; lignes de
+  `modification_guard` situées par branche ; manuel, grep de `lecture seule`. Remédiations P3 relues au code et dans les
+  fiches (rôle et groupe dérivés : 82-2a attend bien un `vat` entier envoyé par le client ; `vat-lines.ts`,
+  `vat-refusals.ts`, `vat-code-visibility.ts`, `codeLabel`, `getVatStatus`, `classify_update` `freezes.rs:562-573` et
+  `verdict_of` `:341-366` sur `epic/tva-8-gels`, manuel `:134` et `:292` : exacts). Signalés hors fiche : C-82-2-9 de la
+  mère (« offert quand le `PUT` ne l'est pas ») contredit C-82-2-21 ; le double sens de `details.line` est à écrire à
+  `docs/api-external.md` par 82-2a. Signal de splitting déclaré (sévérité MEDIUM → MEDIUM avec un recyclage), sans
+  découpage : deux modules, défauts distincts de ceux de la P3. Statut laissé `drafted` : des MEDIUM appellent une passe P5.
