@@ -1630,6 +1630,43 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
   (écartée : « 0 » trouverait presque tout) ; « % » par `Intl` en style `percent` (écarté : division en `number`, et
   « 8,1% » sans espace en `fr-CH`). Réversible.
 
+### Story 81-1d — développement (2026-12-05)
+
+- **C-1d-15** (81-1d, développement) — Une recherche **désigne à la vue** son premier code trouvé
+  (patron de 36-1, `AccountAutocomplete`) : *Entrée* choisit alors ce code, visiblement désigné ;
+  champ vide ou sans recherche, rien n'est désigné et *Entrée* n'ouvre que la liste. Alternative :
+  aucune désignation à la frappe (écartée : il faudrait *Flèche bas* après chaque recherche, à
+  l'inverse du combobox des comptes). Réversible.
+- **C-1d-16** (81-1d, développement) — `texteDeValeur` reçoit aussi `locale` (le libellé d'option
+  formate le taux par la locale ; la signature de la fiche l'omettait). Le composant la lit par
+  `i18nLocale()` ; les fonctions pures la reçoivent. Réversible.
+- **C-1d-17** (81-1d, développement) — L'`id` du champ du code par défaut d'un compte est
+  `account-{create|edit}-dialog-vat-default-vat-code`, égal à son `data-testid` (règle de l'AC-3,
+  `{idPrefix}-vat-code`, avec l'`idPrefix` de l'AC-5) ; la fiche (AC-5, P4 L-1) écrivait aussi
+  `{idPrefix}-vat-default-vat-code`, contradictoire avec l'égalité id = testid. Le `<label for>`
+  vise cet `id`. Réversible.
+- **C-1d-18** (81-1d, développement) — Les groupes d'options portent `{ kind, options }`, chaque
+  option `{ code, inactive, horsMethode }` (la fiche écrivait `{ kind, codes }`) : la marque d'état
+  voyage avec l'option, calculée une fois par `etatDuCode`. Une valeur gardée égale à `exclude`
+  reste gardée (cas impossible côté serveur : une valeur enregistrée ne disparaît jamais).
+  Réversible.
+- **C-1d-19** (81-1d, développement) — Signe « % » des gabarits : « 8,1 % » (espace) en `fr-CH` et
+  `de-CH`, « 8.1% » (sans espace) en `it-CH` et `en-CH` ; `tauxCourt` suit le séparateur de CLDR
+  (`it-CH` écrit le point, comme `de-CH`). Réversible (textes).
+- **C-1d-20** (81-1d, développement) — La liste s'ouvre au clic, à la frappe et au clavier, non à
+  la prise de focus (un dialogue qui place le focus sur le champ n'ouvre pas la liste d'office) ;
+  le texte du champ est sélectionné à la prise de focus, pour qu'une frappe le remplace. Réversible.
+- **C-1d-21** (81-1d, développement) — Un banc de fixtures du jeu suisse
+  (`jeu-suisse.test-helper.ts` : vingt-sept codes dans l'ordre du serveur, `atDate` à une date de
+  2023 ou de 2024) partagé par les tests du module, du chargeur et du composant. Réversible.
+
+- **C-1d-rp1-k** (81-1d, revue de code P1, M-1) — Le semis des quatre taux 2024 du préréglage E2E
+  `with-company` (et de sa variante sans exercice) écrit désormais leur **catégorie**, en réemployant
+  `DEFAULT_SWISS_RATES` (source unique, rendue `pub(crate)`), au lieu du défaut `'custom'` : sans elle,
+  `atDate.rate` valait `null` dans la base E2E et rendait muets les E2E de taux (81-1d, 81-5a, Epic 82).
+  Intégré à l'epic, non renvoyé en issue (décision de l'orchestrateur). La **juridiction n'est pas écrite**
+  (défaut `'CH'`) : le semis sert aussi des tests montés sur un schéma antérieur à la colonne. Réversible.
+
 #### Questions produit (81-1d)
 
 - **Q-1d-1** *(ex Q-1c-4)* — Codes hors champ en tête pour un compte de passif. *Proposition suivie* : oui.

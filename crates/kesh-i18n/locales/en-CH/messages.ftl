@@ -5068,8 +5068,28 @@ vat-codes-field-deductible = Deductible share (%)
 vat-codes-field-active = Active
 vat-codes-field-equivalences = Equivalences
 vat-codes-equivalence-hint = For a method this code does not cover, the code that stands in for it.
-vat-codes-equivalence-none = None
 vat-codes-inactive-mark = (inactive)
+
+## Story 81-1d (Epic 81, #394) — the VAT code selector: label of an option (name, rate
+## and box at the date; jurisdiction of a foreign code), “None”, text of the closed field,
+## “Other codes…”, search. Codes are not translated.
+vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
+vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
+vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
+vat-codes-select-none = None
+vat-codes-select-by-account = From account: { $label }
+vat-codes-select-by-equivalence = From account, equivalent for the method: { $label }
+vat-codes-select-account-default = { $label } (account default)
+vat-codes-select-others = Other codes…
+vat-codes-select-others-hide = Hide other codes
+vat-codes-select-off-method-mark = (outside method)
+vat-codes-select-no-match = No code matches
+vat-codes-select-placeholder = Search by name, code or box
+
+## Story tva1-1b (continued) — Settings → VAT codes screen.
 vat-codes-form-box-by-rate = box derived from the rate at the date
 vat-codes-form-box-derived-today = derived from the rate ({ $box } today)
 vat-codes-err-code-required = Enter the code.
@@ -5298,7 +5318,6 @@ common-link-new-tab = (opens in a new tab)
 ## Story 81-5b (Epic TVA-1, #396) — default VAT code of an account, roles for
 ## consideration received, VAT code of the line in the general ledger and the journal.
 accounts-vat-default-label = Default VAT code
-accounts-vat-default-none = None
 accounts-vat-default-vat-account-hint = A VAT account carries no default VAT code.
 account-role-vat-payable-deferred = VAT payable on open receivables
 account-role-vat-recoverable-deferred = Input tax on open payables

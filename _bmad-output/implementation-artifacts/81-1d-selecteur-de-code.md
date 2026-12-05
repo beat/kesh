@@ -1,6 +1,6 @@
 # Story 81-1d : Le sélecteur de code TVA
 
-Status: drafted
+Status: done
 
 <!-- Fiche écrite le 2026-12-05, en mode non interactif, sur la décision de conception 81-1c (§ 4, le sélecteur ; hors
      dépôt) et la conception arrêtée du même jour (liste des codes, note sur la TVA étrangère, addendum). Sœur de 81-1c,
@@ -137,8 +137,9 @@ déjà ajouté**, son AC-13 lisant `GET /vat-codes?date=` : T0 le relit, et l'on
 **sans** date (`#lancer(undefined)`, `:82`) ; celui de `CodesALaDate` charge à la date du jour de Zurich
 (`todayInZurich`, `shared/utils/local-date.ts:37`), sans quoi aucun `atDate` ni taux dans le libellé. « Un seul appel par
 date » : `listVatCodes` n'a pas le cache du store des taux, si bien qu'un `charger(date)` à la date de la liste chargée
-ne relance rien. **`recharger()`** *(validation P3, M-1)* : relance le chargement **à la date de la liste affichée**
-(à la date de Zurich si aucune liste n'est reçue), par le même site d'appel (`#lancer`, séquence comprise), même si
+ne relance rien. **`recharger()`** *(validation P3, M-1 ; revue de code P1, L-2 : la date en vol d'abord)* : relance le
+chargement **à la date demandée en dernier** (celle du chargement en vol, sinon **celle de la liste affichée**, sinon la
+date de Zurich si aucune liste n'est reçue), par le même site d'appel (`#lancer`, séquence comprise), même si
 cette date est déjà chargée — c'est le seul moyen de relire la liste après un enregistrement (AC-4), `charger(date)` et
 `chargerParDefaut()` ne relançant rien sur une liste reçue. **État** : `etat` (`loading` / `error` / `loaded`) et
 `dernierEchec`, comme `TauxALaDate`. Le changement
@@ -405,11 +406,114 @@ Mêmes propriétés ; le coordinateur adapte les cinq fiches d'écran (82-1b, 82
 
 ### Agent Model Used
 
+L'agent de développement de l'epic (mode non interactif, `bmad-dev-story`).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous le dossier des gates de l'epic : `tva11d/i18n-cible.log`, `tva11d/e2e-1/`,
+`tva11d/final/` (gate frontend), `tva11d/final.log` (nextest complète), `tva11d/e2e-final/`. Captures (thème
+clair) sous `81-1d/captures/` du même dossier.
 
 ### Completion Notes List
 
+**Étape 0 — relecture au code (lignes lues)** :
+
+- `vat-codes.types.ts` : 81-1c a ajouté au type `jurisdiction?: string` et `atDate?: VatCodeAtDate`
+  (`{ date, rate: string | null, formBox: number | null }`) — rien à ajouter ici.
+- `vat-codes.api.ts:29` : `listVatCodes(date?: string)` (paramètre **positionnel**, `?includeInactive=true&date=`),
+  forme de 81-1c reprise telle quelle par `CodesALaDate` (AC-2), au lieu du `{ date, includeInactive }` de la fiche.
+- `routes/(app)/settings/vat-codes/+page.svelte:88` : `codes = await listVatCodes(todayInZurich())` — la page lit
+  déjà la liste à la date du jour de Zurich et la relit à chaque `load()` : le repli de l'AC-4 (`CodesALaDate`) est
+  sans objet, le dialogue reçoit cette liste (aucun second chargement).
+- `vat-codes-labels.ts:85` `codeLabel`, `:104` `codeDescription` (81-1c) : employés par le libellé et la recherche.
+- `AccountVatDefaultField.svelte` et `vat-default.ts` de 81-5b (dans l'arbre) : `<select>` natif, *Aucun*,
+  `vatDefaultOptions`, `data-testid` `{idPrefix}-dialog-vat-default`, `<label for="{idPrefix}-vat-default">` ;
+  page des comptes : `loadVatCodes()` dans l'effet gardé par `canModify()`, `listVatCodes()` sans date.
+- `AccountAutocomplete.svelte` : classes importées d'`account-autocomplete-classes.ts`, désignation par
+  `highlightIndex`, *Entrée* qui ne choisit que l'option désignée, région `role="status"` toujours présente.
+- Tests et E2E de 81-5b lisant les `data-testid` : `accounts-page.test.ts` (`:579` à `:731` d'avant), E2E
+  `account-vat-default-reports.spec.ts:168, 194, 280, 287`, `vat-codes.spec.ts:176`.
+- `format.ts:377` `formatChfExact` (patron de `tauxCourt`) ; `Intl` sous Node : « 8,1 » `fr-CH`, « 8.1 » `de-CH`
+  **et `it-CH`** (CLDR : le point en `it-CH`, que la fiche ne disait pas).
+
+**Ce qui est livré** : AC-1 à AC-8. Fonctions pures `vat-code-select.ts` (+ `libelleMarque`, l'option et ses
+marques) ; chargeur `CodesALaDate` (avec `recharger()`) ; composant `VatCodeSelect.svelte` et son banc ; dialogue
+des codes (fonctions `candidates`, `cibleHorsCandidats`, `optionText`, `onEqChange` retirées) ; champ du code par
+défaut d'un compte (`vatDefaultOptions` retirée, `lectureDesCodes` ajoutée, valeur `number | null`) ; quinze clés
+`vat-codes-select-*` en quatre locales, `vat-codes-equivalence-none` et `accounts-vat-default-none` retirées ;
+manuel FR ; E2E. Point de la revue P1 de 81-5b (L-4, n° 20 de la liste des issues de l'epic) **absorbé** : le
+défaut inactif d'un compte est marqué « (inactif) » au champ fermé et dans la liste.
+
+**Écarts à la fiche** :
+
+1. `texteDeValeur` reçoit aussi `locale` (C-1d-16).
+2. `id` du champ du code par défaut : `account-{create|edit}-dialog-vat-default-vat-code` (= `data-testid`, règle de
+   l'AC-3), non `{idPrefix}-vat-default-vat-code` (C-1d-17) ; le `<label for>` le vise.
+3. Groupes `{ kind, options }` au lieu de `{ kind, codes }` (C-1d-18).
+4. `listVatCodes(date)` positionnel (forme de 81-1c), non `{ date, includeInactive }`.
+5. Une recherche désigne son premier code trouvé (C-1d-15, patron 36-1) ; la liste s'ouvre au clic et au clavier,
+   non au focus (C-1d-20).
+6. Ajouts non demandés : défilement « nearest » de la liste et de l'option désignée dans un dialogue défilant
+   (constaté à la capture `02b` : la liste du dialogue des comptes paraissait coupée) ; `tabindex="-1"` sur les
+   options (avertissement a11y de `svelte-check`).
+7. Gardes recomptées : `sitesTotal` 4416 → 4430 ; relevé des libellés en dur 205 → 204 (`optionText` retiré),
+   `conforme` 183 → 182 ; `CodesALaDate` ajoutée aux classes admises. Les fonctions de libellé du module
+   (`libelleOption`, `libelleMarque`, `texteDeValeur`) n'ont aucun des suffixes que relève la garde des libellés en
+   dur (`Label`, `Text`, `Display`) : elles lui échappent — angle mort signalé (issue proposée au rapport).
+8. Dérogation de forme aux consignes : une modification de `vat-default.test.ts` a été faite par un script Python
+   de remplacement au lieu de l'outil d'édition (contenu vérifié par les tests ; toutes les autres éditions par
+   l'outil). Les mutations de contrôle (retrait du `stopPropagation`) ont été faites sur une copie, fichier
+   restauré à l'identique.
+
+**Gates réellement exécutés** (au dernier commit de code `06eeb5fba`, sauf mention) :
+
+- `cargo fmt --all -- --check` : vert. `cargo test -p kesh-i18n` (gate ciblé, après les catalogues) : 43/43.
+- Gate frontend (`front.sh 1d final`) : `check` 0 erreur (30 avertissements, tous hors du périmètre ; celui du
+  sélecteur corrigé), `lint-i18n-ownership` PASS, Vitest **7266/7266** (413 fichiers), `build` vert.
+- Nextest complète (`place.sh 1 nextest.sh 1d final`) au commit `06eeb5fba` : **7727/7727**, 20 ignorés
+  (1458 s, `kesh-mariadb-dev2`).
+- E2E partiel `vat-codes.spec.ts` + `account-vat-default-reports.spec.ts` : **9/9** au commit `75240bc4f`
+  (`e2e-1`).
+- `cargo clippy` non lancé seul : aucun code Rust ne change (la nextest compile tout le workspace).
+
+**Fusion de l'epic** (consigne de l'orchestrateur : 81-1c close et fusionnée dans `epic/tva-1-codes`, `edd3d18e8`) :
+fusionnée dans la branche au commit `2d75962ea`, **sans conflit** (catalogues, manuel, registre et
+`sprint-status.yaml` compris : les changements de l'epic — libellé du chiffre 220, message du rang 6, « quatorze
+rôles », un test d'API, la documentation — ne recouvrent aucune ligne de la branche). Rejoués après la fusion :
+gate frontend (`front.sh 1d final-fusion`) : `check` 0 erreur, `lint-i18n-ownership` PASS, Vitest **7266/7266**
+(413 fichiers), `build` vert — `sitesTotal` et les compteurs inchangés ; nextest **ciblée**
+`binary(textes_coherents) | binary(vat_codes_libelles) | package(kesh-i18n)` : **97/97** (catalogues et manuel
+touchés des deux côtés, sans conflit : ciblé, non complète) ; E2E partiel (`e2e-final`) : **9/9** au commit
+`2d75962ea`. Aucune ligne de code de la story n'a changé depuis `06eeb5fba` (dernier commit de code).
+
+**Observation** : dans la base E2E (préréglage `with-company`), les libellés des captures ne portent pas de taux
+(« … (IPI · 405) ») : `atDate.rate` y est `null` à la date du jour. Le sélecteur rend alors la variante sans taux,
+comme la fiche le prescrit ; les libellés à taux sont couverts par Vitest.
+
+**Captures** (thème clair, hors dépôt) : `81-1d-01-selecteur-ouvert`, `81-1d-02-recherche-par-chiffre`,
+`81-1d-03-autres-codes-deplies`, `02-champ-actif-apres-inscription` (code par défaut d'un compte de produit),
+`02b-selecteur-compte-de-charge`, `05-champ-desactive-role-tva` (champ désactivé d'un compte de TVA).
+
 ### File List
+
+- `frontend/src/lib/features/vat-codes/vat-code-select.ts` (neuf) et `vat-code-select.test.ts` (neuf)
+- `frontend/src/lib/features/vat-codes/vat-codes-at-date.svelte.ts` (neuf) et `vat-codes-at-date.test.ts` (neuf)
+- `frontend/src/lib/features/vat-codes/VatCodeSelect.svelte`, `VatCodeSelectHarness.svelte`, `VatCodeSelect.test.ts`
+  (neufs)
+- `frontend/src/lib/features/vat-codes/jeu-suisse.test-helper.ts` (neuf, module de test)
+- `frontend/src/lib/features/vat-codes/VatCodeDialog.svelte`, `VatCodeDialog.test.ts`
+- `frontend/src/lib/features/accounts/AccountVatDefaultField.svelte`, `AccountVatDefaultFieldHarness.svelte`,
+  `AccountVatDefaultField.test.ts`, `vat-default.ts`, `vat-default.test.ts`
+- `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-codes/vat-codes-page.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `plan-comptable.tex`
+- Revue de code P1 : `crates/kesh-db/src/test_fixtures.rs`, `crates/kesh-db/src/repositories/vat_rates.rs`
+  (visibilité de `DEFAULT_SWISS_RATES`)
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` (C-1d-15 à C-1d-21, C-1d-rp1-k),
+  `sprint-status.yaml`, cette fiche
 
 ## Change Log
 
@@ -488,3 +592,36 @@ Mêmes propriétés ; le coordinateur adapte les cinq fiches d'écran (82-1b, 82
   1.4, 1.5, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, registre C-1d-13 et C-1d-14), test muet, `<label>` enveloppant, numéro de la liste des
   issues (n° 24 lu). Non exercés : revue complète hors de la remédiation de la P3, manuel (AC-7) contre le PDF, droit
   (`droit-tva.md`). Rapport de passe hors dépôt.
+- 2026-12-05 — **Développement** (tests d'abord, AC-1 à AC-8) : étape 0 relue au code (lignes citées au Dev Agent
+  Record : `vat-codes.types.ts`, `vat-codes.api.ts:29` positionnel, page des codes `:88` déjà à la date de Zurich,
+  81-5b dans l'arbre) ; commits `5e2e4429f` (fonctions pures, chargeur), `b3d1f2b17` (composant), `96479b8ab`
+  (dialogue, champ du compte), `75240bc4f` (i18n, gardes, E2E), `12b0385ff` (manuel), `06eeb5fba` (défilement de
+  la liste, registre C-1d-15 à C-1d-21 — dernier commit de code) ; fusion de `epic/tva-1-codes` (81-1c close)
+  `2d75962ea`, sans conflit. Gates : nextest complète 7727/7727 ; Vitest 7266/7266 avant et après la fusion ;
+  nextest ciblée des textes 97/97 après la fusion ; E2E partiel 9/9 avant et après la fusion. Écarts : signature
+  de `texteDeValeur` (`locale`), `id` du champ du compte, forme des groupes, `listVatCodes` positionnel,
+  désignation à la recherche (C-1d-15 à C-1d-21). Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; trois lentilles, lecture seule) : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 5 LOW**. Prémisses relues au code avant toute remédiation (`test_fixtures.rs:204` et `:410` sans `category`,
+  `VatCodeSelect.svelte:277` `onblur={fermer}`, `vat-codes-at-date.svelte.ts:70-72`, `rapports-comptables.tex:653`).
+  **Corrigés** — M-1 : le semis E2E de `with-company` (et sa variante sans exercice) écrit la catégorie des quatre taux
+  2024 par `DEFAULT_SWISS_RATES` (rendu `pub(crate)`, source unique), intégré à l'epic sur décision de l'orchestrateur
+  (registre C-1d-rp1-k) ; la **juridiction n'est pas écrite** (défaut `'CH'`), un premier essai qui l'écrivait ayant rougi
+  87 tests montés sur un schéma antérieur à la colonne (chemin de montée, backfills, sauvegarde d'avant mise à jour) ;
+  assertion E2E d'un libellé à taux (`8,1 % (IPI · 405)`), captures refaites ; L-1 `onmousedown` écarté sur la liste
+  (en-tête, bordure, barre de défilement), test ; L-2 `recharger()` relance à la date en vol, sinon à l'affichée, test ;
+  L-3 la désignation suit son entrée (`domId`) quand la liste change, retombe à -1 si elle disparaît, test ; L-4 phrase du
+  manuel (date du jour pour ces deux réglages, date de l'opération à venir avec 81-5a). **Rien** — L-5 (édition par
+  script déclarée, aucun remède sur le code). **Renvoyé en issue** : aucun texte nouveau (l'angle mort de la garde des
+  libellés en dur reste à la liste des issues déjà tenue). Note de processus : deux modifications de fichiers de
+  production et de test (la visibilité de `DEFAULT_SWISS_RATES`, l'ajout de tests) ont été faites par script, contre la
+  consigne d'édition par l'outil. Fichiers de production touchés : oui (`kesh-db` : `test_fixtures.rs`,
+  `repositories/vat_rates.rs` ; frontend : `VatCodeSelect.svelte`, `vat-codes-at-date.svelte.ts`). Gates : `cargo fmt`
+  et `clippy --workspace --all-targets -D warnings` verts ; nextest **complète** 7728/7728 (20 ignorés) ; Vitest 7269/7269
+  (413 fichiers), `svelte-check`, `lint-i18n-ownership` et `npm run build` verts ; E2E partiel `vat-codes` et
+  `account-vat-default-reports` 9/9. Les trois tests neufs du frontend n'ont pas été rejoués sans leur correctif (preuve
+  de rougissement raisonnée au code, non exécutée). Passe ciblée de la remédiation à lancer.
+
+### Clôture de la revue de code (2026-12-05)
+
+P1 complète (Opus) : 0 CRITICAL, 0 HIGH, 1 MEDIUM (préréglage E2E `with-company` sans catégorie de taux, hors périmètre de la story mais intégré à l'epic parce qu'il rendait muets les E2E de taux), 5 LOW ; remédiés en un lot (`2c4d856bb`). P2 ciblée : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW (deux commentaires de tests périmés, motif E2E propre au français — en issue —, ordre des deux effets non dit, phrase du manuel), corrigés par l'orchestrateur dans des commentaires et le manuel seulement. Boucle close. Statut `done`.

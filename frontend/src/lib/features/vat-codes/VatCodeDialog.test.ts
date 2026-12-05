@@ -13,6 +13,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		if (k === 'vat-code-std-export') return 'Exportation';
 		return args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a])) : fallback;
 	},
+	i18nLocale: () => 'fr-CH',
 }));
 const createMock = vi.fn();
 const updateMock = vi.fn();
@@ -208,14 +209,17 @@ describe('dialogue — libellé d’un code du jeu', () => {
 	});
 });
 
-describe('dialogue — équivalences', () => {
-	it('une équivalence vers une cible désactivée depuis est conservée, marquée inactive', async () => {
+describe('dialogue — équivalences (sélecteur de code, Story 81-1d, AC-4)', () => {
+	it('une équivalence vers une cible désactivée depuis est conservée, marquée inactive au champ fermé', async () => {
 		updateMock.mockResolvedValue(code({}));
 		const vn = code({ equivalences: [{ method: 'flat_rate', equivalentCodeId: 3 }] });
 		ouvrir({ code: vn });
-		const select = champ('vat-codes-equivalence-flat_rate') as unknown as HTMLSelectElement;
-		expect(select.value).toBe('3');
-		expect(select.selectedOptions[0].textContent).toMatch(/inactif/);
+		const fld = champ('vat-codes-equivalence-flat_rate-vat-code');
+		expect(fld.getAttribute('role')).toBe('combobox');
+		expect(fld.value).toMatch(/\(OLD · 230\) \(inactif\)$/);
+		// Liste ouverte : la cible relue reste offerte, marquée.
+		await fireEvent.click(fld);
+		expect(champ('vat-codes-equivalence-flat_rate-vat-code-option-OLD').textContent).toMatch(/inactif/);
 		await fireEvent.click(champ('vat-codes-save'));
 		await waitFor(() => expect(updateMock).toHaveBeenCalled());
 		expect(updateMock.mock.calls[0][1].equivalences).toEqual([
@@ -223,20 +227,39 @@ describe('dialogue — équivalences', () => {
 		]);
 	});
 
-	it('candidats : codes actifs valides pour la méthode, autres que le code', () => {
+	it('candidats : codes actifs valides pour la méthode, autres que le code ; « Aucune » en tête', async () => {
 		ouvrir({ code: code({}) });
-		const values = Array.from(
-			(champ('vat-codes-equivalence-net_tax_rate') as unknown as HTMLSelectElement).options,
-		).map((o) => o.value);
-		expect(values).toEqual(['', '2']);
+		await fireEvent.click(champ('vat-codes-equivalence-net_tax_rate-vat-code'));
+		const ids = Array.from(
+			document.querySelectorAll('#vat-codes-equivalence-net_tax_rate-vat-code-listbox [role="option"]'),
+		).map((o) => o.getAttribute('data-testid'));
+		expect(ids).toEqual([
+			'vat-codes-equivalence-net_tax_rate-vat-code-none',
+			'vat-codes-equivalence-net_tax_rate-vat-code-option-EXPORT',
+		]);
+	});
+
+	it('un équivalent choisi à la souris dans le dialogue part à l’enregistrement', async () => {
+		updateMock.mockResolvedValue(code({}));
+		ouvrir({ code: code({}) });
+		await fireEvent.click(champ('vat-codes-equivalence-net_tax_rate-vat-code'));
+		await fireEvent.mouseDown(champ('vat-codes-equivalence-net_tax_rate-vat-code-option-EXPORT'));
+		expect(champ('vat-codes-equivalence-net_tax_rate-vat-code').value).toBe('Exportation (EXPORT · 220)');
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		expect(updateMock.mock.calls[0][1].equivalences).toEqual([
+			{ method: 'net_tax_rate', equivalentCodeId: 2 },
+		]);
 	});
 
 	it('cocher la méthode retire son équivalence', async () => {
 		updateMock.mockResolvedValue(code({}));
 		const vn = code({ equivalences: [{ method: 'flat_rate', equivalentCodeId: 2 }] });
 		ouvrir({ code: vn });
+		// Preuve positive : le sélecteur existe avant l'action (l'assertion négative n'est pas muette).
+		expect(champ('vat-codes-equivalence-flat_rate-vat-code')).not.toBeNull();
 		await fireEvent.click(champ('vat-codes-method-flat_rate'));
-		expect(champ('vat-codes-equivalence-flat_rate')).toBeNull();
+		expect(champ('vat-codes-equivalence-flat_rate-vat-code')).toBeNull();
 		await fireEvent.click(champ('vat-codes-save'));
 		await waitFor(() => expect(updateMock).toHaveBeenCalled());
 		expect(updateMock.mock.calls[0][1]).toMatchObject({

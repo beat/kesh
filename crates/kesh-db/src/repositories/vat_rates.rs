@@ -522,7 +522,7 @@ pub async fn deactivate_for_company(
 /// Les 4 taux suisses 2024+ posés par le seed, **dans l'ordre du seed** :
 /// `(category, label, taux en centièmes de pour-cent)`, tous valides dès le
 /// 2024-01-01 sans fin.
-const DEFAULT_SWISS_RATES: [(&str, &str, i64); 4] = [
+pub(crate) const DEFAULT_SWISS_RATES: [(&str, &str, i64); 4] = [
     ("normal", "product-vat-normal", 810),
     ("special", "product-vat-special", 380),
     ("reduced", "product-vat-reduced", 260),

@@ -5063,8 +5063,28 @@ vat-codes-field-deductible = Quota deducibile (%)
 vat-codes-field-active = Attivo
 vat-codes-field-equivalences = Equivalenze
 vat-codes-equivalence-hint = Per un metodo che questo codice non copre, il codice che ne fa le veci.
-vat-codes-equivalence-none = Nessuna
 vat-codes-inactive-mark = (inattivo)
+
+## Story 81-1d (Epic 81, #394) — il selettore del codice IVA: etichetta di un'opzione
+## (nome, aliquota e cifra alla data; giurisdizione di un codice estero), «Nessuna», testo
+## del campo chiuso, «Altri codici…», ricerca. I codici non si traducono.
+vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
+vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
+vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
+vat-codes-select-none = Nessuna
+vat-codes-select-by-account = Secondo il conto: { $label }
+vat-codes-select-by-equivalence = Secondo il conto, equivalente per il metodo: { $label }
+vat-codes-select-account-default = { $label } (predefinito del conto)
+vat-codes-select-others = Altri codici…
+vat-codes-select-others-hide = Nascondi gli altri codici
+vat-codes-select-off-method-mark = (fuori metodo)
+vat-codes-select-no-match = Nessun codice corrisponde
+vat-codes-select-placeholder = Cerca per nome, codice o cifra
+
+## Story tva1-1b (seguito) — schermata Impostazioni → Codici IVA.
 vat-codes-form-box-by-rate = cifra dedotta dall'aliquota alla data
 vat-codes-form-box-derived-today = dedotta dall'aliquota ({ $box } oggi)
 vat-codes-err-code-required = Inserite il codice.
@@ -5293,7 +5313,6 @@ common-link-new-tab = (si apre in una nuova scheda)
 ## Story 81-5b (Epic TVA-1, #396) — codice IVA predefinito di un conto, ruoli per le
 ## controprestazioni ricevute, codice IVA della riga nel libro mastro e nel giornale.
 accounts-vat-default-label = Codice IVA predefinito
-accounts-vat-default-none = Nessuno
 accounts-vat-default-vat-account-hint = Un conto IVA non porta un codice IVA predefinito.
 account-role-vat-payable-deferred = IVA dovuta su crediti aperti
 account-role-vat-recoverable-deferred = Imposta precedente su debiti aperti

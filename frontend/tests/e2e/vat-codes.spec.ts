@@ -173,10 +173,27 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await page.getByTestId('vat-codes-field-label').fill('Vente avec équivalence');
 		await page.getByTestId('vat-codes-field-kind').selectOption('sale');
 		await page.getByTestId('vat-codes-field-category').selectOption('normal');
-		await page.getByTestId('vat-codes-equivalence-flat_rate').selectOption(String(idExport));
+		// Story 81-1d (AC-4) : l'équivalence se choisit par le sélecteur de code TVA ; `EXPORT`,
+		// de genre vente comme `X1`, est parmi les principales, sans dépliage.
+		await page.getByTestId('vat-codes-equivalence-flat_rate-vat-code').click();
+		await page.getByTestId('vat-codes-equivalence-flat_rate-vat-code-option-EXPORT').click();
+		await expect(page.getByTestId('vat-codes-equivalence-flat_rate-vat-code')).toHaveValue(/\(EXPORT · 220\)/);
 		await page.getByTestId('vat-codes-save').click();
 		await expect(page.getByTestId('vat-codes-dialog')).toBeHidden();
 		await expect(page.getByTestId('vat-codes-row-X1')).toBeVisible();
+		// La valeur envoyée est l'identifiant d'EXPORT, non le texte affiché.
+		const ctx = await authedApiContext(page);
+		try {
+			const codes = (await (await ctx.get('/api/v1/vat-codes?includeInactive=true')).json()) as {
+				code: string;
+				equivalences: { method: string; equivalentCodeId: number }[];
+			}[];
+			expect(codes.find((c) => c.code === 'X1')?.equivalences).toEqual([
+				{ method: 'flat_rate', equivalentCodeId: idExport },
+			]);
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 
 		await expect(page.getByTestId('vat-codes-in-use-EXPORT')).toBeVisible();
 		await expect(page.getByTestId('vat-codes-delete-EXPORT')).toHaveCount(0);
@@ -193,6 +210,59 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		}
 		await expect(page.getByTestId('vat-codes-field-label')).toBeEnabled();
 		await page.keyboard.press('Escape');
+	});
+
+	test('le sélecteur de code : « 405 » trouve les trois IPI*, sous « Autres codes… » pour une vente (Story 81-1d, AC-8)', async ({
+		page,
+	}, testInfo) => {
+		await ouvrirEcran(page);
+		// Un code neuf d'impôt préalable de la seule méthode TDFN : l'équivalence de la méthode
+		// effective, où vivent les IPI*, s'affiche alors.
+		await page.getByTestId('vat-codes-new').click();
+		await page.getByTestId('vat-codes-field-code').fill('X2');
+		await page.getByTestId('vat-codes-field-label').fill('Impôt préalable TDFN');
+		await page.getByTestId('vat-codes-field-kind').selectOption('purchase');
+		await page.getByTestId('vat-codes-field-form-box').selectOption('405');
+		await page.getByTestId('vat-codes-field-category').selectOption('normal');
+		await page.getByTestId('vat-codes-method-net_tax_rate').check();
+		await page.getByTestId('vat-codes-method-effective').uncheck();
+
+		const prefixe = 'vat-codes-equivalence-effective-vat-code';
+		const champ = page.getByTestId(prefixe);
+		const options = page.locator(`[data-testid^="${prefixe}-option-"]`);
+		const testIds = () => options.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+
+		// Ouvert sans recherche : « Aucune », puis l'impôt préalable (genre du code édité).
+		await champ.click();
+		await expect(page.getByTestId(`${prefixe}-none`)).toBeVisible();
+		await expect(page.getByTestId(`${prefixe}-option-IPM`)).toBeVisible();
+		await page.screenshot({ path: capturePath(testInfo, '81-1d-01-selecteur-ouvert') });
+
+		// Recherche par chiffre : les trois IPI*, et eux seuls.
+		await champ.fill('405');
+		await expect(options).toHaveCount(3);
+		expect(await testIds()).toEqual(['IPI', 'IPIHEB', 'IPIRED'].map((c) => `${prefixe}-option-${c}`));
+		await page.screenshot({ path: capturePath(testInfo, '81-1d-02-recherche-par-chiffre') });
+
+		// Échap, liste ouverte : la liste se ferme, le dialogue reste.
+		await page.keyboard.press('Escape');
+		await expect(page.locator(`[id="${prefixe}-listbox"]`)).toHaveCount(0);
+		await expect(page.getByTestId('vat-codes-dialog')).toBeVisible();
+
+		// Genre vente : les mêmes IPI*, sous « Autres codes… », dépliées d'office.
+		await page.getByTestId('vat-codes-field-kind').selectOption('sale');
+		await champ.click();
+		await champ.fill('405');
+		await expect(page.getByTestId(`${prefixe}-others`)).toBeVisible();
+		await expect(options).toHaveCount(3);
+		expect(await testIds()).toEqual(['IPI', 'IPIHEB', 'IPIRED'].map((c) => `${prefixe}-option-${c}`));
+		await page.screenshot({ path: capturePath(testInfo, '81-1d-03-autres-codes-deplies') });
+
+		// Échap ferme la liste, puis le dialogue ; rien n'est enregistré.
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('vat-codes-dialog')).toBeHidden();
+		await expect(page.getByTestId('vat-codes-row-X2')).toHaveCount(0);
 	});
 
 	test('réinstaller après la suppression de TVA : TVA seul installé, le reste ignoré', async ({

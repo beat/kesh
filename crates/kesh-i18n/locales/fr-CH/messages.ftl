@@ -5147,8 +5147,28 @@ vat-codes-field-deductible = Part déductible (%)
 vat-codes-field-active = Actif
 vat-codes-field-equivalences = Équivalences
 vat-codes-equivalence-hint = Pour une méthode que ce code ne couvre pas, le code qui en tient lieu.
-vat-codes-equivalence-none = Aucune
 vat-codes-inactive-mark = (inactif)
+
+## Story 81-1d (Epic 81, #394) — le sélecteur de code TVA : libellé d’une option (nom
+## clair, taux et chiffre à la date ; juridiction d’un code étranger), « Aucune »,
+## texte du champ fermé, « Autres codes… », recherche. Les codes ne se traduisent pas.
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
+vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
+vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
+vat-codes-select-none = Aucune
+vat-codes-select-by-account = Selon compte : { $label }
+vat-codes-select-by-equivalence = Selon compte, équivalent pour la méthode : { $label }
+vat-codes-select-account-default = { $label } (défaut du compte)
+vat-codes-select-others = Autres codes…
+vat-codes-select-others-hide = Masquer les autres codes
+vat-codes-select-off-method-mark = (hors méthode)
+vat-codes-select-no-match = Aucun code ne correspond
+vat-codes-select-placeholder = Rechercher par nom, code ou chiffre
+
+## Story tva1-1b (suite) — écran Paramètres → Codes TVA.
 vat-codes-form-box-by-rate = chiffre déduit du taux à la date
 vat-codes-form-box-derived-today = déduit du taux ({ $box } aujourd’hui)
 vat-codes-err-code-required = Saisissez le code.
@@ -5379,7 +5399,6 @@ common-link-new-tab = (s'ouvre dans un nouvel onglet)
 ## Story 81-5b (Epic TVA-1, #396) — code TVA par défaut d'un compte, rôles différés,
 ## code TVA de la ligne au grand livre et au journal.
 accounts-vat-default-label = Code TVA par défaut
-accounts-vat-default-none = Aucun
 accounts-vat-default-vat-account-hint = Un compte de TVA ne porte pas de code TVA par défaut.
 account-role-vat-payable-deferred = TVA due sur créances ouvertes
 account-role-vat-recoverable-deferred = Impôt préalable sur dettes ouvertes
