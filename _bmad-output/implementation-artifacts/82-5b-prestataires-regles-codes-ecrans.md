@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: ready-for-dev — validation close au plafond (P8), recontrôle à T0
+Status: drafted — validation PA1 (adaptation à 81-1c et 81-1d) : trois MEDIUM remédiés, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -22,7 +22,7 @@ production (les gardes Rust qui lisent les catalogues ou le manuel sont des test
 | **81-1b** — écran des codes | **fusionnée** | feature `frontend/src/lib/features/vat-codes/` (types, `listVatCodes(date?)` de `GET /api/v1/vat-codes`, `vat-codes.api.ts:29` ; `codeLabel`, `vat-codes-labels.ts:85`) : la liste des codes actifs du choix ; **employée**, non recopiée |
 | **81-1c** — codes lisibles | **fusionnée** | jeu suisse aux codes lisibles (`TVA`, `IPM`, `IPI`…, `JEU_SUISSE`, `crates/kesh-core/src/accounting/vat_codes.rs:431`), `jurisdiction`, `GET /vat-codes?date=` et `atDate` ; les anciens noms (`VN`, `400N`…) n'existent plus : **aucun test ne les écrit** |
 | **81-1d** — sélecteur de code | **fusionnée** | `VatCodeSelect.svelte` (`frontend/src/lib/features/vat-codes/`, props `:39-66`, `data-testid` `:261`), `libelleOption` (`vat-code-select.ts:162`), `texteDeValeur` (`:264`) : **le choix du code** (AC-2) et le libellé d'un code (AC-1) |
-| **81-5a** — formulaire | fiche ouverte (`drafted`) | ce que 81-5a pose de réutilisable, **relu à T0 et employé, non recopié** : `codeLabel` (libellé d'un code : la valeur de `label` d'un code est une clé `vat-code-std-…` du jeu ou un texte libre, jamais un texte prêt à afficher) ; `showVatCodeField({ carriesCode, hasActiveCode, registration })` (`vat-code-visibility.ts`, AC-1 de sa fiche) ; `vat-entry-warnings.ts` (table code → libellé des avertissements `VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`) ; `vat-refusals.ts` et la garde de `docs/api-external.md` § 10 (`AUTRES_CODES_VAT`, AC-8 de sa fiche) ; `methodLabel` de `vat-settings-labels.ts` (déjà au code, `:84`) — | 
+| **81-5a** — formulaire | fiche ouverte (`drafted`) | ce que 81-5a pose de réutilisable, **relu à T0 et employé, non recopié** : `codeLabel` (libellé d'un code : la valeur de `label` d'un code est une clé `vat-code-std-…` du jeu ou un texte libre, jamais un texte prêt à afficher) ; `showVatCodeField({ carriesCode, hasActiveCode, registration })` (déjà au code, `vat-code-visibility.ts:36`, posé avec 81-5b ; AC-1 de la fiche 81-5a) ; `vat-entry-warnings.ts` (table code → libellé des avertissements `VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`) ; `vat-refusals.ts` et la garde de `docs/api-external.md` § 10 (`AUTRES_CODES_VAT`, AC-8 de sa fiche) ; `methodLabel` de `vat-settings-labels.ts` (déjà au code, `:84`) — | 
 | 81-3 — réglages | fusionnée | rien de plus que la `method` rendue par 82-5a |
 
 ## Story
@@ -43,7 +43,7 @@ afin que rien ne soit codé sans que je l'aie vu (« un appariement propose, il 
   constructeurs de page (`selectedBodies` de `paypal-review.ts`, `stripeSelectedBodies`, `wiseSelectedBodies`) ne
   prennent aujourd'hui que `(proposals, selected)` — PayPal y ajoute son état local `withdrawalAccounts`
   (`paypal/+page.svelte:78`, remis à zéro par `onReviewLoaded`, `:250`), que la page commune appelle à chaque relecture
-  de la revue (`reload()`, `ProviderReviewPage.svelte:250`, `selected = new Set()` puis `onReviewLoaded?.()`, `:265-267`).
+  de la revue (`reload()`, `ProviderReviewPage.svelte:250`, `selected = new Set()` puis `onReviewLoaded?.()`, `:266-267`).
   ⚠️ **La page commune ne charge pas les comptes du plan** : chaque page de prestataire les charge (`fetchAccounts`,
   `wise/+page.svelte:58-68`, de même Stripe et PayPal) et les passe à son seul `proposalAction`. Précédent d'un choix **dans la ligne** : le
   compte de destination d'un retrait PayPal (`paypal/+page.svelte:180-195`, `<select>` par proposition).
@@ -56,16 +56,16 @@ afin que rien ne soit codé sans que je l'aie vu (« un appariement propose, il 
   (candidat de règle `:830-853`, corps `rule` `:607-613`, tableau `accounts` chargé `:132`) ; l'acceptation y part d'un
   lot de transactions cochées (`selected` : ensemble d'identifiants de transaction), le candidat de tête seul étant accepté.
 - Un code TVA ne se lit jamais tel quel à l'écran : `VatCodeResponse.label` est une clé `vat-code-std-…` du jeu ou un
-  texte libre (`crates/kesh-api/src/routes/vat_codes.rs:85-102`) ; le libellé affiché passe par `codeLabel` de la
+  texte libre (`crates/kesh-api/src/routes/vat_codes.rs:116-135`) ; le libellé affiché passe par `codeLabel` de la
   feature `vat-codes` (81-1b, employé par 81-5a). `GET /api/v1/vat-codes` est ouvert à tous les rôles
-  (`crates/kesh-api/src/lib.rs:1356`, dans `authenticated_routes` ; commentaire `:363`) : le Comptable qui accepte peut
+  (`crates/kesh-api/src/lib.rs:1385`, dans `authenticated_routes` ; commentaire `:364`) : le Comptable qui accepte peut
   lire la liste. La désignation des comptes de TVA (`default_vat_payable_account_id`, `default_vat_recoverable_account_id`)
   se règle à l'écran *Administration → Facturation* (`frontend/src/routes/(app)/settings/invoicing/+page.svelte`), par un
-  administrateur (`PUT /api/v1/company/invoice-settings`, `admin_routes`, `lib.rs:349-353`). *Libellé du lieu (validation
+  administrateur (`PUT /api/v1/company/invoice-settings`, `admin_routes`, `lib.rs:352`). *Libellé du lieu (validation
   P6, C-82-5-43)* : le chemin du menu, comme 82-1b écrit *Paramètres → TVA* — entrée `nav-invoicing` « Facturation » du
   groupe `nav-administration` « Administration » (`frontend/src/routes/(app)/+layout.svelte:191`, `adminOnly`), page
   titrée « Paramètres — Facturation » (`settings-invoicing-title`, `settings/invoicing/+page.svelte:447`, `:451`) ; c'est
-  la forme des messages existants (`failed-proposal-label.ts:545`, `:576`, `:695` ; `error-default-invoice-accounts-unavailable`)
+  la forme des messages existants (`failed-proposal-label.ts:570`, `:601`, `:720` ; `error-default-invoice-accounts-unavailable`)
   et du manuel (`facturation.tex:244`). Toutes les phrases neuves de cette fiche (avis, libellés, manuel) l'écrivent ainsi.
 
 ## Acceptance Criteria
@@ -73,17 +73,24 @@ afin que rien ne soit codé sans que je l'aie vu (« un appariement propose, il 
 **AC-1 — La revue des prestataires montre le code proposé.** Pour une proposition `fee`, `rule` ou `card_group` dont
 `vat` est présent, la colonne « Ce qui sera fait » ajoute, **sous** le texte actuel, une ligne rendue par le composant
 partagé (T2) ; le libellé du code vient de `libelleOption` de 81-1d (`vat-code-select.ts:162`, qui lit `codeLabel` ;
-jamais `vat.label` brut ; liste lue sans date, donc « nom clair (CODE · chiffre posé) » sans taux, C-82-5-46) et la méthode, quand elle est dite,
+jamais `vat.label` brut, sauf par `codeLabel` quand le code n'est pas dans la liste (première puce) ; liste lue sans date, donc « nom clair (CODE · chiffre posé) » sans taux, C-82-5-46) et la méthode, quand elle est dite,
 de `methodLabel` (`vat-settings-labels.ts:84`) :
-- `coded` avec une ligne de TVA (`taxLine` présent, méthode effective) : « TVA : *code — libellé* » et « dont TVA
-  *montant* (compte *numéro nom*) » — le numéro et le nom se lisent dans la liste des comptes que chaque page de
+- **Le code et sa provenance s'écrivent une fois** *(validation PA1, C-82-5-48)* : quand le choix est offert (AC-2), c'est
+  le champ du sélecteur qui les dit (« Selon compte : nom (CODE · chiffre) », « Selon compte, équivalent pour la méthode : … »,
+  `texteDeValeur`, `vat-code-select.ts:264`) et la ligne **ne répète pas** « TVA : *code — libellé* » : elle commence aux
+  montants ; quand le choix n'est pas offert (société non inscrite, contrepartie en devise sans `vat`, liste des codes
+  illisible), la ligne porte « TVA : » suivi de `texteDeValeur({ value: vat.vatCodeId, provenance: vat.source,
+  accountDefault: null, codes, method: vat.method ?? null, locale })` — le même texte, **aucune clé neuve de provenance** ;
+  **code absent de la liste** (liste illisible, ou code retiré entre-temps) : « TVA : *nom* (*CODE*) » avec le nom de
+  `codeLabel({ label: vat.label })` (la clé du jeu résolue, un texte libre tel quel, jamais la valeur brute) et `vat.code`,
+  sans chiffre ni provenance — `libelleOption` ne s'appelle que sur un code de la liste ;
+- `coded` avec une ligne de TVA (`taxLine` présent, méthode effective) : « dont TVA
+  *montant* (compte *numéro nom*) » (précédée, choix non offert, de la ligne « TVA : … » ci-dessus) — le numéro et le nom se lisent dans la liste des comptes que chaque page de
   prestataire charge déjà (`accounts`) et **passe à la page commune par une prop neuve `accounts`** (la page commune n'en
   a pas, voir Contexte ; aucune seconde lecture), non dans la réponse ; compte absent de la liste : `#id` (patron de
   `ReconciliationProposals.svelte`, `#${…counterpartyAccountId}`) ; une part non déductible (`nonDeductibleAmount`) : « dont *montant*
-  non déductible, porté à la charge » ; la provenance en petit (« défaut du compte » pour `account`, « équivalent pour la
-  méthode *méthode* » pour `equivalence`) **seulement quand le choix n'est pas offert** — offert, c'est le texte fermé du
-  sélecteur de 81-1d qui la dit (« Selon compte : … », « Selon compte, équivalent pour la méthode : … »), un seul lieu
-  *(adaptation à 81-1d)* ; **`taxLine.computed`** : la ligne dit que la TVA est « calculée du montant payé » (non lue d'une
+  non déductible, porté à la charge » ; la provenance : voir la première puce, un seul lieu *(adaptation à 81-1d,
+  validation PA1)* ; **`taxLine.computed`** : la ligne dit que la TVA est « calculée du montant payé » (non lue d'une
   pièce) ; **`explicitChoiceRequired`** (achat : ligne d'impôt préalable) : avis en `role="status"` « TVA déductible calculée
   du montant payé — à comparer à la pièce : elle n'est écrite que si vous choisissez ce code » (AC-2, choix C-82-5-36 ;
   jamais écrite par la seule acceptation) ; **une fois ce code choisi dans le sélecteur** *(validation P5)*, la ligne
@@ -118,22 +125,28 @@ de `methodLabel` (`vat-settings-labels.ts:84`) :
   `VatPayable` → TVA due, `VatRecoverable` → impôt préalable ; `role` omis ou d'une autre valeur : l'avis sans côté
   (« Aucun compte de TVA utilisable n'est désigné : … ») (C-82-5-37, tranchée par C-82-5-29 de 82-5a).
 Les avis (`rate_missing`, `vat_account_missing`) sont dans un élément `role="status"` ; la ligne ne repose jamais sur la
-seule couleur (texte). Montants à la forme suisse (`formatSwissAmount(new Big(x))`, apostrophe des milliers, comme
-les montants de la page) ; clés i18n neuves dans un bloc propre (AC-5).
+seule couleur (texte). Montants à la forme suisse (`formatSwissAmount(new Big(x))`, `features/journal-entries/balance.ts:244`, apostrophe des
+milliers ; les montants de la colonne actuelle de la page sont affichés tels que reçus, `ProviderReviewPage.svelte:591` — la
+ligne neuve n'en hérite pas, *validation PA1*) ; clés i18n neuves dans un bloc propre (AC-5).
 
 **AC-2 — Choisir un autre code, ou aucun, avant d'accepter.**
 *Quand le choix est offert.* Le **sélecteur partagé de 81-1d**, `VatCodeSelect` (`VatCodeSelect.svelte:39-66`), étiqueté
 « Code TVA » — **aucune liste déroulante ni fonction de libellé propre à la story** ; le `<select>` du retrait PayPal
 (`paypal/+page.svelte:180-195`) ne reste le patron que pour la place du choix dans la ligne *(adaptation à 81-1d)* — est
-offert pour les statuts `coded`, `rate_missing`, `vat_account_missing` et, **sur toute proposition `fee`, `rule` ou
-`card_group` sans `vat`**, **seulement si** `showVatCodeField({ carriesCode: false, hasActiveCode, registration })` (81-5a)
-est vrai : la société a un code actif **et** n'est pas déclarée non inscrite à la date de la proposition. *Source de
+offert **pour les statuts `coded`, `rate_missing`, `vat_account_missing`** — la proposition porte déjà un code :
+`showVatCodeField({ carriesCode: true, … })` (`vat-code-visibility.ts:36`) est vrai sans lire l'inscription, y compris pour
+une société non assujettie à qui un défaut hors champ est proposé (voir plus bas) *(validation PA1 : la rédaction
+précédente passait `carriesCode: false` aussi à ces statuts, ce qui cachait le choix à la société non inscrite que la
+fiche dit vouloir le montrer)* — et, **sur toute proposition `fee`, `rule` ou `card_group` sans `vat`**, **seulement si**
+`showVatCodeField({ carriesCode: false, hasActiveCode, registration })` (déjà au code, `vat-code-visibility.ts:36`, posé avec l'écran des
+comptes de 81-5b ; 81-5a l'emploie) est vrai : la société a un code actif (`listVatCodes()` rend aussi les inactifs : `some(c => c.active)`)
+**et** n'est pas déclarée non inscrite à la date de la proposition. *Source de
 `registration`* *(validation P4, C-82-5-38 ; la rédaction précédente lisait `GET /api/v1/vat-settings/status` une fois
 par date distincte, soit des centaines de requêtes au chargement de la revue d'un exercice)* : **une** lecture de
-`GET /api/v1/vat-settings` (`getVatSettings()`, `vat-settings.api.ts:29`, route ouverte à tous les rôles, `lib.rs:1360`)
+`GET /api/v1/vat-settings` (`getVatSettings()`, `vat-settings.api.ts:29`, route ouverte à tous les rôles, `lib.rs:1395`)
 par chargement de la revue, dans le même lot tolérant que la liste des codes ; pour chaque date, `'registered'` si une
 inscription de `registrations` la couvre (`registeredFrom ≤ date` et `registeredTo` nul ou `≥ date` — le prédicat même
-de `status_at`, `crates/kesh-db/src/repositories/vat_settings.rs:89-91`, dont le motif `not_registered` est l'absence
+de `status_at_on`, `crates/kesh-db/src/repositories/vat_settings.rs:112-116`, dont le motif `not_registered` est l'absence
 d'une telle inscription ; une année non réglée reste `'registered'`, comme `year_not_set` chez 81-5a), sinon
 `'not_registered'` ; lecture en échec → `'unknown'` (le choix est offert) ; en vol → `'pending'`. Fonction pure, à côté
 de `showVatCodeField` dans `vat-code-visibility.ts` (feature `vat-codes`), testée sur les bornes (premier et dernier
@@ -153,7 +166,7 @@ n'a pas de `vat` (aucun code proposé), et un code qu'on y choisirait serait ref
 (`VALIDATION_ERROR`, `vat_code_on_foreign_counterparty`) — le choix n'est donc pas offert, et le corps porte `null`. Le
 compte de contrepartie est celui que la proposition porte (`counterpartyAccountId` d'une `rule` et d'un `card_group`,
 `feeAccountId` d'un `fee`, relus à T0), cherché dans la prop `accounts` et jugé par `isForeignCurrencyAccount`
-(`accounts.types.ts:104`, le prédicat unique de la 37-3b) ; compte absent de la liste ou liste illisible : le choix est
+(`accounts.types.ts:130`, le prédicat unique de la 37-3b) ; compte absent de la liste ou liste illisible : le choix est
 offert, et le refus du serveur, libellé (AC-4), dit le remède. (Le rapprochement bancaire n'a pas ce cas : ses règles ne
 s'appliquent qu'aux transactions en CHF et refusent un compte en devise.)
 *Ce que le choix offre.* Le code proposé (présélectionné, sauf si `vat.explicitChoiceRequired` : « Sans code » l'est alors, l'acceptation seule n'écrivant jamais l'impôt préalable calculé, C-82-5-36), les autres codes **actifs** de la société — de la liste
@@ -166,6 +179,8 @@ comprise) : codes `outside` seuls — ; et « Sans code ». **Réglages du séle
 `codes` = la liste **privée des genres que le serveur refuse** (`acquisition`, `correction` ; et, `vat` présent sans
 `method`, tout autre genre que `outside`) — un filtre de la liste, non une seconde règle d'offre ; `method` =
 `vat.method ?? null` (le sélecteur n'offre que les codes valables pour elle, `optionsDuSelecteur`, `vat-code-select.ts:109`) ;
+`jurisdiction` = `'CH'` *(validation PA1, 81-1c, C-82-5-47)* : les revues de prestataire et les règles écrivent le décompte suisse, et le
+sélecteur (`vat-code-select.ts:119`) n'offre alors aucun code d'une autre juridiction, ni en tête ni sous « Autres codes… » ;
 `accountType` = type du compte de contrepartie (prop `accounts`, `null` s'il n'y est pas : aucun filtre de tête), les
 autres genres admis sous « Autres codes… » ; `value` = le choix effectif (tableau ci-dessous : le code proposé, ou `null`
 sur `explicitChoiceRequired`, tant qu'il n'y a pas de choix) ; `provenance` = `vat.source` (`account`, `equivalence`)
@@ -177,14 +192,14 @@ contrepartie (« (défaut du compte) ») ; `stored` = `null` ; `idPrefix` = `pro
 et les phrases neuves qui le citent à l'utilisateur écrivent « Aucune », le texte qu'il voit. Un
 code non valide pour la méthode ou de mauvais côté (vente sur une charge) que le filtre ne voit pas reste refusé par le
 serveur, avec son libellé (AC-4) : limite écrite, la même que celle de 81-5a. Changer le choix **ne recalcule pas** la
-ligne de TVA à l'écran (le serveur la calcule ; la phrase devient « TVA : *code choisi* — calculée à l'acceptation ») —
+ligne de TVA à l'écran (le serveur la calcule ; la phrase devient « TVA calculée à l'acceptation » : le code choisi est dans le champ, C-82-5-48) —
 choix C-82-5-17.
 *Ce que la ligne montre suit le choix effectif* *(validation P4, C-82-5-39)* — le choix effectif est celui que la fonction d'envoi
 (tableau ci-dessous) traduit en `vatCodeId` ; la ligne ne montre **jamais** une ligne de TVA que le corps n'écrira pas :
 - choix effectif = le code proposé (`vat.vatCodeId`) : la présentation de l'AC-1 (sur `explicitChoiceRequired`, une fois
   le code choisi : la forme « dont TVA déductible … à comparer à la pièce » de l'AC-1, *validation P5*) ;
-- un autre code : « TVA : *code choisi* — calculée à l'acceptation » (C-82-5-17) ;
-- « Sans code » (choisi, ou présélectionné sur `explicitChoiceRequired`) : « Sans code TVA — écrite sans ligne de TVA » ;
+- un autre code : « TVA calculée à l'acceptation » (C-82-5-17 ; le code choisi est dit par le champ du sélecteur, une fois, C-82-5-48) ;
+- « Sans code » (choisi, ou présélectionné sur `explicitChoiceRequired`) : « Aucun code TVA — écrite sans ligne de TVA » (la phrase reprend le mot du champ, « Aucune », non « Sans code ») ;
   sur `explicitChoiceRequired`, la proposition reste lisible **comme proposition, non comme ce qui sera écrit** :
   « Proposé : *code — libellé*, TVA déductible *montant* CHF calculée du montant payé — à comparer à la pièce ; choisissez
   ce code pour l'écrire » (l'avis de l'AC-1, en `role="status"`, remplace alors la phrase « dont TVA … » : rien n'est
@@ -210,7 +225,7 @@ constructeurs sont mis à jour en conséquence (un seul changement de forme, lis
 *Où vit l'état.* Le choix se garde **dans la page commune** (`ProviderReviewPage.svelte`), par clé de proposition
 (`proposalKey`) — un `Map<string, number | null>` : **clé absente = aucun choix**, `null` = « Sans code » *(validation P5 :
 sans cette distinction, la ligne « pas de choix » du tableau et « Sans code » choisi se confondent ; *validation P6* : un `SvelteMap` de `svelte/reactivity`, ou une `Map` remplacée à chaque choix comme `failedTx`, `ReconciliationProposals.svelte:142-165` — une `Map` mutée en place dans un `$state` ne déclenche aucun rendu)* —, jusqu'au rechargement de la revue (remise à zéro à chaque `reload()`, `ProviderReviewPage.svelte:250`,
-au même endroit que `selected = new Set()`, `:265`, comme `onReviewLoaded` pour le retrait — y compris la relecture qui
+au même endroit que `selected = new Set()`, `:266`, comme `onReviewLoaded` pour le retrait — y compris la relecture qui
 suit une acceptation, `:367`) ; la page commune rend elle-même le composant sous la sortie de `proposalAction` (une seule
 fois, non dans les trois snippets), avec les comptes reçus par sa prop neuve `accounts` (AC-1), et passe les choix en
 **troisième argument** de `acceptBodies(proposals, selected, vatChoices)` ; chaque constructeur de page l'applique à ses
@@ -241,33 +256,33 @@ fiche 82-5a dit `CONFIGURATION_REQUIRED` avec `details { role, reason }`, `reaso
 (« … n'est pas désigné » / « … désigné n'a pas le rôle de compte de TVA » / « … désigné est archivé ou n'accepte pas
 d'écriture »), qui renvoie à *Administration → Facturation* (administrateur) ; motif absent ou inconnu : le libellé du côté
 sans motif — `details.role` et `details.reason` se lisent par les aides existantes `failureRole` et `failureReason`
-(`failed-proposal-label.ts:154`, `:144`), non par une lecture neuve *(validation P4, DRY)* ; si le code retenu est le générique `CONFIGURATION_REQUIRED`, la branche ne
+(`failed-proposal-label.ts:161`, `:151`), non par une lecture neuve *(validation P4, DRY)* ; si le code retenu est le générique `CONFIGURATION_REQUIRED`, la branche ne
 lit que des `details` de TVA reconnus et laisse tout autre `CONFIGURATION_REQUIRED` au repli existant (choix C-82-5-35),
 `VAT_CODE_KIND_NOT_AUTOMATED` (`details.kind`) et les dix de 81-4b, dont `VAT_CODE_NOT_FOUND`
 (`VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_TAX_LINE_NOT_ALLOWED`,
 `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT`, `VAT_BASE_LINE_ON_VAT_ACCOUNT`, `VAT_SALE_CODE_ON_EXPENSE_DEBIT`,
 `VAT_GROUP_MIXED_CODES`, `VAT_TAX_LINE_WITHOUT_BASE` ; liste relue à T0 sur la fiche 81-4b et sur 81-5a, AC-8) — a **un libellé dans `failedProposalLabel`**
-(`failed-proposal-label.ts:272`), qui sert à la fois la page commune (par `providerFailedLabel`, défaut `:104`) et le
+(`failed-proposal-label.ts:279`), qui sert à la fois la page commune (par `providerFailedLabel`, défaut `:104`) et le
 rapprochement (`ReconciliationProposals.svelte:1101`). **81-5a ne fournit aucun libellé de ces codes** (elle affiche le
 message déjà traduit du serveur sous la ligne du formulaire, AC-8 de sa fiche) : les libellés sont donc écrits ici, en
-phrases qui disent le remède (« …, choisissez Sans code ou corrigez le code du compte »). Le `details.line` / `group`
+phrases qui disent le remède (« …, choisissez Aucune ou corrigez le code du compte »). Le `details.line` / `group`
 de 81-4b n'a pas de sens dans une proposition : il n'est pas lu. Clés `reconciliation-failed-vat-*` (espace de
 `failed-proposal-label.ts`, ownership), écrites en toutes lettres. **Le refus `VALIDATION_ERROR` de raison
 `vat_code_on_foreign_counterparty`** *(validation P5 ; 82-5a C-82-5-30, `details { reason, vatCodeId }`)* a son libellé :
 la branche `case 'VALIDATION_ERROR'` de `failedProposalLabel` (aujourd'hui la clé globale `error-validation`,
-`failed-proposal-label.ts:599`) lit `failureReason(details)` (l'aide existante) et, pour cette raison, rend une phrase qui
+`failed-proposal-label.ts:624`) lit `failureReason(details)` (l'aide existante) et, pour cette raison, rend une phrase qui
 dit le remède — « Ce compte de contrepartie est tenu en devise : Kesh n'y code pas la TVA. Acceptez sans code TVA. » —
 clé `reconciliation-failed-vat-code-on-foreign-counterparty` ; toute autre raison garde `error-validation`, et le
 commentaire de tête du module (« `VALIDATION_ERROR` porte sept raisons … toutes rendues « Erreur de validation »,
-`:108-113`) est amendé en conséquence (propagation : une raison n'est plus rendue ainsi), **de même que le commentaire
-de `failedProposalLabel`** (« `details` n'est lu que pour … », `failed-proposal-label.ts:266-270`, qui ne cite
+`:114-119`) est amendé en conséquence (propagation : une raison n'est plus rendue ainsi), **de même que le commentaire
+de `failedProposalLabel`** (« `details` n'est lu que pour … », `failed-proposal-label.ts:272-278`, qui ne cite
 `VALIDATION_ERROR` qu'« avec le discriminant `group` ») : il nomme désormais `VALIDATION_ERROR` hors groupe et les codes
 de TVA dont la branche lit `details` (`CONFIGURATION_REQUIRED` : `role`, `reason` ; `VAT_RATE_MISSING_AT_DATE` :
 `category` ; `VAT_CODE_KIND_NOT_AUTOMATED` : `kind`) *(validation P6)*. **Ce n'est pas un code
-neuf** : le total des codes (`EXPECTED_KEYS`, 52) ne change pas pour lui ; il a son propre cas de test (code, `details`
+neuf** : le total des codes (`EXPECTED_KEYS`, 53 à `:138` du test : 52 à la rédaction, + `ACCOUNT_FROZEN` de 88-1b fusionnée) ne change pas pour lui ; il a son propre cas de test (code, `details`
 → clé) et la garde i18n compte sa clé et son repli. Le test `failed-proposal-label.test.ts` (`EXPECTED_KEYS`,
-`toHaveLength(52)` à `:134`, et le titre du `it` à `:133`, qui ventile le total) et le commentaire de tête du module
-`failed-proposal-label.ts` (« **52 codes** », `:49-52`, avec sa ventilation) sont **recomptés** depuis la source, la
+`toHaveLength(53)` à `:138`, et le titre du `it` à `:137`, qui ventile le total) et le commentaire de tête du module
+`failed-proposal-label.ts` (« **53 codes** », `:53-58`, avec sa ventilation) sont **recomptés** depuis la source, la
 valeur greppée (`\b52\b`), pas la phrase ; la ventilation suit le total.
 *Garde de 81-5a.* Le test de 81-5a qui relève les codes `VAT_*` du tableau de la § 10 de `docs/api-external.md` (lignes de
 forme `` | statut | `VAT_…` | ``) exige que chaque code relevé soit dans `vat-refusals.ts` ou dans `AUTRES_CODES_VAT`.
@@ -301,16 +316,16 @@ rendu de lot (`AcceptedProposal.warnings`).
 `reconciliation-vat-` de présentation), `reconciliation-failed-vat-` pour les libellés de refus (AC-4) ; variables
 identiques dans les quatre locales (maillon 2 de `i18n-entrees-a-variables.test.ts`) ; chaque site `i18nMsg` a son repli
 français égal à la valeur `fr-CH` (`i18n-un-repli-par-cle`, `i18n-repli-divergent-actif`) ; `sitesTotal` de
-`frontend/src/lib/shared/i18n-keys.test.ts` (`:1458`, 4317 à la rédaction de cette fiche — valeur qui bougera) **recompté**
+`frontend/src/lib/shared/i18n-keys.test.ts` (`:1517`, 4481 à la validation PA1 — valeur qui bougera) **recompté**
 depuis la source (garde B), jamais incrémenté de confiance ; **`i18n-libelle-en-dur.test.ts`** : toute fonction neuve
-nommée `*Label`, `*Text` ou `*Display` (aide du composant, libellé de refus) change `CANDIDATES_ATTENDUES` (`:561`, 195 à
-la rédaction) **et la partition dont la somme lui est comparée** (`:1081`) : recomptés de la même façon, et chaque
+nommée `*Label`, `*Text` ou `*Display` (aide du composant, libellé de refus) change `CANDIDATES_ATTENDUES` (`:592`, 207 à
+la rédaction) **et la partition dont la somme lui est comparée** (`:1087`, `:1112`) : recomptés de la même façon, et chaque
 fonction appelle `i18nMsg` ; `npm run lint-i18n-ownership` vert
 (un fichier de `features/provider/` n'emploie que `provider-*` et les espaces globaux, un fichier de
 `features/reconciliation/` que `reconciliation-*`). Les libellés de méthode et de code ne sont **pas** recopiés : ils
 viennent de `methodLabel` et, pour le code, des fonctions du sélecteur de 81-1d (`libelleOption`, `texteDeValeur`, qui lisent `codeLabel`) : aucune clé du sélecteur (`vat-codes-select-*`) n'est recréée.
 *Clé existante réécrite* *(validation P6, C-82-5-44)* : `reconciliation-cancel-confirm-vat` (les quatre catalogues,
-`fr-CH` `:1009`, `de-CH`, `it-CH`, `en-CH` `:947`) et son repli (`CancelReconciliationDialog.svelte:264`, appel `i18nMsg` `:262-265`, même texte)
+`fr-CH` `:1057`, `de-CH`, `it-CH`, `en-CH` `:995`) et son repli (`CancelReconciliationDialog.svelte:264`, appel `i18nMsg` `:262-265`, même texte)
 disent « Si cette écriture porte le compte d'impôt préalable, la TVA de sa période change » : faux dès qu'une règle écrit
 une ligne de **TVA due** (vente codée, AC-1) ou une base codée. La valeur devient « Si cette écriture porte une ligne de
 TVA ou un code TVA, la TVA de sa période change : … » (suite inchangée), dans les quatre locales, variables inchangées
@@ -382,7 +397,12 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   devise : « CHF » sans « au cours du mois » ; `explicitChoiceRequired` avec le code choisi : « dont TVA déductible »
   et « à comparer à la pièce », corps = le code ; `Map` des choix : clé absente ≠ `null` ; libellé du refus
   `VALIDATION_ERROR` de raison `vat_code_on_foreign_counterparty` (clé neuve) et toute autre raison inchangée
-  (`error-validation`).
+  (`error-validation`) ; *(validation PA1)* société non inscrite à qui `vat` `coded` hors champ est proposé : le sélecteur
+  est offert (`carriesCode: true`), codes `outside` seuls, alors que la même société sans `vat` n'en voit aucun ; code
+  d'une autre juridiction (fixture : `jurisdiction: 'DE'`) offert nulle part ; code de `vat` absent de la liste (liste
+  illisible) : « TVA : nom (CODE) » par `codeLabel` sans appel à `libelleOption` ; choix offert : la ligne ne répète ni le
+  code ni la provenance (un seul « Selon compte » dans le rendu), choix non offert : la ligne porte `texteDeValeur` ;
+  « Aucune » (jamais « Sans code ») dans les avis `rate_missing` et `vat_account_missing` et dans la phrase de refus.
 - E2E Playwright. **Prérequis constatés à T0** (une base E2E partagée, `seedTestState('with-company')`, ne porte ni
   inscription TVA, ni réglage d'année, ni code, ni compte de rôle de TVA) : le scénario les pose par l'API (inscription
   et année en méthode effective de 81-3, jeu suisse de 81-1a, comptes de rôle `VatPayable` et `VatRecoverable` **et leur
@@ -404,7 +424,7 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   qui voit `vatCodeId` traverser la frontière HTTP, `null` compris. ⚠️ Le montage de `paypal-import.spec.ts` est un compte
   PayPal **EUR** (scénario 1, « compte PayPal EUR par l'écran », `:83`, qui pose aussi les cours). *Validation P4* :
   `foreign_counterparty` ne tient qu'à la devise **du compte de contrepartie** (82-5a AC-2, prédicat
-  `contrepartie_en_devise`, `provider_accept.rs:1572-1575`) ; une transaction **EUR** sur une contrepartie en CHF **est**
+  `contrepartie_en_devise`, `provider_accept.rs:1588`, `counterparty_foreign` : le calcul actuel de la contrepartie en devise, que 82-5a nomme `contrepartie_en_devise`, à relire à T0) ; une transaction **EUR** sur une contrepartie en CHF **est**
   codée, sur le CHF de sa ligne au cours mensuel (82-5a AC-2, AC-4 « transaction en devise, contrepartie en CHF »), et
   sans cours du mois `vat` est omis (82-5a AC-7). Le scénario (3) monte donc un compte PayPal **CHF** et un CSV en CHF
   (ou une ligne CHF du fichier, constatée à T0) pour le cas nominal, et vérifie en plus, sur le compte EUR du montage
@@ -426,7 +446,7 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   81-5a a posé (`showVatCodeField`, `vat-entry-warnings.ts`, `vat-refusals.ts`, garde de la § 10, libellés
   réutilisables) ; l'état de la garde de 81-5a pour `VAT_CODE_KIND_NOT_AUTOMATED` et `VAT_RATE_MISSING_AT_DATE` ; les
   valeurs de `sitesTotal` et de `CANDIDATES_ATTENDUES` ; écarts au Change Log, ligne lue citée.
-  *(Validation P8, recontrôle au plafond)* : greper la VALEUR de l'ancienne phrase — `grep -rnF "porte le compte d'impôt préalable" frontend/src frontend/tests docs/manual crates/kesh-i18n` et `grep -rnF "ne change la TVA que si" docs/manual frontend/src` — et réécrire **chaque** site rendu (relevés à la P8 : catalogue `fr-CH:1009`, repli `CancelReconciliationDialog.svelte:264`, commentaire `:251-260`, test `CancelReconciliationDialog.test.ts:140-142`, E2E `reconciliation-cancel.spec.ts:202-204`, `reconciliation-bancaire.tex:309`, **`administration/securite.tex:120`** ; les trois autres catalogues `:947` par leur clé), puis déclarer au Change Log la liste rendue, ligne lue citée.
+  *(Validation P8, recontrôle au plafond)* : greper la VALEUR de l'ancienne phrase — `grep -rnF "porte le compte d'impôt préalable" frontend/src frontend/tests docs/manual crates/kesh-i18n` et `grep -rnF "ne change la TVA que si" docs/manual frontend/src` — et réécrire **chaque** site rendu (relevés à la P8 : catalogue `fr-CH:1057`, repli `CancelReconciliationDialog.svelte:264`, commentaire `:251-260`, test `CancelReconciliationDialog.test.ts:140-142`, E2E `reconciliation-cancel.spec.ts:202-204`, `reconciliation-bancaire.tex:309`, **`administration/securite.tex:120`** ; les trois autres catalogues `:995` par leur clé), puis déclarer au Change Log la liste rendue, ligne lue citée.
 - [ ] **T1 — Types, fonction d'envoi et constructeurs de corps** (tests d'abord) : `provider-review.types.ts`
   (`ProviderProposalBase.vat?: VatProposalView` — **facultatif, jamais `null`**, le serveur l'omet —,
   `ProviderAcceptResponse.accepted[].warnings?`), types des corps d'acceptation PayPal, Stripe, Wise (`vatCodeId: number |
@@ -468,13 +488,13 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   `GET /vat-codes` et `GET /vat-settings` sont lus par ces rôles) ; multi-société : les lectures sont celles de la
   société de la session.
 - **Fichiers communs** : `ProviderReviewPage.svelte` et pages des prestataires (Epic 74, corrections des
-  prestataires) ; `ReconciliationProposals.svelte` (Epic 88 : 88-1b, libellé `ACCOUNT_FROZEN` dans
-  `failed-proposal-label.ts`) ; catalogues i18n (un bloc par story, `sitesTotal` et `CANDIDATES_ATTENDUES` recomptés après fusion).
+  prestataires) ; `ReconciliationProposals.svelte` (Epic 88 : 88-1b **fusionnée**, libellé `ACCOUNT_FROZEN` déjà dans
+  `failed-proposal-label.ts` — 53 codes ; un refus `ACCOUNT_FROZEN` d'une acceptation codée est libellé, rien à ajouter ici) ; catalogues i18n (un bloc par story, `sitesTotal` et `CANDIDATES_ATTENDUES` recomptés après fusion).
 
 ## Notes de version
 
 - Revue PayPal, Stripe et Wise, et propositions de règle du rapprochement : le **code TVA proposé** et la ligne de TVA
-  qui sera écrite s'affichent avant l'acceptation ; un choix permet un autre code ou « Sans code ». Une société non
+  qui sera écrite s'affichent avant l'acceptation ; un choix permet un autre code ou « Aucune ». Une société non
   inscrite à la TVA ne voit rien de changé, sauf le code hors champ qu’un compte porterait par défaut. La TVA déductible d'un achat, calculée du montant payé, est annoncée « à
   comparer à la pièce » et n'est écrite que si le code est choisi.
 
@@ -569,6 +589,18 @@ Communs : fiche mère. Propres aux écrans :
   *Alternatives* : un chargeur `CodesALaDate` par date distincte (des centaines de lectures, écarté comme pour
   C-82-5-38) ; un par année de la revue (quelques lectures, taux juste sauf changement en cours d'année) — repli si le
   mainteneur veut le taux au libellé. *Réversible* : oui (affichage).
+
+- **C-82-5-47** *(validation PA1, adaptation à 81-1c)* — **Le sélecteur est posé à la juridiction du décompte suisse** :
+  `jurisdiction = 'CH'`. *Contexte* : 81-1c donne une juridiction à chaque code ; sans elle, `VatCodeSelect` offre sous
+  « Autres codes… » les codes actifs de toute juridiction, alors que les prestataires et les règles écrivent le décompte
+  suisse et que 82-5a ne propose aucun code étranger. *Écarté* : laisser `null` (un code étranger offert, que le décompte
+  ne sait pas porter). *Limite* : quand une juridiction étrangère sera tenue (TVA-1.4), cette valeur devient celle du compte
+  ou de la société. Réversible.
+- **C-82-5-48** *(validation PA1, « une fois »)* — **Le code et sa provenance ne s'écrivent qu'une fois.** Offert, le champ
+  du sélecteur (« Selon compte : … ») les dit et la ligne commence aux montants ; non offert, la ligne reprend
+  `texteDeValeur` (aucune clé de provenance neuve, aucune seconde formulation de « défaut du compte »). Code hors liste :
+  `codeLabel({ label: vat.label })` et `vat.code`. *Écarté* : la ligne qui répète le code sous le champ (deux textes à
+  tenir identiques, et la provenance dite deux fois). Réversible (affichage).
 
 Questions :
 - **Q-82-5-31** — *Levée à la validation P2* : 82-5a (C-82-5-12 révisé à sa P1) écrit les frais et l'écart de change d'un
@@ -776,3 +808,33 @@ Questions :
   `<label for>` non enveloppant) ; T0 ; choix C-82-5-46 (liste sans date, libellé sans taux). Choix C-82-5-18, C-82-5-36,
   C-82-5-40 : « `<select>` » lu « sélecteur », fond inchangé. Modules : inchangés. Statut : `ready-for-dev` (inchangé) ;
   l'adaptation touche l'AC-2 (choix et sa présentation) : une passe de validation complète est conseillée.
+- 2026-12-05 — **Validation PA1** (passe complète de revue adversariale, contexte frais, série de l'adaptation à 81-1c et
+  81-1d, hors du compte des huit passes d'origine ; rapport hors dépôt). Relus au code de `HEAD` : `VatCodeSelect.svelte:39-66`
+  (props), `:261`, `:305` (`data-testid`), `vat-code-select.ts:109-130` (filtre de juridiction `:119`), `:162`, `:264`,
+  `vat-code-visibility.ts:36` (`showVatCodeField`, déjà au code), `vat-codes.types.ts` (`atDate`, `jurisdiction`),
+  `vat-codes.api.ts:29` (`includeInactive=true`), `jeu-suisse.test-helper.ts`, `accounts.types.ts:106` (`defaultVatCodeId`),
+  `:130` (`isForeignCurrencyAccount`), `ProviderReviewPage.svelte:99`, `:250-267`, `:348`, `:358`, `:591`,
+  `ReconciliationProposals.svelte:607-613`, `:633`, `:830-853`, `failed-proposal-label.ts:53-58` (53 codes, 88-1b fusionnée),
+  `:151`, `:161`, `:279`, `:624`, `failed-proposal-label.test.ts:137-138`, `lib.rs:1385`, `:1395`, `vat_settings.rs:112-116`
+  (filtre de juridiction `:73`), `i18n-keys.test.ts:1517` (4481), `i18n-libelle-en-dur.test.ts:592` (207), catalogues
+  (`fr-CH:1057`, autres `:995`), `securite.tex:120` (MEDIUM de la P8, toujours noté à AC-6 et T0) ; conception § 1.3, § 1.5,
+  § 7.2, § 8, § 9.2, § 12. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW**. Remédié : (M1) l'AC-2
+  passait `carriesCode: false` à tous les statuts : une société non inscrite à qui un défaut hors champ est proposé n'aurait
+  pas vu le choix que la fiche dit montrer → `carriesCode: true` pour `coded`, `rate_missing`, `vat_account_missing`,
+  `false` seulement sans `vat` ; *origine : remédiation de la P4 (M6), recyclage* ; (M2) la juridiction (81-1c) n'était
+  pas réglée : `VatCodeSelect` aurait offert sous « Autres codes… » les codes actifs de toute juridiction → `jurisdiction =
+  'CH'`, C-82-5-47, test ; *origine : adaptation, non recyclage* ; (M3) le code et sa provenance s'écrivaient deux fois
+  (ligne et champ) et le libellé d'un code absent de la liste (liste illisible) n'était pas défini (`libelleOption` exige un
+  code de la liste ; `vat.label` brut interdit) → un seul lieu, `texteDeValeur` quand le choix n'est pas offert, `codeLabel`
+  et `vat.code` hors liste, « TVA calculée à l'acceptation » sous un autre code, C-82-5-48, tests ; *origine :
+  adaptation, non recyclage*. LOW remédiés : (L1) lignes et comptes périmés au code de `HEAD` (53 codes de
+  `failed-proposal-label`, `sitesTotal` 4481, `CANDIDATES_ATTENDUES` 207, `lib.rs`, catalogues, `accounts.types.ts:130`,
+  `vat_codes.rs:116`, `failed-proposal-label.ts`) ; (L2) `showVatCodeField` attribué à 81-5a, déjà au code ; (L3) « Sans
+  code » dit à l'utilisateur dans la phrase de refus, la note de version et la ligne du choix effectif → « Aucune » /
+  « Aucun code TVA » ; (L4) « montants comme ceux de la page » faux (colonne brute) ; (L5) 88-1b annoncée à venir, fusionnée ;
+  (L6) `provider_accept.rs:1572-1575` ne porte plus le prédicat de la contrepartie en devise (`:1588`, `counterparty_foreign`).
+  Aucune ligne de manuel ni note de version sur une « limite provisoire » (relevé `grep -in provisoire` : rien).
+  Axe 1 : ce qui a été remédié par les passes P1 à P8 relu au code — lecture unique de `GET /vat-settings`, prédicat de
+  couverture, `Map` des choix, libellé de refus par raison, E2E CHF/EUR : justes. Signal de découpage : aucun (deux modules ;
+  le MEDIUM M1 est un recyclage de la P4, défaut distinct de ceux de la P8). Statut : `drafted` (trois MEDIUM rendus ; passe
+  suivante requise sur l'AC-1 et l'AC-2 réécrits).
