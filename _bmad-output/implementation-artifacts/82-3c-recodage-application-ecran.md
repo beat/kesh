@@ -22,10 +22,10 @@ locales). Pas de découpage.
 
 | Story | Exigée pour | Ce que la fiche en attend | État au 2026-12-05 |
 |---|---|---|---|
-| **82-3b** (serveur du recodage) | tout | `GET /api/v1/vat-recoding/lines` (paramètres `from`, `to` **exigés**, `accountIds`, `cursor`, `limit` ; réponse `firstAssessedYear`, `totals`, `entries[]` avec toutes les lignes, `candidate`, `lineOrder`, `proposal { vatCodeId, source, group | reason }` (**sept** raisons : `NO_DEFAULT`, `NOT_ASSESSED`, `DEFAULT_NOT_VALID` par ligne ; `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `VAT_LINE_TO_PAIR`, `ENTRY_PARTLY_CODED` d'écriture, portées par chacune de ses candidates), `vatAttributes` (forme `GestureVerdictResponse` : `verdict`, `cause { code, label, details }`), `fxRevaluation`, `check { warnings | refusal { code, line, group, reason? } }` (`line` = `lineOrder` 1-based dans l'écriture ; `reason` ∈ `not_registered` \| `year_not_set`, au refus de rang 3 seulement) — **codes et rangs, jamais une phrase** —, `reversesEntryId` / `reversesEntryNumber`, `reversedByEntryId` / `reversedByEntryNumber`, `nextCursor` ; page bornée à 5000 lignes, `MAX_RECODING_PAGE_LINES`) et `POST /api/v1/vat-recoding/apply` (`entries[{ entryId, version, lines[{ lineId, vatCodeId }] }]`, `acknowledgeClosedPeriods`, réponse `{ accepted, failed }` où `failed[]` porte `errorCode` et `details` **sans message** (C-82-3b-14), dans l'**ensemble clos** de son AC-4, bornes 200 écritures / 1000 lignes) — AC-1 à AC-5 de sa fiche ; quatre codes `VAT_RECODING_*` (`BEFORE_FIRST_YEAR`, `LINE_ALREADY_CODED`, `RECEIVED_MODE`, `NET_RATE_VAT_LINE`) au tableau de la § 10 de `docs/api-external.md`, à classer à `AUTRES_CODES_VAT` par cette story (82-3b AC-5) | fiche **`drafted`** |
+| **82-3b** (serveur du recodage) | tout | `GET /api/v1/vat-recoding/lines` (paramètres `from`, `to` **exigés**, `accountIds`, `cursor`, `limit` ; réponse `firstAssessedYear`, `totals`, `entries[]` avec toutes les lignes, `candidate`, `lineOrder`, `proposal { vatCodeId, source, group | reason }` (**sept** raisons : `NO_DEFAULT`, `NOT_ASSESSED`, `DEFAULT_NOT_VALID` par ligne ; `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `VAT_LINE_TO_PAIR`, `ENTRY_PARTLY_CODED` d'écriture, portées par chacune de ses candidates), `vatAttributes` (forme `GestureVerdictResponse` : `verdict`, `cause { code, label, details }`), `fxRevaluation`, `check { warnings | refusal { code, line, group, reason? } }` (`line` = `lineOrder` 1-based dans l'écriture ; `reason` ∈ `not_registered` \| `year_not_set`, au refus de rang 3 seulement) — **codes et rangs, jamais une phrase** —, `reversesEntryId` / `reversesEntryNumber`, `reversedByEntryId` / `reversedByEntryNumber`, `nextCursor` ; page bornée à 5000 lignes, `MAX_RECODING_PAGE_LINES`) et `POST /api/v1/vat-recoding/apply` (`entries[{ entryId, version, lines[{ lineId, vatCodeId }] }]`, `acknowledgeClosedPeriods`, réponse `{ accepted, failed }` où `failed[]` porte `errorCode` et `details` **sans message** (C-82-3b-14), dans l'**ensemble clos** de son AC-4, bornes 200 écritures / 1000 lignes) — AC-1 à AC-5 de sa fiche ; quatre codes `VAT_RECODING_*` (`BEFORE_FIRST_YEAR`, `LINE_ALREADY_CODED`, `RECEIVED_MODE`, `NET_RATE_VAT_LINE`) au tableau de la § 10 de `docs/api-external.md`, **classés à `AUTRES_CODES_VAT` de la garde de 81-5a par 82-3b elle-même** (82-3b AC-5, C-82-3b-19 ; décision C-82-0-8 de l'orchestrateur : aucune fusion ne laisse une garde rouge) — 82-3c ne touche ni ce tableau ni cette liste *(validation P4)* | fiche **`drafted`** |
 | **81-1b** (écran des codes) | tout | feature `frontend/src/lib/features/vat-codes/` : `listVatCodes()` (`vat-codes.api.ts:26` sur la branche `story/tva1-1b…`), `codeLabel(c: { label: string })` (`vat-codes-labels.ts:85`), `VatCodeResponse` (`label`, `methods`, `active`) | code **en revue** (`review`), non fusionnée |
 | **88-2** (le plus strict l'emporte) | causes des gels | `freezeCauseLabel(cause: FreezeCause)` (`frontend/src/lib/features/journal-entries/edit-permission-messages.ts:17` sur `epic/tva-8-gels`) et `FreezeCause`, `GestureVerdict` de `journal-entries.types.ts` (`:180`, `:199`) : **six** causes (`FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `VAT_RETURN_FILED`, `ACCOUNT_FROZEN_FULL`, `PERIOD_LOCKED`, `ACCOUNT_FROZEN_AMOUNTS`), une phrase par cause (« L’exercice { $name } est clôturé. »…) ; la cause d'un verdict s'affiche par **cette** fonction, non par une seconde table | **done** sur `epic/tva-8-gels`, non fusionnée |
-| **81-5a** (formulaire codé) | avertissements, comptes de TVA | `vat-entry-warnings.ts` (table close des avertissements de 81-4b, un gabarit `journal-entries-vat-warning-`) ; `isVatAccountRole(role)` de `vat-lines.ts` (AC-4 de sa fiche). ⚠️ **Elle n'offre PAS** de table de messages de refus : ses refus (`vat-refusals.ts`, `isVatRefusalCode`) s'affichent avec le **message du serveur** (AC-8 de sa fiche) ; or `check.refusal` et `failed[]` de 82-3b ne portent pas de message. Elle impose enfin une garde sur le tableau des codes `VAT_*` de `docs/api-external.md` (voir AC-8) | fiche **`drafted`** |
+| **81-5a** (formulaire codé) | avertissements, comptes de TVA | `vat-entry-warnings.ts` (table close des avertissements de 81-4b, un gabarit `journal-entries-vat-warning-`) ; `isVatAccountRole(role)` de `vat-lines.ts` (AC-4 de sa fiche). ⚠️ **Elle n'offre PAS** de table de messages de refus : ses refus (`vat-refusals.ts`, `isVatRefusalCode`) s'affichent avec le **message du serveur** (AC-8 de sa fiche) ; or `check.refusal` et `failed[]` de 82-3b ne portent pas de message. Elle impose enfin une garde sur le tableau des codes `VAT_*` de `docs/api-external.md`, que 82-3b tient verte pour ses quatre codes (AC-8) | fiche **`drafted`** |
 | **82-2** (geste) et sa fille serveur **82-2a** | refus d'accusé | traduction côté client de `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` et patron du dialogue d'accusé (`ProjectReassignDialog.svelte`, `send(acknowledge)`, `frontend/src/lib/features/projects/ProjectReassignDialog.svelte:75`). 82-2 ne promet **aucun composant d'accusé partagé** (son AC-11 ne fait que renvoyer au patron) ; si son écran est détaché en `82-2b`, T0 relit ce que la fille livre et réemploie un composant seulement s'il existe | fiches **`drafted`** |
 | **82-3a** (défauts des comptes) | lien seulement | la page `/accounts/vat-defaults`, vers laquelle l'écran renvoie quand la liste est vide faute de défauts | fiche **`drafted`** ; si absente, le lien vise le plan comptable |
 
@@ -69,7 +69,7 @@ Bouton « Recoder la TVA » dans l'en-tête de la liste des écritures (`fronten
 bloc `{#if mode === 'list'}` :404-418, à côté de « Conversion de devises » (:406-411) et de « Nouvelle écriture » (:413-416)),
 visible pour l'Administrateur et le Comptable (`canEnterEntries`, `:76`) **et** quand la société a au moins une année de
 TVA réglée : `getVatSettings()` (`frontend/src/lib/features/vat-settings/vat-settings.api.ts:29`, lisible par tous les
-rôles, `lib.rs:1360`) lu au chargement de la liste, `years.length > 0` ; un échec de lecture **masque** le bouton sans
+rôles, `lib.rs:1360`) lu au chargement de la liste **seulement quand `canEnterEntries`** (aucun appel pour la Consultation — *validation P4*), `years.length > 0` ; un échec de lecture **masque** le bouton sans
 bloquer la liste (le test `journal-entries-list-page.test.ts` gagne la lecture, ses doubles à jour). Un lien « Recoder la
 TVA des écritures » depuis *Paramètres → TVA* (`VatSettingsScreen.svelte`, dans la section « Années » :430-491, après le tableau, visible quand
 `years.length > 0`). Feature neuve `frontend/src/lib/features/vat-recoding/` (client, types, fonctions pures, composants).
@@ -177,7 +177,10 @@ utilisateurs de l'écran sont en session web). **Précédence, dans cet ordre** 
   `reversesEntryNumber` ; identifiants `reversedByEntryId` / `reversesEntryId` pour retrouver l'autre sur la page) ;
   cocher une ligne de l'une coche **toutes les lignes candidates à code** de l'autre si elle est sur la page et
   sélectionnable (décocher ne se propage pas : le compte rendu signale alors la paire recodée d'un seul côté ; une
-  contre-passation ne se contre-passe jamais, `reverses_entry_id IS NULL` à `journal_entries.rs:965` : une paire, jamais
+  contre-passation ne se contre-passe jamais — refus `IS_A_REVERSAL`, `ReversalBlocker::IsAReversal` de
+  `reversal_blockers` (`crates/kesh-db/src/repositories/journal_entries.rs:3038-3039`), et une écriture n'a qu'une
+  contre-passation (`UNIQUE (reverses_entry_id)`, `crates/kesh-db/migrations/20260828000002_journal_entries_reversal.sql:48`)
+  *(validation P4 : la ligne `:965` citée jusqu'ici est la recherche d'écriture en double, non cette règle)* : une paire, jamais
   une chaîne, `partenaire` unique de `decouperEnLots` suffit) ; si elle est hors de la page ou non
   sélectionnable, une phrase le dit (« sa contre-passation n° … est à recoder aussi ») sans bloquer (82-2, Q-82-2-3).
 - Les cases d'une écriture `refused` ne se cochent jamais, même par « Tout sélectionner ».
@@ -187,7 +190,7 @@ utilisateurs de l'écran sont en session web). **Précédence, dans cet ordre** 
   régions `aria-live="polite"`.
 
 **AC-4 — Sélection et envoi.** « Tout sélectionner sur la page » (écritures sélectionnables, **lignes candidates qui ont un
-code**) ; compteur « N lignes de M écritures sélectionnées, dont K avec avertissement » (C-82-3c-11) ; bouton « Recoder la sélection », **désactivé pendant tout
+code**) ; compteur « N lignes de M écritures sélectionnées, dont K avec avertissement » (C-82-3c-11 ; K compte les **écritures** sélectionnées dont `check.warnings` n'est pas vide, notes d'`avertissementApercu` comprises — *validation P4*) ; bouton « Recoder la sélection », **désactivé pendant tout
 l'envoi** (aucun double envoi) et quand la sélection est vide. Le corps se construit par une fonction pure
 `corpsApplication(selection, entries)` (`vat-recoding.ts`, testée seule) : par écriture, `entryId`, `version` **de
 l'aperçu**, les lignes cochées avec leur code ; **découpé** en appels de 200 écritures et 1000 lignes au plus (constantes
@@ -220,7 +223,7 @@ traduit depuis `errorCode` par `motifRefus(errorCode, details)` de `vat-recoding
 `vat-entry-warnings.ts`) des codes que `failed[]` et `check.refusal` peuvent porter, **dont aucun message n'existe côté
 client** — **l'ensemble clos des `errorCode` d'un élément de 82-3b** (AC-4 de sa fiche) : `NOT_FOUND`,
 `OPTIMISTIC_LOCK_CONFLICT` (« l'écriture a changé depuis l'affichage »),
-`FISCAL_YEAR_CLOSED` (`details` nul : `DbError::FiscalYearClosed` est une variante sans donnée, `errors.rs:7016` sur `epic/tva-8-gels` — phrase sans nom d'exercice, `error-fiscal-year-closed-generic`), `LATER_FISCAL_YEAR_CLOSED` (`details { fiscalYearId, fiscalYearName }`, `errors.rs:2215-2217` : la phrase **délègue** à `freezeCauseLabel` par l'adaptateur `causeDeRefus(code, details)` de `vat-recoding.ts`, qui bâtit `{ code, label: null, details: { fiscalYearName } }` ; pour `ACCOUNT_FROZEN`, `details { accountId, accountNumber, level, frozenThrough, attempted }`, `errors.rs:2093-2106`, il bâtit `{ code: ACCOUNT_FROZEN_FULL ou _AMOUNTS selon level (full / amounts), label: null, details: { accountNumber, through: frozenThrough } }` — les clés ne sont pas celles de `FreezeCause`, d'où l'adaptateur, testé par code ; aucune seconde phrase du fait, et un `details` absent ou de forme inattendue retombe sur la phrase sans nom — jamais vide),
+`FISCAL_YEAR_CLOSED` (`details` nul : `DbError::FiscalYearClosed` est une variante sans donnée, `crates/kesh-api/src/errors.rs:7016` sur `epic/tva-8-gels` ; **ligne propre de la table**, `vat-recoding-refusal-fiscal-year-closed`, « L’exercice de cette écriture est clôturé. », sous le gabarit unique — ni `freezeCauseLabel`, qui écrirait « L’exercice  est clôturé. » sans nom, ni la clé serveur `error-fiscal-year-closed-generic`, qui ferait un second site *(validation P4)*), `LATER_FISCAL_YEAR_CLOSED` (`details { fiscalYearId, fiscalYearName }`, `errors.rs:2215-2217` : la phrase **délègue** à `freezeCauseLabel` par l'adaptateur `causeDeRefus(code, details): FreezeCause | null` de `vat-recoding.ts`, qui bâtit `{ code, label: null, details: { fiscalYearName } }` ; pour `ACCOUNT_FROZEN`, `details { accountId, accountNumber, level, frozenThrough, attempted }`, `errors.rs:2093-2106`, il bâtit `{ code: ACCOUNT_FROZEN_FULL ou _AMOUNTS selon level (full / amounts, `FreezeLevel::as_str`, `freezes.rs:87-92`), label: null, details: { accountNumber, through: frozenThrough } }` — les clés ne sont pas celles de `FreezeCause`, d'où l'adaptateur, testé par code. **`causeDeRefus` rend `null`** quand un champ que la phrase emploie manque ou n'est pas une chaîne non vide (`fiscalYearName` ; `accountNumber`, `frozenThrough`, `level` hors `full` / `amounts`) ou pour tout autre code : `motifRefus` emploie alors **sa ligne de table** du code — `vat-recoding-refusal-later-fiscal-year-closed` (« Un exercice postérieur clôturé reprend cette écriture. ») ou `vat-recoding-refusal-account-frozen` (« Un compte de l’écriture est gelé. ») —, de sorte qu'aucune phrase ne sort avec un trou ; aucune seconde phrase du fait quand les détails sont là *(validation P4 : la « phrase sans nom » n'était définie nulle part)*),
 `ACCOUNT_FROZEN`, `ENTRY_IS_FX_REVALUATION`, `LINE_ATTRIBUTES_CLOSED_PERIOD`, `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`,
 `LINE_ATTRIBUTES_UNKNOWN_LINE` (« une ligne n’appartient plus à l’écriture : rechargez la page »),
 les codes de TVA de 81-4b (`VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED` — deux phrases selon
@@ -253,12 +256,12 @@ tables closes de `vat-recoding.ts` (`motifRefus` → `vat-recoding-refusal-`, `r
 `vat-recoding-reason-`, `remedeGel` → `vat-recoding-remedy-`) suivent les **tables des gardes de clés dynamiques** de ce
 même fichier (`MOTIFS_DYNAMIQUES` `:1506`, `CARDINALITES` `:1603`, `SITES_GABARIT_ATTENDUS` `:1697`, une ligne par site
 de gabarit de `vat-recoding.ts`) — patron de 81-5a, T0 relit les noms ; titre
-d'onglet (AC-1). **Garde de 81-5a sur `docs/api-external.md`** : le tableau des codes d'erreur (§ 10) y portera les
-**quatre** codes `VAT_RECODING_*` de 82-3b (`BEFORE_FIRST_YEAR` en `400`, `LINE_ALREADY_CODED`, `RECEIVED_MODE`,
-`NET_RATE_VAT_LINE` en `409` — la garde relève toute ligne `` | `<statut>` | `VAT_…` | ``, **quel que soit le statut**) ;
-l'égalité exacte qu'exige 81-5a entre ce tableau et `vat-refusals.ts` ∪
-`AUTRES_CODES_VAT` rougit tant qu'ils n'y sont pas classés : la story **les ajoute à `AUTRES_CODES_VAT`** (ce ne sont pas
-des refus de ligne du formulaire), après avoir relu la forme de la garde à T0. **Fenêtre rouge attendue** *(validation P3)* : 82-3b, story serveur, ajoute les quatre lignes au § 10 sans toucher au frontend (cinquième module) ; la garde du frontend rougit donc sur la branche de l'epic de la fusion de 82-3b à celle de cette story, qui la rétablit **dans son premier commit** (T1) ; ce rouge n'est pas une régression de 82-3c.
+d'onglet (AC-1). **Garde de 81-5a sur `docs/api-external.md`** : **rien à faire ici** *(validation P4, décision C-82-0-8
+de l'orchestrateur : aucune fusion ne laisse une garde rouge)*. Les **quatre** codes `VAT_RECODING_*` du tableau de la
+§ 10 sont ajoutés **et** classés à `AUTRES_CODES_VAT` par 82-3b dans la même story (82-3b AC-5, C-82-3b-19) ; la garde
+est donc verte à la fusion de 82-3b, et 82-3c ne touche ni ce tableau ni cette liste. T0 vérifie seulement que les
+quatre codes figurent à `AUTRES_CODES_VAT` sur la branche de l'epic ; s'ils n'y sont pas, c'est un écart de 82-3b, écrit
+au Change Log et signalé à l'orchestrateur, non corrigé par cette story.
 
 **AC-9 — Tests.**
 - **Vitest** : `etatEcriture` (chaque verdict × rôle, précédence réévaluation > refus > refus à blanc > accusé, refus à blanc
@@ -267,7 +270,7 @@ des refus de ligne du formulaire), après avoir relu la forme de la garde à T0.
   de 82-3b) ; `etatEcriture` sans `choix` (refus à blanc jamais libéré) ; `motifRefus` (chaque code de l'ensemble clos,
   `VAT_CODE_NOT_REGISTERED` sous ses deux `reason`, `check.refusal` adapté, code inconnu) ; `raisonSansProposition` (les
   sept raisons, raison inconnue) ; `remedeGel` (chaque cause, cause inconnue) ;
-  `avertissementApercu` (`found` `"0.00"` → note neutre, autre écart → phrase de 81-5a) ; `causeDeRefus` (`LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN` pleins et des montants, `FISCAL_YEAR_CLOSED` sans détails) ; `VAT_RECODING_BEFORE_FIRST_YEAR` à année entière et à `null` ; coque : après une application, les résultats de l'autre onglet sont vidés (dans les deux sens, avec un faux second onglet d'essai) ; `VatRecodingReport` avec d'autres libellés ;
+  `avertissementApercu` (`found` `"0.00"` → note neutre, autre écart → phrase de 81-5a) ; `causeDeRefus` (`LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN` pleins et des montants ; `null` pour des `details` absents ou incomplets et pour tout autre code) et `motifRefus` qui retombe alors sur sa ligne de table, sans trou ; `FISCAL_YEAR_CLOSED` à `details` nul par sa ligne de table ; `VAT_RECODING_BEFORE_FIRST_YEAR` à année entière et à `null` ; coque : après une application, les résultats de l'autre onglet sont vidés (dans les deux sens, avec un faux second onglet d'essai) ; `VatRecodingReport` avec d'autres libellés ;
   page : coque (aucune barre d'onglets avec un seul onglet, `?vue` inconnue → `lignes`), raisons d'écriture (dites une
   fois ; aucun sélecteur pour `RECEIVED_MODE` et `NET_RATE_VAT_LINE` ; sélecteurs offerts pour `ENTRY_PARTLY_CODED` et
   `VAT_LINE_TO_PAIR`), page plus courte que `limit` avec `nextCursor`, filtres, défaut = année en cours, 400 de borne et bouton de borne, `firstAssessedYear: null`, liste vide et lien
@@ -284,8 +287,9 @@ des refus de ligne du formulaire), après avoir relu la forme de la garde à T0.
   Administrateur confirme l'accusé et recode ; un Comptable voit la phrase et les cases désactivées.
 - **Captures** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`) : le bouton de la liste des
   écritures, les filtres, une page d'aperçu avec chaque état (permis, à confirmer, refusé, refusé à blanc, sans proposition,
-  paire, raison d'écriture sans sélecteur), le sélecteur ouvert, la confirmation d'accusé, le compte rendu avec un refus et son rejeu, le message « réglez
-  d'abord une année » — jointes au Dev Agent Record et au prompt de la revue de code.
+  paire, raison d'écriture sans sélecteur), le sélecteur ouvert, la confirmation d'accusé, le compte rendu avec un refus et son rejeu, le message de
+  `firstAssessedYear: null` (« Aucune année de TVA réglée n'est couverte par une inscription… », AC-2) et le refus de
+  borne avec son bouton — jointes au Dev Agent Record et au prompt de la revue de code.
 
 **AC-10 — Manuel utilisateur FR.** `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex` : une sous-section
 « Recoder la TVA des écritures existantes » (après celle de 82-2, « Modifier les attributs d'une écriture ») — à quoi
@@ -309,7 +313,7 @@ MCP* : aucun changement (`docs/api-external.md` est tenu par 82-3b). *Migration*
 
 - [ ] **T0 — Relire au code les dépendances avant de commencer** : 82-3b fusionnée (forme exacte des réponses,
   `vat` des lignes, `check`, codes d'erreur, bornes) ; 81-1b (`codeLabel`, `listVatCodes`) ; 88-2 (`freezeCauseLabel`,
-  `FreezeCause`) ; 81-5a (`vat-entry-warnings.ts`, `isVatAccountRole`, la garde sur `docs/api-external.md`, la fonction
+  `FreezeCause`) ; 81-5a (`vat-entry-warnings.ts`, `isVatAccountRole`, les quatre `VAT_RECODING_*` déjà classés à `AUTRES_CODES_VAT` par 82-3b — AC-8, aucune retouche ici —, la fonction
   d'options de code de la cellule — la réemployer pour le sélecteur si elle existe) ; 82-2 / 82-2a / 82-2b (composant
   d'accusé, codes de refus) ; lignes citées de la liste des écritures et de `VatSettingsScreen.svelte` ; la fiche 82-4b
   (C-82-4b-2 : noms des pièces qu'elle réemploie, AC-1 bis) — écart de nom ou de forme écrit au Change Log et signalé à
@@ -399,6 +403,14 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
   méthode effective. Alternative : les exclure du geste en bloc (l'utilisateur ne confirme alors qu'une à une). Réversible.
 - **C-82-3c-12** *(validation P3)* — **`avertissementApercu` et `causeDeRefus`** dans `vat-recoding.ts`, plutôt qu'une
   seconde ligne dans la table de 81-5a (une phrase par code) ou une table de causes neuve. Réversible : fonctions pures.
+- **C-82-3c-13** *(validation P4)* — **Repli sans trou des motifs de gel au compte rendu** : `causeDeRefus` rend `null`
+  dès qu'un détail employé par la phrase manque, et `motifRefus` emploie alors une ligne propre de sa table
+  (`vat-recoding-refusal-later-fiscal-year-closed`, `vat-recoding-refusal-account-frozen`) ; `FISCAL_YEAR_CLOSED`, sans
+  détails par construction, a toujours sa ligne propre (`vat-recoding-refusal-fiscal-year-closed`). Contexte : la phrase
+  de `freezeCauseLabel` interpole le nom, le compte et la date sans garde, et la clé serveur
+  `error-fiscal-year-closed-generic` aurait fait un second site de gabarit hors du préfixe de la table. Alternatives :
+  réemployer `error-fiscal-year-closed-generic` (phrase longue, citant le CO, faite pour une erreur unitaire) ; laisser
+  `freezeCauseLabel` écrire une phrase à trou. Réversible : textes et fonction pure.
 
 ### Questions produit
 
@@ -485,3 +497,30 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
   `details` (`errors.rs`), gels (`freezes.rs:341-367`), `droit-tva` au sens des raisons de TDFN et de reçu, non-assujetti,
   i18n et ownership, client API, manuel, E2E ; non exercés : exécution (aucun gate), `droit-tva.md` au-delà des raisons.
   Statut laissé `drafted` : des MEDIUM appellent une passe P4.
+- 2026-12-05 — **Validation P4** (contexte frais) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW** avant remédiation. MEDIUM :
+  (M1) AC-8 « fenêtre rouge attendue » et « la story ajoute les quatre `VAT_RECODING_*` à `AUTRES_CODES_VAT` »,
+  contraires à la décision C-82-0-8 de l'orchestrateur (aucune fusion ne laisse une garde rouge) et à 82-3b, qui classe
+  elle-même ses quatre codes (C-82-3b-19, P4 de 82-3b en cours) — retirés ; 82-3c ne touche plus ni le § 10 ni
+  `AUTRES_CODES_VAT`, T0 vérifie seulement le classement (AC-8, Dépendances 82-3b et 81-5a, T0) ; (M2) AC-6 contradictoire
+  sur l'adaptateur `causeDeRefus` (remédiation C-82-3c-12 de la P3) : `FISCAL_YEAR_CLOSED` passait par la clé serveur
+  `error-fiscal-year-closed-generic` (second site de gabarit hors de `vat-recoding-refusal-`) tandis que l'AC-9 la testait
+  par `causeDeRefus`, et la « phrase sans nom » de repli n'était définie nulle part (`freezeCauseLabel` interpole nom,
+  compte et date sans garde : « L’exercice  est clôturé. ») — `causeDeRefus` rend `null` sur détails incomplets ou autre
+  code, `motifRefus` retombe sur trois lignes propres de sa table (AC-6, AC-9, C-82-3c-13). Origine : M1 d'une remédiation
+  de la P3 (fenêtre rouge) rendue fausse par C-82-0-8 ; M2 d'une remédiation de la P3 — **recyclage**, signal déclaré à
+  l'orchestrateur ; pas de découpage proposé (deux modules, défauts confinés au texte de deux AC, distincts de ceux de la
+  P3). LOW remédiés : citation `journal_entries.rs:965` (recherche d'écriture en double) remplacée par
+  `ReversalBlocker::IsAReversal` (`:3038-3039`) et `UNIQUE (reverses_entry_id)` (migration `20260828000002`, `:48`) ;
+  capture du message « réglez d'abord une année », résidu de la P3, remplacée par celle du message de
+  `firstAssessedYear: null` et du refus de borne ; K du compteur défini (écritures) ; `getVatSettings` lu seulement quand
+  `canEnterEntries`. Relu au code et conforme : `errors.rs:7016`, `:2093-2106`, `:2215-2217` (`epic/tva-8-gels`),
+  `FreezeLevel::as_str` (`full` / `amounts`), `freezeCauseLabel` et `FreezeCause` (88-2), table des gels (`VatAttributes`
+  refusé par exercice clos, postérieur clos, décompte déposé, gel complet : `remedeGel` complète ; verrou de période
+  toujours en accusé), `premiere_annee_assujettie_reglee` et `details.firstAssessedYear: null` (82-3b), forme
+  `{ code, line, group, expected, found }` de `VAT_AMOUNT_DEVIATION` (81-4b), `CallOptions` et délai de 30 s
+  (`api-client.ts:42`, `:75-80`, `:405-420`), lint d'appartenance (`error-` global, préfixes `vat-settings-` et
+  `journal-entries-`), lignes de la liste des écritures (`:76`, `:404-418`), de `VatSettingsScreen.svelte`, des gardes i18n
+  (`:1506`, `:1603`, `:1697`). Axes exercés : décision C-82-0-8 (0), remédiations de la P3 relues au code (1), relecture
+  d'ensemble en contexte frais — contrat 82-3b, gels 88-2, conception § 8 et § 12 TVA-2.3, non-assujetti (codes hors champ
+  admis au rang 3), RBAC, i18n, captures (2) ; non exercés : exécution (aucun gate, par consigne), `droit-tva.md` au-delà
+  des raisons de reçu, de TDFN et du non-assujetti. Statut laissé `drafted` : des MEDIUM appellent une passe P5.
