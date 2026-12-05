@@ -1420,3 +1420,40 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-1c-3** — Version des chiffres par date d'opération ou par période déclarée. *Proposition suivie* : date
   d'opération.
 - **Q-1c-4** — Codes hors champ proposés sur un compte de passif. *Proposition suivie* : oui.
+
+### Story 81-5a — mise à jour pour 81-1c, 81-1d, 81-4b, 81-5b (2026-12-05)
+
+- **C-5a-u-1** (81-5a, mise à jour) — Deux listes de codes : les pages gardent la liste **sans date**
+  (`listVatCodes()`, lot tolérant), qui décide de `hasActiveCode`, sert la fiche de l'écriture (code court et nom
+  clair, sans taux ni chiffre) et le sélecteur tant que la liste datée n'est pas reçue ; le formulaire charge la liste
+  **à la date de l'écriture** par `CodesALaDate` (81-1d), seulement colonne affichée, pour le libellé du sélecteur et le
+  taux. *Contexte* : 81-1d demande la liste datée « au lieu de `listVatCodes()` sans date », mais une société sans code
+  ne doit faire aucun appel neuf du formulaire (AC-1), et la page ne connaît pas la date du formulaire. *Alternatives* :
+  la page instancie `CodesALaDate` et suit la date du formulaire (couplage page–formulaire) ; la fiche au sélecteur en
+  lecture (taux et chiffre à la date de l'écriture : Q-5a-u-1). *Réversibilité* : totale (frontal).
+- **C-5a-u-2** (81-5a, mise à jour ; application de C-0-7) — Le bouton « Ajouter la ligne de TVA » d'un groupe d'achat
+  n'est pas offert quand l'écriture porte une ligne sans code sur le compte d'impôt préalable **désigné par le réglage de
+  facturation** (`recoverableAccountId`), comme sur le compte du rôle. *Contexte* : les lignes de l'assistant restent
+  sans code (C-0-7) ; si le compte désigné ne porte pas le rôle `VatRecoverable`, coder la charge à la main offrait une
+  seconde ligne d'impôt préalable sur le compte du rôle (le défaut M-2 de la validation P6, rouvert par C-0-7).
+  *Alternatives* : limite écrite seulement (TVA doublée d'un clic que l'avis « aucune ligne de TVA » invite à faire).
+  *Réversibilité* : totale (fonction pure).
+- **C-5a-u-3** (81-5a, mise à jour) — Sur un compte de rôle différé, le sélecteur de la ligne est désactivé (avec sa
+  phrase `hint`) ; s'il porte déjà un code, il reste **actif** (le remède est « Aucune » ; un autre code choisi y serait
+  refusé par le serveur, `VAT_BASE_LINE_ON_VAT_ACCOUNT`). *Contexte* : C-5-30 (b) offrait *Aucun* seul ; le sélecteur
+  de 81-1d n'a pas ce mode. *Alternatives* : ajouter un mode « Aucune seule » au sélecteur (propriété de plus pour un cas
+  rare). *Réversibilité* : totale.
+- **C-5a-u-4** (81-5a, mise à jour) — Le bouton n'est offert que pour un code de juridiction `CH` ; un code étranger
+  (fixtures seulement, C-1c-13) se code à la main, sa ligne de TVA sur un compte `Foreign*`. *Contexte* : 81-1c ajoute la
+  juridiction et les rôles étrangers sans permettre de créer un code étranger. *Alternatives* : chercher le compte du
+  rôle étranger (non singleton : plusieurs comptes possibles, aucun critère de choix). *Réversibilité* : totale.
+- **C-5a-u-5** (81-5a, mise à jour) — Le taux du bouton et de l'écart se lit dans `atDate.rate` de la liste datée des
+  codes (81-1c AC-12), non par le chargeur `TauxALaDate` de 81-2b, que le formulaire n'instancie plus. *Contexte* : un
+  seul site de vérité, le même que le libellé du sélecteur (C-1d-4) ; un chargeur de moins. *Alternatives* : garder
+  `TauxALaDate` en parallèle (deux lectures du même taux, risque d'écart). *Réversibilité* : totale.
+
+#### Questions produit (81-5a, mise à jour)
+
+- **Q-5a-u-1** — La fiche de l'écriture doit-elle montrer, pour chaque code, le taux et le chiffre du formulaire à la
+  date de l'écriture (comme le sélecteur), ou seulement le code et son nom clair ? *Proposition suivie* : le code et son
+  nom clair (C-5a-u-1) ; le taux et le chiffre se lisent en modification, dans le sélecteur.
