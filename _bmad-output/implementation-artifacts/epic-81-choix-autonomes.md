@@ -1158,6 +1158,16 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   de code par défaut). Réversible.
 - **C-1c-21** (81-1c) — Acquisitions : un chiffre par version pour toutes les catégories (382 puis 383), le portail ne
   gardant qu'une ligne 383 (conception § 5) ; constantes « à confirmer ». Réversible (constantes) ; Q-1c-1.
+- **C-1c-22** (81-1c, validation P1) — **Antériorité des codes hors des règles neuves** : un `PUT /vat-codes/{id}` qui
+  garde inchangés genre, chiffre, catégorie et méthodes n'est refusé ni par `FormBoxDerived` ni par la catégorie exigée du
+  415 ; un `POST`, ou un `PUT` qui change l'un de ces champs, suit les règles neuves. Sans cela, un ancien `383` ou `415`
+  laissé en place (`in_use`) ne pourrait plus être désactivé (le `PUT` revalide le code entier, le gel interdit de le
+  rendre conforme). Alternatives : garder 383 admis pour `acquisition` (écartée : le chiffre est dérivé, conception) ;
+  une route de désactivation à part (écartée : élargit le contrat pour un seul cas). Réversible.
+- **C-1c-23** (81-1c, validation P1) — Routes suisses et objets étrangers : `PUT`/`DELETE /vat-rates/{id}` d'un taux non
+  `CH` → `404`, comme les inscriptions (C-1c-15) ; l'export global lit toutes les inscriptions (lecture non filtrée), les
+  lectures du réglage seules filtrent `CH`/`domestic`. Sans effet aujourd'hui (aucun objet étranger hors des fixtures).
+  Réversible.
 
 #### Questions produit (81-1c, reprise)
 
