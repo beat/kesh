@@ -590,3 +590,25 @@ G1) ; E2E — 5 tests.
   dernier commit de code : nextest complète 7391/7391 (20 ignorés), Vitest 6636 (377 fichiers), `check`, lint
   d'appartenance et `build` verts, E2E partiel 9/9 et 5/5. Écarts E-1 à E-5, choix C-1b-dev-1 à C-1b-dev-6. Statut
   `review`.
+- 2026-12-05 — **Reprise de l'epic** (agent de reprise). Deux fusions de `epic/tva-1-codes` : `97b328d65` (main
+  v0.24.0, renommage en Epic 81, 81-1a, 81-2a, 81-3) et `7fd39e700` (main v0.24.1, G30 de la vitrine du README).
+  Résolutions : **manuels** par la procédure « Reporter une branche » (`docs/manual/README.md`) — maîtres de l'epic,
+  fusion à trois voies des monolithes depuis la base `fb291efc2` (utilisateur : 2 conflits, admin : 1), recoupe en
+  chapitres, contrôle `cmp` identique pour les deux ; conflits tranchés en gardant les deux intentions (ligne
+  *Taux TVA* : renvoi aux paramètres TVA de 81-3 **et** aux codes TVA ; liste des CSV et décompte du journal d'audit
+  176 routes pris de l'epic, la story n'ajoutant aucune route) ; **fiche** sous son nom `81-1b-codes-tva-ecran.md`,
+  l'ancien retiré ; **sprint-status** au bloc de l'epic, `81-1b-codes-tva-ecran: review`, clés `tva1-…` et
+  `epic-tva-1` retirées ; **registre** `epic-81-choix-autonomes.md` par union (93 entrées de la branche, 125 de l'epic,
+  142 réunies, aucune perdue ; C-1b-dev-7, C-1b-dev-8 et Q-1b-1 ajoutés) ; **gardes** de la story renumérotées
+  **G31 et G32** (G28 est à 81-3, G29 aux manuels coupés, G30 à la vitrine du README), une seule définition de
+  `cles_d_une_table` (celle de cette story, qui délègue à `entrees_d_une_table`) ; **G1** (`vat_rates.rs`) lit le
+  bloc 2018-2023 dans les chapitres du manuel utilisateur, un seul porteur exigé (`rapports-comptables.tex`) ;
+  **Paramètres** : cartes *Codes TVA* et *TVA* gardées toutes deux (Dev Notes, note sur l'onglet *TVA*).
+  **Compteurs recomptés** (confirmés par les gardes, Vitest vert) : `sitesTotal` 4317 + 89 = **4406** ;
+  `sitesNonResolus` **32** ; `sitesGabarit` 14 + 3 = **17** ; `MOTIFS_DYNAMIQUES` **15** préfixes ;
+  `CANDIDATES_ATTENDUES` 195 + 8 = **203** (`conforme` 181, `ecartee` 22) ; `ANGLE_MORT_CLE_EN_COLONNE`
+  inchangé (`vat-rates/+page.svelte:60`) ; `SECTIONS_PARAMETRES` 11, `COMPTE_CHAMPS` 79, inchangés et verts. Aucune
+  migration. **Gates** à `7fd39e700` (code ; ce commit-ci ne touche que fiche et sprint-status) : `cargo fmt` vert,
+  clippy workspace vert, nextest complète **7596/7596** (20 ignorés, dev4), front (`check`, lint d'appartenance,
+  Vitest **7035** en 399 fichiers, `build`) vert, E2E partiel **14/14** (`vat-codes`, `vat-rates`, `vat-rates-form`,
+  `vat-settings`, `homepage-settings`). Journaux : `kesh-gate-logs/epic-tva/tva1/tva11b/reprise*`. Statut `review`.
