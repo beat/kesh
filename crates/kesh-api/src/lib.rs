@@ -736,6 +736,13 @@ pub fn build_router_avec_registre(
             "/api/v1/journal-entries/{id}/reverse",
             post(routes::journal_entries::reverse_journal_entry),
         )
+        // Story 82-2a — le geste « attributs de ligne » (code TVA, rôle,
+        // groupe, base, compte analytique, libellé), lignes mises à jour en
+        // place. Même rang que le `PUT` : Admin et Comptable ; clé `read-write`.
+        .route(
+            "/api/v1/journal-entries/{id}/line-attributes",
+            patch(routes::journal_entries::patch_line_attributes),
+        )
         // Story 29-1b (#232) — contre-passation au premier jour de l'exercice
         // suivant (transitoires). Même rang que `/reverse` : Admin et Comptable.
         .route(

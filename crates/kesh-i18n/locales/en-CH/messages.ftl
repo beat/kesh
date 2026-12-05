@@ -3831,6 +3831,7 @@ audit-log-entity-vat-rate = VAT rate
 #
 audit-log-action-journal-entry-created = Journal entry created
 audit-log-action-journal-entry-updated = Journal entry modified
+audit-log-action-journal-entry-line-attributes-changed = Line attributes changed
 audit-log-action-journal-entry-reversed = Journal entry reversed
 audit-log-action-journal-entry-deleted = Journal entry deleted
 audit-log-action-lettering-created = Matching set
@@ -4563,6 +4564,11 @@ error-project-reassignment-closed-period = { $entryCount ->
    *[other] Changing the analytical account would modify { $entryCount } entries of a closed fiscal year or a locked period. Confirm to continue.
 }
 error-project-reassignment-closed-period-admin-only = Only an administrator signed in to the web interface can change the analytical account of a closed fiscal year or a locked period: ask an administrator.
+error-line-attributes-closed-period = { $entryCount ->
+    [one] Changing these attributes would affect one entry of a closed fiscal year or a locked period. Confirm to continue.
+   *[other] Changing these attributes would affect { $entryCount } entries of a closed fiscal year or a locked period. Confirm to continue.
+}
+error-line-attributes-closed-period-admin-only = Only an administrator signed in to the web interface can change the attributes of an entry of a closed fiscal year or a locked period: ask an administrator.
 error-project-reassignment-grouped-settlement = This invoice was settled together with others by a single transfer: its analytical account cannot be changed. Cancel the reconciliation of this grouped settlement first.
 projects-reassign-open = Change the analytical account
 projects-reassign-title = Change the analytical account

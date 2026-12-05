@@ -615,6 +615,13 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("delete", "journal_entries::delete_journal_entry", Traced, Rejouee),
     ("post", "companies::lock_company_books", Traced, SansEcritureAuJournal),
     ("post", "journal_entries::reverse_journal_entry", Traced, Rejouee),
+    // Story 82-2a — le geste « attributs de ligne » : l'audit
+    // `journal_entry.line_attributes_changed` vient de `line_attributes::apply_in_tx`,
+    // dans la transaction ; rejoué par l'enveloppe `DbError`
+    // (`retry_on_deadlock("journal_entries::patch_line_attributes", …)`) : la
+    // sentinelle de société précède l'écriture, ordre inverse du `PUT` et de la
+    // contre-passation (cycle borné par le rejeu, la `version` le rend sûr).
+    ("patch", "journal_entries::patch_line_attributes", Traced, Rejouee),
     // Story 29-1b (#232) : la contre-passation au début de l'exercice suivant. Même
     // fonction interne que `/reverse` (audit `journal_entry.reversed`), mêmes
     // verrous, donc rejouée comme elle.
@@ -1238,8 +1245,8 @@ fn the_registry_partition_is_what_the_story_declares() {
 
     assert_eq!(
         LIB_ROUTES.len(),
-        178,
-        "l'inventaire porte sur 178 routes (+ 2 : la pose et la levée d'un gel de compte, 88-1a, unie à l'Epic 81 par la fusion de l'Epic 88 ; + 5 : la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA, tva1-3 ; + 4 : la création, la modification et la suppression d'un code TVA, et l'installation du jeu suisse, tva1-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
+        179,
+        "l'inventaire porte sur 179 routes (+ 1 : le geste « attributs de ligne », 82-2a ; + 2 : la pose et la levée d'un gel de compte, 88-1a, unie à l'Epic 81 par la fusion de l'Epic 88 ; + 5 : la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA, tva1-3 ; + 4 : la création, la modification et la suppression d'un code TVA, et l'installation du jeu suisse, tva1-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
          envoi MCP, 32-8b ; + 5 : les routes mutantes des prompts du serveur MCP, 32-10a-iii ; \
          + 1 : le rattachement d'une transaction à une écriture, v017-3a ; + 2 : l'aperçu et \
          la création d'un relevé saisi à la main, v016-2a ; + 4 : le `PUT`, le `DELETE`, la \
@@ -1299,8 +1306,10 @@ fn the_registry_partition_is_what_the_story_declares() {
     // Story 88-1a (Epic 88), unie par la fusion de l'Epic 88 : 168 → 170 (la pose
     // et la levée d'un gel de compte, tracées par `account.frozen` et
     // `account.unfrozen`).
+    // Story 82-2a (Epic 82) : 170 → 171 (le geste « attributs de ligne », tracé par
+    // `journal_entry.line_attributes_changed`).
     assert_eq!(
-        traced, 170,
+        traced, 171,
         "73 tracées avant la 25-1b, plus ses 14, plus la dévalidation (25-2-b-1, #440), \
          plus l'annulation d'un règlement client (25-3-a-1) et fournisseur (25-3-a-2, #414), \
          plus l'annulation d'un rapprochement (25-3-b, #418), plus le solde du reste \
@@ -1339,7 +1348,7 @@ fn the_registry_partition_is_what_the_story_declares() {
          plus l'e-mail d'essai (66-1a, refs #1771), plus la création, la modification et la \
          suppression d'un code TVA et l'installation du jeu suisse (tva1-1a, refs #394), plus \
          les mutations des inscriptions et des années de TVA (tva1-3), plus la pose et la \
-         levée d'un gel de compte (88-1a)"
+         levée d'un gel de compte (88-1a), plus le geste « attributs de ligne » (82-2a)"
     );
     assert_eq!(
         exempt, 4,
@@ -1357,9 +1366,10 @@ fn the_registry_partition_is_what_the_story_declares() {
         // unie à l'intégration des Epics 39 et 40 : 167 ; 39-11c, de même : 168 ;
         // 40-8b, unie par la propagation d'epic/40-stripe : 169 ; 46-5a (Epic 46) : 170 ;
         // 66-1a (Epic 66) : 171 ; tva1-1a (Epic TVA-1) : 175 ; tva1-3 : 180 ;
-        // 88-1a (Epic 88), unie par la fusion de l'Epic 88 : 182.
+        // 88-1a (Epic 88), unie par la fusion de l'Epic 88 : 182 ; 82-2a (Epic 82) :
+        // 183.
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        182,
+        183,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
@@ -1614,8 +1624,8 @@ fn every_replayed_route_calls_an_envelope() {
         }
     }
     assert_eq!(
-        examinees, 33,
-        "les trente-trois routes Rejouee ont été examinées (39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
+        examinees, 34,
+        "les trente-quatre routes Rejouee ont été examinées (82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
          entre devises, 37-3b, et la passation de la réévaluation de fin d'exercice, 37-5 ; \
          36-16a : + le changement de compte analytique d'une facture ; 38-11c2 : + \
          l'acceptation de la revue PayPal)"
@@ -1755,8 +1765,8 @@ fn the_replay_partition_is_what_the_story_declares() {
         .count();
 
     assert_eq!(
-        rejouees, 33,
-        "39-11c : + l'acceptation de la revue Wise — 33 ; 40-7c : + l'acceptation de la revue Stripe — 32 ; 38-11c2 : + l'acceptation de la revue PayPal — 31 ; 36-16a : + le changement de compte analytique d'une facture — 30 ; 37-5 : + la passation de la réévaluation — 29 ; 37-3b : + la conversion entre devises — 28 ; 5 rejouées avant la 15-5e1 (write_off, accept, cancel du rapprochement, \
+        rejouees, 34,
+        "82-2a : + le geste « attributs de ligne » — 34 ; 39-11c : + l'acceptation de la revue Wise — 33 ; 40-7c : + l'acceptation de la revue Stripe — 32 ; 38-11c2 : + l'acceptation de la revue PayPal — 31 ; 36-16a : + le changement de compte analytique d'une facture — 30 ; 37-5 : + la passation de la réévaluation — 29 ; 37-3b : + la conversion entre devises — 28 ; 5 rejouées avant la 15-5e1 (write_off, accept, cancel du rapprochement, \
          complément des soldes de départ, modification d'une écriture — 15-8a) + 4 par \
          elle (validation, règlement, annulation de règlement, saisie fournisseur) + la \
          suppression d'une écriture (15-8b) + 12 par la 15-5e2 (dévalidation, avoir, \
@@ -1827,7 +1837,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     // Story tva1-3 (Epic TVA-1) : 175 → 180 (les cinq mutations des réglages TVA).
     // Story 88-1a (Epic 88), unie par la fusion de l'Epic 88 : 180 → 182 (la pose
     // et la levée d'un gel de compte).
-    assert_eq!(tout.len(), 182);
+    // Story 82-2a (Epic 82) : 182 → 183 (le geste « attributs de ligne »).
+    assert_eq!(tout.len(), 183);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive

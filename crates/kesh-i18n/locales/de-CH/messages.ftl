@@ -3825,6 +3825,7 @@ audit-log-entity-vat-rate = MWST-Satz
 #
 audit-log-action-journal-entry-created = Buchung erstellt
 audit-log-action-journal-entry-updated = Buchung geändert
+audit-log-action-journal-entry-line-attributes-changed = Zeilenattribute geändert
 audit-log-action-journal-entry-reversed = Buchung storniert
 audit-log-action-journal-entry-deleted = Buchung gelöscht
 audit-log-action-lettering-created = Ausgleich gesetzt
@@ -4557,6 +4558,11 @@ error-project-reassignment-closed-period = { $entryCount ->
    *[other] Das Ändern des analytischen Kontos würde { $entryCount } Buchungen eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern. Bestätigen Sie, um fortzufahren.
 }
 error-project-reassignment-closed-period-admin-only = Nur ein in der Weboberfläche angemeldeter Administrator kann das analytische Konto eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern: Bitten Sie einen Administrator darum.
+error-line-attributes-closed-period = { $entryCount ->
+    [one] Das Ändern dieser Attribute würde eine Buchung eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode betreffen. Bestätigen Sie, um fortzufahren.
+   *[other] Das Ändern dieser Attribute würde { $entryCount } Buchungen eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode betreffen. Bestätigen Sie, um fortzufahren.
+}
+error-line-attributes-closed-period-admin-only = Nur ein in der Weboberfläche angemeldeter Administrator kann die Attribute einer Buchung eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern: Bitten Sie einen Administrator darum.
 error-project-reassignment-grouped-settlement = Diese Rechnung wurde zusammen mit anderen durch dieselbe Überweisung beglichen: Das analytische Konto dieser Rechnung lässt sich nicht ändern. Heben Sie zuerst den Abgleich dieser Sammelzahlung auf.
 projects-reassign-open = Analytisches Konto ändern
 projects-reassign-title = Analytisches Konto ändern
