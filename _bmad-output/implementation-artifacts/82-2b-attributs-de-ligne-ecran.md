@@ -201,7 +201,7 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   et un message dit « Cette écriture a été modifiée entre-temps : la fiche a été rechargée » (clé du `PUT`,
   `journal-entries-edit-conflict`, même repli à l'identique ; *validation P6, L3* : ce message n'est pas celui
   d'`onEditStale`, qui se borne à `editing = false` et `loadEntry` — c'est le formulaire qui l'émet en `toast.error`
-  avant d'appeler `onStale`, `JournalEntryForm.svelte:829-836` ; le dialogue fait de même, toast puis rappel de la
+  avant d'appeler `onStale`, `JournalEntryForm.svelte:829-836` (branche de l'epic ; `:845-853` sur `epic/tva-8-gels`) ; le dialogue fait de même, toast puis rappel de la
   fiche) ; test : 409 de version → dialogue fermé, `GET` rejoué, message affiché. Les autres refus du serveur
   restent dans le dialogue.
 - **Après succès** : la fiche se relit (88-2 : les réponses du `PUT` et du geste ne portent pas `editPermission`) ; les
@@ -256,8 +256,15 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   rien promettre de modifiable »), alors que le bouton s'y offre (TVA permise, conception § 7.2) ; la règle est la même
   que sous verrou : **quand le bouton est offert**, cette branche rend aussi la phrase neuve
   `journal-entries-line-attributes-remaining` ; non offert (réévaluation, société non inscrite), `null` comme
-  aujourd'hui. Le test `:97-104` se dédouble (bouton offert : la phrase neuve ; non offert : `null`) ; une seule phrase
-  pour un même bouton, quelle que soit la branche. **Le même texte vit ailleurs, sur `epic/tva-8-gels`**
+  aujourd'hui. Le test `:97-104` se dédouble pour la pièce et le lettrage (bouton offert : la phrase neuve ; non offert :
+  `null`) ; le cas de la réévaluation (`ENTRY_IS_FX_REVALUATION`, jamais offert) reste `null`. **Table de la phrase
+  `remaining`, par branche** *(validation P7, M1 : la P6 écrivait « une seule phrase pour un même bouton, quelle que soit
+  la branche », ce qui contredisait la branche « écriture modifiable » ci-dessus)* : (a) cause autre que le gel des
+  montants, bouton offert → phrase neuve ; bouton non offert → « lecture seule » ; (b) gel des montants, écriture
+  **modifiable** → `journal-entries-freeze-remaining-attributes` (code TVA nommé), *Modifier* et *Modifier les attributs*
+  étant offerts côte à côte, **quel que soit le prédicat** ; (c) gel des montants, écriture **non modifiable**, bouton
+  offert → phrase neuve ; non offert → `null`. La phrase neuve ne s'emploie donc qu'en (a) et (c), là où *Modifier* est
+  fermé. **Le même texte vit ailleurs, sur `epic/tva-8-gels`**
   *(validation P5, L2, symptôme grepé : `elle est figée`, `restent modifiables`)* : `JournalEntryForm.svelte:843`,
   second repli de la clé `journal-entries-modify-blocked-fiscal-year-closed` (même valeur que `blocker-messages.ts`,
   exigée par la garde), à changer avec elle ; `journal-entries-form-amounts-frozen` (`JournalEntryForm.svelte:975`,
@@ -326,7 +333,7 @@ analytique d'une facture … » dit que le *formulaire* le refuse et que le bout
 (avec renvoi à la nouvelle sous-section) ; « sous gel des montants et verrou de période, ses attributs sont figés eux
 aussi » devient « … ses attributs passent par l'accusé de l'Administrateur » ; la puce du gel des montants, « Seuls le
 journal, le libellé et les comptes analytiques restent modifiables », reprend la phrase de l'écran (code TVA compris).
-**Le paragraphe « Ce que dit la fiche »** (`ecritures-comptables.tex:201-216` sur `epic/tva-8-gels`) *(validation P6,
+**Le paragraphe « Ce que dit la fiche »** (`ecritures-comptables.tex:202-217` sur `epic/tva-8-gels`, *validation P7, L1 : la P6 écrivait `:201-216`*) *(validation P6,
 M1 : la P5 n'avait relevé que le tableau et trois phrases ; ce paragraphe décrit la fiche que cette story change)* :
 sa première puce (« sous gel complet, exercice clôturé ou verrou de période, la fiche n'offre ni *Modifier* ni
 *Supprimer* et affiche le motif, qui dit aussi quoi faire : le plus souvent, corriger par une contre-passation ») ajoute
@@ -425,7 +432,7 @@ cette fille.
   montants, et « lecture seule » cède la place à une phrase qui nomme le bouton quand il est offert.** Contexte : sous
   verrou de période, la fiche disait « reste figée. Corrigez-la par une contre-passation » et « L'écriture est en lecture
   seule » à côté d'un bouton qui corrige le code TVA (88-2 : `blocker-messages.ts`, `edit-permission-messages.ts`).
-  Option retenue : réécrire les trois motifs (vrais que le bouton s'offre ou non) et faire dépendre la phrase
+  Option retenue : réécrire les motifs (trois de gel, puis le règlement détaché : AC-1 ; vrais que le bouton s'offre ou non) et faire dépendre la phrase
   `remaining` du prédicat « bouton offert », partagé avec le bouton. Alternatives : laisser les phrases et ajouter une
   ligne sous le bouton (deux textes contradictoires sur la même fiche) ; ne rien toucher (texte faux). Réversible :
   des valeurs de catalogue et une condition.
@@ -447,9 +454,10 @@ cette fille.
   précis, deux clés de plus et deux cas à tester) ; calculer le prédicat dans `editPermissionNotice` (la fonction ne
   connaît ni `vatCodes` ni le statut). Réversible : valeurs de catalogue.
 
-- **C-82-2-32** *(validation P6)* — **Une seule phrase pour un même bouton : la branche « pièce ou écriture lettrée
-  sous gel des montants » d'`editPermissionNotice` rend aussi `journal-entries-line-attributes-remaining` quand le
-  bouton est offert.** Contexte : la règle de C-82-2-25 et C-82-2-31 ne remplaçait que « lecture seule » ; sous gel des
+- **C-82-2-32** *(validation P6 ; titre précisé en P7, M1)* — **Là où *Modifier* est fermé et que le bouton des
+  attributs est offert, la fiche dit la même phrase : la branche « pièce ou écriture lettrée sous gel des montants »
+  d'`editPermissionNotice` rend aussi `journal-entries-line-attributes-remaining` quand le bouton est offert** (la
+  branche « écriture modifiable » garde la phrase des gels, qui nomme déjà le code TVA : table de l'AC-1). Contexte : la règle de C-82-2-25 et C-82-2-31 ne remplaçait que « lecture seule » ; sous gel des
   montants, une pièce rendait `remaining = null` à côté du même bouton (`edit-permission-messages.test.ts:97-104` sur
   `epic/tva-8-gels`). Alternatives : laisser `null` (le bouton sans phrase sur une branche, une phrase sur l'autre) ;
   une phrase propre au gel des montants (une clé de plus pour le même sens). Réversible : une condition.
@@ -566,3 +574,23 @@ cette fille.
   remédiations des passes P4/P5.** Signal de splitting : sévérité MEDIUM sur P3 à P6, recyclages, déclaré au Project
   Lead ; deux modules, défauts de propagation et non de conception, pas de découpage. Rien à signaler sur la mère ni sur
   82-2a. Statut laissé `drafted` : des MEDIUM appellent une passe P7 (ciblée sur ce commit).
+- 2026-12-05 — **Validation P7** (passe ciblée, contexte frais, une lentille sur le commit de la P6, `b85aaa197` ; rapport
+  `82-2b-validate-p7.md`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW** avant remédiation. MEDIUM — (M1, **recyclage** de la
+  remédiation P6 M2, C-82-2-32) « une seule phrase pour un même bouton, quelle que soit la branche » contredisait la
+  branche « écriture modifiable » sous gel des montants, qui garde `journal-entries-freeze-remaining-attributes` (code TVA
+  nommé) à côté de *Modifier* et du nouveau bouton : un développeur qui suit la lettre supprimait cette phrase → table
+  des trois branches de `remaining` à l'AC-1, titre de C-82-2-32 précisé, cas de la réévaluation laissé à `null` dans le
+  test dédoublé. LOW remédiés : (L1) paragraphe « Ce que dit la fiche » à `ecritures-comptables.tex:202-217` sur
+  `epic/tva-8-gels`, non `:201-216` ; (L2) `JournalEntryForm.svelte:829-836` situé par branche (`:845-853` sur
+  `epic/tva-8-gels`) ; (L3) C-82-2-25 disait encore « les trois motifs » : propagation de la P6 L2 (trois de gel, puis le
+  règlement détaché). LOW laissé : (L4) la phrase des gels des montants nomme le code TVA même pour une société non
+  inscrite, dont le formulaire n'a pas de cellule de TVA — elle dit ce que le gel laisse modifiable (conception § 7.2), non
+  ce que l'écran affiche ; origine P5, non touchée par la P6. Remédiations P6 relues au code, exactes :
+  `edit-permission-messages.ts:97` (signature), `:119` et `:124` (clés), test `:88-95` (gel des montants modifiable),
+  `:97-104` (trois motifs non modifiables, `remaining` nul), `:124-127` (pièce sous verrou) ; `blocker-messages.ts:90`,
+  `:95`, `:109`, `:113-116` ; `messages.ftl:536`, `:537`, `:539`, `:540`, `:554`, `:555` ; `<h1>` de la vue à `:625` et
+  du mode saisie à `:609` (branche de l'epic) ; `onEditStale` (`:449`) sans message, message émis par le formulaire ;
+  `lineId` étranger : version jugée avant (82-2a, AC-3 pas 2, `409` puis `400`) ; `ecritures-comptables.tex:141`, `:352`
+  (`epic/tva-8-gels`). **Le MEDIUM vient d'une remédiation de la passe P6.** Signal de splitting : sévérité MEDIUM sur
+  P3 à P7, recyclages, déjà déclaré au Project Lead ; un module, défaut de rédaction, pas de découpage. Statut laissé
+  `drafted` : un MEDIUM appelle une passe P8 (ciblée sur ce commit).
