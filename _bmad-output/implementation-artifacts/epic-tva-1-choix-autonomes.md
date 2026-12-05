@@ -351,7 +351,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   forme générique sur `&mut **tx` n'est pas `Send` (inférence de durée de vie de `Acquire<'a>`), ce qui rend le
   handler non montable ; la forme sur connexion le permet, et tva1-4 l'appellera dans sa transaction. Alternative :
   une seule forme sur connexion (écartée : l'export global et les tests lisent sur le pool). Réversible.
-- **C-3-32** (développement ; *remplacé par C-3-37, annoté le 2026-12-04, revue P2*) — `year_has_filed_period` prend `&mut Transaction` (et non un exécuteur générique) :
+- **C-3-32** (développement ; *remplacé par C-3-37, annoté le 2026-12-05, revue P2*) — `year_has_filed_period` prend `&mut Transaction` (et non un exécuteur générique) :
   il n'est appelé que sous le verrou de société. Réversible à la branche des dépôts (TVA-4.1).
 - **C-3-33** (développement) — L'avertissement d'année réévalué pour une **inscription** touche l'année elle-même
   (tous ses avertissements d'année, dont la couverture `YEAR_PARTIALLY_REGISTERED`) et ses trois suivantes réglées
@@ -413,3 +413,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-3-7** (tva1-3) — Radiation en cours d'année après le dépôt d'une période : `VAT_YEAR_FILED` se juge par année.
   *Proposition suivie* : garder le refus par année, la réouverture (TVA-4.4) le levant ; un refus par période se
   décidera en TVA-4 avec `vat_returns`.
+- **C-3-42** (revue de code P3, 2026-12-05) — Choix d'affichage : sur l'écran des paramètres TVA, l'aide « le taux
+  forfaitaire n'est pas offert » est masquée dès que la liste des méthodes contient `flat_rate`, y compris pour une
+  société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
+  offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.

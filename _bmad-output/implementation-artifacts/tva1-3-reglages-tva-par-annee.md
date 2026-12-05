@@ -1,6 +1,6 @@
 # Story tva1-3 : Réglages TVA par année
 
-Status: review
+Status: done
 
 <!-- Fiche écrite le 2026-12-03 par l'agent de fiche (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -1115,3 +1115,8 @@ Modifiés : `crates/kesh-core/src/accounting/mod.rs`, `crates/kesh-core/src/type
   - Gates : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert ; nextest ciblée `binary(vat_settings_e2e)`
     **12/12** (place 2, `review-p2`) ; frontend : check 0 erreur, lint-i18n-ownership, Vitest **6593/6593** (6 tranches,
     375 fichiers), build verts ; E2E partiel `vat-settings`, port 3463 : **2/2**.
+- **Revue de code P3** (passe ciblée sur `c0a070575`, modèle C) : 0 CRITICAL, 0 HIGH, **0 MEDIUM**, 2 LOW — boucle close.
+  L-P3-1 consigné au registre comme choix d'affichage (C-3-42) ; L-P3-2 (date d'une annotation du registre) corrigé.
+  Aucune ligne de production touchée. Tendance : P1 complète 0/0/2/9 → P2 ciblée 0/0/0/5 → P3 ciblée 0/0/0/2. Statut
+  `done` (2026-12-05). Écran : les réglages TVA iront dans l'onglet TVA de *Paramètres* (`/settings/vat`), qu'un epic
+  interne prépare (décision du mainteneur du 2026-12-04) ; l'écran de cette story s'y rangera.
