@@ -621,6 +621,8 @@ Modifiés :
 - `crates/kesh-db/src/repositories/company_invoice_settings.rs`, `crates/kesh-db/tests/company_invoice_settings_repository.rs`
 - `crates/kesh-api/src/lib.rs`, `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/routes/journal_entries.rs`
 - `crates/kesh-api/tests/audit_route_registry.rs`, `crates/kesh-api/tests/services_motif.rs`
+- revue de code P1 : `crates/kesh-db/src/repositories/vat_lines.rs` (`role_et_type`),
+  `crates/kesh-api/tests/textes_coherents.rs` (G9)
 - `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
 - `docs/api-external.md`, `docs/manual/fr/chapitres/administration/securite.tex`
 - `_bmad-output/implementation-artifacts/82-1a-assistant-tva-route.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml`
@@ -793,3 +795,26 @@ Modifiés :
   complète). Gates au dernier commit de code `8e9ec5d6c` : fmt et clippy verts ; nextest complète 7836 / 7836 (20
   ignorés) ; gate frontend 7235 / 7235 ; E2E partiel 29 passés, 6 ignorés. Écarts : route écrite avant ses tests e2e ;
   `Designe(Box<Account>)` ; compteurs du registre posés sur la branche (179/183/147, Epic 88 compris). Statut : **`review`**.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; trois lentilles, lecture seule ; rapport hors dépôt).
+  Décompte : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW**, tous du périmètre ; prémisses relues au code avant remédiation, en
+  un lot. (L1) les vingt replis `error-vat-assistant-*` de `errors.rs` absents de la table de G9 (`textes_coherents.rs`,
+  `les_replis_rust_suivent_le_catalogue`) alors que l'AC-6 l'y cite : ajoutés, un site chacun, `{ $category }` →
+  `{categorie}` pour `-rate-missing` (relu : les vingt replis égaux à `fr-CH`). (L2) `invoicedVat` `-0.004` lu `0.00`
+  (le signe se jugeait après `round_to_centimes`) : `assistant_montant` refuse désormais tout montant négatif **avant**
+  l'arrondi (`amount` et `invoicedVat`), le contrôle d'après l'arrondi de `invoicedVat` est retiré ; `-0.004` ajouté à
+  `les_refus_de_forme_nomment_le_champ_en_json` (rouge sans le correctif : `200`). (L3) **prémisse fausse, rejetée** :
+  `POST /journal-entries` ne borne pas une ligne à 10¹² (`parse_line_amounts` → `parse_decimal`, sans plafond ; seule la
+  colonne `DECIMAL(19,4)` borne, `max_decimal_19_4`, quinze chiffres entiers) ; la contrepartie TTC au plafond se poste —
+  établi par le test neuf `au_plafond_la_contrepartie_ttc_se_poste` (achat HT de 10¹² à 8,1 %, contrepartie
+  `1081000000000.00`, `201`), et dit dans `docs/api-external.md`. (L4) la conversion rôle/type recopiée dans la route :
+  extraite en `kesh_db::repositories::vat_lines::role_et_type` (publique, seule conversion), employée par
+  `controler_lignes` et par l'assistant ; l'aide `role_et_type` de la route est retirée (l'entrée « Développement » qui la
+  décrit reste telle quelle). (L5) `docs/api-external.md` : une TVA facturée `0.00` sur un code à taux non nul est
+  avertie (`VAT_AMOUNT_DEVIATION` sur la ligne `base`), non un code à taux 0 % : phrase ajoutée. Valeurs grepées après
+  patch (`ne peut être négative`, `role_et_type`, `error-vat-assistant-`) : aucune copie hors des sites traités (le
+  « ne peut être négative » de `company_dunning_settings.rs` est un autre refus). Aucun renvoi en issue. Code de
+  production touché : `routes/journal_entries.rs`, `kesh-db/src/repositories/vat_lines.rs`. Gates au dernier commit de
+  code : fmt et clippy workspace verts ; nextest **complète** (place 1, `kesh-db` touché) **7837 / 7837** (20 ignorés,
+  un test neuf) ; frontend non touché, `front.sh` non relancé ; E2E partiel (port 3821) `vat-purchase-assistant.spec.ts`
+  et `journal-entries.spec.ts` : **29 passés, 6 ignorés, 0 échec**. Statut : reste **`review`** (la boucle se poursuit
+  sur une passe ciblée de ce lot, qui touche la production).

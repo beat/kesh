@@ -508,6 +508,11 @@ async fn les_refus_de_forme_nomment_le_champ_en_json(pool: MySqlPool) {
             "amount",
         ),
         (avec(ok.clone(), "invoicedVat", json!("-1")), "invoicedVat"),
+        // Revue de code P1, L2 : le signe se juge avant l'arrondi au centime.
+        (
+            avec(ok.clone(), "invoicedVat", json!("-0.004")),
+            "invoicedVat",
+        ),
         (avec(ok.clone(), "invoicedVat", json!("x")), "invoicedVat"),
         (
             avec(ok.clone(), "invoicedVat", json!("1.00001")),
@@ -536,6 +541,39 @@ async fn les_montants_sont_bornes_sans_panique(pool: MySqlPool) {
     // Le serveur répond encore, et MAX_LINE_TOTAL est admis.
     let p = propose(&c, avec(ok, "amount", json!("1000000000000"))).await;
     assert_eq!(p["lines"][0]["debit"], "1000000000000.00", "{p}");
+}
+
+/// Revue de code P1, L3 : au plafond de `amount`, la contrepartie HT + TVA
+/// dépasse 10¹² ; `POST /journal-entries` la prend telle quelle (ses montants
+/// ne sont bornés que par la colonne, quinze chiffres entiers).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn au_plafond_la_contrepartie_ttc_se_poste(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettir(&pool, c.cid(), &[annee(2026, VatMethod::Effective, false)]).await;
+    let a = code_achat(&pool, c.cid()).await;
+    defaut_du_compte(&pool, c.compte("4000"), Some(a)).await;
+    let p = propose(&c, achat(&c, "2026-03-10", "1000000000000")).await;
+    assert_eq!(
+        lignes(&p),
+        vec![
+            ligne(
+                c.compte("4000"),
+                "1000000000000.00",
+                "0.00",
+                base(a),
+                "base"
+            ),
+            ligne(c.impot_prealable, "81000000000.00", "0.00", tax(a), "tax"),
+            ligne(
+                c.compte("1000"),
+                "0.00",
+                "1081000000000.00",
+                Value::Null,
+                "counterparty"
+            ),
+        ]
+    );
+    poster(&c, "2026-03-10", &p, "achat au plafond").await;
 }
 
 // ---------------------------------------------------------------------------

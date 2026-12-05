@@ -1346,7 +1346,8 @@ fn assistant_champ(champ: &str, why: &str) -> AppError {
 
 /// Un montant du corps de l'assistant, contrôlé **avant tout calcul**
 /// (C-82-1a-3, C-82-1a-5) : décimal, quatre décimales au plus, au plus
-/// `MAX_LINE_TOTAL` (10¹² : `montant × taux` ne déborde pas un `Decimal`), puis
+/// `MAX_LINE_TOTAL` (10¹² : `montant × taux` ne déborde pas un `Decimal`), non
+/// négatif **avant l'arrondi** (`-0.004` est refusé, et non lu `0.00`), puis
 /// arrondi au centime.
 fn assistant_montant(champ: &str, s: &str) -> Result<Decimal, AppError> {
     use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_LINE_TOTAL};
@@ -1354,6 +1355,9 @@ fn assistant_montant(champ: &str, s: &str) -> Result<Decimal, AppError> {
         .map_err(|_| assistant_champ(champ, &format!("« {s} » n’est pas un montant décimal")))?;
     if d.normalize().scale() > MAX_DECIMAL_SCALE {
         return Err(assistant_champ(champ, "porte plus de quatre décimales"));
+    }
+    if d.is_sign_negative() && !d.is_zero() {
+        return Err(assistant_champ(champ, "ne peut être inférieur à zéro"));
     }
     if d.abs() > *MAX_LINE_TOTAL {
         return Err(assistant_champ(champ, "dépasse 1 000 000 000 000"));
@@ -1369,33 +1373,6 @@ fn taux_texte(taux: Decimal) -> String {
         t.rescale(2);
     }
     t.to_string()
-}
-
-/// Le rôle et le type d'un compte de `kesh-db`, dans les types de `kesh-core`
-/// que lisent les contrôles de 81-4b (`LigneACoder`).
-fn role_et_type(
-    a: &kesh_db::entities::Account,
-) -> Result<
-    (
-        Option<kesh_core::chart_of_accounts::AccountRole>,
-        kesh_core::chart_of_accounts::AccountType,
-    ),
-    AppError,
-> {
-    let role = a
-        .role
-        .map(|r| {
-            r.as_str()
-                .parse::<kesh_core::chart_of_accounts::AccountRole>()
-        })
-        .transpose()
-        .map_err(AppError::Internal)?;
-    let typ = a
-        .account_type
-        .as_str()
-        .parse::<kesh_core::chart_of_accounts::AccountType>()
-        .map_err(AppError::Internal)?;
-    Ok((role, typ))
 }
 
 /// `POST /api/v1/journal-entries/vat-assistant` — propose, **sans rien écrire**,
@@ -1478,16 +1455,12 @@ pub async fn vat_assistant(
             "doit être strictement positif (au centime)",
         ));
     }
-    let tva_facturee = match body.invoiced_vat.as_deref() {
-        None => None,
-        Some(s) => {
-            let t = assistant_montant("invoicedVat", s)?;
-            if t < Decimal::ZERO {
-                return Err(assistant_champ("invoicedVat", "ne peut être négative"));
-            }
-            Some(t)
-        }
-    };
+    // Le signe est jugé avant l'arrondi, par `assistant_montant`.
+    let tva_facturee = body
+        .invoiced_vat
+        .as_deref()
+        .map(|s| assistant_montant("invoicedVat", s))
+        .transpose()?;
 
     // 2. Lectures, dans une transaction de lecture jamais validée.
     let company_id = current_user.company_id;
@@ -1583,12 +1556,15 @@ pub async fn vat_assistant(
     })
     .map_err(|refus| AppError::VatAssistantRefused(Refus::Assistant { refus, genre }))?;
 
+    // Rôle et type par la conversion de 81-4b (`vat_lines::role_et_type`).
+    let tva_lue = match &designe {
+        CompteTvaDesigne::Designe(a) => Some(&**a),
+        _ => None,
+    };
     let mut comptes = HashMap::new();
-    for a in [&principal, &contrepartie] {
-        comptes.insert(a.id, role_et_type(a)?);
-    }
-    if let CompteTvaDesigne::Designe(a) = &designe {
-        comptes.insert(a.id, role_et_type(a)?);
+    for a in [&principal, &contrepartie].into_iter().chain(tva_lue) {
+        let lu = vat_lines::role_et_type(a.role.map(|r| r.as_str()), a.account_type.as_str())?;
+        comptes.insert(a.id, lu);
     }
     let mut a_coder = Vec::with_capacity(brouillon.lignes.len());
     for (i, l) in brouillon.lignes.iter().enumerate() {
