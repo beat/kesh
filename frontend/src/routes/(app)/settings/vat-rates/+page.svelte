@@ -24,6 +24,10 @@
 		deactivateVatRate,
 		type VatRateResponse,
 	} from '$lib/features/vat-rates/vat-rates.api';
+	// Story tva1-2b (#395, AC-1, C-2-11) : après toute tentative de mutation, quelle qu'en soit
+	// l'issue, le cache des taux des formulaires est vidé — une bascule à moitié faite (PUT
+	// réussi, POST refusé ou d'issue inconnue) a changé l'état des taux.
+	import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';
 	import {
 		decimalOf,
 		validateRateInput,
@@ -174,6 +178,7 @@
 				? e.message
 				: i18nMsg('vat-rates-create-error', 'La création a échoué.');
 		} finally {
+			resetVatRatesCache();
 			submitting = false;
 		}
 	}
@@ -234,6 +239,7 @@
 			// Recharger : l'ancien a pu être clôturé même si la création a échoué.
 			await load();
 		} finally {
+			resetVatRatesCache();
 			submitting = false;
 		}
 	}
@@ -252,6 +258,7 @@
 					: i18nMsg('vat-rates-deactivate-error', 'La désactivation a échoué.'),
 			);
 		} finally {
+			resetVatRatesCache();
 			submitting = false;
 		}
 	}

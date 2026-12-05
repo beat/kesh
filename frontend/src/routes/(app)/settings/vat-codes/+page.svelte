@@ -20,6 +20,9 @@
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 	import { listVatRates } from '$lib/features/vat-rates/vat-rates.api';
+	// Story tva1-2b (#395, AC-1, C-2-11) : l'installation du jeu suisse ajoute des taux ; le
+	// cache des taux des formulaires est vidé, quelle qu'en soit l'issue.
+	import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';
 	import {
 		listVatCodes,
 		updateVatCode,
@@ -185,6 +188,7 @@
 			installOpen = false;
 			toast.error(errorMessageOf(e));
 		} finally {
+			resetVatRatesCache();
 			busy = false;
 		}
 	}

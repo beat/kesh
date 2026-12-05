@@ -16,11 +16,18 @@ vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } })
 const listMock = vi.fn();
 const createMock = vi.fn();
 const updateMock = vi.fn();
+const deactivateMock = vi.fn();
 vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	listVatRates: (h: boolean) => listMock(h),
 	createVatRate: (p: unknown) => createMock(p),
 	updateVatRate: (id: number, p: unknown) => updateMock(id, p),
-	deactivateVatRate: vi.fn(),
+	deactivateVatRate: (id: number, v: number) => deactivateMock(id, v),
+}));
+// Story tva1-2b (#395, AC-1, C-2-11) — le cache des taux des formulaires est vidé après
+// chaque tentative de mutation, quelle qu'en soit l'issue.
+const resetCacheMock = vi.fn();
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	resetVatRatesCache: () => resetCacheMock(),
 }));
 
 import Page from './+page.svelte';
@@ -254,5 +261,59 @@ describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
 		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Le changement de taux a échoué.'));
 		expect(createMock).not.toHaveBeenCalled();
+	});
+});
+
+
+// ---------------------------------------------------------------------------
+// Story tva1-2b (#395, AC-1) — vidage du cache des taux après une mutation.
+// ---------------------------------------------------------------------------
+
+describe('taux de TVA — cache des formulaires vidé après une mutation (tva1-2b, AC-1)', () => {
+	it('création réussie : cache vidé', async () => {
+		createMock.mockResolvedValue({});
+		const r = await openCreateForm();
+		await fill(r, 'vat-form-rate', '8.1');
+		await fill(r, 'vat-form-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-form-submit'));
+		await waitFor(() => expect(resetCacheMock).toHaveBeenCalled());
+	});
+
+	it('création refusée : cache vidé aussi', async () => {
+		createMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus.' });
+		const r = await openCreateForm();
+		await fill(r, 'vat-form-rate', '8.1');
+		await fill(r, 'vat-form-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-form-submit'));
+		await waitFor(() => expect(r.getByTestId('vat-form-error').textContent).toBe('Refus.'));
+		expect(resetCacheMock).toHaveBeenCalled();
+	});
+
+	it('bascule dont le POST échoue après le PUT : cache vidé (l’ancien taux est clos)', async () => {
+		updateMock.mockResolvedValue({});
+		createMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Chevauchement.' });
+		const r = await openChangeForm();
+		await fill(r, 'vat-change-rate', '8.1');
+		await fill(r, 'vat-change-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-change-submit'));
+		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/clôturé/));
+		expect(resetCacheMock).toHaveBeenCalled();
+	});
+
+	it('désactivation : cache vidé', async () => {
+		deactivateMock.mockResolvedValue({});
+		listMock.mockResolvedValue([ACTIVE]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByText('Désactiver'));
+		await fireEvent.click(r.getByTestId('vat-deactivate-confirm'));
+		await waitFor(() => expect(deactivateMock).toHaveBeenCalledWith(2, 3));
+		await waitFor(() => expect(resetCacheMock).toHaveBeenCalled());
+	});
+
+	it('aucune mutation : cache intact (la page seule ne le vide pas)', async () => {
+		listMock.mockResolvedValue([ACTIVE]);
+		const r = render(Page);
+		await r.findByText('Changer le taux');
+		expect(resetCacheMock).not.toHaveBeenCalled();
 	});
 });

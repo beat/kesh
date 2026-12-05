@@ -36,6 +36,12 @@ const ratesMock = vi.fn();
 vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	listVatRates: (h: boolean) => ratesMock(h),
 }));
+// Story tva1-2b (#395, AC-1, C-2-11) — l'installation du jeu suisse vide le cache des taux
+// des formulaires, quelle qu'en soit l'issue.
+const resetCacheMock = vi.fn();
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	resetVatRatesCache: () => resetCacheMock(),
+}));
 
 import { toast } from 'svelte-sonner';
 import Page from './+page.svelte';
@@ -189,6 +195,19 @@ describe('écran des codes TVA', () => {
 		expect(skipped).toContain('un taux actif de la catégorie couvre déjà la période');
 		expect(skipped).toContain('01.01.2018');
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+		// tva1-2b (AC-1) : les formulaires rechargent leurs listes de taux.
+		expect(resetCacheMock).toHaveBeenCalled();
+	});
+
+	it('installation refusée : le cache des taux est vidé aussi (tva1-2b, AC-1)', async () => {
+		installMock.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'Coupure.' });
+		render(Page);
+		await waitFor(() => expect(q('vat-codes-install')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-install')!);
+		await waitFor(() => expect(q('vat-codes-install-confirm')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-install-confirm')!);
+		await waitFor(() => expect(toast.error).toHaveBeenCalled());
+		expect(resetCacheMock).toHaveBeenCalled();
 	});
 
 	it('catégories proposées au dialogue : sans doublon ni exempt', async () => {

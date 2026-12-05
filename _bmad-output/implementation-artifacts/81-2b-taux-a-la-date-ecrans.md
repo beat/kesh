@@ -1,6 +1,6 @@
 # Story tva1-2b : Taux contrôlé à la date, côté écrans
 
-Status: drafted
+Status: in-progress
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
      `81-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
