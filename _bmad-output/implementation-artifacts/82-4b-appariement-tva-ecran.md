@@ -25,7 +25,9 @@ TVA-2.4. **Branche** : `story/82-4b-appariement-tva-ecran`, partie de `epic/82-s
 | **82-4a** (appariement, serveur) | tout | `GET /api/v1/vat-recoding/pairings` (`from`, `to`, `cursor`, `limit` ; réponse `firstAssessedYear`, `totals.vatLinesToPair`, `entries[]` = projection de 82-3b + `pairing { reason, pairs[{ taxLineId, vatCodeId, group, baseLineIds, newBaseLineIds }], toAttach[{ lineId, reason }] }` + `check`, `nextCursor`) et `POST /api/v1/vat-recoding/pairings/apply` (`entries[{ entryId, version, pairs[{ taxLineId, vatCodeId, baseLineIds }] }]`, `acknowledgeClosedPeriods`, `{ accepted, failed }`, bornes de 82-3b) ; raisons `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `NOT_ASSESSED`, `DEFERRED_VAT_ACCOUNT`, `AMBIGUOUS`, `RATE_MISSING`, `SEVERAL_CODES`, `NO_BASE`, `NO_MATCH` ; code d'élément `VAT_PAIRING_NO_LONGER_MATCHES` — AC-1 à AC-4 de sa fiche ; **elle classe elle-même ce code à `AUTRES_CODES_VAT`** (C-82-4a-14, décision C-82-0-8) | fiche **`ready-for-dev`** (validation P4 faite) |
 | **82-3c** (écran du recodage) | tout | page `frontend/src/routes/(app)/journal-entries/vat-recoding/+page.svelte` et `+page.ts` ; **coque à onglets** `frontend/src/lib/features/vat-recoding/VatRecodingScreen.svelte` (période partagée, accusé, compte rendu, `?vue=`, patron ARIA, table des onglets, barre affichée à partir de deux onglets) et pièces détachées **sous ces noms** : `VatRecodingPeriodFilter.svelte`, `VatRecodingPager.svelte`, `VatRecodingAcknowledgeDialog.svelte`, `VatRecodingReport.svelte` ; dans `vat-recoding.ts` : `decouperEnLots(elements, { cle, nbLignes, partenaire })`, `etatEcriture(entry: EcritureJugee, role, choix?)`, `motifRefus` (gabarit `vat-recoding-refusal-`), `raisonSansProposition` (gabarit `vat-recoding-reason-`) ; constantes de lot de `vat-recoding.types.ts` ; accessibilité (AC-1, **AC-1 bis**, AC-2 à AC-8 de sa fiche ; C-82-3c-9) ; la phrase de la raison `VAT_LINE_TO_PAIR`, dont **le lien vers `?vue=appariement` est ajouté par cette story** (82-3c AC-3) | fiche **`ready-for-dev`** (validation P5 faite) |
 | **81-5a** (formulaire codé) | avertissements, garde | `vat-entry-warnings.ts` (table close des avertissements de 81-4b) ; la garde sur le tableau des codes `VAT_*` de `docs/api-external.md` et sa liste en dur `AUTRES_CODES_VAT` (fiche `81-5a-ligne-codee-formulaire.md`, ~:405-418 ; absente du code au 2026-12-05) — **simple vérification à T0** : 82-4a classe `VAT_PAIRING_NO_LONGER_MATCHES`, 82-3b les `VAT_RECODING_*` ; le formulaire d'écriture à cellules de TVA (chemin de rattachement à la main d'une écriture encore modifiable) | fiche **`drafted`** |
-| **81-1b** (écran des codes) | libellés des codes | `listVatCodes()`, `codeLabel(c)` (feature `frontend/src/lib/features/vat-codes/`, sur sa branche) | code **en revue**, non fusionnée |
+| **81-1b** (écran des codes) | libellés des codes | `listVatCodes(date?)` (`vat-codes.api.ts:29`), `codeLabel(c)` (`vat-codes-labels.ts:85`) | **fusionnée** |
+| **81-1c** (codes lisibles) | libellés, E2E | jeu suisse aux codes lisibles (`TVA`, `IPM`, `IPI`…, `JEU_SUISSE`, `crates/kesh-core/src/accounting/vat_codes.rs:431`), `GET /vat-codes?date=` et `atDate` ; les anciens noms (`VN`, `400N`…) n'existent plus | **fusionnée** |
+| **81-1d** (sélecteur de code) | libellés des codes | `libelleOption` (`frontend/src/lib/features/vat-codes/vat-code-select.ts:162`, « nom clair, taux à la date (CODE · chiffre) ») et le chargeur daté `CodesALaDate` (`vat-codes-at-date.svelte.ts:39`), par les chargeurs par date de 82-3c (C-82-3c-14) ; **le composant `VatCodeSelect` n'est pas employé ici** (aucun sélecteur de code dans l'onglet, C-82-4b-3) | **fusionnée** |
 | **88-2** (le plus strict l'emporte) | causes des gels | `freezeCauseLabel(cause)` (`frontend/src/lib/features/journal-entries/edit-permission-messages.ts:17` sur `epic/tva-8-gels`), par `etatEcriture` de 82-3c | **done** sur `epic/tva-8-gels`, non fusionnée |
 | **82-2b** (dialogue « Modifier les attributs ») | remède d'une ligne à rattacher | le bouton « Modifier les attributs » de la fiche d'écriture (AC-1 de sa fiche), **offert seulement quand le `PUT` ne couvre pas le besoin** (`entry.modifiable` faux ou montants gelés) : une écriture encore modifiable se rattache par le formulaire (81-5a), une autre par ce dialogue ; l'onglet n'y ajoute qu'un lien vers la fiche (`EntryLink`, `newTab`) | fiche **`ready-for-dev`** (validation P8 faite) |
 
@@ -75,8 +77,12 @@ sans liste de comptes. Borne basse, `firstAssessedYear: null` et refus `400` : m
 de TVA sans code dans cette période » (`totals.vatLinesToPair`).
 
 **AC-3 — L'aperçu.** Pour chaque écriture : en-tête de 82-3c (date suisse, `EntryLink`, journal, libellé, paire
-contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis :
-- **chaque paire proposée** : « TVA ligne n ↔ base ligne(s) m » avec le code (`codeLabel`), la TVA et la base (montants en
+contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). **Libellé d'un code** *(adaptation à 81-1d)* :
+partout dans l'onglet, celui du sélecteur de 81-1d, `libelleOption` (`vat-code-select.ts:162`, « nom clair, taux à la
+date (CODE · chiffre) »), lu dans la liste du chargeur `CodesALaDate` **de la date de l'écriture** — les chargeurs par
+date de 82-3c (C-82-3c-14), réemployés, non recopiés —, `#id` si le code est absent de la liste (patron de
+`texteDeValeur`) ; aucune fonction de libellé propre à l'onglet. Puis :
+- **chaque paire proposée** : « TVA ligne n ↔ base ligne(s) m » avec le code (`libelleOption`), la TVA et la base (montants en
   forme suisse), la mention « la base recevra aussi ce code » quand `newBaseLineIds` n'est pas vide, et une **case
   décochée au départ** (un lien n'est posé que sur confirmation ; `CLAUDE.md` § *Un appariement propose*) ;
 - **chaque ligne à rattacher** : sa raison traduite par `raisonARattacher(reason)` (`vat-pairing.ts`, table close, AC-6), une
@@ -189,7 +195,9 @@ d'une unité.
 - **Vitest** : `corpsAppariement` (paires cochées seules, lot découpé au compte des lignes **citées** — un groupe existant
   à nombreuses bases déjà codées compte toutes ses bases —, paire contre-passée gardée, écriture sans paire cochée omise,
   accusé) ; `raisonARattacher` (chaque raison propre, `NOT_ASSESSED` par sa phrase propre et non par celle de 82-3c, délégation des
-  deux raisons partagées à `raisonSansProposition`, raison inconnue) ; onglet : barre à deux onglets et URL, lien depuis la raison `VAT_LINE_TO_PAIR` de l'autre onglet,
+  deux raisons partagées à `raisonSansProposition`, raison inconnue) ; libellé du code d'une paire par `libelleOption` à la
+  date de l'écriture, `#id` hors liste (codes de test tirés de la fixture `jeu-suisse.test-helper.ts` de 81-1d ou d'une
+  fixture propre, **jamais d'un ancien nom** `VN`, `400N`…) ; onglet : barre à deux onglets et URL, lien depuis la raison `VAT_LINE_TO_PAIR` de l'autre onglet,
   période partagée, rendu d'une écriture de chaque état et de chaque raison, case décochée au départ, mention « la base
   recevra aussi ce code », phrase de sélection partielle (deux paires, une cochée), filtre local, paire contre-passée cochée
   ensemble (même `lineOrder` et même code ; sans paire de même rang : phrase), phrase de `SEVERAL_CODES` (deux recours :
@@ -202,7 +210,10 @@ d'une unité.
 - **E2E partiel** (`frontend/tests/e2e/vat-pairing.spec.ts`, sélecteurs par `data-testid`) : société de démonstration
   assujettie (année réglée posée par l'API **après** la création des écritures, pour que celles-ci restent sans code), défaut
   de compte sur les charges, trois écritures d'achat sans code portant l'impôt préalable (une exacte, une à deux centimes,
-  une à deux charges de codes par défaut distincts au même taux et deux lignes de TVA égales) ; l'onglet propose la
+  une à deux charges de codes par défaut distincts au même taux et deux lignes de TVA égales) — **les codes posés en
+  défaut se retrouvent par l'API du catalogue** (`GET /api/v1/vat-codes?date=`, genre `purchase`, `rateCategory`
+  `normal`, chiffres 400 et 405 : `IPM` et `IPI` dans le jeu de 81-1c, cités pour l'exemple), **jamais par un nom écrit
+  en dur** *(adaptation à 81-1c)* ; l'onglet propose la
   première, laisse les deux autres à rattacher (`NO_MATCH`, `AMBIGUOUS`) ; l'utilisateur coche et applique ; la fiche de
   l'écriture appariée montre les codes, rôles et groupes (colonne de 81-5a), montants inchangés ; la liste relue ne la
   montre plus.
@@ -232,7 +243,8 @@ identifiant de société passé, aucun cache entre sociétés. *Registres de rou
   d'élément, bornes) ; 82-3c fusionnée (page, coque et pièces détachées de son AC-1 bis, `etatEcriture`, `EcritureJugee`,
   `decouperEnLots`, `corpsApplication`, `motifRefus`, `raisonSansProposition`, phrase de `VAT_LINE_TO_PAIR`) et ce qui en
   est réemployable tel quel — sinon le rendre générique sans changer le comportement de
-  l'onglet de 82-3c (ses tests verts sans retouche d'assertion, **sauf** le test « aucune barre avec un seul onglet », AC-1, C-82-4b-9) ; 81-1b, 88-2, 81-5a (`vat-entry-warnings.ts`), 82-2b (bouton
+  l'onglet de 82-3c (ses tests verts sans retouche d'assertion, **sauf** le test « aucune barre avec un seul onglet », AC-1, C-82-4b-9) ; 81-1b, 81-1d
+  (fusionnée : `libelleOption`, `CodesALaDate`, chargeurs par date de 82-3c), 88-2, 81-5a (`vat-entry-warnings.ts`), 82-2b (bouton
   de la fiche) ; *(validation P4 : `NOT_ASSESSED` a sa phrase propre dans `raisonARattacher`, C-82-4b-11 — la phrase de 82-3c vise une ligne de base et son sélecteur ; T0 relit seulement que `raisonSansProposition` n'est pas appelée pour elle)* ; forme d'`avertissementApercu` de 82-3c relue (test de `found` nul séparable de sa phrase, ou non ; AC-3, C-82-4b-10). Écarts au Change Log, ligne lue citée.
 - [ ] **T1 — Fonctions pures et client** (AC-3, AC-4, AC-6) : `corpsAppariement`, `raisonARattacher` ; Vitest rouges d'abord.
 - [ ] **T2 — Onglets et onglet d'appariement** (AC-1 à AC-5) ; Vitest.
@@ -481,3 +493,12 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   que 81-5a, 82-3c et d'autres stories font bouger : réécrit en valeurs indicatives, « recompter à la source à T0 et après chaque
   fusion », seul « +1 » propre à cette story ; (L2) `:1470` et `:1912` sans « relu à T0 » (comme les trois autres lignes) : ajouté.
   Aucun recyclage au-dessus de LOW. Statut passé à `ready-for-dev`.
+- 2026-12-05 — **Adaptation à 81-1c et 81-1d (orchestrateur)**. 81-1c (codes lisibles, `atDate`) et 81-1d (fonctions
+  de libellé du sélecteur, chargeur daté `CodesALaDate`) sont fusionnées dans la branche de l'epic ; relu au code :
+  `vat-code-select.ts:162` (`libelleOption`), `:264` (`texteDeValeur`, `#id`), `vat-codes-at-date.svelte.ts:39`,
+  `vat-codes.api.ts:29`, `JEU_SUISSE` `vat_codes.rs:431`. L'onglet n'a toujours **aucun sélecteur de code** (C-82-4b-3,
+  inchangé). Changements : Dépendances (81-1b, 81-1c, 81-1d fusionnées) ; AC-3, le libellé d'un code (paires et lignes)
+  est `libelleOption` à la date de l'écriture, par les chargeurs par date de 82-3c (C-82-3c-14), au lieu de `codeLabel`
+  seul ; AC-7, Vitest du libellé et E2E sans ancien nom de code (codes de défaut retrouvés par genre, catégorie et
+  chiffre via l'API du catalogue) ; T0. Modules : inchangés. Statut : `ready-for-dev` (inchangé) ; changement localisé :
+  une passe ciblée suffit.
