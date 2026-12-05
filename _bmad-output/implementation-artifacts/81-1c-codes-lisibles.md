@@ -1,6 +1,6 @@
 # Story 81-1c : Codes lisibles, chiffres datés et juridiction — serveur
 
-Status: review
+Status: done
 
 <!-- Fiche reprise le 2026-12-05, en mode non interactif, sur la conception ARRÊTÉE (hors dépôt) : la liste arrêtée
      des codes suisses, la note sur la TVA étrangère (§ 5.1 et § 5.2, en ce qu'ils visent TVA-1.1 à TVA-1.4),
@@ -898,3 +898,7 @@ sprint-status.yaml}`.
   crée ; à trancher avec l'epic qui créera le premier) — texte d'issue au rapport de remédiation ; L-10, issues des
   entrées 26 et 27 de `issues-a-ouvrir.md` : à ouvrir par le coordinateur, numéros à reporter ici. Production touchée :
   oui (message d'erreur et doc-comments, aucun comportement de calcul). Gates (kesh-db touché, donc nextest complète) : `cargo fmt --check` et `clippy --workspace --all-targets -D warnings` verts ; nextest complète 7728/7728 passés (un test neuf, `kesh-api::vat_settings_e2e`), 20 ignorés ; front : `check`, `lint-i18n-ownership` 0 erreur, Vitest 7169/7169 (410 fichiers), `build` verts ; E2E partiel `vat-codes.spec.ts` 7/7 ; manuel utilisateur FR recompilé hors dépôt (PDF non commité), phrase du M-1 contrôlée sur le texte aplati. Le test neuf de L-1 consigne un comportement déjà tenu par construction : il ne rougit pas sans correctif de production (aucun n'en demandait) ; M-1 et les autres LOW sont des textes.
+
+### Clôture de la revue de code (2026-12-05)
+
+P1 complète (Opus) : 0 CRITICAL, 0 HIGH, 1 MEDIUM (manuel : chiffres déduits présentés comme réglables), 10 LOW ; tout le périmètre remédié en un lot (`8162480a1`), l'avertissement d'un code étranger porté en issue. P2 ciblée sur ce lot : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW de rédaction (rôle différé inatteignable dans `api-external.md`, phrase coupée d'un doc-comment, motif du commentaire de `common/mod.rs`, liste des chiffres déduits du manuel), corrigés par l'orchestrateur dans la documentation et des commentaires seulement. Boucle close. Issues 26, 27 et 28 de la liste de l'epic à ouvrir par le coordinateur. Statut `done`.
