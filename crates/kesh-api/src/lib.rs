@@ -665,6 +665,17 @@ pub fn build_router_avec_registre(
             "/api/v1/accounts/groups",
             post(routes::accounts::apply_groups),
         )
+        // Story 82-3a — les codes TVA par défaut proposés (lecture, ouverte à
+        // toute clé) et leur pose en lot (`{ accepted, failed }`, fermée à
+        // toute clé : le handler refuse une clé `read-write`).
+        .route(
+            "/api/v1/accounts/vat-defaults/proposals",
+            get(routes::accounts::list_vat_default_proposals),
+        )
+        .route(
+            "/api/v1/accounts/vat-defaults",
+            post(routes::accounts::apply_vat_defaults),
+        )
         .route(
             "/api/v1/accounts/{id}",
             put(routes::accounts::update_account),

@@ -859,23 +859,41 @@ pub async fn list_by_company(
     company_id: i64,
     include_archived: bool,
 ) -> Result<Vec<Account>, DbError> {
-    if include_archived {
-        sqlx::query_as::<_, Account>(&format!(
-            "SELECT {COLUMNS} FROM accounts WHERE company_id = ? ORDER BY number"
-        ))
-        .bind(company_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)
+    list_by_company_with(pool, company_id, include_archived).await
+}
+
+/// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :
+/// la route de proposition lit société, comptes et codes dans un seul
+/// instantané). Même corps, même ordre (`ORDER BY number`).
+pub async fn list_by_company_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    include_archived: bool,
+) -> Result<Vec<Account>, DbError> {
+    list_by_company_with(&mut **tx, company_id, include_archived).await
+}
+
+/// Le corps partagé de [`list_by_company`] et [`list_by_company_in_tx`].
+async fn list_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    include_archived: bool,
+) -> Result<Vec<Account>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    let filtre = if include_archived {
+        ""
     } else {
-        sqlx::query_as::<_, Account>(&format!(
-            "SELECT {COLUMNS} FROM accounts WHERE company_id = ? AND active = TRUE ORDER BY number"
-        ))
-        .bind(company_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)
-    }
+        " AND active = TRUE"
+    };
+    sqlx::query_as::<_, Account>(&format!(
+        "SELECT {COLUMNS} FROM accounts WHERE company_id = ?{filtre} ORDER BY number"
+    ))
+    .bind(company_id)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Compare l'état persisté au payload — `true` si aucun champ métier ne diffère
@@ -6279,6 +6297,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
             kesh_core::chart_of_accounts::ChartEntry {
                 number: "T10".into(),
@@ -6294,6 +6313,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
         ];
 

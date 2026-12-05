@@ -10,11 +10,14 @@ use axum::{Extension, Json};
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
+use kesh_core::accounting::vat_defaults::{
+    CodeCandidat, CompteAProposer, choisir_code, indication_pour, proposer_defaut,
+};
 use kesh_db::entities::Acteur;
 use kesh_db::entities::account::{
     Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
-    FreezeTarget, GroupKind, GroupMember, GroupProposal, MirrorChange, NewAccount, OwnFxAccounts,
-    OwnFxAccountsChange, ParentChange,
+    FreezeTarget, GroupKind, GroupMember, GroupProposal, MAX_VAT_DEFAULTS_PER_REQUEST,
+    MirrorChange, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
 };
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason, GroupStepError, map_db_error};
 use kesh_db::repositories::{accounts, letterings};
@@ -22,6 +25,7 @@ use kesh_db::repositories::{accounts, letterings};
 use crate::AppState;
 use crate::dates_recues::borner_opt;
 use crate::errors::AppError;
+use crate::extractors::impl_validation_extractor;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::services::acces::ContexteAcces;
@@ -1057,6 +1061,382 @@ pub async fn unfreeze_account(
     })
     .await?;
     Ok(Json(response(&state, account).await?))
+}
+
+// ---------------------------------------------------------------------------
+// Story 82-3a — les codes TVA par défaut proposés pour les comptes
+// ---------------------------------------------------------------------------
+//
+// `GET /api/v1/accounts/vat-defaults/proposals` propose un code par compte qui
+// n'en a pas (règle de `kesh_core::accounting::vat_defaults`), sans rien
+// écrire ; `POST /api/v1/accounts/vat-defaults` pose, en lot, les codes que
+// l'utilisateur a acceptés ou corrigés — patron batch (`{ accepted, failed }`,
+// un point de sauvegarde par compte, `CLAUDE.md` § *Pattern batch*).
+
+/// Les comptes comptés mais non listés par la proposition, chacun dans **une**
+/// catégorie, la première qui s'applique dans l'ordre `archived`, `vatAccounts`,
+/// `notPostable`, `withDefault` (AC-3, C-82-3a-7).
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExcludedCounts {
+    pub with_default: u32,
+    pub vat_accounts: u32,
+    pub not_postable: u32,
+    pub archived: u32,
+}
+
+/// La proposition d'un compte.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatDefaultProposal {
+    /// `sale`, `excluded`, `material`, `investment`, `outsideSubsidy`,
+    /// `outsideDonation`, `none`.
+    pub rule: &'static str,
+    /// `plan` ou `type`.
+    pub source: &'static str,
+    /// Le code de la société qui réalise la règle, `null` s'il n'y en a aucun.
+    pub vat_code_id: Option<i64>,
+    /// Présent seulement quand `vatCodeId` est `null` : `BALANCE_SHEET`,
+    /// `PLAN`, `NO_MATCHING_CODE`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
+}
+
+/// Un compte listé par la proposition.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatDefaultProposalAccount {
+    pub account_id: i64,
+    pub number: String,
+    pub name: String,
+    pub account_type: AccountType,
+    pub version: i32,
+    pub proposal: VatDefaultProposal,
+}
+
+/// Réponse de `GET /api/v1/accounts/vat-defaults/proposals`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatDefaultProposalsResponse {
+    pub accounts: Vec<VatDefaultProposalAccount>,
+    pub excluded: ExcludedCounts,
+}
+
+/// Raison d'une proposition sans code alors que la règle en voudrait un :
+/// aucun code actif, suisse, valide en méthode effective et déductible à 100 %
+/// ne réalise la règle (C-82-3a-13).
+const NO_MATCHING_CODE: &str = "NO_MATCHING_CODE";
+
+/// `GET /api/v1/accounts/vat-defaults/proposals` (Story 82-3a, AC-3) —
+/// Administrateur et Comptable ; ouverte à toute clé d'API (lecture). Lit la
+/// société, ses comptes (archivés compris, pour les compter) et ses codes dans
+/// **une** transaction de lecture jamais validée ; n'écrit rien.
+///
+/// La proposition ne lit ni l'inscription, ni la méthode, ni le mode de la
+/// société (C-82-3a-12) : le défaut d'un compte n'est pas daté.
+pub async fn list_vat_default_proposals(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<Json<VatDefaultProposalsResponse>, AppError> {
+    let company_id = current_user.company_id;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let company = kesh_db::repositories::companies::find_by_id_in_tx(&mut tx, company_id)
+        .await?
+        .ok_or_else(|| {
+            AppError::Internal(format!(
+                "company_id {company_id} from JWT not found in DB (user {} orphaned?)",
+                current_user.user_id
+            ))
+        })?;
+    let comptes = accounts::list_by_company_in_tx(&mut tx, company_id, true).await?;
+    let codes =
+        kesh_db::repositories::vat_codes::list_by_company_in_tx(&mut tx, company_id, true).await?;
+    tx.rollback().await.map_err(map_db_error)?;
+
+    let plan = kesh_core::chart_of_accounts::load_chart(company.org_type.as_str())
+        .map_err(|e| AppError::Internal(format!("plan livré illisible : {e}")))?;
+    let candidats = codes
+        .iter()
+        .map(|c| {
+            Ok(CodeCandidat {
+                id: c.id,
+                code: c.code.as_str(),
+                form_box: c.form_box_u16(),
+                lu: kesh_db::repositories::vat_lines::code_lu(c)?,
+            })
+        })
+        .collect::<Result<Vec<_>, DbError>>()?;
+
+    let mut excluded = ExcludedCounts::default();
+    let mut listes = Vec::new();
+    for a in comptes {
+        let est_compte_de_tva = a.role.is_some_and(|r| r.is_vat_account());
+        if !a.active {
+            excluded.archived += 1;
+            continue;
+        }
+        if est_compte_de_tva {
+            excluded.vat_accounts += 1;
+            continue;
+        }
+        if !a.postable {
+            excluded.not_postable += 1;
+            continue;
+        }
+        if a.default_vat_code_id.is_some() {
+            excluded.with_default += 1;
+            continue;
+        }
+        let (_, type_core) = kesh_db::repositories::vat_lines::role_et_type(
+            a.role.map(|r| r.as_str()),
+            a.account_type.as_str(),
+        )?;
+        let compte = CompteAProposer {
+            account_type: type_core,
+            postable: a.postable,
+            est_compte_de_tva,
+        };
+        let indication = indication_pour((a.number.as_str(), type_core, a.name.as_str()), &plan);
+        let (regle, source, motif) = proposer_defaut(&compte, indication);
+        let vat_code_id = regle
+            .criteres()
+            .and_then(|criteres| choisir_code(&criteres, &candidats));
+        let reason = match vat_code_id {
+            Some(_) => None,
+            None => Some(motif.map(|m| m.as_code()).unwrap_or(NO_MATCHING_CODE)),
+        };
+        listes.push(VatDefaultProposalAccount {
+            account_id: a.id,
+            number: a.number,
+            name: a.name,
+            account_type: a.account_type,
+            version: a.version,
+            proposal: VatDefaultProposal {
+                rule: regle.as_str(),
+                source: source.as_str(),
+                vat_code_id,
+                reason,
+            },
+        });
+    }
+    Ok(Json(VatDefaultProposalsResponse {
+        accounts: listes,
+        excluded,
+    }))
+}
+
+/// Un élément du lot : le compte, sa `version` lue à l'affichage, le code.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatDefaultItem {
+    pub account_id: i64,
+    pub version: i32,
+    pub vat_code_id: i64,
+}
+
+/// Corps de `POST /api/v1/accounts/vat-defaults`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyVatDefaultsRequest {
+    pub accounts: Vec<VatDefaultItem>,
+}
+
+impl_validation_extractor!(
+    ApplyVatDefaultsBody,
+    ApplyVatDefaultsRequest,
+    "`accounts` : liste de { `accountId` i64, `version` i32, `vatCodeId` i64 }"
+);
+
+/// Un défaut posé.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptedVatDefault {
+    pub account_id: i64,
+    pub version: i32,
+    pub default_vat_code_id: Option<i64>,
+}
+
+/// Un élément refusé : identifiant métier, code constant, `details` structuré —
+/// jamais un message interpolé (`CLAUDE.md` § *Pattern batch*).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedVatDefault {
+    pub account_id: i64,
+    pub error_code: String,
+    pub details: Option<serde_json::Value>,
+}
+
+/// Réponse `200` du lot.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyVatDefaultsResponse {
+    pub accepted: Vec<AcceptedVatDefault>,
+    pub failed: Vec<FailedVatDefault>,
+}
+
+/// Code d'un compte qui porte déjà un défaut : le lot pose, il ne remplace pas
+/// (retirer ou changer un défaut reste `PUT /accounts/{id}`).
+pub const VAT_DEFAULT_ALREADY_SET: &str = "VAT_DEFAULT_ALREADY_SET";
+
+/// Le refus d'un élément du lot.
+enum RefusDefaut {
+    /// Rangé dans `failed[]`.
+    Failed(FailedVatDefault),
+    /// Interblocage : remonté pour que l'enveloppe rejoue tout le lot —
+    /// **jamais** dans `failed[]`.
+    Abort(DbError),
+}
+
+/// Une erreur de base d'un élément : un interblocage (1213) a déjà annulé toute
+/// la transaction, il remonte **avant** tout `ROLLBACK TO SAVEPOINT` (qui
+/// échouerait en 1305, non rejoué : patron `provider_accept::db_refusal`) ;
+/// toute autre devient l'élément refusé, `errorCode` par
+/// [`DbError::error_code`], aucun message de base recopié.
+fn refusal(account_id: i64, e: DbError) -> RefusDefaut {
+    if kesh_db::retry::is_deadlock_error(&e) {
+        return RefusDefaut::Abort(e);
+    }
+    let details = match &e {
+        DbError::VatCodeReferenceRefused { reason, .. } => Some(serde_json::json!({
+            "reason": match reason {
+                kesh_db::errors::VatCodeReferenceReason::Unknown => "unknown",
+                kesh_db::errors::VatCodeReferenceReason::Inactive => "inactive",
+            }
+        })),
+        DbError::VatDefaultOnVatAccount { .. } => {
+            Some(serde_json::json!({ "accountId": account_id }))
+        }
+        _ => None,
+    };
+    RefusDefaut::Failed(FailedVatDefault {
+        account_id,
+        error_code: e.error_code().to_string(),
+        details,
+    })
+}
+
+/// Un élément : relu dans la société ; version comparée à celle de l'élément
+/// (la lecture n'est pas verrouillante, et l'`AccountUpdate` se construit sur
+/// elle) ; défaut déjà posé refusé ; puis `update_in_tx`, qui juge le code sous
+/// le `FOR UPDATE` du compte et écrit `account.updated`. Un compte archivé
+/// passe directement à `update_in_tx`, qui le refuse en
+/// `ILLEGAL_STATE_TRANSITION` avant la version, comme au `PUT`.
+async fn apply_one_vat_default(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    user_id: i64,
+    item: &VatDefaultItem,
+) -> Result<AcceptedVatDefault, RefusDefaut> {
+    let id = item.account_id;
+    let lu = accounts::find_by_id_in_company(&mut **tx, id, company_id)
+        .await
+        .map_err(|e| refusal(id, e))?
+        .ok_or_else(|| refusal(id, DbError::NotFound))?;
+    if lu.active {
+        if lu.version != item.version {
+            return Err(refusal(id, DbError::OptimisticLockConflict));
+        }
+        if let Some(existant) = lu.default_vat_code_id {
+            return Err(RefusDefaut::Failed(FailedVatDefault {
+                account_id: id,
+                error_code: VAT_DEFAULT_ALREADY_SET.to_string(),
+                details: Some(serde_json::json!({ "defaultVatCodeId": existant })),
+            }));
+        }
+    }
+    let changes = AccountUpdate::default_vat_code_only(&lu, item.vat_code_id);
+    let apres = accounts::update_in_tx(tx, company_id, id, item.version, user_id, changes, false)
+        .await
+        .map_err(|e| refusal(id, e))?;
+    Ok(AcceptedVatDefault {
+        account_id: apres.id,
+        version: apres.version,
+        default_vat_code_id: apres.default_vat_code_id,
+    })
+}
+
+/// Une tentative du lot : une transaction, les éléments par `accountId`
+/// croissant (ordre des verrous), un point de sauvegarde par élément.
+async fn apply_vat_defaults_once(
+    pool: &sqlx::MySqlPool,
+    company_id: i64,
+    user_id: i64,
+    items: &[VatDefaultItem],
+) -> Result<ApplyVatDefaultsResponse, AppError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let mut reponse = ApplyVatDefaultsResponse {
+        accepted: Vec::new(),
+        failed: Vec::new(),
+    };
+    for item in items {
+        let point = format!("sp_{}", item.account_id);
+        sqlx::query(&format!("SAVEPOINT {point}"))
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        match apply_one_vat_default(&mut tx, company_id, user_id, item).await {
+            Ok(accepte) => {
+                sqlx::query(&format!("RELEASE SAVEPOINT {point}"))
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(map_db_error)?;
+                reponse.accepted.push(accepte);
+            }
+            Err(RefusDefaut::Abort(e)) => return Err(AppError::Database(e)),
+            Err(RefusDefaut::Failed(f)) => {
+                sqlx::query(&format!("ROLLBACK TO SAVEPOINT {point}"))
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(map_db_error)?;
+                reponse.failed.push(f);
+            }
+        }
+    }
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(reponse)
+}
+
+/// `POST /api/v1/accounts/vat-defaults` (Story 82-3a, AC-4) — Administrateur
+/// et Comptable ; **fermée à toute clé d'API** (`update_in_tx` trace au nom de
+/// l'utilisateur seul : une clé poserait jusqu'à 500 défauts tracés au nom de
+/// son créateur, C-82-3a-10). Ordre : authentification (clé `read` → `403`),
+/// extraction du corps (`400 VALIDATION_ERROR`, jamais le `422` d'Axum), refus
+/// de la clé `read-write` (`403`), refus de forme (`400`), puis le lot, rejoué
+/// tout entier sur interblocage.
+pub async fn apply_vat_defaults(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    ApplyVatDefaultsBody(req): ApplyVatDefaultsBody,
+) -> Result<Json<ApplyVatDefaultsResponse>, AppError> {
+    if current_user.api_key_id.is_some() {
+        return Err(AppError::ApiKeyOperationForbidden);
+    }
+    if req.accounts.is_empty() {
+        return Err(AppError::Validation("accounts must not be empty".into()));
+    }
+    if req.accounts.len() > MAX_VAT_DEFAULTS_PER_REQUEST {
+        return Err(AppError::Validation(format!(
+            "accounts: {MAX_VAT_DEFAULTS_PER_REQUEST} éléments au plus"
+        )));
+    }
+    let mut items = req.accounts;
+    items.sort_by_key(|i| i.account_id);
+    if items.windows(2).any(|w| w[0].account_id == w[1].account_id) {
+        return Err(AppError::Validation("accounts: accountId en double".into()));
+    }
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let (company_id, user_id) = (company.id, current_user.user_id);
+    let reponse = crate::retry::retry_app_on_deadlock("accounts::apply_vat_defaults", || {
+        let pool = state.pool.clone();
+        let items = items.clone();
+        async move { apply_vat_defaults_once(&pool, company_id, user_id, &items).await }
+    })
+    .await?;
+    Ok(Json(reponse))
 }
 
 #[cfg(test)]

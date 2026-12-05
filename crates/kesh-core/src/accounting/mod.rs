@@ -26,6 +26,7 @@ pub mod vat;
 pub mod vat_assistant;
 pub mod vat_chiffres;
 pub mod vat_codes;
+pub mod vat_defaults;
 pub mod vat_lines;
 pub mod vat_settings;
 
@@ -41,5 +42,9 @@ pub use vat::{line_vat_amount, vat_from_gross};
 pub use vat_assistant::{
     Brouillon, CompteTva, EntreeAssistant, GenreAssistant, LigneProposee, ModeMontant, Part,
     RefusAssistant, SourceTva, proposer_lignes,
+};
+pub use vat_defaults::{
+    CodeCandidat, CompteAProposer, CriteresCode, DefautPropose, MotifAucun, SourceDefaut,
+    choisir_code, indication_pour, proposer_defaut,
 };
 pub use vat_lines::{LineVat, VatLineRole};

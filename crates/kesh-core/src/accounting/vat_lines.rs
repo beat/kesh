@@ -398,9 +398,11 @@ fn montant<'a>(lignes: impl IntoIterator<Item = &'a LigneACoder>) -> Decimal {
 }
 
 /// `true` pour un rôle de compte de TVA (rang 7 : les six, différés et
-/// étrangers compris — Story 81-1c, AC-7.7).
+/// étrangers compris — Story 81-1c, AC-7.7). La liste est celle de
+/// [`AccountRole::is_vat_account`], seule définition du crate (Story 82-3a) ;
+/// les deux fonctions ci-dessous restent pour le contrôle par juridiction.
 fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
-    est_compte_de_tva_suisse(role) || est_compte_de_tva_etrangere(role)
+    role.is_some_and(|r| r.is_vat_account())
 }
 
 /// `true` pour un compte de TVA suisse, différé compris.
