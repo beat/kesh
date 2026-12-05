@@ -1,6 +1,6 @@
 # Story 82-4b : Recodage — l'onglet « Lignes de TVA à apparier »
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-4-recodage-appariement-tva.md` (mère `split`, 2026-12-05, choix C-82-4-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -312,7 +312,10 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   P6)*, **comptées dans cette liste** : la table d'onglets
   substituable de la coque (AC-1) et la phrase d'avertissement de `avertissementApercu` / `VatRecodingReport` rendue
   substituable (AC-3). *(validation PA2)* Le chargeur par date n'en est pas une : `CodesParDate` de 82-3c est réemployée
-  (C-82-4b-12). Les tests de 82-3c restent verts
+  (C-82-4b-12) ; *(validation PA3)* (g) la **table `CodesParDate`** (`pour(date)`, AC-1 bis de 82-3c) que la coque tient et
+  **transmet à l'onglet** (T0 bis relit le mode de transmission, propriété ou contexte ; les tests de l'onglet lui passent une
+  table d'essai) — `pour` s'appelle depuis le script ou un `$derived`, jamais sous une écriture d'état réactif (la table
+  n'est pas réactive, l'`etat` du chargeur l'est). Les tests de 82-3c restent verts
   sans retouche d'assertion *(validation P4 : sauf le test « aucune barre avec un seul onglet », rejoué sur une table
   injectée, C-82-4b-9)* ; si l'extraction touche plus que ces pièces, la story est redécoupée.
 - **C-82-4b-3** — **Pas de sélecteur de code ni de rattachement manuel dans l'onglet** : la proposition se confirme ou non ;
@@ -570,3 +573,12 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   `provisoire` : aucune occurrence hors Change Log). Axes non exercés : exécution (aucun gate, aucune compilation) ;
   contenu réel de `CodesParDate` (82-3c non fusionnée : contrat lu dans sa fiche seulement) ; droit-tva.md et méthodes
   TDFN (hors périmètre de PA1). Statut : **`drafted`** (un MEDIUM remédié : passe suivante requise, ciblée).
+- 2026-12-05 — **Validation PA3** (passe ciblée, une lentille, chasseur de régressions, sur la seule remédiation de PA2,
+  commit `6799691a4`, contexte frais ; rapport `82-4b-validate-pA3.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant
+  remédiation. Concordance avec la fiche de 82-3c relue (AC-1 bis : `CodesParDate`, `vat-recoding-codes.svelte.ts`, `pour(date)`,
+  table non réactive, tenue par la coque, C-82-3c-14) : aucune contradiction, aucun résidu de « troisième retouche »,
+  de chargeur propre à l'onglet ni de « tenus par l'écran » hors Change Log (grep de la valeur sur toute la fiche) ; (f) à
+  « au plus deux » cohérent avec l'AC-1 et l'AC-3 ; aucun ancien nom de code prescrit, aucune note de « limite provisoire ».
+  LOW (L-PA3-1) : le contrat de C-82-4b-2 ne rangeait pas `CodesParDate` ni son mode de transmission à l'onglet, et omettait
+  la règle d'appel de `pour` (non réactive) : (g) ajouté, test d'onglet sur table d'essai. Remédié. Axes non exercés : exécution ;
+  contenu réel de `CodesParDate` (82-3c non fusionnée). Statut : **`ready-for-dev`** (0 au-dessus de LOW).
