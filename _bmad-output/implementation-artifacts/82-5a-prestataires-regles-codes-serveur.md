@@ -74,14 +74,14 @@ afin que ces opérations entrent dans le décompte tiré des lignes codées (TVA
   (demi loin de zéro, `crates/kesh-core/src/types/money.rs:66-71` ; aucun second arrondi) ; cette story pose
   `base = montant − tva` : **la base absorbe l'arrondi** et `base + tva = montant` exactement. Doc-comment (ajouté par
   cette story si 82-1a l'a écrite sans lui) : l'écart au contrôle de 81-4b (`line_vat_amount(base, taux)`,
-  `accounting/vat.rs:40`) est **au plus d'un centime** — soit `x = m·t/(100+t)`, `tva = x + e` avec `|e| ≤ 0,005`, alors (`m − x = 100·x/t`) `base·t/100 = x − e·t/100`, donc `base·t/100 − tva = −e·(1 + t/100)` et `|base·t/100 − tva| ≤ 0,005·(1 + t/100) ≤ 0,01` pour tout `t ≤ 100` *(validation P4 : la majoration « 0,0055 » supposait `t ≤ 10` sans le dire)* ; `line_vat_amount(base)` est l'arrondi de `base·t/100`, à au plus 0,005 de lui, donc à au plus 0,015 de `tva`, et, les deux valeurs étant sur la grille du centime, `|line_vat_amount(base) − tva| ≤ 0,01` —, ce qui est sous la tolérance de l'avertissement `VAT_AMOUNT_DEVIATION` (> 0,01) **pour un groupe qui porte une ligne de TVA** : aucun avertissement par construction. **Exception, groupe sans ligne de TVA** *(validation P4)* : 81-4b avertit sans tolérance dès que l'attendu déductible n'est pas nul ; pour `BaseEtNonDeductible`, un écart d'un centime peut donc le produire (0,20 à 8,1 : `tva` 0,01 mais `line_vat_amount(0,19)` 0,02 ; à 33,33 %, la part déductible écrite est 0,00, l'attendue 0,01) — avertissement non bloquant, remonté dans `warnings`, limite écrite (C-82-5-28). **Scission** : la part déductible
+  `accounting/vat.rs:40`) est **au plus d'un centime** — soit `x = m·t/(100+t)`, `tva = x + e` avec `|e| ≤ 0,005`, alors (`m − x = 100·x/t`) `base·t/100 = x − e·t/100`, donc `base·t/100 − tva = −e·(1 + t/100)` et `|base·t/100 − tva| ≤ 0,005·(1 + t/100) ≤ 0,01` pour tout `t ≤ 100` *(validation P4 : la majoration « 0,0055 » supposait `t ≤ 10` sans le dire)* ; `line_vat_amount(base)` est l'arrondi de `base·t/100`, à au plus 0,005 de lui, donc à au plus 0,015 de `tva`, et, les deux valeurs étant sur la grille du centime, `|line_vat_amount(base) − tva| ≤ 0,01` —, ce qui est sous la tolérance de l'avertissement `VAT_AMOUNT_DEVIATION` (> 0,01) **pour un groupe qui porte une ligne de TVA** : aucun avertissement par construction. **Exception, groupe sans ligne de TVA** *(validation P4)* : 81-4b avertit sans tolérance dès que l'attendu déductible n'est pas nul ; pour `BaseEtNonDeductible`, un écart d'un centime peut donc le produire (0,20 à 8,1 : `tva` 0,01 mais `line_vat_amount(0,19)` 0,02 ; à 33,33 %, la part déductible écrite est 0,00, l'attendue 0,01), **et de même pour un `BaseSeule` né d'une `tva` nulle en méthode effective** *(validation P5)* : `tva` = 0 donne `x < 0,005`, mais `base·t/100 = m·t/100` peut atteindre `0,005·(1 + t/100)` et s'arrondir à 0,01 (0,20 à 2,5 : `tva` = arrondi de 0,004878 = 0,00, `BaseSeule`, `line_vat_amount(0,20 ; 2,5)` = arrondi de 0,005 = 0,01) — l'exception vaut donc pour **tout groupe sans ligne de TVA dont l'attendu 81-4b n'est pas nul** — avertissement non bloquant, remonté dans `warnings`, limite écrite (C-82-5-28). **Scission** : la part déductible
   comparée par 81-4b est celle de `scinder_tva(line_vat_amount(base), pct)`, la ligne écrite celle de
   `scinder_tva(tva, pct)` ; deux montants distants d'au plus 0,01, multipliés par `pct ≤ 100 %` puis arrondis au
   centime, restent distants d'au plus 0,01 : même conclusion *(validation P1 : la preuve ne couvrait pas la scission)*.
   Tests (vecteurs, sur `(montant − vat_from_gross, vat_from_gross)`) : 108,10 à 8,1 → (100,00 ; 8,10) ; 10,00 à 8,1 →
   (9,25 ; 0,75) ; 1,00 à 2,6 → (0,97 ; 0,03) ; 0,01 à 8,1 → (0,01 ; 0,00) ; 1000,00 à 7,7 → (928,51 ; 71,49) ; taux 0 →
   (montant ; 0) ; et une boucle de propriété sur 1 à 100 000 centimes à 8,1 / 2,6 / 3,8 / 7,7 / 2,5 / 3,7 : somme exacte,
-  `|line_vat_amount(base, t) − tva| ≤ 0,01`, et, à 50 % et 33,33 % déductibles, l'écart des parts déductibles ≤ 0,01 ; sonde : le vecteur 0,20 à 8,1 à 33,33 % rend `BaseEtNonDeductible` et un attendu 81-4b non nul (le test nomme l'exception).
+  `|line_vat_amount(base, t) − tva| ≤ 0,01`, et, à 50 % et 33,33 % déductibles, l'écart des parts déductibles ≤ 0,01 ; sonde : le vecteur 0,20 à 8,1 à 33,33 % rend `BaseEtNonDeductible` et un attendu 81-4b non nul, le vecteur 0,20 à 2,5 rend `BaseSeule` et un attendu 81-4b de 0,01 (chaque test nomme l'exception ; *validation P5*).
 - `kesh_core::accounting::vat_lines::planifier_codage(entree: EntreePlan) -> Result<PlanCodage, RefusPlan>` :
   `EntreePlan` = montant CHF de la contrepartie (positif), code retenu (`Option<CodeLu>` avec son `id`), statut de la
   date (`&StatutTva`), taux du code à la date (`Option<Decimal>`). Règles, dans l'ordre :
@@ -94,8 +94,8 @@ afin que ces opérations entrent dans le décompte tiré des lignes codées (TVA
      sinon `tva = vat_from_gross(montant, taux)`, `base = montant − tva` et, pour un `purchase` dont
      `deductible_pct < 100`, `(deductible, non_deductible) = scinder_tva(tva, pct)` (81-4b) ; `PlanCodage::BaseEtTva {
      code_id, base, tva: deductible_ou_tva, non_deductible, compte_tva: RoleCompteTva::{Due, Prealable} }` (`Due` pour
-     `sale`, `Prealable` pour `purchase`) — **une ligne `Prealable` est un impôt préalable calculé du montant payé, non lu d'une pièce** : le plan la porte, mais elle ne s'écrit que sur choix explicite (AC-2, C-82-5-22). **Aucune ligne à 0,00** *(validation P1)* : une `tva` nulle (montant d'un
-     centime) donne `BaseSeule` ; une part **déductible** nulle avec une part non déductible positive (déductible à
+     `sale`, `Prealable` pour `purchase`) — **une ligne `Prealable` est un impôt préalable calculé du montant payé, non lu d'une pièce** : le plan la porte, mais elle ne s'écrit que sur choix explicite (AC-2, C-82-5-22). **Aucune ligne à 0,00** *(validation P1)* : une `tva` nulle (petit montant : jusqu'à 0,06 à 8,1, 0,20 à 2,5 ; *précisé à la validation P5*)
+     donne `BaseSeule` (sans ligne de TVA : même exception que ci-dessus) ; une part **déductible** nulle avec une part non déductible positive (déductible à
      0 %, ou petit montant : 0,20 à 8,1 et 33,33 % : `tva` 0,01, part déductible 0,00) donne `PlanCodage::BaseEtNonDeductible { code_id, base, non_deductible }`
      — la ligne de base codée et la ligne ordinaire non déductible, **sans ligne de TVA** ni compte de TVA lu (patron
      de 82-1a AC-2, « débit `compte_tva` = `ded` si `ded` > 0 » ; 81-4b AC-5 n'avertit pas quand l'attendu déductible est nul, ce qui n'est pas toujours le cas : voir la preuve ci-dessus, C-82-5-28).
@@ -109,14 +109,14 @@ afin que ces opérations entrent dans le décompte tiré des lignes codées (TVA
 
 **AC-2 — La proposition, résolue dans la transaction.** Un module neuf `crates/kesh-api/src/routes/contrepartie_tva.rs`
 (nom libre, doc-comment de module) porte
-`resoudre_codage_in_tx(tx, company_id, compte_contrepartie, date, choix: ChoixTva, usage: UsageCodage) -> Result<Codage, EchecCodage>` *(sans montant : validation P4, C-82-5-27)* :
+`resoudre_codage_in_tx(tx, company_id, compte_contrepartie, date, choix: ChoixTva, usage: UsageCodage) -> Result<Codage, EchecCodage>` *(sans montant : validation P4, C-82-5-27 ; `compte_contrepartie` = son id et son `default_vat_code_id`, lus par l'appelant dans la lecture qu'il fait déjà, ci-dessous — validation P5)* :
 - `ChoixTva` = `Proposition` (champ absent du corps), `SansCode` (`null`), `Code(id)` (nombre) — AC-5 ; `UsageCodage` =
   `Ecriture` (l'acceptation) ou `Revue` (AC-7, qui montre ce que l'écriture ferait) *(validation P2)* ;
 - **la lecture du défaut du compte est la seule lecture de tout chemin** *(validation P2 : la première rédaction
   disait « le chemin sans TVA ne lit rien de neuf », ce que son premier pas, la lecture du statut, contredisait)* :
   `provider_review::counterparty_account` (`crates/kesh-db/src/repositories/provider_review.rs:478`, déjà appelée par
   `check_counterparty`, `provider_accept.rs:1332`, et par `stripe.rs:419`) gagne la colonne `default_vat_code_id` (de 81-4a) dans son `SELECT` et dans `CounterpartyAccount` —
-  **aucune seconde lecture du compte** côté prestataires (DRY ; `check_counterparty` ne rend aujourd'hui que la devise : elle rend aussi le défaut) ; le rapprochement bancaire lit son compte de contrepartie par sa propre voie (`accounts_info`, `reconciliation.rs:1384`, et le step 5 d'`accept_one_rule`) : T0 y cherche la même colonne, sinon `accounts::find_by_id_in_company` (81-4b). Aucun défaut **et** `choix` = `Proposition` ou `SansCode` → `Codage`
+  **aucune seconde lecture du compte** côté prestataires (DRY ; `check_counterparty` ne rend aujourd'hui que la devise : elle rend aussi le défaut) ; le rapprochement bancaire lit son compte de contrepartie par sa propre voie, deux `SELECT` de `kesh-api` qui **gagnent la même colonne** *(décidé à la validation P5 ; la fiche laissait le choix à T0)* : celui de `accounts_info_rows` pour `get_proposals` (`reconciliation.rs:1372-1373`, `SELECT id, number, name, postable, currency FROM accounts`, sur le pool) et celui du step 5 d'`accept_one_rule` (`reconciliation.rs:4547-4549`, `SELECT active, postable, name, number, currency FROM accounts`) — aucune seconde lecture du compte. Aucun défaut **et** `choix` = `Proposition` ou `SansCode` → `Codage`
   `SansCode`, provenance `none`, **sans autre lecture** (ni statut, ni réglage, ni code) : c'est la fonction d'entrée
   nommée, testée sur ses branches, qui garantit l'écriture, la réponse et l'audit identiques à ceux d'avant (patron de
   81-4b AC-4) ;
@@ -130,9 +130,8 @@ afin que ces opérations entrent dans le décompte tiré des lignes codées (TVA
   refus de 81-4b à l'écriture (AC-6) ;
 - **contrepartie en devise** : le prédicat est **un seul**, `contrepartie_en_devise(ledger_currency,
   counterparty_currency) -> bool`, **extrait** du calcul de `counterparty_foreign` de `write_provider_entry`
-  (`provider_accept.rs:1572-1575` : `(Some(c), Some(f)) if c == entry.ledger_currency`) et appelé par l'écriture, par
-  `resoudre_codage_in_tx` et par la revue (AC-7) — sans quoi la revue annoncerait `coded` pour une contrepartie que
-  l'acceptation n'a pas codée *(validation P2)*. Le rapprochement bancaire n'écrit qu'en CHF
+  (`provider_accept.rs:1572-1575` : `(Some(c), Some(f)) if c == entry.ledger_currency`, `f` n'existant que pour un compte de prestataire hors CHF : le prédicat vaut `counterparty_currency == Some(ledger_currency) && ledger_currency != BASE_CURRENCY`) et appelé par l'écriture et par la revue (AC-7), **dans `juger_codage`** (AC-3) — sans quoi la revue annoncerait `coded` pour une contrepartie que
+  l'acceptation n'a pas codée *(validation P2)*. **Il n'est pas appelé par `resoudre_codage_in_tx`** *(validation P5)* : elle ne reçoit ni la devise du compte de prestataire ni celle de la contrepartie, et ses lectures se mémoïsent par (compte, date) — or une même contrepartie (règle) peut servir, à la même date, des soldes de devises différentes (Wise) ; la devise se juge par transaction, après la résolution. Le rapprochement bancaire n'écrit qu'en CHF
   (`manual.rs:119` et `:126`, `foreign: None`) : jamais en devise. Une **transaction** en devise dont la contrepartie est
   en CHF **est** codée, sur le montant CHF de sa ligne de contrepartie (`chf`, au cours mensuel de l'écriture) ;
 - taux à la date par `find_for_category_at_date` (générique, 81-4b AC-5) quand le code a une catégorie ;
@@ -140,7 +139,7 @@ afin que ces opérations entrent dans le décompte tiré des lignes codées (TVA
   contrepartie, que la résolution ignore — pour un prestataire, `write_provider_entry` le calcule après coup
   (`provider_accept.rs:1524-1566` : `amount.abs()` en CHF, `known_chf`, ou `fx_chf` au cours mensuel), et la revue n'a
   aucun montant CHF (elle ne cherche aucun cours). `resoudre_codage_in_tx` ne prend donc **aucun montant** et ne rend que
-  ce qu'elle a lu ; `planifier_codage` (AC-1) est appelée **à l'application** (AC-3) et **à la revue** (AC-7), sur le
+  ce qu'elle a lu ; `planifier_codage` (AC-1) est appelée, par `juger_codage` (AC-3, *validation P5*), **à l'application** (AC-3) et **à la revue** (AC-7), sur le
   montant CHF de la ligne. Conséquence : **toutes** les lectures de la résolution se mémoïsent par (compte, date) ;
 - **impôt préalable calculé : jamais par une proposition implicite** *(validation P2, C-82-5-22, droit ; condition
   jugée sur le code et non sur le montant, validation P4)* : un code **proposé** (`Proposition`) de genre `purchase`
@@ -186,7 +185,7 @@ de compte. Le compte de TVA lu ainsi n'est verrouillé qu'à l'écriture, par le
 
 **AC-3 — L'écriture codée.** *(Titre et début de signature rétablis à la validation P3 : la remédiation de la P2 les
 avait emportés.)* Une fonction `appliquer_codage(lignes: &mut Vec<NewJournalEntryLine>, indice: usize,
-codage: &mut Codage, groupe: i16) -> Result<(), RefusCodage>` remplace la ligne de contrepartie d'indice `indice` (montant `m` CHF — celui de la ligne, connu à ce moment-là —, côté `c`) par le plan que **calcule ici** `planifier_codage` (AC-1) sur `m` *(validation P4)* ; les refus du plan et du compte de TVA (AC-2) se jugent ici, la ligne de TVA n'étant lue que si le plan est `BaseEtTva` ; le plan écrit s'inscrit dans le `Codage` (champ rempli), d'où l'audit (AC-8) tire `tax_line` et `tax_line_computed` ; plan :
+codage: &mut Codage, groupe: i16) -> Result<(), RefusCodage>` remplace la ligne de contrepartie d'indice `indice` (montant `m` CHF — celui de la ligne, connu à ce moment-là —, côté `c`) par le plan que rend **`juger_codage`** sur `m` *(validation P4 ; fonction partagée avec la revue à la validation P5)*. `juger_codage(codage: &Codage, montant_chf: Decimal, en_devise: bool) -> Result<PlanJuge, RefusCodage>` (nom libre, pure, dans `contrepartie_tva.rs`) est **la seule** à juger, dans cet ordre : la devise (`en_devise`, prédicat de l'AC-2 ; contrepartie en devise → `SansCode`, provenance `foreign_counterparty`, qui l'emporte sur toute autre provenance de la résolution, `input_tax_needs_confirmation` comprise ; mais un `Code(id)` **explicite** sur une contrepartie en devise → `RefusCodage` `VALIDATION_ERROR`, `details: { "reason": "vat_code_on_foreign_counterparty", "vatCodeId" }`, C-82-5-30), `planifier_codage` (AC-1) sur `montant_chf`, la correspondance des refus du plan (AC-2), puis le compte de TVA (AC-2), lu seulement si le plan est `BaseEtTva` ; `PlanJuge` = le plan, la provenance finale et le compte de TVA retenu. `appliquer_codage` l'appelle puis compose les lignes ; la revue (AC-7) l'appelle et traduit son résultat en statut — **la revue et l'acceptation ne peuvent donc pas juger différemment le même codage au même montant** ; le plan écrit s'inscrit dans le `Codage` (champ rempli), d'où l'audit (AC-8) tire `tax_line` et `tax_line_computed` ; plan :
 - `SansCode` → la ligne inchangée, `vat: None` ;
 - `BaseSeule` → la ligne inchangée, `vat: Some(LineVat { code_id, role: Base, group, base_amount: None })` ;
 - `BaseEtTva` → la ligne de base (même compte, côté `c`, montant `base`, `vat` rôle `Base`), la **ligne de TVA** (compte
@@ -199,8 +198,8 @@ codage: &mut Codage, groupe: i16) -> Result<(), RefusCodage>` remplace la ligne 
 Le côté suit celui de la contrepartie : vente encaissée (crédit), achat payé (débit), remboursement d'une vente
 (débit, code de vente : diminution, comptée au 235 par TVA-3) ou d'un achat (crédit). `project_id` et `foreign` de la
 ligne d'origine se recopient sur la ligne de base ; les lignes de TVA et non déductible portent `project_id` de la
-ligne d'origine, `foreign: None`. **Une contrepartie en devise** (sa ligne porte `foreign`) **n'est pas codée** :
-`Codage` y est forcé à `SansCode`, provenance `foreign_counterparty` (C-82-5-9).
+ligne d'origine, `foreign: None`. **Une contrepartie en devise** (sa ligne porte `foreign`, ce qui équivaut au prédicat de l'AC-2) **n'est pas codée** :
+`juger_codage` la rend `SansCode`, provenance `foreign_counterparty` (C-82-5-9), ou refuse un code explicite (C-82-5-30).
 Branchements :
 - **prestataires** : `ProviderEntry` (`provider_accept.rs:1484-1512`) gagne `codage: Option<&'a mut Codage>` ; `write_provider_entry`
   (`:1513`) l'applique à la ligne de contrepartie (indice 1 du `vec!` de `:1595-1602`), groupe 1. `accept_fee` (`:1807`)
@@ -253,7 +252,7 @@ de 108,10) et de charge (frais ou règle, débit de 54,05) :
 - **paiement par carte Wise groupé avec frais**, charge à défaut et compte de frais à défaut : la charge codée, les
   lignes de frais et d'écart de change **sans code** (C-82-5-12).
 Chaque cas relit les lignes écrites (`vat_code_id`, `vat_role`, `vat_group`) et vérifie qu'aucun avertissement
-(`vat_warnings`) n'est produit, **sauf** le cas de la part déductible nulle à un centime d'écart (AC-1, C-82-5-28), qui a son test propre.
+(`vat_warnings`) n'est produit, **sauf** les groupes sans ligne de TVA à un centime d'écart (part déductible nulle, ou `BaseSeule` né d'une `tva` nulle ; AC-1, C-82-5-28), qui ont leurs tests propres.
 
 **AC-5 — Proposer, ne jamais imposer : le choix du corps.** Les corps d'acceptation gagnent un champ facultatif
 `vatCodeId`, **à trois états** (`#[serde(default, deserialize_with = "kesh_core::serde_option::double_option")]`,
@@ -281,7 +280,7 @@ refuser changerait le contrat pour tout champ inconnu). Un nombre non positif es
 (forme du corps, exception « 400 body » du *Pattern batch*). Un code choisi d'un genre `acquisition` ou `correction` → `failed[]`
 `VAT_CODE_KIND_NOT_AUTOMATED` (`details: { "vatCodeId", "kind" }`). Tests : les trois états sur `rule` (prestataire et
 bancaire), `fee`, `card_group` ; un code choisi inactif → refus de 81-4b (AC-6) ; « sans code » sur une contrepartie à
-défaut → deux lignes sans code.
+défaut → deux lignes sans code ; un code choisi sur une contrepartie en devise → `VALIDATION_ERROR` (`vat_code_on_foreign_counterparty`), `null` → deux lignes sans code (C-82-5-30).
 
 **AC-6 — Refus par proposition (*Pattern batch*).** Aucun refus de TVA n'escalade en erreur globale ; chacun va dans
 `failed[]` avec l'identifiant de la transaction (la principale d'un `card_group`), HTTP 200 :
@@ -291,6 +290,7 @@ défaut → deux lignes sans code.
 | `CONFIGURATION_REQUIRED` | compte de TVA désigné absent, de mauvais rôle, archivé ou non imputable | `role`, `reason` (`not_configured` \| `wrong_role` \| `account_unusable` ; les deux premiers sont ceux de 82-1a) *(validation P2 ; motifs alignés à la validation P3)* |
 | `VAT_CODE_NOT_FOUND` | code choisi inconnu ou d'une autre société | `vatCodeId` |
 | `VAT_CODE_KIND_NOT_AUTOMATED` | code choisi `acquisition` ou `correction` | `vatCodeId`, `kind` |
+| `VALIDATION_ERROR` | code choisi (nombre) sur une contrepartie en devise, que l'écriture ne code pas (C-82-5-30, *validation P5*) | `reason: "vat_code_on_foreign_counterparty"`, `vatCodeId` |
 | les dix codes de 81-4b (`VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, …) | contrôle de l'écriture | ceux de 81-4b (`line`, `group`, `reason`) |
 | `ACCOUNT_FROZEN` (88-1b, une fois fusionnée) | l'un des comptes de l'écriture, **le compte de TVA compris**, est gelé à la date : la revue montre `coded`, l'acceptation refuse *(validation P2 : le compte de TVA est une ligne neuve de l'écriture)* | ceux de 88-1b |
 Les refus de 81-4b remontent de `create_in_tx` en `DbError::VatLineRefused` ; **un bras** s'ajoute à
@@ -323,10 +323,10 @@ propositions du lot passent. Tests : un par code, dans un lot de deux propositio
 `VatProposalView` (dans `kesh-reconciliation`, `serde` camelCase) : `status` (`coded` |
 `foreign_counterparty` | `rate_missing` | `vat_account_missing` | `kind_not_automated`), `vatCodeId`, `code`, `label`,
 `source` (`account` | `equivalence`), `method`, `taxLine` (`{ "accountId", "amount", "computed": true }` ou absent ; `computed` dit que la TVA est **calculée du montant payé**, non lue d'une pièce), `explicitChoiceRequired` (`true`, **omis** sinon : plan à ligne d'impôt préalable, C-82-5-22 ; l'écran affiche « à comparer à la pièce » et n'écrit qu'en renvoyant `vatCodeId`),
-`nonDeductibleAmount` (absent si nul), `baseAmount`. **Aucun code proposé** (contrepartie sans défaut, ou
+`nonDeductibleAmount` (absent si nul), `baseAmount`, et *(validation P5, C-82-5-29)* `category` (la `rate_category` du code, omise sans catégorie) et `role` (`VatPayable` | `VatRecoverable`, le rôle du compte de TVA que le plan exige — mêmes valeurs que `details.role` du refus `CONFIGURATION_REQUIRED` ; omis quand le plan n'a pas de ligne de TVA). La vue dérive `Debug, Clone, PartialEq, Eq, Serialize` (montants en chaînes), `ReviewProposal` dérivant `PartialEq, Eq` (`provider_review.rs:476`). **Aucun code proposé** (contrepartie sans défaut, ou
 défaut non proposable à la date) : `vat` est **omis** — d'où une revue identique à l'octet quand aucun compte n'a de
 défaut. Calcul : **la même** `resoudre_codage_in_tx` (choix
-`Proposition`) dans la transaction de lecture de la revue (`usage: Revue`), puis `planifier_codage` sur le **montant CHF** de la proposition *(validation P4)* : `|montant|` pour un compte du plan en CHF, `merchant_chf` du jugement pour un `card_group` (`wise.rs:287`), et, pour un `fee` ou une `rule` en devise, le CHF au **cours mensuel** lu par la même recherche que l'acceptation (`find_company_rate_in_tx`, mémoïsée par (devise, mois)) — cours absent : `vat` **omis** (l'acceptation refuserait `RATE_UNAVAILABLE`, `provider_accept.rs:1453`, quel que soit le codage) ; **ce qui se mémoïse par (compte, date) ce sont les lectures** (défaut, code, équivalences, statut, taux, compte de TVA), **non le plan** : base, TVA et part non déductible dépendent du montant de chaque transaction, le plan se calcule par proposition *(validation P2 : « mémoïsée par (compte, date) » aurait servi à toutes les transactions du compte le montant de la première)* ; la contrepartie en devise se juge par le prédicat unique de l'AC-2 ; montants par
+`Proposition`) dans la transaction de lecture de la revue (`usage: Revue`), puis **`juger_codage`** (AC-3 ; *validation P5 : la revue appelait `planifier_codage` seule et ne disait ni comment juger le compte de TVA ni d'où venait chaque statut*) sur le **montant CHF** de la proposition *(validation P4)* : `|montant|` pour un compte du plan en CHF (prestataires) et pour un candidat de règle bancaire (`manual.rs:85`, toujours en CHF), `merchant_chf` du jugement pour un `card_group` (`wise.rs:287`), et, pour un `fee` ou une `rule` en devise, le CHF au **cours mensuel** lu par la même recherche que l'acceptation (`find_company_rate_in_tx`, mémoïsée par (devise, mois)), au mois de `payment_date(t)` et converti par `fx_chf(|montant|, cours)` — **le calcul de `write_provider_entry`** (`provider_accept.rs:1527`, `:1553-1560`), à extraire en une fonction partagée si T2 le juge, jamais recopié autrement *(validation P5)* — cours absent : `vat` **omis** (l'acceptation refuserait `RATE_UNAVAILABLE`, `provider_accept.rs:1453`, quel que soit le codage) ; **ce qui se mémoïse par (compte, date) ce sont les lectures** (défaut, code, équivalences, statut, taux, compte de TVA), **non le plan** : base, TVA et part non déductible dépendent du montant de chaque transaction, le plan se calcule par proposition *(validation P2 : « mémoïsée par (compte, date) » aurait servi à toutes les transactions du compte le montant de la première)* ; la contrepartie en devise se juge par le prédicat unique de l'AC-2, passé à `juger_codage`. **Statut** *(validation P5)* : `Ok` → `coded` (avec `explicitChoiceRequired` si la provenance de la résolution est `input_tax_needs_confirmation`) ; `SansCode` de provenance `foreign_counterparty` ou `kind_not_automated` → ce statut ; refus `VAT_RATE_MISSING_AT_DATE` → `rate_missing` ; refus `CONFIGURATION_REQUIRED` (les trois motifs) → `vat_account_missing` ; aucun autre refus n'est atteignable sous `Proposition` (un refus inattendu : `tracing::error!`, `vat` omis) ; montants par
 `format_two_decimals` (garde `arrondi_centime_garde.rs`). Une proposition dont le statut est `rate_missing` ou
 `vat_account_missing` reste proposée (l'utilisateur peut choisir « sans code ») ; l'écran le dit (82-5b). La
 proposition affichée et celle de l'acceptation peuvent différer si un réglage change entre-temps : l'écran envoie
@@ -337,7 +337,7 @@ par (compte, date) (compteur de lectures en test).
 
 **AC-8 — Réponse et audit.**
 - `ProviderAccepted` (`provider_accept.rs:598-609`) et `AcceptedProposal` (`reconciliation.rs:581-597`) gagnent
-  `warnings` (omis si vide) : les `vat_warnings` de l'écriture (81-4b AC-5), vides par construction (AC-1) — filet
+  `warnings` (omis si vide) : les `vat_warnings` de l'écriture (81-4b AC-5), vides par construction (AC-1) hors l'exception des groupes sans ligne de TVA (C-82-5-28) — filet
   d'un code choisi dont l'attendu diffère. Ils y entrent **sous la forme JSON que la route d'écriture de 81-4b rend**
   (même fonction de conversion, montants en chaînes) et non comme `AvertissementTva`, qui ne dérive que `Debug` et
   `Clone` (81-4b AC-2) quand `ProviderAccepted` dérive `PartialEq, Eq, Serialize` (`provider_accept.rs:596`).
@@ -367,7 +367,7 @@ Les phrases qui disent aujourd'hui l'inverse se corrigent : « sans code TVA » 
 équivalentes des sections PayPal et Wise (grep `code TVA` dans le fichier, recompté au Dev Agent Record), et le
 doc-comment de module `provider_accept.rs:58-65` (« Aucun code TVA »). `VAT_RATE_MISSING_AT_DATE` : avertissement à la
 saisie, refus à l'acceptation (AC-6). Limites écrites : genres `acquisition` / `correction` non automatisés ;
-contrepartie en devise non codée ; lignes de frais et d'écart de change du paiement par carte Wise groupé non codées ;
+contrepartie en devise non codée (un code choisi y est refusé, C-82-5-30) ; lignes de frais et d'écart de change du paiement par carte Wise groupé non codées ;
 rapprochement manuel, éclatement, et lignes d'écart ou de frais de rappel des règlements de factures non codés
 (C-82-5-2, Dev Notes). **MCP** : aucun outil du serveur MCP n'expose la revue ni l'acceptation (relu :
 `kesh-api/src/mcp/outils/`, aucun fichier ne nomme `provider_review`, `ReviewProposal` ni `get_proposals`) ; les lignes
@@ -387,7 +387,7 @@ Tests d'abord, constatés rouges, puis le code.
 - [ ] **T1 — Fonctions pures** (AC-1) : `vat_from_gross` (ou son appel), `planifier_codage`, vecteurs et propriété ;
   déplacement de `double_option` et ré-export.
 - [ ] **T2 — Résolution et application** (AC-2, AC-3) : lectures de `kesh-db` (réglages de facturation sans création ni verrou, `find_by_company`, avec un test « ligne absente : `None`, aucune ligne créée » ; `default_vat_code_id` de `CounterpartyAccount`), `compte_tva_designe` si 82-1a ne l'a pas écrite, prédicat `contrepartie_en_devise` extrait, module `contrepartie_tva.rs`, `resoudre_codage_in_tx`,
-  `appliquer_codage` ; tests unitaires d'`appliquer_codage` (côtés, somme, non déductible, devise).
+  `juger_codage`, `appliquer_codage` ; tests unitaires de `juger_codage` (chaque provenance, chaque refus, devise avec et sans code explicite) et d'`appliquer_codage` (côtés, somme, non déductible, devise).
 - [ ] **T3 — Branchements** (AC-3, AC-4) : `write_provider_entry`, `accept_fee`, `accept_rule`, `accept_card_group`,
   `accept_one_rule` ; tests d'intégration de l'AC-4 dans `paypal_reconciliation_e2e.rs`, `wise_reconciliation_e2e.rs`,
   `stripe_reconciliation_e2e.rs` (frais), `reconciliation_rules_e2e.rs`.
@@ -504,8 +504,10 @@ Communs (C-82-5-1, C-82-5-2, Q-82-5-1, Q-82-5-2) : fiche mère. Propres au serve
   et rougit sur un code non classé ; 82-5b ne fusionne qu'après cette story. *Écarté* : ajouter les lignes au tableau
   et classer les codes dans `AUTRES_CODES_VAT` d'ici (un fichier du frontend dans une story serveur, cinquième module)
   — gardé comme repli si T0 constate que la garde relève aussi ces sections. *Réversible* : oui (documentation).
-- **C-82-5-27** *(validation P4)* — **La résolution ignore le montant ; le plan se calcule à l'application et à la revue.** *Contexte* : le montant CHF d'une transaction de prestataire en devise n'existe que dans `write_provider_entry` (cours mensuel), après la résolution, et la revue n'en a pas. *Retenu* : `resoudre_codage_in_tx` sans montant (lectures mémoïsables en entier), `planifier_codage` appelée par `appliquer_codage` et par la revue ; le compte de TVA se juge seulement si le plan l'exige ; `EchecCodage::{Refus, Erreur(AppError)}` (conversion de `compte_tva_designe`). *Écarté* : calculer le CHF avant l'écriture (déplacer le cours hors de `write_provider_entry`, quatre appelants touchés). *Réversible* : oui.
-- **C-82-5-28** *(validation P4)* — Part déductible nulle à un centime d'écart du contrôle : avertissement non bloquant accepté (limite écrite). *Écarté* : calculer la part déductible sur `line_vat_amount(base)` (écart d'un centime entre la ligne de TVA écrite et `tva`, qui romprait « base + tva = montant » par construction). *Réversible* : oui.
+- **C-82-5-27** *(validation P4)* — **La résolution ignore le montant ; le plan se calcule à l'application et à la revue.** *Contexte* : le montant CHF d'une transaction de prestataire en devise n'existe que dans `write_provider_entry` (cours mensuel), après la résolution, et la revue n'en a pas. *Retenu* : `resoudre_codage_in_tx` sans montant (lectures mémoïsables en entier), `planifier_codage` appelée par `appliquer_codage` et par la revue (à travers `juger_codage`, une seule fonction de jugement depuis la validation P5) ; le compte de TVA se juge seulement si le plan l'exige ; `EchecCodage::{Refus, Erreur(AppError)}` (conversion de `compte_tva_designe`). *Écarté* : calculer le CHF avant l'écriture (déplacer le cours hors de `write_provider_entry`, quatre appelants touchés). *Réversible* : oui.
+- **C-82-5-28** *(validation P4 ; étendu à la validation P5)* — Groupe sans ligne de TVA à un centime d'écart du contrôle (part déductible nulle d'un `BaseEtNonDeductible`, ou `BaseSeule` né d'une `tva` nulle en méthode effective, 0,20 à 2,5) : avertissement non bloquant accepté (limite écrite). *Écarté aussi (P5)* : écrire une ligne de TVA d'un centime quand `tva` est nulle (la TVA écrite ne serait plus `vat_from_gross`, seule formule partagée avec 82-1a). *Écarté* : calculer la part déductible sur `line_vat_amount(base)` (écart d'un centime entre la ligne de TVA écrite et `tva`, qui romprait « base + tva = montant » par construction). *Réversible* : oui.
+- **C-82-5-29** *(validation P5, tranche la suggestion C-82-5-37 de 82-5b)* — `VatProposalView` porte `category` et `role`. *Contexte* : 82-5b doit dire la catégorie de l'avis `rate_missing` et le côté (TVA due, impôt préalable) de `vat_account_missing` ; sans ces champs, l'écran les reconstitue depuis la liste des codes (une lecture de plus, illisible parfois, et une seconde déduction du côté, que le serveur a déjà faite). *Retenu* : deux champs additifs, omis quand ils n'ont pas de sens ; `role` reprend les valeurs de `details.role` du refus. *Écarté* : la reconstitution par l'écran (C-82-5-37, repli de 82-5b). *Réversible* : oui (champs additifs, avant la publication).
+- **C-82-5-30** *(validation P5)* — Un `vatCodeId` **nombre** sur une contrepartie en devise (que l'écriture ne code pas, C-82-5-9) est **refusé** par proposition (`VALIDATION_ERROR`, `reason: "vat_code_on_foreign_counterparty"`, code existant, aucune clé i18n neuve), non ignoré : ce qui est écrit est ce qui a été demandé ou rien. *Écarté* : l'ignorer comme un champ inconnu (un choix explicite perdu en silence). L'écran envoie `null` pour une proposition `foreign_counterparty` (82-5b). *Réversible* : oui.
 - **C-82-5-21** — Part déductible nulle : base codée et ligne ordinaire non déductible, sans ligne de TVA (aucune ligne
   à 0,00 ; patron de 82-1a AC-2) *(validation P1)*.
 
@@ -650,3 +652,44 @@ Questions propres au serveur *(validation P1)* :
   éprouvé, non d'un défaut qui revient ; aucun signal de découpage (quatre modules). **Signalé hors fiche** : 82-1a
   (lignes 31, 301, 456-462, 471, 572) décrit encore 82-5a avec `vat_tax_account_in_tx` / `CompteTva` de `kesh-db` :
   périmé depuis la P3 de 82-5a. Statut inchangé : `drafted` (des MEDIUM ont été rendus ; passe suivante requise).
+- 2026-12-05 — **Validation P5** (revue adversariale, contexte frais ; code relu au worktree à `2d4c8eddf` : lignes citées
+  de `provider_accept.rs`, `reconciliation.rs`, `wise.rs`, `stripe.rs`, `manual.rs`, `provider_review.rs` des deux
+  crates, `company_invoice_settings.rs`, `journal_entries.rs`, `vat.rs`, `money.rs`, `helpers.rs` vérifiées au `sed -n` ;
+  fiches 81-4b (contrôle `VAT_AMOUNT_DEVIATION`, `scinder_tva`), 82-1a (AC-3, `compte_tva_designe`), 82-5b (C-82-5-37),
+  mère 82-5). **0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW avant remédiation.** MEDIUM : (M1) le prédicat de devise était dit
+  appelé par `resoudre_codage_in_tx`, qui ne reçoit aucune devise et dont les lectures se mémoïsent par (compte, date)
+  — une même règle sert des soldes Wise de devises différentes → prédicat jugé par transaction, hors de la résolution ;
+  *origine : remédiations des P2 (prédicat) et P4 (signature sans montant, mémoïsation entière) — recyclage* ; (M2)
+  l'exception « groupe sans ligne de TVA » de l'AC-1 ne couvrait que `BaseEtNonDeductible` : un `BaseSeule` né d'une
+  `tva` nulle avertit aussi (0,20 à 2,5 : `tva` = arrondi de 0,004878 = 0,00, `line_vat_amount(0,20 ; 2,5)` = arrondi
+  de 0,005 = 0,01, demi loin de zéro, `money.rs:66-71`) → exception généralisée (tout groupe sans ligne de TVA dont
+  l'attendu 81-4b n'est pas nul), vecteur de sonde, AC-4, AC-8 et C-82-5-28 étendus ; *origine : remédiations des P1
+  (`BaseSeule` sur `tva` nulle) et P4 (exception énumérée) — recyclage de la même classe que le M2 de la P4* ; (M3) la
+  revue appelait `planifier_codage` seule : ni le jugement du compte de TVA, ni la correspondance des refus, ni la
+  traduction en statuts (`rate_missing`, `vat_account_missing`…) n'étaient dits pour elle, d'où deux jugements
+  possibles du même codage → `juger_codage`, pure, seule fonction de jugement, appelée par `appliquer_codage` et par la
+  revue, table des statuts écrite (AC-3, AC-7) ; *origine : remédiation de la P4 (plan déplacé à l'application et à la
+  revue) — recyclage*. LOW remédiés (6) : CHF de la revue au mois de `payment_date(t)` et par `fx_chf`, le calcul de
+  `write_provider_entry` (`:1527`, `:1553-1560`) ; un `vatCodeId` nombre sur une contrepartie en devise était forcé sans
+  code en silence → refus `VALIDATION_ERROR` `vat_code_on_foreign_counterparty` (AC-3, AC-5, AC-6, AC-9, C-82-5-30) ;
+  « `tva` nulle (montant d'un centime) » imprécis (jusqu'à 0,06 à 8,1, 0,20 à 2,5) ; lecture du défaut côté banque
+  tranchée (les `SELECT` de `reconciliation.rs:1372-1373` et `:4547-4549` gagnent la colonne ; `compte_contrepartie`
+  porte le défaut lu par l'appelant) ; dérivations de `VatProposalView` (`ReviewProposal` dérive `Eq`,
+  `provider_review.rs:476`) ; mère : la ligne de 82-5a du tableau de découpage nomme `kesh-db`. Axe 3 tranché : `role`
+  et `category` ajoutés à `VatProposalView` (C-82-5-29, suggestion C-82-5-37 de 82-5b). Axes relus des remédiations de
+  la P4, justes au code : `write_provider_entry` (`provider_accept.rs:1513-1620` : `amount.abs()` en CHF, `known_chf` sans
+  appelant, `month_rate` `:1453` puis `fx_chf`) ; résolution sans montant ; `appliquer_codage -> Result` converti par
+  `failed(…)` / `FailedProposal` ; preuve d'arrondi refaite (`base·t/100 − tva = −e·(1 + t/100)`, ≤ 0,01 pour `t ≤ 100`,
+  puis ≤ 0,01 entre valeurs du centime ; scission par monotonie et équivariance de l'arrondi au centime) ; vecteurs de
+  l'AC-1 recalculés (108,10, 10,00, 1,00, 0,01, 1000,00, 0,20 à 8,1 et 33,33 %) ; `EchecCodage::{Refus, Erreur(AppError)}`
+  (`AppError::Database(#[from] DbError)`, `errors.rs:207` ; `db_refusal` rend déjà `Abort` sur interblocage,
+  `provider_accept.rs:634-636` ; `DATABASE_ERROR` puis rejeu côté banque, `reconciliation.rs:2504-2506`) ; mère
+  (`find_by_company` et défaut du compte dans `kesh-db`). Revue d'une transaction en devise : `vat` calculé au cours
+  mensuel, omis si le cours manque, `foreign_counterparty` si la contrepartie est dans la devise du solde. **Signal de
+  découpage** : M1 à M3 sont des recyclages de remédiations (M2 de la même classe que le M2 de la P4) ; quatre modules
+  inchangés ; la classe « avertissement impossible par construction » est désormais fermée par une condition générale
+  (attendu 81-4b non nul sur un groupe sans ligne de TVA), non par une énumération — découpage non proposé, signal
+  déclaré au mainteneur. **Signalé hors fiche (82-5b)** : lire `vat.category` et `vat.role` (C-82-5-29) plutôt que la
+  liste des codes (C-82-5-37) ; envoyer `null` pour une proposition `foreign_counterparty` et libeller le refus
+  `VALIDATION_ERROR` `vat_code_on_foreign_counterparty` (C-82-5-30). Statut inchangé : `drafted` (des MEDIUM ont été
+  rendus ; passe suivante requise).

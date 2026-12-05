@@ -51,7 +51,7 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
 
 | Fille | Contenu | Modules |
 |---|---|---|
-| **82-5a** — serveur | calcul TVA comprise et plan de codage (purs) ; lignes codées à l'acceptation (frais, règle et paiement par carte groupé des prestataires ; règle du rapprochement bancaire) ; proposition montrée par la revue et par les propositions de rapprochement ; champ `vatCodeId` du corps d'acceptation ; refus par proposition ; audit ; `docs/api-external.md` | `kesh-core`, `kesh-reconciliation`, `kesh-api` (quatre : `kesh-db` pour deux lectures, validation P2) |
+| **82-5a** — serveur | calcul TVA comprise et plan de codage (purs) ; lignes codées à l'acceptation (frais, règle et paiement par carte groupé des prestataires ; règle du rapprochement bancaire) ; proposition montrée par la revue et par les propositions de rapprochement ; champ `vatCodeId` du corps d'acceptation ; refus par proposition ; audit ; `docs/api-external.md` | `kesh-core`, `kesh-db` (deux lectures : `find_by_company`, défaut du compte), `kesh-reconciliation`, `kesh-api` — quatre (validation P2 ; liste complétée à la validation P5 de 82-5a) |
 | **82-5b** — écrans | colonne « Ce qui sera fait » de la revue des prestataires et propositions de règle du rapprochement : code proposé, ligne de TVA annoncée, choix d'un autre code ou « sans code » avant d'accepter ; libellés des refus ; manuel FR ; captures ; E2E | `frontend`, `kesh-i18n` (deux) |
 
 82-5b dépend de 82-5a (forme de la revue et du corps). Chaque fille a sa section **Dépendances** et sa tâche T0.
@@ -110,3 +110,6 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
 - 2026-12-05 — Validation P4 de 82-5a : décompte des modules rectifié (`kesh-db` : `find_by_company` et le défaut du compte ;
   le compte de TVA désigné vit dans `kesh-api`) ; C-82-5-27 (plan calculé à l'application et à la revue) et C-82-5-28
   sont dans la fille. Statut inchangé (`split`).
+- 2026-12-05 — Validation P5 de 82-5a : tableau de découpage, la ligne de 82-5a nomme ses quatre modules (`kesh-db` y
+  manquait, seul le décompte le disait). C-82-5-29 (`category` et `role` dans la vue de TVA) et C-82-5-30 (code choisi
+  sur une contrepartie en devise refusé) sont dans la fille. Statut inchangé (`split`).
