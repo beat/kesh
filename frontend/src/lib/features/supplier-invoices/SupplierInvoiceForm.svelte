@@ -1187,6 +1187,7 @@
 		{#each fLines as line, idx (idx)}
 			{@const subCentime = lineNotInCentimes(line)}
 			{@const priceProblem = amountEntryProblem(line.unitPrice.trim())}
+			{@const horsDate = taux.date !== null && extraRates.includes(line.vatRate)}
 			<div class="mb-2 grid grid-cols-12 gap-2" data-testid="supplier-invoice-line">
 				<input
 					class="col-span-4 rounded border px-2 py-1 text-sm"
@@ -1214,9 +1215,11 @@
 					bind:value={line.unitPrice}
 					oninput={() => (amountError = '')}
 				/>
+				<div class="col-span-2">
 				<select
-					class="col-span-2 rounded border px-2 py-1 text-sm"
+					class="w-full rounded border px-2 py-1 text-sm"
 					data-testid="supplier-invoice-line-vat"
+					aria-describedby={horsDate ? `supplier-invoice-line-${idx}-vat-hint` : undefined}
 					bind:value={line.vatRate}
 				>
 					<option value="0">0%</option>
@@ -1230,6 +1233,18 @@
 						<option value={r.rate}>{r.rate}%</option>
 					{/each}
 				</select>
+				<!-- Revue P1 (M-1) : la marque du `<select>` fermé est tronquée ; la même phrase,
+				     lisible en entier, sous le champ (aucun refus : AC-3). -->
+				{#if horsDate}
+					<p
+						id="supplier-invoice-line-{idx}-vat-hint"
+						class="mt-1 text-xs text-destructive"
+						data-testid="supplier-invoice-line-vat-hint"
+					>
+						{libelleTauxHorsDate(readableAmount(line.vatRate, 2), taux.date)}
+					</p>
+				{/if}
+				</div>
 				<!-- Story 74-4b (D4 bis) — la bulle « i » du compte de charge choisi, liens en nouvel onglet. -->
 				<div class="col-span-2 flex items-center gap-1">
 					<select

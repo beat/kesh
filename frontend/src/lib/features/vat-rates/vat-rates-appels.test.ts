@@ -11,6 +11,11 @@
  * n'a qu'un appel, `lancer(cle)`. Les formulaires datés (`InvoiceForm`,
  * `SupplierInvoiceForm`, `VatPurchaseAssistant`) passent par le chargeur : un appel direct
  * dans l'un d'eux rougit.
+ *
+ * Angles morts assumés (revue P1, L-3) : la garde lit du texte. Elle ne voit ni un appel par
+ * alias (`const f = getVatRates; f()`), ni un `getVatRates(undefined)` écrit dans une page
+ * datée (un argument est présent, sa valeur n'est pas lue), et le retrait des commentaires
+ * `//…` retire aussi le texte d'une chaîne qui en contient. La relecture couvre ces trois cas.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';

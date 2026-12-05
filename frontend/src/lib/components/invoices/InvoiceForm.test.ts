@@ -777,6 +777,10 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		const [s] = selects(container);
 		expect(s.value).toBe('7.70');
 		expect(optionLabels(s)).toContain('7.70% (non valide au 15.06.2026)');
+		// Revue P1 (M-1) : la marque, tronquée dans le `<select>` fermé, se lit sous le champ.
+		const hint = getByTestId('invoice-line-vat-hint');
+		expect(hint.textContent?.trim()).toBe('7.70% (non valide au 15.06.2026)');
+		expect(s.getAttribute('aria-describedby')).toBe(hint.id);
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
@@ -792,6 +796,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		await fireEvent.change(s, { target: { value: '8.10' } });
 		await settle();
 		expect(optionLabels(selects(container)[0]).some((l) => l.includes('(non valide au'))).toBe(false);
+		expect(container.querySelector('[data-testid="invoice-line-vat-hint"]')).toBeNull();
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(container.textContent).not.toContain(DISABLED_MSG);

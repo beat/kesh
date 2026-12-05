@@ -885,6 +885,10 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 		// tva1-2b (#395, AC-3) : hors de la liste de la date, il est marqué à cette date.
 		expect(opt?.textContent?.trim()).toBe('7.70% (non valide au 10.05.2026)');
 		expect(sel.value).toBe('7.7000');
+		// Revue P1 (M-1) : la marque, tronquée dans le `<select>` fermé, se lit sous le champ.
+		const hint = getByTestId('supplier-invoice-line-vat-hint');
+		expect(hint.textContent?.trim()).toBe('7.70% (non valide au 10.05.2026)');
+		expect(sel.getAttribute('aria-describedby')).toBe(hint.id);
 	});
 
 	// Revue P2 (L2-4) : deux taux actifs de même valeur ne donnent qu'une option.

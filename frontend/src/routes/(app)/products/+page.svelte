@@ -108,6 +108,12 @@
 	let accountsLoadError = $state(false);
 	let formSubmitting = $state(false);
 	let formError = $state('');
+	// Revue P1 (L-2) : le refus « taux hors vigueur » posé par une soumission (touche Entrée,
+	// bouton désactivé), gardé pour l'effacer dès qu'un taux en vigueur est choisi.
+	let refusTauxPose = $state('');
+	// Revue P1 (L-1) : en création ouverte avant la fin du chargement, le taux du formulaire
+	// est provisoire ; il est repointé sur le premier taux de la liste à son arrivée.
+	let tauxProvisoire = $state(false);
 	// Évite d'afficher une erreur « champ vide » avant toute interaction utilisateur.
 	let formTouched = $state(false);
 
@@ -289,6 +295,8 @@
 		formDescription = '';
 		formPrice = '';
 		formVatRate = vatOptions[0]?.value ?? '8.10';
+		tauxProvisoire = vatOptions.length === 0;
+		refusTauxPose = '';
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
 		// survivent à la fermeture du dialogue. Et rien ne le signalerait —
@@ -318,6 +326,8 @@
 		// Absent de la liste par défaut (échu ou désactivé), il est marqué « (hors vigueur) » et
 		// l'enregistrement refusé (`vatRateExpired`, dérivé de la liste une fois chargée).
 		formVatRate = p.vatRate;
+		tauxProvisoire = false;
+		refusTauxPose = '';
 		formRevenueAccountId = p.defaultRevenueAccountId;
 		formError = '';
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
@@ -370,6 +380,21 @@
 	let vatRateExpired = $derived(
 		vatLoadState === 'ready' && !vatOptions.some((o) => o.value === formVatRate)
 	);
+	// Revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux provisoire
+	// passe au premier taux reçu (jamais un taux « hors vigueur » que l'utilisateur n'a pas choisi).
+	$effect(() => {
+		if (tauxProvisoire && vatLoadState === 'ready') {
+			if (editing === null && vatOptions.length > 0) formVatRate = vatOptions[0].value;
+			tauxProvisoire = false;
+		}
+	});
+	// Revue P1 (L-2) : un taux en vigueur choisi efface le refus « hors vigueur » qui restait posé.
+	$effect(() => {
+		if (refusTauxPose !== '' && !vatRateExpired) {
+			if (formError === refusTauxPose) formError = '';
+			refusTauxPose = '';
+		}
+	});
 	function vatRateExpiredMessage(): string {
 		return i18nMsg(
 			'product-vat-rate-expired-error',
@@ -437,6 +462,7 @@
 			return;
 		}
 		formError = formValidation;
+		refusTauxPose = vatRateExpired && formError === vatRateExpiredMessage() ? formError : '';
 		if (formError) return;
 		// Story 48-10 (D1) : la charge d'une lecture claire (« 1'250 » → `1250`, « 10,50 » →
 		// `10.50`). `formValidation` vide garantit qu'elle existe ; la garde reste, défensive.

@@ -1249,6 +1249,9 @@
 								bind:value={line.vatRate}
 								disabled={!listeChargee}
 								aria-label="Taux TVA"
+								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
+									? `invoice-line-${i}-vat-hint`
+									: undefined}
 								data-testid="invoice-line-vat-rate"
 								class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
 							>
@@ -1263,6 +1266,17 @@
 									</option>
 								{/if}
 							</select>
+							<!-- Revue P1 (M-1) : la marque du `<select>` fermé est tronquée par la
+							     largeur de la colonne ; la même phrase, lisible en entier, sous le champ. -->
+							{#if horsDateRates.has(line.vatRate) && taux.date !== null}
+								<p
+									id="invoice-line-{i}-vat-hint"
+									class="mt-1 text-xs text-destructive"
+									data-testid="invoice-line-vat-hint"
+								>
+									{libelleTauxHorsDate(line.vatRate, taux.date)}
+								</p>
+							{/if}
 						</td>
 						<td class="py-2 pr-2">
 							<!--

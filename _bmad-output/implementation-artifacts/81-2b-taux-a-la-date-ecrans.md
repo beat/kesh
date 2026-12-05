@@ -746,3 +746,17 @@ le libellé « (non valide au …) » (capture 03) ; la page des articles garde 
   garde de l'AC-8), `fc82a1d77` (manuel, E2E), `cabf55ee5` (E2E), `98220a0fb` (svelte-check, dernier commit de code),
   `3b96be18a` (manuel, garde G1). Choix au registre : C-2b-dev-1 à C-2b-dev-8. Gates au Dev Agent Record : nextest
   7595/7596 (le rouge, garde G1 du manuel, corrigé et rejoué 1/1), Vitest 7105, E2E partiel 93/93. Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; rapport `81-2b-review-p1.md`, hors dépôt) : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 5 LOW. **Corrigés** : M-1 (la marque « (non valide au …) » tronquée dans le `<select>` fermé de la
+  facture client et de la facture fournisseur : reprise en rouge sous le champ, `aria-describedby` sur le `<select>`,
+  `data-testid` `invoice-line-vat-hint` et `supplier-invoice-line-vat-hint` ; manuel FR, deux puces ; captures 01 à 03
+  refaites) ; L-1 (article : création ouverte avant la fin du chargement, taux provisoire repointé sur le premier taux
+  reçu) ; L-2 (article : le refus « hors vigueur » posé par Entrée s'efface quand un taux en vigueur est choisi) ;
+  L-3 (angles morts de la garde de l'AC-8 écrits en en-tête du test). **Sans objet** : L-5 (déjà déclaré au Dev Agent
+  Record). **Renvoyé** : L-4 (inventaire des règles du manuel, R043/R044 : hors périmètre, texte d'issue dans le rapport
+  de remédiation). Tests rouges sans le correctif constatés (4 rouges : facture, fournisseur, deux de l'article), puis
+  verts. Ajouts de tests écrits par l'outil d'édition. Gates : Vitest ciblé 279/279 ; `front.sh` (`review-p1b`) :
+  svelte-check 0 erreur, lint-i18n-ownership PASS, Vitest 7107/7107 (404 fichiers), build vert ; E2E partiel
+  (`vat-rate-at-date`, `fiscal-years`, port 3462) 10/10 avec la spec temporaire de captures (non versionnée, retirée) ;
+  nextest ciblée `binary(textes_coherents)` 50/50 (le manuel change ; aucun Rust, aucun catalogue). Pas de nextest
+  complète : aucun fichier de `crates/kesh-db/` touché.
