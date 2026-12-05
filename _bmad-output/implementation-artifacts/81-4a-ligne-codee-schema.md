@@ -1,6 +1,6 @@
 # Story tva1-4a : Ligne d'écriture codée, schéma et transport
 
-Status: review
+Status: done
 
 <!-- Fille de tva1-4 (découpée le 2026-12-04, règle de splitting préventif : sept modules). Partie A de la fiche mère
      `81-4-ligne-codee-serveur.md` (statut `split`). Statut `drafted` jusqu'à la clôture de la boucle de validation. -->
@@ -992,3 +992,8 @@ complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
   **7622 exécutés, 7622 passés**, 20 ignorés ; gate frontend : check (0 erreur), lint-i18n-ownership, Vitest **6969**
   (393 fichiers), build, verts ; E2E partiel (`journal-entries`, `accounts`, `accounts-groups`, `accounts-mirror`,
   `vat-purchase-assistant`, `vat-settings`, port 3464) : **47 passés**, 0 échec, 6 ignorés.
+- **Revue de code P3** (passe ciblée sur la reprise de l'epic, `bc3f77e65` et `f6d9baf64`, modèle A) : 0 CRITICAL, 0 HIGH,
+  **0 MEDIUM**, 2 LOW — boucle close. L-1 corrigé par l'orchestrateur (commentaire de `vat_codes` dans
+  `TABLES_TO_TRUNCATE`, `backup.rs:129` : référencée aussi par `journal_entry_lines` et `accounts`) ; L-2 hors périmètre
+  (numéro d'issue à reporter par le mainteneur). Tendance : P1 complète 0/0/2/6 → P2 ciblée 0/0/1/4 → P3 ciblée 0/0/0/2.
+  Statut `done` (2026-12-05) ; gates complets rejoués à la reprise de l'epic suivante avant fusion.
