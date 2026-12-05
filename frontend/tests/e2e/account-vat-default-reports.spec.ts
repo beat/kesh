@@ -159,6 +159,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await page.getByTestId(`account-row-${produit.number}-edit-button`).click();
 	await expect(page.getByTestId('account-edit-dialog-submit')).toBeVisible();
 	await expect(page.getByTestId('account-edit-dialog-vat-default')).toHaveCount(0);
+	await page.getByTestId('account-edit-dialog-submit').scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '01-champ-masque-societe-non-inscrite') });
 	await page.getByTestId('account-edit-dialog-cancel').click();
 
@@ -179,6 +180,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await expect(champ).toBeVisible();
 	await expect(champ).toBeEnabled();
 	await champ.selectOption(String(code.id));
+	await champ.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '02-champ-actif-apres-inscription') });
 	await page.getByTestId('account-edit-dialog-submit').click();
 	await expect(page.getByTestId('account-edit-dialog-submit')).toHaveCount(0);
@@ -263,6 +265,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await expect(champPassif).toBeDisabled();
 	await expect(champPassif).toHaveValue('');
 	await expect(page.getByTestId('account-edit-dialog-vat-default-hint')).toBeVisible();
+	await page.getByTestId('account-edit-dialog-vat-default-hint').scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '05-champ-desactive-role-tva') });
 	const put = page.waitForResponse(
 		(r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/v1/accounts/${passif.id}`),
