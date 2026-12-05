@@ -1,6 +1,6 @@
 # Story 82-4b : Recodage — l'onglet « Lignes de TVA à apparier »
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-4-recodage-appariement-tva.md` (mère `split`, 2026-12-05, choix C-82-4-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -168,10 +168,10 @@ raisons propres à l'onglet (`AMBIGUOUS`, `NO_MATCH`, `NO_BASE`, `SEVERAL_CODES`
 `NET_RATE_VAT_LINE`) à `raisonSansProposition` de 82-3c, sans seconde clé (C-82-4b-7) ; **le bloc `vat-recoding-pairing-reason-` compte
 sept clés** (cardinalité aux gardes), la note `vat-recoding-pairing-note-group-without-tax` est un **littéral** de l'onglet
 (AC-3) : `sitesNonResolus` et `relais` **ne bougent pas** ; changent, recomptés depuis la source après la fusion : `sitesTotal`,
-et, pour le **site de gabarit neuf** de `raisonARattacher` *(validation P6)*, `ATTENDU.sitesGabarit` (`:1470`, **+1**), une
+et, pour le **site de gabarit neuf** de `raisonARattacher` *(validation P6)*, `ATTENDU.sitesGabarit` (`:1470`, **+1**, relu à T0), une
 ligne de `SITES_GABARIT_ATTENDUS` (`<fichier de raisonARattacher>  vat-recoding-pairing-reason-`), un préfixe de
 `MOTIFS_DYNAMIQUES` (sept valeurs) et sa ligne de `CARDINALITES`, ainsi que les deux nombres du titre du test « les N préfixes
-dynamiques sont déclarés, et leurs M sites confrontés » (`:1912` ; 12 et 14 au code, avant 82-3c) ; inscrite aux tables des gardes de clés
+dynamiques sont déclarés, et leurs M sites confrontés » (`:1912`, relu à T0 ; 12 et 14 au code à `6ae7fbb3d`, **valeurs indicatives** : 81-5a, 82-3c et d'autres stories ajoutent aussi des sites de gabarit — **recompter à la source à T0 et après chaque fusion**, ne jamais recopier ces nombres ; seul « +1 » est le fait de cette story) ; inscrite aux tables des gardes de clés
 dynamiques de `frontend/src/lib/shared/i18n-keys.test.ts` (`MOTIFS_DYNAMIQUES` `:1506`, `CARDINALITES` `:1603`,
 `SITES_GABARIT_ATTENDUS` `:1697`, relues à T0) ; une raison inconnue s'affiche par son code, jamais vide ;
 `sitesTotal` recompté depuis la source après la fusion ; aucune fonction `*Label` à littéral ; un repli par clé. **Garde de
@@ -470,3 +470,14 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   `VatRecodingReport` (82-3c AC-3, AC-1 bis). Signal de découpage déclaré : second recyclage consécutif (P5 issu de la P4,
   P6 issu de la P5), confiné à la rédaction des gardes ; deux modules, pas de découpage proposé. Statut laissé `drafted` :
   un MEDIUM remédié (fiche seule, aucune production), passe P7 ciblée requise.
+- 2026-12-05 — **Validation P7** (passe ciblée sur la remédiation de la P6, commit `4643a8060`, contexte frais ; rapport
+  `82-4b-validate-p7.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation. Relu au code : `ATTENDU.sitesGabarit: 14`
+  (`i18n-keys.test.ts:1470`), `SITES_GABARIT_ATTENDUS` 14 lignes (`:1697`), `MOTIFS_DYNAMIQUES` (`:1506`) et `CARDINALITES`
+  (`:1603`) 12 préfixes, titre « les 12 préfixes … leurs 14 sites » (`:1912`), `expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit)`
+  et confrontation des préfixes vus aux clés de `MOTIFS_DYNAMIQUES` : les quatre changements de la garde énumérés à l'AC-6 sont
+  exacts ; `findRelays` (`i18n-literal-reader.js:366-389`) exige deux paramètres `string` transmis à `i18nMsg`, `sitesNonResolus: 31` et
+  `relais: 6` inchangés par cette story ; phrase `NOT_ASSESSED` grammaticale et conforme à 82-4a ; annotation de C-82-4b-9 et (f) de
+  C-82-4b-2 cohérentes avec l'AC-1 et l'AC-3. LOW remédiés : (L1) « 12 et 14 au code, avant 82-3c » présentait comme base des valeurs
+  que 81-5a, 82-3c et d'autres stories font bouger : réécrit en valeurs indicatives, « recompter à la source à T0 et après chaque
+  fusion », seul « +1 » propre à cette story ; (L2) `:1470` et `:1912` sans « relu à T0 » (comme les trois autres lignes) : ajouté.
+  Aucun recyclage au-dessus de LOW. Statut passé à `ready-for-dev`.
