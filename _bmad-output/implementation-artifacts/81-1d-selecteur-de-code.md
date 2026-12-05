@@ -54,7 +54,8 @@ appel :
      AC-13) *(validation P1, L-8)* ;
    - ordre : celui de la liste reçue (`GET /vat-codes` : genre dans l'ordre de déclaration, puis code), **jamais
      retrié** ici ; `kind` posé, le groupe de ce genre est le seul des principales, et **vient en tête de `autres`**
-     s'il y reste des codes (ceux d'une autre juridiction), les autres genres suivant dans l'ordre reçu (l'`ordre` de
+     s'il y reste des codes (possible seulement si `jurisdiction` est omis : posé, aucun code d'une autre juridiction n'est
+     offert, et ce groupe n'a alors rien à y faire *(validation P4, L-3)*), les autres genres suivant dans l'ordre reçu (l'`ordre` de
      `candidates`, `VatCodeDialog.svelte:162-173`, devenu : son genre en principales, les autres genres sous « Autres
      codes… ») *(validation P2, L-3)* ;
    - un code non valide pour la méthode, ou inactif, n'est **jamais offert** ; `exclude` (un identifiant) est retiré des
@@ -111,7 +112,8 @@ appel :
    « <libellé> (inactif) (défaut du compte) ».
    La valeur liée reste **toujours l'identifiant réel** du code (ou `null`) : c'est lui qui part à l'enregistrement.
    **Valeur absente de `codes`** (liste périmée) *(validation P3, L-8)* : le texte est l'identifiant seul, « #<id> »
-   (aucune clé, un nombre n'étant pas un libellé), et la valeur n'est ni changée ni retirée ; test.
+   (aucune clé, un nombre n'étant pas un libellé), sans marque d'état ni préfixe de provenance (« Selon compte : » ne se
+   dit pas d'un code qu'on ne peut pas lire) *(validation P4, L-5)*, et la valeur n'est ni changée ni retirée ; test.
 
 Tests Vitest d'abord (`vat-code-select.test.ts`) : chaque type × chaque méthode ; `kind` posé (son genre seul en
 principales, son groupe en tête) ; groupes par genre dans l'ordre reçu ; « Autres codes » ; valeur enregistrée
@@ -168,14 +170,17 @@ clavier ; **les attributs ARIA ci-dessous sont neufs** : `AccountAutocomplete` n
 sur ce point ; il n'est pas modifié ici, l'écart est inscrit à la liste des issues à ouvrir de l'epic, n° 24, que
 l'orchestrateur ouvre — l'agent n'ouvre aucune issue —, « on trace toujours »)* *(validation P2, L-2 ; validation P3,
 L-11)* :
-`role="combobox"`, `aria-expanded`, `aria-controls` vers la `role="listbox"`, `aria-activedescendant` sur l'option
-désignée (chaque option a un `id` **dérivé d'`idPrefix`** — `{idPrefix}-vat-code-opt-<id>` —, unique sur la page : un
+`role="combobox"`, `aria-expanded`, `aria-controls` vers la `role="listbox"` (`id` `{idPrefix}-vat-code-listbox`), `aria-activedescendant` sur l'option
+désignée (chaque option a un `id` **dérivé d'`idPrefix`** — `{idPrefix}-vat-code-opt-<id>` pour un code, `…-opt-none` pour
+« Aucune », `…-opt-others` pour « Autres codes… » *(validation P4, L-2)* —, unique sur la page : un
 dialogue des codes porte jusqu'à deux sélecteurs, une écriture de 81-5a un par ligne ; *validation P3, L-9*) ;
 **libellé visible** *(validation P3, L-9)* : le composant n'en rend pas, `label` devient l'`aria-label` du champ ; l'appelant
 garde son texte visible **hors d'un élément `<label>` qui envelopperait le combobox** — le `<label class="grid gap-1">` du
 dialogue (`VatCodeDialog.svelte:426`) devient un conteneur neutre : un clic sur une option, descendant non interactif d'un
 `<label>`, serait renvoyé au champ (activation du libellé) ; les options choisissables (« Aucune », codes, valeurs gardées) sont des
-`role="option"` ; les en-têtes de genre sont des `role="group"` à `aria-label` (jamais désignables) ; « Autres codes… »
+`role="option"` ; les genres sont des `role="group"` à `aria-label` (= `kindLabel`) **qui enveloppent leurs options** — un `group` n'est pas
+un en-tête posé à côté d'options, un enfant de `listbox` qui n'est ni option ni groupe d'options étant invalide en ARIA —
+(le titre n'est jamais désignable) *(validation P4, L-2)* ; « Autres codes… »
 est une entrée désignable, **`role="option"` sans `aria-expanded`** (cet attribut n'est pas celui d'une option) : son
 état se dit par son **texte**, « Autres codes… » replié, « Masquer les autres codes » déplié (`vat-codes-select-others`,
 `vat-codes-select-others-hide`) ; elle **déplie sans choisir** (*Entrée* ou clic la déplie et désigne le premier code
@@ -190,12 +195,18 @@ valeur ; *Tab* quitte sans choisir. **Champ strict** : une saisie de recherche a
 puis sortie) **ne change pas `value`** et réaffiche `texteDeValeur` (35-7) ; seul le choix de « Aucune » donne `null`.
 Survol à la souris ≠ désignation (`CLASSE_SURVOL`).
 
+**Identifiant du champ** *(validation P4, L-1)* : l'`id` du champ est `{idPrefix}-vat-code` (égal à son `data-testid`), si bien
+qu'un `<label for>` **non enveloppant** le vise (le champ du code par défaut d'un compte, AC-5). **Liste en place** *(validation P4, L-4)* : la
+liste s'affiche à la suite du champ (positionnée sous lui), **jamais dans un portail** hors du dialogue — le piège de focus du
+dialogue et son *Échap* (M-2) ne verraient plus la liste, et le corps du dialogue des codes défile (`overflow-y-auto`, `VatCodeDialog.svelte:324`) : une liste en position absolue y agrandit la zone défilante au lieu d'être coupée, ce que le test de souris dans le dialogue vérifie.
+
 `data-testid` : `{idPrefix}-vat-code` (champ), `{idPrefix}-vat-code-option-{code}` (option), `{idPrefix}-vat-code-none`,
 `{idPrefix}-vat-code-others` (« Autres codes… »), `{idPrefix}-vat-code-hint`. Tests (banc `VatCodeSelectHarness.svelte`
 qui lie `value`) : ouverture, choix au clavier et à la souris, `onchoose`, « Aucune », « Autres codes… » déplié (sans
 choix ni `onchoose`, replié par « Masquer… »), en-tête de genre non désignable, *Entrée* sans option désignée sans effet,
 *Flèche bas* sur la première option, recherche abandonnée qui garde `value`, *Échap* (liste ouverte et fermée, **dans le
-dialogue de l'application**, M-2), « Aucune » offerte tant que la recherche est vide et retirée dès qu'une saisie filtre
+dialogue de l'application**, M-2), **choix d'une option à la souris dans ce même dialogue** (le `<label>` enveloppant ôté,
+L-9 de la P3 ; liste en place, P4 L-4), « Aucune » offerte tant que la recherche est vide et retirée dès qu'une saisie filtre
 (elle ne correspond à aucun nom) *(validation P2, L-8)*, recherche, libellé recalculé à un changement de
 `codes`, valeur inchangée, valeur enregistrée inactive gardée après un autre choix, `disabled` et `hint`, attributs ARIA.
 
@@ -251,7 +262,8 @@ Tests : la correspondance des trois états ; champ masqué tant que le chargeur 
 et `-vat-code-hint` (`idPrefix` = `{account-create|account-edit}-dialog-vat-default`), et `AccountVatDefaultField.test.ts`,
 `accounts-page.test.ts` et `frontend/tests/e2e/account-vat-default-reports.spec.ts` suivent ; les **assertions
 négatives** de `accounts-page.test.ts` sur l'ancien `data-testid` (`:644`, `:655`, `:661`, `:729` sur la branche de 81-5b,
-`queryByTestId(…-dialog-vat-default)).toBeNull()`) passent au nouveau, règle de l'AC-4 *(validation P3, L-10)*. La clé
+`queryByTestId(…-dialog-vat-default)).toBeNull()`) passent au nouveau, règle de l'AC-4 *(validation P3, L-10)*. Le `<label for="{idPrefix}-vat-default">` visible du champ (non enveloppant) vise désormais l'`id` du
+sélecteur, `{idPrefix}-vat-default-vat-code` (AC-3), faute de quoi il pointerait un identifiant disparu *(validation P4, L-1)*. La clé
 `accounts-vat-default-none` est retirée des quatre catalogues si plus rien ne la lit.
 
 **AC-6 — Textes, quatre locales.** Les messages neufs, **tous préfixés `vat-codes-`** (AC-1.3, M-2) — gabarits d'option
@@ -462,3 +474,17 @@ Mêmes propriétés ; le coordinateur adapte les cinq fiches d'écran (82-1b, 82
   (`VatCodeDialog.svelte:426`) ; L-10 chargeur gardé par `canModify()` et assertions négatives de `accounts-page.test.ts`
   nommées ; L-11 l'écart ARIA d'`AccountAutocomplete` est à la liste des issues à ouvrir (n° 24), l'agent n'ouvre pas
   d'issue. Choix C-1d-13 et C-1d-14 au registre. Rapport de passe hors dépôt.
+- 2026-12-05 — **Validation P4** (passe ciblée, une lentille : la seule remédiation de la P3, `git diff 01690ec30 e4b6005ce`,
+  relue au code — `format.ts:354,363,377` (patron de `formatChfExact`), `VatCodeDialog.svelte:326-450` (le `<label class="grid
+  gap-1">` enveloppant, `:426`), `vat_codes.rs:396`, `vat-default.ts:18` (`Lecture`, champ `value`) et la branche de 81-5b
+  (`accounts-page.test.ts:644,655,661,729`, effet `canModify`, `<label for>` de `AccountVatDefaultField`), le jeu de vingt-sept codes
+  de 81-1c, `Intl` exécuté sous Node pour « 8,1% » en `fr-CH`) : toutes les lignes citées par la P3 sont exactes ; **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 5 LOW**, aucun ne vient d'un MEDIUM ; tous remédiés. LOW : L-1 le `<label for>` visible du champ du code par
+  défaut, resté sur l'ancien identifiant, et l'`id` du champ non défini ; L-2 identifiants d'« Aucune » et d'« Autres codes… »
+  (`aria-activedescendant`) non dits, et `role="group"` décrit comme un en-tête, non comme l'enveloppe de ses options ; L-3 la
+  clause « groupe du genre en tête de `autres` (autre juridiction) » vide de sens dès que `jurisdiction` est posé (écran des codes) ;
+  L-4 liste en place et choix à la souris dans le dialogue (le corps défile, `:324`) non testés ; L-5 valeur absente de `codes` avec
+  une provenance : texte non dit. Axes exercés : exactitude des lignes citées, cohérence interne de la remédiation (AC-1.2, 1.3,
+  1.4, 1.5, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, registre C-1d-13 et C-1d-14), test muet, `<label>` enveloppant, numéro de la liste des
+  issues (n° 24 lu). Non exercés : revue complète hors de la remédiation de la P3, manuel (AC-7) contre le PDF, droit
+  (`droit-tva.md`). Rapport de passe hors dépôt.
