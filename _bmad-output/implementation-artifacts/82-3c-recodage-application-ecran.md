@@ -1,6 +1,6 @@
 # Story 82-3c : Recodage — l'écran « Recoder la TVA des écritures »
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -95,10 +95,11 @@ refusés avec `motifRefus`, avertissements, paire recodée d'un seul côté, rej
 **`CodesParDate`** (`vat-recoding-codes.svelte.ts`, *validation PA1*) : la table des chargeurs `CodesALaDate` de 81-1d
 **par date d'écriture**, tenue par la **coque** et partagée par les onglets (82-4b la réemploie pour ses libellés de code,
 son AC-3) — `pour(date): CodesALaDate` crée le chargeur d'une date à sa première demande et appelle `charger(date)`,
-puis rend toujours le même ; aucune autre lecture du catalogue dans la feature ; la table vit autant que l'écran (une
+puis rend toujours le même (table **non réactive**, un `Map` ordinaire : `pour` s'appelle depuis le script ou un `$derived`, jamais sous une écriture d'état réactif ; le chargeur lit son état sous `untrack`, `vat-codes-at-date.svelte.ts:26`, `:56`) ; aucune autre lecture du catalogue dans la feature ; la table vit autant que l'écran (une
 page déjà vue ne relit rien ; la session porte la société, AC-11) ; la coque lit aussi **une fois** `getVatSettings()`
-et expose `methodeALaDate(date): VatMethod | null` (`years[].method` de l'année de la date, `null` sans année réglée ou
-en échec de lecture ; AC-3, C-82-3c-15) ;
+et expose `methodeALaDate(date): VatMethod | null` (`years[].method` de l'année civile de la date, `null` sans année réglée ou
+en échec de lecture ; AC-3, C-82-3c-15) et `reglagesLus: boolean` (vrai dès que la lecture a abouti **ou échoué** : tant qu'elle est en vol,
+`null` voudrait dire « pas encore », non « aucune méthode » ; AC-3) ;
 dans `vat-recoding.ts`, `decouperEnLots(elements, { cle, nbLignes, partenaire })` générique sur l'élément (AC-4), que
 `corpsApplication` appelle ; `etatEcriture` sur le type structurel `EcritureJugee` (AC-3). Les tests de cette story
 portent sur ces pièces ; 82-4b les réemploie sans retouche d'assertion.
@@ -153,18 +154,18 @@ candidate est sans code), `jurisdiction` = `null`, `accountDefault` = `defaultVa
 rien choisi (`account` → « Selon compte : … », `equivalence` → « Selon compte, équivalent pour la méthode : … » :
 **le texte du sélecteur dit la source**, sans colonne ni clé propre à l'écran), `null` dès qu'il a choisi.
 **Le choix d'une ligne a trois états** *(validation PA1, C-82-3c-16)* : *aucun choix* (code effectif = `proposal.vatCodeId`,
-`null` sans proposition, « Aucune »), *« Aucune » choisie* (code effectif `null`, la proposition n'est plus montrée) et
+`null` sans proposition, « Aucune »), *« Aucune » choisie* (code effectif `null`, la proposition n'est plus montrée ; le choix tenu par l'écran est une table `ligne → identifiant | null`, une ligne absente de la table étant « aucun choix » : `null` et absence ne se confondent jamais) et
 *un code choisi* (code effectif = ce code) ; `onchoose(id)` pose le choix (un identifiant ou `null`), jamais en le
 confondant avec l'absence de choix. **Chargement** *(validation PA1)* : tant que le chargeur de la date n'est pas
-`loaded`, les sélecteurs de ses écritures sont `disabled`, avec en `hint` « Chargement des codes… », et leurs cases
+`loaded`, **ou que `reglagesLus` est faux**, les sélecteurs de ses écritures sont `disabled`, avec en `hint` « Chargement des codes… », et leurs cases
 désactivées (une proposition ne se confirme pas sans son libellé) ; en `error`, le `hint` dit l'échec et un bouton
-« Réessayer » appelle `recharger()` du chargeur ; un `dernierEchec` sous une liste reçue ne désactive rien. Et une case,
+« Réessayer », **un par écriture** sous son sélecteur (nom accessible propre à l'écriture), appelle `recharger()` du chargeur de sa date ; un `dernierEchec` sous une liste reçue ne désactive rien. Et une case,
 **activable seulement quand le code effectif n'est pas `null`**. **La case est décochée au départ** : un code n'est
 posé que sur confirmation de l'utilisateur (§ *Un appariement automatique propose, il ne crée jamais*) ; « Tout
 sélectionner » est le geste de confirmation en bloc (AC-4). **États** (une fonction pure `etatEcriture(entry: EcritureJugee, role,
 choix?)` de `vat-recoding.ts`, testée seule, **seule source** de la désactivation ; `EcritureJugee` = type structurel commun
 aux projections de 82-3b et de 82-4a — `entryId`, `version`, `vatAttributes`, `fxRevaluation`, `check`,
-`reversesEntryId`, `reversedByEntryId` —, sans `candidate` ni `proposal` ; `choix` **facultatif** : absent, un refus à
+`reversesEntryId`, `reversedByEntryId` —, sans `candidate` ni `proposal` ; `choix` **facultatif** (la table `ligne → identifiant | null` du choix, AC-3) : absent, un refus à
 blanc ne se libère jamais (C-82-3c-9) ; `role` = `Admin` | `Comptable` ; tous les
 utilisateurs de l'écran sont en session web). **Précédence, dans cet ordre** :
 1. `refused` — `fxRevaluation`, ou `vatAttributes.verdict === 'refused'` → grisée, cases et sélecteurs désactivés ; cause :
@@ -199,7 +200,8 @@ utilisateurs de l'écran sont en session web). **Précédence, dans cet ordre** 
   patron de `motifRefus`, un seul site de gabarit `vat-recoding-reason-`, raison inconnue → son code) sur les **sept**
   raisons de 82-3b. **Raisons de ligne** — `NO_DEFAULT` (« compte sans code par défaut », lien vers 82-3a),
   `NOT_ASSESSED`, `DEFAULT_NOT_VALID` — : case décochée, **cochée dès qu'un code est choisi** au sélecteur (`onchoose` avec
-  un identifiant) ; « Aucune » au sélecteur (`onchoose(null)`) la décoche. **Raisons d'écriture** (dites **une fois** pour l'écriture, non par ligne) : `ENTRY_PARTLY_CODED`
+  un identifiant) ; « Aucune » au sélecteur (`onchoose(null)`) pose l'état « Aucune choisie » (code effectif `null`, AC-3) : la case
+  est alors décochée **et non activable**, jusqu'à un nouveau code. **Raisons d'écriture** (dites **une fois** pour l'écriture, non par ligne) : `ENTRY_PARTLY_CODED`
   (« l’écriture porte déjà des lignes codées : choisissez le code à la main ») et `VAT_LINE_TO_PAIR` (« sa ligne de TVA se
   rattache par l’appariement » ; le lien vers l'onglet `?vue=appariement` est ajouté par 82-4b) : sélecteurs offerts, le
   serveur ne les refuse pas (82-3b AC-4, pas 3) ; `RECEIVED_MODE` (« année en contre-prestations reçues : pas encore pris en
@@ -210,7 +212,7 @@ utilisateurs de l'écran sont en session web). **Précédence, dans cet ordre** 
   code de la pièce ; la phrase ne promet donc rien, et la fiche d'une écriture corrigeable reste à un clic par `EntryLink`.)* `etatEcriture` n'en dépend pas : ces raisons règlent l'offre du sélecteur, non l'état de l'écriture.
 - **Paire contre-passée** : « contre-passée par n° … » / « contre-passe n° … » (`reversedByEntryNumber` /
   `reversesEntryNumber` ; identifiants `reversedByEntryId` / `reversesEntryId` pour retrouver l'autre sur la page) ;
-  cocher une ligne de l'une coche **toutes les lignes candidates à code** de l'autre si elle est sur la page et
+  cocher une ligne de l'une coche **toutes les lignes candidates dont la case est activable** (AC-3) de l'autre si elle est sur la page et
   sélectionnable (décocher ne se propage pas : le compte rendu signale alors la paire recodée d'un seul côté ; une
   contre-passation ne se contre-passe jamais — refus `IS_A_REVERSAL`, `ReversalBlocker::IsAReversal` de
   `reversal_blockers` (`crates/kesh-db/src/repositories/journal_entries.rs:3038-3039`), et une écriture n'a qu'une
@@ -302,7 +304,7 @@ au Change Log et signalé à l'orchestrateur, non corrigé par cette story.
 
 **AC-9 — Tests.**
 - **Vitest** : `etatEcriture` (chaque verdict × rôle, précédence réévaluation > refus > refus à blanc > accusé, refus à blanc
-  qui se libère au changement de code) ; `corpsApplication` (lignes cochées seules, correction de code, découpage 200 /
+  qui se libère au changement de code **et à « Aucune » choisie** sur une ligne qui avait une proposition, mais non à un choix égal à la proposition ni à « Aucune » sur une ligne sans proposition) ; `corpsApplication` (lignes cochées seules, correction de code, découpage 200 /
   1000, paire gardée ensemble, écriture sans ligne omise, accusé) ; `decouperEnLots` (élément d'essai autre qu'une écriture
   de 82-3b) ; `etatEcriture` sans `choix` (refus à blanc jamais libéré) ; `motifRefus` (chaque code de l'ensemble clos,
   `VAT_CODE_NOT_REGISTERED` sous ses deux `reason`, `check.refusal` adapté, code inconnu) ; `raisonSansProposition` (les
@@ -311,7 +313,7 @@ au Change Log et signalé à l'orchestrateur, non corrigé par cette story.
   sélecteur de 81-1d : réglages par ligne (`codes` du chargeur de la date de l'écriture, un seul chargement par date,
   `accountType`, `accountDefault`, `provenance` de la proposition, « Selon compte : … » sans choix), `onchoose` qui coche
   et « Aucune » qui décoche, *(validation PA1)* `CodesParDate` (deux écritures de même date : un seul appel ; deux dates :
-  deux appels ; page revisitée : aucun appel de plus), sélecteurs et cases désactivés tant que la date charge, « Réessayer »
+  deux appels ; page revisitée : aucun appel de plus), sélecteurs et cases désactivés tant que la date charge **ou que la lecture des réglages est en vol** (`methodeALaDate` ne rend `null` « sans méthode » qu'après `reglagesLus`), « Réessayer »
   après un échec, code actuel `#<id>` sans liste, `method` de l'année de la date (`getVatSettings` doublé ; année non
   réglée et lecture en échec → `null`), `kind` `outside` pour `NOT_ASSESSED`, choix à trois états (« Aucune » choisie ne
   remontre pas la proposition, case non activable sans code effectif, corps sans ligne à code `null`), noms accessibles
@@ -662,3 +664,24 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
   AC-7 hors des points de l'adaptation, code de 82-3b (non fusionnée). Rapport :
   `kesh-gate-logs/epic-tva/epic-82/82-3c-validate-pA1.md`. Statut : **`drafted`** (repassé de `ready-for-dev`) : des
   MEDIUM appellent une passe PA2.
+- 2026-12-05 — **Validation PA2** (série de l'adaptation, passe ciblée, une lentille : chasseur de régressions, braquée sur
+  la seule remédiation de PA1, `a5185f087`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW** avant remédiation. Citations de la
+  remédiation relues au code, ligne lue : `VatCodeSelect.svelte:39-66` (props `method`, `kind`, `disabled`, `hint`,
+  `onchoose`, `provenance`), `optionsDuSelecteur` `vat-code-select.ts:109-120` (`method` `null` = aucun filtre ; `kind`
+  `outside` = groupe principal), `texteDeValeur` `:264`, `CodesALaDate` `vat-codes-at-date.svelte.ts:39-76` (`recharger()`
+  relance depuis `error`), `VatYearSetting.method` `vat-settings.types.ts:30`, route de `getVatSettings` tout rôle
+  `lib.rs:1395`, `exige_l_assujettissement` `vat_lines.rs:145`, `fetchAccounts` `accounts.api.ts:13`, `vat-lines.ts:27`,
+  `edit-permission-messages.ts:17`, `errors.rs:7663`, `:2620`, `:2463` : conformes. Aucune contradiction de fond, aucun ancien
+  nom de code prescrit, aucune « limite provisoire ». LOW remédiés : (L1) paragraphe des raisons de ligne : « Aucune »
+  « décoche » reformulé en état « Aucune choisie » non activable (copie du symptôme M2 oubliée) ; (L2) paire contre-passée :
+  « lignes candidates à code » → « dont la case est activable » ; (L3) forme du `choix` (table `ligne → identifiant | null`,
+  absence = aucun choix) et test de `etatEcriture` qui se libère à « Aucune » (règle de PA1 sans test) ; (L4) la lecture de
+  `getVatSettings` en vol confondait `null` « pas encore » et « aucune méthode » : `reglagesLus`, sélecteurs désactivés
+  jusque-là ; (L5) « Réessayer » : un par écriture, placement défini ; (L6) `CodesParDate` : table non réactive, appel
+  depuis le script ou un `$derived`. Non remédiés, hors de la fiche : (L7) 82-4b C-82-4b-12 écrit « chaque onglet garde sa
+  propre instance » et attribue l'appel unique au « refus de doublon du chargeur », contre la `CodesParDate` partagée par la
+  coque de cette fiche — à traiter à la prochaine passe de 82-4b (T0 bis relit la pièce) ; (L8) Q-82-3c-3 absente du
+  registre `epic-82-choix-autonomes.md` (écrit par union, hors du chemin commité ici). Origine : tous de la remédiation de
+  PA1 (L1, L2, L3 : copies du symptôme M2 ; L4 : M1/M3 ; L5, L6 : M3/M4) ; pas de signal de découpage. Axes non exercés :
+  exécution ; `droit-tva.md` ; AC-5 à AC-7 ; code de 82-3b. Rapport :
+  `kesh-gate-logs/epic-tva/epic-82/82-3c-validate-pA2.md`. Statut : **`ready-for-dev`** (0 finding au-dessus de LOW).
