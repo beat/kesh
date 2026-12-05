@@ -1480,7 +1480,7 @@ development_status:
   # dépendent ; solde plafonné à 3 issues.
   epic-82: in-progress  # 2026-12-05 kickoff ; préparation terminée : onze fiches ready-for-dev, développement après les stories de l'Epic 81 (et de l'Epic 88 pour 82-2a, 82-2b, 82-3b, 82-3c, 82-4a) dont chacune dépend
   82-1-assistant-tva-serveur: split  # 2026-12-05 découpée en 82-1a (route) et 82-1b (écran) ; refs #396
-  82-1a-assistant-tva-route: ready-for-dev  # validation P1 0/0/4/6 → P2 0/0/3/6 → P3 0/0/3/5 → P4 0/0/3/4 → P5 0/0/3/3 → P6 0/0/1/3 → P7 ciblée 0/0/0/5 ; dépend de 81-3, 81-4a, 81-4b
+  82-1a-assistant-tva-route: review  # 2026-12-05 développée (dernier commit de code 8e9ec5d6c : nextest 7836/7836, front 7235/7235, E2E partiel 29 passés) ; validation P1 0/0/4/6 → P2 0/0/3/6 → P3 0/0/3/5 → P4 0/0/3/4 → P5 0/0/3/3 → P6 0/0/1/3 → P7 ciblée 0/0/0/5 ; dépend de 81-3, 81-4a, 81-4b
   82-1b-assistant-tva-ecran: ready-for-dev  # P1 0/0/7/11 → P2 0/0/6/11 → P3 0/0/3/10 → P4 0/0/2/6 → P5 0/0/2/4 → P6 0/0/1/8 → P7 ciblée 0/0/0/2 ; dépend de 82-1a, 81-5a (remplace son AC-9), 81-1b, 81-2b
   82-2-attributs-de-ligne: split  # 2026-12-05 découpée à la validation P2 en 82-2a (serveur) et 82-2b (écran), C-82-0-4
   82-2a-attributs-de-ligne-serveur: ready-for-dev  # P1 (mère) 0/1/6/10 → P2 0/0/3/5 → P3 0/0/2/6 → P4 0/0/2/5 → P5 ciblée 0/0/1/2 → P6 0/0/2/3 → P7 ciblée 0/0/1/4 → P8 ciblée 0/0/0/2 ; dépend de 81-4a, 81-4b, 81-3 et de l'Epic 88 (88-1a, 88-1b, 88-2)
