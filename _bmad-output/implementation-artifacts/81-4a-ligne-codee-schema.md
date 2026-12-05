@@ -1,6 +1,6 @@
 # Story tva1-4a : Ligne d'écriture codée, schéma et transport
 
-Status: drafted
+Status: review
 
 <!-- Fille de tva1-4 (découpée le 2026-12-04, règle de splitting préventif : sept modules). Partie A de la fiche mère
      `81-4-ligne-codee-serveur.md` (statut `split`). Statut `drafted` jusqu'à la clôture de la boucle de validation. -->
@@ -532,7 +532,7 @@ Tests d'abord, constatés rouges, puis le code.
   traduction 1451 dans `delete_vat_code`, traductions 1452 dans la traduction globale, CSV. Aucune lecture
   verrouillante ; un seul rejeu, celui du `DELETE` d'un code (C-0-4, C-4a-p6-1), et son test de forme (AC-7).
 - [x] **T6 — Documentation et i18n** (AC-8).
-- [ ] **T7 — Gates** : nextest **complète** (la story touche `kesh-db`), gate frontend (aucun fichier frontend touché :
+- [x] **T7 — Gates** : nextest **complète** (la story touche `kesh-db`), gate frontend (aucun fichier frontend touché :
   non-régression), E2E partiel des specs touchant les écritures et les comptes (`journal-entries*.spec.ts`,
   `vat-purchase-assistant.spec.ts`, `accounts*.spec.ts`), au dernier commit de code ; ne déclarer que ce qui a tourné.
 
@@ -651,6 +651,18 @@ L'agent de développement (modèle A), en mode non interactif ; skill `bmad-dev-
 Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva14/` : `cible1.log` (ciblé, arrêté au premier échec : décodage
 `details_json` en `String` refusé, corrigé par `CAST(… AS CHAR)`), `cible2.log` (ciblé, vert), `final.log` (nextest
 complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
+
+### Gates réellement exécutés (au dernier commit de code `00605f738`)
+
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (sous mem-guard).
+- nextest ciblée `cible2` (place 1, dev2) : 2053 exécutés, 2053 passés.
+- nextest **complète** `final` (place 1, dev2, base remise à zéro, profil ci) : **7523 exécutés, 7523 passés**
+  (5 lents), 20 ignorés.
+- gate frontend `front.sh 4 front-final` : `check`, `lint-i18n-ownership`, `test:unit` (Vitest **6946** tests, 389
+  fichiers), `build` — tous rc=0 (aucun fichier du frontend touché : non-régression).
+- E2E partiel `e2e-final` (place 1, port 3464) : `journal-entries.spec.ts`, `accounts.spec.ts`,
+  `accounts-groups.spec.ts`, `accounts-mirror.spec.ts`, `vat-purchase-assistant.spec.ts` — **45 passés, 6 ignorés,
+  0 échec**.
 
 ### Étape 0 — recontrôle des points renvoyés « à l'étape 0 » (validation P8)
 
@@ -923,3 +935,7 @@ complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
   hors `tests/`, `mod tests` et signatures ; (b) arms de `DbError::error_code` (`kesh-db/src/errors.rs:3015`) ; (c) littéral
   `JournalEntryLine {` de `routes/journal_entries.rs:1324`. Symptômes grepés (`\b49\b`, `:1350`, `error_code`) dans la
   fiche et le registre.
+- 2026-12-05 — **Développement** (code `00605f738`, documentation `23a8ebebb`) : migration `20261204000001`, rôles
+  différés, transport de `vat`, défaut des comptes, emplois et traductions 1451 / 1452, export, i18n, API externe ;
+  choix C-4a-dev-1 à C-4a-dev-6 ; étape 0 recontrôlée (lignes citées au Dev Agent Record) ; gates : nextest complète
+  7523/7523, Vitest 6946, E2E partiel 45/45 (6 ignorés). Statut `review`.
