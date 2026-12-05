@@ -228,6 +228,8 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
         "value_date",
         ClasseB,
     ),
+    // Story 74-4a — le résumé d'un compte : `borner_opt(query.date, "date")` au handler.
+    ("routes/reports.rs", "AccountSummaryQuery", "date", ClasseB),
     ("routes/reports.rs", "GeneralLedgerQuery", "from", ClasseB),
     ("routes/reports.rs", "GeneralLedgerQuery", "to", ClasseB),
     (
@@ -263,6 +265,25 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
     ("routes/vat.rs", "CreateVatRateBody", "valid_from", ClasseB),
     ("routes/vat.rs", "CreateVatRateBody", "valid_to", ClasseB),
     ("routes/vat.rs", "UpdateVatRateBody", "valid_to", ClasseB),
+    // Story tva1-3 (AC-12) — les réglages TVA : `borner` dans le handler, 400 JSON.
+    (
+        "routes/vat_settings.rs",
+        "RegistrationFieldsBody",
+        "registered_from",
+        ClasseB,
+    ),
+    (
+        "routes/vat_settings.rs",
+        "RegistrationFieldsBody",
+        "registered_to",
+        ClasseB,
+    ),
+    (
+        "routes/vat_settings.rs",
+        "VatYearBody",
+        "received_authorized_on",
+        ClasseB,
+    ),
     // MCP, par le service : `analyser_date`, `parse_as_of`.
     (
         "mcp/outils/ecritures.rs",
@@ -551,9 +572,12 @@ fn l_inventaire_n_est_pas_vide() {
 /// 72 depuis la Story 38-12a (`DownloadRequest` du téléchargement PayPal, `from`
 /// et `to`, bornés par `dates_recues::date`) ; 74 depuis la Story 40-8b (le
 /// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ; 75
-/// depuis la Story tva1-1a (`ListVatRatesQuery::date`, requête, bornée par
-/// `dates_recues::date_opt`).
-const COMPTE_CHAMPS: usize = 75;
+/// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B) ; 76 depuis la
+/// Story 81-1a (`ListVatRatesQuery::date`, requête, bornée par
+/// `dates_recues::date_opt`) — reprise de `main`, recompté ; 79 depuis la Story 81-3
+/// (`registered_from`, `registered_to` et `received_authorized_on` des réglages TVA,
+/// classe B).
+const COMPTE_CHAMPS: usize = 79;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

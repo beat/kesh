@@ -1292,6 +1292,19 @@
 			<Separator />
 		{/if}
 
+		<!-- Section TVA (Story tva1-3, Administrateur) : assujettissement et réglages par année -->
+		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
+			<div class="flex items-center justify-between">
+				<h2 class="text-lg font-semibold">{msg('vat-settings-card-title', 'TVA')}</h2>
+				<Button variant="outline" size="sm" href="/settings/vat" data-testid="settings-vat-settings-manage-link">{msg('settings-manage', 'Gérer')}</Button>
+			</div>
+			<p class="mt-2 text-sm text-text-muted">
+				{msg('vat-settings-card', "Assujettissement daté au jour et réglage de chaque année civile : méthode, périodicité, convenu ou reçu, conventions de saisie.")}
+			</p>
+		</section>
+
+		<Separator />
+
 		<!-- Section Modèles d'e-mail (Story 20-2, Administrateur) -->
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
 			<div class="flex items-center justify-between">

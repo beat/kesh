@@ -43,9 +43,10 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **61 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **66 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
-/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a), un par couple
+/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
+/// 61 avant la tva1-3), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -76,6 +77,12 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("POST", "/api/v1/vat-codes/swiss-set"),
     ("PUT", "/api/v1/vat-codes/1"),
     ("DELETE", "/api/v1/vat-codes/1"),
+    // Story tva1-3 — les mutations des réglages TVA.
+    ("POST", "/api/v1/vat-settings/registrations"),
+    ("PUT", "/api/v1/vat-settings/registrations/1"),
+    ("DELETE", "/api/v1/vat-settings/registrations/1"),
+    ("PUT", "/api/v1/vat-settings/years/2030"),
+    ("DELETE", "/api/v1/vat-settings/years/2030"),
     ("PUT", "/api/v1/company/dunning-settings"),
     ("POST", "/api/v1/dunning-levels"),
     ("PUT", "/api/v1/dunning-levels/1"),
@@ -810,7 +817,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 61 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 66 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -903,7 +910,9 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // d'essai est arrêté par le gate de portée.
         // (15, 42) → (15, 46) : Story tva1-1a (refs #394) — les deux `POST`, le
         // `PUT` et le `DELETE` des codes TVA sont arrêtés par le gate de portée.
-        (15, 46),
+        // (15, 46) → (15, 51) : Story tva1-3 — le `POST`, les deux `PUT` et les
+        // deux `DELETE` des réglages TVA sont arrêtés par le gate de portée.
+        (15, 51),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

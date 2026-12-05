@@ -1112,6 +1112,9 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         // le jeu suisse — aucun code, aucune équivalence.
         ("vat_codes.csv", 0),
         ("vat_code_equivalences.csv", 0),
+        // Story tva1-3 (AC-14, AC-18) : aucun réglage TVA par défaut.
+        ("vat_registrations.csv", 0),
+        ("vat_years.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -2799,14 +2802,16 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         si_id,
         v4
     );
-    // invoice_settlements
+    // invoice_settlements (Story 67-1a : `fee_amount`, la part de frais, à l'échelle 2)
     ins!(
-        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, settled_on, \
-         settlement_type, settlement_account_id) VALUES (?, ?, ?, ?, '2026-03-03', 'internal_account', ?) RETURNING id",
+        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, fee_amount, \
+         settled_on, settlement_type, settlement_account_id) \
+         VALUES (?, ?, ?, ?, ?, '2026-03-03', 'internal_account', ?) RETURNING id",
         cid,
         invoice_id,
         fictif + 6,
         v4,
+        v2,
         fictif + 7
     );
     sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
@@ -2838,8 +2843,10 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
             par_echelle(2),
             par_echelle(10)
         ),
-        // Story tva1-1a : + `vat_codes.deductible_pct` (à deux décimales).
-        (39, 25, 11, 3),
+        // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
+        // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
+        // Story 81-1a : + `vat_codes.deductible_pct` (à deux décimales) : 40, à 2 : 12.
+        (40, 25, 12, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -2907,5 +2914,7 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         );
         verifiees += 1;
     }
-    assert_eq!(verifiees, 39);
+    // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
+    // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
+    assert_eq!(verifiees, 40);
 }

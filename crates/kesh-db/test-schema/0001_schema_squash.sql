@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 100 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 102 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -398,8 +398,11 @@ CREATE TABLE `company_dunning_settings` (
   `version` int(11) NOT NULL DEFAULT 1,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `fee_income_account_id` bigint(20) DEFAULT NULL,
   PRIMARY KEY (`company_id`),
+  KEY `fk_cds_fee_income_account` (`fee_income_account_id`),
   CONSTRAINT `fk_cds_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_cds_fee_income_account` FOREIGN KEY (`fee_income_account_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `chk_cds_grace_nonneg` CHECK (`grace_period_days` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -855,6 +858,7 @@ CREATE TABLE `invoice_settlements` (
   `write_off_nature` varchar(20) DEFAULT NULL,
   `write_off_vat` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`write_off_vat`)),
   `journal_entry_line_id` bigint(20) DEFAULT NULL COMMENT 'Ligne de créance de ce règlement dans une écriture groupée ; NULL = règlement unitaire',
+  `fee_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoice_settlements_entry_invoice` (`journal_entry_id`,`invoice_id`),
   UNIQUE KEY `uq_invoice_settlements_entry_line` (`journal_entry_line_id`),
@@ -871,7 +875,8 @@ CREATE TABLE `invoice_settlements` (
   CONSTRAINT `chk_invoice_settlements_amount_positive` CHECK (`amount` > 0),
   CONSTRAINT `chk_invoice_settlements_type` CHECK (`settlement_type` in ('bank_transfer','internal_account','write_off')),
   CONSTRAINT `chk_invoice_settlements_counterparty` CHECK (`settlement_type` = 'bank_transfer' and `settlement_bank_account_id` is not null and `settlement_account_id` is null or `settlement_type` = 'internal_account' and `settlement_account_id` is not null and `settlement_bank_account_id` is null or `settlement_type` = 'write_off' and `settlement_account_id` is not null and `settlement_bank_account_id` is null),
-  CONSTRAINT `chk_invoice_settlements_write_off_nature` CHECK (`settlement_type` = 'write_off' = (`write_off_nature` is not null) and `settlement_type` = 'write_off' = (`write_off_vat` is not null) and (`write_off_nature` is null or `write_off_nature` in ('discount','bank_fees','bad_debt','rounding')))
+  CONSTRAINT `chk_invoice_settlements_write_off_nature` CHECK (`settlement_type` = 'write_off' = (`write_off_nature` is not null) and `settlement_type` = 'write_off' = (`write_off_vat` is not null) and (`write_off_nature` is null or `write_off_nature` in ('discount','bank_fees','bad_debt','rounding'))),
+  CONSTRAINT `chk_invoice_settlements_fee_nonneg` CHECK (`fee_amount` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoices`;
@@ -1518,6 +1523,52 @@ CREATE TABLE `vat_rates` (
   CONSTRAINT `chk_vat_rates_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
   CONSTRAINT `chk_vat_rates_dates` CHECK (`valid_to` is null or `valid_to` > `valid_from`),
   CONSTRAINT `chk_vat_rates_category_not_empty` CHECK (char_length(trim(`category`)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_registrations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_registrations` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `registered_from` date NOT NULL COMMENT 'Premier jour assujetti',
+  `registered_to` date DEFAULT NULL COMMENT 'Dernier jour assujetti, inclus ; NULL = en cours',
+  `vat_number` varchar(12) NOT NULL COMMENT 'Numéro TVA normalisé : CHE + 9 chiffres',
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_vat_registrations_company_from` (`company_id`,`registered_from`),
+  CONSTRAINT `fk_vat_registrations_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_registrations_range` CHECK (`registered_to` is null or `registered_to` >= `registered_from`),
+  CONSTRAINT `chk_vat_registrations_vat_number` CHECK (cast(`vat_number` as char charset binary) regexp '^CHE[0-9]{9}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_years`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_years` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `year` smallint(6) NOT NULL COMMENT 'Année civile',
+  `method` varchar(16) NOT NULL COMMENT 'effective, net_tax_rate, flat_rate',
+  `periodicity` varchar(16) NOT NULL COMMENT 'monthly, quarterly, half_yearly, yearly',
+  `consideration` varchar(16) NOT NULL COMMENT 'agreed, received',
+  `received_authorized_on` date DEFAULT NULL COMMENT 'Autorisation de l''AFC du décompte selon les contre-prestations reçues',
+  `afc_reference` varchar(64) DEFAULT NULL,
+  `prices_include_vat` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Convention de saisie, non légale',
+  `round_payable_to_5ct` tinyint(1) NOT NULL DEFAULT 0,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_years_company_year` (`company_id`,`year`),
+  CONSTRAINT `fk_vat_years_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_years_year` CHECK (`year` between 1000 and 9999),
+  CONSTRAINT `chk_vat_years_method` CHECK (cast(`method` as char charset binary) in (cast('effective' as char charset binary),cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_years_periodicity` CHECK (cast(`periodicity` as char charset binary) in (cast('monthly' as char charset binary),cast('quarterly' as char charset binary),cast('half_yearly' as char charset binary),cast('yearly' as char charset binary))),
+  CONSTRAINT `chk_vat_years_consideration` CHECK (cast(`consideration` as char charset binary) in (cast('agreed' as char charset binary),cast('received' as char charset binary))),
+  CONSTRAINT `chk_vat_years_afc_reference` CHECK (`afc_reference` is null or char_length(trim(`afc_reference`)) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

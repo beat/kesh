@@ -570,27 +570,95 @@ mod tests {
     /// retrait. **Un taux 2018-2023 ne s'écrit donc dans un manuel qu'à l'intérieur du bloc.**
     ///
     /// Test pur (`#[test]`, sans base) : il lit les `.tex` depuis le dépôt.
+    ///
+    /// Les manuels sont coupés en chapitres (story 77-0, #1507) : le test parcourt
+    /// **récursivement** `docs/manual/fr` (maîtres et `chapitres/**`) et cherche ses repères
+    /// dans n'importe quel chapitre du manuel utilisateur, sans assemblage (ce crate n'a pas
+    /// le helper de `kesh-api`). Positif de lecture dérivé de la liste fermée
+    /// `docs/manual/chapitres.txt` : au moins autant de fichiers lus que de chapitres
+    /// listés, et chaque chapitre listé lu et non vide — jamais un nombre en dur.
     #[test]
     fn le_manuel_cite_les_taux_poses_par_kesh() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/fr");
-        let manuel = std::fs::read_to_string(dir.join("user-manual.tex"))
-            .expect("lecture de docs/manual/fr/user-manual.tex");
-        let (reste, bloc) =
-            sans_le_bloc_2018_2023(&manuel).unwrap_or_else(|e| panic!("user-manual.tex : {e}"));
+        let racine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = racine.join("docs/manual/fr");
+        let liste: Vec<String> = std::fs::read_to_string(racine.join("docs/manual/chapitres.txt"))
+            .expect("lecture de docs/manual/chapitres.txt")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(str::to_string)
+            .collect();
+        assert!(!liste.is_empty(), "docs/manual/chapitres.txt : liste vide");
+        let mut tex: Vec<std::path::PathBuf> = Vec::new();
+        let mut pile = vec![dir.clone()];
+        while let Some(d) = pile.pop() {
+            for entree in std::fs::read_dir(&d).expect("lecture de docs/manual/fr") {
+                let chemin = entree.unwrap().path();
+                if chemin.is_dir() {
+                    pile.push(chemin);
+                } else if chemin.extension().and_then(|e| e.to_str()) == Some("tex") {
+                    tex.push(chemin);
+                }
+            }
+        }
+        let textes: Vec<(std::path::PathBuf, String)> = tex
+            .into_iter()
+            .map(|c| {
+                let t = std::fs::read_to_string(&c).unwrap();
+                (c, t)
+            })
+            .collect();
+        for l in &liste {
+            let f = dir.join("chapitres").join(format!("{l}.tex"));
+            assert!(
+                textes.iter().any(|(c, t)| *c == f && !t.trim().is_empty()),
+                "chapitre listé non lu ou vide : {}",
+                f.display()
+            );
+        }
+        let utilisateur = dir.join("chapitres/utilisateur");
+        // Le bloc 2018-2023 (tva1-1b, AC-3) : un seul fichier le porte, un chapitre du manuel
+        // utilisateur ; il en est retiré avant la recherche des taux périmés.
+        let mut porteurs = 0;
+        let mut bloc_2018_2023 = String::new();
+        let textes: Vec<(std::path::PathBuf, String)> = textes
+            .into_iter()
+            .map(|(c, t)| {
+                if !t.contains(DEBUT_BLOC_2018_2023) && !t.contains(FIN_BLOC_2018_2023) {
+                    return (c, t);
+                }
+                assert!(
+                    c.starts_with(&utilisateur),
+                    "bloc « {DEBUT_BLOC_2018_2023} » hors du manuel utilisateur : {}",
+                    c.display()
+                );
+                let (reste, bloc) =
+                    sans_le_bloc_2018_2023(&t).unwrap_or_else(|e| panic!("{} : {e}", c.display()));
+                porteurs += 1;
+                bloc_2018_2023 = bloc.to_string();
+                (c, reste)
+            })
+            .collect();
+        assert_eq!(
+            porteurs, 1,
+            "bloc « {DEBUT_BLOC_2018_2023} » : un seul chapitre doit le porter"
+        );
         for taux in TAUX_SUISSES_2018_2023
             .iter()
             .filter(|t| t.rate_centiemes != 0)
         {
             let forme = forme_latex(taux.rate_centiemes);
             assert!(
-                bloc.contains(&forme),
+                bloc_2018_2023.contains(&forme),
                 "taux 2018-2023 {} ({forme}) absent du bloc « {DEBUT_BLOC_2018_2023} »",
                 taux.category
             );
         }
         for repere in ["\\textbf{Taux TVA}", "\\textbf{TVA due} : la TVA facturée"] {
-            let ligne = manuel
-                .lines()
+            let ligne = textes
+                .iter()
+                .filter(|(c, _)| c.starts_with(&utilisateur))
+                .flat_map(|(_, t)| t.lines())
                 .find(|l| l.contains(repere))
                 .unwrap_or_else(|| panic!("ligne « {repere} » absente du manuel utilisateur"));
             for (categorie, _, taux) in DEFAULT_SWISS_RATES {
@@ -604,25 +672,17 @@ mod tests {
         // 2.5 / 2,5 / 2.50, suivi d'un `%` ou `\%`, espace (insécable `~` comprise)
         // admise ; `\b` de tête : `12.5\%` n'est pas visé.
         let perimes = regex::Regex::new(r"\b(2[.,]50?|3[.,]70?|7[.,]70?)[ ~]?\\?%").unwrap();
-        let mut lus = 0;
-        for entree in std::fs::read_dir(&dir).expect("lecture de docs/manual/fr") {
-            let chemin = entree.unwrap().path();
-            if chemin.extension().and_then(|e| e.to_str()) != Some("tex") {
-                continue;
-            }
-            let brut = std::fs::read_to_string(&chemin).unwrap();
-            // Le bloc ne se retire que du manuel utilisateur ; les autres se jugent entiers.
-            let texte = if chemin.file_name().and_then(|n| n.to_str()) == Some("user-manual.tex") {
-                reste.clone()
-            } else {
-                brut
-            };
-            if let Some(m) = perimes.find(&texte) {
+        for (chemin, texte) in &textes {
+            if let Some(m) = perimes.find(texte) {
                 panic!("{} cite un taux périmé : {}", chemin.display(), m.as_str());
             }
-            lus += 1;
         }
-        assert!(lus >= 3, "manuels lus : {lus}");
+        assert!(
+            textes.len() >= liste.len(),
+            "fichiers lus : {}, chapitres listés : {}",
+            textes.len(),
+            liste.len()
+        );
     }
 
     /// Marqueurs du seul passage où les taux 2018-2023 se citent (Story tva1-1b, AC-3).

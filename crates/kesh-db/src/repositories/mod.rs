@@ -64,6 +64,7 @@ pub mod supplier_invoices;
 pub mod users;
 pub mod vat_codes;
 pub mod vat_rates;
+pub mod vat_settings;
 
 /// Limite haute pour les appels `list()` : évite les OOM par `fetch_all`
 /// sur de gros résultats. S'applique à toutes les entités.
