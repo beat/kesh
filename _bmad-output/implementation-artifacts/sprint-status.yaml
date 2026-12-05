@@ -1464,7 +1464,9 @@ development_status:
   81-2b-taux-a-la-date-ecrans: drafted  # refs #395 ; 2026-12-03 fille écrans, dépend de 2a, publiée avec elle
   81-3-reglages-tva-par-annee: done  # 2026-12-05 revue de code close (P1 0/0/2/9 → P2 0/0/0/5 → P3 0/0/0/2) ; 2026-12-04 développement terminé (code d9ffb62ef), nextest 7443/7444 (1 rouge hors périmètre, q_taux_tva_date de tva1-1a), front 6589, E2E 8/8, review ; 2026-12-04 développement commencé, in-progress ; 2026-12-03 fiche tva1-3-reglages-tva-par-annee.md écrite (19 AC, choix C-3-1 à C-3-9, Q-3-1 à Q-3-6) ; migration 20261203000003 ; signal de splitting (six crates ou paquets, découpe 3a/3b proposée) ; validation à venir
   81-4-ligne-codee-serveur: backlog  # refs #396 ; migration
-  81-5-ligne-codee-saisie: drafted  # refs #396 ; 2026-12-05 fiche 81-5-ligne-codee-saisie.md écrite (15 AC, choix C-5-1 à C-5-13, Q-5-1 à Q-5-6) ; trois modules (frontend, kesh-i18n, kesh-report) ; signal de taille, découpe 5a/5b proposée ; dépend de 81-4a, 81-4b, 81-1b, 81-2b ; validation à lancer
+  81-5-ligne-codee-saisie: split  # refs #396 ; 2026-12-05 DÉCOUPÉE en 81-5a et 81-5b : recyclage constaté à la validation P2 (quatre MEDIUM sur cinq nés des remédiations de la P1, côté formulaire), déclencheur C-5-14 appliqué (C-5-21) ; validations P1 (0/1/11/8) et P2 (0/0/5/12) faites sur la mère ; fiche mère conservée pour l'historique
+  81-5a-ligne-codee-formulaire: drafted  # refs #396 ; 2026-12-05 fille de 81-5 : formulaire et fiche de l'écriture (AC-1 à AC-10, textes, manuel, E2E) ; frontend, kesh-i18n ; dépend de 81-4a, 81-4b, 81-1b, 81-2b, 81-3 ; validation de la fille à lancer
+  81-5b-ligne-codee-comptes-rapports: drafted  # refs #396 ; 2026-12-05 fille de 81-5 : écran des comptes (défaut TVA, rôles différés), grand livre et journal (code de ligne) ; frontend, kesh-i18n, kesh-report ; dépend de 81-4a et 81-1b, non de 81-5a ; validation de la fille à lancer
   81-6-solde: backlog  # plafond 4 issues
   epic-81-retrospective: optional
 

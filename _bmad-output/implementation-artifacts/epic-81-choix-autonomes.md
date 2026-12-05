@@ -678,6 +678,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
   de `AvertissementTva` (81-4b) : limite écrite, un code inconnu s'affichant par son code. Corrige la fiche (C-5-16
   disait « pas de clé fabriquée par gabarit »). Réversible.
 
+- **C-5-21** (découpage, 2026-12-05) — **81-5 est découpée** en **81-5a** (formulaire et fiche de l'écriture, AC-1 à AC-10)
+  et **81-5b** (écran des comptes, grand livre et journal, AC-11 et AC-12), chacune avec sa part des AC de textes, de
+  manuel et de recette : l'orchestrateur applique le déclencheur C-5-14 dès la P2, quatre MEDIUM sur cinq étant nés des
+  corrections de la P1, tous côté formulaire (la P2 jugeait le déclencheur non atteint, la sévérité baissant). Alternative :
+  une P3 sur la fiche entière ; écartée (le recyclage est constaté, la P3 ne le résorberait pas). 81-5b dépend de 81-4a et
+  de 81-1b, non de 81-5a ; les deux se fusionnent dans l'ordre où elles sont prêtes et la seconde recompte les compteurs
+  de `i18n-keys.test.ts`. Remplace C-5-14 (« non découpée »). Réversible.
+
 ## Questions produit
 
 - **Q-5-1** (tva1-5) — La ligne de TVA se génère-t-elle d'office (conception § 12 : « générée et liée ») ou par un
@@ -692,3 +700,5 @@ produit sont écrites à part, et le développement suit la proposition de la co
   pas le rôle `VatRecoverable`. *Proposition suivie* : oui (C-5-9), le calcul de l'assistant étant repris en TVA-2.1.
 - **Q-5-6** (tva1-5) — Découper 81-5 en 5a / 5b (dix stories à l'epic). *Proposition suivie* : non découpée à la fiche ;
   la validation tranche (C-5-13).
+- **Q-5-7** (tva1-5) — L'epic compte dix stories (81-5 découpée en 81-5a et 81-5b). *Proposition suivie* : oui, découpée
+  (C-5-21) ; dépasse la borne de six stories des epics de correction, mais l'Epic 81 est un epic de fonctionnalité nouvelle.

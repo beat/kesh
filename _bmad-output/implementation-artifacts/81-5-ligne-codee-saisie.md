@@ -1,6 +1,8 @@
 # Story 81-5 : Ligne d'écriture codée, côté saisie
 
-Status: drafted
+> **DÉCOUPÉE le 2026-12-05** (statut `split`, fiche conservée pour l'historique) : recyclage constaté à la validation P2 — quatre MEDIUM sur cinq nés des remédiations de la P1, tous côté formulaire —, déclencheur écrit C-5-14 appliqué (C-5-21). Filles : **`81-5a-ligne-codee-formulaire.md`** (AC-1 à AC-10 et part du formulaire des AC-13 à AC-15) et **`81-5b-ligne-codee-comptes-rapports.md`** (AC-11, AC-12 et leur part des AC-13 à AC-15). Cette fiche ne se développe plus.
+
+Status: split
 
 <!-- Fiche écrite le 2026-12-05 (bmad-create-story, non interactive). Statut `drafted` jusqu'à la clôture de la boucle
      de validation. Les lignes citées valent à `b293a4a8c` (branche `story/tva1-5-ligne-codee-saisie`, partie de
@@ -679,3 +681,4 @@ avertissements après envoi, sans garde Rust de type G28).
   `409`, `gabarit`, `fabriqu`, `clesDepuisTsMin`, `après \`VatPayable\``, `i18nMsg(label`, `aucune ligne de TVA »`,
   `:113`/`:694` (citations corrigées en `:112`/`:695`). Statut inchangé (`drafted`) ; une passe P3 (autre modèle,
   contexte frais) est due.
+- 2026-12-05 — **Découpage** : la mère passe `split` ; filles `81-5a-ligne-codee-formulaire` (AC-1 à AC-10, part du formulaire des AC-13 à AC-15) et `81-5b-ligne-codee-comptes-rapports` (AC-11, AC-12, leur part des AC-13 à AC-15) ; recyclage constaté à la P2 (M-1 à M-4 nés des remédiations de la P1), déclencheur C-5-14, choix C-5-21, question Q-5-7. Annotation datée : l'avis « non découpée » de l'en-tête (« Taille ») valait jusqu'à cette date.
