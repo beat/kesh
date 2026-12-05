@@ -22,9 +22,71 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   dépendances au code. Alternative : attendre la fin de l'Epic 81 pour écrire les fiches ; écartée (consigne de
   préparation).
 
+- **C-82-0-4** (orchestrateur, validation P2 de 82-2) — 82-2 découpée en 82-2a (serveur) et 82-2b (écran) ; tranche
+  Q-82-2-5. La demande que 81-4b livre elle-même la fonction de contrôle de TVA reste une question pour l'Epic 81
+  (Q-82-2-6). Réversible avant le développement.
+- **C-82-0-5** (orchestrateur, tranche Q-82-5-22 et Q-82-1a-2) — Le compte de TVA où l'on pose une ligne de TVA se
+  choisit par **une seule** fonction partagée par 82-1a et 82-5a (`compte_tva_designe`, `CompteTvaDesigne`) : le compte
+  désigné dans les réglages de facturation, contrôlé par son rôle ; les réglages se lisent par une seule lecture sans
+  création ni verrou (`find_by_company`, C-82-1a-11, C-82-5-25). Écrites par la première des deux stories qui arrive.
+  Alternative écartée : le compte de TVA par rôle singleton (deux règles pour un même choix).
+- **C-82-0-6** (orchestrateur) — Les signaux de découpage par recyclage levés sur des fiches d'écran à deux modules
+  (82-1b P2, 82-5b P4, 82-2b P3 à P6) et sur 82-1a (P4, P5) sont déclarés et **non suivis** : défauts de rédaction
+  distincts d'une passe à l'autre, sévérité en baisse, aucune dispersion de modules (amendement D5 de la règle de
+  splitting). Chaque fiche l'écrit à son Change Log.
+- **C-82-0-7** (orchestrateur) — 82-4 réemploie la mécanique de 82-3b (projection, aperçu, boucle de lot,
+  `FailedRecoding`, bornes) et l'écran de 82-3c (onglet de la même page), plutôt que de créer une seconde famille de
+  routes et un second écran (DRY).
+- **C-82-0-8** (orchestrateur) — Aucune fusion dans la branche de l'epic ne laisse une garde rouge : une story qui
+  ajoute des codes `VAT_*` au tableau de la § 10 de `docs/api-external.md` les classe elle-même dans la garde de 81-5a
+  (`AUTRES_CODES_VAT`), même si c'est une story serveur (82-3b : C-82-3b-19 ; 82-4a : C-82-4a-14).
+
+### Choix des stories
+
+Les choix de chaque story (numérotés `C-82-<story>-<k>`) sont écrits dans sa fiche, section « Choix autonomes et
+questions produit », avec leur réversibilité ; ils ne sont pas recopiés ici pour qu'il n'en existe qu'une source.
+Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attributs-de-ligne.md`, `82-2a-…`, `82-2b-…`,
+`82-3-recodage-defauts-application.md`, `82-3a-…`, `82-3b-…`, `82-3c-…`, `82-4-recodage-appariement-tva.md`,
+`82-4a-…`, `82-4b-…`, `82-5-prestataires-regles-codes.md`, `82-5a-…`, `82-5b-…`.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
   suppose possible : 82 est sans migration et ne se publie pas sans 81.
 - **Q-82-0-2** — Ordre des Epics 82 et 88 : 82-2 a besoin de `edit_permission` (88-2). Faut-il fusionner l'Epic 88
   avant 82 dans `main`, ou fusionner `epic/tva-8-gels` dans la branche de l'Epic 82 au démarrage de 82-2 ?
+- **Q-82-0-3** — Dérogation à la borne de six stories : douze stories (onze filles et la solde), par découpage
+  préventif, comme pour l'Epic 81.
+
+### Questions produit des fiches (la préparation suit la proposition de la conception ou de la fiche)
+
+- **Q-82-1b-3** — L'assistant *Vente* écrit une TVA due au grand livre que l'ancien rapport TVA (tiré des factures
+  validées) ne compte pas, jusqu'à TVA-3 : livrer avec cette limite écrite (proposition suivie), masquer *Vente*
+  jusqu'à TVA-3, ou publier TVA-2 et TVA-3 ensemble ?
+- **Q-82-1-1** — Changer le mode TTC/HT pour une seule saisie ? Proposition suivie : non.
+- **Q-82-1-2** — Le bouton « Ajouter la ligne de TVA » de 81-5a doit-il aussi passer par le serveur ? Proposition : non dans 82-1.
+- **Q-82-1-3** — Contrepartie par défaut d'une vente au comptant ? Proposition : non, champ libre.
+- **Q-82-1a-1** — En mode reçu, avertir quand la contrepartie est un débiteur ou un créancier ? Proposition : non, à reprendre en TVA-7.
+- **Q-82-2-1** — Recouvrement avec l'Epic 51 (48-2a, réimputation d'une écriture manuelle) : 48-2a appellerait `apply_in_tx`.
+- **Q-82-2-2** — `classify_update` (88-2) apprendra `VatAttributes` au raccord des Epics 88 et 81 (81-4a), non dans 82-2.
+- **Q-82-2-3** — Une écriture et sa contre-passation se recodent dans le même lot (suivi par 82-3c et 82-4b).
+- **Q-82-2-4** / **Q-82-3b-4** — Exercice clos : attributs de TVA refusés, recodage après réouverture (conception § 7.2).
+- **Q-82-2-6** / **Q-82-4a-2** (pour l'Epic 81) — 81-4b livrerait-elle elle-même la fonction de contrôle de TVA réemployable et l'attendu de son avertissement en fonctions pures ?
+- **Q-82-3-1** / **Q-82-3a-2** — Lecture comptable des indications `vatDefault` des plans livrés (cotisations → 230, 3800/3805, 6950, 8000, 5800, loyers, formation) à confirmer.
+- **Q-82-3b-1** — TVA-5 recopiera-t-elle sur les lignes des factures validées le code posé sur leur écriture ?
+- **Q-82-3b-2** — Audit de lot en plus des entrées par écriture ? Proposition : non.
+- **Q-82-3b-3** / **Q-82-4a-3** / **Q-82-4a-4** — Factures à plusieurs taux sur un même compte, factures de nombreuses lignes, une TVA pour deux codes : restent à corriger à la main ou « à rattacher », renvoi à TVA-5.
+- **Q-82-3b-5** — Recodage d'une année en mode reçu : refusé jusqu'à TVA-7.
+- **Q-82-3c-1** — Filtre « masquer les écritures non recodables » ? Proposition : non.
+- **Q-82-4a-5** — Lignes sans TVA d'une écriture appariée (vente exonérée sur un autre compte) : laissées au recodage de 82-3.
+- **Q-82-4b-2** — Rattachement manuel dans l'onglet d'appariement, plus tard ? Proposition : non (le dialogue de 82-2b y pourvoit).
+- **Q-82-5-1** — Impôt sur les acquisitions des services étrangers payés par un prestataire : non codé automatiquement.
+- **Q-82-5-2** — #1605 reste ouverte après 82-5 et se ferme en TVA-3.1.
+- **Q-82-5-21** — Un client d'API qui accepte une proposition sans `vatCodeId` reçoit le codage proposé par le serveur (changement de comportement pour les clients d'API, écrit aux notes de version) ; alternative : absent = sans code.
+- **Q-82-5-23** — Champ `vatAmount` (TVA facturée, lue de la pièce) au corps d'acceptation ? Proposition : non dans 82-5.
+
+### Issues à ouvrir (relevées par les fiches, « on trace toujours »)
+
+- Rapprochement manuel et éclatement : proposer le code et la ligne de TVA comme 82-5 (fiche mère 82-5).
+- Règlements groupés : coder la ligne d'écart et celle des frais de rappel (fiche 82-5a).
+

@@ -50,10 +50,35 @@ L'epic ne se publie qu'avec l'Epic 81 ou après lui (il en lit les colonnes) ; l
 | 82-6 — Solde | dette des stories 82-1 à 82-5, plafonnée (ci-dessous) | — | non | 82-1 à 82-5 |
 
 Les clés définitives des fiches suivent ce tableau ; une story découpée par la règle de splitting préventif garde sa
-ligne au statut `split` et ses filles prennent un suffixe (`82-1a`, `82-1b`).
+ligne au statut `split` et ses filles prennent un suffixe.
 
-**Parallélisme** : 82-1, 82-2 et 82-5 ne dépendent que de l'Epic 81 (et, pour 82-2, de l'Epic 88) et touchent des
-fichiers de code distincts ; 82-3 et 82-4 suivent 82-2.
+### Découpage à la préparation (2026-12-05)
+
+Les cinq stories de fonctionnalité ont toutes été découpées par la règle de splitting préventif (serveur et écran ne
+se revoient pas ensemble ; 82-3 portait deux fonctionnalités) :
+
+| Fille | Contenu | Modules | Dépend de (Epic 81, 88 et sœurs) |
+|---|---|---|---|
+| 82-1a — Assistant de TVA, route | `POST /api/v1/journal-entries/vat-assistant` (propose des lignes codées, n'écrit rien), `vat_from_gross`, `compte_tva_designe`, `find_by_company` | kesh-core, kesh-db, kesh-api, kesh-i18n | 81-3 (fusionnée), 81-4a, 81-4b |
+| 82-1b — Assistant de TVA, écran | `VatAssistant.svelte` (achat ou vente), retrait de `vat-purchase.ts`, remplace l'AC-9 de 81-5a | frontend, kesh-i18n | 82-1a ; 81-5a, 81-1b, 81-2b |
+| 82-2a — Attributs de ligne, serveur | `PATCH …/line-attributes`, `line_attributes::apply_in_tx` (par lot, transaction de l'appelant), contrôles de 81-4b sur l'écriture entière, gels par `edit_permission` | kesh-db, kesh-api, kesh-i18n | 81-4a, 81-4b, 81-3 ; **88-1a, 88-1b, 88-2** |
+| 82-2b — Attributs de ligne, écran | bouton *Modifier les attributs* de la fiche d'écriture, dialogue, phrases des gels | frontend, kesh-i18n | 82-2a ; 81-5a, 81-1b ; 88-2 |
+| 82-3a — Défauts des comptes | proposition par type et rôle, indication `vatDefault` des trois plans livrés, lot `POST /api/v1/accounts/vat-defaults`, page `/accounts/vat-defaults` | kesh-core, kesh-db, kesh-api, kesh-i18n, frontend | 81-1a (fusionnée), 81-4a, 81-5a, 81-5b |
+| 82-3b — Recodage, serveur | `GET /api/v1/vat-recoding/lines`, `POST /api/v1/vat-recoding/apply` (lots bornés, points de sauvegarde), mécanique réemployée par 82-4a | kesh-core, kesh-db, kesh-api, kesh-i18n, frontend (un test de garde) | 82-2a ; 81-3, 81-4b, 81-5a ; 88-2 |
+| 82-3c — Recodage, écran | page `/journal-entries/vat-recoding`, coque à onglets et pièces réemployées par 82-4b | frontend, kesh-i18n | 82-3b ; 81-1b, 81-5a ; 88-2 |
+| 82-4a — Appariement, serveur | `GET /api/v1/vat-recoding/pairings`, `POST …/pairings/apply`, bijection stricte base ↔ TVA, « à rattacher » | kesh-core, kesh-db, kesh-api, kesh-i18n, frontend (un test de garde) | 82-2a, 82-3b ; 81-2a, 81-4a, 81-4b, 81-5a ; 88-2 |
+| 82-4b — Appariement, écran | onglet « Lignes de TVA à apparier » de la page de 82-3c | frontend, kesh-i18n | 82-4a, 82-3c, 82-2b |
+| 82-5a — Prestataires et règles, serveur | code proposé à l'acceptation PayPal, Stripe, Wise et par les règles de rapprochement ; impôt préalable sur choix explicite seulement | kesh-core, kesh-db, kesh-reconciliation, kesh-api | 81-3, 81-4a, 81-4b ; 82-1a (fonctions partagées) |
+| 82-5b — Prestataires et règles, écrans | choix du code dans les revues et sous le candidat de règle | frontend, kesh-i18n | 82-5a ; 81-1b, 81-5a |
+
+**Ordre** : 82-1a, 82-2a, 82-3a et 82-5a peuvent partir ensemble dès leurs dépendances fusionnées ; puis 82-1b,
+82-2b, 82-3b et 82-5b ; puis 82-3c et 82-4a ; enfin 82-4b, et la solde.
+
+### Dérogation à la borne de six stories
+
+L'epic compte **douze stories** (onze filles et la solde) au lieu de six : le découpage préventif des cinq stories de
+la conception, sans rien ajouter au périmètre. Même motif que la dérogation acceptée pour l'Epic 81 (2026-12-04) ;
+à confirmer par le mainteneur (Q-82-0-3).
 
 ## Dépendance à l'Epic 88
 
@@ -90,6 +115,11 @@ ce travail). Question au mainteneur ; la story de solde peut en absorber si la l
 | `frontend/src/lib/features/journal-entries/` (`JournalEntryForm.svelte`, `vat-purchase.ts`, assistant), fiche d'écriture | 82-1, 82-2 | **81** (81-5a) ; **88** (88-2 : cause à l'écran) ; 51 |
 | `frontend/src/routes/(app)/settings/` ou écran neuf de recodage, écran des comptes | 82-3, 82-4 | **81** (81-1b, 81-3, 81-5b) ; **88** (88-1a : écran du plan comptable) |
 | écran d'acceptation des prestataires et des règles de rapprochement | 82-5 | 74 |
+| garde des codes de refus de TVA de 81-5a (`AUTRES_CODES_VAT`, tableau de la § 10 de `docs/api-external.md`) | 82-3b, 82-4a (classent leurs codes), 82-5a (documente hors du tableau) | **81** (81-5a : le propriétaire) |
+| `frontend/…/journal-entries/blocker-messages.ts`, `edit-permission-messages.ts` (phrases des gels), `ecritures-comptables.tex` (sous-section des gels) | 82-2b | **88** (88-2 : le propriétaire) |
+| `crates/kesh-db/tests/opening_types_sous_verrou_lexical.rs`, `accounts::lock_types_by_ids_in_tx` | 82-2a | 37-1 (garde existante) |
+| `company_invoice_settings::find_by_company`, `vat_tax_account::compte_tva_designe`, `vat_from_gross` (fonctions partagées, écrites par la première story qui arrive) | 82-1a, 82-5a | 88-3 (`vat_from_gross`) |
+| `CancelReconciliationDialog.svelte` (phrase d'annulation), `securite.tex` (compteurs du registre d'audit et phrase d'annulation) | 82-5b ; 82-1a, 82-3a, 82-3b, 82-4a (compteurs) | tout epic à route neuve : compteurs recomptés après fusion |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
 | `docs/manual/fr/chapitres/utilisateur/*.tex`, `admin-manual.tex`, `docs/api-external.md` | toutes | tous ; PDF régénérés à la release seulement |
 | `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |
