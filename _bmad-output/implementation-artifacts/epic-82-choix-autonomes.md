@@ -87,7 +87,8 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 
 - **Q-82-1b-3** — L'assistant *Vente* écrit une TVA due au grand livre que l'ancien rapport TVA (tiré des factures
   validées) ne compte pas, jusqu'à TVA-3 : livrer avec cette limite écrite (proposition suivie), masquer *Vente*
-  jusqu'à TVA-3, ou publier TVA-2 et TVA-3 ensemble ?
+  jusqu'à TVA-3, ou publier TVA-2 et TVA-3 ensemble ? *(Résolue le 2026-12-05 : le mainteneur publie les Epics 81, 82
+  et 83 ensemble ; aucune note de limite n'est écrite.)*
 - **Q-82-1-1** — Changer le mode TTC/HT pour une seule saisie ? Proposition suivie : non.
 - **Q-82-1-2** — Le bouton « Ajouter la ligne de TVA » de 81-5a doit-il aussi passer par le serveur ? Proposition : non dans 82-1.
 - **Q-82-1-3** — Contrepartie par défaut d'une vente au comptant ? Proposition : non, champ libre.
