@@ -1,6 +1,6 @@
 # Story 88-2 : Le plus strict l'emporte — une seule fonction de décision des gels, et la cause à l'écran
 
-Status: review
+Status: done
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -598,6 +598,15 @@ passation). PDF non commité.
   `ModificationBlocker::account_frozen_full` (n'accepte qu'un gel complet) et `debug_assert!` dans `code()` ; L3 —
   fixture Vitest sous exercice clos avec un `editPermission` réaliste. Passe suivante à décider par l'orchestrateur
   (la remédiation touche la production).
+
+- 2026-12-05 — **Revue de code, synthèse (boucle close)** : P1 complète (modèle A) 0/0/3/3 → remédiation `10c826650`
+  (M1 phrase « restent modifiables » seulement si la modification reste offerte ; M2 motif d'écran et remède gardés,
+  `ACCOUNT_FROZEN_FULL` atteignable, AC-7 amendé ; M3 captures, E2E, Dev Agent Record ; L1 à L3) → P2 ciblée sur
+  `10c826650` (modèle C) 0/0/1/3, son MEDIUM (statut et Dev Agent Record) levé par `5f0c8acbf`, sans code ; P2-L2 (le
+  manuel promettait « rouvrir l'exercice ») et P2-L3 (titre d'un test E2E) corrigés par l'orchestrateur, doc et titre
+  seuls ; P2-L1 (variante `ModificationBlocker::AccountFrozenFull` publique, constructeur filtrant testé) accepté.
+  Gates au dernier commit de code `10c826650` : nextest complète **7515 passés, 20 ignorés** (`logs/2-final-p1`, dev2) ;
+  frontend vert ; E2E partiel **40 passés, 6 ignorés** (`logs/2-e2e`). Captures `captures/2-*.png` (quatre).
 
 ## Dev Agent Record
 

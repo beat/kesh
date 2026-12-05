@@ -104,7 +104,7 @@ async function lever(ctx: APIRequestContext, id: number, data: Record<string, nu
 	});
 }
 
-test('gel complet : la fiche dit la cause, l’écriture est en lecture seule', async ({ page }, testInfo) => {
+test('gel complet : la fiche dit le motif et son remède, ni Modifier ni Supprimer', async ({ page }, testInfo) => {
 	await login(page);
 	const ctx = await authedApiContext(page);
 	let m: Montage | undefined;
