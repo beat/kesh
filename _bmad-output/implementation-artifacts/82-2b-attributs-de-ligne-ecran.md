@@ -1,6 +1,6 @@
 # Story 82-2b : Le geste « attributs de ligne », écran — « Modifier les attributs » sur la fiche d'écriture, et le manuel
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : l'écran (bouton et dialogue de la fiche d'écriture), son i18n, ses tests Vitest, son E2E partiel, ses
@@ -336,7 +336,7 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   marqué quand il est devenu inactif, « (défaut du compte) » sur le défaut du compte, aucun « Selon compte » — le
   comportement du composant lui-même n'est pas re-testé (81-1d le couvre) ; **codes de test tirés de la fixture
   `jeu-suisse.test-helper.ts` de 81-1d ou d'une fixture propre, retrouvés par genre et catégorie, par un `find` local (le helper n'a pas de recherche par genre, *validation PA1, L5*) ;
-  `par(codes, 'TVA')` du helper, qui cherche par nom écrit en dur, n'est pas employé (règle de la ligne 352, *validation PA2, M1*) ;
+  `par(codes, 'TVA')` du helper, qui cherche par nom écrit en dur, n'est pas employé (règle de l'E2E partiel ci-après, « jamais par un nom écrit en dur », et des consignes de l'epic, *validation PA2, M1 et PA3, L1*) ;
   jamais par un ancien nom (`VN`, `400N`…)** ; base déclarée
   seulement sur une ligne `tax`) ; **ligne `tax` : `accountType` du sélecteur à `null`, un code de vente ou d'achat en
   tête et non sous « Autres codes… »** ; **liste des codes** : `loading` (cellules désactivées, phrase), `error`
@@ -758,3 +758,14 @@ cette fille.
   que dans la ligne de dépendance 81-1c (`:33`) et dans les interdictions (`:340`). Statut laissé `drafted` : un MEDIUM remédié appelle une passe de contrôle.
   Axes non exercés : aucune compilation ni test (revue statique, consignes) ; `Dialog.Content` du dialogue (spécifié,
   non encore écrit) ; comportement réel de bits-ui sous overflow ; PDF du manuel ; 81-5a (`drafted`, non relue).
+- 2026-12-05 — **Validation PA3** (passe ciblée, une lentille : chasseur de régressions, contexte frais ; périmètre la
+  seule remédiation de PA2, commit `019da76fc` ; rapport `82-2b-validate-pA3.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  1 LOW** avant remédiation. (L1) la remédiation de PA2 renvoyait à « la ligne 352 », numéro fragile (la règle « jamais
+  par un nom écrit en dur » est à la ligne 353, dans le paragraphe de l'E2E partiel, et le numéro se décale à chaque
+  édition) : remédié, le renvoi est textuel. Vérifié au code, sans écart : `par` de `jeu-suisse.test-helper.ts:98` cherche
+  par `x.code === code` (nom en dur), le helper n'a aucune recherche par genre (`:48`, `:66`, `:86`, `:98`), les champs
+  `kind` et `rateCategory` existent sur la fixture (`codeDeFixture`) ; le seul `par(codes, 'TVA')` restant hors Change Log
+  est cité pour être écarté (`:339`), les autres sont dans des entrées passées (PA1 `:728`, PA2 `:744`), non réécrites ;
+  aucun ancien nom de code prescrit (`VN`, `400N` seulement en interdiction `:340` et dépendance `:33`), aucune note de
+  « limite provisoire ». Axes non exercés : aucune compilation ni test (revue statique) ; 81-1c et 81-1d non fusionnées
+  (helper lu sur la branche). **Statut : `ready-for-dev`** (0 finding au-dessus de LOW).
