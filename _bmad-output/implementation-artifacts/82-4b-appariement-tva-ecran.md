@@ -48,11 +48,11 @@ exactement ce qui change**.
 ## Acceptance Criteria
 
 **AC-1 — Où.** La page `/journal-entries/vat-recoding` (82-3c) porte deux onglets (rôle ARIA `tablist`), l'onglet choisi
-dans l'URL (`?vue=lignes` par défaut, `?vue=appariement`), sans changer le titre d'onglet de la page. Composant
+dans l'URL (`?vue=lignes` par défaut, `?vue=appariement` ; une valeur inconnue retombe sur `lignes` ; un changement d'onglet ajoute une entrée d'historique, `goto` sans `replaceState`, pour que le retour arrière y ramène), sans changer le titre d'onglet de la page. Patron ARIA des onglets : `role="tablist"`, `role="tab"` avec `aria-selected` et `aria-controls`, `role="tabpanel"` étiqueté par son onglet, un seul onglet dans l'ordre de tabulation, flèches gauche et droite pour passer de l'un à l'autre. Composant
 `frontend/src/lib/features/vat-recoding/VatPairingTab.svelte` ; client et types dans la feature `vat-recoding/`
 (`vat-pairing.api.ts`, `vat-pairing.types.ts`), fonctions pures dans `vat-pairing.ts`. Même garde de rôle (`+page.ts` de
 82-3c, inchangé), même bouton d'entrée depuis la liste des écritures. **Période partagée** entre les deux onglets (une seule
-valeur ; changer d'onglet ne relance aucun appel avant « Afficher »).
+valeur ; changer d'onglet ne relance aucun appel avant « Afficher »). **Après un compte rendu d'application, les résultats de l'autre onglet sont périmés** (les bases appariées ont reçu un code : elles quittent « Lignes sans code ») : ils sont vidés et l'onglet l'indique (« Relancez l'affichage »), sans appel automatique.
 
 **AC-2 — Filtres et borne.** Ceux de 82-3c (AC-2 de sa fiche), **réemployés** (composant de filtre de période ; C-82-4b-2),
 sans liste de comptes. Borne basse, `firstAssessedYear: null` et refus `400` : mêmes affichages que 82-3c. Total : « N lignes
@@ -64,17 +64,25 @@ contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis 
   forme suisse), la mention « la base recevra aussi ce code » quand `newBaseLineIds` n'est pas vide, et une **case
   décochée au départ** (un lien n'est posé que sur confirmation ; `CLAUDE.md` § *Un appariement propose*) ;
 - **chaque ligne à rattacher** : sa raison traduite par `raisonARattacher(reason)` (`vat-pairing.ts`, table close, AC-6), une
-  phrase de remède (`AMBIGUOUS`, `NO_MATCH`, `NO_BASE`, `SEVERAL_CODES` : « rattachez-la à la main depuis la fiche de
-  l'écriture » ; `NET_RATE_VAT_LINE` : « en TDFN ou au taux forfaitaire, l'écriture ne porte pas de ligne de TVA :
-  corrigez-la » ; `NOT_ASSESSED` : « la société n'est pas assujettie à cette date » ; `RECEIVED_MODE`,
-  `DEFERRED_VAT_ACCOUNT` : « pas encore pris en charge par Kesh » ; `RATE_MISSING` : « aucun taux à cette date ») et le lien
-  vers la fiche de l'écriture (`EntryLink`, `newTab`) ; aucune case ;
+  phrase de remède **par famille** : `AMBIGUOUS`, `NO_MATCH`, `NO_BASE` : « rattachez-la à la main depuis la fiche de
+  l'écriture » (*Modifier les attributs*, 82-2b ; pour `NO_BASE`, la base d'une TVA à l'importation s'y déclare) ;
+  `SEVERAL_CODES` : « une seule ligne de TVA pour plusieurs codes : corrigez l'écriture pour scinder la ligne » (le dialogue
+  de 82-2b ne scinde aucune ligne et ne change aucun montant : il ne remédie pas à cette raison) ; `NET_RATE_VAT_LINE` :
+  « en TDFN ou au taux forfaitaire, l'écriture ne porte pas de ligne de TVA : corrigez-la » ; `NOT_ASSESSED` : « la société
+  n'est pas assujettie à cette date » ; `RECEIVED_MODE`, `DEFERRED_VAT_ACCOUNT` : « pas encore pris en charge par Kesh » ;
+  `RATE_MISSING` : « aucun taux de TVA à cette date : complétez les taux » — et le lien vers la fiche de l'écriture
+  (`EntryLink`, `newTab`) ; aucune case ; une raison d'écriture (`pairing.reason`) se dit **une fois** pour l'écriture, non
+  par ligne ;
 - **états** : `etatEcriture` de 82-3c **réemployée** (précédence réévaluation > refus de gel > refus à blanc > accusé >
-  permis, rôle `Admin` / `Comptable`) — un refus à blanc (`check.refusal`) désactive les cases de l'écriture sans
-  libération possible (l'onglet n'a pas de sélecteur de code : la remédiation passe par la fiche ; C-82-4b-3) ;
-  `check.warnings` affichés par `vat-entry-warnings.ts` (81-5a) ;
-- **paire contre-passée** : cocher une paire d'une écriture coche les paires de **même rang** de sa contre-passation si
-  elle est sur la page et sélectionnable ; sinon une phrase le dit, sans bloquer (82-2, Q-82-2-3) ;
+  permis, rôle `Admin` / `Comptable`), appelée **sans `choix`** (aucun sélecteur) : un refus à blanc (`check.refusal`)
+  désactive les cases de l'écriture **sans libération possible** (la remédiation passe par la fiche ; C-82-4b-3) et
+  s'affiche par `motifRefus(check.refusal.code, …)` de 82-3c avec le rang de la ligne ; `check.warnings` affichés par
+  `vat-entry-warnings.ts` (81-5a) ;
+- **paire contre-passée** : une paire se **reconnaît par le rang de sa ligne de TVA** (position de `taxLineId` dans `lines[]`
+  de son écriture) **et son `vatCodeId`** ; cocher une paire d'une écriture coche, dans sa contre-passation (nommée par
+  `reversesEntryId` / `reversedByEntryId`), la paire de même rang de ligne de TVA et de même code, si elle est sur la page
+  et sélectionnable ; sinon (absente de la page, refusée, ou aucune paire de ce rang et de ce code) une phrase le dit, sans
+  bloquer (82-2, Q-82-2-3) ;
 - **filtre local** « masquer les écritures sans proposition » (case, page courante seulement, aucun appel) ;
 - **accessibilité** (exigences de 82-3c, AC-3) : cause en texte lié (`aria-describedby`), nom accessible de chaque case
   (« Apparier la TVA de la ligne 3 de l'écriture n° 41 »), compteur et compte rendu en `aria-live="polite"`.
@@ -83,13 +91,15 @@ contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). Puis 
 sélectionnables) ; compteur « N liens dans M écritures » ; « Apparier la sélection », désactivé pendant l'envoi et sur
 sélection vide. Corps par une fonction pure `corpsAppariement(selection, entries)` (`vat-pairing.ts`) : par écriture,
 `entryId`, `version` de l'aperçu, les paires cochées (`taxLineId`, `vatCodeId`, `baseLineIds` tels que lus) ; découpage en
-lots aux bornes de 82-3b (constantes de `vat-recoding.types.ts`, 82-3c, réemployées ; lignes comptées = bases à coder +
-lignes de TVA), une écriture et sa contre-passation gardées ensemble — **par la fonction de découpage de 82-3c**, rendue
+lots aux bornes de 82-3b (constantes de `vat-recoding.types.ts`, 82-3c, réemployées ; lignes comptées = `newBaseLineIds` des
+paires cochées + leurs lignes de TVA, comme le serveur compte les lignes posées, 82-4a AC-4), une écriture et sa contre-passation gardées ensemble — **par la fonction de découpage de 82-3c**, rendue
 générique sur l'élément si besoin (C-82-4b-2). Accusé avant l'envoi, rejeu « Confirmer et réessayer » avec le corps
 conservé, compte rendu (« N écritures appariées, M refusées »), arrêt sur erreur globale, réponse perdue : **ceux de
 82-3c** (AC-5, AC-6 de sa fiche), réemployés. `motifRefus` de 82-3c gagne `VAT_PAIRING_NO_LONGER_MATCHES` (« la
-proposition a changé depuis l'affichage : rechargez la page ») ; après le compte rendu, la page se relit (les lignes
-appariées disparaissent).
+proposition a changé depuis l'affichage : rechargez la page », avec le rang de la ligne de TVA lu par `details.taxLineId`
+dans l'aperçu) ; le compte rendu de 82-3c liste aussi les avertissements des écritures appariées (`warnings` de
+`accepted[]`) et signale une paire contre-passée **appariée d'un seul côté** ; après le compte rendu, la page se relit (les
+lignes appariées disparaissent ; une écriture dont une ligne de TVA reste à rattacher demeure listée).
 
 **AC-5 — Pagination.** Celle de 82-3c (pile de curseurs, sélection par page, 50 / 100 / 200), réemployée.
 
@@ -97,17 +107,24 @@ appariées disparaissent).
 garde son préfixe pour `lint-i18n-ownership`) ; `raisonARattacher` est une table close (raison → `[suffixe de clé, repli
 français]`, un seul site de gabarit `i18nMsg`, patron de `motifRefus`) inscrite aux tables des gardes de clés dynamiques de
 `frontend/src/lib/shared/i18n-keys.test.ts` (relues à T0) ; une raison inconnue s'affiche par son code, jamais vide ;
-`sitesTotal` recompté depuis la source après la fusion ; aucune fonction `*Label` à littéral ; un repli par clé.
+`sitesTotal` recompté depuis la source après la fusion ; aucune fonction `*Label` à littéral ; un repli par clé. **Garde de
+81-5a sur `docs/api-external.md`** : 82-4a ajoute `VAT_PAIRING_NO_LONGER_MATCHES` (qui commence par `VAT_`) au tableau des
+codes d'erreur ; la story le **classe dans `AUTRES_CODES_VAT`** (comme 82-3c pour `VAT_RECODING_*`), la forme de la garde
+relue à T0, faute de quoi elle rougit. La phrase de `VAT_PAIRING_NO_LONGER_MATCHES` s'ajoute à la table de `motifRefus`
+(même gabarit, une seule clé, dans le bloc `vat-recoding-pairing-`), non à une seconde table.
 
 **AC-7 — Tests.**
 - **Vitest** : `corpsAppariement` (paires cochées seules, lot découpé, paire contre-passée gardée, écriture sans paire
   cochée omise, accusé) ; `raisonARattacher` (chaque raison, raison inconnue) ; onglet : onglets et URL, période partagée,
   rendu d'une écriture de chaque état et de chaque raison, case décochée au départ, mention « la base recevra aussi ce
-  code », filtre local, paire contre-passée cochée ensemble, confirmation d'accusé, compte rendu avec
+  code », filtre local, paire contre-passée cochée ensemble (rang et code identiques ; sans paire de même rang : phrase),
+  `SEVERAL_CODES` sans renvoi au dialogue, onglet périmé après application, valeur de `vue` inconnue, clavier des onglets,
+  confirmation d'accusé, compte rendu avec
   `VAT_PAIRING_NO_LONGER_MATCHES`, relecture, double clic (un envoi), pagination.
 - **E2E partiel** (`frontend/tests/e2e/vat-pairing.spec.ts`, sélecteurs par `data-testid`) : société de démonstration
-  assujettie (année réglée posée par l'API), défaut de compte sur une charge, trois écritures d'achat sans code portant
-  l'impôt préalable (une exacte, une à deux centimes, une à deux bases du même taux et deux TVA égales) ; l'onglet propose la
+  assujettie (année réglée posée par l'API **après** la création des écritures, pour que celles-ci restent sans code), défaut
+  de compte sur les charges, trois écritures d'achat sans code portant l'impôt préalable (une exacte, une à deux centimes,
+  une à deux charges de codes par défaut distincts au même taux et deux lignes de TVA égales) ; l'onglet propose la
   première, laisse les deux autres à rattacher (`NO_MATCH`, `AMBIGUOUS`) ; l'utilisateur coche et applique ; la fiche de
   l'écriture appariée montre les codes, rôles et groupes (colonne de 81-5a), montants inchangés ; la liste relue ne la
   montre plus.
@@ -120,7 +137,7 @@ français]`, un seul site de gabarit `i18nMsg`, patron de `motifRefus`) inscrite
 82-3c « Recoder la TVA des écritures existantes » : un paragraphe « Apparier les lignes de TVA » — ce que fait l'onglet, la
 règle (base × taux à un centime près par ligne de base, part déductible, une seule lecture possible), la case jamais cochée
 d'office, chaque raison « à rattacher » et son remède (fiche de l'écriture et dialogue « Modifier les attributs » de 82-2b ;
-correction en TDFN ; base déclarée d'une TVA à l'importation), le recalcul au moment d'appliquer ; un `\keshscreenshot` de
+correction de l'écriture pour une TVA commune à plusieurs codes et en TDFN ; base déclarée d'une TVA à l'importation), le recalcul au moment d'appliquer ; un `\keshscreenshot` de
 l'onglet. PDF non commité dans la branche.
 
 **AC-9 — Transversal.** *Audit* : rien côté client (une entrée du geste par écriture, 82-4a). *RBAC* : Administrateur et
@@ -175,6 +192,14 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   retour arrière y ramènent.
 - **C-82-4b-2** — **Réemploi des pièces de 82-3c** (filtre de période, pagination, accusé, compte rendu, découpage,
   `etatEcriture`, `motifRefus`) ; extraites à T0 si 82-3c ne les a pas détachées. Alternative : recopier — refusé (DRY).
+  ⚠️ *(validation P1)* **82-3c ne nomme aucune de ces pièces et ne prévoit aucun onglet** (sa fiche : un seul écran
+  monolithique, `corpsApplication` qui découpe en lots à l'intérieur, `etatEcriture(entry, role, choix)` typée sur
+  l'écriture de 82-3b avec `candidate` et `proposal`). **Contrat que cette story relit puis, au besoin, fait extraire à
+  T0** : (a) une coque d'écran à onglets qui tient la période, l'accusé et le compte rendu ; (b) un composant de filtre de
+  période ; (c) une fonction de découpage en lots générique sur l'élément (clé d'écriture, nombre de lignes, partenaire
+  contre-passé) ; (d) `etatEcriture` sur un type structurel commun aux deux projections (identité, `version`, verdicts,
+  `check`, partenaire), `choix` facultatif ; (e) le dialogue d'accusé et le compte rendu. Les tests de 82-3c restent verts
+  sans retouche d'assertion ; si l'extraction touche plus que ces pièces, la story est redécoupée.
 - **C-82-4b-3** — **Pas de sélecteur de code ni de rattachement manuel dans l'onglet** : la proposition se confirme ou non ;
   le rattachement manuel passe par la fiche (dialogue de 82-2b). Alternative : un éditeur de paires dans l'onglet — un
   second écran du geste, à ajouter si l'usage le demande (Q-82-4b-2).
@@ -205,3 +230,16 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
 - 2026-12-05 — Fiche créée (agent de fiche, mode non interactif), fille de 82-4 : neuf AC, deux modules, dépendances 82-4a,
   82-3c, 82-2b (fiches), 81-1b (en revue), 88-2 (done sur sa branche). Choix C-82-4b-1 à C-82-4b-5, questions Q-82-4b-1,
   Q-82-4b-2. Statut `drafted`, validation à lancer.
+- 2026-12-05 — **Validation P1** (contexte frais) : **0 CRITICAL, 0 HIGH, 5 MEDIUM, 5 LOW** avant remédiation ; origine :
+  conception d'origine de la fiche, aucun recyclage. MEDIUM : remède de `SEVERAL_CODES` faux (le dialogue de 82-2b ne scinde
+  aucune ligne ; il faut corriger l'écriture, 82-4a AC-1) et `RATE_MISSING` sans remède (AC-3, AC-8) ; garde de 81-5a sur
+  `docs/api-external.md` : `VAT_PAIRING_NO_LONGER_MATCHES` à classer dans `AUTRES_CODES_VAT` (AC-6) ; « paire de même rang »
+  indéfinie pour la contre-passation (AC-3 : rang de la ligne de TVA et code) ; l'autre onglet restait périmé après une
+  application (AC-1) ; pièces « réemployables » de 82-3c inexistantes sous ces noms, `etatEcriture` typée sur la projection
+  de 82-3b (C-82-4b-2, contrat à extraire). LOW remédiés : refus à blanc sans motif affiché ni `choix` (AC-3), patron ARIA
+  des onglets, valeur de `vue` inconnue et historique (AC-1), compte rendu incomplet et rang de `VAT_PAIRING_NO_LONGER_MATCHES`
+  (AC-4), comptage des lignes d'un lot (AC-4), scénario E2E ambigu (AC-7). Axes exercés : contrat 82-4a (1), pièces de
+  82-3c (2), renvoi à 82-2b (3), i18n, gardes, manuel, captures, E2E, accessibilité (4), RBAC, accusé, paire contre-passée
+  (5) ; non exercé : exécution (aucun gate, par consigne). Statut laissé `drafted` : une passe P2 est requise après un
+  MEDIUM+ remédié. Point à porter à 82-3c (fiche non modifiée ici) : prévoir les onglets de sa page et détacher les pièces
+  de C-82-4b-2 (Q-82-4b-1).
