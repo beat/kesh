@@ -228,6 +228,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -270,6 +271,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -277,6 +279,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1946,6 +1949,7 @@ async fn posting_to_a_closed_closing_account_is_refused(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -2027,6 +2031,7 @@ async fn a_closed_closing_account_can_be_reopened_by_its_owner(pool: MySqlPool) 
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -2854,6 +2859,7 @@ async fn setup_fenetre(pool: &MySqlPool) -> (Ctx, i64, i64) {
                 credit,
                 project_id: None,
                 foreign: None,
+                vat: None,
             })
             .collect(),
         },
@@ -3185,6 +3191,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
                     currency: None,
                     own_fx_accounts: None,
                     mirror_account_id: mirror,
+                    default_vat_code_id: None,
                 },
             )
             .await
@@ -3234,6 +3241,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: Default::default(),
             mirror: MirrorChange::Set(mirror),
+            default_vat_code: Default::default(),
             parent: Default::default(),
         };
         accounts::update(&pool, source, a.version, user_id, changes, true)
@@ -3668,6 +3676,7 @@ async fn a_mirror_under_a_group_of_another_type_dissolves_it_and_its_ancestors(p
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: Default::default(),
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
             parent: ParentChange::Under(ex.id("10")),
         },
         true,

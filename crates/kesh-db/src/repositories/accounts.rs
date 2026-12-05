@@ -14,15 +14,16 @@ use sqlx::mysql::MySqlPool;
 
 use crate::entities::Company;
 use crate::entities::account::{
-    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FxAccounts, FxAccountsOrigin,
-    GroupKind, GroupMember, GroupProposal, GroupsOutcome, MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS,
-    MirrorChange, MirrorLink, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
+    FxAccounts, FxAccountsOrigin, GroupKind, GroupMember, GroupProposal, GroupsOutcome,
+    MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, MirrorChange, MirrorLink, NewAccount, OwnFxAccounts,
+    OwnFxAccountsChange, ParentChange,
 };
 use crate::entities::audit_log::NewAuditLogEntry;
 use crate::errors::{
     AccountGroupReason, AccountIsMirrorReason, CurrencyUseSite, DbError, FxAccountField,
     FxAccountReason, FxDesignation, GroupStepError, MirrorReason, MirrorSourceAccount,
-    ParentDesignation, map_db_error,
+    ParentDesignation, VatCodeReferenceReason, map_db_error,
 };
 use crate::repositories::{audit_log, company_invoice_settings};
 
@@ -43,7 +44,7 @@ macro_rules! columns {
     () => {
         "id, company_id, number, name, account_type, parent_id, active, role, postable, \
          currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id, \
-         version, created_at, updated_at"
+         default_vat_code_id, version, created_at, updated_at"
     };
 }
 
@@ -91,6 +92,9 @@ fn account_snapshot_json(account: &Account) -> serde_json::Value {
         "fxLossAccountId": account.fx_loss_account_id,
         // Story 47-1 : sans lui, le diff before/after d'une pose de miroir serait vide.
         "mirrorAccountId": account.mirror_account_id,
+        // Story tva1-4a (AC-4) : `null` compris, sans quoi le diff before/after
+        // d'un changement de défaut serait vide.
+        "defaultVatCodeId": account.default_vat_code_id,
         "version": account.version,
     })
 }
@@ -99,7 +103,7 @@ fn account_snapshot_json(account: &Account) -> serde_json::Value {
 ///
 /// La règle vit dans `kesh-core` — source unique partagée avec la validation des
 /// plans comptables JSON. On la joint par la représentation textuelle commune
-/// des deux enums jumeaux plutôt que par un `match` à 10 bras, qui deviendrait
+/// des deux enums jumeaux plutôt que par un `match` à 12 bras, qui deviendrait
 /// une quatrième source à synchroniser.
 fn check_role_account_type(
     role: Option<AccountRole>,
@@ -331,13 +335,27 @@ pub async fn create_in_tx(
         return Err(role_conflict(role, holder));
     }
 
+    // Story tva1-4a (AC-4) : le code TVA par défaut, jugé après les refus
+    // existants et avant l'`INSERT` (le compte n'a pas encore d'identifiant).
+    check_default_vat_code_in_tx(
+        tx,
+        new.company_id,
+        None,
+        new.role,
+        new.default_vat_code_id,
+        None,
+        new.default_vat_code_id,
+    )
+    .await?;
+
     // Story 37-1 : la devise et les comptes propres s'écrivent tels que reçus
     // (déjà normalisés par l'appelant) ; le schéma refuse une graphie hors
     // `[A-Z]{3}`, `CHF`, et des comptes propres dépareillés ou sur un compte CHF.
     let result = sqlx::query(
         "INSERT INTO accounts (company_id, number, name, account_type, parent_id, role, postable, \
-             currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id, \
+             default_vat_code_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(&new.number)
@@ -350,6 +368,7 @@ pub async fn create_in_tx(
     .bind(new.own_fx_accounts.map(|o| o.gain))
     .bind(new.own_fx_accounts.map(|o| o.loss))
     .bind(new.mirror_account_id)
+    .bind(new.default_vat_code_id)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -825,6 +844,58 @@ fn is_no_op_change(before: &Account, changes: &AccountUpdate) -> bool {
         // pas un changement ; sans cette comparaison, un `PUT` qui ne change que
         // le parent serait ignoré en silence.
         && changes.parent.resolve(before.parent_id) == before.parent_id
+        // Story tva1-4a (AC-4) : reposer le défaut en place n'est pas un changement.
+        && changes.default_vat_code.resolve(before.default_vat_code_id) == before.default_vat_code_id
+}
+
+/// Juge le code TVA par défaut d'un compte (Story tva1-4a, AC-4), **dans la
+/// transaction du dépôt**, après les refus existants de la création et de la
+/// modification et avant l'écriture. Trois refus, dans cet ordre :
+///
+/// 1. le code posé (`posed`, seulement quand le corps pose un code) est
+///    inconnu ou d'une autre société → [`DbError::VatCodeReferenceRefused`]
+///    raison `Unknown` ;
+/// 2. il est inactif, **sauf** s'il est déjà le défaut du compte (`current`) →
+///    même variante, raison `Inactive` ;
+/// 3. le compte, de rôle effectif `role`, est un compte de TVA et porte un
+///    défaut après le geste (`effective`) — y compris quand c'est le rôle qui
+///    change sur un compte qui porte déjà un défaut →
+///    [`DbError::VatDefaultOnVatAccount`] (`account_id` : `None` à la création).
+///
+/// Lecture du code **non verrouillante** (`vat_codes::find_by_id_for_company`,
+/// décision C-0-4) : la transaction d'un compte tient déjà `companies`, que le
+/// `PUT` et le `DELETE` d'un code prennent `FOR UPDATE` — les deux gestes
+/// s'excluent. La clé étrangère `fk_accounts_default_vat_code` reste le filet.
+async fn check_default_vat_code_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    account_id: Option<i64>,
+    role: Option<AccountRole>,
+    posed: Option<i64>,
+    current: Option<i64>,
+    effective: Option<i64>,
+) -> Result<(), DbError> {
+    if let Some(code_id) = posed {
+        match super::vat_codes::find_by_id_for_company(tx, company_id, code_id).await? {
+            None => {
+                return Err(DbError::VatCodeReferenceRefused {
+                    field: "defaultVatCodeId",
+                    reason: VatCodeReferenceReason::Unknown,
+                });
+            }
+            Some(code) if !code.active && current != Some(code_id) => {
+                return Err(DbError::VatCodeReferenceRefused {
+                    field: "defaultVatCodeId",
+                    reason: VatCodeReferenceReason::Inactive,
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    if effective.is_some() && role.is_some_and(|r| r.is_vat_account()) {
+        return Err(DbError::VatDefaultOnVatAccount { account_id });
+    }
+    Ok(())
 }
 
 /// La société d'un compte, lue **sur le pool, hors transaction** (Story 37-1,
@@ -1475,10 +1546,28 @@ pub async fn update_in_tx(
         }
     }
 
+    // Story tva1-4a (AC-4) : le code TVA par défaut, résolu ici, sous le
+    // `FOR UPDATE` du compte, jugé après les refus existants et avant l'écriture.
+    let default_vat_code_id = changes.default_vat_code.resolve(before.default_vat_code_id);
+    let posed = match changes.default_vat_code {
+        DefaultVatCodeChange::Set(code_id) => Some(code_id),
+        DefaultVatCodeChange::Unchanged | DefaultVatCodeChange::Clear => None,
+    };
+    check_default_vat_code_in_tx(
+        tx,
+        company_id,
+        Some(id),
+        changes.role,
+        posed,
+        before.default_vat_code_id,
+        default_vat_code_id,
+    )
+    .await?;
+
     let rows = sqlx::query(
         "UPDATE accounts SET name = ?, account_type = ?, role = ?, postable = ?, \
          currency = ?, fx_gain_account_id = ?, fx_loss_account_id = ?, mirror_account_id = ?, \
-         parent_id = ?, \
+         parent_id = ?, default_vat_code_id = ?, \
          version = version + 1 WHERE id = ? AND version = ? AND active = TRUE",
     )
     .bind(&changes.name)
@@ -1490,6 +1579,7 @@ pub async fn update_in_tx(
     .bind(own_fx.map(|o| o.loss))
     .bind(mirror)
     .bind(parent_id)
+    .bind(default_vat_code_id)
     .bind(id)
     .bind(version)
     .execute(&mut **tx)
@@ -1916,6 +2006,7 @@ pub async fn apply_groups(
                         currency: None,
                         own_fx_accounts: None,
                         mirror_account_id: None,
+                        default_vat_code_id: None,
                     },
                 )
                 .await
@@ -1944,6 +2035,7 @@ pub async fn apply_groups(
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Under(group_id),
                 mirror: MirrorChange::Unchanged,
+                default_vat_code: DefaultVatCodeChange::Unchanged,
             };
             let after = update_in_tx(
                 &mut tx, company_id, m.id, m.version, user_id, changes, false,
@@ -2428,6 +2520,11 @@ pub async fn reactivate(
 /// utiliser `bulk_create_from_chart` qui gère le tri topologique et la résolution.
 ///
 /// Soit tous les comptes sont créés, soit aucun (rollback complet).
+///
+/// Story tva1-4a (AC-4) : `default_vat_code_id` est **lié** comme la devise,
+/// mais **non jugé** — ni la société du code, ni son état, ni le rôle du
+/// compte : cette fonction n'a pas d'appelant de production, et tout appelant
+/// futur juge ces refus avant elle (la clé étrangère reste le filet).
 pub async fn bulk_create(
     pool: &MySqlPool,
     accounts: Vec<NewAccount>,
@@ -2445,8 +2542,8 @@ pub async fn bulk_create(
         // passent `None` : comptes neufs en CHF).
         let result = sqlx::query(
             "INSERT INTO accounts (company_id, number, name, account_type, parent_id, role, postable, \
-                 currency, fx_gain_account_id, fx_loss_account_id) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 currency, fx_gain_account_id, fx_loss_account_id, default_vat_code_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(new.company_id)
         .bind(&new.number)
@@ -2458,6 +2555,7 @@ pub async fn bulk_create(
         .bind(&new.currency)
         .bind(new.own_fx_accounts.map(|o| o.gain))
         .bind(new.own_fx_accounts.map(|o| o.loss))
+        .bind(new.default_vat_code_id)
         .execute(&mut *tx)
         .await
         .map_err(map_db_error)?;
@@ -4583,6 +4681,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -4621,6 +4720,7 @@ mod tests {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: debit_account,
@@ -4628,6 +4728,7 @@ mod tests {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: credit_account,
@@ -4635,6 +4736,7 @@ mod tests {
                         credit: Decimal::from(150),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -4673,6 +4775,7 @@ mod tests {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: credit_account,
@@ -4680,6 +4783,7 @@ mod tests {
                         credit: Decimal::from(100),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -4834,6 +4938,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -4896,6 +5001,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -4941,6 +5047,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,
@@ -4976,6 +5083,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5015,6 +5123,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5057,6 +5166,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5107,6 +5217,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,
@@ -5179,6 +5290,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5221,6 +5333,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5258,6 +5371,7 @@ mod tests {
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror_account_id: None,
+            default_vat_code_id: None,
         };
         let account = create(&pool, admin_user_id, new).await.unwrap();
         assert_eq!(account.number, "T100");
@@ -5295,6 +5409,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5314,6 +5429,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5356,6 +5472,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5375,6 +5492,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5399,6 +5517,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5431,6 +5550,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5467,6 +5587,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5487,6 +5608,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5519,6 +5641,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5575,6 +5698,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5593,6 +5717,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5664,6 +5789,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5773,6 +5899,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5793,6 +5920,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5837,6 +5965,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5856,6 +5985,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5960,6 +6090,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6018,6 +6149,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6040,6 +6172,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6082,6 +6215,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6213,6 +6347,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6418,6 +6553,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6503,6 +6639,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6698,7 +6835,8 @@ mod tests {
             );
         }
 
-        // Et la liste FERMÉE des 10 rôles du CHECK doit couvrir l'enum : un 11ᵉ
+        // Et la liste FERMÉE des 12 rôles du CHECK (dix d'origine, plus les deux
+        // rôles différés de la Story tva1-4a) doit couvrir l'enum : un 13ᵉ
         // rôle ajouté côté Rust sans migration passerait la comparaison
         // ci-dessus (elle ne porte que sur les 8 singletons) puis échouerait au
         // premier POST en 4025 « CONSTRAINT chk_accounts_role failed ».

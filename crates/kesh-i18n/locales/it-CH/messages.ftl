@@ -4864,6 +4864,13 @@ audit-log-action-vat-code-swiss-set-installed = Set svizzero di codici IVA insta
 error-vat-code-duplicate = Il codice IVA « { $code } » esiste già nella società.
 error-vat-code-in-use = Questo codice IVA è utilizzato: non si elimina e non cambia né genere, né cifra, né categoria, né metodi (si disattiva).
 
+## Story tva1-4a (Epic 81, #396) — riga di registrazione codificata e codice IVA
+## predefinito di un conto. `field`: il campo dell’API.
+error-vat-role-deferred-not-supported = I ruoli IVA differiti (base_deferred, tax_deferred) non sono ancora supportati: usate base o tax.
+error-vat-default-on-vat-account = Un conto IVA non porta un codice IVA predefinito.
+error-vat-code-reference-unknown = { $field }: codice IVA sconosciuto nella società.
+error-vat-code-reference-inactive = { $field }: questo codice IVA è disattivato.
+
 ## Story tva1-1b (Epic TVA-1, #394) — schermata Impostazioni → Codici IVA.
 vat-codes-title = Codici IVA
 vat-codes-settings-card = I codici IVA dicono che cos’è ogni operazione per il rendiconto (vendite, imposta precedente, esenzioni, fuori campo); installate qui il set svizzero.

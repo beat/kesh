@@ -4869,6 +4869,13 @@ audit-log-action-vat-code-swiss-set-installed = Swiss set of VAT codes installed
 error-vat-code-duplicate = The VAT code “{ $code }” already exists in this company.
 error-vat-code-in-use = This VAT code is in use: it cannot be deleted, and its kind, box, category and methods cannot change (it can be deactivated).
 
+## Story tva1-4a (Epic 81, #396) — coded journal entry line and default VAT code
+## of an account. `field`: the API field.
+error-vat-role-deferred-not-supported = Deferred VAT roles (base_deferred, tax_deferred) are not supported yet: use base or tax.
+error-vat-default-on-vat-account = A VAT account does not carry a default VAT code.
+error-vat-code-reference-unknown = { $field }: VAT code unknown in the company.
+error-vat-code-reference-inactive = { $field }: this VAT code is deactivated.
+
 ## Story tva1-1b (Epic TVA-1, #394) — Settings → VAT codes screen.
 vat-codes-title = VAT codes
 vat-codes-settings-card = VAT codes say what each transaction is for the VAT return (sales, input tax, exemptions, outside the scope); install the Swiss set here.

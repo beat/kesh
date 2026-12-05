@@ -327,6 +327,7 @@ async fn reconciliation_isolates_non_invoice_entries(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["2000"],
@@ -334,6 +335,7 @@ async fn reconciliation_isolates_non_invoice_entries(pool: MySqlPool) {
                     credit: dec!(500.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

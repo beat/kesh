@@ -2003,6 +2003,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
         project_id: None,
         // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
         foreign: None,
+        vat: None,
     });
     // (1..M) Crédit produit HT, une ligne par compte effectif, montant > 0,
     // `account_id` croissant. Σ de ces lignes == total_ht (aucun arrondi sur le
@@ -2015,6 +2016,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
                 credit: *amount,
                 project_id: None,
                 foreign: None,
+                vat: None,
             });
         }
     }
@@ -2034,6 +2036,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
                     credit: *amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 });
             }
         }
@@ -2090,6 +2093,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
             },
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     Ok(generated)

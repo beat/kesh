@@ -40,7 +40,13 @@ const VAT_CODE_COLS: &str = "id, company_id, code, label, kind, form_box, rate_c
 /// `information_schema.KEY_COLUMN_USAGE` et exige que chaque clé étrangère vers
 /// `vat_codes` figure ici ou à [`CLES_QUI_NE_SONT_PAS_DES_EMPLOIS`]. Une story qui
 /// ajoute une colonne codée (compte, ligne d'écriture, article…) l'inscrit ici.
-pub const EMPLOIS: &[(&str, &str)] = &[("vat_code_equivalences", "equivalent_code_id")];
+pub const EMPLOIS: &[(&str, &str)] = &[
+    ("vat_code_equivalences", "equivalent_code_id"),
+    // Story tva1-4a (AC-7, C-4-12) : la ligne d'écriture codée et le code par
+    // défaut d'un compte.
+    ("journal_entry_lines", "vat_code_id"),
+    ("accounts", "default_vat_code_id"),
+];
 
 /// Les clés étrangères vers `vat_codes(id)` qui ne sont **pas** des emplois :
 /// la source d'une équivalence (`ON DELETE CASCADE`), qui disparaît avec son code.
@@ -242,8 +248,13 @@ pub async fn update_in_tx(
 }
 
 /// Supprime un code, avec verrou optimiste ; ses équivalences sources partent
-/// avec lui (`CASCADE`). L'appelant a vérifié qu'il n'est pas employé
-/// ([`references_of_in_tx`]). Absent ou d'une autre société → `NotFound`.
+/// avec lui (`CASCADE`). L'appelant a compté ses emplois
+/// ([`references_of_in_tx`], lecture non verrouillante) ; un emploi posé entre
+/// ce décompte et la suppression fait échouer le `DELETE` sur la clé étrangère
+/// `RESTRICT` de l'emploi — [`DbError::ForeignKeyViolation`] dont le message
+/// commence par `Cannot delete or update a parent row` (1451), que la route
+/// traduit en `409 VAT_CODE_IN_USE` (Story tva1-4a, AC-7, C-0-4). Absent ou
+/// d'une autre société → `NotFound`.
 pub async fn delete_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,

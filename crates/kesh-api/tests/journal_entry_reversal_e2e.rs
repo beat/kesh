@@ -188,6 +188,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -222,6 +223,7 @@ async fn make_entry(
                     credit: dec!(0),
                     project_id: projects.0,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -229,6 +231,7 @@ async fn make_entry(
                     credit: dec!(100.00),
                     project_id: projects.1,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1380,6 +1383,7 @@ async fn make_entry_on(
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -1387,6 +1391,7 @@ async fn make_entry_on(
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2893,6 +2898,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -2900,6 +2906,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
                     credit: dec!(5000.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2985,6 +2992,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -2992,6 +3000,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -3608,6 +3617,7 @@ async fn reversal_group_survives_retyping_and_bank_attachment_and_dissolves(pool
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
             parent: Default::default(),
         },
         true,
