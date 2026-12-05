@@ -225,6 +225,7 @@ Paramètres :
     `BINARY rate_source = 'revaluation'`), mais cette fonction est **privée et unitaire** : la liste lit `rate_source`
     avec les lignes de la page (une requête, ou une requête en lot `entry_id IN (…)`), jamais une lecture par écriture ;
     le critère s'extrait en une fonction pure partagée avec `has_revaluation_line` (DRY) ;
+  - **`check` sans contrôle à blanc** *(validation P4, demande de 82-4a P3)* : `check` est **toujours présent** ; pour une écriture **sans aucune proposition** (aucune candidate proposée : défaut absent, raison de l'écriture, non assujettie…), **refusée** par les gels (`vatAttributes.verdict` = `refused`) ou **de réévaluation** (`fxRevaluation: true`), rien n'y serait posé : `check` = `{ "warnings": [] }`, aucun contrôle de 81-4b n'est joué et aucune lecture de plus n'est faite ; le refus des gels se lit à `vatAttributes`, jamais à `check.refusal`. Test : une écriture de chaque cas rend `{ "warnings": [] }`.
   - `check` (AC-3) : `{ "warnings": [ … ] }` ou `{ "refusal": { "code": "VAT_…", "line": n, "group": g, "reason": r } }`
     *(validation P2, demande de 82-3c)* : `line` = `lineOrder` (1-based) de la ligne refusée **dans l'écriture** (le
     rang `LigneACoder.rang` de 81-4b, le même que `details.line` du refus unitaire de 82-2a), à rapprocher de
