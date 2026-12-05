@@ -1243,6 +1243,39 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (`accepts_account_type`), un compte de produit recevrait `ACCOUNT_ROLE_INVALID_FOR_TYPE`. Précise C-5-32 a.
   Réversible.
 
+### Story tva1-5b — développement (2026-12-05)
+
+- **C-5b-dev-1** — *Contexte* : AC-1, source de `registration` et règle « liste chargée ». *Retenu* : le type des
+  lectures à trois états (`Lecture<T>` : `pending`, `loaded`, `failed`), `registrationOf(settings)` et
+  `vatDefaultShown(codes, settings, current)` sont des fonctions pures de `features/accounts/vat-default.ts`, testées
+  seules (tableau de vérité) ; la page ne fait que lire et appeler. *Alternatives* : la règle écrite dans la page en
+  `$derived` (non testable sans monter la page). *Réversibilité* : totale.
+- **C-5b-dev-2** — *Contexte* : C-5-26, `vat-lines.ts` absent (81-5a non fusionnée). *Retenu* : le fichier est créé avec
+  le seul `isVatAccountRole(role: string | null)` et son test ; `isVatTaxRole` et les fonctions du formulaire restent à
+  81-5a, qui ajoute au fichier sans recopier. `vat-code-visibility.ts` (`showVatCodeField`) est créé de même, à la
+  signature de 81-5a AC-1. *Alternatives* : poser aussi `isVatTaxRole` (code sans usage ici). *Réversibilité* : totale.
+- **C-5b-dev-3** — *Contexte* : AC-1, « le choix d'un rôle de TVA vide le champ » (C-5-28 c). *Retenu* : le vidage est un
+  `$effect` du composant (`disabled` vrai → `value = ''`), si bien que le banc le teste sans la page ; la page ne passe
+  que `disabled = isVatAccountRole(rôle)`. *Alternatives* : effet dans la page, deux fois (création, modification).
+  *Réversibilité* : totale.
+- **C-5b-dev-4** — *Contexte* : AC-1, libellé d'une option. *Retenu* : « code — libellé » (`codeLabel` de 81-1b) ; un code
+  inactif posé s'affiche sans marque « (inactif) », faute de clé prévue par la fiche. *Alternatives* : une clé de plus
+  pour la marque. *Réversibilité* : totale (ajout d'une clé).
+- **C-5b-dev-5** — *Contexte* : AC-5, constat « avant » de l'E2E. *Retenu* : le grand livre se lit sur un compte de
+  produit neuf, le journal sur un seul jour de l'exercice propre au passage (dérivé de l'horodatage), après une
+  écriture sans code ce jour-là ; une écriture codée d'une autre spec du même passage ne fausse ainsi pas l'« avant ».
+  *Alternatives* : journal sur tout l'exercice (fragile dès qu'une autre spec code une ligne). *Réversibilité* : totale.
+- **C-5b-dev-6** — *Contexte* : AC-2, tests Rust. *Retenu* : les codes sont posés en SQL direct (la société seedée n'en
+  porte aucun) ; la ligne codée de la société passe par `journal_entries::create` avec `vat` (chemin réel de 81-4a), la
+  ligne au code étranger par un `UPDATE` (avec `vat_role`, `vat_group`). Test neuf `tests/ligne_codee.rs`, patron de
+  `tests/documents.rs`. *Réversibilité* : totale.
+- **C-5b-dev-7** — *Contexte* : AC-4, G29. *Retenu* : `\subsubsection{Code TVA par défaut}` sous *Ajout d'un compte*
+  (étiquette `sec:code-tva-defaut`), `\paragraph` pour les rôles différés sous *Rôles des comptes*, une puce au grand
+  livre et un `\paragraph` au journal ; aucun `\section`. *Réversibilité* : totale.
+- **C-5b-dev-8** — *Contexte* : AC-3, place des clés. *Retenu* : un bloc propre à la story en fin des quatre catalogues,
+  les deux clés `account-role-*` des rôles différés comprises (et non à côté des dix autres rôles) : règle des fichiers
+  communs, un bloc par epic. *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-5-1** (tva1-5) — La ligne de TVA se génère-t-elle d'office (conception § 12 : « générée et liée ») ou par un

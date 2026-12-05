@@ -1,6 +1,6 @@
 # Story 81-5b : Ligne d'écriture codée, côté saisie — écran des comptes, grand livre et journal
 
-Status: drafted
+Status: review
 
 <!-- Fille de `81-5-ligne-codee-saisie` (mère `split`, 2026-12-05 : recyclage constaté à la validation P2, déclencheur
      C-5-14 appliqué, choix C-5-21). Les lignes citées valent à `b293a4a8c` (branche `story/tva1-5-ligne-codee-saisie`,
@@ -301,22 +301,22 @@ Aucun PNG neuf n'entre au dépôt. Le manuel d'administration ne change pas.
 
 Tests d'abord, constatés rouges, puis le code.
 
-- [ ] **T0 — Étape 0** : 81-4a et 81-1b fusionnées dans la branche de l'epic (sinon : s'arrêter et le dire) ; relire au
+- [x] **T0 — Étape 0** : 81-4a et 81-1b fusionnées dans la branche de l'epic (sinon : s'arrêter et le dire) ; relire au
   code chaque ligne citée (valables à `b293a4a8c`), écarts au Change Log, ligne lue citée ; ordre de `AccountRole::ALL`
   de 81-4a ; client et fonction de libellé de la feature `vat-codes` (`listVatCodes`, `codeLabel`) ; présence de
   `isVatAccountRole` (`vat-lines.ts`) et de `showVatCodeField` (`vat-code-visibility.ts`, 81-5a, C-5-27) ; **`PUT` d'un
   compte portant un rôle de TVA et `defaultVatCodeId: null`** : jugé sur l'état résultant par 81-4a (AC-1, M-4 de P4) ; `getVatSettings` (`vat-settings.api.ts:29`) ; `sitesTotal`,
   `sitesNonResolus`, `relais`, `CANDIDATES_ATTENDUES` et la partition de `i18n-libelle-en-dur.test.ts` relus.
-- [ ] **T1 — Types** (AC-1, AC-2) : types des comptes et des rapports.
-- [ ] **T2 — Écran des comptes** (AC-1) : composant `AccountVatDefaultField.svelte`, son banc et son test, tests de `vatDefaultOptions`, `vatDefaultFieldForCreate` / `vatDefaultFieldForUpdate` (`vat-default.ts`), du tableau
+- [x] **T1 — Types** (AC-1, AC-2) : types des comptes et des rapports.
+- [x] **T2 — Écran des comptes** (AC-1) : composant `AccountVatDefaultField.svelte`, son banc et son test, tests de `vatDefaultOptions`, `vatDefaultFieldForCreate` / `vatDefaultFieldForUpdate` (`vat-default.ts`), du tableau
   de vérité du prédicat partagé et tests de page (rouges ; dont l'arrivée tardive des réglages dans un dialogue ouvert,
   le chargement unique malgré la coche de `showArchived`, un refus affiché au pied du formulaire), puis `accounts.types.ts`, les deux fonctions, page des comptes, tests de `accounts.test.ts` à douze
   rôles.
-- [ ] **T3 — Rapports** (AC-2) : tests Rust (JSON, deux sociétés) et Vitest des vues (rouges), puis `kesh-report` et
+- [x] **T3 — Rapports** (AC-2) : tests Rust (JSON, deux sociétés) et Vitest des vues (rouges), puis `kesh-report` et
   vues ; CSV et PDF inchangés constatés ; `docs/api-external.md`.
-- [ ] **T4 — Textes et manuel** (AC-3, AC-4) : clés ×4, `sitesTotal` recompté, manuel FR.
-- [ ] **T5 — E2E et captures** (AC-5).
-- [ ] **T6 — Gates** (consignes communes, au dernier commit de code) : `cargo fmt`, `clippy` ; nextest **complète**
+- [x] **T4 — Textes et manuel** (AC-3, AC-4) : clés ×4, `sitesTotal` recompté, manuel FR.
+- [x] **T5 — E2E et captures** (AC-5).
+- [x] **T6 — Gates** (consignes communes, au dernier commit de code) : `cargo fmt`, `clippy` ; nextest **complète**
   (`kesh-report` est touché ; les tests du grand livre et du journal tournent sur base) ; gate frontend (`front.sh`) ;
   E2E partiel des specs touchées et neuves (AC-5) ; ne déclarer que ce qui a tourné, avec ses chiffres.
 
@@ -389,11 +389,105 @@ découpe (Q-5-7, C-5-14, C-5-21). Le reste est à 81-5a.
 
 ### Agent Model Used
 
+L'agent de développement (bmad-dev-story, mode non interactif), 2026-12-05.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva15b/` : `rouge-rust.log` (rouge Rust), `rouge-front.log`
+(rouge Vitest), `final.log` (nextest complète), `clippy.log`, `final2/front-*.log` (gate frontend), `e2e-final2/`
+(E2E partiel) ; captures `kesh-gate-logs/epic-tva/tva1/81-5b/captures/`.
 
 ### Completion Notes List
 
+**Étape 0 (T0), relue au code de `c5c545b94`** (branche de la story, epic à jour : main v0.24.1, 81-1a, 81-1b, 81-2a,
+81-2b, 81-3, 81-4a) — chaque point « à recontrôler au T0 » de la P8 :
+1. 81-4a et 81-1b fusionnées ; `AccountRole::ALL` à douze, les deux rôles différés à la fin, après `CurrentYearResult`
+   (`crates/kesh-db/src/entities/account.rs:122-135`, ligne lue : `pub const ALL: [AccountRole; 12] = [`) ;
+   `is_vat_account` couvre les quatre rôles de TVA.
+2. `PUT` rôle de TVA + `defaultVatCodeId: null` accepté : `accounts.rs:1554`, ligne lue
+   `DefaultVatCodeChange::Unchanged | DefaultVatCodeChange::Clear => None,`, puis `:895`
+   `if effective.is_some() && role.is_some_and(|r| r.is_vat_account())` — le refus ne joue que sur un défaut effectif.
+   Prouvé de bout en bout par l'E2E (étape 6 : `PUT` 200, compte relu sans `defaultVatCodeId`).
+3. `listVatCodes` (`vat-codes.api.ts:26`) et `codeLabel` (`vat-codes-labels.ts:85`) présents.
+4. `isVatAccountRole` (`vat-lines.ts`) et `showVatCodeField` (`vat-code-visibility.ts`) **absents** (81-5a non
+   fusionnée) : créés par cette story avec leurs tests, aux signatures de 81-5a (C-5-26, C-5-27, C-5b-dev-2).
+5. Compteurs relus : `sitesTotal` **4409** (la fiche disait 4317 à `b293a4a8c` ; la reprise de 81-1b et 81-2b l'a porté
+   à 4409), `sitesNonResolus` 32, `relais` 6, `sitesGabarit` 17, `clesDepuisTsMin` 5 ; `CANDIDATES_ATTENDUES` **204**,
+   `conforme` 182, `ecartee` 22 (la fiche disait 195, 174, 21) — écarts dus aux fusions, non à cette story.
+6. Citations de la page des comptes (`ROLE_FALLBACK` `:68`, création `:271`, `putAccount`, effets `:582-591`,
+   `canModify()` `:576`, dialogues `:733`, `:836`), de `general_ledger.rs` (`:233`, `:296`, `:505`, `:514`, `:1029`) et de
+   `journal_report.rs` (`:57`, `:83`, `:131-175`, `:223`) : retrouvées sans écart de structure.
+7. `GET /vat-codes` et `GET /vat-settings` ouverts à tout rôle ; `getVatSettings` (`vat-settings.api.ts:29`).
+
+**Tests d'abord.** Rust : `tests/ligne_codee.rs` écrit puis compilé contre le code d'avant → rouge (E0609, champ
+`vat_code` absent, `rouge-rust.log`). Vitest : vues des rapports (5 échecs constatés), puis prédicats, champ, envoi,
+page des comptes et `accounts.test.ts` à douze rôles (13 échecs et 4 fichiers en échec d'import constatés,
+`rouge-front.log`) ; le code ensuite. ⚠️ Le développement a été interrompu puis repris à zéro sur demande de
+l'orchestrateur (story 81-1c envisagée puis suspendue, C-0-9) : les tests réécrits à la reprise sont ceux constatés
+rouges avant l'interruption. À la reprise, le rouge des tests de l'écran des comptes a été reconstaté
+(`rouge-front.log`) ; celui des tests Rust et des vues des rapports vient de la première tentative (le code des vues
+était déjà réécrit quand `rouge-front.log` a tourné).
+
+**Réalisé.**
+- AC-1 : rôles `VatPayableDeferred`, `VatRecoverableDeferred` (type, `ACCOUNT_ROLES` à la fin, `ROLE_FALLBACK`, clés ×4,
+  `FAMILLES_RESOLUES`) ; composant `AccountVatDefaultField.svelte` (banc, test) ; `vat-default.ts` (`vatDefaultOptions`,
+  `registrationOf`, `vatDefaultShown`, `vatDefaultFieldForCreate` / `ForUpdate`, `Lecture<T>`) ; page des comptes :
+  deux lectures dans un effet propre, réservées à `canModify()`, champ dans les deux dialogues, envoi par les fonctions
+  pures ; refus au pied du formulaire par la branche par défaut des trois `catch` (inchangés) ; types des comptes.
+- AC-2 : `vat_code` sur `LedgerLine` et `JournalEntryLineRow` (`skip_serializing_if`), `LEFT JOIN vat_codes … AND
+  vc.company_id = je.company_id` dans `LIGNES_DU_COMPTE` et les deux `SELECT` du journal ; **douze** sites de
+  construction (2 dans `general_ledger.rs`, 1 dans `journal_report.rs`, 3 dans `csv.rs`, 4 dans `pdf.rs`, 2 dans
+  `benches/export.rs`, recomptés par grep) ; colonne `vat` du grand livre (mécanique de « Justificatifs ») et cellule
+  nommée du journal (`title`, `sr-only`, code en `aria-hidden`, `colspan` de la ligne en devise dérivé) ;
+  `docs/api-external.md`. CSV, PDF et outil MCP inchangés (test Rust : CSV et texte PDF égaux avec et sans le champ).
+- AC-3 : sept clés ×4 dans un bloc propre ; `sitesTotal` **4409 → 4414** (+5, relevé par la garde) ;
+  `sitesNonResolus`, `relais`, `sitesGabarit`, `clesDepuisTsMin`, `CANDIDATES_ATTENDUES` et la partition inchangés
+  (aucune déclaration `*Label`/`*Text`/`*Display` neuve) ; `lint-i18n-ownership` vert sans entrée neuve.
+- AC-4 : `plan-comptable.tex` (puce et `\subsubsection` *Code TVA par défaut*, *Modification*, `\paragraph` des rôles
+  différés), `rapports-comptables.tex` (puce du grand livre, `\paragraph` du journal) ; aucun `\section`, aucun PDF.
+- AC-5 : E2E neuve `account-vat-default-reports.spec.ts` (les six étapes de l'AC) ; cinq captures, thème clair.
+
+**Gates réellement exécutés, au dernier commit de code `f7022ad7e`** (sauf mention) :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (au commit
+  `ef2cb75cf` ; les commits suivants ne touchent que la spec E2E).
+- nextest **complète** (profil ci, base remise à zéro, place 2) au commit `f7e566cf8` (code Rust et catalogues
+  identiques au dernier commit) : **7629 exécutés, 7629 passés, 20 ignorés** (1424,7 s), dont les deux tests de
+  `kesh-report::ligne_codee`.
+- Gate frontend (`front.sh 5b final2`, à `f7022ad7e`) : `check` 0 erreur, `lint-i18n-ownership` vert, `test:unit`
+  **7162 tests, 410 fichiers, tous verts**, `build` vert. (Le passage `final` d'avant, à `f7e566cf8`, avait rendu 2
+  échecs, les gardes `e2e-selecteurs-traduits` et `local-date-guard`, sur la spec E2E : corrigés au commit `f7022ad7e`.)
+- E2E partiel (`e2e-final2`, port 3467, à `f7022ad7e`) : **37 passés sur 37** — `account-vat-default-reports`,
+  `accounts`, `accounts-mirror`, `accounts-groups`, `reports`, `reports-entry-documents`, `reports-currency`.
+
+**Écarts à la fiche.**
+- Compteurs i18n de départ : 4409 / 204 au lieu de 4317 / 195 (T0, point 5).
+- Le test du chargement unique et celui de la consultation sont dans `accounts-page.test.ts` ; le mock de
+  `createAccount` de ce fichier devient un `vi.fn` nommé (pour lire le corps), en plus des clients des codes et des
+  réglages TVA — les corps attendus des tests existants sont inchangés.
+- Le « rôle de TVA choisi » des tests de page se joue sur le sélecteur réel (bits-ui, `pointerup`, patron de
+  `users-roles-page.test.ts`).
+
+**Choix** : C-5b-dev-1 à C-5b-dev-8 au registre. **Questions produit** : aucune neuve.
+
 ### File List
+
+- `crates/kesh-report/src/general_ledger.rs`, `src/journal_report.rs`, `src/csv.rs`, `src/pdf.rs`, `benches/export.rs`
+- `crates/kesh-report/tests/ligne_codee.rs` (neuf)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/accounts/accounts.types.ts`, `accounts.test.ts`
+- `frontend/src/lib/features/accounts/AccountVatDefaultField.svelte`, `AccountVatDefaultField.test.ts`,
+  `AccountVatDefaultFieldHarness.svelte`, `vat-default.ts`, `vat-default.test.ts` (neufs)
+- `frontend/src/lib/features/journal-entries/vat-lines.ts`, `vat-lines.test.ts` (neufs)
+- `frontend/src/lib/features/vat-codes/vat-code-visibility.ts`, `vat-code-visibility.test.ts` (neufs)
+- `frontend/src/lib/features/reports/GeneralLedgerView.svelte`, `JournalReportView.svelte`, `reports.types.ts`
+- `frontend/src/lib/features/reports/GeneralLedgerView.vat-code.test.ts`, `JournalReportView.vat-code.test.ts` (neufs)
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`, `accounts-mirror.test.ts`,
+  `accounts-currency.test.ts`
+- `frontend/tests/e2e/account-vat-default-reports.spec.ts` (neuf)
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`,
+  `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, `sprint-status.yaml`, cette fiche
 
 ## Change Log
 
@@ -612,6 +706,12 @@ découpe (Q-5-7, C-5-14, C-5-21). Le reste est à 81-5a.
   (`:57`, `:83`, `:131-175`, `:223`) ; (7) lecture des codes et des réglages TVA ouverte à tout rôle (`lib.rs:1356`,
   `:1360`). Valeurs grepées après chaque patch : `rapport **rendu**`, `validation de la fille à lancer`. Statut
   inchangé (`drafted`) ; validation terminée au plafond de huit passes, sans MEDIUM à recontrôler.
+- 2026-12-05 — **Développement** (bmad-dev-story, l'agent de développement) : étape 0 relue au code (Dev Agent Record,
+  points 1 à 7, lignes lues citées ; écarts : compteurs i18n de départ 4409 / 204, `isVatAccountRole` et
+  `showVatCodeField` absents, créés ici). Tests d'abord, constatés rouges, puis le code (commits `9f7ff58b1` code,
+  `ef2cb75cf` docs, `f7e566cf8` et `f7022ad7e` spec E2E). Interrompu puis repris à zéro sur demande de l'orchestrateur
+  (81-1c suspendue, C-0-9). Gates : nextest complète 7629/7629 (20 ignorés), clippy et fmt verts, gate frontend
+  vert (7162 tests), E2E partiel 37/37. Choix C-5b-dev-1 à C-5b-dev-8. Statut `review`.
 
 ## Correspondance avec la fiche mère
 
