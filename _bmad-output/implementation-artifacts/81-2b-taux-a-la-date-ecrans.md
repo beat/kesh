@@ -1,6 +1,6 @@
 # Story tva1-2b : Taux contrôlé à la date, côté écrans
 
-Status: review
+Status: done
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
      `81-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
@@ -760,3 +760,8 @@ le libellé « (non valide au …) » (capture 03) ; la page des articles garde 
   (`vat-rate-at-date`, `fiscal-years`, port 3462) 10/10 avec la spec temporaire de captures (non versionnée, retirée) ;
   nextest ciblée `binary(textes_coherents)` 50/50 (le manuel change ; aucun Rust, aucun catalogue). Pas de nextest
   complète : aucun fichier de `crates/kesh-db/` touché.
+- **Revue de code P2** (passe ciblée sur `003f3484e`, modèle C) : 0 CRITICAL, 0 HIGH, **0 MEDIUM**, 2 LOW — boucle close.
+  L-1 (indentation du `<select>` enveloppé dans `SupplierInvoiceForm.svelte`, sans effet) laissé tel quel ; L-2 hors
+  périmètre et préexistant (liste des taux reçue vide), déjà listé en issue. Écart de méthode déclaré : la remédiation P1
+  a appliqué M-1 aux deux `.svelte` par un script, relu et testé. Tendance : P1 complète 0/0/1/5 → P2 ciblée 0/0/0/2.
+  Statut `done` (2026-12-05).
