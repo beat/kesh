@@ -17,9 +17,15 @@ export type AccountRole =
 	| 'EquityCapital'
 	| 'EquityOther'
 	| 'RetainedEarnings'
-	| 'CurrentYearResult';
+	| 'CurrentYearResult'
+	// Story 81-5b (AC-1) — mode « contre-prestations reçues » (employés à partir de TVA-7).
+	| 'VatPayableDeferred'
+	| 'VatRecoverableDeferred';
 
-/** Les 10 rôles, dans l'ordre d'affichage du sélecteur. */
+/**
+ * Les 12 rôles, dans l'ordre d'affichage du sélecteur — celui de `AccountRole::ALL`
+ * (les deux rôles différés à la fin, Story 81-5b).
+ */
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
 	'Receivable',
 	'DefaultRevenue',
@@ -31,6 +37,8 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
 	'EquityOther',
 	'RetainedEarnings',
 	'CurrentYearResult',
+	'VatPayableDeferred',
+	'VatRecoverableDeferred',
 ] as const;
 
 /**
@@ -85,6 +93,11 @@ export interface AccountResponse {
 	 * (« qui me désigne ») se déduit de la liste (`mirrorSourceNumbers`).
 	 */
 	mirrorAccountId?: number;
+	/**
+	 * Story 81-5b (AC-1) — code TVA par défaut (81-4a) ; **absent** quand le compte n'en a
+	 * pas. Proposé à la saisie, jamais imposé.
+	 */
+	defaultVatCodeId?: number;
 	version: number;
 	createdAt: string;
 	updatedAt: string;
@@ -133,6 +146,8 @@ export interface CreateAccountRequest {
 	fxLossAccountId?: number | null;
 	/** Story 47-2 (AC-5) — compte miroir ; absent ou `null` = aucun. */
 	mirrorAccountId?: number | null;
+	/** Story 81-5b (AC-1) — code TVA par défaut ; absent = aucun. */
+	defaultVatCodeId?: number;
 }
 
 /**
@@ -183,6 +198,12 @@ export interface UpdateAccountRequest {
 	 * (`mirrorFieldForUpdate`).
 	 */
 	mirrorAccountId?: number | null;
+	/**
+	 * Story 81-5b (AC-1) — **absent = défaut inchangé**, `null` = retiré, valeur = code. Le
+	 * formulaire ne l'envoie que s'il change et que le champ est affiché
+	 * (`vatDefaultFieldForUpdate`).
+	 */
+	defaultVatCodeId?: number | null;
 }
 
 /**

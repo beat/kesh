@@ -4871,6 +4871,20 @@ error-vat-default-on-vat-account = Un conto IVA non porta un codice IVA predefin
 error-vat-code-reference-unknown = { $field }: codice IVA sconosciuto nella società.
 error-vat-code-reference-inactive = { $field }: questo codice IVA è disattivato.
 
+## Story tva1-4b (Epic 81, #396) — rifiuti di merito di una registrazione
+## codificata. `line`: rango della riga (da 1); `group`: gruppo IVA (ranghi 9 e 10).
+error-vat-line-code-not-found = Riga { $line }: codice IVA sconosciuto nella società.
+error-vat-line-code-inactive = Riga { $line }: questo codice IVA è disattivato.
+error-vat-line-not-registered = Riga { $line }: la società non è assoggettata all’IVA a questa data; questo codice IVA non vi si usa.
+error-vat-line-year-not-set = Riga { $line }: l’anno non è impostato in Impostazioni → IVA; questo codice IVA non vi si usa.
+error-vat-line-code-not-valid-for-method = Riga { $line }: questo codice IVA non è valido per il metodo di rendiconto dell’anno.
+error-vat-line-tax-line-not-allowed = Riga { $line }: il metodo di rendiconto dell’anno (aliquote saldo o forfettarie) non ammette righe IVA.
+error-vat-line-tax-line-not-on-vat-account = Riga { $line }: una riga IVA si registra su un conto di IVA dovuta o di imposta precedente.
+error-vat-line-base-line-on-vat-account = Riga { $line }: una riga di base non si registra su un conto IVA.
+error-vat-line-sale-code-on-expense-debit = Riga { $line }: un codice di vendita non si usa al dare di un conto di costi.
+error-vat-line-group-mixed-codes = Gruppo { $group }, riga { $line }: le righe di uno stesso gruppo portano lo stesso codice IVA.
+error-vat-line-tax-line-without-base = Gruppo { $group }, riga { $line }: la riga IVA di un gruppo senza riga di base deve dichiarare la sua base (baseAmount).
+
 ## Story tva1-1b (Epic TVA-1, #394) — schermata Impostazioni → Codici IVA.
 vat-codes-title = Codici IVA
 vat-codes-settings-card = I codici IVA dicono che cos’è ogni operazione per il rendiconto (vendite, imposta precedente, esenzioni, fuori campo); installate qui il set svizzero.
@@ -5152,3 +5166,13 @@ reports-account-info-no-movement = Nessun movimento nell'esercizio fino al { $da
 reports-account-info-no-movement-at = Nessun movimento fino al { $date }.
 reports-account-info-ledger = Apri il libro mastro
 common-link-new-tab = (si apre in una nuova scheda)
+
+## Story 81-5b (Epic TVA-1, #396) — codice IVA predefinito di un conto, ruoli per le
+## controprestazioni ricevute, codice IVA della riga nel libro mastro e nel giornale.
+accounts-vat-default-label = Codice IVA predefinito
+accounts-vat-default-none = Nessuno
+accounts-vat-default-vat-account-hint = Un conto IVA non porta un codice IVA predefinito.
+account-role-vat-payable-deferred = IVA dovuta su crediti aperti
+account-role-vat-recoverable-deferred = Imposta precedente su debiti aperti
+reports-ledger-column-vat-code = Codice IVA
+reports-journal-vat-code = Codice IVA { $code }

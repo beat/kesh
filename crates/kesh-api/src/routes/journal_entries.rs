@@ -271,6 +271,11 @@ pub struct JournalEntryResponse {
     pub lines: Vec<JournalEntryLineResponse>,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Avertissements de TVA de l'enregistrement (Story tva1-4b, AC-5) —
+    /// `POST` et `PUT` seulement, **omis** quand il n'y en a pas : le JSON d'une
+    /// écriture sans avertissement ne change pas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Détail d'une écriture, enrichi de quoi DÉCIDER côté écran (Story 24-4a).
@@ -395,12 +400,19 @@ fn convert_entry(entry: JournalEntry, lines: Vec<JournalEntryLine>) -> JournalEn
             .collect(),
         created_at: entry.created_at,
         updated_at: entry.updated_at,
+        warnings: Vec::new(),
     }
 }
 
 impl From<JournalEntryWithLines> for JournalEntryResponse {
     fn from(w: JournalEntryWithLines) -> Self {
-        convert_entry(w.entry, w.lines)
+        let mut r = convert_entry(w.entry, w.lines);
+        r.warnings = w
+            .vat_warnings
+            .iter()
+            .map(kesh_db::repositories::vat_lines::avertissement_json)
+            .collect();
+        r
     }
 }
 

@@ -36,6 +36,8 @@ sauvegarde complète obligatoire avant la mise à jour. ⚠️ Un changement de 
 | tva1-1 — Codes TVA | `split` (règle de splitting préventif, six modules) : voir tva1-1a et tva1-1b | closes #394 | oui | — |
 | tva1-1a — Codes TVA, côté serveur | tables `vat_codes` et `vat_code_equivalences` (`kind`, `methods` avec toutes leurs valeurs) ; catalogue `kesh-core` ; dépôt ; jeu suisse installé à l'onboarding, à la démonstration ou par route ; taux 2018-2023 en catégories datées ; API ; sauvegarde et export ; libellés du jeu ; `GET /vat-rates` sans taux échus | closes #394 | oui | — |
 | tva1-1b — Codes TVA, écran | écran *Paramètres → Codes TVA*, messages i18n, manuel et test G1, E2E et captures | refs #394 | non | tva1-1a |
+| 81-1c — Codes lisibles, chiffres datés, juridiction (serveur) | jeu suisse définitif de 27 codes lisibles (`codes-tva-final`), chiffre du formulaire daté par version, juridiction des codes, des taux et des inscriptions (régimes déclarés), rôles `ForeignVatPayable`/`ForeignVatRecoverable`, accès aux taux par juridiction, contrôle de la ligne de TVA par juridiction ; migration `20261205000001_vat_jurisdiction.sql` (DDL, non breaking) | refs #394 | oui | 81-4b, 81-5b |
+| 81-1d — Sélecteur de code | composant unique (écran des codes, code par défaut d'un compte, ligne d'écriture, Epic 82) | refs #394 | non | 81-1c |
 | tva1-2 — Taux contrôlé à la date | `split` (recyclage des remédiations aux validations P3 et P4, côté écrans) : voir tva1-2a et tva1-2b ; `find_for_category_at_date` comme seul accès ; contrôles des factures, articles et avoirs à la date du document ; `find_active_by_rate` retiré | closes #395 | non | tva1-1a |
 | tva1-2a — Taux à la date, serveur | accès daté unique, retrait des accès sans date, contrôles des factures, articles et avoirs, code `VAT_RATE_NOT_VALID_AT_DATE`, garde d'inventaire, API externe | closes #395 | non | tva1-1a |
 | tva1-2b — Taux à la date, écrans | chargeur daté unique des taux, formulaires (facture, avoir, article, facture fournisseur, assistant d'achat), i18n, manuel, E2E et captures | refs #395 | non | tva1-2a |
@@ -53,8 +55,8 @@ peuvent avancer ensemble (deux stories au plus à la fois). Les autres s'enchaî
 
 ## Dérogation à la borne de six stories
 
-L'epic compte **dix stories** (81-1a, 81-1b, 81-2a, 81-2b, 81-3, 81-4a, 81-4b, 81-5a, 81-5b, 81-6) au lieu
-de six : 81-1 (six crates), 81-2 (recyclage côté écrans), 81-4 (sept modules) et 81-5 (recyclage en validation) ont été découpées par la règle de splitting préventif
+L'epic compte **douze stories** (81-1a à 81-1d, 81-2a, 81-2b, 81-3, 81-4a, 81-4b, 81-5a, 81-5b, 81-6) au lieu
+de six — 81-1c et 81-1d viennent d'une décision de conception du 2026-12-05 (registre C-0-8 à C-0-10) ; 81-1 (six crates), 81-2 (recyclage côté écrans), 81-4 (sept modules) et 81-5 (recyclage en validation) ont été découpées par la règle de splitting préventif
 (§ *Review Iteration Rule* de `CLAUDE.md`), sans rien ajouter au périmètre. **Dérogation acceptée** (2026-12-04,
 consigne transmise par le coordinateur : elle découle de la règle de découpage préventif).
 

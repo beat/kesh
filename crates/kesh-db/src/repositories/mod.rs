@@ -63,6 +63,7 @@ pub mod settlement_cancellation;
 pub mod supplier_invoices;
 pub mod users;
 pub mod vat_codes;
+pub mod vat_lines;
 pub mod vat_rates;
 pub mod vat_settings;
 

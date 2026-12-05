@@ -1617,6 +1617,14 @@ pub enum DbError {
         account_id: Option<i64>,
     },
 
+    /// Un refus de fond d'une écriture codée (Story tva1-4b, AC-4) : les dix
+    /// codes `VAT_*` de `kesh_core::accounting::vat_lines::CodeRefusTva`, jugés
+    /// par `vat_lines::controler_lignes` dans la transaction de l'écriture.
+    /// Mappé vers HTTP **400** au code du refus, `details: { line }` (et
+    /// `group` pour les refus de groupe, `reason` pour le rang 3).
+    #[error("Ligne {} : codage TVA refusé ({})", .0.ligne, .0.code.as_str())]
+    VatLineRefused(kesh_core::accounting::vat_lines::RefusTva),
+
     /// Un code de devise hors de la liste ISO 4217 embarquée (Story 37-1,
     /// AC-4). Mappé vers HTTP **400** `CURRENCY_UNKNOWN`, `details: { value }`.
     #[error("Devise inconnue : {value:?}")]
@@ -3165,6 +3173,7 @@ impl DbError {
             Self::MultiCurrencyDisabled { .. } => "MULTI_CURRENCY_DISABLED",
             Self::VatCodeReferenceRefused { .. } => "VALIDATION_ERROR",
             Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
+            Self::VatLineRefused(refus) => refus.code.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
             Self::RateUnavailable { .. } => "RATE_UNAVAILABLE",
             Self::AccountCurrencyLocked => "ACCOUNT_CURRENCY_LOCKED",

@@ -4870,6 +4870,20 @@ error-vat-default-on-vat-account = Ein MWST-Konto trägt keinen Standard-MWST-Co
 error-vat-code-reference-unknown = { $field }: MWST-Code in der Firma unbekannt.
 error-vat-code-reference-inactive = { $field }: Dieser MWST-Code ist deaktiviert.
 
+## Story tva1-4b (Epic 81, #396) — inhaltliche Ablehnungen einer codierten
+## Buchung. `line`: Rang der Zeile (ab 1); `group`: MWST-Gruppe (Ränge 9 und 10).
+error-vat-line-code-not-found = Zeile { $line }: MWST-Code in der Firma unbekannt.
+error-vat-line-code-inactive = Zeile { $line }: Dieser MWST-Code ist deaktiviert.
+error-vat-line-not-registered = Zeile { $line }: Die Firma ist an diesem Datum nicht MWST-pflichtig; dieser MWST-Code ist hier nicht verwendbar.
+error-vat-line-year-not-set = Zeile { $line }: Das Jahr ist unter Einstellungen → MWST nicht eingestellt; dieser MWST-Code ist hier nicht verwendbar.
+error-vat-line-code-not-valid-for-method = Zeile { $line }: Dieser MWST-Code gilt nicht für die Abrechnungsmethode des Jahres.
+error-vat-line-tax-line-not-allowed = Zeile { $line }: Die Abrechnungsmethode des Jahres (Saldosteuersatz oder Pauschalsteuersatz) lässt keine MWST-Zeile zu.
+error-vat-line-tax-line-not-on-vat-account = Zeile { $line }: Eine MWST-Zeile wird auf ein Konto für geschuldete MWST oder Vorsteuer gebucht.
+error-vat-line-base-line-on-vat-account = Zeile { $line }: Eine Basiszeile wird nicht auf ein MWST-Konto gebucht.
+error-vat-line-sale-code-on-expense-debit = Zeile { $line }: Ein Verkaufscode wird nicht im Soll eines Aufwandkontos verwendet.
+error-vat-line-group-mixed-codes = Gruppe { $group }, Zeile { $line }: Die Zeilen einer Gruppe tragen denselben MWST-Code.
+error-vat-line-tax-line-without-base = Gruppe { $group }, Zeile { $line }: Die MWST-Zeile einer Gruppe ohne Basiszeile muss ihre Basis angeben (baseAmount).
+
 ## Story tva1-1b (Epic TVA-1, #394) — Bildschirm Einstellungen → MWST-Codes.
 vat-codes-title = MWST-Codes
 vat-codes-settings-card = Die MWST-Codes sagen, was jeder Vorgang für die Abrechnung ist (Verkäufe, Vorsteuer, Befreiungen, ausserhalb des Geltungsbereichs); installieren Sie hier den Schweizer Satz.
@@ -5151,3 +5165,13 @@ reports-account-info-no-movement = Keine Bewegung im Geschäftsjahr bis zum { $d
 reports-account-info-no-movement-at = Keine Bewegung bis zum { $date }.
 reports-account-info-ledger = Hauptbuch öffnen
 common-link-new-tab = (öffnet sich in einem neuen Tab)
+
+## Story 81-5b (Epic TVA-1, #396) — Standard-MWST-Code eines Kontos, Rollen für
+## vereinnahmte Entgelte, MWST-Code der Zeile im Hauptbuch und im Journal.
+accounts-vat-default-label = Standard-MWST-Code
+accounts-vat-default-none = Keiner
+accounts-vat-default-vat-account-hint = Ein MWST-Konto trägt keinen Standard-MWST-Code.
+account-role-vat-payable-deferred = Geschuldete MWST auf offenen Forderungen
+account-role-vat-recoverable-deferred = Vorsteuer auf offenen Verbindlichkeiten
+reports-ledger-column-vat-code = MWST-Code
+reports-journal-vat-code = MWST-Code { $code }

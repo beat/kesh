@@ -36,10 +36,11 @@ vi.mock('svelte-sonner', () => ({
 const fetchAccountsMock = vi.fn<(includeArchived?: boolean) => Promise<AccountResponse[]>>();
 const updateAccountMock = vi.fn();
 const archiveAccountMock = vi.fn();
+const createAccountMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: (includeArchived?: boolean) => fetchAccountsMock(includeArchived),
 	updateAccount: (id: number, req: unknown) => updateAccountMock(id, req),
-	createAccount: vi.fn(),
+	createAccount: (req: unknown) => createAccountMock(req),
 	archiveAccount: (id: number, req: unknown) => archiveAccountMock(id, req),
 	reactivateAccount: vi.fn(),
 }));
@@ -56,6 +57,11 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 // (`link-period.ts`, qui ne lit que `listFiscalYears`).
 const fy = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fy.list() }));
+// Story 81-5b (AC-1) — les codes TVA et les réglages TVA (champ « Code TVA par défaut »). Par
+// défaut : jeu installé, société non inscrite — champ masqué, corps inchangés.
+const vat = vi.hoisted(() => ({ codes: vi.fn(), settings: vi.fn() }));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: () => vat.codes() }));
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
 
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
@@ -104,6 +110,24 @@ async function openEditAndSubmit() {
 	await fireEvent.click(submit);
 }
 
+/** Story 81-5b — un code TVA tel que le rend `GET /vat-codes`. */
+function VAT_CODE(id: number, active = true) {
+	return {
+		id,
+		code: `C${id}`,
+		label: `Libellé ${id}`,
+		kind: 'sale',
+		formBox: null,
+		rateCategory: 'normal',
+		methods: ['effective'],
+		deductiblePct: '100.00',
+		active,
+		version: 1,
+		inUse: false,
+		equivalences: [],
+	};
+}
+
 /** L'exercice que résout `{ today: true }` (celui du jour, sinon le plus récent). */
 const EXERCICE = { id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' };
 
@@ -114,6 +138,11 @@ beforeEach(() => {
 	resetLinkPeriodCache();
 	fy.list.mockReset();
 	fy.list.mockResolvedValue([EXERCICE]);
+	vat.codes.mockReset();
+	vat.settings.mockReset();
+	vat.codes.mockResolvedValue([VAT_CODE(5), VAT_CODE(6, false)]);
+	vat.settings.mockResolvedValue({ registrations: [], years: [], rules: [] });
+	createAccountMock.mockReset();
 	authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
 });
 
@@ -496,5 +525,229 @@ describe('Story 56-4 (AC-2) — le filtre « archivés » revient au Retour (`sn
 		montage.resolve([account()]);
 		await new Promise((res) => setTimeout(res, 0));
 		expect(screen.queryByTestId('account-row-6510')).not.toBeNull();
+	});
+});
+
+describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
+	const INSCRITE = { registrations: [{ id: 1 }], years: [], rules: [] };
+	const AVEC_DEFAUT = account({ defaultVatCodeId: 5 });
+
+	async function openEdit() {
+		await fireEvent.click(await screen.findByTestId('account-row-6500-edit-button'));
+		await screen.findByTestId('account-edit-dialog-submit');
+	}
+
+	/** Laisse arriver les deux lectures (codes, réglages). */
+	async function lecturesArrivees() {
+		await waitFor(() => expect(vat.codes).toHaveBeenCalled());
+		await waitFor(() => expect(vat.settings).toHaveBeenCalled());
+		await new Promise((res) => setTimeout(res, 0));
+	}
+
+	/** Le dernier corps envoyé au `PUT`. */
+	function putBody(): Record<string, unknown> {
+		return updateAccountMock.mock.calls.at(-1)![1] as Record<string, unknown>;
+	}
+
+	/** Choisit un rôle dans le sélecteur (bits-ui : `pointerup`, cf. `users-roles-page.test.ts`). */
+	async function chooseRole(prefix: 'create' | 'edit', label: string) {
+		const trigger = document.querySelector(`#${prefix}-role`) as HTMLElement;
+		await fireEvent.click(trigger);
+		await fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+		const option = await waitFor(() => {
+			const o = Array.from(document.querySelectorAll('[role="option"]')).find(
+				(e) => e.textContent?.trim() === label,
+			);
+			if (!o) throw new Error(`entrée ${label} absente`);
+			return o as HTMLElement;
+		});
+		await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse' });
+	}
+
+	async function fillCreate() {
+		await fireEvent.click(await screen.findByTestId('account-create-button'));
+		await fireEvent.input(document.querySelector('#create-number')!, { target: { value: '3200' } });
+		await fireEvent.input(document.querySelector('#create-name')!, { target: { value: 'Ventes B' } });
+	}
+
+	it('création avec un code : la clé part ; sans code : absente', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		createAccountMock.mockResolvedValue(account());
+		render(Page);
+		await lecturesArrivees();
+		await fillCreate();
+		const select = (await screen.findByTestId('account-create-dialog-vat-default')) as HTMLSelectElement;
+		await fireEvent.change(select, { target: { value: '5' } });
+		await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
+		await waitFor(() => expect(createAccountMock).toHaveBeenCalledTimes(1));
+		expect(createAccountMock.mock.calls[0][0]).toMatchObject({ defaultVatCodeId: 5 });
+
+		await fillCreate();
+		await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
+		await waitFor(() => expect(createAccountMock).toHaveBeenCalledTimes(2));
+		expect(createAccountMock.mock.calls[1][0]).not.toHaveProperty('defaultVatCodeId');
+	});
+
+	it('refus VALIDATION_ERROR nommant defaultVatCodeId à la création : message au pied du formulaire', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		createAccountMock.mockRejectedValue({
+			code: 'VALIDATION_ERROR',
+			message: 'Le champ defaultVatCodeId désigne un code inconnu.',
+			status: 400,
+		});
+		render(Page);
+		await lecturesArrivees();
+		await fillCreate();
+		const select = (await screen.findByTestId('account-create-dialog-vat-default')) as HTMLSelectElement;
+		await fireEvent.change(select, { target: { value: '5' } });
+		await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
+		const alertes = await screen.findAllByRole('alert');
+		expect(alertes.some((a) => a.textContent?.includes('defaultVatCodeId désigne un code inconnu'))).toBe(true);
+	});
+
+	it('modification qui retire le défaut : `defaultVatCodeId: null`', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);
+		updateAccountMock.mockResolvedValue(AVEC_DEFAUT);
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		const select = (await screen.findByTestId('account-edit-dialog-vat-default')) as HTMLSelectElement;
+		expect(select.value).toBe('5');
+		await fireEvent.change(select, { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
+		expect(putBody()).toMatchObject({ defaultVatCodeId: null });
+	});
+
+	it('modification d’un autre champ : la clé est absente du corps (mutation : clé toujours envoyée)', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);
+		updateAccountMock.mockResolvedValue(AVEC_DEFAUT);
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		await fireEvent.input(document.querySelector('#edit-name')!, { target: { value: 'Autre nom' } });
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
+		expect(putBody()).not.toHaveProperty('defaultVatCodeId');
+	});
+
+	it('liste des codes en échec : champ masqué et clé absente, même sur un compte qui porte un défaut (C-5-8)', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		vat.codes.mockRejectedValue(new Error('panne'));
+		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);
+		updateAccountMock.mockResolvedValue(AVEC_DEFAUT);
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		expect(screen.queryByTestId('account-edit-dialog-vat-default')).toBeNull();
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
+		expect(putBody()).not.toHaveProperty('defaultVatCodeId');
+	});
+
+	it('société non inscrite, jeu installé : champ masqué à la création et à la modification, clé absente', async () => {
+		updateAccountMock.mockResolvedValue(account());
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		expect(screen.queryByTestId('account-edit-dialog-vat-default')).toBeNull();
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
+		expect(putBody()).not.toHaveProperty('defaultVatCodeId');
+		await fireEvent.click(await screen.findByTestId('account-create-button'));
+		await screen.findByTestId('account-create-dialog-submit');
+		expect(screen.queryByTestId('account-create-dialog-vat-default')).toBeNull();
+	});
+
+	it('société non inscrite, compte qui porte un défaut : champ affiché (pour le voir et le retirer)', async () => {
+		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		const select = (await screen.findByTestId('account-edit-dialog-vat-default')) as HTMLSelectElement;
+		expect(select.value).toBe('5');
+	});
+
+	it('rôle de TVA choisi sur un compte qui porte un défaut : champ désactivé et vidé, corps à rôle et `null`', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);
+		updateAccountMock.mockResolvedValue(AVEC_DEFAUT);
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		const select = (await screen.findByTestId('account-edit-dialog-vat-default')) as HTMLSelectElement;
+		await chooseRole('edit', 'TVA due');
+		await waitFor(() => expect(select.disabled).toBe(true));
+		expect(select.value).toBe('');
+		expect(screen.getByTestId('account-edit-dialog-vat-default-hint')).toBeTruthy();
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
+		expect(putBody()).toMatchObject({ role: 'VatPayable', defaultVatCodeId: null });
+	});
+
+	it('même rôle, liste des codes en échec : la clé reste absente (mutation : `shown` ignoré à l’envoi)', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		vat.codes.mockRejectedValue(new Error('panne'));
+		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);
+		updateAccountMock.mockResolvedValue(AVEC_DEFAUT);
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		await chooseRole('edit', 'TVA due');
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
+		expect(putBody()).toMatchObject({ role: 'VatPayable' });
+		expect(putBody()).not.toHaveProperty('defaultVatCodeId');
+	});
+
+	it('refus du serveur : le message au pied du formulaire, tel quel', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		updateAccountMock.mockRejectedValue({
+			code: 'VAT_DEFAULT_ON_VAT_ACCOUNT',
+			message: 'Un compte de TVA ne porte pas de code par défaut.',
+			status: 400,
+			details: { accountId: 42 },
+		});
+		render(Page);
+		await lecturesArrivees();
+		await openEdit();
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		const alertes = await screen.findAllByRole('alert');
+		expect(alertes.some((a) => a.textContent?.includes('Un compte de TVA ne porte pas de code par défaut.'))).toBe(true);
+	});
+
+	it('réglages arrivés dialogue ouvert : le champ paraît à leur arrivée (lecture en vol → masqué)', async () => {
+		const reglages = deferred<typeof INSCRITE>();
+		vat.settings.mockReturnValue(reglages.promise);
+		render(Page);
+		await waitFor(() => expect(vat.codes).toHaveBeenCalled());
+		await new Promise((res) => setTimeout(res, 0));
+		await fireEvent.click(await screen.findByTestId('account-create-button'));
+		await screen.findByTestId('account-create-dialog-submit');
+		expect(screen.queryByTestId('account-create-dialog-vat-default')).toBeNull();
+		reglages.resolve(INSCRITE);
+		expect(await screen.findByTestId('account-create-dialog-vat-default')).toBeTruthy();
+	});
+
+	it('cocher « Afficher les archivés » ne relit ni les codes ni les réglages (mutation : lectures dans l’effet de la liste)', async () => {
+		render(Page);
+		await lecturesArrivees();
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(vat.codes).toHaveBeenCalledTimes(1);
+		expect(vat.settings).toHaveBeenCalledTimes(1);
+	});
+
+	it('Consultation : aucune des deux lectures (mutation : lectures pour tout rôle)', async () => {
+		await authState.logout();
+		authState.login({ userId: '3', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await new Promise((res) => setTimeout(res, 0));
+		expect(vat.codes).not.toHaveBeenCalled();
+		expect(vat.settings).not.toHaveBeenCalled();
 	});
 });

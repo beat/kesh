@@ -4952,6 +4952,20 @@ error-vat-default-on-vat-account = Un compte de TVA ne porte pas de code TVA par
 error-vat-code-reference-unknown = { $field } : code TVA inconnu dans la société.
 error-vat-code-reference-inactive = { $field } : ce code TVA est désactivé.
 
+## Story tva1-4b (Epic 81, #396) — refus de fond d’une écriture codée. `line` :
+## le rang 1-based de la ligne ; `group` : le groupe TVA (rangs 9 et 10).
+error-vat-line-code-not-found = Ligne { $line } : code TVA inconnu dans la société.
+error-vat-line-code-inactive = Ligne { $line } : ce code TVA est désactivé.
+error-vat-line-not-registered = Ligne { $line } : la société n’est pas assujettie à la TVA à cette date ; ce code TVA ne s’y emploie pas.
+error-vat-line-year-not-set = Ligne { $line } : l’année n’est pas réglée dans Paramètres → TVA ; ce code TVA ne s’y emploie pas.
+error-vat-line-code-not-valid-for-method = Ligne { $line } : ce code TVA n’est pas valide pour la méthode de décompte de l’année.
+error-vat-line-tax-line-not-allowed = Ligne { $line } : la méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA.
+error-vat-line-tax-line-not-on-vat-account = Ligne { $line } : une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable.
+error-vat-line-base-line-on-vat-account = Ligne { $line } : une ligne de base ne se passe pas sur un compte de TVA.
+error-vat-line-sale-code-on-expense-debit = Ligne { $line } : un code de vente ne s’emploie pas au débit d’un compte de charges.
+error-vat-line-group-mixed-codes = Groupe { $group }, ligne { $line } : les lignes d’un même groupe portent le même code TVA.
+error-vat-line-tax-line-without-base = Groupe { $group }, ligne { $line } : la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).
+
 ## Story tva1-1b (Epic TVA-1, #394) — écran Paramètres → Codes TVA : genres,
 ## méthodes, chiffres du formulaire (objet des chiffres de l'eCH-0217), intitulés,
 ## boutons, avis, messages, compte rendu du jeu suisse.
@@ -5237,3 +5251,13 @@ reports-account-info-no-movement = Aucun mouvement sur l'exercice jusqu'au { $da
 reports-account-info-no-movement-at = Aucun mouvement jusqu'au { $date }.
 reports-account-info-ledger = Ouvrir le grand livre
 common-link-new-tab = (s'ouvre dans un nouvel onglet)
+
+## Story 81-5b (Epic TVA-1, #396) — code TVA par défaut d'un compte, rôles différés,
+## code TVA de la ligne au grand livre et au journal.
+accounts-vat-default-label = Code TVA par défaut
+accounts-vat-default-none = Aucun
+accounts-vat-default-vat-account-hint = Un compte de TVA ne porte pas de code TVA par défaut.
+account-role-vat-payable-deferred = TVA due sur créances ouvertes
+account-role-vat-recoverable-deferred = Impôt préalable sur dettes ouvertes
+reports-ledger-column-vat-code = Code TVA
+reports-journal-vat-code = Code TVA { $code }
