@@ -8,7 +8,11 @@
  */
 
 import Big from 'big.js';
-import type { JournalEntryLineResponse, JournalEntryResponse } from './journal-entries.types';
+import type {
+	EditPermission,
+	JournalEntryLineResponse,
+	JournalEntryResponse
+} from './journal-entries.types';
 import { foreignFromResponse, type LineForeign } from './fx-lines';
 
 export interface LineDraft {
@@ -170,6 +174,11 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
  * lettrage, que la suppression contrôle encore : sans ces deux termes, le bouton
  * serait offert pour un refus certain. `booksLockedThrough` inconnu
  * (`undefined`, lecture échouée) : bouton absent pour une réévaluation.
+ *
+ * Story 88-2 (AC-8) — et seulement si `editPermission.amounts` est `allowed` :
+ * sous gel des montants, l'écriture reste modifiable (attributs) mais sa
+ * suppression est un refus certain (`409 ACCOUNT_FROZEN`). Un `editPermission`
+ * absent (bundle face à un serveur plus ancien) vaut « non offert ».
  */
 export function canDeleteEntry(
 	entry: {
@@ -177,9 +186,11 @@ export function canDeleteEntry(
 		modificationBlockedBy: string | null;
 		entryDate: string;
 		lines: { letteringKey: number | null }[];
+		editPermission: EditPermission;
 	},
 	booksLockedThrough: string | null | undefined
 ): boolean {
+	if (entry.editPermission?.amounts.verdict !== 'allowed') return false;
 	if (entry.modifiable) return true;
 	if (entry.modificationBlockedBy !== 'ENTRY_IS_FX_REVALUATION') return false;
 	if (booksLockedThrough === undefined) return false;

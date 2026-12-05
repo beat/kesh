@@ -613,19 +613,30 @@ impl ModificationGuard {
 }
 
 /// Motif d'**écran** : pourquoi la fiche n'offre pas « Modifier » (Story 15-8a,
-/// D8). Rendu par `journal_entries::modification_blocker`, sur l'état
-/// **présent** — la nouvelle date, le corps et la version d'un `PUT` restent
-/// contrôlés à l'écriture seule.
+/// D8). Rendu par `journal_entries::modification_state` (et son enveloppe
+/// `modification_blocker`), sur l'état **présent** — la nouvelle date, le corps
+/// et la version d'un `PUT` restent contrôlés à l'écriture seule.
 ///
 /// ⚠️ Ordre de précédence = celui des refus du `PUT` qui ne dépendent pas du
-/// corps : exercice clos, exercice postérieur clos, garde d'écriture, verrou de
-/// période (ancienne date), puis la marque de lettrage — rendue en
-/// `Guard(ModificationGuard::Lettered)`, elle parle **après** le verrou de
-/// période (Story 15-1a-ii, C126). L'écriture de réévaluation (Story 37-3a,
-/// `FxRevaluation`) parle juste après la garde d'écriture et **avant** le
-/// verrou de période et la marque de lettrage.
+/// corps : exercice clos, exercice postérieur clos, garde d'écriture, gel
+/// complet d'un compte (Story 88-2), verrou de période (ancienne date), puis la
+/// marque de lettrage — rendue en `Guard(ModificationGuard::Lettered)`, elle
+/// parle **après** le verrou de période (Story 15-1a-ii, C126). L'écriture de
+/// réévaluation (Story 37-3a, `FxRevaluation`) parle juste après la garde
+/// d'écriture et **avant** le gel complet, le verrou de période et la marque de
+/// lettrage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModificationBlocker {
+    /// Une ligne porte un compte **gelé complètement** à la date de l'écriture
+    /// (Story 88-2, AC-6) : le gel lui-même
+    /// ([`kesh_core::accounting::freezes::Gel::AccountFrozenFull`]), dont le
+    /// code (`ACCOUNT_FROZEN_FULL`) et l'étiquette (le numéro du compte) sont
+    /// ceux de la cause de `editPermission` — écrits une fois, dans `kesh-core`.
+    ///
+    /// ⛔ Ne porte qu'un `Gel::AccountFrozenFull` : se construit par
+    /// [`ModificationBlocker::account_frozen_full`], qui refuse tout autre gel
+    /// (revue de code P1 de 88-2, L2) ; `code()` le vérifie en débogage.
+    AccountFrozenFull(kesh_core::accounting::freezes::Gel),
     /// L'exercice de l'écriture est clôturé.
     FiscalYearClosed,
     /// Un exercice **postérieur** est clôturé : le bilan est cumulatif, il
@@ -643,9 +654,30 @@ pub enum ModificationBlocker {
 }
 
 impl ModificationBlocker {
-    /// Code d'écran — l'une des treize valeurs de `modificationBlockedBy`.
+    /// Le motif `ACCOUNT_FROZEN_FULL` d'un gel complet ; `None` pour tout autre
+    /// gel (Story 88-2, revue de code P1, L2).
+    pub fn account_frozen_full(gel: kesh_core::accounting::freezes::Gel) -> Option<Self> {
+        matches!(
+            gel,
+            kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+        )
+        .then_some(Self::AccountFrozenFull(gel))
+    }
+
+    /// Code d'écran — l'une des quatorze valeurs de `modificationBlockedBy`
+    /// (la quatorzième, `ACCOUNT_FROZEN_FULL`, Story 88-2).
     pub fn code(&self) -> &'static str {
         match self {
+            Self::AccountFrozenFull(gel) => {
+                debug_assert!(
+                    matches!(
+                        gel,
+                        kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+                    ),
+                    "ModificationBlocker::AccountFrozenFull porte un autre gel : {gel:?}"
+                );
+                gel.code()
+            }
             Self::FiscalYearClosed => "FISCAL_YEAR_CLOSED",
             Self::LaterFiscalYearClosed { .. } => "LATER_FISCAL_YEAR_CLOSED",
             Self::Guard(guard) => guard.code(),
@@ -654,10 +686,11 @@ impl ModificationBlocker {
         }
     }
 
-    /// Étiquette : nom de l'exercice postérieur clos, numéro de pièce, borne
-    /// du verrou (`AAAA-MM-JJ`), ou code de lettrage.
+    /// Étiquette : nom de l'exercice postérieur clos, numéro de pièce, numéro
+    /// du compte gelé, borne du verrou (`AAAA-MM-JJ`), ou code de lettrage.
     pub fn label(&self) -> Option<String> {
         match self {
+            Self::AccountFrozenFull(gel) => gel.label(),
             Self::FiscalYearClosed => None,
             Self::LaterFiscalYearClosed { fiscal_year_name } => Some(fiscal_year_name.clone()),
             Self::Guard(guard) => guard.label(),

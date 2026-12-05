@@ -236,6 +236,42 @@ modifiables », C-1b-8), liée à Q2 (validation P6). Réversible : oui.
 **C-2-22 — Le champ de la liste des gels actifs s'appelle `freezes`** (et non `gels`) : le contrat de l'API est en
 anglais (validation P6, L5 ; à appliquer à la fiche par la passe suivante). Réversible : oui, avant publication.
 
+*(Développement de 88-2, 2026-12-05.)*
+
+**C-2-23 — `ModificationBlocker::AccountFrozenFull` porte le `Gel` lui-même** (et non `{ account_number }`) : son
+`code()` et son `label()` sont ceux de `Gel::code()` / `Gel::label()`, écrits une fois dans `kesh-core` (AC-6, DRY).
+Alternative : un champ `account_number` et une constante partagée. Réversible : oui (interne au dépôt).
+
+**C-2-24 — Les textes d'écran disent « comptes analytiques », non « projets »** : la fiche (« Seuls le journal, le
+libellé et les comptes analytiques restent modifiables »), le formulaire et le manuel suivent la garde G25 de
+`textes_coherents.rs` ; la fiche et C-2-21 écrivaient « projets ». Réversible : oui.
+
+**C-2-25 — Noms internes** : la conversion se nomme `refusal_of` (comme la fiche le proposait), la décision d'un
+écrivain `refuse_frozen` (gels de chaque état concaténés, un appel à `writer_refusal`), la lecture des faits de l'écran
+`screen_freeze_facts` (privée, `Lecture::Conseil`), les faits du rang précoce `fiscal_year_facts`. `Gel::frozen_by()`
+rend le `FrozenBy` d'un gel de compte pour le constructeur unique `freeze_refusal`. Réversible : oui.
+
+**C-2-26 — `accounts::first_full_freeze_in_tx` garde son nom et sa signature** ; sa décision passe par
+`gels_from_facts` (gels de compte seuls) et `edit_permission(...).other_attributes == Refused` (AC-4) — un seul point
+pour le lettrage manuel (création et dissolution) et la réaffectation. `entry_frozen_by` est supprimée. Réversible : oui.
+
+**C-2-27 — L'E2E de 88-1b `account-frozen-refusal.spec.ts` ouvre le formulaire avant de poser le gel** : sous gel
+complet, la fiche n'offre plus *Modifier* (AC-6) ; le refus `409 ACCOUNT_FROZEN` vu au formulaire se teste donc avec
+un gel posé pendant la saisie. Réversible : oui.
+
+**C-2-28 — Le manuel range le verrou de période en « autres attributs refusés »** dans son tableau : c'est ce que le
+formulaire d'écriture fait (aucun canal d'accusé, AC-1 bis) ; l'accusé n'existe que pour le changement de compte
+analytique d'une facture, dit en une phrase sous le tableau. Le tableau omet la colonne TVA (aucun geste de TVA n'existe
+encore à l'écran) et le décompte déposé (TVA-4). Réversible : oui.
+
+**C-2-29 — Le formulaire fige les champs dès que `editPermission.amounts` n'est pas `allowed`** (en pratique le gel des
+montants, seul cas où *Modifier* reste offert) ; un `editPermission` absent (serveur plus ancien) ne fige rien. La
+ligne « Aussi : » s'écrit `i18nMsg('…-others', 'Aussi :')` suivi des phrases, sans variable Fluent. Réversible : oui.
+
+**C-2-30 — `modification_state` lit tous les faits de gel (borne des livres, bornes des comptes) avant le motif**,
+même quand l'exercice est clos : quelques lectures de plus, à l'écran seulement, sans verrou ; les écrivains ne
+changent pas de lectures. Réversible : oui.
+
 ## Questions produit
 
 **Q1 (88-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une

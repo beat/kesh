@@ -23,6 +23,7 @@
 		modificationBlockerLabel,
 		reversalBlockerLabel
 	} from '$lib/features/journal-entries/blocker-messages';
+	import { editPermissionNotice } from '$lib/features/journal-entries/edit-permission-messages';
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
@@ -374,6 +375,14 @@
 			!(entry.reversalBlockedBy === entry.modificationBlockedBy && !entry.reversable)
 	);
 
+	/**
+	 * Story 88-2 (AC-7, amendé à la revue de code P1) — ce que les gels ajoutent au
+	 * motif : la cause du gel le plus strict quand le motif en dit une autre, ce qui
+	 * reste permis, et les autres gels ; `null` s'il n'y a rien à ajouter. Le motif
+	 * garde la parole et son remède.
+	 */
+	let freezeNotice = $derived(entry ? editPermissionNotice(entry) : null);
+
 	// --- Mode édition (Story 15-8a, D8) ---------------------------------
 	let editing = $state(false);
 	/**
@@ -584,6 +593,22 @@
 						{modificationMessage(entry)}
 					{/if}
 				</p>
+			{/if}
+			<!-- Story 88-2 (AC-7) — ce que les gels ajoutent au motif, dans son bloc :
+			     jamais pour le rôle Consultation ni pendant l'édition (le formulaire
+			     porte ses propres explications). -->
+			{#if freezeNotice}
+				<div class="text-sm text-text-muted text-right" data-testid="edit-permission-notice">
+					{#if freezeNotice.cause}
+						<p data-testid="edit-permission-cause">
+							{freezeNotice.cause}
+							{#if freezeNotice.remaining}{freezeNotice.remaining}{/if}
+						</p>
+					{/if}
+					{#if freezeNotice.others}
+						<p data-testid="edit-permission-others">{freezeNotice.others}</p>
+					{/if}
+				</div>
 			{/if}
 			{#if !entry.reversable && entry.reversalBlockedBy}
 				<p class="text-sm text-text-muted" data-testid="reverse-blocked-reason">

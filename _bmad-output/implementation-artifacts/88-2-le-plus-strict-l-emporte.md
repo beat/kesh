@@ -1,6 +1,6 @@
 # Story 88-2 : Le plus strict l'emporte — une seule fonction de décision des gels, et la cause à l'écran
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fiche écrite le 2026-12-03 par l'orchestrateur de l'epic (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -363,9 +363,16 @@ le formulaire et les notes changent ensemble ; « l'écriture est en lecture seu
 d'exercice ou le verrou de période, sous lesquels le `PUT` refuse tout, AC-1 bis — sans « tout », la contre-passation
 restant offerte selon `reversable`), et, s'il y a plusieurs gels, les autres en une ligne (« Aussi : … »). Le motif de `modificationBlockedBy` et la phrase de
 `editPermission` ne se répètent pas (la fiche n'affiche pas deux fois la même cause, comme `showModificationReason`) :
-règle, quand le code de `modificationBlockedBy` égale celui de `editPermission.amounts.cause` (exercice clos, exercice
+~~règle, quand le code de `modificationBlockedBy` égale celui de `editPermission.amounts.cause` (exercice clos, exercice
 postérieur clos, verrou de période, `ACCOUNT_FROZEN_FULL`), seule la phrase de `editPermission` s'affiche (elle dit en
-plus ce qui reste permis) ; sinon les deux (p. ex. une pièce et un gel des montants). Test Vitest de chaque cas.
+plus ce qui reste permis) ; sinon les deux (p. ex. une pièce et un gel des montants).~~ *(Amendé à la revue de code P1,
+M1 et M2 :)* le **motif** de `modificationBlockedBy` garde la parole, avec son remède (contre-passation, réouverture,
+levée du gel) — sans quoi le remède des motifs existants disparaissait et le message `ACCOUNT_FROZEN_FULL` n'était
+jamais affiché. Quand son code égale celui de `editPermission.amounts.cause`, la phrase de `editPermission` ne répète
+pas la cause et n'ajoute que « Aussi : … » s'il y a d'autres gels ; sinon elle dit la cause, puis ce qui reste permis.
+« Seuls le journal, le libellé et les comptes analytiques restent modifiables » ne s'affiche que si `modifiable` est
+vrai : sous gel des montants avec un autre motif (pièce, lettrage, réévaluation), la phrase nomme le gel sans rien
+annoncer de modifiable. Test Vitest de chaque cas.
 **Rôle et mode** *(validation P5)* : comme les boutons et le motif de `modificationBlockedBy` (« Rôle Consultation :
 aucun des trois, sans motif », C-15-8-14, commentaire du gabarit de la fiche), les phrases de `editPermission` se
 rendent **dans le même bloc** que ce motif — `entry && canWrite && !editing` (`[id]/+page.svelte`) — donc jamais pour le
@@ -436,20 +443,20 @@ passation). PDF non commité.
 
 ## Tasks / Subtasks
 
-- [ ] T0 — Relire, avant d'écrire, et citer les lignes lues : (a) les noms et signatures **réels** du module `freezes`
+- [x] T0 — Relire, avant d'écrire, et citer les lignes lues : (a) les noms et signatures **réels** du module `freezes`
   tel que 88-1b les a livrés (`EntryGesture`, `refuses`, `entry_freeze`, `classify_update`), et la signature de sa
   lecture des bornes (`freeze_bounds_in_tx` : mode de verrou, AC-2) ; (b) les rangs des trois
   écrivains (`journal_entries.rs` : `update_in_tx` étapes 2 à 7-bis, `delete_in_tx` étapes 2 à 3-quinquies,
   `create_in_tx_inner` étapes 1 à 1-bis) ; (c) `modification_blocker` ; (d) `services::ecritures::detail`, sa garde
   lexicale et les tests de lecture seule ; (e) `period_exposure_in_tx` / `refuse_if_exposed` ; (f) la règle de période du
   lettrage manuel ; (g) l'état de TVA-1.4 si l'epic TVA-1 est déjà fusionné (colonnes de TVA de la ligne).
-- [ ] T1 — Tests rouges (AC-9, AC-7, AC-8).
-- [ ] T2 — Fonction, rang, retrait de `refuses` (AC-1, AC-1 bis), faits (AC-2).
-- [ ] T3 — Écrivains et gestes d'attributs (AC-3, AC-4, AC-5) ; `modification_blocker`, `ModificationBlocker`,
+- [x] T1 — Tests rouges (AC-9, AC-7, AC-8).
+- [x] T2 — Fonction, rang, retrait de `refuses` (AC-1, AC-1 bis), faits (AC-2).
+- [x] T3 — Écrivains et gestes d'attributs (AC-3, AC-4, AC-5) ; `modification_blocker`, `ModificationBlocker`,
   service de lecture et garde lexicale (AC-6).
-- [ ] T4 — Projection API, fiche d'écriture, formulaire, `canDeleteEntry` (AC-6 à AC-8) ; captures.
-- [ ] T5 — Manuel, `api-external.md` (AC-10).
-- [ ] T6 — Gates au dernier commit de code : nextest complète (la story touche `kesh-db`), gate frontend, E2E partiel.
+- [x] T4 — Projection API, fiche d'écriture, formulaire, `canDeleteEntry` (AC-6 à AC-8) ; captures.
+- [x] T5 — Manuel, `api-external.md` (AC-10).
+- [x] T6 — Gates au dernier commit de code : nextest complète (la story touche `kesh-db`), gate frontend, E2E partiel.
 
 ## Dev Notes
 
@@ -565,7 +572,124 @@ passation). PDF non commité.
   greppées, une seule restant, dans l'entrée de la passe P6, laissée telle quelle). Signalé sans changement : phrase de
   l'AC-1 sur `classify_update` à coupure de ligne maladroite (rédaction, sans effet). Aucune entrée de passe passée n'a
   été réécrite.
+- 2026-12-05 — **Développement (bmad-dev-story, agent, mode non interactif)**, branche
+  `story/tva8-2-le-plus-strict-l-emporte` depuis `63487abee`. Étape 0 (T0), lignes lues : (a) `freezes.rs` de 88-1b —
+  `pub fn refuses(level: FreezeLevel, gesture: EntryGesture) -> bool`, `pub fn entry_freeze(date, comptes) ->
+  Option<FrozenBy>`, `pub fn classify_update(…) -> EntryGesture` ; `accounts.rs` — `pub(crate) async fn
+  freeze_bounds_in_tx(conn, company_id, account_ids: &[i64], lecture: Lecture)` (`LOCK IN SHARE MODE` / sans verrou),
+  `Lecture` déjà `pub(crate)` ; (b) `update_in_tx` étapes 2 (`if fy_status == "Closed"`), 2-bis, 6-ter à 7-gel, 7-bis ;
+  `delete_in_tx` étapes 3, « 2-bis, verdict », 3-ter-bis à 3-quater-bis, 3-quinquies ; `create_in_tx_inner` étapes 1,
+  1-a (`find_later_closed` dans le bras ouvert du `match`), 1-ter, 1-bis, 1-quater ; (c) `modification_blocker` —
+  `SELECT fy.status, fy.start_date, je.entry_date FROM journal_entries je JOIN fiscal_years fy …` ; (d)
+  `services::ecritures::detail` — `journal_entries::modification_blocker(&mut tx, company.id, id)`, couple
+  `("journal_entries", "modification_blocker")` de la garde lexicale ; (e) `period_exposure_in_tx(tx, company_id,
+  changing, books_locked_through) -> ClosedPeriodExposure`, `refuse_if_exposed(&exposure, may_acknowledge,
+  acknowledge)` ; `refuse_if_frozen` → `accounts::first_full_freeze_in_tx` ; (f) lettrage manuel : rang 4 bis
+  `any_line_in_open_period(&lines, &exercices, borne)`, puis rang 4 ter `group_full_freeze` ; (g) TVA-1 non fusionné
+  dans la branche (aucune colonne `vat_code_id` dans les migrations) : `VatAttributes` reste non rendu par
+  `classify_update`. Commits : `a2a2a1d8f` (tests rouges), `e426dba27` (série 1), `34abc7c63` (série 2), `37f16669e`
+  (docs), `c4c00a5ef` (gardes i18n), puis la revue de code P1 ci-dessous.
+- 2026-12-05 — **Revue de code P1 (orchestrateur) remédiée** (`10c826650`, dernier commit de code) : 0 CRITICAL, 0 HIGH,
+  3 MEDIUM, 3 LOW (`kesh-gate-logs/epic-tva/tva-8/88-2-review-p1.md`), prémisses vérifiées au code. M1 — « Seuls le
+  journal, le libellé et les comptes analytiques restent modifiables » seulement si `modifiable` ; M2 — le motif de
+  `modificationBlockedBy` garde la parole et son remède, la phrase des gels n'ajoute que ce qu'il ne dit pas ;
+  **AC-7 amendé** en conséquence (texte barré gardé, amendement daté) ; manuel en accord ; M3 — captures, E2E partiel,
+  ce Dev Agent Record, statut `review` ; L1 — espace après `=` (quatre catalogues) ; L2 —
+  `ModificationBlocker::account_frozen_full` (n'accepte qu'un gel complet) et `debug_assert!` dans `code()` ; L3 —
+  fixture Vitest sous exercice clos avec un `editPermission` réaliste. Passe suivante à décider par l'orchestrateur
+  (la remédiation touche la production).
+
+- 2026-12-05 — **Revue de code, synthèse (boucle close)** : P1 complète (modèle A) 0/0/3/3 → remédiation `10c826650`
+  (M1 phrase « restent modifiables » seulement si la modification reste offerte ; M2 motif d'écran et remède gardés,
+  `ACCOUNT_FROZEN_FULL` atteignable, AC-7 amendé ; M3 captures, E2E, Dev Agent Record ; L1 à L3) → P2 ciblée sur
+  `10c826650` (modèle C) 0/0/1/3, son MEDIUM (statut et Dev Agent Record) levé par `5f0c8acbf`, sans code ; P2-L2 (le
+  manuel promettait « rouvrir l'exercice ») et P2-L3 (titre d'un test E2E) corrigés par l'orchestrateur, doc et titre
+  seuls ; P2-L1 (variante `ModificationBlocker::AccountFrozenFull` publique, constructeur filtrant testé) accepté.
+  Gates au dernier commit de code `10c826650` : nextest complète **7515 passés, 20 ignorés** (`logs/2-final-p1`, dev2) ;
+  frontend vert ; E2E partiel **40 passés, 6 ignorés** (`logs/2-e2e`). Captures `captures/2-*.png` (quatre).
 
 ## Dev Agent Record
 
-*(à remplir par le développement)*
+### Agent Model Used
+
+Agent de développement (mode non interactif), modèle A.
+
+### Implementation Plan
+
+- `kesh-core::accounting::freezes` : `Gesture` (remplace `EntryGesture`), `Gel` (six variantes, `rank`, `code`,
+  `label`, `frozen_by`), `Verdict`, `verdict_of` (la table, dix-huit cases), `EditPermission`, `edit_permission`,
+  `writer_refusal`, `GelFacts`, `FiscalYearFact`, `EtatEcriture`, `gels_from_facts` ; `entry_freeze` rend un gel par
+  niveau ; `refuses` supprimée.
+- `kesh-db` : `refusal_of` (conversion unique), `refuse_frozen` (un appel à `writer_refusal` sur la tranche des états),
+  `fiscal_year_facts` (rang précoce) ; deux positions d'appel par écrivain, rangs inchangés ; `modification_state` +
+  `screen_freeze_facts` (`Conseil`), `modification_blocker` en enveloppe ; `first_full_freeze_in_tx` décide par
+  `edit_permission(..).other_attributes == Refused` (lettrage manuel et réaffectation) ; `entry_frozen_by` supprimée ;
+  `ModificationBlocker::AccountFrozenFull(Gel)`.
+- `kesh-api` : `EditPermissionResponse` sur le seul `GET` détail ; `DetailEcriture.permission` ; MCP `permission: _` ;
+  garde lexicale sur `modification_state` ; `services/mod.rs` reformulé.
+- Frontend : types, `edit-permission-messages.ts`, motif `ACCOUNT_FROZEN_FULL`, fiche (phrase des gels dans le bloc
+  `canWrite && !editing`), `canDeleteEntry` sur `editPermission.amounts`, formulaire figé sous gel des montants.
+
+### Debug Log References
+
+- Tests rouges : `kesh-gate-logs/epic-tva/tva-8/logs/2-rouge-core.log` (116 erreurs de compilation, API absente),
+  `logs/2-rouge-front.log` (11 échecs Vitest sur 114).
+- Gate ciblé en cours : `logs/2-cible-db.log` — 126 passés (binaires `edit_permission_writers`,
+  `account_freezes_refusals`, `edit_permission_e2e`, `journal_frozen_inventory`, tests `kesh_db` et `kesh_core` ciblés).
+- Gates au commit `c4c00a5ef` (avant la revue P1) : nextest complète `logs/2-final.log` — 7514 passés (1 flaky retenté
+  passé : `mcp_transport_e2e::abandon_au_delai_le_permis_reste_pris`, hors périmètre), 20 ignorés ; gate frontend
+  `logs/2-final/` — check 0 erreur, lint-i18n-ownership PASS, Vitest 7020/7020 (393 fichiers), build OK.
+- **Gates au dernier commit de code `10c826650`** : nextest complète `logs/2-final-p1.log` — **7515 passés, 20
+  ignorés**, rc 0 (dev2) ; gate frontend `logs/2-final-p1/` — check 0 erreur, lint-i18n-ownership PASS, **Vitest
+  7018/7018 (393 fichiers)**, build OK ; **E2E partiel** `logs/2-e2e/e2e.log` (port 3481, dev4) — **40 passés, 6
+  ignorés, 0 échec**, specs `journal-entry-freezes.spec.ts` (neuve), `account-frozen-refusal.spec.ts` (88-1b,
+  modifiée), `journal-entries.spec.ts`, `fx-entries.spec.ts`, `journal-entry-unknown-outcome.spec.ts`. Le nextest et
+  l'E2E finaux ont été relancés par l'orchestrateur (seuil de mémoire de la station abaissé), mêmes étiquettes.
+- Captures (thème clair, hors dépôt) : `kesh-gate-logs/epic-tva/tva-8/captures/2-gel-complet.png`,
+  `2-deux-gels.png`, `2-gel-montants.png`, `2-gel-montants-formulaire.png` (relues).
+
+### Completion Notes List
+
+- AC-1 à AC-10 couverts ; aucune migration (P1–P8 sans objet). `sitesTotal` 4273 → 4284 (+11), libellés en dur
+  188 → 189 (`ecartee` 22), recomptés par les gardes.
+- **Écarts à la fiche** : AC-7 amendé à la revue P1 (le motif garde la parole) ; textes d'écran en « comptes
+  analytiques », non « projets » (G25, C-2-24) ; `ModificationBlocker::AccountFrozenFull` porte le `Gel` (C-2-23) ; clé
+  du formulaire `journal-entries-form-amounts-frozen` (le préfixe `journal-entry-form-` est refusé par
+  `lint-i18n-ownership` pour une clé neuve) ; l'E2E de 88-1b ouvre le formulaire avant de poser le gel (C-2-27).
+- Choix : C-2-23 à C-2-30 au registre `epic-88-choix-autonomes.md`.
+- Écart de méthode : un test MCP a été ajouté à `mcp_outils_e2e.rs` par `cat >>` (ajout en fin de fichier, non par
+  l'outil d'édition), relu ensuite ; tout le reste par l'outil d'édition (et `cargo fmt`).
+- Non couvert par un test : le `PUT` de libellé d'une écriture **en devise** sous gel des montants (cours ou provenance
+  recalculés vaudraient `Amounts`) — angle signalé par la revue P1, axe non exercé.
+
+### File List
+
+- `crates/kesh-core/src/accounting/freezes.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/accounts.rs`
+- `crates/kesh-db/src/repositories/journal_entries.rs`
+- `crates/kesh-db/src/repositories/project_reassignment.rs`
+- `crates/kesh-db/tests/edit_permission_writers.rs` (neuf)
+- `crates/kesh-api/src/routes/journal_entries.rs`
+- `crates/kesh-api/src/services/ecritures.rs`
+- `crates/kesh-api/src/services/mod.rs`
+- `crates/kesh-api/src/mcp/outils/ecritures.rs`
+- `crates/kesh-api/tests/edit_permission_e2e.rs` (neuf)
+- `crates/kesh-api/tests/journal_entry_reversal_e2e.rs`
+- `crates/kesh-api/tests/journal_frozen_inventory.rs`
+- `crates/kesh-api/tests/mcp_outils_e2e.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/journal-entries/journal-entries.types.ts`
+- `frontend/src/lib/features/journal-entries/blocker-messages.ts`
+- `frontend/src/lib/features/journal-entries/edit-permission-messages.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/form-helpers.ts`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+- Tests frontend : `edit-permission-messages.test.ts` (neuf), `JournalEntryForm.amounts-frozen.test.ts` (neuf),
+  `blocker-messages.test.ts`, `blocker-messages-keys.test.ts`, `fx-support.test.ts`,
+  `routes/(app)/journal-entries/[id]/journal-entry-page.test.ts`, `lib/shared/i18n-keys.test.ts`,
+  `lib/shared/i18n-libelle-en-dur.test.ts`
+- E2E : `frontend/tests/e2e/journal-entry-freezes.spec.ts` (neuf), `frontend/tests/e2e/account-frozen-refusal.spec.ts`
+- Docs : `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`,
+  `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`, `docs/api-external.md` (PDF non commité)
+- Registre : `_bmad-output/implementation-artifacts/epic-88-choix-autonomes.md` ; `sprint-status.yaml`

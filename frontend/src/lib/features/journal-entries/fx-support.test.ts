@@ -20,6 +20,7 @@ import { foreignPurchaseVatEntry } from './vat-purchase';
 import { newForeign } from './fx-lines';
 import { conversionField, planConversion, type ConversionColumn } from './conversion';
 import { foreignLineLabel } from './fx-display';
+import type { EditPermission } from './journal-entries.types';
 
 function acc(o: Partial<AccountResponse>): AccountResponse {
 	return {
@@ -186,12 +187,36 @@ describe('refus propres aux devises', () => {
 	});
 });
 
+/** Story 88-2 (AC-8) — un `editPermission` sans gel, et sous un gel donné. */
+const PERMIS = { verdict: 'allowed', cause: null } as const;
+const SANS_GEL: EditPermission = {
+	amounts: PERMIS,
+	vatAttributes: PERMIS,
+	otherAttributes: PERMIS,
+	freezes: [],
+};
+function sousGel(code: 'ACCOUNT_FROZEN_FULL' | 'ACCOUNT_FROZEN_AMOUNTS'): EditPermission {
+	const cause = {
+		code,
+		label: '1000',
+		details: { accountId: 1, accountNumber: '1000', through: '2026-12-31' },
+	};
+	const refuse = { verdict: 'refused', cause } as const;
+	return {
+		amounts: refuse,
+		vatAttributes: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
+		otherAttributes: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
+		freezes: [cause],
+	};
+}
+
 describe('« Supprimer » d’une réévaluation (AC-3)', () => {
 	const reval = {
 		modifiable: false,
 		modificationBlockedBy: 'ENTRY_IS_FX_REVALUATION',
 		entryDate: '2026-12-31',
 		lines: [{ letteringKey: null }],
+		editPermission: SANS_GEL,
 	};
 	it('libre : offert ; période verrouillée ou lettrée : absent ; borne inconnue : absent', () => {
 		expect(canDeleteEntry(reval, null)).toBe(true);
@@ -200,6 +225,37 @@ describe('« Supprimer » d’une réévaluation (AC-3)', () => {
 		expect(canDeleteEntry(reval, undefined)).toBe(false);
 		expect(canDeleteEntry({ ...reval, modificationBlockedBy: 'PERIOD_LOCKED' }, null)).toBe(false);
 		expect(canDeleteEntry({ ...reval, modifiable: true }, undefined)).toBe(true);
+	});
+
+	// Story 88-2 (AC-8) — « Supprimer » exige `editPermission.amounts` permis.
+	it('gel des montants : absent, bien que modifiable ; gel complet : absent', () => {
+		const libre = { ...reval, modifiable: true, modificationBlockedBy: null };
+		expect(canDeleteEntry({ ...libre, editPermission: sousGel('ACCOUNT_FROZEN_AMOUNTS') }, null)).toBe(
+			false
+		);
+		expect(
+			canDeleteEntry(
+				{
+					...libre,
+					modifiable: false,
+					modificationBlockedBy: 'ACCOUNT_FROZEN_FULL',
+					editPermission: sousGel('ACCOUNT_FROZEN_FULL'),
+				},
+				null
+			)
+		).toBe(false);
+	});
+
+	it('réévaluation sous gel des montants : absent', () => {
+		expect(canDeleteEntry({ ...reval, editPermission: sousGel('ACCOUNT_FROZEN_AMOUNTS') }, null)).toBe(
+			false
+		);
+	});
+
+	it('editPermission absent (serveur plus ancien) : absent', () => {
+		const { editPermission: _absent, ...sans } = { ...reval, modifiable: true };
+		void _absent;
+		expect(canDeleteEntry(sans as Parameters<typeof canDeleteEntry>[0], null)).toBe(false);
 	});
 });
 

@@ -557,7 +557,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **21**, relevés par la garde (« expected 180 to be 178 »).
 // **188** (reprise de `main` par l'Epic 88, 2026-12-05) : 186 (main) + 2 (Epic 88 : 178 → 180) ; `conforme` **167**
 // (165 + 2), `ecartee` **21**, à confirmer par la garde.
-const CANDIDATES_ATTENDUES = 188;
+// **189** (Story 88-2) : 188 + 1 (`freezeCauseLabel` d'`edit-permission-messages.ts`, appels `i18nMsg`
+// littéraux et un `return ''` pour une cause inconnue) ; `conforme` **167**, `ecartee` **22** (167 + 22 = 189),
+// relevés par la garde (« expected 189 to be 188 »).
+const CANDIDATES_ATTENDUES = 189;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1074,7 +1077,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 167 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 167 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

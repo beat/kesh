@@ -83,7 +83,9 @@ use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
 use sqlx::{QueryBuilder, Row};
 
-use kesh_core::accounting::freezes::{self, EntryGesture, FreezeLevel, LineAmounts};
+use kesh_core::accounting::freezes::{
+    self, EditPermission, EtatEcriture, FiscalYearFact, Gel, GelFacts, Gesture, LineAmounts,
+};
 use kesh_core::listing::{SortBy, SortDirection};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
@@ -642,7 +644,6 @@ async fn create_in_tx_inner(
         Lecture::Verrouillante,
     )
     .await?;
-    let gel = super::accounts::entry_frozen_by(&bornes_gel, new.entry_date, &comptes_des_lignes);
 
     // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
     // **après** le verrou de l'exercice (Story 53-1a, D3).
@@ -677,8 +678,13 @@ async fn create_in_tx_inner(
     let exercice_multi_devises = fy_row.as_ref().is_some_and(|r| r.4);
     match fy_row {
         None => return Err(DbError::NotFound),
-        Some((_, status, _, _, _)) if status == "Closed" => return Err(DbError::FiscalYearClosed),
-        Some((_, _, fy_start, fy_end, _)) => {
+        Some((_, status, fy_start, fy_end, _)) => {
+            // Story 88-2 (AC-3) — le RANG PRÉCOCE des exercices, une décision :
+            // `writer_refusal` sur les seuls gels d'exercice (ni borne des
+            // livres, pourtant lue, ni bornes de compte : le verrou parlerait
+            // ici). L'exercice postérieur ne se lit que si celui de l'écriture
+            // est ouvert (lecture conditionnelle inchangée).
+            //
             // Étape 1-a (Story 15-12b, #543) — LE FILET : un exercice
             // POSTÉRIEUR est clos. Le bilan est cumulatif depuis l'origine
             // (`kesh-report/src/balance_sheet.rs`) : une écriture créée ici
@@ -701,14 +707,22 @@ async fn create_in_tx_inner(
             // dix-neuf routes qui créent une écriture, sans gain de garantie.
             // Angle mort assumé : la restauration EN VOL (doc-comment du module
             // `fiscal_years`).
-            if let Some(later) =
-                super::fiscal_years::find_later_closed(tx, new.company_id, fy_start).await?
-            {
-                return Err(DbError::LaterFiscalYearClosed {
-                    fiscal_year_id: later.id,
-                    fiscal_year_name: later.name,
-                });
-            }
+            let closed = status == "Closed";
+            let later_closed = if closed {
+                None
+            } else {
+                super::fiscal_years::find_later_closed(tx, new.company_id, fy_start)
+                    .await?
+                    .map(|later| (later.id, later.name))
+            };
+            refuse_frozen(
+                &fiscal_year_facts(closed, later_closed),
+                &[EtatEcriture {
+                    date: new.entry_date,
+                    account_ids: &comptes_des_lignes,
+                }],
+                Gesture::Amounts,
+            )?;
             // Garde défensive symétrique à l'étape 5 de `update` — l'invariant
             // `entry_date ∈ [fy_start, fy_end]` est ce dont dépend l'équation du
             // bilan cumulatif (Story 14-1 Dev Note 4) : l'actif/passif cumulés
@@ -723,23 +737,23 @@ async fn create_in_tx_inner(
         }
     }
 
-    // Étape 1-ter (Story 88-1b, AC-4, AC-5 bis) : le GEL COMPLET d'un compte
-    // des lignes, juste avant le verrou de période — le plus strict l'emporte :
-    // il refuse tout et se lève comme le verrou. Un compte inconnu ou d'une
-    // autre société n'a pas de borne (son refus reste celui de l'étape 2) ; un
-    // compte ARCHIVÉ de la société, gelé, rend `ACCOUNT_FROZEN` avant
-    // `INACTIVE_OR_INVALID_ACCOUNTS` (conséquence assumée du rang).
-    // ⚠️ La contre-passation traverse cette garde comme le verrou : datée
-    // après la borne, elle passe ; datée de l'origine gelée (annulations
-    // `OriginDate`), elle est refusée ici.
-    if let Some(by) = &gel
-        && by.level == FreezeLevel::Full
-    {
-        return Err(super::accounts::freeze_refusal(by.clone(), new.entry_date));
-    }
-
-    // Étape 1-bis (Story 24-4c, #380) : LE VERROU DE PÉRIODE, évalué en dernier
-    // des trois refus de date (cf. étape 0-bis).
+    // Étapes 1-ter, 1-bis et 1-quater — Story 88-2 (AC-3) : la POSITION DU
+    // VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur tous les gels de
+    // l'état proposé (gel complet, verrou de période, gel des montants), qui
+    // rend la cause au rang :
+    //
+    // - 1-ter (Story 88-1b, AC-4, AC-5 bis) : le GEL COMPLET d'un compte des
+    //   lignes, juste avant le verrou de période — le plus strict l'emporte : il
+    //   refuse tout et se lève comme le verrou. Un compte inconnu ou d'une autre
+    //   société n'a pas de borne (son refus reste celui de l'étape 2) ; un compte
+    //   ARCHIVÉ de la société, gelé, rend `ACCOUNT_FROZEN` avant
+    //   `INACTIVE_OR_INVALID_ACCOUNTS` (conséquence assumée du rang). ⚠️ La
+    //   contre-passation traverse cette garde comme le verrou : datée après la
+    //   borne, elle passe ; datée de l'origine gelée (annulations `OriginDate`),
+    //   elle est refusée ici.
+    //
+    // - 1-bis (Story 24-4c, #380) : LE VERROU DE PÉRIODE, évalué en dernier
+    //   des trois refus de date (cf. étape 0-bis).
     //
     // ⛔ Le seuil est INCLUSIF : une borne au 31.03 verrouille le 31.03. C'est
     // ce que « jusqu'au 31 mars inclus » veut dire, et l'écart d'un jour est
@@ -755,23 +769,21 @@ async fn create_in_tx_inner(
     // l'exercice suivant est datée du premier jour de cet exercice, qui peut se
     // trouver dans la période verrouillée — elle est alors refusée ici, en
     // `PeriodLocked`, comme toute écriture.
-    if let Some(locked_through) = books_locked_through
-        && new.entry_date <= locked_through
-    {
-        return Err(DbError::PeriodLocked {
-            locked_through,
-            attempted: new.entry_date,
-        });
-    }
-
-    // Étape 1-quater (Story 88-1b, AC-4, AC-5 bis) : le GEL DES MONTANTS,
-    // juste après le verrou de période — une création y est refusée
-    // (`refuses(Amounts, Create)`).
-    if let Some(by) = gel
-        && freezes::refuses(by.level, EntryGesture::Create)
-    {
-        return Err(super::accounts::freeze_refusal(by, new.entry_date));
-    }
+    //
+    // - 1-quater (Story 88-1b, AC-4, AC-5 bis) : le GEL DES MONTANTS, juste
+    //   après le verrou de période — une création (`Amounts`) y est refusée.
+    refuse_frozen(
+        &GelFacts {
+            books_locked_through,
+            accounts: bornes_gel,
+            ..GelFacts::default()
+        },
+        &[EtatEcriture {
+            date: new.entry_date,
+            account_ids: &comptes_des_lignes,
+        }],
+        Gesture::Amounts,
+    )?;
 
     // Étape 2 : vérifier que tous les comptes existent, appartiennent
     // à la company, sont actifs et (saisie manuelle seulement) postables.
@@ -1730,6 +1742,87 @@ pub fn modification_refusal(guard: ModificationGuard) -> DbError {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Story 88-2 — les gels, une décision (`kesh_core::accounting::freezes`)
+// ---------------------------------------------------------------------------
+
+/// Les faits du **rang précoce** d'un écrivain (AC-3) : l'exercice de
+/// l'écriture (statut seul — les écrivains ne lisent pas son nom) et
+/// l'exercice postérieur clos. ⛔ Ni borne des livres ni bornes de compte : le
+/// verrou de période et les gels de compte parlent à leur propre position.
+fn fiscal_year_facts(closed: bool, later_closed: Option<(i64, String)>) -> GelFacts {
+    GelFacts {
+        fiscal_year: Some(FiscalYearFact { closed, name: None }),
+        later_closed,
+        ..GelFacts::default()
+    }
+}
+
+/// **La** conversion d'un gel en refus d'écrivain (Story 88-2, AC-3), avec la
+/// date tentée de l'état qui porte ce gel. Les gels de compte passent par le
+/// constructeur unique de [`DbError::AccountFrozen`]
+/// (`accounts::freeze_refusal`).
+///
+/// `VatReturnFiled`, inerte jusqu'à TVA-4.1, n'est jamais construit en
+/// production : s'il l'était, c'est une erreur d'intégration — journalisée et
+/// rendue en `Invariant`, jamais un `unreachable!()` (§ *Pattern batch* de
+/// `CLAUDE.md`).
+pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
+    match gel {
+        Gel::FiscalYearClosed { .. } => DbError::FiscalYearClosed,
+        Gel::LaterFiscalYearClosed {
+            fiscal_year_id,
+            fiscal_year_name,
+        } => DbError::LaterFiscalYearClosed {
+            fiscal_year_id: *fiscal_year_id,
+            fiscal_year_name: fiscal_year_name.clone(),
+        },
+        Gel::PeriodLocked { through } => DbError::PeriodLocked {
+            locked_through: *through,
+            attempted,
+        },
+        Gel::AccountFrozenFull { .. } | Gel::AccountFrozenAmounts { .. } => match gel.frozen_by() {
+            Some(by) => super::accounts::freeze_refusal(by, attempted),
+            None => DbError::Invariant(format!("gel de compte sans compte : {gel:?}")),
+        },
+        Gel::VatReturnFiled { .. } => {
+            tracing::error!(
+                ?gel,
+                "gel VatReturnFiled construit en production avant TVA-4.1 (variante inerte)"
+            );
+            DbError::Invariant(
+                "décompte de TVA déposé : variante inerte jusqu'à TVA-4.1, aucun refus à rendre"
+                    .into(),
+            )
+        }
+    }
+}
+
+/// **Une** décision d'écrivain (Story 88-2, AC-1 bis, AC-3) : les gels de
+/// chaque état (`gels_from_facts`, un appel par état), concaténés dans l'ordre
+/// reçu — au `PUT`, « avant » puis « après » —, jugés par **un** appel à
+/// `writer_refusal` ; la cause retenue est convertie en refus avec la date de
+/// son état. Tout verdict autre que `Allowed` est un refus : l'écrivain n'a
+/// aucun canal d'accusé.
+fn refuse_frozen(
+    faits: &GelFacts,
+    etats: &[EtatEcriture<'_>],
+    geste: Gesture,
+) -> Result<(), DbError> {
+    let mut gels: Vec<Gel> = Vec::new();
+    let mut dates: Vec<NaiveDate> = Vec::new();
+    for etat in etats {
+        for gel in freezes::gels_from_facts(faits, *etat) {
+            gels.push(gel);
+            dates.push(etat.date);
+        }
+    }
+    match freezes::writer_refusal(&gels, geste) {
+        Some(i) => Err(refusal_of(&gels[i], dates[i])),
+        None => Ok(()),
+    }
+}
+
 /// Mode de lecture d'une garde — **une** requête, un paramètre : pas deux
 /// fonctions qui divergeraient. Employé par `lettering_guard` (ce module) et,
 /// depuis la Story 88-1b, par la lecture des bornes de gel
@@ -1811,11 +1904,94 @@ async fn lettering_guard(
         }))
 }
 
-/// **Motif d'écran** (Story 15-8a, D8) : pourquoi la fiche n'offre pas
-/// « Modifier ». Ordre = celui des refus du `PUT` qui ne dépendent pas du
+/// Ce que l'écran dit d'une écriture (Story 88-2, AC-6) : le motif qui
+/// interdit de la modifier ([`ModificationBlocker`], `None` : modifiable) et,
+/// geste par geste, ce que ses gels permettent ([`EditPermission`]) — **un**
+/// calcul, sur les mêmes faits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModificationState {
+    pub blocker: Option<ModificationBlocker>,
+    pub permission: EditPermission,
+}
+
+/// **La** lecture des faits de gel d'une écriture **existante**, pour l'écran
+/// seul (Story 88-2, AC-2) : l'exercice et son nom, l'exercice postérieur clos
+/// (lu seulement si l'exercice de l'écriture est ouvert, comme avant), la borne
+/// des livres, les bornes des comptes de ses lignes — scopés par société, en
+/// [`Lecture::Conseil`] (aucun verrou), dans la transaction de lecture de
+/// l'appelant. Rend aussi la date et les comptes de l'écriture (son état).
+///
+/// ⛔ Les écrivains ne l'appellent pas : ils lisent leurs faits à leurs rangs,
+/// sous leurs verrous.
+async fn screen_freeze_facts(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    id: i64,
+) -> Result<(GelFacts, NaiveDate, Vec<i64>), DbError> {
+    let row: Option<(String, NaiveDate, String, NaiveDate)> = sqlx::query_as(
+        "SELECT fy.status, fy.start_date, fy.name, je.entry_date \
+         FROM journal_entries je \
+         JOIN fiscal_years fy ON fy.id = je.fiscal_year_id AND fy.company_id = je.company_id \
+         WHERE je.id = ? AND je.company_id = ?",
+    )
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let (fy_status, fy_start, fy_name, entry_date) = row.ok_or(DbError::NotFound)?;
+    let closed = fy_status == "Closed";
+    let later_closed = if closed {
+        None
+    } else {
+        super::fiscal_years::find_later_closed(&mut *conn, company_id, fy_start)
+            .await?
+            .map(|later| (later.id, later.name))
+    };
+    let books_locked_through: Option<NaiveDate> =
+        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
+            .bind(company_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(map_db_error)?
+            .flatten();
+    let comptes: Vec<i64> =
+        sqlx::query_scalar("SELECT account_id FROM journal_entry_lines WHERE entry_id = ?")
+            .bind(id)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+    let accounts =
+        super::accounts::freeze_bounds_in_tx(conn, company_id, &comptes, Lecture::Conseil).await?;
+    Ok((
+        GelFacts {
+            fiscal_year: Some(FiscalYearFact {
+                closed,
+                name: Some(fy_name),
+            }),
+            later_closed,
+            books_locked_through,
+            accounts,
+            vat_returns_filed: Vec::new(),
+        },
+        entry_date,
+        comptes,
+    ))
+}
+
+/// **Motif d'écran et permission** (Story 15-8a, D8 ; Story 88-2, AC-6) :
+/// pourquoi la fiche n'offre pas « Modifier », et ce que les gels permettent.
+///
+/// Les faits se lisent **une fois** ([`screen_freeze_facts`]) et deviennent
+/// l'[`EditPermission`] ; le motif se lit sur ce même calcul pour ses rangs de
+/// gel. Ordre du motif = celui des refus du `PUT` qui ne dépendent pas du
 /// corps : exercice clos, exercice postérieur clos, garde d'écriture
-/// ([`modification_guard`]), verrou de période sur la date **présente**, puis
-/// la marque de lettrage (`lettering_guard`, Story 15-1a-ii), en dernier.
+/// ([`modification_guard`]), réévaluation, **gel complet d'un compte** (Story
+/// 88-2, juste avant le verrou), verrou de période sur la date **présente**,
+/// puis la marque de lettrage (`lettering_guard`, Story 15-1a-ii), en dernier.
+/// Le gel des montants ne produit **aucun** motif : un `PUT` d'attributs y
+/// passe ; c'est `permission.amounts` qui dit qu'on n'y supprime ni ne déplace
+/// rien.
 ///
 /// Lecture **sans verrou**, dans la transaction de lecture de l'appelant —
 /// un instantané pour toutes ses lectures (Story 15-1b-0, D2 ; en `REPEATABLE
@@ -1827,62 +2003,75 @@ async fn lettering_guard(
 /// lecture ; le type fait du compilateur la garde de ce lecteur.
 ///
 /// Écriture introuvable (ou d'une autre société) → [`DbError::NotFound`].
+pub async fn modification_state(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<ModificationState, DbError> {
+    let conn: &mut sqlx::MySqlConnection = tx;
+
+    let (faits, entry_date, comptes) = screen_freeze_facts(&mut *conn, company_id, id).await?;
+    let permission = freezes::edit_permission(&freezes::gels_from_facts(
+        &faits,
+        EtatEcriture {
+            date: entry_date,
+            account_ids: &comptes,
+        },
+    ));
+    let gel = |pred: fn(&Gel) -> bool| permission.freezes.iter().find(|g| pred(g)).cloned();
+
+    let blocker = 'motif: {
+        if gel(|g| matches!(g, Gel::FiscalYearClosed { .. })).is_some() {
+            break 'motif Some(ModificationBlocker::FiscalYearClosed);
+        }
+        if let Some(Gel::LaterFiscalYearClosed {
+            fiscal_year_name, ..
+        }) = gel(|g| matches!(g, Gel::LaterFiscalYearClosed { .. }))
+        {
+            break 'motif Some(ModificationBlocker::LaterFiscalYearClosed { fiscal_year_name });
+        }
+        if let Some(guard) = modification_guard(&mut *conn, company_id, id).await? {
+            break 'motif Some(ModificationBlocker::Guard(guard));
+        }
+        // Story 37-3a (AC-7) — l'écriture de réévaluation, au rang de l'étape
+        // 3-bis du `PUT` : après la garde d'écriture, avant le verrou de période
+        // et la marque de lettrage.
+        if has_revaluation_line(&mut *conn, id).await? {
+            break 'motif Some(ModificationBlocker::FxRevaluation);
+        }
+        // Story 88-2 (AC-6) — le gel complet, juste avant le verrou de période.
+        if let Some(motif) = gel(|g| matches!(g, Gel::AccountFrozenFull { .. }))
+            .and_then(ModificationBlocker::account_frozen_full)
+        {
+            break 'motif Some(motif);
+        }
+        if let Some(Gel::PeriodLocked { through }) = gel(|g| matches!(g, Gel::PeriodLocked { .. }))
+        {
+            break 'motif Some(ModificationBlocker::PeriodLocked {
+                locked_through: through,
+            });
+        }
+        // Story 15-1a-ii (AC8) — la marque de lettrage, DERNIER motif (C126).
+        if let Some(guard) = lettering_guard(&mut *conn, id, Lecture::Conseil).await? {
+            break 'motif Some(ModificationBlocker::Guard(guard));
+        }
+        None
+    };
+    Ok(ModificationState {
+        blocker,
+        permission,
+    })
+}
+
+/// **Motif d'écran** seul (Story 15-8a, D8) — enveloppe de
+/// [`modification_state`] (Story 88-2, AC-6), gardée pour ses appelants qui
+/// n'ont pas l'usage de la permission. Mêmes lectures, même ordre.
 pub async fn modification_blocker(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: i64,
 ) -> Result<Option<ModificationBlocker>, DbError> {
-    let conn: &mut sqlx::MySqlConnection = tx;
-
-    let row: Option<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
-        "SELECT fy.status, fy.start_date, je.entry_date \
-         FROM journal_entries je \
-         JOIN fiscal_years fy ON fy.id = je.fiscal_year_id AND fy.company_id = je.company_id \
-         WHERE je.id = ? AND je.company_id = ?",
-    )
-    .bind(id)
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    let (fy_status, fy_start, entry_date) = row.ok_or(DbError::NotFound)?;
-
-    if fy_status == "Closed" {
-        return Ok(Some(ModificationBlocker::FiscalYearClosed));
-    }
-    if let Some(later) =
-        super::fiscal_years::find_later_closed(&mut *conn, company_id, fy_start).await?
-    {
-        return Ok(Some(ModificationBlocker::LaterFiscalYearClosed {
-            fiscal_year_name: later.name,
-        }));
-    }
-    if let Some(guard) = modification_guard(&mut *conn, company_id, id).await? {
-        return Ok(Some(ModificationBlocker::Guard(guard)));
-    }
-    // Story 37-3a (AC-7) — l'écriture de réévaluation, au rang de l'étape
-    // 3-bis du `PUT` : après la garde d'écriture, avant le verrou de période et
-    // la marque de lettrage.
-    if has_revaluation_line(&mut *conn, id).await? {
-        return Ok(Some(ModificationBlocker::FxRevaluation));
-    }
-    let books_locked_through: Option<NaiveDate> =
-        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
-            .bind(company_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(map_db_error)?
-            .flatten();
-    if let Some(locked_through) = books_locked_through
-        && entry_date <= locked_through
-    {
-        return Ok(Some(ModificationBlocker::PeriodLocked { locked_through }));
-    }
-    // Story 15-1a-ii (AC8) — la marque de lettrage, DERNIER motif (C126).
-    if let Some(guard) = lettering_guard(&mut *conn, id, Lecture::Conseil).await? {
-        return Ok(Some(ModificationBlocker::Guard(guard)));
-    }
-    Ok(None)
+    Ok(modification_state(tx, company_id, id).await?.blocker)
 }
 
 /// Compare l'état persisté (en-tête + lignes) au corps — `true` si aucun champ
@@ -1906,7 +2095,7 @@ fn is_no_op_change(
     before_lines: &[JournalEntryLine],
     updated: &NewJournalEntry,
 ) -> bool {
-    update_gesture(before_entry.entry_date, before_lines, updated) == EntryGesture::ChangeAttributes
+    update_gesture(before_entry.entry_date, before_lines, updated) == Gesture::OtherAttributes
         && before_entry.journal == updated.journal
         && before_entry.description == updated.description
         && before_lines
@@ -1941,13 +2130,14 @@ fn new_line_amounts(l: &NewJournalEntryLine) -> LineAmounts<'_> {
     }
 }
 
-/// Le geste d'un `PUT` au regard du gel (Story 88-1b, AC-5) :
-/// [`freezes::classify_update`] sur l'état persisté et le corps.
+/// Le geste d'un `PUT` au regard des gels (Story 88-1b, AC-5 ; Story 88-2 :
+/// un [`Gesture`]) : [`freezes::classify_update`] sur l'état persisté et le
+/// corps.
 fn update_gesture(
     before_date: NaiveDate,
     before_lines: &[JournalEntryLine],
     updated: &NewJournalEntry,
-) -> EntryGesture {
+) -> Gesture {
     let avant: Vec<LineAmounts<'_>> = before_lines.iter().map(stored_line_amounts).collect();
     let apres: Vec<LineAmounts<'_>> = updated.lines.iter().map(new_line_amounts).collect();
     freezes::classify_update(before_date, &avant, updated.entry_date, &apres)
@@ -2190,18 +2380,24 @@ async fn update_in_tx(
             .map_err(map_db_error)?
             .flatten();
 
-    // Étape 2 — exercice clos.
-    if fy_status == "Closed" {
-        return Err(DbError::FiscalYearClosed);
-    }
-    // Étape 2-bis — exercice postérieur clos (C-15-8-22) : le bilan cumulatif
-    // de cet exercice reprend l'écriture.
-    if let Some(later) = later_closed {
-        return Err(DbError::LaterFiscalYearClosed {
-            fiscal_year_id: later.id,
-            fiscal_year_name: later.name,
-        });
-    }
+    // Étapes 2 et 2-bis — Story 88-2 (AC-3), le RANG PRÉCOCE des exercices :
+    // **un** appel à `writer_refusal` sur les seuls gels d'exercice — exercice
+    // clos (étape 2), puis exercice postérieur clos (étape 2-bis, C-15-8-22 :
+    // son bilan cumulatif reprend l'écriture). Le geste n'est pas encore connu
+    // (`before_lines` se lit à l'étape 6-bis, à ne pas avancer) : il est jugé en
+    // `OtherAttributes`, le moins exigeant — un gel d'exercice n'y est jamais
+    // permis, et la cause est celle qu'aurait rendue le vrai geste.
+    refuse_frozen(
+        &fiscal_year_facts(
+            fy_status == "Closed",
+            later_closed.map(|later| (later.id, later.name)),
+        ),
+        &[EtatEcriture {
+            date: old_date,
+            account_ids: &[],
+        }],
+        Gesture::OtherAttributes,
+    )?;
 
     // Étape 3 — la garde d'écriture, DANS la transaction, sous le verrou.
     if let Some(guard) = modification_guard(tx, company_id, id).await? {
@@ -2285,53 +2481,43 @@ async fn update_in_tx(
     )
     .await?;
     let geste = update_gesture(old_date, &before_lines, &updated);
-    let etats = [
-        (
-            super::accounts::entry_frozen_by(&bornes_gel, old_date, &comptes_avant),
-            old_date,
-        ),
-        (
-            super::accounts::entry_frozen_by(&bornes_gel, updated.entry_date, &comptes_apres),
-            updated.entry_date,
-        ),
-    ];
 
-    // Étape 6-quater (Story 88-1b, AC-5 bis) — le GEL COMPLET, avant le
-    // verrou de période, sur l'état « avant » puis « après » : lecture seule,
-    // tout `PUT` est refusé, l'identique compris (C-1b-2).
-    for (gel, date) in &etats {
-        if let Some(by) = gel
-            && by.level == FreezeLevel::Full
-        {
-            return Err(super::accounts::freeze_refusal(by.clone(), *date));
-        }
-    }
-
-    // Étape 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
-    // nouvelle. Le verrou parle en dernier des refus de date, comme à la
-    // création.
-    if let Some(locked_through) = books_locked_through {
-        for attempted in [old_date, updated.entry_date] {
-            if attempted <= locked_through {
-                return Err(DbError::PeriodLocked {
-                    locked_through,
-                    attempted,
-                });
-            }
-        }
-    }
-
-    // Étape 7-gel (Story 88-1b, AC-5 bis) — le GEL DES MONTANTS, après le
-    // verrou de période, sur l'état « avant » puis « après » : seul un `PUT` qui
-    // ne change que le journal, le libellé ou les comptes analytiques passe
-    // (`ChangeAttributes`, C-1b-8) ; l'identique reste un no-op.
-    for (gel, date) in etats {
-        if let Some(by) = gel
-            && freezes::refuses(by.level, geste)
-        {
-            return Err(super::accounts::freeze_refusal(by, date));
-        }
-    }
+    // Étapes 6-quater, 7 et 7-gel — Story 88-2 (AC-1 bis, AC-3) : la POSITION
+    // DU VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur la tranche des
+    // gels des deux états, « avant » (ancienne date, comptes anciens) puis
+    // « après » (nouvelle date, comptes nouveaux), chacun jugé à sa date et sur
+    // ses comptes (`gels_from_facts`, jamais leur produit). Au rang :
+    //
+    // - 6-quater (Story 88-1b, AC-5 bis) — le GEL COMPLET, avant le verrou de
+    //   période : lecture seule, tout `PUT` est refusé, l'identique compris
+    //   (C-1b-2) ;
+    // - 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
+    //   nouvelle. Le verrou parle en dernier des refus de date, comme à la
+    //   création ; un `PUT` d'attributs seuls y est refusé (accusé, sans canal) ;
+    // - 7-gel (Story 88-1b, AC-5 bis) — le GEL DES MONTANTS, après le verrou de
+    //   période : seul un `PUT` qui ne change que le journal, le libellé ou les
+    //   comptes analytiques passe (`OtherAttributes`, C-1b-8) ; l'identique
+    //   reste un no-op.
+    //
+    // À rang égal, l'état « avant » parle d'abord.
+    refuse_frozen(
+        &GelFacts {
+            books_locked_through,
+            accounts: bornes_gel,
+            ..GelFacts::default()
+        },
+        &[
+            EtatEcriture {
+                date: old_date,
+                account_ids: &comptes_avant,
+            },
+            EtatEcriture {
+                date: updated.entry_date,
+                account_ids: &comptes_apres,
+            },
+        ],
+        geste,
+    )?;
 
     // Étape 7-bis (Story 15-1a-ii, AC8) — la marque de lettrage, APRÈS le
     // verrou de période (C126) et avant le court-circuit no-op : un `PUT`
@@ -2606,19 +2792,22 @@ pub(crate) async fn delete_in_tx(
     let later_closed =
         super::fiscal_years::find_later_closed_in_tx(tx, company_id, fy_start).await?;
 
-    // Étape 3 : exercice de l'écriture clos — il parle avant l'exercice
-    // postérieur (AC 4-bis).
-    if fy_status == "Closed" {
-        return Err(DbError::FiscalYearClosed);
-    }
-    // Étape 2-bis, verdict — exercice postérieur clos, rendu APRÈS l'étape 3
-    // (lu avant elle pour le verrou, il parle après l'exercice de l'écriture).
-    if let Some(later) = later_closed {
-        return Err(DbError::LaterFiscalYearClosed {
-            fiscal_year_id: later.id,
-            fiscal_year_name: later.name,
-        });
-    }
+    // Étape 3 et étape 2-bis, verdict — Story 88-2 (AC-3), le RANG PRÉCOCE des
+    // exercices : **un** appel à `writer_refusal` sur les seuls gels
+    // d'exercice. L'exercice de l'écriture clos parle avant l'exercice
+    // postérieur (AC 4-bis ; lu avant l'étape 3 pour le verrou, le postérieur
+    // parle après lui — c'est le rang).
+    refuse_frozen(
+        &fiscal_year_facts(
+            fy_status == "Closed",
+            later_closed.map(|later| (later.id, later.name)),
+        ),
+        &[EtatEcriture {
+            date: entry_date,
+            account_ids: &[],
+        }],
+        Gesture::Amounts,
+    )?;
 
     // Étape 3-bis (Story 24-4a, #380) : une écriture CONTRE-PASSÉE ne se
     // supprime pas — la supprimer effacerait la correction, ce que l'art. 958f
@@ -2659,21 +2848,11 @@ pub(crate) async fn delete_in_tx(
     let bornes_gel =
         super::accounts::freeze_bounds_in_tx(tx, company_id, &comptes, Lecture::Verrouillante)
             .await?;
-    let gel = super::accounts::entry_frozen_by(&bornes_gel, entry_date, &comptes);
 
-    // Étape 3-ter-ter (Story 88-1b, AC-5 bis) : le GEL COMPLET, juste avant
-    // le verrou de période.
-    if let Some(by) = &gel
-        && by.level == FreezeLevel::Full
-    {
-        return Err(super::accounts::freeze_refusal(by.clone(), entry_date));
-    }
-
-    // Étape 3-quater (Story 25-2-b-zero, #443) : le VERROU DE PÉRIODE. Une
-    // écriture datée d'une période verrouillée ne disparaît pas — sans quoi les
-    // totaux d'un trimestre déjà déclaré changeraient en silence, le rapport TVA
-    // se recalculant à la volée. Il parle avant-dernier : la marque de lettrage
-    // (3-quinquies) parle après lui.
+    // Étape 3-quater (Story 25-2-b-zero, #443) : LIRE la borne du VERROU DE
+    // PÉRIODE. Une écriture datée d'une période verrouillée ne disparaît pas —
+    // sans quoi les totaux d'un trimestre déjà déclaré changeraient en silence,
+    // le rapport TVA se recalculant à la volée.
     //
     // ⚠️ Lecture NON verrouillante, pour la raison écrite à l'étape 0-bis de
     // `create_in_tx_inner`. Seuil INCLUSIF, le même qu'à la création.
@@ -2684,22 +2863,25 @@ pub(crate) async fn delete_in_tx(
             .await
             .map_err(map_db_error)?
             .flatten();
-    if let Some(locked_through) = books_locked_through
-        && entry_date <= locked_through
-    {
-        return Err(DbError::PeriodLocked {
-            locked_through,
-            attempted: entry_date,
-        });
-    }
 
-    // Étape 3-quater-bis (Story 88-1b, AC-5 bis) : le GEL DES MONTANTS, juste
-    // après le verrou de période — une suppression y est refusée.
-    if let Some(by) = gel
-        && freezes::refuses(by.level, EntryGesture::Delete)
-    {
-        return Err(super::accounts::freeze_refusal(by, entry_date));
-    }
+    // Étapes 3-ter-ter, 3-quater et 3-quater-bis — Story 88-2 (AC-3) : la
+    // POSITION DU VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur tous
+    // les gels de l'écriture, au rang : le GEL COMPLET (Story 88-1b, AC-5 bis),
+    // le VERROU DE PÉRIODE, puis le GEL DES MONTANTS — une suppression
+    // (`Amounts`) est refusée par chacun. Ils parlent avant la marque de
+    // lettrage (3-quinquies).
+    refuse_frozen(
+        &GelFacts {
+            books_locked_through,
+            accounts: bornes_gel,
+            ..GelFacts::default()
+        },
+        &[EtatEcriture {
+            date: entry_date,
+            account_ids: &comptes,
+        }],
+        Gesture::Amounts,
+    )?;
 
     // Étape 3-quinquies (Story 15-1a-ii, AC8) : la MARQUE DE LETTRAGE, hors du
     // drapeau `enforce_ownership`, APRÈS le verrou de période (C126) — quand
@@ -3542,6 +3724,123 @@ pub(crate) fn cancellation_date_verdict(
         origin_fiscal_year_closed,
         books_locked_through,
     )
+}
+
+/// Story 88-2 (AC-3, AC-9) — la conversion d'un gel en refus d'écrivain, sans
+/// base : chaque variante, l'identifiant de l'exercice postérieur conservé, la
+/// date tentée portée, la variante inerte rendue en `Invariant`.
+#[cfg(test)]
+mod conversion_des_gels {
+    use super::{DbError, Gel, refusal_of};
+    use chrono::NaiveDate;
+    use kesh_core::accounting::freezes::FreezeLevel;
+
+    fn d(m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, j).unwrap()
+    }
+
+    /// Revue de code P1 de 88-2 (L2) — le motif `ACCOUNT_FROZEN_FULL` ne porte
+    /// qu'un gel complet.
+    #[test]
+    fn le_motif_de_gel_complet_ne_porte_qu_un_gel_complet() {
+        use crate::errors::ModificationBlocker;
+        let complet = Gel::AccountFrozenFull {
+            account_id: 5,
+            account_number: "1000".into(),
+            through: d(3, 31),
+        };
+        let motif = ModificationBlocker::account_frozen_full(complet).expect("gel complet");
+        assert_eq!(motif.code(), "ACCOUNT_FROZEN_FULL");
+        assert_eq!(motif.label().as_deref(), Some("1000"));
+        for autre in [
+            Gel::PeriodLocked { through: d(3, 31) },
+            Gel::AccountFrozenAmounts {
+                account_id: 5,
+                account_number: "1000".into(),
+                through: d(3, 31),
+            },
+        ] {
+            assert_eq!(ModificationBlocker::account_frozen_full(autre), None);
+        }
+    }
+
+    #[test]
+    fn chaque_gel_devient_son_refus() {
+        assert!(matches!(
+            refusal_of(
+                &Gel::FiscalYearClosed {
+                    fiscal_year_name: None
+                },
+                d(3, 1)
+            ),
+            DbError::FiscalYearClosed
+        ));
+        match refusal_of(
+            &Gel::LaterFiscalYearClosed {
+                fiscal_year_id: 77,
+                fiscal_year_name: "2027".into(),
+            },
+            d(3, 1),
+        ) {
+            DbError::LaterFiscalYearClosed {
+                fiscal_year_id,
+                fiscal_year_name,
+            } => assert_eq!((fiscal_year_id, fiscal_year_name.as_str()), (77, "2027")),
+            autre => panic!("{autre:?}"),
+        }
+        match refusal_of(&Gel::PeriodLocked { through: d(3, 31) }, d(3, 2)) {
+            DbError::PeriodLocked {
+                locked_through,
+                attempted,
+            } => assert_eq!((locked_through, attempted), (d(3, 31), d(3, 2))),
+            autre => panic!("{autre:?}"),
+        }
+        for (gel, niveau) in [
+            (
+                Gel::AccountFrozenFull {
+                    account_id: 5,
+                    account_number: "1000".into(),
+                    through: d(3, 31),
+                },
+                FreezeLevel::Full,
+            ),
+            (
+                Gel::AccountFrozenAmounts {
+                    account_id: 5,
+                    account_number: "1000".into(),
+                    through: d(3, 31),
+                },
+                FreezeLevel::Amounts,
+            ),
+        ] {
+            match refusal_of(&gel, d(3, 3)) {
+                DbError::AccountFrozen {
+                    account_id,
+                    account_number,
+                    level,
+                    frozen_through,
+                    attempted,
+                } => {
+                    assert_eq!((account_id, account_number.as_str()), (5, "1000"));
+                    assert_eq!(
+                        (level, frozen_through, attempted),
+                        (niveau, d(3, 31), d(3, 3))
+                    );
+                }
+                autre => panic!("{autre:?}"),
+            }
+        }
+        assert!(matches!(
+            refusal_of(
+                &Gel::VatReturnFiled {
+                    period_start: d(1, 1),
+                    period_end: d(3, 31)
+                },
+                d(3, 1)
+            ),
+            DbError::Invariant(_)
+        ));
+    }
 }
 
 /// Story 53-6a (#1674, AC-13) — la règle de datation, sans base : chaque

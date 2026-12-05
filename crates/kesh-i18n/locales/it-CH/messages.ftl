@@ -549,6 +549,18 @@ journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThro
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Il conto { $accountNumber } è bloccato fino al { $frozenThrough }: nessuna registrazione del { $attempted } che lo tocca può essere creata, modificata o eliminata.
 journal-entries-account-frozen-amounts = Gli importi del conto { $accountNumber } sono bloccati fino al { $frozenThrough }: una registrazione del { $attempted } non vi si crea né vi si elimina, e non ne cambiano la data, il conto e gli importi; restano modificabili solo il giornale, la descrizione e i conti analitici.
+# Story 88-2 — il più severo prevale: la causa di un blocco sulla scheda della registrazione, ciò che resta permesso.
+journal-entries-modify-blocked-account-frozen-full = Il conto { $account } di questa registrazione è bloccato completamente: resta bloccata. Correggetela con uno storno, o chiedete a un amministratore di togliere il blocco.
+journal-entries-freeze-fiscal-year-closed = L’esercizio { $name } è chiuso.
+journal-entries-freeze-later-fiscal-year-closed = L’esercizio successivo { $name } è chiuso, e il suo bilancio riprende questa registrazione.
+journal-entries-freeze-vat-return-filed = Un rendiconto IVA depositato copre questa registrazione.
+journal-entries-freeze-account-full = Il conto { $account } è bloccato completamente fino al { $date }.
+journal-entries-freeze-period-locked = Il periodo è bloccato fino al { $date }.
+journal-entries-freeze-account-amounts = Gli importi del conto { $account } sono bloccati fino al { $date }.
+journal-entries-freeze-remaining-attributes = Restano modificabili solo il giornale, la descrizione e i conti analitici: qui non si elimina né si sposta nulla.
+journal-entries-freeze-remaining-read-only = La registrazione è in sola lettura.
+journal-entries-freeze-others = Inoltre:
+journal-entries-form-amounts-frozen = Gli importi di questa registrazione sono bloccati: la data, i conti, gli importi e le righe non si modificano; il giornale, la descrizione e i conti analitici restano modificabili.
 settings-books-lock-title = Blocco di periodo
 settings-books-lock-none = Nessun blocco: tutte le date di un esercizio aperto sono accettate.
 settings-books-lock-current = Libri bloccati fino al { $date } incluso.
