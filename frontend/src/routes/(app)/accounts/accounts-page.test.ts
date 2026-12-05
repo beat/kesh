@@ -26,7 +26,11 @@ import { toast } from 'svelte-sonner';
 vi.mock('$app/environment', () => ({ browser: true }));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	// Story 81-1d — arguments substitués : le libellé du sélecteur de code TVA est un gabarit.
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a] ?? '')) : fallback,
+	// Story 81-1d — le sélecteur de code TVA lit la locale.
+	i18nLocale: () => 'fr-CH',
 }));
 
 vi.mock('svelte-sonner', () => ({
@@ -60,7 +64,7 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears:
 // Story 81-5b (AC-1) — les codes TVA et les réglages TVA (champ « Code TVA par défaut »). Par
 // défaut : jeu installé, société non inscrite — champ masqué, corps inchangés.
 const vat = vi.hoisted(() => ({ codes: vi.fn(), settings: vi.fn() }));
-vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: () => vat.codes() }));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: (date?: string) => vat.codes(date) }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
 
 import Page from './+page.svelte';
@@ -110,14 +114,17 @@ async function openEditAndSubmit() {
 	await fireEvent.click(submit);
 }
 
-/** Story 81-5b — un code TVA tel que le rend `GET /vat-codes`. */
+/**
+ * Story 81-5b — un code TVA tel que le rend `GET /vat-codes`. Genre `purchase` (81-1d) : parmi
+ * les principales du sélecteur pour un compte de charge ou d'actif, sans dépliage.
+ */
 function VAT_CODE(id: number, active = true) {
 	return {
 		id,
 		code: `C${id}`,
 		label: `Libellé ${id}`,
-		kind: 'sale',
-		formBox: null,
+		kind: 'purchase',
+		formBox: 400,
 		rateCategory: 'normal',
 		methods: ['effective'],
 		deductiblePct: '100.00',
@@ -564,6 +571,16 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse' });
 	}
 
+	/** Le champ du code par défaut (sélecteur de code TVA, 81-1d). */
+	const champVat = (prefix: 'create' | 'edit') =>
+		screen.findByTestId(`account-${prefix}-dialog-vat-default-vat-code`) as Promise<HTMLInputElement>;
+
+	/** Choisit une entrée du sélecteur à la souris : `option-C5`, ou `none` pour « Aucune ». */
+	async function choisirCode(prefix: 'create' | 'edit', entree: string) {
+		await fireEvent.click(await champVat(prefix));
+		await fireEvent.mouseDown(screen.getByTestId(`account-${prefix}-dialog-vat-default-vat-code-${entree}`));
+	}
+
 	async function fillCreate() {
 		await fireEvent.click(await screen.findByTestId('account-create-button'));
 		await fireEvent.input(document.querySelector('#create-number')!, { target: { value: '3200' } });
@@ -576,8 +593,7 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await fillCreate();
-		const select = (await screen.findByTestId('account-create-dialog-vat-default')) as HTMLSelectElement;
-		await fireEvent.change(select, { target: { value: '5' } });
+		await choisirCode('create', 'option-C5');
 		await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
 		await waitFor(() => expect(createAccountMock).toHaveBeenCalledTimes(1));
 		expect(createAccountMock.mock.calls[0][0]).toMatchObject({ defaultVatCodeId: 5 });
@@ -598,8 +614,7 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await fillCreate();
-		const select = (await screen.findByTestId('account-create-dialog-vat-default')) as HTMLSelectElement;
-		await fireEvent.change(select, { target: { value: '5' } });
+		await choisirCode('create', 'option-C5');
 		await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
 		const alertes = await screen.findAllByRole('alert');
 		expect(alertes.some((a) => a.textContent?.includes('defaultVatCodeId désigne un code inconnu'))).toBe(true);
@@ -612,9 +627,8 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await openEdit();
-		const select = (await screen.findByTestId('account-edit-dialog-vat-default')) as HTMLSelectElement;
-		expect(select.value).toBe('5');
-		await fireEvent.change(select, { target: { value: '' } });
+		expect((await champVat('edit')).value).toBe('Libellé 5 (C5 · 400)');
+		await choisirCode('edit', 'none');
 		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
 		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
 		expect(putBody()).toMatchObject({ defaultVatCodeId: null });
@@ -641,7 +655,8 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await openEdit();
-		expect(screen.queryByTestId('account-edit-dialog-vat-default')).toBeNull();
+		// Identifiant du sélecteur (81-1d) : l'ancien `…-dialog-vat-default` ne prouverait plus rien.
+		expect(screen.queryByTestId('account-edit-dialog-vat-default-vat-code')).toBeNull();
 		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
 		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
 		expect(putBody()).not.toHaveProperty('defaultVatCodeId');
@@ -652,13 +667,13 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await openEdit();
-		expect(screen.queryByTestId('account-edit-dialog-vat-default')).toBeNull();
+		expect(screen.queryByTestId('account-edit-dialog-vat-default-vat-code')).toBeNull();
 		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
 		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
 		expect(putBody()).not.toHaveProperty('defaultVatCodeId');
 		await fireEvent.click(await screen.findByTestId('account-create-button'));
 		await screen.findByTestId('account-create-dialog-submit');
-		expect(screen.queryByTestId('account-create-dialog-vat-default')).toBeNull();
+		expect(screen.queryByTestId('account-create-dialog-vat-default-vat-code')).toBeNull();
 	});
 
 	it('société non inscrite, compte qui porte un défaut : champ affiché (pour le voir et le retirer)', async () => {
@@ -666,8 +681,7 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await openEdit();
-		const select = (await screen.findByTestId('account-edit-dialog-vat-default')) as HTMLSelectElement;
-		expect(select.value).toBe('5');
+		expect((await champVat('edit')).value).toBe('Libellé 5 (C5 · 400)');
 	});
 
 	it('rôle de TVA choisi sur un compte qui porte un défaut : champ désactivé et vidé, corps à rôle et `null`', async () => {
@@ -677,11 +691,11 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		render(Page);
 		await lecturesArrivees();
 		await openEdit();
-		const select = (await screen.findByTestId('account-edit-dialog-vat-default')) as HTMLSelectElement;
+		const champ = await champVat('edit');
 		await chooseRole('edit', 'TVA due');
-		await waitFor(() => expect(select.disabled).toBe(true));
-		expect(select.value).toBe('');
-		expect(screen.getByTestId('account-edit-dialog-vat-default-hint')).toBeTruthy();
+		await waitFor(() => expect(champ.disabled).toBe(true));
+		expect(champ.value).toBe('Aucune');
+		expect(screen.getByTestId('account-edit-dialog-vat-default-vat-code-hint')).toBeTruthy();
 		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
 		await waitFor(() => expect(updateAccountMock).toHaveBeenCalled());
 		expect(putBody()).toMatchObject({ role: 'VatPayable', defaultVatCodeId: null });
@@ -726,9 +740,24 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		await new Promise((res) => setTimeout(res, 0));
 		await fireEvent.click(await screen.findByTestId('account-create-button'));
 		await screen.findByTestId('account-create-dialog-submit');
-		expect(screen.queryByTestId('account-create-dialog-vat-default')).toBeNull();
+		expect(screen.queryByTestId('account-create-dialog-vat-default-vat-code')).toBeNull();
 		reglages.resolve(INSCRITE);
-		expect(await screen.findByTestId('account-create-dialog-vat-default')).toBeTruthy();
+		expect(await screen.findByTestId('account-create-dialog-vat-default-vat-code')).toBeTruthy();
+	});
+
+	it('81-1d (AC-5) : codes en vol, champ masqué ; codes lus à la date du jour de Zurich, champ affiché', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		const codes = deferred<ReturnType<typeof VAT_CODE>[]>();
+		vat.codes.mockReturnValue(codes.promise);
+		render(Page);
+		await waitFor(() => expect(vat.settings).toHaveBeenCalled());
+		// La date passée au serveur : une date stockable (celle du jour de Zurich), jamais absente.
+		expect(vat.codes.mock.calls[0][0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		await fireEvent.click(await screen.findByTestId('account-create-button'));
+		await screen.findByTestId('account-create-dialog-submit');
+		expect(screen.queryByTestId('account-create-dialog-vat-default-vat-code')).toBeNull();
+		codes.resolve([VAT_CODE(5)]);
+		expect(await screen.findByTestId('account-create-dialog-vat-default-vat-code')).toBeTruthy();
 	});
 
 	it('cocher « Afficher les archivés » ne relit ni les codes ni les réglages (mutation : lectures dans l’effet de la liste)', async () => {

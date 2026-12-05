@@ -34,6 +34,7 @@
 		type VatCodeFormError,
 	} from './vat-codes.validate';
 	import { codeLabel, formBoxLabel, kindLabel, methodLabel } from './vat-codes-labels';
+	import VatCodeSelect from './VatCodeSelect.svelte';
 	import {
 		VAT_CODE_KINDS,
 		VAT_METHODS,
@@ -158,36 +159,16 @@
 		}
 	}
 
-	/** Candidats d'équivalence : codes actifs, valides pour la méthode, autres que le code, par genre (le sien d'abord). */
-	function candidates(m: VatMethod): [VatCodeKind, VatCodeResponse[]][] {
-		const ordre =
-			fKind === '' ? VAT_CODE_KINDS : [fKind, ...VAT_CODE_KINDS.filter((k) => k !== fKind)];
-		return ordre
-			.map((k): [VatCodeKind, VatCodeResponse[]] => [
-				k,
-				codes.filter(
-					(x) => x.kind === k && x.active && x.methods.includes(m) && x.id !== code?.id,
-				),
-			])
-			.filter(([, list]) => list.length > 0);
+	/**
+	 * Story 81-1d (AC-4) — la cible **relue** d'une équivalence (`stored` du sélecteur) : gardée
+	 * et marquée si elle n'est plus offerte (désactivée depuis), même après un autre choix.
+	 */
+	function cibleRelue(m: VatMethod): number | null {
+		return code?.equivalences.find((e) => e.method === m)?.equivalentCodeId ?? null;
 	}
 
-	/** La cible déjà portée qui n'est plus candidate (désactivée depuis) : gardée, marquée. */
-	function cibleHorsCandidats(m: VatMethod): VatCodeResponse | null {
-		const id = fEq[m];
-		if (id === null) return null;
-		if (candidates(m).some(([, list]) => list.some((x) => x.id === id))) return null;
-		return codes.find((x) => x.id === id) ?? null;
-	}
-
-	function optionText(x: VatCodeResponse): string {
-		return `${x.code} — ${codeLabel(x)}`;
-	}
-
-	function onEqChange(m: VatMethod, e: Event) {
-		const v = (e.currentTarget as HTMLSelectElement).value;
-		fEq[m] = v === '' ? null : Number(v);
-	}
+	/** La juridiction du code édité ; `CH` pour un code neuf (C-1d-9). */
+	const juridiction = $derived(code?.jurisdiction ?? 'CH');
 
 	function errorMessage(err: VatCodeFormError): string {
 		switch (err) {
@@ -422,31 +403,26 @@
 						)}
 					</p>
 					{#each VAT_METHODS.filter((x) => !fMethods.includes(x)) as m (m)}
-						{@const horsListe = cibleHorsCandidats(m)}
-						<label class="grid gap-1">
+						<!--
+							Story 81-1d (AC-4) — conteneur neutre, non un `<label>` qui envelopperait le
+							combobox (un clic sur une option y serait renvoyé au champ) ; le nom accessible
+							du champ est la méthode (`label`). Liste : celle de la page, lue à la date du
+							jour de Zurich (81-1c), sans second chargement.
+						-->
+						<div class="grid gap-1">
 							<span class="text-sm">{methodLabel(m)}</span>
-							<select
-								class="border-input bg-background h-8 rounded-lg border px-2"
-								value={fEq[m] === null ? '' : String(fEq[m])}
-								onchange={(e) => onEqChange(m, e)}
-								data-testid={`vat-codes-equivalence-${m}`}
-							>
-								<option value="">{i18nMsg('vat-codes-equivalence-none', 'Aucune')}</option>
-								{#each candidates(m) as [k, list] (k)}
-									<optgroup label={kindLabel(k)}>
-										{#each list as x (x.id)}
-											<option value={String(x.id)}>{optionText(x)}</option>
-										{/each}
-									</optgroup>
-								{/each}
-								{#if horsListe}
-									<option value={String(horsListe.id)}>
-										{optionText(horsListe)}
-										{i18nMsg('vat-codes-inactive-mark', '(inactif)')}
-									</option>
-								{/if}
-							</select>
-						</label>
+							<VatCodeSelect
+								bind:value={fEq[m]}
+								stored={cibleRelue(m)}
+								{codes}
+								method={m}
+								kind={fKind === '' ? null : fKind}
+								jurisdiction={juridiction}
+								exclude={code?.id ?? null}
+								idPrefix={`vat-codes-equivalence-${m}`}
+								label={methodLabel(m)}
+							/>
+						</div>
 					{/each}
 				</fieldset>
 			{/if}
