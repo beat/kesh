@@ -69,12 +69,12 @@ use crate::AppState;
 use crate::errors::{AppError, t};
 use crate::middleware::auth::CurrentUser;
 use crate::services::envois_mcp::rendre_visible;
-
-use super::tx::{begin, commit};
 use crate::services::prompts_mcp::{
     ChampPrompt, ContenuPrompt, ErreurContenu, MotifPrompt, OrigineVersion, RefusVersion,
     composer_version, valider_contenu,
 };
+
+use super::tx::{begin, commit};
 
 // ---------------------------------------------------------------------------
 // Réponses

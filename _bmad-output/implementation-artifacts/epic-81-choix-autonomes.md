@@ -1209,8 +1209,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   nomment `vat-codes-method-` (Story tva1-1b) restent tels quels et reçoivent une annotation datée de la Story 81-6
   (règle « recompter n'est pas réécrire l'historique ») ; les en-têtes vivants (`vat-codes.rules.ts`,
   `vat-codes-labels.ts`, G31, G32, tableau d'en-tête de `textes_coherents.rs`) sont corrigés. Réversible.
-- **C-6-12** (développement) — Deux assertions E2E neuves tiennent l'AC-7 à l'écran : la ligne `TVA` de la liste des
-  codes porte « Taux forfaitaire » au singulier (`vat-codes.spec.ts`), la cellule de méthode de l'année porte le texte
+- **C-6-12** (développement) — Deux assertions E2E neuves tiennent l'AC-7 à l'écran : la ligne `EXPORT` de la liste des
+  codes porte « Taux forfaitaire » au singulier (la ligne `TVA` d'abord visée ne porte que la méthode effective ; corrigé par `70cf28df9`, revue P1 L1) (`vat-codes.spec.ts`), la cellule de méthode de l'année porte le texte
   de la TDFN de l'assistant (`vat-settings.spec.ts`, avec une capture). Alternative : captures seules (écartée : une
   capture ne rougit pas). Réversible.
 

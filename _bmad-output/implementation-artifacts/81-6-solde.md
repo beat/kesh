@@ -1,6 +1,6 @@
 # Story 81-6 : Solde de l'Epic 81
 
-Status: review
+Status: done
 
 **Epic** : 81 (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-6-solde`,
 créée pour la fiche, puis mise à jour le 2026-12-05 après la fusion de 81-1b, 81-2b, 81-3, 81-4a, 81-4b et 81-5b dans
@@ -657,3 +657,7 @@ complète), `final/front-*.log` (gate frontend), `e2e-final/` (E2E partiel). Cap
   7733/7733 (20 ignorés), gate frontend vert (414 fichiers, 7274 tests), E2E partiel 10/10 au second passage. Choix
   C-6-8 à C-6-12 au registre ; écarts au Dev Agent Record. Aucune issue de dette absorbée hors des quatre points ; les
   neuf points de l'AC-11 sont proposés en textes d'issue à l'orchestrateur.
+
+### Clôture de la revue de code (2026-12-05)
+
+P1 complète (Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Corrigés par l'orchestrateur : registre C-6-12 (ligne `EXPORT`), phrase ambiguë de `docs/api-external.md` sur le code de chiffre 200 employé, place de l'import `super::tx` dans `routes/mcp_prompts.rs` (déplacement d'une ligne, sans effet). Noté : l'assertion E2E des réglages ne distingue pas l'ancien texte du nouveau en français ; le partage est prouvé par Vitest et par l'écran des codes. En issues : chiffre sans libellé affiché « 200 — 200 », copies de `capturePath` dans les E2E. Boucle close sur une passe sans rien au-dessus de LOW. Statut `done`.

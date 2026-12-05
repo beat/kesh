@@ -1791,8 +1791,8 @@ contre-prestations que le décompte calcule à partir des autres codes ; un
 `formBox`, comme tout chiffre non admis. Un code de chiffre 200 posé hors des
 règles (aucune installation n'en porte : ces routes sont neuves) reste lisible
 et se désactive, comme tout code hors des règles ; il ne se modifie ni ne se réactive
-sans changer de chiffre, et un code employé ne change pas de chiffre : il reste
-alors désactivé. À l'écran : *Paramètres* →
+sans changer de chiffre, et un code employé ne change pas de chiffre : une fois
+désactivé, il le reste. À l'écran : *Paramètres* →
 *Codes TVA* (Administrateur). Les mutations, réservées à
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
