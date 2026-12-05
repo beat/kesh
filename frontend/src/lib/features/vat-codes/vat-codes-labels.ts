@@ -40,7 +40,7 @@ export const VAT_CODE_METHOD_LABELS: Record<string, [string, string]> = {
 export const VAT_CODE_FORM_BOX_LABELS: Record<string, [string, string]> = {
 	200: ['200', 'Total des contre-prestations'],
 	205: ['205', 'Prestations pour lesquelles il a été opté'],
-	220: ['220', 'Prestations exonérées (exportations, art. 23 LTVA)'],
+	220: ['220', 'Prestations exonérées (art. 23 et 107 LTVA, exportations comprises)'],
 	221: ['221', "Prestations fournies à l'étranger"],
 	225: ['225', 'Procédure de déclaration'],
 	230: ['230', 'Prestations exclues'],

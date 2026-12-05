@@ -156,8 +156,8 @@ const COLONNES_MIROIR: &[(&str, &str, &str)] = &[("accounts", "mirror_account_id
 /// `20261205000001_vat_jurisdiction` s'y ajoute — le dépôt courant la lit
 /// (`VAT_RATE_COLS`) et filtre les taux par juridiction (`ensure_rates_valid`
 /// d'une facture validée par le semis). Les colonnes de juridiction de
-/// `vat_codes` et `vat_registrations` n'y sont pas : ces tables n'existent pas
-/// sur une base d'avant la tva1-4a.
+/// `vat_codes` et `vat_registrations` n'y sont pas : toute base qui passe par
+/// ces helpers est d'avant la 47-1, donc d'avant la 81-1a.
 const COLONNES_TVA: &[(&str, &str, &str)] = &[
     ("vat_rates", "jurisdiction", "CHAR(2) NOT NULL DEFAULT 'CH'"),
     ("journal_entry_lines", "vat_code_id", "BIGINT NULL"),

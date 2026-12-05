@@ -57,7 +57,8 @@ pub struct VatRegistrationFields {
     pub vat_number: String,
 }
 
-/// Réglage d'une année civile, scopé `company_id`.
+/// Réglage du décompte **suisse** d'une année civile, scopé `company_id`
+/// (Story 81-1c : une inscription étrangère n'a pas de ligne ici).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct VatYear {
     pub id: i64,
