@@ -232,6 +232,8 @@ export interface JournalEntryLineRow {
 	exchangeRate?: string;
 	/** Provenance du cours. */
 	rateSource?: RateSource;
+	/** Story 81-5b (AC-2) — code TVA de la ligne (code court) ; absent d'une ligne sans code. */
+	vatCode?: string;
 }
 
 /** Story 37-4 — provenance du cours d'une ligne en devise. */
@@ -490,6 +492,8 @@ export interface LedgerLine {
 	runningBalanceCurrency?: string;
 	/** Story 55-3a (D9) — l'écriture de la ligne a au moins un justificatif ; absent sinon. */
 	hasDocuments?: boolean;
+	/** Story 81-5b (AC-2) — code TVA de la ligne (code court) ; absent d'une ligne sans code. */
+	vatCode?: string;
 }
 
 export interface LedgerSection {

@@ -1800,6 +1800,7 @@ mod tests {
                         amount_currency: None,
                         exchange_rate: None,
                         rate_source: None,
+                        vat_code: None,
                     }],
                 }],
                 section_total_debit: dec!(100),
@@ -1982,6 +1983,7 @@ mod tests {
                     rate_source: None,
                     running_balance_currency: None,
                     has_documents: false,
+                    vat_code: None,
                 }],
                 total_debit: dec!(1200.00),
                 total_credit: dec!(0),
@@ -2175,6 +2177,7 @@ mod tests {
             amount_currency: None,
             exchange_rate: None,
             rate_source: None,
+            vat_code: None,
         };
         let jr = JournalReport {
             period: period(),

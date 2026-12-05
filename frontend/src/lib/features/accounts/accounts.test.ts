@@ -30,7 +30,7 @@ import {
 } from './accounts.api';
 
 describe('accountRoleKey', () => {
-	it('dérive la clé i18n en kebab-case pour les 10 rôles', () => {
+	it('dérive la clé i18n en kebab-case pour les 12 rôles', () => {
 		expect(accountRoleKey('Receivable')).toBe('account-role-receivable');
 		expect(accountRoleKey('DefaultRevenue')).toBe(
 			'account-role-default-revenue',
@@ -45,20 +45,27 @@ describe('accountRoleKey', () => {
 		expect(accountRoleKey('CurrentYearResult')).toBe(
 			'account-role-current-year-result',
 		);
+		// Story 81-5b (AC-1) — les deux rôles différés.
+		expect(accountRoleKey('VatPayableDeferred')).toBe(
+			'account-role-vat-payable-deferred',
+		);
+		expect(accountRoleKey('VatRecoverableDeferred')).toBe(
+			'account-role-vat-recoverable-deferred',
+		);
 	});
 
 	it('couvre exhaustivement ACCOUNT_ROLES sans collision', () => {
 		// Un rôle ajouté à l'enum sans clé i18n correspondante produirait un
 		// libellé manquant en silence ; ce test force la cohérence de la dérivation.
 		const keys = ACCOUNT_ROLES.map(accountRoleKey);
-		expect(keys).toHaveLength(10);
-		expect(new Set(keys).size).toBe(10);
+		expect(keys).toHaveLength(12);
+		expect(new Set(keys).size).toBe(12);
 		for (const k of keys) {
 			expect(k).toMatch(/^account-role-[a-z]+(-[a-z]+)*$/);
 		}
 	});
 
-	it("n'accepte que les 10 rôles du contrat backend", () => {
+	it("n'accepte que les 12 rôles du contrat backend", () => {
 		// Miroir de kesh_db::entities::account::AccountRole::ALL.
 		expect([...ACCOUNT_ROLES]).toEqual([
 			'Receivable',
@@ -71,6 +78,8 @@ describe('accountRoleKey', () => {
 			'EquityOther',
 			'RetainedEarnings',
 			'CurrentYearResult',
+			'VatPayableDeferred',
+			'VatRecoverableDeferred',
 		] satisfies AccountRole[]);
 	});
 });

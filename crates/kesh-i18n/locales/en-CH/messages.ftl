@@ -5157,3 +5157,13 @@ reports-account-info-no-movement = No movement in the fiscal year up to { $date 
 reports-account-info-no-movement-at = No movement up to { $date }.
 reports-account-info-ledger = Open the general ledger
 common-link-new-tab = (opens in a new tab)
+
+## Story 81-5b (Epic TVA-1, #396) — default VAT code of an account, roles for
+## consideration received, VAT code of the line in the general ledger and the journal.
+accounts-vat-default-label = Default VAT code
+accounts-vat-default-none = None
+accounts-vat-default-vat-account-hint = A VAT account carries no default VAT code.
+account-role-vat-payable-deferred = VAT payable on open receivables
+account-role-vat-recoverable-deferred = Input tax on open payables
+reports-ledger-column-vat-code = VAT code
+reports-journal-vat-code = VAT code { $code }

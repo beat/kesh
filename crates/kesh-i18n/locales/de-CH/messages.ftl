@@ -5151,3 +5151,13 @@ reports-account-info-no-movement = Keine Bewegung im Geschäftsjahr bis zum { $d
 reports-account-info-no-movement-at = Keine Bewegung bis zum { $date }.
 reports-account-info-ledger = Hauptbuch öffnen
 common-link-new-tab = (öffnet sich in einem neuen Tab)
+
+## Story 81-5b (Epic TVA-1, #396) — Standard-MWST-Code eines Kontos, Rollen für
+## vereinnahmte Entgelte, MWST-Code der Zeile im Hauptbuch und im Journal.
+accounts-vat-default-label = Standard-MWST-Code
+accounts-vat-default-none = Keiner
+accounts-vat-default-vat-account-hint = Ein MWST-Konto trägt keinen Standard-MWST-Code.
+account-role-vat-payable-deferred = Geschuldete MWST auf offenen Forderungen
+account-role-vat-recoverable-deferred = Vorsteuer auf offenen Verbindlichkeiten
+reports-ledger-column-vat-code = MWST-Code
+reports-journal-vat-code = MWST-Code { $code }
