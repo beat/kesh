@@ -2115,6 +2115,8 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      — Story 15-5d, lock_designated_accounts_in_tx ;
 ///                                      tous les candidats, même la TVA due d'une
 ///                                      facture sans TVA
+/// (2 taux)   vat_rates                 lu SANS verrou — les taux des lignes chiffrées
+///                                      à la date de la facture (Story tva1-2a)
 /// (2 quater) accounts                  verrou PARTAGÉ sur le compte de produit par la
 ///                                      clé étrangère de invoice_lines.revenue_account_id,
 ///                                      SEULEMENT si une ligne n'a pas encore de compte
@@ -2133,7 +2135,12 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      (fk_jel_project)
 /// ```
 ///
-/// L'étape (2 ter) ne prend aucun verrou.
+/// L'étape (2 ter) ne prend aucun verrou. Le contrôle des taux, juste avant elle
+/// (Story tva1-2a, #395), non plus : lecture simple dans la transaction, comme le
+/// projet `(1 bis)` — aucun verrou neuf, donc aucune inversion d'ordre ; une
+/// désactivation de taux commitée entre cette lecture et le commit de la
+/// validation peut passer (fenêtre de la milliseconde, même dette acceptée que
+/// le projet archivé, Story 19-4).
 ///
 /// Les comptes désignés de `(2 bis', suite)` et les comptes de produit de
 /// `(2 quater)` sont tous deux verrouillés **en partagé** : deux verrous
@@ -2169,6 +2176,11 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///
 /// - [`DbError::NotFound`] : facture absente ou hors scope company.
 /// - [`DbError::IllegalStateTransition`] : statut ≠ `draft`.
+/// - [`DbError::VatRatesNotValidAtDate`] (Story tva1-2a, #395) : un taux d'une
+///   ligne chiffrée n'est pas en vigueur à `invoice.date` (échu, futur,
+///   désactivé, inconnu), `basis = DocumentDate`. Dans l'ordre des refus : après
+///   la pièce à zéro, le montant minimum et le compte d'arrondi, avant les
+///   comptes de produit `(2 ter)`, l'exercice et les suivants. Rien n'est écrit.
 /// - [`DbError::FiscalYearInvalid`] : aucun exercice ouvert pour `invoice.date`.
 /// - [`DbError::ConfigurationRequired`] : comptes par défaut absents.
 /// - [`DbError::OptimisticLockConflict`] : race sur l'UPDATE final (défensif).
@@ -2340,6 +2352,22 @@ pub async fn validate_invoice(
             &mut tx,
             company_id,
             &DesignatedRole::candidate_ids(&DesignatedRole::SALE, &settings),
+        )
+        .await?;
+
+        // (2 taux) Story tva1-2a (#395, AC-5, choix C-2-4) — les taux des lignes
+        // chiffrées, à la date de la facture, par le contrôle unique du dépôt.
+        // Avant toute consommation de numéro ou écriture : c'est ce qui refuse un
+        // brouillon saisi avant la mise à jour à un taux hors date, et un taux
+        // désactivé entre l'enregistrement et la validation. Lecture SANS verrou,
+        // dans la transaction (`&mut *tx` : sous REPEATABLE READ, le pool ne
+        // verrait pas le même état) — cf. doc-comment, ordre des locks.
+        super::vat_rates::ensure_rates_valid(
+            &mut *tx,
+            company_id,
+            super::vat_rates::PorteeTaux::ALaDate(invoice_before.date),
+            crate::errors::VatRateBasis::DocumentDate,
+            &super::vat_rates::rates_of_priced_lines(&lines_before),
         )
         .await?;
 

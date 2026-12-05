@@ -1,8 +1,11 @@
 //! Tests d'intégration pour `repositories::vat_rates` (Story 7.2 — KF-003).
 //!
 //! Couvre les AC #4, #5, #6, #21 du story file :
-//! - `list_active_for_company` retourne les 4 taux seedés trié `rate DESC`.
-//! - `find_active_by_rate` happy / scale-invariant / unknown / cross-tenant.
+//! - la liste datée `list_valid_for_company` (Story tva1-2a, qui remplace la
+//!   liste non datée) retourne les 4 taux seedés triés `rate DESC`.
+//! - le contrôle `rates_not_valid` (Story tva1-2a, qui remplace l'accès non daté
+//!   par valeur) : connu / scale-invariant / bornes / inconnu / désactivé /
+//!   cross-tenant.
 //! - `seed_default_swiss_rates*` idempotent.
 //! - Migration backfill : sur companies pré-existantes, INSERT IGNORE pose 4 lignes.
 //!
@@ -45,11 +48,43 @@ async fn create_company_with_rates(pool: &MySqlPool, name: &str) -> i64 {
     company.id
 }
 
+/// Story tva1-2a (AC-1, AC-3) — les taux actifs d'aujourd'hui, par la liste
+/// datée du dépôt (`NonEchuAu`), qui remplace la liste non datée retirée. Les
+/// taux seedés valent dès le 2024-01-01, sans fin.
+async fn actifs(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Result<Vec<kesh_db::entities::VatRate>, kesh_db::errors::DbError> {
+    vat_rates::list_valid_for_company(
+        pool,
+        company_id,
+        vat_rates::PorteeTaux::NonEchuAu(chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()),
+    )
+    .await
+}
+
+/// Story tva1-2a (AC-1) — les taux refusés à une date par le contrôle unique.
+async fn refuses_au(
+    pool: &MySqlPool,
+    company_id: i64,
+    date: chrono::NaiveDate,
+    rates: &[rust_decimal::Decimal],
+) -> Vec<rust_decimal::Decimal> {
+    vat_rates::rates_not_valid(
+        pool,
+        company_id,
+        vat_rates::PorteeTaux::ALaDate(date),
+        rates,
+    )
+    .await
+    .unwrap()
+}
+
 #[sqlx::test(migrations = "./test-schema")]
-async fn list_active_for_company_returns_seeded_rates_desc(pool: MySqlPool) {
+async fn list_valid_for_company_returns_seeded_rates_desc(pool: MySqlPool) {
     let company_id = create_company_with_rates(&pool, "CompA").await;
 
-    let rates = vat_rates::list_active_for_company(&pool, company_id)
+    let rates = actifs(&pool, company_id)
         .await
         .expect("list should succeed");
 
@@ -75,16 +110,12 @@ async fn list_active_for_company_returns_seeded_rates_desc(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "./test-schema")]
-async fn list_active_for_company_excludes_other_company(pool: MySqlPool) {
+async fn list_valid_for_company_excludes_other_company(pool: MySqlPool) {
     let company_a = create_company_with_rates(&pool, "CompA").await;
     let company_b = create_company_with_rates(&pool, "CompB").await;
 
-    let rates_a = vat_rates::list_active_for_company(&pool, company_a)
-        .await
-        .unwrap();
-    let rates_b = vat_rates::list_active_for_company(&pool, company_b)
-        .await
-        .unwrap();
+    let rates_a = actifs(&pool, company_a).await.unwrap();
+    let rates_b = actifs(&pool, company_b).await.unwrap();
 
     assert_eq!(rates_a.len(), 4);
     assert_eq!(rates_b.len(), 4);
@@ -98,71 +129,113 @@ async fn list_active_for_company_excludes_other_company(pool: MySqlPool) {
     }
 }
 
+/// Story tva1-2a (AC-1) — reprise des tests de l'accès non daté retiré sur le
+/// contrôle à la date : un taux connu à la date est accepté.
 #[sqlx::test(migrations = "./test-schema")]
-async fn find_active_by_rate_happy(pool: MySqlPool) {
+async fn rates_not_valid_accepts_a_known_rate_at_its_date(pool: MySqlPool) {
     let company_id = create_company_with_rates(&pool, "CompA").await;
-
-    let found = vat_rates::find_active_by_rate(&pool, company_id, &dec!(8.10))
-        .await
-        .unwrap();
-
-    let row = found.expect("rate 8.10 should exist for the company");
-    assert_eq!(row.rate, dec!(8.10));
-    assert_eq!(row.label, "product-vat-normal");
-    assert_eq!(row.company_id, company_id);
+    assert!(
+        refuses_au(&pool, company_id, d(2026, 6, 15), &[dec!(8.10)])
+            .await
+            .is_empty()
+    );
 }
 
+/// `8.1`, `8.10`, `8.100` sont un seul taux, accepté.
 #[sqlx::test(migrations = "./test-schema")]
-async fn find_active_by_rate_scale_invariant(pool: MySqlPool) {
+async fn rates_not_valid_is_scale_invariant(pool: MySqlPool) {
     let company_id = create_company_with_rates(&pool, "CompA").await;
-
-    // dec!(8.1) (scale 1) doit matcher la row stockée DECIMAL(5,2).
-    let found_short = vat_rates::find_active_by_rate(&pool, company_id, &dec!(8.1))
-        .await
-        .unwrap();
     assert!(
-        found_short.is_some(),
-        "8.1 (scale 1) should match 8.10 stored (scale-invariant)"
-    );
-
-    let found_long = vat_rates::find_active_by_rate(&pool, company_id, &dec!(8.100))
+        refuses_au(
+            &pool,
+            company_id,
+            d(2026, 6, 15),
+            &[dec!(8.1), dec!(8.10), dec!(8.100)]
+        )
         .await
-        .unwrap();
-    assert!(
-        found_long.is_some(),
-        "8.100 (scale 3) should match 8.10 stored"
+        .is_empty(),
+        "8.1, 8.10 et 8.100 désignent le 8.10 stocké"
     );
+}
 
+/// Bornes : la veille du `valid_from` refusée, le jour admis ; le jour du
+/// `valid_to` refusé (borne exclusive).
+#[sqlx::test(migrations = "./test-schema")]
+async fn rates_not_valid_respects_the_bounds(pool: MySqlPool) {
+    let company_id = create_company_with_rates(&pool, "CompA").await;
+    // Le 8.10 seedé vaut dès le 2024-01-01.
     assert_eq!(
-        found_short.unwrap().id,
-        found_long.unwrap().id,
-        "both queries return the same row"
+        refuses_au(&pool, company_id, d(2023, 12, 31), &[dec!(8.10)]).await,
+        vec![dec!(8.10)]
+    );
+    assert!(
+        refuses_au(&pool, company_id, d(2024, 1, 1), &[dec!(8.10)])
+            .await
+            .is_empty()
+    );
+    // Un 7,70 borné au 2024-01-01.
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'normal', 'x', 7.70, '2018-01-01', '2024-01-01')",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        refuses_au(&pool, company_id, d(2023, 12, 31), &[dec!(7.70)])
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        refuses_au(&pool, company_id, d(2024, 1, 1), &[dec!(7.70)]).await,
+        vec![dec!(7.70)],
+        "jour du valid_to : échu"
     );
 }
 
+/// Un taux inconnu (l'ancien 7,70 jamais seedé) est refusé ; un taux désactivé
+/// est refusé à toute date.
 #[sqlx::test(migrations = "./test-schema")]
-async fn find_active_by_rate_unknown_returns_none(pool: MySqlPool) {
+async fn rates_not_valid_refuses_unknown_and_deactivated_rates(pool: MySqlPool) {
     let company_id = create_company_with_rates(&pool, "CompA").await;
-
-    // Ancien taux suisse 2018-2023, jamais seedé v0.1.
-    let found = vat_rates::find_active_by_rate(&pool, company_id, &dec!(7.70))
+    assert_eq!(
+        refuses_au(&pool, company_id, d(2026, 6, 15), &[dec!(7.70)]).await,
+        vec![dec!(7.70)]
+    );
+    sqlx::query("UPDATE vat_rates SET active = FALSE WHERE company_id = ? AND rate = 2.60")
+        .bind(company_id)
+        .execute(&pool)
         .await
         .unwrap();
-    assert!(found.is_none());
+    for date in [d(2024, 1, 1), d(2026, 6, 15), d(2099, 1, 1)] {
+        assert_eq!(
+            refuses_au(&pool, company_id, date, &[dec!(2.60)]).await,
+            vec![dec!(2.60)],
+            "désactivé au {date}"
+        );
+    }
 }
 
+/// Le contrôle est strictement scopé : le taux d'une autre société n'est pas
+/// valide.
 #[sqlx::test(migrations = "./test-schema")]
-async fn find_active_by_rate_other_company_returns_none(pool: MySqlPool) {
+async fn rates_not_valid_is_scoped_by_company(pool: MySqlPool) {
     let company_a = create_company_with_rates(&pool, "CompA").await;
-    let company_b = create_company_with_rates(&pool, "CompB").await;
-
-    // 8.10 existe pour les deux companies, mais la query est strictement scopée.
-    let found = vat_rates::find_active_by_rate(&pool, company_a, &dec!(8.10))
+    let company_b = companies::create(&pool, sample_company("CompB"))
         .await
-        .unwrap();
-    let row = found.unwrap();
-    assert_eq!(row.company_id, company_a);
-    assert_ne!(row.company_id, company_b);
+        .unwrap()
+        .id;
+    assert!(
+        refuses_au(&pool, company_a, d(2026, 6, 15), &[dec!(8.10)])
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        refuses_au(&pool, company_b, d(2026, 6, 15), &[dec!(8.10)]).await,
+        vec![dec!(8.10)],
+        "B n'a aucun taux"
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -175,27 +248,21 @@ async fn seed_default_swiss_rates_idempotent(pool: MySqlPool) {
     vat_rates::seed_default_swiss_rates(&pool, company.id)
         .await
         .expect("first seed should succeed");
-    let rates = vat_rates::list_active_for_company(&pool, company.id)
-        .await
-        .unwrap();
+    let rates = actifs(&pool, company.id).await.unwrap();
     assert_eq!(rates.len(), 4);
 
     // Re-seed : INSERT IGNORE → no-op, toujours 4 rows.
     vat_rates::seed_default_swiss_rates(&pool, company.id)
         .await
         .expect("re-seed should be idempotent");
-    let rates = vat_rates::list_active_for_company(&pool, company.id)
-        .await
-        .unwrap();
+    let rates = actifs(&pool, company.id).await.unwrap();
     assert_eq!(rates.len(), 4, "still 4 rates after re-seed");
 
     // Et un troisième appel reste idempotent.
     vat_rates::seed_default_swiss_rates(&pool, company.id)
         .await
         .unwrap();
-    let rates = vat_rates::list_active_for_company(&pool, company.id)
-        .await
-        .unwrap();
+    let rates = actifs(&pool, company.id).await.unwrap();
     assert_eq!(rates.len(), 4);
 }
 
@@ -243,12 +310,8 @@ async fn migration_backfill_pattern_seeds_existing_companies(pool: MySqlPool) {
         backfill(label, rate).await;
     }
 
-    let rates_a = vat_rates::list_active_for_company(&pool, company_a.id)
-        .await
-        .unwrap();
-    let rates_b = vat_rates::list_active_for_company(&pool, company_b.id)
-        .await
-        .unwrap();
+    let rates_a = actifs(&pool, company_a.id).await.unwrap();
+    let rates_b = actifs(&pool, company_b.id).await.unwrap();
     assert_eq!(rates_a.len(), 4);
     assert_eq!(rates_b.len(), 4);
 
@@ -261,9 +324,7 @@ async fn migration_backfill_pattern_seeds_existing_companies(pool: MySqlPool) {
     ] {
         backfill(label, rate).await;
     }
-    let rates_a = vat_rates::list_active_for_company(&pool, company_a.id)
-        .await
-        .unwrap();
+    let rates_a = actifs(&pool, company_a.id).await.unwrap();
     assert_eq!(rates_a.len(), 4, "backfill remains idempotent");
 }
 
@@ -296,9 +357,7 @@ async fn rate_id_version(
 #[sqlx::test(migrations = "./test-schema")]
 async fn seed_sets_categories(pool: MySqlPool) {
     let company_id = create_company_with_rates(&pool, "Cat").await;
-    let rates = vat_rates::list_active_for_company(&pool, company_id)
-        .await
-        .unwrap();
+    let rates = actifs(&pool, company_id).await.unwrap();
     let mut cats: Vec<&str> = rates.iter().map(|r| r.category.as_str()).collect();
     cats.sort_unstable();
     assert_eq!(cats, vec!["exempt", "normal", "reduced", "special"]);

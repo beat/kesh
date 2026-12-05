@@ -27,12 +27,13 @@ use unicode_normalization::UnicodeNormalization;
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::LineType;
 use kesh_db::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
-use kesh_db::errors::DbError;
+use kesh_db::errors::{DbError, VatRateBasis};
 use kesh_db::repositories::{
     contacts,
     invoices::{
         self, DueDatesSummary, InvoiceListItem, InvoiceSortBy, PausedFilter, PaymentStatusFilter,
     },
+    vat_rates,
 };
 use kesh_i18n::formatting::{format_date, format_money};
 use kesh_i18n::{FluentArgs, Locale};
@@ -46,7 +47,6 @@ use crate::routes::ListResponse;
 use crate::routes::limits::{
     MAX_DECIMAL_SCALE, MAX_LINE_TOTAL, MAX_QUANTITY, MAX_UNIT_PRICE, line_scale_error, scale_within,
 };
-use crate::routes::vat;
 use crate::services::acces::ContexteAcces;
 use crate::services::factures::{self, DemandeEcheances, DemandeListeFactures, ReglementFacture};
 use crate::util::csv_sanitize;
@@ -293,6 +293,12 @@ pub struct InvoiceResponse {
     /// produire un chiffre qu'on n'a pas calculé.
     pub amount_settled: Option<Decimal>,
     pub amount_due: Option<Decimal>,
+    /// Story 67-1a — les frais de rappel non encaissés (deux décimales, `0.00`
+    /// sans rappel), rendus par le **détail** d'une facture seulement : la borne
+    /// que l'écran du règlement lit, jamais recalculée côté client. Absent
+    /// ailleurs (non calculé, même discipline que `amountDue`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpaid_reminder_fees: Option<Decimal>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -309,6 +315,12 @@ impl InvoiceResponse {
     pub(crate) fn with_settlement(mut self, settled: Decimal, due: Decimal) -> Self {
         self.amount_settled = Some(settled);
         self.amount_due = Some(due);
+        self
+    }
+
+    /// Story 67-1a — renseigne les frais de rappel non encaissés (détail seul).
+    pub(crate) fn with_unpaid_reminder_fees(mut self, fees: Decimal) -> Self {
+        self.unpaid_reminder_fees = Some(fees);
         self
     }
 
@@ -414,6 +426,7 @@ impl InvoiceResponse {
             is_overdue,
             amount_settled: None,
             amount_due: None,
+            unpaid_reminder_fees: None,
             version: invoice.version,
             created_at: invoice.created_at,
             updated_at: invoice.updated_at,
@@ -596,8 +609,8 @@ fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoi
 /// compte. Puis **la garde** : un type que [`LineType::open_to_api`] ne
 /// retient pas (`heading` jusqu'à la Story 49-3 ; `comment` est ouvert depuis
 /// la Story 49-1c) est refusé, avant toute écriture et avant toute lecture des
-/// taux de TVA (`verify_vat_rates_against_db`, qui suit `validate_lines` et ne
-/// reçoit que les taux des lignes chiffrées, [`taux_des_lignes_chiffrees`]).
+/// taux de TVA (`controler_les_taux`, qui suit `validate_lines` et ne reçoit que
+/// les taux des lignes chiffrées, [`taux_des_lignes_chiffrees`]).
 fn validate_unpriced_line(
     req: CreateInvoiceLineRequest,
     description: String,
@@ -637,20 +650,40 @@ fn validate_unpriced_line(
     })
 }
 
-/// Les taux de TVA à soumettre à la liste blanche des taux actifs
-/// (`vat::verify_vat_rates_against_db`) : ceux des **seules lignes chiffrées**
-/// (Story 49-1c, D4). Une ligne non chiffrée porte un taux neutre (`0`) qui
-/// n'est pas un taux appliqué : le soumettre ferait refuser une facture à
-/// commentaire dans une société dont le taux 0 % est désactivé. Une facture
-/// faite de lignes non chiffrées seules rend une liste vide, que la liste
-/// blanche accepte. Seul point de collecte, pour la création et la
-/// modification.
+/// Les taux de TVA à contrôler à la date de la facture ([`controler_les_taux`]) :
+/// ceux des **seules lignes chiffrées** (Story 49-1c, D4). Une ligne non chiffrée
+/// porte un taux neutre (`0`) qui n'est pas un taux appliqué : le soumettre ferait
+/// refuser une facture à commentaire dans une société dont le taux 0 % est
+/// désactivé, ou à une date qu'aucun taux ne couvre. Une facture faite de lignes
+/// non chiffrées seules rend une liste vide, que le contrôle accepte. Seul point
+/// de collecte, pour la création et la modification.
 fn taux_des_lignes_chiffrees(lines: &[NewInvoiceLine]) -> Vec<Decimal> {
     lines
         .iter()
         .filter(|l| l.line_type.is_priced())
         .map(|l| l.vat_rate)
         .collect()
+}
+
+/// Story tva1-2a (#395, AC-4) — les taux des lignes chiffrées, **à la date
+/// reçue** de la facture (un `PUT` qui change la date est jugé à la nouvelle),
+/// par le contrôle unique du dépôt : refus `400 VAT_RATE_NOT_VALID_AT_DATE`,
+/// `basis = "documentDate"`, avant toute écriture.
+async fn controler_les_taux(
+    state: &AppState,
+    company_id: i64,
+    date: NaiveDate,
+    lines: &[NewInvoiceLine],
+) -> Result<(), AppError> {
+    vat_rates::ensure_rates_valid(
+        &state.pool,
+        company_id,
+        vat_rates::PorteeTaux::ALaDate(date),
+        VatRateBasis::DocumentDate,
+        &taux_des_lignes_chiffrees(lines),
+    )
+    .await?;
+    Ok(())
 }
 
 fn validate_payment_terms(pt: Option<String>) -> Result<Option<String>, AppError> {
@@ -769,7 +802,8 @@ pub async fn get_invoice(
     .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
     let response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)
-        .with_settlement(fiche.montant_regle, fiche.reste_du);
+        .with_settlement(fiche.montant_regle, fiche.reste_du)
+        .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
     Ok(Json(match fiche.arrondi_5_centimes {
         Some(arrondi) => response.with_rounding_preview(arrondi),
         None => response,
@@ -787,8 +821,7 @@ pub async fn create_invoice(
 
     let contact = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
     let lines = validate_lines(req.lines)?;
-    let rates = taux_des_lignes_chiffrees(&lines);
-    vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &rates).await?;
+    controler_les_taux(&state, current_user.company_id, req.date, &lines).await?;
     let payment_terms = validate_payment_terms(req.payment_terms)?;
 
     // #245 : défauts depuis les conditions de paiement du contact — les
@@ -890,8 +923,10 @@ pub async fn update_invoice(
     // une facture existante) — le retour de l'entité est ignoré.
     let _ = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
     let lines = validate_lines(req.lines)?;
-    let rates = taux_des_lignes_chiffrees(&lines);
-    vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &rates).await?;
+    // Story tva1-2a (AC-4) : jugé à la date reçue, la nouvelle si elle change ;
+    // avant le statut (un `PUT` sur une facture validée à un taux hors de sa
+    // date rend ce refus, non `409`).
+    controler_les_taux(&state, current_user.company_id, req.date, &lines).await?;
     let payment_terms = validate_payment_terms(req.payment_terms)?;
 
     // Review P6 : défaut due_date = invoice.date si non fournie (Scope §12).
@@ -2042,8 +2077,8 @@ mod tests {
     }
 
     /// Story 49-1a (AC11) : `validate_lines` rejette un type non ouvert — le
-    /// gestionnaire ne collecte donc aucun taux (`verify_vat_rates_against_db`
-    /// suit `validate_lines`), même entre deux lignes chiffrées valides.
+    /// gestionnaire ne collecte donc aucun taux (`controler_les_taux` suit
+    /// `validate_lines`), même entre deux lignes chiffrées valides.
     /// Depuis la 49-1c, le seul type non ouvert est `heading`.
     #[test]
     fn validate_lines_rejects_closed_type_before_rates() {
@@ -2088,9 +2123,9 @@ mod tests {
 
     // Story 7.2 : `validate_line` ne valide plus le `vat_rate` (shape-check
     // sync vs VAT-check async DB-driven séparés). Le shape-check passe pour
-    // n'importe quel `Decimal` ; le rejet d'un rate inconnu se fait dans le
-    // handler via `vat::verify_vat_rates_against_db` (couvert par les E2E
-    // invoices_e2e.rs et la suite vat_rates_e2e.rs).
+    // n'importe quel `Decimal` ; le refus d'un taux hors de la date de la
+    // facture se fait dans le handler via `controler_les_taux` (Story tva1-2a,
+    // couvert par `vat_rate_at_date_e2e.rs`).
     #[test]
     fn validate_line_accepts_any_vat_rate_shape() {
         for d in [dec!(0.00), dec!(2.60), dec!(3.80), dec!(8.10), dec!(7.70)] {

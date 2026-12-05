@@ -1900,6 +1900,14 @@ impl Factures {
 
 async fn poser_factures(pool: &MySqlPool) -> Factures {
     let s = societe(pool).await;
+    // Story tva1-2a (#395) : les factures de 2021 (dates de l'objet du test,
+    // échues) portent 8,10 %, montants choisis pour un TTC rond aux 5 centimes ;
+    // la validation contrôle les taux à la date. Le test déclare ce taux
+    // (`custom`, dès 2018) plutôt que de reprendre ses montants au 7,70 de 2021 :
+    // le taux n'est pas l'objet de ces listes.
+    kesh_db::test_fixtures::declare_custom_vat_rate(pool, s.company_id, dec!(8.10))
+        .await
+        .expect("taux 8,10 déclaré dès 2018");
     let jour = |a, m, j| NaiveDate::from_ymd_opt(a, m, j).unwrap();
     let mut clients = [0; 5];
     for (i, nom) in ["Bravo SA", "Alpha SA", "Delta SA", "Charlie SA", "Echo SA"]
@@ -3052,7 +3060,7 @@ async fn poser_pieces(pool: &MySqlPool, s: &SeededCompany, n: usize) -> Vec<i64>
 async fn ac_b1_pieces_refus_controle_positif_lecture_seule(pool: MySqlPool) {
     use kesh_api::services::pieces::{self, DemandeListePieces};
     let s = societe(&pool).await;
-    poser_pieces(&pool, &s, 3).await;
+    let ids = poser_pieces(&pool, &s, 3).await;
     let injoignable = Lecture::new(
         sqlx::mysql::MySqlPoolOptions::new()
             .acquire_timeout(std::time::Duration::from_millis(200))
@@ -3085,12 +3093,30 @@ async fn ac_b1_pieces_refus_controle_positif_lecture_seule(pool: MySqlPool) {
                 .map(drop);
             assert!(est_interdit(&r), "lister_tout {portees:?} : {}", resume(&r));
         }
+        // Story 73-1b (#1404) : la lecture d'une pièce par identifiant est refusée de
+        // même, avant toute lecture.
+        let r = pieces::lire_entiere(&acces, &injoignable, ids[0])
+            .await
+            .map(drop);
+        assert!(
+            est_interdit(&r),
+            "lire_entiere {portees:?} : {}",
+            resume(&r)
+        );
     }
     let acces = mcp_societe(s.company_id, s.admin_user_id, &[Portee::DocumentsRead]);
     let r = pieces::lister_tout(&acces, &injoignable, Some("to_complete".into()))
         .await
         .map(drop);
     assert!(!est_interdit(&r) && r.is_err(), "témoin : {}", resume(&r));
+    let r = pieces::lire_entiere(&acces, &injoignable, ids[0])
+        .await
+        .map(drop);
+    assert!(
+        !est_interdit(&r) && r.is_err(),
+        "témoin lire_entiere : {}",
+        resume(&r)
+    );
 
     let lecture = Lecture::new(pool.clone(), kesh_api::horloge::horloge_de_test());
     let demande = || DemandeListePieces {
@@ -3106,8 +3132,24 @@ async fn ac_b1_pieces_refus_controle_positif_lecture_seule(pool: MySqlPool) {
         .await
         .map(drop);
     assert!(est_interdit(&r), "API Consultation : {}", resume(&r));
+    let r = pieces::lire_entiere(&consultation, &lecture, ids[0])
+        .await
+        .map(drop);
+    assert!(
+        est_interdit(&r),
+        "API Consultation lire_entiere : {}",
+        resume(&r)
+    );
     for role in [Role::Comptable, Role::Admin] {
         let api = api_societe(s.company_id, s.admin_user_id, role);
+        assert_eq!(
+            pieces::lire_entiere(&api, &lecture, ids[0])
+                .await
+                .unwrap()
+                .id,
+            ids[0],
+            "lire_entiere {role:?}"
+        );
         assert_eq!(
             pieces::lister_tout(&api, &lecture, Some("to_complete".into()))
                 .await
