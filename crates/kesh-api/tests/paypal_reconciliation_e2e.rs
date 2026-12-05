@@ -2698,6 +2698,7 @@ async fn ecriture_au_chf_connu(pool: MySqlPool) {
             kind: EntryKind::Rule,
             project_id: None,
             known_chf: Some(dec!(47.00)),
+            codage: None,
         },
     )
     .await

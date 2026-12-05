@@ -766,17 +766,13 @@ async fn banque_refus_par_proposition(pool: MySqlPool) {
     .await;
     let inactif = code_propre(&pool, b.cid(), "TI", "sale", Some("normal"), "100", false).await;
     // Un code d'une autre société.
-    let autre = seed_accounting_company(&pool).await.expect("seed");
-    let etranger = code_propre(
-        &pool,
-        autre.company_id,
-        "TE",
-        "sale",
-        Some("normal"),
-        "100",
-        true,
-    )
-    .await;
+    common::create_test_company(&pool).await;
+    let autre: i64 = sqlx::query_scalar("SELECT MAX(id) FROM companies")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_ne!(autre, b.cid());
+    let etranger = code_propre(&pool, autre, "TE", "sale", Some("normal"), "100", true).await;
 
     let cas: Vec<(Value, &str)> = vec![
         (json!(999_999), "VAT_CODE_NOT_FOUND"),
