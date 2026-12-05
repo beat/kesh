@@ -5319,3 +5319,25 @@ account-role-foreign-vat-payable = TVA étrangère due
 account-role-foreign-vat-recoverable = TVA étrangère récupérable
 reports-ledger-column-vat-code = Code TVA
 reports-journal-vat-code = Code TVA { $code }
+
+## Story 81-5a (Epic TVA-1, #396) — ligne d'écriture codée TVA : colonne et sélecteur de ligne,
+## ligne de TVA ajoutée sur un bouton, écart averti, avis, fiche de l'écriture.
+journal-entries-vat-col-code = Code TVA
+journal-entries-vat-code-label = Code TVA, ligne { $n }
+journal-entries-vat-deferred-hint = Compte de TVA différée : pas de code TVA jusqu’à la saisie des contre-prestations reçues
+journal-entries-vat-declared-base = Base déclarée
+journal-entries-vat-declared-base-missing = Ligne de TVA sans base : saisissez la base déclarée, sinon elle sera refusée.
+journal-entries-vat-missing-tax-line = TVA attendue { $expected }, aucune ligne de TVA
+journal-entries-vat-add-tax-line = Ajouter la ligne de TVA
+journal-entries-vat-deviation = TVA attendue { $expected }, saisie { $found } (écart { $diff })
+journal-entries-vat-notice-unreadable = Réglage ou codes TVA illisibles : la ligne de TVA ne peut pas être calculée.
+journal-entries-vat-notice-year-not-set = Année non réglée dans Paramètres → TVA : aucune ligne de TVA n’est offerte, et les codes imposables seront refusés.
+journal-entries-vat-notice-not-registered = Société non assujettie à cette date : aucune ligne de TVA n’est offerte, et les codes imposables seront refusés.
+journal-entries-vat-notice-net-tax-rate = Méthode des taux de la dette fiscale nette ou des taux forfaitaires : la base se saisit TVA comprise, sans ligne de TVA.
+journal-entries-vat-no-payable-account = Aucun compte actif et imputable ne porte le rôle « TVA due » : désignez-le dans le plan comptable pour ajouter la ligne de TVA.
+journal-entries-vat-no-recoverable-account = Aucun compte actif et imputable ne porte le rôle « Impôt préalable » : désignez-le dans le plan comptable pour ajouter la ligne de TVA.
+journal-entries-vat-untagged-line = Une ligne de TVA est déjà saisie sur le compte { $number } : codez-la pour la lier à sa base.
+journal-entries-vat-warning-amount-deviation = Ligne { $line } : TVA attendue { $expected }, saisie { $found }
+journal-entries-vat-warning-rate-missing-at-date = Ligne { $line } : aucun taux de la catégorie { $category } à cette date
+journal-entries-vat-role-tax = TVA
+journal-entries-vat-entry-base = Base déclarée { $amount }

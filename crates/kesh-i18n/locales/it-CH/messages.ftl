@@ -5234,3 +5234,25 @@ account-role-foreign-vat-payable = IVA estera dovuta
 account-role-foreign-vat-recoverable = IVA estera recuperabile
 reports-ledger-column-vat-code = Codice IVA
 reports-journal-vat-code = Codice IVA { $code }
+
+## Story 81-5a (Epic TVA-1, #396) — riga di registrazione codificata IVA: colonna e selettore per riga,
+## riga IVA aggiunta con un pulsante, scostamento segnalato, avvisi, scheda della registrazione.
+journal-entries-vat-col-code = Codice IVA
+journal-entries-vat-code-label = Codice IVA, riga { $n }
+journal-entries-vat-deferred-hint = Conto IVA secondo le controprestazioni ricevute: nessun codice IVA fino alla registrazione delle controprestazioni ricevute
+journal-entries-vat-declared-base = Base dichiarata
+journal-entries-vat-declared-base-missing = Riga IVA senza base: inserite la base dichiarata, altrimenti sarà rifiutata.
+journal-entries-vat-missing-tax-line = IVA attesa { $expected }, nessuna riga IVA
+journal-entries-vat-add-tax-line = Aggiungi la riga IVA
+journal-entries-vat-deviation = IVA attesa { $expected }, registrata { $found } (scostamento { $diff })
+journal-entries-vat-notice-unreadable = Impostazione o codici IVA illeggibili: la riga IVA non può essere calcolata.
+journal-entries-vat-notice-year-not-set = Anno non impostato in Impostazioni → IVA: nessuna riga IVA è proposta, e i codici imponibili saranno rifiutati.
+journal-entries-vat-notice-not-registered = Società non assoggettata a questa data: nessuna riga IVA è proposta, e i codici imponibili saranno rifiutati.
+journal-entries-vat-notice-net-tax-rate = Metodo delle aliquote saldo o forfettarie: la base si registra IVA inclusa, senza riga IVA.
+journal-entries-vat-no-payable-account = Nessun conto attivo e imputabile ha il ruolo «IVA dovuta»: designatelo nel piano dei conti per aggiungere la riga IVA.
+journal-entries-vat-no-recoverable-account = Nessun conto attivo e imputabile ha il ruolo «Imposta precedente»: designatelo nel piano dei conti per aggiungere la riga IVA.
+journal-entries-vat-untagged-line = Una riga IVA è già registrata sul conto { $number }: codificatela per collegarla alla sua base.
+journal-entries-vat-warning-amount-deviation = Riga { $line }: IVA attesa { $expected }, registrata { $found }
+journal-entries-vat-warning-rate-missing-at-date = Riga { $line }: nessuna aliquota della categoria { $category } a questa data
+journal-entries-vat-role-tax = IVA
+journal-entries-vat-entry-base = Base dichiarata { $amount }

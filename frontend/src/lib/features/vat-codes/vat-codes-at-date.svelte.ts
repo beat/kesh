@@ -50,12 +50,16 @@ export class CodesALaDate {
 	/** La date du chargement le plus récent encore en vol, ou `null`. Non réactif. */
 	#enVol: string | null = null;
 
-	/** Charge la liste de `date` si elle est stockable et n'est ni chargée ni en vol. */
-	charger(date: string | null | undefined): void {
-		if (!estDateStockable(date)) return;
-		untrack(() => {
+	/**
+	 * Charge la liste de `date` si elle est stockable et n'est ni chargée ni en vol. Rend la
+	 * promesse du chargement lancé (Story 81-5a : le formulaire d'écriture l'attend à
+	 * l'envoi), `null` si rien n'est lancé.
+	 */
+	charger(date: string | null | undefined): Promise<void> | null {
+		if (!estDateStockable(date)) return null;
+		return untrack(() => {
 			const dejaLa = this.#enVol !== null ? this.#enVol === date : this.etat === 'loaded' && this.date === date;
-			if (!dejaLa) this.#lancer(date);
+			return dejaLa ? null : this.#lancer(date);
 		});
 	}
 
@@ -73,11 +77,11 @@ export class CodesALaDate {
 	}
 
 	/** L'unique site d'appel. */
-	#lancer(date: string): void {
+	#lancer(date: string): Promise<void> {
 		const seq = ++this.#seq;
 		this.#enVol = date;
 		if (this.etat !== 'loaded') this.etat = 'loading';
-		listVatCodes(date).then(
+		return listVatCodes(date).then(
 			(codes) => {
 				if (seq !== this.#seq) return;
 				this.#enVol = null;

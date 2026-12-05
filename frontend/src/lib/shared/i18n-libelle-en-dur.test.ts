@@ -575,7 +575,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // équivalences passent au sélecteur de code TVA, dont les fonctions de libellé — `libelleOption`,
 // `libelleMarque`, `texteDeValeur` — ne portent aucun des suffixes relevés et rendent par `i18nMsg`) ;
 // `conforme` **182**, `ecartee` **22**, relevés par la garde (« expected 204 to be 205 »).
-const CANDIDATES_ATTENDUES = 204;
+// **206** (Story 81-5a, AC-11, 2026-12-05) : 204 + 2 (`vatWarningText` de `vat-entry-warnings.ts`,
+// texte d'un avertissement TVA après l'envoi, et `notSubjectText` de `JournalEntryForm.svelte`, avis
+// « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **184**,
+// `ecartee` **22**, relevés par la garde (« expected 206 to be 204 »).
+const CANDIDATES_ATTENDUES = 206;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1092,7 +1096,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 182 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 184 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1361,7 +1365,12 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// Story 81-1d (#394, AC-2, C-1d-4) : `CodesALaDate`, le chargeur daté des codes TVA, au patron
 	// de `TauxALaDate`. Ses méthodes (`charger`, `chargerParDefaut`, `recharger`, `#lancer`) ne
 	// rendent aucun libellé ; les libellés sont les fonctions libres de `vat-code-select.ts`.
+	// Story 81-5a (T3) : `VatEntry`, l'orchestration TVA du formulaire d'écriture (une instance par
+	// formulaire, patron de `TauxALaDate`). Ses méthodes (`loadStatus`, `loadCodes`, `propose`,
+	// `cancel`, `reset`, l'accesseur `registration`) ne rendent aucun libellé — un état
+	// d'inscription, jamais un texte ; les avis sont écrits par le formulaire.
 	const CLASSES_ADMISES: readonly string[] = [
+		'src/lib/features/journal-entries/vat-entry.svelte.ts',
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
 		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
 		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',
