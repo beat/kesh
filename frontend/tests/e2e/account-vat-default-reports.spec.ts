@@ -178,6 +178,14 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 			data: { registeredFrom: `${annee - 1}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
 		});
 		expect(r.ok(), `inscription : ${r.status()} ${await r.text()}`).toBeTruthy();
+		// L'année du jour de l'écriture se règle aussi (méthode effective) : depuis les contrôles
+		// de fond de la ligne codée (81-4b), un code imposable est refusé à une date dont l'année
+		// n'est pas réglée (`VAT_CODE_NOT_REGISTERED`, `year_not_set`) ; le premier code de vente
+		// du jeu (`DIMCP` depuis 81-1c, `205` avant) porte une catégorie de taux.
+		const y = await api.put(`/api/v1/vat-settings/years/${jour.slice(0, 4)}`, {
+			data: { method: 'effective', periodicity: 'quarterly', consideration: 'agreed' },
+		});
+		expect(y.ok(), `année : ${y.status()} ${await y.text()}`).toBeTruthy();
 	} finally {
 		await disposeContextSafe(api);
 	}
