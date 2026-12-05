@@ -76,8 +76,8 @@ async fn compte_tva(pool: &MySqlPool, company_id: i64, numero: &str, typ: &str, 
 async fn setup(pool: &MySqlPool) -> Ctx {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     mark_onboarding_complete(pool).await.expect("onboarding");
-    // Le semis pose ses taux en catégorie `custom` : le taux normal 8,1 (dès
-    // 2024) reçoit sa catégorie, celle des codes de ces tests.
+    // Le semis pose déjà ses taux avec leur catégorie (81-1d) ; cette mise à
+    // jour, sans effet aujourd'hui, garde le 8,1 (dès 2024) en `normal`.
     sqlx::query(
         "UPDATE vat_rates SET category = 'normal' \
          WHERE company_id = ? AND label = 'product-vat-normal'",

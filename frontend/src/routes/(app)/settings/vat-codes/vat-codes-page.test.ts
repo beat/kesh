@@ -16,6 +16,8 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		if (k === 'vat-code-std-tva-description') return 'Livraisons et prestations au taux normal';
 		return args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a])) : fallback;
 	},
+	// Story 81-1d — le sélecteur de code des équivalences lit la locale.
+	i18nLocale: () => 'fr-CH',
 }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const listMock = vi.fn();

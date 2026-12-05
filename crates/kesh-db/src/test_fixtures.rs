@@ -199,21 +199,9 @@ pub async fn seed_accounting_company(pool: &MySqlPool) -> Result<SeededCompany, 
     // Story 7.2 (KF-003) : seed des 4 taux TVA suisses 2024+ pour cohérence
     // avec ce que `kesh_seed::seed_demo` et `routes/onboarding::finalize`
     // produisent en prod. Le state « post-onboarding » des fixtures doit
-    // refléter exactement le state observable côté user.
-    sqlx::query(
-        "INSERT IGNORE INTO vat_rates (company_id, label, rate, valid_from, valid_to) \
-         VALUES \
-            (?, 'product-vat-normal',  8.10, '2024-01-01', NULL), \
-            (?, 'product-vat-special', 3.80, '2024-01-01', NULL), \
-            (?, 'product-vat-reduced', 2.60, '2024-01-01', NULL), \
-            (?, 'product-vat-exempt',  0.00, '2024-01-01', NULL)",
-    )
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .execute(pool)
-    .await?;
+    // refléter exactement le state observable côté user — catégorie comprise
+    // (revue P1 de la 81-1d, M-1).
+    seed_taux_suisses_2024(pool, company_id).await?;
 
     Ok(SeededCompany {
         company_id,
@@ -406,21 +394,34 @@ pub async fn seed_accounting_company_no_fy(pool: &MySqlPool) -> Result<(), Fixtu
     .execute(pool)
     .await?;
 
-    sqlx::query(
-        "INSERT IGNORE INTO vat_rates (company_id, label, rate, valid_from, valid_to) \
-         VALUES \
-            (?, 'product-vat-normal',  8.10, '2024-01-01', NULL), \
-            (?, 'product-vat-special', 3.80, '2024-01-01', NULL), \
-            (?, 'product-vat-reduced', 2.60, '2024-01-01', NULL), \
-            (?, 'product-vat-exempt',  0.00, '2024-01-01', NULL)",
-    )
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .execute(pool)
-    .await?;
+    seed_taux_suisses_2024(pool, company_id).await?;
 
+    Ok(())
+}
+
+/// Pose les quatre taux suisses 2024+ d'une société de fixture, **avec leur
+/// catégorie** (`DEFAULT_SWISS_RATES`, la source unique que lit aussi
+/// l'inscription en production). Sans `category`, le défaut `'custom'` rendait
+/// ces taux invisibles à toute lecture par catégorie et à une date (`atDate.rate`
+/// à `null` dans la base E2E ; revue P1 de la 81-1d, M-1).
+///
+/// **La juridiction n'est pas écrite** : son défaut est `'CH'`, et ce semis sert aussi
+/// des tests montés sur un schéma antérieur à la colonne (chemin de montée, rejeu
+/// des backfills) — une colonne nommée y casserait l'`INSERT`.
+async fn seed_taux_suisses_2024(pool: &MySqlPool, company_id: i64) -> Result<(), FixtureError> {
+    for (category, label, rate) in crate::repositories::vat_rates::DEFAULT_SWISS_RATES {
+        sqlx::query(
+            "INSERT IGNORE INTO vat_rates \
+                (company_id, category, label, rate, valid_from, valid_to) \
+             VALUES (?, ?, ?, ?, '2024-01-01', NULL)",
+        )
+        .bind(company_id)
+        .bind(category)
+        .bind(label)
+        .bind(rust_decimal::Decimal::new(rate, 2))
+        .execute(pool)
+        .await?;
+    }
     Ok(())
 }
 
