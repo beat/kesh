@@ -91,14 +91,17 @@ test('modifier une écriture d’un compte gelé : le refus nomme le compte et l
 		});
 		expect(created.status(), await created.text()).toBe(201);
 		const ecriture = (await created.json()) as { id: number };
+
+		// Story 88-2 (AC-6) : sous gel complet, la fiche n'offre plus « Modifier » — le
+		// formulaire s'ouvre donc AVANT la pose du gel, qui survient pendant la saisie (un
+		// autre utilisateur, un autre onglet) ; le refus reste celui du serveur.
+		await page.goto(`/journal-entries/${ecriture.id}`);
+		await page.getByTestId('edit-entry').click();
+		await expect(page.locator('#entry-description')).toHaveValue(libelle);
 		const pose = await ctx.post(`/api/v1/accounts/${gele.id}/freeze`, {
 			data: { fullThrough: borne },
 		});
 		expect(pose.status(), await pose.text()).toBe(200);
-
-		await page.goto(`/journal-entries/${ecriture.id}`);
-		await page.getByTestId('edit-entry').click();
-		await expect(page.locator('#entry-description')).toHaveValue(libelle);
 		await page.fill('#entry-description', `${libelle} corrigé`);
 		await page.getByTestId('journal-entry-submit').click();
 

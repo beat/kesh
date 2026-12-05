@@ -543,6 +543,18 @@ journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lo
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : aucune écriture datée du { $attempted } ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.
 journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : une écriture datée du { $attempted } ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.
+# Story 88-2 — le plus strict l'emporte : la cause d'un gel à la fiche d'écriture, ce qui reste permis.
+journal-entries-modify-blocked-account-frozen-full = Le compte { $account } de cette écriture est gelé complètement : elle reste figée. Corrigez-la par une contre-passation, ou demandez à un administrateur de lever le gel.
+journal-entries-freeze-fiscal-year-closed = L’exercice { $name } est clôturé.
+journal-entries-freeze-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture.
+journal-entries-freeze-vat-return-filed = Un décompte de TVA déposé couvre cette écriture.
+journal-entries-freeze-account-full = Le compte { $account } est gelé complètement jusqu’au { $date }.
+journal-entries-freeze-period-locked = La période est verrouillée jusqu’au { $date }.
+journal-entries-freeze-account-amounts = Les montants du compte { $account } sont gelés jusqu’au { $date }.
+journal-entries-freeze-remaining-attributes = Seuls le journal, le libellé et les comptes analytiques restent modifiables : on n’y supprime ni ne déplace rien.
+journal-entries-freeze-remaining-read-only = L’écriture est en lecture seule.
+journal-entries-freeze-others = Aussi :
+journal-entry-form-amounts-frozen = Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé et les comptes analytiques restent modifiables.
 settings-books-lock-title = Verrou de période
 settings-books-lock-none = Aucun verrou : toutes les dates d'un exercice ouvert sont acceptées.
 settings-books-lock-current = Livres verrouillés jusqu'au { $date } inclus.

@@ -549,6 +549,18 @@ journal-entries-period-locked = Entries are locked through { $lockedThrough }; t
 # Story 88-1b — the ACCOUNT_FROZEN refusal, by freeze level.
 journal-entries-account-frozen-full = Account { $accountNumber } is frozen through { $frozenThrough }: no entry dated { $attempted } that touches it can be created, changed or deleted.
 journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: an entry dated { $attempted } cannot be created or deleted on it, nor change its date, account or amounts; only its journal, description and analytical accounts can still be changed.
+# Story 88-2 — the strictest wins: the cause of a freeze on the entry page, what remains allowed.
+journal-entries-modify-blocked-account-frozen-full = Account { $account } of this entry is fully frozen: the entry stays fixed. Correct it with a reversal, or ask an administrator to lift the freeze.
+journal-entries-freeze-fiscal-year-closed = Fiscal year { $name } is closed.
+journal-entries-freeze-later-fiscal-year-closed = The later fiscal year { $name } is closed, and its balance sheet carries this entry.
+journal-entries-freeze-vat-return-filed = A filed VAT return covers this entry.
+journal-entries-freeze-account-full = Account { $account } is fully frozen through { $date }.
+journal-entries-freeze-period-locked = The period is locked through { $date }.
+journal-entries-freeze-account-amounts = The amounts of account { $account } are frozen through { $date }.
+journal-entries-freeze-remaining-attributes = Only the journal, the description and the analytical accounts can still be changed: nothing is deleted or moved here.
+journal-entries-freeze-remaining-read-only = The entry is read-only.
+journal-entries-freeze-others = Also:
+journal-entry-form-amounts-frozen = The amounts of this entry are frozen: the date, the accounts, the amounts and the lines cannot be changed; the journal, the description and the analytical accounts can still be changed.
 settings-books-lock-title = Period lock
 settings-books-lock-none = No lock: any date within an open fiscal year is accepted.
 settings-books-lock-current = Books locked through { $date } inclusive.

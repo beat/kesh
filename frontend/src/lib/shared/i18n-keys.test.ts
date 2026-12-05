@@ -1460,7 +1460,12 @@ const ATTENDU = {
 	// (« expected 4154 to be 4153 »).
 	// Reprise de `main` (a3edf190c) par l'Epic 88 (2026-12-05) : les deux côtés gardés ; 4233 (main) + 40
 	// (Epic 88 : 4114 → 4154) = **4273**, à confirmer par la garde.
-	sitesTotal: 4273,
+	// Story 88-2 : **4273 → 4284** (+11 : le motif `ACCOUNT_FROZEN_FULL` de
+	// `blocker-messages.ts`, les neuf phrases des gels de `edit-permission-messages.ts` —
+	// six causes, deux « ce qui reste permis », « Aussi : » — et l'explication du formulaire
+	// sous gel des montants, `JournalEntryForm.svelte`), relevé par la garde (« expected 4284
+	// to be 4273 ») ; `sitesNonResolus` inchangé.
+	sitesTotal: 4284,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

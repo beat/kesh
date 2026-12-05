@@ -37,7 +37,12 @@ struct Ctx {
 }
 
 impl Ctx {
-    async fn req(&self, methode: reqwest::Method, chemin: &str, corps: Option<Value>) -> (u16, Value) {
+    async fn req(
+        &self,
+        methode: reqwest::Method,
+        chemin: &str,
+        corps: Option<Value>,
+    ) -> (u16, Value) {
         let mut r = self
             .client
             .request(methode, format!("{}{chemin}", self.base_url))
@@ -234,7 +239,11 @@ async fn edit_permission_traverse_la_frontiere_http(pool: MySqlPool) {
             "{geste} : {b}"
         );
     }
-    assert_eq!(b["editPermission"]["freezes"], json!([complet, verrou]), "{b}");
+    assert_eq!(
+        b["editPermission"]["freezes"],
+        json!([complet, verrou]),
+        "{b}"
+    );
 
     // Gel des montants de 1000 seul : aucun motif, montants refusés,
     // attributs permis ; un `PUT` de libellé passe.

@@ -20,6 +20,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+use kesh_core::accounting::freezes::{EditPermission, Gel, Verdict};
 use kesh_core::accounting::{
     self, ForeignAmount, Journal as CoreJournal, JournalEntryDraft, JournalEntryLineDraft,
     RateFromChfError, RateProvenance, check_foreign_line, fx_chf, fx_line_error, rate_from_chf,
@@ -254,22 +255,125 @@ pub struct JournalEntryDetailResponse {
     /// L'écriture se modifie-t-elle (Story 15-8a, D8) ? Motif d'écran, sur
     /// l'état **présent** : le `PUT` reste seul juge (corps, version, date).
     pub modifiable: bool,
-    /// Code d'écran du motif, `null` si `modifiable` — l'une de treize valeurs :
+    /// Code d'écran du motif, `null` si `modifiable` — l'une de quatorze valeurs :
     /// `FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `IS_A_REVERSAL`,
     /// `ALREADY_REVERSED`, `OWNED_BY_*`, `MATCHED_BANK_TRANSACTION`,
     /// `DETACHED_SUPPLIER_SETTLEMENT`, `ENTRY_IS_FX_REVALUATION` (Story 37-3a,
-    /// juste après la garde d'écriture), `PERIOD_LOCKED`, `ENTRY_LETTERED`
-    /// (Story 15-1a-ii, en dernier).
+    /// juste après la garde d'écriture), `ACCOUNT_FROZEN_FULL` (Story 88-2,
+    /// juste avant le verrou), `PERIOD_LOCKED`, `ENTRY_LETTERED` (Story
+    /// 15-1a-ii, en dernier).
     pub modification_blocked_by: Option<String>,
-    /// Numéro de pièce, nom de l'exercice postérieur clos, borne du verrou
-    /// (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
+    /// Numéro de pièce, nom de l'exercice postérieur clos, numéro du compte
+    /// gelé, borne du verrou (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
     pub modification_blocked_label: Option<String>,
+    /// Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et
+    /// les gels actifs. Champ **additif**, sur ce détail seul (ni la liste, ni
+    /// les réponses du `POST` et du `PUT`). ⚠️ Il ne décrit que les gels : un
+    /// verdict `allowed` n'ouvre pas un geste que `modifiable: false` ferme pour
+    /// un autre motif (pièce, réévaluation, lettrage, contre-passation).
+    pub edit_permission: EditPermissionResponse,
     /// Story 30-2c (AC21, C-30-2-15) — le document de la facture fournisseur
     /// dont cette écriture est l'**achat** ou le **règlement**, `null` sinon
     /// (écriture d'une autre origine, facture sans document). Le détail est le
     /// seul constructeur de cette réponse : `null` veut dire « aucun document »,
     /// jamais « non calculé ».
     pub source_document: Option<EntrySourceDocumentResponse>,
+}
+
+/// Story 88-2 (AC-6) — la projection de
+/// [`kesh_core::accounting::freezes::EditPermission`].
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditPermissionResponse {
+    pub amounts: GestureVerdictResponse,
+    pub vat_attributes: GestureVerdictResponse,
+    pub other_attributes: GestureVerdictResponse,
+    /// Tous les gels actifs, du plus strict au moins strict.
+    pub freezes: Vec<FreezeCauseResponse>,
+}
+
+/// Le verdict d'un geste : `allowed`, `needsAcknowledgement` ou `refused`, et
+/// sa cause (`null` si permis).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GestureVerdictResponse {
+    pub verdict: &'static str,
+    pub cause: Option<FreezeCauseResponse>,
+}
+
+/// Une cause de gel : `code` (cause d'**écran**, non code d'erreur), `label`
+/// non traduit (nom de l'exercice, borne `AAAA-MM-JJ`, numéro du compte) et
+/// `details`, les données structurées que l'écran met en forme suisse.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreezeCauseResponse {
+    pub code: &'static str,
+    pub label: Option<String>,
+    pub details: Option<serde_json::Value>,
+}
+
+impl From<&Gel> for FreezeCauseResponse {
+    fn from(gel: &Gel) -> Self {
+        let details = match gel {
+            Gel::FiscalYearClosed {
+                fiscal_year_name: Some(name),
+            }
+            | Gel::LaterFiscalYearClosed {
+                fiscal_year_name: name,
+                ..
+            } => Some(serde_json::json!({ "fiscalYearName": name })),
+            Gel::FiscalYearClosed {
+                fiscal_year_name: None,
+            }
+            | Gel::VatReturnFiled { .. } => None,
+            Gel::AccountFrozenFull {
+                account_id,
+                account_number,
+                through,
+            }
+            | Gel::AccountFrozenAmounts {
+                account_id,
+                account_number,
+                through,
+            } => Some(serde_json::json!({
+                "accountId": account_id,
+                "accountNumber": account_number,
+                "through": through.to_string(),
+            })),
+            Gel::PeriodLocked { through } => {
+                Some(serde_json::json!({ "through": through.to_string() }))
+            }
+        };
+        Self {
+            code: gel.code(),
+            label: gel.label(),
+            details,
+        }
+    }
+}
+
+impl From<&Verdict> for GestureVerdictResponse {
+    fn from(v: &Verdict) -> Self {
+        Self {
+            verdict: match v {
+                Verdict::Allowed => "allowed",
+                Verdict::NeedsAcknowledgement(_) => "needsAcknowledgement",
+                Verdict::Refused(_) => "refused",
+            },
+            cause: v.cause().map(FreezeCauseResponse::from),
+        }
+    }
+}
+
+impl From<&EditPermission> for EditPermissionResponse {
+    fn from(p: &EditPermission) -> Self {
+        Self {
+            amounts: (&p.amounts).into(),
+            vat_attributes: (&p.vat_attributes).into(),
+            other_attributes: (&p.other_attributes).into(),
+            freezes: p.freezes.iter().map(FreezeCauseResponse::from).collect(),
+        }
+    }
 }
 
 /// Le document d'une écriture d'achat ou de règlement (Story 30-2c, AC21) :
@@ -531,6 +635,7 @@ pub async fn get_journal_entry(
         modifiable: modification.is_none(),
         modification_blocked_by: modification.as_ref().map(|m| m.code().to_string()),
         modification_blocked_label: modification.and_then(|m| m.label()),
+        edit_permission: EditPermissionResponse::from(&detail.permission),
         source_document: detail.piece_source.map(EntrySourceDocumentResponse::from),
     }))
 }

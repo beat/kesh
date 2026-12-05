@@ -114,10 +114,16 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	modifiable: boolean;
 	modificationBlockedBy: ModificationBlocker | null;
 	/**
-	 * Numéro de pièce, nom de l'exercice postérieur clos, borne du verrou
-	 * (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
+	 * Numéro de pièce, nom de l'exercice postérieur clos, numéro du compte gelé,
+	 * borne du verrou (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
 	 */
 	modificationBlockedLabel: string | null;
+	/**
+	 * Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et les
+	 * gels actifs. ⚠️ Il ne décrit que les gels : `allowed` n'ouvre pas un geste
+	 * que `modifiable: false` ferme pour un autre motif.
+	 */
+	editPermission: EditPermission;
 	/**
 	 * Story 30-2c (AC21) — le document de la facture fournisseur dont l'écriture est
 	 * l'achat ou le règlement ; `null` = aucun document (le détail est le seul
@@ -137,9 +143,10 @@ export interface JournalEntrySourceDocument {
 
 /**
  * Motif pour lequel une écriture ne peut pas être **modifiée** (Story 15-8a,
- * D8) — les treize codes d'écran, dans l'ordre de précédence du serveur
+ * D8) — les quatorze codes d'écran, dans l'ordre de précédence du serveur
  * (`ENTRY_IS_FX_REVALUATION`, Story 37-3a, juste après la garde d'écriture,
- * avant `PERIOD_LOCKED` ; `ENTRY_LETTERED`, Story 15-1a-ii, en dernier : il
+ * avant `PERIOD_LOCKED` ; `ACCOUNT_FROZEN_FULL`, Story 88-2, juste avant
+ * `PERIOD_LOCKED` ; `ENTRY_LETTERED`, Story 15-1a-ii, en dernier : il
  * parle après le verrou de période).
  *
  * ⚠️ `ALREADY_REVERSED` est le code d'**écran** (vocabulaire de
@@ -152,8 +159,59 @@ export type ModificationBlocker =
 	| Exclude<ReversalBlocker, 'ACCOUNT_ARCHIVED'>
 	| 'DETACHED_SUPPLIER_SETTLEMENT'
 	| 'ENTRY_IS_FX_REVALUATION'
+	| 'ACCOUNT_FROZEN_FULL'
 	| 'PERIOD_LOCKED'
 	| 'ENTRY_LETTERED';
+
+/**
+ * Story 88-2 (AC-6) — les causes d'écran d'un gel. ⚠️ Ce ne sont pas des codes
+ * d'erreur : le refus HTTP d'un gel de compte reste `409 ACCOUNT_FROZEN`.
+ * `VAT_RETURN_FILED` est réservé (décompte déposé, TVA-4.1).
+ */
+export type FreezeCauseCode =
+	| 'FISCAL_YEAR_CLOSED'
+	| 'LATER_FISCAL_YEAR_CLOSED'
+	| 'VAT_RETURN_FILED'
+	| 'ACCOUNT_FROZEN_FULL'
+	| 'PERIOD_LOCKED'
+	| 'ACCOUNT_FROZEN_AMOUNTS';
+
+/** Une cause de gel : code, étiquette non traduite, données structurées. */
+export interface FreezeCause {
+	code: FreezeCauseCode;
+	/** Nom de l'exercice, borne `AAAA-MM-JJ` ou numéro du compte ; `null` sinon. */
+	label: string | null;
+	/**
+	 * `{ accountId, accountNumber, through }` pour un gel de compte, `{ through }`
+	 * pour le verrou de période, `{ fiscalYearName }` pour un exercice, `null` sinon.
+	 */
+	details: {
+		accountId?: number;
+		accountNumber?: string;
+		through?: string;
+		fiscalYearName?: string;
+	} | null;
+}
+
+/** Le verdict d'un geste. */
+export type EditVerdict = 'allowed' | 'needsAcknowledgement' | 'refused';
+
+export interface GestureVerdict {
+	verdict: EditVerdict;
+	cause: FreezeCause | null;
+}
+
+/** Story 88-2 (AC-6) — `editPermission` de la lecture d'une écriture. */
+export interface EditPermission {
+	/** Créer, supprimer, changer la date, un compte ou un montant. */
+	amounts: GestureVerdict;
+	/** Attributs de TVA d'une ligne. */
+	vatAttributes: GestureVerdict;
+	/** Journal, libellé, comptes analytiques. */
+	otherAttributes: GestureVerdict;
+	/** Tous les gels actifs, du plus strict au moins strict. */
+	freezes: FreezeCause[];
+}
 
 export interface CreateJournalEntryLineRequest {
 	accountId: number;

@@ -23,6 +23,10 @@
 		modificationBlockerLabel,
 		reversalBlockerLabel
 	} from '$lib/features/journal-entries/blocker-messages';
+	import {
+		editPermissionNotice,
+		modificationReasonRepeatsNotice
+	} from '$lib/features/journal-entries/edit-permission-messages';
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
@@ -371,8 +375,17 @@
 		!!entry &&
 			!entry.modifiable &&
 			!!entry.modificationBlockedBy &&
-			!(entry.reversalBlockedBy === entry.modificationBlockedBy && !entry.reversable)
+			!(entry.reversalBlockedBy === entry.modificationBlockedBy && !entry.reversable) &&
+			// Story 88-2 (AC-7) — la même cause ne se dit pas deux fois : quand le
+			// motif est celui de la phrase des gels, seule cette phrase s'affiche.
+			!modificationReasonRepeatsNotice(entry.modificationBlockedBy, entry.editPermission)
 	);
+
+	/**
+	 * Story 88-2 (AC-7) — pourquoi l'écriture est figée par un gel, ce qui reste
+	 * permis, et les autres gels ; `null` si aucun gel ne refuse ses montants.
+	 */
+	let freezeNotice = $derived(entry ? editPermissionNotice(entry.editPermission) : null);
 
 	// --- Mode édition (Story 15-8a, D8) ---------------------------------
 	let editing = $state(false);
@@ -575,6 +588,17 @@
 					</Button>
 				{/if}
 			</div>
+			<!-- Story 88-2 (AC-7) — la cause du gel le plus strict et ce qui reste
+			     permis, dans le bloc du motif : jamais pour le rôle Consultation ni
+			     pendant l'édition (le formulaire porte ses propres explications). -->
+			{#if freezeNotice}
+				<div class="text-sm text-text-muted text-right" data-testid="edit-permission-notice">
+					<p>{freezeNotice.cause} {freezeNotice.remaining}</p>
+					{#if freezeNotice.others}
+						<p data-testid="edit-permission-others">{freezeNotice.others}</p>
+					{/if}
+				</div>
+			{/if}
 			{#if showModificationReason}
 				<p class="text-sm text-text-muted" data-testid="modification-blocked-reason">
 					{#if letteredBy}

@@ -132,14 +132,17 @@
 //!
 //!    **Étendu par la 32-4a** aux cinq services du rollout : sur la fermeture
 //!    de leurs appels — appels directs (`journal_entries::{list_by_company_paginated,
-//!    find_by_id, reversal_blocker, reversed_by, modification_blocker}`,
-//!    `imported_supplier_invoices::find_source_document_of_entry`,
+//!    find_by_id, reversal_blocker, reversed_by, modification_state}` — la
+//!    Story 88-2 a remplacé `modification_blocker`, devenu son enveloppe, par
+//!    `modification_state` —, `imported_supplier_invoices::find_source_document_of_entry`,
 //!    `letterings::open_items`, `contacts::{list_by_company_paginated,
 //!    find_by_id_in_company}`, `companies::find_by_id`) **et** transitifs,
 //!    textes SQL en `const` compris —, aucune écriture ni `get_or_create`, et
-//!    un seul `FOR UPDATE` : la branche `Lecture::Verrouillante` de
-//!    `journal_entries::lettering_guard`, **non prise** (`modification_blocker`
-//!    passe `Lecture::Conseil`). Établi par lecture statique (relevé de
+//!    un seul verrou possible par lecteur, aucun pris : la branche
+//!    `Lecture::Verrouillante` de `journal_entries::lettering_guard` (`FOR
+//!    UPDATE`) et celle de `accounts::freeze_bounds_in_tx` (`LOCK IN SHARE
+//!    MODE`, Story 88-2), **non prises** (`modification_state` passe
+//!    `Lecture::Conseil` aux deux). Établi par lecture statique (relevé de
 //!    l'AC13 de la 32-4a, sur le code des fichiers de dépôts tronqué à leurs
 //!    tests) ; confirmé à l'exécution, sur les branches que ses fixtures
 //!    exercent, par `tests/services_rollout.rs` (AC11 (a)), qui les exécute sur
