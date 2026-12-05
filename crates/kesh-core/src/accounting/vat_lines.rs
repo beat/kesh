@@ -430,9 +430,10 @@ fn est_compte_de_tva_etrangere(role: Option<AccountRole>) -> bool {
 /// due (AC-5 : chaque côté se compare séparément).
 ///
 /// Les bras différés sont **inatteignables à l'avertissement** tant que le rang
-/// 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` : une
-/// ligne sur un rôle différé est refusée avant d'être comparée. Ils ne sont là
-/// que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
+/// 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` (pour
+/// un code suisse) ou `ForeignVatPayable` et `ForeignVatRecoverable` (pour un
+/// code étranger) : une ligne sur un rôle différé est refusée avant d'être
+/// comparée. Ils ne sont là que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
 fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
     matches!(
         role,

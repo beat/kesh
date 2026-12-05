@@ -30,7 +30,7 @@ import {
 } from './accounts.api';
 
 describe('accountRoleKey', () => {
-	it('dérive la clé i18n en kebab-case pour les 12 rôles', () => {
+	it('dérive la clé i18n en kebab-case pour les 14 rôles', () => {
 		expect(accountRoleKey('Receivable')).toBe('account-role-receivable');
 		expect(accountRoleKey('DefaultRevenue')).toBe(
 			'account-role-default-revenue',

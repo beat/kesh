@@ -1,6 +1,6 @@
 # Story 81-1c : Codes lisibles, chiffres datés et juridiction — serveur
 
-Status: review
+Status: done
 
 <!-- Fiche reprise le 2026-12-05, en mode non interactif, sur la conception ARRÊTÉE (hors dépôt) : la liste arrêtée
      des codes suisses, la note sur la TVA étrangère (§ 5.1 et § 5.2, en ce qu'ils visent TVA-1.1 à TVA-1.4),
@@ -879,3 +879,26 @@ sprint-status.yaml}`.
   81-5b règle l'année de l'écriture (interaction 81-4b × 81-5b révélée par l'E2E). Gates : nextest complète
   7727/7727, front (Vitest 7169, `check` 0 erreur, build), E2E partiel 25/25. Choix C-1c-dev-1 à C-1c-dev-9 ; issues
   de l'AC-1.6 et de l'AC-13 rédigées, non ouvertes. Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; lentilles Blind Hunter, Edge Case Hunter, Acceptance
+  Auditor) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 10 LOW**. Chaque prémisse relue au code avant remède. **Corrigés** —
+  M-1 : la note du manuel (`rapports-comptables.tex`, « À confirmer avec votre fiduciaire ») rangeait les chiffres
+  déduits du taux parmi les réglages que l'administrateur modifie ; ils sont des constantes de `kesh-core`
+  (`vat_chiffres.rs`), la phrase les sort de l'énumération et dit qu'ils sont tenus par Kesh, à confirmer contre le
+  formulaire de l'administration fédérale (Q-1c-1). LOW du périmètre, en un lot : L-1 test d'API
+  `une_inscription_etrangere_est_invisible_des_routes_suisses` (`PUT` et `DELETE` d'une inscription `DE` → 404, ligne
+  intacte, liste suisse vide, inscription `CH` chevauchante → 201) ; L-2 doc de `VatYear` (« réglage du décompte
+  suisse ») ; L-3 « douze » → « quatorze » à `kesh-db/src/errors.rs`, `journal_lines_vat_schema.rs` (en-tête), et
+  « 12 » → « 14 » au titre de `accounts.test.ts` (grep de la valeur sur `crates`, `frontend/src`, `docs` : les autres
+  occurrences sont historiques — migrations, fiche, audit — ou sans rapport) ; L-4 message du rang 6 « … de la
+  juridiction de son code » (`kesh-api/src/errors.rs` et quatre catalogues) ; L-5 doc-comment de
+  `est_cote_impot_prealable` ; L-6 `docs/api-external.md` (côtés de l'avertissement, rôles étrangers) ; L-7 libellé du
+  chiffre 220 (`vat-codes-box-220`, quatre locales, et `VAT_CODE_FORM_BOX_LABELS`) : « art. 23 et 107, exportations
+  comprises » ; L-8 commentaire de `common/mod.rs`. **Rejetés** : aucun. **Renvoyés en issue** : L-9, l'avertissement
+  « TVA oubliée » d'un code étranger lit la méthode suisse de l'année (sans effet tant qu'aucun code étranger ne se
+  crée ; à trancher avec l'epic qui créera le premier) — texte d'issue au rapport de remédiation ; L-10, issues des
+  entrées 26 et 27 de `issues-a-ouvrir.md` : à ouvrir par le coordinateur, numéros à reporter ici. Production touchée :
+  oui (message d'erreur et doc-comments, aucun comportement de calcul). Gates (kesh-db touché, donc nextest complète) : `cargo fmt --check` et `clippy --workspace --all-targets -D warnings` verts ; nextest complète 7728/7728 passés (un test neuf, `kesh-api::vat_settings_e2e`), 20 ignorés ; front : `check`, `lint-i18n-ownership` 0 erreur, Vitest 7169/7169 (410 fichiers), `build` verts ; E2E partiel `vat-codes.spec.ts` 7/7 ; manuel utilisateur FR recompilé hors dépôt (PDF non commité), phrase du M-1 contrôlée sur le texte aplati. Le test neuf de L-1 consigne un comportement déjà tenu par construction : il ne rougit pas sans correctif de production (aucun n'en demandait) ; M-1 et les autres LOW sont des textes.
+
+### Clôture de la revue de code (2026-12-05)
+
+P1 complète (Opus) : 0 CRITICAL, 0 HIGH, 1 MEDIUM (manuel : chiffres déduits présentés comme réglables), 10 LOW ; tout le périmètre remédié en un lot (`8162480a1`), l'avertissement d'un code étranger porté en issue. P2 ciblée sur ce lot : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW de rédaction (rôle différé inatteignable dans `api-external.md`, phrase coupée d'un doc-comment, motif du commentaire de `common/mod.rs`, liste des chiffres déduits du manuel), corrigés par l'orchestrateur dans la documentation et des commentaires seulement. Boucle close. Issues 26, 27 et 28 de la liste de l'epic à ouvrir par le coordinateur. Statut `done`.
