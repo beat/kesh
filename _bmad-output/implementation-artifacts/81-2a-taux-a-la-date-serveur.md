@@ -3,10 +3,10 @@
 Status: done
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
-     `tva1-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
+     `81-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
 
 **Epic** : TVA-1 — Codes TVA, réglages par année, ligne codée (numéro provisoire ; fichier
-`_bmad-output/planning-artifacts/epic-tva-1-codes.md`). **Branche** : `story/tva1-2a-taux-a-la-date-serveur`, partie de
+`_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-2a-taux-a-la-date-serveur`, partie de
 `epic/tva-1-codes` **après la fusion de tva1-1a dans la branche de l'epic** (le développement repart de la branche de
 l'epic à ce moment : la fiche est écrite sur `fb291efc2`, sans le code de tva1-1a). **Issue** : #395, fermée par la PR
 de l'epic (`closes #395` dans le corps de la PR, jamais dans un commit ; commits en `refs #395`). **Migration** : non.
@@ -25,12 +25,12 @@ de cinq. Hors modules : `docs/api-external.md`. Le frontend n'est pas touché (v
 
 **Découpage** : fille serveur de tva1-2 (accès daté unique, retrait des accès sans date, contrôles serveur, code et
 `details` d'erreur, messages serveur, garde serveur d'inventaire, tests Rust, contrat de l'API). Le versant écrans est
-dans `tva1-2b-taux-a-la-date-ecrans.md`. Correspondance des AC avec la mère : AC-1 à AC-8 de la mère = AC-1 à AC-8 ici ;
+dans `81-2b-taux-a-la-date-ecrans.md`. Correspondance des AC avec la mère : AC-1 à AC-8 de la mère = AC-1 à AC-8 ici ;
 AC-13 (partie serveur) = AC-9 ; AC-14 = AC-10 ; AC-16 (partie `kesh-db` et `kesh-api`) = AC-11 ; AC-17 (partie Rust) =
 AC-12 ; AC-18 = AC-13. Le reste de la mère (AC-9 à AC-12, AC-13 partie écran, AC-15, AC-16 partie écran, AC-17 partie
 frontend) est dans tva1-2b.
 
-**Ce que reprend cette fiche de tva1-1a** (recopié de la fiche `tva1-1a-codes-tva-serveur.md`, AC-12, et du registre,
+**Ce que reprend cette fiche de tva1-1a** (recopié de la fiche `81-1a-codes-tva-serveur.md`, AC-12, et du registre,
 C-1-16, C-1-17, Q-1-3) :
 
 1. **« tva1-1a ne doit pas être publiée sans tva1-2 »** : la validation d'une facture à 7,7 % datée de 2026 reste
@@ -510,7 +510,7 @@ puisque `exempt` 0.00 est valide dès 2024) ; `kesh-db/src/backup.rs:2528` (test
 
 ### Décisions de conception propres à la story
 
-Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées **C-2-1 à C-2-5, C-2-7, C-2-8** :
+Registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, entrées **C-2-1 à C-2-5, C-2-7, C-2-8** :
 prédicat daté unique et lecture de « seul accès » (C-2-1) ; avoir à la date de la facture créditée (C-2-2) ; article
 « non échu au jour de Zurich » (C-2-3) ; contrôle de la validation et de l'avoir dans la transaction (C-2-4) ; code
 d'erreur unique (C-2-5) ; article contrôlé à chaque modification (C-2-7) ; aucune garde serveur côté fournisseur
@@ -534,8 +534,8 @@ G9, AC-9), les tests Rust repris (Pièges), `docs/api-external.md`.
 
 - Conception finale de la TVA opposable (hors dépôt) : § 1.1 *Les taux*, § 1.6, § 9.2 (ligne TVA-1), § 12 (ligne 1.2).
 - Issue #395 (relevé des issues TVA, hors dépôt) ; #396 a (TVA-5.5).
-- Fiche `tva1-1a-codes-tva-serveur.md` (AC-7, AC-12) et registre (C-1-16, C-1-17, C-1-18, Q-1-3).
-- Fiche mère `tva1-2-taux-a-la-date.md` (statut `split`) ; fille `tva1-2b-taux-a-la-date-ecrans.md`.
+- Fiche `81-1a-codes-tva-serveur.md` (AC-7, AC-12) et registre (C-1-16, C-1-17, C-1-18, Q-1-3).
+- Fiche mère `81-2-taux-a-la-date.md` (statut `split`) ; fille `81-2b-taux-a-la-date-ecrans.md`.
 - `CLAUDE.md` : *Review Iteration Rule* (inventaire des sites non résolus), *Test Locally First*.
 
 ## Notes de version
@@ -709,13 +709,13 @@ Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva12/` : `baseline.log` (l
 - `crates/kesh-api/tests/vat_report_e2e.rs`
 - `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
 - `docs/api-external.md`
-- `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`
-- `_bmad-output/implementation-artifacts/tva1-2a-taux-a-la-date-serveur.md`
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`
+- `_bmad-output/implementation-artifacts/81-2a-taux-a-la-date-serveur.md`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`
 
 ## Change Log
 
-- 2026-12-03 — **Historique de validation : passes P1 à P4 sur la fiche mère** `tva1-2-taux-a-la-date.md`, quatre
+- 2026-12-03 — **Historique de validation : passes P1 à P4 sur la fiche mère** `81-2-taux-a-la-date.md`, quatre
   passes, rapports `tva1-2-validate-p1.md` à `-p4.md` (hors dépôt) : P1 (modèle A) 0 CRITICAL, 0 HIGH, 5 MEDIUM, 7 LOW ;
   P2 (modèle B) 0 CRITICAL, 0 HIGH, 7 MEDIUM, 7 LOW ; P3 (modèle A) 0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW ; P4 (modèle B)
   0 CRITICAL, 0 HIGH, 2 MEDIUM, 10 LOW (décomptes avant remédiation). Tous les findings sont remédiés dans la fiche

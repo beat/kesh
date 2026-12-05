@@ -1434,18 +1434,18 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
-  # 2026-12-03 — Epic TVA-1 « Codes TVA, réglages par année, ligne codée » (numéro provisoire, à attribuer par le mainteneur) ;
+  # 2026-12-03 — Epic 81 « Codes TVA, réglages par année, ligne codée » (numéro provisoire, à attribuer par le mainteneur) ;
   # premier des huit epics de la TVA opposable ; trois migrations DDL non breaking (tva1-1, tva1-3, tva1-4) ; release b ;
-  # fichier epic-tva-1-codes.md ; branche epic/tva-1-codes ; solde plafonné à 4 issues.
-  epic-tva-1: in-progress  # 2026-12-03 kickoff
-  tva1-1-codes-tva: split  # 2026-12-03 fiche tva1-1-codes-tva.md (20 AC, choix C-1-1 à C-1-14, Q-1-1 à Q-1-3) ; 2026-12-03 : découpée en tva1-1a et tva1-1b, règle de splitting préventif, six modules — closes #394 ; migration
-  tva1-1a-codes-tva-serveur: done  # 2026-12-04 revue de code close (P1 0/1/1/6 → P2 0/0/0/2 → P3 0/0/1 hors périmètre/3 → P4 0/0/0/2) ; 2026-12-03 fille de tva1-1 : schéma, catalogue, dépôt, onboarding et démo, API, sauvegarde et export, libellés du jeu ; closes #394 ; migration ; 2026-12-03 validation terminée au plafond de huit passes, ready-for-dev ; 2026-12-03 développement commencé, in-progress ; 2026-12-03 développement terminé (code 724150101), gates verts (nextest 7346/7346, front 6570, E2E vat-rates 4/4), review
-  tva1-1b-codes-tva-ecran: drafted  # 2026-12-03 fille de tva1-1 : écran Paramètres → Codes TVA, textes, manuel, test G1, E2E et captures ; dépend de tva1-1a ; refs #394 ; validation à lancer
-  tva1-2-taux-a-la-date: split  # closes #395 ; 2026-12-03 découpée en 2a (serveur) et 2b (écrans) : recyclage de sévérité aux P3 et P4, côté écrans
-  tva1-2a-taux-a-la-date-serveur: done  # 2026-12-04 revue de code close (P1 0/0/0/8 → P2 ciblée 0/0/0/2) ; refs #395 ; 2026-12-03 fille serveur, validation terminée au plafond de huit passes ; 2026-12-04 développement terminé (code deb779b1f), nextest 7385/7386 (seul échec : dates_bornes_e2e::q_taux_tva_date, ligne de base, hors story), front Vitest 6570, E2E partiel 62/63 (fiscal-years.spec.ts:282, annoncé, à tva1-2b), review
-  tva1-2b-taux-a-la-date-ecrans: drafted  # refs #395 ; 2026-12-03 fille écrans, dépend de 2a, publiée avec elle
-  tva1-3-reglages-tva-par-annee: backlog  # migration
-  tva1-4-ligne-codee-serveur: backlog  # refs #396 ; migration
-  tva1-5-ligne-codee-saisie: backlog  # refs #396
-  tva1-6-solde: backlog  # plafond 4 issues
-  epic-tva-1-retrospective: optional
+  # fichier epic-81-codes-tva.md ; branche epic/tva-1-codes ; solde plafonné à 4 issues.
+  epic-81: in-progress  # 2026-12-03 kickoff
+  81-1-codes-tva: split  # 2026-12-03 fiche 81-1-codes-tva.md (20 AC, choix C-1-1 à C-1-14, Q-1-1 à Q-1-3) ; 2026-12-03 : découpée en tva1-1a et tva1-1b, règle de splitting préventif, six modules — closes #394 ; migration
+  81-1a-codes-tva-serveur: done  # 2026-12-04 revue de code close (P1 0/1/1/6 → P2 0/0/0/2 → P3 0/0/1 hors périmètre/3 → P4 0/0/0/2) ; 2026-12-03 fille de tva1-1 : schéma, catalogue, dépôt, onboarding et démo, API, sauvegarde et export, libellés du jeu ; closes #394 ; migration ; 2026-12-03 validation terminée au plafond de huit passes, ready-for-dev ; 2026-12-03 développement commencé, in-progress ; 2026-12-03 développement terminé (code 724150101), gates verts (nextest 7346/7346, front 6570, E2E vat-rates 4/4), review
+  81-1b-codes-tva-ecran: drafted  # 2026-12-03 fille de tva1-1 : écran Paramètres → Codes TVA, textes, manuel, test G1, E2E et captures ; dépend de tva1-1a ; refs #394 ; validation à lancer
+  81-2-taux-a-la-date: split  # closes #395 ; 2026-12-03 découpée en 2a (serveur) et 2b (écrans) : recyclage de sévérité aux P3 et P4, côté écrans
+  81-2a-taux-a-la-date-serveur: done  # 2026-12-04 revue de code close (P1 0/0/0/8 → P2 ciblée 0/0/0/2) ; refs #395 ; 2026-12-03 fille serveur, validation terminée au plafond de huit passes ; 2026-12-04 développement terminé (code deb779b1f), nextest 7385/7386 (seul échec : dates_bornes_e2e::q_taux_tva_date, ligne de base, hors story), front Vitest 6570, E2E partiel 62/63 (fiscal-years.spec.ts:282, annoncé, à tva1-2b), review
+  81-2b-taux-a-la-date-ecrans: drafted  # refs #395 ; 2026-12-03 fille écrans, dépend de 2a, publiée avec elle
+  81-3-reglages-tva-par-annee: backlog  # migration
+  81-4-ligne-codee-serveur: backlog  # refs #396 ; migration
+  81-5-ligne-codee-saisie: backlog  # refs #396
+  81-6-solde: backlog  # plafond 4 issues
+  epic-81-retrospective: optional

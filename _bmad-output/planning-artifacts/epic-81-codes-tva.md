@@ -1,7 +1,8 @@
-# Epic TVA-1 — Codes TVA, réglages par année, ligne codée
+# Epic 81 — Codes TVA, réglages par année, ligne codée
 
-*Kickoff le 2026-12-03.* Numéro d'epic **provisoire** (`TVA-1`, stories `tva1-1` à `tva1-6`) : le mainteneur
-attribue le numéro définitif. Branche `epic/tva-1-codes`, partie de `main` à `fb291efc2` (v0.23.0). L'epic n'entre
+*Kickoff le 2026-12-03.* Numéro **attribué par le mainteneur le 2026-12-04** : Epic 81 (les epics TVA-2 à TVA-8
+deviennent 82 à 88). Les clés provisoires `tva1-N` des fiches et des commits valent `81-N` ; les noms de branches
+restent (`epic/tva-1-codes`, `story/tva1-…`). Branche `epic/tva-1-codes`, partie de `main` à `fb291efc2` (v0.23.0). L'epic n'entre
 dans `main` que terminé ; il est le premier des huit epics de la TVA opposable, construits d'un tenant.
 
 **Source** : la conception finale de la TVA opposable (document de conception hors dépôt, § 1, § 2, § 9 et § 12,
@@ -87,7 +88,18 @@ GitHub pour ce travail). Question au mainteneur ; la story de solde peut en abso
 *À assembler à la release depuis les « Notes de version » des fiches.* ⚠️ En tête : sauvegarde complète
 (base, `.keshbackup`, dossier des documents) avant la mise à jour — trois migrations, non breaking.
 
+## Décisions du mainteneur (2026-12-04)
+
+- Numéro : Epic 81 (TVA-2 à TVA-8 = 82 à 88).
+- Issues reprises par les epics TVA : #390, #391, #392, #525 et #1198.
+- Les colonnes `vat_rate` des documents restent un instantané (aucune migration breaking).
+- Toutes les valeurs d'énumération dès la première migration : oui.
+- Le jeu de codes s'installe à l'onboarding ou par une action explicite (pas de migration qui écrit des données).
+- Dérogation à la borne de six stories : acceptée (découpage préventif).
+- Les réglages TVA iront dans l'onglet TVA de *Paramètres* (`/settings/vat`), qu'un epic interne prépare : l'écran
+  de 81-3 (`Paramètres → TVA`) s'y rangera ; noté pour la fusion.
+
 ## Questions au mainteneur (ouvertes)
 
 Celles de la conception (§ 13) ; s'y ajoutent celles des fiches, reportées au registre
-`_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`.
+`_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`.

@@ -2,13 +2,13 @@
 
 Status: split
 
-> **Fiche découpée le 2026-12-03 (statut `split`)** : recyclage de sévérité aux passes P3 et P4 (MEDIUM nés des remédiations, tous côté écrans), découpe serveur / écrans, décision de l'orchestrateur (registre C-2-14). Filles : `tva1-2a-taux-a-la-date-serveur.md` (accès daté, contrôles serveur, erreur, contrat de l'API) et `tva1-2b-taux-a-la-date-ecrans.md` (formulaires, store, i18n d'écran, E2E, manuel). Cette fiche reste l'historique de la validation P1 à P4 ; le développement suit les filles.
+> **Fiche découpée le 2026-12-03 (statut `split`)** : recyclage de sévérité aux passes P3 et P4 (MEDIUM nés des remédiations, tous côté écrans), découpe serveur / écrans, décision de l'orchestrateur (registre C-2-14). Filles : `81-2a-taux-a-la-date-serveur.md` (accès daté, contrôles serveur, erreur, contrat de l'API) et `81-2b-taux-a-la-date-ecrans.md` (formulaires, store, i18n d'écran, E2E, manuel). Cette fiche reste l'historique de la validation P1 à P4 ; le développement suit les filles.
 
 <!-- Fiche écrite le 2026-12-03 par l'agent de fiche (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
 
 **Epic** : TVA-1 — Codes TVA, réglages par année, ligne codée (numéro provisoire ; fichier
-`_bmad-output/planning-artifacts/epic-tva-1-codes.md`). **Branche** : `story/tva1-2-taux-a-la-date`, partie de
+`_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-2-taux-a-la-date`, partie de
 `epic/tva-1-codes` **après la fusion de tva1-1a dans la branche de l'epic** (le développement repart de la branche de
 l'epic à ce moment : la fiche est écrite sur `fb291efc2`, sans le code de tva1-1a). **Issue** : #395, fermée par la PR
 de l'epic (`closes #395` dans le corps de la PR, jamais dans un commit ; commits en `refs #395`). **Migration** : non.
@@ -25,7 +25,7 @@ de cinq ; pas de découpe. Hors modules : `docs/api-external.md`, `docs/manual/f
 toutefois **large en volume** (serveur et cinq formulaires) : une découpe serveur / écrans reste possible à la
 validation si une passe relève une non-convergence (signal au rapport de fiche, non appliqué).
 
-**Ce que reprend cette fiche de tva1-1a** (recopié de la fiche `tva1-1a-codes-tva-serveur.md`, AC-12, et du registre,
+**Ce que reprend cette fiche de tva1-1a** (recopié de la fiche `81-1a-codes-tva-serveur.md`, AC-12, et du registre,
 C-1-16, C-1-17, Q-1-3) :
 
 1. **C-1-17 — passage des formulaires à `?date=`** : tva1-1a exclut les taux échus de `GET /vat-rates` sans
@@ -553,7 +553,7 @@ et `[id]/edit/+page.svelte:84` (API directe, passées en prop à `SupplierInvoic
 
 ### Décisions de conception propres à la story
 
-Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées **C-2-1 à C-2-13** :
+Registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, entrées **C-2-1 à C-2-13** :
 prédicat daté unique et lecture de « seul accès » (C-2-1) ; avoir à la date de la facture créditée (C-2-2) ; article
 « non échu au jour de Zurich » (C-2-3) ; contrôle de la validation et de l'avoir dans la transaction (C-2-4) ; code
 d'erreur unique (C-2-5) ; cache des taux par date et taux de ligne jamais changé (C-2-6) ; article contrôlé à chaque
@@ -582,7 +582,7 @@ garde de l'AC-17 (fichier de test neuf ou ajout à un test de garde existant). M
 
 - Conception finale de la TVA opposable (hors dépôt) : § 1.1 *Les taux*, § 1.6, § 9.2 (ligne TVA-1), § 12 (ligne 1.2).
 - Issue #395 (relevé des issues TVA, hors dépôt) ; #396 a (TVA-5.5) ; #882 (taux de ligne jamais changé en silence).
-- Fiche `tva1-1a-codes-tva-serveur.md` (AC-7, AC-12) et registre (C-1-16, C-1-17, C-1-18, Q-1-3).
+- Fiche `81-1a-codes-tva-serveur.md` (AC-7, AC-12) et registre (C-1-16, C-1-17, C-1-18, Q-1-3).
 - `CLAUDE.md` : *Review Iteration Rule* (inventaire des sites non résolus), *Test Locally First*, recette visuelle.
 
 ## Notes de version

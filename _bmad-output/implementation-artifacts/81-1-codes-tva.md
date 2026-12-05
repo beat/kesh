@@ -2,7 +2,7 @@
 
 Status: split
 
-> **Découpée le 2026-12-03** en `tva1-1a-codes-tva-serveur.md` et `tva1-1b-codes-tva-ecran.md` (règle de splitting
+> **Découpée le 2026-12-03** en `81-1a-codes-tva-serveur.md` et `81-1b-codes-tva-ecran.md` (règle de splitting
 > préventif, six modules). Cette fiche reste pour l'historique ; ce sont les filles qui font foi pour le
 > développement (correspondance des AC en tête de chacune).
 
@@ -10,7 +10,7 @@ Status: split
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
 
 **Epic** : TVA-1 — Codes TVA, réglages par année, ligne codée (numéro provisoire ; fichier
-`_bmad-output/planning-artifacts/epic-tva-1-codes.md`). **Branche** : `story/tva1-1-codes-tva`, partie de
+`_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-1-codes-tva`, partie de
 `epic/tva-1-codes`. **Issue** : closes #394 (porté par la PR de l'epic, jamais par un commit). **Migration** : oui,
 DDL seul, non breaking. **Dépend de** : rien. **Bloque** : tva1-2, tva1-3, tva1-4.
 
@@ -363,7 +363,7 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 ### Décisions de conception propres à la story
 
-Consignées au registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées C-1-1 à C-1-14.
+Consignées au registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, entrées C-1-1 à C-1-14.
 L'essentiel : méthodes en trois booléens (C-1-1) ; pas d'`activity_id` avant TVA-6 (C-1-2) ; ni `form_box` ni
 `rate_category` en liste fermée de base, les règles vivant dans `kesh-core` (C-1-3) ; `exempt` refusée comme catégorie
 d'un code (C-1-4) ; libellés du jeu en clés i18n (C-1-5).
@@ -391,7 +391,7 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_codes.rs`, `crates/kesh-db
 
 - Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 2 et 7), § 1.1, § 9.1, § 9.2, § 12 (TVA-1,
   ligne 1.1).
-- `_bmad-output/planning-artifacts/epic-tva-1-codes.md`.
+- `_bmad-output/planning-artifacts/epic-81-codes-tva.md`.
 - Issue #394 (relue dans le relevé des issues TVA, hors dépôt).
 - `CLAUDE.md` : *Migration breaking policy* (P1 à P8), *Review Iteration Rule*, *Recette visuelle*.
 
@@ -410,7 +410,7 @@ Fichiers neufs : `crates/kesh-core/src/accounting/vat_codes.rs`, `crates/kesh-db
 
 ## Questions produit
 
-Reportées au registre `epic-tva-1-choix-autonomes.md` ; le développement suit la proposition en attendant.
+Reportées au registre `epic-81-choix-autonomes.md` ; le développement suit la proposition en attendant.
 
 - **Q-1-1** — #394 se ferme-t-elle à cette story (conception § 12), alors que les documents choisissent encore un taux
   jusqu'à TVA-5 ? *Proposition* : oui, avec la limite dite au commentaire de clôture.

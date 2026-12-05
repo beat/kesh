@@ -3,10 +3,10 @@
 Status: drafted
 
 <!-- Fiche fille de tva1-2 (statut `split`), écrite le 2026-12-03 par découpage de la fiche mère
-     `tva1-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
+     `81-2-taux-a-la-date.md`, validée en quatre passes. Autonome : se lit sans la mère. -->
 
 **Epic** : TVA-1 — Codes TVA, réglages par année, ligne codée (numéro provisoire ; fichier
-`_bmad-output/planning-artifacts/epic-tva-1-codes.md`). **Branche** : `story/tva1-2b-taux-a-la-date-ecrans`, partie de
+`_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-2b-taux-a-la-date-ecrans`, partie de
 `epic/tva-1-codes` **après la fusion de tva1-2a** (et de tva1-1a) dans la branche de l'epic : la fiche est écrite sur
 `fb291efc2`, sans le code de tva1-1a ni de tva1-2a. **Issue** : #395, fermée par la PR de l'epic (`closes #395` dans le
 corps de la PR, jamais dans un commit ; commits en `refs #395`). **Migration** : non.
@@ -23,14 +23,14 @@ l'orchestrateur) — `frontend` (formulaires, store, tests Vitest et E2E) et `ke
 
 **Découpage** : fille écrans de tva1-2 (formulaires facture, avoir, articles, facture fournisseur, assistant d'achat ;
 store et cache des taux ; états de chargement ; suffixes et clés i18n de l'écran ; garde Vitest ; E2E ; manuel FR ;
-captures). Le versant serveur est dans `tva1-2a-taux-a-la-date-serveur.md`. Correspondance des AC avec la mère :
+captures). Le versant serveur est dans `81-2a-taux-a-la-date-serveur.md`. Correspondance des AC avec la mère :
 AC-9 = AC-1 ; AC-10 = AC-2 ; AC-11 = AC-3 ; AC-12 = AC-4 ; AC-13 (partie écran) = AC-5 ; AC-15 = AC-6 ; AC-16 (partie
 écran : Vitest, E2E, captures) = AC-7 ; AC-17 (partie frontend) = AC-8. Les AC-1 à AC-8 de la mère (serveur), la partie
 serveur des AC-13, AC-14, AC-16, AC-17 et l'AC-18 sont dans tva1-2a. Les renvois « tva1-2a, AC-n » ci-dessous
 désignent les critères de la fille serveur (AC-2 : refus et messages ; AC-6 : articles ; AC-8 : factures fournisseur
 inchangées côté serveur).
 
-**Ce que reprend cette fiche de tva1-1a** (recopié de la fiche `tva1-1a-codes-tva-serveur.md`, AC-12, et du registre,
+**Ce que reprend cette fiche de tva1-1a** (recopié de la fiche `81-1a-codes-tva-serveur.md`, AC-12, et du registre,
 C-1-17, Q-1-3) :
 
 1. **C-1-17 — passage des formulaires à `?date=`** : tva1-1a exclut les taux échus de `GET /vat-rates` sans
@@ -428,7 +428,7 @@ le 1900 de `fiscal-years` ; le relevé exécutable des Pièges, plus large, la r
 
 ### Décisions de conception propres à la story
 
-Registre `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`, entrées **C-2-6, C-2-9 à C-2-13** :
+Registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md`, entrées **C-2-6, C-2-9 à C-2-13** :
 cache des taux par date et taux de ligne jamais changé (C-2-6) ; la page charge la liste initiale, le formulaire
 fournisseur la recharge au changement de date (C-2-9) ; suffixe « (non valide au …) » en clé `common-` unique
 (C-2-10) ; cache des taux vidé après toute mutation des taux et l'installation du jeu suisse (C-2-11) ; signature des
@@ -453,10 +453,10 @@ Fichiers neufs : `frontend/tests/e2e/vat-rate-at-date.spec.ts`, la garde fronten
 
 ### References
 
-- Fiche tva1-2a (contrat de l'erreur, AC-2 ; articles, AC-6 ; fournisseur, AC-8) et fiche mère `tva1-2-taux-a-la-date.md`
+- Fiche tva1-2a (contrat de l'erreur, AC-2 ; articles, AC-6 ; fournisseur, AC-8) et fiche mère `81-2-taux-a-la-date.md`
   (statut `split`).
 - Issue #395 (relevé des issues TVA, hors dépôt) ; #396 a (TVA-5.5) ; #882 (taux de ligne jamais changé en silence).
-- Fiche `tva1-1a-codes-tva-serveur.md` (AC-8, AC-12) et registre (C-1-16, C-1-17, C-1-18, Q-1-3).
+- Fiche `81-1a-codes-tva-serveur.md` (AC-8, AC-12) et registre (C-1-16, C-1-17, C-1-18, Q-1-3).
 - `CLAUDE.md` : *Review Iteration Rule* (inventaire des sites non résolus), *Test Locally First*, recette visuelle.
 
 ## Notes de version
@@ -492,7 +492,7 @@ AC-2) et **Q-2-3** (taux jugé à la date de la facture ; limite au manuel, AC-6
 
 ## Change Log
 
-- 2026-12-03 — **Historique de validation : passes P1 à P4 sur la fiche mère** `tva1-2-taux-a-la-date.md`, quatre
+- 2026-12-03 — **Historique de validation : passes P1 à P4 sur la fiche mère** `81-2-taux-a-la-date.md`, quatre
   passes, rapports `tva1-2-validate-p1.md` à `-p4.md` (hors dépôt) : P1 (modèle A) 0 CRITICAL, 0 HIGH, 5 MEDIUM, 7 LOW ;
   P2 (modèle B) 0 CRITICAL, 0 HIGH, 7 MEDIUM, 7 LOW ; P3 (modèle A) 0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW ; P4 (modèle B)
   0 CRITICAL, 0 HIGH, 2 MEDIUM, 10 LOW (décomptes avant remédiation). Tous les findings sont remédiés dans la fiche

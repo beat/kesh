@@ -1,4 +1,4 @@
-# Epic TVA-1 — registre des choix autonomes et des questions produit
+# Epic 81 — registre des choix autonomes et des questions produit
 
 Mis à jour **par union** (une entrée par choix, numérotée `C-<story>-<k>` ; un numéro en double se renumérote).
 Les choix ci-dessous ne changent pas le comportement du produit tel que la conception le décrit ; les questions
@@ -170,7 +170,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   et par `test_schema_guard`. *Alternatives* : éditer le squash à la main (interdit). *Réversibilité* : la
   prochaine régénération par un autre client remet l'autre forme.
 - **C-1a-dev-7** — *Contexte* : `docs/api-external.md` date chaque nouveauté par un numéro de version, inconnu tant que
-  la release de l'epic n'est pas taguée. *Retenu* : « *depuis la release de l'Epic TVA-1* », à remplacer par le numéro
+  la release de l'epic n'est pas taguée. *Retenu* : « *depuis la release de l'Epic 81* », à remplacer par le numéro
   à la préparation de la release. *Réversibilité* : texte seul.
 - **C-1a-dev-8** — *Contexte* : P8 et le registre `crates/kesh-db/migrations.sha384` (garde
   `published_migrations_keep_their_checksums`), qui exige la ligne de toute migration présente. *Retenu* : la ligne de
