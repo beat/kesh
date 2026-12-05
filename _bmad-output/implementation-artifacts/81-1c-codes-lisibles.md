@@ -1,6 +1,6 @@
 # Story 81-1c : Codes lisibles, chiffres datés et juridiction — serveur
 
-Status: drafted
+Status: review
 
 <!-- Fiche reprise le 2026-12-05, en mode non interactif, sur la conception ARRÊTÉE (hors dépôt) : la liste arrêtée
      des codes suisses, la note sur la TVA étrangère (§ 5.1 et § 5.2, en ce qu'ils visent TVA-1.1 à TVA-1.4),
@@ -545,22 +545,23 @@ leurs branches).
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relecture** après la fusion de 81-4b et 81-5b dans l'epic : chaque ligne citée (Dev Notes) ; `SHOW INDEX
+- [x] **T0 — Relecture** après la fusion de 81-4b et 81-5b dans l'epic : chaque ligne citée (Dev Notes) ; `SHOW INDEX
   FROM vat_rates` sur une base de dev à jour (clé étrangère servie) ; la lecture du serveur par G31 ; l'inventaire P6 (AC-1.7) ; l'inventaire des anciens codes (AC-18).
-- [ ] **T1 — Tests de la migration d'abord** (AC-1), puis la migration, P5 (compteurs recomptés), P6 (sites inspectés),
+- [x] **T1 — Tests de la migration d'abord** (AC-1), puis la migration, P5 (compteurs recomptés), P6 (sites inspectés),
   P7 (test lancé), squash, `migrations.sha384`. ⚠️ nextest **complète** dès ce commit (règle de l'epic : tout patch de
   `kesh-db`).
-- [ ] **T2 — `kesh-core`, tests d'abord** (AC-2, AC-6, AC-8 à AC-10, AC-7 côté pur) : `juridiction.rs`, `VatScheme`,
+- [x] **T2 — `kesh-core`, tests d'abord** (AC-2, AC-6, AC-8 à AC-10, AC-7 côté pur) : `juridiction.rs`, `VatScheme`,
   `regime_admis`, rôles, `vat_chiffres.rs`, jeu, règles, `CodeLu` et rangs.
-- [ ] **T3 — `kesh-db`** (AC-3, AC-5, AC-7, AC-11, AC-15) : tests du dépôt d'abord ; accès aux taux, inscriptions, rôles,
+- [x] **T3 — `kesh-db`** (AC-3, AC-5, AC-7, AC-11, AC-15) : tests du dépôt d'abord ; accès aux taux, inscriptions, rôles,
   `code_lu` et table des taux, installation du jeu définitif (AC-11), absences admises.
-- [ ] **T4 — `kesh-api`** (AC-4, AC-7, AC-12, AC-15) : tests e2e d'abord ; `jurisdiction` en réponse, `?date=` et
+- [x] **T4 — `kesh-api`** (AC-4, AC-7, AC-12, AC-15) : tests e2e d'abord ; `jurisdiction` en réponse, `?date=` et
   `atDate`, refus neuf, export, garde des taux ; `api-external.md` (AC-16).
-- [ ] **T5 — i18n** (AC-14) : quatre catalogues, anciennes clés retirées, gardes.
-- [ ] **T6 — Frontend** (AC-6, AC-13) : tests Vitest d'abord ; règles, libellés, dialogue, liste, rôles.
-- [ ] **T7 — Manuel** (AC-16) ; **T8 — E2E et captures** (AC-17) ; **T9 — réécriture des tests** (AC-18) ; issue
-  `companies.country` ouverte (AC-1.6).
-- [ ] **T10 — Gates** au dernier commit de code : nextest complète, `front.sh`, E2E partiel (`vat-codes.spec.ts`,
+- [x] **T5 — i18n** (AC-14) : quatre catalogues, anciennes clés retirées, gardes.
+- [x] **T6 — Frontend** (AC-6, AC-13) : tests Vitest d'abord ; règles, libellés, dialogue, liste, rôles.
+- [x] **T7 — Manuel** (AC-16) ; **T8 — E2E et captures** (AC-17) ; **T9 — réécriture des tests** (AC-18) ; issue
+  `companies.country` ouverte (AC-1.6). *(Texte de l'issue rédigé — `issues-a-ouvrir.md`, entrée 26 — l'agent n'ouvrant
+  pas d'issue : numéro à reporter à l'ouverture.)*
+- [x] **T10 — Gates** au dernier commit de code : nextest complète, `front.sh`, E2E partiel (`vat-codes.spec.ts`,
   `vat-rate-at-date.spec.ts`, la spec de 81-5b, celle des réglages TVA).
 
 ## Dev Notes
@@ -683,11 +684,103 @@ n'est pas touché ici (81-1d le change).
 
 ### Agent Model Used
 
+Agent de développement (mode non interactif), skill `bmad-dev-story`.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva11c/` : `n1.log` (nextest complète intermédiaire, 5 rouges du
+code neuf corrigés), `t1.log` (ciblée après correction), `final.log` (nextest complète finale), `final/` (front),
+`e2e-final/` (1 rouge, voir écarts), `e2e-final3/` (E2E partiel final). Captures :
+`kesh-gate-logs/epic-tva/tva1/81-1c/captures/` (`01-liste-des-codes`, `02-dialogue-acquisition`,
+`03-compte-rendu-installation`, `04-compte-role-tva-etrangere`, thème clair ; la spec de 81-5b y a réécrit ses deux
+premières captures).
 
 ### Completion Notes List
 
+**T0 (relecture après la fusion de 81-4b et 81-5b, `git merge epic/tva-1-codes`, sans conflit).** Lignes relues :
+`kesh-core/src/accounting/vat_lines.rs` — `CodeLu` `:118` et `exige_l_assujettissement` `:136` inchangés,
+`CodeRefusTva` `:254` (fiche `:252`), `est_compte_de_tva` `:384` (`:382`), `refus_de_ligne` `:412-465` (rang 5
+`:446`, rang 6 `:450`, rang 7 `:458`), `avertissements_du_groupe` `:468` (côté par côté, C-4b-rp1-1, `:551-574`),
+part déductible `:512` (`:495`), `controler_lignes` `:591` (`:562`) ; `proposer_code` (rangs 1 à 4, C-4b-v1-3)
+emploie `exige_l_assujettissement`, donc un code étranger y suit le rang 3 muet, sans autre changement ;
+`kesh-db/src/repositories/vat_lines.rs` `code_lu` `:43-54`, table des taux `:88-98` ; `kesh-api/src/errors.rs`
+`C::TaxLineNotOnVatAccount` `:2039` ; `fr-CH/messages.ftl` `error-vat-line-tax-line-not-on-vat-account` `:4963` ;
+`routes/vat_codes.rs` `analyser` `:215` (la fiche citait `:208`, la structure `Analyse`), `PUT` `:573`, lecture et
+version `:584-589`, catégorie canonique `:353` ; 81-5b : `accounts.types.ts` `ACCOUNT_ROLES` `:29-42`,
+`ROLE_FALLBACK` `:80-93`, `vat-lines.ts` `:13-18`. `SHOW INDEX FROM vat_rates` (base migrée sur le serveur de la
+place 2) : la clé étrangère reste servie par `idx_vat_rates_company_active` et par la clé neuve, qui commence par
+`company_id`. G31 lisait les couples admis comme `form_boxes()` plus « vente, aucun chiffre » : elle lit désormais
+`chiffre_facultatif`. P6 : `grep -rln "migrations.len()\|apply_migrations_up_to" crates/` rend **onze** fichiers ;
+tous résolvent par version (`migrations_before`) sauf `migrations_upgrade_path.rs`, garde `total == 104` et fenêtre
+`total - 70` (frontière 34) mis à jour. Inventaire AC-18 (`grep -rnE "\b(VN|VR|…|383)\b"`) : réécrits.
+
+**Réalisé** : AC-1 à AC-18 (voir File List). Migration `20261205000001_vat_jurisdiction` (quinze `ALTER TABLE`),
+P1–P8 : audit 104 (en-tête, Total, partition 14 / 90 / 0 recomptés), `migrations.sha384`, squash minimal (C-1c-dev-1),
+P7 (le test de triage passe sans entrée : premier mot-clé `ALTER`). AC-1.6 et AC-13 : textes d'issues rédigés
+(`issues-a-ouvrir.md`, entrées 26 et 27), numéros à reporter.
+
+**Tests d'abord** : les tests de chaque AC ont été écrits avec ou juste avant le code, dans les mêmes fichiers ; leur
+état rouge n'a pas été relevé à part pour chacun (le code et ses tests ont été compilés ensemble). Rouges constatés :
+la nextest intermédiaire (`n1.log`, 7722/7727) a fait rougir cinq tests neufs ou touchés — trois par conflit avec les
+taux 2024 du semis (fixtures corrigées), un par une clé de réponse oubliée (`active`), et la garde
+`dates_recues_garde::l_inventaire_n_est_pas_vide` (champ daté neuf `ListVatCodesQuery::date`, compte 79 → 80) ;
+Vitest : `i18n-keys` (4414 → 4416 sites, 32 → 33 non résolus) et `i18n-libelle-en-dur` (204 → 205 candidates).
+
+**Gates réellement exécutés** (au dernier commit de code `0a9be409f` pour la nextest et le front ; le commit
+`738d0df0b` ne touche qu'une spec E2E) :
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` : verts ;
+- nextest complète (`place.sh 2 nextest.sh 1c final`) : **7727 exécutés, 7727 passés**, 20 ignorés ;
+- front (`front.sh 1c final`) : `check` 0 erreur (30 avertissements préexistants), `lint-i18n-ownership` vert,
+  Vitest **7169 passés (410 fichiers)**, `build` vert ;
+- E2E partiel (`place.sh 2 e2e.sh 1c e2e-final3 3467`, au commit `738d0df0b`) : `vat-codes.spec.ts`,
+  `vat-rate-at-date.spec.ts`, `account-vat-default-reports.spec.ts`, `vat-settings.spec.ts`, `vat-rates.spec.ts`,
+  `accounts.spec.ts` — **25 passés** ;
+- manuel FR : `make user` local, PDF contrôlé (`pdftotext … | tr '\n' ' '` : « vingt-sept codes du jeu », « déduit
+  du taux à la date », « TVA étrangère due », `APSETRRED`, plus aucun `VN` ni `400N`), PDF non commité.
+
+**Écarts à la fiche** :
+- E2E de 81-5b (`account-vat-default-reports.spec.ts`) : rouge au premier passage (`e2e-final`) —
+  `VAT_CODE_NOT_REGISTERED` / `year_not_set` : la spec inscrit la société sans régler l'année, ce que les contrôles de
+  fond de 81-4b refusent pour un code imposable ; interaction des deux stories fusionnées (le premier code de vente,
+  `205` avant, `DIMCP` aujourd'hui, porte une catégorie). Corrigé dans la spec (l'année du jour de l'écriture se
+  règle), commit `738d0df0b`.
+- `scripts/regen-test-schema.sh` non lancé (client TLS de la station) : squash édité à la main, blocs comparés à la
+  sortie de `mariadb-dump` du serveur (C-1c-dev-1).
+- Le compte au rôle étranger se crée dans `vat-codes.spec.ts` (C-1c-dev-9).
+- Les issues de l'AC-1.6 et de l'AC-13 ne sont pas ouvertes (l'agent n'appelle pas GitHub) : textes prêts.
+
+**Choix** : C-1c-dev-1 à C-1c-dev-9 au registre. **Questions produit** : aucune neuve ; Q-1c-1, Q-1c-2, Q-1c-3,
+Q-1c-5, Q-1c-6, Q-1c-8 ouvertes, propositions suivies.
+
 ### File List
+
+Ajoutés : `crates/kesh-core/src/accounting/juridiction.rs`, `crates/kesh-core/src/accounting/vat_chiffres.rs`,
+`crates/kesh-db/migrations/20261205000001_vat_jurisdiction.sql`, `crates/kesh-db/tests/vat_jurisdiction_schema.rs`.
+
+Modifiés : `crates/kesh-core/src/accounting/{mod.rs, vat_codes.rs, vat_lines.rs, vat_lines_tests.rs,
+vat_settings.rs, vat_settings_tests.rs}`, `crates/kesh-core/src/chart_of_accounts/mod.rs` ;
+`crates/kesh-db/{migrations.sha384, test-schema/0001_schema_squash.sql}`, `crates/kesh-db/src/backup.rs`,
+`crates/kesh-db/src/entities/{account.rs, vat_code.rs, vat_rate.rs, vat_settings.rs}`,
+`crates/kesh-db/src/repositories/{accounts.rs, credit_notes.rs, invoices.rs, vat_codes.rs, vat_lines.rs,
+vat_rates.rs, vat_settings.rs}`, `crates/kesh-db/tests/{common/mod.rs, journal_lines_vat_repository.rs,
+migrations_upgrade_path.rs, vat_codes_repository.rs, vat_codes_schema.rs, vat_rates_at_date.rs,
+vat_rates_repository.rs, vat_settings_repository.rs}` ; `crates/kesh-api/src/errors.rs`,
+`crates/kesh-api/src/exports/{csv_tables.rs, global.rs}`, `crates/kesh-api/src/routes/{invoices.rs, products.rs,
+vat.rs, vat_codes.rs, vat_settings.rs}`, `crates/kesh-api/tests/{admin_full_import_e2e.rs, dates_recues_garde.rs,
+exports_global_e2e.rs, journal_entries_vat_e2e.rs, journal_lines_vat_e2e.rs, onboarding_audit_e2e.rs,
+onboarding_path_b_e2e.rs, textes_coherents.rs, vat_codes_e2e.rs, vat_codes_libelles.rs, vat_rates_acces_garde.rs,
+vat_rates_e2e.rs}` ; `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` ;
+`frontend/src/lib/features/accounts/{accounts.types.ts, accounts.test.ts}`,
+`frontend/src/lib/features/journal-entries/{vat-lines.ts, vat-lines.test.ts}`,
+`frontend/src/lib/features/vat-codes/{VatCodeDialog.svelte, VatCodeDialog.test.ts, vat-codes-labels.ts,
+vat-codes-labels.test.ts, vat-codes.api.ts, vat-codes.api.test.ts, vat-codes.rules.ts, vat-codes.rules.test.ts,
+vat-codes.types.ts, vat-codes.validate.test.ts}`, `frontend/src/lib/shared/{i18n-keys.test.ts,
+i18n-libelle-en-dur.test.ts}`, `frontend/src/routes/(app)/accounts/+page.svelte`,
+`frontend/src/routes/(app)/settings/vat-codes/{+page.svelte, vat-codes-page.test.ts}`,
+`frontend/tests/e2e/{vat-codes.spec.ts, account-vat-default-reports.spec.ts}` ; `docs/api-external.md`,
+`docs/migrations-idempotence-audit.md`, `docs/manual/fr/chapitres/utilisateur/{rapports-comptables.tex,
+plan-comptable.tex}` ; `_bmad-output/implementation-artifacts/{81-1c-codes-lisibles.md, epic-81-choix-autonomes.md,
+sprint-status.yaml}`.
 
 ## Change Log
 
@@ -777,3 +870,12 @@ n'est pas touché ici (81-1d le change).
   d'antériorité hors des entrées historiques du Change Log et des annotations de retrait. Choix C-1c-28 au registre.
   Rapport hors dépôt.
 - 2026-12-05 — **Validation P6** (passe ciblée sur la remédiation de la P5, `git diff e3e081351 c734e6ee0` ; lignes citées relues au code : `routes/vat_codes.rs:208`, `:339`, `:506`, `:511-516`, `repositories/vat_codes.rs:14`, `:430`, `:436`, `common/mod.rs:154`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant remédiation. LOW remédié — l'AC-10 ne disait ni où `ne_fait_que_desactiver` s'évalue par rapport à `controler_en_base` (qui canonise la catégorie), ni la comparaison du code et de la catégorie, ni le cas d'un code déjà inactif : ordre, comparaison stricte et cas dits. Aucune copie de `ne_change_que` hors des entrées historiques ; AC-10, AC-16, notes de version et registre cohérents. Rapport hors dépôt.
+- 2026-12-05 — **Développement** (commits `0a9be409f` code, `3c056c98e` docs, `738d0df0b` spec E2E). Reprise de
+  l'epic (81-4b et 81-5b fusionnées) sans conflit ; T0 : lignes relues (déplacements : `CodeRefusTva` `:254`,
+  `est_compte_de_tva` `:384`, rangs 5 et 6 `:446`, `:450`, part déductible `:512`, `controler_lignes` `:591`,
+  `analyser` `:215`, `PUT` `:573`), `SHOW INDEX FROM vat_rates` (clé étrangère servie), G31 (lecture par
+  `chiffre_facultatif`), P6 (onze fichiers). Migration `20261205000001_vat_jurisdiction` (quinze `ALTER TABLE`, un
+  `breaking-skip-bump`), audit 104, squash minimal, `migrations.sha384`. AC-1 à AC-18 réalisés ; écart : la spec E2E de
+  81-5b règle l'année de l'écriture (interaction 81-4b × 81-5b révélée par l'E2E). Gates : nextest complète
+  7727/7727, front (Vitest 7169, `check` 0 erreur, build), E2E partiel 25/25. Choix C-1c-dev-1 à C-1c-dev-9 ; issues
+  de l'AC-1.6 et de l'AC-13 rédigées, non ouvertes. Statut `review`.

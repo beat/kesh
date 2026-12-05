@@ -1541,6 +1541,48 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
 - **Q-1c-8** — Le chiffre 415 se calcule-t-il base × taux (avertissements de 81-4b appliqués à `COR`/`CORRED`) ou est-il un
   montant d'impôt saisi tel quel ? *Proposition suivie* : base × taux (C-1c-26).
 
+### Story 81-1c — développement (2026-12-05)
+
+- **C-1c-dev-1** (81-1c) — *Contexte* : le squash du schéma de test (C-1a-rp1-1, forme minimale). *Retenu* : édition
+  minimale du fichier de la branche (en-tête « 104 migrations », quatre blocs `CREATE TABLE` touchés) à l'outil
+  d'édition, chaque ligne recopiée de la sortie de `mariadb-dump --no-data` lancé **dans le conteneur** du serveur de
+  la place 2, sur une base migrée par `sqlx migrate run` (le client de la station exige TLS, que le serveur n'offre
+  pas : `scripts/regen-test-schema.sh` n'a pas tourné). Blocs comparés à l'octet à la sortie du dump avant le commit.
+  *Alternatives* : régénérer tout le fichier (autre client, conflits de fusion, C-1a-rp1-1). *Réversibilité* : toute
+  régénération par le script.
+- **C-1c-dev-2** (81-1c, AC-10) — *Contexte* : la règle de `valider_code` passe après la lecture du code au `PUT`.
+  *Retenu* : `analyser(corps, Regles::Levees | Regles::Differees)` rend le refus de règle sans le lever au `PUT` ; le
+  `POST` le lève au même point qu'avant (ordre des refus inchangé au `POST`). L'exception est la fonction pure
+  `ne_fait_que_desactiver(code lu, équivalences lues, corps analysé)`, évaluée après `controler_en_base`.
+  *Alternatives* : une seconde fonction d'analyse (doublon). *Réversibilité* : locale à la route.
+- **C-1c-dev-3** (81-1c, AC-1.7) — `COLONNES_TVA` de `kesh-db/tests/common/mod.rs` gagne la seule
+  `vat_rates.jurisdiction` : `vat_codes` et `vat_registrations` n'existent pas sur une base d'avant la tva1-4a, la
+  seule que ces helpers montent. *Réversible.*
+- **C-1c-dev-4** (81-1c, AC-2) — `valider_champs_inscription(juridiction, du, au, numéro)` rend le numéro normalisé
+  en `String` (et non plus `CheNumber`) : un numéro étranger n'est pas un `CheNumber`. Le seul appelant (route du
+  réglage suisse) passe `CH`. *Réversible.*
+- **C-1c-dev-5** (81-1c, AC-5) — Le filtre du réglage suisse est un fragment unique `jurisdiction = ? AND scheme = ?`
+  lié aux constantes `Juridiction::CH` et `VatScheme::Domestic` (jamais écrites dans le SQL), employé par les
+  lectures et par l'`UPDATE` et le `DELETE` des inscriptions. *Réversible.*
+- **C-1c-dev-6** (81-1c, AC-13) — Textes : la clé `vat-codes-form-box-by-rate` est gardée, son texte devient
+  « chiffre déduit du taux à la date » (dialogue, et liste quand la date ne donne pas de chiffre) ; une clé neuve
+  `vat-codes-form-box-derived-today` (« déduit du taux ({ $box } aujourd'hui) ») sert la liste. La description d'un
+  code s'écrit par une clé **variable** (`i18nMsg(cle, '')`), non par un gabarit, pour rester un site non résolu à
+  l'inventaire (un gabarit à préfixe vide aurait été compté comme famille dynamique). *Réversible.*
+- **C-1c-dev-7** (81-1c, AC-4) — Le type `VatCodeResponse` de l'écran porte `jurisdiction` et `atDate`
+  **facultatifs** (les fixtures antérieures restent valides) ; `payloadOf` ne les renvoie jamais. *Réversible.*
+- **C-1c-dev-8** (81-1c, AC-15) — Le test « sauvegarde 0.17.6 » de `admin_full_import_e2e.rs` retire d'abord les
+  tables absentes admises, puis les colonnes des tables encore présentes : `vat_codes.jurisdiction` et les deux
+  colonnes de `vat_registrations` partent avec leur table ; le décompte des colonnes retirées passe de 13 à 14
+  (`vat_rates.jurisdiction`). *Réversible.*
+- **C-1c-dev-9** (81-1c, AC-17) — Le compte au rôle `ForeignVatPayable` se crée à l'écran dans
+  `vat-codes.spec.ts` (dialogue de création du plan, rôle choisi par la valeur de l'entrée), plutôt que dans la spec
+  de 81-5b, pour garder cette dernière telle que sa revue l'a close. *Réversible.*
+
+#### Questions produit (81-1c, développement)
+
+Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes ; leurs propositions sont suivies.
+
 ### Story 81-1d — Le sélecteur de code TVA (fiche du 2026-12-05)
 
 - **C-1d-1** (81-1d, ex C-1c-7) — Filtre par type de compte : `Revenue` → ventes, hors champ ; `Expense` → impôt
