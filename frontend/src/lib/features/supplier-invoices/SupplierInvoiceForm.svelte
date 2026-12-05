@@ -288,6 +288,12 @@
 	let fContactId = $state<number | null>(start.contactId);
 	let fNumber = $state(start.number);
 	let fInvoiceDate = $state(start.invoiceDate);
+	let fDueDate = $state(start.dueDate);
+	let fIban = $state(start.iban);
+	let fReference = $state(start.reference);
+	let fExpectedAmount = $state(start.expectedAmount);
+	let fProjectId = $state<number | null>(start.projectId);
+	let fLines = $state<CreateSupplierInvoiceLineRequest[]>(start.lines);
 
 	/**
 	 * Story tva1-2b (#395, AC-3, C-2-9) — la liste des taux suit la date de la facture. La
@@ -334,12 +340,6 @@
 			if (aligne !== l.vatRate && l.vatRate !== '' && aligne !== '0') l.vatRate = aligne;
 		}
 	});
-	let fDueDate = $state(start.dueDate);
-	let fIban = $state(start.iban);
-	let fReference = $state(start.reference);
-	let fExpectedAmount = $state(start.expectedAmount);
-	let fProjectId = $state<number | null>(start.projectId);
-	let fLines = $state<CreateSupplierInvoiceLineRequest[]>(start.lines);
 
 	/**
 	 * v0172-correctifs (#885, C-v0172b-15) — à la création à côté d'un document, la date
