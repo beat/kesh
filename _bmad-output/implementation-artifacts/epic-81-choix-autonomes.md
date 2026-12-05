@@ -32,6 +32,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   code présent ; l'ancien jeu se recrée ; `valider_code` s'applique au `POST` et au `PUT`, avec une seule exception testée
   — un `PUT` qui ne change que `active`. Alternative écartée : garder le renommage (coût de revue disproportionné).
   Réversible.
+  *(Annoté en validation P5 de 81-1c : C-1c-24, cité ci-dessus parmi les retraits, est **maintenu pour l'exception
+  seule** — sa propre annotation et la fiche le disent ; l'exception est restreinte à la désactivation, C-1c-28.)*
 - **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
   contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
   le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
@@ -1092,6 +1094,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   le tout à l'audit ; anciennes clés `vat-code-std-…` retirées des catalogues. Alternatives : accepter les doublons de
   sens (écartée : bases de dev de l'Epic 82) ; migration de données (interdite) ; renommage au démarrage (écartée : une
   écriture non demandée). Réversible.
+  *(Annoté en validation P5 : le renommage est retiré par C-0-11 ; seul le retrait des anciennes clés
+  `vat-code-std-…` des catalogues reste.)*
 - **C-1c-6** (81-1c) — Libellés : sans « taux normal » pour les codes normaux (forme de l'exemple de la décision), la
   catégorie entre parenthèses pour les autres. Réversible (textes).
 - **C-1c-7** (81-1c) — Filtre du sélecteur par type de compte : `Revenue` → ventes, hors champ ; `Expense` → impôt
@@ -1172,7 +1176,7 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   laissé en place (`in_use`) ne pourrait plus être désactivé (le `PUT` revalide le code entier, le gel interdit de le
   rendre conforme). Alternatives : garder 383 admis pour `acquisition` (écartée : le chiffre est dérivé, conception) ;
   une route de désactivation à part (écartée : élargit le contrat pour un seul cas). Réversible.
-  *(Retiré par C-0-11 : plus de règle d'antériorité ; seule exception : un `PUT` qui ne change que `active`.)*
+  *(Retiré par C-0-11 : plus de règle d'antériorité ; seule exception : un `PUT` qui ne change que `active`.)* *(Précisé en validation P5 : désactivation seule, C-1c-28.)*
 - **C-1c-23** (81-1c, validation P1) — Routes suisses et objets étrangers : `PUT`/`DELETE /vat-rates/{id}` d'un taux non
   `CH` → `404`, comme les inscriptions (C-1c-15) ; l'export global lit toutes les inscriptions (lecture non filtrée), les
   lectures du réglage seules filtrent `CH`/`domestic`. Sans effet aujourd'hui (aucun objet étranger hors des fixtures).
@@ -1198,10 +1202,17 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   le résultat de `valider_code`, qui s'arrête au premier refus, sauterait les contrôles suivants (part déductible). Le dialogue
   de l'écran applique le même gel (`validateVatCodeForm` reçoit l'antérieur ; la catégorie d'un ancien `383` reste
   montrée et envoyée). Alternative : dupliquer `valider_code` sans les deux refus (écartée, DRY). Réversible.
+  *(Retiré par C-0-11 : plus de gel ; sans objet.)* *(Annotation replacée sous son entrée en validation P5 : elle
+  suivait par erreur le titre des questions produit.)*
+- **C-1c-28** (81-1c, validation P5) — L'exception de l'AC-10 est un `PUT` de **désactivation** seule : corps égal au
+  code lu (équivalences comparées comme ensembles) et `active` à `false` (`ne_fait_que_desactiver`). La réactivation
+  d'un code hors des règles reste refusée, comme tout `PUT` qui change autre chose que l'état : un code inactif qui ne
+  suit pas les règles ne revient pas à l'emploi sans être rendu conforme. C-0-11 disait « un `PUT` qui ne change que
+  `active` », ce qui admettait aussi la réactivation, contraire à son objet (désactiver). Alternative : toute bascule de
+  `active` (écartée : rouvre l'emploi d'un code non conforme). Réversible (une condition).
 
 #### Questions produit (81-1c, reprise)
 
-  *(Retiré par C-0-11 : plus de gel ; sans objet.)*
 - **Q-1c-5** — Un code étranger se juge-t-il par l'assujettissement suisse (rang 3) ? *Proposition suivie* : non.
 - **Q-1c-6** — `COR` et `CORRED` valides pour les trois méthodes ? *Proposition suivie* : oui, comme l'ancien `415`.
 - **Q-1c-7** — Ancien code employé dont la nouvelle définition change un champ gelé : renommer ? *Proposition suivie* :

@@ -174,7 +174,7 @@ ne sont pas une donnée du code : le manuel (AC-16) les reprend tels quels, le s
    `ensure_rates_valid` ; le dépôt filtrera `jurisdiction = ?`) rend `1054 Unknown column` : `vat_rates.jurisdiction`
    (et, si un tel test lit les codes ou les inscriptions, `vat_codes.jurisdiction`, `vat_registrations.jurisdiction`,
    `scheme`) rejoint les colonnes posées le temps du semis puis retirées avant la montée (`COLONNES_TVA` de
-   `kesh-db/tests/common/mod.rs:147`, patron de la tva1-4a AC-7 P6 et de la 47-1 ; même geste dans les helpers propres
+   `kesh-db/tests/common/mod.rs:154`, patron de la tva1-4a AC-7 P6 et de la 47-1 ; même geste dans les helpers propres
    de `migrations_upgrade_path.rs`). Seule la nextest complète le révèle (exception `kesh-db`). **P7** : DDL seul,
    le test `every_data_backfill_migration_is_triaged` passe sans entrée (le détecteur classe sur le premier mot-clé :
    `ALTER`) ; à confirmer en le lançant. **Schéma de test** : `crates/kesh-db/test-schema/0001_schema_squash.sql`
@@ -393,16 +393,19 @@ sans trou ni chevauchement ; aucun chiffre dérivé n'appartient à `form_boxes(
   de chiffre ; `valider_code` et la garde G31 (AC-13) la lisent ;
 - la doc de `valider_code` (tableau au-dessus de `:298`) et du genre `Acquisition` (`:37`) suivent ;
 - **Aucune règle d'antériorité** (C-0-11 retire C-1c-22, C-1c-25 et C-1c-27 ; C-1c-24, l'ordre lecture puis règle, reste pour l'exception seule) :
-  `valider_code` s'applique tel quel au `POST` **et** au `PUT`. **Une seule exception, testée** : un `PUT` qui ne
-  change que `active` (désactiver un code employé qui ne suit plus les règles, par exemple un code d'une base de
-  développement créé avant 81-1c) reste possible sans revalider les règles de `valider_code`. Lu au code (2026-12-05,
+  `valider_code` s'applique tel quel au `POST` **et** au `PUT`. **Une seule exception, testée** : un `PUT` de
+  **désactivation** — corps égal au code lu, `active` à `false` — (désactiver un code employé qui ne suit plus les
+  règles, par exemple un code d'une base de développement créé avant 81-1c) reste possible sans revalider les règles de
+  `valider_code` ; la **réactivation** d'un code hors des règles reste refusée (`400`), un code inactif qui ne les suit
+  pas ne revenant pas à l'emploi sans être rendu conforme (C-1c-28, validation P5). Lu au code (2026-12-05,
   validation P4) : il ne l'est **pas** aujourd'hui — `analyser` (`routes/vat_codes.rs:208`, appelée en `:506` avant toute
   lecture) rappelle `valider_code` sur le corps entier, et le `PUT` remplace le code entier. Réalisation : `analyser`,
   pour le `PUT`, ne garde que la **forme** (analyse des champs, longueurs, méthodes, équivalences) et rend le refus de
   règle de `valider_code` **sans le lever** ; le handler lit le code et contrôle la version (`:511-516`), puis lève ce
-  refus **sauf si** la fonction pure `ne_change_que_l_etat(&code_lu, &équivalences_lues, &corps_analysé)` (module de la
-  route, testée seule) rend vrai : code, libellé, genre, chiffre, catégorie, méthodes, part déductible et équivalences
-  **égaux** à ceux du code lu (`active` et `version` exceptés) ; les autres contrôles du `PUT` (`controler_en_base`,
+  refus **sauf si** la fonction pure `ne_fait_que_desactiver(&code_lu, &équivalences_lues, &corps_analysé)` (module de
+  la route, testée seule) rend vrai : `active` du corps à `false`, et code, libellé, genre, chiffre, catégorie, méthodes,
+  part déductible et équivalences **égaux** à ceux du code lu (`active` et `version` exceptés ; les équivalences
+  comparées comme **ensembles** de couples méthode-cible, l'ordre du corps n'y comptant pas) ; les autres contrôles du `PUT` (`controler_en_base`,
   doublon, gel d'un code employé) s'appliquent dans tous les cas. Le `POST` appelle `valider_code` comme aujourd'hui.
   **Conséquence visible, dite** : l'ordre d'avant (règle puis lecture) devient lecture puis règle — un `PUT` dont le
   corps viole une règle de fond sur un code absent rend `404`, sur une version périmée `409` (et non `400`), une erreur de
@@ -414,10 +417,12 @@ Tests : `vente_235_exige_une_categorie`, `acquisition_sans_chiffre_admise`, `acq
 refusés, `FormBoxDerived`, champ `formBox`), `correction_415_exige_une_categorie`, `correction_410_420_sans_categorie` ;
 réécrits : `acquisition_383_exige_une_categorie` (`:664`), `chiffre_hors_de_son_genre_refuse` (`:698`) ; exception de
 l'état (`kesh-api/tests/vat_codes_e2e.rs`, code posé par SQL à un chiffre ou une catégorie hors des règles neuves, par
-exemple une acquisition à 383) : `PUT` qui ne change que `active` → `200` et le code est inactif ; le même `PUT` qui
-change aussi le libellé → `400` (règle de fond) ; un `POST` d'acquisition à 383 → `400` `FormBoxDerived` ; erreur de forme
+exemple une acquisition à 383) : `PUT` de désactivation (corps égal, `active: false`) → `200` et le code est inactif ;
+le même `PUT` qui change aussi le libellé → `400` (règle de fond) ; le même code, inactif, réactivé par un `PUT` qui ne
+change que `active` (`true`) → `400` (règle de fond) ; un `POST` d'acquisition à 383 → `400` `FormBoxDerived` ; erreur de forme
 sur un code absent → `400`, erreur de règle sur un code absent → `404`, sur une version périmée → `409` ; la fonction
-`ne_change_que_l_etat` (vrai : seul `active` diffère ; faux : un champ ou une équivalence diffère). Le refus neuf a
+`ne_fait_que_desactiver` (vrai : corps égal, `active` à `false`, équivalences dans un autre ordre comprises ; faux : un
+champ ou une équivalence diffère, ou `active` à `true`). Le refus neuf a
 son texte `#[error]` français comme les autres variantes de `VatCodeRuleError` : le serveur ne les traduit pas
 (`champ(e.champ(), e)`, `routes/vat_codes.rs:197-199`) et **aucune clé neuve** n'est due pour lui — le dialogue ne propose aucun
 chiffre pour un genre à chiffre dérivé (`vat-codes.rules.ts`), si bien que `FormBoxDerived` n'est atteignable que par l'API.
@@ -435,8 +440,8 @@ démonstration (`kesh-seed`) appellent toujours la même fonction. `JEU_SUISSE` 
   ajoute les vingt-sept codes **à côté** des anciens, qu'elle ne touche pas. Aucune version publiée ne l'a livré : de telles
   bases sont de développement ou de démonstration et **se recréent** (note aux Dev Notes et aux notes de version, **sans
   mention au manuel utilisateur**).
-- Les anciennes clés `vat-code-std-vn` … `vat-code-std-420` sont **retirées** des quatre catalogues (C-1c-5, première
-  moitié) ; un ancien code laissé en base affiche donc la clé brute.
+- Les anciennes clés `vat-code-std-vn` … `vat-code-std-420` sont **retirées** des quatre catalogues (C-1c-5, sa
+  partie maintenue par C-0-11) ; un ancien code laissé en base affiche donc la clé brute.
 
 Tests (`kesh-db/tests/vat_codes_repository.rs`) : société neuve → vingt-sept installations, aucune ignorée ; un code
 déjà présent (`TVA`, et `tva` écrit en minuscules par SQL) → ignoré, les vingt-six autres installés, la ligne présente
@@ -507,7 +512,7 @@ qui rougit tant qu'un en-tête ne porte pas une colonne neuve de la base.
 
 **AC-16 — Documentation.** `docs/api-external.md` : `jurisdiction` des codes et des taux (réponses et export),
 `jurisdiction` et `scheme` des inscriptions (export seulement : `GET /vat-settings` inchangé, AC-5) ; `PUT` et `DELETE`
-d'un taux non suisse → `404` (AC-3) ; l'exception du `PUT` qui ne change que `active` et l'ordre lecture-puis-règle du `PUT` (AC-10) ; `form_box` =
+d'un taux non suisse → `404` (AC-3) ; l'exception du `PUT` de désactivation (corps égal, `active: false`) et l'ordre lecture-puis-règle du `PUT` (AC-10) ; `form_box` =
 chiffre du décompte suisse ; `GET /vat-codes?date=` et `atDate` ; codes lisibles et `swiss-set` (n'installe que le jeu définitif, ignore un code présent) ; `FormBoxDerived` ; `VAT_TAX_LINE_JURISDICTION_MISMATCH` ; rôles
 `ForeignVatPayable`, `ForeignVatRecoverable` (export des comptes, `VAT_DEFAULT_ON_VAT_ACCOUNT`) ; `GET /vat-rates` limité
 aux taux suisses, l'historique à tous ; `vat_years` réglage du décompte suisse. Manuel FR
@@ -531,6 +536,9 @@ frontend `vat-codes.api.test.ts`, `vat-codes-page.test.ts`, `VatCodeDialog.test.
 `vat-codes.validate.test.ts`, `i18n-keys.test.ts`, `tests/e2e/vat-codes.spec.ts` — inventaire à T0 par
 `grep -rnE "\b(VN|VR|VS|400N|400R|400S|405N|405R|405S|383)\b" crates frontend/src frontend/tests`, en écartant
 `kesh-qrbill/src/validation.rs`, hors sujet ; le chiffre `383` légitime (table datée, refus `FormBoxDerived`) reste. Les
+doc-comments que cet inventaire rend aussi suivent : `kesh-db/src/repositories/vat_codes.rs:14` et `:430` (exemple
+« `vn` heurte `VN` », écrit avec un code du jeu définitif), et la clé des taux `(company_id, rate, valid_from)` de la
+doc d'`install_swiss_set_in_tx` (`:436`), qui devient `(company_id, jurisdiction, rate, valid_from)` (AC-3). Les
 tests de 81-4b et de 81-5b fusionnés (`journal_entries_vat_e2e.rs`, `account-vat-default-reports.spec.ts`) installent le
 jeu par la route ou posent leurs codes par SQL : relus à T0, ils ne citent aucun ancien code (vérifié le 2026-12-05 sur
 leurs branches).
@@ -642,7 +650,7 @@ n'est pas touché ici (81-1d le change).
 - **Ajouté** — Deux rôles de compte, *TVA étrangère due* et *TVA étrangère récupérable*, qui préparent la TVA due à
   l'étranger.
 - **API** — `jurisdiction` sur les codes, les taux et l'export ; `GET /vat-codes?date=` : `atDate` (taux et chiffre à la
-  date) ; refus `FormBoxDerived` d'un chiffre posé sur un code d'acquisition ; `415` exige une catégorie ; un `PUT` qui ne change que `active` reste possible sur un code hors des règles ; refus `VAT_TAX_LINE_JURISDICTION_MISMATCH` ; rôles
+  date) ; refus `FormBoxDerived` d'un chiffre posé sur un code d'acquisition ; `415` exige une catégorie ; un `PUT` de désactivation seule reste possible sur un code hors des règles (sa réactivation, non) ; refus `VAT_TAX_LINE_JURISDICTION_MISMATCH` ; rôles
   `ForeignVatPayable`, `ForeignVatRecoverable`.
 - **Mise à jour** — Une migration, non breaking (colonnes avec défaut) ; comme toute migration, le retour à la version
   précédente passe par la sauvegarde d'avant la mise à jour.
@@ -754,3 +762,17 @@ n'est pas touché ici (81-1d le change).
   devient « Ancien nom, informatif » ; `premier-demarrage.tex:472` reste exact (plus de modification du manuel). LOW non
   remédié (rapport) : l'écran n'offre pas l'exception du `PUT` (le dialogue valide côté client). Découpe juridiction /
   jeu : avis au rapport, non appliqué. Choix C-0-11 au registre. Rapport hors dépôt.
+- 2026-12-05 — **Validation P5** (revue adversariale complète, contexte frais ; relecture de ce que la P4 a changé contre
+  le code de l'epic — `routes/vat_codes.rs:208`, `:497-555`, `controler_en_base` `:339` — puis cohérence interne, contre
+  la liste arrêtée et l'addendum, et sur les branches de 81-4b `fd64c553a` et 81-5b `884e0ecb8`) : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 6 LOW** avant remédiation. MEDIUM — l'exception de l'AC-10 (« ne change que `active` ») admettait aussi la
+  **réactivation** d'un code hors des règles (et un `PUT` sans changement), contre l'objet de C-0-11 (désactiver) :
+  restreinte au `PUT` de désactivation (`ne_fait_que_desactiver`, `active` à `false`), réactivation refusée et testée
+  (AC-10, AC-16, notes de version, C-1c-28). Ce MEDIUM vient de la remédiation de la P4. LOW remédiés : équivalences
+  comparées comme ensembles (AC-10) ; registre — C-0-11 citait C-1c-24 parmi les retraits alors qu'il est maintenu
+  (annoté), C-1c-5 sans mention du retrait du renommage (annoté), annotation de C-1c-27 placée sous le titre des
+  questions produit (replacée) ; « C-1c-5, première moitié » désignait la mauvaise moitié (AC-11) ; `COLONNES_TVA` en
+  `common/mod.rs:154`, non `:147` (AC-1.7) ; doc-comments de `repositories/vat_codes.rs` (`:14`, `:430` anciens codes,
+  `:436` clé des taux sans juridiction) ajoutés à l'AC-18. Aucune mention résiduelle du renommage ni de la règle
+  d'antériorité hors des entrées historiques du Change Log et des annotations de retrait. Choix C-1c-28 au registre.
+  Rapport hors dépôt.
