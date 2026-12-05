@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: drafted — validation PA3 (passe ciblée sur la remédiation de la PA2) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
+Status: drafted — validation PA4 (passe ciblée sur la remédiation de la PA3) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -95,10 +95,13 @@ de `methodLabel` (`vat-settings-labels.ts:84`) :
   validation PA1)* ; **`taxLine.computed`** : la ligne dit que la TVA est « calculée du montant payé » (non lue d'une
   pièce) ; **`explicitChoiceRequired`** (achat : ligne d'impôt préalable) : avis en `role="status"` « TVA déductible calculée
   du montant payé — à comparer à la pièce : elle n'est écrite que si vous choisissez ce code » (AC-2, choix C-82-5-36 ;
-  jamais écrite par la seule acceptation) ; **code absent de la liste** *(validation PA3 : le sélecteur n'offre alors pas
-  ce code, l'invitation « choisissez ce code » serait impossible à suivre)* : le même avis sans l'invitation — « … à
-  comparer à la pièce : elle ne sera pas écrite, ce code n'est pas offert ; rechargez la revue » (une variante de la même
-  clé d'avis, `provider-vat-…`, AC-5) ; **une fois ce code choisi dans le sélecteur** *(validation P5)*, la ligne
+  jamais écrite par la seule acceptation) ; **code non offert par le sélecteur** *(validation PA3 : l'invitation
+  « choisissez ce code » serait impossible à suivre ; critère précisé en validation PA4)* — le code proposé n'est pas parmi
+  les options d'`optionsDuSelecteur` (`vat-code-select.ts:109`) : liste illisible (aucun sélecteur), code supprimé (absent
+  de `codes`), ou code présent dans `codes` mais filtré (`:114-120`, une autre juridiction : `:119`), que la valeur
+  `null` de ce cas ne fait pas garder en tête (`:133-136`) — : le même avis sans l'invitation — « … à
+  comparer à la pièce : elle ne sera pas écrite, ce code n'est pas offert ; rechargez la revue » (une clé sœur de celle
+  de l'avis, préfixe `provider-vat-`, AC-5 ; une clé littérale par variante) ; **une fois ce code choisi dans le sélecteur** *(validation P5)*, la ligne
   dit « dont TVA déductible *montant* CHF (compte *numéro nom*), calculée du montant payé — à comparer à la pièce », sans
   la mention « n'est écrite que si vous choisissez » (qui deviendrait fausse) ; tant que « Sans code » est le choix effectif, la ligne ne dit pas « dont
   TVA » : elle montre la proposition comme telle (AC-2, « Ce que la ligne montre suit le choix effectif ») ;
@@ -143,7 +146,8 @@ offert **pour les statuts `coded`, `rate_missing`, `vat_account_missing`** — l
 une société non assujettie à qui un défaut hors champ est proposé (voir plus bas) — **à la condition que la liste des
 codes ait été lue** : `showVatCodeField` rend vrai d'office sous `carriesCode: true` (`:37`), sans regarder la liste ;
 la page ajoute donc la condition « la liste des codes n'est pas vide » (un code est proposé, la liste lue en porte au
-moins un : `[]` ne peut être qu'une lecture en échec) ; une lecture en échec (`[]`, lot tolérant ci-dessous) n'offre donc aucun choix, la ligne de TVA restant affichée (AC-1,
+moins un : `[]` est une lecture en échec, ou le cas dégradé d'une liste dont le seul code proposé a été supprimé,
+traité de même) ; une lecture en échec (`[]`, lot tolérant ci-dessous) n'offre donc aucun choix, la ligne de TVA restant affichée (AC-1,
 code absent de la liste) *(validation PA2)* *(validation PA1 : la rédaction
 précédente passait `carriesCode: false` aussi à ces statuts, ce qui cachait le choix à la société non inscrite que la
 fiche dit vouloir le montrer)* — et, **sur toute proposition `fee`, `rule` ou `card_group` sans `vat`**, **seulement si**
@@ -211,7 +215,7 @@ choix C-82-5-17.
 - « Sans code » (choisi, ou présélectionné sur `explicitChoiceRequired`) : « Aucun code TVA — écrite sans ligne de TVA » (la phrase reprend le mot du champ, « Aucune », non « Sans code ») ;
   sur `explicitChoiceRequired`, la proposition reste lisible **comme proposition, non comme ce qui sera écrit** :
   « Proposé : *libellé du code* (`libelleOption`, ou la forme « *nom* (*CODE*) » d'un code absent de la liste, AC-1), TVA déductible *montant* CHF calculée du montant payé — à comparer à la pièce ; choisissez
-  ce code pour l'écrire » — **sans la fin « choisissez ce code pour l'écrire » quand le code est absent de la liste** *(validation PA3 :
+  ce code pour l'écrire » — **sans la fin « choisissez ce code pour l'écrire » quand le code n'est pas offert par le sélecteur** (critère de l'AC-1, *validation PA4*) *(validation PA3 :
   il n'est pas offert ; l'avis de l'AC-1 dit alors que la TVA ne sera pas écrite)* — (l'avis de l'AC-1, en `role="status"`, remplace alors la phrase « dont TVA … » : rien n'est
   dit « dont TVA » tant que le code n'est pas choisi, C-82-5-36).
 Une seule fonction pure (choix, `vat` → forme de la ligne) porte ces trois cas, à côté de la fonction d'envoi, testée
@@ -416,8 +420,13 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   `showVatCodeField({ carriesCode: true })`), la ligne « TVA : nom (CODE) » présente, aucun « #*id* » dans le rendu ; liste
   lisible où le code de `vat` manque (code supprimé) : sélecteur offert et ligne « TVA : nom (CODE) » ; *(validation PA3)*
   « code absent de la liste » s'entend de la liste `codes` passée au sélecteur (`texteDeValeur` y cherche la valeur), non de
-  la liste lue : même test avec un code d'une autre juridiction ; sur `explicitChoiceRequired` avec un code absent (liste
-  illisible, ou code supprimé) : l'avis sans l'invitation « choisissez ce code », corps `null` ;
+  la liste lue ; *(validation PA4)* un code de `vat` d'une autre juridiction (fixture `jurisdiction: 'DE'`) **n'est pas**
+  absent : il reste dans `codes` (le filtre de juridiction est dans `optionsDuSelecteur`, `vat-code-select.ts:119`, non
+  dans `codes`) et, proposé sans `explicitChoiceRequired`, il est gardé en tête comme valeur (`:133-136`) : sélecteur
+  offert, champ « Selon compte : nom (CODE · DE) », **aucune** ligne « TVA : nom (CODE) » ; sur `explicitChoiceRequired`
+  avec un code non offert (liste illisible, code supprimé, et ce même code `DE`, présent dans `codes` mais non offert) :
+  l'avis sans l'invitation « choisissez ce code », corps `null` — le cas `DE` rougit si le critère n'est que « absent de
+  `codes` » ;
   « Aucune » (jamais « Sans code ») dans les avis `rate_missing` et `vat_account_missing` et dans la phrase de refus.
 - E2E Playwright. **Prérequis constatés à T0** (une base E2E partagée, `seedTestState('with-company')`, ne porte ni
   inscription TVA, ni réglage d'année, ni code, ni compte de rôle de TVA) : le scénario les pose par l'API (inscription
@@ -895,3 +904,20 @@ Questions :
   vide) → « liste non vide », et « absent de la liste » précisé comme la liste `codes` du sélecteur. Relevé
   `grep -n "VN\|400N\|provisoire"` sur la remédiation : rien ; `\b53\b`, « Sans code » dit à l'utilisateur, « code — libellé » :
   aucune copie oubliée. Statut : `drafted` (un MEDIUM rendu ; passe suivante requise, ciblée sur cette remédiation).
+- 2026-12-05 — **Validation PA4** (passe ciblée, une lentille : chasseur de régressions, contexte frais, sur la seule
+  remédiation de la PA3, `7a79b26e1` ; rapport hors dépôt). Relus au code de `HEAD` : `vat-code-select.ts:109-143`
+  (filtre `:114-120`, juridiction `:119`, valeurs gardées `:133-136`), `:264-274`, `vat-code-visibility.ts:36-38`,
+  `crates/kesh-core/src/accounting/vat_lines.rs:240-255` (le code proposé est actif et valide pour la méthode).
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**. Remédié : (M1) le test prescrit par la PA3
+  « même test avec un code d'une autre juridiction » attendait « sélecteur offert et ligne « TVA : nom (CODE) » » ; or le
+  filtre de juridiction est dans `optionsDuSelecteur` (`:119`), non dans `codes` : le code `DE` reste dans `codes`,
+  `texteDeValeur` le trouve (`:273`) et le champ dit « Selon compte : … » — le test contredisait la définition posée dans
+  la même phrase et l'AC-1 (« la ligne ne répète pas ») ; et le critère de l'avis sans invitation, « absent de la liste »,
+  laissait l'invitation impossible pour ce même code sur `explicitChoiceRequired` (valeur `null`, non gardé, `:133-136`)
+  → critère « non offert par le sélecteur » (AC-1, AC-2), test réécrit (le cas `DE` rougit sous l'ancien critère) ;
+  *origine : remédiation de la PA3 (M1, L1)* ; (L1) « une variante de la même clé d'avis » → une clé sœur, une clé
+  littérale par variante ; (L2) « `[]` ne peut être qu'une lecture en échec » → aussi le cas dégradé d'un seul code
+  supprimé, traité de même. Relevé `grep -n "VN\|400N\|provisoire"` sur la remédiation : rien ; « absent de la liste »
+  et « choisissez ce code » grepés dans toute la fiche : les sites de la ligne « TVA : nom (CODE) » gardent leur critère
+  (absent de `codes`), ceux de l'invitation passent au critère « non offert ». Statut : `drafted` (un MEDIUM rendu ;
+  passe suivante requise, ciblée sur cette remédiation).
