@@ -30,8 +30,8 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
-//! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -3962,124 +3962,6 @@ fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
 }
 
 // ---------------------------------------------------------------------------
-// G28 — les libellés des réglages TVA égalent les listes closes du serveur (Story tva1-3)
-// ---------------------------------------------------------------------------
-
-/// Les deux tables de l'écran *Paramètres → TVA* (Story tva1-3, AC-16, C-3-27).
-const TABLE_DES_REGLAGES_TVA: &str =
-    "frontend/src/lib/features/vat-settings/vat-settings-labels.ts";
-const OUVERTURE_DES_AVERTISSEMENTS: &str = "export const VAT_SETTINGS_WARNING_LABELS";
-const OUVERTURE_DES_REFUS: &str = "export const VAT_SETTINGS_REFUSAL_LABELS";
-
-/// Le suffixe de clé d'un code : `NET_TAX_RATE_TOO_EARLY` → `net-tax-rate-too-early`,
-/// `VAT_YEAR_FILED` → `year-filed` (le préfixe `VAT_` et le `SETTINGS_` de
-/// `VAT_SETTINGS_REASON_REQUIRED` sont retirés).
-fn suffixe_de_code(code: &str) -> String {
-    let c = code.strip_prefix("VAT_").unwrap_or(code);
-    let c = c.strip_prefix("SETTINGS_").unwrap_or(c);
-    c.to_lowercase().replace('_', "-")
-}
-
-/// Les variables `{ $x }` d'une valeur de catalogue, triées.
-fn variables_fluent(valeur: &str) -> Vec<String> {
-    let v = Regex::new(r"\{\s*\$(\w+)\s*\}").unwrap();
-    let mut out: Vec<String> = v.captures_iter(valeur).map(|c| c[1].to_string()).collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-#[test]
-fn g28_l_extracteur_parametre_lit_une_autre_ouverture() {
-    let source = "export const VAT_SETTINGS_WARNING_LABELS: R = {\n\tMID_YEAR_CHANGE: ['mid-year-change', 'a'],\n};\nexport const MANUAL_STATEMENT_REASON_LABELS: R = {\n\trequired: ['required', 'b'],\n};\n";
-    assert_eq!(
-        cles_d_une_table(source, OUVERTURE_DES_AVERTISSEMENTS),
-        Ok(vec!["MID_YEAR_CHANGE".to_string()])
-    );
-    assert_eq!(
-        cles_de_la_table_des_reason(source),
-        Ok(vec!["required".to_string()])
-    );
-    assert!(cles_d_une_table(source, OUVERTURE_DES_REFUS).is_err());
-    assert_eq!(suffixe_de_code("VAT_YEAR_FILED"), "year-filed");
-    assert_eq!(
-        suffixe_de_code("VAT_SETTINGS_REASON_REQUIRED"),
-        "reason-required"
-    );
-    assert_eq!(suffixe_de_code("MID_YEAR_CHANGE"), "mid-year-change");
-    assert_eq!(
-        variables_fluent("Année { $year } : { $years }."),
-        ["year", "years"]
-    );
-}
-
-/// **G28** (Story tva1-3, AC-16, C-3-27, C-3-30) — les tables des libellés de l'écran des
-/// réglages TVA ont exactement les codes des listes closes de `kesh-core`, dans les deux
-/// sens (`CodeAvertissement::ALL`, `CODES_REFUS`) ; chaque code a sa clé dans les **quatre**
-/// catalogues, et l'entrée d'un avertissement porte **exactement** les variables que
-/// déclare `CodeAvertissement::parametres` (un libellé paramétré n'est vu ni par
-/// `i18n-entrees-a-variables.test.ts`, qui ne lit que les sites à clé littérale, ni par
-/// une autre garde).
-#[test]
-fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
-    use kesh_core::accounting::vat_settings::{CODES_REFUS, CodeAvertissement};
-    use std::collections::BTreeSet;
-
-    let source = lire(TABLE_DES_REGLAGES_TVA);
-    let mut ecarts = Vec::new();
-    for (ouverture, serveur, famille) in [
-        (
-            OUVERTURE_DES_AVERTISSEMENTS,
-            CodeAvertissement::ALL
-                .iter()
-                .map(|c| c.as_str())
-                .collect::<BTreeSet<_>>(),
-            "vat-settings-warning-",
-        ),
-        (
-            OUVERTURE_DES_REFUS,
-            CODES_REFUS.iter().copied().collect::<BTreeSet<_>>(),
-            "vat-settings-refusal-",
-        ),
-    ] {
-        let cles = cles_d_une_table(&source, ouverture)
-            .unwrap_or_else(|e| panic!("{TABLE_DES_REGLAGES_TVA} : {e}"));
-        let table: BTreeSet<&str> = cles.iter().map(String::as_str).collect();
-        assert_eq!(table.len(), cles.len(), "clé en double : {cles:?}");
-        for c in serveur.difference(&table) {
-            ecarts.push(format!("{famille} : code sans libellé {c}"));
-        }
-        for c in table.difference(&serveur) {
-            ecarts.push(format!("{famille} : libellé sans code {c}"));
-        }
-        for code in &serveur {
-            let cle = format!("{famille}{}", suffixe_de_code(code));
-            let attendues: Vec<String> = CodeAvertissement::ALL
-                .iter()
-                .find(|c| c.as_str() == *code)
-                .map(|c| {
-                    let mut v: Vec<String> = c.parametres().iter().map(|p| p.to_string()).collect();
-                    v.sort();
-                    v
-                })
-                .unwrap_or_default();
-            for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
-                match catalogue(locale).get(&cle) {
-                    None => ecarts.push(format!("{locale} : clé {cle} absente")),
-                    Some(valeur) if variables_fluent(valeur) != attendues => ecarts.push(format!(
-                        "{locale} : {cle} porte {:?}, attendu {attendues:?}",
-                        variables_fluent(valeur)
-                    )),
-                    Some(_) => {}
-                }
-            }
-        }
-    }
-    assert!(
-        ecarts.is_empty(),
-        "G28 — écarts :\n  - {}",
-        ecarts.join("\n  - ")
-    );
 // G29 — les manuels coupés en chapitres (story 77-0, #1507)
 // ---------------------------------------------------------------------------
 //
@@ -4658,4 +4540,125 @@ fn g29_temoins_sur_textes_fabriques() {
     );
     assert_eq!(e.len(), 1, "{e:#?}");
     assert!(e[0].contains("scripts/disparu.sh") && e[0].contains("le retirer"));
+}
+
+// ---------------------------------------------------------------------------
+// G28 — les libellés des réglages TVA égalent les listes closes du serveur (Story tva1-3)
+// ---------------------------------------------------------------------------
+
+/// Les deux tables de l'écran *Paramètres → TVA* (Story tva1-3, AC-16, C-3-27).
+const TABLE_DES_REGLAGES_TVA: &str =
+    "frontend/src/lib/features/vat-settings/vat-settings-labels.ts";
+const OUVERTURE_DES_AVERTISSEMENTS: &str = "export const VAT_SETTINGS_WARNING_LABELS";
+const OUVERTURE_DES_REFUS: &str = "export const VAT_SETTINGS_REFUSAL_LABELS";
+
+/// Le suffixe de clé d'un code : `NET_TAX_RATE_TOO_EARLY` → `net-tax-rate-too-early`,
+/// `VAT_YEAR_FILED` → `year-filed` (le préfixe `VAT_` et le `SETTINGS_` de
+/// `VAT_SETTINGS_REASON_REQUIRED` sont retirés).
+fn suffixe_de_code(code: &str) -> String {
+    let c = code.strip_prefix("VAT_").unwrap_or(code);
+    let c = c.strip_prefix("SETTINGS_").unwrap_or(c);
+    c.to_lowercase().replace('_', "-")
+}
+
+/// Les variables `{ $x }` d'une valeur de catalogue, triées.
+fn variables_fluent(valeur: &str) -> Vec<String> {
+    let v = Regex::new(r"\{\s*\$(\w+)\s*\}").unwrap();
+    let mut out: Vec<String> = v.captures_iter(valeur).map(|c| c[1].to_string()).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn g28_l_extracteur_parametre_lit_une_autre_ouverture() {
+    let source = "export const VAT_SETTINGS_WARNING_LABELS: R = {\n\tMID_YEAR_CHANGE: ['mid-year-change', 'a'],\n};\nexport const MANUAL_STATEMENT_REASON_LABELS: R = {\n\trequired: ['required', 'b'],\n};\n";
+    assert_eq!(
+        cles_d_une_table(source, OUVERTURE_DES_AVERTISSEMENTS),
+        Ok(vec!["MID_YEAR_CHANGE".to_string()])
+    );
+    assert_eq!(
+        cles_de_la_table_des_reason(source),
+        Ok(vec!["required".to_string()])
+    );
+    assert!(cles_d_une_table(source, OUVERTURE_DES_REFUS).is_err());
+    assert_eq!(suffixe_de_code("VAT_YEAR_FILED"), "year-filed");
+    assert_eq!(
+        suffixe_de_code("VAT_SETTINGS_REASON_REQUIRED"),
+        "reason-required"
+    );
+    assert_eq!(suffixe_de_code("MID_YEAR_CHANGE"), "mid-year-change");
+    assert_eq!(
+        variables_fluent("Année { $year } : { $years }."),
+        ["year", "years"]
+    );
+}
+
+/// **G28** (Story tva1-3, AC-16, C-3-27, C-3-30) — les tables des libellés de l'écran des
+/// réglages TVA ont exactement les codes des listes closes de `kesh-core`, dans les deux
+/// sens (`CodeAvertissement::ALL`, `CODES_REFUS`) ; chaque code a sa clé dans les **quatre**
+/// catalogues, et l'entrée d'un avertissement porte **exactement** les variables que
+/// déclare `CodeAvertissement::parametres` (un libellé paramétré n'est vu ni par
+/// `i18n-entrees-a-variables.test.ts`, qui ne lit que les sites à clé littérale, ni par
+/// une autre garde).
+#[test]
+fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
+    use kesh_core::accounting::vat_settings::{CODES_REFUS, CodeAvertissement};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLAGES_TVA);
+    let mut ecarts = Vec::new();
+    for (ouverture, serveur, famille) in [
+        (
+            OUVERTURE_DES_AVERTISSEMENTS,
+            CodeAvertissement::ALL
+                .iter()
+                .map(|c| c.as_str())
+                .collect::<BTreeSet<_>>(),
+            "vat-settings-warning-",
+        ),
+        (
+            OUVERTURE_DES_REFUS,
+            CODES_REFUS.iter().copied().collect::<BTreeSet<_>>(),
+            "vat-settings-refusal-",
+        ),
+    ] {
+        let cles = cles_d_une_table(&source, ouverture)
+            .unwrap_or_else(|e| panic!("{TABLE_DES_REGLAGES_TVA} : {e}"));
+        let table: BTreeSet<&str> = cles.iter().map(String::as_str).collect();
+        assert_eq!(table.len(), cles.len(), "clé en double : {cles:?}");
+        for c in serveur.difference(&table) {
+            ecarts.push(format!("{famille} : code sans libellé {c}"));
+        }
+        for c in table.difference(&serveur) {
+            ecarts.push(format!("{famille} : libellé sans code {c}"));
+        }
+        for code in &serveur {
+            let cle = format!("{famille}{}", suffixe_de_code(code));
+            let attendues: Vec<String> = CodeAvertissement::ALL
+                .iter()
+                .find(|c| c.as_str() == *code)
+                .map(|c| {
+                    let mut v: Vec<String> = c.parametres().iter().map(|p| p.to_string()).collect();
+                    v.sort();
+                    v
+                })
+                .unwrap_or_default();
+            for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+                match catalogue(locale).get(&cle) {
+                    None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                    Some(valeur) if variables_fluent(valeur) != attendues => ecarts.push(format!(
+                        "{locale} : {cle} porte {:?}, attendu {attendues:?}",
+                        variables_fluent(valeur)
+                    )),
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G28 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
 }
