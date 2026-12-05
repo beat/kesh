@@ -19,14 +19,21 @@ import type { VatCodeKind } from './vat-codes.types';
 /** La catégorie de taux est exigée, ou interdite. */
 export type CategoryRule = 'required' | 'forbidden';
 
-/** Une ligne du tableau : genre, chiffre (`null` : vente imposable, le chiffre suit le taux), catégorie. */
+/**
+ * Une ligne du tableau : genre, chiffre (`null` : chiffre déduit du taux à la date — vente
+ * imposable et, depuis la Story 81-1c, acquisition), catégorie.
+ */
 export type VatCodeRule = {
 	kind: VatCodeKind;
 	formBox: number | null;
 	category: CategoryRule;
 };
 
-/** Le tableau de l'AC-4 de tva1-1a, une entrée par couple genre-chiffre admis. */
+/**
+ * Le tableau de l'AC-4 de tva1-1a, une entrée par couple genre-chiffre admis. Story 81-1c
+ * (AC-10, AC-13) : 235 pour les ventes (catégorie exigée), l'acquisition sans chiffre fixe,
+ * le 415 à catégorie exigée.
+ */
 export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: null, category: 'required' },
 	{ kind: 'sale', formBox: 200, category: 'forbidden' },
@@ -35,14 +42,15 @@ export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: 221, category: 'forbidden' },
 	{ kind: 'sale', formBox: 225, category: 'forbidden' },
 	{ kind: 'sale', formBox: 230, category: 'forbidden' },
+	{ kind: 'sale', formBox: 235, category: 'required' },
 	{ kind: 'sale', formBox: 280, category: 'forbidden' },
 	{ kind: 'purchase', formBox: 400, category: 'required' },
 	{ kind: 'purchase', formBox: 405, category: 'required' },
-	{ kind: 'acquisition', formBox: 383, category: 'required' },
+	{ kind: 'acquisition', formBox: null, category: 'required' },
 	{ kind: 'outside', formBox: 900, category: 'forbidden' },
 	{ kind: 'outside', formBox: 910, category: 'forbidden' },
 	{ kind: 'correction', formBox: 410, category: 'forbidden' },
-	{ kind: 'correction', formBox: 415, category: 'forbidden' },
+	{ kind: 'correction', formBox: 415, category: 'required' },
 	{ kind: 'correction', formBox: 420, category: 'forbidden' },
 ];
 

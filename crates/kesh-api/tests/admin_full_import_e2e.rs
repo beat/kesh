@@ -6008,24 +6008,31 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
     manifest["keshVersion"] = Value::from("0.17.6");
     manifest["keshVersionMinRequired"] = Value::from("0.17.6");
     let mut retirees = 0;
+    // Les tables d'abord : une colonne d'une table absente (Story 81-1c :
+    // `vat_codes.jurisdiction`, `vat_registrations.jurisdiction` et `scheme`)
+    // part avec sa table.
     for entree in ABSENCES_ADMISES_EPIC_37 {
-        match entree.absence {
-            Absence::Colonne(table, colonne) => {
-                recrire_table(&mut manifest, &mut data, table, |o| {
-                    o.remove(colonne);
-                });
-                strip_column(&mut manifest, table, colonne);
-                retirees += 1;
+        if let Absence::Table(table) = entree.absence {
+            manifest["tables"].as_object_mut().unwrap().remove(table);
+            data.remove(table);
+        }
+    }
+    for entree in ABSENCES_ADMISES_EPIC_37 {
+        if let Absence::Colonne(table, colonne) = entree.absence {
+            if !data.contains_key(table) {
+                continue;
             }
-            Absence::Table(table) => {
-                manifest["tables"].as_object_mut().unwrap().remove(table);
-                data.remove(table);
-            }
+            recrire_table(&mut manifest, &mut data, table, |o| {
+                o.remove(colonne);
+            });
+            strip_column(&mut manifest, table, colonne);
+            retirees += 1;
         }
     }
     assert_eq!(
-        retirees, 13,
-        "les dix colonnes de la 37-1 et les trois de la 37-3a (lignes d'écriture)"
+        retirees, 14,
+        "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture) et \
+         `vat_rates.jurisdiction` de la 81-1c"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -6401,7 +6408,7 @@ async fn codes_tva(pool: &MySqlPool) -> Vec<String> {
     let mut v: Vec<String> = sqlx::query_scalar(
         "SELECT CONCAT_WS('|', id, company_id, code, label, kind, IFNULL(form_box, '-'), \
              IFNULL(rate_category, '-'), valid_effective, valid_net_tax_rate, valid_flat_rate, \
-             deductible_pct, active, version, created_at, updated_at) \
+             deductible_pct, active, version, created_at, updated_at, jurisdiction) \
          FROM vat_codes ORDER BY id",
     )
     .fetch_all(pool)
@@ -6433,7 +6440,7 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
     tx.commit().await.unwrap();
     sqlx::query(
         "UPDATE vat_codes SET deductible_pct = 75.50, active = FALSE, version = 2 \
-         WHERE company_id = ? AND code = '405N'",
+         WHERE company_id = ? AND code = 'IPI'",
     )
     .bind(c)
     .execute(&pool)
@@ -6443,17 +6450,62 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
         "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
          SELECT s.id, 'net_tax_rate', t.id FROM vat_codes s, vat_codes t \
          WHERE s.company_id = ? AND t.company_id = s.company_id \
-           AND s.code = 'VN' AND t.code = '220'",
+           AND s.code = 'TVA' AND t.code = 'EXPORT'",
     )
     .bind(c)
     .execute(&pool)
     .await
     .unwrap();
+    // Story 81-1c (AC-15) : un code, un taux et une inscription d'une autre
+    // juridiction (fixture) font l'aller-retour avec leur juridiction.
+    sqlx::query(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, rate_category, \
+         valid_effective) VALUES (?, 'DE', 'DEVENTE', 'Vente DE', 'sale', 'normal', TRUE)",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', 'normal', 'Normal DE', 19.00, '2020-01-01')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'DE', 'oss_union', '2025-01-01', 'DE123456789')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let juridictions = |pool: MySqlPool| async move {
+        sqlx::query_scalar::<_, String>(
+            "SELECT CONCAT_WS('|', 'r', jurisdiction, category, rate) FROM vat_rates \
+             UNION ALL SELECT CONCAT_WS('|', 'i', jurisdiction, scheme, vat_number) \
+             FROM vat_registrations ORDER BY 1",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let jur_avant = juridictions(pool.clone()).await;
+    assert!(
+        jur_avant.iter().any(|l| l == "i|DE|oss_union|DE123456789"),
+        "{jur_avant:?}"
+    );
+    assert!(
+        jur_avant.iter().any(|l| l == "r|DE|normal|19.00"),
+        "{jur_avant:?}"
+    );
     let avant = codes_tva(&pool).await;
     assert_eq!(
         avant.len(),
-        22,
-        "montage : vingt et un codes et une équivalence"
+        29,
+        "montage : vingt-sept codes du jeu, un code DE et une équivalence"
     );
     let backup = export_backup(&app, &biz.ctx.jwt).await;
 
@@ -6468,6 +6520,75 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
     let resp = post_import(&app, &biz.ctx.jwt, backup).await;
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
     assert_eq!(codes_tva(&pool).await, avant, "codes TVA identiques");
+    assert_eq!(
+        juridictions(pool.clone()).await,
+        jur_avant,
+        "taux et inscriptions identiques, juridiction et régime compris"
+    );
+}
+
+/// Story 81-1c (AC-15) — une sauvegarde **antérieure** à la migration
+/// `20261205000001` (simulée : les quatre colonnes de juridiction et de régime
+/// retirées du manifeste et des données) se réimporte : 200, colonnes à leur
+/// défaut (`CH`, `domestic`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_the_jurisdiction_columns(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans juridiction 81-1c").await;
+    let c = biz.ctx.company_id;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, c)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, registered_from, vat_number) \
+         VALUES (?, '2024-01-01', 'CHE109322551')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for (table, colonnes) in [
+        ("vat_codes", &["jurisdiction"][..]),
+        ("vat_rates", &["jurisdiction"][..]),
+        ("vat_registrations", &["jurisdiction", "scheme"][..]),
+    ] {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            for col in colonnes {
+                assert!(o.remove(*col).is_some(), "montage : {table}.{col}");
+            }
+        });
+        for col in colonnes {
+            strip_column(&mut manifest, table, col);
+        }
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let codes: Vec<String> = sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_codes")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(codes, ["CH"]);
+    let n_codes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n_codes, 27);
+    let taux: Vec<String> = sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_rates")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(taux, ["CH"]);
+    let inscriptions: Vec<(String, String)> =
+        sqlx::query_as("SELECT jurisdiction, scheme FROM vat_registrations")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(inscriptions, [("CH".to_string(), "domestic".to_string())]);
 }
 
 /// Story tva1-1a (AC-13, C-1-7) — une sauvegarde **antérieure**, sans les deux

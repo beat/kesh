@@ -576,8 +576,9 @@ fn l_inventaire_n_est_pas_vide() {
 /// Story 81-1a (`ListVatRatesQuery::date`, requête, bornée par
 /// `dates_recues::date_opt`) — reprise de `main`, recompté ; 79 depuis la Story 81-3
 /// (`registered_from`, `registered_to` et `received_authorized_on` des réglages TVA,
-/// classe B).
-const COMPTE_CHAMPS: usize = 79;
+/// classe B) ; 80 depuis la Story 81-1c (`ListVatCodesQuery::date`, requête, bornée
+/// par `dates_recues::date_opt`, comme `ListVatRatesQuery::date`).
+const COMPTE_CHAMPS: usize = 80;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

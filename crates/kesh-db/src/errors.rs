@@ -336,8 +336,8 @@ impl FxDesignation {
 /// Le site de configuration qui débite un compte en CHF et lui interdit une
 /// devise (Story 37-1, AC-4) — `details` de `ACCOUNT_CURRENCY_IN_USE`.
 ///
-/// Inventaire **clos** des sites de configuration : les douze rôles (dix
-/// avant la Story tva1-4a), les dix
+/// Inventaire **clos** des sites de configuration : les quatorze rôles (dix
+/// avant la Story tva1-4a, douze avant la 81-1c), les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
 /// bancaire, le compte de produit par défaut d'un article et la contrepartie
 /// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de

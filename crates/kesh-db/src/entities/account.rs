@@ -115,11 +115,15 @@ pub enum AccountRole {
     /// Impôt préalable sur dettes ouvertes (mode « contre-prestations reçues »,
     /// Story tva1-4a ; employé en TVA-7). Non singleton.
     VatRecoverableDeferred,
+    /// TVA due à l'étranger (Story 81-1c, TVA-1.4). Non singleton.
+    ForeignVatPayable,
+    /// TVA récupérable à l'étranger (Story 81-1c, TVA-1.4). Non singleton.
+    ForeignVatRecoverable,
 }
 
 impl AccountRole {
-    /// Les 12 rôles, dans l'ordre de déclaration.
-    pub const ALL: [AccountRole; 12] = [
+    /// Les 14 rôles, dans l'ordre de déclaration.
+    pub const ALL: [AccountRole; 14] = [
         Self::Receivable,
         Self::DefaultRevenue,
         Self::Payable,
@@ -132,6 +136,8 @@ impl AccountRole {
         Self::CurrentYearResult,
         Self::VatPayableDeferred,
         Self::VatRecoverableDeferred,
+        Self::ForeignVatPayable,
+        Self::ForeignVatRecoverable,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -148,13 +154,16 @@ impl AccountRole {
             Self::CurrentYearResult => "CurrentYearResult",
             Self::VatPayableDeferred => "VatPayableDeferred",
             Self::VatRecoverableDeferred => "VatRecoverableDeferred",
+            Self::ForeignVatPayable => "ForeignVatPayable",
+            Self::ForeignVatRecoverable => "ForeignVatRecoverable",
         }
     }
 
-    /// `true` pour un rôle de compte de TVA (due, récupérable, et leurs
-    /// variantes différées) : un tel compte ne porte jamais de code TVA par
-    /// défaut (Story tva1-4a, conception § 1.2). Classement par le rôle, jamais
-    /// par le numéro (1170/1171 et 2200/2201 : l'impôt anticipé n'est pas la TVA).
+    /// `true` pour un rôle de compte de TVA (due, récupérable, leurs variantes
+    /// différées et, Story 81-1c, la TVA étrangère due et récupérable) : un tel
+    /// compte ne porte jamais de code TVA par défaut (Story tva1-4a, conception
+    /// § 1.2). Classement par le rôle, jamais par le numéro (1170/1171 et
+    /// 2200/2201 : l'impôt anticipé n'est pas la TVA).
     pub fn is_vat_account(&self) -> bool {
         matches!(
             self,
@@ -162,6 +171,8 @@ impl AccountRole {
                 | Self::VatRecoverable
                 | Self::VatPayableDeferred
                 | Self::VatRecoverableDeferred
+                | Self::ForeignVatPayable
+                | Self::ForeignVatRecoverable
         )
     }
 
@@ -191,7 +202,9 @@ impl AccountRole {
             Self::EquityCapital
             | Self::EquityOther
             | Self::VatPayableDeferred
-            | Self::VatRecoverableDeferred => false,
+            | Self::VatRecoverableDeferred
+            | Self::ForeignVatPayable
+            | Self::ForeignVatRecoverable => false,
         }
     }
 

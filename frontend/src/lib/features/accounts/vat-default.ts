@@ -1,12 +1,18 @@
 /**
- * Story 81-5b (AC-1) — le champ « Code TVA par défaut » de l'écran des comptes : options,
- * affichage et envoi, en fonctions pures (patron de `mirror.ts`).
+ * Story 81-5b (AC-1) — le champ « Code TVA par défaut » de l'écran des comptes : affichage
+ * et envoi, en fonctions pures (patron de `mirror.ts`).
+ *
+ * Story 81-1d (AC-5) : le champ rend le sélecteur de code TVA (`VatCodeSelect`), dont la valeur
+ * est l'identifiant ou `null` ; les options — codes actifs, plus le défaut inactif du compte
+ * ouvert, gardé après un autre choix — sont celles du sélecteur (`stored`), d'où le retrait de
+ * `vatDefaultOptions`. La liste vient du chargeur daté `CodesALaDate` (`lectureDesCodes`).
  *
  * Le défaut **propose** un code à la saisie, il ne s'impose pas (conception § 1.2) ; le
  * serveur reste juge (81-4a : code inconnu ou inactif, compte de TVA).
  */
 
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+import type { EtatCodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
 import {
 	showVatCodeField,
 	type VatRegistrationState,
@@ -18,13 +24,23 @@ import type { AccountResponse } from './accounts.types';
 export type Lecture<T> = { etat: 'pending' } | { etat: 'loaded'; value: T } | { etat: 'failed' };
 
 /**
- * Les options du `<select>` : les codes actifs, plus le code `current` (le défaut du compte
- * ouvert) s'il est inactif — le serveur l'admet tant qu'il est déjà le défaut du compte.
- * Calculées depuis le compte ouvert, **non depuis la valeur choisie** : sans quoi l'option
- * inactive disparaîtrait au premier autre choix, sans retour possible.
+ * La `Lecture` des codes, dérivée de l'état du chargeur daté (81-1d, AC-5) : `loading` →
+ * `pending`, `error` → `failed`, `loaded` → la liste. Un rechargement en échec sous une liste
+ * affichée (`dernierEchec`) reste `loaded` : la liste affichée est toujours juste à sa date.
  */
-export function vatDefaultOptions(codes: readonly VatCodeResponse[], current: number | null): VatCodeResponse[] {
-	return codes.filter((c) => c.active || c.id === current);
+export function lectureDesCodes(chargeur: {
+	etat: EtatCodesALaDate;
+	liste: VatCodeResponse[];
+	dernierEchec?: boolean;
+}): Lecture<VatCodeResponse[]> {
+	switch (chargeur.etat) {
+		case 'loading':
+			return { etat: 'pending' };
+		case 'error':
+			return { etat: 'failed' };
+		case 'loaded':
+			return { etat: 'loaded', value: chargeur.liste };
+	}
 }
 
 /**
@@ -61,25 +77,24 @@ export function vatDefaultShown(
 }
 
 /**
- * Le champ `defaultVatCodeId` d'une création : absent pour « Aucun » (`''`) ou champ masqué,
- * l'identifiant sinon.
+ * Le champ `defaultVatCodeId` d'une création : absent pour « Aucune » (`null`) ou champ
+ * masqué, l'identifiant sinon.
  */
-export function vatDefaultFieldForCreate(selected: string, shown: boolean): { defaultVatCodeId?: number } {
-	return !shown || selected === '' ? {} : { defaultVatCodeId: Number(selected) };
+export function vatDefaultFieldForCreate(selected: number | null, shown: boolean): { defaultVatCodeId?: number } {
+	return !shown || selected === null ? {} : { defaultVatCodeId: selected };
 }
 
 /**
  * Le champ `defaultVatCodeId` d'un `PUT` : **absent** si le champ est masqué ou si la valeur
- * n'a pas changé (absent = inchangé côté serveur), `null` pour « Aucun », l'identifiant
+ * n'a pas changé (absent = inchangé côté serveur), `null` pour « Aucune », l'identifiant
  * sinon. Champ masqué : jamais la clé, quelle que soit la valeur — un échec de chargement
  * ne retire jamais un défaut (C-5-8, C-5-31).
  */
 export function vatDefaultFieldForUpdate(
 	account: Pick<AccountResponse, 'defaultVatCodeId'>,
-	selected: string,
+	selected: number | null,
 	shown: boolean,
 ): { defaultVatCodeId?: number | null } {
 	if (!shown) return {};
-	const defaultVatCodeId = selected === '' ? null : Number(selected);
-	return defaultVatCodeId === (account.defaultVatCodeId ?? null) ? {} : { defaultVatCodeId };
+	return selected === (account.defaultVatCodeId ?? null) ? {} : { defaultVatCodeId: selected };
 }

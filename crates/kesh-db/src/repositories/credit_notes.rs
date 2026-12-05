@@ -479,9 +479,12 @@ pub async fn create_credit_note(
         // (2 bis) Story tva1-2a (#395, AC-7, choix C-2-2) — les taux des lignes
         // chiffrées recopiées, jugés à la date de la FACTURE créditée, avant les
         // réglages et la numérotation. Lecture sans verrou, dans la transaction.
+        // Taux suisses seuls (Story 81-1c, C-1c-14 : les documents de Kesh sont
+        // suisses).
         super::vat_rates::ensure_rates_valid(
             &mut *tx,
             company_id,
+            kesh_core::accounting::juridiction::Juridiction::CH,
             super::vat_rates::PorteeTaux::ALaDate(invoice.date),
             crate::errors::VatRateBasis::InvoiceDate,
             &super::vat_rates::rates_of_priced_lines(&invoice_lines),

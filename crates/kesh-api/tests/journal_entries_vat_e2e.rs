@@ -76,8 +76,8 @@ async fn compte_tva(pool: &MySqlPool, company_id: i64, numero: &str, typ: &str, 
 async fn setup(pool: &MySqlPool) -> Ctx {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     mark_onboarding_complete(pool).await.expect("onboarding");
-    // Le semis pose ses taux en catégorie `custom` : le taux normal 8,1 (dès
-    // 2024) reçoit sa catégorie, celle des codes de ces tests.
+    // Le semis pose déjà ses taux avec leur catégorie (81-1d) ; cette mise à
+    // jour, sans effet aujourd'hui, garde le 8,1 (dès 2024) en `normal`.
     sqlx::query(
         "UPDATE vat_rates SET category = 'normal' \
          WHERE company_id = ? AND label = 'product-vat-normal'",
@@ -608,6 +608,105 @@ async fn en_tdfn_la_ligne_de_tva_est_refusee(pool: MySqlPool) {
         e.get("warnings").is_none(),
         "aucune TVA oubliée en TDFN : {e}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 81-1c (AC-7) — le contrôle des lignes de TVA par juridiction
+// ---------------------------------------------------------------------------
+
+/// Un code de vente d'une autre juridiction (`DE`, fixture : aucun code étranger
+/// ne se crée par l'API), valide pour les trois méthodes, et le taux `normal`
+/// `DE` à 19 % ; rend l'identifiant du code.
+async fn vente_de(pool: &MySqlPool, company_id: i64) -> i64 {
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', 'normal', 'Normal DE', 19.00, '2020-01-01')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'DE', 'VDE', 'Vente DE', 'sale', 'normal', TRUE, TRUE, TRUE) RETURNING id",
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Une vente de 100 au code `x`, la ligne de TVA de `tva` sur le compte `compte`.
+fn vente_100_sur(c: &Ctx, date: &str, x: i64, tva: &str, compte: i64) -> Value {
+    let mut e = vente_100(c, date, x, tva);
+    e["lines"][2]["accountId"] = json!(compte);
+    e
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_ligne_de_tva_etrangere_par_juridiction(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    let x = vente_de(&pool, cid).await;
+    let due_de = compte_tva(&pool, cid, "2210", "Liability", "ForeignVatPayable").await;
+    let rec_de = compte_tva(&pool, cid, "1175", "Asset", "ForeignVatRecoverable").await;
+
+    // Société non assujettie en Suisse : la ligne DE est acceptée (rang 3 muet).
+    let (s, e) = post(&c, vente_100_sur(&c, "2025-03-02", x, "19.00", due_de)).await;
+    assert_eq!(s, 201, "{e}");
+    assert!(e.get("warnings").is_none(), "{e}");
+
+    // Effective : accepté ; l'avertissement se lit au taux DE (19 %), non au taux suisse.
+    effective_2026(&pool, &c).await;
+    let (s, e) = post(&c, vente_100_sur(&c, "2026-03-02", x, "19.00", due_de)).await;
+    assert_eq!(s, 201, "{e}");
+    assert!(e.get("warnings").is_none(), "{e}");
+    let (s, e) = post(&c, vente_100_sur(&c, "2026-03-03", x, "8.10", due_de)).await;
+    assert_eq!(s, 201, "{e}");
+    assert_eq!(e["warnings"][0]["code"], "VAT_AMOUNT_DEVIATION", "{e}");
+    assert_eq!(e["warnings"][0]["expected"], "19.00", "{e}");
+
+    // TVA DE sur un compte de TVA suisse : rang 6 bis.
+    let (s, b) = post(&c, vente_100_sur(&c, "2026-03-04", x, "19.00", c.tva_due)).await;
+    refus(s, &b, "VAT_TAX_LINE_JURISDICTION_MISMATCH", 3);
+    // TVA CH sur un compte de TVA étrangère : rang 6 bis.
+    let v = vente(&pool, &c).await;
+    let (s, b) = post(&c, vente_100_sur(&c, "2026-03-05", v, "8.10", rec_de)).await;
+    refus(s, &b, "VAT_TAX_LINE_JURISDICTION_MISMATCH", 3);
+    // TVA DE sur un compte de charge : rang 6.
+    let charge = c.seeded.accounts["4000"];
+    let (s, b) = post(&c, vente_100_sur(&c, "2026-03-06", x, "19.00", charge)).await;
+    refus(s, &b, "VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT", 3);
+    // Base DE sur un compte de TVA étrangère : rang 7.
+    let mut e = vente_100_sur(&c, "2026-03-07", x, "19.00", due_de);
+    e["lines"][1]["accountId"] = json!(due_de);
+    let (s, b) = post(&c, e).await;
+    refus(s, &b, "VAT_BASE_LINE_ON_VAT_ACCOUNT", 2);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn en_tdfn_la_ligne_de_tva_etrangere_est_admise(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    assujettir(&pool, cid, d(2020, 1, 1), &[(2026, VatMethod::NetTaxRate)]).await;
+    let x = vente_de(&pool, cid).await;
+    let due_de = compte_tva(&pool, cid, "2210", "Liability", "ForeignVatPayable").await;
+    let (s, e) = post(&c, vente_100_sur(&c, "2026-03-02", x, "19.00", due_de)).await;
+    assert_eq!(s, 201, "{e}");
+    // La ligne de TVA d'un code CH reste refusée en TDFN.
+    let t = code(
+        &pool,
+        cid,
+        "TD",
+        "sale",
+        Some("normal"),
+        (true, true),
+        "100",
+    )
+    .await;
+    let (s, b) = post(&c, vente_100(&c, "2026-03-03", t, "8.10")).await;
+    refus(s, &b, "VAT_TAX_LINE_NOT_ALLOWED", 3);
 }
 
 /// L'ordre : deux refus sur une écriture, le premier (ligne par ligne) rendu.

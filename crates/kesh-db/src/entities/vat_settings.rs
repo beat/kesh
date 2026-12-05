@@ -25,11 +25,16 @@ pub struct VatRegistration {
     pub company_id: i64,
     pub registered_from: NaiveDate,
     pub registered_to: Option<NaiveDate>,
-    /// Forme normalisée `CHE` + 9 chiffres.
+    /// Forme normalisée : `CHE` + 9 chiffres pour `CH`, `[A-Z0-9]{2,20}` sinon.
     pub vat_number: String,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Juridiction de l'inscription (`CH` = registre suisse ; Story 81-1c).
+    pub jurisdiction: String,
+    /// Régime (`domestic`, `oss_union`, `oss_non_union`, `ioss`,
+    /// `foreign_domestic` — `VatScheme` ; Story 81-1c).
+    pub scheme: String,
 }
 
 impl VatRegistration {
@@ -52,7 +57,8 @@ pub struct VatRegistrationFields {
     pub vat_number: String,
 }
 
-/// Réglage d'une année civile, scopé `company_id`.
+/// Réglage du décompte **suisse** d'une année civile, scopé `company_id`
+/// (Story 81-1c : une inscription étrangère n'a pas de ligne ici).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct VatYear {
     pub id: i64,

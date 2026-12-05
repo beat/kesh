@@ -41,9 +41,14 @@ fn chaque_cle_du_jeu_existe_dans_les_quatre_locales() {
     for (locale, _) in LOCALES {
         let cat = catalogue(locale);
         for c in JEU_SUISSE {
-            let v = cat
-                .get(c.label_key)
-                .unwrap_or_else(|| panic!("{locale} : clé {} absente", c.label_key));
+            // Story 81-1c (AC-14, C-1c-19) : le nom clair ET la description.
+            for cle in [c.label_key, c.description_key] {
+                let v = cat
+                    .get(cle)
+                    .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+                assert!(!v.is_empty(), "{locale} : {cle} vide");
+            }
+            let v = &cat[c.label_key];
             assert!(!v.is_empty(), "{locale} : {} vide", c.label_key);
         }
         for t in TAUX_SUISSES_2018_2023 {
@@ -53,6 +58,27 @@ fn chaque_cle_du_jeu_existe_dans_les_quatre_locales() {
                 t.label_key
             );
         }
+    }
+}
+
+/// Story 81-1c (AC-11, C-1c-5) — les clés `vat-code-std-…` des catalogues sont
+/// exactement celles du jeu définitif : les anciennes (`vat-code-std-vn` …
+/// `vat-code-std-420`) sont retirées.
+#[test]
+fn les_cles_du_jeu_sont_celles_du_jeu_definitif() {
+    let attendues: std::collections::BTreeSet<&str> = JEU_SUISSE
+        .iter()
+        .flat_map(|c| [c.label_key, c.description_key])
+        .collect();
+    assert_eq!(attendues.len(), 54);
+    for (locale, _) in LOCALES {
+        let cat = catalogue(locale);
+        let lues: std::collections::BTreeSet<&str> = cat
+            .keys()
+            .map(String::as_str)
+            .filter(|k| k.starts_with("vat-code-std-"))
+            .collect();
+        assert_eq!(lues, attendues, "{locale}");
     }
 }
 

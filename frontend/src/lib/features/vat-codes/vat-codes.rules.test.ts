@@ -22,12 +22,24 @@ describe('règles des codes TVA', () => {
 	});
 
 	it('200 n’est pas proposé, sauf comme valeur courante', () => {
-		expect(proposedFormBoxes('sale')).toEqual([null, 205, 220, 221, 225, 230, 280]);
+		expect(proposedFormBoxes('sale')).toEqual([null, 205, 220, 221, 225, 230, 235, 280]);
 		expect(proposedFormBoxes('sale', 200)).toContain(200);
 		expect(proposedFormBoxes('purchase')).toEqual([400, 405]);
-		expect(proposedFormBoxes('acquisition')).toEqual([383]);
+		// Story 81-1c (AC-13) : l'acquisition n'a aucun chiffre proposé (déduit du taux).
+		expect(proposedFormBoxes('acquisition')).toEqual([null]);
 		expect(proposedFormBoxes('outside')).toEqual([900, 910]);
 		expect(proposedFormBoxes('correction')).toEqual([410, 415, 420]);
+	});
+
+	// Story 81-1c (AC-13) — acquisition sans chiffre, 235 et 415 à catégorie exigée.
+	it('acquisition sans chiffre, 235 et 415 à catégorie exigée', () => {
+		expect(VAT_CODE_RULES).toContainEqual({ kind: 'acquisition', formBox: null, category: 'required' });
+		expect(isFormBoxAllowed('acquisition', null)).toBe(true);
+		expect(isFormBoxAllowed('acquisition', 383)).toBe(false);
+		expect(categoryRule('sale', 235)).toBe('required');
+		expect(categoryRule('correction', 415)).toBe('required');
+		expect(categoryRule('correction', 410)).toBe('forbidden');
+		expect(categoryRule('correction', 420)).toBe('forbidden');
 	});
 
 	it('une valeur courante hors table est montrée aussi', () => {

@@ -568,6 +568,13 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **204** (Story tva1-2b, #395, 2026-12-05) : 203 + 1 (`keptRateLabel` de
 // `VatPurchaseAssistant.svelte`, par `libelleTauxHorsDate`, donc `i18nMsg`) ; `conforme` **182**,
 // `ecartee` **22**, relevés par la garde (« expected 204 to be 203 »).
+// **205** (Story 81-1c, AC-13, 2026-12-05) : 204 + 1 (`formBoxDisplay` de `vat-codes-labels.ts`,
+// chiffre posé ou déduit du taux, par `i18nMsg`) ; `conforme` **183**, `ecartee` **22**, relevés
+// par la garde (« expected 205 to be 204 »).
+// **204** (Story 81-1d, AC-4, 2026-12-05) : 205 − 1 (`optionText` du dialogue des codes, retiré : les
+// équivalences passent au sélecteur de code TVA, dont les fonctions de libellé — `libelleOption`,
+// `libelleMarque`, `texteDeValeur` — ne portent aucun des suffixes relevés et rendent par `i18nMsg`) ;
+// `conforme` **182**, `ecartee` **22**, relevés par la garde (« expected 204 to be 205 »).
 const CANDIDATES_ATTENDUES = 204;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
@@ -1351,8 +1358,12 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// instance par formulaire daté). Ses méthodes (`charger`, `chargerParDefaut`, `#lancer`) ne
 	// rendent aucun libellé ; le libellé d'option est la fonction libre `libelleTauxHorsDate`,
 	// hors de la classe, que la garde voit.
+	// Story 81-1d (#394, AC-2, C-1d-4) : `CodesALaDate`, le chargeur daté des codes TVA, au patron
+	// de `TauxALaDate`. Ses méthodes (`charger`, `chargerParDefaut`, `recharger`, `#lancer`) ne
+	// rendent aucun libellé ; les libellés sont les fonctions libres de `vat-code-select.ts`.
 	const CLASSES_ADMISES: readonly string[] = [
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
+		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
 		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',
 	];
 	it('la prémisse de la limite « méthodes de classe » tient encore — aucune classe dans src/, hors admises', () => {

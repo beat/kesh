@@ -34,14 +34,14 @@
 	} from '$lib/features/accounts/mirror';
 	import AccountVatDefaultField from '$lib/features/accounts/AccountVatDefaultField.svelte';
 	import {
+		lectureDesCodes,
 		vatDefaultFieldForCreate,
 		vatDefaultFieldForUpdate,
 		vatDefaultShown,
 		type Lecture,
 	} from '$lib/features/accounts/vat-default';
 	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
-	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
-	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
 	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 	import {
@@ -90,6 +90,8 @@
 		CurrentYearResult: "Résultat de l'exercice",
 		VatPayableDeferred: 'TVA due sur créances ouvertes',
 		VatRecoverableDeferred: 'Impôt préalable sur dettes ouvertes',
+		ForeignVatPayable: 'TVA étrangère due',
+		ForeignVatRecoverable: 'TVA étrangère récupérable',
 	};
 
 	/** Libellé traduit d'un rôle ; `null` → « Aucun ».
@@ -125,8 +127,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let createMirrorId = $state('');
 	let createMirrorError = $state('');
-	// Story 81-5b — code TVA par défaut : `''` = « Aucun ».
-	let createVatDefault = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » (identifiant numérique depuis 81-1d).
+	let createVatDefault = $state<number | null>(null);
 	let createSubmitting = $state(false);
 	let createError = $state('');
 
@@ -142,8 +144,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let editMirrorId = $state('');
 	let editMirrorError = $state('');
-	// Story 81-5b — code TVA par défaut : `''` = « Aucun » ; posé à l'ouverture depuis le compte.
-	let editVatDefault = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » ; posé à l'ouverture depuis le compte.
+	let editVatDefault = $state<number | null>(null);
 	let editSubmitting = $state(false);
 	let editError = $state('');
 
@@ -202,20 +204,18 @@
 	// de la société) et seulement pour un rôle qui ouvre les dialogues. Le champ s'affiche par
 	// le prédicat partagé `showVatCodeField` (C-5-27), liste des codes chargée : une société
 	// non inscrite voit l'écran d'avant, et un échec de chargement n'envoie jamais la clé.
-	let vatCodesLoad = $state<Lecture<VatCodeResponse[]>>({ etat: 'pending' });
+	//
+	// Story 81-1d (AC-5) — les codes viennent du chargeur daté `CodesALaDate`, à la date du jour
+	// de Zurich (libellé « nom, taux (CODE · chiffre) » du sélecteur), instancié ICI et passé au
+	// champ : le champ n'est rendu qu'une fois la liste chargée, un chargeur logé en lui ne se
+	// lancerait jamais. Sa `Lecture` se dérive de son état (`lectureDesCodes`).
+	const vatCodesLoader = new CodesALaDate();
+	let vatCodesLoad = $derived(lectureDesCodes(vatCodesLoader));
 	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
 	let vatCodes = $derived(vatCodesLoad.etat === 'loaded' ? vatCodesLoad.value : []);
 	let createVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, null));
 	let editVatCurrent = $derived(editAccount?.defaultVatCodeId ?? null);
 	let editVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, editVatCurrent));
-
-	async function loadVatCodes() {
-		try {
-			vatCodesLoad = { etat: 'loaded', value: await listVatCodes() };
-		} catch {
-			vatCodesLoad = { etat: 'failed' };
-		}
-	}
 
 	async function loadVatSettings() {
 		try {
@@ -292,7 +292,7 @@
 		createPostable = true;
 		createMirrorId = '';
 		createMirrorError = '';
-		createVatDefault = '';
+		createVatDefault = null;
 		createError = '';
 		createCurrency = initialCurrencyForm(null);
 		createFxErrors = {};
@@ -368,7 +368,7 @@
 		editParentId = account.parentId !== null ? String(account.parentId) : '';
 		editMirrorId = account.mirrorAccountId != null ? String(account.mirrorAccountId) : '';
 		editMirrorError = '';
-		editVatDefault = account.defaultVatCodeId != null ? String(account.defaultVatCodeId) : '';
+		editVatDefault = account.defaultVatCodeId ?? null;
 		editError = '';
 		editCurrency = initialCurrencyForm(account);
 		editFxErrors = {};
@@ -645,7 +645,7 @@
 	// Story 81-5b (AC-1) — codes et réglages TVA, une fois, pour un rôle qui ouvre les dialogues.
 	$effect(() => {
 		if (authState.isAuthenticated && canModify()) {
-			void loadVatCodes();
+			vatCodesLoader.chargerParDefaut();
 			void loadVatSettings();
 		}
 	});
@@ -882,6 +882,7 @@
 					bind:value={createVatDefault}
 					codes={vatCodes}
 					current={null}
+					accountType={createType}
 					disabled={isVatAccountRole(createRole === NO_ROLE ? null : createRole)}
 					idPrefix="account-create"
 				/>
@@ -996,6 +997,7 @@
 					bind:value={editVatDefault}
 					codes={vatCodes}
 					current={editVatCurrent}
+					accountType={editType}
 					disabled={isVatAccountRole(editRole === NO_ROLE ? null : editRole)}
 					idPrefix="account-edit"
 				/>
