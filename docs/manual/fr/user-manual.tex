@@ -227,7 +227,7 @@ Si vous souhaitez \textbf{tester Kesh sans données réelles}, choisissez le mod
     \item Une société fictive (« Démo SA », ou sa traduction dans la langue de l'installation), avec une adresse et un numéro IDE d'exemple.
     \item Le plan comptable PME, dans la langue de l'installation.
     \item L'exercice de l'année en cours.
-    \item Les quatre taux de TVA suisses et les réglages de facturation par défaut, dont les comptes de TVA (TVA due, impôt préalable, décompte)~: une facture avec TVA s'y valide sans réglage préalable.
+    \item Les quatre taux de TVA suisses en vigueur, le jeu suisse de codes TVA avec les taux de 2018 à 2023 qu'il installe (\S\ref{sec:codes-tva}), et les réglages de facturation par défaut, dont les comptes de TVA (TVA due, impôt préalable, décompte)~: une facture avec TVA s'y valide sans réglage préalable.
 \end{itemize}
 
 \textbf{Rien d'autre} : aucun contact, aucun produit, aucune écriture. Les listes sont vides~; c'est à vous de saisir les données sur lesquelles vous voulez essayer Kesh.
@@ -253,7 +253,7 @@ Dès que vous avez choisi la langue comptable, Kesh met en place le plan comptab
 \paragraph{La fin de l'assistant.} Depuis la version~0.18.0 (\#1187), chaque étape de l'assistant a son écran, jusqu'au bout~:
 
 \begin{itemize}
-    \item après l'étape du compte bancaire (\emph{Enregistrer} ou \emph{Configurer plus tard}), l'écran «~Configuration en cours…~» s'affiche pendant que Kesh met en place les réglages de facturation, les taux de TVA et le premier exercice~; ne fermez pas la page~;
+    \item après l'étape du compte bancaire (\emph{Enregistrer} ou \emph{Configurer plus tard}), l'écran «~Configuration en cours…~» s'affiche pendant que Kesh met en place les réglages de facturation, les taux de TVA, le jeu suisse de codes TVA (\S\ref{sec:codes-tva}) et le premier exercice~; ne fermez pas la page~;
     \item vient ensuite la page \textbf{«~Configuration terminée~»}, qui rappelle ce qui a été créé --- la société, le plan comptable (type d'organisation et langue comptable), l'exercice et ses dates, le compte bancaire s'il a été saisi (nom de la banque et description, jamais l'IBAN) --- et ce qui reste à faire~: désigner les comptes de TVA si vous êtes assujetti, ajouter le compte bancaire si vous l'avez passé. Le bouton \emph{Commencer} ouvre Kesh~; si le récapitulatif ne peut pas être lu, une ligne le dit, et \emph{Commencer} reste disponible~;
     \item si la mise en place échoue, son motif reste affiché --- \textbf{il peut être rédigé en français quelle que soit la langue de l'interface} (\#710) ---, avec \emph{Réessayer}~; aucune page vide, aucun rechargement nécessaire~; quand le motif nomme un réglage de facturation en défaut, un lien ouvre \emph{Administration} → \emph{Facturation}. Les dates du premier exercice restent affichées sous le motif, et modifiables~: \emph{Réessayer} --- ou la touche Entrée dans un champ de date --- crée l'exercice aux dates affichées, et reste désactivé, avec le motif, tant qu'elles ne conviennent pas~;
     \item si vous rechargez la page ou revenez à l'assistant avant la fin de la mise en place, il affiche «~Configuration incomplète : terminez-la avant d'utiliser Kesh.~» et \emph{Terminer la configuration}, qui la reprend --- il ne la relance jamais de lui-même~; les dates du premier exercice choisies sont de nouveau affichées au-dessus du bouton, et modifiables, et \emph{Terminer la configuration} crée l'exercice aux dates affichées --- c'est le cas aussi quand vous revenez après avoir suivi le lien vers \emph{Administration} → \emph{Facturation}. Kesh garde ces dates pour l'onglet du navigateur~: dans un autre onglet, ou si le navigateur ne conserve rien (navigation privée stricte, stockage bloqué), ce sont les dates proposées (l'année civile en cours) qui s'affichent --- vérifiez-les avant de terminer. Dans l'application, une bannière porte la même phrase tant que la configuration n'est pas terminée. Rechargée une fois la configuration terminée, la page de l'assistant montre de nouveau la page «~Configuration terminée~»~;
@@ -423,7 +423,8 @@ prévus pour une version ultérieure.
 
 Les \emph{Paramètres} regroupent, selon votre rôle, la configuration de
 l'organisation, les taux de TVA, les exercices comptables, les comptes bancaires,
-les clés API et (pour les administrateurs) les utilisateurs. La configuration de la
+les clés API et (pour les administrateurs) les utilisateurs et les codes TVA
+(\S\ref{sec:codes-tva}). La configuration de la
 facturation (numérotation, comptes par défaut, arrondi) a son propre écran,
 \emph{Administration} → \emph{Facturation}, réservé aux administrateurs.
 
@@ -1701,7 +1702,7 @@ dans la recherche. La forme imprimée sur les documents officiels,
     \item \textbf{Code interne} : identifiant unique (ex. PROD-001).
     \item \textbf{Désignation} : libellé qui apparaîtra sur les factures.
     \item \textbf{Prix unitaire HT}. Depuis la version~0.19.1, il se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, l'article n'est pas enregistré et votre saisie reste. Un prix de 1 à 999~francs, sans apostrophe, à trois décimales s'écrit avec la quatrième~: \texttt{12.1250}, non \texttt{12.125}~; \texttt{0.125} et \texttt{1'234.125} ne sont pas concernés. Avant, \texttt{1.250} était lu un franc vingt-cinq sans avertissement~: relisez les prix saisis ainsi.
-    \item \textbf{Taux TVA} : 0\%, 2.6\%, 3.8\%, 8.1\% --- les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024, que Kesh pose à la création de la société (\emph{Paramètres} → \emph{Taux de TVA}).
+    \item \textbf{Taux TVA} : 0\%, 2.6\%, 3.8\%, 8.1\% --- les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024, que Kesh pose à la création de la société (\emph{Paramètres} → \emph{Taux de TVA}) ; les codes TVA, qui disent ce qu'est chaque opération pour le décompte, sont décrits au \S\ref{sec:codes-tva}.
     \item \textbf{Unité} : pièce, heure, mètre, kilo, etc.
     \item \textbf{Compte de produit} (facultatif) : le compte du plan comptable sur lequel le chiffre d'affaires de cet article sera crédité — par exemple 3200 \emph{Prestations de services} pour du conseil, ou un sous-compte 3200.1 \emph{Maintenance}, à créer d'abord dans le plan, pour un abonnement. Quand vous montez une facture depuis le catalogue, la ligne créée reprend ce compte automatiquement ; vous pouvez encore le changer sur la ligne. \textbf{Laissé vide}, l'article n'impose rien : la ligne suit alors le compte de produit par défaut de la société.
 \end{itemize}
@@ -5125,6 +5126,86 @@ que la concordance annuelle exige (art.~72 al.~1 LTVA), et Kesh ne l'outille pas
 \small \emph{Limitation actuelle (v0.3)} : le format de décompte officiel AFC (e-décompte ESTV) et la méthode des taux de la dette fiscale nette (TDFN) ne sont pas encore couverts. Le décompte de Kesh fournit les montants (due, récupérable, solde net) à reporter manuellement sur le formulaire AFC.
 \end{quote}
 
+\subsection{Codes TVA}\label{sec:codes-tva}
+
+\emph{Paramètres} → \emph{Codes TVA}, réservé aux administrateurs. Un \textbf{code TVA} dit ce
+qu'est une opération pour le décompte de l'AFC~: son \textbf{genre} --- vente, impôt préalable,
+acquisition, hors champ, correction --- et, le cas échéant, le \textbf{chiffre du formulaire} où
+elle se déclare. \textbf{Un code n'est pas un taux}~: le taux en découle, à la date de
+l'opération, par la \textbf{catégorie de taux} du code (normal, réduit, spécial), celle des taux
+de l'écran \emph{Taux de TVA}. Quand un taux change, les codes restent les mêmes~; un régime sans
+impôt n'a pas de catégorie de taux~: son chiffre le dit.
+
+\paragraph{Trois régimes à 0~\% qui ne se confondent plus.} Une seule catégorie de taux nul
+mêlait des opérations que le formulaire sépare. Chacune a son code, sans catégorie de taux~:
+
+\begin{itemize}
+    \item \textbf{exonérée} --- l'exportation, par exemple~: code \texttt{220}, chiffre 220~;
+    \item \textbf{exclue} du champ de l'impôt (art.~21 LTVA)~: code \texttt{230}, chiffre 230~;
+    \item \textbf{hors champ} --- subventions, et dons, dividendes ou dédommagements~: codes
+    \texttt{900} et \texttt{910}, chiffres 900 et 910.
+\end{itemize}
+
+\noindent Ce ne sont pas les seuls chiffres sans impôt~: 221 (prestations fournies à
+l'étranger), 225 (procédure de déclaration) et 280 (divers) le sont aussi~; leurs codes font partie
+des réglages de départ ci-dessous.
+
+\paragraph{La liste.} Les codes s'affichent par genre~: code, libellé, chiffre du formulaire
+(«~selon le taux~» pour une vente imposable, dont le chiffre suit le taux), catégorie de taux,
+méthodes de décompte, part déductible et état. Les codes inactifs ne s'affichent que si la case
+\emph{Afficher les codes inactifs} est cochée. Le libellé d'un code du jeu suisse s'affiche dans la
+langue de l'interface~; un code que vous créez porte le libellé que vous lui donnez.
+
+\paragraph{Créer, modifier, désactiver, supprimer.} \emph{Nouveau code} et \emph{Modifier} ouvrent
+le même dialogue~: code (16 caractères au plus), libellé (128 au plus), genre, chiffre du
+formulaire, catégorie de taux quand le chiffre en exige une, méthodes de décompte (au moins une),
+part déductible et état. L'écran ne propose que les chiffres admis pour le genre, et la catégorie
+seulement quand elle est exigée~; le chiffre 200, total des contre-prestations que le décompte
+calcule, n'est pas proposé. La \textbf{part déductible} ne se saisit que pour l'impôt préalable et
+les acquisitions~: de 0 à 100, deux décimales au plus, virgule ou point~; elle vaut 100 pour les
+autres genres. Pour une méthode de décompte que le code ne couvre pas, une \textbf{équivalence}
+désigne le code actif qui en tient lieu~; cocher cette méthode retire l'équivalence. Une
+équivalence vers un code désactivé depuis reste en place, marquée «~(inactif)~», jusqu'à ce que
+vous la retiriez. \emph{Désactiver} retire un code des propositions sans l'effacer~;
+\emph{Réactiver} le rend. \emph{Supprimer}, après confirmation, efface un code \textbf{sans emploi}.
+Quand le serveur refuse un enregistrement --- un code déjà pris par exemple ---, son message
+s'affiche dans le dialogue.
+
+\paragraph{Les codes employés.} Un code est \textbf{employé} dès qu'un autre code le désigne comme
+équivalent. Il ne se supprime plus, et son genre, son chiffre, sa catégorie et ses méthodes ne se
+modifient plus~: le dialogue les montre en lecture seule, avec la raison, et la liste n'offre pas
+\emph{Supprimer}. Son code, son libellé, sa part déductible, son état et ses équivalences restent
+modifiables~; un code qui ne doit plus servir se désactive.
+
+\paragraph{Le jeu suisse.} \emph{Installer le jeu suisse}, après confirmation, ajoute à la société
+les vingt et un codes du jeu --- ventes au taux normal, réduit et spécial (\texttt{VN},
+\texttt{VR}, \texttt{VS}), \texttt{205}, \texttt{220}, \texttt{221}, \texttt{225}, \texttt{230},
+\texttt{280}, \texttt{900}, \texttt{910}, impôt préalable sur le matériel et les prestations
+(\texttt{400N}, \texttt{400R}, \texttt{400S}) et sur les investissements (\texttt{405N},
+\texttt{405R}, \texttt{405S}), \texttt{383}, \texttt{410}, \texttt{415}, \texttt{420} --- et les
+taux de 2018 à 2023 qui lui manquent. Il \textbf{n'ajoute que ce qui manque et ne modifie rien}~:
+un code ou un taux déjà présent reste tel quel. Le compte rendu dit les codes installés et ignorés,
+les taux installés et ignorés, avec la raison de chaque taux ignoré~: «~déjà présent~», ou «~un taux
+actif de la catégorie couvre déjà la période~». Une société configurée par l'assistant de
+démarrage, et la démonstration, ont le jeu d'office~; une société qui existait avant la mise à jour
+l'installe ici.
+
+% taux-2018-2023:debut
+Les taux de 2018 à 2023 installés avec le jeu sont ceux qui valaient du 1\textsuperscript{er}
+janvier 2018 au 31 décembre 2023~: 7.7\% (taux normal), 3.7\% (hébergement) et 2.5\% (taux
+réduit), avec le taux nul. Ils servent aux opérations datées de ces années, et l'écran
+\emph{Taux de TVA} les montre dans l'historique.
+% taux-2018-2023:fin
+
+\begin{keshnote}
+\textbf{À confirmer avec votre fiduciaire~: des réglages de départ.} Les méthodes de décompte pour
+lesquelles chaque code du jeu est valide (la méthode effective seule pour \texttt{VN}, \texttt{VR},
+\texttt{VS}, l'impôt préalable, \texttt{410} et \texttt{420}~; les trois méthodes pour les autres),
+et le contenu des codes \texttt{205},
+\texttt{221}, \texttt{225} et \texttt{280}, sont des réglages de départ que l'administrateur peut
+modifier, non une lecture de la loi.
+\end{keshnote}
+
 \subsection{Visualisation et exports}\label{sec:rapports-exports}
 
 \paragraph{Naviguer dans les rapports.} L'onglet, l'exercice, la période, la présentation du bilan, du compte de
@@ -5580,7 +5661,8 @@ configuration de production. Chaque étape est précédée de ce qu'elle a chang
 la société modifiée (langue, type d'organisation, langue comptable,
 coordonnées), le compte bancaire créé ou modifié --- sans jamais l'IBAN en clair
 ---, puis, à la finalisation, les réglages de facturation, les taux de TVA et le
-premier exercice. Le \textbf{plan comptable chargé s'inscrit en une seule entrée}
+premier exercice~; s'y ajoute l'entrée \emph{Jeu suisse de codes TVA installé} (type
+\emph{Code TVA}), dont le détail liste les codes et les taux installés. Le \textbf{plan comptable chargé s'inscrit en une seule entrée}
 (\emph{Plan comptable chargé}, type \emph{Compte}), qui liste les comptes
 créés~: filtrer sur le type \emph{Compte} et un numéro d'entité ne retrouve
 \textbf{pas} la création d'un compte du plan livré --- ouvrez le détail de cette
@@ -5589,9 +5671,12 @@ n'est pas inscrite~: seule la configuration qui suit l'est.
 
 Sur le chemin de démonstration, le \textbf{chargement des données de
 démonstration} s'inscrit en \textbf{une seule entrée} (\emph{Données de
-démonstration chargées}, type \emph{Installation}), suivie de l'étape franchie~;
+démonstration chargées}, type \emph{Installation}), précédée de l'entrée \emph{Jeu
+suisse de codes TVA installé} et suivie de l'étape franchie~;
 son détail donne la société, le nombre de comptes créés, l'exercice, le nombre de
-taux de TVA créés et si les réglages de facturation l'ont été. Les données
+taux de TVA créés --- les quatre taux en vigueur seulement~: les codes et les taux de
+2018 à 2023 sont au détail de l'entrée du jeu suisse --- et si les réglages de
+facturation l'ont été. Les données
 elles-mêmes n'ont pas d'entrée chacune. \keshAttention\ \emph{Cette entrée n'est écrite que
 lorsque le chargement aboutit.} Un chargement interrompu peut laisser une partie
 des données de démonstration --- la société renommée, le plan comptable,
