@@ -718,6 +718,15 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `AccountRole` du frontend ne gagne les rôles différés qu'à 81-5b, et 81-5a ne touche pas `accounts.types.ts`
   (indépendance des deux filles, C-5-21). Sur un compte de rôle différé, la cellule du code est désactivée. Réversible
   (le paramètre se resserre une fois les deux filles fusionnées).
+- **C-5-30** (validation P8 de 81-5a, 2026-12-05) — Deux précisions du formulaire. (a) **Le groupe ne suit `groupFor`
+  qu'à la pose d'un code** (neuf, changé, ou *Aucun*) ; le changement de compte ne re-dérive que le rôle, et
+  `groupFor` rend le groupe actuel d'une ligne dont le code ne change pas. Alternative : regrouper aussi au changement
+  de compte (lecture de la P7, L-1) ; écartée — une base du second groupe relu d'un même code passait au premier, la
+  ligne de TVA du second restait sans base. Précise C-5-3 et C-5-27 b. (b) **Sur un compte de rôle différé, une ligne
+  qui porte déjà un code** (choisi ou relu, gardé au changement de compte) garde une cellule qui n'offre que *Aucun*,
+  pour que le refus `VAT_BASE_LINE_ON_VAT_ACCOUNT` ait un remède à l'écran ; sans code, la cellule reste désactivée.
+  Alternative : retirer le code d'office ; écartée (un code choisi ou relu n'est jamais retiré sans geste, AC-3).
+  Précise C-5-24. Réversible.
 - **C-5-25** (validation P3 de 81-5b, 2026-12-05) — Écran des comptes : le champ « Code TVA par défaut » s'affiche
   quand la liste des codes s'est chargée **et** que le compte porte déjà un défaut, ou que la liste compte un code actif
   et que la société a au moins une inscription TVA (`GET /vat-settings`, `registrations` non vide ; lecture en échec :

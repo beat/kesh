@@ -127,7 +127,8 @@ de leurs mocks, et des tests neufs constatent l'absence d'appel sans code, **et*
 statut `not_registered`) ni colonne, ni avis, ni taux, ni proposition ; `year_not_set` : colonne et avis ; `subject` :
 colonne ; statut illisible : colonne et avis ; ligne relue codée sous `not_registered` : colonne. **Les pages**, elles,
 chargent la liste : `GET /vat-codes?includeInactive=true` (le libellé d'un code inactif
-porté par une ligne, AC-10, en dépend), par le client de 81-1b, **dans leur lot tolérant** (`Promise.allSettled`,
+porté par une ligne, AC-10, en dépend), par le client de 81-1b (`listVatCodes()`, `vat-codes.api.ts:26` sur sa
+branche, qui pose déjà `includeInactive=true` ; relu à T0 — validation P8, L-5), **dans leur lot tolérant** (`Promise.allSettled`,
 patron de `listProjects` : `+page.svelte:141-168`, `[id]/+page.svelte:261-280`) ; un échec rend `[]` (formulaire sans
 colonne, sauf pour une ligne qui porte un code, ci-dessus, et sans effet sur l'AC-7). La fiche `[id]` charge **une
 seule fois** (au lot de `:261`) et sert aussi le formulaire de modification (`:610`, dont `editProjects` se charge à
@@ -204,7 +205,9 @@ reproposition d'un changement de date rend `null` ; code choisi gardé dans les 
 - **rôle dérivé du compte** (C-5-11) : une ligne codée sur un compte de rôle `VatPayable` ou `VatRecoverable` est
   `tax`, toute autre ligne codée est `base` (les rôles différés ne sont pas offerts, `VAT_ROLE_DEFERRED_NOT_SUPPORTED`
   jusqu'à TVA-7 : sur un compte de rôle `VatPayableDeferred` ou `VatRecoverableDeferred`, la cellule du code est
-  désactivée, aucun code n'est posé ni proposé). **Un seul prédicat de rôle** *(validation P3, M-3)* :
+  désactivée, aucun code n'est posé ni proposé — **sauf si la ligne porte déjà un code** (choisi ou relu, gardé au
+  changement de compte, AC-3) : la cellule n'offre alors que *Aucun*, pour que le refus du serveur
+  (`VAT_BASE_LINE_ON_VAT_ACCOUNT`, AC-8) ait un remède à l'écran ; validation P8, L-3). **Un seul prédicat de rôle** *(validation P3, M-3)* :
   `isVatAccountRole(role: string | null)`, `vat-lines.ts`, vrai pour les **quatre** rôles de TVA, `isVatTaxRole` pour les
   deux rôles `tax` — **paramètre élargi à `string | null`**, parce que le type `AccountRole` du frontend
   (`accounts.types.ts:10-20`) ne gagne les deux rôles différés qu'à 81-5b (choix C-5-24) : 81-5a ne touche pas
@@ -220,8 +223,11 @@ reproposition d'un changement de date rend `null` ; code choisi gardé dans les 
   un numéro « libre » compté sur les seules bases rendait à la base passée au code B le numéro de la ligne de TVA du
   code A, soit `VAT_GROUP_MIXED_CODES` — le défaut même que la règle vient lever)* ; *Aucun* lui retire tout groupe. Une ligne neuve codée suit la même règle. La ligne `tax` d'un groupe que ses bases ont quitté reste dans son
   groupe, quelle que soit son origine (relue, saisie, ajoutée par le bouton) : elle n'est jamais retirée d'office, et la
-  « Base déclarée » s'affiche (ci-dessous). Fonction pure `groupFor(lines, uid, codeId)` de `vat-lines.ts`, testée : changement de code
-  d'une base relue, deux groupes relus au même code, *Aucun*, **base relue passée du code A au code B dont la ligne
+  « Base déclarée » s'affiche (ci-dessous). Fonction pure `groupFor(lines, uid, codeId)` de `vat-lines.ts`, appelée à
+  la **seule pose d'un code** (jamais au changement de compte, qui ne re-dérive que le rôle : AC-7 ; validation P8,
+  M-1), et qui rend le groupe actuel de la ligne quand `codeId` est son code actuel ; testée : changement de code
+  d'une base relue, deux groupes relus au même code, **compte changé sur une base du second groupe relu : groupe
+  gardé**, *Aucun*, **base relue passée du code A au code B dont la ligne
   `tax` du code A est gardée : le groupe de B n'est pas celui de la ligne `tax` de A** ;
 - **ligne de TVA sur bouton** *(validation P6, C-0-5 : remplace la génération automatique des P1 à P5 — éligibilité
   par geste, marque « touchée », réévaluation des arrivées asynchrones, recalcul tant que non retouchée, retrait
@@ -250,12 +256,13 @@ reproposition d'un changement de date rend `null` ; code choisi gardé dans les 
   absent, sans avis propre (l'avis de l'AC-2 ou le refus de `canSubmit` suffisent). Une ligne **codée** sur le compte de
   TVA est la ligne `tax` de **son** groupe : elle n'ôte pas le bouton d'un **autre** groupe (C-5-19 a) ;
 - **au clic** — un geste de l'utilisateur, aux seuls états où `canWriteEntry(phase)` l'admet (le bouton est désactivé
-  hors saisie, comme les autres contrôles) ; synchrone, aucun appel au serveur : le formulaire calcule `B` = somme nette
-  des bases du groupe en valeur absolue, sur le CHF de chaque ligne (`debit` / `credit`, jamais le montant en devise),
-  le montant `lineVatAmount(B, taux)` (`vat-purchase.ts:40`, parité avec `line_vat_amount` du serveur ; DRY : aucune
-  seconde fonction d'arrondi), et **insère** une ligne `tax` du même code et du même groupe, **du même côté** que la base
+  hors saisie, comme les autres contrôles) ; synchrone, aucun appel au serveur : le formulaire **insère le plan rendu
+  par `taxLineOffer`**, sans rien recalculer (validation P7, L-2 ; validation P8, L-2 : cette puce disait encore « le
+  formulaire calcule ») — plan où `B` = somme nette des bases du groupe en valeur absolue, sur le CHF de chaque ligne
+  (`debit` / `credit`, jamais le montant en devise), le montant `lineVatAmount(B, taux)` (`vat-purchase.ts:40`, parité
+  avec `line_vat_amount` du serveur ; DRY : aucune seconde fonction d'arrondi), soit une ligne `tax` du même code et du même groupe, **du même côté** que la base
   (crédit pour une vente au crédit, débit pour un achat au débit ; sens net de la somme des bases), sur le compte du rôle
-  voulu, **juste après la dernière ligne de base** du groupe (une ligne vide du brouillon n'est jamais écrasée, une
+  voulu, insérée **juste après la dernière ligne de base** du groupe (une ligne vide du brouillon n'est jamais écrasée, une
   ligne vide de fin de tableau reste), **par une fonction unique d'insertion** qui décale `lineRefusals` et `rateNotAfc`
   par une fonction neuve `shiftAfterInsertion`, symétrique de `shiftAfterRemoval` (`JournalEntryForm.svelte:668`) —
   comme `removeLine` (`:678`) décale par celle-ci au retrait (validation P3, M-1) ; code partiellement déductible : la
@@ -339,8 +346,13 @@ pour la garde de cardinalité (`CARDINALITES`) ; « Ligne n » est le rang **du 
 **AC-7 — Envoi : `vat` de chaque ligne, au `POST` comme au `PUT`.** `LineDraft` (`form-helpers.ts:14-34`) gagne
 `vat?: LineVatDraft` (`codeId`, `role`, `group`, `baseAmount`, plus l'état d'écran du **code** : provenance,
 « choisie » ; **le rôle se dérive du compte (AC-4) à la pose du code et à chaque changement de compte, et le groupe
-suit `groupFor` aux mêmes moments — jamais au renvoi : une ligne relue dont ni le code ni le compte ne changent part
-au `PUT` avec son rôle et son groupe relus, à l'identique** *(validation P7, L-1)*) ; **aucune autre marque** *(validation P6, C-0-5 : `vatMark` — `group`, `part`, `touched` — et l'état
+suit `groupFor` à la seule pose d'un code (code neuf ou changé, ou *Aucun*) — jamais au changement de compte ni au
+renvoi : une ligne relue dont le code ne change pas garde son groupe relu, même si son compte change, et une ligne
+relue dont ni le code ni le compte ne changent part au `PUT` avec son rôle et son groupe relus, à l'identique**
+*(validation P7, L-1 ; validation P8, M-1 : « le groupe suit `groupFor` aux mêmes moments », changement de compte
+compris, regroupait une base du second groupe relu d'un même code dans le premier — la ligne `tax` du second restait
+sans base, `VAT_TAX_LINE_WITHOUT_BASE` ou écart, sur une simple correction de compte, contre la règle de l'AC-4
+« une ligne relue garde son groupe tant que son code ne change pas »)*) ; **aucune autre marque** *(validation P6, C-0-5 : `vatMark` — `group`, `part`, `touched` — et l'état
 « TVA retirée » du module, posés en P3, n'ont plus d'objet, la ligne ajoutée par le bouton n'étant jamais recalculée ni
 retirée : supprimés)*. **Identité de ligne**
 *(validation P3, M-1)* : `LineDraft.uid?: number`, attribué par le module (compteur propre au formulaire) au premier
@@ -398,12 +410,13 @@ des refus de ligne (`VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE`, `VAT_RATE_NOT_VALID
 81-1b et 81-2b auraient ajouté, relu à T0) : un code du tableau qu'aucun des deux ne nomme
 (un code `VAT_*` neuf, à classer), ou un code d'une liste absent du tableau, rougit. Sonde : une liste à laquelle on
 retire un code rougit. (Le sous-ensemble « codes de ligne » ne se discerne pas dans le tableau : c'est pourquoi le test
-inventorie le reste.) Les onze codes de l'AC-8 ne sont **pas tous** au tableau de la § 10 par les fiches amont *(validation P7, M-2)* : 81-4b le
-complète de ses dix codes (AC-6 de 81-4b), mais 81-4a écrit `VAT_ROLE_DEFERRED_NOT_SUPPORTED` et
-`VAT_DEFAULT_ON_VAT_ACCOUNT` aux sections de l'écriture et des comptes, sans dire qu'elle les porte au tableau — et la
-garde, qui exige l'égalité exacte, rougirait sur un code de ses listes absent du tableau. T0 relit les lignes du
-tableau ; **pour tout code de `vat-refusals.ts` ou de `AUTRES_CODES_VAT` qui n'y figure pas, cette story ajoute sa
-ligne au tableau de `docs/api-external.md`** (statut, route, `details`, « depuis la release de l'Epic 81 » ; document,
+inventorie le reste.) Les onze codes de l'AC-8 et `VAT_DEFAULT_ON_VAT_ACCOUNT` sont portés au tableau de la § 10 par
+les fiches amont : 81-4b le complète de ses dix codes (AC-6 de 81-4b), 81-4a de ses deux (fiche 81-4a, AC-8 : « (§ 10) :
+les deux codes de cette story » ; constaté sur sa branche, `docs/api-external.md:1851-1852` à `23a8ebebb`)
+*(validation P8, L-1 : la remédiation de la P7, M-2, posait le contraire pour 81-4a, sur une prémisse fausse)*. La
+garde exigeant l'égalité exacte, T0 relit néanmoins les lignes du tableau après les fusions ; **pour tout code de
+`vat-refusals.ts` ou de `AUTRES_CODES_VAT` qui n'y figurerait pas, cette story ajoute sa ligne au tableau de
+`docs/api-external.md`** (statut, route, `details`, « depuis la release de l'Epic 81 » ; document,
 hors modules ; G25 de `textes_coherents.rs` relue), au lieu d'affaiblir la garde. La saisie reste modifiable (J1), comme pour les autres refus.
 
 **AC-9 — Assistant TVA achat : inchangé dans son calcul, ses lignes codées par le formulaire.** `VatPurchaseAssistant`
@@ -427,8 +440,8 @@ AC-5) ; quand le **taux choisi** à l'assistant diffère de celui de la catégor
 laisse le serveur avertir (l'écart de taux est une vraie information). La proposition de l'insertion est un appel
 asynchrone : elle suit l'AC-2 (`inflight`, `canWriteEntry`) ; l'insertion ne l'attend pas pour s'afficher, et le
 codage arrive ensuite sur les lignes que l'assistant vient de poser (repérées par leur `uid`, AC-7, non par leur rang) ;
-**il suit les règles de l'AC-3** : réponse ignorée si le compte ou la date ont changé depuis, ou si la ligne de charge a
-été codée par l'utilisateur, et **aucune des deux lignes n'est codée si l'une a disparu** (« ensemble ou pas du tout »,
+**il suit les règles de l'AC-3** : réponse ignorée si la date, le compte de la ligne de charge **ou celui de la ligne
+d'impôt préalable** ont changé depuis (validation P8, L-4), ou si l'une des deux lignes a été codée par l'utilisateur, et **aucune des deux lignes n'est codée si l'une a disparu** (« ensemble ou pas du tout »,
 validation P7, L-4).
 Tests : `JournalEntryForm.assistant.test.ts` reste vert sans modification ; tests neufs : insertion codée (effective,
 code d'achat proposé), insertion non codée (pas de proposition ; TDFN ; compte désigné sans rôle ; code à
@@ -537,7 +550,8 @@ Tests d'abord, constatés rouges, puis le code.
   (`assets/charts/*.json`) ; `sitesTotal`, `sitesGabarit`, `sitesNonResolus`, `relais`, `CANDIDATES_ATTENDUES` et la
   partition de `i18n-libelle-en-dur.test.ts` relus ; `vat-code-visibility.ts` (posé ou non par 81-5b) et `codeLabel`
   de 81-1b relus ; appelants de `updateJournalEntry` regreppés (AC-7) ; lignes
-  `` | `<statut>` | `VAT_…` | `` du tableau de la § 10 de `docs/api-external.md`, tous statuts (AC-8).
+  `` | `<statut>` | `VAT_…` | `` du tableau de la § 10 de `docs/api-external.md`, tous statuts (AC-8) ; **points de la
+  validation P8 à recontrôler** (dernière passe permise : liste au Change Log, entrée « Validation P8 »).
 - [ ] **T1 — Logique pure** (AC-4, AC-5, AC-6 a, AC-8) : `vat-lines.test.ts`, `vat-refusals.test.ts` (rouges), puis
   `vat-lines.ts`, `vat-refusals.ts`.
 - [ ] **T2 — Types et clients** (AC-3, AC-6 b, AC-7) : types des écritures ; `proposeVatCode` (test du client).
@@ -637,7 +651,8 @@ C-5-27 (validation P4 : prédicat d'affichage partagé avec 81-5b, groupe d'une 
 génération par groupe éligible, est remplacée par C-0-5), C-5-29 (validation P5 : numéro de groupe libre sur toutes
 les lignes ; ses parts (a) et (b), marque d'éligibilité et rattrapage, sont remplacées par C-0-5), **C-0-5**
 (validation P6, décision de l'orchestrateur : ligne de TVA sur bouton, aucun rattrapage ; remplace C-5-4, C-5-15,
-C-5-19 c, la part « marques » de C-5-23, C-5-27 c, C-5-29 a et b ; tranche Q-5-1).
+C-5-19 c, la part « marques » de C-5-23, C-5-27 c, C-5-29 a et b ; tranche Q-5-1), C-5-30 (validation P8 : groupe
+recalculé à la seule pose d'un code ; *Aucun* offert sur un compte de rôle différé qui porte un code).
 Validation P3 : colonne conditionnée au statut TVA (Q-5-8, C-5-22), identité de ligne (C-5-23 ; ses marques sont
 retirées par C-0-5), prédicat de rôle élargi à `string | null` (C-5-24).
 Concernent cette fiche : ligne de TVA sur bouton (Q-5-1, **tranchée** en P6 par C-0-5) ; ligne de TVA au compte par
@@ -833,6 +848,43 @@ la part « comptes » de C-5-16 et de C-5-18 sont à 81-5b.
   `i18n-libelle-en-dur.test.ts` (195, 174) ; kinds de code, `includeInactive`, rôles des routes de codes (tous rôles).
   Valeurs grepées après chaque patch : `aucune ligne de TVA`, `attendu`, `onze codes`, `tableau`, `recalcul`, `TDFN`,
   `ensemble ou pas du tout`, `baseAmount`. Statut inchangé (`drafted`) ; une passe P8, la dernière permise, est due.
+
+- 2026-12-05 — **Validation P8** (passe P8, dernière permise, contexte frais ; rapport hors dépôt) : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 5 LOW** avant remédiation, tous remédiés. MEDIUM — **M-1** (né de la remédiation P7, L-1) : l'AC-7
+  faisait suivre `groupFor` au groupe « à la pose du code et à chaque changement de compte », contre la règle de l'AC-4
+  (« une ligne relue garde son groupe tant que son code ne change pas ») : une correction de compte sur une base du
+  second groupe relu d'un même code l'aurait passée au premier, la ligne de TVA du second restant sans base
+  (`VAT_TAX_LINE_WITHOUT_BASE`, ou écart) — le groupe ne suit `groupFor` qu'à la pose d'un code, le changement de compte
+  ne re-dérive que le rôle, `groupFor` rend le groupe actuel d'une ligne dont le code ne change pas (AC-4, AC-7,
+  C-5-30 a). LOW — L-1 la remédiation P7 M-2 posait à tort que 81-4a ne porte pas ses deux codes au tableau de la § 10 :
+  sa fiche le dit (AC-8 de 81-4a, « (§ 10) : les deux codes de cette story ») et sa branche le fait
+  (`docs/api-external.md:1851-1852` à `23a8ebebb`) ; prémisse corrigée, repli conditionnel gardé (AC-8) ; L-2 la puce
+  « au clic » de l'AC-4 disait encore « le formulaire calcule », résidu de la P7 L-2 : le clic insère le plan de
+  `taxLineOffer` ; L-3 ligne codée passée à un compte de rôle différé : cellule désactivée, code gardé, refus sans
+  remède — la cellule offre *Aucun* (AC-4, C-5-30 b) ; L-4 codage tardif de l'assistant : « le compte » précisé (charge
+  **et** impôt préalable), une ligne codée par l'utilisateur (l'une ou l'autre) arrête le codage (AC-9) ; L-5 client
+  `listVatCodes()` de 81-1b nommé (AC-1). Relus sans écart : citations du formulaire (`:193-196`, `:246`, `:249`,
+  `:306-307`, `:321-325`, `:668`, `:678-680`, `:695`, `:716-718`, `:781`, `:843-845`, `:1134-1138`), `vat-purchase.ts:40`,
+  `form-helpers.ts:14`, `:55`, `:73`, `journal-entries.types.ts:11`, `:62`, `:158`, `:175`, `:190`, `:213`,
+  `AccountAutocomplete.svelte:229-237`, `chart_of_accounts/mod.rs:121-135`, `vat-settings.api.ts:34`,
+  `vat-settings.types.ts:58-64`, `i18n-keys.test.ts:1458` (4317) et `:1912` (12 et 14), `i18n-libelle-en-dur.test.ts`
+  (195, 174), appelant unique de `updateJournalEntry` (`:781`), `codeLabel` (`vat-codes-labels.ts:85`, branche de 81-1b),
+  règle d'écart, attendu non nul, rangs 3 à 10 et scission de 81-4b (AC-4, AC-5 de sa fiche), § 10 de
+  `docs/api-external.md` (huit lignes `VAT_*` ici, plus deux sur la branche de 81-4a). Valeurs grepées après chaque
+  patch : `aux mêmes moments`, `pas tous`, `sans dire qu'elle`, `le formulaire calcule`, `compte ou la date`,
+  `désactivée`, `groupFor`, `changement de compte`. **À recontrôler au T0** (dernière passe : ces remédiations ne sont
+  relues par aucune passe) : (1) AC-7, « le groupe suit `groupFor` à la seule pose d'un code », et AC-4, « appelée à la
+  seule pose d'un code … rend le groupe actuel » — prémisse : aucun autre geste que la pose d'un code ne doit changer le
+  groupe ; vérifier que le rôle re-dérivé au changement de compte (base ↔ `tax`) ne laisse pas une ligne `tax` hors du
+  groupe de son code, et que le test « compte changé sur une base du second groupe relu : groupe gardé » est écrit ;
+  (2) AC-4, cellule d'un compte de rôle différé qui n'offre que *Aucun* quand la ligne porte un code — prémisse : 81-4a
+  admet des comptes de rôle différé au plan (rôles déclarés, `VAT_DEFAULT_ON_VAT_ACCOUNT` les cite) et 81-4b les refuse
+  en base au rang 7 ; (3) AC-8, prémisse « 81-4a et 81-4b portent leurs codes au tableau de la § 10 » — relire les
+  lignes du tableau après les fusions ; (4) AC-9, codage tardif de l'assistant arrêté si l'un des deux comptes ou la
+  date a changé, ou si l'une des deux lignes a été codée par l'utilisateur ; (5) AC-1, `listVatCodes()`
+  (`vat-codes.api.ts:26` sur la branche de 81-1b). Statut inchangé (`drafted`) : la boucle se clôt au plafond de huit
+  passes sur un MEDIUM corrigé sans passe de plus, aux deux conditions du `CLAUDE.md` (recontrôle au T0 ci-dessus,
+  déclaré au Change Log du développement, ligne lue citée).
 
 ## Correspondance avec la fiche mère
 
