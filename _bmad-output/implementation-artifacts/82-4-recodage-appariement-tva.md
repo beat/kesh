@@ -67,9 +67,9 @@ Cette fiche mère ne se développe pas.
 
 | Story | Ce que l'appariement en attend | État au 2026-12-05 |
 |---|---|---|
-| **82-2a** (geste, serveur) | `line_attributes::apply_in_tx` et son contrat par appel (AC-9, C-82-2-18 : rien d'écrit sur un refus, points de sauvegarde au choix de l'appelant ; C-82-2-19 : comptes lus sans refus de validité) ; refus `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` ; audit `journal_entry.line_attributes_changed` | fiche **`drafted`** (validation P6 faite) |
-| **82-3b** (recodage, serveur) | module `vat_recoding.rs` (kesh-core : `attribuer_groupes`, `premiere_annee_assujettie_reglee` ; kesh-db : lecture de page, `screen_freeze_facts_many`, application en lot, `refus_d_element`, `RefusRecodage`), projection des écritures (`entries[]`), contrôles à blanc, bornes du lot, `FailedRecoding` et la fonction de détails partagée, raison `VAT_LINE_TO_PAIR` | fiche **`drafted`** (validation P3 faite) |
-| **82-3c** (recodage, écran) | page `/journal-entries/vat-recoding`, `VatRecodingScreen.svelte`, `etatEcriture`, `corpsApplication`, `motifRefus`, filtres, pagination, accusé, compte rendu | fiche **`drafted`** (validation P3 faite) |
+| **82-2a** (geste, serveur) | `line_attributes::apply_in_tx` et son contrat par appel (AC-9, C-82-2-18 : rien d'écrit sur un refus, points de sauvegarde au choix de l'appelant ; C-82-2-19 : comptes lus sans refus de validité) ; refus `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` ; audit `journal_entry.line_attributes_changed` | fiche **`ready-for-dev`** (validation P8 faite) |
+| **82-3b** (recodage, serveur) | module `vat_recoding.rs` (kesh-core : `attribuer_groupes`, `premiere_annee_assujettie_reglee` ; kesh-db : lecture de page, `screen_freeze_facts_many`, application en lot, `refus_d_element`, `RefusRecodage`), projection des écritures (`entries[]`), contrôles à blanc, bornes du lot, `FailedRecoding` et la fonction de détails partagée, raison `VAT_LINE_TO_PAIR` | fiche **`drafted`** (validation P4 faite) |
+| **82-3c** (recodage, écran) | page `/journal-entries/vat-recoding`, `VatRecodingScreen.svelte`, `etatEcriture`, `corpsApplication`, `motifRefus`, filtres, pagination, accusé, compte rendu | fiche **`drafted`** (validation P4 faite) |
 | **81-4a** (ligne codée, schéma) | colonnes `journal_entry_lines.vat_*`, `LineVat`, `VatLineRole`, `AccountRole::is_vat_account` (`crates/kesh-db/src/entities/account.rs:158` sur sa branche) | code **en revue**, non fusionnée |
 | **81-4b** (proposition, contrôles) | `proposer_code`, `controler_lignes`, `CodeLu`, le calcul de l'attendu de l'AC-5 (avertissement base × taux, part déductible) | fiche **`drafted`** |
 | **81-3**, **81-2a**, **81-1a** | statut à la date (méthode, convenu / reçu), taux daté, codes (genre, catégorie, `deductible_pct`) | **fusionnées** |
@@ -118,3 +118,5 @@ Voir les sections *Notes de version* de 82-4a et 82-4b.
   `PUT` pour l'écriture d'une pièce ou une contre-passation (garde d'écriture du `PUT`), alignée sur 82-4a depuis sa
   validation P1. 82-4a compte cinq modules au plus (une ligne d'un test du paquet `frontend`, C-82-4a-14) : aucun
   changement de découpage ; statut `split` inchangé.
+- 2026-12-05 — Mise à jour par la **validation P4 de 82-4a** (rapport `82-4a-validate-p4.md`) : états des dépendances
+  (82-2a `ready-for-dev`, 82-3b validation P4, 82-3c validation P4). Aucun changement de découpage ; statut `split` inchangé.
