@@ -740,6 +740,18 @@ produit sont écrites à part, et le développement suit la proposition de la co
   requête porte alors le rôle et `defaultVatCodeId: null`, que 81-4a doit juger sur l'état résultant (contrôle à T0 ;
   sinon la story s'arrête et le dit). (d) *Aucun* réemploie `accounts-mirror-none`. Précise C-5-8, C-5-25, C-5-27.
   Réversible.
+- **C-5-29** (validation P5 de 81-5a, 2026-12-05) — Trois précisions de la règle du geste (C-5-27 c) et du groupe
+  (C-5-27 b). (a) **La marque d'éligibilité est portée par la ligne** (son `uid`), non par le groupe : une ligne sans
+  code n'a pas de groupe, que la proposition crée ; un groupe est éligible s'il compte une base touchée, et un groupe
+  qui compte une ligne dont le `vat` a été relu à l'ouverture est « gardé » (jamais généré tant que son code ne change
+  pas). Alternative : marque par groupe, écartée (rien à marquer au geste du parcours nominal). (b) **Le rattrapage des
+  propositions est borné aux comptes choisis par l'utilisateur dans la session** (registre des demandes différées) :
+  en modification, tous les comptes sont posés au montage et le statut arrive ensuite ; sans cette borne, ouvrir une
+  écriture pour en changer le libellé aurait codé ses lignes. Alternative : rattraper toute ligne sans code ; écartée
+  (écriture silencieuse sur une écriture relue). (c) **Numéro de groupe libre** = porté par aucune ligne, ligne de TVA
+  comprise, quel que soit son code (sans quoi la base passée au code B reprenait le numéro de la ligne de TVA du code
+  A). S'ajoutent deux précisions sans alternative : évaluation de génération idempotente, et statut et taux datés
+  (aucun recalcul sur ceux d'une autre date). Précise C-5-3, C-5-15, C-5-27. Réversible.
 
 ## Questions produit
 

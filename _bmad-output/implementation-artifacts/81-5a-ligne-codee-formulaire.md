@@ -152,7 +152,10 @@ vol —, et n'écrivent la saisie qu'aux états où `canWriteEntry(phase)` l'adm
 formation du corps gardé, J2b et suivants). Le rebond du changement de date est **vidé à l'envoi**, comme
 `refreshOnDate.flush()` (`:695`) : sans quoi une date changée juste avant *Valider* partirait avec le statut et les
 lignes générées de l'ancienne date (validation P2, L-7). Test : une proposition en vol à l'envoi est attendue, la ligne
-part avec son code ; une date changée puis envoyée aussitôt part après le statut de la nouvelle date.
+part avec son code (cas où l'arrivée ne génère rien : TDFN, ou ligne de TVA déjà saisie sans code, AC-4) ; **si
+l'arrivée génère une ligne, l'écriture n'est plus équilibrée** (AC-4 : la saisie hors taxe) : `canSubmit` la refuse,
+l'envoi s'interrompt en `J1` (création) et la ligne de TVA apparaît sous le bandeau d'équilibre, sans message d'erreur
+*(validation P5, L-3)* ; une date changée puis envoyée aussitôt part après le statut de la nouvelle date.
 
 **AC-3 — Proposition du code.** Au choix d'un compte sur une ligne (`selectAccount`, `:321`), si la colonne est
 affichée et que la ligne n'a pas de code **choisi par l'utilisateur**, le formulaire appelle
@@ -163,11 +166,18 @@ proposition ne la touche plus. Au changement de date, les lignes dont le code vi
 (la méthode a pu changer) ; une réponse périmée (compte ou date changés depuis) est ignorée (compteur de séquence
 **par `uid` de ligne**, AC-7, jamais par rang — une ligne insérée ou retirée entre-temps ne déplace pas la
 réponse —, patron `reloadSeq`). **Rattrapage des lignes laissées sans demande** *(validation P3, L-5 ; étendu en
-validation P4, M-1)* : une ligne dont le compte a été posé **sans** que la demande parte — date illisible ou hors bornes
+validation P4, M-1 ; borné en validation P5, M-2)* : une ligne dont le compte a été posé **par un geste de
+l'utilisateur dans la session** (`selectAccount`) **sans** que la demande parte — date illisible ou hors bornes
 (`lookupDateValid` faux), ou **colonne encore masquée** (premier statut non arrivé, ou date d'une période non inscrite
 puis changée pour une période inscrite) — est proposée à son tour, sans code **choisi** ni **relu**, dès que les deux
 conditions tiennent : date valide **et** colonne affichée. Le rattrapage est une conséquence du geste qui a posé le
-compte (AC-4, règle du geste). Un compte de rôle de TVA (`isVatAccountRole`, `vat-lines.ts`, AC-4 :
+compte (AC-4, règle du geste) : `selectAccount` inscrit l'`uid` de la ligne au registre des **demandes différées** du
+module quand il ne lance pas la demande, et seul ce registre est rattrapé. **Une ligne relue, ou dont le compte n'a
+jamais été choisi dans la session, n'y est jamais** *(validation P5, M-2 : en modification, tous les comptes sont
+posés au montage et la colonne n'apparaît qu'à l'arrivée du statut — c'est le parcours ordinaire ; lu sans cette borne,
+le rattrapage aurait codé chaque ligne sans code d'une écriture ouverte pour n'en changer que le libellé, et le `PUT`
+l'aurait enregistré)* ; le registre se vide à la demande partie, au choix d'un code ou d'*Aucun*, au changement de
+compte, et par `applyAssistant`. Un compte de rôle de TVA (`isVatAccountRole`, `vat-lines.ts`, AC-4 :
 `VatPayable`, `VatRecoverable` ou une variante différée) n'est jamais
 proposé (aucun défaut, C-4a) : le formulaire ne fait pas l'appel. Un code **choisi ou relu** reste sur la ligne quand
 le compte change (le code est visible dans la colonne, le serveur juge aux rangs 6 à 8) : seul un code **proposé** suit
@@ -185,7 +195,9 @@ provenance se choisit par deux appels littéraux (`account` / `equivalence`), no
 Tests : proposition posée, `null`, réponse périmée ignorée, ligne choisie non touchée, reproposition au changement de
 date, les deux voies de `selectAccount`, un compte de TVA qui ne fait aucun appel ; **rattrapage** : compte choisi
 avant l'arrivée du premier statut, puis statut `subject` → proposition partie et code posé ; compte choisi sous une date
-`not_registered`, date changée pour une date `subject` → proposition partie ; **code proposé retiré** quand le
+`not_registered`, date changée pour une date `subject` → proposition partie ; **écriture relue, ligne sans code sur un
+compte à défaut, statut `subject` arrivé après le montage → aucune proposition, aucun `vat` au `PUT`** (rouge sur un
+rattrapage de toutes les lignes) ; **code proposé retiré** quand le
 compte passe à un compte sans défaut (réponse `null`), à un compte de TVA, ou quand la proposition échoue, et quand la
 reproposition d'un changement de date rend `null` ; code choisi gardé dans les mêmes cas.
 
@@ -205,11 +217,14 @@ reproposition d'un changement de date rend `null` ; code choisi gardé dans les 
   relue garde son groupe », lu à la lettre, laissait une base passée du code A au code B dans le groupe de A —
   `VAT_GROUP_MIXED_CODES`, rang 9, que l'utilisateur ne peut pas lever, l'écran n'ayant pas de sélecteur de groupe)*
   quitte son groupe et prend celui des autres lignes `base` du nouveau code — le **plus petit** numéro s'il y en a
-  plusieurs (écriture relue à deux groupes du même code) —, sinon le plus petit numéro libre ; *Aucun* lui retire tout
-  groupe. Une ligne neuve codée suit la même règle. La ligne `tax` d'un groupe que ses bases ont quitté reste dans son
+  plusieurs (écriture relue à deux groupes du même code) —, sinon le plus petit numéro libre — **libre = porté par aucune ligne du tableau, ligne `tax` et
+  part non déductible comprises, quel que soit son code** *(validation P5, M-3 : la ligne `tax` du groupe quitté y reste ;
+  un numéro « libre » compté sur les seules bases rendait à la base passée au code B le numéro de la ligne de TVA du
+  code A, soit `VAT_GROUP_MIXED_CODES` — le défaut même que la règle vient lever)* ; *Aucun* lui retire tout groupe. Une ligne neuve codée suit la même règle. La ligne `tax` d'un groupe que ses bases ont quitté reste dans son
   groupe (relue ou retouchée : gardée, et la « Base déclarée » s'affiche, ci-dessous ; générée et non retouchée : retirée,
   cycle de vie ci-dessous). Fonction pure `groupFor(lines, uid, codeId)` de `vat-lines.ts`, testée : changement de code
-  d'une base relue, deux groupes relus au même code, *Aucun* ;
+  d'une base relue, deux groupes relus au même code, *Aucun*, **base relue passée du code A au code B dont la ligne
+  `tax` du code A est gardée : le groupe de B n'est pas celui de la ligne `tax` de A** ;
 - **génération** : si la méthode à la date est `effective`, pour un groupe dont le code est de genre `sale` ou
   `purchase` **avec** une catégorie de taux, qui n'a **aucune** ligne `tax`, le formulaire **ajoute** une ligne `tax`
   du même code et du même groupe, **du même côté** que la base (crédit pour une vente au crédit, débit pour un achat au
@@ -236,17 +251,27 @@ reproposition d'un changement de date rend `null` ; code choisi gardé dans les 
 - **quand la génération part — jamais seule, jamais sur une écriture relue** *(validation P1, H-1 : sans cette règle,
   ouvrir une écriture posée par l'API, ou saisir soi-même la ligne de TVA, doublait la TVA sans bruit)* : la génération
   ne s'exécute que **sur un geste de l'utilisateur dans la session** — choix ou changement de code, de compte ou de
-  montant d'une ligne de base, changement de date — et jamais au chargement. **Le geste rend le groupe éligible ; il
+  montant d'une ligne de base, changement de date — et jamais au chargement. **Le geste rend éligible le groupe de sa ligne, présent ou à venir (marque portée par la ligne, ci-dessous) ; il
   n'exige pas que tout soit prêt à son instant** *(validation P4, M-1 : lu comme un calcul fait dans le gestionnaire du
   geste, la règle ne générait rien dans le parcours nominal — le compte choisi, le code arrive ensuite par la proposition
-  — ni quand les taux ou le statut arrivent après la saisie d'une base)* : un geste sur une ligne de base marque son
-  groupe « éligible » (état du module, par groupe, remis à zéro avec le reste par `applyAssistant`) ; la génération d'un
-  groupe éligible s'évalue ensuite **à chaque changement de ses entrées**, qu'il vienne d'un geste ou d'une arrivée
-  asynchrone déclenchée par un geste ou par le montage — code posé par une proposition (AC-3), statut ou taux reçus
-  (AC-2), cours reçu (`syncDerivedChf`) — et seulement aux états où `canWriteEntry(phase)` l'admet. Un groupe jamais
-  touché par un geste (écriture relue, ouverte puis laissée) n'est jamais éligible. Elle **ne court pas** pour un groupe
-  relu (une ligne qui porte son `vat` à l'ouverture : son groupe est gardé tel quel, AC-7) tant que l'utilisateur
-  n'en change pas le code, et **ne court pas** quand l'écriture porte déjà une ligne **sans code** sur le compte de
+  — ni quand les taux ou le statut arrivent après la saisie d'une base)* : un geste sur une ligne de base marque **cette ligne**
+  (son `uid`) « touchée » — **la marque est portée par la ligne, non par le groupe** *(validation P5, M-1 : une ligne
+  sans code n'a pas de groupe, le groupe naît à l'arrivée de la proposition ; « marque son groupe », lu à la lettre,
+  n'avait rien à marquer dans le parcours nominal : compte choisi, code proposé ensuite)* ; **un groupe est éligible quand
+  il compte une ligne de base touchée** (registre des lignes touchées : état du module, remis à zéro avec le reste par
+  `applyAssistant`) ; la génération d'un groupe éligible s'évalue ensuite **à chaque changement de ses entrées**, qu'il
+  vienne d'un geste ou d'une arrivée asynchrone déclenchée par un geste ou par le montage — code posé par une proposition
+  (AC-3 : la ligne que la proposition code est celle dont le compte a été choisi, donc touchée), statut ou taux reçus
+  (AC-2), cours reçu (`syncDerivedChf`) — et seulement aux états où `canWriteEntry(phase)` l'admet. **Une évaluation est
+  idempotente** *(validation P5, L-1)* : sur des entrées inchangées elle n'écrit rien (aucune réécriture de `lines` qui
+  relancerait son propre effet) ; test : deux évaluations de suite, la seconde sans écriture. **Les entrées portent leur
+  date** *(validation P5, L-2)* : le statut et les taux d'une date ne servent qu'à l'écriture de cette date ; pendant la
+  lecture d'une nouvelle date, la génération attend (aucun recalcul sur le statut ou les taux de l'ancienne date), et
+  l'arrivée la reprend. Un groupe jamais touché par un geste (écriture relue, ouverte puis laissée) n'est jamais
+  éligible. Elle **ne court pas** pour un groupe **gardé** — groupe qui compte une ligne dont le `vat` a été **relu** à
+  l'ouverture (provenance « relue », AC-7 ; une ligne perd cette provenance dès que son code change) : il est gardé
+  tel quel, quels que soient les gestes (montant, compte, date), tant que l'utilisateur n'en change pas le code (le
+  changement de date ne touche aucune ligne : il fait réévaluer les groupes déjà éligibles, il n'en rend aucun éligible), et **ne court pas** quand l'écriture porte déjà une ligne **sans code** sur le compte de
   TVA voulu (c'est que l'utilisateur saisit la TVA lui-même) ; un avis sous le tableau le dit —
   « Une ligne de TVA est déjà saisie sur le compte n : codez-la pour la lier à sa base » —, et c'est alors le code que
   l'utilisateur pose sur cette ligne qui en fait la ligne `tax` du groupe de ce code (rôle dérivé du compte, groupe :
@@ -282,7 +307,9 @@ ligne de TVA déjà saisie **sans code** sur le compte voulu : aucune générati
 écriture relue codée à un code A (base et TVA), base ajoutée au code B : ligne de TVA du groupe B générée, sans avis
 (la ligne codée du groupe A ne bloque pas) ; changement de
 méthode par la date : ligne générée non retouchée retirée, retouchée gardée ; insertion après la dernière base ;
-**arrivées asynchrones** (validation P4, M-1) : compte choisi puis code posé par la proposition → ligne générée ;
+**arrivées asynchrones** (validation P4, M-1 ; P5, M-1) : compte choisi (ligne sans code, sans groupe) puis code posé
+par la proposition → ligne générée, ce qui prouve que la marque est portée par la ligne ; écriture relue dont on
+change le seul montant d'une base codée, ou la date → aucune ligne ;
 montant de base saisi avant l'arrivée des taux → ligne générée à leur arrivée ; écriture relue ouverte, statut et taux
 arrivés sans geste → aucune ligne ; retrait d'une ligne générée dans un tableau de deux lignes → une ligne vide la
 remplace (le formulaire garde ses deux lignes au moins, `removeLine`, `:679`).
@@ -600,7 +627,7 @@ Tests d'abord, constatés rouges, puis le code.
 - **Une réponse tardive n'écrit pas la saisie** : proposition, statut et taux arrivent après un clic de l'utilisateur,
   parfois après l'envoi ; `canWriteEntry` et `inflight` en décident (AC-2), comme pour les cours. **Mais une réponse
   tardive qu'un geste a déclenchée doit produire son effet** (validation P4, M-1) : le code proposé fait générer la
-  ligne de TVA d'un groupe éligible (AC-4), et la colonne qui apparaît fait proposer les comptes déjà posés (AC-3).
+  ligne de TVA d'un groupe éligible (AC-4), et la colonne qui apparaît fait proposer les comptes **que l'utilisateur a posés dans la session** (AC-3 : jamais ceux d'une écriture relue, validation P5, M-2).
 
 
 ### Notes de version (à reprendre au CHANGELOG à la release)
@@ -617,7 +644,8 @@ Tests d'abord, constatés rouges, puis le code.
 
 Q-5-1 à Q-5-8 au registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` ; choix C-5-1 à C-5-24,
 C-5-27 (validation P4 : prédicat d'affichage partagé avec 81-5b, groupe d'une ligne dont le code change, génération par
-groupe éligible).
+groupe éligible), C-5-29 (validation P5 : marque d'éligibilité portée par la ligne, rattrapage borné aux comptes choisis,
+numéro de groupe libre sur toutes les lignes).
 Validation P3 : colonne conditionnée au statut TVA (Q-5-8, C-5-22), identité de ligne et marques des lignes générées
 (C-5-23), prédicat de rôle élargi à `string | null` (C-5-24).
 Concernent cette fiche : génération automatique (Q-5-1) ; ligne générée au compte par rôle (Q-5-2) ; part non déductible
@@ -750,6 +778,24 @@ la part « comptes » de C-5-16 et de C-5-18 sont à 81-5b.
   grepées après chaque patch : `:323`, `qu'elle réemploie`, `les marques, la paire`, `role: 'base' | 'tax'`,
   `garde son groupe`, `elle ne disparaît pas`, `12 préfixes`, `C-5-1 à C-5-24`. Statut inchangé (`drafted`) ; une passe
   P5 (autre modèle, contexte frais) est due, et **81-5b doit nommer `showVatCodeField`** à son AC-1.
+- 2026-12-05 — **Validation P5** (passe P5, contexte frais ; rapport hors dépôt) : **0 CRITICAL, 0 HIGH, 3 MEDIUM,
+  3 LOW** avant remédiation, tous remédiés. Les trois MEDIUM naissent des remédiations de P4 (M-1 et M-2), refaites à
+  la main sur les trois parcours asynchrones. MEDIUM — **M-1** (né de la remédiation P4 M-1) : « un geste marque son
+  groupe éligible » ne pouvait rien marquer dans le parcours nominal, la ligne n'ayant pas de code, donc pas de groupe,
+  au moment du choix du compte : marque portée par la ligne (`uid`), groupe « gardé » défini par la provenance relue,
+  le changement de date ne rend rien éligible (AC-4, C-5-29 a) ; **M-2** (né de la remédiation P4 M-1, rattrapage) :
+  lu à la lettre, « compte posé sans que la demande parte » visait chaque ligne sans code d'une écriture ouverte en
+  modification (comptes posés au montage, statut arrivé ensuite), qui aurait été codée puis enregistrée au `PUT` :
+  rattrapage borné aux comptes choisis dans la session, registre des demandes différées (AC-3, Pièges, C-5-29 b) ;
+  **M-3** (né de la remédiation P4 M-2, `groupFor`) : « plus petit numéro libre » compté sur les bases rendait à la
+  base passée du code A au code B le numéro de la ligne de TVA gardée du code A, soit `VAT_GROUP_MIXED_CODES` : libre =
+  porté par aucune ligne (AC-4, C-5-29 c). LOW — L-1 évaluation de génération idempotente (sans quoi un effet qui lit
+  et écrit `lines` boucle) ; L-2 statut et taux datés, aucun recalcul sur ceux de l'ancienne date pendant la lecture
+  d'une nouvelle (AC-4) ; L-3 issue d'une proposition en vol à l'envoi qui génère une ligne (écriture déséquilibrée,
+  envoi interrompu en `J1`) (AC-2). Vérifiés sans écart : prédicat `showVatCodeField` et valeur `pending` (alignés avec
+  81-5b), citations de lignes du formulaire, compteurs de `i18n-keys.test.ts` et de `i18n-libelle-en-dur.test.ts`.
+  Valeurs grepées après chaque patch : `éligible`, `groupe relu`, `marque son`, `numéro libre`, `rattrap`, `C-5-27`.
+  Statut inchangé (`drafted`) ; une passe P6 est due (clôture seulement sur une passe sans finding au-dessus de LOW).
 
 ## Correspondance avec la fiche mère
 
