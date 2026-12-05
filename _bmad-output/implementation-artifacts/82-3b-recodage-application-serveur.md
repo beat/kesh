@@ -67,7 +67,7 @@ qu'aucun code ne soit posé sans ma confirmation ni qu'un gel soit contourné.
   (82-2, AC-3 pas 4). Une ligne d'une écriture refusée est montrée, **non sélectionnable**, avec sa cause.
 - **Le patron du lot** : `CLAUDE.md` § *Pattern batch — FailedProposal per-proposal* ; points de sauvegarde par élément
   dans une transaction (`crates/kesh-api/src/routes/reconciliation.rs:2236-2237`, `accept_batch` `:2192` ;
-  `crates/kesh-db/src/repositories/grouped_settlements.rs:45`, `:437`, et sa fonction `refuse` : un `ROLLBACK TO
+  `crates/kesh-db/src/repositories/grouped_settlements.rs:45`, `:438`, et sa fonction `refuse` : un `ROLLBACK TO
   SAVEPOINT` en échec remonte en erreur, jamais en refus).
 - **Paire contre-passée** (82-2, Q-82-2-3) : recoder une écriture sans sa contre-passation laisse deux codes différents.
   Le geste ne l'impose pas ; la liste **nomme le partenaire** et l'écran les sélectionne ensemble (82-3c).
@@ -90,7 +90,7 @@ qu'aucun code ne soit posé sans ma confirmation ni qu'un gel soit contourné.
 
 ## Acceptance Criteria
 
-**AC-1 — Fonctions pures (`kesh-core`).**
+**AC-1 — Fonctions pures (`kesh-core`), et la place des pièces réemployées par 82-4.**
 - `vat_settings::premiere_annee_assujettie_reglee(inscriptions: &[Inscription], annees: &[ReglageAnnee]) -> Option<i32>`
   (`crates/kesh-core/src/accounting/vat_settings.rs`, à côté de `couverture`, `:339`) : la plus petite année réglée
   dont `couverture(inscriptions, année)` vaut `Couverture::Full` ou `Couverture::Partial` (non `Couverture::None` :
@@ -129,12 +129,23 @@ qu'aucun code ne soit posé sans ma confirmation ni qu'un gel soit contourné.
   - `RaisonSansProposition` et sa représentation JSON (`NO_DEFAULT`, `NOT_ASSESSED`, `DEFAULT_NOT_VALID`,
     `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `VAT_LINE_TO_PAIR`, `ENTRY_PARTLY_CODED`) : **une** énumération, lue par la
     liste et par l'application (AC-4, pas 3).
-  - **Réemploi par 82-4** *(validation P2, C-82-0-7)* : la projection d'une écriture de la liste, l'aperçu
-    (`screen_freeze_facts_many`, contrôles à blanc), la boucle de lot (points de sauvegarde, `refus_d_element`) et
-    `FailedRecoding` avec sa fonction de détails s'écrivent **génériques sur l'élément** (paramètre de type ou
-    fermeture qui juge et applique **une** écriture), dans des fonctions publiques du module `vat_recoding` ; les bornes
-    `MAX_RECODING_ENTRIES` et `MAX_RECODING_LINES` sont des constantes partagées. Test : la boucle reçoit une fermeture
-    d'essai (autre geste) et rend la même forme `{ accepted, failed }`.
+  - **Réemploi par 82-4** *(validation P2, C-82-0-7 ; validation P3 : le crate de chaque pièce, C-82-3b-17)* : la
+    projection d'une écriture de la liste, l'aperçu (`screen_freeze_facts_many`, contrôles à blanc), la boucle de lot
+    (points de sauvegarde, `refus_d_element`) et `FailedRecoding` avec sa fonction de détails s'écrivent **génériques
+    sur l'élément** (paramètre de type ou fermeture qui juge et applique **une** écriture). ⚠️ Ces pièces lisent la
+    base ou des types de `kesh-db` et de `kesh-api` : elles **ne sont pas** dans ce module pur de `kesh-core`, qui ne
+    porte que les fonctions ci-dessus. Leur place, une seule chacune : **`kesh-db`**, `repositories/vat_recoding.rs`
+    — lecture de la page et projection en types de dépôt, contrôles à blanc, la boucle (`pub async fn
+    appliquer_lot<E, T, F>(tx, elements: &[E], id: fn(&E) -> i64, appliquer: F) -> Result<Vec<(i64, Result<T,
+    DbError>)>, DbError>` ou équivalent, nom fixé au développement : un `SAVEPOINT` par élément, `refus_d_element`,
+    l'interblocage remonté avant tout retour au point de sauvegarde), `refus_d_element` et les bornes
+    `MAX_RECODING_ENTRIES`, `MAX_RECODING_LINES`, `MAX_RECODING_PAGE_LINES` (constantes `pub`) ; `screen_freeze_facts_many`
+    dans `repositories/journal_entries.rs` (AC-3) ; **`kesh-api`**, `routes/vat_recoding.rs` — les formes JSON de la
+    projection, `FailedRecoding` et sa construction depuis un `DbError` refusé, par la fonction de détails partagée
+    avec la réponse unitaire, qui vit dans `kesh-api/src/errors.rs` (AC-4) : `kesh-db` ne dépend pas de `kesh-api`, et
+    `FailedRecoding` ne peut donc pas naître dans le dépôt. La route de 82-4 vit dans le même crate et les réemploie.
+    Test : la boucle reçoit une fermeture d'essai (autre geste) et rend, par la route, la même forme `{ accepted,
+    failed }`.
 
 **AC-2 — La lecture : `GET /api/v1/vat-recoding/lines`.** Administrateur et Comptable (`comptable_routes`,
 `crates/kesh-api/src/lib.rs:651`) ; Consultation → `403` (rôle). Clés d'API : celles d'un Administrateur ou d'un
@@ -146,14 +157,17 @@ Paramètres :
 
 | Paramètre | Sens |
 |---|---|
-| `from`, `to` (exigés, `AAAA-MM-JJ`) | bornes **incluses** de `entry_date` ; analysées à la main puis bornées par `dates_recues::borner` (`crates/kesh-api/src/dates_recues.rs:55`) ; `from > to` → `400 VALIDATION_ERROR` nommant `to` |
-| `accountIds` (facultatif, entiers séparés par des virgules, 200 au plus) | comptes choisis ; **absent** = les comptes de la société qui portent un défaut (`default_vat_code_id IS NOT NULL`) ; un compte d'une autre société ou inconnu → `400 VALIDATION_ERROR` nommant `accountIds` ; un compte de TVA cité → `400 VALIDATION_ERROR` (ses lignes relèvent de l'appariement, 82-4) |
+| `from`, `to` (exigés, `AAAA-MM-JJ`) | bornes **incluses** de `entry_date` ; champs `NaiveDate` d'une structure de requête `#[derive(Deserialize)]` portant `#[serde(deserialize_with = "crate::dates_recues::date")]`, lue par `routes::vat::requete` (`crates/kesh-api/src/routes/vat.rs:53` : `400 VALIDATION_ERROR` JSON nommant le paramètre, plage 1000-9999 comprise) — le patron des `GET` datés (`reports.rs:722`, `vat.rs:45`), *validation P3*, au lieu d'une analyse à la main ; `from > to` → `400 VALIDATION_ERROR` nommant `to` |
+| `accountIds` (facultatif, entiers séparés par des virgules, 200 au plus ; au-delà, ou élément non entier → `400 VALIDATION_ERROR` nommant `accountIds`) | comptes choisis ; **absent** = les comptes de la société qui portent un défaut (`default_vat_code_id IS NOT NULL`) ; un compte d'une autre société ou inconnu → `400 VALIDATION_ERROR` nommant `accountIds` ; un compte de TVA cité → `400 VALIDATION_ERROR` (ses lignes relèvent de l'appariement, 82-4) |
 | `cursor` (facultatif) | curseur opaque rendu par la page précédente (`nextCursor`) ; mal formé → `400 VALIDATION_ERROR` |
 | `limit` (facultatif, 1-200, défaut 50) | écritures par page |
 
 - **Borne basse** : `firstAssessedYear` = `premiere_annee_assujettie_reglee` sur `load_for_company` ; `from` antérieur au
-  1er janvier de cette année → `400 VALIDATION_ERROR` nommant `from`, `details.firstAssessedYear` (message
-  `error-vat-recoding-before-first-year`). **Aucune année** → `200` avec `firstAssessedYear: null`, `entries: []` et
+  1er janvier de cette année → `400 VAT_RECODING_BEFORE_FIRST_YEAR`, `details: { "firstAssessedYear": 2024 }`, message
+  `error-vat-recoding-before-first-year` — rendu par le handler en `DbError::VatRecodingRefused(BeforeFirstYear { year:
+  Some(…) })` et le bras de cette variante d'`AppError::into_response` (AC-4), **une** réponse pour la lecture et le
+  refus d'élément *(validation P3 : la fiche annonçait `400 VALIDATION_ERROR` avec des `details` et un message propre,
+  ce que `AppError::Validation(String)`, `crates/kesh-api/src/errors.rs:195`, ne porte pas)*. **Aucune année** → `200` avec `firstAssessedYear: null`, `entries: []` et
   `totals.linesWithoutCode: 0` (l'écran dit « réglez d'abord une année de TVA » ; C-82-3b-2).
 - **Lignes candidates** : `vat_code_id IS NULL`, écriture de la société datée dans `[from, to]`, compte dans la sélection,
   compte **hors comptes de TVA**. **Écritures listées** : celles qui portent au moins une candidate, triées par
@@ -224,7 +238,8 @@ Paramètres :
     comptes archivés — le recodage historique en a (82-2a n'en refuse aucun) ; test.
 - Tests e2e (`crates/kesh-api/tests/vat_recoding_e2e.rs`) : filtre par période et par comptes ; comptes par défaut
   (absents) ; compte de TVA cité → `400` ; lignes déjà codées absentes ; ligne d'un compte de TVA jamais candidate ;
-  pagination (deux pages, curseur, dernière page) ; borne basse (`400`, `details.firstAssessedYear`) ; société sans
+  pagination (deux pages, curseur, dernière page) ; borne basse (`400 VAT_RECODING_BEFORE_FIRST_YEAR`,
+  `details.firstAssessedYear`) ; société sans
   année (`200` vide) ; proposition par défaut et par équivalence (année réglée en TDFN où l'équivalent du défaut est
   un code de vente valide pour la TDFN, créé avec son équivalence par l'API de 81-1a, sans dépendre des activités de
   TVA-6) ; date non assujettie (inscription commencée en juillet : ligne de mars `NOT_ASSESSED`, défaut hors champ proposé) ;
@@ -259,7 +274,15 @@ Paramètres :
   fonction y est `LOCK IN SHARE MODE`, ce qu'une transaction de lecture ne doit pas prendre — elle bloquerait la pose
   d'un gel de compte. Cette story lui fait prendre un paramètre `Lecture` comme `freeze_bounds_in_tx`
   (`accounts.rs:4429` sur `epic/tva-8-gels` ; `Lecture::Conseil` ici, `Verrouillante` pour le geste), ou l'obtient de
-  82-2a à son T0 ; test : la lecture de la page ne prend aucun verrou partagé)*
+  82-2a à son T0 ; test : la lecture de la page ne prend aucun verrou partagé)*. *(Validation P3, au contrat de 82-2a
+  en sa validation P4 :)* 82-2a bâtit `lire_roles_types_in_tx(conn, company_id, account_ids)` sur la requête de
+  `accounts::lock_types_by_ids_in_tx` (`crates/kesh-db/src/repositories/accounts.rs:547` : `FORCE INDEX (PRIMARY)`,
+  `ORDER BY id`, `LOCK IN SHARE MODE` fixe, sur `&mut Transaction`) ; le paramètre `Lecture` porte donc sur le **seul
+  suffixe** de cette requête partagée (`LOCK IN SHARE MODE` ou rien, patron de `freeze_bounds_in_tx`, `:4442-4443`), le
+  texte SQL restant un. `Lecture` est `pub(crate)` (`crates/kesh-db/src/repositories/journal_entries.rs:1835` sur
+  `epic/tva-8-gels`) : une fonction `pub` qui le prend en paramètre déclencherait `private_interfaces` (rouge sous
+  `-D warnings`) — `lire_roles_types_in_tx` devient `pub(crate)`, comme `freeze_bounds_in_tx` (ses appelants, 82-2a et
+  cette story, sont tous dans `kesh-db`), ou `Lecture` devient `pub` ; choix de T0, écrit au Change Log
   *(validation P1 : la fiche omettait cette entrée, sans laquelle les rangs « ligne de base sur un compte de TVA » et
   « vente au débit d'une charge » ne se jugent pas)*. **DRY** : les `LigneACoder` se construisent par la **même
   conversion** « ligne en base → `LigneACoder` » que la fonction de dépôt des contrôles extraite par 82-2 (AC-6 de sa
@@ -273,18 +296,27 @@ Paramètres :
   La story les rend **génériques sur l'exécuteur** (patron de `vat_settings::load_for_company` /
   `load_for_company_on`, `crates/kesh-db/src/repositories/vat_settings.rs:31`, `:44`), sans changer leurs appelants ni
   leurs tests — ou réemploie la variante sur connexion que 82-2 (fonction des contrôles) ou 81-4b en aura écrite (T0 ;
-  aucune seconde copie). Les réglages se lisent par `load_for_company_on(&mut *tx, …)`, converties par `VatRegistration::inscription()` et `VatYear::reglage()` (`crates/kesh-db/src/entities/vat_settings.rs:37` ; la seconde est faillible : énumération inconnue → `DbError::Invariant`), non par une conversion neuve.
+  aucune seconde copie). Les réglages se lisent par `load_for_company_on(&mut *tx, …)`, converties par `VatRegistration::inscription()` et `VatYear::reglage()` (`crates/kesh-db/src/entities/vat_settings.rs:37` ; la seconde rend `Option` — `:75`, `None` pour une énumération inconnue, que l'appelant rend en `DbError::Invariant`), non par une conversion neuve.
 - Tests : chaque cause de la table (exercice clos → `refused` `FISCAL_YEAR_CLOSED` ; postérieur clos ; gel complet ;
   verrou → `needsAcknowledgement` ; gel des montants → `allowed`) ; réévaluation ; un refus à blanc (code de vente au
   débit d'une charge : défaut de vente posé sur un compte de charge, refus rang de 81-4b, qui exige le rôle et le type
-  du compte lus) ; les avertissements : une proposition ne porte que sur une écriture **sans ligne codée** (AC-1,
-  `ENTRY_PARTLY_CODED`) **et sans ligne de TVA sans code** (`VAT_LINE_TO_PAIR`) : aucun groupe de l'aperçu ne porte donc de
-  ligne `tax` codée, et les avertissements de 81-4b (qui jugent les lignes `tax` d'un groupe) ne se déclenchent pas — une
-  page rend `check.warnings: []` (test ; le « groupe repris d'une ligne de TVA déjà codée » n'existe pas à l'aperçu : AC-1
-  ne reprend que le groupe d'une **base**) ; le passage des avertissements se teste à l'application (AC-4, code choisi sur une
-  écriture déjà codée en partie) ; une page de 200 écritures sans croissance du nombre de requêtes par écriture.
+  du compte lus) ; les avertissements *(validation P3, qui corrige la P1)* : une proposition ne porte que sur une
+  écriture **sans ligne codée** (AC-1, `ENTRY_PARTLY_CODED`) **et sans ligne sur un compte de TVA** (`VAT_LINE_TO_PAIR`,
+  `NET_RATE_VAT_LINE`) : aucun groupe de l'aperçu ne porte donc de ligne `tax` (le « groupe repris d'une ligne de TVA
+  déjà codée » n'existe pas à l'aperçu : AC-1 ne reprend que le groupe d'une **base**). Mais 81-4b avertit aussi d'un
+  **groupe sans ligne `tax`** (AC-5 de sa fiche, C-4b-v1-4 : méthode effective, code à `rate_category`, attendu non nul →
+  `VAT_AMOUNT_DEVIATION` sur la première ligne `base` du groupe, `found` = `"0.00"`, « la TVA oubliée ») : en méthode
+  effective, **toute** proposition d'un code imposable sur une telle écriture rend cet avertissement, et c'est voulu —
+  une écriture de produit ou de charge sans ligne de TVA, codée au taux normal, dit une TVA non comptabilisée, que
+  l'utilisateur corrige (autre code, hors champ ou exonéré, ou `PUT`) avant de confirmer. Tests : méthode effective,
+  défaut imposable sur une écriture sans ligne de TVA → `check.warnings` porte `VAT_AMOUNT_DEVIATION` (`found`
+  `"0.00"`) ; défaut hors champ ou exonéré (sans `rate_category`) → `check.warnings: []` ; TDFN (aucune ligne de TVA
+  attendue, conception § 1.4) → `[]` ; catégorie sans taux à la date → `VAT_RATE_MISSING_AT_DATE` ; une page de 200
+  écritures sans croissance du nombre de requêtes par écriture.
 
-**AC-4 — L'application : `POST /api/v1/vat-recoding/apply`.** Mêmes rôles et clés que l'AC-2. Corps :
+**AC-4 — L'application : `POST /api/v1/vat-recoding/apply`.** Mêmes rôles que l'AC-2 ; clés d'API d'un Administrateur ou
+d'un Comptable de portée `read-write` seulement — une clé `read` est refusée en `403` par la garde de portée
+(`crates/kesh-api/src/middleware/auth.rs:145`, méthode mutante) *(validation P3)*. Corps :
 
 ```json
 {
@@ -311,12 +343,16 @@ Paramètres :
   `crates/kesh-db/src/repositories/vat_recoding.rs`) :
   1. écriture et lignes **`FOR UPDATE`** dans l'ordre du patron (`lock_entries_and_lines_in_tx`, `:149`, ou la lecture
      verrouillée que 82-2 en a tirée — relue à T0, réemployée, non recopiée), pour lire l'état sur lequel les groupes
-     s'attribuent ; absente ou d'une autre société → élément refusé `NOT_FOUND`. `apply_in_tx` reprend ces verrous
+     s'attribuent ; absente ou d'une autre société → élément refusé `NOT_FOUND` — par la variante qui rend
+     `DbError::NotFound` que 82-2a écrit (pas 2 de son AC-3) : la fonction du patron rend `DbError::Invariant` (erreur du
+     lot, `500`) pour une écriture demandée absente, *validation P3*. `apply_in_tx` reprend ces verrous
      (déjà tenus : sans effet) et rejuge la `version` et les `lineId` : cette story **ne les rejuge pas** de son côté
      (DRY, *validation P1*) — un `lineId` étranger rend le refus de 82-2 (`LineAttributesUnknownLine`, `400
      VALIDATION_ERROR` en réponse unitaire), une `version` périmée son `OPTIMISTIC_LOCK_CONFLICT` ;
   2. date antérieure au 1er janvier de la première année assujettie réglée → `VAT_RECODING_BEFORE_FIRST_YEAR`
-     (`details.firstAssessedYear`) ;
+     (`details.firstAssessedYear`) ; *(validation P3)* société **sans** année assujettie réglée (`premiere_annee_assujettie_reglee`
+     rend `None`) → chaque écriture refusée de même, `BeforeFirstYear { year: None }`, `details.firstAssessedYear: null`
+     (la lecture rend alors une liste vide, AC-2 ; un client qui envoie quand même un lot n'écrit rien) ;
   3. `raison_d_ecriture` (AC-1) à la date de l'écriture : `RECEIVED_MODE` → `VAT_RECODING_RECEIVED_MODE` ;
      `NET_RATE_VAT_LINE` → `VAT_RECODING_NET_RATE_VAT_LINE` (`details.method`) ; `VAT_LINE_TO_PAIR` et
      `ENTRY_PARTLY_CODED` **ne refusent pas** : le code a été choisi par l'utilisateur, la raison ne retenait que la
@@ -343,10 +379,10 @@ Paramètres :
   `OptimisticLockConflict`, `FiscalYearClosed`, `LaterFiscalYearClosed`, `AccountFrozen`, la réévaluation,
   `LineAttributesClosedPeriod(_AdminOnly)`, `LineAttributesUnknownLine`, `VatLineRefused`, et les refus de cette
   story, **une variante neuve `DbError::VatRecodingRefused(RefusRecodage)`** — patron de `VatLineRefused(RefusTva)` —
-  où `RefusRecodage` ∈ `BeforeFirstYear { year }`, `LineAlreadyCoded { line_id }`, `ReceivedMode`, `NetRateVatLine {
+  où `RefusRecodage` ∈ `BeforeFirstYear { year: Option<i32> }`, `LineAlreadyCoded { line_id }`, `ReceivedMode`, `NetRateVatLine {
   method }`, avec leurs bras exhaustifs de `DbError::error_code` et d'`AppError::into_response`, *validation P2* ; statuts
-  du § 10 : `400` pour `VAT_RECODING_BEFORE_FIRST_YEAR`, `409` pour les trois autres, jamais rendus comme statut de
-  `POST …/apply`, qui répond `200`, mais colonne exigée par la garde de 81-5a ; messages `error-vat-recoding-*` de
+  du § 10 : `400` pour `VAT_RECODING_BEFORE_FIRST_YEAR`, `409` pour les trois autres — le `400` est aussi le statut de la
+  lecture hors borne (AC-2, *validation P3*) ; aucun n'est le statut de `POST …/apply`, qui répond `200`, mais colonne exigée par la garde de 81-5a ; messages `error-vat-recoding-*` de
   l'AC-6) ; tout le reste (`Sqlx`, `Invariant` dont `VatReturnFiled` inerte, connexion…) est une **erreur du lot**, rendue
   telle quelle, sans `ROLLBACK TO SAVEPOINT` ni écriture suivante. ⛔ **Un interblocage n'est jamais un refus
   d'élément** : `is_deadlock_error(&e.error)` (`kesh_db::retry`) est testé **avant** toute autre chose et remonte en
@@ -390,7 +426,10 @@ Paramètres :
   **Ensemble clos des `errorCode` d'un élément refusé** *(validation P2, demande de 82-3c)* — il s'écrit au § 10 et au
   doc-comment de `refus_d_element` : `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT`, `FISCAL_YEAR_CLOSED`,
   `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `ENTRY_IS_FX_REVALUATION`, `LINE_ATTRIBUTES_CLOSED_PERIOD`,
-  `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`, `LINE_ATTRIBUTES_UNKNOWN_LINE` (tous `DbError::error_code`, noms relus à T0),
+  `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`, `LINE_ATTRIBUTES_UNKNOWN_LINE` (tous `DbError::error_code`, noms relus à T0 ;
+  *validation P3* : 82-2a ne fixe pas la valeur de `error_code` de `LineAttributesUnknownLine`, que sa route traduit en
+  `400 VALIDATION_ERROR` ; elle est **`LINE_ATTRIBUTES_UNKNOWN_LINE`**, que la table de 82-3c attend — à confirmer avec
+  82-2a à T0, écart au Change Log),
   les codes `VAT_*` de 81-4b (`VatLineRefused`, `details.line` = rang, forme de 82-2a) et les quatre `VAT_RECODING_*`. Un
   test relie l'ensemble à `refus_d_element` : chaque variante classée « refus d'élément » rend un code de la liste.
   **Pas de message traduit dans `failed[]` ni dans `check.refusal`** : seul le **code** et `details` (C-82-3b-14).
@@ -399,13 +438,15 @@ Paramètres :
   (C-82-3b-7).
 - Tests e2e : lot de trois écritures, la deuxième dans un exercice clos → deux recodées (codes, rôles `base`, groupes,
   `version` + 1, audit), la deuxième dans `failed`, intacte ; version périmée ; ligne déjà codée ; ligne d'une autre
-  écriture ; date avant la borne ; période verrouillée (Administrateur en session sans accusé → `failed`
+  écriture ; date avant la borne ; société sans année réglée (`failed` `VAT_RECODING_BEFORE_FIRST_YEAR`,
+  `details.firstAssessedYear: null`) ; période verrouillée (Administrateur en session sans accusé → `failed`
   `LINE_ATTRIBUTES_CLOSED_PERIOD` ; avec accusé → recodée ; Comptable → `…_ADMIN_ONLY` ; Administrateur par clé →
   `…_ADMIN_ONLY`) ; gel complet → `ACCOUNT_FROZEN` ; gel des montants → recodée ; refus de 81-4b (code d'une autre
   société → `VAT_CODE_NOT_FOUND` ; code de vente au débit d'une charge) ; correction (un autre code que la proposition) ;
   facture validée recodée (ses montants, son lettrage, ses identifiants de ligne inchangés) ; paire contre-passée
   dans le même lot ; groupe repris d'une **base** déjà codée du même code (écriture déjà codée en partie, code choisi :
-  recodée, `warnings` `VAT_AMOUNT_DEVIATION` quand le groupe porte sa ligne de TVA) ; code d'une ligne `tax` seule
+  recodée, `warnings` `VAT_AMOUNT_DEVIATION` quand le groupe porte sa ligne de TVA) ; méthode effective, code imposable
+  sur une écriture sans ligne de TVA → recodée, `warnings` `VAT_AMOUNT_DEVIATION` (`found` `"0.00"`, *validation P3*) ; code d'une ligne `tax` seule
   **non** rejoint (numéro libre) ; année en reçu → `failed` `VAT_RECODING_RECEIVED_MODE` ; année en TDFN, écriture à
   ligne de TVA → `failed` `VAT_RECODING_NET_RATE_VAT_LINE` ; 201 écritures / 1001 lignes / doublons → `400` ;
   Consultation et clé `read-only` → `403` ; multi-société (écriture d'une autre société → `failed` `NOT_FOUND`, aucune
@@ -424,11 +465,12 @@ Paramètres :
   Rejouee)` (nom à confirmer ; patron des lignes `journal_entries::*`, `:588`). Le registre ne porte que les routes
   **mutantes** (`LIB_ROUTES`, « Les routes mutantes de `crates/kesh-api/src/lib.rs` », `:495-496`) : la lecture n'y entre
   pas *(validation P1 : la fiche y inscrivait aussi le `GET`)*.
-- **`dates_recues_garde.rs`** *(validation P2 : la P1 écrivait que `from` et `to` « s'inscrivent à la garde »)* : cette
-  garde ne relève que les champs `NaiveDate` d'items `Deserialize` ; une chaîne analysée à la main, comme `from` et `to`,
-  lui échappe (son doc-comment : « angle mort »), et une entrée `EXCEPTIONS` sans cible la **fait rougir**. Rien à y
-  inscrire : `dates_recues::borner(d, "from")` et `"to"` dans le handler, et deux tests dans `dates_bornes_e2e.rs`
-  (date hors 1000-9999 → `400` nommant le champ), patron de ses cas `vat-settings`.
+- **`dates_recues_garde.rs`** *(validation P2 : la P1 écrivait que `from` et `to` « s'inscrivent à la garde » ;
+  validation P3 : `from` et `to` deviennent des champs `NaiveDate` d'une structure `Deserialize`, AC-2)* : la garde
+  relève les champs `NaiveDate` des items `Deserialize` ; ceux-ci portent `dates_recues::date`, elle les voit et les
+  accepte — **aucune** entrée `EXCEPTIONS` (une entrée sans cible la fait rougir). Deux tests dans
+  `dates_bornes_e2e.rs` (date hors 1000-9999 → `400` nommant le paramètre), patron de ses cas `vat-settings` et du
+  paramètre `date` de `GET /api/v1/vat-rates`.
 - **`audit_route_registry.rs`, volet (c)** : le nom `retry_app_on_deadlock` figure dans le **corps du handler**, non dans
   une fonction auxiliaire ; preuve dynamique : un test de `rejeu_interblocage_e2e.rs` (patron des routes `AppError`).
 - `admin_pat_denied_e2e.rs` : aucune entrée (routes du Comptable).
@@ -443,7 +485,8 @@ Paramètres :
   (TVA-7), écritures d'une année en TDFN ou au taux forfaitaire qui portent une ligne de TVA) ; les raisons sans
   proposition (dont `VAT_LINE_TO_PAIR`, avec renvoi vers la section de l'appariement de 82-4) ; l'ensemble clos des
   `errorCode` d'un élément ; tableau des codes d'erreur (§ 10, forme `` | `statut` | `VAT_…` | ``) :
-  `VAT_RECODING_BEFORE_FIRST_YEAR` (`400`), `VAT_RECODING_LINE_ALREADY_CODED`, `VAT_RECODING_RECEIVED_MODE`,
+  `VAT_RECODING_BEFORE_FIRST_YEAR` (`400`, réponse de la lecture hors borne et élément de `failed[]`),
+  `VAT_RECODING_LINE_ALREADY_CODED`, `VAT_RECODING_RECEIVED_MODE`,
   `VAT_RECODING_NET_RATE_VAT_LINE` (`409`, rendus dans `failed[]`) ; **les quatre sont à `AUTRES_CODES_VAT`** de la garde de 81-5a
   (ce ne sont pas des refus de ligne du formulaire : à dire à 82-3c, qui l'écrit) ; paragraphe « Interblocages » : la
   route s'ajoute aux routes rejouées.
@@ -453,7 +496,9 @@ Paramètres :
 - **Serveur MCP** : inchangé (lecture seule, aucun outil d'écriture ; C-82-2-12).
 
 **AC-6 — i18n serveur.** Messages (`crates/kesh-i18n/locales/*/messages.ftl`, quatre locales) : `error-vat-recoding-before-first-year`
-(argument : l'année ; rendu aussi par le `400` global de la lecture, AC-2), `error-vat-recoding-line-already-coded`,
+(argument : l'année ; rendu aussi par le `400` global de la lecture, AC-2 ; *validation P3* : la lecture ne le rend
+qu'avec une année — sans année, elle répond `200` vide —, la forme sans année, « aucune année de TVA n'est réglée », ne
+sert qu'au bras exhaustif pour `year: None`, par un sélecteur Fluent sur l'argument), `error-vat-recoding-line-already-coded`,
 `error-vat-recoding-received-mode`, `error-vat-recoding-net-rate-vat-line` — un message par code, exigé par les bras
 exhaustifs d'`AppError::into_response` ; **seul le premier est rendu en pratique** (le `400` de la lecture) : les autres
 ne servent qu'à un refus d'élément qui s'échapperait (défense) — pas de clé `too-many-groups` (AC-4, pas 5) ; dans
@@ -509,13 +554,13 @@ n'ont pas de réponse d'erreur unitaire en ont une pour l'écran » ne disait pa
 - **Patron du geste** : `crates/kesh-db/src/repositories/project_reassignment.rs` (`lock_company_sentinel_in_tx` `:93`,
   `lock_entries_and_lines_in_tx` `:149`).
 - **Lot** : `accept_batch` `crates/kesh-api/src/routes/reconciliation.rs:2192`, points de sauvegarde `:2236-2237` ;
-  `grouped_settlements.rs` `:45` (nom constant), `:437` (`savepoint`), fonction `refuse` (échec du retour au point de
+  `grouped_settlements.rs` `:45` (nom constant), `:438` (`SAVEPOINT`), fonction `refuse` (échec du retour au point de
   sauvegarde → `Err`).
 - **Epic 88** (`epic/tva-8-gels`, `816e77980`) : `screen_freeze_facts` `crates/kesh-db/src/repositories/journal_entries.rs:1926`,
   `modification_state` (doc « une transaction, pas une connexion ») ; `freezes.rs` `Gesture` `:157`, `Gel::rank` `:214`,
   `edit_permission` `:406`, `GelFacts` `:461`, `gels_from_facts` `:488` ; `EditPermissionResponse`,
   `GestureVerdictResponse`, `FreezeCauseResponse` `crates/kesh-api/src/routes/journal_entries.rs:287`, `:299`, `:309`.
-- **Routes** : `comptable_routes` `crates/kesh-api/src/lib.rs:651` ; `dates_recues::borner` `crates/kesh-api/src/dates_recues.rs:55`.
+- **Routes** : `comptable_routes` `crates/kesh-api/src/lib.rs:651` ; `dates_recues::date` (`crates/kesh-api/src/dates_recues.rs:43`) et `routes::vat::requete` (`crates/kesh-api/src/routes/vat.rs:53`).
 
 ### Pièges
 
@@ -632,6 +677,20 @@ API : `GET /api/v1/vat-recoding/lines`,
   C-82-3b-13). Alternative : refuser — écartée, l'utilisateur peut coder à la main une base sans TVA liée.
 - **C-82-3b-16** *(validation P2)* — **Réemploi par 82-4** : projection, aperçu, boucle de lot, `FailedRecoding`, détails
   et bornes écrits génériques sur l'élément (AC-1, dernier point). Réversible : refactor interne.
+- **C-82-3b-17** *(validation P3)* — **Le crate de chaque pièce réemployée** : fonctions pures dans `kesh-core`
+  (`vat_recoding.rs`) ; lecture, contrôles à blanc, boucle de lot, `refus_d_element` et bornes dans `kesh-db`
+  (`repositories/vat_recoding.rs`, `screen_freeze_facts_many` dans `journal_entries.rs`) ; formes JSON, `FailedRecoding`
+  et la fonction de détails partagée avec la réponse unitaire dans `kesh-api` (`routes/vat_recoding.rs`, `errors.rs`).
+  Contexte : `FailedRecoding.details` vient de la traduction de `kesh-api/src/errors.rs`, que `kesh-db` ne voit pas.
+  Alternative : détails construits dans `kesh-db` — une seconde table de détails, que la réponse unitaire ne lirait pas
+  (DRY). Réversible : déplacement interne. 82-4a l'attend dans `kesh-db` (ligne de dépendance de sa fiche) : à corriger
+  là-bas, par l'orchestrateur.
+- **C-82-3b-18** *(validation P3)* — **La borne basse, une réponse** : la lecture hors borne rend `400
+  VAT_RECODING_BEFORE_FIRST_YEAR` (`details.firstAssessedYear`), le même code et les mêmes `details` que l'élément refusé
+  de l'application, par la même variante `DbError::VatRecodingRefused`. Alternative : `400 VALIDATION_ERROR` — ne porte
+  ni `details` ni message propre (`AppError::Validation(String)`). Une société sans année réglée : lecture `200` vide,
+  application qui refuse chaque écriture (`year: None`, `details.firstAssessedYear: null`) — la borne se juge par
+  écriture (AC-4, pas 2), jamais par un `400` global, que le patron batch réserve à la forme de la requête.
 
 ### Questions produit
 
@@ -657,6 +716,10 @@ API : `GET /api/v1/vat-recoding/lines`,
   *(Validation P2)* Mise à jour : **sept** raisons (`VAT_LINE_TO_PAIR` ajoutée) et **quatre** codes `VAT_RECODING_*`
   (`TOO_MANY_GROUPS` retiré), classés à `AUTRES_CODES_VAT` ; `check.refusal.line` = `lineOrder` ; ensemble clos des
   `errorCode` (AC-4) ; pas de message dans `failed[]` (C-82-3b-14, Q-82-3c-2 tranchée : table client).
+  *(Validation P3)* Mise à jour : la lecture hors borne rend `400 VAT_RECODING_BEFORE_FIRST_YEAR` (non `VALIDATION_ERROR`,
+  C-82-3b-18) ; à l'application, `details.firstAssessedYear` peut être `null` (société sans année) ; en méthode
+  effective, l'aperçu d'un code imposable sur une écriture sans ligne de TVA porte `check.warnings`
+  `VAT_AMOUNT_DEVIATION` (`found` `"0.00"`, AC-3) — l'écran l'affiche, il n'est pas vide par construction.
 
 ## Dev Agent Record
 
@@ -704,3 +767,23 @@ API : `GET /api/v1/vat-recoding/lines`,
   `reason`, plafond de lignes par page, comptes archivés par défaut, pas 4-5 tolérants à un `lineId` étranger, corps du
   handler et test de rejeu, noms des fonctions de 82-2a, conversions `inscription()` / `reglage()`, renvoi à 82-4 dans
   l'API. Modules : quatre, inchangés. Statut laissé `drafted` : des MEDIUM appellent une passe P3.
+- 2026-12-05 — **Validation P3** (revue adversariale, passe complète, contexte frais ; rapport `82-3b-validate-p3.md`) :
+  **0 CRITICAL, 0 HIGH, 4 MEDIUM, 9 LOW** avant remédiation. Origine : M1 vient d'une remédiation de la P1 (« une page
+  rend `check.warnings: []` ») et M2 d'une remédiation de la P2 (C-82-3b-16) — **recyclage**, signal de découpage déclaré
+  au mainteneur (modules : quatre, inchangés ; défauts distincts, non un même défaut revenu) ; M3 de la conception
+  d'origine, rendue contradictoire par la table des statuts de la P2 ; M4 de la conception d'origine. Remédiés : M1
+  (81-4b avertit d'un groupe sans ligne `tax` en méthode effective, C-4b-v1-4 : l'aperçu d'un code imposable sur une
+  écriture sans ligne de TVA porte `VAT_AMOUNT_DEVIATION`, tests de l'AC-3 et de l'AC-4 récrits) ; M2 (les pièces
+  réemployées par 82-4 ne peuvent pas vivre dans le module pur de `kesh-core` ; crate de chacune écrit, `FailedRecoding`
+  et ses détails dans `kesh-api`, C-82-3b-17) ; M3 (la lecture hors borne rend `400 VAT_RECODING_BEFORE_FIRST_YEAR` par
+  la variante de l'application, `AppError::Validation(String)` ne portant ni `details` ni message propre, C-82-3b-18) ;
+  M4 (application sans année réglée : `BeforeFirstYear { year: None }`, refus par écriture, message à deux formes).
+  LOW remédiés : `from` et `to` par une structure `Deserialize` et `routes::vat::requete` (patron des `GET` datés, la
+  garde des dates les voit) ; `accountIds` au-delà de 200 ; clés `read` refusées au `POST` ; `NOT_FOUND` par la variante
+  de 82-2a (la fonction du patron rend `Invariant`) ; `error_code` de `LineAttributesUnknownLine` à fixer avec 82-2a ;
+  contrat de `lire_roles_types_in_tx` au regard de 82-2a P4 (requête de `lock_types_by_ids_in_tx`, `Lecture`
+  `pub(crate)`, `private_interfaces`) ; `VatYear::reglage()` rend `Option` ; `grouped_settlements.rs:438` ; citation du
+  doc-comment de la garde des dates. À reporter par l'orchestrateur : 82-4a (place de `FailedRecoding`, ligne
+  `dates_recues_garde.rs` périmée), 82-3c (code de la borne, `firstAssessedYear: null`, avertissements de l'aperçu),
+  82-2a (paramètre `Lecture` de `lire_roles_types_in_tx`, `error_code` de `LineAttributesUnknownLine`). Statut laissé
+  `drafted` : des MEDIUM appellent une passe P4.
