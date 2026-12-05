@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: drafted — validation PA6 (passe ciblée sur la remédiation de la PA5, point « code non offert » relu d'un seul tenant) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
+Status: ready-for-dev — validation PA7 (passe ciblée sur la remédiation de la PA6) : 0 au-dessus de LOW ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -100,7 +100,8 @@ de `methodLabel` (`vat-settings-labels.ts:84`) :
   la liste `codes` passée au sélecteur** (le critère même de la ligne « TVA : *nom* (*CODE*) », première puce) : liste
   illisible (aucun sélecteur) ou code supprimé entre deux lectures. Un code proposé présent dans `codes` y est toujours
   offert : la proposition du serveur est active et valide pour la méthode (`proposer_code`,
-  `crates/kesh-core/src/accounting/vat_lines.rs:214-223`), et `codes` ne garde que des codes suisses que le serveur
+  `crates/kesh-core/src/accounting/vat_lines.rs:239-262` ; ni code saisi ni code d'article n'y entrent, `saisi: None, article: None`,
+  `crates/kesh-db/src/repositories/vat_lines.rs:218-220`), et `codes` ne garde que des codes suisses que le serveur
   accepte (AC-2, *Réglages du sélecteur*), si bien qu'aucun filtre d'`optionsDuSelecteur` (`vat-code-select.ts:114-120`)
   ne l'écarte — : le même avis sans l'invitation — « … à
   comparer à la pièce : elle ne sera pas écrite, ce code n'est pas offert ; rechargez la revue » (une clé sœur de celle
@@ -177,7 +178,7 @@ l'acceptation l'écrirait ; la ligne (« Sans ligne de TVA ») et le choix s'aff
 n'est codé sans avoir été montré —, et, **`vat.method` absente, seuls les codes admis sans assujettissement sont offerts** :
 `outside`, et `sale` sans catégorie de taux (exportation…) — le prédicat du serveur, `exige_l_assujettissement`
 (`crates/kesh-core/src/accounting/vat_lines.rs:145-154`), qui laisse aussi proposer un tel code de vente à une société non
-assujettie (`:236-243`) ; un code qui l'exige serait refusé, `VAT_CODE_NOT_REGISTERED` *(validation P4 ; validation PA6 :
+assujettie (`:239-245`) ; un code qui l'exige serait refusé, `VAT_CODE_NOT_REGISTERED` *(validation P4 ; validation PA6 :
 « `outside` seuls » écartait de `codes` un défaut d'exportation que le serveur propose, montré « #*id* » au champ)*. Les statuts
 `foreign_counterparty` et `kind_not_automated` n'offrent aucun choix, **ni une proposition sans `vat` dont le compte de
 contrepartie est tenu en devise** *(validation P5, C-82-5-40 ; 82-5a C-82-5-30)* : une contrepartie en devise sans défaut
@@ -533,7 +534,7 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
 
 - Revue PayPal, Stripe et Wise, et propositions de règle du rapprochement : le **code TVA proposé** et la ligne de TVA
   qui sera écrite s'affichent avant l'acceptation ; un choix permet un autre code ou « Aucune ». Une société non
-  inscrite à la TVA ne voit rien de changé, sauf le code hors champ ou d’exportation qu’un compte porterait par défaut. La TVA déductible d'un achat, calculée du montant payé, est annoncée « à
+  inscrite à la TVA ne voit rien de changé, sauf le code hors champ ou de vente non imposable (exportation, exonération…) qu’un compte porterait par défaut. La TVA déductible d'un achat, calculée du montant payé, est annoncée « à
   comparer à la pièce » et n'est écrite que si le code est choisi.
 
 ## Choix autonomes et questions produit
@@ -552,8 +553,8 @@ Communs : fiche mère. Propres aux écrans :
   `fee`, `rule`, `card_group` (`null` à défaut) : ce qui est écrit est ce qui a été montré, même si un défaut est posé
   entre la revue et l'acceptation. *Alternative écartée* : omettre le champ sans `vat` (la proposition du serveur, non vue,
   pourrait coder). *Coût* : tests de corps existants modifiés. Réversible.
-- **C-82-5-32** — Les codes offerts au choix sont filtrés par genre (`sale`, `purchase`, `outside`) et, quand la méthode
-  est connue, par méthode ; pas par côté (vente / charge), que le serveur juge. *Alternative* : tous les codes actifs (comme
+- **C-82-5-32** — Les codes offerts au choix sont filtrés par genre (`sale`, `purchase`, `outside`), par juridiction (`CH`), par
+  méthode quand elle est connue et, `vat.method` absente, aux codes admis sans assujettissement (AC-2, *validation PA7*) ; pas par côté (vente / charge), que le serveur juge. *Alternative* : tous les codes actifs (comme
   81-5a) : écartée, un code `acquisition` offert serait refusé à coup sûr.
 - **C-82-5-33** — L'état des choix vit dans la page commune et passe à `acceptBodies` en troisième argument ; le composant
   est rendu une fois par la page commune. *Alternative écartée* : un état par page de prestataire (trois copies, PayPal
@@ -620,7 +621,7 @@ Communs : fiche mère. Propres aux écrans :
 - **C-82-5-46** *(adaptation à 81-1c et 81-1d, 2026-12-05)* — **Le choix du code est le sélecteur partagé de 81-1d,
   sur une liste lue sans date.** *Contexte* : la décision de conception de 81-1c (§ 4) factorise le choix d'un code dans
   un seul composant ; une revue de prestataire couvre des centaines de dates, et C-82-5-38 a déjà écarté une lecture par
-  date. *Retenu* : `VatCodeSelect` dans `VatProposalLine` (`codes` privés des genres refusés par le serveur, `method` de
+  date. *Retenu* : `VatCodeSelect` dans `VatProposalLine` (`codes` privés de ce que le serveur refuserait — AC-2, *Réglages du sélecteur* —, `method` de
   `vat`, `accountType` du compte de contrepartie, proposition par `provenance`, « Sans code » = « Aucune »), sur la liste
   de `GET /vat-codes` lue **une fois, sans date** : le libellé du sélecteur est alors « nom clair (CODE · chiffre posé) »,
   **sans taux** (variante prévue par 81-1d, AC-1.3) — le montant de TVA, lui, vient du serveur sur la ligne (AC-1).
@@ -969,3 +970,16 @@ Questions :
   historique) ; `outside\` seuls`, `133-136`, `CODE · DE`, « gardé en tête », « seule exception » regrepés : ne restent que
   le Change Log historique et le rappel de la remédiation. Statut : `drafted` (un MEDIUM rendu ; passe suivante requise,
   ciblée sur cette remédiation).
+- 2026-12-05 — **Validation PA7** (passe ciblée, une lentille : chasseur de régressions, contexte frais, sur la seule
+  remédiation de la PA6, `dbc322d58` ; rapport hors dépôt). Relus au code de `HEAD` : `vat-code-select.ts:66-68`, `:109-143`
+  (`:114-120`, `:119`, `:134-135`), `:274` ; `crates/kesh-core/src/accounting/vat_lines.rs:145-154`, `:239-262`, `:472`
+  (rang 3 : refus par `exige_l_assujettissement`) ; `crates/kesh-db/src/repositories/vat_lines.rs:218-220` (`saisi: None`,
+  `article: None`) ; `crates/kesh-core/src/accounting/vat_codes.rs:499-505` (`EXPORT`) ; `StatutTva` (`vat_settings.rs:528-537` :
+  l'année non réglée est `NonAssujetti`). La remédiation de la PA6 est juste au code : le prédicat `exige_l_assujettissement`
+  est bien celui du serveur, un code proposé présent dans `codes` passe tous les filtres d'`optionsDuSelecteur`, les deux tests
+  neufs peuvent rougir. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Remédiés : (L1) copies du
+  symptôme corrigé — C-82-5-46 (« `codes` privés des genres refusés par le serveur ») et C-82-5-32 (« filtrés par genre et
+  par méthode ») décrivaient l'ancien filtre : alignés sur l'AC-2 ; (L2) citations : `vat_lines.rs:214-223` (commentaire de
+  doc) → `:239-262` (code), `:236-243` → `:239-245`, et l'absence de code saisi ou d'article au site d'appel citée ; (L3) Notes de
+  version : « d'exportation » → « de vente non imposable (exportation, exonération…) » (le prédicat couvre tout `sale` sans
+  catégorie). Relevé `grep -nE "\bVN\b|400N|provisoire"` sur la remédiation : rien de neuf. Statut : `ready-for-dev` (0 au-dessus de LOW).
