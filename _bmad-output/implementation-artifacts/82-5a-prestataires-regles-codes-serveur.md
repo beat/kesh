@@ -1,6 +1,6 @@
 # Story 82-5a : Prestataires et règles de rapprochement codés — serveur
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage` : Epic 81 avec 81-1a, 81-2a, 81-3 fusionnées ; sans le code de
@@ -377,24 +377,24 @@ codées s'y voient par les outils d'écriture, que 81-4a et 81-4b adaptent — r
 
 Tests d'abord, constatés rouges, puis le code.
 
-- [ ] **T0 — Relire au code les dépendances avant de commencer** : fusion de 81-4a et 81-4b dans
+- [x] **T0 — Relire au code les dépendances avant de commencer** : fusion de 81-4a et 81-4b dans
   `epic/82-saisie-recodage` constatée (sinon : arrêt, la story attend) ; relire et citer au Change Log : la forme de
   `LineVat` et de `NewJournalEntryLine.vat`, `proposer_code` / `EntreeProposition` / `CodeLu` / `scinder_tva`, la
   route `GET /vat-codes/proposal` et sa séquence de lecture (fonction réutilisable ou à extraire), l'endroit du
   contrôle (`create_in_tx_inner` ou `create_with_policy`), `vat_line_db_refusal`, `vat_warnings`,
   `find_for_category_at_date` générique ; si 82-1a a écrit `vat_from_gross` et `compte_tva_designe` (`crate::vat_tax_account`, `CompteTvaDesigne`, 82-1a AC-3), les réutiliser (sinon les écrire sous ces noms, signatures et emplacement, avec leurs tests) ; si 82-1a a déjà extrait la séquence de proposition de la route `GET /vat-codes/proposal`, l'appeler ; si `company_invoice_settings::find_by_company` (ou une lecture équivalente sans création ni verrou) existe, l'employer ; la forme des lignes que relève la garde de 81-5a (`vat-refusals.test.ts`, AC-9) ; si 88 a été fusionné, relire les bras `AccountFrozen` voisins. Tout écart à cette fiche :
   Change Log, ligne lue citée.
-- [ ] **T1 — Fonctions pures** (AC-1) : `vat_from_gross` (ou son appel), `planifier_codage`, vecteurs et propriété ;
+- [x] **T1 — Fonctions pures** (AC-1) : `vat_from_gross` (ou son appel), `planifier_codage`, vecteurs et propriété ;
   déplacement de `double_option` et ré-export.
-- [ ] **T2 — Résolution et application** (AC-2, AC-3) : lectures de `kesh-db` (réglages de facturation sans création ni verrou, `find_by_company`, avec un test « ligne absente : `None`, aucune ligne créée » ; `default_vat_code_id` de `CounterpartyAccount`), `compte_tva_designe` si 82-1a ne l'a pas écrite, prédicat `contrepartie_en_devise` extrait, module `contrepartie_tva.rs`, `resoudre_codage_in_tx`,
+- [x] **T2 — Résolution et application** (AC-2, AC-3) : lectures de `kesh-db` (réglages de facturation sans création ni verrou, `find_by_company`, avec un test « ligne absente : `None`, aucune ligne créée » ; `default_vat_code_id` de `CounterpartyAccount`), `compte_tva_designe` si 82-1a ne l'a pas écrite, prédicat `contrepartie_en_devise` extrait, module `contrepartie_tva.rs`, `resoudre_codage_in_tx`,
   `juger_codage`, `appliquer_codage` ; tests unitaires de `juger_codage` (chaque provenance, chaque refus, devise avec et sans code explicite) et d'`appliquer_codage` (côtés, somme, non déductible, devise).
-- [ ] **T3 — Branchements** (AC-3, AC-4) : `write_provider_entry`, `accept_fee`, `accept_rule`, `accept_card_group`,
+- [x] **T3 — Branchements** (AC-3, AC-4) : `write_provider_entry`, `accept_fee`, `accept_rule`, `accept_card_group`,
   `accept_one_rule` ; tests d'intégration de l'AC-4 dans `paypal_reconciliation_e2e.rs`, `wise_reconciliation_e2e.rs`,
   `stripe_reconciliation_e2e.rs` (frais), `reconciliation_rules_e2e.rs`.
-- [ ] **T4 — Corps et refus** (AC-5, AC-6) : champs `vatCodeId`, `check_shape`, bras d'erreur ; tests.
-- [ ] **T5 — Revue et candidats** (AC-7) ; **T6 — réponse et audit** (AC-8).
-- [ ] **T7 — Documentation** (AC-9).
-- [ ] **T8 — Gates** : par story (consignes de l'epic) : fmt, clippy, nextest complet (la story touche le chemin
+- [x] **T4 — Corps et refus** (AC-5, AC-6) : champs `vatCodeId`, `check_shape`, bras d'erreur ; tests.
+- [x] **T5 — Revue et candidats** (AC-7) ; **T6 — réponse et audit** (AC-8).
+- [x] **T7 — Documentation** (AC-9).
+- [x] **T8 — Gates** : par story (consignes de l'epic) : fmt, clippy, nextest complet (la story touche le chemin
   d'écriture de `journal_entry_lines` : pas de gate ciblé seul), `npm run test:unit` non requis (aucun fichier du
   frontend), sauf dans le cas de l'AC-9 où `AUTRES_CODES_VAT` est complétée ; `gate-ci` et E2E complet à la fin de l'epic.
 
@@ -522,11 +522,141 @@ Questions propres au serveur *(validation P1)* :
 
 ### Agent Model Used
 
+Agent de développement (modèle A), `bmad-dev-story` en mode non interactif (2026-12-05).
+
 ### Debug Log References
+
+Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-82/e825a/` (`rouge-integration.log` : 12 tests d'intégration
+rouges avant le code ; journaux des gates du dernier commit de code, ci-dessous).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — lignes relues au code de la branche (`0ec8c0b7a`, 81-4a, 81-4b et 82-1a fusionnées)** :
+- `LineVat { code_id, role, group, base_amount }` — `crates/kesh-core/src/accounting/vat_lines.rs:98` ;
+  `NewJournalEntryLine.vat: Option<LineVat>` sans `Default` — `crates/kesh-db/src/entities/journal_entry.rs:297`.
+- `proposer_code(EntreeProposition) -> Proposition`, `CodeLu`, `scinder_tva` — `kesh-core/.../vat_lines.rs:212`, `:115`,
+  `:649` ; la séquence de lecture de `GET /vat-codes/proposal` est déjà une fonction du dépôt,
+  `kesh_db::repositories::vat_lines::proposer_code(tx, company, account_id, date)` (`vat_lines.rs:143`), appelée par la
+  route (`routes/vat_codes.rs:487`) et par l'assistant de 82-1a (`journal_entries.rs:1513`) : elle lit le compte. Écart :
+  le corps de la séquence en est **extrait** en `proposer_code_du_defaut(tx, company, default_vat_code_id, date)` (le
+  défaut lu par l'appelant, AC-2), que `proposer_code` appelle — même réponse, tests de la route inchangés (C-82-5-16).
+- Contrôle de 81-4b : `create_in_tx_inner` (`journal_entries.rs:873`, `controle_tva_requis`), donc atteint par
+  `create_in_tx` — rien à étendre.
+- `vat_line_db_refusal(&DbError) -> Option<(StatusCode, code, message, details)>` — `crates/kesh-api/src/errors.rs:2005` ;
+  `JournalEntryWithLines.vat_warnings` — `entities/journal_entry.rs:259` ; `avertissement_json` —
+  `repositories/vat_lines.rs` (forme JSON de la saisie).
+- `find_for_category_at_date<'e, E: Executor>` générique — `repositories/vat_rates.rs:230`.
+- 82-1a a écrit `vat_from_gross` (`kesh-core/.../vat.rs:69`), `crate::vat_tax_account::compte_tva_designe` et
+  `CompteTvaDesigne::{Designe(Box<Account>), NonDesigne, MauvaisRole}` (`crates/kesh-api/src/vat_tax_account.rs:52`),
+  et `company_invoice_settings::find_by_company` (`company_invoice_settings.rs:220`) : réemployés, non recopiés.
+  `CompteTvaDesigne::Designe` porte une **boîte** (la fiche écrivait `Designe(Account)`).
+- `compte_tva_designe` prend `kesh_db::entities::AccountRole`, distinct de l'`AccountRole` de `kesh-core` : une
+  conversion locale (`role_du_depot`) dans `contrepartie_tva.rs`.
+- Garde de 81-5a (`vat-refusals.test.ts`, `AUTRES_CODES_VAT`) : **absente** de la branche (aucun fichier du frontend ne
+  la porte) — les refus sont documentés dans les sections d'acceptation (C-82-5-26) ; aucun fichier du frontend touché.
+  Codes `VAT_*` de cette story à classer à la fusion de 81-5a (C-82-0-8) : `VAT_RATE_MISSING_AT_DATE` (refus par
+  proposition ici, avertissement à la saisie), `VAT_CODE_KIND_NOT_AUTOMATED` (neuf) ; `VAT_CODE_NOT_FOUND` et les codes de
+  81-4b sont existants. Aucune ligne n'est ajoutée au tableau de la § 10.
+- Epic 88 fusionné : bras `DbError::AccountFrozen` présents dans `entry_refusal` (`provider_accept.rs`) et
+  `accept_one_rule` ; le bras `VatLineRefused` s'ajoute à côté, avant le repli `DATABASE_ERROR`.
+
+**Écarts à la fiche** :
+- **Pas de mémoïsation à l'acceptation** : les lectures de la résolution se mémoïsent dans la **revue** (`MemoRevue`,
+  par (compte, date)) ; à l'acceptation, une résolution par proposition (le contexte d'acceptation est partagé en
+  lecture seule entre propositions, et un lot est borné à 500). Comportement identique ; coût : quelques lectures
+  ordinaires de plus par lot. Choix C-82-5a-dev-1.
+- **Les avertissements** passent par le `Codage` (`avertissements`), posé après l'écriture, plutôt que par la valeur de
+  retour de `write_provider_entry` (inchangée, `i64`). C-82-5a-dev-2.
+- **Tests d'intégration** : un fichier neuf, `crates/kesh-api/tests/contrepartie_tva_e2e.rs` (règle bancaire et
+  PayPal), et un test ajouté à `wise_reconciliation_e2e.rs` (paiement par carte groupé, montage de ce fichier) ; montage
+  TVA partagé dans `tests/common/tva_contrepartie.rs`. Le frais **Stripe** n'a pas de test d'intégration propre : il
+  délègue à `accept_common` (`stripe.rs`, `check_shape` et `accept` des genres communs), le même chemin que le frais
+  PayPal testé ; la revue Stripe appelle la même `remplir_vat_revue`. C-82-5a-dev-3.
+- **Cours de la revue** : `remplir_vat_revue` mémoïse le **cours** par (devise, mois) en appelant la fonction extraite
+  `chf_au_cours_du_mois` sur 1, puis `fx_chf` sur le montant — le même calcul que l'acceptation (C-82-5a-dev-4).
+- Les **tests unitaires** de `juger_codage`, `appliquer_codage`, de l'audit et de la vue ont été écrits avec le code,
+  dans la même étape ; les tests de `kesh-core` (AC-1) et les douze tests d'intégration ont été constatés rouges avant
+  le code (compilation, puis exécution : `rouge-integration.log`, 12/12 en échec).
+
+**Choix autonomes (C-82-5a-dev-k)** :
+- **C-82-5a-dev-1** — Mémoïsation à la revue seule (ci-dessus). Alternative : un `Mutex` asynchrone dans
+  `AcceptContext`. Réversible : oui.
+- **C-82-5a-dev-2** — Avertissements portés par le `Codage`. Réversible : oui.
+- **C-82-5a-dev-3** — Fichier de tests neuf et montage TVA commun (`tests/common/tva_contrepartie.rs`). Réversible : oui.
+- **C-82-5a-dev-4** — Cours de la revue mémoïsé par (devise, mois). Réversible : oui.
+- **C-82-5a-dev-5** — `check_counterparty_account` (rend le compte lu) ; `check_counterparty` l'enveloppe et garde sa
+  signature pour ses autres appelants (retrait, versement, frais du paiement groupé). Réversible : oui.
+- **C-82-5a-dev-6** — `ProviderAccepted::sans_tva(…)` / `avec_codage(&Codage)` : constructeurs, plutôt que deux champs à
+  recopier dans chaque site. Réversible : oui.
+- **C-82-5a-dev-7** — `get_proposals` lit le défaut dans `accounts_info_rows` (fiche) et n'ouvre sa transaction de
+  lecture que s'il existe un candidat de règle **dont le compte porte un défaut** (plus étroit que « au moins un
+  candidat de règle » : sans défaut, aucune lecture ne peut rien montrer). Réversible : oui.
+
+**Recomptes** :
+- `grep -rn "ProviderAccepted {" crates` : 1 (la définition) ; les sept constructions passent par `sans_tva`.
+- Inventaire clos des chemins (Dev Notes) : inchangé — codés : `fee`, `rule` (prestataires), `card_group` (charge),
+  `rule` (banque) ; non codés : `withdrawal`, `payout`, `conversion`, `link_entry`, manuel, éclatement, factures et
+  règlements groupés (`codage: None` aux deux sites de retrait et de versement).
+- `grep -n "sans code TVA" docs/api-external.md` : les phrases des sections PayPal et Stripe corrigées (renvoi à la
+  section neuve) ; la section Wise n'en portait pas.
+- Aucune route neuve : `audit_route_registry.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs`, compteurs de
+  `securite.tex` inchangés. Aucune migration, aucun fichier du frontend, aucune clé i18n, aucun manuel (les écrans sont
+  82-5b).
+
+**Garde des codes du moteur des prestataires** (`frontend/src/lib/features/provider/provider-labels.test.ts`, qui
+relit les littéraux de `provider_accept.rs`) : rouge au premier gate frontend sur un `"INTERNAL_ERROR"` écrit dans
+`provider_accept.rs` ; le refus interne du codage naît désormais dans `contrepartie_tva.rs` (`refus_interne`), comme
+tous les codes de refus du codage (`VAT_*`, `CONFIGURATION_REQUIRED`). ⚠️ Cette garde **ne voit pas** ces codes (ils
+ne sont pas des littéraux de `provider_accept.rs`) : leurs libellés sont à l'écran de 82-5b — à rappeler à sa fiche.
+
+**Gates réellement exécutés** (journaux `kesh-gate-logs/epic-tva/epic-82/e825a/`) :
+- tests rouges avant le code : `cargo test -p kesh-core --lib plan_tests` (compilation refusée, 24 erreurs : types
+  absents) ; `rouge-integration.log` : nextest `binary(contrepartie_tva_e2e)`, 12 exécutés, 12 en échec ;
+- en cours : `cible-1.log` (nextest ciblée : `contrepartie_tva_e2e`, `s825a_…`, `contrepartie_tva`, `plan_tests`,
+  trois états) 45 exécutés, 44 passés, 1 échec de montage (seconde société), corrigé (`4410eaee4`) ;
+- au dernier commit de code **`c1624028b`** : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace
+  --all-targets -- -D warnings` vert (`clippy-5.log`) ; **nextest complète** (place 1, base remise à zéro, profil ci)
+  **7882 exécutés, 7882 passés, 20 ignorés** (`final-2.log`) ; **gate frontend** (`front.sh`, `final-2/`) : `check`,
+  `lint-i18n-ownership`, `test:unit` **7235 passés (414 fichiers)**, `build` — verts.
+- Le gate frontend précédent (`final/`, au `4410eaee4`) avait rendu **1 échec** : `provider-labels.test.ts`, « les codes
+  écrits en dur sont ceux de la source Rust » (`"INTERNAL_ERROR"` littéral dans `provider_accept.rs`) → `c1624028b`.
+  La nextest complète au `4410eaee4` était verte (7882/7882, `final.log`).
+- **E2E partiel** : aucune spec touchée ni neuve (aucun fichier du frontend) — non exécuté, rien à exécuter ; l'E2E
+  complet est celui de la fin d'epic.
+
+**Questions produit** : Q-82-5-21 et Q-82-5-23 restent ouvertes (fiche) ; aucune neuve.
+
+**Issues à ouvrir** (texte proposé, aucune créée) : « Règlements groupés : coder la ligne d'écart et celle des frais de
+rappel » (déjà au registre) ; « Rapprochement manuel et éclatement : proposer le code et la ligne de TVA comme 82-5 »
+(déjà au registre). Aucune neuve.
+
+**Captures d'écran** : aucun contrôle visible dans cette story (serveur seul).
+
 ### File List
+
+Neufs :
+- `crates/kesh-core/src/serde_option.rs` — `double_option` déplacé (C-82-5-15).
+- `crates/kesh-core/src/accounting/vat_lines_plan_tests.rs` — AC-1 (vecteurs, propriété, sondes, branches).
+- `crates/kesh-api/src/routes/contrepartie_tva.rs` — `ChoixTva`, `Codage`, `resoudre_codage_in_tx`, `juger_codage`,
+  `appliquer_codage`, `audit_tva`, `vue_de_revue`, `MemoRevue`, `remplir_vat_revue`, `contrepartie_en_devise`,
+  `vat_code_id_positif`.
+- `crates/kesh-api/src/routes/contrepartie_tva_tests.rs` — tests purs et mémoire de la revue.
+- `crates/kesh-api/tests/contrepartie_tva_e2e.rs` — règle bancaire et PayPal (AC-4 à AC-8).
+- `crates/kesh-api/tests/common/tva_contrepartie.rs` — montage TVA commun.
+
+Modifiés :
+- `crates/kesh-core/src/lib.rs`, `accounting/vat.rs` (doc-comment de l'écart), `accounting/vat_lines.rs`
+  (`planifier_codage`, `PlanCodage`, `RefusPlan`, `RoleCompteTva`, `EntreePlan`).
+- `crates/kesh-db/src/repositories/vat_lines.rs` (`proposer_code_du_defaut`, `PropositionLue`),
+  `repositories/provider_review.rs` (`CounterpartyAccount.default_vat_code_id`).
+- `crates/kesh-reconciliation/src/provider_review.rs` (`vat_code_id` de `Fee` et `Rule`, `ReviewProposal.vat`,
+  `VatProposalView`, `VatTaxLineView`, `map_proposals`), `wise.rs` (`vat_code_id` de `card_group`, test des trois états),
+  `stripe.rs`.
+- `crates/kesh-api/src/helpers.rs` (ré-export), `routes/mod.rs`, `routes/provider_accept.rs`, `routes/wise.rs`,
+  `routes/stripe.rs`, `routes/reconciliation.rs`, `routes/reconciliation_group.rs`.
+- `crates/kesh-api/tests/common/mod.rs`, `tests/paypal_reconciliation_e2e.rs` (champs neufs),
+  `tests/wise_reconciliation_e2e.rs` (test `s825a_…`).
+- `docs/api-external.md` (section « Le code TVA de la contrepartie à l'acceptation », deux phrases corrigées).
 
 ## Change Log
 
@@ -714,3 +844,11 @@ Questions propres au serveur *(validation P1)* :
   P5 ; L4 : formulation conditionnelle de la P5). Signal de découpage : aucun, quatre modules inchangés, aucune
   nouvelle classe de défaut. Axes non exercés : le reste de la fiche (hors commit P5), le manuel, l'i18n, les captures
   (hors lentille). Statut : `ready-for-dev` (0 finding au-dessus de LOW).
+- 2026-12-05 — **Développement** (`bmad-dev-story`, mode non interactif). Tests d'abord (AC-1 de `kesh-core` et douze
+  tests d'intégration constatés rouges), puis le code : `planifier_codage`, `double_option` déplacé, la séquence de
+  proposition extraite (`proposer_code_du_defaut`), le défaut lu avec la contrepartie, le module
+  `routes/contrepartie_tva.rs` (résolution, jugement, application, audit, vue de la revue, mémoire), les branchements
+  (frais et règles des prestataires, paiement par carte Wise groupé, règle bancaire), la revue et les candidats, la
+  documentation de l'API. Commits : `12875d2d4` (code et tests), `e77c3f764` (documentation), `4410eaee4` (test),
+  `c1624028b` (dernier commit de code). Gates au dernier commit de code : fmt, clippy, nextest complète 7882/7882,
+  gate frontend vert (7235 tests). Écarts et choix C-82-5a-dev-1 à 7 : Dev Agent Record. Statut : `review`.
