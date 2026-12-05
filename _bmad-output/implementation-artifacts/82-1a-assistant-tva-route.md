@@ -1,6 +1,6 @@
 # Story 82-1a : Assistant de TVA côté serveur — la route
 
-Status: review
+Status: done
 
 <!-- Fille de `82-1-assistant-tva-serveur.md` (mère `split`, découpée à sa création le 2026-12-05, choix C-82-1-8).
      Les dépendances, le contexte, les choix C-82-1-1 à C-82-1-7 et les questions Q-82-1-1 à Q-82-1-3 sont dans la
@@ -818,3 +818,10 @@ Modifiés :
   un test neuf) ; frontend non touché, `front.sh` non relancé ; E2E partiel (port 3821) `vat-purchase-assistant.spec.ts`
   et `journal-entries.spec.ts` : **29 passés, 6 ignorés, 0 échec**. Statut : reste **`review`** (la boucle se poursuit
   sur une passe ciblée de ce lot, qui touche la production).
+- 2026-12-05 — **Revue de code P2** (passe ciblée, une lentille, modèle C ; sur le seul commit `8a3241203`).
+  Décompte : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, du périmètre, sans code de production. (L-P2-1) un `amount`
+  négatif reçoit désormais le message « ne peut être inférieur à zéro » (avant : « doit être strictement positif ») ;
+  même champ, même `400` — changement voulu par L2, noté ici. (L-P2-2) phrase de `docs/api-external.md` à l'accord
+  ambigu : récrite (« un montant négatif est refusé avant l'arrondi, dans les deux champs »). Remédiation hors
+  production (une phrase de documentation, cette entrée). **Boucle de revue close** : P1 0/0/0/5 → P2 ciblée 0/0/0/2.
+  Statut : **`done`**.
