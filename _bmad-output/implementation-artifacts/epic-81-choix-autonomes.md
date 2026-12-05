@@ -642,6 +642,27 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-5-13** — Signal de taille déclaré (quatre écrans, trois modules) : découpe 5a (formulaire et fiche) / 5b (comptes,
   grand livre, journal) proposée, non appliquée ; la validation tranche. Question Q-5-6.
 
+- **C-5-14** (validation P1, 2026-12-05) — Taille : **81-5 n'est pas découpée** (3 modules, deux écrans sur quatre sans
+  logique propre, second gate et second E2E que la découpe coûterait). Déclencheur écrit à la fiche : non-convergence
+  de la validation ou de la revue (règle de splitting préventif) → découpe 5a (formulaire et fiche, AC-1 à AC-10) /
+  5b (comptes, grand livre, journal, AC-11 et AC-12). Tranche C-5-13 et Q-5-6. Réversible.
+- **C-5-15** (validation P1) — La ligne de TVA ne se génère que sur un **geste de l'utilisateur** dans la session,
+  jamais au chargement, jamais sur un groupe relu, jamais quand l'écriture porte déjà une ligne sur le compte de TVA
+  voulu (avis : coder cette ligne pour la lier). Alternative : générer dès qu'un groupe est sans ligne `tax` codée ;
+  écartée (double TVA silencieuse sur une écriture relue ou saisie à la main). Précise C-5-4. Réversible.
+- **C-5-16** (validation P1) — Préfixes de clés i18n : `journal-entries-vat-*` (et non `journal-entry-vat-*`, dette
+  #30), `reports-ledger-*`, `reports-journal-*`, `accounts-*` ; pas de clé fabriquée par gabarit : tables littérales
+  pour les textes choisis par un code (patron `vat-settings-labels.ts`). Corrige la fiche. Réversible.
+- **C-5-17** (validation P1) — Rapports : la jointure `vat_codes` porte le prédicat de société
+  (`vc.company_id = je.company_id`) ; défense en profondeur, `journal_entry_lines` n'ayant pas de `company_id`.
+  Alternative : se fier au rang 1 de 81-4b ; écartée (un code étranger s'est enregistré avant lui et pourrait
+  survivre). Réversible.
+- **C-5-18** (validation P1) — Assistant TVA achat : ne code pas quand le code proposé a `deductiblePct` < 100
+  (l'assistant ne scinde pas) ; code sinon, un taux choisi différent de celui du code étant averti par le serveur.
+  Précise C-5-9 et Q-5-5. Réversible (TVA-2.1 reprend l'assistant). Le champ « Code TVA par défaut » de l'écran des
+  comptes n'est envoyé que s'il est affiché (précise C-5-8). C-5-6 et C-5-12 s'entendent **du formulaire** : les pages
+  chargent la liste des codes (`includeInactive=true`, lot tolérant), un appel neuf pour toute société.
+
 ## Questions produit
 
 - **Q-5-1** (tva1-5) — La ligne de TVA se génère-t-elle d'office (conception § 12 : « générée et liée ») ou par un
