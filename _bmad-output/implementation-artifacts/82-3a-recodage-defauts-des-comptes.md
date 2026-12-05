@@ -1,6 +1,6 @@
 # Story 82-3a : Recodage — les codes TVA par défaut proposés pour les comptes
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -257,7 +257,7 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   vide ; plus de `MAX_VAT_DEFAULTS_PER_REQUEST` éléments (**500**, constante nommée, C-82-3a-8) ; `accountId` en double.
 - Traitement : une transaction ; les comptes **triés par `accountId` croissant** (ordre des verrous) ; pour chacun, un
   `SAVEPOINT sp_<accountId>` (patron `reconciliation.rs:2236-2242` et `provider_accept.rs::run_batch`, `:1020`), puis
-  *(validation P3, L-4 : `update_in_tx` ne contient ni `rollback` ni `commit`, relu à `:1403-1686` (validation P4, L-3 : le corps de la fonction ; `:1832` est `apply_groups`) sur la branche de
+  *(validation P3, L-4 : `update_in_tx` ne contient aucun appel à `rollback` ni à `commit` (le seul `rollback` du corps est un commentaire, `:1460`, qui le dit), relu à `:1403-1686` (validation P4, L-3 : le corps de la fonction ; `:1832` est `apply_groups`) sur la branche de
   81-4a, si bien que le point de sauvegarde tient)* :
   compte lu dans la société (absent →
   élément refusé `NOT_FOUND`, code de `DbError::NotFound`) ; **`version` lue différente de celle de l'élément** →
@@ -337,8 +337,13 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   `the_replay_partition_is_what_the_story_declares` rougissent de même — `assert_eq!(sans_ecriture, 144, …)` (`:1758`,
   et son message qui énumère les routes : « + 1 — le lot des codes TVA par défaut, 82-3a ») et
   `assert_eq!(tout.len(), 180)` (`:1808`, et son commentaire de journal) : 145 et 181 dans les mêmes conditions,
-  recomptés de même. Ne bougent pas, la route étant `Traced` et non `Rejouee` : `exempt` (4, `:1325`), `no_matter`
-  (4, `:1330`), `rejouees` (33, `:1737`), `exemptees` (3, `:1756`), `examinees` (33, `:1596`) ; la phrase du manuel
+  recomptés de même. Ne bougent pas — deux colonnes, deux raisons *(validation P5, L-1)* : par le **statut**
+  `Traced` (ni `Exempt` ni `NoMatter`), `exempt` (4, `:1325`) et `no_matter` (4, `:1330`) ; par le **rejeu**
+  `SansEcritureAuJournal` (ni `Rejouee` ni `Exemptee` : le lot est rejoué par son enveloppe, mais la colonne dit
+  l'inventaire de l'écriture au journal, non la présence d'une enveloppe, `audit_route_registry.rs:486-487`),
+  `rejouees` (33, `:1737`), `exemptees` (3, `:1756`) et `examinees` (33, `:1596`, que le volet (c) ne compte que sur
+  les `Rejouee`). *(Validation P5, L-2 : numéros de ligne à une ligne près — ceux de l'`assert_eq!(` ou de sa valeur
+  selon le compteur ; c'est la valeur littérale qui se cherche.)* La phrase du manuel
   garde « quatre autres routes qui n'écrivent rien ». Bouge aussi, au doc-comment de module, le nombre de la liste
   (vi), à `:170` et au décompte daté de `:401`.)* Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (table des ordres de verrous, après
   celle de `POST /accounts/groups`, `:349`) — par élément et par `accountId` croissant, la lecture non verrouillante du
@@ -696,3 +701,19 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   recyclage, mais d'une phrase de compteurs, sans dispersion de modules ni défaut de conception — découpage non
   suivi, signal déclaré. Valeurs grepées après patch : `trois comptes en`, `:267`, `1403-1830`, `:2087`, `144`,
   `180`. **Statut `drafted`** : une passe ciblée P5 est due.
+- 2026-12-05 — **Validation P5** (passe ciblée, une lentille, contexte frais : chasse aux régressions du seul commit de
+  la P4, `ecbf3ad43` ; rapport hors dépôt ; prompt versionné, `82-3a-validate-prompt-p5.md`). **0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Recomptés à la source, sans écart : `:1226` 176, `:1285` 168,
+  `:1342` 180, `:1758` 144, `:1808` 180 (`tout.len()`), `exempt` 4, `no_matter` 4, `rejouees` 33, `exemptees` 3,
+  `examinees` 33 ; liste (vi) trente-sept à `:170` et `:401` ; `securite.tex:106` (« 168 des 176 », « 168 + 4 + 4 =
+  176 ») ; `audit_acteur_garde.rs:267` (`create_in_tx`) et `:271` (`update_in_tx`) ; `errors.rs:2087` à `d8b50bd2a` et
+  `:2101` à la tête de la branche de 81-4a ; `update_in_tx` `:1403-1686` et `apply_groups` `:1832`, sans appel à
+  `rollback` ni `commit`. LOW — L-1 la raison donnée aux compteurs immobiles (« la route étant `Traced` et non
+  `Rejouee` ») confondait deux colonnes : `exempt` et `no_matter` ne bougent pas par le statut `Traced`, `rejouees`,
+  `exemptees` et `examinees` par le rejeu `SansEcritureAuJournal` (`:486-487`) — réécrit en deux raisons ; L-2 les
+  numéros de ligne des compteurs mêlaient l'instruction et sa valeur, à une ligne près — dit ; L-3 « ne contient ni
+  `rollback` ni `commit` » : un commentaire du corps contient le mot (`accounts.rs:1460` à la tête de la branche de
+  81-4a) — précisé « aucun appel ». Aucun MEDIUM+ : la boucle converge, la dernière remédiation (P4) ne portait que
+  des comptes rendus de fiche, sans code de production. Splitting : cinq modules, inchangés, pas de signal. Valeurs
+  grepées après patch : `la route étant`, `ni `rollback``, `:1325`, `:459`. **Statut `ready-for-dev`** (aucun finding
+  au-dessus de LOW à cette passe).
