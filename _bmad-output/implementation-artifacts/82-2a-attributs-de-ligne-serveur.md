@@ -1,6 +1,6 @@
 # Story 82-2a : Le geste « attributs de ligne », serveur — modifier code TVA, rôle, groupe, base, libellé et projet sans remplacer les lignes
 
-Status: review
+Status: done
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : le serveur (dépôt, route, erreurs, audit, registres, documentation de l'API). L'écran et le manuel sont
@@ -973,3 +973,11 @@ commit de code), `final/front-*.log` (gate frontend), `e2e-final/` (E2E partiel)
   --workspace --all-targets -D warnings` vert ; **nextest complète** (place 2, base remise à zéro, profil ci) :
   **7837 exécutés, 7837 passés, 20 ignorés** (`e822a/review-p1.log`). Frontend non touché : pas de gate frontend ;
   aucun écran ne change : pas d'E2E.
+- 2026-12-05 — **Revue de code P2** (passe complète, modèle A, braquée sur la remédiation `61553c3b9` et ses
+  interactions : appelants de `has_revaluation_line`, `previous_revaluations`, `LedgerLine::is_revaluation`,
+  `present_or_null`). Décompte : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, du périmètre. (L1) doc-comment de
+  `parse_line_attributes_body` mal reflué : reflué (commentaire seul, aucune ligne de code). (L2) la phrase de l'AC-6
+  reste, départagée par la note datée et le choix C-82-2a-dev-6 ; Q-82-2a-dev-1 reste ouverte pour le mainteneur :
+  rien de plus. (L3) l'AC-1 ne citait pas le refus de `lines: null` (relevé au Change Log P1 et à l'API) : noté ici,
+  l'AC n'est pas réécrit. Remédiation hors code de production (un commentaire, cette entrée). **Boucle de revue
+  close** : P1 0/0/1/7 (+1 MEDIUM hors périmètre, issue à ouvrir) → P2 0/0/0/3. Statut : **`done`**.

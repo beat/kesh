@@ -1577,10 +1577,10 @@ fn refus_de_description(e: AppError) -> AppError {
 /// Analyse le corps du geste (AC-1), **sans lecture de la base** : rend la
 /// demande du dépôt et l'accusé. Les refus, dans cet ordre : champ étranger du
 /// corps ; `description` `null`, vide ou trop longue ; `lines` `null` ; rien à
-/// demander ; plus de
-/// [`MAX_LINES_PER_ENTRY`] éléments ; puis, élément par élément (`details.line`
-/// = rang 1-based dans `lines`) : champ étranger, `lineId` absent ou en double,
-/// ni `vat` ni `projectId`, forme de `vat` (rôles différés compris).
+/// demander ; plus de [`MAX_LINES_PER_ENTRY`] éléments ; puis, élément par
+/// élément (`details.line` = rang 1-based dans `lines`) : champ étranger,
+/// `lineId` absent ou en double, ni `vat` ni `projectId`, forme de `vat` (rôles
+/// différés compris).
 fn parse_line_attributes_body(
     entry_id: i64,
     req: LineAttributesRequest,
