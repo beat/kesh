@@ -175,9 +175,10 @@ règle » de 81-1c, un code absent rendrait `404` et une version périmée `409`
 200 pour valeur, et `liste_sur_une_ligne` refuse une liste vide : la constante **disparaît**, avec son commentaire
 (`:49-53`), la branche `|| r.formBox === current` de `proposedFormBoxes` (`:82`, la valeur courante restant ajoutée
 par `:84`), ses tests, son contrôle dans G31 et la constante `OUVERTURE_NON_PROPOSES` ; les auto-tests de
-l'extracteur qui lisent `OUVERTURE_NON_PROPOSES` (`:5015-5050`, dans `g31_l_extracteur_des_regles_et_des_listes`,
-`:4980`) éprouvent `liste_sur_une_ligne` sur `OUVERTURE_PART_DEDUCTIBLE` (ou une ouverture
-fictive), sans perdre aucun témoin rouge. (Si T0 trouve une autre valeur ajoutée par une story fusionnée, la liste
+l'extracteur qui lisent `OUVERTURE_NON_PROPOSES` (`:5015-5021` le témoin vert à `[200]`, `:5030-5050` les quatre
+témoins rouges — absente, plusieurs lignes, vide, élément illisible ; dans `g31_l_extracteur_des_regles_et_des_listes`,
+`:4980`) éprouvent `liste_sur_une_ligne` sur `OUVERTURE_PART_DEDUCTIBLE` (ou une ouverture fictive) : le témoin vert
+disparaît (celui de `:5022-5028` reste), les quatre témoins rouges sont gardés. (Si T0 trouve une autre valeur ajoutée par une story fusionnée, la liste
 garde son rôle et perd seulement le 200.) La table de libellés des chiffres perd 200 et la clé `vat-codes-box-200`
 des quatre catalogues, **et la liste attendue de la famille `vat-codes-box-` de `i18n-keys.test.ts`
 (`:1582-1585`) perd `'200'`** (quatorze clés : 205, 220, 221, 225, 230, 235, 280, 400, 405, 410, 415, 420, 900, 910
@@ -207,10 +208,12 @@ désactivation** (exception de 81-1c, ci-dessous, qui vaut pour tout code, emplo
 écrite, réduite par 81-1c** : un tel code **employé** ne peut plus être ni modifié (son chiffre est figé,
 `VAT_CODE_IN_USE`, et le garder est refusé, `400 formBox`), ni réactivé, ni supprimé (`409`) ; **il peut en revanche être
 désactivé** : l'exception de désactivation de 81-1c (`ne_fait_que_desactiver`, corps égal au code lu, `active` à `false`)
-ne revalide pas les règles, 200 compris. Un test de `vat_codes_e2e.rs` le tient (code posé par SQL à 200 **et employé**
-— équivalent d'un autre code ou code par défaut d'un compte — : `PUT` de désactivation → `200`, même `PUT` qui change le
-libellé → `400`) ; **si le test de désactivation de 81-1c (code posé hors des règles, acquisition à 383) se paramètre sur
-le code posé, il est étendu au 200, non doublé** (DRY) ; aucune installation n'en porte, la limite reste au
+ne revalide pas les règles, 200 compris. Un test de `vat_codes_e2e.rs` le tient (code posé par SQL à 200 **et employé** au sens de la liste close
+`EMPLOIS` de `repositories/vat_codes.rs` — équivalent d'un autre code, ligne d'écriture ou code par défaut d'un compte :
+`PUT` de désactivation → `200`, même `PUT` qui change le libellé → `400`) ; **si le test de désactivation de 81-1c (code
+posé hors des règles, acquisition à 383) se paramètre sur le code posé, il est étendu au 200, non doublé** (DRY), **à
+condition que son code soit employé** (sa fiche ne le dit pas : T0 le lit) — sinon le cas du 200 employé s'y ajoute, car
+c'est lui seul qui montre que le gel des codes employés ne bloque pas la désactivation ; aucune installation n'en porte, la limite reste au
 Change Log et à la note de l'API. Choix C-6-1. Une note de l'API (`docs/api-external.md`, rubrique des codes TVA) dit les chiffres admis par
 genre, 200 absent, avec la raison (total calculé) ; 81-1c (son AC-16) écrit dans la même rubrique `form_box` « chiffre du
 décompte suisse », `FormBoxDerived` et l'exception de désactivation : la note **complète** ce paragraphe, sans le
@@ -331,7 +334,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `form_box`, méthodes et `begin`/`commit` ajoutés par 81-1c, 81-1d et 81-5a (un site neuf employant les copies, ou `200`,
   entre dans la tâche ; les textes que 81-1c écrit sur `form_box` — doc de `form_boxes()`, de `VatCodeRules`, de l'entité
   `kesh-db/src/entities/vat_code.rs`, `docs/api-external.md` — perdent le 200 s'ils le citent, **l'en-tête de sa migration
-  `20261205000001` restant tel quel**, P8) ; contrôler que 81-1c n'a pas retiré le 200 elle-même (si oui, AC-1 se réduit aux tests et à la
+  `20261205000001` restant tel quel**, P8 ; la phrase « la liste fermée des chiffres (200 à 910) » de son AC-4, là où elle
+  est écrite en doc ou en `docs/`, devient « 205 à 910 ») ; contrôler que 81-1c n'a pas retiré le 200 elle-même (si oui, AC-1 se réduit aux tests et à la
   note d'API) ; recompter les occurrences du point 4 ; écart déclaré au Change Log, ligne lue citée.
 - [ ] **T1 — Point 1, serveur** (AC-1, AC-4) : tests rouges (200 refusé, boucles), puis `vat_codes.rs`, test d'API,
   note d'API.
@@ -534,3 +538,4 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `20261205000001` intouché (P8) ; (L5) la note d'API de l'AC-4 complète le paragraphe que 81-1c écrit (son AC-16), sans
   le redire. Registre inchangé. Rapport hors dépôt (`81-6-validate-pu1.md`). Une passe de plus est requise (MEDIUM
   rendu).
+- 2026-12-05 — **Validation Pu2** (passe ciblée sur la remédiation de la Pu1, `git show 91820892f` ; lignes citées relues au code de la branche et aux fiches de 81-1c et 81-1d, branche `story/tva1-1c-codes-lisibles`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Lignes de la Pu1 relues et justes : `textes_coherents.rs` `:4980`, `:4982`, `:4987`, `:5017`, `:5033`, `:5040`, `:5153`, `:5163`, `:36-37` ; `i18n-keys.test.ts` `:1493`, `:1517-1520`, `:1582-1585`, `:1670` ; `rapports-comptables.tex:616-618` ; `VatCodeDialog.svelte:183` (`optionText`, candidate de la garde, retirée par 81-1d) ; `i18n-libelle-en-dur.test.ts:571` ; AC-16 et exception de désactivation de 81-1c ; aucun autre site du chiffre 200 (grep sur crates, frontend, docs). LOW : (L1) AC-4 : l'extension au 200 du test de 81-1c ne garantissait pas un code employé, seul cas qui montre que le gel ne bloque pas la désactivation — condition écrite, cas dédié sinon ; (L2) « employé » énuméré en partie (équivalent, compte) : renvoi à la liste close `EMPLOIS`, ligne d'écriture comprise ; (L3) AC-2 : plage `:5015-5050` mêlant le témoin vert du 200, un témoin de `PART_DEDUCTIBLE` (`:5022-5028`, gardé) et quatre témoins rouges : détaillée ; T0 : la phrase « (200 à 910) » du AC-4 de 81-1c devient « 205 à 910 ». Registre inchangé. Rapport hors dépôt (`81-6-validate-pu2.md`). Aucun MEDIUM : la boucle peut se clore sur cette passe (remédiation sans code de production).
