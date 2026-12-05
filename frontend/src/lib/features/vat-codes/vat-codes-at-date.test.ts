@@ -150,6 +150,21 @@ describe('CodesALaDate (81-1d, AC-2)', () => {
 		expect(c.liste.map((x) => x.id)).toEqual([1, 2]);
 	});
 
+	it('recharger() pendant un chargement en vol à D2 : la liste finit à D2, non à la date affichée D1 (L-2)', async () => {
+		const d2 = differe<ReturnType<typeof C>[]>();
+		listMock.mockResolvedValueOnce([C(1, '2024-03-01')]).mockReturnValue(d2.promesse);
+		const c = new CodesALaDate();
+		c.charger('2024-03-01');
+		await attendre();
+		c.charger('2025-03-01');
+		c.recharger();
+		expect(listMock).toHaveBeenLastCalledWith('2025-03-01');
+		d2.resoudre([C(2, '2025-03-01')]);
+		await attendre();
+		expect(c.date).toBe('2025-03-01');
+		expect(c.liste.map((x) => x.id)).toEqual([2]);
+	});
+
 	it('recharger() en échec garde la liste et pose `dernierEchec`', async () => {
 		listMock.mockResolvedValueOnce([C(1, '2024-03-01')]).mockRejectedValueOnce(new Error('réseau'));
 		const c = new CodesALaDate();

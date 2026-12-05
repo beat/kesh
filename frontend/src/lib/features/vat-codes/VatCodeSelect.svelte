@@ -16,6 +16,7 @@
     `<label>` qui envelopperait le combobox (un clic sur une option y serait renvoyé au champ).
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
@@ -152,6 +153,22 @@
 	const aucunResultat = $derived(recherche && vues.principales.length === 0 && vues.autres.length === 0);
 	const listeVisible = $derived(open && !disabled && vue.items.length > 0);
 	const designe = $derived(listeVisible ? vue.items[highlight] : undefined);
+
+	// La désignation suit l'entrée désignée, non son rang : si la liste change pendant qu'elle est
+	// ouverte (date, rechargement), l'index est recalé sur la même entrée, ou retombe à -1.
+	let idDesignee: string | null = null;
+	$effect(() => {
+		const h = highlight;
+		idDesignee = untrack(() => vue.items[h]?.domId ?? null);
+	});
+	$effect(() => {
+		const items = vue.items;
+		untrack(() => {
+			if (highlight < 0 || idDesignee === null) return;
+			const rang = items.findIndex((x) => x.domId === idDesignee);
+			if (rang !== highlight) highlight = rang;
+		});
+	});
 
 	// La liste est en place, dans le corps défilant du dialogue : à l'ouverture, elle se fait
 	// voir ; au clavier, l'option désignée aussi (`nearest` : rien ne bouge si elle est visible).
@@ -300,7 +317,16 @@
 	</div>
 
 	{#if listeVisible}
-		<div bind:this={listeEl} id={listeId} role="listbox" aria-label={label} class={CLASSE_LISTE}>
+		<!-- Un clic ailleurs que sur une option (en-tête de genre, bordure, barre de défilement) ne
+		     retire pas le focus au champ : la liste reste ouverte et la recherche n'est pas perdue. -->
+		<div
+			bind:this={listeEl}
+			id={listeId}
+			role="listbox"
+			aria-label={label}
+			class={CLASSE_LISTE}
+			onmousedown={(e) => e.preventDefault()}
+		>
 			{#each vue.blocs as bloc, b (b)}
 				{#if bloc.type === 'item'}
 					{@render option(bloc.index)}

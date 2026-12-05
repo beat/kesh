@@ -285,3 +285,33 @@ describe('VatCodeSelect — dans le dialogue de l’application (M-2, L-4, L-9)'
 		expect(screen.getByTestId('h-dialog-open').textContent).toBe('true');
 	});
 });
+
+describe('VatCodeSelect — revue P1 (L-1, L-3)', () => {
+	it('L-1 : un clic sur un en-tête de genre ne retire pas le focus (mousedown écarté), la liste reste', async () => {
+		render(Harness, { codes: JEU, accountType: 'Expense' });
+		await fireEvent.click(champ());
+		const entete = document.querySelector('#h-vat-code-listbox [role="group"] > div[aria-hidden="true"]') as HTMLElement;
+		expect(entete).not.toBeNull();
+		// `fireEvent` rend `false` quand le gestionnaire a appelé `preventDefault()`.
+		expect(await fireEvent.mouseDown(entete)).toBe(false);
+		expect(listbox()).not.toBeNull();
+	});
+
+	it('L-3 : la désignation suit son entrée quand la liste change, et retombe à -1 si elle disparaît', async () => {
+		const r = render(Harness, { codes: JEU, accountType: 'Expense' });
+		await touche('ArrowDown');
+		await touche('ArrowDown');
+		await touche('ArrowDown');
+		const troisieme = designee();
+		const deuxieme = optionsVisibles()[1];
+		expect(troisieme).toBe(optionsVisibles()[2]);
+		// Le code de la deuxième option disparaît de la liste : la désignée reste la même entrée.
+		await r.rerender({ codes: JEU.filter((c) => `h-vat-code-opt-${c.id}` !== deuxieme) });
+		await tick();
+		expect(designee()).toBe(troisieme);
+		// Puis la désignée elle-même disparaît : plus rien n'est désigné (Entrée ne choisit rien).
+		await r.rerender({ codes: JEU.filter((c) => `h-vat-code-opt-${c.id}` !== troisieme && `h-vat-code-opt-${c.id}` !== deuxieme) });
+		await tick();
+		expect(designee()).toBeNull();
+	});
+});

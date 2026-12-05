@@ -17,7 +17,8 @@
  * - `chargerParDefaut()` : à la date du jour de Zurich (`todayInZurich`), seulement si aucune
  *   liste n'est reçue ni en vol. **Écart voulu au patron** : `TauxALaDate` charge alors la
  *   liste sans date ; ici, sans date, aucun `atDate` ni taux au libellé ;
- * - `recharger()` : relance à la date de la liste affichée (de Zurich si aucune), même déjà
+ * - `recharger()` : relance à la date demandée en dernier (celle du chargement en vol, sinon
+ *   celle de la liste affichée, sinon Zurich), même déjà
  *   chargée — le seul moyen de relire la liste après un enregistrement (C-1d-13).
  *
  * Un changement de date ne touche jamais la valeur choisie d'un sélecteur : seul le libellé
@@ -66,9 +67,9 @@ export class CodesALaDate {
 		});
 	}
 
-	/** Relit la liste à la date affichée (de Zurich si aucune), même déjà chargée. */
+	/** Relit la liste à la date demandée (celle en vol, sinon l'affichée, sinon Zurich), même déjà chargée. */
 	recharger(): void {
-		untrack(() => this.#lancer(this.date ?? todayInZurich()));
+		untrack(() => this.#lancer(this.#enVol ?? this.date ?? todayInZurich()));
 	}
 
 	/** L'unique site d'appel. */

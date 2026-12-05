@@ -137,8 +137,9 @@ déjà ajouté**, son AC-13 lisant `GET /vat-codes?date=` : T0 le relit, et l'on
 **sans** date (`#lancer(undefined)`, `:82`) ; celui de `CodesALaDate` charge à la date du jour de Zurich
 (`todayInZurich`, `shared/utils/local-date.ts:37`), sans quoi aucun `atDate` ni taux dans le libellé. « Un seul appel par
 date » : `listVatCodes` n'a pas le cache du store des taux, si bien qu'un `charger(date)` à la date de la liste chargée
-ne relance rien. **`recharger()`** *(validation P3, M-1)* : relance le chargement **à la date de la liste affichée**
-(à la date de Zurich si aucune liste n'est reçue), par le même site d'appel (`#lancer`, séquence comprise), même si
+ne relance rien. **`recharger()`** *(validation P3, M-1 ; revue de code P1, L-2 : la date en vol d'abord)* : relance le
+chargement **à la date demandée en dernier** (celle du chargement en vol, sinon **celle de la liste affichée**, sinon la
+date de Zurich si aucune liste n'est reçue), par le même site d'appel (`#lancer`, séquence comprise), même si
 cette date est déjà chargée — c'est le seul moyen de relire la liste après un enregistrement (AC-4), `charger(date)` et
 `chargerParDefaut()` ne relançant rien sur une liste reçue. **État** : `etat` (`loading` / `error` / `loaded`) et
 `dernierEchec`, comme `TauxALaDate`. Le changement
@@ -509,7 +510,9 @@ comme la fiche le prescrit ; les libellés à taux sont couverts par Vitest.
 - `frontend/tests/e2e/vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`
 - `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
 - `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `plan-comptable.tex`
-- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` (C-1d-15 à C-1d-21),
+- Revue de code P1 : `crates/kesh-db/src/test_fixtures.rs`, `crates/kesh-db/src/repositories/vat_rates.rs`
+  (visibilité de `DEFAULT_SWISS_RATES`)
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` (C-1d-15 à C-1d-21, C-1d-rp1-k),
   `sprint-status.yaml`, cette fiche
 
 ## Change Log
@@ -598,3 +601,23 @@ comme la fiche le prescrit ; les libellés à taux sont couverts par Vitest.
   nextest ciblée des textes 97/97 après la fusion ; E2E partiel 9/9 avant et après la fusion. Écarts : signature
   de `texteDeValeur` (`locale`), `id` du champ du compte, forme des groupes, `listVatCodes` positionnel,
   désignation à la recherche (C-1d-15 à C-1d-21). Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; trois lentilles, lecture seule) : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 5 LOW**. Prémisses relues au code avant toute remédiation (`test_fixtures.rs:204` et `:410` sans `category`,
+  `VatCodeSelect.svelte:277` `onblur={fermer}`, `vat-codes-at-date.svelte.ts:70-72`, `rapports-comptables.tex:653`).
+  **Corrigés** — M-1 : le semis E2E de `with-company` (et sa variante sans exercice) écrit la catégorie des quatre taux
+  2024 par `DEFAULT_SWISS_RATES` (rendu `pub(crate)`, source unique), intégré à l'epic sur décision de l'orchestrateur
+  (registre C-1d-rp1-k) ; la **juridiction n'est pas écrite** (défaut `'CH'`), un premier essai qui l'écrivait ayant rougi
+  87 tests montés sur un schéma antérieur à la colonne (chemin de montée, backfills, sauvegarde d'avant mise à jour) ;
+  assertion E2E d'un libellé à taux (`8,1 % (IPI · 405)`), captures refaites ; L-1 `onmousedown` écarté sur la liste
+  (en-tête, bordure, barre de défilement), test ; L-2 `recharger()` relance à la date en vol, sinon à l'affichée, test ;
+  L-3 la désignation suit son entrée (`domId`) quand la liste change, retombe à -1 si elle disparaît, test ; L-4 phrase du
+  manuel (date du jour pour ces deux réglages, date de l'opération à venir avec 81-5a). **Rien** — L-5 (édition par
+  script déclarée, aucun remède sur le code). **Renvoyé en issue** : aucun texte nouveau (l'angle mort de la garde des
+  libellés en dur reste à la liste des issues déjà tenue). Note de processus : deux modifications de fichiers de
+  production et de test (la visibilité de `DEFAULT_SWISS_RATES`, l'ajout de tests) ont été faites par script, contre la
+  consigne d'édition par l'outil. Fichiers de production touchés : oui (`kesh-db` : `test_fixtures.rs`,
+  `repositories/vat_rates.rs` ; frontend : `VatCodeSelect.svelte`, `vat-codes-at-date.svelte.ts`). Gates : `cargo fmt`
+  et `clippy --workspace --all-targets -D warnings` verts ; nextest **complète** 7728/7728 (20 ignorés) ; Vitest 7269/7269
+  (413 fichiers), `svelte-check`, `lint-i18n-ownership` et `npm run build` verts ; E2E partiel `vat-codes` et
+  `account-vat-default-reports` 9/9. Les trois tests neufs du frontend n'ont pas été rejoués sans leur correctif (preuve
+  de rougissement raisonnée au code, non exécutée). Passe ciblée de la remédiation à lancer.

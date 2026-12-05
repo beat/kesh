@@ -1660,6 +1660,13 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
   (`jeu-suisse.test-helper.ts` : vingt-sept codes dans l'ordre du serveur, `atDate` à une date de
   2023 ou de 2024) partagé par les tests du module, du chargeur et du composant. Réversible.
 
+- **C-1d-rp1-k** (81-1d, revue de code P1, M-1) — Le semis des quatre taux 2024 du préréglage E2E
+  `with-company` (et de sa variante sans exercice) écrit désormais leur **catégorie**, en réemployant
+  `DEFAULT_SWISS_RATES` (source unique, rendue `pub(crate)`), au lieu du défaut `'custom'` : sans elle,
+  `atDate.rate` valait `null` dans la base E2E et rendait muets les E2E de taux (81-1d, 81-5a, Epic 82).
+  Intégré à l'epic, non renvoyé en issue (décision de l'orchestrateur). La **juridiction n'est pas écrite**
+  (défaut `'CH'`) : le semis sert aussi des tests montés sur un schéma antérieur à la colonne. Réversible.
+
 #### Questions produit (81-1d)
 
 - **Q-1d-1** *(ex Q-1c-4)* — Codes hors champ en tête pour un compte de passif. *Proposition suivie* : oui.
