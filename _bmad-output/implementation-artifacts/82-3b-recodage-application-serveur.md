@@ -380,7 +380,11 @@ d'un Comptable de portée `read-write` seulement — une clé `read` est refusé
   `LineAttributesClosedPeriod(_AdminOnly)`, `LineAttributesUnknownLine`, `VatLineRefused`, et les refus de cette
   story, **une variante neuve `DbError::VatRecodingRefused(RefusRecodage)`** — patron de `VatLineRefused(RefusTva)` —
   où `RefusRecodage` ∈ `BeforeFirstYear { year: Option<i32> }`, `LineAlreadyCoded { line_id }`, `ReceivedMode`, `NetRateVatLine {
-  method }`, avec leurs bras exhaustifs de `DbError::error_code` et d'`AppError::into_response`, *validation P2* ; statuts
+  method }`, avec leurs bras exhaustifs de `DbError::error_code` et d'`AppError::into_response`, *validation P2* ;
+  *(validation P3, demande de 82-4a)* l'énumération est **ouverte à 82-4a**, qui y ajoute `PairingNoLongerMatches {
+  tax_line_id }` (`409 VAT_PAIRING_NO_LONGER_MATCHES`, refus d'élément) avec ses bras : `refus_d_element` classe la
+  variante entière `VatRecodingRefused(_)` en refus d'élément, si bien qu'une variante de `RefusRecodage` ajoutée
+  s'y range sans retouche, et seuls `error_code`, `into_response` et le message se complètent ; statuts
   du § 10 : `400` pour `VAT_RECODING_BEFORE_FIRST_YEAR`, `409` pour les trois autres — le `400` est aussi le statut de la
   lecture hors borne (AC-2, *validation P3*) ; aucun n'est le statut de `POST …/apply`, qui répond `200`, mais colonne exigée par la garde de 81-5a ; messages `error-vat-recoding-*` de
   l'AC-6) ; tout le reste (`Sqlx`, `Invariant` dont `VatReturnFiled` inerte, connexion…) est une **erreur du lot**, rendue
@@ -430,7 +434,8 @@ d'un Comptable de portée `read-write` seulement — une clé `read` est refusé
   *validation P3* : 82-2a ne fixe pas la valeur de `error_code` de `LineAttributesUnknownLine`, que sa route traduit en
   `400 VALIDATION_ERROR` ; elle est **`LINE_ATTRIBUTES_UNKNOWN_LINE`**, que la table de 82-3c attend — à confirmer avec
   82-2a à T0, écart au Change Log),
-  les codes `VAT_*` de 81-4b (`VatLineRefused`, `details.line` = rang, forme de 82-2a) et les quatre `VAT_RECODING_*`. Un
+  les codes `VAT_*` de 81-4b (`VatLineRefused`, `details.line` = rang, forme de 82-2a) et les quatre `VAT_RECODING_*` —
+  plus `VAT_PAIRING_NO_LONGER_MATCHES`, que 82-4a ajoute à l'ensemble avec sa variante (sa route seule le rend). Un
   test relie l'ensemble à `refus_d_element` : chaque variante classée « refus d'élément » rend un code de la liste.
   **Pas de message traduit dans `failed[]` ni dans `check.refusal`** : seul le **code** et `details` (C-82-3b-14).
 - **Audit** : celui du geste, **une entrée `journal_entry.line_attributes_changed` par écriture recodée**, écrite par
@@ -786,4 +791,5 @@ API : `GET /api/v1/vat-recoding/lines`,
   doc-comment de la garde des dates. À reporter par l'orchestrateur : 82-4a (place de `FailedRecoding`, ligne
   `dates_recues_garde.rs` périmée), 82-3c (code de la borne, `firstAssessedYear: null`, avertissements de l'aperçu),
   82-2a (paramètre `Lecture` de `lire_roles_types_in_tx`, `error_code` de `LineAttributesUnknownLine`). Statut laissé
-  `drafted` : des MEDIUM appellent une passe P4.
+  `drafted` : des MEDIUM appellent une passe P4. Ajout, à la demande de l'orchestrateur (82-4a P1) : `RefusRecodage` ouvert à
+  `PairingNoLongerMatches { tax_line_id }` (`409 VAT_PAIRING_NO_LONGER_MATCHES`), ajoutée par 82-4a, dans l'ensemble clos.
