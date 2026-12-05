@@ -43,6 +43,7 @@ pub mod routes;
 pub mod services;
 pub mod stripe;
 pub(crate) mod util;
+pub mod vat_tax_account;
 pub mod zip_read;
 
 use std::sync::Arc;
@@ -710,6 +711,14 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/journal-entries",
             post(routes::journal_entries::create_journal_entry),
+        )
+        // Story 82-1a (#396) — l'assistant de TVA : propose les lignes codées
+        // d'un achat ou d'une vente, sans rien écrire. Mêmes rôles que la
+        // création d'une écriture (Admin + Comptable ; clé d'API `read-write`,
+        // une clé `read` arrêtée en amont comme sur tout `POST`).
+        .route(
+            "/api/v1/journal-entries/vat-assistant",
+            post(routes::journal_entries::vat_assistant),
         )
         // Story 37-3b (AC-2 bis) — conversion entre deux devises : deux
         // écritures par le compte de conversion. Mêmes rôles que la création

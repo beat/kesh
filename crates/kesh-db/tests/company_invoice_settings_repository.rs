@@ -3117,3 +3117,58 @@ async fn finalize_leaves_an_optional_setting_empty_on_an_fx_candidate(pool: MySq
         .expect("finalisation devise");
     assert_eq!(outcome.settings().default_payable_account_id, None);
 }
+
+/// Story 82-1a (C-82-1a-11) — `find_by_company` lit sans créer : ligne absente →
+/// `None`, et aucune ligne n'est créée ; ligne présente → ses réglages. Dans une
+/// transaction comme sur le pool.
+#[sqlx::test(migrations = "./test-schema")]
+async fn find_by_company_lit_sans_creer(pool: MySqlPool) {
+    let c = company_with_pme_chart(&pool, "Sans réglages").await;
+    let lignes = |pool: MySqlPool| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM company_invoice_settings WHERE company_id = ?",
+        )
+        .bind(c)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(lignes(pool.clone()).await, 0);
+    assert!(
+        company_invoice_settings::find_by_company(&pool, c)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        company_invoice_settings::find_by_company(&mut *tx, c)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    tx.rollback().await.unwrap();
+    assert_eq!(lignes(pool.clone()).await, 0, "aucune ligne créée");
+
+    let posee = company_invoice_settings::insert_with_defaults(&pool, c)
+        .await
+        .unwrap();
+    let lue = company_invoice_settings::find_by_company(&pool, c)
+        .await
+        .unwrap()
+        .expect("ligne présente");
+    assert_eq!(lue.company_id, c);
+    assert_eq!(
+        lue.default_vat_payable_account_id,
+        posee.default_vat_payable_account_id
+    );
+    assert_eq!(lue.version, posee.version);
+    // Une autre société ne voit pas cette ligne.
+    let autre = company_with_pme_chart(&pool, "Autre").await;
+    assert!(
+        company_invoice_settings::find_by_company(&pool, autre)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

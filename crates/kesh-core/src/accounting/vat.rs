@@ -43,6 +43,35 @@ pub fn line_vat_amount(base_ht: Decimal, rate_percent: Decimal) -> Decimal {
         .amount()
 }
 
+/// La TVA **contenue** dans un montant TVA comprise (Story 82-1a, AC-1) :
+/// `gross × rate / (100 + rate)`, arrondie au centime par le même arrondi que
+/// [`line_vat_amount`] ([`Money::round_to_centimes`], demi loin de zéro) — un
+/// seul arrondi, jamais un second.
+///
+/// `rate_percent` est en **pourcent** (`8.1` pour 8,1 %), comme pour
+/// [`line_vat_amount`]. Réemployée par l'assistant de TVA de la saisie
+/// (`vat_assistant`) et par le codage des documents (story TVA-8.3, choix
+/// C-82-1-6).
+///
+/// ⚠️ **L'appelant borne l'entrée** (choix C-82-1a-5) : la multiplication de
+/// `Decimal` panique au dépassement ; la route de l'assistant plafonne le montant
+/// à `MAX_LINE_TOTAL` (10¹²) avant tout calcul.
+///
+/// # Exemples
+///
+/// ```
+/// use rust_decimal_macros::dec;
+/// use kesh_core::accounting::vat::vat_from_gross;
+///
+/// assert_eq!(vat_from_gross(dec!(108.10), dec!(8.1)), dec!(8.10));
+/// assert_eq!(vat_from_gross(dec!(100), dec!(8.1)), dec!(7.49));
+/// ```
+pub fn vat_from_gross(gross: Decimal, rate_percent: Decimal) -> Decimal {
+    Money::new(gross * rate_percent / (dec!(100) + rate_percent))
+        .round_to_centimes()
+        .amount()
+}
+
 /// Total TTC canonique d'une facture (#246, Story 21-2a) : Σ par ligne de
 /// `line_total + line_vat_amount(line_total, vat_rate)`.
 ///
@@ -225,6 +254,41 @@ mod tests {
     }
 
     use super::*;
+
+    // Story 82-1a (AC-1) — la TVA contenue dans un montant TVA comprise.
+
+    #[test]
+    fn vat_from_gross_exemples_de_la_fiche() {
+        // 108.10 à 8,1 % : exactement 8.10.
+        assert_eq!(vat_from_gross(dec!(108.10), dec!(8.1)), dec!(8.10));
+        // 100 à 8,1 % : 7.4930… → 7.49.
+        assert_eq!(vat_from_gross(dec!(100), dec!(8.1)), dec!(7.49));
+        // 0 % : aucune TVA.
+        assert_eq!(vat_from_gross(dec!(100), dec!(0)), dec!(0.00));
+        // Un TTC à 7,7 % (2023) : 107.70 → 7.70.
+        assert_eq!(vat_from_gross(dec!(107.70), dec!(7.7)), dec!(7.70));
+    }
+
+    #[test]
+    fn vat_from_gross_demi_centime_loin_de_zero() {
+        // Cas construit : à 100 %, la TVA contenue est la moitié ; 0.01 / 2 =
+        // 0.005, arrondi demi loin de zéro (le même que `line_vat_amount`).
+        assert_eq!(vat_from_gross(dec!(0.01), dec!(100)), dec!(0.01));
+        assert_eq!(vat_from_gross(dec!(0.03), dec!(100)), dec!(0.02));
+    }
+
+    #[test]
+    fn vat_from_gross_rend_des_centimes() {
+        for (ttc, taux) in [
+            (dec!(108.15), dec!(8.1)),
+            (dec!(53.99), dec!(2.6)),
+            (dec!(1.00), dec!(3.8)),
+        ] {
+            let tva = vat_from_gross(ttc, taux);
+            assert_eq!(tva, tva.round_dp(2), "{ttc} à {taux}");
+            assert!(tva < ttc, "{ttc} à {taux}");
+        }
+    }
 
     #[test]
     fn standard_rate() {

@@ -4942,6 +4942,30 @@ error-vat-line-sale-code-on-expense-debit = Riga { $line }: un codice di vendita
 error-vat-line-group-mixed-codes = Gruppo { $group }, riga { $line }: le righe di uno stesso gruppo portano lo stesso codice IVA.
 error-vat-line-tax-line-without-base = Gruppo { $group }, riga { $line }: la riga IVA di un gruppo senza riga di base deve dichiarare la sua base (baseAmount).
 
+## Story 82-1a (Epic 82, #396) — rifiuti dell’assistente IVA
+## (POST /journal-entries/vat-assistant). I messaggi `-line-*` riprendono quelli
+## della Story tva1-4b senza numero di riga. `category`: la categoria di aliquota del codice.
+error-vat-assistant-code-not-found = Codice IVA sconosciuto nella società.
+error-vat-assistant-code-required = Il metodo effettivo esige un codice IVA: sceglietene uno, o date al conto un codice IVA predefinito.
+error-vat-assistant-code-kind-mismatch-purchase = Questo codice IVA non è un codice d’acquisto (imposta precedente): scegliete un codice d’acquisto.
+error-vat-assistant-code-kind-mismatch-sale = Questo codice IVA non è un codice di vendita: scegliete un codice di vendita.
+error-vat-assistant-no-tax-line-not-registered = La società non è assoggettata all’IVA a questa data: il giustificativo non porta IVA da registrare.
+error-vat-assistant-no-tax-line-year-not-set = L’anno non è impostato in Impostazioni → IVA: a questa data non si registra IVA.
+error-vat-assistant-no-tax-line-method = Il metodo di rendiconto dell’anno (aliquota saldo o aliquota forfettaria) non registra righe IVA: inserite l’importo IVA inclusa, senza IVA fatturata.
+error-vat-assistant-no-tax-line-no-rate-category = Questo codice IVA non ha aliquota (operazione esente o esportata): il giustificativo non porta IVA.
+error-vat-assistant-rate-missing = Nessuna aliquota IVA della categoria «{ $category }» a questa data: inserite l’IVA fatturata, o aggiungete l’aliquota in Impostazioni → IVA.
+error-vat-assistant-vat-not-below-gross = L’IVA deve essere inferiore all’importo IVA inclusa.
+error-vat-assistant-tax-account-not-configured-purchase = Nessun conto d’imposta precedente è designato nelle impostazioni di fatturazione.
+error-vat-assistant-tax-account-not-configured-sale = Nessun conto d’IVA dovuta è designato nelle impostazioni di fatturazione.
+error-vat-assistant-tax-account-wrong-role-purchase = Il conto d’imposta precedente designato nelle impostazioni di fatturazione non ha il ruolo d’imposta precedente.
+error-vat-assistant-tax-account-wrong-role-sale = Il conto d’IVA dovuta designato nelle impostazioni di fatturazione non ha il ruolo d’IVA dovuta.
+error-vat-assistant-tax-account-as-line = Il conto IVA designato non si sceglie né come costo o ricavo, né come contropartita: l’assistente vi registra da sé l’IVA.
+error-vat-assistant-line-code-inactive = Questo codice IVA è disattivato.
+error-vat-assistant-line-not-registered = La società non è assoggettata all’IVA a questa data; questo codice IVA non vi si usa.
+error-vat-assistant-line-year-not-set = L’anno non è impostato in Impostazioni → IVA; questo codice IVA non vi si usa.
+error-vat-assistant-line-code-not-valid-for-method = Questo codice IVA non è valido per il metodo di rendiconto dell’anno.
+error-vat-assistant-line-base-line-on-vat-account = Un conto IVA non si sceglie come costo o ricavo.
+
 ## Story tva1-1b (Epic TVA-1, #394) — schermata Impostazioni → Codici IVA.
 vat-codes-title = Codici IVA
 vat-codes-settings-card = I codici IVA dicono che cos’è ogni operazione per il rendiconto (vendite, imposta precedente, esenzioni, fuori campo); installate qui il set svizzero.

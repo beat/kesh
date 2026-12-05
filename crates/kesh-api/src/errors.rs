@@ -1067,6 +1067,13 @@ pub enum AppError {
     #[error("Un motif est exigé")]
     VatSettingsReasonRequired { warnings: serde_json::Value },
 
+    /// Story 82-1a (AC-4) — un refus de l'assistant de TVA
+    /// (`POST /journal-entries/vat-assistant`), rendu par **une** table,
+    /// [`vat_assistant_refusal`] : `400`, son code, son message traduit et ses
+    /// `details`.
+    #[error("Assistant de TVA : refus {0:?}")]
+    VatAssistantRefused(VatAssistantRefusal),
+
     /// Import : aucun compte bancaire non archivé n'est le solde de ce compte du
     /// prestataire → `404 PROVIDER_ACCOUNT_NOT_FOUND`, `details: { account }`.
     #[error("Aucun compte bancaire pour le compte {account}")]
@@ -2073,6 +2080,207 @@ pub(crate) fn vat_line_db_refusal(
         }
     };
     Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details))
+}
+
+/// Story 82-1a (AC-4) — un refus de l'assistant de TVA, avant sa mise en forme
+/// par [`vat_assistant_refusal`].
+#[derive(Debug, Clone)]
+pub enum VatAssistantRefusal {
+    /// Un refus de la fonction pure `proposer_lignes` ; `genre` : celui de la
+    /// pièce (le message du compte de TVA manquant le nomme).
+    Assistant {
+        refus: kesh_core::accounting::vat_assistant::RefusAssistant,
+        genre: kesh_core::accounting::vat_assistant::GenreAssistant,
+    },
+    /// `vatCodeId` inconnu ou d'une autre société (`VAT_CODE_NOT_FOUND`, sans
+    /// ligne : aucune n'existe encore).
+    CodeNotFound,
+    /// Un des deux comptes est le compte de TVA que les réglages désignent pour
+    /// le genre ; `field` : `accountId` ou `counterpartyAccountId`.
+    TaxAccountAsLine { field: &'static str },
+    /// Un refus de 81-4b sur les lignes proposées ; `part` : celle de la ligne.
+    Line {
+        refus: kesh_core::accounting::vat_lines::RefusTva,
+        part: kesh_core::accounting::vat_assistant::Part,
+    },
+}
+
+/// Story 82-1a (AC-4) — statut, code, message traduit et `details` d'un refus de
+/// l'assistant de TVA : **une** table (patron [`vat_line_db_refusal`]).
+///
+/// Un refus de 81-4b (`Line`) garde le code et les `details` de
+/// [`vat_line_db_refusal`] (`line` = rang dans les lignes que la réponse aurait
+/// portées), plus `details.part` ; son message s'écrit **sans rang** pour les
+/// rangs qu'une proposition peut produire (2, 3, 4, 7 — C-82-1a-7), puisque
+/// l'utilisateur ne voit pas ces lignes. Les autres rangs, inatteignables par
+/// construction, gardent le message de 81-4b.
+pub(crate) fn vat_assistant_refusal(
+    r: &VatAssistantRefusal,
+) -> (StatusCode, &'static str, String, serde_json::Value) {
+    use kesh_core::accounting::vat_assistant::RefusAssistant as R;
+    use kesh_core::accounting::vat_assistant::{GenreAssistant, MotifCompteTva, MotifSansTva};
+    use kesh_core::accounting::vat_lines::CodeRefusTva as C;
+    use kesh_core::accounting::vat_settings::MotifNonAssujetti;
+    let bad = StatusCode::BAD_REQUEST;
+    let rien = serde_json::json!({});
+    match r {
+        VatAssistantRefusal::CodeNotFound => (
+            bad,
+            "VAT_CODE_NOT_FOUND",
+            t(
+                "error-vat-assistant-code-not-found",
+                "Code TVA inconnu dans la société.",
+            ),
+            serde_json::json!({ "field": "vatCodeId" }),
+        ),
+        VatAssistantRefusal::TaxAccountAsLine { field } => (
+            bad,
+            "VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE",
+            t(
+                "error-vat-assistant-tax-account-as-line",
+                "Le compte de TVA désigné ne se choisit ni comme charge ou produit, ni comme contrepartie : l’assistant y passe lui-même la TVA.",
+            ),
+            serde_json::json!({ "field": field }),
+        ),
+        VatAssistantRefusal::Assistant { refus, genre } => match refus {
+            R::CodeRequired => (
+                bad,
+                "VAT_ASSISTANT_CODE_REQUIRED",
+                t(
+                    "error-vat-assistant-code-required",
+                    "La méthode effective exige un code TVA : choisissez-en un, ou donnez un code TVA par défaut au compte.",
+                ),
+                rien,
+            ),
+            R::CodeKindMismatch { attendu } => (
+                bad,
+                "VAT_ASSISTANT_CODE_KIND_MISMATCH",
+                match attendu {
+                    GenreAssistant::Achat => t(
+                        "error-vat-assistant-code-kind-mismatch-purchase",
+                        "Ce code TVA n’est pas un code d’achat (impôt préalable) : choisissez un code d’achat.",
+                    ),
+                    GenreAssistant::Vente => t(
+                        "error-vat-assistant-code-kind-mismatch-sale",
+                        "Ce code TVA n’est pas un code de vente : choisissez un code de vente.",
+                    ),
+                },
+                serde_json::json!({ "expected": attendu.as_str() }),
+            ),
+            R::NoTaxLine { motif } => (
+                bad,
+                "VAT_ASSISTANT_NO_TAX_LINE",
+                match motif {
+                    MotifSansTva::HorsInscription => t(
+                        "error-vat-assistant-no-tax-line-not-registered",
+                        "La société n’est pas assujettie à la TVA à cette date : la pièce ne porte pas de TVA à saisir.",
+                    ),
+                    MotifSansTva::AnneeNonReglee => t(
+                        "error-vat-assistant-no-tax-line-year-not-set",
+                        "L’année n’est pas réglée dans Paramètres → TVA : aucune TVA ne se saisit à cette date.",
+                    ),
+                    MotifSansTva::Methode => t(
+                        "error-vat-assistant-no-tax-line-method",
+                        "La méthode de décompte de l’année (TDFN ou taux forfaitaire) ne passe pas de ligne de TVA : saisissez le montant TVA comprise, sans TVA facturée.",
+                    ),
+                    MotifSansTva::SansCategorie => t(
+                        "error-vat-assistant-no-tax-line-no-rate-category",
+                        "Ce code TVA n’a pas de taux (opération exonérée ou exportée) : la pièce ne porte pas de TVA.",
+                    ),
+                },
+                serde_json::json!({ "reason": motif.as_str() }),
+            ),
+            R::RateMissing { categorie } => {
+                let mut args = FluentArgs::new();
+                args.set("category", categorie.clone());
+                (
+                    bad,
+                    "VAT_ASSISTANT_RATE_MISSING",
+                    t_args(
+                        "error-vat-assistant-rate-missing",
+                        &format!(
+                            "Aucun taux de TVA de la catégorie « {categorie} » à cette date : saisissez la TVA facturée, ou ajoutez le taux dans Paramètres → TVA."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({ "category": categorie }),
+                )
+            }
+            R::VatNotBelowGross => (
+                bad,
+                "VAT_ASSISTANT_VAT_NOT_BELOW_GROSS",
+                t(
+                    "error-vat-assistant-vat-not-below-gross",
+                    "La TVA doit être inférieure au montant TVA comprise.",
+                ),
+                rien,
+            ),
+            R::TaxAccountMissing { motif } => (
+                bad,
+                "VAT_ASSISTANT_TAX_ACCOUNT_MISSING",
+                match (motif, genre) {
+                    (MotifCompteTva::NonConfigure, GenreAssistant::Achat) => t(
+                        "error-vat-assistant-tax-account-not-configured-purchase",
+                        "Aucun compte d’impôt préalable n’est désigné dans les paramètres de facturation.",
+                    ),
+                    (MotifCompteTva::NonConfigure, GenreAssistant::Vente) => t(
+                        "error-vat-assistant-tax-account-not-configured-sale",
+                        "Aucun compte de TVA due n’est désigné dans les paramètres de facturation.",
+                    ),
+                    (MotifCompteTva::MauvaisRole, GenreAssistant::Achat) => t(
+                        "error-vat-assistant-tax-account-wrong-role-purchase",
+                        "Le compte d’impôt préalable désigné dans les paramètres de facturation n’a pas le rôle d’impôt préalable.",
+                    ),
+                    (MotifCompteTva::MauvaisRole, GenreAssistant::Vente) => t(
+                        "error-vat-assistant-tax-account-wrong-role-sale",
+                        "Le compte de TVA due désigné dans les paramètres de facturation n’a pas le rôle de TVA due.",
+                    ),
+                },
+                serde_json::json!({ "reason": motif.as_str() }),
+            ),
+        },
+        VatAssistantRefusal::Line { refus, part } => {
+            let db = DbError::VatLineRefused(refus.clone());
+            let (status, code, message_81_4b, mut details) =
+                vat_line_db_refusal(&db).expect("vat_line_db_refusal couvre VatLineRefused");
+            details["part"] = part.as_str().into();
+            let message = match refus.code {
+                C::CodeInactive => t(
+                    "error-vat-assistant-line-code-inactive",
+                    "Ce code TVA est désactivé.",
+                ),
+                C::NotRegistered => match refus
+                    .motif_non_assujetti
+                    .unwrap_or(MotifNonAssujetti::HorsInscription)
+                {
+                    MotifNonAssujetti::HorsInscription => t(
+                        "error-vat-assistant-line-not-registered",
+                        "La société n’est pas assujettie à la TVA à cette date ; ce code TVA ne s’y emploie pas.",
+                    ),
+                    MotifNonAssujetti::AnneeNonReglee => t(
+                        "error-vat-assistant-line-year-not-set",
+                        "L’année n’est pas réglée dans Paramètres → TVA ; ce code TVA ne s’y emploie pas.",
+                    ),
+                },
+                C::NotValidForMethod => t(
+                    "error-vat-assistant-line-code-not-valid-for-method",
+                    "Ce code TVA n’est pas valide pour la méthode de décompte de l’année.",
+                ),
+                C::BaseLineOnVatAccount => t(
+                    "error-vat-assistant-line-base-line-on-vat-account",
+                    "Un compte de TVA ne se choisit pas comme charge ou produit.",
+                ),
+                // Inatteignables par construction (C-82-1a-7) : le message de 81-4b.
+                C::CodeNotFound
+                | C::TaxLineNotAllowed
+                | C::TaxLineNotOnVatAccount
+                | C::SaleCodeOnExpenseDebit
+                | C::GroupMixedCodes
+                | C::TaxLineWithoutBase => message_81_4b,
+            };
+            (status, code, message, details)
+        }
+    }
 }
 
 /// Message traduit d'un refus de forme d'une conversion entre devises (Story
@@ -4453,6 +4661,11 @@ impl IntoResponse for AppError {
                 ),
                 serde_json::json!({ "line": line }),
             ),
+            // ----- Story 82-1a — l'assistant de TVA -----
+            AppError::VatAssistantRefused(r) => {
+                let (status, code, message, details) = vat_assistant_refusal(&r);
+                coded_response(status, code, message, details)
+            }
             // ----- Story tva1-3 — les réglages TVA -----
             AppError::VatSettingsRefused(refus) => {
                 use kesh_core::accounting::vat_settings::Refus;
