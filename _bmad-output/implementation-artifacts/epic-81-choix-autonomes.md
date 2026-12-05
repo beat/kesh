@@ -620,9 +620,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
   *(Annoté en validation P1 de 81-6, 2026-12-05 : C-6-3 — 25 sites en ligne portent le même message `begin tx: {e}` ;
   ils restent hors périmètre parce qu'ils sont antérieurs à l'epic et que le plafond est atteint, leur passage est
   tracé en issue (fiche, AC-11 point 9). C-6-4 — étendu à tout `docs/`, manuel compris (`securite.tex:70`).)*
+  *(Annoté en validation P2 de 81-6, 2026-12-05 : C-6-3 — onze fichiers, non treize, dont `routes/vat.rs` que l'epic
+  touche ; 18 `commit tx` hors des quatre copies, non 22.)*
 - **C-6-5** (validation P1) — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur,
   éprouvée sur `sqlx::Error::PoolClosed`, sans base. Alternative : pool fermé dans un `#[sqlx::test]` (écartée : une
   base pour éprouver un `format!`, et `commit` non couvert). Réversible.
 - **Q-6-1** (question produit, validation P1) — La conception se contredit sur le chiffre 200 : § 1.1 le cite parmi
   les `form_box`, § 3.1 en fait un total calculé. *Proposition suivie* : § 3.1 (200 n'est le chiffre d'aucun code),
   dans la ligne de C-1-27 et C-1b-1 ; § 1.1 à corriger au mainteneur. Réversible.
+  *(Tranchée par l'orchestrateur le 2026-12-05, validation P2 de 81-6 : la proposition est suivie — le § 3.1 gouverne
+  le calcul, le 200 est retiré des chiffres admis ; la correction du § 1.1 reste à faire au mainteneur.)*
