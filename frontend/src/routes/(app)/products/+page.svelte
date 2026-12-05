@@ -313,10 +313,11 @@
 		} catch {
 			formPrice = p.unitPrice;
 		}
-		// Fallback défensif si le backend retourne un taux hors store actuel.
-		formVatRate = vatOptions.some((o) => o.value === p.vatRate)
-			? p.vatRate
-			: (vatOptions[0]?.value ?? '8.10');
+		// Story tva1-2b (#395, AC-4, validation P1, M-4 ; P5, L-8) : le taux de l'article est
+		// TOUJOURS posé, que la liste soit chargée ou non — jamais remplacé en silence (#882).
+		// Absent de la liste par défaut (échu ou désactivé), il est marqué « (hors vigueur) » et
+		// l'enregistrement refusé (`vatRateExpired`, dérivé de la liste une fois chargée).
+		formVatRate = p.vatRate;
 		formRevenueAccountId = p.defaultRevenueAccountId;
 		formError = '';
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
@@ -356,15 +357,35 @@
 			return i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères');
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
-		return priceMessage;
+		if (priceMessage) return priceMessage;
+		if (vatRateExpired) return vatRateExpiredMessage();
+		return '';
 	});
 
 	/**
+	 * Story tva1-2b (#395, AC-4) — le taux du formulaire n'est pas dans la liste par défaut
+	 * (taux non échus) une fois celle-ci chargée : échu ou désactivé (l'écran ne sait pas
+	 * lequel, d'où « hors vigueur »). Marqué dans la liste, il bloque l'enregistrement.
+	 */
+	let vatRateExpired = $derived(
+		vatLoadState === 'ready' && !vatOptions.some((o) => o.value === formVatRate)
+	);
+	function vatRateExpiredMessage(): string {
+		return i18nMsg(
+			'product-vat-rate-expired-error',
+			'Le taux de TVA { $rate }% n’est plus en vigueur. Choisissez un taux en vigueur.',
+			{ rate: formVatRate }
+		);
+	}
+
+	/**
 	 * Les messages du pied qui ne viennent PAS du prix : le nom (vide, trop long, doublon refusé
-	 * par le serveur) et les taux de TVA (chargement, échec). Une saisie du prix ne les efface pas.
+	 * par le serveur) et les taux de TVA (chargement, échec, taux hors vigueur). Une saisie du
+	 * prix ne les efface pas.
 	 */
 	function nonPriceMessages(): string[] {
 		return [
+			vatRateExpiredMessage(),
 			i18nMsg('product-error-name-required', 'Le nom est obligatoire'),
 			i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères'),
 			i18nMsg('product-error-name-duplicate', 'Un produit avec ce nom existe déjà'),
@@ -749,6 +770,18 @@
 					{#each vatOptions as opt (opt.value)}
 						<option value={opt.value}>{i18nMsg(opt.labelKey, opt.fallback)}</option>
 					{/each}
+					<!-- Story tva1-2b (#395, AC-4) : le taux de l'article, absent de la liste, reste
+					     proposé (marqué « (hors vigueur) » une fois la liste chargée) — jamais remplacé
+					     en silence, même ouvert avant la fin du chargement. -->
+					{#if formVatRate && !vatOptions.some((o) => o.value === formVatRate)}
+						<option value={formVatRate}>
+							{vatRateExpired
+								? i18nMsg('product-vat-rate-expired-option', '{ $rate }% (hors vigueur)', {
+										rate: formVatRate
+									})
+								: `${formVatRate}%`}
+						</option>
+					{/if}
 				</select>
 				<p class="text-xs text-muted-foreground mt-1">
 					{i18nMsg('product-form-vat-help', 'Taux suisses en vigueur depuis le 01.01.2024')}
