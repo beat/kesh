@@ -197,7 +197,8 @@ précédents C-15-1b-6 et 37-4 ; l'outil MCP recopie les champs un à un, `kesh-
 et ne lit pas le champ neuf — validation P2, L-12) :
 leurs tests à l'octet restent verts. Écrans : `GeneralLedgerView.svelte` (liste de colonnes `ALL_COLUMNS` `:232`,
 libellés `columnLabel` `:269`, cellules `:527-583`) et `JournalReportView.svelte` (`:97`) montrent le code (colonne « Code
-TVA » au grand livre, cellule nommée au journal, ci-dessous) **seulement si** une ligne du rapport en porte un. Au grand livre, c'est **la mécanique de « Justificatifs »**
+TVA » au grand livre, cellule nommée au journal, ci-dessous) **seulement si** une ligne du rapport **rendu** en porte un
+(*validation P8, L-2* : le grand livre se sert par pages, `offset` / `limit`, `general_ledger.rs:987` ; la colonne se décide sur les lignes de la page reçue, comme « Justificatifs » — elle peut donc paraître ou disparaître d'une page à l'autre, sans changer le contenu des lignes ; non testé comme une règle à part, la mécanique est celle de 55-3b). Au grand livre, c'est **la mécanique de « Justificatifs »**
 (55-3b : condition sur le rapport, liste `columns` effective, tous les `colspan` dérivés de `COLUMN_COUNT` et des
 `indexOf`) : la colonne `vat` se place **après « Libellé » et « Justificatifs », avant « Contrepartie »**, si bien que
 « Débit », « Crédit », le solde progressif et « Lettrage » gardent leur position relative et que `BALANCE_LABEL_SPAN`,
@@ -584,6 +585,33 @@ découpe (Q-5-7, C-5-14, C-5-21). Le reste est à 81-5a.
   `second compte`, `current`, `Harness`, `C-5-1 à C-5-32` (reste légitime : entrée P6 et registre). Statut inchangé
   (`drafted`) ; MEDIUM remédié dans la rédaction de l'AC-5 et de l'AC-1 : une passe P8, dernière permise (autre
   modèle, contexte frais), est due.
+- 2026-12-05 — **Validation P8** (huitième et dernière passe permise ; contexte frais ; rapport hors dépôt) : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation, tous remédiés. LOW — **L-1** la ligne de `sprint-status.yaml` disait
+  encore « validation de la fille à lancer » (L-8 de P1, L-9 de P2, L-6 de P7, non remédiés faute de permission) : état
+  réel écrit ; **L-2** « seulement si une ligne du rapport en porte un » (AC-2) : le grand livre se sert par pages
+  (`offset` / `limit`, `general_ledger.rs:987`), la colonne se décide donc sur la page reçue, comme « Justificatifs »
+  (`GeneralLedgerView.svelte:248`) — précisé, sans règle neuve. Axes jamais relus, relus au code : compteurs i18n
+  (`sitesTotal` 4317 `:1458`, `sitesNonResolus` 31, `relais` 6, `sitesGabarit` 14, `clesDepuisTsMin` 5 ; `conforme` 174 et
+  `ecartee` 21 `:1078`, soit `CANDIDATES_ATTENDUES` 195 `:561` ; `FAMILLES_RESOLUES['account-role-']` `:1666-1670`),
+  titres et lignes du manuel (`plan-comptable.tex:24`, `:49`, `:261` ; `rapports-comptables.tex:309`, `:476`), paragraphe
+  des justificatifs de `docs/api-external.md:322` (patron de la phrase sur les exports CSV et PDF et l'outil MCP),
+  liste fermée `docs/manual/chapitres.txt`. Relus au code, ce que la P7 a changé : `AccountMirrorField` / `mirror.ts:89-104`,
+  `canModify()` `:576` et gardes `:627`, `:702`, `ACCOUNT_ROLES` `:783`, `:886`, `ALL_COLUMNS` `:232`, `accepts_account_type`
+  et `AccountRole::ALL` à douze (commit `00605f738` de 81-4a, `account.rs:122-135`), onze sites de construction de
+  `kesh-report` recomptés par grep (`general_ledger.rs:1029`, `:1186` ; `journal_report.rs:223` ; `csv.rs:1792`, `:1963`,
+  `:2167` ; `pdf.rs:2930`, `:3580`, `:3592`, `:3635` ; `benches/export.rs:163`, `:175`), `vat_codes.company_id` et `code`
+  (migration `20261203000001`). **Recyclage** : aucun ; sévérité en baisse (P7 : un MEDIUM ; P8 : aucun). **À recontrôler
+  au T0** (ligne et prémisse ; aucun MEDIUM remédié en P8, liste de précaution) : (1) 81-4a et 81-1b fusionnées,
+  `AccountRole::ALL` à douze dans l'ordre de la fiche (`account.rs:122-135` valent au commit `00605f738`, non à
+  `b293a4a8c`, où `ALL` en compte dix) ; (2) `PUT` rôle de TVA + `defaultVatCodeId: null` accepté (`accounts.rs:1551`,
+  `:895` de 81-4a) ; (3) `codeLabel` (`vat-codes-labels.ts:85`) et `listVatCodes` (`vat-codes.api.ts:26`) présents dans la
+  feature `vat-codes`, absente de la branche de la fiche ; (4) `isVatAccountRole` et `showVatCodeField` de 81-5a présents,
+  signatures `(string | null)` et `{ carriesCode, hasActiveCode, registration }` ; (5) `sitesTotal` 4317, `conforme` 174,
+  `CANDIDATES_ATTENDUES` 195 relus avant d'écrire ; (6) citations de `+page.svelte` (`:68`, `:271`, `:349-367`, `:576`,
+  `:588-591`, `:733`, `:836`), de `general_ledger.rs` (`:233`, `:296`, `:505`, `:514`, `:1029`) et de `journal_report.rs`
+  (`:57`, `:83`, `:131-175`, `:223`) ; (7) lecture des codes et des réglages TVA ouverte à tout rôle (`lib.rs:1356`,
+  `:1360`). Valeurs grepées après chaque patch : `rapport **rendu**`, `validation de la fille à lancer`. Statut
+  inchangé (`drafted`) ; validation terminée au plafond de huit passes, sans MEDIUM à recontrôler.
 
 ## Correspondance avec la fiche mère
 
