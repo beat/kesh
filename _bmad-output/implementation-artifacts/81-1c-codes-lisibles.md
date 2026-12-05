@@ -405,7 +405,7 @@ sans trou ni chevauchement ; aucun chiffre dérivé n'appartient à `form_boxes(
   refus **sauf si** la fonction pure `ne_fait_que_desactiver(&code_lu, &équivalences_lues, &corps_analysé)` (module de
   la route, testée seule) rend vrai : `active` du corps à `false`, et code, libellé, genre, chiffre, catégorie, méthodes,
   part déductible et équivalences **égaux** à ceux du code lu (`active` et `version` exceptés ; les équivalences
-  comparées comme **ensembles** de couples méthode-cible, l'ordre du corps n'y comptant pas) ; les autres contrôles du `PUT` (`controler_en_base`,
+  comparées comme **ensembles** de couples méthode-cible, l'ordre du corps n'y comptant pas ; comparaison **stricte** des valeurs, le code et la catégorie en octets : le client renvoie ce qu'il a lu, une autre graphie (`tva` pour `TVA`) rend le refus de règle, sans danger) ; la fonction est évaluée **après** `controler_en_base`, qui ramène la catégorie à sa graphie canonique (`:339`) ; un `PUT` de désactivation d'un code déjà inactif est admis (sans effet) ; les autres contrôles du `PUT` (`controler_en_base`,
   doublon, gel d'un code employé) s'appliquent dans tous les cas. Le `POST` appelle `valider_code` comme aujourd'hui.
   **Conséquence visible, dite** : l'ordre d'avant (règle puis lecture) devient lecture puis règle — un `PUT` dont le
   corps viole une règle de fond sur un code absent rend `404`, sur une version périmée `409` (et non `400`), une erreur de
@@ -776,3 +776,4 @@ n'est pas touché ici (81-1d le change).
   `:436` clé des taux sans juridiction) ajoutés à l'AC-18. Aucune mention résiduelle du renommage ni de la règle
   d'antériorité hors des entrées historiques du Change Log et des annotations de retrait. Choix C-1c-28 au registre.
   Rapport hors dépôt.
+- 2026-12-05 — **Validation P6** (passe ciblée sur la remédiation de la P5, `git diff e3e081351 c734e6ee0` ; lignes citées relues au code : `routes/vat_codes.rs:208`, `:339`, `:506`, `:511-516`, `repositories/vat_codes.rs:14`, `:430`, `:436`, `common/mod.rs:154`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant remédiation. LOW remédié — l'AC-10 ne disait ni où `ne_fait_que_desactiver` s'évalue par rapport à `controler_en_base` (qui canonise la catégorie), ni la comparaison du code et de la catégorie, ni le cas d'un code déjà inactif : ordre, comparaison stricte et cas dits. Aucune copie de `ne_change_que` hors des entrées historiques ; AC-10, AC-16, notes de version et registre cohérents. Rapport hors dépôt.
