@@ -966,3 +966,29 @@ complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
   chiffre du formulaire, puis nextest ciblée `binary(journal_lines_vat_e2e) | binary(journal_lines_vat_repository)` :
   **15 passés**, 0 échec ; la complète n'a pas été rejouée après ce dernier changement de test. Gate frontend et E2E non
   rejoués : aucun fichier du frontend ni écran touché.
+- 2026-12-05 — **Reprise de l'epic** (après la passe P2 ciblée de la revue de code : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4
+  LOW ; rapport hors dépôt). **L-2 corrigé** (commit `f6d9baf64`) : le test
+  `une_ligne_en_devise_codee_s_ecrit_se_relit_et_se_contre_passe` relit aussi la provenance du cours
+  (`f.source == RateProvenance::Manual`, colonne `rate_source`). **M1 de la P2** (complète non rejouée) : levé par la
+  nextest complète ci-dessous. L-1, L-3, L-4 : inchangés (report du numéro d'issue par le mainteneur, nom d'epic hors
+  périmètre, numéro de release au gate de release). **Fusion de `epic/tva-1-codes`** (commit `bc3f77e65` : 81-3,
+  `main` v0.24.1) ; conflits résolus en gardant les deux intentions : `kesh-core/src/accounting/mod.rs` (modules
+  `vat_lines` et `vat_settings`), `kesh-api/src/errors.rs` (variantes et rendus des deux stories),
+  `migrations.sha384` (deux lignes, triées : `20261203000003` puis `20261204000001`),
+  `migrations_upgrade_path.rs`, `docs/migrations-idempotence-audit.md` (deux lignes au tableau, dans l'ordre),
+  `docs/api-external.md` (sections de la 81-3 et lignes de cette story ; « Epic TVA-1 » de la 81-3 ramené à « Epic
+  81 », C-1a-dev-7), registre et `sprint-status.yaml` par union (81-3 `done`, 81-4a `review`). Aucun `.tex` en conflit.
+  **Compteurs recomptés depuis la source** : `ls crates/kesh-db/migrations/*.sql | wc -l` **103** ; lignes du tableau
+  d'audit 103, en-tête « (103 migrations) », `Total` 103 (« + 1 Story 81-3 + 1 Story 81-4a ») ; partition `yes` 14 +
+  `tracked-by-sqlx` 89 + `no` 0 = 103 ; `migrations.sha384` 103 entrées (hors 15 lignes de commentaire), triées, égales aux fichiers ; en-tête du squash de test 103 (seul
+  changement : les tables de la 81-3 et les colonnes de cette story y étaient déjà, fusionnées sans conflit) ;
+  `migrations_upgrade_path.rs` : `total` 103, fenêtre `total - 69`, frontière 34, commentaires du même pas. Inchangés,
+  vérifiés : `COMPTE_CHAMPS` 79 (cette story n'ajoute aucun champ de date), colonnes décimales de l'export (41, la 81-3
+  n'en ajoute pas), `TABLES_EN_ATTENTE`, `EMPTY_BEFORE_RESET` et compte de fichiers de l'export (49 : tables de la 81-3,
+  cette story n'ajoute que des colonnes), `COLONNES_TVA`, gardes G28 à G30 de `textes_coherents.rs` (non touchées par
+  cette story). P6 : sites `migrations.len()` / `apply_migrations_up_to` inspectés, tous résolus par version hormis la
+  fenêtre ci-dessus. **Gates** (au commit de fusion `bc3f77e65`) : `cargo fmt --all -- --check` et `cargo clippy
+  --workspace --all-targets -- -D warnings` verts ; nextest **complète** (place 1, base remise à zéro, profil ci) :
+  **7622 exécutés, 7622 passés**, 20 ignorés ; gate frontend : check (0 erreur), lint-i18n-ownership, Vitest **6969**
+  (393 fichiers), build, verts ; E2E partiel (`journal-entries`, `accounts`, `accounts-groups`, `accounts-mirror`,
+  `vat-purchase-assistant`, `vat-settings`, port 3464) : **47 passés**, 0 échec, 6 ignorés.
