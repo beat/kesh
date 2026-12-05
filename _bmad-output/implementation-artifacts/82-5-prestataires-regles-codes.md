@@ -61,7 +61,7 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
 | Exigence de la story | Fille |
 |---|---|
 | code proposé par le compte de contrepartie, à la date, selon la méthode (81-4b `proposer_code`) | 82-5a AC-2, AC-3 |
-| ligne de TVA si la méthode l'exige (effective), aucune en TDFN ou taux forfaitaire, aucune hors assujettissement | 82-5a AC-1, AC-4 |
+| ligne de TVA si la méthode l'exige (effective), aucune en TDFN ou taux forfaitaire, aucune hors assujettissement ; la ligne d'**impôt préalable**, calculée du montant payé, seulement sur un code choisi explicitement (C-82-5-22) ; compte de TVA désigné aux réglages de facturation (C-82-5-5) | 82-5a AC-1, AC-2, AC-4 |
 | montant TTC, arrondi et ligne qui absorbe l'écart | 82-5a AC-1 |
 | refus de TVA d'une proposition dans `failed[]` (*Pattern batch*) | 82-5a AC-6 |
 | proposer, ne jamais imposer : correction avant l'acceptation | 82-5a AC-5 (corps) ; 82-5b AC-1, AC-2 (écran) |
@@ -106,3 +106,5 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
 - 2026-12-05 — Validation P2 de 82-5a : décompte des modules corrigé (`kesh-db` certain, quatre modules pour 82-5a, six pour
   la story entière) ; C-82-5-5 (compte de TVA désigné, C-82-0-5) et C-82-5-22 (impôt préalable calculé, jamais par une
   proposition implicite) sont dans la fille. Statut inchangé (`split`).
+- 2026-12-05 — Validation P3 de 82-5a : correspondance « ligne de TVA » complétée (impôt préalable calculé seulement
+  sur un code choisi, C-82-5-22 ; compte de TVA désigné, C-82-5-5). Statut inchangé (`split`).
