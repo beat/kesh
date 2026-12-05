@@ -346,6 +346,8 @@ async fn une_ligne_en_devise_codee_s_ecrit_se_relit_et_se_contre_passe(pool: MyS
         (f.currency.as_str(), f.amount, f.rate),
         ("USD", dec!(10), dec!(0.912))
     );
+    // La provenance du cours (`rate_source`) est relue elle aussi.
+    assert_eq!(f.source, kesh_db::entities::RateProvenance::Manual);
     assert_eq!(relue.lines[1].vat(), None);
     assert!(relue.lines[1].foreign().is_none());
 
