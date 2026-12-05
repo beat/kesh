@@ -2739,14 +2739,14 @@ fn vat_rate_not_valid_at_date_response(
             B::DocumentDate => t_args(
                 "error-vat-rate-not-valid-at-date",
                 &format!(
-                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
+                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
                 ),
                 &args,
             ),
             B::InvoiceDate => t_args(
                 "error-vat-rate-not-valid-at-invoice-date",
                 &format!(
-                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
+                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
                 ),
                 &args,
             ),

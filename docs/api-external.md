@@ -1725,7 +1725,8 @@ ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par ge
 `formBox` (chiffre du formulaire ou `null`), `rateCategory` (ou `null`),
 `methods` (`effective`, `net_tax_rate`, `flat_rate`, jamais vide),
 `deductiblePct` (chaîne décimale), `active`, `version`, `inUse` et
-`equivalences` (`[{ method, equivalentCodeId }]`). Les mutations, réservées à
+`equivalences` (`[{ method, equivalentCodeId }]`). À l'écran : *Paramètres* →
+*Codes TVA* (Administrateur). Les mutations, réservées à
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
 **sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu

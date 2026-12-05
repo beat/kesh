@@ -558,7 +558,14 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `conforme` **166** (157 + 9), `ecartee` **21**, relevés par la garde (« expected 187 to be 178 »).
 // **195** (reprise de l'Epic 81 dans la branche de la 81-3, 2026-12-05) : 186 (epic) + 9 (81-3) ;
 // `conforme` **174** (165 + 9), `ecartee` **21**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 195;
+// **178 → 186** (Story tva1-1b, #394, 2026-12-04) : l'écran *Codes TVA* (`kindLabel`, `methodLabel`,
+// `formBoxLabel`, `codeLabel`, `skipReasonLabel` de `vat-codes-labels.ts`, `optionText` du dialogue,
+// `rateText` de la page) et l'assistant partagé `vatCategoryLabel`, qui remplace `categoryLabel` de la
+// page des taux ; `conforme` **157 → 164**, `ecartee` **21 → 22**, relevés par la garde (« expected 186
+// to be 178 »).
+// **203** (reprise de l'Epic 81 dans la branche de la 81-1b, 2026-12-05) : 195 (epic) + 8 (81-1b) ;
+// `conforme` **181** (174 + 7), `ecartee` **22** (21 + 1), relevés par la garde.
+const CANDIDATES_ATTENDUES = 203;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1075,7 +1082,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 174 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 181 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
