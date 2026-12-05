@@ -32,8 +32,9 @@
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
-//! | G30 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; chiffres non proposés admis par le serveur ; genres à part déductible égaux à ceux de `valider_code` |
-//! | G31 | #394 (tva1-1b) | les tables de libellés de l'écran des codes TVA (`vat-codes-labels.ts`) ont exactement les valeurs de `VatCodeKind::ALL`, `VatMethod::ALL` et des chiffres de `form_boxes()`, chacune sa clé dans les quatre catalogues |
+//! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
+//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; chiffres non proposés admis par le serveur ; genres à part déductible égaux à ceux de `valider_code` |
+//! | G32 | #394 (tva1-1b) | les tables de libellés de l'écran des codes TVA (`vat-codes-labels.ts`) ont exactement les valeurs de `VatCodeKind::ALL`, `VatMethod::ALL` et des chiffres de `form_boxes()`, chacune sa clé dans les quatre catalogues |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -235,6 +236,8 @@ fn aucun_renvoi_au_menu_reglages() {
     assert!(!env.contains("Réglages"), ".env.example : « Réglages »");
     assert!(env.contains("(Paramètres)"), ".env.example : positif");
 
+    // Positif de lecture commun à G2, G5 et G7 (Story 77-33) : le titre de la vitrine,
+    // qui ne dépend d'aucune puce (la puce « dans les Paramètres » est partie).
     let readme = lire("README.md");
     assert!(!readme.contains("Réglages"), "README.md : « Réglages »");
     assert!(
@@ -242,10 +245,14 @@ fn aucun_renvoi_au_menu_reglages() {
         "README.md : dans les réglages"
     );
     assert!(
-        readme.contains("dans les Paramètres"),
-        "README.md : positif"
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
     );
 }
+
+/// Positif de lecture du README commun à G2, G5 et G7 (Story 77-33, D7) : le titre de sa
+/// partie « Ce que fait Kesh ».
+const README_POSITIF: &str = "## Ce que fait Kesh";
 
 /// **G4** (#488, #291) — Kesh livre trois plans (PME, indépendant, association),
 /// choisis par le type d'organisation ; aucun plan « Sterchi » ni « KMU », aucun
@@ -753,16 +760,16 @@ fn aucun_dossier_surveille() {
     assert!(env.contains("KESH_INBOX_DIR"), ".env.example : positif");
 
     let readme = lire("README.md");
-    // Sans exemption : la ligne de feuille de route v0.4.0 disait elle aussi
-    // « dossier surveillé », et c'était faux dès la v0.4.0, dont l'import passait
-    // déjà par `POST /api/v1/inbox-import` (revue de code P1, B-2, C-15-14-44).
+    // Sans exemption : l'import passe par `POST /api/v1/inbox-import`, lancé depuis
+    // l'écran (revue de code P1, B-2, C-15-14-44). Le positif est le titre commun de la
+    // vitrine (Story 77-33) : la puce « import lancé depuis l'écran » est partie.
     assert!(
         !readme.contains("dossier surveillé"),
         "README.md : dossier surveillé"
     );
     assert!(
-        readme.contains("import lancé depuis l'écran"),
-        "README.md : positif"
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
     );
 }
 
@@ -797,20 +804,21 @@ fn la_faille_kf036_n_est_pas_annoncee_ouverte() {
 }
 
 /// **G7** (#432) — toute référence `#N` du README est un lien vers l'issue `N`.
+///
+/// Depuis la Story 77-33, le README ne cite plus d'issue : le positif de lecture est le
+/// titre commun de la vitrine ([`README_POSITIF`]), non plus « au moins un lien ».
 #[test]
 fn references_d_issues_du_readme_sont_des_liens() {
     let readme = lire("README.md");
+    assert!(
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
+    );
     let lien =
         Regex::new(r"\[#(\d+)\]\(https://github\.com/guycorbaz/kesh/issues/(\d+)\)").unwrap();
-    let mut liens = 0;
     for c in lien.captures_iter(&readme) {
         assert_eq!(&c[1], &c[2], "lien vers une autre issue : {}", &c[0]);
-        liens += 1;
     }
-    assert!(
-        liens > 0,
-        "README.md : aucun lien d'issue (lecture à vide ?)"
-    );
     let reste = lien.replace_all(&readme, "");
     let nue = Regex::new(r"#\d+").unwrap();
     let nues: Vec<_> = nue.find_iter(&reste).map(|m| m.as_str()).collect();
@@ -2721,7 +2729,7 @@ fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
 /// L'extracteur de G24, **paramétré par l'ouverture de la table** (Story tva1-3, C-3-27) :
 /// les clés d'une table `clé: [ … ]` fermée par `};`, par l'extracteur unique
 /// ([`entrees_d_une_table`]) avec le motif d'entrée de G24. G28 le réemploie pour les deux
-/// tables de l'écran des réglages TVA, G31 pour les tables de libellés de l'écran *Codes TVA*
+/// tables de l'écran des réglages TVA, G32 pour les tables de libellés de l'écran *Codes TVA*
 /// (Story tva1-1b, AC-2), sans le recopier. Ses témoins sont ceux de
 /// `g24_l_extracteur_de_la_table_des_reason`, plus un témoin d'une autre ouverture.
 fn cles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
@@ -2732,7 +2740,7 @@ fn cles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<String>, String
         .collect())
 }
 
-/// **L'extracteur unique des tables TypeScript gardées** (G24, G28 ; G30 et G31, Story
+/// **L'extracteur unique des tables TypeScript gardées** (G24, G28 ; G31 et G32, Story
 /// tva1-1b, AC-1 et AC-2) — paramétré par la **déclaration**, le **motif d'entrée** et la
 /// **ligne de fermeture**. Le bloc part de la ligne qui **commence** par `ouverture` suivie
 /// exactement de `:`, ` ` ou `=` (une mention en commentaire, ou une déclaration `…_V2`, n'est
@@ -2958,7 +2966,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 16] = [
+const G25_EXCEPTIONS: [ExceptionG25; 14] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -3048,28 +3056,14 @@ const G25_EXCEPTIONS: [ExceptionG25; 16] = [
         extrait: "Structure du projet",
         lignes: 2,
         ligne_entiere: false,
-        motif: "le dépôt (:19, :106)",
+        motif: "le dépôt (:30, :211)",
     },
     ExceptionG25 {
         fichier: "README.md",
         extrait: "structure-du-projet",
         lignes: 1,
         ligne_entiere: false,
-        motif: "ancre de la table des matières (:19)",
-    },
-    ExceptionG25 {
-        fichier: "README.md",
-        extrait: "Le projet suit",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "le dépôt (:201)",
-    },
-    ExceptionG25 {
-        fichier: "README.md",
-        extrait: "E19 Comptabilité analytique par projet",
-        lignes: 1,
-        ligne_entiere: true,
-        motif: "ligne historique de la v0.4.0 au tableau des versions (:218)",
+        motif: "ancre de la table des matières (:30)",
     },
 ];
 
@@ -4017,6 +4011,126 @@ fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
     );
 }
 
+/// Dossier des images de la vitrine (Story 77-33, D4) : publié par GitHub Pages avec
+/// `website/`, cité par le README en chemin relatif.
+const VITRINE: &str = "website/img/vitrine";
+/// Poids maximal d'une image de la vitrine : 200 Ko, soit 200 × 1024 octets (D20 de l'epic).
+const VITRINE_POIDS_MAX: u64 = 204_800;
+/// Largeur maximale d'une image de la vitrine, en pixels.
+const VITRINE_LARGEUR_MAX: u32 = 1600;
+
+/// La largeur d'un PNG, lue **en octets** : signature de 8 octets, puis le premier bloc,
+/// qui doit être `IHDR` de longueur 13, dont les 4 premiers octets de données sont la
+/// largeur en gros-boutiste. Aucune dépendance, aucune supposition sur UTF-8.
+fn largeur_png(octets: &[u8]) -> Result<u32, String> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    if octets.len() < 24 || octets[..8] != SIGNATURE {
+        return Err("signature PNG absente".into());
+    }
+    if octets[8..12] != [0, 0, 0, 13] || &octets[12..16] != b"IHDR" {
+        return Err("premier bloc autre que IHDR".into());
+    }
+    Ok(u32::from_be_bytes([
+        octets[16], octets[17], octets[18], octets[19],
+    ]))
+}
+
+/// Les noms des images de la vitrine que cite un texte, sous ses deux formes :
+/// `![…](website/img/vitrine/x.png)` et `src="website/img/vitrine/x.png"`. Triés, sans
+/// doublon.
+fn images_de_la_vitrine_citees(texte: &str) -> Vec<String> {
+    let re = Regex::new(r#"(?:\]\(|src=")website/img/vitrine/([^)"\s]+)"#).unwrap();
+    let mut noms: Vec<String> = re.captures_iter(texte).map(|c| c[1].to_string()).collect();
+    noms.sort();
+    noms.dedup();
+    noms
+}
+
+/// **G30** (#1507, Story 77-33) — la vitrine du README tient : (a) chaque image citée
+/// existe dans `website/img/vitrine/` ; (b) chaque image du dossier est citée ; (c)
+/// chacune est un PNG (signature, `IHDR`) de [`VITRINE_POIDS_MAX`] octets et
+/// [`VITRINE_LARGEUR_MAX`] pixels de large au plus ; (d) le README n'a plus de
+/// « Feuille de route ». Positif de lecture : le dossier existe (sinon panique, jamais un
+/// `read_dir().ok()`), il n'est pas vide, et le README cite au moins trois images.
+#[test]
+fn la_vitrine_du_readme() {
+    let readme = lire("README.md");
+    let dossier = racine().join(VITRINE);
+    let mut presentes: Vec<String> = std::fs::read_dir(&dossier)
+        .unwrap_or_else(|e| panic!("G30 — {} illisible : {e}", dossier.display()))
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    presentes.sort();
+    assert!(!presentes.is_empty(), "G30 — {VITRINE} est vide");
+    let citees = images_de_la_vitrine_citees(&readme);
+    assert!(
+        citees.len() >= 3,
+        "G30 — le README cite {} image(s) de la vitrine, 3 attendues au moins : {citees:?}",
+        citees.len()
+    );
+
+    let mut erreurs = Vec::new();
+    for nom in &citees {
+        if !presentes.contains(nom) {
+            erreurs.push(format!("(a) image citée absente de {VITRINE} : {nom}"));
+        }
+    }
+    for nom in &presentes {
+        if !citees.contains(nom) {
+            erreurs.push(format!("(b) image de {VITRINE} citée nulle part : {nom}"));
+        }
+        let chemin = dossier.join(nom);
+        let octets = std::fs::read(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        if octets.len() as u64 > VITRINE_POIDS_MAX {
+            erreurs.push(format!(
+                "(c) {nom} : {} octets, {VITRINE_POIDS_MAX} au plus",
+                octets.len()
+            ));
+        }
+        match largeur_png(&octets) {
+            Ok(l) if l > VITRINE_LARGEUR_MAX => erreurs.push(format!(
+                "(c) {nom} : {l} px de large, {VITRINE_LARGEUR_MAX} au plus"
+            )),
+            Ok(_) => {}
+            Err(e) => erreurs.push(format!("(c) {nom} : {e}")),
+        }
+    }
+    let feuille =
+        Regex::new(r"(?im)^#+\s*(feuille de route|roadmap)\b|\(#(feuille-de-route|roadmap)\)")
+            .unwrap();
+    if feuille.is_match(&readme) {
+        erreurs.push("(d) le README a encore une « Feuille de route » (ou « Roadmap »)".into());
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G30 — {} écart(s) :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Témoins de G30 : la largeur se lit sur un en-tête PNG minimal ; une signature ou un
+/// premier bloc faux est refusé ; les deux formes de citation sont extraites.
+#[test]
+fn la_vitrine_temoins() {
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&1601u32.to_be_bytes());
+    png.extend_from_slice(&[0; 9]);
+    assert_eq!(largeur_png(&png), Ok(1601));
+    let mut faux = png.clone();
+    faux[1] = b'X';
+    assert!(largeur_png(&faux).is_err(), "signature fausse acceptée");
+    let mut sans_ihdr = png.clone();
+    sans_ihdr[12] = b'X';
+    assert!(largeur_png(&sans_ihdr).is_err(), "IHDR faux accepté");
+    assert!(largeur_png(b"GIF89a").is_err(), "fichier court accepté");
+    let texte = "![a](website/img/vitrine/a.png) <img src=\"website/img/vitrine/b.png\" width=\"600\"> \
+        ![a bis](website/img/vitrine/a.png) ![autre](docs/x.png)";
+    assert_eq!(images_de_la_vitrine_citees(texte), ["a.png", "b.png"]);
+}
+
 // ---------------------------------------------------------------------------
 // G29 — les manuels coupés en chapitres (story 77-0, #1507)
 // ---------------------------------------------------------------------------
@@ -4110,7 +4224,7 @@ const G29_LECTEURS_AUTORISES: &[(&str, &str)] = &[
     ),
     (
         "CLAUDE.md",
-        "cite les chemins des manuels dans ses règles ; aucune story ne le modifie",
+        "cite en texte les chemins des manuels dans ses règles, sans rien lire ; une story qui le modifie (77-33) n'y ajoute aucune lecture",
     ),
     (
         "scripts/tests/ci-seuls-artefacts.test.sh",
@@ -4720,10 +4834,11 @@ fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
 }
 
 // ---------------------------------------------------------------------------
-// G30 — les règles de l'écran des codes TVA sont le miroir de celles du serveur
-// G31 — les tables de libellés de l'écran des codes TVA égalent les ensembles fermés
+// G31 — les règles de l'écran des codes TVA sont le miroir de celles du serveur
+// G32 — les tables de libellés de l'écran des codes TVA égalent les ensembles fermés
 // (Story tva1-1b, #394, AC-1, AC-2 ; G28 et G29 sur sa branche, renumérotées à la reprise de
-// l'Epic 81 du 2026-12-05 : G28 est aux réglages TVA de la tva1-3, G29 aux manuels coupés)
+// l'Epic 81 du 2026-12-05 : G28 est aux réglages TVA de la tva1-3, G29 aux manuels coupés,
+// G30 à la vitrine du README de la v0.24.1)
 // ---------------------------------------------------------------------------
 
 /// Les règles proposées par l'écran (miroir du tableau de l'AC-4 de tva1-1a).
@@ -4738,7 +4853,7 @@ const TABLE_DES_LIBELLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-
 /// Une règle : genre, chiffre (`None` : vente imposable), `required` ou `forbidden`.
 type RegleCode = (String, Option<u16>, String);
 
-/// **Fonction pure de G30** — les règles de `VAT_CODE_RULES`, une entrée par ligne de la forme
+/// **Fonction pure de G31** — les règles de `VAT_CODE_RULES`, une entrée par ligne de la forme
 /// `{ kind: '<genre>', formBox: <chiffre|null>, category: '<required|forbidden>' },`, lues par
 /// l'extracteur unique (fermeture `];`).
 fn regles_de_l_ecran(source: &str) -> Result<Vec<RegleCode>, String> {
@@ -4788,7 +4903,7 @@ fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
 }
 
 #[test]
-fn g30_l_extracteur_des_regles_et_des_listes() {
+fn g31_l_extracteur_des_regles_et_des_listes() {
     // Témoin vert : une entrée par ligne, chiffre ou `null`.
     let ok = "export const VAT_CODE_RULES: readonly R[] = [\n\t{ kind: 'sale', formBox: null, category: 'required' },\n\t{ kind: 'sale', formBox: 200, category: 'forbidden' },\n];\n";
     assert_eq!(
@@ -4862,28 +4977,28 @@ fn g30_l_extracteur_des_regles_et_des_listes() {
     );
 }
 
-/// **G30** (Story tva1-1b, #394, AC-1, C-1b-3, C-1b-5) — la table des règles de l'écran
+/// **G31** (Story tva1-1b, #394, AC-1, C-1b-3, C-1b-5) — la table des règles de l'écran
 /// (`VAT_CODE_RULES`) est le **miroir exact** de celles du serveur, dans les deux sens, le
 /// couple « vente, aucun chiffre » et 200 compris : déduites de `valider_code` (chiffres de
 /// 0 à 999) et égales aux couples de `VatCodeKind::form_boxes()`. `CHIFFRES_NON_PROPOSES` est
 /// incluse dans `form_boxes()`, et `GENRES_A_PART_DEDUCTIBLE` égale les genres pour lesquels
 /// `valider_code` admet une part déductible de 50 (champs par ailleurs valides).
 #[test]
-fn g30_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
+fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
     use std::collections::BTreeSet;
 
     let source = lire(TABLE_DES_REGLES_CODES);
     let lues = regles_de_l_ecran(&source)
-        .unwrap_or_else(|e| panic!("G30 — {TABLE_DES_REGLES_CODES} : {e}"));
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
     let ecran: BTreeSet<RegleCode> = lues.iter().cloned().collect();
-    assert_eq!(ecran.len(), lues.len(), "G30 — règle en double : {lues:?}");
+    assert_eq!(ecran.len(), lues.len(), "G31 — règle en double : {lues:?}");
     let serveur = regles_du_serveur();
     let manquantes: Vec<_> = serveur.difference(&ecran).collect();
     let en_trop: Vec<_> = ecran.difference(&serveur).collect();
     assert!(
         manquantes.is_empty() && en_trop.is_empty(),
-        "G30 — règles du serveur absentes de l'écran : {manquantes:?} ; règles de l'écran inconnues du serveur : {en_trop:?}"
+        "G31 — règles du serveur absentes de l'écran : {manquantes:?} ; règles de l'écran inconnues du serveur : {en_trop:?}"
     );
 
     // Les couples admis égalent `form_boxes()`, plus « vente, aucun chiffre ».
@@ -4900,7 +5015,7 @@ fn g30_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     attendus.insert((VatCodeKind::Sale.as_str().to_string(), None));
     assert_eq!(
         couples, attendus,
-        "G30 — valider_code et form_boxes() divergent"
+        "G31 — valider_code et form_boxes() divergent"
     );
 
     // Les chiffres non proposés sont des chiffres admis.
@@ -4909,20 +5024,20 @@ fn g30_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
         .flat_map(|k| k.form_boxes().iter().copied())
         .collect();
     let non_proposes = liste_sur_une_ligne(&source, OUVERTURE_NON_PROPOSES)
-        .unwrap_or_else(|e| panic!("G30 — {TABLE_DES_REGLES_CODES} : {e}"));
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
     for c in &non_proposes {
         let n: u16 = c
             .parse()
-            .unwrap_or_else(|e| panic!("G30 — chiffre {c} : {e}"));
+            .unwrap_or_else(|e| panic!("G31 — chiffre {c} : {e}"));
         assert!(
             tous.contains(&n),
-            "G30 — chiffre non proposé {n} inconnu du serveur"
+            "G31 — chiffre non proposé {n} inconnu du serveur"
         );
     }
 
     // Les genres à part déductible.
     let ecran_part: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_PART_DEDUCTIBLE)
-        .unwrap_or_else(|e| panic!("G30 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
         .into_iter()
         .collect();
     let serveur_part: BTreeSet<String> = VatCodeKind::ALL
@@ -4945,11 +5060,11 @@ fn g30_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
         .collect();
     assert_eq!(
         ecran_part, serveur_part,
-        "G30 — genres à part déductible de l'écran ≠ ceux de valider_code"
+        "G31 — genres à part déductible de l'écran ≠ ceux de valider_code"
     );
 }
 
-/// **Fonction pure de G31** — les entrées `clé: ['suffixe', 'repli'],` d'une table de
+/// **Fonction pure de G32** — les entrées `clé: ['suffixe', 'repli'],` d'une table de
 /// libellés : `(clé, suffixe)`, lues par l'extracteur unique.
 fn libelles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
     let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)',").expect("motif valide");
@@ -4960,7 +5075,7 @@ fn libelles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<(String, St
 }
 
 #[test]
-fn g31_l_extracteur_des_tables_de_libelles() {
+fn g32_l_extracteur_des_tables_de_libelles() {
     let ok = "export const VAT_CODE_METHOD_LABELS: R = {\n\teffective: ['effective', 'A'],\n\tnet_tax_rate: ['net-tax-rate', 'B'],\n};\nexport const VAT_CODE_FORM_BOX_LABELS: R = {\n\t200: ['200', 'C'],\n};\n";
     assert_eq!(
         libelles_d_une_table(ok, "export const VAT_CODE_METHOD_LABELS"),
@@ -4991,13 +5106,13 @@ fn g31_l_extracteur_des_tables_de_libelles() {
     );
 }
 
-/// **G31** (Story tva1-1b, #394, AC-2) — les trois tables de libellés de l'écran des codes
+/// **G32** (Story tva1-1b, #394, AC-2) — les trois tables de libellés de l'écran des codes
 /// TVA (`vat-codes-labels.ts`) ont exactement les valeurs des ensembles fermés du serveur,
 /// dans les deux sens : `VatCodeKind::ALL`, `VatMethod::ALL`, les chiffres de `form_boxes()`
 /// (200 compris, qu'un code posé par l'API peut porter) ; le suffixe de clé est la valeur à
 /// tirets (`net_tax_rate` → `net-tax-rate`), et chaque clé existe dans les quatre catalogues.
 #[test]
-fn g31_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
+fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
     use kesh_core::accounting::vat_codes::{VatCodeKind, VatMethod};
     use std::collections::BTreeSet;
 
@@ -5036,9 +5151,9 @@ fn g31_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
     let mut ecarts = Vec::new();
     for (ouverture, serveur, famille) in tables {
         let lues = libelles_d_une_table(&source, ouverture)
-            .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_LIBELLES_CODES} : {e}"));
+            .unwrap_or_else(|e| panic!("G32 — {TABLE_DES_LIBELLES_CODES} : {e}"));
         let table: BTreeSet<String> = lues.iter().map(|(k, _)| k.clone()).collect();
-        assert_eq!(table.len(), lues.len(), "G31 — clé en double : {lues:?}");
+        assert_eq!(table.len(), lues.len(), "G32 — clé en double : {lues:?}");
         for v in serveur.difference(&table) {
             ecarts.push(format!("{famille} : valeur du serveur sans libellé {v}"));
         }
@@ -5059,7 +5174,7 @@ fn g31_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
     }
     assert!(
         ecarts.is_empty(),
-        "G31 — écarts :\n  - {}",
+        "G32 — écarts :\n  - {}",
         ecarts.join("\n  - ")
     );
 }

@@ -79,11 +79,12 @@ se lisent sur la liste complète). L'écran :
   ensemble vide muet ; témoins rouges dans un test de l'extracteur. L'extracteur est **un seul, paramétré par la
   déclaration et le motif d'entrée** (table des règles, tables de libellés) ; la constante `CHIFFRES_NON_PROPOSES`, d'une
   autre forme (liste sur une ligne), se lit par un motif unique de la même famille qui échoue aussi fort. Les gardes
-  s'appellent G30 (miroir des règles) et G31 (tables de libellés) — G28 et G29 sur la branche jusqu'à la reprise de
-  l'epic du 2026-12-05, qui les a renumérotées à la suite de G28 (81-3) et G29 (manuels coupés). Le serveur reste l'autorité : un refus montre son
+  s'appellent G31 (miroir des règles) et G32 (tables de libellés) — G28 et G29 sur la branche jusqu'à la reprise de
+  l'epic du 2026-12-05, qui les a renumérotées à la suite de G28 (81-3), G29 (manuels coupés) et G30 (vitrine du
+  README, v0.24.1). Le serveur reste l'autorité : un refus montre son
   message (AC-1 dernier point). **Part déductible** : les genres qui la portent (`purchase`, `acquisition`) sont une
   constante nommée `GENRES_A_PART_DEDUCTIBLE` du même module (liste sur une ligne, lue comme `CHIFFRES_NON_PROPOSES`),
-  que G30 égale, dans les deux sens, aux genres pour lesquels `valider_code` admet une part de 50 (champs par ailleurs
+  que G31 égale, dans les deux sens, aux genres pour lesquels `valider_code` admet une part de 50 (champs par ailleurs
   valides) — la règle n'est pas écrite en dur dans le dialogue. **Chiffres proposés** : tous ceux de la table pour le genre, **sauf ceux d'une constante
   nommée `CHIFFRES_NON_PROPOSES = [200]`** (total calculé par le décompte, qu'aucune ligne ne porte : AC-6 de tva1-1a ;
   C-1b-1), que la garde exige incluse dans `form_boxes()` ; le serveur continue d'admettre 200 (point tracé, C-1b-1).
@@ -304,7 +305,7 @@ libellés des méthodes en double avec tva1-3).
   `textes_coherents.rs:2618`, par l'ouverture de la table : son AC-16) et ajoute sa propre garde de table : **la seconde
   arrivée reprend le paramétrage de la première** (un seul extracteur, jamais deux variantes) et **renumérote ses
   gardes** à la suite de celles déjà fusionnées (G28 et G29 étaient des noms provisoires ; la reprise de l'epic du
-  2026-12-05, tva1-3 fusionnée, en a fait G30 et G31).
+  2026-12-05, tva1-3 et la v0.24.1 fusionnées, en a fait G31 et G32).
   **Et avec les deux filles de tva1-2** : tva1-2a modifie `repositories/vat_rates.rs` (production),
   dont cette story change le module de tests (G1) ; tva1-2b modifie `settings/vat-rates/+page.svelte` — dont une ligne est
   épinglée par `ANGLE_MORT_CLE_EN_COLONNE`, que les deux stories décalent : **la seconde arrivée relève la ligne par la
@@ -457,8 +458,9 @@ G1) ; E2E — 5 tests.
 - **E-4** — `data-count` et `vat-codes-report-skip-<raison>` ajoutés aux identifiants de l'AC-1 (C-1b-dev-5).
 - **E-5** — G28 et G29 sont des noms provisoires ; tva1-3, non fusionnée, nomme sa garde G28 et paramètre l'extracteur
   sous le même nom `cles_d_une_table(source, ouverture)` : la seconde fusionnée renumérote (C-1b-10).
-  *(Annoté le 2026-12-05, reprise de l'epic : renumérotées G30 et G31 ; une seule définition de `cles_d_une_table`,
-  celle de cette story, qui délègue à `entrees_d_une_table` et sert G24, G28 et G31.)*
+  *(Annoté le 2026-12-05, reprise de l'epic : renumérotées G31 et G32 — G30 est à la vitrine du README de la
+  v0.24.1 ; une seule définition de `cles_d_une_table`, celle de cette story, qui délègue à `entrees_d_une_table` et
+  sert G24, G28 et G32.)*
 
 **Choix** : C-1b-dev-1 à C-1b-dev-6 au registre. **Questions produit** : aucune neuve.
 

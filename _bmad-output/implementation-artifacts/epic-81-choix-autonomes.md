@@ -295,16 +295,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `-at-invoice-date`, quatre locales, repli Rust et test e2e), `vat-codes-title` inscrit à `SECTIONS_PARAMETRES` ; le
   troisième (`-today`, l'article) ne parle pas du jeu et reste tel quel. *Alternatives* : ajouter le chemin au troisième
   (sans objet : le remède y est de choisir un taux en vigueur). *Réversibilité* : totale.
-  *(Annoté le 2026-12-05 pour C-1b-dev-3 et C-1b-dev-4 : G28 et G29 de cette story sont devenues G30 et G31 à la
+  *(Annoté le 2026-12-05 pour C-1b-dev-3 et C-1b-dev-4 : G28 et G29 de cette story sont devenues G31 et G32 à la
   reprise de l'epic, C-1b-dev-7.)*
 
 ### Story tva1-1b — reprise de l'epic (2026-12-05)
 
 - **C-1b-dev-7** — *Contexte* : fusion de la branche de l'epic (main v0.24.0, renommage en Epic 81, 81-1a, 81-2a,
-  81-3) ; `textes_coherents.rs` y porte déjà G28 (81-3) et G29 (manuels coupés) et une définition de
-  `cles_d_une_table` écrite par 81-3. *Retenu* : les gardes de cette story deviennent **G30** et **G31** (en-tête,
-  noms de tests, messages, commentaires) ; **une seule définition** de `cles_d_une_table`, celle de cette story (qui
-  délègue à `entrees_d_une_table`), même nom et même signature, employée par G24, G28 et G31 ; le message d'une table
+  81-3, puis main v0.24.1) ; `textes_coherents.rs` y porte déjà G28 (81-3), G29 (manuels coupés), G30 (vitrine du
+  README, v0.24.1) et une définition de `cles_d_une_table` écrite par 81-3. *Retenu* : les gardes de cette story
+  deviennent **G31** et **G32** (en-tête, noms de tests, messages, commentaires ; G30 et G31 entre les deux fusions) ;
+  **une seule définition** de `cles_d_une_table`, celle de cette story (qui délègue à `entrees_d_une_table`), même nom
+  et même signature, employée par G24, G28 et G32 ; le message d'une table
   vide nomme l'ouverture (`table \`<ouverture>\` vide`) au lieu de « table des `reason` vide ». G1 (`vat_rates.rs`)
   cherche désormais le bloc 2018-2023 dans les chapitres du manuel utilisateur (un seul porteur exigé). *Alternatives* :
   garder la définition de 81-3 et y adjoindre `entrees_d_une_table` (deux corps pour la même lecture, contre DRY).

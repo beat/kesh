@@ -1,6 +1,6 @@
 /**
  * Story tva1-1b (#394, AC-2) — libellés de l'écran : genre, méthode, chiffre du
- * formulaire (tables littérales, gardées par G31 côté serveur), libellé d'un code
+ * formulaire (tables littérales, gardées par G32 côté serveur), libellé d'un code
  * (clé résolue, texte libre), catégorie par l'assistant partagé.
  */
 import { describe, it, expect, vi } from 'vitest';

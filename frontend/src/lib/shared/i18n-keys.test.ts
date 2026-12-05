@@ -1482,7 +1482,7 @@ const ATTENDU = {
 	// littérales des avertissements et des refus des réglages TVA, même patron.
 	// Story tva1-1b (#394, AC-2) : **12 → 15** sur sa branche — `lib/features/vat-codes/
 	// vat-codes-labels.ts` (`vat-codes-kind-`, `vat-codes-method-`, `vat-codes-box-`), trois tables
-	// littérales gardées par G31 ; l'entrée `vat-category-` de la page des taux passe à l'assistant
+	// littérales gardées par G32 ; l'entrée `vat-category-` de la page des taux passe à l'assistant
 	// partagé `lib/shared/utils/vat-category-label.ts` (net zéro). Reprise de l'Epic 81 (2026-12-05) :
 	// 14 + 3 = **17**, relevé par la garde.
 	sitesGabarit: 17,
@@ -1507,7 +1507,7 @@ const ATTENDU = {
  *
  * (Story tva1-1b, #394 : 10 → 13 sur sa branche, avec `vat-codes-kind-`, `vat-codes-method-` et
  * `vat-codes-box-` — les genres, les méthodes et les chiffres du formulaire des codes TVA,
- * liés au serveur par G31 de `textes_coherents.rs` : `VatCodeKind::ALL`, `VatMethod::ALL`,
+ * liés au serveur par G32 de `textes_coherents.rs` : `VatCodeKind::ALL`, `VatMethod::ALL`,
  * `form_boxes()`, 200 compris. Reprise de l'Epic 81, 2026-12-05 : avec la tva1-3, 15.)
  *
  * ⚠️ Les lire depuis le code de production ferait qu'une carte vidée par erreur rendrait
@@ -1567,7 +1567,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'unknown-direction'
 	],
 	// Story tva1-1b (#394, AC-2) — `lib/features/vat-codes/vat-codes-labels.ts`, trois tables
-	// gardées par G31 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
+	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
 	'vat-codes-kind-': ['sale', 'purchase', 'acquisition', 'outside', 'correction'],
 	'vat-codes-method-': ['effective', 'net-tax-rate', 'flat-rate'],
 	'vat-codes-box-': [
