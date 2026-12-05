@@ -184,12 +184,18 @@ méthodes passe de `vat-codes-labels.ts` (`vat-codes-method-`) à `lib/shared/ut
 (`VAT_METHOD_LABELS`, famille `vat-method-`), égalée à `VatMethod::ALL` et à ses clés des quatre catalogues ; son
 commentaire le dit. Le `data-testid` des cases à cocher du dialogue (`vat-codes-method-<m>`) ne change pas (ce n'est
 pas une clé). Les tests de `methodLabel` de `vat-codes-labels.test.ts` (`:21`, `:31-35`, `:53-56`) passent à un test
-de l'assistant ; l'import `VatMethod` de `vat-settings-labels.ts` (`:21`), s'il n'a plus d'emploi, est retiré.
+de l'assistant ; l'import `VatMethod` de `vat-settings-labels.ts` (`:21`), s'il n'a plus d'emploi, est retiré ; les imports de
+`VAT_CODE_METHOD_LABELS` (`i18n-keys.test.ts:31`, `vat-codes-labels.test.ts:18`) et de `methodLabel`
+(`vat-codes-labels.test.ts:21`) deviennent ceux de `VAT_METHOD_LABELS` et de `vatMethodLabel`. L'exemple de l'auto-test
+de l'extracteur de G32 (`textes_coherents.rs:5079-5081`) n'emploie le nom `VAT_CODE_METHOD_LABELS` que comme table
+fictive : il peut le garder.
 
 **AC-7 — Le texte retenu.** Les libellés sont ceux des réglages : « Méthode effective », « Taux de la dette
 fiscale nette (TDFN) », « Taux forfaitaire » (singulier : nom de la méthode), dans les quatre langues — les
 textes `vat-settings-method-*` de chaque catalogue, TDFN comprise (`Saldosteuersatz (SSS)`, `Aliquota saldo (ASA)`,
-`Net tax rate`) ; les divergences de l'écran des codes (pluriels) disparaissent. Choix C-6-2. Aucun test, Vitest ou E2E, ne lit le libellé
+`Net tax rate`) ; les divergences de l'écran des codes (pluriels) disparaissent, **repli français de `VAT_METHOD_LABELS` compris** : la
+table reprend `Taux forfaitaire` (singulier), non le repli `Taux forfaitaires` de l'ancienne table
+(`vat-codes-labels.ts:36`). Choix C-6-2. Aucun test, Vitest ou E2E, ne lit le libellé
 pluriel (recherche au 2026-12-05 : `vat-codes.spec.ts` et `VatCodeDialog.test.ts` ne lisent que des `data-testid`) ;
 les captures hors dépôt (T7) montrent le singulier.
 
@@ -204,7 +210,9 @@ non le module : les sites d'appel (`begin(&state)`, `commit(tx)`) restent tels q
 confond pas avec la variable locale du même nom. Aucun test de comportement ne change. Les deux fonctions
 construisent leur erreur par une fonction pure du module (`fn interne(etape: &str, e: sqlx::Error) -> AppError`,
 `format!("{etape} tx: {e}")`), et un test unitaire, sans base, vérifie sur `sqlx::Error::PoolClosed` les deux
-messages exacts `begin tx: …` et `commit tx: …` en variante `AppError::Internal` (choix C-6-5).
+messages exacts `begin tx: …` et `commit tx: …` en variante `AppError::Internal` (choix C-6-5) ; `AppError` ne
+dérive pas `PartialEq` (`errors.rs:180`, `Debug` et `Error` seuls) : le test lit la variante par `matches!`
+(`AppError::Internal(m)`) et compare `m` à `format!("begin tx: {}", sqlx::Error::PoolClosed)`, non l'erreur entière.
 
 **AC-9 — Rien d'autre ne bouge.** Les sites en ligne (liste de l'existant, 25 au message identique et les autres)
 ne sont pas touchés ; leur passage à l'utilitaire est tracé (AC-11). `cargo fmt`, `clippy -D warnings` verts ; les suites `mcp_*_e2e`, `vat_settings_e2e` passent sans modification de
@@ -324,6 +332,14 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `sqlx::Error::PoolClosed`, sans base. Alternative : un pool fermé dans un `#[sqlx::test]` (écartée : exige une
   base pour éprouver un `format!`, et ne couvre pas `commit`). Réversible.
 
+- **C-6-6** — Trois choix de structure sans effet sur le comportement : (a) `CHIFFRES_NON_PROPOSES` disparaît avec
+  le 200, sa seule valeur, au lieu de rester vide (`liste_sur_une_ligne` refuse une liste vide) ; (b) la table des
+  méthodes vit dans `lib/shared/utils/vat-method-label.ts`, sur le patron de `vat-category-label.ts` ; (c) G32 lit
+  chaque table dans son fichier, au lieu d'une seconde garde de même forme. Alternatives : (a) une liste vide tolérée
+  (écartée : affaiblit l'extracteur partagé) ; (b) laisser la table aux codes et la faire importer par les réglages
+  (écartée : la famille de clés ne peut pas vivre dans un dossier de feature à tiret, et un écran importerait l'autre) ;
+  (c) deux gardes (écartée : DRY). Réversible.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -384,3 +400,18 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `VatCodeDialog.test.ts:142` (AC-2) ; la limite de l'AC-4 (code de 200 posé par l'API) n'a pas de test, ce qui
   est admis (comportement par construction de `valider_code`, aucune installation n'en porte) — non remédié.
   Rapport hors dépôt (`81-6-validate-p3.md`). Une passe P4 est requise (MEDIUM rendu).
+- 2026-12-05 — **Validation P4** (passe complète, contexte frais ; remédiations de la P3 relues au code de l'epic et de
+  la branche de 81-1b, `e8112f621`, et aux fichiers de `docs/` des branches de 81-4a et de 81-5) : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW**, tous remédiés dans la fiche. Les remédiations de la P3 sont justes au code : aucune
+  occurrence « Epic TVA-1 » au manuel (`securite.tex:70` dit « la version qui les introduit », deux fois), libellés de
+  méthode divergents en quatre langues (`messages.ftl` de l'epic et de 81-1b), lignes de `i18n-keys.test.ts`
+  (`:1484`, `:1511`, `:1572-1575`, `:1659`, `:1737`, `:1758`), de `vat-codes-labels.ts` (`:5-8`, `:13-15`, `:66-69`) et de
+  `VatCodeDialog.test.ts` (`:142`, `:255-258`) ; décomptes 29/25 et 22/18 `begin tx`/`commit tx` en onze et dix fichiers
+  recomptés au `grep -rnF` ; aucune garde de `src/routes/` ne s'oppose à un module `tx.rs`. LOW : (L1) `AppError` ne
+  dérive pas `PartialEq` : le test de `routes/tx.rs` (AC-8) lit la variante par `matches!` ; (L2) imports de
+  `VAT_CODE_METHOD_LABELS` et `methodLabel` des tests (`i18n-keys.test.ts:31`, `vat-codes-labels.test.ts:18`, `:21`)
+  absents de l'AC-6 ; (L3) le repli français de la table partagée n'était pas dit : l'ancien repli `Taux forfaitaires`
+  (`vat-codes-labels.ts:36`) aurait été recopié (AC-7) ; (L4) trois choix de structure (constante supprimée, table
+  partagée, G32 par fichier) sans entrée au registre : C-6-6. Registre : C-6-6. Rapport hors dépôt
+  (`81-6-validate-p4.md`). Aucun MEDIUM rendu : la boucle peut se clore sur cette passe (§ *Review Iteration Rule*,
+  aucune remédiation ne touche la production).
