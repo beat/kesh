@@ -632,7 +632,6 @@ product-error-name-too-long = Name must be at most 255 characters
 product-error-price-required = Price is required
 product-error-price-negative = Price must be positive or zero
 product-error-price-invalid = Invalid price format
-product-error-vat-invalid = VAT rate not allowed
 product-error-vat-loading = Loading VAT rates, please wait…
 product-error-vat-fetch-failed = Unable to load VAT rates. Check your network connection and reload the page.
 product-error-name-duplicate = A product with this name already exists
@@ -741,7 +740,6 @@ invoice-error-contact-required = Please select a contact
 invoice-error-contact-invalid = Contact not found
 invoice-error-quantity-positive = Quantity must be strictly positive
 invoice-error-description-required = Description is required
-invoice-error-vat-invalid = VAT rate not allowed. Accepted: 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = This invoice can no longer be edited
 invoice-product-picker-title = Select a product
 invoice-product-picker-search = Search product…
@@ -3033,8 +3031,6 @@ invoice-project-archived = Analytical account archived
 invoice-project-current = Current analytical account
 invoice-project-none = — None
 invoice-line-revenue-account-default = { $account } (company default)
-invoice-line-vat-rate-disabled-option = { $rate }% (deactivated)
-invoice-line-vat-rate-disabled-error = Line { $line }: the VAT rate { $rate }% has been deactivated. Choose an active rate.
 invoice-line-unit-price-ambiguous-error = Line { $line }: ambiguous unit price — write 1'250 for one thousand two hundred fifty francs, or 1.2500 for one franc and 25 centimes.
 invoice-line-unit-price-unreadable-error = Line { $line }: unreadable unit price — digits, apostrophe for thousands (1'250), point or comma for decimals, at most four decimals.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4977,6 +4973,15 @@ error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates 
 error-vat-rate-not-valid-today = VAT rate not valid: { $rates }% (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
 
 reminders-error-pdf-with-message = { $label }: { $message }
+
+## Story tva1-2b (Epic TVA-1, #395) — VAT rate at the date, screens: refusal of an
+## invoice line, label of a rate outside the date, purchase assistant without a rate at
+## the date, product rate no longer in force.
+invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate }% is not in force on { $date }. Choose a rate valid on that date.
+common-vat-rate-option-not-valid-at-date = { $rate }% (not valid on { $date })
+common-vat-rates-none-at-date = No VAT rate in force on { $date }. For a date from 2018 to 2023, the administrator installs the Swiss set (Settings → VAT codes); otherwise they enter the dated rate (Settings → VAT rates).
+product-vat-rate-expired-option = { $rate }% (no longer in force)
+product-vat-rate-expired-error = The VAT rate { $rate }% is no longer in force. Choose a rate in force.
 
 ## Story tva1-3 (Epic TVA-1) — VAT settings: registrations, settings per year,
 ## warnings and refusals.

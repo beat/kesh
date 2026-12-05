@@ -565,7 +565,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // to be 178 »).
 // **203** (reprise de l'Epic 81 dans la branche de la 81-1b, 2026-12-05) : 195 (epic) + 8 (81-1b) ;
 // `conforme` **181** (174 + 7), `ecartee` **22** (21 + 1), relevés par la garde.
-const CANDIDATES_ATTENDUES = 203;
+// **204** (Story tva1-2b, #395, 2026-12-05) : 203 + 1 (`keptRateLabel` de
+// `VatPurchaseAssistant.svelte`, par `libelleTauxHorsDate`, donc `i18nMsg`) ; `conforme` **182**,
+// `ecartee` **22**, relevés par la garde (« expected 204 to be 203 »).
+const CANDIDATES_ATTENDUES = 204;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1082,7 +1085,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 181 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 182 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1344,7 +1347,14 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// `new SecretUnique`). Ses trois méthodes (`montrer`, `lire`, `oublier`) ne rendent aucun
 	// libellé — elles tiennent un nom et un secret reçus. Elle est donc admise, nommément ;
 	// toute autre classe fait toujours rougir ce test.
-	const CLASSES_ADMISES: readonly string[] = ['src/lib/features/mcp-server/secret-unique.svelte.ts'];
+	// Story tva1-2b (#395, AC-1, C-2-16) : `TauxALaDate`, le chargeur daté des taux (une
+	// instance par formulaire daté). Ses méthodes (`charger`, `chargerParDefaut`, `#lancer`) ne
+	// rendent aucun libellé ; le libellé d'option est la fonction libre `libelleTauxHorsDate`,
+	// hors de la classe, que la garde voit.
+	const CLASSES_ADMISES: readonly string[] = [
+		'src/lib/features/mcp-server/secret-unique.svelte.ts',
+		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',
+	];
 	it('la prémisse de la limite « méthodes de classe » tient encore — aucune classe dans src/, hors admises', () => {
 		const avecClasse = releverLesFichiers()
 			.filter(({ source }) => /(^|\n)\s*(export\s+)?(abstract\s+)?class\s+\w/.test(source))

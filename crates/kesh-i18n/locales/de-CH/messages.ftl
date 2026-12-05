@@ -632,7 +632,6 @@ product-error-name-too-long = Der Name darf höchstens 255 Zeichen lang sein
 product-error-price-required = Preis ist erforderlich
 product-error-price-negative = Der Preis muss positiv oder null sein
 product-error-price-invalid = Ungültiges Preisformat
-product-error-vat-invalid = MWST-Satz nicht erlaubt
 product-error-vat-loading = MWST-Sätze werden geladen, bitte warten…
 product-error-vat-fetch-failed = MWST-Sätze konnten nicht geladen werden. Überprüfen Sie die Netzwerkverbindung und laden Sie die Seite neu.
 product-error-name-duplicate = Ein Produkt mit diesem Namen existiert bereits
@@ -741,7 +740,6 @@ invoice-error-contact-required = Bitte wählen Sie einen Kontakt
 invoice-error-contact-invalid = Kontakt nicht gefunden
 invoice-error-quantity-positive = Die Menge muss streng positiv sein
 invoice-error-description-required = Die Beschreibung ist obligatorisch
-invoice-error-vat-invalid = MWST-Satz nicht erlaubt. Akzeptiert: 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = Diese Rechnung kann nicht mehr geändert werden
 invoice-product-picker-title = Produkt auswählen
 invoice-product-picker-search = Produkt suchen…
@@ -3028,8 +3026,6 @@ invoice-project-archived = Analytisches Konto archiviert
 invoice-project-current = Aktuelles analytisches Konto
 invoice-project-none = — Keines
 invoice-line-revenue-account-default = { $account } (Standard der Firma)
-invoice-line-vat-rate-disabled-option = { $rate }% (deaktiviert)
-invoice-line-vat-rate-disabled-error = Zeile { $line }: Der MWST-Satz { $rate }% wurde deaktiviert. Wählen Sie einen aktiven Satz.
 invoice-line-unit-price-ambiguous-error = Zeile { $line }: mehrdeutiger Einzelpreis — schreiben Sie 1'250 für eintausendzweihundertfünfzig Franken oder 1.2500 für einen Franken und 25 Rappen.
 invoice-line-unit-price-unreadable-error = Zeile { $line }: unlesbarer Einzelpreis — Ziffern, Apostroph als Tausendertrennzeichen (1'250), Punkt oder Komma als Dezimaltrennzeichen, höchstens vier Nachkommastellen.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4971,6 +4967,15 @@ error-vat-rate-not-valid-at-invoice-date = Die Gutschrift übernimmt die Sätze 
 error-vat-rate-not-valid-today = MWST-Satz nicht gültig: { $rates } % (abgelaufen, deaktiviert oder der Firma unbekannt). Ein Artikel kann nur einen heute oder später gültigen Satz tragen; wählen Sie einen geltenden Satz.
 
 reminders-error-pdf-with-message = { $label }: { $message }
+
+## Story tva1-2b (Epic TVA-1, #395) — MWST-Satz am Datum, Bildschirme: Ablehnung einer
+## Rechnungszeile, Bezeichnung eines Satzes ausserhalb des Datums, Assistent ohne Satz am
+## Datum, nicht mehr geltender Artikelsatz.
+invoice-line-vat-rate-not-valid-at-date-error = Zeile { $line }: Der MWST-Satz { $rate }% ist am { $date } nicht in Kraft. Wählen Sie einen an diesem Datum gültigen Satz.
+common-vat-rate-option-not-valid-at-date = { $rate }% (am { $date } nicht gültig)
+common-vat-rates-none-at-date = Am { $date } ist kein MWST-Satz in Kraft. Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz (Einstellungen → MWST-Codes); andernfalls erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze).
+product-vat-rate-expired-option = { $rate }% (nicht mehr in Kraft)
+product-vat-rate-expired-error = Der MWST-Satz { $rate }% ist nicht mehr in Kraft. Wählen Sie einen geltenden Satz.
 
 ## Story tva1-3 (Epic TVA-1) — MWST-Einstellungen: Eintragungen, Einstellungen pro
 ## Jahr, Hinweise und Ablehnungen.
