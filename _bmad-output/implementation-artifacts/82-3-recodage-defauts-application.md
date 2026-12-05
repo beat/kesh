@@ -87,7 +87,7 @@ Voir les sections *Notes de version* de 82-3a, 82-3b et 82-3c.
 ### Questions produit
 
 - **Q-82-3-1** — Les indications des trois plans livrés (table de 82-3a, AC-2) sont une lecture comptable à confirmer
-  par le mainteneur (cotisations des membres d'une association, loyers, formation continue). Elles ne sont que des
+  par le mainteneur (cotisations des membres d'une association, loyers ; et, d'après la validation P1 de 82-3a, les réductions de produit 3800 et 3805, la formation continue 6750 de `independant` et les comptes de différence de change : Q-82-3a-2). Elles ne sont que des
   propositions : l'utilisateur les corrige compte par compte.
 
 ## Change Log
