@@ -268,6 +268,34 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `lib/shared/utils/` (écarté ici : tva1-3 est déjà en développement avec ses clés ; à reprendre par l'issue).
   *Réversibilité* : totale (clés et un assistant).
 
+### Story tva1-1b — développement (2026-12-04)
+
+- **C-1b-dev-1** — *Contexte* : AC-1, forme du dialogue. *Retenu* : un composant `VatCodeDialog.svelte` de la feature
+  (`Dialog` du projet), la page en route ; confirmation de suppression et d'installation, compte rendu : trois
+  `Dialog` de la page. *Alternatives* : formulaires en ligne (patron de la page des taux) ; tout dans la page.
+  *Réversibilité* : totale.
+- **C-1b-dev-2** — *Contexte* : AC-1, champ de la part déductible. *Retenu* : `<input type="text" inputmode="decimal">`
+  lu par `decimalOf` (nombre, chaîne ou `null`), la virgule lue comme point : un champ numérique du navigateur ne
+  laisse pas toujours passer la virgule. *Alternatives* : `type="number"` (patron des taux, avec le cas `badInput`).
+  *Réversibilité* : totale.
+- **C-1b-dev-3** — *Contexte* : AC-1, l'extracteur unique de G24, G28 et G29. *Retenu* : `entrees_d_une_table(source,
+  ouverture, motif d'entrée, fermeture)` ; `cles_d_une_table(source, ouverture)` en est le cas `clé: [` / `};`, **même
+  nom et même signature que chez tva1-3** (C-3-27), pour que la fusion n'ait qu'un extracteur ; `liste_sur_une_ligne`
+  pour les deux constantes. *Alternatives* : paramétrer par l'ouverture seule (ne lit pas la table des règles, fermée
+  par `];`). *Réversibilité* : totale (tests seuls).
+- **C-1b-dev-4** — *Contexte* : AC-1, G28 « égale `valider_code` ». *Retenu* : les règles du serveur sont **déduites**
+  de `valider_code` (chiffres de 0 à 999 et aucun, avec et sans catégorie), puis égalées à `form_boxes()` : le miroir
+  ne recopie rien du serveur. *Alternatives* : recopier `categorie_exigee` (privée). *Réversibilité* : totale.
+- **C-1b-dev-5** — *Contexte* : E2E, nombres du compte rendu. *Retenu* : attribut `data-count` sur chaque liste du
+  compte rendu et `data-testid` par raison de taux ignoré (`vat-codes-report-skip-<raison>`), la spec ne lisant aucun
+  libellé traduit. *Alternatives* : compter les éléments d'une liste séparée par des virgules (fragile).
+  *Réversibilité* : totale.
+- **C-1b-dev-6** — *Contexte* : E-1 de tva1-2a (C-2a-dev-8). *Retenu* : le chemin « Paramètres → Codes TVA → Installer
+  le jeu suisse » rétabli dans les **deux** messages qui disent l'installation du jeu (`error-vat-rate-not-valid-at-date`,
+  `-at-invoice-date`, quatre locales, repli Rust et test e2e), `vat-codes-title` inscrit à `SECTIONS_PARAMETRES` ; le
+  troisième (`-today`, l'article) ne parle pas du jeu et reste tel quel. *Alternatives* : ajouter le chemin au troisième
+  (sans objet : le remède y est de choisir un taux en vigueur). *Réversibilité* : totale.
+
 ## Questions produit
 
 - **Q-1-1** (tva1-1) — #394 se ferme-t-elle à tva1-1 (conception § 12), alors que factures, articles et avoirs

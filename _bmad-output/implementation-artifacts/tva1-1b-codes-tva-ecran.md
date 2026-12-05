@@ -1,6 +1,6 @@
 # Story tva1-1b : Codes TVA, écran, textes, manuel
 
-Status: drafted
+Status: review
 
 <!-- Fille de tva1-1 (découpe du 2026-12-03, règle de splitting préventif). Fiche autonome ; la mère
      `tva1-1-codes-tva.md` reste pour l'historique, statut `split`. -->
@@ -257,16 +257,16 @@ l'AC-17 de la mère.)*
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : tva1-1a fusionnée dans la branche de l'epic (elle l'est) ; relire au code chaque ligne citée
+- [x] **T0 — Étape 0** : tva1-1a fusionnée dans la branche de l'epic (elle l'est) ; relire au code chaque ligne citée
   par cette fiche (relevées au code de `080f869f3`, apport de tva1-1a compris) ; écart déclaré au Change Log, ligne lue
   citée.
-- [ ] **T1 — Écran** (AC-1, AC-2) : Vitest (client, validation, page, carte), puis feature, règles et leur garde
+- [x] **T1 — Écran** (AC-1, AC-2) : Vitest (client, validation, page, carte), puis feature, règles et leur garde
   (`textes_coherents.rs`, témoins rouges de l'extracteur d'abord), route, carte de *Paramètres*, clés i18n ×4, gardes d'inventaire de `i18n-keys.test.ts` (relevé de chacune
   au Dev Agent Record).
-- [ ] **T2 — Manuel et test G1** (AC-3) : passage du manuel (G1 d'origine rouge), G1 adapté (vert), mutations de
+- [x] **T2 — Manuel et test G1** (AC-3) : passage du manuel (G1 d'origine rouge), G1 adapté (vert), mutations de
   preuve, puis le reste des manuels.
-- [ ] **T3 — E2E et captures** (AC-4).
-- [ ] **T4 — Gates** (consignes communes) : nextest **complète** (le test G1 est dans `kesh-db`), gate frontend, E2E
+- [x] **T3 — E2E et captures** (AC-4).
+- [x] **T4 — Gates** (consignes communes) : nextest **complète** (le test G1 est dans `kesh-db`), gate frontend, E2E
   partiel (`vat-codes.spec.ts`, `vat-rates*.spec.ts`) ; ne déclarer que ce qui a tourné, avec ses chiffres.
 
 ## Dev Notes
@@ -357,11 +357,119 @@ dérogation à la borne de six stories, huit depuis le découpage de tva1-2 — 
 
 ### Agent Model Used
 
+Agent de développement (modèle A), mode non interactif, skill `bmad-dev-story`.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/tva1/tva11b/` : `fmt-1.log`, `guards-1..4.log`, `mutation-1.log`,
+`mutation-2.log` (G28, G29), `g1-rouge.log`, `g1-vert*.log`, `g1-mutation-{a,b,c}.log`, `i18n-1.log`, `check-1.log`,
+`clippy-1.log`, `front-1/`, `front-final/`, `final.log` (nextest complète), `e2e-2/`, `e2e-final/`,
+`e2e-final-settings/`, `captures/` (dix captures), `zz-captures-tva11b.spec.ts` (spec temporaire des captures, retirée
+du dépôt).
 
 ### Completion Notes List
 
+**Étape 0 (T0)** — lignes relues au code de la branche (base `9149042c1`, tva1-1a et tva1-2a fusionnées) :
+- confirmées : `settings/+page.svelte:1267-1275` (carte des taux, `settings-vat-rates-manage-link` `:1270`) et `:1294`
+  (`{#if isAdmin}`) ; `vat-rates/+page.svelte:56-59` (`categoryLabel`), `:63` (`return i18nMsg(r.label, r.label);`) ;
+  `i18n-keys.test.ts:1474` (`ANGLE_MORT_CLE_EN_COLONNE`), `:1600` (entrée `vat-rates` de `SITES_GABARIT_ATTENDUS`),
+  `:1385` (`sitesGabarit: 12`), `sitesTotal: 4114` ; `textes_coherents.rs:2430` (`bloc_marque`), `:2618`
+  (`cles_de_la_table_des_reason`) ; `vat_codes.rs:324` (`RateSkipReason`, sans `ALL`) ; `number-input.ts:13`
+  (`decimalOf`) ; `lint-i18n-ownership.js:184-193` (`keyBelongsToFeature`) ; `user-manual.tex:230`, `:256`,
+  `:424-425`, `:1704`, `:5071`, `:5578-5594` ; `admin-manual.tex:1720`, `:1730`, `:1780`, `:2817`
+  (`\label{sec:lire-numero-version}`), `:3667`.
+- **écart** : le test G1 n'est plus à `vat_rates.rs:387-419` mais à **`:565-598`** (`forme_latex` `:544`,
+  `perimes` `:584`), décalé par tva1-2a ; constaté par `grep -n "fn le_manuel_cite_les_taux_poses_par_kesh"`.
+- grep « taux de TVA » et « quatre taux » sur les deux `.tex` : 14 lignes après la story
+  (`tva11b/grep-taux-manuels.txt`), toutes les lignes de l'inventaire de l'AC-3 comprises.
+
+**T1 — écran (AC-1, AC-2)**. Tests d'abord : sept fichiers Vitest rouges constatés (six à l'import, la carte de
+*Paramètres* à l'assertion), puis verts (`195` tests sur les huit fichiers touchés). Feature `lib/features/vat-codes/`
+(types, client API, règles `vat-codes.rules.ts`, validation, libellés `vat-codes-labels.ts`, `VatCodeDialog.svelte`),
+route `settings/vat-codes/` (redirection d'un non-administrateur), carte « Codes TVA » réservée à l'Administrateur,
+assistant partagé `lib/shared/utils/vat-category-label.ts` qui remplace `categoryLabel` de la page des taux. 95 clés
+`vat-codes-` par locale (72 moissonnées, 23 des trois familles). Gardes Rust G28 (miroir des règles) et G29 (tables de
+libellés), un seul extracteur `entrees_d_une_table` paramétré par déclaration, motif d'entrée et fermeture
+(`cles_d_une_table` en est le cas de G24), `liste_sur_une_ligne` pour les deux constantes ; témoins rouges dans
+`g28_l_extracteur_des_regles_et_des_listes` et `g29_l_extracteur_des_tables_de_libelles` ; mutations jouées, non
+commitées : règle 200 retirée et `flat_rate` retiré des libellés → G28 et G29 rouges (`mutation-1.log`) ;
+`GENRES_A_PART_DEDUCTIBLE` sans `acquisition` → G28 rouge (`mutation-2.log`).
+Relevés des gardes d'inventaire, par la garde : `sitesTotal` **4114 → 4203** ; `sitesNonResolus` **31 → 32** ;
+`sitesGabarit` **12 → 15** ; `relais` 6 inchangé ; `MOTIFS_DYNAMIQUES` et `CARDINALITES` 10 → 13 préfixes (les trois
+cardinalités neuves lues depuis la production) ; `ANGLE_MORT_CLE_EN_COLONNE` **`:63` → `:60`**, relevé après le
+retrait ; `ANGLE_MORT_LIBELLE_DE_CODE` = `vat-codes-labels.ts:86` (quatrième ensemble ouvert) ; titres et
+commentaires « 10 préfixes / 12 sites » → 13 / 15. Garde `i18n-libelle-en-dur` (non nommée par la fiche, rougie
+d'elle-même) : `CANDIDATES_ATTENDUES` **178 → 186**, `conforme` 157 → 164, `ecartee` 21 → 22.
+E-1 de tva1-2a : chemin « Paramètres → Codes TVA → Installer le jeu suisse » rétabli (C-1b-dev-6), `vat-codes-title`
+à `SECTIONS_PARAMETRES` (10 → 11).
+
+**T2 — manuel et G1 (AC-3)**. (1) section *Codes TVA* écrite, G1 d'origine **rouge** sur `7.7\%` (`g1-rouge.log`) ;
+(2) G1 adapté (bloc `% taux-2018-2023` retiré du seul `user-manual.tex`, marqueurs comptés, bloc non vide, trois taux
+non nuls de `TAUX_SUISSES_2018_2023` exigés sous `forme_latex`) **vert**, plus un test pur des témoins du retrait ;
+(3) mutations jouées, non commitées, **rouges les trois fois** : `3.7\%` retiré du bloc (`g1-mutation-a.log`), `7.7\%`
+cité hors du bloc (`-b`), marqueur de fin retiré (`-c`). Passages de l'inventaire corrigés (user `:230`, `:256`,
+`:424-425`, `:1704` — renvoi, quatre taux gardés sur la ligne —, entrées d'audit de la finalisation et de la
+démonstration ; admin `:1730`, `:1780`, `:3667`, paragraphe sans numéro de version après la liste des étapes de
+`sec:onboarding-config`, renvoi à `sec:lire-numero-version`). `docs/api-external.md` : l'écran nommé. Aucun PDF.
+
+**T3 — E2E et captures (AC-4)**. `vat-codes.spec.ts`, mode série, cinq tests (installation : 21 codes, 0 ignoré,
+4 taux ; créer, modifier, doublon refusé, désactiver, supprimer ; code employé `X1` → `220` ; réinstallation après
+suppression de `VN` : `VN` seul, 20 codes ignorés, 0 taux installé, 4 taux ignorés `exists` ; Comptable redirigé et
+sans carte). Captures thème clair sur une base de démonstration : `tva11b/captures/01` à `10` (carte, liste, inactifs,
+dialogue vente, dialogue impôt préalable avec part déductible, refus du doublon, code employé, confirmation de
+suppression, dialogue *Installer le jeu suisse*, compte rendu après suppression de `280` : un code installé, vingt
+ignorés, quatre taux ignorés « déjà présent »).
+
+**T4 — gates réellement exécutés, au dernier commit de code `e92f254cc`** :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy-1.log`) ;
+- nextest **complète** (`place.sh 1 nextest.sh 1b final`, dev2) : **7391 exécutés, 7391 passés, 20 ignorés**
+  (1265 s) ;
+- gate frontend (`front.sh 1b front-final`) : `check` 0 erreur, `lint-i18n-ownership` vert, `test:unit`
+  **6636 tests, 377 fichiers**, `build` vert ;
+- E2E partiel (`e2e.sh 1b e2e-final 3461`) : `vat-codes.spec.ts`, `vat-rates.spec.ts`, `vat-rates-form.spec.ts` —
+  **9/9** ; et, la page *Paramètres* étant touchée, `homepage-settings.spec.ts`, `settings-email-test.spec.ts` —
+  **5/5** (`e2e-final-settings`).
+
+**Tests ajoutés** (de `9149042c1` à `e92f254cc`) : Vitest — 50 sites `it`/`it.each` dans six fichiers neufs, plus
+deux dans `settings-page.test.ts` (trois cas) ; Rust — 5 `#[test]` (G28 ×2, G29 ×2, témoins du retrait du bloc de
+G1) ; E2E — 5 tests.
+
+**Écarts à la fiche** :
+- **E-1** — module touché en plus des cinq annoncés : `kesh-api` (`src/errors.rs`, repli fr-CH des deux refus) et
+  `tests/vat_rate_at_date_e2e.rs`, par la demande E-1 de tva1-2a (chemin d'écran rétabli) ; `kesh-i18n/src/loader.rs`
+  (garde des chemins).
+- **E-2** — garde `i18n-libelle-en-dur.test.ts` relevée (186 candidates), non nommée par l'AC-2.
+- **E-3** — le troisième message de `VAT_RATE_NOT_VALID_AT_DATE` (`-today`, article) ne cite pas le chemin : il ne
+  parle pas du jeu (C-1b-dev-6).
+- **E-4** — `data-count` et `vat-codes-report-skip-<raison>` ajoutés aux identifiants de l'AC-1 (C-1b-dev-5).
+- **E-5** — G28 et G29 sont des noms provisoires ; tva1-3, non fusionnée, nomme sa garde G28 et paramètre l'extracteur
+  sous le même nom `cles_d_une_table(source, ouverture)` : la seconde fusionnée renumérote (C-1b-10).
+
+**Choix** : C-1b-dev-1 à C-1b-dev-6 au registre. **Questions produit** : aucune neuve.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/epic-tva-1-choix-autonomes.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/implementation-artifacts/tva1-1b-codes-tva-ecran.md`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-api/tests/vat_rate_at_date_e2e.rs`
+- `crates/kesh-db/src/repositories/vat_rates.rs` (module de tests seul)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `crates/kesh-i18n/src/loader.rs`
+- `docs/api-external.md`
+- `docs/manual/fr/admin-manual.tex`, `docs/manual/fr/user-manual.tex`
+- `frontend/src/lib/features/vat-codes/` (neufs) : `VatCodeDialog.svelte`, `VatCodeDialog.test.ts`,
+  `vat-codes-labels.ts`, `vat-codes-labels.test.ts`, `vat-codes.api.ts`, `vat-codes.api.test.ts`,
+  `vat-codes.rules.ts`, `vat-codes.rules.test.ts`, `vat-codes.types.ts`, `vat-codes.validate.ts`,
+  `vat-codes.validate.test.ts`
+- `frontend/src/lib/shared/utils/vat-category-label.ts` (neuf)
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `frontend/src/routes/(app)/settings/+page.svelte`, `settings-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-codes/` (neufs) : `+page.svelte`, `+page.ts`, `vat-codes-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-rates/+page.svelte`
+- `frontend/tests/e2e/vat-codes.spec.ts` (neuf)
 
 ## Change Log
 
@@ -458,3 +566,10 @@ dérogation à la borne de six stories, huit depuis le découpage de tva1-2 — 
   Propagation : valeurs `patron \`vat-rates.spec.ts\``, `sitesGabarit\` relevé`, `repère \`\textbf{Taux TVA}\`` grepées dans
   la fiche ; plus de copie hors des entrées passées. Aucun MEDIUM rendu : boucle close sur cette passe si la règle de
   clôture (aucun finding au-dessus de LOW, remédiation hors production) est tenue — les quatre LOW ne touchent que la fiche.
+- 2026-12-04/05 — **Développement** (agent de développement, modèle A ; skill `bmad-dev-story`, tests d'abord).
+  Étape 0 : lignes de la fiche relues au code de `9149042c1`, une seule décalée — G1 à `vat_rates.rs:565-598`
+  (`forme_latex` `:544`), non `:387-419` (Dev Agent Record). Commits : `7fd0eacc6` (écran, i18n, gardes G28 et G29,
+  E-1 de tva1-2a), `6d9916647` (manuel, G1), `e92f254cc` (E2E ; dernier commit de code), puis ce compte rendu. Gates au
+  dernier commit de code : nextest complète 7391/7391 (20 ignorés), Vitest 6636 (377 fichiers), `check`, lint
+  d'appartenance et `build` verts, E2E partiel 9/9 et 5/5. Écarts E-1 à E-5, choix C-1b-dev-1 à C-1b-dev-6. Statut
+  `review`.
