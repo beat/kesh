@@ -1,6 +1,6 @@
 # Story 82-3a : Recodage — les codes TVA par défaut proposés pour les comptes
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -126,7 +126,9 @@ accord.
 - `choisir_code(criteres, codes: &[CodeCandidat { id: i64, code: &str, form_box: Option<u16>, lu: CodeLu }]) ->
   Option<i64>` — **`CodeLu` est celui de `kesh-core`** (`accounting/vat_lines.rs:119` : `kind`, `jurisdiction:
   Juridiction`, `rate_category`, `methods`, `active`, `deductible_pct`), construit par la conversion existante
-  `kesh_db::repositories::vat_lines::code_lu(&VatCode)` (`vat_lines.rs:44`), `form_box` par `VatCode::form_box_u16`
+  `kesh_db::repositories::vat_lines::code_lu(&VatCode)` (`vat_lines.rs:44`, rend un `Result<CodeLu, DbError>` : un genre
+  ou une juridiction mal formés sont un `DbError::Invariant`, que l'appelant propage ; `CodeCandidat` porte la durée de
+  vie de son `code: &str` — *validation PA2, L-2*), `form_box` par `VatCode::form_box_u16`
   (`entities/vat_code.rs:72`) : aucune seconde projection d'un code *(validation PA1, M-2, DRY, C-82-3a-16)*. Parmi les
   codes **actifs** (`lu.active`), **de juridiction suisse** (`lu.jurisdiction.est_suisse()`, `accounting/juridiction.rs:31`,
   jamais une chaîne `"CH"` comparée ; `vat_codes.jurisdiction` de 81-1c : un code étranger de mêmes genre et catégorie ne
@@ -418,7 +420,8 @@ quatre catalogues.
   « Codes TVA par défaut » dans l'en-tête du plan comptable, à côté de « Créer des groupes »
   (`frontend/src/routes/(app)/accounts/+page.svelte:768-772` au relevé de la PA1, bouton `account-groups-button`,
   derrière `canModify()`), affiché seulement quand la
-  société **a au moins un code actif et est inscrite à la TVA** *(validation P1, M-4, C-82-3a-11)* : le **même
+  société **a au moins un code actif et est inscrite à la TVA, ou dont l'inscription est illisible** *(validation P1, M-4,
+  C-82-3a-11 ; validation PA2, L-1)* : le **même
   prédicat** que l'écran des comptes de 81-5b, et **la même valeur** *(validation PA1, M-3)* : le bouton s'affiche par
   `createVatShown` de la page du plan comptable (`accounts/+page.svelte:227`), soit `vatDefaultShown(vatCodesLoad,
   vatSettingsLoad, null)` (`features/accounts/vat-default.ts:66`), qui exige la liste des codes chargée puis applique
@@ -637,7 +640,8 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   `update_in_tx` porte l'acteur, le refus se lève. *(Remplace « clés `read-write` admises », qui reposait sur « le `PUT`
   n'en refuse aucune » sans lire l'acteur de l'audit.)*
 - **C-82-3a-11** *(validation P1, M-4)* — **Le bouton de la page suit le prédicat de 81-5b**, `showVatCodeField` : une
-  société non inscrite ne le voit pas, une société qui porte des inscriptions le voit. Alternative : « un code actif
+  société non inscrite ne le voit pas, une société qui porte des inscriptions le voit, de même qu'une société dont
+  l'inscription est illisible (règle de `showVatCodeField`, AC-7 ; *validation PA2, L-1*). Alternative : « un code actif
   suffit » (ancienne Q-82-3a-1) — contredit 81-5b C-5-25, qui a écarté ce critère parce que le jeu suisse est installé
   à toute société neuve. Réversible : une ligne du prédicat partagé, qui change les deux écrans ensemble.
 - **C-82-3a-12** *(validation P1, M-5)* — **Aucune lecture de l'inscription, de la méthode, de la périodicité ni du mode
@@ -863,3 +867,19 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   pas de signal. Valeurs grepées après patch : `quatre rôles`, `douze`, `jurisdiction: &str`, `valid_effective`,
   `quatre autres routes`, `81-5a`, `hasActiveCode`. **Statut `drafted`** : une passe PA2 (autre modèle, contexte frais)
   est due.
+- 2026-12-05 — **Validation PA2** (passe ciblée, une lentille, contexte frais : chasse aux régressions du seul commit de
+  la PA1, `4352833de` ; rapport hors dépôt). **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation, tous remédiés.
+  Relu au code de la branche, sans écart : `is_vat_account` six rôles (`entities/account.rs:167`), `AccountRole::ALL` de
+  `kesh-core` à quatorze (`mod.rs`), `vat_lines::est_compte_de_tva` `:402` (et ses deux parties `:407`, `:420`, encore
+  employées aux contrôles par juridiction), `CodeLu` `:119`, `code_lu` `:44`, `role_et_type` `:70`, `Juridiction::est_suisse`
+  `:31`, `MethodSet::contains`, `form_box_u16` `:72`, `registrationOf` `:50`, `vatDefaultShown` `:66`, `showVatCodeField`
+  `:36`, `createVatShown` `:227`, `vatCodesLoader` `:223`, bouton `:768-772`, comptes du registre d'audit (180, 171, 184,
+  147, « trente-neuf »), `securite.tex:106`, `api-external.md:2105`, `:2287`, `plan-comptable.tex:50`, `:362` ; unicité de
+  chaque critère dans `JEU_SUISSE` (TVA, EXCLU, IPM, IPI, SUBV, DONS). LOW — **L-1** la phrase d'ouverture de l'AC-7 et
+  C-82-3a-11 ne disaient que « inscrite », alors que l'inscription illisible (`unknown`) affiche le bouton (même
+  paragraphe) : alignés sur `showVatCodeField` ; **L-2** `code_lu` rend un `Result` et `CodeCandidat` porte un `&str` :
+  propagation de `DbError::Invariant` et durée de vie dites à AC-1. Numéros de ligne de `ChartEntry`, `validate_chart`
+  et du test des marqueurs (`:252`, `:329`, `:1349`) : valent à `e23b2671d` par l'en-tête de la fiche, relevés à jour au
+  bloc « Relu à la validation PA1 » — non modifiés. Aucun ancien nom de code dans un test prescrit, aucune note de
+  « limite provisoire ». Splitting : cinq modules, inchangés, pas de signal. Valeurs grepées après patch : `inscrite à
+  la TVA`, `code_lu`, `Result<CodeLu`. **Statut `ready-for-dev`** (aucun finding au-dessus de LOW).
