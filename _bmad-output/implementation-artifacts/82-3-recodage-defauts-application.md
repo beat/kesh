@@ -77,7 +77,8 @@ Voir les sections *Notes de version* de 82-3a, 82-3b et 82-3c.
 - **C-82-3-2** — **La proposition par classe est générique** : elle se tire du **type** et du **rôle** du compte
   (produit → vente au taux normal ; charge → impôt préalable sur le matériel ; actif, passif, compte de TVA → aucun),
   puis s'affine par une **indication portée par le plan livré** (`vatDefault` dans `assets/charts/*.json` : comptes
-  d'immobilisations → investissements ; salaires, assurances, amortissements, charges financières… → aucun ; dons et
+  d'immobilisations → investissements ; salaires, assurances, amortissements, charges financières… → aucun ;
+  cotisations des membres d'une association → prestations exclues 230 (validation P2 de 82-3a, C-82-3a-14) ; dons et
   subventions d'une association → hors champ 910 et 900), reconnue seulement sur un compte **resté tel que le plan l'a
   posé** (même numéro, même type, même nom dans l'une des quatre langues du plan). Kesh ne déduit jamais un code d'un
   numéro seul (`chart_of_accounts/mod.rs`, « Aucune logique applicative ne doit déduire un rôle d'un numéro ») ; un
@@ -87,10 +88,15 @@ Voir les sections *Notes de version* de 82-3a, 82-3b et 82-3c.
 ### Questions produit
 
 - **Q-82-3-1** — Les indications des trois plans livrés (table de 82-3a, AC-2) sont une lecture comptable à confirmer
-  par le mainteneur (cotisations des membres d'une association, loyers ; et, d'après la validation P1 de 82-3a, les réductions de produit 3800 et 3805, la formation continue 6750 de `independant` et les comptes de différence de change : Q-82-3a-2). Elles ne sont que des
+  par le mainteneur (cotisations des membres d'une association — proposées en prestations exclues `230` depuis la
+  validation P2 de 82-3a —, loyers ; et, d'après les validations P1 et P2 de 82-3a, les réductions de produit 3800 et
+  3805, la formation continue 6750 de `independant`, les comptes de différence de change, les produits financiers 6950,
+  les produits extraordinaires 8000 et les autres charges de personnel 5800 : Q-82-3a-2). Elles ne sont que des
   propositions : l'utilisateur les corrige compte par compte.
 
 ## Change Log
 
 - 2026-12-05 — Fiche créée et découpée dès la fiche (agent de fiche, mode non interactif) : trois filles 82-3a (5
   modules), 82-3b (4), 82-3c (2), statut `split` ; choix C-82-3-1, C-82-3-2 ; question Q-82-3-1.
+- 2026-12-05 — Validation P2 de 82-3a : C-82-3-2 et Q-82-3-1 complétées (cotisations des membres d'une association en
+  prestations exclues `230`, C-82-3a-14 ; comptes 6950, 8000, 5800 à confirmer).

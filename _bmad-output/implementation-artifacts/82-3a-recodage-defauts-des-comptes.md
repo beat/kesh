@@ -88,7 +88,7 @@ accord.
 **AC-1 — La règle de proposition (`kesh-core`, fonction pure).** Module neuf
 `crates/kesh-core/src/accounting/vat_defaults.rs` (déclaré et ré-exporté dans `accounting/mod.rs`) :
 
-- `enum DefautPropose { Vente, Materiel, Investissement, HorsChampSubvention, HorsChampDon, Aucun }` — ce que le
+- `enum DefautPropose { Vente, Exclue, Materiel, Investissement, HorsChampSubvention, HorsChampDon, Aucun }` — ce que le
   compte devrait porter, **indépendamment** des codes de la société ;
 - `enum SourceDefaut { Plan, Type }` et `enum MotifAucun { CompteDeTva, NonImputable, Bilan, Plan }` (la fonction est
   **totale** et se teste seule ; la route de l'AC-3 n'écarte les comptes de TVA et non imputables qu'en amont, si bien que
@@ -104,16 +104,18 @@ accord.
   3. indication du plan présente (AC-2) → elle (`SourceDefaut::Plan`, `MotifAucun::Plan` si `none`) ;
   4. sinon, par le type : `Revenue` → `Vente` ; `Expense` → `Materiel` ; `Asset`, `Liability` → `Aucun` (`Bilan`).
   Un rôle (`DefaultRevenue`, `Receivable`…) ne change rien d'autre que le point 1 : le type suffit (C-82-3a-3).
-- `DefautPropose::code_du_jeu() -> Option<&'static str>` (`Vente` → `VN`, `Materiel` → `400N`, `Investissement` →
-  `405N`, `HorsChampSubvention` → `900`, `HorsChampDon` → `910`, `Aucun` → `None`) et
+- `DefautPropose::code_du_jeu() -> Option<&'static str>` (`Vente` → `VN`, `Exclue` → `230`, `Materiel` → `400N`,
+  `Investissement` → `405N`, `HorsChampSubvention` → `900`, `HorsChampDon` → `910`, `Aucun` → `None`) et
   `DefautPropose::criteres() -> Option<CriteresCode { kind: VatCodeKind, form_box: Option<u16>, rate_category:
-  Option<&'static str> }>` : `Vente` → (`Sale`, aucun chiffre, `normal`) ; `Materiel` → (`Purchase`, 400, `normal`) ;
-  `Investissement` → (`Purchase`, 405, `normal`) ; `HorsChampSubvention` → (`Outside`, 900, aucune) ; `HorsChampDon` →
-  (`Outside`, 910, aucune) ; `Aucun` → `None`. Test : chaque critère est satisfait par **exactement un** code de
-  `JEU_SUISSE` (garde de cohérence avec le jeu livré : un jeu modifié qui casserait la correspondance rougit), et ce code
-  est celui qu'écrit `code_du_jeu()` (`VN`, `400N`, `405N`, `900`, `910` : ce sont les codes courts réels de
-  `JEU_SUISSE`, relus à `:392` ; `VN` = `Sale`, sans chiffre, `normal` ; `400N` = `Purchase`, 400, `normal` ; `405N` =
-  `Purchase`, 405, `normal` ; `900` et `910` = `Outside`, sans catégorie).
+  Option<&'static str> }>` : `Vente` → (`Sale`, aucun chiffre, `normal`) ; `Exclue` → (`Sale`, 230, aucune) ;
+  `Materiel` → (`Purchase`, 400, `normal`) ; `Investissement` → (`Purchase`, 405, `normal`) ; `HorsChampSubvention` →
+  (`Outside`, 900, aucune) ; `HorsChampDon` → (`Outside`, 910, aucune) ; `Aucun` → `None`. Test : chaque critère est
+  satisfait par **exactement un** code de `JEU_SUISSE` (garde de cohérence avec le jeu livré : un jeu modifié qui
+  casserait la correspondance rougit), et ce code est celui qu'écrit `code_du_jeu()` (`VN`, `230`, `400N`, `405N`,
+  `900`, `910` : ce sont les codes courts réels de `JEU_SUISSE`, relus à `:392` ; `VN` = `Sale`, sans chiffre,
+  `normal` ; `230` = `Sale`, 230, sans catégorie (prestations exclues) ; `400N` = `Purchase`, 400, `normal` ; `405N` =
+  `Purchase`, 405, `normal` ; `900` et `910` = `Outside`, sans catégorie). *(Validation P2, M-2 : `Exclue` ajoutée,
+  C-82-3a-14.)*
 - `choisir_code(criteres, codes: &[CodeCandidat { id, code: &str, kind, form_box, rate_category, active,
   valid_effective, deductible_pct }]) -> Option<i64>` : parmi les codes **actifs**, **valides en méthode effective**
   (`valid_effective`, le référentiel des défauts, Contexte) et **à 100 % déductibles** (`deductible_pct` = 100 : un
@@ -122,19 +124,19 @@ accord.
   **Le code se cherche par ses attributs, non par son nom** : un code du jeu renommé par l'utilisateur reste trouvé ;
   un code supprimé ou désactivé ne l'est pas (C-82-3a-5, C-82-3a-13).
 - Tests unitaires : chaque branche de l'ordre (compte de TVA avec une indication contraire, non imputable, indication
-  `none` sur un produit, indication `investment` sur un actif, produit, charge, actif, passif sans indication) ;
+  `none` sur un produit, indication `excluded` sur un produit (`Exclue`), indication `investment` sur un actif, produit, charge, actif, passif sans indication) ;
   `choisir_code` (aucun candidat, inactif écarté, valide en TDFN seule écarté, part déductible de 50 % écartée, deux
   candidats dont le code du jeu, deux candidats sans lui → plus petit `id`, renommé trouvé).
 
 **AC-2 — L'indication des plans livrés (`kesh-core`, données).**
 
 - `ChartEntry` (`crates/kesh-core/src/chart_of_accounts/mod.rs:252`) gagne `#[serde(default)] pub vat_default:
-  Option<IndicationTva>`, `IndicationTva` désérialisée en camelCase : `"investment"`, `"none"`, `"outsideSubsidy"`,
-  `"outsideDonation"` (les règles « vente » et « matériel » sont celles du type et n'ont pas d'indication : une
+  Option<IndicationTva>`, `IndicationTva` désérialisée en camelCase : `"investment"`, `"none"`, `"excluded"`
+  (prestation exclue, code `230`), `"outsideSubsidy"`, `"outsideDonation"` (les règles « vente » et « matériel » sont celles du type et n'ont pas d'indication : une
   indication ne sert qu'à **dire autre chose** que le type). Doc-comment : patron des marqueurs voisins, « une
   indication et non un rôle ; elle ne propose rien seule, elle affine la règle générique ».
-- `validate_chart` (`:329`) refuse : `investment` hors d'un compte `Asset` ; `outsideSubsidy` / `outsideDonation` hors
-  d'un compte `Revenue` ; une indication sur une entrée qui porte un rôle de TVA — par `AccountRole::is_vat_account`
+- `validate_chart` (`:329`) refuse : `investment` hors d'un compte `Asset` ; `excluded`, `outsideSubsidy` /
+  `outsideDonation` hors d'un compte `Revenue` ; une indication sur une entrée qui porte un rôle de TVA — par `AccountRole::is_vat_account`
   **de `kesh-core`** (méthode neuve sur l'enum `chart_of_accounts::AccountRole`, mêmes quatre rôles que celle de
   `kesh-db`, `entities/account.rs:158` sur la branche de 81-4a ; **ni `kesh-db` ni `kesh-core` ne recopient la liste
   ailleurs** : un test de parité de la famille de `singleton_list_matches_sql_generation_expression` compare les douze
@@ -147,16 +149,22 @@ accord.
 | Indication | `pme` | `independant` | `association` |
 |---|---|---|---|
 | `investment` | 1500, 1510, 1520 | 1500, 1510, 1520, 1600 (véhicule) | 1500, 1510, 1520 |
-| `none` (produits) | 3900, 6950, 8000 | 6950, 8000 | 3000 (cotisations), 6950, 8000 |
+| `none` (produits) | 3900, 6950, 8000 | 6950, 8000 | 6950, 8000 |
+| `excluded` (230) | — | — | 3000 (cotisations des membres) |
 | `none` (charges) | 5000, 5700, 5800, 6000, 6300, 6800, 6900, 6940, 8010, 8900 | 5000, 5700, 5800, 5900, 6000, 6030, 6300, 6800, 6900, 6940, 8010, 8900 | 5000, 5700, 5800, 5900, 6000, 6300, 6800, 6900, 6940, 8010, 8900 |
 | `outsideDonation` (910) | — | — | 3100 (dons reçus) |
 | `outsideSubsidy` (900) | — | — | 3200 (subventions) |
 
+  *(Validation P2, M-2, C-82-3a-14.)* Les cotisations statutaires des membres d'une association sont des **prestations
+  exclues** (art. 21 al. 2 ch. 13 LTVA), non des opérations hors champ : elles se déclarent au chiffre 200 et se
+  déduisent au chiffre 230 (`droit-tva.md` § 9.2 ; conception § 3.1, le 200 compte les codes `sale` 230). Une
+  indication `none` les aurait laissées hors du formulaire ; elles reçoivent donc le code `230` du jeu.
   Les comptes d'amortissements cumulés (1509…), les titres, les immeubles et tout le bilan restent sans indication : la
   règle du type rend déjà `Aucun`. **Restent aussi sans indication, à dessein** (donc à la règle du type, `Vente` ou
   `Materiel`) : 3800 et 3805 (réductions de produit et pertes sur créances, `writeOffNature` — des diminutions de la
   contre-prestation, qui suivent le code de la vente), 6750 *Formation continue* de `independant` (soumise ou non selon
-  la formation), 6000 *Loyers* des trois plans reste dans `none` (exonéré sauf option) — lecture à confirmer, Q-82-3a-2.
+  la formation). *6000 Loyers* des trois plans porte, lui, l'indication `none` (location exclue sauf option, art. 22
+  LTVA). Lecture à confirmer pour ces comptes, et pour 6950 et 8000, Q-82-3a-2.
   Test par plan : `load_chart` charge les trois plans, et la liste des numéros indiqués
   égale ce tableau (une liste en dur dans le test, recopiée d'ici : un plan modifié sans la fiche rougit).
   **Ajouter le champ à `ChartEntry` casse tout littéral de la structure** : recensés à T1 par `grep -rn "ChartEntry {"
@@ -197,16 +205,19 @@ de l'AC-4 qui est fermé aux clés. Réponse :
   **chacun dans une seule catégorie**, par la première qui s'applique dans l'ordre `archived`, `vatAccounts`,
   `notPostable`, `withDefault` : la somme des quatre égale le nombre de comptes de la société moins ceux qui sont listés
   (test).
-- `rule` ∈ `sale`, `material`, `investment`, `outsideSubsidy`, `outsideDonation`, `none` ; `source` ∈ `plan`, `type` ;
+- `rule` ∈ `sale`, `excluded`, `material`, `investment`, `outsideSubsidy`, `outsideDonation`, `none` ; `source` ∈ `plan`, `type` ;
   `vatCodeId` = `choisir_code` sur les codes de la société (lus **une fois**, `vat_codes::list_by_company`) ; `reason`
-  présent seulement quand `vatCodeId` est `null` : `BALANCE_SHEET`, `PLAN`, `NO_MATCHING_CODE` (critère sans code actif
-  correspondant — le jeu suisse n'est pas installé, ou le code est désactivé).
-- Lectures dans **une transaction de lecture** (instantané unique, patron des lectures d'écran, 88-2 C-15-1b-0-4) : la
+  présent seulement quand `vatCodeId` est `null` : `BALANCE_SHEET`, `PLAN`, `NO_MATCHING_CODE` (aucun code actif, valide
+  en méthode effective et déductible à 100 % ne satisfait le critère — le jeu suisse n'est pas installé, le code est
+  désactivé, ou la société n'a que des codes d'une autre méthode : `choisir_code`, C-82-3a-13).
+- Lectures dans **une transaction de lecture** (instantané unique, patron des lectures d'écran ; C-15-1b-0-4 de la Story
+  15-1b-0, non de 88-2) : la
   société (`org_type`), les comptes **archivés compris** (pour compter `archived`), les codes. Les listes existantes
   prennent le pool (`accounts::list_by_company`, `vat_codes::list_by_company` `:53`) : T2 ajoute leurs variantes
   `…_in_tx` (le corps partagé, DRY, et non une seconde requête) et lit la société dans la même transaction. Aucune
   écriture, aucun audit.
-- Tests e2e : société PME neuve avec jeu installé (proposition attendue pour chaque compte du tableau de l'AC-2 et pour
+- Tests e2e : association neuve avec jeu installé (3000 → `230` `excluded`, 3100 → `910`, 3200 → `900`, source
+  `plan`) ; société PME neuve avec jeu installé (proposition attendue pour chaque compte du tableau de l'AC-2 et pour
   un produit et une charge sans indication) ; compte renommé (règle du type) ; jeu non installé (`NO_MATCHING_CODE`) ;
   code `VN` désactivé et un second code de mêmes attributs créé (celui-ci proposé) ; compte qui porte un défaut (compté,
   non listé) ; `excluded` (une catégorie par compte, somme) ; société non inscrite et société réglée en TDFN : mêmes
@@ -216,8 +227,14 @@ de l'AC-4 qui est fermé aux clés. Réponse :
 
 **AC-4 — Accepter ou corriger, route de lot.** `POST /api/v1/accounts/vat-defaults` (Administrateur et Comptable ;
 **fermée à toute clé d'API** *(validation P1, M-1, C-82-3a-10)* : le handler refuse une clé `read-write` en
-`403 API_KEY_OPERATION_FORBIDDEN` **avant tout contrôle du corps**, rien n'est écrit ni tracé, comme
-`accounts::apply_groups` (`routes/accounts.rs:694`) ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`.
+`403 API_KEY_OPERATION_FORBIDDEN` **en tête de son corps, avant tout contrôle de forme** (liste vide, borne, doublons)
+et toute lecture, rien n'est écrit ni tracé, comme `accounts::apply_groups` (`routes/accounts.rs:694`) ; une clé `read`
+est arrêtée avant, en `403 API_KEY_READ_ONLY`. **Ordre exact** *(validation P2, M-1, C-82-3a-15)* : couche
+d'authentification (clé `read` → `403`) → **extraction du corps** (corps illisible, champ requis absent ou d'un autre
+type → `400 VALIDATION_ERROR` par un extracteur déclaré avec `impl_validation_extractor`,
+`crates/kesh-api/src/extractors.rs:18`, patron de `exchange_rates.rs:95-99` ; un `Json<…>` nu rendrait le `422` d'Axum) →
+refus de la clé `read-write` (`403`) → refus de forme (`400`). L'extracteur s'exécute **avant** le handler : une clé
+`read-write` qui envoie un JSON illisible reçoit donc `400`, non `403` — rien n'est écrit dans les deux cas.
 Raison : `update_in_tx` écrit `account.updated` au nom de l'**utilisateur** seul (`NewAuditLogEntry::user`) — une clé
 poserait jusqu'à 500 défauts tracés au nom de son créateur, la faute d'attribution du #431 ; le défaut se pose par clé
 compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
@@ -230,19 +247,24 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   vide = ne pas envoyer le compte**. Ce lot **pose** des défauts ; il n'en retire ni n'en remplace aucun (retirer ou
   changer un défaut posé reste le `PUT` du compte, 81-5b) : un compte qui porte déjà un défaut est refusé par élément
   (ci-dessous).
-- Refus de forme, **avant toute lecture**, `400 VALIDATION_ERROR` : `accounts` absent ou vide ; plus de
-  `MAX_VAT_DEFAULTS_PER_REQUEST` éléments (**500**, constante nommée, C-82-3a-8) ; `accountId` en double ; `version` ou
-  `vatCodeId` absent ou non entier.
+- Refus de forme, **avant toute lecture**, `400 VALIDATION_ERROR` : par l'extracteur (ci-dessus), `accounts`,
+  `accountId`, `version` ou `vatCodeId` absent ou non entier ; par le handler, après le refus des clés, `accounts`
+  vide ; plus de `MAX_VAT_DEFAULTS_PER_REQUEST` éléments (**500**, constante nommée, C-82-3a-8) ; `accountId` en double.
 - Traitement : une transaction ; les comptes **triés par `accountId` croissant** (ordre des verrous) ; pour chacun, un
-  `SAVEPOINT sp_<accountId>` (patron `reconciliation.rs:2236-2242` et `provider_accept.rs::run_batch`, `:1018`), puis :
+  `SAVEPOINT sp_<accountId>` (patron `reconciliation.rs:2236-2242` et `provider_accept.rs::run_batch`, `:1020`), puis :
   compte lu dans la société (absent →
-  élément refusé `NOT_FOUND`, code de `DbError::NotFound`) ; **défaut déjà posé** → `VAT_DEFAULT_ALREADY_SET` (`details.defaultVatCodeId`) ;
+  élément refusé `NOT_FOUND`, code de `DbError::NotFound`) ; **`version` lue différente de celle de l'élément** →
+  `OPTIMISTIC_LOCK_CONFLICT`, sans appeler `update_in_tx` *(validation P2, L-5 : cette lecture n'est pas verrouillante,
+  et l'`AccountUpdate` se construit sur elle ; la comparer à la version envoyée garantit que les champs recopiés sont
+  ceux de la version que `update_in_tx` jugera sous son `FOR UPDATE`)* ; **défaut déjà posé** →
+  `VAT_DEFAULT_ALREADY_SET` (`details.defaultVatCodeId`) ;
   sinon `accounts::update_in_tx` avec un `AccountUpdate` qui **reprend tous les champs du compte lu** et pose
   `DefaultVatCodeChange::Set(vatCodeId)` (une seule fonction de construction, `AccountUpdate::default_vat_code_only(&Account,
   code_id)` dans `entities/account.rs`, à réutiliser si 81-4a ou 46-5a en a déjà une — relire `apply_groups`, `:2038` sur
   la branche de 81-4a, à T0 ; DRY), `confirm_retype` faux. Les refus de `update_in_tx` deviennent l'élément refusé :
   `OPTIMISTIC_LOCK_CONFLICT` (version périmée), `VALIDATION_ERROR` (code inconnu, d'une autre société ou inactif —
-  `DbError::VatCodeReferenceRefused` de 81-4a), `VAT_DEFAULT_ON_VAT_ACCOUNT`, `ILLEGAL_STATE_TRANSITION` (compte archivé
+  `DbError::VatCodeReferenceRefused` de 81-4a ; `details: { "reason": "unknown" | "inactive" }`, tiré de
+  `VatCodeReferenceReason`, pour que la page dise « code inactif »), `VAT_DEFAULT_ON_VAT_ACCOUNT`, `ILLEGAL_STATE_TRANSITION` (compte archivé
   entre-temps : `update_in_tx` le refuse) ; tout autre `DbError` non listé suit la même règle (`error_code`,
   `details: null`, **aucun message de base recopié**) ; le point de sauvegarde est rétabli (`ROLLBACK TO SAVEPOINT`)
   avant de passer au suivant. Un refus par élément **n'annule pas** les autres.
@@ -276,7 +298,9 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   acceptés, `version` + 1, audit présent pour eux seuls ; défaut déjà posé ; code inactif ; code d'une autre société ;
   compte de TVA ; compte d'une autre société (`NOT_FOUND`, aucune fuite) ; 501 éléments → `400` ; doublon →
   `400` ; Consultation → `403` ; clé `read-write` → `403 API_KEY_OPERATION_FORBIDDEN` (rien posé, rien tracé, **avant**
-  le contrôle du corps : un corps invalide rend le même `403`), clé `read` → `403 API_KEY_READ_ONLY` ; compte archivé
+  les refus de forme du handler : un lot vide, de 501 éléments ou à doublon rend le même `403`), et `400
+  VALIDATION_ERROR` pour un JSON illisible (l'extracteur passe avant le handler) ; champ requis absent ou chaîne au
+  lieu d'un entier, par la session → `400 VALIDATION_ERROR` (jamais `422`) ; clé `read` → `403 API_KEY_READ_ONLY` ; compte archivé
   entre la lecture et l'envoi → `ILLEGAL_STATE_TRANSITION` par élément ; interblocage rejoué.
 
 **AC-5 — Registres et documentation.**
@@ -284,9 +308,14 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   SansEcritureAuJournal)` (patron `accounts::apply_groups`, `crates/kesh-api/tests/audit_route_registry.rs:584`, qui est
   rejoué et classé de même ; nom du handler à confirmer) — le registre ne porte que des routes qui écrivent (aucune
   ligne `get` : `grep -c '("get"'` rend 0), le `GET` de l'AC-3 n'y entre pas ; le handler du `POST` est rejoué
-  (`retry_app_on_deadlock`, volet (c) du registre). Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md`
-  (table des ordres de verrous, après celle de `POST /accounts/groups`, `:349`) — société en partage, puis, par élément
-  et par `accountId` croissant, ceux de `update_in_tx` (le compte `FOR UPDATE`), rejeu sur interblocage.
+  (`retry_app_on_deadlock`). *(Validation P2, L-1 : le volet (c) ne vise que les routes `Rejouee` ; une route
+  `SansEcritureAuJournal` rejouée s'inscrit, comme `accounts::apply_groups` (`:390-403`), à la liste **(vi)** du
+  doc-comment de module de `audit_route_registry.rs` (`:170`, « trente-sept routes `SansEcritureAuJournal` sont rejouées
+  quand même »), dont le nombre se **recompte** à la source après l'ajout, avec une entrée datée, sans réécrire les
+  relevés passés.)* Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (table des ordres de verrous, après
+  celle de `POST /accounts/groups`, `:349`) — par élément et par `accountId` croissant, la lecture non verrouillante du
+  compte, puis ceux de `update_in_tx` : `companies` en partage, réglages de facturation en partage, le compte `FOR
+  UPDATE`, la lecture non verrouillante du code (`check_default_vat_code_in_tx`) ; rejeu sur interblocage, tout le lot.
 - `admin_pat_denied_e2e.rs` : aucune entrée (routes du Comptable). `dates_recues_garde.rs` : aucun champ daté reçu.
 - **Multi-société** : la société de l'utilisateur ; comptes, codes et plan (`org_type`) de cette société.
 - **`docs/api-external.md`** : section « Les codes TVA par défaut proposés — `GET /api/v1/accounts/vat-defaults/proposals`,
@@ -294,8 +323,11 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   forme du lot, `{ accepted, failed }`, codes d'erreur par élément, ce que le lot ne fait pas : retirer, remplacer,
   toucher une ligne) ; **le `POST` est fermé aux clés** : bloc ⚠️ à la suite de celui des groupes (`:92`), et la liste
   de la ligne `:229` (« à sept exceptions près, toutes sept fermées aux clés ») **recomptée** à la source — une
-  exception de plus, pas une phrase recopiée ; tableau des codes d'erreur (§ 10) : `VAT_DEFAULT_ALREADY_SET` ;
-  paragraphe « Interblocages » : la route s'ajoute aux routes rejouées.
+  exception de plus, pas une phrase recopiée ; *(validation P2, L-2)* les deux autres énumérations des opérations
+  fermées aux clés : la ligne « Création de groupes du plan réservée à l'interface web » du tableau des limitations
+  (§ 9, `:1796`, une ligne sœur) et la ligne `API_KEY_OPERATION_FORBIDDEN` du tableau des codes (§ 10, `:1827`,
+  « aujourd'hui, … ») ; tableau des codes d'erreur (§ 10) : `VAT_DEFAULT_ALREADY_SET` ; paragraphe « Interblocages »
+  (`:1948`) : la route s'ajoute aux routes rejouées.
 - **Serveur MCP** : inchangé (lecture seule ; il n'expose pas les comptes en écriture).
 
 **AC-6 — i18n.** `VAT_DEFAULT_ALREADY_SET` ne sort qu'en `failed[]` d'un lot, jamais en `AppError` : **aucun** message
@@ -317,8 +349,8 @@ quatre catalogues.
   inscrite ne voit donc pas le bouton (le jeu suisse est installé à toute société neuve : « code actif » seul n'est pas
   le critère, 81-5b C-5-25) ; l'URL directe reste servie, le serveur ne lit pas l'inscription.
 - **Le tableau** : numéro, nom, type, proposition (libellé du code par `codeLabel` de 81-1b, ou « Aucun » avec la raison :
-  « compte de bilan », « sans TVA d'après le plan comptable », « aucun code actif ne correspond — installez le jeu
-  suisse ou créez le code »), source (« d'après le plan comptable » / « d'après le type du compte »), un sélecteur
+  « compte de bilan », « sans TVA d'après le plan comptable », « aucun code actif de la méthode effective ne
+  correspond — installez le jeu suisse, réactivez le code ou choisissez-en un dans la liste »), source (« d'après le plan comptable » / « d'après le type du compte »), un sélecteur
   natif du code (codes actifs + *Aucun*, valeur initiale = la proposition) et une case « appliquer » cochée quand un
   code est choisi. **Accepter** = laisser ; **corriger** = choisir un autre code ; **laisser vide** = *Aucun* ou décocher.
   Un filtre « afficher aussi les comptes sans proposition » (décoché par défaut). Les comptes exclus se résument en une
@@ -326,7 +358,7 @@ quatre catalogues.
 - **Envoi** : un bouton « Appliquer (N) » envoie les lignes cochées avec un code, par **lots de 500** au plus (un appel
   par lot, séquentiels) ; le résultat dit combien sont posés et liste les refus avec leur motif traduit
   (`OPTIMISTIC_LOCK_CONFLICT` : « le compte a changé depuis l'affichage, rechargez » ; `VAT_DEFAULT_ALREADY_SET` ;
-  `VALIDATION_ERROR` ; `VAT_DEFAULT_ON_VAT_ACCOUNT` ; `ILLEGAL_STATE_TRANSITION` ; tout autre code → un texte
+  `VALIDATION_ERROR`, « code inactif » ou « code inconnu » selon `details.reason` ; `VAT_DEFAULT_ON_VAT_ACCOUNT` ; `ILLEGAL_STATE_TRANSITION` ; tout autre code → un texte
   générique, le code brut en détail) ; la page se relit ensuite (les comptes posés disparaissent du
   tableau).
 - Client `getVatDefaultProposals()`, `applyVatDefaults(body)` dans `features/accounts/accounts.api.ts` ; types dans
@@ -338,7 +370,8 @@ quatre catalogues.
 - **Vitest** : rendu (proposition, raison, source), sélection et décochage, filtre, corps envoyé (cas « laisser vide »
   absent du corps ; correction), découpage par 500, affichage des refus, bouton masqué sans code actif, pour une société
   non inscrite (et `pending`, `unknown` : règle de `showVatCodeField`) et pour la Consultation.
-- **E2E partiel** (Playwright) : société de démonstration avec jeu suisse **et une inscription TVA posée par l'API** (sans elle, le bouton est masqué) ; la page propose `VN` pour 3000 et `405N`
+- **E2E partiel** (Playwright, sélecteurs par `data-testid`, jamais par un libellé traduit — garde
+  `frontend/src/lib/shared/e2e-selecteurs-traduits.test.ts`) : société de démonstration avec jeu suisse **et une inscription TVA posée par l'API** (sans elle, le bouton est masqué) ; la page propose `VN` pour 3000 et `405N`
   pour 1500, « Aucun » pour 5000 ; l'utilisateur corrige 3200 vers `VR`, laisse 6500 vide, applique ; le plan comptable
   montre les défauts posés (champ de 81-5b), 6500 sans défaut.
 - **Captures** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`) : le bouton dans le plan
@@ -349,9 +382,14 @@ quatre catalogues.
 TVA par défaut proposés » (après « Rôles des comptes ») — ce que Kesh propose et d'après quoi (type et rôle, indication
 du plan livré reconnue sur un compte intact), accepter / corriger / laisser vide, ce que le lot ne fait pas (retirer,
 remplacer, toucher une ligne : « changer le défaut d'un compte ne touche aucune ligne existante »), renvoi au recodage
-des lignes (82-3c) ; le bouton n'apparaît qu'à une société inscrite à la TVA (la sous-section le dit) ; et la **ligne
-sur les clés d'API** du chapitre d'administration, `docs/manual/fr/chapitres/administration/securite.tex` (là où la
-création de groupes est dite fermée aux clés) : le lot des défauts l'est aussi. Le PDF n'est pas commité dans la
+des lignes (82-3c) ; le bouton n'apparaît qu'à une société inscrite à la TVA (la sous-section le dit) ; les codes
+proposés sont ceux de la **méthode effective**, et une société en TDFN ou au taux forfaitaire voit la ligne traduire le
+défaut par son équivalence (ou choisit elle-même un code de sa méthode dans la liste) ; les cotisations d'une
+association sont proposées en prestations exclues (`230`) ; les limites de la proposition (Q-82-3a-2 : différences de
+change, loyers optés). Et les **deux sites sur les clés d'API** du chapitre d'administration,
+`docs/manual/fr/chapitres/administration/securite.tex` *(validation P2, L-2)* : l'item « Création de groupes du plan »
+(`:73`), auquel s'ajoute un item sœur pour le lot des défauts, et l'énumération de l'item *Portée* (`:78`, « de même que
+le journal d'audit, …, la création de groupes du plan et les téléchargements PayPal et Stripe »), qui le nomme aussi. Le PDF n'est pas commité dans la
 branche (règle des fichiers communs).
 
 ## Tasks / Subtasks
@@ -373,7 +411,7 @@ branche (règle des fichiers communs).
 - [ ] **T7 — Gates** : par story, nextest (gate complet : la story touche un dépôt de `kesh-db`, ciblage interdit en
   boucle), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E complet à la
   fin de l'epic. Base de gate remise à zéro avant tout gate complet. Propagation après chaque correctif : greper
-  `vat-defaults`, `vatDefault`, `VAT_DEFAULT_ALREADY_SET`, `MAX_VAT_DEFAULTS_PER_REQUEST` et la valeur `500` sur code,
+  `vat-defaults`, `vatDefault`, `excluded`, `VAT_DEFAULT_ALREADY_SET`, `MAX_VAT_DEFAULTS_PER_REQUEST` et la valeur `500` sur code,
   fiche, i18n (quatre locales), manuel et `docs/api-external.md`.
 
 ## Dev Notes
@@ -424,8 +462,8 @@ branche (règle des fichiers communs).
 *Ajout, sans migration.* **Codes TVA par défaut proposés** : depuis le plan comptable, Kesh propose un code TVA par
 défaut pour chaque compte qui n'en a pas — vente au taux normal pour un produit, impôt préalable sur le matériel pour
 une charge, sur les investissements pour une immobilisation, aucun pour un compte de bilan ou de TVA —, affiné pour les
-comptes des plans livrés restés intacts (salaires, assurances, amortissements sans TVA ; dons et subventions d'une
-association hors champ). Vous acceptez, corrigez ou laissez vide, puis appliquez en une fois ; aucune écriture n'est
+comptes des plans livrés restés intacts (salaires, assurances, amortissements sans TVA ; cotisations des membres d'une
+association en prestations exclues ; dons et subventions d'une association hors champ). Vous acceptez, corrigez ou laissez vide, puis appliquez en une fois ; aucune écriture n'est
 touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/accounts/vat-defaults` (lot, réponse
 `{ accepted, failed }`, le `POST` est fermé aux clés d'API, le `GET` leur est ouvert).
 
@@ -480,6 +518,21 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   la part déductible n'est pas 100 %**, avant de choisir le code du jeu puis le plus petit `id`. Contexte : un code créé
   par l'utilisateur de mêmes attributs (TDFN, achat à 50 %) se proposerait sinon d'office si le code du jeu est renommé.
   Alternative : tout code de mêmes attributs — faux rattachement muet, que `CLAUDE.md` désigne comme le vrai danger.
+  *(Relu à la validation P2 pour une société en TDFN ou au taux forfaitaire : la règle reste générique — le défaut,
+  non daté, se propose en effective, la ligne le traduit par l'équivalence (81-4b) ; une société qui n'a que des codes
+  de sa méthode reçoit `NO_MATCHING_CODE` et choisit elle-même un code dans la liste, que le lot accepte (seuls l'actif
+  et la société sont jugés par `update_in_tx`). La raison affichée le dit, AC-7.)*
+- **C-82-3a-14** *(validation P2, M-2)* — **Indication `excluded` (code `230`)**, posée sur les cotisations des membres
+  du plan `association` (3000). Contexte : prestations exclues (art. 21 al. 2 ch. 13 LTVA), à déclarer au chiffre 200 et
+  à déduire au chiffre 230 ; `none` les aurait tenues hors du formulaire. Alternatives : (a) `none` (lecture de la
+  fiche jusqu'à la P1) — chiffre 200 incomplet ; (b) hors champ `910` — faux : les cotisations sont une
+  contre-prestation, non un don. Réversible : une donnée du plan ; la lecture reste à confirmer (Q-82-3a-2).
+- **C-82-3a-15** *(validation P2, M-1)* — **Le corps du lot se lit par un extracteur `impl_validation_extractor`**
+  (`400 VALIDATION_ERROR`, jamais le `422` d'Axum), qui s'exécute avant le handler ; le refus des clés `read-write` est la
+  première instruction du handler, avant les refus de forme (vide, borne, doublons). Contexte : la P1 promettait « un
+  corps invalide rend le même `403` », que l'ordre des extracteurs d'Axum rend impossible pour un JSON illisible.
+  Alternative : lire le corps en `Json<Value>` puis le désérialiser après le refus des clés — un second chemin de
+  validation pour une seule route, sans gain (rien n'est écrit dans aucun des deux cas).
 
 ### Questions produit
 
@@ -492,7 +545,13 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   propres à un compte) reçoivent la règle du type, `VN` ou `400N`, alors qu'ils sont hors champ : le jeu de comptes
   désignés n'est pas lisible par la règle pure — proposé : l'utilisateur corrige (comme tout défaut proposé), et la
   limite est écrite au manuel. Alternative : écarter ces comptes à la lecture de l'AC-3 (désignation lue dans la
-  même transaction).
+  même transaction). *Complétée à la validation P2* : *cotisations des membres (3000, `association`)* en prestations
+  exclues `230` (C-82-3a-14) ; *produits financiers (6950)* laissés à `none`, alors que des intérêts créanciers sont
+  des prestations exclues (art. 21 al. 2 ch. 19 LTVA, chiffre 230) et des dividendes ne sont pas une contre-prestation
+  (art. 18 al. 2 LTVA) — un compte qui mêle les deux n'a pas de code unique juste ; *produits extraordinaires (8000)* à
+  `none`, alors que la vente d'une immobilisation y est imposable ; *autres charges de personnel (5800, `pme` et
+  `association`)* à `none`, alors qu'une formation ou une annonce d'emploi y porte de la TVA. Proposé : en l'état, à
+  confirmer par le mainteneur.
 
 ## Dev Agent Record
 
@@ -529,3 +588,28 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   complétée). Cinq modules recomptés (`kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend`) : pas de signal de
   découpage. Valeurs grepées après patch : `read-write`, `:803`, `grouped_settlements`, `Q-82-3a-1`, `au moins un code
   actif`, `role: Option`. Statut `drafted` : une passe P2 (autre modèle, contexte frais) est due.
+- 2026-12-05 — **Validation P2** (passe P2, autre modèle, contexte frais ; rapport hors dépôt) : **0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 9 LOW** avant remédiation, tous remédiés. MEDIUM — **M-1** *(recyclage : né de la remédiation M-1 de la
+  P1)* l'AC-4 promettait à la fois `400 VALIDATION_ERROR` pour un champ absent ou non entier et « un corps invalide rend
+  le même `403` » à une clé `read-write` : l'extracteur du corps s'exécute avant le handler (un `Json<…>` nu rend même le
+  `422` d'Axum) — extracteur `impl_validation_extractor` (`extractors.rs:18`), ordre écrit (authentification →
+  extraction → refus des clés → forme), tests corrigés (AC-4, C-82-3a-15) ; **M-2** *(conception d'origine de la
+  fiche)* les cotisations des membres du plan `association` portaient l'indication `none`, alors que ce sont des
+  prestations exclues (art. 21 al. 2 ch. 13 LTVA) à déclarer au chiffre 200 et à déduire au 230 (`droit-tva.md` § 9.2,
+  conception § 3.1) : indication `excluded`, règle `Exclue` → code `230` du jeu (AC-1, AC-2, AC-3, manuel, Notes de
+  version, C-82-3a-14 ; mère C-82-3-2 et Q-82-3-1 complétées). LOW — L-1 rejeu d'une route `SansEcritureAuJournal`
+  inscrit à la liste (vi) du registre d'audit, nombre recompté, et non au volet (c) ; L-2 les autres énumérations des
+  routes fermées aux clés (`api-external.md` § 9 `:1796`, § 10 `:1827` ; `securite.tex` `:78`) ; L-3 C-15-1b-0-4 est de
+  la Story 15-1b-0, non de 88-2 ; L-4 `run_batch` à `:1020` ; L-5 version lue comparée à celle de l'élément avant de
+  construire l'`AccountUpdate` (lecture non verrouillante), ligne des verrous complétée (réglages de facturation) ; L-6
+  raison `NO_MATCHING_CODE` et texte de la page justes pour une société qui n'a que des codes TDFN (C-82-3a-13 relue :
+  règle générique) ; L-7 « 6000 reste dans `none` » écrit dans la liste des comptes *sans* indication ; L-8 sélecteurs
+  `data-testid` de l'E2E (garde `e2e-selecteurs-traduits.test.ts`) ; L-9 `details.reason` d'un `VALIDATION_ERROR` de
+  code. Q-82-3a-2 complétée (6950, 8000, 5800). Axes P1 relus au code sans autre écart : refus des clés d'`apply_groups`
+  (`routes/accounts.rs:694`), `is_deadlock_error` (`kesh-db/src/retry.rs:116`) et `db_refusal` (`provider_accept.rs:634`),
+  `is_vat_account` (`entities/account.rs:158` de 81-4a ; douze rôles des deux enums sur sa branche),
+  `showVatCodeField` (81-5a `:102-112`, 81-5b `:117-127`), littéraux de `ChartEntry` (neuf sans `..` et deux dans
+  `kesh-db`), `MULTI-TENANT-SCOPING-PATTERNS.md:349`, `securite.tex:73`. Cinq modules recomptés, inchangés. **Signal de
+  découpage déclaré** : sévérité MEDIUM → MEDIUM, dont un MEDIUM né d'une remédiation ; non suivi — défaut d'une phrase
+  de l'AC-4, sans dispersion de modules. Valeurs grepées après patch : `88-2 C-15`, `volet (c)`, `:1018`, `corps
+  invalide`, `cotisation`, `installez le jeu`, `none` (produits). Statut `drafted` : une passe P3 est due.
