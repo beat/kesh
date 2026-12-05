@@ -662,9 +662,159 @@ pub fn tva_attendue(base: Decimal, taux: Decimal, deductible_pct: Option<Decimal
     }
 }
 
+// ---------------------------------------------------------------------------
+// Story 82-5a — le plan de codage d'une ligne de contrepartie
+// ---------------------------------------------------------------------------
+
+/// Le compte de TVA qu'un plan exige : TVA due (vente) ou impôt préalable
+/// (achat).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoleCompteTva {
+    /// TVA due, compte de rôle `VatPayable`.
+    Due,
+    /// Impôt préalable, compte de rôle `VatRecoverable`.
+    Prealable,
+}
+
+impl RoleCompteTva {
+    /// Le rôle du compte de TVA désigné.
+    pub fn role_du_compte(&self) -> AccountRole {
+        match self {
+            Self::Due => AccountRole::VatPayable,
+            Self::Prealable => AccountRole::VatRecoverable,
+        }
+    }
+}
+
+/// Ce dont [`planifier_codage`] a besoin : le montant CHF de la ligne de
+/// contrepartie (positif, **TVA comprise** : un montant payé), le code retenu
+/// (son identifiant et ce qu'on en lit), le statut TVA de la date et le taux du
+/// code à la date.
+#[derive(Debug, Clone, Copy)]
+pub struct EntreePlan<'a> {
+    pub montant: Decimal,
+    pub code: Option<(i64, &'a CodeLu)>,
+    pub statut: &'a StatutTva,
+    pub taux: Option<Decimal>,
+}
+
+/// Ce que devient la ligne de contrepartie (AC-1 de la Story 82-5a). Aucune
+/// variante n'écrit de ligne à 0,00.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanCodage {
+    /// Aucun code : la ligne telle quelle.
+    SansCode,
+    /// La ligne codée, montant entier (TVA comprise), sans ligne de TVA.
+    BaseSeule { code_id: i64, montant: Decimal },
+    /// La ligne de base, la ligne de TVA (`tva`, la part déductible pour un
+    /// achat) et, si `non_deductible` est positif, une ligne ordinaire de la
+    /// part non déductible.
+    BaseEtTva {
+        code_id: i64,
+        base: Decimal,
+        tva: Decimal,
+        non_deductible: Decimal,
+        compte_tva: RoleCompteTva,
+    },
+    /// La ligne de base et la ligne ordinaire non déductible, sans ligne de TVA
+    /// (part déductible nulle).
+    BaseEtNonDeductible {
+        code_id: i64,
+        base: Decimal,
+        non_deductible: Decimal,
+    },
+}
+
+/// Ce que [`planifier_codage`] refuse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusPlan {
+    /// Genre `acquisition` ou `correction` : non automatisé (C-82-5-8).
+    GenreNonAutomatise,
+    /// Méthode effective, code à catégorie de taux, aucun taux à la date.
+    TauxAbsent { categorie: String },
+}
+
+/// Le plan de codage d'une ligne de contrepartie (Story 82-5a, AC-1), dans
+/// l'ordre :
+///
+/// 1. aucun code → [`PlanCodage::SansCode`] ;
+/// 2. genre `acquisition` ou `correction` → [`RefusPlan::GenreNonAutomatise`] ;
+/// 3. genre `outside`, `sale` / `purchase` sans catégorie, société non assujettie
+///    à la date, méthode TDFN ou taux forfaitaire → [`PlanCodage::BaseSeule`]
+///    (le montant entier, TVA comprise) ;
+/// 4. méthode effective, `sale` / `purchase` à catégorie : taux absent →
+///    [`RefusPlan::TauxAbsent`] ; sinon `tva = vat_from_gross(montant, taux)`,
+///    `base = montant − tva` (la base absorbe l'arrondi). Une `tva` nulle donne
+///    `BaseSeule` ; un achat partiellement déductible se scinde
+///    ([`scinder_tva`]) ; une part déductible nulle donne
+///    [`PlanCodage::BaseEtNonDeductible`].
+///
+/// ⚠️ Un groupe **sans ligne de TVA** dont l'attendu de [`controler_lignes`]
+/// n'est pas nul peut produire un avertissement d'un centime (C-82-5-28) ;
+/// avec une ligne de TVA, l'écart est d'au plus un centime, sous la tolérance.
+pub fn planifier_codage(entree: EntreePlan<'_>) -> Result<PlanCodage, RefusPlan> {
+    let Some((code_id, code)) = entree.code else {
+        return Ok(PlanCodage::SansCode);
+    };
+    let montant = entree.montant;
+    let base_seule = Ok(PlanCodage::BaseSeule { code_id, montant });
+    let compte_tva = match code.kind {
+        VatCodeKind::Acquisition | VatCodeKind::Correction => {
+            return Err(RefusPlan::GenreNonAutomatise);
+        }
+        VatCodeKind::Outside => return base_seule,
+        VatCodeKind::Sale => RoleCompteTva::Due,
+        VatCodeKind::Purchase => RoleCompteTva::Prealable,
+    };
+    let Some(categorie) = &code.rate_category else {
+        return base_seule;
+    };
+    match entree.statut {
+        StatutTva::NonAssujetti { .. } => return base_seule,
+        StatutTva::Assujetti { reglage, .. } if reglage.method != VatMethod::Effective => {
+            return base_seule;
+        }
+        StatutTva::Assujetti { .. } => {}
+    }
+    let Some(taux) = entree.taux else {
+        return Err(RefusPlan::TauxAbsent {
+            categorie: categorie.clone(),
+        });
+    };
+    let tva = crate::accounting::vat::vat_from_gross(montant, taux);
+    if tva.is_zero() {
+        return base_seule;
+    }
+    let base = montant - tva;
+    let (deductible, non_deductible) =
+        if compte_tva == RoleCompteTva::Prealable && code.deductible_pct < dec!(100) {
+            scinder_tva(tva, code.deductible_pct)
+        } else {
+            (tva, Decimal::ZERO)
+        };
+    if deductible.is_zero() {
+        return Ok(PlanCodage::BaseEtNonDeductible {
+            code_id,
+            base,
+            non_deductible,
+        });
+    }
+    Ok(PlanCodage::BaseEtTva {
+        code_id,
+        base,
+        tva: deductible,
+        non_deductible,
+        compte_tva,
+    })
+}
+
 #[cfg(test)]
 #[path = "vat_lines_tests.rs"]
 mod controles_tests;
+
+#[cfg(test)]
+#[path = "vat_lines_plan_tests.rs"]
+mod plan_tests;
 
 #[cfg(test)]
 mod tests {

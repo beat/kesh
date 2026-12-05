@@ -53,6 +53,20 @@ pub fn line_vat_amount(base_ht: Decimal, rate_percent: Decimal) -> Decimal {
 /// (`vat_assistant`) et par le codage des documents (story TVA-8.3, choix
 /// C-82-1-6).
 ///
+/// # Écart au contrôle base × taux (Story 82-5a, AC-1)
+///
+/// Avec `base = gross − tva` (la base absorbe l'arrondi, `base + tva = gross`
+/// exactement), l'attendu du contrôle de 81-4b, `line_vat_amount(base, rate)`,
+/// est à **au plus un centime** de `tva` pour tout taux `≤ 100` : soit
+/// `x = gross·t/(100+t)` et `tva = x + e`, `|e| ≤ 0,005` ; alors
+/// `base·t/100 − tva = −e·(1 + t/100)`, au plus `0,01` en valeur absolue ;
+/// l'arrondi de `base·t/100` en est à au plus `0,005`, et les deux valeurs étant
+/// sur la grille du centime, l'écart est d'au plus `0,01` — sous la tolérance de
+/// l'avertissement `VAT_AMOUNT_DEVIATION` pour un groupe qui porte une ligne de
+/// TVA. La scission d'une part déductible (`scinder_tva`) le conserve. ⚠️ Un
+/// groupe **sans** ligne de TVA (part déductible nulle, ou `tva` nulle) dont
+/// l'attendu n'est pas nul peut avertir d'un centime (C-82-5-28).
+///
 /// ⚠️ **L'appelant borne l'entrée** (choix C-82-1a-5) : la multiplication de
 /// `Decimal` panique au dépassement ; la route de l'assistant plafonne le montant
 /// à `MAX_LINE_TOTAL` (10¹²) avant tout calcul.

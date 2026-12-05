@@ -3700,3 +3700,74 @@ async fn s1660_deux_comptes_wise_sur_le_meme_compte_du_plan(pool: MySqlPool) {
         ("reconciled".into(), Some(ecriture))
     );
 }
+
+/// Story 82-5a (AC-4, AC-5, AC-7) — **le paiement par carte groupé codé** :
+/// la charge (montant du marchand, 97.95 CHF, à 7,7 % en 2020) reçoit le code
+/// d'achat choisi au corps — base 90.95, impôt préalable 7.00 au compte
+/// désigné —, les lignes de frais et d'écart de change restent **sans code**
+/// (C-82-5-12). Le défaut d'achat de la charge est montré par la revue sur la
+/// proposition `card_group` (`explicitChoiceRequired`), mais un corps sans
+/// `vatCodeId` ne l'écrirait pas (impôt préalable calculé, C-82-5-22).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s825a_paiement_par_carte_groupe_charge_codee_frais_sans_code(pool: MySqlPool) {
+    use common::tva_contrepartie::{
+        assujettir, code_du_jeu, defaut_du_compte, installer, lignes_codees,
+    };
+    use kesh_core::accounting::vat_codes::VatMethod;
+    let (ctx, regle, ids) = monter_partielle(&pool).await;
+    let c = ctx.seeded.company_id;
+    let tva = installer(&pool, c).await;
+    assujettir(&pool, c, 2020, &[(2020, VatMethod::Effective)]).await;
+    let achat = code_du_jeu(&pool, c, "purchase", Some("normal"), true, false).await;
+    defaut_du_compte(&pool, ctx.charge, Some(achat)).await;
+
+    let revue = ctx.revue().await;
+    let p = &revue["proposals"][0];
+    assert_eq!(p["type"], "card_group", "{revue}");
+    assert!(p.get("vatCodeId").is_none(), "{p}");
+    assert_eq!(p["vat"]["status"], "coded", "{p}");
+    assert_eq!(p["vat"]["baseAmount"], "90.95");
+    assert_eq!(p["vat"]["taxLine"]["amount"], "7.00");
+    assert_eq!(p["vat"]["explicitChoiceRequired"], true);
+
+    let mut corps = groupe(&ids, regle, ctx.charge);
+    corps["vatCodeId"] = json!(achat);
+    let (s, b) = ctx.accepter(vec![corps]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let lignes = lignes_codees(&pool, ecriture).await;
+    assert_eq!(
+        &lignes[..2],
+        &[
+            (
+                ctx.charge,
+                dec!(90.95),
+                dec!(0),
+                Some(achat),
+                Some("base".into()),
+                Some(1)
+            ),
+            (
+                tva.prealable,
+                dec!(7.00),
+                dec!(0),
+                Some(achat),
+                Some("tax".into()),
+                Some(1)
+            ),
+        ],
+        "{lignes:?}"
+    );
+    assert!(
+        lignes[2..].iter().all(|l| l.3.is_none()),
+        "soldes, frais et écart de change sans code : {lignes:?}"
+    );
+    let debits: Decimal = lignes.iter().map(|l| l.1).sum();
+    let credits: Decimal = lignes.iter().map(|l| l.2).sum();
+    assert_eq!(debits, credits);
+    let trace =
+        common::tva_contrepartie::derniere_trace(&pool, "reconciliation_rule.applied").await;
+    assert_eq!(trace["vat"]["vat_code_id"], achat, "{trace}");
+    let trace = common::tva_contrepartie::derniere_trace(&pool, "provider.proposal_accepted").await;
+    assert_eq!(trace["vat"]["tax_line_computed"], true, "{trace}");
+}
