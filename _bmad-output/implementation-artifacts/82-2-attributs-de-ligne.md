@@ -109,7 +109,9 @@ Les dépendances détaillées sont dans chaque fille.
 - **C-82-2-9** — L'écran est **dans** cette story (bouton de la fiche, offert quand le `PUT` ne l'est pas) : sans lui,
   un code faux sur une écriture d'une période verrouillée n'aurait pas d'interface avant 82-3, qui est un écran de lot.
   Échappatoire : détacher l'écran en `82-2b` sans changer l'API. *(Validation P2 : remplacé par le découpage C-82-0-4 ;
-  l'écran est à 82-2b, sans changement de l'API.)*
+  l'écran est à 82-2b, sans changement de l'API.)* *(Annoté le 2026-12-05, validation P6 de 82-2a, sur le signal de la
+  P4 de 82-2b : « offert quand le `PUT` ne l'est pas » ne vaut plus — 82-2b C-82-2-21 offre les deux boutons,
+  *Modifier* et *Modifier les attributs*, sous gel des montants ; le texte d'origine reste ci-dessus comme historique.)*
 - **C-82-2-10** — Audit `journal_entry.line_attributes_changed` avec les instantanés du `PUT` (`entry_snapshot_json`).
   Alternative : un diff par ligne (plus court, mais un second format d'instantané).
 - **C-82-2-11** — Une fonction `entry_gel_facts_in_tx` du patron lit les faits par écriture sous les verrous de
@@ -187,3 +189,5 @@ Les dépendances détaillées sont dans chaque fille.
   remédiation P1 (H1 : lecture des comptes par `validate_lines_accounts_in_tx`, qui refuse un compte archivé) —
   recyclage déclaré ; les trois autres de la conception d'origine. Tous remédiés dans les filles (détail à leur Change
   Log). Les deux filles restent `drafted` : une passe P3 par fille.
+- 2026-12-05 — **Annotation (validation P6 de 82-2a)** : C-82-2-9 annotée en ligne (remplacée, pour l'écran, par
+  C-82-2-21 de 82-2b : deux boutons sous gel des montants), sur le signal de la P4 de 82-2b ; texte d'origine conservé.

@@ -114,7 +114,7 @@ en session, clés d'API `read-write` ; Consultation et clé `read-only` → `403
   `null` = retiré, valeur = posée** (C-82-2-3) — `vat` (forme `VatLineRequest` de 81-4a, mêmes contrôles de forme,
   **même fonction d'analyse** *(validation P3 : `vat` posé **remplace l'objet entier**, aucune fusion sous-champ par
   sous-champ ; `{ "role": "tax" }` seul → `400` sur `codeId`)* : `parse_vat_line(line, vat)`, que 81-4a a écrite à part, privée, dans
-  `routes/journal_entries.rs` (`:832` sur `story/tva1-4a-ligne-codee-schema` ; ses messages nomment déjà
+  `routes/journal_entries.rs` (`:832` à `d8b50bd2a`, `:834` à `bc3f77e65` sur `story/tva1-4a-ligne-codee-schema` ; ses messages nomment déjà
   `lines[i].vat.<champ>` avec `details.line`), réemployée telle quelle, `line` = rang 1-based dans `lines` de la
   requête — `vat: null` (retrait) ne l'appelle pas) et `projectId`. Une ligne
   non citée est inchangée. Aucun autre champ n'est admis : un `debit`, `credit`, `accountId`, `foreign` ou `lineOrder`
@@ -136,6 +136,19 @@ en session, clés d'API `read-write` ; Consultation et clé `read-only` → `403
 - `lineId` qui n'est pas une ligne de l'écriture (autre écriture, autre société, inexistant) → `400 VALIDATION_ERROR`
   nommant `lines[i].lineId`, `details.line`, jugé **après** le verrou des lignes (AC-3, pas 2), par une variante de `DbError` dédiée (AC-5, troisième variante) ; écriture inexistante
   ou d'une autre société → `404`.
+- **`details.line` a deux sens sur cette route, selon la famille du refus** *(validation P6, M2, signalé par la P4 de
+  82-2b ; C-82-2a-p6-1)* — au `POST` et au `PUT` les deux coïncident (la requête porte toutes les lignes, dans l'ordre),
+  ici non (le client n'envoie que les lignes qu'il change) : (1) **rang 1-based de l'élément dans `lines` de la
+  requête** pour les refus de forme de cet AC (`400 VALIDATION_ERROR` d'un élément, `lineId` étranger compris, et
+  `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED`) — jugés avant toute lecture, ou sans rang d'écriture pour un `lineId` étranger ;
+  le message de `parse_vat_line` (« ligne n : `lines[n-1].vat.<champ>` … ») parle de ce même rang ; (2) **rang de la
+  ligne dans l'écriture** (`line_order`, rendu `lineOrder` par `JournalEntryLineResponse`) pour les dix refus de
+  contrôle de 81-4b (AC-6, `VAT_CODE_NOT_FOUND` … `VAT_TAX_LINE_WITHOUT_BASE`), qui jugent l'écriture entière, lignes
+  non citées comprises. Le client distingue les deux **par le code** (aucun code n'appartient aux deux familles) ; un
+  code supprimé entre la lecture et l'`UPDATE` (clé étrangère `fk_jel_vat_code`, traduction de 81-4a) rend
+  `400 VALIDATION_ERROR` sans `details.line`. Écrit à `docs/api-external.md` (AC-10) ; tests e2e : un refus de forme
+  sur le second élément de `lines` qui désigne la première ligne de l'écriture → `details.line` = 2 ; un refus de
+  contrôle sur cette même ligne → `details.line` = 1.
 
 **AC-2 — Réponse.** `200` avec le corps de la réponse du `PUT` (`JournalEntryResponse`, lu **dans la transaction**, patron
 33-6 : aucune relecture après le `COMMIT`), `version` à jour, lignes avec leurs **mêmes `id`**, et `warnings` (81-4b,
@@ -239,7 +252,10 @@ remplis, comme au 36-16a ; test) ; `entryCount` = écritures qui changent et por
 `LineAttributesClosedPeriodAdminOnly(ClosedPeriodExposure)` et `LineAttributesUnknownLine { position }` (un `lineId` qui
 n'est pas une ligne de l'écriture, AC-1, jugé sous verrou — le dépôt n'a pas d'`AppError::ValidationAtLine` à rendre :
 la route la traduit en `400 VALIDATION_ERROR`, `details.line` = `position`, message nommant `lines[i].lineId`) *(validation
-P1 : la fiche n'en avait que deux)* ; leurs bras de `DbError::error_code` et du `match db_err`
+P1 : la fiche n'en avait que deux)* ; leurs bras de `DbError::error_code` (`LINE_ATTRIBUTES_CLOSED_PERIOD`,
+`LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY` et, *validation P6, C-82-2a-p6-2*, **`LINE_ATTRIBUTES_UNKNOWN_LINE`** pour la
+troisième — code interne, que la route unitaire traduit en `400 VALIDATION_ERROR` et que le lot de 82-3b rend tel quel
+dans `failed[]`, comme sa fiche l'attend) et du `match db_err`
 d'`AppError::into_response` (exhaustifs) ; la réponse se construit par `closed_period_response`
 (`kesh-api/src/errors.rs:2121`) **généralisée** par un paramètre (code, clé, repli) plutôt que recopiée (DRY,
 C-82-2-6) — les deux codes de 36-16a et leurs octets inchangés (test existant). Messages : `error-line-attributes-closed-period`, **à deux formes** selon `$entryCount` comme celui de 36-16a
@@ -300,9 +316,18 @@ contre-passations.)*
   `sonde_negative_l_extracteur_est_borne_a_la_fonction`), et que l'appel textuel
   `super::accounts::lock_types_by_ids_in_tx(&mut tx, company_id, &account_ids).await?` reste unique et au niveau du corps
   de `create_opening_entry` (#1657) : déplacer le SQL dans la requête commune la rougit. T0 **fait suivre la garde dans
-  le même commit** — la constante `LECTURE` de ses deux tests de requête vise la requête commune (les trois motifs y
-  restent des littéraux, `LOCK IN SHARE MODE` dans la branche `Verrouillante`), l'appel de `create_opening_entry` et ses
-  sondes restent inchangés — et ne l'affaiblit pas. Le
+  le même commit** et ne l'affaiblit pas. *(Validation P6, M1 : la P5 disait « la constante `LECTURE` de ses deux tests
+  de requête vise la requête commune » ; or `LECTURE` sert aussi à dix autres occurrences du fichier — appelants, sondes,
+  ordre et niveau de l'appel dans `create_opening_entry`, lignes 77 à 315 — et la retargeter rougirait ces tests, ou,
+  appel renommé en conséquence, les ferait garder la requête commune au lieu de l'appel épinglé par #1657.)* La forme :
+  une **constante neuve** (p. ex. `REQUETE`, le nom de la requête commune) remplace `LECTURE` dans les **deux seuls**
+  tests de requête, `la_requete_epingle_index_ordre_et_verrou` (`:138`) et la dernière assertion de
+  `sonde_negative_l_extracteur_est_borne_a_la_fonction` (`:168`) ; les trois motifs restent des **littéraux du corps**
+  de la requête commune (`LOCK IN SHARE MODE` écrit dans le bras `Lecture::Verrouillante` d'un `match` de ce corps, non
+  rendu par une fonction d'aide, que l'extracteur borné à la fonction ne verrait pas) ; `LECTURE` reste
+  `"lock_types_by_ids_in_tx"` pour tous les autres tests, dont l'appel de `create_opening_entry` et ses sondes,
+  inchangés. La requête commune (nom fixé à T0, p. ex. `accounts::roles_types_by_ids`) est **`pub(crate)`**, comme
+  `freeze_bounds_in_tx` : elle prend `Lecture` (`pub(crate)`), et une fonction `pub` lèverait `private_interfaces`. Le
   rôle et le type se parsent en types de `kesh-core` dans `lire_roles_types_in_tx`, qui n'est appelée **que quand le
   contrôle court**, une valeur inconnue rendant `DbError::Invariant` sur une écriture codée, jamais un refus (81-4b,
   AC-2) ; un compte d'une ligne absent du résultat rend aussi `DbError::Invariant`. Test : recoder une ligne d'une
@@ -422,7 +447,8 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
   par la société ; test d'isolation (écriture et code d'une autre société → `404` et `400 VAT_CODE_NOT_FOUND`).
 - **`docs/api-external.md`** : section « Modifier les attributs d'une écriture — `PATCH
   /api/v1/journal-entries/{id}/line-attributes` » (corps, sémantique absent / `null` / valeur, ce qui ne change pas,
-  table des gels et de l'accusé, refus de TVA et `details.line` = rang dans l'écriture, `warnings`, rien à faire) ;
+  table des gels et de l'accusé, les **deux sens de `details.line`** de l'AC-1 — rang dans `lines` de la requête pour
+  les refus de forme, rang dans l'écriture (`lineOrder`) pour les refus de contrôle de TVA —, `warnings`, rien à faire) ;
   tableau des codes d'erreur (§ 10) : les deux codes neufs (le refus d'un `lineId` étranger est un `400
   VALIDATION_ERROR`, sans code neuf) ; paragraphe « Interblocages » (`:1948`) : la route s'ajoute
   à la liste des routes rejouées ; « *(Depuis la v<release>.)* » écrit à la release.
@@ -590,7 +616,22 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   (patron de `freeze_bounds_in_tx`), `lock_types_by_ids_in_tx` inchangée de l'extérieur, garde de la 53-3 déplacée sur la
   requête commune sans être affaiblie. Alternatives : laisser `lock_types_by_ids_in_tx` intacte et écrire une requête
   sœur (reproduit le défaut que la P4 a corrigé ; deux textes SQL à tenir d'accord) ; changer le retour de
-  `lock_types_by_ids_in_tx` (touche les deux appelants et leurs tests, sans bénéfice). Réversible.
+  `lock_types_by_ids_in_tx` (touche les deux appelants et leurs tests, sans bénéfice). Réversible. *(Précisé à la
+  validation P6 : « déplacée » vaut pour les **deux tests de requête** seulement, par une constante neuve ; les tests de
+  l'appel gardent `LECTURE`, AC-6.)*
+- **C-82-2a-p6-1** *(validation P6)* — **`details.line` garde deux sens sur cette route, écrits** : rang dans `lines`
+  de la requête pour les refus de forme (dont le `lineId` étranger), rang dans l'écriture (`lineOrder`) pour les refus
+  de contrôle de 81-4b (AC-1, AC-10). Contexte : les refus de forme se jugent avant toute lecture (rang d'écriture
+  inconnu), les refus de contrôle portent sur l'écriture entière (lignes non citées comprises, sans rang de requête).
+  Alternatives : unifier sur le rang d'écriture (les refus de forme devraient attendre la lecture des lignes, contre
+  l'ordre « forme avant base » ; un `lineId` étranger n'en a pas) ; unifier sur le rang de requête (impossible pour une
+  ligne non citée) ; ajouter `details.lineId` aux refus de contrôle (toucherait la table `vat_line_db_refusal` de
+  81-4b, hors périmètre). Réversible : un champ `details.lineId` pourra s'ajouter sans rompre le contrat. Effet sur
+  82-2b : sa table de traduction par famille (P4 de 82-2b, M4) suit ce texte.
+- **C-82-2a-p6-2** *(validation P6)* — **`DbError::error_code` de `LineAttributesUnknownLine` =
+  `LINE_ATTRIBUTES_UNKNOWN_LINE`** (AC-5), la valeur que 82-3b (validation P3) et la table de 82-3c attendent ; la
+  route unitaire rend toujours `400 VALIDATION_ERROR`. Alternative : `VALIDATION_ERROR` comme code interne (le lot de
+  82-3b ne distinguerait plus ce refus d'un autre défaut de forme). Réversible.
 
 ### Questions produit
 
@@ -672,3 +713,23 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   d'`Invariant` de la lecture ne cite ni verbe ni table de journal), note de la mère (C-82-2-21, -22, -24 de 82-2b
   existent). Statut laissé `drafted` : un MEDIUM appelle une passe P6. Signal de splitting : recyclage (cinquième passe, un
   MEDIUM de remédiation de plus sur la même fonction), trois modules ; déclaré à l'orchestrateur, découpage non proposé.
+- 2026-12-05 — **Validation P6** (passe complète, contexte frais : axes imposés (0) et (1), puis relecture d'ensemble ;
+  rapport `82-2a-validate-p6.md`) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 3 LOW** avant remédiation. MEDIUM : (M1,
+  **recyclage** de la remédiation P5, C-82-2-28) la fiche faisait viser la requête commune par la constante `LECTURE` de
+  `opening_types_sous_verrou_lexical.rs`, qui sert aussi aux tests de l'appel de `create_opening_entry` (lignes 77 à
+  315) : les retargeter les rougit ou leur fait garder la mauvaise fonction → constante neuve pour les deux seuls tests
+  de requête (`:138`, `:168`), motifs littéraux dans le corps (bras `Verrouillante` d'un `match`, non une fonction
+  d'aide), requête commune `pub(crate)` (AC-6) ; (M2, origine, axe imposé (0)(b), signalé par la P4 de 82-2b)
+  `details.line` a deux sens (rang dans `lines` de la requête pour les refus de forme, rang dans l'écriture pour les dix
+  refus de contrôle) et `docs/api-external.md` n'en disait qu'un → écrit à l'AC-1 et à l'AC-10, distinction par le code,
+  test e2e des deux sens (C-82-2a-p6-1). LOW remédiés : (L1) `error_code` de `LineAttributesUnknownLine` fixé à
+  `LINE_ATTRIBUTES_UNKNOWN_LINE`, valeur attendue par 82-3b et 82-3c (C-82-2a-p6-2) ; (L2) `parse_vat_line` à `:834` à
+  `bc3f77e65` (tête actuelle de la branche de 81-4a) ; (L3, axe imposé (0)(a)) mère 82-2 : C-82-2-9 annotée en ligne
+  (remplacée par C-82-2-21 de 82-2b, deux boutons sous gel des montants). Relus au code sans finding (remédiations P5) :
+  `lock_types_by_ids_in_tx` (`accounts.rs:547`, transaction, `FORCE INDEX (PRIMARY)`, `ORDER BY id`, `LOCK IN SHARE
+  MODE`), son appel unique `journal_entries.rs:1198`, `freeze_bounds_in_tx` (`&mut MySqlConnection`, `Lecture`,
+  `pub(crate)`, `accounts.rs:4429` sur `epic/tva-8-gels`), `Lecture` `pub(crate)` (`journal_entries.rs:1835`), sonde
+  `type_in_share_mode` (`accounts.rs:714`), renumérotation C-82-2-27 (les `C-82-2-25` restants sont historiques : note de renumérotation et entrées P4, P5). Statut
+  laissé `drafted` : un MEDIUM appelle une passe P7. Signal de splitting : recyclage (M1, sixième passe, même fonction),
+  trois modules ; déclaré à l'orchestrateur, découpage non proposé (défaut de rédaction d'un test de garde, non de
+  conception).
