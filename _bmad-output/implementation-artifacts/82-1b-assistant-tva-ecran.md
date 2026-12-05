@@ -20,12 +20,12 @@ locales). **Un troisième seulement si T0 constate que le montage E2E exige de c
 
 | Story | Ce que cette fiche en attend | État au 2026-12-05 |
 |---|---|---|
-| **82-1a** | `POST /api/v1/journal-entries/vat-assistant` (AC-3 : corps, réponse `lines[]` postable avec `part`, `subject`, `method`, `pricesIncludeVat`, `amountMode`, `codeSource`, `vatSource`, `warnings`), refus `VAT_ASSISTANT_*` (AC-4) et leurs messages i18n | fiche drafted |
+| **82-1a** | `POST /api/v1/journal-entries/vat-assistant` (AC-3 : corps, réponse `lines[]` postable avec `part`, `subject`, `method`, `pricesIncludeVat`, `amountMode`, `codeSource`, `vatSource`, `warnings`), refus `VAT_ASSISTANT_*` (AC-4 : dont `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` avec `details.field`, et `VAT_ASSISTANT_CODE_KIND_MISMATCH` jugé dans tous les statuts — règle 0) et leurs messages i18n : quatre clés `-tax-account-{not-configured,wrong-role}-{purchase,sale}` et six clés `-line-*` qui rendent les refus de 81-4b **sans rang de ligne** (AC-6, C-82-1a-7 ; Q-82-1b-1 et Q-82-1b-2 de cette fiche, résolues) | fiche drafted *(relue à la validation P3)* |
 | **81-5a** | `LineDraft.vat` (`LineVatDraft` : code, rôle, groupe, provenance, « choisi ») et `uid` attribué par le module au premier geste qui en a besoin (AC-7) ; la marque « choisi » qui soustrait une ligne à la proposition (AC-3) ; le texte du manuel sur l'assistant (AC-12, que cette fiche réécrit, AC-8) ; l'envoi de `vat` au `POST` ; l'état `vatCodes` (AC-1, chargé par `listVatCodes()` de 81-1b) et le statut TVA de la date (AC-2, `getVatStatus(entryDate)`) tenus par le formulaire ; le module `vat-lines.ts` (AC-4), qui réemploie `lineVatAmount` ; l'affichage de l'écart (AC-6) et des refus sous la ligne (AC-8) ; **`vat-entry-warnings.ts`** (AC-6 : table close des textes d'avertissement, clés `journal-entries-vat-warning-*`, **réemployée** par l'assistant, AC-3) ; **AC-9, que cette fiche remplace** (ci-dessous) | fiche drafted |
 | **81-2b** | AC-3 : `VatPurchaseAssistant.svelte` charge les taux **à la date** (`vat-rates-at-date.svelte.ts`) — ce chargement **disparaît** avec le choix du taux | fiche drafted |
-| **81-1b** | `frontend/src/lib/features/vat-codes/` (types `VatCode…`, `listVatCodes()`, libellés `vat-codes-labels.ts`) | fiche review |
+| **81-1b** | `frontend/src/lib/features/vat-codes/` : type `VatCodeResponse` (`kind`, `methods`, `active`, `rateCategory`, `code`, `label`), `listVatCodes()` (`vat-codes.api.ts:26`), libellé `codeLabel` (`vat-codes-labels.ts:85`) — noms lus sur la branche de 81-1b à `e8112f621`, T0 les relit | fiche review |
 | **81-3** | `VatStatusResponse.setting.pricesIncludeVat` et `.method` (`frontend/src/lib/features/vat-settings/vat-settings.types.ts:28-37`, `:58-64`) | fusionnée |
-| **81-4b** | refus `VAT_*` rendus aussi par la route de 82-1a (`details.line` = rang dans `lines` de la réponse) | fiche drafted |
+| **81-4b** | refus `VAT_*` rendus aussi par la route de 82-1a : code et `details` de 81-4b (`details.line`, `details.part`), mais **message sans rang de ligne** (clés `error-vat-assistant-line-*` de 82-1a) | fiche drafted |
 
 **Ce que cette fiche fait de 81-5a AC-9.** Elle le **remplace** : l'assistant ne pose plus de lignes non codées que le
 formulaire coderait après coup ; il insère les lignes **déjà codées** rendues par la route. Disparaissent donc : la
@@ -59,13 +59,19 @@ la date (types de 81-1b et de 81-3 : `VatStatusResponse | null`, `null` tant qu'
 par défaut ; groupe de boutons radio nommé, étiquette du groupe « Assistant TVA ») ; le **compte** (« Compte de charge »
 à l'achat, « Compte de produit » à la vente, `AccountAutocomplete`) ; le **code TVA** (sélecteur, option par défaut
 « Proposé par le compte », puis les codes **actifs** de `vatCodes` du genre `purchase` à l'achat ou `sale` à la vente,
-libellés par 81-1b ; **masqué** quand le statut connu est « non assujettie », où le code ne se choisit pas : AC-2) ; le
+libellés par `codeLabel` de 81-1b ; **masqué** quand le statut connu est « non assujettie », où le code ne se choisit pas : AC-2). **Quand le statut est connu et assujetti, la liste se restreint aux codes dont `methods` contient la méthode de la date** (`setting.method`) *(validation P3, M-3)* : dans le jeu suisse, les codes d'achat ne valent qu'en méthode effective (`400N` à `405S`), si bien qu'un **achat en TDFN ou au taux forfaitaire** n'offre aucun code — le sélecteur est alors **masqué** (rien à choisir : la route ne propose aucun code et rend deux lignes sans code, 82-1a AC-5) —, tandis qu'une vente en TDFN offre ses codes de vente valables. Statut inconnu : tous les codes actifs du genre (la route juge). Un code **choisi** qui sort de la liste (changement de date ou de statut reçu du formulaire, changement de genre) remet le sélecteur sur « Proposé par le compte » ; le
 **montant** ; la **TVA facturée** (facultative) ; la **contrepartie** ; en multi-devises, le **cours** (AC-5) ; le
 bouton « Insérer les lignes » (`vat-assistant-insert`). **Changer le genre** (Achat ↔ Vente) remet le sélecteur de code sur
 « Proposé par le compte », vide la TVA facturée et le résultat affiché, et garde les comptes et le montant (un code d'achat
 resté choisi sur une vente ferait refuser l'appel : `VAT_ASSISTANT_CODE_KIND_MISMATCH`). Le choix d'un **taux** et le
 chargement de la liste des taux (`getVatRates`, `VatPurchaseAssistant.svelte:9`, `:72-81` ; le chargeur daté de 81-2b)
-disparaissent.
+disparaissent. **Garde des sélecteurs de comptes** *(validation P3, L-1)* : `fx-account-filter-inventory.test.ts`
+(37-3b) exige de chaque composant qui offre des comptes soit `excludeForeignCurrency`, soit le commentaire
+`fx-filtre-comptes : exempté — …` ; le composant neuf **reprend l'exemption** de l'ancien
+(`VatPurchaseAssistant.svelte:56-58` : en multi-devises ses deux sélecteurs offrent les comptes en devise, l'assistant
+restreint lui-même à CHF plus une devise), sans quoi la garde rougit. La **TVA facturée** est aussi masquée quand le code
+**choisi** n'a pas de catégorie de taux (`rateCategory` nul : vente exonérée ou exportée — la route refuserait
+`VAT_ASSISTANT_NO_TAX_LINE`, `no_rate_category`) ; avec « Proposé par le compte », elle reste offerte et la route juge.
 
 **AC-2 — Le montant suit la convention de l'année.** Le libellé du montant se lit du statut de la date que tient le
 formulaire (81-5a AC-2) : assujettie en méthode `effective` et `pricesIncludeVat` vrai → « Montant TTC » ; `effective` et
@@ -73,7 +79,11 @@ faux → « Montant HT » ; `net_tax_rate` ou `flat_rate` (TDFN, taux forfaitair
 → « Montant ». Ces quatre libellés se tirent d'**une** fonction pure de `vat-assistant.ts`,
 `amountLabelKind(subject, method, pricesIncludeVat)` → `'plain' | 'net' | 'gross' | 'vatIncluded'`, appliquée **au statut du
 formulaire comme à la réponse** (`subject`, `method`, `pricesIncludeVat` de 82-1a AC-3) : `amountMode` seul (deux valeurs et
-`null`) ne distingue ni « TTC » de « TVA comprise » ni « Montant » d'un statut inconnu *(validation P2, M-1)*. Le statut n'est
+`null`) ne distingue ni « TTC » de « TVA comprise » ni « Montant » d'un statut inconnu *(validation P2, M-1)*.
+`subject` faux l'emporte (`plain`) ; `pricesIncludeVat` de la réponse se lit `boolean | null` (82-1a ne dit pas sa valeur
+hors assujettissement : écart rapporté, *validation P3, L-2*). L'assistant ne dit pas **pourquoi** une société est non
+assujettie (`not_registered` ou `year_not_set`) : le motif est celui de l'avis du formulaire (81-5a AC-2), qui s'affiche
+sous le tableau pour une année non réglée (*validation P3, L-10*). Le statut n'est
 **connu** que s'il est lu **et** que sa `date` (`VatStatusResponse.date`, `vat-settings.types.ts:58-59`) est la date de
 l'écriture : pendant la lecture du statut d'une nouvelle date, 81-5a garde celui de la précédente (81-5a AC-1), que l'assistant
 tient alors pour inconnu. **Statut inconnu** (pas encore lu, illisible, ou d'une autre date) → « Montant », et la **réponse fait
@@ -109,9 +119,18 @@ proposition à la mauvaise ligne — *validation P2, M-3* ; `vat` recopié en `L
 de la réponse, marqué **choisi** et de provenance tirée de `codeSource`, C-82-1b-7 ; `debit` / `credit` en chaînes, la
 valeur `"0.00"` du côté vide devenant `''`, patron d'aujourd'hui), le code
 retenu s'affiche **sous le sélecteur, sans en changer la valeur** (le sélecteur reste sur « Proposé par le compte »,
-afin qu'un changement de compte re-propose), avec sa source (« proposé par le compte », « équivalent pour la
-méthode » ; rien pour un code saisi), et l'insertion passe par `handleAssistantApply` (confirmation de remplacement si
-le brouillon n'est pas vierge, `:598-605`) ; le journal devient « Achats » à l'achat, « Ventes » à la vente
+afin qu'un changement de compte re-propose), sur une ligne « {code court} — {libellé} » (`codeLabel`) suivie de sa source
+entre parenthèses (« proposé par le compte », « équivalent pour la méthode » ; rien pour un code saisi), sans clé neuve
+pour la ligne elle-même *(validation P3, L-8)*, et l'insertion passe par `handleAssistantApply` (confirmation de
+remplacement si le brouillon n'est pas vierge, `:598-605`). **Ce que l'assistant montre après l'appel n'est montré que si les lignes sont
+entrées** *(validation P3, M-1)* : les avertissements (ci-dessous), l'avis « Montant lu comme » (AC-2) et le code retenu
+parlent de lignes du formulaire, et le brouillon peut ne pas les recevoir (« Annuler », Échap, clic à côté ou saisie figée
+pendant la confirmation). Le résultat de `onApply` porte donc un rappel `settled(applied: boolean)` : `applyAssistant`
+l'appelle avec `true` ; chaque chemin qui abandonne la confirmation en attente (le bouton *Annuler*, `onOpenChange`
+fermé, l'effet de gel `:613-615`) ou qui refuse l'insertion (`canWriteEntry(phase)` faux, `:586`) l'appelle avec `false`.
+L'assistant garde sa réponse en attente tant que `settled` n'est pas venu, l'affiche sur `true` et l'efface sur `false`
+(la saisie de l'assistant reste, rien n'est annoncé pour des lignes absentes) ; `settled` est facultatif dans le type
+(le stub de test ne l'appelle pas, les tests du formulaire l'exercent avec un `vi.fn()`) ; le journal devient « Achats » à l'achat, « Ventes » à la vente
 (`applyAssistant`, `:578-596`, gagne le journal dans son résultat) ; le libellé proposé (seulement si le libellé est
 vide, comme aujourd'hui) : « Achat — {code} » / « Vente — {code} », `$code` = le code court (`code` de 81-1b) du
 code retenu lu dans `vatCodes`, `#id` s'il n'y est pas (liste en échec) ; « Achat » / « Vente » sans code (clés
@@ -136,11 +155,16 @@ s'affiche donc deux fois, légitimement : une fois ici, à l'insertion, et sous 
 (81-5a AC-6a), qui le suit tant que les lignes existent (C-82-1b-5).
 
 **Refus et erreurs.** Refus `400` : le message du serveur s'affiche tel quel dans l'assistant, sans rien insérer
-(`VAT_ASSISTANT_*`, `VAT_CODE_*` et les refus de 81-4b). ⚠️ Ceux de 81-4b nomment une ligne (`details.line`, « Ligne 2 : … »)
-qui est un rang des lignes **proposées**, jamais montrées : l'assistant n'en tire aucun rang ni aucun ancrage (le message
-seul), et l'écart de lisibilité est une question à 82-1a (Q-82-1b-1). Toute autre réponse d'erreur (`403`, `404` d'un
-compte disparu, `5xx`) : son message s'il en porte un, sinon l'avis générique ; erreur réseau : avis générique
-(`-network-error`). Dans tous ces cas rien n'est inséré, la saisie de l'assistant reste.
+(`VAT_ASSISTANT_*`, `VAT_CODE_*` et les refus de 81-4b). **Ces messages ne nomment aucune ligne** *(validation P3, M-2 ;
+C-82-1a-7, qui tranche Q-82-1b-1)* : 82-1a garde le code et les `details` de 81-4b (`details.line`, `details.part`) mais
+rend, pour les refus qu'une proposition peut produire, des messages sans « Ligne n » (clés `error-vat-assistant-line-*`) ;
+l'assistant n'en tire aucun rang ni aucun ancrage, et un test vérifie que le message affiché est celui du serveur,
+mot pour mot. Le compte de TVA pris pour l'un des deux comptes rend `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE`
+(`details.field` : `accountId` ou `counterpartyAccountId`) ; le compte de TVA non désigné ou de mauvais rôle, quatre
+messages selon le genre et le motif (impôt préalable à l'achat, TVA due à la vente). Toute autre réponse d'erreur
+(`403`, `404` d'un compte disparu, `5xx`) : son message s'il en porte un, sinon l'avis générique (`-network-error`, dont
+le texte est neutre — « Le calcul de l'assistant n'a pas abouti : réessayez » — pour servir aussi hors réseau, *validation
+P3, L-6*) ; erreur réseau : le même avis. Dans tous ces cas rien n'est inséré, la saisie de l'assistant reste.
 
 **États et accessibilité.** Les refus, l'avis « convention changée » et les erreurs de lecture du montant s'affichent
 dans une région `role="alert"` ; les avertissements et l'avis « Montant lu comme : {libellé} » (AC-2) dans une région `role="status"` ;
@@ -187,7 +211,9 @@ La route reçoit les montants **dans la devise de la pièce** ; la conversion de
 la règle de `foreignPurchaseVatEntry` (`vat-purchase.ts:201-230`) **ligne par ligne selon la devise du compte de la ligne**
 (non selon son rôle : la ligne de la part non déductible suit le compte principal) : une ligne sur un compte en devise
 porte `foreign { amount, side, rate }` et son CHF `syncDerivedChf` ; une ligne sur un compte CHF — la ligne de TVA
-toujours — reçoit `computeChf(montant, cours)` marquée `chfFromForeign`. Une ligne CHF qui s'arrondit à 0.00 : refus
+toujours — reçoit `computeChf(montant, cours)` marquée `chfFromForeign`. Si le compte d'une ligne rendue (celui de TVA, que
+la route a choisi) est en devise **et d'une autre devise que celle de la pièce**, rien n'est inséré : refus
+`journal-entries-vat-two-currencies` (une écriture ne porte qu'une devise étrangère) *(validation P3, L-7)*. Une ligne CHF qui s'arrondit à 0.00 : refus
 `FX_LINE_ROUNDS_TO_ZERO` affiché **à l'insertion** (le calcul se fait au serveur : il ne s'annonce plus par avance sur
 le bouton, écart assumé avec `VatPurchaseAssistant.svelte:408-415`), par `foreignProblemMessage` (`fx-refusals.ts:104-113`,
 DRY, message `journal-entries-fx-rounds-to-zero`), rien n'est inséré. L'écart d'un centime des arrondis reste soldé par le
@@ -198,12 +224,16 @@ la propriété `recoverableAccountId` du formulaire (`JournalEntryForm.svelte:11
 pages (`routes/(app)/journal-entries/+page.svelte:65`, `:205-206`, `:425` ; `[id]/+page.svelte:402`, `:425`, `:615`),
 **avec les appels `getInvoiceSettings()` qui ne servaient qu'à cela** (`+page.svelte:204-206` ; `[id]/+page.svelte:420-427`,
 où l'appel est l'un des quatre de `Promise.allSettled`), sont retirées **si** 81-5a ne les emploie plus ailleurs (T0 le
-relit ; sinon elles restent et le Change Log le dit). Le refus `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` (`not_configured` :
-« Désignez le compte d'impôt préalable [de TVA due] dans Administration → Facturation » ; `wrong_role` : « Le compte
-désigné n'a pas le rôle de TVA attendu ») remplace l'avis `vat-purchase-config-required`
-(`VatPurchaseAssistant.svelte:259-265`). **Le garde-fou « la charge ou la contrepartie n'est pas le compte d'impôt
-préalable »** (`vat-purchase-recoverable-conflict`, `:425-432`) **disparaît de l'écran**, qui ne connaît plus ce compte :
-c'est la route qui refuse (`VALIDATION_ERROR`, 82-1a AC-4), et son message s'affiche tel quel (C-82-1b-4, Q-82-1b-1).
+relit ; sinon elles restent et le Change Log le dit). Le refus `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` (`details.reason` :
+`not_configured` ou `wrong_role`), que la route rend en **quatre messages** selon le genre et le motif
+(`error-vat-assistant-tax-account-{not-configured,wrong-role}-{purchase,sale}`, 82-1a AC-6 : le compte d'impôt préalable
+à l'achat, le compte de TVA due à la vente), remplace l'avis `vat-purchase-config-required`
+(`VatPurchaseAssistant.svelte:259-265`) : l'écran affiche le message du serveur tel quel et ne tient aucun texte de
+remplacement *(validation P3, M-2 ; Q-82-1b-2 résolue par 82-1a)*. **Le garde-fou « la charge ou la contrepartie n'est pas le
+compte d'impôt préalable »** (`vat-purchase-recoverable-conflict`, `:425-432`) **disparaît de l'écran**, qui ne connaît
+plus ce compte : c'est la route qui refuse, par `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` (`details.field` : `accountId` ou
+`counterpartyAccountId`, 82-1a AC-4, C-82-1a-7 ; ce n'est plus un `VALIDATION_ERROR` générique), et son message s'affiche
+tel quel (C-82-1b-4).
 
 **AC-7 — i18n, quatre locales, gardes.** Clés neuves, bloc propre à la story, dans
 `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` : `vat-assistant-title`, `-kind-purchase`,
@@ -256,9 +286,15 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   statut (et statut inconnu — non lu, illisible, ou d'une autre date que celle de l'écriture — : insertion au mode rendu,
   aucun refus de convention, avis « Montant lu comme : … »), `amountLabelKind` sur les quatre genres (dont `gross` contre
   `vatIncluded` et `net` contre `plain` : avis), motifs `-incomplete` et `-date-invalid`, autre erreur HTTP (`404`) affichée,
-  `warnings` absent, TVA facturée masquée hors effective, sélecteur de
-  code masqué hors assujettissement et remis sur « Proposé » au changement de genre, bouton désactivé et motifs, insertion,
-  refus affiché sans numéro de ligne, genre de libellé de la réponse divergent (avis, libellé tenu, second clic accepté), réponse ignorée après
+  `warnings` absent, TVA facturée masquée hors effective **et pour un code choisi sans catégorie de taux**, sélecteur de
+  code masqué hors assujettissement et remis sur « Proposé » au changement de genre, **sélecteur restreint aux codes valables
+  pour la méthode (achat en TDFN et au taux forfaitaire : masqué ; vente en TDFN : codes de vente valables seulement ; code
+  choisi qui sort de la liste à un changement de date : remis sur « Proposé »)**, bouton désactivé et motifs, insertion,
+  **`settled`** (sur `true`, avertissements, avis « Montant lu comme » et code retenu s'affichent ; sur `false` — Annuler,
+  Échap, gel, `canWriteEntry` faux, tests du formulaire avec un `vi.fn()` — ils s'effacent, rien n'est annoncé),
+  **compte de TVA pris pour un compte (`VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE`) et compte de TVA non désigné à la vente (message
+  de la TVA due, non de l'impôt préalable)** affichés mot pour mot, **compte de TVA d'une autre devise** refusé à
+  l'insertion, refus affiché sans numéro de ligne (le message du serveur, sans « Ligne n »), genre de libellé de la réponse divergent (avis, libellé tenu, second clic accepté), réponse ignorée après
   un changement de date, **de montant, de code, de TVA facturée, de compte ou de cours**, avertissements affichés par la table
   de 81-5a (dont `VAT_RATE_MISSING_AT_DATE`), rôles `alert` et `status`, `aria-invalid`, `aria-describedby`, `aria-busy`) ; `JournalEntryForm.assistant.test.ts`
   (`:27-29` : le stub `test-stubs/VatAssistantStub.svelte` remplace le nouveau composant, chemin du `vi.mock` suivi ; le
@@ -275,10 +311,16 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   ; achat à code sans TVA (l'ancien cas « taux exempt », deux lignes) ; TDFN (deux lignes, libellé « Montant TVA comprise »)
   si le montage des réglages par l'API de 81-3 le permet (sinon Vitest seul, écrit au Dev Agent Record).
   Le montage de la société de démonstration pose inscription et année réglées (API de 81-3) ; T0 relit le seed E2E.
+  *(validation P3, L-4)* Chaque spec (`vat-assistant.spec.ts`, `fx-entries.spec.ts`) pose **dans son `beforeAll`**, après
+  `seedTestState`, l'inscription et l'année de sa date de saisie (méthode effective, convention **HT** : `pricesIncludeVat`
+  faux) ; les cas TTC de `vat-assistant.spec.ts` changent la convention de l'année par l'API de 81-3 au début du cas (les
+  conventions restent modifiables, 81-3 AC-6) ; le cas non assujettie et le cas TDFN posent leur propre réglage. Le code se
+  **choisit dans le sélecteur** pour les cas de base ; un cas « proposé par le compte » pose d'abord le code par défaut du
+  compte par l'API (81-4a, `defaultVatCodeId`) et vérifie la provenance affichée. Un cas **Annuler** de la confirmation de
+  remplacement : aucun avertissement, aucun « Montant lu comme » ne reste affiché.
   `frontend/tests/e2e/fx-entries.spec.ts:305-316` suit : bouton d'ouverture `/Assistant TVA/` (non plus `/Assistant TVA achat/`), testids (`vat-assistant`,
   `vat-assistant-fx-rate`, `vat-assistant-insert`, sélecteur de code au lieu de `vat-purchase-rate`), **et les montants attendus**
-  (le cas 5 suppose un HT de 12.29 USD : l'année de la société de démonstration y est réglée en HT, sinon TTC et chiffres
-  recalculés). Les testids neufs des refus de lecture (`vat-assistant-amount-ambiguous`, `-unreadable`, `-below-centime`)
+  (le cas 5 suppose un HT de 12.29 USD : sa date, 2026-03-18, se règle en HT dans son `beforeAll`, comme ci-dessus). Les testids neufs des refus de lecture (`vat-assistant-amount-ambiguous`, `-unreadable`, `-below-centime`)
   remplacent les `vat-purchase-ht-*`.
 - **Captures** (recette visuelle, thème clair, hors dépôt sous `kesh-gate-logs/`) : assistant Achat en HT, en TTC avec
   TVA facturée, Vente, refus du compte non désigné, avertissement d'écart, assistant en devise ; jointes au Dev Agent
@@ -340,6 +382,13 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
 - **Une réponse n'insère que ce qu'on lui a demandé** : comparer l'instantané du corps (et le cours), non seulement la date
   (AC-3) ; sans cela un montant retapé pendant l'appel verrait les lignes de l'ancien insérées.
 - **Statut inconnu n'est pas statut changé** (AC-2) : deux cas distincts, un seul refus.
+- **Une réponse n'est annoncée que si ses lignes sont entrées** (AC-3, C-82-1b-8) : `settled(applied)`, faute de quoi
+  l'assistant annonce des lignes que l'utilisateur vient d'annuler. Tous les chemins qui vident `pendingAssistant`
+  (`:1531-1545`, `:613-615`, `confirmAssistantReplace`) sont à relire à T2.
+- **Le sélecteur ne propose pas ce que la route refuse** (AC-1, C-82-1b-9) : méthode de la date, genre, `active`.
+- **Les refus de 81-4b n'ont plus de rang dans leur message** (AC-3) : ne jamais rendre `details.line` à l'écran.
+- **La garde `fx-account-filter-inventory.test.ts`** lit tout composant qui offre des comptes (AC-1) : l'exemption
+  `fx-filtre-comptes : exempté —` se reporte dans le composant neuf.
 - **Les clés de l'ancien composant ne sont pas toutes `vat-purchase-*`** : `journal-entries-vat-two-currencies`, `-vat-fx-rate`,
   `-vat-ht-currency`, `journal-entries-fx-rounds-to-zero` y sont employées (AC-5, AC-7).
 - **Propagation** : greper `vat-purchase`, `VatPurchase`, `recoverableAccountId`, `Assistant TVA achat`, `journal-entries-vat-` sur
@@ -388,7 +437,7 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
 - **C-82-1b-3 — Le statut et les codes viennent du formulaire (81-5a), non d'un second chargement.** *Retenu* : props
   de l'assistant. *Alternative* : l'assistant appelle `getVatStatus` et `listVatCodes` lui-même (deux appels de plus par
   ouverture). *Réversible* : oui.
-- **C-82-1b-4 — Aucun garde-fou de compte de TVA à l'écran.** *Contexte* : l'ancien assistant refusait de prendre le compte d'impôt préalable pour la charge ou la contrepartie (`vat-purchase-recoverable-conflict`) ; il le connaissait par la page. *Retenu* : l'écran ne connaît plus ce compte (AC-6) ; la route refuse (82-1a AC-4, `VALIDATION_ERROR`) et son message s'affiche. *Alternative* : relire les réglages de facturation dans le formulaire pour conserver le garde-fou (un appel et une propriété conservés pour un cas rare). *Réversible* : oui.
+- **C-82-1b-4 — Aucun garde-fou de compte de TVA à l'écran.** *Contexte* : l'ancien assistant refusait de prendre le compte d'impôt préalable pour la charge ou la contrepartie (`vat-purchase-recoverable-conflict`) ; il le connaissait par la page. *Retenu* : l'écran ne connaît plus ce compte (AC-6) ; la route refuse (82-1a AC-4, `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE`, `details.field` — code propre depuis la validation P2 de 82-1a, C-82-1a-7 ; il valait `VALIDATION_ERROR` à la rédaction de ce choix) et son message s'affiche. *Alternative* : relire les réglages de facturation dans le formulaire pour conserver le garde-fou (un appel et une propriété conservés pour un cas rare). *Réversible* : oui.
 - **C-82-1b-5 — L'écart de la TVA facturée s'affiche à l'insertion et sous la ligne.** *Retenu* : l'assistant montre les avertissements de la réponse par la table de 81-5a, et le formulaire montre son propre écart tant que les lignes sont là (81-5a AC-6a) ; ce sont deux moments (confirmation à l'insertion, état durable ensuite), un seul jeu de phrases. *Alternative* : taire l'assistant et laisser le formulaire seul (les avertissements `VAT_RATE_MISSING_AT_DATE`, que le calcul d'écart du formulaire ne rend pas, se perdraient). *Réversible* : oui.
 - **C-82-1b-6 — Le panneau reste repliable, le sélecteur de code se masque hors assujettissement.** *Retenu* : comportement d'aujourd'hui conservé (`aria-expanded`), et pas de code à choisir quand la société n'est pas assujettie à la date (la route ne code alors que par le défaut du compte, rang 3 de 81-4b). *Alternative* : toujours afficher le sélecteur et laisser la route refuser un code imposable. *Réversible* : oui.
 
@@ -400,13 +449,32 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   l'assistant) ; la provenance (`account`, `equivalence`) reste affichée pour information. *Alternative* : proposé (une
   proposition de la base laisserait la ligne de TVA sur l'ancien code, ou la retirerait seule). *Réversible* : oui.
 
+- **C-82-1b-8 — L'assistant n'annonce que des lignes entrées dans le brouillon** *(validation P3, M-1)*. *Contexte* :
+  l'insertion peut passer par la confirmation de remplacement, que l'utilisateur annule ; les avertissements portent des
+  rangs de lignes qui n'existent alors pas. *Retenu* : un rappel facultatif `settled(applied)` dans le résultat de
+  `onApply`, appelé par `applyAssistant` (`true`) et par chaque chemin qui abandonne la confirmation (`false`) ; l'assistant
+  garde sa réponse en attente jusqu'à lui. *Alternatives* : afficher les avertissements dans le formulaire seul (un second
+  lieu de rendu, et les avis de l'assistant, dont « Montant lu comme », y suivraient) ; ne rien faire (rangs de lignes
+  absentes). *Réversible* : oui.
+- **C-82-1b-9 — Le sélecteur de code se restreint à la méthode de la date** *(validation P3, M-3)*. *Contexte* : 81-5a offre
+  tous les codes actifs à la ligne d'écriture (le serveur refuse au rang 4, limite écrite) ; ici le genre est connu et la
+  route propose elle-même, si bien qu'offrir des codes d'achat que le jeu suisse n'admet pas en TDFN conduit à un refus
+  certain. *Retenu* : filtre par `methods` sur statut connu et assujetti, masquage si la liste est vide. *Alternative* :
+  tout offrir et laisser la route refuser (`VAT_CODE_NOT_VALID_FOR_METHOD`). *Réversible* : oui.
+
 **Questions produit** (la proposition est suivie en attendant) :
 
-- **Q-82-1b-1** — Les refus de 81-4b rendus par la route de 82-1a (`controler_lignes`) nomment une ligne (« Ligne 2 : … ») qui est un rang des lignes **proposées**, que l'utilisateur ne voit pas, et le refus `VALIDATION_ERROR` « compte de TVA choisi comme charge ou contrepartie » n'a pas de code propre (message générique). *Proposition suivie* : l'écran affiche le message tel quel ; à 82-1a, selon l'orchestrateur, de rendre ces refus sans numéro de ligne (message de route) et de donner un code propre au refus du compte de TVA (finding de la validation P1 de 82-1b, rapporté, 82-1a non modifiée par cette passe).
-- **Q-82-1b-2** *(validation P2, rapportée à 82-1a, non modifiée)* — 82-1a n'a qu'une clé
-  `error-vat-assistant-tax-account-not-configured` pour les deux genres, alors que l'AC-6 de cette fiche cite un texte qui
-  nomme le compte d'impôt préalable à l'achat et le compte de TVA due à la vente. *Proposition suivie* : l'écran affiche le
-  message du serveur tel quel ; à 82-1a de dire le compte selon `kind` (deux clés, ou `details.kind` et une variable).
+*Aucune question ouverte à la validation P3.* Les deux posées aux passes précédentes sont **résolues par 82-1a**
+(*validation P3*) :
+
+- **Q-82-1b-1 — résolue** (82-1a, validation P2, C-82-1a-7) — les refus de 81-4b rendus par la route nommaient une
+  « Ligne n » jamais montrée, et le refus « compte de TVA choisi comme charge ou contrepartie » n'avait pas de code propre.
+  *Réponse de 82-1a* : message sans rang par six clés `error-vat-assistant-line-*` (code et `details` de 81-4b conservés,
+  plus `details.part`), et `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` avec `details.field`. L'écran affiche le message du
+  serveur tel quel (AC-3, AC-6).
+- **Q-82-1b-2 — résolue** (82-1a, validation P3) — 82-1a n'avait qu'une clé `error-vat-assistant-tax-account-not-configured`
+  pour les deux genres. *Réponse de 82-1a* : quatre clés `-tax-account-{not-configured,wrong-role}-{purchase,sale}` (le
+  compte d'impôt préalable à l'achat, le compte de TVA due à la vente). L'écran affiche le message tel quel (AC-6).
 
 ## Dev Agent Record
 
@@ -465,3 +533,30 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   `:1706` ; `fr-CH/messages.ftl:4558-4559` ; `ecritures-comptables.tex:47` ; `annexes.tex:118` ; 81-5a AC-3, AC-7, AC-12.
   Valeurs grepées après patch dans toute la fiche (`vingt-trois`, `uid` frais, `formIndexOfServerLine`, `lu comme TTC`,
   `:430-437`, `canWriteEntry`, `deux chapitres`, `amountMode`). Statut : `drafted` (MEDIUM trouvés : une passe P3 suit).
+- 2026-12-05 — **Validation P3** (revue adversariale, contexte frais ; rapport `82-1b-validate-p3.md`, hors dépôt).
+  **Avant remédiation : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 10 LOW.** Remédiations de la P2 relues au code et justes : `amountLabelKind`
+  et statut connu à la seule date de l'écriture (`vat-settings.types.ts:58-64`, `VatStatusResponse.date` ; 81-5a AC-1, AC-2),
+  26 clés neuves recomptées (liste de l'AC-7 : 26), aucun `uid` posé (81-5a AC-7), codes « choisis » (81-5a AC-3),
+  `ecritures-comptables.tex:47` et `annexes.tex:118` lus, commentaires d'historique de `i18n-keys.test.ts` (`:993`, `:995`,
+  `:1046`) laissés tels quels ; lignes de `sitesTotal` `:1458`, `sitesGabarit` `:1470`, `:1512`, `:1608`, `:1688`, `:1700`, `:1706`
+  relues, exactes. MEDIUM : **M-1** (*recyclage* de la remédiation P1 M-7, qui a fait afficher les avertissements dans
+  l'assistant) — après un *Annuler* de la confirmation de remplacement, l'assistant garde à l'écran des avertissements « Ligne n »,
+  un avis « Montant lu comme » et un code retenu pour des lignes jamais entrées → rappel `settled(applied)` (AC-3, C-82-1b-8,
+  Pièges, AC-9) ; **M-2** (propagation des changements de la sœur 82-1a à ses P2 et P3, non d'une remédiation de 82-1b) —
+  AC-6, C-82-1b-4, la question Q-82-1b-1/-2 et deux lignes des Dépendances disaient encore `VALIDATION_ERROR` pour le compte de TVA
+  pris pour une ligne, une clé unique pour le compte non désigné, des refus de 81-4b à rang : code propre
+  `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` (`details.field`), quatre messages `-tax-account-*-{purchase,sale}`, six messages `-line-*`
+  sans rang (AC-3 *Refus et erreurs*, AC-6, C-82-1b-4, Dépendances, questions marquées résolues) ; **M-3** (conception d'origine,
+  axe 0 : règle 0 et codes d'achat en TDFN) — le sélecteur offrait des codes d'achat que le jeu suisse refuse en TDFN et au forfait,
+  et un code choisi pouvait sortir de la liste à un changement de date → restreint aux codes dont `methods` contient la méthode,
+  masqué si vide, remise sur « Proposé » (AC-1, AC-9, C-82-1b-9). LOW remédiés : L-1 garde `fx-account-filter-inventory.test.ts`
+  (exemption `fx-filtre-comptes` à reporter) ; L-2 `pricesIncludeVat` de la réponse non défini hors assujettissement (lu
+  `boolean | null`, rapporté à 82-1a) ; L-3 TVA facturée masquée pour un code choisi sans catégorie de taux ; L-4 montage E2E de
+  chaque spec (convention HT, cas TTC par l'API de 81-3, code posé ou proposé) ; L-5 manuel : G29, historique 0.17.8 laissé ;
+  L-6 texte neutre de l'avis générique ; L-7 compte de TVA d'une autre devise ; L-8 ligne du code retenu sans clé neuve ;
+  L-9 noms réels de 81-1b (`VatCodeResponse`, `codeLabel` `:85`, `listVatCodes` `:26`) ; L-10 motif `year_not_set` porté par
+  l'avis de 81-5a. Modules : toujours deux. Signal de découpage : **recyclage** d'un MEDIUM (M-1 de la P1 M-7) ; deux modules, défauts
+  de rédaction d'AC, découpage non proposé — à l'orchestrateur. Valeurs grepées après patch dans toute la fiche
+  (`VALIDATION_ERROR`, `Q-82-1b-`, `VatCode…`, `TAX_ACCOUNT_MISSING`, `Ligne 2`, `vingt-six`, `network-error`, `settled`) : seules
+  restent les occurrences des entrées P1 et P2, historiques, laissées telles quelles. Statut : `drafted` (MEDIUM trouvés : une
+  passe P4 suit).
