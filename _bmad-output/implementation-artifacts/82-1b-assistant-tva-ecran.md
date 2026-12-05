@@ -573,8 +573,8 @@ chemin) : registres de structure des routes inchangés.
 - **Assistant TVA** (écran de saisie d'une écriture) : l'assistant d'achat devient l'Assistant TVA, *Achat* ou
   *Vente* ; on y choisit un code TVA (proposé par le compte), on saisit le montant TTC ou HT selon la convention de
   l'année et la TVA facturée de la pièce ; les lignes insérées sont codées, et le calcul se fait au serveur.
-  ⚠️ Limite : la TVA due d'une vente saisie à la main, par l'assistant ou le formulaire, est au grand livre mais n'entre
-  pas encore au décompte TVA, tiré des factures validées jusqu'au décompte tiré du grand livre (TVA-3).
+  *(Orchestrateur, 2026-12-05 : la note de « limite » sur le décompte TVA tiré des factures est retirée — les Epics 81,
+  82 et 83 sortent ensemble, décision du mainteneur.)*
 
 ## Choix autonomes et questions produit
 
