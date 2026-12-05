@@ -106,7 +106,8 @@ en session, clés d'API `read-write` ; Consultation et clé `read-only` → `403
 - `lines` : facultatif ; chaque élément désigne une ligne **de cette écriture** par `lineId` (l'`id` de
   `JournalEntryLineResponse`, `routes/journal_entries.rs:174`). Pour chaque champ d'attribut : **absent = inchangé,
   `null` = retiré, valeur = posée** (C-82-2-3) — `vat` (forme `VatLineRequest` de 81-4a, mêmes contrôles de forme,
-  **même fonction d'analyse** : `parse_vat_line(line, vat)`, que 81-4a a écrite à part, privée, dans
+  **même fonction d'analyse** *(validation P3 : `vat` posé **remplace l'objet entier**, aucune fusion sous-champ par
+  sous-champ ; `{ "role": "tax" }` seul → `400` sur `codeId`)* : `parse_vat_line(line, vat)`, que 81-4a a écrite à part, privée, dans
   `routes/journal_entries.rs` (`:832` sur `story/tva1-4a-ligne-codee-schema` ; ses messages nomment déjà
   `lines[i].vat.<champ>` avec `details.line`), réemployée telle quelle, `line` = rang 1-based dans `lines` de la
   requête — `vat: null` (retrait) ne l'appelle pas) et `projectId`. Une ligne
@@ -160,7 +161,8 @@ faire » de 36-16a, `project_reassignment.rs`, étape 4 ; C-82-2-7) ; la répons
 6. **projets nouveaux** (absents de l'écriture avant) : `projects::validate_taggable_in_tx` (*grandfathering* d'un projet déjà présent, comme le `PUT`, étape 1-bis) → `404` / `409` existants. ⚠️ Contrairement au `PUT`, qui diffère ce refus après les gels (`journal_entries.rs:2052-2073`, rendu à l'étape 6), le geste le juge **avant** eux, au rang de 36-16a (`project_reassignment.rs`, étape 5) : un projet archivé parle avant un gel (test d'ordre) ;
 7. **faits de gel sous verrou** (AC-4) : exercices `FOR UPDATE` par `start_date` croissant, statut lu sous ce verrou,
    puis l'exercice postérieur clos (`fiscal_years::find_later_closed_in_tx`), puis les bornes des comptes de **toutes
-   les lignes** (`freeze_bounds_in_tx`, `Lecture::Verrouillante`, `LOCK IN SHARE MODE`) ;
+   les lignes** (`freeze_bounds_in_tx`, `Lecture::Verrouillante`, `LOCK IN SHARE MODE`), puis, **si le déclencheur de TVA
+   (AC-6) est vrai**, le rôle et le type de ces comptes, mêmes verrou et ordre (AC-6, validation P3) ;
 8. **décision des gels** (AC-4) : refus d'abord (gel complet, exercice clos sur la TVA…), puis l'accusé (AC-5) ;
 9. **contrôles de TVA** de 81-4b sur l'écriture **après** modification, **quand le geste change un attribut de TVA** (AC-6) — après les gels, non avant comme au `PUT` (C-82-2-17) ;
 10. les `UPDATE` (AC-7), l'audit (AC-8) et la relecture de l'écriture, **dans la transaction de l'appelant** ; le `COMMIT` est celui de l'appelant (la route, par `apply_one`, AC-9).
@@ -270,11 +272,26 @@ contre-passations.)*
   (`DbError::InactiveOrInvalidAccounts`, `:298-300`) et un compte miroir (47-1) — refus d'écrivain de lignes neuves, sans
   objet pour un geste qui ne change aucun compte : le recodage d'une écriture passée sur un compte archivé depuis, cas
   courant du recodage historique (82-3), serait refusé. Le geste lit le rôle et le type des comptes de ses lignes par une
-  lecture **sans refus de validité** (portée par la société), dans la même lecture partagée que les bornes de gel du pas
-  7 si `freeze_bounds_in_tx` peut les rendre, sinon par une lecture à part, au même rang. Test : recoder une ligne d'une
+  lecture **sans refus de validité** (portée par la société). *(Validation P3, M1, recyclage de P2 : la lecture n'avait
+  ni verrou ni rang.)* Cette lecture se fait **au pas 7**, juste après `freeze_bounds_in_tx` (qui ne rend ni rôle ni type :
+  `FreezeBounds` = `(id, numéro, bornes)`), **seulement quand le déclencheur est vrai**, en `LOCK IN SHARE MODE`, comptes
+  par `id` croissant (même verrou et même ordre que les bornes de gel, comme 81-4b le pose pour `validate_lines_accounts_in_tx`
+  : un retypage ou un changement de rôle concurrent d'un compte se sérialise avec le recodage) ; le rôle et le type se
+  parsent en types de `kesh-core` **seulement quand le contrôle court**, une valeur inconnue rendant `DbError::Invariant`
+  sur une écriture codée, jamais un refus (81-4b, AC-2). Test : recoder une ligne d'une
   écriture dont le compte a été archivé depuis passe (et le `PUT` de la même écriture reste refusé, comportement
   inchangé). Si 81-4b a déjà livré une telle fonction au moment du développement, T0 la réemploie et ce point se réduit
   à la liste des appelants (DRY).
+- **Conversion « lignes en base → `LigneACoder` »** *(validation P3, M2 : 82-3b la consomme, la fiche ne la nommait pas)* :
+  `line_attributes::lignes_a_coder(lines: &[JournalEntryLine], comptes: &HashMap<i64, (AccountRole, AccountType)>) ->
+  Vec<LigneACoder>` (`pub`, même module que `apply_in_tx`, fonction pure, types de `kesh-core`), rang = `line_order`,
+  `debit`, `credit`, `vat` (`JournalEntryLine::vat()`), rôle et type du compte ; et la fonction de dépôt extraite
+  `controler_tva_in_tx(tx, company_id, entry_date, lignes: &[LigneACoder], codes_avant: &HashSet<i64>) ->
+  Result<Vec<AvertissementTva>, DbError>` (noms confirmés à T0 ; elle reçoit des `LigneACoder`, la table des comptes
+  étant déjà convertie par l'appelant : au `POST`/`PUT` à partir de `validate_lines_accounts_in_tx`, au geste et à l'aperçu
+  de 82-3b par la lecture ci-dessus, exposée `pub` sous le nom `lire_roles_types_in_tx(conn, company_id, account_ids)`).
+  Le déclencheur est `pub fn tva_changee(avant: &[JournalEntryLine], changes: &[LineAttributesChange]) -> bool`. 82-3b
+  lit à blanc avec ces trois fonctions sans écrire.
 - **Appel** : sur **toutes les lignes** de l'écriture après modification (celles de la requête appliquées par-dessus les
   lignes lues sous les verrous du pas 2), à la **date de l'écriture**, `codes_avant` = les `vat_code_id` des lignes
   **avant** la modification (exception du rang 2 : un code devenu inactif qui était déjà sur l'écriture reste admis,
@@ -339,7 +356,7 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
 - La route de cette story l'appelle avec **une** écriture. **82-3 ouvre sa propre route de lot** (forme, borne du lot,
   aperçu, présentation `{ accepted, failed }` ou tout-ou-rien) et appelle la même fonction : la borne du lot est l'affaire
   de 82-3 (C-82-2-2).
-- **L'enveloppe de la route** *(validation P1 : `retry_on_deadlock` ne rejoue qu'une closure qui rend `Result<_, DbError>`, et `apply_in_tx` rend une `LineAttributesError`)* : `line_attributes::apply_one(pool, acteur, may_acknowledge, company_id, change, acknowledge) -> Result<AppliedEntry, DbError>` ouvre la transaction, prend la sentinelle, appelle `apply_in_tx` avec **une** écriture, **commit** et déballe `LineAttributesError.error` ; c'est ce que la route passe à `kesh_db::retry::retry_on_deadlock("journal_entries::patch_line_attributes", …)` (patron `reassign_invoice`). Un lot (82-3) rejoue par `kesh_db::retry::retry_with` avec le prédicat `|e: &LineAttributesError| is_deadlock_error(&e.error)`.
+- **L'enveloppe de la route** *(validation P1 : `retry_on_deadlock` ne rejoue qu'une closure qui rend `Result<_, DbError>`, et `apply_in_tx` rend une `LineAttributesError`)* : `line_attributes::apply_one(pool, acteur, may_acknowledge, company_id, change, acknowledge) -> Result<AppliedEntry, DbError>` ouvre la transaction, prend la sentinelle, appelle `apply_in_tx` avec **une** écriture, **commit** et déballe `LineAttributesError.error` ; c'est ce que la route passe à `kesh_db::retry::retry_on_deadlock("journal_entries::patch_line_attributes", …)` (patron `reassign_invoice`). Le lot de 82-3b (C-82-3b-6) n'emploie **pas** `retry_with` sur `apply_in_tx` : il l'appelle une écriture à la fois, chacune dans son point de sauvegarde, reconnaît l'interblocage (`is_deadlock_error(&e.error)`) **avant** tout `ROLLBACK TO SAVEPOINT` et rejoue le **lot entier** par `retry_app_on_deadlock` *(validation P3, LOW : alignement sur 82-3b)*. `retry_with` reste l'outil d'un appelant tout-ou-rien sur un appel à plusieurs écritures, avec ce même prédicat.
 - Doc-comment : patron, ordre, cycles, ce que la fonction ne juge pas (montants, date, comptes).
 
 **AC-10 — Inventaires, registres, documentation.**
@@ -353,7 +370,7 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
   dans les deux sens, et pour chacun un appel textuel `edit_permission(` **avant** l'appel de la fonction d'écriture, dans
   le corps même de l'appelant (texte masqué, comme `reassignment_callers_call_the_freeze_guard_first` le fait pour
   `refuse_if_frozen(`) — d'où la règle : `apply_in_tx` appelle `edit_permission` **elle-même**, non par une fonction
-  d'aide intermédiaire que le test ne verrait pas. Le test « les détecteurs sur des cas construits » gagne un cas
+  d'aide intermédiaire que le test ne verrait pas. L'assertion anti-muet de l'inventaire (`sites.len()`, 14 sur `epic/tva-8-gels`, et son ensemble `extraits`) se recompte à T0 : la fonction d'écriture ajoute deux sites (`UPDATE journal_entries`, `UPDATE journal_entry_lines`) *(validation P3, LOW)*. Le test « les détecteurs sur des cas construits » gagne un cas
   (appelant sans `edit_permission(` → rouge). Un test de dépôt prouve que la garde **s'exécute** (gel complet →
   `ACCOUNT_FROZEN`, rien d'écrit). `entry_snapshot_json` (`journal_entries.rs:1516`, privée) passe `pub(crate)`.
 - **Registre des routes** (`audit_route_registry.rs`) : `("patch", "journal_entries::patch_line_attributes", Traced,
@@ -443,6 +460,16 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
   validation du libellé « non vide » est dans `kesh-core` (`balance.rs:183`), la route la partage sans modifier `kesh-core` ;
   `LockedEntry` ne porte pas la `version` (à ajouter si `lock_entries_and_lines_in_tx` est étendue) ; la contre-passation
   copie ses attributs sans contrôle (C-4-10), le geste, lui, les contrôle quand il les change (AC-6).
+- **Vocabulaire (garde G25 de `textes_coherents.rs`, validation P3)** : « projet » est interdit dans la valeur des
+  quatre catalogues, `api-external.md` et les manuels : écrire « compte analytique » dans les messages, la section de
+  l'API et les notes de version (le nom du champ `projectId` reste). Le libellé d'audit s'écrit « Attributs de ligne
+  modifiés », sans le mot.
+- **Verrou des lignes sans jointure** : l'extension de `lock_entries_and_lines_in_tx` ne lit que `journal_entry_lines`
+  (`LINE_FROM` joint `accounts` : sous `FOR UPDATE` il verrouillerait les comptes, `journal_entries.rs:112`) ; la
+  relecture de la réponse emploie `lines_of_entry_sql()`.
+- **Messages de refus du corps** : `description: null` et un libellé vide disent `description` dans le message (le
+  message de `map_core_error` ne le nomme pas) ; un nom de champ étranger cité est tronqué à 64 caractères.
+- **Pattern 5** (`docs/MULTI-TENANT-SCOPING-PATTERNS.md`) est rédigé en anglais : la ligne ajoutée l'est aussi.
 - **Ne pas recoder les gels** : aucune comparaison de dates de verrou ni de statut d'exercice hors `gels_from_facts` /
   `edit_permission` ; les faits se lisent, la décision ne s'écrit pas.
 - **Lecture des bornes avant décision** : `books_locked_through` est lue **sous la sentinelle** (patron), non
@@ -473,9 +500,9 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
 ## Notes de version
 
 *Ajout, sans migration.* **Modifier les attributs d'une écriture sans la réécrire** : le code TVA, le rôle, le groupe et
-la base déclarée d'une ligne, son projet, et le libellé de l'écriture se corrigent sans toucher aux montants, aux
+la base déclarée d'une ligne, son compte analytique, et le libellé de l'écriture se corrigent sans toucher aux montants, aux
 comptes ni à la date — sur une écriture gelée en montants, et, pour un Administrateur qui le confirme, sur une écriture
-d'une période verrouillée (attributs TVA et autres) ou d'un exercice clos (libellé et projet seulement). Les contrôles
+d'une période verrouillée (attributs TVA et autres) ou d'un exercice clos (libellé et compte analytique seulement). Les contrôles
 de TVA s'appliquent à l'écriture modifiée ; l'audit garde l'avant et l'après. API : `PATCH
 /api/v1/journal-entries/{id}/line-attributes` (clés `read-write`), codes neufs `LINE_ATTRIBUTES_CLOSED_PERIOD` (409) et
 `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY` (403). *(Le bouton de la fiche d'écriture est à 82-2b ; les deux notes
@@ -540,3 +567,13 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   `lockedThrough` à la fois) ; `entry_gel_facts_in_tx` reçoit toutes les écritures de l'appel ; `parse_vat_line` nommée
   (81-4a), `present_or_null` à `:213` sur sa branche ; ordre gels avant TVA écrit (C-82-2-17). Question Q-82-2-6 (Epic
   81). Statut laissé `drafted` : un MEDIUM appelle une passe P3.
+- 2026-12-05 — **Validation P3** (passe complète, contexte frais ; rapport `82-2a-validate-p3.md`) : **0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 6 LOW** avant remédiation. MEDIUM : (M1, **recyclage** de la remédiation P2 C-82-2-19) la lecture du rôle et du
+  type des comptes sans refus de validité n'avait ni verrou ni rang : elle se fait au pas 7, après `freeze_bounds_in_tx`
+  (qui ne rend pas rôle ni type), seulement si le déclencheur est vrai, en `LOCK IN SHARE MODE` par `id` croissant, parse
+  seulement quand le contrôle court (`Invariant` sur valeur inconnue) ; (M2, origine, demande de 82-3b) la conversion
+  « lignes en base → `LigneACoder` », la lecture `lire_roles_types_in_tx`, `controler_tva_in_tx` et le déclencheur
+  `tva_changee` sont nommés avec leur signature (AC-6). LOW remédiés : phrase `retry_with` alignée sur 82-3b (C-82-3b-6) ;
+  vocabulaire « compte analytique » (garde G25) ; anti-muet de l'inventaire à recompter (14, deux sites ajoutés) ; verrou
+  des lignes sans jointure sur `accounts` ; `vat` posé remplace l'objet entier ; messages nommant `description`, nom de
+  champ tronqué ; Pattern 5 en anglais. Statut laissé `drafted` : un MEDIUM appelle une passe P4.
