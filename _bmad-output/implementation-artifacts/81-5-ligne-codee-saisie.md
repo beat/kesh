@@ -91,7 +91,10 @@ interne — sans effet ici, sinon que les renvois du manuel et des messages nomm
 montent le formulaire (`routes/(app)/journal-entries/+page.svelte:421`, `routes/(app)/journal-entries/[id]/+page.svelte:610`)
 comme les comptes analytiques (`projects`). Colonne affichée si `vatCodes` compte au moins un code actif **ou** si une
 ligne porte un code (patron `showProjectColumn`, `:193-196` ; `tableColCount` suit, `:196`). La cellule offre une
-liste des codes **actifs** (code court et libellé résolu par `i18nMsg(label, label)`), plus *Aucun* ; un code inactif
+liste des codes **actifs** (code court et libellé résolu — clé `vat-code-std-…` du jeu ou texte libre — par **la
+fonction de la feature `vat-codes` de 81-1b**, relue à T0 ; à défaut, une fonction neuve de cette feature, unique site
+`i18nMsg(label, label)` que l'AC-1, l'AC-10 et l'AC-11 emploient : trois sites recopiés seraient trois sites non
+résolus de plus, validation P2, L-6), plus *Aucun* ; un code inactif
 déjà porté par une ligne relue s'affiche et reste choisi (patron du compte analytique absent, `:1134-1138` ; le serveur
 l'admet au `PUT`, C-4-15). `tableColCount` (`:196`, aujourd'hui 4 ou 5) se déduit de **toutes** les colonnes
 optionnelles (4, 5 ou 6) : chaque `colspan` du tableau le lit. **Le formulaire** ne fait, sans colonne, **aucun** appel
@@ -122,8 +125,10 @@ dit pourquoi aucune ligne de TVA n'est générée et que les codes imposables se
 (C-4b-v1-2) ; le motif est celui du statut, jamais recomposé. **Asynchronie** : le statut, les taux et les propositions
 (AC-3) rejoignent `inflight` (`:246`) — l'envoi les attend, comme les cours, et ne part jamais sur une proposition en
 vol —, et n'écrivent la saisie qu'aux états où `canWriteEntry(phase)` l'admet (J1, J2a, J7 : jamais après la
-formation du corps gardé, J2b et suivants). Test : une proposition en vol à l'envoi est attendue, la ligne part avec
-son code.
+formation du corps gardé, J2b et suivants). Le rebond du changement de date est **vidé à l'envoi**, comme
+`refreshOnDate.flush()` (`:695`) : sans quoi une date changée juste avant *Valider* partirait avec le statut et les
+lignes générées de l'ancienne date (validation P2, L-7). Test : une proposition en vol à l'envoi est attendue, la ligne
+part avec son code ; une date changée puis envoyée aussitôt part après le statut de la nouvelle date.
 
 **AC-3 — Proposition du code.** Au choix d'un compte sur une ligne (`selectAccount`, `:321`), si la colonne est
 affichée et que la ligne n'a pas de code **choisi par l'utilisateur**, le formulaire appelle
@@ -134,12 +139,20 @@ proposition ne la touche plus. Au changement de date, les lignes dont le code vi
 (la méthode a pu changer) ; une réponse périmée (compte ou date changés depuis) est ignorée (compteur de séquence par
 ligne, patron `reloadSeq`). Un compte de rôle `VatPayable`, `VatRecoverable` ou d'une variante différée n'est jamais
 proposé (aucun défaut, C-4a) : le formulaire ne fait pas l'appel. Échec de la proposition : aucun code posé, sans
-message bloquant. **Deux voies dans `selectAccount`** (`:321-338`) : la voie mono-devise (`if (!multiCurrency)`, qui
+message bloquant. **Un code proposé suit le compte et la date qui l'ont proposé** *(validation P2, M-5 : sans cette
+règle, corriger un compte choisi par erreur laissait le code de l'ancien compte sur la ligne — un faux rattachement
+que le serveur n'a aucune raison de refuser, p. ex. un code de vente sur une ligne de banque)* : quand la ligne porte un
+code **proposé** (non choisi, non relu) et que la nouvelle proposition rend `null`, échoue, ou n'est pas demandée
+(compte vidé, compte de TVA), ce code est **retiré** (la ligne repasse sans code ; si c'était la dernière base de son
+groupe, la ligne générée suit le cycle de vie de l'AC-4) ; un code choisi ou relu n'est jamais retiré par une
+proposition. **Deux voies dans `selectAccount`** (`:321-338`) : la voie mono-devise (`if (!multiCurrency)`, qui
 pose le compte et sort) et la voie multi-devises (`applyAccountChange`) ; la proposition se branche **après les deux**,
 sur le compte effectivement posé — la sortie anticipée « même compte » (`:323`) ne propose rien. Le texte de
 provenance se choisit par deux appels littéraux (`account` / `equivalence`), non par une clé fabriquée (AC-13).
 Tests : proposition posée, `null`, réponse périmée ignorée, ligne choisie non touchée, reproposition au changement de
-date, les deux voies de `selectAccount`, un compte de TVA qui ne fait aucun appel.
+date, les deux voies de `selectAccount`, un compte de TVA qui ne fait aucun appel ; **code proposé retiré** quand le
+compte passe à un compte sans défaut (réponse `null`), à un compte de TVA, ou quand la proposition échoue, et quand la
+reproposition d'un changement de date rend `null` ; code choisi gardé dans les mêmes cas.
 
 **AC-4 — Rôle, groupe, ligne de TVA générée et liée.** Fonctions pures dans un module neuf
 `frontend/src/lib/features/journal-entries/vat-lines.ts` (testé seul), appelées par le formulaire :
@@ -168,17 +181,23 @@ date, les deux voies de `selectAccount`, un compte de TVA qui ne fait aucun appe
   une ligne) et **base nette nulle** (débits et crédits du groupe qui s'annulent). Le compte de TVA voulu s'entend
   **actif et imputable** (`accounts` peut porter des comptes archivés ou non imputables : le serveur refuserait la
   ligne) ; sinon, l'avis du compte absent. Une base en devise génère comme une autre : la ligne `tax` est toujours en
-  CHF, calculée sur le CHF de la base (`debit` / `credit` de la ligne, jamais le montant en devise) ;
+  CHF, calculée sur le CHF de la base (`debit` / `credit` de la ligne, jamais le montant en devise) ; un CHF de base
+  qui change sans geste — cours arrivé après la saisie (`syncDerivedChf`) — **recalcule** une ligne générée existante
+  non retouchée : la règle du geste, ci-dessous, borne la **création** d'une ligne, non son recalcul (validation P2,
+  L-11) ;
 - **quand la génération part — jamais seule, jamais sur une écriture relue** *(validation P1, H-1 : sans cette règle,
   ouvrir une écriture posée par l'API, ou saisir soi-même la ligne de TVA, doublait la TVA sans bruit)* : la génération
   ne s'exécute que **sur un geste de l'utilisateur dans la session** — choix ou changement de code, de compte ou de
   montant d'une ligne de base, changement de date — et jamais au chargement. Elle **ne court pas** pour un groupe
   relu (une ligne qui porte son `vat` à l'ouverture : son groupe est gardé tel quel, AC-7) tant que l'utilisateur
-  n'en change pas le code, et **ne court pas** quand l'écriture porte déjà, hors génération, une ligne sur le compte de
-  TVA voulu (codée ou non : c'est que l'utilisateur saisit la TVA lui-même) ; un avis sous le tableau le dit —
+  n'en change pas le code, et **ne court pas** quand l'écriture porte déjà une ligne **sans code** sur le compte de
+  TVA voulu (c'est que l'utilisateur saisit la TVA lui-même) ; un avis sous le tableau le dit —
   « Une ligne de TVA est déjà saisie sur le compte n : codez-la pour la lier à sa base » —, et c'est alors le code que
   l'utilisateur pose sur cette ligne qui en fait la ligne `tax` du groupe de ce code (rôle dérivé du compte, groupe :
-  celui des bases du même code, sinon le plus petit numéro libre). Une ligne `tax` posée à la main sur un groupe sans
+  celui des bases du même code, sinon le plus petit numéro libre). Une ligne **codée** sur ce compte est la ligne `tax`
+  de **son** groupe : elle ne bloque pas la génération d'un **autre** groupe *(validation P2, M-3 : « codée ou non »,
+  écrit en P1, bloquait la génération du second code d'une écriture dont la première ligne de TVA était relue, venue
+  de l'assistant ou retouchée, et l'avis demandait de coder une ligne qui l'était déjà)*. Une ligne `tax` posée à la main sur un groupe sans
   base montre la « Base déclarée » (ci-dessous) ;
 - **cycle de vie de la ligne générée** : elle s'insère **juste après la dernière ligne de base** de son groupe (une
   ligne vide du brouillon n'est jamais écrasée, une ligne vide de fin de tableau reste) ; **toute** retouche de
@@ -197,17 +216,28 @@ deux codes (deux groupes, deux lignes), recalcul tant que non retouchée, gardé
 chacun des cas « ne génère rien » (base ambiguë, montant nul, base nette nulle, compte archivé comprise), numéro de
 groupe libre, groupe relu gardé, rôle dérivé du compte ; **écriture relue sans ligne de TVA codée : aucune ligne
 ajoutée à l'ouverture, ni après un changement de libellé** (le test de la H-1 : rouge sur une génération d'effet) ;
-ligne de TVA déjà saisie sur le compte voulu : aucune génération, avis, puis codage de cette ligne ; changement de
+ligne de TVA déjà saisie **sans code** sur le compte voulu : aucune génération, avis, puis codage de cette ligne ;
+écriture relue codée à un code A (base et TVA), base ajoutée au code B : ligne de TVA du groupe B générée, sans avis
+(la ligne codée du groupe A ne bloque pas) ; changement de
 méthode par la date : ligne générée non retouchée retirée, retouchée gardée ; insertion après la dernière base.
 
 **AC-5 — Scission déductible / non déductible.** Pour un code d'achat dont `deductiblePct` < 100, la ligne générée
 porte la **part déductible** et une ligne **ordinaire, sans code** (C-4-18), au compte de la première base du groupe,
-même côté, porte la part non déductible ; les deux se recalculent ensemble et se retirent ensemble. Fonction pure
+même côté, porte la part non déductible ; les deux se recalculent ensemble et se retirent ensemble. **Elles forment
+une paire, et le cycle de vie de l'AC-4 s'applique à la paire** *(validation P2, M-4 : écrit en P1 pour une seule
+ligne générée, il laissait la paire sans règle)* : la ligne non déductible s'insère juste après la ligne `tax` ;
+**toute** retouche de l'une (montant, compte, côté) marque les **deux** « retouchées » (aucune ne se recalcule plus,
+sans quoi la somme cesserait d'être celle d'une scission) ; supprimer l'une ne supprime pas l'autre, mais marque le
+groupe « TVA retirée » (aucune regénération) et fait de la ligne restante une ligne retouchée ; le retrait seul (AC-4)
+retire les deux, et seulement si aucune n'est retouchée. Une ligne non déductible relue est une ligne ordinaire sans
+code : rien ne la rattache à la paire, et rien ne la recalcule. Fonction pure
 `scinderTva(montant, pct)` dans `vat-lines.ts`, qui réemploie `lineVatAmount` pour la part déductible (non
 déductible = montant − déductible, somme exacte), testée sur la **table de vecteurs de 81-4b, lue ou recopiée
 telle quelle** (T0 : lue si 81-4b l'a posée dans un fichier du dépôt, recopiée avec sa source citée sinon ; 100, 0, 50,
 33,33, demi-centimes). Test : achat 1000.00 à 8,1 % déductible à
-50 % → 40.50 sur l'impôt préalable (`tax`), 40.50 sur la charge (sans code) ; à 33,33 % → somme exacte.
+50 % → 40.50 sur l'impôt préalable (`tax`), 40.50 sur la charge (sans code) ; à 33,33 % → somme exacte ; paire :
+base modifiée → les deux recalculées ; part non déductible retouchée → la part déductible ne se recalcule plus ; l'une
+supprimée → l'autre gardée, aucune regénération ; date passée en TDFN, paire non retouchée → les deux retirées.
 
 **AC-6 — Écart averti, à l'écran et après l'envoi.** (a) **À l'écran** : pour chaque groupe dont le code a une
 catégorie, le formulaire calcule l'attendu **selon la règle de 81-4b AC-5, telle qu'elle y est écrite et non
@@ -224,8 +254,10 @@ par avertissement, rang de ligne du formulaire par `formIndexOfServerLine`, `fx-
 `VAT_AMOUNT_DEVIATION` (« Ligne n : TVA attendue X, saisie Y ») et `VAT_RATE_MISSING_AT_DATE` (« Ligne n : aucun taux
 de la catégorie … à cette date ») ; un code d'avertissement inconnu s'affiche par son code. **Forme imposée par les
 gardes i18n** (AC-13) : une **table littérale** code → `[suffixe de clé, repli français]`, un seul objet, une entrée
-par ligne, dans un fichier neuf `vat-entry-warnings.ts` (patron de `vat-settings-labels.ts` : aucune clé fabriquée par
-gabarit), exportée pour la garde de cardinalité ; « Ligne n » est le rang **du formulaire** (`formIndexOfServerLine`,
+par ligne, dans un fichier neuf `vat-entry-warnings.ts`, résolue par **un seul** site de gabarit
+(`i18nMsg` sur le gabarit `journal-entries-vat-warning-${entry[0]}`, repli `entry[1]`, variables de l'avertissement) — exactement le patron de `vat-settings-labels.ts`
+(`:51-57`, `:77-78`), qui **est** un gabarit et que trois tables de `i18n-keys.test.ts` déclarent (AC-13) —, exportée
+pour la garde de cardinalité (`CARDINALITES`) ; « Ligne n » est le rang **du formulaire** (`formIndexOfServerLine`,
 + 1), non le rang serveur, quand une ligne vide a été sautée. L'écriture est enregistrée :
 `onSuccess` est appelé comme aujourd'hui. Types : `JournalEntryResponse` (`journal-entries.types.ts:62`) gagne
 `warnings?: VatEntryWarning[]`.
@@ -259,11 +291,18 @@ porter d'autres que celles que le formulaire pose, et les renvoie telles quelles
 (`formRefusal`). Une table `isVatRefusalCode` dans un module neuf `vat-refusals.ts` (patron `fx-refusals.ts`), testée
 contre la liste des codes. **Garde, par l'inventaire du complément** (D4-ter : on n'énumère pas les formes qui
 marchent) : un test Vitest lit `docs/api-external.md` (précédent : `i18n-keys.test.ts` lit les catalogues par
-`../crates/…`) et relève **toutes** les lignes du tableau des codes d'erreur (§ 10, forme `` | `409` | `VAT_… ` | ``)
-dont le code commence par `VAT_` ; l'ensemble relevé doit égaler exactement l'union de deux ensembles clos — les codes
+`../crates/…`) et relève **toutes** les lignes du tableau des codes d'erreur de la § 10 (entre son titre `## 10.` et le titre `## `
+suivant), de forme `` | `<statut à trois chiffres>` | `VAT_…` | `` — **quel que soit le statut** *(validation P2, M-2 :
+la forme « `` | `409` | `` » écrite en P1 excluait les `400`, statut des onze codes de ligne ; appliquée à la lettre, la
+garde ne relevait que quatre codes `409` et ne gardait rien)* —, dont le code commence par `VAT_` ; une ligne d'un autre
+tableau (p. ex. le tableau des refus de l'avoir, `api-external.md:820`, de forme `` | texte | `VAT_…` | `400` … ``) ou
+le tableau des **avertissements** de 81-4b (sans colonne de statut) n'est pas relevée — T0 le constate, et si la forme
+les capture, leurs codes vont à `AUTRES_CODES_VAT` ; l'ensemble relevé doit égaler exactement l'union de deux ensembles clos — les codes
 de ligne de `vat-refusals.ts`, et une liste **en dur** `AUTRES_CODES_VAT` des codes `VAT_*` du tableau qui ne sont pas
-des refus de ligne (`VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE`, `VAT_RATE_NOT_VALID_AT_DATE`, les clés de
-`VAT_SETTINGS_REFUSAL_LABELS` de 81-3, `VAT_DEFAULT_ON_VAT_ACCOUNT`) : un code du tableau qu'aucun des deux ne nomme
+des refus de ligne (`VAT_CODE_DUPLICATE`, `VAT_CODE_IN_USE`, `VAT_RATE_NOT_VALID_AT_DATE`, les cinq clés de
+`VAT_SETTINGS_REFUSAL_LABELS` de 81-3 — `VAT_PERIODICITY_INCOMPATIBLE`, `VAT_FLAT_RATE_NOT_ALLOWED`,
+`VAT_REGISTRATION_OVERLAP`, `VAT_YEAR_FILED`, `VAT_SETTINGS_REASON_REQUIRED` —, `VAT_DEFAULT_ON_VAT_ACCOUNT`, et ce que
+81-1b et 81-2b auraient ajouté, relu à T0) : un code du tableau qu'aucun des deux ne nomme
 (un code `VAT_*` neuf, à classer), ou un code d'une liste absent du tableau, rougit. Sonde : une liste à laquelle on
 retire un code rougit. (Le sous-ensemble « codes de ligne » ne se discerne pas dans le tableau : c'est pourquoi le test
 inventorie le reste.) Les onze codes de l'AC-8 sont ceux que 81-4a et 81-4b ajoutent au tableau : T0 relit ses
@@ -278,8 +317,9 @@ devient `base` de ce code et la ligne d'impôt préalable de l'assistant devient
 doublon) ; sinon les lignes restent sans code. ⚠️ L'assistant désigne le compte d'impôt préalable par le réglage de
 facturation (`defaultVatRecoverableAccountId`, `journal-entries/+page.svelte:205`), le serveur juge la ligne `tax` par
 le **rôle** du compte (C-4-17) : si ce compte n'a pas le rôle `VatRecoverable`, la ligne reste sans code (sinon
-`VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT`), et la charge seule est codée `base` — le serveur avertira « aucune ligne de TVA »
-(AC-6 de 81-4b) ; le manuel le dit. ⚠️ **L'assistant ne sait ni scinder ni lire le taux du code** *(validation P1)* :
+`VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT`), et la charge seule est codée `base` — le serveur avertira l'absence de ligne de
+TVA par `VAT_AMOUNT_DEVIATION`, `found` = `"0.00"` (AC-5 de 81-4b, C-4b-v1-4), que l'avis d'après envoi (AC-6) rend
+« Ligne n : TVA attendue X, saisie 0.00 » (validation P2, L-8) ; le manuel le dit. ⚠️ **L'assistant ne sait ni scinder ni lire le taux du code** *(validation P1)* :
 il pose la TVA entière au taux que l'utilisateur lui a fait choisir. Il ne **code donc pas** — charge et impôt
 préalable restent sans code — quand le code proposé a `deductiblePct` < 100 (la ligne `tax` déclarée entière serait
 avertie à tort « TVA attendue 40.50, saisie 81.00 » : l'achat à déduction partielle se saisit au formulaire, qui scinde,
@@ -300,14 +340,20 @@ la base déclarée si posée. Le code se lit par la liste des codes (`GET /vat-c
 
 **AC-11 — Rôles différés et code par défaut.** (C-4-7 de 81-4, laissé à cette story.)
 - `AccountRole` et `ACCOUNT_ROLES` (`frontend/src/lib/features/accounts/accounts.types.ts:10-34`, commentaire « Les 10
-  rôles » recompté) gagnent `VatPayableDeferred` et `VatRecoverableDeferred` (ordre : après `VatPayable`) ;
+  rôles » recompté) gagnent `VatPayableDeferred` et `VatRecoverableDeferred` **à la fin, dans l'ordre de
+  `AccountRole::ALL`** de 81-4a (`crates/kesh-db/src/entities/account.rs:122-135`, où ils suivent
+  `CurrentYearResult`) — le test miroir compare l'ordre (`toEqual`) : un ordre d'affichage propre le ferait mentir
+  *(validation P2, L-1 : la fiche disait « après `VatPayable` »)* ;
   `ROLE_FALLBACK` (`routes/(app)/accounts/+page.svelte:68`, `Record<AccountRole, string>` : le compilateur l'exige) et
   les clés `account-role-vat-payable-deferred` / `account-role-vat-recoverable-deferred` (dérivées par `accountRoleKey`,
   `accounts.types.ts:41`) dans les quatre catalogues ; **les deux tests de `accounts.test.ts`** passent à douze, et
   leurs titres avec eux — le test de dérivation (`:33`, titre « pour les 10 rôles » ; `:50-58`, `toHaveLength(10)` et
   `new Set(keys).size` à `10`) **et** le test miroir (`:61-75`, « les 10 rôles du contrat backend »), liste en dur
   recopiée de `AccountRole::ALL` de 81-4a ; le commentaire de `ACCOUNT_ROLES` (« Les 10 rôles », `:22`) aussi (le
-  jeton `10` se greppe, non sa phrase). Libellés : « TVA due
+  jeton `10` se greppe, non sa phrase) ; et la famille résolue **en dur** `FAMILLES_RESOLUES['account-role-']` de
+  `i18n-keys.test.ts` (`:1666-1670`) gagne `vat-payable-deferred` et `vat-recoverable-deferred` *(validation P2, L-2 :
+  aucun test ne rougit sans elles — la garde de cette famille ne vérifie qu'une valeur au catalogue —, mais
+  l'inventaire des clés demandées mentirait)*. Libellés : « TVA due
   (contre-prestations reçues) », « Impôt préalable (contre-prestations reçues) » (fr-CH ; les trois autres locales
   traduites). Le manuel dit que leur emploi viendra avec le mode « reçu » (TVA-7).
 - Les dialogues de création et de modification (`:733-834`, `:836-942`) gagnent un champ **Code TVA par défaut**
@@ -324,7 +370,8 @@ la base déclarée si posée. Le code se lit par la liste des codes (`GET /vat-c
   `UpdateAccountRequest` (`accounts.types.ts:45`, `:115`, `:143`) gagnent le champ facultatif. Tests de page
   (`accounts-page.test.ts`) : création avec et sans code, modification qui retire, échec de chargement des codes →
   clé absente du corps, société sans code (liste vide) → clé absente du corps et champ masqué (les tests existants de
-  la page gardent leurs corps attendus), rôle de TVA → champ désactivé et vidé, refus affiché.
+  la page gardent leurs corps attendus ; leurs mocks gagnent le client des codes, seule modification, comme à l'AC-1 —
+  validation P2, L-10), rôle de TVA → champ désactivé et vidé, refus affiché.
 
 ### Grand livre et journal
 
@@ -345,7 +392,9 @@ aucune requête ajoutée. Test à **deux sociétés** : une ligne dont `vat_code
 l'autre société rend un rapport sans `vatCode`. Les
 sites de construction (`general_ledger.rs:1029`, `journal_report.rs:223`, et ceux des tests : `general_ledger.rs:1186`,
 `csv.rs:1792`, `:1963`, `:2167`, `pdf.rs:2930`, `:3580`, `:3592`, `:3635`, `benches/export.rs:163`, `:175`) reçoivent le
-champ (recomptés au Dev Agent Record). **Le CSV et le PDF ne changent pas** (C-5-7, précédents C-15-1b-6 et 37-4) :
+champ (recomptés au Dev Agent Record). **Le CSV, le PDF et l'outil MCP du grand livre ne changent pas** (C-5-7,
+précédents C-15-1b-6 et 37-4 ; l'outil MCP recopie les champs un à un, `kesh-api/src/mcp/outils/grand_livre.rs:186-205`,
+et ne lit pas le champ neuf — validation P2, L-12) :
 leurs tests à l'octet restent verts. Écrans : `GeneralLedgerView.svelte` (liste de colonnes `ALL_COLUMNS` `:233`,
 libellés `columnLabel` `:289`, cellules `:527-583`) et `JournalReportView.svelte` (`:97`) montrent une colonne « Code
 TVA » **seulement si** une ligne du rapport en porte un. Au grand livre, c'est **la mécanique de « Justificatifs »**
@@ -353,7 +402,10 @@ TVA » **seulement si** une ligne du rapport en porte un. Au grand livre, c'est 
 `indexOf`) : la colonne `vat` se place **après « Libellé » et « Justificatifs », avant « Contrepartie »**, si bien que
 « Débit », « Crédit », le solde progressif et « Lettrage » gardent leur position relative et que `BALANCE_LABEL_SPAN`,
 `AFTER_BALANCE`, `MOVEMENTS_LABEL_SPAN` et `AFTER_MOVEMENTS` se recalculent sans rien écrire en dur ; son libellé passe
-par un appel littéral de `columnLabel`. Test : les lignes de rupture d'exercice, d'ouverture et de total gardent un
+par un appel littéral de `columnLabel` ; la liste effective filtre **deux** colonnes facultatives (`documents`,
+`vat`), non plus une (`:249-251`). Au journal, le tableau des lignes d'une écriture n'a pas d'en-tête (`:95-117`) : la
+cellule du code s'ajoute après « Crédit », et la ligne en devise, dont le `colspan="3"` est **écrit en dur** (`:112`),
+le dérive du nombre de cellules de la ligne (validation P2, L-4). Test : les lignes de rupture d'exercice, d'ouverture et de total gardent un
 `colspan` juste avec la colonne (somme des cellules = nombre d'en-têtes). Types `reports.types.ts:219` et le type du grand livre gagnent `vatCode?: string`. Tests :
 Rust (une ligne codée, une sans code, JSON), Vitest des deux vues (colonne absente sans code, présente avec).
 `docs/api-external.md` : le champ `vatCode` des deux rapports, « depuis la release de l'Epic 81 » (C-1a-dev-7).
@@ -372,14 +424,21 @@ dossier de `features` dont le nom compte un tiret, `keyBelongsToFeature` exige l
 ne s'allonge pas —, `reports-ledger-*` / `reports-journal-*` dans `features/reports` (dossier d'un seul mot : premier
 segment `reports`), `vat-codes-*` pour tout texte de la feature `vat-codes` ; les textes de l'écran des comptes et des
 pages de `routes/`, hors `features`, sous `accounts-*` et `journal-entries-vat-*` — `npm run lint-i18n-ownership`
-vert, sans entrée neuve à `KNOWN_VIOLATIONS`. **Gardes de `i18n-keys.test.ts`** : aucune clé n'est fabriquée par
-gabarit ni par ternaire dans le premier argument (chacun ajouterait un site au complément inventorié :
-`sitesGabarit`, `sitesNonResolus`) ; les textes qui se choisissent par un code — avertissements après envoi (AC-6),
-provenance (AC-3) — passent par une **table littérale** (patron `vat-settings-labels.ts`, dont la garde de cardinalité
-`clesDepuisTsMin` et la liste des tables importées en tête de `i18n-keys.test.ts` sont complétées de la table neuve)
-ou par des appels `i18nMsg` littéraux ; `sitesTotal` de
+vert, sans entrée neuve à `KNOWN_VIOLATIONS`. **Gardes de `i18n-keys.test.ts`** *(validation P2, M-1, qui corrige
+la P1 : le patron `vat-settings-labels.ts` n'est pas « sans gabarit », il en est un, `:78`)* : **un seul** gabarit neuf,
+celui de la table des avertissements après envoi (AC-6), déclaré comme ceux de tva1-3 — une ligne
+`'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-'` à `SITES_GABARIT_ATTENDUS`, le
+préfixe et ses deux valeurs **en dur** à `MOTIFS_DYNAMIQUES` (`amount-deviation`, `rate-missing-at-date`), le préfixe
+à `CARDINALITES` lu depuis la production (`Object.keys(VAT_ENTRY_WARNING_LABELS).length`, la table importée en tête
+du fichier), `sitesGabarit` **14 → 15** et les commentaires « Les 12 préfixes dynamiques » / « Les 12 sites de
+gabarit » recomptés (le jeton `12` se greppe) ; aucun autre gabarit, aucun ternaire dans le premier argument — la
+provenance (AC-3), le libellé de la colonne et tous les autres textes passent par des appels `i18nMsg` littéraux.
+`clesDepuisTsMin` n'est pas une garde de cardinalité (borne basse des clés lues dans les `.ts`) : il ne bouge que si
+la garde le dit. ⚠️ Le lien de la table au serveur (les codes de `AvertissementTva` de 81-4b, `kesh-core`) n'a pas
+de garde Rust à l'image de G28 : la cardinalité en dur de `MOTIFS_DYNAMIQUES` et l'affichage par son code d'un
+avertissement inconnu (AC-6) en tiennent lieu — limite écrite (C-5-20) ; `sitesTotal` de
 `frontend/src/lib/shared/i18n-keys.test.ts:1458` (4317 à `b293a4a8c`) **recompté** depuis la source après le code, et
-de nouveau par le second arrivé après les fusions de 81-1b et 81-2b — avec `sitesGabarit` (14), `sitesNonResolus` (31),
+de nouveau par le second arrivé après les fusions de 81-1b et 81-2b — avec `sitesGabarit` (14 à `b293a4a8c`, +1 par la table de l'AC-6), `sitesNonResolus` (31),
 `relais` (6) et `clesDepuisTsMin`, relevés par la garde dans le même passage et inscrits seulement s'ils bougent, chacun
 avec sa cause. `i18n-entrees-a-variables.test.ts` (mêmes
 variables dans les quatre locales) vert. Gardes du serveur sur les catalogues (`parity_between_locales`,
@@ -388,8 +447,9 @@ T0). Tout repli Svelte égale la valeur `fr-CH` de sa clé.
 
 **AC-14 — Manuel utilisateur FR.** Sans PDF (consignes communes). G29 : aucun `\section` neuf, sous-sections dans les
 chapitres existants (liste de `docs/manual/chapitres.txt` inchangée).
-- `chapitres/utilisateur/ecritures-comptables.tex` (section *Saisie d'une écriture*, `:4-47`) : une sous-section
-  *Code TVA des lignes* — la colonne, la proposition par le compte (et l'équivalent), la ligne de TVA générée et liée,
+- `chapitres/utilisateur/ecritures-comptables.tex` (`\subsection{Saisie d'une écriture en partie double}`, `:4-47`) :
+  une `\subsection` neuve *Code TVA des lignes*, placée juste après *Exemple de saisie* (`:49`) — et non une
+  sous-section de la `\subsection` de `:4`, qui serait une `\subsubsection` (validation P2, L-5) — la colonne, la proposition par le compte (et l'équivalent), la ligne de TVA générée et liée,
   son recalcul et la retouche, la scission déductible, l'écart averti (à l'écran et après l'enregistrement), la TDFN
   et le taux forfaitaire (base TVA comprise, aucune ligne de TVA), la base déclarée, ce que fait l'assistant TVA achat
   (`:47`) quand la colonne est là, la modification qui garde les codes, les refus courants et leur remède ;
@@ -411,7 +471,9 @@ Le manuel d'administration ne change pas.
   `vat-entry.svelte.ts`, `vat-entry-warnings.ts` (table close, garde de cardinalité), fiche, écran des comptes, vues des
   rapports, client `proposeVatCode`, mocks de tests de pages (AC-1).
 - E2E neuve `frontend/tests/e2e/journal-entry-vat-codes.spec.ts` (préréglage `with-company` ; montage par l'API :
-  jeu suisse installé, `POST /vat-codes/swiss-set`, année réglée en méthode effective par l'API de 81-3, rôles
+  jeu suisse installé, `POST /vat-codes/swiss-set`, **inscription** couvrant la date des écritures
+  (`POST /vat-settings/registrations`) **et** année réglée en méthode effective (`PUT /vat-settings/years/{year}`) par
+  l'API de 81-3 — sans l'inscription, le statut rend `subject = false`, `reason = not_registered` (validation P2, L-3) —, rôles
   `VatPayable` / `VatRecoverable` présents au plan livré — relu à T0) : poser le défaut d'un compte de produit par
   l'écran des comptes ; nouvelle écriture sur ce compte → code proposé, ligne de TVA générée sur le compte de TVA due,
   contrepartie saisie, enregistrée ; fiche : code affiché ; modifier le seul libellé → codes gardés (relus par l'API,
@@ -436,8 +498,7 @@ Tests d'abord, constatés rouges, puis le code.
   table de vecteurs de `scinder_tva` (où 81-4b l'a posée : si c'est un fichier du dépôt, le test TypeScript **le lit**
   au lieu de la recopier — une seule source, DRY ; sinon il la recopie et cite le fichier source), du chargeur daté et
   du client des codes (nom et paramètre `includeInactive`) ; les rôles `VatPayable` / `VatRecoverable` du plan livré
-  (`assets/charts/*.json`) ; `sitesTotal`, `sitesGabarit`, `sitesNonResolus`, `relais` relus ; lignes `| \`409\` |
-  \`VAT_…\`` du tableau de `docs/api-external.md` (AC-8).
+  (`assets/charts/*.json`) ; `sitesTotal`, `sitesGabarit`, `sitesNonResolus`, `relais` relus ; lignes `` | `<statut>` | `VAT_…` | `` du tableau de la § 10 de `docs/api-external.md`, tous statuts (AC-8).
 - [ ] **T1 — Logique pure** (AC-4, AC-5, AC-6 a, AC-8) : `vat-lines.test.ts`, `vat-refusals.test.ts` (rouges), puis
   `vat-lines.ts`, `vat-refusals.ts`.
 - [ ] **T2 — Types et clients** (AC-3, AC-6 b, AC-7, AC-11) : types des écritures, des comptes, des rapports ;
@@ -509,8 +570,9 @@ Tests d'abord, constatés rouges, puis le code.
 - **Pas de doublon de ligne de TVA** *(validation P1, H-1)* : « un groupe sans ligne `tax` » ne suffit pas — une
   écriture relue, ou saisie à la main, peut porter sa TVA **sans code** sur le compte de TVA, et le groupe de ses bases
   n'a alors aucune ligne `tax` au sens du rôle. La génération ne part que d'un geste de l'utilisateur, jamais au
-  chargement, jamais sur un groupe relu, jamais quand l'écriture porte déjà une ligne sur le compte de TVA voulu
-  (AC-4) ; l'assistant a déjà sa ligne (AC-9).
+  chargement, jamais sur un groupe relu, jamais quand l'écriture porte déjà une ligne **sans code** sur le compte de
+  TVA voulu (AC-4 ; une ligne codée y est la ligne `tax` de son propre groupe, C-5-19) ; l'assistant a déjà sa ligne
+  (AC-9).
 - **L'équilibre** : la ligne générée déséquilibre l'écriture tant que la contrepartie n'est pas ajustée ; c'est voulu
   (saisie HT, conception), l'écran l'affiche par le bandeau d'équilibre existant. La saisie TTC est TVA-2.1.
 - **Lignes en devise** : la ligne `tax` est en CHF ; une base en devise donne une ligne de TVA sur le CHF dérivé ;
@@ -540,7 +602,9 @@ Q-5-1 à Q-5-6 au registre `_bmad-output/implementation-artifacts/epic-81-choix-
 En résumé : génération automatique (Q-5-1) ; ligne générée au compte par rôle (Q-5-2) ; part non déductible au compte
 de la première base (Q-5-3) ; exports sans code (Q-5-4) ; lignes de l'assistant codées seulement si le compte désigné
 porte le rôle (Q-5-5) ; découpe 5a / 5b, **tranchée en validation P1 : non découpée** (Q-5-6, C-5-14). Choix de la
-validation P1 : C-5-14 à C-5-18 (voir le registre).
+validation P1 : C-5-14 à C-5-18 (voir le registre). Choix de la validation P2 : C-5-19 (ligne de TVA saisie sans code,
+seule à bloquer la génération ; code proposé retiré avec son compte ; paire de la scission), C-5-20 (gabarit unique des
+avertissements après envoi, sans garde Rust de type G28).
 
 ### Références
 
@@ -587,3 +651,31 @@ validation P1 : C-5-14 à C-5-18 (voir le registre).
   **non découpée** (C-5-14, déclencheur écrit). Valeurs grepées après chaque patch : `journal-entry-vat`, `5a`/`5b`,
   `aucun appel neuf`, `10 rôles`, `recopiée`. Statut inchangé (`drafted`) ; une passe P2 (autre modèle, contexte frais)
   est due.
+- 2026-12-05 — **Validation P2** (passe P2, modèle B, contexte frais ; rapport hors dépôt) : **0 CRITICAL, 0 HIGH,
+  5 MEDIUM, 12 LOW** avant remédiation, tous remédiés sauf L-9. MEDIUM — **M-1** (recyclage de la M-2 de P1) : la fiche
+  disait « aucune clé fabriquée par gabarit » en citant pour patron `vat-settings-labels.ts`, qui en est un (`:78`) et
+  que trois tables de `i18n-keys.test.ts` déclarent, et nommait `clesDepuisTsMin` comme garde de cardinalité : un
+  gabarit unique `journal-entries-vat-warning-`, déclaré à `SITES_GABARIT_ATTENDUS`, `MOTIFS_DYNAMIQUES`,
+  `CARDINALITES`, `sitesGabarit` 14 → 15 (AC-6, AC-13, C-5-20) ; **M-2** (recyclage de la M-11) : la garde de l'AC-8 ne
+  relevait que les lignes `` | `409` | `` du tableau, alors que les onze codes de ligne sont des `400` — tous statuts,
+  tableau de la § 10 seul, liste `AUTRES_CODES_VAT` explicitée (AC-8, T0) ; **M-3** (recyclage de la H-1) : « une ligne
+  sur le compte de TVA, codée ou non » bloquait la génération du second code d'une écriture dont la première ligne de
+  TVA était relue, de l'assistant ou retouchée — seule une ligne **sans code** bloque (AC-4, Pièges, C-5-19 a) ;
+  **M-4** (en partie recyclage de la M-8) : la paire de la scission sans cycle de vie (retouche, suppression, insertion
+  de l'une des deux lignes) (AC-5, C-5-19 c) ; **M-5** (défaut d'origine) : un code proposé restait sur la ligne quand le
+  compte changeait pour un compte sans défaut, un compte de TVA ou une proposition en échec — faux rattachement muet
+  (AC-3, C-5-19 b). LOW remédiés — L-1 ordre des rôles différés (fin de `ACCOUNT_ROLES`, ordre de `AccountRole::ALL`,
+  sans quoi le miroir ment) ; L-2 `FAMILLES_RESOLUES['account-role-']` en dur ; L-3 inscription au montage de l'E2E ;
+  L-4 deux colonnes facultatives au grand livre, `colspan="3"` en dur du journal (`JournalReportView.svelte:112`) ;
+  L-5 `\subsection` du manuel ; L-6 libellé d'un code par une seule fonction de la feature `vat-codes` ; L-7 rebond du
+  statut vidé à l'envoi ; L-8 avertissement « aucune ligne de TVA » du serveur = `VAT_AMOUNT_DEVIATION`, `found`
+  `0.00` (AC-9) ; L-10 mocks de `accounts-page.test.ts` ; L-11 recalcul sur un CHF changé sans geste ; L-12 outil MCP du
+  grand livre inchangé. L-9 **non remédié** (écriture hors du périmètre permis de la passe) : la ligne de
+  `sprint-status.yaml` (L-8 de P1). **Déclencheur de découpe (C-5-14)** : la sévérité **baisse** (P1 : HIGH ; P2 :
+  MEDIUM), le signal « égale ou supérieure » n'est donc pas levé, et la story n'est pas découpée ; mais **quatre des cinq
+  MEDIUM viennent des remédiations de P1** (M-1, M-2, M-3, en partie M-4), toutes dans la part 5a (AC-3 à AC-8, AC-13)
+  — recyclage déclaré au Project Lead : si P3 rend un MEDIUM né des remédiations de P2, le déclencheur est atteint
+  (sévérité égale, recyclage) et la découpe 5a / 5b se fait. Valeurs grepées après chaque patch : `codée ou non`,
+  `409`, `gabarit`, `fabriqu`, `clesDepuisTsMin`, `après \`VatPayable\``, `i18nMsg(label`, `aucune ligne de TVA »`,
+  `:113`/`:694` (citations corrigées en `:112`/`:695`). Statut inchangé (`drafted`) ; une passe P3 (autre modèle,
+  contexte frais) est due.

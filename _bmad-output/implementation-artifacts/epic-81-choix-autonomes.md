@@ -662,6 +662,21 @@ produit sont écrites à part, et le développement suit la proposition de la co
   Précise C-5-9 et Q-5-5. Réversible (TVA-2.1 reprend l'assistant). Le champ « Code TVA par défaut » de l'écran des
   comptes n'est envoyé que s'il est affiché (précise C-5-8). C-5-6 et C-5-12 s'entendent **du formulaire** : les pages
   chargent la liste des codes (`includeInactive=true`, lot tolérant), un appel neuf pour toute société.
+- **C-5-19** (validation P2, 2026-12-05) — Trois précisions du formulaire : (a) seule une ligne **sans code** sur le
+  compte de TVA voulu bloque la génération (avis « codez-la ») ; une ligne codée y est la ligne `tax` de son propre
+  groupe et ne bloque pas un autre groupe (précise C-5-15, dont « codée ou non » bloquait le second code d'une écriture
+  relue) ; (b) un code **proposé** (non choisi, non relu) est retiré quand la proposition suivante rend `null`, échoue
+  ou n'est pas demandée (compte vidé, compte de TVA) — alternative : le garder ; écartée (faux rattachement muet,
+  p. ex. un code de vente laissé sur une ligne de banque après correction du compte) ; (c) la ligne déductible et la
+  ligne non déductible d'une scission forment une paire : une retouche de l'une marque les deux, la suppression de
+  l'une garde l'autre et marque le groupe « TVA retirée », le retrait seul retire les deux (précise C-5-5). Réversible.
+- **C-5-20** (validation P2) — Les avertissements après envoi se libellent par une table et **un** gabarit
+  `journal-entries-vat-warning-…`, patron de `vat-settings-labels.ts`, déclaré aux trois tables de
+  `i18n-keys.test.ts` (`SITES_GABARIT_ATTENDUS`, `MOTIFS_DYNAMIQUES`, `CARDINALITES` ; `sitesGabarit` 14 → 15).
+  Alternative : un appel `i18nMsg` littéral par code ; écartée (le patron du dépôt pour les codes du serveur, et la
+  cardinalité en dur qui rougit sur un code ajouté à la table). Pas de garde Rust du type G28 liant la table aux codes
+  de `AvertissementTva` (81-4b) : limite écrite, un code inconnu s'affichant par son code. Corrige la fiche (C-5-16
+  disait « pas de clé fabriquée par gabarit »). Réversible.
 
 ## Questions produit
 
