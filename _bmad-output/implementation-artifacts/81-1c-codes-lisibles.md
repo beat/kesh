@@ -1,361 +1,578 @@
-# Story 81-1c : Codes lisibles et chiffres datés
+# Story 81-1c : Codes lisibles, chiffres datés et juridiction — serveur
 
 Status: drafted
 
-> ⚠️ **Suspendue — conception à arrêter** (2026-12-05). Une étude est en cours sur la TVA étrangère et sur une
-> dimension de **pays** pour les codes, les taux et les décomptes ; elle peut changer le jeu de codes, la table des
-> chiffres datés et le sélecteur. Cette fiche est un **brouillon** : aucune validation n'est à lancer avant que la
-> conception soit arrêtée. Ce qui suit vaut proposition, à reprendre alors.
-
-<!-- Fiche écrite en mode non interactif sur la décision de conception du 2026-12-05 (« décision 81-1c », hors
-     dépôt), qui fait foi pour cette story et s'ajoute à la conception de la TVA opposable et à la note de droit. -->
+<!-- Fiche reprise le 2026-12-05, en mode non interactif, sur la conception ARRÊTÉE (hors dépôt) : la liste arrêtée
+     des codes suisses, la note sur la TVA étrangère (§ 5.1 et § 5.2, en ce qu'ils visent TVA-1.1 à TVA-1.4),
+     l'addendum du 2026-12-05 de la conception de la TVA opposable et la décision de conception 81-1c (§ 1 à 3 ; son
+     § 4, le sélecteur, va à 81-1d). Le brouillon du même jour (suspendu, C-0-9) est remplacé ; ce qui en reste juste
+     est repris ici. Découpée par la règle de splitting préventif (C-0-10) : 81-1c = serveur, codes et juridiction ;
+     81-1d = sélecteur de code. Statut `drafted` jusqu'à la clôture de la boucle de validation. -->
 
 **Epic** : 81 (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** :
-`story/tva1-1c-codes-lisibles`, partie de `epic/tva-1-codes` après 81-1a, 81-1b, 81-2a, 81-2b, 81-3, 81-4a.
-**Issue** : refs #394 (le `closes` est porté par la PR de l'epic). **Migration** : **aucune** (C-1c-3).
-**Dépend de** : 81-1a (jeu suisse, `valider_code`, routes `/vat-codes`), 81-1b (écran des codes, gardes G31 et G32),
-81-2a (`find_for_category_at_date`, `?date=`), 81-2b (chargeur daté `TauxALaDate`), 81-3 (`GET /vat-settings/status`).
-**Bloque** : 81-5a et 81-5b (qui emploieront le sélecteur, § *Ce que 81-5a et 81-5b reprennent*), l'Epic 82 (fiches
-d'écran 82-1b, 82-2b, 82-3c, 82-4b, 82-5b, adaptées par le coordinateur après la fusion de 81-1c). **81-4b** lit les
-codes par leur identifiant et leurs attributs, jamais par leur nom court : elle n'est pas touchée (à relire à T0).
+`story/tva1-1c-codes-lisibles`, partie de `epic/tva-1-codes`. **Issue** : refs #394 (le `closes` est porté par la PR
+de l'epic). **Migration** : **une**, DDL seul, non breaking — `20261205000001_vat_jurisdiction.sql` (AC-1, C-1c-8).
 
-**Modules touchés** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend` — **cinq**, à la borne ; plus
-`docs/` (manuel `.tex`, `api-external.md`). **Signal de splitting levé** (§ *Splitting préventif*) : découpe proposée
-en 81-1c (serveur) et 81-1d (sélecteur), **non appliquée**.
+**Ordre (C-0-10)** : 81-4b et 81-5b **fusionnées dans l'epic avant le début du développement** de cette story, puis
+81-1c, 81-1d, 81-5a, le solde. Cette fiche cite les sites de 81-4b et de 81-5b **tels qu'ils sont sur leurs branches**
+(`story/tva1-4b-ligne-codee-controles` au commit `8f1db4da1`, `story/tva1-5b-ligne-codee-comptes-rapports` au commit
+`f7e566cf8`) : T0 les relit après leur fusion.
+
+**Dépend de** : 81-1a (jeu suisse, `valider_code`, routes `/vat-codes`, installation), 81-1b (écran des codes, gardes
+G31 et G32), 81-2a (`find_for_category_at_date`, `?date=`, garde `vat_rates_acces_garde.rs`), 81-3 (inscriptions,
+`status_at`), 81-4a (rôles de compte, `chk_accounts_role` à douze valeurs, `is_vat_account`), **81-4b** (contrôles de fond
+d'une ligne codée, AC-7), **81-5b** (rôles à l'écran des comptes, `isVatAccountRole`, AC-6). **Bloque** : 81-1d (le
+sélecteur lit `atDate` et les libellés), 81-5a, l'Epic 82.
+
+**Modules touchés : cinq** — `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend` (écran des codes réduit à ce
+que G31/G32 et les règles imposent, rôles de l'écran des comptes) ; plus `docs/` (manuel `.tex`, `api-external.md`,
+audit des migrations), qui ne compte pas (C-0-2). À la borne de cinq : pas de signal. Le sélecteur, qui portait le
+brouillon au-delà, est sorti en 81-1d.
 
 ## Story
 
-En tant qu'**utilisateur d'une société assujettie**,
-je veux **des codes TVA lisibles** (TVA, IPI, EXPORT…) **et un seul sélecteur de code**, qui me montre pour chaque code
-son nom clair, le taux et le chiffre du formulaire **à la date de l'opération**, filtré selon le compte et la méthode
-de l'année,
-afin de **choisir le bon code sans connaître la numérotation de l'AFC**, et que le chiffre suive la version du
-formulaire (302 avant 2024, 303 depuis) sans que le code change de nom.
+En tant qu'**utilisateur d'une société assujettie** (et d'intégrateur qui lit les codes par l'API),
+je veux **des codes TVA lisibles et stables** (`TVA`, `IPI`, `EXPORT`…) dont le **chiffre du formulaire suit la version
+du formulaire** (302 avant 2024, 303 depuis) et un modèle qui sait à quelle **juridiction** appartient un code, un taux,
+une inscription et un compte de TVA,
+afin de **ne plus lire la numérotation de l'AFC dans le nom d'un code**, et que la TVA étrangère, le jour où Kesh la
+tiendra, **s'ajoute sans élargir une contrainte, changer le sens d'une clé ni défaire une signature** (note sur la TVA
+étrangère, § 5.2, critères (a) à (d)).
 
-**Ce que cette story ne fait pas** : aucune colonne de code sur la ligne d'écriture (81-5a) ni sur l'écran des comptes
-(81-5b) — elles emploieront le sélecteur ; aucun rapport par chiffre (TVA-3) ; aucun chiffre TDFN par activité (TVA-6) ;
-aucune migration.
+**Ce que cette story ne fait pas** : le sélecteur de code (81-1d) ; aucun code, taux ni inscription **étrangers** ne se
+crée par l'API ou par l'écran (C-1c-13 ; ils n'existent que dans les fixtures de test) ; aucun décompte étranger, aucune
+classe fiscale d'article, aucun pays de consommation (note, § 5.2, « Ce qui attend ») ; aucun rapport par chiffre (le
+filtre `jurisdiction = 'CH'` du calcul du formulaire est de TVA-3.1) ; aucun code TDFN (Epic 86).
 
 ## Contexte
 
-Le jeu de 81-1a nomme ses codes par le chiffre du formulaire (`220`, `400N`, `383`) : un code porte ainsi une
-numérotation qui **change avec le formulaire** (les ventes imposables passent de 302/312/342 à 303/313/343 en 2024,
-l'impôt sur les acquisitions de 382 à 383) et que l'utilisateur ne connaît pas. La décision du 2026-12-05 :
+1. **Codes lisibles** (décision 81-1c § 1, liste arrêtée) : le jeu de 81-1a nomme ses codes par le chiffre (`VN`, `220`,
+   `400N`, `383`), qui change avec le formulaire. Vingt-sept codes lisibles le remplacent.
+2. **Chiffre daté** (décision § 2) : une table « genre et catégorie → chiffre » par version du formulaire de l'AFC, tenue
+   par Kesh ; les points à confirmer restent des constantes nommées ; le taux reste lu à la date (81-2a).
+3. **Juridiction, structure seulement** (addendum ; note § 5.1 et § 5.2, lignes TVA-1.1 à TVA-1.4) : `jurisdiction` sur
+   les codes, les taux et les inscriptions ; `scheme` sur les inscriptions ; `rate_category` sans liste fermée ; accès aux
+   taux par `(juridiction, catégorie, date)` partout ; `form_box` = « chiffre du décompte suisse » ; format `CHE-…-TVA`
+   contrôlé pour `CH` seulement ; `vat_years` = réglage du décompte suisse ; rôles `ForeignVatPayable` et
+   `ForeignVatRecoverable` ; contrôle de la ligne `tax` par juridiction ; en TDFN, refus de la ligne de TVA pour les codes
+   `CH` seulement (note § 5.3, dernier point).
+4. **Rien n'est publié**, mais `20261203000001_vat_codes.sql`, `20261203000003_vat_settings.sql` et
+   `20261204000001_journal_lines_vat.sql` ont pu passer sur des bases persistantes (Epic 82 empilé) : **P8, on ne les
+   modifie pas** ; une migration DDL neuve porte la juridiction (décision § 3). Aucune migration n'écrit de données : le
+   renommage de l'ancien jeu passe par l'action explicite *Installer le jeu suisse* (AC-11).
 
-1. des **codes lisibles et stables**, en français, qui remplacent ceux du jeu suisse ;
-2. le **chiffre devient un attribut daté** : table « genre et catégorie → chiffre » par version du formulaire, tenue
-   par Kesh ; le taux reste lu à la date (81-2a) ;
-3. **rien n'est publié**, mais la migration `20261203000001_vat_codes.sql` a pu être appliquée sur des bases de dev
-   persistantes (Epic 82 empilé) : elle ne se modifie pas (P8) ;
-4. un **sélecteur unique**, factorisé, réemployé partout.
+## Le jeu suisse — vingt-sept codes (liste arrêtée)
 
-## Le jeu suisse — vingt-cinq codes
+Libellé (« nom clair ») : clé `vat-code-std-<code en minuscules>` ; description : clé
+`vat-code-std-<code en minuscules>-description` (C-1c-19). Textes français ci-dessous, traduits dans les trois autres
+locales ; **les codes restent en français** dans les quatre. Chiffre : **fixe** (`form_box` posé) ou **dérivé**
+(`form_box` vide, chiffre lu dans la table datée de l'AC-9). `EFF` = méthode effective seule ; `TOUTES` = effective, TDFN,
+taux forfaitaire (lecture de Q-1-2, inchangée). Part déductible 100 pour tous. Juridiction `CH` pour tous.
 
-Libellés : clés `vat-code-std-<code en minuscules>` (C-1-5 de 81-1a), texte français ci-dessous, traduits dans les
-trois autres locales ; **les codes restent en français** dans les quatre. `EFF` = méthode effective seule ; `TOUTES` =
-effective, TDFN, taux forfaitaire (lecture de Q-1-2, inchangée). Part déductible 100 pour tous. Chiffre : fixe
-(`form_box` posé) ou **dérivé** (`form_box` vide, chiffre lu dans la table datée de l'AC-2).
+| # | Code | Genre | Chiffre | Catégorie | Méthodes | Nom clair (fr-CH) | Description (fr-CH) | Remplace |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `TVA` | sale | dérivé (302 / 303) | normal | EFF | Ventes au taux normal | Livraisons et prestations au taux normal | `VN` |
+| 2 | `TVARED` | sale | dérivé (312 / 313) | reduced | EFF | Ventes au taux réduit | Livraisons et prestations au taux réduit | `VR` |
+| 3 | `TVAHEB` | sale | dérivé (342 / 343) | special | EFF | Ventes au taux spécial (hébergement) | Hébergement (taux spécial) | `VS` |
+| 4 | `OPTION` | sale | 205 | normal | TOUTES | Prestation exclue imposée par option | Prestation exclue imposée par option (art. 22 LTVA) | `205` |
+| 5 | `DIMCP` | sale | 235 | normal | EFF | Diminution de la contre-prestation, taux normal | Rabais, escompte, perte sur ventes, taux normal | *(neuf)* |
+| 6 | `DIMCPRED` | sale | 235 | reduced | EFF | Diminution de la contre-prestation, taux réduit | Rabais, escompte, perte sur ventes, taux réduit | *(neuf)* |
+| 7 | `DIMCPHEB` | sale | 235 | special | EFF | Diminution de la contre-prestation, taux spécial | Rabais, escompte, perte sur ventes, taux spécial | *(neuf)* |
+| 8 | `EXPORT` | sale | 220 | — | TOUTES | Exportation de biens | Exportation de biens (art. 23 LTVA) | `220` |
+| 9 | `EXONERE` | sale | 220 | — | TOUTES | Autre prestation exonérée | Autres prestations exonérées (art. 23, 107 LTVA) | *(neuf)* |
+| 10 | `PSETR` | sale | 221 | — | TOUTES | Prestation fournie à l'étranger | Prestations fournies à l'étranger | `221` |
+| 11 | `TRANSF` | sale | 225 | — | TOUTES | Transfert par procédure de déclaration | Transfert selon la procédure de déclaration (art. 38 LTVA) | `225` |
+| 12 | `EXCLU` | sale | 230 | — | TOUTES | Prestation exclue sans option | Prestations exclues sans option (art. 21 LTVA) | `230` |
+| 13 | `DIVERS` | sale | 280 | — | TOUTES | Autres déductions du chiffre d'affaires | Autres déductions du chiffre d'affaires | `280` |
+| 14 | `APSETR` | acquisition | dérivé (382 / 383, à confirmer) | normal | TOUTES | Impôt sur les acquisitions, taux normal | Acquisition de prestations à l'étranger (art. 45 LTVA), taux normal | `383` |
+| 15 | `APSETRRED` | acquisition | dérivé (382 / 383, à confirmer) | reduced | TOUTES | Impôt sur les acquisitions, taux réduit | Acquisition de prestations à l'étranger (art. 45 LTVA), taux réduit | *(neuf)* |
+| 16 | `IPM` | purchase | 400 | normal | EFF | Impôt préalable — matériel et prestations | Matériel et prestations, taux normal | `400N` |
+| 17 | `IPMRED` | purchase | 400 | reduced | EFF | Impôt préalable — matériel et prestations (taux réduit) | Matériel et prestations, taux réduit | `400R` |
+| 18 | `IPMHEB` | purchase | 400 | special | EFF | Impôt préalable — matériel et prestations (taux spécial) | Matériel et prestations, taux spécial | `400S` |
+| 19 | `IPI` | purchase | 405 | normal | EFF | Impôt préalable — investissements et charges | Investissements et autres charges d'exploitation, taux normal | `405N` |
+| 20 | `IPIRED` | purchase | 405 | reduced | EFF | Impôt préalable — investissements et charges (taux réduit) | Investissements et autres charges d'exploitation, taux réduit | `405R` |
+| 21 | `IPIHEB` | purchase | 405 | special | EFF | Impôt préalable — investissements et charges (taux spécial) | Investissements et autres charges d'exploitation, taux spécial | `405S` |
+| 22 | `DEGR` | correction | 410 | — | EFF | Dégrèvement ultérieur de l'impôt préalable | Dégrèvement ultérieur (art. 32 LTVA) | `410` |
+| 23 | `COR` | correction | 415 | normal | TOUTES | Correction de l'impôt préalable, taux normal | Double affectation, prestations à soi-même, part privée (art. 30 LTVA), taux normal | `415` |
+| 24 | `CORRED` | correction | 415 | reduced | TOUTES | Correction de l'impôt préalable, taux réduit | Idem, taux réduit | *(neuf)* |
+| 25 | `REDDED` | correction | 420 | — | EFF | Réduction de la déduction de l'impôt préalable | Réduction de la déduction (subventions, art. 33 LTVA) | `420` |
+| 26 | `SUBV` | outside | 900 | — | TOUTES | Subventions et taxes de séjour | Subventions, taxes de séjour et similaires (art. 18 al. 2 let. a à c LTVA) | `900` |
+| 27 | `DONS` | outside | 910 | — | TOUTES | Dons, dividendes, dédommagements | Dons, dividendes, dédommagements et autres (art. 18 al. 2 let. d à l LTVA) | `910` |
 
-| Code | Genre | Chiffre | Catégorie | Méthodes | Libellé (fr-CH) | Remplace |
-|---|---|---|---|---|---|---|
-| `TVA` | sale | dérivé (302 / 303) | normal | EFF | Vente au taux normal | `VN` |
-| `TVARED` | sale | dérivé (312 / 313) | reduced | EFF | Vente au taux réduit | `VR` |
-| `TVAHEB` | sale | dérivé (342 / 343) | special | EFF | Vente au taux spécial (hébergement) | `VS` |
-| `OPTION` | sale | 205 | normal | TOUTES | Prestation exclue imposée par option (art. 22 LTVA) | `205` |
-| `EXPORT` | sale | 220 | — | TOUTES | Exportation (art. 23 al. 2 ch. 1 LTVA) | `220` |
-| `EXONERE` | sale | 220 | — | TOUTES | Autre prestation exonérée (art. 23 LTVA) | *(neuf)* |
-| `PSETR` | sale | 221 | — | TOUTES | Prestation fournie à l'étranger | `221` |
-| `TRANS` | sale | 225 | — | TOUTES | Transfert selon la procédure de déclaration (art. 38 LTVA) | `225` |
-| `EXCLU` | sale | 230 | — | TOUTES | Prestation exclue (art. 21 LTVA) | `230` |
-| `DIMCP` | sale | 235 | normal | EFF | Diminution de la contre-prestation, taux normal | *(neuf)* |
-| `DIMCPRED` | sale | 235 | reduced | EFF | Diminution de la contre-prestation, taux réduit | *(neuf)* |
-| `DIMCPHEB` | sale | 235 | special | EFF | Diminution de la contre-prestation, taux spécial | *(neuf)* |
-| `DIVERS` | sale | 280 | — | TOUTES | Divers (déductions du chiffre d'affaires) | `280` |
-| `APSETR` | acquisition | dérivé (382 / 383) | normal | TOUTES | Impôt sur les acquisitions (art. 45 LTVA) | `383` |
-| `IPM` | purchase | 400 | normal | EFF | Impôt préalable — matériel et prestations | `400N` |
-| `IPMRED` | purchase | 400 | reduced | EFF | Impôt préalable — matériel et prestations (taux réduit) | `400R` |
-| `IPMHEB` | purchase | 400 | special | EFF | Impôt préalable — matériel et prestations (taux spécial) | `400S` |
-| `IPI` | purchase | 405 | normal | EFF | Impôt préalable — investissements et charges | `405N` |
-| `IPIRED` | purchase | 405 | reduced | EFF | Impôt préalable — investissements et charges (taux réduit) | `405R` |
-| `IPIHEB` | purchase | 405 | special | EFF | Impôt préalable — investissements et charges (taux spécial) | `405S` |
-| `DEGR` | correction | 410 | — | EFF | Dégrèvement ultérieur de l'impôt préalable | `410` |
-| `COR` | correction | 415 | — | TOUTES | Corrections de l'impôt préalable (double affectation, part privée) | `415` |
-| `REDUC` | correction | 420 | — | EFF | Réductions de la déduction de l'impôt préalable (subventions) | `420` |
-| `MF1` | outside | 900 | — | TOUTES | Subventions et autres contributions des pouvoirs publics | `900` |
-| `MF2` | outside | 910 | — | TOUTES | Dons, dividendes, dédommagements et autres opérations hors champ | `910` |
-
-Écarts à la décision et choix, tous au registre : `APSETR` à chiffre **dérivé** et non fixe (C-1c-1) ; `DIMCP*` en
-méthode effective seule, catégorie exigée (C-1c-2, Q-1c-2) ; `EXONERE` et `EXPORT` distincts au même chiffre, tous deux
-`TOUTES` comme l'ancien `220` (C-1c-1) ; libellés des codes normaux sans « taux normal » (forme de l'exemple de la
-décision : « Impôt préalable — investissements et charges, 8,1 % (IPI · 405) »), les autres avec la catégorie entre
-parenthèses pour rester distincts sur l'écran des codes, où aucun taux n'est forcément affiché (C-1c-6).
+Écarts et choix, tous au registre : chiffre **dérivé** pour `TVA*` et `APSETR*` (C-1c-17, C-1c-21) ; `DIMCP*` en méthode
+effective seule, catégorie exigée (C-1c-2, Q-1c-2) ; `COR` et `CORRED` **avec catégorie** (la liste arrêtée les distingue
+par le taux), ce qui change la règle du 415 (AC-10, C-1c-17, Q-1c-6) ; `EXPORT` et `EXONERE` distincts au même chiffre ;
+noms clairs des codes normaux d'impôt préalable sans « taux normal » (forme de l'exemple de la décision : « Impôt
+préalable — investissements et charges, 8,1 % (IPI · 405) », C-1c-6) ; « Idem » de la liste arrêtée écrit en toutes
+lettres dans la description de `CORRED` à la rédaction des catalogues (« Double affectation, prestations à soi-même, part
+privée (art. 30 LTVA), taux réduit »).
 
 ## Acceptance Criteria
 
-**AC-1 — Le jeu suisse lisible.** `JEU_SUISSE` (`kesh-core/src/accounting/vat_codes.rs:392`) compte les **vingt-cinq**
-codes du tableau ci-dessus, dans cet ordre, chacun valide par `valider_code`, codes et clés uniques (sans casse), chaque
-code ≤ 16 caractères, en lettres majuscules ASCII seulement (aucun chiffre : le nom ne porte plus le chiffre du
-formulaire). Test : `jeu_suisse_vingt_cinq_codes_valides_et_uniques` remplace `jeu_suisse_vingt_et_un_codes_…`
-(`:795`) ; `jeu_suisse_aucun_code_ne_porte_de_chiffre` (motif `^[A-Z]+$`) ; la table des remplacements de l'AC-5 est une
-bijection entre les vingt et un anciens codes et vingt et un nouveaux.
+**AC-1 — La migration de juridiction, DDL seul, non breaking.** `crates/kesh-db/migrations/20261205000001_vat_jurisdiction.sql`
+(horodatage postérieur à `20261204000001`), chaque `ALTER TABLE` dans son instruction :
 
-**AC-2 — Le chiffre daté.** Un module neuf `kesh-core/src/accounting/vat_chiffres.rs`, sans I/O, porte :
+1. `vat_codes` : `ADD COLUMN jurisdiction CHAR(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du code (ISO 3166-1
+   alpha-2) : CH = décompte suisse'`, `ADD CONSTRAINT chk_vat_codes_jurisdiction CHECK (BINARY jurisdiction REGEXP
+   '^[A-Z]{2}$')` (C-1c-9 : forme `BINARY` des migrations récentes, non celle de `companies.country`, AC-1.6).
+   `uq_vat_codes_company_code` **inchangée** (C-1c-12).
+2. `vat_rates` : même colonne et `chk_vat_rates_jurisdiction` ; puis, dans deux instructions distinctes et dans cet
+   ordre, `ADD CONSTRAINT uq_vat_rates_company_jurisdiction_rate_valid_from UNIQUE (company_id, jurisdiction, rate,
+   valid_from)` **puis** `DROP INDEX uq_vat_rates_company_rate_valid_from` (l'ajout d'abord : aucune fenêtre sans clé ; la
+   clé étrangère `fk_vat_rates_company` reste servie par `idx_vat_rates_company_active`, à vérifier en T0 par
+   `SHOW INDEX FROM vat_rates`).
+3. `vat_registrations` : `ADD COLUMN jurisdiction CHAR(2) NOT NULL DEFAULT 'CH'` et `chk_vat_registrations_jurisdiction` ;
+   `ADD COLUMN scheme VARCHAR(20) NOT NULL DEFAULT 'domestic' COMMENT 'Régime : domestic, oss_union, oss_non_union, ioss,
+   foreign_domestic'` et `chk_vat_registrations_scheme CHECK (BINARY scheme REGEXP '^[a-z][a-z_]{0,19}$')` — **forme
+   seulement, aucune liste fermée** (C-1c-10) ; `MODIFY COLUMN vat_number VARCHAR(20) NOT NULL COMMENT 'Numéro TVA
+   normalisé : CHE + 9 chiffres pour CH'` (C-1c-11) ; `DROP CONSTRAINT chk_vat_registrations_vat_number` puis, dans
+   l'instruction suivante, `ADD CONSTRAINT chk_vat_registrations_vat_number CHECK ((BINARY jurisdiction = BINARY 'CH' AND
+   BINARY vat_number REGEXP '^CHE[0-9]{9}$') OR (BINARY jurisdiction <> BINARY 'CH' AND BINARY vat_number REGEXP
+   '^[A-Z0-9]{2,20}$'))` — le format `CHE` reste un filet pour `CH`, jamais une contrainte à élargir.
+4. `accounts` : `DROP CONSTRAINT chk_accounts_role` puis `ADD CONSTRAINT chk_accounts_role` à **quatorze** valeurs, les
+   douze de `20261204000001` plus `ForeignVatPayable` et `ForeignVatRecoverable`, en `BINARY` ; `singleton_role`
+   **inchangée** (les deux rôles neufs ne sont pas des singletons ; l'élargir serait un `MODIFY COLUMN`, P3).
+5. **P1/P3, écrit en tête du fichier** : `ADD COLUMN` avec défaut, `ADD CONSTRAINT`, élargissement de deux `CHECK` par
+   suppression-repose (précédent : `20261204000001`) et remplacement d'une clé unique **par une clé plus large**
+   (`DROP INDEX` n'est pas une opération de P3 : **non breaking à la lettre** ; et au fond : tout ce que l'ancienne clé
+   admettait, la nouvelle l'admet, `jurisdiction` valant `CH` partout). Le **seul** cas de P3 à la lettre est le `MODIFY
+   COLUMN vat_number` : il porte `-- breaking-skip-bump: VARCHAR(12) élargi à VARCHAR(20), même type, NOT NULL et
+   valeurs inchangés ; un binaire antérieur lit et écrit les mêmes numéros (et ne démarre de toute façon pas sur une base
+   migrée, migration inconnue de sqlx)`, que la revue de code confirme (P4). `kesh_version_min_required` inchangé, aucun
+   bump Cargo (P2, P2-bis). Le SQL qui défait la migration est en tête (suppression des colonnes et contraintes neuves,
+   repose de l'ancienne clé, de l'ancien `CHECK` du numéro après retour de `vat_number` à `VARCHAR(12)` — seulement si
+   aucune ligne étrangère n'existe —, de `chk_accounts_role` à douze valeurs si aucun compte ne porte un rôle étranger,
+   `DELETE FROM _sqlx_migrations WHERE version = 20261205000001`).
+6. **Forme de `companies.country`** (`20260418000001_country_code.sql:25-27`) : `CHECK (country REGEXP '^[A-Z]{2}$')`
+   **sans** `BINARY` ; sous `utf8mb4_unicode_ci`, `REGEXP` suit la collation et laisse passer `ch` (note de
+   `20261114000001_multi_currency_settings.sql:23-29`, C-37-1-1). La migration retient la forme `BINARY` ; le défaut de
+   `companies.country` (et de `contacts.country`) est **hors périmètre** et s'ouvre en issue au développement (« on trace
+   toujours »), numéro au Change Log.
+7. **P5** : ligne `20261205000001_vat_jurisdiction.sql` au tableau de `docs/migrations-idempotence-audit.md` (verdict
+   `tracked-by-sqlx` : re-exécution hors sqlx → 1060), en-tête `## Table d'audit (104 migrations)`, ligne `Total`
+   (« + 1 Story 81-1c »), partition **recomptée** (`ls crates/kesh-db/migrations/*.sql | wc -l` = `grep -c '^| \`20'
+   docs/migrations-idempotence-audit.md` = 104). **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/`
+   (sites lus le 2026-12-05 : `kesh-api/tests/sauvegarde_avant_migration.rs:28,43`,
+   `kesh-api/src/pre_upgrade_backup/tests.rs:198,205,520`, `kesh-db/tests/audit_log_company_id_backfill.rs:115`,
+   `kesh-db/tests/lettering_documents_backfill.rs:738,848`), chacun inspecté et déclaré au Change Log. **P7** : DDL seul,
+   le test `every_data_backfill_migration_is_triaged` passe sans entrée (le détecteur classe sur le premier mot-clé :
+   `ALTER`) ; à confirmer en le lançant. **Schéma de test** : `crates/kesh-db/test-schema/0001_schema_squash.sql`
+   resynchronisé, `crates/kesh-db/migrations.sha384` mis à jour, `test_schema_guard.rs` vert.
 
-- `VERSIONS_DES_CHIFFRES` : les versions du formulaire, chacune avec sa date de début (incluse) et de fin (exclue,
-  `None` pour la courante), et ses chiffres dérivés par catégorie :
+Tests (d'abord, `kesh-db/tests/vat_jurisdiction_schema.rs`, base au vrai `MIGRATOR` si la garde du squash l'exige, sinon
+au squash) : un code, un taux, une inscription sans `jurisdiction` prennent `CH`, une inscription prend `domestic` ;
+`'ch'`, `'C'`, `'CHE'` refusés (4025, nom de la contrainte) ; deux taux de même `(company_id, rate, valid_from)` et de
+juridictions différentes acceptés, de même juridiction refusés (1062, nom de la clé neuve) ; `scheme = 'Oss'` refusé,
+`'oss_union'` et `'futur_regime'` acceptés (forme seule) ; inscription `CH` à numéro `DE123456789` refusée, inscription
+`DE` à `DE123456789` acceptée, numéro de 20 caractères accepté ; un compte `ForeignVatPayable` et deux comptes actifs
+`ForeignVatRecoverable` acceptés (non singleton) ; le test de `chk_accounts_role` de `journal_lines_vat_schema.rs:202-207`
+suit (quatorze rôles). Le test de cohérence des singletons (`singleton_list_matches_sql_generation_expression`) reste vert.
 
-  | Version | Du | Au | `normal` | `reduced` | `special` | acquisitions |
+**AC-2 — La juridiction et le régime en Rust (`kesh-core`).** Un module neuf `kesh-core/src/accounting/juridiction.rs`,
+sans I/O : `Juridiction` (deux lettres ASCII majuscules, `Copy`), `Juridiction::CH`, `FromStr` (refus de toute autre
+forme), `as_str`, `est_suisse()`. Dans `vat_settings.rs` : `VatScheme { Domestic, OssUnion, OssNonUnion, Ioss,
+ForeignDomestic }` (**les cinq déclarées**, `ALL`, `as_str` = `domestic`, `oss_union`, `oss_non_union`, `ioss`,
+`foreign_domestic`, `FromStr`) et `regime_admis(Juridiction, VatScheme) -> bool` : `CH` n'admet que `Domestic` ; une
+autre juridiction admet les quatre autres. `valider_champs_inscription` (`vat_settings.rs:794`) prend la juridiction :
+`CH` → `CheNumber` comme aujourd'hui ; autre → numéro rogné, majuscules, `^[A-Z0-9]{2,20}$` (champ `vatNumber`). La doc
+de `ReglageAnnee`, de l'entité `VatYear` et de la table (dans l'en-tête de la migration neuve) dit que **`vat_years` est le
+réglage du décompte suisse** ; la périodicité du guichet unique et de l'IOSS, fixée par la loi, n'y vit pas. Tests :
+formes de `Juridiction` (`CH`, `DE` ; `ch`, `C`, `CHE`, `C1` refusés), table de vérité de `regime_admis` (2 × 5),
+numéro étranger accepté et refusé, numéro suisse inchangé.
+
+**AC-3 — L'accès aux taux par `(juridiction, catégorie, date)`, partout.** Dans `kesh-db/src/repositories/vat_rates.rs`,
+**toute** lecture qui choisit, contrôle ou compare un taux prend une `Juridiction` et filtre `jurisdiction = ?` :
+`find_for_category_at_date(executor, company_id, jurisdiction, category, date)` (la forme générique sur l'exécuteur de
+81-4b est gardée ; **le seul accès** à un taux de catégorie, #395), `list_valid_for_company`, `rates_not_valid`,
+`ensure_rates_valid`, `key_exists_in_tx` (clé `(company_id, jurisdiction, rate, valid_from)`),
+`canonical_category_in_tx`, `has_overlap_in_category` (le non-chevauchement se juge **par juridiction et par
+catégorie**). `list_all_by_company` (historique, export) et `find_by_id_for_company` restent sans filtre et rendent la
+colonne. L'entité `VatRate` et `VAT_RATE_COLS` gagnent `jurisdiction` ; `NewVatRate` aussi, posée à `CH` par la route
+`POST /vat-rates` et par l'installation (C-1c-13) ; `seed_default_swiss_rates_in_tx` écrit `jurisdiction = 'CH'` en
+toutes lettres. **Tous les appelants actuels passent `Juridiction::CH`** : `routes/vat.rs:173`, `:319`, `:408` ;
+`routes/products.rs:41` ; `routes/invoices.rs:678` ; `repositories/credit_notes.rs:482` ; `repositories/invoices.rs:2369` ;
+`repositories/vat_codes.rs:472`, `:476` ; et, après la fusion de 81-4b, son appel de `repositories/vat_lines.rs` (AC-7),
+qui passe la juridiction **du code**. La doc du module (`vat_rates.rs:15-35`) le dit. `GET /vat-rates` (liste datée) ne
+rend donc que les taux `CH` ; `?history=true` les rend tous ; chaque taux porte `jurisdiction` (C-1c-14). La garde
+`crates/kesh-api/tests/vat_rates_acces_garde.rs` gagne une assertion : toute requête `FROM vat_rates` de ce fichier, hors
+`list_all_by_company`, `find_by_id_for_company` et le décompte de contrôle du seed, porte `jurisdiction = ?` (sonde
+négative : une copie du fichier sans la clause la fait rougir, testée sur la fonction pure de la garde). Tests
+(`kesh-db/tests/vat_rates_repository.rs`, `vat_rates_at_date.rs`) : un taux `DE` `normal` à 19 % en fixture ne sort ni de
+`find_for_category_at_date(CH, "normal", …)` ni de `GET /vat-rates`, n'accepte pas une facture à 19 % (`rates_not_valid`
+le refuse) et ne chevauche pas le `normal` suisse ; un taux `DE` à 8,10 % du 2024-01-01 coexiste avec le suisse (clé).
+
+**AC-4 — La catégorie et le chiffre d'un code, par juridiction.** `rate_category` reste **sans liste fermée** (aucun
+`CHECK` neuf ; celui de `20261203000001` ne contrôle que la non-vacuité) ; à l'enregistrement d'un code, la catégorie
+est contrôlée contre les catégories des taux **de la juridiction du code** (`routes/vat_codes.rs:346`, appel de
+`canonical_category_in_tx` avec `code.jurisdiction`, `CH` pour tout code créé par l'API). `form_box` est **documenté
+comme « chiffre du décompte suisse »**, pour tout code, quelle que soit sa juridiction : doc de `VatCodeKind::form_boxes`
+(`vat_codes.rs:65-77`), de `VatCodeRules`, de l'entité `kesh-db/src/entities/vat_code.rs`, en-tête de la migration neuve
+(le `COMMENT` de `20261203000001` n'est pas modifié, P8) et `docs/api-external.md` ; la liste fermée des chiffres
+(200 à 910) ne s'élargit jamais. `VatCodeResponse` (`routes/vat_codes.rs:84-127`) gagne `jurisdiction` (toujours rendu) ;
+l'entité `VatCode` et ses colonnes aussi. Le corps de `POST` et `PUT /vat-codes` **ne l'accepte pas** (un champ inconnu
+suit la règle actuelle de l'extracteur) ; `PUT` garde la juridiction du code. Tests : réponse `jurisdiction: "CH"` ; un
+code `DE` de fixture garde `DE` après un `PUT` qui change son libellé ; un code dont la catégorie n'existe qu'en `DE`
+(fixture `DE`, catégorie `standard`) est refusé pour un code `CH` (`rateCategory`).
+
+**AC-5 — Les inscriptions : juridiction, régime, et le statut suisse seul.** L'entité `VatRegistration` et
+`REGISTRATION_COLS` (`repositories/vat_settings.rs:22-23`) gagnent `jurisdiction` et `scheme`. **Les lectures du réglage
+suisse ne voient que les inscriptions `CH` / `domestic`** : `load_for_company_on` (`:44-63`), `status_at_on` (`:82-121`)
+et `find_registration_for_company` (`:151`) filtrent `jurisdiction = 'CH' AND scheme = 'domestic'` (deux constantes
+liées, non écrites dans le SQL) — sans quoi une inscription au guichet unique rendrait la société « assujettie » en
+Suisse (hypothèse muette, critère (d)). `create_registration_in_tx` (`:167`) écrit `CH` et `domestic` en toutes lettres ;
+`update`/`delete` d'une inscription étrangère par les routes suisses → `404` (lue par `find_registration_for_company`).
+`GET /vat-settings` ne rend que les inscriptions suisses, **réponse inchangée** (C-1c-15) ; `docs/api-external.md` le dit
+(« inscriptions au registre suisse des assujettis »). Les contrôles de chevauchement et de couverture (`controler_inscription`,
+`couverture`) ne voient donc qu'elles. Tests (`kesh-db/tests/vat_settings_repository.rs`, `kesh-api/tests/…vat_settings…`) :
+société avec la seule inscription `DE`/`oss_union` en fixture → `status_at` `NonAssujetti` ; inscription `CH` et `DE`
+chevauchantes → aucun refus de chevauchement ; `DELETE /vat-settings/registrations/{id DE}` → `404` ; numéro `CH` toujours
+contrôlé (modulo 11).
+
+**AC-6 — Les rôles de compte de TVA étrangère.** `ForeignVatPayable` (« TVA étrangère due ») et `ForeignVatRecoverable`
+(« TVA étrangère récupérable ») ajoutés à `AccountRole` dans `kesh-core/src/chart_of_accounts/mod.rs:51-115` et
+`kesh-db/src/entities/account.rs:95-215` (`ALL` à quatorze, `as_str`, `FromStr`) : **non singletons** (les trois sites de
+`is_singleton`, liste commentée `:122-150`) ; un compte d'actif ou de passif (règle bilan/résultat inchangée) ;
+`is_vat_account` (`account.rs:158`) **vrai** pour eux (un compte de TVA étrangère ne porte jamais de code par défaut :
+`repositories/accounts.rs:895`, refus `VAT_DEFAULT_ON_VAT_ACCOUNT`). Le test du bilan (`kesh-report/src/balance_sheet.rs:500-520`,
+partition des rôles non equity) les ajoute **s'il est exhaustif à la compilation** ; sinon rien n'y change (T0).
+Frontend, sur les sites de 81-5b : `ACCOUNT_ROLES` et le type `AccountRole` (`features/accounts/accounts.types.ts`),
+`ROLE_FALLBACK` de `routes/(app)/accounts/+page.svelte:68-79`, `VAT_ACCOUNT_ROLES` de
+`features/journal-entries/vat-lines.ts:13` (`isVatAccountRole`) ; clés `account-role-foreign-vat-payable` et
+`account-role-foreign-vat-recoverable` dans les quatre catalogues (C-1c-20). Tests : `kesh-core` (`ALL`, singletons),
+`kesh-db` (deux comptes `ForeignVatRecoverable` actifs ; défaut de code refusé sur un compte `ForeignVatPayable`),
+`kesh-api` (`POST /accounts` avec le rôle ; refus du défaut), Vitest (`accounts.test.ts`, `vat-lines.test.ts`,
+libellé à l'écran).
+
+**AC-7 — Le contrôle des lignes de TVA par juridiction (reprise de 81-4b).** Sites de 81-4b (branche, `vat_lines.rs`
+de `kesh-core`, lignes citées au commit `8f1db4da1`) — **aucun AC de 81-4b ne change d'objet** ; ses refus s'étendent :
+
+1. `CodeLu` (`:118`) gagne `jurisdiction: Juridiction` ; `kesh-db/src/repositories/vat_lines.rs` `code_lu` (`:43-54`)
+   la lit ; les fixtures de `vat_lines_tests.rs` (`fn code`, `:54`) la posent à `CH`.
+2. `CodeLu::exige_l_assujettissement` (`:136`) rend **faux** pour un code non `CH` : l'assujettissement **suisse** ne
+   juge pas un code étranger (rang 3, et la proposition qui l'emploie). Q-1c-5.
+3. Rang 4 (`NotValidForMethod`) : inchangé, pour tous les codes (un code étranger de fixture est valide pour les trois
+   méthodes).
+4. Rang 5 (`TaxLineNotAllowed`, `:430`) : **seulement pour un code `CH`** — en TDFN ou en taux forfaitaire, la ligne de
+   TVA d'un code étranger est admise (note § 5.3).
+5. Rang 6 (`TaxLineNotOnVatAccount`, `:432-440`) : une ligne `tax` d'un code `CH` va sur `VatPayable` ou
+   `VatRecoverable` (les rôles différés restant à TVA-7, comme aujourd'hui), celle d'un code étranger sur
+   `ForeignVatPayable` ou `ForeignVatRecoverable` ; une ligne `tax` sur un compte **d'aucun** de ces rôles rend le rang 6
+   tel quel.
+6. **Rang 6 bis, neuf** : une ligne `tax` sur un compte de TVA **de l'autre juridiction** (code `CH` sur un compte
+   `Foreign*`, code étranger sur un compte de TVA suisse ou différé) → `CodeRefusTva::TaxLineJurisdictionMismatch`,
+   `VAT_TAX_LINE_JURISDICTION_MISMATCH` (`400`, par ligne, `details.line`), placé entre les rangs 6 et 7 dans
+   `CodeRefusTva` (`:252`, ordre dérivé `PartialOrd`) et dans `controler_lignes` ; message
+   `error-vat-line-tax-line-jurisdiction-mismatch` dans les quatre catalogues (patron de
+   `error-vat-line-tax-line-not-on-vat-account`, `fr-CH/messages.ftl:4967` de la branche) ; traduction dans
+   `kesh-api/src/errors.rs` (patron `C::TaxLineNotOnVatAccount => par_ligne(`, `:2039` de la branche) ; table des
+   erreurs de `docs/api-external.md` (C-1c-16).
+7. Rang 7 (`est_compte_de_tva`, `:382`) : les rôles `Foreign*` comptent comme comptes de TVA (une ligne de base n'y va
+   pas).
+8. Avertissements : la table des taux de `controler_lignes` (`taux: HashMap<String, Option<Decimal>>`, et sa
+   construction `vat_lines.rs` de `kesh-db`, `:89-98`) est **clée par `(Juridiction, String)`** ; le taux d'un code se lit
+   par `find_for_category_at_date(…, code.jurisdiction, catégorie, date)` ; la part déductible (`:495`,
+   `sur_impot_prealable`) vaut aussi pour `ForeignVatRecoverable`.
+
+Tests d'abord (`vat_lines_tests.rs` et `kesh-api/tests/journal_entries_vat_e2e.rs` de 81-4b, helper SQL `code(…)` étendu
+d'une juridiction) : code `DE` de fixture et comptes `Foreign*` — en effective, `tax` `DE` sur `ForeignVatPayable`
+accepté ; en TDFN, accepté, et `tax` `CH` toujours refusé `VAT_TAX_LINE_NOT_ALLOWED` ; société non assujettie en Suisse,
+ligne `DE` acceptée (rang 3 muet) ; `tax` `CH` sur `ForeignVatRecoverable` et `tax` `DE` sur `VatPayable` →
+`VAT_TAX_LINE_JURISDICTION_MISMATCH` ; `tax` `DE` sur un compte de charge → `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` ; ligne de
+base `DE` sur `ForeignVatPayable` → `VAT_BASE_LINE_ON_VAT_ACCOUNT` ; avertissement base × taux d'un groupe `DE` lu au taux
+`DE` (fixture 19 %), non au taux suisse ; un test de rang qui place 6 bis entre 6 et 7.
+
+**AC-8 — Le jeu suisse définitif.** `JEU_SUISSE` (`kesh-core/src/accounting/vat_codes.rs:392`) compte les
+**vingt-sept** codes du tableau, dans cet ordre, chacun valide par `valider_code`, codes et clés uniques sans casse,
+chaque code ≤ 16 caractères, **lettres majuscules ASCII seulement** (le nom ne porte plus de chiffre). `CodeDuJeu`
+gagne `description_key`. Tests : `jeu_suisse_vingt_sept_codes_valides_et_uniques` remplace
+`jeu_suisse_vingt_et_un_codes_…` (`:795`) ; `jeu_suisse_aucun_code_ne_porte_de_chiffre` (`^[A-Z]+$`) ; chaque code a ses
+deux clés ; `CHIFFRES_COUVERTS` (`:509`) devient la liste des chiffres **fixes** du jeu (205, 220, 221, 225, 230, 235, 280,
+400, 405, 410, 415, 420, 900, 910) et un test neuf vérifie que le jeu couvre aussi, à toute date d'une version, chacun des
+chiffres dérivés de cette version (AC-9).
+
+**AC-9 — Le chiffre daté.** Un module neuf `kesh-core/src/accounting/vat_chiffres.rs`, sans I/O :
+
+- `VERSIONS_DES_CHIFFRES` : les versions du formulaire, chacune avec sa date de début (incluse) et de fin (exclue, `None`
+  pour la courante), et sa table « genre et catégorie → chiffre » :
+
+  | Version | Du | Au | sale `normal` | sale `reduced` | sale `special` | acquisition (toute catégorie) |
   |---|---|---|---|---|---|---|
   | 2018 | 2018-01-01 | 2024-01-01 | 302 | 312 | 342 | 382 |
   | 2024 | 2024-01-01 | — | 303 | 313 | 343 | 383 |
 
-  chaque nombre étant une **constante nommée** (`CHIFFRE_VENTE_NORMAL_2024` …) dont le commentaire dit qu'il est **à
-  confirmer** sur le formulaire 2024 (conception § 3.1, Q-1c-1) ;
+  chaque nombre étant une **constante nommée** (`CHIFFRE_VENTE_NORMAL_2024`, `CHIFFRE_ACQUISITION_2018` …) dont le
+  commentaire dit qu'elle est **à confirmer** (Q-1c-1 ; l'acquisition agrégée en une ligne : C-1c-21) ;
 - `chiffre_du_code(kind, form_box, rate_category, date) -> Option<u16>` : le `form_box` s'il est posé (chiffre fixe) ;
-  sinon, pour `sale`, le chiffre de la catégorie dans la version qui couvre `date` ; pour `acquisition`, le chiffre des
-  acquisitions de cette version ; `None` pour une date antérieure à la première version, une catégorie inconnue de la
-  table (catégorie propre à la société) ou un autre genre ;
-- la version se choisit par la **date de l'opération** (celle du taux), non par la période déclarée : une vente de
-  décembre 2023 déclarée en 2024 va au 302 (C-1c-4).
+  sinon, pour `sale` et `acquisition`, le chiffre de la catégorie dans la version qui couvre `date` ; `None` pour une
+  date antérieure à la première version, une catégorie absente de la table (catégorie propre à la société), un autre
+  genre ;
+- la version se choisit par la **date de l'opération** (celle du taux), non par la période déclarée (C-1c-4, Q-1c-3).
 
-Tests (d'abord) : bornes de chaque version (2017-12-31 → `None`, 2018-01-01 → 302, 2023-12-31 → 302, 2024-01-01 → 303),
-chaque catégorie, l'acquisition, un chiffre fixe rendu tel quel à toute date, une catégorie inconnue → `None` ; les
-versions se suivent sans trou ni chevauchement ; les chiffres dérivés n'appartiennent à aucun `form_boxes()`.
+Tests d'abord : bornes (2017-12-31 → `None`, 2018-01-01 → 302, 2023-12-31 → 302, 2024-01-01 → 303), chaque catégorie,
+l'acquisition aux deux catégories, un chiffre fixe rendu tel quel à toute date, catégorie inconnue → `None` ; versions
+sans trou ni chevauchement ; aucun chiffre dérivé n'appartient à `form_boxes()`.
 
-**AC-3 — `valider_code` suit le chiffre daté.** Dans `valider_code` (`vat_codes.rs:298`) et `form_boxes()` (`:67`) :
+**AC-10 — `valider_code` suit le jeu.** Dans `valider_code` (`vat_codes.rs:298`), `form_boxes()` (`:67-77`) et
+`categorie_exigee` (`:274-283`) :
 
-- `sale` admet en plus **235**, catégorie **exigée** (comme 205) ; `categorie_exigee` (`:274`) gagne `(Sale, Some(235))` ;
-- `acquisition` n'a **plus de chiffre fixe** : `form_boxes()` rend `&[]`, l'absence de chiffre est admise (dérivé),
-  la catégorie reste exigée, et un chiffre posé est refusé par un refus neuf `FormBoxDerived(kind)` (« le chiffre de ce
-  genre se déduit du taux à la date : n'en posez pas », champ `formBox`) ;
-- la doc de `valider_code` (tableau au-dessus de `:298`) et celle du genre `Acquisition` (`:37`) suivent.
+- `sale` admet **235**, catégorie **exigée** (comme 205) ;
+- `acquisition` n'a **plus de chiffre fixe** : `form_boxes()` rend `&[]`, l'absence de chiffre est admise (dérivé), la
+  catégorie reste exigée ; un chiffre posé est refusé par un refus neuf `FormBoxDerived(kind)` (« le chiffre de ce genre
+  se déduit du taux à la date : n'en posez pas », champ `formBox`) ;
+- `correction` **415** : catégorie **exigée** (410 et 420 : interdite) ;
+- une fonction publique `chiffre_facultatif(kind) -> bool` (`sale`, `acquisition`) dit quels genres admettent l'absence
+  de chiffre ; `valider_code` et la garde G31 (AC-13) la lisent ;
+- la doc de `valider_code` (tableau au-dessus de `:298`) et du genre `Acquisition` (`:37`) suivent.
 
-`CHIFFRES_COUVERTS` (`:509`) devient la liste des chiffres **fixes** du jeu (205, 220, 221, 225, 230, 235, 280, 400,
-405, 410, 415, 420, 900, 910) ; un test neuf vérifie que le jeu couvre aussi, à toute date d'une version, chacun des
-chiffres dérivés de cette version. Tests : `vente_235_exige_une_categorie`, `acquisition_sans_chiffre_admise`,
-`acquisition_chiffre_pose_refuse` (383 et 382 refusés, `FormBoxDerived`, champ `formBox`), et les tests existants
-réécrits (`acquisition_383_exige_une_categorie` `:664`, `chiffre_hors_de_son_genre_refuse` `:698`).
+Tests : `vente_235_exige_une_categorie`, `acquisition_sans_chiffre_admise`, `acquisition_chiffre_pose_refuse` (383 et 382
+refusés, `FormBoxDerived`, champ `formBox`), `correction_415_exige_une_categorie`, `correction_410_420_sans_categorie` ;
+réécrits : `acquisition_383_exige_une_categorie` (`:664`), `chiffre_hors_de_son_genre_refuse` (`:698`). Le refus neuf a
+son message dans les quatre catalogues (le refus d'un code est traduit par champ, patron de 81-1a).
 
-**AC-4 — Le miroir de l'écran.** Les tables gardées de l'écran (`vat-codes.rules.ts`, `vat-codes-labels.ts`) suivent :
-235 ajouté (libellé « Diminutions de la contre-prestation »), 383 retiré des chiffres proposables, acquisition sans
-chiffre ; le dialogue de 81-1b propose « chiffre déduit du taux à la date » pour `sale` sans chiffre **et** pour
-`acquisition`. Les gardes **G31** et **G32** (`crates/kesh-api/tests/textes_coherents.rs:4980` et suivantes) restent
-vertes sans changement de leur code ; si l'extracteur ne sait pas lire une liste vide de chiffres pour un genre, il est
-adapté avec un test de sa fonction pure. Les quatre catalogues gagnent `vat-codes-box-235` et le refus neuf.
+**AC-11 — Les bases où l'ancien jeu est installé.** Aucune migration n'écrit de données. L'action explicite *Installer
+le jeu suisse* (`POST /api/v1/vat-codes/swiss-set`, `routes/vat_codes.rs:644` ; `install_swiss_set_in_tx`,
+`repositories/vat_codes.rs:441-506`) **renomme d'abord l'ancien jeu**, puis installe ce qui manque :
 
-**AC-5 — Les bases où l'ancien jeu est installé.** Aucune migration n'écrit de données, et aucune n'est ajoutée
-(C-1c-3). L'action explicite *Installer le jeu suisse* (`POST /api/v1/vat-codes/swiss-set`,
-`routes/vat_codes.rs:644` ; `install_swiss_set_in_tx`, `repositories/vat_codes.rs:441`) **renomme d'abord l'ancien
-jeu** puis installe ce qui manque :
-
-- `REMPLACEMENTS_JEU_1A` (kesh-core) : les vingt et un couples `(ancien, nouveau)` de la colonne *Remplace* ;
-- pour chaque couple, si l'ancien code existe **et** porte encore sa définition d'origine (`label` = l'ancienne clé
-  `vat-code-std-…`, même genre, même catégorie, même chiffre) **et** que le nouveau code est absent : `UPDATE` du `code`
-  et du `label` (nouvelle clé) **sur la même ligne** (même `id` : les lignes d'écriture, les défauts de comptes et les
-  équivalences qui le désignent le gardent), et, pour `383` → `APSETR`, `form_box` vidé (chiffre dérivé, AC-3) ;
-  `version` incrémentée ;
-- sinon le couple est **ignoré**, avec sa raison : `target_exists` (le nouveau code est pris) ou `modified` (l'ancien a
-  été modifié par l'utilisateur) — rien n'est fusionné, rien n'est supprimé ;
-- le compte rendu (`SwissSetReport`, `:363` et suivantes) gagne `codesRenamed: [{ from, to }]` et
-  `renamesSkipped: [{ from, to, reason }]` ; `installed_anything()` compte un renommage ; l'entrée d'audit
-  `vat_code.swiss_set_installed` porte les deux listes (`snake_case`) ;
-- l'ordre des verrous reste `companies → vat_codes → vat_rates`, dans la même transaction ; l'onboarding
+- `REMPLACEMENTS_JEU_1A` (`kesh-core`) : les vingt et un couples `(ancien, nouveau)` de la colonne *Remplace* (bijection
+  sur les vingt et un anciens codes, testée) ;
+- pour chaque couple, si l'ancien code existe **et** porte encore sa définition d'origine (`label` = son ancienne clé
+  `vat-code-std-…`, genre, chiffre, catégorie, méthodes, part déductible 100, `jurisdiction = CH`) **et** que le nouveau
+  code est absent, la **même ligne** (même `id` : les lignes d'écriture, les défauts de compte et les équivalences qui la
+  désignent la gardent) reçoit **la définition entière** du nouveau code (code, clé de libellé, chiffre, catégorie,
+  méthodes), `version` incrémentée ;
+- sinon le couple est **ignoré**, avec sa raison : `target_exists` (le nouveau code est pris), `modified` (l'ancien a été
+  modifié), ou `in_use` — la nouvelle définition change un **champ gelé** (genre, chiffre, catégorie, méthodes : la règle
+  de `PUT` d'un code employé, `routes/vat_codes.rs:497-499`) d'un code **employé** (`references_of_in_tx`) : `383` →
+  `APSETR` (chiffre vidé) et `415` → `COR` (catégorie posée) (C-1c-18, Q-1c-7). Rien n'est fusionné, rien n'est supprimé ;
+  un nouveau code dont le renommage est ignoré pour `modified` ou `in_use` s'installe ensuite **comme un code neuf**
+  (l'ancien reste, l'utilisateur le désactive) ;
+- `SwissSetReport` (`:363` et suivantes) gagne `codes_renamed: Vec<(String, String)>` et
+  `renames_skipped: Vec<(String, String, RenameSkipReason)>` ; `to_json` rend `codesRenamed: [{ from, to }]` et
+  `renamesSkipped: [{ from, to, reason }]` (en `snake_case` pour l'audit) ; `installed_anything()` compte un renommage ;
+  l'entrée d'audit `vat_code.swiss_set_installed` porte les deux listes ;
+- ordre des verrous inchangé (`companies → vat_codes → vat_rates`), même transaction ; l'onboarding
   (`onboarding.rs:1216`) et la démonstration (`kesh-seed`) appellent la même fonction : une société neuve n'a rien à
-  renommer.
+  renommer ;
+- les anciennes clés `vat-code-std-vn` … `vat-code-std-420` sont **retirées** des quatre catalogues (C-1c-5) ; un
+  `.keshbackup` antérieur qui porte l'ancien jeu se réimporte tel quel, puis *Installer le jeu suisse* le renomme.
 
-Les anciennes clés `vat-code-std-vn` … `vat-code-std-420` sont **retirées** des quatre catalogues (C-1c-5). Tests
-(dépôt, `kesh-db/tests/vat_codes_repository.rs`) : base portant l'ancien jeu → vingt et un renommages, quatre
-installations (`EXONERE`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`), ids conservés, une ligne d'écriture et un défaut de compte
-codés `VN` désignent ensuite `TVA` ; ancien code au libellé modifié → `modified` ; nouveau code déjà pris →
-`target_exists` ; seconde installation → rien (pas d'entrée d'audit) ; société neuve → vingt-cinq installations.
+Tests (`kesh-db/tests/vat_codes_repository.rs`) : base portant l'ancien jeu (posé par SQL en fixture) → vingt et un
+renommages, six installations (`EXONERE`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `APSETRRED`, `CORRED`), ids conservés ; une ligne
+d'écriture et un défaut de compte codés `VN` désignent ensuite `TVA` ; `415` employé → `in_use`, `COR` installé à côté ;
+`383` employé → `in_use` ; ancien code au libellé modifié → `modified` ; nouveau code déjà pris → `target_exists` ; seconde
+installation → rien (aucune entrée d'audit) ; société neuve → vingt-sept installations, aucun renommage.
 
-**AC-6 — Le chiffre et le taux à la date, par l'API.** `GET /api/v1/vat-codes` accepte un paramètre facultatif
+**AC-12 — Le chiffre et le taux à la date, par l'API.** `GET /api/v1/vat-codes` accepte un paramètre facultatif
 `date=AAAA-MM-JJ` (même analyse et même refus que le `?date=` de 81-2a : `400 VALIDATION_ERROR` qui nomme `date`, bornes
-de date stockable). Avec lui, chaque code porte `atDate: { date, rate, formBox }` : `rate`, le taux de sa catégorie à
-cette date par `vat_rates::find_for_category_at_date` (`repositories/vat_rates.rs:226`), en chaîne décimale comme
-`VatRateResponse`, `null` sans catégorie ou sans taux à la date ; `formBox`, `chiffre_du_code` (AC-2). Sans `date`, la
-réponse est **inchangée** (aucun `atDate`). Le champ `formBox` existant reste le chiffre **posé** (`null` pour un chiffre
-dérivé). Ajout au contrat, non breaking ; `docs/api-external.md` (ligne `:242` et la section des codes) le décrit, avec
-les codes lisibles et le renommage de l'AC-5. Tests (`kesh-api/tests/vat_codes_e2e.rs`) : `TVA` à 2023-06-30 → `7.70`
-et 302, à 2024-01-01 → `8.10` et 303 ; `APSETR` → 382 / 383 ; `EXPORT` → `rate: null`, 220 ; date invalide → 400 ;
-sans `date`, corps égal à celui d'avant (instantané des clés).
+de date stockable, `dates_recues::borner`). Avec lui, chaque code porte `atDate: { date, rate, formBox }` : `rate`, le
+taux de sa catégorie **dans sa juridiction** à cette date (`find_for_category_at_date`), chaîne décimale comme
+`VatRateResponse`, `null` sans catégorie ou sans taux ; `formBox`, `chiffre_du_code` (AC-9). Sans `date`, aucun `atDate`.
+Le champ `formBox` existant reste le chiffre **posé** (`null` pour un chiffre dérivé). Les taux des catégories se lisent
+**une fois par (juridiction, catégorie)**, non par code. Ajout au contrat, non breaking. Tests
+(`kesh-api/tests/vat_codes_e2e.rs`) : `TVA` à 2023-06-30 → `7.70` et 302, à 2024-01-01 → `8.10` et 303 ; `APSETR` → 382 /
+383 ; `EXPORT` → `rate: null`, 220 ; `date` invalide ou hors bornes → 400 ; sans `date`, clés égales à celles d'avant plus
+`jurisdiction`.
 
-**AC-7 — Le sélecteur unique : composant et fonctions pures.** `frontend/src/lib/features/vat-codes/VatCodeSelect.svelte`
-(un seul composant) et `vat-code-select.ts` (fonctions pures, testées d'abord) :
+**AC-13 — L'écran des codes : ce que G31, G32 et les règles imposent.** (`frontend/src/lib/features/vat-codes/`)
 
-1. **Options** : les codes actifs valides pour la méthode donnée (`method`, ou toutes si `null`), **filtrés par le type
-   de compte** (`accountType`) selon `GENRES_PAR_TYPE_DE_COMPTE` (C-1c-7 : `Revenue` → `sale`, `outside` ; `Expense` →
-   `purchase`, `acquisition`, `correction` ; `Asset` → `purchase`, `acquisition` ; `Liability` → `outside` ; sans type,
-   aucun filtre) ; puis une entrée **« Autres codes… »** qui déplie les codes actifs valides pour la méthode mais hors de
-   ce filtre. Un code non valide pour la méthode n'est jamais offert ; la **valeur courante** (code inactif, ou non
-   valide pour la méthode) reste affichée et choisie, marquée « (inactif) » ou « (hors méthode) ».
-2. **Libellé** d'une option : « nom clair, taux à la date (CODE · chiffre) », p. ex. « Impôt préalable — investissements
-   et charges, 8,1 % (IPI · 405) » ; sans taux (régime sans catégorie, ou aucun taux à la date) : « Exportation (art. 23
-   al. 2 ch. 1 LTVA) (EXPORT · 220) » ; sans chiffre connu à la date : « … (TVA) ». Le nom vient de `codeLabel`
-   (`vat-codes-labels.ts:85`), le taux au format suisse de l'application (formateur existant, relu à T0), le gabarit par
-   **un** message à arguments `vat-code-select-option` (et ses deux variantes sans taux, sans chiffre), jamais une clé
-   fabriquée.
-3. **Date** : le taux et le chiffre suivent la date de l'opération. Un chargeur daté `CodesALaDate`
-   (`vat-codes-at-date.svelte.ts`, patron de `TauxALaDate`, `features/vat-rates/vat-rates-at-date.svelte.ts:44` : un
-   seul site d'appel, compteur de séquence, réponse périmée ignorée, liste affichée gardée sur échec, `charger(date)`
-   seulement pour une date stockable) appelle `listVatCodes({ date, includeInactive: true })` ; le composant reçoit la
-   liste et se recalcule quand elle change. Le changement de date ne change **jamais** la valeur choisie.
-4. **Recherche** : par nom traduit (sans casse ni accents), par code, par chiffre (posé ou à la date) ; « 405 » trouve
-   `IPI`, `IPIRED`, `IPIHEB` ; « invest » les mêmes.
-5. **Pendant la saisie** (propriétés `accountDefault` et `provenance`) : sans code, l'entrée vide s'affiche « Aucune » ;
-   quand la valeur vient d'une proposition (`provenance` = `account` ou `equivalence`, valeur non choisie par
-   l'utilisateur), le champ affiche « Selon compte : <libellé> » (ou « Selon compte, équivalent pour la méthode :
-   <libellé> ») ; la **valeur liée reste l'identifiant réel du code** — c'est lui qui part à l'enregistrement. **Relue**,
-   une ligne dont le code égale le défaut de son compte affiche « <libellé> (défaut du compte) ». Choisir une option,
-   ou « Aucune », marque la valeur comme choisie (événement `onchoose`, que l'appelant emploie pour son état « choisi »).
-6. **Accessibilité et tests** : combobox clavier (flèches, Entrée, Échap), patron d'`AccountAutocomplete.svelte`
-   (`features/journal-entries/`), propriété `idPrefix`, `data-testid` `{idPrefix}-vat-code` (champ),
-   `{idPrefix}-vat-code-option-{code}` (option), `{idPrefix}-vat-code-others` (« Autres codes… »). `disabled` et
-   `hint` (phrase sous le champ désactivé).
+- `vat-codes.rules.ts` (`VAT_CODE_RULES`) : `{ kind: 'sale', formBox: 235, category: 'required' }` ajoutée ;
+  `{ kind: 'acquisition', formBox: 383, … }` remplacée par `{ kind: 'acquisition', formBox: null, category: 'required' }` ;
+  `{ kind: 'correction', formBox: 415, category: 'required' }`. G31 (`crates/kesh-api/tests/textes_coherents.rs:4837`,
+  `:4980` et suivantes) reste verte ; si sa lecture du serveur suppose que seul `sale` admet l'absence de chiffre, elle
+  lit `chiffre_facultatif` (AC-10), avec un test de sa fonction pure.
+- `vat-codes-labels.ts` (`VAT_CODE_FORM_BOX_LABELS`, `:39-55`) : 235 ajouté (« Diminutions de la contre-prestation »),
+  383 retiré ; G32 verte ; quatre catalogues : `vat-codes-box-235` ajoutée, `vat-codes-box-383` retirée ;
+  `MOTIFS_DYNAMIQUES` de `i18n-keys.test.ts` suit.
+- Le dialogue (`VatCodeDialog.svelte`) propose « chiffre déduit du taux à la date » pour `sale` **et** `acquisition`
+  sans chiffre ; la liste de l'écran montre pour un chiffre dérivé « déduit du taux (303 aujourd'hui) » (lu par
+  `GET /vat-codes?date=<aujourd'hui de Zurich>`, AC-12) et, sous le nom clair, la **description** du code du jeu
+  (`codeDescription`, à côté de `codeLabel`, `vat-codes-labels.ts:85` ; un texte libre n'a pas de description).
+- Le compte rendu de l'installation (page `routes/(app)/settings/vat-codes/`) liste les codes renommés (« VN → TVA ») et
+  les renommages ignorés avec leur raison (`modified`, `target_exists`, `in_use`, par `skipReasonLabel` étendu).
+- Les trois `<select>` d'équivalence (`VatCodeDialog.svelte:428-440`) **ne changent pas** ici (81-1d).
 
-Tests Vitest d'abord : fonctions pures (filtre par type × méthode, « Autres codes », valeur courante inactive ou hors
-méthode, libellé avec et sans taux ou chiffre, recherche, texte de provenance, « (défaut du compte) ») ; composant
-(banc `VatCodeSelectHarness.svelte` qui lie `value`) ; chargeur (réponse périmée, échec qui garde la liste, date non
-stockable ignorée).
+Tests Vitest : `vat-codes.rules.test.ts`, `vat-codes-labels.test.ts`, `VatCodeDialog.test.ts`, `vat-codes-page.test.ts`
+(liste avec chiffre déduit et description, compte rendu des renommages).
 
-**AC-8 — Le sélecteur sur l'écran des codes.** Les trois `<select>` d'équivalence du dialogue
-(`VatCodeDialog.svelte:428-440`) emploient `VatCodeSelect` (méthode de l'équivalence comme filtre, sans type de compte,
-« Aucune » pour l'absence d'équivalent, le code édité exclu, liste chargée à la date du jour de Zurich). Les tests de la
-page et du dialogue (`vat-codes-page.test.ts`, `VatCodeDialog.test.ts`) suivent ; la liste de l'écran montre aussi, pour
-un chiffre dérivé, « déduit du taux (303 aujourd'hui) ».
+**AC-14 — Textes, quatre locales.** Les vingt-sept noms clairs et vingt-sept descriptions du jeu, `vat-codes-box-235`, le
+refus `FormBoxDerived`, le refus `VAT_TAX_LINE_JURISDICTION_MISMATCH`, les deux rôles, le chiffre déduit, les raisons
+`modified`, `target_exists`, `in_use` et le libellé d'un renommage, dans `fr-CH`, `de-CH`, `it-CH`, `en-CH`, **codes non
+traduits**. Gardes : `vat_codes_libelles.rs` (libellés **et descriptions** du jeu dans les quatre locales), G31, G32,
+`sitesTotal` de `i18n-keys.test.ts` (`:1474`) **recompté** après coup, `npm run lint-i18n-ownership`, garde des libellés
+en dur. Aucun nom de logiciel tiers dans les textes.
 
-**AC-9 — Textes, quatre locales.** Les vingt-cinq libellés du jeu et les messages neufs (gabarit d'option, « Aucune »,
-« Selon compte : … », « (défaut du compte) », « Autres codes… », « (inactif) », « (hors méthode) », recherche sans
-résultat, refus `FormBoxDerived`, raisons `modified` et `target_exists`, chiffre déduit) dans `fr-CH`, `de-CH`, `it-CH`,
-`en-CH`, **codes non traduits**. Gardes : `vat_codes_libelles.rs` (libellés du jeu dans les quatre locales), G31, G32,
-`sitesTotal` de `i18n-keys.test.ts` (`:1474`) **recompté** après coup, `MOTIFS_DYNAMIQUES` (famille `vat-codes-box-`
-à quinze entrées), `npm run lint-i18n-ownership`, garde des libellés en dur.
+**AC-15 — Sauvegarde et export.** Les quatre colonnes neuves (`vat_codes.jurisdiction`, `vat_rates.jurisdiction`,
+`vat_registrations.jurisdiction`, `vat_registrations.scheme`) sont inscrites à `ABSENCES_ADMISES_EPIC_37`
+(`kesh-db/src/backup.rs:176`, `Absence::Colonne`, migration `20261205000001`) : une sauvegarde antérieure se réimporte,
+colonnes à leur défaut (`CH`, `domestic`) ; le test de la liste (colonne présente au schéma, non obligatoire, créée par le
+SQL de la migration) passe. L'export global (`kesh-api/src/exports/csv_tables.rs`) ajoute `jurisdiction` **en fin de
+ligne** de `vat_codes.csv` et `vat_rates.csv`, `jurisdiction` puis `scheme` en fin de `vat_registrations.csv` ; les
+colonnes d'avant ne bougent pas ; `docs/api-external.md` décrit l'ordre. Tests : `admin_full_import_e2e.rs` (aller-retour
+avec un code, un taux et une inscription `DE` de fixture ; import d'une sauvegarde sans les colonnes),
+`exports_global_e2e.rs` (en-têtes).
 
-**AC-10 — Manuel FR.** `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (section *Codes TVA*, `:571-650`,
-où le jeu est énuméré par ses anciens codes, `:623-626`) : les vingt-cinq codes par groupe, le chiffre déduit du taux à
-la date (302 avant 2024, 303 depuis), le renommage de l'ancien jeu par *Installer le jeu suisse*, le sélecteur (filtre,
-« Autres codes… », recherche, libellé). `administration/premier-demarrage.tex:472` (« n'ajoute que ce qui manque et ne
-modifie rien ») suit l'AC-5. Garde G1 du manuel verte ; aucun PDF commité.
+**AC-16 — Documentation.** `docs/api-external.md` : `jurisdiction` des codes, des taux et des inscriptions ; `form_box` =
+chiffre du décompte suisse ; `GET /vat-codes?date=` et `atDate` ; codes lisibles, renommage et compte rendu de
+`swiss-set` (`codesRenamed`, `renamesSkipped`) ; `FormBoxDerived` ; `VAT_TAX_LINE_JURISDICTION_MISMATCH` ; rôles
+`ForeignVatPayable`, `ForeignVatRecoverable` (export des comptes, `VAT_DEFAULT_ON_VAT_ACCOUNT`) ; `GET /vat-rates` limité
+aux taux suisses, l'historique à tous ; `vat_years` réglage du décompte suisse. Manuel FR
+(`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, section *Codes TVA*, `:571-650`, jeu énuméré par ses
+anciens codes `:623-627`, méthodes `:644-645`) : les vingt-sept codes par groupe, le chiffre déduit du taux à la date
+(302 avant 2024, 303 depuis), le renommage par *Installer le jeu suisse* et ses trois raisons ;
+`administration/premier-demarrage.tex:472` (« n'ajoute que ce qui manque et ne modifie rien ») suit l'AC-11 ; le chapitre
+du plan comptable (`plan-comptable.tex`, rôles, tel que 81-5b l'a laissé) nomme les deux rôles étrangers. Garde G1 du
+manuel verte, contrôle du PDF régénéré localement (`pdftotext … | tr '\n' ' '`) ; **aucun PDF commité**.
 
-**AC-11 — E2E et captures.** `frontend/tests/e2e/vat-codes.spec.ts` : installation sur une société neuve → vingt-cinq
-codes, `TVA` en tête des ventes ; recherche « 405 » dans le sélecteur d'équivalence → les trois `IPI*`. Captures (thème
-clair, hors dépôt, `kesh-gate-logs/`) : liste des codes, dialogue avec le sélecteur ouvert, « Autres codes… » déplié,
-recherche par chiffre.
+**AC-17 — E2E.** `frontend/tests/e2e/vat-codes.spec.ts` : installation sur une société neuve → vingt-sept codes, `TVA` en
+tête des ventes, chiffre « déduit du taux (303 aujourd'hui) », description affichée ; un compte créé avec le rôle
+`ForeignVatPayable` à l'écran des comptes (spec de 81-5b ou `accounts`). Captures (thème clair, hors dépôt,
+`kesh-gate-logs/`) : liste des codes, dialogue d'un code d'acquisition, compte rendu d'une installation avec renommages
+(base de démonstration portant l'ancien jeu posé par SQL).
 
-**AC-12 — Aucune régression.** Les tests qui citent les anciens codes sont réécrits avec les nouveaux, sans en retirer
-d'assertion : `kesh-db/tests/vat_codes_repository.rs`, `vat_codes_schema.rs`, `kesh-api/tests/vat_codes_e2e.rs`,
-`admin_full_import_e2e.rs`, `exports_global_e2e.rs`, et côté frontend `vat-codes.api.test.ts`,
-`vat-codes-page.test.ts`, `VatCodeDialog.test.ts`, `vat-codes.rules.test.ts`, `vat-codes.validate.test.ts`,
-`i18n-keys.test.ts` (inventaire au `grep -rnE "\b(VN|VR|VS|400N|400R|400S|405N|405R|405S|383)\b"` de T0 ; le site de
-`kesh-qrbill/src/validation.rs` est hors sujet).
+**AC-18 — Aucune régression.** Les tests qui citent les anciens codes sont réécrits avec les nouveaux, sans en retirer
+d'assertion : `kesh-core/src/accounting/vat_codes.rs` (tests), `kesh-db/tests/vat_codes_repository.rs`,
+`vat_codes_schema.rs`, `kesh-api/tests/vat_codes_e2e.rs`, `admin_full_import_e2e.rs`, `exports_global_e2e.rs`, et côté
+frontend `vat-codes.api.test.ts`, `vat-codes-page.test.ts`, `VatCodeDialog.test.ts`, `vat-codes.rules.test.ts`,
+`vat-codes.validate.test.ts`, `i18n-keys.test.ts`, `tests/e2e/vat-codes.spec.ts` — inventaire à T0 par
+`grep -rnE "\b(VN|VR|VS|400N|400R|400S|405N|405R|405S|383)\b" crates frontend/src frontend/tests`, en écartant
+`kesh-qrbill/src/validation.rs`, hors sujet ; le chiffre `383` légitime (table datée, refus `FormBoxDerived`) reste. Les
+tests de 81-4b et de 81-5b fusionnés (`journal_entries_vat_e2e.rs`, `account-vat-default-reports.spec.ts`) installent le
+jeu par la route ou posent leurs codes par SQL : relus à T0, ils ne citent aucun ancien code (vérifié le 2026-12-05 sur
+leurs branches).
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relecture** : la conception arrêtée (cette fiche est suspendue) ; les lignes citées ci-dessous, après
-  reprise de l'epic ; 81-4b fusionnée ou non (lit-elle un nom de code ? `grep` des anciens codes dans sa branche) ; le
-  formateur de taux du frontend ; l'extracteur de G31/G32 sur une liste vide.
-- [ ] **T1 — Tests kesh-core d'abord** (AC-1 à AC-3, AC-5) : jeu, table datée, `valider_code`, `REMPLACEMENTS_JEU_1A`.
-- [ ] **T2 — kesh-core** : `vat_chiffres.rs` (module, `mod.rs`), jeu, règles, remplacements.
-- [ ] **T3 — kesh-db** (AC-5) : tests du dépôt d'abord, puis renommage dans `install_swiss_set_in_tx`, compte rendu,
-  audit. ⚠️ nextest **complète** (règle de l'epic : tout patch de `kesh-db`).
-- [ ] **T4 — kesh-api** (AC-6) : tests e2e d'abord ; `ListVatCodesQuery.date`, `atDate` ; `api-external.md`.
-- [ ] **T5 — i18n** (AC-9) : quatre catalogues, anciennes clés retirées, gardes.
-- [ ] **T6 — Frontend, fonctions pures et chargeur** (AC-7) : tests d'abord.
-- [ ] **T7 — Composant `VatCodeSelect`** (AC-7) et banc ; **T8 — écran des codes** (AC-4, AC-8).
-- [ ] **T9 — Manuel** (AC-10) ; **T10 — E2E et captures** (AC-11) ; **T11 — réécriture des tests** (AC-12).
-- [ ] **T12 — Gates** : nextest complète, `front.sh`, E2E partiel (`vat-codes.spec.ts`, `vat-rate-at-date.spec.ts`).
+- [ ] **T0 — Relecture** après la fusion de 81-4b et 81-5b dans l'epic : chaque ligne citée (Dev Notes) ; `SHOW INDEX
+  FROM vat_rates` sur une base de dev à jour (clé étrangère servie) ; la lecture du serveur par G31 ; le test du bilan
+  (exhaustif ou non) ; l'inventaire des anciens codes (AC-18).
+- [ ] **T1 — Tests de la migration d'abord** (AC-1), puis la migration, P5 (compteurs recomptés), P6 (sites inspectés),
+  P7 (test lancé), squash, `migrations.sha384`. ⚠️ nextest **complète** dès ce commit (règle de l'epic : tout patch de
+  `kesh-db`).
+- [ ] **T2 — `kesh-core`, tests d'abord** (AC-2, AC-6, AC-8 à AC-10, AC-7 côté pur) : `juridiction.rs`, `VatScheme`,
+  `regime_admis`, rôles, `vat_chiffres.rs`, jeu, règles, `REMPLACEMENTS_JEU_1A`, `CodeLu` et rangs.
+- [ ] **T3 — `kesh-db`** (AC-3, AC-5, AC-7, AC-11, AC-15) : tests du dépôt d'abord ; accès aux taux, inscriptions, rôles,
+  `code_lu` et table des taux, renommage et compte rendu, absences admises.
+- [ ] **T4 — `kesh-api`** (AC-4, AC-7, AC-12, AC-15) : tests e2e d'abord ; `jurisdiction` en réponse, `?date=` et
+  `atDate`, refus neuf, export, garde des taux ; `api-external.md` (AC-16).
+- [ ] **T5 — i18n** (AC-14) : quatre catalogues, anciennes clés retirées, gardes.
+- [ ] **T6 — Frontend** (AC-6, AC-13) : tests Vitest d'abord ; règles, libellés, dialogue, liste, compte rendu, rôles.
+- [ ] **T7 — Manuel** (AC-16) ; **T8 — E2E et captures** (AC-17) ; **T9 — réécriture des tests** (AC-18) ; issue
+  `companies.country` ouverte (AC-1.6).
+- [ ] **T10 — Gates** au dernier commit de code : nextest complète, `front.sh`, E2E partiel (`vat-codes.spec.ts`,
+  `vat-rate-at-date.spec.ts`, la spec de 81-5b, celle des réglages TVA).
 
 ## Dev Notes
 
 ### État actuel (lu le 2026-12-05 dans la branche de l'epic, à relire à T0)
 
-- `vat_codes.rs:67-77` `form_boxes()` : `Sale` = `[200, 205, 220, 221, 225, 230, 280]`, `Acquisition` = `[383]` ;
-  `:274` `categorie_exigee` ; `:298` `valider_code` ; `:392` `JEU_SUISSE` (21 codes) ; `:509`
-  `CHIFFRES_COUVERTS`.
-- `20261203000001_vat_codes.sql` : `form_box SMALLINT NULL` (CHECK 100-999), `code VARCHAR(16)`, aucun CHECK sur les
-  chiffres ni sur les noms de code — **le schéma admet déjà tout ce que cette story écrit** (C-1c-3). Le `COMMENT` de
-  `form_box` (« NULL = vente imposable ») devient incomplet (acquisition aussi) : il **n'est pas modifié** (P8, et un
-  `MODIFY COLUMN` serait un site P3 pour un simple commentaire) ; la doc de l'entité `kesh-db/src/entities/vat_code.rs`
-  le dit à sa place.
-- `repositories/vat_codes.rs:441-506` `install_swiss_set_in_tx` : verrou de société, `code_exists_in_tx` (collation),
-  `INSERT` simple, « ne modifie aucun code ni taux existant » — doc à reprendre (AC-5) ; `:511` `trace_swiss_set_in_tx`.
-- `routes/vat_codes.rs:52-70` `ListVatCodesQuery` (`includeInactive` reçu en chaîne) ; `:430-458` `list_vat_codes`.
-- `exports/csv_tables.rs:1013-1032` exporte `form_box` tel que posé : inchangé (le chiffre dérivé n'est pas une donnée).
-- Frontend : `vat-codes-labels.ts:39-55` (`VAT_CODE_FORM_BOX_LABELS`, lue par G32) ; `:85` `codeLabel` ;
-  `VatCodeDialog.svelte:417-440` (équivalences, `<select>` natifs) ; `vat-rates-at-date.svelte.ts:44` (`TauxALaDate`).
+- Migrations : `20261203000001_vat_codes.sql` (`vat_codes`, `rate_category` sans liste, `form_box` 100-999,
+  `uq_vat_codes_company_code`) ; `20261203000003_vat_settings.sql:33-52` (`vat_number VARCHAR(12)`,
+  `chk_vat_registrations_vat_number` en `BINARY … REGEXP '^CHE[0-9]{9}$'`) ; `20261204000001_journal_lines_vat.sql:116-136`
+  (`chk_accounts_role` à douze valeurs, supprimée puis reposée) ; `20260428000001_vat_rates.sql:26`
+  (`uq_vat_rates_company_rate_valid_from`) ; `20260613000001_vat_rates_crud.sql:31-45` (`category` non vide, index
+  `(company_id, category, active)`). Le squash : `test-schema/0001_schema_squash.sql:153` (rôles), `:1503`, `:1531`,
+  `:1556-1557`.
+- `kesh-db/src/repositories/vat_rates.rs` : prédicat daté unique (`PorteeTaux`, `:47-82`), lectures `:93-340`, seed
+  `:466-540` ; garde `kesh-api/tests/vat_rates_acces_garde.rs` (seul fichier qui lit `vat_rates`).
+- `kesh-db/src/repositories/vat_settings.rs:22-121` (colonnes, chargeur, statut), `:151-260` (inscriptions) ;
+  `kesh-core/src/accounting/vat_settings.rs:794-808` (`valider_champs_inscription`, `CheNumber`).
+- `kesh-core/src/accounting/vat_codes.rs` : `form_boxes()` `:67-77`, `categorie_exigee` `:274-283`, `valider_code`
+  `:298-334`, `JEU_SUISSE` `:392-505` (21 codes), `CHIFFRES_COUVERTS` `:509-511`, `TAUX_SUISSES_2018_2023`.
+- `kesh-db/src/repositories/vat_codes.rs:340-510` (compte rendu, `install_swiss_set_in_tx`, `trace_swiss_set_in_tx`) ;
+  `kesh-api/src/routes/vat_codes.rs:52-70` (`ListVatCodesQuery`), `:84-127` (réponse), `:346` (catégorie canonique),
+  `:430-458` (liste), `:497-499` (gel), `:644` (`swiss-set`).
+- `kesh-db/src/backup.rs:176-263` (`ABSENCES_ADMISES_EPIC_37`) ; `kesh-api/src/exports/csv_tables.rs:1013-1032`
+  (`vat_codes.csv`, `form_box` tel que posé : le chiffre dérivé n'est pas une donnée).
+- Rôles : `kesh-core/src/chart_of_accounts/mod.rs:51-150`, `kesh-db/src/entities/account.rs:95-215`,
+  `kesh-db/src/repositories/accounts.rs:895`, `kesh-report/src/balance_sheet.rs:500-520` (test).
+- Frontend : `vat-codes.rules.ts:29-46`, `vat-codes-labels.ts:39-55`, `:85` (`codeLabel`), `VatCodeDialog.svelte:338-440`,
+  `features/accounts/accounts.types.ts:10-34` (sur l'epic ; 81-5b y ajoute les rôles différés),
+  `routes/(app)/accounts/+page.svelte:68-79`.
 
-### Ce que 81-5a et 81-5b reprennent du sélecteur
+### Sites de 81-4b que 81-1c retouche (branche `story/tva1-4b-ligne-codee-controles`, commit `8f1db4da1`)
 
-Les fiches validées de 81-5a et 81-5b (dans le worktree de 81-5) ont été écrites avant cette décision ; elles devront,
-après la fusion de 81-1c :
+| Fichier | Site | Ce que 81-1c y change |
+|---|---|---|
+| `kesh-core/src/accounting/vat_lines.rs` | `CodeLu` `:118` | champ `jurisdiction` |
+| idem | `exige_l_assujettissement` `:136` | faux pour un code non `CH` |
+| idem | `CodeRefusTva` `:252`, `as_str` `:284` | variante `TaxLineJurisdictionMismatch` entre les rangs 6 et 7 |
+| idem | `est_compte_de_tva` `:382` | rôles `Foreign*` |
+| idem | `refus_de_ligne` `:395-447` (rangs 5 `:430`, 6 `:439`, 7 `:442`) | rang 5 pour `CH` seul ; rang 6 par juridiction ; rang 6 bis |
+| idem | `avertissements_du_groupe` `:495` ; signature de `controler_lignes` `:562` | part déductible sur `ForeignVatRecoverable` ; taux clés par `(Juridiction, String)` |
+| `kesh-core/src/accounting/vat_lines_tests.rs` | `fn code` `:54`, `fn taux_normal` `:141` | juridiction ; clé de taux |
+| `kesh-db/src/repositories/vat_lines.rs` | `code_lu` `:43-54`, table des taux `:89-98` | juridiction du code ; `find_for_category_at_date(…, jurisdiction, …)` |
+| `kesh-db/src/repositories/vat_rates.rs` | `find_for_category_at_date` (générique, ajouté par 81-4b) | paramètre `jurisdiction` |
+| `kesh-api/src/errors.rs` | traduction des refus `:2039` | `VAT_TAX_LINE_JURISDICTION_MISMATCH` |
+| `kesh-api/tests/journal_entries_vat_e2e.rs` | helper `code(…)` `:194-210` | juridiction en paramètre ; tests de l'AC-7 |
+| `kesh-i18n/locales/*/messages.ftl` | `error-vat-line-…` (`fr-CH:4967`) | un message neuf |
+| `docs/api-external.md` | table des refus de fond | une ligne |
 
-- **81-5a** (colonne « Code TVA » du formulaire d'écriture) : remplacer sa cellule de code par `VatCodeSelect`
-  (`idPrefix` par ligne), avec `accountType` = type du compte de la ligne, `method` = `setting.method` du statut de la
-  date (81-3, son AC-2 ; `null` si la société n'est pas assujettie), `codes` = la liste de **`CodesALaDate`** chargée à
-  la date de l'écriture (au lieu de `listVatCodes()` sans date, son AC-1 ; même rebond de date que son AC-2) ; `value` =
-  `vatCodeId` de la ligne ; `provenance` = la source rendue par `GET /vat-codes/proposal` (son AC-3) **tant que la ligne
-  n'est pas choisie** — les textes « proposé par le compte » / « équivalent pour la méthode » de son AC-3 deviennent ceux
-  du sélecteur (« Selon compte : … »), à ne pas dupliquer ; `onchoose` marque la ligne « choisie » ; à la relecture,
-  `accountDefault` = le défaut du compte de la ligne, pour « (défaut du compte) ». La règle d'affichage de la colonne
-  (`showVatCodeField`) ne change pas.
-- **81-5b** (champ *Code TVA par défaut* des comptes) : `AccountVatDefaultField.svelte` garde son rôle (affichage,
-  désactivation par `isVatAccountRole`, options tirées du défaut ouvert `current`) mais **rend `VatCodeSelect`** au lieu
-  d'un `<select>` natif : `accountType` = type du compte du dialogue, `method` = `null` (le défaut n'est pas daté,
-  C-5-25 de 81-5b), liste chargée à la date du jour, « Aucune » au lieu de *Aucun*, `disabled` et `hint` pour la phrase
-  du champ désactivé ; `vatDefaultOptions(codes, current)` devient inutile (la valeur courante inactive est tenue par le
-  sélecteur, AC-7.1) ; ses `data-testid` deviennent `{idPrefix}-vat-code…` (son AC-5 et son E2E suivent).
-- **Epic 82** : mêmes propriétés ; le coordinateur adapte les cinq fiches d'écran.
+`proposer_code`, `scinder_tva`, `tva_attendue`, `controle_tva_requis` et la route de proposition ne changent pas
+(au-delà de `exige_l_assujettissement`). Le choix C-0-6 (fonctions réemployables) est respecté : les signatures
+publiques gagnent un champ ou un paramètre, aucune ne disparaît.
 
-### Splitting préventif
+### Sites de 81-5b que 81-1c retouche (branche `story/tva1-5b-ligne-codee-comptes-rapports`, commit `f7e566cf8`)
 
-Cinq modules (crates et paquets npm) : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend` — à la borne, et la
-story porte à la fois un changement de règle serveur, un composant neuf et la reprise d'un écran. **Proposé, non
-appliqué** : **81-1c — Codes lisibles et chiffres datés, serveur** (AC-1 à AC-6, AC-9 pour les libellés du jeu et le
-refus, AC-10 pour le jeu, AC-12 serveur ; `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` + les tables gardées de
-l'écran, AC-4, que G31 impose dans la même story) et **81-1d — Le sélecteur de code** (AC-7, AC-8, AC-9 pour l'écran,
-AC-10 pour le sélecteur, AC-11, AC-12 frontend ; `frontend`, `kesh-i18n`) ; 81-1d dépend de 81-1c, 81-5a et 81-5b de
-81-1d.
+`features/accounts/accounts.types.ts` (type et `ACCOUNT_ROLES`, qui y gagnent les rôles différés), `ROLE_FALLBACK` de
+`routes/(app)/accounts/+page.svelte`, `features/journal-entries/vat-lines.ts:13-25` (`VAT_ACCOUNT_ROLES`,
+`isVatAccountRole`) et leurs tests, clés `account-role-…` des catalogues, `plan-comptable.tex`. `AccountVatDefaultField`
+n'est pas touché ici (81-1d le change).
 
 ### Pièges
 
-- **P8** : ne pas toucher `20261203000001_vat_codes.sql` ; aucune migration n'est nécessaire (C-1c-3). Si la conception
-  arrêtée en exige une (dimension de pays), elle est DDL seul, horodatée après `20261204000001`, avec P5, P6, P7 et le
-  schéma de test.
-- Le renommage est **une écriture de données hors migration**, par une action explicite d'administrateur, tracée à
-  l'audit : conforme à la règle de l'epic (« aucune migration n'écrit de données »).
-- Le chiffre dérivé ne se **stocke** jamais : `form_box` reste vide pour `TVA*` et `APSETR`, exports compris.
+- **P8** : ne pas toucher `20261203000001`, `20261203000003`, `20261204000001` (ni leur `COMMENT`). Avant la fusion dans
+  l'epic, `20261205000001` peut encore changer ; après, non.
+- **MariaDB** : un `CHECK` ne se modifie pas en place, et dans un même `ALTER` la repose ne repose rien (Story 38-11b) :
+  une instruction par suppression, une par ajout. `ADD COLUMN … NOT NULL DEFAULT 'CH'` remplit les lignes existantes sans
+  `UPDATE` (rien à trier en P7).
+- **Le rang 5 en TDFN** : sans le filtre `CH`, le premier code étranger serait refusé en TDFN sans que rien ne rougisse
+  (note § 5.3) — le test de l'AC-7 le tient.
+- **`status_at` sans filtre** : une inscription étrangère rendrait la société assujettie en Suisse ; le test de l'AC-5 le
+  tient.
+- Le renommage est **une écriture de données hors migration**, par une action d'administrateur tracée à l'audit :
+  conforme à la règle de l'epic.
+- Le chiffre dérivé ne se **stocke** jamais : `form_box` reste vide pour `TVA*` et `APSETR*`, exports compris.
 - Une clé `vat-code-std-…` retirée laisse s'afficher la clé brute sur une base non renommée : sans effet hors des bases
   de dev (rien n'est publié), et *Installer le jeu suisse* y remédie.
 
 ### Notes de version
 
-- **Modifié** — Codes TVA du jeu suisse : des noms lisibles (`TVA`, `IPI`, `EXPORT`…) au lieu des numéros du formulaire ;
-  le chiffre du formulaire des ventes imposables et de l'impôt sur les acquisitions se déduit du taux à la date
-  (302 avant 2024, 303 depuis). *Installer le jeu suisse* renomme les codes d'un jeu installé auparavant (sans toucher
-  à ceux que vous avez modifiés) et ajoute les codes neufs : autre prestation exonérée, diminutions de la
-  contre-prestation.
-- **Ajouté** — Un sélecteur de code TVA : nom clair, taux et chiffre à la date, filtre par type de compte et par méthode,
-  « Autres codes… », recherche par nom ou par chiffre.
-- **API** — `GET /vat-codes?date=` : `atDate` (taux et chiffre à la date) ; refus `FormBoxDerived` sur un chiffre posé
-  pour un code d'acquisition ; compte rendu de `POST /vat-codes/swiss-set` : `codesRenamed`, `renamesSkipped`.
+- **Modifié** — Codes TVA du jeu suisse : des noms lisibles (`TVA`, `IPI`, `EXPORT`…) au lieu des numéros du formulaire,
+  avec un nom clair et une description dans votre langue ; le chiffre du formulaire des ventes imposables et de l'impôt
+  sur les acquisitions se déduit du taux à la date (302 avant 2024, 303 depuis). *Installer le jeu suisse* renomme les
+  codes d'un jeu installé auparavant (sans toucher à ceux que vous avez modifiés ou, pour deux d'entre eux, déjà employés)
+  et ajoute les codes neufs : autre prestation exonérée, diminutions de la contre-prestation, acquisitions au taux réduit,
+  corrections au taux réduit.
+- **Ajouté** — Deux rôles de compte, *TVA étrangère due* et *TVA étrangère récupérable*, qui préparent la TVA due à
+  l'étranger.
+- **API** — `jurisdiction` sur les codes, les taux et l'export ; `GET /vat-codes?date=` : `atDate` (taux et chiffre à la
+  date) ; refus `FormBoxDerived` d'un chiffre posé sur un code d'acquisition ; `415` exige une catégorie ; compte rendu de
+  `POST /vat-codes/swiss-set` : `codesRenamed`, `renamesSkipped` ; refus `VAT_TAX_LINE_JURISDICTION_MISMATCH` ; rôles
+  `ForeignVatPayable`, `ForeignVatRecoverable`.
+- **Mise à jour** — Une migration, non breaking (colonnes avec défaut) ; comme toute migration, le retour à la version
+  précédente passe par la sauvegarde d'avant la mise à jour.
 
 ### Références
 
-- Décision de conception 81-1c (2026-12-05, hors dépôt) ; conception de la TVA opposable § 1.1, § 3.1, § 9 ; note de
-  droit § 9.2 (chiffres de l'eCH-0217), § 11.5.
-- Fiches 81-1a (AC-4, AC-6, AC-8), 81-1b (AC-1, AC-2), 81-2b (AC-1), 81-3 (statut), 81-5a (AC-1 à AC-3), 81-5b (AC-1).
+- Liste arrêtée des codes suisses (2026-12-05) ; note sur la TVA étrangère § 5.1, § 5.2 (lignes TVA-1.1 à TVA-1.4),
+  § 5.3 ; addendum du 2026-12-05 de la conception de la TVA opposable ; décision 81-1c § 1 à 3 ; note de droit § 9.2.
+- Fiches 81-1a (AC-4, AC-6, AC-8), 81-1b (AC-1, AC-2, G31, G32), 81-2a (AC-1), 81-3 (statut), 81-4a, 81-4b (AC-2, AC-4,
+  AC-5), 81-5b (AC-1).
 
 ## Questions produit
 
-- **Q-1c-1** — Correspondance des chiffres 3xx et 38x et des taux (302/312/342/382 pour 7,7/2,5/3,7, 303/313/343/383
-  pour 8,1/2,6/3,8) : à confirmer sur le formulaire 2024 (conception § 3.1). *Proposition* : la table de l'AC-2,
-  constantes nommées.
-- **Q-1c-2** — Le chiffre 235 existe-t-il en TDFN depuis 2025 (note de droit § 11.5) ? *Proposition* : `DIMCP*` en
-  méthode effective seule, réglable par l'utilisateur.
-- **Q-1c-3** — La version des chiffres se choisit-elle par la date de l'opération (taux) ou par la période déclarée ?
-  *Proposition* : date de l'opération (C-1c-4).
-- **Q-1c-4** — Le filtre par type de compte (C-1c-7) : un compte de passif doit-il proposer les codes hors champ ?
-  *Proposition* : oui, le reste sous « Autres codes… ».
+- **Q-1c-1** — Chiffres 3xx et 38x par version du formulaire (302/312/342 et 382 en 2018-2023, 303/313/343 et 383 depuis
+  2024 ; les acquisitions aux deux taux agrégées en une ligne). *Proposition* : la table de l'AC-9, constantes nommées « à
+  confirmer ».
+- **Q-1c-2** — Le chiffre 235 existe-t-il en TDFN depuis 2025 ? *Proposition* : `DIMCP*` en méthode effective seule.
+- **Q-1c-3** — Version des chiffres par date d'opération ou par période déclarée ? *Proposition* : date d'opération.
+- **Q-1c-4** — *(Passée à 81-1d, Q-1d-1.)*
+- **Q-1c-5** — Un code étranger se juge-t-il par l'assujettissement suisse (rang 3) ? *Proposition* : non ; son
+  inscription étrangère le jugera quand les codes étrangers existeront.
+- **Q-1c-6** — `COR` et `CORRED` valides pour les trois méthodes (comme l'ancien `415`) ? *Proposition* : oui, données
+  modifiables.
+- **Q-1c-7** — Un ancien code employé dont la nouvelle définition change un champ gelé (`383`, `415`) : renommer quand
+  même, ou laisser ? *Proposition* : laisser (`in_use`), le nouveau code s'installe à côté.
 
 ## Dev Agent Record
 
@@ -372,3 +589,11 @@ AC-10 pour le sélecteur, AC-11, AC-12 frontend ; `frontend`, `kesh-i18n`) ; 81-
 - 2026-12-05 — Fiche écrite (brouillon, **suspendue — conception à arrêter**) : 12 AC, choix C-1c-1 à C-1c-7, questions
   Q-1c-1 à Q-1c-4 ; aucune migration ; signal de splitting levé (cinq modules, découpe 81-1c / 81-1d proposée, non
   appliquée). Validation non lancée.
+- 2026-12-05 — **Reprise (2026-12-05) : conception arrêtée.** Fiche réécrite sur la liste arrêtée des vingt-sept codes, la
+  note sur la TVA étrangère (§ 5.2, TVA-1.1 à TVA-1.4) et l'addendum de la conception ; découpée (C-0-10) : le sélecteur
+  (ancien AC-7, AC-8, AC-11 en partie) passe à la fiche neuve `81-1d-selecteur-de-code.md`. Changements : **une migration
+  DDL** (`20261205000001_vat_jurisdiction.sql`, C-1c-8, remplace C-1c-3) ; juridiction des codes, taux, inscriptions,
+  régime, rôles étrangers, accès aux taux par juridiction ; contrôle des lignes de TVA par juridiction et filtre `CH` en
+  TDFN, **repris de 81-4b** (sites listés) ; jeu de vingt-sept codes (`TRANSF`, `APSETRRED`, `CORRED`, `REDDED`, `SUBV`,
+  `DONS`), `415` à catégorie exigée ; renommage avec la raison `in_use`. 18 AC ; choix C-1c-8 à C-1c-21 (C-1c-2, C-1c-4,
+  C-1c-5, C-1c-6 gardés, C-1c-1, C-1c-3, C-1c-7 remplacés) ; questions Q-1c-5 à Q-1c-7. Cinq modules. Validation à lancer.

@@ -1100,3 +1100,89 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-1c-3** — Version des chiffres par date d'opération ou par période déclarée. *Proposition suivie* : date
   d'opération.
 - **Q-1c-4** — Codes hors champ proposés sur un compte de passif. *Proposition suivie* : oui.
+
+### Story 81-1c — reprise, conception arrêtée (fiche du 2026-12-05)
+
+*(Annoté le 2026-12-05 à la reprise : la section précédente reste telle quelle. C-1c-2, C-1c-4, C-1c-5 et C-1c-6 restent
+valables — C-1c-5 complété par C-1c-18, C-1c-6 par C-1c-19 ; C-1c-1 est remplacé par C-1c-17, C-1c-3 par C-1c-8 ; C-1c-7
+passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1.)*
+
+- **C-1c-8** (81-1c) — **Une migration DDL non breaking**, `20261205000001_vat_jurisdiction.sql`, remplace « aucune
+  migration » (C-1c-3) : la juridiction des codes, des taux et des inscriptions, le régime, l'élargissement de
+  `chk_accounts_role` ne tiennent pas dans le schéma de `20261203000001`. Les trois migrations TVA déjà passées sur des
+  bases persistantes ne se modifient pas (P8). Alternative : modifier `20261203000001` (interdit, P8). Réversible avant la
+  fusion dans l'epic.
+- **C-1c-9** (81-1c) — Contrainte de forme de la juridiction en `BINARY jurisdiction REGEXP '^[A-Z]{2}$'` (forme des
+  migrations récentes, C-37-1-1), non la forme de `companies.country`, qui sous `utf8mb4_unicode_ci` laisse passer `ch`.
+  Le défaut de `companies.country` et `contacts.country` s'ouvre en issue au développement. Réversible.
+- **C-1c-10** (81-1c) — `vat_registrations.scheme` sans liste `CHECK` fermée (forme seule, `^[a-z][a-z_]{0,19}$`) ; les
+  cinq valeurs (`domestic`, `oss_union`, `oss_non_union`, `ioss`, `foreign_domestic`) déclarées en Rust (`VatScheme`) avec
+  `regime_admis(juridiction, régime)`. Critère (a) de la note sur la TVA étrangère : un régime neuf (l'UE en annonce) ne
+  doit élargir aucune contrainte. Alternative : `CHECK` à cinq valeurs (écartée, (a)). Réversible.
+- **C-1c-11** (81-1c) — `vat_number` élargi à `VARCHAR(20)` (`MODIFY COLUMN`, cas P3 à la lettre, `-- breaking-skip-bump:`
+  justifié) et `chk_vat_registrations_vat_number` reposée **conditionnelle** : `CHE` + 9 chiffres pour `CH`, `[A-Z0-9]{2,20}`
+  sinon. Un numéro d'un État de l'UE dépasse douze caractères ; faire l'élargissement maintenant évite un second `MODIFY`.
+  Alternatives : supprimer le filet `CHE` (écartée : la base perdrait un contrôle qu'elle tient) ; reporter à l'epic des
+  inscriptions étrangères (écartée, (a)). Réversible.
+- **C-1c-12** (81-1c) — `uq_vat_codes_company_code` inchangée : un nom de code reste unique dans la société, toutes
+  juridictions confondues (il désigne le code dans les écrans et le sélecteur). Alternative : clé `(company_id,
+  jurisdiction, code)` (écartée : deux codes `TVA` dans une liste). Réversible avant publication.
+- **C-1c-13** (81-1c) — En 81-1c, l'API et les écrans ne créent que des codes, taux et inscriptions `CH` ; `jurisdiction`
+  est rendue en lecture, non acceptée en écriture ; les objets étrangers n'existent que dans les fixtures de test. Les
+  règles d'un code étranger (`valider_code` par juridiction) viendront avec l'epic qui crée les codes étrangers. Sans
+  effet sur le comportement prévu. Réversible.
+- **C-1c-14** (81-1c) — `GET /vat-rates` (liste datée) et les contrôles des taux des documents (factures, avoirs,
+  articles) ne voient que les taux `CH` ; `?history=true` et l'export les rendent tous, avec `jurisdiction`. Les documents
+  de Kesh sont suisses. Réversible (un paramètre de juridiction s'ajoutera).
+- **C-1c-15** (81-1c) — Les lectures du réglage suisse (`load_for_company`, `status_at`, `find_registration_for_company`)
+  et `GET /vat-settings` ne voient que les inscriptions `CH` / `domestic` ; réponse de l'API inchangée. Évite qu'une
+  inscription étrangère rende la société assujettie en Suisse (critère (d)). Réversible.
+- **C-1c-16** (81-1c) — Contrôle des lignes par juridiction, sur les sites de 81-4b : rang 3 (assujettissement suisse) et
+  rang 5 (ligne de TVA en TDFN ou en taux forfaitaire) pour les seuls codes `CH` ; rang 6 par juridiction ; **rang 6 bis
+  neuf**, `VAT_TAX_LINE_JURISDICTION_MISMATCH` (message clair plutôt que le rang 6 générique) ; rang 7 étendu aux rôles
+  étrangers ; rang 4 pour tous. Alternative : réemployer le rang 6 avec `details.expectedJurisdiction` (écartée : message
+  trompeur). Réversible ; Q-1c-5.
+- **C-1c-17** (81-1c) — Jeu suisse de **vingt-sept** codes (liste arrêtée) ; chiffre dérivé pour `TVA`, `TVARED`,
+  `TVAHEB`, `APSETR`, `APSETRRED` ; `COR` et `CORRED` portent une catégorie, d'où la règle « 415 : catégorie exigée » ;
+  méthodes reprises de l'ancien jeu (`TOUTES` pour 205, 220-280, acquisitions, 415, hors champ). Réversible (données du
+  jeu) ; Q-1c-6.
+- **C-1c-18** (81-1c) — Renommage par *Installer le jeu suisse* : la ligne reçoit la définition entière du nouveau code ;
+  troisième raison d'ignorer un renommage, `in_use`, quand la nouvelle définition change un champ gelé d'un code employé
+  (`383` → `APSETR`, `415` → `COR`) ; le nouveau code s'installe alors à côté. Alternative : renommer quand même (écartée :
+  contourne le gel des champs d'un code employé). Réversible ; Q-1c-7.
+- **C-1c-19** (81-1c) — Deux clés par code du jeu : `vat-code-std-<code>` (nom clair, affiché dans les listes et le
+  sélecteur) et `vat-code-std-<code>-description` (la description de la liste arrêtée, affichée sous le nom et cherchée
+  par le sélecteur). Réversible (textes).
+- **C-1c-20** (81-1c) — Les rôles `ForeignVatPayable` et `ForeignVatRecoverable` sont offerts par l'écran des comptes,
+  comme les rôles différés depuis 81-5b, et comptent comme comptes de TVA (`is_vat_account`, `isVatAccountRole` : jamais
+  de code par défaut). Réversible.
+- **C-1c-21** (81-1c) — Acquisitions : un chiffre par version pour toutes les catégories (382 puis 383), le portail ne
+  gardant qu'une ligne 383 (conception § 5) ; constantes « à confirmer ». Réversible (constantes) ; Q-1c-1.
+
+#### Questions produit (81-1c, reprise)
+
+- **Q-1c-5** — Un code étranger se juge-t-il par l'assujettissement suisse (rang 3) ? *Proposition suivie* : non.
+- **Q-1c-6** — `COR` et `CORRED` valides pour les trois méthodes ? *Proposition suivie* : oui, comme l'ancien `415`.
+- **Q-1c-7** — Ancien code employé dont la nouvelle définition change un champ gelé : renommer ? *Proposition suivie* :
+  non (`in_use`), le nouveau code s'installe à côté.
+
+### Story 81-1d — Le sélecteur de code TVA (fiche du 2026-12-05)
+
+- **C-1d-1** (81-1d, ex C-1c-7) — Filtre par type de compte : `Revenue` → ventes, hors champ ; `Expense` → impôt
+  préalable, acquisitions, corrections ; `Asset` → impôt préalable, acquisitions ; `Liability` → hors champ ; le reste sous
+  « Autres codes… ». Réversible ; Q-1d-1.
+- **C-1d-2** (81-1d) — Les codes d'une autre juridiction que `CH` vont sous « Autres codes… », la juridiction à la place
+  du chiffre dans leur libellé. Sans effet tant qu'aucun code étranger n'existe. Réversible.
+- **C-1d-3** (81-1d) — Un combobox au patron d'`AccountAutocomplete` (recherche, « Autres codes… », marques), non un
+  `<select>` natif. Réversible.
+- **C-1d-4** (81-1d) — Le taux et le chiffre du libellé viennent du serveur (`atDate` de `GET /vat-codes?date=`), chargés
+  par un chargeur daté `CodesALaDate` au patron de `TauxALaDate`, jamais calculés à l'écran. Réversible.
+- **C-1d-5** (81-1d) — Le champ du code par défaut d'un compte (81-5b) rend le sélecteur, sans méthode (le défaut n'est
+  pas daté, C-5-25) ; sa valeur devient numérique et ses `data-testid` changent. Réversible ; Q-1d-2.
+- **C-1d-6** (81-1d) — Le taux du libellé se formate par une fonction propre au module (« 8,1 % »), le formateur des
+  articles rendant « 8.10% ». Réversible.
+
+#### Questions produit (81-1d)
+
+- **Q-1d-1** *(ex Q-1c-4)* — Codes hors champ en tête pour un compte de passif. *Proposition suivie* : oui.
+- **Q-1d-2** — Code par défaut d'un compte filtré par la méthode de l'année en cours ? *Proposition suivie* : non.
