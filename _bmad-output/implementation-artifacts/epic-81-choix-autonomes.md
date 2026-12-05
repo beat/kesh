@@ -1046,3 +1046,38 @@ produit sont écrites à part, et le développement suit la proposition de la co
   forfaitaire n'est pas offert » est masquée dès que la liste des méthodes contient `flat_rate`, y compris pour une
   société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
   offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.
+
+### Story 81-1c — Codes lisibles et chiffres datés (fiche du 2026-12-05, suspendue — conception à arrêter)
+
+- **C-1c-1** (81-1c) — Jeu suisse de vingt-cinq codes lisibles (décision de conception du 2026-12-05). Écarts : `APSETR`
+  à chiffre **dérivé** de la date (382 / 383) plutôt que fixe, la décision prévoyant le chiffre daté par version du
+  formulaire ; `EXPORT` et `EXONERE` tous deux au 220 et valides pour les trois méthodes, comme l'ancien `220`.
+  Alternative : `APSETR` à 383 fixe (écartée : faux pour une acquisition de 2023). Réversible (données du jeu).
+- **C-1c-2** (81-1c) — `DIMCP`, `DIMCPRED`, `DIMCPHEB` : genre `sale`, chiffre 235, catégorie exigée (la diminution
+  réduit aussi la base au taux), méthode effective seule (chiffre 235 en TDFN non confirmé, Q-1c-2). Réversible.
+- **C-1c-3** (81-1c) — **Aucune migration** : le schéma de `20261203000001` admet déjà les codes lisibles, le chiffre
+  vide d'une acquisition et le 235 ; le `COMMENT` de `form_box`, devenu incomplet, n'est pas modifié (P8 ; un
+  `MODIFY COLUMN` pour un commentaire serait un site P3). Alternative : migration DDL de commentaire (écartée, sans
+  effet). Réversible.
+- **C-1c-4** (81-1c) — La version des chiffres se choisit par la date de l'opération (celle du taux), non par la
+  période déclarée. Réversible (fonction pure) ; Q-1c-3.
+- **C-1c-5** (81-1c) — Bases portant l'ancien jeu : *Installer le jeu suisse* renomme en place (même `id`) les anciens
+  codes restés à leur définition d'origine, ignore les autres avec leur raison (`modified`, `target_exists`), et trace
+  le tout à l'audit ; anciennes clés `vat-code-std-…` retirées des catalogues. Alternatives : accepter les doublons de
+  sens (écartée : bases de dev de l'Epic 82) ; migration de données (interdite) ; renommage au démarrage (écartée : une
+  écriture non demandée). Réversible.
+- **C-1c-6** (81-1c) — Libellés : sans « taux normal » pour les codes normaux (forme de l'exemple de la décision), la
+  catégorie entre parenthèses pour les autres. Réversible (textes).
+- **C-1c-7** (81-1c) — Filtre du sélecteur par type de compte : `Revenue` → ventes, hors champ ; `Expense` → impôt
+  préalable, acquisitions, corrections ; `Asset` → impôt préalable, acquisitions ; `Liability` → hors champ ; le reste
+  sous « Autres codes… ». Le taux et le chiffre à la date viennent du serveur (`GET /vat-codes?date=`), non d'un
+  miroir côté écran. Réversible ; Q-1c-4.
+
+#### Questions produit (81-1c)
+
+- **Q-1c-1** — Correspondance des chiffres 3xx / 38x et des taux sur le formulaire 2024. *Proposition suivie* : 302,
+  312, 342, 382 (2018-2023) et 303, 313, 343, 383 (depuis 2024), constantes nommées.
+- **Q-1c-2** — Chiffre 235 en TDFN depuis 2025. *Proposition suivie* : `DIMCP*` en effective seule.
+- **Q-1c-3** — Version des chiffres par date d'opération ou par période déclarée. *Proposition suivie* : date
+  d'opération.
+- **Q-1c-4** — Codes hors champ proposés sur un compte de passif. *Proposition suivie* : oui.
