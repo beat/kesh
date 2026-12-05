@@ -1468,6 +1468,18 @@ development_status:
   81-5-ligne-codee-saisie: backlog  # refs #396
   81-6-solde: backlog  # plafond 4 issues
   epic-81-retrospective: optional
+  # 2026-12-05 — Epic 82 (ex-TVA-2) « Saisie assistée et recodage » ; deuxième des huit epics de la TVA opposable ;
+  # sans migration ; release c ; fichier epic-82-saisie-recodage.md ; branche epic/82-saisie-recodage, empilée sur
+  # epic/tva-1-codes ; fiches préparées jusqu'à ready-for-dev, développement après les stories de l'Epic 81 dont elles
+  # dépendent ; solde plafonné à 3 issues.
+  epic-82: in-progress  # 2026-12-05 kickoff (préparation des fiches)
+  82-1-assistant-tva-serveur: backlog  # refs #396 ; dépend de 81-3, 81-4a, 81-4b, 81-5a
+  82-2-attributs-de-ligne: backlog  # dépend de 81-4a, 81-4b et de l'Epic 88 (88-2, edit_permission)
+  82-3-recodage-defauts-application: backlog  # dépend de 82-2, 81-3, 81-4b, 81-5b
+  82-4-recodage-appariement-tva: backlog  # dépend de 82-2, 81-2a, 81-4b
+  82-5-prestataires-regles-codes: backlog  # refs #1605 ; dépend de 81-3, 81-4a, 81-4b
+  82-6-solde: backlog  # plafond 3 issues
+  epic-82-retrospective: optional
 
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
   epic-73: ready-for-release  # 2026-12-03 fusionné dans release/2026-12-04 : gate d'epic non joué, décision du Project Lead du 2026-12-03 ; couvert par le gate de la release ; 2026-12-02 gate complet idefix vert sur 7dc1a6434 (gate-ci 7283, front, E2E 601 + les 7 KF-029, run 20261202-145551) ; 73-2a sortie vers un epic ultérieur (décision du Project Lead : campagne fin décembre) ; pas de story de solde (aucune dette ouverte : LOW tracés en issues)
