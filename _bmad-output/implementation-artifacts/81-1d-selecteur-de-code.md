@@ -405,11 +405,97 @@ Mêmes propriétés ; le coordinateur adapte les cinq fiches d'écran (82-1b, 82
 
 ### Agent Model Used
 
+L'agent de développement de l'epic (mode non interactif, `bmad-dev-story`).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous le dossier des gates de l'epic : `tva11d/i18n-cible.log`, `tva11d/e2e-1/`,
+`tva11d/final/` (gate frontend), `tva11d/final.log` (nextest complète), `tva11d/e2e-final/`. Captures (thème
+clair) sous `81-1d/captures/` du même dossier.
 
 ### Completion Notes List
 
+**Étape 0 — relecture au code (lignes lues)** :
+
+- `vat-codes.types.ts` : 81-1c a ajouté au type `jurisdiction?: string` et `atDate?: VatCodeAtDate`
+  (`{ date, rate: string | null, formBox: number | null }`) — rien à ajouter ici.
+- `vat-codes.api.ts:29` : `listVatCodes(date?: string)` (paramètre **positionnel**, `?includeInactive=true&date=`),
+  forme de 81-1c reprise telle quelle par `CodesALaDate` (AC-2), au lieu du `{ date, includeInactive }` de la fiche.
+- `routes/(app)/settings/vat-codes/+page.svelte:88` : `codes = await listVatCodes(todayInZurich())` — la page lit
+  déjà la liste à la date du jour de Zurich et la relit à chaque `load()` : le repli de l'AC-4 (`CodesALaDate`) est
+  sans objet, le dialogue reçoit cette liste (aucun second chargement).
+- `vat-codes-labels.ts:85` `codeLabel`, `:104` `codeDescription` (81-1c) : employés par le libellé et la recherche.
+- `AccountVatDefaultField.svelte` et `vat-default.ts` de 81-5b (dans l'arbre) : `<select>` natif, *Aucun*,
+  `vatDefaultOptions`, `data-testid` `{idPrefix}-dialog-vat-default`, `<label for="{idPrefix}-vat-default">` ;
+  page des comptes : `loadVatCodes()` dans l'effet gardé par `canModify()`, `listVatCodes()` sans date.
+- `AccountAutocomplete.svelte` : classes importées d'`account-autocomplete-classes.ts`, désignation par
+  `highlightIndex`, *Entrée* qui ne choisit que l'option désignée, région `role="status"` toujours présente.
+- Tests et E2E de 81-5b lisant les `data-testid` : `accounts-page.test.ts` (`:579` à `:731` d'avant), E2E
+  `account-vat-default-reports.spec.ts:168, 194, 280, 287`, `vat-codes.spec.ts:176`.
+- `format.ts:377` `formatChfExact` (patron de `tauxCourt`) ; `Intl` sous Node : « 8,1 » `fr-CH`, « 8.1 » `de-CH`
+  **et `it-CH`** (CLDR : le point en `it-CH`, que la fiche ne disait pas).
+
+**Ce qui est livré** : AC-1 à AC-8. Fonctions pures `vat-code-select.ts` (+ `libelleMarque`, l'option et ses
+marques) ; chargeur `CodesALaDate` (avec `recharger()`) ; composant `VatCodeSelect.svelte` et son banc ; dialogue
+des codes (fonctions `candidates`, `cibleHorsCandidats`, `optionText`, `onEqChange` retirées) ; champ du code par
+défaut d'un compte (`vatDefaultOptions` retirée, `lectureDesCodes` ajoutée, valeur `number | null`) ; quinze clés
+`vat-codes-select-*` en quatre locales, `vat-codes-equivalence-none` et `accounts-vat-default-none` retirées ;
+manuel FR ; E2E. Point de la revue P1 de 81-5b (L-4, n° 20 de la liste des issues de l'epic) **absorbé** : le
+défaut inactif d'un compte est marqué « (inactif) » au champ fermé et dans la liste.
+
+**Écarts à la fiche** :
+
+1. `texteDeValeur` reçoit aussi `locale` (C-1d-16).
+2. `id` du champ du code par défaut : `account-{create|edit}-dialog-vat-default-vat-code` (= `data-testid`, règle de
+   l'AC-3), non `{idPrefix}-vat-default-vat-code` (C-1d-17) ; le `<label for>` le vise.
+3. Groupes `{ kind, options }` au lieu de `{ kind, codes }` (C-1d-18).
+4. `listVatCodes(date)` positionnel (forme de 81-1c), non `{ date, includeInactive }`.
+5. Une recherche désigne son premier code trouvé (C-1d-15, patron 36-1) ; la liste s'ouvre au clic et au clavier,
+   non au focus (C-1d-20).
+6. Ajouts non demandés : défilement « nearest » de la liste et de l'option désignée dans un dialogue défilant
+   (constaté à la capture `02b` : la liste du dialogue des comptes paraissait coupée) ; `tabindex="-1"` sur les
+   options (avertissement a11y de `svelte-check`).
+7. Gardes recomptées : `sitesTotal` 4416 → 4430 ; relevé des libellés en dur 205 → 204 (`optionText` retiré),
+   `conforme` 183 → 182 ; `CodesALaDate` ajoutée aux classes admises. Les fonctions de libellé du module
+   (`libelleOption`, `libelleMarque`, `texteDeValeur`) n'ont aucun des suffixes que relève la garde des libellés en
+   dur (`Label`, `Text`, `Display`) : elles lui échappent — angle mort signalé (issue proposée au rapport).
+8. Dérogation de forme aux consignes : une modification de `vat-default.test.ts` a été faite par un script Python
+   de remplacement au lieu de l'outil d'édition (contenu vérifié par les tests ; toutes les autres éditions par
+   l'outil). Les mutations de contrôle (retrait du `stopPropagation`) ont été faites sur une copie, fichier
+   restauré à l'identique.
+
+**Gates réellement exécutés** (au dernier commit de code `06eeb5fba`, sauf mention) :
+
+- `cargo fmt --all -- --check` : vert. `cargo test -p kesh-i18n` (gate ciblé, après les catalogues) : 43/43.
+- Gate frontend (`front.sh 1d final`) : `check` 0 erreur (30 avertissements, tous hors du périmètre ; celui du
+  sélecteur corrigé), `lint-i18n-ownership` PASS, Vitest **7266/7266** (413 fichiers), `build` vert.
+- Nextest complète (`place.sh 1 nextest.sh 1d final`) : NEXTEST_A_REMPLIR.
+- E2E partiel `vat-codes.spec.ts` + `account-vat-default-reports.spec.ts` : **9/9** au commit `75240bc4f`
+  (`e2e-1`) ; au dernier commit de code : E2E_A_REMPLIR.
+- `cargo clippy` non lancé seul : aucun code Rust ne change (la nextest compile tout le workspace).
+
+**Captures** (thème clair, hors dépôt) : `81-1d-01-selecteur-ouvert`, `81-1d-02-recherche-par-chiffre`,
+`81-1d-03-autres-codes-deplies`, `02-champ-actif-apres-inscription` (code par défaut d'un compte de produit),
+`02b-selecteur-compte-de-charge`, `05-champ-desactive-role-tva` (champ désactivé d'un compte de TVA).
+
 ### File List
+
+- `frontend/src/lib/features/vat-codes/vat-code-select.ts` (neuf) et `vat-code-select.test.ts` (neuf)
+- `frontend/src/lib/features/vat-codes/vat-codes-at-date.svelte.ts` (neuf) et `vat-codes-at-date.test.ts` (neuf)
+- `frontend/src/lib/features/vat-codes/VatCodeSelect.svelte`, `VatCodeSelectHarness.svelte`, `VatCodeSelect.test.ts`
+  (neufs)
+- `frontend/src/lib/features/vat-codes/jeu-suisse.test-helper.ts` (neuf, module de test)
+- `frontend/src/lib/features/vat-codes/VatCodeDialog.svelte`, `VatCodeDialog.test.ts`
+- `frontend/src/lib/features/accounts/AccountVatDefaultField.svelte`, `AccountVatDefaultFieldHarness.svelte`,
+  `AccountVatDefaultField.test.ts`, `vat-default.ts`, `vat-default.test.ts`
+- `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-codes/vat-codes-page.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `plan-comptable.tex`
+- `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` (C-1d-15 à C-1d-21),
+  `sprint-status.yaml`, cette fiche
 
 ## Change Log
 
