@@ -430,7 +430,8 @@ Un chemin trouvé à T0 hors de ce tableau s'y ajoute avec son traitement, ou s'
     écriture le pose pour la première fois peut passer (son décompte, non verrouillant, ne voit pas la ligne non encore
     validée) : la ligne porte alors un code dont les champs structurants ont changé après son emploi ; fenêtre de
     l'ordre de la transaction d'écriture, sur un geste d'administration. Défaut tracé : **issue à ouvrir par
-    l'orchestrateur** (cette passe n'emploie pas `gh`), son numéro reporté ici au développement. *(L'ancienne limite
+    le mainteneur** (numéro à reporter ici et à la phrase « ⚠️ Limite » de `docs/api-external.md`, qui porte « issue à ouvrir (numéro à
+    reporter) » d'ici là). *(L'ancienne limite
     (b), l'interblocage `DELETE` d'un code ↔ `PUT` d'une écriture qui le garde — le contrôle de clé étrangère du
     `DELETE` attend les lignes supprimées par le `PUT`, `:2224`, qui attendent le code pour leur réinsertion, `:2242`,
     InnoDB rompt le cycle en 1213, `errors.rs:7226` le rendant en `500` — est levée par le rejeu ci-dessus : après
@@ -732,8 +733,9 @@ complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
   même corps sans `vat` est refusé plus loin pour un autre motif) et par les tests de conversion existants
   (`fx_recette_api_e2e`, inchangés, dans la nextest complète) ; aucune conversion multi-devises complète n'est montée dans
   le test neuf.
-- **Issue de la limite (gel sans verrou)** : non ouverte (aucun `gh`) ; texte proposé au rapport ; numéro à reporter à
-  `docs/api-external.md` par l'orchestrateur.
+- **Issue de la limite (gel sans verrou)** : non ouverte (aucun accès à GitHub) ; inscrite à la liste des issues à ouvrir
+  par le mainteneur ; son numéro est à reporter à l'AC-7 (« Limite écrite »), à cet écart et à la phrase « ⚠️ Limite » de
+  `docs/api-external.md`, qui porte « issue à ouvrir (numéro à reporter) » d'ici là.
 
 ### File List
 
@@ -939,3 +941,28 @@ complète), `front-final/` (gate frontend), `e2e-final/` (E2E partiel).
   différés, transport de `vat`, défaut des comptes, emplois et traductions 1451 / 1452, export, i18n, API externe ;
   choix C-4a-dev-1 à C-4a-dev-6 ; étape 0 recontrôlée (lignes citées au Dev Agent Record) ; gates : nextest complète
   7523/7523, Vitest 6946, E2E partiel 45/45 (6 ignorés). Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A, contexte frais ; rapport hors dépôt). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW**. Prémisses relues au code avant tout correctif (greps cités au
+  rapport). **Corrigés** : M1 (`docs/api-external.md`, paragraphe de l'export global : « seize colonnes » et « dix-sept
+  colonnes » dans la même phrase → « dix-sept colonnes depuis la release de l'Epic 81 (seize avant, depuis la Story
+  47-1) », mention finale retirée) ; L1 (doc-comment de `VatLineRequest` et phrase du `422` de `docs/api-external.md` :
+  un `role` ou un `baseAmount` en nombre JSON, ou un `vat` qui n'est pas un objet, rend `422` ; cas ajoutés au test
+  `les_refus_de_forme_de_vat`, qui pose le comportement) ; L3 (`common::colonnes_tva`, sans appelant, retirée ;
+  `grep -rn "colonnes_tva\b"` : la seule autre occurrence est une fonction locale d'un autre fichier de tests) ; L4 (test
+  de dépôt neuf `une_ligne_en_devise_codee_s_ecrit_se_relit_et_se_contre_passe` : ligne USD codée, relue par `vat()` et
+  `foreign()`, contre-passée) ; L5 (assertion de plus au test `un_code_porte_par_une_ligne_ou_un_defaut_est_employe` :
+  un `PUT` du chiffre du formulaire d'un code employé rend `409 VAT_CODE_IN_USE`) ; L6 (un seul nom d'epic, « Epic 81 »
+  (C-1a-dev-7), aux dix occurrences de « l'Epic TVA-1 » de `docs/api-external.md` ; `Story 81-4a` à la ligne `Total` de
+  `docs/migrations-idempotence-audit.md`, comme `81-1a`). **M2** (limite sans issue) : aucune issue ne peut être ouverte
+  par l'agent ni par l'orchestrateur ; inscrite à la liste des issues à ouvrir par le mainteneur, et la fiche (AC-7,
+  écarts) comme `docs/api-external.md` portent « issue à ouvrir (numéro à reporter) » pour que le report soit mécanique.
+  **Renvoyé en issue** : L2 (hors périmètre, déjà à la liste des issues : `Decimal::from_str` admet le séparateur `_`,
+  d'où `baseAmount` `"1_000"` lu 1000, comme `debit` et `credit` ; remède : un analyseur décimal strict partagé).
+  **Rejeté** : aucun. Aucune ligne de code de production touchée (un doc-comment de `kesh-api` seulement). Symptômes
+  grepés (`seize`, `dix-sept`, `Epic TVA-1`, `tva1-4a` dans l'audit, `colonnes_tva`, `422`) dans le dépôt. **Gates** :
+  `cargo fmt --all -- --check` et `cargo clippy --workspace --all-targets -- -D warnings` verts ; nextest **complète**
+  (un fichier de `crates/kesh-db/tests/` touché ; place 1, base remise à zéro, profil ci) : 7524 exécutés, 7523 passés, 1
+  échec — mon propre ajout L5, qui changeait la catégorie de taux (refusée en `400`, avant le `409`) ; remplacé par le
+  chiffre du formulaire, puis nextest ciblée `binary(journal_lines_vat_e2e) | binary(journal_lines_vat_repository)` :
+  **15 passés**, 0 échec ; la complète n'a pas été rejouée après ce dernier changement de test. Gate frontend et E2E non
+  rejoués : aucun fichier du frontend ni écran touché.

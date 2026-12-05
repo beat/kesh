@@ -178,15 +178,6 @@ pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
     .await;
 }
 
-/// Story tva1-4a (AC-7 P6) — pose (`true`) ou retire (`false`) les seules
-/// colonnes de TVA ([`COLONNES_TVA`]) sur une base d'**avant** la migration
-/// `20261204000001` mais d'après celles du miroir et du multi-devises.
-/// ⚠️ Le retrait est **obligatoire** avant `MIGRATOR.run()`.
-#[allow(dead_code)]
-pub async fn colonnes_tva(pool: &MySqlPool, poser: bool) {
-    poser_ou_retirer(pool, COLONNES_TVA.iter(), poser).await;
-}
-
 async fn poser_ou_retirer<'a>(
     pool: &MySqlPool,
     colonnes: impl Iterator<Item = &'a (&'a str, &'a str, &'a str)>,

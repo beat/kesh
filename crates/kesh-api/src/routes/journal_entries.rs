@@ -101,10 +101,12 @@ pub struct CreateJournalEntryLineRequest {
 /// `vat` d'une ligne du corps (Story tva1-4a, AC-5). Les quatre champs sont
 /// facultatifs à la désérialisation : un champ requis absent (ou `null`) rend
 /// le `400` de forme nommant le champ (`lines[i].vat.codeId`…), et non le `422`
-/// « missing field » d'axum. `role` et `baseAmount` sont des **chaînes** (un
-/// mauvais type rend 400, patron [`ForeignLineRequest`]) ; `codeId` et `group`
-/// des entiers `i64` (un `group` hors 1-999, même 40000, rend le 400 de forme,
-/// et non un 422 de dépassement d'`i16`).
+/// « missing field » d'axum. `role` et `baseAmount` sont des **chaînes** (une
+/// chaîne invalide rend 400, patron [`ForeignLineRequest`] ; un **nombre** JSON
+/// à leur place, ou un `vat` qui n'est pas un objet, rend le `422` de
+/// désérialisation d'axum) ; `codeId` et `group` des entiers `i64` (un `group`
+/// hors 1-999, même 40000, rend le 400 de forme, et non un 422 de dépassement
+/// d'`i16` ; un non-entier rend 422).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VatLineRequest {

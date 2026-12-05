@@ -295,11 +295,15 @@ async fn les_refus_de_forme_de_vat(pool: MySqlPool) {
         "{b}"
     );
 
-    // Un `codeId` ou un `group` qui n'est pas un entier JSON : 422 d'axum, au
-    // POST comme au PUT.
+    // Un `codeId` ou un `group` qui n'est pas un entier JSON, un `role` ou un
+    // `baseAmount` qui est un nombre et non une chaîne, un `vat` qui n'est pas
+    // un objet : 422 d'axum, au POST comme au PUT (revue de code P1, L1).
     for vat in [
         json!({ "codeId": x, "role": "tax", "group": "1" }),
         json!({ "codeId": "x", "role": "tax", "group": 1 }),
+        json!({ "codeId": x, "role": 5, "group": 1 }),
+        json!({ "codeId": x, "role": "tax", "group": 1, "baseAmount": 100 }),
+        json!("x"),
     ] {
         let (s, b) = post(
             &c,
@@ -546,5 +550,19 @@ async fn un_code_porte_par_une_ligne_ou_un_defaut_est_employe(pool: MySqlPool) {
         .await;
         assert_eq!((s, code_erreur(&b)), (409, "VAT_CODE_IN_USE"), "{b}");
         assert_eq!(b["error"]["details"]["id"], id, "{b}");
+        // Les champs structurants d'un code employé sont figés : le chiffre du
+        // formulaire d'un code porté par une ligne ou par un défaut de compte
+        // ne change plus (revue de code P1, L5).
+        let mut autre = code.clone();
+        autre["formBox"] = json!(230);
+        autre["rateCategory"] = Value::Null;
+        let (s, b) = envoyer(
+            &c,
+            reqwest::Method::PUT,
+            &format!("/api/v1/vat-codes/{id}"),
+            Some(autre),
+        )
+        .await;
+        assert_eq!((s, code_erreur(&b)), (409, "VAT_CODE_IN_USE"), "{b}");
     }
 }

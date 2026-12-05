@@ -276,6 +276,90 @@ async fn la_contre_passation_recopie_les_codes(pool: MySqlPool) {
     }
 }
 
+/// AC-5 (revue de code P1, L4) — une ligne **en devise** peut être codée : les
+/// treize paramètres de l'`INSERT` de la branche « devise » (`insert_lines`)
+/// relisent à l'identique la partie devise **et** la partie TVA, et la
+/// contre-passation recopie les deux. `vat_base_amount` est en CHF.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_ligne_en_devise_codee_s_ecrit_se_relit_et_se_contre_passe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    sqlx::query("UPDATE companies SET multi_currency_enabled = TRUE WHERE id = ?")
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE fiscal_years SET multi_currency = TRUE WHERE id = ?")
+        .bind(s.fiscal_year_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let usd: i64 = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, currency) \
+         VALUES (?, '1020', 'Compte USD', 'Asset', 'USD')",
+    )
+    .bind(s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let x = code(&pool, s.company_id, "X", true).await;
+    let acteur = Acteur::utilisateur(s.admin_user_id);
+    let mut ligne_usd = ligne(
+        usd,
+        dec!(9.12),
+        dec!(0),
+        tva(x, VatLineRole::Tax, 2, Some(dec!(8))),
+    );
+    ligne_usd.foreign = Some(kesh_db::entities::ForeignAmount {
+        declared_currency: None,
+        amount: dec!(10),
+        rate: dec!(0.912),
+        source: Some(kesh_db::entities::RateProvenance::Manual),
+        rate_derived: false,
+    });
+    let e = journal_entries::create(
+        &pool,
+        s.fiscal_year_id,
+        acteur,
+        NewJournalEntry {
+            company_id: s.company_id,
+            entry_date: d(2026, 3, 15),
+            journal: Journal::OD,
+            description: "devise codée".into(),
+            project_id: None,
+            lines: vec![
+                ligne_usd,
+                ligne(s.accounts["3000"], dec!(0), dec!(9.12), None),
+            ],
+        },
+    )
+    .await
+    .unwrap();
+    let relue = journal_entries::find_by_id(&pool, s.company_id, e.entry.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let l = &relue.lines[0];
+    assert_eq!(l.vat(), tva(x, VatLineRole::Tax, 2, Some(dec!(8))));
+    let f = l.foreign().expect("partie devise relue");
+    assert_eq!(
+        (f.currency.as_str(), f.amount, f.rate),
+        ("USD", dec!(10), dec!(0.912))
+    );
+    assert_eq!(relue.lines[1].vat(), None);
+    assert!(relue.lines[1].foreign().is_none());
+
+    let inverse = journal_entries::reverse(&pool, s.company_id, e.entry.id, acteur, d(2026, 6, 1))
+        .await
+        .unwrap();
+    assert_eq!(inverse.lines[0].vat(), l.vat());
+    assert_eq!(inverse.lines[0].foreign(), l.foreign());
+    assert_eq!(
+        (inverse.lines[0].debit, inverse.lines[0].credit),
+        (dec!(0), dec!(9.12))
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Code TVA par défaut d'un compte (AC-4)
 // ---------------------------------------------------------------------------
