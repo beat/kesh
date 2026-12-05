@@ -1526,11 +1526,17 @@ pub async fn vat_assistant(
             }
         }
     };
-    let categorie = code.as_ref().and_then(|(_, c)| c.rate_category.clone());
+    // Le taux se lit dans la juridiction du code (Story 81-1c, AC-7.8), comme
+    // au contrôle des lignes codées (`kesh_db::repositories::vat_lines`).
+    let categorie = code
+        .as_ref()
+        .and_then(|(_, c)| c.rate_category.clone().map(|cat| (c.jurisdiction, cat)));
     let taux = match &categorie {
-        Some(cat) => vat_rates::find_for_category_at_date(&mut *tx, company_id, cat, date)
-            .await?
-            .map(|r| r.rate),
+        Some((jur, cat)) => {
+            vat_rates::find_for_category_at_date(&mut *tx, company_id, *jur, cat, date)
+                .await?
+                .map(|r| r.rate)
+        }
         None => None,
     };
     tx.rollback()
@@ -1582,7 +1588,7 @@ pub async fn vat_assistant(
     }
     let codes: HashMap<i64, core_vat_lines::CodeLu> =
         code.iter().map(|(id, c)| (*id, c.clone())).collect();
-    let taux_par_categorie: HashMap<String, Option<Decimal>> =
+    let taux_par_categorie: core_vat_lines::TauxALaDate =
         categorie.iter().map(|c| (c.clone(), taux)).collect();
     let avertissements = core_vat_lines::controler_lignes(
         &a_coder,

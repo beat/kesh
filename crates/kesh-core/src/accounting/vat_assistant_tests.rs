@@ -49,6 +49,7 @@ fn non_assujetti(motif: MotifNonAssujetti) -> StatutTva {
 fn code(kind: VatCodeKind, cat: Option<&str>, deductible: Decimal) -> CodeLu {
     CodeLu {
         kind,
+        jurisdiction: crate::accounting::juridiction::Juridiction::CH,
         rate_category: cat.map(str::to_string),
         methods: MethodSet::ALL,
         active: true,

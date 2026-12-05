@@ -2282,6 +2282,12 @@ pub(crate) fn vat_assistant_refusal(
                 | C::SaleCodeOnExpenseDebit
                 | C::GroupMixedCodes
                 | C::TaxLineWithoutBase => message_81_4b,
+                // Story 81-1c (fusion dans l'Epic 82) : un code d'une autre
+                // juridiction que `CH` — qui n'existe aujourd'hui qu'en fixture —
+                // recevrait le compte de TVA suisse désigné ; le refus de 81-4b
+                // et son message, en attendant que l'assistant connaisse les
+                // comptes de TVA étrangère.
+                C::TaxLineJurisdictionMismatch => message_81_4b,
             };
             (status, code, message, details)
         }
