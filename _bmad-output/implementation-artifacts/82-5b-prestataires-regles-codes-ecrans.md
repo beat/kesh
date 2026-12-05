@@ -11,7 +11,7 @@ conception § 12, ligne TVA-2.5). **Branche** : `story/82-5b-prestataires-regles
 `epic/82-saisie-recodage` **après la fusion de 82-5a**. **Issue** : refs #1605. **Migration** : aucune.
 
 **Modules touchés : deux** — `frontend` (page commune de revue des prestataires, types et constructeurs de corps PayPal,
-Stripe, Wise, propositions du rapprochement bancaire), `kesh-i18n` (catalogues des quatre locales). Aucun fichier Rust de
+Stripe, Wise, propositions du rapprochement bancaire, texte de la confirmation d’annulation — validation P6), `kesh-i18n` (catalogues des quatre locales). Aucun fichier Rust de
 production (les gardes Rust qui lisent les catalogues ou le manuel sont des tests existants, non modifiés).
 
 ## Dépendances
@@ -58,8 +58,13 @@ afin que rien ne soit codé sans que je l'aie vu (« un appariement propose, il 
   feature `vat-codes` (81-1b, employé par 81-5a). `GET /api/v1/vat-codes` est ouvert à tous les rôles
   (`crates/kesh-api/src/lib.rs:1356`, dans `authenticated_routes` ; commentaire `:363`) : le Comptable qui accepte peut
   lire la liste. La désignation des comptes de TVA (`default_vat_payable_account_id`, `default_vat_recoverable_account_id`)
-  se règle à l'écran *Paramètres → Facturation* (`frontend/src/routes/(app)/settings/invoicing/+page.svelte`), par un
-  administrateur (`PUT /api/v1/company/invoice-settings`, `admin_routes`, `lib.rs:349-353`).
+  se règle à l'écran *Administration → Facturation* (`frontend/src/routes/(app)/settings/invoicing/+page.svelte`), par un
+  administrateur (`PUT /api/v1/company/invoice-settings`, `admin_routes`, `lib.rs:349-353`). *Libellé du lieu (validation
+  P6, C-82-5-43)* : le chemin du menu, comme 82-1b écrit *Paramètres → TVA* — entrée `nav-invoicing` « Facturation » du
+  groupe `nav-administration` « Administration » (`frontend/src/routes/(app)/+layout.svelte:191`, `adminOnly`), page
+  titrée « Paramètres — Facturation » (`settings-invoicing-title`, `settings/invoicing/+page.svelte:447`, `:451`) ; c'est
+  la forme des messages existants (`failed-proposal-label.ts:545`, `:576`, `:695` ; `error-default-invoice-accounts-unavailable`)
+  et du manuel (`facturation.tex:244`). Toutes les phrases neuves de cette fiche (avis, libellés, manuel) l'écrivent ainsi.
 
 ## Acceptance Criteria
 
@@ -87,7 +92,7 @@ de `methodLabel` (`vat-settings-labels.ts:84`) :
   chaque montant de la ligne porte « CHF », et, **pour un `fee` ou une `rule`** dont `p.transaction.currency` n'est pas
   `CHF`, la ligne ajoute « au cours du mois du paiement » (82-5a : cours mensuel du mois de `payment_date`; aucun cours
   affiché : la vue n'en porte pas) ; **jamais pour un `card_group`** *(validation P5)* : sa base CHF est le montant du
-  marchand (`merchantAmount`, somme des lignes en CHF et des montants CHF de conversion, `wise.rs:364`), non un cours du
+  marchand (`merchantAmount`, `merchant_chf` du jugement `CardGroupJudgement::Valid`, `crates/kesh-api/src/routes/wise.rs:287-289` ; validation P6 : la ligne `:364` citée en P5 est hors sujet), non un cours du
   mois — même quand la ligne principale du groupe n'est pas en CHF ;
 - `coded` sans ligne de TVA : le texte dépend de ce que le serveur dit, **sans rien déduire d'autre** :
   `method` = `net_tax_rate` ou `flat_rate` → « TVA comprise, sans ligne de TVA (*méthode*) » ; `method` absente
@@ -101,7 +106,7 @@ de `methodLabel` (`vat-settings-labels.ts:84`) :
   plus de lecture de la liste des codes)* et s’affiche par le libellé de catégorie de l’Epic 81 s’il existe (relu à T0), sinon telle quelle *(validation P4)* ;
   `vat.category` omise : l'avis sans catégorie (« Aucun taux à cette date pour ce code : … ») ;
 - `vat_account_missing` : avis « Aucun compte de TVA *(TVA due | impôt préalable)* utilisable n'est désigné : l'acceptation
-  sera refusée ; choisissez « Sans code », ou un administrateur désigne le compte dans *Paramètres → Facturation* » (décision
+  sera refusée ; choisissez « Sans code », ou un administrateur désigne le compte dans *Administration → Facturation* » (décision
   C-82-0-5 : le compte est celui des réglages de facturation, contrôlé par son rôle ; le côté se dit en clair, un libellé
   par côté — la vue ne dit pas le motif, non désigné, de mauvais rôle ou archivé, que seul le refus porte ; choix C-82-5-35).
   Le côté vient de **`vat.role`** *(validation P5 : 82-5a le porte, C-82-5-29 ; plus de déduction par le genre du code)* :
@@ -184,7 +189,7 @@ serveur traite comme l'écriture d'avant (82-5a AC-5 : `null` = sans code) ; les
 constructeurs sont mis à jour en conséquence (un seul changement de forme, listé à T1).
 *Où vit l'état.* Le choix se garde **dans la page commune** (`ProviderReviewPage.svelte`), par clé de proposition
 (`proposalKey`) — un `Map<string, number | null>` : **clé absente = aucun choix**, `null` = « Sans code » *(validation P5 :
-sans cette distinction, la ligne « pas de choix » du tableau et « Sans code » choisi se confondent)* —, jusqu'au rechargement de la revue (remise à zéro à chaque `reload()`, `ProviderReviewPage.svelte:250`,
+sans cette distinction, la ligne « pas de choix » du tableau et « Sans code » choisi se confondent ; *validation P6* : un `SvelteMap` de `svelte/reactivity`, ou une `Map` remplacée à chaque choix comme `failedTx`, `ReconciliationProposals.svelte:142-165` — une `Map` mutée en place dans un `$state` ne déclenche aucun rendu)* —, jusqu'au rechargement de la revue (remise à zéro à chaque `reload()`, `ProviderReviewPage.svelte:250`,
 au même endroit que `selected = new Set()`, `:265`, comme `onReviewLoaded` pour le retrait — y compris la relecture qui
 suit une acceptation, `:367`) ; la page commune rend elle-même le composant sous la sortie de `proposalAction` (une seule
 fois, non dans les trois snippets), avec les comptes reçus par sa prop neuve `accounts` (AC-1), et passe les choix en
@@ -198,7 +203,7 @@ recodez-les au besoin »), et le manuel (AC-6) l'écrit.
 
 **AC-3 — Propositions de règle du rapprochement bancaire.** Même composant (AC-1), même choix (AC-2), même tableau
 « ce qu'envoie le corps », sous le candidat de règle de tête (`ReconciliationProposals.svelte:830-853`) ; l'état des
-choix est local à la page, par identifiant de transaction (le lot accepte plusieurs transactions cochées), remis à
+choix est local à la page, par identifiant de transaction (même forme que l’AC-2 : clé absente = aucun choix, `null` = « Sans code », *validation P6* ; le lot accepte plusieurs transactions cochées), remis à
 zéro au rechargement des propositions (`load()`, `:194`, où `selected = new Set()`, `:224`) ; le corps `rule` (`:607-613`)
 porte `vatCodeId`. Les autres candidats (factures : `vat` omis) ne changent pas. La liste des comptes (`accounts`, `:132`,
 chargée `:256`) alimente le numéro du compte de TVA. Le compte rendu du lot ne retient aujourd'hui que le **nombre**
@@ -214,7 +219,7 @@ fiche 82-5a dit `CONFIGURATION_REQUIRED` avec `details { role, reason }`, `reaso
 (ceux de 82-1a) et `account_unusable` (propre à 82-5a) : **code et `details` relus à T0 sur 82-5a fusionnée**), libellé
 **par côté** (TVA due / impôt préalable, d'après `details.role`) **et par motif — un libellé par motif, les trois**
 (« … n'est pas désigné » / « … désigné n'a pas le rôle de compte de TVA » / « … désigné est archivé ou n'accepte pas
-d'écriture »), qui renvoie à *Paramètres → Facturation* (administrateur) ; motif absent ou inconnu : le libellé du côté
+d'écriture »), qui renvoie à *Administration → Facturation* (administrateur) ; motif absent ou inconnu : le libellé du côté
 sans motif — `details.role` et `details.reason` se lisent par les aides existantes `failureRole` et `failureReason`
 (`failed-proposal-label.ts:154`, `:144`), non par une lecture neuve *(validation P4, DRY)* ; si le code retenu est le générique `CONFIGURATION_REQUIRED`, la branche ne
 lit que des `details` de TVA reconnus et laisse tout autre `CONFIGURATION_REQUIRED` au repli existant (choix C-82-5-35),
@@ -234,7 +239,11 @@ la branche `case 'VALIDATION_ERROR'` de `failedProposalLabel` (aujourd'hui la cl
 dit le remède — « Ce compte de contrepartie est tenu en devise : Kesh n'y code pas la TVA. Acceptez sans code TVA. » —
 clé `reconciliation-failed-vat-code-on-foreign-counterparty` ; toute autre raison garde `error-validation`, et le
 commentaire de tête du module (« `VALIDATION_ERROR` porte sept raisons … toutes rendues « Erreur de validation »,
-`:108-113`) est amendé en conséquence (propagation : une raison n'est plus rendue ainsi). **Ce n'est pas un code
+`:108-113`) est amendé en conséquence (propagation : une raison n'est plus rendue ainsi), **de même que le commentaire
+de `failedProposalLabel`** (« `details` n'est lu que pour … », `failed-proposal-label.ts:266-270`, qui ne cite
+`VALIDATION_ERROR` qu'« avec le discriminant `group` ») : il nomme désormais `VALIDATION_ERROR` hors groupe et les codes
+de TVA dont la branche lit `details` (`CONFIGURATION_REQUIRED` : `role`, `reason` ; `VAT_RATE_MISSING_AT_DATE` :
+`category` ; `VAT_CODE_KIND_NOT_AUTOMATED` : `kind`) *(validation P6)*. **Ce n'est pas un code
 neuf** : le total des codes (`EXPECTED_KEYS`, 52) ne change pas pour lui ; il a son propre cas de test (code, `details`
 → clé) et la garde i18n compte sa clé et son repli. Le test `failed-proposal-label.test.ts` (`EXPECTED_KEYS`,
 `toHaveLength(52)` à `:134`, et le titre du `it` à `:133`, qui ventile le total) et le commentaire de tête du module
@@ -280,6 +289,12 @@ fonction appelle `i18nMsg` ; `npm run lint-i18n-ownership` vert
 (un fichier de `features/provider/` n'emploie que `provider-*` et les espaces globaux, un fichier de
 `features/reconciliation/` que `reconciliation-*`). Les libellés de méthode et de code ne sont **pas** recopiés : ils
 viennent de `methodLabel` et de `codeLabel`.
+*Clé existante réécrite* *(validation P6, C-82-5-44)* : `reconciliation-cancel-confirm-vat` (les quatre catalogues,
+`fr-CH` `:1009`, `de-CH`, `it-CH`, `en-CH` `:947`) et son repli (`CancelReconciliationDialog.svelte:263`, même texte)
+disent « Si cette écriture porte le compte d'impôt préalable, la TVA de sa période change » : faux dès qu'une règle écrit
+une ligne de **TVA due** (vente codée, AC-1) ou une base codée. La valeur devient « Si cette écriture porte une ligne de
+TVA ou un code TVA, la TVA de sa période change : … » (suite inchangée), dans les quatre locales, variables inchangées
+(aucune) ; aucune clé neuve, `sitesTotal` inchangé par elle (recompté de toute façon, garde B).
 
 **AC-6 — Manuel utilisateur FR.** `docs/manual/fr/chapitres/utilisateur/import-bancaire.tex` : un paragraphe commun
 aux §§ Wise (`\subsection{Comptes Wise}`, `:400`), PayPal (`:523`) et Stripe (`:583`) — ou un renvoi à un paragraphe
@@ -289,7 +304,7 @@ absorbe l'arrondi ; TDFN et taux forfaitaire : TVA comprise, sans ligne de TVA ;
 imposable), **que l'écriture de paiement est en rôles ordinaires même en mode « reçu »** (conception § 1.5), comment
 choisir un autre code ou aucun, que ce qui est envoyé est ce qui est affiché (les frais et l'écart de change d'un
 paiement par carte groupé de Wise sont écrits **sans code**), les refus (taux absent, compte de TVA non désigné ou de
-mauvais rôle ou archivé — à désigner dans *Paramètres → Facturation*, par un administrateur —, code non valide pour la méthode), les
+mauvais rôle ou archivé — à désigner dans *Administration → Facturation*, par un administrateur —, code non valide pour la méthode), les
 limites (compte de contrepartie en devise — une transaction en devise sur une contrepartie en CHF, elle, est codée sur son
 montant CHF au cours du mois, montants affichés en CHF —, acquisitions et corrections, frais et écart du paiement groupé, rapprochement manuel et éclatement non
 codés : recodage) ; **la TVA déductible d'un achat est calculée du montant payé, non lue d'une pièce : Kesh l'annonce « à
@@ -302,7 +317,13 @@ TVA n'est posé sur les écritures de la page »), le schéma Stripe (`:619`, le
 réécrite (le code TVA se pose sur les frais et les règles, au choix de l'utilisateur ; le versement Stripe, la conversion, le
 retrait et le rattachement restent sans code) et renvoie au paragraphe commun. Le **`.tex` seul** est modifié (PDF régénérés à la release, CLAUDE.md
 § *Travailler à plusieurs développeurs*) ; le prompt de revue nomme le manuel, exige son contrôle contre le code et
-l'aplatissement du PDF à la release (`pdftotext … | tr '\n' ' ' | tr -s ' '`). Manuel d'administration : inchangé.
+l'aplatissement du PDF à la release (`pdftotext … | tr '\n' ' ' | tr -s ' '`). **Une cinquième phrase devient fausse**
+*(validation P6, C-82-5-44)* : l'avertissement de l'annulation d'un rapprochement (`reconciliation-bancaire.tex:305-311`,
+« la TVA de la période ne change que si l'écriture porte le compte d'impôt préalable », `:309`) ignore la ligne de TVA
+due et la base codée qu'une règle écrit désormais ; elle est réécrite (la TVA de la période change si l'écriture porte
+une ligne de TVA ou un code TVA), comme le texte de la confirmation (AC-5, clé `reconciliation-cancel-confirm-vat`).
+Relevé : `grep -n "impôt préalable" docs/manual/fr/chapitres/utilisateur/{import-bancaire,reconciliation-bancaire}.tex`.
+Manuel d'administration : inchangé.
 
 **AC-7 — Captures (recette visuelle).** Sur une base de démonstration, thème clair : revue PayPal avec une proposition
 `rule` codée en effective (ligne de TVA annoncée), une en TDFN, une `rate_missing`, **un achat à impôt préalable calculé
@@ -317,11 +338,13 @@ installés : revue sans aucun contrôle neuf** (état vide), **et la même soci�
   `kind_not_automated` → `null` ; remise à zéro au rechargement ; `warnings` affichés) ; les tests des trois constructeurs
   de corps (`paypal-review.test.ts`, `stripe-review.test.ts`, `wise-review.test.ts` ou leurs équivalents, relus à T0) ;
   `ReconciliationProposals.test.ts` (idem pour la règle, plusieurs transactions cochées, un choix par transaction) ;
+  `CancelReconciliationDialog.test.ts` (`:141-142`, qui attend « Si cette écriture porte le compte d'impôt préalable » :
+  mis à jour sur le texte neuf de `reconciliation-cancel-confirm-vat`, phrase toujours conditionnelle, *validation P6*) ;
   `failed-proposal-label.test.ts` (nouveaux codes, recompte) ; `provider-labels.test.ts` (relu : liste des codes
   communs) ; le test du composant (filtre des codes par genre et méthode, absence de texte « TVA comprise » hors TDFN et
   taux forfaitaire, et pour un code `outside` en TDFN ou une liste de codes illisible ; avis `vat_account_missing` par
   côté (côté tiré de `vat.role`, avis sans côté s'il est omis) et `rate_missing` (catégorie tirée de `vat.category`,
-  avis sans catégorie à défaut), renvoi à *Paramètres → Facturation* ; `taxLine.computed` et
+  avis sans catégorie à défaut), renvoi à *Administration → Facturation* ; `taxLine.computed` et
   `explicitChoiceRequired` : avis « à comparer à la pièce », « Sans code » présélectionné, corps `vatCodeId: null` sans
   choix (y compris `<select>` non offert) et le code choisi avec ; numéro du compte de TVA lu dans la prop `accounts`,
   `#id` à défaut ; texte des frais d'un `card_group` « sans code ») ; libellés du refus du compte de TVA par côté et par
@@ -449,7 +472,7 @@ Communs : fiche mère. Propres aux écrans :
   les trois prestataires et le rapprochement ; 81-5a n'en fournit pas (elle montre le message du serveur).
 - **C-82-5-35** (validation P2) — Application de la décision C-82-0-5 (compte de TVA = désignation des réglages de
   facturation, contrôlée par son rôle) aux écrans : l'avis `vat_account_missing` dit le **côté** (la vue ne porte pas le
-  motif) et renvoie à *Paramètres → Facturation* (administrateur) ; le libellé du refus dit le côté **et** le motif
+  motif) et renvoie à *Administration → Facturation* (administrateur) ; le libellé du refus dit le côté **et** le motif
   (`not_configured` / `wrong_role` / `account_unusable`, un libellé chacun) quand `details` le porte. Si 82-5a garde le code générique `CONFIGURATION_REQUIRED`,
   sa branche ne lit que des `details` de TVA reconnus ; tout autre `CONFIGURATION_REQUIRED` garde le repli. *Alternative* :
   un code propre (patron `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` de 82-1a) — à 82-5a d'en décider ; cette fiche suit le code
@@ -491,6 +514,17 @@ Communs : fiche mère. Propres aux écrans :
   (code existant). Réversible.
 - **C-82-5-42** (validation P5) — `card_group` : « CHF » sans « au cours du mois » (base = montant du marchand, non un
   cours mensuel) ; `fee` et `rule` en devise : « au cours du mois du paiement ». Réversible.
+- **C-82-5-43** (validation P6, application de l'arbitrage de l'orchestrateur sur le L3 de la P5) — **Le lieu de réglage
+  des comptes de TVA s'écrit *Administration → Facturation***, chemin du menu (groupe « Administration », entrée
+  « Facturation », `+layout.svelte:191`), même forme que 82-1b (*Paramètres → TVA*, chemin du menu jusqu'à la carte
+  « TVA ») et que les messages et le manuel existants ; la page s'intitule « Paramètres — Facturation ». *Écarté* :
+  « Paramètres → Facturation » (aucune entrée « Facturation » sous *Paramètres*, page `settings/+page.svelte` sans carte
+  de facturation : chemin introuvable). Réversible (texte).
+- **C-82-5-44** (validation P6) — **La phrase d'annulation d'un rapprochement suit les lignes codées** : le manuel
+  (`reconciliation-bancaire.tex:309`) et la confirmation (`reconciliation-cancel-confirm-vat`) disaient que seule une
+  écriture au compte d'impôt préalable change la TVA de sa période ; une règle codée écrit désormais une ligne de TVA due
+  et une base codée. Réécrits ici (82-5b est la story qui rend la phrase fausse pour la règle). *Écarté* : une issue à
+  part (la phrase resterait fausse à la release de 82-5). Réversible (texte).
 
 Questions :
 - **Q-82-5-31** — *Levée à la validation P2* : 82-5a (C-82-5-12 révisé à sa P1) écrit les frais et l'écart de change d'un
@@ -621,3 +655,32 @@ Questions :
   CHF / EUR : juste (`provider_accept.rs:1572-1575`) ; M4 et L1, L2 en viennent. Signal de découpage : **déclaré** (cinq
   MEDIUM, dont M1 et M3 nés de la P5 de 82-5a, M4 recyclage de la P4) ; découpage non recommandé : deux modules, sévérité
   décroissante (6 → 5), défauts distincts. Statut laissé `drafted` (MEDIUM rendus ; passe suivante requise).
+- 2026-12-05 — **Validation P6** (passe de revue adversariale, contexte frais ; mère 82-5 et fiche 82-5a relues ; code relu
+  au worktree : `+layout.svelte:191` (`nav-invoicing` sous `nav-administration`, `adminOnly`), `settings/invoicing/+page.svelte:447`,
+  `:451` (« Paramètres — Facturation »), `settings/+page.svelte` (aucune carte de facturation), `failed-proposal-label.ts:49-52`,
+  `:108-113`, `:144`, `:154`, `:236`, `:266-270`, `:545`, `:576`, `:599`, `:695`, `failed-proposal-label.test.ts:133-134`,
+  `wise.rs:142`, `:287-289`, `:325-329`, `:364`, `accounts.types.ts:104`, `wise-review.ts:33`, `:47`, `paypal.types.ts:69-70`,
+  `ProviderReviewPage.svelte:99`, `:250`, `:265-267`, `:348`, `:358`, `:367`, `:591`, `ReconciliationProposals.svelte:132`,
+  `:142-165`, `:224`, `:256`, `:607`, `:633`, `:830`, `:1101`, `CancelReconciliationDialog.svelte:263`,
+  `CancelReconciliationDialog.test.ts:141-142`, `import-bancaire.tex:400`, `:453`, `:523`, `:577`, `:583`, `:619`, `:646`,
+  `reconciliation-bancaire.tex:257`, `:305-311`, `lib.rs:349`, `:363`, `:1356`, `:1360`, `vat_settings.rs:89-91`,
+  `i18n-keys.test.ts:1458` (4317), `i18n-libelle-en-dur.test.ts:561` (195), `:1081` ; rapport hors dépôt). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**. Remédié : (M1) la phrase d'annulation d'un rapprochement — manuel
+  `reconciliation-bancaire.tex:309` et clé `reconciliation-cancel-confirm-vat` (quatre locales, repli
+  `CancelReconciliationDialog.svelte:263`, test `:141-142`) — dit que seule une écriture au compte d'impôt préalable change
+  la TVA de sa période, faux dès qu'une règle écrit une ligne de TVA due → réécrite (AC-5, AC-6, AC-8, C-82-5-44) ;
+  *origine : conception d'origine de l'AC-6 (le relevé de la P5 ne cherchait que « aucun code TVA »), non recyclage*.
+  LOW remédiés : (L1) axe 0, lieu de réglage *Administration → Facturation* (chemin du menu, même forme que 82-1b,
+  messages et manuel existants ; page « Paramètres — Facturation »), C-82-5-43, Contexte ; (L2) `wise.rs:364` (P5) hors
+  sujet → `wise.rs:287-289` (`CardGroupJudgement::Valid { merchant_chf }`, `merchantAmount`) ; *origine : remédiation de la
+  P5* ; (L3) commentaire de `failedProposalLabel` (`:266-270`, codes dont `details` est lu) à amender comme celui de tête ;
+  *origine : remédiation de la P5 (propagation)* ; (L4) réactivité de la `Map` des choix (`SvelteMap` ou `Map` remplacée,
+  patron `failedTx`) et même sémantique (clé absente ≠ `null`) pour l'état du rapprochement (AC-3) ; *origine : remédiation
+  de la P5*. Axe 1 (remédiations de la P5) relu au code : libellé par raison de `VALIDATION_ERROR` (`:599`, `failureReason`
+  `:144`), `<select>` non offert sur contrepartie en devise (`isForeignCurrencyAccount` `:104`, champs `feeAccountId` et
+  `counterpartyAccountId` présents aux trois prestataires), `vat.role` et `vat.category` (82-5a C-82-5-29), « au cours du
+  mois du paiement » réservé à `fee` et `rule` (82-5a : `merchant_chf` du jugement pour un `card_group`), quatre phrases
+  du manuel (`:453`, `:577`, `:619`, `:646`), forme de la ligne d'impôt préalable choisi, `Map` des choix : justes hors
+  L2 à L4 ; aucun MEDIUM n'en vient. Signal de découpage : aucun (deux modules ; sévérité décroissante 5 → 1 MEDIUM ;
+  le MEDIUM n'est pas un recyclage). Signalé hors fiche : la même phrase vaut pour une écriture saisie au journal codée
+  en TVA due (81-5a, 81-5b), que 82-5b réécrit pour tous. Statut laissé `drafted` (un MEDIUM rendu ; passe suivante requise).
