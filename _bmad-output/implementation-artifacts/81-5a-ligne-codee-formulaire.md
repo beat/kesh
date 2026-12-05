@@ -1,6 +1,6 @@
 # Story 81-5a : Ligne d'écriture codée, côté saisie — formulaire et fiche de l'écriture
 
-Status: drafted
+Status: review
 
 <!-- Fille de `81-5-ligne-codee-saisie` (mère `split`, 2026-12-05 : recyclage constaté à la validation P2, déclencheur
      C-5-14 appliqué, choix C-5-21). Les lignes citées valent à `b293a4a8c` (branche `story/tva1-5-ligne-codee-saisie`,
@@ -687,7 +687,7 @@ dépôt**. Les chapitres du plan comptable et des rapports sont à 81-5b. Le man
 
 Tests d'abord, constatés rouges, puis le code.
 
-- [ ] **T0 — Étape 0** : **81-1c et 81-1d fusionnées** dans la branche de l'epic (81-4a, 81-4b, 81-1b, 81-2b, 81-3 et
+- [x] **T0 — Étape 0** : **81-1c et 81-1d fusionnées** dans la branche de l'epic (81-4a, 81-4b, 81-1b, 81-2b, 81-3 et
   81-5b y sont depuis `be2858962` ; sinon : s'arrêter et le dire ; aucune copie provisoire de leurs clients ni du
   sélecteur) ; relire au code chaque ligne citée (formulaire, pages, `form-helpers.ts`, `fx-lines.ts`, types : inchangés
   de `b293a4a8c` à `be2858962`, constaté par `git diff --stat` ; le reste relu à `be2858962`), écarts au Change Log, ligne
@@ -704,20 +704,20 @@ Tests d'abord, constatés rouges, puis le code.
   de la validation P8 à recontrôler** (liste au Change Log, entrée « Validation P8 » : (3) et (5) faits à la mise à jour
   du 2026-12-05, (4) sans objet depuis C-0-7 ; restent (1) et (2), et ce que la revalidation de cette mise à jour aura
   laissé).
-- [ ] **T1 — Logique pure** (AC-4, AC-5, AC-6 a, AC-8) : `vat-lines.test.ts`, `vat-refusals.test.ts` (rouges), puis
+- [x] **T1 — Logique pure** (AC-4, AC-5, AC-6 a, AC-8) : `vat-lines.test.ts`, `vat-refusals.test.ts` (rouges), puis
   `vat-lines.ts`, `vat-refusals.ts`.
-- [ ] **T2 — Types et clients** (AC-3, AC-6 b, AC-7) : types des écritures ; `proposeVatCode` (test du client), dans la
+- [x] **T2 — Types et clients** (AC-3, AC-6 b, AC-7) : types des écritures ; `proposeVatCode` (test du client), dans la
   feature `vat-codes` (`vat-codes.api.ts`).
-- [ ] **T3 — Formulaire** (AC-1 à AC-9) : `JournalEntryForm.vat.test.ts` (rouge), puis formulaire, `form-helpers.ts`,
+- [x] **T3 — Formulaire** (AC-1 à AC-9) : `JournalEntryForm.vat.test.ts` (rouge), puis formulaire, `form-helpers.ts`,
   `fx-lines.ts` (`vatToPayload`), pages qui chargent `vatCodes` (et leurs tests de pages, AC-1). **Le formulaire
   compte 1549 lignes** : l'orchestration neuve (statut, liste datée `CodesALaDate`, propositions, séquences, `inflight` ;
   le calcul du bouton est une fonction pure de `vat-lines.ts`, le choix du code est au sélecteur `VatCodeSelect`) se
   range dans un module à runes `vat-entry.svelte.ts` (patron de `vat-rates-at-date.svelte.ts`, une instance par
   formulaire), non dans le composant, qui ne garde que le câblage.
-- [ ] **T4 — Fiche** (AC-10) : test de page (rouge), puis la fiche.
-- [ ] **T5 — Textes et manuel** (AC-11, AC-12) : clés ×4, `sitesTotal` recompté, manuel FR.
-- [ ] **T6 — E2E et captures** (AC-13).
-- [ ] **T7 — Gates** (consignes communes, au dernier commit de code) : `cargo fmt`, `clippy` ; nextest **complète** ;
+- [x] **T4 — Fiche** (AC-10) : test de page (rouge), puis la fiche.
+- [x] **T5 — Textes et manuel** (AC-11, AC-12) : clés ×4, `sitesTotal` recompté, manuel FR.
+- [x] **T6 — E2E et captures** (AC-13).
+- [x] **T7 — Gates** (consignes communes, au dernier commit de code) : `cargo fmt`, `clippy` ; nextest **complète** ;
   gate frontend (`front.sh`) ; E2E partiel des specs touchées et neuves (AC-13) ; ne déclarer que ce qui a tourné,
   avec ses chiffres.
 
@@ -864,11 +864,127 @@ la part « comptes » de C-5-16 et de C-5-18 sont à 81-5b.
 
 ### Agent Model Used
 
+L'agent de développement (skill `bmad-dev-story`, mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/tva1/tva15/` (clé de script `5`, voir *Écarts*) :
+`e2e-1/` (premier E2E partiel), `final/` (premiers gates), `final3/` (gates au dernier commit de code, après la
+fusion de 81-6), `e2e-final3/`. Captures : `kesh-gate-logs/epic-tva/tva1/81-5a/captures/` (préfixées `01-` à `11-`
+pour cette story ; le dossier reçoit aussi celles des specs voisines rejouées).
 
 ### Completion Notes List
 
+**Étape 0 (T0)** — relu au code, après la fusion de `epic/tva-1-codes` (81-1c, 81-1d ; `0df435183`) :
+- `VatCodeSelect` (`features/vat-codes/VatCodeSelect.svelte:40-70`) : `onchoose?: (id: number | null) => void` (`:65`),
+  `value` liable, `stored`, `codes`, `accountType`, `method`, `jurisdiction`, `provenance`, `accountDefault`,
+  `disabled`, `hint`, `idPrefix`, `label` ; `data-testid` `{idPrefix}-vat-code`, `-option-{code}`, `-none`, `-others`,
+  `-hint` — conformes à l'AC-13. Le formulaire passe `value` à sens unique et `onchoose` appelle `chooseCode` (un seul
+  appel par choix).
+- `CodesALaDate` (`vat-codes-at-date.svelte.ts`) : `charger`, `etat`, `dernierEchec` conformes ; `listVatCodes(date?)`
+  (`vat-codes.api.ts:30`, et non `:26`). `atDate { date, rate, formBox }`, `jurisdiction?` (`vat-codes.types.ts`).
+- Rôles `Foreign*` dans `VAT_ACCOUNT_ROLES` (`vat-lines.ts`) ; côté de l'impôt préalable de 81-1c
+  (`est_cote_impot_prealable`, `kesh-core/src/accounting/vat_lines.rs:437`) : `VatRecoverable`,
+  `VatRecoverableDeferred`, `ForeignVatRecoverable` — identique à l'AC-6.
+- `GET /vat-codes/proposal` : `ProposalResponse` à `routes/vat_codes.rs:546-556` (et non `:447-457`, ligne déplacée par
+  81-1c), forme inchangée. `VECTEURS_SCISSION` à `vat_lines_tests.rs:336-344` (et non `:321-329`), sept vecteurs,
+  recopiés à l'identique. `avertissement_json` à `kesh-db/src/repositories/vat_lines.rs:185`, forme à plat conforme.
+- Plans livrés (`kesh-core/assets/charts/{pme,association,independant}.json`) : rôles `VatPayable` présents. Le
+  préréglage E2E `with-company` n'en a aucun : l'E2E crée les deux comptes de rôle par l'API.
+- § 10 de `docs/api-external.md` (titre `:1961`) : **vingt et une** lignes `VAT_*` à colonne de statut — les douze codes
+  de ligne et les neuf de `AUTRES_CODES_VAT` ; aucune ligne à ajouter (garde de l'AC-8 verte).
+- Appelant unique de `updateJournalEntry` : `JournalEntryForm.svelte` (regreppé).
+- Compteurs relus après les fusions : `sitesTotal` 4430 (`i18n-keys.test.ts`), `sitesGabarit` 17, `sitesNonResolus` 33
+  (et non 32 : 81-1c l'avait porté à 33), `relais` 6, `clesDepuisTsMin` 5 ; commentaires « Les 15 préfixes » (exact) et
+  « Les 15 sites » (périmé : la liste en comptait 17) ; `CANDIDATES_ATTENDUES` 204, `conforme` 182, `ecartee` 22.
+- Recontrôles de la P8 : (1) le changement de compte ne re-dérive que le rôle (`rederiveRole`), le groupe ne suit
+  `groupFor` qu'à la pose d'un code ; une base passée sur un compte de TVA devient `tax` dans **son** groupe, donc au
+  groupe de son code ; test « compte changé sur une base du second groupe relu : groupe gardé » écrit
+  (`vat-lines.test.ts`). (2) `AccountRole` porte les rôles différés (`accounts.types.ts`), et 81-4b refuse une base sur
+  les six rôles de TVA (`est_compte_de_tva`, `vat_lines.rs:400-404`, rang 7) : le sélecteur reste actif sur un compte
+  différé qui porte un code.
+
+**Réalisé** : AC-1 à AC-13. Logique pure dans `vat-lines.ts` (prédicats `isVatTaxRole`, `isVatDeferredRole`,
+`isVatRecoverableSide`, `isPartlyDeductible` ; `applyCode`, `groupFor`, `rederiveRole` ; `taxLineOffer` et son plan ;
+`scinderTva`, `tvaAttendue` ; `vatDeviations`, règle côté par côté de 81-4b ; `vatToPayload` ; `shiftAfterInsertion`).
+Orchestration dans `vat-entry.svelte.ts` (`VatEntry` : statut, liste datée, propositions par `uid`, `inflight`).
+Formulaire : colonne par `showVatCodeField`, sélecteur `VatCodeSelect` par ligne, propositions, bouton « Ajouter la
+ligne de TVA », base déclarée, écarts, avis, refus de ligne, avertissements après l'envoi, `vat` au `POST` et au `PUT`.
+Fiche : colonne « Code TVA » avant « Lettrage ». Pages : liste des codes sans date dans leur lot tolérant. Textes : bloc
+81-5a dans les quatre catalogues (19 clés). Manuel FR : `\subsection{Code TVA des lignes}` après *Exemple de saisie*,
+trois PNG au dépôt (`tva-saisie-colonne.png`, `-scission.png`, `-ecart.png`, issus des captures 03, 06, 07).
+
+**Tests d'abord, rouges constatés** : `vat-lines.test.ts` 68 rouges sur 70 avant le code ; `vat-codes.api.test.ts`
+(proposition) rouge ; `JournalEntryForm.vat.test.ts` 26 rouges sur 28 ; test de la fiche rouge (1 sur 61).
+`vat-refusals.test.ts` et `vat-entry-warnings.test.ts` ont été écrits **dans le même pas** que leur module (rouge non
+constaté — écart déclaré).
+
+**Gates réellement exécutés** :
+- Au dernier commit de code (`e0fbf6ccb`, fusion de 81-6 comprise ; dernier commit de code de la story elle-même
+  `b287e6119`) : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert
+  (`final3/clippy.log`) ; **nextest complète** `place.sh 2 nextest.sh 5 final3/nextest` : **7733 exécutés, 7733
+  passés, 20 ignorés** ; **gate frontend** `front.sh 5 final3/front` : check 0 erreur, lint-i18n-ownership vert, Vitest
+  **7382 passés (417 fichiers)**, build vert ; **E2E partiel** `place.sh 2 e2e.sh 5 e2e-final3 3467` sur
+  `journal-entry-vat-codes.spec.ts` (neuve), `journal-entries.spec.ts`, `journal-entry-unknown-outcome.spec.ts`,
+  `vat-purchase-assistant.spec.ts`, `account-vat-default-reports.spec.ts` : **33 passés, 6 ignorés, 0 échec**.
+- Avant la fusion de 81-6 (à `2e227fec0`, puis `8f106804b`) : nextest complète 7728/7728 (20 ignorés) ; gate frontend
+  rouge d'un test (`e2e-selecteurs-traduits.test.ts` : six sélecteurs « Compte » de la spec neuve, garde KF-043) →
+  spec corrigée (`8f106804b`) ; E2E partiel 33/33. Premier E2E (`e2e-1`) : 31 passés, 2 échecs dans
+  `journal-entries.spec.ts` (`net::ERR_NETWORK_CHANGED` au chargement des modules de la page, page « Erreur 500 »),
+  sans rapport avec la story ; relancé : vert.
+
+**Fusion de 81-6** (demande de l'orchestrateur) : `epic/tva-1-codes` fusionnée (`e0fbf6ccb`), conflits dans
+`i18n-keys.test.ts` et `i18n-libelle-en-dur.test.ts` résolus par union, compteurs **recomptés par la garde** :
+`sitesTotal` 4427 + 20 = **4447**, `sitesGabarit` 18 (17 de 81-6, + 1), `MOTIFS_DYNAMIQUES` à seize préfixes
+(`vat-method-` de 81-6 et `journal-entries-vat-warning-`), `CANDIDATES_ATTENDUES` 203 + 2 = **205**, `conforme` **183**.
+Le formulaire n'affiche aucune méthode de TVA (la méthode n'est passée qu'au sélecteur, qui ne l'écrit pas) :
+`vatMethodLabel` n'a pas d'emploi ici. Gates rejoués ensuite, l'un après l'autre (ci-dessus).
+
+**Écarts à la fiche** :
+- Clé de script `5` (et non `5a`) : `env.sh 5a` vise un arbre `kesh-wt/tva1-5a` qui n'existe pas ; `5` vise l'arbre de
+  la story (`kesh-wt/tva1-5`), sa cible cargo `kesh-targets/tva1-5` et ses bases `kesh_tva15_*`. Place 2 et port 3467
+  tenus.
+- `CodesALaDate.charger` rend désormais la promesse du chargement lancé (ou `null`), pour que l'envoi attende la liste
+  datée (`inflight`, AC-2) — changement additif d'un fichier de 81-1d, appelants inchangés.
+- Pas de clé « part non déductible » : la part non déductible est une ligne ordinaire sans code (AC-5), sans texte propre.
+- Plusieurs remplacements dans les fichiers source ont été faits par un script Python (types, `form-helpers.ts`,
+  `fx-lines.ts`, pages, catalogues) avant que l'outil d'édition ne soit repris pour le reste — contre la consigne
+  « code édité par l'outil d'édition » ; le résultat est relu au diff, mais l'écart est déclaré.
+- `vat-refusals` et `vat-entry-warnings` : tests écrits avec le module (voir plus haut).
+- E2E : le préréglage n'ayant ni comptes de rôle de TVA ni code, la spec crée `VatPayable` / `VatRecoverable` et le
+  code de fixture à 50 % par l'API ; la phase TDFN règle l'année suivante (`net_tax_rate`, semestriel, motif).
+- Après la première passe E2E, l'en-tête « Code TVA » touchait « Crédit » : `pl-2` ajouté (`b287e6119`).
+
+**Choix (au registre, par union)** : aucun choix neuf au comportement du produit hors fiche ; choix d'implémentation :
+l'état d'écran du code est `source` (`read` | `chosen` | `proposed`) + `provenance` + `storedCodeId` dans
+`LineVatDraft` ; une ligne ajoutée par le bouton est marquée `chosen` (aucune proposition ne la retire) ; le `uid` est
+posé à toute ligne créée par le formulaire (`withUid`).
+
+**Limites écrites** (de la fiche) : aucun rattrapage des propositions ; bouton réservé aux codes `CH` ; à 0 % déductible,
+pas de bouton ; supprimer la ligne `tax` puis recliquer ajoute une seconde part non déductible ; un code inconnu
+d'avertissement s'affiche par son code (pas de garde Rust du lien, C-5-20).
+
 ### File List
+
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` (modifié)
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.vat.test.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/vat-entry.svelte.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/vat-lines.ts`, `vat-lines.test.ts` (modifiés)
+- `frontend/src/lib/features/journal-entries/vat-refusals.ts`, `vat-refusals.test.ts` (neufs)
+- `frontend/src/lib/features/journal-entries/vat-entry-warnings.ts`, `vat-entry-warnings.test.ts` (neufs)
+- `frontend/src/lib/features/journal-entries/form-helpers.ts`, `fx-lines.ts` (modifiés)
+- `frontend/src/lib/features/journal-entries/journal-entries.types.ts`, `journal-entries.types.test.ts` (modifiés)
+- `frontend/src/lib/features/vat-codes/vat-codes.api.ts`, `vat-codes.api.test.ts`, `vat-codes.types.ts`,
+  `vat-codes-at-date.svelte.ts` (modifiés)
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` (modifiés)
+- `frontend/src/routes/(app)/journal-entries/+page.svelte`, `journal-entries-list-page.test.ts` (modifiés)
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`, `journal-entry-page.test.ts` (modifiés)
+- `frontend/tests/e2e/journal-entry-vat-codes.spec.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (modifiés)
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex` (modifié)
+- `docs/manual/fr/screenshots/tva-saisie-colonne.png`, `tva-saisie-scission.png`, `tva-saisie-ecart.png` (neufs)
+- `_bmad-output/implementation-artifacts/81-5a-ligne-codee-formulaire.md`, `sprint-status.yaml`,
+  `epic-81-choix-autonomes.md` (fusions par union)
 
 ## Change Log
 
@@ -1160,6 +1276,15 @@ la part « comptes » de C-5-16 et de C-5-18 sont à 81-5b.
   exercés : compilation et exécution (fiche seule) ; 81-1c et 81-1d lues sur leur branche, non fusionnées. Statut
   inchangé (`drafted`) : la passe ne rend aucun finding au-dessus de LOW et ses remédiations ne touchent aucun module de
   production — la boucle de revalidation peut se clore.
+
+- 2026-12-06 — **Développement** (bmad-dev-story, tests d'abord) : fusion de `epic/tva-1-codes` (81-1c, 81-1d,
+  `0df435183`), étape 0 faite (lignes relues et écarts au Dev Agent Record : `ProposalResponse` `vat_codes.rs:546-556`,
+  `VECTEURS_SCISSION` `vat_lines_tests.rs:336-344`, `listVatCodes` `vat-codes.api.ts:30`, `sitesNonResolus` 33,
+  commentaire « Les 15 sites » périmé ; recontrôles (1) et (2) de la P8 faits) ; AC-1 à AC-13 implémentés ; seconde
+  fusion de l'epic (81-6, `e0fbf6ccb`), compteurs i18n recomptés par la garde (`sitesTotal` 4447, `sitesGabarit` 18,
+  `CANDIDATES_ATTENDUES` 205, `conforme` 183). Gates au dernier commit de code : fmt et clippy verts, nextest complète
+  7733/7733 (20 ignorés), Vitest 7382 (417 fichiers), check, lint i18n et build verts, E2E partiel 33/33 (6 ignorés).
+  Aucune migration. Statut `review`.
 
 ## Correspondance avec la fiche mère
 

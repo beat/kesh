@@ -1771,6 +1771,14 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
   ligne porte déjà un code, sinon à l'arrivée du statut qui affiche la colonne), jamais pour une société non inscrite dont
   le jeu est installé. *Contexte* : l'AC-2 la chargeait « aussi au montage », contre l'AC-1 (aucun appel neuf). *Alternatives* :
   la charger dès qu'un code est actif (un appel de plus pour toute société neuve). *Réversibilité* : totale.
+- **C-5a-dev-1** (81-5a, développement) — L'état d'écran du code d'une ligne est `source` (`read` relu, `chosen` geste ou
+  ligne ajoutée par le bouton, `proposed` proposition), `provenance` et `storedCodeId`, dans `LineVatDraft` ; « Aucune »
+  laisse `codeId = null` avec `source = chosen` (la ligne n'est plus proposée). *Contexte* : la fiche dit « provenance,
+  choisie » sans en fixer la forme. *Alternatives* : deux booléens. *Réversibilité* : totale (état d'écran, jamais envoyé).
+- **C-5a-dev-2** (81-5a, développement) — `CodesALaDate.charger` rend la promesse du chargement lancé (ou `null`), pour que
+  l'envoi attende la liste datée comme le statut et les propositions (AC-2). *Contexte* : le chargeur de 81-1d ne la rendait
+  pas. *Alternatives* : attendre un changement d'`etat` par un effet. *Réversibilité* : totale (additif, appelants
+  inchangés).
 
 #### Questions produit (81-5a, mise à jour)
 
