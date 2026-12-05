@@ -15,8 +15,8 @@ import { ajouterJoursIso } from './helpers/dates';
  * Comptes créés par l'API à numéro unique, une écriture datée avant la borne, les gels posés par
  * l'API :
  *
- * - **gel complet** : la fiche dit la cause et « L'écriture est en lecture seule », sans
- *   *Modifier* ni *Supprimer* ;
+ * - **gel complet** : le motif `ACCOUNT_FROZEN_FULL` nomme le compte et dit le remède, sans
+ *   *Modifier* ni *Supprimer* (revue de code P1, M2) ;
  * - **deux gels** (gel complet d'un compte, gel des montants de l'autre) : la ligne « Aussi : »
  *   nomme le second ;
  * - **gel des montants** : la fiche dit ce qui reste permis, offre *Modifier* sans *Supprimer* ;
@@ -112,12 +112,16 @@ test('gel complet : la fiche dit la cause, l’écriture est en lecture seule', 
 		m = await monter(page, ctx);
 		await geler(ctx, m.a.id, { fullThrough: m.borne });
 		await page.goto(`/journal-entries/${m.ecriture}`);
-		const avis = page.getByTestId('edit-permission-notice');
-		await expect(avis).toContainText(`Le compte ${m.a.number} est gelé complètement`);
-		await expect(avis).toContainText('L’écriture est en lecture seule');
+		// Revue de code P1 (M2) : le motif `ACCOUNT_FROZEN_FULL` garde la parole et son
+		// remède ; la phrase des gels ne le répète pas.
+		const motif = page.getByTestId('modification-blocked-reason');
+		await expect(motif).toContainText(
+			`Le compte ${m.a.number} de cette écriture est gelé complètement`,
+		);
+		await expect(motif).toContainText('lever le gel');
+		await expect(page.getByTestId('edit-permission-notice')).toHaveCount(0);
 		await expect(page.getByTestId('edit-entry')).toHaveCount(0);
 		await expect(page.getByTestId('delete-entry')).toHaveCount(0);
-		await expect(page.getByTestId('modification-blocked-reason')).toHaveCount(0);
 		await page.screenshot({ path: capturePath(testInfo, '2-gel-complet') });
 
 		// Deux gels : le gel des montants de l'autre compte, nommé par « Aussi : ».

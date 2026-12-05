@@ -632,6 +632,10 @@ pub enum ModificationBlocker {
     /// ([`kesh_core::accounting::freezes::Gel::AccountFrozenFull`]), dont le
     /// code (`ACCOUNT_FROZEN_FULL`) et l'étiquette (le numéro du compte) sont
     /// ceux de la cause de `editPermission` — écrits une fois, dans `kesh-core`.
+    ///
+    /// ⛔ Ne porte qu'un `Gel::AccountFrozenFull` : se construit par
+    /// [`ModificationBlocker::account_frozen_full`], qui refuse tout autre gel
+    /// (revue de code P1 de 88-2, L2) ; `code()` le vérifie en débogage.
     AccountFrozenFull(kesh_core::accounting::freezes::Gel),
     /// L'exercice de l'écriture est clôturé.
     FiscalYearClosed,
@@ -650,11 +654,30 @@ pub enum ModificationBlocker {
 }
 
 impl ModificationBlocker {
+    /// Le motif `ACCOUNT_FROZEN_FULL` d'un gel complet ; `None` pour tout autre
+    /// gel (Story 88-2, revue de code P1, L2).
+    pub fn account_frozen_full(gel: kesh_core::accounting::freezes::Gel) -> Option<Self> {
+        matches!(
+            gel,
+            kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+        )
+        .then_some(Self::AccountFrozenFull(gel))
+    }
+
     /// Code d'écran — l'une des quatorze valeurs de `modificationBlockedBy`
     /// (la quatorzième, `ACCOUNT_FROZEN_FULL`, Story 88-2).
     pub fn code(&self) -> &'static str {
         match self {
-            Self::AccountFrozenFull(gel) => gel.code(),
+            Self::AccountFrozenFull(gel) => {
+                debug_assert!(
+                    matches!(
+                        gel,
+                        kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+                    ),
+                    "ModificationBlocker::AccountFrozenFull porte un autre gel : {gel:?}"
+                );
+                gel.code()
+            }
             Self::FiscalYearClosed => "FISCAL_YEAR_CLOSED",
             Self::LaterFiscalYearClosed { .. } => "LATER_FISCAL_YEAR_CLOSED",
             Self::Guard(guard) => guard.code(),

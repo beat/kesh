@@ -149,6 +149,21 @@ const SANS_GEL: EditPermission = {
 	freezes: []
 };
 
+/** `editPermission` sous exercice clos, tel que le serveur le rend (revue P1 de 88-2, L3). */
+function sousExerciceClos(): EditPermission {
+	const cause: FreezeCause = {
+		code: 'FISCAL_YEAR_CLOSED',
+		label: 'Exercice 2025',
+		details: { fiscalYearName: 'Exercice 2025' }
+	};
+	return {
+		amounts: { verdict: 'refused', cause },
+		vatAttributes: { verdict: 'refused', cause },
+		otherAttributes: { verdict: 'needsAcknowledgement', cause },
+		freezes: [cause]
+	};
+}
+
 /** La somme des `colspan` d'une rangée (1 par cellule sans attribut). */
 function span(tr: Element): number {
 	return Array.from(tr.children).reduce(
@@ -283,7 +298,9 @@ describe('fiche d’écriture — motif `ENTRY_LETTERED` (15-1c-ii, test 2)', ()
 			entry({
 				modifiable: false,
 				modificationBlockedBy: 'FISCAL_YEAR_CLOSED',
-				modificationBlockedLabel: null
+				modificationBlockedLabel: null,
+				// Story 88-2 (revue P1, L3) — l'état que le serveur rend sous exercice clos.
+				editPermission: sousExerciceClos()
 			})
 		]) {
 			const { container, unmount } = await renderEntry(e);
@@ -1104,7 +1121,9 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 		expect(screen.queryByTestId('delete-entry')).toBeNull();
 	});
 
-	it('gel complet : la phrase de editPermission seule, sans répéter le motif', async () => {
+	// Revue de code P1 (M2) — le motif garde la parole et son remède ; la phrase des
+	// gels ne le répète pas.
+	it('gel complet : le motif, avec son remède, sans phrase des gels qui le répète', async () => {
 		await renderEntry(
 			entry({
 				...libre,
@@ -1114,15 +1133,31 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 				editPermission: sous(COMPLET, [COMPLET], false)
 			})
 		);
-		const avis = screen.getByTestId('edit-permission-notice');
-		expect(avis.textContent).toContain('est gelé complètement');
-		expect(avis.textContent).toContain('L’écriture est en lecture seule');
-		expect(screen.queryByTestId('modification-blocked-reason')).toBeNull();
+		const motif = screen.getByTestId('modification-blocked-reason');
+		expect(motif.textContent).toContain('de cette écriture est gelé complètement');
+		expect(motif.textContent).toContain('demandez à un administrateur de lever le gel');
+		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
 		expect(screen.queryByTestId('edit-entry')).toBeNull();
 		expect(screen.queryByTestId('delete-entry')).toBeNull();
 	});
 
-	it('deux gels : « Aussi : » nomme l’autre', async () => {
+	it('exercice clos : le motif garde son remède (contre-passation)', async () => {
+		await renderEntry(
+			entry({
+				...libre,
+				modifiable: false,
+				modificationBlockedBy: 'FISCAL_YEAR_CLOSED',
+				modificationBlockedLabel: null,
+				editPermission: sousExerciceClos()
+			})
+		);
+		expect(screen.getByTestId('modification-blocked-reason').textContent).toContain(
+			'Corrigez-la par une contre-passation'
+		);
+		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
+	});
+
+	it('deux gels : le motif, puis « Aussi : » qui nomme l’autre', async () => {
 		await renderEntry(
 			entry({
 				...libre,
@@ -1132,28 +1167,40 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 				editPermission: sous(COMPLET, [COMPLET, VERROU], false)
 			})
 		);
+		expect(screen.getByTestId('modification-blocked-reason')).toBeTruthy();
+		expect(screen.queryByTestId('edit-permission-cause')).toBeNull();
 		const autres = screen.getByTestId('edit-permission-others');
 		expect(autres.textContent).toContain('Aussi :');
 		expect(autres.textContent).toContain('La période est verrouillée');
 	});
 
-	it('une pièce et un gel des montants : les deux motifs s’affichent', async () => {
-		await renderEntry(
-			entry({
-				...libre,
-				modifiable: false,
-				reversable: false,
-				reversalBlockedBy: null,
-				modificationBlockedBy: 'OWNED_BY_INVOICE',
-				modificationBlockedLabel: 'F-2026-001',
-				editPermission: sous(MONTANTS, [MONTANTS], true)
-			})
-		);
-		expect(screen.getByTestId('edit-permission-notice')).toBeTruthy();
-		expect(screen.getByTestId('modification-blocked-reason').textContent).toContain('facture client');
-	});
+	// Revue de code P1 (M1) — un autre motif ferme « Modifier » : la phrase des gels
+	// dit la cause, et ne promet rien de modifiable.
+	for (const [motif, label, fragment] of [
+		['OWNED_BY_INVOICE', 'F-2026-001', 'facture client'],
+		['ENTRY_LETTERED', 'AB', 'est lettrée']
+	] as const) {
+		it(`${motif} et gel des montants : le motif et la cause, sans « restent modifiables »`, async () => {
+			await renderEntry(
+				entry({
+					...libre,
+					modifiable: false,
+					reversable: false,
+					reversalBlockedBy: null,
+					modificationBlockedBy: motif,
+					modificationBlockedLabel: label,
+					editPermission: sous(MONTANTS, [MONTANTS], true)
+				})
+			);
+			const avis = screen.getByTestId('edit-permission-notice');
+			expect(avis.textContent).toContain('sont gelés jusqu’au');
+			expect(avis.textContent).not.toContain('restent modifiables');
+			expect(screen.getByTestId('modification-blocked-reason').textContent).toContain(fragment);
+			expect(screen.queryByTestId('edit-entry')).toBeNull();
+		});
+	}
 
-	it('rôle Consultation sous gel complet : aucune phrase (C-15-8-14)', async () => {
+	it('rôle Consultation sous deux gels : aucune phrase (C-15-8-14)', async () => {
 		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
 		await renderEntry(
 			entry({
@@ -1161,10 +1208,11 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 				modifiable: false,
 				modificationBlockedBy: 'ACCOUNT_FROZEN_FULL',
 				modificationBlockedLabel: '3000',
-				editPermission: sous(COMPLET, [COMPLET], false)
+				editPermission: sous(COMPLET, [COMPLET, VERROU], false)
 			})
 		);
 		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
+		expect(screen.queryByTestId('modification-blocked-reason')).toBeNull();
 	});
 
 	it('en modification sous gel des montants : aucune phrase de la fiche', async () => {

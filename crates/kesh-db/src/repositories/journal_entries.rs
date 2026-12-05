@@ -2040,8 +2040,10 @@ pub async fn modification_state(
             break 'motif Some(ModificationBlocker::FxRevaluation);
         }
         // Story 88-2 (AC-6) — le gel complet, juste avant le verrou de période.
-        if let Some(complet) = gel(|g| matches!(g, Gel::AccountFrozenFull { .. })) {
-            break 'motif Some(ModificationBlocker::AccountFrozenFull(complet));
+        if let Some(motif) = gel(|g| matches!(g, Gel::AccountFrozenFull { .. }))
+            .and_then(ModificationBlocker::account_frozen_full)
+        {
+            break 'motif Some(motif);
         }
         if let Some(Gel::PeriodLocked { through }) = gel(|g| matches!(g, Gel::PeriodLocked { .. }))
         {
@@ -3735,6 +3737,31 @@ mod conversion_des_gels {
 
     fn d(m: u32, j: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, m, j).unwrap()
+    }
+
+    /// Revue de code P1 de 88-2 (L2) — le motif `ACCOUNT_FROZEN_FULL` ne porte
+    /// qu'un gel complet.
+    #[test]
+    fn le_motif_de_gel_complet_ne_porte_qu_un_gel_complet() {
+        use crate::errors::ModificationBlocker;
+        let complet = Gel::AccountFrozenFull {
+            account_id: 5,
+            account_number: "1000".into(),
+            through: d(3, 31),
+        };
+        let motif = ModificationBlocker::account_frozen_full(complet).expect("gel complet");
+        assert_eq!(motif.code(), "ACCOUNT_FROZEN_FULL");
+        assert_eq!(motif.label().as_deref(), Some("1000"));
+        for autre in [
+            Gel::PeriodLocked { through: d(3, 31) },
+            Gel::AccountFrozenAmounts {
+                account_id: 5,
+                account_number: "1000".into(),
+                through: d(3, 31),
+            },
+        ] {
+            assert_eq!(ModificationBlocker::account_frozen_full(autre), None);
+        }
     }
 
     #[test]

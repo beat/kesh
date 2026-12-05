@@ -200,20 +200,23 @@ autre est en lecture seule~; sous gel des montants et verrou de période, ses at
 figés eux aussi.
 
 \paragraph{Ce que dit la fiche.} Sur la fiche d'une écriture, pour les rôles Administrateur
-et Comptable, une phrase dit le gel le plus strict --- le compte et sa borne, la borne du
-verrou ou l'exercice --- puis ce qui reste permis~:
+et Comptable~:
 \begin{itemize}
-    \item sous \textbf{gel des montants}, «~Seuls le journal, le libellé et les comptes
-          analytiques restent modifiables~»~: \emph{Modifier} reste offert, mais pas
-          \emph{Supprimer}~; dans le formulaire, la date, les comptes, les montants et les
-          lignes sont grisés, avec la même explication~;
-    \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, «~L'écriture est
-          en lecture seule~»~: ni \emph{Modifier} ni \emph{Supprimer}~; la contre-passation
-          datée après la borne reste offerte quand elle est possible.
+    \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
+          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui dit aussi
+          quoi faire~: corriger par une contre-passation (datée après la borne, offerte quand
+          elle est possible), rouvrir l'exercice, ou demander à un administrateur de lever le
+          gel~;
+    \item sous \textbf{gel des montants}, une phrase nomme le compte et sa borne, puis
+          «~Seuls le journal, le libellé et les comptes analytiques restent modifiables~»~:
+          \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le formulaire, la
+          date, les comptes, les montants et les lignes sont grisés, avec la même
+          explication. Si l'écriture est \textbf{figée pour une autre raison} (une pièce, un
+          lettrage), la fiche affiche ce motif et nomme le gel, sans rien annoncer de
+          modifiable.
 \end{itemize}
 Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
-La fiche ne répète pas deux fois la même cause~: le motif habituel (une pièce, un lettrage)
-s'affiche en plus quand il dit autre chose.
+La fiche ne dit pas deux fois la même cause.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}

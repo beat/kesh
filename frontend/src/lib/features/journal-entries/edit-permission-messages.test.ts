@@ -1,7 +1,8 @@
-// Story 88-2 (AC-7) — ce que la fiche dit d'un gel : la cause la plus stricte
-// du geste « montants », ce qui reste permis, les autres gels en une ligne, et
-// la règle qui évite de dire deux fois la même cause avec le motif de
-// `modificationBlockedBy`. Le mock i18n rend le repli, variables remplacées.
+// Story 88-2 (AC-7, amendé à la revue de code P1) — ce que la fiche dit des gels
+// EN PLUS du motif de `modificationBlockedBy` : la cause du gel le plus strict
+// quand le motif en dit une autre, ce qui reste permis (seulement si l'écriture
+// reste modifiable), et les autres gels en une ligne. Le motif garde la parole et
+// son remède. Le mock i18n rend le repli, variables remplacées.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -12,12 +13,8 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 			: fallback
 }));
 
-import {
-	editPermissionNotice,
-	freezeCauseLabel,
-	modificationReasonRepeatsNotice
-} from './edit-permission-messages';
-import type { EditPermission, FreezeCause } from './journal-entries.types';
+import { editPermissionNotice, freezeCauseLabel } from './edit-permission-messages';
+import type { EditPermission, FreezeCause, ModificationBlocker } from './journal-entries.types';
 
 const PERMIS = { verdict: 'allowed', cause: null } as const;
 
@@ -56,6 +53,14 @@ function permission(amounts: FreezeCause | null, freezes: FreezeCause[]): EditPe
 	};
 }
 
+function fiche(
+	modifiable: boolean,
+	modificationBlockedBy: ModificationBlocker | null,
+	editPermission: EditPermission | undefined
+) {
+	return { modifiable, modificationBlockedBy, editPermission };
+}
+
 describe('freezeCauseLabel — une phrase par cause', () => {
 	it.each([
 		[COMPLET, 'Le compte 3000 est gelé complètement jusqu’au 31.03.2026'],
@@ -68,57 +73,58 @@ describe('freezeCauseLabel — une phrase par cause', () => {
 	});
 
 	it('une cause inconnue (bundle périmé) rend une chaîne vide', () => {
-		expect(freezeCauseLabel({ code: 'AUTRE' as FreezeCause['code'], label: null, details: null })).toBe(
-			''
-		);
+		expect(
+			freezeCauseLabel({ code: 'AUTRE' as FreezeCause['code'], label: null, details: null })
+		).toBe('');
 	});
 });
 
-describe('editPermissionNotice — la cause, ce qui reste permis, les autres gels', () => {
-	it('aucun gel sur les montants : rien à dire', () => {
-		expect(editPermissionNotice(permission(null, []))).toBeNull();
+describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
+	it('aucun gel sur les montants, ou editPermission absent : rien à dire', () => {
+		expect(editPermissionNotice(fiche(true, null, permission(null, [])))).toBeNull();
+		expect(editPermissionNotice(fiche(true, null, undefined))).toBeNull();
 	});
 
-	it('gel des montants : le journal, le libellé et les comptes analytiques restent modifiables', () => {
-		const n = editPermissionNotice(permission(MONTANTS, [MONTANTS]))!;
+	it('gel des montants, écriture modifiable : la cause et ce qui reste modifiable', () => {
+		const n = editPermissionNotice(fiche(true, null, permission(MONTANTS, [MONTANTS])))!;
 		expect(n.cause).toContain('Les montants du compte 1000 sont gelés jusqu’au 30.06.2026');
-		expect(n.remaining).toContain('le journal, le libellé et les comptes analytiques restent modifiables');
+		expect(n.remaining).toContain(
+			'le journal, le libellé et les comptes analytiques restent modifiables'
+		);
 		expect(n.others).toBeNull();
 	});
 
-	it.each([COMPLET, VERROU, CLOS, POSTERIEUR])(
-		'gel complet, gel d’exercice ou verrou : l’écriture est en lecture seule (%o)',
-		(cause) => {
-			const n = editPermissionNotice(permission(cause, [cause]))!;
-			expect(n.remaining).toContain('L’écriture est en lecture seule');
-			expect(n.remaining).not.toContain('tout');
+	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED', 'ENTRY_IS_FX_REVALUATION'] as const)(
+		'gel des montants et motif %s qui ferme « Modifier » : la cause, sans rien promettre de modifiable',
+		(motif) => {
+			const n = editPermissionNotice(fiche(false, motif, permission(MONTANTS, [MONTANTS])))!;
+			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
+			expect(n.remaining).toBeNull();
 		}
 	);
 
-	it('deux gels : la cause la plus stricte, puis « Aussi : » l’autre', () => {
-		const n = editPermissionNotice(permission(COMPLET, [COMPLET, VERROU]))!;
-		expect(n.cause).toContain('compte 3000');
+	it.each([
+		['ACCOUNT_FROZEN_FULL', COMPLET],
+		['PERIOD_LOCKED', VERROU],
+		['FISCAL_YEAR_CLOSED', CLOS],
+		['LATER_FISCAL_YEAR_CLOSED', POSTERIEUR]
+	] as const)('motif %s égal à la cause : rien à ajouter (le motif porte le remède)', (motif, cause) => {
+		expect(editPermissionNotice(fiche(false, motif, permission(cause, [cause])))).toBeNull();
+	});
+
+	it('motif égal à la cause, et un autre gel : seul « Aussi : » s’ajoute', () => {
+		const n = editPermissionNotice(
+			fiche(false, 'ACCOUNT_FROZEN_FULL', permission(COMPLET, [COMPLET, VERROU]))
+		)!;
+		expect(n.cause).toBeNull();
+		expect(n.remaining).toBeNull();
 		expect(n.others).toBe('Aussi : La période est verrouillée jusqu’au 31.03.2026.');
 	});
-});
 
-describe('modificationReasonRepeatsNotice — la même cause ne se dit pas deux fois', () => {
-	it.each([
-		['ACCOUNT_FROZEN_FULL', COMPLET, true],
-		['PERIOD_LOCKED', VERROU, true],
-		['FISCAL_YEAR_CLOSED', CLOS, true],
-		['LATER_FISCAL_YEAR_CLOSED', POSTERIEUR, true],
-		['OWNED_BY_INVOICE', MONTANTS, false],
-		['PERIOD_LOCKED', COMPLET, false]
-	] as const)('%s face à %o → %s', (motif, cause, attendu) => {
-		expect(modificationReasonRepeatsNotice(motif, permission(cause, [cause]))).toBe(attendu);
-	});
-
-	it('montants permis : le motif reste seul', () => {
-		expect(modificationReasonRepeatsNotice('OWNED_BY_INVOICE', permission(null, []))).toBe(false);
-	});
-
-	it('editPermission absent (serveur plus ancien) : le motif reste seul', () => {
-		expect(modificationReasonRepeatsNotice('PERIOD_LOCKED', undefined)).toBe(false);
+	it('une pièce sous verrou de période : la cause du gel, l’écriture en lecture seule', () => {
+		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])))!;
+		expect(n.cause).toContain('La période est verrouillée');
+		expect(n.remaining).toBe('L’écriture est en lecture seule.');
+		expect(n.remaining).not.toContain('tout');
 	});
 });

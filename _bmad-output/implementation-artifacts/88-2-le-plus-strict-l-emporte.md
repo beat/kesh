@@ -363,9 +363,16 @@ le formulaire et les notes changent ensemble ; « l'écriture est en lecture seu
 d'exercice ou le verrou de période, sous lesquels le `PUT` refuse tout, AC-1 bis — sans « tout », la contre-passation
 restant offerte selon `reversable`), et, s'il y a plusieurs gels, les autres en une ligne (« Aussi : … »). Le motif de `modificationBlockedBy` et la phrase de
 `editPermission` ne se répètent pas (la fiche n'affiche pas deux fois la même cause, comme `showModificationReason`) :
-règle, quand le code de `modificationBlockedBy` égale celui de `editPermission.amounts.cause` (exercice clos, exercice
+~~règle, quand le code de `modificationBlockedBy` égale celui de `editPermission.amounts.cause` (exercice clos, exercice
 postérieur clos, verrou de période, `ACCOUNT_FROZEN_FULL`), seule la phrase de `editPermission` s'affiche (elle dit en
-plus ce qui reste permis) ; sinon les deux (p. ex. une pièce et un gel des montants). Test Vitest de chaque cas.
+plus ce qui reste permis) ; sinon les deux (p. ex. une pièce et un gel des montants).~~ *(Amendé à la revue de code P1,
+M1 et M2 :)* le **motif** de `modificationBlockedBy` garde la parole, avec son remède (contre-passation, réouverture,
+levée du gel) — sans quoi le remède des motifs existants disparaissait et le message `ACCOUNT_FROZEN_FULL` n'était
+jamais affiché. Quand son code égale celui de `editPermission.amounts.cause`, la phrase de `editPermission` ne répète
+pas la cause et n'ajoute que « Aussi : … » s'il y a d'autres gels ; sinon elle dit la cause, puis ce qui reste permis.
+« Seuls le journal, le libellé et les comptes analytiques restent modifiables » ne s'affiche que si `modifiable` est
+vrai : sous gel des montants avec un autre motif (pièce, lettrage, réévaluation), la phrase nomme le gel sans rien
+annoncer de modifiable. Test Vitest de chaque cas.
 **Rôle et mode** *(validation P5)* : comme les boutons et le motif de `modificationBlockedBy` (« Rôle Consultation :
 aucun des trois, sans motif », C-15-8-14, commentaire du gabarit de la fiche), les phrases de `editPermission` se
 rendent **dans le même bloc** que ce motif — `entry && canWrite && !editing` (`[id]/+page.svelte`) — donc jamais pour le
