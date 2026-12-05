@@ -45,14 +45,13 @@ livre** (#1605 : aujourd'hui, le rapport de TVA est vide de ces opérations).
 
 Modules touchés par la story entière : `kesh-core` (calcul TVA comprise, plan de codage), `kesh-reconciliation`
 (propositions et revue), `kesh-api` (acceptation, écriture, revue, corps), `kesh-i18n` (catalogues des écrans),
-`frontend` (deux écrans) — **cinq**, à la borne, et **six** si l'étape 0 constate qu'une lecture manque à `kesh-db`
-(les lectures attendues sont celles que 81-4b promet ; voir 82-5a, Dépendances). La story est en outre longue :
+`frontend` (deux écrans) — **cinq**, à la borne, et **six** si l'étape 0 constate qu'une lecture de plus manque à `kesh-db` *(validation P2 de 82-5a : `kesh-db` est certain — compte de TVA désigné, décision C-82-0-5, et défaut du compte —, 82-5a compte quatre modules ; la story entière en compte six)*. La story est en outre longue :
 quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le manuel et l'E2E. Elle est donc découpée
 (choix **C-82-5-1**), sur le patron de 81-4 / 81-5 (serveur, puis écrans) :
 
 | Fille | Contenu | Modules |
 |---|---|---|
-| **82-5a** — serveur | calcul TVA comprise et plan de codage (purs) ; lignes codées à l'acceptation (frais, règle et paiement par carte groupé des prestataires ; règle du rapprochement bancaire) ; proposition montrée par la revue et par les propositions de rapprochement ; champ `vatCodeId` du corps d'acceptation ; refus par proposition ; audit ; `docs/api-external.md` | `kesh-core`, `kesh-reconciliation`, `kesh-api` (trois ; `kesh-db` seulement si T0 le constate) |
+| **82-5a** — serveur | calcul TVA comprise et plan de codage (purs) ; lignes codées à l'acceptation (frais, règle et paiement par carte groupé des prestataires ; règle du rapprochement bancaire) ; proposition montrée par la revue et par les propositions de rapprochement ; champ `vatCodeId` du corps d'acceptation ; refus par proposition ; audit ; `docs/api-external.md` | `kesh-core`, `kesh-reconciliation`, `kesh-api` (quatre : `kesh-db` pour deux lectures, validation P2) |
 | **82-5b** — écrans | colonne « Ce qui sera fait » de la revue des prestataires et propositions de règle du rapprochement : code proposé, ligne de TVA annoncée, choix d'un autre code ou « sans code » avant d'accepter ; libellés des refus ; manuel FR ; captures ; E2E | `frontend`, `kesh-i18n` (deux) |
 
 82-5b dépend de 82-5a (forme de la revue et du corps). Chaque fille a sa section **Dépendances** et sa tâche T0.
@@ -104,3 +103,6 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
   88-1b.
 - 2026-12-05 — Validation P1 de 82-5a : C-82-5-2 complété (règlements de factures et frais du paiement par carte Wise
   groupé, exclus et nommés ; renvoi à l'inventaire clos de 82-5a). Statut inchangé (`split`).
+- 2026-12-05 — Validation P2 de 82-5a : décompte des modules corrigé (`kesh-db` certain, quatre modules pour 82-5a, six pour
+  la story entière) ; C-82-5-5 (compte de TVA désigné, C-82-0-5) et C-82-5-22 (impôt préalable calculé, jamais par une
+  proposition implicite) sont dans la fille. Statut inchangé (`split`).
