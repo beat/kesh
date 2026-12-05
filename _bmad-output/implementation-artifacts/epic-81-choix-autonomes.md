@@ -13,6 +13,21 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-0-3** (orchestrateur, 2026-12-03) — Signal de splitting de tva1-2 (P3 : trois MEDIUM venus des remédiations
   précédentes, recyclage) déclaré et non appliqué : sévérité décroissante (5, 7, 3 MEDIUM), quatre modules. La P4
   relit toutes les remédiations au code. Découpe serveur / écrans possible si la P4 recycle encore.
+- **C-0-5** (orchestrateur, validation P6 de 81-5a, 2026-12-05) — **La ligne de TVA du formulaire d'écriture s'ajoute
+  sur un bouton explicite** du groupe, « Ajouter la ligne de TVA » : le clic calcule base × taux à la date courante une
+  fois, insère la ligne `tax` liée (et la part non déductible si `deductiblePct` < 100), puis la ligne n'est plus jamais
+  recalculée ni retirée d'office ; l'écart éventuel s'avertit, comme pour une ligne retouchée. Le bouton n'est pas
+  offert sans statut assujetti de la date, méthode effective, taux à la date, compte du rôle actif et imputable, base
+  lisible et non nulle, ni quand l'écriture porte une ligne sans code sur le compte de TVA voulu. **Aucun rattrapage**
+  des propositions : un compte choisi quand la demande ne peut pas partir (date illisible, colonne masquée) garde une
+  cellule de code vide et visible. La proposition du code reste automatique au choix du compte, sans écraser un code
+  choisi. Les lignes de l'assistant d'achat sont codées ensemble ou pas du tout (compte désigné sans rôle : aucune).
+  Motif : la génération automatique a recyclé des défauts de la P1 à la P5 (P1 H-1, puis P4 M-1, P5 M-1, M-2, M-3) ; la
+  conception dit seulement « ligne de TVA générée et liée » (§ 12, ligne 1.5). Alternative : génération d'office
+  (C-5-4, C-5-15, C-5-27 c, C-5-29 a et b) ; écartée. **Remplace** C-5-4, C-5-15, C-5-19 c, la part « marques » de
+  C-5-23 (`vatMark`, « TVA retirée »), C-5-27 c et C-5-29 a et b ; garde C-5-3, C-5-27 a et b, C-5-29 c, `uid`,
+  `showVatCodeField`, `isVatAccountRole`. Tranche Q-5-1. Réversible (une génération d'office peut revenir sur le
+  bouton, ses entrées étant les mêmes).
 - **C-0-1** (kickoff) — Plafond de la story de solde fixé à 4 issues. Alternative : 2 (Epic 56) ; écartée, l'epic
   porte trois migrations et un écran neuf. Réversible au kickoff suivant.
 
@@ -757,6 +772,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
 
 - **Q-5-1** (tva1-5) — La ligne de TVA se génère-t-elle d'office (conception § 12 : « générée et liée ») ou par un
   bouton ? *Proposition suivie* : d'office, retirable, non regénérée pour le groupe une fois retirée.
+  **Tranchée** (validation P6 de 81-5a, 2026-12-05, C-0-5) : par un bouton explicite du groupe, « Ajouter la ligne de
+  TVA », calculée une fois et jamais recalculée d'office.
 - **Q-5-2** (tva1-5) — Compte de la ligne générée par le rôle du compte, alors que l'assistant d'achat emploie la
   désignation des réglages de facturation (deux réglages qui peuvent diverger). *Proposition suivie* : le rôle
   (C-5-2, C-4-17) ; l'écart des deux réglages se dit au manuel.
