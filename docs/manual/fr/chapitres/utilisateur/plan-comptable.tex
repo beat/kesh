@@ -75,6 +75,9 @@ compte ne touche \textbf{aucune ligne déjà enregistrée}.
     \item Si les codes TVA ne peuvent pas être lus, le champ n'est pas affiché et l'enregistrement ne
           change pas le défaut du compte. Un refus du serveur (code inconnu ou désactivé, compte de
           TVA) s'affiche au pied du formulaire.
+    \item Pour poser en une fois le défaut de tous les comptes qui n'en ont pas, la page
+          \emph{Codes TVA par défaut} du plan comptable propose un code par compte
+          (\S\ref{sec:codes-tva-defaut-proposes}).
 \end{itemize}
 
 \subsection{Modification d'un compte}\label{sec:modification-compte}
@@ -389,6 +392,80 @@ Dans cette version, l'indicateur \emph{postable} \textbf{bloque la saisie manuel
 Trois cas échappent encore à ce contrôle, parce qu'un compte peut devenir non imputable \emph{après} avoir été choisi — typiquement quand vous lui créez des sous-comptes~: (1)~le compte comptable d'un compte bancaire \textbf{déjà lié} reste accepté, et continue de servir au rapprochement et aux règlements~; (2)~une règle d'affectation active dont le compte est devenu non imputable reste affichée «~Active~», mais Kesh ne la propose plus~; (3)~le compte de produit d'une \textbf{fiche article} n'est pas contrôlé sur la fiche — il l'est sur la ligne de facture, sauf s'il s'agit du compte de produit par défaut.
 
 Une écriture déjà enregistrée \textbf{se modifie} tant que son exercice est ouvert, sauf si l'une de ses lignes est \textbf{lettrée}~: délettrez-la d'abord (voir «~Modifier une écriture~») --- et la modification applique la \textbf{même} garde, \textbf{à toutes ses lignes, y compris celles que vous ne touchez pas}~: si un compte est devenu non imputable depuis la saisie, l'enregistrement est refusé avec un message qui \textbf{nomme} ce compte, et il faut le remplacer.
+\end{keshnote}
+
+\subsection{Codes TVA par défaut proposés}\label{sec:codes-tva-defaut-proposes}
+
+Quand une société commence à coder sa TVA, ses comptes n'ont pas encore de \textbf{code TVA par
+défaut} (\S\ref{sec:code-tva-defaut}). Le bouton \emph{Codes TVA par défaut}, dans l'en-tête du plan
+comptable, ouvre une page où Kesh \textbf{propose} un code pour chaque compte qui n'en a pas ; vous
+acceptez, corrigez ou laissez vide, puis vous appliquez. \textbf{Rien n'est posé sans votre
+envoi.} Le bouton n'apparaît qu'aux rôles qui modifient le plan (Administrateur, Comptable), et
+seulement à une société \textbf{inscrite à la TVA} (\emph{Paramètres} → \emph{TVA}) qui a au moins un
+code actif --- la même règle que le champ du code par défaut.
+
+\paragraph{Ce que Kesh propose, et d'après quoi.} La proposition se lit au \textbf{type} du compte,
+jamais à son numéro :
+
+\begin{itemize}
+    \item un compte de \textbf{produit} reçoit la vente au taux normal ;
+    \item un compte de \textbf{charge} reçoit l'impôt préalable sur le matériel et les services
+          (chiffre 400) ;
+    \item un compte d'\textbf{actif} ou de \textbf{passif} ne reçoit aucun code («~compte de bilan~») ;
+    \item un \textbf{compte de TVA} n'a jamais de défaut : il n'est pas listé.
+\end{itemize}
+
+Le \textbf{plan comptable livré} affine cette règle pour les comptes restés \textbf{tels qu'il les a
+posés} --- même numéro, même type et même nom (dans l'une des quatre langues) : les
+immobilisations (machines, mobilier, informatique, véhicule de l'indépendant) reçoivent l'impôt
+préalable sur les investissements (chiffre 405) ; les salaires, charges sociales, loyers,
+assurances, amortissements, charges et produits financiers, extraordinaires et impôts directs ne
+reçoivent aucun code («~sans TVA d'après le plan comptable~») ; et, pour une association, les
+\textbf{cotisations des membres} sont proposées en \textbf{prestations exclues} (chiffre 230), les
+\textbf{dons} et les \textbf{subventions} hors du champ de l'impôt (chiffres 910 et 900). Un compte
+renuméroté, retypé ou renommé reçoit la règle du type, comme un compte que vous avez créé.
+
+Le code proposé est un code \textbf{actif} de la \textbf{méthode effective}, déductible à 100~\%,
+retrouvé par ses caractéristiques (genre, chiffre, catégorie de taux) : un code du jeu suisse que
+vous avez renommé reste trouvé ; un code désactivé ne l'est pas. Si aucun code ne convient --- jeu
+suisse non installé, code désactivé ---, la ligne dit «~aucun code actif de la méthode effective ne
+correspond~» : choisissez-en un dans la liste. Le défaut d'un compte n'est pas daté : une société en
+méthode des taux de la dette fiscale nette (TDFN) ou des taux forfaitaires voit chaque \textbf{ligne}
+d'écriture traduire ce défaut par son équivalence dans sa méthode --- ou choisit elle-même, sur la
+page, un code de sa méthode.
+
+\paragraph{Accepter, corriger, laisser vide.} Chaque ligne porte la proposition, sa source
+(«~d'après le plan comptable~» ou «~d'après le type du compte~») et le sélecteur de code TVA
+(\S\ref{sec:selecteur-code-tva}) :
+
+\begin{itemize}
+    \item \textbf{accepter} : laisser le code proposé, la case \emph{Appliquer} cochée ;
+    \item \textbf{corriger} : choisir un autre code dans le sélecteur ;
+    \item \textbf{laisser vide} : choisir \emph{Aucune}, ou décocher la case.
+\end{itemize}
+
+Les comptes sans proposition sont masqués ; la case \emph{Afficher aussi les comptes sans
+proposition} les montre, pour leur choisir un code à la main. Une phrase dit combien de comptes ne
+sont pas listés : ceux qui ont déjà un défaut, les comptes de TVA, les comptes non imputables et les
+comptes archivés. Le bouton \emph{Appliquer} pose les codes des lignes cochées ; la page dit combien
+ont été posés et liste les comptes refusés avec leur motif --- un compte modifié entre-temps
+(«~rechargez~»), un compte qui a déjà reçu un défaut, un code devenu inactif. Un refus n'empêche pas
+les autres comptes d'être posés. Chaque défaut posé s'inscrit au journal d'audit comme une
+modification du compte.
+
+\paragraph{Ce que la page ne fait pas.} Elle \textbf{pose} des défauts sur des comptes qui n'en ont
+pas : elle n'en \textbf{retire} ni n'en \textbf{remplace} aucun --- cela se fait depuis le compte
+(\S\ref{sec:code-tva-defaut}). Et \textbf{changer le défaut d'un compte ne touche aucune ligne
+existante} : les écritures déjà saisies gardent leur code, ou leur absence de code ; leur recodage
+se fait à part, ligne par ligne.
+
+\begin{keshnote}
+Les propositions sont une lecture générale, à vérifier pour votre activité. Quelques comptes y sont
+lus d'une façon qui peut ne pas vous convenir : les \textbf{loyers} sont proposés sans TVA (une
+location peut être soumise par option) ; les \textbf{comptes de différences de change}, qui sont hors
+du champ de l'impôt, reçoivent la règle de leur type --- corrigez-les en \emph{Aucune} ; les
+\textbf{produits financiers} et les \textbf{produits extraordinaires} sont proposés sans TVA, alors
+que des intérêts sont des prestations exclues et que la vente d'une immobilisation est imposable.
 \end{keshnote}
 
 \subsection{Les comptes de clôture 9000, 9100 et 9200}

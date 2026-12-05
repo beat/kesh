@@ -74,6 +74,32 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 `82-3-recodage-defauts-application.md`, `82-3a-…`, `82-3b-…`, `82-3c-…`, `82-4-recodage-appariement-tva.md`,
 `82-4a-…`, `82-4b-…`, `82-5-prestataires-regles-codes.md`, `82-5a-…`, `82-5b-…`.
 
+#### Choix de développement de la 82-3a (2026-12-05, agent de développement)
+
+- **C-82-3a-17** — L'indication « sans TVA » des plans s'écrit `"none"` en JSON et `IndicationTva::NoVat` en Rust
+  (`#[serde(rename = "none")]`) : une variante nommée `None` masquerait `Option::None` dans les motifs. Sans effet
+  sur le comportement ; réversible.
+- **C-82-3a-18** — `choisir_code` reconnaît le code du jeu **sans la casse** (`eq_ignore_ascii_case`), comme la
+  collation de `vat_codes.code` (un `tva` saisi compte comme `TVA` à l'installation du jeu). Alternative : égalité
+  exacte — un code du jeu ressaisi en minuscules perdrait la préférence et céderait au plus petit `id`.
+- **C-82-3a-19** — Lot : un compte **archivé** passe directement à `update_in_tx`, sans les contrôles de version et
+  de défaut déjà posé de la route, pour rendre `ILLEGAL_STATE_TRANSITION` comme le `PUT` (qui juge l'archivage avant
+  la version). Alternative : la version d'abord — un compte archivé entre l'affichage et l'envoi rendrait
+  `OPTIMISTIC_LOCK_CONFLICT`, motif moins juste.
+- **C-82-3a-20** — `details` des refus par élément : `{ reason }` pour `VALIDATION_ERROR` d'un code (AC-4),
+  `{ defaultVatCodeId }` pour `VAT_DEFAULT_ALREADY_SET`, `{ accountId }` pour `VAT_DEFAULT_ON_VAT_ACCOUNT` (comme la
+  réponse globale du `PUT`), `null` sinon.
+- **C-82-3a-21** — Les deux handlers vivent dans `routes/accounts.rs` (`accounts::list_vat_default_proposals`,
+  `accounts::apply_vat_defaults`), nom attendu au registre d'audit ; la lecture de la société dans la transaction
+  passe par un `companies::find_by_id_in_tx` neuf (même requête que `find_by_id`), les deux listes par un corps
+  générique partagé (`list_by_company_with`). Sans effet sur le comportement.
+- **C-82-3a-22** — Page : l'envoi ne part que des **lignes affichées** (le filtre « sans proposition » décoché masque
+  les lignes sans proposition, et un code choisi sur une ligne masquée ne part pas). Alternative : tout l'état —
+  un défaut posé sur une ligne que l'utilisateur ne voit plus.
+- **C-82-3a-23** — Page : `VatCodeSelect` en valeur à sens unique (`value` + `onchoose`), l'état des choix restant
+  dans `vat-default-proposals.ts` (fonctions pures) ; la proposition s'affiche par `libelleOption` du code chargé à
+  la date du jour. Sans effet sur le comportement.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
