@@ -1,6 +1,6 @@
 # Story 81-1d : Le sélecteur de code TVA
 
-Status: drafted
+Status: review
 
 <!-- Fiche écrite le 2026-12-05, en mode non interactif, sur la décision de conception 81-1c (§ 4, le sélecteur ; hors
      dépôt) et la conception arrêtée du même jour (liste des codes, note sur la TVA étrangère, addendum). Sœur de 81-1c,
@@ -469,10 +469,25 @@ défaut inactif d'un compte est marqué « (inactif) » au champ fermé et dans 
 - `cargo fmt --all -- --check` : vert. `cargo test -p kesh-i18n` (gate ciblé, après les catalogues) : 43/43.
 - Gate frontend (`front.sh 1d final`) : `check` 0 erreur (30 avertissements, tous hors du périmètre ; celui du
   sélecteur corrigé), `lint-i18n-ownership` PASS, Vitest **7266/7266** (413 fichiers), `build` vert.
-- Nextest complète (`place.sh 1 nextest.sh 1d final`) : NEXTEST_A_REMPLIR.
+- Nextest complète (`place.sh 1 nextest.sh 1d final`) au commit `06eeb5fba` : **7727/7727**, 20 ignorés
+  (1458 s, `kesh-mariadb-dev2`).
 - E2E partiel `vat-codes.spec.ts` + `account-vat-default-reports.spec.ts` : **9/9** au commit `75240bc4f`
-  (`e2e-1`) ; au dernier commit de code : E2E_A_REMPLIR.
+  (`e2e-1`).
 - `cargo clippy` non lancé seul : aucun code Rust ne change (la nextest compile tout le workspace).
+
+**Fusion de l'epic** (consigne de l'orchestrateur : 81-1c close et fusionnée dans `epic/tva-1-codes`, `edd3d18e8`) :
+fusionnée dans la branche au commit `2d75962ea`, **sans conflit** (catalogues, manuel, registre et
+`sprint-status.yaml` compris : les changements de l'epic — libellé du chiffre 220, message du rang 6, « quatorze
+rôles », un test d'API, la documentation — ne recouvrent aucune ligne de la branche). Rejoués après la fusion :
+gate frontend (`front.sh 1d final-fusion`) : `check` 0 erreur, `lint-i18n-ownership` PASS, Vitest **7266/7266**
+(413 fichiers), `build` vert — `sitesTotal` et les compteurs inchangés ; nextest **ciblée**
+`binary(textes_coherents) | binary(vat_codes_libelles) | package(kesh-i18n)` : **97/97** (catalogues et manuel
+touchés des deux côtés, sans conflit : ciblé, non complète) ; E2E partiel (`e2e-final`) : **9/9** au commit
+`2d75962ea`. Aucune ligne de code de la story n'a changé depuis `06eeb5fba` (dernier commit de code).
+
+**Observation** : dans la base E2E (préréglage `with-company`), les libellés des captures ne portent pas de taux
+(« … (IPI · 405) ») : `atDate.rate` y est `null` à la date du jour. Le sélecteur rend alors la variante sans taux,
+comme la fiche le prescrit ; les libellés à taux sont couverts par Vitest.
 
 **Captures** (thème clair, hors dépôt) : `81-1d-01-selecteur-ouvert`, `81-1d-02-recherche-par-chiffre`,
 `81-1d-03-autres-codes-deplies`, `02-champ-actif-apres-inscription` (code par défaut d'un compte de produit),
@@ -574,3 +589,12 @@ défaut inactif d'un compte est marqué « (inactif) » au champ fermé et dans 
   1.4, 1.5, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, registre C-1d-13 et C-1d-14), test muet, `<label>` enveloppant, numéro de la liste des
   issues (n° 24 lu). Non exercés : revue complète hors de la remédiation de la P3, manuel (AC-7) contre le PDF, droit
   (`droit-tva.md`). Rapport de passe hors dépôt.
+- 2026-12-05 — **Développement** (tests d'abord, AC-1 à AC-8) : étape 0 relue au code (lignes citées au Dev Agent
+  Record : `vat-codes.types.ts`, `vat-codes.api.ts:29` positionnel, page des codes `:88` déjà à la date de Zurich,
+  81-5b dans l'arbre) ; commits `5e2e4429f` (fonctions pures, chargeur), `b3d1f2b17` (composant), `96479b8ab`
+  (dialogue, champ du compte), `75240bc4f` (i18n, gardes, E2E), `12b0385ff` (manuel), `06eeb5fba` (défilement de
+  la liste, registre C-1d-15 à C-1d-21 — dernier commit de code) ; fusion de `epic/tva-1-codes` (81-1c close)
+  `2d75962ea`, sans conflit. Gates : nextest complète 7727/7727 ; Vitest 7266/7266 avant et après la fusion ;
+  nextest ciblée des textes 97/97 après la fusion ; E2E partiel 9/9 avant et après la fusion. Écarts : signature
+  de `texteDeValeur` (`locale`), `id` du champ du compte, forme des groupes, `listVatCodes` positionnel,
+  désignation à la recherche (C-1d-15 à C-1d-21). Statut `review`.
