@@ -259,7 +259,11 @@ se comparent **côté par côté** — la **somme** des lignes du côté de la T
 d'une part, celle des lignes du côté de l'impôt préalable (`VatRecoverable`, `VatRecoverableDeferred`) d'autre part,
 chaque côté à l'attendu de la somme des lignes `base` avec sa propre part déductible, l'avertissement portant la
 première ligne du côté *(revue de code P1, M1, C-4b-rp1-1 : la somme des deux côtés d'une acquisition, de sens
-opposés, valait zéro et avertissait chaque acquisition juste)* ; une ligne `tax` qui porte `baseAmount`
+opposés, valait zéro et avertissait chaque acquisition juste)*. **Les rôles différés** (`VatPayableDeferred`,
+`VatRecoverableDeferred`) sont classés mais **inatteignables** à l'avertissement : le rang 6 refuse toute ligne `tax`
+sur un autre rôle que `VatPayable` ou `VatRecoverable` (81-1c reprend le rang 6) *(revue de code P2, L3)*. **Groupe
+sans ligne `tax`** : son `expected` est celui du seul côté de l'impôt préalable (part déductible appliquée), même pour une
+acquisition dont la TVA due serait entière *(revue de code P2, L2, C-4b-rp2-1)* ; une ligne `tax` qui porte `baseAmount`
 se compare **seule**, à sa propre base, et les autres lignes `tax` du groupe se comparent, côté par côté, à la somme des
 lignes `base` *(validation P2 : le mélange n'était pas défini)* ; la tolérance d'une ligne `tax` comparée à son propre
 `baseAmount` est de 0,01 (une seule base). Les avertissements se rangent groupe par groupe, par numéro de groupe
@@ -668,3 +672,23 @@ code).
   --all-targets -D warnings` rc 0 ; nextest ciblée (`journal_entries_vat_e2e`, `textes_coherents`, `vat_lines` de
   kesh-core) 99/99 ; nextest **complète** (place 1, profil ci) **7674 passés**, 20 ignorés, 6 lents (1412 s). Gate
   frontend et E2E non relancés : aucun fichier du frontend, aucun écran touché.
+- 2026-12-05 — **Revue de code P2** (passe complète, modèle B, contexte frais, lecture seule) : **0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 6 LOW**. Prémisses relues au code avant remédiation. **Corrigés** (lot unique des LOW du périmètre) — L1
+  (prémisse confirmée : `vat_lines.rs`, doc-comment de `proposer_code`, « jamais un code que `controler_lignes`
+  refuserait ») : « les rangs 1 à 5 de `controler_lignes` ». L2 (prémisse confirmée : branche `impots.is_empty()`,
+  `tva_attendue(base_des_lignes, taux, pct(true))`) : comportement gardé, écrit à l'AC-5, à `docs/api-external.md` et
+  en commentaire, choix C-4b-rp2-1, test `la_tva_oubliee_d_une_acquisition_s_attend_du_cote_prealable`. L3 (prémisse
+  confirmée : rang 6 `matches!(l.role, Some(VatPayable | VatRecoverable))`) : doc-comment de
+  `est_cote_impot_prealable`, AC-5 et choix C-4b-rp2-2 disent les bras différés inatteignables ; rang 6 non touché
+  (81-1c). L4 (prémisse confirmée : `matches(...).count() == 1` seul) : G9 exige désormais que la clé soit suivie de sa
+  suite dans `errors.rs` (expression régulière clé puis suite). L5 : tests `deux_lignes_d_un_meme_cote_d_une_acquisition_se_somment`
+  et `une_acquisition_a_base_declaree_d_un_seul_cote`. Les tests de L2 et L5 verrouillent un comportement déjà juste :
+  ils ne rougissent pas sans correctif, et n'ont pas été constatés rouges. **Hors périmètre, renvoyé** — L6 (acquisition
+  d'un seul côté non avertie ; conception, à décider avec tva1-5/6) : texte d'issue dans le rapport de la passe de
+  remédiation, aucune issue ouverte. Production touchée : commentaires seuls de `kesh-core/src/accounting/vat_lines.rs`
+  (aucune ligne exécutable) ; ni `kesh-db`, ni frontend, ni catalogues. Symptômes grepés (`refuserait`, `différés
+  compris`, `la TVA oubliée`) : le « différés compris » du rang 7 (base sur compte de TVA) est juste et reste.
+  **Gates** : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; nextest ciblée
+  (place 1 : package `kesh-core`, binaires `textes_coherents` et `journal_entries_vat_e2e`) **627 passés sur 627**, dont
+  les trois tests neufs. Gate complet, frontend et E2E non relancés : aucun code exécutable de production, aucun
+  frontend, aucun écran touchés.

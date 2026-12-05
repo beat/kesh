@@ -844,7 +844,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-4b-rp1-1** — Avertissement base × taux d'un groupe à plusieurs lignes `tax` sans `baseAmount` : elles se
   comparent **côté par côté** — la somme des lignes sur un compte de TVA due (`VatPayable`, `VatPayableDeferred`, et
   tout autre rôle) d'une part, celle des lignes sur un compte d'impôt préalable (`VatRecoverable`,
-  `VatRecoverableDeferred`) d'autre part —, chaque côté à l'attendu de la somme des lignes `base`, avec sa propre part
+  `VatRecoverableDeferred`) d'autre part (les rôles différés ne sont pas atteignables : rang 6, cf. C-4b-rp2-2) —, chaque côté à l'attendu de la somme des lignes `base`, avec sa propre part
   déductible (celle du code, du seul côté de l'impôt préalable), l'avertissement sur la première ligne du côté.
   Contexte : une acquisition porte les deux côtés dans le même groupe, de sens opposés ; leur somme valait zéro et
   avertissait chaque acquisition juste, et une part déductible inférieure à 100 % y donne deux attendus différents ;
@@ -856,6 +856,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   préfixe commun (`line_message`, `format!` des refus de groupe) et d'une suite littérale, la garde contrôle le préfixe
   du catalogue contre le gabarit du code, la suite littérale une fois dans `errors.rs`, et les variables du préfixe
   dans les quatre locales — plutôt que d'inscrire onze lignes dans la table, qui cherche le repli entier. Réversible.
+
+### Story tva1-4b — revue de code P2 (2026-12-05)
+
+- **C-4b-rp2-1** — `expected` de la TVA oubliée (groupe imposable sans ligne `tax`, méthode effective) : celui du seul
+  côté de l'impôt préalable, part déductible du code appliquée, même pour une acquisition dont la TVA due serait
+  entière. Contexte : l'avertissement existe (`found` 0.00) ; seul `expected` est discutable, et le comportement est
+  gardé, écrit à la fiche (AC-5), à `docs/api-external.md` et testé. Alternative : l'attendu entier pour `acquisition`.
+  Réversible (fonction pure).
+- **C-4b-rp2-2** — Les rôles différés dans la comparaison côté par côté (C-4b-rp1-1) : classés (TVA due / impôt
+  préalable) mais inatteignables tant que le rang 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` ;
+  « différés compris » ne vaut donc que pour le classement. Le rang 6 n'est pas touché (81-1c le reprend). Réversible.
 
 ### Story tva1-3 — Réglages TVA par année (fiche du 2026-12-03)
 

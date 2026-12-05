@@ -1329,6 +1329,19 @@ fn les_replis_rust_suivent_le_catalogue() {
             1,
             "errors.rs : repli de {cle} différent du catalogue ({suite})"
         );
+        // La suite est celle du bras de CETTE clé (revue de code P2, L4) :
+        // la clé et sa suite se suivent, aux espaces près. Deux replis
+        // permutés passeraient le contrôle précédent.
+        let liee = Regex::new(&format!(
+            "\"{}\",\\s*\"{}\"",
+            regex::escape(cle),
+            regex::escape(suite)
+        ))
+        .unwrap();
+        assert!(
+            liee.is_match(&erreurs),
+            "errors.rs : la clé {cle} n'est pas suivie de sa suite ({suite})"
+        );
         for (locale, cat) in &autres {
             let v = cat
                 .get(cle)

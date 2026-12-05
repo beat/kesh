@@ -925,6 +925,79 @@ fn une_acquisition_fausse_est_avertie_par_cote() {
 }
 
 #[test]
+fn deux_lignes_d_un_meme_cote_d_une_acquisition_se_somment() {
+    // Revue de code P2, L5 (a) : la TVA due en deux lignes (5.00 + 3.10) se
+    // somme, l'impôt préalable reste seul de son côté.
+    let c = acquisition(dec!(100));
+    let mut l = acquisition_100(dec!(8.10), dec!(5.00));
+    l.push(ligne(
+        5,
+        dec!(0),
+        dec!(3.10),
+        tva(1, VatLineRole::Tax, 1, None),
+        Some(AccountRole::VatPayable),
+        AccountType::Liability,
+    ));
+    assert_eq!(controler(&l, &effective(), &c), Ok(vec![]));
+    // Seconde ligne fausse : un seul avertissement, sur la première ligne du
+    // côté de la TVA due (rang 3), la somme trouvée valant 8.20.
+    l[4].credit = dec!(3.20);
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(8.20))])
+    );
+}
+
+#[test]
+fn une_acquisition_a_base_declaree_d_un_seul_cote() {
+    // Revue de code P2, L5 (b) : l'impôt préalable porte `baseAmount` (100) et
+    // se compare seul, à sa part de 50 % ; la TVA due se compare à la somme des
+    // lignes de base, de son côté.
+    let c = acquisition(dec!(50));
+    let mut l = acquisition_100(dec!(4.05), dec!(8.10));
+    l[1].vat = tva(1, VatLineRole::Tax, 1, Some(dec!(100)));
+    assert_eq!(controler(&l, &effective(), &c), Ok(vec![]));
+    // La TVA due fausse : seul son côté s'avertit.
+    l[2].credit = dec!(4.05);
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(4.05))])
+    );
+    // L'impôt préalable à base déclarée faux : seul lui s'avertit.
+    l[2].credit = dec!(8.10);
+    l[1].debit = dec!(8.10);
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(2, 1, dec!(4.05), dec!(8.10))])
+    );
+}
+
+#[test]
+fn la_tva_oubliee_d_une_acquisition_s_attend_du_cote_prealable() {
+    // Revue de code P2, L2 (C-4b-rp2-1) : sans aucune ligne de TVA, `expected`
+    // applique la part déductible (côté impôt préalable), même en acquisition.
+    let l = vec![
+        ligne(
+            1,
+            dec!(100),
+            dec!(0),
+            tva(1, VatLineRole::Base, 1, None),
+            None,
+            AccountType::Expense,
+        ),
+        ligne(2, dec!(0), dec!(100), None, None, AccountType::Liability),
+    ];
+    assert_eq!(
+        controler(&l, &effective(), &acquisition(dec!(50))),
+        Ok(vec![ecart(1, 1, dec!(4.05), dec!(0))])
+    );
+    assert_eq!(
+        controler(&l, &effective(), &acquisition(dec!(100))),
+        Ok(vec![ecart(1, 1, dec!(8.10), dec!(0))])
+    );
+}
+
+#[test]
 fn categorie_sans_taux_a_la_date() {
     let c = codes(&[(1, vente())]);
     let r = controler_lignes(

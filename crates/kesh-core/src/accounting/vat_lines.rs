@@ -205,8 +205,10 @@ pub struct EntreeProposition<'a> {
 /// cette méthode ; sinon rien. Société **non assujettie** à la date : le défaut
 /// n'est proposé que s'il est actif et admis hors assujettissement
 /// ([`CodeLu::exige_l_assujettissement`] faux), jamais son équivalent. La
-/// proposition ne propose donc jamais un code que [`controler_lignes`]
-/// refuserait (C-4b-v1-3) — hors code saisi ou d'article, rendus tels quels.
+/// proposition ne propose donc jamais un code que les rangs 1 à 5 de
+/// [`controler_lignes`] refuseraient (C-4b-v1-3) — hors code saisi ou
+/// d'article, rendus tels quels ; les rangs 6 à 10 tiennent à la ligne et à
+/// l'écriture, non au code, et ne se prévoient pas ici.
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
@@ -394,6 +396,11 @@ fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
 /// `true` pour le côté de l'impôt préalable (`VatRecoverable`, différé
 /// compris) ; tout autre compte — la TVA due, différée comprise — est du côté
 /// de la TVA due (AC-5 : chaque côté se compare séparément).
+///
+/// Les bras différés sont **inatteignables à l'avertissement** tant que le rang
+/// 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` : une
+/// ligne sur un rôle différé est refusée avant d'être comparée. Ils ne sont là
+/// que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
 fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
     matches!(
         role,
@@ -522,6 +529,9 @@ fn avertissements_du_groupe(
     let base_des_lignes = montant(bases.iter().copied());
     if impots.is_empty() {
         // Groupe imposable sans ligne de TVA, en effective : la TVA oubliée.
+        // L'attendu est celui du seul côté de l'impôt préalable (part
+        // déductible appliquée), même pour une acquisition dont la TVA due est
+        // entière (revue de code P2, L2, C-4b-rp2-1).
         let attendu = tva_attendue(base_des_lignes, taux, pct(true));
         if !attendu.is_zero() {
             ecart(premiere, attendu, Decimal::ZERO, Decimal::ZERO);
