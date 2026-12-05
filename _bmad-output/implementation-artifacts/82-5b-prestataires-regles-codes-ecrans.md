@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: drafted
+Status: ready-for-dev — validation close au plafond (P8), recontrôle à T0
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -290,7 +290,7 @@ fonction appelle `i18nMsg` ; `npm run lint-i18n-ownership` vert
 `features/reconciliation/` que `reconciliation-*`). Les libellés de méthode et de code ne sont **pas** recopiés : ils
 viennent de `methodLabel` et de `codeLabel`.
 *Clé existante réécrite* *(validation P6, C-82-5-44)* : `reconciliation-cancel-confirm-vat` (les quatre catalogues,
-`fr-CH` `:1009`, `de-CH`, `it-CH`, `en-CH` `:947`) et son repli (`CancelReconciliationDialog.svelte:263`, même texte)
+`fr-CH` `:1009`, `de-CH`, `it-CH`, `en-CH` `:947`) et son repli (`CancelReconciliationDialog.svelte:264`, appel `i18nMsg` `:262-265`, même texte)
 disent « Si cette écriture porte le compte d'impôt préalable, la TVA de sa période change » : faux dès qu'une règle écrit
 une ligne de **TVA due** (vente codée, AC-1) ou une base codée. La valeur devient « Si cette écriture porte une ligne de
 TVA ou un code TVA, la TVA de sa période change : … » (suite inchangée), dans les quatre locales, variables inchangées
@@ -324,7 +324,7 @@ l'aplatissement du PDF à la release (`pdftotext … | tr '\n' ' ' | tr -s ' '`)
 due et la base codée qu'une règle écrit désormais ; elle est réécrite (la TVA de la période change si l'écriture porte
 une ligne de TVA ou un code TVA), comme le texte de la confirmation (AC-5, clé `reconciliation-cancel-confirm-vat`).
 Relevé : `grep -n "impôt préalable" docs/manual/fr/chapitres/utilisateur/{import-bancaire,reconciliation-bancaire}.tex`.
-Manuel d'administration : inchangé.
+Manuel d'administration : *(validation P8, renvoyé au développement)* la même phrase y est écrite (`docs/manual/fr/chapitres/administration/securite.tex:120`, « Le rapprochement d'une écriture propre (…) ne change la TVA que si cette écriture porte le compte d'impôt préalable ») ; le site se recontrôle et se réécrit à T0 (voir T0), comme les autres.
 
 **AC-7 — Captures (recette visuelle).** Sur une base de démonstration, thème clair : revue PayPal avec une proposition
 `rule` codée en effective (ligne de TVA annoncée), une en TDFN, une `rate_missing`, **un achat à impôt préalable calculé
@@ -400,6 +400,7 @@ installés : revue sans aucun contrôle neuf** (état vide), **et la même soci�
   81-5a a posé (`showVatCodeField`, `vat-entry-warnings.ts`, `vat-refusals.ts`, garde de la § 10, libellés
   réutilisables) ; l'état de la garde de 81-5a pour `VAT_CODE_KIND_NOT_AUTOMATED` et `VAT_RATE_MISSING_AT_DATE` ; les
   valeurs de `sitesTotal` et de `CANDIDATES_ATTENDUES` ; écarts au Change Log, ligne lue citée.
+  *(Validation P8, recontrôle au plafond)* : greper la VALEUR de l'ancienne phrase — `grep -rnF "porte le compte d'impôt préalable" frontend/src frontend/tests docs/manual crates/kesh-i18n` et `grep -rnF "ne change la TVA que si" docs/manual frontend/src` — et réécrire **chaque** site rendu (relevés à la P8 : catalogue `fr-CH:1009`, repli `CancelReconciliationDialog.svelte:264`, commentaire `:251-260`, test `CancelReconciliationDialog.test.ts:140-142`, E2E `reconciliation-cancel.spec.ts:202-204`, `reconciliation-bancaire.tex:309`, **`administration/securite.tex:120`** ; les trois autres catalogues `:947` par leur clé), puis déclarer au Change Log la liste rendue, ligne lue citée.
 - [ ] **T1 — Types, fonction d'envoi et constructeurs de corps** (tests d'abord) : `provider-review.types.ts`
   (`ProviderProposalBase.vat?: VatProposalView` — **facultatif, jamais `null`**, le serveur l'omet —,
   `ProviderAcceptResponse.accepted[].warnings?`), types des corps d'acceptation PayPal, Stripe, Wise (`vatCodeId: number |
@@ -702,3 +703,21 @@ Questions :
   vérité de la nouvelle phrase pour toute écriture propre (règle, éclatement, rapprochement manuel, journal, assistant
   d'achat, prestataire). Signal de découpage : aucun (deux modules ; le MEDIUM vient d'un recyclage de la P6, défaut distinct,
   sévérité 1 MEDIUM → 1 MEDIUM, déclaré). Statut laissé `drafted` (un MEDIUM rendu ; passe suivante requise).
+- 2026-12-05 — **Validation P8** (passe ciblée, une lentille : régressions du commit de la P7 ; contexte frais ; dernière
+  passe permise). Relus au code : `CancelReconciliationDialog.svelte:251-265` (commentaire de `vatText` `:251-260`, repli
+  `:264`), `CancelReconciliationDialog.test.ts:140-142`, `reconciliation-cancel.spec.ts:202-204`, quatre catalogues
+  (`fr-CH:1009`, `de-CH:947`, `it-CH:947`, `en-CH:947`), `reconciliation-bancaire.tex:309`,
+  `administration/securite.tex:120`, `i18n-keys.test.ts:1303` (nomme la clé, sans le texte : rien à changer). Relevé :
+  `grep -rnF "porte le compte d'impôt préalable"` et `grep -rnF "Si cette écriture porte"` sur `frontend/src`,
+  `frontend/tests`, `docs/manual`, `crates/kesh-i18n` ; aucune occurrence dans les manuels de, en, it ni dans les gardes Rust.
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW**. (M1) le manuel d'administration
+  (`securite.tex:120` : « Le rapprochement d'une écriture propre (…) ne change la TVA que si cette écriture porte le compte
+  d'impôt préalable ») répète la phrase devenue fausse, et la fiche le disait « inchangé » ; *origine : recyclage de la
+  propagation des P6 et P7 (un site non grepé), non conception d'origine*. **Renvoyé au développement, sans prescription
+  neuve** (plafond) : AC-6 nomme le site, et T0 grepe la valeur de l'ancienne phrase et réécrit chaque site rendu.
+  (L1) repli cité `:263` pour `:264` (la ligne `:263` porte la clé) : corrigé à l'AC-5. Justes, sans finding : textes neufs
+  des quatre locales (vocabulaire MWST, IVA, VAT des catalogues), lignes de l'E2E, note sur le mode reçu (C-82-5-45).
+  **Clôture au plafond** (CLAUDE.md, § La passe ciblée) : le recontrôle de M1 se fait à T0 et se déclare au Change Log,
+  ligne lue citée ; l'agent n'a remédié que par renvoi. Signal de découpage : aucun (deux modules ; recyclage déclaré,
+  sévérité 1 MEDIUM → 1 MEDIUM, défauts distincts). Statut : `ready-for-dev` — validation close au plafond (P8),
+  recontrôle à T0.
