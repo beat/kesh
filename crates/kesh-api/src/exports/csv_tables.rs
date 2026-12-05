@@ -919,6 +919,8 @@ pub fn serialize_vat_rates_csv<W: Write>(rows: &[VatRate], writer: W) -> Result<
         "version",
         "created_at",
         "updated_at",
+        // Story 81-1c (AC-15) : en fin de ligne, les colonnes d'avant ne bougent pas.
+        "jurisdiction",
     ])
     .map_err(|e| map_csv_err("vat_rates", e))?;
     for v in rows {
@@ -934,6 +936,7 @@ pub fn serialize_vat_rates_csv<W: Write>(rows: &[VatRate], writer: W) -> Result<
             v.version.to_string(),
             fmt_dt(v.created_at),
             fmt_dt(v.updated_at),
+            txt(v.jurisdiction.clone()),
         ])
         .map_err(|e| map_csv_err("vat_rates", e))?;
     }
@@ -1027,6 +1030,9 @@ pub fn serialize_vat_codes_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 81-1c (AC-15) : en fin de ligne. `form_box` reste le chiffre
+        // posé (le chiffre déduit du taux n'est pas une donnée).
+        "jurisdiction",
     ])
     .map_err(|e| map_csv_err("vat_codes", e))?;
     for c in rows {
@@ -1046,6 +1052,7 @@ pub fn serialize_vat_codes_csv<W: Write>(
             c.version.to_string(),
             fmt_dt(c.created_at),
             fmt_dt(c.updated_at),
+            txt(c.jurisdiction.clone()),
         ])
         .map_err(|e| map_csv_err("vat_codes", e))?;
     }
@@ -1095,6 +1102,9 @@ pub fn serialize_vat_registrations_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 81-1c (AC-15) : en fin de ligne, juridiction puis régime.
+        "jurisdiction",
+        "scheme",
     ])
     .map_err(|e| map_csv_err("vat_registrations", e))?;
     for r in rows {
@@ -1107,6 +1117,8 @@ pub fn serialize_vat_registrations_csv<W: Write>(
             r.version.to_string(),
             fmt_dt(r.created_at),
             fmt_dt(r.updated_at),
+            txt(r.jurisdiction.clone()),
+            txt(r.scheme.clone()),
         ])
         .map_err(|e| map_csv_err("vat_registrations", e))?;
     }

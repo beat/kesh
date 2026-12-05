@@ -7228,8 +7228,9 @@ mod tests {
             );
         }
 
-        // Et la liste FERMÉE des 12 rôles du CHECK (dix d'origine, plus les deux
-        // rôles différés de la Story tva1-4a) doit couvrir l'enum : un 13ᵉ
+        // Et la liste FERMÉE des 14 rôles du CHECK (dix d'origine, plus les deux
+        // rôles différés de la Story tva1-4a et les deux rôles de TVA étrangère
+        // de la Story 81-1c) doit couvrir l'enum : un 15ᵉ
         // rôle ajouté côté Rust sans migration passerait la comparaison
         // ci-dessus (elle ne porte que sur les 8 singletons) puis échouerait au
         // premier POST en 4025 « CONSTRAINT chk_accounts_role failed ».

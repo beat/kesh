@@ -11,6 +11,7 @@
 //! direct) : la fixture ne les porte pas (choix C-1-18).
 
 use chrono::NaiveDate;
+use kesh_core::accounting::juridiction::Juridiction;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, UpdateVatRate};
 use kesh_db::errors::{DbError, VatRateBasis};
@@ -21,8 +22,165 @@ use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
 
+/// Story 81-1c — la juridiction suisse de tous les appels du dépôt.
+const CH: Juridiction = Juridiction::CH;
+
 fn d(a: i32, m: u32, j: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(a, m, j).unwrap()
+}
+
+/// Story 81-1c (AC-3) — pose un taux d'une autre juridiction (fixture : aucun
+/// taux étranger ne se crée par l'API) ; rend son id.
+async fn poser_taux_de(
+    pool: &MySqlPool,
+    company_id: i64,
+    category: &str,
+    rate: Decimal,
+    valid_from: NaiveDate,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', ?, 'Taux DE', ?, ?)",
+    )
+    .bind(company_id)
+    .bind(category)
+    .bind(rate)
+    .bind(valid_from)
+    .execute(pool)
+    .await
+    .expect("insert vat_rate DE")
+    .last_insert_id() as i64
+}
+
+/// Story 81-1c (AC-3) — un taux `DE` `normal` à 19 % ne sort ni de la lecture
+/// suisse par catégorie ni de la liste datée, n'est pas admis par le contrôle
+/// des documents et ne chevauche pas le `normal` suisse ; il se lit dans sa
+/// juridiction. Un taux `DE` à 8,10 % du 2024-01-01 coexiste avec le suisse.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_taux_etranger_reste_dans_sa_juridiction(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    let de: Juridiction = "DE".parse().unwrap();
+    // Le semis pose ses taux en catégorie `custom` : le 8,10 suisse reçoit `normal`.
+    sqlx::query("UPDATE vat_rates SET category = 'normal' WHERE company_id = ? AND rate = 8.10")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    poser_taux_de(&pool, c, "normal", dec!(19.00), d(2020, 1, 1)).await;
+    // Clé (société, juridiction, taux, début) : le 8,10 DE coexiste avec le suisse.
+    poser_taux_de(&pool, c, "standard", dec!(8.10), d(2024, 1, 1)).await;
+
+    let suisse = vat_rates::find_for_category_at_date(&pool, c, CH, "normal", d(2025, 1, 1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (suisse.rate, suisse.jurisdiction.as_str()),
+        (dec!(8.10), "CH")
+    );
+    let etranger = vat_rates::find_for_category_at_date(&pool, c, de, "normal", d(2025, 1, 1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (etranger.rate, etranger.jurisdiction.as_str()),
+        (dec!(19.00), "DE")
+    );
+
+    let liste = vat_rates::list_valid_for_company(&pool, c, CH, PorteeTaux::ALaDate(d(2025, 1, 1)))
+        .await
+        .unwrap();
+    assert!(liste.iter().all(|r| r.jurisdiction == "CH"), "{liste:?}");
+    assert!(liste.iter().all(|r| r.rate != dec!(19.00)));
+
+    assert_eq!(
+        vat_rates::rates_not_valid(
+            &pool,
+            c,
+            CH,
+            PorteeTaux::ALaDate(d(2025, 1, 1)),
+            &[dec!(19.00)]
+        )
+        .await
+        .unwrap(),
+        vec![dec!(19.00)],
+        "une facture à 19 % est refusée"
+    );
+
+    let mut tx = pool.begin().await.unwrap();
+    // Le 19 % DE ne chevauche pas le `normal` suisse ; il chevauche un `normal` DE.
+    assert!(
+        vat_rates::has_overlap_in_category(&mut tx, c, CH, "normal", d(2025, 1, 1), None, 0)
+            .await
+            .unwrap()
+    );
+    assert!(
+        vat_rates::has_overlap_in_category(&mut tx, c, de, "normal", d(2025, 1, 1), None, 0)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !vat_rates::has_overlap_in_category(&mut tx, c, de, "reduced", d(2025, 1, 1), None, 0)
+            .await
+            .unwrap()
+    );
+    // Catégorie canonique : `standard` n'existe qu'en DE.
+    assert_eq!(
+        vat_rates::canonical_category_in_tx(&mut tx, c, CH, "standard")
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        vat_rates::canonical_category_in_tx(&mut tx, c, de, "STANDARD")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("standard")
+    );
+    // Clé prise par juridiction.
+    assert!(
+        vat_rates::key_exists_in_tx(&mut tx, c, de, dec!(8.10), d(2024, 1, 1))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !vat_rates::key_exists_in_tx(&mut tx, c, de, dec!(3.80), d(2024, 1, 1))
+            .await
+            .unwrap()
+    );
+}
+
+/// Story 81-1c (AC-3, C-1c-23) — les modifications du dépôt ne touchent qu'un
+/// taux suisse : un taux d'une autre juridiction rend `NotFound`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_taux_etranger_ne_se_modifie_pas_par_le_depot_suisse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    let id = poser_taux_de(&pool, c, "normal", dec!(19.00), d(2020, 1, 1)).await;
+    let mut tx = pool.begin().await.unwrap();
+    let r = vat_rates::update_for_company(
+        &mut tx,
+        c,
+        id,
+        &UpdateVatRate {
+            label: "x".into(),
+            valid_to: None,
+            active: true,
+        },
+        0,
+    )
+    .await;
+    assert!(matches!(r, Err(DbError::NotFound)), "{r:?}");
+    let r = vat_rates::deactivate_for_company(&mut tx, c, id, 0).await;
+    assert!(matches!(r, Err(DbError::NotFound)), "{r:?}");
+    // La lecture par identifiant le rend, avec sa juridiction.
+    let lu = vat_rates::find_by_id_for_company(&mut tx, c, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(lu.jurisdiction, "DE");
 }
 
 /// Pose un taux daté pour la société, par `INSERT` direct ; rend son id.
@@ -205,7 +363,7 @@ async fn controle_a_la_date_bornes_et_cas(pool: MySqlPool) {
     let refuses = |date: NaiveDate, taux: Vec<Decimal>| {
         let pool = pool.clone();
         async move {
-            vat_rates::rates_not_valid(&pool, c, PorteeTaux::ALaDate(date), &taux)
+            vat_rates::rates_not_valid(&pool, c, CH, PorteeTaux::ALaDate(date), &taux)
                 .await
                 .unwrap()
         }
@@ -270,6 +428,7 @@ async fn controle_non_echu_au_jour(pool: MySqlPool) {
     let r = vat_rates::rates_not_valid(
         &pool,
         c,
+        CH,
         PorteeTaux::NonEchuAu(jour),
         &[dec!(8.10), dec!(9.00), dec!(7.70)],
     )
@@ -281,6 +440,7 @@ async fn controle_non_echu_au_jour(pool: MySqlPool) {
     let r = vat_rates::rates_not_valid(
         &pool,
         c,
+        CH,
         PorteeTaux::NonEchuAu(d(2024, 1, 1)),
         &[dec!(7.70)],
     )
@@ -290,6 +450,7 @@ async fn controle_non_echu_au_jour(pool: MySqlPool) {
     let r = vat_rates::rates_not_valid(
         &pool,
         c,
+        CH,
         PorteeTaux::NonEchuAu(d(2023, 12, 31)),
         &[dec!(7.70)],
     )
@@ -326,6 +487,7 @@ async fn controle_cloisonne_par_societe(pool: MySqlPool) {
     let r = vat_rates::rates_not_valid(
         &pool,
         b.id,
+        CH,
         PorteeTaux::ALaDate(d(2026, 1, 1)),
         &[dec!(8.10)],
     )
@@ -335,6 +497,7 @@ async fn controle_cloisonne_par_societe(pool: MySqlPool) {
     let r = vat_rates::rates_not_valid(
         &pool,
         a.company_id,
+        CH,
         PorteeTaux::ALaDate(d(2026, 1, 1)),
         &[dec!(8.10)],
     )
@@ -342,7 +505,7 @@ async fn controle_cloisonne_par_societe(pool: MySqlPool) {
     .unwrap();
     assert!(r.is_empty());
     assert!(
-        vat_rates::list_valid_for_company(&pool, b.id, PorteeTaux::ALaDate(d(2026, 1, 1)))
+        vat_rates::list_valid_for_company(&pool, b.id, CH, PorteeTaux::ALaDate(d(2026, 1, 1)))
             .await
             .unwrap()
             .is_empty()
@@ -360,7 +523,7 @@ async fn liste_datee_deux_portees(pool: MySqlPool) {
     let taux = |p: PorteeTaux| {
         let pool = pool.clone();
         async move {
-            vat_rates::list_valid_for_company(&pool, c, p)
+            vat_rates::list_valid_for_company(&pool, c, CH, p)
                 .await
                 .unwrap()
                 .into_iter()
@@ -401,7 +564,7 @@ async fn liste_datee_deux_portees(pool: MySqlPool) {
         ]
     );
     // Toutes les lignes rendues appartiennent à la société.
-    for r in vat_rates::list_valid_for_company(&pool, c, PorteeTaux::NonEchuAu(d(2026, 6, 15)))
+    for r in vat_rates::list_valid_for_company(&pool, c, CH, PorteeTaux::NonEchuAu(d(2026, 6, 15)))
         .await
         .unwrap()
     {

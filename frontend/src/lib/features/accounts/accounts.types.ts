@@ -20,11 +20,15 @@ export type AccountRole =
 	| 'CurrentYearResult'
 	// Story 81-5b (AC-1) — mode « contre-prestations reçues » (employés à partir de TVA-7).
 	| 'VatPayableDeferred'
-	| 'VatRecoverableDeferred';
+	| 'VatRecoverableDeferred'
+	// Story 81-1c (AC-6) — TVA due et récupérable à l'étranger.
+	| 'ForeignVatPayable'
+	| 'ForeignVatRecoverable';
 
 /**
- * Les 12 rôles, dans l'ordre d'affichage du sélecteur — celui de `AccountRole::ALL`
- * (les deux rôles différés à la fin, Story 81-5b).
+ * Les 14 rôles, dans l'ordre d'affichage du sélecteur — celui de `AccountRole::ALL`
+ * (les deux rôles différés, Story 81-5b, puis les deux rôles de TVA étrangère, Story
+ * 81-1c, à la fin).
  */
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
 	'Receivable',
@@ -39,6 +43,8 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
 	'CurrentYearResult',
 	'VatPayableDeferred',
 	'VatRecoverableDeferred',
+	'ForeignVatPayable',
+	'ForeignVatRecoverable',
 ] as const;
 
 /**

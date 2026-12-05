@@ -1498,10 +1498,20 @@ const ATTENDU = {
 	// Fusion de l'Epic 88 dans epic/82-saisie-recodage (2026-12-05) : les deux côtés gardés ;
 	// 4414 (Epic 81) + 51 (Epic 88 : 4233 → 4284) = **4465**, à confirmer par la garde ;
 	// `sitesNonResolus` **32** (celui de l'Epic 81, l'Epic 88 n'en ajoute aucun).
-	sitesTotal: 4465,
+	// Story 81-1c (AC-13, AC-14) : **4414 → 4416** (+2 : `formBoxDisplay` — chiffre déduit du
+	// jour et chiffre déduit sans valeur — et `codeDescription` dans `vat-codes-labels.ts`, le
+	// site « selon le taux » de la page des codes passant à `formBoxDisplay`), relevé par la garde
+	// (« expected 4416 to be 4414 »). Périmètre : de la base de la branche (l'epic après la fusion
+	// de 81-4b et 81-5b, 4414) au commit du code.
+	// Fusion de la 81-1c dans epic/82-saisie-recodage (2026-12-05) : les deux côtés gardés ;
+	// 4465 + 2 (81-1c : 4414 → 4416) = **4467**, à confirmer par la garde ; `sitesNonResolus`
+	// **33** (celui de la 81-1c).
+	sitesTotal: 4467,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
-	sitesNonResolus: 32,
+	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
+	// depuis la même colonne : cinquième ensemble ouvert, nommé ci-dessous.
+	sitesNonResolus: 33,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
 	// csv-line-error-label.ts` (`bank-import-csv-errors-`), table littérale des codes
@@ -1602,8 +1612,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
 	'vat-codes-kind-': ['sale', 'purchase', 'acquisition', 'outside', 'correction'],
 	'vat-codes-method-': ['effective', 'net-tax-rate', 'flat-rate'],
+	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de l'acquisition se déduit du taux).
 	'vat-codes-box-': [
-		'200', '205', '220', '221', '225', '230', '280', '383', '400', '405', '410', '415', '420',
+		'200', '205', '220', '221', '225', '230', '235', '280', '400', '405', '410', '415', '420',
 		'900', '910'
 	],
 	// Story tva1-3 (AC-16, C-3-27) — `lib/features/vat-settings/vat-settings-labels.ts`.
@@ -1649,6 +1660,14 @@ const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:
  * libre sinon). Site unique de l'écran des codes, épinglé à la ligne comme le précédent.
  */
 const ANGLE_MORT_LIBELLE_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:86';
+
+/**
+ * ⚠️ **CINQUIÈME ensemble ouvert, de la même sorte** (Story 81-1c, AC-13) : la description d'un
+ * code du jeu, `codeDescription`, écrit `i18nMsg(cle, '')` où `cle` est le libellé du code
+ * (colonne `vat_codes.label`) suivi de `-description`. Second site non résolu de l'écran des
+ * codes, épinglé à la ligne.
+ */
+const ANGLE_MORT_DESCRIPTION_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:104';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs
@@ -1985,6 +2004,8 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		expect(releve.nonResolus).toContain(ANGLE_MORT_CLE_EN_COLONNE);
 		// Story tva1-1b : le quatrième, le libellé d'un code TVA, de la même sorte.
 		expect(releve.nonResolus).toContain(ANGLE_MORT_LIBELLE_DE_CODE);
+		// Story 81-1c : le cinquième, la description d'un code du jeu.
+		expect(releve.nonResolus).toContain(ANGLE_MORT_DESCRIPTION_DE_CODE);
 	});
 
 	it('chaque préfixe dynamique porte sa cardinalité — la table ne rétrécit pas en silence', () => {

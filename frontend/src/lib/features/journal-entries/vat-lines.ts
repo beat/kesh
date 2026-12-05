@@ -6,15 +6,17 @@
  */
 
 /**
- * Les quatre rôles de compte de TVA — miroir de `AccountRole::is_vat_account`
- * (`kesh-db`) : TVA due, impôt préalable, et leurs variantes différées.
- * Classement par le rôle, jamais par le numéro.
+ * Les six rôles de compte de TVA — miroir de `AccountRole::is_vat_account`
+ * (`kesh-db`) : TVA due, impôt préalable, leurs variantes différées et, Story 81-1c, la
+ * TVA étrangère due et récupérable. Classement par le rôle, jamais par le numéro.
  */
 const VAT_ACCOUNT_ROLES: ReadonlySet<string> = new Set([
 	'VatRecoverable',
 	'VatPayable',
 	'VatPayableDeferred',
 	'VatRecoverableDeferred',
+	'ForeignVatPayable',
+	'ForeignVatRecoverable',
 ]);
 
 /**

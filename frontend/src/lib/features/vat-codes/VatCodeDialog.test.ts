@@ -9,8 +9,8 @@ import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (k: string, fallback: string, args?: Record<string, string | number>) => {
-		if (k === 'vat-code-std-vn') return 'Vente au taux normal';
-		if (k === 'vat-code-std-220') return 'Exportation';
+		if (k === 'vat-code-std-tva') return 'Ventes au taux normal';
+		if (k === 'vat-code-std-export') return 'Exportation';
 		return args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a])) : fallback;
 	},
 }));
@@ -27,8 +27,8 @@ import type { VatCodeResponse } from './vat-codes.types';
 function code(over: Partial<VatCodeResponse>): VatCodeResponse {
 	return {
 		id: 1,
-		code: 'VN',
-		label: 'vat-code-std-vn',
+		code: 'TVA',
+		label: 'vat-code-std-tva',
 		kind: 'sale',
 		formBox: null,
 		rateCategory: 'normal',
@@ -44,8 +44,8 @@ function code(over: Partial<VatCodeResponse>): VatCodeResponse {
 
 const C220 = code({
 	id: 2,
-	code: '220',
-	label: 'vat-code-std-220',
+	code: 'EXPORT',
+	label: 'vat-code-std-export',
 	formBox: 220,
 	rateCategory: null,
 	methods: ['effective', 'net_tax_rate', 'flat_rate'],
@@ -146,6 +146,18 @@ describe('dialogue — création', () => {
 		expect(options).toEqual(['400', '405']);
 	});
 
+	// Story 81-1c (AC-13) — une acquisition : aucun chiffre proposé, le chiffre est déduit du
+	// taux à la date ; la catégorie est montrée (exigée).
+	it('acquisition : aucun chiffre proposé, catégorie montrée', async () => {
+		ouvrir({});
+		await fireEvent.change(champ('vat-codes-field-kind'), { target: { value: 'acquisition' } });
+		await waitFor(() => expect(champ('vat-codes-field-category')).not.toBeNull());
+		const select = champ('vat-codes-field-form-box') as unknown as HTMLSelectElement;
+		expect(Array.from(select.options).map((o) => o.value)).toEqual(['']);
+		expect(select.options[0].textContent).toContain('chiffre déduit du taux à la date');
+		expect(champ('vat-codes-field-deductible')).not.toBeNull();
+	});
+
 	it('part déductible vidée : refusée, jamais enregistrée à 0', async () => {
 		ouvrir({});
 		await fireEvent.change(champ('vat-codes-field-kind'), { target: { value: 'purchase' } });
@@ -180,10 +192,10 @@ describe('dialogue — libellé d’un code du jeu', () => {
 	it('prérempli par le texte résolu ; inchangé, la clé d’origine est renvoyée', async () => {
 		updateMock.mockResolvedValue(code({}));
 		ouvrir({ code: code({}) });
-		expect(champ('vat-codes-field-label').value).toBe('Vente au taux normal');
+		expect(champ('vat-codes-field-label').value).toBe('Ventes au taux normal');
 		await fireEvent.click(champ('vat-codes-save'));
 		await waitFor(() => expect(updateMock).toHaveBeenCalled());
-		expect(updateMock).toHaveBeenCalledWith(1, expect.objectContaining({ label: 'vat-code-std-vn', version: 2 }));
+		expect(updateMock).toHaveBeenCalledWith(1, expect.objectContaining({ label: 'vat-code-std-tva', version: 2 }));
 	});
 
 	it('modifié, le texte libre est envoyé', async () => {

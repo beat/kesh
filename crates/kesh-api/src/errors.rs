@@ -2045,7 +2045,12 @@ pub(crate) fn vat_line_db_refusal(
         ),
         C::TaxLineNotOnVatAccount => par_ligne(
             "error-vat-line-tax-line-not-on-vat-account",
-            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable.",
+            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable de la juridiction de son code.",
+        ),
+        // Story 81-1c (AC-7.6) — rang 6 bis.
+        C::TaxLineJurisdictionMismatch => par_ligne(
+            "error-vat-line-tax-line-jurisdiction-mismatch",
+            "une ligne de TVA se passe sur un compte de TVA de la même juridiction que son code (TVA suisse ou TVA étrangère).",
         ),
         C::BaseLineOnVatAccount => par_ligne(
             "error-vat-line-base-line-on-vat-account",

@@ -604,8 +604,11 @@ fn l_inventaire_n_est_pas_vide() {
 /// (`registered_from`, `registered_to` et `received_authorized_on` des réglages TVA,
 /// classe B) ; 83 depuis la fusion de l'Epic 88 (Story 88-1a :
 /// `FreezeAccountRequest` et `UnfreezeAccountRequest`, deux bornes chacune, en
-/// exception de classe B ; 79 sur la branche de l'Epic 88, depuis 75).
-const COMPTE_CHAMPS: usize = 83;
+/// exception de classe B ; 79 sur la branche de l'Epic 88, depuis 75) ; 80 sur la
+/// branche de l'Epic 81 depuis la Story 81-1c (`ListVatCodesQuery::date`, requête,
+/// bornée par `dates_recues::date_opt`, comme `ListVatRatesQuery::date`) ; 84 à la
+/// fusion de la 81-1c dans la branche de l'Epic 82 (83 + 1), relevé par la garde.
+const COMPTE_CHAMPS: usize = 84;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

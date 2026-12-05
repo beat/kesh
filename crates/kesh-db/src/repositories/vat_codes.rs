@@ -11,11 +11,17 @@
 //!
 //! **Collation** : `code` est en `utf8mb4_unicode_ci` ; l'existence d'un code se
 //! décide **par la base** ([`code_exists_in_tx`]), jamais par une comparaison de
-//! chaînes en Rust (`vn` heurte `VN`).
+//! chaînes en Rust (`tva` heurte `TVA`).
+//!
+//! **Juridiction** (Story 81-1c) : un code créé par ce dépôt l'est en `CH`
+//! (choix C-1c-13 : aucun code étranger ne se crée par l'API ni par l'écran) ;
+//! un `PUT` garde la juridiction du code ; un nom de code reste unique dans la
+//! société, toutes juridictions confondues (`uq_vat_codes_company_code`).
 
 use std::collections::HashSet;
 
 use chrono::NaiveDate;
+use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_codes::{JEU_SUISSE, TAUX_SUISSES_2018_2023, VatMethod};
 use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
@@ -29,7 +35,7 @@ use crate::errors::{DbError, map_db_error};
 
 const VAT_CODE_COLS: &str = "id, company_id, code, label, kind, form_box, rate_category, \
      valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, active, version, \
-     created_at, updated_at";
+     created_at, updated_at, jurisdiction";
 
 /// **Liste close des emplois d'un code** : les clés étrangères vers
 /// `vat_codes(id)` qui font d'un code un code **employé** (`table`, `colonne`).
@@ -162,8 +168,9 @@ pub async fn code_exists_in_tx(
     Ok(row.is_some())
 }
 
-/// Crée un code. À appeler sous le verrou de société, après validation. Un
-/// doublon que le contrôle préalable n'aurait pas vu remonte en
+/// Crée un code **suisse** (`jurisdiction = 'CH'`, Story 81-1c, C-1c-13). À
+/// appeler sous le verrou de société, après validation. Un doublon que le
+/// contrôle préalable n'aurait pas vu remonte en
 /// `DbError::UniqueConstraintViolation`.
 pub async fn create_in_tx(
     tx: &mut Transaction<'_, MySql>,
@@ -171,11 +178,13 @@ pub async fn create_in_tx(
     f: &VatCodeFields,
 ) -> Result<VatCode, DbError> {
     let result = sqlx::query(
-        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
-            valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, active, version) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
+            rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, \
+            active, version) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
     )
     .bind(company_id)
+    .bind(Juridiction::CH.as_str())
     .bind(&f.code)
     .bind(&f.label)
     .bind(f.kind.as_str())
@@ -333,7 +342,7 @@ pub async fn references_of_in_tx(
 /// Pourquoi un taux du jeu n'a pas été installé (AC-8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateSkipReason {
-    /// La clé `(company_id, rate, valid_from)` est prise — le taux du jeu est
+    /// La clé `(company_id, jurisdiction, rate, valid_from)` est prise — le taux du jeu est
     /// déjà installé. Contrôlée en premier.
     Exists,
     /// Un taux **actif** de la catégorie chevauche la période.
@@ -425,14 +434,21 @@ impl SwissSetReport {
 /// Installe le jeu suisse (AC-8) dans la transaction de l'appelant : les codes de
 /// [`JEU_SUISSE`] absents, puis les taux de [`TAUX_SUISSES_2018_2023`] absents.
 ///
+/// Story 81-1c (AC-11) : le jeu est le **jeu définitif** de vingt-sept codes
+/// lisibles ; un code déjà présent est ignoré, **rien n'est renommé, fusionné ni
+/// supprimé** (une base qui porte l'ancien jeu de 81-1a reçoit les vingt-sept
+/// codes à côté des anciens ; aucune version publiée ne l'a livré, choix C-0-11).
+/// Codes et taux sont installés en `CH`.
+///
 /// - prend **lui-même** le verrou de société (sans effet s'il est déjà tenu) ;
-/// - l'absence d'un code se décide **par la base** (collation : un `vn` saisi
-///   compte comme `VN` présent) ;
+/// - l'absence d'un code se décide **par la base** (collation : un `tva` saisi
+///   compte comme `TVA` présent) ;
 /// - `INSERT` **simple**, jamais `INSERT IGNORE` (qui changerait un refus de
 ///   `CHECK` ou de clé étrangère en avertissement) : une erreur remonte et
 ///   annule la transaction ;
 /// - ne modifie **aucun** code ni taux existant ;
-/// - un taux n'est pas inséré si la clé `(company_id, rate, valid_from)` est prise
+/// - un taux n'est pas inséré si la clé `(company_id, jurisdiction, rate,
+///   valid_from)` est prise
 ///   (`exists`, contrôlé en premier) ou si un taux **actif** de sa catégorie
 ///   chevauche la période (`overlap`).
 ///
@@ -469,13 +485,22 @@ pub async fn install_swiss_set_in_tx(
             category: t.category.to_string(),
             valid_from: t.valid_from_date(),
         };
-        if vat_rates::key_exists_in_tx(tx, company_id, t.rate(), t.valid_from_date()).await? {
+        if vat_rates::key_exists_in_tx(
+            tx,
+            company_id,
+            Juridiction::CH,
+            t.rate(),
+            t.valid_from_date(),
+        )
+        .await?
+        {
             report.rates_skipped.push((r, RateSkipReason::Exists));
             continue;
         }
         if vat_rates::has_overlap_in_category(
             tx,
             company_id,
+            Juridiction::CH,
             t.category,
             t.valid_from_date(),
             Some(t.valid_to_date()),
@@ -490,6 +515,7 @@ pub async fn install_swiss_set_in_tx(
             tx,
             &NewVatRate {
                 company_id,
+                jurisdiction: Juridiction::CH,
                 category: t.category.to_string(),
                 label: t.label_key.to_string(),
                 rate: t.rate(),

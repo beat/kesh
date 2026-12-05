@@ -5,6 +5,17 @@ Status: done
 <!-- Fille de tva1-4 (découpée le 2026-12-04, règle de splitting préventif : sept modules). Partie B de la fiche mère
      `81-4-ligne-codee-serveur.md` (statut `split`). Statut `drafted` jusqu'à la clôture de la boucle de validation. -->
 
+> **Note du 2026-12-05 — reprise par 81-1c** (C-0-10 ; AC de cette fiche inchangés). La conception arrêtée (juridiction
+> des codes, note sur la TVA étrangère § 5.2 ligne TVA-1.4 et § 5.3) vise des contrôles de cette story ; ils sont écrits
+> dans **81-1c** (AC-7), qui se développe **après la fusion de 81-4b** et retouche ses sites : `CodeLu` gagne la
+> juridiction du code ; `exige_l_assujettissement` est faux pour un code non `CH` ; le rang 5 (`VAT_TAX_LINE_NOT_ALLOWED`,
+> TDFN et taux forfaitaire) ne vise que les codes `CH` ; le rang 6 se juge par juridiction (code `CH` → `VatPayable` /
+> `VatRecoverable`, code étranger → `ForeignVatPayable` / `ForeignVatRecoverable`) et un rang 6 bis neuf,
+> `VAT_TAX_LINE_JURISDICTION_MISMATCH`, refuse une ligne de TVA sur le compte de TVA de l'autre juridiction ; le rang 7
+> compte les rôles étrangers ; la table des taux des avertissements est clée par (juridiction, catégorie) et
+> `find_for_category_at_date` prend la juridiction. Les fonctions publiques de C-0-6 gardent leurs noms. Cette story se
+> développe et se revoit telle que ses AC la décrivent, sans anticiper ces changements.
+
 **Epic** : TVA-1 — Codes TVA, réglages par année, ligne codée (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`).
 **Branche** : `story/tva1-4b-ligne-codee-controles`, partie de `epic/tva-1-codes` **après la fusion de tva1-4a et de
 tva1-3**. **Issue** : refs #396 (aucune fermeture : #396 se ferme en TVA-5.5 ; commits et PR en `refs #396`).

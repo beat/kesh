@@ -7,7 +7,9 @@
 //!   quatre colonnes ensemble ou aucune (`chk_jel_vat_all_or_none`), groupe
 //!   1-999 (`chk_jel_vat_group`), base déclarée positive et réservée aux lignes
 //!   de TVA (`chk_jel_vat_base_amount`), code existant (`fk_jel_vat_code`) ;
-//! - `accounts` : douze rôles (`chk_accounts_role`), les deux rôles différés
+//! - `accounts` : quatorze rôles depuis la Story 81-1c (`chk_accounts_role`,
+//!   douze à la tva1-4a — la couverture des deux rôles étrangers est dans
+//!   `vat_jurisdiction_schema.rs`), les deux rôles différés
 //!   admis et non singletons, un rôle inconnu refusé ; défaut d'un compte vers
 //!   un code existant (`fk_accounts_default_vat_code`).
 //!

@@ -54,10 +54,25 @@ const TDFN: MethodSet = MethodSet {
 fn code(kind: VatCodeKind, cat: Option<&str>, methods: MethodSet, active: bool) -> CodeLu {
     CodeLu {
         kind,
+        jurisdiction: Juridiction::CH,
         rate_category: cat.map(str::to_string),
         methods,
         active,
         deductible_pct: dec!(100),
+    }
+}
+
+/// Story 81-1c — la juridiction de fixture `DE`.
+fn de() -> Juridiction {
+    "DE".parse().unwrap()
+}
+
+/// Un code d'une autre juridiction (fixture : aucun code étranger ne se crée
+/// par l'API), valide pour les trois méthodes.
+fn code_de(kind: VatCodeKind, cat: Option<&str>) -> CodeLu {
+    CodeLu {
+        jurisdiction: de(),
+        ..code(kind, cat, MethodSet::ALL, true)
     }
 }
 
@@ -138,8 +153,8 @@ fn codes(paires: &[(i64, CodeLu)]) -> HashMap<i64, CodeLu> {
     paires.iter().cloned().collect()
 }
 
-fn taux_normal(t: Option<Decimal>) -> HashMap<String, Option<Decimal>> {
-    HashMap::from([("normal".to_string(), t)])
+fn taux_normal(t: Option<Decimal>) -> TauxALaDate {
+    HashMap::from([((Juridiction::CH, "normal".to_string()), t)])
 }
 
 fn controler(
@@ -1096,4 +1111,287 @@ fn les_avertissements_se_rangent_groupe_par_groupe() {
             ecart(3, 2, dec!(8.10), dec!(8.20)),
         ])
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 81-1c (AC-7) — le contrôle des lignes de TVA par juridiction
+// ---------------------------------------------------------------------------
+
+/// Taux de la catégorie `normal` : 8,1 % en Suisse, 19 % en `DE` (fixture).
+fn taux_ch_et_de() -> TauxALaDate {
+    HashMap::from([
+        ((Juridiction::CH, "normal".to_string()), Some(dec!(8.1))),
+        ((de(), "normal".to_string()), Some(dec!(19))),
+    ])
+}
+
+fn controler_de(
+    lignes: &[LigneACoder],
+    statut: &StatutTva,
+    c: &HashMap<i64, CodeLu>,
+) -> Result<Vec<AvertissementTva>, RefusTva> {
+    controler_lignes(lignes, statut, c, &HashSet::new(), &taux_ch_et_de())
+}
+
+/// Vente `DE` de 100 : produit 100 (base), TVA due étrangère `tva` au crédit
+/// d'un compte de rôle `role`.
+fn vente_de_100(tva_due: Decimal, role: Option<AccountRole>) -> Vec<LigneACoder> {
+    let mut l = vente_100(1, tva_due);
+    l[0].debit = dec!(100) + tva_due;
+    l[2].role = role;
+    l
+}
+
+#[test]
+fn une_ligne_de_tva_etrangere_va_sur_un_compte_de_tva_etrangere() {
+    let c = codes(&[(1, code_de(VatCodeKind::Sale, Some("normal")))]);
+    // Effective : accepté, sans avertissement au taux DE (19 %).
+    assert_eq!(
+        controler_de(
+            &vente_de_100(dec!(19), Some(AccountRole::ForeignVatPayable)),
+            &effective(),
+            &c
+        ),
+        Ok(vec![])
+    );
+    // TDFN et taux forfaitaire : la ligne de TVA d'un code étranger est admise.
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        assert!(
+            controler_de(
+                &vente_de_100(dec!(19), Some(AccountRole::ForeignVatPayable)),
+                &assujetti(m),
+                &c
+            )
+            .is_ok(),
+            "{m}"
+        );
+    }
+    // Société non assujettie en Suisse : le rang 3 ne juge pas un code étranger.
+    for motif in [
+        MotifNonAssujetti::HorsInscription,
+        MotifNonAssujetti::AnneeNonReglee,
+    ] {
+        assert!(
+            controler_de(
+                &vente_de_100(dec!(19), Some(AccountRole::ForeignVatPayable)),
+                &non_assujetti(motif),
+                &c
+            )
+            .is_ok()
+        );
+    }
+}
+
+#[test]
+fn en_tdfn_la_ligne_de_tva_suisse_reste_refusee() {
+    let c = codes(&[(
+        1,
+        code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, true),
+    )]);
+    let r = refus(controler_de(
+        &vente_100(1, dec!(8.10)),
+        &assujetti(VatMethod::NetTaxRate),
+        &c,
+    ));
+    assert_eq!(r.code, CodeRefusTva::TaxLineNotAllowed);
+}
+
+#[test]
+fn rang_6_bis_compte_de_tva_de_l_autre_juridiction() {
+    // Code CH sur un compte de TVA étrangère.
+    let ch = codes(&[(1, vente())]);
+    for role in [
+        AccountRole::ForeignVatPayable,
+        AccountRole::ForeignVatRecoverable,
+    ] {
+        let mut l = vente_100(1, dec!(8.10));
+        l[2].role = Some(role);
+        let r = refus(controler_de(&l, &effective(), &ch));
+        assert_eq!(
+            (r.code, r.ligne),
+            (CodeRefusTva::TaxLineJurisdictionMismatch, 3),
+            "{role:?}"
+        );
+        assert_eq!(r.code.as_str(), "VAT_TAX_LINE_JURISDICTION_MISMATCH");
+    }
+    // Code DE sur un compte de TVA suisse ou différé.
+    let de_ = codes(&[(1, code_de(VatCodeKind::Sale, Some("normal")))]);
+    for role in [
+        AccountRole::VatPayable,
+        AccountRole::VatRecoverable,
+        AccountRole::VatPayableDeferred,
+        AccountRole::VatRecoverableDeferred,
+    ] {
+        let r = refus(controler_de(
+            &vente_de_100(dec!(19), Some(role)),
+            &effective(),
+            &de_,
+        ));
+        assert_eq!(
+            r.code,
+            CodeRefusTva::TaxLineJurisdictionMismatch,
+            "{role:?}"
+        );
+    }
+    // Code CH sur un compte différé : le rang 6 de 81-4b, inchangé.
+    let mut l = vente_100(1, dec!(8.10));
+    l[2].role = Some(AccountRole::VatPayableDeferred);
+    assert_eq!(
+        refus(controler_de(&l, &effective(), &ch)).code,
+        CodeRefusTva::TaxLineNotOnVatAccount
+    );
+}
+
+#[test]
+fn ligne_de_tva_etrangere_hors_compte_de_tva_et_base_sur_compte_de_tva() {
+    let c = codes(&[(1, code_de(VatCodeKind::Sale, Some("normal")))]);
+    // TVA DE sur un compte de charge (aucun rôle) : rang 6.
+    let mut l = vente_de_100(dec!(19), None);
+    l[2].account_type = AccountType::Expense;
+    assert_eq!(
+        refus(controler_de(&l, &effective(), &c)).code,
+        CodeRefusTva::TaxLineNotOnVatAccount
+    );
+    // Base DE sur un compte de TVA étrangère : rang 7.
+    let mut l = vente_de_100(dec!(19), Some(AccountRole::ForeignVatPayable));
+    l[1].role = Some(AccountRole::ForeignVatPayable);
+    let r = refus(controler_de(&l, &effective(), &c));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::BaseLineOnVatAccount, 2));
+}
+
+#[test]
+fn l_avertissement_d_un_groupe_etranger_se_lit_au_taux_de_sa_juridiction() {
+    let c = codes(&[(1, code_de(VatCodeKind::Sale, Some("normal")))]);
+    // 8,10 (le taux suisse) sur une vente DE : écart contre 19,00.
+    assert_eq!(
+        controler_de(
+            &vente_de_100(dec!(8.10), Some(AccountRole::ForeignVatPayable)),
+            &effective(),
+            &c
+        ),
+        Ok(vec![ecart(3, 1, dec!(19.00), dec!(8.10))])
+    );
+    // Sans taux DE à la date : `RATE_MISSING_AT_DATE`, même si la Suisse en a un.
+    let r = controler_lignes(
+        &vente_de_100(dec!(19), Some(AccountRole::ForeignVatPayable)),
+        &effective(),
+        &c,
+        &HashSet::new(),
+        &taux_normal(Some(dec!(8.1))),
+    )
+    .unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].code, CodeAvertissementTva::RateMissingAtDate);
+}
+
+/// AC-7.9 — `COR` (correction 415 à catégorie) entre dans l'avertissement base × taux.
+#[test]
+fn une_correction_a_categorie_s_avertit_base_par_taux() {
+    let c = codes(&[(
+        1,
+        code(
+            VatCodeKind::Correction,
+            Some("normal"),
+            MethodSet::ALL,
+            true,
+        ),
+    )]);
+    let groupe = |tva_: Decimal| {
+        vec![
+            ligne(
+                1,
+                dec!(0),
+                dec!(100),
+                tva(1, VatLineRole::Base, 1, None),
+                None,
+                AccountType::Expense,
+            ),
+            ligne(
+                2,
+                dec!(0),
+                tva_,
+                tva(1, VatLineRole::Tax, 1, None),
+                Some(AccountRole::VatRecoverable),
+                AccountType::Asset,
+            ),
+            ligne(3, dec!(100) + tva_, dec!(0), None, None, AccountType::Asset),
+        ]
+    };
+    assert_eq!(controler(&groupe(dec!(8.10)), &effective(), &c), Ok(vec![]));
+    assert_eq!(
+        controler(&groupe(dec!(5.00)), &effective(), &c),
+        Ok(vec![ecart(2, 1, dec!(8.10), dec!(5.00))])
+    );
+}
+
+/// AC-7.10 — `DIMCP*` (vente 235) au débit : admis sur un produit, refusé sur
+/// une charge (rang 8 inchangé).
+#[test]
+fn une_diminution_de_la_contre_prestation_au_debit() {
+    let c = codes(&[(1, vente())]);
+    let lignes = |t: AccountType| {
+        vec![
+            ligne(
+                1,
+                dec!(100),
+                dec!(0),
+                tva(1, VatLineRole::Base, 1, None),
+                None,
+                t,
+            ),
+            ligne(
+                2,
+                dec!(8.10),
+                dec!(0),
+                tva(1, VatLineRole::Tax, 1, None),
+                Some(AccountRole::VatPayable),
+                AccountType::Liability,
+            ),
+            ligne(3, dec!(0), dec!(108.10), None, None, AccountType::Asset),
+        ]
+    };
+    assert_eq!(
+        controler(&lignes(AccountType::Revenue), &effective(), &c),
+        Ok(vec![])
+    );
+    assert_eq!(
+        refus(controler(&lignes(AccountType::Expense), &effective(), &c)).code,
+        CodeRefusTva::SaleCodeOnExpenseDebit
+    );
+}
+
+/// Le rang 6 bis se place entre les rangs 6 et 7 (ordre dérivé).
+#[test]
+fn le_rang_6_bis_entre_6_et_7() {
+    assert!(CodeRefusTva::TaxLineNotOnVatAccount < CodeRefusTva::TaxLineJurisdictionMismatch);
+    assert!(CodeRefusTva::TaxLineJurisdictionMismatch < CodeRefusTva::BaseLineOnVatAccount);
+    // Dans une même écriture, la première ligne fautive l'emporte : une ligne
+    // de TVA hors juridiction (ligne 3) avant une ligne de base sur un compte de
+    // TVA (ligne 4) rend 6 bis.
+    let c = codes(&[(1, vente())]);
+    let mut l = vente_100(1, dec!(8.10));
+    l[2].role = Some(AccountRole::ForeignVatPayable);
+    l.push(ligne(
+        4,
+        dec!(0),
+        dec!(1),
+        tva(1, VatLineRole::Base, 1, None),
+        Some(AccountRole::VatPayable),
+        AccountType::Liability,
+    ));
+    assert_eq!(
+        refus(controler(&l, &effective(), &c)).code,
+        CodeRefusTva::TaxLineJurisdictionMismatch
+    );
+}
+
+/// AC-7.2 — l'assujettissement suisse ne juge pas un code étranger.
+#[test]
+fn un_code_etranger_n_exige_pas_l_assujettissement_suisse() {
+    for kind in VatCodeKind::ALL {
+        assert!(
+            !code_de(kind, Some("normal")).exige_l_assujettissement(),
+            "{kind}"
+        );
+    }
 }

@@ -101,6 +101,8 @@
 		CurrentYearResult: "Résultat de l'exercice",
 		VatPayableDeferred: 'TVA due sur créances ouvertes',
 		VatRecoverableDeferred: 'Impôt préalable sur dettes ouvertes',
+		ForeignVatPayable: 'TVA étrangère due',
+		ForeignVatRecoverable: 'TVA étrangère récupérable',
 	};
 
 	/** Libellé traduit d'un rôle ; `null` → « Aucun ».

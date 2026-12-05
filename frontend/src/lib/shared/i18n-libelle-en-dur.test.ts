@@ -578,7 +578,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // relevés par la garde (« expected 189 to be 188 »).
 // **207** (fusion de l'Epic 88 dans epic/82-saisie-recodage, 2026-12-05) : 204 (Epic 81) + 3 (Epic 88 :
 // 186 → 189) ; `conforme` **184** (182 + 2), `ecartee` **23** (22 + 1), à confirmer par la garde.
-const CANDIDATES_ATTENDUES = 207;
+// **205** (Story 81-1c, AC-13, 2026-12-05) : 204 + 1 (`formBoxDisplay` de `vat-codes-labels.ts`,
+// chiffre posé ou déduit du taux, par `i18nMsg`) ; `conforme` **183**, `ecartee` **22**, relevés
+// par la garde (« expected 205 to be 204 »).
+// **208** (fusion de la 81-1c dans epic/82-saisie-recodage, 2026-12-05) : 207 + 1 (81-1c : 204 → 205) ;
+// `conforme` **185** (184 + 1), `ecartee` **23**, à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 208;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1095,7 +1100,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 184 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 185 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

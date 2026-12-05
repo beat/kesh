@@ -327,16 +327,23 @@ fn annee_du_chemin(brut: &str) -> Result<i32, AppError> {
         })
 }
 
-/// Analyse et contrôle de forme d'une inscription, sans base.
+/// Analyse et contrôle de forme d'une inscription, sans base. Les routes du
+/// réglage suisse n'écrivent qu'une inscription `CH` (Story 81-1c, AC-5) : le
+/// numéro se contrôle donc par `CheNumber`.
 fn analyser_inscription(f: &RegistrationFieldsBody) -> Result<VatRegistrationFields, AppError> {
     borner(f.registered_from, "registeredFrom")?;
     borner_opt(f.registered_to, "registeredTo")?;
-    let numero = valider_champs_inscription(f.registered_from, f.registered_to, &f.vat_number)
-        .map_err(|e| champ(e.champ, e.message))?;
+    let numero = valider_champs_inscription(
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        f.registered_from,
+        f.registered_to,
+        &f.vat_number,
+    )
+    .map_err(|e| champ(e.champ, e.message))?;
     Ok(VatRegistrationFields {
         registered_from: f.registered_from,
         registered_to: f.registered_to,
-        vat_number: numero.as_str().to_string(),
+        vat_number: numero,
     })
 }
 

@@ -7,7 +7,7 @@
 //! (`vat_settings::status_at_on`), les codes des lignes
 //! (`vat_codes::find_by_id_for_company`, **non verrouillante**, C-0-4) et le taux
 //! de chaque catégorie à la date (`vat_rates::find_for_category_at_date`, une
-//! lecture par catégorie).
+//! lecture par juridiction et catégorie — Story 81-1c).
 //!
 //! **Réemployable** (choix C-0-6) : [`controler_lignes`] sert la saisie et la
 //! modification d'une écriture (`journal_entries`), et toute route qui codera des
@@ -20,14 +20,14 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
+use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_lines::{
     self as core_vat_lines, AvertissementTva, CodeAvertissementTva, CodeLu, EntreeProposition,
-    LigneACoder, Proposition,
+    LigneACoder, Proposition, TauxALaDate,
 };
 use kesh_core::accounting::vat_settings::StatutTva;
 use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use kesh_core::types::format_two_decimals;
-use rust_decimal::Decimal;
 use sqlx::{MySql, Transaction};
 
 use super::{accounts, vat_codes, vat_rates, vat_settings};
@@ -38,14 +38,22 @@ use crate::errors::DbError;
 /// par le contrôle des comptes sous son verrou partagé (`journal_entries`).
 pub type RolesEtTypes = HashMap<i64, (Option<String>, String)>;
 
-/// Ce que les contrôles lisent d'un code (`kind()`, `methods()`) ; un genre
-/// inconnu (que la base refuse) est un invariant rompu.
+/// Ce que les contrôles lisent d'un code (`kind()`, `methods()`,
+/// `juridiction()`) ; un genre ou une juridiction mal formés (que la base
+/// refuse) sont un invariant rompu.
 pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
     let kind = c.kind().ok_or_else(|| {
         DbError::Invariant(format!("vat_codes {} : genre inconnu {:?}", c.id, c.kind))
     })?;
+    let jurisdiction = c.juridiction().ok_or_else(|| {
+        DbError::Invariant(format!(
+            "vat_codes {} : juridiction mal formée {:?}",
+            c.id, c.jurisdiction
+        ))
+    })?;
     Ok(CodeLu {
         kind,
+        jurisdiction,
         rate_category: c.rate_category.clone(),
         methods: c.methods(),
         active: c.active,
@@ -104,16 +112,18 @@ pub async fn controler_lignes(
         }
     }
 
-    let categories: BTreeSet<String> = codes
+    // Le taux de chaque (juridiction, catégorie) des codes, une lecture par
+    // couple (Story 81-1c, AC-7.8 : le taux d'un code se lit dans sa juridiction).
+    let categories: BTreeSet<(Juridiction, String)> = codes
         .values()
-        .filter_map(|c| c.rate_category.clone())
+        .filter_map(|c| c.rate_category.clone().map(|cat| (c.jurisdiction, cat)))
         .collect();
-    let mut taux: HashMap<String, Option<Decimal>> = HashMap::new();
-    for cat in categories {
-        let t = vat_rates::find_for_category_at_date(&mut **tx, company_id, &cat, date)
+    let mut taux: TauxALaDate = HashMap::new();
+    for (jur, cat) in categories {
+        let t = vat_rates::find_for_category_at_date(&mut **tx, company_id, jur, &cat, date)
             .await?
             .map(|r| r.rate);
-        taux.insert(cat, t);
+        taux.insert((jur, cat), t);
     }
 
     let mut a_coder = Vec::with_capacity(lignes.len());

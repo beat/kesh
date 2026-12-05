@@ -43,7 +43,7 @@ fn est_refus_de_contrainte(e: &sqlx::Error) -> bool {
 #[sqlx::test(migrations = "./test-schema")]
 async fn une_ligne_valide_est_admise(pool: MySqlPool) {
     let c = societe(&pool, "A").await;
-    let id = inserer(&pool, c, "VN", "").await.unwrap();
+    let id = inserer(&pool, c, "TVA", "").await.unwrap();
     let (pct, version, actif): (rust_decimal::Decimal, i32, bool) =
         sqlx::query_as("SELECT deductible_pct, version, active FROM vat_codes WHERE id = ?")
             .bind(id)
@@ -118,13 +118,13 @@ async fn chaque_contrainte_de_vat_codes_refuse(pool: MySqlPool) {
 async fn code_unique_par_societe_a_la_casse_et_au_remplissage_pres(pool: MySqlPool) {
     let a = societe(&pool, "A").await;
     let b = societe(&pool, "B").await;
-    inserer(&pool, a, "VN", "").await.unwrap();
-    for doublon in ["VN", "vn", "VN "] {
+    inserer(&pool, a, "TVA", "").await.unwrap();
+    for doublon in ["TVA", "tva", "TVA "] {
         let e = inserer(&pool, a, doublon, "").await.unwrap_err();
         assert!(e.to_string().contains("Duplicate"), "{doublon:?} : {e}");
     }
     // Admis dans une autre société.
-    inserer(&pool, b, "VN", "").await.unwrap();
+    inserer(&pool, b, "TVA", "").await.unwrap();
 }
 
 #[sqlx::test(migrations = "./test-schema")]

@@ -516,16 +516,17 @@ Les refus `409` d'une pièce portent `details.documentId` (l'identifiant de la p
 | 2 | `VAT_CODE_INACTIVE` | code désactivé — **sauf**, au `PUT`, s'il était déjà porté par une ligne de l'écriture avant la modification |
 | 3 | `VAT_CODE_NOT_REGISTERED` | date non assujettie et code imposable ou d'impôt préalable (genre `sale` avec catégorie de taux, `purchase`, `acquisition`, `correction`) ; `details.reason` : `not_registered` (aucune inscription ne couvre la date) ou `year_not_set` (inscrite, mais l'année n'est pas réglée) — deux messages distincts |
 | 4 | `VAT_CODE_NOT_VALID_FOR_METHOD` | date assujettie et code non valide pour la méthode de l'année |
-| 5 | `VAT_TAX_LINE_NOT_ALLOWED` | ligne `tax` alors que la méthode de l'année est la TDFN (`net_tax_rate`) ou le taux forfaitaire (`flat_rate`) |
-| 6 | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | ligne `tax` sur un compte dont le rôle n'est ni `VatPayable` ni `VatRecoverable` |
-| 7 | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | ligne `base` sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred` ou `VatRecoverableDeferred` |
+| 5 | `VAT_TAX_LINE_NOT_ALLOWED` | ligne `tax` d'un code **suisse** (`jurisdiction` `CH`) alors que la méthode de l'année est la TDFN (`net_tax_rate`) ou le taux forfaitaire (`flat_rate`) |
+| 6 | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | ligne `tax` sur un compte qui n'est pas un compte de TVA de la juridiction du code : pour un code `CH`, ni `VatPayable` ni `VatRecoverable` ; pour un code d'une autre juridiction, ni `ForeignVatPayable` ni `ForeignVatRecoverable` — et, dans les deux cas, pas non plus un compte de TVA de l'autre juridiction (rang 6 bis) |
+| 6 bis | `VAT_TAX_LINE_JURISDICTION_MISMATCH` | ligne `tax` sur un compte de TVA **de l'autre juridiction** : code `CH` sur un compte `ForeignVatPayable` ou `ForeignVatRecoverable`, code d'une autre juridiction sur un compte de TVA suisse ou différé (*depuis la release de l'Epic 81, Story 81-1c*) |
+| 7 | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | ligne `base` sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable` ou `ForeignVatRecoverable` |
 | 8 | `VAT_SALE_CODE_ON_EXPENSE_DEBIT` | code de genre `sale` sur une ligne au débit d'un compte de charges (`Expense`) |
 | 9 | `VAT_GROUP_MIXED_CODES` | deux codes différents dans un même groupe ; `details.group` |
 | 10 | `VAT_TAX_LINE_WITHOUT_BASE` | ligne `tax` sans `baseAmount` dans un groupe qui n'a aucune ligne `base` ; `details.group` |
 
-Les rangs 4 et 5 ne s'appliquent qu'à une date assujettie ; les autres, dans les deux cas. Un code hors champ (`outside`) ou une vente sans catégorie de taux (exonérée, exclue…) s'emploie aussi à une date non assujettie. « Compte de TVA » se lit au **rôle** du compte, jamais à son numéro. Au `PUT`, un code devenu non valide pour la méthode, ou porté à une date devenue non assujettie, est refusé même si seule la description change : l'écriture se corrige alors par contre-passation. Un code supprimé entre ce contrôle et l'enregistrement rend `400 VALIDATION_ERROR` dont le message nomme `lines[].vat.codeId` (sans `details.line`).
+Les rangs 4 et 5 ne s'appliquent qu'à une date assujettie ; les autres, dans les deux cas. Un code hors champ (`outside`) ou une vente sans catégorie de taux (exonérée, exclue…) s'emploie aussi à une date non assujettie. **La juridiction du code** (`jurisdiction` de `GET /vat-codes`) : l'assujettissement **suisse** (rang 3) et le rang 5 ne jugent qu'un code `CH` ; un code d'une autre juridiction — qui n'existe pas encore hors des données de test : aucun code étranger ne se crée par l'API — s'emploie à une date non assujettie en Suisse et porte sa ligne de TVA en TDFN comme en taux forfaitaire ; son avertissement base × taux se lit au taux de **sa** juridiction. « Compte de TVA » se lit au **rôle** du compte, jamais à son numéro. Au `PUT`, un code devenu non valide pour la méthode, ou porté à une date devenue non assujettie, est refusé même si seule la description change : l'écriture se corrige alors par contre-passation. Un code supprimé entre ce contrôle et l'enregistrement rend `400 VALIDATION_ERROR` dont le message nomme `lines[].vat.codeId` (sans `details.line`).
 
-**Avertissements — `warnings`.** Kesh ne recalcule pas la TVA (la TVA déductible est celle qui a été facturée) ; il **avertit** quand elle s'écarte de base × taux, sans refuser. La réponse du `POST` et du `PUT` porte `warnings: [ … ]`, **omis** quand il est vide (le JSON d'une écriture sans avertissement ne change pas) ; un `PUT` qui ne change rien rend aussi les avertissements calculés. Le journal d'audit (`journal_entry.created`, `journal_entry.updated`) porte la même liste sous `vatWarnings`, à la **racine** de ses détails, et seulement quand il y en a. Pour chaque groupe dont le code a une catégorie de taux : le taux est celui de la catégorie **à la date de l'écriture** (`GET /vat-rates?date=`) ; la base est le `baseAmount` de la ligne `tax` s'il est posé — la ligne se compare alors seule, avec une tolérance de 0,01 —, sinon la somme des lignes `base` du groupe (en valeur absolue), à laquelle se comparent les lignes `tax` sans `baseAmount` **côté par côté** — celles d'un compte d'impôt préalable (`VatRecoverable`) ensemble, celles d'un compte de TVA due (`VatPayable`) ensemble, chaque côté séparément, l'avertissement portant la première ligne du côté —, avec une tolérance de 0,01 par ligne `base` ; l'attendu est la TVA de la base au taux, arrondie au centime, et, du côté de l'impôt préalable, si le code a une part déductible inférieure à 100 %, sa part déductible. Une acquisition (TVA due et impôt préalable dans le même groupe) se compare ainsi des deux côtés : juste, elle n'est pas avertie. En méthode effective, un groupe imposable **sans** ligne `tax` est averti lui aussi (la TVA oubliée, `found` = `"0.00"`) ; son `expected` est celui du seul côté de l'impôt préalable, donc avec la part déductible du code si elle est inférieure à 100 %, même pour une acquisition dont la TVA due, elle, serait entière. Les avertissements se rangent groupe par groupe, puis dans l'ordre des lignes. Deux codes (tableau au § 10) :
+**Avertissements — `warnings`.** Kesh ne recalcule pas la TVA (la TVA déductible est celle qui a été facturée) ; il **avertit** quand elle s'écarte de base × taux, sans refuser. La réponse du `POST` et du `PUT` porte `warnings: [ … ]`, **omis** quand il est vide (le JSON d'une écriture sans avertissement ne change pas) ; un `PUT` qui ne change rien rend aussi les avertissements calculés. Le journal d'audit (`journal_entry.created`, `journal_entry.updated`) porte la même liste sous `vatWarnings`, à la **racine** de ses détails, et seulement quand il y en a. Pour chaque groupe dont le code a une catégorie de taux : le taux est celui de la catégorie **à la date de l'écriture** (`GET /vat-rates?date=`) ; la base est le `baseAmount` de la ligne `tax` s'il est posé — la ligne se compare alors seule, avec une tolérance de 0,01 —, sinon la somme des lignes `base` du groupe (en valeur absolue), à laquelle se comparent les lignes `tax` sans `baseAmount` **côté par côté** — celles d'un compte d'impôt préalable (`VatRecoverable`, ou `ForeignVatRecoverable` pour un code étranger) ensemble, celles d'un compte de TVA due (`VatPayable`, ou `ForeignVatPayable` pour un code étranger ; un rôle différé est refusé au rang 6 avant toute comparaison) ensemble, chaque côté séparément, l'avertissement portant la première ligne du côté —, avec une tolérance de 0,01 par ligne `base` ; l'attendu est la TVA de la base au taux, arrondie au centime, et, du côté de l'impôt préalable, si le code a une part déductible inférieure à 100 %, sa part déductible. Une acquisition (TVA due et impôt préalable dans le même groupe) se compare ainsi des deux côtés : juste, elle n'est pas avertie. En méthode effective, un groupe imposable **sans** ligne `tax` est averti lui aussi (la TVA oubliée, `found` = `"0.00"`) ; son `expected` est celui du seul côté de l'impôt préalable, donc avec la part déductible du code si elle est inférieure à 100 %, même pour une acquisition dont la TVA due, elle, serait entière. Les avertissements se rangent groupe par groupe, puis dans l'ordre des lignes. Deux codes (tableau au § 10) :
 
 - `{ "code": "VAT_AMOUNT_DEVIATION", "line", "group", "expected", "found" }` — montants en chaînes à deux décimales ;
 - `{ "code": "VAT_RATE_MISSING_AT_DATE", "line", "group", "category" }` — aucun taux de la catégorie à la date.
@@ -1683,7 +1684,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 
 **Optimisme.** La version du compte modifié est contrôlée comme pour tout `PUT` (`409 OPTIMISTIC_LOCK_CONFLICT`). La pose et l'archivage concurrents d'un même compte miroir sont sérialisés ; un interblocage entre eux est rejoué par le serveur (le second geste reçoit alors le refus métier, non une erreur `500`).
 
-**L'export global** (`GET /exports/global.zip`) : `accounts.csv` gagne la colonne `mirror_account_id` **en fin de ligne, après `updated_at`** (vide = aucun miroir) ; les colonnes d'avant ne bougent pas. Depuis la release de l'Epic 81, le code TVA par défaut suit, puis, depuis le gel de compte, deux colonnes de plus, **toujours en fin de ligne** (« Geler un compte » ci-dessous). Le fichier compte ainsi **dix-neuf colonnes** (seize depuis la Story 47-1), une ligne par compte du plan, archivés compris (séparateur `;`, fin de ligne CRLF, BOM UTF-8 en tête), dans cet ordre : `id` ; `company_id` ; `number` et `name` (texte : une cellule qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe, et une tabulation ou un saut de ligne devient une espace) ; `account_type` (`Asset`, `Liability`, `Revenue`, `Expense`) ; `parent_id` (vide pour un compte racine) ; `active` (`true` ou `false` ; `false` = archivé) ; `role` (`Receivable`, `DefaultRevenue`, `Payable`, `VatRecoverable`, `VatPayable`, `VatSettlement`, `EquityCapital`, `EquityOther`, `RetainedEarnings`, `CurrentYearResult`, et, *depuis la release de l'Epic 81*, `VatPayableDeferred`, `VatRecoverableDeferred` ; vide sans rôle) ; `postable` (`true` ou `false`) ; `currency` (vide = CHF) ; `fx_gain_account_id` et `fx_loss_account_id` (les comptes de différence de change propres au compte, vides = ceux de la société) ; `version` (le verrou optimiste) ; `created_at` et `updated_at` (UTC, `AAAA-MM-JJTHH:MM:SSZ`) ; `mirror_account_id` (l'`id` du compte miroir, vide = aucun) ; *depuis la release de l'Epic 81*, `default_vat_code_id` (le code TVA par défaut, vide = aucun) ; `frozen_full_through` et `frozen_amounts_through` (les bornes du gel complet et du gel des montants, `AAAA-MM-JJ`, vides = aucun gel).
+**L'export global** (`GET /exports/global.zip`) : `accounts.csv` gagne la colonne `mirror_account_id` **en fin de ligne, après `updated_at`** (vide = aucun miroir) ; les colonnes d'avant ne bougent pas. Depuis la release de l'Epic 81, le code TVA par défaut suit, puis, depuis le gel de compte, deux colonnes de plus, **toujours en fin de ligne** (« Geler un compte » ci-dessous). Le fichier compte ainsi **dix-neuf colonnes** (seize depuis la Story 47-1), une ligne par compte du plan, archivés compris (séparateur `;`, fin de ligne CRLF, BOM UTF-8 en tête), dans cet ordre : `id` ; `company_id` ; `number` et `name` (texte : une cellule qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe, et une tabulation ou un saut de ligne devient une espace) ; `account_type` (`Asset`, `Liability`, `Revenue`, `Expense`) ; `parent_id` (vide pour un compte racine) ; `active` (`true` ou `false` ; `false` = archivé) ; `role` (`Receivable`, `DefaultRevenue`, `Payable`, `VatRecoverable`, `VatPayable`, `VatSettlement`, `EquityCapital`, `EquityOther`, `RetainedEarnings`, `CurrentYearResult`, et, *depuis la release de l'Epic 81*, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable`, `ForeignVatRecoverable` ; vide sans rôle) ; `postable` (`true` ou `false`) ; `currency` (vide = CHF) ; `fx_gain_account_id` et `fx_loss_account_id` (les comptes de différence de change propres au compte, vides = ceux de la société) ; `version` (le verrou optimiste) ; `created_at` et `updated_at` (UTC, `AAAA-MM-JJTHH:MM:SSZ`) ; `mirror_account_id` (l'`id` du compte miroir, vide = aucun) ; *depuis la release de l'Epic 81*, `default_vat_code_id` (le code TVA par défaut, vide = aucun) ; `frozen_full_through` et `frozen_amounts_through` (les bornes du gel complet et du gel des montants, `AAAA-MM-JJ`, vides = aucun gel).
 
 ### Code TVA par défaut d'un compte — `defaultVatCodeId`
 
@@ -1692,10 +1693,11 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 - **Réponses** (`GET /accounts`, `POST /accounts`, `PUT /accounts/{id}`, archivage, réactivation) : `defaultVatCodeId` est **absent** quand le compte n'a pas de défaut — le JSON d'un compte sans défaut ne change pas.
 - **`POST /accounts`** : `defaultVatCodeId` facultatif (absent ou `null` = aucun).
 - **`PUT /accounts/{id}`** : **absent = inchangé** (aucune exigence neuve pour un client qui ne connaît pas le champ), `null` = retiré, un entier = posé.
-- **Refus**, dans cet ordre, seulement quand le corps pose un code : code inconnu ou d'une autre société → `400 VALIDATION_ERROR` dont le message nomme `defaultVatCodeId` ; code **désactivé** → `400 VALIDATION_ERROR` nommant `defaultVatCodeId`, **sauf** si ce code est déjà le défaut du compte ; puis, que le code soit posé ou gardé, un défaut sur un **compte de TVA** (rôles `VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`), y compris quand c'est le **rôle** qui change sur un compte qui porte un défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId` à la modification (à la création, le compte n'a pas encore d'identifiant : pas de `details`). Un rôle de TVA avec un code inconnu rend donc le premier refus.
+- **Refus**, dans cet ordre, seulement quand le corps pose un code : code inconnu ou d'une autre société → `400 VALIDATION_ERROR` dont le message nomme `defaultVatCodeId` ; code **désactivé** → `400 VALIDATION_ERROR` nommant `defaultVatCodeId`, **sauf** si ce code est déjà le défaut du compte ; puis, que le code soit posé ou gardé, un défaut sur un **compte de TVA** (rôles `VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable`, `ForeignVatRecoverable`), y compris quand c'est le **rôle** qui change sur un compte qui porte un défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId` à la modification (à la création, le compte n'a pas encore d'identifiant : pas de `details`). Un rôle de TVA avec un code inconnu rend donc le premier refus.
 - Archiver ou réactiver un compte ne touche pas son défaut ; changer le défaut ne touche **aucune** ligne d'écriture.
 - **Trace** : `account.created`, `account.updated` (et `account.retyped`), l'archivage et la réactivation portent `defaultVatCodeId` dans l'instantané, `null` compris.
 - **Deux rôles de compte neufs**, `VatPayableDeferred` (TVA due sur créances ouvertes) et `VatRecoverableDeferred` (impôt préalable sur dettes ouvertes), préparent le mode « contre-prestations reçues » ; ils ne sont pas uniques par société, et se posent sur un compte d'actif ou de passif.
+- **Deux rôles de TVA étrangère** (*Story 81-1c*), `ForeignVatPayable` (TVA étrangère due) et `ForeignVatRecoverable` (TVA étrangère récupérable), préparent la TVA due à l'étranger : non uniques par société, sur un compte d'actif ou de passif ; ce sont des comptes de TVA (jamais de code par défaut, `VAT_DEFAULT_ON_VAT_ACCOUNT`), et la ligne de TVA d'un code étranger s'y passe (rangs 6 et 6 bis du § « Lignes codées TVA »).
 
 ### Geler un compte
 
@@ -1853,7 +1855,13 @@ hors des années 1000 à 9999, ou un paramètre répété ou mal formé (`histor
 « paramètre « history » invalide »). Le prédicat de `?date=` est celui qui juge les
 taux des factures et des avoirs, celui de la liste sans paramètre celui qui juge
 le taux d'un article (§ *Le taux de TVA à la date du document*, depuis la même
-release).
+release). *Story 81-1c* : chaque taux porte `jurisdiction` (`CH` = décompte suisse).
+La liste sans paramètre et `?date=` ne rendent que les taux **suisses**, et seuls
+eux jugent les factures, les avoirs et les articles ; `?history=true` les rend tous.
+`PUT` et `DELETE /vat-rates/{id}` d'un taux d'une autre juridiction rendent `404` ;
+`POST /vat-rates` crée un taux `CH` (le corps ne porte pas de juridiction). Deux
+taux de même valeur et de même début peuvent coexister dans deux juridictions, et
+le non-chevauchement d'une catégorie se juge par juridiction.
 
 ¹ᶜ **Codes TVA** *(depuis la release de l'Epic 81, [#394](https://github.com/guycorbaz/kesh/issues/394))*.
 Un code dit ce qu'est une opération pour le décompte de l'AFC ; le taux en
@@ -1862,17 +1870,51 @@ société (`?includeInactive=true` : tous ; une autre valeur que `true` ou `fals
 ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par genre (`sale`, `purchase`,
 `acquisition`, `outside`, `correction`) puis par code ; chaque code porte `id`,
 `code`, `label` (clé de traduction `vat-code-std-…` pour le jeu suisse), `kind`,
-`formBox` (chiffre du formulaire ou `null`), `rateCategory` (ou `null`),
+`formBox` (chiffre **posé** du formulaire ou `null`), `rateCategory` (ou `null`),
 `methods` (`effective`, `net_tax_rate`, `flat_rate`, jamais vide),
-`deductiblePct` (chaîne décimale), `active`, `version`, `inUse` et
-`equivalences` (`[{ method, equivalentCodeId }]`). À l'écran : *Paramètres* →
+`deductiblePct` (chaîne décimale), `active`, `version`, `inUse`,
+`equivalences` (`[{ method, equivalentCodeId }]`) et, *Story 81-1c*,
+`jurisdiction` (`CH` = décompte suisse ; toujours rendue, jamais acceptée en
+écriture : un code créé par l'API est suisse, et un `PUT` garde la juridiction
+du code). `formBox` est, pour **tout** code quelle que soit sa juridiction, le
+**chiffre du décompte suisse** ; la liste fermée des chiffres (200 à 910) ne
+s'élargit jamais. **Le chiffre à une date** (*Story 81-1c*) : `?date=AAAA-MM-JJ`
+(même analyse et mêmes refus que le `?date=` de `GET /vat-rates`) ajoute à chaque
+code `atDate: { date, rate, formBox }` — `rate`, le taux de sa catégorie **dans
+sa juridiction** à cette date (chaîne décimale, `null` sans catégorie ou sans
+taux), `formBox`, le chiffre du décompte suisse à cette date : le chiffre posé,
+ou, pour une vente imposable (`formBox` posé `null`) et une acquisition, le
+chiffre **déduit du taux** dans la version du formulaire qui couvre la date (302,
+312, 342 et 382 jusqu'au 31 décembre 2023 ; 303, 313, 343 et 383 depuis le
+1er janvier 2024 ; l'acquisition a un chiffre par version, quelle que soit la
+catégorie) ; `null` sans chiffre. Sans `date`, aucun `atDate`. Les règles d'un
+code (*Story 81-1c*) : `sale` admet aussi **235** (diminution de la
+contre-prestation), catégorie exigée ; `acquisition` n'a **aucun** chiffre fixe
+— le chiffre se déduit du taux, catégorie exigée, et un chiffre posé est refusé
+(`400 VALIDATION_ERROR` qui nomme `formBox` : « le chiffre du genre … se déduit
+du taux à la date : n'en posez pas ») ; `correction` 415 exige une catégorie (410
+et 420 n'en admettent pas). À l'écran : *Paramètres* →
 *Codes TVA* (Administrateur). Les mutations, réservées à
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
 **sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu
-suisse de vingt et un codes et les taux 2018-2023, n'ajoute que ce qui manque, ne
-modifie rien, et rend `{ codesInstalled, codesSkipped, ratesInstalled,
-ratesSkipped }` (un taux ignoré porte `reason` : `exists` ou `overlap`). Refus :
+suisse **définitif de vingt-sept codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
+`OPTION`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `EXPORT`, `EXONERE`, `PSETR`,
+`TRANSF`, `EXCLU`, `DIVERS`, `APSETR`, `APSETRRED`, `IPM`, `IPMRED`, `IPMHEB`,
+`IPI`, `IPIRED`, `IPIHEB`, `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`, `DONS` ;
+libellé `vat-code-std-<code>`, description `vat-code-std-<code>-description`) et
+les taux 2018-2023, n'ajoute que ce qui manque — un code déjà présent, sans égard à
+la casse, est ignoré et listé dans `codesSkipped` —, ne modifie, ne renomme ni ne
+supprime rien, et rend `{ codesInstalled, codesSkipped, ratesInstalled,
+ratesSkipped }` (un taux ignoré porte `reason` : `exists` ou `overlap`).
+**Ordre du `PUT /vat-codes/{id}`** (*Story 81-1c*) : la **forme** du corps se
+contrôle d'abord (`400`), puis l'existence (`404`) et la `version` (`409`) du
+code, puis ses règles — un `PUT` dont le corps viole une règle de fond sur un code
+absent rend donc `404`, sur une version périmée `409`. **Une seule exception aux
+règles** : un `PUT` de **désactivation** — corps égal au code lu (code et
+catégorie à l'octet, équivalences comparées comme ensembles), `active` à
+`false` — désactive un code qui ne suit plus les règles ; la réactivation d'un tel
+code, ou tout autre changement, rend le refus de règle. Refus :
 `400 VALIDATION_ERROR` dont le message nomme le champ (`kind`, `methods[0]`,
 `rateCategory`, `deductiblePct`, `equivalences[0]`…) ; `409 VAT_CODE_DUPLICATE` ;
 `409 VAT_CODE_IN_USE` ; `409 OPTIMISTIC_LOCK_CONFLICT`. Un code d'une autre
@@ -1957,7 +1999,21 @@ Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` :
 `company_id`, `year`, `method`, `periodicity`, `consideration`,
 `received_authorized_on`, `afc_reference`, `prices_include_vat`,
 `round_payable_to_5ct`, `version`, `created_at`, `updated_at`) ; aucun fichier
-existant ne change de colonnes.
+existant ne change de colonnes. *Story 81-1c* : `vat_registrations.csv` gagne
+`jurisdiction` puis `scheme` (`domestic`, `oss_union`, `oss_non_union`, `ioss`,
+`foreign_domestic`), `vat_codes.csv` et `vat_rates.csv` gagnent `jurisdiction`,
+**en fin de ligne** (les colonnes d'avant ne bougent pas) ; l'export rend **toutes**
+les inscriptions, de toute juridiction et de tout régime. `form_box` de
+`vat_codes.csv` reste le chiffre posé (un chiffre déduit du taux n'est pas une
+donnée).
+
+**Inscriptions au registre suisse** (*Story 81-1c*). `GET /vat-settings`, le statut
+à une date et les mutations des inscriptions ne voient que les **inscriptions au
+registre suisse des assujettis** (`jurisdiction` `CH`, régime `domestic`) ; leur
+réponse ne change pas. Une inscription d'une autre juridiction ou d'un autre régime
+(guichet unique…), qui ne se crée pas par l'API, ne rend pas la société assujettie
+en Suisse, et sa modification ou sa suppression par ces routes rend `404`. Le
+réglage par année (`vat_years`) est celui du **décompte suisse**.
 
 ---
 
@@ -2051,16 +2107,17 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `VALIDATION_ERROR` | `POST /bank-accounts`, `PUT /bank-accounts/{id}` : réglages de plusieurs prestataires (`paypal`, `wise`, `stripe`) posés ensemble — un compte bancaire n'est le solde que d'un seul prestataire. *(depuis la v0.20.0.)* |
 | `409` | `PROVIDER_CURRENCY_DUPLICATE` | `POST /bank-accounts`, `PUT /bank-accounts/{id}`, `POST /paypal-imports`, `POST /wise-imports`, `POST /stripe-imports` : le compte du prestataire (même prestataire, même libellé) a déjà un compte bancaire dans cette devise. `details: { account, currency, bankAccountId }`. *(depuis la v0.20.0.)* |
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
-| `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`vn` heurte `VN`). `details.code`. *(depuis la release de l'Epic 81.)* |
+| `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* *Depuis la release de l'Epic 82*, aussi `POST /journal-entries/vat-assistant` pour un `vatCodeId` inconnu ou d'une autre société, avec `details.field = "vatCodeId"` et sans `details.line` (§ « Assistant de TVA ») ; les refus de ligne qui suivent y sont rendus avec `details.part` en plus. |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_REGISTERED` | Idem : date non assujettie et code imposable ou d'impôt préalable. `details: { line, reason }`, `reason` : `not_registered` ou `year_not_set`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_VALID_FOR_METHOD` | Idem : code non valide pour la méthode de l'année. `details.line`. *(depuis la release de l'Epic 81.)* |
-| `400` | `VAT_TAX_LINE_NOT_ALLOWED` | Idem : ligne `tax` en TDFN ou en taux forfaitaire. `details.line`. *(depuis la release de l'Epic 81.)* |
-| `400` | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | Idem : ligne `tax` sur un compte qui n'est ni `VatPayable` ni `VatRecoverable`. `details.line`. *(depuis la release de l'Epic 81.)* |
-| `400` | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | Idem : ligne `base` sur un compte de TVA (quatre rôles, différés compris). `details.line`. *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_TAX_LINE_NOT_ALLOWED` | Idem : ligne `tax` d'un code suisse en TDFN ou en taux forfaitaire. `details.line`. *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | Idem : ligne `tax` sur un compte qui n'est pas un compte de TVA de la juridiction du code (`VatPayable` ou `VatRecoverable` pour un code suisse, `ForeignVatPayable` ou `ForeignVatRecoverable` pour un code étranger) ni un compte de TVA de l'autre juridiction. `details.line`. *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_TAX_LINE_JURISDICTION_MISMATCH` | Idem : ligne `tax` sur un compte de TVA de l'autre juridiction (code suisse sur un compte de TVA étrangère, code étranger sur un compte de TVA suisse ou différé). `details.line`. *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | Idem : ligne `base` sur un compte de TVA (six rôles, différés et étrangers compris). `details.line`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_SALE_CODE_ON_EXPENSE_DEBIT` | Idem : code de vente au débit d'un compte de charges. `details.line`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_GROUP_MIXED_CODES` | Idem : deux codes dans un même groupe. `details: { line, group }`, `line` étant la première ligne du groupe. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_TAX_LINE_WITHOUT_BASE` | Idem : ligne `tax` sans `baseAmount` dans un groupe sans ligne `base`. `details: { line, group }`. *(depuis la release de l'Epic 81.)* |
@@ -2071,7 +2128,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `VAT_ASSISTANT_RATE_MISSING` | Idem : TVA à calculer sans taux de la catégorie du code à la date. `details.category`. *(depuis la release de l'Epic 82.)* |
 | `400` | `VAT_ASSISTANT_VAT_NOT_BELOW_GROSS` | Idem : montant TTC, TVA supérieure ou égale au montant. *(depuis la release de l'Epic 82.)* |
 | `400` | `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` | Idem : une ligne de TVA à poser sans compte de TVA désigné pour le genre, ou avec un compte désigné d'un autre rôle. `details.reason` (`not_configured`, `wrong_role`). *(depuis la release de l'Epic 82.)* |
-| `400` | `VAT_DEFAULT_ON_VAT_ACCOUNT` | `POST /accounts`, `PUT /accounts/{id}` : un code TVA par défaut sur un compte de TVA (`VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`), y compris quand c'est le rôle qui change. `details.accountId` à la modification seulement. *(depuis la release de l'Epic 81.)* |
+| `400` | `VAT_DEFAULT_ON_VAT_ACCOUNT` | `POST /accounts`, `PUT /accounts/{id}` : un code TVA par défaut sur un compte de TVA (`VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable`, `ForeignVatRecoverable`), y compris quand c'est le rôle qui change. `details.accountId` à la modification seulement. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_PERIODICITY_INCOMPATIBLE` | `PUT /vat-settings/years/{year}` : périodicité que la méthode n'admet pas (effective : mensuel, trimestriel, annuel ; TDFN : semestriel, annuel ; art. 35 al. 1 LTVA). `details: { method, periodicity }`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_FLAT_RATE_NOT_ALLOWED` | `PUT /vat-settings/years/{year}` : méthode des taux forfaitaires pour une société dont le type (`orgType`) n'est pas `Association`, à la création de l'année ou au passage à cette méthode. La loi réserve cette méthode aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh, qui ne modélise pas les deux autres, ne l'offre aujourd'hui qu'aux sociétés de type `Association`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_SETTINGS_REASON_REQUIRED` | Mutation réelle d'un réglage TVA dont un avertissement rendu est de nature `exception`, sans `reason` (texte non blanc). Rien n'est écrit. `details.warnings`. Jamais rendu par `?dryRun=true`. *(depuis la release de l'Epic 81.)* |
