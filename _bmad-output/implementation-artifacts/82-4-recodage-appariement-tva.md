@@ -34,7 +34,7 @@ accusé, compte rendu). Même découpage que 82-3 (C-82-3-1) et 82-2 (C-82-0-4) 
 
 | Fille | Contenu | Modules | Dépend de (exigée) |
 |---|---|---|---|
-| **82-4a** — Appariement, serveur | règle pure d'appariement (bases candidates, TVA attendue par la fonction de l'avertissement de 81-4b, bijection, raisons « à rattacher ») ; `GET /api/v1/vat-recoding/pairings`, `POST /api/v1/vat-recoding/pairings/apply` (lot borné, une transaction, un point de sauvegarde par écriture, geste de 82-2a) — sur la mécanique de lecture et de lot de 82-3b, réemployée | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` (4) | 82-2a, 82-3b, 81-4a, 81-4b, 81-3, 81-2a, 81-1a, 88-2 |
+| **82-4a** — Appariement, serveur | règle pure d'appariement (bases candidates, TVA attendue par la fonction de l'avertissement de 81-4b, bijection, raisons « à rattacher ») ; `GET /api/v1/vat-recoding/pairings`, `POST /api/v1/vat-recoding/pairings/apply` (lot borné, une transaction, un point de sauvegarde par écriture, geste de 82-2a) — sur la mécanique de lecture et de lot de 82-3b, réemployée | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` (4), et `frontend` pour une ligne d'un test (garde de 81-5a, C-82-4a-14) : 5 au plus | 82-2a, 82-3b, 81-4a, 81-4b, 81-3, 81-2a, 81-1a, 88-2 |
 | **82-4b** — Appariement, écran | second onglet « Lignes de TVA à apparier » de la page de recodage de 82-3c (`/journal-entries/vat-recoding`) : aperçu par écriture (paires proposées, lignes à rattacher et leur raison), sélection, accusé, lots, compte rendu — sur les composants de 82-3c, réemployés | `frontend`, `kesh-i18n` (2) | 82-4a, 82-3c ; 81-1b, 88-2, 82-2b (lien vers le dialogue d'attributs) |
 
 Ordre : 82-4a après 82-2a et 82-3b ; 82-4b après 82-4a et 82-3c. **Aucun second écran ni seconde famille de routes** :
@@ -58,7 +58,7 @@ Cette fiche mère ne se développe pas.
 - **Certitude** : une ligne de TVA s'apparie si elle concorde avec **un seul** ensemble de bases, et que cet ensemble ne
   concorde avec **aucune autre** ligne de TVA de l'écriture. Sinon : à rattacher (`NO_BASE`, `NO_MATCH`, `AMBIGUOUS`,
   `SEVERAL_CODES`, `RATE_MISSING`, `DEFERRED_VAT_ACCOUNT`) ; à l'échelle de l'écriture, `RECEIVED_MODE`,
-  `NET_RATE_VAT_LINE` (TDFN, taux forfaitaire : une ligne de TVA y est refusée, l'écriture se corrige par `PUT`) et
+  `NET_RATE_VAT_LINE` (TDFN, taux forfaitaire : une ligne de TVA y est refusée, une écriture saisie à la main se corrige par `PUT`, l'écriture d'une pièce ou une contre-passation, que la garde d'écriture du `PUT` refuse, attend TVA-6) et
   `NOT_ASSESSED` (date non assujettie).
 - **Application** : par le geste de 82-2a (gels, accusé, contrôles de 81-4b, audit) ; le serveur **recalcule**
   l'appariement sous verrou et refuse l'élément si ce n'est plus celui confirmé (`VAT_PAIRING_NO_LONGER_MATCHES`).
@@ -67,9 +67,9 @@ Cette fiche mère ne se développe pas.
 
 | Story | Ce que l'appariement en attend | État au 2026-12-05 |
 |---|---|---|
-| **82-2a** (geste, serveur) | `line_attributes::apply_in_tx` et son contrat par appel (AC-9, C-82-2-18 : rien d'écrit sur un refus, points de sauvegarde au choix de l'appelant ; C-82-2-19 : comptes lus sans refus de validité) ; refus `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` ; audit `journal_entry.line_attributes_changed` | fiche **`drafted`** (validation P4 faite) |
-| **82-3b** (recodage, serveur) | module `vat_recoding.rs` (kesh-core : `attribuer_groupes`, `premiere_annee_assujettie_reglee` ; kesh-db : lecture de page, `screen_freeze_facts_many`, application en lot, `refus_d_element`, `RefusRecodage`), projection des écritures (`entries[]`), contrôles à blanc, bornes du lot, `FailedRecoding` et la fonction de détails partagée, raison `VAT_LINE_TO_PAIR` | fiche **`drafted`** (validation P2 faite) |
-| **82-3c** (recodage, écran) | page `/journal-entries/vat-recoding`, `VatRecodingScreen.svelte`, `etatEcriture`, `corpsApplication`, `motifRefus`, filtres, pagination, accusé, compte rendu | fiche **`drafted`** (validation P1 faite) |
+| **82-2a** (geste, serveur) | `line_attributes::apply_in_tx` et son contrat par appel (AC-9, C-82-2-18 : rien d'écrit sur un refus, points de sauvegarde au choix de l'appelant ; C-82-2-19 : comptes lus sans refus de validité) ; refus `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` ; audit `journal_entry.line_attributes_changed` | fiche **`drafted`** (validation P6 faite) |
+| **82-3b** (recodage, serveur) | module `vat_recoding.rs` (kesh-core : `attribuer_groupes`, `premiere_annee_assujettie_reglee` ; kesh-db : lecture de page, `screen_freeze_facts_many`, application en lot, `refus_d_element`, `RefusRecodage`), projection des écritures (`entries[]`), contrôles à blanc, bornes du lot, `FailedRecoding` et la fonction de détails partagée, raison `VAT_LINE_TO_PAIR` | fiche **`drafted`** (validation P3 faite) |
+| **82-3c** (recodage, écran) | page `/journal-entries/vat-recoding`, `VatRecodingScreen.svelte`, `etatEcriture`, `corpsApplication`, `motifRefus`, filtres, pagination, accusé, compte rendu | fiche **`drafted`** (validation P3 faite) |
 | **81-4a** (ligne codée, schéma) | colonnes `journal_entry_lines.vat_*`, `LineVat`, `VatLineRole`, `AccountRole::is_vat_account` (`crates/kesh-db/src/entities/account.rs:158` sur sa branche) | code **en revue**, non fusionnée |
 | **81-4b** (proposition, contrôles) | `proposer_code`, `controler_lignes`, `CodeLu`, le calcul de l'attendu de l'AC-5 (avertissement base × taux, part déductible) | fiche **`drafted`** |
 | **81-3**, **81-2a**, **81-1a** | statut à la date (méthode, convenu / reçu), taux daté, codes (genre, catégorie, `deductible_pct`) | **fusionnées** |
@@ -113,3 +113,8 @@ Voir les sections *Notes de version* de 82-4a et 82-4b.
 - 2026-12-05 — Mise à jour par la **validation P1 de 82-4a** (rapport `82-4a-validate-p1.md`) : états des dépendances
   (82-2a validation P4 faite, 82-3b validation P2 faite, `refus_d_element`, `RefusRecodage`, `VAT_LINE_TO_PAIR`) ; réponse
   à Q-82-4-1 (C-82-3b-15). Aucun changement de découpage ; statut `split` inchangé.
+- 2026-12-05 — Mise à jour par la **validation P3 de 82-4a** (rapport `82-4a-validate-p3.md`) : états des dépendances
+  (82-2a validation P6, 82-3b validation P3, 82-3c validation P3) ; la phrase de `NET_RATE_VAT_LINE` ne promet plus un
+  `PUT` pour l'écriture d'une pièce ou une contre-passation (garde d'écriture du `PUT`), alignée sur 82-4a depuis sa
+  validation P1. 82-4a compte cinq modules au plus (une ligne d'un test du paquet `frontend`, C-82-4a-14) : aucun
+  changement de découpage ; statut `split` inchangé.
