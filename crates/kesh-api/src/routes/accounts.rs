@@ -7,18 +7,20 @@
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::{
     Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
-    GroupKind, GroupMember, GroupProposal, MirrorChange, NewAccount, OwnFxAccounts,
+    FreezeTarget, GroupKind, GroupMember, GroupProposal, MirrorChange, NewAccount, OwnFxAccounts,
     OwnFxAccountsChange, ParentChange,
 };
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason, GroupStepError, map_db_error};
 use kesh_db::repositories::{accounts, letterings};
 
 use crate::AppState;
+use crate::dates_recues::borner_opt;
 use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
@@ -347,6 +349,48 @@ pub struct ReactivateAccountRequest {
     pub clear_role: bool,
 }
 
+/// Payload de `POST /api/v1/accounts/{id}/freeze` (Story 88-1a, AC-7) : pose
+/// ou avance les bornes de gel. Champ **absent** = ne pas toucher cette borne ;
+/// `null` est refusé (`400 VALIDATION_ERROR`) pour qu'un client ne croie pas
+/// lever un gel par la pose.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreezeAccountRequest {
+    /// Gel complet jusqu'à cette date incluse.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub full_through: Option<Option<NaiveDate>>,
+    /// Gel des montants jusqu'à cette date incluse.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub amounts_through: Option<Option<NaiveDate>>,
+}
+
+/// Payload de `POST /api/v1/accounts/{id}/freeze/release` (Story 88-1a,
+/// AC-7) : champ **absent** = garder la borne, `null` = la retirer, une date =
+/// la reculer. Motif obligatoire.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnfreezeAccountRequest {
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub full_through: Option<Option<NaiveDate>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub amounts_through: Option<Option<NaiveDate>>,
+    /// ⛔ Obligatoire et non blanc. `#[serde(default)]` : absent, il vaut la
+    /// chaîne vide et rend le même `400` que le motif blanc (non le `422` en
+    /// texte d'un champ requis manquant).
+    #[serde(default)]
+    pub motif: String,
+}
+
+/// La cible de levée d'un champ reçu : absent → garder, `null` → retirer, une
+/// date → reculer.
+fn freeze_target(champ: Option<Option<NaiveDate>>) -> FreezeTarget {
+    match champ {
+        None => FreezeTarget::Keep,
+        Some(None) => FreezeTarget::Remove,
+        Some(Some(d)) => FreezeTarget::MoveBack(d),
+    }
+}
+
 /// Un compte à ranger d'une proposition de `POST /accounts/groups` (Story
 /// 46-5a), avec la `version` lue à l'aperçu.
 #[derive(Deserialize, Clone, Copy)]
@@ -446,6 +490,14 @@ pub struct AccountResponse {
     /// n'en a pas (C-37-9 : le JSON d'un compte sans défaut ne change pas).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_vat_code_id: Option<i64>,
+    /// Gel complet jusqu'à cette date incluse (Story 88-1a, AC-7),
+    /// `AAAA-MM-JJ` ; **absent** pour un compte non gelé (C-1a-5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frozen_full_through: Option<NaiveDate>,
+    /// Gel des montants jusqu'à cette date incluse (Story 88-1a, AC-7) ;
+    /// **absent** sans gel des montants.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frozen_amounts_through: Option<NaiveDate>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -475,6 +527,8 @@ impl AccountResponse {
             fx_loss_account_id: a.fx_loss_account_id,
             mirror_account_id: a.mirror_account_id,
             default_vat_code_id: a.default_vat_code_id,
+            frozen_full_through: a.frozen_full_through,
+            frozen_amounts_through: a.frozen_amounts_through,
             version: a.version,
             created_at: a.created_at,
             updated_at: a.updated_at,
@@ -929,6 +983,88 @@ pub async fn reactivate_account(
         current_user.user_id,
         req.clear_role,
     )
+    .await?;
+    Ok(Json(response(&state, account).await?))
+}
+
+/// POST /api/v1/accounts/{id}/freeze — pose ou **avance** les bornes de gel
+/// d'un compte (Story 88-1a, AC-7). Administrateur et Comptable, clé d'API
+/// `read-write` admise (l'audit `account.frozen` porte la clé).
+///
+/// « Aujourd'hui » est le jour de Zurich de l'horloge de la requête, lu une
+/// fois (comme `books-lock`). **Rejouée sur interblocage** (opération
+/// `accounts::freeze`, C-1a-8) : son verrou exclusif en attente sur le compte
+/// peut fermer un cycle avec un écrivain qui lit plusieurs comptes en partagé
+/// (88-1b) ; le dépôt ouvre et conclut sa propre transaction à chaque
+/// tentative et refait tous ses contrôles.
+pub async fn freeze_account(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Json(req): Json<FreezeAccountRequest>,
+) -> Result<Json<AccountResponse>, AppError> {
+    if matches!(req.full_through, Some(None)) || matches!(req.amounts_through, Some(None)) {
+        return Err(AppError::Validation(
+            "fullThrough et amountsThrough ne prennent pas null à la pose : \
+             lever un gel passe par /freeze/release"
+                .into(),
+        ));
+    }
+    let full = req.full_through.flatten();
+    let amounts = req.amounts_through.flatten();
+    borner_opt(full, "fullThrough")?;
+    borner_opt(amounts, "amountsThrough")?;
+    let acteur = Acteur::from(&current_user);
+    let company_id = current_user.company_id;
+    let aujourd_hui = state.horloge.aujourd_hui();
+    let account = crate::retry::retry_app_on_deadlock("accounts::freeze", || {
+        let pool = state.pool.clone();
+        async move {
+            accounts::freeze(&pool, acteur, company_id, id, full, amounts, aujourd_hui)
+                .await
+                .map_err(AppError::from)
+        }
+    })
+    .await?;
+    Ok(Json(response(&state, account).await?))
+}
+
+/// POST /api/v1/accounts/{id}/freeze/release — **recule ou retire** les bornes
+/// de gel d'un compte (Story 88-1a, AC-7). Administrateur seul (route
+/// d'administration, fermée aux clés), motif obligatoire. Rejouée sur
+/// interblocage (opération `accounts::unfreeze`), pour le même motif que la pose.
+pub async fn unfreeze_account(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Json(req): Json<UnfreezeAccountRequest>,
+) -> Result<Json<AccountResponse>, AppError> {
+    borner_opt(req.full_through.flatten(), "fullThrough")?;
+    borner_opt(req.amounts_through.flatten(), "amountsThrough")?;
+    let full = freeze_target(req.full_through);
+    let amounts = freeze_target(req.amounts_through);
+    let acteur = Acteur::from(&current_user);
+    let company_id = current_user.company_id;
+    let aujourd_hui = state.horloge.aujourd_hui();
+    let motif = req.motif;
+    let account = crate::retry::retry_app_on_deadlock("accounts::unfreeze", || {
+        let pool = state.pool.clone();
+        let motif = motif.clone();
+        async move {
+            accounts::unfreeze(
+                &pool,
+                acteur,
+                company_id,
+                id,
+                full,
+                amounts,
+                motif,
+                aujourd_hui,
+            )
+            .await
+            .map_err(AppError::from)
+        }
+    })
     .await?;
     Ok(Json(response(&state, account).await?))
 }

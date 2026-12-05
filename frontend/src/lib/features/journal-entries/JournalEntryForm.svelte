@@ -17,6 +17,7 @@
 	import { createJournalEntry, updateJournalEntry } from './journal-entries.api';
 	import type {
 		CreateJournalEntryRequest,
+		EditPermission,
 		Journal,
 		JournalEntryResponse,
 		UpdateJournalEntryRequest
@@ -101,9 +102,10 @@
 		booksLockedThrough?: string | null;
 		/**
 		 * Si fourni → mode **édition** (Story 15-8a, #532), ouvert depuis la fiche
-		 * de l'écriture. Sinon mode création.
+		 * de l'écriture. Sinon mode création. La fiche passe sa lecture détaillée,
+		 * qui porte `editPermission` (Story 88-2, AC-8).
 		 */
-		initialEntry?: JournalEntryResponse | null;
+		initialEntry?: (JournalEntryResponse & { editPermission?: EditPermission }) | null;
 		/**
 		 * Exercice **de l'écriture** en édition — bornes `min`/`max` du champ date
 		 * (confort de saisie ; le serveur tranche). `null` en création.
@@ -156,6 +158,20 @@
 	// à une devise par écriture (R7, `allowedCurrencies`).
 
 	const isEdit = $derived(initialEntry !== null);
+
+	/**
+	 * Story 88-2 (AC-8) — écriture sous **gel des montants** (ou tout gel qui
+	 * refuse les montants sans fermer la modification) : la date, les comptes,
+	 * les montants, la partie en devise et l'ajout, le retrait ou l'ordre des
+	 * lignes sont figés, avec l'explication ; le journal, le libellé et les
+	 * comptes analytiques restent modifiables. Le serveur reste juge (`409
+	 * ACCOUNT_FROZEN`).
+	 */
+	const amountsFrozen = $derived(
+		isEdit &&
+			initialEntry?.editPermission !== undefined &&
+			initialEntry.editPermission.amounts.verdict !== 'allowed'
+	);
 
 	const JOURNALS: Journal[] = ['Achats', 'Ventes', 'Banque', 'Caisse', 'OD'];
 
@@ -881,6 +897,9 @@
 					case 'ACCOUNT_NOT_POSTABLE':
 					// Story 15-8a — le message nomme la borne et la date refusée.
 					case 'PERIOD_LOCKED':
+					// Story 88-1b — le message nomme le compte gelé, sa borne et ce
+					// que le niveau laisse modifier (dates en forme suisse).
+					case 'ACCOUNT_FROZEN':
 					case 'VALIDATION_ERROR':
 						toast.error(err.message);
 						break;
@@ -948,6 +967,15 @@
 		disabled={frozen}
 		data-testid="journal-entry-fields"
 	>
+	{#if amountsFrozen}
+		<!-- Story 88-2 (AC-8) — sous gel des montants, ce qui est figé et pourquoi. -->
+		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
+			{i18nMsg(
+				'journal-entries-form-amounts-frozen',
+				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé et les comptes analytiques restent modifiables.'
+			)}
+		</p>
+	{/if}
 	<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 		<div>
 			<label for="entry-date" class="block text-sm font-medium mb-1">
@@ -959,6 +987,7 @@
 				bind:value={entryDate}
 				min={dateBounds.min}
 				max={dateBounds.max}
+				disabled={amountsFrozen}
 				required
 			/>
 		</div>
@@ -1045,6 +1074,7 @@
 									value={line.accountId}
 									loadError={accountsLoadError}
 									excludeForeignCurrency={!multiCurrency}
+									disabled={amountsFrozen}
 									onSelect={(id) => selectAccount(i, id)}
 								/>
 							</div>
@@ -1086,6 +1116,7 @@
 											currency: f.currency
 										})}
 										value={f.side === side ? f.amount : ''}
+										disabled={amountsFrozen}
 										oninput={(e) =>
 											setForeignAmount(i, side, (e.currentTarget as HTMLInputElement).value)}
 										onkeydown={side === 'credit' ? (e) => handleLineCreditKeydown(e, i) : undefined}
@@ -1101,6 +1132,7 @@
 								type="text"
 								inputmode="decimal"
 								bind:value={lines[i].debit}
+								disabled={amountsFrozen}
 								data-testid="journal-entry-line-debit-{i}"
 								oninput={() => (lines[i].chfFromForeign = null)}
 								class={amountFlagged(line.debit) ? 'border-destructive' : 'tabular-nums text-right'}
@@ -1112,6 +1144,7 @@
 								type="text"
 								inputmode="decimal"
 								bind:value={lines[i].credit}
+								disabled={amountsFrozen}
 								data-testid="journal-entry-line-credit-{i}"
 								oninput={() => (lines[i].chfFromForeign = null)}
 								onkeydown={(e) => handleLineCreditKeydown(e, i)}
@@ -1149,7 +1182,7 @@
 						</td>
 					{/if}
 					<td class="py-2">
-						{#if lines.length > 2}
+						{#if lines.length > 2 && !amountsFrozen}
 							<button
 								type="button"
 								onclick={() => removeLine(i)}
@@ -1179,6 +1212,7 @@
 										class="w-32 tabular-nums text-right"
 										data-testid="journal-entry-line-fx-rate-{i}"
 										value={f.rate}
+										disabled={amountsFrozen}
 										oninput={(e) => setForeignRate(i, (e.currentTarget as HTMLInputElement).value)}
 										placeholder="0.0000"
 									/>
@@ -1195,12 +1229,13 @@
 										data-testid="journal-entry-line-fx-chf-{i}"
 										aria-label={i18nMsg('journal-entries-fx-chf-label', 'Montant CHF')}
 										value={chfFieldValue(i)}
+										disabled={amountsFrozen}
 										oninput={(e) => setForeignChf(i, (e.currentTarget as HTMLInputElement).value)}
 										onblur={() => commitForeignChf(i)}
 										placeholder="0.00"
 									/>
 								</label>
-								{#if hint}
+								{#if hint && !amountsFrozen}
 									<span class="text-xs" data-testid="journal-entry-line-fx-hint-{i}">{hint.label}</span>
 									<button
 										type="button"
@@ -1299,11 +1334,11 @@
 	</table>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<Button type="button" variant="outline" size="sm" onclick={addLine}>
+		<Button type="button" variant="outline" size="sm" onclick={addLine} disabled={amountsFrozen}>
 			<Plus class="w-4 h-4 mr-1" />
 			{i18nMsg('journal-entry-form-add-line', '+ Ajouter une ligne')}
 		</Button>
-		{#if differencePlan.kind === 'line'}
+		{#if differencePlan.kind === 'line' && !amountsFrozen}
 			<Button
 				type="button"
 				variant="outline"

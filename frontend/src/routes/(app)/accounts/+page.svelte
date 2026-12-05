@@ -6,7 +6,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
-	import { Plus, Pencil, Archive, RotateCcw, FolderTree } from '@lucide/svelte';
+	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Snowflake, LockOpen } from '@lucide/svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		fetchAccounts,
@@ -14,7 +14,18 @@
 		updateAccount,
 		archiveAccount,
 		reactivateAccount,
+		freezeAccount,
+		unfreezeAccount,
 	} from '$lib/features/accounts/accounts.api';
+	import AccountFreezeDialog from '$lib/features/accounts/AccountFreezeDialog.svelte';
+	import AccountUnfreezeDialog from '$lib/features/accounts/AccountUnfreezeDialog.svelte';
+	import { canFreeze, canUnfreeze, freezeMarks } from '$lib/features/accounts/freeze';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import type {
+		FreezeAccountRequest,
+		UnfreezeAccountRequest,
+	} from '$lib/features/accounts/accounts.types';
 	import {
 		ACCOUNT_ROLES,
 		accountRoleKey,
@@ -625,6 +636,76 @@
 		}
 	}
 
+	// --- Story 88-1a : gel de compte (pose et levée) ---
+	let freezeTarget = $state<AccountResponse | null>(null);
+	let freezeOpen = $state(false);
+	let unfreezeOpen = $state(false);
+	let freezeSubmitting = $state(false);
+	let freezeError = $state('');
+	/** Le jour de Zurich, lu à l'ouverture d'un dialogue (le serveur juge sur le sien). */
+	let freezeToday = $state(todayInZurich());
+
+	function openFreeze(account: AccountResponse) {
+		freezeTarget = account;
+		freezeError = '';
+		freezeToday = todayInZurich();
+		freezeOpen = true;
+	}
+
+	function openUnfreeze(account: AccountResponse) {
+		freezeTarget = account;
+		freezeError = '';
+		freezeToday = todayInZurich();
+		unfreezeOpen = true;
+	}
+
+	/**
+	 * Envoie la pose ou la levée ; refus du serveur dans le dialogue (message traduit), liste
+	 * rechargée après un succès pour que le compte y porte sa `version` neuve.
+	 */
+	async function submitFreezeChange(send: (id: number) => Promise<AccountResponse>, success: string) {
+		if (!freezeTarget) return;
+		freezeSubmitting = true;
+		freezeError = '';
+		try {
+			await send(freezeTarget.id);
+			toast.success(success);
+			freezeOpen = false;
+			unfreezeOpen = false;
+			await loadAccounts();
+		} catch (err) {
+			freezeError = isApiError(err)
+				? err.message
+				: i18nMsg('error-unexpected', 'Erreur inattendue.');
+		} finally {
+			freezeSubmitting = false;
+		}
+	}
+
+	function submitFreeze(req: FreezeAccountRequest) {
+		const number = freezeTarget?.number ?? '';
+		return submitFreezeChange(
+			(id) => freezeAccount(id, req),
+			i18nMsg('accounts-freeze-success', 'Compte { $number } gelé', { number }),
+		);
+	}
+
+	function submitUnfreeze(req: UnfreezeAccountRequest) {
+		const number = freezeTarget?.number ?? '';
+		return submitFreezeChange(
+			(id) => unfreezeAccount(id, req),
+			i18nMsg('accounts-unfreeze-success', 'Gel du compte { $number } levé', { number }),
+		);
+	}
+
+	/** Le libellé d'une marque de gel de la liste. */
+	function freezeMarkLabel(kind: 'full' | 'amounts', through: string): string {
+		const date = formatSwissDate(through);
+		return kind === 'full'
+			? i18nMsg('accounts-freeze-mark-full', "Gelé jusqu'au { $date }", { date })
+			: i18nMsg('accounts-freeze-mark-amounts', "Montants gelés jusqu'au { $date }", { date });
+	}
+
 	// --- Helpers ---
 	function canModify(): boolean {
 		const role = authState.currentUser?.role;
@@ -758,9 +839,29 @@
 					{#if !account.active}
 						<span class="text-xs text-text-muted">({i18nMsg('account-archived-label', 'Archivé')})</span>
 					{/if}
+					<!-- Story 88-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
+					{#each freezeMarks(account) as mark (mark.kind)}
+						<span
+							class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-800 whitespace-nowrap"
+							data-testid="account-row-{account.number}-freeze-{mark.kind}"
+						>
+							<Snowflake class="h-3 w-3" aria-hidden="true" />
+							{freezeMarkLabel(mark.kind, mark.through)}
+						</span>
+					{/each}
 				</div>
 				{#if canModify()}
 					<div class="flex items-center gap-1 shrink-0">
+						{#if canFreeze(authState.currentUser?.role, account)}
+							<Button variant="ghost" size="icon-xs" onclick={() => openFreeze(account)} aria-label={i18nMsg('accounts-freeze-action-aria', 'Geler le compte { $number }', { number: account.number })} title={i18nMsg('accounts-freeze-action-aria', 'Geler le compte { $number }', { number: account.number })} data-testid="account-row-{account.number}-freeze-button">
+								<Snowflake class="h-4 w-4" aria-hidden="true" />
+							</Button>
+						{/if}
+						{#if canUnfreeze(authState.currentUser?.role, account)}
+							<Button variant="ghost" size="icon-xs" onclick={() => openUnfreeze(account)} aria-label={i18nMsg('accounts-unfreeze-action-aria', 'Lever le gel du compte { $number }', { number: account.number })} title={i18nMsg('accounts-unfreeze-action-aria', 'Lever le gel du compte { $number }', { number: account.number })} data-testid="account-row-{account.number}-unfreeze-button">
+								<LockOpen class="h-4 w-4" aria-hidden="true" />
+							</Button>
+						{/if}
 						{#if account.active}
 							<Button variant="ghost" size="icon-xs" onclick={() => openEdit(account)} aria-label="{i18nMsg('accounts-edit', 'Modifier le compte')} {account.number}" data-testid="account-row-{account.number}-edit-button">
 								<Pencil class="h-4 w-4" aria-hidden="true" />
@@ -1146,3 +1247,23 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Story 88-1a (AC-9) : poser ou avancer, puis lever le gel d'un compte. -->
+<AccountFreezeDialog
+	open={freezeOpen}
+	onOpenChange={(v) => (freezeOpen = v)}
+	account={freezeTarget}
+	today={freezeToday}
+	submitting={freezeSubmitting}
+	errorMsg={freezeError}
+	onConfirm={submitFreeze}
+/>
+<AccountUnfreezeDialog
+	open={unfreezeOpen}
+	onOpenChange={(v) => (unfreezeOpen = v)}
+	account={freezeTarget}
+	today={freezeToday}
+	submitting={freezeSubmitting}
+	errorMsg={freezeError}
+	onConfirm={submitUnfreeze}
+/>

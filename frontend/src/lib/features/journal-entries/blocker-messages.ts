@@ -96,6 +96,14 @@ export function modificationBlockerLabel(
 				'L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
 				{ name: label ?? '' }
 			);
+		case 'ACCOUNT_FROZEN_FULL':
+			// Story 88-2 (AC-6, AC-7) — l'étiquette, le numéro du compte, est dans
+			// le message (`MODIFICATION_LABEL_IN_MESSAGE`).
+			return i18nMsg(
+				'journal-entries-modify-blocked-account-frozen-full',
+				'Le compte { $account } de cette écriture est gelé complètement : elle reste figée. Corrigez-la par une contre-passation, ou demandez à un administrateur de lever le gel.',
+				{ account: label ?? '' }
+			);
 		case 'PERIOD_LOCKED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-period-locked',
@@ -139,9 +147,11 @@ export function modificationBlockerLabel(
 
 /**
  * Codes de modification dont l'étiquette est déjà DANS le message (nom de
- * l'exercice, borne) — la fiche ne la suffixe pas une seconde fois.
+ * l'exercice, numéro du compte gelé, borne) — la fiche ne la suffixe pas une
+ * seconde fois.
  */
 export const MODIFICATION_LABEL_IN_MESSAGE: ReadonlySet<ModificationBlocker> = new Set([
+	'ACCOUNT_FROZEN_FULL',
 	'LATER_FISCAL_YEAR_CLOSED',
 	'PERIOD_LOCKED'
 ]);

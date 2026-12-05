@@ -2238,6 +2238,62 @@ fn build_response(status: StatusCode, code: &'static str, message: &str) -> Resp
         .into_response()
 }
 
+/// Les `details` du refus `ACCOUNT_FROZEN` (Story 88-1b, AC-2), **une**
+/// forme pour la réponse HTTP et pour le `failed[]` des lots
+/// (`routes::reconciliation::account_frozen_failed_proposal`) : dates en ISO.
+pub(crate) fn account_frozen_details(
+    account_id: i64,
+    account_number: &str,
+    level: kesh_core::accounting::freezes::FreezeLevel,
+    frozen_through: chrono::NaiveDate,
+    attempted: chrono::NaiveDate,
+) -> serde_json::Value {
+    serde_json::json!({
+        "accountId": account_id,
+        "accountNumber": account_number,
+        "level": level.as_str(),
+        "frozenThrough": frozen_through.to_string(),
+        "attempted": attempted.to_string(),
+    })
+}
+
+/// Le message traduit du refus `ACCOUNT_FROZEN` (Story 88-1b, AC-2) : le
+/// compte, la borne et la date de l'état gelé en forme suisse, et ce que le
+/// niveau laisse faire. Deux clés (`journal-entries-account-frozen-full`,
+/// `-amounts`), dont les replis égalent la valeur fr-CH (garde G9 de
+/// `textes_coherents.rs`).
+fn account_frozen_message(
+    account_number: &str,
+    level: kesh_core::accounting::freezes::FreezeLevel,
+    frozen_through: chrono::NaiveDate,
+    attempted: chrono::NaiveDate,
+) -> String {
+    use kesh_core::accounting::freezes::FreezeLevel;
+    let numero = account_number;
+    let borne = kesh_i18n::format_date(&frozen_through);
+    let tentee = kesh_i18n::format_date(&attempted);
+    let mut args = FluentArgs::new();
+    args.set("accountNumber", numero.to_string());
+    args.set("frozenThrough", borne.clone());
+    args.set("attempted", tentee.clone());
+    match level {
+        FreezeLevel::Full => t_args(
+            "journal-entries-account-frozen-full",
+            &format!(
+                "Le compte {numero} est gelé jusqu'au {borne} : aucune écriture datée du {tentee} ne peut le toucher, ni se créer, ni se modifier, ni se supprimer."
+            ),
+            &args,
+        ),
+        FreezeLevel::Amounts => t_args(
+            "journal-entries-account-frozen-amounts",
+            &format!(
+                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables."
+            ),
+            &args,
+        ),
+    }
+}
+
 /// Corps des deux refus de période close d'un changement de compte analytique
 /// (Story 36-16a, #1167) : `409 PROJECT_REASSIGNMENT_CLOSED_PERIOD` pour un
 /// Administrateur en session sans accusé, `403
@@ -7238,6 +7294,38 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
+                // Story 88-1b (AC-2) — un compte gelé : `409`, l'état du compte
+                // refuse le geste (⚠️ non le `400` de `PERIOD_LOCKED`). Le message
+                // nomme le compte, la borne et la date de l'état gelé en forme
+                // suisse, et dit le niveau ; les `details` restent en ISO, les
+                // mêmes que le `failed[]` des lots (`account_frozen_details`).
+                DbError::AccountFrozen {
+                    account_id,
+                    account_number,
+                    level,
+                    frozen_through,
+                    attempted,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "ACCOUNT_FROZEN",
+                            "message": account_frozen_message(
+                                &account_number,
+                                level,
+                                frozen_through,
+                                attempted,
+                            ),
+                            "details": account_frozen_details(
+                                account_id,
+                                &account_number,
+                                level,
+                                frozen_through,
+                                attempted,
+                            ),
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 36-16a (#1167) — changer le compte analytique d'écritures
                 // d'une période close : `409` à l'Administrateur en session (il
                 // confirme), `403` à tout autre auteur. Les mêmes `details`, pour
@@ -7612,6 +7700,20 @@ impl IntoResponse for AppError {
                         "booksUnlockMotifRequired" => (
                             "settings-books-lock-motif-required".to_string(),
                             "Un motif est obligatoire pour déverrouiller.",
+                        ),
+                        // Story 88-1a — les refus de valeur du gel de compte
+                        // (`accounts::freeze`, `accounts::unfreeze`).
+                        "accountFreezeNothingToDo" => (
+                            "accounts-error-freeze-nothing-to-do".to_string(),
+                            "Aucune borne à poser ou à lever : indiquez au moins une date.",
+                        ),
+                        "accountFreezeBoundNotPast" => (
+                            "accounts-error-freeze-bound-not-past".to_string(),
+                            "La date du gel doit être antérieure à aujourd'hui : geler le jour même refuserait toute correction faite aujourd'hui.",
+                        ),
+                        "accountUnfreezeMotifRequired" => (
+                            "accounts-error-unfreeze-motif-required".to_string(),
+                            "Un motif est obligatoire pour lever un gel.",
                         ),
                         // B13 (review pass 1 G2 B) : whitelist stricte —
                         // un code non listé ne doit PAS construire dynamiquement
@@ -8961,6 +9063,51 @@ mod tests {
         );
         assert_eq!(body["error"]["details"]["lockedThrough"], "2026-03-31");
         assert_eq!(body["error"]["details"]["attempted"], "2026-01-15");
+    }
+
+    /// Story 88-1b (AC-2) — `ACCOUNT_FROZEN` : un `409` (⚠️ non le `400` de
+    /// `PERIOD_LOCKED`), le message dit le compte, la borne, la date et le
+    /// niveau, en dates suisses ; les `details` restent en ISO. Sans bundle,
+    /// le repli (G9 garde son égalité avec le catalogue).
+    #[tokio::test]
+    async fn account_frozen_is_a_409_with_its_details_and_level() {
+        use kesh_core::accounting::freezes::FreezeLevel;
+        let d = |m, j| chrono::NaiveDate::from_ymd_opt(2026, m, j).unwrap();
+        for (level, texte, nom) in [
+            (
+                FreezeLevel::Full,
+                "Le compte 1020 est gelé jusqu'au 31.03.2026 : aucune écriture datée du 15.01.2026 ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.",
+                "full",
+            ),
+            (
+                FreezeLevel::Amounts,
+                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.",
+                "amounts",
+            ),
+        ] {
+            let resp = AppError::Database(DbError::AccountFrozen {
+                account_id: 7,
+                account_number: "1020".into(),
+                level,
+                frozen_through: d(3, 31),
+                attempted: d(1, 15),
+            })
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(body["error"]["code"], "ACCOUNT_FROZEN");
+            assert_eq!(body["error"]["message"], texte);
+            assert_eq!(
+                body["error"]["details"],
+                serde_json::json!({
+                    "accountId": 7,
+                    "accountNumber": "1020",
+                    "level": nom,
+                    "frozenThrough": "2026-03-31",
+                    "attempted": "2026-01-15",
+                })
+            );
+        }
     }
 
     #[tokio::test]

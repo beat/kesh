@@ -188,7 +188,10 @@ describe('editRefusalOutcome', () => {
 		'ENTRY_UNBALANCED',
 		'INACTIVE_OR_INVALID_ACCOUNTS',
 		'ACCOUNT_NOT_POSTABLE',
-		'VALIDATION_ERROR'
+		'VALIDATION_ERROR',
+		// Story 88-1b (AC-13) — date ou compte déplacé dans la période gelée : recharger
+		// perdrait la saisie.
+		'ACCOUNT_FROZEN'
 	])('%s : la saisie est en cause — le formulaire reste ouvert', (code) => {
 		expect(editRefusalOutcome(code)).toBe('stay');
 	});

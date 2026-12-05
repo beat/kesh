@@ -654,6 +654,35 @@ pub(super) fn period_locked_failed_proposal(
     }
 }
 
+/// Story 88-1b (AC-9) — le refus « compte gelé » dans une acceptation par lot,
+/// symétrique de [`period_locked_failed_proposal`] : un **code canonique**
+/// (`ACCOUNT_FROZEN`) et les `details` de la réponse HTTP
+/// (`crate::errors::account_frozen_details` : `accountId`, `accountNumber`,
+/// `level`, `frozenThrough`, `attempted`) — jamais un repli `DATABASE_ERROR`,
+/// jamais une erreur HTTP de la requête (§ *Pattern batch* du `CLAUDE.md`).
+/// Un seul constructeur pour les voies du lot, le moteur des prestataires et le
+/// refus de groupe.
+pub(super) fn account_frozen_failed_proposal(
+    bank_transaction_id: i64,
+    account_id: i64,
+    account_number: &str,
+    level: kesh_core::accounting::freezes::FreezeLevel,
+    frozen_through: chrono::NaiveDate,
+    attempted: chrono::NaiveDate,
+) -> FailedProposal {
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "ACCOUNT_FROZEN".to_string(),
+        details: Some(crate::errors::account_frozen_details(
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        )),
+    }
+}
+
 /// Story 15-12b (#543, AC 11) — le refus « exercice postérieur clos » dans une
 /// acceptation par lot : le filet de `journal_entries::create_in_tx_inner`
 /// refuse toute écriture dans un exercice dont un exercice postérieur est clos
@@ -874,6 +903,22 @@ pub(super) fn project_error_to_failed_proposal(
             project_id,
             *fiscal_year_id,
             fiscal_year_name,
+        ),
+        // Story 88-1b (AC-9) — un compte gelé à la date de l'écriture : un
+        // refus MÉTIER, symétrique du verrou de période.
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => account_frozen_failed_proposal(
+            bank_transaction_id,
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
         ),
         _ => FailedProposal {
             bank_transaction_id,
@@ -3642,6 +3687,21 @@ fn supplier_payment_error_to_failed_proposal(
             *fiscal_year_id,
             fiscal_year_name,
         ),
+        // Story 88-1b (AC-9) — un compte gelé à la date du paiement.
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => account_frozen_failed_proposal(
+            bank_transaction_id,
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
+        ),
         // Story 38-11b (revue P1, M2) — le solde d'un prestataire ne paie pas
         // de facture fournisseur : le refus sort nommé, non en
         // `DATABASE_ERROR`. Story 74-1 (#1468, D2) : bras **défensif et
@@ -4795,6 +4855,25 @@ async fn accept_one_rule(
                     None,
                     *fiscal_year_id,
                     fiscal_year_name,
+                ));
+            }
+            // Story 88-1b (AC-9) : un compte gelé, même constructeur que les
+            // autres voies.
+            if let kesh_db::errors::DbError::AccountFrozen {
+                account_id,
+                account_number,
+                level,
+                frozen_through,
+                attempted,
+            } = &e
+            {
+                return Err(account_frozen_failed_proposal(
+                    bank_transaction_id,
+                    *account_id,
+                    account_number,
+                    *level,
+                    *frozen_through,
+                    *attempted,
                 ));
             }
             // Story 37-3a (AC-5) : les refus du contrôle central des lignes en
@@ -7568,6 +7647,36 @@ mod period_lock_tests {
         assert_eq!(
             details["projectId"], 7,
             "le contexte projet reste porté, comme pour les autres codes"
+        );
+    }
+
+    /// Story 88-1b (AC-9) — un compte gelé est un refus MÉTIER par
+    /// proposition, jamais `DATABASE_ERROR` : le code canonique et les
+    /// `details` de la réponse HTTP (sans `projectId`).
+    #[test]
+    fn account_frozen_is_reported_as_a_business_refusal() {
+        let failed = project_error_to_failed_proposal(
+            42,
+            Some(7),
+            DbError::AccountFrozen {
+                account_id: 3,
+                account_number: "1020".into(),
+                level: kesh_core::accounting::freezes::FreezeLevel::Amounts,
+                frozen_through: chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+                attempted: chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            },
+        );
+        assert_eq!(failed.bank_transaction_id, 42);
+        assert_eq!(failed.error_code, "ACCOUNT_FROZEN");
+        assert_eq!(
+            failed.details.expect("details attendus"),
+            serde_json::json!({
+                "accountId": 3,
+                "accountNumber": "1020",
+                "level": "amounts",
+                "frozenThrough": "2026-03-31",
+                "attempted": "2026-01-15",
+            })
         );
     }
 

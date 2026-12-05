@@ -568,7 +568,17 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **204** (Story tva1-2b, #395, 2026-12-05) : 203 + 1 (`keptRateLabel` de
 // `VatPurchaseAssistant.svelte`, par `libelleTauxHorsDate`, donc `i18nMsg`) ; `conforme` **182**,
 // `ecartee` **22**, relevés par la garde (« expected 204 to be 203 »).
-const CANDIDATES_ATTENDUES = 204;
+// **180** (Story 88-1a, gel de compte) : 178 + 2 (`freezeMarkLabel` de la page du plan comptable et `modeLabel`
+// du dialogue de levée, chacune par des appels `i18nMsg` littéraux) ; `conforme` **159** (157 + 2), `ecartee`
+// **21**, relevés par la garde (« expected 180 to be 178 »).
+// **188** (reprise de `main` par l'Epic 88, 2026-12-05) : 186 (main) + 2 (Epic 88 : 178 → 180) ; `conforme` **167**
+// (165 + 2), `ecartee` **21**, à confirmer par la garde.
+// **189** (Story 88-2) : 188 + 1 (`freezeCauseLabel` d'`edit-permission-messages.ts`, appels `i18nMsg`
+// littéraux et un `return ''` pour une cause inconnue) ; `conforme` **167**, `ecartee` **22** (167 + 22 = 189),
+// relevés par la garde (« expected 189 to be 188 »).
+// **207** (fusion de l'Epic 88 dans epic/82-saisie-recodage, 2026-12-05) : 204 (Epic 81) + 3 (Epic 88 :
+// 186 → 189) ; `conforme` **184** (182 + 2), `ecartee` **23** (22 + 1), à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 207;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1085,7 +1095,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 182 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 184 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

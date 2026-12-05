@@ -200,7 +200,8 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "démarrage (`main.rs` → `auth::bootstrap`), sans requête"),
     ("crates/kesh-api/src/middleware/auth.rs", "require_auth", ApiKeyNone, 1, Definition,
         "le `CurrentUser` d'une session JWT"),
-    ("crates/kesh-api/src/routes/admin.rs", "run_backup_and_restore", User, 2, Restauration,
+    // Story 88-1a (AC-2 bis) : 2 → 3, l'entrée `account.freeze_restored`.
+    ("crates/kesh-api/src/routes/admin.rs", "run_backup_and_restore", User, 3, Restauration,
         "`full_import` (`POST /api/v1/admin/full-import`, lib.rs:342, `require_not_pat` ; `ensure_not_pat` admin.rs:207) — `user_id = audit_uid`"),
     ("crates/kesh-api/src/routes/api_keys.rs", "create", User, 1, AdminSansCle,
         "`POST /api/v1/settings/api-keys` (lib.rs:995), `ensure_not_pat` (api_keys.rs:122)"),

@@ -131,6 +131,32 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
         "through",
         ClasseB,
     ),
+    // Story 88-1a : les bornes du gel de compte, en `present_or_null` (absent
+    // ≠ `null`), bornées dans le handler par `borner_opt`.
+    (
+        "routes/accounts.rs",
+        "FreezeAccountRequest",
+        "full_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "FreezeAccountRequest",
+        "amounts_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "UnfreezeAccountRequest",
+        "full_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "UnfreezeAccountRequest",
+        "amounts_through",
+        ClasseB,
+    ),
     (
         "routes/credit_notes.rs",
         "CreateCreditNoteRequest",
@@ -576,8 +602,10 @@ fn l_inventaire_n_est_pas_vide() {
 /// Story 81-1a (`ListVatRatesQuery::date`, requête, bornée par
 /// `dates_recues::date_opt`) — reprise de `main`, recompté ; 79 depuis la Story 81-3
 /// (`registered_from`, `registered_to` et `received_authorized_on` des réglages TVA,
-/// classe B).
-const COMPTE_CHAMPS: usize = 79;
+/// classe B) ; 83 depuis la fusion de l'Epic 88 (Story 88-1a :
+/// `FreezeAccountRequest` et `UnfreezeAccountRequest`, deux bornes chacune, en
+/// exception de classe B ; 79 sur la branche de l'Epic 88, depuis 75).
+const COMPTE_CHAMPS: usize = 83;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

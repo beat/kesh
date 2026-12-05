@@ -97,6 +97,10 @@ Le bouton n'est offert que si \textbf{toutes} ces conditions tiennent~:
           (\S\ref{sec:exercices-desordre})~;
     \item sa date est \textbf{après} la période verrouillée (\S\ref{sec:verrou-periode})~---
           et la nouvelle date aussi~;
+    \item aucun de ses comptes n'est \textbf{gelé complètement} à sa date
+          (\S\ref{sec:gel-compte})~; sous \textbf{gel des montants}, \emph{Modifier} reste
+          offert pour le journal, le libellé et les comptes analytiques
+          (\S\ref{sec:ecriture-lecture-seule})~;
     \item \textbf{aucune pièce} ne la possède~: l'écriture d'une facture, d'un avoir, d'une
           facture fournisseur, d'un règlement ou d'un solde, d'un rapprochement bancaire se
           corrige par le chemin de sa pièce~;
@@ -132,7 +136,10 @@ deux choses avant d'agir~: le \textbf{numéro} de l'écriture \textbf{ne sera pa
 (la numérotation garde un trou, voir «~Numérotation~»), et la suppression est \textbf{inscrite au
 journal d'audit} avec le contenu complet de l'écriture, lignes comprises, et son auteur. Quand
 l'écriture ne se modifie pas, elle ne se supprime pas non plus~: la fiche n'offre alors ni
-\emph{Modifier} ni \emph{Supprimer}, et affiche le motif.
+\emph{Modifier} ni \emph{Supprimer}, et affiche le motif. Une exception~: sous \textbf{gel
+des montants} d'un compte, l'écriture se modifie encore (journal, libellé, comptes
+analytiques) mais \textbf{ne se supprime pas}~; la fiche offre \emph{Modifier} sans
+\emph{Supprimer} (\S\ref{sec:ecriture-lecture-seule}).
 
 \textbf{La correction reste apparente.} Chaque modification est inscrite au journal
 d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, lignes
@@ -165,6 +172,59 @@ d'abord). La contrepartie est qu'il faut se
 relire avant de clôturer --- et que l'écran de saisie vous y aide en refusant toute
 écriture déséquilibrée.
 \end{keshtip}
+
+\subsection{Pourquoi une écriture est en lecture seule}\label{sec:ecriture-lecture-seule}
+
+Plusieurs \textbf{gels} peuvent figer une écriture~: l'exercice clôturé, un exercice
+postérieur clôturé, le verrou de période (\S\ref{sec:verrou-periode}) et le gel d'un compte
+(\S\ref{sec:gel-compte}). Ils ne figent pas tous la même chose~:
+
+\begin{center}
+\begin{tabular}{p{4.2cm}p{2.6cm}p{2.6cm}p{3.6cm}}
+\toprule
+\textbf{Gel} & \textbf{Montants} & \textbf{Autres attributs} & \textbf{Levée} \\
+\midrule
+Exercice clôturé, ou exercice postérieur clôturé & refusés & refusés & réouverture de l'exercice \\
+Gel complet d'un compte & refusés & refusés & Administrateur, avec motif \\
+Verrou de période & refusés & refusés & Administrateur, avec motif \\
+Gel des montants d'un compte & refusés & \textbf{permis} & Administrateur, avec motif \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Par \emph{montants}, on entend la création et la suppression d'une écriture, et tout
+changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{autres
+attributs}, le journal, le libellé et les comptes analytiques. Dans le formulaire
+d'écriture, un changement d'attributs sous exercice clôturé ou verrou de période reste
+refusé~; seul le changement de compte analytique d'une facture
+(\S\ref{sec:reimputation-analytique}) peut, sur accusé de l'Administrateur, toucher une écriture
+d'un exercice clôturé ou d'une période verrouillée --- jamais celle d'un compte gelé
+complètement.
+
+\paragraph{Le plus strict l'emporte.} Quand plusieurs gels pèsent sur une écriture, Kesh
+retient pour chaque geste le gel le plus strict~: deux gels qui se superposent ne se
+contredisent jamais. Une écriture sous gel des montants d'un compte et gel complet d'un
+autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs sont
+figés eux aussi.
+
+\paragraph{Ce que dit la fiche.} Sur la fiche d'une écriture, pour les rôles Administrateur
+et Comptable~:
+\begin{itemize}
+    \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
+          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui dit aussi
+          quoi faire~: le plus souvent, corriger par une contre-passation (datée après la borne,
+          offerte quand elle est possible)~; sous gel complet, il nomme aussi la levée du gel par
+          un administrateur~;
+    \item sous \textbf{gel des montants}, une phrase nomme le compte et sa borne, puis
+          «~Seuls le journal, le libellé et les comptes analytiques restent modifiables~»~:
+          \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le formulaire, la
+          date, les comptes, les montants et les lignes sont grisés, avec la même
+          explication. Si l'écriture est \textbf{figée pour une autre raison} (une pièce, un
+          lettrage), la fiche affiche ce motif et nomme le gel, sans rien annoncer de
+          modifiable.
+\end{itemize}
+Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
+La fiche ne dit pas deux fois la même cause.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}

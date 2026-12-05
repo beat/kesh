@@ -115,6 +115,10 @@ const EXPECTED_KEYS: Record<string, string> = {
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
 	FX_RATE_NOT_AFC: 'error-fx-screen-rate-not-afc-manual',
+	// Story 88-1b (AC-9, AC-13) — le gel de compte, posé par `DbError::error_code()` (forme
+	// non littérale) dans les quatre voies du lot et par le refus de groupe ; sans `details`, la
+	// forme générique.
+	ACCOUNT_FROZEN: 'reconciliation-failed-account-frozen-generic',
 	// Story 67-1b (#401) — les deux littéraux neufs de la 67-1a dans `reconciliation.rs`
 	// (relevé : 36 → 38), le second aussi posé par le groupe.
 	RECONCILIATION_FEE_AMOUNT_NOT_EXACT: 'reconciliation-failed-fee-amount-not-exact',
@@ -130,8 +134,8 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 52 codes relevés (39 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b)', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(52);
+	it('couvre les 53 codes relevés (39 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b)', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(53);
 	});
 
 	// Story 67-1b (#401, AC 3) — les frais de rappel.
@@ -177,6 +181,21 @@ describe('failedProposalLabel', () => {
 		expect(calls).toEqual(['reconciliation-failed-bank-account-is-provider']);
 		expect(label).toBe(valeurFr('reconciliation-failed-bank-account-is-provider'));
 		expect(label).toContain('prestataire');
+	});
+
+	// Story 88-1b (AC-13) — le refus d'un compte gelé nomme le compte et la borne, en date
+	// suisse ; le niveau n'y change rien (une création est refusée aux deux niveaux).
+	it('ACCOUNT_FROZEN + details → le compte et la borne en date suisse', () => {
+		const label = failedProposalLabel('ACCOUNT_FROZEN', {
+			accountId: 4,
+			accountNumber: '1020',
+			level: 'amounts',
+			frozenThrough: '2026-06-30',
+			attempted: '2026-06-20',
+		});
+		expect(calls).toEqual(['reconciliation-failed-account-frozen']);
+		expect(label).toContain('1020');
+		expect(label).toContain('30.06.2026');
 	});
 
 	// Story 28-4b (#642, AC13) — le refus d'un compte clos (compte clos dans un autre

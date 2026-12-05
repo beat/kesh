@@ -938,6 +938,94 @@ champ_corps!(
     }
 );
 
+/// Story 88-1a — les bornes du gel de compte, en SQL (montage) : `NULL` avant
+/// une pose, une date postérieure au témoin avant une levée.
+async fn gel(m: &Monde, date: Option<&str>) {
+    sqlx::query(
+        "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ? WHERE id = ?",
+    )
+    .bind(date)
+    .bind(date)
+    .bind(m.compte("1000"))
+    .execute(&m.pool)
+    .await
+    .unwrap();
+}
+
+// Story 88-1a — un corps sans aucune borne rend `400` (rien à faire) : chaque
+// ligne porte donc l'autre borne, une date passée valide, et n'est pas `facultatif`.
+champ_corps!(
+    c_gel_pose_complet,
+    "POST accounts/{id}/freeze fullThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, None).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(json!({"amountsThrough": "2020-01-01"}), "fullThrough", v),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_gel_pose_montants,
+    "POST accounts/{id}/freeze amountsThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, None).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(json!({"fullThrough": "2020-01-01"}), "amountsThrough", v),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_gel_levee_complet,
+    "POST accounts/{id}/freeze/release fullThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, Some("2022-01-01")).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze/release", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(
+                json!({"motif": "Correction", "amountsThrough": "2021-06-30"}),
+                "fullThrough",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_gel_levee_montants,
+    "POST accounts/{id}/freeze/release amountsThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, Some("2022-01-01")).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze/release", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(
+                json!({"motif": "Correction", "fullThrough": "2021-06-30"}),
+                "amountsThrough",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
 champ_corps!(
     c_avoir_date,
     "POST credit-notes date",

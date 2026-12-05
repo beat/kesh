@@ -30,6 +30,10 @@
  * propre au groupe de `ROUNDING_ACCOUNT_NOT_CONFIGURED` et les libellés qui nomment le **compte
  * de l'écart** ; sans lui, les libellés restent ceux de l'unitaire.
  *
+ * Story 88-1b — **49 codes** : `ACCOUNT_FROZEN` (un compte de l'écriture gelé à sa date), posé
+ * par les quatre voies de `reconciliation.rs`, par le moteur des prestataires et par le refus de
+ * groupe, depuis le constructeur `account_frozen_failed_proposal` (littéral unique) ; il **lit ses
+ * `details`** (`accountNumber`, `frozenThrough`) — le septième code à le faire.
  * Story 67-1b (#401, AC 3) — **50 codes** : deux littéraux neufs de `reconciliation.rs`, posés
  * par la 67-1a (relevé de la commande ci-dessus : 36 → 38), `RECONCILIATION_FEE_AMOUNT_NOT_EXACT`
  * (un montant entre le reste dû et le reste dû plus les frais non encaissés) et
@@ -50,6 +54,8 @@
  * 36 littéraux de `reconciliation.rs` à la 0.23.0, + 2 de la 67-1a, + 1 de la 74-2 = **39** (relevé
  * de la commande ci-dessus, tous libellés, `BANK_ACCOUNT_IS_PROVIDER` compris), + les trois codes sans
  * littéral, + deux du règlement groupé, + les huit de `fx_failed_proposal` : 39 + 3 + 2 + 8 = 52.
+ * Reprise de `main` par l'Epic 88 (2026-12-05), les deux côtés gardés — **53 codes** : les 52 ci-dessus,
+ * + `ACCOUNT_FROZEN` de la Story 88-1b (49 codes sur sa branche : 48 + 1).
  *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
@@ -114,6 +120,7 @@
  * Le code brut reste en `title` de chaque refus, pour le support.
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { fxRefusalMessage } from '$lib/features/journal-entries/fx-refusals';
 import { MAX_GROUP_INVOICES } from './group-settlement';
 
@@ -383,6 +390,24 @@ export function failedProposalLabel(
 				'reconciliation-failed-period-locked',
 				'La date de cette transaction tombe dans la période verrouillée : aucune écriture ne peut y être datée (voir le verrou de période).'
 			);
+		// Story 88-1b (AC-9, AC-13) — un compte de l'écriture est gelé à sa date : le compte et
+		// la borne (`details.accountNumber`, `details.frozenThrough`, en date suisse) ; la création
+		// est refusée aux deux niveaux, le libellé ne lit pas `level`. Repli générique sans eux.
+		case 'ACCOUNT_FROZEN': {
+			const account = detailString(details, 'accountNumber');
+			const through = detailString(details, 'frozenThrough');
+			if (account !== null && through !== null) {
+				return i18nMsg(
+					'reconciliation-failed-account-frozen',
+					"Le compte { $account } est gelé jusqu'au { $through } : aucune écriture ne peut y être datée jusqu'à cette date.",
+					{ account, through: formatSwissDate(through) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-account-frozen-generic',
+				"Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée."
+			);
+		}
 		case 'PROJECT_ARCHIVED':
 			return i18nMsg('reconciliation-failed-project-archived', 'Le compte analytique est archivé.');
 		case 'PROJECT_NOT_FOUND':

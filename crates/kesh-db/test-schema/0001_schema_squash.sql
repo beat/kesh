@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 103 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 104 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -132,6 +132,8 @@ CREATE TABLE `accounts` (
   `fx_loss_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte de pertes de change propre (accounts.id, sans FK), NULL = réglage de la société',
   `mirror_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte miroir de présentation (accounts.id, sans FK), NULL = aucun',
   `default_vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA proposé à la saisie (vat_codes.id), NULL = aucun',
+  `frozen_full_through` date DEFAULT NULL COMMENT 'Gel complet du compte jusqu''à cette date (incluse), NULL = aucun',
+  `frozen_amounts_through` date DEFAULT NULL COMMENT 'Gel des montants du compte jusqu''à cette date (incluse), NULL = aucun',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_accounts_company_number` (`company_id`,`number`),
   UNIQUE KEY `uq_accounts_company_singleton_role` (`company_id`,`singleton_role`),

@@ -661,19 +661,30 @@ impl ModificationGuard {
 }
 
 /// Motif d'**écran** : pourquoi la fiche n'offre pas « Modifier » (Story 15-8a,
-/// D8). Rendu par `journal_entries::modification_blocker`, sur l'état
-/// **présent** — la nouvelle date, le corps et la version d'un `PUT` restent
-/// contrôlés à l'écriture seule.
+/// D8). Rendu par `journal_entries::modification_state` (et son enveloppe
+/// `modification_blocker`), sur l'état **présent** — la nouvelle date, le corps
+/// et la version d'un `PUT` restent contrôlés à l'écriture seule.
 ///
 /// ⚠️ Ordre de précédence = celui des refus du `PUT` qui ne dépendent pas du
-/// corps : exercice clos, exercice postérieur clos, garde d'écriture, verrou de
-/// période (ancienne date), puis la marque de lettrage — rendue en
-/// `Guard(ModificationGuard::Lettered)`, elle parle **après** le verrou de
-/// période (Story 15-1a-ii, C126). L'écriture de réévaluation (Story 37-3a,
-/// `FxRevaluation`) parle juste après la garde d'écriture et **avant** le
-/// verrou de période et la marque de lettrage.
+/// corps : exercice clos, exercice postérieur clos, garde d'écriture, gel
+/// complet d'un compte (Story 88-2), verrou de période (ancienne date), puis la
+/// marque de lettrage — rendue en `Guard(ModificationGuard::Lettered)`, elle
+/// parle **après** le verrou de période (Story 15-1a-ii, C126). L'écriture de
+/// réévaluation (Story 37-3a, `FxRevaluation`) parle juste après la garde
+/// d'écriture et **avant** le gel complet, le verrou de période et la marque de
+/// lettrage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModificationBlocker {
+    /// Une ligne porte un compte **gelé complètement** à la date de l'écriture
+    /// (Story 88-2, AC-6) : le gel lui-même
+    /// ([`kesh_core::accounting::freezes::Gel::AccountFrozenFull`]), dont le
+    /// code (`ACCOUNT_FROZEN_FULL`) et l'étiquette (le numéro du compte) sont
+    /// ceux de la cause de `editPermission` — écrits une fois, dans `kesh-core`.
+    ///
+    /// ⛔ Ne porte qu'un `Gel::AccountFrozenFull` : se construit par
+    /// [`ModificationBlocker::account_frozen_full`], qui refuse tout autre gel
+    /// (revue de code P1 de 88-2, L2) ; `code()` le vérifie en débogage.
+    AccountFrozenFull(kesh_core::accounting::freezes::Gel),
     /// L'exercice de l'écriture est clôturé.
     FiscalYearClosed,
     /// Un exercice **postérieur** est clôturé : le bilan est cumulatif, il
@@ -691,9 +702,30 @@ pub enum ModificationBlocker {
 }
 
 impl ModificationBlocker {
-    /// Code d'écran — l'une des treize valeurs de `modificationBlockedBy`.
+    /// Le motif `ACCOUNT_FROZEN_FULL` d'un gel complet ; `None` pour tout autre
+    /// gel (Story 88-2, revue de code P1, L2).
+    pub fn account_frozen_full(gel: kesh_core::accounting::freezes::Gel) -> Option<Self> {
+        matches!(
+            gel,
+            kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+        )
+        .then_some(Self::AccountFrozenFull(gel))
+    }
+
+    /// Code d'écran — l'une des quatorze valeurs de `modificationBlockedBy`
+    /// (la quatorzième, `ACCOUNT_FROZEN_FULL`, Story 88-2).
     pub fn code(&self) -> &'static str {
         match self {
+            Self::AccountFrozenFull(gel) => {
+                debug_assert!(
+                    matches!(
+                        gel,
+                        kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+                    ),
+                    "ModificationBlocker::AccountFrozenFull porte un autre gel : {gel:?}"
+                );
+                gel.code()
+            }
             Self::FiscalYearClosed => "FISCAL_YEAR_CLOSED",
             Self::LaterFiscalYearClosed { .. } => "LATER_FISCAL_YEAR_CLOSED",
             Self::Guard(guard) => guard.code(),
@@ -702,10 +734,11 @@ impl ModificationBlocker {
         }
     }
 
-    /// Étiquette : nom de l'exercice postérieur clos, numéro de pièce, borne
-    /// du verrou (`AAAA-MM-JJ`), ou code de lettrage.
+    /// Étiquette : nom de l'exercice postérieur clos, numéro de pièce, numéro
+    /// du compte gelé, borne du verrou (`AAAA-MM-JJ`), ou code de lettrage.
     pub fn label(&self) -> Option<String> {
         match self {
+            Self::AccountFrozenFull(gel) => gel.label(),
             Self::FiscalYearClosed => None,
             Self::LaterFiscalYearClosed { fiscal_year_name } => Some(fiscal_year_name.clone()),
             Self::Guard(guard) => guard.label(),
@@ -728,11 +761,13 @@ impl ModificationBlocker {
 /// des variantes ci-dessous, et c'est celle qu'un test vérifie ; sans quoi le
 /// motif rendu dépendrait de l'ordre des requêtes.
 ///
-/// ⚠️ **Les quatre autres empêchements (exercice clos, exercice postérieur clos,
-/// contre-passée, période verrouillée) ne sont PAS ici** : ils vivent dans
+/// ⚠️ **Les autres empêchements (exercice clos, exercice postérieur clos,
+/// contre-passée, gel complet de compte, période verrouillée, gel des
+/// montants) ne sont PAS ici** : ils vivent dans
 /// [`super::repositories::journal_entries::delete_in_tx`] et gardent leurs
 /// variantes propres — `FiscalYearClosed`, `LaterFiscalYearClosed` (Story
-/// 15-12b), `EntryIsReversed`, `PeriodLocked`. La marque de lettrage
+/// 15-12b), `EntryIsReversed`, `AccountFrozen` (niveau `full`, Story 88-1b),
+/// `PeriodLocked`, `AccountFrozen` (niveau `amounts`). La marque de lettrage
 /// (`ModificationGuard::Lettered`, Story 15-1a-ii) est tenue au même point de
 /// passage, mais elle est inatteignable par la dévalidation d'une facture
 /// **client** (une facture lettrée a un règlement ou un avoir, refusés avant) :
@@ -806,7 +841,8 @@ impl UnvalidationBlocker {
 /// contre-passation, annulée) → les refus de `delete_in_tx` pour la
 /// **contre-passation** (annulée), puis pour l'**achat** : `FISCAL_YEAR_CLOSED`,
 /// `LATER_FISCAL_YEAR_CLOSED`, `ENTRY_IS_REVERSED` (inatteignable),
-/// `PERIOD_LOCKED`, `ENTRY_LETTERED` — patron de sa fonction sœur
+/// `ACCOUNT_FROZEN` (gel complet, Story 88-1b), `PERIOD_LOCKED`,
+/// `ACCOUNT_FROZEN` (gel des montants), `ENTRY_LETTERED` — patron de sa fonction sœur
 /// `invoices::unvalidate`, dont les empêchements propres à la pièce précèdent
 /// ceux de `delete_in_tx` (C-v017-4-40).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2728,6 +2764,28 @@ pub enum DbError {
         attempted: chrono::NaiveDate,
     },
 
+    /// Une écriture touche un compte **gelé** à sa date (Story 88-1b, AC-2) :
+    /// une de ses lignes porte un compte dont la borne de gel (`level`, borne
+    /// `frozen_through` incluse) couvre la date de l'état gelé, `attempted` —
+    /// la date de l'écriture à la création et à la suppression ; au `PUT`,
+    /// l'ancienne date si c'est l'état « avant » qui refuse, la nouvelle sinon.
+    ///
+    /// ⚠️ C'est un **409** (l'état du compte refuse le geste), non le `400` de
+    /// [`DbError::PeriodLocked`]. Code `ACCOUNT_FROZEN` ; le texte vient de
+    /// `kesh-api` (aucun texte ici, code et détails seulement).
+    ///
+    /// ⛔ **Un seul constructeur** : `accounts::freeze_refusal`, qu'appellent
+    /// les cinq écrivains gardés (création, modification, suppression,
+    /// lettrage, réaffectation).
+    #[error("ACCOUNT_FROZEN ({account_number}, {level:?}, {frozen_through}, {attempted})")]
+    AccountFrozen {
+        account_id: i64,
+        account_number: String,
+        level: kesh_core::accounting::freezes::FreezeLevel,
+        frozen_through: chrono::NaiveDate,
+        attempted: chrono::NaiveDate,
+    },
+
     // --- Changer le compte analytique après coup (Story 36-16a, #1167) ---
     //
     // Le geste change des écritures d'un exercice clos ou d'une période
@@ -3264,6 +3322,7 @@ impl DbError {
             // vient du mappage `kesh-api`, qui rend `guard.code()`.
             Self::EntryNotModifiable(_) => "ENTRY_NOT_MODIFIABLE",
             Self::PeriodLocked { .. } => "PERIOD_LOCKED",
+            Self::AccountFrozen { .. } => "ACCOUNT_FROZEN",
             Self::ProjectReassignmentClosedPeriod(_) => "PROJECT_REASSIGNMENT_CLOSED_PERIOD",
             Self::ProjectReassignmentClosedPeriodAdminOnly(_) => {
                 "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY"

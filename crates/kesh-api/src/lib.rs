@@ -325,7 +325,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 66 (tva1-3 ; 61 après la tva1-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 67 (fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -591,6 +591,13 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current/books-lock/release",
             post(routes::companies::unlock_company_books),
         )
+        // Story 88-1a : RECULER ou RETIRER le gel d'un compte. Admin seul,
+        // motif obligatoire, fermée aux clés — comme la levée du verrou de
+        // période ci-dessus. La pose vit dans `comptable_routes`.
+        .route(
+            "/api/v1/accounts/{id}/freeze/release",
+            post(routes::accounts::unfreeze_account),
+        )
         // Story 25-1a (#377) : RÉINITIALISER les données de démonstration.
         // ⛔ **Déplacée depuis `authenticated_routes`** — elle y vivait sans
         // `require_admin_role`, donc atteignable par TOUT rôle authentifié.
@@ -669,6 +676,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/accounts/{id}/reactivate",
             put(routes::accounts::reactivate_account),
+        )
+        // Story 88-1a — POSER ou AVANCER le gel d'un compte (Admin + Comptable,
+        // clé `read-write` admise, comme `books-lock`). La levée est Admin seule.
+        .route(
+            "/api/v1/accounts/{id}/freeze",
+            post(routes::accounts::freeze_account),
         )
         // Story 37-2 (AC-5) — récupérer les cours d'un mois ou d'un jour
         // (Administrateur ou Comptable ; société multi-devises).

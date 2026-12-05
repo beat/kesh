@@ -50,8 +50,8 @@ pub mod vat_settings;
 
 pub use account::{
     Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
-    FxAccounts, FxAccountsOrigin, MirrorChange, MirrorLink, NewAccount, OwnFxAccounts,
-    OwnFxAccountsChange, ParentChange,
+    FreezeTarget, FxAccounts, FxAccountsOrigin, MirrorChange, MirrorLink, NewAccount,
+    OwnFxAccounts, OwnFxAccountsChange, ParentChange,
 };
 pub use api_key::{ApiKey, ApiKeyScope, NewApiKey};
 pub use audit_log::{AUDIT_ENTITY_ID_NONE, Acteur, ActorType, AuditLogEntry, NewAuditLogEntry};

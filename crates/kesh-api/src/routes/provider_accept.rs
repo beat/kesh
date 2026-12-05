@@ -109,8 +109,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::MySql;
 
 use super::reconciliation::{
-    FailedProposal, closed_account_failed, counterparty_is_bank_ledger_failed_proposal,
-    fx_failed_proposal, later_fiscal_year_closed_failed_proposal, non_postable_failed_proposal,
+    FailedProposal, account_frozen_failed_proposal, closed_account_failed,
+    counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
+    later_fiscal_year_closed_failed_proposal, non_postable_failed_proposal,
     period_locked_failed_proposal, project_error_to_failed_proposal,
 };
 use crate::errors::AppError;
@@ -1383,7 +1384,7 @@ pub async fn check_counterparty(
 }
 
 /// Une erreur de l'écriture : refus métier sous son code canonique
-/// (verrou de période, exercice postérieur clos, contrôle central des lignes
+/// (verrou de période, compte gelé, exercice postérieur clos, contrôle central des lignes
 /// en devise, compte clos, conflit de version), interblocage remonté, le reste
 /// en `DATABASE_ERROR` ([`db_refusal`]).
 pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
@@ -1408,6 +1409,21 @@ pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
             None,
             *fiscal_year_id,
             fiscal_year_name,
+        )),
+        // Story 88-1b (AC-9) — un compte gelé à la date de l'écriture.
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => Refusal::Failed(account_frozen_failed_proposal(
+            bank_transaction_id,
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
         )),
         DbError::BankAccountClosed { bank_account_id } => Refusal::Failed(
             closed_account_failed(&[bank_transaction_id], *bank_account_id).remove(0),

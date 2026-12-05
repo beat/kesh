@@ -1475,7 +1475,30 @@ const ATTENDU = {
 	// *Aucun*, phrase du compte de TVA ; `GeneralLedgerView` +1, branche `vat` de `columnLabel` ;
 	// `JournalReportView` +1, nom de la cellule du code), relevé par la garde (« expected 4414 to
 	// be 4409 »). Périmètre : de la base de la branche (`c5c545b94`, 4409) au commit du code.
-	sitesTotal: 4414,
+	// Story 88-1a (gel de compte) : **4114 → 4147** (+33 : le dialogue de pose +13, celui de la levée +11,
+	// la page du plan comptable +9 — deux marques, deux libellés d'action en `aria-label` et `title`, deux
+	// confirmations, l'erreur inattendue), relevé par la garde (« expected 4147 to be 4114 ») ;
+	// `sitesNonResolus` inchangé.
+	// Remédiation de la revue de code P1 de la 88-1a : **4147 → 4150** (+3 : la phrase de date hors
+	// limites, deux fois au dialogue de pose — un champ chacun — et une fois au dialogue de la levée),
+	// relevé par la garde (« expected 4150 to be 4147 ») ; `sitesNonResolus` inchangé.
+	// Story 88-1b : **4150 → 4153** (+3 : le refus `ACCOUNT_FROZEN` d'un lot, avec et sans
+	// compte nommé, dans `failed-proposal-label.ts`, et la prévision du délettrage d'un groupe
+	// gelé dans `open-items-labels.ts`), relevé par la garde (« expected 4153 to be 4150 ») ;
+	// `sitesNonResolus` inchangé. Revue de code P1 de 88-1b : **4153 → 4154** (+1 : le refus
+	// `ACCOUNT_FROZEN` du repassage en brouillon d'une facture fournisseur), relevé par la garde
+	// (« expected 4154 to be 4153 »).
+	// Reprise de `main` (a3edf190c) par l'Epic 88 (2026-12-05) : les deux côtés gardés ; 4233 (main) + 40
+	// (Epic 88 : 4114 → 4154) = **4273**, à confirmer par la garde.
+	// Story 88-2 : **4273 → 4284** (+11 : le motif `ACCOUNT_FROZEN_FULL` de
+	// `blocker-messages.ts`, les neuf phrases des gels de `edit-permission-messages.ts` —
+	// six causes, deux « ce qui reste permis », « Aussi : » — et l'explication du formulaire
+	// sous gel des montants, `JournalEntryForm.svelte`), relevé par la garde (« expected 4284
+	// to be 4273 ») ; `sitesNonResolus` inchangé.
+	// Fusion de l'Epic 88 dans epic/82-saisie-recodage (2026-12-05) : les deux côtés gardés ;
+	// 4414 (Epic 81) + 51 (Epic 88 : 4233 → 4284) = **4465**, à confirmer par la garde ;
+	// `sitesNonResolus` **32** (celui de l'Epic 81, l'Epic 88 n'en ajoute aucun).
+	sitesTotal: 4465,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	sitesNonResolus: 32,

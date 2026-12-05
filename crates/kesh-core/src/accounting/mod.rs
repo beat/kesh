@@ -17,6 +17,7 @@
 
 pub mod balance;
 pub mod exercice;
+pub mod freezes;
 pub mod fx;
 pub mod fx_revaluation;
 pub mod purchase;
