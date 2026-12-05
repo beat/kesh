@@ -1,0 +1,345 @@
+import path from 'node:path';
+import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
+import { todayInZurich } from './helpers/api-fixtures';
+
+/**
+ * Story 81-5a (AC-13) — la ligne d'écriture codée TVA, côté saisie.
+ *
+ * Montage par l'API (préréglage `with-company`, qui n'a ni rôle de TVA ni code) : jeu suisse
+ * installé (`POST /vat-codes/swiss-set`), comptes de rôle `VatPayable` et `VatRecoverable`
+ * créés, compte de produit dont le défaut est `TVA` (81-4a), compte de charge sans défaut,
+ * code d'achat de fixture déductible à 50 % (le jeu est entièrement à 100 %).
+ *
+ * 1. Société **non inscrite**, jeu installé : le formulaire n'a ni colonne ni avis.
+ * 2. Inscription et année réglée en méthode effective (81-3), puis : vente au compte de
+ *    produit → « Selon compte : Ventes au taux normal, 8,1 % (TVA · 303) », clic sur
+ *    « Ajouter la ligne de TVA » → 8.10 au crédit de la TVA due, enregistrée ; fiche : `TVA` ;
+ *    modification du seul libellé → codes gardés, aucune ligne ajoutée.
+ * 3. Charge : code choisi dans le sélecteur par la recherche « 405 » → `IPI`.
+ * 4. Achat au code à 50 % : clic → scission.
+ * 5. TVA retouchée d'un franc : écart à l'écran, puis avertissement après l'enregistrement.
+ * 6. Refus sous une ligne, TDFN, assistant d'achat (captures).
+ *
+ * Captures (thème clair) : dans `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le
+ * dossier de sortie du test.
+ */
+
+test.beforeAll(async () => {
+	await seedTestState('with-company');
+});
+
+function capturePath(testInfo: TestInfo, name: string): string {
+	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
+	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
+}
+
+async function login(page: Page) {
+	await page.goto('/login');
+	await page.fill('#username', 'admin');
+	await page.fill('#password', 'admin123');
+	await page.click('button[type="submit"]');
+	await expect(page).toHaveURL('/');
+}
+
+interface Compte {
+	id: number;
+	number: string;
+}
+
+async function retirerInscriptions(ctx: APIRequestContext) {
+	const lire = async () =>
+		(await (await ctx.get('/api/v1/vat-settings')).json()) as {
+			registrations: { id: number; version: number }[];
+			years: { year: number; version: number }[];
+		};
+	const avant = await lire();
+	for (const y of avant.years) {
+		const r = await ctx.delete(`/api/v1/vat-settings/years/${y.year}`, {
+			data: { version: y.version, reason: 'Nettoyage E2E' },
+		});
+		expect(r.ok(), `suppression de l'année ${y.year} : ${r.status()}`).toBeTruthy();
+	}
+	for (const i of avant.registrations) {
+		const r = await ctx.delete(`/api/v1/vat-settings/registrations/${i.id}`, {
+			data: { version: i.version, reason: 'Nettoyage E2E' },
+		});
+		expect(r.ok(), `suppression de l'inscription ${i.id} : ${r.status()}`).toBeTruthy();
+	}
+}
+
+async function creerCompte(ctx: APIRequestContext, data: Record<string, unknown>): Promise<Compte> {
+	const res = await ctx.post('/api/v1/accounts', { data });
+	expect(res.ok(), `création du compte : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return (await res.json()) as Compte;
+}
+
+/** Le compte de ce rôle, créé s'il manque (rôles singletons). */
+async function compteDeRole(ctx: APIRequestContext, role: string, data: Record<string, unknown>): Promise<Compte> {
+	const plan = (await (await ctx.get('/api/v1/accounts')).json()) as (Compte & { role: string | null })[];
+	return plan.find((a) => a.role === role) ?? creerCompte(ctx, { ...data, role });
+}
+
+/** Ouvre le formulaire de nouvelle écriture. */
+async function nouvelleEcriture(page: Page) {
+	await page.goto('/journal-entries');
+	await page.getByRole('button', { name: /Nouvelle écriture/ }).click();
+	await expect(page.getByText(/Saisie d'écriture/)).toBeVisible();
+}
+
+/** Choisit le compte `number` à la ligne `i`. */
+async function compte(page: Page, i: number, number: string) {
+	const champ = page.getByRole('textbox', { name: 'Compte' }).nth(i);
+	await champ.fill(number);
+	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${number}`) }).first().click();
+}
+
+const montant = (page: Page, sens: 'debit' | 'credit', i: number) => page.getByTestId(`journal-entry-line-${sens}-${i}`);
+const champCode = (page: Page, i: number) => page.getByTestId(`journal-entry-line-${i}-vat-code`);
+
+/** Valide, et rend l'identifiant de l'écriture créée. */
+async function enregistrer(page: Page): Promise<{ id: number; warnings?: unknown[] }> {
+	const reponse = page.waitForResponse(
+		(r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/journal-entries'),
+	);
+	await page.getByTestId('journal-entry-submit').click();
+	const r = await reponse;
+	expect(r.status(), await r.text()).toBe(201);
+	return (await r.json()) as { id: number; warnings?: unknown[] };
+}
+
+test.afterEach(async ({ page }) => {
+	await clearAuthStorage(page);
+	await login(page);
+	const ctx = await authedApiContext(page);
+	try {
+		await retirerInscriptions(ctx);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await clearAuthStorage(page);
+});
+
+test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modification', async ({ page }, testInfo) => {
+	test.setTimeout(180_000);
+	await login(page);
+	const k = Date.now().toString().slice(-5);
+	const annee = Number(todayInZurich().slice(0, 4));
+	const ctx = await authedApiContext(page);
+	let produit: Compte;
+	let charge: Compte;
+	let tvaDue: Compte;
+	let impotPrealable: Compte;
+	let demi: { id: number; code: string };
+	try {
+		await retirerInscriptions(ctx);
+		const jeu = await ctx.post('/api/v1/vat-codes/swiss-set');
+		expect(jeu.ok(), `jeu suisse : ${jeu.status()}`).toBeTruthy();
+		const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as { id: number; code: string }[];
+		const tva = codes.find((c) => c.code === 'TVA')!;
+		tvaDue = await compteDeRole(ctx, 'VatPayable', { number: '2200', name: 'TVA due E2E', accountType: 'Liability' });
+		impotPrealable = await compteDeRole(ctx, 'VatRecoverable', {
+			number: '1170',
+			name: 'Impôt préalable E2E',
+			accountType: 'Asset',
+		});
+		produit = await creerCompte(ctx, {
+			number: `38${k}`,
+			name: `Ventes codées E2E ${k}`,
+			accountType: 'Revenue',
+			defaultVatCodeId: tva.id,
+		});
+		charge = await creerCompte(ctx, { number: `48${k}`, name: `Charges codées E2E ${k}`, accountType: 'Expense' });
+		const r = await ctx.post('/api/v1/vat-codes', {
+			data: {
+				code: `D${k}`,
+				label: `Achat à moitié déductible ${k}`,
+				kind: 'purchase',
+				formBox: 400,
+				rateCategory: 'normal',
+				methods: ['effective'],
+				deductiblePct: '50.00',
+				active: true,
+				equivalences: [],
+			},
+		});
+		expect(r.ok(), `code à 50 % : ${r.status()} ${await r.text()}`).toBeTruthy();
+		demi = (await r.json()) as { id: number; code: string };
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+
+	// 1. Société non inscrite, jeu installé : ni colonne, ni avis (preuve positive : l'en-tête
+	//    « Compte » du même tableau).
+	await nouvelleEcriture(page);
+	await expect(page.getByRole('columnheader', { name: 'Compte', exact: true })).toBeVisible();
+	await compte(page, 0, produit.number);
+	await expect(page.getByRole('columnheader', { name: 'Code TVA' })).toHaveCount(0);
+	await expect(page.getByTestId('journal-entries-vat-notices')).toHaveCount(0);
+	await page.screenshot({ path: capturePath(testInfo, '01-sans-colonne-societe-non-inscrite'), fullPage: true });
+
+	// 2. Inscription et année réglée en méthode effective.
+	const api = await authedApiContext(page);
+	try {
+		const r = await api.post('/api/v1/vat-settings/registrations', {
+			data: { registeredFrom: `${annee - 1}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
+		});
+		expect(r.ok(), `inscription : ${r.status()} ${await r.text()}`).toBeTruthy();
+		const y = await api.put(`/api/v1/vat-settings/years/${annee}`, {
+			data: { method: 'effective', periodicity: 'quarterly', consideration: 'agreed' },
+		});
+		expect(y.ok(), `année : ${y.status()} ${await y.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(api);
+	}
+
+	// Vente : code proposé, bouton, ligne de TVA, enregistrée.
+	await nouvelleEcriture(page);
+	await page.fill('#entry-description', `Vente codée E2E ${k}`);
+	await compte(page, 0, produit.number);
+	await expect(page.getByRole('columnheader', { name: 'Code TVA' })).toBeVisible();
+	await expect(champCode(page, 0)).toHaveValue(/^Selon compte : Ventes au taux normal, 8,1\s%\s\(TVA · 303\)$/);
+	await montant(page, 'credit', 0).fill('100.00');
+	await compte(page, 1, '1100');
+	await montant(page, 'debit', 1).fill('108.10');
+	await page.screenshot({ path: capturePath(testInfo, '02-code-propose'), fullPage: true });
+	// Aucune ligne sans clic.
+	await expect(page.getByRole('textbox', { name: 'Compte' })).toHaveCount(2);
+	await expect(page.getByTestId('journal-entries-vat-missing-0')).toContainText('TVA attendue 8.10');
+	await page.getByTestId('journal-entries-vat-add-tax-line-0').click();
+	await expect(page.getByRole('textbox', { name: 'Compte' })).toHaveCount(3);
+	await expect(montant(page, 'credit', 1)).toHaveValue('8.10');
+	await expect(page.getByRole('textbox', { name: 'Compte' }).nth(1)).toHaveValue(new RegExp(`^${tvaDue.number}`));
+	await page.screenshot({ path: capturePath(testInfo, '03-ligne-de-tva-ajoutee'), fullPage: true });
+	const vente = await enregistrer(page);
+
+	// Fiche : le code affiché.
+	await page.goto(`/journal-entries/${vente.id}`);
+	await expect(page.getByRole('columnheader', { name: 'Code TVA' })).toBeVisible();
+	await expect(page.locator('[data-testid^="entry-line-vat-"]').filter({ hasText: 'TVA' }).first()).toBeVisible();
+	await page.screenshot({ path: capturePath(testInfo, '04-fiche-de-l-ecriture'), fullPage: true });
+
+	// Modification du seul libellé : codes gardés, aucune ligne ajoutée.
+	await page.getByTestId('edit-entry').click();
+	await expect(page.getByText(/Saisie d'écriture/)).toBeVisible();
+	await page.fill('#entry-description', `Vente codée E2E ${k}, corrigée`);
+	const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith(`/journal-entries/${vente.id}`));
+	await page.getByTestId('journal-entry-submit').click();
+	expect((await put).status()).toBe(200);
+	const relu = await authedApiContext(page);
+	try {
+		const e = (await (await relu.get(`/api/v1/journal-entries/${vente.id}`)).json()) as {
+			lines: { accountId: number; vat?: { codeId: number; role: string; group: number } }[];
+		};
+		expect(e.lines).toHaveLength(3);
+		expect(e.lines.filter((l) => l.vat).map((l) => l.vat!.role).sort()).toEqual(['base', 'tax']);
+	} finally {
+		await disposeContextSafe(relu);
+	}
+
+	// 3. Charge : code choisi par la recherche « 405 » → IPI, sous les principales.
+	await nouvelleEcriture(page);
+	await page.fill('#entry-description', `Achat IPI E2E ${k}`);
+	await compte(page, 0, charge.number);
+	await expect(champCode(page, 0)).toHaveValue('Aucune');
+	await champCode(page, 0).click();
+	await page.screenshot({ path: capturePath(testInfo, '05-selecteur-ouvert'), fullPage: true });
+	await champCode(page, 0).fill('405');
+	await page.getByTestId('journal-entry-line-0-vat-code-option-IPI').click();
+	await expect(champCode(page, 0)).toHaveValue(/\(IPI · 405\)$/);
+	await montant(page, 'debit', 0).fill('100.00');
+	await compte(page, 1, '1100');
+	await montant(page, 'credit', 1).fill('108.10');
+	await page.getByTestId('journal-entries-vat-add-tax-line-0').click();
+	await expect(montant(page, 'debit', 1)).toHaveValue('8.10');
+	await expect(page.getByRole('textbox', { name: 'Compte' }).nth(1)).toHaveValue(new RegExp(`^${impotPrealable.number}`));
+	await enregistrer(page);
+
+	// 4. Achat au code à 50 % : clic → scission.
+	await nouvelleEcriture(page);
+	await page.fill('#entry-description', `Achat à 50 % E2E ${k}`);
+	await compte(page, 0, charge.number);
+	await champCode(page, 0).fill(demi.code);
+	await page.getByTestId(`journal-entry-line-0-vat-code-option-${demi.code}`).click();
+	await montant(page, 'debit', 0).fill('1000.00');
+	await page.getByTestId('journal-entries-vat-add-tax-line-0').click();
+	await expect(montant(page, 'debit', 1)).toHaveValue('40.50');
+	await expect(montant(page, 'debit', 2)).toHaveValue('40.50');
+	await compte(page, 3, '1100');
+	await montant(page, 'credit', 3).fill('1081.00');
+	await page.screenshot({ path: capturePath(testInfo, '06-achat-scinde'), fullPage: true });
+	await enregistrer(page);
+
+	// 5. TVA retouchée d'un franc : écart à l'écran, puis avertissement après l'enregistrement.
+	await nouvelleEcriture(page);
+	await page.fill('#entry-description', `Vente à écart E2E ${k}`);
+	await compte(page, 0, produit.number);
+	await montant(page, 'credit', 0).fill('100.00');
+	await compte(page, 1, '1100');
+	await montant(page, 'debit', 1).fill('109.10');
+	await page.getByTestId('journal-entries-vat-add-tax-line-0').click();
+	await montant(page, 'credit', 1).fill('9.10');
+	await expect(page.getByTestId('journal-entries-vat-deviation-1')).toContainText('TVA attendue 8.10, saisie 9.10');
+	await page.screenshot({ path: capturePath(testInfo, '07-ecart-sous-la-ligne'), fullPage: true });
+	const ecart = await enregistrer(page);
+	expect(ecart.warnings?.length).toBe(1);
+	await expect(page.locator('[data-sonner-toast][data-type="warning"]').first()).toContainText(
+		'Ligne 2 : TVA attendue 8.10, saisie 9.10',
+	);
+	await page.screenshot({ path: capturePath(testInfo, '08-avertissement-apres-enregistrement'), fullPage: true });
+
+	// 6. Refus sous une ligne : code de vente au débit d'une charge.
+	await nouvelleEcriture(page);
+	await page.fill('#entry-description', `Refus E2E ${k}`);
+	await compte(page, 0, charge.number);
+	await champCode(page, 0).fill('Ventes au taux normal');
+	await page.getByTestId('journal-entry-line-0-vat-code-option-TVA').click();
+	await montant(page, 'debit', 0).fill('100.00');
+	await compte(page, 1, '1100');
+	await montant(page, 'credit', 1).fill('100.00');
+	const refus = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/journal-entries'));
+	await page.getByTestId('journal-entry-submit').click();
+	expect((await refus).status()).toBe(400);
+	await expect(page.getByTestId('journal-entry-line-refusal-0')).toBeVisible();
+	await page.screenshot({ path: capturePath(testInfo, '09-refus-sous-la-ligne'), fullPage: true });
+
+	// Assistant TVA achat : lignes insérées sans code ; la charge codée à la main `IPM` → avis du
+	// compte d'impôt préalable désigné (1000 au préréglage), pas de bouton.
+	await nouvelleEcriture(page);
+	const panel = page.getByTestId('vat-purchase-assistant');
+	await panel.getByRole('button', { name: /Assistant TVA achat/ }).click();
+	const champsAssistant = panel.locator('input[aria-autocomplete="list"]');
+	await champsAssistant.nth(0).fill('4000');
+	await panel.getByRole('option').first().click();
+	await panel.locator('input[inputmode="decimal"]').first().fill('1000');
+	await panel.locator('[data-slot="select-trigger"]').click();
+	await page.getByRole('option', { name: /8\.10/ }).click();
+	await champsAssistant.nth(1).fill('1100');
+	await panel.getByRole('option').first().click();
+	await panel.getByRole('button', { name: /Insérer les lignes/ }).click();
+	await expect(champCode(page, 0)).toHaveValue('Aucune');
+	await champCode(page, 0).fill('IPM');
+	await page.getByTestId('journal-entry-line-0-vat-code-option-IPM').click();
+	await expect(page.getByTestId('journal-entries-vat-notices')).toContainText('Une ligne de TVA est déjà saisie sur le compte 1000');
+	await expect(page.getByTestId('journal-entries-vat-add-tax-line-0')).toHaveCount(0);
+	await page.screenshot({ path: capturePath(testInfo, '10-assistant-lignes-sans-code'), fullPage: true });
+
+	// TDFN : l'année suivante réglée en TDFN, date de l'écriture dans cette année → phrase
+	// « TVA comprise », pas de bouton.
+	const api3 = await authedApiContext(page);
+	try {
+		const y = await api3.put(`/api/v1/vat-settings/years/${annee + 1}`, {
+			data: { method: 'net_tax_rate', periodicity: 'half_yearly', consideration: 'agreed', reason: 'Recette E2E' },
+		});
+		expect(y.ok(), `année TDFN : ${y.status()} ${await y.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(api3);
+	}
+	await nouvelleEcriture(page);
+	await page.fill('#entry-date', `${annee + 1}-02-15`);
+	await compte(page, 0, produit.number);
+	await montant(page, 'credit', 0).fill('108.10');
+	await expect(page.getByTestId('journal-entries-vat-notice-net-tax-rate')).toBeVisible();
+	await expect(page.getByTestId('journal-entries-vat-add-tax-line-0')).toHaveCount(0);
+	await page.screenshot({ path: capturePath(testInfo, '11-tdfn-tva-comprise'), fullPage: true });
+});
