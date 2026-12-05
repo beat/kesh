@@ -81,8 +81,13 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
   `withdrawal` et le versement Stripe (`payout`) (comptes d'actif, virements entre comptes propres, hors champ de la
   TVA) ; `POST /reconciliation/manual` et `…/split` (contrepartie et montants saisis par l'utilisateur, au même titre
   qu'une écriture manuelle : relève de l'assistant de 82-1 ou du recodage ; issue à ouvrir, texte au registre :
-  « Rapprochement manuel et éclatement : proposer le code et la ligne de TVA comme 82-5 »). *Réversible* : un chemin
-  de plus appelle la même fonction.
+  « Rapprochement manuel et éclatement : proposer le code et la ligne de TVA comme 82-5 ») ; les **règlements de
+  factures** (`invoice`, `supplier_invoice`, `invoice_group`, `supplier_invoice_group` : la TVA est portée par le
+  document) — leurs lignes d'écart sur un compte choisi et de produit des frais de rappel restent sans code, limite
+  écrite, issue à ouvrir (texte au registre : « Règlements groupés : coder la ligne d'écart et celle des frais de
+  rappel ») ; les lignes de **frais** et d'écart de change d'un paiement par carte Wise groupé (C-82-5-12 de 82-5a).
+  L'inventaire clos, genre par genre, est aux Dev Notes de 82-5a *(complété à la validation P1 de 82-5a)*.
+  *Réversible* : un chemin de plus appelle la même fonction.
 
 ## Questions produit (communes)
 
@@ -97,3 +102,5 @@ quatre chemins d'écriture, la revue, le corps d'acceptation, deux écrans, le m
 - 2026-12-05 — Fiche créée (agent de fiche, mode non interactif) et découpée dès sa création (C-82-5-1) ; contexte
   établi au code du worktree `epic/82-saisie-recodage` (`4b904e8f6`) et dans les fiches 81-3, 81-4a, 81-4b, 81-5a et
   88-1b.
+- 2026-12-05 — Validation P1 de 82-5a : C-82-5-2 complété (règlements de factures et frais du paiement par carte Wise
+  groupé, exclus et nommés ; renvoi à l'inventaire clos de 82-5a). Statut inchangé (`split`).
