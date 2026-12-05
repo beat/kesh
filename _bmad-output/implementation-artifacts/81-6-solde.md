@@ -3,14 +3,16 @@
 Status: drafted
 
 **Epic** : 81 (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-6-solde`,
-partie de l'epic **après la fusion de 81-1b, 81-2b, 81-4a, 81-4b, 81-5a et 81-5b** (la solde se développe en
-dernier). **Issue** : aucune (le `closes` éventuel est porté par la PR de l'epic). **Migration** : non.
+créée pour la fiche sur l'epic d'avant 81-1b (les fichiers de l'écran des codes n'y existent pas encore) ; **le
+développement ne commence qu'après la fusion de 81-1b, 81-2b, 81-4a, 81-4b, 81-5a et 81-5b dans l'epic, et après la
+fusion de l'epic dans cette branche** (T0 ; la solde se développe en dernier). **Issue** : aucune (le `closes` éventuel est porté par la PR de l'epic). **Migration** : non.
 **Dépend de** : toutes les stories de l'epic. **Plafond** : 4 issues de dette (fichier d'epic, § *Story de solde*) :
 quatre points, un par issue de dette, plafond tenu.
 
 **Modules touchés** : `kesh-core` (`vat_codes.rs`), `kesh-api` (module `routes/`, test `textes_coherents.rs`),
 `frontend` (écran des codes, assistant partagé), `kesh-i18n` (famille de clés), documentation (`docs/`).
-Aucune migration, aucune route, aucun changement de contrat de l'API hors le refus du chiffre 200 (AC-3).
+Aucune migration, aucune route. Le refus du chiffre 200 (AC-1) touche des routes que l'epic crée et qu'aucune
+release n'a publiées : ce n'est pas un changement de contrat d'une version publiée.
 
 ## Story
 
@@ -35,27 +37,43 @@ d'alors.
   (`FormBoxNotAllowed`) ; la table de commentaire de `valider_code` (`:290`) et le test
   `vente_sans_taux_interdit_la_categorie` (`:639`, boucle sur `[200, 220, …]`) citent 200.
 - `:507-508` : `CHIFFRES_COUVERTS` omet déjà 200 (« total que le rapport calcule ») ; le jeu suisse ne le porte pas.
-- Conception § 3.1 et `droit-tva.md` § 9.2 : le chiffre 200 est un **total calculé** du décompte, qu'aucune ligne
-  ne porte.
+- Conception § 3.1 : le chiffre 200 est un **total calculé** du décompte (somme des bases des codes `sale` et
+  `outside` comptés au chiffre d'affaires), qu'aucune ligne ne porte ; `droit-tva.md` § 9.2 le nomme « total des
+  contre-prestations » (`totalConsideration`). ⚠️ **La conception § 1.1 cite pourtant 200 parmi les valeurs de
+  `form_box`** : les deux paragraphes se contredisent ; la fiche suit § 3.1, et l'écart est écrit en question produit
+  (Q-6-1), comme l'avaient déjà fait C-1-27 (jeu suisse « sans 200 ») et C-1b-1 (200 non proposé à l'écran).
 - Écran (branche 81-1b) : `frontend/src/lib/features/vat-codes/vat-codes.rules.ts:32` (`{ kind: 'sale', formBox:
-  200, … }`) et `:54` (`CHIFFRES_NON_PROPOSES = [200]`), repris par `ruleOf`/`availableFormBoxes` (`:76-82`) ;
-  `vat-codes-labels.ts:41` (`200: ['200', 'Total des contre-prestations']`) ; tests `vat-codes.rules.test.ts:18-24`,
+  200, … }`) et `:54` (`CHIFFRES_NON_PROPOSES = [200]`, **seule valeur**), lue par `proposedFormBoxes` (`:78-86`,
+  branche `|| r.formBox === current` de `:82` ; la valeur courante hors tableau est ajoutée par `:84`, indépendamment
+  de la liste) ; en-têtes qui citent 200 : `vat-codes.rules.ts:4` (« 200 compris ») et `:49-53`,
+  `vat-codes-labels.ts:7-8` (« 200 compris ») ; `vat-codes-labels.ts:41` (`200: ['200', 'Total des
+  contre-prestations']`) ; tests `vat-codes.rules.test.ts:18-27` et `:48` (`isFormBoxAllowed('sale', 200)` vrai),
   `vat-codes-labels.test.ts:47-57` (« quinze chiffres, 200 compris »), `VatCodeDialog.test.ts:142` et `:255-258`
-  (« valeur courante : 200 posé par l'API reste montré »).
-- Gardes miroir (`crates/kesh-api/tests/textes_coherents.rs`, branche 81-1b) : G31 (`:4837`, `:4980`) égale
-  `VAT_CODE_RULES` et `CHIFFRES_NON_PROPOSES` à `form_boxes()` ; G32 (`:4838`, `:5120-5150`) égale les tables de
-  libellés aux ensembles fermés, dont les chiffres de `form_boxes()` — la clé `vat-codes-box-…` du 200 existe dans
-  les quatre catalogues.
+  (« valeur courante : 200 posé par l'API reste montré »). Le contrôle du client (`vat-codes.validate.ts:83`,
+  `isFormBoxAllowed`) refusera de lui-même un 200 courant une fois la règle retirée.
+- Gardes miroir (`crates/kesh-api/tests/textes_coherents.rs`, branche 81-1b) : G31 (`:4837`, `:4980-5060`) égale
+  `VAT_CODE_RULES` et `CHIFFRES_NON_PROPOSES` à `form_boxes()` (commentaire de `:4980-4985`, « 200 compris ») ; ses
+  auto-tests d'extracteur (`:4906-4977`) emploient `OUVERTURE_NON_PROPOSES` (`:4847`) pour éprouver
+  `liste_sur_une_ligne` (`:2798`, partagée), qui **refuse une liste vide** (`:4966`) ; G32 (`:4838`, `:5109-5180`)
+  égale les tables de libellés aux ensembles fermés, dont les chiffres de `form_boxes()` (commentaire de `:5109-5113`,
+  « 200 compris ») — la clé `vat-codes-box-200` existe dans les quatre catalogues.
+- Manuel (branche 81-1b) : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex:604-606` dit « le chiffre
+  200, total des contre-prestations que le décompte calcule, n'est pas proposé ».
 
 **Point 2 — libellés des méthodes, traduits deux fois.**
 - Écran des réglages : `frontend/src/lib/features/vat-settings/vat-settings-labels.ts:84-93` (`methodLabel`, clés
   `vat-settings-method-effective|net-tax-rate|flat-rate`, catalogue `fr-CH/messages.ftl:5016-5018`) ; emploi
-  `VatSettingsScreen.svelte:141`, `:546`.
+  `VatSettingsScreen.svelte:38` (import), `:141`, `:460`, `:546`. Écran des codes (branche 81-1b) : emploi
+  `VatCodeDialog.svelte:36`, `:395`, `:427` et `routes/(app)/settings/vat-codes/+page.svelte:34`, `:262`.
 - Écran des codes (branche 81-1b) : `vat-codes-labels.ts:66-69` (`methodLabel`, table `VAT_CODE_METHOD_LABELS`, clés
   `vat-codes-method-…`, catalogue `:5031-5033`). **Les textes divergent** : « Taux forfaitaires » (codes) contre
   « Taux forfaitaire » (réglages).
 - Gardes : `i18n-keys.test.ts` (déclarations de famille `'vat-codes-method-'` aux lignes `1572`, `1659`, `1758` de la
   branche 81-1b ; la famille `vat-settings-method-` n'y a pas de garde propre) ; G32 (`textes_coherents.rs:5139`).
+  ⚠️ **Une seconde garde compte ces fonctions** : `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+  (`CANDIDATES_ATTENDUES = 195` sur l'epic, `:561`, et 203 sur la branche de 81-1b, `:568` ; elle relève les
+  fonctions dont le nom finit en `Label`, `Text` ou `Display`, et ses commentaires `:555` et, sur 81-1b, `:561`
+  citent les deux `methodLabel`).
 - Patron : `frontend/src/lib/shared/utils/vat-category-label.ts` (81-1b), hors de `lib/features/` parce que
   `lint-i18n-ownership.js` n'admet, dans un dossier de feature à tiret, que les clés qui portent son nom.
 
@@ -63,15 +81,22 @@ d'alors.
 d'erreur `begin tx: …` / `commit tx: …`, `AppError::Internal`) : `routes/mcp_prompts.rs:427-441`,
 `routes/mcp_keys.rs:228-242`, `routes/vat_settings.rs:416-430`, `routes/vat_codes.rs:405-419` (81-1a). Seules les
 signatures diffèrent par la qualification des types (`sqlx::Transaction<'static, sqlx::MySql>` ou imports ;
-`commit` prend `Transaction<'_, MySql>` dans les deux routes TVA). Autres sites qui ouvrent une transaction en
-ligne (`state.pool.begin()` : `company_dunning_settings.rs:62`, `invoice_pdf_service.rs:242`, `bank_accounts.rs`,
-`onboarding.rs`, `admin.rs`, avec des messages ou des conversions d'erreur différents) : **hors périmètre**, un
-changement de message d'erreur n'étant pas « sans changement de comportement ».
+`commit` prend `Transaction<'_, MySql>` dans les deux routes TVA). Les autres sites ouvrent ou valident une
+transaction **en ligne**, sans fonction : `grep -rnF 'AppError::Internal(format!("begin tx: {e}"))'
+crates/kesh-api/src` en rend 29, dont **25 hors des quatre copies, au message identique** (`dunning_levels.rs`
+×3, `invoice_pdf_service.rs:242`, `api_keys.rs` ×2, `dunning_reminders.rs` ×2, `invoice_email.rs:555`, `vat.rs`
+×3 — de la Story 11-1 —, `projects.rs` ×3, `mcp_server_settings.rs:238`, `company_dunning_settings.rs:62`,
+`mcp_envois.rs:233`, `bank_accounts.rs` ×7), 22 pour `commit tx: {e}` ; d'autres portent un message différent
+(`setup.rs:169`, « setup begin tx ») ou une autre conversion. Ces sites **pourraient** passer à l'utilitaire sans
+changement de message ; ils restent **hors périmètre** parce qu'ils ne sont pas une dette de l'epic (code
+antérieur, treize fichiers que l'epic ne touche pas) et que le plafond est atteint : le reste se trace (AC-11).
 
 **Point 4 — nom de l'epic.** Occurrences de « Epic TVA-1 » et `tva1-…` hors code : `docs/api-external.md` (19 fois
 « Epic TVA-1 », dont le tableau des routes, les notes ¹ᶜ et ¹ᵈ, le tableau d'erreurs) ;
 `docs/migrations-idempotence-audit.md` (2 « Epic TVA-1 », `tva1-1a`, `tva1-3`, lignes `123-124` et notes) ;
-`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (`tva1-1a` ×3, `tva1-3` ×1). Les commentaires de code, les en-têtes de
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md` (`tva1-1a` ×3, `tva1-3` ×1). La branche de 81-1b en ajoute une au **manuel**
+(`docs/manual/fr/chapitres/administration/securite.tex:70`, « depuis la release de l'Epic TVA-1 »), et les branches
+de 81-4a et 81-5a d'autres dans les trois fichiers de `docs/` : T0 recompte sur tout `docs/`. Les commentaires de code, les en-têtes de
 migration (P8 : un fichier appliqué ne se modifie pas, pas même un commentaire), les catalogues (commentaires) et
 les tests citent aussi `tva1-…` : **historique laissé tel quel**.
 
@@ -82,16 +107,25 @@ les tests citent aussi `tva1-…` : **historique laissé tel quel**.
 **AC-1 — Le serveur refuse 200.** `VatCodeKind::form_boxes()` de `sale` devient `[205, 220, 221, 225, 230, 280]` ;
 `valider_code` refuse un code `sale` de chiffre 200 par `FormBoxNotAllowed` (`400`, même code d'erreur et même
 message que tout chiffre non admis). Le commentaire de `form_boxes()`, la table de `valider_code`, les tests
-(boucles sur `[220, 221, …]` sans 200 ; test neuf : 200 refusé, avec et sans catégorie) et le test d'API
-`vat_codes_e2e.rs` (`POST` et `PUT` d'un code de chiffre 200 : `400`) suivent. Le jeu suisse n'est pas touché.
+(boucles sur `[220, 221, …]` sans 200 ; test neuf : 200 refusé, avec et sans catégorie ; test neuf : la réunion
+des `form_boxes()` des cinq genres égale `CHIFFRES_COUVERTS`, ce qui lie les deux listes une fois 200 retiré) et le
+test d'API `vat_codes_e2e.rs` (`POST` d'un code de chiffre 200, et `PUT` qui porte un code existant à 200 : `400
+VALIDATION_ERROR` nommant `formBox`) suivent. Le jeu suisse n'est pas touché.
 
-**AC-2 — L'écran n'a plus à cacher 200.** `VAT_CODE_RULES` perd la ligne du 200 ; `CHIFFRES_NON_PROPOSES`
-(`vat-codes.rules.ts`) et son emploi dans `availableFormBoxes` sont supprimés **s'ils ne servent plus** (T0 le
-vérifie : s'ils n'avaient que le 200 pour valeur, ils disparaissent, avec leur en-tête, leur test et la ligne
-`OUVERTURE_NON_PROPOSES` de G31 ; sinon la liste garde son rôle et perd seulement le 200). La table de libellés des
-chiffres perd 200 et sa clé `vat-codes-box-…` des quatre catalogues. La « valeur courante hors tableau » reste
-montrée par le dialogue (comportement existant : un chiffre posé par l'API s'affiche) : le test
-« valeur courante : 200 » devient « valeur courante : un chiffre hors tableau », sur un autre chiffre fictif.
+**AC-2 — L'écran n'a plus à cacher 200.** `VAT_CODE_RULES` perd la ligne du 200. `CHIFFRES_NON_PROPOSES` n'a que
+200 pour valeur, et `liste_sur_une_ligne` refuse une liste vide : la constante **disparaît**, avec son commentaire
+(`:49-53`), la branche `|| r.formBox === current` de `proposedFormBoxes` (`:82`, la valeur courante restant ajoutée
+par `:84`), ses tests, son contrôle dans G31 et la constante `OUVERTURE_NON_PROPOSES` ; les auto-tests de
+l'extracteur (`:4940-4977`) éprouvent `liste_sur_une_ligne` sur `OUVERTURE_PART_DEDUCTIBLE` (ou une ouverture
+fictive), sans perdre aucun témoin rouge. (Si T0 trouve une autre valeur ajoutée par une story fusionnée, la liste
+garde son rôle et perd seulement le 200.) La table de libellés des chiffres perd 200 et la clé `vat-codes-box-200`
+des quatre catalogues. Les en-têtes qui disent « 200 compris » (`vat-codes.rules.ts:4`, `vat-codes-labels.ts:7-8`,
+commentaires de G31 et de G32) sont corrigés. La « valeur courante hors tableau » reste montrée par le dialogue
+(comportement existant : un chiffre posé par l'API s'affiche, son libellé retombe sur le chiffre seul) : le test
+« valeur courante : 200 » devient « valeur courante : un chiffre hors tableau », sur un autre chiffre fictif ;
+`isFormBoxAllowed('sale', 200)` devient faux (`vat-codes.rules.test.ts:48`). Le manuel
+(`rapports-comptables.tex:604-606`) ne dit plus « n'est pas proposé » mais que le chiffre 200, total que le décompte
+calcule, n'est pas un chiffre de code (`.tex` seul).
 
 **AC-3 — Les gardes suivent, sans perdre leur sens.** G31 et G32 sont adaptées : les ensembles de chiffres
 attendus sont ceux de `form_boxes()` sans 200 ; une sonde négative (le 200 rajouté à `form_boxes()` ou à l'écran
@@ -100,8 +134,11 @@ est **recompté depuis la source**, non fusionné.
 
 **AC-4 — Les données existantes.** L'Epic 81 n'étant pas publié (aucune installation ne porte de code de chiffre
 200 posé par l'écran, qui ne le proposait pas), **aucune migration** ni aucune reprise. Un code de chiffre 200 posé
-par l'API pendant le développement reste lisible ; sa modification est refusée tant que le chiffre n'est pas
-changé. Choix C-6-1. Une note de l'API (`docs/api-external.md`, rubrique des codes TVA) dit les chiffres admis par
+par l'API pendant le développement reste lisible (liste, export, sauvegarde et import d'installation, qui ne
+passent pas par `valider_code`) ; sa modification est refusée tant que le chiffre n'est pas changé. ⚠️ **Limite
+écrite** : un tel code **employé** ne peut plus être ni modifié (son chiffre est figé, `VAT_CODE_IN_USE`, et le
+garder est refusé, `400 formBox` jugé d'abord) ni désactivé (la désactivation passe par le `PUT`), ni supprimé
+(`409`) ; aucune installation n'en porte, la limite reste au Change Log et à la note de l'API. Choix C-6-1. Une note de l'API (`docs/api-external.md`, rubrique des codes TVA) dit les chiffres admis par
 genre, 200 absent, avec la raison (total calculé).
 
 ### Point 2 — libellés des méthodes
@@ -109,17 +146,24 @@ genre, 200 absent, avec la raison (total calculé).
 **AC-5 — Une famille partagée.** `frontend/src/lib/shared/utils/vat-method-label.ts` exporte `vatMethodLabel(method:
 string): string` (clé `vat-method-<méthode en tirets>` — `effective`, `net-tax-rate`, `flat-rate` —, repli
 français, méthode brute si inconnue) et la table `VAT_METHOD_LABELS`, sur le patron de `vat-category-label.ts`
-(en-tête sur la place hors `lib/features/`). Les `methodLabel` de `vat-settings-labels.ts` et de `vat-codes-labels.ts`
+(en-tête sur la place hors `lib/features/`). `VAT_METHOD_LABELS` suit la **forme imposée** des tables lues par
+l'extracteur de G32 (`libelles_d_une_table`) : `export const VAT_METHOD_LABELS: Record<string, [string, string]> = {`,
+une entrée par ligne `clé: ['suffixe', 'repli'],`, aucun commentaire dans le bloc, écrite dans l'en-tête du fichier.
+Les `methodLabel` de `vat-settings-labels.ts` et de `vat-codes-labels.ts` (avec `VAT_CODE_METHOD_LABELS`)
 sont supprimés ; leurs appelants (`VatSettingsScreen.svelte`, écran des codes, tests) emploient l'assistant. Les
 clés `vat-settings-method-*` et `vat-codes-method-*` sont supprimées des quatre catalogues et la famille
 `vat-method-` ajoutée aux quatre (trois clés chacune).
 
 **AC-6 — Gardes recomptées.** `i18n-keys.test.ts` : les déclarations des familles `vat-codes-method-` sont
 remplacées par `vat-method-` (clés attendues, cardinal `Object.keys(VAT_METHOD_LABELS).length`, fichier propriétaire
-`lib/shared/utils/vat-method-label.ts`) ; `sitesTotal` recompté. G32 perd sa table des méthodes (deux tables
-restent) et **une garde de même forme égale `VAT_METHOD_LABELS` à `VatMethod::ALL`** et à ses clés des quatre
-catalogues (numéro libre au moment du développement, lu dans `textes_coherents.rs`). Le `data-testid` des cases à
-cocher du dialogue (`vat-codes-method-<m>`) ne change pas (ce n'est pas une clé).
+`lib/shared/utils/vat-method-label.ts`) ; `sitesTotal` recompté ; le commentaire de `vat-codes-labels.ts:13-15`
+(familles exportées) suit. `CANDIDATES_ATTENDUES` de `i18n-libelle-en-dur.test.ts` est **recompté par la garde**
+(deux `methodLabel` retirés, `vatMethodLabel` ajouté), avec sa ligne d'historique datée et `conforme`/`ecartee`
+relevés. **G32 est généralisée, non recopiée (DRY)** : chaque table qu'elle lit porte son fichier ; la table des
+méthodes passe de `vat-codes-labels.ts` (`vat-codes-method-`) à `lib/shared/utils/vat-method-label.ts`
+(`VAT_METHOD_LABELS`, famille `vat-method-`), égalée à `VatMethod::ALL` et à ses clés des quatre catalogues ; son
+commentaire le dit. Le `data-testid` des cases à cocher du dialogue (`vat-codes-method-<m>`) ne change pas (ce n'est
+pas une clé).
 
 **AC-7 — Le texte retenu.** Les libellés sont ceux des réglages : « Méthode effective », « Taux de la dette
 fiscale nette (TDFN) », « Taux forfaitaire » (singulier : nom de la méthode), dans les quatre langues ; la
@@ -132,22 +176,24 @@ le libellé pluriel sont mis à jour.
 porte `begin(state: &AppState) -> Result<Transaction<'static, MySql>, AppError>` et `commit(tx: Transaction<'_,
 MySql>) -> Result<(), AppError>`, **messages d'erreur identiques** (`begin tx: …`, `commit tx: …`,
 `AppError::Internal`), documentés (`///`). Les quatre routes (`mcp_prompts`, `mcp_keys`, `vat_settings`,
-`vat_codes`) l'emploient et perdent leurs copies. Aucun test de comportement ne change ; un test unitaire du module
-vérifie la forme des messages (via une fonction pure de construction du message, ou par `AppError` rendu sur un pool
-fermé si le patron du dépôt l'admet : T0 en décide).
+`vat_codes`) l'emploient et perdent leurs copies. Aucun test de comportement ne change. Les deux fonctions
+construisent leur erreur par une fonction pure du module (`fn interne(etape: &str, e: sqlx::Error) -> AppError`,
+`format!("{etape} tx: {e}")`), et un test unitaire, sans base, vérifie sur `sqlx::Error::PoolClosed` les deux
+messages exacts `begin tx: …` et `commit tx: …` en variante `AppError::Internal` (choix C-6-5).
 
-**AC-9 — Rien d'autre ne bouge.** Les sites à `state.pool.begin()` en ligne (liste de l'existant) ne sont pas
-touchés. `cargo fmt`, `clippy -D warnings` verts ; les suites `mcp_*_e2e`, `vat_settings_e2e`, `vat_codes_e2e`
+**AC-9 — Rien d'autre ne bouge.** Les sites en ligne (liste de l'existant, 25 au message identique et les autres)
+ne sont pas touchés ; leur passage à l'utilitaire est tracé (AC-11). `cargo fmt`, `clippy -D warnings` verts ; les suites `mcp_*_e2e`, `vat_settings_e2e`, `vat_codes_e2e`
 passent sans modification de test.
 
 ### Point 4 — nom de l'epic
 
-**AC-10 — Un seul nom.** Dans `docs/api-external.md`, `docs/migrations-idempotence-audit.md` et
-`docs/MULTI-TENANT-SCOPING-PATTERNS.md` : « Epic TVA-1 » devient « Epic 81 » (« depuis la release de l'Epic 81 »),
-`tva1-N[x]` devient « Story 81-N[x] ». Le numéro de version des nouveautés de `docs/api-external.md` n'est **pas**
-posé (il se pose à la release). Aucune migration, aucun commentaire de code, aucun catalogue n'est modifié (P8 et
-historique). Contrôle : `grep -nEi "epic tva-?1|tva1-[0-9]" docs/api-external.md docs/migrations-idempotence-audit.md
-docs/MULTI-TENANT-SCOPING-PATTERNS.md` ne rend rien ; les tests qui lisent ces fichiers (garde de l'audit
+**AC-10 — Un seul nom.** Dans **tout `docs/`** — `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
+`docs/MULTI-TENANT-SCOPING-PATTERNS.md` et le manuel (`docs/manual/fr/chapitres/administration/securite.tex:70`
+sur 81-1b ; `.tex` seul, aucun PDF), plus tout site que T0 relève : « Epic TVA-1 » devient « Epic 81 » (« depuis la
+release de l'Epic 81 »), `tva1-N[x]` devient « Story 81-N[x] ». Le numéro de version des nouveautés (`docs/` et
+manuel) n'est **pas** posé (il se pose à la release). Aucune migration, aucun commentaire de code, aucun catalogue
+n'est modifié (P8 et historique). Contrôle : `grep -rnEi "epic tva-?1|tva1-[0-9]" docs README.md website` ne rend
+rien ; les tests qui lisent ces fichiers (garde de l'audit
 d'idempotence, compteurs) restent verts.
 
 ### Traçage
@@ -161,13 +207,25 @@ de 4** (ils ne sont pas absorbés) :
 4. course d'un changement de réglage TVA ;
 5. Q-3-3 (changement d'`org_type` d'une société avec une année en taux forfaitaire) ;
 6. Q-3-4 (collectivités publiques et fondations non modélisées) ;
-7. numéro de version des nouveautés de `docs/api-external.md` (à la release, non une issue si la release le fait).
+7. numéro de version des nouveautés de `docs/api-external.md` et du manuel (à la release, non une issue si la
+   release le fait) ;
+8. renommage de la constante `ABSENCES_ADMISES_EPIC_37` (`kesh-db::backup`), qui porte depuis 81-1a les tables de
+   l'Epic 81 aussi — laissé « à une story de dette » par C-1-7, non absorbé (plafond atteint) ;
+9. DRY : les 25 sites en ligne au message `begin tx: {e}` (et les 22 `commit tx: {e}`) de `kesh-api` passent à
+   `routes::tx` (technical-debt, P4 ; sans changement de message).
+
+Ne s'ouvre pas : le rouge de `dates_bornes_e2e::q_taux_tva_date` (entrée 9 de la liste des issues à ouvrir de
+l'epic), corrigé dans l'epic par `a9a40544b`. Les issues P3/P4 peu coûteuses des modules touchés (fichier d'epic,
+§ *Issues peu coûteuses*) n'ont pas été déclarées au kickoff : la solde n'en absorbe que si le mainteneur en
+transmet la liste, dans le plafond.
 
 ## Tasks / Subtasks
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : sur l'epic d'alors, relire au code chaque ligne citée ; relever les `form_box`, méthodes et
+- [ ] **T0 — Étape 0** : vérifier que 81-1b, 81-2b, 81-4a, 81-4b, 81-5a et 81-5b sont fusionnées dans
+  `epic/tva-1-codes` (sinon, ne pas commencer et le signaler), puis fusionner l'epic dans `story/tva1-6-solde` ; sur
+  ce code, relire chaque ligne citée ; relever les `form_box`, méthodes et
   `begin`/`commit` ajoutés par 81-1b, 81-2b, 81-4a/b, 81-5a/b (un site neuf employant les copies, ou `200`, entre
   dans la tâche) ; recompter les occurrences du point 4 ; écart déclaré au Change Log, ligne lue citée.
 - [ ] **T1 — Point 1, serveur** (AC-1, AC-4) : tests rouges (200 refusé, boucles), puis `vat_codes.rs`, test d'API,
@@ -175,7 +233,8 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - [ ] **T2 — Point 1, écran et gardes** (AC-2, AC-3) : tests Vitest rouges, puis règles, libellés, catalogues,
   G31/G32 ; sonde négative à la main.
 - [ ] **T3 — Point 2** (AC-5 à AC-7) : tests de l'assistant, puis assistant, remplacement des appelants, catalogues
-  ×4, gardes, `sitesTotal` recompté.
+  ×4, gardes (`i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`, G32 généralisée), `sitesTotal` et
+  `CANDIDATES_ATTENDUES` recomptés.
 - [ ] **T4 — Point 3** (AC-8, AC-9) : test du module, puis `routes/tx.rs` et les quatre routes.
 - [ ] **T5 — Point 4** (AC-10) : remplacements par l'outil d'édition ; contrôle par `grep`.
 - [ ] **T6 — Traçage** (AC-11).
@@ -188,24 +247,31 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 - **Pièges.** (1) `lint-i18n-ownership.js` : la famille `vat-method-` ne peut vivre que dans un fichier hors d'un
   dossier de feature à tiret. (2) Un test Rust lit `vat-settings-labels.ts` (G28) et `vat-codes-labels.ts` (G32)
   par un extracteur de forme imposée : retirer `methodLabel` ne doit pas casser la forme des tables qui restent
-  (une entrée par ligne, aucun commentaire dans le bloc). (3) `sitesTotal` se recompte, ne se fusionne pas.
+  (une entrée par ligne, aucun commentaire dans le bloc). (3) `sitesTotal` et `CANDIDATES_ATTENDUES` se
+  recomptent, ne se fusionnent pas.
   (4) Retirer 200 de `form_boxes()` change le résultat de `FormBoxNotAllowed` pour ce chiffre : le message du
   refus nomme le chiffre et le genre, il reste juste. (5) Une garde qui cite 200 en dur (liste d'attendus)
-  rougit : c'est voulu, la corriger plutôt que l'assouplir.
-- **Documentation.** Manuel utilisateur (écran des codes) : vérifier qu'il ne cite pas le chiffre 200 ni « Taux
-  forfaitaires » ; `.tex` seul, aucun PDF. Pas de `CHANGELOG.md`.
+  rougit : c'est voulu, la corriger plutôt que l'assouplir ; les auto-tests d'extracteur qui emploient 200 comme
+  simple littéral (`textes_coherents.rs:4908`, `:4913`) peuvent le garder.
+- **Documentation.** Manuel utilisateur (écran des codes) : il cite le chiffre 200 (`rapports-comptables.tex:604-606`,
+  AC-2) ; vérifier qu'il ne cite pas « Taux forfaitaires » ; manuel d'administration : `securite.tex:70` (AC-10) ;
+  `.tex` seul, aucun PDF. Pas de `CHANGELOG.md`.
 - **Revue.** Passe sur le périmètre complet (quatre points, modules distincts mais corrections mécaniques) ;
   prompt versionné à côté de la fiche si une passe ciblée est jouée.
 
 ## Notes de version
 
 - **Codes TVA** : le chiffre 200 du formulaire (total des contre-prestations) n'est plus admis pour un code de
-  vente : c'est un total que le décompte calcule. API : `POST` et `PUT /vat-codes` refusent ce chiffre en `400`.
+  vente : c'est un total que le décompte calcule. API (routes neuves de cette release) : `POST` et `PUT /vat-codes`
+  refusent ce chiffre en `400`.
 - Libellé de la méthode « Taux forfaitaire » harmonisé entre *Paramètres → TVA* et *Paramètres → Codes TVA*.
 
 ## Questions produit
 
-Aucune (le point 1 suit la conception § 3.1).
+- **Q-6-1** — La conception se contredit sur le chiffre 200 : § 1.1 le cite parmi les valeurs de `form_box`, § 3.1
+  le définit comme un total calculé des autres codes. *Proposition suivie* : § 3.1 (200 n'est le chiffre d'aucun
+  code), dans la ligne de C-1-27 et de C-1b-1 ; la conception § 1.1 est à corriger au mainteneur. Réversible (une
+  ligne de `form_boxes()`).
 
 ## Choix pour le registre (C-6-k, à reporter par union dans `epic-81-choix-autonomes.md`)
 
@@ -214,11 +280,17 @@ Aucune (le point 1 suit la conception § 3.1).
   porte ; une migration pour un cas hypothétique ajoute du risque P7/P8). Réversible (une ligne de `form_boxes()`).
 - **C-6-2** — Libellé de méthode : « Taux forfaitaire » (singulier) partout, texte des réglages. Alternative : le
   pluriel des codes ; écartée, la méthode porte un nom. Réversible (textes).
-- **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes à copies identiques ; les sites en ligne aux messages
-  différents restent, pour ne changer aucun message. Alternative : tout unifier (écartée : changement de
-  comportement observable). Réversible.
-- **C-6-4** — Le nom « Epic 81 » s'applique à `docs/MULTI-TENANT-SCOPING-PATTERNS.md` aussi (même défaut que les
-  deux fichiers nommés). Réversible.
+- **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes à copies de fonctions (dette de l'epic) ; les sites
+  en ligne restent, y compris les 25 au message identique, qui pourraient passer à l'utilitaire sans changement de
+  message : ils sont antérieurs à l'epic, dans treize fichiers qu'il ne touche pas, et le plafond est atteint ; leur
+  passage est tracé en issue (AC-11, point 9). Alternative : tout unifier (écartée : hors dette de l'epic, au-delà du
+  plafond). *(Motif corrigé en validation P1 : la fiche disait les messages différents, et un tel changement
+  observable ; 25 sites portent le même message.)* Réversible.
+- **C-6-4** — Le nom « Epic 81 » s'applique à tout `docs/` : `docs/MULTI-TENANT-SCOPING-PATTERNS.md` et le manuel
+  aussi (même défaut que les deux fichiers nommés). Réversible.
+- **C-6-5** — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur, éprouvée sur
+  `sqlx::Error::PoolClosed`, sans base. Alternative : un pool fermé dans un `#[sqlx::test]` (écartée : exige une
+  base pour éprouver un `format!`, et ne couvre pas `commit`). Réversible.
 
 ## Dev Agent Record
 
@@ -234,3 +306,21 @@ Aucune (le point 1 suit la conception § 3.1).
 
 - 2026-12-05 — Fiche écrite (statut `drafted`), existant établi au code de la branche de l'epic (81-1a, 81-2a,
   81-3, main v0.24.1) et, pour le point 1 et la moitié du point 2, de la branche de 81-1b ; validation à lancer.
+- 2026-12-05 — **Validation P1** (passe complète, contexte frais) : **0 CRITICAL, 0 HIGH, 8 MEDIUM, 10 LOW**, tous
+  remédiés dans la fiche. MEDIUM : (M1) point 3, motif faux — 25 sites en ligne portent le message identique
+  `begin tx: {e}` ; motif corrigé (hors dette de l'epic, plafond atteint), passage tracé (AC-11 point 9), C-6-3
+  annoté ; (M2) `availableFormBoxes` n'existe pas (`proposedFormBoxes`, `vat-codes.rules.ts:78-86`) ; inventaire
+  complété (`:48` du test, auto-tests d'extracteur de G31 sur `OUVERTURE_NON_PROPOSES`, liste vide refusée par
+  `liste_sur_une_ligne`) et AC-2 tranchée : la constante disparaît ; (M3) garde `i18n-libelle-en-dur.test.ts`
+  (`CANDIDATES_ATTENDUES`) omise : AC-6, T3, pièges ; (M4) manuel : `rapports-comptables.tex:604-606` cite le 200,
+  `securite.tex:70` porte « Epic TVA-1 » (81-1b) : AC-2, AC-10 étendue à tout `docs/` ; (M5) conception § 1.1
+  contredit § 3.1 sur le 200 : question produit Q-6-1 ; (M6) dette C-1-7 (`ABSENCES_ADMISES_EPIC_37`, « laissé à une
+  story de dette ») ni absorbée ni tracée : AC-11 point 8 ; (M7) la branche part de l'epic sans 81-1b (les fichiers
+  de l'écran des codes n'y sont pas) et T0 ne fusionnait pas l'epic : en-tête et T0 ; (M8) DRY : une garde « de même
+  forme » que G32 devient G32 généralisée (fichier par table). LOW : référence d'AC (AC-3 → AC-1) et contrat d'API
+  (routes non publiées) ; emploi `:460` de `methodLabel` et appelants de l'écran des codes ; limite d'un code 200
+  employé (ni modifiable, ni désactivable) écrite à AC-4 ; test de `routes/tx.rs` décidé (fonction pure, C-6-5) ;
+  source du « total calculé » (§ 3.1, non `droit-tva.md`) ; en-têtes « 200 compris » listés ; forme imposée de
+  `VAT_METHOD_LABELS` ; rouge `q_taux_tva_date` déjà corrigé (`a9a40544b`) et issues peu coûteuses ; test liant
+  `form_boxes()` et `CHIFFRES_COUVERTS` ; littéraux 200 des auto-tests d'extracteur admis. Registre : C-6-5, Q-6-1,
+  annotation de C-6-3 et C-6-4. Rapport hors dépôt (`81-6-validate-p1.md`). Une passe P2 est requise (MEDIUM rendus).

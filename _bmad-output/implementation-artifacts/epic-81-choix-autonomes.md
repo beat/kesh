@@ -617,3 +617,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes aux copies identiques ; les sites en ligne aux messages
   différents restent. Alternative : tout unifier (écartée : changement de message observable). Réversible.
 - **C-6-4** — « Epic 81 » appliqué aussi à `docs/MULTI-TENANT-SCOPING-PATTERNS.md`. Réversible.
+  *(Annoté en validation P1 de 81-6, 2026-12-05 : C-6-3 — 25 sites en ligne portent le même message `begin tx: {e}` ;
+  ils restent hors périmètre parce qu'ils sont antérieurs à l'epic et que le plafond est atteint, leur passage est
+  tracé en issue (fiche, AC-11 point 9). C-6-4 — étendu à tout `docs/`, manuel compris (`securite.tex:70`).)*
+- **C-6-5** (validation P1) — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur,
+  éprouvée sur `sqlx::Error::PoolClosed`, sans base. Alternative : pool fermé dans un `#[sqlx::test]` (écartée : une
+  base pour éprouver un `format!`, et `commit` non couvert). Réversible.
+- **Q-6-1** (question produit, validation P1) — La conception se contredit sur le chiffre 200 : § 1.1 le cite parmi
+  les `form_box`, § 3.1 en fait un total calculé. *Proposition suivie* : § 3.1 (200 n'est le chiffre d'aucun code),
+  dans la ligne de C-1-27 et C-1b-1 ; § 1.1 à corriger au mainteneur. Réversible.
