@@ -2197,6 +2197,7 @@ async fn create_sub_account(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await

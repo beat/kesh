@@ -292,6 +292,7 @@ pub fn settlement_journal_lines(
             project_id: None,
             // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
             foreign: None,
+            vat: None,
         },
         NewJournalEntryLine {
             account_id: receivable_account_id,
@@ -299,6 +300,7 @@ pub fn settlement_journal_lines(
             credit: settled,
             project_id: None,
             foreign: None,
+            vat: None,
         },
     ];
     let mut fee_amount = Decimal::ZERO;
@@ -316,6 +318,7 @@ pub fn settlement_journal_lines(
             credit: fee.amount,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     let gap = paid - settled - fee_amount;
@@ -337,6 +340,7 @@ pub fn settlement_journal_lines(
             },
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     Ok(lines)
@@ -400,6 +404,7 @@ pub fn write_off_journal_lines(
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     if separate_gap {
@@ -422,6 +427,7 @@ pub fn write_off_journal_lines(
             },
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     if !vat_shares.is_empty() {
@@ -434,6 +440,7 @@ pub fn write_off_journal_lines(
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         }));
     }
     lines.push(NewJournalEntryLine {
@@ -442,6 +449,7 @@ pub fn write_off_journal_lines(
         credit: amount,
         project_id: None,
         foreign: None,
+        vat: None,
     });
     Ok(lines)
 }

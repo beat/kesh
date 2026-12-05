@@ -6,8 +6,11 @@
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
 	import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { getVatRates } from '$lib/features/vat-rates/vat-rates.store.svelte';
+	// Story tva1-2b (#395, AC-3) : le chargeur daté et le libellé d'option, par leur fichier.
+	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import type { VatRateResponse } from '$lib/features/vat-rates/vat-rates.types';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import type { LineDraft } from './form-helpers';
 	import {
 		foreignPurchaseVatEntry,
@@ -65,28 +68,37 @@
 	let ratePercent = $state<string | null>(null);
 	let counterpartyAccountId = $state<number | null>(null);
 
-	let rates = $state<VatRateResponse[]>([]);
-	let ratesLoaded = $state(false);
-
-	// Chargement paresseux des taux à la première ouverture du panneau.
-	async function ensureRates() {
-		if (ratesLoaded) return;
-		try {
-			rates = await getVatRates();
-		} catch {
-			rates = [];
-		} finally {
-			ratesLoaded = true;
-		}
-	}
+	/**
+	 * Story tva1-2b (#395, AC-3, C-2-13, C-2-16) — les taux de la DATE de l'écriture, par le
+	 * chargeur daté. Chargement paresseux gardé : rien tant que le panneau est fermé ; à
+	 * l'ouverture, la liste de `entryDate` ; panneau ouvert, rechargée quand `entryDate` change
+	 * et devient valide. Une `entryDate` non valide (vide, ou segment vidé pendant l'édition)
+	 * ne change pas la liste : la liste par défaut n'est chargée qu'au PREMIER chargement,
+	 * sans date valide (`chargerParDefaut`).
+	 */
+	const taux = new TauxALaDate();
+	const rates = $derived(taux.liste);
+	$effect(() => {
+		if (!expanded) return;
+		if (estDateStockable(entryDate)) taux.charger(entryDate);
+		else taux.chargerParDefaut();
+	});
 
 	function toggle() {
 		expanded = !expanded;
-		if (expanded) void ensureRates();
 	}
 
 	const configMissing = $derived(recoverableAccountId === null);
-	const noRates = $derived(ratesLoaded && rates.length === 0);
+	/**
+	 * « Aucun taux configuré » : la liste par défaut reçue vide, ou un échec sans liste reçue
+	 * (avec ou sans date) — validation P4, M-2 : un échec réseau ne se dit jamais comme une
+	 * date sans taux.
+	 */
+	const noRates = $derived(
+		taux.etat === 'error' || (taux.etat === 'loaded' && taux.date === null && rates.length === 0)
+	);
+	/** Une liste DATÉE reçue vide : aucun taux en vigueur à cette date (C-2-13). */
+	const noneAtDate = $derived(taux.etat === 'loaded' && taux.date !== null && rates.length === 0);
 
 	/** Libellé d'affichage d'un taux (rate formaté + catégorie, fallback robuste). */
 	function rateLabel(r: VatRateResponse): string {
@@ -98,6 +110,16 @@
 	}
 
 	const selectedRate = $derived(rates.find((r) => r.rate === ratePercent) ?? null);
+	/**
+	 * tva1-2b (validation P2, M-3) — le taux choisi n'est plus dans la liste rechargée : il est
+	 * gardé ET montré (déclencheur et liste), marqué « (non valide au …) » ; jamais changé ni
+	 * vidé en silence, l'insertion reste permise (aucune garde serveur, tva1-2a, AC-8).
+	 */
+	const keptRateLabel = $derived(
+		ratePercent !== null && selectedRate === null
+			? libelleTauxHorsDate(ratePercent, taux.date)
+			: null
+	);
 
 	// HT valide ssi clair à la lecture du journal ET arrondi au centime strictement
 	// > 0 : un HT sub-centime (ex. 0.001) arrondirait la ligne de charge à 0.00 →
@@ -186,9 +208,10 @@
 	});
 	const fxPreviewError = $derived(fxPreview !== null && 'error' in fxPreview ? fxPreview.error : null);
 
+	// tva1-2b (validation P3, M-1) : `noRates` n'entre plus ici — sans liste ni taux choisi,
+	// `ratePercent` est nul et rien ne s'insère ; un taux choisi gardé reste insérable.
 	const canInsert = $derived(
 		!configMissing &&
-			!noRates &&
 			chargeAccountId !== null &&
 			counterpartyAccountId !== null &&
 			ratePercent !== null &&
@@ -270,6 +293,14 @@
 						'Aucun taux de TVA configuré — voir Paramètres → Taux de TVA.'
 					)}
 				</p>
+			{:else if noneAtDate && taux.date !== null}
+				<p class="text-sm text-destructive" data-testid="vat-purchase-none-at-date">
+					{i18nMsg(
+						'common-vat-rates-none-at-date',
+						'Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).',
+						{ date: formatSwissDate(taux.date) }
+					)}
+				</p>
 			{/if}
 
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -339,12 +370,17 @@
 						<Select.Trigger id="{uid}-rate" data-testid="vat-purchase-rate">
 							{selectedRate
 								? rateLabel(selectedRate)
-								: i18nMsg('vat-purchase-rate-placeholder', 'Choisir un taux')}
+								: (keptRateLabel ?? i18nMsg('vat-purchase-rate-placeholder', 'Choisir un taux'))}
 						</Select.Trigger>
 						<Select.Content>
 							{#each rates as r (r.id)}
 								<Select.Item value={r.rate}>{rateLabel(r)}</Select.Item>
 							{/each}
+							<!-- tva1-2b (#395, AC-3) : le taux choisi, absent de la liste de la date,
+							     reste proposé, marqué. -->
+							{#if keptRateLabel !== null && ratePercent !== null}
+								<Select.Item value={ratePercent}>{keptRateLabel}</Select.Item>
+							{/if}
 						</Select.Content>
 					</Select.Root>
 				</div>

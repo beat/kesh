@@ -539,6 +539,7 @@ pub async fn seed_default_swiss_rates(pool: &MySqlPool, company_id: i64) -> Resu
 #[cfg(test)]
 mod tests {
     use super::DEFAULT_SWISS_RATES;
+    use kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023;
 
     /// Forme LaTeX d'un taux en centièmes de pour-cent : `810` → `8.1\%`, `0` → `0\%`.
     fn forme_latex(centiemes: i64) -> String {
@@ -559,6 +560,14 @@ mod tests {
     /// (2,5 %, 3,7 %, 7,7 %) ne survit dans un manuel, **quelle que soit sa
     /// graphie** : point ou virgule, zéro final, espace ou `\%` (revue de code
     /// P1, B-5 — la première version ne reconnaissait que `X.Y\%`).
+    ///
+    /// **Exception, Story tva1-1b (#394, AC-3, C-1b-7)** : les taux 2018-2023 que le jeu suisse
+    /// installe (`TAUX_SUISSES_2018_2023`) se citent dans un chapitre du manuel utilisateur (`chapitres/utilisateur/`), **et là seulement**,
+    /// à l'intérieur du bloc marqué `% taux-2018-2023:debut` … `% taux-2018-2023:fin` (patron
+    /// de `bloc_marque`, G23) : G1 retire ce bloc avant de chercher les taux périmés, échoue si
+    /// un marqueur manque, s'il n'est pas fermé ou si le bloc est vide, et exige que le bloc cite
+    /// les trois taux non nuls sous la forme de [`forme_latex`]. Les autres `.tex` se jugent sans
+    /// retrait. **Un taux 2018-2023 ne s'écrit donc dans un manuel qu'à l'intérieur du bloc.**
     ///
     /// Test pur (`#[test]`, sans base) : il lit les `.tex` depuis le dépôt.
     ///
@@ -608,6 +617,43 @@ mod tests {
             );
         }
         let utilisateur = dir.join("chapitres/utilisateur");
+        // Le bloc 2018-2023 (tva1-1b, AC-3) : un seul fichier le porte, un chapitre du manuel
+        // utilisateur ; il en est retiré avant la recherche des taux périmés.
+        let mut porteurs = 0;
+        let mut bloc_2018_2023 = String::new();
+        let textes: Vec<(std::path::PathBuf, String)> = textes
+            .into_iter()
+            .map(|(c, t)| {
+                if !t.contains(DEBUT_BLOC_2018_2023) && !t.contains(FIN_BLOC_2018_2023) {
+                    return (c, t);
+                }
+                assert!(
+                    c.starts_with(&utilisateur),
+                    "bloc « {DEBUT_BLOC_2018_2023} » hors du manuel utilisateur : {}",
+                    c.display()
+                );
+                let (reste, bloc) =
+                    sans_le_bloc_2018_2023(&t).unwrap_or_else(|e| panic!("{} : {e}", c.display()));
+                porteurs += 1;
+                bloc_2018_2023 = bloc.to_string();
+                (c, reste)
+            })
+            .collect();
+        assert_eq!(
+            porteurs, 1,
+            "bloc « {DEBUT_BLOC_2018_2023} » : un seul chapitre doit le porter"
+        );
+        for taux in TAUX_SUISSES_2018_2023
+            .iter()
+            .filter(|t| t.rate_centiemes != 0)
+        {
+            let forme = forme_latex(taux.rate_centiemes);
+            assert!(
+                bloc_2018_2023.contains(&forme),
+                "taux 2018-2023 {} ({forme}) absent du bloc « {DEBUT_BLOC_2018_2023} »",
+                taux.category
+            );
+        }
         for repere in ["\\textbf{Taux TVA}", "\\textbf{TVA due} : la TVA facturée"] {
             let ligne = textes
                 .iter()
@@ -636,6 +682,59 @@ mod tests {
             "fichiers lus : {}, chapitres listés : {}",
             textes.len(),
             liste.len()
+        );
+    }
+
+    /// Marqueurs du seul passage où les taux 2018-2023 se citent (Story tva1-1b, AC-3).
+    const DEBUT_BLOC_2018_2023: &str = "% taux-2018-2023:debut";
+    const FIN_BLOC_2018_2023: &str = "% taux-2018-2023:fin";
+
+    /// **Fonction pure de G1** — le source LaTeX **sans** le bloc marqué, et le bloc. Erreur si
+    /// un marqueur manque ou est répété, si la fin précède le début (bloc non fermé), ou si le
+    /// bloc est vide — jamais un retrait muet.
+    fn sans_le_bloc_2018_2023(source: &str) -> Result<(String, &str), String> {
+        for marqueur in [DEBUT_BLOC_2018_2023, FIN_BLOC_2018_2023] {
+            match source.matches(marqueur).count() {
+                0 => return Err(format!("marqueur « {marqueur} » absent")),
+                1 => {}
+                n => return Err(format!("marqueur « {marqueur} » répété {n} fois")),
+            }
+        }
+        let i = source.find(DEBUT_BLOC_2018_2023).expect("compté") + DEBUT_BLOC_2018_2023.len();
+        let j = source[i..]
+            .find(FIN_BLOC_2018_2023)
+            .map(|j| i + j)
+            .ok_or_else(|| format!("bloc « {DEBUT_BLOC_2018_2023} » non fermé"))?;
+        let bloc = &source[i..j];
+        if bloc.trim().is_empty() {
+            return Err(format!("bloc « {DEBUT_BLOC_2018_2023} » vide"));
+        }
+        let debut = i - DEBUT_BLOC_2018_2023.len();
+        let fin = j + FIN_BLOC_2018_2023.len();
+        Ok((format!("{}{}", &source[..debut], &source[fin..]), bloc))
+    }
+
+    /// Témoins de [`sans_le_bloc_2018_2023`] sur textes fabriqués.
+    #[test]
+    fn g1_le_retrait_du_bloc_2018_2023_echoue_fort() {
+        let ok = "avant\n% taux-2018-2023:debut\n7.7\\%\n% taux-2018-2023:fin\napres";
+        let (reste, bloc) = sans_le_bloc_2018_2023(ok).unwrap();
+        assert_eq!(reste, "avant\n\napres");
+        assert_eq!(bloc, "\n7.7\\%\n");
+        // Marqueur absent, répété, fin avant début (non fermé), bloc vide.
+        assert!(sans_le_bloc_2018_2023("% taux-2018-2023:debut\nx\n").is_err());
+        assert!(sans_le_bloc_2018_2023("x\n% taux-2018-2023:fin\n").is_err());
+        assert!(
+            sans_le_bloc_2018_2023(
+                "% taux-2018-2023:debut\na\n% taux-2018-2023:fin\n% taux-2018-2023:debut\n"
+            )
+            .is_err()
+        );
+        assert!(
+            sans_le_bloc_2018_2023("% taux-2018-2023:fin\na\n% taux-2018-2023:debut\n").is_err()
+        );
+        assert!(
+            sans_le_bloc_2018_2023("% taux-2018-2023:debut\n  \n% taux-2018-2023:fin").is_err()
         );
     }
 }

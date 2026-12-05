@@ -632,7 +632,6 @@ product-error-name-too-long = Name must be at most 255 characters
 product-error-price-required = Price is required
 product-error-price-negative = Price must be positive or zero
 product-error-price-invalid = Invalid price format
-product-error-vat-invalid = VAT rate not allowed
 product-error-vat-loading = Loading VAT rates, please wait…
 product-error-vat-fetch-failed = Unable to load VAT rates. Check your network connection and reload the page.
 product-error-name-duplicate = A product with this name already exists
@@ -741,7 +740,6 @@ invoice-error-contact-required = Please select a contact
 invoice-error-contact-invalid = Contact not found
 invoice-error-quantity-positive = Quantity must be strictly positive
 invoice-error-description-required = Description is required
-invoice-error-vat-invalid = VAT rate not allowed. Accepted: 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = This invoice can no longer be edited
 invoice-product-picker-title = Select a product
 invoice-product-picker-search = Search product…
@@ -3033,8 +3031,6 @@ invoice-project-archived = Analytical account archived
 invoice-project-current = Current analytical account
 invoice-project-none = — None
 invoice-line-revenue-account-default = { $account } (company default)
-invoice-line-vat-rate-disabled-option = { $rate }% (deactivated)
-invoice-line-vat-rate-disabled-error = Line { $line }: the VAT rate { $rate }% has been deactivated. Choose an active rate.
 invoice-line-unit-price-ambiguous-error = Line { $line }: ambiguous unit price — write 1'250 for one thousand two hundred fifty francs, or 1.2500 for one franc and 25 centimes.
 invoice-line-unit-price-unreadable-error = Line { $line }: unreadable unit price — digits, apostrophe for thousands (1'250), point or comma for decimals, at most four decimals.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4873,13 +4869,126 @@ audit-log-action-vat-code-swiss-set-installed = Swiss set of VAT codes installed
 error-vat-code-duplicate = The VAT code “{ $code }” already exists in this company.
 error-vat-code-in-use = This VAT code is in use: it cannot be deleted, and its kind, box, category and methods cannot change (it can be deactivated).
 
+## Story tva1-4a (Epic 81, #396) — coded journal entry line and default VAT code
+## of an account. `field`: the API field.
+error-vat-role-deferred-not-supported = Deferred VAT roles (base_deferred, tax_deferred) are not supported yet: use base or tax.
+error-vat-default-on-vat-account = A VAT account does not carry a default VAT code.
+error-vat-code-reference-unknown = { $field }: VAT code unknown in the company.
+error-vat-code-reference-inactive = { $field }: this VAT code is deactivated.
+
+## Story tva1-1b (Epic TVA-1, #394) — Settings → VAT codes screen.
+vat-codes-title = VAT codes
+vat-codes-settings-card = VAT codes say what each transaction is for the VAT return (sales, input tax, exemptions, outside the scope); install the Swiss set here.
+vat-codes-subtitle = A code says what a transaction is for the VAT return; the rate follows from the code's category on the date of the transaction.
+vat-codes-new = New code
+vat-codes-install = Install the Swiss set
+vat-codes-show-inactive = Show inactive codes
+vat-codes-load-error = The VAT codes could not be loaded.
+vat-codes-empty = No VAT code. Install the Swiss set or create a code.
+vat-codes-col-code = Code
+vat-codes-col-label = Label
+vat-codes-col-form-box = Box
+vat-codes-col-category = Category
+vat-codes-col-methods = Methods
+vat-codes-col-deductible = Deductible share
+vat-codes-col-status = Status
+vat-codes-col-actions = Actions
+vat-codes-active = Active
+vat-codes-inactive = Inactive
+vat-codes-in-use = in use
+vat-codes-deactivate = Deactivate
+vat-codes-reactivate = Reactivate
+vat-codes-delete = Delete
+vat-codes-saved = VAT code saved.
+vat-codes-deactivated = VAT code deactivated.
+vat-codes-reactivated = VAT code reactivated.
+vat-codes-deleted = VAT code deleted.
+vat-codes-delete-title = Delete this VAT code?
+vat-codes-delete-body = The code { $code } ({ $label }) will be deleted. This deletion cannot be undone.
+vat-codes-delete-confirm = Delete permanently
+vat-codes-install-title = Install the Swiss set?
+vat-codes-install-body = Kesh adds to the company the codes of the Swiss set and the VAT rates from 2018 to 2023 that it lacks. It changes nothing that exists: a code or a rate already present is left as it is. The report then says what was added and what was skipped.
+vat-codes-install-confirm = Install
+vat-codes-report-title = Swiss set: report
+vat-codes-report-codes-installed = Codes installed ({ $count })
+vat-codes-report-codes-skipped = Codes skipped, already present ({ $count })
+vat-codes-report-rates-installed = Rates installed ({ $count })
+vat-codes-report-rates-skipped = Rates skipped ({ $count })
+vat-codes-report-none = none
+vat-codes-report-rate = { $category }, from { $date }
+vat-codes-report-reason-exists = already present
+vat-codes-report-reason-overlap = an active rate of the category already covers the period
+vat-codes-report-close = Close
+vat-codes-dialog-new = New VAT code
+vat-codes-dialog-edit = Edit the VAT code
+vat-codes-frozen-reason = This code is in use: its kind, box, category and methods can no longer change. Its code, label, deductible share, status and equivalences remain editable.
+vat-codes-field-code = Code
+vat-codes-field-label = Label
+vat-codes-field-kind = Kind
+vat-codes-field-form-box = Box of the form
+vat-codes-field-category = Rate category
+vat-codes-field-methods = Accounting methods
+vat-codes-field-deductible = Deductible share (%)
+vat-codes-field-active = Active
+vat-codes-field-equivalences = Equivalences
+vat-codes-equivalence-hint = For a method this code does not cover, the code that stands in for it.
+vat-codes-equivalence-none = None
+vat-codes-inactive-mark = (inactive)
+vat-codes-form-box-by-rate = by rate
+vat-codes-err-code-required = Enter the code.
+vat-codes-err-code-too-long = The code cannot exceed 16 characters.
+vat-codes-err-label-required = Enter the label.
+vat-codes-err-label-too-long = The label cannot exceed 128 characters.
+vat-codes-err-kind-required = Choose the kind.
+vat-codes-err-form-box-required = This kind requires a box of the form.
+vat-codes-err-form-box-not-allowed = This box of the form is not allowed for this kind.
+vat-codes-err-category-required = This code requires a rate category.
+vat-codes-err-category-forbidden = This code allows no rate category: the box states the regime.
+vat-codes-err-methods-required = Tick at least one accounting method.
+vat-codes-err-deductible-required = Enter the deductible share.
+vat-codes-err-deductible-invalid = The deductible share must be a number.
+vat-codes-err-deductible-range = The deductible share must be between 0 and 100.
+vat-codes-err-deductible-decimals = The deductible share cannot have more than two decimals.
+vat-codes-kind-sale = Sales
+vat-codes-kind-purchase = Input tax
+vat-codes-kind-acquisition = Acquisition tax
+vat-codes-kind-outside = Outside the scope
+vat-codes-kind-correction = Corrections
+vat-codes-method-effective = Effective method
+vat-codes-method-net-tax-rate = Net tax rates
+vat-codes-method-flat-rate = Flat tax rates
+vat-codes-box-200 = Total consideration
+vat-codes-box-205 = Supplies for which the taxpayer has opted
+vat-codes-box-220 = Exempt supplies (exports, art. 23 VATA)
+vat-codes-box-221 = Supplies provided abroad
+vat-codes-box-225 = Notification procedure
+vat-codes-box-230 = Supplies excluded from the tax
+vat-codes-box-280 = Miscellaneous
+vat-codes-box-383 = Acquisition tax
+vat-codes-box-400 = Input tax on materials and services
+vat-codes-box-405 = Input tax on investments
+vat-codes-box-410 = Subsequent input tax relief
+vat-codes-box-415 = Input tax corrections
+vat-codes-box-420 = Input tax reductions
+vat-codes-box-900 = Subsidies
+vat-codes-box-910 = Donations, dividends, compensation
+
 ## Story tva1-2a (Epic TVA-1, #395) — VAT rate checked at the date: the three
 ## `VAT_RATE_NOT_VALID_AT_DATE` refusals (document, credit note, product).
-error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }%. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes, which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
-error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates }% (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes, which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
+error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }%. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
+error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates }% (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
 error-vat-rate-not-valid-today = VAT rate not valid: { $rates }% (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
 
 reminders-error-pdf-with-message = { $label }: { $message }
+
+## Story tva1-2b (Epic TVA-1, #395) — VAT rate at the date, screens: refusal of an
+## invoice line, label of a rate outside the date, purchase assistant without a rate at
+## the date, product rate no longer in force.
+invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate }% is not in force on { $date }. Choose a rate valid on that date.
+common-vat-rate-option-not-valid-at-date = { $rate }% (not valid on { $date })
+common-vat-rates-none-at-date = No VAT rate in force on { $date }. For a date from 2018 to 2023, the administrator installs the Swiss set (Settings → VAT codes); otherwise they enter the dated rate (Settings → VAT rates).
+product-vat-rate-expired-option = { $rate }% (no longer in force)
+product-vat-rate-expired-error = The VAT rate { $rate }% is no longer in force. Choose a rate in force.
 
 ## Story tva1-3 (Epic TVA-1) — VAT settings: registrations, settings per year,
 ## warnings and refusals.

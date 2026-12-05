@@ -632,7 +632,6 @@ product-error-name-too-long = Der Name darf höchstens 255 Zeichen lang sein
 product-error-price-required = Preis ist erforderlich
 product-error-price-negative = Der Preis muss positiv oder null sein
 product-error-price-invalid = Ungültiges Preisformat
-product-error-vat-invalid = MWST-Satz nicht erlaubt
 product-error-vat-loading = MWST-Sätze werden geladen, bitte warten…
 product-error-vat-fetch-failed = MWST-Sätze konnten nicht geladen werden. Überprüfen Sie die Netzwerkverbindung und laden Sie die Seite neu.
 product-error-name-duplicate = Ein Produkt mit diesem Namen existiert bereits
@@ -741,7 +740,6 @@ invoice-error-contact-required = Bitte wählen Sie einen Kontakt
 invoice-error-contact-invalid = Kontakt nicht gefunden
 invoice-error-quantity-positive = Die Menge muss streng positiv sein
 invoice-error-description-required = Die Beschreibung ist obligatorisch
-invoice-error-vat-invalid = MWST-Satz nicht erlaubt. Akzeptiert: 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = Diese Rechnung kann nicht mehr geändert werden
 invoice-product-picker-title = Produkt auswählen
 invoice-product-picker-search = Produkt suchen…
@@ -3028,8 +3026,6 @@ invoice-project-archived = Analytisches Konto archiviert
 invoice-project-current = Aktuelles analytisches Konto
 invoice-project-none = — Keines
 invoice-line-revenue-account-default = { $account } (Standard der Firma)
-invoice-line-vat-rate-disabled-option = { $rate }% (deaktiviert)
-invoice-line-vat-rate-disabled-error = Zeile { $line }: Der MWST-Satz { $rate }% wurde deaktiviert. Wählen Sie einen aktiven Satz.
 invoice-line-unit-price-ambiguous-error = Zeile { $line }: mehrdeutiger Einzelpreis — schreiben Sie 1'250 für eintausendzweihundertfünfzig Franken oder 1.2500 für einen Franken und 25 Rappen.
 invoice-line-unit-price-unreadable-error = Zeile { $line }: unlesbarer Einzelpreis — Ziffern, Apostroph als Tausendertrennzeichen (1'250), Punkt oder Komma als Dezimaltrennzeichen, höchstens vier Nachkommastellen.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4867,13 +4863,126 @@ audit-log-action-vat-code-swiss-set-installed = Schweizer Satz von MWST-Codes in
 error-vat-code-duplicate = Der MWST-Code « { $code } » besteht in dieser Firma bereits.
 error-vat-code-in-use = Dieser MWST-Code wird verwendet: Er lässt sich nicht löschen und ändert weder Art, Ziffer, Kategorie noch Methoden (er lässt sich deaktivieren).
 
+## Story tva1-4a (Epic 81, #396) — codierte Buchungszeile und Standard-MWST-Code
+## eines Kontos. `field`: das Feld der API.
+error-vat-role-deferred-not-supported = Aufgeschobene MWST-Rollen (base_deferred, tax_deferred) werden noch nicht unterstützt: Verwenden Sie base oder tax.
+error-vat-default-on-vat-account = Ein MWST-Konto trägt keinen Standard-MWST-Code.
+error-vat-code-reference-unknown = { $field }: MWST-Code in der Firma unbekannt.
+error-vat-code-reference-inactive = { $field }: Dieser MWST-Code ist deaktiviert.
+
+## Story tva1-1b (Epic TVA-1, #394) — Bildschirm Einstellungen → MWST-Codes.
+vat-codes-title = MWST-Codes
+vat-codes-settings-card = Die MWST-Codes sagen, was jeder Vorgang für die Abrechnung ist (Verkäufe, Vorsteuer, Befreiungen, ausserhalb des Geltungsbereichs); installieren Sie hier den Schweizer Satz.
+vat-codes-subtitle = Ein Code sagt, was ein Vorgang für die MWST-Abrechnung ist; der Satz ergibt sich am Datum des Vorgangs aus der Kategorie des Codes.
+vat-codes-new = Neuer Code
+vat-codes-install = Schweizer Satz installieren
+vat-codes-show-inactive = Inaktive Codes anzeigen
+vat-codes-load-error = Die MWST-Codes konnten nicht geladen werden.
+vat-codes-empty = Kein MWST-Code. Installieren Sie den Schweizer Satz oder erfassen Sie einen Code.
+vat-codes-col-code = Code
+vat-codes-col-label = Bezeichnung
+vat-codes-col-form-box = Ziffer
+vat-codes-col-category = Kategorie
+vat-codes-col-methods = Methoden
+vat-codes-col-deductible = Abzugsfähiger Anteil
+vat-codes-col-status = Status
+vat-codes-col-actions = Aktionen
+vat-codes-active = Aktiv
+vat-codes-inactive = Inaktiv
+vat-codes-in-use = verwendet
+vat-codes-deactivate = Deaktivieren
+vat-codes-reactivate = Reaktivieren
+vat-codes-delete = Löschen
+vat-codes-saved = MWST-Code gespeichert.
+vat-codes-deactivated = MWST-Code deaktiviert.
+vat-codes-reactivated = MWST-Code reaktiviert.
+vat-codes-deleted = MWST-Code gelöscht.
+vat-codes-delete-title = Diesen MWST-Code löschen?
+vat-codes-delete-body = Der Code { $code } ({ $label }) wird gelöscht. Dieses Löschen kann nicht rückgängig gemacht werden.
+vat-codes-delete-confirm = Endgültig löschen
+vat-codes-install-title = Schweizer Satz installieren?
+vat-codes-install-body = Kesh fügt der Firma die Codes des Schweizer Satzes und die MWST-Sätze von 2018 bis 2023 hinzu, die ihr fehlen. Es ändert nichts Bestehendes: Ein bereits vorhandener Code oder Satz bleibt unverändert. Der Bericht sagt danach, was hinzugefügt und was übergangen wurde.
+vat-codes-install-confirm = Installieren
+vat-codes-report-title = Schweizer Satz: Bericht
+vat-codes-report-codes-installed = Installierte Codes ({ $count })
+vat-codes-report-codes-skipped = Übergangene Codes, bereits vorhanden ({ $count })
+vat-codes-report-rates-installed = Installierte Sätze ({ $count })
+vat-codes-report-rates-skipped = Übergangene Sätze ({ $count })
+vat-codes-report-none = keine
+vat-codes-report-rate = { $category }, ab { $date }
+vat-codes-report-reason-exists = bereits vorhanden
+vat-codes-report-reason-overlap = ein aktiver Satz der Kategorie deckt den Zeitraum bereits ab
+vat-codes-report-close = Schliessen
+vat-codes-dialog-new = Neuer MWST-Code
+vat-codes-dialog-edit = MWST-Code bearbeiten
+vat-codes-frozen-reason = Dieser Code wird verwendet: Art, Ziffer, Kategorie und Methoden lassen sich nicht mehr ändern. Code, Bezeichnung, abzugsfähiger Anteil, Status und Entsprechungen bleiben änderbar.
+vat-codes-field-code = Code
+vat-codes-field-label = Bezeichnung
+vat-codes-field-kind = Art
+vat-codes-field-form-box = Ziffer des Formulars
+vat-codes-field-category = Satzkategorie
+vat-codes-field-methods = Abrechnungsmethoden
+vat-codes-field-deductible = Abzugsfähiger Anteil (%)
+vat-codes-field-active = Aktiv
+vat-codes-field-equivalences = Entsprechungen
+vat-codes-equivalence-hint = Für eine Methode, die dieser Code nicht abdeckt, der Code, der an seine Stelle tritt.
+vat-codes-equivalence-none = Keine
+vat-codes-inactive-mark = (inaktiv)
+vat-codes-form-box-by-rate = nach Satz
+vat-codes-err-code-required = Erfassen Sie den Code.
+vat-codes-err-code-too-long = Der Code darf höchstens 16 Zeichen lang sein.
+vat-codes-err-label-required = Erfassen Sie die Bezeichnung.
+vat-codes-err-label-too-long = Die Bezeichnung darf höchstens 128 Zeichen lang sein.
+vat-codes-err-kind-required = Wählen Sie die Art.
+vat-codes-err-form-box-required = Diese Art verlangt eine Ziffer des Formulars.
+vat-codes-err-form-box-not-allowed = Diese Ziffer des Formulars ist für diese Art nicht zulässig.
+vat-codes-err-category-required = Dieser Code verlangt eine Satzkategorie.
+vat-codes-err-category-forbidden = Dieser Code lässt keine Satzkategorie zu: Die Ziffer bestimmt die Regelung.
+vat-codes-err-methods-required = Kreuzen Sie mindestens eine Abrechnungsmethode an.
+vat-codes-err-deductible-required = Erfassen Sie den abzugsfähigen Anteil.
+vat-codes-err-deductible-invalid = Der abzugsfähige Anteil muss eine Zahl sein.
+vat-codes-err-deductible-range = Der abzugsfähige Anteil muss zwischen 0 und 100 liegen.
+vat-codes-err-deductible-decimals = Der abzugsfähige Anteil darf höchstens zwei Dezimalstellen haben.
+vat-codes-kind-sale = Verkäufe
+vat-codes-kind-purchase = Vorsteuer
+vat-codes-kind-acquisition = Bezugsteuer
+vat-codes-kind-outside = Ausserhalb des Geltungsbereichs
+vat-codes-kind-correction = Korrekturen
+vat-codes-method-effective = Effektive Methode
+vat-codes-method-net-tax-rate = Saldosteuersätze
+vat-codes-method-flat-rate = Pauschalsteuersätze
+vat-codes-box-200 = Total der Entgelte
+vat-codes-box-205 = Optierte Leistungen
+vat-codes-box-220 = Steuerbefreite Leistungen (Exporte, Art. 23 MWSTG)
+vat-codes-box-221 = Leistungen im Ausland
+vat-codes-box-225 = Meldeverfahren
+vat-codes-box-230 = Von der Steuer ausgenommene Leistungen
+vat-codes-box-280 = Diverses
+vat-codes-box-383 = Bezugsteuer
+vat-codes-box-400 = Vorsteuer auf Material- und Dienstleistungsaufwand
+vat-codes-box-405 = Vorsteuer auf Investitionen
+vat-codes-box-410 = Einlageentsteuerung
+vat-codes-box-415 = Vorsteuerkorrekturen
+vat-codes-box-420 = Vorsteuerkürzungen
+vat-codes-box-900 = Subventionen
+vat-codes-box-910 = Spenden, Dividenden, Schadenersatz
+
 ## Story tva1-2a (Epic TVA-1, #395) — MWST-Satz am Datum geprüft: die drei
 ## Ablehnungen `VAT_RATE_NOT_VALID_AT_DATE` (Beleg, Gutschrift, Artikel).
-error-vat-rate-not-valid-at-date = MWST-Satz am { $date } nicht in Kraft: { $rates } %. Wählen Sie einen an diesem Datum gültigen Satz; für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes, der deren Sätze anlegt; andernfalls (auch für ein Datum vor 2018, das der Satz nicht abdeckt) erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet.
-error-vat-rate-not-valid-at-invoice-date = Die Gutschrift übernimmt die Sätze der Rechnung vom { $date }. Abgelehnte Sätze: { $rates } % (an diesem Datum nicht in Kraft oder seither deaktiviert). Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes, der deren Sätze anlegt; für ein Datum vor 2018 oder einen nie erfassten Satz erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet; ein deaktivierter Satz lässt sich nicht über die Oberfläche reaktivieren: nur eine Anfrage einer angemeldeten Administratorin oder eines angemeldeten Administrators an die API stellt ihn wieder her (PUT auf /api/v1/vat-rates/ gefolgt von der Kennung des Satzes, aktiv auf wahr, mit seiner aktuellen Bezeichnung, seinem aktuellen Gültigkeitsende und seiner aktuellen Version).
+error-vat-rate-not-valid-at-date = MWST-Satz am { $date } nicht in Kraft: { $rates } %. Wählen Sie einen an diesem Datum gültigen Satz; für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes (Einstellungen → MWST-Codes → Schweizer Satz installieren), der deren Sätze anlegt; andernfalls (auch für ein Datum vor 2018, das der Satz nicht abdeckt) erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet.
+error-vat-rate-not-valid-at-invoice-date = Die Gutschrift übernimmt die Sätze der Rechnung vom { $date }. Abgelehnte Sätze: { $rates } % (an diesem Datum nicht in Kraft oder seither deaktiviert). Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes (Einstellungen → MWST-Codes → Schweizer Satz installieren), der deren Sätze anlegt; für ein Datum vor 2018 oder einen nie erfassten Satz erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet; ein deaktivierter Satz lässt sich nicht über die Oberfläche reaktivieren: nur eine Anfrage einer angemeldeten Administratorin oder eines angemeldeten Administrators an die API stellt ihn wieder her (PUT auf /api/v1/vat-rates/ gefolgt von der Kennung des Satzes, aktiv auf wahr, mit seiner aktuellen Bezeichnung, seinem aktuellen Gültigkeitsende und seiner aktuellen Version).
 error-vat-rate-not-valid-today = MWST-Satz nicht gültig: { $rates } % (abgelaufen, deaktiviert oder der Firma unbekannt). Ein Artikel kann nur einen heute oder später gültigen Satz tragen; wählen Sie einen geltenden Satz.
 
 reminders-error-pdf-with-message = { $label }: { $message }
+
+## Story tva1-2b (Epic TVA-1, #395) — MWST-Satz am Datum, Bildschirme: Ablehnung einer
+## Rechnungszeile, Bezeichnung eines Satzes ausserhalb des Datums, Assistent ohne Satz am
+## Datum, nicht mehr geltender Artikelsatz.
+invoice-line-vat-rate-not-valid-at-date-error = Zeile { $line }: Der MWST-Satz { $rate }% ist am { $date } nicht in Kraft. Wählen Sie einen an diesem Datum gültigen Satz.
+common-vat-rate-option-not-valid-at-date = { $rate }% (am { $date } nicht gültig)
+common-vat-rates-none-at-date = Am { $date } ist kein MWST-Satz in Kraft. Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz (Einstellungen → MWST-Codes); andernfalls erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze).
+product-vat-rate-expired-option = { $rate }% (nicht mehr in Kraft)
+product-vat-rate-expired-error = Der MWST-Satz { $rate }% ist nicht mehr in Kraft. Wählen Sie einen geltenden Satz.
 
 ## Story tva1-3 (Epic TVA-1) — MWST-Einstellungen: Eintragungen, Einstellungen pro
 ## Jahr, Hinweise und Ablehnungen.

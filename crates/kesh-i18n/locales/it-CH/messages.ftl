@@ -632,7 +632,6 @@ product-error-name-too-long = Il nome può avere al massimo 255 caratteri
 product-error-price-required = Il prezzo è obbligatorio
 product-error-price-negative = Il prezzo deve essere positivo o zero
 product-error-price-invalid = Formato del prezzo non valido
-product-error-vat-invalid = Aliquota IVA non consentita
 product-error-vat-loading = Caricamento delle aliquote IVA in corso, attendere…
 product-error-vat-fetch-failed = Impossibile caricare le aliquote IVA. Controlla la connessione di rete e ricarica la pagina.
 product-error-name-duplicate = Esiste già un prodotto con questo nome
@@ -741,7 +740,6 @@ invoice-error-contact-required = Selezionare un contatto
 invoice-error-contact-invalid = Contatto non trovato
 invoice-error-quantity-positive = La quantità deve essere strettamente positiva
 invoice-error-description-required = La descrizione è obbligatoria
-invoice-error-vat-invalid = Aliquota IVA non consentita. Valori: 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = Questa fattura non può più essere modificata
 invoice-product-picker-title = Seleziona prodotto
 invoice-product-picker-search = Cerca prodotto…
@@ -3026,8 +3024,6 @@ invoice-project-archived = Conto analitico archiviato
 invoice-project-current = Conto analitico attuale
 invoice-project-none = — Nessuno
 invoice-line-revenue-account-default = { $account } (predefinito della società)
-invoice-line-vat-rate-disabled-option = { $rate }% (disattivato)
-invoice-line-vat-rate-disabled-error = Riga { $line }: l’aliquota IVA { $rate }% è stata disattivata. Scegliete un’aliquota attiva.
 invoice-line-unit-price-ambiguous-error = Riga { $line }: prezzo unitario ambiguo — scrivete 1'250 per milleduecentocinquanta franchi, o 1.2500 per un franco e 25 centesimi.
 invoice-line-unit-price-unreadable-error = Riga { $line }: prezzo unitario illeggibile — cifre, apostrofo delle migliaia (1'250), punto o virgola decimale, al massimo quattro decimali.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4868,13 +4864,126 @@ audit-log-action-vat-code-swiss-set-installed = Set svizzero di codici IVA insta
 error-vat-code-duplicate = Il codice IVA « { $code } » esiste già nella società.
 error-vat-code-in-use = Questo codice IVA è utilizzato: non si elimina e non cambia né genere, né cifra, né categoria, né metodi (si disattiva).
 
+## Story tva1-4a (Epic 81, #396) — riga di registrazione codificata e codice IVA
+## predefinito di un conto. `field`: il campo dell’API.
+error-vat-role-deferred-not-supported = I ruoli IVA differiti (base_deferred, tax_deferred) non sono ancora supportati: usate base o tax.
+error-vat-default-on-vat-account = Un conto IVA non porta un codice IVA predefinito.
+error-vat-code-reference-unknown = { $field }: codice IVA sconosciuto nella società.
+error-vat-code-reference-inactive = { $field }: questo codice IVA è disattivato.
+
+## Story tva1-1b (Epic TVA-1, #394) — schermata Impostazioni → Codici IVA.
+vat-codes-title = Codici IVA
+vat-codes-settings-card = I codici IVA dicono che cos’è ogni operazione per il rendiconto (vendite, imposta precedente, esenzioni, fuori campo); installate qui il set svizzero.
+vat-codes-subtitle = Un codice dice che cos'è un'operazione per il rendiconto IVA; l'aliquota ne deriva alla data dell'operazione, dalla categoria del codice.
+vat-codes-new = Nuovo codice
+vat-codes-install = Installare il set svizzero
+vat-codes-show-inactive = Mostrare i codici inattivi
+vat-codes-load-error = Impossibile caricare i codici IVA.
+vat-codes-empty = Nessun codice IVA. Installate il set svizzero o create un codice.
+vat-codes-col-code = Codice
+vat-codes-col-label = Descrizione
+vat-codes-col-form-box = Cifra
+vat-codes-col-category = Categoria
+vat-codes-col-methods = Metodi
+vat-codes-col-deductible = Quota deducibile
+vat-codes-col-status = Stato
+vat-codes-col-actions = Azioni
+vat-codes-active = Attivo
+vat-codes-inactive = Inattivo
+vat-codes-in-use = utilizzato
+vat-codes-deactivate = Disattivare
+vat-codes-reactivate = Riattivare
+vat-codes-delete = Eliminare
+vat-codes-saved = Codice IVA registrato.
+vat-codes-deactivated = Codice IVA disattivato.
+vat-codes-reactivated = Codice IVA riattivato.
+vat-codes-deleted = Codice IVA eliminato.
+vat-codes-delete-title = Eliminare questo codice IVA?
+vat-codes-delete-body = Il codice { $code } ({ $label }) sarà eliminato. Questa eliminazione non può essere annullata.
+vat-codes-delete-confirm = Eliminare definitivamente
+vat-codes-install-title = Installare il set svizzero?
+vat-codes-install-body = Kesh aggiunge alla società i codici del set svizzero e le aliquote IVA dal 2018 al 2023 che le mancano. Non modifica nulla di ciò che esiste: un codice o un'aliquota già presente è lasciato tale e quale. Il resoconto dice poi che cosa è stato aggiunto e che cosa è stato ignorato.
+vat-codes-install-confirm = Installare
+vat-codes-report-title = Set svizzero: resoconto
+vat-codes-report-codes-installed = Codici installati ({ $count })
+vat-codes-report-codes-skipped = Codici ignorati, già presenti ({ $count })
+vat-codes-report-rates-installed = Aliquote installate ({ $count })
+vat-codes-report-rates-skipped = Aliquote ignorate ({ $count })
+vat-codes-report-none = nessuno
+vat-codes-report-rate = { $category }, dal { $date }
+vat-codes-report-reason-exists = già presente
+vat-codes-report-reason-overlap = un'aliquota attiva della categoria copre già il periodo
+vat-codes-report-close = Chiudere
+vat-codes-dialog-new = Nuovo codice IVA
+vat-codes-dialog-edit = Modificare il codice IVA
+vat-codes-frozen-reason = Questo codice è utilizzato: genere, cifra, categoria e metodi non si modificano più. Codice, descrizione, quota deducibile, stato ed equivalenze restano modificabili.
+vat-codes-field-code = Codice
+vat-codes-field-label = Descrizione
+vat-codes-field-kind = Genere
+vat-codes-field-form-box = Cifra del modulo
+vat-codes-field-category = Categoria d'aliquota
+vat-codes-field-methods = Metodi di rendiconto
+vat-codes-field-deductible = Quota deducibile (%)
+vat-codes-field-active = Attivo
+vat-codes-field-equivalences = Equivalenze
+vat-codes-equivalence-hint = Per un metodo che questo codice non copre, il codice che ne fa le veci.
+vat-codes-equivalence-none = Nessuna
+vat-codes-inactive-mark = (inattivo)
+vat-codes-form-box-by-rate = secondo l'aliquota
+vat-codes-err-code-required = Inserite il codice.
+vat-codes-err-code-too-long = Il codice non può superare 16 caratteri.
+vat-codes-err-label-required = Inserite la descrizione.
+vat-codes-err-label-too-long = La descrizione non può superare 128 caratteri.
+vat-codes-err-kind-required = Scegliete il genere.
+vat-codes-err-form-box-required = Questo genere richiede una cifra del modulo.
+vat-codes-err-form-box-not-allowed = Questa cifra del modulo non è ammessa per questo genere.
+vat-codes-err-category-required = Questo codice richiede una categoria d'aliquota.
+vat-codes-err-category-forbidden = Questo codice non ammette alcuna categoria d'aliquota: la cifra indica il regime.
+vat-codes-err-methods-required = Spuntate almeno un metodo di rendiconto.
+vat-codes-err-deductible-required = Inserite la quota deducibile.
+vat-codes-err-deductible-invalid = La quota deducibile deve essere un numero.
+vat-codes-err-deductible-range = La quota deducibile deve essere compresa tra 0 e 100.
+vat-codes-err-deductible-decimals = La quota deducibile non può avere più di due decimali.
+vat-codes-kind-sale = Vendite
+vat-codes-kind-purchase = Imposta precedente
+vat-codes-kind-acquisition = Acquisti di servizi
+vat-codes-kind-outside = Fuori campo
+vat-codes-kind-correction = Correzioni
+vat-codes-method-effective = Metodo effettivo
+vat-codes-method-net-tax-rate = Aliquote saldo
+vat-codes-method-flat-rate = Aliquote forfettarie
+vat-codes-box-200 = Totale delle controprestazioni
+vat-codes-box-205 = Prestazioni per le quali si è optato
+vat-codes-box-220 = Prestazioni esenti (esportazioni, art. 23 LIVA)
+vat-codes-box-221 = Prestazioni fornite all'estero
+vat-codes-box-225 = Procedura di notifica
+vat-codes-box-230 = Prestazioni escluse
+vat-codes-box-280 = Diversi
+vat-codes-box-383 = Imposta sull'acquisto
+vat-codes-box-400 = Imposta precedente su materiale e prestazioni di servizi
+vat-codes-box-405 = Imposta precedente sugli investimenti
+vat-codes-box-410 = Sgravio fiscale successivo
+vat-codes-box-415 = Correzioni dell'imposta precedente
+vat-codes-box-420 = Riduzioni della deduzione dell'imposta precedente
+vat-codes-box-900 = Sussidi
+vat-codes-box-910 = Doni, dividendi, risarcimenti
+
 ## Story tva1-2a (Epic TVA-1, #395) — aliquota IVA controllata alla data: i tre
 ## rifiuti `VAT_RATE_NOT_VALID_AT_DATE` (documento, nota di credito, articolo).
-error-vat-rate-not-valid-at-date = Aliquota IVA non in vigore al { $date }: { $rates } %. Scegliete un’aliquota valida a questa data; per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA, che ne pone le aliquote; altrimenti (anche per una data anteriore al 2018, che il set non copre) registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone.
-error-vat-rate-not-valid-at-invoice-date = La nota di credito riprende le aliquote della fattura del { $date }. Aliquote rifiutate: { $rates } % (non in vigore a questa data, o disattivate nel frattempo). Per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA, che ne pone le aliquote; per una data anteriore al 2018 o un’aliquota mai definita, registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone; un’aliquota disattivata non si riattiva dallo schermo: solo una richiesta di un amministratore connesso all’API la ripristina (PUT su /api/v1/vat-rates/ seguito dall’identificativo dell’aliquota, attiva a vero, rinviando la sua descrizione, la sua fine di validità e la sua versione attuali).
+error-vat-rate-not-valid-at-date = Aliquota IVA non in vigore al { $date }: { $rates } %. Scegliete un’aliquota valida a questa data; per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA (Impostazioni → Codici IVA → Installare il set svizzero), che ne pone le aliquote; altrimenti (anche per una data anteriore al 2018, che il set non copre) registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone.
+error-vat-rate-not-valid-at-invoice-date = La nota di credito riprende le aliquote della fattura del { $date }. Aliquote rifiutate: { $rates } % (non in vigore a questa data, o disattivate nel frattempo). Per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA (Impostazioni → Codici IVA → Installare il set svizzero), che ne pone le aliquote; per una data anteriore al 2018 o un’aliquota mai definita, registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone; un’aliquota disattivata non si riattiva dallo schermo: solo una richiesta di un amministratore connesso all’API la ripristina (PUT su /api/v1/vat-rates/ seguito dall’identificativo dell’aliquota, attiva a vero, rinviando la sua descrizione, la sua fine di validità e la sua versione attuali).
 error-vat-rate-not-valid-today = Aliquota IVA non valida: { $rates } % (scaduta, disattivata o sconosciuta alla società). Un articolo può portare solo un’aliquota valida oggi o in seguito; scegliete un’aliquota in vigore.
 
 reminders-error-pdf-with-message = { $label }: { $message }
+
+## Story tva1-2b (Epic TVA-1, #395) — aliquota alla data, schermi: rifiuto di una riga
+## di fattura, etichetta di un’aliquota fuori data, assistente senza aliquota alla data,
+## aliquota d’articolo non più in vigore.
+invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate }% non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
+common-vat-rate-option-not-valid-at-date = { $rate }% (non valida al { $date })
+common-vat-rates-none-at-date = Nessuna aliquota IVA in vigore al { $date }. Per una data dal 2018 al 2023, l’amministratore installa il set svizzero (Impostazioni → Codici IVA); altrimenti registra l’aliquota datata (Impostazioni → Aliquote IVA).
+product-vat-rate-expired-option = { $rate }% (non più in vigore)
+product-vat-rate-expired-error = L’aliquota IVA { $rate }% non è più in vigore. Scegliete un’aliquota in vigore.
 
 ## Story tva1-3 (Epic TVA-1) — Parametri IVA: iscrizioni, impostazioni per anno,
 ## avvisi e rifiuti.

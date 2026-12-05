@@ -15,6 +15,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
+	// Story tva1-1b (#394, AC-2) : libellé de catégorie par l'assistant partagé (DRY avec les codes TVA).
+	import { vatCategoryLabel as categoryLabel } from '$lib/shared/utils/vat-category-label';
 	import {
 		listVatRates,
 		createVatRate,
@@ -22,6 +24,10 @@
 		deactivateVatRate,
 		type VatRateResponse,
 	} from '$lib/features/vat-rates/vat-rates.api';
+	// Story tva1-2b (#395, AC-1, C-2-11) : après toute tentative de mutation, quelle qu'en soit
+	// l'issue, le cache des taux des formulaires est vidé — une bascule à moitié faite (PUT
+	// réussi, POST refusé ou d'issue inconnue) a changé l'état des taux.
+	import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';
 	import {
 		decimalOf,
 		validateRateInput,
@@ -52,11 +58,6 @@
 	let fRate = $state<RateInput>('');
 	let fValidFrom = $state('');
 	let fValidTo = $state('');
-
-	/** Libellé d'affichage d'une catégorie via sa clé i18n (fallback clé brute). */
-	function categoryLabel(category: string): string {
-		return i18nMsg(`vat-category-${category}`, category);
-	}
 
 	/** Libellé d'un taux : si `label` est une clé connue, la traduire, sinon afficher tel quel. */
 	function rateLabel(r: VatRateResponse): string {
@@ -177,6 +178,7 @@
 				? e.message
 				: i18nMsg('vat-rates-create-error', 'La création a échoué.');
 		} finally {
+			resetVatRatesCache();
 			submitting = false;
 		}
 	}
@@ -237,6 +239,7 @@
 			// Recharger : l'ancien a pu être clôturé même si la création a échoué.
 			await load();
 		} finally {
+			resetVatRatesCache();
 			submitting = false;
 		}
 	}
@@ -255,6 +258,7 @@
 					: i18nMsg('vat-rates-deactivate-error', 'La désactivation a échoué.'),
 			);
 		} finally {
+			resetVatRatesCache();
 			submitting = false;
 		}
 	}

@@ -78,7 +78,7 @@ pub enum FixtureError {
 /// Retourne `SeededCompany` avec tous les IDs nécessaires pour les tests
 /// downstream.
 /// Constructeur **de test** d'une ligne d'écriture en CHF (Story 37-3a) :
-/// sans projet, sans partie en devise. `NewJournalEntryLine` n'a pas de
+/// sans projet, sans partie en devise, sans TVA. `NewJournalEntryLine` n'a pas de
 /// `Default` (chaque site de production dit ce qu'il pose) ; les tests
 /// passent par ici, et un projet se pose par
 /// `NewJournalEntryLine { project_id, ..chf_line(…) }`.
@@ -97,6 +97,7 @@ pub fn chf_line(
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     }
 }
 

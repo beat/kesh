@@ -626,7 +626,6 @@ product-error-name-too-long = Le nom doit faire au plus 255 caractères
 product-error-price-required = Le prix est obligatoire
 product-error-price-negative = Le prix doit être positif ou nul
 product-error-price-invalid = Format de prix invalide
-product-error-vat-invalid = Taux TVA non autorisé
 product-error-vat-loading = Chargement des taux TVA en cours, veuillez patienter…
 product-error-vat-fetch-failed = Impossible de charger les taux TVA. Vérifiez la connexion réseau et rechargez la page.
 product-error-name-duplicate = Un produit avec ce nom existe déjà
@@ -735,7 +734,6 @@ invoice-error-contact-required = Veuillez sélectionner un contact
 invoice-error-contact-invalid = Contact introuvable
 invoice-error-quantity-positive = La quantité doit être strictement positive
 invoice-error-description-required = La description est obligatoire
-invoice-error-vat-invalid = Taux TVA non autorisé. Valeurs acceptées : 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = Cette facture ne peut plus être modifiée
 invoice-product-picker-title = Sélectionner un produit
 invoice-product-picker-search = Rechercher un produit…
@@ -3171,8 +3169,6 @@ invoice-project-archived = Compte analytique archivé
 invoice-project-current = Compte analytique actuel
 invoice-project-none = — Aucun
 invoice-line-revenue-account-default = { $account } (défaut société)
-invoice-line-vat-rate-disabled-option = { $rate }% (désactivé)
-invoice-line-vat-rate-disabled-error = Ligne { $line } : le taux de TVA { $rate }% a été désactivé. Choisissez un taux actif.
 invoice-line-unit-price-ambiguous-error = Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.2500 pour un franc vingt-cinq.
 invoice-line-unit-price-unreadable-error = Ligne { $line } : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4948,14 +4944,131 @@ audit-log-action-vat-code-swiss-set-installed = Jeu suisse de codes TVA install�
 error-vat-code-duplicate = Le code TVA « { $code } » existe déjà dans la société.
 error-vat-code-in-use = Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes (il se désactive).
 
+## Story tva1-4a (Epic 81, #396) — la ligne d’écriture codée et le code TVA par
+## défaut d’un compte. `field` : le champ de l’API (`defaultVatCodeId`,
+## `lines[].vat.codeId`).
+error-vat-role-deferred-not-supported = Les rôles TVA différés (base_deferred, tax_deferred) ne sont pas encore pris en charge : employez base ou tax.
+error-vat-default-on-vat-account = Un compte de TVA ne porte pas de code TVA par défaut.
+error-vat-code-reference-unknown = { $field } : code TVA inconnu dans la société.
+error-vat-code-reference-inactive = { $field } : ce code TVA est désactivé.
+
+## Story tva1-1b (Epic TVA-1, #394) — écran Paramètres → Codes TVA : genres,
+## méthodes, chiffres du formulaire (objet des chiffres de l'eCH-0217), intitulés,
+## boutons, avis, messages, compte rendu du jeu suisse.
+vat-codes-title = Codes TVA
+vat-codes-settings-card = Les codes TVA disent ce qu’est chaque opération pour le décompte (ventes, impôt préalable, exonérations, hors champ) ; installez ici le jeu suisse.
+vat-codes-subtitle = Un code dit ce qu'est une opération pour le décompte de TVA ; le taux en découle à la date de l'opération, par la catégorie du code.
+vat-codes-new = Nouveau code
+vat-codes-install = Installer le jeu suisse
+vat-codes-show-inactive = Afficher les codes inactifs
+vat-codes-load-error = Impossible de charger les codes TVA.
+vat-codes-empty = Aucun code TVA. Installez le jeu suisse ou créez un code.
+vat-codes-col-code = Code
+vat-codes-col-label = Libellé
+vat-codes-col-form-box = Chiffre
+vat-codes-col-category = Catégorie
+vat-codes-col-methods = Méthodes
+vat-codes-col-deductible = Part déductible
+vat-codes-col-status = État
+vat-codes-col-actions = Actions
+vat-codes-active = Actif
+vat-codes-inactive = Inactif
+vat-codes-in-use = employé
+vat-codes-deactivate = Désactiver
+vat-codes-reactivate = Réactiver
+vat-codes-delete = Supprimer
+vat-codes-saved = Code TVA enregistré.
+vat-codes-deactivated = Code TVA désactivé.
+vat-codes-reactivated = Code TVA réactivé.
+vat-codes-deleted = Code TVA supprimé.
+vat-codes-delete-title = Supprimer ce code TVA ?
+vat-codes-delete-body = Le code { $code } ({ $label }) sera supprimé. Cette suppression ne peut pas être annulée.
+vat-codes-delete-confirm = Supprimer définitivement
+vat-codes-install-title = Installer le jeu suisse ?
+vat-codes-install-body = Kesh ajoute à la société les codes du jeu suisse et les taux de TVA de 2018 à 2023 qui lui manquent. Il ne modifie rien de ce qui existe : un code ou un taux déjà présent est laissé tel quel. Le compte rendu dit ensuite ce qui a été ajouté et ce qui a été ignoré.
+vat-codes-install-confirm = Installer
+vat-codes-report-title = Jeu suisse : compte rendu
+vat-codes-report-codes-installed = Codes installés ({ $count })
+vat-codes-report-codes-skipped = Codes ignorés, déjà présents ({ $count })
+vat-codes-report-rates-installed = Taux installés ({ $count })
+vat-codes-report-rates-skipped = Taux ignorés ({ $count })
+vat-codes-report-none = aucun
+vat-codes-report-rate = { $category }, dès le { $date }
+vat-codes-report-reason-exists = déjà présent
+vat-codes-report-reason-overlap = un taux actif de la catégorie couvre déjà la période
+vat-codes-report-close = Fermer
+vat-codes-dialog-new = Nouveau code TVA
+vat-codes-dialog-edit = Modifier le code TVA
+vat-codes-frozen-reason = Ce code est employé : son genre, son chiffre, sa catégorie et ses méthodes ne se modifient plus. Son code, son libellé, sa part déductible, son état et ses équivalences restent modifiables.
+vat-codes-field-code = Code
+vat-codes-field-label = Libellé
+vat-codes-field-kind = Genre
+vat-codes-field-form-box = Chiffre du formulaire
+vat-codes-field-category = Catégorie de taux
+vat-codes-field-methods = Méthodes de décompte
+vat-codes-field-deductible = Part déductible (%)
+vat-codes-field-active = Actif
+vat-codes-field-equivalences = Équivalences
+vat-codes-equivalence-hint = Pour une méthode que ce code ne couvre pas, le code qui en tient lieu.
+vat-codes-equivalence-none = Aucune
+vat-codes-inactive-mark = (inactif)
+vat-codes-form-box-by-rate = selon le taux
+vat-codes-err-code-required = Saisissez le code.
+vat-codes-err-code-too-long = Le code ne peut dépasser 16 caractères.
+vat-codes-err-label-required = Saisissez le libellé.
+vat-codes-err-label-too-long = Le libellé ne peut dépasser 128 caractères.
+vat-codes-err-kind-required = Choisissez le genre.
+vat-codes-err-form-box-required = Ce genre exige un chiffre du formulaire.
+vat-codes-err-form-box-not-allowed = Ce chiffre du formulaire n'est pas admis pour ce genre.
+vat-codes-err-category-required = Ce code exige une catégorie de taux.
+vat-codes-err-category-forbidden = Ce code n'admet aucune catégorie de taux : le chiffre dit le régime.
+vat-codes-err-methods-required = Cochez au moins une méthode de décompte.
+vat-codes-err-deductible-required = Saisissez la part déductible.
+vat-codes-err-deductible-invalid = La part déductible doit être un nombre.
+vat-codes-err-deductible-range = La part déductible doit être comprise entre 0 et 100.
+vat-codes-err-deductible-decimals = La part déductible ne peut avoir plus de deux décimales.
+vat-codes-kind-sale = Ventes
+vat-codes-kind-purchase = Impôt préalable
+vat-codes-kind-acquisition = Acquisitions
+vat-codes-kind-outside = Hors champ
+vat-codes-kind-correction = Corrections
+vat-codes-method-effective = Méthode effective
+vat-codes-method-net-tax-rate = Taux de la dette fiscale nette (TDFN)
+vat-codes-method-flat-rate = Taux forfaitaires
+vat-codes-box-200 = Total des contre-prestations
+vat-codes-box-205 = Prestations pour lesquelles il a été opté
+vat-codes-box-220 = Prestations exonérées (exportations, art. 23 LTVA)
+vat-codes-box-221 = Prestations fournies à l'étranger
+vat-codes-box-225 = Procédure de déclaration
+vat-codes-box-230 = Prestations exclues
+vat-codes-box-280 = Divers
+vat-codes-box-383 = Impôt sur les acquisitions
+vat-codes-box-400 = Impôt préalable sur le matériel et les prestations
+vat-codes-box-405 = Impôt préalable sur les investissements
+vat-codes-box-410 = Dégrèvement ultérieur de l'impôt préalable
+vat-codes-box-415 = Corrections de l'impôt préalable
+vat-codes-box-420 = Réductions de la déduction de l'impôt préalable
+vat-codes-box-900 = Subventions
+vat-codes-box-910 = Dons, dividendes, dédommagements
+
 ## Story tva1-2a (Epic TVA-1, #395) — taux de TVA contrôlé à la date : les trois
 ## refus `VAT_RATE_NOT_VALID_AT_DATE` (document, avoir, article). Taux et date
 ## reçus déjà formatés ; aucun sélecteur de pluriel.
-error-vat-rate-not-valid-at-date = Taux de TVA hors vigueur au { $date } : { $rates } %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas.
-error-vat-rate-not-valid-at-invoice-date = L’avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA, qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels).
+error-vat-rate-not-valid-at-date = Taux de TVA hors vigueur au { $date } : { $rates } %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas.
+error-vat-rate-not-valid-at-invoice-date = L’avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels).
 error-vat-rate-not-valid-today = Taux de TVA non valable : { $rates } % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.
 
 reminders-error-pdf-with-message = { $label } : { $message }
+
+## Story tva1-2b (Epic TVA-1, #395) — taux à la date, côté écrans : refus d'une ligne
+## de facture, libellé d'un taux hors de la date (commun aux trois formulaires datés),
+## assistant d'achat sans taux à la date, taux d'article hors vigueur. Taux et date
+## reçus déjà formatés.
+invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
+common-vat-rate-option-not-valid-at-date = { $rate }% (non valide au { $date })
+common-vat-rates-none-at-date = Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).
+product-vat-rate-expired-option = { $rate }% (hors vigueur)
+product-vat-rate-expired-error = Le taux de TVA { $rate }% n’est plus en vigueur. Choisissez un taux en vigueur.
 
 ## Story tva1-3 (Epic TVA-1) — Paramètres TVA : inscriptions, réglages par année,
 ## avertissements et refus.

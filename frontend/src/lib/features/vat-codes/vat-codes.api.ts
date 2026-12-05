@@ -1,0 +1,67 @@
+/**
+ * Client API des codes TVA (Story tva1-1b, #394) — routes de tva1-1a.
+ *
+ * - `GET /api/v1/vat-codes?includeInactive=true` : tous les codes, une seule lecture ;
+ *   l'écran filtre les inactifs côté client.
+ * - `POST`, `PUT /{id}` (corps plein et `version`), `DELETE /{id}` (corps `{ version }`),
+ *   `POST /swiss-set` (sans corps) : Administrateur.
+ *
+ * ⚠️ **Le `PUT` remplace tout** : un enregistrement sans dialogue (désactivation,
+ * réactivation) renvoie les valeurs reçues telles quelles (`payloadOf`) — `label` brut
+ * (clé du jeu, jamais son texte traduit), `deductiblePct` en chaîne, méthodes et
+ * équivalences. Un champ oublié effacerait ou réinitialiserait la valeur.
+ */
+
+import { apiClient } from '$lib/shared/utils/api-client';
+import type {
+	SwissSetReport,
+	UpdateVatCodePayload,
+	VatCodePayload,
+	VatCodeResponse,
+} from './vat-codes.types';
+
+const BASE = '/api/v1/vat-codes';
+
+/** Tous les codes de la société, actifs et inactifs. */
+export async function listVatCodes(): Promise<VatCodeResponse[]> {
+	return apiClient.get<VatCodeResponse[]>(`${BASE}?includeInactive=true`);
+}
+
+/** Crée un code (Administrateur). */
+export async function createVatCode(payload: VatCodePayload): Promise<VatCodeResponse> {
+	return apiClient.post<VatCodeResponse>(BASE, payload);
+}
+
+/** Remplace un code, verrou optimiste (Administrateur). */
+export async function updateVatCode(
+	id: number,
+	payload: UpdateVatCodePayload,
+): Promise<VatCodeResponse> {
+	return apiClient.put<VatCodeResponse>(`${BASE}/${id}`, payload);
+}
+
+/** Supprime un code sans emploi, verrou optimiste (Administrateur). `204`. */
+export async function deleteVatCode(id: number, version: number): Promise<void> {
+	await apiClient.delete<void>(`${BASE}/${id}`, { version });
+}
+
+/** Installe le jeu suisse : n'ajoute que ce qui manque, ne modifie rien. */
+export async function installSwissSet(): Promise<SwissSetReport> {
+	return apiClient.post<SwissSetReport>(`${BASE}/swiss-set`);
+}
+
+/** Le corps d'un code reçu, valeurs telles quelles (sans `id`, `version`, `inUse`). */
+export function payloadOf(c: VatCodeResponse): VatCodePayload {
+	return {
+		code: c.code,
+		label: c.label,
+		kind: c.kind,
+		formBox: c.formBox,
+		rateCategory: c.rateCategory,
+		methods: [...c.methods],
+		deductiblePct: c.deductiblePct,
+		active: c.active,
+		equivalences: c.equivalences.map((e) => ({ ...e })),
+	};
+}
+

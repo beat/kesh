@@ -49,8 +49,9 @@ pub mod vat_rate;
 pub mod vat_settings;
 
 pub use account::{
-    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FxAccounts, FxAccountsOrigin,
-    MirrorChange, MirrorLink, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
+    FxAccounts, FxAccountsOrigin, MirrorChange, MirrorLink, NewAccount, OwnFxAccounts,
+    OwnFxAccountsChange, ParentChange,
 };
 pub use api_key::{ApiKey, ApiKeyScope, NewApiKey};
 pub use audit_log::{AUDIT_ENTITY_ID_NONE, Acteur, ActorType, AuditLogEntry, NewAuditLogEntry};
@@ -81,7 +82,7 @@ pub use invoice_settlement::{
 };
 pub use journal_entry::{
     ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, LineForeign,
-    NewJournalEntry, NewJournalEntryLine, RateProvenance,
+    LineVat, NewJournalEntry, NewJournalEntryLine, RateProvenance, VatLineRole,
 };
 pub use line_type::LineType;
 pub use mcp_key::{
