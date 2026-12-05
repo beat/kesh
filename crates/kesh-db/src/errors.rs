@@ -685,7 +685,7 @@ impl ModificationBlocker {
 /// montants) ne sont PAS ici** : ils vivent dans
 /// [`super::repositories::journal_entries::delete_in_tx`] et gardent leurs
 /// variantes propres — `FiscalYearClosed`, `LaterFiscalYearClosed` (Story
-/// 15-12b), `EntryIsReversed`, `AccountFrozen` (niveau `full`, Story tva8-1b),
+/// 15-12b), `EntryIsReversed`, `AccountFrozen` (niveau `full`, Story 88-1b),
 /// `PeriodLocked`, `AccountFrozen` (niveau `amounts`). La marque de lettrage
 /// (`ModificationGuard::Lettered`, Story 15-1a-ii) est tenue au même point de
 /// passage, mais elle est inatteignable par la dévalidation d'une facture
@@ -760,7 +760,7 @@ impl UnvalidationBlocker {
 /// contre-passation, annulée) → les refus de `delete_in_tx` pour la
 /// **contre-passation** (annulée), puis pour l'**achat** : `FISCAL_YEAR_CLOSED`,
 /// `LATER_FISCAL_YEAR_CLOSED`, `ENTRY_IS_REVERSED` (inatteignable),
-/// `ACCOUNT_FROZEN` (gel complet, Story tva8-1b), `PERIOD_LOCKED`,
+/// `ACCOUNT_FROZEN` (gel complet, Story 88-1b), `PERIOD_LOCKED`,
 /// `ACCOUNT_FROZEN` (gel des montants), `ENTRY_LETTERED` — patron de sa fonction sœur
 /// `invoices::unvalidate`, dont les empêchements propres à la pièce précèdent
 /// ceux de `delete_in_tx` (C-v017-4-40).
@@ -2587,7 +2587,7 @@ pub enum DbError {
         attempted: chrono::NaiveDate,
     },
 
-    /// Une écriture touche un compte **gelé** à sa date (Story tva8-1b, AC-2) :
+    /// Une écriture touche un compte **gelé** à sa date (Story 88-1b, AC-2) :
     /// une de ses lignes porte un compte dont la borne de gel (`level`, borne
     /// `frozen_through` incluse) couvre la date de l'état gelé, `attempted` —
     /// la date de l'écriture à la création et à la suppression ; au `PUT`,

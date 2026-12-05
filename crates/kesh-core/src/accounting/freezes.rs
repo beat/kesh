@@ -1,6 +1,6 @@
-//! Le gel de compte — **la décision pure** (Story tva8-1b, AC-1).
+//! Le gel de compte — **la décision pure** (Story 88-1b, AC-1).
 //!
-//! Un compte porte jusqu'à deux bornes (Story tva8-1a,
+//! Un compte porte jusqu'à deux bornes (Story 88-1a,
 //! `accounts.frozen_full_through`, `accounts.frozen_amounts_through`) :
 //!
 //! - **gel complet** jusqu'à `full_through` : toute écriture qui touche le

@@ -1,4 +1,4 @@
-//! Story tva8-1a — le gel de compte au dépôt : les deux bornes
+//! Story 88-1a — le gel de compte au dépôt : les deux bornes
 //! (`frozen_full_through`, `frozen_amounts_through`), leur pose
 //! (`accounts::freeze`) et leur levée (`accounts::unfreeze`).
 //!

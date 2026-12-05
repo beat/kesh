@@ -631,7 +631,7 @@ pub(super) fn period_locked_failed_proposal(
     }
 }
 
-/// Story tva8-1b (AC-9) — le refus « compte gelé » dans une acceptation par lot,
+/// Story 88-1b (AC-9) — le refus « compte gelé » dans une acceptation par lot,
 /// symétrique de [`period_locked_failed_proposal`] : un **code canonique**
 /// (`ACCOUNT_FROZEN`) et les `details` de la réponse HTTP
 /// (`crate::errors::account_frozen_details` : `accountId`, `accountNumber`,
@@ -881,7 +881,7 @@ pub(super) fn project_error_to_failed_proposal(
             *fiscal_year_id,
             fiscal_year_name,
         ),
-        // Story tva8-1b (AC-9) — un compte gelé à la date de l'écriture : un
+        // Story 88-1b (AC-9) — un compte gelé à la date de l'écriture : un
         // refus MÉTIER, symétrique du verrou de période.
         DbError::AccountFrozen {
             account_id,
@@ -3496,7 +3496,7 @@ fn supplier_payment_error_to_failed_proposal(
             *fiscal_year_id,
             fiscal_year_name,
         ),
-        // Story tva8-1b (AC-9) — un compte gelé à la date du paiement.
+        // Story 88-1b (AC-9) — un compte gelé à la date du paiement.
         DbError::AccountFrozen {
             account_id,
             account_number,
@@ -4662,7 +4662,7 @@ async fn accept_one_rule(
                     fiscal_year_name,
                 ));
             }
-            // Story tva8-1b (AC-9) : un compte gelé, même constructeur que les
+            // Story 88-1b (AC-9) : un compte gelé, même constructeur que les
             // autres voies.
             if let kesh_db::errors::DbError::AccountFrozen {
                 account_id,
@@ -7287,7 +7287,7 @@ mod period_lock_tests {
         );
     }
 
-    /// Story tva8-1b (AC-9) — un compte gelé est un refus MÉTIER par
+    /// Story 88-1b (AC-9) — un compte gelé est un refus MÉTIER par
     /// proposition, jamais `DATABASE_ERROR` : le code canonique et les
     /// `details` de la réponse HTTP (sans `projectId`).
     #[test]

@@ -1,4 +1,4 @@
-//! Story tva8-1b (AC-12) — le `409 ACCOUNT_FROZEN` et ses `details` traversent
+//! Story 88-1b (AC-12) — le `409 ACCOUNT_FROZEN` et ses `details` traversent
 //! la frontière HTTP : `POST`, `PUT` et `DELETE` d'une écriture, `POST` et
 //! `DELETE` d'un lettrage, la réaffectation analytique d'une facture,
 //! l'annulation d'un règlement depuis la fiche (datée de l'origine : refusée) ;
@@ -11,7 +11,7 @@
 //! montages.
 //!
 //! Pré-requis : MariaDB démarré. Fixtures synthétiques ; bornes posées en SQL
-//! (la pose réelle, Story tva8-1a, a ses propres tests).
+//! (la pose réelle, Story 88-1a, a ses propres tests).
 
 mod common;
 

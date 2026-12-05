@@ -608,7 +608,7 @@
 		}
 	}
 
-	// --- Story tva8-1a : gel de compte (pose et levée) ---
+	// --- Story 88-1a : gel de compte (pose et levée) ---
 	let freezeTarget = $state<AccountResponse | null>(null);
 	let freezeOpen = $state(false);
 	let unfreezeOpen = $state(false);
@@ -804,7 +804,7 @@
 					{#if !account.active}
 						<span class="text-xs text-text-muted">({i18nMsg('account-archived-label', 'Archivé')})</span>
 					{/if}
-					<!-- Story tva8-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
+					<!-- Story 88-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
 					{#each freezeMarks(account) as mark (mark.kind)}
 						<span
 							class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-800 whitespace-nowrap"
@@ -1195,7 +1195,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<!-- Story tva8-1a (AC-9) : poser ou avancer, puis lever le gel d'un compte. -->
+<!-- Story 88-1a (AC-9) : poser ou avancer, puis lever le gel d'un compte. -->
 <AccountFreezeDialog
 	open={freezeOpen}
 	onOpenChange={(v) => (freezeOpen = v)}

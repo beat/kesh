@@ -56,7 +56,7 @@ describe('dayBefore — la veille d’une date pure', () => {
 	});
 });
 
-// Story tva8-1a (AC-9) — `dayAfter` déplacé de la grille des cours, sur le même
+// Story 88-1a (AC-9) — `dayAfter` déplacé de la grille des cours, sur le même
 // décalage d'un jour que `dayBefore`.
 describe('dayAfter — le lendemain d’une date pure', () => {
 	it.each([

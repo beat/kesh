@@ -1373,17 +1373,17 @@ const ATTENDU = {
 	// la base de la branche (4074) à sa tête.
 	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
 	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
-	// Story tva8-1a (gel de compte) : **4114 → 4147** (+33 : le dialogue de pose +13, celui de la levée +11,
+	// Story 88-1a (gel de compte) : **4114 → 4147** (+33 : le dialogue de pose +13, celui de la levée +11,
 	// la page du plan comptable +9 — deux marques, deux libellés d'action en `aria-label` et `title`, deux
 	// confirmations, l'erreur inattendue), relevé par la garde (« expected 4147 to be 4114 ») ;
 	// `sitesNonResolus` inchangé.
-	// Remédiation de la revue de code P1 de la tva8-1a : **4147 → 4150** (+3 : la phrase de date hors
+	// Remédiation de la revue de code P1 de la 88-1a : **4147 → 4150** (+3 : la phrase de date hors
 	// limites, deux fois au dialogue de pose — un champ chacun — et une fois au dialogue de la levée),
 	// relevé par la garde (« expected 4150 to be 4147 ») ; `sitesNonResolus` inchangé.
-	// Story tva8-1b : **4150 → 4153** (+3 : le refus `ACCOUNT_FROZEN` d'un lot, avec et sans
+	// Story 88-1b : **4150 → 4153** (+3 : le refus `ACCOUNT_FROZEN` d'un lot, avec et sans
 	// compte nommé, dans `failed-proposal-label.ts`, et la prévision du délettrage d'un groupe
 	// gelé dans `open-items-labels.ts`), relevé par la garde (« expected 4153 to be 4150 ») ;
-	// `sitesNonResolus` inchangé. Revue de code P1 de tva8-1b : **4153 → 4154** (+1 : le refus
+	// `sitesNonResolus` inchangé. Revue de code P1 de 88-1b : **4153 → 4154** (+1 : le refus
 	// `ACCOUNT_FROZEN` du repassage en brouillon d'une facture fournisseur), relevé par la garde
 	// (« expected 4154 to be 4153 »).
 	sitesTotal: 4154,

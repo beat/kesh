@@ -256,13 +256,13 @@ pub struct Account {
     /// sans clé étrangère, tenu par le dépôt (`accounts::check_mirror`) ; un lien
     /// hors règle (import, SQL) est lu comme absent (`accounts::retain_valid_links`).
     pub mirror_account_id: Option<i64>,
-    /// **Gel complet** du compte jusqu'à cette date incluse (Story tva8-1a) :
+    /// **Gel complet** du compte jusqu'à cette date incluse (Story 88-1a) :
     /// aucune ligne du compte datée jusque-là ne se crée, ne se modifie, ne se
-    /// supprime ni ne se recode (refus : tva8-1b). `None` = aucun gel. Écrit
+    /// supprime ni ne se recode (refus : 88-1b). `None` = aucun gel. Écrit
     /// par `accounts::freeze` et `accounts::unfreeze` seulement : ni
     /// [`NewAccount`] ni [`AccountUpdate`] ne le portent.
     pub frozen_full_through: Option<NaiveDate>,
-    /// **Gel des montants** jusqu'à cette date incluse (Story tva8-1a) :
+    /// **Gel des montants** jusqu'à cette date incluse (Story 88-1a) :
     /// montant, compte, date, création et suppression figés, attributs
     /// modifiables. Indépendant de [`Self::frozen_full_through`] : aucune
     /// relation n'est imposée entre les deux. Même régime d'écriture.
@@ -361,7 +361,7 @@ impl MirrorChange {
     }
 }
 
-/// Cible de la **levée** d'une borne de gel (Story tva8-1a, AC-5) — trois
+/// Cible de la **levée** d'une borne de gel (Story 88-1a, AC-5) — trois
 /// états, sur le patron de [`MirrorChange`], résolus dans le dépôt sous le
 /// `FOR UPDATE` du compte (`accounts::unfreeze`).
 ///

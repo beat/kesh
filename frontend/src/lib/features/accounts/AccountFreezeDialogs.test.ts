@@ -1,5 +1,5 @@
 /**
- * Story tva8-1a (AC-9) — les dialogues « Geler… » et « Lever le gel… » du plan
+ * Story 88-1a (AC-9) — les dialogues « Geler… » et « Lever le gel… » du plan
  * comptable : champs envoyés, bornes des champs, refus du serveur affiché.
  *
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape.

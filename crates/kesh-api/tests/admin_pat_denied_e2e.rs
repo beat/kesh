@@ -46,7 +46,7 @@ const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 /// Les **58 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la
-/// tva8-1a), un par couple
+/// 88-1a), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -898,7 +898,7 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // est arrêté par le gate de portée.
         // (15, 41) → (15, 42) : Story 66-1a (refs #1771) — le `POST` de l'e-mail
         // d'essai est arrêté par le gate de portée.
-        // (15, 42) → (15, 43) : Story tva8-1a — le `POST` de la levée d'un gel de
+        // (15, 42) → (15, 43) : Story 88-1a — le `POST` de la levée d'un gel de
         // compte est arrêté par le gate de portée.
         (15, 43),
         "la répartition attendue entre la couche et le gate de portée a changé"

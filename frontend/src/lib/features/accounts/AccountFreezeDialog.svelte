@@ -1,5 +1,5 @@
 <!--
-  Story tva8-1a (AC-9) — Dialogue « Geler… » d'un compte du plan comptable.
+  Story 88-1a (AC-9) — Dialogue « Geler… » d'un compte du plan comptable.
 
   Deux champs de date facultatifs, vides à l'ouverture : le gel complet et le gel des
   montants. Chacun porte un `max` à la veille du jour de Zurich et, s'il y a une borne

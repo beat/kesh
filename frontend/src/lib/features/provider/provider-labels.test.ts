@@ -24,7 +24,7 @@ import {
  * construction). Relevé : les littéraux de `crates/kesh-api/src/routes/provider_accept.rs`
  * hors tests (la constante `PROVIDER_PROPOSAL_STALE` comprise), ceux des huit fonctions qu'il
  * importe de `reconciliation.rs` et de `fx_db_refusal`, et trois codes de `DbError::error_code()`.
- * Story tva8-1b : `ACCOUNT_FROZEN`, par la huitième fonction, `account_frozen_failed_proposal`.
+ * Story 88-1b : `ACCOUNT_FROZEN`, par la huitième fonction, `account_frozen_failed_proposal`.
  */
 const CODES_MOTEUR = [
 	'ACCOUNT_FROZEN',
@@ -84,7 +84,7 @@ describe('provider-labels — les refus du moteur commun', () => {
 		const source = readFileSync('../crates/kesh-api/src/routes/provider_accept.rs', 'utf-8');
 		const horsTests = source.slice(0, source.indexOf('#[cfg(test)]'));
 		// Codes que le moteur reçoit des huit fonctions qu'il importe de `reconciliation.rs` (revue P2,
-		// P2-5 ; revue P3, P3-4 : les sept, non deux ; Story tva8-1b : la huitième,
+		// P2-5 ; revue P3, P3-4 : les sept, non deux ; Story 88-1b : la huitième,
 		// `account_frozen_failed_proposal`). La liste des fonctions est relue à l'import : une
 		// neuvième ferait rougir ce test.
 		const reco = readFileSync('../crates/kesh-api/src/routes/reconciliation.rs', 'utf-8');

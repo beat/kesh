@@ -493,7 +493,7 @@ pub(super) fn group_refusal_to_failed_proposal(
             "FISCAL_YEAR_INVALID",
             Some(serde_json::json!({ "valueDate": value_date })),
         ),
-        // Story tva8-1b (AC-9) — un compte gelé : le constructeur des voies
+        // Story 88-1b (AC-9) — un compte gelé : le constructeur des voies
         // unitaires, mêmes `details` que la réponse HTTP.
         GroupRefusal::AccountFrozen {
             account_id,
@@ -1052,7 +1052,7 @@ mod tests {
             GroupRefusal::LaterFiscalYearClosed { .. } => 23,
             GroupRefusal::FiscalYearInvalid { .. } => 24,
             GroupRefusal::DifferenceAccountInForeignCurrency { .. } => 25,
-            // Story tva8-1b (AC-9).
+            // Story 88-1b (AC-9).
             GroupRefusal::AccountFrozen { .. } => 26,
         }
     }
@@ -1307,7 +1307,7 @@ mod tests {
                 "FISCAL_YEAR_INVALID",
                 Some(json!({ "valueDate": "2026-11-05" })),
             ),
-            // Story tva8-1b (AC-9) — le compte gelé, `details` de la réponse HTTP.
+            // Story 88-1b (AC-9) — le compte gelé, `details` de la réponse HTTP.
             (
                 GroupRefusal::AccountFrozen {
                     account_id: 5,

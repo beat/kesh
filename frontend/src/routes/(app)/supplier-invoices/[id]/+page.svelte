@@ -607,7 +607,7 @@
 			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
 			if (await rereadAfterUnknownOutcome(err)) return;
 			// Story 48-12b (table B, F4, F6) — les deux codes de doublon sont interceptés
-			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste compte treize codes depuis la Story tva8-1b) : lisibles,
+			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste compte treize codes depuis la Story 88-1b) : lisibles,
 			// l'avis F4 ; sans `details` lisibles, le message du serveur (F6).
 			const dup = readDuplicateRefusal(err);
 			if (dup !== null) {

@@ -38,7 +38,7 @@
 //!    `start_date` croissant, leur statut lu sous ce verrou ; **puis**, pour
 //!    chacun resté ouvert, l'exercice postérieur clos, verrouillé
 //!    ([`fiscal_years::find_later_closed_in_tx`]) ;
-//!    6 bis. (Story tva8-1b, AC-8) une écriture qui changerait, **gelée
+//!    6 bis. (Story 88-1b, AC-8) une écriture qui changerait, **gelée
 //!    complètement** à sa date → `409 ACCOUNT_FROZEN` ([`refuse_if_frozen`],
 //!    garde générique du patron, qu'hérite tout geste futur) : les comptes de
 //!    toutes ses lignes, en partagé (`LOCK IN SHARE MODE`, par `id`), après les
@@ -79,7 +79,7 @@ pub struct LockedLine {
     pub id: i64,
     pub entry_id: i64,
     pub project_id: Option<i64>,
-    /// Le compte de la ligne (Story tva8-1b, AC-8) — lu par la même lecture
+    /// Le compte de la ligne (Story 88-1b, AC-8) — lu par la même lecture
     /// verrouillante, pour la garde du gel ([`refuse_if_frozen`]).
     pub account_id: i64,
 }
@@ -214,7 +214,7 @@ pub async fn lock_entries_and_lines_in_tx(
     Ok((entries, lines))
 }
 
-/// Étape 6 bis (Story tva8-1b, AC-8, C-1b-4, C-1b-7) — **la garde générique du
+/// Étape 6 bis (Story 88-1b, AC-8, C-1b-4, C-1b-7) — **la garde générique du
 /// gel** pour tout geste du patron : une écriture de `changing` (celles qui
 /// changeraient) gelée **complètement** à sa date → [`DbError::AccountFrozen`],
 /// avant tout `UPDATE`. Le gel des montants ne l'empêche pas (le compte
@@ -563,7 +563,7 @@ pub async fn reassign_invoice(
     // (6) et (7) L'exposition à une période close, et son refus.
     let exposure =
         period_exposure_in_tx(&mut tx, company_id, &changing, books_locked_through).await?;
-    // (6 bis) Story tva8-1b (AC-8) — une écriture qui changerait, gelée
+    // (6 bis) Story 88-1b (AC-8) — une écriture qui changerait, gelée
     //     complètement : refus, avant celui de l'exposition (C-1b-4).
     refuse_if_frozen(&mut tx, company_id, &changing, &lines).await?;
     refuse_if_exposed(&exposure, may_acknowledge, acknowledge)?;

@@ -1,4 +1,4 @@
-//! Story tva8-1a (AC-7, AC-8) — les routes du gel de compte :
+//! Story 88-1a (AC-7, AC-8) — les routes du gel de compte :
 //! `POST /api/v1/accounts/{id}/freeze` (Administrateur, Comptable, clé
 //! `read-write`) et `POST /api/v1/accounts/{id}/freeze/release`
 //! (Administrateur seul, fermée aux clés).

@@ -10,7 +10,7 @@ import { todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
 /**
- * Tests E2E — le refus d'un compte gelé à la modification d'une écriture (Story tva8-1b, AC-13).
+ * Tests E2E — le refus d'un compte gelé à la modification d'une écriture (Story 88-1b, AC-13).
  *
  * Deux comptes créés par l'API à numéro unique, une écriture datée avant la borne, le gel
  * complet d'un des comptes posé par l'API ; la fiche d'écriture → *Modifier* → le libellé

@@ -144,11 +144,11 @@ const COLONNES_MULTI_DEVISES: &[(&str, &str, &str)] = &[
 /// d'avant la 37-1 est aussi d'avant la 47-1), ou seule par [`colonne_miroir`].
 const COLONNES_MIROIR: &[(&str, &str, &str)] = &[("accounts", "mirror_account_id", "BIGINT NULL")];
 
-/// Les deux colonnes de `20261210000001_account_freezes` (Story tva8-1a) que le
+/// Les deux colonnes de `20261210000001_account_freezes` (Story 88-1a) que le
 /// dépôt courant **lit** : `columns!()` d'`Account`, et, depuis la Story
-/// tva8-1b, la lecture des bornes de gel de **toute** écriture
+/// 88-1b, la lecture des bornes de gel de **toute** écriture
 /// (`accounts::freeze_bounds_in_tx`). Posées et retirées avec la colonne miroir
-/// (toute base d'avant la 47-1 est aussi d'avant la tva8-1a).
+/// (toute base d'avant la 47-1 est aussi d'avant la 88-1a).
 const COLONNES_GEL: &[(&str, &str, &str)] = &[
     ("accounts", "frozen_full_through", "DATE NULL"),
     ("accounts", "frozen_amounts_through", "DATE NULL"),
@@ -158,7 +158,7 @@ const COLONNES_GEL: &[(&str, &str, &str)] = &[
 /// sur une base d'**avant** la migration 47-1 mais d'après la 37-1 : un semis
 /// qui passe par le dépôt courant (écritures, comptes) la lit. ⚠️ Le retrait est
 /// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même. Depuis la
-/// Story tva8-1b, les deux colonnes du gel de compte (tva8-1a) suivent.
+/// Story 88-1b, les deux colonnes du gel de compte (88-1a) suivent.
 #[allow(dead_code)]
 pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
     poser_ou_retirer(

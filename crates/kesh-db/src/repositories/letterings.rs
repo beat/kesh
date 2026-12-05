@@ -834,7 +834,7 @@ pub enum ManualDissolutionBlocker {
     LineOwnedByDocument,
     /// Refus 3 — [`DbError::LetteringAllLinesInClosedPeriods`].
     AllLinesInClosedPeriods,
-    /// Refus 4 (Story tva8-1b, AC-7) — une écriture du groupe est **gelée
+    /// Refus 4 (Story 88-1b, AC-7) — une écriture du groupe est **gelée
     /// complètement** : [`DbError::AccountFrozen`]. ⚠️ La variante ne porte
     /// aucune donnée : la dissolution construit le refus depuis le gel lu
     /// (`accounts::freeze_refusal`), jamais depuis elle.
@@ -870,7 +870,7 @@ impl ManualDissolutionBlocker {
 }
 
 /// Une étape de la décision du délettrage manuel, dans l'ordre des refus 1, 2,
-/// 3, 4 (Story 15-1c-0, AC15 ; C-15-1c-15 ; Story tva8-1b).
+/// 3, 4 (Story 15-1c-0, AC15 ; C-15-1c-15 ; Story 88-1b).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DissolutionStep {
     /// Le premier refus que rendrait la dissolution.
@@ -879,7 +879,7 @@ pub enum DissolutionStep {
     NeedOwnership,
     /// La règle des périodes est à lire.
     NeedPeriod,
-    /// Le gel complet d'une écriture du groupe est à lire (Story tva8-1b).
+    /// Le gel complet d'une écriture du groupe est à lire (Story 88-1b).
     NeedFreeze,
     /// Aucun refus : la dissolution manuelle aboutirait.
     Allowed,
@@ -901,7 +901,7 @@ pub enum DissolutionStep {
 ///    possédée → refus 2 ;
 /// 3. période inconnue → [`DissolutionStep::NeedPeriod`] ; aucune ligne en
 ///    période ouverte → refus 3 ;
-/// 4. (Story tva8-1b, AC-7) gel inconnu → [`DissolutionStep::NeedFreeze`] ;
+/// 4. (Story 88-1b, AC-7) gel inconnu → [`DissolutionStep::NeedFreeze`] ;
 ///    une écriture du groupe gelée **complètement** (`any_frozen`) → refus 4,
 ///    le dernier ; sinon [`DissolutionStep::Allowed`].
 ///
@@ -936,7 +936,7 @@ pub fn manual_dissolution_step(
 }
 
 /// Le gel **complet** de la première écriture gelée d'un groupe, dans l'ordre
-/// des lignes (Story tva8-1b, AC-7) : `lines` = `(écriture, date)` des lignes du
+/// des lignes (Story 88-1b, AC-7) : `lines` = `(écriture, date)` des lignes du
 /// groupe. Les comptes de **toutes** les lignes de ces écritures (et non des
 /// seules lignes du groupe, toutes sur un même compte : le gel peut venir d'un
 /// autre compte de l'écriture) sont lus ordinairement — les en-têtes sont tenus
@@ -1167,7 +1167,7 @@ fn audit_details(group: &LetteringGroup, document: Option<&DocumentRef>) -> serd
 ///    puis **rang 4 bis** : *(mode `Manual`)* aucune ligne en période ouverte
 ///    (R7) → [`DbError::LetteringAllLinesInClosedPeriods`] ; *(mode `System`)*
 ///    l'exercice tenu ne couvre aucune ligne → [`DbError::Invariant`] ;
-///    puis **rang 4 ter** (Story tva8-1b) : *(mode `Manual`)* une écriture du
+///    puis **rang 4 ter** (Story 88-1b) : *(mode `Manual`)* une écriture du
 ///    groupe gelée **complètement** (un compte de **n'importe laquelle** de ses
 ///    lignes, à la date de l'écriture) → [`DbError::AccountFrozen`] ; le mode
 ///    `System` n'est pas jugé par le gel (C-1b-1) ;
@@ -1245,7 +1245,7 @@ async fn create_group_inner(
             if !any_line_in_open_period(&lines, &exercices, borne) {
                 return Err(DbError::LetteringAllLinesInClosedPeriods);
             }
-            // Rang 4 ter (Story tva8-1b, AC-7, C-1b-3) — une écriture du groupe
+            // Rang 4 ter (Story 88-1b, AC-7, C-1b-3) — une écriture du groupe
             // gelée COMPLÈTEMENT refuse le lettrage manuel (le gel des montants
             // ne l'empêche pas) ; comptes de toutes les lignes de ces écritures,
             // bornes sous `LOCK IN SHARE MODE`, après les exercices. Le mode
@@ -1331,7 +1331,7 @@ async fn create_group_inner(
 ///    [`DbError::LetteringLineOwnedByDocument`] (C106 : sinon la paire
 ///    resterait ouverte pour toujours, R5 interdisant de la relettrer) ;
 /// 3. aucune ligne en période ouverte → [`DbError::LetteringAllLinesInClosedPeriods`] ;
-/// 4. (Story tva8-1b, AC-7) une écriture du groupe gelée **complètement** →
+/// 4. (Story 88-1b, AC-7) une écriture du groupe gelée **complètement** →
 ///    [`DbError::AccountFrozen`], dernier refus (le gel des montants ne
 ///    l'empêche pas).
 ///
@@ -1463,7 +1463,7 @@ async fn dissolve_group_inner(
                             ManualDissolutionBlocker::AllLinesInClosedPeriods => {
                                 DbError::LetteringAllLinesInClosedPeriods
                             }
-                            // Story tva8-1b (AC-7) — le gel lu à l'étape
+                            // Story 88-1b (AC-7) — le gel lu à l'étape
                             // `NeedFreeze`, construit par le constructeur unique.
                             ManualDissolutionBlocker::AccountFrozen => {
                                 let (by, date) = refus_gel.take().ok_or_else(|| {
@@ -1487,7 +1487,7 @@ async fn dissolve_group_inner(
                         any_in_open_period =
                             Some(any_line_in_open_period(&lines, &exercices, borne));
                     }
-                    // Story tva8-1b (AC-7) — le gel complet, dernier refus :
+                    // Story 88-1b (AC-7) — le gel complet, dernier refus :
                     // bornes sous `LOCK IN SHARE MODE`, après les exercices.
                     DissolutionStep::NeedFreeze if any_frozen.is_none() => {
                         let ecritures: Vec<(i64, NaiveDate)> =
@@ -2361,7 +2361,7 @@ pub async fn find_group_detail(
         .map(|r| (r.id, r.entry_id, r.fiscal_year_id, r.entry_date))
         .collect();
     let faits = lines_documents_and_periods(&mut tx, company_id, &lots).await?;
-    // Story tva8-1b (AC-7) — le gel complet, lu par la même fonction que la
+    // Story 88-1b (AC-7) — le gel complet, lu par la même fonction que la
     // dissolution, sans verrou (lecture de conseil) : la prévision et le geste
     // ne divergent pas.
     let ecritures: Vec<(i64, NaiveDate)> =
@@ -2495,7 +2495,7 @@ mod tests {
     }
 
     /// Story 15-1c-0, test 5 — les combinaisons à faits connus (3 origines ×
-    /// possession × période × gel complet, Story tva8-1b : **vingt-quatre**),
+    /// possession × période × gel complet, Story 88-1b : **vingt-quatre**),
     /// contre une table écrite ici.
     #[test]
     fn manual_dissolution_step_with_known_facts() {
@@ -2553,7 +2553,7 @@ mod tests {
 
     /// Story 15-1c-0, test 5 — les étapes `Need*` : `Document` n'en demande
     /// aucune ; `Reversal` demande la possession AVANT la période ; `Manual` ne
-    /// demande jamais la possession ; le gel (Story tva8-1b) se demande en
+    /// demande jamais la possession ; le gel (Story 88-1b) se demande en
     /// dernier, une fois la période ouverte établie.
     #[test]
     fn manual_dissolution_step_asks_for_facts_in_order() {
@@ -2630,7 +2630,7 @@ mod tests {
                 DbError::LetteringAllLinesInClosedPeriods,
                 "LETTERING_ALL_LINES_IN_CLOSED_PERIODS",
             ),
-            // Story tva8-1b (AC-7).
+            // Story 88-1b (AC-7).
             (
                 AccountFrozen,
                 DbError::AccountFrozen {

@@ -273,7 +273,7 @@ pub enum GroupRefusal {
     },
     /// Aucun exercice ouvert ne couvre la date de valeur.
     FiscalYearInvalid { value_date: NaiveDate },
-    /// Story tva8-1b (AC-9) — un compte de l'écriture est gelé à la date de
+    /// Story 88-1b (AC-9) — un compte de l'écriture est gelé à la date de
     /// valeur (`DbError::AccountFrozen` de la création, converti ici comme le
     /// verrou de période). Route : `ACCOUNT_FROZEN`, mêmes `details` que la
     /// réponse HTTP.

@@ -86,11 +86,11 @@ export interface AccountResponse {
 	 */
 	mirrorAccountId?: number;
 	/**
-	 * Story tva8-1a (AC-7) — gel complet jusqu'à cette date incluse (`AAAA-MM-JJ`) ;
+	 * Story 88-1a (AC-7) — gel complet jusqu'à cette date incluse (`AAAA-MM-JJ`) ;
 	 * **absent** pour un compte non gelé.
 	 */
 	frozenFullThrough?: string;
-	/** Story tva8-1a (AC-7) — gel des montants jusqu'à cette date incluse ; absent sans gel. */
+	/** Story 88-1a (AC-7) — gel des montants jusqu'à cette date incluse ; absent sans gel. */
 	frozenAmountsThrough?: string;
 	version: number;
 	createdAt: string;
@@ -271,7 +271,7 @@ export interface ReactivateAccountRequest {
 }
 
 /**
- * Story tva8-1a (AC-7) — corps de `POST /accounts/{id}/freeze` : seuls les champs
+ * Story 88-1a (AC-7) — corps de `POST /accounts/{id}/freeze` : seuls les champs
  * saisis partent (absent = ne pas toucher ; `null` est refusé par le serveur).
  */
 export interface FreezeAccountRequest {
@@ -280,7 +280,7 @@ export interface FreezeAccountRequest {
 }
 
 /**
- * Story tva8-1a (AC-7) — corps de `POST /accounts/{id}/freeze/release` : absent =
+ * Story 88-1a (AC-7) — corps de `POST /accounts/{id}/freeze/release` : absent =
  * garder la borne, `null` = la retirer, une date = la reculer. Motif obligatoire.
  */
 export interface UnfreezeAccountRequest {

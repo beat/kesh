@@ -332,7 +332,7 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
         // Story 47-1 (AC-13) : le compte miroir, à la fin de la ligne (vide =
         // aucun) — l'ordre des colonnes d'avant ne bouge pas.
         "mirror_account_id",
-        // Story tva8-1a (AC-2) : les deux bornes de gel, en fin de ligne après
+        // Story 88-1a (AC-2) : les deux bornes de gel, en fin de ligne après
         // le miroir (`AAAA-MM-JJ`, vide = aucun gel).
         "frozen_full_through",
         "frozen_amounts_through",
@@ -2289,7 +2289,7 @@ mod tests {
             "id;company_id;number;name;account_type;parent_id;active;role;postable;\
              currency;fx_gain_account_id;fx_loss_account_id;version;created_at;updated_at;\
              mirror_account_id;frozen_full_through;frozen_amounts_through",
-            "en-tête CSV des comptes (18 colonnes depuis la Story tva8-1a ; 16 depuis la 47-1)"
+            "en-tête CSV des comptes (18 colonnes depuis la Story 88-1a ; 16 depuis la 47-1)"
         );
 
         let row = lines.next().unwrap();
@@ -2327,7 +2327,7 @@ mod tests {
     }
 
     /// Story 47-1 (AC-13) — un compte lié à un miroir : la cellule porte
-    /// l'identifiant du miroir ; vide sans miroir. Story tva8-1a : la colonne
+    /// l'identifiant du miroir ; vide sans miroir. Story 88-1a : la colonne
     /// n'est plus la dernière, elle se lit à son index tiré de l'en-tête.
     #[test]
     fn serialize_accounts_csv_carries_the_mirror_account() {
@@ -2341,7 +2341,7 @@ mod tests {
         );
     }
 
-    /// Story tva8-1a (AC-2) — les deux bornes de gel, en fin de ligne après
+    /// Story 88-1a (AC-2) — les deux bornes de gel, en fin de ligne après
     /// `mirror_account_id` : `AAAA-MM-JJ`, ou cellule vide sans borne.
     #[test]
     fn serialize_accounts_csv_carries_the_freeze_bounds() {

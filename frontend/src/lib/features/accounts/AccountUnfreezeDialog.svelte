@@ -1,5 +1,5 @@
 <!--
-  Story tva8-1a (AC-9) — Dialogue « Lever le gel… » d'un compte (Administrateur seul).
+  Story 88-1a (AC-9) — Dialogue « Lever le gel… » d'un compte (Administrateur seul).
 
   Pour chaque borne posée : garder, reculer au… (date au plus tard la veille de la
   borne courante et du jour de Zurich) ou retirer ; un motif obligatoire. Émet

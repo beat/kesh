@@ -1,4 +1,4 @@
-//! Story tva8-1b — le refus `ACCOUNT_FROZEN` aux écrivains du journal (AC-4 à
+//! Story 88-1b — le refus `ACCOUNT_FROZEN` aux écrivains du journal (AC-4 à
 //! AC-8, AC-11).
 //!
 //! Pour chaque geste, un test **refusé** (gel complet et gel des montants, selon
@@ -10,7 +10,7 @@
 //! la créance est gelée, et la sérialisation d'une pose de gel concurrente.
 //!
 //! Les bornes se posent en SQL direct : la pose réelle (`accounts::freeze`,
-//! Story tva8-1a) exige une borne strictement passée, et ces tests datent leurs
+//! Story 88-1a) exige une borne strictement passée, et ces tests datent leurs
 //! écritures en 2026 sans dépendre du jour.
 
 #[path = "support/reglement_version.rs"]

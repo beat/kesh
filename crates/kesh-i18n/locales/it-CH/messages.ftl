@@ -71,7 +71,7 @@ error-lettering-line-owned-by-document = Una di queste righe appartiene a un doc
 error-lettering-line-already-lettered = Una di queste righe è già abbinata (codice { $code }).
 error-lettering-unbalanced = Queste righe non si pareggiano: differenza di { $difference }.
 error-lettering-all-lines-in-closed-periods = Tutte queste righe sono in un periodo chiuso — esercizio chiuso, esercizio seguito da un esercizio chiuso, o periodo bloccato: l'abbinamento lì non cambia più.
-# Story tva8-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
+# Story 88-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
 error-lettering-account-frozen = Una registrazione di questo abbinamento tocca un conto bloccato completamente: l'abbinamento non cambia più finché il blocco non è tolto.
 error-lettering-is-document = Questo abbinamento è quello di un documento: segue il documento e i suoi pagamenti, e non si annulla a mano.
 error-lettering-concurrent-change = L'abbinamento è cambiato nel frattempo; riprovate.
@@ -245,7 +245,7 @@ accounts-error-number-required = Il numero è obbligatorio.
 accounts-error-name-required = Il nome è obbligatorio.
 accounts-error-number-exists = Questo numero di conto esiste già.
 accounts-error-stale = La pagina non è più aggiornata. Ricaricatela e riprovate.
-# Story tva8-1a — blocco di un conto: rifiuti del server e piano dei conti.
+# Story 88-1a — blocco di un conto: rifiuti del server e piano dei conti.
 accounts-error-freeze-nothing-to-do = Nessun limite da porre o da togliere: indicate almeno una data.
 accounts-error-freeze-bound-not-past = La data del blocco deve essere anteriore a oggi: bloccare fino a oggi impedirebbe ogni correzione fatta oggi.
 accounts-error-unfreeze-motif-required = Per togliere un blocco è obbligatorio un motivo.
@@ -537,7 +537,7 @@ journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { 
 journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene a una fattura fornitore annullata: il denaro è uscito, resta bloccato. Correggetelo con uno storno.
 journal-entries-modify-blocked-lettered = Questa scrittura è abbinata: disabbinatela prima.
 journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThrough }; questa è datata { $attempted }.
-# Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
+# Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Il conto { $accountNumber } è bloccato fino al { $frozenThrough }: nessuna registrazione del { $attempted } che lo tocca può essere creata, modificata o eliminata.
 journal-entries-account-frozen-amounts = Gli importi del conto { $accountNumber } sono bloccati fino al { $frozenThrough }: una registrazione del { $attempted } non vi si crea né vi si elimina, e non ne cambiano la data, il conto e gli importi; restano modificabili solo il giornale, la descrizione e i conti analitici.
 settings-books-lock-title = Blocco di periodo
@@ -1691,7 +1691,7 @@ reconciliation-failed-invoice-sale-entry-malformed = La scrittura di vendita di 
 reconciliation-failed-later-fiscal-year-closed = Esercizio successivo « { $name } » chiuso: nessuna scrittura può essere datata prima di esso.
 reconciliation-failed-later-fiscal-year-closed-generic = Un esercizio successivo è chiuso: nessuna scrittura può essere datata prima di esso.
 reconciliation-failed-period-locked = La data di questa transazione cade nel periodo bloccato: nessuna scrittura può esservi datata (vedere il blocco del periodo).
-# Story tva8-1b — un compte de l'écriture est gelé à la date de la transaction.
+# Story 88-1b — un compte de l'écriture est gelé à la date de la transaction.
 reconciliation-failed-account-frozen = Il conto { $account } è bloccato fino al { $through }: nessuna registrazione può esservi datata fino a quella data.
 reconciliation-failed-account-frozen-generic = Un conto della registrazione è bloccato alla data di questa transazione: nessuna registrazione può esservi datata.
 reconciliation-failed-project-archived = Il conto analitico è archiviato.

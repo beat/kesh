@@ -4143,7 +4143,7 @@ where
 }
 
 // ---------------------------------------------------------------------------
-// Story tva8-1a — le gel de compte : deux bornes, leur pose et leur levée
+// Story 88-1a — le gel de compte : deux bornes, leur pose et leur levée
 // ---------------------------------------------------------------------------
 
 /// Code de refus — ni la pose ni la levée ne visent aucune borne.
@@ -4231,7 +4231,7 @@ async fn write_freeze_bounds(
 }
 
 /// Pose ou **avance** l'une des deux bornes de gel d'un compte, ou les deux
-/// (Story tva8-1a, AC-4). Une borne `None` en entrée n'est pas touchée.
+/// (Story 88-1a, AC-4). Une borne `None` en entrée n'est pas touchée.
 ///
 /// Autorisé aux rôles Administrateur et Comptable, et aux clés `read-write` :
 /// l'audit `account.frozen` est écrit au nom de l'`acteur` (#431). Le gel se
@@ -4309,7 +4309,7 @@ pub async fn freeze(
 }
 
 /// **Recule ou retire** l'une des deux bornes de gel d'un compte, ou les deux
-/// (Story tva8-1a, AC-5).
+/// (Story 88-1a, AC-5).
 ///
 /// ⛔ Réservé à l'Administrateur (route d'administration, fermée aux clés), et
 /// le **motif est obligatoire** : lever un gel défait une garantie, comme le
@@ -4401,14 +4401,14 @@ pub async fn unfreeze(
 }
 
 // ---------------------------------------------------------------------------
-// Story tva8-1b — lire les bornes de gel, construire le refus
+// Story 88-1b — lire les bornes de gel, construire le refus
 // ---------------------------------------------------------------------------
 
 /// Les bornes de gel de comptes : `(identifiant, numéro, bornes)`, par `id`.
 pub(crate) type FreezeBounds = Vec<(i64, String, AccountFreeze)>;
 
 /// **La** lecture des bornes de gel des comptes `account_ids` de la société
-/// (Story tva8-1b, AC-3) — une seule fonction pour tous les écrivains du
+/// (Story 88-1b, AC-3) — une seule fonction pour tous les écrivains du
 /// journal et pour la prédiction de la lecture détaillée d'un lettrage.
 ///
 /// - **Scopée par société** (`WHERE company_id = ? AND id IN (…)`) : un compte
@@ -4485,7 +4485,7 @@ pub(crate) fn entry_frozen_by(
     freezes::entry_freeze(date, &comptes)
 }
 
-/// ⛔ **Le seul constructeur** de [`DbError::AccountFrozen`] (Story tva8-1b,
+/// ⛔ **Le seul constructeur** de [`DbError::AccountFrozen`] (Story 88-1b,
 /// AC-2) : les cinq écrivains gardés l'appellent, aucun ne l'écrit à la main.
 /// `attempted` est la date de l'état gelé.
 pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
@@ -4498,7 +4498,7 @@ pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
     }
 }
 
-/// La première écriture **gelée complètement** d'un ensemble (Story tva8-1b,
+/// La première écriture **gelée complètement** d'un ensemble (Story 88-1b,
 /// AC-7, AC-8) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
 /// dans l'ordre où l'appelant veut le refus. Lit les bornes de l'union des
 /// comptes en **un** appel à [`freeze_bounds_in_tx`] ; rend le gel et la date

@@ -60,7 +60,7 @@ export function dayBefore(iso: string): string {
 
 /**
  * Le lendemain d'une date pure `AAAA-MM-JJ`, calculé sur le calendrier, sans fuseau.
- * Story tva8-1a : déplacé de `features/exchange-rates/exchange-rates-grid.ts`.
+ * Story 88-1a : déplacé de `features/exchange-rates/exchange-rates-grid.ts`.
  */
 export function dayAfter(iso: string): string {
 	return decalerJour(iso, 1);

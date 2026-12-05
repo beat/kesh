@@ -1,4 +1,4 @@
-# Story tva8-1a : Gel de compte — les deux bornes, leur pose et leur levée
+# Story 88-1a : Gel de compte — les deux bornes, leur pose et leur levée
 
 Status: done
 
@@ -6,13 +6,13 @@ Status: done
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
 
 **Epic** : TVA-8 — Gels de compte et emboîtement des gels (numéro provisoire ; fichier
-`_bmad-output/planning-artifacts/epic-tva-8-gels.md`). **Branche** : `story/tva8-1a-gel-de-compte-bornes`, partie de
+`_bmad-output/planning-artifacts/epic-88-gels.md`). **Branche** : `story/88-1a-gel-de-compte-bornes`, partie de
 `epic/tva-8-gels`. **Issue** : aucune. **Migration** : oui, DDL seul, non breaking. **Dépend de** : rien. **Bloque** :
-tva8-1b (qui lit les bornes pour refuser), tva8-2.
+88-1b (qui lit les bornes pour refuser), 88-2.
 
 **Splitting préventif** (§ *Règle de splitting préventif* de `CLAUDE.md`, décompte des crates Rust et des paquets
 npm) : `kesh-db`, `kesh-api`, `kesh-i18n` (catalogues), `frontend` — quatre modules, sous le seuil. Le refus des
-écritures sur un compte gelé est **hors** de cette story (tva8-1b) : ici, les bornes existent, se posent, se lèvent, se
+écritures sur un compte gelé est **hors** de cette story (88-1b) : ici, les bornes existent, se posent, se lèvent, se
 lisent et se montrent, mais ne refusent encore rien.
 
 ## Story
@@ -20,7 +20,7 @@ lisent et se montrent, mais ne refusent encore rien.
 En tant que **comptable ou administrateur d'une société**,
 je veux **geler un compte jusqu'à une date, soit entièrement, soit pour ses seuls montants**, et en tant
 qu'**administrateur** pouvoir **lever ce gel avec un motif**,
-afin que **les lignes d'un compte rapproché ou clôturé ne puissent plus changer** (tva8-1b), sans figer toute la
+afin que **les lignes d'un compte rapproché ou clôturé ne puissent plus changer** (88-1b), sans figer toute la
 société comme le fait le verrou de période.
 
 ## Contexte
@@ -44,7 +44,7 @@ société comme le fait le verrou de période.
 `crates/kesh-api/src/lib.rs`. Cette story en reprend les gardes de valeur, une par une (AC-4, AC-5), en les
 appliquant à **chacune** des deux bornes.
 
-**Ce que cette story ne fait pas** : aucun refus d'écriture (tva8-1b) ; aucune fonction de décision (tva8-1b, tva8-2) ;
+**Ce que cette story ne fait pas** : aucun refus d'écriture (88-1b) ; aucune fonction de décision (88-1b, 88-2) ;
 aucun gel automatique (le rapprochement ne pose rien) ; pas d'effet sur les comptes enfants (un gel vaut pour le compte
 qui le porte, et lui seul).
 
@@ -69,7 +69,7 @@ nullable). Elle ajoute :
   (`crates/kesh-db/tests/migrations_upgrade_path.rs`, `assert_eq!(total, 99, …)` et son message, puis
   `let n_before_upgrade_window = total - 65;`). Les deux nombres se bougent **du même pas** (total + 1,
   soustracteur + 1 : la frontière de 34 migrations ne bouge pas, faute de quoi la fenêtre glisse et le test rougit sur
-  `COUNT(accounts)` et non sur son compteur), avec l'historique en commentaire (« Story tva8-1a : 65 → 66, frontière
+  `COUNT(accounts)` et non sur son compteur), avec l'historique en commentaire (« Story 88-1a : 65 → 66, frontière
   inchangée ») et le message de l'assertion de `apply_migrations_up_to` qui cite `total - 65` et `total == 99` ; les
   autres occurrences de ces deux valeurs dans le même fichier suivent (doc-comment « `total - 65` migrations
   appliquées » du test, commentaire « sauf les 65 dernières », `.expect("apply_migrations_up_to(total - 65) failed")`,
@@ -146,7 +146,7 @@ les laissent telles quelles (un compte créé naît sans gel). `NewAccount` et l
 bornes.
 
 Les deux bornes sont **indépendantes** : aucune relation n'est imposée entre elles (un gel complet postérieur au gel
-des montants rend celui-ci sans effet jusqu'à sa propre borne ; tva8-1b applique le plus strict à la date). Test :
+des montants rend celui-ci sans effet jusqu'à sa propre borne ; 88-1b applique le plus strict à la date). Test :
 une pose de `fullThrough` postérieure à `amountsThrough` est acceptée.
 
 **`version` du compte** : la pose et la levée font avancer `version` (`version = version + 1`), comme l'archivage et
@@ -184,12 +184,12 @@ y figure `AConvertir`, c'est une dette, non un patron). Gardes, dans cet ordre :
 6. `COMMIT` ; rend le compte relu.
 
 Le verrou pris est la seule ligne du compte, en exclusif : aucun autre verrou de compte, de société ni d'écriture, donc
-aucun ordre de verrous à tenir avec les écrivains d'écritures, qui liront ces bornes en partage (tva8-1b, AC-3) et se
+aucun ordre de verrous à tenir avec les écrivains d'écritures, qui liront ces bornes en partage (88-1b, AC-3) et se
 sérialiseront avec la pose. La lecture `FOR UPDATE` se fait par identifiant seul (`FIND_BY_ID_FOR_UPDATE_SQL`, sans
 filtre de société) : le compte d'une autre société est donc verrouillé le temps du `ROLLBACK` qui suit, sans rien
 révéler ni modifier — assumé, pour ne pas dupliquer la requête. **Rejeu sur interblocage** : `freeze` et `unfreeze` ne
 forment pas de cycle entre elles, mais leur verrou exclusif **en attente** sur un compte peut entrer dans un cycle avec
-des écrivains qui lisent plusieurs comptes en partagé (tva8-1b, AC-3 : une demande partagée neuve attend derrière une
+des écrivains qui lisent plusieurs comptes en partagé (88-1b, AC-3 : une demande partagée neuve attend derrière une
 demande exclusive en file sur la même ligne), et InnoDB désigne alors comme victime la transaction la plus légère —
 la pose ou la levée. Leurs handlers sont donc enveloppés par `crate::retry::retry_app_on_deadlock`, comme
 `archive_account` (`routes/accounts.rs`, `retry_app_on_deadlock("accounts::archive", …)`, même enveloppe ; l'archivage
@@ -381,7 +381,7 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
 
 - `docs/manual/fr/user-manual.tex`, section *Plan comptable* : une sous-section « Geler un compte » — les deux
   niveaux, qui pose, qui lève, la borne strictement passée, la différence avec le verrou de période (§ *Arrêter les
-  livres à une date*) ; elle dit que le refus des écritures arrive avec tva8-1b, en une phrase que tva8-1b retire
+  livres à une date*) ; elle dit que le refus des écritures arrive avec 88-1b, en une phrase que 88-1b retire
   (son AC-14) — les deux stories partant dans la même release, cette phrase ne sera jamais publiée.
 - `docs/manual/fr/admin-manual.tex` : la levée réservée à l'Administrateur, l'audit `account.frozen`,
   `account.unfrozen` et `account.freeze_restored` (la restauration qui lève un gel, AC-2 bis, à côté de
@@ -432,7 +432,7 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
   modules métier de premier niveau (dépôt et entité des comptes, restauration, export CSV, liste blanche d'erreurs,
   routes des comptes, écran des comptes, utilitaires de date), elle dépasse cinq ; elle **n'est pas découpée** (choix
   C-1a-11 du registre : quatre crates, relecture par couche ; le chemin d'écriture est unique et linéaire, sans cycle de
-  dépendance à couper). Risque accepté : une passe de revue plus large ; la coupe de repli est celle ci-dessous. La coupe qui avait été envisagée — AC-2 bis en story `tva8-1a2` —
+  dépendance à couper). Risque accepté : une passe de revue plus large ; la coupe de repli est celle ci-dessous. La coupe qui avait été envisagée — AC-2 bis en story `88-1a2` —
   ne se rouvre que par une décision écrite au registre avant le premier commit de code, jamais en cours de route.
 
 ## Notes de version
@@ -486,7 +486,7 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
   en chameau, `dates_recues_garde.rs:455` ; 57 constructeurs d'`ADMIN_COUPLES`, recomptés ; seul littéral d'`Account`
   hors `kesh-db`, `csv_tables.rs:1927` ; « seize colonnes », `api-external.md:1465` ; ordre de `audit_labels.rs`).
   MEDIUM : la pose et la levée étaient déclarées sans rejeu « faute de cycle possible » ; leur verrou exclusif en
-  attente peut entrer dans un cycle avec des écrivains qui lisent plusieurs comptes en partagé (tva8-1b) et y être
+  attente peut entrer dans un cycle avec des écrivains qui lisent plusieurs comptes en partagé (88-1b) et y être
   désigné victime — handlers enveloppés par `retry_app_on_deadlock`, comme `archive_account` (`routes/accounts.rs:861`,
   une ligne verrouillée), classement `SansEcritureAuJournal` inchangé (AC-4, AC-7). LOW : `FreezeTarget` à côté de
   `MirrorChange`, qui vit dans `entities/account.rs:331` et non dans le dépôt ; `#[serde(default, …)]` des champs de
@@ -495,7 +495,7 @@ dépôt `migrations = "./test-schema"` (les deux graphies que `test_schema_guard
   `echecs_avant_sauvegarde_tous_convertis`) ; `dayAfter` sur une fonction de décalage partagée avec `dayBefore`, sans
   import des aides des factures (la variante `addDaysIso` contredisait « aucune troisième écriture ») ; liste rechargée
   après la pose comme après la levée ; champs facultatifs des types de l'écran ; fichier de tests de l'API nommé ;
-  Dev Notes alignées sur C-1a-11 (story non découpée). À reporter au registre (C-1a-8 amendé) et à tva8-1b (Dev Note
+  Dev Notes alignées sur C-1a-11 (story non découpée). À reporter au registre (C-1a-8 amendé) et à 88-1b (Dev Note
   « aucun cycle avec elles ») : voir le rapport de passe.
 - 2026-12-03 — **Validation P4 (modèle B)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW, tous remédiés dans la fiche. Les
   remédiations des P1 à P3 ont été relues au code et tiennent (`NewAuditLogEntry::par`, `Acteur` `Copy`,
@@ -660,7 +660,7 @@ deux dialogues introuvables, 6 tests `dayAfter` en `TypeError`). Commit `d33fb4f
   `sitesTotal` 4114 → **4147** et la garde des libellés en dur 178 → **180** (`conforme` 157 → 159), relevés par
   les gardes. Spec E2E neuve `accounts-freeze.spec.ts`.
 - **Docs (AC-10)** : manuel utilisateur, sous-section « Geler un compte » (`sec:gel-compte`), avec la phrase que
-  tva8-1b retire ; manuel d'administration (item du gel, audit, « 161 des 169 », « 161 + 4 + 4 = 169 ») ;
+  88-1b retire ; manuel d'administration (item du gel, audit, « 161 des 169 », « 161 + 4 + 4 = 169 ») ;
   `api-external.md` (tableau, note ¹⁵, section « Geler un compte », `accounts.csv` à dix-huit colonnes). PDF non
   commités ; aucun `CHANGELOG.md`.
 
@@ -723,4 +723,4 @@ C-1a-15 (marques et levée sur tout compte gelé), C-1a-16 (jour de Zurich lu à
   `frontend/tests/e2e/accounts-freeze.spec.ts` (neuf)
 - `docs/migrations-idempotence-audit.md`, `docs/api-external.md`, `docs/manual/fr/user-manual.tex`,
   `docs/manual/fr/admin-manual.tex`
-- `_bmad-output/implementation-artifacts/epic-tva-8-choix-autonomes.md`, `sprint-status.yaml`, cette fiche
+- `_bmad-output/implementation-artifacts/epic-88-choix-autonomes.md`, `sprint-status.yaml`, cette fiche

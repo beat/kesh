@@ -2366,7 +2366,7 @@ async fn le_genre_de_l_annulation_hors_groupe(pool: MySqlPool) {
     assert_eq!(body["cancelledInvoices"], json!([]));
 }
 
-/// Story tva8-1b (AC-9, AC-12) — un compte gelé dans un lot : la facture seule
+/// Story 88-1b (AC-9, AC-12) — un compte gelé dans un lot : la facture seule
 /// rend `ACCOUNT_FROZEN` dans `failed[]` (en `200`), avec les `details` du
 /// refus HTTP ; le groupe, par son refus de groupe ; rien n'est écrit. Puis,
 /// un groupe accepté avant le gel : son annulation, datée de l'origine, est

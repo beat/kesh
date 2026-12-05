@@ -1,7 +1,8 @@
-# Epic TVA-8 — Gels de compte et emboîtement des gels (partie indépendante)
+# Epic 88 — Gels de compte et emboîtement des gels (partie indépendante)
 
-*Kickoff le 2026-12-03.* Numéro d'epic **provisoire** (`TVA-8`, stories `tva8-…`) : le mainteneur attribue le numéro
-définitif. Branche `epic/tva-8-gels`, partie de `main` à `fb291efc2` (v0.23.0). L'epic n'entre dans `main` que
+*Kickoff le 2026-12-03.* **Numéro attribué le 2026-12-05 par le mainteneur : Epic 88** (TVA-8 dans la conception ;
+clés provisoires `tva8-…` devenues `88-…`, fiches et registre renommés ; la migration garde son en-tête d'origine,
+P8). La branche garde son nom. Branche `epic/tva-8-gels`, partie de `main` à `fb291efc2` (v0.23.0). L'epic n'entre dans `main` que
 terminé ; il est le dernier des huit epics de la TVA opposable, mais sa partie « gels » ne dépend d'aucun autre et
 se construit en parallèle de TVA-1.
 
@@ -35,9 +36,9 @@ et de levée du gel.
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| tva8-1a — Gel de compte : bornes, pose et levée | colonnes `accounts.frozen_full_through`, `frozen_amounts_through` ; pose (Admin, Comptable) et levée (Admin, motif) ; audit ; écran du plan comptable ; manuel ; API | — | oui | — |
-| tva8-1b — Refus `ACCOUNT_FROZEN` sur tous les chemins d'écriture | fonction de décision pure (kesh-core) ; création, modification, suppression, contre-passation, lettrage, réaffectation analytique ; `PUT` des seuls attributs sous gel des montants ; inventaire clos des écrivains ; `409 ACCOUNT_FROZEN` (et `failed[]` des lots) | — | non | tva8-1a |
-| tva8-2 — Le plus strict l'emporte | `edit_permission` unique sur les gels existants et les gels de compte, verdict par geste avec cause ; fiche d'écriture qui dit la cause et ce qui reste permis ; manuel | — | non | tva8-1b |
+| 88-1a — Gel de compte : bornes, pose et levée | colonnes `accounts.frozen_full_through`, `frozen_amounts_through` ; pose (Admin, Comptable) et levée (Admin, motif) ; audit ; écran du plan comptable ; manuel ; API | — | oui | — |
+| 88-1b — Refus `ACCOUNT_FROZEN` sur tous les chemins d'écriture | fonction de décision pure (kesh-core) ; création, modification, suppression, contre-passation, lettrage, réaffectation analytique ; `PUT` des seuls attributs sous gel des montants ; inventaire clos des écrivains ; `409 ACCOUNT_FROZEN` (et `failed[]` des lots) | — | non | 88-1a |
+| 88-2 — Le plus strict l'emporte | `edit_permission` unique sur les gels existants et les gels de compte, verdict par geste avec cause ; fiche d'écriture qui dit la cause et ce qui reste permis ; manuel | — | non | 88-1b |
 
 **Hors de cette partie** (reste de TVA-8, écrit au rapport de l'epic) : 8.3 « Prix saisis TVA comprise » (dépend de
 TVA-5, colonnes posées en 5.2) ; 8.4 « Manuel et guide de l'API de la TVA » (dépend de toutes, closes #1692) ; 8.5
@@ -47,7 +48,7 @@ par le geste « attributs de ligne » (TVA-2.2, qui en porte l'écriture).
 **Le geste « attributs de ligne »** (`PATCH /api/v1/journal-entries/:id/line-attributes`) est placé par la conception
 en TVA-2 (story 2.2) : TVA-8 ne l'écrit pas, pour qu'il n'existe pas deux fois. TVA-8 fournit la fonction de décision
 (geste « attributs de TVA » et « autres attributs ») que 2.2 appellera ; en attendant, sous gel des montants, le `PUT`
-d'une écriture qui ne change ni date, ni compte, ni montant reste permis (tva8-1b).
+d'une écriture qui ne change ni date, ni compte, ni montant reste permis (88-1b).
 
 ## Story de solde — plafond
 
@@ -63,17 +64,17 @@ pour ce travail). Question au mainteneur.
 
 | Fichier ou module | Stories | Autres epics connus |
 |---|---|---|
-| `crates/kesh-db/migrations/`, `crates/kesh-db/test-schema/`, `docs/migrations-idempotence-audit.md` (compteurs) | tva8-1a | TVA-1 (`accounts.default_vat_code_id`, colonnes de ligne) ; tout epic à migration ; compteurs recomptés après fusion |
-| `crates/kesh-db/src/entities/account.rs`, `crates/kesh-db/src/repositories/accounts.rs`, `crates/kesh-api/src/routes/accounts.rs` | tva8-1a | TVA-1 (code par défaut du compte) |
-| `crates/kesh-api/src/routes/admin.rs` (restauration, trace d'un gel reculé), `crates/kesh-api/src/exports/csv_tables.rs` | tva8-1a | 41, #1609 |
-| registres des tests de structure : `dates_recues_garde.rs`, `admin_pat_denied_e2e.rs`, `audit_route_registry.rs`, `audit_label_registry.rs` | tva8-1a | tout epic à route neuve |
-| `crates/kesh-db/src/errors.rs`, `frontend/…/journal-entries/form-helpers.ts`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (ordre des verrous, Pattern 5, tva8-1b seule) | tva8-1b, tva8-2 | TVA-1 (1.4, 1.5), TVA-2 (2.2) |
-| `crates/kesh-api/src/services/ecritures.rs`, `crates/kesh-api/src/mcp/outils/ecritures.rs` | tva8-2 | TVA-2 (2.2) |
-| `crates/kesh-db/src/repositories/journal_entries.rs` (gardes de création, `PUT`, suppression, `modification_blocker`) | tva8-1b, tva8-2 | TVA-1 (1.4), TVA-2 (2.2), TVA-4 (4.1), 51 |
-| `crates/kesh-db/src/repositories/{letterings,project_reassignment}.rs` | tva8-1b | TVA-2 (2.2 suit le patron de la réaffectation) |
-| `crates/kesh-api/src/errors.rs`, `routes/{reconciliation,provider_accept}.rs` (refus des lots) | tva8-1b | 74 |
-| `frontend/src/routes/(app)/accounts/`, `frontend/…/journal-entries/` (fiche d'écriture) | tva8-1a, tva8-2 | TVA-1 (1.5), 51 |
-| `crates/kesh-core/src/accounting/freezes.rs`, `crates/kesh-db/src/repositories/grouped_settlements.rs`, `frontend/src/lib/features/open-items/{open-items.types,open-items-labels}.ts`, `crates/kesh-api/tests/{journal_frozen_inventory,textes_coherents}.rs` | tva8-1b, tva8-2 | 74 (prestataires) |
+| `crates/kesh-db/migrations/`, `crates/kesh-db/test-schema/`, `docs/migrations-idempotence-audit.md` (compteurs) | 88-1a | TVA-1 (`accounts.default_vat_code_id`, colonnes de ligne) ; tout epic à migration ; compteurs recomptés après fusion |
+| `crates/kesh-db/src/entities/account.rs`, `crates/kesh-db/src/repositories/accounts.rs`, `crates/kesh-api/src/routes/accounts.rs` | 88-1a | TVA-1 (code par défaut du compte) |
+| `crates/kesh-api/src/routes/admin.rs` (restauration, trace d'un gel reculé), `crates/kesh-api/src/exports/csv_tables.rs` | 88-1a | 41, #1609 |
+| registres des tests de structure : `dates_recues_garde.rs`, `admin_pat_denied_e2e.rs`, `audit_route_registry.rs`, `audit_label_registry.rs` | 88-1a | tout epic à route neuve |
+| `crates/kesh-db/src/errors.rs`, `frontend/…/journal-entries/form-helpers.ts`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (ordre des verrous, Pattern 5, 88-1b seule) | 88-1b, 88-2 | TVA-1 (1.4, 1.5), TVA-2 (2.2) |
+| `crates/kesh-api/src/services/ecritures.rs`, `crates/kesh-api/src/mcp/outils/ecritures.rs` | 88-2 | TVA-2 (2.2) |
+| `crates/kesh-db/src/repositories/journal_entries.rs` (gardes de création, `PUT`, suppression, `modification_blocker`) | 88-1b, 88-2 | TVA-1 (1.4), TVA-2 (2.2), TVA-4 (4.1), 51 |
+| `crates/kesh-db/src/repositories/{letterings,project_reassignment}.rs` | 88-1b | TVA-2 (2.2 suit le patron de la réaffectation) |
+| `crates/kesh-api/src/errors.rs`, `routes/{reconciliation,provider_accept}.rs` (refus des lots) | 88-1b | 74 |
+| `frontend/src/routes/(app)/accounts/`, `frontend/…/journal-entries/` (fiche d'écriture) | 88-1a, 88-2 | TVA-1 (1.5), 51 |
+| `crates/kesh-core/src/accounting/freezes.rs`, `crates/kesh-db/src/repositories/grouped_settlements.rs`, `frontend/src/lib/features/open-items/{open-items.types,open-items-labels}.ts`, `crates/kesh-api/tests/{journal_frozen_inventory,textes_coherents}.rs` | 88-1b, 88-2 | 74 (prestataires) |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
 | `docs/manual/fr/user-manual.tex`, `admin-manual.tex`, `docs/api-external.md` | toutes | tous ; PDF régénérés à la release seulement |
 | `sprint-status.yaml` | toutes | un bloc par epic |
@@ -86,4 +87,4 @@ pour ce travail). Question au mainteneur.
 ## Questions au mainteneur (ouvertes)
 
 Celles de la conception (§ 13, question 10 sur le gel de compte à deux bornes) ; s'y ajoutent celles des fiches,
-reportées au registre `_bmad-output/implementation-artifacts/epic-tva-8-choix-autonomes.md`.
+reportées au registre `_bmad-output/implementation-artifacts/epic-88-choix-autonomes.md`.

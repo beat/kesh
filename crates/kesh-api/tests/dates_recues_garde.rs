@@ -131,7 +131,7 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
         "through",
         ClasseB,
     ),
-    // Story tva8-1a : les bornes du gel de compte, en `present_or_null` (absent
+    // Story 88-1a : les bornes du gel de compte, en `present_or_null` (absent
     // ≠ `null`), bornées dans le handler par `borner_opt`.
     (
         "routes/accounts.rs",
@@ -577,7 +577,7 @@ fn l_inventaire_n_est_pas_vide() {
 /// 72 depuis la Story 38-12a (`DownloadRequest` du téléchargement PayPal, `from`
 /// et `to`, bornés par `dates_recues::date`) ; 74 depuis la Story 40-8b (le
 /// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ;
-/// 78 depuis la Story tva8-1a (`FreezeAccountRequest` et
+/// 78 depuis la Story 88-1a (`FreezeAccountRequest` et
 /// `UnfreezeAccountRequest`, deux bornes chacune, en exception de classe B).
 const COMPTE_CHAMPS: usize = 78;
 

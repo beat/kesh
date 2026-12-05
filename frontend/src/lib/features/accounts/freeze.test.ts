@@ -1,4 +1,4 @@
-// Story tva8-1a (AC-9) — le gel de compte à l'écran : marques, droits, bornes des
+// Story 88-1a (AC-9) — le gel de compte à l'écran : marques, droits, bornes des
 // champs et corps envoyés.
 
 import { describe, it, expect } from 'vitest';

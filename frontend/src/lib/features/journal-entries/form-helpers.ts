@@ -150,7 +150,7 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
 		case 'INACTIVE_OR_INVALID_ACCOUNTS':
 		case 'ACCOUNT_NOT_POSTABLE':
 		case 'VALIDATION_ERROR':
-		// Story tva8-1b (AC-13) — un compte gelé : la saisie est en cause (date ou
+		// Story 88-1b (AC-13) — un compte gelé : la saisie est en cause (date ou
 		// compte déplacé dans la période gelée) ; recharger perdrait la saisie. Le
 		// message du serveur nomme le compte et la borne.
 		case 'ACCOUNT_FROZEN':

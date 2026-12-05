@@ -1,6 +1,6 @@
-//! Inventaire clos des écrivains du journal — Story tva8-1b (AC-10).
+//! Inventaire clos des écrivains du journal — Story 88-1b (AC-10).
 //!
-//! Un compte gelé (Story tva8-1a) refuse, jusqu'à sa borne, toute écriture qui
+//! Un compte gelé (Story 88-1a) refuse, jusqu'à sa borne, toute écriture qui
 //! créerait, modifierait ou supprimerait une ligne de l'écriture qui le touche
 //! (`ACCOUNT_FROZEN`). La garde est posée aux points d'étranglement du dépôt ;
 //! ce test tient l'**inventaire clos** de ces points (risque 5 de la conception :
@@ -443,7 +443,7 @@ fn every_journal_writer_is_classified() {
         .collect();
     assert!(
         non_classes.is_empty(),
-        "⛔ écrivain(s) du journal NON CLASSÉ(S) (Story tva8-1b, AC-10) — un compte \
+        "⛔ écrivain(s) du journal NON CLASSÉ(S) (Story 88-1b, AC-10) — un compte \
          gelé doit être refusé sur ce chemin, ou l'écrivain se classer avec sa \
          raison au REGISTRE :\n{}\n\nSites vus :\n{}",
         non_classes.join("\n"),
@@ -513,7 +513,7 @@ fn system_lettering_constructions_are_classified() {
     let (non_classes, sans_site) = ecarts(&couples, &classes_de(CONSTRUCTIONS_MODE_SYSTEME));
     assert!(
         non_classes.is_empty(),
-        "⛔ construction(s) de `Mode::System` non classée(s) (Story tva8-1b, AC-10 b) — \
+        "⛔ construction(s) de `Mode::System` non classée(s) (Story 88-1b, AC-10 b) — \
          le lettrage système échappe au gel : nommez le geste déjà jugé qu'elle \
          accompagne :\n{}",
         non_classes.join("\n")

@@ -1,5 +1,5 @@
 /**
- * Story tva8-1a (AC-9) — le gel de compte à l'écran du plan comptable : les marques
+ * Story 88-1a (AC-9) — le gel de compte à l'écran du plan comptable : les marques
  * de la liste, les droits des deux actions, les bornes des champs de date et les corps
  * envoyés. Fonctions pures ; le refus qui fait autorité reste celui du serveur.
  */

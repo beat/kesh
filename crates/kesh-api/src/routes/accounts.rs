@@ -327,7 +327,7 @@ pub struct ReactivateAccountRequest {
     pub clear_role: bool,
 }
 
-/// Payload de `POST /api/v1/accounts/{id}/freeze` (Story tva8-1a, AC-7) : pose
+/// Payload de `POST /api/v1/accounts/{id}/freeze` (Story 88-1a, AC-7) : pose
 /// ou avance les bornes de gel. Champ **absent** = ne pas toucher cette borne ;
 /// `null` est refusé (`400 VALIDATION_ERROR`) pour qu'un client ne croie pas
 /// lever un gel par la pose.
@@ -342,7 +342,7 @@ pub struct FreezeAccountRequest {
     pub amounts_through: Option<Option<NaiveDate>>,
 }
 
-/// Payload de `POST /api/v1/accounts/{id}/freeze/release` (Story tva8-1a,
+/// Payload de `POST /api/v1/accounts/{id}/freeze/release` (Story 88-1a,
 /// AC-7) : champ **absent** = garder la borne, `null` = la retirer, une date =
 /// la reculer. Motif obligatoire.
 #[derive(Deserialize)]
@@ -464,11 +464,11 @@ pub struct AccountResponse {
     /// déduit de la liste des comptes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mirror_account_id: Option<i64>,
-    /// Gel complet jusqu'à cette date incluse (Story tva8-1a, AC-7),
+    /// Gel complet jusqu'à cette date incluse (Story 88-1a, AC-7),
     /// `AAAA-MM-JJ` ; **absent** pour un compte non gelé (C-1a-5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frozen_full_through: Option<NaiveDate>,
-    /// Gel des montants jusqu'à cette date incluse (Story tva8-1a, AC-7) ;
+    /// Gel des montants jusqu'à cette date incluse (Story 88-1a, AC-7) ;
     /// **absent** sans gel des montants.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frozen_amounts_through: Option<NaiveDate>,
@@ -959,14 +959,14 @@ pub async fn reactivate_account(
 }
 
 /// POST /api/v1/accounts/{id}/freeze — pose ou **avance** les bornes de gel
-/// d'un compte (Story tva8-1a, AC-7). Administrateur et Comptable, clé d'API
+/// d'un compte (Story 88-1a, AC-7). Administrateur et Comptable, clé d'API
 /// `read-write` admise (l'audit `account.frozen` porte la clé).
 ///
 /// « Aujourd'hui » est le jour de Zurich de l'horloge de la requête, lu une
 /// fois (comme `books-lock`). **Rejouée sur interblocage** (opération
 /// `accounts::freeze`, C-1a-8) : son verrou exclusif en attente sur le compte
 /// peut fermer un cycle avec un écrivain qui lit plusieurs comptes en partagé
-/// (tva8-1b) ; le dépôt ouvre et conclut sa propre transaction à chaque
+/// (88-1b) ; le dépôt ouvre et conclut sa propre transaction à chaque
 /// tentative et refait tous ses contrôles.
 pub async fn freeze_account(
     State(state): State<AppState>,
@@ -1001,7 +1001,7 @@ pub async fn freeze_account(
 }
 
 /// POST /api/v1/accounts/{id}/freeze/release — **recule ou retire** les bornes
-/// de gel d'un compte (Story tva8-1a, AC-7). Administrateur seul (route
+/// de gel d'un compte (Story 88-1a, AC-7). Administrateur seul (route
 /// d'administration, fermée aux clés), motif obligatoire. Rejouée sur
 /// interblocage (opération `accounts::unfreeze`), pour le même motif que la pose.
 pub async fn unfreeze_account(

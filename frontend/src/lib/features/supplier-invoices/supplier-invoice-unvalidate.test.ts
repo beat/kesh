@@ -61,7 +61,7 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 			vus.add(m);
 		}
 		// Story v0172-annulees : douze codes — cinq motifs propres à la pièce, ceux de
-		// `delete_in_tx`, plus l'état et la version ; treize depuis la Story tva8-1b
+		// `delete_in_tx`, plus l'état et la version ; treize depuis la Story 88-1b
 		// (`ACCOUNT_FROZEN`, refus du gel de compte dans `delete_in_tx`).
 		expect([...SUPPLIER_INVOICE_UNVALIDATE_CODES].sort()).toEqual(
 			[
@@ -171,7 +171,7 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 		);
 	});
 
-	// Story tva8-1b (revue de code P1, M1) — le compte gelé et sa borne, en forme suisse.
+	// Story 88-1b (revue de code P1, M1) — le compte gelé et sa borne, en forme suisse.
 	it('ACCOUNT_FROZEN : le compte et la borne du gel, jamais le repli générique', () => {
 		const m = supplierInvoiceUnvalidateMessage('ACCOUNT_FROZEN', {
 			accountNumber: '2000',

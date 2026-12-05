@@ -420,7 +420,7 @@ async fn run_backup_and_restore(
             })?
             .flatten();
 
-    // 4-bis bis (Story tva8-1a, AC-2 bis) : RELEVER LES BORNES DE GEL DES
+    // 4-bis bis (Story 88-1a, AC-2 bis) : RELEVER LES BORNES DE GEL DES
     // COMPTES avant le restore, pour la même raison que la borne du verrou :
     // `accounts` est vidée puis ré-insérée depuis l'archive. Seuls les comptes
     // gelés comptent (un compte sans borne avant ne peut rien voir reculer) ;
@@ -621,7 +621,7 @@ async fn run_backup_and_restore(
         })?;
     }
 
-    // Story tva8-1a (AC-2 bis) : une borne de gel a-t-elle RECULÉ ou disparu
+    // Story 88-1a (AC-2 bis) : une borne de gel a-t-elle RECULÉ ou disparu
     // (compte absent compris) ? La restauration vaut alors levée, et se voit :
     // une entrée `account.freeze_restored` par compte — jamais
     // `account.unfrozen`, qui n'a qu'un producteur (la levée délibérée), pour
@@ -746,7 +746,7 @@ async fn run_backup_and_restore(
     })
 }
 
-/// Story tva8-1a (AC-2 bis) — les bornes de gel d'un compte, relevées avant et
+/// Story 88-1a (AC-2 bis) — les bornes de gel d'un compte, relevées avant et
 /// après la restauration.
 #[derive(sqlx::FromRow)]
 struct GelDeCompte {

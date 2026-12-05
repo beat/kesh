@@ -62,7 +62,7 @@ export async function applyGroups(req: ApplyGroupsRequest): Promise<ApplyGroupsR
 }
 
 /**
- * Story tva8-1a — pose ou avance le gel d'un compte (Administrateur, Comptable).
+ * Story 88-1a — pose ou avance le gel d'un compte (Administrateur, Comptable).
  * Refus : `400 INVALID_INPUT` (message traduit), `409 ILLEGAL_STATE_TRANSITION`.
  */
 export async function freezeAccount(
@@ -72,7 +72,7 @@ export async function freezeAccount(
 	return apiClient.post<AccountResponse>(`/api/v1/accounts/${id}/freeze`, req);
 }
 
-/** Story tva8-1a — recule ou retire le gel d'un compte (Administrateur seul, motif obligatoire). */
+/** Story 88-1a — recule ou retire le gel d'un compte (Administrateur seul, motif obligatoire). */
 export async function unfreezeAccount(
 	id: number,
 	req: UnfreezeAccountRequest

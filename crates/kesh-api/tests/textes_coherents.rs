@@ -848,7 +848,7 @@ fn les_replis_rust_suivent_le_catalogue() {
                         ("{ $attempted }", "{tentee}"),
                     ],
                 ),
-                // Story tva8-1b (AC-2) — le refus `ACCOUNT_FROZEN`, une clé par
+                // Story 88-1b (AC-2) — le refus `ACCOUNT_FROZEN`, une clé par
                 // niveau, un seul site chacune (`account_frozen_message`).
                 (
                     "journal-entries-account-frozen-full",

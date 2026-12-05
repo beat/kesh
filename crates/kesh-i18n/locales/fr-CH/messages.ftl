@@ -71,7 +71,7 @@ error-lettering-line-owned-by-document = Une de ces lignes appartient à une pi�
 error-lettering-line-already-lettered = Une de ces lignes est déjà lettrée (code { $code }).
 error-lettering-unbalanced = Ces lignes ne se soldent pas : écart de { $difference }.
 error-lettering-all-lines-in-closed-periods = Toutes ces lignes sont dans une période close — exercice clôturé, exercice suivi d'un exercice clôturé, ou période verrouillée : le lettrage n'y change plus.
-# Story tva8-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
+# Story 88-1b — la prévision du délettrage : une écriture du groupe est gelée complètement.
 error-lettering-account-frozen = Une écriture de ce lettrage touche un compte gelé complètement : le lettrage n'y change plus tant que le gel n'est pas levé.
 error-lettering-is-document = Ce lettrage est celui d'une pièce : il suit la pièce et ses règlements, et ne se défait pas à la main.
 error-lettering-concurrent-change = Le lettrage a changé entre-temps ; réessayez.
@@ -245,7 +245,7 @@ accounts-error-number-required = Le numéro est requis.
 accounts-error-name-required = Le nom est requis.
 accounts-error-number-exists = Ce numéro de compte existe déjà.
 accounts-error-stale = La page n'est plus à jour. Rechargez-la avant de réessayer.
-# Story tva8-1a — gel de compte : refus du serveur et écran du plan comptable.
+# Story 88-1a — gel de compte : refus du serveur et écran du plan comptable.
 accounts-error-freeze-nothing-to-do = Aucune borne à poser ou à lever : indiquez au moins une date.
 accounts-error-freeze-bound-not-past = La date du gel doit être antérieure à aujourd'hui : geler le jour même refuserait toute correction faite aujourd'hui.
 accounts-error-unfreeze-motif-required = Un motif est obligatoire pour lever un gel.
@@ -531,7 +531,7 @@ journal-entries-modify-blocked-period-locked = La période est verrouillée jusq
 journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, il reste figé. Corrigez-le par une contre-passation.
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
 journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lockedThrough } ; celle-ci est datée du { $attempted }.
-# Story tva8-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
+# Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : aucune écriture datée du { $attempted } ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.
 journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : une écriture datée du { $attempted } ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.
 settings-books-lock-title = Verrou de période
@@ -1773,7 +1773,7 @@ reconciliation-failed-invoice-sale-entry-malformed = L’écriture de vente de c
 reconciliation-failed-later-fiscal-year-closed = Exercice postérieur « { $name } » clôturé : aucune écriture ne peut être datée avant lui.
 reconciliation-failed-later-fiscal-year-closed-generic = Un exercice postérieur est clôturé : aucune écriture ne peut être datée avant lui.
 reconciliation-failed-period-locked = La date de cette transaction tombe dans la période verrouillée : aucune écriture ne peut y être datée (voir le verrou de période).
-# Story tva8-1b — un compte de l'écriture est gelé à la date de la transaction.
+# Story 88-1b — un compte de l'écriture est gelé à la date de la transaction.
 reconciliation-failed-account-frozen = Le compte { $account } est gelé jusqu'au { $through } : aucune écriture ne peut y être datée jusqu'à cette date.
 reconciliation-failed-account-frozen-generic = Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée.
 reconciliation-failed-project-archived = Le compte analytique est archivé.

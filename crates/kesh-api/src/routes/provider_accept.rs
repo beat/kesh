@@ -1410,7 +1410,7 @@ pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
             *fiscal_year_id,
             fiscal_year_name,
         )),
-        // Story tva8-1b (AC-9) — un compte gelé à la date de l'écriture.
+        // Story 88-1b (AC-9) — un compte gelé à la date de l'écriture.
         DbError::AccountFrozen {
             account_id,
             account_number,

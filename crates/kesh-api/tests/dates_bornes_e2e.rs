@@ -936,7 +936,7 @@ champ_corps!(
     }
 );
 
-/// Story tva8-1a — les bornes du gel de compte, en SQL (montage) : `NULL` avant
+/// Story 88-1a — les bornes du gel de compte, en SQL (montage) : `NULL` avant
 /// une pose, une date postérieure au témoin avant une levée.
 async fn gel(m: &Monde, date: Option<&str>) {
     sqlx::query(
@@ -950,7 +950,7 @@ async fn gel(m: &Monde, date: Option<&str>) {
     .unwrap();
 }
 
-// Story tva8-1a — un corps sans aucune borne rend `400` (rien à faire) : chaque
+// Story 88-1a — un corps sans aucune borne rend `400` (rien à faire) : chaque
 // ligne porte donc l'autre borne, une date passée valide, et n'est pas `facultatif`.
 champ_corps!(
     c_gel_pose_complet,

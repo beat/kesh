@@ -149,7 +149,7 @@ describe('AC6 — origine et motifs du délettrage (test 9)', () => {
 		]);
 	});
 
-	// Story tva8-1b (AC-7, AC-13) — la quatrième valeur : une écriture du groupe est gelée
+	// Story 88-1b (AC-7, AC-13) — la quatrième valeur : une écriture du groupe est gelée
 	// complètement. Un texte non vide, sans quoi *Délettrer* disparaîtrait sous une explication
 	// vide ; générique (la prévision ne porte que le code).
 	it('ACCOUNT_FROZEN : un texte non vide, sous sa clé propre', () => {

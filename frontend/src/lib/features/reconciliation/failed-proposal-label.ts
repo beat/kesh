@@ -30,7 +30,7 @@
  * propre au groupe de `ROUNDING_ACCOUNT_NOT_CONFIGURED` et les libellés qui nomment le **compte
  * de l'écart** ; sans lui, les libellés restent ceux de l'unitaire.
  *
- * Story tva8-1b — **49 codes** : `ACCOUNT_FROZEN` (un compte de l'écriture gelé à sa date), posé
+ * Story 88-1b — **49 codes** : `ACCOUNT_FROZEN` (un compte de l'écriture gelé à sa date), posé
  * par les quatre voies de `reconciliation.rs`, par le moteur des prestataires et par le refus de
  * groupe, depuis le constructeur `account_frozen_failed_proposal` (littéral unique) ; il **lit ses
  * `details`** (`accountNumber`, `frozenThrough`) — le septième code à le faire.
@@ -359,7 +359,7 @@ export function failedProposalLabel(
 				'reconciliation-failed-period-locked',
 				'La date de cette transaction tombe dans la période verrouillée : aucune écriture ne peut y être datée (voir le verrou de période).'
 			);
-		// Story tva8-1b (AC-9, AC-13) — un compte de l'écriture est gelé à sa date : le compte et
+		// Story 88-1b (AC-9, AC-13) — un compte de l'écriture est gelé à sa date : le compte et
 		// la borne (`details.accountNumber`, `details.frozenThrough`, en date suisse) ; la création
 		// est refusée aux deux niveaux, le libellé ne lit pas `level`. Repli générique sans eux.
 		case 'ACCOUNT_FROZEN': {

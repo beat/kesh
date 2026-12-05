@@ -10,7 +10,7 @@ import { todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
 /**
- * Tests E2E — gel d'un compte au plan comptable (Story tva8-1a, AC-9).
+ * Tests E2E — gel d'un compte au plan comptable (Story 88-1a, AC-9).
  *
  * Poser un gel (les deux bornes), le voir dans la liste en forme suisse, voir un refus du
  * serveur affiché dans le dialogue, puis lever une borne avec un motif. Le compte est créé

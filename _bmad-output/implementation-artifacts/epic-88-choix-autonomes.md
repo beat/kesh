@@ -1,4 +1,4 @@
-# Epic TVA-8 — registre des choix autonomes
+# Epic 88 — registre des choix autonomes
 
 Mis à jour **par union** (jamais par écrasement) ; entrées `C-<story>-<k>` ; un numéro en double se renumérote.
 
@@ -7,8 +7,8 @@ Mis à jour **par union** (jamais par écrasement) ; entrées `C-<story>-<k>` ; 
 **C-kickoff-1 — Découpage de la partie « gels » en trois stories.**
 Contexte : la conception place en 8.1 la colonne, la pose, la levée et le refus, et en 8.2 la fonction unique. Le
 refus touche kesh-core, kesh-db (trois dépôts d'écriture), kesh-api (erreurs, lots), le frontend et la doc : plus de
-cinq modules. Option retenue : 8.1 scindée en tva8-1a (bornes, pose, levée, écran ; la migration) et tva8-1b (refus
-sur tous les chemins, inventaire) ; tva8-2 garde la fonction unique et la cause affichée. Alternatives écartées : une
+cinq modules. Option retenue : 8.1 scindée en 88-1a (bornes, pose, levée, écran ; la migration) et 88-1b (refus
+sur tous les chemins, inventaire) ; 88-2 garde la fonction unique et la cause affichée. Alternatives écartées : une
 story 8.1 unique (règle de splitting préventif) ; fusionner 8.1b et 8.2 (même raison). Réversible : oui (découpage).
 
 **C-kickoff-2 — Le geste « attributs de ligne » reste à TVA-2.**
@@ -17,11 +17,11 @@ retenue : TVA-8 ne l'écrit pas ; il fournit la fonction de décision qu'il appe
 écriture dont ni la date, ni les comptes, ni les montants ne changent reste permis sous gel des montants. Alternative
 écartée : écrire le `PATCH` ici (doublon avec TVA-2.2). Réversible : oui.
 
-**C-kickoff-3 — Une seule branche d'epic, stories en branches `story/tva8-…` dans le même worktree.**
+**C-kickoff-3 — Une seule branche d'epic, stories en branches `story/88-…` dans le même worktree.**
 Contexte : les trois stories s'enchaînent (1a → 1b → 2). Option retenue : un worktree, une branche par story partie
 de la branche d'epic et fusionnée en `--no-ff`. Réversible : oui.
 
-## tva8-1a
+## 88-1a
 
 **C-1a-1 — Le gel se pose sur tout compte, l'écran ne l'offre que pour un compte imputable.** Contexte : un compte
 non imputable ne porte aucune ligne ; refuser côté serveur ajouterait un code et un cas (un compte peut redevenir
@@ -58,7 +58,7 @@ peut fermer un cycle avec un écrivain qui lit plusieurs comptes en `LOCK IN SHA
 **C-1a-10 — Le `FOR UPDATE` de la pose porte sur `id` seul ; la société se contrôle sur la ligne lue** (`NotFound` sinon),
 comme l'archivage (validation P2).
 
-**C-1a-11 — tva8-1a n'est pas découpée** malgré sa densité (la trace de restauration aurait pu partir en tva8-1a2) :
+**C-1a-11 — 88-1a n'est pas découpée** malgré sa densité (la trace de restauration aurait pu partir en 88-1a2) :
 elle reste dans le périmètre de quatre crates et se relit par couche. Réversible : oui.
 
 **C-1a-12 — `dayAfter` se déplace dans `shared/utils/local-date.ts`** (la grille des cours l'importe de là), à côté de
@@ -85,7 +85,7 @@ Contexte : une borne posée doit pouvoir se voir et se lever quel que soit l'ét
 **C-1a-16 — Les dates de la pose et de la levée sont jugées sur le jour de Zurich lu à l'ouverture du dialogue**
 (`todayInZurich()`), pour les `min`/`max` des champs ; le serveur juge sur sa propre horloge. Réversible : oui.
 
-## tva8-1b
+## 88-1b
 
 **C-1b-1 — Le lettrage système n'est pas refusé par le gel.** Contexte : la contre-passation lettre l'écriture
 d'origine avec la sienne (`Origin::Reversal`, `Mode::System`), et un règlement lettre la ligne de créance de la
@@ -113,25 +113,25 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 
 ## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
 
-- *(tva8-1b, revue de code P1, M2)* `bank_account_closed_inventory.rs` garde un détecteur d'écritures recopié et plus
+- *(88-1b, revue de code P1, M2)* `bank_account_closed_inventory.rs` garde un détecteur d'écritures recopié et plus
   étroit que `kesh_db::sql_lexical` (`INSERT` sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN`, `TRUNCATE` non vus) :
   le faire passer par l'analyseur commun, comme `journal_frozen_inventory.rs`.
 
-- *(tva8-1a, revue de code P1, L3)* Le motif de levée n'a aucune longueur maximale : ni `unfreeze` (gel de compte)
+- *(88-1a, revue de code P1, L3)* Le motif de levée n'a aucune longueur maximale : ni `unfreeze` (gel de compte)
   ni `unlock_books` (verrou des livres) ne bornent le motif, que seul `trim()` touche avant l'écriture aux
   `details` d'audit, et l'`Input` du motif n'a pas de `maxlength` ; la réouverture d'exercice, elle, borne le
   sien (`error-fiscal-year-reopen-motif-too-long`). Une issue commune aux deux gestes.
 
-- *(tva8-1b, validation P1)* Les prédictions de lecture `SettlementCancelBlocker`, `blockers[]` de l'aperçu de
-  réévaluation et `manually_letterable` (et sa recopie MCP `lettrable_a_la_main`, et la prévision frontend `letterBlocker`) n'annoncent pas `ACCOUNT_FROZEN` : à traiter par tva8-2 ou ici, sinon une
-  issue par prédiction (AC-9 bis de tva8-1b). tva8-2 ne les reprend pas (validation P2 de tva8-2) : une issue
+- *(88-1b, validation P1)* Les prédictions de lecture `SettlementCancelBlocker`, `blockers[]` de l'aperçu de
+  réévaluation et `manually_letterable` (et sa recopie MCP `lettrable_a_la_main`, et la prévision frontend `letterBlocker`) n'annoncent pas `ACCOUNT_FROZEN` : à traiter par 88-2 ou ici, sinon une
+  issue par prédiction (AC-9 bis de 88-1b). 88-2 ne les reprend pas (validation P2 de 88-2) : une issue
   chacune.
-- *(tva8-1b, validation P2)* Les annulations datées de l'origine sous un gel ne sont annoncées refusées par aucune
+- *(88-1b, validation P2)* Les annulations datées de l'origine sous un gel ne sont annoncées refusées par aucune
   lecture (`cancelBlockedBy`, `ReversalDateVerdict`) : à joindre à l'issue `SettlementCancelBlocker`.
 
-**C-1b-6 — tva8-1b n'est pas découpée** : cinq crates (le seuil, non au-delà, même décompte que les fiches de TVA-1) ;
+**C-1b-6 — 88-1b n'est pas découpée** : cinq crates (le seuil, non au-delà, même décompte que les fiches de TVA-1) ;
 la section « Dérogation règle de splitting » de la fiche écrit le risque, deux séries de commits, et le critère de
-bascule vers une story tva8-1c (lettrage et réaffectation) si la revue de code ne converge pas (validation P2).
+bascule vers une story 88-1c (lettrage et réaffectation) si la revue de code ne converge pas (validation P2).
 Réversible : oui.
 
 **C-1b-7 — La garde de la réaffectation vit chez l'appelant** (`reassign_invoice`), `reassign_lines_in_tx` étant publique
@@ -145,7 +145,7 @@ Réversible : oui. → Question produit Q2.
 
 **C-1b-9 — La lecture des bornes, le constructeur du refus et la décision par écriture vivent dans
 `accounts.rs`** (`freeze_bounds_in_tx`, `freeze_refusal`, `entry_frozen_by`, `first_full_freeze_in_tx`), à côté
-de la pose et de la levée (tva8-1a) ; `Lecture` reste dans `journal_entries.rs`, rendue `pub(crate)`. Alternative
+de la pose et de la levée (88-1a) ; `Lecture` reste dans `journal_entries.rs`, rendue `pub(crate)`. Alternative
 écartée : un module `freezes` propre au dépôt. Réversible : oui (déplacement).
 
 **C-1b-10 — Lettrage et réaffectation : `attempted` est la date de la première écriture gelée complètement, dans
@@ -170,7 +170,7 @@ Log de la fiche. Réversible : oui.
 *Correction de C-1b-14 (revue de code P1, M1) : le repassage en brouillon d'une facture fournisseur ne retombait pas
 sur le message du serveur ; il a désormais son message propre (`ACCOUNT_FROZEN`, compte et borne).*
 
-## tva8-2
+## 88-2
 
 **C-2-1 — Une seule ligne pour les deux gels d'exercice** dans la table (exercice clos, exercice postérieur clos :
 même verdict, même levée) ; six causes, trois gestes (validation P1).
@@ -221,8 +221,8 @@ rang, en mode `Verrouillante` (validation P4).
 
 **C-2-17 — Le lettrage manuel juge le geste `OtherAttributes`** (le gel des montants ne le refuse pas) (validation P4).
 
-**C-2-18 — tva8-2 n'est pas découpée** : section « Dérogation règle de splitting » de la fiche, deux séries de commits,
-détachement possible en tva8-2b (validation P4). Réversible : oui.
+**C-2-18 — 88-2 n'est pas découpée** : section « Dérogation règle de splitting » de la fiche, deux séries de commits,
+détachement possible en 88-2b (validation P4). Réversible : oui.
 
 **C-2-19 — Les phrases de `editPermission` se rendent dans le bloc `canWrite && !editing`** de la fiche d'écriture,
 comme C-15-8-14 (jamais pour le rôle Consultation ni en édition) (validation P5).
@@ -238,12 +238,12 @@ anglais (validation P6, L5 ; à appliquer à la fiche par la passe suivante). R�
 
 ## Questions produit
 
-**Q1 (tva8-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une
+**Q1 (88-1b)** — Sous gel complet, le lettrage automatique d'un règlement ou d'une contre-passation qui touche une
 ligne gelée est permis (C-1b-1) ; seul le lettrage manuel est refusé. La table § 7.2 de la conception dit « autres
 attributs refusés ». Proposition retenue en attendant : permis, pour que régler une facture ancienne et contre-passer
 une écriture gelée restent possibles.
 
-**Q2 (tva8-1b)** — Sous gel des montants, changer le journal d'une écriture reste permis (C-1b-8) ; l'écriture change
+**Q2 (88-1b)** — Sous gel des montants, changer le journal d'une écriture reste permis (C-1b-8) ; l'écriture change
 alors de totaux dans le rapport « Journal ». Proposition retenue en attendant : permis (ce n'est ni un montant, ni un
 compte, ni une date).
 

@@ -2074,7 +2074,7 @@ fn build_response(status: StatusCode, code: &'static str, message: &str) -> Resp
         .into_response()
 }
 
-/// Les `details` du refus `ACCOUNT_FROZEN` (Story tva8-1b, AC-2), **une**
+/// Les `details` du refus `ACCOUNT_FROZEN` (Story 88-1b, AC-2), **une**
 /// forme pour la réponse HTTP et pour le `failed[]` des lots
 /// (`routes::reconciliation::account_frozen_failed_proposal`) : dates en ISO.
 pub(crate) fn account_frozen_details(
@@ -2093,7 +2093,7 @@ pub(crate) fn account_frozen_details(
     })
 }
 
-/// Le message traduit du refus `ACCOUNT_FROZEN` (Story tva8-1b, AC-2) : le
+/// Le message traduit du refus `ACCOUNT_FROZEN` (Story 88-1b, AC-2) : le
 /// compte, la borne et la date de l'état gelé en forme suisse, et ce que le
 /// niveau laisse faire. Deux clés (`journal-entries-account-frozen-full`,
 /// `-amounts`), dont les replis égalent la valeur fr-CH (garde G9 de
@@ -6847,7 +6847,7 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
-                // Story tva8-1b (AC-2) — un compte gelé : `409`, l'état du compte
+                // Story 88-1b (AC-2) — un compte gelé : `409`, l'état du compte
                 // refuse le geste (⚠️ non le `400` de `PERIOD_LOCKED`). Le message
                 // nomme le compte, la borne et la date de l'état gelé en forme
                 // suisse, et dit le niveau ; les `details` restent en ISO, les
@@ -7226,7 +7226,7 @@ impl IntoResponse for AppError {
                             "settings-books-lock-motif-required".to_string(),
                             "Un motif est obligatoire pour déverrouiller.",
                         ),
-                        // Story tva8-1a — les refus de valeur du gel de compte
+                        // Story 88-1a — les refus de valeur du gel de compte
                         // (`accounts::freeze`, `accounts::unfreeze`).
                         "accountFreezeNothingToDo" => (
                             "accounts-error-freeze-nothing-to-do".to_string(),
@@ -8579,7 +8579,7 @@ mod tests {
         assert_eq!(body["error"]["details"]["attempted"], "2026-01-15");
     }
 
-    /// Story tva8-1b (AC-2) — `ACCOUNT_FROZEN` : un `409` (⚠️ non le `400` de
+    /// Story 88-1b (AC-2) — `ACCOUNT_FROZEN` : un `409` (⚠️ non le `400` de
     /// `PERIOD_LOCKED`), le message dit le compte, la borne, la date et le
     /// niveau, en dates suisses ; les `details` restent en ISO. Sans bundle,
     /// le repli (G9 garde son égalité avec le catalogue).

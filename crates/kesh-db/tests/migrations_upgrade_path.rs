@@ -137,11 +137,11 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // + paypal_import (Story 38-11b, Epic 38) = 97 (reprise de `main`, 2026-11-24).
     // + stripe_import (Story 40-7b, Epic 40) = 98 (reprise de `main` à 1e23edb55, 2026-11-25).
     // + account_mirror (Story 47-1, Epic 47) = 99 (sur `main` à 0c44f7d1a, 2026-11-28).
-    // + account_freezes (Story tva8-1a, Epic TVA-8) = 100.
+    // + account_freezes (Story 88-1a, Epic 88) = 100.
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
         total, 100,
-        "100 migrations attendues (99 précédentes + Story tva8-1a : account_freezes)"
+        "100 migrations attendues (99 précédentes + Story 88-1a : account_freezes)"
     );
 
     // Étape 1 : applique toutes les migrations sauf les 66 dernières. La
@@ -237,7 +237,7 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // Story 38-11b : 62 → 63, frontière inchangée (97 - 63 = 34).
     // Story 40-7b : 63 → 64, frontière inchangée (98 - 64 = 34).
     // Story 47-1 : 64 → 65, frontière inchangée (99 - 65 = 34).
-    // Story tva8-1a : 65 → 66, frontière inchangée (100 - 66 = 34).
+    // Story 88-1a : 65 → 66, frontière inchangée (100 - 66 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
