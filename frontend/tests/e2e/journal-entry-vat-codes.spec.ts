@@ -87,9 +87,16 @@ async function nouvelleEcriture(page: Page) {
 	await expect(page.getByText(/Saisie d'écriture/)).toBeVisible();
 }
 
+/**
+ * Les champs de compte des lignes : les champs à liste du tableau qui ne sont pas le sélecteur
+ * de code TVA (combobox) — sans libellé traduit (garde KF-043).
+ */
+const champsCompte = (page: Page) =>
+	page.getByTestId('journal-entry-fields').locator('table input[aria-autocomplete="list"]:not([role="combobox"])');
+
 /** Choisit le compte `number` à la ligne `i`. */
 async function compte(page: Page, i: number, number: string) {
-	const champ = page.getByRole('textbox', { name: 'Compte' }).nth(i);
+	const champ = champsCompte(page).nth(i);
 	await champ.fill(number);
 	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${number}`) }).first().click();
 }
@@ -170,11 +177,11 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	}
 
 	// 1. Société non inscrite, jeu installé : ni colonne, ni avis (preuve positive : l'en-tête
-	//    « Compte » du même tableau).
+	//    montant de la même ligne).
 	await nouvelleEcriture(page);
-	await expect(page.getByRole('columnheader', { name: 'Compte', exact: true })).toBeVisible();
 	await compte(page, 0, produit.number);
-	await expect(page.getByRole('columnheader', { name: 'Code TVA' })).toHaveCount(0);
+	await expect(montant(page, 'debit', 0)).toBeVisible();
+	await expect(champCode(page, 0)).toHaveCount(0);
 	await expect(page.getByTestId('journal-entries-vat-notices')).toHaveCount(0);
 	await page.screenshot({ path: capturePath(testInfo, '01-sans-colonne-societe-non-inscrite'), fullPage: true });
 
@@ -197,25 +204,23 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await nouvelleEcriture(page);
 	await page.fill('#entry-description', `Vente codée E2E ${k}`);
 	await compte(page, 0, produit.number);
-	await expect(page.getByRole('columnheader', { name: 'Code TVA' })).toBeVisible();
 	await expect(champCode(page, 0)).toHaveValue(/^Selon compte : Ventes au taux normal, 8,1\s%\s\(TVA · 303\)$/);
 	await montant(page, 'credit', 0).fill('100.00');
 	await compte(page, 1, '1100');
 	await montant(page, 'debit', 1).fill('108.10');
 	await page.screenshot({ path: capturePath(testInfo, '02-code-propose'), fullPage: true });
 	// Aucune ligne sans clic.
-	await expect(page.getByRole('textbox', { name: 'Compte' })).toHaveCount(2);
+	await expect(champsCompte(page)).toHaveCount(2);
 	await expect(page.getByTestId('journal-entries-vat-missing-0')).toContainText('TVA attendue 8.10');
 	await page.getByTestId('journal-entries-vat-add-tax-line-0').click();
-	await expect(page.getByRole('textbox', { name: 'Compte' })).toHaveCount(3);
+	await expect(champsCompte(page)).toHaveCount(3);
 	await expect(montant(page, 'credit', 1)).toHaveValue('8.10');
-	await expect(page.getByRole('textbox', { name: 'Compte' }).nth(1)).toHaveValue(new RegExp(`^${tvaDue.number}`));
+	await expect(champsCompte(page).nth(1)).toHaveValue(new RegExp(`^${tvaDue.number}`));
 	await page.screenshot({ path: capturePath(testInfo, '03-ligne-de-tva-ajoutee'), fullPage: true });
 	const vente = await enregistrer(page);
 
 	// Fiche : le code affiché.
 	await page.goto(`/journal-entries/${vente.id}`);
-	await expect(page.getByRole('columnheader', { name: 'Code TVA' })).toBeVisible();
 	await expect(page.locator('[data-testid^="entry-line-vat-"]').filter({ hasText: 'TVA' }).first()).toBeVisible();
 	await page.screenshot({ path: capturePath(testInfo, '04-fiche-de-l-ecriture'), fullPage: true });
 
@@ -252,7 +257,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await montant(page, 'credit', 1).fill('108.10');
 	await page.getByTestId('journal-entries-vat-add-tax-line-0').click();
 	await expect(montant(page, 'debit', 1)).toHaveValue('8.10');
-	await expect(page.getByRole('textbox', { name: 'Compte' }).nth(1)).toHaveValue(new RegExp(`^${impotPrealable.number}`));
+	await expect(champsCompte(page).nth(1)).toHaveValue(new RegExp(`^${impotPrealable.number}`));
 	await enregistrer(page);
 
 	// 4. Achat au code à 50 % : clic → scission.
