@@ -66,6 +66,100 @@ Vente d'une marchandise à crédit pour CHF 1'000 + TVA 8.1\% :
 
 Total débit = Total crédit = CHF 1'081.00. L'écriture peut être validée.
 
+\subsection{Code TVA des lignes}\label{sec:code-tva-lignes}
+
+Une société \textbf{inscrite à la TVA à la date de l'écriture} voit, dans le formulaire de saisie,
+une colonne \textbf{Code TVA}~: chaque ligne y porte le code TVA de l'opération (\S\ref{sec:codes-tva}).
+Le décompte de TVA se tirera de ces codes, ligne par ligne. Une société qui n'est pas inscrite à
+cette date, ou qui n'a aucun code actif, ne voit \textbf{aucune} colonne~: son formulaire est
+celui d'avant. La colonne apparaît aussi dès qu'une ligne porte un code (une écriture relue,
+par exemple), pour que ce code reste visible et se retire. Si le réglage de l'année n'est pas fait
+(\emph{Paramètres} → \emph{TVA}), la colonne s'affiche avec un avis qui le dit~; une société non
+assujettie à la date qui ouvre une écriture codée lit un avis semblable~: aucune ligne de TVA n'est
+offerte, et les codes imposables seront refusés.
+
+\keshscreenshot{tva-saisie-colonne.png}{Formulaire de saisie d'une vente : colonne « Code TVA », code proposé par le compte, et ligne de TVA ajoutée.}
+
+\textbf{Le choix du code.} Chaque ligne a son sélecteur de code TVA, le même que partout ailleurs
+dans Kesh (\S\ref{sec:selecteur-code-tva})~: nom clair, taux et chiffre du formulaire, filtré par
+le type du compte de la ligne et la méthode de l'année, « Autres codes… », recherche par nom ou
+par chiffre. Le libellé suit la \textbf{date de l'écriture}~: une vente de 2026 au code
+\texttt{TVA} se lit « Ventes au taux normal, 8,1~\% (TVA · 303) »~; changer la date change le
+libellé, jamais le code choisi.
+
+\textbf{Le code proposé par le compte.} Quand vous choisissez le compte d'une ligne, Kesh propose
+le \textbf{code par défaut du compte} (\S\ref{sec:code-tva-defaut}), ou, si la méthode de l'année
+ne l'admet pas, son équivalent pour cette méthode. Le champ le dit~: « Selon compte~: … », ou
+« Selon compte, équivalent pour la méthode~: … ». Un code proposé \textbf{suit son compte}~:
+changer le compte de la ligne propose le code du nouveau compte, ou retire le code si le nouveau
+compte n'en a pas. Choisir un code vous-même, ou « Aucune », arrête les propositions sur cette
+ligne~: un code choisi reste quand le compte change. Un compte de TVA ne reçoit jamais de code
+proposé. Un compte choisi avant que la colonne ne s'affiche (date en cours de frappe, par exemple)
+ne reçoit pas de proposition plus tard~: choisissez le code, ou rechoisissez le compte.
+
+\textbf{La ligne de TVA, sur un bouton.} Sous la dernière ligne d'un code de vente ou d'achat
+imposable, le bouton \textbf{Ajouter la ligne de TVA} calcule la TVA de la base (somme des lignes
+de ce code, en CHF) au taux en vigueur à la date de l'écriture, et l'insère juste après, sur le
+compte de rôle \emph{TVA due} (vente) ou \emph{Impôt préalable} (achat), du même côté que la base.
+Cette ligne est ensuite une ligne comme une autre~: \textbf{elle n'est jamais recalculée}. Si vous
+modifiez la base après le clic, la ligne garde son montant, et l'écart s'affiche sous elle. Pour la
+recalculer, supprimez-la~: le bouton revient. L'écriture se déséquilibre de la TVA ajoutée~:
+ajustez la contrepartie (débiteur, banque…).
+
+Le bouton n'est pas offert, et un avis sous le tableau dit pourquoi quand vous pouvez y remédier,
+si aucun taux n'est en vigueur à la date, si aucun compte actif et imputable ne porte le rôle
+voulu (désignez-le au plan comptable), ou si une ligne \textbf{sans code} est déjà saisie sur le
+compte de TVA voulu --- ou, pour un achat, sur le compte d'impôt préalable désigné pour l'assistant
+TVA achat~: « Une ligne de TVA est déjà saisie sur le compte n~: codez-la pour la lier à sa
+base. » Coder cette ligne au code de sa base en fait la ligne de TVA de ce code. Les codes
+d'acquisition (\texttt{APSETR}) et de correction (\texttt{COR}) n'ont pas de bouton~: leurs lignes
+de TVA se saisissent et se codent à la main (une ligne sur un compte de TVA, codée au code du
+groupe, en devient la ligne de TVA)~; l'avis « TVA attendue X, aucune ligne de TVA » vous le
+rappelle.
+
+\textbf{TVA partiellement déductible.} Pour un code d'achat dont la part déductible est inférieure
+à 100~\%, le bouton insère deux lignes~: la part déductible sur l'impôt préalable (ligne de TVA),
+puis la part non déductible, sans code, sur le compte de la première base (la charge). Les deux
+ne sont plus liées ensuite~: supprimer l'une ne touche pas l'autre. À 0~\% déductible, aucun
+bouton~: la TVA se saisit dans la charge.
+
+\keshscreenshot{tva-saisie-scission.png}{Achat au code partiellement déductible : la part déductible sur l'impôt préalable, la part non déductible sur la charge.}
+
+\textbf{L'écart averti.} Pour chaque code à taux, Kesh compare la TVA saisie à la TVA attendue
+(base × taux à la date, part déductible appliquée du côté de l'impôt préalable), côté par côté,
+avec une tolérance d'un centime par ligne de base~; au-delà, la ligne affiche « TVA attendue X,
+saisie Y (écart Z) ». Un code imposable sans ligne de TVA, en méthode effective, affiche « TVA
+attendue X, aucune ligne de TVA ». C'est un \textbf{avertissement, jamais un blocage}~: Kesh ne
+recalcule pas la TVA facturée (art. 28 al. 1 LTVA). Après l'enregistrement, les avertissements du
+serveur s'affichent de même, une ligne par avertissement.
+
+\keshscreenshot{tva-saisie-ecart.png}{Une ligne de TVA retouchée : l'écart averti sous la ligne.}
+
+\textbf{Méthode des taux de la dette fiscale nette ou des taux forfaitaires.} La base se saisit
+\textbf{TVA comprise}, avec le code d'activité, et \textbf{aucune ligne de TVA}~: un avis sous le
+tableau le rappelle, et le bouton n'est pas offert. Une ligne de TVA d'un code suisse est refusée
+dans ces méthodes.
+
+\textbf{La base déclarée.} Une ligne de TVA codée dont le code n'a aucune base dans l'écriture
+montre un champ \emph{Base déclarée}~: la base de cette TVA (montant positif). Vide, la ligne sera
+refusée~; le formulaire le signale avant l'envoi.
+
+\textbf{L'assistant TVA achat.} Ses lignes sont insérées \textbf{sans code}~; codez-les à la main
+dans la colonne. Sa ligne d'impôt préalable, sur le compte désigné pour l'assistant, empêche le
+bouton d'ajouter une seconde ligne de TVA tant qu'elle reste sans code.
+
+\textbf{Modifier une écriture codée.} Les codes de ses lignes sont relus et renvoyés tels quels~:
+changer le libellé ne change aucun code, et aucune ligne de TVA n'est ajoutée. La fiche de
+l'écriture montre la colonne \emph{Code TVA} (le code, « TVA » pour une ligne de TVA, la base
+déclarée), avant la colonne \emph{Lettrage}.
+
+\textbf{Les refus courants.} Le serveur juge chaque ligne codée à la date de l'écriture, et son
+refus s'affiche \textbf{sous la ligne}, la saisie restant modifiable~: code inconnu ou désactivé,
+société non assujettie, code non valide pour la méthode de l'année (choisissez un autre code),
+ligne de TVA en TDFN, ligne de TVA hors d'un compte de TVA ou sur un compte de TVA étrangère,
+ligne de base sur un compte de TVA (choisissez « Aucune »), code de vente au débit d'une charge,
+deux codes dans un même groupe, ligne de TVA sans base (saisissez la base déclarée).
+
 \subsection{Cycle de vie d'une écriture}
 
 Une écriture enregistrée est \textbf{immédiatement comptabilisée}. Kesh ne connaît pas
