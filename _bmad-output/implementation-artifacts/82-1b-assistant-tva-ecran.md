@@ -108,8 +108,9 @@ l'assistant n'insère rien, affiche l'avis « La convention de prix de l'année 
 changement de date ou de statut reçu du formulaire (sans quoi le clic suivant rendrait le même avis). Le montant se lit par la
 lecture du journal (`readJournalAmount`, règles de la 36-3 : apostrophe des milliers admise, « 1.234 » ambigu, montant
 qui s'arrondit à 0.00 refusé), messages existants (`journal-entry-form-amount-*`, `VatPurchaseAssistant.svelte:307-328`) ;
-même lecture pour la TVA facturée (0.00 admis), ses refus sous son champ (`vat-assistant-invoiced-vat-ambiguous`,
-`-unreadable`).
+même lecture pour la TVA facturée (0.00 admis), ses refus sous son champ (`data-testid`
+`vat-assistant-invoiced-vat-ambiguous`, `-unreadable` ; textes : les deux mêmes messages `journal-entry-form-amount-*`,
+aucune clé neuve — *validation P6, L-3*).
 
 **AC-3 — L'insertion appelle la route, puis insère.** « Insérer les lignes » appelle `POST
 /api/v1/journal-entries/vat-assistant` (client neuf `postVatAssistant` dans `journal-entries.api.ts`) avec `kind`,
@@ -129,7 +130,9 @@ valeur `"0.00"` du côté vide devenant `''`, patron d'aujourd'hui), le code
 retenu s'affiche **sous le sélecteur, sans en changer la valeur** (le sélecteur reste sur « Proposé par le compte »,
 afin qu'un changement de compte re-propose), sur une ligne « {code court} — {libellé} » (`codeLabel`) suivie de sa source
 entre parenthèses (« proposé par le compte », « équivalent pour la méthode » ; rien pour un code saisi), sans clé neuve
-pour la ligne elle-même *(validation P3, L-8)*, et l'insertion passe par `handleAssistantApply` (confirmation de
+pour la ligne elle-même *(validation P3, L-8)* ; `vatCodeId` `null` dans la réponse (aucun code : achat en TDFN, non
+assujettie sans défaut du compte) → aucune ligne de code retenu ; un code absent de `vatCodes` (liste en échec) → `#id`,
+comme le libellé proposé ci-dessous *(validation P6, L-4)*, et l'insertion passe par `handleAssistantApply` (confirmation de
 remplacement si le brouillon n'est pas vierge, `:598-605`). **Ce que l'assistant montre après l'appel n'est montré que si les lignes sont
 entrées** *(validation P3, M-1)* : les avertissements (ci-dessous), l'avis « Montant lu comme » (AC-2) et le code retenu
 parlent de lignes du formulaire, et le brouillon peut ne pas les recevoir (« Annuler », Échap, clic à côté ou saisie figée
@@ -162,7 +165,10 @@ brouillon, dans leur ordre, si bien que le rang de la réponse **est** celui du 
 traduit le rang d'un corps envoyé où des lignes vides ont été sautées, ne s'applique pas ici, *validation P2, L-1*), jamais
 par des textes propres à l'assistant : un seul jeu de phrases pour l'écran et pour l'envoi (DRY). `warnings` absent de la
 réponse (82-1a l'omet quand il est vide) vaut liste vide. Ils s'effacent au prochain appel ou au prochain changement de la
-saisie de l'assistant. Ils n'empêchent rien. L'écart de la TVA facturée
+saisie de l'assistant. Ils n'empêchent rien. **En devise** *(validation P6, L-5 ; C-82-1b-10)*, la route calcule dans
+la devise de la pièce (AC-5) : `expected` et `found` d'un avertissement sont des montants **en devise**, que l'assistant
+affiche suivis du code ISO de la devise entre parenthèses (étiquette non traduite, comme à côté du champ du montant,
+aucune clé neuve), afin de ne pas les confondre avec les CHF des lignes insérées. L'écart de la TVA facturée
 s'affiche donc deux fois, légitimement : une fois ici, à l'insertion, et sous la ligne par le calcul d'écart du formulaire
 (81-5a AC-6a), qui le suit tant que les lignes existent (C-82-1b-5).
 
@@ -204,7 +210,10 @@ qui citent l'ancien composant, à suivre : `AccountAutocomplete.test.ts:8`, `Acc
 `:1046` : ce que les stories 36-3 et 37-x ont ajouté à `sitesTotal`, `VatPurchaseAssistant.svelte` et
 `vat-purchase-ht-below-centime` compris) sont des relevés datés : ils **restent tels quels** (`CLAUDE.md`, *Recompter
 n'est pas réécrire l'historique*) ; seule une ligne neuve s'ajoute au-dessus de `sitesTotal` pour cette story (AC-7)
-*(validation P2, M-6 : la P1 faisait réécrire `:995`)*. Contrôle *(validation P5, M-2 : le dossier `frontend/scripts` portait dix-sept entrées
+*(validation P2, M-6 : la P1 faisait réécrire `:995`)*. Les commentaires de `JournalEntryForm.svelte` qui décrivent le
+code présent sous l'ancien nom — `:572` (« Assistant TVA achat (Story 18-1c) : lignes en attente… ») et `:1519`
+(« Modale de confirmation de remplacement par l'assistant TVA achat… ») — suivent le nouveau nom *(validation P6, L-2)* ;
+celui de `:112` part avec la prop (AC-6). Contrôle *(validation P5, M-2 : le dossier `frontend/scripts` portait dix-sept entrées
 `VatPurchaseAssistant.svelte:…` que le contrôle ne lisait pas ; L-1 : quatre commentaires nommaient « l'assistant TVA achat »)* :
 `grep -rnE "vat-purchase|VatPurchase" frontend/src frontend/tests frontend/scripts docs` ne rend plus que les trois clés
 `vat-purchase-replace-*` (C-82-1b-2 ; dont leurs trois entrées de `lint-i18n-ownership.js:119-121`), les commentaires
@@ -283,13 +292,26 @@ changements (jamais incrémenté de confiance), entrée `VatPurchaseAssistant.sv
 `sitesGabarit` (`:1470`, 14 sur la branche avant 81-1b et 81-5a, qui en ajoutent chacune un) et le commentaire « Les N
 sites de gabarit » (`:1688`) **recomptés** depuis la liste après les fusions ; le préfixe `vat-category-` reste déclaré
 (`MOTIFS_DYNAMIQUES` `:1512`, `CARDINALITES` `:1608`), la page des taux l'emploie encore (`:1706`) *(validation P2, L-2)* ; `i18n-repli-divergent-actif.test.ts:231` (`vat-purchase-no-rates`) retirée ; `i18n-entrees-a-variables.test.ts`
-(variables identiques) ; `npm run lint-i18n-ownership` vert, **ce que le fichier du lint demande** *(validation P5, M-2)* : dans
+(variables identiques) ; **`i18n-libelle-en-dur.test.ts`** *(validation P6, M-1)* : la garde relève toute déclaration
+dont le nom finit en `Label`, `Text` ou `Display` (`SUFFIXES`, `.svelte` compris) et borne leur nombre
+(`CANDIDATES_ATTENDUES`, `:561`, 195 sur la branche avant 81-5a) et leur partition (`ecartee` 21, `conforme` 174,
+`:1078`) ; `rateLabel` (`VatPurchaseAssistant.svelte:92`) **disparaît** avec le composant, et toute déclaration neuve de
+`VatAssistant.svelte` ou de `vat-assistant.ts` à l'un de ces suffixes (libellé du montant, de la source du code, du
+libellé proposé…) s'y ajoute — `amountLabelKind` n'en est pas une (suffixe `Kind`). Le nombre et la partition se
+**recomptent par la garde** après les changements (relevé « expected … to be … » cité au Dev Agent Record), avec une
+ligne de commentaire datée au-dessus de `CANDIDATES_ATTENDUES` qui **nomme** chaque déclaration apparue ou disparue,
+selon l'usage du fichier ; toute fonction neuve de libellé passe par `i18nMsg` (classe `conforme`), jamais par un
+littéral rendu ; `npm run lint-i18n-ownership` vert, **ce que le fichier du lint demande** *(validation P5, M-2)* : dans
 `KNOWN_VIOLATIONS` (`frontend/scripts/lint-i18n-ownership.js:94-118`) les dix-sept entrées `VatPurchaseAssistant.svelte:…`
 sont **retirées** (le fichier disparaît), les trois `JournalEntryForm.svelte:vat-purchase-replace-*` (`:119-121`) restent, et
-**deux entrées sont réécrites à l'identique pour le composant neuf** — `VatAssistant.svelte:journal-entry-form-amount-ambiguous`
-et `…:journal-entry-form-amount-unreadable`, les deux messages de lecture réemployés (AC-2), même dette #30 que l'entrée de
+**deux entrées sont réécrites à l'identique pour le fichier neuf qui porte l'appel** — `VatAssistant.svelte:journal-entry-form-amount-ambiguous`
+et `…:journal-entry-form-amount-unreadable` si le composant rend ces messages, `vat-assistant.ts:…` si c'est le module (le lint
+juge **par fichier**, chemin relatif à `frontend/` : l'entrée nomme le fichier où est l'appel `i18nMsg`, *validation P6, L-1*) —,
+les deux messages de lecture réemployés (AC-2, sous le champ du montant **et** sous celui de la TVA facturée, deux sites mais une
+entrée par couple fichier-clé), même dette #30 que l'entrée de
 l'ancien composant (`:102-104`), ni plus ni moins : le nombre d'entrées baisse de quinze ; aucune autre clé réemployée n'est hors
-espace (`journal-entries-*`, `error-*`, `common-*`) — T0 relit chaque `i18nMsg` du composant neuf contre le lint ; le bloc de commentaires
+espace (`journal-entries-*`, `error-*`, `common-*`) — T0 relit chaque `i18nMsg` des **deux** fichiers neufs (`VatAssistant.svelte`,
+`vat-assistant.ts`) contre le lint ; le bloc de commentaires
 `Story 18-1c` (`:94-99`) suit le renommage ; `e2e-selecteurs-traduits.test.ts:177`
 (`vat-purchase-assistant.spec.ts :: Valider`) suit le renommage de la spec ; `docs/i18n-glossaire.md:122` (cite `vat-purchase-charge-account`) est mis à jour (le terme « compte de charge » porte désormais `journal-entries-vat-assistant-account-purchase`) ; les commentaires d'historique de `i18n-keys.test.ts` (`:993-995`,
 `:1046`) restent tels quels (AC-4). La spec renommée ne vise les contrôles de l'assistant que par `data-testid` (aucune
@@ -360,7 +382,10 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   *(validation P3, L-4)* Chaque spec (`vat-assistant.spec.ts`, `fx-entries.spec.ts`) pose **dans son `beforeAll`**, après
   `seedTestState`, l'inscription et l'année de sa date de saisie (méthode effective, convention **HT** : `pricesIncludeVat`
   faux) ; les cas TTC de `vat-assistant.spec.ts` changent la convention de l'année par l'API de 81-3 au début du cas (les
-  conventions restent modifiables, 81-3 AC-6) ; le cas non assujettie et le cas TDFN posent leur propre réglage. Le code se
+  conventions restent modifiables, 81-3 AC-6) ; le cas non assujettie et le cas TDFN posent leur propre réglage.
+  *(validation P6, L-6)* La spec est en mode `serial` sur une base partagée (`workers: 1`) : **chaque cas pose le réglage
+  qu'il suppose** au début (le cas HT remet la convention HT et la méthode effective), plutôt que de compter sur l'ordre
+  des cas ou sur le seul `beforeAll`. Le code se
   **choisit dans le sélecteur** pour les cas de base ; un cas « proposé par le compte » pose d'abord le code par défaut du
   compte par l'API (81-4a, `defaultVatCodeId`) et vérifie la provenance affichée. Un cas **Annuler** de la confirmation de
   remplacement : aucun avertissement, aucun « Montant lu comme » ne reste affiché.
@@ -375,7 +400,8 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   sans que l'assistant le cache ni le double ; **assistant en devise**, cas de référence de l'ancien test (12.29 USD au cours
   0.8850, code à 8,1 %) : les lignes insérées passent par le calcul d'écart de 81-5a (AC-6a), dont T0 constate s'il avertit à
   tort d'un centime d'arrondi de conversion (la TVA est calculée en devise puis convertie, l'écart de 81-5a se juge sur le CHF) ;
-  s'il le fait, la limite s'écrit au manuel et le Change Log l'annonce, sans que l'assistant recalcule ; **textes** : les quatre
+  s'il le fait, la limite s'écrit au manuel et le Change Log l'annonce, sans que l'assistant recalcule ; un avertissement
+  rendu pour un appel en devise s'affiche suivi du code ISO de la devise (C-82-1b-10, *validation P6, L-5*) ; **textes** : les quatre
   catalogues portent les vingt-six clés et le repli français de chaque site `i18nMsg` est celui du catalogue fr-CH
   (`i18n-repli-divergent-actif.test.ts` ; garde de parité de `kesh-i18n`).
 - **Captures** (recette visuelle, thème clair, hors dépôt sous `kesh-gate-logs/`) : assistant Achat en HT, en TTC avec
@@ -393,12 +419,15 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   date précédente : AC-2) ; l'attribution des `uid` et la forme de `LineVatDraft` (provenance, marque « choisi ») ; le
   texte que 81-5a a écrit au manuel sur l'assistant (AC-8) ; la
   liste des tests de 81-5a AC-9 à retirer ; `grep -rnE "vat-purchase|VatPurchase" frontend/src frontend/tests docs` (AC-4) ;
-  toutes les lignes citées ici (elles valent avant 81-5a). Écarts au Change Log, lignes lues citées.
+  les compteurs des gardes i18n après 81-5a (`sitesTotal`, `sitesGabarit`, `CANDIDATES_ATTENDUES` et partition de
+  `i18n-libelle-en-dur.test.ts`, `KNOWN_VIOLATIONS`) ; toutes les lignes citées ici (elles valent avant 81-5a). Écarts au
+  Change Log, lignes lues citées.
 - [ ] **T1 — Fonctions pures** (AC-4, AC-5) : `vat-assistant.test.ts` rouge, puis `vat-assistant.ts` ; déménagement de
   `lineVatAmount` et d'`isDraftLineNonEmpty` avec leurs tests.
 - [ ] **T2 — Composant et formulaire** (AC-1, AC-2, AC-3, AC-6) : `VatAssistant.test.ts` rouge, puis le composant, le
   client `postVatAssistant`, `applyAssistant` (journal), retrait de `VatPurchaseAssistant.svelte` et de `vat-purchase.ts`.
-- [ ] **T3 — i18n** (AC-7) : clés, retraits, `sitesTotal` recompté.
+- [ ] **T3 — i18n** (AC-7) : clés, retraits, `sitesTotal` recompté ; `CANDIDATES_ATTENDUES` et la partition de
+  `i18n-libelle-en-dur.test.ts` recomptés par la garde, déclarations nommées.
 - [ ] **T4 — Manuel** (AC-8).
 - [ ] **T5 — E2E et captures** (AC-9).
 - [ ] **T6 — Gates** : `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` ; parité i18n (`cargo test -p
@@ -459,7 +488,9 @@ Neufs : `VatAssistant.svelte`, `vat-assistant.ts`, `vat-assistant.test.ts`, `Vat
 `tests/e2e/vat-assistant.spec.ts` (renommée). Supprimés : `VatPurchaseAssistant.svelte`, `vat-purchase.ts`,
 `vat-purchase.test.ts`, `VatPurchaseAssistant.fx.test.ts`. Modifiés : `JournalEntryForm.svelte`, `form-helpers.ts`,
 `vat-lines.ts` (81-5a), `journal-entries.api.ts`, `supplier-invoice-form.ts` (import), les deux pages d'écritures
-(AC-6), `test-stubs/VatAssistantStub.svelte` (commentaire), `JournalEntryForm.assistant.test.ts`,
+(AC-6) et leurs tests (`journal-entries-list-page.test.ts:40`, `[id]/journal-entry-page.test.ts:83`, `:956-958`,
+`:982-984` : simulations de `getInvoiceSettings` devenues sans objet, retirées avec l'appel), `test-stubs/VatAssistantStub.svelte`
+(commentaire, `journal` dans le résultat et second bouton `stub-vat-apply-sale`, AC-9), `JournalEntryForm.assistant.test.ts`,
 `AccountAutocomplete.svelte:81` (commentaire qui cite l'ancien composant), `fx-entries.spec.ts`, les tests de gardes
 i18n, les quatre catalogues, quatre chapitres du manuel (`ecritures-comptables.tex`, `comptabilite-multi-devises.tex`,
 `annexes.tex`, `rapports-comptables.tex`) et la capture `md-assistant-tva-usd.png`.
@@ -468,6 +499,12 @@ i18n, les quatre catalogues, quatre chapitres du manuel (`ecritures-comptables.t
 
 L'écran ne lit que ce que la session autorise ; Consultation ne voit pas le formulaire de saisie (inchangé) ; aucun
 audit (l'écriture enregistrée est auditée par le `POST`).
+
+### API externe, MCP, registres *(validation P6, L-8)*
+
+Aucun changement de contrat : la route, ses refus, la phrase de `docs/api-external.md:685` et son entrée au tableau des
+écritures sont l'affaire de 82-1a (AC-6). Aucun outil MCP, aucune route d'écran neuve (la page des écritures garde son
+chemin) : registres de structure des routes inchangés.
 
 ### References
 
@@ -522,6 +559,13 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   route propose elle-même, si bien qu'offrir des codes d'achat que le jeu suisse n'admet pas en TDFN conduit à un refus
   certain. *Retenu* : filtre par `methods` sur statut connu et assujetti, masquage si la liste est vide. *Alternative* :
   tout offrir et laisser la route refuser (`VAT_CODE_NOT_VALID_FOR_METHOD`). *Réversible* : oui.
+
+- **C-82-1b-10 — Les avertissements d'un appel en devise portent le code de la devise** *(validation P6, L-5)*.
+  *Contexte* : la route calcule dans la devise de la pièce (C-82-1-5), si bien qu'`expected` et `found` sont en devise,
+  alors que les lignes insérées montrent des CHF. *Retenu* : la phrase de la table de 81-5a, suivie du code ISO entre
+  parenthèses (étiquette non traduite, aucune clé neuve). *Alternatives* : convertir les montants au cours (une
+  arithmétique de plus à l'écran, contre les Pièges) ; ne rien dire (deux chiffres qui se contredisent en apparence).
+  *Réversible* : oui.
 
 **Questions produit** (la proposition est suivie en attendant) :
 
@@ -667,3 +711,24 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   d'outillage i18n, non de périmètre). Valeurs grepées après patch (`vat-assistant-title`, `vat-assistant-account-purchase`,
   `lint-i18n-ownership`, `KNOWN_VIOLATIONS`, `frontend/src frontend/tests docs`) : seules restent les occurrences des entrées P1 à P4,
   historiques. Statut : `drafted` (MEDIUM trouvés : une passe P6 suit).
+- 2026-12-05 — **Validation P6** (revue adversariale, contexte frais ; rapport `82-1b-validate-p6.md`, hors dépôt).
+  **Avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW.** Remédiations de la P5 relues au code et justes :
+  `keyBelongsToFeature` (`frontend/scripts/lint-i18n-ownership.js`, dossier à tiret : préfixe `journal-entries-` exigé) ;
+  `KNOWN_VIOLATIONS` `:94-118` — dix-sept entrées `VatPurchaseAssistant.svelte:…` recomptées (`:100`, `:102`, `:104` à `:118`),
+  dont `:102-104` les deux messages de lecture, `:119-121` les trois `vat-purchase-replace-*` ; contrôle de l'AC-4 élargi à
+  `frontend/scripts` ; commentaires `amount-ambiguity.ts:10`, `balance.ts:97`, `journal-entries/+page.svelte:63`, `:203` ;
+  cas `0.00` contre 82-1a AC-5 (un seul `VAT_AMOUNT_DEVIATION`, de `controler_lignes`) ; repli et parité. Vingt-six suffixes
+  recomptés sous `journal-entries-vat-assistant-` (liste de l'AC-7 : 26). **M-1** (conception d'origine, aucune passe ne
+  l'avait relevé) : `i18n-libelle-en-dur.test.ts` absent des gardes de l'AC-7, alors que `rateLabel`
+  (`VatPurchaseAssistant.svelte:92`) disparaît et que `CANDIDATES_ATTENDUES` (`:561`, 195) et la partition (`:1078`,
+  `ecartee` 21, `conforme` 174) bougent → garde ajoutée à l'AC-7, à T0 et à T3 (recompte par la garde, déclarations nommées).
+  LOW remédiés : L-1 (*recyclage léger* de la P5 M-2) l'entrée de `KNOWN_VIOLATIONS` nomme le fichier qui porte l'appel
+  (`VatAssistant.svelte` ou `vat-assistant.ts`), T0 relit les deux ; L-2 (*recyclage* de la P5 L-1) commentaires
+  `JournalEntryForm.svelte:572`, `:1519` omis du contrôle de l'AC-4 ; L-3 (*recyclage* de la convention de la P5 M-1)
+  `vat-assistant-invoiced-vat-*` de l'AC-2 dits `data-testid`, textes réemployés ; L-4 code retenu sans `vatCodeId` ou hors
+  `vatCodes` ; L-5 avertissements d'un appel en devise en montants de la devise (C-82-1b-10, AC-3, AC-9) ; L-6 E2E : chaque cas
+  pose son réglage (`workers: 1`, `serial`) ; L-7 Project Structure Notes : stub modifié, simulations de `getInvoiceSettings` des
+  tests de pages retirées ; L-8 API externe, MCP et registres dits sans changement. Modules : toujours deux. Signal de
+  découpage : aucun (le MEDIUM vient de la rédaction d'origine ; les trois LOW recyclés sont des oublis de propagation, non de
+  périmètre). Valeurs grepées après patch (`i18n-libelle-en-dur`, `CANDIDATES_ATTENDUES`, `(commentaire)`, `composant neuf contre`,
+  `invoiced-vat-ambiguous`, `C-82-1b-10`) : aucun résidu. Statut : `drafted` (un MEDIUM trouvé : une passe P7 suit).
