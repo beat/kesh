@@ -1,6 +1,6 @@
 # Story 82-2b : Le geste « attributs de ligne », écran — « Modifier les attributs » sur la fiche d'écriture, et le manuel
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : l'écran (bouton et dialogue de la fiche d'écriture), son i18n, ses tests Vitest, son E2E partiel, ses
@@ -261,10 +261,14 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   `remaining`, par branche** *(validation P7, M1 : la P6 écrivait « une seule phrase pour un même bouton, quelle que soit
   la branche », ce qui contredisait la branche « écriture modifiable » ci-dessus)* : (a) cause autre que le gel des
   montants, bouton offert → phrase neuve ; bouton non offert → « lecture seule » ; (b) gel des montants, écriture
-  **modifiable** → `journal-entries-freeze-remaining-attributes` (code TVA nommé), *Modifier* et *Modifier les attributs*
-  étant offerts côte à côte, **quel que soit le prédicat** ; (c) gel des montants, écriture **non modifiable**, bouton
+  **modifiable** → `journal-entries-freeze-remaining-attributes` (code TVA nommé), *Modifier* restant offert (et
+  *Modifier les attributs* à côté quand le prédicat l'offre), **quel que soit le prédicat** ; (c) gel des montants, écriture **non modifiable**, bouton
   offert → phrase neuve ; non offert → `null`. La phrase neuve ne s'emploie donc qu'en (a) et (c), là où *Modifier* est
-  fermé. **Le même texte vit ailleurs, sur `epic/tva-8-gels`**
+  fermé. Hors table, la sortie anticipée reste telle quelle *(validation P8, L1)* : motif égal à la cause
+  (`modificationBlockedBy === cause.code`, `edit-permission-messages.ts:113-115` sur `epic/tva-8-gels`, test `:106-122`) →
+  rien ou « Aussi : » seul, sans phrase `remaining` — le motif réécrit dit les montants, le bouton se montre de lui-même.
+  Le commentaire de documentation d'`editPermissionNotice` (`:77-96`) et l'en-tête du test (`:1-5`), qui disent « ce qui
+  reste permis (seulement si l'écriture reste modifiable) », se récrivent selon cette table *(validation P8, L2)*. **Le même texte vit ailleurs, sur `epic/tva-8-gels`**
   *(validation P5, L2, symptôme grepé : `elle est figée`, `restent modifiables`)* : `JournalEntryForm.svelte:843`,
   second repli de la clé `journal-entries-modify-blocked-fiscal-year-closed` (même valeur que `blocker-messages.ts`,
   exigée par la garde), à changer avec elle ; `journal-entries-form-amounts-frozen` (`JournalEntryForm.svelte:975`,
@@ -594,3 +598,18 @@ cette fille.
   (`epic/tva-8-gels`). **Le MEDIUM vient d'une remédiation de la passe P6.** Signal de splitting : sévérité MEDIUM sur
   P3 à P7, recyclages, déjà déclaré au Project Lead ; un module, défaut de rédaction, pas de découpage. Statut laissé
   `drafted` : un MEDIUM appelle une passe P8 (ciblée sur ce commit).
+- 2026-12-05 — **Validation P8** (passe ciblée, **dernière permise**, contexte frais, une lentille sur le commit de la P7,
+  `6949fea4c` ; rapport `82-2b-validate-p8.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation. Remédiations
+  P7 relues au code (`epic/tva-8-gels`), exactes : table des trois branches de `remaining` conforme à
+  `edit-permission-messages.ts:116-129` (`:117` cause autre, `:122` gel des montants modifiable et clé `:124`, `:127-128`
+  non modifiable) et au test `:88-95` ; titre de C-82-2-32 cohérent avec la table ; réévaluation à `null` (test `:97-104`,
+  bouton jamais offert) ; quatre motifs de C-82-2-25 (`blocker-messages.ts:90`, `:95`, `:109`, `:113-116`, tous dans
+  l'AC-1) ; `ecritures-comptables.tex:202-217` (`\paragraph{Ce que dit la fiche.}` à `\end{itemize}`) ;
+  `JournalEntryForm.svelte:845-853` sur `epic/tva-8-gels` et `:829-836` sur la branche de l'epic (409 de version, toast
+  puis `onStale`). LOW remédiés : (L1) la table taisait la sortie anticipée « motif égal à la cause » (`:113-115`, test
+  `:106-122`), qu'une lecture littérale de la branche (a) aurait couverte de la phrase neuve → écrite hors table,
+  inchangée ; (L2) le commentaire de documentation d'`editPermissionNotice` (`:77-96`) et l'en-tête du test (`:1-5`)
+  deviennent faux → à récrire ; (L3) branche (b) : « *Modifier* et *Modifier les attributs* étant offerts côte à côte »
+  n'est pas vrai quand le prédicat n'offre pas le bouton → reformulé. Aucun MEDIUM+ : rien ne vient d'une remédiation ;
+  pas de signal de splitting (un module, aucun recyclage dans cette passe). **Validation terminée : statut
+  `ready-for-dev`.** Rien à signaler sur la mère ni sur 82-2a.
