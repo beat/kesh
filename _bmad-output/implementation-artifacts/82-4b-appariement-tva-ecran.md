@@ -27,7 +27,7 @@ TVA-2.4. **Branche** : `story/82-4b-appariement-tva-ecran`, partie de `epic/82-s
 | **81-5a** (formulaire codé) | avertissements, garde | `vat-entry-warnings.ts` (table close des avertissements de 81-4b) ; la garde sur le tableau des codes `VAT_*` de `docs/api-external.md` et sa liste en dur `AUTRES_CODES_VAT` (fiche `81-5a-ligne-codee-formulaire.md`, ~:405-418 ; absente du code au 2026-12-05) — **simple vérification à T0** : 82-4a classe `VAT_PAIRING_NO_LONGER_MATCHES`, 82-3b les `VAT_RECODING_*` ; le formulaire d'écriture à cellules de TVA (chemin de rattachement à la main d'une écriture encore modifiable) | fiche **`drafted`** |
 | **81-1b** (écran des codes) | libellés des codes | `listVatCodes(date?)` (`vat-codes.api.ts:29`), `codeLabel(c)` (`vat-codes-labels.ts:85`) | **fusionnée** |
 | **81-1c** (codes lisibles) | libellés, E2E | jeu suisse aux codes lisibles (`TVA`, `IPM`, `IPI`…, `JEU_SUISSE`, `crates/kesh-core/src/accounting/vat_codes.rs:431`), `GET /vat-codes?date=` et `atDate` ; les anciens noms (`VN`, `400N`…) n'existent plus | **fusionnée** |
-| **81-1d** (sélecteur de code) | libellés des codes | `libelleOption` (`frontend/src/lib/features/vat-codes/vat-code-select.ts:162`, « nom clair, taux à la date (CODE · chiffre) ») et le chargeur daté `CodesALaDate` (`vat-codes-at-date.svelte.ts:39`), par les chargeurs par date de 82-3c (C-82-3c-14 ; **pièce que sa fiche ne nomme pas**, C-82-4b-12) ; `texteDeValeur` (`vat-code-select.ts:264`, `#id` hors liste, C-82-4b-13) ; **le composant `VatCodeSelect` n'est pas employé ici** (aucun sélecteur de code dans l'onglet, C-82-4b-3) | **fusionnée** |
+| **81-1d** (sélecteur de code) | libellés des codes | `libelleOption` (`frontend/src/lib/features/vat-codes/vat-code-select.ts:162`, « nom clair, taux à la date (CODE · chiffre) ») et le chargeur daté `CodesALaDate` (`vat-codes-at-date.svelte.ts:39`), par la table `CodesParDate` de 82-3c (AC-1 bis, C-82-3c-14 ; réemployée, C-82-4b-12) ; `texteDeValeur` (`vat-code-select.ts:264`, `#id` hors liste, C-82-4b-13) ; **le composant `VatCodeSelect` n'est pas employé ici** (aucun sélecteur de code dans l'onglet, C-82-4b-3) | **fusionnée** |
 | **88-2** (le plus strict l'emporte) | causes des gels | `freezeCauseLabel(cause)` (`frontend/src/lib/features/journal-entries/edit-permission-messages.ts:17`), par `etatEcriture` de 82-3c | **fusionnée** dans la branche de l'epic *(validation PA1 : la ligne la disait non fusionnée ; `epic/tva-8-gels` est ancêtre de la branche, relu au code)* |
 | **82-2b** (dialogue « Modifier les attributs ») | remède d'une ligne à rattacher | le bouton « Modifier les attributs » de la fiche d'écriture (AC-1 de sa fiche), **offert seulement quand le `PUT` ne couvre pas le besoin** (`entry.modifiable` faux ou montants gelés) : une écriture encore modifiable se rattache par le formulaire (81-5a), une autre par ce dialogue ; l'onglet n'y ajoute qu'un lien vers la fiche (`EntryLink`, `newTab`) | fiche **`ready-for-dev`** (validation P8 faite) |
 
@@ -80,15 +80,15 @@ de TVA sans code dans cette période » (`totals.vatLinesToPair`).
 contre-passée), toutes ses lignes (compte, débit, crédit, code actuel). **Libellé d'un code** *(adaptation à 81-1d)* :
 partout dans l'onglet, celui du sélecteur de 81-1d, `libelleOption` (`vat-code-select.ts:162`, « nom clair, taux à la
 date (CODE · chiffre) »), lu dans la liste du chargeur `CodesALaDate` **de la date de l'écriture** (`entryDate` de la
-projection) — les chargeurs par date de 82-3c (C-82-3c-14), réemployés, non recopiés ; *(validation PA1)* la pièce qui les
-tient par date est **nommée par C-82-4b-12** (82-3c ne la nomme pas) — ; **le libellé est rendu par `texteDeValeur`**
-(`vat-code-select.ts:264`) appelée avec `value` = l'identifiant, `provenance` `null`, `accountDefault` `null`, `method`
-`null` (sans code : « Aucune » ; hors liste : `#id` ; sinon `libelleOption` suivi de la marque « (inactif) » d'un code
+projection), obtenu par `pour(entryDate)` de la table `CodesParDate` de 82-3c (AC-1 bis, C-82-3c-14), réemployée, non
+recopiée (C-82-4b-12) ; **le libellé est rendu par `texteDeValeur`** (`vat-code-select.ts:264`) appelée avec `value` =
+l'identifiant, `codes` = la liste du chargeur, `locale` = `i18nLocale()` (`VatCodeSelect.svelte:91`), `provenance` `null`,
+`accountDefault` `null`, `method` `null` (sans code : « Aucune » ; hors liste : `#id` ; sinon `libelleOption` suivi de la marque « (inactif) » d'un code
 inactif — jamais « (défaut du compte) » ni « (hors méthode) ») : **aucune fonction de libellé ni de repli `#id` propre à
 l'onglet** (C-82-4b-13). **Tant que le chargeur de cette date n'a reçu aucune liste (`etat` `loading`), le libellé est un
 espace réservé neutre (« … », `aria-busy`), jamais `#id`** ; si le chargement a échoué (`etat` `error`), `#id` et **une
 seule phrase par page** (`vat-recoding-pairing-codes-unavailable`, littéral de l'onglet : « Les libellés des codes n'ont pas
-pu être lus : les identifiants sont affichés ») ; la locale est celle que le sélecteur de 81-1d emploie (T0 relit d'où).
+pu être lus : les identifiants sont affichés ») ; la locale est celle du sélecteur de 81-1d, `i18nLocale()` (`VatCodeSelect.svelte:91`).
 Puis :
 - **chaque paire proposée** : « TVA ligne n ↔ base ligne(s) m » avec le code (`libelleOption`), la TVA et la base (montants en
   forme suisse), la mention « la base recevra aussi ce code » quand `newBaseLineIds` n'est pas vide, et une **case
@@ -254,10 +254,10 @@ identifiant de société passé, aucun cache entre sociétés. *Registres de rou
   `decouperEnLots`, `corpsApplication`, `motifRefus`, `raisonSansProposition`, phrase de `VAT_LINE_TO_PAIR`) et ce qui en
   est réemployable tel quel — sinon le rendre générique sans changer le comportement de
   l'onglet de 82-3c (ses tests verts sans retouche d'assertion, **sauf** le test « aucune barre avec un seul onglet », AC-1, C-82-4b-9) ; 81-1b, 81-1d
-  (fusionnée : `libelleOption`, `CodesALaDate`, chargeurs par date de 82-3c), 88-2, 81-5a (`vat-entry-warnings.ts`), 82-2b (bouton
+  (fusionnée : `libelleOption`, `CodesALaDate`, table `CodesParDate` de 82-3c), 88-2, 81-5a (`vat-entry-warnings.ts`), 82-2b (bouton
   de la fiche) ; *(validation P4 : `NOT_ASSESSED` a sa phrase propre dans `raisonARattacher`, C-82-4b-11 — la phrase de 82-3c vise une ligne de base et son sélecteur ; T0 relit seulement que `raisonSansProposition` n'est pas appelée pour elle)* ; forme d'`avertissementApercu` de 82-3c relue (test de `found` nul séparable de sa phrase, ou non ; AC-3, C-82-4b-10). Écarts au Change Log, ligne lue citée.
-- [ ] **T0 bis** *(validation PA1)* : relire où 82-3c tient ses chargeurs par date (C-82-4b-12) et d'où le sélecteur de 81-1d
-  prend sa locale ; relire `texteDeValeur` (`vat-code-select.ts:264`) comme rendu des libellés (C-82-4b-13).
+- [ ] **T0 bis** *(validation PA1, reprise PA2)* : relire que la table `CodesParDate` de 82-3c existe au code à la fusion et
+  que la coque la passe à l'onglet (C-82-4b-12) ; relire `texteDeValeur` (`vat-code-select.ts:264`) comme rendu des libellés (C-82-4b-13).
 - [ ] **T1 — Fonctions pures et client** (AC-3, AC-4, AC-6) : `corpsAppariement`, `raisonARattacher` ; Vitest rouges d'abord.
 - [ ] **T2 — Onglets et onglet d'appariement** (AC-1 à AC-5) ; Vitest.
 - [ ] **T3 — i18n et gardes** (AC-6).
@@ -307,11 +307,11 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   `EcritureJugee` ; la phrase ci-dessus vaut à la date de la P1.)* **Contrat que cette story relit à T0** : (a) une coque d'écran à onglets qui tient la période, l'accusé et le compte rendu ; (b) un composant de filtre de
   période ; (c) une fonction de découpage en lots générique sur l'élément (clé d'écriture, nombre de lignes, partenaire
   contre-passé) ; (d) `etatEcriture` sur un type structurel commun aux deux projections (identité, `version`, verdicts,
-  `check`, partenaire), `choix` facultatif ; (e) le dialogue d'accusé et le compte rendu ; *(validation P5)* (f) **au plus** trois
+  `check`, partenaire), `choix` facultatif ; (e) le dialogue d'accusé et le compte rendu ; *(validation P5, reprise PA2)* (f) **au plus** deux
   retouches de code de 82-3c sans changement de comportement, chacune **seulement si T0 la constate nécessaire** *(validation
   P6)*, **comptées dans cette liste** : la table d'onglets
   substituable de la coque (AC-1) et la phrase d'avertissement de `avertissementApercu` / `VatRecodingReport` rendue
-  substituable (AC-3), *(validation PA1)* **et la pièce qui tient un chargeur `CodesALaDate` par date distincte de la page**
+  substituable (AC-3). *(validation PA2)* Le chargeur par date n'en est pas une : `CodesParDate` de 82-3c est réemployée
   (C-82-4b-12). Les tests de 82-3c restent verts
   sans retouche d'assertion *(validation P4 : sauf le test « aucune barre avec un seul onglet », rejoué sur une table
   injectée, C-82-4b-9)* ; si l'extraction touche plus que ces pièces, la story est redécoupée.
@@ -363,15 +363,15 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   l'écart, avec un repli qui contredisait l'AC-6 (table de six raisons, trois déléguées) ; il se constate dès la fiche.
   Alternative : un paramètre de contexte à `raisonSansProposition` (une table, deux phrases par raison — moins lisible).
   Réversible : table interne ; une clé de plus au bloc `vat-recoding-pairing-reason-`.
-- **C-82-4b-12** *(validation PA1)* — **Les chargeurs par date, pièce à relire puis à partager.** Contexte : l'AC-3
-  réemploie « les chargeurs par date de 82-3c (C-82-3c-14) », mais la fiche de 82-3c (AC-1 bis) ne les range pas parmi ses pièces
-  détachées : ils y sont « tenus par l'écran », donc dans `VatRecodingLinesTab.svelte`, hors de portée de cet onglet. Retenu :
-  T0 relit où ils vivent ; s'ils sont internes à l'onglet de 82-3c, la story en **extrait un petit tenant générique** (un
-  `CodesALaDate` par date distincte, `charger(date)`, la liste et l'état d'une date, un seul appel par date — le refus de
-  doublon du chargeur), que les deux onglets emploient, sans changer le comportement de l'onglet de 82-3c (ses tests
-  verts sans retouche d'assertion) : **troisième retouche de 82-3c**, écrite au Change Log (C-82-4b-2 (f)) ; chaque onglet
-  garde sa propre instance (aucun cache entre onglets ni entre sociétés). Alternative : un chargeur par onglet recopié —
-  refusé (DRY). Signalé à 82-3c (fiche non modifiée ici) : nommer ce tenant parmi ses pièces. Réversible (code interne).
+- **C-82-4b-12** *(validation PA1, reprise PA2)* — **Les chargeurs par date : réemploi de `CodesParDate` de 82-3c.**
+  Contexte : la validation PA1 écrivait que 82-3c ne nommait pas le chargeur par date, et proposait une troisième
+  retouche de 82-3c pour en extraire un. C'est faux à la branche : la fiche de 82-3c (AC-1 bis, validation PA1 de 82-3c)
+  détache la table **`CodesParDate`** (`vat-recoding-codes.svelte.ts`), tenue par la **coque** et partagée par les onglets ;
+  `pour(date)` rend le `CodesALaDate` de la date, un seul appel par date (C-82-3c-14). Retenu : cet onglet **réemploie**
+  `CodesParDate` reçue de la coque, sans troisième retouche de 82-3c et sans second chargeur. Alternative : un tenant
+  propre à l'onglet — refusée (DRY : deux tables pour un même catalogue). Si T0 constate que la table n'a pas la forme
+  de la fiche de 82-3c à la fusion, l'écart se note au Change Log, et seule alors une retouche de 82-3c se discute.
+  Réversible (code interne).
 - **C-82-4b-13** *(validation PA1)* — **Le libellé d'un code se rend par `texteDeValeur` de 81-1d**, appelée sans
   provenance ni défaut de compte, plutôt que par un `find` suivi de `libelleOption` : le repli `#id`, « Aucune » et la
   marque « (inactif) » y sont déjà, testés (`vat-code-select.ts:264`). Contexte : l'adaptation promettait à la fois
@@ -548,3 +548,25 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   `normal`), aucun ancien nom de code dans un test prescrit (les `VN`, `400N` ne sont cités que pour être interdits),
   aucune note ni phrase de « limite provisoire ». Pas de signal de découpage (deux modules ; trois retouches de 82-3c
   comptées). Statut repassé à `drafted` : deux MEDIUM remédiés (fiche seule, aucune production), passe PA2 ciblée requise.
+- 2026-12-05 — **Validation PA2** (passe ciblée, une lentille, chasseur de régressions, sur la seule remédiation de PA1,
+  commit `5efbcdbd6`, contexte frais ; rapport `82-4b-validate-pA2.md`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW** avant
+  remédiation. MEDIUM : (M-PA2-1) la remédiation M1 de PA1 affirmait que 82-3c ne nomme pas le chargeur par date (C-82-4b-12,
+  AC-3, T0 bis, Dépendances 81-1d, (f) de C-82-4b-2) et prescrivait une troisième retouche de 82-3c pour l'extraire ; c'est
+  faux à la branche : la fiche de 82-3c (AC-1 bis, relue : `vat-recoding-codes.svelte.ts`, table `CodesParDate`, `pour(date)`,
+  tenue par la coque, validation PA1 de 82-3c, commit `a5185f087`) détache précisément cette pièce, et C-82-3c-14 l'y
+  renvoie ; la remédiation de PA1 (« tenus par l'écran », `VatRecodingLinesTab.svelte`) était périmée. Remédié : réemploi
+  de `CodesParDate`, sans troisième retouche de 82-3c ni second chargeur ; (f) ramené à **au plus deux** retouches. LOW
+  (L-PA2-1) : le contrat de `texteDeValeur` (`vat-code-select.ts:264`, `{ value, codes, locale, provenance, accountDefault,
+  method }`) n'énumérait pas `codes` ni `locale` ; la locale n'était pas nommée (T0 bis) : `i18nLocale()`, comme
+  `VatCodeSelect.svelte:91`. Remédié. Axes vérifiés au `grep -nF` / lecture, ligne citée : `libelleOption` `:162`, `texteDeValeur`
+  `:264` (`#id` hors liste, « Aucune », `(inactif)` par `libelleMarque`, `method` `null` sans marque « hors méthode », pas
+  de « défaut du compte » sans `accountDefault`), `CodesALaDate` `:39` (`etat` initial `loading`, `error`, un appel par
+  date côté chargeur, date non stockable sans appel : sans effet, les dates d'écriture sont celles du serveur), `listVatCodes`
+  `vat-codes.api.ts:29`, `codeLabel` `vat-codes-labels.ts:85`, `freezeCauseLabel` `edit-permission-messages.ts:17` (88-2, ancêtre
+  vérifiée), `JEU_SUISSE` `vat_codes.rs:431`, route `POST /api/v1/vat-codes/swiss-set` (`routes/vat_codes.rs:871`) et ses
+  deux précédents E2E (`account-vat-default-reports.spec.ts:130`, `vat-rate-at-date.spec.ts:46`), fixture
+  `jeu-suisse.test-helper.ts` (`jeuSuisse`, `aLaDate`, `par` ; IPM 400 et IPI 405 genre `purchase`, catégorie `normal`), aucun
+  ancien nom de code (`VN`, `400N`) prescrit en test ni en production, aucune note de « limite provisoire » (grep
+  `provisoire` : aucune occurrence hors Change Log). Axes non exercés : exécution (aucun gate, aucune compilation) ;
+  contenu réel de `CodesParDate` (82-3c non fusionnée : contrat lu dans sa fiche seulement) ; droit-tva.md et méthodes
+  TDFN (hors périmètre de PA1). Statut : **`drafted`** (un MEDIUM remédié : passe suivante requise, ciblée).
