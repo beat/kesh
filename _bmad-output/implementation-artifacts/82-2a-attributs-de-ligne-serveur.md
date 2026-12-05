@@ -1,6 +1,6 @@
 # Story 82-2a : Le geste « attributs de ligne », serveur — modifier code TVA, rôle, groupe, base, libellé et projet sans remplacer les lignes
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : le serveur (dépôt, route, erreurs, audit, registres, documentation de l'API). L'écran et le manuel sont
@@ -154,7 +154,7 @@ en session, clés d'API `read-write` ; Consultation et clé `read-only` → `403
   laissait ouvert le rang de l'élément dans la requête)* : (i) deux éléments, le **second** désigne la **première** ligne
   de l'écriture et porte un `vat` de forme refusée → `details.line` = 2 ; (ii) la même requête corrigée, de sorte que le
   second élément (toujours la première ligne) passe la forme et soit refusé au contrôle (p. ex. rôle `tax` posé sur un
-  compte qui n'est pas de TVA, rang 6) → `details.line` = 1, rang dans l'écriture et non 2.
+  compte qui n'est pas de TVA, rang 6, la société assujettie en méthode effective à la date de l'écriture : sous TDFN ou taux forfaitaire, le rang 5 répondrait d'abord *(validation P8, L2)*) → `details.line` = 1, rang dans l'écriture et non 2.
 
 **AC-2 — Réponse.** `200` avec le corps de la réponse du `PUT` (`JournalEntryResponse`, lu **dans la transaction**, patron
 33-6 : aucune relecture après le `COMMIT`), `version` à jour, lignes avec leurs **mêmes `id`**, et `warnings` (81-4b,
@@ -345,7 +345,7 @@ contre-passations.)*
   (b) `le_bras_verrouillant_porte_le_verrou` — dans le corps de la requête commune, le littéral qui contient `LOCK IN
   SHARE MODE` est précédé, dans le corps masqué, du **jeton `Lecture::`** `Lecture::Verrouillante` (le dernier avant lui),
   jamais de `Lecture::Conseil` ; les deux exigent donc des chemins `Lecture::…` écrits en entier, sans `use Lecture::*`
-  (limite écrite, avec l'alias et l'appel conditionnel). Sondes négatives sur une copie du texte réel, transformation
+  (limite écrite, avec l'alias, l'appel conditionnel et, pour (a), un `Lecture::Verrouillante` écrit dans le corps hors de l'argument de l'appel, que le test ne lie pas à lui *(validation P8, L1)*). Sondes négatives sur une copie du texte réel, transformation
   vérifiée effective (`assert_ne!`) : pour (a), `Lecture::Verrouillante` réécrit en `Lecture::Conseil` **dans le seul
   intervalle du corps** de `lock_types_by_ids_in_tx` (positions rendues par `fonctions`, le masque a la longueur du
   source ; `Lecture::Verrouillante` figure aussi ailleurs dans le fichier, d'où le remplacement par intervalle) ; pour (b),
@@ -784,3 +784,24 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   `drafted` : un MEDIUM appelle une passe P8 (dernière passe permise ; la remédiation de M1 est de rédaction de test, sans
   code de production). Signal de splitting : recyclage (M1, septième passe, même fonction), trois modules ; déclaré à
   l'orchestrateur, découpage non proposé.
+- 2026-12-05 — **Validation P8** (passe ciblée, dernière permise : régressions de la remédiation P7, commit `1d7654c6d` ;
+  rapport `82-2a-validate-p8.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation. Relus au code sans finding :
+  la garde `opening_types_sous_verrou_lexical.rs` en entier (`:19` `LECTURE`, `:57-69` `litteraux_de` filtre par position
+  du corps, `:138` et `:168` les deux tests de requête, `:173-180` `corps_masque` commence à l'accolade) ;
+  `tests/lexique/mod.rs:26-36` (`decouper` : le masque est une copie octet pour octet où chaînes et commentaires
+  deviennent des espaces, d'où des positions communes au masque et à la source — le remplacement **dans l'intervalle du
+  corps** de la sonde (a) est faisable), `:187-211` (`fonctions` rend `(nom, début, fin)` du corps) ; les chemins
+  `Lecture::…` sont du code, non masqués (tests (a) et (b) lisibles dans le corps masqué) ; `accounts.rs:547`
+  (`lock_types_by_ids_in_tx`, SQL dans le corps aujourd'hui) ; `journal_entries.rs:1198` (seul appelant de production) ;
+  `opening_balances_repository.rs:305`, `:328` (tests) ; `freeze_bounds_in_tx` sur `epic/tva-8-gels`
+  (`accounts.rs:4441-4444`, bras `Lecture::Verrouillante => " LOCK IN SHARE MODE"` puis `Lecture::Conseil => ""` ;
+  `use crate::repositories::journal_entries::Lecture;` `:29`, sans `use Lecture::*`) : `Lecture::Verrouillante` figure
+  bien ailleurs dans `accounts.rs`, le remplacement par intervalle est nécessaire ; `warnings[].line` (81-4b,
+  `AvertissementTva.ligne`, `"line": n`) = rang de `LigneACoder` = `line_order` 1-based (`journal_entries.rs:169`) ;
+  `fk_jel_vat_code` sans `details.line` (81-4a, sa fiche `:392`) ; `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` est bien le rang 6
+  (81-4b, sa fiche `:208`). LOW remédiés : (L1) le test (a) ne lie pas `Lecture::Verrouillante` à l'argument de l'appel
+  (un jeton écrit ailleurs dans le corps le satisferait) → ajouté aux limites écrites (AC-6) ; (L2) l'e2e (ii) du sens
+  (2) de `details.line` supposait sans le dire une société assujettie en méthode effective (sous TDFN ou taux
+  forfaitaire, le rang 5 `VAT_TAX_LINE_NOT_ALLOWED` répond avant le rang 6) → précisé (AC-1). Valeurs grepées dans
+  toute la fiche (`rang 6`, `appel conditionnel`) : aucune autre copie. Aucun finding au-dessus de LOW : statut passé à
+  **`ready-for-dev`**. Signal de splitting : aucun nouveau (trois modules ; pas de recyclage dans cette passe).
