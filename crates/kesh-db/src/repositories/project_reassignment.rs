@@ -222,6 +222,11 @@ pub async fn lock_entries_and_lines_in_tx(
 /// de ces écritures (`lines`, lues sous verrou par
 /// [`lock_entries_and_lines_in_tx`]) ; leurs bornes sous `LOCK IN SHARE MODE`.
 ///
+/// Story 88-2 (AC-4) — la décision est celle d'`edit_permission` sur le geste
+/// `OtherAttributes`, gels de compte seuls (`accounts::first_full_freeze_in_tx`) :
+/// seul un `Refused` refuse ici. L'accusé des périodes closes reste celui de
+/// [`period_exposure_in_tx`] / [`refuse_if_exposed`], seule source de l'accusé.
+///
 /// ⛔ [`reassign_lines_in_tx`] n'a pas de garde propre : tout appelant appelle
 /// celle-ci **avant** elle (inventaire par appelant de
 /// `kesh-api/tests/journal_frozen_inventory.rs`). Rang : après le calcul de

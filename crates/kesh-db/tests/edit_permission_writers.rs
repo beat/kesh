@@ -605,7 +605,10 @@ async fn modification_state_dit_le_gel_et_ce_qui_reste_permis(pool: MySqlPool) {
         Gesture::VatAttributes,
         Gesture::OtherAttributes,
     ] {
-        assert_eq!(*e.permission.verdict(geste), Verdict::Refused(complet.clone()));
+        assert_eq!(
+            *e.permission.verdict(geste),
+            Verdict::Refused(complet.clone())
+        );
     }
     assert_eq!(
         e.permission.freezes,
@@ -624,7 +627,10 @@ async fn modification_state_dit_le_gel_et_ce_qui_reste_permis(pool: MySqlPool) {
     gel_des_montants(&pool, s.accounts["3000"]).await;
     gel_des_montants(&pool, s.accounts["1000"]).await;
     let e = etat(&pool, &s, id).await;
-    assert_eq!(e.blocker, None, "modifiable reste vrai sous gel des montants");
+    assert_eq!(
+        e.blocker, None,
+        "modifiable reste vrai sous gel des montants"
+    );
     let montants = Gel::AccountFrozenAmounts {
         account_id: s.accounts["1000"],
         account_number: "1000".into(),

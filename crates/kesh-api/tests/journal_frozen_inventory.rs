@@ -114,21 +114,21 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         "kesh-db/src/repositories/journal_entries.rs",
         "create_in_tx_inner",
         Statut::Gardee(
-            "accounts::freeze_bounds_in_tx après le verrou de l'exercice ; gel complet avant PeriodLocked, gel des montants après (AC-4)",
+            "accounts::freeze_bounds_in_tx après le verrou de l'exercice ; refuse_frozen (writer_refusal sur la table d'edit_permission, conversion refusal_of) au rang précoce des exercices et à la position du verrou de période (88-1b AC-4, 88-2 AC-3)",
         ),
     ),
     (
         "kesh-db/src/repositories/journal_entries.rs",
         "update_in_tx",
         Statut::Gardee(
-            "accounts::freeze_bounds_in_tx sur les comptes anciens et nouveaux après 6-bis ; classify_update ; états avant puis après, autour du verrou de période (AC-5)",
+            "accounts::freeze_bounds_in_tx sur les comptes anciens et nouveaux après 6-bis ; classify_update ; refuse_frozen (writer_refusal, conversion refusal_of) sur la tranche des états avant puis après, à la position du verrou de période (88-1b AC-5, 88-2 AC-3)",
         ),
     ),
     (
         "kesh-db/src/repositories/journal_entries.rs",
         "delete_in_tx",
         Statut::Gardee(
-            "accounts::freeze_bounds_in_tx sur les comptes de l'écriture ; gel complet avant 3-quater, gel des montants après, quel que soit enforce_ownership (AC-6)",
+            "accounts::freeze_bounds_in_tx sur les comptes de l'écriture ; refuse_frozen (writer_refusal, conversion refusal_of) à la position du verrou de période, quel que soit enforce_ownership (88-1b AC-6, 88-2 AC-3)",
         ),
     ),
     (
@@ -142,14 +142,14 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         "kesh-db/src/repositories/letterings.rs",
         "create_group_inner",
         Statut::Gardee(
-            "mode manuel : accounts::first_full_freeze_in_tx au rang 4 ter ; mode système exempté (C-1b-1, inventaire (b)) (AC-7)",
+            "mode manuel : accounts::first_full_freeze_in_tx (edit_permission, OtherAttributes, Refused seul) au rang 4 ter ; mode système exempté (C-1b-1, inventaire (b)) (88-1b AC-7, 88-2 AC-4)",
         ),
     ),
     (
         "kesh-db/src/repositories/letterings.rs",
         "dissolve_group_inner",
         Statut::Gardee(
-            "mode manuel : étape NeedFreeze de manual_dissolution_step, dernier refus ; mode système exempté (C-1b-1, inventaire (b)) (AC-7)",
+            "mode manuel : étape NeedFreeze de manual_dissolution_step (accounts::first_full_freeze_in_tx, edit_permission), dernier refus ; mode système exempté (C-1b-1, inventaire (b)) (88-1b AC-7, 88-2 AC-4)",
         ),
     ),
     (

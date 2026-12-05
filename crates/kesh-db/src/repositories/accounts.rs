@@ -28,7 +28,7 @@ use crate::errors::{
 };
 use crate::repositories::journal_entries::Lecture;
 use crate::repositories::{audit_log, company_invoice_settings};
-use kesh_core::accounting::freezes::{self, AccountFreeze, FreezeLevel, FrozenBy};
+use kesh_core::accounting::freezes::{self, AccountFreeze, FrozenBy};
 
 /// Colonnes de `accounts` sélectionnées pour hydrater [`Account`], sous forme de
 /// littéral — un `macro_rules!` plutôt qu'un `const` pour rester utilisable dans
@@ -4469,22 +4469,6 @@ pub(crate) async fn freeze_bounds_in_tx(
         .collect())
 }
 
-/// Le gel d'une écriture datée `date` dont les lignes portent `account_ids`,
-/// parmi les bornes lues `bounds` (la décision est celle de
-/// [`kesh_core::accounting::freezes::entry_freeze`]).
-pub(crate) fn entry_frozen_by(
-    bounds: &[(i64, String, AccountFreeze)],
-    date: NaiveDate,
-    account_ids: &[i64],
-) -> Option<FrozenBy> {
-    let comptes: FreezeBounds = bounds
-        .iter()
-        .filter(|(id, _, _)| account_ids.contains(id))
-        .cloned()
-        .collect();
-    freezes::entry_freeze(date, &comptes)
-}
-
 /// ⛔ **Le seul constructeur** de [`DbError::AccountFrozen`] (Story 88-1b,
 /// AC-2) : les cinq écrivains gardés l'appellent, aucun ne l'écrit à la main.
 /// `attempted` est la date de l'état gelé.
@@ -4502,8 +4486,15 @@ pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
 /// AC-7, AC-8) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
 /// dans l'ordre où l'appelant veut le refus. Lit les bornes de l'union des
 /// comptes en **un** appel à [`freeze_bounds_in_tx`] ; rend le gel et la date
-/// de l'écriture gelée. Le gel des montants n'y compte pas : il n'empêche ni le
-/// lettrage manuel ni la réaffectation analytique.
+/// de l'écriture gelée.
+///
+/// Story 88-2 (AC-4) — la décision est celle d'`edit_permission`, sur le geste
+/// `OtherAttributes` (la réaffectation analytique et le lettrage sont des
+/// attributs, conception § 7.1), avec les **seuls gels de compte**
+/// (`GelFacts` sans exercice, sans borne de période, sans décompte : ces
+/// gestes ont leur propre régime d'accusé ou leur règle de période) ; seul un
+/// verdict `Refused` refuse — c'est-à-dire le gel complet. Le gel des montants
+/// (`Allowed`) n'empêche ni le lettrage manuel ni la réaffectation.
 pub(crate) async fn first_full_freeze_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -4514,11 +4505,22 @@ pub(crate) async fn first_full_freeze_in_tx(
         .iter()
         .flat_map(|(_, _, comptes)| comptes.iter().copied())
         .collect();
-    let bounds = freeze_bounds_in_tx(conn, company_id, &union, lecture).await?;
+    let faits = freezes::GelFacts {
+        accounts: freeze_bounds_in_tx(conn, company_id, &union, lecture).await?,
+        ..freezes::GelFacts::default()
+    };
     Ok(entries.iter().find_map(|(_, date, comptes)| {
-        entry_frozen_by(&bounds, *date, comptes)
-            .filter(|by| by.level == FreezeLevel::Full)
-            .map(|by| (by, *date))
+        let gels = freezes::gels_from_facts(
+            &faits,
+            freezes::EtatEcriture {
+                date: *date,
+                account_ids: comptes,
+            },
+        );
+        match freezes::edit_permission(&gels).other_attributes {
+            freezes::Verdict::Refused(gel) => gel.frozen_by().map(|by| (by, *date)),
+            _ => None,
+        }
     }))
 }
 

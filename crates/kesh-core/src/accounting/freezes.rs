@@ -20,6 +20,45 @@
 //! Ce module est **le seul** endroit où se décide qu'un gel de compte refuse un
 //! geste ; les dépôts (`kesh-db`) lisent les bornes et appellent ces fonctions,
 //! sans dupliquer leur logique. Sans I/O.
+//!
+//! # Le plus strict l'emporte (Story 88-2)
+//!
+//! Depuis la Story 88-2, le module décide de **tous** les gels d'une écriture,
+//! non du seul gel de compte : exercice clos, exercice postérieur clos, décompte
+//! de TVA déposé (inerte jusqu'à TVA-4.1), gel complet d'un compte, verrou de
+//! période, gel des montants d'un compte. Une seule table, [`verdict_of`], dit
+//! pour chaque gel ([`Gel`]) et chaque geste ([`Gesture`]) s'il est permis,
+//! permis avec accusé ou refusé ; elle a deux lectrices, et deux seulement :
+//!
+//! - [`edit_permission`] — l'écran, la réaffectation analytique, le lettrage
+//!   manuel : pour chaque geste, le verdict **le plus strict** (`Refused` >
+//!   `NeedsAcknowledgement` > `Allowed`) et, à verdict égal, la cause du **rang**
+//!   le plus strict ;
+//! - [`writer_refusal`] — les écrivains du journal, qui n'ont aucun canal
+//!   d'accusé : tout verdict autre que `Allowed` y est un refus, et la cause est
+//!   le **premier gel au rang** dont le verdict n'est pas `Allowed`.
+//!
+//! **Le rang**, du plus strict au moins strict ([`Gel::rank`]), et son motif :
+//!
+//! 1. `FiscalYearClosed` — l'exercice de l'écriture est clos ; levé par sa
+//!    réouverture (le plus lourd des gestes de levée) ;
+//! 2. `LaterFiscalYearClosed` — un exercice postérieur est clos, son bilan
+//!    cumulatif reprend l'écriture ; levé par la réouverture des exercices ;
+//! 3. `VatReturnFiled` — un décompte de TVA déposé ; levé par la réouverture du
+//!    décompte (TVA-4.1 en fixera le rang d'écriture, note d'intégration) ;
+//! 4. `AccountFrozenFull` — refuse tout ; levé par l'Administrateur, avec motif ;
+//! 5. `PeriodLocked` — attributs avec accusé ; levé par l'Administrateur, avec
+//!    motif ;
+//! 6. `AccountFrozenAmounts` — attributs permis.
+//!
+//! C'est l'ordre des refus existants des écrivains (exercice clos, exercice
+//! postérieur clos, …, verrou de période), où les gels de compte prennent la
+//! place que leur a donnée la Story 88-1b (gel complet juste avant le verrou,
+//! gel des montants juste après).
+//!
+//! Les faits deviennent des gels en **un** endroit, [`gels_from_facts`], un état
+//! de l'écriture à la fois ([`EtatEcriture`] : une date et les comptes de ses
+//! lignes à cette date).
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -79,50 +118,419 @@ pub struct FrozenBy {
     pub through: NaiveDate,
 }
 
-/// Le gel d'une écriture datée `date` dont les lignes portent les comptes
-/// `comptes` (`(identifiant, numéro, bornes)`, doublons admis) : le niveau le
-/// **plus strict** (`Full` avant `Amounts`) et, à niveau égal, le compte au plus
-/// petit numéro (ordre des chaînes `accounts.number`), puis au plus petit
-/// identifiant — un résultat déterministe. `None` si aucun compte n'est gelé à
-/// cette date.
-pub fn entry_freeze(date: NaiveDate, comptes: &[(i64, String, AccountFreeze)]) -> Option<FrozenBy> {
-    comptes
-        .iter()
-        .filter_map(|(id, number, freeze)| {
-            level_at(freeze, date).map(|(level, through)| (level, number, *id, through))
+/// Les gels de compte d'une écriture datée `date` dont les lignes portent les
+/// comptes `comptes` (`(identifiant, numéro, bornes)`, doublons admis) : **au
+/// plus un par niveau**, du plus strict au moins strict (`Full`, puis
+/// `Amounts`) ; à chaque niveau, le compte au plus petit numéro (ordre des
+/// chaînes `accounts.number`), puis au plus petit identifiant — un résultat
+/// déterministe. Vide si aucun compte n'est gelé à cette date.
+///
+/// Story 88-2 (AC-1) : un gel par niveau, et non le seul plus strict, pour
+/// qu'une écriture sous gel complet d'un compte et gel des montants d'un autre
+/// montre les deux (`freezes`, « Aussi : … » à l'écran).
+pub fn entry_freeze(date: NaiveDate, comptes: &[(i64, String, AccountFreeze)]) -> Vec<FrozenBy> {
+    [FreezeLevel::Full, FreezeLevel::Amounts]
+        .into_iter()
+        .filter_map(|niveau| {
+            comptes
+                .iter()
+                .filter_map(|(id, number, freeze)| {
+                    level_at(freeze, date)
+                        .filter(|(level, _)| *level == niveau)
+                        .map(|(level, through)| (level, number, *id, through))
+                })
+                .min_by(|a, b| (a.1, a.2).cmp(&(b.1, b.2)))
+                .map(|(level, number, account_id, through)| FrozenBy {
+                    account_id,
+                    account_number: number.clone(),
+                    level,
+                    through,
+                })
         })
-        .min_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)))
-        .map(|(level, number, account_id, through)| FrozenBy {
-            account_id,
-            account_number: number.clone(),
-            level,
-            through,
-        })
+        .collect()
 }
 
-/// Un geste sur une écriture, tel que le gel le juge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EntryGesture {
-    /// Création d'une écriture.
-    Create,
-    /// Modification de la date, d'un compte, d'un montant ou de la partie en
-    /// devise d'une ligne, ou du nombre ou de l'ordre des lignes.
-    ChangeAmounts,
-    /// Modification des seuls attributs : journal, libellé, comptes
-    /// analytiques — ou aucune modification.
-    ChangeAttributes,
-    /// Suppression d'une écriture.
-    Delete,
+/// Un geste sur une écriture, tel que les gels le jugent (Story 88-2, AC-1 —
+/// remplace `EntryGesture` de la Story 88-1b : créer, supprimer et changer la
+/// date, un compte ou un montant sont `Amounts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    /// Créer ou supprimer une écriture ; changer sa date, un compte, un montant
+    /// ou la partie en devise d'une ligne, le nombre ou l'ordre des lignes.
+    Amounts,
+    /// Changer les attributs de TVA d'une ligne (code, rôle) — geste de
+    /// TVA-2.2 ; `classify_update` le rendra quand la ligne les portera
+    /// (TVA-1.4).
+    VatAttributes,
+    /// Changer les autres attributs : journal, libellé, comptes analytiques,
+    /// lettrage — ou ne rien changer.
+    OtherAttributes,
 }
 
-/// Le gel de niveau `level` refuse-t-il le geste ? `Full` refuse les quatre ;
-/// `Amounts` refuse `Create`, `ChangeAmounts` et `Delete`, et admet
-/// `ChangeAttributes`.
-pub fn refuses(level: FreezeLevel, gesture: EntryGesture) -> bool {
-    match level {
-        FreezeLevel::Full => true,
-        FreezeLevel::Amounts => gesture != Gesture::OtherAttributes,
+/// Un gel qui pèse sur une écriture — la **cause** d'un verdict (Story 88-2,
+/// AC-1). Il ne porte pas la date tentée : elle appartient au geste, que
+/// l'écrivain connaît.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gel {
+    /// L'exercice de l'écriture est clos. Le nom n'est lu qu'à l'écran
+    /// (`Some`) ; les écrivains ne le lisent pas (`None`).
+    FiscalYearClosed { fiscal_year_name: Option<String> },
+    /// Un exercice **postérieur** est clos : son bilan cumulatif reprend
+    /// l'écriture. L'identifiant est celui que porte le refus de l'écrivain.
+    LaterFiscalYearClosed {
+        fiscal_year_id: i64,
+        fiscal_year_name: String,
+    },
+    /// Un décompte de TVA déposé couvre l'écriture.
+    ///
+    /// ⚠️ **Inerte jusqu'à TVA-4.1** : jamais construit en production (la liste
+    /// des décomptes déposés de [`GelFacts`] reste vide), tests seulement. Le
+    /// nom est provisoire : la conception nomme ses refus `VAT_RETURN_FROZEN` et
+    /// `VAT_PERIOD_FILED`, que TVA-4.1 alignera (registre, C-2-11).
+    VatReturnFiled {
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+    },
+    /// Une ligne porte un compte gelé complètement à la date de l'écriture.
+    AccountFrozenFull {
+        account_id: i64,
+        account_number: String,
+        through: NaiveDate,
+    },
+    /// La date de l'écriture est dans la période verrouillée.
+    PeriodLocked { through: NaiveDate },
+    /// Une ligne porte un compte gelé en montants à la date de l'écriture.
+    AccountFrozenAmounts {
+        account_id: i64,
+        account_number: String,
+        through: NaiveDate,
+    },
+}
+
+impl Gel {
+    /// Le rang du gel, du plus strict (0) au moins strict (5) — motif en tête
+    /// du module. Les deux gels d'exercice partagent une ligne de la table, non
+    /// un rang : l'exercice de l'écriture parle avant l'exercice postérieur.
+    pub fn rank(&self) -> u8 {
+        match self {
+            Self::FiscalYearClosed { .. } => 0,
+            Self::LaterFiscalYearClosed { .. } => 1,
+            Self::VatReturnFiled { .. } => 2,
+            Self::AccountFrozenFull { .. } => 3,
+            Self::PeriodLocked { .. } => 4,
+            Self::AccountFrozenAmounts { .. } => 5,
+        }
     }
+
+    /// Le code de la cause, exposé par l'écran (`editPermission`, et
+    /// `modificationBlockedBy` pour le gel complet) — ⚠️ une **cause**
+    /// d'écran, non un code d'erreur : le refus HTTP d'un gel de compte reste
+    /// `ACCOUNT_FROZEN`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::FiscalYearClosed { .. } => "FISCAL_YEAR_CLOSED",
+            Self::LaterFiscalYearClosed { .. } => "LATER_FISCAL_YEAR_CLOSED",
+            Self::VatReturnFiled { .. } => "VAT_RETURN_FILED",
+            Self::AccountFrozenFull { .. } => "ACCOUNT_FROZEN_FULL",
+            Self::PeriodLocked { .. } => "PERIOD_LOCKED",
+            Self::AccountFrozenAmounts { .. } => "ACCOUNT_FROZEN_AMOUNTS",
+        }
+    }
+
+    /// L'étiquette **non traduite** : le nom de l'exercice, la borne du verrou
+    /// (`AAAA-MM-JJ`), le numéro du compte ; `None` sinon.
+    pub fn label(&self) -> Option<String> {
+        match self {
+            Self::FiscalYearClosed { fiscal_year_name } => fiscal_year_name.clone(),
+            Self::LaterFiscalYearClosed {
+                fiscal_year_name, ..
+            } => Some(fiscal_year_name.clone()),
+            Self::VatReturnFiled { .. } => None,
+            Self::AccountFrozenFull { account_number, .. }
+            | Self::AccountFrozenAmounts { account_number, .. } => Some(account_number.clone()),
+            Self::PeriodLocked { through } => Some(through.to_string()),
+        }
+    }
+
+    /// Le gel de compte d'un [`FrozenBy`].
+    fn of_account(by: &FrozenBy) -> Self {
+        match by.level {
+            FreezeLevel::Full => Self::AccountFrozenFull {
+                account_id: by.account_id,
+                account_number: by.account_number.clone(),
+                through: by.through,
+            },
+            FreezeLevel::Amounts => Self::AccountFrozenAmounts {
+                account_id: by.account_id,
+                account_number: by.account_number.clone(),
+                through: by.through,
+            },
+        }
+    }
+
+    /// Le [`FrozenBy`] d'un gel de compte (`None` pour un autre gel) — ce que
+    /// le refus `ACCOUNT_FROZEN` des dépôts reçoit.
+    pub fn frozen_by(&self) -> Option<FrozenBy> {
+        match self {
+            Self::AccountFrozenFull {
+                account_id,
+                account_number,
+                through,
+            } => Some(FrozenBy {
+                account_id: *account_id,
+                account_number: account_number.clone(),
+                level: FreezeLevel::Full,
+                through: *through,
+            }),
+            Self::AccountFrozenAmounts {
+                account_id,
+                account_number,
+                through,
+            } => Some(FrozenBy {
+                account_id: *account_id,
+                account_number: account_number.clone(),
+                level: FreezeLevel::Amounts,
+                through: *through,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Le verdict d'un gel, ou d'un ensemble de gels, sur un geste.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// Permis.
+    Allowed,
+    /// Permis avec l'accusé de l'Administrateur — **un refus** pour qui n'a pas
+    /// de canal d'accusé (les écrivains du journal, [`writer_refusal`]).
+    NeedsAcknowledgement(Gel),
+    /// Refusé.
+    Refused(Gel),
+}
+
+impl Verdict {
+    /// La sévérité : `Refused` (2) > `NeedsAcknowledgement` (1) > `Allowed` (0).
+    fn severity(&self) -> u8 {
+        match self {
+            Self::Allowed => 0,
+            Self::NeedsAcknowledgement(_) => 1,
+            Self::Refused(_) => 2,
+        }
+    }
+
+    /// La cause (`None` pour `Allowed`).
+    pub fn cause(&self) -> Option<&Gel> {
+        match self {
+            Self::Allowed => None,
+            Self::NeedsAcknowledgement(g) | Self::Refused(g) => Some(g),
+        }
+    }
+}
+
+/// **La** table des gels (Story 88-2, AC-1) — celle de la conception, ligne à
+/// ligne ; aucune autre table ne décide d'un gel.
+///
+/// | Gel | `Amounts` | `VatAttributes` | `OtherAttributes` |
+/// |---|---|---|---|
+/// | exercice clos, exercice postérieur clos | refusé | refusé | accusé |
+/// | décompte déposé (inerte) | refusé | refusé | permis |
+/// | gel complet | refusé | refusé | refusé |
+/// | verrou de période | refusé | accusé | accusé |
+/// | gel des montants | refusé | permis | permis |
+pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
+    use Gesture::*;
+    #[derive(Clone, Copy)]
+    enum Case {
+        Permis,
+        Accuse,
+        Refuse,
+    }
+    use Case::*;
+    let case = match (gel, gesture) {
+        (_, Amounts) => Refuse,
+        (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, VatAttributes) => Refuse,
+        (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, OtherAttributes) => {
+            Accuse
+        }
+        (Gel::VatReturnFiled { .. }, VatAttributes) => Refuse,
+        (Gel::VatReturnFiled { .. }, OtherAttributes) => Permis,
+        (Gel::AccountFrozenFull { .. }, _) => Refuse,
+        (Gel::PeriodLocked { .. }, _) => Accuse,
+        (Gel::AccountFrozenAmounts { .. }, _) => Permis,
+    };
+    match case {
+        Permis => Verdict::Allowed,
+        Accuse => Verdict::NeedsAcknowledgement(gel.clone()),
+        Refuse => Verdict::Refused(gel.clone()),
+    }
+}
+
+/// Ce qu'un ensemble de gels permet sur une écriture, geste par geste, et les
+/// gels actifs (Story 88-2, AC-1, AC-6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditPermission {
+    pub amounts: Verdict,
+    pub vat_attributes: Verdict,
+    pub other_attributes: Verdict,
+    /// Tous les gels actifs, du plus strict au moins strict (rang).
+    pub freezes: Vec<Gel>,
+}
+
+impl EditPermission {
+    /// Le verdict d'un geste.
+    pub fn verdict(&self, gesture: Gesture) -> &Verdict {
+        match gesture {
+            Gesture::Amounts => &self.amounts,
+            Gesture::VatAttributes => &self.vat_attributes,
+            Gesture::OtherAttributes => &self.other_attributes,
+        }
+    }
+}
+
+/// **Première lectrice** de [`verdict_of`] : pour chaque geste, le verdict le
+/// plus strict (`Refused` > `NeedsAcknowledgement` > `Allowed`) et, à verdict
+/// égal, la cause du rang le plus strict (puis la première reçue) ; plus la
+/// liste des gels, triée au rang.
+///
+/// Lectrices de production : l'écran (`journal_entries::modification_state`),
+/// la réaffectation analytique et le lettrage manuel (qui ne lisent que le
+/// refus par gel complet, sur `OtherAttributes`).
+///
+/// # Points d'accroche (AC-5)
+///
+/// - le geste « attributs de ligne » (TVA-2.2) l'appellera sur
+///   [`Gesture::VatAttributes`] et [`Gesture::OtherAttributes`] ;
+/// - le dépôt d'un décompte (TVA-4.1) ajoutera [`Gel::VatReturnFiled`] à la
+///   construction des faits ([`GelFacts::vat_returns_filed`]).
+pub fn edit_permission(gels: &[Gel]) -> EditPermission {
+    let mut freezes = gels.to_vec();
+    freezes.sort_by_key(Gel::rank);
+    let pour = |gesture: Gesture| {
+        let mut meilleur = Verdict::Allowed;
+        for gel in &freezes {
+            let v = verdict_of(gel, gesture);
+            if v.severity() > meilleur.severity() {
+                meilleur = v;
+            }
+        }
+        meilleur
+    };
+    EditPermission {
+        amounts: pour(Gesture::Amounts),
+        vat_attributes: pour(Gesture::VatAttributes),
+        other_attributes: pour(Gesture::OtherAttributes),
+        freezes,
+    }
+}
+
+/// **Seconde lectrice** de [`verdict_of`] : le refus d'un **écrivain** du
+/// journal (création, modification, suppression), qui n'a aucun canal d'accusé
+/// — tout verdict autre que `Allowed` y est un refus (AC-1 bis).
+///
+/// Rend l'**indice**, dans la tranche reçue, du gel retenu : le minimum de
+/// (rang, indice) parmi les gels dont le verdict n'est pas `Allowed` ; `None` si
+/// le geste passe. L'indice désigne le gel **et** l'état qui le porte : au
+/// `PUT`, l'écrivain concatène les gels de l'état « avant » puis ceux de l'état
+/// « après », si bien qu'à rang égal l'état « avant » parle d'abord.
+///
+/// ⚠️ La cause **diffère** de celle d'[`edit_permission`] quand les verdicts
+/// diffèrent : sous exercice clos et gel complet, `OtherAttributes` est refusé
+/// ici par l'exercice (rang), là par le gel complet (verdict le plus strict).
+/// Pour `Amounts`, tous les gels refusent : les deux causes coïncident.
+pub fn writer_refusal(gels: &[Gel], gesture: Gesture) -> Option<usize> {
+    gels.iter()
+        .enumerate()
+        .filter(|(_, g)| verdict_of(g, gesture) != Verdict::Allowed)
+        .min_by_key(|(i, g)| (g.rank(), *i))
+        .map(|(i, _)| i)
+}
+
+/// Le statut de l'exercice de l'écriture, tel que les gels le lisent.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FiscalYearFact {
+    pub closed: bool,
+    /// Le nom, lu à l'écran seul (`None` chez les écrivains).
+    pub name: Option<String>,
+}
+
+/// Les faits dont naissent les gels d'une écriture (Story 88-2, AC-2). Tous
+/// facultatifs : l'appel précoce des écrivains ne fournit que l'exercice, la
+/// réaffectation et le lettrage manuel que les bornes de compte.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GelFacts {
+    /// L'exercice de l'écriture.
+    pub fiscal_year: Option<FiscalYearFact>,
+    /// Un exercice postérieur clos : `(identifiant, nom)`.
+    pub later_closed: Option<(i64, String)>,
+    /// La borne du verrou de période (`companies.books_locked_through`).
+    pub books_locked_through: Option<NaiveDate>,
+    /// Les bornes des comptes concernés : `(identifiant, numéro, bornes)`.
+    pub accounts: Vec<(i64, String, AccountFreeze)>,
+    /// Les décomptes de TVA déposés `(début, fin)` — **toujours vide** jusqu'à
+    /// TVA-4.1 (inerte).
+    pub vat_returns_filed: Vec<(NaiveDate, NaiveDate)>,
+}
+
+/// **Un** état d'une écriture : une date et les comptes de ses lignes à cette
+/// date — l'écriture existante, l'écriture proposée à la création, ou l'état
+/// « avant » ou « après » d'un `PUT`.
+#[derive(Debug, Clone, Copy)]
+pub struct EtatEcriture<'a> {
+    pub date: NaiveDate,
+    pub account_ids: &'a [i64],
+}
+
+/// **Le seul** endroit où des faits deviennent des [`Gel`] (Story 88-2, AC-2),
+/// dans l'ordre du rang. Les gels de compte se calculent compte par compte à la
+/// date de **cet** état ([`entry_freeze`]), sur les seuls comptes de l'état —
+/// jamais sur le produit des dates et des comptes de deux états.
+pub fn gels_from_facts(facts: &GelFacts, etat: EtatEcriture<'_>) -> Vec<Gel> {
+    let mut gels = Vec::new();
+    if let Some(fy) = &facts.fiscal_year
+        && fy.closed
+    {
+        gels.push(Gel::FiscalYearClosed {
+            fiscal_year_name: fy.name.clone(),
+        });
+    }
+    if let Some((id, name)) = &facts.later_closed {
+        gels.push(Gel::LaterFiscalYearClosed {
+            fiscal_year_id: *id,
+            fiscal_year_name: name.clone(),
+        });
+    }
+    for (start, end) in &facts.vat_returns_filed {
+        if *start <= etat.date && etat.date <= *end {
+            gels.push(Gel::VatReturnFiled {
+                period_start: *start,
+                period_end: *end,
+            });
+        }
+    }
+    let comptes: Vec<(i64, String, AccountFreeze)> = facts
+        .accounts
+        .iter()
+        .filter(|(id, _, _)| etat.account_ids.contains(id))
+        .cloned()
+        .collect();
+    let mut gels_de_compte = entry_freeze(etat.date, &comptes)
+        .iter()
+        .map(Gel::of_account)
+        .collect::<Vec<_>>();
+    // Le gel complet avant le verrou, le gel des montants après (rang).
+    let montants = gels_de_compte
+        .iter()
+        .position(|g| matches!(g, Gel::AccountFrozenAmounts { .. }))
+        .map(|i| gels_de_compte.remove(i));
+    gels.append(&mut gels_de_compte);
+    if let Some(through) = facts.books_locked_through
+        && etat.date <= through
+    {
+        gels.push(Gel::PeriodLocked { through });
+    }
+    gels.extend(montants);
+    gels
 }
 
 /// La partie « montants » d'une ligne, telle que le gel la compare : compte,
@@ -139,12 +547,13 @@ pub struct LineAmounts<'a> {
     pub foreign: Option<(Decimal, Option<Decimal>, Option<&'a str>)>,
 }
 
-/// Classe la modification d'une écriture : `ChangeAttributes` si la date, le
+/// Classe la modification d'une écriture : `OtherAttributes` si la date, le
 /// nombre de lignes et, ligne à ligne **dans l'ordre**, le compte, le débit, le
-/// crédit et la partie en devise sont identiques ; sinon `ChangeAmounts`.
+/// crédit et la partie en devise sont identiques ; sinon `Amounts` (Story 88-2 :
+/// un [`Gesture`] ; `VatAttributes` s'y ajoutera à l'intégration de TVA-1.4).
 ///
 /// ⚠️ **Choix conservateur** : des lignes identiques dans un autre ordre
-/// comptent comme `ChangeAmounts` — l'ordre fait partie de l'écriture telle
+/// comptent comme `Amounts` — l'ordre fait partie de l'écriture telle
 /// qu'elle se lit, et une comparaison en multiensemble ouvrirait une porte que
 /// rien n'exige.
 ///
@@ -155,7 +564,7 @@ pub fn classify_update(
     before: &[LineAmounts<'_>],
     after_date: NaiveDate,
     after: &[LineAmounts<'_>],
-) -> EntryGesture {
+) -> Gesture {
     if before_date == after_date && before == after {
         Gesture::OtherAttributes
     } else {
@@ -354,10 +763,7 @@ mod tests {
         // Une ligne de plus.
         let mut plus = base.clone();
         plus.push(ligne(4, dec!(0), dec!(0)));
-        assert_eq!(
-            classify_update(date, &base, date, &plus),
-            Gesture::Amounts
-        );
+        assert_eq!(classify_update(date, &base, date, &plus), Gesture::Amounts);
         // Le même multiensemble dans un autre ordre : choix conservateur.
         let inverse = vec![base[1], base[0]];
         assert_eq!(
