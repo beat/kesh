@@ -67,8 +67,8 @@ Cette fiche mère ne se développe pas.
 
 | Story | Ce que l'appariement en attend | État au 2026-12-05 |
 |---|---|---|
-| **82-2a** (geste, serveur) | `line_attributes::apply_in_tx` et son contrat par appel (AC-9, C-82-2-18 : rien d'écrit sur un refus, points de sauvegarde au choix de l'appelant ; C-82-2-19 : comptes lus sans refus de validité) ; refus `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` ; audit `journal_entry.line_attributes_changed` | fiche **`drafted`** (validation P3 en cours) |
-| **82-3b** (recodage, serveur) | module `vat_recoding.rs` (kesh-core : `attribuer_groupes`, `premiere_annee_assujettie_reglee` ; kesh-db : lecture de page, `screen_freeze_facts_many`, application en lot), projection des écritures (`entries[]`), contrôles à blanc, bornes du lot, `FailedRecoding` et la fonction de détails partagée | fiche **`drafted`** (validation P1 faite) |
+| **82-2a** (geste, serveur) | `line_attributes::apply_in_tx` et son contrat par appel (AC-9, C-82-2-18 : rien d'écrit sur un refus, points de sauvegarde au choix de l'appelant ; C-82-2-19 : comptes lus sans refus de validité) ; refus `LINE_ATTRIBUTES_CLOSED_PERIOD(_ADMIN_ONLY)` ; audit `journal_entry.line_attributes_changed` | fiche **`drafted`** (validation P4 faite) |
+| **82-3b** (recodage, serveur) | module `vat_recoding.rs` (kesh-core : `attribuer_groupes`, `premiere_annee_assujettie_reglee` ; kesh-db : lecture de page, `screen_freeze_facts_many`, application en lot, `refus_d_element`, `RefusRecodage`), projection des écritures (`entries[]`), contrôles à blanc, bornes du lot, `FailedRecoding` et la fonction de détails partagée, raison `VAT_LINE_TO_PAIR` | fiche **`drafted`** (validation P2 faite) |
 | **82-3c** (recodage, écran) | page `/journal-entries/vat-recoding`, `VatRecodingScreen.svelte`, `etatEcriture`, `corpsApplication`, `motifRefus`, filtres, pagination, accusé, compte rendu | fiche **`drafted`** (validation P1 faite) |
 | **81-4a** (ligne codée, schéma) | colonnes `journal_entry_lines.vat_*`, `LineVat`, `VatLineRole`, `AccountRole::is_vat_account` (`crates/kesh-db/src/entities/account.rs:158` sur sa branche) | code **en revue**, non fusionnée |
 | **81-4b** (proposition, contrôles) | `proposer_code`, `controler_lignes`, `CodeLu`, le calcul de l'attendu de l'AC-5 (avertissement base × taux, part déductible) | fiche **`drafted`** |
@@ -101,9 +101,15 @@ Voir les sections *Notes de version* de 82-4a et 82-4b.
   attend l'appariement. Proposé : 82-3b ajoute à `raison_d_ecriture` une raison `VAT_LINE_TO_PAIR` (l'écriture porte une
   ligne sans code sur un compte de TVA) qui retient ses propositions ; 82-4 est alors **seule** à coder ces écritures, en
   posant d'un geste la base et sa TVA quand la concordance le prouve. 82-4a est écrite pour fonctionner dans les deux cas
-  (bases déjà codées par 82-3, ou proposées par 82-4 elle-même).
+  (bases déjà codées par 82-3, ou proposées par 82-4 elle-même). **Réponse** *(validation P1 de 82-4a)* : retenue —
+  82-3b ajoute `VAT_LINE_TO_PAIR` à sa validation P2 (C-82-3b-15) ; une base n'est plus codée par 82-3 dans une telle
+  écriture que si l'utilisateur choisit le code à la main (admis, non proposé), cas que 82-4a apparie comme un groupe
+  existant.
 
 ## Change Log
 
 - 2026-12-05 — Fiche créée et découpée dès la fiche (agent de fiche, mode non interactif) : deux filles 82-4a (4 modules)
   et 82-4b (2), statut `split` ; choix C-82-4-1, C-82-4-2 ; question Q-82-4-1.
+- 2026-12-05 — Mise à jour par la **validation P1 de 82-4a** (rapport `82-4a-validate-p1.md`) : états des dépendances
+  (82-2a validation P4 faite, 82-3b validation P2 faite, `refus_d_element`, `RefusRecodage`, `VAT_LINE_TO_PAIR`) ; réponse
+  à Q-82-4-1 (C-82-3b-15). Aucun changement de découpage ; statut `split` inchangé.
