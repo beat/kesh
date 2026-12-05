@@ -52,7 +52,9 @@ arrondi écrit), ré-exportée à côté de `line_vat_amount` (`accounting/mod.r
 Entrée `EntreeAssistant` : `genre` (`GenreAssistant::{Achat, Vente}`), `statut: &StatutTva`, `code: Option<(i64,
 &CodeLu)>` (le code retenu, AC-3), `taux: Option<Decimal>` (taux de la catégorie du code à la date, `None` si le code n'a
 pas de catégorie ou si aucun taux n'existe à la date), `montant: Decimal`, `tva_facturee: Option<Decimal>`,
-`compte_principal`, `contrepartie`, `compte_tva: Option<i64>` (ids). Sortie `Result<Brouillon, RefusAssistant>`,
+`compte_principal`, `contrepartie` (ids), `compte_tva: CompteTva` — `CompteTva::{Designe(i64), NonDesigne,
+MauvaisRole}`, établi par la route (AC-3) : `proposer_lignes` ne lit rien et doit pouvoir rendre les deux motifs de
+`TaxAccountMissing` *(validation P1 : `Option<i64>` ne savait pas dire `wrong_role`)*. Sortie `Result<Brouillon, RefusAssistant>`,
 `Brouillon { mode: Option<ModeMontant>, source_tva: Option<SourceTva>, lignes: Vec<LigneProposee> }`,
 `ModeMontant::{Net, Brut}`, `SourceTva::{Facturee, Calculee}`, `LigneProposee { compte, debit, credit, vat:
 Option<LineVat>, part: Part }`, `Part::{Base, Tva, NonDeductible, Contrepartie}`. Les montants sont arrondis au centime
@@ -60,8 +62,10 @@ avant le calcul (AC-4). Règles, **dans cet ordre** :
 
 1. **Non assujettie** (`NonAssujetti`) : `tva_facturee` posée → refus `NoTaxLine { reason: not_registered |
    year_not_set }` ; sinon **deux** lignes au montant saisi (principale, contrepartie), `mode` `None`, la ligne
-   principale codée seulement si le code est admis hors assujettissement (rang 3 de 81-4b : genre `outside`, ou `sale`
-   sans catégorie), en rôle `base`, groupe 1.
+   principale codée en rôle `base`, groupe 1, si un code est retenu (sinon sans code). Un code **proposé** est déjà
+   admis hors assujettissement (`proposer_code` de 81-4b ne propose que le genre `outside` ou `sale` sans catégorie) ;
+   un code **saisi** est posé tel quel, et `controler_lignes` le refuse au rang 3 de 81-4b
+   (`VAT_CODE_NOT_REGISTERED`) s'il est imposable — jamais retiré en silence *(validation P1)*.
 2. **Assujettie, TDFN ou taux forfaitaire** (`reglage.method` ≠ `effective`, conception § 1.4) : `mode` = `Brut` quelle
    que soit `prices_include_vat` ; aucune ligne de TVA ; `tva_facturee` posée → refus `NoTaxLine { reason: method }` ;
    deux lignes au montant TVA comprise ; la ligne principale codée en `base`, groupe 1, si un code est retenu (sinon
@@ -76,7 +80,10 @@ avant le calcul (AC-4). Règles, **dans cet ordre** :
      `RateMissing { category }` si `taux` est `None`), TVA = `line_vat_amount(montant, taux)` en `Net`,
      `vat_from_gross(montant, taux)` en `Brut`, `source_tva` = `Calculee`. En `Net` : base = montant, TTC = base + TVA ;
      en `Brut` : TTC = montant, base = TTC − TVA, refus `VatNotBelowGross` si TVA ≥ TTC.
-   - TVA > 0 → `compte_tva` requis (refus `TaxAccountMissing`, voir AC-3 pour `reason`).
+   - TVA > 0 (pour un achat : part déductible `ded` > 0) → `compte_tva` doit être `Designe` (refus
+     `TaxAccountMissing { reason: not_configured }` sur `NonDesigne`, `{ reason: wrong_role }` sur `MauvaisRole`) ;
+     aucune ligne de TVA à poser → `compte_tva` n'est pas jugé (une société en TDFN, ou qui ne vend qu'exonéré, n'a
+     pas à désigner de compte de TVA).
    - **Achat** : `(ded, non_ded) = scinder_tva(TVA, deductible_pct)` (81-4b) ; lignes, dans cet ordre : débit
      principal = base (`base`, groupe 1) ; débit `compte_tva` = `ded` (`tax`, groupe 1) si `ded` > 0 ; débit principal
      = `non_ded`, **ligne ordinaire sans `vat`** (C-4-18 de 81-4b) si `non_ded` > 0 ; crédit contrepartie = TTC.
@@ -92,8 +99,14 @@ table de cas (les deux genres, les deux modes, 100 / 50 / 0 % déductibles, TVA 
 **AC-3 — La route `POST /api/v1/journal-entries/vat-assistant`.** Handler `journal_entries::vat_assistant`
 (`crates/kesh-api/src/routes/journal_entries.rs`), monté dans `comptable_routes` à côté de `/journal-entries/conversions`
 (`crates/kesh-api/src/lib.rs:704-707` : Administrateur et Comptable ; Consultation `403` comme tout `POST` ; clés d'API
-`read-write` admises comme la création d'une écriture, `docs/api-external.md:238`). Corps (camelCase, champs en
-**chaînes** pour les montants, patron `ForeignLineRequest` — un mauvais type rend `400`, non `422`) :
+`read-write` admises comme la création d'une écriture, `docs/api-external.md:238`). Corps (camelCase ; le handler prend `Json<…>` comme les autres routes du fichier,
+`routes/journal_entries.rs:915`, dont un échec de désérialisation rend **`422` en texte** : pour que les refus de
+l'AC-4 soient des `400 VALIDATION_ERROR` nommant le champ, **tous** les champs sont facultatifs à la désérialisation
+(`#[serde(default)]`, `Option<…>`) et jugés dans le handler, patron `VatLineRequest` de 81-4a ; `kind`, `date`,
+`amount` et `invoicedVat` sont des **chaînes** (patron `ForeignLineRequest`) ; `accountId`, `counterpartyAccountId` et
+`vatCodeId` des `Option<i64>`, dont un mauvais type JSON (`"12"`) rend le `422` d'axum, comme `codeId` au `POST`
+*(validation P1 : la fiche promettait `400` pour une date mal formée ou un compte absent, ce qu'un champ requis ou un
+`deserialize_with` sur un corps `Json` ne rend pas)*) :
 
 ```json
 { "kind": "purchase" | "sale", "date": "AAAA-MM-JJ", "accountId": 12, "counterpartyAccountId": 34,
@@ -102,32 +115,49 @@ table de cas (les deux genres, les deux modes, 100 / 50 / 0 % déductibles, TVA 
   "invoicedVat": "8.15" }    // facultatif : la TVA de la pièce
 ```
 
-`date` porte `#[serde(deserialize_with = "crate::dates_recues::date")]` (`crates/kesh-api/src/dates_recues.rs:43`),
-exigé par la garde `crates/kesh-api/tests/dates_recues_garde.rs`. Lectures, dans **une transaction de lecture** ouverte
-par la route (patron de la route de proposition de 81-4b, AC-3) : le statut (`status_at_on(&mut *tx, …)`), les deux
-comptes (`accounts::find_by_id_in_company`, générique par 81-4b ; d'une autre société → `404`), le code saisi
-(`vat_codes::find_by_id_for_company` ; inconnu ou d'une autre société → `400 VAT_CODE_NOT_FOUND`, le code de 81-4b) ou,
+`date` est une `Option<String>` analysée à la main (`NaiveDate::parse_from_str(…, "%Y-%m-%d")`, absente ou mal
+formée → `400 VALIDATION_ERROR` nommant `date`), puis bornée par `dates_recues::borner(d, "date")`
+(`crates/kesh-api/src/dates_recues.rs:55`, classe B de son en-tête), **avant** toute lecture. *Pas* de
+`deserialize_with = dates_recues::date` (`:43`) : sur un corps `Json`, il rend `422` en texte (classe C, en-tête de
+`dates_recues.rs:7-9`). La garde `crates/kesh-api/tests/dates_recues_garde.rs` ne voit pas une date en chaîne (angle
+mort écrit à son en-tête, « une chaîne de date analysée à la main ») : ce sont les tests e2e de l'AC-4 (absente, mal
+formée, année 999 et 10000) qui la tiennent. Le réglage de facturation se lit **avant** la transaction, par
+`company_invoice_settings::get_or_create_default(&state.pool, company_id)` (`repositories/company_invoice_settings.rs:216`
+: sa propre transaction, création paresseuse idempotente `INSERT IGNORE` puis `commit`, **sans** `FOR UPDATE`) —
+exactement la lecture de `GET /api/v1/company/invoice-settings` (`routes/company_invoice_settings.rs:326`) ;
+**jamais** `get_or_create_default_in_tx` (`:250`), qui prend la ligne en `FOR UPDATE` (bloquerait un `PUT` concurrent
+des réglages derrière une simple proposition) et ne dit pas s'il a inséré *(validation P1)*. Puis, dans **une
+transaction de lecture** ouverte par la route (patron de la route de proposition de 81-4b, AC-3), terminée par
+`rollback` : le statut (`status_at_on(&mut *tx, …)`), les deux comptes et, s'il est désigné, le compte de TVA du genre
+(`accounts::find_by_id_in_company`, générique par 81-4b ; compte principal ou contrepartie d'une autre société → `404` ;
+leur `role` et leur `account_type` alimentent les `LigneACoder` de `controler_lignes`, qui exige ces deux champs pour
+**chaque** ligne, ligne de TVA comprise), le code saisi
+(`vat_codes::find_by_id_for_company` ; inconnu ou d'une autre société → `400 VAT_CODE_NOT_FOUND`, le code de 81-4b,
+rendu ici par la table des refus de l'assistant avec `details: { "field": "vatCodeId" }` — aucune ligne n'existe
+encore, donc pas de `details.line` — et le message `error-vat-assistant-code-not-found`) ou,
 sans code saisi, la proposition par `vat_lines::proposer_code` sur le défaut du compte principal et ses équivalences
 (**la même lecture que `GET /vat-codes/proposal`**, extraite en une fonction de la route partagée par les deux handlers :
 DRY, aucune seconde copie de l'ordre de proposition), le taux de la catégorie du code à la date
-(`find_for_category_at_date`, dans la transaction), et le compte de TVA désigné par les réglages de facturation
-(`company_invoice_settings::get_or_create_default_in_tx`, `repositories/company_invoice_settings.rs:250` — création
-paresseuse idempotente, la même que la lecture des réglages ; C-82-1-4) : `default_vat_recoverable_account_id` à
-l'achat, `default_vat_payable_account_id` à la vente (`entities/company_invoice_settings.rs:27`, `:29`).
-`TaxAccountMissing` porte `reason` : `not_configured` (non désigné) ou `wrong_role` (rôle ni `VatRecoverable` à l'achat
-ni `VatPayable` à la vente). La route appelle `proposer_lignes` (AC-2), puis **`vat_lines::controler_lignes`** (81-4b)
+(`find_for_category_at_date`, dans la transaction). Le compte de TVA est celui des réglages de facturation lus
+ci-dessus (C-82-1-4) : `default_vat_recoverable_account_id` à l'achat, `default_vat_payable_account_id` à la vente
+(`entities/company_invoice_settings.rs:29`, `:27`). La route en tire `CompteTva` (AC-2) : `NonDesigne` si la colonne
+est nulle, ou si le compte n'est plus lu dans la société ; `MauvaisRole` si son rôle n'est pas `VatRecoverable` à
+l'achat ni `VatPayable` à la vente ; `Designe(id)` sinon. Un compte de TVA archivé ou non imputable reste `Designe` :
+c'est le `POST` qui le refusera (même règle que les deux autres comptes, ci-dessous). La route appelle
+`proposer_lignes` (AC-2), puis **`vat_lines::controler_lignes`** (81-4b)
 sur les lignes proposées (`codes_avant` vide, taux par catégorie lus ci-dessus) : un refus rend l'erreur de 81-4b par
 le même chemin (`DbError::VatLineRefused` → bras de `AppError::into_response`, `details.line` = rang 1-based dans
 `lines` de la réponse) ; les avertissements (`VAT_AMOUNT_DEVIATION` si la TVA facturée s'écarte de base × taux de plus
 d'un centime, `VAT_RATE_MISSING_AT_DATE`) vont dans `warnings`. **Rien n'est écrit** : aucune ligne, aucune entrée
-d'audit ; la transaction se termine par `rollback` (ou par sa chute) — la création paresseuse des réglages exceptée, si
-elle a lieu, qui se valide comme à la lecture des réglages (T0 tranche : `commit` si elle a inséré, sinon `rollback`).
+d'audit ; la transaction de lecture se termine par `rollback` (ou par sa chute). Seule la création paresseuse de la
+ligne de réglages de facturation, si la société n'en a pas encore, s'écrit — par `get_or_create_default`, hors de cette
+transaction, comme à toute lecture des réglages ; elle ne crée qu'une ligne de valeurs par défaut, sans audit.
 
 Réponse `200` :
 
 ```json
 { "kind": "purchase", "date": "2026-03-10", "subject": true, "reason": null,
-  "method": "effective", "amountMode": "gross", "pricesIncludeVat": true,
+  "method": "effective", "consideration": "agreed", "amountMode": "gross", "pricesIncludeVat": true,
   "vatCodeId": 5, "codeSource": "account", "rate": "8.10", "vatSource": "invoiced",
   "lines": [
     { "accountId": 12, "debit": "100.00", "credit": "0.00", "vat": { "codeId": 5, "role": "base", "group": 1 }, "part": "base" },
@@ -137,33 +167,43 @@ Réponse `200` :
 ```
 
 `subject` / `reason` : le statut de la date (`reason` ∈ `not_registered`, `year_not_set`, `null`) ; `method` `null`
-hors assujettissement ; `amountMode` `"net" | "gross" | null` ; `codeSource` ∈ `entered`, `account`, `equivalence`,
-`null` ; `rate` `null` sans taux ; `vatSource` ∈ `invoiced`, `computed`, `null` ; `lines[]` reprend **la forme de la ligne
+hors assujettissement ; `consideration` (`"agreed" | "received" | null`, `VatConsideration::as_str` de 81-3,
+`null` hors assujettissement) : informatif, l'assistant ne s'en sert pas (C-82-1a-4) ; `amountMode` `"net" | "gross" |
+null` ; `codeSource` ∈ `entered`, `account`, `equivalence`, `null` ; `rate` `null` sans taux, sinon le taux **tel
+qu'enregistré**, en chaîne d'au moins deux décimales et **sans arrondi** (`"8.10"`, `"8.101"` — la forme des `rates`
+de `docs/api-external.md`, § des taux contrôlés à la date), jamais par `format_two_decimals`, qui arrondirait un taux
+à trois décimales ; `vatSource` ∈ `invoiced`, `computed`, `null` ; `lines[]` reprend **la forme de la ligne
 du `POST /journal-entries`** (`accountId`, `debit`, `credit`, `vat` omis sur une ligne sans TVA) plus `part`, que le
-`POST` ignore — un client peut poster `lines` tel quel (test : la réponse, postée telle quelle avec une date et un
-libellé, est enregistrée sans refus et sans avertissement quand la TVA est calculée). `warnings` est **omis** quand il est
-vide (comme au `POST` de 81-4b). Montants par `kesh_core::types::format_two_decimals` (garde
-`arrondi_centime_garde.rs`), jamais `{:.2}`.
+`POST` ignore — un client peut poster `lines` tel quel (test : la réponse, postée telle quelle avec une date, un
+journal et un libellé, est enregistrée sans refus et sans avertissement quand la TVA est calculée). L'objet `vat` d'une
+ligne rendue s'écrit par une **structure de réponse de la route** (`codeId`, `role` par `VatLineRole::as_str`,
+`group`), jamais par le `Serialize` dérivé de `LineVat` (81-4a), qui rendrait `code_id` et `"Base"` *(validation P1)*.
+`warnings` est **omis** quand il est vide (comme au `POST` de 81-4b). Montants par
+`kesh_core::types::format_two_decimals` (garde `arrondi_centime_garde.rs`), jamais `{:.2}`.
 
 **AC-4 — Refus.** Tous en `400`, rien n'est écrit, messages i18n (AC-6) :
 
 | Code | Condition | `details` |
 |---|---|---|
-| `VALIDATION_ERROR` | `kind` hors liste, `date` absente ou mal formée (`dates_recues::borner`, années 1000-9999), `accountId` ou `counterpartyAccountId` absent, les deux comptes égaux, l'un des deux comptes est le compte de TVA désigné, `amount` absent, non décimal, plus de quatre décimales (`MAX_DECIMAL_SCALE`, `routes/limits.rs:28`) ou ≤ 0 **une fois arrondi au centime**, `invoicedVat` négatif ou mal formé | le champ nommé (patron des refus de forme existants) |
-| `VAT_CODE_NOT_FOUND` | `vatCodeId` inconnu ou d'une autre société | (81-4b) |
+| `VALIDATION_ERROR` | `kind` absent ou hors liste, `date` absente ou mal formée, ou d'une année hors 1000-9999 (`dates_recues::borner`), `accountId` ou `counterpartyAccountId` absent, les deux comptes égaux, l'un des deux comptes est le compte de TVA désigné, `amount` absent, non décimal, plus de quatre décimales (`MAX_DECIMAL_SCALE`, `routes/limits.rs:28`) ou ≤ 0 **une fois arrondi au centime**, `invoicedVat` négatif ou mal formé | le champ nommé (patron des refus de forme existants) |
+| `VAT_CODE_NOT_FOUND` | `vatCodeId` inconnu ou d'une autre société (le code de 81-4b, rendu par la table de l'assistant, AC-3) | `{ "field": "vatCodeId" }` |
 | `VAT_ASSISTANT_CODE_REQUIRED` | méthode effective, aucun code saisi ni proposé | — |
 | `VAT_ASSISTANT_CODE_KIND_MISMATCH` | genre du code incompatible avec `kind` (AC-2, règle 3) | `{ "expected": "purchase" \| "sale" }` |
 | `VAT_ASSISTANT_NO_TAX_LINE` | `invoicedVat` posé alors qu'aucune ligne de TVA n'est possible | `{ "reason": "not_registered" \| "year_not_set" \| "method" \| "no_rate_category" }` |
 | `VAT_ASSISTANT_RATE_MISSING` | TVA à calculer, aucun taux de la catégorie du code à la date | `{ "category": "…" }` |
 | `VAT_ASSISTANT_VAT_NOT_BELOW_GROSS` | mode brut, TVA ≥ TTC | — |
 | `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` | ligne de TVA à poser, compte de TVA non désigné ou de mauvais rôle | `{ "reason": "not_configured" \| "wrong_role" }` |
-| refus de 81-4b (`VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_SALE_CODE_ON_EXPENSE_DEBIT`…) | rendus par `controler_lignes` sur les lignes proposées | ceux de 81-4b |
+| refus de 81-4b (`VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_SALE_CODE_ON_EXPENSE_DEBIT`…) | rendus par `controler_lignes` sur les lignes proposées | ceux de 81-4b |
 
 Le refus `RefusAssistant` de `kesh-core` devient `AppError` dans la route par **une** fonction à table (patron
 `fx_db_refusal` / `vat_line_db_refusal`), sans variante `DbError` (la route n'est pas un dépôt). Un compte archivé ou
 non imputable n'est **pas** refusé ici (lecture : c'est le `POST` qui le refusera, comme la proposition de 81-4b, AC-3).
 Tests e2e (`crates/kesh-api/tests/journal_entries_vat_assistant_e2e.rs`, fichier neuf) : un test par code, isolation
-entre deux sociétés (compte et code d'une autre société), Consultation `403`, clé d'API `read-write` admise.
+entre deux sociétés (compte et code d'une autre société), Consultation `403`, clé d'API `read-write` admise ; pour
+`date` : absente, mal formée (`"2026-13-01"`), années 999 et 10000 — chacune `400 VALIDATION_ERROR` en JSON, non `422` ;
+un corps sans `accountId` : `400` nommant le champ ; un code saisi imposable sur une date non assujettie :
+`VAT_CODE_NOT_REGISTERED` (règle 1) ; une société sans ligne de réglages de facturation : la ligne est créée, le refus
+est `VAT_ASSISTANT_TAX_ACCOUNT_MISSING` `not_configured` sur un achat imposable, et une vente exonérée passe (compte de TVA non jugé).
 
 **AC-5 — Comportement par réglage (tests e2e).** Montage par les dépôts de 81-1a (jeu suisse) et de 81-3 (inscription,
 année) : achat effective **HT** (`prices_include_vat` faux) TVA calculée ; achat effective **TTC** TVA facturée égale
@@ -171,30 +211,34 @@ au calcul (aucun avertissement) et à un écart de 5 centimes (avertissement, li
 50 % déductible (trois lignes de débit, la non déductible sans `vat`) ; vente effective HT et TTC ; vente exonérée (code
 sans catégorie, deux lignes) ; TDFN (deux lignes, base TVA comprise, aucune ligne de TVA) ; non assujettie hors
 inscription et année non réglée (`reason` distincts) ; une date de 2023 (taux 7,7) et de 2024 (8,1) ; code proposé par
-**équivalence** (année TDFN, défaut effectif du compte) ; compte de TVA désigné de mauvais rôle. Chaque réponse
+**équivalence** (année TDFN, défaut effectif du compte) ; compte de TVA désigné de mauvais rôle ; une année en
+**contre-prestations reçues** (mêmes lignes, rôles ordinaires, `consideration: "received"`, C-82-1a-4). Chaque réponse
 équilibrée, et postée telle quelle par `POST /api/v1/journal-entries` (sauf les refus) : enregistrée, contrôles de 81-4b
 verts.
 
 **AC-6 — Documentation, i18n, registres.**
 - `docs/api-external.md` : la route dans le tableau des écritures (`:238`, colonne des écritures permises aux clés), un
   paragraphe « Assistant de TVA — `POST /journal-entries/vat-assistant` » à côté de « Saisir une écriture » (`:419`) :
-  n'écrit rien, corps, réponse, `amountMode` selon la convention de l'année, TVA facturée prise telle quelle et
-  avertie, scission, TDFN sans ligne de TVA, refus (tableau de l'AC-4), devises (montants abstraits, C-82-1-5) ;
+  n'écrit rien (sauf la ligne de réglages de facturation par défaut, comme leur lecture), corps, réponse, `amountMode`
+  selon la convention de l'année, TVA facturée prise telle quelle et avertie, scission, TDFN sans ligne de TVA, mode
+  reçu (lignes en rôles ordinaires, limite C-82-1a-4), refus (tableau de l'AC-4), devises (montants abstraits, C-82-1-5) ;
   tableau des codes d'erreur complété des six codes `VAT_ASSISTANT_*` ; « *depuis la release de l'Epic 82* ». La
   phrase « l'assistant d'achat [n'est] pas contrôlé côté serveur » (`docs/api-external.md:685`) est corrigée (les
   factures fournisseur restent non contrôlées, TVA-5.5).
 - Catalogues `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` : un **bloc propre** à la story, clés
-  `error-vat-assistant-code-required`, `-code-kind-mismatch`, `-no-tax-line-not-registered`, `-no-tax-line-year-not-set`,
-  `-no-tax-line-method`, `-no-tax-line-no-rate-category`, `-rate-missing` (`$category`), `-vat-not-below-gross`,
-  `-tax-account-not-configured`, `-tax-account-wrong-role` (dix clés par catalogue). Gardes : parité des quatre
+  `error-vat-assistant-code-not-found`, `-code-required`, `-code-kind-mismatch`, `-no-tax-line-not-registered`,
+  `-no-tax-line-year-not-set`, `-no-tax-line-method`, `-no-tax-line-no-rate-category`, `-rate-missing` (`$category`),
+  `-vat-not-below-gross`, `-tax-account-not-configured`, `-tax-account-wrong-role` (onze clés par catalogue ; la
+  première rend `VAT_CODE_NOT_FOUND` sans ligne, AC-3, le message de 81-4b portant `$line`). Gardes : parité des quatre
   catalogues (`kesh-i18n/src/loader.rs`), G9 de `crates/kesh-api/tests/textes_coherents.rs` (repli Rust = valeur
   `fr-CH`), maillon 2 de `frontend/src/lib/shared/i18n-entrees-a-variables.test.ts` (mêmes variables dans les quatre
   locales) ; aucun site `i18nMsg` du frontend : `sitesTotal` ne bouge pas.
 - Registres : `crates/kesh-api/tests/audit_route_registry.rs`, `LIB_ROUTES` (`:498`) gagne `("post",
   "journal_entries::vat_assistant", NoMatter("calcule une proposition de lignes sans persistance — aucune mutation (la
-  création paresseuse des réglages de facturation exceptée, idempotente)"), SansEcritureAuJournal)` (patron `:705`) ;
-  `admin_pat_denied_e2e.rs` : route hors du bloc admin, rien à ajouter (T0 le constate) ; `dates_recues_garde.rs` :
-  `date` borné (AC-3) ; inventaire des écrivains de `journal_entry_lines` de l'Epic 88 (`journal_frozen_inventory.rs`,
+  création paresseuse des réglages de facturation exceptée, idempotente, comme leur lecture)"), SansEcritureAuJournal)`
+  (patron `:705`) ; `admin_pat_denied_e2e.rs` : route hors du bloc admin, rien à ajouter (T0 le constate) ;
+  `dates_recues_garde.rs` : rien à ajouter — `date` est une chaîne bornée par `borner` dans le handler, hors du champ de
+  la garde (AC-3), et tenue par les tests e2e de l'AC-4 ; inventaire des écrivains de `journal_entry_lines` de l'Epic 88 (`journal_frozen_inventory.rs`,
   s'il est fusionné) : **non** concerné (aucune écriture), le dire au Dev Agent Record.
 - Serveur MCP : la route **n'est pas** exposée (le serveur MCP ne passe aucune écriture ; une proposition d'écriture
   n'y a pas d'usage). Manuel : rien dans cette fille (82-1b documente l'écran ; le manuel d'administration ne change pas).
@@ -207,7 +251,7 @@ Tests d'abord, constatés rouges, puis le code.
   signatures réels de `proposer_code`, `controler_lignes`, `scinder_tva`, `CodeLu`, `LigneACoder`, `RefusTva`,
   `AvertissementTva`, `vat_line_db_refusal`, du handler de `GET /vat-codes/proposal` et de sa lecture (à factoriser,
   AC-3) ; `find_for_category_at_date` et `accounts::find_by_id_in_company` génériques (sinon : l'ajout est à cette story,
-  `kesh-db` touché, Change Log) ; `status_at_on` ; `get_or_create_default_in_tx` (et son effet sur la transaction) ;
+  `kesh-db` touché, Change Log) ; `status_at_on` ; `get_or_create_default` (lecture pool, `commit` propre, sans `FOR UPDATE`) ;
   registres (`audit_route_registry.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs`). Écarts au Change Log, lignes
   lues citées.
 - [ ] **T1 — `vat_from_gross`** (AC-1) : tests rouges, puis la fonction.
@@ -235,9 +279,9 @@ Tests d'abord, constatés rouges, puis le code.
   `ReglageAnnee.prices_include_vat` (`:264`) ; jusqu'ici, `prices_include_vat` « est enregistré mais ne gouverne encore
   aucun » calcul (fiche 81-3, ligne 55) : **cette story est la première à le lire** ; le manuel de 81-3 le décrit
   comme « prix saisis TVA comprise ».
-- Dates reçues : `dates_recues::date` (`:43`), `borner` (`:55`).
+- Dates reçues : `borner` (`dates_recues.rs:55`), employé ici sur une date analysée à la main ; `dates_recues::date` (`:43`) ne convient pas à un corps `Json` (`422` en texte, AC-3).
 - Réglages de facturation : `CompanyInvoiceSettings` (`entities/company_invoice_settings.rs:20-32`),
-  `get_or_create_default_in_tx` (`repositories/company_invoice_settings.rs:250`).
+  `get_or_create_default` (`repositories/company_invoice_settings.rs:216`, pool, sans verrou ; lu par `GET /company/invoice-settings`, `routes/company_invoice_settings.rs:326`) — et non `get_or_create_default_in_tx` (`:250`, `FOR UPDATE`).
 - Décimales : `MAX_DECIMAL_SCALE` = 4 (`routes/limits.rs:28`).
 
 ### Pièges
@@ -297,6 +341,20 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   décimales (comme les lignes) et arrondis au centime avant le calcul (comportement de l'assistant d'aujourd'hui,
   `vat-purchase.ts:48-50`, `:86`) ; refus si `amount` s'arrondit à 0. *Alternative* : refuser plus de deux décimales
   (contrat plus strict que le formulaire). *Réversible* : oui.
+- **C-82-1a-4 — Mode « contre-prestations reçues » : rôles ordinaires, le mode est rendu sans être appliqué**
+  *(validation P1)*. *Contexte* : en mode reçu, la TVA naît au paiement (conception § 1.5, art. 39 al. 2 LTVA) ; les
+  rôles différés (`base_deferred`, `tax_deferred`) sont refusés par l'API jusqu'à TVA-7 (81-4a, `VatLineRequest.role`),
+  et la conception ne les prévoit que pour les **documents** ; une écriture de caisse ou de banque, datée du paiement,
+  reste en rôles ordinaires (§ 1.5, dernier point). *Retenu* : l'assistant rend les **mêmes lignes** dans les deux
+  modes, en rôles `base` et `tax`, et rend `consideration` pour que le client le sache ; `docs/api-external.md` écrit
+  la limite : en mode reçu, une saisie manuelle contre un compte de débiteur ou de créancier compte la TVA à la date
+  de l'écriture et non à celle du paiement — saisir l'achat ou la vente à la date du paiement, contre la trésorerie.
+  *Alternatives* : refuser l'assistant en mode reçu (prive les écritures de caisse et de banque, qui sont justes) ;
+  rendre des rôles différés (refusés au `POST` d'ici TVA-7). *Réversible* : oui (TVA-7 peut brancher les rôles
+  différés sur `consideration`).
+- **Q-82-1a-1** — En mode reçu, l'assistant doit-il **avertir** quand la contrepartie n'est pas un compte de
+  trésorerie (débiteur, créancier) ? *Proposition suivie* : non dans cette story (aucun rôle de compte ne désigne
+  « trésorerie » de façon sûre ; la limite est écrite à `docs/api-external.md`) ; à reprendre en TVA-7.
 
 ## Dev Agent Record
 
@@ -313,3 +371,21 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
 - 2026-12-05 — Fiche créée (`bmad-create-story`, non interactif), fille de 82-1 (découpée à sa création, C-82-1-8).
   Trois modules (quatre si T0 constate une lecture manquante dans `kesh-db`). Dépend de 81-4a et 81-4b, non fusionnées
   au 2026-12-05 : T0 relit leurs noms réels. Choix C-82-1a-1 à C-82-1a-3.
+- 2026-12-05 — **Validation P1** (revue adversariale, contexte frais ; rapport hors dépôt). Décompte avant remédiation :
+  **0 CRITICAL, 0 HIGH, 4 MEDIUM, 6 LOW** ; tous de la rédaction d'origine (aucune passe précédente, donc aucun
+  recyclage). MEDIUM remédiés : (M1) réglages de facturation lus par `get_or_create_default_in_tx` dans la transaction
+  de lecture — `INSERT` et `FOR UPDATE` sur une proposition, « T0 tranche `commit` si inséré » invérifiable (la fonction
+  ne le dit pas) → lecture par `get_or_create_default` sur le pool, avant la transaction, comme
+  `GET /company/invoice-settings` (`routes/company_invoice_settings.rs:326`) ; (M2) contrat du corps contradictoire —
+  `deserialize_with = dates_recues::date` et champs requis sur un corps `Json` rendent `422` en texte, l'AC-4 promettait
+  `400 VALIDATION_ERROR` → champs tous facultatifs, `date` en chaîne analysée puis `borner`, tests ajoutés ; (M3)
+  `compte_tva: Option<i64>` ne pouvait rendre `wrong_role`, et `controler_lignes` exige `role` et `account_type` de
+  chaque compte, compte de TVA compris, que la route ne lisait pas → `CompteTva::{Designe, NonDesigne, MauvaisRole}`,
+  compte de TVA lu dans la transaction, compte non jugé sans ligne de TVA ; (M4) mode « contre-prestations reçues »
+  absent (axe imposé) → C-82-1a-4, Q-82-1a-1, champ `consideration`, test AC-5, limite à `docs/api-external.md`. LOW
+  remédiés : code saisi hors assujettissement non retiré en silence (règle 1, rang 3 de 81-4b) ; `rate` sans arrondi ;
+  objet `vat` par une structure de réponse (le `Serialize` dérivé de `LineVat` rend `code_id` et `"Base"`) ;
+  `VAT_CODE_NOT_FOUND` sans ligne (`details.field`, clé `error-vat-assistant-code-not-found` : onze clés) ; journal du
+  test « posté tel quel » ; `VAT_CODE_NOT_REGISTERED` nommé au tableau. Modules : toujours trois (aucune lecture neuve
+  dans `kesh-db`). Valeurs grepées après patch dans toute la fiche (`get_or_create_default`, `Option<i64>`,
+  `dix clés`, `deserialize_with`, `tranche`). Statut : reste `drafted` (MEDIUM trouvés : une passe P2 suit).
