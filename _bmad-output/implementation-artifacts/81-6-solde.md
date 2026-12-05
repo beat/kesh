@@ -1,6 +1,6 @@
 # Story 81-6 : Solde de l'Epic 81
 
-Status: drafted
+Status: review
 
 **Epic** : 81 (fichier `_bmad-output/planning-artifacts/epic-81-codes-tva.md`). **Branche** : `story/tva1-6-solde`,
 créée pour la fiche, puis mise à jour le 2026-12-05 après la fusion de 81-1b, 81-2b, 81-3, 81-4a, 81-4b et 81-5b dans
@@ -323,7 +323,7 @@ transmet la liste, dans le plafond.
 
 Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
-- [ ] **T0 — Étape 0** : vérifier que **81-1c, 81-1d et 81-5a** (avec 81-1b, 81-2b, 81-4a, 81-4b et 81-5b, déjà
+- [x] **T0 — Étape 0** : vérifier que **81-1c, 81-1d et 81-5a** (avec 81-1b, 81-2b, 81-4a, 81-4b et 81-5b, déjà
   fusionnées) sont fusionnées dans `epic/tva-1-codes` (sinon, ne pas commencer et le signaler), puis fusionner l'epic dans
   `story/tva1-6-solde` ; sur ce code, **relire chaque ligne citée** — **à relire en priorité** : `vat_codes.rs`
   (`form_boxes()`, `valider_code`, `CHIFFRES_COUVERTS`, tests), `vat-codes.rules.ts`, `vat-codes-labels.ts` (235 et 383,
@@ -337,17 +337,17 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `20261205000001` restant tel quel**, P8 ; la phrase « la liste fermée des chiffres (200 à 910) » de son AC-4, là où elle
   est écrite en doc ou en `docs/`, devient « 205 à 910 ») ; contrôler que 81-1c n'a pas retiré le 200 elle-même (si oui, AC-1 se réduit aux tests et à la
   note d'API) ; recompter les occurrences du point 4 ; écart déclaré au Change Log, ligne lue citée.
-- [ ] **T1 — Point 1, serveur** (AC-1, AC-4) : tests rouges (200 refusé, boucles), puis `vat_codes.rs`, test d'API,
+- [x] **T1 — Point 1, serveur** (AC-1, AC-4) : tests rouges (200 refusé, boucles), puis `vat_codes.rs`, test d'API,
   note d'API.
-- [ ] **T2 — Point 1, écran et gardes** (AC-2, AC-3) : tests Vitest rouges, puis règles, libellés, catalogues,
+- [x] **T2 — Point 1, écran et gardes** (AC-2, AC-3) : tests Vitest rouges, puis règles, libellés, catalogues,
   G31/G32 ; sonde négative à la main.
-- [ ] **T3 — Point 2** (AC-5 à AC-7) : tests de l'assistant, puis assistant, remplacement des appelants, catalogues
+- [x] **T3 — Point 2** (AC-5 à AC-7) : tests de l'assistant, puis assistant, remplacement des appelants, catalogues
   ×4, gardes (`i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`, G32 généralisée), `sitesTotal` et
   `CANDIDATES_ATTENDUES` recomptés.
-- [ ] **T4 — Point 3** (AC-8, AC-9) : test du module, puis `routes/tx.rs` et les quatre routes.
-- [ ] **T5 — Point 4** (AC-10) : remplacements par l'outil d'édition ; contrôle par `grep`.
-- [ ] **T6 — Traçage** (AC-11).
-- [ ] **T7 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-core` et `kesh-api`),
+- [x] **T4 — Point 3** (AC-8, AC-9) : test du module, puis `routes/tx.rs` et les quatre routes.
+- [x] **T5 — Point 4** (AC-10) : remplacements par l'outil d'édition ; contrôle par `grep`.
+- [x] **T6 — Traçage** (AC-11).
+- [x] **T7 — Gates** (consignes communes) : nextest **complète** (la story touche `kesh-core` et `kesh-api`),
   gate frontend, E2E partiel des specs des codes TVA et des réglages TVA ; ne déclarer que ce qui a tourné, avec
   ses chiffres. Captures : les libellés des méthodes aux deux écrans (contrôle visible modifié).
 
@@ -432,11 +432,95 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
 
 ### Agent Model Used
 
+L'agent de développement de l'epic (mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/tva1/tva16/` : `vitest-rouge.log` (rouge Vitest),
+`rouge-rust.log` (rouge nextest), `vitest-vert-1.log`, `vitest-vert-2.log` (vert Vitest ciblé), `fmt.log`, `clippy.log`,
+`cible-1.log` (nextest ciblé), `sonde-ecran.log`, `sonde-serveur.log` (sondes négatives de l'AC-3), `final.log` (nextest
+complète), `final/front-*.log` (gate frontend), `e2e-final/` (E2E partiel). Captures : `kesh-gate-logs/epic-tva/tva1/
+81-6/captures/`.
 
 ### Completion Notes List
 
+- **Tests d'abord, rouges constatés.** Vitest ciblé (`vitest-rouge.log`) : **6 échecs** sur 175 (règles sans 200 et
+  constante disparue, `isFormBoxAllowed('sale', 200)` faux, ordre des chiffres proposés, table des chiffres sans 200,
+  aucun `methodLabel` à l'écran des codes, famille `vat-method-` aux catalogues), et le fichier de l'assistant
+  introuvable. nextest filtré (`rouge-rust.log`) : **5 échecs sur 5** pour la raison attendue — `vente_200_refusee`
+  (`Ok(())` au lieu de `FormBoxNotAllowed`), `form_boxes_reunis_egalent_chiffres_couverts` (200 en trop),
+  `les_messages_sont_ceux_des_copies` (`todo!()`), `le_chiffre_200_est_refuse` (`201` au lieu de `400`),
+  `un_code_200_employe_se_desactive` (libellé changé accepté, `200` au lieu de `400` ; code bien employé, `inUse` vrai).
+- **Point 1 (AC-1 à AC-4).** `form_boxes()` de `sale` : `[205, 220, 221, 225, 230, 235, 280]` ; doc (« 205 à 910 », 200
+  total calculé), table de `valider_code`, boucle du test corrigées ; deux tests neufs (aucun test de même sens n'existait :
+  T0). API : `le_chiffre_200_est_refuse` (`POST` avec et sans catégorie, `PUT` d'un code existant, `400` nommant
+  `formBox`, aucun audit de création ni de modification de plus), `un_code_200_employe_se_desactive` (code posé par SQL,
+  employé par une équivalence posée par l'API : libellé changé `400`, désactivation `200`, réactivation `400`, suppression
+  `409 VAT_CODE_IN_USE`). Écran : ligne du 200, `CHIFFRES_NON_PROPOSES` et sa branche retirées, libellé du 200 et clé
+  `vat-codes-box-200` ×4 retirés ; G31 (contrôle des non proposés et `OUVERTURE_NON_PROPOSES` retirés, témoins rouges de
+  `liste_sur_une_ligne` éprouvés sur `OUVERTURE_PART_DEDUCTIBLE`, témoin vert de `PART_DEDUCTIBLE` gardé) et G32 suivent.
+  **Sondes négatives (AC-3), jouées à la main puis défaites** : (A) la ligne `{ kind: 'sale', formBox: 200, … }` rajoutée à
+  `VAT_CODE_RULES` seule → G31 rouge (« règles de l'écran inconnues du serveur : [("sale", Some(200), "forbidden")] »,
+  `sonde-ecran.log`) ; (B) 200 rajouté à `form_boxes()` seul → G31 rouge (« règles du serveur absentes de l'écran ») et G32
+  rouge (« vat-codes-box- : valeur du serveur sans libellé 200 »), `sonde-serveur.log`. Manuel (`.tex`) et
+  `docs/api-external.md` (chiffres admis par genre, 200 absent et pourquoi, sort d'un code de 200 posé hors des règles).
+- **Point 2 (AC-5 à AC-7).** `lib/shared/utils/vat-method-label.ts` (`VAT_METHOD_LABELS`, `vatMethodLabel`, forme
+  imposée de G32), test `vat-method-label.test.ts` ; les deux `methodLabel` et `VAT_CODE_METHOD_LABELS` retirés,
+  appelants (`VatCodeDialog.svelte` ×3, page des codes ×1, `VatSettingsScreen.svelte` ×3) passés à l'assistant ; import
+  `VatMethod` de `vat-settings-labels.ts` retiré. Catalogues ×4 : `vat-settings-method-*` renommées `vat-method-*`
+  (textes des réglages, singulier, TDFN « (SSS) »/« (ASA) »), `vat-codes-method-*` retirées ; un test lit les quatre
+  catalogues. G32 généralisée : chaque table porte son fichier. Gardes recomptées **par les gardes** : `sitesTotal`
+  **4430 → 4427** (« expected 4427 to be 4430 »), `CANDIDATES_ATTENDUES` **204 → 203**, `conforme` **182 → 181**,
+  `ecartee` 22 (« expected 203 to be 204 ») ; `sitesGabarit` 17 et le nombre de familles (15) inchangés ;
+  `ANGLE_MORT_LIBELLE_DE_CODE` `:86 → :72` et `ANGLE_MORT_DESCRIPTION_DE_CODE` `:104 → :90` (lignes décalées par le
+  retrait, non citées par la fiche). E2E : deux assertions neuves (C-6-12).
+- **Point 3 (AC-8, AC-9).** `routes/tx.rs` (`pub(crate) mod tx`), `begin`/`commit` documentées, erreur construite par
+  `interne` ; test unitaire sur `sqlx::Error::PoolClosed` par `matches!`. Les quatre copies retirées, `use
+  super::tx::{begin, commit};` ; sites d'appel inchangés ; `grep -rnF` après : 25 `begin tx: {e}` et 18 `commit tx: {e}`
+  en ligne (les quatre copies en moins), les messages des deux fonctions venant de `format!("{etape} tx: {e}")`. Aucun
+  test de `mcp_*_e2e` ni de `vat_settings_e2e` modifié.
+- **Point 4 (AC-10).** `docs/migrations-idempotence-audit.md:123-125` et `MULTI-TENANT-SCOPING-PATTERNS.md:334`, `:342`,
+  `:345`, `:346` ; `grep -rnEi "epic tva-?1|tva1-[0-9]" docs README.md website` ne rend rien. Aucune migration, aucun
+  commentaire de code ni catalogue touché à ce titre.
+- **Gates réellement exécutés.** `cargo fmt --all -- --check` vert (après deux reformatages de `vat_codes_e2e.rs` à
+  l'outil d'édition) ; `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy.log`) ; nextest ciblé
+  (`kesh-core`, tests unitaires de `kesh-api`, `vat_codes_e2e`, `textes_coherents`, `vat_settings_e2e`, `mcp_*`,
+  `dates_bornes_e2e`) **1960 passés sur 1960**, 5 ignorés (`cible-1.log`). **Au dernier commit de code (`2f77f5165`)** :
+  nextest **complète**, profil ci, **7733 passés sur 7733**, 20 ignorés, 7 lents (`final.log`, 1369 s) ; gate frontend
+  (`front.sh 6 final`) : `check` 0 erreur (31 avertissements, tous dans des fichiers que la story ne touche pas),
+  `lint-i18n-ownership` vert, `test:unit` **414 fichiers, 7274 tests passés**, `build` vert ; E2E partiel
+  (`vat-codes.spec.ts`, `vat-settings.spec.ts`) : premier passage (`e2e-final/`) **1 échec** — l'assertion neuve lisait le
+  libellé du taux forfaitaire sur la ligne `TVA`, qui ne porte que la méthode effective (défaut du test, non du code) ;
+  corrigée sur `EXPORT` (trois méthodes) au commit `70cf28df9`, qui ne touche que cette spec ; second passage
+  (`e2e-final-2/`) **10 passés sur 10**. nextest et gate frontend n'ont pas été rejoués après `70cf28df9` (aucun fichier
+  Rust ni de test unitaire touché). Captures (thème clair) : `01-liste-des-codes.png` (colonne *Méthodes*, « Taux
+  forfaitaire » au singulier) et `81-6-reglages-methode.png` (méthode de l'année, TDFN).
+- **Écarts à la fiche.** (1) 81-5a n'est pas fusionnée dans l'epic au début du développement (C-6-8) : `sitesTotal`,
+  `CANDIDATES_ATTENDUES` et les catalogues se recompteront à sa fusion. (2) Les commentaires d'historique de
+  `i18n-keys.test.ts` (« 200 compris », famille `vat-codes-method-` de la tva1-1b) sont annotés, non réécrits (C-6-11).
+  (3) Deux lignes épinglées de `i18n-keys.test.ts` (`ANGLE_MORT_…`), non citées par la fiche, suivent le retrait.
+  (4) Le cas « code de 200 employé » est un test dédié, le test de 81-1c portant un code non employé (C-6-10).
+- **Traçage (AC-11)** : neuf textes d'issue proposés au rapport final (l'agent n'a pas d'accès GitHub) ; aucun n'entre
+  dans le plafond de quatre.
+
 ### File List
+
+- `crates/kesh-core/src/accounting/vat_codes.rs` (modifié)
+- `crates/kesh-api/src/routes/tx.rs` (neuf)
+- `crates/kesh-api/src/routes/mod.rs`, `mcp_keys.rs`, `mcp_prompts.rs`, `vat_codes.rs`, `vat_settings.rs` (modifiés)
+- `crates/kesh-api/tests/vat_codes_e2e.rs`, `crates/kesh-api/tests/textes_coherents.rs` (modifiés)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (modifiés)
+- `frontend/src/lib/shared/utils/vat-method-label.ts`, `vat-method-label.test.ts` (neufs)
+- `frontend/src/lib/features/vat-codes/vat-codes.rules.ts`, `vat-codes.rules.test.ts`, `vat-codes-labels.ts`,
+  `vat-codes-labels.test.ts`, `VatCodeDialog.svelte`, `VatCodeDialog.test.ts` (modifiés)
+- `frontend/src/lib/features/vat-settings/vat-settings-labels.ts`, `vat-settings-labels.test.ts`,
+  `VatSettingsScreen.svelte` (modifiés)
+- `frontend/src/routes/(app)/settings/vat-codes/+page.svelte` (modifié)
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` (modifiés)
+- `frontend/tests/e2e/vat-codes.spec.ts`, `vat-settings.spec.ts` (modifiés)
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
+  `docs/migrations-idempotence-audit.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (modifiés)
+- `_bmad-output/implementation-artifacts/81-6-solde.md`, `epic-81-choix-autonomes.md`, `sprint-status.yaml` (modifiés)
 
 ## Change Log
 
@@ -539,3 +623,37 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   le redire. Registre inchangé. Rapport hors dépôt (`81-6-validate-pu1.md`). Une passe de plus est requise (MEDIUM
   rendu).
 - 2026-12-05 — **Validation Pu2** (passe ciblée sur la remédiation de la Pu1, `git show 91820892f` ; lignes citées relues au code de la branche et aux fiches de 81-1c et 81-1d, branche `story/tva1-1c-codes-lisibles`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Lignes de la Pu1 relues et justes : `textes_coherents.rs` `:4980`, `:4982`, `:4987`, `:5017`, `:5033`, `:5040`, `:5153`, `:5163`, `:36-37` ; `i18n-keys.test.ts` `:1493`, `:1517-1520`, `:1582-1585`, `:1670` ; `rapports-comptables.tex:616-618` ; `VatCodeDialog.svelte:183` (`optionText`, candidate de la garde, retirée par 81-1d) ; `i18n-libelle-en-dur.test.ts:571` ; AC-16 et exception de désactivation de 81-1c ; aucun autre site du chiffre 200 (grep sur crates, frontend, docs). LOW : (L1) AC-4 : l'extension au 200 du test de 81-1c ne garantissait pas un code employé, seul cas qui montre que le gel ne bloque pas la désactivation — condition écrite, cas dédié sinon ; (L2) « employé » énuméré en partie (équivalent, compte) : renvoi à la liste close `EMPLOIS`, ligne d'écriture comprise ; (L3) AC-2 : plage `:5015-5050` mêlant le témoin vert du 200, un témoin de `PART_DEDUCTIBLE` (`:5022-5028`, gardé) et quatre témoins rouges : détaillée ; T0 : la phrase « (200 à 910) » du AC-4 de 81-1c devient « 205 à 910 ». Registre inchangé. Rapport hors dépôt (`81-6-validate-pu2.md`). Aucun MEDIUM : la boucle peut se clore sur cette passe (remédiation sans code de production).
+- 2026-12-05 — **Étape 0 (T0), développement.** Fusion de `epic/tva-1-codes` dans la branche (`9597259dc`, sans conflit ;
+  l'epic porte 81-1c, `edd3d18e8`, et 81-1d, `f090c1335`). **Écart à l'ordre de la fiche** : 81-5a n'est **pas** fusionnée
+  dans l'epic (branche `story/tva1-5a-ligne-codee-formulaire` en développement sur l'autre place) ; le développement de
+  81-6 commence quand même, sur instruction de l'orchestrateur (« 81-5a se développe en parallèle … ne touche pas à ses
+  fichiers ; les catalogues i18n et compteurs se recompteront à la fusion »). Lignes relues au code fusionné :
+  `vat_codes.rs:77` (`Self::Sale => &[200, 205, 220, 221, 225, 230, 235, 280]` — 81-1c **n'a pas** retiré le 200, AC-1
+  entier), `:68` (« cette liste fermée (200 à 910) »), `:315` (table de `valider_code`, « 200, 220, 221, 225, 230, 280 »),
+  `:689-691` (`CHIFFRES_COUVERTS`, quatorze chiffres fixes sans 200), `:819` (boucle `[200, 220, 221, 225, 230, 280]`) ;
+  aucun test liant `form_boxes()` et `CHIFFRES_COUVERTS` n'existe (le test neuf de l'AC-1 n'en étend aucun) ;
+  `vat-codes.rules.ts:39` (ligne du 200), `:62` (`CHIFFRES_NON_PROPOSES = [200]`, seule valeur), `:90` (branche
+  `|| r.formBox === current`) ; `vat-codes-labels.ts:33-37` (`VAT_CODE_METHOD_LABELS`, repli « Taux forfaitaires »), `:41`
+  (200), `:66-70` (`methodLabel`), `:86` et `:104` (sites épinglés par `ANGLE_MORT_LIBELLE_DE_CODE` et
+  `ANGLE_MORT_DESCRIPTION_DE_CODE` de `i18n-keys.test.ts`, que le retrait décale : non cités par la fiche) ;
+  `i18n-keys.test.ts:31` (import), `:1490` (`sitesTotal: 4430`), `:1534` (« 200 compris »), `:1595` (famille
+  `vat-codes-method-`), `:1597-1600` (liste `vat-codes-box-` à quinze valeurs, 200 compris), `:1692`, `:1793` ;
+  `i18n-libelle-en-dur.test.ts:578` (`CANDIDATES_ATTENDUES = 204`, `conforme` 182 à `:1095`) ; `textes_coherents.rs:36-37`,
+  `:4921` (`OUVERTURE_NON_PROPOSES`), `:5015-5051` (témoins de `liste_sur_une_ligne`), `:5101-5116` (contrôle des
+  non proposés), `:5189-5205` (G32, table des méthodes) ; `VatCodeDialog.svelte:36`, `:376`, `:413`, `:423` (emplois de
+  `methodLabel` après 81-1d) ; `VatCodeDialog.test.ts:143` (commentaire), `:289-293` (valeur courante 200) ;
+  `+page.svelte:38`, `:277` ; `VatSettingsScreen.svelte:38`, `:141`, `:460`, `:546` ; `rapports-comptables.tex:630-631`
+  (« le chiffre 200 … n'est pas proposé ») ; `docs/api-external.md:1769` (« la liste fermée des chiffres (200 à 910) »,
+  écrite par 81-1c). Point 3 recompté (`grep -rnF`) : 29 `begin tx`, 22 `commit tx`, copies en `mcp_prompts.rs:427`,
+  `mcp_keys.rs:228`, `vat_settings.rs:423`, `vat_codes.rs:511` (décalée par 81-1c), emplois 6/10/9/10 inchangés.
+  Point 4 recompté : `docs/migrations-idempotence-audit.md:123-125` (dont `tva1-4a`, « Epic 81 » déjà) et
+  `MULTI-TENANT-SCOPING-PATTERNS.md:334`, `:342`, `:345`, `:346` ; aucune occurrence ailleurs dans `docs/`, le README ou
+  `website/`. Test de désactivation de 81-1c (`vat_codes_e2e.rs:1048-1116`) : code `acquisition` à 383 **non employé** —
+  le cas du 200 employé s'ajoute donc en test dédié (AC-4). Aucun site neuf employant `begin`/`commit` ni `200` dans les
+  ajouts de 81-1c et 81-1d hors ceux ci-dessus.
+- 2026-12-05 — **Développement** (statut `review`) : tests d'abord, rouges constatés (Vitest 6, nextest 5), puis le code
+  (`2f77f5165`), la documentation (`ac39781a4`) et la correction d'une assertion E2E (`70cf28df9`). Sondes négatives de
+  l'AC-3 jouées et défaites (G31 rouge sur l'écran seul ; G31 et G32 rouges sur le serveur seul). Gates : nextest complète
+  7733/7733 (20 ignorés), gate frontend vert (414 fichiers, 7274 tests), E2E partiel 10/10 au second passage. Choix
+  C-6-8 à C-6-12 au registre ; écarts au Dev Agent Record. Aucune issue de dette absorbée hors des quatre points ; les
+  neuf points de l'AC-11 sont proposés en textes d'issue à l'orchestrateur.

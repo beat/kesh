@@ -1192,6 +1192,27 @@ produit sont écrites à part, et le développement suit la proposition de la co
   employé admise par l'exception de 81-1c) ; le renommage de `docs/api-external.md` est déjà fait par la reprise de
   l'epic, AC-10 ne porte plus que sur l'audit d'idempotence et `MULTI-TENANT-SCOPING-PATTERNS.md`. Alternative : retirer
   le 200 dans 81-1c (écartée : 81-1c est validée, la modifier relancerait sa validation). Réversible (fiche).
+- **C-6-8** (développement) — Le développement commence avant la fusion de 81-5a dans l'epic (développée en parallèle
+  sur l'autre place), sur instruction de l'orchestrateur : 81-6 ne touche aucun fichier propre à 81-5a ; les catalogues,
+  `sitesTotal` et `CANDIDATES_ATTENDUES` se recomptent à la fusion. Alternative : attendre la fusion (écartée par
+  l'orchestrateur). Réversible (recompte à la fusion).
+- **C-6-9** (développement) — `proposedFormBoxes` rend les chiffres du tableau du genre, puis la valeur courante si elle
+  n'y est pas (branche `|| r.formBox === current` retirée avec `CHIFFRES_NON_PROPOSES`) : un 200 courant, posé hors
+  des règles, s'affiche en fin de liste et non plus à sa place dans le tableau. Alternative : aucune (la place venait de
+  la ligne du 200, retirée). Réversible.
+- **C-6-10** (développement) — Le cas « code de 200 employé » de l'AC-4 est un test dédié
+  (`un_code_200_employe_se_desactive`), l'emploi étant une équivalence posée par l'API (au sens de `EMPLOIS`) : le test
+  de désactivation de 81-1c porte un code **non employé**, l'y étendre n'aurait pas montré que le gel ne bloque pas la
+  désactivation. Alternative : ligne d'écriture ou compte par SQL (écartée : l'équivalence passe par la route, plus
+  proche de l'usage). Réversible.
+- **C-6-11** (développement) — Les commentaires d'historique de `i18n-keys.test.ts` qui disent « 200 compris » ou
+  nomment `vat-codes-method-` (Story tva1-1b) restent tels quels et reçoivent une annotation datée de la Story 81-6
+  (règle « recompter n'est pas réécrire l'historique ») ; les en-têtes vivants (`vat-codes.rules.ts`,
+  `vat-codes-labels.ts`, G31, G32, tableau d'en-tête de `textes_coherents.rs`) sont corrigés. Réversible.
+- **C-6-12** (développement) — Deux assertions E2E neuves tiennent l'AC-7 à l'écran : la ligne `TVA` de la liste des
+  codes porte « Taux forfaitaire » au singulier (`vat-codes.spec.ts`), la cellule de méthode de l'année porte le texte
+  de la TDFN de l'assistant (`vat-settings.spec.ts`, avec une capture). Alternative : captures seules (écartée : une
+  capture ne rougit pas). Réversible.
 
 
 ### Story tva1-5 — Ligne d'écriture codée, côté saisie (fiche du 2026-12-05)
