@@ -802,6 +802,43 @@ produit sont écrites à part, et le développement suit la proposition de la co
   lecture ; `accounts::find_by_id_in_company` devient générique sur l'exécuteur. Alternative : lecture du compte sur le
   pool, hors transaction (instantané différent des autres lectures). Réversible.
 
+### Story tva1-4b — développement (2026-12-05)
+
+- **C-4b-dev-1** — Noms et lieux réemployables (C-0-6) : `kesh_core::accounting::vat_lines` rend publics
+  `proposer_code`, `controler_lignes`, `scinder_tva`, `tva_attendue` (l'attendu de l'avertissement : base × taux
+  arrondi au centime, puis part déductible si `deductible_pct` < 100) et `controle_tva_requis` (la condition d'entrée :
+  une ligne codée et pas une contre-passation), avec `CodeLu`, `LigneACoder`, `RefusTva`, `CodeRefusTva`,
+  `AvertissementTva`, `CodeAvertissementTva`, `EntreeProposition`, `Proposition`, `SourceProposition` ; `kesh_db::
+  repositories::vat_lines` rend publics les pendants qui lisent la base, sous les mêmes noms (`controler_lignes`,
+  `proposer_code`), plus `code_lu` et `avertissement_json` / `avertissements_json` (JSON commun à la réponse et à
+  l'audit). Alternative : les loger dans `journal_entries` (non réemployables par les routes de l'Epic 82). Réversible.
+- **C-4b-dev-2** — `VAT_RATE_MISSING_AT_DATE` n'est émis que si une comparaison aurait eu lieu (groupe avec une ligne
+  `tax`, ou groupe sans ligne `tax` en méthode effective) ; il porte la première ligne `tax` du groupe, sinon sa
+  première ligne `base`. Alternative : l'émettre pour tout groupe à catégorie (un avertissement en TDFN, où rien ne se
+  compare). Réversible.
+- **C-4b-dev-3** — Pour un groupe sans ligne `tax` (TVA oubliée), la part déductible s'applique dès que
+  `deductible_pct` < 100, sans regarder le genre ni un compte (il n'y a pas de ligne de TVA). Pour une ligne `tax`, elle
+  s'applique sur un compte `VatRecoverable` seulement (AC-5) ; pour plusieurs lignes `tax` comparées ensemble, le compte
+  de la première d'entre elles décide. Alternative : genre `purchase` seul. Réversible.
+- **C-4b-dev-4** — Rang 8 : « ligne au débit » = débit > crédit. Rangs 6, 7, 10 : un rôle de ligne se lit par
+  `VatLineRole::is_tax()` (les rôles différés, refusés en forme, suivraient leurs pendants). Réversible.
+- **C-4b-dev-5** — `SourceProposition` porte `entered` et `article` en plus des deux valeurs de l'AC-3 ; la route ne les
+  rend jamais (ni code saisi ni article ne lui sont passés). Réversible.
+- **C-4b-dev-6** — Les tests de transport de tva1-4a (`journal_lines_vat_e2e.rs`, `journal_lines_vat_repository.rs`)
+  codent désormais leurs lignes d'un code **hors champ** (900, trois méthodes) et donnent un rôle de TVA au compte de
+  leur ligne `tax` : la société n'y est pas assujettie, et les contrôles de fond refuseraient un code imposable (rang 3)
+  ou une ligne `tax` hors compte de TVA (rang 6). Un test qui changeait le code d'une seule ligne d'un groupe le change
+  sur les deux lignes (rang 9). Alternative : assujettir la société de ces tests (montage plus lourd, hors de leur
+  objet, le transport). Réversible.
+- **C-4b-dev-7** — `status_at_on(tx, …)` (déréférencement automatique) au lieu de `status_at_on(&mut **tx, …)` écrit à
+  l'AC-1 : clippy (`explicit_auto_deref`) refuse la forme explicite. Même appel. Réversible.
+- **C-4b-dev-8** — Route de proposition : `accountId` non entier → `400 VALIDATION_ERROR` nommant `accountId` ;
+  les équivalences ne se lisent que si le défaut existe et que la date est assujettie ; la transaction de lecture se
+  termine par un `rollback`. Réversible.
+- **C-4b-dev-9** — La table G9 de `textes_coherents.rs` n'est pas étendue aux onze clés : leurs replis Rust égalent la
+  valeur `fr-CH` par construction (`line_message` et `format!` du même texte), comme les refus en devise de la 37-3a,
+  hors table eux aussi. Alternative : les y inscrire (onze lignes de table). Réversible.
+
 ### Story tva1-3 — Réglages TVA par année (fiche du 2026-12-03)
 
 - **C-3-1** — Migration `20261203000003_vat_settings.sql` : postérieure à celle de tva1-1a (`20261203000001`),
