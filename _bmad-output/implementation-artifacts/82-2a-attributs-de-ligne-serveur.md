@@ -1,6 +1,6 @@
 # Story 82-2a : Le geste « attributs de ligne », serveur — modifier code TVA, rôle, groupe, base, libellé et projet sans remplacer les lignes
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : le serveur (dépôt, route, erreurs, audit, registres, documentation de l'API). L'écran et le manuel sont
@@ -480,32 +480,32 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relire au code les dépendances avant de commencer** (aucune ligne de code avant) : 81-4a et 81-4b fusionnées
+- [x] **T0 — Relire au code les dépendances avant de commencer** (aucune ligne de code avant) : 81-4a et 81-4b fusionnées
   dans la branche (colonnes, `LineVat`, `VatLineRequest` et sa fonction d'analyse, `controler_lignes` et le branchement
   à extraire (AC-6), `vat_warnings`, `vatWarnings` d'audit, `line_snapshot_json`) ; Epic 88 fusionné (`freezes.rs` : `Gesture`,
   `edit_permission`, `gels_from_facts`, `GelFacts` ; `accounts::freeze_bounds_in_tx`, `freeze_refusal` ;
   `project_reassignment::refuse_if_frozen`, `LockedLine.account_id`, `journal_entries::refusal_of` ;
   `journal_frozen_inventory.rs` et son inventaire (c)) ; la fiche de 82-3b (contrat de l'AC-9). Relire les lignes citées de cette fiche (elles ont bougé avec ces fusions) et la règle « libellé non
   vide ». Écarts au Change Log, ligne lue citée. Si l'Epic 88 manque : **attendre** (C-82-0-1).
-- [ ] **T1 — Dépôt** (AC-3, AC-4, AC-7, AC-9) : tests de dépôt rouges d'abord (ordre des refus, rien d'écrit sur refus,
+- [x] **T1 — Dépôt** (AC-3, AC-4, AC-7, AC-9) : tests de dépôt rouges d'abord (ordre des refus, rien d'écrit sur refus,
   table des gels case par case, appel à deux écritures dont la seconde refusée → rien d'écrit et `entry_id` nommé, deux
   appels dans deux points de sauvegarde (AC-9), écriture absente → `404`, accusé sous exercice clos et verrou à la fois
   (`fiscalYears` et `lockedThrough` remplis), égalité des colonnes non touchées) ; `entry_gel_facts_in_tx` et la réécriture de `period_exposure_in_tx` sur elle (tests 36-16a
   verts sans retouche) ; `line_attributes::apply_in_tx` ; variantes `DbError` (AC-5).
-- [ ] **T2 — Contrôles de TVA** (AC-6) : **extraction** du branchement de 81-4b en une fonction de dépôt unique (ses
+- [x] **T2 — Contrôles de TVA** (AC-6) : **extraction** du branchement de 81-4b en une fonction de dépôt unique (ses
   tests de 81-4b verts sans retouche), déclencheur nommé et testé, `codes_avant`, lecture du rôle et du type des comptes
   de lignes en base **sans refus de validité** (C-82-2-19), bâtie sur la requête de `accounts::lock_types_by_ids_in_tx`
   étendue à `role` et à `Lecture` (AC-6, DRY, C-82-2-28), **avec la garde `opening_types_sous_verrou_lexical.rs`
   suivie dans le même commit** (constante neuve pour les deux tests de requête, **deux tests neufs** de délégation sous
   verrou et de bras verrouillant, avec leurs sondes : AC-6), tests (dont contre-passation recodée, TDFN, taux forfaitaire,
   non assujetti, compte archivé depuis).
-- [ ] **T3 — Route et erreurs** (AC-1, AC-2, AC-5) : handler rejoué, analyse du corps (fonction d'analyse de `vat` et
+- [x] **T3 — Route et erreurs** (AC-1, AC-2, AC-5) : handler rejoué, analyse du corps (fonction d'analyse de `vat` et
   règle du libellé partagées avec `parse_entry_body`), `closed_period_response` généralisée, réponses ; tests e2e
   (`crates/kesh-api/tests/journal_entry_line_attributes_e2e.rs`) : rôles et clés, multi-société, chaque refus, rien à
   faire, accusé (Admin session, Admin par clé → 403, Comptable → 403).
-- [ ] **T4 — Audit et registres** (AC-8, AC-10) : `audit_labels.rs`, `audit_route_registry.rs`,
+- [x] **T4 — Audit et registres** (AC-8, AC-10) : `audit_labels.rs`, `audit_route_registry.rs`,
   `journal_frozen_inventory.rs`, Pattern 5, `docs/api-external.md`.
-- [ ] **T7 — Gates** : par story, nextest (gate complet : la story touche des dépôts de `kesh-db`, ciblage interdit en
+- [x] **T7 — Gates** : par story, nextest (gate complet : la story touche des dépôts de `kesh-db`, ciblage interdit en
   boucle), frontend (`lint-i18n-ownership`, `test:unit` : catalogues et gardes i18n touchés) ; `gate-ci` et E2E complet
   à la fin de l'epic. Base de gate remise à zéro avant tout gate complet. Propagation : après chaque correctif,
   greper le symptôme (`line-attributes`, `LINE_ATTRIBUTES_`, `line_attributes_changed`, `closed_period_response`) sur
@@ -659,8 +659,48 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   route unitaire rend toujours `400 VALIDATION_ERROR`. Alternative : `VALIDATION_ERROR` comme code interne (le lot de
   82-3b ne distinguerait plus ce refus d'un autre défaut de forme). Réversible.
 
+- **C-82-2a-dev-1** *(développement)* — **La fonction de dépôt des contrôles de TVA vit dans
+  `repositories/vat_lines.rs`** (`controler_tva_in_tx`), non dans `journal_entries.rs` : 81-4b y a déjà logé
+  `controler_lignes` (« réemployable », C-0-6), qui en devient le mince appelant (conversion des lignes à
+  enregistrer, `role_et_type` partagé) ; ses deux appelants (`create_in_tx_inner`, `update_in_tx`) sont inchangés.
+  Alternative : la fonction dans `journal_entries.rs` (deux modules pour un seul contrôle). Réversible.
+- **C-82-2a-dev-2** *(développement)* — **Lecture verrouillante propre au geste** (`line_attributes::lock_full_in_tx`)
+  plutôt que `project_reassignment::lock_entries_and_lines_in_tx` étendue : le geste lit l'en-tête entier
+  (`ENTRY_COLUMNS`, rendu `pub(crate)`) et les lignes entières (`LINE_OWN_COLUMNS`, sans jointure, extrait de
+  `LINE_COLUMNS` par une macro, DRY) pour l'instantané d'audit, la comparaison et la réponse ; la fonction du
+  patron et 36-16a restent inchangées. La devise du compte se lit à part, ordinairement (un compte qui porte des
+  lignes a sa devise verrouillée, 37-1). La relecture après les `UPDATE` emploie la même lecture verrouillante :
+  un appelant de lot (82-3b), dont l'instantané peut précéder les verrous, ne relit rien de périmé. Alternative :
+  un paramètre de la fonction du patron (sa forme de retour aurait changé pour 36-16a). Réversible.
+- **C-82-2a-dev-3** *(développement)* — **`lignes_a_coder` rend un `Result`** (`DbError::Invariant` pour un compte
+  absent de la table), non un `Vec` nu : une ligne ignorée en silence fausserait le contrôle. 82-3b l'appelle avec
+  `?`. Réversible.
+- **C-82-2a-dev-4** *(développement)* — **`entry_gel_facts_in_tx` rend des `EntryGelFacts`** (écriture, date,
+  exercice, début d'exercice, comptes, `GelFacts`) plutôt que `(entry_id, GelFacts)` : le début d'exercice est la
+  clé d'ordre des noms d'exercice de l'exposition ; `exposure_of` (une fonction, depuis les gels) sert
+  `period_exposure_in_tx` et le geste (AC-5, une seule source). Réversible.
+- **C-82-2a-dev-5** *(développement)* — **Les pas de l'AC-3 se jugent pour toutes les écritures de l'appel avant le
+  pas suivant** : le refus rendu est le premier dans l'ordre des pas, puis des `id` (le pas 7 verrouille de toute
+  façon tous les exercices ensemble). Une erreur de base d'un pas commun (faits de gel, rôles des comptes) nomme
+  la première écriture de l'appel. Réversible.
+- **C-82-2a-dev-6** *(développement)* — **Contradiction de la fiche, AC-6 contre AC-3** : l'AC-6 demande qu'« en
+  changer le seul libellé passe » sur une contre-passation, quand le pas 5 de l'AC-3 soumet le libellé à la garde de
+  propriété, qui refuse une contre-passation (`IS_A_REVERSAL`). L'AC-3 est suivi (comme au `PUT`) ; l'intention de
+  l'AC-6 (une requête de libellé ne juge pas la TVA) est éprouvée sur une écriture ordinaire dont le code est
+  devenu invalide pour la méthode (`le_libelle_seul_ne_juge_pas_la_tva`), et la contre-passation l'est sur son
+  recodage (refusé rang 4, admis d'un code valide) et sur le refus de son libellé par la garde. Question
+  Q-82-2a-dev-1.
+- **C-82-2a-dev-7** *(développement)* — `present_or_null` déplacé dans `crate::extractors` (`pub(crate)`), employé par
+  `routes/accounts.rs` et la route du geste ; le champ étranger nommé est le premier dans l'ordre alphabétique
+  (capture `BTreeMap`). Réversible.
+- **C-82-2a-dev-8** *(développement)* — `closedPeriodsAcknowledged` de l'audit vaut, **par écriture**, « l'écriture
+  portait au moins un gel à accuser » (patron 36-16a : `exposure.entry_count > 0`). Réversible.
+
 ### Questions produit
 
+- **Q-82-2a-dev-1** *(développement, C-82-2a-dev-6)* — Le libellé d'une **contre-passation** doit-il se corriger par
+  le geste (la garde de propriété le refuse aujourd'hui, comme au `PUT`) ? Proposition suivie : non, comme au
+  `PUT` ; seuls ses attributs de TVA se recodent.
 - **Q-82-2-6** *(validation P2, question pour l'Epic 81, à porter par l'orchestrateur)* — **81-4b peut-elle livrer
   elle-même la fonction de contrôle de TVA de dépôt** (AC-6 : lignes à enregistrer **ou** lignes en base, rôle et type
   des comptes reçus de l'appelant, `codes_avant`, aucune exclusion de la contre-passation dans la fonction) plutôt que
@@ -671,11 +711,92 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
 
 ### Agent Model Used
 
+Agent de développement (modèle A), contexte frais, skill `bmad-dev-story` en mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-82/e822a/` : `cible-depot-1.log`, `cible-2.log`, `cible-3.log`
+(gates ciblés), `final.log` (nextest complète au commit `e426cb0d5`), `final2.log` (nextest complète au dernier
+commit de code), `final/front-*.log` (gate frontend), `e2e-final/` (E2E partiel).
 
 ### Completion Notes List
 
+- **T0** — dépendances relues au code (branche à `9907a58d8`) : 81-4a et 81-4b fusionnées (`2fe3d25ce`), l'Epic 88
+  fusionné (`61fce3404`). Écarts et lignes lues au Change Log (entrée « Développement »).
+- **T1 / T2** — module `crates/kesh-db/src/repositories/line_attributes.rs` : `Change`, `LineAttributesChange`,
+  `EntryAttributesChange`, `Ctx`, `AppliedEntry`, `LineAttributesError`, `apply_in_tx`, `apply_one`,
+  `tva_changee`, `lignes_a_coder`, `lire_roles_types_in_tx` (`pub(crate)`), `write_attributes_in_tx` (privée,
+  `GardeeParAppelants`). `project_reassignment::entry_gel_facts_in_tx`, `EntryGelFacts`, `exposure_of` ;
+  `period_exposure_in_tx` réécrite dessus (tests de 36-16a verts sans retouche). `vat_lines::controler_tva_in_tx`
+  extraite de `controler_lignes` (tests de 81-4b verts sans retouche). `accounts::roles_types_by_ids` (requête
+  commune, `pub(crate)`, `Lecture`), `lock_types_by_ids_in_tx` mince appelant sous `Lecture::Verrouillante` ;
+  garde `opening_types_sous_verrou_lexical.rs` suivie (constante `REQUETE`, deux tests neufs et leurs sondes). Trois
+  variantes de `DbError` (`LineAttributesClosedPeriod`, `…AdminOnly`, `LineAttributesUnknownLine`).
+- **T3** — route `PATCH /api/v1/journal-entries/{id}/line-attributes` (`patch_line_attributes`, rejouée), corps par
+  l'extracteur `LineAttributesBody` (champs étrangers capturés et nommés), règle du libellé partagée
+  (`trimmed_description`), `closed_period_response` généralisée (`ClosedPeriodRefusal`, octets de 36-16a
+  inchangés), bras de `DbError` exhaustifs ; i18n quatre locales (deux messages d'erreur, libellé d'audit),
+  sélecteur résolu côté serveur inscrit (`loader.rs`).
+- **T4** — `audit_labels.rs`, `audit_route_registry.rs` (route `Traced`, `Rejouee` ; compteurs 179 / 171 / 183 / 34
+  recomptés), `journal_frozen_inventory.rs` (registre, inventaire (d), cas construit, `sites.len()` 14 → 16),
+  `services_motif.rs` (AC12 (iii)), Pattern 5, `docs/api-external.md` (section, § 10, interblocages, tableau des
+  ressources), `securite.tex` (171 des 179, recomptés depuis le registre). `admin_pat_denied_e2e.rs` : aucune entrée
+  (route du Comptable) ; `dates_recues_garde.rs` : aucun champ daté reçu ; serveur MCP inchangé.
+- **Gates réellement exécutés** (place 2, serveur dev4) :
+  - en cours : `cargo fmt --check` et `cargo clippy --workspace --all-targets -D warnings` verts ; nextest ciblées
+    `cible-depot-1` (dépôt : 83/119 exécutés, 2 rouges de montage de test, arrêt au premier échec), `cible-2` (302
+    exécutés : 296 verts, 6 rouges — trois compteurs du registre des routes, deux de l'audit des libellés (action non
+    littérale), un montage en doublon), `cible-3` (79 : 78 verts, 1 compteur), corrigés ;
+  - nextest complète `final` au commit `e426cb0d5` : 7836 exécutés, 7835 verts, **1 rouge**
+    (`services_motif::ac12_iii_inventaire_des_sites_non_resolus` : l'inventaire des handlers de
+    `routes/journal_entries.rs`, corrigé par `c15a68ebd`) ;
+  - **au dernier commit de code `c15a68ebd`** : `cargo fmt --check` vert, `cargo clippy --workspace --all-targets
+    -D warnings` vert ; **nextest complète `final2` : 7836 exécutés, 7836 verts (5 lents), 20 ignorés** ; gate
+    frontend `front.sh 2a final` (au commit `e426cb0d5`, le dernier ne touche qu'un test Rust) : `check` 0 erreur
+    (30 avertissements préexistants), `lint-i18n-ownership` vert, Vitest **414 fichiers, 7235 tests verts**, `build`
+    vert ;
+  - **E2E partiel** (port 3822, aucune spec touchée ni neuve : specs voisines des chemins touchés) — `smoke`,
+    `journal-entries`, `journal-entry-freezes`, `project-reassignment`, `accounts`, `account-vat-default-reports` :
+    **46 verts, 6 ignorés, 1 rouge**, `account-vat-default-reports.spec.ts:116`, relancé une fois (base remise à
+    zéro), rouge de même : `POST /journal-entries` codé refusé `400 VAT_CODE_NOT_REGISTERED` (`year_not_set`) — la
+    spec (81-5b) inscrit la société sans régler l'année, que les contrôles de 81-4b exigent. **Hors périmètre** : le
+    `POST` n'est pas modifié par cette story (contrôle extrait sans changement de comportement, tests de 81-4b verts) ;
+    issue proposée à l'orchestrateur.
+- **Aucune migration**, aucun compteur de migrations touché ; `sitesTotal` du frontend non concerné (aucune clé
+  frontend). **Aucun contrôle visible** (l'écran est à 82-2b) : pas de captures d'écran ; aucune spec Playwright
+  touchée ni neuve.
+- **Écarts au protocole** (déclarés) : (1) **tests d'abord non tenu** — le dépôt et la route ont été écrits avant
+  leurs tests ; la phase rouge n'a été observée que sur les défauts de montage des tests (trois) et sur les compteurs
+  des registres (six assertions) au premier gate ciblé ; (2) une retouche de
+  `crates/kesh-db/tests/opening_types_sous_verrou_lexical.rs` (deux tests de requête et les tests neufs) a été
+  appliquée par un script de remplacement et non par l'outil d'édition, contre la consigne ; le résultat est relu et
+  couvert par le gate.
+
 ### File List
+
+- `crates/kesh-db/src/repositories/line_attributes.rs` (neuf)
+- `crates/kesh-db/src/repositories/mod.rs`
+- `crates/kesh-db/src/repositories/project_reassignment.rs`
+- `crates/kesh-db/src/repositories/journal_entries.rs`
+- `crates/kesh-db/src/repositories/vat_lines.rs`
+- `crates/kesh-db/src/repositories/accounts.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/tests/line_attributes_repository.rs` (neuf)
+- `crates/kesh-db/tests/opening_types_sous_verrou_lexical.rs`
+- `crates/kesh-api/src/routes/journal_entries.rs`
+- `crates/kesh-api/src/routes/accounts.rs`
+- `crates/kesh-api/src/extractors.rs`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/audit_labels.rs`
+- `crates/kesh-api/tests/journal_entry_line_attributes_e2e.rs` (neuf)
+- `crates/kesh-api/tests/journal_frozen_inventory.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/services_motif.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `crates/kesh-i18n/src/loader.rs`
+- `docs/api-external.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md`,
+  `docs/manual/fr/chapitres/administration/securite.tex`
 
 ## Change Log
 
@@ -805,3 +926,19 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   forfaitaire, le rang 5 `VAT_TAX_LINE_NOT_ALLOWED` répond avant le rang 6) → précisé (AC-1). Valeurs grepées dans
   toute la fiche (`rang 6`, `appel conditionnel`) : aucune autre copie. Aucun finding au-dessus de LOW : statut passé à
   **`ready-for-dev`**. Signal de splitting : aucun nouveau (trois modules ; pas de recyclage dans cette passe).
+- 2026-12-05 — **Développement** (agent de développement, `bmad-dev-story`). **T0**, lignes lues à `9907a58d8` (tête de
+  la branche, l'Epic 88 et les 81-4a/81-4b fusionnés) : (a) **81-4b a livré une fonction de dépôt**,
+  `vat_lines::controler_lignes` (`crates/kesh-db/src/repositories/vat_lines.rs:67`), mais sur des
+  `NewJournalEntryLine` et des rôles en texte, rang = position dans la requête : le contrôle en est **extrait**
+  (`controler_tva_in_tx`, sur des `LigneACoder`) dans ce même module (C-82-2a-dev-1), Q-82-2-6 sans objet ;
+  (b) `parse_vat_line` à `routes/journal_entries.rs:951`, `present_or_null` privée à `routes/accounts.rs:215`,
+  `closed_period_response` à `kesh-api/src/errors.rs:2303`, `refusal_of` `pub(crate)` à `journal_entries.rs:1885`,
+  `Lecture` `pub(crate)` à `:1950`, `entry_snapshot_json` privée à `:1675`, `vat_columns_match` privée à `:2269`,
+  `freeze_bounds_in_tx` à `accounts.rs:4533`, `lock_types_by_ids_in_tx` à `:577` (SQL dans son corps),
+  `period_exposure_in_tx` à `project_reassignment.rs:296` ; « non vide » : `balance.rs:190`
+  (`CoreError::EntryDescriptionEmpty`) ; (c) `sites.len()` = 14 (`journal_frozen_inventory.rs`), registre des routes
+  178 / tracées 170 / rejouées 33 / registre élargi 182 ; (d) **sqlx pose `CLIENT_FOUND_ROWS`** (relevé à
+  `letterings.rs:1300`) : `rows_affected` compte les lignes trouvées ; une ligne inchangée n'est de toute façon pas
+  réécrite ; (e) **contradiction AC-6 / AC-3** sur le libellé d'une contre-passation : l'AC-3 est suivi
+  (C-82-2a-dev-6, Q-82-2a-dev-1). Choix C-82-2a-dev-1 à -8. Écarts au protocole déclarés au Dev Agent Record (tests
+  écrits après le code ; une retouche de test par script). Gates : au Dev Agent Record. Statut passé à **`review`**.
