@@ -11,7 +11,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
-import type { JournalEntryDetailResponse } from '$lib/features/journal-entries/journal-entries.types';
+import type {
+	EditPermission,
+	FreezeCause,
+	JournalEntryDetailResponse
+} from '$lib/features/journal-entries/journal-entries.types';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { goto } from '$app/navigation';
@@ -131,9 +135,19 @@ function entry(over: Partial<JournalEntryDetailResponse> = {}): JournalEntryDeta
 		modificationBlockedBy: null,
 		modificationBlockedLabel: null,
 		sourceDocument: null,
+		editPermission: SANS_GEL,
 		...over
 	};
 }
+
+/** Story 88-2 (AC-6) — `editPermission` sans gel. */
+const PERMIS = { verdict: 'allowed', cause: null } as const;
+const SANS_GEL: EditPermission = {
+	amounts: PERMIS,
+	vatAttributes: PERMIS,
+	otherAttributes: PERMIS,
+	freezes: []
+};
 
 /** La somme des `colspan` d'une rangée (1 par cellule sans attribut). */
 function span(tr: Element): number {
@@ -1048,5 +1062,122 @@ describe('fiche d’écriture — bulle « i » (74-4b, AC-2)', () => {
 			expect(a.getAttribute('target')).toBeNull();
 			expect(a.getAttribute('rel')).toBeNull();
 		}
+	});
+});
+
+describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)', () => {
+	const COMPLET: FreezeCause = {
+		code: 'ACCOUNT_FROZEN_FULL',
+		label: '3000',
+		details: { accountId: 9, accountNumber: '3000', through: '2026-03-31' }
+	};
+	const MONTANTS: FreezeCause = {
+		code: 'ACCOUNT_FROZEN_AMOUNTS',
+		label: '1000',
+		details: { accountId: 8, accountNumber: '1000', through: '2026-03-31' }
+	};
+	const VERROU: FreezeCause = {
+		code: 'PERIOD_LOCKED',
+		label: '2026-03-31',
+		details: { through: '2026-03-31' }
+	};
+	function sous(amounts: FreezeCause, freezes: FreezeCause[], attributs: boolean): EditPermission {
+		const refuse = { verdict: 'refused', cause: amounts } as const;
+		return {
+			amounts: refuse,
+			vatAttributes: attributs ? PERMIS : refuse,
+			otherAttributes: attributs ? PERMIS : refuse,
+			freezes
+		};
+	}
+	const libre = { lines: [entry().lines[1], { ...entry().lines[1], id: 3, lineOrder: 3 }] };
+
+	it('gel des montants : la cause, ce qui reste permis ; « Modifier » offert, « Supprimer » non', async () => {
+		await renderEntry(entry({ ...libre, editPermission: sous(MONTANTS, [MONTANTS], true) }));
+		const avis = screen.getByTestId('edit-permission-notice');
+		expect(avis.textContent).toContain('sont gelés jusqu’au');
+		expect(avis.textContent).toContain(
+			'le journal, le libellé et les comptes analytiques restent modifiables'
+		);
+		expect(screen.queryByTestId('edit-permission-others')).toBeNull();
+		expect(screen.getByTestId('edit-entry')).toBeTruthy();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+	});
+
+	it('gel complet : la phrase de editPermission seule, sans répéter le motif', async () => {
+		await renderEntry(
+			entry({
+				...libre,
+				modifiable: false,
+				modificationBlockedBy: 'ACCOUNT_FROZEN_FULL',
+				modificationBlockedLabel: '3000',
+				editPermission: sous(COMPLET, [COMPLET], false)
+			})
+		);
+		const avis = screen.getByTestId('edit-permission-notice');
+		expect(avis.textContent).toContain('est gelé complètement');
+		expect(avis.textContent).toContain('L’écriture est en lecture seule');
+		expect(screen.queryByTestId('modification-blocked-reason')).toBeNull();
+		expect(screen.queryByTestId('edit-entry')).toBeNull();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+	});
+
+	it('deux gels : « Aussi : » nomme l’autre', async () => {
+		await renderEntry(
+			entry({
+				...libre,
+				modifiable: false,
+				modificationBlockedBy: 'ACCOUNT_FROZEN_FULL',
+				modificationBlockedLabel: '3000',
+				editPermission: sous(COMPLET, [COMPLET, VERROU], false)
+			})
+		);
+		const autres = screen.getByTestId('edit-permission-others');
+		expect(autres.textContent).toContain('Aussi :');
+		expect(autres.textContent).toContain('La période est verrouillée');
+	});
+
+	it('une pièce et un gel des montants : les deux motifs s’affichent', async () => {
+		await renderEntry(
+			entry({
+				...libre,
+				modifiable: false,
+				reversable: false,
+				reversalBlockedBy: null,
+				modificationBlockedBy: 'OWNED_BY_INVOICE',
+				modificationBlockedLabel: 'F-2026-001',
+				editPermission: sous(MONTANTS, [MONTANTS], true)
+			})
+		);
+		expect(screen.getByTestId('edit-permission-notice')).toBeTruthy();
+		expect(screen.getByTestId('modification-blocked-reason').textContent).toContain('facture client');
+	});
+
+	it('rôle Consultation sous gel complet : aucune phrase (C-15-8-14)', async () => {
+		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		await renderEntry(
+			entry({
+				...libre,
+				modifiable: false,
+				modificationBlockedBy: 'ACCOUNT_FROZEN_FULL',
+				modificationBlockedLabel: '3000',
+				editPermission: sous(COMPLET, [COMPLET], false)
+			})
+		);
+		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
+	});
+
+	it('en modification sous gel des montants : aucune phrase de la fiche', async () => {
+		await renderEntry(entry({ ...libre, editPermission: sous(MONTANTS, [MONTANTS], true) }));
+		listFiscalYearsMock.mockResolvedValue([]);
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		screen.getByTestId('edit-entry').click();
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
+		// Le formulaire porte sa propre explication.
+		expect(screen.getByTestId('journal-entry-amounts-frozen')).toBeTruthy();
 	});
 });

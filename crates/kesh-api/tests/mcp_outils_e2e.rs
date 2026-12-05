@@ -3635,3 +3635,39 @@ async fn tailles_groupees_seuil(pool: MySqlPool) {
         outils::rapports::SEUIL_LIGNES_GROUPEES
     );
 }
+
+/// Story 88-2 (AC-6, AC-9) — `kesh_ecriture` ne porte pas `editPermission` :
+/// sous gel complet du compte de l'écriture piégée, sa sortie garde ses trois
+/// champs, et ni la permission ni le motif de modification n'y paraissent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn kesh_ecriture_n_expose_pas_edit_permission(pool: MySqlPool) {
+    let a = societe_piegee(&pool, "Société A 329", 'A').await;
+    let jeton = cle_de(&pool, &a, &LECTURE, SendValidation::Exempt).await;
+    let b = banc(&pool);
+    sqlx::query("UPDATE accounts SET frozen_full_through = ? WHERE id = ?")
+        .bind(a.p.exercice_fin)
+        .bind(a.p.compte_k1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fiche = structure(
+        &b.appeler(&jeton, "kesh_ecriture", json!({"id": a.p.ecriture}))
+            .await,
+        "kesh_ecriture",
+    );
+    let champs: BTreeSet<&str> = fiche
+        .as_object()
+        .expect("objet")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        champs,
+        BTreeSet::from(["contrePasseePar", "ecriture", "pieceSource"]),
+        "{fiche}"
+    );
+    let texte = fiche.to_string();
+    for absent in ["editPermission", "ACCOUNT_FROZEN_FULL", "freezes"] {
+        assert!(!texte.contains(absent), "{absent} absent : {fiche}");
+    }
+}
