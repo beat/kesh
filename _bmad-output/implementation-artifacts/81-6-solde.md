@@ -55,7 +55,8 @@ l'epic qui les porte.
   `methodLabel` ni `VAT_CODE_METHOD_LABELS` ; elle réécrit les trois `<select>` d'équivalence du dialogue
   (`VatCodeDialog.svelte:428-448`), donc déplace les lignes des emplois de `methodLabel` (`:395`, `:427`) et de
   `VatCodeDialog.test.ts` (`:142`, `:255-258`). Elle ajoute des fonctions `…Label`/`…Text` candidates à la garde
-  `i18n-libelle-en-dur.test.ts` : `CANDIDATES_ATTENDUES` (204 sur l'epic, `:571`) se recompte à T0, jamais d'un chiffre
+  `i18n-libelle-en-dur.test.ts`, et en retire une (`optionText`, `VatCodeDialog.svelte:183`, remplacée par
+  `optionsDuSelecteur`) : `CANDIDATES_ATTENDUES` (204 sur l'epic, `:571`) se recompte à T0, jamais d'un chiffre
   recopié.
 - **81-5a** (formulaire d'écriture codée) emploie `codeLabel` (`vat-codes-labels.ts:85`) sans la recopier ; elle n'a ni
   200 ni libellé de méthode ni `begin`/`commit`. Son seul effet ici : lignes de `i18n-keys.test.ts`, `sitesTotal`
@@ -95,8 +96,8 @@ l'epic qui les porte.
   235 et 383). **Leurs lignes de présentation** (tableau d'en-tête de
   `textes_coherents.rs`, `:36` pour G31 — « chiffres non proposés admis par le serveur » — et `:37` pour G32 —
   « (`vat-codes-labels.ts`) ») sont à suivre. **Garde de comptage** : `i18n-keys.test.ts` (epic) porte la
-  liste attendue de la famille `vat-codes-box-` avec `'200'` (`:1582-1585`), les commentaires `:1493` et `:1517`
-  (« 200 compris ») ; le cardinal de la famille (`:1670`) est lu de la table, il suit de lui-même.
+  liste attendue de la famille `vat-codes-box-` avec `'200'` (`:1582-1585`), les commentaires `:1493` et `:1517-1520`
+  (« 200 compris » en `:1520`) ; le cardinal de la famille (`:1670`) est lu de la table, il suit de lui-même.
 - Manuel (epic) : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex:617` dit « le chiffre 200, total des
   contre-prestations que le décompte calcule, n'est pas proposé » (lignes `:616-618`, à relire à T0).
 
@@ -174,12 +175,13 @@ règle » de 81-1c, un code absent rendrait `404` et une version périmée `409`
 200 pour valeur, et `liste_sur_une_ligne` refuse une liste vide : la constante **disparaît**, avec son commentaire
 (`:49-53`), la branche `|| r.formBox === current` de `proposedFormBoxes` (`:82`, la valeur courante restant ajoutée
 par `:84`), ses tests, son contrôle dans G31 et la constante `OUVERTURE_NON_PROPOSES` ; les auto-tests de
-l'extracteur (`:4940-4977`) éprouvent `liste_sur_une_ligne` sur `OUVERTURE_PART_DEDUCTIBLE` (ou une ouverture
+l'extracteur qui lisent `OUVERTURE_NON_PROPOSES` (`:5015-5050`, dans `g31_l_extracteur_des_regles_et_des_listes`,
+`:4980`) éprouvent `liste_sur_une_ligne` sur `OUVERTURE_PART_DEDUCTIBLE` (ou une ouverture
 fictive), sans perdre aucun témoin rouge. (Si T0 trouve une autre valeur ajoutée par une story fusionnée, la liste
 garde son rôle et perd seulement le 200.) La table de libellés des chiffres perd 200 et la clé `vat-codes-box-200`
 des quatre catalogues, **et la liste attendue de la famille `vat-codes-box-` de `i18n-keys.test.ts`
 (`:1582-1585`) perd `'200'`** (quatorze clés : 205, 220, 221, 225, 230, 235, 280, 400, 405, 410, 415, 420, 900, 910
-une fois 81-1c fusionnée, qui y ajoute 235 et retire 383), avec ses commentaires (`:1493`, `:1517`) ; le test des tables
+une fois 81-1c fusionnée, qui y ajoute 235 et retire 383), avec ses commentaires (`:1493`, `:1517-1520`) ; le test des tables
 (`vat-codes-labels.test.ts:47-58`) attend quatorze chiffres, sans 200. Les lignes de présentation de G31 et de G32
 (tableau d'en-tête de `textes_coherents.rs`, `:36-37`) et l'en-tête `vat-codes.rules.ts:10-12` suivent. Les en-têtes qui disent « 200 compris » (`vat-codes.rules.ts:4`, `vat-codes-labels.ts:7-8`,
 commentaires de G31 et de G32) sont corrigés. La « valeur courante hors tableau » reste montrée par le dialogue
@@ -200,14 +202,19 @@ est **recompté depuis la source**, non fusionné.
 **AC-4 — Les données existantes.** L'Epic 81 n'étant pas publié (aucune installation ne porte de code de chiffre
 200 posé par l'écran, qui ne le proposait pas), **aucune migration** ni aucune reprise. Un code de chiffre 200 posé
 par l'API pendant le développement reste lisible (liste, export, sauvegarde et import d'installation, qui ne
-passent pas par `valider_code`) ; sa modification est refusée tant que le chiffre n'est pas changé. ⚠️ **Limite
+passent pas par `valider_code`) ; sa modification est refusée tant que le chiffre n'est pas changé, **sauf sa
+désactivation** (exception de 81-1c, ci-dessous, qui vaut pour tout code, employé ou non). ⚠️ **Limite
 écrite, réduite par 81-1c** : un tel code **employé** ne peut plus être ni modifié (son chiffre est figé,
 `VAT_CODE_IN_USE`, et le garder est refusé, `400 formBox`), ni réactivé, ni supprimé (`409`) ; **il peut en revanche être
 désactivé** : l'exception de désactivation de 81-1c (`ne_fait_que_desactiver`, corps égal au code lu, `active` à `false`)
-ne revalide pas les règles, 200 compris. Un test de `vat_codes_e2e.rs` le tient (code posé par SQL à 200 : `PUT` de
-désactivation → `200`, même `PUT` qui change le libellé → `400`) ; aucune installation n'en porte, la limite reste au
+ne revalide pas les règles, 200 compris. Un test de `vat_codes_e2e.rs` le tient (code posé par SQL à 200 **et employé**
+— équivalent d'un autre code ou code par défaut d'un compte — : `PUT` de désactivation → `200`, même `PUT` qui change le
+libellé → `400`) ; **si le test de désactivation de 81-1c (code posé hors des règles, acquisition à 383) se paramètre sur
+le code posé, il est étendu au 200, non doublé** (DRY) ; aucune installation n'en porte, la limite reste au
 Change Log et à la note de l'API. Choix C-6-1. Une note de l'API (`docs/api-external.md`, rubrique des codes TVA) dit les chiffres admis par
-genre, 200 absent, avec la raison (total calculé).
+genre, 200 absent, avec la raison (total calculé) ; 81-1c (son AC-16) écrit dans la même rubrique `form_box` « chiffre du
+décompte suisse », `FormBoxDerived` et l'exception de désactivation : la note **complète** ce paragraphe, sans le
+redire.
 
 ### Point 2 — libellés des méthodes
 
@@ -268,7 +275,8 @@ dérive pas `PartialEq` (`errors.rs:180`, `Debug` et `Error` seuls) : le test li
 
 **AC-9 — Rien d'autre ne bouge.** Les sites en ligne (liste de l'existant, 25 au message identique et les autres)
 ne sont pas touchés ; leur passage à l'utilitaire est tracé (AC-11). `cargo fmt`, `clippy -D warnings` verts ; les suites `mcp_*_e2e`, `vat_settings_e2e` passent sans modification de
-test ; `vat_codes_e2e` n'est modifiée que par les cas neufs de l'AC-1 (un refus de 200 au `POST` et au `PUT`) et passe
+test ; `vat_codes_e2e` n'est modifiée que par les cas neufs de l'AC-1 (un refus de 200 au `POST` et au `PUT`) et de
+l'AC-4 (désactivation d'un code employé de chiffre 200, ou extension au 200 du test de désactivation de 81-1c) et passe
 au reste sans changement.
 
 ### Point 4 — nom de l'epic
@@ -321,7 +329,9 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   `VatCodeDialog.svelte` et son test (sélecteurs de 81-1d), `routes/vat_codes.rs` (`PUT` réécrit par 81-1c, copies de
   `begin`/`commit`), `i18n-libelle-en-dur.test.ts` (`CANDIDATES_ATTENDUES`), `rapports-comptables.tex` ; relever les
   `form_box`, méthodes et `begin`/`commit` ajoutés par 81-1c, 81-1d et 81-5a (un site neuf employant les copies, ou `200`,
-  entre dans la tâche) ; contrôler que 81-1c n'a pas retiré le 200 elle-même (si oui, AC-1 se réduit aux tests et à la
+  entre dans la tâche ; les textes que 81-1c écrit sur `form_box` — doc de `form_boxes()`, de `VatCodeRules`, de l'entité
+  `kesh-db/src/entities/vat_code.rs`, `docs/api-external.md` — perdent le 200 s'ils le citent, **l'en-tête de sa migration
+  `20261205000001` restant tel quel**, P8) ; contrôler que 81-1c n'a pas retiré le 200 elle-même (si oui, AC-1 se réduit aux tests et à la
   note d'API) ; recompter les occurrences du point 4 ; écart déclaré au Change Log, ligne lue citée.
 - [ ] **T1 — Point 1, serveur** (AC-1, AC-4) : tests rouges (200 refusé, boucles), puis `vat_codes.rs`, test d'API,
   note d'API.
@@ -347,9 +357,11 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   (4) Retirer 200 de `form_boxes()` change le résultat de `FormBoxNotAllowed` pour ce chiffre : le message du
   refus nomme le chiffre et le genre, il reste juste. (5) Une garde qui cite 200 en dur (liste d'attendus)
   rougit : c'est voulu, la corriger plutôt que l'assouplir ; les auto-tests d'extracteur qui emploient 200 comme
-  simple littéral (`textes_coherents.rs:4908`, `:4913`) peuvent le garder.
-- **Documentation.** Manuel utilisateur (écran des codes) : il cite le chiffre 200 (`rapports-comptables.tex:604-606`,
-  AC-2) ; vérifier qu'il ne cite pas « Taux forfaitaires » ; manuel d'administration : aucune occurrence de « Epic TVA-1 »
+  simple littéral (`textes_coherents.rs:4982`, `:4987` pour l'extracteur des règles, `:5153`, `:5163` pour celui
+  de G32) peuvent le garder ; ceux de `liste_sur_une_ligne` sur `OUVERTURE_NON_PROPOSES` (`:5015-5050`) changent
+  d'ouverture (AC-2).
+- **Documentation.** Manuel utilisateur (écran des codes) : il cite le chiffre 200 (`rapports-comptables.tex:616-618`,
+  AC-2 ; 81-1c et 81-1d réécrivent la section *Codes TVA* : relire à T0) ; vérifier qu'il ne cite pas « Taux forfaitaires » ; manuel d'administration : aucune occurrence de « Epic TVA-1 »
   sur 81-1b (`securite.tex:70` dit « la version qui les introduit », AC-11 point 7), T0 recompte (AC-10) ;
   `.tex` seul, aucun PDF. Pas de `CHANGELOG.md`.
 - **À relire au T0, après 81-1c, 81-1d et 81-5a** : toutes les lignes de § *Existant* (celles de l'epic du 2026-12-05
@@ -503,3 +515,22 @@ Tests d'abord à chaque tâche (rouge constaté, puis vert).
   réduit en conséquence, T0 recompte les ajouts de 81-1c, 81-1d et 81-5a. Plafond de quatre issues inchangé. Choix
   C-6-7 ajouté (registre, union). **À revalider** : AC-1 (liste après 81-1c et ordre du `PUT`), AC-4 (limite
   réduite), AC-10 (périmètre), T0 ; **revalidation à faire** (une passe, contexte frais).
+- 2026-12-05 — **Validation Pu1** (revalidation après la mise à jour `99ef90df6`, puis passe complète, contexte frais ;
+  lignes relues au code de la branche, `8c645f210`, et aux fiches de 81-1c, 81-1d — branche `story/tva1-1c-codes-lisibles`
+  — et de 81-5a) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW** avant remédiation, tous remédiés dans la fiche. MEDIUM :
+  (M1) l'AC-9 disait `vat_codes_e2e` modifiée par les seuls cas de l'AC-1, alors que la mise à jour ajoute à l'AC-4 un test
+  de désactivation dans ce fichier — contradiction **venue de la mise à jour** ; AC-9 corrigée. Points revalidés justes au
+  code et aux fiches : liste `sale` `[205, 220, 221, 225, 230, 235, 280]` et ordre « lecture puis règle » du `PUT` (AC-10
+  de 81-1c) ; quatorze clés `vat-codes-box-` (quinze à l'epic, +235 −383 par 81-1c, −200 ici) ; réunion des
+  `form_boxes()` égale aux quatorze `CHIFFRES_COUVERTS` de 81-1c ; exception de désactivation et ordre règle (`400`)
+  avant gel (`409`) ; AC-10 (`grep` : `api-external.md` sans occurrence, audit `:123-125`, `MULTI-TENANT` `:334`, `:342`,
+  `:345`, `:346`) ; décomptes 29/22 `begin tx`/`commit tx` en quinze fichiers (quatre copies, onze en ligne), emplois
+  6/10/9/10 ; `CANDIDATES_ATTENDUES` 204 (`:571`). LOW : (L1) lignes périmées non relues par la mise à jour — auto-tests
+  d'extracteur de l'AC-2 (`:4940-4977` → `:5015-5050`), littéraux 200 des Dev Notes (`:4908`, `:4913` → `:4982`, `:4987`,
+  `:5153`, `:5163`), manuel des Dev Notes (`:604-606` → `:616-618`), « 200 compris » de `i18n-keys.test.ts` en `:1520` ;
+  (L2) AC-4 : la première phrase ignorait la désactivation, le test ne disait pas le code employé, et doublait celui de
+  81-1c (étendu s'il se paramètre) ; (L3) 81-1d retire aussi une candidate (`optionText`) ; (L4) T0 : textes de 81-1c sur
+  `form_box` (docs de `form_boxes()`, `VatCodeRules`, entité, `api-external.md`) à purger du 200, en-tête de la migration
+  `20261205000001` intouché (P8) ; (L5) la note d'API de l'AC-4 complète le paragraphe que 81-1c écrit (son AC-16), sans
+  le redire. Registre inchangé. Rapport hors dépôt (`81-6-validate-pu1.md`). Une passe de plus est requise (MEDIUM
+  rendu).
