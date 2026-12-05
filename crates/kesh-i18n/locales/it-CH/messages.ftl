@@ -5152,3 +5152,13 @@ reports-account-info-no-movement = Nessun movimento nell'esercizio fino al { $da
 reports-account-info-no-movement-at = Nessun movimento fino al { $date }.
 reports-account-info-ledger = Apri il libro mastro
 common-link-new-tab = (si apre in una nuova scheda)
+
+## Story 81-5b (Epic TVA-1, #396) — codice IVA predefinito di un conto, ruoli per le
+## controprestazioni ricevute, codice IVA della riga nel libro mastro e nel giornale.
+accounts-vat-default-label = Codice IVA predefinito
+accounts-vat-default-none = Nessuno
+accounts-vat-default-vat-account-hint = Un conto IVA non porta un codice IVA predefinito.
+account-role-vat-payable-deferred = IVA dovuta su crediti aperti
+account-role-vat-recoverable-deferred = Imposta precedente su debiti aperti
+reports-ledger-column-vat-code = Codice IVA
+reports-journal-vat-code = Codice IVA { $code }

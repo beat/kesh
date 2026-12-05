@@ -55,6 +55,21 @@ produit sont écrites à part, et le développement suit la proposition de la co
   saisie). Réversible : un verrou se rajoute sans changer le contrat.
   *(Précisé en validation P6 de tva1-4a : « aucun rejeu ajouté » vaut pour les lectures et les routes d'écriture ; le
   `DELETE` d'un code est rejoué sur interblocage, décision de l'orchestrateur, C-4a-p6-1.)*
+- **C-0-5** (orchestrateur, validation P6 de 81-5a, 2026-12-05) — **La ligne de TVA du formulaire d'écriture s'ajoute
+  sur un bouton explicite** du groupe, « Ajouter la ligne de TVA » : le clic calcule base × taux à la date courante une
+  fois, insère la ligne `tax` liée (et la part non déductible si `deductiblePct` < 100), puis la ligne n'est plus jamais
+  recalculée ni retirée d'office ; l'écart éventuel s'avertit, comme pour une ligne retouchée. Le bouton n'est pas
+  offert sans statut assujetti de la date, méthode effective, taux à la date, compte du rôle actif et imputable, base
+  lisible et non nulle, ni quand l'écriture porte une ligne sans code sur le compte de TVA voulu. **Aucun rattrapage**
+  des propositions : un compte choisi quand la demande ne peut pas partir (date illisible, colonne masquée) garde une
+  cellule de code vide et visible. La proposition du code reste automatique au choix du compte, sans écraser un code
+  choisi. Les lignes de l'assistant d'achat sont codées ensemble ou pas du tout (compte désigné sans rôle : aucune).
+  Motif : la génération automatique a recyclé des défauts de la P1 à la P5 (P1 H-1, puis P4 M-1, P5 M-1, M-2, M-3) ; la
+  conception dit seulement « ligne de TVA générée et liée » (§ 12, ligne 1.5). Alternative : génération d'office
+  (C-5-4, C-5-15, C-5-27 c, C-5-29 a et b) ; écartée. **Remplace** C-5-4, C-5-15, C-5-19 c, la part « marques » de
+  C-5-23 (`vatMark`, « TVA retirée »), C-5-27 c et C-5-29 a et b ; garde C-5-3, C-5-27 a et b, C-5-29 c, `uid`,
+  `showVatCodeField`, `isVatAccountRole`. Tranche Q-5-1. Réversible (une génération d'office peut revenir sur le
+  bouton, ses entrées étant les mêmes).
 - **C-0-1** (kickoff) — Plafond de la story de solde fixé à 4 issues. Alternative : 2 (Epic 56) ; écartée, l'epic
   porte trois migrations et un écran neuf. Réversible au kickoff suivant.
 
@@ -1066,6 +1081,245 @@ produit sont écrites à part, et le développement suit la proposition de la co
   société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
   offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.
 
+### Story tva1-5 — Ligne d'écriture codée, côté saisie (fiche du 2026-12-05)
+
+- **C-5-1** — Le formulaire lit la méthode à la date par `GET /vat-settings/status?date=` (81-3), une fois par date, et
+  non par le champ `method` de la proposition (qui n'est servie qu'au choix d'un compte). Alternative : la méthode de la
+  dernière proposition ; écartée (un code choisi à la main n'en a pas). Réversible.
+- **C-5-2** — Le compte de la ligne de TVA générée se trouve par rôle (`VatPayable` pour une vente, `VatRecoverable`
+  pour un achat, singletons), comme le serveur juge la ligne `tax` (C-4-17) ; absent : pas de génération, avis.
+  Alternative : les désignations des réglages de facturation (`defaultVatRecoverableAccountId`) ; écartée, le serveur
+  refuserait une ligne `tax` sur un compte sans rôle. Question Q-5-2.
+- **C-5-3** — Un groupe par code : les bases d'un même code partagent un groupe et une ligne de TVA ; un code neuf
+  prend le plus petit numéro libre ; une ligne relue garde son groupe. Conforme à la conception § 1.3. Réversible.
+- **C-5-4** — La ligne générée se recalcule tant que son montant n'est pas retouché ; retouchée, relue ou venue de
+  l'assistant, elle est gardée et l'écart s'avertit. Alternative : recalcul toujours ; écartée (Kesh ne recalcule pas
+  la TVA facturée, art. 28 LTVA). Réversible.
+- **C-5-5** — Part non déductible : ligne ordinaire sans code au compte de la **première base** du groupe, même côté
+  (C-4-18). Alternative : une ligne par base au prorata ; écartée (arrondis multiples). Question Q-5-3.
+- **C-5-6** — Colonne « Code TVA » affichée seulement si la société a un code actif ou si une ligne en porte un ;
+  sinon aucun appel neuf (patron de la colonne analytique). Réversible.
+- **C-5-7** — Grand livre et journal : le code au JSON et à l'écran seulement ; CSV et PDF inchangés (précédents
+  C-15-1b-6, 37-4). Question Q-5-4.
+- **C-5-8** — Écran des comptes : `defaultVatCodeId` omis du `PUT` si la liste des codes ne s'est pas chargée (absent =
+  inchangé) ; jamais un retrait par défaut de chargement. Réversible.
+- **C-5-9** — Assistant TVA achat : calcul inchangé (TVA-2.1) ; à l'insertion, si un code d'achat est proposé pour la
+  charge et que la méthode est effective, la charge devient `base` et la ligne d'impôt préalable de l'assistant la
+  ligne `tax` du groupe (aucune génération, pas de doublon) ; sinon lignes sans code. Question Q-5-5.
+- **C-5-10** — Avertissements de la réponse (`warnings`) : avis non bloquant après l'enregistrement ; l'écart est
+  aussi calculé à l'écran avant l'envoi, par la règle de 81-4b AC-5 (le serveur reste juge). Réversible.
+- **C-5-11** — Le rôle de la ligne se dérive du compte (compte de TVA → `tax`, sinon `base`) ; pas de sélecteur de
+  rôle à l'écran ; rôles différés non offerts (TVA-7). Alternative : un sélecteur ; écartée (le serveur refuse toute
+  autre combinaison, rangs 6 et 7). Réversible.
+- **C-5-12** — Les codes arrivent au formulaire par une prop `vatCodes` (défaut `[]`) chargée par les pages, comme
+  `projects` : les tests existants du formulaire restent verts sans nouveau mock. Réversible.
+- **C-5-13** — Signal de taille déclaré (quatre écrans, trois modules) : découpe 5a (formulaire et fiche) / 5b (comptes,
+  grand livre, journal) proposée, non appliquée ; la validation tranche. Question Q-5-6.
+
+- **C-5-14** (validation P1, 2026-12-05) — Taille : **81-5 n'est pas découpée** (3 modules, deux écrans sur quatre sans
+  logique propre, second gate et second E2E que la découpe coûterait). Déclencheur écrit à la fiche : non-convergence
+  de la validation ou de la revue (règle de splitting préventif) → découpe 5a (formulaire et fiche, AC-1 à AC-10) /
+  5b (comptes, grand livre, journal, AC-11 et AC-12). Tranche C-5-13 et Q-5-6. Réversible.
+- **C-5-15** (validation P1) — La ligne de TVA ne se génère que sur un **geste de l'utilisateur** dans la session,
+  jamais au chargement, jamais sur un groupe relu, jamais quand l'écriture porte déjà une ligne sur le compte de TVA
+  voulu (avis : coder cette ligne pour la lier). Alternative : générer dès qu'un groupe est sans ligne `tax` codée ;
+  écartée (double TVA silencieuse sur une écriture relue ou saisie à la main). Précise C-5-4. Réversible.
+- **C-5-16** (validation P1) — Préfixes de clés i18n : `journal-entries-vat-*` (et non `journal-entry-vat-*`, dette
+  #30), `reports-ledger-*`, `reports-journal-*`, `accounts-*` ; pas de clé fabriquée par gabarit : tables littérales
+  pour les textes choisis par un code (patron `vat-settings-labels.ts`). Corrige la fiche. Réversible.
+- **C-5-17** (validation P1) — Rapports : la jointure `vat_codes` porte le prédicat de société
+  (`vc.company_id = je.company_id`) ; défense en profondeur, `journal_entry_lines` n'ayant pas de `company_id`.
+  Alternative : se fier au rang 1 de 81-4b ; écartée (un code étranger s'est enregistré avant lui et pourrait
+  survivre). Réversible.
+- **C-5-18** (validation P1) — Assistant TVA achat : ne code pas quand le code proposé a `deductiblePct` < 100
+  (l'assistant ne scinde pas) ; code sinon, un taux choisi différent de celui du code étant averti par le serveur.
+  Précise C-5-9 et Q-5-5. Réversible (TVA-2.1 reprend l'assistant). Le champ « Code TVA par défaut » de l'écran des
+  comptes n'est envoyé que s'il est affiché (précise C-5-8). C-5-6 et C-5-12 s'entendent **du formulaire** : les pages
+  chargent la liste des codes (`includeInactive=true`, lot tolérant), un appel neuf pour toute société.
+- **C-5-19** (validation P2, 2026-12-05) — Trois précisions du formulaire : (a) seule une ligne **sans code** sur le
+  compte de TVA voulu bloque la génération (avis « codez-la ») ; une ligne codée y est la ligne `tax` de son propre
+  groupe et ne bloque pas un autre groupe (précise C-5-15, dont « codée ou non » bloquait le second code d'une écriture
+  relue) ; (b) un code **proposé** (non choisi, non relu) est retiré quand la proposition suivante rend `null`, échoue
+  ou n'est pas demandée (compte vidé, compte de TVA) — alternative : le garder ; écartée (faux rattachement muet,
+  p. ex. un code de vente laissé sur une ligne de banque après correction du compte) ; (c) la ligne déductible et la
+  ligne non déductible d'une scission forment une paire : une retouche de l'une marque les deux, la suppression de
+  l'une garde l'autre et marque le groupe « TVA retirée », le retrait seul retire les deux (précise C-5-5). Réversible.
+- **C-5-20** (validation P2) — Les avertissements après envoi se libellent par une table et **un** gabarit
+  `journal-entries-vat-warning-…`, patron de `vat-settings-labels.ts`, déclaré aux trois tables de
+  `i18n-keys.test.ts` (`SITES_GABARIT_ATTENDUS`, `MOTIFS_DYNAMIQUES`, `CARDINALITES` ; `sitesGabarit` 14 → 15).
+  Alternative : un appel `i18nMsg` littéral par code ; écartée (le patron du dépôt pour les codes du serveur, et la
+  cardinalité en dur qui rougit sur un code ajouté à la table). Pas de garde Rust du type G28 liant la table aux codes
+  de `AvertissementTva` (81-4b) : limite écrite, un code inconnu s'affichant par son code. Corrige la fiche (C-5-16
+  disait « pas de clé fabriquée par gabarit »). Réversible.
+
+- **C-5-21** (découpage, 2026-12-05) — **81-5 est découpée** en **81-5a** (formulaire et fiche de l'écriture, AC-1 à AC-10)
+  et **81-5b** (écran des comptes, grand livre et journal, AC-11 et AC-12), chacune avec sa part des AC de textes, de
+  manuel et de recette : l'orchestrateur applique le déclencheur C-5-14 dès la P2, quatre MEDIUM sur cinq étant nés des
+  corrections de la P1, tous côté formulaire (la P2 jugeait le déclencheur non atteint, la sévérité baissant). Alternative :
+  une P3 sur la fiche entière ; écartée (le recyclage est constaté, la P3 ne le résorberait pas). 81-5b dépend de 81-4a et
+  de 81-1b, non de 81-5a ; les deux se fusionnent dans l'ordre où elles sont prêtes et la seconde recompte les compteurs
+  de `i18n-keys.test.ts`. Remplace C-5-14 (« non découpée »). Réversible.
+- **C-5-22** (validation P3 de 81-5a, 2026-12-05) — La colonne « Code TVA » du formulaire ne s'affiche pas sur
+  « un code actif » seul : le jeu suisse est installé actif à toute société neuve (81-1a AC-9), si bien que ce critère
+  l'aurait imposée, avec l'avis de non-assujettissement et des appels de proposition, à une société qui n'est pas
+  assujettie. Elle s'affiche si une ligne porte un code, ou si un code est actif **et** que le statut TVA de la date
+  est `subject` ou `year_not_set` ; jamais pour `not_registered` sans ligne codée ; statut illisible : affichée avec
+  l'avis. Le statut se lit donc dès qu'un code est actif, la colonne ou non ; taux et propositions seulement colonne
+  affichée. Alternative : la colonne pour tout code actif (critère d'origine, C-5-6) ; écartée (contredit le principe
+  « la saisie d'une société sans TVA ne change pas »). Précise C-5-6. Réversible. Question Q-5-8.
+- **C-5-23** (validation P3) — Les lignes du brouillon gagnent une identité (`LineDraft.uid`, attribuée par le module de
+  saisie TVA, optionnelle) : séquences de proposition, marques et paire de la scission s'adressent par `uid`, jamais par
+  rang, la ligne de TVA s'insérant au milieu du tableau et `removeLine` décalant les rangs. L'état d'écran des lignes
+  générées vit dans `vatMark` (`group`, `part` `tax` ou `rest`, `touched`), séparé de `vat` : la part non déductible est
+  une ligne sans code (C-4-18) et n'a pas de `vat`. « TVA retirée » est un état du module, par groupe. Précise C-5-4 et
+  C-5-19 (c). Réversible.
+- **C-5-24** (validation P3) — `isVatAccountRole` et `isVatTaxRole` (`vat-lines.ts`) prennent `string | null` : le type
+  `AccountRole` du frontend ne gagne les rôles différés qu'à 81-5b, et 81-5a ne touche pas `accounts.types.ts`
+  (indépendance des deux filles, C-5-21). Sur un compte de rôle différé, la cellule du code est désactivée. Réversible
+  (le paramètre se resserre une fois les deux filles fusionnées).
+- **C-5-30** (validation P8 de 81-5a, 2026-12-05) — Deux précisions du formulaire. (a) **Le groupe ne suit `groupFor`
+  qu'à la pose d'un code** (neuf, changé, ou *Aucun*) ; le changement de compte ne re-dérive que le rôle, et
+  `groupFor` rend le groupe actuel d'une ligne dont le code ne change pas. Alternative : regrouper aussi au changement
+  de compte (lecture de la P7, L-1) ; écartée — une base du second groupe relu d'un même code passait au premier, la
+  ligne de TVA du second restait sans base. Précise C-5-3 et C-5-27 b. (b) **Sur un compte de rôle différé, une ligne
+  qui porte déjà un code** (choisi ou relu, gardé au changement de compte) garde une cellule qui n'offre que *Aucun*,
+  pour que le refus `VAT_BASE_LINE_ON_VAT_ACCOUNT` ait un remède à l'écran ; sans code, la cellule reste désactivée.
+  Alternative : retirer le code d'office ; écartée (un code choisi ou relu n'est jamais retiré sans geste, AC-3).
+  Précise C-5-24. Réversible.
+- **C-5-25** (validation P3 de 81-5b, 2026-12-05) — Écran des comptes : le champ « Code TVA par défaut » s'affiche
+  quand la liste des codes s'est chargée **et** que le compte porte déjà un défaut, ou que la liste compte un code actif
+  et que la société a au moins une inscription TVA (`GET /vat-settings`, `registrations` non vide ; lecture en échec :
+  affiché, comme le statut illisible de C-5-22) ; jamais si la liste des codes a échoué. L'envoi suit le patron du compte
+  miroir (`mirrorFieldForUpdate`) : la clé seulement si la valeur change. Alternatives : « la liste compte un code »
+  (critère de la fiche avant P3) ; écartée — le jeu suisse est installé à toute société neuve (81-1a AC-9), le champ
+  serait apparu à toute société non assujettie ; le statut à la date du jour (`/vat-settings/status`) ; écarté — un
+  défaut de compte n'est pas daté, et une inscription future ou passée doit permettre de le poser ou de le retirer.
+  Précise C-5-8 et C-5-18. Réversible. Question Q-5-9.
+- **C-5-26** (validation P3 de 81-5b) — Les quatre rôles de TVA se reconnaissent à l'écran des comptes par le même
+  prédicat que le formulaire, `isVatAccountRole` (`vat-lines.ts`, C-5-24) ; la première des deux filles qui en a besoin
+  l'ajoute, l'autre l'importe (règle déjà écrite pour la fonction de libellé d'un code). Alternative : une liste propre
+  à la page des comptes ; écartée (DRY : une troisième copie de `AccountRole::is_vat_account`). Réversible.
+- **C-5-27** (validation P4 de 81-5a, 2026-12-05) — Trois précisions du formulaire. (a) **Prédicat d'affichage
+  unique** : la colonne « Code TVA » du formulaire (C-5-22) et le champ « Code TVA par défaut » de l'écran des comptes
+  (C-5-25) s'affichent par **une** fonction pure, `showVatCodeField({ carriesCode, hasActiveCode, registration })`
+  (`frontend/src/lib/features/vat-codes/vat-code-visibility.ts`), vraie si `carriesCode`, ou si `hasActiveCode` et
+  `registration` ∈ {`registered`, `unknown`} ; `registration` ∈ {`registered`, `not_registered`, `unknown`, `pending`}.
+  Le formulaire tire `registration` du statut à la date (`subject` ou `year_not_set` → `registered`), l'écran des
+  comptes de l'inscription non datée (`registrations` non vide), et ajoute sa condition « liste chargée ». La première
+  des deux filles qui en a besoin l'ajoute, l'autre l'importe (règle de C-5-26). Alternative : deux règles écrites
+  chacune dans son écran ; écartée (DRY, et la valeur « en vol » n'était dite que d'un côté). **81-5b doit s'aligner**
+  (AC-1 de 81-5b : nommer le prédicat). (b) **Groupe d'une ligne dont le code change** : elle quitte son groupe pour
+  celui des bases du nouveau code (le plus petit numéro), sinon le plus petit numéro libre ; « une ligne relue garde son
+  groupe » ne vaut que tant que son code ne change pas (sans quoi `VAT_GROUP_MIXED_CODES`, que l'écran ne permet pas de
+  lever). Précise C-5-3. (c) **Génération par groupe éligible** : un geste sur une base rend son groupe éligible, et la
+  génération s'évalue à chaque changement de ses entrées, arrivées asynchrones comprises (code proposé, statut, taux,
+  cours) ; la colonne qui apparaît fait proposer les comptes déjà posés. Précise C-5-15. Réversible.
+- **C-5-28** (validation P4 de 81-5b, 2026-12-05) — Écran des comptes, quatre précisions. (a) **Chargement** : la liste
+  des codes et les réglages TVA se lisent une fois, dans un `$effect` propre (patron `loadCompany`), non dans celui de
+  `loadAccounts` relancé à chaque coche de `showArchived` ; deux lectures indépendantes à trois états. (b) **Refus du
+  serveur** (`VALIDATION_ERROR` sur `defaultVatCodeId`, `VAT_DEFAULT_ON_VAT_ACCOUNT`) : au pied du formulaire, message
+  du serveur tel quel ; alternative « sous le champ » écartée (aucun champ structuré dans `VALIDATION_ERROR`, il faudrait
+  lire le texte). (c) **Rôle de TVA choisi** : le champ se vide et ne se restaure pas au retour à un autre rôle ; la
+  requête porte alors le rôle et `defaultVatCodeId: null`, que 81-4a doit juger sur l'état résultant (contrôle à T0 ;
+  sinon la story s'arrête et le dit). (d) *Aucun* réemploie `accounts-mirror-none`. Précise C-5-8, C-5-25, C-5-27.
+  Réversible.
+- **C-5-29** (validation P5 de 81-5a, 2026-12-05) — Trois précisions de la règle du geste (C-5-27 c) et du groupe
+  (C-5-27 b). (a) **La marque d'éligibilité est portée par la ligne** (son `uid`), non par le groupe : une ligne sans
+  code n'a pas de groupe, que la proposition crée ; un groupe est éligible s'il compte une base touchée, et un groupe
+  qui compte une ligne dont le `vat` a été relu à l'ouverture est « gardé » (jamais généré tant que son code ne change
+  pas). Alternative : marque par groupe, écartée (rien à marquer au geste du parcours nominal). (b) **Le rattrapage des
+  propositions est borné aux comptes choisis par l'utilisateur dans la session** (registre des demandes différées) :
+  en modification, tous les comptes sont posés au montage et le statut arrive ensuite ; sans cette borne, ouvrir une
+  écriture pour en changer le libellé aurait codé ses lignes. Alternative : rattraper toute ligne sans code ; écartée
+  (écriture silencieuse sur une écriture relue). (c) **Numéro de groupe libre** = porté par aucune ligne, ligne de TVA
+  comprise, quel que soit son code (sans quoi la base passée au code B reprenait le numéro de la ligne de TVA du code
+  A). S'ajoutent deux précisions sans alternative : évaluation de génération idempotente, et statut et taux datés
+  (aucun recalcul sur ceux d'une autre date). Précise C-5-3, C-5-15, C-5-27. Réversible.
+- **C-5-31** (validation P5 de 81-5b, 2026-12-05) — Écran des comptes, deux précisions. (a) **L'envoi du défaut suit
+  l'affichage** : `vatDefaultFieldForCreate(selected, shown)` et `vatDefaultFieldForUpdate(account, selected, shown)`
+  rendent `{}` quand `shown` (le booléen même qui affiche le champ) est faux. Sans quoi le rôle de TVA choisi, qui vide
+  l'état du champ (C-5-28 c), envoyait `null` sur un compte qui porte un défaut alors que la liste des codes était en vol
+  ou en échec — un défaut retiré sur un échec de chargement, contre C-5-8. Dans ce cas, la clé est absente et le refus
+  `VAT_DEFAULT_ON_VAT_ACCOUNT` du serveur s'affiche au pied du formulaire. Alternative : ne vider l'état qu'à champ
+  affiché ; écartée (deux conditions au lieu d'une, et la fonction pure resterait aveugle au masquage). (b) *Aucun* a sa
+  clé, `accounts-vat-default-none`, et ne réemploie plus `accounts-mirror-none` : « Keines » (de-CH) s'accorde à
+  « das Konto », non à « der MWST-Code ». Remplace C-5-28 (d) ; précise C-5-8, C-5-28 c. Réversible.
+- **C-5-32** (validation P6 de 81-5b, 2026-12-05) — Écran des comptes, deux précisions. (a) **Le champ « Code TVA par
+  défaut » est un composant**, `features/accounts/AccountVatDefaultField.svelte` (patron `AccountMirrorField.svelte` :
+  `<select>` natif, `idPrefix` `account-create` / `account-edit`, `data-testid` `{idPrefix}-dialog-vat-default` et
+  `-hint`), et les deux fonctions pures d'envoi sont dans `features/accounts/vat-default.ts` (patron `mirror.ts`).
+  Alternative : deux blocs dans les deux dialogues de la page ; écartée (DRY, page de 1070 lignes, aucun sélecteur
+  nommé pour les tests). (b) **Les lectures des codes et des réglages TVA ne se lancent que pour un rôle qui peut
+  modifier** (`canModify()`) : la consultation n'ouvre aucun dialogue. Alternative : les lire pour tout rôle ;
+  écartée (deux appels sans usage). Précise C-5-28 a. Réversible.
+- **C-5-33** (validation P7 de 81-5b, 2026-12-05) — Écran des comptes, deux précisions. (a) **Les options du champ « Code
+  TVA par défaut » se calculent depuis le défaut du compte ouvert** (propriété `current` du composant, fonction pure
+  `vatDefaultOptions(codes, current)` de `features/accounts/vat-default.ts` : codes actifs, plus `current` s'il est
+  inactif), non depuis la valeur courante du `<select>`, et sans l'effet d'`AccountMirrorField` qui vide une valeur
+  absente des candidats. Alternative : options tirées de `value` ; écartée (l'option du code inactif disparaîtrait au
+  premier changement de choix, sans retour possible). (b) **Le second compte de l'étape « rôle de TVA + `null` » de
+  l'E2E est un compte de passif** : les rôles autres que `DefaultRevenue` n'admettent que l'actif ou le passif
+  (`accepts_account_type`), un compte de produit recevrait `ACCOUNT_ROLE_INVALID_FOR_TYPE`. Précise C-5-32 a.
+  Réversible.
+
+### Story tva1-5b — développement (2026-12-05)
+
+- **C-5b-dev-1** — *Contexte* : AC-1, source de `registration` et règle « liste chargée ». *Retenu* : le type des
+  lectures à trois états (`Lecture<T>` : `pending`, `loaded`, `failed`), `registrationOf(settings)` et
+  `vatDefaultShown(codes, settings, current)` sont des fonctions pures de `features/accounts/vat-default.ts`, testées
+  seules (tableau de vérité) ; la page ne fait que lire et appeler. *Alternatives* : la règle écrite dans la page en
+  `$derived` (non testable sans monter la page). *Réversibilité* : totale.
+- **C-5b-dev-2** — *Contexte* : C-5-26, `vat-lines.ts` absent (81-5a non fusionnée). *Retenu* : le fichier est créé avec
+  le seul `isVatAccountRole(role: string | null)` et son test ; `isVatTaxRole` et les fonctions du formulaire restent à
+  81-5a, qui ajoute au fichier sans recopier. `vat-code-visibility.ts` (`showVatCodeField`) est créé de même, à la
+  signature de 81-5a AC-1. *Alternatives* : poser aussi `isVatTaxRole` (code sans usage ici). *Réversibilité* : totale.
+- **C-5b-dev-3** — *Contexte* : AC-1, « le choix d'un rôle de TVA vide le champ » (C-5-28 c). *Retenu* : le vidage est un
+  `$effect` du composant (`disabled` vrai → `value = ''`), si bien que le banc le teste sans la page ; la page ne passe
+  que `disabled = isVatAccountRole(rôle)`. *Alternatives* : effet dans la page, deux fois (création, modification).
+  *Réversibilité* : totale.
+- **C-5b-dev-4** — *Contexte* : AC-1, libellé d'une option. *Retenu* : « code — libellé » (`codeLabel` de 81-1b) ; un code
+  inactif posé s'affiche sans marque « (inactif) », faute de clé prévue par la fiche. *Alternatives* : une clé de plus
+  pour la marque. *Réversibilité* : totale (ajout d'une clé).
+- **C-5b-dev-5** — *Contexte* : AC-5, constat « avant » de l'E2E. *Retenu* : le grand livre se lit sur un compte de
+  produit neuf, le journal sur un seul jour de l'exercice propre au passage (dérivé de l'horodatage), après une
+  écriture sans code ce jour-là ; une écriture codée d'une autre spec du même passage ne fausse ainsi pas l'« avant ».
+  *Alternatives* : journal sur tout l'exercice (fragile dès qu'une autre spec code une ligne). *Réversibilité* : totale.
+- **C-5b-dev-6** — *Contexte* : AC-2, tests Rust. *Retenu* : les codes sont posés en SQL direct (la société seedée n'en
+  porte aucun) ; la ligne codée de la société passe par `journal_entries::create` avec `vat` (chemin réel de 81-4a), la
+  ligne au code étranger par un `UPDATE` (avec `vat_role`, `vat_group`). Test neuf `tests/ligne_codee.rs`, patron de
+  `tests/documents.rs`. *Réversibilité* : totale.
+- **C-5b-dev-7** — *Contexte* : AC-4, G29. *Retenu* : `\subsubsection{Code TVA par défaut}` sous *Ajout d'un compte*
+  (étiquette `sec:code-tva-defaut`), `\paragraph` pour les rôles différés sous *Rôles des comptes*, une puce au grand
+  livre et un `\paragraph` au journal ; aucun `\section`. *Réversibilité* : totale.
+- **C-5b-dev-8** — *Contexte* : AC-3, place des clés. *Retenu* : un bloc propre à la story en fin des quatre catalogues,
+  les deux clés `account-role-*` des rôles différés comprises (et non à côté des dix autres rôles) : règle des fichiers
+  communs, un bloc par epic. *Réversibilité* : totale.
+
+## Questions produit
+
+- **Q-5-1** (tva1-5) — La ligne de TVA se génère-t-elle d'office (conception § 12 : « générée et liée ») ou par un
+  bouton ? *Proposition suivie* : d'office, retirable, non regénérée pour le groupe une fois retirée.
+  **Tranchée** (validation P6 de 81-5a, 2026-12-05, C-0-5) : par un bouton explicite du groupe, « Ajouter la ligne de
+  TVA », calculée une fois et jamais recalculée d'office.
+- **Q-5-2** (tva1-5) — Compte de la ligne générée par le rôle du compte, alors que l'assistant d'achat emploie la
+  désignation des réglages de facturation (deux réglages qui peuvent diverger). *Proposition suivie* : le rôle
+  (C-5-2, C-4-17) ; l'écart des deux réglages se dit au manuel.
+- **Q-5-3** (tva1-5) — Part non déductible au compte de la première base du groupe. *Proposition suivie* : oui (C-5-5).
+- **Q-5-4** (tva1-5) — Code TVA absent des exports CSV et PDF du grand livre et du journal. *Proposition suivie* : oui
+  jusqu'à TVA-3 (C-5-7).
+- **Q-5-5** (tva1-5) — Lignes de l'assistant d'achat codées par la proposition ; non codées si le compte désigné n'a
+  pas le rôle `VatRecoverable`. *Proposition suivie* : oui (C-5-9), le calcul de l'assistant étant repris en TVA-2.1.
+- **Q-5-6** (tva1-5) — Découper 81-5 en 5a / 5b (dix stories à l'epic). *Proposition suivie* : non découpée à la fiche ;
+  la validation tranche (C-5-13).
+- **Q-5-7** (tva1-5) — L'epic compte dix stories (81-5 découpée en 81-5a et 81-5b). *Proposition suivie* : oui, découpée
+  (C-5-21) ; dépasse la borne de six stories des epics de correction, mais l'Epic 81 est un epic de fonctionnalité nouvelle.
+- **Q-5-8** (tva1-5a, validation P3) — Une société qui n'est pas inscrite à la TVA, mais dont le jeu suisse est installé,
+  ne voit-elle ni la colonne « Code TVA », ni l'avis de non-assujettissement sur ses écritures ? *Proposition suivie* :
+  oui, sauf si une ligne porte déjà un code (C-5-22) ; une société inscrite sans année réglée voit la colonne et l'avis.
+- **Q-5-9** (tva1-5b, validation P3) — Le champ « Code TVA par défaut » de l'écran des comptes est-il masqué pour une
+  société qui n'a aucune inscription TVA (jeu suisse installé ou non), sauf sur un compte qui porte déjà un défaut ?
+  *Proposition suivie* : oui (C-5-25) ; le critère est l'inscription, quelle qu'en soit la période, et non le statut à
+  la date du jour.
 ### Story 81-1c — Codes lisibles et chiffres datés (fiche du 2026-12-05, suspendue — conception à arrêter)
 
 - **C-1c-1** (81-1c) — Jeu suisse de vingt-cinq codes lisibles (décision de conception du 2026-12-05). Écarts : `APSETR`

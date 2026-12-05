@@ -1471,7 +1471,11 @@ const ATTENDU = {
 	// assistant d'achat +1, phrase sans taux à la date ; page des articles +2, « (hors
 	// vigueur) » et son refus), relevé par la garde (« expected 4409 to be 4406 »). Périmètre :
 	// de la base de la branche (`da489fe9c`, 4406) au commit du code.
-	sitesTotal: 4409,
+	// Story 81-5b (#396, AC-3) : **4409 → 4414** (+5 : `AccountVatDefaultField` +3 — libellé,
+	// *Aucun*, phrase du compte de TVA ; `GeneralLedgerView` +1, branche `vat` de `columnLabel` ;
+	// `JournalReportView` +1, nom de la cellule du code), relevé par la garde (« expected 4414 to
+	// be 4409 »). Périmètre : de la base de la branche (`c5c545b94`, 4409) au commit du code.
+	sitesTotal: 4414,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	sitesNonResolus: 32,
@@ -1717,7 +1721,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 	'account-role-': [
 		'receivable', 'default-revenue', 'payable', 'vat-recoverable', 'vat-payable',
 		'vat-settlement', 'equity-capital', 'equity-other', 'retained-earnings',
-		'current-year-result', 'none', 'archived-hint'
+		'current-year-result', 'none', 'archived-hint',
+		// Story 81-5b (AC-1) — les deux rôles différés.
+		'vat-payable-deferred', 'vat-recoverable-deferred'
 	],
 	// routes/(app)/contacts/+page.svelte:646, :732, :829 — ternaire de littéraux
 	'contact-type-': ['personne', 'entreprise'],

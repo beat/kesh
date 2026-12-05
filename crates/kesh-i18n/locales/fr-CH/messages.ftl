@@ -5237,3 +5237,13 @@ reports-account-info-no-movement = Aucun mouvement sur l'exercice jusqu'au { $da
 reports-account-info-no-movement-at = Aucun mouvement jusqu'au { $date }.
 reports-account-info-ledger = Ouvrir le grand livre
 common-link-new-tab = (s'ouvre dans un nouvel onglet)
+
+## Story 81-5b (Epic TVA-1, #396) — code TVA par défaut d'un compte, rôles différés,
+## code TVA de la ligne au grand livre et au journal.
+accounts-vat-default-label = Code TVA par défaut
+accounts-vat-default-none = Aucun
+accounts-vat-default-vat-account-hint = Un compte de TVA ne porte pas de code TVA par défaut.
+account-role-vat-payable-deferred = TVA due sur créances ouvertes
+account-role-vat-recoverable-deferred = Impôt préalable sur dettes ouvertes
+reports-ledger-column-vat-code = Code TVA
+reports-journal-vat-code = Code TVA { $code }

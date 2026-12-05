@@ -2938,6 +2938,7 @@ mod tests {
                         amount_currency: None,
                         exchange_rate: None,
                         rate_source: None,
+                        vat_code: None,
                     }],
                 }]
             };
@@ -3588,6 +3589,7 @@ mod tests {
                             amount_currency: None,
                             exchange_rate: None,
                             rate_source: None,
+                            vat_code: None,
                         },
                         JournalEntryLineRow {
                             account_id: 2,
@@ -3600,6 +3602,7 @@ mod tests {
                             amount_currency: None,
                             exchange_rate: None,
                             rate_source: None,
+                            vat_code: None,
                         },
                     ],
                 })
@@ -3652,6 +3655,7 @@ mod tests {
             rate_source: None,
             running_balance_currency: None,
             has_documents: false,
+            vat_code: None,
         }
     }
 
