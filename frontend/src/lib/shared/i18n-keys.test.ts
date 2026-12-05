@@ -26,6 +26,10 @@ import { describe, it, expect } from 'vitest';
 import { IMPORT_ERROR_LABELS } from '$lib/features/imported-supplier-invoices/error-label';
 import { CSV_LINE_ERROR_LABELS } from '$lib/features/bank-import/csv-line-error-label';
 import { MANUAL_STATEMENT_REASON_LABELS } from '$lib/features/bank-import/manual-statement-reason-label';
+import {
+	VAT_SETTINGS_REFUSAL_LABELS,
+	VAT_SETTINGS_WARNING_LABELS,
+} from '$lib/features/vat-settings/vat-settings-labels';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1445,7 +1449,13 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
-	sitesTotal: 4233,
+	// Story tva1-3 (Epic TVA-1, 2026-12-04) : **4114 → 4198** (+ 84 : l'écran *Paramètres → TVA*,
+	// ses libellés et la carte de *Paramètres*), relevé par la garde (« expected 4198 to be
+	// 4114 ») ; `sitesNonResolus` et `relais` inchangés. À recompter à la fusion des stories de
+	// l'epic. Périmètre : de la base de la branche (4114) à sa tête.
+	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a) dans la branche de la 81-3 (2026-12-05) : les deux côtés
+	// gardés, 4233 + 84 = **4317**, relevé par la garde.
+	sitesTotal: 4317,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1454,13 +1464,20 @@ const ATTENDU = {
 	// Story v016-2b (#816, AC-24) : **11 → 12** — `lib/features/bank-import/
 	// manual-statement-reason-label.ts` (`bank-import-manual-reason-`), table littérale des
 	// `reason` d'un refus `BANK_STATEMENT_INVALID`, même patron.
-	sitesGabarit: 12,
+	// Story tva1-3 (AC-16, C-3-27) : **12 → 14** — `lib/features/vat-settings/
+	// vat-settings-labels.ts` (`vat-settings-warning-`, `vat-settings-refusal-`), les deux tables
+	// littérales des avertissements et des refus des réglages TVA, même patron.
+	sitesGabarit: 14,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 10 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 12 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ *
+ * (Story tva1-3 : 10 → 12, avec `vat-settings-warning-` et `vat-settings-refusal-` — les
+ * codes d'avertissement et de refus des réglages TVA ; ce qui les lie au serveur est G28 de
+ * `crates/kesh-api/tests/textes_coherents.rs`.)
  *
  * (Story 26-1 : 8 → 9, avec `bank-import-csv-errors-` — les six codes d'erreur de ligne
  * de l'import CSV, dont `amount-sign-mismatch`.)
@@ -1525,6 +1542,20 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
 		'unknown-direction'
+	],
+	// Story tva1-3 (AC-16, C-3-27) — `lib/features/vat-settings/vat-settings-labels.ts`.
+	'vat-settings-warning-': [
+		'net-tax-rate-too-early', 'net-tax-rate-thresholds', 'effective-too-early',
+		'flat-rate-too-short', 'flat-rate-periodicity-unconfirmed', 'new-registrant-net-tax-rate',
+		'announcement-deadline-passed', 'yearly-too-short', 'yearly-return-too-early',
+		'yearly-conditions', 'monthly-conditions', 'consideration-too-short',
+		'received-not-authorized', 'mid-year-change', 'transition-entries-not-proposed',
+		'year-not-registered', 'year-partially-registered', 'registration-years-not-set',
+		'exemption-threshold'
+	],
+	'vat-settings-refusal-': [
+		'periodicity-incompatible', 'flat-rate-not-allowed', 'registration-overlap', 'year-filed',
+		'reason-required'
 	]
 };
 
@@ -1581,7 +1612,10 @@ const CARDINALITES: Record<string, number> = {
 	// Story 26-1 : LUE depuis la production, comme la carte des erreurs d'import.
 	'bank-import-csv-errors-': Object.keys(CSV_LINE_ERROR_LABELS).length,
 	// Story v016-2b (#816) : LUE depuis la production, comme les deux précédentes.
-	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length
+	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length,
+	// Story tva1-3 (AC-16) : LUES depuis la production, comme les trois précédentes.
+	'vat-settings-warning-': Object.keys(VAT_SETTINGS_WARNING_LABELS).length,
+	'vat-settings-refusal-': Object.keys(VAT_SETTINGS_REFUSAL_LABELS).length
 };
 
 /**
@@ -1672,7 +1706,9 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'routes/(app)/settings/vat-rates/+page.svelte  vat-category-',
 	'lib/features/imported-supplier-invoices/error-label.ts  imported-supplier-invoices-error-',
 	'lib/features/bank-import/csv-line-error-label.ts  bank-import-csv-errors-',
-	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-'
+	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-',
+	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-warning-',
+	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-refusal-'
 ];
 
 /**
@@ -1873,7 +1909,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 10 préfixes dynamiques sont déclarés, et leurs 12 sites confrontés', () => {
+	it('les 12 préfixes dynamiques sont déclarés, et leurs 14 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

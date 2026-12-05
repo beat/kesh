@@ -552,7 +552,13 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `conforme` **158**, `ecartee` **21**, relevés par la garde (« expected 179 to be 178 »).
 // **186** (fusion de l'Epic 74, PR #1861, dans release/2026-12-05, 2026-12-04) : 185 (main v0.23.1 et Epic 67) + 1
 // (Epic 74 : 178 → 179) ; `conforme` **165** (164 + 1), `ecartee` **21**, confirmés par la garde (vitest ciblé, 2026-12-04).
-const CANDIDATES_ATTENDUES = 186;
+// **187** (story tva1-3, 2026-12-04) : 178 + 9 (`warningText`, `refusalText`, `methodLabel`,
+// `periodicityLabel`, `considerationLabel`, `natureLabel`, `coverageLabel`, `vatNumberDisplay` de
+// `vat-settings-labels.ts`, `statusText` de `VatSettingsScreen.svelte`, tous par `i18nMsg`) ;
+// `conforme` **166** (157 + 9), `ecartee` **21**, relevés par la garde (« expected 187 to be 178 »).
+// **195** (reprise de l'Epic 81 dans la branche de la 81-3, 2026-12-05) : 186 (epic) + 9 (81-3) ;
+// `conforme` **174** (165 + 9), `ecartee` **21**, relevés par la garde.
+const CANDIDATES_ATTENDUES = 195;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1069,7 +1075,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 165 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 174 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

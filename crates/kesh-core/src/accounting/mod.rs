@@ -23,6 +23,7 @@ pub mod purchase;
 pub mod vat;
 pub mod vat_codes;
 pub mod vat_lines;
+pub mod vat_settings;
 
 pub use balance::{
     BalancedEntry, Journal, JournalEntryDraft, JournalEntryLineDraft, fx_line_error, validate,
