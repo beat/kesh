@@ -321,7 +321,9 @@ compris) ou d'un paiement fournisseur, l'annulation d'une facture fournisseur, l
 dé-rapprochement d'une transaction --- tombent sous la borne quand l'origine est gelée~: elles sont
 refusées, et il faut \textbf{lever le gel d'abord}. Le refus n'est découvert qu'au clic~: les écrans
 qui annoncent d'avance qu'une annulation ou un lettrage est impossible ne tiennent pas encore compte
-du gel, sauf la fiche d'un lettrage, qui le dit pour \emph{Délettrer}.
+du gel, sauf la fiche d'un lettrage, qui le dit pour \emph{Délettrer}, et la fiche d'une
+écriture, qui dit pourquoi elle est figée et ce qui reste permis
+(\S\ref{sec:ecriture-lecture-seule}).
 
 Le gel s'applique aussi aux lots~: une acceptation par lot du rapprochement bancaire refuse la
 proposition dont l'écriture tomberait sur un compte gelé, et accepte les autres.

@@ -437,7 +437,25 @@ Corps : celui du `POST`, plus la version lue — `{ "entryDate", "journal", "des
 
 Chaque modification effective est **tracée** au journal d'audit (`journal_entry.updated`), avec l'état **avant et après**, lignes comprises — et **la clé** qui l'a faite, quand c'est une clé.
 
-`GET /journal-entries/{id}` porte de quoi décider avant d'essayer : `modifiable`, et, quand il vaut `false`, `modificationBlockedBy` (le motif) et `modificationBlockedLabel` (numéro de pièce, nom de l'exercice postérieur clos, borne du verrou ou code de lettrage). ⚠️ Ce motif ne voit que l'état **présent** : le corps, la nouvelle date et la version ne sont contrôlés qu'au `PUT`.
+`GET /journal-entries/{id}` porte de quoi décider avant d'essayer : `modifiable`, et, quand il vaut `false`, `modificationBlockedBy` (le motif) et `modificationBlockedLabel` (numéro de pièce, nom de l'exercice postérieur clos, numéro du compte gelé, borne du verrou ou code de lettrage). `modificationBlockedBy` prend l'une de **quatorze** valeurs ; la quatorzième, `ACCOUNT_FROZEN_FULL` *(depuis la release de l'Epic 88)*, dit qu'une ligne porte un compte **gelé complètement** à la date de l'écriture — son étiquette est le numéro du compte, et elle parle juste avant `PERIOD_LOCKED`. ⚠️ Ce motif ne voit que l'état **présent** : le corps, la nouvelle date et la version ne sont contrôlés qu'au `PUT`.
+
+**`editPermission`** *(champ additif, depuis la release de l'Epic 88)* — sur ce `GET` seul (ni la liste, ni les réponses du `POST` et du `PUT`), ce que les **gels** de l'écriture permettent, geste par geste, et la liste des gels actifs :
+
+```json
+"editPermission": {
+  "amounts":         { "verdict": "refused", "cause": { "code": "ACCOUNT_FROZEN_AMOUNTS", "label": "1020", "details": { "accountId": 12, "accountNumber": "1020", "through": "2026-03-31" } } },
+  "vatAttributes":   { "verdict": "allowed", "cause": null },
+  "otherAttributes": { "verdict": "allowed", "cause": null },
+  "freezes": [ { "code": "ACCOUNT_FROZEN_AMOUNTS", "label": "1020", "details": { … } } ]
+}
+```
+
+- `amounts` : créer, supprimer, changer la date, un compte, un montant ou les lignes ; `vatAttributes` : les attributs de TVA d'une ligne ; `otherAttributes` : journal, libellé, comptes analytiques.
+- `verdict` : `allowed`, `needsAcknowledgement` (permis avec l'accusé de l'Administrateur, dans les seuls gestes qui l'offrent — le changement de compte analytique d'une facture ; le `PUT` d'une écriture n'en a pas et refuse) ou `refused`. Pour chaque geste, le verdict **le plus strict** des gels actifs, et sa cause.
+- Codes de cause : `FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN_FULL`, `PERIOD_LOCKED`, `ACCOUNT_FROZEN_AMOUNTS` (`VAT_RETURN_FILED` réservé). ⚠️ Ce sont des **causes d'écran**, non des codes d'erreur : le refus HTTP d'un gel de compte reste `409 ACCOUNT_FROZEN`. `label` est non traduit (nom de l'exercice, borne `AAAA-MM-JJ`, numéro du compte) ; `details` vaut `{ "accountId", "accountNumber", "through" }` pour un gel de compte, `{ "through" }` pour le verrou de période, `{ "fiscalYearName" }` pour un exercice, `null` sinon.
+- `freezes` : tous les gels actifs, du plus strict au moins strict.
+
+⚠️ `modifiable: true` n'ouvre pas tous les gestes : sous **gel des montants**, l'écriture reste modifiable (journal, libellé, comptes analytiques) et `editPermission.amounts` dit qu'on n'y déplace ni ne supprime rien. Réciproquement, `editPermission` ne décrit que les **gels** : un verdict `allowed` n'ouvre pas un geste que `modifiable: false` ferme pour un autre motif (pièce, réévaluation, lettrage, contre-passation).
 
 Refus, **dans l'ordre où ils parlent** — 18 lignes :
 
@@ -485,7 +503,7 @@ Les autres refus sont ceux de la contre-passation, dont `400 PERIOD_LOCKED` si c
 
 **Ouverte aux clés API** en écriture (`read-write`). *(Depuis la v0.13.0 ; de la v0.12.0 à la v0.12.1, ce `DELETE` rendait toujours `409 ENTRY_IS_POSTED`, code **retiré** depuis.)*
 
-Une écriture se supprime **dans le même cadre qu'elle se modifie** : exercice ouvert, aucun exercice postérieur clôturé, aucune pièce, pas une contre-passation ni une écriture contre-passée, pas le paiement d'une facture fournisseur annulée, date **postérieure** à la période verrouillée, aucune ligne lettrée. Le motif de `GET /journal-entries/{id}` (`modifiable`, `modificationBlockedBy`) vaut aussi pour la suppression. Réponse : `204`, sans corps.
+Une écriture se supprime **dans le même cadre qu'elle se modifie** : exercice ouvert, aucun exercice postérieur clôturé, aucune pièce, pas une contre-passation ni une écriture contre-passée, pas le paiement d'une facture fournisseur annulée, date **postérieure** à la période verrouillée, aucune ligne lettrée. Le motif de `GET /journal-entries/{id}` (`modifiable`, `modificationBlockedBy`) vaut aussi pour la suppression — à une exception près : le **gel des montants** d'un compte refuse la suppression (`409 ACCOUNT_FROZEN`) sans fermer la modification d'attributs, si bien que `modifiable` reste `true` ; `editPermission.amounts` le dit (`refused`). Réponse : `204`, sans corps.
 
 La suppression est **tracée** au journal d'audit (`journal_entry.deleted`), avec le **contenu complet** de l'écriture, lignes comprises — et **la clé** qui l'a faite, quand c'est une clé. ⚠️ **Le numéro n'est jamais réattribué** : la suppression laisse un trou dans la numérotation de l'exercice, que la trace d'audit explique.
 
