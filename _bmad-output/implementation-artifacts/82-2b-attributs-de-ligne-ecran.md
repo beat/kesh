@@ -335,8 +335,9 @@ offert à tort ne laisse jamais passer un geste refusé, il mène à un refus du
   `line-attributes-<lineId>-vat-code`, `-option-<code>`, `-none`), chargé à la date de l'écriture, `stored` gardé et
   marqué quand il est devenu inactif, « (défaut du compte) » sur le défaut du compte, aucun « Selon compte » — le
   comportement du composant lui-même n'est pas re-testé (81-1d le couvre) ; **codes de test tirés de la fixture
-  `jeu-suisse.test-helper.ts` de 81-1d ou d'une fixture propre, retrouvés par code lisible (`par(codes, 'TVA')` du helper, qui lève si le code manque) ou par genre et catégorie
-  (un `find` local : le helper n'en a pas, *validation PA1, L5*), jamais par un ancien nom (`VN`, `400N`…)** ; base déclarée
+  `jeu-suisse.test-helper.ts` de 81-1d ou d'une fixture propre, retrouvés par genre et catégorie, par un `find` local (le helper n'a pas de recherche par genre, *validation PA1, L5*) ;
+  `par(codes, 'TVA')` du helper, qui cherche par nom écrit en dur, n'est pas employé (règle de la ligne 352, *validation PA2, M1*) ;
+  jamais par un ancien nom (`VN`, `400N`…)** ; base déclarée
   seulement sur une ligne `tax`) ; **ligne `tax` : `accountType` du sélecteur à `null`, un code de vente ou d'achat en
   tête et non sous « Autres codes… »** ; **liste des codes** : `loading` (cellules désactivées, phrase), `error`
   (phrase, *Réessayer* rejoue `recharger()`, libellé et projet ouverts, aucun `vat` envoyé), `loaded` (cellules actives)
@@ -737,3 +738,23 @@ cette fille.
   `vat-entry-warnings.ts`) sont absentes du code et attendues de sa fiche ; sa fiche ne cite pas `VatCodeSelect` (la colonne de
   code du formulaire n'est pas adaptée à 81-1d : hors périmètre de cette fiche, signalé). Signal de splitting : aucun
   (deux modules, défauts neufs). Statut laissé `drafted` : des MEDIUM appellent une passe de contrôle de ce commit.
+- 2026-12-05 — **Validation PA2** (passe ciblée, une lentille : chasseur de régressions, contexte frais ; périmètre la
+  seule remédiation de PA1, commit `5c9c49028` ; rapport `82-2b-validate-pA2.md`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  0 LOW** avant remédiation. (M1) la remédiation L5 de PA1 prescrivait en premier choix de retrouver le code de test par
+  `par(codes, 'TVA')`, nom écrit en dur d'un code du jeu de 81-1c, alors que la ligne 352 interdit « un nom écrit en
+  dur » et que la règle de robustesse au renommage (consignes de l'epic) le proscrit : remédié, la fiche ne prescrit plus
+  que la recherche par genre et catégorie (`find` local), `par` n'est pas employé. Vérifié au code, sans écart : les
+  trois affirmations de la remédiation M1 (`GENRES_PAR_TYPE_DE_COMPTE` `vat-code-select.ts:25-30`, `sans type = aucun
+  filtre` `:112`, le refus `VAT_GROUP_MIXED_CODES` exige le même code dans un groupe, `vat_lines.rs:698`) ; M2
+  (`CodesALaDate` `etat` `:45`, `dernierEchec` `:92-93`, `texteDeValeur` rend `#${value}` `vat-code-select.ts:274`,
+  dédoublonnage de `charger` `:57`, `:65`) ; L1 (lignes `:539`, `:275-278`, `:353`, `:458`, `<h1>` `:634` / `:650`,
+  `modification_guard` `:1824`, `edit_permission` `:331`, `reversal_blocked_by` `:303`, `modification_blocked_by` `:322`,
+  fusions `24b61c6ce` et 88-2 ancêtre de la branche) ; L2 (prop `hint` `VatCodeSelect.svelte:59`, `:249`, `:309` ; aucun
+  autre `aria-describedby` accepté) ; L4 (`CLASSE_LISTE` `max-h-60 w-full overflow-auto`) ; L5 (`swiss-set`
+  `vat_codes.rs:871`, spec `account-vat-default-reports.spec.ts:130`, `par` `jeu-suisse.test-helper.ts:98`, option
+  `-others` et `-option-<code>` `VatCodeSelect.svelte`) ; L7 (labels `sec:selecteur-code-tva` `rapports-comptables.tex:647`,
+  `sec:ecriture-lecture-seule` `ecritures-comptables.tex:176`) ; C-82-2-34 et C-82-2-35 présents dans la fiche (la fiche
+  porte ses choix, registre `epic-82-choix-autonomes.md` :71). Pas de « limite provisoire » ; les anciens noms de code n'apparaissent
+  que dans la ligne de dépendance 81-1c (`:33`) et dans les interdictions (`:340`). Statut laissé `drafted` : un MEDIUM remédié appelle une passe de contrôle.
+  Axes non exercés : aucune compilation ni test (revue statique, consignes) ; `Dialog.Content` du dialogue (spécifié,
+  non encore écrit) ; comportement réel de bits-ui sous overflow ; PDF du manuel ; 81-5a (`drafted`, non relue).
