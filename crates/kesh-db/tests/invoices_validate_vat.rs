@@ -1392,6 +1392,7 @@ mod garde_usage_comptes_reglage {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: kesh_db::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,

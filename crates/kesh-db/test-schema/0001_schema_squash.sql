@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 102 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 103 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -131,6 +131,7 @@ CREATE TABLE `accounts` (
   `fx_gain_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte de gains de change propre (accounts.id, sans FK), NULL = réglage de la société',
   `fx_loss_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte de pertes de change propre (accounts.id, sans FK), NULL = réglage de la société',
   `mirror_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte miroir de présentation (accounts.id, sans FK), NULL = aucun',
+  `default_vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA proposé à la saisie (vat_codes.id), NULL = aucun',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_accounts_company_number` (`company_id`,`number`),
   UNIQUE KEY `uq_accounts_company_singleton_role` (`company_id`,`singleton_role`),
@@ -138,16 +139,18 @@ CREATE TABLE `accounts` (
   KEY `idx_accounts_fx_gain` (`company_id`,`fx_gain_account_id`),
   KEY `idx_accounts_fx_loss` (`company_id`,`fx_loss_account_id`),
   KEY `idx_accounts_mirror` (`company_id`,`mirror_account_id`),
+  KEY `fk_accounts_default_vat_code` (`default_vat_code_id`),
   CONSTRAINT `fk_accounts_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_accounts_default_vat_code` FOREIGN KEY (`default_vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `fk_accounts_parent` FOREIGN KEY (`parent_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `chk_accounts_type` CHECK (cast(`account_type` as char charset binary) in (cast('Asset' as char charset binary),cast('Liability' as char charset binary),cast('Revenue' as char charset binary),cast('Expense' as char charset binary))),
   CONSTRAINT `chk_accounts_number_nonempty` CHECK (char_length(trim(`number`)) > 0),
   CONSTRAINT `chk_accounts_name_nonempty` CHECK (char_length(trim(`name`)) > 0),
-  CONSTRAINT `chk_accounts_role` CHECK (`role` is null or cast(`role` as char charset binary) in (cast('Receivable' as char charset binary),cast('DefaultRevenue' as char charset binary),cast('Payable' as char charset binary),cast('VatRecoverable' as char charset binary),cast('VatPayable' as char charset binary),cast('VatSettlement' as char charset binary),cast('EquityCapital' as char charset binary),cast('EquityOther' as char charset binary),cast('RetainedEarnings' as char charset binary),cast('CurrentYearResult' as char charset binary))),
   CONSTRAINT `chk_accounts_currency_format` CHECK (`currency` is null or cast(`currency` as char charset binary) regexp '^[A-Z]{3}$'),
   CONSTRAINT `chk_accounts_currency_not_base` CHECK (`currency` is null or cast(`currency` as char charset binary) <> cast('CHF' as char charset binary)),
   CONSTRAINT `chk_accounts_fx_own_pair` CHECK (`fx_gain_account_id` is null = (`fx_loss_account_id` is null)),
-  CONSTRAINT `chk_accounts_fx_own_foreign` CHECK (`fx_gain_account_id` is null or `currency` is not null)
+  CONSTRAINT `chk_accounts_fx_own_foreign` CHECK (`fx_gain_account_id` is null or `currency` is not null),
+  CONSTRAINT `chk_accounts_role` CHECK (`role` is null or cast(`role` as char charset binary) in (cast('Receivable' as char charset binary),cast('DefaultRevenue' as char charset binary),cast('Payable' as char charset binary),cast('VatRecoverable' as char charset binary),cast('VatPayable' as char charset binary),cast('VatSettlement' as char charset binary),cast('EquityCapital' as char charset binary),cast('EquityOther' as char charset binary),cast('RetainedEarnings' as char charset binary),cast('CurrentYearResult' as char charset binary),cast('VatPayableDeferred' as char charset binary),cast('VatRecoverableDeferred' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `api_keys`;
@@ -974,6 +977,10 @@ CREATE TABLE `journal_entry_lines` (
   `amount_currency` decimal(19,4) DEFAULT NULL COMMENT 'Montant en devise du compte, NULL = ligne en devise principale',
   `exchange_rate` decimal(20,10) DEFAULT NULL COMMENT 'Cours par unité de devise, NULL = ligne en devise principale',
   `rate_source` varchar(12) DEFAULT NULL COMMENT 'Provenance du cours (afc, manual, revaluation), NULL = ligne en devise principale',
+  `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA de la ligne (vat_codes.id), NULL = ligne sans TVA',
+  `vat_role` varchar(16) DEFAULT NULL COMMENT 'Rôle TVA : base, tax, base_deferred, tax_deferred ; NULL = ligne sans TVA',
+  `vat_group` smallint(6) DEFAULT NULL COMMENT 'Groupe propre à l''écriture qui lie une ligne de TVA à sa base (1-999)',
+  `vat_base_amount` decimal(19,4) DEFAULT NULL COMMENT 'Base déclarée (CHF, positive) d''une ligne de TVA sans base dans l''écriture',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_jel_entry_order` (`entry_id`,`line_order`),
   KEY `idx_jel_entry` (`entry_id`),
@@ -981,9 +988,11 @@ CREATE TABLE `journal_entry_lines` (
   KEY `idx_jel_project` (`project_id`),
   KEY `idx_jel_account_lettering` (`account_id`,`lettering_key`),
   KEY `idx_jel_lettering` (`lettering_key`),
+  KEY `idx_jel_vat_code` (`vat_code_id`,`entry_id`),
   CONSTRAINT `fk_jel_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `fk_jel_entry` FOREIGN KEY (`entry_id`) REFERENCES `journal_entries` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jel_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`),
+  CONSTRAINT `fk_jel_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_jel_debit_credit_exclusive` CHECK (`debit` = 0 and `credit` > 0 or `debit` > 0 and `credit` = 0),
   CONSTRAINT `chk_jel_debit_nonneg` CHECK (`debit` >= 0),
   CONSTRAINT `chk_jel_credit_nonneg` CHECK (`credit` >= 0),
@@ -993,7 +1002,11 @@ CREATE TABLE `journal_entry_lines` (
   CONSTRAINT `chk_jel_fx_rate_source` CHECK (`rate_source` is null or cast(`rate_source` as char charset binary) in ('afc','manual','revaluation')),
   CONSTRAINT `chk_jel_fx_amount` CHECK (`amount_currency` is null or cast(`rate_source` as char charset binary) = 'revaluation' and `amount_currency` = 0 or `rate_source` is not null and cast(`rate_source` as char charset binary) <> 'revaluation' and `amount_currency` > 0),
   CONSTRAINT `chk_jel_fx_rate` CHECK (`exchange_rate` is null or `exchange_rate` > 0),
-  CONSTRAINT `chk_jel_fx_chf` CHECK (`amount_currency` is null or cast(`rate_source` as char charset binary) = 'revaluation' or `debit` + `credit` = round(`amount_currency` * `exchange_rate`,2))
+  CONSTRAINT `chk_jel_fx_chf` CHECK (`amount_currency` is null or cast(`rate_source` as char charset binary) = 'revaluation' or `debit` + `credit` = round(`amount_currency` * `exchange_rate`,2)),
+  CONSTRAINT `chk_jel_vat_role` CHECK (`vat_role` is null or cast(`vat_role` as char charset binary) in (cast('base' as char charset binary),cast('tax' as char charset binary),cast('base_deferred' as char charset binary),cast('tax_deferred' as char charset binary))),
+  CONSTRAINT `chk_jel_vat_all_or_none` CHECK (`vat_code_id` is null and `vat_role` is null and `vat_group` is null and `vat_base_amount` is null or `vat_code_id` is not null and `vat_role` is not null and `vat_group` is not null),
+  CONSTRAINT `chk_jel_vat_group` CHECK (`vat_group` is null or `vat_group` between 1 and 999),
+  CONSTRAINT `chk_jel_vat_base_amount` CHECK (`vat_base_amount` is null or `vat_base_amount` > 0 and cast(`vat_role` as char charset binary) in (cast('tax' as char charset binary),cast('tax_deferred' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entry_number_sequences`;

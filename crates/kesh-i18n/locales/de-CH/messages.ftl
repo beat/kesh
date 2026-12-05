@@ -4867,6 +4867,13 @@ audit-log-action-vat-code-swiss-set-installed = Schweizer Satz von MWST-Codes in
 error-vat-code-duplicate = Der MWST-Code « { $code } » besteht in dieser Firma bereits.
 error-vat-code-in-use = Dieser MWST-Code wird verwendet: Er lässt sich nicht löschen und ändert weder Art, Ziffer, Kategorie noch Methoden (er lässt sich deaktivieren).
 
+## Story tva1-4a (Epic 81, #396) — codierte Buchungszeile und Standard-MWST-Code
+## eines Kontos. `field`: das Feld der API.
+error-vat-role-deferred-not-supported = Aufgeschobene MWST-Rollen (base_deferred, tax_deferred) werden noch nicht unterstützt: Verwenden Sie base oder tax.
+error-vat-default-on-vat-account = Ein MWST-Konto trägt keinen Standard-MWST-Code.
+error-vat-code-reference-unknown = { $field }: MWST-Code in der Firma unbekannt.
+error-vat-code-reference-inactive = { $field }: Dieser MWST-Code ist deaktiviert.
+
 ## Story tva1-1b (Epic TVA-1, #394) — Bildschirm Einstellungen → MWST-Codes.
 vat-codes-title = MWST-Codes
 vat-codes-settings-card = Die MWST-Codes sagen, was jeder Vorgang für die Abrechnung ist (Verkäufe, Vorsteuer, Befreiungen, ausserhalb des Geltungsbereichs); installieren Sie hier den Schweizer Satz.

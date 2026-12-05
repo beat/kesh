@@ -73,11 +73,17 @@ pub enum AccountRole {
     RetainedEarnings,
     /// Résultat de l'exercice.
     CurrentYearResult,
+    /// TVA due sur créances ouvertes (mode « contre-prestations reçues »,
+    /// Story tva1-4a ; employé en TVA-7). Non singleton.
+    VatPayableDeferred,
+    /// Impôt préalable sur dettes ouvertes (mode « contre-prestations reçues »,
+    /// Story tva1-4a ; employé en TVA-7). Non singleton.
+    VatRecoverableDeferred,
 }
 
 impl AccountRole {
-    /// Les 10 rôles, dans l'ordre de déclaration (source du test de cohérence).
-    pub const ALL: [AccountRole; 10] = [
+    /// Les 12 rôles, dans l'ordre de déclaration (source du test de cohérence).
+    pub const ALL: [AccountRole; 12] = [
         Self::Receivable,
         Self::DefaultRevenue,
         Self::Payable,
@@ -88,6 +94,8 @@ impl AccountRole {
         Self::EquityOther,
         Self::RetainedEarnings,
         Self::CurrentYearResult,
+        Self::VatPayableDeferred,
+        Self::VatRecoverableDeferred,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -102,6 +110,8 @@ impl AccountRole {
             Self::EquityOther => "EquityOther",
             Self::RetainedEarnings => "RetainedEarnings",
             Self::CurrentYearResult => "CurrentYearResult",
+            Self::VatPayableDeferred => "VatPayableDeferred",
+            Self::VatRecoverableDeferred => "VatRecoverableDeferred",
         }
     }
 
@@ -131,6 +141,10 @@ impl AccountRole {
             // Multi-valués : une société a couramment plusieurs comptes de
             // capital ou de fonds propres divers (2800 + 2850 + 2860).
             Self::EquityCapital | Self::EquityOther => false,
+            // Rôles différés (Story tva1-4a, question Q-4-3) : non singletons
+            // dès leur déclaration — en faire des singletons plus tard serait
+            // un `MODIFY COLUMN` de `singleton_role` (P3).
+            Self::VatPayableDeferred | Self::VatRecoverableDeferred => false,
         }
     }
 
@@ -144,7 +158,7 @@ impl AccountRole {
     ///
     /// - `DefaultRevenue` est le seul rôle d'un compte de **résultat**, et c'est
     ///   forcément un produit ;
-    /// - les 9 autres sont des postes de **bilan** — `Asset` ou `Liability`, au
+    /// - les 11 autres sont des postes de **bilan** — `Asset` ou `Liability`, au
     ///   choix de l'utilisateur.
     ///
     /// Refuser un côté précis serait retomber dans le travers que la Story
@@ -860,9 +874,17 @@ mod tests {
         assert!(!AccountRole::DefaultRevenue.accepts_account_type("Asset"));
         assert!(!AccountRole::DefaultRevenue.accepts_account_type("Liability"));
 
-        // Les 9 autres sont des postes de bilan, des DEUX côtés : l'impôt
+        // Les 11 autres sont des postes de bilan, des DEUX côtés : l'impôt
         // préalable est un actif, la TVA due un passif — d'où la contrainte
         // volontairement lâche (D1).
+        // Les rôles différés (tva1-4a) en héritent : aucun côté imposé.
+        for role in [
+            AccountRole::VatPayableDeferred,
+            AccountRole::VatRecoverableDeferred,
+        ] {
+            assert!(role.accepts_account_type("Asset") && role.accepts_account_type("Liability"));
+            assert!(!role.accepts_account_type("Revenue") && !role.accepts_account_type("Expense"));
+        }
         assert!(AccountRole::VatRecoverable.accepts_account_type("Asset"));
         assert!(AccountRole::VatPayable.accepts_account_type("Liability"));
         assert!(AccountRole::Receivable.accepts_account_type("Asset"));

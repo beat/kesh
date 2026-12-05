@@ -660,7 +660,9 @@ pub enum AppError {
     /// avec `details: { line }` quand une ligne est visée.
     #[error("Requête invalide : {message}")]
     ValidationAtLine {
-        /// Message traduit.
+        /// Message traduit, ou littéral en français pour un refus de forme de
+        /// la route (attributs TVA d'une ligne, Story tva1-4a), comme
+        /// [`AppError::Validation`].
         message: String,
         /// Rang 1-based de la ligne dans le corps de l'écriture.
         line: Option<usize>,
@@ -1043,6 +1045,13 @@ pub enum AppError {
     /// VAT_CODE_IN_USE`, `details: { id }`.
     #[error("Le code TVA {id} est employé")]
     VatCodeInUse { id: i64 },
+
+    /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
+    /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
+    /// (mode « contre-prestations reçues ») → `400
+    /// VAT_ROLE_DEFERRED_NOT_SUPPORTED`, `details: { line }` (rang 1-based).
+    #[error("Rôle TVA différé non pris en charge (ligne {line})")]
+    VatRoleDeferredNotSupported { line: usize },
 
     /// Story tva1-3 (AC-12) — refus de droit d'un réglage TVA :
     /// `400 VAT_PERIODICITY_INCOMPATIBLE`, `400 VAT_FLAT_RATE_NOT_ALLOWED`,
@@ -2081,6 +2090,34 @@ fn account_group_invalid_message(reason: AccountGroupReason) -> (&'static str, &
             "Demande trop grande : au plus 100 propositions et 1000 comptes à ranger.",
         ),
     }
+}
+
+/// Le refus d'une référence à un code TVA (Story tva1-4a, AC-4, AC-7) :
+/// `400 VALIDATION_ERROR`, message i18n nommant le champ (`defaultVatCodeId`,
+/// `lines[].vat.codeId`) — code inconnu, d'une autre société ou supprimé
+/// entre-temps, ou code inactif. Partagé par la traduction des
+/// [`DbError::VatCodeReferenceRefused`] et des 1452 sur `fk_jel_vat_code` et
+/// `fk_accounts_default_vat_code`.
+fn vat_code_reference_response(
+    field: &str,
+    reason: kesh_db::errors::VatCodeReferenceReason,
+) -> Response {
+    use kesh_db::errors::VatCodeReferenceReason as R;
+    let mut args = FluentArgs::new();
+    args.set("field", field.to_string());
+    let message = match reason {
+        R::Unknown => t_args(
+            "error-vat-code-reference-unknown",
+            &format!("{field} : code TVA inconnu dans la société."),
+            &args,
+        ),
+        R::Inactive => t_args(
+            "error-vat-code-reference-inactive",
+            &format!("{field} : ce code TVA est désactivé."),
+            &args,
+        ),
+    };
+    build_response(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &message)
 }
 
 /// Une `Response` JSON structurée **avec** `details` :
@@ -4261,6 +4298,16 @@ impl IntoResponse for AppError {
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
             }
+            // ----- Story tva1-4a — la ligne codée -----
+            AppError::VatRoleDeferredNotSupported { line } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "VAT_ROLE_DEFERRED_NOT_SUPPORTED",
+                t(
+                    "error-vat-role-deferred-not-supported",
+                    "Les rôles TVA différés (base_deferred, tax_deferred) ne sont pas encore pris en charge : employez base ou tax.",
+                ),
+                serde_json::json!({ "line": line }),
+            ),
             // ----- Story tva1-3 — les réglages TVA -----
             AppError::VatSettingsRefused(refus) => {
                 use kesh_core::accounting::vat_settings::Refus;
@@ -5975,7 +6022,25 @@ impl IntoResponse for AppError {
                     // On exige le préfixe « Cannot delete » (erreur 1451) pour ne PAS
                     // déclencher ce message sur une 1452 (insertion d'un enfant
                     // invalide), qui partage le même variant mais un sens opposé.
-                    if m.contains("fk_invoices_journal_entry") && m.contains("Cannot delete") {
+                    // Story tva1-4a (AC-7) — une ligne ou un compte qui vise un
+                    // code TVA inexistant ou supprimé entre-temps (1452) : le
+                    // 400 nommant le champ. Nom de contrainte ET préfixe du
+                    // message (« Cannot add or update a child row »), patron
+                    // #184 : une 1451 sur ces contraintes, hors de la route du
+                    // `DELETE` d'un code, reste le générique.
+                    let enfant = m.contains("Cannot add or update a child row");
+                    if enfant && m.contains("fk_jel_vat_code") {
+                        vat_code_reference_response(
+                            "lines[].vat.codeId",
+                            kesh_db::errors::VatCodeReferenceReason::Unknown,
+                        )
+                    } else if enfant && m.contains("fk_accounts_default_vat_code") {
+                        vat_code_reference_response(
+                            "defaultVatCodeId",
+                            kesh_db::errors::VatCodeReferenceReason::Unknown,
+                        )
+                    } else if m.contains("fk_invoices_journal_entry") && m.contains("Cannot delete")
+                    {
                         build_response(
                             StatusCode::CONFLICT,
                             "JOURNAL_ENTRY_LINKED_TO_INVOICE",
@@ -6234,6 +6299,28 @@ impl IntoResponse for AppError {
                     reason,
                     holder_account_id,
                 } => fx_account_invalid_response(field, reason, holder_account_id),
+                // Story tva1-4a (AC-4) — le code TVA par défaut d'un compte.
+                DbError::VatCodeReferenceRefused { field, reason } => {
+                    vat_code_reference_response(field, reason)
+                }
+                DbError::VatDefaultOnVatAccount { account_id } => {
+                    let message = t(
+                        "error-vat-default-on-vat-account",
+                        "Un compte de TVA ne porte pas de code TVA par défaut.",
+                    );
+                    let mut error = serde_json::json!({
+                        "code": "VAT_DEFAULT_ON_VAT_ACCOUNT",
+                        "message": message,
+                    });
+                    if let Some(id) = account_id {
+                        error["details"] = serde_json::json!({ "accountId": id });
+                    }
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({ "error": error })),
+                    )
+                        .into_response()
+                }
                 // Story 37-1 (CR-7, A34) — le mode multi-devises ne se
                 // désactive pas : 409, `details: {}`.
                 DbError::MultiCurrencyIrreversible => {
@@ -8798,6 +8885,111 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "FOREIGN_KEY_VIOLATION");
+    }
+
+    /// Story tva1-4a (AC-7) — les 1452 sur `fk_jel_vat_code` et
+    /// `fk_accounts_default_vat_code` rendent le `400 VALIDATION_ERROR` nommant
+    /// le champ ; une 1451 sur `fk_jel_vat_code` hors de la route du `DELETE`
+    /// reste le générique.
+    #[tokio::test]
+    async fn db_fk_1452_vers_un_code_tva_nomme_le_champ() {
+        for (contrainte, champ) in [
+            ("fk_jel_vat_code", "lines[].vat.codeId"),
+            ("fk_accounts_default_vat_code", "defaultVatCodeId"),
+        ] {
+            let resp = AppError::Database(DbError::ForeignKeyViolation(format!(
+                "Cannot add or update a child row: a foreign key constraint fails \
+                 (`k`.`t`, CONSTRAINT `{contrainte}` FOREIGN KEY (`c`) REFERENCES `vat_codes` (`id`))"
+            )))
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+            assert!(
+                body["error"]["message"].as_str().unwrap().contains(champ),
+                "{body}"
+            );
+        }
+        let resp = AppError::Database(DbError::ForeignKeyViolation(
+            "Cannot delete or update a parent row: a foreign key constraint fails \
+             (`k`.`journal_entry_lines`, CONSTRAINT `fk_jel_vat_code` …)"
+                .into(),
+        ))
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "FOREIGN_KEY_VIOLATION");
+    }
+
+    /// Story tva1-4a (AC-4) — les deux variantes `DbError` du défaut d'un compte.
+    #[tokio::test]
+    async fn db_vat_default_refusals_map_to_their_responses() {
+        use kesh_db::errors::VatCodeReferenceReason as R;
+        for reason in [R::Unknown, R::Inactive] {
+            let resp = AppError::Database(DbError::VatCodeReferenceRefused {
+                field: "defaultVatCodeId",
+                reason,
+            })
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+            assert!(
+                body["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("defaultVatCodeId"),
+                "{body}"
+            );
+        }
+        let resp = AppError::Database(DbError::VatDefaultOnVatAccount {
+            account_id: Some(42),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "VAT_DEFAULT_ON_VAT_ACCOUNT");
+        assert_eq!(body["error"]["details"]["accountId"], 42);
+        assert!(!body["error"]["message"].as_str().unwrap().is_empty());
+        let resp = AppError::Database(DbError::VatDefaultOnVatAccount { account_id: None })
+            .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body["error"].get("details").is_none(), "{body}");
+        let resp = AppError::VatRoleDeferredNotSupported { line: 3 }.into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "VAT_ROLE_DEFERRED_NOT_SUPPORTED");
+        assert_eq!(body["error"]["details"]["line"], 3);
+    }
+
+    /// Story tva1-4a (AC-8) — les quatre clés de la story, non vides dans les
+    /// quatre catalogues ; `field` dans les deux messages de référence.
+    #[test]
+    fn les_cles_de_la_ligne_codee_existent_en_quatre_locales() {
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            let chemin = format!(
+                "{}/../kesh-i18n/locales/{locale}/messages.ftl",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let texte = std::fs::read_to_string(&chemin).expect("catalogue");
+            for cle in [
+                "error-vat-role-deferred-not-supported",
+                "error-vat-default-on-vat-account",
+                "error-vat-code-reference-unknown",
+                "error-vat-code-reference-inactive",
+            ] {
+                let ligne = texte
+                    .lines()
+                    .find(|l| l.starts_with(&format!("{cle} = ")))
+                    .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+                let valeur = ligne.split_once(" = ").unwrap().1.trim();
+                assert!(!valeur.is_empty(), "{locale} : {cle} vide");
+                if cle.starts_with("error-vat-code-reference") {
+                    assert!(valeur.contains("{ $field }"), "{locale} : {cle} sans field");
+                }
+            }
+        }
     }
 
     #[tokio::test]

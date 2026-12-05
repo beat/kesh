@@ -215,6 +215,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts["2000"],
@@ -222,6 +223,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1507,6 +1509,7 @@ async fn poser_ecriture(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts[credit],
@@ -1514,6 +1517,7 @@ async fn poser_ecriture(
                     credit: montant,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

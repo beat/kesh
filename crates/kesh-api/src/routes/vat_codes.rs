@@ -557,6 +557,16 @@ pub async fn update_vat_code(
 
 /// `DELETE /api/v1/vat-codes/{id}` — supprime un code **sans emploi**
 /// (Administrateur). `204`.
+///
+/// Story tva1-4a (AC-7, C-0-4, C-4a-p6-1) — **intégrité sans verrou neuf** :
+/// le décompte des emplois est une lecture non verrouillante ; une ligne
+/// d'écriture ou un compte qui pose le code entre ce décompte et la suppression
+/// fait échouer le `DELETE` sur sa clé étrangère `RESTRICT` (MariaDB 1451),
+/// traduite ici en `409 VAT_CODE_IN_USE` ([`delete_fk_to_in_use`]). Le geste
+/// est **rejoué sur interblocage** (enveloppe `AppError`
+/// `retry_app_on_deadlock`) : le contrôle de clé étrangère du `DELETE` peut
+/// attendre les lignes qu'un `PUT` d'écriture supprime puis réinsère ; au
+/// second passage, le décompte voit les lignes validées et rend `409`.
 pub async fn delete_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -565,36 +575,67 @@ pub async fn delete_vat_code(
 ) -> Result<StatusCode, AppError> {
     assert_onboarding_complete(&state.pool).await?;
     let company_id = current_user.company_id;
-    let mut tx = begin(&state).await?;
-    bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
-    let existing = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
-        .await?
-        .ok_or(AppError::Database(DbError::NotFound))?;
-    if existing.version != body.version {
-        return Err(AppError::Database(DbError::OptimisticLockConflict));
-    }
-    if !vat_codes::references_of_in_tx(&mut tx, id)
-        .await?
-        .is_empty()
-    {
-        return Err(AppError::VatCodeInUse { id });
-    }
-    let eqs = vat_codes::equivalences_of_in_tx(&mut tx, id).await?;
-    let deleted = vat_codes::delete_in_tx(&mut tx, company_id, id, body.version).await?;
-    audit_log::insert_in_tx(
-        &mut tx,
-        NewAuditLogEntry::for_actor(
-            current_user.user_id,
-            current_user.api_key_id,
-            "vat_code.deleted",
-            "vat_code",
-            id,
-            Some(snapshot(&deleted, &eqs)),
-        ),
-    )
+    let (user_id, api_key_id, version) =
+        (current_user.user_id, current_user.api_key_id, body.version);
+    crate::retry::retry_app_on_deadlock("vat_codes::delete", || {
+        let state = state.clone();
+        async move {
+            let mut tx = begin(&state).await?;
+            bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
+            let existing = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+                .await?
+                .ok_or(AppError::Database(DbError::NotFound))?;
+            if existing.version != version {
+                return Err(AppError::Database(DbError::OptimisticLockConflict));
+            }
+            if !vat_codes::references_of_in_tx(&mut tx, id)
+                .await?
+                .is_empty()
+            {
+                return Err(AppError::VatCodeInUse { id });
+            }
+            let eqs = vat_codes::equivalences_of_in_tx(&mut tx, id).await?;
+            let deleted = vat_codes::delete_in_tx(&mut tx, company_id, id, version)
+                .await
+                .map_err(|e| delete_fk_to_in_use(AppError::Database(e), id))?;
+            audit_log::insert_in_tx(
+                &mut tx,
+                NewAuditLogEntry::for_actor(
+                    user_id,
+                    api_key_id,
+                    "vat_code.deleted",
+                    "vat_code",
+                    id,
+                    Some(snapshot(&deleted, &eqs)),
+                ),
+            )
+            .await?;
+            commit(tx).await?;
+            Ok(())
+        }
+    })
     .await?;
-    commit(tx).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Story tva1-4a (AC-7) — traduction, **dans la route du `DELETE`**, d'une
+/// 1451 (`Cannot delete or update a parent row`) levée par la suppression du
+/// code `id` en `409 VAT_CODE_IN_USE` (`details.id`, l'identifiant du chemin :
+/// le message de MariaDB ne porte pas celui du parent). Toute 1451 sur ce
+/// `DELETE` est un emploi : les clés vers `vat_codes` sont triées
+/// (`toute_cle_vers_vat_codes_est_triee`), et la seule qui n'en est pas un
+/// (`vat_code_equivalences.code_id`) est `ON DELETE CASCADE`. Toute autre
+/// erreur est rendue **inchangée** — un interblocage (1213) en particulier,
+/// que le rejeu doit reconnaître.
+fn delete_fk_to_in_use(err: AppError, id: i64) -> AppError {
+    match err {
+        AppError::Database(DbError::ForeignKeyViolation(ref m))
+            if m.contains("Cannot delete or update a parent row") =>
+        {
+            AppError::VatCodeInUse { id }
+        }
+        autre => autre,
+    }
 }
 
 /// `POST /api/v1/vat-codes/swiss-set` — installe le jeu suisse (Administrateur) :
@@ -621,6 +662,102 @@ pub async fn install_swiss_set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Code de production de ce fichier (avant la première ligne
+    /// `#[cfg(test)]`), lignes de commentaire `//` écartées (patron
+    /// `code_de_production` de `routes/admin.rs`) : les sondes ci-dessous, qui
+    /// portent les mêmes chaînes, ne sont pas lues comme le corps réel.
+    fn code_de_production() -> String {
+        include_str!("vat_codes.rs")
+            .lines()
+            .take_while(|l| l.trim() != "#[cfg(test)]")
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Contrôle pur (Story tva1-4a, AC-7, C-4a-p6-1) : dans le code `code`, le
+    /// corps de `delete_vat_code` (de sa signature à la première ligne réduite
+    /// à `}`) passe par le rejeu `retry_app_on_deadlock("vat_codes::delete"`
+    /// **avant** `delete_in_tx`. Rend la raison d'un refus.
+    fn delete_passe_par_le_rejeu(code: &str) -> Result<(), String> {
+        let debut = code
+            .find("pub async fn delete_vat_code(")
+            .ok_or("delete_vat_code introuvable")?;
+        let fin = debut
+            + code[debut..]
+                .find("\n}")
+                .ok_or("fin de delete_vat_code introuvable")?;
+        let corps = &code[debut..fin];
+        let rejeu = corps
+            .find("retry_app_on_deadlock(\"vat_codes::delete\"")
+            .ok_or("le DELETE d'un code n'est pas rejoué")?;
+        let suppression = corps
+            .find("delete_in_tx")
+            .ok_or("delete_in_tx absent du corps")?;
+        if suppression < rejeu {
+            return Err("delete_in_tx précède le rejeu".into());
+        }
+        Ok(())
+    }
+
+    /// AC-7 — `delete_vat_code` passe par le rejeu, dans l'ordre.
+    #[test]
+    fn delete_vat_code_est_rejoue_sur_interblocage() {
+        delete_passe_par_le_rejeu(&code_de_production()).unwrap();
+    }
+
+    /// Sondes anti-test-muet : un corps sans le rejeu, et un corps où
+    /// `delete_in_tx` précède le rejeu, sont refusés.
+    #[test]
+    fn le_controle_du_rejeu_refuse_les_formes_fautives() {
+        let sans = "pub async fn delete_vat_code(\n    vat_codes::delete_in_tx(a);\n}\n";
+        assert!(delete_passe_par_le_rejeu(sans).is_err());
+        let avant = "pub async fn delete_vat_code(\n    vat_codes::delete_in_tx(a);\n    \
+                     crate::retry::retry_app_on_deadlock(\"vat_codes::delete\", f);\n}\n";
+        assert!(delete_passe_par_le_rejeu(avant).is_err());
+        let bon = "pub async fn delete_vat_code(\n    \
+                   crate::retry::retry_app_on_deadlock(\"vat_codes::delete\", || {\n        \
+                   vat_codes::delete_in_tx(a);\n    });\n}\n";
+        assert!(delete_passe_par_le_rejeu(bon).is_ok());
+    }
+
+    /// AC-7 — la traduction du `DELETE` : une 1451 devient `VAT_CODE_IN_USE`
+    /// (`id` du chemin) ; toute autre erreur passe inchangée, un interblocage
+    /// (1213) compris, que le rejeu reconnaît avant et après.
+    #[test]
+    fn delete_fk_to_in_use_ne_traduit_que_la_1451() {
+        let parent = AppError::Database(DbError::ForeignKeyViolation(
+            "Cannot delete or update a parent row: a foreign key constraint fails \
+             (`k`.`journal_entry_lines`, CONSTRAINT `fk_jel_vat_code` …)"
+                .into(),
+        ));
+        assert!(matches!(
+            delete_fk_to_in_use(parent, 7),
+            AppError::VatCodeInUse { id: 7 }
+        ));
+        let enfant = AppError::Database(DbError::ForeignKeyViolation(
+            "Cannot add or update a child row: …".into(),
+        ));
+        assert!(matches!(
+            delete_fk_to_in_use(enfant, 7),
+            AppError::Database(DbError::ForeignKeyViolation(m)) if m.starts_with("Cannot add")
+        ));
+        // Un interblocage est un `DbError::Sqlx` (1213), qu'aucun test sans
+        // serveur ne fabrique (`MySqlDatabaseError` n'a pas de constructeur
+        // public) : la variante `Sqlx` passe inchangée — c'est elle que
+        // `is_app_deadlock` lit —, et un non-interblocage reste reconnu comme tel.
+        let sqlx_err = AppError::Database(DbError::Sqlx(sqlx::Error::PoolTimedOut));
+        assert!(!crate::retry::is_app_deadlock(&sqlx_err));
+        assert!(matches!(
+            delete_fk_to_in_use(sqlx_err, 7),
+            AppError::Database(DbError::Sqlx(sqlx::Error::PoolTimedOut))
+        ));
+        assert!(matches!(
+            delete_fk_to_in_use(AppError::Database(DbError::NotFound), 7),
+            AppError::Database(DbError::NotFound)
+        ));
+    }
 
     fn body(kind: &str, form_box: Option<i64>, cat: Option<&str>, methods: &[&str]) -> VatCodeBody {
         VatCodeBody {
