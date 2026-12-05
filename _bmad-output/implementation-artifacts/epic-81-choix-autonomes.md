@@ -1178,6 +1178,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
   dans la ligne de C-1-27 et C-1b-1 ; § 1.1 à corriger au mainteneur. Réversible.
   *(Tranchée par l'orchestrateur le 2026-12-05, validation P2 de 81-6 : la proposition est suivie — le § 3.1 gouverne
   le calcul, le 200 est retiré des chiffres admis ; la correction du § 1.1 reste à faire au mainteneur.)*
+- **C-6-7** (mise à jour du 2026-12-05) — Ordre et recouvrements : 81-6 passe en dernier (après 81-1c, 81-1d, 81-5a). Le
+  refus du 200 reste ici (81-1c ne le retire pas) ; la limite de l'AC-4 est réduite (désactivation d'un code de 200
+  employé admise par l'exception de 81-1c) ; le renommage de `docs/api-external.md` est déjà fait par la reprise de
+  l'epic, AC-10 ne porte plus que sur l'audit d'idempotence et `MULTI-TENANT-SCOPING-PATTERNS.md`. Alternative : retirer
+  le 200 dans 81-1c (écartée : 81-1c est validée, la modifier relancerait sa validation). Réversible (fiche).
+
 
 ### Story tva1-5 — Ligne d'écriture codée, côté saisie (fiche du 2026-12-05)
 
