@@ -434,7 +434,15 @@ pub async fn build_global_export(
             .await
             .map_err(map_db)?;
     // Story tva1-3 — les inscriptions et les années de TVA de la société.
-    let (vat_registrations_rows, vat_years_rows) =
+    // Story 81-1c (AC-5, C-1c-23) : l'export n'est pas une lecture du réglage
+    // suisse — il lit TOUTES les inscriptions (toutes juridictions et tous
+    // régimes) ; les années, réglage du décompte suisse, restent celles du
+    // chargeur.
+    let vat_registrations_rows =
+        kesh_db::repositories::vat_settings::list_all_registrations_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
+    let (_, vat_years_rows) =
         kesh_db::repositories::vat_settings::load_for_company(pool, company_id)
             .await
             .map_err(map_db)?;

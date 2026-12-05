@@ -2366,9 +2366,11 @@ pub async fn validate_invoice(
         // désactivé entre l'enregistrement et la validation. Lecture SANS verrou,
         // dans la transaction (`&mut *tx` : sous REPEATABLE READ, le pool ne
         // verrait pas le même état) — cf. doc-comment, ordre des locks.
+        // Taux suisses seuls (Story 81-1c, C-1c-14).
         super::vat_rates::ensure_rates_valid(
             &mut *tx,
             company_id,
+            kesh_core::accounting::juridiction::Juridiction::CH,
             super::vat_rates::PorteeTaux::ALaDate(invoice_before.date),
             crate::errors::VatRateBasis::DocumentDate,
             &super::vat_rates::rates_of_priced_lines(&lines_before),

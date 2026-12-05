@@ -1118,3 +1118,59 @@ async fn reference_afc_enregistree_rognee(pool: MySqlPool) {
             .unwrap();
     assert_eq!(stockee.as_deref(), Some(longue.as_str()));
 }
+
+/// Story 81-1c (AC-5) — une inscription étrangère (guichet unique, `DE`) est
+/// invisible des routes du réglage suisse : `PUT` et `DELETE` rendent `404`
+/// (la ligne reste intacte), la liste ne la montre pas, et une inscription
+/// suisse qui la chevauche dans le temps se crée (`201`, aucun refus
+/// `VAT_REGISTRATION_OVERLAP`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_inscription_etrangere_est_invisible_des_routes_suisses(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let de: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'DE', 'oss_union', '2020-01-01', 'DE123456789') RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-settings/registrations/{de}"),
+        &s.jwt,
+        json!({"registeredFrom": "2020-01-01", "registeredTo": "2031-12-31",
+               "vatNumber": "CHE109322551 MWST", "version": 0}),
+    )
+    .await;
+    assert_eq!(st, 404, "{r}");
+    let (st, r) = delete(
+        &app,
+        &format!("/api/v1/vat-settings/registrations/{de}"),
+        &s.jwt,
+        json!({"version": 0}),
+    )
+    .await;
+    assert_eq!(st, 404, "{r}");
+
+    // La ligne étrangère est intacte, et la liste suisse ne la montre pas.
+    let (juridiction, numero, version): (String, String, i64) = sqlx::query_as(
+        "SELECT jurisdiction, vat_number, version FROM vat_registrations WHERE id = ?",
+    )
+    .bind(de)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (juridiction.as_str(), numero.as_str(), version),
+        ("DE", "DE123456789", 0)
+    );
+    let (st, all) = get(&app, "/api/v1/vat-settings", &s.jwt).await;
+    assert_eq!(st, 200);
+    assert_eq!(all["registrations"], json!([]), "{all}");
+
+    // Une inscription suisse qui chevauche l'étrangère : aucun refus.
+    let r = inscrire(&app, &s).await;
+    assert!(r["id"].as_i64().is_some_and(|id| id != de), "{r}");
+}

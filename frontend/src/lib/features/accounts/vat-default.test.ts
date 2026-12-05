@@ -1,4 +1,6 @@
-// Story 81-5b (AC-1) — le champ « Code TVA par défaut » : options, affichage, envoi.
+// Story 81-5b (AC-1) — le champ « Code TVA par défaut » : affichage, envoi. Story 81-1d
+// (AC-5) : la valeur est numérique (`number | null`), les options sont celles du sélecteur
+// (`vatDefaultOptions` retirée), la lecture des codes se dérive du chargeur daté.
 //
 // ⚠️ Chaque test nomme la mutation qu'il attrape.
 
@@ -9,8 +11,8 @@ import {
 	registrationOf,
 	vatDefaultFieldForCreate,
 	vatDefaultFieldForUpdate,
-	vatDefaultOptions,
 	vatDefaultShown,
+	lectureDesCodes,
 	type Lecture,
 } from './vat-default';
 
@@ -38,12 +40,23 @@ const loaded = <T>(value: T): Lecture<T> => ({ etat: 'loaded', value });
 const PENDING = { etat: 'pending' } as const;
 const FAILED = { etat: 'failed' } as const;
 
-describe('vatDefaultOptions', () => {
-	it('les codes actifs, plus le code inactif du compte ouvert (mutation : filtre sur la valeur choisie)', () => {
-		const codes = [code(1), code(2, false), code(3, false)];
-		expect(vatDefaultOptions(codes, null).map((c) => c.id)).toEqual([1]);
-		expect(vatDefaultOptions(codes, 2).map((c) => c.id)).toEqual([1, 2]);
-		expect(vatDefaultOptions(codes, 1).map((c) => c.id)).toEqual([1]);
+describe('lectureDesCodes (81-1d, AC-5) — de l’état du chargeur à la `Lecture`', () => {
+	const liste = [code(1)];
+	it('loading → pending ; error → failed ; loaded → la liste du chargeur', () => {
+		expect(lectureDesCodes({ etat: 'loading', liste: [] })).toEqual({ etat: 'pending' });
+		expect(lectureDesCodes({ etat: 'error', liste: [] })).toEqual({ etat: 'failed' });
+		expect(lectureDesCodes({ etat: 'loaded', liste })).toEqual({ etat: 'loaded', value: liste });
+	});
+
+	it('un rechargement en échec sous une liste affichée garde `loaded` (mutation : `dernierEchec` lu comme un échec)', () => {
+		expect(lectureDesCodes({ etat: 'loaded', liste, dernierEchec: true })).toEqual({ etat: 'loaded', value: liste });
+	});
+
+	it('champ masqué tant que le chargeur est en `loading` ou en `error` (C-5-8)', () => {
+		for (const etat of ['loading', 'error'] as const) {
+			expect(vatDefaultShown(lectureDesCodes({ etat, liste }), loaded(INSCRITE), 2)).toBe(false);
+		}
+		expect(vatDefaultShown(lectureDesCodes({ etat: 'loaded', liste }), loaded(INSCRITE), 2)).toBe(true);
 	});
 });
 
@@ -88,23 +101,23 @@ describe('vatDefaultShown — tableau de vérité', () => {
 
 describe('vatDefaultFieldForCreate', () => {
 	it('la clé seulement si un code est choisi et le champ affiché (mutation : `shown` ignoré)', () => {
-		expect(vatDefaultFieldForCreate('', true)).toEqual({});
-		expect(vatDefaultFieldForCreate('7', true)).toEqual({ defaultVatCodeId: 7 });
-		expect(vatDefaultFieldForCreate('7', false)).toEqual({});
+		expect(vatDefaultFieldForCreate(null, true)).toEqual({});
+		expect(vatDefaultFieldForCreate(7, true)).toEqual({ defaultVatCodeId: 7 });
+		expect(vatDefaultFieldForCreate(7, false)).toEqual({});
 	});
 });
 
 describe('vatDefaultFieldForUpdate', () => {
 	it('absente si inchangée, null si retirée, l’identifiant si changée', () => {
-		expect(vatDefaultFieldForUpdate({}, '', true)).toEqual({});
-		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, '7', true)).toEqual({});
-		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, '', true)).toEqual({ defaultVatCodeId: null });
-		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, '8', true)).toEqual({ defaultVatCodeId: 8 });
-		expect(vatDefaultFieldForUpdate({}, '8', true)).toEqual({ defaultVatCodeId: 8 });
+		expect(vatDefaultFieldForUpdate({}, null, true)).toEqual({});
+		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, 7, true)).toEqual({});
+		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, null, true)).toEqual({ defaultVatCodeId: null });
+		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, 8, true)).toEqual({ defaultVatCodeId: 8 });
+		expect(vatDefaultFieldForUpdate({}, 8, true)).toEqual({ defaultVatCodeId: 8 });
 	});
 
 	it('champ masqué : jamais la clé, même vidée (mutation : un null part sur un échec de chargement, C-5-8)', () => {
-		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, '', false)).toEqual({});
-		expect(vatDefaultFieldForUpdate({}, '8', false)).toEqual({});
+		expect(vatDefaultFieldForUpdate({ defaultVatCodeId: 7 }, null, false)).toEqual({});
+		expect(vatDefaultFieldForUpdate({}, 8, false)).toEqual({});
 	});
 });

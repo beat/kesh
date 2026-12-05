@@ -233,7 +233,8 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     let mut tx = pool.begin().await.unwrap();
     let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(r.codes_installed.len(), 21);
+    // Story 81-1c (AC-11) : société neuve → vingt-sept installations, aucune ignorée.
+    assert_eq!(r.codes_installed.len(), 27);
     assert!(r.codes_skipped.is_empty());
     let cats: Vec<_> = r
         .rates_installed
@@ -248,7 +249,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     );
     assert!(r.rates_skipped.is_empty());
     assert!(r.installed_anything());
-    assert_eq!(compter(&pool, "vat_codes", a).await, 21);
+    assert_eq!(compter(&pool, "vat_codes", a).await, 27);
     assert_eq!(compter(&pool, "vat_rates", a).await, 8);
     let rows: Vec<(
         String,
@@ -284,14 +285,23 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
         assert_eq!(l.methods(), c.methods);
         assert_eq!(l.kind(), Some(c.kind));
         assert_eq!(l.form_box_u16(), c.form_box);
+        // Story 81-1c : codes et taux installés en `CH`.
+        assert_eq!(l.jurisdiction, "CH");
     }
+    let juridictions: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_rates WHERE company_id = ?")
+            .bind(a)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(juridictions, ["CH"]);
 
     // Second appel : rien d'installé, tout ignoré, taux en `exists`.
     let mut tx = pool.begin().await.unwrap();
     let r2 = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
     assert!(r2.codes_installed.is_empty() && r2.rates_installed.is_empty());
-    assert_eq!(r2.codes_skipped.len(), 21);
+    assert_eq!(r2.codes_skipped.len(), 27);
     assert_eq!(r2.rates_skipped.len(), 4);
     assert!(
         r2.rates_skipped
@@ -299,7 +309,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
             .all(|(_, why)| *why == RateSkipReason::Exists)
     );
     assert!(!r2.installed_anything());
-    assert_eq!(compter(&pool, "vat_codes", a).await, 21);
+    assert_eq!(compter(&pool, "vat_codes", a).await, 27);
     assert_eq!(compter(&pool, "vat_rates", a).await, 8);
     // Compte rendu en JSON, sans identifiant.
     let j = r2.to_json(true);
@@ -309,43 +319,100 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     assert!(r2.to_json(false).get("codes_skipped").is_some());
 }
 
-/// AC-8 — un `VN` modifié par l'utilisateur reste tel quel ; un `vn` compte comme
-/// `VN` présent, sans erreur.
+/// AC-8 — un `TVA` modifié par l'utilisateur reste tel quel (`id`, `version`,
+/// libellé) ; un `tva` écrit en minuscules compte comme `TVA` présent, sans
+/// erreur (Story 81-1c, AC-11 : les vingt-six autres s'installent).
 #[sqlx::test(migrations = "./test-schema")]
 async fn codes_preexistants_ne_sont_pas_touches(pool: MySqlPool) {
     let a = societe(&pool, "A").await;
     let b = societe(&pool, "B").await;
     let mut tx = pool.begin().await.unwrap();
-    let mut f = champs("VN");
-    f.label = "Mon VN".into();
+    let mut f = champs("TVA");
+    f.label = "Mon TVA".into();
     f.rate_category = Some("reduced".into());
-    vc::create_in_tx(&mut tx, a, &f).await.unwrap();
-    vc::create_in_tx(&mut tx, b, &champs("vn")).await.unwrap();
+    let present = vc::create_in_tx(&mut tx, a, &f).await.unwrap();
     tx.commit().await.unwrap();
+    // `tva` en minuscules, posé par SQL.
+    sqlx::query(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'tva', 'Libellé', 'sale', 'normal', TRUE)",
+    )
+    .bind(b)
+    .execute(&pool)
+    .await
+    .unwrap();
 
-    for (societe_id, attendu_code) in [(a, "VN"), (b, "vn")] {
+    for (societe_id, attendu_code) in [(a, "TVA"), (b, "tva")] {
         let mut tx = pool.begin().await.unwrap();
         let r = vc::install_swiss_set_in_tx(&mut tx, societe_id)
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(r.codes_skipped, vec!["VN".to_string()]);
-        assert_eq!(r.codes_installed.len(), 20);
+        assert_eq!(r.codes_skipped, vec!["TVA".to_string()]);
+        assert_eq!(r.codes_installed.len(), 26);
         let codes = vc::list_by_company(&pool, societe_id, true).await.unwrap();
-        assert_eq!(codes.len(), 21);
-        let vn: Vec<_> = codes
+        assert_eq!(codes.len(), 27);
+        let tva: Vec<_> = codes
             .iter()
-            .filter(|c| c.code.eq_ignore_ascii_case("vn"))
+            .filter(|c| c.code.eq_ignore_ascii_case("tva"))
             .collect();
-        assert_eq!(vn.len(), 1);
-        assert_eq!(vn[0].code, attendu_code);
+        assert_eq!(tva.len(), 1);
+        assert_eq!(tva[0].code, attendu_code);
     }
     let codes = vc::list_by_company(&pool, a, true).await.unwrap();
-    let vn = codes.iter().find(|c| c.code == "VN").unwrap();
+    let tva = codes.iter().find(|c| c.code == "TVA").unwrap();
     assert_eq!(
-        (vn.label.as_str(), vn.rate_category.as_deref()),
-        ("Mon VN", Some("reduced"))
+        (
+            tva.id,
+            tva.version,
+            tva.label.as_str(),
+            tva.rate_category.as_deref()
+        ),
+        (present.id, present.version, "Mon TVA", Some("reduced"))
     );
+}
+
+/// Story 81-1c (AC-11) — une base qui porte l'ancien jeu de 81-1a (posé par SQL)
+/// reçoit les vingt-sept codes **à côté** des anciens, intacts : rien n'est
+/// renommé, fusionné ni supprimé (C-0-11).
+#[sqlx::test(migrations = "./test-schema")]
+async fn l_ancien_jeu_reste_intact_a_cote_du_jeu_definitif(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    taux_2024(&pool, a).await;
+    for (code, kind, form_box, cat) in [
+        ("VN", "sale", None, Some("normal")),
+        ("220", "sale", Some(220), None),
+        ("400N", "purchase", Some(400), Some("normal")),
+        ("383", "acquisition", Some(383), Some("normal")),
+    ] {
+        sqlx::query(
+            "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+             valid_effective) VALUES (?, ?, 'Ancien', ?, ?, ?, TRUE)",
+        )
+        .bind(a)
+        .bind(code)
+        .bind(kind)
+        .bind(form_box)
+        .bind(cat)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let avant = vc::list_by_company(&pool, a, true).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(r.codes_installed.len(), 27);
+    assert!(r.codes_skipped.is_empty());
+    let apres = vc::list_by_company(&pool, a, true).await.unwrap();
+    assert_eq!(apres.len(), 31);
+    for ancien in &avant {
+        let l = apres.iter().find(|c| c.id == ancien.id).unwrap();
+        assert_eq!(
+            (&l.code, &l.label, l.version, l.form_box),
+            (&ancien.code, &ancien.label, ancien.version, ancien.form_box)
+        );
+    }
 }
 
 /// AC-7, AC-8 — un taux `normal` personnalisé actif qui chevauche 2020 : le taux

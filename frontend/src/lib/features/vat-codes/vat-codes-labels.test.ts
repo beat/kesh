@@ -7,9 +7,11 @@ import { describe, it, expect, vi } from 'vitest';
 
 const calls: Array<[string, string]> = [];
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (k: string, fallback: string) => {
+	i18nMsg: (k: string, fallback: string, args?: Record<string, string | number>) => {
 		calls.push([k, fallback]);
-		return k === 'vat-code-std-vn' ? 'Vente au taux normal' : fallback;
+		if (k === 'vat-code-std-tva') return 'Ventes au taux normal';
+		if (k === 'vat-code-std-tva-description') return 'Livraisons et prestations au taux normal';
+		return args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a])) : fallback;
 	},
 }));
 
@@ -21,6 +23,8 @@ import {
 	methodLabel,
 	formBoxLabel,
 	codeLabel,
+	codeDescription,
+	formBoxDisplay,
 } from './vat-codes-labels';
 import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 
@@ -56,11 +60,34 @@ describe('libellés de l’écran des codes TVA', () => {
 		expect(VAT_CODE_METHOD_LABELS.flat_rate[0]).toBe('flat-rate');
 		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toContain('200');
 		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toHaveLength(15);
+		// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (chiffre déduit du taux).
+		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toContain('235');
+		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).not.toContain('383');
+		expect(formBoxLabel(383)).toBe('383');
 	});
 
 	it('libellé d’un code : clé du jeu résolue, texte libre tel quel', () => {
-		expect(codeLabel({ label: 'vat-code-std-vn' })).toBe('Vente au taux normal');
+		expect(codeLabel({ label: 'vat-code-std-tva' })).toBe('Ventes au taux normal');
 		expect(codeLabel({ label: 'Ma vente' })).toBe('Ma vente');
+	});
+
+	it('description d’un code du jeu ; aucune pour un texte libre (Story 81-1c, AC-13)', () => {
+		expect(codeDescription({ label: 'vat-code-std-tva' })).toBe(
+			'Livraisons et prestations au taux normal',
+		);
+		expect(codeDescription({ label: 'vat-code-std-inconnu' })).toBeNull();
+		expect(codeDescription({ label: 'Ma vente' })).toBeNull();
+	});
+
+	it('chiffre affiché : posé, déduit à la date, déduit sans valeur (Story 81-1c, AC-13)', () => {
+		expect(formBoxDisplay({ formBox: 220 })).toBe(`220 — ${VAT_CODE_FORM_BOX_LABELS['220'][1]}`);
+		expect(formBoxDisplay({ formBox: null, atDate: { formBox: 303 } })).toBe(
+			'déduit du taux (303 aujourd’hui)',
+		);
+		expect(formBoxDisplay({ formBox: null, atDate: { formBox: null } })).toBe(
+			'chiffre déduit du taux à la date',
+		);
+		expect(formBoxDisplay({ formBox: null })).toBe('chiffre déduit du taux à la date');
 	});
 
 	it('catégorie : clé vat-category-, la catégorie pour repli', () => {

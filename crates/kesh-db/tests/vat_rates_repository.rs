@@ -58,6 +58,7 @@ async fn actifs(
     vat_rates::list_valid_for_company(
         pool,
         company_id,
+        CH,
         vat_rates::PorteeTaux::NonEchuAu(chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()),
     )
     .await
@@ -73,6 +74,7 @@ async fn refuses_au(
     vat_rates::rates_not_valid(
         pool,
         company_id,
+        CH,
         vat_rates::PorteeTaux::ALaDate(date),
         rates,
     )
@@ -333,8 +335,12 @@ async fn migration_backfill_pattern_seeds_existing_companies(pool: MySqlPool) {
 // ===========================================================================
 
 use chrono::NaiveDate;
+use kesh_core::accounting::juridiction::Juridiction;
 use kesh_db::entities::{NewVatRate, UpdateVatRate};
 use kesh_db::errors::DbError;
+
+/// Story 81-1c — la juridiction suisse des appels du dépôt.
+const CH: Juridiction = Juridiction::CH;
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, day).unwrap()
@@ -347,7 +353,7 @@ async fn rate_id_version(
     category: &str,
     at: NaiveDate,
 ) -> (i64, i32) {
-    let r = vat_rates::find_for_category_at_date(pool, company_id, category, at)
+    let r = vat_rates::find_for_category_at_date(pool, company_id, CH, category, at)
         .await
         .unwrap()
         .expect("rate should exist");
@@ -369,13 +375,13 @@ async fn find_for_category_at_date_boundaries(pool: MySqlPool) {
     // Taux normal seedé : valid_from = 2024-01-01, valid_to = NULL.
     // Veille de valid_from → absent.
     assert!(
-        vat_rates::find_for_category_at_date(&pool, company_id, "normal", d(2023, 12, 31))
+        vat_rates::find_for_category_at_date(&pool, company_id, CH, "normal", d(2023, 12, 31))
             .await
             .unwrap()
             .is_none()
     );
     // Jour de valid_from → présent (8.10).
-    let on = vat_rates::find_for_category_at_date(&pool, company_id, "normal", d(2024, 1, 1))
+    let on = vat_rates::find_for_category_at_date(&pool, company_id, CH, "normal", d(2024, 1, 1))
         .await
         .unwrap()
         .unwrap();
@@ -409,6 +415,7 @@ async fn year_to_year_rate_change_keeps_continuity(pool: MySqlPool) {
         &mut tx,
         &NewVatRate {
             company_id,
+            jurisdiction: CH,
             category: "normal".into(),
             label: "normal".into(),
             rate: dec!(8.50),
@@ -422,7 +429,7 @@ async fn year_to_year_rate_change_keeps_continuity(pool: MySqlPool) {
 
     // Continuité : 2024 → 8.10, 2025 → 8.50.
     assert_eq!(
-        vat_rates::find_for_category_at_date(&pool, company_id, "normal", d(2024, 6, 1))
+        vat_rates::find_for_category_at_date(&pool, company_id, CH, "normal", d(2024, 6, 1))
             .await
             .unwrap()
             .unwrap()
@@ -430,7 +437,7 @@ async fn year_to_year_rate_change_keeps_continuity(pool: MySqlPool) {
         dec!(8.10)
     );
     assert_eq!(
-        vat_rates::find_for_category_at_date(&pool, company_id, "normal", d(2025, 6, 1))
+        vat_rates::find_for_category_at_date(&pool, company_id, CH, "normal", d(2025, 6, 1))
             .await
             .unwrap()
             .unwrap()
@@ -444,10 +451,17 @@ async fn overlap_detected_with_open_ended_rate(pool: MySqlPool) {
     let company_id = create_company_with_rates(&pool, "Ovl").await;
     let mut tx = pool.begin().await.unwrap();
     // Le normal seedé est [2024-01-01, +∞). Un nouveau normal [2025-01-01, +∞) chevauche.
-    let overlap =
-        vat_rates::has_overlap_in_category(&mut tx, company_id, "normal", d(2025, 1, 1), None, 0)
-            .await
-            .unwrap();
+    let overlap = vat_rates::has_overlap_in_category(
+        &mut tx,
+        company_id,
+        CH,
+        "normal",
+        d(2025, 1, 1),
+        None,
+        0,
+    )
+    .await
+    .unwrap();
     assert!(
         overlap,
         "open-ended seeded rate should overlap a later open-ended rate"
@@ -458,6 +472,7 @@ async fn overlap_detected_with_open_ended_rate(pool: MySqlPool) {
     let adj = vat_rates::has_overlap_in_category(
         &mut tx,
         company_id,
+        CH,
         "normal",
         d(2025, 1, 1),
         Some(d(2025, 6, 1)),
@@ -491,10 +506,17 @@ async fn adjacent_ranges_do_not_overlap(pool: MySqlPool) {
     .await
     .unwrap();
     // Un nouveau [2025-01-01, +∞) est ADJACENT (valid_to exclusif) → pas de chevauchement.
-    let overlap =
-        vat_rates::has_overlap_in_category(&mut tx, company_id, "normal", d(2025, 1, 1), None, 0)
-            .await
-            .unwrap();
+    let overlap = vat_rates::has_overlap_in_category(
+        &mut tx,
+        company_id,
+        CH,
+        "normal",
+        d(2025, 1, 1),
+        None,
+        0,
+    )
+    .await
+    .unwrap();
     assert!(
         !overlap,
         "adjacent ranges must not overlap (valid_to exclusive)"
@@ -538,7 +560,7 @@ async fn deactivate_excludes_from_selection(pool: MySqlPool) {
 
     // Plus sélectionnable.
     assert!(
-        vat_rates::find_for_category_at_date(&pool, company_id, "normal", d(2024, 6, 1))
+        vat_rates::find_for_category_at_date(&pool, company_id, CH, "normal", d(2024, 6, 1))
             .await
             .unwrap()
             .is_none()
@@ -559,6 +581,7 @@ async fn extensible_category_accepted(pool: MySqlPool) {
         &mut tx,
         &NewVatRate {
             company_id,
+            jurisdiction: CH,
             category: "luxe_2030".into(),
             label: "Taux luxe".into(),
             rate: dec!(12.00),
@@ -571,10 +594,11 @@ async fn extensible_category_accepted(pool: MySqlPool) {
     assert_eq!(created.category, "luxe_2030");
     tx.commit().await.unwrap();
 
-    let found = vat_rates::find_for_category_at_date(&pool, company_id, "luxe_2030", d(2030, 6, 1))
-        .await
-        .unwrap()
-        .unwrap();
+    let found =
+        vat_rates::find_for_category_at_date(&pool, company_id, CH, "luxe_2030", d(2030, 6, 1))
+            .await
+            .unwrap()
+            .unwrap();
     assert_eq!(found.rate, dec!(12.00));
 }
 

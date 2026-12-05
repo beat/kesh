@@ -441,10 +441,10 @@ async fn production_path_writes_the_exact_sequence(pool: MySqlPool) {
         .collect();
     assert_eq!(categories, ["normal", "special", "reduced", "exempt"]);
     // Story tva1-1a (AC-9) — une entrée de l'installation du jeu, en snake_case,
-    // qui porte les vingt et un codes et les quatre taux 2018-2023.
+    // qui porte les vingt-sept codes (Story 81-1c) et les quatre taux 2018-2023.
     let set = details_of(&all, "vat_code.swiss_set_installed");
     assert_eq!(set.len(), 1);
-    assert_eq!(set[0]["codes_installed"].as_array().unwrap().len(), 21);
+    assert_eq!(set[0]["codes_installed"].as_array().unwrap().len(), 27);
     assert_eq!(set[0]["rates_installed"].as_array().unwrap().len(), 4);
     assert_eq!(set[0]["rates_installed"][0]["valid_from"], "2018-01-01");
     assert!(set[0]["codes_skipped"].as_array().unwrap().is_empty());
@@ -1415,9 +1415,9 @@ async fn seed_demo_counts_only_the_rates_it_inserted(pool: MySqlPool) {
         [&expected_demo_details(&pool, company_id, 2).await]
     );
     // Story tva1-1a (AC-9) : les quatre taux de 2024 et les quatre de 2018-2023,
-    // et les vingt et un codes du jeu.
+    // et les vingt-sept codes du jeu (Story 81-1c).
     assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 8);
-    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 21);
+    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 27);
 }
 
 // --- Test 2 (15-7b1) --------------------------------------------------------
@@ -1801,9 +1801,10 @@ async fn seed_demo_last_transaction_is_replayed_on_deadlock(pool: MySqlPool) {
     assert_eq!(audit_sequence(&pool).await, expected);
     assert_eq!(state_row(&pool).await.0, 3);
     assert!(!is_stub(&pool, company_id).await);
-    // Story tva1-1a (AC-9) : quatre taux de 2024 et quatre de 2018-2023.
+    // Story tva1-1a (AC-9) : quatre taux de 2024 et quatre de 2018-2023 ;
+    // vingt-sept codes (Story 81-1c).
     assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 8);
-    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 21);
+    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 27);
 }
 
 // ===========================================================================

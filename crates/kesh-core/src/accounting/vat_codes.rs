@@ -33,7 +33,8 @@ pub enum VatCodeKind {
     Sale,
     /// Impôt préalable (chiffres 400, 405).
     Purchase,
-    /// Impôt sur les acquisitions (art. 45 LTVA).
+    /// Impôt sur les acquisitions (art. 45 LTVA). Sans chiffre fixe : son chiffre
+    /// se déduit du taux à la date (382 puis 383, `vat_chiffres`, Story 81-1c).
     Acquisition,
     /// Hors champ de l'impôt (chiffres 900, 910).
     Outside,
@@ -62,17 +63,32 @@ impl VatCodeKind {
         }
     }
 
-    /// Les chiffres du formulaire admis pour ce genre (AC-4). Pour `sale`, l'absence
-    /// de chiffre est admise en plus (vente imposable, chiffre déduit du taux).
+    /// Les chiffres **fixes** du formulaire admis pour ce genre (AC-4). Un chiffre
+    /// est, pour tout code quelle que soit sa juridiction, le **chiffre du
+    /// décompte suisse** : cette liste fermée (200 à 910) ne s'élargit jamais pour
+    /// une juridiction étrangère (Story 81-1c, AC-4).
+    ///
+    /// Pour les genres de [`chiffre_facultatif`], l'absence de chiffre est admise
+    /// en plus : le chiffre se déduit alors du taux à la date
+    /// (`vat_chiffres::chiffre_du_code`). `acquisition` n'a **aucun** chiffre
+    /// fixe : un chiffre posé y est refusé ([`VatCodeRuleError::FormBoxDerived`]).
     pub fn form_boxes(&self) -> &'static [u16] {
         match self {
-            Self::Sale => &[200, 205, 220, 221, 225, 230, 280],
+            Self::Sale => &[200, 205, 220, 221, 225, 230, 235, 280],
             Self::Purchase => &[400, 405],
-            Self::Acquisition => &[383],
+            Self::Acquisition => &[],
             Self::Outside => &[900, 910],
             Self::Correction => &[410, 415, 420],
         }
     }
+}
+
+/// `true` pour un genre qui admet l'absence de chiffre (Story 81-1c, AC-10) :
+/// `sale` (vente imposable, chiffre déduit du taux) et `acquisition` (chiffre
+/// toujours déduit du taux). [`valider_code`] et la garde G31 de l'écran la
+/// lisent.
+pub fn chiffre_facultatif(kind: VatCodeKind) -> bool {
+    matches!(kind, VatCodeKind::Sale | VatCodeKind::Acquisition)
 }
 
 impl fmt::Display for VatCodeKind {
@@ -207,7 +223,8 @@ pub fn est_categorie_refusee(categorie: &str) -> bool {
 pub struct VatCodeRules<'a> {
     /// Genre.
     pub kind: VatCodeKind,
-    /// Chiffre du formulaire, ou aucun.
+    /// Chiffre **fixe** du décompte suisse, ou aucun (chiffre déduit du taux,
+    /// ou régime sans chiffre) — pour tout code, quelle que soit sa juridiction.
     pub form_box: Option<u16>,
     /// Catégorie de taux, ou aucune.
     pub rate_category: Option<&'a str>,
@@ -231,6 +248,10 @@ pub enum VatCodeRuleError {
     /// Chiffre absent alors que le genre en exige un.
     #[error("le genre « {0} » exige un chiffre du formulaire")]
     FormBoxRequired(VatCodeKind),
+    /// Chiffre posé sur un genre dont le chiffre se déduit du taux à la date
+    /// (`acquisition`, Story 81-1c, AC-10).
+    #[error("le chiffre du genre « {0} » se déduit du taux à la date : n'en posez pas")]
+    FormBoxDerived(VatCodeKind),
     /// Catégorie de taux absente alors que le code en exige une.
     #[error("ce code exige une catégorie de taux")]
     RateCategoryRequired,
@@ -259,7 +280,9 @@ impl VatCodeRuleError {
     /// Le champ JSON de l'API en cause.
     pub fn champ(&self) -> &'static str {
         match self {
-            Self::FormBoxNotAllowed { .. } | Self::FormBoxRequired(_) => "formBox",
+            Self::FormBoxNotAllowed { .. } | Self::FormBoxRequired(_) | Self::FormBoxDerived(_) => {
+                "formBox"
+            }
             Self::RateCategoryRequired | Self::RateCategoryForbidden | Self::ExemptCategory => {
                 "rateCategory"
             }
@@ -274,36 +297,44 @@ impl VatCodeRuleError {
 fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
     use VatCodeKind::*;
     match (kind, form_box) {
-        (Sale, None) | (Sale, Some(205)) => Some(true),
+        (Sale, None) | (Sale, Some(205)) | (Sale, Some(235)) => Some(true),
         (Sale, Some(_)) => Some(false),
+        (Acquisition, None) => Some(true),
         (Purchase, Some(_)) | (Acquisition, Some(_)) => Some(true),
+        (Correction, Some(415)) => Some(true),
         (Outside, Some(_)) | (Correction, Some(_)) => Some(false),
         (_, None) => None,
     }
 }
 
-/// Règle de cohérence d'un code TVA (AC-4).
+/// Règle de cohérence d'un code TVA (AC-4 ; Story 81-1c, AC-10).
 ///
 /// | genre | chiffre admis | catégorie |
 /// |---|---|---|
-/// | `sale` | aucun (vente imposable) ou 205 (option) | obligatoire |
+/// | `sale` | aucun (vente imposable, chiffre déduit du taux), 205 (option) ou 235 (diminution de la contre-prestation) | obligatoire |
 /// | `sale` | 200, 220, 221, 225, 230, 280 | interdite |
 /// | `purchase` | 400, 405 | obligatoire |
-/// | `acquisition` | 383 | obligatoire |
+/// | `acquisition` | aucun (chiffre déduit du taux : 382 puis 383) ; un chiffre posé est refusé (`FormBoxDerived`) | obligatoire |
 /// | `outside` | 900, 910 | interdite |
-/// | `correction` | 410, 415, 420 | interdite |
+/// | `correction` | 415 | obligatoire |
+/// | `correction` | 410, 420 | interdite |
 ///
 /// et : la catégorie `exempt` est refusée ; au moins une méthode ; part déductible
 /// de 0 à 100, différente de 100 seulement pour `purchase` et `acquisition`.
+///
+/// Le chiffre est, pour tout code, le chiffre du **décompte suisse**.
 pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     match c.form_box {
+        Some(_) if c.kind.form_boxes().is_empty() => {
+            return Err(VatCodeRuleError::FormBoxDerived(c.kind));
+        }
         Some(fb) if !c.kind.form_boxes().contains(&fb) => {
             return Err(VatCodeRuleError::FormBoxNotAllowed {
                 kind: c.kind,
                 form_box: fb,
             });
         }
-        None if c.kind != VatCodeKind::Sale => {
+        None if !chiffre_facultatif(c.kind) => {
             return Err(VatCodeRuleError::FormBoxRequired(c.kind));
         }
         _ => {}
@@ -334,13 +365,16 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     Ok(())
 }
 
-/// Un code du jeu suisse (AC-6).
+/// Un code du jeu suisse (AC-6 ; Story 81-1c, AC-8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CodeDuJeu {
-    /// Code court.
+    /// Code court, lisible et stable (`TVA`, `IPI`…), en lettres majuscules.
     pub code: &'static str,
-    /// Clé i18n du libellé (`vat-code-std-…`).
+    /// Clé i18n du nom clair (`vat-code-std-<code en minuscules>`).
     pub label_key: &'static str,
+    /// Clé i18n de la description (`vat-code-std-<code en minuscules>-description`,
+    /// choix C-1c-19).
+    pub description_key: &'static str,
     /// Genre.
     pub kind: VatCodeKind,
     /// Chiffre du formulaire.
@@ -367,6 +401,7 @@ impl CodeDuJeu {
 const fn c(
     code: &'static str,
     label_key: &'static str,
+    description_key: &'static str,
     kind: VatCodeKind,
     form_box: Option<u16>,
     rate_category: Option<&'static str>,
@@ -375,6 +410,7 @@ const fn c(
     CodeDuJeu {
         code,
         label_key,
+        description_key,
         kind,
         form_box,
         rate_category,
@@ -386,128 +422,272 @@ use VatCodeKind as K;
 const EFF: MethodSet = MethodSet::EFFECTIVE;
 const TOUTES: MethodSet = MethodSet::ALL;
 
-/// Le jeu suisse : vingt et un codes (AC-6, choix C-1-6 et C-1-27). Les méthodes
-/// « les trois » relèvent d'une lecture du droit à confirmer (question Q-1-2) ; ce sont
-/// des données, modifiables par l'utilisateur.
+/// Le jeu suisse définitif : **vingt-sept** codes lisibles et stables (Story 81-1c,
+/// AC-8, liste arrêtée ; choix C-1c-17). Le nom d'un code ne porte plus de chiffre :
+/// le chiffre du formulaire est **fixe** (`form_box` posé) ou **déduit** du taux à
+/// la date (`TVA*`, `APSETR*`, `vat_chiffres`). Les méthodes « les trois »
+/// relèvent d'une lecture du droit à confirmer (questions Q-1-2, Q-1c-2, Q-1c-6) ;
+/// ce sont des données, modifiables par l'utilisateur.
 pub const JEU_SUISSE: &[CodeDuJeu] = &[
-    c("VN", "vat-code-std-vn", K::Sale, None, Some("normal"), EFF),
-    c("VR", "vat-code-std-vr", K::Sale, None, Some("reduced"), EFF),
-    c("VS", "vat-code-std-vs", K::Sale, None, Some("special"), EFF),
-    c("220", "vat-code-std-220", K::Sale, Some(220), None, TOUTES),
-    c("230", "vat-code-std-230", K::Sale, Some(230), None, TOUTES),
+    // Ventes imposables (chiffre déduit du taux).
     c(
-        "205",
-        "vat-code-std-205",
+        "TVA",
+        "vat-code-std-tva",
+        "vat-code-std-tva-description",
+        K::Sale,
+        None,
+        Some("normal"),
+        EFF,
+    ),
+    c(
+        "TVARED",
+        "vat-code-std-tvared",
+        "vat-code-std-tvared-description",
+        K::Sale,
+        None,
+        Some("reduced"),
+        EFF,
+    ),
+    c(
+        "TVAHEB",
+        "vat-code-std-tvaheb",
+        "vat-code-std-tvaheb-description",
+        K::Sale,
+        None,
+        Some("special"),
+        EFF,
+    ),
+    c(
+        "OPTION",
+        "vat-code-std-option",
+        "vat-code-std-option-description",
         K::Sale,
         Some(205),
         Some("normal"),
         TOUTES,
     ),
-    c("221", "vat-code-std-221", K::Sale, Some(221), None, TOUTES),
-    c("225", "vat-code-std-225", K::Sale, Some(225), None, TOUTES),
-    c("280", "vat-code-std-280", K::Sale, Some(280), None, TOUTES),
+    // Diminutions de la contre-prestation.
     c(
-        "900",
-        "vat-code-std-900",
-        K::Outside,
-        Some(900),
-        None,
-        TOUTES,
-    ),
-    c(
-        "910",
-        "vat-code-std-910",
-        K::Outside,
-        Some(910),
-        None,
-        TOUTES,
-    ),
-    c(
-        "400N",
-        "vat-code-std-400n",
-        K::Purchase,
-        Some(400),
+        "DIMCP",
+        "vat-code-std-dimcp",
+        "vat-code-std-dimcp-description",
+        K::Sale,
+        Some(235),
         Some("normal"),
         EFF,
     ),
     c(
-        "400R",
-        "vat-code-std-400r",
-        K::Purchase,
-        Some(400),
+        "DIMCPRED",
+        "vat-code-std-dimcpred",
+        "vat-code-std-dimcpred-description",
+        K::Sale,
+        Some(235),
         Some("reduced"),
         EFF,
     ),
     c(
-        "400S",
-        "vat-code-std-400s",
-        K::Purchase,
-        Some(400),
+        "DIMCPHEB",
+        "vat-code-std-dimcpheb",
+        "vat-code-std-dimcpheb-description",
+        K::Sale,
+        Some(235),
         Some("special"),
         EFF,
     ),
+    // Ventes non soumises.
     c(
-        "405N",
-        "vat-code-std-405n",
-        K::Purchase,
-        Some(405),
-        Some("normal"),
-        EFF,
+        "EXPORT",
+        "vat-code-std-export",
+        "vat-code-std-export-description",
+        K::Sale,
+        Some(220),
+        None,
+        TOUTES,
     ),
     c(
-        "405R",
-        "vat-code-std-405r",
-        K::Purchase,
-        Some(405),
-        Some("reduced"),
-        EFF,
+        "EXONERE",
+        "vat-code-std-exonere",
+        "vat-code-std-exonere-description",
+        K::Sale,
+        Some(220),
+        None,
+        TOUTES,
     ),
     c(
-        "405S",
-        "vat-code-std-405s",
-        K::Purchase,
-        Some(405),
-        Some("special"),
-        EFF,
+        "PSETR",
+        "vat-code-std-psetr",
+        "vat-code-std-psetr-description",
+        K::Sale,
+        Some(221),
+        None,
+        TOUTES,
     ),
     c(
-        "383",
-        "vat-code-std-383",
+        "TRANSF",
+        "vat-code-std-transf",
+        "vat-code-std-transf-description",
+        K::Sale,
+        Some(225),
+        None,
+        TOUTES,
+    ),
+    c(
+        "EXCLU",
+        "vat-code-std-exclu",
+        "vat-code-std-exclu-description",
+        K::Sale,
+        Some(230),
+        None,
+        TOUTES,
+    ),
+    c(
+        "DIVERS",
+        "vat-code-std-divers",
+        "vat-code-std-divers-description",
+        K::Sale,
+        Some(280),
+        None,
+        TOUTES,
+    ),
+    // Impôt sur les acquisitions (chiffre déduit du taux).
+    c(
+        "APSETR",
+        "vat-code-std-apsetr",
+        "vat-code-std-apsetr-description",
         K::Acquisition,
-        Some(383),
+        None,
         Some("normal"),
         TOUTES,
     ),
     c(
-        "410",
-        "vat-code-std-410",
+        "APSETRRED",
+        "vat-code-std-apsetrred",
+        "vat-code-std-apsetrred-description",
+        K::Acquisition,
+        None,
+        Some("reduced"),
+        TOUTES,
+    ),
+    // Impôt préalable.
+    c(
+        "IPM",
+        "vat-code-std-ipm",
+        "vat-code-std-ipm-description",
+        K::Purchase,
+        Some(400),
+        Some("normal"),
+        EFF,
+    ),
+    c(
+        "IPMRED",
+        "vat-code-std-ipmred",
+        "vat-code-std-ipmred-description",
+        K::Purchase,
+        Some(400),
+        Some("reduced"),
+        EFF,
+    ),
+    c(
+        "IPMHEB",
+        "vat-code-std-ipmheb",
+        "vat-code-std-ipmheb-description",
+        K::Purchase,
+        Some(400),
+        Some("special"),
+        EFF,
+    ),
+    c(
+        "IPI",
+        "vat-code-std-ipi",
+        "vat-code-std-ipi-description",
+        K::Purchase,
+        Some(405),
+        Some("normal"),
+        EFF,
+    ),
+    c(
+        "IPIRED",
+        "vat-code-std-ipired",
+        "vat-code-std-ipired-description",
+        K::Purchase,
+        Some(405),
+        Some("reduced"),
+        EFF,
+    ),
+    c(
+        "IPIHEB",
+        "vat-code-std-ipiheb",
+        "vat-code-std-ipiheb-description",
+        K::Purchase,
+        Some(405),
+        Some("special"),
+        EFF,
+    ),
+    // Corrections de l'impôt préalable.
+    c(
+        "DEGR",
+        "vat-code-std-degr",
+        "vat-code-std-degr-description",
         K::Correction,
         Some(410),
         None,
         EFF,
     ),
     c(
-        "415",
-        "vat-code-std-415",
+        "COR",
+        "vat-code-std-cor",
+        "vat-code-std-cor-description",
         K::Correction,
         Some(415),
-        None,
+        Some("normal"),
         TOUTES,
     ),
     c(
-        "420",
-        "vat-code-std-420",
+        "CORRED",
+        "vat-code-std-corred",
+        "vat-code-std-corred-description",
+        K::Correction,
+        Some(415),
+        Some("reduced"),
+        TOUTES,
+    ),
+    c(
+        "REDDED",
+        "vat-code-std-redded",
+        "vat-code-std-redded-description",
         K::Correction,
         Some(420),
         None,
         EFF,
     ),
+    // Hors contre-prestation.
+    c(
+        "SUBV",
+        "vat-code-std-subv",
+        "vat-code-std-subv-description",
+        K::Outside,
+        Some(900),
+        None,
+        TOUTES,
+    ),
+    c(
+        "DONS",
+        "vat-code-std-dons",
+        "vat-code-std-dons-description",
+        K::Outside,
+        Some(910),
+        None,
+        TOUTES,
+    ),
 ];
 
-/// Les chiffres du formulaire que le jeu doit couvrir (AC-6, C-1-27) : ceux du § 1.1 de
-/// la conception, sauf 200 (total que le rapport calcule), plus 383.
+/// Les chiffres **fixes** du formulaire que le jeu doit couvrir (Story 81-1c,
+/// AC-8) : ceux du § 1.1 de la conception, sauf 200 (total que le rapport
+/// calcule), plus 235. Les chiffres **dérivés** (302 / 303, 312 / 313, 342 / 343,
+/// 382 / 383) sont couverts à toute date d'une version par les codes à chiffre
+/// déduit (test `jeu_suisse_couvre_les_chiffres_derives`).
 pub const CHIFFRES_COUVERTS: &[u16] = &[
-    205, 220, 221, 225, 230, 280, 383, 400, 405, 410, 415, 420, 900, 910,
+    205, 220, 221, 225, 230, 235, 280, 400, 405, 410, 415, 420, 900, 910,
 ];
 
 /// Un taux daté installé avec le jeu (AC-7).
@@ -660,16 +840,77 @@ mod tests {
         }
     }
 
+    // Story 81-1c (AC-10) — réécrit : l'acquisition n'a plus de chiffre fixe.
     #[test]
     fn acquisition_383_exige_une_categorie() {
         assert_eq!(
-            valider_code(&r(K::Acquisition, Some(383), Some("normal"))),
+            valider_code(&r(K::Acquisition, None, Some("normal"))),
             Ok(())
         );
         assert_eq!(
-            valider_code(&r(K::Acquisition, Some(383), None)),
+            valider_code(&r(K::Acquisition, None, None)),
             Err(VatCodeRuleError::RateCategoryRequired)
         );
+    }
+
+    #[test]
+    fn acquisition_sans_chiffre_admise() {
+        assert!(chiffre_facultatif(K::Acquisition));
+        assert!(K::Acquisition.form_boxes().is_empty());
+        assert_eq!(
+            valider_code(&r(K::Acquisition, None, Some("reduced"))),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn acquisition_chiffre_pose_refuse() {
+        for fb in [383, 382, 400] {
+            let e = valider_code(&r(K::Acquisition, Some(fb), Some("normal"))).unwrap_err();
+            assert_eq!(e, VatCodeRuleError::FormBoxDerived(K::Acquisition), "{fb}");
+            assert_eq!(e.champ(), "formBox");
+        }
+    }
+
+    #[test]
+    fn vente_235_exige_une_categorie() {
+        assert_eq!(valider_code(&r(K::Sale, Some(235), Some("normal"))), Ok(()));
+        assert_eq!(
+            valider_code(&r(K::Sale, Some(235), None)),
+            Err(VatCodeRuleError::RateCategoryRequired)
+        );
+    }
+
+    #[test]
+    fn correction_415_exige_une_categorie() {
+        assert_eq!(
+            valider_code(&r(K::Correction, Some(415), Some("normal"))),
+            Ok(())
+        );
+        assert_eq!(
+            valider_code(&r(K::Correction, Some(415), None)),
+            Err(VatCodeRuleError::RateCategoryRequired)
+        );
+    }
+
+    #[test]
+    fn correction_410_420_sans_categorie() {
+        for fb in [410, 420] {
+            assert_eq!(valider_code(&r(K::Correction, Some(fb), None)), Ok(()));
+            assert_eq!(
+                valider_code(&r(K::Correction, Some(fb), Some("normal"))),
+                Err(VatCodeRuleError::RateCategoryForbidden)
+            );
+        }
+    }
+
+    #[test]
+    fn genres_a_chiffre_facultatif() {
+        let attendus: Vec<_> = VatCodeKind::ALL
+            .into_iter()
+            .filter(|k| chiffre_facultatif(*k))
+            .collect();
+        assert_eq!(attendus, [K::Sale, K::Acquisition]);
     }
 
     #[test]
@@ -683,17 +924,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn correction_interdit_la_categorie() {
-        for fb in [410, 415, 420] {
-            assert_eq!(valider_code(&r(K::Correction, Some(fb), None)), Ok(()));
-            assert_eq!(
-                valider_code(&r(K::Correction, Some(fb), Some("normal"))),
-                Err(VatCodeRuleError::RateCategoryForbidden)
-            );
-        }
-    }
-
+    // Story 81-1c (AC-10) — réécrit : un chiffre posé sur une acquisition rend
+    // `FormBoxDerived` (test `acquisition_chiffre_pose_refuse`), non plus
+    // `FormBoxNotAllowed`.
     #[test]
     fn chiffre_hors_de_son_genre_refuse() {
         let cas = [
@@ -701,11 +934,12 @@ mod tests {
             (K::Sale, 383),
             (K::Purchase, 220),
             (K::Purchase, 383),
-            (K::Acquisition, 400),
+            (K::Purchase, 235),
             (K::Outside, 230),
             (K::Correction, 900),
             (K::Sale, 99),
             (K::Sale, 302),
+            (K::Sale, 303),
         ];
         for (kind, fb) in cas {
             assert_eq!(
@@ -717,8 +951,8 @@ mod tests {
     }
 
     #[test]
-    fn chiffre_absent_hors_vente_refuse() {
-        for kind in [K::Purchase, K::Acquisition, K::Outside, K::Correction] {
+    fn chiffre_absent_hors_vente_et_acquisition_refuse() {
+        for kind in [K::Purchase, K::Outside, K::Correction] {
             assert_eq!(
                 valider_code(&r(kind, None, Some("normal"))),
                 Err(VatCodeRuleError::FormBoxRequired(kind))
@@ -773,13 +1007,14 @@ mod tests {
             valider_code(&c),
             Err(VatCodeRuleError::DeductibleOutOfRange)
         );
-        let mut a = r(K::Acquisition, Some(383), Some("normal"));
+        let mut a = r(K::Acquisition, None, Some("normal"));
         a.deductible_pct = dec!(80);
         assert_eq!(valider_code(&a), Ok(()));
         for (kind, fb, cat) in [
             (K::Sale, None, Some("normal")),
             (K::Outside, Some(900), None),
-            (K::Correction, Some(415), None),
+            (K::Correction, Some(415), Some("normal")),
+            (K::Correction, Some(410), None),
         ] {
             let mut x = r(kind, fb, cat);
             x.deductible_pct = dec!(50);
@@ -792,16 +1027,78 @@ mod tests {
     }
 
     #[test]
-    fn jeu_suisse_vingt_et_un_codes_valides_et_uniques() {
-        assert_eq!(JEU_SUISSE.len(), 21);
+    fn jeu_suisse_vingt_sept_codes_valides_et_uniques() {
+        assert_eq!(JEU_SUISSE.len(), 27);
         let mut codes = BTreeSet::new();
         let mut cles = BTreeSet::new();
         for c in JEU_SUISSE {
             assert_eq!(valider_code(&c.rules()), Ok(()), "{}", c.code);
             assert!(codes.insert(c.code.to_lowercase()), "doublon {}", c.code);
             assert!(cles.insert(c.label_key), "clé en double {}", c.label_key);
-            assert!(c.label_key.starts_with("vat-code-std-"));
+            assert!(
+                cles.insert(c.description_key),
+                "clé en double {}",
+                c.description_key
+            );
             assert!(c.code.len() <= 16);
+        }
+        let ordre: Vec<_> = JEU_SUISSE.iter().map(|c| c.code).collect();
+        assert_eq!(
+            ordre,
+            [
+                "TVA",
+                "TVARED",
+                "TVAHEB",
+                "OPTION",
+                "DIMCP",
+                "DIMCPRED",
+                "DIMCPHEB",
+                "EXPORT",
+                "EXONERE",
+                "PSETR",
+                "TRANSF",
+                "EXCLU",
+                "DIVERS",
+                "APSETR",
+                "APSETRRED",
+                "IPM",
+                "IPMRED",
+                "IPMHEB",
+                "IPI",
+                "IPIRED",
+                "IPIHEB",
+                "DEGR",
+                "COR",
+                "CORRED",
+                "REDDED",
+                "SUBV",
+                "DONS"
+            ]
+        );
+    }
+
+    #[test]
+    fn jeu_suisse_aucun_code_ne_porte_de_chiffre() {
+        for c in JEU_SUISSE {
+            assert!(
+                !c.code.is_empty() && c.code.bytes().all(|b| b.is_ascii_uppercase()),
+                "{} : lettres majuscules ASCII seulement",
+                c.code
+            );
+        }
+    }
+
+    #[test]
+    fn jeu_suisse_chaque_code_a_ses_deux_cles() {
+        for c in JEU_SUISSE {
+            let base = format!("vat-code-std-{}", c.code.to_lowercase());
+            assert_eq!(c.label_key, base, "{}", c.code);
+            assert_eq!(
+                c.description_key,
+                format!("{base}-description"),
+                "{}",
+                c.code
+            );
         }
     }
 
@@ -813,15 +1110,38 @@ mod tests {
         assert_eq!(attendu.len(), 14);
     }
 
+    /// AC-8 — à toute date d'une version, chacun des chiffres dérivés de cette
+    /// version est rendu par au moins un code du jeu.
+    #[test]
+    fn jeu_suisse_couvre_les_chiffres_derives() {
+        use crate::accounting::vat_chiffres::{VERSIONS_DES_CHIFFRES, chiffre_du_code};
+        for v in VERSIONS_DES_CHIFFRES {
+            let mut dates = vec![v.debut()];
+            if let Some(f) = v.fin() {
+                dates.push(f.pred_opt().unwrap());
+            }
+            for date in dates {
+                let rendus: BTreeSet<u16> = JEU_SUISSE
+                    .iter()
+                    .filter(|c| c.form_box.is_none())
+                    .filter_map(|c| chiffre_du_code(c.kind, c.form_box, c.rate_category, date))
+                    .collect();
+                let attendus: BTreeSet<u16> = v.chiffres().into_iter().collect();
+                assert_eq!(rendus, attendus, "version {} au {date}", v.nom);
+            }
+        }
+    }
+
     #[test]
     fn jeu_suisse_les_trois_regimes_a_zero_sont_distincts() {
         // #394 : exonéré (220), exclu (230), hors champ (900/910) — sans catégorie.
         let trouve = |code: &str| JEU_SUISSE.iter().find(|c| c.code == code).unwrap();
         for (code, kind) in [
-            ("220", K::Sale),
-            ("230", K::Sale),
-            ("900", K::Outside),
-            ("910", K::Outside),
+            ("EXPORT", K::Sale),
+            ("EXONERE", K::Sale),
+            ("EXCLU", K::Sale),
+            ("SUBV", K::Outside),
+            ("DONS", K::Outside),
         ] {
             let c = trouve(code);
             assert_eq!(c.kind, kind);
