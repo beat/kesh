@@ -685,6 +685,24 @@ produit sont écrites à part, et le développement suit la proposition de la co
   une P3 sur la fiche entière ; écartée (le recyclage est constaté, la P3 ne le résorberait pas). 81-5b dépend de 81-4a et
   de 81-1b, non de 81-5a ; les deux se fusionnent dans l'ordre où elles sont prêtes et la seconde recompte les compteurs
   de `i18n-keys.test.ts`. Remplace C-5-14 (« non découpée »). Réversible.
+- **C-5-22** (validation P3 de 81-5a, 2026-12-05) — La colonne « Code TVA » du formulaire ne s'affiche pas sur
+  « un code actif » seul : le jeu suisse est installé actif à toute société neuve (81-1a AC-9), si bien que ce critère
+  l'aurait imposée, avec l'avis de non-assujettissement et des appels de proposition, à une société qui n'est pas
+  assujettie. Elle s'affiche si une ligne porte un code, ou si un code est actif **et** que le statut TVA de la date
+  est `subject` ou `year_not_set` ; jamais pour `not_registered` sans ligne codée ; statut illisible : affichée avec
+  l'avis. Le statut se lit donc dès qu'un code est actif, la colonne ou non ; taux et propositions seulement colonne
+  affichée. Alternative : la colonne pour tout code actif (critère d'origine, C-5-6) ; écartée (contredit le principe
+  « la saisie d'une société sans TVA ne change pas »). Précise C-5-6. Réversible. Question Q-5-8.
+- **C-5-23** (validation P3) — Les lignes du brouillon gagnent une identité (`LineDraft.uid`, attribuée par le module de
+  saisie TVA, optionnelle) : séquences de proposition, marques et paire de la scission s'adressent par `uid`, jamais par
+  rang, la ligne de TVA s'insérant au milieu du tableau et `removeLine` décalant les rangs. L'état d'écran des lignes
+  générées vit dans `vatMark` (`group`, `part` `tax` ou `rest`, `touched`), séparé de `vat` : la part non déductible est
+  une ligne sans code (C-4-18) et n'a pas de `vat`. « TVA retirée » est un état du module, par groupe. Précise C-5-4 et
+  C-5-19 (c). Réversible.
+- **C-5-24** (validation P3) — `isVatAccountRole` et `isVatTaxRole` (`vat-lines.ts`) prennent `string | null` : le type
+  `AccountRole` du frontend ne gagne les rôles différés qu'à 81-5b, et 81-5a ne touche pas `accounts.types.ts`
+  (indépendance des deux filles, C-5-21). Sur un compte de rôle différé, la cellule du code est désactivée. Réversible
+  (le paramètre se resserre une fois les deux filles fusionnées).
 
 ## Questions produit
 
@@ -702,3 +720,6 @@ produit sont écrites à part, et le développement suit la proposition de la co
   la validation tranche (C-5-13).
 - **Q-5-7** (tva1-5) — L'epic compte dix stories (81-5 découpée en 81-5a et 81-5b). *Proposition suivie* : oui, découpée
   (C-5-21) ; dépasse la borne de six stories des epics de correction, mais l'Epic 81 est un epic de fonctionnalité nouvelle.
+- **Q-5-8** (tva1-5a, validation P3) — Une société qui n'est pas inscrite à la TVA, mais dont le jeu suisse est installé,
+  ne voit-elle ni la colonne « Code TVA », ni l'avis de non-assujettissement sur ses écritures ? *Proposition suivie* :
+  oui, sauf si une ligne porte déjà un code (C-5-22) ; une société inscrite sans année réglée voit la colonne et l'avis.
