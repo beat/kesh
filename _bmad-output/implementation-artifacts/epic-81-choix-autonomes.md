@@ -1156,6 +1156,65 @@ produit sont écrites à part, et le développement suit la proposition de la co
   société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
   offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.
 
+### Story 81-6 — Solde (fiche du 2026-12-05)
+
+- **C-6-1** — Retrait du 200 de `form_boxes()` sans migration ni reprise : l'epic n'est pas publié et l'écran ne
+  proposait pas ce chiffre. Alternative : migration qui efface ou réécrit les lignes (écartée : aucune base publiée
+  n'en porte). Réversible (une ligne).
+- **C-6-2** — Libellé de méthode « Taux forfaitaire » (singulier) partout, texte des réglages. Alternative : le
+  pluriel des codes ; écartée, la méthode porte un nom. Réversible (textes).
+- **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes aux copies identiques ; les sites en ligne aux messages
+  différents restent. Alternative : tout unifier (écartée : changement de message observable). Réversible.
+- **C-6-4** — « Epic 81 » appliqué aussi à `docs/MULTI-TENANT-SCOPING-PATTERNS.md`. Réversible.
+  *(Annoté en validation P1 de 81-6, 2026-12-05 : C-6-3 — 25 sites en ligne portent le même message `begin tx: {e}` ;
+  ils restent hors périmètre parce qu'ils sont antérieurs à l'epic et que le plafond est atteint, leur passage est
+  tracé en issue (fiche, AC-11 point 9). C-6-4 — étendu à tout `docs/`, manuel compris (`securite.tex:70`).)*
+  *(Annoté en validation P2 de 81-6, 2026-12-05 : C-6-3 — onze fichiers, non treize, dont `routes/vat.rs` que l'epic
+  touche ; 18 `commit tx` hors des quatre copies, non 22.)*
+  *(Annoté en validation P3 de 81-6, 2026-12-05 : C-6-4 — le manuel de 81-1b ne porte aucune occurrence de
+  « Epic TVA-1 » : `securite.tex:70` dit « depuis la version qui les introduit » ; la règle vaut pour ce que T0
+  relèverait. C-6-2 — le texte des réglages vaut dans chaque langue, TDFN comprise.)*
+- **C-6-5** (validation P1) — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur,
+  éprouvée sur `sqlx::Error::PoolClosed`, sans base. Alternative : pool fermé dans un `#[sqlx::test]` (écartée : une
+  base pour éprouver un `format!`, et `commit` non couvert). Réversible.
+- **C-6-6** (validation P4) — Trois choix de structure sans effet sur le comportement : `CHIFFRES_NON_PROPOSES`
+  disparaît avec le 200, sa seule valeur (alternative : liste vide tolérée, écartée) ; la table des méthodes vit dans
+  `lib/shared/utils/vat-method-label.ts` (alternative : la laisser aux codes, écartée : famille de clés interdite
+  dans un dossier de feature à tiret) ; G32 lit chaque table dans son fichier (alternative : deux gardes, écartée :
+  DRY). Réversible.
+- **Q-6-1** (question produit, validation P1) — La conception se contredit sur le chiffre 200 : § 1.1 le cite parmi
+  les `form_box`, § 3.1 en fait un total calculé. *Proposition suivie* : § 3.1 (200 n'est le chiffre d'aucun code),
+  dans la ligne de C-1-27 et C-1b-1 ; § 1.1 à corriger au mainteneur. Réversible.
+  *(Tranchée par l'orchestrateur le 2026-12-05, validation P2 de 81-6 : la proposition est suivie — le § 3.1 gouverne
+  le calcul, le 200 est retiré des chiffres admis ; la correction du § 1.1 reste à faire au mainteneur.)*
+- **C-6-7** (mise à jour du 2026-12-05) — Ordre et recouvrements : 81-6 passe en dernier (après 81-1c, 81-1d, 81-5a). Le
+  refus du 200 reste ici (81-1c ne le retire pas) ; la limite de l'AC-4 est réduite (désactivation d'un code de 200
+  employé admise par l'exception de 81-1c) ; le renommage de `docs/api-external.md` est déjà fait par la reprise de
+  l'epic, AC-10 ne porte plus que sur l'audit d'idempotence et `MULTI-TENANT-SCOPING-PATTERNS.md`. Alternative : retirer
+  le 200 dans 81-1c (écartée : 81-1c est validée, la modifier relancerait sa validation). Réversible (fiche).
+- **C-6-8** (développement) — Le développement commence avant la fusion de 81-5a dans l'epic (développée en parallèle
+  sur l'autre place), sur instruction de l'orchestrateur : 81-6 ne touche aucun fichier propre à 81-5a ; les catalogues,
+  `sitesTotal` et `CANDIDATES_ATTENDUES` se recomptent à la fusion. Alternative : attendre la fusion (écartée par
+  l'orchestrateur). Réversible (recompte à la fusion).
+- **C-6-9** (développement) — `proposedFormBoxes` rend les chiffres du tableau du genre, puis la valeur courante si elle
+  n'y est pas (branche `|| r.formBox === current` retirée avec `CHIFFRES_NON_PROPOSES`) : un 200 courant, posé hors
+  des règles, s'affiche en fin de liste et non plus à sa place dans le tableau. Alternative : aucune (la place venait de
+  la ligne du 200, retirée). Réversible.
+- **C-6-10** (développement) — Le cas « code de 200 employé » de l'AC-4 est un test dédié
+  (`un_code_200_employe_se_desactive`), l'emploi étant une équivalence posée par l'API (au sens de `EMPLOIS`) : le test
+  de désactivation de 81-1c porte un code **non employé**, l'y étendre n'aurait pas montré que le gel ne bloque pas la
+  désactivation. Alternative : ligne d'écriture ou compte par SQL (écartée : l'équivalence passe par la route, plus
+  proche de l'usage). Réversible.
+- **C-6-11** (développement) — Les commentaires d'historique de `i18n-keys.test.ts` qui disent « 200 compris » ou
+  nomment `vat-codes-method-` (Story tva1-1b) restent tels quels et reçoivent une annotation datée de la Story 81-6
+  (règle « recompter n'est pas réécrire l'historique ») ; les en-têtes vivants (`vat-codes.rules.ts`,
+  `vat-codes-labels.ts`, G31, G32, tableau d'en-tête de `textes_coherents.rs`) sont corrigés. Réversible.
+- **C-6-12** (développement) — Deux assertions E2E neuves tiennent l'AC-7 à l'écran : la ligne `EXPORT` de la liste des
+  codes porte « Taux forfaitaire » au singulier (la ligne `TVA` d'abord visée ne porte que la méthode effective ; corrigé par `70cf28df9`, revue P1 L1) (`vat-codes.spec.ts`), la cellule de méthode de l'année porte le texte
+  de la TDFN de l'assistant (`vat-settings.spec.ts`, avec une capture). Alternative : captures seules (écartée : une
+  capture ne rougit pas). Réversible.
+
+
 ### Story tva1-5 — Ligne d'écriture codée, côté saisie (fiche du 2026-12-05)
 
 - **C-5-1** — Le formulaire lit la méthode à la date par `GET /vat-settings/status?date=` (81-3), une fois par date, et

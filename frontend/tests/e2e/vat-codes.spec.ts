@@ -113,6 +113,9 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.getByTestId('vat-codes-form-box-TVA')).toContainText('303');
 		await expect(page.getByTestId('vat-codes-description-TVA')).not.toBeEmpty();
 		await expect(page.getByTestId('vat-codes-form-box-APSETR')).toContainText('383');
+		// Story 81-6 (AC-7) : le libellé de la méthode est celui des réglages, au singulier
+		// (`EXPORT` couvre les trois méthodes ; `TVA`, la seule méthode effective).
+		await expect(page.getByTestId('vat-codes-row-EXPORT')).toContainText(/Taux forfaitaire(?!s)/);
 		await page.screenshot({ path: capturePath(testInfo, '01-liste-des-codes'), fullPage: true });
 	});
 

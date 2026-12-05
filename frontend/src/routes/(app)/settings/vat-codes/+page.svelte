@@ -35,9 +35,9 @@
 		codeLabel,
 		formBoxDisplay,
 		kindLabel,
-		methodLabel,
 		skipReasonLabel,
 	} from '$lib/features/vat-codes/vat-codes-labels';
+	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { hasDeductible } from '$lib/features/vat-codes/vat-codes.rules';
 	import VatCodeDialog from '$lib/features/vat-codes/VatCodeDialog.svelte';
@@ -274,7 +274,7 @@
 									{formBoxDisplay(c)}
 								</td>
 								<td class="py-2 pr-2">{c.rateCategory ? vatCategoryLabel(c.rateCategory) : '—'}</td>
-								<td class="py-2 pr-2">{c.methods.map(methodLabel).join(', ')}</td>
+								<td class="py-2 pr-2">{c.methods.map(vatMethodLabel).join(', ')}</td>
 								<td class="py-2 pr-2">{hasDeductible(c.kind) ? `${c.deductiblePct} %` : '—'}</td>
 								<td class="py-2 pr-2">
 									{#if c.active}

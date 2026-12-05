@@ -49,6 +49,8 @@ use crate::extractors::impl_validation_extractor;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::vat::{assert_onboarding_complete, requete};
 
+use super::tx::{begin, commit};
+
 /// Longueur maximale d'un motif (AC-11).
 const REASON_MAX_LEN: usize = 500;
 
@@ -418,20 +420,6 @@ async fn lire_etat(tx: &mut Transaction<'_, MySql>, company_id: i64) -> Result<E
         annees: reglages(&years)?,
         est_association: est_association(&mut **tx, company_id).await?,
     })
-}
-
-async fn begin(state: &AppState) -> Result<Transaction<'static, MySql>, AppError> {
-    state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))
-}
-
-async fn commit(tx: Transaction<'_, MySql>) -> Result<(), AppError> {
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))
 }
 
 /// Ce que décide l'issue des contrôles : la simulation rend ses
