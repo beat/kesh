@@ -153,6 +153,15 @@
 	const listeVisible = $derived(open && !disabled && vue.items.length > 0);
 	const designe = $derived(listeVisible ? vue.items[highlight] : undefined);
 
+	// La liste est en place, dans le corps défilant du dialogue : à l'ouverture, elle se fait
+	// voir ; au clavier, l'option désignée aussi (`nearest` : rien ne bouge si elle est visible).
+	let listeEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!listeEl) return;
+		const cible = designe ? document.getElementById(designe.domId) : listeEl;
+		cible?.scrollIntoView?.({ block: 'nearest' });
+	});
+
 	function fermer() {
 		open = false;
 		draft = null;
@@ -291,7 +300,7 @@
 	</div>
 
 	{#if listeVisible}
-		<div id={listeId} role="listbox" aria-label={label} class={CLASSE_LISTE}>
+		<div bind:this={listeEl} id={listeId} role="listbox" aria-label={label} class={CLASSE_LISTE}>
 			{#each vue.blocs as bloc, b (b)}
 				{#if bloc.type === 'item'}
 					{@render option(bloc.index)}
