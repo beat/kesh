@@ -113,6 +113,10 @@ pas étendue (validation P1 : sinon, à la création, le gel complet se jugerait
 
 ## Issues à ouvrir (demandées à l'orchestrateur, pas d'accès GitHub ici)
 
+- *(88-2)* Écriture en devise sous gel des montants : un `PUT` qui ne change que le libellé peut être refusé si le cours
+  ou la provenance sont recalculés (classés `Amounts`). Ajouter un test, et figer cours et provenance à l'identique côté
+  serveur si besoin.
+
 - *(88-1b, revue de code P1, M2)* `bank_account_closed_inventory.rs` garde un détecteur d'écritures recopié et plus
   étroit que `kesh_db::sql_lexical` (`INSERT` sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN`, `TRUNCATE` non vus) :
   le faire passer par l'analyseur commun, comme `journal_frozen_inventory.rs`.
