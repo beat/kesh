@@ -119,8 +119,8 @@ use sqlx::MySql;
 
 use super::contrepartie_tva::{
     ChoixTva, Codage, CompteContrepartie, ContrepartieRevue, EchecCodage, RefusCodage, UsageCodage,
-    appliquer_codage, audit_tva, contrepartie_en_devise, remplir_vat_revue, resoudre_codage_in_tx,
-    vat_code_id_positif,
+    appliquer_codage, audit_tva, contrepartie_en_devise, refus_interne, remplir_vat_revue,
+    resoudre_codage_in_tx, vat_code_id_positif,
 };
 use super::reconciliation::{
     FailedProposal, account_frozen_failed_proposal, closed_account_failed,
@@ -1545,7 +1545,7 @@ pub async fn codage_de_contrepartie(
         EchecCodage::Erreur(AppError::Database(e)) => db_refusal(bank_transaction_id, e),
         EchecCodage::Erreur(autre) => {
             tracing::error!(?autre, "acceptation : codage TVA impossible");
-            failed(bank_transaction_id, "INTERNAL_ERROR", serde_json::json!({}))
+            refus_de_codage(bank_transaction_id, refus_interne())
         }
     })
 }

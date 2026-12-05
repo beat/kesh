@@ -344,6 +344,16 @@ pub async fn resoudre_codage_in_tx(
     Ok(codage)
 }
 
+/// Le refus d'un défaut structurel du codage (`INTERNAL_ERROR`, par
+/// proposition), que l'appelant trace : tous les codes de refus du codage
+/// naissent dans ce module.
+pub fn refus_interne() -> RefusCodage {
+    RefusCodage {
+        code: "INTERNAL_ERROR",
+        details: serde_json::json!({}),
+    }
+}
+
 /// Le refus `CONFIGURATION_REQUIRED` d'un compte de TVA.
 fn configuration_requise(role: RoleCompteTva, reason: &str) -> RefusCodage {
     RefusCodage {
@@ -491,10 +501,7 @@ pub fn appliquer_codage(
             ..
         } => {
             let Some(compte_tva) = juge.compte_tva_id else {
-                return Err(RefusCodage {
-                    code: "INTERNAL_ERROR",
-                    details: serde_json::json!({}),
-                });
+                return Err(refus_interne());
             };
             let mut v = vec![
                 ligne(
