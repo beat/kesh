@@ -425,7 +425,7 @@ la ligne d'impôt préalable à partir d'un taux ») devient faux — l'assistan
 Kesh ou prise de la pièce — et suit le nouveau nom. **Aucune « limite provisoire » du décompte ne s'écrit** *(validation PA1,
 M-4 ; décision du mainteneur : les Epics 81, 82 et 83 sortent ensemble, le décompte tiré du grand livre paraît dans la même
 release ; Q-82-1b-3 résolue)* : ni au paragraphe neuf, ni sous la TVA due, ni aux notes de version ; la puce « TVA due » de
-`rapports-comptables.tex:523` (« comptabilisée automatiquement lors de la validation de chaque facture de vente ») relève de
+`rapports-comptables.tex:526` (aujourd'hui, *validation PA3, L-2* ; « comptabilisée automatiquement lors de la validation de chaque facture de vente ») relève de
 l'Epic 83 *(validation PA2, L-4 : la fiche citait une phrase « à partir des factures validées » absente du manuel)*, que cette fiche ne touche pas. Le paragraphe neuf ne porte **ni `\section`
 ni `\subsection` neuve hors de la structure du chapitre** (garde G29 de `crates/kesh-api/tests/textes_coherents.rs` :
 un seul `\section` par chapitre) ; `mise-a-jour-de-kesh.tex:276` (« l'assistant d'achat », notes de la 0.17.8) est un
@@ -442,14 +442,15 @@ le manuel (`CLAUDE.md`, § *Le prompt d'une passe doit NOMMER le manuel*).
   du corps envoyé** (valeur tapée, puis code exonéré choisi : le client simulé reçoit un corps sans `invoicedVat` ; code
   imposable rechoisi : la valeur revient et part), `settled` appelé deux fois (le second ignoré), sélecteur de
   code masqué hors assujettissement et ramené à la proposition au changement de genre, **sélecteur restreint aux codes valables
-  pour la méthode (achat en TDFN et au taux forfaitaire : masqué ; vente en TDFN : codes de vente valables seulement ; code
+  pour la méthode (achat en TDFN et au taux forfaitaire : masqué ; vente en TDFN : codes de vente valables pour la méthode en tête, les autres genres sauf `purchase` sous « Autres codes… » *(validation PA3, M-1)* ; code
   choisi devenu hors méthode à un changement de date : gardé et marqué « (hors méthode) »)**, **proposition** (« Selon
   compte : … » et « Selon compte, équivalent pour la méthode : … » par un client de proposition simulé, relue au changement de
   compte ou de date tant que rien n'est choisi, `vatCodeId` absent du corps ; « Aucune » choisi → retour à la proposition,
   `vatCodeId` absent), `codes` réduits *(validation PA1, M-1, M-2, L-2, L-4)* : **en effective, aucune option hors du genre exact** (ni `sale`,
 ni acquisition, correction ou hors champ à l'achat), **à la vente en TDFN, les autres genres sous « Autres codes… » sauf le genre
 opposé** (acquisition et hors champ offerts, aucun `purchase`), **à l'achat en TDFN, sélecteur absent** même si des
-acquisitions valent pour la méthode *(validation PA2, M-1)*, aucun code d'une autre juridiction ni proposé ni offert (fixture à
+acquisitions valent pour la méthode *(validation PA2, M-1)*, **à l'achat à statut inconnu, sélecteur affiché, acquisitions,
+corrections et hors champ sous « Autres codes… », aucun `sale`** *(validation PA3, L-1)*, aucun code d'une autre juridiction ni proposé ni offert (fixture à
 `jurisdiction` étrangère ; proposition étrangère → « Aucune », *PA2, L-3*) ; **sélecteur masqué → `vatCodeId` absent
 du corps** (code choisi en effective, puis date reportée en année non assujettie, ou achat en TDFN : le client simulé reçoit un
 corps sans `vatCodeId`, le choix revient quand le sélecteur réapparaît) ; code choisi sorti de `codes` par le filtre de
@@ -693,8 +694,8 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   version précédente n'existe pas dans ce composant, qui dit « Aucune » ou « Selon compte : … » pendant la saisie.
   *Retenu* : `kind` = genre de l'assistant (ses codes en tête ; hors méthode effective, les autres genres admis par la route
   sous « Autres codes… » — *amendé, validation PA1, M-1* : en effective la route n'admet que le genre exact, règle 3, et rien
-  ne s'offre sous « Autres codes… » ; *validation PA2, M-1* : hors effective, cela ne vaut qu'à la vente, l'achat en TDFN ou
-  au forfait masquant le sélecteur), `codes` réduits aux codes que la route accepte (règle 0 ; règle 3 en effective ;
+  ne s'offre sous « Autres codes… » ; *validation PA2, M-1* : hors effective, cela ne vaut qu'à la vente et à l'achat à statut inconnu, l'achat en TDFN
+  ou au forfait masquant le sélecteur ; *PA3, L-1*), `codes` réduits aux codes que la route accepte (règle 0 ; règle 3 en effective ;
   juridiction `CH`, C-82-1b-12), `method` du statut connu ; tant que rien n'est choisi, `value` =
   la proposition de `GET /vat-codes/proposal` et `provenance` = sa source, `vatCodeId` absent du corps ; « Aucune » ramène
   à la proposition (la route n'accepte pas « aucun code » explicite) ; code retenu dit par `texteDeValeur`. *Alternatives* :
@@ -964,3 +965,20 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   hors de l'interdit, aucune « limite provisoire » réintroduite. Valeurs grepées après patch (`en TDFN`, `vat-rates-at-date`,
   `factures validées`) : seules restent les entrées historiques. Modules : toujours deux. Statut : `drafted` (un MEDIUM trouvé :
   une passe de plus suit).
+- 2026-12-05 — **Validation PA3** (passe ciblée, lentille unique « chasseur de régressions », contexte frais, sur le seul commit
+  de la PA2 `16a4ecb80` ; rapport `82-1b-validate-pA3.md`, hors dépôt). **Avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  2 LOW.** **M-1** (copie oubliée du symptôme de la PA2, M-1) : l'AC-9 prescrivait encore « vente en TDFN : codes de vente
+  valables seulement », contre la ligne voisine (« à la vente en TDFN, les autres genres sous « Autres codes… » sauf le genre
+  opposé ») — deux tests prescrits qui ne pouvaient pas passer ensemble → « codes de vente valables en tête, autres genres sauf
+  `purchase` sous « Autres codes… » ». LOW remédiés : **L-1** « hors effective, cela ne vaut qu'à la vente » (C-82-1b-11) omettait
+  l'achat à statut inconnu, où le sélecteur est affiché (méthode `null`, principales d'achat non vides) et où acquisitions,
+  corrections et hors champ s'offrent ; cas ajouté à l'AC-9 ; **L-2** la puce « TVA due » est à `rapports-comptables.tex:526`
+  (`docs/manual/fr/chapitres/utilisateur/`), non `:523` (`grep -nF "validation de chaque facture de vente"`). Relu sans écart au
+  code : `vat_assistant.rs:257-264` (règle 0), `:302-304` (règle 3) ; `vat_codes.rs` (`APSETR`, `APSETRRED`, `COR`, `CORRED`,
+  `SUBV`, `DONS`, `OPTION`, `EXPORT` en `TOUTES` ; `IPM*`, `IPI*`, `TVA*`, `DIMCP*` en `EFF`) ; `optionsDuSelecteur`
+  (`vat-code-select.ts:109-142` : offerts filtrés par méthode et juridiction, valeur gardée si présente dans `codes`) ;
+  `jeu-suisse.test-helper.ts` (fixture offrant de quoi exercer chaque cas) ; commentaires `vat-rates-at-date.svelte.ts:3-4` et
+  `vat-rates-at-date.test.ts:3` (existants, cités à juste titre). Aucun ancien nom de code, aucune « limite provisoire »
+  réintroduite. Valeurs grepées après patch (`vente en TDFN`, `seulement`, `rapports-comptables.tex:5`) : seules restent les
+  entrées historiques. Modules : toujours deux. Statut : `drafted` (un MEDIUM trouvé : une passe
+  ciblée de plus sur le commit PA3 ; la remédiation ne touche que du texte de fiche).
