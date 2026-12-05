@@ -1466,7 +1466,16 @@ const ATTENDU = {
 	// 4114 »). Périmètre : de la base de la branche (`9149042c1`, 4114) au commit du code.
 	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a, 81-3) dans la branche de la 81-1b
 	// (2026-12-05) : les deux côtés gardés, 4317 + 89 = **4406**, relevé par la garde.
-	sitesTotal: 4406,
+	// Story tva1-2b (#395, AC-5) : **4406 → 4409** (+3 : `InvoiceForm` −2 clés « désactivé »
+	// retirées, +1 refus à la date ; chargeur daté +1, libellé « (non valide au …) » ;
+	// assistant d'achat +1, phrase sans taux à la date ; page des articles +2, « (hors
+	// vigueur) » et son refus), relevé par la garde (« expected 4409 to be 4406 »). Périmètre :
+	// de la base de la branche (`da489fe9c`, 4406) au commit du code.
+	// Story 81-5b (#396, AC-3) : **4409 → 4414** (+5 : `AccountVatDefaultField` +3 — libellé,
+	// *Aucun*, phrase du compte de TVA ; `GeneralLedgerView` +1, branche `vat` de `columnLabel` ;
+	// `JournalReportView` +1, nom de la cellule du code), relevé par la garde (« expected 4414 to
+	// be 4409 »). Périmètre : de la base de la branche (`c5c545b94`, 4409) au commit du code.
+	sitesTotal: 4414,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	sitesNonResolus: 32,
@@ -1605,9 +1614,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * lignes d'import et de type du validateur ajoutées au-dessus, #1178 ; `:62` → `:63` le
  * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:60` le
  * 2026-12-04, tva1-1b : `categoryLabel` (cinq lignes) retiré au profit de l'assistant partagé,
- * deux lignes d'import ajoutées, relevé par la garde après le retrait.)
+ * deux lignes d'import ajoutées, relevé par la garde après le retrait ; `:60` → `:64` le
+ * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:60';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :
@@ -1711,7 +1721,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 	'account-role-': [
 		'receivable', 'default-revenue', 'payable', 'vat-recoverable', 'vat-payable',
 		'vat-settlement', 'equity-capital', 'equity-other', 'retained-earnings',
-		'current-year-result', 'none', 'archived-hint'
+		'current-year-result', 'none', 'archived-hint',
+		// Story 81-5b (AC-1) — les deux rôles différés.
+		'vat-payable-deferred', 'vat-recoverable-deferred'
 	],
 	// routes/(app)/contacts/+page.svelte:646, :732, :829 — ternaire de littéraux
 	'contact-type-': ['personne', 'entreprise'],

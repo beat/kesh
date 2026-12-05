@@ -626,7 +626,6 @@ product-error-name-too-long = Le nom doit faire au plus 255 caractères
 product-error-price-required = Le prix est obligatoire
 product-error-price-negative = Le prix doit être positif ou nul
 product-error-price-invalid = Format de prix invalide
-product-error-vat-invalid = Taux TVA non autorisé
 product-error-vat-loading = Chargement des taux TVA en cours, veuillez patienter…
 product-error-vat-fetch-failed = Impossible de charger les taux TVA. Vérifiez la connexion réseau et rechargez la page.
 product-error-name-duplicate = Un produit avec ce nom existe déjà
@@ -735,7 +734,6 @@ invoice-error-contact-required = Veuillez sélectionner un contact
 invoice-error-contact-invalid = Contact introuvable
 invoice-error-quantity-positive = La quantité doit être strictement positive
 invoice-error-description-required = La description est obligatoire
-invoice-error-vat-invalid = Taux TVA non autorisé. Valeurs acceptées : 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = Cette facture ne peut plus être modifiée
 invoice-product-picker-title = Sélectionner un produit
 invoice-product-picker-search = Rechercher un produit…
@@ -3171,8 +3169,6 @@ invoice-project-archived = Compte analytique archivé
 invoice-project-current = Compte analytique actuel
 invoice-project-none = — Aucun
 invoice-line-revenue-account-default = { $account } (défaut société)
-invoice-line-vat-rate-disabled-option = { $rate }% (désactivé)
-invoice-line-vat-rate-disabled-error = Ligne { $line } : le taux de TVA { $rate }% a été désactivé. Choisissez un taux actif.
 invoice-line-unit-price-ambiguous-error = Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.2500 pour un franc vingt-cinq.
 invoice-line-unit-price-unreadable-error = Ligne { $line } : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -5078,6 +5074,16 @@ error-vat-rate-not-valid-today = Taux de TVA non valable : { $rates } % (échu, 
 
 reminders-error-pdf-with-message = { $label } : { $message }
 
+## Story tva1-2b (Epic TVA-1, #395) — taux à la date, côté écrans : refus d'une ligne
+## de facture, libellé d'un taux hors de la date (commun aux trois formulaires datés),
+## assistant d'achat sans taux à la date, taux d'article hors vigueur. Taux et date
+## reçus déjà formatés.
+invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
+common-vat-rate-option-not-valid-at-date = { $rate }% (non valide au { $date })
+common-vat-rates-none-at-date = Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).
+product-vat-rate-expired-option = { $rate }% (hors vigueur)
+product-vat-rate-expired-error = Le taux de TVA { $rate }% n’est plus en vigueur. Choisissez un taux en vigueur.
+
 ## Story tva1-3 (Epic TVA-1) — Paramètres TVA : inscriptions, réglages par année,
 ## avertissements et refus.
 vat-settings-title = Paramètres TVA
@@ -5245,3 +5251,13 @@ reports-account-info-no-movement = Aucun mouvement sur l'exercice jusqu'au { $da
 reports-account-info-no-movement-at = Aucun mouvement jusqu'au { $date }.
 reports-account-info-ledger = Ouvrir le grand livre
 common-link-new-tab = (s'ouvre dans un nouvel onglet)
+
+## Story 81-5b (Epic TVA-1, #396) — code TVA par défaut d'un compte, rôles différés,
+## code TVA de la ligne au grand livre et au journal.
+accounts-vat-default-label = Code TVA par défaut
+accounts-vat-default-none = Aucun
+accounts-vat-default-vat-account-hint = Un compte de TVA ne porte pas de code TVA par défaut.
+account-role-vat-payable-deferred = TVA due sur créances ouvertes
+account-role-vat-recoverable-deferred = Impôt préalable sur dettes ouvertes
+reports-ledger-column-vat-code = Code TVA
+reports-journal-vat-code = Code TVA { $code }

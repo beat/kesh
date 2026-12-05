@@ -632,7 +632,6 @@ product-error-name-too-long = Il nome può avere al massimo 255 caratteri
 product-error-price-required = Il prezzo è obbligatorio
 product-error-price-negative = Il prezzo deve essere positivo o zero
 product-error-price-invalid = Formato del prezzo non valido
-product-error-vat-invalid = Aliquota IVA non consentita
 product-error-vat-loading = Caricamento delle aliquote IVA in corso, attendere…
 product-error-vat-fetch-failed = Impossibile caricare le aliquote IVA. Controlla la connessione di rete e ricarica la pagina.
 product-error-name-duplicate = Esiste già un prodotto con questo nome
@@ -741,7 +740,6 @@ invoice-error-contact-required = Selezionare un contatto
 invoice-error-contact-invalid = Contatto non trovato
 invoice-error-quantity-positive = La quantità deve essere strettamente positiva
 invoice-error-description-required = La descrizione è obbligatoria
-invoice-error-vat-invalid = Aliquota IVA non consentita. Valori: 0.00%, 2.60%, 3.80%, 8.10%
 invoice-error-illegal-state = Questa fattura non può più essere modificata
 invoice-product-picker-title = Seleziona prodotto
 invoice-product-picker-search = Cerca prodotto…
@@ -3026,8 +3024,6 @@ invoice-project-archived = Conto analitico archiviato
 invoice-project-current = Conto analitico attuale
 invoice-project-none = — Nessuno
 invoice-line-revenue-account-default = { $account } (predefinito della società)
-invoice-line-vat-rate-disabled-option = { $rate }% (disattivato)
-invoice-line-vat-rate-disabled-error = Riga { $line }: l’aliquota IVA { $rate }% è stata disattivata. Scegliete un’aliquota attiva.
 invoice-line-unit-price-ambiguous-error = Riga { $line }: prezzo unitario ambiguo — scrivete 1'250 per milleduecentocinquanta franchi, o 1.2500 per un franco e 25 centesimi.
 invoice-line-unit-price-unreadable-error = Riga { $line }: prezzo unitario illeggibile — cifre, apostrofo delle migliaia (1'250), punto o virgola decimale, al massimo quattro decimali.
 # v0190-correction (#1162, D4) : un texte tapé dans le champ client n'a pas été choisi dans la liste.
@@ -4994,6 +4990,15 @@ error-vat-rate-not-valid-today = Aliquota IVA non valida: { $rates } % (scaduta,
 
 reminders-error-pdf-with-message = { $label }: { $message }
 
+## Story tva1-2b (Epic TVA-1, #395) — aliquota alla data, schermi: rifiuto di una riga
+## di fattura, etichetta di un’aliquota fuori data, assistente senza aliquota alla data,
+## aliquota d’articolo non più in vigore.
+invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate }% non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
+common-vat-rate-option-not-valid-at-date = { $rate }% (non valida al { $date })
+common-vat-rates-none-at-date = Nessuna aliquota IVA in vigore al { $date }. Per una data dal 2018 al 2023, l’amministratore installa il set svizzero (Impostazioni → Codici IVA); altrimenti registra l’aliquota datata (Impostazioni → Aliquote IVA).
+product-vat-rate-expired-option = { $rate }% (non più in vigore)
+product-vat-rate-expired-error = L’aliquota IVA { $rate }% non è più in vigore. Scegliete un’aliquota in vigore.
+
 ## Story tva1-3 (Epic TVA-1) — Parametri IVA: iscrizioni, impostazioni per anno,
 ## avvisi e rifiuti.
 vat-settings-title = Parametri IVA
@@ -5161,3 +5166,13 @@ reports-account-info-no-movement = Nessun movimento nell'esercizio fino al { $da
 reports-account-info-no-movement-at = Nessun movimento fino al { $date }.
 reports-account-info-ledger = Apri il libro mastro
 common-link-new-tab = (si apre in una nuova scheda)
+
+## Story 81-5b (Epic TVA-1, #396) — codice IVA predefinito di un conto, ruoli per le
+## controprestazioni ricevute, codice IVA della riga nel libro mastro e nel giornale.
+accounts-vat-default-label = Codice IVA predefinito
+accounts-vat-default-none = Nessuno
+accounts-vat-default-vat-account-hint = Un conto IVA non porta un codice IVA predefinito.
+account-role-vat-payable-deferred = IVA dovuta su crediti aperti
+account-role-vat-recoverable-deferred = Imposta precedente su debiti aperti
+reports-ledger-column-vat-code = Codice IVA
+reports-journal-vat-code = Codice IVA { $code }

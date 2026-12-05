@@ -1,0 +1,39 @@
+/**
+ * Story 81-5a / 81-5b (C-5-27) — **le** prédicat d'affichage d'un champ « Code TVA » :
+ * la colonne du formulaire d'écriture (81-5a) et le champ « Code TVA par défaut » de
+ * l'écran des comptes (81-5b) l'emploient tous deux. Une seule règle ; ce qui diffère
+ * d'un écran à l'autre est la **source** de chaque entrée, non la règle.
+ *
+ * Posé par la première des deux stories qui en a eu besoin (règle de C-5-26) ; l'autre
+ * l'importe, ne le recopie pas.
+ */
+
+/**
+ * L'inscription à la TVA, telle que l'écran la connaît :
+ * - `registered` : inscrite (81-5b : au moins une inscription, de toute période ; 81-5a :
+ *   statut de la date `subject` ou `year_not_set`) ;
+ * - `not_registered` : non inscrite ;
+ * - `unknown` : lecture en échec (le champ reste affiché : une société assujettie ne perd
+ *   pas sa saisie codée sur un échec passager) ;
+ * - `pending` : première lecture en vol (le champ attend son arrivée).
+ */
+export type VatRegistrationState = 'registered' | 'not_registered' | 'unknown' | 'pending';
+
+export interface VatCodeFieldInputs {
+	/** Une donnée affichée porte déjà un code (ligne relue, défaut du compte ouvert). */
+	carriesCode: boolean;
+	/** La liste des codes compte au moins un code actif. */
+	hasActiveCode: boolean;
+	registration: VatRegistrationState;
+}
+
+/**
+ * Vrai si le champ du code s'affiche : toujours quand un code est déjà porté (pour le voir
+ * et le retirer) ; sinon, s'il existe un code actif et que la société est inscrite, ou que
+ * son inscription est illisible. Jamais pour une société non inscrite sans code porté, ni
+ * tant que la première lecture de l'inscription est en vol.
+ */
+export function showVatCodeField({ carriesCode, hasActiveCode, registration }: VatCodeFieldInputs): boolean {
+	if (carriesCode) return true;
+	return hasActiveCode && (registration === 'registered' || registration === 'unknown');
+}

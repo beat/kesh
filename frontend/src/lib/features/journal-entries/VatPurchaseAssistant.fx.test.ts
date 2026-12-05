@@ -19,6 +19,7 @@ vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
 }));
 
 import VatPurchaseAssistant from './VatPurchaseAssistant.svelte';
+import { getVatRates } from '$lib/features/vat-rates/vat-rates.store.svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { LookupResult } from './rate-lookup';
 
@@ -86,6 +87,8 @@ describe('VatPurchaseAssistant — en devise', () => {
 		);
 		expect(screen.getByText('Montant HT (USD)')).toBeTruthy();
 		expect(lookupRate).toHaveBeenCalledWith('USD', '2026-03-15');
+		// Story tva1-2b (#395, AC-3) : les taux de la date de l'écriture.
+		expect(getVatRates).toHaveBeenCalledWith('2026-03-15');
 		await fireEvent.input(screen.getByPlaceholderText('0.00'), { target: { value: '100' } });
 		// Le taux de TVA n'est pas choisi (le Select de bits-ui ne s'ouvre pas sous
 		// jsdom) : l'insertion reste désactivée. Les lignes insérées sont tenues par

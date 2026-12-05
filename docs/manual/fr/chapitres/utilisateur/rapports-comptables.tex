@@ -386,6 +386,12 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           signe près --- l'extrait le donne du côté naturel du compte, l'écran en valeur absolue
           suivie de «~débiteur~» ou «~créditeur~». Le code ne figure \textbf{pas} dans les
           exports CSV et PDF du grand livre.
+    \item \textbf{Code TVA.} Dès qu'une ligne affichée porte un code TVA, une colonne
+          \emph{Code TVA} paraît, après \emph{Libellé} (et \emph{Justificatifs}), avant
+          \emph{Contrepartie}~: elle donne le code court de chaque ligne codée, vide sur les autres.
+          Elle se décide sur les lignes chargées~: elle peut paraître ou disparaître quand vous
+          chargez d'autres lignes. Sans ligne codée, le grand livre est celui d'avant. Le code ne
+          figure \textbf{pas} dans les exports CSV et PDF du grand livre.
     \item \textbf{Exports PDF et CSV.} Le PDF répète l'en-tête du compte sur chaque page et
           porte « À reporter » au bas d'une page, « Report » en haut de la suivante, selon
           l'usage suisse. Le CSV écrit l'ouverture, les ruptures d'exercice et la clôture comme
@@ -478,6 +484,12 @@ Les factures dont les rappels sont \textbf{suspendus restent comptées} dans la 
 \emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}), et le numéro d'une écriture («~\#12~») ouvre sa fiche, en lecture.
 
 \paragraph{Les justificatifs d'une écriture.}\label{sec:journal-justificatifs} Une écriture qui a un justificatif porte, à côté de son numéro, une \textbf{icône de document}~; un clic l'ouvre dans la visionneuse, sans passer par l'écriture ni par la pièce. Les justificatifs sont le \textbf{PDF de la facture} (l'écriture de vente), le \textbf{PDF de l'avoir}, et le \textbf{document de la facture fournisseur} (son achat)~; l'écriture d'un \textbf{règlement} montre la ou les factures qu'il règle, client ou fournisseur. Avec un seul justificatif, la visionneuse l'ouvre directement~; avec plusieurs, leur liste paraît en haut, et un clic dans la liste change le document affiché. Une facture dont le PDF n'est pas encore émis n'est pas affichée~: la visionneuse dit «~PDF pas encore émis~» --- l'ouvrir depuis les rapports \textbf{ne la fige pas} (\S\ref{sec:pdf-fige}). La visionneuse se ferme par \emph{Fermer}, par un clic à côté ou par la touche Échap~; Échap reste sans effet quand le curseur est dans le PDF lui-même (cliquez à côté ou sur \emph{Fermer}). Le Grand livre porte la même icône sur ses lignes (\S\ref{sec:grand-livre}).
+
+\paragraph{Le code TVA d'une ligne.} Dès qu'une ligne du journal porte un code TVA, chaque ligne
+d'écriture reçoit une cellule de plus, après le crédit~: le code court sur une ligne codée, vide
+sur les autres (son nom, «~Code TVA~» suivi du code, paraît au survol et se lit aux lecteurs
+d'écran). Sans ligne codée, le journal est celui d'avant. Comme au grand livre, le code ne figure
+\textbf{pas} dans les exports CSV et PDF du journal.
 
 \subsection{Paramètres TVA}\label{sec:parametres-tva}
 
