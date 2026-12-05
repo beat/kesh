@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: drafted — validation PA4 (passe ciblée sur la remédiation de la PA3) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
+Status: drafted — validation PA5 (passe ciblée sur la remédiation de la PA4) : un MEDIUM remédié, passe suivante requise ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -193,7 +193,7 @@ comprise) : codes `outside` seuls — ; et « Sans code ». **Réglages du séle
 `method`, tout autre genre que `outside`) — un filtre de la liste, non une seconde règle d'offre ; `method` =
 `vat.method ?? null` (le sélecteur n'offre que les codes valables pour elle, `optionsDuSelecteur`, `vat-code-select.ts:109`) ;
 `jurisdiction` = `'CH'` *(validation PA1, 81-1c, C-82-5-47)* : les revues de prestataire et les règles écrivent le décompte suisse, et le
-sélecteur (`vat-code-select.ts:119`) n'offre alors aucun code d'une autre juridiction, ni en tête ni sous « Autres codes… » ;
+sélecteur (`vat-code-select.ts:119`) n'offre alors aucun code d'une autre juridiction, ni dans ses principales ni sous « Autres codes… » — seule exception, la valeur : un code étranger qui est le `value` proposé reste gardé en tête (`:133-136`, AC-1, test de la validation PA4) ;
 `accountType` = type du compte de contrepartie (prop `accounts`, `null` s'il n'y est pas : aucun filtre de tête), les
 autres genres admis sous « Autres codes… » ; `value` = le choix effectif (tableau ci-dessous : le code proposé, ou `null`
 sur `explicitChoiceRequired`, tant qu'il n'y a pas de choix) ; `provenance` = `vat.source` (`account`, `equivalence`)
@@ -413,7 +413,7 @@ sélecteur). Hors dépôt, sous `kesh-gate-logs/epic-82/82-5b/`, jointes au Dev 
   `VALIDATION_ERROR` de raison `vat_code_on_foreign_counterparty` (clé neuve) et toute autre raison inchangée
   (`error-validation`) ; *(validation PA1)* société non inscrite à qui `vat` `coded` hors champ est proposé : le sélecteur
   est offert (`carriesCode: true`), codes `outside` seuls, alors que la même société sans `vat` n'en voit aucun ; code
-  d'une autre juridiction (fixture : `jurisdiction: 'DE'`) offert nulle part ; code de `vat` absent de la liste (liste
+  d'une autre juridiction (fixture : `jurisdiction: 'DE'`), non proposé, offert nulle part (ni options, ni « Autres codes… ») ; code de `vat` absent de la liste (liste
   illisible) : « TVA : nom (CODE) » par `codeLabel` sans appel à `libelleOption` ; choix offert : la ligne ne répète ni le
   code ni la provenance (un seul « Selon compte » dans le rendu, fixture `vat.source = 'account'`) ; *(validation PA2)*
   liste des codes illisible sur une proposition `coded` : **aucun** sélecteur (le test rougit si l'offre ne lit que
@@ -921,3 +921,12 @@ Questions :
   et « choisissez ce code » grepés dans toute la fiche : les sites de la ligne « TVA : nom (CODE) » gardent leur critère
   (absent de `codes`), ceux de l'invitation passent au critère « non offert ». Statut : `drafted` (un MEDIUM rendu ;
   passe suivante requise, ciblée sur cette remédiation).
+- 2026-12-05 — **Validation PA5** (passe ciblée, une lentille : chasseur de régressions, contexte frais, sur la seule
+  remédiation de la PA4, `29235610d` ; rapport hors dépôt). Relus au code de `HEAD` : `vat-code-select.ts:109`, `:114-120`,
+  `:119`, `:133-136`, `:162`, `:264-274`, `vat-code-visibility.ts:36-38`. Les lignes citées par la PA4 se retrouvent toutes.
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW**. Remédié : (M1) la PA4 a fait garder en tête le code
+  `DE` proposé (`:133-136`), mais l'AC-2 (`jurisdiction`) disait encore que le sélecteur n'offre aucun code étranger « ni en
+  tête ni sous Autres codes » et le test de la PA1 « offert nulle part » : deux prescriptions opposées pour la même fixture →
+  l'AC-2 nomme l'exception (la valeur proposée), le test PA1 précise « non proposé » ; *origine : remédiation de la PA4
+  (M1)*. Relevé `grep -n "VN\|400N\|provisoire"` sur la remédiation : rien ; « absent de la liste », « choisissez ce code »,
+  « une clé sœur » regrepés : cohérents. Statut : `drafted` (un MEDIUM rendu ; passe suivante requise).
