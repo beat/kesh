@@ -40,6 +40,17 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
 - **C-82-0-8** (orchestrateur) — Aucune fusion dans la branche de l'epic ne laisse une garde rouge : une story qui
   ajoute des codes `VAT_*` au tableau de la § 10 de `docs/api-external.md` les classe elle-même dans la garde de 81-5a
   (`AUTRES_CODES_VAT`), même si c'est une story serveur (82-3b : C-82-3b-19 ; 82-4a : C-82-4a-14).
+- **C-82-0-9** (orchestrateur, fusion de `epic/tva-8-gels`, `61fce3404`) — Ordre des refus du `PUT` d'une écriture
+  (`journal_entries::update_in_tx`) : contrôles de TVA de l'Epic 81, puis un appel unique à `refuse_frozen` (gel
+  complet, verrou de période, gel des montants). Les deux ordres déclarés tiennent (TVA avant le verrou ; gel complet
+  avant le verrou) ; la seule relation neuve est qu'un refus `VAT_*` (400) précède `ACCOUNT_FROZEN` (409). Alternative
+  écartée : insérer la TVA entre le gel complet et le verrou, ce qui coupait `refuse_frozen` en deux. Réversible
+  (ordre de deux blocs) ; à relire à la revue du code d'intégration. Le no-op garde la classification de l'Epic 88,
+  complétée de la comparaison des colonnes de TVA : un code TVA est un attribut (permis sous gel des montants).
+- **C-82-0-10** (orchestrateur, même fusion) — Le squash du schéma de test garde la forme minimale de l'Epic 81
+  (C-1a-rp1-1), les deux colonnes de gel ajoutées après `default_vat_code_id` ; contrôlé par une régénération sur le
+  serveur de test (seule différence normalisée : deux lignes propres au client). Gates de la fusion : nextest
+  7785/7785 (20 ignorés), Vitest 7235, check, lint, build verts (`9907a58d8`).
 
 ### Choix des stories
 
