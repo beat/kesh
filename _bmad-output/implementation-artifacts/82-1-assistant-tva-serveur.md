@@ -127,7 +127,9 @@ Choix pris par l'agent de fiche (contexte, option retenue, alternatives, révers
   `default_vat_recoverable_account_id`, vente → `default_vat_payable_account_id`
   (`crates/kesh-db/src/entities/company_invoice_settings.rs:27`, `:29`), comme l'assistant d'aujourd'hui ; la route
   refuse s'il n'est pas désigné ou si son rôle n'est pas `VatRecoverable` / `VatPayable` (le serveur juge la ligne `tax`
-  par le rôle, C-4-17 de 81-4b ; 81-5a AC-9 renonce dans le même cas). *Alternatives* : chercher le compte par son rôle
+  par le rôle, C-4-17 de 81-4b ; 81-5a AC-9 renonce dans le même cas) — **seulement si une ligne de TVA est à poser**
+  (C-82-1a-6 : une société en TDFN, ou une vente exonérée, n'a pas à désigner de compte de TVA). Le compte se choisit
+  par **une seule fonction**, partagée avec 82-5a (décision C-82-0-5 ; nom et signature à l'AC-3 de 82-1a, C-82-1a-9). *Alternatives* : chercher le compte par son rôle
   (ambigu s'il y en a plusieurs) ; laisser l'utilisateur le choisir dans l'assistant (un champ de plus pour un réglage
   stable). *Réversible* : oui.
 - **C-82-1-5 — Les devises restent une conversion à l'écran.** *Contexte* : l'assistant gère depuis 37-3b une charge ou
@@ -174,3 +176,5 @@ Choix pris par l'agent de fiche (contexte, option retenue, alternatives, révers
   82-1b (écran) : cinq modules d'un tenant, deux revues de natures différentes. Choix C-82-1-1 à C-82-1-8, questions
   Q-82-1-1 à Q-82-1-3. Dépendances relues au code de `4b904e8f6` (81-1a, 81-2a, 81-3), au code de 81-4a sur sa branche
   (`d8b50bd2a`, par `git show`) et aux fiches de 81-4b, 81-5a, 81-2b, 81-1b.
+- 2026-12-05 — Validation P3 de 82-1a : C-82-1-4 alignée sur C-82-1a-6 (compte de TVA jugé seulement si une ligne de
+  TVA est à poser) et sur la décision C-82-0-5 (une seule fonction, partagée avec 82-5a, C-82-1a-9).
