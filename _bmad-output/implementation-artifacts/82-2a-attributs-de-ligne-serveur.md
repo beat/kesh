@@ -146,9 +146,15 @@ en session, clés d'API `read-write` ; Consultation et clé `read-only` → `403
   contrôle de 81-4b (AC-6, `VAT_CODE_NOT_FOUND` … `VAT_TAX_LINE_WITHOUT_BASE`), qui jugent l'écriture entière, lignes
   non citées comprises. Le client distingue les deux **par le code** (aucun code n'appartient aux deux familles) ; un
   code supprimé entre la lecture et l'`UPDATE` (clé étrangère `fk_jel_vat_code`, traduction de 81-4a) rend
-  `400 VALIDATION_ERROR` sans `details.line`. Écrit à `docs/api-external.md` (AC-10) ; tests e2e : un refus de forme
-  sur le second élément de `lines` qui désigne la première ligne de l'écriture → `details.line` = 2 ; un refus de
-  contrôle sur cette même ligne → `details.line` = 1.
+  `400 VALIDATION_ERROR` sans `details.line` *(validation P7, L3 : un refus d'aucune des deux familles ;
+  l'e2e de la clé étrangère `fk_jel_vat_code` se teste sur l'erreur, comme 81-4a, non par une course)*. Les
+  **avertissements** de la réponse (`warnings[].line`, `VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`) suivent le sens
+  (2) : rang dans l'écriture, comme les refus de contrôle dont ils sont issus *(validation P7, L2)*. Écrit à
+  `docs/api-external.md` (AC-10) ; tests e2e, **sur deux requêtes distinctes** *(validation P7, L4 : « cette même ligne »
+  laissait ouvert le rang de l'élément dans la requête)* : (i) deux éléments, le **second** désigne la **première** ligne
+  de l'écriture et porte un `vat` de forme refusée → `details.line` = 2 ; (ii) la même requête corrigée, de sorte que le
+  second élément (toujours la première ligne) passe la forme et soit refusé au contrôle (p. ex. rôle `tax` posé sur un
+  compte qui n'est pas de TVA, rang 6) → `details.line` = 1, rang dans l'écriture et non 2.
 
 **AC-2 — Réponse.** `200` avec le corps de la réponse du `PUT` (`JournalEntryResponse`, lu **dans la transaction**, patron
 33-6 : aucune relecture après le `COMMIT`), `version` à jour, lignes avec leurs **mêmes `id`**, et `warnings` (81-4b,
@@ -308,8 +314,9 @@ contre-passations.)*
   **connexion** (`&mut sqlx::MySqlConnection`, comme `freeze_bounds_in_tx` : une transaction s'y déréférence, et la
   lecture `Conseil` de 82-3b n'ouvre pas de transaction pour elle) ; `lock_types_by_ids_in_tx` **garde son nom, sa
   signature et son retour** (`Vec<(i64, String)>`) et devient le mince appelant de cette requête commune sous
-  `Lecture::Verrouillante` : **ses appelants** (`create_opening_entry`, `journal_entries.rs:1198`, et
-  `opening_balances_repository.rs`) **ne bougent pas**. ⚠️ **Une garde épingle cette fonction** :
+  `Lecture::Verrouillante` : **ses appelants** (`create_opening_entry`, `journal_entries.rs:1198`, seul appelant de
+  production ; et les tests de `crates/kesh-db/tests/opening_balances_repository.rs`, `:305` et `:328`) **ne bougent
+  pas** *(validation P7, L1 : le fichier de tests était cité comme appelant)*. ⚠️ **Une garde épingle cette fonction** :
   `crates/kesh-db/tests/opening_types_sous_verrou_lexical.rs` exige que les *littéraux du corps* de
   `lock_types_by_ids_in_tx` portent `FORCE INDEX (PRIMARY)`, `ORDER BY id` et `LOCK IN SHARE MODE`
   (`la_requete_epingle_index_ordre_et_verrou`, avec sa sonde de portée
@@ -326,7 +333,23 @@ contre-passations.)*
   de la requête commune (`LOCK IN SHARE MODE` écrit dans le bras `Lecture::Verrouillante` d'un `match` de ce corps, non
   rendu par une fonction d'aide, que l'extracteur borné à la fonction ne verrait pas) ; `LECTURE` reste
   `"lock_types_by_ids_in_tx"` pour tous les autres tests, dont l'appel de `create_opening_entry` et ses sondes,
-  inchangés. La requête commune (nom fixé à T0, p. ex. `accounts::roles_types_by_ids`) est **`pub(crate)`**, comme
+  inchangés. ⚠️ **Cette retouche seule affaiblit la garde** *(validation P7, M1)* : le SQL ayant quitté le corps de
+  `lock_types_by_ids_in_tx`, plus rien n'épingle que **cette fonction délègue sous `Lecture::Verrouillante`** ni que
+  **le bras `Verrouillante` est celui qui porte `LOCK IN SHARE MODE`** ; passer le mince appelant à `Lecture::Conseil`
+  (ou permuter les deux bras) compilerait, laisserait verts les tests de requête (le motif reste un littéral du corps) et
+  l'appel de `create_opening_entry` (le nom est appelé), et ferait lire les types **sans verrou** — le défaut même que
+  la 53-3 ferme (#513, #669). Deux tests **neufs**, dans le même fichier et le même commit, sur le patron des existants
+  (`corps_masque`, `litteraux_de`, `decouper`) : (a) `lock_types_by_ids_in_tx_delegue_sous_verrou` — dans le corps masqué
+  de `lock_types_by_ids_in_tx` (source `accounts.rs`), l'appel de la requête commune (`REQUETE(`, avec la frontière
+  d'identifiant de `appelants`) est **unique**, `Lecture::Verrouillante` y figure et `Lecture::Conseil` n'y figure pas ;
+  (b) `le_bras_verrouillant_porte_le_verrou` — dans le corps de la requête commune, le littéral qui contient `LOCK IN
+  SHARE MODE` est précédé, dans le corps masqué, du **jeton `Lecture::`** `Lecture::Verrouillante` (le dernier avant lui),
+  jamais de `Lecture::Conseil` ; les deux exigent donc des chemins `Lecture::…` écrits en entier, sans `use Lecture::*`
+  (limite écrite, avec l'alias et l'appel conditionnel). Sondes négatives sur une copie du texte réel, transformation
+  vérifiée effective (`assert_ne!`) : pour (a), `Lecture::Verrouillante` réécrit en `Lecture::Conseil` **dans le seul
+  intervalle du corps** de `lock_types_by_ids_in_tx` (positions rendues par `fonctions`, le masque a la longueur du
+  source ; `Lecture::Verrouillante` figure aussi ailleurs dans le fichier, d'où le remplacement par intervalle) ; pour (b),
+  les deux noms de bras permutés dans le corps de la requête commune ; chacune doit faire rougir son test. La requête commune (nom fixé à T0, p. ex. `accounts::roles_types_by_ids`) est **`pub(crate)`**, comme
   `freeze_bounds_in_tx` : elle prend `Lecture` (`pub(crate)`), et une fonction `pub` lèverait `private_interfaces`. Le
   rôle et le type se parsent en types de `kesh-core` dans `lire_roles_types_in_tx`, qui n'est appelée **que quand le
   contrôle court**, une valeur inconnue rendant `DbError::Invariant` sur une écriture codée, jamais un refus (81-4b,
@@ -448,7 +471,7 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
 - **`docs/api-external.md`** : section « Modifier les attributs d'une écriture — `PATCH
   /api/v1/journal-entries/{id}/line-attributes` » (corps, sémantique absent / `null` / valeur, ce qui ne change pas,
   table des gels et de l'accusé, les **deux sens de `details.line`** de l'AC-1 — rang dans `lines` de la requête pour
-  les refus de forme, rang dans l'écriture (`lineOrder`) pour les refus de contrôle de TVA —, `warnings`, rien à faire) ;
+  les refus de forme, rang dans l'écriture (`lineOrder`) pour les refus de contrôle de TVA et pour `warnings[].line` —, `warnings`, rien à faire) ;
   tableau des codes d'erreur (§ 10) : les deux codes neufs (le refus d'un `lineId` étranger est un `400
   VALIDATION_ERROR`, sans code neuf) ; paragraphe « Interblocages » (`:1948`) : la route s'ajoute
   à la liste des routes rejouées ; « *(Depuis la v<release>.)* » écrit à la release.
@@ -473,7 +496,8 @@ Le libellé d'action entre dans `kesh-api/src/audit_labels.rs` (liste des action
   tests de 81-4b verts sans retouche), déclencheur nommé et testé, `codes_avant`, lecture du rôle et du type des comptes
   de lignes en base **sans refus de validité** (C-82-2-19), bâtie sur la requête de `accounts::lock_types_by_ids_in_tx`
   étendue à `role` et à `Lecture` (AC-6, DRY, C-82-2-28), **avec la garde `opening_types_sous_verrou_lexical.rs`
-  suivie dans le même commit**, tests (dont contre-passation recodée, TDFN, taux forfaitaire,
+  suivie dans le même commit** (constante neuve pour les deux tests de requête, **deux tests neufs** de délégation sous
+  verrou et de bras verrouillant, avec leurs sondes : AC-6), tests (dont contre-passation recodée, TDFN, taux forfaitaire,
   non assujetti, compte archivé depuis).
 - [ ] **T3 — Route et erreurs** (AC-1, AC-2, AC-5) : handler rejoué, analyse du corps (fonction d'analyse de `vat` et
   règle du libellé partagées avec `parse_entry_body`), `closed_period_response` généralisée, réponses ; tests e2e
@@ -618,7 +642,9 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   sœur (reproduit le défaut que la P4 a corrigé ; deux textes SQL à tenir d'accord) ; changer le retour de
   `lock_types_by_ids_in_tx` (touche les deux appelants et leurs tests, sans bénéfice). Réversible. *(Précisé à la
   validation P6 : « déplacée » vaut pour les **deux tests de requête** seulement, par une constante neuve ; les tests de
-  l'appel gardent `LECTURE`, AC-6.)*
+  l'appel gardent `LECTURE`, AC-6. Validation P7, M1 : « sans être affaiblie » n'était vrai qu'avec **deux tests neufs**,
+  la délégation sous `Lecture::Verrouillante` et le bras qui porte le verrou, avec leurs sondes, AC-6 ; sans eux, la
+  fonction épinglée par la 53-3 pouvait lire sans verrou sans qu'aucune garde rougisse.)*
 - **C-82-2a-p6-1** *(validation P6)* — **`details.line` garde deux sens sur cette route, écrits** : rang dans `lines`
   de la requête pour les refus de forme (dont le `lineId` étranger), rang dans l'écriture (`lineOrder`) pour les refus
   de contrôle de 81-4b (AC-1, AC-10). Contexte : les refus de forme se jugent avant toute lecture (rang d'écriture
@@ -733,3 +759,28 @@ découpage (C-82-0-4) ; C-82-2-15 (extraction de la fonction de contrôle de TVA
   laissé `drafted` : un MEDIUM appelle une passe P7. Signal de splitting : recyclage (M1, sixième passe, même fonction),
   trois modules ; déclaré à l'orchestrateur, découpage non proposé (défaut de rédaction d'un test de garde, non de
   conception).
+- 2026-12-05 — **Validation P7** (passe ciblée, une lentille : régressions de la remédiation P6, commit `f1b5edfbb` ;
+  rapport `82-2a-validate-p7.md`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW** avant remédiation. MEDIUM (M1, **recyclage** de
+  la remédiation P6 et de C-82-2-28) : la constante neuve `REQUETE` des deux tests de requête, seule retouche prescrite,
+  ne garde plus que la présence des trois motifs dans la requête commune ; le SQL ayant quitté `lock_types_by_ids_in_tx`
+  (`accounts.rs:547`, dont le corps ne portera plus de littéral), **rien n'épingle la délégation sous
+  `Lecture::Verrouillante` ni le bras qui porte `LOCK IN SHARE MODE`** (`opening_types_sous_verrou_lexical.rs` : `:138`
+  et `:168` lisent les littéraux, `:77` seul le **nom** appelé) — un passage à `Lecture::Conseil` compile et rend toute la
+  garde verte, en lisant les types sans verrou (#513, #669) → deux tests neufs avec sondes (AC-6, T2, C-82-2-28). LOW
+  remédiés : (L1) `opening_balances_repository.rs` cité comme appelant de `lock_types_by_ids_in_tx` : ce sont des tests
+  (`:305`, `:328`), le seul appelant de production est `journal_entries.rs:1198` ; (L2) `warnings[].line` (81-4b,
+  `"line": n`) suit le sens (2) de `details.line`, non dit → AC-1, AC-10 ; (L3) l'e2e de la clé étrangère : refus d'aucune
+  des deux familles, précisé ; (L4) test e2e des deux sens : « cette même ligne » laissait ouvert le rang de l'élément →
+  deux requêtes décrites (rang 2 pour la forme, rang 1 pour le contrôle 6). Relus au code sans finding : le texte
+  de la garde en entier (`:19`, `:77`, `:87`, `:120-127`, `:138`, `:168`, `:187`, `:236`, `:278`, `:315` : dix usages
+  hors les deux de requête, exacts) ; `litteraux_de` voit les littéraux d'un bras de `match` (filtre par position du corps,
+  non par profondeur ; patron `freeze_bounds_in_tx`, `accounts.rs:4441-4447` sur `epic/tva-8-gels`, `Lecture`
+  `pub(crate)` `journal_entries.rs:1835` ; `ORDER BY id{verrou}` reste un littéral qui contient `ORDER BY id`) ;
+  `type_in_share_mode` pour la sonde de portée ; `parse_vat_line` `:834` à `bc3f77e65` (rôle différé et groupe jugés dans
+  la fonction, `details.line` = rang de requête, message « ligne n : lines[n-1].vat.<champ> ») ; `fk_jel_vat_code` sans
+  `details.line` (81-4a) ; dix codes de 81-4b à `details.line` = rang de `LigneACoder` = `line_order` 1-based
+  (`journal_entries.rs:169`) ; `LINE_ATTRIBUTES_UNKNOWN_LINE` attendu par 82-3b (`:433-435`) et 82-3c (`:204`) ; annotation de
+  C-82-2-9 de la mère (C-82-2-21 de 82-2b, `:377`, existe) et note d'en-tête de la mère cohérente. Statut laissé
+  `drafted` : un MEDIUM appelle une passe P8 (dernière passe permise ; la remédiation de M1 est de rédaction de test, sans
+  code de production). Signal de splitting : recyclage (M1, septième passe, même fonction), trois modules ; déclaré à
+  l'orchestrateur, découpage non proposé.
