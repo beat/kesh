@@ -1,0 +1,923 @@
+//! Tests des fonctions pures de la Story tva1-4b (AC-2, AC-4, AC-5) :
+//! proposition, contrôles de fond, avertissements base × taux, scission.
+//!
+//! Fixtures fictives.
+
+use super::*;
+use crate::accounting::vat_settings::{
+    Inscription, ReglageAnnee, VatConsideration, VatPeriodicity,
+};
+use chrono::NaiveDate;
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, j).unwrap()
+}
+
+fn assujetti(method: VatMethod) -> StatutTva {
+    StatutTva::Assujetti {
+        inscription: Inscription {
+            id: Some(1),
+            du: d(2020, 1, 1),
+            au: None,
+        },
+        reglage: ReglageAnnee {
+            year: 2024,
+            method,
+            periodicity: VatPeriodicity::Quarterly,
+            consideration: VatConsideration::Agreed,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+    }
+}
+
+fn non_assujetti(motif: MotifNonAssujetti) -> StatutTva {
+    StatutTva::NonAssujetti { motif }
+}
+
+fn effective() -> StatutTva {
+    assujetti(VatMethod::Effective)
+}
+
+const TDFN: MethodSet = MethodSet {
+    effective: false,
+    net_tax_rate: true,
+    flat_rate: false,
+};
+
+fn code(kind: VatCodeKind, cat: Option<&str>, methods: MethodSet, active: bool) -> CodeLu {
+    CodeLu {
+        kind,
+        rate_category: cat.map(str::to_string),
+        methods,
+        active,
+        deductible_pct: dec!(100),
+    }
+}
+
+fn vente() -> CodeLu {
+    code(
+        VatCodeKind::Sale,
+        Some("normal"),
+        MethodSet::EFFECTIVE,
+        true,
+    )
+}
+
+fn achat() -> CodeLu {
+    code(
+        VatCodeKind::Purchase,
+        Some("normal"),
+        MethodSet::EFFECTIVE,
+        true,
+    )
+}
+
+fn hors_champ() -> CodeLu {
+    code(VatCodeKind::Outside, None, MethodSet::ALL, true)
+}
+
+fn tva(code_id: i64, role: VatLineRole, group: i16, base: Option<Decimal>) -> Option<LineVat> {
+    Some(LineVat {
+        code_id,
+        role,
+        group,
+        base_amount: base,
+    })
+}
+
+fn ligne(
+    rang: usize,
+    debit: Decimal,
+    credit: Decimal,
+    vat: Option<LineVat>,
+    role: Option<AccountRole>,
+    account_type: AccountType,
+) -> LigneACoder {
+    LigneACoder {
+        rang,
+        debit,
+        credit,
+        vat,
+        role,
+        account_type,
+    }
+}
+
+/// Vente de 100 au taux normal : produit 100 au crédit (base), TVA due 8.10 au
+/// crédit, débiteur 108.10.
+fn vente_100(code_id: i64, tva_due: Decimal) -> Vec<LigneACoder> {
+    vec![
+        ligne(1, dec!(108.10), dec!(0), None, None, AccountType::Asset),
+        ligne(
+            2,
+            dec!(0),
+            dec!(100),
+            tva(code_id, VatLineRole::Base, 1, None),
+            None,
+            AccountType::Revenue,
+        ),
+        ligne(
+            3,
+            dec!(0),
+            tva_due,
+            tva(code_id, VatLineRole::Tax, 1, None),
+            Some(AccountRole::VatPayable),
+            AccountType::Liability,
+        ),
+    ]
+}
+
+fn codes(paires: &[(i64, CodeLu)]) -> HashMap<i64, CodeLu> {
+    paires.iter().cloned().collect()
+}
+
+fn taux_normal(t: Option<Decimal>) -> HashMap<String, Option<Decimal>> {
+    HashMap::from([("normal".to_string(), t)])
+}
+
+fn controler(
+    lignes: &[LigneACoder],
+    statut: &StatutTva,
+    c: &HashMap<i64, CodeLu>,
+) -> Result<Vec<AvertissementTva>, RefusTva> {
+    controler_lignes(
+        lignes,
+        statut,
+        c,
+        &HashSet::new(),
+        &taux_normal(Some(dec!(8.1))),
+    )
+}
+
+fn refus(r: Result<Vec<AvertissementTva>, RefusTva>) -> RefusTva {
+    r.expect_err("refus attendu")
+}
+
+// ---------------------------------------------------------------------------
+// proposer_code
+// ---------------------------------------------------------------------------
+
+fn proposer(
+    saisi: Option<i64>,
+    article: Option<i64>,
+    defaut: Option<(i64, &CodeLu)>,
+    eqs: &[(VatMethod, i64, CodeLu)],
+    statut: &StatutTva,
+) -> Proposition {
+    proposer_code(EntreeProposition {
+        saisi,
+        article,
+        defaut,
+        equivalences: eqs,
+        statut,
+    })
+}
+
+fn propose(id: i64, source: SourceProposition) -> Proposition {
+    Proposition {
+        code_id: Some(id),
+        source: Some(source),
+    }
+}
+
+#[test]
+fn le_saisi_puis_l_article_l_emportent() {
+    let v = vente();
+    let st = effective();
+    assert_eq!(
+        proposer(Some(7), Some(8), Some((1, &v)), &[], &st),
+        propose(7, SourceProposition::Saisi)
+    );
+    assert_eq!(
+        proposer(None, Some(8), Some((1, &v)), &[], &st),
+        propose(8, SourceProposition::Article)
+    );
+}
+
+#[test]
+fn le_defaut_actif_et_valide_est_propose() {
+    let v = vente();
+    assert_eq!(
+        proposer(None, None, Some((1, &v)), &[], &effective()),
+        propose(1, SourceProposition::Compte)
+    );
+    assert_eq!(
+        proposer(None, None, None, &[], &effective()),
+        Proposition::AUCUNE
+    );
+}
+
+#[test]
+fn le_defaut_inactif_ou_non_valide_cede_a_son_equivalent() {
+    let tdfn = assujetti(VatMethod::NetTaxRate);
+    let equivalent = code(VatCodeKind::Sale, Some("normal"), TDFN, true);
+    let eqs = [(VatMethod::NetTaxRate, 2, equivalent.clone())];
+    // Non valide pour la méthode : l'équivalent.
+    let v = vente();
+    assert_eq!(
+        proposer(None, None, Some((1, &v)), &eqs, &tdfn),
+        propose(2, SourceProposition::Equivalence)
+    );
+    // Inactif, en effective : l'équivalent pour l'effective.
+    let inactif = code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, false);
+    let eqs_eff = [(VatMethod::Effective, 3, vente())];
+    assert_eq!(
+        proposer(None, None, Some((1, &inactif)), &eqs_eff, &effective()),
+        propose(3, SourceProposition::Equivalence)
+    );
+}
+
+#[test]
+fn un_equivalent_inactif_non_valide_ou_absent_ne_donne_rien() {
+    let tdfn = assujetti(VatMethod::NetTaxRate);
+    let v = vente();
+    // Équivalent inactif.
+    let eqs = [(
+        VatMethod::NetTaxRate,
+        2,
+        code(VatCodeKind::Sale, Some("normal"), TDFN, false),
+    )];
+    assert_eq!(
+        proposer(None, None, Some((1, &v)), &eqs, &tdfn),
+        Proposition::AUCUNE
+    );
+    // Équivalent non valide pour la méthode.
+    let eqs = [(VatMethod::NetTaxRate, 2, vente())];
+    assert_eq!(
+        proposer(None, None, Some((1, &v)), &eqs, &tdfn),
+        Proposition::AUCUNE
+    );
+    // Aucune équivalence pour la méthode (une pour une autre).
+    let eqs = [(
+        VatMethod::FlatRate,
+        2,
+        code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, true),
+    )];
+    assert_eq!(
+        proposer(None, None, Some((1, &v)), &eqs, &tdfn),
+        Proposition::AUCUNE
+    );
+}
+
+#[test]
+fn hors_assujettissement_seul_un_defaut_admis_est_propose() {
+    for motif in [
+        MotifNonAssujetti::HorsInscription,
+        MotifNonAssujetti::AnneeNonReglee,
+    ] {
+        let st = non_assujetti(motif);
+        // Défaut imposable : rien, ni lui ni son équivalent.
+        let v = vente();
+        let eqs = [(VatMethod::Effective, 2, hors_champ())];
+        assert_eq!(
+            proposer(None, None, Some((1, &v)), &eqs, &st),
+            Proposition::AUCUNE
+        );
+        // Défaut hors champ : proposé.
+        let h = hors_champ();
+        assert_eq!(
+            proposer(None, None, Some((1, &h)), &[], &st),
+            propose(1, SourceProposition::Compte)
+        );
+        // Vente sans catégorie (exonérée) : proposée.
+        let exo = code(VatCodeKind::Sale, None, MethodSet::EFFECTIVE, true);
+        assert_eq!(
+            proposer(None, None, Some((1, &exo)), &[], &st),
+            propose(1, SourceProposition::Compte)
+        );
+        // Défaut hors champ mais inactif : rien.
+        let hi = code(VatCodeKind::Outside, None, MethodSet::ALL, false);
+        assert_eq!(
+            proposer(None, None, Some((1, &hi)), &[], &st),
+            Proposition::AUCUNE
+        );
+    }
+}
+
+#[test]
+fn exige_l_assujettissement_suit_le_rang_3() {
+    assert!(vente().exige_l_assujettissement());
+    assert!(achat().exige_l_assujettissement());
+    for k in [VatCodeKind::Acquisition, VatCodeKind::Correction] {
+        assert!(code(k, None, MethodSet::ALL, true).exige_l_assujettissement());
+    }
+    assert!(!hors_champ().exige_l_assujettissement());
+    assert!(!code(VatCodeKind::Sale, None, MethodSet::ALL, true).exige_l_assujettissement());
+}
+
+// ---------------------------------------------------------------------------
+// scinder_tva, tva_attendue, controle_tva_requis
+// ---------------------------------------------------------------------------
+
+/// Table de vecteurs partagée (AC-5) — à recopier dans le test TypeScript de
+/// tva1-5 : `(montant, pct, déductible, non déductible)`.
+pub(super) const VECTEURS_SCISSION: &[(&str, &str, &str, &str)] = &[
+    ("8.10", "100", "8.10", "0.00"),
+    ("8.10", "0", "0.00", "8.10"),
+    ("8.10", "50", "4.05", "4.05"),
+    ("8.10", "33.33", "2.70", "5.40"),
+    ("0.05", "50", "0.03", "0.02"),
+    ("0.15", "50", "0.08", "0.07"),
+    ("-0.05", "50", "-0.03", "-0.02"),
+];
+
+#[test]
+fn scinder_tva_suit_les_vecteurs() {
+    for (m, p, dd, nd) in VECTEURS_SCISSION {
+        let m: Decimal = m.parse().unwrap();
+        let p: Decimal = p.parse().unwrap();
+        let (a, b) = scinder_tva(m, p);
+        assert_eq!(
+            (a, b),
+            (dd.parse().unwrap(), nd.parse().unwrap()),
+            "{m} à {p} %"
+        );
+        assert_eq!(a + b, m, "somme exacte");
+    }
+}
+
+#[test]
+fn tva_attendue_applique_la_part_deductible() {
+    assert_eq!(tva_attendue(dec!(100), dec!(8.1), None), dec!(8.10));
+    assert_eq!(
+        tva_attendue(dec!(100), dec!(8.1), Some(dec!(100))),
+        dec!(8.10)
+    );
+    assert_eq!(
+        tva_attendue(dec!(100), dec!(8.1), Some(dec!(50))),
+        dec!(4.05)
+    );
+    assert_eq!(tva_attendue(dec!(100), dec!(7.7), None), dec!(7.70));
+}
+
+#[test]
+fn controle_tva_requis_trois_branches() {
+    let v = LineVat {
+        code_id: 1,
+        role: VatLineRole::Base,
+        group: 1,
+        base_amount: None,
+    };
+    assert!(!controle_tva_requis([None, None], false), "sans TVA");
+    assert!(
+        !controle_tva_requis([None, Some(&v)], true),
+        "contre-passation"
+    );
+    assert!(controle_tva_requis([None, Some(&v)], false), "codée");
+}
+
+// ---------------------------------------------------------------------------
+// controler_lignes — refus (AC-4)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn une_ecriture_juste_passe_sans_avertissement() {
+    let c = codes(&[(1, vente())]);
+    assert_eq!(
+        controler(&vente_100(1, dec!(8.10)), &effective(), &c),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn rang_1_code_inconnu() {
+    let r = refus(controler(
+        &vente_100(9, dec!(8.10)),
+        &effective(),
+        &codes(&[]),
+    ));
+    assert_eq!(
+        (r.code, r.ligne, r.groupe),
+        (CodeRefusTva::CodeNotFound, 2, None)
+    );
+}
+
+#[test]
+fn rang_2_code_inactif_sauf_s_il_etait_deja_porte() {
+    let mut v = vente();
+    v.active = false;
+    let c = codes(&[(1, v)]);
+    let r = refus(controler(&vente_100(1, dec!(8.10)), &effective(), &c));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::CodeInactive, 2));
+    // Déjà porté avant la modification : admis.
+    let avant = HashSet::from([1]);
+    assert_eq!(
+        controler_lignes(
+            &vente_100(1, dec!(8.10)),
+            &effective(),
+            &c,
+            &avant,
+            &taux_normal(Some(dec!(8.1)))
+        ),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn rang_3_hors_assujettissement_deux_motifs() {
+    let c = codes(&[(1, vente())]);
+    for motif in [
+        MotifNonAssujetti::HorsInscription,
+        MotifNonAssujetti::AnneeNonReglee,
+    ] {
+        let r = refus(controler(
+            &vente_100(1, dec!(8.10)),
+            &non_assujetti(motif),
+            &c,
+        ));
+        assert_eq!(
+            (r.code, r.ligne, r.motif_non_assujetti),
+            (CodeRefusTva::NotRegistered, 2, Some(motif))
+        );
+    }
+    // Un code hors champ passe hors assujettissement (ligne de base seule).
+    let c = codes(&[(1, hors_champ())]);
+    let lignes = vec![
+        ligne(1, dec!(50), dec!(0), None, None, AccountType::Asset),
+        ligne(
+            2,
+            dec!(0),
+            dec!(50),
+            tva(1, VatLineRole::Base, 1, None),
+            None,
+            AccountType::Revenue,
+        ),
+    ];
+    assert_eq!(
+        controler(
+            &lignes,
+            &non_assujetti(MotifNonAssujetti::HorsInscription),
+            &c
+        ),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn rang_4_code_non_valide_pour_la_methode() {
+    let c = codes(&[(1, vente())]);
+    let r = refus(controler(
+        &vente_100(1, dec!(8.10)),
+        &assujetti(VatMethod::NetTaxRate),
+        &c,
+    ));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::NotValidForMethod, 2));
+}
+
+#[test]
+fn rang_5_ligne_de_tva_en_tdfn_ou_forfaitaire() {
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        let c = codes(&[(
+            1,
+            code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, true),
+        )]);
+        let r = refus(controler(&vente_100(1, dec!(8.10)), &assujetti(m), &c));
+        assert_eq!(
+            (r.code, r.ligne),
+            (CodeRefusTva::TaxLineNotAllowed, 3),
+            "{m}"
+        );
+    }
+}
+
+#[test]
+fn rang_6_ligne_de_tva_hors_compte_de_tva() {
+    let c = codes(&[(1, vente())]);
+    for role in [None, Some(AccountRole::VatPayableDeferred)] {
+        let mut l = vente_100(1, dec!(8.10));
+        l[2].role = role;
+        let r = refus(controler(&l, &effective(), &c));
+        assert_eq!((r.code, r.ligne), (CodeRefusTva::TaxLineNotOnVatAccount, 3));
+    }
+    // Impôt préalable : admis.
+    let mut l = vente_100(1, dec!(8.10));
+    l[2].role = Some(AccountRole::VatRecoverable);
+    assert!(controler(&l, &effective(), &c).is_ok());
+}
+
+#[test]
+fn rang_7_ligne_de_base_sur_un_compte_de_tva() {
+    let c = codes(&[(1, vente())]);
+    for role in [
+        AccountRole::VatPayable,
+        AccountRole::VatRecoverable,
+        AccountRole::VatPayableDeferred,
+        AccountRole::VatRecoverableDeferred,
+    ] {
+        let mut l = vente_100(1, dec!(8.10));
+        l[1].role = Some(role);
+        let r = refus(controler(&l, &effective(), &c));
+        assert_eq!(
+            (r.code, r.ligne),
+            (CodeRefusTva::BaseLineOnVatAccount, 2),
+            "{role:?}"
+        );
+    }
+}
+
+#[test]
+fn rang_8_code_de_vente_au_debit_d_une_charge() {
+    let c = codes(&[(1, vente())]);
+    let lignes = vec![
+        ligne(
+            1,
+            dec!(100),
+            dec!(0),
+            tva(1, VatLineRole::Base, 1, None),
+            None,
+            AccountType::Expense,
+        ),
+        ligne(2, dec!(0), dec!(100), None, None, AccountType::Asset),
+    ];
+    let r = refus(controler(&lignes, &effective(), &c));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::SaleCodeOnExpenseDebit, 1));
+    // Au crédit d'une charge (diminution), ou un achat au débit : admis.
+    let mut credit = lignes.clone();
+    credit[0].debit = dec!(0);
+    credit[0].credit = dec!(100);
+    credit[1].debit = dec!(100);
+    credit[1].credit = dec!(0);
+    assert!(controler(&credit, &effective(), &c).is_ok());
+}
+
+#[test]
+fn rang_9_deux_codes_dans_un_groupe() {
+    let c = codes(&[(1, vente()), (2, vente())]);
+    let mut l = vente_100(1, dec!(8.10));
+    l[2].vat = tva(2, VatLineRole::Tax, 1, None);
+    let r = refus(controler(&l, &effective(), &c));
+    assert_eq!(
+        (r.code, r.ligne, r.groupe),
+        (CodeRefusTva::GroupMixedCodes, 2, Some(1))
+    );
+}
+
+#[test]
+fn rang_10_ligne_de_tva_sans_base() {
+    let c = codes(&[(1, vente())]);
+    let mut l = vente_100(1, dec!(8.10));
+    l[1].vat = None;
+    let r = refus(controler(&l, &effective(), &c));
+    assert_eq!(
+        (r.code, r.ligne, r.groupe),
+        (CodeRefusTva::TaxLineWithoutBase, 3, Some(1))
+    );
+    // Avec `baseAmount`, admise.
+    l[2].vat = tva(1, VatLineRole::Tax, 1, Some(dec!(100)));
+    assert_eq!(controler(&l, &effective(), &c), Ok(vec![]));
+}
+
+#[test]
+fn l_ordre_des_refus_ligne_par_ligne_puis_groupe_par_groupe() {
+    // Ligne 2 : rang 7 ; ligne 3 : rang 1. La ligne 2 parle d'abord.
+    let c = codes(&[(1, vente())]);
+    let mut l = vente_100(1, dec!(8.10));
+    l[1].role = Some(AccountRole::VatPayable);
+    l[2].vat = tva(9, VatLineRole::Tax, 1, None);
+    let r = refus(controler(&l, &effective(), &c));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::BaseLineOnVatAccount, 2));
+
+    // Sur une même ligne, le rang le plus bas : inactif (2) avant méthode (4).
+    let mut v = vente();
+    v.active = false;
+    let c = codes(&[(1, v)]);
+    let r = refus(controler(
+        &vente_100(1, dec!(8.10)),
+        &assujetti(VatMethod::NetTaxRate),
+        &c,
+    ));
+    assert_eq!(r.code, CodeRefusTva::CodeInactive);
+
+    // Les rangs 1-8 avant les rangs de groupe, même sur une ligne postérieure.
+    let c = codes(&[(1, vente()), (2, vente())]);
+    let mut l = vente_100(1, dec!(8.10));
+    l[2].vat = tva(2, VatLineRole::Tax, 1, None); // rang 9 au groupe 1
+    l.push(ligne(
+        4,
+        dec!(0),
+        dec!(1),
+        tva(1, VatLineRole::Tax, 2, None),
+        None, // rang 6
+        AccountType::Liability,
+    ));
+    let r = refus(controler(&l, &effective(), &c));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::TaxLineNotOnVatAccount, 4));
+
+    // Groupes par numéro croissant, rang 9 puis 10 pour un groupe.
+    let c = codes(&[(1, vente()), (2, vente())]);
+    let l = vec![
+        // Groupe 5 : deux codes (rang 9).
+        ligne(
+            1,
+            dec!(0),
+            dec!(10),
+            tva(1, VatLineRole::Base, 5, None),
+            None,
+            AccountType::Revenue,
+        ),
+        ligne(
+            2,
+            dec!(0),
+            dec!(10),
+            tva(2, VatLineRole::Base, 5, None),
+            None,
+            AccountType::Revenue,
+        ),
+        // Groupe 3 : TVA sans base (rang 10), plus loin dans la requête.
+        ligne(
+            3,
+            dec!(0),
+            dec!(1),
+            tva(1, VatLineRole::Tax, 3, None),
+            Some(AccountRole::VatPayable),
+            AccountType::Liability,
+        ),
+        ligne(4, dec!(21), dec!(0), None, None, AccountType::Asset),
+    ];
+    let r = refus(controler(&l, &effective(), &c));
+    assert_eq!(
+        (r.code, r.ligne, r.groupe),
+        (CodeRefusTva::TaxLineWithoutBase, 3, Some(3))
+    );
+}
+
+#[test]
+fn les_rangs_4_et_5_ne_jugent_pas_une_date_non_assujettie() {
+    // Code hors champ, valide en effective seule, ligne de TVA sur un compte de
+    // TVA : hors assujettissement, ni rang 4 ni rang 5.
+    let c = codes(&[(
+        1,
+        code(VatCodeKind::Outside, None, MethodSet::EFFECTIVE, true),
+    )]);
+    let r = controler(
+        &vente_100(1, dec!(8.10)),
+        &non_assujetti(MotifNonAssujetti::AnneeNonReglee),
+        &c,
+    );
+    assert_eq!(r, Ok(vec![]));
+}
+
+// ---------------------------------------------------------------------------
+// controler_lignes — avertissements (AC-5)
+// ---------------------------------------------------------------------------
+
+fn ecart(ligne: usize, groupe: i16, attendu: Decimal, trouve: Decimal) -> AvertissementTva {
+    AvertissementTva {
+        code: CodeAvertissementTva::AmountDeviation,
+        ligne,
+        groupe,
+        attendu: Some(attendu),
+        trouve: Some(trouve),
+        categorie: None,
+    }
+}
+
+#[test]
+fn un_centime_passe_deux_centimes_avertissent() {
+    let c = codes(&[(1, vente())]);
+    assert_eq!(
+        controler(&vente_100(1, dec!(8.11)), &effective(), &c),
+        Ok(vec![])
+    );
+    assert_eq!(
+        controler(&vente_100(1, dec!(8.09)), &effective(), &c),
+        Ok(vec![])
+    );
+    assert_eq!(
+        controler(&vente_100(1, dec!(8.12)), &effective(), &c),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(8.12))])
+    );
+}
+
+#[test]
+fn deux_bases_tolerent_deux_centimes() {
+    let c = codes(&[(1, vente())]);
+    let mut l = vente_100(1, dec!(8.12));
+    l[1].credit = dec!(60);
+    l.insert(
+        2,
+        ligne(
+            5,
+            dec!(0),
+            dec!(40),
+            tva(1, VatLineRole::Base, 1, None),
+            None,
+            AccountType::Revenue,
+        ),
+    );
+    assert_eq!(controler(&l, &effective(), &c), Ok(vec![]));
+    l[3].credit = dec!(8.13);
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(8.13))])
+    );
+}
+
+#[test]
+fn base_declaree_comparee_seule() {
+    let c = codes(&[(1, vente())]);
+    // Ligne de TVA à base déclarée 200, sans ligne de base : 16.20 attendu.
+    let l = vec![
+        ligne(1, dec!(16.25), dec!(0), None, None, AccountType::Asset),
+        ligne(
+            2,
+            dec!(0),
+            dec!(16.25),
+            tva(1, VatLineRole::Tax, 1, Some(dec!(200))),
+            Some(AccountRole::VatPayable),
+            AccountType::Liability,
+        ),
+    ];
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(2, 1, dec!(16.20), dec!(16.25))])
+    );
+    // Mélange : la ligne à base déclarée seule, les autres à la somme des bases.
+    let mut m = vente_100(1, dec!(8.10));
+    m.push(ligne(
+        4,
+        dec!(0),
+        dec!(4.05),
+        tva(1, VatLineRole::Tax, 1, Some(dec!(50))),
+        Some(AccountRole::VatPayable),
+        AccountType::Liability,
+    ));
+    m.push(ligne(
+        5,
+        dec!(4.05),
+        dec!(0),
+        None,
+        None,
+        AccountType::Asset,
+    ));
+    assert_eq!(controler(&m, &effective(), &c), Ok(vec![]));
+}
+
+#[test]
+fn deux_lignes_de_tva_se_comparent_ensemble() {
+    let c = codes(&[(1, vente())]);
+    let mut l = vente_100(1, dec!(5.00));
+    l.push(ligne(
+        4,
+        dec!(0),
+        dec!(3.10),
+        tva(1, VatLineRole::Tax, 1, None),
+        Some(AccountRole::VatPayable),
+        AccountType::Liability,
+    ));
+    assert_eq!(controler(&l, &effective(), &c), Ok(vec![]));
+    l[3].credit = dec!(3.20);
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(8.20))])
+    );
+}
+
+#[test]
+fn part_deductible_a_cinquante_pour_cent() {
+    let mut a = achat();
+    a.deductible_pct = dec!(50);
+    let c = codes(&[(1, a)]);
+    let l = |impot: Decimal| {
+        vec![
+            ligne(
+                1,
+                dec!(100),
+                dec!(0),
+                tva(1, VatLineRole::Base, 1, None),
+                None,
+                AccountType::Expense,
+            ),
+            ligne(
+                2,
+                impot,
+                dec!(0),
+                tva(1, VatLineRole::Tax, 1, None),
+                Some(AccountRole::VatRecoverable),
+                AccountType::Asset,
+            ),
+            ligne(3, dec!(4.05), dec!(0), None, None, AccountType::Expense),
+            ligne(
+                4,
+                dec!(0),
+                dec!(104.05) + impot,
+                None,
+                None,
+                AccountType::Asset,
+            ),
+        ]
+    };
+    assert_eq!(controler(&l(dec!(4.05)), &effective(), &c), Ok(vec![]));
+    assert_eq!(
+        controler(&l(dec!(8.10)), &effective(), &c),
+        Ok(vec![ecart(2, 1, dec!(4.05), dec!(8.10))])
+    );
+}
+
+#[test]
+fn categorie_sans_taux_a_la_date() {
+    let c = codes(&[(1, vente())]);
+    let r = controler_lignes(
+        &vente_100(1, dec!(8.10)),
+        &effective(),
+        &c,
+        &HashSet::new(),
+        &taux_normal(None),
+    );
+    assert_eq!(
+        r,
+        Ok(vec![AvertissementTva {
+            code: CodeAvertissementTva::RateMissingAtDate,
+            ligne: 3,
+            groupe: 1,
+            attendu: None,
+            trouve: None,
+            categorie: Some("normal".into()),
+        }])
+    );
+}
+
+#[test]
+fn le_taux_de_la_date_fait_l_attendu() {
+    let c = codes(&[(1, vente())]);
+    let a_77 = |tva_due| {
+        controler_lignes(
+            &vente_100(1, tva_due),
+            &effective(),
+            &c,
+            &HashSet::new(),
+            &taux_normal(Some(dec!(7.7))),
+        )
+    };
+    assert_eq!(a_77(dec!(7.70)), Ok(vec![]));
+    assert_eq!(
+        a_77(dec!(8.10)),
+        Ok(vec![ecart(3, 1, dec!(7.70), dec!(8.10))])
+    );
+}
+
+#[test]
+fn groupe_imposable_sans_ligne_de_tva() {
+    let c = codes(&[(
+        1,
+        code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, true),
+    )]);
+    let l = vec![
+        ligne(1, dec!(100), dec!(0), None, None, AccountType::Asset),
+        ligne(
+            2,
+            dec!(0),
+            dec!(100),
+            tva(1, VatLineRole::Base, 4, None),
+            None,
+            AccountType::Revenue,
+        ),
+    ];
+    // Effective : la TVA oubliée.
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(2, 4, dec!(8.10), dec!(0))])
+    );
+    // TDFN et forfaitaire : aucune ligne de TVA n'existe, rien.
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        assert_eq!(controler(&l, &assujetti(m), &c), Ok(vec![]), "{m}");
+    }
+    // Code sans catégorie : rien.
+    let c = codes(&[(1, code(VatCodeKind::Sale, None, MethodSet::ALL, true))]);
+    assert_eq!(controler(&l, &effective(), &c), Ok(vec![]));
+}
+
+#[test]
+fn les_avertissements_se_rangent_groupe_par_groupe() {
+    let c = codes(&[(1, vente())]);
+    let mut l = vente_100(1, dec!(8.20));
+    for x in &mut l {
+        if let Some(v) = x.vat.as_mut() {
+            v.group = 2;
+        }
+    }
+    // Groupe 1, plus loin dans la requête, sans TVA (oubliée).
+    l.push(ligne(
+        4,
+        dec!(0),
+        dec!(10),
+        tva(1, VatLineRole::Base, 1, None),
+        None,
+        AccountType::Revenue,
+    ));
+    l.push(ligne(5, dec!(10), dec!(0), None, None, AccountType::Asset));
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![
+            ecart(4, 1, dec!(0.81), dec!(0)),
+            ecart(3, 2, dec!(8.10), dec!(8.20)),
+        ])
+    );
+}

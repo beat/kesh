@@ -1,0 +1,200 @@
+//! Repository `vat_lines` — les lectures des contrôles de fond d'une écriture
+//! codée et de la proposition d'un code TVA (Story tva1-4b, #396).
+//!
+//! Les règles sont celles, pures, de `kesh_core::accounting::vat_lines`
+//! (`controler_lignes`, `proposer_code`) ; ce module lit ce qu'elles jugent,
+//! **dans la transaction de l'appelant** : le réglage TVA de la date
+//! (`vat_settings::status_at_on`), les codes des lignes
+//! (`vat_codes::find_by_id_for_company`, **non verrouillante**, C-0-4) et le taux
+//! de chaque catégorie à la date (`vat_rates::find_for_category_at_date`, une
+//! lecture par catégorie).
+//!
+//! **Réemployable** (choix C-0-6) : [`controler_lignes`] sert la saisie et la
+//! modification d'une écriture (`journal_entries`), et toute route qui codera des
+//! lignes (Epic 82) ; [`proposer_code`] sert `GET /vat-codes/proposal`.
+//!
+//! **Course d'un changement de réglage — limite écrite** (C-4b-p2-1) : le
+//! réglage se lit sans verrou, dans l'instantané `REPEATABLE READ` de la
+//! transaction ; un réglage validé après cet instantané n'est pas vu.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use chrono::NaiveDate;
+use kesh_core::accounting::vat_lines::{
+    self as core_vat_lines, AvertissementTva, CodeAvertissementTva, CodeLu, EntreeProposition,
+    LigneACoder, Proposition,
+};
+use kesh_core::accounting::vat_settings::StatutTva;
+use kesh_core::chart_of_accounts::{AccountRole, AccountType};
+use kesh_core::types::format_two_decimals;
+use rust_decimal::Decimal;
+use sqlx::{MySql, Transaction};
+
+use super::{accounts, vat_codes, vat_rates, vat_settings};
+use crate::entities::{NewJournalEntryLine, VatCode};
+use crate::errors::DbError;
+
+/// Rôle (texte, `None` = aucun) et type (texte) des comptes d'une écriture, lus
+/// par le contrôle des comptes sous son verrou partagé (`journal_entries`).
+pub type RolesEtTypes = HashMap<i64, (Option<String>, String)>;
+
+/// Ce que les contrôles lisent d'un code (`kind()`, `methods()`) ; un genre
+/// inconnu (que la base refuse) est un invariant rompu.
+pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
+    let kind = c.kind().ok_or_else(|| {
+        DbError::Invariant(format!("vat_codes {} : genre inconnu {:?}", c.id, c.kind))
+    })?;
+    Ok(CodeLu {
+        kind,
+        rate_category: c.rate_category.clone(),
+        methods: c.methods(),
+        active: c.active,
+        deductible_pct: c.deductible_pct,
+    })
+}
+
+/// Les contrôles de fond d'une écriture codée (AC-4) et ses avertissements
+/// base × taux (AC-5), dans la transaction de l'écriture, à sa date.
+///
+/// - `lignes` : les lignes de la requête, dans leur ordre (rangs 1-based) ;
+/// - `comptes` : rôle et type de leurs comptes ([`RolesEtTypes`]) ;
+/// - `codes_avant` : les codes des lignes avant la modification (vide à la
+///   création ; exception du rang 2, C-4-15).
+///
+/// Un refus rend [`DbError::VatLineRefused`]. Le rôle et le type d'un compte ne
+/// s'analysent qu'ici, quand le contrôle court : une valeur que `kesh-core` ne
+/// connaît pas rend [`DbError::Invariant`].
+pub async fn controler_lignes(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    date: NaiveDate,
+    lignes: &[NewJournalEntryLine],
+    comptes: &RolesEtTypes,
+    codes_avant: &HashSet<i64>,
+) -> Result<Vec<AvertissementTva>, DbError> {
+    let statut = vat_settings::status_at_on(tx, company_id, date).await?;
+
+    let ids: BTreeSet<i64> = lignes
+        .iter()
+        .filter_map(|l| l.vat.as_ref().map(|v| v.code_id))
+        .collect();
+    let mut codes: HashMap<i64, CodeLu> = HashMap::new();
+    for id in ids {
+        if let Some(c) = vat_codes::find_by_id_for_company(tx, company_id, id).await? {
+            codes.insert(id, code_lu(&c)?);
+        }
+    }
+
+    let categories: BTreeSet<String> = codes
+        .values()
+        .filter_map(|c| c.rate_category.clone())
+        .collect();
+    let mut taux: HashMap<String, Option<Decimal>> = HashMap::new();
+    for cat in categories {
+        let t = vat_rates::find_for_category_at_date(&mut **tx, company_id, &cat, date)
+            .await?
+            .map(|r| r.rate);
+        taux.insert(cat, t);
+    }
+
+    let mut a_coder = Vec::with_capacity(lignes.len());
+    for (i, l) in lignes.iter().enumerate() {
+        let (role, account_type) = comptes.get(&l.account_id).ok_or_else(|| {
+            DbError::Invariant(format!("compte {} absent du contrôle", l.account_id))
+        })?;
+        let role = role
+            .as_deref()
+            .map(str::parse::<AccountRole>)
+            .transpose()
+            .map_err(DbError::Invariant)?;
+        let account_type = account_type
+            .parse::<AccountType>()
+            .map_err(DbError::Invariant)?;
+        a_coder.push(LigneACoder {
+            rang: i + 1,
+            debit: l.debit,
+            credit: l.credit,
+            vat: l.vat.clone(),
+            role,
+            account_type,
+        });
+    }
+
+    core_vat_lines::controler_lignes(&a_coder, &statut, &codes, codes_avant, &taux)
+        .map_err(DbError::VatLineRefused)
+}
+
+/// Le code proposé pour un compte à une date (AC-3), dans la transaction de
+/// lecture de l'appelant, avec le statut TVA de la date ; `None` si le compte
+/// est inconnu ou d'une autre société. Un compte archivé ou non imputable
+/// reçoit la proposition comme un autre (c'est l'écriture qui le refusera).
+pub async fn proposer_code(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    account_id: i64,
+    date: NaiveDate,
+) -> Result<Option<(Proposition, StatutTva)>, DbError> {
+    let Some(compte) = accounts::find_by_id_in_company(&mut **tx, account_id, company_id).await?
+    else {
+        return Ok(None);
+    };
+    let statut = vat_settings::status_at_on(tx, company_id, date).await?;
+    let defaut = match compte.default_vat_code_id {
+        Some(id) => vat_codes::find_by_id_for_company(tx, company_id, id)
+            .await?
+            .map(|c| code_lu(&c).map(|lu| (id, lu)))
+            .transpose()?,
+        None => None,
+    };
+    let mut equivalences = Vec::new();
+    if let (Some((id, _)), StatutTva::Assujetti { .. }) = (&defaut, &statut) {
+        for e in vat_codes::equivalences_of_in_tx(tx, *id).await? {
+            let Some(methode) = e.method() else {
+                continue;
+            };
+            if let Some(cible) =
+                vat_codes::find_by_id_for_company(tx, company_id, e.equivalent_code_id).await?
+            {
+                equivalences.push((methode, e.equivalent_code_id, code_lu(&cible)?));
+            }
+        }
+    }
+    let proposition = core_vat_lines::proposer_code(EntreeProposition {
+        saisi: None,
+        article: None,
+        defaut: defaut.as_ref().map(|(id, c)| (*id, c)),
+        equivalences: &equivalences,
+        statut: &statut,
+    });
+    Ok(Some((proposition, statut)))
+}
+
+/// Un avertissement en JSON (`POST` / `PUT /journal-entries`, `warnings`, et
+/// audit, `vatWarnings`) : `{ code, line, group, expected, found }` ou
+/// `{ code, line, group, category }`. Montants par `format_two_decimals`.
+pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
+    let mut o = serde_json::Map::new();
+    o.insert("code".into(), a.code.as_str().into());
+    o.insert("line".into(), (a.ligne as u64).into());
+    o.insert("group".into(), a.groupe.into());
+    match a.code {
+        CodeAvertissementTva::AmountDeviation => {
+            for (cle, v) in [("expected", a.attendu), ("found", a.trouve)] {
+                if let Some(v) = v {
+                    o.insert(cle.into(), format_two_decimals(v).into());
+                }
+            }
+        }
+        CodeAvertissementTva::RateMissingAtDate => {
+            if let Some(c) = &a.categorie {
+                o.insert("category".into(), c.clone().into());
+            }
+        }
+    }
+    serde_json::Value::Object(o)
+}
+
+/// Les avertissements en tableau JSON.
+pub fn avertissements_json(v: &[AvertissementTva]) -> serde_json::Value {
+    serde_json::Value::Array(v.iter().map(avertissement_json).collect())
+}

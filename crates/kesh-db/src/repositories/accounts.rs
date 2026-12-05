@@ -492,17 +492,24 @@ pub async fn find_by_id(pool: &MySqlPool, id: i64) -> Result<Option<Account>, Db
 
 /// Retourne un compte par ID si et seulement s'il appartient à la company spécifiée (ou None).
 /// Story 6.2: Multi-tenant scoping — utilisé pour les handlers PUT/DELETE qui doivent vérifier IDOR.
-pub async fn find_by_id_in_company(
-    pool: &MySqlPool,
+///
+/// **Générique sur l'exécuteur** (Story tva1-4b, AC-3, patron de
+/// [`count_by_company`]) : un pool, ou une transaction (`&mut **tx`) — la route
+/// de proposition d'un code TVA lit le compte dans sa transaction de lecture.
+pub async fn find_by_id_in_company<'e, E>(
+    executor: E,
     id: i64,
     company_id: i64,
-) -> Result<Option<Account>, DbError> {
+) -> Result<Option<Account>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, Account>(&format!(
         "SELECT {COLUMNS} FROM accounts WHERE id = ? AND company_id = ?"
     ))
     .bind(id)
     .bind(company_id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
     .map_err(map_db_error)
 }

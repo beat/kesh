@@ -4880,6 +4880,20 @@ error-vat-default-on-vat-account = A VAT account does not carry a default VAT co
 error-vat-code-reference-unknown = { $field }: VAT code unknown in the company.
 error-vat-code-reference-inactive = { $field }: this VAT code is deactivated.
 
+## Story tva1-4b (Epic 81, #396) — substantive refusals of a coded entry.
+## `line`: 1-based rank of the line; `group`: VAT group (ranks 9 and 10).
+error-vat-line-code-not-found = Line { $line }: VAT code unknown in the company.
+error-vat-line-code-inactive = Line { $line }: this VAT code is deactivated.
+error-vat-line-not-registered = Line { $line }: the company is not registered for VAT on this date; this VAT code cannot be used.
+error-vat-line-year-not-set = Line { $line }: the year is not set in Settings → VAT; this VAT code cannot be used.
+error-vat-line-code-not-valid-for-method = Line { $line }: this VAT code is not valid for the year’s reporting method.
+error-vat-line-tax-line-not-allowed = Line { $line }: the year’s reporting method (net tax rate or flat rate) does not allow a VAT line.
+error-vat-line-tax-line-not-on-vat-account = Line { $line }: a VAT line is posted to a VAT payable or input tax account.
+error-vat-line-base-line-on-vat-account = Line { $line }: a base line is not posted to a VAT account.
+error-vat-line-sale-code-on-expense-debit = Line { $line }: a sales code is not used on the debit side of an expense account.
+error-vat-line-group-mixed-codes = Group { $group }, line { $line }: the lines of a group carry the same VAT code.
+error-vat-line-tax-line-without-base = Group { $group }, line { $line }: the VAT line of a group without a base line must declare its base (baseAmount).
+
 ## Story tva1-1b (Epic TVA-1, #394) — Settings → VAT codes screen.
 vat-codes-title = VAT codes
 vat-codes-settings-card = VAT codes say what each transaction is for the VAT return (sales, input tax, exemptions, outside the scope); install the Swiss set here.

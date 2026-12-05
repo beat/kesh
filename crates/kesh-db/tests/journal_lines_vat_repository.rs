@@ -34,10 +34,24 @@ fn d(y: i32, m: u32, j: u32) -> NaiveDate {
 }
 
 /// Code TVA de la société, actif ou non ; rend son identifiant.
+///
+/// **Hors champ** (genre `outside`, chiffre 900, sans catégorie) depuis la Story
+/// tva1-4b, et le compte 1100 — où ces tests passent la ligne de TVA — reçoit le
+/// rôle d'impôt préalable : la société n'est pas assujettie, et les contrôles de
+/// fond refuseraient un code imposable (rang 3) ou une ligne de TVA hors compte
+/// de TVA (rang 6). Ce fichier éprouve le transport, non les contrôles.
 async fn code(pool: &MySqlPool, company_id: i64, code: &str, actif: bool) -> i64 {
+    sqlx::query(
+        "UPDATE accounts SET role = 'VatRecoverable' WHERE company_id = ? AND number = '1100'",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
     sqlx::query_scalar(
-        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective, \
-         active) VALUES (?, ?, 'Libellé', 'sale', 'normal', TRUE, ?) RETURNING id",
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate, active) \
+         VALUES (?, ?, 'Libellé', 'outside', 900, TRUE, TRUE, TRUE, ?) RETURNING id",
     )
     .bind(company_id)
     .bind(code)
@@ -214,9 +228,10 @@ async fn un_put_qui_reprend_une_ligne_codee_la_garde_codee(pool: MySqlPool) {
         tva(x, VatLineRole::Tax, 1, Some(dec!(100)))
     );
 
-    // Seul le code change : écrit, version + 1, le code neuf est relu.
-    let mut autre = corps_code(&s, x, "put");
-    autre.lines[0].vat = tva(y, VatLineRole::Base, 1, None);
+    // Seul le code change (sur les deux lignes du groupe : depuis la tva1-4b,
+    // un groupe ne porte qu'un code, rang 9) : écrit, version + 1, le code neuf
+    // est relu.
+    let autre = corps_code(&s, y, "put");
     let change = journal_entries::update(&pool, s.company_id, e.entry.id, v0, acteur, autre)
         .await
         .unwrap();
@@ -228,7 +243,7 @@ async fn un_put_qui_reprend_une_ligne_codee_la_garde_codee(pool: MySqlPool) {
     assert_eq!(change.lines[0].vat(), tva(y, VatLineRole::Base, 1, None));
     assert_eq!(
         change.lines[1].vat(),
-        tva(x, VatLineRole::Tax, 1, Some(dec!(100)))
+        tva(y, VatLineRole::Tax, 1, Some(dec!(100)))
     );
 
     // Lignes sans `vat` : écrites sans code (C-4a-p3-2), audit montrant le retrait.
@@ -294,8 +309,8 @@ async fn une_ligne_en_devise_codee_s_ecrit_se_relit_et_se_contre_passe(pool: MyS
         .await
         .unwrap();
     let usd: i64 = sqlx::query(
-        "INSERT INTO accounts (company_id, number, name, account_type, currency) \
-         VALUES (?, '1020', 'Compte USD', 'Asset', 'USD')",
+        "INSERT INTO accounts (company_id, number, name, account_type, currency, role) \
+         VALUES (?, '1020', 'Compte USD', 'Asset', 'USD', 'VatPayable')",
     )
     .bind(s.company_id)
     .execute(&pool)

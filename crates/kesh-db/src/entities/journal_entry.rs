@@ -251,6 +251,12 @@ impl JournalEntryLine {
 pub struct JournalEntryWithLines {
     pub entry: JournalEntry,
     pub lines: Vec<JournalEntryLine>,
+    /// Avertissements de TVA calculés à l'enregistrement (Story tva1-4b, AC-5,
+    /// C-4b-v1-1) : vides hors contrôle (lectures, écriture sans TVA,
+    /// contre-passation, flux automatiques). `#[serde(skip)]` : le JSON d'une
+    /// écriture est celui de la route, jamais cette structure (C-4b-p2-3).
+    #[serde(skip)]
+    pub vat_warnings: Vec<kesh_core::accounting::vat_lines::AvertissementTva>,
 }
 
 /// Données de création d'une écriture (lignes incluses).

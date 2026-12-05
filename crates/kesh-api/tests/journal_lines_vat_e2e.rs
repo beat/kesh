@@ -52,6 +52,13 @@ fn test_config() -> Config {
 async fn setup(pool: &MySqlPool) -> Ctx {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     mark_onboarding_complete(pool).await.expect("onboarding");
+    // Story tva1-4b (rang 6) : la ligne de TVA des écritures de ce fichier est
+    // sur 1100, qui porte donc le rôle d'impôt préalable.
+    sqlx::query("UPDATE accounts SET role = 'VatRecoverable' WHERE id = ?")
+        .bind(seeded.accounts["1100"])
+        .execute(pool)
+        .await
+        .expect("rôle de 1100");
     let config = test_config();
     let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
     let i18n = Arc::new(
@@ -132,11 +139,16 @@ fn code_erreur(b: &Value) -> &str {
     b["error"]["code"].as_str().unwrap_or("")
 }
 
-/// Code TVA de la société ; rend son identifiant.
+/// Code TVA de la société ; rend son identifiant. **Hors champ** (genre
+/// `outside`, chiffre 900, sans catégorie) depuis la Story tva1-4b : la société
+/// de ces tests n'est pas assujettie, et les contrôles de fond refusent un code
+/// imposable hors assujettissement (rang 3) — ce fichier éprouve le transport,
+/// non les contrôles (`journal_entries_vat_e2e.rs`).
 async fn code_tva(pool: &MySqlPool, company_id: i64, code: &str) -> i64 {
     sqlx::query_scalar(
-        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
-         VALUES (?, ?, 'Libellé', 'sale', 'normal', TRUE) RETURNING id",
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, ?, 'Libellé', 'outside', 900, TRUE, TRUE, TRUE) RETURNING id",
     )
     .bind(company_id)
     .bind(code)
@@ -554,8 +566,7 @@ async fn un_code_porte_par_une_ligne_ou_un_defaut_est_employe(pool: MySqlPool) {
         // formulaire d'un code porté par une ligne ou par un défaut de compte
         // ne change plus (revue de code P1, L5).
         let mut autre = code.clone();
-        autre["formBox"] = json!(230);
-        autre["rateCategory"] = Value::Null;
+        autre["formBox"] = json!(910);
         let (s, b) = envoyer(
             &c,
             reqwest::Method::PUT,

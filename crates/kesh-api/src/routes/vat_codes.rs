@@ -4,6 +4,10 @@
 //!   tous avec `?includeInactive=true`, triés par genre (ordre de
 //!   `VatCodeKind`) puis par code, octet par octet (en Rust : la collation de la
 //!   base est insensible à la casse).
+//! - `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés
+//!   d'API comprises ; Story tva1-4b, AC-3) : le code proposé pour un compte à
+//!   une date — défaut du compte, ou son équivalent pour la méthode en vigueur.
+//!   Lecture seule ; le serveur ne recopie jamais un défaut d'office (C-4-14).
 //! - `POST`, `PUT /{id}`, `DELETE /{id}`, `POST /swiss-set` (Administrateur,
 //!   montées dans `admin_routes`, fermées aux clés d'API).
 //!
@@ -21,10 +25,12 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use chrono::NaiveDate;
 use kesh_core::accounting::vat_codes::{
     MethodSet, VatCodeKind, VatCodeRuleError, VatCodeRules, VatMethod, est_categorie_refusee,
     valider_code,
 };
+use kesh_core::accounting::vat_settings::StatutTva;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::{MySql, Transaction};
@@ -32,9 +38,10 @@ use sqlx::{MySql, Transaction};
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{VatCode, VatCodeEquivalence, VatCodeFields};
 use kesh_db::errors::DbError;
-use kesh_db::repositories::{audit_log, bank_accounts, vat_codes, vat_rates};
+use kesh_db::repositories::{audit_log, bank_accounts, vat_codes, vat_lines, vat_rates};
 
 use crate::AppState;
+use crate::dates_recues::borner;
 use crate::errors::AppError;
 use crate::extractors::impl_validation_extractor;
 use crate::middleware::auth::CurrentUser;
@@ -424,6 +431,72 @@ async fn response_in_tx(
 ) -> Result<VatCodeResponse, AppError> {
     let in_use = !vat_codes::references_of_in_tx(tx, c.id).await?.is_empty();
     Ok(VatCodeResponse::build(c, in_use, eqs.iter().collect()))
+}
+
+/// Query params de `GET /api/v1/vat-codes/proposal`, reçus en chaînes et
+/// analysés à la main pour que le refus nomme le paramètre.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalQuery {
+    #[serde(default)]
+    pub account_id: Option<String>,
+    #[serde(default)]
+    pub date: Option<String>,
+}
+
+/// Réponse de `GET /api/v1/vat-codes/proposal` (AC-3).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalResponse {
+    /// Le code proposé, `null` si aucun.
+    pub vat_code_id: Option<i64>,
+    /// `account`, `equivalence` ou `null`.
+    pub source: Option<&'static str>,
+    /// La méthode de l'année de la date, `null` hors assujettissement.
+    pub method: Option<&'static str>,
+}
+
+/// `GET /api/v1/vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` — le code TVA
+/// proposé pour un compte à une date (Story tva1-4b, AC-3) : le défaut du compte
+/// s'il est actif et valide pour la méthode en vigueur, sinon son équivalent,
+/// sinon rien ; hors assujettissement, le défaut seulement s'il est admis.
+/// `accountId` d'une autre société → `404`. Les lectures se font dans une
+/// transaction de lecture (C-4b-p3-2), jamais validée.
+pub async fn get_vat_code_proposal(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    query: Result<Query<ProposalQuery>, QueryRejection>,
+) -> Result<Json<ProposalResponse>, AppError> {
+    let q = requete(query)?;
+    let account_id = match q.account_id.as_deref().map(str::trim) {
+        None | Some("") => return Err(champ("accountId", "paramètre requis")),
+        Some(s) => s
+            .parse::<i64>()
+            .map_err(|_| champ("accountId", format!("« {s} » n'est pas un identifiant")))?,
+    };
+    let date = match q.date.as_deref() {
+        None | Some("") => return Err(champ("date", "paramètre requis (AAAA-MM-JJ)")),
+        Some(s) => {
+            let d = NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .map_err(|_| champ("date", format!("« {s} » n'est pas une date AAAA-MM-JJ")))?;
+            borner(d, "date")?;
+            d
+        }
+    };
+    let mut tx = begin(&state).await?;
+    let lu = vat_lines::proposer_code(&mut tx, current_user.company_id, account_id, date).await?;
+    tx.rollback()
+        .await
+        .map_err(|e| AppError::Internal(format!("rollback tx: {e}")))?;
+    let (proposition, statut) = lu.ok_or(AppError::Database(DbError::NotFound))?;
+    Ok(Json(ProposalResponse {
+        vat_code_id: proposition.code_id,
+        source: proposition.source.map(|s| s.as_str()),
+        method: match statut {
+            StatutTva::Assujetti { reglage, .. } => Some(reglage.method.as_str()),
+            StatutTva::NonAssujetti { .. } => None,
+        },
+    }))
 }
 
 /// `GET /api/v1/vat-codes` — les codes de la société de l'appelant.
