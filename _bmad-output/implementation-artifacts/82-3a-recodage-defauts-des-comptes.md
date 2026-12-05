@@ -1,6 +1,6 @@
 # Story 82-3a : Recodage — les codes TVA par défaut proposés pour les comptes
 
-Status: ready-for-dev
+Status: drafted
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -257,7 +257,7 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   vide ; plus de `MAX_VAT_DEFAULTS_PER_REQUEST` éléments (**500**, constante nommée, C-82-3a-8) ; `accountId` en double.
 - Traitement : une transaction ; les comptes **triés par `accountId` croissant** (ordre des verrous) ; pour chacun, un
   `SAVEPOINT sp_<accountId>` (patron `reconciliation.rs:2236-2242` et `provider_accept.rs::run_batch`, `:1020`), puis
-  *(validation P3, L-4 : `update_in_tx` ne contient ni `rollback` ni `commit`, relu à `:1403-1830` sur la branche de
+  *(validation P3, L-4 : `update_in_tx` ne contient ni `rollback` ni `commit`, relu à `:1403-1686` (validation P4, L-3 : le corps de la fonction ; `:1832` est `apply_groups`) sur la branche de
   81-4a, si bien que le point de sauvegarde tient)* :
   compte lu dans la société (absent →
   élément refusé `NOT_FOUND`, code de `DbError::NotFound`) ; **`version` lue différente de celle de l'élément** →
@@ -275,7 +275,7 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   `OPTIMISTIC_LOCK_CONFLICT` (version périmée), `VALIDATION_ERROR` (code inconnu, d'une autre société ou inactif —
   `DbError::VatCodeReferenceRefused` de 81-4a ; `details: { "reason": "unknown" | "inactive" }`, par un `match` exhaustif sur
   `VatCodeReferenceReason` écrit dans la route — l'enum n'a pas d'`as_str` et la réponse globale existante,
-  `vat_code_reference_response` (`errors.rs:2087`), ne porte pas de `details` *(validation P3, L-5)* —, pour que la
+  `vat_code_reference_response` (`errors.rs:2087` à `d8b50bd2a`, `:2101` à la tête de la branche de 81-4a, validation P4, L-2), ne porte pas de `details` *(validation P3, L-5)* —, pour que la
   page dise « code inactif »), `VAT_DEFAULT_ON_VAT_ACCOUNT`, `ILLEGAL_STATE_TRANSITION` (compte archivé
   entre-temps : `update_in_tx` le refuse) ; tout autre `DbError` non listé suit la même règle (`error_code`,
   `details: null`, **aucun message de base recopié**) ; le point de sauvegarde est rétabli (`ROLLBACK TO SAVEPOINT`)
@@ -333,7 +333,14 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   `Traced` : **un de plus chacun** (169, 177, 181 si aucune autre story n'a ajouté de route avant), **recomptés depuis
   la source après la fusion de chaque story de l'epic qui ajoute des routes** (82-3b, 82-1…), jamais incrémentés de
   confiance (`CLAUDE.md`, recompter ses comptes) ; les commentaires d'historique des assertions reçoivent leur ligne
-  datée. Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (table des ordres de verrous, après
+  datée. *(Validation P4, M-1 : la ligne est aussi `SansEcritureAuJournal`, si bien que deux assertions de
+  `the_replay_partition_is_what_the_story_declares` rougissent de même — `assert_eq!(sans_ecriture, 144, …)` (`:1758`,
+  et son message qui énumère les routes : « + 1 — le lot des codes TVA par défaut, 82-3a ») et
+  `assert_eq!(tout.len(), 180)` (`:1808`, et son commentaire de journal) : 145 et 181 dans les mêmes conditions,
+  recomptés de même. Ne bougent pas, la route étant `Traced` et non `Rejouee` : `exempt` (4, `:1325`), `no_matter`
+  (4, `:1330`), `rejouees` (33, `:1737`), `exemptees` (3, `:1756`), `examinees` (33, `:1596`) ; la phrase du manuel
+  garde « quatre autres routes qui n'écrivent rien ». Bouge aussi, au doc-comment de module, le nombre de la liste
+  (vi), à `:170` et au décompte daté de `:401`.)* Verrous : une ligne de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (table des ordres de verrous, après
   celle de `POST /accounts/groups`, `:349`) — par élément et par `accountId` croissant, la lecture non verrouillante du
   compte, puis ceux de `update_in_tx` : `companies` en partage, réglages de facturation en partage, le compte `FOR
   UPDATE`, la lecture non verrouillante du code (`check_default_vat_code_in_tx`) ; rejeu sur interblocage, tout le lot.
@@ -348,9 +355,9 @@ compte par compte, `PUT /accounts/{id}`, comme les groupes). Corps :
   fermées aux clés : la ligne « Création de groupes du plan réservée à l'interface web » du tableau des limitations
   (§ 9, `:1796`, une ligne sœur) et la ligne `API_KEY_OPERATION_FORBIDDEN` du tableau des codes (§ 10, `:1827`,
   « aujourd'hui, … ») ; *(validation P3, L-1)* deux énumérations **dans le code** : le doc-comment de
-  `AppError::ApiKeyOperationForbidden` (`crates/kesh-api/src/errors.rs:264-273`, « Aujourd'hui : … ») et les deux
-  textes d'appelants de `update_in_tx` de la garde `audit_acteur_garde.rs` (`:267` et `:271`, qui citent
-  `apply_groups` ; texte seul, aucun compte de site ne change : le lot n'écrit aucune entrée par un
+  `AppError::ApiKeyOperationForbidden` (`crates/kesh-api/src/errors.rs:264-273`, « Aujourd'hui : … ») et le
+  texte d'appelants de `update_in_tx` de la garde `audit_acteur_garde.rs` (`:271`, qui cite `apply_groups` ;
+  *validation P4, L-1 : `:267` est la ligne de `create_in_tx`, que le lot n'appelle pas — elle ne change pas* ; texte seul, aucun compte de site ne change : le lot n'écrit aucune entrée par un
   `NewAuditLogEntry::user(` de plus) ; tableau des codes d'erreur (§ 10) : `VAT_DEFAULT_ALREADY_SET` ; paragraphe « Interblocages »
   (`:1948`) : la route s'ajoute aux routes rejouées.
 - **Serveur MCP** : inchangé (lecture seule ; il n'expose pas les comptes en écriture).
@@ -432,8 +439,10 @@ branche (règle des fichiers communs).
 - [ ] **T2 — Lecture et route de proposition** (AC-3) : variantes `…_in_tx` des deux listes ; tests e2e.
 - [ ] **T3 — Lot** (AC-4) : refus des clés, `AccountUpdate::default_vat_code_only`, points de sauvegarde, refus
   d'élément qui remonte l'interblocage, `{ accepted, failed }`, rejeu ; tests e2e.
-- [ ] **T4 — Registres, i18n serveur, documentation** (AC-5, AC-6) : la ligne du registre **et** les trois comptes en
-  dur de `audit_route_registry.rs` et le compte du manuel (`securite.tex:106`), recomptés (validation P3, M-1).
+- [ ] **T4 — Registres, i18n serveur, documentation** (AC-5, AC-6) : la ligne du registre **et** les cinq comptes en
+  dur de `audit_route_registry.rs` (`:1226`, `:1285`, `:1342` ; `:1758` et `:1808` de la partition des rejeux,
+  validation P4, M-1), le nombre de la liste (vi) (`:170`, `:401`) et le compte du manuel (`securite.tex:106`),
+  recomptés (validation P3, M-1).
 - [ ] **T5 — Page** (AC-7) : client, types, page, bouton, i18n, Vitest, E2E partiel, captures.
 - [ ] **T6 — Manuel** (AC-8).
 - [ ] **T7 — Gates** : par story, nextest (gate complet : la story touche un dépôt de `kesh-db`, ciblage interdit en
@@ -662,3 +671,28 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   Aucun MEDIUM ne vient d'une remédiation. Cinq modules recomptés, inchangés : pas de signal de découpage. Valeurs grepées
   après patch : `176`, `168`, `:1226`, `apply_groups`, `tous les champs`, `3800`. **Statut `ready-for-dev`** (aucun
   finding au-dessus de LOW à cette passe).
+  *(Annoté le 2026-12-05 à la validation P4 : cette passe rendait un MEDIUM, M-1 ; la règle de clôture (`CLAUDE.md`,
+  § Review Iteration Rule : une boucle ne se clôt que sur une passe sans finding au-dessus de LOW) interdisait de poser
+  `ready-for-dev`. Statut remis à `drafted` par l'entrée P4 ; l'entrée ci-dessus n'est pas réécrite.)*
+- 2026-12-05 — **Validation P4** (passe ciblée, une lentille, contexte frais : chasse aux régressions du seul commit de
+  la P3, `1e7a03472` ; rapport hors dépôt ; prompt versionné, `82-3a-validate-prompt-p4.md`) : statut d'abord remis à
+  `drafted` (annotation de l'entrée P3). **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW** avant remédiation, tous remédiés.
+  MEDIUM — **M-1** *(recyclage : né de la remédiation M-1 de la P3, dont l'énumération des comptes en dur se donnait
+  pour complète)* : la ligne du registre est `SansEcritureAuJournal`, et deux assertions de
+  `the_replay_partition_is_what_the_story_declares` rougissent aussi — `sans_ecriture` 144 (`:1758`) et `tout.len()`
+  180 (`:1808`), recomptés à la source ; ajoutés à l'AC-5 et à T4 (avec `:170` et `:401` de la liste (vi)), et les
+  compteurs qui ne bougent pas nommés (`exempt` 4 `:1325`, `no_matter` 4 `:1330`, `rejouees` 33 `:1737`, `exemptees`
+  3 `:1756`, `examinees` 33 `:1596`). LOW — L-1 `audit_acteur_garde.rs:267` est la ligne de `create_in_tx`, que le lot
+  n'appelle pas : seule `:271` change ; L-2 `errors.rs:2087` vaut à `d8b50bd2a` (commit de 81-4a des Dev Notes),
+  `:2101` à la tête de la branche ; L-3 le corps d'`update_in_tx` est `:1403-1686` (et non `:1830`, qui couvre le
+  doc-comment d'`apply_groups`), toujours sans `rollback` ni `commit`. Relu au code sans écart : `:1226` 176, `:1285`
+  168, `:1342` 180, `:1353`, `securite.tex:106` (« 168 des 176 », « 168 + 4 + 4 = 176 ») ; `errors.rs:264-273`
+  (« Aujourd'hui : … », `apply_groups` y est) ; compteurs et patron 46-5b de `i18n-libelle-en-dur.test.ts` ;
+  `droit-tva.md` § 9.2 (libellé du 230 seul) et conception § 3.1 (289 = … + 230 + …, 299 = 200 − 289), Q-82-3a-2 ;
+  `AccountUpdate` (neuf champs, `entities/account.rs:574`) et sa construction dans `apply_groups` (`:2029-2039` à
+  `d8b50bd2a`, `currency`, `own_fx_accounts`, `parent`, `mirror` en `Unchanged`) ; `VatCodeReferenceReason` sans
+  `as_str`, `vat_code_reference_response` sans `details` ; 3800 et 3805 dans les trois plans (3800 d'`association`
+  « Autres produits » sans marqueur, 3805 `badDebt` partout). Splitting : aucun module ajouté ; le MEDIUM est un
+  recyclage, mais d'une phrase de compteurs, sans dispersion de modules ni défaut de conception — découpage non
+  suivi, signal déclaré. Valeurs grepées après patch : `trois comptes en`, `:267`, `1403-1830`, `:2087`, `144`,
+  `180`. **Statut `drafted`** : une passe ciblée P5 est due.
