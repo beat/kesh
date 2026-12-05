@@ -89,6 +89,7 @@ test.describe('Taux de TVA à la date de la facture (tva1-2b)', () => {
 
 		// Date passée en 2026 : la ligne garde 7,70, marquée à la date de la liste.
 		await page.fill('#invoice-date', '2026-06-15');
+		await page.fill('#invoice-due-date', '2026-07-15');
 		await expect(taux.locator('option[value="8.10"]')).toHaveCount(1);
 		await expect(taux).toHaveValue('7.70');
 		await expect(taux.locator('option[value="7.70"]')).toContainText('15.06.2026');
