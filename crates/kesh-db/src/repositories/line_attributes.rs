@@ -97,6 +97,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
 use kesh_core::accounting::freezes::{self, EditPermission, EtatEcriture, Gel, Gesture, Verdict};
+use kesh_core::accounting::fx::RateProvenance;
 use kesh_core::accounting::vat_lines::{AvertissementTva, LigneACoder, LineVat};
 use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use sqlx::{MySql, MySqlPool, Transaction};
@@ -563,7 +564,7 @@ pub async fn apply_in_tx(
     for p in plans.iter().filter(|p| p.changed()) {
         if p.lines
             .iter()
-            .any(|l| l.rate_source.as_deref() == Some("revaluation"))
+            .any(|l| l.rate_source.as_deref() == Some(RateProvenance::Revaluation.as_str()))
         {
             return Err(refus(p.entry.id)(DbError::EntryIsFxRevaluation));
         }
@@ -643,7 +644,7 @@ pub async fn apply_in_tx(
     //     chaque geste en jeu ; un refus d'abord (le plus strict au rang, puis
     //     `VatAttributes`, puis la plus petite écriture), puis l'accusé.
     let mut permissions: Vec<EditPermission> = Vec::with_capacity(changing.len());
-    let mut refus_retenu: Option<(u8, usize, i64, Gel, NaiveDate)> = None;
+    let mut refus_retenu: Option<(u8, bool, i64, Gel, NaiveDate)> = None;
     for (p, f) in changing.iter().zip(&faits) {
         let gels = freezes::gels_from_facts(
             &f.facts,
@@ -653,9 +654,14 @@ pub async fn apply_in_tx(
             },
         );
         let permission = freezes::edit_permission(&gels);
-        for (rang_geste, geste) in p.gestures().into_iter().enumerate() {
+        for geste in p.gestures() {
             if let Verdict::Refused(gel) = permission.verdict(geste) {
-                let cle = (gel.rank(), rang_geste, p.entry.id);
+                // Ex æquo au rang : `VatAttributes` (faux) avant
+                // `OtherAttributes` (vrai) **dans tout le lot**, puis la plus
+                // petite écriture — non l'indice du geste dans son écriture,
+                // qui mettrait à égalité le libellé seul de l'une et la TVA
+                // d'une autre.
+                let cle = (gel.rank(), geste == Gesture::OtherAttributes, p.entry.id);
                 if refus_retenu
                     .as_ref()
                     .is_none_or(|(r, g, e, _, _)| cle < (*r, *g, *e))

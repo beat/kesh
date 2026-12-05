@@ -650,6 +650,17 @@ async fn les_refus_de_forme(pool: MySqlPool) {
         assert!(message(&b).starts_with("description : "), "{b}");
         assert!(message(&b).contains(motif), "{b}");
     }
+    // `lines` : null refusé, même avec un libellé à changer (revue de code
+    // P1, L6 : `null` ne vaut pas « absent »).
+    let (s, b) = patch(
+        &c,
+        id,
+        json!({ "version": v, "description": "Libellé corrigé", "lines": null }),
+    )
+    .await;
+    refus(s, &b, 400, "VALIDATION_ERROR");
+    assert!(message(&b).starts_with("lines : "), "{b}");
+    assert!(message(&b).contains("null"), "{b}");
     // Rien à demander.
     for corps in [
         json!({ "version": v }),

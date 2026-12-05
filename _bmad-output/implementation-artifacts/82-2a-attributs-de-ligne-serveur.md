@@ -286,6 +286,10 @@ contre-passations.)*
   copie n'est pas un nouveau codage), non ici, où l'utilisateur pose un code : la fonction de dépôt ci-dessous n'exclut
   **aucune** écriture ; c'est le site d'appel de la création qui garde son `reverses_entry_id.is_none()`. Test : recoder
   une contre-passation vers un code invalide pour la méthode est refusé (rang 4) ; en changer le seul libellé passe.
+  *(Note du 2026-12-05, revue de code P1, L7 : cette dernière phrase contredit l'AC-3, pas 5, qui soumet le libellé à
+  la garde de propriété — une contre-passation y est refusée `IS_A_REVERSAL`, comme au `PUT`. Le code suit l'AC-3
+  (choix C-82-2a-dev-6) ; la phrase est laissée telle quelle, la question Q-82-2a-dev-1 reste ouverte pour le
+  mainteneur.)*
 - **La fonction de dépôt** (C-82-2-15) : 81-4b branche `controler_lignes` en ligne dans `create_in_tx_inner` et
   `update_in_tx`. Cette story l'**extrait**, sans changement de comportement de ces deux appelants (leurs tests de 81-4b
   restent verts sans retouche d'assertion), en une fonction de `repositories/journal_entries.rs` (nom à fixer à T0,
@@ -942,3 +946,30 @@ commit de code), `final/front-*.log` (gate frontend), `e2e-final/` (E2E partiel)
   réécrite ; (e) **contradiction AC-6 / AC-3** sur le libellé d'une contre-passation : l'AC-3 est suivi
   (C-82-2a-dev-6, Q-82-2a-dev-1). Choix C-82-2a-dev-1 à -8. Écarts au protocole déclarés au Dev Agent Record (tests
   écrits après le code ; une retouche de test par script). Gates : au Dev Agent Record. Statut passé à **`review`**.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A, contexte frais ; rapport `82-2a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW** dans le périmètre, plus un MEDIUM hors périmètre. Prémisses relues au code
+  avant remédiation ; tout est corrigé en un lot, rien n'est rejeté. (M1) le test à deux écritures vérifiait « rien
+  d'écrit » **après** le `ROLLBACK` (vrai par construction), et `rien_d_ecrit` ne comparait pas `updated_at` → la
+  première écriture (plus petit `id`, traitée d'abord) devient valide et changeante (TVA et libellé), « rien d'écrit »
+  se vérifie **dans la transaction, avant le `ROLLBACK`** (`version`, `updated_at`, audits du geste, lignes codées), avec
+  la sonde inverse (un appel réussi dans la même transaction est vu) ; `rien_d_ecrit` compare `updated_at` et les
+  identifiants de lignes (`Avant`, `avant_de`). Rougeur prouvée : sous une mutation qui écrit chaque écriture avant de
+  juger les gels (retirée), le test rougit (`écriture 1 intacte dans la transaction après le refus`, version 2 contre 1),
+  journal `e822a/review-p1-mutation-m1.log`. (L1) clé d'ex æquo `(rang, geste == OtherAttributes, id)` au lieu de
+  l'indice du geste dans son écriture (`line_attributes.rs`, pas 8) ; test `ex_aequo_entre_ecritures_la_tva_d_abord`
+  (libellé seul de la première et TVA de la seconde sous gel complet : le refus nomme la seconde ; rouge par
+  construction sur l'ancienne clé, qui rendait la première — non rejoué sous mutation). (L2) le prédicat de
+  réévaluation passe par `RateProvenance::Revaluation.as_str()` ; valeur grepée : les trois autres copies de
+  production traitées (`journal_entries::has_revaluation_line` et `fx_revaluation::previous_revaluations` lient la
+  valeur au lieu du littéral SQL, `kesh-report` `LedgerLine::is_revaluation`) ; les littéraux des tests (montages)
+  restent. (L3) `form_box` retiré de l'`INSERT` des codes du test (colonne facultative ; le chiffre deviendra daté).
+  (L4) le `PUT` refusé est `InactiveOrInvalidAccounts`. (L5) doc-comment de la sonde de portée : la requête commune
+  `REQUETE`. (L6) `lines: null` → `400` « lines : ne peut pas être null » (`present_or_null`), cas ajouté à
+  `les_refus_de_forme` (rouge sans le correctif : la requête passait sur son libellé), `docs/api-external.md` dit
+  « `null` → `400` » ; la phrase de l'AC-1 n'est pas réécrite. (L7) note datée sous l'AC-6 (contradiction avec
+  l'AC-3, choix C-82-2a-dev-6), AC non réécrit, Q-82-2a-dev-1 ouverte pour le mainteneur. Hors périmètre (M-HP1, spec
+  E2E `account-vat-default-reports.spec.ts:116` rouge, 81-4b × 81-5b) : texte d'issue rendu à l'orchestrateur.
+  Gates (sur le code de ce commit, mutation retirée) : `cargo fmt --check` vert ; `cargo clippy
+  --workspace --all-targets -D warnings` vert ; **nextest complète** (place 2, base remise à zéro, profil ci) :
+  **7837 exécutés, 7837 passés, 20 ignorés** (`e822a/review-p1.log`). Frontend non touché : pas de gate frontend ;
+  aucun écran ne change : pas d'E2E.

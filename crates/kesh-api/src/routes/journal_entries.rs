@@ -1520,8 +1520,10 @@ pub struct LineAttributesRequest {
     pub version: i32,
     #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
     pub description: Option<Option<String>>,
-    #[serde(default)]
-    pub lines: Option<Vec<LineAttributesLineRequest>>,
+    /// Facultatif ; `null` → `400` (comme `description` : absent = aucun
+    /// élément, `null` ne veut rien dire ici).
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub lines: Option<Option<Vec<LineAttributesLineRequest>>>,
     /// L'accusé de l'avertissement de période close — sans effet hors
     /// Administrateur en session.
     #[serde(default)]
@@ -1574,7 +1576,8 @@ fn refus_de_description(e: AppError) -> AppError {
 
 /// Analyse le corps du geste (AC-1), **sans lecture de la base** : rend la
 /// demande du dépôt et l'accusé. Les refus, dans cet ordre : champ étranger du
-/// corps ; `description` `null`, vide ou trop longue ; rien à demander ; plus de
+/// corps ; `description` `null`, vide ou trop longue ; `lines` `null` ; rien à
+/// demander ; plus de
 /// [`MAX_LINES_PER_ENTRY`] éléments ; puis, élément par élément (`details.line`
 /// = rang 1-based dans `lines`) : champ étranger, `lineId` absent ou en double,
 /// ni `vat` ni `projectId`, forme de `vat` (rôles différés compris).
@@ -1605,7 +1608,15 @@ fn parse_line_attributes_body(
             Some(d)
         }
     };
-    let elements = req.lines.unwrap_or_default();
+    let elements = match req.lines {
+        None => Vec::new(),
+        Some(None) => {
+            return Err(AppError::Validation(
+                "lines : ne peut pas être null (absent = aucun élément)".into(),
+            ));
+        }
+        Some(Some(elements)) => elements,
+    };
     if description.is_none() && elements.is_empty() {
         return Err(AppError::Validation(
             "rien à modifier : ni description ni élément dans lines".into(),

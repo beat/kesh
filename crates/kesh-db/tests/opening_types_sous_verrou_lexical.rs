@@ -167,7 +167,7 @@ fn la_requete_epingle_index_ordre_et_verrou() {
 
 /// Sonde de **portée** de M11 : l'extracteur est borné à la fonction nommée. Une
 /// fonction voisine du même fichier qui prend `LOCK IN SHARE MODE` **sans**
-/// `FORCE INDEX` ne rend pas le motif de `lock_types_by_ids_in_tx` : si
+/// `FORCE INDEX` ne rend pas le motif de la requête commune [`REQUETE`] : si
 /// l'extracteur rendait les littéraux de tout le fichier, elle le rendrait.
 /// (Un `replace` global du motif dans le fichier serait vrai par construction.)
 #[test]

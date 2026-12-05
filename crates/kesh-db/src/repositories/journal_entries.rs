@@ -161,9 +161,10 @@ async fn has_revaluation_line(
 ) -> Result<bool, DbError> {
     sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM journal_entry_lines \
-         WHERE entry_id = ? AND BINARY rate_source = 'revaluation'",
+         WHERE entry_id = ? AND BINARY rate_source = ?",
     )
     .bind(entry_id)
+    .bind(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
     .fetch_one(conn)
     .await
     .map(|n| n > 0)

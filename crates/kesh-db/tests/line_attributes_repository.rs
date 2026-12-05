@@ -74,9 +74,9 @@ async fn code(
     categorie: Option<&str>,
 ) -> i64 {
     sqlx::query_scalar(
-        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, form_box, \
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, \
          valid_effective, valid_net_tax_rate, valid_flat_rate, active) \
-         VALUES (?, ?, 'Libellé', ?, ?, 900, TRUE, TRUE, TRUE, TRUE) RETURNING id",
+         VALUES (?, ?, 'Libellé', ?, ?, TRUE, TRUE, TRUE, TRUE) RETURNING id",
     )
     .bind(company_id)
     .bind(nom)
@@ -275,10 +275,34 @@ async fn nom_exercice(pool: &MySqlPool, s: &SeededCompany) -> String {
         .unwrap()
 }
 
-/// Rien n'a changé : version, lignes et audit.
-async fn rien_d_ecrit(pool: &MySqlPool, s: &SeededCompany, id: i64, avant: &(i32, Vec<i64>)) {
+/// L'état d'une écriture que [`rien_d_ecrit`] compare : `version`,
+/// `updated_at` (AC-3) et identifiants de lignes.
+#[derive(Debug, Clone, PartialEq)]
+struct Avant {
+    version: i32,
+    updated_at: chrono::NaiveDateTime,
+    lignes: Vec<i64>,
+}
+
+async fn avant_de(pool: &MySqlPool, s: &SeededCompany, id: i64) -> Avant {
     let e = lire(pool, s, id).await;
-    assert_eq!(e.entry.version, avant.0, "version inchangée");
+    Avant {
+        version: e.entry.version,
+        updated_at: e.entry.updated_at,
+        lignes: e.lines.iter().map(|l| l.id).collect(),
+    }
+}
+
+/// Rien n'a changé : version, `updated_at`, lignes et audit.
+async fn rien_d_ecrit(pool: &MySqlPool, s: &SeededCompany, id: i64, avant: &Avant) {
+    let e = lire(pool, s, id).await;
+    assert_eq!(e.entry.version, avant.version, "version inchangée");
+    assert_eq!(e.entry.updated_at, avant.updated_at, "updated_at inchangé");
+    assert_eq!(
+        e.lines.iter().map(|l| l.id).collect::<Vec<_>>(),
+        avant.lignes,
+        "lignes inchangées"
+    );
     assert!(
         e.lines.iter().all(|l| l.vat_code_id.is_none()),
         "aucun code posé : {:?}",
@@ -572,7 +596,7 @@ async fn une_ecriture_absente_ou_d_une_autre_societe_est_introuvable(pool: MySql
 async fn une_version_perimee_est_un_conflit(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let id = creer(&pool, &s, "4000", "1000").await;
-    let avant = etat(&pool, &s, id).await;
+    let avant = avant_de(&pool, &s, id).await;
     let mut c = demande(&pool, &s, id, Some("Autre"), vec![]).await;
     c.version -= 1;
     let r = appliquer(&pool, &s, ADMIN, c).await;
@@ -588,7 +612,7 @@ async fn une_ligne_d_une_autre_ecriture_est_refusee_a_son_rang(pool: MySqlPool) 
     let autre = creer(&pool, &s, "3000", "2000").await;
     let l1 = lire(&pool, &s, id).await.lines[0].id;
     let etrangere = lire(&pool, &s, autre).await.lines[0].id;
-    let avant = etat(&pool, &s, id).await;
+    let avant = avant_de(&pool, &s, id).await;
     let r = appliquer(
         &pool,
         &s,
@@ -830,7 +854,7 @@ async fn exercice_clos_refuse_la_tva_et_demande_l_accuse_pour_le_libelle(pool: M
     let id = creer(&pool, &s, "4000", "1000").await;
     let (vat, libelle) = demandes(&pool, &s, id).await;
     clore(&pool, &s).await;
-    let avant = etat(&pool, &s, id).await;
+    let avant = avant_de(&pool, &s, id).await;
     let r = appliquer(&pool, &s, Auteur::Admin { accuse: true }, vat.clone()).await;
     assert!(matches!(r, Err(DbError::FiscalYearClosed)), "{r:?}");
     let e = exposition(
@@ -884,7 +908,7 @@ async fn gel_complet_refuse_les_deux_gestes(pool: MySqlPool) {
     let id = creer(&pool, &s, "4000", "1000").await;
     let (vat, libelle) = demandes(&pool, &s, id).await;
     geler(&pool, s.accounts["1000"], true).await;
-    let avant = etat(&pool, &s, id).await;
+    let avant = avant_de(&pool, &s, id).await;
     for c in [vat, libelle] {
         let r = appliquer(&pool, &s, Auteur::Admin { accuse: true }, c).await;
         assert!(
@@ -980,21 +1004,64 @@ async fn l_accuse_nomme_l_exercice_clos_et_le_verrou(pool: MySqlPool) {
 // AC-9 — le contrat de l'appel
 // ---------------------------------------------------------------------------
 
+/// L'état d'une écriture lu **dans la transaction** de l'appel : `version`,
+/// `updated_at`, audits du geste, lignes codées.
+async fn dans_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    id: i64,
+) -> (i32, chrono::NaiveDateTime, i64, i64) {
+    let (version, updated_at): (i32, chrono::NaiveDateTime) =
+        sqlx::query_as("SELECT version, updated_at FROM journal_entries WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut **tx)
+            .await
+            .unwrap();
+    let n_audits: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log \
+         WHERE action = 'journal_entry.line_attributes_changed' AND entity_id = ?",
+    )
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await
+    .unwrap();
+    let codees: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id = ? AND vat_code_id IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await
+    .unwrap();
+    (version, updated_at, n_audits, codees)
+}
+
 /// Deux écritures dans un appel, la seconde refusée : rien d'écrit, l'écriture
-/// refusée nommée.
+/// refusée nommée. La première (plus petit `id`, traitée d'abord) est valide
+/// et changeante (TVA et libellé) ; « rien d'écrit » se vérifie **dans la
+/// transaction, avant le `ROLLBACK`** — après l'annulation, il serait vrai par
+/// construction (revue de code P1, M1). Sonde : la même lecture voit l'écriture
+/// d'un appel réussi dans la même transaction.
 #[sqlx::test(migrations = "./test-schema")]
 async fn un_appel_a_deux_ecritures_dont_la_seconde_refusee_n_ecrit_rien(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code_hors_champ(&pool, s.company_id, "HC1").await;
     let premiere = creer(&pool, &s, "4000", "1000").await;
     let seconde = creer(&pool, &s, "3000", "2000").await;
+    assert!(premiere < seconde, "la première est traitée d'abord");
     geler(&pool, s.accounts["3000"], true).await;
     let a = (
-        etat(&pool, &s, premiere).await,
-        etat(&pool, &s, seconde).await,
+        avant_de(&pool, &s, premiere).await,
+        avant_de(&pool, &s, seconde).await,
     );
     let changes = vec![
         demande(&pool, &s, seconde, Some("Autre"), vec![]).await,
-        demande(&pool, &s, premiere, Some("Autre"), vec![]).await,
+        demande(
+            &pool,
+            &s,
+            premiere,
+            Some("Autre"),
+            vec![vat_de(a.0.lignes[0], tva(x, VatLineRole::Base, None))],
+        )
+        .await,
     ];
     let mut tx = pool.begin().await.unwrap();
     let borne_livres = project_reassignment::lock_company_sentinel_in_tx(&mut tx, s.company_id)
@@ -1014,9 +1081,74 @@ async fn un_appel_a_deux_ecritures_dont_la_seconde_refusee_n_ecrit_rien(pool: My
         matches!(err.error, DbError::AccountFrozen { .. }),
         "{err:?}"
     );
+    // Dans la transaction, avant le `ROLLBACK`.
+    for (id, av) in [(premiere, &a.0), (seconde, &a.1)] {
+        assert_eq!(
+            dans_tx(&mut tx, id).await,
+            (av.version, av.updated_at, 0, 0),
+            "écriture {id} intacte dans la transaction après le refus"
+        );
+    }
+    // Sonde : un appel réussi (la première seule) se voit dans la même lecture.
+    line_attributes::apply_in_tx(&mut tx, &ctx, &changes[1..])
+        .await
+        .expect("la première seule passe");
+    let (version, _, n_audits, codees) = dans_tx(&mut tx, premiere).await;
+    assert_eq!(
+        (version, n_audits, codees),
+        (a.0.version + 1, 1, 1),
+        "la lecture en transaction voit l'écriture d'un appel réussi"
+    );
     tx.rollback().await.unwrap();
     rien_d_ecrit(&pool, &s, premiere, &a.0).await;
     rien_d_ecrit(&pool, &s, seconde, &a.1).await;
+}
+
+/// Ex æquo au rang entre écritures d'un lot (AC-4) : `VatAttributes` avant
+/// `OtherAttributes`, **puis** la plus petite écriture. Le libellé seul de la
+/// première et la TVA de la seconde, toutes deux sous gel complet : le refus
+/// nomme la seconde (revue de code P1, L1).
+#[sqlx::test(migrations = "./test-schema")]
+async fn ex_aequo_entre_ecritures_la_tva_d_abord(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code_hors_champ(&pool, s.company_id, "HC1").await;
+    let premiere = creer(&pool, &s, "4000", "1000").await;
+    let seconde = creer(&pool, &s, "3000", "2000").await;
+    assert!(premiere < seconde);
+    geler(&pool, s.accounts["4000"], true).await;
+    geler(&pool, s.accounts["3000"], true).await;
+    let l2 = lire(&pool, &s, seconde).await.lines[0].id;
+    let changes = vec![
+        demande(&pool, &s, premiere, Some("Autre"), vec![]).await,
+        demande(
+            &pool,
+            &s,
+            seconde,
+            None,
+            vec![vat_de(l2, tva(x, VatLineRole::Base, None))],
+        )
+        .await,
+    ];
+    let mut tx = pool.begin().await.unwrap();
+    let borne_livres = project_reassignment::lock_company_sentinel_in_tx(&mut tx, s.company_id)
+        .await
+        .unwrap();
+    let ctx = Ctx {
+        company_id: s.company_id,
+        acteur: admin(&s),
+        may_acknowledge: true,
+        acknowledge: false,
+        books_locked_through: borne_livres,
+    };
+    let err = line_attributes::apply_in_tx(&mut tx, &ctx, &changes)
+        .await
+        .expect_err("les deux sont gelées");
+    tx.rollback().await.unwrap();
+    assert_eq!(err.entry_id, seconde, "la TVA parle avant le libellé");
+    assert!(
+        matches!(err.error, DbError::AccountFrozen { account_id, .. } if account_id == s.accounts["3000"]),
+        "{err:?}"
+    );
 }
 
 /// Deux appels dans deux points de sauvegarde : le second refusé et annulé, le
@@ -1027,7 +1159,7 @@ async fn deux_appels_dans_deux_points_de_sauvegarde(pool: MySqlPool) {
     let premiere = creer(&pool, &s, "4000", "1000").await;
     let seconde = creer(&pool, &s, "3000", "2000").await;
     geler(&pool, s.accounts["3000"], true).await;
-    let a2 = etat(&pool, &s, seconde).await;
+    let a2 = avant_de(&pool, &s, seconde).await;
     let c1 = demande(&pool, &s, premiere, Some("Libellé corrigé"), vec![]).await;
     let c2 = demande(&pool, &s, seconde, Some("Autre"), vec![]).await;
 
@@ -1121,5 +1253,8 @@ async fn une_ligne_d_un_compte_archive_depuis_se_recode(pool: MySqlPool) {
         },
     )
     .await;
-    assert!(put.is_err(), "le PUT reste refusé : {put:?}");
+    assert!(
+        matches!(put, Err(DbError::InactiveOrInvalidAccounts)),
+        "le PUT reste refusé sur le compte archivé : {put:?}"
+    );
 }
