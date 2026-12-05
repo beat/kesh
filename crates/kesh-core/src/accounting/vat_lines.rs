@@ -391,6 +391,16 @@ fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
     )
 }
 
+/// `true` pour le côté de l'impôt préalable (`VatRecoverable`, différé
+/// compris) ; tout autre compte — la TVA due, différée comprise — est du côté
+/// de la TVA due (AC-5 : chaque côté se compare séparément).
+fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
+    matches!(
+        role,
+        Some(AccountRole::VatRecoverable | AccountRole::VatRecoverableDeferred)
+    )
+}
+
 /// Les rangs 1 à 8 d'une ligne codée.
 fn refus_de_ligne(
     l: &LigneACoder,
@@ -491,8 +501,8 @@ fn avertissements_du_groupe(
             categorie: Some(categorie.to_string()),
         }];
     };
-    let pct = |l: Option<&LigneACoder>| {
-        let sur_impot_prealable = l.is_none_or(|l| l.role == Some(AccountRole::VatRecoverable));
+    // La part déductible ne vaut que du côté de l'impôt préalable.
+    let pct = |sur_impot_prealable: bool| {
         (sur_impot_prealable && c.deductible_pct < dec!(100)).then_some(c.deductible_pct)
     };
     let mut sortie = Vec::new();
@@ -512,7 +522,7 @@ fn avertissements_du_groupe(
     let base_des_lignes = montant(bases.iter().copied());
     if impots.is_empty() {
         // Groupe imposable sans ligne de TVA, en effective : la TVA oubliée.
-        let attendu = tva_attendue(base_des_lignes, taux, pct(None));
+        let attendu = tva_attendue(base_des_lignes, taux, pct(true));
         if !attendu.is_zero() {
             ecart(premiere, attendu, Decimal::ZERO, Decimal::ZERO);
         }
@@ -523,25 +533,34 @@ fn avertissements_du_groupe(
         let base = v.base_amount.unwrap_or_default();
         ecart(
             l,
-            tva_attendue(base, taux, pct(Some(l))),
+            tva_attendue(base, taux, pct(est_cote_impot_prealable(l.role))),
             montant([*l]),
             centime,
         );
     }
-    // Les autres ensemble, à la somme des lignes de base.
-    let sans_base: Vec<&LigneACoder> = impots
-        .iter()
-        .filter(|(_, v)| v.base_amount.is_none())
-        .map(|(l, _)| *l)
-        .collect();
-    if let Some(premiere) = sans_base.first() {
-        let n = Decimal::from(bases.len().max(1));
-        ecart(
-            premiere,
-            tva_attendue(base_des_lignes, taux, pct(Some(premiere))),
-            montant(sans_base.iter().copied()),
-            centime * n,
-        );
+    // Les autres à la somme des lignes de base, **côté par côté** (revue de
+    // code P1, M1, C-4b-rp1-1) : les lignes de TVA due ensemble, celles
+    // d'impôt préalable ensemble, chacune avec sa propre part déductible.
+    // Une acquisition porte les deux côtés, de sens opposés : leur somme
+    // vaudrait zéro, et deux attendus différents dès que la part déductible
+    // est inférieure à 100 %.
+    let n = Decimal::from(bases.len().max(1));
+    for cote_prealable in [false, true] {
+        let cote: Vec<&LigneACoder> = impots
+            .iter()
+            .filter(|(l, v)| {
+                v.base_amount.is_none() && est_cote_impot_prealable(l.role) == cote_prealable
+            })
+            .map(|(l, _)| *l)
+            .collect();
+        if let Some(premiere) = cote.first() {
+            ecart(
+                premiere,
+                tva_attendue(base_des_lignes, taux, pct(cote_prealable)),
+                montant(cote.iter().copied()),
+                centime * n,
+            );
+        }
     }
     sortie.sort_by_key(|a| a.ligne);
     sortie

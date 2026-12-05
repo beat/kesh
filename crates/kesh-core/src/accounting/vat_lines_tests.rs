@@ -821,6 +821,109 @@ fn part_deductible_a_cinquante_pour_cent() {
     );
 }
 
+/// Impôt sur les acquisitions (revue de code P1, M1, C-4b-rp1-1) : charge 100
+/// au débit (base), impôt préalable au débit (`VatRecoverable`), TVA due au
+/// crédit (`VatPayable`), dette 100. Chaque côté se compare **séparément** à
+/// l'attendu de la base, avec sa propre part déductible.
+fn acquisition_100(prealable: Decimal, due: Decimal) -> Vec<LigneACoder> {
+    vec![
+        ligne(
+            1,
+            dec!(100),
+            dec!(0),
+            tva(1, VatLineRole::Base, 1, None),
+            None,
+            AccountType::Expense,
+        ),
+        ligne(
+            2,
+            prealable,
+            dec!(0),
+            tva(1, VatLineRole::Tax, 1, None),
+            Some(AccountRole::VatRecoverable),
+            AccountType::Asset,
+        ),
+        ligne(
+            3,
+            dec!(0),
+            due,
+            tva(1, VatLineRole::Tax, 1, None),
+            Some(AccountRole::VatPayable),
+            AccountType::Liability,
+        ),
+        ligne(
+            4,
+            dec!(0),
+            dec!(100) + prealable - due,
+            None,
+            None,
+            AccountType::Liability,
+        ),
+    ]
+}
+
+fn acquisition(pct: Decimal) -> HashMap<i64, CodeLu> {
+    let mut a = code(
+        VatCodeKind::Acquisition,
+        Some("normal"),
+        MethodSet::EFFECTIVE,
+        true,
+    );
+    a.deductible_pct = pct;
+    codes(&[(1, a)])
+}
+
+#[test]
+fn une_acquisition_juste_n_est_pas_avertie() {
+    // Les deux côtés se compensent : leur somme vaut 0, et la comparer à 8.10
+    // avertissait à tort chaque acquisition juste.
+    assert_eq!(
+        controler(
+            &acquisition_100(dec!(8.10), dec!(8.10)),
+            &effective(),
+            &acquisition(dec!(100))
+        ),
+        Ok(vec![])
+    );
+    // Part déductible de 50 % : TVA due entière, impôt préalable à moitié.
+    assert_eq!(
+        controler(
+            &acquisition_100(dec!(4.05), dec!(8.10)),
+            &effective(),
+            &acquisition(dec!(50))
+        ),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn une_acquisition_fausse_est_avertie_par_cote() {
+    let c = acquisition(dec!(50));
+    // Impôt préalable entier malgré la part de 50 % : seul ce côté s'écarte.
+    assert_eq!(
+        controler(&acquisition_100(dec!(8.10), dec!(8.10)), &effective(), &c),
+        Ok(vec![ecart(2, 1, dec!(4.05), dec!(8.10))])
+    );
+    // TVA due à la moitié : seul le côté de la TVA due s'écarte.
+    assert_eq!(
+        controler(&acquisition_100(dec!(4.05), dec!(4.05)), &effective(), &c),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(4.05))])
+    );
+    // La TVA due avant l'impôt préalable : l'attendu de chaque côté ne dépend
+    // pas de l'ordre des lignes (L-6).
+    let mut l = acquisition_100(dec!(8.10), dec!(4.05));
+    l.swap(1, 2);
+    l[1].rang = 2;
+    l[2].rang = 3;
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![
+            ecart(2, 1, dec!(8.10), dec!(4.05)),
+            ecart(3, 1, dec!(4.05), dec!(8.10)),
+        ])
+    );
+}
+
 #[test]
 fn categorie_sans_taux_a_la_date() {
     let c = codes(&[(1, vente())]);

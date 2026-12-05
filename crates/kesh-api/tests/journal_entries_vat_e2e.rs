@@ -18,13 +18,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta};
+use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
-use kesh_db::entities::VatRegistrationFields;
 use kesh_db::entities::audit_log::Acteur;
-use kesh_db::repositories::{journal_entries, vat_settings};
+use kesh_db::entities::{ApiKeyScope, NewApiKey, NewUser, Role, VatRegistrationFields};
+use kesh_db::repositories::{api_keys, journal_entries, users, vat_settings};
 use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -140,10 +141,21 @@ async fn envoyer(
     chemin: &str,
     corps: Option<Value>,
 ) -> (u16, Value) {
+    envoyer_avec(c, &c.admin, methode, chemin, corps).await
+}
+
+/// Comme [`envoyer`], avec un autre jeton (rôle lecteur, clé d'API).
+async fn envoyer_avec(
+    c: &Ctx,
+    jeton: &str,
+    methode: reqwest::Method,
+    chemin: &str,
+    corps: Option<Value>,
+) -> (u16, Value) {
     let mut req = c
         .client
         .request(methode, format!("{}{chemin}", c.base_url))
-        .bearer_auth(&c.admin);
+        .bearer_auth(jeton);
     if let Some(b) = corps {
         req = req.json(&b);
     }
@@ -389,10 +401,31 @@ async fn une_ecriture_sans_tva_ne_change_pas(pool: MySqlPool) {
         "{e}"
     );
     let id = e["id"].as_i64().unwrap();
+    // Revue de code P1, L-5 : outre ses clés (ci-dessus), chaque valeur de la
+    // réponse est **identique** à celle de la lecture (`GET`, chemin que cette
+    // story ne touche pas, qui porte en plus les drapeaux de modification), et
+    // l'audit égale l'instantané de l'écriture tel qu'il s'écrivait avant elle
+    // (en-tête et lignes, sans `vatWarnings`).
+    let comme_la_lecture = |x: &Value, relue: &Value, quoi: &str| {
+        for (k, v) in x.as_object().unwrap() {
+            assert_eq!(v, &relue[k], "{quoi} : clé {k}");
+        }
+    };
+    let (s, relue) = get(&c, &format!("/api/v1/journal-entries/{id}")).await;
+    assert_eq!(s, 200, "{relue}");
+    comme_la_lecture(&e, &relue, "réponse du POST");
+    let instantane = |x: &Value| {
+        json!({
+            "id": x["id"], "entryNumber": x["entryNumber"], "entryDate": x["entryDate"],
+            "journal": x["journal"], "description": x["description"], "version": x["version"],
+            "lines": x["lines"].as_array().unwrap().iter().map(|l| json!({
+                "lineOrder": l["lineOrder"], "accountId": l["accountId"],
+                "debit": l["debit"], "credit": l["credit"], "projectId": l["projectId"],
+            })).collect::<Vec<_>>(),
+        })
+    };
     let details = audit(&pool, "journal_entry.created", id).await;
-    let mut cles: Vec<&String> = details.as_object().unwrap().keys().collect();
-    cles.sort();
-    assert!(!cles.iter().any(|k| *k == "vatWarnings"), "{details}");
+    assert_eq!(details, instantane(&e), "audit de la création");
 
     // PUT sans TVA : 200, ni `warnings` ni `vatWarnings`.
     let mut corps = json!({ "entryDate": "2026-03-02", "journal": "OD", "description": "sans 2",
@@ -402,11 +435,18 @@ async fn une_ecriture_sans_tva_ne_change_pas(pool: MySqlPool) {
     corps["version"] = e["version"].clone();
     let (s, m) = put(&c, id, corps).await;
     assert_eq!(s, 200, "{m}");
-    assert!(m.get("warnings").is_none(), "{m}");
+    let mut cles_put: Vec<&String> = m.as_object().unwrap().keys().collect();
+    cles_put.sort();
+    assert_eq!(cles_put, cles, "{m}");
+    let (s, relue) = get(&c, &format!("/api/v1/journal-entries/{id}")).await;
+    assert_eq!(s, 200, "{relue}");
+    comme_la_lecture(&m, &relue, "réponse du PUT");
     let details = audit(&pool, "journal_entry.updated", id).await;
-    let mut cles: Vec<&String> = details.as_object().unwrap().keys().collect();
-    cles.sort();
-    assert_eq!(cles, vec!["after", "before"], "{details}");
+    assert_eq!(
+        details,
+        json!({ "before": instantane(&e), "after": instantane(&m) }),
+        "audit de la modification"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -900,6 +940,66 @@ async fn la_part_deductible_a_cinquante_pour_cent(pool: MySqlPool) {
     assert_eq!(e["warnings"][0]["found"], "8.10", "{e}");
 }
 
+/// Impôt sur les acquisitions (revue de code P1, M1, C-4b-rp1-1) : la TVA due
+/// et l'impôt préalable, de sens opposés dans le même groupe, se comparent
+/// chacun de son côté ; une acquisition juste n'est pas avertie.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_acquisition_se_compare_cote_par_cote(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    effective_2026(&pool, &c).await;
+    let entiere = code(
+        &pool,
+        cid,
+        "AQ100",
+        "acquisition",
+        Some("normal"),
+        (true, false),
+        "100",
+    )
+    .await;
+    let moitie = code(
+        &pool,
+        cid,
+        "AQ50",
+        "acquisition",
+        Some("normal"),
+        (true, false),
+        "50",
+    )
+    .await;
+    let a = &c.seeded.accounts;
+    let ecriture = |date: &str, x: i64, prealable: &str| {
+        let dette = rust_decimal::Decimal::ONE_HUNDRED
+            + prealable.parse::<rust_decimal::Decimal>().unwrap()
+            - rust_decimal::Decimal::new(810, 2);
+        json!({ "entryDate": date, "journal": "OD", "description": format!("acquisition {date}"),
+            "lines": [
+                { "accountId": a["4000"], "debit": "100.00", "credit": "0", "vat": vat(x, "base", 1) },
+                { "accountId": c.impot_prealable, "debit": prealable, "credit": "0", "vat": vat(x, "tax", 1) },
+                { "accountId": c.tva_due, "debit": "0", "credit": "8.10", "vat": vat(x, "tax", 1) },
+                { "accountId": a["2000"], "debit": "0", "credit": dette.to_string() } ] })
+    };
+    for (date, x, prealable) in [
+        ("2026-04-03", entiere, "8.10"),
+        ("2026-04-04", moitie, "4.05"),
+    ] {
+        let (s, e) = post(&c, ecriture(date, x, prealable)).await;
+        assert_eq!(s, 201, "{e}");
+        assert!(e.get("warnings").is_none(), "acquisition juste : {e}");
+    }
+    // Part de 50 % mais impôt préalable entier : seule la ligne d'impôt
+    // préalable est avertie.
+    let (s, e) = post(&c, ecriture("2026-04-05", moitie, "8.10")).await;
+    assert_eq!(s, 201, "{e}");
+    assert_eq!(
+        e["warnings"],
+        json!([{ "code": "VAT_AMOUNT_DEVIATION", "line": 2, "group": 1,
+                 "expected": "4.05", "found": "8.10" }]),
+        "{e}"
+    );
+}
+
 /// Un `PUT` no-op rend les avertissements calculés, sans entrée d'audit ; un
 /// `PUT` qui écrit les porte à la racine de `{ before, after }`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -940,6 +1040,55 @@ async fn defaut(pool: &MySqlPool, account_id: i64, code_id: i64) {
         .execute(pool)
         .await
         .unwrap();
+}
+
+/// Deux jetons de lecture de la société : celui d'un utilisateur en rôle
+/// Consultation (connecté par l'API) et une clé d'API de portée `read`.
+async fn jetons_de_lecture(pool: &MySqlPool, c: &Ctx) -> [String; 2] {
+    users::create(
+        pool,
+        NewUser {
+            username: "lecteur".into(),
+            password_hash: hash_password("lecteur-mot-de-passe").unwrap(),
+            role: Role::Consultation,
+            active: true,
+            company_id: c.seeded.company_id,
+            email: None,
+        },
+    )
+    .await
+    .unwrap();
+    let corps: Value = c
+        .client
+        .post(format!("{}/api/v1/auth/login", c.base_url))
+        .json(&json!({ "username": "lecteur", "password": "lecteur-mot-de-passe" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let lecteur = corps["accessToken"]
+        .as_str()
+        .unwrap_or_else(|| panic!("jeton du lecteur : {corps}"))
+        .to_string();
+    let (cle, key_hash) = kesh_api::auth::api_key::generate_pat();
+    let mut tx = pool.begin().await.unwrap();
+    api_keys::create_in_tx(
+        &mut tx,
+        NewApiKey {
+            company_id: c.seeded.company_id,
+            created_by_user_id: c.seeded.admin_user_id,
+            name: "lecture".into(),
+            key_hash,
+            scope: ApiKeyScope::Read,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    [lecteur, cle]
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1002,6 +1151,19 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
             json!({ "vatCodeId": t, "source": "equivalence", "method": "net_tax_rate" })
         )
     );
+    // Tout rôle, clés d'API comprises (revue de code P1, L-4) : un
+    // utilisateur en rôle Consultation et une clé d'API `read` reçoivent la
+    // même proposition.
+    for jeton in jetons_de_lecture(&pool, &c).await {
+        let (s, b) = envoyer_avec(&c, &jeton, reqwest::Method::GET, &url("2026-03-02"), None).await;
+        assert_eq!(
+            (s, b),
+            (
+                200,
+                json!({ "vatCodeId": t, "source": "equivalence", "method": "net_tax_rate" })
+            )
+        );
+    }
     // Hors assujettissement : un défaut imposable n'est pas proposé.
     let (s, b) = get(&c, &url("2023-03-02")).await;
     assert_eq!(

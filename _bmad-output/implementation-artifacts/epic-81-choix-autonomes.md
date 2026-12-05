@@ -839,6 +839,24 @@ produit sont écrites à part, et le développement suit la proposition de la co
   valeur `fr-CH` par construction (`line_message` et `format!` du même texte), comme les refus en devise de la 37-3a,
   hors table eux aussi. Alternative : les y inscrire (onze lignes de table). Réversible.
 
+### Story tva1-4b — revue de code P1 (2026-12-05)
+
+- **C-4b-rp1-1** — Avertissement base × taux d'un groupe à plusieurs lignes `tax` sans `baseAmount` : elles se
+  comparent **côté par côté** — la somme des lignes sur un compte de TVA due (`VatPayable`, `VatPayableDeferred`, et
+  tout autre rôle) d'une part, celle des lignes sur un compte d'impôt préalable (`VatRecoverable`,
+  `VatRecoverableDeferred`) d'autre part —, chaque côté à l'attendu de la somme des lignes `base`, avec sa propre part
+  déductible (celle du code, du seul côté de l'impôt préalable), l'avertissement sur la première ligne du côté.
+  Contexte : une acquisition porte les deux côtés dans le même groupe, de sens opposés ; leur somme valait zéro et
+  avertissait chaque acquisition juste, et une part déductible inférieure à 100 % y donne deux attendus différents ;
+  la part déductible ne dépend plus de l'ordre des lignes. Alternatives : écrire la limite et le contournement
+  (`baseAmount` sur chaque ligne `tax`) ; comparer chaque ligne seule (deux lignes de TVA due d'une même base
+  s'avertiraient l'une l'autre). Décision de l'orchestrateur ; AC-5 de la fiche et `docs/api-external.md` amendés.
+  Réversible (fonction pure, aucune donnée écrite).
+- **C-4b-rp1-2** — G9 étendue aux onze clés `error-vat-line-*` (revient sur C-4b-dev-9) : le repli se composant d'un
+  préfixe commun (`line_message`, `format!` des refus de groupe) et d'une suite littérale, la garde contrôle le préfixe
+  du catalogue contre le gabarit du code, la suite littérale une fois dans `errors.rs`, et les variables du préfixe
+  dans les quatre locales — plutôt que d'inscrire onze lignes dans la table, qui cherche le repli entier. Réversible.
+
 ### Story tva1-3 — Réglages TVA par année (fiche du 2026-12-03)
 
 - **C-3-1** — Migration `20261203000003_vat_settings.sql` : postérieure à celle de tva1-1a (`20261203000001`),

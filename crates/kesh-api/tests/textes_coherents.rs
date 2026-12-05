@@ -1281,6 +1281,67 @@ fn les_replis_rust_suivent_le_catalogue() {
             assert!(!source.contains(perime), "{fichier} : « {perime} »");
         }
     }
+    // Story tva1-4b (revue de code P1, L-3) — les onze refus de fond d'une
+    // ligne codée. Leur repli se compose d'un préfixe commun (`line_message`,
+    // ou le `format!` des refus de groupe) et d'une suite littérale par clé :
+    // la table ci-dessus, qui cherche le repli entier, ne les verrait pas. Le
+    // préfixe du catalogue doit être celui du code, la suite y figurer une fois,
+    // et les quatre locales porter les variables du préfixe.
+    let ligne = ("Ligne { $line } : ", "\"Ligne {line} : {suite}\"");
+    let groupe = (
+        "Groupe { $group }, ligne { $line } : ",
+        "\"Groupe {group}, ligne {line} : {suite}\"",
+    );
+    let erreurs = continuation
+        .replace_all(&lire("crates/kesh-api/src/errors.rs"), "")
+        .into_owned();
+    for (_, gabarit) in [ligne, groupe] {
+        assert!(
+            erreurs.contains(gabarit),
+            "errors.rs : gabarit de repli {gabarit} absent"
+        );
+    }
+    for (cle, (prefixe, _)) in [
+        ("error-vat-line-code-not-found", ligne),
+        ("error-vat-line-code-inactive", ligne),
+        ("error-vat-line-not-registered", ligne),
+        ("error-vat-line-year-not-set", ligne),
+        ("error-vat-line-code-not-valid-for-method", ligne),
+        ("error-vat-line-tax-line-not-allowed", ligne),
+        ("error-vat-line-tax-line-not-on-vat-account", ligne),
+        ("error-vat-line-base-line-on-vat-account", ligne),
+        ("error-vat-line-sale-code-on-expense-debit", ligne),
+        ("error-vat-line-group-mixed-codes", groupe),
+        ("error-vat-line-tax-line-without-base", groupe),
+    ] {
+        let valeur = fr
+            .get(cle)
+            .unwrap_or_else(|| panic!("fr-CH : {cle} absente"));
+        let suite = valeur
+            .strip_prefix(prefixe)
+            .unwrap_or_else(|| panic!("fr-CH : {cle} ne commence pas par « {prefixe} »"));
+        assert!(
+            !suite.contains("{ $"),
+            "fr-CH : {cle}, variable hors préfixe"
+        );
+        assert_eq!(
+            erreurs.matches(&format!("\"{suite}\"")).count(),
+            1,
+            "errors.rs : repli de {cle} différent du catalogue ({suite})"
+        );
+        for (locale, cat) in &autres {
+            let v = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+            for var in ["{ $line }", "{ $group }"] {
+                assert_eq!(
+                    v.contains(var),
+                    prefixe.contains(var),
+                    "{locale} : {cle} et {var}"
+                );
+            }
+        }
+    }
 }
 
 /// Les sources Rust de `crates/kesh-api/src`, chemin relatif à la racine et texte.
