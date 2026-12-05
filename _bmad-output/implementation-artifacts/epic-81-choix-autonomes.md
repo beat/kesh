@@ -606,3 +606,53 @@ produit sont écrites à part, et le développement suit la proposition de la co
   forfaitaire n'est pas offert » est masquée dès que la liste des méthodes contient `flat_rate`, y compris pour une
   société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
   offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.
+
+### Story tva1-5 — Ligne d'écriture codée, côté saisie (fiche du 2026-12-05)
+
+- **C-5-1** — Le formulaire lit la méthode à la date par `GET /vat-settings/status?date=` (81-3), une fois par date, et
+  non par le champ `method` de la proposition (qui n'est servie qu'au choix d'un compte). Alternative : la méthode de la
+  dernière proposition ; écartée (un code choisi à la main n'en a pas). Réversible.
+- **C-5-2** — Le compte de la ligne de TVA générée se trouve par rôle (`VatPayable` pour une vente, `VatRecoverable`
+  pour un achat, singletons), comme le serveur juge la ligne `tax` (C-4-17) ; absent : pas de génération, avis.
+  Alternative : les désignations des réglages de facturation (`defaultVatRecoverableAccountId`) ; écartée, le serveur
+  refuserait une ligne `tax` sur un compte sans rôle. Question Q-5-2.
+- **C-5-3** — Un groupe par code : les bases d'un même code partagent un groupe et une ligne de TVA ; un code neuf
+  prend le plus petit numéro libre ; une ligne relue garde son groupe. Conforme à la conception § 1.3. Réversible.
+- **C-5-4** — La ligne générée se recalcule tant que son montant n'est pas retouché ; retouchée, relue ou venue de
+  l'assistant, elle est gardée et l'écart s'avertit. Alternative : recalcul toujours ; écartée (Kesh ne recalcule pas
+  la TVA facturée, art. 28 LTVA). Réversible.
+- **C-5-5** — Part non déductible : ligne ordinaire sans code au compte de la **première base** du groupe, même côté
+  (C-4-18). Alternative : une ligne par base au prorata ; écartée (arrondis multiples). Question Q-5-3.
+- **C-5-6** — Colonne « Code TVA » affichée seulement si la société a un code actif ou si une ligne en porte un ;
+  sinon aucun appel neuf (patron de la colonne analytique). Réversible.
+- **C-5-7** — Grand livre et journal : le code au JSON et à l'écran seulement ; CSV et PDF inchangés (précédents
+  C-15-1b-6, 37-4). Question Q-5-4.
+- **C-5-8** — Écran des comptes : `defaultVatCodeId` omis du `PUT` si la liste des codes ne s'est pas chargée (absent =
+  inchangé) ; jamais un retrait par défaut de chargement. Réversible.
+- **C-5-9** — Assistant TVA achat : calcul inchangé (TVA-2.1) ; à l'insertion, si un code d'achat est proposé pour la
+  charge et que la méthode est effective, la charge devient `base` et la ligne d'impôt préalable de l'assistant la
+  ligne `tax` du groupe (aucune génération, pas de doublon) ; sinon lignes sans code. Question Q-5-5.
+- **C-5-10** — Avertissements de la réponse (`warnings`) : avis non bloquant après l'enregistrement ; l'écart est
+  aussi calculé à l'écran avant l'envoi, par la règle de 81-4b AC-5 (le serveur reste juge). Réversible.
+- **C-5-11** — Le rôle de la ligne se dérive du compte (compte de TVA → `tax`, sinon `base`) ; pas de sélecteur de
+  rôle à l'écran ; rôles différés non offerts (TVA-7). Alternative : un sélecteur ; écartée (le serveur refuse toute
+  autre combinaison, rangs 6 et 7). Réversible.
+- **C-5-12** — Les codes arrivent au formulaire par une prop `vatCodes` (défaut `[]`) chargée par les pages, comme
+  `projects` : les tests existants du formulaire restent verts sans nouveau mock. Réversible.
+- **C-5-13** — Signal de taille déclaré (quatre écrans, trois modules) : découpe 5a (formulaire et fiche) / 5b (comptes,
+  grand livre, journal) proposée, non appliquée ; la validation tranche. Question Q-5-6.
+
+## Questions produit
+
+- **Q-5-1** (tva1-5) — La ligne de TVA se génère-t-elle d'office (conception § 12 : « générée et liée ») ou par un
+  bouton ? *Proposition suivie* : d'office, retirable, non regénérée pour le groupe une fois retirée.
+- **Q-5-2** (tva1-5) — Compte de la ligne générée par le rôle du compte, alors que l'assistant d'achat emploie la
+  désignation des réglages de facturation (deux réglages qui peuvent diverger). *Proposition suivie* : le rôle
+  (C-5-2, C-4-17) ; l'écart des deux réglages se dit au manuel.
+- **Q-5-3** (tva1-5) — Part non déductible au compte de la première base du groupe. *Proposition suivie* : oui (C-5-5).
+- **Q-5-4** (tva1-5) — Code TVA absent des exports CSV et PDF du grand livre et du journal. *Proposition suivie* : oui
+  jusqu'à TVA-3 (C-5-7).
+- **Q-5-5** (tva1-5) — Lignes de l'assistant d'achat codées par la proposition ; non codées si le compte désigné n'a
+  pas le rôle `VatRecoverable`. *Proposition suivie* : oui (C-5-9), le calcul de l'assistant étant repris en TVA-2.1.
+- **Q-5-6** (tva1-5) — Découper 81-5 en 5a / 5b (dix stories à l'epic). *Proposition suivie* : non découpée à la fiche ;
+  la validation tranche (C-5-13).
