@@ -1258,6 +1258,15 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
 - **C-1d-12** (81-1d, validation P2) — *Échap* liste ouverte est consommé par le sélecteur (le dialogue reste ouvert) ;
   « Autres codes… » est une option dont l'état se dit par son texte, non par `aria-expanded` ; « Aucune » n'est offerte
   que tant que la recherche est vide. Réversible.
+- **C-1d-13** (81-1d, validation P3) — `CodesALaDate` gagne `recharger()` (relance à la date de la liste affichée, même
+  déjà chargée), seul moyen de relire la liste après un enregistrement ; `charger(date)` et `chargerParDefaut()` gardent
+  leur « rien à relancer ». Alternative : `charger(date)` qui relance toujours (écartée : plusieurs appels par date au
+  rebond de la date d'une écriture, 81-5a). Réversible.
+- **C-1d-14** (81-1d, validation P3) — Recherche : nom, description et code par sous-chaîne (sans casse ni accents),
+  chiffre par début du nombre ; `tauxCourt` rend le nombre seul, le « % » et son espace sont dans le gabarit de chaque
+  locale ; les principales sont de la juridiction `jurisdiction ?? 'CH'`. Alternatives : chiffre par sous-chaîne
+  (écartée : « 0 » trouverait presque tout) ; « % » par `Intl` en style `percent` (écarté : division en `number`, et
+  « 8,1% » sans espace en `fr-CH`). Réversible.
 
 #### Questions produit (81-1d)
 

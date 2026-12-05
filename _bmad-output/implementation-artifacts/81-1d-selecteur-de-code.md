@@ -42,10 +42,13 @@ appel :
 2. **`optionsDuSelecteur(codes, { accountType, kind, method, jurisdiction, stored, value, exclude })`** rend
    `{ principales, autres }`, chacune **groupée par genre** (`{ kind, codes }[]`, en-tête `kindLabel`,
    `vat-codes-labels.ts`) *(validation P1, M-4)* :
-   - `principales` = les codes **actifs**, de juridiction **`CH`**, valides pour `method` (toutes méthodes si `method` est
+   - `principales` = les codes **actifs**, de juridiction **`jurisdiction ?? 'CH'`** (`CH` hors de l'écran des codes ;
+     celle du code édité sur l'écran des codes, sans quoi un code étranger de fixture n'aurait aucune principale ;
+     *validation P3, L-4*), valides pour `method` (toutes méthodes si `method` est
      `null`), dont le genre passe le filtre : `[kind]` si `kind` est posé (genre du code édité, écran des codes), sinon
      `GENRES_PAR_TYPE_DE_COMPTE[accountType]`, sinon aucun filtre ; `autres` = les codes actifs valides pour la méthode
-     hors de ce filtre, **et** les codes actifs valides pour la méthode d'une autre juridiction (C-1d-2) ;
+     hors de ce filtre, **et** les codes actifs valides pour la méthode d'une autre juridiction que celle des principales
+     (C-1d-2) ;
    - `jurisdiction` (facultatif) : posé, les codes d'une **autre** juridiction ne sont offerts nulle part (écran des
      codes : une équivalence reste dans la juridiction du code édité, `CH` pour un code neuf ; angle mort de 81-1c,
      AC-13) *(validation P1, L-8)* ;
@@ -73,19 +76,28 @@ appel :
    « Exportation de biens (EXPORT · 220) » ; sans chiffre connu à la date : « Ventes au taux normal, 8,1 % (TVA) » ; un
    code d'une autre juridiction : « … (DE19 · DE) » — la juridiction à la place du chiffre, qui est celui du décompte
    suisse (C-1d-2). Le nom vient de `codeLabel` (`vat-codes-labels.ts:85`) ; le taux par une fonction
-   `tauxCourt(rate, locale)` du module : sans zéro final, séparateur et espace de la locale (« 8,1 % » en `fr-CH`) —
-   `formatVatRate` (`features/products/product-helpers.ts:43`) rend « 8.10% » et ne convient pas (C-1d-6) ; `tauxCourt`
-   formate la **chaîne décimale** reçue, sans `parseFloat` (`Intl.NumberFormat` v3 lit la chaîne,
-   `features/bank-accounts/format.ts:355` ; note de `product-helpers.ts:9`) *(validation P1, L-6)* ; le gabarit par
+   `tauxCourt(rate, locale)` du module : le **nombre** seul, sans zéro final, séparateur décimal de la locale (« 8,1 » en
+   `fr-CH`, « 8.1 » en `de-CH`) ; le signe « % » et l'espace qui le précède sont dans le **gabarit** de chaque locale
+   (`Intl.NumberFormat('fr-CH', { style: 'percent' })` rend « 8,1% », sans espace, et exigerait une division par cent,
+   donc un `number`) *(validation P3, L-6)* — `formatVatRate` (`features/products/product-helpers.ts:43`) rend « 8.10% »
+   et ne convient pas (C-1d-6) ; `tauxCourt` formate la **chaîne décimale** reçue, sans `parseFloat` (`Intl.NumberFormat`
+   v3 lit la chaîne, patron de `formatChfExact`, `features/bank-accounts/format.ts:370-379` ; limite d'un moteur sans v3,
+   #1031, citée en `:355` ; note de `product-helpers.ts:9`) *(validation P1, L-6)* ; le gabarit par
    **un** message à arguments `vat-codes-select-option` (`$name`, `$rate`, `$code`, `$box`) et ses variantes
-   `vat-codes-select-option-no-rate`, `-no-box`, `-no-rate-no-box`, `-foreign`, chacune appelée par une clé **littérale**
-   (un `switch`), jamais une clé fabriquée. Toutes les clés neuves du module commencent par **`vat-codes-`** :
+   `vat-codes-select-option-no-rate`, `-no-box`, `-no-rate-no-box`, `-foreign`, `-foreign-no-rate` (code étranger sans
+   catégorie ou sans taux à la date, *validation P3, L-5*), chacune appelée par une clé **littérale**
+   (un `switch`), jamais une clé fabriquée. **Code sans `atDate`** (liste lue sans date) : aucun taux, le chiffre **posé**
+   (`formBox`) s'il existe — c'est celui que rend `atDate.formBox` pour un chiffre fixe —, sinon la variante sans chiffre
+   *(validation P3, L-5)*. Toutes les clés neuves du module commencent par **`vat-codes-`** :
    `lint-i18n-ownership.js` n'admet, dans le dossier de feature à tiret `vat-codes`, que les clés qui commencent par son
    nom (`keyBelongsToFeature`, précédent écrit en tête de `shared/utils/vat-category-label.ts`) ; un préfixe
    `vat-code-select-` rougirait le gate *(validation P1, M-2)*.
 4. **`filtrer(options, saisie)`** — par nom clair et description traduits (sans casse ni accents), par code, par chiffre
    (posé ou à la date) : « 405 » trouve `IPI`, `IPIRED`, `IPIHEB` ; « invest » les mêmes ; « ipi » les mêmes ; « 303 »
-   trouve `TVA` à une date de 2024 et non à une date de 2023.
+   trouve `TVA` à une date de 2024 et non à une date de 2023. **Règle de correspondance** *(validation P3, L-7)* : nom,
+   description et code par **sous-chaîne** (après retrait de la casse et des accents, espaces de tête et de queue ôtés) ;
+   chiffre par **début** du nombre écrit en décimal (« 40 » trouve 400 et 405, non 410 ; « 05 » ne trouve pas 405). Test : les
+   deux règles, et une saisie faite d'espaces seuls qui ne filtre rien.
 5. **`texteDeValeur({ value, provenance, accountDefault, codes, method })`** — le texte du champ fermé (le libellé lu dans
    `atDate` de chaque code de `codes`) *(validation P1, L-5 : le paramètre `atDates` retiré, sans objet)* : sans code,
    « Aucune » ; une valeur **proposée** (`provenance` = `account`) : « Selon compte : <libellé> » ; une valeur proposée
@@ -98,12 +110,15 @@ appel :
    « inactif »), et non seulement dans la liste ouverte. Avec « (défaut du compte) », la marque se place avant :
    « <libellé> (inactif) (défaut du compte) ».
    La valeur liée reste **toujours l'identifiant réel** du code (ou `null`) : c'est lui qui part à l'enregistrement.
+   **Valeur absente de `codes`** (liste périmée) *(validation P3, L-8)* : le texte est l'identifiant seul, « #<id> »
+   (aucune clé, un nombre n'étant pas un libellé), et la valeur n'est ni changée ni retirée ; test.
 
 Tests Vitest d'abord (`vat-code-select.test.ts`) : chaque type × chaque méthode ; `kind` posé (son genre seul en
 principales, son groupe en tête) ; groupes par genre dans l'ordre reçu ; « Autres codes » ; valeur enregistrée
 inactive, hors méthode, exclue — **gardée après le choix d'un autre code** (`stored` ≠ `value`) ; valeur courante
 offerte parmi les autres (reste sous « Autres codes ») ; code `DE` de fixture sous « Autres codes » avec son libellé,
-et absent sous `jurisdiction: 'CH'` ; libellés avec et sans
+et absent sous `jurisdiction: 'CH'`, en principales sous `jurisdiction: 'DE'` (L-4) ; libellé étranger sans taux, libellé
+d'un code sans `atDate` (L-5) ; libellés avec et sans
 taux, sans chiffre ; formes de recherche (nom, sans accent, code, chiffre posé, chiffre à la date) ; les cinq textes de
 valeur, et leurs marques « (inactif) » et « (hors méthode) » (M-1). **Le double d'`i18nMsg` de ces tests substitue les
 arguments** (`{ $name }`… par `args`) et sert les gabarits français : le modèle de `vat-codes-labels.test.ts` ignore
@@ -120,10 +135,15 @@ déjà ajouté**, son AC-13 lisant `GET /vat-codes?date=` : T0 le relit, et l'on
 **sans** date (`#lancer(undefined)`, `:82`) ; celui de `CodesALaDate` charge à la date du jour de Zurich
 (`todayInZurich`, `shared/utils/local-date.ts:37`), sans quoi aucun `atDate` ni taux dans le libellé. « Un seul appel par
 date » : `listVatCodes` n'a pas le cache du store des taux, si bien qu'un `charger(date)` à la date de la liste chargée
-ne relance rien. **État** : `etat` (`loading` / `error` / `loaded`) et `dernierEchec`, comme `TauxALaDate`. Le changement
+ne relance rien. **`recharger()`** *(validation P3, M-1)* : relance le chargement **à la date de la liste affichée**
+(à la date de Zurich si aucune liste n'est reçue), par le même site d'appel (`#lancer`, séquence comprise), même si
+cette date est déjà chargée — c'est le seul moyen de relire la liste après un enregistrement (AC-4), `charger(date)` et
+`chargerParDefaut()` ne relançant rien sur une liste reçue. **État** : `etat` (`loading` / `error` / `loaded`) et
+`dernierEchec`, comme `TauxALaDate`. Le changement
 de date ne change **jamais** la valeur choisie. Tests : réponse périmée ignorée, échec qui garde la liste, date non
 stockable ignorée, un seul appel par date, `chargerParDefaut` à la date de Zurich (horloge épinglée,
-`pin-clock.test-helper.ts`).
+`pin-clock.test-helper.ts`), `recharger()` qui relance à la date affichée et dont l'échec garde la liste
+(`dernierEchec`).
 
 **AC-3 — Le composant unique `VatCodeSelect.svelte`.** `frontend/src/lib/features/vat-codes/VatCodeSelect.svelte`, un
 **combobox** clavier (flèches, Entrée, Échap, Tab) au patron d'`AccountAutocomplete.svelte`
@@ -145,9 +165,16 @@ listes (AC-1.4) ; « Aucun code ne correspond » sans résultat (région `role="
 **Clavier et accessibilité** *(validation P1, M-7 : ce que `AccountAutocomplete` a déjà payé, 35-7 et 36-1 — pour le
 clavier ; **les attributs ARIA ci-dessous sont neufs** : `AccountAutocomplete` ne porte ni `role="combobox"`, ni
 `aria-controls`, ni `aria-activedescendant` (`AccountAutocomplete.svelte:528-545`, `:614-631`) et n'est pas à recopier
-sur ce point ; il n'est pas modifié ici, l'écart s'ouvre en issue à T0, « on trace toujours »)* *(validation P2, L-2)* :
+sur ce point ; il n'est pas modifié ici, l'écart est inscrit à la liste des issues à ouvrir de l'epic, n° 24, que
+l'orchestrateur ouvre — l'agent n'ouvre aucune issue —, « on trace toujours »)* *(validation P2, L-2 ; validation P3,
+L-11)* :
 `role="combobox"`, `aria-expanded`, `aria-controls` vers la `role="listbox"`, `aria-activedescendant` sur l'option
-désignée (chaque option a un `id`) ; les options choisissables (« Aucune », codes, valeurs gardées) sont des
+désignée (chaque option a un `id` **dérivé d'`idPrefix`** — `{idPrefix}-vat-code-opt-<id>` —, unique sur la page : un
+dialogue des codes porte jusqu'à deux sélecteurs, une écriture de 81-5a un par ligne ; *validation P3, L-9*) ;
+**libellé visible** *(validation P3, L-9)* : le composant n'en rend pas, `label` devient l'`aria-label` du champ ; l'appelant
+garde son texte visible **hors d'un élément `<label>` qui envelopperait le combobox** — le `<label class="grid gap-1">` du
+dialogue (`VatCodeDialog.svelte:426`) devient un conteneur neutre : un clic sur une option, descendant non interactif d'un
+`<label>`, serait renvoyé au champ (activation du libellé) ; les options choisissables (« Aucune », codes, valeurs gardées) sont des
 `role="option"` ; les en-têtes de genre sont des `role="group"` à `aria-label` (jamais désignables) ; « Autres codes… »
 est une entrée désignable, **`role="option"` sans `aria-expanded`** (cet attribut n'est pas celui d'une option) : son
 état se dit par son **texte**, « Autres codes… » replié, « Masquer les autres codes » déplié (`vat-codes-select-others`,
@@ -181,12 +208,15 @@ le code édité, `stored` = la cible relue (`code.equivalences`, `:110`), `value
 que la page passe déjà au dialogue (`codes`, `routes/(app)/settings/vat-codes/+page.svelte:85`), que 81-1c lit à la date du
 jour de Zurich pour son chiffre déduit (son AC-13) — **aucun second chargement** dans le dialogue *(validation P1, L-2)* ;
 si T0 constate que la page de 81-1c ne la lit pas avec `?date=`, elle passe par `CodesALaDate.chargerParDefaut()` et la
-recharge après chaque enregistrement comme aujourd'hui. Les `data-testid` changent : le champ devient
+relit après chaque enregistrement par `CodesALaDate.recharger()` (AC-2), comme `load()` aujourd'hui
+(`routes/(app)/settings/vat-codes/+page.svelte:85`) *(validation P3, M-1)*. Les `data-testid` changent : le champ devient
 `vat-codes-equivalence-{m}-vat-code` (`idPrefix` = `vat-codes-equivalence-{m}`) *(validation P1, L-1)* ; suivent
 `VatCodeDialog.test.ts` (`:204`, `:217`, `:227`, détaillés plus bas), `vat-codes-page.test.ts` (qui ne lit aucun testid d'équivalence : rien à y changer) et
 l'E2E existant `frontend/tests/e2e/vat-codes.spec.ts:136` (`selectOption` sur `vat-codes-equivalence-flat_rate`, à
-remplacer par le choix d'une option du sélecteur : la cible, un code de genre `outside`, est sous « Autres codes… » pour un
-code de genre `sale`, que l'E2E déplie d'abord) *(validation P2, L-5)*. **Tests existants à réécrire, un par un**
+remplacer par le choix d'une option du sélecteur : la cible, `220` aujourd'hui et `EXPORT` après la réécriture de 81-1c
+(AC-18), est de genre **`sale`** comme le code `X1` (`crates/kesh-core/src/accounting/vat_codes.rs:396`,
+`c("220", …, K::Sale, …)` ; ligne 8 du jeu de 81-1c) : elle est **parmi les principales**, sans dépliage) *(validation P2,
+L-5 ; corrigé en validation P3, L-2 : la P2 la disait de genre `outside`, sous « Autres codes… »)*. **Tests existants à réécrire, un par un**
 *(validation P2, M-3)* : `VatCodeDialog.test.ts:204` (lit `select.value` et `selectedOptions[0]` : le texte du champ fermé
 porte « (inactif) », M-1), `:217` (lit `.options` : les `data-testid` d'option du sélecteur, la liste ouverte) et **`:227`**
 — `expect(champ('vat-codes-equivalence-flat_rate')).toBeNull()`, qui n'est **pas** une lecture de `HTMLSelectElement` et
@@ -212,15 +242,21 @@ AC-1.2) avec ses tests. **L'état de chargement** *(validation P1, M-5)* : `vatD
 `Lecture<readonly VatCodeResponse[]>` (`pending` / `loaded` / `failed`) et ne montre le champ qu'une liste **chargée**
 (C-5-8 de 81-5b : liste en vol ou en échec, jamais, sans quoi un `null` pourrait partir) ; la page en dérive la `Lecture`
 depuis le chargeur par une fonction pure unique, testée, de `vat-default.ts` — `loading` → `pending`, `error` →
-`failed`, `loaded` → `loaded` avec `liste` (un rechargement en échec sous une liste affichée, `dernierEchec`, garde
+`failed`, `loaded` → `{ etat: 'loaded', value: <liste du chargeur> }` (le champ de `Lecture` est `value`,
+`vat-default.ts:18` ; *validation P3, L-3*) (un rechargement en échec sous une liste affichée, `dernierEchec`, garde
 `loaded`) — au lieu de son `vatCodesLoad` (`+page.svelte:205-217` sur la branche de 81-5b), et `vatDefaultShown` ne change
-pas. Tests : la correspondance des trois états ; champ masqué tant que le chargeur est en `loading` ou en `error`. Les `data-testid` `{idPrefix}-dialog-vat-default` et `-hint` deviennent `{idPrefix}-dialog-vat-default-vat-code`
+pas. Le chargeur ne se lance que là où se lance aujourd'hui `loadVatCodes()` : dans l'effet gardé par
+`authState.isAuthenticated && canModify()` (`+page.svelte:646-650` sur la branche de 81-5b) *(validation P3, L-10)*.
+Tests : la correspondance des trois états ; champ masqué tant que le chargeur est en `loading` ou en `error`. Les `data-testid` `{idPrefix}-dialog-vat-default` et `-hint` deviennent `{idPrefix}-dialog-vat-default-vat-code`
 et `-vat-code-hint` (`idPrefix` = `{account-create|account-edit}-dialog-vat-default`), et `AccountVatDefaultField.test.ts`,
-`accounts-page.test.ts` et `frontend/tests/e2e/account-vat-default-reports.spec.ts` suivent. La clé
+`accounts-page.test.ts` et `frontend/tests/e2e/account-vat-default-reports.spec.ts` suivent ; les **assertions
+négatives** de `accounts-page.test.ts` sur l'ancien `data-testid` (`:644`, `:655`, `:661`, `:729` sur la branche de 81-5b,
+`queryByTestId(…-dialog-vat-default)).toBeNull()`) passent au nouveau, règle de l'AC-4 *(validation P3, L-10)*. La clé
 `accounts-vat-default-none` est retirée des quatre catalogues si plus rien ne la lit.
 
 **AC-6 — Textes, quatre locales.** Les messages neufs, **tous préfixés `vat-codes-`** (AC-1.3, M-2) — gabarits d'option
-et leurs variantes (`vat-codes-select-option…`), « Aucune » (`vat-codes-select-none`), « Selon compte : … », « Selon
+(six messages : `vat-codes-select-option` et ses cinq variantes, le signe « % » et son espace dans chaque gabarit à taux, selon la
+locale ; *validation P3, L-5, L-6*), « Aucune » (`vat-codes-select-none`), « Selon compte : … », « Selon
 compte, équivalent pour la méthode : … », « (défaut du compte) », « Autres codes… » et « Masquer les autres codes » (`vat-codes-select-others`, `-others-hide`), « (hors méthode) »,
 « Aucun code ne correspond », en-tête accessible des groupes si `kindLabel` n'y suffit pas, texte d'aide (`placeholder`) du champ de
 recherche — dans `fr-CH`, `de-CH`, `it-CH`, `en-CH` ; **codes non traduits** ; noms clairs et descriptions lus des clés de
@@ -243,7 +279,8 @@ champ fermé, et la recherche). Garde G1 verte ; aucun PDF commité.
 la méthode effective seule, si bien qu'aucun code du jeu, tous `EFF` ou `TOUTES`, n'offrirait d'équivalence où les
 chercher) *(validation P1, M-8)* — le code neuf se remplit comme le veut `VAT_CODE_RULES` : chiffre 405, catégorie
 exigée, méthode `effective` décochée et `net_tax_rate` cochée (la méthode par défaut d'un code neuf est `effective`,
-`VatCodeDialog.svelte:118`) *(validation P2, L-5)* —, recherche « 405 » dans le sélecteur `vat-codes-equivalence-effective` → les trois
+`VatCodeDialog.svelte:118`) *(validation P2, L-5)* —, recherche « 405 » dans le sélecteur d'`idPrefix` `vat-codes-equivalence-effective` (champ
+`vat-codes-equivalence-effective-vat-code`, AC-4 ; *validation P3, L-1*) → les trois
 `IPI*` et eux seuls ; avec un genre `sale`, les mêmes `IPI*` sous « Autres codes… » déplié d'office ; plus l'adaptation de
 `:136` (AC-4). `account-vat-default-reports.spec.ts` (81-5b) : le
 défaut d'un compte de charge choisi par le sélecteur (principales = impôt préalable, acquisitions, corrections). Captures
@@ -404,3 +441,24 @@ Mêmes propriétés ; le coordinateur adapte les cinq fiches d'écran (82-1b, 82
   des tests doit substituer les arguments ; L-8 « Aucune » pendant une recherche ; L-9 phrases du manuel changées
   (« Aucun » → « Aucune », équivalences). Axe RBAC exercé : `GET /vat-codes` tout rôle authentifié, aucun écart. Choix
   C-1d-11 et C-1d-12 au registre. Rapport de passe hors dépôt.
+- 2026-12-05 — **Validation P3** (passe complète, contexte frais ; remédiations de la P2 relues au code, puis revue
+  complète contre la décision 81-1c § 4, la fiche 81-1c (AC-12, AC-13, jeu de vingt-sept codes, AC-18), le code de la
+  branche — `VatCodeDialog.svelte`, `VatCodeDialog.test.ts`, `vat-codes.spec.ts`, `vat-rates-at-date.svelte.ts`,
+  `routes/vat_codes.rs:440-447` (ordre du serveur), `vat_codes.rs:396`, `format.ts`, `product-helpers.ts` —, la branche de
+  81-5b à `4faad13b4` (revue de code P1 comprise : seuls le manuel, deux vues de rapport, un test de page et l'E2E ont
+  changé depuis `884e0ecb8`, sans toucher les sites cités), celle de 81-4b (`SourceProposition` : `account`,
+  `equivalence`) et l'échappement de `bits-ui` (écouteur `keydown` du document, phase de bouillonnement : la consommation
+  d'*Échap* de la P2, M-2, est réalisable)) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 11 LOW**, tous remédiés dans la fiche.
+  MEDIUM : M-1 le repli de l'AC-4 (« relire la liste après chaque enregistrement » par `CodesALaDate`) était
+  irréalisable avec l'API de l'AC-2, où ni `charger(date)` à la date chargée ni `chargerParDefaut()` sur une liste reçue
+  ne relancent rien — vient de l'interaction de deux remédiations de la P1 (L-2, « un seul appel par date »), non de la
+  P2 → `recharger()` ajouté au chargeur, testé, employé par le repli. LOW : L-1 testid de l'E2E de l'AC-8 resté à l'ancien
+  nom ; L-2 la cible de l'E2E `:136` (`220`, puis `EXPORT`) est de genre `sale`, non `outside` : parmi les principales,
+  sans dépliage (erreur de la remédiation P2, L-5) ; L-3 la `Lecture` chargée porte `value`, non `liste` ; L-4 principales
+  de juridiction `jurisdiction ?? 'CH'` ; L-5 variante `-foreign-no-rate` et libellé d'un code sans `atDate` ; L-6
+  `tauxCourt` rend le nombre, le « % » au gabarit (`Intl` en `fr-CH` rend « 8,1% » sans espace), ligne de `format.ts`
+  corrigée ; L-7 règle de correspondance de la recherche (sous-chaîne, chiffre par début) ; L-8 valeur absente de
+  `codes` ; L-9 identifiants d'option dérivés d'`idPrefix` et combobox hors d'un `<label>` enveloppant
+  (`VatCodeDialog.svelte:426`) ; L-10 chargeur gardé par `canModify()` et assertions négatives de `accounts-page.test.ts`
+  nommées ; L-11 l'écart ARIA d'`AccountAutocomplete` est à la liste des issues à ouvrir (n° 24), l'agent n'ouvre pas
+  d'issue. Choix C-1d-13 et C-1d-14 au registre. Rapport de passe hors dépôt.
