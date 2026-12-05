@@ -221,7 +221,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await page.goto(ledgerUrl);
 	const section = page.getByTestId(`ledger-section-${produit.number}`);
 	await expect(section).toBeVisible({ timeout: 10000 });
-	await expect(section.locator('thead th', { hasText: 'Code TVA' })).toHaveCount(0);
+	await expect(section.getByTestId('ledger-column-vat')).toHaveCount(0);
 	await page.goto(journalUrl);
 	await expect(page.getByTestId(`journal-entry-number-${sansId}`)).toBeVisible({ timeout: 10000 });
 	await expect(page.getByTestId('journal-line-vat-code')).toHaveCount(0);
@@ -254,7 +254,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	// 5. Après : l'en-tête « Code TVA » et le code, au grand livre et au journal.
 	await page.goto(ledgerUrl);
 	await expect(section).toBeVisible({ timeout: 10000 });
-	await expect(section.locator('thead th', { hasText: 'Code TVA' })).toHaveCount(1);
+	await expect(section.getByTestId('ledger-column-vat')).toHaveCount(1);
 	await expect(section.locator('[data-testid^="ledger-vat-code-"]', { hasText: code.code })).toHaveCount(1);
 	await page.screenshot({ path: capturePath(testInfo, '03-grand-livre-colonne-code-tva'), fullPage: true });
 	await page.goto(journalUrl);
@@ -262,7 +262,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	const cellule = page.getByTestId('journal-line-vat-code').filter({ hasText: code.code });
 	await expect(cellule).toHaveCount(1);
 	await expect(cellule).toContainText(code.code);
-	await expect(cellule).toHaveAttribute('title', `Code TVA ${code.code}`);
+	await expect(cellule).toHaveAttribute('title', new RegExp(code.code));
 	await page.screenshot({ path: capturePath(testInfo, '04-journal-cellule-code-tva'), fullPage: true });
 
 	// 6. Compte de passif portant un défaut : un rôle de TVA différé vide et désactive le

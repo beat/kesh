@@ -293,7 +293,7 @@ Aucun PNG neuf n'entre au dépôt. Le manuel d'administration ne change pas.
   (dialogues des comptes) et celles du grand livre et du journal (`reports.spec.ts`, `reports-entry-documents.spec.ts`,
   `reports-currency.spec.ts`, relues à T0) *(validation P3, L-3)*.
 - **Captures d'écran** (thème clair), sur une base de démonstration, jointes au Dev Agent Record et au prompt de la
-  revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva15b/captures/`) : dialogue d'un compte (champ masqué pour une
+  revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/81-5b/captures/`) : dialogue d'un compte (champ masqué pour une
   société non inscrite, actif après l'inscription, puis désactivé sur un rôle de TVA) ; grand livre avec la colonne
   et journal avec la cellule du code.
 
@@ -712,6 +712,21 @@ rouges avant l'interruption. À la reprise, le rouge des tests de l'écran des c
   `ef2cb75cf` docs, `f7e566cf8` et `f7022ad7e` spec E2E). Interrompu puis repris à zéro sur demande de l'orchestrateur
   (81-1c suspendue, C-0-9). Gates : nextest complète 7629/7629 (20 ignorés), clippy et fmt verts, gate frontend
   vert (7162 tests), E2E partiel 37/37. Choix C-5b-dev-1 à C-5b-dev-8. Statut `review`.
+- 2026-12-05 — **Revue de code P1** (passe complète, modèle A ; contexte frais, lecture seule) : 0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 8 LOW. Remédiation (prémisse relue au code de chaque finding) : **corrigés, lot unique des LOW du
+  périmètre** — L-1 (manuel : « Un compte — hors compte de TVA — peut porter un code TVA par défaut, en pratique un
+  compte de produit ou de charge », conforme à `isVatAccountRole` et à `check_default_vat_code_in_tx`) ; L-3 (journal :
+  largeur fixe `w-16` sur la cellule du code, débits et crédits alignés d'une écriture à l'autre, capture 04 refaite et
+  relue) ; L-5 (test de page : refus `VALIDATION_ERROR` nommant `defaultVatCodeId` à la création, message au pied du
+  formulaire) ; L-6 (E2E : `data-testid="ledger-column-{id}"` sur les en-têtes du grand livre, assertion du `title` par
+  expression régulière sur le code seul, plus aucune assertion de texte traduit) ; L-7 (AC-5 aligné sur le chemin réel
+  des captures, `81-5b/captures/`). **Rejeté** : L-2 (décision de l'orchestrateur : la fiche 81-5a sort dans la même
+  release, la phrase du manuel reste). **Renvoyés en issue** : L-4 (code inactif non distingué dans la liste, déjà noté
+  C-5b-dev-4), L-8 (champ offert sur un compte non postable ou miroir). Production touchée : `GeneralLedgerView.svelte`
+  (attribut `data-testid`), `JournalReportView.svelte` (classe de largeur) ; aucun Rust. Valeurs grepées :
+  `tva15b/captures` (aucune autre occurrence), `thead th` + `hasText: 'Code TVA'` (E2E). Gates : gate frontend vert
+  (check, lint-i18n-ownership, Vitest 7163/7163 en 410 fichiers, build) ; E2E partiel `account-vat-default-reports`,
+  `accounts`, `reports` 27/27 ; nextest non rejouée (aucun Rust touché).
 
 ## Correspondance avec la fiche mère
 

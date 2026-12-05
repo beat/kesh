@@ -588,6 +588,23 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		expect(createAccountMock.mock.calls[1][0]).not.toHaveProperty('defaultVatCodeId');
 	});
 
+	it('refus VALIDATION_ERROR nommant defaultVatCodeId à la création : message au pied du formulaire', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		createAccountMock.mockRejectedValue({
+			code: 'VALIDATION_ERROR',
+			message: 'Le champ defaultVatCodeId désigne un code inconnu.',
+			status: 400,
+		});
+		render(Page);
+		await lecturesArrivees();
+		await fillCreate();
+		const select = (await screen.findByTestId('account-create-dialog-vat-default')) as HTMLSelectElement;
+		await fireEvent.change(select, { target: { value: '5' } });
+		await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
+		const alertes = await screen.findAllByRole('alert');
+		expect(alertes.some((a) => a.textContent?.includes('defaultVatCodeId désigne un code inconnu'))).toBe(true);
+	});
+
 	it('modification qui retire le défaut : `defaultVatCodeId: null`', async () => {
 		vat.settings.mockResolvedValue(INSCRITE);
 		fetchAccountsMock.mockResolvedValue([AVEC_DEFAUT]);

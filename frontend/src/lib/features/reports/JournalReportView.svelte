@@ -120,7 +120,7 @@
 													{@const vatName = l.vatCode
 														? i18nMsg('reports-journal-vat-code', 'Code TVA { $code }', { code: l.vatCode })
 														: undefined}
-													<td class="pl-2 font-mono text-xs" title={vatName} data-testid="journal-line-vat-code"
+													<td class="w-16 pl-2 font-mono text-xs" title={vatName} data-testid="journal-line-vat-code"
 														>{#if l.vatCode}<span aria-hidden="true">{l.vatCode}</span><span class="sr-only"
 																>{vatName}</span
 															>{/if}</td

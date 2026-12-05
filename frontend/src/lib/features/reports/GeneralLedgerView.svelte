@@ -518,7 +518,7 @@
 				<thead>
 					<tr class="border-b text-left">
 						{#each columns as c (c.id)}
-							<th class="px-2 py-1" class:text-right={c.right}>{columnLabel(c.id)}</th>
+							<th class="px-2 py-1" class:text-right={c.right} data-testid="ledger-column-{c.id}">{columnLabel(c.id)}</th>
 						{/each}
 					</tr>
 				</thead>
