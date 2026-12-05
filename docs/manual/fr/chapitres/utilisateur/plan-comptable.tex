@@ -33,7 +33,7 @@ Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{
     \item \textbf{Rôle} : fonction du compte dans l'application (\emph{Créances clients}, \emph{TVA due}, \emph{Capital}, \emph{Résultat de l'exercice}\ldots) ou \emph{Aucun}. Voir la section \emph{Rôles des comptes} ci-dessous.
     \item \textbf{Postable} : décocher pour un compte de regroupement (compte titre) sur lequel on ne saisit pas d'écriture.
     \item \textbf{Compte miroir} : \emph{Aucun}, ou le compte de présentation sur lequel le solde de ce compte paraîtra s'il est de sens inverse (\S\ref{sec:compte-miroir}).
-    \item \textbf{Code TVA par défaut} : \emph{Aucun}, ou le code TVA que Kesh proposera à la saisie sur ce compte (\S\ref{sec:code-tva-defaut}). Le champ n'apparaît qu'à une société inscrite à la TVA.
+    \item \textbf{Code TVA par défaut} : \emph{Aucune}, ou le code TVA que Kesh proposera à la saisie sur ce compte (\S\ref{sec:code-tva-defaut}). Le champ n'apparaît qu'à une société inscrite à la TVA.
 \end{itemize}
 
 Aucune case du plan comptable ne fait d'un compte un compte bancaire. Le compte bancaire se
@@ -59,8 +59,14 @@ compte ne touche \textbf{aucune ligne déjà enregistrée}.
           TVA}, de toute période, dans \emph{Paramètres} → \emph{TVA} --- ou sur un compte qui porte
           déjà un défaut, pour le voir et le retirer. Une société non inscrite voit l'écran sans ce
           champ, même si le jeu suisse de codes est installé.
-    \item Il offre \emph{Aucun} et les codes actifs, chacun avec son libellé. Un code désactivé depuis
-          qu'il a été posé reste affiché et choisi sur ce compte ; il n'est pas proposé ailleurs.
+    \item Il se choisit par le \textbf{sélecteur de code TVA} (\S\ref{sec:selecteur-code-tva}) :
+          \emph{Aucune}, puis les codes actifs qui conviennent au \textbf{type du compte} --- ventes et
+          hors champ pour un compte de produit ; impôt préalable, acquisitions et corrections pour un
+          compte de charge ; impôt préalable et acquisitions pour un compte d'actif ; hors champ pour
+          un compte de passif ---, les autres sous \emph{Autres codes…}. Toutes les méthodes de
+          décompte y sont offertes, le défaut d'un compte n'étant pas daté. Un code désactivé depuis
+          qu'il a été posé reste offert sur ce compte, marqué «~(inactif)~» dans le champ et dans la
+          liste, même après le choix d'un autre code ; il n'est pas proposé ailleurs.
     \item \textbf{Un compte de TVA ne porte jamais de code par défaut} : si vous choisissez l'un des
           six rôles de TVA (\emph{TVA due}, \emph{Impôt préalable}, les deux rôles des
           contre-prestations reçues, \S\ref{sec:roles-tva-differes}, et les deux rôles de TVA

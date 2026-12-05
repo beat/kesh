@@ -633,12 +633,47 @@ taux à la date, et sa catégorie est exigée~; une diminution de la contre-pres
 et une correction de l'impôt préalable (chiffre 415) exigent aussi une catégorie. La \textbf{part déductible} ne se saisit que pour l'impôt préalable et
 les acquisitions~: de 0 à 100, deux décimales au plus, virgule ou point~; elle vaut 100 pour les
 autres genres. Pour une méthode de décompte que le code ne couvre pas, une \textbf{équivalence}
-désigne le code actif qui en tient lieu~; cocher cette méthode retire l'équivalence. Une
-équivalence vers un code désactivé depuis reste en place, marquée «~(inactif)~», jusqu'à ce que
-vous la retiriez. \emph{Désactiver} retire un code des propositions sans l'effacer~;
-\emph{Réactiver} le rend. \emph{Supprimer}, après confirmation, efface un code \textbf{sans emploi}.
-Quand le serveur refuse un enregistrement --- un code déjà pris par exemple ---, son message
-s'affiche dans le dialogue.
+désigne le code actif qui en tient lieu~; cocher cette méthode retire l'équivalence. Elle se
+choisit par le sélecteur de code TVA (ci-dessous)~: \emph{Aucune}, puis les codes valides pour la
+méthode de l'équivalence, ceux du \textbf{genre du code édité} en tête et les autres genres sous
+\emph{Autres codes…}~; seuls sont offerts les codes de la même juridiction que le code édité, et
+jamais le code lui-même. Une équivalence vers un code désactivé depuis reste en place, marquée
+«~(inactif)~» dans le champ comme dans la liste, même après le choix d'un autre code, jusqu'à ce
+que vous l'enregistriez sans elle. \emph{Désactiver} retire un code des propositions sans
+l'effacer~; \emph{Réactiver} le rend. \emph{Supprimer}, après confirmation, efface un code
+\textbf{sans emploi}. Quand le serveur refuse un enregistrement --- un code déjà pris par exemple
+---, son message s'affiche dans le dialogue.
+
+\paragraph{Le sélecteur de code TVA.}\label{sec:selecteur-code-tva} Partout où Kesh fait choisir un
+code TVA --- équivalences de ce dialogue, code TVA par défaut d'un compte
+(\S\ref{sec:code-tva-defaut}) ---, le même champ sert. Chaque code s'y nomme par son nom clair,
+son taux et son chiffre \textbf{à la date}~: par exemple «~Impôt préalable --- investissements et
+charges, 8,1~\% (IPI · 405)~»~; un code sans catégorie de taux n'a pas de taux («~Exportation de
+biens (EXPORT · 220)~»), et un code d'une autre juridiction porte celle-ci à la place du chiffre,
+qui est celui du décompte suisse. La date est celle de l'opération, et celle du jour pour un
+réglage qui n'est pas daté~: quand elle change, le libellé suit (le taux, et le chiffre déduit du
+taux), jamais le code choisi.
+
+\begin{itemize}
+    \item \textbf{Ce qui est proposé en tête.} Les codes actifs, valides pour la méthode de décompte
+    en cause, qui conviennent au type du compte --- ventes et hors champ pour un compte de produit~;
+    impôt préalable, acquisitions et corrections pour un compte de charge~; impôt préalable et
+    acquisitions pour un compte d'actif~; hors champ pour un compte de passif ---, groupés par genre.
+    Les autres codes valides attendent sous \emph{Autres codes…}, qui les déplie sans rien
+    choisir (\emph{Masquer les autres codes} les replie). Un code désactivé, ou non valide pour la
+    méthode, n'est jamais proposé~; s'il est déjà la valeur enregistrée, il reste affiché, marqué
+    «~(inactif)~» ou «~(hors méthode)~».
+    \item \textbf{Chercher.} On tape dans le champ même~: un nom ou une description (sans souci des
+    majuscules ni des accents), un code, ou un \textbf{chiffre du formulaire} --- «~405~» trouve
+    \texttt{IPI}, \texttt{IPIRED} et \texttt{IPIHEB}, «~40~» les chiffres 400 et 405. Le chiffre
+    d'un code de vente imposable se cherche tel qu'il est à la date~: «~303~» trouve \texttt{TVA}
+    en 2024, non en 2023. Sans résultat, le champ le dit~: «~Aucun code ne correspond~». Une
+    recherche abandonnée ne change pas le code choisi~; seul le choix d'\emph{Aucune} le retire.
+    \item \textbf{Au clavier.} \emph{Flèche bas} ouvre la liste et désigne la première entrée,
+    \emph{Entrée} choisit l'entrée désignée --- jamais une autre ---, \emph{Échap} ferme la liste
+    sans fermer le dialogue (un second \emph{Échap} le ferme), \emph{Tab} quitte le champ sans
+    choisir.
+\end{itemize}
 
 \paragraph{Les codes employés.} Un code est \textbf{employé} dès qu'un autre code le désigne comme
 équivalent. Il ne se supprime plus, et son genre, son chiffre, sa catégorie et ses méthodes ne se
