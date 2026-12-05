@@ -156,6 +156,8 @@
 
 	// La désignation suit l'entrée désignée, non son rang : si la liste change pendant qu'elle est
 	// ouverte (date, rechargement), l'index est recalé sur la même entrée, ou retombe à -1.
+	// L'ordre des deux effets compte : le premier mémorise l'entrée désignée avant
+	// que le second ne recale l'index sur la liste nouvelle.
 	let idDesignee: string | null = null;
 	$effect(() => {
 		const h = highlight;

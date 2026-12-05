@@ -61,7 +61,7 @@ async fn un_taux_etranger_reste_dans_sa_juridiction(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let c = s.company_id;
     let de: Juridiction = "DE".parse().unwrap();
-    // Le semis pose ses taux en catégorie `custom` : le 8,10 suisse reçoit `normal`.
+    // Le semis pose déjà ses taux avec leur catégorie (81-1d) ; mise à jour sans effet, gardée.
     sqlx::query("UPDATE vat_rates SET category = 'normal' WHERE company_id = ? AND rate = 8.10")
         .bind(c)
         .execute(&pool)
