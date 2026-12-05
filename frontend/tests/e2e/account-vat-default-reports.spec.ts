@@ -7,6 +7,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { ajouterJoursIso } from './helpers/dates';
 
 /**
  * Story 81-5b (AC-5) — le code TVA par défaut d'un compte, et le code de la ligne au grand
@@ -93,6 +94,13 @@ async function creerCompte(ctx: APIRequestContext, data: Record<string, unknown>
 	return (await res.json()) as Compte;
 }
 
+/** L'identifiant d'une écriture créée (réponse à plat, ou enveloppée sous `entry`). */
+function idEcriture(body: { id?: number; entry?: { id: number } }): number {
+	const id = body.id ?? body.entry?.id;
+	expect(id, 'identifiant de l’écriture créée').toBeTruthy();
+	return id!;
+}
+
 test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 	await login(page);
@@ -146,10 +154,9 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 		const today = todayInZurich();
 		const fy = fys.find((f) => f.startDate <= today && today <= f.endDate)!;
 		fyId = fy.id;
-		const debut = new Date(`${fy.startDate}T00:00:00Z`).getTime();
-		const fin = new Date(`${today}T00:00:00Z`).getTime();
-		const jours = Math.max(1, Math.round((fin - debut) / 86_400_000) + 1);
-		jour = new Date(debut + (Number(k) % jours) * 86_400_000).toISOString().slice(0, 10);
+		// Jusqu'à 27 jours avant aujourd'hui, jamais avant le début de l'exercice.
+		const recule = ajouterJoursIso(today, -(Number(k) % 28));
+		jour = recule < fy.startDate ? today : recule;
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -185,7 +192,9 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await page.getByTestId('account-edit-dialog-submit').click();
 	await expect(page.getByTestId('account-edit-dialog-submit')).toHaveCount(0);
 
-	const ledgerUrl = `/reports?tab=general-ledger&accountId=${produit.id}&from=${jour}&to=${jour}`;
+	let sansId = 0;
+	let codeeId = 0;
+	const ledgerUrl =`/reports?tab=general-ledger&accountId=${produit.id}&from=${jour}&to=${jour}`;
 	const journalUrl = `/reports?tab=journals&fy=${fyId}&from=${jour}&to=${jour}`;
 	const api2 = await authedApiContext(page);
 	try {
@@ -203,6 +212,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 			},
 		});
 		expect(sans.ok(), `écriture sans code : ${sans.status()} ${await sans.text()}`).toBeTruthy();
+		sansId = idEcriture(await sans.json());
 	} finally {
 		await disposeContextSafe(api2);
 	}
@@ -213,7 +223,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await expect(section).toBeVisible({ timeout: 10000 });
 	await expect(section.locator('thead th', { hasText: 'Code TVA' })).toHaveCount(0);
 	await page.goto(journalUrl);
-	await expect(page.getByText(`Vente sans code E2E ${k}`)).toBeVisible({ timeout: 10000 });
+	await expect(page.getByTestId(`journal-entry-number-${sansId}`)).toBeVisible({ timeout: 10000 });
 	await expect(page.getByTestId('journal-line-vat-code')).toHaveCount(0);
 
 	// 4. L'écriture codée, posée par l'API.
@@ -236,6 +246,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 			},
 		});
 		expect(codee.ok(), `écriture codée : ${codee.status()} ${await codee.text()}`).toBeTruthy();
+		codeeId = idEcriture(await codee.json());
 	} finally {
 		await disposeContextSafe(api3);
 	}
@@ -247,7 +258,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await expect(section.locator('[data-testid^="ledger-vat-code-"]', { hasText: code.code })).toHaveCount(1);
 	await page.screenshot({ path: capturePath(testInfo, '03-grand-livre-colonne-code-tva'), fullPage: true });
 	await page.goto(journalUrl);
-	await expect(page.getByText(`Vente codée E2E ${k}`)).toBeVisible({ timeout: 10000 });
+	await expect(page.getByTestId(`journal-entry-number-${codeeId}`)).toBeVisible({ timeout: 10000 });
 	const cellule = page.getByTestId('journal-line-vat-code').filter({ hasText: code.code });
 	await expect(cellule).toHaveCount(1);
 	await expect(cellule).toContainText(code.code);
@@ -261,7 +272,8 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	const champPassif = page.getByTestId('account-edit-dialog-vat-default');
 	await expect(champPassif).toHaveValue(String(code.id));
 	await page.getByTestId('account-edit-dialog-role').click();
-	await page.getByRole('option', { name: 'TVA due sur créances ouvertes', exact: true }).click();
+	// Par la valeur de l'entrée, non par son libellé traduit (garde e2e-selecteurs-traduits).
+	await page.locator('[role="option"][data-value="VatPayableDeferred"]').click();
 	await expect(champPassif).toBeDisabled();
 	await expect(champPassif).toHaveValue('');
 	await expect(page.getByTestId('account-edit-dialog-vat-default-hint')).toBeVisible();
