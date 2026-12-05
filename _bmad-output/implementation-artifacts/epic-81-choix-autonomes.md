@@ -606,3 +606,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
   forfaitaire n'est pas offert » est masquée dès que la liste des méthodes contient `flat_rate`, y compris pour une
   société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
   offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.
+
+### Story 81-6 — Solde (fiche du 2026-12-05)
+
+- **C-6-1** — Retrait du 200 de `form_boxes()` sans migration ni reprise : l'epic n'est pas publié et l'écran ne
+  proposait pas ce chiffre. Alternative : migration qui efface ou réécrit les lignes (écartée : aucune base publiée
+  n'en porte). Réversible (une ligne).
+- **C-6-2** — Libellé de méthode « Taux forfaitaire » (singulier) partout, texte des réglages. Alternative : le
+  pluriel des codes ; écartée, la méthode porte un nom. Réversible (textes).
+- **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes aux copies identiques ; les sites en ligne aux messages
+  différents restent. Alternative : tout unifier (écartée : changement de message observable). Réversible.
+- **C-6-4** — « Epic 81 » appliqué aussi à `docs/MULTI-TENANT-SCOPING-PATTERNS.md`. Réversible.
