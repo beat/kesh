@@ -716,6 +716,21 @@ produit sont écrites à part, et le développement suit la proposition de la co
   prédicat que le formulaire, `isVatAccountRole` (`vat-lines.ts`, C-5-24) ; la première des deux filles qui en a besoin
   l'ajoute, l'autre l'importe (règle déjà écrite pour la fonction de libellé d'un code). Alternative : une liste propre
   à la page des comptes ; écartée (DRY : une troisième copie de `AccountRole::is_vat_account`). Réversible.
+- **C-5-27** (validation P4 de 81-5a, 2026-12-05) — Trois précisions du formulaire. (a) **Prédicat d'affichage
+  unique** : la colonne « Code TVA » du formulaire (C-5-22) et le champ « Code TVA par défaut » de l'écran des comptes
+  (C-5-25) s'affichent par **une** fonction pure, `showVatCodeField({ carriesCode, hasActiveCode, registration })`
+  (`frontend/src/lib/features/vat-codes/vat-code-visibility.ts`), vraie si `carriesCode`, ou si `hasActiveCode` et
+  `registration` ∈ {`registered`, `unknown`} ; `registration` ∈ {`registered`, `not_registered`, `unknown`, `pending`}.
+  Le formulaire tire `registration` du statut à la date (`subject` ou `year_not_set` → `registered`), l'écran des
+  comptes de l'inscription non datée (`registrations` non vide), et ajoute sa condition « liste chargée ». La première
+  des deux filles qui en a besoin l'ajoute, l'autre l'importe (règle de C-5-26). Alternative : deux règles écrites
+  chacune dans son écran ; écartée (DRY, et la valeur « en vol » n'était dite que d'un côté). **81-5b doit s'aligner**
+  (AC-1 de 81-5b : nommer le prédicat). (b) **Groupe d'une ligne dont le code change** : elle quitte son groupe pour
+  celui des bases du nouveau code (le plus petit numéro), sinon le plus petit numéro libre ; « une ligne relue garde son
+  groupe » ne vaut que tant que son code ne change pas (sans quoi `VAT_GROUP_MIXED_CODES`, que l'écran ne permet pas de
+  lever). Précise C-5-3. (c) **Génération par groupe éligible** : un geste sur une base rend son groupe éligible, et la
+  génération s'évalue à chaque changement de ses entrées, arrivées asynchrones comprises (code proposé, statut, taux,
+  cours) ; la colonne qui apparaît fait proposer les comptes déjà posés. Précise C-5-15. Réversible.
 
 ## Questions produit
 
