@@ -23,6 +23,14 @@ Ordre : 82-2a d'abord ; 82-2b suit, et ne change pas le contrat de 82-2a. 82-3 e
 **La fonction de contrôle de TVA extraite de 81-4b reste dans 82-2a** (C-82-2-15) ; la demande que 81-4b la livre
 elle-même est une question pour l'Epic 81 (Q-82-2-6).
 
+⚠️ **Pour l'écran, 82-2b fait foi** *(note du 2026-12-05, validation P4 de 82-2a, à la demande de l'orchestrateur après
+la validation P3 de 82-2b)* : ce que cette mère dit de l'écran — C-82-2-9 (bouton « offert quand le `PUT` ne l'est
+pas », soit pas deux boutons pour le même effet), la Story lue comme saisie du code, du rôle, du groupe et de la base, et
+l'AC-11 d'origine avec sa capture du refus `403` d'un Comptable (historique des passes P0 et P1) — est remplacé par
+82-2b : C-82-2-21 (deux boutons, *Modifier* et *Modifier les attributs*, sous gel des montants), C-82-2-22 (rôle et
+groupe affichés et dérivés, non saisis ; l'API de 82-2a les reçoit toujours) et C-82-2-24 (dialogue informatif pour le
+Comptable, `403` testé par réponse simulée, sans capture). Les entrées passées ne sont pas réécrites.
+
 ### Correspondance des AC
 
 | Mère | Fille |
