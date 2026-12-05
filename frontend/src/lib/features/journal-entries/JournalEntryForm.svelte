@@ -971,7 +971,7 @@
 		<!-- Story 88-2 (AC-8) — sous gel des montants, ce qui est figé et pourquoi. -->
 		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
 			{i18nMsg(
-				'journal-entry-form-amounts-frozen',
+				'journal-entries-form-amounts-frozen',
 				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé et les comptes analytiques restent modifiables.'
 			)}
 		</p>
