@@ -1168,6 +1168,19 @@ async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
         .iter()
         .map(|id| id.to_string())
         .collect();
+    // Story 81-1c (AC-5, AC-15) : une inscription suisse et une inscription DE
+    // au guichet unique ; l'export, qui n'est pas une lecture du réglage suisse,
+    // les rend toutes deux, avec juridiction et régime en fin de ligne.
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'CH', 'domestic', '2024-01-01', 'CHE109322551'), \
+         (?, 'DE', 'oss_union', '2025-01-01', 'DE123456789')",
+    )
+    .bind(ctx_a.company_id)
+    .bind(ctx_a.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let app = spawn_app(pool).await;
     let resp = app
@@ -1206,7 +1219,33 @@ async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
     for c in &codes {
         assert_eq!(c["company_id"], ctx_a.company_id.to_string(), "{c:?}");
         assert!(a.contains(&c["id"]), "{c:?}");
+        assert_eq!(c["jurisdiction"], "CH", "{c:?}");
     }
+    // Les en-têtes : les colonnes neuves en fin de ligne (Story 81-1c, AC-15).
+    let entete = |name: &str| -> Vec<String> {
+        let raw = entry_bytes(&entries, name);
+        std::str::from_utf8(&raw[3..])
+            .unwrap()
+            .split("\r\n")
+            .next()
+            .unwrap()
+            .split(';')
+            .map(|c| c.trim_matches('"').to_string())
+            .collect()
+    };
+    assert_eq!(entete("vat_codes.csv").last().unwrap(), "jurisdiction");
+    assert_eq!(entete("vat_rates.csv").last().unwrap(), "jurisdiction");
+    let e = entete("vat_registrations.csv");
+    assert_eq!(&e[e.len() - 2..], ["jurisdiction", "scheme"]);
+    assert_eq!(&e[..2], ["id", "company_id"]);
+    let inscriptions = lignes("vat_registrations.csv");
+    assert_eq!(inscriptions.len(), 2, "{inscriptions:?}");
+    assert!(
+        inscriptions
+            .iter()
+            .any(|r| r["jurisdiction"] == "DE" && r["scheme"] == "oss_union"),
+        "{inscriptions:?}"
+    );
     let eqs = lignes("vat_code_equivalences.csv");
     assert_eq!(eqs.len(), 1, "une équivalence de B est sortie : {eqs:?}");
     assert!(a.contains(&eqs[0]["code_id"]), "{eqs:?}");
@@ -2712,7 +2751,7 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     let code_400n = ins!(
         "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
          valid_effective, deductible_pct) \
-         VALUES (?, '400N', 'Impôt préalable', 'purchase', 400, 'normal', TRUE, ?) RETURNING id",
+         VALUES (?, 'IPM', 'Impôt préalable', 'purchase', 400, 'normal', TRUE, ?) RETURNING id",
         cid,
         v2
     );

@@ -6,9 +6,17 @@ import { ACCOUNT_ROLES } from '$lib/features/accounts/accounts.types';
 import { isVatAccountRole } from './vat-lines';
 
 describe('isVatAccountRole', () => {
-	it('vrai pour les quatre rôles de TVA, faux pour les huit autres', () => {
+	// Story 81-1c (AC-6) : les deux rôles de TVA étrangère s'y ajoutent.
+	it('vrai pour les six rôles de TVA, faux pour les huit autres', () => {
 		const vrais = ACCOUNT_ROLES.filter((r) => isVatAccountRole(r));
-		expect(vrais).toEqual(['VatRecoverable', 'VatPayable', 'VatPayableDeferred', 'VatRecoverableDeferred']);
+		expect(vrais).toEqual([
+			'VatRecoverable',
+			'VatPayable',
+			'VatPayableDeferred',
+			'VatRecoverableDeferred',
+			'ForeignVatPayable',
+			'ForeignVatRecoverable',
+		]);
 		expect(ACCOUNT_ROLES.length - vrais.length).toBe(8);
 	});
 

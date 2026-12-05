@@ -2,6 +2,9 @@
  * Story tva1-1b (#394, AC-4) — client API des codes TVA : routes, corps, et le `PUT`
  * d'un code reçu qui renvoie ses valeurs telles quelles (clé de libellé brute, part
  * déductible en chaîne, équivalences, version).
+ *
+ * Story 81-1c (AC-12, AC-18) : codes du jeu définitif ; `?date=` sur la liste ; `jurisdiction`
+ * et `atDate` reçus ne sont jamais renvoyés.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -28,10 +31,10 @@ import {
 } from './vat-codes.api';
 import type { VatCodeResponse } from './vat-codes.types';
 
-const VN: VatCodeResponse = {
+const TVA: VatCodeResponse = {
 	id: 7,
-	code: 'VN',
-	label: 'vat-code-std-vn',
+	code: 'TVA',
+	label: 'vat-code-std-tva',
 	kind: 'sale',
 	formBox: null,
 	rateCategory: 'normal',
@@ -41,6 +44,8 @@ const VN: VatCodeResponse = {
 	version: 3,
 	inUse: true,
 	equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
+	jurisdiction: 'CH',
+	atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 },
 };
 
 beforeEach(() => {
@@ -54,8 +59,14 @@ describe('client API des codes TVA', () => {
 		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes?includeInactive=true');
 	});
 
+	it('liste à une date : `atDate` demandé par `?date=` (Story 81-1c, AC-12)', async () => {
+		get.mockResolvedValue([]);
+		await listVatCodes('2026-06-15');
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes?includeInactive=true&date=2026-06-15');
+	});
+
 	it('crée par POST et modifie par PUT avec la version', async () => {
-		const p = payloadOf(VN);
+		const p = payloadOf(TVA);
 		await createVatCode(p);
 		expect(post).toHaveBeenCalledWith('/api/v1/vat-codes', p);
 		await updateVatCode(7, { ...p, version: 3 });
@@ -73,9 +84,9 @@ describe('client API des codes TVA', () => {
 	});
 
 	it('payloadOf renvoie les valeurs reçues telles quelles — label brut, part en chaîne', () => {
-		expect(payloadOf(VN)).toEqual({
-			code: 'VN',
-			label: 'vat-code-std-vn',
+		expect(payloadOf(TVA)).toEqual({
+			code: 'TVA',
+			label: 'vat-code-std-tva',
 			kind: 'sale',
 			formBox: null,
 			rateCategory: 'normal',
@@ -87,11 +98,11 @@ describe('client API des codes TVA', () => {
 	});
 
 	it('désactiver : PUT plein, label brut (jamais traduit), équivalences et version reçues', async () => {
-		put.mockResolvedValue({ ...VN, active: false, version: 4 });
-		await updateVatCode(VN.id, { ...payloadOf(VN), active: false, version: VN.version });
+		put.mockResolvedValue({ ...TVA, active: false, version: 4 });
+		await updateVatCode(TVA.id, { ...payloadOf(TVA), active: false, version: TVA.version });
 		expect(put).toHaveBeenCalledWith('/api/v1/vat-codes/7', {
-			code: 'VN',
-			label: 'vat-code-std-vn',
+			code: 'TVA',
+			label: 'vat-code-std-tva',
 			kind: 'sale',
 			formBox: null,
 			rateCategory: 'normal',

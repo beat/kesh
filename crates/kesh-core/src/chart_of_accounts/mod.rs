@@ -96,11 +96,17 @@ pub enum AccountRole {
     /// Impôt préalable sur dettes ouvertes (mode « contre-prestations reçues »,
     /// Story tva1-4a ; employé en TVA-7). Non singleton.
     VatRecoverableDeferred,
+    /// TVA due à l'étranger (Story 81-1c, note sur la TVA étrangère, TVA-1.4).
+    /// Non singleton ; compte de TVA (jamais de code par défaut).
+    ForeignVatPayable,
+    /// TVA récupérable à l'étranger (Story 81-1c, TVA-1.4). Non singleton ;
+    /// compte de TVA (jamais de code par défaut).
+    ForeignVatRecoverable,
 }
 
 impl AccountRole {
-    /// Les 12 rôles, dans l'ordre de déclaration (source du test de cohérence).
-    pub const ALL: [AccountRole; 12] = [
+    /// Les 14 rôles, dans l'ordre de déclaration (source du test de cohérence).
+    pub const ALL: [AccountRole; 14] = [
         Self::Receivable,
         Self::DefaultRevenue,
         Self::Payable,
@@ -113,6 +119,8 @@ impl AccountRole {
         Self::CurrentYearResult,
         Self::VatPayableDeferred,
         Self::VatRecoverableDeferred,
+        Self::ForeignVatPayable,
+        Self::ForeignVatRecoverable,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -129,6 +137,8 @@ impl AccountRole {
             Self::CurrentYearResult => "CurrentYearResult",
             Self::VatPayableDeferred => "VatPayableDeferred",
             Self::VatRecoverableDeferred => "VatRecoverableDeferred",
+            Self::ForeignVatPayable => "ForeignVatPayable",
+            Self::ForeignVatRecoverable => "ForeignVatRecoverable",
         }
     }
 
@@ -162,6 +172,9 @@ impl AccountRole {
             // dès leur déclaration — en faire des singletons plus tard serait
             // un `MODIFY COLUMN` de `singleton_role` (P3).
             Self::VatPayableDeferred | Self::VatRecoverableDeferred => false,
+            // Rôles de TVA étrangère (Story 81-1c) : non singletons, pour la
+            // même raison (et une société peut tenir un compte par pays).
+            Self::ForeignVatPayable | Self::ForeignVatRecoverable => false,
         }
     }
 
@@ -175,7 +188,7 @@ impl AccountRole {
     ///
     /// - `DefaultRevenue` est le seul rôle d'un compte de **résultat**, et c'est
     ///   forcément un produit ;
-    /// - les 11 autres sont des postes de **bilan** — `Asset` ou `Liability`, au
+    /// - les 13 autres sont des postes de **bilan** — `Asset` ou `Liability`, au
     ///   choix de l'utilisateur.
     ///
     /// Refuser un côté précis serait retomber dans le travers que la Story
@@ -891,13 +904,16 @@ mod tests {
         assert!(!AccountRole::DefaultRevenue.accepts_account_type("Asset"));
         assert!(!AccountRole::DefaultRevenue.accepts_account_type("Liability"));
 
-        // Les 11 autres sont des postes de bilan, des DEUX côtés : l'impôt
+        // Les 13 autres sont des postes de bilan, des DEUX côtés : l'impôt
         // préalable est un actif, la TVA due un passif — d'où la contrainte
         // volontairement lâche (D1).
-        // Les rôles différés (tva1-4a) en héritent : aucun côté imposé.
+        // Les rôles différés (tva1-4a) et de TVA étrangère (81-1c) en héritent :
+        // aucun côté imposé.
         for role in [
             AccountRole::VatPayableDeferred,
             AccountRole::VatRecoverableDeferred,
+            AccountRole::ForeignVatPayable,
+            AccountRole::ForeignVatRecoverable,
         ] {
             assert!(role.accepts_account_type("Asset") && role.accepts_account_type("Liability"));
             assert!(!role.accepts_account_type("Revenue") && !role.accepts_account_type("Expense"));
@@ -1013,6 +1029,31 @@ mod tests {
             assert_eq!(r.as_str().parse::<AccountRole>().unwrap(), r);
         }
         assert!("Bogus".parse::<AccountRole>().is_err());
+    }
+
+    /// Story 81-1c (AC-6) — quatorze rôles ; les deux rôles de TVA étrangère,
+    /// derniers déclarés, ne sont pas des singletons.
+    #[test]
+    fn les_roles_de_tva_etrangere() {
+        assert_eq!(AccountRole::ALL.len(), 14);
+        assert_eq!(
+            &AccountRole::ALL[12..],
+            &[
+                AccountRole::ForeignVatPayable,
+                AccountRole::ForeignVatRecoverable
+            ]
+        );
+        for r in [
+            AccountRole::ForeignVatPayable,
+            AccountRole::ForeignVatRecoverable,
+        ] {
+            assert!(!r.is_singleton(), "{}", r.as_str());
+        }
+        assert_eq!(
+            "ForeignVatPayable".parse::<AccountRole>(),
+            Ok(AccountRole::ForeignVatPayable)
+        );
+        assert!("foreignVatPayable".parse::<AccountRole>().is_err());
     }
 
     // =======================================================================

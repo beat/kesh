@@ -33,10 +33,28 @@
 //!   taux de la société, actifs ou non, à l'enregistrement d'un code TVA
 //!   (tva1-1a) ;
 //! - le décompte de contrôle de [`seed_default_swiss_rates_in_tx`].
+//!
+//! **La juridiction** (Story 81-1c, AC-3) : un taux porte `jurisdiction` (`CH`
+//! pour le décompte suisse). **Toute** lecture qui choisit, contrôle ou compare
+//! un taux prend une [`Juridiction`] et filtre `jurisdiction = ?` — l'accès aux
+//! taux se fait par `(juridiction, catégorie, date)` : [`find_for_category_at_date`]
+//! (le seul accès à un taux de catégorie, #395), [`list_valid_for_company`],
+//! [`rates_not_valid`], [`ensure_rates_valid`], [`key_exists_in_tx`] (clé
+//! `(company_id, jurisdiction, rate, valid_from)`), [`canonical_category_in_tx`],
+//! [`has_overlap_in_category`] (le non-chevauchement se juge par juridiction et
+//! par catégorie), et le décompte de contrôle du seed (taux `CH` actifs). Seules
+//! [`list_all_by_company`] (historique, export) et [`find_by_id_for_company`]
+//! restent sans filtre et rendent la colonne. Les modifications
+//! ([`update_for_company`], [`deactivate_for_company`]) ne touchent qu'un taux
+//! **suisse** : un taux d'une autre juridiction rend `NotFound`, le dépôt se
+//! gardant lui-même (choix C-1c-23). Tous les appelants actuels passent
+//! [`Juridiction::CH`] (les documents de Kesh sont suisses, C-1c-14), sauf les
+//! avertissements d'une écriture codée, qui passent la juridiction du code.
 
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
+use kesh_core::accounting::juridiction::Juridiction;
 use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
@@ -85,7 +103,7 @@ impl PorteeTaux {
 /// (`FromRow` par nom → toutes les colonnes du struct doivent être présentes,
 /// `category` et `version` compris — Story 11-1).
 const VAT_RATE_COLS: &str = "id, company_id, category, label, rate, valid_from, valid_to, active, \
-     version, created_at, updated_at";
+     version, created_at, updated_at, jurisdiction";
 
 /// Story 9-2b — Liste **tous** les taux TVA d'une company sans filtre `active`,
 /// pour l'export global ZIP et la **vue historique admin** (Story 11-1). Tri
@@ -111,6 +129,7 @@ pub async fn list_all_by_company(
 pub async fn list_valid_for_company<'e, E>(
     executor: E,
     company_id: i64,
+    jurisdiction: Juridiction,
     portee: PorteeTaux,
 ) -> Result<Vec<VatRate>, DbError>
 where
@@ -119,9 +138,11 @@ where
     let (predicat, dates) = portee.predicat();
     let sql = format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
-         WHERE company_id = ? AND {predicat} ORDER BY rate DESC"
+         WHERE company_id = ? AND jurisdiction = ? AND {predicat} ORDER BY rate DESC"
     );
-    let mut query = sqlx::query_as::<_, VatRate>(&sql).bind(company_id);
+    let mut query = sqlx::query_as::<_, VatRate>(&sql)
+        .bind(company_id)
+        .bind(jurisdiction.as_str());
     for d in dates {
         query = query.bind(d);
     }
@@ -143,6 +164,7 @@ where
 pub async fn rates_not_valid<'e, E>(
     executor: E,
     company_id: i64,
+    jurisdiction: Juridiction,
     portee: PorteeTaux,
     rates: &[Decimal],
 ) -> Result<Vec<Decimal>, DbError>
@@ -159,9 +181,11 @@ where
         .join(", ");
     let sql = format!(
         "SELECT DISTINCT rate FROM vat_rates \
-         WHERE company_id = ? AND {predicat} AND rate IN ({marques})"
+         WHERE company_id = ? AND jurisdiction = ? AND {predicat} AND rate IN ({marques})"
     );
-    let mut query = sqlx::query_scalar::<_, Decimal>(&sql).bind(company_id);
+    let mut query = sqlx::query_scalar::<_, Decimal>(&sql)
+        .bind(company_id)
+        .bind(jurisdiction.as_str());
     for d in dates {
         query = query.bind(d);
     }
@@ -185,6 +209,7 @@ where
 pub async fn ensure_rates_valid<'e, E>(
     executor: E,
     company_id: i64,
+    jurisdiction: Juridiction,
     portee: PorteeTaux,
     basis: VatRateBasis,
     rates: &[Decimal],
@@ -192,7 +217,7 @@ pub async fn ensure_rates_valid<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let refuses = rates_not_valid(executor, company_id, portee, rates).await?;
+    let refuses = rates_not_valid(executor, company_id, jurisdiction, portee, rates).await?;
     if refuses.is_empty() {
         Ok(())
     } else {
@@ -230,6 +255,7 @@ pub fn rates_of_priced_lines(lines: &[InvoiceLine]) -> Vec<Decimal> {
 pub async fn find_for_category_at_date<'e, E>(
     executor: E,
     company_id: i64,
+    jurisdiction: Juridiction,
     category: &str,
     date: NaiveDate,
 ) -> Result<Option<VatRate>, DbError>
@@ -239,10 +265,11 @@ where
     let (predicat, dates) = PorteeTaux::ALaDate(date).predicat();
     let sql = format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
-         WHERE company_id = ? AND category = ? AND {predicat} LIMIT 1"
+         WHERE company_id = ? AND jurisdiction = ? AND category = ? AND {predicat} LIMIT 1"
     );
     let mut query = sqlx::query_as::<_, VatRate>(&sql)
         .bind(company_id)
+        .bind(jurisdiction.as_str())
         .bind(category);
     for d in dates {
         query = query.bind(d);
@@ -251,18 +278,22 @@ where
 }
 
 /// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — une clé `(company_id,
-/// rate, valid_from)` existe-t-elle déjà, active ou non ? Lecture non datée :
-/// l'installation du jeu suisse ne réinstalle pas un taux dont la clé est prise.
+/// jurisdiction, rate, valid_from)` existe-t-elle déjà, active ou non ? Lecture
+/// non datée : l'installation du jeu suisse ne réinstalle pas un taux dont la clé
+/// est prise.
 pub async fn key_exists_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
+    jurisdiction: Juridiction,
     rate: Decimal,
     valid_from: NaiveDate,
 ) -> Result<bool, DbError> {
     let exists: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM vat_rates WHERE company_id = ? AND rate = ? AND valid_from = ? LIMIT 1",
+        "SELECT 1 FROM vat_rates WHERE company_id = ? AND jurisdiction = ? AND rate = ? \
+         AND valid_from = ? LIMIT 1",
     )
     .bind(company_id)
+    .bind(jurisdiction.as_str())
     .bind(rate)
     .bind(valid_from)
     .fetch_optional(&mut **tx)
@@ -274,18 +305,21 @@ pub async fn key_exists_in_tx(
 /// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — la graphie
 /// **canonique** d'une catégorie parmi les taux de la société, actifs ou non
 /// (`utf8mb4_unicode_ci` : `"EXEMPT"` désigne `exempt`), ou `None` si aucun taux
-/// ne la porte. Lecture non datée : elle contrôle la catégorie d'un code TVA,
+/// ne la porte. Lecture non datée : elle contrôle la catégorie d'un code TVA
+/// contre les catégories des taux de **sa** juridiction (Story 81-1c, AC-4),
 /// non le taux d'un document.
 pub async fn canonical_category_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
+    jurisdiction: Juridiction,
     category: &str,
 ) -> Result<Option<String>, DbError> {
     sqlx::query_scalar(
-        "SELECT category FROM vat_rates WHERE company_id = ? AND category = ? \
-         ORDER BY id LIMIT 1",
+        "SELECT category FROM vat_rates WHERE company_id = ? AND jurisdiction = ? \
+         AND category = ? ORDER BY id LIMIT 1",
     )
     .bind(company_id)
+    .bind(jurisdiction.as_str())
     .bind(category)
     .fetch_optional(&mut **tx)
     .await
@@ -308,6 +342,20 @@ pub async fn find_by_id_for_company(
     .map_err(map_db_error)
 }
 
+/// Story 81-1c (AC-3) — [`find_by_id_for_company`], réduit aux taux **suisses** :
+/// un taux d'une autre juridiction est rendu `None`, comme un taux absent. Garde
+/// des modifications par les routes suisses ([`update_for_company`],
+/// [`deactivate_for_company`]).
+async fn find_suisse_for_company(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<VatRate>, DbError> {
+    Ok(find_by_id_for_company(tx, company_id, id)
+        .await?
+        .filter(|r| r.juridiction() == Some(Juridiction::CH)))
+}
+
 /// Story 11-1 — détecte si un taux **actif** de la même catégorie chevauche la
 /// période `[valid_from, valid_to)` proposée (en excluant `exclude_id`, utile
 /// sur un UPDATE ; passer `0` à la création — aucun id réel n'est 0).
@@ -322,9 +370,13 @@ pub async fn find_by_id_for_company(
 ///
 /// **À appeler sous sentinel lock** (la garantie de non-chevauchement est une
 /// contrainte cross-row, pas exprimable par une UNIQUE MariaDB).
+///
+/// Story 81-1c (AC-3) : le non-chevauchement se juge **par juridiction et par
+/// catégorie** — un taux `DE` `normal` ne chevauche pas le `normal` suisse.
 pub async fn has_overlap_in_category(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
+    jurisdiction: Juridiction,
     category: &str,
     valid_from: NaiveDate,
     valid_to: Option<NaiveDate>,
@@ -332,12 +384,14 @@ pub async fn has_overlap_in_category(
 ) -> Result<bool, DbError> {
     let exists: Option<(i64,)> = sqlx::query_as(
         "SELECT 1 FROM vat_rates \
-         WHERE company_id = ? AND category = ? AND active = TRUE AND id <> ? \
+         WHERE company_id = ? AND jurisdiction = ? AND category = ? AND active = TRUE \
+           AND id <> ? \
            AND ? < COALESCE(valid_to, '9999-12-31') \
            AND valid_from < COALESCE(?, '9999-12-31') \
          LIMIT 1",
     )
     .bind(company_id)
+    .bind(jurisdiction.as_str())
     .bind(category)
     .bind(exclude_id)
     .bind(valid_from)
@@ -356,10 +410,12 @@ pub async fn create_for_company(
 ) -> Result<VatRate, DbError> {
     let result = sqlx::query(
         "INSERT INTO vat_rates \
-            (company_id, category, label, rate, valid_from, valid_to, active, version) \
-         VALUES (?, ?, ?, ?, ?, ?, TRUE, 0)",
+            (company_id, jurisdiction, category, label, rate, valid_from, valid_to, active, \
+             version) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, 0)",
     )
     .bind(new.company_id)
+    .bind(new.jurisdiction.as_str())
     .bind(&new.category)
     .bind(&new.label)
     .bind(new.rate)
@@ -380,7 +436,9 @@ pub async fn create_for_company(
 /// Story 11-1 — modifie un taux existant (`label`, `valid_to`, `active`) avec
 /// **verrou optimiste** (`version`). `rate` et `category` ne sont pas
 /// modifiables. À appeler **sous sentinel lock**. Conflit de version →
-/// `DbError::OptimisticLockConflict` (mappé HTTP 409).
+/// `DbError::OptimisticLockConflict` (mappé HTTP 409). Un taux d'une autre
+/// juridiction que `CH` → `NotFound` (Story 81-1c, AC-3 : les routes suisses ne
+/// modifient qu'un taux suisse).
 pub async fn update_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -388,7 +446,7 @@ pub async fn update_for_company(
     fields: &UpdateVatRate,
     expected_version: i32,
 ) -> Result<VatRate, DbError> {
-    let existing = find_by_id_for_company(tx, company_id, id).await?;
+    let existing = find_suisse_for_company(tx, company_id, id).await?;
     let existing = match existing {
         Some(v) => v,
         None => return Err(DbError::NotFound),
@@ -423,14 +481,15 @@ pub async fn update_for_company(
 
 /// Story 11-1 — désactive (soft-delete) un taux : `active = FALSE`, verrou
 /// optimiste. **Jamais de hard-delete** (audit-trail : un taux a pu servir à
-/// des factures/écritures historiques). À appeler **sous sentinel lock**.
+/// des factures/écritures historiques). À appeler **sous sentinel lock**. Un
+/// taux d'une autre juridiction que `CH` → `NotFound` (Story 81-1c, AC-3).
 pub async fn deactivate_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     id: i64,
     expected_version: i32,
 ) -> Result<VatRate, DbError> {
-    let existing = find_by_id_for_company(tx, company_id, id).await?;
+    let existing = find_suisse_for_company(tx, company_id, id).await?;
     let existing = match existing {
         Some(v) => v,
         None => return Err(DbError::NotFound),
@@ -490,11 +549,15 @@ pub async fn seed_default_swiss_rates_in_tx(
 ) -> Result<Vec<VatRate>, DbError> {
     let mut inserted = Vec::with_capacity(DEFAULT_SWISS_RATES.len());
     for (category, label, rate) in DEFAULT_SWISS_RATES {
+        // `jurisdiction = 'CH'` écrite en toutes lettres (Story 81-1c, AC-3) : la
+        // clé `(company_id, jurisdiction, rate, valid_from)` de l'`INSERT IGNORE`.
         let result = sqlx::query(
-            "INSERT IGNORE INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
-             VALUES (?, ?, ?, ?, '2024-01-01', NULL)",
+            "INSERT IGNORE INTO vat_rates \
+                (company_id, jurisdiction, category, label, rate, valid_from, valid_to) \
+             VALUES (?, ?, ?, ?, ?, '2024-01-01', NULL)",
         )
         .bind(company_id)
+        .bind(Juridiction::CH.as_str())
         .bind(category)
         .bind(label)
         .bind(Decimal::new(rate, 2))
@@ -517,13 +580,17 @@ pub async fn seed_default_swiss_rates_in_tx(
 
     // Assertion post-seed (transforme un échec silencieux d'INSERT IGNORE en
     // erreur explicite). Borne `>= 4` : tolère qu'un admin ait déjà ajouté des
-    // taux (re-finalize / re-seed).
-    let count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM vat_rates WHERE company_id = ? AND active = TRUE")
-            .bind(company_id)
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
+    // taux (re-finalize / re-seed). Les seuls taux `CH` actifs (Story 81-1c,
+    // AC-3) : un taux étranger masquerait l'échec du seed suisse.
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM vat_rates WHERE company_id = ? AND jurisdiction = ? \
+         AND active = TRUE",
+    )
+    .bind(company_id)
+    .bind(Juridiction::CH.as_str())
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
     if count < 4 {
         return Err(DbError::Invariant(format!(
             "vat_rates seed failed: company_id={company_id} has {count} rows (expected ≥ 4)"

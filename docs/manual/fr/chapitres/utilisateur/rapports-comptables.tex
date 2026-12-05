@@ -590,32 +590,47 @@ l'opération, par la \textbf{catégorie de taux} du code (normal, réduit, spéc
 de l'écran \emph{Taux de TVA}. Quand un taux change, les codes restent les mêmes~; un régime sans
 impôt n'a pas de catégorie de taux~: son chiffre le dit.
 
+\paragraph{Des codes lisibles, un chiffre qui suit le formulaire.} Le nom d'un code du jeu suisse
+dit ce qu'il désigne (\texttt{TVA}, \texttt{IPI}, \texttt{EXPORT}…), non le chiffre du formulaire,
+qui change avec la version du formulaire. Pour les ventes imposables (\texttt{TVA},
+\texttt{TVARED}, \texttt{TVAHEB}) et l'impôt sur les acquisitions (\texttt{APSETR},
+\texttt{APSETRRED}), le chiffre est \textbf{déduit du taux à la date} de l'opération~: 302, 312 et
+342 pour les ventes (taux normal, réduit et spécial) et 382 pour les acquisitions jusqu'au
+31~décembre~2023, puis 303, 313, 343 et 383 depuis le 1\textsuperscript{er}~janvier~2024. Les
+autres codes ont un chiffre fixe. Le chiffre est toujours celui du décompte suisse.
+
 \paragraph{Trois régimes à 0~\% qui ne se confondent plus.} Une seule catégorie de taux nul
 mêlait des opérations que le formulaire sépare. Chacune a son code, sans catégorie de taux~:
 
 \begin{itemize}
-    \item \textbf{exonérée} --- l'exportation, par exemple~: code \texttt{220}, chiffre 220~;
-    \item \textbf{exclue} du champ de l'impôt (art.~21 LTVA)~: code \texttt{230}, chiffre 230~;
-    \item \textbf{hors champ} --- subventions, et dons, dividendes ou dédommagements~: codes
-    \texttt{900} et \texttt{910}, chiffres 900 et 910.
+    \item \textbf{exonérée} --- l'exportation de biens et les autres prestations exonérées~:
+    codes \texttt{EXPORT} et \texttt{EXONERE}, chiffre 220~;
+    \item \textbf{exclue} du champ de l'impôt sans option (art.~21 LTVA)~: code \texttt{EXCLU},
+    chiffre 230~;
+    \item \textbf{hors champ} --- subventions et taxes de séjour, et dons, dividendes ou
+    dédommagements~: codes \texttt{SUBV} et \texttt{DONS}, chiffres 900 et 910.
 \end{itemize}
 
 \noindent Ce ne sont pas les seuls chiffres sans impôt~: 221 (prestations fournies à
-l'étranger), 225 (procédure de déclaration) et 280 (divers) le sont aussi~; leurs codes font partie
-des réglages de départ ci-dessous.
+l'étranger), 225 (procédure de déclaration) et 280 (autres déductions) le sont aussi~; leurs codes
+font partie des réglages de départ ci-dessous.
 
-\paragraph{La liste.} Les codes s'affichent par genre~: code, libellé, chiffre du formulaire
-(«~selon le taux~» pour une vente imposable, dont le chiffre suit le taux), catégorie de taux,
-méthodes de décompte, part déductible et état. Les codes inactifs ne s'affichent que si la case
-\emph{Afficher les codes inactifs} est cochée. Le libellé d'un code du jeu suisse s'affiche dans la
-langue de l'interface~; un code que vous créez porte le libellé que vous lui donnez.
+\paragraph{La liste.} Les codes s'affichent par genre~: code, libellé et, sous lui, la description
+d'un code du jeu, chiffre du formulaire («~déduit du taux~», avec le chiffre qu'il prend
+aujourd'hui, pour un chiffre qui suit le taux), catégorie de taux, méthodes de décompte, part
+déductible et état. Les codes inactifs ne s'affichent que si la case \emph{Afficher les codes
+inactifs} est cochée. Le libellé et la description d'un code du jeu suisse s'affichent dans la
+langue de l'interface, le code lui-même restant le même dans toutes les langues~; un code que vous
+créez porte le libellé que vous lui donnez.
 
 \paragraph{Créer, modifier, désactiver, supprimer.} \emph{Nouveau code} et \emph{Modifier} ouvrent
 le même dialogue~: code (16 caractères au plus), libellé (128 au plus), genre, chiffre du
 formulaire, catégorie de taux quand le chiffre en exige une, méthodes de décompte (au moins une),
 part déductible et état. L'écran ne propose que les chiffres admis pour le genre, et la catégorie
 seulement quand elle est exigée~; le chiffre 200, total des contre-prestations que le décompte
-calcule, n'est pas proposé. La \textbf{part déductible} ne se saisit que pour l'impôt préalable et
+calcule, n'est pas proposé. Une acquisition n'a aucun chiffre à choisir~: le sien est déduit du
+taux à la date, et sa catégorie est exigée~; une diminution de la contre-prestation (chiffre 235)
+et une correction de l'impôt préalable (chiffre 415) exigent aussi une catégorie. La \textbf{part déductible} ne se saisit que pour l'impôt préalable et
 les acquisitions~: de 0 à 100, deux décimales au plus, virgule ou point~; elle vaut 100 pour les
 autres genres. Pour une méthode de décompte que le code ne couvre pas, une \textbf{équivalence}
 désigne le code actif qui en tient lieu~; cocher cette méthode retire l'équivalence. Une
@@ -632,13 +647,29 @@ modifient plus~: le dialogue les montre en lecture seule, avec la raison, et la 
 modifiables~; un code qui ne doit plus servir se désactive.
 
 \paragraph{Le jeu suisse.} \emph{Installer le jeu suisse}, après confirmation, ajoute à la société
-les vingt et un codes du jeu --- ventes au taux normal, réduit et spécial (\texttt{VN},
-\texttt{VR}, \texttt{VS}), \texttt{205}, \texttt{220}, \texttt{221}, \texttt{225}, \texttt{230},
-\texttt{280}, \texttt{900}, \texttt{910}, impôt préalable sur le matériel et les prestations
-(\texttt{400N}, \texttt{400R}, \texttt{400S}) et sur les investissements (\texttt{405N},
-\texttt{405R}, \texttt{405S}), \texttt{383}, \texttt{410}, \texttt{415}, \texttt{420} --- et les
-taux de 2018 à 2023 qui lui manquent. Il \textbf{n'ajoute que ce qui manque et ne modifie rien}~:
-un code ou un taux déjà présent reste tel quel. Le compte rendu dit les codes installés et ignorés,
+les vingt-sept codes du jeu, par groupe~:
+
+\begin{itemize}
+    \item \textbf{ventes imposables}~: \texttt{TVA}, \texttt{TVARED}, \texttt{TVAHEB} (taux normal,
+    réduit et spécial, chiffre déduit du taux) et \texttt{OPTION} (prestation exclue imposée par
+    option, chiffre 205)~;
+    \item \textbf{diminutions de la contre-prestation} (rabais, escompte, perte sur ventes,
+    chiffre 235)~: \texttt{DIMCP}, \texttt{DIMCPRED}, \texttt{DIMCPHEB}~;
+    \item \textbf{ventes non soumises}~: \texttt{EXPORT} et \texttt{EXONERE} (220), \texttt{PSETR}
+    (221), \texttt{TRANSF} (225), \texttt{EXCLU} (230), \texttt{DIVERS} (280)~;
+    \item \textbf{impôt sur les acquisitions} (chiffre déduit du taux)~: \texttt{APSETR},
+    \texttt{APSETRRED}~;
+    \item \textbf{impôt préalable}~: sur le matériel et les prestations \texttt{IPM},
+    \texttt{IPMRED}, \texttt{IPMHEB} (400), sur les investissements et autres charges
+    \texttt{IPI}, \texttt{IPIRED}, \texttt{IPIHEB} (405)~;
+    \item \textbf{corrections de l'impôt préalable}~: \texttt{DEGR} (dégrèvement ultérieur, 410),
+    \texttt{COR} et \texttt{CORRED} (double affectation, prestations à soi-même, part privée, 415),
+    \texttt{REDDED} (réduction de la déduction, 420)~;
+    \item \textbf{hors contre-prestation}~: \texttt{SUBV} (900), \texttt{DONS} (910)
+\end{itemize}
+
+\noindent --- et les taux de 2018 à 2023 qui lui manquent. Il \textbf{n'ajoute que ce qui manque
+et ne modifie rien}~: un code ou un taux déjà présent reste tel quel. Le compte rendu dit les codes installés et ignorés,
 les taux installés et ignorés, avec la raison de chaque taux ignoré~: «~déjà présent~», ou «~un taux
 actif de la catégorie couvre déjà la période~». Une société configurée par l'assistant de
 démarrage, et la démonstration, ont le jeu d'office~; une société qui existait avant la mise à jour
@@ -653,11 +684,14 @@ réduit), avec le taux nul. Ils servent aux opérations datées de ces années, 
 
 \begin{keshnote}
 \textbf{À confirmer avec votre fiduciaire~: des réglages de départ.} Les méthodes de décompte pour
-lesquelles chaque code du jeu est valide (la méthode effective seule pour \texttt{VN}, \texttt{VR},
-\texttt{VS}, l'impôt préalable, \texttt{410} et \texttt{420}~; les trois méthodes pour les autres),
-et le contenu des codes \texttt{205},
-\texttt{221}, \texttt{225} et \texttt{280}, sont des réglages de départ que l'administrateur peut
-modifier, non une lecture de la loi.
+lesquelles chaque code du jeu est valide (la méthode effective seule pour les ventes imposables
+\texttt{TVA}, \texttt{TVARED}, \texttt{TVAHEB}, les diminutions de la contre-prestation, l'impôt
+préalable, \texttt{DEGR} et \texttt{REDDED}~; les trois méthodes pour les autres), le contenu des
+codes \texttt{OPTION}, \texttt{PSETR}, \texttt{TRANSF} et \texttt{DIVERS}, sont des réglages de
+départ que l'administrateur peut modifier ou faire confirmer, non une lecture de la loi. Les
+chiffres déduits du taux (302, 303, 312, 313, 342, 343, 382 et 383, selon la version du formulaire) sont, eux, tenus
+par Kesh et non réglables par l'administrateur~: à confirmer contre le formulaire de
+l'Administration fédérale des contributions.
 \end{keshnote}
 
 \subsection{Visualisation et exports}\label{sec:rapports-exports}

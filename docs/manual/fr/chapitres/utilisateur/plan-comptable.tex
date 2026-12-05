@@ -62,8 +62,9 @@ compte ne touche \textbf{aucune ligne déjà enregistrée}.
     \item Il offre \emph{Aucun} et les codes actifs, chacun avec son libellé. Un code désactivé depuis
           qu'il a été posé reste affiché et choisi sur ce compte ; il n'est pas proposé ailleurs.
     \item \textbf{Un compte de TVA ne porte jamais de code par défaut} : si vous choisissez l'un des
-          quatre rôles de TVA (\emph{TVA due}, \emph{Impôt préalable}, et les deux rôles des
-          contre-prestations reçues, \S\ref{sec:roles-tva-differes}), le champ se vide et se
+          six rôles de TVA (\emph{TVA due}, \emph{Impôt préalable}, les deux rôles des
+          contre-prestations reçues, \S\ref{sec:roles-tva-differes}, et les deux rôles de TVA
+          étrangère, \S\ref{sec:roles-tva-etrangere}), le champ se vide et se
           désactive ; revenir à un autre rôle ne le rétablit pas, il faut choisir le code de nouveau.
     \item Si les codes TVA ne peuvent pas être lus, le champ n'est pas affiché et l'enregistrement ne
           change pas le défaut du compte. Un refus du serveur (code inconnu ou désactivé, compte de
@@ -294,6 +295,13 @@ ouvertes}. Ils serviront au décompte selon les \textbf{contre-prestations reçu
 viendra dans une version ultérieure ; vous pouvez déjà les attribuer, à un compte d'actif ou de
 passif, et plusieurs comptes peuvent les porter. Comme les deux autres rôles de TVA, ils excluent
 tout code TVA par défaut (\S\ref{sec:code-tva-defaut}).
+
+\paragraph{Les rôles de TVA étrangère.}\label{sec:roles-tva-etrangere} Deux autres rôles de TVA
+préparent la TVA due à l'étranger : \emph{TVA étrangère due} et \emph{TVA étrangère récupérable}.
+Ils se posent sur un compte d'actif ou de passif, plusieurs comptes peuvent les porter (un par pays,
+par exemple), et ils excluent eux aussi tout code TVA par défaut. Une ligne de TVA d'un code suisse
+ne se passe pas sur un tel compte, ni celle d'un code étranger sur un compte de TVA suisse : Kesh
+refuse l'écriture et nomme la ligne.
 
 \begin{keshwarning}
 Lors de la mise à jour vers cette version, Kesh a \textbf{pré-attribué les rôles} d'après les numéros du plan comptable standard (1100 → créances clients, 2200 → TVA due, etc.). Si vous aviez \textbf{renuméroté} vos comptes, vérifiez la colonne \emph{Rôle} de votre plan comptable et corrigez les attributions le cas échéant.
