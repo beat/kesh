@@ -315,3 +315,78 @@ export interface UnfreezeAccountRequest {
 	amountsThrough?: string | null;
 	motif: string;
 }
+
+// ---------------------------------------------------------------------------
+// Story 82-3a (AC-7) — les codes TVA par défaut proposés pour les comptes
+// ---------------------------------------------------------------------------
+
+/** La règle de la proposition (`kesh_core::accounting::vat_defaults::DefautPropose`). */
+export type VatDefaultRule =
+	| 'sale'
+	| 'excluded'
+	| 'material'
+	| 'investment'
+	| 'outsideSubsidy'
+	| 'outsideDonation'
+	| 'none';
+
+/** Pourquoi la proposition ne porte pas de code. */
+export type VatDefaultReason = 'BALANCE_SHEET' | 'PLAN' | 'NO_MATCHING_CODE';
+
+/** La proposition d'un compte, telle que la rend `GET /accounts/vat-defaults/proposals`. */
+export interface VatDefaultProposal {
+	rule: VatDefaultRule;
+	source: 'plan' | 'type';
+	vatCodeId: number | null;
+	/** Présent seulement quand `vatCodeId` est `null`. */
+	reason?: VatDefaultReason;
+}
+
+/** Un compte sans défaut, proposé. */
+export interface VatDefaultProposalAccount {
+	accountId: number;
+	number: string;
+	name: string;
+	accountType: AccountType;
+	version: number;
+	proposal: VatDefaultProposal;
+}
+
+/** Les comptes comptés mais non listés (une catégorie par compte). */
+export interface VatDefaultExcluded {
+	withDefault: number;
+	vatAccounts: number;
+	notPostable: number;
+	archived: number;
+}
+
+/** Réponse de `GET /accounts/vat-defaults/proposals`. */
+export interface VatDefaultProposalsResponse {
+	accounts: VatDefaultProposalAccount[];
+	excluded: VatDefaultExcluded;
+}
+
+/** Un élément du lot : le compte, sa `version` lue à l'affichage, le code. */
+export interface VatDefaultItem {
+	accountId: number;
+	version: number;
+	vatCodeId: number;
+}
+
+/** Corps de `POST /accounts/vat-defaults`. */
+export interface ApplyVatDefaultsRequest {
+	accounts: VatDefaultItem[];
+}
+
+/** Un élément refusé du lot (code constant, `details` structuré). */
+export interface FailedVatDefault {
+	accountId: number;
+	errorCode: string;
+	details: Record<string, unknown> | null;
+}
+
+/** Réponse `200` de `POST /accounts/vat-defaults`. */
+export interface ApplyVatDefaultsResponse {
+	accepted: { accountId: number; version: number; defaultVatCodeId: number | null }[];
+	failed: FailedVatDefault[];
+}

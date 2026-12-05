@@ -780,3 +780,71 @@ describe('Story 81-5b (AC-1) — le code TVA par défaut d’un compte', () => {
 		expect(vat.settings).not.toHaveBeenCalled();
 	});
 });
+
+describe('Story 82-3a (AC-7) — le bouton « Codes TVA par défaut »', () => {
+	const INSCRITE = { registrations: [{ id: 1 }], years: [], rules: [] };
+	const bouton = () => screen.queryByTestId('account-vat-defaults-button');
+
+	async function lecturesArrivees() {
+		await screen.findByTestId('account-row-6500');
+		await waitFor(() => expect(vat.codes).toHaveBeenCalled());
+		await waitFor(() => expect(vat.settings).toHaveBeenCalled());
+		await new Promise((res) => setTimeout(res, 0));
+	}
+
+	it('société inscrite, code actif : le bouton, vers la page', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		render(Page);
+		await lecturesArrivees();
+		expect(bouton()?.getAttribute('href')).toBe('/accounts/vat-defaults');
+	});
+
+	it('société non inscrite : aucun bouton (le jeu installé ne suffit pas)', async () => {
+		render(Page);
+		await lecturesArrivees();
+		expect(bouton()).toBeNull();
+	});
+
+	it('inscription en vol : aucun bouton', async () => {
+		const reglages = deferred<typeof INSCRITE>();
+		vat.settings.mockReturnValue(reglages.promise);
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await waitFor(() => expect(vat.codes).toHaveBeenCalled());
+		await new Promise((res) => setTimeout(res, 0));
+		expect(bouton()).toBeNull();
+		reglages.resolve(INSCRITE);
+		await waitFor(() => expect(bouton()).not.toBeNull());
+	});
+
+	it('inscription illisible (lecture en échec) : le bouton (règle de showVatCodeField)', async () => {
+		vat.settings.mockRejectedValue(new Error('panne'));
+		render(Page);
+		await lecturesArrivees();
+		expect(bouton()).not.toBeNull();
+	});
+
+	it('liste des codes en échec, ou aucun code actif : aucun bouton', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		vat.codes.mockRejectedValue(new Error('panne'));
+		const premier = render(Page);
+		await lecturesArrivees();
+		expect(bouton()).toBeNull();
+		premier.unmount();
+		vat.codes.mockReset();
+		vat.codes.mockResolvedValue([VAT_CODE(6, false)]);
+		render(Page);
+		await lecturesArrivees();
+		expect(bouton()).toBeNull();
+	});
+
+	it('Consultation : aucun bouton', async () => {
+		vat.settings.mockResolvedValue(INSCRITE);
+		await authState.logout();
+		authState.login({ userId: '3', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await new Promise((res) => setTimeout(res, 0));
+		expect(bouton()).toBeNull();
+	});
+});

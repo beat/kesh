@@ -7,6 +7,9 @@ import type {
 	ReactivateAccountRequest,
 	FreezeAccountRequest,
 	UnfreezeAccountRequest,
+	ApplyVatDefaultsRequest,
+	ApplyVatDefaultsResponse,
+	VatDefaultProposalsResponse,
 } from './accounts.types';
 import type { ApplyGroupsRequest, ApplyGroupsResponse } from './group-proposals';
 
@@ -59,6 +62,23 @@ export async function reactivateAccount(
  */
 export async function applyGroups(req: ApplyGroupsRequest): Promise<ApplyGroupsResponse> {
 	return apiClient.post<ApplyGroupsResponse>('/api/v1/accounts/groups', req);
+}
+
+/**
+ * Story 82-3a — les codes TVA par défaut que Kesh propose pour les comptes sans défaut
+ * (`GET /api/v1/accounts/vat-defaults/proposals`). N'écrit rien.
+ */
+export async function getVatDefaultProposals(): Promise<VatDefaultProposalsResponse> {
+	return apiClient.get<VatDefaultProposalsResponse>('/api/v1/accounts/vat-defaults/proposals');
+}
+
+/**
+ * Story 82-3a — pose en lot les défauts acceptés ou corrigés (`POST /api/v1/accounts/vat-defaults`,
+ * 500 éléments au plus). Réponse `{ accepted, failed }` : un refus par compte n'annule pas les
+ * autres. Fermée aux clés d'API.
+ */
+export async function applyVatDefaults(req: ApplyVatDefaultsRequest): Promise<ApplyVatDefaultsResponse> {
+	return apiClient.post<ApplyVatDefaultsResponse>('/api/v1/accounts/vat-defaults', req);
 }
 
 /**

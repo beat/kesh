@@ -589,7 +589,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `conforme` **182**, `ecartee` **22**, relevés par la garde (« expected 204 to be 205 »).
 // **207** (fusion de la 81-1d dans epic/82-saisie-recodage, 2026-12-05) : 208 − 1 (81-1d : 205 → 204) ;
 // `conforme` **184** (185 − 1), `ecartee` **23**.
-const CANDIDATES_ATTENDUES = 207;
+// **210** (Story 82-3a, AC-7, 2026-12-05) : 207 + 3 (`reasonText`, `sourceText`, `refusalText` de
+// `routes/(app)/accounts/vat-defaults/messages.ts`, par `i18nMsg` ; `reasonText` rend `''` pour une
+// raison absente) ; `conforme` **186**, `ecartee` **24**, relevés par la garde (« expected 210 to be
+// 207 »). Périmètre : de la base de la branche (`eeb4bc518`, 207) au commit du code.
+const CANDIDATES_ATTENDUES = 210;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1106,7 +1110,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 184 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 24, conforme: 186 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
