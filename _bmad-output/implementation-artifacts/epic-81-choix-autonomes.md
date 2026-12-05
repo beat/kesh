@@ -1168,6 +1168,19 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
   `CH` → `404`, comme les inscriptions (C-1c-15) ; l'export global lit toutes les inscriptions (lecture non filtrée), les
   lectures du réglage seules filtrent `CH`/`domestic`. Sans effet aujourd'hui (aucun objet étranger hors des fixtures).
   Réversible.
+- **C-1c-24** (81-1c, validation P2) — Ordre du `PUT /vat-codes/{id}` : la **forme** du corps reste contrôlée avant toute
+  lecture, mais les **règles** de `valider_code` passent après la lecture du code et le contrôle de version, parce que la
+  règle d'antériorité (C-1c-22) a besoin de l'état antérieur. Conséquence visible : un `PUT` fautif sur un code absent ou
+  périmé rend `404`/`409` et non `400`. Alternative : lire l'antérieur avant `analyser` (écartée : lecture et verrou avant
+  tout contrôle de forme). Réversible.
+- **C-1c-25** (81-1c, validation P2) — `REMPLACEMENTS_JEU_1A` porte la **définition d'origine complète** de chacun des
+  vingt et un anciens codes (copie de la liste de 81-1a), non les seuls noms : « porte encore sa définition d'origine » ne
+  se décide pas sans elle. Un ancien code désactivé et intact est renommé et reste inactif ; raison d'ignorance : première
+  vraie de `target_exists`, `modified`, `in_use`. Réversible.
+- **C-1c-26** (81-1c, validation P2) — `COR` et `CORRED` (415 à catégorie) entrent dans les avertissements base × taux de
+  81-4b : la correction se calcule base × taux, comme la liste arrêtée le dit en les distinguant par le taux ; le rang 8
+  reste inchangé pour `DIMCP*` (un code de vente au débit d'une charge reste refusé). Alternative : couper les avertissements
+  pour le genre `correction` (une condition ; Q-1c-8). Réversible.
 
 #### Questions produit (81-1c, reprise)
 
@@ -1175,6 +1188,8 @@ passe à 81-1d, C-1d-1. Q-1c-1 à Q-1c-3 restent ; Q-1c-4 passe à 81-1d, Q-1d-1
 - **Q-1c-6** — `COR` et `CORRED` valides pour les trois méthodes ? *Proposition suivie* : oui, comme l'ancien `415`.
 - **Q-1c-7** — Ancien code employé dont la nouvelle définition change un champ gelé : renommer ? *Proposition suivie* :
   non (`in_use`), le nouveau code s'installe à côté.
+- **Q-1c-8** — Le chiffre 415 se calcule-t-il base × taux (avertissements de 81-4b appliqués à `COR`/`CORRED`) ou est-il un
+  montant d'impôt saisi tel quel ? *Proposition suivie* : base × taux (C-1c-26).
 
 ### Story 81-1d — Le sélecteur de code TVA (fiche du 2026-12-05)
 
