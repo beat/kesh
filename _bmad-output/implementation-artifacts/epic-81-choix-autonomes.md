@@ -703,6 +703,19 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `AccountRole` du frontend ne gagne les rôles différés qu'à 81-5b, et 81-5a ne touche pas `accounts.types.ts`
   (indépendance des deux filles, C-5-21). Sur un compte de rôle différé, la cellule du code est désactivée. Réversible
   (le paramètre se resserre une fois les deux filles fusionnées).
+- **C-5-25** (validation P3 de 81-5b, 2026-12-05) — Écran des comptes : le champ « Code TVA par défaut » s'affiche
+  quand la liste des codes s'est chargée **et** que le compte porte déjà un défaut, ou que la liste compte un code actif
+  et que la société a au moins une inscription TVA (`GET /vat-settings`, `registrations` non vide ; lecture en échec :
+  affiché, comme le statut illisible de C-5-22) ; jamais si la liste des codes a échoué. L'envoi suit le patron du compte
+  miroir (`mirrorFieldForUpdate`) : la clé seulement si la valeur change. Alternatives : « la liste compte un code »
+  (critère de la fiche avant P3) ; écartée — le jeu suisse est installé à toute société neuve (81-1a AC-9), le champ
+  serait apparu à toute société non assujettie ; le statut à la date du jour (`/vat-settings/status`) ; écarté — un
+  défaut de compte n'est pas daté, et une inscription future ou passée doit permettre de le poser ou de le retirer.
+  Précise C-5-8 et C-5-18. Réversible. Question Q-5-9.
+- **C-5-26** (validation P3 de 81-5b) — Les quatre rôles de TVA se reconnaissent à l'écran des comptes par le même
+  prédicat que le formulaire, `isVatAccountRole` (`vat-lines.ts`, C-5-24) ; la première des deux filles qui en a besoin
+  l'ajoute, l'autre l'importe (règle déjà écrite pour la fonction de libellé d'un code). Alternative : une liste propre
+  à la page des comptes ; écartée (DRY : une troisième copie de `AccountRole::is_vat_account`). Réversible.
 
 ## Questions produit
 
@@ -723,3 +736,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-5-8** (tva1-5a, validation P3) — Une société qui n'est pas inscrite à la TVA, mais dont le jeu suisse est installé,
   ne voit-elle ni la colonne « Code TVA », ni l'avis de non-assujettissement sur ses écritures ? *Proposition suivie* :
   oui, sauf si une ligne porte déjà un code (C-5-22) ; une société inscrite sans année réglée voit la colonne et l'avis.
+- **Q-5-9** (tva1-5b, validation P3) — Le champ « Code TVA par défaut » de l'écran des comptes est-il masqué pour une
+  société qui n'a aucune inscription TVA (jeu suisse installé ou non), sauf sur un compte qui porte déjà un défaut ?
+  *Proposition suivie* : oui (C-5-25) ; le critère est l'inscription, quelle qu'en soit la période, et non le statut à
+  la date du jour.

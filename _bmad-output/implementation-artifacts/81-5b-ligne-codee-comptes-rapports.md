@@ -51,8 +51,11 @@ Conception finale de la TVA opposable (hors dépôt, citée « conception ») :
   TVA ; les rôles `VatPayableDeferred` et `VatRecoverableDeferred` (contre-prestations reçues) sont déclarés dès
   TVA-1 et employés en TVA-7.
 - **§ 1.3** — la ligne porte `vat_code_id` ; **§ 12, ligne 1.5** — « code affiché au grand livre et au journal ».
-- Principe : une société sans code TVA actif voit exactement l'écran des comptes et les rapports d'aujourd'hui (champ
-  masqué, colonne absente). Le serveur reste juge (81-4a, 81-4b).
+- Principe : une société **non inscrite à la TVA** voit l'écran des comptes d'aujourd'hui (champ masqué, sauf sur un
+  compte qui porte déjà un défaut ; seuls les deux rôles différés s'ajoutent à la liste des rôles), et une société
+  **sans écriture codée** les rapports d'aujourd'hui (colonne absente). « Sans code TVA actif » n'est pas le critère :
+  le jeu suisse est installé, actif, à toute société neuve (81-1a AC-9) *(validation P3, M-1, C-5-25)*. Le serveur
+  reste juge (81-4a, 81-4b).
 
 Note du mainteneur : les réglages TVA iront dans l'onglet TVA de *Paramètres* (`/settings/vat`), préparé par un epic
 interne — sans effet ici, sinon que les renvois du manuel nomment *Paramètres → TVA* et *Paramètres → Codes TVA* tels
@@ -70,32 +73,55 @@ qu'ils existent au développement (relus à T0).
   *(validation P2, L-1 : la fiche disait « après `VatPayable` »)* ;
   `ROLE_FALLBACK` (`routes/(app)/accounts/+page.svelte:68`, `Record<AccountRole, string>` : le compilateur l'exige) et
   les clés `account-role-vat-payable-deferred` / `account-role-vat-recoverable-deferred` (dérivées par `accountRoleKey`,
-  `accounts.types.ts:41`) dans les quatre catalogues ; **les deux tests de `accounts.test.ts`** passent à douze, et
-  leurs titres avec eux — le test de dérivation (`:33`, titre « pour les 10 rôles » ; `:50-58`, `toHaveLength(10)` et
-  `new Set(keys).size` à `10`) **et** le test miroir (`:61-75`, « les 10 rôles du contrat backend »), liste en dur
-  recopiée de `AccountRole::ALL` de 81-4a ; le commentaire de `ACCOUNT_ROLES` (« Les 10 rôles », `:22`) aussi (le
+  `accounts.types.ts:41`) dans les quatre catalogues ; **les trois tests de `accounts.test.ts`** passent à douze, et
+  leurs titres avec eux — le test de dérivation (`:33`, titre « pour les 10 rôles »), le test d'exhaustivité
+  (`:50-58`, `toHaveLength(10)` et `new Set(keys).size` à `10`, `:54-55`) **et** le test miroir (`:61-75`, « les 10
+  rôles du contrat backend »), liste en dur recopiée de `AccountRole::ALL` de 81-4a *(validation P3, L-5 : la fiche
+  en comptait deux)* ; le commentaire de `ACCOUNT_ROLES` (« Les 10 rôles », `:22`) aussi (le
   jeton `10` se greppe, non sa phrase) ; et la famille résolue **en dur** `FAMILLES_RESOLUES['account-role-']` de
   `i18n-keys.test.ts` (`:1666-1670`) gagne `vat-payable-deferred` et `vat-recoverable-deferred` *(validation P2, L-2 :
   aucun test ne rougit sans elles — la garde de cette famille ne vérifie qu'une valeur au catalogue —, mais
-  l'inventaire des clés demandées mentirait)*. Libellés : « TVA due
-  (contre-prestations reçues) », « Impôt préalable (contre-prestations reçues) » (fr-CH ; les trois autres locales
-  traduites). Le manuel dit que leur emploi viendra avec le mode « reçu » (TVA-7).
-- Les dialogues de création et de modification (`:733-834`, `:836-942`) gagnent un champ **Code TVA par défaut**
-  (liste des codes actifs + *Aucun* ; un code inactif déjà posé s'affiche et reste choisi), désactivé avec une phrase
+  l'inventaire des clés demandées mentirait)*. Libellés, ceux de la conception (§ 1.5) : « TVA due sur créances
+  ouvertes », « Impôt préalable sur dettes ouvertes » (fr-CH ; les trois autres locales traduites) *(validation P3,
+  L-1 : la fiche en donnait d'autres)*. Le manuel dit que leur emploi viendra avec le mode « contre-prestations
+  reçues », dans une version ultérieure (TVA-7 ; le manuel ne nomme pas d'epic interne).
+- Les dialogues de création et de modification (`:733-833`, `:836-938`) gagnent un champ **Code TVA par défaut**
+  (liste des codes actifs + *Aucun* ; un code inactif déjà posé s'affiche et reste choisi — le serveur l'admet, 81-4a,
+  `check_default_vat_code_in_tx`, « sauf s'il est déjà le défaut du compte »), libellé de chaque code par la fonction
+  de la feature `vat-codes` (`codeLabel`, `vat-codes-labels.ts:85` de 81-1b), désactivé avec une phrase
   d'explication quand le rôle choisi est l'un des quatre rôles de TVA (conception § 1.2 ; le choix d'un tel rôle vide
-  le champ). **Le champ est affiché** quand la liste des codes (`includeInactive=true`, chargée avec la page) est
-  chargée et compte un code, ou quand le compte porte déjà un défaut ; masqué sinon. `createAccount` (`:271`) envoie
-  `defaultVatCodeId` seulement s'il est posé ; `updateAccount` (`:351`) l'envoie (`null` = retiré) **seulement si le
-  champ est affiché** — sinon il l'**omet** (absent = inchangé, 81-4a AC-4) : ni un échec de chargement ni une société
-  sans code ne changent le corps de la requête, et un échec de chargement ne retire jamais un défaut (C-5-8). Si le
-  champ est masqué (liste en échec) et que le serveur refuse tout de même, `VAT_DEFAULT_ON_VAT_ACCOUNT` (rôle de TVA
-  donné à un compte qui porte un défaut) se dit en refus de formulaire. Refus du serveur (`VALIDATION_ERROR` nommant
-  `defaultVatCodeId`, `VAT_DEFAULT_ON_VAT_ACCOUNT`) : message du serveur sous le champ. `AccountResponse`, `CreateAccountRequest`,
-  `UpdateAccountRequest` (`accounts.types.ts:45`, `:115`, `:143`) gagnent le champ facultatif. Tests de page
-  (`accounts-page.test.ts`) : création avec et sans code, modification qui retire, échec de chargement des codes →
-  clé absente du corps, société sans code (liste vide) → clé absente du corps et champ masqué (les tests existants de
-  la page gardent leurs corps attendus ; leurs mocks gagnent le client des codes, seule modification, comme à l'AC-1 de 81-5a —
-  validation P2, L-10), rôle de TVA → champ désactivé et vidé, refus affiché.
+  le champ). **Les quatre rôles de TVA se reconnaissent par un seul prédicat**, `isVatAccountRole(role: string | null)`
+  de `frontend/src/lib/features/journal-entries/vat-lines.ts` (81-5a AC-4, C-5-24 ; miroir de
+  `AccountRole::is_vat_account` de 81-4a) : la page des comptes l'importe, ne recopie pas la liste ; s'il n'existe pas
+  encore (81-5a non fusionnée), la première des deux filles qui en a besoin l'y ajoute, avec son test *(validation P3,
+  M-4, C-5-26)*.
+  **Le champ est affiché** *(validation P3, M-1 et M-2, C-5-25)* quand la liste des codes (`listVatCodes`,
+  `includeInactive=true`, `vat-codes.api.ts:26` de 81-1b, chargée avec la page) **s'est chargée**, et que l'une de deux
+  conditions tient : le compte ouvert porte déjà un défaut (pour le voir et le retirer), ou la liste compte un code
+  actif **et** la société a au moins une inscription TVA (`GET /vat-settings`, `registrations` non vide, client
+  `getVatSettings` de `vat-settings.api.ts:29`, lu avec la page ; lecture en échec : condition tenue, comme le statut
+  illisible de C-5-22). Masqué sinon — en particulier pour une société **non inscrite** dont le jeu suisse est installé
+  (il l'est à toute société neuve, 81-1a AC-9, `onboarding.rs:1216`), comme la colonne du formulaire de 81-5a
+  (C-5-22) ; et **toujours masqué si la liste des codes ne s'est pas chargée**, même sur un compte qui porte un défaut
+  (le sélecteur n'aurait pas l'option du code posé). **Envoi, patron du compte miroir** (`mirror.ts:89-104`) :
+  `vatDefaultFieldForCreate(selected)` et `vatDefaultFieldForUpdate(account, selected)`, fonctions pures de
+  `features/accounts/` testées seules — création : la clé seulement si un code est choisi ; modification : la clé
+  **seulement si la valeur a changé** (`null` = retiré, l'identifiant sinon), **absente** si elle est inchangée ou si
+  le champ est masqué (absent = inchangé, 81-4a AC-4) — appelées depuis `createAccount` (`:271`) et `putAccount`
+  (`:349-367`, d'où l'appel de `updateAccount` `:351`, partagé avec la confirmation du retypage). Ni un échec de
+  chargement, ni une société non inscrite, ni une modification qui ne touche pas le champ ne changent le corps de la
+  requête, et un échec de chargement ne retire jamais un défaut (C-5-8). Si le champ est masqué et que le serveur
+  refuse tout de même, `VAT_DEFAULT_ON_VAT_ACCOUNT` (rôle de TVA donné à un compte qui porte un défaut) se dit en
+  refus de formulaire. Refus du serveur (`VALIDATION_ERROR` nommant `defaultVatCodeId`, `VAT_DEFAULT_ON_VAT_ACCOUNT`) :
+  message du serveur sous le champ. `AccountResponse`, `CreateAccountRequest`, `UpdateAccountRequest`
+  (`accounts.types.ts:45`, `:115`, `:143`) gagnent le champ facultatif. Tests de page (`accounts-page.test.ts`) :
+  création avec et sans code, modification qui retire, modification d'un autre champ → clé absente du corps, échec de
+  chargement des codes → champ masqué et clé absente (compte qui porte un défaut compris), société non inscrite avec
+  le jeu installé → champ masqué et clé absente, société non inscrite et compte qui porte un défaut → champ affiché,
+  rôle de TVA → champ désactivé et vidé, refus affiché. Les tests existants des **trois** fichiers qui montent la page
+  (`accounts-page.test.ts`, `accounts-mirror.test.ts`, `accounts-currency.test.ts`) gardent leurs corps attendus ;
+  leurs mocks gagnent les clients des codes et des réglages TVA, seule modification (comme à l'AC-1 de 81-5a —
+  validation P2, L-10 ; validation P3, L-3).
 
 ### Grand livre et journal
 
@@ -113,32 +139,42 @@ admis un chemin d'écriture (avant 81-4b, un `codeId` étranger s'enregistrait, 
 `FromRow`, gagne `vat_code: Option<String>`) et la construction `LedgerLine` (`:1029`) ; du journal : les deux
 `SELECT` (`journal_report.rs:131-148`, `:159-175`), `RawJoinedRow` (`FromRow`, `:83`) et la construction (`:223`) ;
 aucune requête ajoutée. Test à **deux sociétés** : une ligne dont `vat_code_id` désigne (par SQL direct) un code de
-l'autre société rend un rapport sans `vatCode`. Les
+l'autre société rend un rapport sans `vatCode` — l'`UPDATE` pose aussi `vat_role` et `vat_group` (la contrainte
+`chk_jel_vat_all_or_none` de la migration de 81-4a refuse un `vat_code_id` seul) *(validation P3, L-4)*. Les
 sites de construction (`general_ledger.rs:1029`, `journal_report.rs:223`, et ceux des tests : `general_ledger.rs:1186`,
 `csv.rs:1792`, `:1963`, `:2167`, `pdf.rs:2930`, `:3580`, `:3592`, `:3635`, `benches/export.rs:163`, `:175`) reçoivent le
 champ (recomptés au Dev Agent Record). **Le CSV, le PDF et l'outil MCP du grand livre ne changent pas** (C-5-7,
 précédents C-15-1b-6 et 37-4 ; l'outil MCP recopie les champs un à un, `kesh-api/src/mcp/outils/grand_livre.rs:186-205`,
 et ne lit pas le champ neuf — validation P2, L-12) :
 leurs tests à l'octet restent verts. Écrans : `GeneralLedgerView.svelte` (liste de colonnes `ALL_COLUMNS` `:233`,
-libellés `columnLabel` `:289`, cellules `:527-583`) et `JournalReportView.svelte` (`:97`) montrent une colonne « Code
-TVA » **seulement si** une ligne du rapport en porte un. Au grand livre, c'est **la mécanique de « Justificatifs »**
+libellés `columnLabel` `:289`, cellules `:527-583`) et `JournalReportView.svelte` (`:97`) montrent le code (colonne « Code
+TVA » au grand livre, cellule nommée au journal, ci-dessous) **seulement si** une ligne du rapport en porte un. Au grand livre, c'est **la mécanique de « Justificatifs »**
 (55-3b : condition sur le rapport, liste `columns` effective, tous les `colspan` dérivés de `COLUMN_COUNT` et des
 `indexOf`) : la colonne `vat` se place **après « Libellé » et « Justificatifs », avant « Contrepartie »**, si bien que
 « Débit », « Crédit », le solde progressif et « Lettrage » gardent leur position relative et que `BALANCE_LABEL_SPAN`,
 `AFTER_BALANCE`, `MOVEMENTS_LABEL_SPAN` et `AFTER_MOVEMENTS` se recalculent sans rien écrire en dur ; son libellé passe
 par un appel littéral de `columnLabel` ; la liste effective filtre **deux** colonnes facultatives (`documents`,
 `vat`), non plus une (`:249-251`). Au journal, le tableau des lignes d'une écriture n'a pas d'en-tête (`:95-117`) : la
-cellule du code s'ajoute après « Crédit », et la ligne en devise, dont le `colspan="3"` est **écrit en dur** (`:112`),
-le dérive du nombre de cellules de la ligne (validation P2, L-4). Test : les lignes de rupture d'exercice, d'ouverture et de total gardent un
-`colspan` juste avec la colonne (somme des cellules = nombre d'en-têtes). Types `reports.types.ts:219` et le type du grand livre gagnent `vatCode?: string`. Tests :
-Rust (une ligne codée, une sans code, JSON), Vitest des deux vues (colonne absente sans code, présente avec).
-`docs/api-external.md` : le champ `vatCode` des deux rapports, « depuis la release de l'Epic 81 » (C-1a-dev-7).
+cellule du code s'ajoute après « Crédit » sur **toutes** les lignes du rapport dès qu'une ligne en porte un (vide sur
+une ligne sans code), et la ligne en devise, dont le `colspan="3"` est **écrit en dur** (`:112`), le dérive du nombre
+de cellules de la ligne (validation P2, L-4). **Faute d'en-tête, la cellule se nomme elle-même** *(validation P3,
+M-3)* : elle affiche le code, porte un `title` et un `aria-label` par un appel `i18nMsg` littéral de
+`reports-journal-vat-code` (« Code TVA { $code } ») et un `data-testid="journal-line-vat-code"` ; c'est la seule clé
+neuve du journal, et c'est cette cellule que lisent le test Vitest et l'E2E (AC-5). Test : les lignes de rupture
+d'exercice, d'ouverture et de total du grand livre gardent un `colspan` juste avec la colonne (somme des cellules =
+nombre d'en-têtes). Types `JournalEntryLineRow` (`reports.types.ts:219`) et `LedgerLine` (`:458`) gagnent
+`vatCode?: string`. Tests : Rust (une ligne codée, une sans code, JSON), Vitest des deux vues (colonne ou cellule
+absente sans code, présente avec, `colspan` de la ligne en devise du journal).
+`docs/api-external.md` : le champ `vatCode` des deux rapports, « depuis la release de l'Epic 81 » (C-1a-dev-7), absent
+d'une ligne sans code, et — patron du paragraphe des justificatifs (`docs/api-external.md:322`) — les exports CSV et
+PDF du journal et du grand livre inchangés, l'outil MCP du grand livre sans le champ *(validation P3, L-7)*.
 
 ### Textes, manuel, recette
 
 **AC-3 — i18n, quatre locales, gardes** *(AC-13 de la mère, part des comptes et des rapports)*. Clés neuves dans les
 quatre catalogues (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`), dans un **bloc propre** à la
-story : champ « Code TVA par défaut » de l'écran des comptes et son explication, deux rôles, colonnes des rapports.
+story : champ « Code TVA par défaut » de l'écran des comptes et son explication, deux rôles, en-tête de la colonne du
+grand livre, libellé de la cellule du journal (`reports-journal-vat-code`, AC-2).
 **Préfixes conformes au lint de propriété** *(validation P1)* : `reports-ledger-*` / `reports-journal-*` dans
 `features/reports` (dossier d'un seul mot : premier segment `reports`), `vat-codes-*` pour tout texte de la feature
 `vat-codes`, et les textes de l'écran des comptes (page de `routes/`, hors `features`) sous `accounts-*` —
@@ -148,15 +184,21 @@ chaque texte passe par un appel `i18nMsg` littéral (le libellé de colonne par 
 (4317 à `b293a4a8c`) **recompté** depuis la source après le code, et de nouveau par le second arrivé après la fusion de
 81-5a, 81-1b et 81-2b — avec `sitesNonResolus`, `relais` et `clesDepuisTsMin`, relevés par la garde dans le même
 passage et inscrits seulement s'ils bougent, chacun avec sa cause. `FAMILLES_RESOLUES['account-role-']` (AC-1).
-`i18n-entrees-a-variables.test.ts` vert. Gardes du serveur sur les catalogues (`parity_between_locales`,
+`i18n-entrees-a-variables.test.ts` vert (`reports-journal-vat-code` porte `$code`). **`i18n-libelle-en-dur.test.ts`**
+*(validation P3, L-2)* : toute déclaration neuve à suffixe `Label`, `Text` ou `Display` dans les fichiers de la story
+(p. ex. un `vatDefaultLabel`) change `CANDIDATES_ATTENDUES` et la partition (`conforme` 174 à `b293a4a8c`,
+`:1078`) — à relever par la garde, nommer en commentaire comme les entrées précédentes, et recompter par le second
+arrivé avec les compteurs de `i18n-keys.test.ts` ; `columnLabel` gagne une branche sans changer de classe. Gardes du serveur sur les catalogues (`parity_between_locales`,
 `textes_coherents.rs` G9, G29 pour les chapitres du manuel) vertes. Tout repli Svelte égale la valeur `fr-CH` de sa clé.
 
 **AC-4 — Manuel utilisateur FR** *(AC-14 de la mère, chapitres des comptes et des rapports)*. Sans PDF (consignes
 communes). G29 : aucun `\section` neuf, sous-sections dans les chapitres existants (liste de `docs/manual/chapitres.txt`
 inchangée).
-- `chapitres/utilisateur/plan-comptable.tex` (*Ajout d'un compte* `:24-47`, *Rôles des comptes* `:261`) : le code TVA
-  par défaut (il propose, il ne s'impose pas ; changer le défaut ne touche aucune ligne ; jamais sur un compte de TVA)
-  et les deux rôles différés (leur emploi viendra avec le mode « reçu », TVA-7) ;
+- `chapitres/utilisateur/plan-comptable.tex` (*Ajout d'un compte* `:24-47`, *Modification d'un compte* `:49`, *Rôles
+  des comptes* `:261`) : le code TVA par défaut (il propose, il ne s'impose pas ; changer le défaut ne touche aucune
+  ligne ; jamais sur un compte de TVA ; le champ n'apparaît qu'à une société inscrite à la TVA, ou sur un compte qui
+  porte déjà un défaut — AC-1) et les deux rôles différés (leur emploi viendra avec le mode « contre-prestations
+  reçues », dans une version ultérieure, sans nom d'epic interne) ;
 - `chapitres/utilisateur/rapports-comptables.tex` (*Grand livre* `:309`, *Journal des écritures* `:476`) : la colonne
   « Code TVA », absente des exports CSV et PDF.
 Aucun PNG neuf n'entre au dépôt. Le manuel d'administration ne change pas.
@@ -165,13 +207,19 @@ Aucun PNG neuf n'entre au dépôt. Le manuel d'administration ne change pas.
 - Vitest : écran des comptes (`accounts-page.test.ts`, `accounts.test.ts`), vues des rapports ; Rust : tests de
   `kesh-report` (AC-2).
 - E2E neuve `frontend/tests/e2e/account-vat-default-reports.spec.ts` (préréglage `with-company` ; montage par l'API :
-  jeu suisse installé, `POST /vat-codes/swiss-set`) : poser le défaut d'un compte de produit par l'écran des comptes
-  (le champ n'est actif que sur un compte hors rôle de TVA) ; écriture codée posée **par l'API** (`vat` de 81-4a) ;
-  grand livre et journal : colonne « Code TVA » présente avec la valeur du code, absente pour une société sans écriture
-  codée. Specs existantes vertes : `accounts.spec.ts`, et celles du grand livre et du journal (relues à T0).
+  jeu suisse installé, `POST /vat-codes/swiss-set`, idempotent si l'onboarding l'a déjà posé ; **inscription TVA**
+  créée par `POST /vat-settings/registrations`, sans laquelle le champ est masqué — AC-1, validation P3, M-1) :
+  constater d'abord le champ masqué avant l'inscription, puis poser le défaut d'un compte de produit par l'écran des
+  comptes (le champ n'est actif que sur un compte hors rôle de TVA) ; grand livre et journal **avant** l'écriture
+  codée : colonne et cellule absentes ; écriture codée posée **par l'API** (`vat` de 81-4a) ; grand livre et journal
+  ensuite : en-tête « Code TVA » du grand livre et cellule `journal-line-vat-code` du journal présents, avec la
+  valeur du code. Specs existantes vertes : `accounts.spec.ts`, `accounts-mirror.spec.ts`, `accounts-groups.spec.ts`
+  (dialogues des comptes) et celles du grand livre et du journal (`reports.spec.ts`, `reports-entry-documents.spec.ts`,
+  `reports-currency.spec.ts`, relues à T0) *(validation P3, L-3)*.
 - **Captures d'écran** (thème clair), sur une base de démonstration, jointes au Dev Agent Record et au prompt de la
-  revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva15b/captures/`) : dialogue d'un compte (champ actif, puis
-  désactivé sur un rôle de TVA) ; grand livre et journal avec la colonne.
+  revue de code, hors dépôt (`kesh-gate-logs/epic-tva/tva1/tva15b/captures/`) : dialogue d'un compte (champ masqué pour une
+  société non inscrite, actif après l'inscription, puis désactivé sur un rôle de TVA) ; grand livre avec la colonne
+  et journal avec la cellule du code.
 
 ## Tasks / Subtasks
 
@@ -179,10 +227,13 @@ Tests d'abord, constatés rouges, puis le code.
 
 - [ ] **T0 — Étape 0** : 81-4a et 81-1b fusionnées dans la branche de l'epic (sinon : s'arrêter et le dire) ; relire au
   code chaque ligne citée (valables à `b293a4a8c`), écarts au Change Log, ligne lue citée ; ordre de `AccountRole::ALL`
-  de 81-4a ; client et fonction de libellé de la feature `vat-codes` ; `sitesTotal`, `sitesNonResolus`, `relais` relus.
+  de 81-4a ; client et fonction de libellé de la feature `vat-codes` (`listVatCodes`, `codeLabel`) ; présence de
+  `isVatAccountRole` (`vat-lines.ts`, 81-5a) ; `getVatSettings` (`vat-settings.api.ts:29`) ; `sitesTotal`,
+  `sitesNonResolus`, `relais`, `CANDIDATES_ATTENDUES` et la partition de `i18n-libelle-en-dur.test.ts` relus.
 - [ ] **T1 — Types** (AC-1, AC-2) : types des comptes et des rapports.
-- [ ] **T2 — Écran des comptes** (AC-1) : tests de page (rouges), puis `accounts.types.ts`, page des comptes, test miroir
-  à douze rôles.
+- [ ] **T2 — Écran des comptes** (AC-1) : tests de `vatDefaultFieldForCreate` / `vatDefaultFieldForUpdate` et tests de
+  page (rouges), puis `accounts.types.ts`, les deux fonctions, page des comptes, tests de `accounts.test.ts` à douze
+  rôles.
 - [ ] **T3 — Rapports** (AC-2) : tests Rust (JSON, deux sociétés) et Vitest des vues (rouges), puis `kesh-report` et
   vues ; CSV et PDF inchangés constatés ; `docs/api-external.md`.
 - [ ] **T4 — Textes et manuel** (AC-3, AC-4) : clés ×4, `sitesTotal` recompté, manuel FR.
@@ -197,26 +248,35 @@ Tests d'abord, constatés rouges, puis le code.
 
 - **Comptes** : `accounts.types.ts` (rôles `:10-34`, `accountRoleKey` `:41`, `AccountResponse` `:45`,
   `CreateAccountRequest` `:115`, `UpdateAccountRequest` `:143`, sémantique full-replace) ; page
-  `routes/(app)/accounts/+page.svelte` (1070 lignes : `ROLE_FALLBACK` `:68`, création `:271`, modification `:319-351`,
-  sélecteurs de rôle `:783`, `:886`, champs de devise et de miroir `:804-822`, `:907-927`) ; test miroir
-  `features/accounts/accounts.test.ts:55-75`.
+  `routes/(app)/accounts/+page.svelte` (1070 lignes : `ROLE_FALLBACK` `:68`, création `:271`, ouverture de la
+  modification `:312-325`, `putAccount` `:349-367` — seul appel de `updateAccount`, `:351` —, sélecteurs de rôle
+  `:783`, `:886`, champs de devise et de miroir `:804-822`, `:907-927`) ; patron d'envoi du miroir
+  `features/accounts/mirror.ts:89-104` ; tests de `features/accounts/accounts.test.ts:33-75` ; pages montées par
+  `accounts-page.test.ts`, `accounts-mirror.test.ts`, `accounts-currency.test.ts`.
 - **Rapports** : `kesh-report` — `LedgerLine` `general_ledger.rs:233-283` (champs facultatifs en
-  `skip_serializing_if`, patron `rate_source`), requête des lignes `:506`, construction `:1029` ;
-  `JournalEntryLineRow` `journal_report.rs:57-84`, requêtes `:131-148`, `:159-175`, construction `:223`.
+  `skip_serializing_if`, patron `rate_source`), `COLONNES_DES_LIGNES` `:505`, `LIGNES_DU_COMPTE` `:514`, construction
+  `:1029` ; `JournalEntryLineRow` `journal_report.rs:57-84`, requêtes `:131-148`, `:159-175`, construction `:223`.
   Routes `kesh-api/src/routes/reports.rs:400`, `:492` (sérialisation directe). Vues `GeneralLedgerView.svelte`
-  (`:242`, `:289`, `:527-583`) et `JournalReportView.svelte` (`:97`).
+  (`ALL_COLUMNS` `:233`, `columnLabel` `:289`, cellules `:527-583`) et `JournalReportView.svelte` (`:97`). Types
+  `reports.types.ts:219` (journal), `:458` (grand livre).
 - **Codes** (81-1a) : `GET /api/v1/vat-codes` (`crates/kesh-api/src/lib.rs:1356`), `VatCodeResponse`
   `routes/vat_codes.rs:85-102` (`code`, `label`, `kind`, `rateCategory`, `methods`, `deductiblePct` en chaîne,
-  `active`) ; pas encore de client frontal (81-1b).
-- **Manuel** : chapitres `docs/manual/fr/chapitres/utilisateur/` (77-0) ; `plan-comptable.tex:24-49`, `:261`,
+  `active`) ; client frontal à 81-1b (`listVatCodes`, `codeLabel`). Jeu suisse installé à toute société neuve
+  (`routes/onboarding.rs:1216`). Inscriptions TVA (81-3) : `GET /api/v1/vat-settings` (`lib.rs:1360`, tout rôle),
+  `getVatSettings` (`features/vat-settings/vat-settings.api.ts:29`).
+- **Manuel** : chapitres `docs/manual/fr/chapitres/utilisateur/` (77-0) ; `plan-comptable.tex:24-47`, `:49`, `:261`,
   `rapports-comptables.tex:309`, `:476`.
 
 ### Pièges
 
 - **La jointure `vat_codes` des rapports porte le prédicat de société** (AC-2, C-5-17) : `journal_entry_lines` n'a pas
   de `company_id`.
-- **Société sans code** : l'écran des comptes n'envoie pas `defaultVatCodeId` (AC-1) et les rapports n'ont aucune
-  colonne (AC-2) — c'est ce qui garde verts leurs tests existants.
+- **Société non inscrite, ou sans écriture codée** : l'écran des comptes ne montre pas le champ et n'envoie pas
+  `defaultVatCodeId` (AC-1), et les rapports n'ont aucune colonne (AC-2) — c'est ce qui garde verts leurs tests
+  existants. ⚠️ « Société sans code » n'est **pas** le bon critère : le jeu suisse est installé, actif, à toute société
+  neuve (81-1a AC-9) ; c'est l'inscription TVA qui fait apparaître le champ (C-5-25, comme C-5-22 au formulaire).
+- **Le corps du `PUT` ne porte `defaultVatCodeId` que s'il change** (patron du miroir) : jamais de `null` envoyé par
+  défaut de chargement, aucun test existant à réécrire.
 - **`LIGNES_DU_COMPTE` est partagée** (`fetch_last_lines`, `focus_rank`) : la jointure y est inoffensive (clé
   primaire), mais les rangs et la cardinalité sont à constater inchangés.
 
@@ -225,14 +285,15 @@ Tests d'abord, constatés rouges, puis le code.
 - **Ajouté** — Code TVA par défaut d'un compte (écran des comptes) et deux rôles de compte pour les contre-prestations
   reçues (employés à partir d'une release ultérieure). Code TVA affiché au grand livre et au journal (écran et API,
   `vatCode`).
-- **Inchangé** — Société sans code TVA : écran des comptes et rapports identiques. Exports CSV et PDF du grand livre et
-  du journal sans code.
+- **Inchangé** — Société non inscrite à la TVA : écran des comptes identique ; sans écriture codée, rapports
+  identiques. Exports CSV et PDF du grand livre et du journal sans code.
 
 ### Questions produit (registre, par union)
 
-Q-5-1 à Q-5-7 au registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` ; choix C-5-1 à C-5-21.
+Q-5-1 à Q-5-9 au registre `_bmad-output/implementation-artifacts/epic-81-choix-autonomes.md` ; choix C-5-1 à C-5-26.
 Concernent cette fiche : exports sans code (Q-5-4, C-5-7) ; défaut du compte omis si la liste ne s'est pas chargée
-(C-5-8, C-5-18 deuxième phrase) ; jointure de société (C-5-17) ; préfixes de clés des comptes et des rapports (C-5-16) ;
+(C-5-8, C-5-18 deuxième phrase) ; affichage du champ par l'inscription TVA, envoi seulement s'il change (C-5-25,
+Q-5-9) ; prédicat unique des rôles de TVA (C-5-26) ; jointure de société (C-5-17) ; préfixes de clés des comptes et des rapports (C-5-16) ;
 découpe (Q-5-7, C-5-14, C-5-21). Le reste est à 81-5a.
 
 ### Références
@@ -312,6 +373,32 @@ découpe (Q-5-7, C-5-14, C-5-21). Le reste est à 81-5a.
   `:113`/`:694` (citations corrigées en `:112`/`:695`). Statut inchangé (`drafted`) ; une passe P3 (autre modèle,
   contexte frais) est due.
 - 2026-12-05 — **Découpage** (décision de l'orchestrateur, C-5-21, déclencheur écrit C-5-14) : la mère passe `split` ; cette fille reprend AC-11 et AC-12 de la mère (écran des comptes, grand livre et journal) et la part correspondante de ses AC-13 à AC-15 ; 81-5a reprend le formulaire. Choix C-5-21 et question Q-5-7 au registre. Statut `drafted` ; la boucle de validation de la fille reprend à sa passe P1 (autre modèle, contexte frais).
+- 2026-12-05 — **Validation P3** (première passe sur la fille, numérotation continue ; passe P3, contexte frais ;
+  rapport hors dépôt) : **0 CRITICAL, 0 HIGH, 4 MEDIUM, 7 LOW** avant remédiation, tous remédiés. MEDIUM — **M-1**
+  (défaut d'origine, hérité de la mère) : le champ « Code TVA par défaut » s'affichait dès que la liste comptait un
+  code ; or le jeu suisse est installé, actif, à toute société neuve (81-1a AC-9, `onboarding.rs:1216`) — le champ
+  serait apparu à toute société non assujettie, contre le principe de la fiche et contre C-5-22 de 81-5a : critère par
+  l'inscription TVA (`GET /vat-settings`), montage de l'E2E par une inscription (AC-1, Contexte, Pièges, AC-4, AC-5,
+  C-5-25, Q-5-9) ; **M-2** (défaut d'origine) : « ou quand le compte porte déjà un défaut » affichait le champ quand
+  la liste des codes avait échoué, sélecteur sans l'option du code posé — un `null` pouvait partir, contre C-5-8 ; et
+  l'envoi « dès que le champ est affiché » s'écartait du patron du miroir (`mirror.ts:89-104`) : champ jamais affiché
+  sur un échec de la liste, clé envoyée seulement si elle change, `vatDefaultFieldForCreate` / `ForUpdate` (AC-1, T2,
+  Pièges) ; **M-3** (défaut d'origine) : le journal n'a pas d'en-tête, si bien qu'une « colonne « Code TVA » » n'y était
+  ni nommée ni testable par l'E2E : cellule à `title` / `aria-label` (`reports-journal-vat-code`) et `data-testid`
+  (AC-2, AC-3, AC-5) ; **M-4** (DRY) : les « quatre rôles de TVA » de l'écran des comptes auraient recopié
+  `isVatAccountRole` de 81-5a — prédicat unique, ajouté par la première des deux filles (AC-1, T0, C-5-26). LOW — L-1
+  libellés des rôles différés alignés sur la conception § 1.5 ; L-2 garde `i18n-libelle-en-dur.test.ts`
+  (`CANDIDATES_ATTENDUES`, partition) nommée à l'AC-3 ; L-3 trois fichiers de test qui montent la page des comptes, et
+  specs E2E des comptes et des rapports énumérées ; L-4 le SQL direct du test à deux sociétés pose aussi `vat_role` et
+  `vat_group` (`chk_jel_vat_all_or_none`) ; L-5 citations (`:733-833`, `:836-938`, `ALL_COLUMNS` `:233`,
+  `COLONNES_DES_LIGNES` `:505`, `plan-comptable.tex:24-47` et `:49`, `reports.types.ts:458`, trois tests de
+  `accounts.test.ts`) ; L-6 le manuel ne nomme pas d'epic interne, *Modification d'un compte* ajoutée ; L-7
+  `docs/api-external.md` dit aussi exports et outil MCP sans `vatCode`. **Recyclage** : aucun finding ne vient d'une
+  remédiation de P1 ou P2 (tous d'origine, ou de la découpe pour M-4). Valeurs grepées
+  après chaque patch : `compte un code`, `champ est affiché`, `société sans code`, `contre-prestations reçues)`,
+  `deux tests`, `:242`, `:506`, `:24-49`, `:733-834`, `:836-942`, `« reçu »`, `:55-75`, `C-5-1 à C-5-2`, `Q-5-1 à Q-5-`
+  (restes légitimes : entrées historiques de la mère). Statut inchangé (`drafted`) ; des MEDIUM ayant été remédiés dans
+  la fiche, une passe P4 (autre modèle, contexte frais, ciblée possible sur cette remédiation) est due.
 
 ## Correspondance avec la fiche mère
 
