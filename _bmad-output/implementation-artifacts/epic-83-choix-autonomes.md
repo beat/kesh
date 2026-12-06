@@ -170,6 +170,10 @@ produit sont écrites à part, et le développement suit la proposition de la co
   en lisent les codes d'achat. Sans effet sur les chiffres. Réversible.
 - **D-1b-5** (fiche 83-1b, validation P4) — Paramètres des services : `year: i32` (contrôlé au handler), `period:
   &str` (segment brut, jugé par le service après `year_not_set`).
+- **C-1a-12** (fiches 83-1a et 83-1b, validation P5) — Le chiffre fixe `i16` d'un code se convertit par
+  `VatCode::form_box_u16` (déjà employée par `routes/vat_codes.rs`), non par une seconde conversion de 83-1b ; un
+  `form_box` `Some` qui ne convertit pas est un `DbError::Invariant`. Alternative : `u16::try_from` neuf (refusée :
+  deux écritures de la même conversion). Sans effet sur le comportement.
 
 - **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
   E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies

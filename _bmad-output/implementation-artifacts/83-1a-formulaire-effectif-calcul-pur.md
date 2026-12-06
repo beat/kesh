@@ -194,16 +194,19 @@ Les lignes `tax` d'un code `sale` à catégorie (imposable, 205, 235) : 3xx(taux
 `tax` sur tout **autre** code `sale` (sans catégorie, ou de chiffre 220, 221, 225, 230 ou 280 même avec une catégorie)
 ou sur un code `outside` → avertissement `VAT_TAX_ON_UNTAXED_CODE`, non comptée (sa base déclarée non plus). Le
 tableau complet « genre, chiffre, rôle → contribution » est l'AC-9.
-289 = 220 + 221 + 225 + 230 + 235 + 280 ; 299 = 200 − 289. **Invariant** (contrôle TVA-0005 de `kesh-vat`,
+289 = 220 + 221 + 225 + 230 + 235 + 280 ; 299 = 200 − 289. Les codes `outside` ne comptent **pas** au 200 (C-1-5) :
+900 += `s`, 910 += `s` selon leur `form_box`. **Invariant** (contrôle TVA-0005 de `kesh-vat`,
 `crates/kesh-vat/src/checks.rs:363`) : **299 = Σ des bases 3xx**, vérifié par un test de propriété sur des lignes
 tirées au hasard (codes de chaque chiffre, deux côtés, bases déclarées, deux versions). **Le générateur** (commun aux
 propriétés des AC-6, AC-9 et AC-12, **une seule définition**, réemployée par 83-3a, 83-4a et 83-5b) vit dans un
 module à lui, `crates/kesh-core/src/accounting/vat_form_generateur.rs`, déclaré `#[cfg(any(test, feature =
 "test-support"))] pub mod vat_form_generateur;` dans `accounting/mod.rs` — feature neuve `test-support` de
-`kesh-core`, **sans dépendance** (patron de `kesh-qrbill`, `crates/kesh-qrbill/Cargo.toml:27` et `:32` : absente de
-toute construction de production, activée pour les tests par la crate elle-même en dépendance de développement) —,
-si bien que les tests de `vat_concordance.rs` (même crate, 83-3a) et ceux de `kesh-api` (83-5b, en activant la
-feature dans ses `[dev-dependencies]`) l'appellent sans le recopier ; il expose le tirage d'une `EntreeFormulaire`
+`kesh-core`, **sans dépendance** (`[features] test-support = []` à `crates/kesh-core/Cargo.toml`, qui n'a pas encore
+de section `[features]` ; patron de `kesh-qrbill`, `crates/kesh-qrbill/Cargo.toml:27` : absente de toute construction
+de production ; les tests de `kesh-core` lui-même la voient par `cfg(test)`, sans auto-dépendance de développement,
+qui ne servirait qu'à un test d'intégration de la crate, que cette story n'en a pas) —, si bien que les tests de
+`vat_concordance.rs` (même crate, 83-3a) et ceux de `kesh-api` (83-5b, en activant la feature dans ses
+`[dev-dependencies]`, patron `crates/kesh-api/Cargo.toml:157`) l'appellent sans le recopier ; il expose le tirage d'une `EntreeFormulaire`
 par graine et ses briques (tirage d'un code, d'une ligne, d'un groupe) en fonctions publiques, pour qu'un appelant
 l'**étende** de ses propres lignes (83-3a : lignes du grand livre) sans le réécrire (C-1a-9). Il est **déterministe
 et maison** — le dépôt n'a ni `proptest` ni `quickcheck`, et la story n'ajoute aucune dépendance de test (C-1a-4) : un générateur
@@ -213,8 +216,7 @@ bases déclarées avec et sans ligne `base` dans le groupe, plusieurs lignes `ta
 groupe, lignes `DE` et différées, dates des deux versions du formulaire, taux présents et absents, inscriptions
 couvrantes ou non ; **la graine et le jeu fautif s'impriment à l'échec** (message d'`assert!`), et un test de contrôle
 vérifie que le générateur produit au moins une ligne de **chaque** cas du tableau de l'AC-9 (sans quoi la propriété
-passerait à vide). Les codes `outside` ne
-comptent **pas** au 200 (C-1-5) : 900 += `s`, 910 += `s` selon leur `form_box`. Tests purs : 235 (code imposable au
+passerait à vide). Tests purs : 235 (code imposable au
 débit, code non imposable au débit, code de chiffre 235) ; 205. Les tests #391 (vente de mars et sa diminution d'août,
 contre-passation comprise, deux trimestres lus par la route) et l'assertion de l'invariant dans chaque test e2e sont
 83-1b (son AC-9).
@@ -327,7 +329,8 @@ changé) et l'assertion « Σ contributions = chiffre » dans chaque test e2e so
 c'est la fonction pure qui ne compte une ligne que si la date de son écriture est **couverte par une inscription
 suisse** (`EntreeFormulaire.inscriptions`) — le prédicat « une inscription couvre ce jour » existe déjà dans
 `statut_a_la_date` (`kesh-core/src/accounting/vat_settings.rs:541`, `:548`, `i.du <= date && i.au.is_none_or(…)`) : il
-s'en extrait une fonction `pub` (`inscription_a_la_date`) que `statut_a_la_date`, cet AC et `bornes_assujetties`
+s'en extrait une fonction `pub` (`inscription_a_la_date(&[Inscription], NaiveDate) -> Option<&Inscription>` : elle
+rend l'inscription, dont `statut_a_la_date` a besoin) que `statut_a_la_date`, cet AC et `bornes_assujetties`
 (AC-1) appellent, sans seconde écriture (C-1-24) — non seulement comprise entre les bornes assujetties : deux
 inscriptions séparées d'un trou dans la période n'en font pas une seule plage. Une ligne hors des jours inscrits
 figure à `lines` sans contribution ; si c'est une ligne `tax`, avertissement bloquant
@@ -353,7 +356,9 @@ verts). Le test e2e est 83-1b (son AC-9).
   83-1b — qui a refusé avant, C-1a-1). Types des champs de l'entrée : `lignes: Vec<LigneCodeeLue>`, `codes:
   HashMap<i64, CodeDuFormulaire>` (clé `vat_code_id`), `taux: TauxParDate`, `inscriptions: Vec<Inscription>`,
   `aujourd_hui: NaiveDate` ; `LigneCodeeLue` porte des identifiants `i64` et `CodeDuFormulaire.form_box: Option<u16>`
-  (la colonne est `i16` : la conversion est celle de 83-1b). `CodeDuFormulaire` ajoute à `CodeLu`
+  (la colonne est `i16`, bornée de 100 à 999 par `chk_vat_codes_form_box` : la conversion est celle de
+  `VatCode::form_box_u16`, `kesh-db/src/entities/vat_code.rs:72`, que 83-1b emploie sans en écrire une seconde ;
+  C-1a-12). `CodeDuFormulaire` ajoute à `CodeLu`
   (`vat_lines.rs:119`) ce que le décompte lit en plus (`id`, code court, libellé `label` — non lu par le calcul,
   porté pour le texte du 280 de 83-5b, C-1a-11 —, `form_box`) : le dépôt (83-1b) le construit
   par `code_lu` (`kesh-db/src/repositories/vat_lines.rs:44`) puis complète, ou `form_box` s'ajoute à `CodeLu` — au
@@ -398,7 +403,7 @@ verts). Le test e2e est 83-1b (son AC-9).
 ## Tâches
 
 - [ ] T1 (mère T1) — `kesh-core` : `kesh-vat` ajoutée aux dépendances de `crates/kesh-core/Cargo.toml` (sans
-  modification de `kesh-vat` ; `Cargo.lock` régénéré) ; module `vat_form.rs` : périodes (AC-1), motifs (AC-2), calcul
+  modification de `kesh-vat` ; feature `test-support = []` déclarée ; `Cargo.lock` régénéré) ; module `vat_form.rs` : périodes (AC-1), motifs (AC-2), calcul
   (AC-3 à AC-13), arrondi par `kesh-vat` (AC-10), types et résultat (AC-14), `est_provisoire` ;
   `est_cote_impot_prealable` rendue `pub` ; `inscription_a_la_date` extraite de `statut_a_la_date` (AC-13) ;
   `plage_dans` généralisée (AC-1) ; `motif_d_indisponibilite`, `effet_sur_les_totaux`, constantes `CHIFFRE_*`,
@@ -476,6 +481,14 @@ développée ; effet : forme du calcul pur, aucun effet sur le comportement visi
 - **C-1a-11** — `CodeDuFormulaire` porte le libellé du code (`label`), que le calcul ne lit pas : 83-5b compose le
   texte du 280 depuis l'entrée rendue par `formulaire_tva_et_entree`, sans lecture de plus. Alternative : 83-5b relit
   les codes par `vatCodeId` (une seconde lecture). Réversible.
+
+**Choix né de la validation P5** (ciblée sur la P4) :
+
+- **C-1a-12** — Le chiffre fixe `i16` d'un code se convertit par `VatCode::form_box_u16` (`vat_code.rs:72`, déjà
+  employée par `routes/vat_codes.rs:419`, `:645`, `:742`), non par une seconde conversion `u16::try_from` : la
+  colonne est bornée de 100 à 999 par `chk_vat_codes_form_box`. Alternative écartée : conversion neuve de 83-1b
+  (deux écritures de la même conversion, et un test « chiffre négatif » inatteignable par insertion). Sans effet sur
+  le comportement.
 
 ### Pièges
 
@@ -607,3 +620,4 @@ Q-1-2 et Q-1-5 sont suivies par 83-1b.
   dans les Dev Notes de 83-1b. Valeurs grepées dans les deux fiches après patch. Choix C-1a-1 à C-1a-11 et D-1b-1 à
   D-1b-5 reportés au registre. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p4.md`. Statut laissé à
   `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire (remédiations du contrat non relues).
+- 2026-12-06 — **Validation P5 (ciblée sur la P4, commune à 83-1a et 83-1b)** (passe ciblée, modèle A ; une seule lentille : les remédiations du commit `6aba1972f`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW** avant remédiation, tous remédiés. Les remédiations M1 à M4 de la P4 et les LOW 1 à 8 sont justes au code et cohérentes entre les deux fiches (taux de tout genre, `motif_d_indisponibilite` appelé par 83-1b, générateur sous `test-support`, noms des champs de `period`, `chiffre`/`serde(rename = "box")`, effet `(0, 0)`, 383 agrégé par `kesh-vat`, `label`, types des paramètres), valeurs grepées dans les deux fiches : seules restent les entrées historiques des Change Logs. MEDIUM : (1) la remédiation du LOW 6 de la P4 (conversion `form_box` `i16` → `u16`) écrivait une conversion neuve (`u16::try_from`, valeur négative en `DbError::Invariant`) alors que `VatCode::form_box_u16` existe (`vat_code.rs:72`, employée par `routes/vat_codes.rs:419`, `:645`, `:742`) et qu'elle avale une valeur hors `u16` en `None` (le code retomberait au chiffre dérivé, sans le dire) ; et le test « `form_box` négatif » était inatteignable par insertion (`chk_vat_codes_form_box`, 100 à 999) — recyclage de la P4 ; 83-1b AC-6, contrat consommé, tests ; 83-1a AC-14 ; C-1a-12. LOW : feature `test-support` absente de la tâche T1 (pas de section `[features]` à `kesh-core/Cargo.toml` ; l'auto-dépendance de développement du patron `kesh-qrbill` y est sans objet, `cfg(test)` suffit) ; fonction de lecture des codes sans nom (`codes_des_lignes`) ; signature de `inscription_a_la_date` (rend l'inscription, dont `statut_a_la_date` a besoin) ; règle des codes `outside` détachée de son paragraphe par la P4 (remise avant l'invariant) ; commande de recompte `grep -c 'num:'` de `services_motif.rs` qui rend 21 pour 19 lignes (remplacée) ; écriture mixte `CH`/`DE` à poser en deux groupes (rang 9, un groupe ne porte qu'un code). Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p5.md`. Statut laissé à `drafted` : un MEDIUM a été rendu (une passe de plus est nécessaire ; sa remédiation ne touche que des textes de fiche).

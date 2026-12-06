@@ -125,7 +125,7 @@ e2e** : un code de fixture `DE` (genre `sale`, catégorie `normal`, taux `DE` po
 du JSON entier, hors `lines` des écritures `DE` qui n'y figurent pas) ; et un code désactivé après passation compte
 toujours. **Écriture mixte** (note internationale § 7 : « le code de la ligne reste la classification suisse »,
 l'opération concerne deux juridictions) : une vente à l'exportation dont la base porte un code `CH` de chiffre 220 et
-dont la ligne de TVA étrangère porte le code `DE` (compte `ForeignVatPayable`), dans **la même écriture** — la base
+dont la ligne de TVA étrangère porte le code `DE` (compte `ForeignVatPayable`), dans **la même écriture**, en **deux groupes** (un groupe ne porte qu'un code : rang 9, `VAT_GROUP_MIXED_CODES`) — la base
 compte au 200 et au 220, la ligne `DE` ne figure ni aux chiffres ni à `lines`, aucun avertissement n'est rendu ;
 test `kesh-db` jumeau (la lecture rend la seule ligne `CH` de l'écriture mixte). Si les contrôles de l'API refusent
 ce montage (rangs 6 et 6 bis de 81-1c), l'écriture se pose par le dépôt ou par SQL direct, comme les rôles différés.
@@ -174,8 +174,14 @@ sur `vat_code_id`, donc aucune ligne sans code n'est lue) ; tri date,
   rôle de compte et le journal se lisent en types de `kesh-core` — `VatLineRole` par `str::parse` comme
   `journal_entries.rs:3999`, `AccountRole`, `Journal` — et une valeur illisible est un `DbError::Invariant`, jamais
   une ligne ignorée), la lecture
-  des codes en `CodeDuFormulaire` par la construction unique choisie par 83-1a (par `code_lu`,
-  `crates/kesh-db/src/repositories/vat_lines.rs:44`, puis complément, ou `form_box` dans `CodeLu`), et
+  des codes en `CodeDuFormulaire` — `codes_des_lignes(executor, company_id, &lignes) -> HashMap<i64,
+  CodeDuFormulaire>`, un code par `vat_code_id` des lignes, sans filtre `active` (AC-4) — par la construction unique
+  choisie par 83-1a (par `code_lu`, `crates/kesh-db/src/repositories/vat_lines.rs:44`, puis complément, ou
+  `form_box` dans `CodeLu`) ; le chiffre fixe se convertit par `VatCode::form_box_u16`
+  (`crates/kesh-db/src/entities/vat_code.rs:72`), **sans seconde conversion** (C-1a-12) : `form_box` `Some` dont
+  `form_box_u16()` rend `None` est un `DbError::Invariant`, jamais un code sans chiffre fixe (la colonne est bornée de
+  100 à 999 par `chk_vat_codes_form_box` : le cas ne s'atteint pas par insertion, il se teste sur un `VatCode`
+  construit en mémoire) ; et
   `taux_des_lignes(executor, company_id, &lignes, &codes) -> TauxParDate` (mémoïsé, lu par
   `find_for_category_at_date_historique`, AC-5 ; une entrée par (catégorie, date d'écriture) des lignes dont le code
   porte une catégorie, **de tout genre** (codes d'achat et de correction compris : `IPM`, `COR` portent une
@@ -233,7 +239,9 @@ C-1-12) ; en export (usage `Export`, service seulement dans cette story, AC-6) l
 Consultation est admis ; un refus (400, 404, 409) n'écrit aucune trace. `tests/services_motif.rs` : une ligne neuve à
 `TABLE_DES_TRACES` (`formulaire_tva_affichage`, numéro 20, service `Svc::FormulaireTva` neuf), si bien que l'assertion
 des effectifs passe de dix-neuf lignes et dix-huit couples à **vingt lignes et dix-neuf couples** (à recompter à la
-source : `grep -c 'num:' crates/kesh-api/tests/services_motif.rs`) ; 83-2a y ajoute les lignes d'export. Aucun serveur MCP (C-1-13). La route de liste (AC-3) a les mêmes exigences, sans trace.
+source : `grep -cE '^        num: [0-9]+,' crates/kesh-api/tests/services_motif.rs`, 19 aujourd'hui — `grep -c 'num:'`
+en rend 21, il compte aussi le champ de `Ligne` et la ligne hors table `num: 0` de `GRAND_LIVRE_EXPORT_CSV` —, l'effectif de l'assertion `:795` et son
+message, et la phrase « dix-huit handlers » du commentaire de tête `:4`) ; 83-2a y ajoute les lignes d'export. Aucun serveur MCP (C-1-13). La route de liste (AC-3) a les mêmes exigences, sans trace.
 
 **AC-8 (mère AC-16) — Documentation.** `docs/api-external.md` : une ligne neuve au tableau des routes lisibles (à côté
 de « Paramètres TVA », `:243` : `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form`, tous rôles, sans
@@ -376,7 +384,7 @@ une fois), C-1-23 (rapports intermédiaires par période de la périodicité seu
 
 | Lieu | Tests |
 |---|---|
-| `kesh-db/tests/vat_form_repository.rs` | filtre `CH` (ligne `DE` non lue ; écriture mixte `CH`/`DE` : la seule ligne `CH` est lue) ; `rates_not_valid` refuse toujours un taux désactivé ; différés non lus ; code désactivé lu ; bornes `BETWEEN` incluses ; autre société non lue ; ordre (deux exercices, même période) ; taux désactivé relu, chevauchement actif/désactivé, `ALaDate` = `active = TRUE AND ` + `Historique` (`vat_rates`) ; taux mémoïsés (deux catégories, deux dates) ; taux d'un code d'achat à catégorie présent dans le `TauxParDate` ; `form_box` négatif → `DbError::Invariant` ; ligne en devise (si non e2e) |
+| `kesh-db/tests/vat_form_repository.rs` | filtre `CH` (ligne `DE` non lue ; écriture mixte `CH`/`DE` : la seule ligne `CH` est lue) ; `rates_not_valid` refuse toujours un taux désactivé ; différés non lus ; code désactivé lu ; bornes `BETWEEN` incluses ; autre société non lue ; ordre (deux exercices, même période) ; taux désactivé relu, chevauchement actif/désactivé, `ALaDate` = `active = TRUE AND ` + `Historique` (`vat_rates`) ; taux mémoïsés (deux catégories, deux dates) ; taux d'un code d'achat à catégorie présent dans le `TauxParDate` ; `form_box` `Some(-1)` d'un `VatCode` construit en mémoire → `DbError::Invariant` (test unitaire de la construction, la base l'interdisant) ; ligne en devise (si non e2e) |
 | `kesh-api/tests/vat_form_e2e.rs` | liste des périodes ×4 périodicités ; 409 ×4 `reason` ; 404 ; 400 `year` ; motifs ↔ messages (deux sens) ; provisoire à horloge arrêtée (`avec_horloge`) ; `DE` sans effet (JSON comparé) ; code désactivé compté ; groupe à plusieurs lignes `tax` ; #391 (T1/T3, contre-passation) ; #1605 (journal Banque) ; #390 (facture non codée) ; années 2023 et 2025 ; deux taux dans l'année ; taux désactivé après passation ; acquisitions deux taux → 2 lignes 383 et `merge_acquisitions` ; jours inscrits ; trace `report.generated` (session et clé d'API) ; rôle Consultation admis ; écriture mixte `CH`/`DE` ; invariant TVA-0005 et Σ contributions = chiffre dans chaque test |
 | `kesh-api/tests/services_motif.rs` | ligne 20 : `formulaire_tva_affichage` (trace par la route) ; effectifs recomptés |
 | `kesh-api` (test d'intégration du service, fichier au choix du développement) | bras export de la variante : `report.exported`, clé `format`, `pdf` et `csv`, rendu factice ; messages de `VAT_FORM_UNAVAILABLE` ↔ `MotifFormulaireIndisponible::ALL` et clés des quatre locales |
@@ -406,8 +414,8 @@ Le tableau complet est dans la fiche 83-1a (*Dépendances*, « Le contrat livré
 emploie : `PeriodeCalendaire`, `periodes_de_l_annee`, `periode`, `bornes_assujetties`, `est_provisoire`,
 `motif_d_indisponibilite` (les trois contrôles de l'AC-2, jamais réécrits), `MotifFormulaireIndisponible` (et
 `From<MotifNonAssujetti>`), `LigneCodeeLue` (construite par `lignes_codees_suisses`), `CodeDuFormulaire` (une seule
-construction, celle que 83-1a a choisie ; `form_box` `i16` de la colonne converti en `u16` par `u16::try_from`, une
-valeur négative étant un `DbError::Invariant`), `TauxParDate` (rempli par `taux_des_lignes`), `EntreeFormulaire`
+construction, celle que 83-1a a choisie ; `form_box` `i16` de la colonne converti en `u16` par
+`VatCode::form_box_u16`, une valeur qui ne convertit pas étant un `DbError::Invariant`, AC-6, C-1a-12), `TauxParDate` (rempli par `taux_des_lignes`), `EntreeFormulaire`
 (assemblée par `formulaire_tva_et_entree`), `calculer_formulaire`, `FormulaireTva` (corps de la route ; `period` aux
 mêmes noms que la liste de l'AC-3), `CodeAvertissementFormulaire::ALL` et `est_bloquant()` (assertions e2e : aucun
 code ni caractère bloquant recopié), et `CHIFFRES_DU_FORMULAIRE` (assertions de l'invariant sur `figures`).
@@ -486,6 +494,7 @@ ligne différée, AC-2). Q-1-1, Q-1-3, Q-1-4, Q-1-6, Q-1-7 et Q-1-8 sont suivies
   dans les Dev Notes de 83-1b. Valeurs grepées dans les deux fiches après patch. Choix C-1a-1 à C-1a-11 et D-1b-1 à
   D-1b-5 reportés au registre. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p4.md`. Statut laissé à
   `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire (remédiations du contrat non relues).
+- 2026-12-06 — **Validation P5 (ciblée sur la P4, commune à 83-1a et 83-1b)** (passe ciblée, modèle A ; une seule lentille : les remédiations du commit `6aba1972f`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW** avant remédiation, tous remédiés. Les remédiations M1 à M4 de la P4 et les LOW 1 à 8 sont justes au code et cohérentes entre les deux fiches (taux de tout genre, `motif_d_indisponibilite` appelé par 83-1b, générateur sous `test-support`, noms des champs de `period`, `chiffre`/`serde(rename = "box")`, effet `(0, 0)`, 383 agrégé par `kesh-vat`, `label`, types des paramètres), valeurs grepées dans les deux fiches : seules restent les entrées historiques des Change Logs. MEDIUM : (1) la remédiation du LOW 6 de la P4 (conversion `form_box` `i16` → `u16`) écrivait une conversion neuve (`u16::try_from`, valeur négative en `DbError::Invariant`) alors que `VatCode::form_box_u16` existe (`vat_code.rs:72`, employée par `routes/vat_codes.rs:419`, `:645`, `:742`) et qu'elle avale une valeur hors `u16` en `None` (le code retomberait au chiffre dérivé, sans le dire) ; et le test « `form_box` négatif » était inatteignable par insertion (`chk_vat_codes_form_box`, 100 à 999) — recyclage de la P4 ; 83-1b AC-6, contrat consommé, tests ; 83-1a AC-14 ; C-1a-12. LOW : feature `test-support` absente de la tâche T1 (pas de section `[features]` à `kesh-core/Cargo.toml` ; l'auto-dépendance de développement du patron `kesh-qrbill` y est sans objet, `cfg(test)` suffit) ; fonction de lecture des codes sans nom (`codes_des_lignes`) ; signature de `inscription_a_la_date` (rend l'inscription, dont `statut_a_la_date` a besoin) ; règle des codes `outside` détachée de son paragraphe par la P4 (remise avant l'invariant) ; commande de recompte `grep -c 'num:'` de `services_motif.rs` qui rend 21 pour 19 lignes (remplacée) ; écriture mixte `CH`/`DE` à poser en deux groupes (rang 9, un groupe ne porte qu'un code). Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p5.md`. Statut laissé à `drafted` : un MEDIUM a été rendu (une passe de plus est nécessaire ; sa remédiation ne touche que des textes de fiche).
 
 ## Correspondance mère → filles
 
