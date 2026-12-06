@@ -53,6 +53,8 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 use crate::routes::vat::{assert_onboarding_complete, requete};
 
+use super::tx::{begin, commit};
+
 /// Longueurs maximales, alignées sur le schéma (`code VARCHAR(16)`,
 /// `label VARCHAR(128)`).
 const CODE_MAX_LEN: usize = 16;
@@ -506,20 +508,6 @@ fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
             "equivalent_code_id": e.equivalent_code_id,
         })).collect::<Vec<_>>(),
     })
-}
-
-async fn begin(state: &AppState) -> Result<Transaction<'static, MySql>, AppError> {
-    state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))
-}
-
-async fn commit(tx: Transaction<'_, MySql>) -> Result<(), AppError> {
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))
 }
 
 /// La réponse d'un code relu dans la transaction.

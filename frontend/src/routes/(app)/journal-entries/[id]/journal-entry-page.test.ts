@@ -85,6 +85,12 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	return { ...orig, getAccountSummary: summaryMock };
 });
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: vi.fn() }));
+// Story 81-5a (AC-1, AC-10) — la liste des codes TVA, sans date, inactifs compris.
+const listVatCodesMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: () => listVatCodesMock(),
+	proposeVatCode: vi.fn()
+}));
 // Story 30-2c (AC21) — l'aperçu du document de la facture fournisseur.
 const fetchSupplierDocMock = vi.fn<(id: number) => Promise<Blob>>();
 vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api', () => ({
@@ -1227,5 +1233,55 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
 		// Le formulaire porte sa propre explication.
 		expect(screen.getByTestId('journal-entry-amounts-frozen')).toBeTruthy();
+	});
+});
+
+// Story 81-5a (AC-10) — la colonne « Code TVA » de la fiche.
+describe('fiche d’écriture — colonne « Code TVA » (81-5a, AC-10)', () => {
+	const TVA = {
+		id: 5,
+		code: 'TVA',
+		label: 'Ventes au taux normal',
+		kind: 'sale',
+		formBox: null,
+		rateCategory: 'normal',
+		methods: ['effective'],
+		deductiblePct: '100.00',
+		active: false,
+		version: 1,
+		inUse: true,
+		equivalences: []
+	};
+
+	it('sans ligne codée : pas de colonne', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const { container } = await renderEntry(entry());
+		const ths = Array.from(container.querySelectorAll('table thead th')).map((th) => th.textContent?.trim());
+		expect(ths).not.toContain('Code TVA');
+	});
+
+	it('lignes codées : code court (libellé en bulle), « TVA » pour la ligne de TVA, base déclarée, `#id` inconnu ; avant « Lettrage »', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const e = entry({
+			lines: [
+				line({ id: 1, accountId: 10, debit: '108.10', credit: '0.00' }),
+				line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2, vat: { codeId: 5, role: 'base', group: 1 } }),
+				line({ id: 3, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 3, vat: { codeId: 5, role: 'tax', group: 1, baseAmount: '100.0000' } }),
+				line({ id: 4, accountId: 12, debit: '0.00', credit: '0.00', lineOrder: 4, vat: { codeId: 99, role: 'base', group: 2 } })
+			]
+		});
+		const { container } = await renderEntry(e);
+		const ths = Array.from(container.querySelectorAll('table thead th')).map((th) => th.textContent?.trim());
+		expect(ths.slice(-2)).toEqual(['Code TVA', 'Lettrage']);
+		expect(screen.getByTestId('entry-line-vat-1').textContent?.trim()).toBe('');
+		const base = screen.getByTestId('entry-line-vat-2');
+		expect(base.textContent).toContain('TVA');
+		expect(base.querySelector('[title="Ventes au taux normal"]')).not.toBeNull();
+		const tax = screen.getByTestId('entry-line-vat-3');
+		expect(tax.textContent).toContain('TVA · TVA');
+		expect(tax.textContent).toContain('100.00');
+		expect(screen.getByTestId('entry-line-vat-4').textContent).toContain('#99');
+		const rows = container.querySelectorAll('table tbody tr, table tfoot tr');
+		for (const tr of rows) expect(span(tr)).toBe(ths.length);
 	});
 });

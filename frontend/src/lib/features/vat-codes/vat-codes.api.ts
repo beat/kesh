@@ -17,6 +17,7 @@ import type {
 	SwissSetReport,
 	UpdateVatCodePayload,
 	VatCodePayload,
+	VatCodeProposal,
 	VatCodeResponse,
 } from './vat-codes.types';
 
@@ -29,6 +30,16 @@ const BASE = '/api/v1/vat-codes';
 export async function listVatCodes(date?: string): Promise<VatCodeResponse[]> {
 	const suffixe = date ? `&date=${encodeURIComponent(date)}` : '';
 	return apiClient.get<VatCodeResponse[]>(`${BASE}?includeInactive=true${suffixe}`);
+}
+
+/**
+ * Story 81-5a (AC-3) — le code proposé pour le compte `accountId` à la date `date`
+ * (`AAAA-MM-JJ`), route de 81-4b ouverte à tous les rôles. Lecture seule.
+ */
+export async function proposeVatCode(accountId: number, date: string): Promise<VatCodeProposal> {
+	return apiClient.get<VatCodeProposal>(
+		`${BASE}/proposal?accountId=${encodeURIComponent(String(accountId))}&date=${encodeURIComponent(date)}`,
+	);
 }
 
 /** Crée un code (Administrateur). */

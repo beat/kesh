@@ -36,6 +36,8 @@ vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn(async () => []) }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
+// Story 81-5a (AC-1) — la liste des codes TVA du lot de la page.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: vi.fn(async () => []), proposeVatCode: vi.fn() }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(async () => ({ defaultVatRecoverableAccountId: null })),
 }));

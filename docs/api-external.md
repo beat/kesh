@@ -1996,7 +1996,7 @@ ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par ge
 `jurisdiction` (`CH` = décompte suisse ; toujours rendue, jamais acceptée en
 écriture : un code créé par l'API est suisse, et un `PUT` garde la juridiction
 du code). `formBox` est, pour **tout** code quelle que soit sa juridiction, le
-**chiffre du décompte suisse** ; la liste fermée des chiffres (200 à 910) ne
+**chiffre du décompte suisse** ; la liste fermée des chiffres (205 à 910) ne
 s'élargit jamais. **Le chiffre à une date** (*Story 81-1c*) : `?date=AAAA-MM-JJ`
 (même analyse et mêmes refus que le `?date=` de `GET /vat-rates`) ajoute à chaque
 code `atDate: { date, rate, formBox }` — `rate`, le taux de sa catégorie **dans
@@ -2012,7 +2012,17 @@ contre-prestation), catégorie exigée ; `acquisition` n'a **aucun** chiffre fix
 — le chiffre se déduit du taux, catégorie exigée, et un chiffre posé est refusé
 (`400 VALIDATION_ERROR` qui nomme `formBox` : « le chiffre du genre … se déduit
 du taux à la date : n'en posez pas ») ; `correction` 415 exige une catégorie (410
-et 420 n'en admettent pas). À l'écran : *Paramètres* →
+et 420 n'en admettent pas). **Les chiffres admis par genre** (*Story 81-6*) :
+`sale` 205, 220, 221, 225, 230, 235, 280 (ou aucun) ; `purchase` 400, 405 ;
+`acquisition` aucun ; `outside` 900, 910 ; `correction` 410, 415, 420. Le
+chiffre **200** n'est le chiffre d'aucun code : c'est le total des
+contre-prestations que le décompte calcule à partir des autres codes ; un
+`POST` ou un `PUT` qui le porte rend `400 VALIDATION_ERROR` qui nomme
+`formBox`, comme tout chiffre non admis. Un code de chiffre 200 posé hors des
+règles (aucune installation n'en porte : ces routes sont neuves) reste lisible
+et se désactive, comme tout code hors des règles ; il ne se modifie ni ne se réactive
+sans changer de chiffre, et un code employé ne change pas de chiffre : une fois
+désactivé, il le reste. À l'écran : *Paramètres* →
 *Codes TVA* (Administrateur). Les mutations, réservées à
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code

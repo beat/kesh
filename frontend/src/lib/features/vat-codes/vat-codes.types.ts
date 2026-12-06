@@ -97,3 +97,14 @@ export type SwissSetReport = {
 	ratesInstalled: SwissSetRate[];
 	ratesSkipped: (SwissSetRate & { reason: SwissSetSkipReason })[];
 };
+
+/**
+ * Réponse de `GET /api/v1/vat-codes/proposal?accountId=&date=` (Story 81-4b, AC-3 ; client de
+ * la Story 81-5a) : le code proposé pour un compte à une date — son défaut, ou l'équivalent
+ * pour la méthode en vigueur — ou `null`.
+ */
+export type VatCodeProposal = {
+	vatCodeId: number | null;
+	source: 'account' | 'equivalence' | null;
+	method: VatMethod | null;
+};

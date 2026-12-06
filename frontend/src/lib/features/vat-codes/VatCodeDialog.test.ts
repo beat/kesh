@@ -140,7 +140,6 @@ describe('dialogue — création', () => {
 		expect(champ('vat-codes-field-deductible')).toBeNull();
 		await fireEvent.change(champ('vat-codes-field-kind'), { target: { value: 'purchase' } });
 		await waitFor(() => expect(champ('vat-codes-field-deductible')).not.toBeNull());
-		// 200 n'est pas proposé ; les chiffres de l'impôt préalable le sont.
 		const options = Array.from(
 			(champ('vat-codes-field-form-box') as unknown as HTMLSelectElement).options,
 		).map((o) => o.value);
@@ -287,10 +286,10 @@ describe('dialogue — code employé', () => {
 		expect(champ('vat-codes-field-active').disabled).toBe(false);
 	});
 
-	it('valeur courante : 200 posé par l’API reste montré', () => {
-		ouvrir({ code: code({ id: 5, code: 'T', label: 'T', formBox: 200, rateCategory: null }) });
+	it('valeur courante : un chiffre hors tableau posé hors de l’écran reste montré', () => {
+		ouvrir({ code: code({ id: 5, code: 'T', label: 'T', formBox: 999, rateCategory: null }) });
 		const select = champ('vat-codes-field-form-box') as unknown as HTMLSelectElement;
-		expect(select.value).toBe('200');
+		expect(select.value).toBe('999');
 	});
 
 	it('conflit de version : le parent recharge', async () => {

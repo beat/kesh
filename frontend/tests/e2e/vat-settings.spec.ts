@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import path from 'node:path';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { authedApiContext, clearAuthStorage, seedTestState } from './helpers/test-state';
 import { createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 
@@ -23,6 +24,12 @@ const ANNEE = Number(todayInZurich().slice(0, 4));
 test.beforeAll(async () => {
 	await seedTestState('with-company');
 });
+
+/** Le dossier des captures : `KESH_E2E_CAPTURES_DIR`, sinon la sortie du test (hors dépôt). */
+function capturePath(testInfo: TestInfo, name: string): string {
+	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
+	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
+}
 
 async function login(page: Page, username = 'admin', password = 'admin123') {
 	await page.goto('/login');
@@ -70,7 +77,7 @@ test.afterEach(async ({ page }) => {
 
 test('inscription, année, changement de méthode avec motif, chevauchement, suppression', async ({
 	page,
-}) => {
+}, testInfo) => {
 	await login(page);
 	await nettoyer(page);
 
@@ -121,6 +128,11 @@ test('inscription, année, changement de méthode avec motif, chevauchement, sup
 	await page.getByTestId('vat-settings-reason').fill("Décision de l'AFC");
 	await page.getByTestId('vat-settings-submit').click();
 	await expect(page.getByTestId('vat-settings-dialog')).toHaveCount(0);
+	// Story 81-6 (AC-5, AC-7) : le libellé de la méthode vient de l'assistant partagé.
+	await expect(page.getByTestId('vat-settings-year-method')).toHaveText(
+		'Taux de la dette fiscale nette (TDFN)',
+	);
+	await page.screenshot({ path: capturePath(testInfo, '81-6-reglages-methode'), fullPage: true });
 
 	// Le taux forfaitaire, refusé par l'API (l'écran ne l'offre pas).
 	const ctx = await authedApiContext(page);

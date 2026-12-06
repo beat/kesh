@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as libelles from './vat-settings-labels';
 import {
 	VAT_SETTINGS_REFUSAL_LABELS,
 	VAT_SETTINGS_WARNING_LABELS,
@@ -43,6 +44,29 @@ function args(code: string): Record<string, string | number> {
 }
 
 describe('vat-settings-labels', () => {
+	// Story 81-6 (AC-5, AC-7) : une seule famille de libellés de méthode, `vat-method-`, lue par
+	// l'assistant partagé `vatMethodLabel` ; textes des réglages, au singulier, dans chaque langue.
+	it('les méthodes passent à la famille partagée vat-method-', () => {
+		expect('methodLabel' in libelles).toBe(false);
+		const attendus: Record<string, string[]> = {
+			'fr-CH': ['Méthode effective', 'Taux de la dette fiscale nette (TDFN)', 'Taux forfaitaire'],
+			'de-CH': ['Effektive Methode', 'Saldosteuersatz (SSS)', 'Pauschalsteuersatz'],
+			'it-CH': ['Metodo effettivo', 'Aliquota saldo (ASA)', 'Aliquota forfettaria'],
+			'en-CH': ['Effective method', 'Net tax rate', 'Flat tax rate'],
+		};
+		for (const locale of LOCALES) {
+			const cat = catalogue(locale);
+			expect(
+				['effective', 'net-tax-rate', 'flat-rate'].map((m) => cat.get(`vat-method-${m}`)),
+				locale,
+			).toEqual(attendus[locale]);
+			const anciennes = [...cat.keys()].filter(
+				(k) => k.startsWith('vat-settings-method-') || k.startsWith('vat-codes-method-'),
+			);
+			expect(anciennes, locale).toEqual([]);
+		}
+	});
+
 	it('dix-neuf avertissements, cinq refus, suffixe dérivé du code', () => {
 		expect(Object.keys(VAT_SETTINGS_WARNING_LABELS)).toHaveLength(19);
 		expect(Object.keys(VAT_SETTINGS_REFUSAL_LABELS)).toHaveLength(5);

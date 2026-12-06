@@ -65,16 +65,21 @@ impl VatCodeKind {
 
     /// Les chiffres **fixes** du formulaire admis pour ce genre (AC-4). Un chiffre
     /// est, pour tout code quelle que soit sa juridiction, le **chiffre du
-    /// décompte suisse** : cette liste fermée (200 à 910) ne s'élargit jamais pour
+    /// décompte suisse** : cette liste fermée (205 à 910) ne s'élargit jamais pour
     /// une juridiction étrangère (Story 81-1c, AC-4).
     ///
     /// Pour les genres de [`chiffre_facultatif`], l'absence de chiffre est admise
     /// en plus : le chiffre se déduit alors du taux à la date
     /// (`vat_chiffres::chiffre_du_code`). `acquisition` n'a **aucun** chiffre
     /// fixe : un chiffre posé y est refusé ([`VatCodeRuleError::FormBoxDerived`]).
+    ///
+    /// Le chiffre **200** (total des contre-prestations) n'est le chiffre d'aucun
+    /// code : c'est un total que le décompte calcule à partir des autres codes
+    /// (conception § 3.1 ; Story 81-6, AC-1). La réunion de ces listes égale
+    /// [`CHIFFRES_COUVERTS`].
     pub fn form_boxes(&self) -> &'static [u16] {
         match self {
-            Self::Sale => &[200, 205, 220, 221, 225, 230, 235, 280],
+            Self::Sale => &[205, 220, 221, 225, 230, 235, 280],
             Self::Purchase => &[400, 405],
             Self::Acquisition => &[],
             Self::Outside => &[900, 910],
@@ -312,7 +317,7 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
 /// | genre | chiffre admis | catégorie |
 /// |---|---|---|
 /// | `sale` | aucun (vente imposable, chiffre déduit du taux), 205 (option) ou 235 (diminution de la contre-prestation) | obligatoire |
-/// | `sale` | 200, 220, 221, 225, 230, 280 | interdite |
+/// | `sale` | 220, 221, 225, 230, 280 (200, total calculé par le décompte, refusé : Story 81-6) | interdite |
 /// | `purchase` | 400, 405 | obligatoire |
 /// | `acquisition` | aucun (chiffre déduit du taux : 382 puis 383) ; un chiffre posé est refusé (`FormBoxDerived`) | obligatoire |
 /// | `outside` | 900, 910 | interdite |
@@ -816,7 +821,7 @@ mod tests {
 
     #[test]
     fn vente_sans_taux_interdit_la_categorie() {
-        for fb in [200, 220, 221, 225, 230, 280] {
+        for fb in [220, 221, 225, 230, 280] {
             assert_eq!(valider_code(&r(K::Sale, Some(fb), None)), Ok(()), "{fb}");
             assert_eq!(
                 valider_code(&r(K::Sale, Some(fb), Some("normal"))),
@@ -824,6 +829,35 @@ mod tests {
                 "{fb}"
             );
         }
+    }
+
+    /// Story 81-6 (AC-1) — le chiffre 200 est le total des contre-prestations que le
+    /// décompte calcule, le chiffre d'aucun code : refusé, avec ou sans catégorie.
+    #[test]
+    fn vente_200_refusee() {
+        for cat in [None, Some("normal")] {
+            assert_eq!(
+                valider_code(&r(K::Sale, Some(200), cat)),
+                Err(VatCodeRuleError::FormBoxNotAllowed {
+                    kind: K::Sale,
+                    form_box: 200
+                }),
+                "{cat:?}"
+            );
+        }
+    }
+
+    /// Story 81-6 (AC-1) — la réunion des chiffres fixes des cinq genres égale
+    /// `CHIFFRES_COUVERTS` : un chiffre admis sans être couvert par le jeu (200
+    /// jusqu'à la Story 81-6), ou l'inverse, rougit.
+    #[test]
+    fn form_boxes_reunis_egalent_chiffres_couverts() {
+        let admis: BTreeSet<u16> = VatCodeKind::ALL
+            .iter()
+            .flat_map(|k| k.form_boxes().iter().copied())
+            .collect();
+        let couverts: BTreeSet<u16> = CHIFFRES_COUVERTS.iter().copied().collect();
+        assert_eq!(admis, couverts);
     }
 
     #[test]

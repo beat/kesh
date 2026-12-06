@@ -18,7 +18,6 @@ import { errorMessageOf } from '$lib/shared/utils/error-message';
 import type {
 	Coverage,
 	VatConsideration,
-	VatMethod,
 	VatPeriodicity,
 	VatWarning,
 	WarningNature,
@@ -78,18 +77,6 @@ export function refusalText(err: unknown): string {
 		if (entry) return i18nMsg(`vat-settings-refusal-${entry[0]}`, entry[1]);
 	}
 	return errorMessageOf(err);
-}
-
-/** Libellé d'une méthode. */
-export function methodLabel(m: VatMethod): string {
-	switch (m) {
-		case 'effective':
-			return i18nMsg('vat-settings-method-effective', 'Méthode effective');
-		case 'net_tax_rate':
-			return i18nMsg('vat-settings-method-net-tax-rate', 'Taux de la dette fiscale nette (TDFN)');
-		case 'flat_rate':
-			return i18nMsg('vat-settings-method-flat-rate', 'Taux forfaitaire');
-	}
 }
 
 /** Libellé d'une périodicité. */

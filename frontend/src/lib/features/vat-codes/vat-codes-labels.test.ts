@@ -15,12 +15,11 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	},
 }));
 
+import * as libelles from './vat-codes-labels';
 import {
 	VAT_CODE_KIND_LABELS,
-	VAT_CODE_METHOD_LABELS,
 	VAT_CODE_FORM_BOX_LABELS,
 	kindLabel,
-	methodLabel,
 	formBoxLabel,
 	codeLabel,
 	codeDescription,
@@ -29,16 +28,18 @@ import {
 import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 
 describe('libellés de l’écran des codes TVA', () => {
-	it('genre, méthode et chiffre par leur famille de clés', () => {
+	it('genre et chiffre par leur famille de clés', () => {
 		calls.length = 0;
 		expect(kindLabel('purchase')).toBe('Impôt préalable');
-		expect(methodLabel('net_tax_rate')).toBe(VAT_CODE_METHOD_LABELS.net_tax_rate[1]);
 		expect(formBoxLabel(220)).toBe(VAT_CODE_FORM_BOX_LABELS['220'][1]);
-		expect(calls.map((c) => c[0])).toEqual([
-			'vat-codes-kind-purchase',
-			'vat-codes-method-net-tax-rate',
-			'vat-codes-box-220',
-		]);
+		expect(calls.map((c) => c[0])).toEqual(['vat-codes-kind-purchase', 'vat-codes-box-220']);
+	});
+
+	// Story 81-6 (AC-5) : les méthodes passent à l'assistant partagé `vatMethodLabel`
+	// (`lib/shared/utils/vat-method-label.ts`), commun aux réglages et aux codes.
+	it('aucun libellé de méthode propre à l’écran', () => {
+		expect('methodLabel' in libelles).toBe(false);
+		expect('VAT_CODE_METHOD_LABELS' in libelles).toBe(false);
 	});
 
 	it('valeur inconnue : rendue brute, sans clé', () => {
@@ -48,7 +49,7 @@ describe('libellés de l’écran des codes TVA', () => {
 		expect(calls).toEqual([]);
 	});
 
-	it('tables : les cinq genres, les trois méthodes, les quinze chiffres (200 compris)', () => {
+	it('tables : les cinq genres, les quatorze chiffres (sans 200)', () => {
 		expect(Object.keys(VAT_CODE_KIND_LABELS)).toEqual([
 			'sale',
 			'purchase',
@@ -56,10 +57,13 @@ describe('libellés de l’écran des codes TVA', () => {
 			'outside',
 			'correction',
 		]);
-		expect(Object.keys(VAT_CODE_METHOD_LABELS)).toEqual(['effective', 'net_tax_rate', 'flat_rate']);
-		expect(VAT_CODE_METHOD_LABELS.flat_rate[0]).toBe('flat-rate');
-		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toContain('200');
-		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toHaveLength(15);
+		// Story 81-6 (AC-2) : 200, total que le décompte calcule, n'est le chiffre d'aucun code.
+		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).not.toContain('200');
+		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toEqual([
+			'205', '220', '221', '225', '230', '235', '280', '400', '405', '410', '415', '420', '900',
+			'910',
+		]);
+		expect(formBoxLabel(200)).toBe('200');
 		// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (chiffre déduit du taux).
 		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).toContain('235');
 		expect(Object.keys(VAT_CODE_FORM_BOX_LABELS)).not.toContain('383');

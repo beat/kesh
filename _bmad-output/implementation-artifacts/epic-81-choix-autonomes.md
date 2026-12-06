@@ -34,6 +34,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   Réversible.
   *(Annoté en validation P5 de 81-1c : C-1c-24, cité ci-dessus parmi les retraits, est **maintenu pour l'exception
   seule** — sa propre annotation et la fiche le disent ; l'exception est restreinte à la désactivation, C-1c-28.)*
+- **C-0-12** (orchestrateur, 2026-12-06, revue de code P3 de 81-5a) — **Rattachement d'une base au groupe d'une ligne
+  de TVA, règle unique** : la règle recyclait depuis trois passes (H-1 en P1, M-1 en P2, M-1 en P3). Une ligne de base
+  qui prend un code rejoint le plus petit groupe de ce code qui porte une ligne `tax` sans aucune ligne de base, que
+  cette ligne `tax` ait ou non une base déclarée ; sinon un numéro libre. Quand une base rejoint un groupe dont la ligne
+  `tax` porte une base déclarée, **cette base déclarée est effacée** (champ masqué comme pour tout groupe qui a des
+  bases) : le groupe devient ordinaire, comparé à la somme de ses bases, avec son avis d'écart s'il y a lieu ; aucune
+  valeur n'est envoyée que l'écran ne montre pas. Une ligne `tax` devenue base au changement de compte fait de même.
+  Une ligne dont le code est rechoisi tel quel (groupe et rôle inchangés) n'efface rien : une écriture relue garde sa
+  base déclarée. *Remplace* C-5a-r2-1 (filtre « sans base déclarée » retiré). *Alternatives écartées* : groupe neuf à
+  bouton refusé (motif dédié, une règle de plus) ; avis « comparée à sa seule base déclarée » (deux comparaisons dans un
+  groupe). *Réversibilité* : totale (fonctions pures du frontal).
 - **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
   contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
   le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
@@ -1156,6 +1167,65 @@ produit sont écrites à part, et le développement suit la proposition de la co
   société qui n'est plus de type Association et dont l'année est déjà en taux forfaitaire (la méthode courante reste
   offerte pour ne pas la perdre ; la limite est l'issue de Q-3-3). Réversible : une aide propre à ce cas.
 
+### Story 81-6 — Solde (fiche du 2026-12-05)
+
+- **C-6-1** — Retrait du 200 de `form_boxes()` sans migration ni reprise : l'epic n'est pas publié et l'écran ne
+  proposait pas ce chiffre. Alternative : migration qui efface ou réécrit les lignes (écartée : aucune base publiée
+  n'en porte). Réversible (une ligne).
+- **C-6-2** — Libellé de méthode « Taux forfaitaire » (singulier) partout, texte des réglages. Alternative : le
+  pluriel des codes ; écartée, la méthode porte un nom. Réversible (textes).
+- **C-6-3** — `routes/tx.rs` ne couvre que les quatre routes aux copies identiques ; les sites en ligne aux messages
+  différents restent. Alternative : tout unifier (écartée : changement de message observable). Réversible.
+- **C-6-4** — « Epic 81 » appliqué aussi à `docs/MULTI-TENANT-SCOPING-PATTERNS.md`. Réversible.
+  *(Annoté en validation P1 de 81-6, 2026-12-05 : C-6-3 — 25 sites en ligne portent le même message `begin tx: {e}` ;
+  ils restent hors périmètre parce qu'ils sont antérieurs à l'epic et que le plafond est atteint, leur passage est
+  tracé en issue (fiche, AC-11 point 9). C-6-4 — étendu à tout `docs/`, manuel compris (`securite.tex:70`).)*
+  *(Annoté en validation P2 de 81-6, 2026-12-05 : C-6-3 — onze fichiers, non treize, dont `routes/vat.rs` que l'epic
+  touche ; 18 `commit tx` hors des quatre copies, non 22.)*
+  *(Annoté en validation P3 de 81-6, 2026-12-05 : C-6-4 — le manuel de 81-1b ne porte aucune occurrence de
+  « Epic TVA-1 » : `securite.tex:70` dit « depuis la version qui les introduit » ; la règle vaut pour ce que T0
+  relèverait. C-6-2 — le texte des réglages vaut dans chaque langue, TDFN comprise.)*
+- **C-6-5** (validation P1) — Le test de `routes/tx.rs` passe par une fonction pure de construction de l'erreur,
+  éprouvée sur `sqlx::Error::PoolClosed`, sans base. Alternative : pool fermé dans un `#[sqlx::test]` (écartée : une
+  base pour éprouver un `format!`, et `commit` non couvert). Réversible.
+- **C-6-6** (validation P4) — Trois choix de structure sans effet sur le comportement : `CHIFFRES_NON_PROPOSES`
+  disparaît avec le 200, sa seule valeur (alternative : liste vide tolérée, écartée) ; la table des méthodes vit dans
+  `lib/shared/utils/vat-method-label.ts` (alternative : la laisser aux codes, écartée : famille de clés interdite
+  dans un dossier de feature à tiret) ; G32 lit chaque table dans son fichier (alternative : deux gardes, écartée :
+  DRY). Réversible.
+- **Q-6-1** (question produit, validation P1) — La conception se contredit sur le chiffre 200 : § 1.1 le cite parmi
+  les `form_box`, § 3.1 en fait un total calculé. *Proposition suivie* : § 3.1 (200 n'est le chiffre d'aucun code),
+  dans la ligne de C-1-27 et C-1b-1 ; § 1.1 à corriger au mainteneur. Réversible.
+  *(Tranchée par l'orchestrateur le 2026-12-05, validation P2 de 81-6 : la proposition est suivie — le § 3.1 gouverne
+  le calcul, le 200 est retiré des chiffres admis ; la correction du § 1.1 reste à faire au mainteneur.)*
+- **C-6-7** (mise à jour du 2026-12-05) — Ordre et recouvrements : 81-6 passe en dernier (après 81-1c, 81-1d, 81-5a). Le
+  refus du 200 reste ici (81-1c ne le retire pas) ; la limite de l'AC-4 est réduite (désactivation d'un code de 200
+  employé admise par l'exception de 81-1c) ; le renommage de `docs/api-external.md` est déjà fait par la reprise de
+  l'epic, AC-10 ne porte plus que sur l'audit d'idempotence et `MULTI-TENANT-SCOPING-PATTERNS.md`. Alternative : retirer
+  le 200 dans 81-1c (écartée : 81-1c est validée, la modifier relancerait sa validation). Réversible (fiche).
+- **C-6-8** (développement) — Le développement commence avant la fusion de 81-5a dans l'epic (développée en parallèle
+  sur l'autre place), sur instruction de l'orchestrateur : 81-6 ne touche aucun fichier propre à 81-5a ; les catalogues,
+  `sitesTotal` et `CANDIDATES_ATTENDUES` se recomptent à la fusion. Alternative : attendre la fusion (écartée par
+  l'orchestrateur). Réversible (recompte à la fusion).
+- **C-6-9** (développement) — `proposedFormBoxes` rend les chiffres du tableau du genre, puis la valeur courante si elle
+  n'y est pas (branche `|| r.formBox === current` retirée avec `CHIFFRES_NON_PROPOSES`) : un 200 courant, posé hors
+  des règles, s'affiche en fin de liste et non plus à sa place dans le tableau. Alternative : aucune (la place venait de
+  la ligne du 200, retirée). Réversible.
+- **C-6-10** (développement) — Le cas « code de 200 employé » de l'AC-4 est un test dédié
+  (`un_code_200_employe_se_desactive`), l'emploi étant une équivalence posée par l'API (au sens de `EMPLOIS`) : le test
+  de désactivation de 81-1c porte un code **non employé**, l'y étendre n'aurait pas montré que le gel ne bloque pas la
+  désactivation. Alternative : ligne d'écriture ou compte par SQL (écartée : l'équivalence passe par la route, plus
+  proche de l'usage). Réversible.
+- **C-6-11** (développement) — Les commentaires d'historique de `i18n-keys.test.ts` qui disent « 200 compris » ou
+  nomment `vat-codes-method-` (Story tva1-1b) restent tels quels et reçoivent une annotation datée de la Story 81-6
+  (règle « recompter n'est pas réécrire l'historique ») ; les en-têtes vivants (`vat-codes.rules.ts`,
+  `vat-codes-labels.ts`, G31, G32, tableau d'en-tête de `textes_coherents.rs`) sont corrigés. Réversible.
+- **C-6-12** (développement) — Deux assertions E2E neuves tiennent l'AC-7 à l'écran : la ligne `EXPORT` de la liste des
+  codes porte « Taux forfaitaire » au singulier (la ligne `TVA` d'abord visée ne porte que la méthode effective ; corrigé par `70cf28df9`, revue P1 L1) (`vat-codes.spec.ts`), la cellule de méthode de l'année porte le texte
+  de la TDFN de l'assistant (`vat-settings.spec.ts`, avec une capture). Alternative : captures seules (écartée : une
+  capture ne rougit pas). Réversible.
+
+
 ### Story tva1-5 — Ligne d'écriture codée, côté saisie (fiche du 2026-12-05)
 
 - **C-5-1** — Le formulaire lit la méthode à la date par `GET /vat-settings/status?date=` (81-3), une fois par date, et
@@ -1671,3 +1741,84 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
 
 - **Q-1d-1** *(ex Q-1c-4)* — Codes hors champ en tête pour un compte de passif. *Proposition suivie* : oui.
 - **Q-1d-2** — Code par défaut d'un compte filtré par la méthode de l'année en cours ? *Proposition suivie* : non.
+
+### Story 81-5a — mise à jour pour 81-1c, 81-1d, 81-4b, 81-5b (2026-12-05)
+
+- **C-5a-u-1** (81-5a, mise à jour) — Deux listes de codes : les pages gardent la liste **sans date**
+  (`listVatCodes()`, lot tolérant), qui décide de `hasActiveCode`, sert la fiche de l'écriture (code court et nom
+  clair, sans taux ni chiffre) et le sélecteur tant que la liste datée n'est pas reçue ; le formulaire charge la liste
+  **à la date de l'écriture** par `CodesALaDate` (81-1d), seulement colonne affichée, pour le libellé du sélecteur et le
+  taux. *Contexte* : 81-1d demande la liste datée « au lieu de `listVatCodes()` sans date », mais une société sans code
+  ne doit faire aucun appel neuf du formulaire (AC-1), et la page ne connaît pas la date du formulaire. *Alternatives* :
+  la page instancie `CodesALaDate` et suit la date du formulaire (couplage page–formulaire) ; la fiche au sélecteur en
+  lecture (taux et chiffre à la date de l'écriture : Q-5a-u-1). *Réversibilité* : totale (frontal).
+- **C-5a-u-2** (81-5a, mise à jour ; application de C-0-7) — Le bouton « Ajouter la ligne de TVA » d'un groupe d'achat
+  n'est pas offert quand l'écriture porte une ligne sans code sur le compte d'impôt préalable **désigné par le réglage de
+  facturation** (`recoverableAccountId`), comme sur le compte du rôle. *Contexte* : les lignes de l'assistant restent
+  sans code (C-0-7) ; si le compte désigné ne porte pas le rôle `VatRecoverable`, coder la charge à la main offrait une
+  seconde ligne d'impôt préalable sur le compte du rôle (le défaut M-2 de la validation P6, rouvert par C-0-7).
+  *Alternatives* : limite écrite seulement (TVA doublée d'un clic que l'avis « aucune ligne de TVA » invite à faire).
+  *Réversibilité* : totale (fonction pure).
+- **C-5a-u-3** (81-5a, mise à jour) — Sur un compte de rôle différé, le sélecteur de la ligne est désactivé (avec sa
+  phrase `hint`) ; s'il porte déjà un code, il reste **actif** (le remède est « Aucune » ; un autre code choisi y serait
+  refusé par le serveur, `VAT_BASE_LINE_ON_VAT_ACCOUNT`). *Contexte* : C-5-30 (b) offrait *Aucun* seul ; le sélecteur
+  de 81-1d n'a pas ce mode. *Alternatives* : ajouter un mode « Aucune seule » au sélecteur (propriété de plus pour un cas
+  rare). *Réversibilité* : totale.
+- **C-5a-u-4** (81-5a, mise à jour) — Le bouton n'est offert que pour un code de juridiction `CH` ; un code étranger
+  (fixtures seulement, C-1c-13) se code à la main, sa ligne de TVA sur un compte `Foreign*`. *Contexte* : 81-1c ajoute la
+  juridiction et les rôles étrangers sans permettre de créer un code étranger. *Alternatives* : chercher le compte du
+  rôle étranger (non singleton : plusieurs comptes possibles, aucun critère de choix). *Réversibilité* : totale.
+- **C-5a-u-5** (81-5a, mise à jour) — Le taux du bouton et de l'écart se lit dans `atDate.rate` de la liste datée des
+  codes (81-1c AC-12), non par le chargeur `TauxALaDate` de 81-2b, que le formulaire n'instancie plus. *Contexte* : un
+  seul site de vérité, le même que le libellé du sélecteur (C-1d-4) ; un chargeur de moins. *Alternatives* : garder
+  `TauxALaDate` en parallèle (deux lectures du même taux, risque d'écart). *Réversibilité* : totale.
+
+- **C-5a-u-6** (81-5a, validation Pu1) — Sur une ligne dont le compte porte un rôle de TVA due ou d'impôt préalable
+  (`isVatTaxRole`), le sélecteur reçoit `accountType = null` (aucun filtre par type de compte). *Contexte* : le filtre de
+  81-1d range sous les principales d'un compte de passif le seul genre `outside` ; la ligne de TVA saisie sans code, que
+  l'avis du bouton invite à coder, aurait caché `TVA` sous « Autres codes… ». *Alternatives* : laisser le filtre (remède
+  à deux gestes) ; un mode du sélecteur (propriété de plus). *Réversibilité* : totale (frontal).
+- **C-5a-u-7** (81-5a, validation Pu1) — La liste datée du formulaire ne se charge que colonne affichée (au montage si une
+  ligne porte déjà un code, sinon à l'arrivée du statut qui affiche la colonne), jamais pour une société non inscrite dont
+  le jeu est installé. *Contexte* : l'AC-2 la chargeait « aussi au montage », contre l'AC-1 (aucun appel neuf). *Alternatives* :
+  la charger dès qu'un code est actif (un appel de plus pour toute société neuve). *Réversibilité* : totale.
+- **C-5a-dev-1** (81-5a, développement) — L'état d'écran du code d'une ligne est `source` (`read` relu, `chosen` geste ou
+  ligne ajoutée par le bouton, `proposed` proposition), `provenance` et `storedCodeId`, dans `LineVatDraft` ; « Aucune »
+  laisse `codeId = null` avec `source = chosen` (la ligne n'est plus proposée). *Contexte* : la fiche dit « provenance,
+  choisie » sans en fixer la forme. *Alternatives* : deux booléens. *Réversibilité* : totale (état d'écran, jamais envoyé).
+- **C-5a-dev-2** (81-5a, développement) — `CodesALaDate.charger` rend la promesse du chargement lancé (ou `null`), pour que
+  l'envoi attende la liste datée comme le statut et les propositions (AC-2). *Contexte* : le chargeur de 81-1d ne la rendait
+  pas. *Alternatives* : attendre un changement d'`etat` par un effet. *Réversibilité* : totale (additif, appelants
+  inchangés).
+- **C-5a-r1-1** (81-5a, revue de code P1, H-1) — `groupFor` : à défaut d'autre ligne `base` du nouveau code, une ligne
+  rejoint le plus petit groupe **orphelin** de ce code (groupe d'une ligne `tax` de ce code qui n'a plus aucune base),
+  avant de chercher un numéro libre. *Contexte* : une base qui reprenait le code d'une ligne de TVA restée sans base
+  (compte corrigé puis rétabli, code changé puis remis, ligne de TVA codée avant sa base) ouvrait un second groupe ;
+  « Base déclarée » sous la ligne `tax` et le bouton sous la base menaient chacun à une TVA doublée. *Alternatives* :
+  retirer d'office la ligne `tax` orpheline (contre l'AC-4 : jamais retirée d'office) ; un sélecteur de groupe à
+  l'écran (geste de plus pour un cas rare). *Réversibilité* : totale (fonction pure, frontal).
+- **C-5a-r1-2** (81-5a, revue de code P1, M-2) — La colonne « Code TVA » du formulaire passe à 28rem, et le champ du
+  sélecteur porte en `title` son libellé complet (attribut ajouté à `VatCodeSelect`, sans propriété neuve : tous ses
+  emplois en profitent). *Contexte* : le code court et le chiffre, qui distinguent deux codes au nom voisin, étaient
+  coupés ; un champ `input` ne passe pas à la ligne. *Alternatives* : remplacer le champ par une zone qui passe à la
+  ligne (changement du sélecteur de 81-1d, hors périmètre) ; une ligne de texte sous le champ (le formulaire n'écrit
+  aucun libellé, AC-1). *Réversibilité* : totale (présentation).
+- **C-5a-r2-1** (81-5a, revue de code P2, M-1) — Une ligne `tax` qui porte une **base déclarée** n'est jamais un groupe
+  orphelin pour `groupFor` : n'est orphelin que le groupe d'une ligne `tax` du code, sans base dans l'écriture **et sans
+  base déclarée**. *Contexte* : le serveur compare une telle ligne à sa seule base déclarée ; une base ajoutée qui la
+  rejoignait perdait bouton et avis, et la base déclarée disparaissait de l'écran en restant envoyée (TVA absente sans
+  signal). *Alternatives* : vider la base déclarée au rattachement (supprime une saisie). *Réversibilité* : totale
+  (fonction pure, frontal).
+- **C-5a-r2-2** (81-5a, revue de code P2, M-2) — La colonne « Code TVA » repasse de 28rem à 24rem (`w-96`), 18rem (`w-72`) avec la colonne du compte analytique, et le champ
+  du compte (`AccountAutocomplete`) porte en `title` son libellé complet quand il en a un (additif : tous ses emplois
+  en profitent). *Contexte* : à 1280 px, 28rem ne laissait au compte qu'environ 264 px, 88 px avec la colonne projet.
+  *Alternatives* : largeur relative de la colonne (comportement moins prévisible). *Réversibilité* : totale
+  (présentation).
+  *(Annoté en revue de code P3 : C-5a-r2-1 est remplacé par C-0-12. Pour C-5a-r2-2, le `title` du champ du compte suit
+  le seul libellé du compte choisi — non le texte tapé pendant la recherche — et reste absent sans compte (P3, L-3).)*
+
+#### Questions produit (81-5a, mise à jour)
+
+- **Q-5a-u-1** — La fiche de l'écriture doit-elle montrer, pour chaque code, le taux et le chiffre du formulaire à la
+  date de l'écriture (comme le sélecteur), ou seulement le code et son nom clair ? *Proposition suivie* : le code et son
+  nom clair (C-5a-u-1) ; le taux et le chiffre se lisent en modification, dans le sélecteur.

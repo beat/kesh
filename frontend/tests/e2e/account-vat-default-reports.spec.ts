@@ -8,6 +8,7 @@ import {
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { retirerInscriptions } from './helpers/vat-settings';
 
 /**
  * Story 81-5b (AC-5) — le code TVA par défaut d'un compte, et le code de la ligne au grand
@@ -58,29 +59,6 @@ interface Compte {
 	postable: boolean;
 	version: number;
 	defaultVatCodeId?: number;
-}
-
-/** Retire toutes les inscriptions TVA (et les années, qui en dépendent). */
-async function retirerInscriptions(ctx: APIRequestContext) {
-	const lire = async () =>
-		(await (await ctx.get('/api/v1/vat-settings')).json()) as {
-			registrations: { id: number; version: number }[];
-			years: { year: number; version: number }[];
-		};
-	const avant = await lire();
-	for (const y of avant.years) {
-		const r = await ctx.delete(`/api/v1/vat-settings/years/${y.year}`, {
-			data: { version: y.version, reason: 'Nettoyage E2E' },
-		});
-		expect(r.ok(), `suppression de l'année ${y.year} : ${r.status()}`).toBeTruthy();
-	}
-	for (const i of avant.registrations) {
-		const r = await ctx.delete(`/api/v1/vat-settings/registrations/${i.id}`, {
-			data: { version: i.version, reason: 'Nettoyage E2E' },
-		});
-		expect(r.ok(), `suppression de l'inscription ${i.id} : ${r.status()}`).toBeTruthy();
-	}
-	expect((await lire()).registrations).toEqual([]);
 }
 
 async function lireCompte(ctx: APIRequestContext, id: number): Promise<Compte> {

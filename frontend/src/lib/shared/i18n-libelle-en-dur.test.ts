@@ -593,7 +593,19 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `routes/(app)/accounts/vat-defaults/messages.ts`, par `i18nMsg` ; `reasonText` rend `''` pour une
 // raison absente) ; `conforme` **186**, `ecartee` **24**, relevés par la garde (« expected 210 to be
 // 207 »). Périmètre : de la base de la branche (`eeb4bc518`, 207) au commit du code.
-const CANDIDATES_ATTENDUES = 210;
+// **203** (Story 81-6, AC-6, 2026-12-05) : 204 − 2 + 1 (les deux `methodLabel`, de
+// `vat-settings-labels.ts` et de `vat-codes-labels.ts`, retirés ; `vatMethodLabel` de l'assistant
+// partagé `lib/shared/utils/vat-method-label.ts`, par `i18nMsg`, ajouté) ; `conforme` **181**,
+// `ecartee` **22**, relevés par la garde (« expected 203 to be 204 »).
+// **205** (Story 81-5a, AC-11, 2026-12-05) : 203 + 2 (`vatWarningText` de `vat-entry-warnings.ts`,
+// texte d'un avertissement TVA après l'envoi, et `notSubjectText` de `JournalEntryForm.svelte`, avis
+// « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **183**,
+// `ecartee` **22** ; 206 et 184 sur la branche avant la fusion de 81-6, relevés par la garde.
+// **211** (fusion de epic/tva-1-codes — 81-5a, 81-6 — dans epic/82-saisie-recodage, 2026-12-06) :
+// depuis la base commune (204, `conforme` 182, `ecartee` 22), +6 côté 82 (210 ; +4 conformes,
+// +2 écartées) et +1 côté TVA-1 (205 ; +1 conforme) : **211**, `conforme` **187**, `ecartee` **24**,
+// à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 211;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1110,7 +1122,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 24, conforme: 186 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 24, conforme: 187 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1379,7 +1391,12 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// Story 81-1d (#394, AC-2, C-1d-4) : `CodesALaDate`, le chargeur daté des codes TVA, au patron
 	// de `TauxALaDate`. Ses méthodes (`charger`, `chargerParDefaut`, `recharger`, `#lancer`) ne
 	// rendent aucun libellé ; les libellés sont les fonctions libres de `vat-code-select.ts`.
+	// Story 81-5a (T3) : `VatEntry`, l'orchestration TVA du formulaire d'écriture (une instance par
+	// formulaire, patron de `TauxALaDate`). Ses méthodes (`loadStatus`, `loadCodes`, `propose`,
+	// `cancel`, `reset`, l'accesseur `registration`) ne rendent aucun libellé — un état
+	// d'inscription, jamais un texte ; les avis sont écrits par le formulaire.
 	const CLASSES_ADMISES: readonly string[] = [
+		'src/lib/features/journal-entries/vat-entry.svelte.ts',
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
 		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
 		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',

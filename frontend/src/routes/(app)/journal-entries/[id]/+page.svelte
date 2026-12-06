@@ -38,6 +38,10 @@
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
+	// Story 81-5a (AC-1, AC-10) — les codes TVA de la société (liste sans date).
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { foreignLineLabel } from '$lib/features/journal-entries/fx-display';
 	import { canDeleteEntry } from '$lib/features/journal-entries/form-helpers';
@@ -90,6 +94,12 @@
 	let accountsLoadError = $state(false);
 	let accountsById = $derived(new Map(accounts.map((a) => [a.id, a])));
 	let projectsById = $state<Map<number, ProjectResponse>>(new Map());
+	/**
+	 * Story 81-5a (AC-1, AC-10) — chargée **une seule fois**, au lot de l'ouverture : sert la
+	 * colonne « Code TVA » de la fiche et le formulaire de modification (`[]` sur un échec).
+	 */
+	let vatCodes = $state<VatCodeResponse[]>([]);
+	const vatCodesById = $derived(new Map(vatCodes.map((c) => [c.id, c])));
 	let loading = $state(true);
 	let errorMsg = $state('');
 
@@ -259,10 +269,11 @@
 			// Seule l'écriture elle-même est requise : un échec des référentiels
 			// (comptes, projets) dégrade l'affichage (`#id` en fallback) sans
 			// casser la page — même tolérance que la page liste (allSettled).
-			const [entryResult, accountsResult, projectsResult] = await Promise.allSettled([
+			const [entryResult, accountsResult, projectsResult, vatCodesResult] = await Promise.allSettled([
 				getJournalEntry(id),
 				fetchAccounts(true),
-				listProjects(true)
+				listProjects(true),
+				listVatCodes()
 			]);
 			if (entryResult.status === 'rejected') {
 				const err = entryResult.reason;
@@ -280,6 +291,7 @@
 			if (projectsResult.status === 'fulfilled') {
 				projectsById = new Map(projectsResult.value.map((p) => [p.id, p]));
 			}
+			vatCodes = vatCodesResult.status === 'fulfilled' ? vatCodesResult.value : [];
 		} finally {
 			loading = false;
 		}
@@ -298,6 +310,8 @@
 	// Colonne projet affichée seulement si au moins une ligne est taguée —
 	// les écritures non-analytiques gardent leur affichage d'avant.
 	let hasProjects = $derived((entry?.lines ?? []).some((l) => l.projectId !== null));
+	/** Story 81-5a (AC-10) — colonne « Code TVA » si une ligne porte un code. */
+	const hasVatCodes = $derived((entry?.lines ?? []).some((l) => l.vat !== undefined));
 
 	/** Blanchit les montants nuls (convention comptable : débit OU crédit par ligne). */
 	function fmtAmount(v: string): string {
@@ -642,6 +656,7 @@
 		entryFiscalYear={editFiscalYear}
 		{multiCurrency}
 		companyFx={pageCompany}
+		{vatCodes}
 		onSuccess={onEditSaved}
 		onCancel={() => (editing = false)}
 		onStale={onEditStale}
@@ -758,6 +773,10 @@
 				{/if}
 				<th class="py-2 pr-2 w-36 text-right">Débit</th>
 				<th class="py-2 pr-2 w-36 text-right">Crédit</th>
+				{#if hasVatCodes}
+					<!-- Story 81-5a (AC-10) — après le crédit, avant « Lettrage », qui reste la dernière. -->
+					<th class="py-2 pr-2">{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}</th>
+				{/if}
 				<!-- Story 15-1c-ii (AC9) — la dernière colonne : le code d'une ligne
 				     lettrée, en lien vers son groupe ; rien pour une ligne ouverte. -->
 				<th class="py-2 pl-2">{i18nMsg('journal-entries-column-lettering', 'Lettrage')}</th>
@@ -806,6 +825,26 @@
 					{/if}
 					<td class="py-2 pr-2 text-right font-mono">{fmtAmount(line.debit)}</td>
 					<td class="py-2 pr-2 text-right font-mono">{fmtAmount(line.credit)}</td>
+					{#if hasVatCodes}
+						<td class="py-2 pr-2" data-testid="entry-line-vat-{line.id}">
+							{#if line.vat}
+								{@const code = vatCodesById.get(line.vat.codeId)}
+								<span title={code ? codeLabel(code) : undefined}>{code ? code.code : `#${line.vat.codeId}`}</span>
+								{#if line.vat.role === 'tax' || line.vat.role === 'tax_deferred'}
+									<span class="text-text-muted">
+										· {i18nMsg('journal-entries-vat-role-tax', 'TVA')}
+									</span>
+								{/if}
+								{#if line.vat.baseAmount !== undefined}
+									<span class="block text-xs text-text-muted">
+										{i18nMsg('journal-entries-vat-entry-base', 'Base déclarée { $amount }', {
+											amount: fmtAmount(line.vat.baseAmount)
+										})}
+									</span>
+								{/if}
+							{/if}
+						</td>
+					{/if}
 					<td class="py-2 pl-2" data-testid="entry-line-lettering-{line.id}">
 						{#if line.letteringCode}<LetteringCodeLink code={line.letteringCode} />{/if}
 					</td>
@@ -817,6 +856,7 @@
 				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>Total</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalDebit)}</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalCredit)}</td>
+				{#if hasVatCodes}<td class="py-3"></td>{/if}
 				<td class="py-3"></td>
 			</tr>
 		</tfoot>

@@ -28,6 +28,7 @@ import {
 	deleteVatCode,
 	installSwissSet,
 	payloadOf,
+	proposeVatCode,
 } from './vat-codes.api';
 import type { VatCodeResponse } from './vat-codes.types';
 
@@ -112,5 +113,16 @@ describe('client API des codes TVA', () => {
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
 			version: 3,
 		});
+	});
+});
+
+// Story 81-5a (AC-3) — la proposition du code d'un compte à une date (81-4b).
+describe('proposeVatCode', () => {
+	beforeEach(() => get.mockReset());
+	it('GET /vat-codes/proposal avec le compte et la date, réponse telle quelle', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: 7, source: 'account', method: 'effective' });
+		const r = await proposeVatCode(12, '2026-03-10');
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?accountId=12&date=2026-03-10');
+		expect(r).toEqual({ vatCodeId: 7, source: 'account', method: 'effective' });
 	});
 });
