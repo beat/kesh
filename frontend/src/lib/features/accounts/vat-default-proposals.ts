@@ -48,14 +48,22 @@ export function basculerAppliquer(choix: ChoixDefauts, accountId: number, on: bo
 }
 
 /**
- * Les lignes affichées : celles qui ont une proposition de code ; toutes avec le filtre
- * « afficher aussi les comptes sans proposition ».
+ * Les lignes affichées : celles qui ont une proposition de code, et celles où l'utilisateur a
+ * choisi un code ; toutes avec le filtre « afficher aussi les comptes sans proposition ».
+ *
+ * Une ligne sans proposition à laquelle on a choisi un code reste affichée quand on referme le
+ * filtre (revue de code P1, L-2) : ce que « Appliquer » enverra est toujours sous les yeux,
+ * aucun choix n'est abandonné en silence.
  */
 export function lignesVisibles(
 	accounts: readonly VatDefaultProposalAccount[],
 	afficherSansProposition: boolean,
+	choix: ChoixDefauts = {},
 ): VatDefaultProposalAccount[] {
-	return accounts.filter((a) => afficherSansProposition || a.proposal.vatCodeId !== null);
+	return accounts.filter(
+		(a) =>
+			afficherSansProposition || a.proposal.vatCodeId !== null || (choix[a.accountId]?.code ?? null) !== null,
+	);
 }
 
 /** Les éléments à envoyer : les lignes données, cochées, avec un code. */

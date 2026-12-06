@@ -5333,6 +5333,7 @@ accounts-vat-defaults-show-all = Mostra anche i conti senza proposta
 accounts-vat-defaults-apply = Applica ({ $count })
 accounts-vat-defaults-excluded = { $total } conto/i non elencato/i: { $withDefault } con un codice predefinito, { $vatAccounts } conto/i IVA, { $notPostable } non imputabile/i, { $archived } archiviato/i.
 accounts-vat-defaults-empty = Nessun conto da proporre.
+accounts-vat-defaults-codes-error = Non è stato possibile caricare l'elenco dei codici IVA: ricaricate la pagina.
 accounts-vat-defaults-col-apply = Applica
 accounts-vat-defaults-col-number = Numero
 accounts-vat-defaults-col-name = Nome

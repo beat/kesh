@@ -53,7 +53,7 @@
 	let codes = $derived(codesLoader.liste);
 	const locale = $derived(i18nLocale());
 
-	let lignes = $derived(data ? lignesVisibles(data.accounts, afficherTout) : []);
+	let lignes = $derived(data ? lignesVisibles(data.accounts, afficherTout, choix) : []);
 	let aAppliquer = $derived(nombreAAppliquer(lignes, choix));
 
 	async function charger() {
@@ -76,7 +76,11 @@
 		}
 	});
 
-	/** Le libellé de la proposition : le code proposé, ou « Aucun » avec la raison. */
+	/**
+	 * Le libellé de la proposition : le code proposé, ou « Aucun » avec la raison. Tant que la
+	 * liste des codes est en vol, « Chargement… » ; liste illisible (ou code absent), un tiret —
+	 * jamais l'identifiant brut (revue de code P1, L-3) : l'échec est dit au-dessus du tableau.
+	 */
 	function propositionTexte(a: VatDefaultProposalAccount): string {
 		const id = a.proposal.vatCodeId;
 		if (id === null) {
@@ -85,7 +89,8 @@
 			});
 		}
 		const code = codes.find((c) => c.id === id);
-		return code ? libelleOption(code, locale) : String(id);
+		if (code) return libelleOption(code, locale);
+		return codesLoader.etat === 'loading' ? i18nMsg('common-loading', 'Chargement…') : '—';
 	}
 
 	async function appliquer() {
@@ -190,6 +195,15 @@
 		)}
 	</p>
 
+	{#if codesLoader.etat === 'error'}
+		<p class="mb-3 text-sm text-red-800" role="alert" data-testid="account-vat-defaults-codes-error">
+			{i18nMsg(
+				'accounts-vat-defaults-codes-error',
+				"La liste des codes TVA n'a pas pu être chargée : rechargez la page.",
+			)}
+		</p>
+	{/if}
+
 	{#if lignes.length === 0}
 		<p class="text-sm text-text-muted" data-testid="account-vat-defaults-empty">
 			{i18nMsg('accounts-vat-defaults-empty', 'Aucun compte à proposer.')}
@@ -230,7 +244,14 @@
 							<td class="px-3 py-2 text-xs text-text-muted" data-testid="account-vat-defaults-source-{a.accountId}">
 								{sourceText(a.proposal.source)}
 							</td>
-							<td class="min-w-64 px-3 py-2">
+							<!-- Revue de code P1 : L-1, le libellé entier du code (taux, code, chiffre)
+							     tient dans le champ ; L-4, une ligne décochée garde son code, atténué :
+							     il ne partira pas. -->
+							<td
+								class="min-w-[30rem] px-3 py-2 {c.appliquer ? '' : 'opacity-50'}"
+								data-testid="account-vat-defaults-code-cell-{a.accountId}"
+								data-applied={c.appliquer ? 'true' : 'false'}
+							>
 								<VatCodeSelect
 									value={c.code}
 									stored={null}

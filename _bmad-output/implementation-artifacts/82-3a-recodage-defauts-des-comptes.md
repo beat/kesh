@@ -772,6 +772,8 @@ base de démonstration de l'E2E ; les autres images du dossier viennent des spec
 - `crates/kesh-db/src/repositories/accounts.rs`
 - `crates/kesh-db/src/repositories/companies.rs`
 - `crates/kesh-db/src/repositories/vat_codes.rs`
+- `crates/kesh-db/src/pool.rs` (revue de code P1 : `begin_read_committed`)
+- `crates/kesh-api/tests/services_motif.rs` (revue de code P1 : exception du faux rouge `kesh_db::pool::`)
 - `crates/kesh-api/src/lib.rs`
 - `crates/kesh-api/src/routes/accounts.rs`
 - `crates/kesh-api/src/errors.rs`
@@ -1001,3 +1003,58 @@ base de démonstration de l'E2E ; les autres images du dossier viennent des spec
   `build` vert ; **E2E partiel** (`e2e-1/`, port 3823) : `account-vat-defaults.spec.ts` (neuve),
   `accounts.spec.ts`, `account-vat-default-reports.spec.ts`, `accounts-groups.spec.ts` — **16 passés**, 0 échec.
   Aucune migration. Écarts et choix : Dev Agent Record et C-82-3a-17 à C-82-3a-23. **Statut `review`.**
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt `82-3a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**, tous dans le périmètre, tous corrigés en un lot ; aucun rejeté. Chaque
+  prémisse relue au code avant correction.
+  - **M-1** (`accountId` ≤ 0 → `SAVEPOINT sp_-1`, erreur 1064, `500` global ; prémisse lue :
+    `routes/accounts.rs` `let point = format!("sp_{}", item.account_id);`, aucun contrôle de signe) : refus de
+    forme `400 VALIDATION_ERROR` pour `accountId` nul ou négatif dans le handler, après les refus de taille et
+    avant le tri ; le point de sauvegarde est nommé par le **rang** de l'élément (`sp_{rang}`), jamais par une
+    donnée reçue. Tests : `refus_de_forme` (−1 en tête d'un lot de deux, 0 seul) et `cles_et_roles` (la clé
+    `read-write` reste à `403` avant lui). Rouge sans le correctif, constaté : `INTERNAL_ERROR` au lieu de `400`
+    (`e823a/review-p1-rouge.log`).
+  - **M-2** (instantané `REPEATABLE READ` figé par la première lecture sans verrou ; prémisse lue :
+    `apply_one_vat_default` lit par `find_by_id_in_company` sans verrou, `has_active_children` est un
+    `SELECT COUNT(*)` sans verrou, la création d'un sous-compte passe le parent non imputable sans changer sa
+    version) : la transaction du lot s'ouvre en **`READ COMMITTED`** par une fonction neuve,
+    `kesh_db::pool::begin_read_committed` (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED` pour la seule
+    transaction suivante, puis `BEGIN` ; connexion fermée si le `SET` échoue). Choisie plutôt que des lectures
+    verrouillantes : elle ne change ni l'ordre des verrous ni le `PUT`, et couvre aussi le code désactivé pendant
+    le lot ; aucune garde du chemin (défaut seul) ne repose sur un verrou d'intervalle (doc de la fonction :
+    format de journal binaire `ROW`/`MIXED` requis, `ROW` est celui du manuel d'administration). Test neuf
+    `sous_compte_cree_pendant_le_lot` : la création (non validée) tient le parent, le lot l'attend sous
+    `FOR UPDATE`, la création validée, le parent doit rester non imputable — **rouge sans le correctif**,
+    constaté (« un compte qui a un sous-compte actif ne redevient pas imputable »). Garde `services_motif`
+    (AC10 v-1) : faux rouge du chemin `kesh_db::pool::` déclaré en exception, comme ses deux précédents.
+    `MULTI-TENANT-SCOPING-PATTERNS.md` (isolation, `sp_<rank>`) et `api-external.md` (refus de forme, état jugé
+    au moment de l'élément) suivent.
+  - **L-1** (« Code retenu » tronqué à 1280 px) : cellule `min-w-[30rem]` ; E2E : le libellé tient dans le champ
+    (`scrollWidth <= clientWidth`) ; capture `04-correction` (libellés entiers).
+  - **L-2** (choix abandonné en refermant le filtre) : `lignesVisibles` garde une ligne sans proposition à
+    laquelle un code est choisi (« Aucune » la rend au filtre) — ce qui part reste sous les yeux. Vitest (fonction
+    et page) ; E2E pas 3 bis, capture `03b-filtre-referme-choix-garde`.
+  - **L-3** (identifiant brut pendant le chargement des codes) : « Chargement… » tant que la liste est en vol, un
+    tiret sinon, et un message d'échec au-dessus du tableau (clé neuve `accounts-vat-defaults-codes-error`,
+    quatre locales). Vitest.
+  - **L-4** (ligne décochée qui garde son code) : cellule atténuée (`opacity-50`, `data-applied`). Vitest ; E2E ;
+    capture `04-correction` (6500).
+  - **L-5** (juridiction absente du manuel) : `plan-comptable.tex` — « un code suisse, actif, de la méthode
+    effective… ; un code d'une autre juridiction n'est jamais proposé ».
+  - Symptômes grepés : `sp_<accountId>` (seul site hors fiches, `MULTI-TENANT-SCOPING-PATTERNS.md`, corrigé ;
+    les fiches 82-3b et 82-4a prescrivent `sp_<entryId>` et une transaction par défaut — signalé à
+    l'orchestrateur, non touchées), `accountId en double` (liste des refus d'`api-external.md`), « actif de la
+    méthode effective » (manuel, catalogue fr, `messages.ts` : seul le manuel énonçait le critère).
+  - **Hors périmètre, texte d'issue proposé** (aucune ouverte) : `accounts::apply_groups` (46-5a) enchaîne des
+    `update_in_tx` dans une transaction `REPEATABLE READ` ; à la lecture, ses comptes sont tous verrouillés
+    `FOR UPDATE` avant la première lecture sans verrou, ce qui ferme le scénario de M-2 pour ses membres — à
+    auditer plutôt qu'à corriger.
+  - `sitesTotal` 4518 → **4520** (+2, relevé par la garde).
+  - **Gates réellement exécutés** : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets
+    -D warnings` vert (`review-p1-clippy.log`, rejoué après l'exception `services_motif` : `review-p1-clippy-b.log`) ;
+    **nextest complète** (base remise à zéro, dev4, `review-p1.log`) : **7971 exécutés, 7970 passés, 1 échec,
+    20 ignorés** — l'échec, `services_motif::ac10_v1_aucun_acces_au_pool_hors_des_services`, est le faux rouge
+    corrigé ensuite (test seul) ; puis nextest ciblée `binary(services_motif) | binary(account_vat_defaults_e2e)`
+    **44/44** (`review-p1-cible.log`) ; **gate frontend** (`review-p1-b/`) : `check` 0 erreur (31 avertissements,
+    hors fichiers de la story), `lint-i18n-ownership` vert, `test:unit` **419 fichiers, 7366 tests** passés,
+    `build` vert ; **E2E partiel** (`e2e-review-p1/`, port 3823) : `account-vat-defaults.spec.ts` et
+    `accounts.spec.ts` — **13 passés**, 0 échec ; captures `e823a/captures-review-p1/`.

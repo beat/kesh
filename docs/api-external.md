@@ -1777,8 +1777,8 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 ```
 
 - `accountId`, `version` (celle de la proposition) et `vatCodeId` **exigés**, entiers. Accepter = renvoyer le code proposé, corriger = en envoyer un autre, **laisser vide = ne pas envoyer le compte**.
-- **Ordre des refus globaux** : authentification (clé `read` → `403 API_KEY_READ_ONLY`) → lecture du corps (corps illisible, champ absent ou d'un autre type → `400 VALIDATION_ERROR`, jamais `422`) → clé `read-write` → `403 API_KEY_OPERATION_FORBIDDEN` → forme : `accounts` vide, plus de **500** éléments, `accountId` en double → `400 VALIDATION_ERROR`. Rien n'est écrit.
-- **Le lot** : une transaction, les comptes par `accountId` croissant, **un refus par élément n'annule pas les autres**. Réponse `200` :
+- **Ordre des refus globaux** : authentification (clé `read` → `403 API_KEY_READ_ONLY`) → lecture du corps (corps illisible, champ absent ou d'un autre type → `400 VALIDATION_ERROR`, jamais `422`) → clé `read-write` → `403 API_KEY_OPERATION_FORBIDDEN` → forme : `accounts` vide, plus de **500** éléments, `accountId` nul ou négatif, `accountId` en double → `400 VALIDATION_ERROR`. Rien n'est écrit.
+- **Le lot** : une transaction, les comptes par `accountId` croissant, **un refus par élément n'annule pas les autres** ; chaque compte est jugé sur l'état validé au moment où il est traité, comme par un `PUT /accounts/{id}` seul. Réponse `200` :
 
 ```json
 { "accepted": [ { "accountId": 41, "version": 4, "defaultVatCodeId": 7 } ],

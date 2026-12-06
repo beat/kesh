@@ -123,7 +123,7 @@ test.afterEach(async ({ page }) => {
 test('proposer, corriger, laisser vide, appliquer ; un refus par compte', async ({ page }, testInfo) => {
 	await login(page);
 	const ctx = await authedApiContext(page);
-	let vente: Code, investissement: Code, venteReduite: Code;
+	let vente: Code, investissement: Code, venteReduite: Code, materiel: Code;
 	let c3000: Compte, c1500: Compte, c3200: Compte, c5000: Compte, c6500: Compte, c4000: Compte;
 	try {
 		await retirerInscriptions(ctx);
@@ -133,6 +133,7 @@ test('proposer, corriger, laisser vide, appliquer ; un refus par compte', async 
 		vente = codePar(codes, 'sale', null, 'normal');
 		venteReduite = codePar(codes, 'sale', null, 'reduced');
 		investissement = codePar(codes, 'purchase', 405, 'normal');
+		materiel = codePar(codes, 'purchase', 400, 'normal');
 		const annee = Number(todayInZurich().slice(0, 4));
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
 			data: { registeredFrom: `${annee - 1}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
@@ -171,14 +172,34 @@ test('proposer, corriger, laisser vide, appliquer ; un refus par compte', async 
 	await expect(page.getByTestId('account-vat-defaults-row-5000')).toBeVisible();
 	await expect(page.getByTestId(`account-vat-defaults-apply-${c5000.id}`)).toBeDisabled();
 	await page.screenshot({ path: capturePath(testInfo, '03-filtre-ouvert'), fullPage: true });
+
+	// 3 bis (revue de code P1, L-2). Un code choisi pour 5000 filtre ouvert : le filtre refermé,
+	// la ligne reste affichée, cochée — ce qu'« Appliquer » enverra reste sous les yeux. Puis
+	// « Aucune » la rend au filtre (5000 reste ainsi sans défaut, comme le parcours l'attend).
+	const champ5000 = page.getByTestId(`vat-defaults-${c5000.id}-vat-code`);
+	await champ5000.click();
+	await page.getByTestId(`vat-defaults-${c5000.id}-vat-code-option-${materiel.code}`).click();
 	await page.getByTestId('account-vat-defaults-show-all').uncheck();
+	await expect(page.getByTestId('account-vat-defaults-row-5000')).toBeVisible();
+	await expect(page.getByTestId(`account-vat-defaults-apply-${c5000.id}`)).toBeChecked();
+	await page.screenshot({ path: capturePath(testInfo, '03b-filtre-referme-choix-garde'), fullPage: true });
+	await champ5000.click();
+	await page.getByTestId(`vat-defaults-${c5000.id}-vat-code-none`).click();
+	await expect(page.getByTestId('account-vat-defaults-row-5000')).toHaveCount(0);
 
 	// 4. Corriger 3200 vers la vente au taux réduit ; laisser 6500 vide.
 	const champ = page.getByTestId(`vat-defaults-${c3200.id}-vat-code`);
 	await champ.click();
 	await page.getByTestId(`vat-defaults-${c3200.id}-vat-code-option-${venteReduite.code}`).click();
 	await expect(champ).toHaveValue(new RegExp(`\\(${venteReduite.code}\\b`));
+	// Revue de code P1, L-1 : le libellé entier du code retenu tient dans le champ.
+	await expect.poll(() => champ.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	await page.getByTestId(`account-vat-defaults-apply-${c6500.id}`).uncheck();
+	// Revue de code P1, L-4 : décochée, la ligne garde son code, atténué.
+	await expect(page.getByTestId(`account-vat-defaults-code-cell-${c6500.id}`)).toHaveAttribute(
+		'data-applied',
+		'false',
+	);
 	await page.screenshot({ path: capturePath(testInfo, '04-correction'), fullPage: true });
 
 	// 5. Un compte changé entre l'affichage et l'envoi : 4000, renommé par l'API.

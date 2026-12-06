@@ -149,3 +149,50 @@ pub fn pool_lecture_seule(
         .after_release(|_conn, _meta| Box::pin(async move { Ok(false) }))
         .connect_lazy_with((*depuis.connect_options()).clone())
 }
+
+/// Niveau d'isolation de la seule transaction suivante (protocole texte) —
+/// [`begin_read_committed`].
+const SET_READ_COMMITTED: &str = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
+
+/// Ouvre une transaction `READ COMMITTED` sur une connexion du pool — Story
+/// 82-3a, revue de code P1 (M-2).
+///
+/// **Pour quoi** : une transaction qui enchaîne plusieurs modifications
+/// indépendantes (un lot, un élément après l'autre) et dont chaque élément doit
+/// juger l'état **validé courant**, comme le ferait la même modification seule.
+/// Sous le `REPEATABLE READ` par défaut, la **première** lecture non
+/// verrouillante fige la vue de toute la transaction : un élément traité plus
+/// tard lit, hors de ses lectures verrouillantes, l'état d'avant le lot — p. ex.
+/// la normalisation de `postable` de
+/// [`crate::repositories::accounts::update_in_tx`], qui compte les sous-comptes
+/// actifs sans verrou, ne voyait pas un sous-compte créé pendant le lot et
+/// rendait imputable un compte de regroupement. Sous `READ COMMITTED`, chaque
+/// lecture non verrouillante voit le dernier état validé : chaque élément
+/// retrouve la garantie de la modification seule.
+///
+/// ⚠️ `READ COMMITTED` ne prend pas de verrous d'intervalle : une garde qui
+/// compterait sur eux (unicité vérifiée par une lecture verrouillante d'une
+/// ligne absente) n'est plus protégée. À n'employer que pour des
+/// modifications qui n'en dépendent pas. Avec la journalisation binaire, le
+/// format doit être `ROW` ou `MIXED` (`ROW` est celui du manuel
+/// d'administration) : en `STATEMENT`, MariaDB refuse les écritures d'une
+/// transaction `READ COMMITTED`.
+///
+/// `SET TRANSACTION` **sans** `SESSION` ne vaut que pour la transaction
+/// suivante : la connexion rendue au pool garde le niveau de sa session. Échec
+/// du `SET` : la connexion est marquée pour fermeture. Échec du `BEGIN`
+/// (connexion déjà cédée à sqlx) : le niveau « pour la prochaine transaction »
+/// peut rester posé, résidu assumé comme pour [`crate::snapshot::ReadSnapshot`]
+/// (même dépendance à `sqlx::Transaction::begin`, documentée là).
+pub async fn begin_read_committed(
+    pool: &MySqlPool,
+) -> Result<sqlx::Transaction<'static, sqlx::MySql>, DbError> {
+    let mut conn = pool.acquire().await.map_err(map_db_error)?;
+    if let Err(e) = (&mut *conn).execute(SET_READ_COMMITTED).await {
+        conn.close_on_drop();
+        return Err(map_db_error(e));
+    }
+    sqlx::Transaction::begin(conn, None)
+        .await
+        .map_err(map_db_error)
+}

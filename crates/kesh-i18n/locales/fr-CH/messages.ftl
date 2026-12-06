@@ -5419,6 +5419,7 @@ accounts-vat-defaults-show-all = Afficher aussi les comptes sans proposition
 accounts-vat-defaults-apply = Appliquer ({ $count })
 accounts-vat-defaults-excluded = { $total } compte(s) non listé(s) : { $withDefault } avec un code par défaut, { $vatAccounts } compte(s) de TVA, { $notPostable } non imputable(s), { $archived } archivé(s).
 accounts-vat-defaults-empty = Aucun compte à proposer.
+accounts-vat-defaults-codes-error = La liste des codes TVA n'a pas pu être chargée : rechargez la page.
 accounts-vat-defaults-col-apply = Appliquer
 accounts-vat-defaults-col-number = Numéro
 accounts-vat-defaults-col-name = Nom

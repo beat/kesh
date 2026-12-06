@@ -157,6 +157,46 @@ describe('page Codes TVA par défaut', () => {
 		);
 	});
 
+	it('revue P1, L-2 : un code choisi filtre ouvert reste affiché et envoyé quand on referme le filtre', async () => {
+		await rendu();
+		await fireEvent.click(screen.getByTestId('account-vat-defaults-show-all'));
+		await fireEvent.click(screen.getByTestId('vat-defaults-40-vat-code'));
+		await fireEvent.mouseDown(screen.getByTestId(`vat-defaults-40-vat-code-option-${INVESTISSEMENT.code}`));
+		await fireEvent.click(screen.getByTestId('account-vat-defaults-show-all'));
+		expect(screen.getByTestId('account-vat-defaults-row-5000')).toBeTruthy();
+		expect(apply().textContent).toContain('Appliquer (4)');
+		await fireEvent.click(apply());
+		await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(1));
+		const corps = api.apply.mock.calls[0][0] as { accounts: { accountId: number; vatCodeId: number }[] };
+		expect(corps.accounts).toContainEqual({ accountId: 40, version: 1, vatCodeId: INVESTISSEMENT.id });
+	});
+
+	it('revue P1, L-3 : liste des codes en vol, « Chargement… » ; en échec, un message et jamais l’identifiant', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		vat.codes.mockReturnValue(new Promise((_r, rej) => (rejeter = rej)));
+		render(Page);
+		await screen.findByTestId('account-vat-defaults-row-1500');
+		expect(screen.getByTestId('account-vat-defaults-proposal-10').textContent).toContain('Chargement…');
+		expect(screen.queryByTestId('account-vat-defaults-codes-error')).toBeNull();
+		rejeter(new Error('réseau'));
+		expect((await screen.findByTestId('account-vat-defaults-codes-error')).textContent).toContain(
+			"La liste des codes TVA n'a pas pu être chargée",
+		);
+		const texte = screen.getByTestId('account-vat-defaults-proposal-10').textContent ?? '';
+		expect(texte).not.toContain(String(INVESTISSEMENT.id));
+		expect(texte.trim()).toBe('—');
+	});
+
+	it('revue P1, L-4 : une ligne décochée garde son code, atténué', async () => {
+		await rendu();
+		const cellule = screen.getByTestId('account-vat-defaults-code-cell-30');
+		expect(cellule.dataset.applied).toBe('true');
+		expect(cellule.className).not.toContain('opacity-50');
+		await fireEvent.click(screen.getByTestId('account-vat-defaults-apply-30'));
+		expect(cellule.dataset.applied).toBe('false');
+		expect(cellule.className).toContain('opacity-50');
+	});
+
 	it('plus de 500 lignes cochées : des appels séquentiels de 500 au plus', async () => {
 		const accounts = Array.from({ length: 501 }, (_, i) => ({
 			accountId: i + 1,

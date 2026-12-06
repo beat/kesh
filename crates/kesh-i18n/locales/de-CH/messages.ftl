@@ -5332,6 +5332,7 @@ accounts-vat-defaults-show-all = Auch Konten ohne Vorschlag anzeigen
 accounts-vat-defaults-apply = Anwenden ({ $count })
 accounts-vat-defaults-excluded = { $total } Konto/Konten nicht aufgeführt: { $withDefault } mit Standard-Code, { $vatAccounts } MWST-Konto/Konten, { $notPostable } nicht bebuchbar, { $archived } archiviert.
 accounts-vat-defaults-empty = Kein Konto vorzuschlagen.
+accounts-vat-defaults-codes-error = Die Liste der MWST-Codes konnte nicht geladen werden: Laden Sie die Seite neu.
 accounts-vat-defaults-col-apply = Anwenden
 accounts-vat-defaults-col-number = Nummer
 accounts-vat-defaults-col-name = Name

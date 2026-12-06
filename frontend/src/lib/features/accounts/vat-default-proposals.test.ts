@@ -78,6 +78,18 @@ describe('vat-default-proposals', () => {
 		expect(lignesVisibles(lignes, true).map((l) => l.accountId)).toEqual([1, 2]);
 	});
 
+	it('le filtre refermé garde la ligne sans proposition à laquelle un code est choisi, et l’envoie', () => {
+		const lignes = [ligne(1, 7), ligne(2, null), ligne(3, null)];
+		const choix = choisirCode(choixInitiaux(lignes), 2, 12);
+		const visibles = lignesVisibles(lignes, false, choix);
+		expect(visibles.map((l) => l.accountId)).toEqual([1, 2]);
+		expect(nombreAAppliquer(visibles, choix)).toBe(2);
+		// décochée, elle garde son code et reste affichée ; « Aucune » la rend au filtre
+		const decochee = basculerAppliquer(choix, 2, false);
+		expect(lignesVisibles(lignes, false, decochee).map((l) => l.accountId)).toEqual([1, 2]);
+		expect(lignesVisibles(lignes, false, choisirCode(choix, 2, null)).map((l) => l.accountId)).toEqual([1]);
+	});
+
 	it('le total des exclus', () => {
 		expect(totalExclus({ withDefault: 1, vatAccounts: 2, notPostable: 3, archived: 4 })).toBe(10);
 	});

@@ -1361,19 +1361,32 @@ async fn apply_one_vat_default(
 
 /// Une tentative du lot : une transaction, les éléments par `accountId`
 /// croissant (ordre des verrous), un point de sauvegarde par élément.
+///
+/// La transaction est en **`READ COMMITTED`** (revue de code P1, M-2) : sous
+/// `REPEATABLE READ`, la première lecture sans verrou figeait la vue de tout le
+/// lot, et un élément traité plus tard jugeait l'état d'avant le lot — un
+/// sous-compte créé entre-temps échappait à la normalisation de `postable`
+/// d'`update_in_tx` (compte de regroupement rendu imputable), un code
+/// désactivé entre-temps passait. Chaque élément lit ainsi le dernier état
+/// validé, comme le `PUT /accounts/{id}` seul. Aucune garde du chemin
+/// (défaut du code seul : ni rôle, ni parent, ni devise, ni miroir ne
+/// changent) ne repose sur un verrou d'intervalle.
+///
+/// Le point de sauvegarde est nommé par le **rang** de l'élément, jamais par
+/// une donnée reçue (revue de code P1, M-1).
 async fn apply_vat_defaults_once(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     user_id: i64,
     items: &[VatDefaultItem],
 ) -> Result<ApplyVatDefaultsResponse, AppError> {
-    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let mut tx = kesh_db::pool::begin_read_committed(pool).await?;
     let mut reponse = ApplyVatDefaultsResponse {
         accepted: Vec::new(),
         failed: Vec::new(),
     };
-    for item in items {
-        let point = format!("sp_{}", item.account_id);
+    for (rang, item) in items.iter().enumerate() {
+        let point = format!("sp_{rang}");
         sqlx::query(&format!("SAVEPOINT {point}"))
             .execute(&mut *tx)
             .await
@@ -1422,6 +1435,14 @@ pub async fn apply_vat_defaults(
         return Err(AppError::Validation(format!(
             "accounts: {MAX_VAT_DEFAULTS_PER_REQUEST} éléments au plus"
         )));
+    }
+    // Revue de code P1, M-1 : un identifiant nul ou négatif est un défaut de
+    // forme du corps, refusé avant toute transaction (patron de
+    // `reconciliation::accept_batch`).
+    if req.accounts.iter().any(|i| i.account_id <= 0) {
+        return Err(AppError::Validation(
+            "accounts: accountId doit être un entier positif".into(),
+        ));
     }
     let mut items = req.accounts;
     items.sort_by_key(|i| i.account_id);

@@ -35,8 +35,8 @@ use kesh_core::chart_of_accounts::load_chart;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{
-    Language, NewCompany, NewFiscalYear, NewJournalEntry, NewJournalEntryLine, NewUser, OrgType,
-    Role, VatRegistrationFields,
+    AccountType, Language, NewAccount, NewCompany, NewFiscalYear, NewJournalEntry,
+    NewJournalEntryLine, NewUser, OrgType, Role, VatRegistrationFields,
 };
 use kesh_db::repositories::{
     accounts, companies, fiscal_years, journal_entries, users, vat_codes, vat_settings,
@@ -814,9 +814,11 @@ async fn refus_par_element(pool: MySqlPool) {
     assert_eq!(ordre, trie);
 }
 
-/// Refus de forme par la session : vide, 501 éléments, doublon → `400` ;
-/// champ absent ou chaîne au lieu d'un entier → `400 VALIDATION_ERROR`
-/// (jamais `422`). Rien n'est écrit.
+/// Refus de forme par la session : vide, 501 éléments, doublon, `accountId`
+/// nul ou négatif → `400` (revue de code P1, M-1 : un `accountId` négatif
+/// faisait échouer tout le lot en `500` sur le nom de son point de
+/// sauvegarde) ; champ absent ou chaîne au lieu d'un entier →
+/// `400 VALIDATION_ERROR` (jamais `422`). Rien n'est écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn refus_de_forme(pool: MySqlPool) {
     let s = societe(&pool, "PME test", OrgType::Pme, true).await;
@@ -829,6 +831,8 @@ async fn refus_de_forme(pool: MySqlPool) {
         json!({ "accounts": [] }),
         json!({ "accounts": trop }),
         json!({ "accounts": [element(c, v, vente), element(c, v, vente)] }),
+        json!({ "accounts": [element(-1, v, vente), element(c, v, vente)] }),
+        json!({ "accounts": [element(0, v, vente)] }),
         json!({ "accounts": [{ "accountId": c, "version": v }] }),
         json!({ "accounts": [{ "accountId": c, "version": v, "vatCodeId": "7" }] }),
         json!({}),
@@ -847,7 +851,8 @@ async fn refus_de_forme(pool: MySqlPool) {
 }
 
 /// Fermée à toute clé d'API : `read-write` → `403 API_KEY_OPERATION_FORBIDDEN`,
-/// **avant** les refus de forme du handler (lot vide, 501, doublon) ; un JSON
+/// **avant** les refus de forme du handler (lot vide, 501, doublon,
+/// `accountId` négatif) ; un JSON
 /// illisible rend `400` (l'extracteur passe avant le handler) ; `read` →
 /// `403 API_KEY_READ_ONLY`. Consultation → `403`. Rien n'est posé ni tracé.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -867,6 +872,7 @@ async fn cles_et_roles(pool: MySqlPool) {
         json!({ "accounts": [] }),
         json!({ "accounts": trop }),
         json!({ "accounts": [element(c, v, vente), element(c, v, vente)] }),
+        json!({ "accounts": [element(-1, v, vente)] }),
     ] {
         let (status, reponse) = post(&app, &rw, &corps).await;
         assert_eq!(status, 403, "{reponse}");
@@ -1102,4 +1108,67 @@ async fn interblocage_rejoue(pool: MySqlPool) {
     capture.exiger_un_rejeu("accounts::apply_vat_defaults");
     assert_eq!(defaut(&pool, premier).await, Some(vente));
     assert_eq!(defaut(&pool, second).await, Some(vente));
+}
+
+/// Revue de code P1, M-2 : un sous-compte créé pendant le lot. La création
+/// (non validée) tient le parent ; le lot lit le parent sans verrou — sous
+/// `REPEATABLE READ`, cette première lecture figeait l'instantané de toute la
+/// transaction —, puis l'attend sous `FOR UPDATE`. La création validée (elle
+/// passe le parent non imputable **sans** changer sa version), le lot pose le
+/// défaut : le parent doit rester **non imputable**. Avant le correctif, la
+/// normalisation d'`update_in_tx` lisait l'instantané (aucun sous-compte) et
+/// la `postable` d'avant, et réécrivait `postable = TRUE` sur un compte de
+/// regroupement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sous_compte_cree_pendant_le_lot(pool: MySqlPool) {
+    let s = societe(&pool, "PME test", OrgType::Pme, true).await;
+    let app = spawn_app(pool.clone()).await;
+    let materiel = code_de(&pool, s.id, DefautPropose::Materiel).await;
+    let parent = s.compte("6500");
+    let postable = || async {
+        sqlx::query_scalar::<_, bool>("SELECT postable FROM accounts WHERE id = ?")
+            .bind(parent)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert!(postable().await, "montage : le parent est imputable");
+    let corps = json!({ "accounts": [element(parent, version(&pool, parent).await, materiel)] });
+
+    let mut creation = pool.begin().await.unwrap();
+    accounts::create_in_tx(
+        &mut creation,
+        s.admin_id,
+        NewAccount::new(
+            s.id,
+            "6501",
+            "Sous-compte créé pendant le lot",
+            AccountType::Expense,
+            Some(parent),
+        ),
+    )
+    .await
+    .unwrap();
+
+    let (app2, jwt) = (app.clone(), s.jwt.clone());
+    let route = tokio::spawn(async move { post(&app2, &jwt, &corps).await });
+    assert!(
+        kesh_db::test_fixtures::attendre_une_requete_en_cours(
+            &pool,
+            &["FROM accounts", "FOR UPDATE"],
+            || route.is_finished()
+        )
+        .await,
+        "le lot devait attendre le parent, tenu par la création"
+    );
+    creation.commit().await.unwrap();
+
+    let (status, reponse) = route.await.unwrap();
+    assert_eq!(status, 200, "{reponse}");
+    assert_eq!(reponse["failed"], json!([]), "{reponse}");
+    assert_eq!(defaut(&pool, parent).await, Some(materiel));
+    assert!(
+        !postable().await,
+        "⛔ un compte qui a un sous-compte actif ne redevient pas imputable"
+    );
 }

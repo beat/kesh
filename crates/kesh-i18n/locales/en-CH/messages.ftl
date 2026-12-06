@@ -5338,6 +5338,7 @@ accounts-vat-defaults-show-all = Also show accounts without a proposal
 accounts-vat-defaults-apply = Apply ({ $count })
 accounts-vat-defaults-excluded = { $total } account(s) not listed: { $withDefault } with a default code, { $vatAccounts } VAT account(s), { $notPostable } not postable, { $archived } archived.
 accounts-vat-defaults-empty = No account to propose.
+accounts-vat-defaults-codes-error = The list of VAT codes could not be loaded: reload the page.
 accounts-vat-defaults-col-apply = Apply
 accounts-vat-defaults-col-number = Number
 accounts-vat-defaults-col-name = Name
