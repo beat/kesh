@@ -54,6 +54,8 @@
 
 	type Props = {
 		entry: JournalEntryDetailResponse;
+		// fx-filtre-comptes : exempté — les comptes ne s'y choisissent pas : ils servent à afficher
+		// le compte des lignes relues (en lecture seule) et à en dériver le rôle de TVA.
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
 		/** La liste non datée des codes de la fiche (81-5a) : seul `active` est lu. */
