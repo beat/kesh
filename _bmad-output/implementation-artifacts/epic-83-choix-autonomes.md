@@ -130,6 +130,46 @@ produit sont écrites à part, et le développement suit la proposition de la co
   pas de route d'intervalle libre (conception § 3.1 : « tout intervalle ») ; la fonction pure en admet un. Réversible.
 - **C-1-24** (fiche 83-1, validation P2) — « Une inscription couvre ce jour » s'extrait de `statut_a_la_date` en une
   fonction partagée ; `year_not_set` et `not_registered` reprennent les chaînes de `MotifNonAssujetti`.
+- **C-1a-1** (fiche 83-1a, validation P3) — Les contrôles de méthode, de mode et de couverture sont une fonction pure
+  de `kesh-core` (`motif_d_indisponibilite`), appelée par 83-1b pour la route et la liste ; `calculer_formulaire`
+  garde sa signature infaillible et en suppose la précondition. Alternative : `Result<FormulaireTva, Motif…>`
+  (signature citée par quatre fiches changée). Réversible.
+- **C-1a-2** (fiche 83-1a, validation P3) — Une ligne dont le code est absent de `codes` rend
+  `VAT_FORM_BOX_UNRESOLVED` bloquant et reste listée sans contribution.
+- **C-1a-3** (fiche 83-1a, validation P3) — Un code `sale` de chiffre 205 ou 235 dont le 3xx dérivé ne se résout pas
+  n'est compté nulle part (sinon 299 ≠ Σ 3xx).
+- **C-1a-4** (fiche 83-1a, validation P3) — Propriétés par générateur déterministe maison, graine fixe, au moins
+  2000 jeux ; aucune dépendance de test.
+- **C-1a-5** (fiche 83-1a, validation P3) — `plage_dans` se généralise de l'année à une période ; une seule
+  définition du découpage d'une inscription.
+- **C-1a-6** (fiche 83-1a, validation P3) — Une seule écriture des listes et des effets : `CHIFFRES_DU_FORMULAIRE`,
+  constantes `CHIFFRE_*`, `CodeAvertissementFormulaire::ALL` et `est_bloquant`, `effet_sur_les_totaux`, importés par
+  83-2a, 83-3a, 83-4a et 83-5b.
+- **C-1a-7** (fiche 83-1a, validation P3) — `lineId` facultatif dans l'avertissement ; un `Overflow` de l'arrondi rend
+  le solde exact et `VAT_FORM_BOX_UNRESOLVED` bloquant sans `lineId` (le XML est refusé).
+- **C-1a-8** (fiche 83-1a, validation P3) — Les tests de `vat_form.rs` vivent dans `vat_form_tests.rs` ; la garde
+  des numéros 3xx est un test.
+- **C-1a-9** (fiches 83-1a et 83-1b, validation P4) — Le générateur des propriétés vit dans
+  `vat_form_generateur.rs`, public sous `#[cfg(any(test, feature = "test-support"))]` (feature sans dépendance,
+  patron `kesh-qrbill`), extensible ; 83-3a et 83-5b le réemploient. Alternative : module de test privé (recopié par
+  chaque story aval). Réversible.
+- **C-1a-10** (fiches 83-1a et 83-1b, validation P4) — Champs JSON `box` nommés `chiffre` en Rust
+  (`serde(rename)`) ; code d'avertissement typé `CodeAvertissementFormulaire`, sérialisé par `as_str()`. Sans effet
+  sur le JSON.
+- **C-1a-11** (fiches 83-1a et 83-1b, validation P4) — `CodeDuFormulaire` porte le libellé du code (non lu par le
+  calcul) pour le texte du 280 de 83-5b. Alternative : seconde lecture des codes par 83-5b. Réversible.
+- **D-1b-1** (fiche 83-1b, validation P3) — 83-1b livre `formulaire_tva_et_entree`, son enveloppe `formulaire_tva`
+  et le service tracé générique sur l'usage (deux bras de trace, `report_type` porté par la variante) ; aucune story
+  aval ne les recrée. Réversible (refactor).
+- **D-1b-2** (fiche 83-1b, validation P3) — Messages de `409 VAT_FORM_UNAVAILABLE` et `404 VAT_PERIOD_NOT_FOUND` en
+  Fluent, quatre locales, un par `reason`. Alternative : texte français en dur. Réversible.
+- **D-1b-3** (fiche 83-1b, validation P3) — Le numéro d'IDE n'entre pas dans `Inscription` ; 83-5b le lit à
+  `load_for_company`. Sans effet sur 83-1b.
+- **D-1b-4** (fiches 83-1a et 83-1b, validation P4) — Les taux du `TauxParDate` sont lus pour toute ligne dont le
+  code porte une catégorie, tous genres (revient sur la restriction `sale`/`acquisition` de la P3) : 83-3a et 83-4a
+  en lisent les codes d'achat. Sans effet sur les chiffres. Réversible.
+- **D-1b-5** (fiche 83-1b, validation P4) — Paramètres des services : `year: i32` (contrôlé au handler), `period:
+  &str` (segment brut, jugé par le service après `year_not_set`).
 
 - **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
   E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies

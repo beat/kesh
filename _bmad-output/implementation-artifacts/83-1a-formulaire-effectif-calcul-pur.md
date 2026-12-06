@@ -20,7 +20,8 @@ le XML (83-5b) lisent un seul calcul**.
 
 - Epic **83** (« Le décompte tiré du grand livre, et son XML », TVA-3 de la conception), première moitié de la
   story **3.1** de la conception. Fichier d'epic : `_bmad-output/planning-artifacts/epic-83-decompte-tva.md`.
-- **Crates** : `kesh-core` seulement ; `kesh-vat` y entre en **dépendance**, sans modification. Aucune lecture de
+- **Crates** : `kesh-core` seulement ; `kesh-vat` y entre en **dépendance**, sans modification ; une feature
+  `test-support` sans dépendance y naît pour le générateur des propriétés (AC-6). Aucune lecture de
   base, aucune route, aucun écran, aucune clé i18n.
 - **Issues** : les commits portent `refs #390 #391 #1605` ; les `closes` sont portés par 83-1b (au niveau de la PR).
 - **Aucune migration.** Aucun contrat d'API touché (les routes sont 83-1b).
@@ -196,8 +197,16 @@ tableau complet « genre, chiffre, rôle → contribution » est l'AC-9.
 289 = 220 + 221 + 225 + 230 + 235 + 280 ; 299 = 200 − 289. **Invariant** (contrôle TVA-0005 de `kesh-vat`,
 `crates/kesh-vat/src/checks.rs:363`) : **299 = Σ des bases 3xx**, vérifié par un test de propriété sur des lignes
 tirées au hasard (codes de chaque chiffre, deux côtés, bases déclarées, deux versions). **Le générateur** (commun aux
-propriétés des AC-6, AC-9 et AC-12, une seule définition dans `vat_form_tests.rs`) est **déterministe et maison** — le
-dépôt n'a ni `proptest` ni `quickcheck`, et la story n'ajoute aucune dépendance de test (C-1a-4) : un générateur
+propriétés des AC-6, AC-9 et AC-12, **une seule définition**, réemployée par 83-3a, 83-4a et 83-5b) vit dans un
+module à lui, `crates/kesh-core/src/accounting/vat_form_generateur.rs`, déclaré `#[cfg(any(test, feature =
+"test-support"))] pub mod vat_form_generateur;` dans `accounting/mod.rs` — feature neuve `test-support` de
+`kesh-core`, **sans dépendance** (patron de `kesh-qrbill`, `crates/kesh-qrbill/Cargo.toml:27` et `:32` : absente de
+toute construction de production, activée pour les tests par la crate elle-même en dépendance de développement) —,
+si bien que les tests de `vat_concordance.rs` (même crate, 83-3a) et ceux de `kesh-api` (83-5b, en activant la
+feature dans ses `[dev-dependencies]`) l'appellent sans le recopier ; il expose le tirage d'une `EntreeFormulaire`
+par graine et ses briques (tirage d'un code, d'une ligne, d'un groupe) en fonctions publiques, pour qu'un appelant
+l'**étende** de ses propres lignes (83-3a : lignes du grand livre) sans le réécrire (C-1a-9). Il est **déterministe
+et maison** — le dépôt n'a ni `proptest` ni `quickcheck`, et la story n'ajoute aucune dépendance de test (C-1a-4) : un générateur
 congruentiel à graine fixe, **au moins 2000 jeux** de 1 à 12 lignes, tirés parmi tous les genres, tous les chiffres
 de `form_boxes()` (jeux de codes construits **par genre, chiffre et catégorie**, jamais par nom), les deux côtés, les
 bases déclarées avec et sans ligne `base` dans le groupe, plusieurs lignes `tax` par groupe, plusieurs bases par
@@ -219,8 +228,10 @@ une ligne de base → 38x base += `débit − crédit`. Le classement du côté 
 (`kesh-core/src/accounting/vat_lines.rs:437`, rendue `pub`). **Ce que rend le calcul** : `acquisitions: [{ box,
 category, rate, base, tax }]`, **une ligne par (chiffre, taux), non agrégée** ; le total du chiffre (somme des bases
 et des impôts) figure dans `totals` (`acquisitionBase`, `acquisitionTax`). L'agrégation en une ligne 383 et son
-avertissement de taux mêlés restent à la story 83-5b, qui passe ces lignes (taux en centièmes, base en centimes) à
-`kesh_vat::tax::merge_acquisitions` (`crates/kesh-vat/src/tax.rs:264`) (C-1-7). Test pur : deux lignes d'acquisition
+avertissement de taux mêlés restent à `kesh-vat` : la story 83-5b passe ces lignes, non agrégées (taux en
+centièmes, base en centimes), à la génération de la crate, qui les agrège par
+`kesh_vat::tax::merge_acquisitions` (`crates/kesh-vat/src/tax.rs:264`, appelée par `crates/kesh-vat/src/lib.rs:185`)
+(C-1-7). Test pur : deux lignes d'acquisition
 de catégories `normal` et `reduced` rendent deux lignes 38x de taux distincts. Le test e2e qui passe ces lignes,
 converties en `RatedTurnover`, à `merge_acquisitions` est 83-1b (son AC-9).
 
@@ -287,7 +298,9 @@ sans `lineId` (`lineId` facultatif dans l'avertissement, AC-14) — le XML est a
 se sert lui-même — **aucune seconde écriture** du « quels chiffres vont dans quel total » (C-1a-6) : impôt d'un 3xx
 ou d'un 38x (contribution `part: tax` portant un taux) → `taxDue` += montant ; 400, 405, 410 → `inputTax` += montant ;
 415, 420 → `inputTax` −= montant ; une base → aucun effet ; le côté se lit à `part`, à la présence du taux et aux
-constantes de l'AC-8, jamais à un littéral. 83-3a la réemploie sans la réécrire. Tests : 950,54 → 950,50 en 5
+constantes de l'AC-8, jamais à un littéral ; une contribution `part: tax` sans taux d'un autre chiffre n'est jamais
+construite par le calcul (test de propriété : toute contribution d'impôt sans taux porte l'un des cinq chiffres de
+l'AC-8) et rend `(0, 0)`, sans panique. 83-3a la réemploie sans la réécrire. Tests : 950,54 → 950,50 en 5
 centimes, −950,51 → −950,55 ; arrondi au centime d'un solde à quatre décimales ; échelle > 12 et valeur énorme →
 bras `Overflow` sans panique ; `taxDue` = Σ `effet_sur_les_totaux` sur toutes les contributions (propriété,
 générateur de l'AC-6) ; une contribution par chiffre → son effet.
@@ -332,8 +345,8 @@ verts). Le test e2e est 83-1b (son AC-9).
 - `kesh-core/src/accounting/vat_form.rs` (neuf, déclaré dans `accounting/mod.rs`) : types `PeriodeCalendaire`,
   `LigneCodeeLue`, `CodeDuFormulaire`, `TauxParDate`, `EntreeFormulaire` (réglage de l'année, période, **inscriptions**,
   lignes, codes, taux, aujourd'hui), `FormulaireTva` (sérialisable, `camelCase`, montants en chaînes comme les
-  rapports, feature `serde-str`), `Contribution` (`{ box: u16, rate: Option<Decimal>, part: PartContribution,
-  amount: Decimal }`, `PartContribution` = `base` | `tax`), `AvertissementFormulaire` (AC-9),
+  rapports, feature `serde-str`), `Contribution` (`{ chiffre: u16, rate: Option<Decimal>, part: PartContribution,
+  amount: Decimal }`, `chiffre` sérialisé `box`, C-1a-10 ; `PartContribution` = `base` | `tax`), `AvertissementFormulaire` (AC-9),
   `MotifFormulaireIndisponible` (AC-2), et `calculer_formulaire(&EntreeFormulaire) -> FormulaireTva`, **sans I/O**,
   qui **suppose** `motif_d_indisponibilite(…) == None` (précondition documentée, AC-2 ; jamais de panique si elle est
   violée : le calcul n'applique alors que les règles de la méthode effective, et c'est l'appelant — le service de
@@ -341,7 +354,8 @@ verts). Le test e2e est 83-1b (son AC-9).
   HashMap<i64, CodeDuFormulaire>` (clé `vat_code_id`), `taux: TauxParDate`, `inscriptions: Vec<Inscription>`,
   `aujourd_hui: NaiveDate` ; `LigneCodeeLue` porte des identifiants `i64` et `CodeDuFormulaire.form_box: Option<u16>`
   (la colonne est `i16` : la conversion est celle de 83-1b). `CodeDuFormulaire` ajoute à `CodeLu`
-  (`vat_lines.rs:119`) ce que le décompte lit en plus (`id`, code court, `form_box`) : le dépôt (83-1b) le construit
+  (`vat_lines.rs:119`) ce que le décompte lit en plus (`id`, code court, libellé `label` — non lu par le calcul,
+  porté pour le texte du 280 de 83-5b, C-1a-11 —, `form_box`) : le dépôt (83-1b) le construit
   par `code_lu` (`kesh-db/src/repositories/vat_lines.rs:44`) puis complète, ou `form_box` s'ajoute à `CodeLu` — au
   choix du développement de **cette** fille, **une seule** construction d'un code lu ; le choix s'écrit au Dev Agent
   Record, 83-1b le suit. Les fonctions de l'AC-1 vivent dans ce module (ou `vat_settings.rs`, au choix du
@@ -353,7 +367,11 @@ verts). Le test e2e est 83-1b (son AC-9).
   développement), que `calculer_formulaire` appelle et que la liste des périodes de 83-1b appellera. Une période
   entièrement future est calculée, provisoire et vide. Tests purs : la veille du dernier jour → provisoire ; le jour
   même → provisoire ; le lendemain → non.
-- Le résultat porte : `period` (année, numéro, périodicité, bornes calendaires et assujetties, `provisional`),
+- Le résultat porte : `period` — **noms exacts** `{ year, number, periodicity, calendarFrom, calendarTill, from,
+  till, provisional }`, les mêmes que la liste des périodes de 83-1b (son AC-3) : `calendarFrom`/`calendarTill` les
+  bornes calendaires, `from`/`till` les bornes assujetties (`Option<NaiveDate>`, `null` en JSON quand
+  `bornes_assujetties` rend `None`, ce que la précondition de `calculer_formulaire` exclut ; aucun autre nom, pas de
+  `registeredFrom`) —,
   `method`, `consideration`, `roundPayableTo5ct`, `figures` (`[{ box, amount }]`, liste ordonnée **fixe** de 200, 205,
   220, 221, 225, 230, 235, 280, 289, 299, 400, 405, 410, 415, 420, 500, 510, 900, 910, zéros compris — **cet ordre est
   la constante publique `CHIFFRES_DU_FORMULAIRE: [u16; 19]`**, que 83-2a lit pour sa parité de libellés et que le
@@ -364,9 +382,14 @@ verts). Le test e2e est 83-1b (son AC-9).
   `warnings` (`[{ code, lineId?, category?, date?, box?, expected?, found?, blocking }]`, AC-9 ; `lineId` est
   facultatif — C-1a-7 —, et `box`, `expected`, `found` (chaînes) sont **facultatifs et jamais renseignés par cette
   story** : ils sont là pour que 83-3a et 83-4a n'aient pas à remodeler la structure ; absents du JSON quand ils sont
-  `None`, test de sérialisation). **Ce que 83-5b y trouve pour le XML** : les
-  bases et impôts par (chiffre, taux) et le 205 ; le texte facultatif du 280 se compose des libellés de code et des
-  descriptions d'écriture des `lines` de contribution 280 ; l'UID et la période viennent de `period` et des
+  `None`, test de sérialisation). En Rust, tout champ sérialisé `box` (`figures`, `suppliesPerRate`,
+  `acquisitions`, `Contribution`, `AvertissementFormulaire`) s'appelle `chiffre` avec `#[serde(rename = "box")]`
+  (`box` est un mot réservé), et `code` est typé `CodeAvertissementFormulaire`, sérialisé par `as_str()` (C-1a-10).
+  **Ce que 83-5b y trouve pour le XML** : les
+  bases et impôts par (chiffre, taux) et le 205 ; le texte facultatif du 280 se compose des **libellés** des codes
+  des `lines` de contribution 280 (choix de 83-5b, C-5b-11 : sans les descriptions d'écriture, qui peuvent nommer des
+  clients) — le formulaire porte le code court (`vatCode`) et `vatCodeId`, le libellé est dans `CodeDuFormulaire`
+  (`label`, C-1a-11) de l'entrée que rend `formulaire_tva_et_entree` (83-1b) ; l'UID et la période viennent de `period` et des
   inscriptions (`vat_settings`), non du formulaire ; l'arrondi des bases à deux décimales est l'affaire de 83-5b
   (Q-1-6).
 - Test de sérialisation : un `FormulaireTva` construit sérialise en `camelCase`, montants en chaînes, liste `figures`
@@ -380,7 +403,8 @@ verts). Le test e2e est 83-1b (son AC-9).
   `est_cote_impot_prealable` rendue `pub` ; `inscription_a_la_date` extraite de `statut_a_la_date` (AC-13) ;
   `plage_dans` généralisée (AC-1) ; `motif_d_indisponibilite`, `effet_sur_les_totaux`, constantes `CHIFFRE_*`,
   `CHIFFRES_DU_FORMULAIRE`, `CodeAvertissementFormulaire::ALL` (AC-2, AC-8, AC-9, AC-10, AC-14) ; tests purs et de
-  propriété dans `vat_form_tests.rs`, générateur déterministe (AC-6) ; garde des numéros 3xx en test (AC-5).
+  propriété dans `vat_form_tests.rs`, générateur déterministe dans `vat_form_generateur.rs` sous la feature
+  `test-support` (AC-6, C-1a-9) ; garde des numéros 3xx en test (AC-5).
 - [ ] T2 (mère T6, partie 1a) — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest complète
   (une crate de base change : tout le workspace en dépend), gate frontend (inchangé, pour la forme), pas d'E2E
   Playwright (aucun écran) ; garde `grep -nE "\b3[0-9]{2}\b"` sur `vat_form.rs` (test mécanique, AC-5) et sa sortie au Dev
@@ -439,6 +463,20 @@ développée ; effet : forme du calcul pur, aucun effet sur le comportement visi
   `VAT_FORM_BOX_UNRESOLVED` bloquant (le XML est refusé).
 - **C-1a-8** — Les tests de `vat_form.rs` vivent dans `vat_form_tests.rs` ; la garde des numéros 3xx est un test.
 
+**Choix nés de la validation P4** (commune à 83-1a et 83-1b) :
+
+- **C-1a-9** — Le générateur des propriétés vit dans `vat_form_generateur.rs`, public sous `#[cfg(any(test, feature =
+  "test-support"))]` (feature sans dépendance, patron `kesh-qrbill`), extensible par ses briques : 83-3a (même
+  crate) et 83-5b (`kesh-api`) le réemploient. Alternative écartée : module de test privé (`vat_form_tests.rs`), que
+  ni `vat_concordance.rs` ni une autre crate ne voient — chacune l'aurait recopié. Réversible (déplacement de code de
+  test).
+- **C-1a-10** — Les champs nommés `box` en JSON s'écrivent `chiffre` en Rust avec `#[serde(rename = "box")]` (`box`
+  est un mot réservé de Rust) ; le code d'un avertissement est typé `CodeAvertissementFormulaire` et se sérialise
+  par `as_str()`, qui rend la constante du code (une seule graphie). Sans effet sur le JSON.
+- **C-1a-11** — `CodeDuFormulaire` porte le libellé du code (`label`), que le calcul ne lit pas : 83-5b compose le
+  texte du 280 depuis l'entrée rendue par `formulaire_tva_et_entree`, sans lecture de plus. Alternative : 83-5b relit
+  les codes par `vatCodeId` (une seconde lecture). Réversible.
+
 ### Pièges
 
 - **Le 235 et TVA-0005.** Mettre au 235 le débit d'un code **non imposable** (exportation) ferait 299 ≠ Σ 3xx : le
@@ -462,7 +500,7 @@ Une crate (`kesh-core`) et une dépendance ajoutée : sous le seuil. Fille née 
 
 | Lieu | Tests |
 |---|---|
-| `kesh-core` (`vat_form_tests.rs`, déclaré `#[cfg(test)] mod` de `vat_form.rs`) | périodes ×4 et bissextile ; bornes assujetties ×4 + trou intérieur ; `motif_d_indisponibilite` (trois motifs, ordre, effective/convenues → `None`) ; `effet_sur_les_totaux` par chiffre ; `CodeAvertissementFormulaire::ALL` (deux sens, `est_bloquant`) ; `CHIFFRES_DU_FORMULAIRE` = ordre de `figures` ; garde des numéros 3xx ; code absent de `codes` ; 235/205 à catégorie hors table ou date avant 2018 ; débordement de l'arrondi ; générateur couvrant chaque cas de l'AC-9 ; motifs ↔ chaînes (deux sens, égalité avec `MotifNonAssujetti`) ; provisoire (veille, jour, lendemain) ; contributions par genre et côté ; 235 (imposable, non imposable, code 235) ; 205 ; base déclarée signée ; groupe 1 base / 2 tax ; groupe 2 bases / 1 tax ; ligne `tax` sans base à base déclarée ; acquisition deux côtés ; acquisitions `normal` et `reduced` → deux lignes 38x ; différés ignorés ; `DE` ignoré + avertissement ; versions 2023/2024 ; deux taux `normal` dans la période → deux lignes 303 ; taux absent ; chiffre non résolu ; 500/510 et arrondis ; jours inscrits (avant l'inscription, trou entre deux inscriptions) ; `sale` 220 avec ligne de TVA ; base déclarée dans un groupe qui a une ligne `base` ; ligne d'achat de catégorie sans taux comptée ; `inscription_a_la_date` partagée ; sérialisation du résultat ; **propriétés** : 299 = Σ 3xx, Σ contributions = chiffre, et chaque ligne dans une seule des trois issues de l'AC-9 |
+| `kesh-core` (`vat_form_tests.rs`, déclaré `#[cfg(test)] mod` de `vat_form.rs` ; générateur dans `vat_form_generateur.rs`, C-1a-9) | périodes ×4 et bissextile ; bornes assujetties ×4 + trou intérieur ; `motif_d_indisponibilite` (trois motifs, ordre, effective/convenues → `None`) ; `effet_sur_les_totaux` par chiffre ; `CodeAvertissementFormulaire::ALL` (deux sens, `est_bloquant`) ; `CHIFFRES_DU_FORMULAIRE` = ordre de `figures` ; garde des numéros 3xx ; code absent de `codes` ; 235/205 à catégorie hors table ou date avant 2018 ; débordement de l'arrondi ; générateur couvrant chaque cas de l'AC-9 ; motifs ↔ chaînes (deux sens, égalité avec `MotifNonAssujetti`) ; provisoire (veille, jour, lendemain) ; contributions par genre et côté ; 235 (imposable, non imposable, code 235) ; 205 ; base déclarée signée ; groupe 1 base / 2 tax ; groupe 2 bases / 1 tax ; ligne `tax` sans base à base déclarée ; acquisition deux côtés ; acquisitions `normal` et `reduced` → deux lignes 38x ; différés ignorés ; `DE` ignoré + avertissement ; versions 2023/2024 ; deux taux `normal` dans la période → deux lignes 303 ; taux absent ; chiffre non résolu ; 500/510 et arrondis ; jours inscrits (avant l'inscription, trou entre deux inscriptions) ; `sale` 220 avec ligne de TVA ; base déclarée dans un groupe qui a une ligne `base` ; ligne d'achat de catégorie sans taux comptée ; `inscription_a_la_date` partagée ; sérialisation du résultat ; **propriétés** : 299 = Σ 3xx, Σ contributions = chiffre, et chaque ligne dans une seule des trois issues de l'AC-9 |
 
 ## Dépendances
 
@@ -491,14 +529,15 @@ déclare au Dev Agent Record et se reporte dans la fiche 83-1b avant son dévelo
 | `est_provisoire(fin, aujourd_hui) -> bool` (nom final au Dev Agent Record) | AC-14 | `provisional` de la liste |
 | `MotifFormulaireIndisponible` (`ALL`, `as_str`, réciproque, `From<MotifNonAssujetti>`) | AC-2 | `reason` du `409 VAT_FORM_UNAVAILABLE` |
 | `LigneCodeeLue` | une ligne codée lue : `line_id`, `entry_id`, `entry_number`, `entry_date`, `journal`, `description`, `line_order`, `account_id`, `account_number`, `account_name`, `account_role: Option<AccountRole>`, `vat_code_id`, `vat_role: VatLineRole`, `vat_group`, `debit`, `credit`, `vat_base_amount: Option<Decimal>` (CHF) — sans `amount_currency` | construite par `lignes_codees_suisses` |
-| `CodeDuFormulaire` | `CodeLu` (dont `deductible_pct`, lu par 83-4a) + `id: i64`, code court, `form_box: Option<u16>` (ou `form_box` dans `CodeLu`, choix déclaré) | construit par le dépôt depuis `VatCode`, une seule construction |
-| `TauxParDate` | `HashMap<(String, NaiveDate), Option<Decimal>>` — (catégorie, date d'écriture) → taux, `None` si aucun | rempli par `taux_des_lignes` |
-| `EntreeFormulaire` | `{ reglage: ReglageAnnee, periode: PeriodeCalendaire, inscriptions: Vec<Inscription>, lignes: Vec<LigneCodeeLue>, codes, taux: TauxParDate, aujourd_hui: NaiveDate }` (`codes: HashMap<i64, CodeDuFormulaire>` indexés par `vat_code_id`) | assemblée par le service `formulaire_tva` (83-3a lui demandera de rendre aussi l'entrée : affaire de 83-1b, qui peut l'extraire dès sa fiche) |
+| `CodeDuFormulaire` | `CodeLu` (dont `deductible_pct`, lu par 83-4a) + `id: i64`, code court, `label` (C-1a-11), `form_box: Option<u16>` (ou `form_box` dans `CodeLu`, choix déclaré) | construit par le dépôt depuis `VatCode`, une seule construction |
+| `TauxParDate` | `HashMap<(String, NaiveDate), Option<Decimal>>` — (catégorie, date d'écriture) → taux, `None` si aucun | rempli par `taux_des_lignes` pour **toute** ligne dont le code porte une catégorie, tous genres (sur-ensemble : le calcul n'en lit que les contributions 3xx et 38x, AC-5 ; 83-3a et 83-4a en lisent aussi les codes d'achat) |
+| `EntreeFormulaire` | `{ reglage: ReglageAnnee, periode: PeriodeCalendaire, inscriptions: Vec<Inscription>, lignes: Vec<LigneCodeeLue>, codes, taux: TauxParDate, aujourd_hui: NaiveDate }` (`codes: HashMap<i64, CodeDuFormulaire>` indexés par `vat_code_id`) | assemblée par le service `formulaire_tva_et_entree` de 83-1b, qui la rend avec le formulaire (83-3a la lit) ; `formulaire_tva` en est l'enveloppe |
 | `calculer_formulaire(&EntreeFormulaire) -> FormulaireTva` | AC-3 à AC-14 ; suppose `motif_d_indisponibilite == None` | seul calcul ; le service le rend tel quel |
 | `Contribution`, `effet_sur_les_totaux(&Contribution) -> (Decimal, Decimal)` | AC-10 | 83-3a (concordance) la réemploie ; aucune seconde écriture |
 | `CHIFFRES_DU_FORMULAIRE`, constantes `CHIFFRE_*` (400, 405, 410, 415, 420, `CHIFFRE_PREALABLE_DES_ACQUISITIONS`) | AC-8, AC-14 | 83-2a (parité de libellés), 83-3a, 83-4a, 83-5b : aucun numéro récrit |
 | `AvertissementFormulaire` (`lineId?`, `box?`, `expected?`, `found?`), `CodeAvertissementFormulaire::ALL`, `est_bloquant()` | AC-9, AC-14 | assertions e2e ; 83-2a (parité de messages) ; 83-4a ajoute ses codes à la liste |
-| `FormulaireTva` (`Serialize`, `camelCase`) | AC-14 | corps de `GET …/form` |
+| `FormulaireTva` (`Serialize`, `camelCase` ; `period { year, number, periodicity, calendarFrom, calendarTill, from, till, provisional }`, mêmes noms que la liste des périodes) | AC-14 | corps de `GET …/form` |
+| `vat_form_generateur` (`#[cfg(any(test, feature = "test-support"))]`, tirage d'une `EntreeFormulaire` par graine, briques publiques) | AC-6, C-1a-9 | — (83-3a, 83-4a dans `kesh-core` ; 83-5b par la feature) |
 | constantes des codes d'avertissement (`VAT_FORM_*`, `VAT_RATE_MISSING_AT_DATE`, `VAT_TAX_ON_UNTAXED_CODE`) | AC-9 | assertions e2e |
 
 ## Notes de version
@@ -546,3 +585,25 @@ Q-1-2 et Q-1-5 sont suivies par 83-1b.
   l'orchestrateur. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1a-validate-p3.md`. Statut laissé à `drafted` :
   des MEDIUM ont été rendus, une passe de plus est nécessaire (les remédiations de cette passe touchent le contrat
   public et n'ont pas été relues).
+- 2026-12-06 — **Validation P4 (commune à 83-1a et 83-1b)** (passe complète, modèle B ; les deux fiches relues ensemble
+  contre leurs P3 faites séparément, le code de la tête et les fiches 83-2/83-2a, 83-3a, 83-4a, 83-5b) : **0 CRITICAL,
+  0 HIGH, 4 MEDIUM, 8 LOW** avant remédiation, tous remédiés. MEDIUM : (1) 83-1b restreignait en P3 la lecture des
+  taux aux genres `sale` et `acquisition`, alors que 83-3a (base × taux d'un achat, `avertissements_du_groupe`,
+  `vat_lines.rs:534`, `:567`) et 83-4a (TVA attendue d'un achat partiellement déductible) lisent le `TauxParDate` de
+  l'entrée — recyclage de la P3 de 83-1b ; 83-1b AC-6 (tous genres, test `kesh-db`), D-1b-4, et le contrat de 83-1a ;
+  (2) 83-1b AC-2 et AC-3 laissaient « une fonction du service, ou une fonction pure ajoutée par 83-1a si son
+  développement l'a fait » alors que 83-1a livre `motif_d_indisponibilite` (C-1a-1) et que 83-1b doit l'appeler ; le
+  contrat consommé de 83-1b l'omettait, avec `CodeAvertissementFormulaire::ALL`, `est_bloquant` et
+  `CHIFFRES_DU_FORMULAIRE` — recyclage (remédiations simultanées des deux P3, non croisées) ; (3) le générateur des
+  propriétés, privé à `vat_form_tests.rs`, n'était visible ni de `vat_concordance.rs` (83-3a) ni de `kesh-api`
+  (83-5b), qui le réemploient — recyclage de la P3 de 83-1a (C-1a-4, C-1a-8) ; module `vat_form_generateur.rs` sous
+  feature `test-support` sans dépendance, extensible (AC-6, T1, C-1a-9) ; (4) les noms des champs de `period` du
+  formulaire n'étaient pas écrits (83-2 et la liste de 83-1b disent `calendarFrom`/`from`, 83-5b `registeredFrom`) —
+  conception d'origine ; AC-14 et contrat. LOW : champs `box` (mot réservé de Rust) nommés `chiffre` avec
+  `serde(rename)` et code d'avertissement typé (C-1a-10) ; contribution d'impôt sans taux hors des cinq chiffres
+  (`(0, 0)`, propriété) ; agrégation du 383 par la génération de `kesh-vat` (`lib.rs:185`), non par 83-5b ; texte du
+  280 fait des libellés (choix C-5b-11), `label` porté par `CodeDuFormulaire` (C-1a-11) ; types des paramètres des
+  services (`year: i32`, `period: &str`, D-1b-5) ; conversion `form_box` `i16` → `u16` ; ligne citée `:40` restée
+  dans les Dev Notes de 83-1b. Valeurs grepées dans les deux fiches après patch. Choix C-1a-1 à C-1a-11 et D-1b-1 à
+  D-1b-5 reportés au registre. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p4.md`. Statut laissé à
+  `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire (remédiations du contrat non relues).
