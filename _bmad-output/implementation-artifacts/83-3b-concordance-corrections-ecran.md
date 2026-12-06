@@ -26,7 +26,8 @@ déposer**, sans chercher l'écart à la main (#392, #393).
 - **Issues** : commits `refs #392 #393` ; la PR de l'epic porte `closes #392` (fermé par 83-3a et cette story) et
   **`refs #393`** seulement (fermeture partielle, fiche 83-4).
 - **Aucune migration**, aucune route neuve. Code Rust touché : le seul rendu du PDF du formulaire (`kesh-report`) et
-  le remplissage de ses libellés (`kesh-api`), pour les deux sections neuves de l'AC-10.
+  le remplissage de ses libellés (`kesh-api`), pour les deux sections neuves de l'AC-10, et deux tests de `kesh-api`
+(fixture du test cp1252 des libellés du PDF, AC-10 ; G33 (g), AC-12).
 
 ## Ce qui a été fusionné (origine des AC)
 
@@ -60,81 +61,137 @@ fonctionnalité que 83-2b crée pour l'écran du décompte (`frontend/src/lib/fe
 (`ConcordanceTva` de 83-3a AC-9, champs recopiés tels quels) dans des fichiers **à lui**. Pour la concordance, le seul
 fichier de 83-2b modifié est la page (ou la vue) du décompte : **un import et une balise**, sous le formulaire, à
 l'endroit du commentaire repère que 83-2b y laisse, avec `year` et `period` en propriétés. Le Dev Agent Record cite
-le diff de ce fichier (deux lignes). *(Les AC-7 à AC-9, eux, modifient le détail par chiffre et la liste des
-avertissements de 83-2b : voir « Fichiers de 83-2 touchés », Dev Notes.)*
+le diff de ce fichier (deux lignes). La balise se place **dans la branche où le formulaire est affiché** (si le
+commentaire repère de 83-2b est hors de cette branche, les deux lignes vont dans la branche, à l'endroit le plus
+proche) : c'est ce qui garantit l'AC-2 sans que la section ne sache rien du formulaire. Le type de `period` de la
+réponse est celui de `vat-form.types.ts` (83-2b), réemployé et non recopié. *(Les AC-7 à AC-9, eux, modifient le
+détail par chiffre et la liste des avertissements de 83-2b : voir « Fichiers de 83-2 touchés », Dev Notes.)*
 
 **AC-2 (83-3b AC-2) — Le chargement.** La section charge la concordance **après** que le formulaire de la même
 période s'est affiché, et la recharge quand la période change (aucune requête pour une période que le formulaire
 refuse : un `409 VAT_FORM_UNAVAILABLE` est montré par 83-2b, la section ne s'affiche pas). Pendant le chargement, un
-état « chargement » ; une erreur réseau ou `500` → message d'erreur de la section seule (le formulaire reste lisible).
+état « chargement » ; une erreur réseau ou `500` → message d'erreur de la section seule (le formulaire reste lisible) ;
+un `409` ou un `404` de la route de la concordance (réglage changé entre les deux requêtes) → même message d'erreur de
+la section, par le message d'erreur commun (`lib/shared/utils/error-message.ts`). **Tests** : la section seule
+(Vitest) charge à son montage et recharge quand `year` ou `period` change ; « aucune requête pour une période
+refusée » se vérifie **à l'hôte** — un cas ajouté au test de `VatFormScreen` de 83-2b (formulaire en `409` : la
+section n'est pas rendue, aucun appel à `…/concordance`).
 
 **AC-3 (83-3b AC-3) — Le résumé.** Un tableau à deux lignes (*TVA due*, *Impôt préalable*) et trois colonnes
-(*Formulaire*, *Comptes de TVA*, *Différence*), montants au format suisse (helpers de montant du dépôt) ; sous lui,
+(*Formulaire*, *Comptes de TVA*, *Différence*), montants au format suisse (`formatReportAmount`,
+`lib/features/reports/reports.api.ts:310`, comme 83-2b) ; sous lui,
 le statut :
 - `balanced` → « Les comptes de TVA concordent avec le formulaire. » ;
 - `amount_deviations_only` → « Les comptes concordent ; certaines TVA s'écartent de base × taux (à vérifier). » ;
 - `discrepancies` → « N écritures expliquent la différence. » (pluriel par la règle i18n du dépôt).
 Si la période est `provisional`, la mention « provisoire » de 83-2b vaut aussi pour la section (aucune mention en
 double). Les comptes lus (`ledger.accounts`) se listent en une ligne (numéro et nom, lien vers le grand livre du
-compte sur la période, composant existant `AccountLink` / `LedgerIconLink`, `frontend/src/lib/features/reports/`).
+compte sur les bornes **calendaires** de la période, `period.calendarFrom`–`period.calendarTill` — celles que lit la
+concordance, 83-3a AC-10 —, composant existant `AccountLink` (`from`, `to`) / `LedgerIconLink`,
+`frontend/src/lib/features/reports/`).
 
 **AC-4 (83-3b AC-4) — La liste des écarts.** Une table : date, numéro d'écriture (lien vers l'écriture,
 `EntryLink.svelte`, `lib/shared/navigation/`, patron des liens d'écriture des rapports), journal, libellé, compte,
 code (vide si sans code), débit, crédit, **effet sur la TVA due**, **effet sur l'impôt préalable**, et le **genre** en
 clair. Un libellé par genre (`UNCODED_LINE_ON_VAT_ACCOUNT`, `CODED_LINE_NOT_COUNTED`, `TAX_LINE_OFF_VAT_ACCOUNT`,
 `TAX_LINE_ON_OTHER_SIDE`, `TAX_AMOUNT_DEVIATION`) et par motif (`foreign_code`, `deferred_role`, `base_role`,
-`form_warning` — ce dernier affiche le libellé de l'avertissement du formulaire que 83-2b traduit déjà, sans doublon
-de clé) ; un écart base × taux affiche « attendu X, trouvé Y ». Pied de table : la somme des effets, égale à la
-différence du résumé (le test Vitest le vérifie sur une réponse simulée). Un genre ou un motif inconnu (réponse d'un
-serveur plus récent) s'affiche par son code brut, sans planter (test).
+`form_warning` — ce dernier affiche, depuis le champ `formWarning` de l'écart, le titre de l'avertissement du
+formulaire par la table des avertissements de `vat-form-labels.ts` (83-2b), sans doublon de clé) ; un écart base ×
+taux affiche « attendu X, trouvé Y » (`expected`, `found`). Pied de table : la somme des effets, égale à la
+différence du résumé (le test Vitest le vérifie sur une réponse simulée) ; la somme est une addition **décimale** des
+chaînes de l'API (l'aide du pied du détail de 83-2b, réemployée ; jamais de flottant). Un genre ou un motif inconnu
+(réponse d'un serveur plus récent) s'affiche par son code brut, sans planter (test).
 
-**AC-5 (83-3b AC-5) — Les comptes désignés.** Si `designatedAccountMismatches` n'est pas vide, un avis : « Le compte
-désigné pour la TVA due (n°…) n'est pas le compte de rôle TVA due (n°…) : la TVA des factures y est passée hors de
-la concordance. » avec un lien vers *Paramètres → Facturation* (ou l'écran qui règle les comptes désignés, relu au
-code).
+**AC-5 (83-3b AC-5) — Les comptes désignés.** Si `designatedAccountMismatches` n'est pas vide, un avis, **une
+phrase par entrée**, selon son `side` (`taxDue` ou `inputTax`) : « Le compte désigné pour la TVA due (n° X) n'est
+pas le compte qui porte le rôle TVA due (n° Y) : la TVA des factures y est passée hors de la concordance. », et sa
+sœur pour l'impôt préalable (« … pour l'impôt préalable … factures fournisseur … ») ; si `roleAccountId` est `null`,
+la variante « … aucun compte ne porte le rôle TVA due ». La réponse ne porte que des identifiants
+(`{ side, designatedAccountId, roleAccountId }`, 83-3a AC-7) : les numéros se résolvent par la liste des comptes
+existante (`fetchAccounts(true)`, `lib/features/accounts/accounts.api.ts:11`, archivés compris), lue **seulement** si
+la liste n'est pas vide ; un identifiant introuvable ou une lecture en échec → la phrase sans numéro (C-3b-5). Lien
+vers *Paramètres → Facturation* (`/settings/invoicing`, où se règlent `defaultVatPayableAccountId` et son pendant ;
+la page s'ouvre en lecture seule pour un non-Administrateur, `settings/invoicing/+page.svelte:249`). Tests : une
+entrée de chaque côté ; `roleAccountId` `null` ; comptes non résolus.
 
-**AC-6 (83-3b AC-6) — La phrase sur les documents non codés (Q-3-4).** Si au moins un écart
-`UNCODED_LINE_ON_VAT_ACCOUNT` existe, une phrase d'aide sous la liste : « La TVA des factures et des avoirs n'est pas
-encore codée : recodez ces écritures pour qu'elles entrent au formulaire. » avec un lien vers l'écran de recodage de
-l'Epic 82 **s'il existe dans la branche** à l'intégration (sinon, sans lien ; à relire à l'intégration des Epics 81 à
-83).
+**AC-6 (83-3b AC-6) — La phrase sur les documents non codés (Q-3-4, Q-3-3).** Si au moins un écart
+`UNCODED_LINE_ON_VAT_ACCOUNT` existe, une phrase d'aide sous la liste : « Une ligne sans code sur un compte de TVA
+vient le plus souvent d'une facture ou d'un avoir, dont la TVA n'est pas encore codée : recodez ces écritures pour
+qu'elles entrent au formulaire. Ne recodez pas la TVA reportée par l'écriture d'ouverture : elle n'appartient pas à
+la période. » — la phrase ne dit **pas** de recoder toute ligne listée : la TVA reportée au bilan d'ouverture
+(Q-3-3) recodée entrerait au formulaire et le fausserait. Lien vers l'écran de recodage de l'Epic 82 **s'il existe
+dans la branche** à l'intégration (sinon, sans lien ; à relire à l'intégration des Epics 81 à 83 ; le test Vitest
+couvre la variante présente dans la branche).
 
 ### Les corrections de l'impôt préalable et la part déductible (écran du formulaire)
 
-**AC-7 (83-4b AC-1) — Le motif au détail des chiffres 410, 415, 420.** Au détail d'un chiffre de correction (le
-détail par chiffre de 83-2b), chaque écriture contributive se lit avec sa date, son numéro, son code, son **motif**
-(`reason` de `corrections`, 83-4a AC-1) et son montant ; la somme affichée égale le chiffre. Le motif s'affiche en
-entier (retour à la ligne, pas de troncature silencieuse, C-4-12). Test Vitest : un formulaire de fixture à deux
-corrections 415 et une 410 rend trois lignes avec leurs motifs ; une période sans correction n'affiche pas de détail
-vide.
+**AC-7 (83-4b AC-1) — Le motif au détail des chiffres 410, 415, 420.** Au détail d'un chiffre (le détail par
+chiffre de 83-2b), quand `corrections` porte au moins une entrée de ce `box`, un tableau « Corrections » s'affiche
+**au-dessus** du tableau des lignes de 83-2b (inchangé) : une ligne par entrée de `corrections` de ce chiffre (une
+entrée par écriture, chiffre et code, C-4-7), dans l'ordre de la réponse, avec sa date, son numéro d'écriture lié
+(`EntryLink`, `entryId`), son code, son **motif** (`reason`, 83-4a AC-1) et son montant ; pied « Total » égal au
+chiffre (addition décimale, comme l'AC-4). Le chiffre « de correction » se reconnaît **à la réponse** (un `box`
+présent dans `corrections`), **jamais** par un numéro écrit dans le code (aucun littéral 410, 415 ou 420 dans
+l'écran : règle de 83-2b AC-4 ; `grep -nE "\b4(10|15|20)\b"` du code ajouté au Dev Agent Record). Le motif s'affiche en
+entier (retour à la ligne, pas de troncature silencieuse, C-4-12). Colonnes par les clés de 83-2b
+(`vat-form-column-date`, `-entry`, `-code`, `-contribution`), réemployées ; seule la colonne du motif a sa clé
+(`vat-form-corrections-column-reason`, « Motif »). Test Vitest : un
+formulaire de fixture à deux entrées 415 et une 410 → le détail du 415 rend deux lignes et celui du 410 une, avec
+leurs motifs, total = chiffre ; un motif de 500 caractères rendu entier ; le détail d'un chiffre sans entrée (ou une
+période sans correction) n'affiche pas de tableau « Corrections » vide.
 
 **AC-8 (83-4b AC-2) — La section « Part non déductible (information) ».** Sous les chiffres de l'impôt préalable,
 une section, présente **seulement** si `nonDeductible` n'est pas vide (C-4-11), en tableau : code, taux, part
 déductible (%), base, TVA attendue, part déductible attendue, part non déductible attendue, impôt préalable déduit.
-Une phrase dit qu'il s'agit d'une information **sans effet sur les chiffres du décompte**. Un taux inconnu
-(`rate: null`) s'affiche « taux inconnu à la date », sans montants attendus (C-4-9). Montants au format suisse
-(helpers de formatage existants du frontend, aucun nouveau). Un total d'affichage de la section est permis (Q-4-5 :
-le serveur n'en rend pas). Test Vitest : section absente quand la liste est vide ; présente avec deux codes ; taux
-inconnu.
+Une phrase dit qu'il s'agit d'une information **sans effet sur les chiffres du décompte**, et que la part déductible
+est **celle du code aujourd'hui** : la changer modifie cette information pour les périodes passées, jamais leurs
+chiffres (C-4-13 de 83-4a). Une ligne par entrée (code et taux : un code peut porter deux lignes, deux taux dans la
+période), dans l'ordre de la réponse. Un taux inconnu (`rate: null`) s'affiche « taux inconnu à la date », sans
+montants attendus (C-4-9) ; base et impôt préalable déduit s'affichent. Montants au format suisse
+(`formatReportAmount`, aucun nouveau helper). Un total d'affichage de la section est permis (Q-4-5 : le serveur n'en
+rend pas), par addition décimale ; si une entrée porte des attendus `null`, les totaux des trois colonnes d'attendus
+ne s'affichent pas (un tiret), ceux de la base et du déduit oui. Test Vitest : section absente quand la liste est
+vide ; présente avec deux codes, dont un à deux taux ; taux inconnu (et total des attendus masqué) ; phrase de la
+part d'aujourd'hui présente.
 
-**AC-9 (83-4b AC-3, affichage) — Les deux avertissements.** `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` (« L'impôt préalable
-déduit ({found}) dépasse la part déductible attendue ({expected}) : la part non déductible n'a peut-être pas été
-portée à la charge ») et `VAT_FORM_CORRECTION_NEGATIVE` (« Le chiffre {box} est négatif pour la période »)
-s'affichent dans la liste des avertissements de 83-2b, comme **non bloquants** (C-4-10), avec un lien vers
-l'écriture de `lineId` (le lien d'écriture de 83-2b). Leurs messages : AC-12. *(Si 83-4a les a déjà ajoutés au
-catalogue — sa tâche T6 —, cette story les réemploie et n'ajoute que leur affichage.)*
+**AC-9 (83-4b AC-3, affichage) — Les deux avertissements.** `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et
+`VAT_FORM_CORRECTION_NEGATIVE` (83-4a AC-4, AC-5) s'affichent dans le bloc des avertissements de 83-2b (AC-6), comme
+**non bloquants** (C-4-10) : leur ligne de **code** porte le **titre sans variable** posé au catalogue par 83-4a ou
+83-2a (`vat-form-warning-non-deductible-not-split`, `vat-form-warning-correction-negative`, forme de C-2-21, clé
+obtenue par la table des avertissements de `vat-form-labels.ts` ; C-4-16 : cette story **ne les pose pas**) et le
+nombre d'avertissements. Les lignes que nomment ces deux codes sont **comptées** (elles contribuent au 400/405 ou au
+410/415/420) : ouvrir la section des lignes non comptées de 83-2b n'y mènerait à rien. Sous la ligne de chacun de
+ces deux codes, la vue liste donc **chaque avertissement**, avec son message **détaillé** (clés neuves à variables,
+AC-12, C-3b-4) — « L'impôt préalable déduit ({ $found }) dépasse la part déductible attendue ({ $expected }) : la
+part non déductible n'a peut-être pas été portée à la charge. » ; « Le chiffre { $box } ({ $label }) est négatif pour
+la période. » (libellé du chiffre par `formBoxLabel`) — montants par `formatReportAmount`, et un lien vers
+l'écriture (`EntryLink`, `entryId` retrouvé dans `lines` par le `lineId` de l'avertissement, `lineId` surligné ; sans
+lien si le `lineId` manque ou n'est pas dans `lines`). Test Vitest : un avertissement de chaque code → titre, message
+détaillé à valeurs, lien vers la bonne écriture ; `role="status"` du bloc quand ce sont les seuls avertissements ;
+`lineId` absent → message sans lien.
 
 ### Le PDF et le CSV du formulaire
 
 **AC-10 (83-4b AC-4) — Le PDF.** Le PDF du formulaire de 83-2a (`render_vat_form_pdf`, `kesh-report`) porte, après
 les chiffres : (a) une section « Corrections de l'impôt préalable » (date, numéro, code, motif, montant, par chiffre)
 quand `corrections` n'est pas vide ; (b) la section « Part non déductible (information) » de l'AC-8 quand
-`nonDeductible` n'est pas vide (C-4-11) ; (c) les deux avertissements dans le bloc des avertissements du PDF de 83-2a.
+`nonDeductible` n'est pas vide (C-4-11), avec la phrase « information, part déductible du code aujourd'hui » et, pour
+une entrée à `rate` `null`, la mention « taux inconnu à la date » sans attendus ; (c) les deux avertissements dans le
+bloc des avertissements du PDF de 83-2a — **rien à écrire** : le bloc de 83-2a imprime tout code de
+`CodeAvertissementFormulaire::ALL` par son titre et son nombre ; un test le vérifie seulement. Les chiffres des
+corrections se regroupent **par `box` des entrées de `corrections`**, libellé du chiffre par la clé
+`vat-codes-box-<n>` (aucun littéral 410, 415, 420 ; sections en fonctions séparées, appelées après celles de 83-2a).
 Libellés par le mécanisme de libellés du PDF de 83-2a (`VatFormPdfLabels`, rempli par `kesh-api` depuis
-`kesh-i18n` dans la langue de la société ; aucune chaîne en dur hors de lui). Un motif long passe à la ligne sans
-déborder de la colonne (patron de retour à la ligne du PDF de 83-2a, C-4-12). Tests : rendu du PDF d'un formulaire de
-fixture, texte extrait contenant les motifs et les montants (patron des tests de PDF de `kesh-report`, `lopdf`) ;
-formulaire sans correction ni part non déductible : aucune des deux sections.
+`kesh-i18n` dans la langue de la société ; aucune chaîne en dur hors de lui) ; **les libellés neufs tombent sous les
+deux contraintes testées de 83-2a AC-5** : la fixture du test de `kesh-api` qui remplit les libellés dans les quatre
+locales porte aussi des `corrections` et un `nonDeductible` (dont une entrée à taux `null`), si bien que les libellés
+neufs sont refusés hors cp1252 ou avec une marque d'isolation Fluent (U+2068, U+2069). Un motif long passe à la ligne
+sans déborder de la colonne (l'aide de retour à la ligne de 83-2a, la seule, C-4-12). Tests : rendu du PDF d'un
+formulaire de fixture, texte relu par l'extracteur du dépôt (`crate::texte_pdf::poses`, `texte_pdf.rs:29`, ou l'aide
+`pdf_text` des tests de `pdf.rs:3776` — aucune troisième aide, ni `lopdf::extract_text`, règle de 83-2a AC-4),
+contenant les motifs et les montants ; un motif de 500 caractères passe à la ligne sans que le montant ne quitte sa
+colonne (abscisse relue par `poses`) ; entrée à taux `null` ; formulaire sans correction ni part non déductible :
+aucune des deux sections ; un formulaire qui porte les deux avertissements : leurs titres au bloc.
 
 **AC-11 (83-4b AC-5) — Le CSV.** Rien à ajouter : le CSV des lignes comptées de 83-2a porte déjà le libellé de
 l'écriture de chaque ligne contributive au 410, 415, 420. Un test le vérifie sur une ligne de correction (le motif
@@ -145,13 +202,21 @@ s'y lit).
 **AC-12 (83-3b AC-7 ; 83-4b AC-3, catalogue) — Libellés, quatre locales.** Toutes les clés neuves dans **un bloc**
 `# Story 83-3b` des quatre catalogues (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), préfixées
 `vat-form-` (C-3b-3) : `vat-form-concordance-*` (section, genres, motifs, statuts, avis, phrase d'aide),
-`vat-form-corrections-*`, `vat-form-non-deductible-*`, et les deux messages
-`vat-form-warning-VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` / `…_CORRECTION_NEGATIVE` (forme exacte : celle des clés
-d'avertissement de 83-2a, relue à l'étape 0 ; omis si 83-4a les a posés). Repli français dans les composants
+`vat-form-corrections-*`, `vat-form-non-deductible-*`, et les deux messages **détaillés** de l'AC-9,
+`vat-form-non-deductible-not-split-detail` (variables `{ $found }`, `{ $expected }`) et
+`vat-form-corrections-negative-detail` (variables `{ $box }`, `{ $label }`) — **hors** du préfixe
+`vat-form-warning-`, que G33 (d) de 83-2a réserve aux titres sans variable et dont elle refuse toute clé orpheline
+(C-3b-4). Les **titres** des deux avertissements (`vat-form-warning-non-deductible-not-split`,
+`vat-form-warning-correction-negative`) ne sont **pas** posés ici : 83-4a ou 83-2a les posent (83-4a AC-10, C-4-16) ;
+l'étape 0 vérifie qu'ils sont au catalogue. Colonnes déjà posées par 83-2a et 83-2b (`vat-form-column-*`)
+réemployées, non doublées. Repli français dans les composants
 (`i18nMsg(clé, repli)`, `$lib/shared/utils/i18n.svelte`) ; les libellés du PDF lisent **les mêmes clés** (fiche
 mère 83-2, C-2-13). `npm run lint-i18n-ownership` vert ; `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts`
 (4447 à la tête des fiches d'origine) **recompté depuis la source** après fusion, et non additionné ; garde G33 de
-`textes_coherents.rs` verte si 83-2a/83-2b la font porter sur les clés d'avertissement.
+`textes_coherents.rs` verte, et **étendue** (g) : les tables de libellés des genres, des motifs et des statuts de la
+concordance (TypeScript, dossier `vat-form/`) ont exactement les valeurs de `GenreEcartConcordance::ALL`,
+`MotifNonCompte::ALL` et de la liste des statuts de 83-3a, dans les deux sens, et chaque valeur a sa clé dans les
+quatre catalogues (patron G28 et G33 (f)) ; sonde négative au Dev Agent Record.
 
 **AC-13 (83-3b AC-8 ; 83-4b AC-7, E2E) — Tests.**
 - Vitest de la section de concordance : les trois statuts ; liste vide ; chaque genre et chaque motif (libellé) ;
@@ -166,17 +231,25 @@ mère 83-2, C-2-13). `npm run lint-i18n-ownership` vert ; `sitesTotal` de `front
     le pied égale la différence, le lien ouvre l'écriture ; une période sans écart → « concordent » ;
   - spec neuve, ou cas ajouté à celle de l'écran de 83-2b : une écriture de correction 415 et un achat à 50 % non
     scindé passés par l'API → l'écran du formulaire montre le motif au détail du 415, la section part non
-    déductible et l'avertissement `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT`.
+    déductible et l'avertissement `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` avec son message détaillé et son lien ;
+  - codes retrouvés **par genre, chiffre, catégorie et juridiction**, ou créés par `POST /vat-codes` (le code à 50 %)
+    — jamais par nom (règle de l'epic) ; un compte désigné rendu différent du compte de rôle par
+    `PUT /company/invoice-settings` pour l'avis de l'AC-5 ;
+  - rôle Consultation : la section de concordance et la section part non déductible s'affichent (routes ouvertes à
+    tous les rôles, 83-3a AC-10) ;
+  - les captures de l'AC-15 sont prises par ces specs (`capturePath`, patron de 83-2b AC-15).
 
 **AC-14 (83-3b AC-9 ; 83-4b AC-6) — Manuel utilisateur.** `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
 section `\label{sec:decompte-tva}` (`:521` à la tête des fiches d'origine, réécrite par 83-2b) :
 - une sous-section « Concordance » — ce que l'on compare, les cinq genres d'écart en une phrase chacun, l'invariant
-  (la différence est la somme des écarts), la phrase sur les documents non codés, et ce que la concordance ne lit pas
-  (comptes différés, TVA étrangère) ;
+  (la différence est la somme des écarts), la phrase sur les documents non codés **et l'écriture d'ouverture, qu'on ne
+  recode pas** (Q-3-3), les comptes désignés, ce que la concordance ne lit pas (comptes différés, TVA étrangère), et
+  qu'elle n'existe que là où le formulaire est servi (méthode effective, contre-prestations convenues, période
+  assujettie : ni TDFN, ni taux forfaitaire, ni contre-prestations reçues) ;
 - un paragraphe « Corrections de l'impôt préalable » (codes de correction 410, 415, 420 ; le motif est le libellé de
   l'écriture ; un exemple de part privée) et un paragraphe « Part non déductible » (information, renvoi à la saisie
   scindée, `ecritures-comptables.tex:121-127`, et aux deux avertissements) ; limites écrites : factures fournisseur
-  (documents codés), corrections non calculées par Kesh ;
+  (documents codés), corrections non calculées par Kesh, **part déductible lue sur le code aujourd'hui** (C-4-13) ;
 - une capture de la section part non déductible (thème clair, `docs/manual/fr/screenshots/`).
 **Seul le `.tex` change** (aucun PDF de manuel commité ; PDF à la release). Gardes de textes vertes
 (`textes_coherents.rs` : aucun nom de tiers, aucune règle propre à un utilisateur). Le prompt de revue nomme le
@@ -184,24 +257,27 @@ manuel et exige le contrôle du `.tex` contre le code (règle de `CLAUDE.md`).
 
 **AC-15 (83-3b AC-9 ; 83-4b AC-7, recette) — Recette visuelle.** Captures d'écran (thème clair, base de
 démonstration) de chaque état touché : les trois statuts de la concordance, l'avis des comptes désignés, la phrase
-des documents non codés ; le détail d'un chiffre de correction ; la section part non déductible ; les deux
-avertissements ; le PDF (sections corrections et part non déductible). Rangées sous `kesh-gate-logs/`, jointes au
-Dev Agent Record et au prompt de revue.
+des documents non codés ; le détail d'un chiffre de correction ; la section part non déductible (dont une entrée à
+taux inconnu) ; les deux avertissements avec leurs messages détaillés ; le PDF (sections corrections et part non
+déductible). Prises par les specs de l'AC-13 (`capturePath`), rangées sous
+`kesh-gate-logs/epic-tva/epic-83/e833b/captures/`, jointes au Dev Agent Record et au prompt de revue.
 
 ## Tâches
 
 - [ ] T0 — Étape 0 : relire au code l'écran de 83-2b (dossier, vue, commentaire repère, détail par chiffre, liste
   des avertissements, format des montants, liens d'écriture), le PDF et le CSV de 83-2a (`render_vat_form_pdf`,
   `VatFormPdfLabels`, retour à la ligne, forme des clés d'avertissement), la réponse réelle de 83-3a (un appel e2e)
-  et les champs de 83-4a (`corrections`, `nonDeductible`, avertissements) ; écrire au Change Log les noms retenus et
-  tout écart.
+  et les champs de 83-4a (`corrections`, `nonDeductible`, avertissements) ; vérifier que les titres
+  `vat-form-warning-non-deductible-not-split` et `vat-form-warning-correction-negative` sont aux quatre catalogues
+  (C-4-16) ; écrire au Change Log les noms retenus et tout écart, ligne lue citée.
 - [ ] T1 — Types et clients d'API : `ConcordanceTva` et son client (AC-1) ; types du formulaire de 83-2b complétés
   de `corrections`, `nonDeductible` et des champs optionnels des avertissements (`expected`, `found`, `box`).
 - [ ] T2 — Section de concordance (AC-2 à AC-6), montage dans la vue de 83-2b (deux lignes).
 - [ ] T3 — Écran du formulaire : détail des 410/415/420 (AC-7), section part non déductible (AC-8), avertissements
   (AC-9).
-- [ ] T4 — Catalogues i18n ×4, un bloc, `sitesTotal` recompté (AC-12).
-- [ ] T5 — PDF (AC-10, `kesh-report` et libellés dans `kesh-api`) et test du CSV (AC-11).
+- [ ] T4 — Catalogues i18n ×4, un bloc, `sitesTotal` recompté ; G33 (g) et sa sonde négative (AC-12).
+- [ ] T5 — PDF (AC-10, `kesh-report` et libellés dans `kesh-api`, fixture du test cp1252 de 83-2a AC-5 étendue) et
+  test du CSV (AC-11).
 - [ ] T6 — Vitest et E2E (AC-13).
 - [ ] T7 — Manuel et captures (AC-14, AC-15).
 - [ ] T8 — Gates : nextest complète (le PDF touche `kesh-report` et `kesh-api`), `front.sh` (check,
@@ -225,9 +301,13 @@ Dev Agent Record et au prompt de revue.
   (`$lib/shared/utils/i18n.svelte`). Un composant d'un autre dossier n'emporte pas ses clés : la section n'utilise que
   des clés `vat-form-*` ou globales (lint de propriété).
 - **Fichiers de 83-2 touchés** : pour la concordance, la seule vue du décompte (deux lignes, C-3-1) ; pour les
-  corrections, le composant du détail par chiffre, la liste des avertissements et les types du formulaire de 83-2b,
-  et le rendu PDF de 83-2a (`kesh-report`) avec le remplissage de `VatFormPdfLabels` (`kesh-api`). Chaque fichier de
-  83-2 modifié est cité au Dev Agent Record avec son diff.
+  corrections, la même vue `VatFormScreen.svelte` (83-2b n'a qu'une vue : détail par chiffre et bloc des
+  avertissements y vivent), où les ajouts entrent comme **composants neufs à eux** — tableau des corrections (AC-7),
+  section part non déductible (AC-8), détail des deux avertissements (AC-9) —, chacun par un import et une balise ;
+  les types du formulaire (`vat-form.types.ts`) ; `vat-form-labels.ts` si les tables de la concordance (G33 (g)) y
+  vivent ; le test de `VatFormScreen` (cas de l'AC-2) ; le rendu PDF de 83-2a (`kesh-report`) avec le remplissage de
+  `VatFormPdfLabels` (`kesh-api`) et son test cp1252. Chaque fichier de 83-2 modifié est cité au Dev Agent Record avec
+  son diff.
 - **Recouvrement** : catalogues i18n et manuel partagés par blocs (règle des fichiers communs de `CLAUDE.md`) ; la
   section du manuel est relue à l'intégration avec l'Epic 82.
 - **Recette visuelle** obligatoire (contrôles visibles neufs) : AC-15.
@@ -235,7 +315,8 @@ Dev Agent Record et au prompt de revue.
 ### Splitting préventif
 
 Modules : paquet npm `frontend`, `kesh-i18n` (catalogues), `docs/manual/fr`, `kesh-report` (rendu du PDF) et
-`kesh-api` (remplissage des libellés du PDF, au plus quelques lignes) — **cinq**, au seuil de la règle, non au-delà.
+`kesh-api` (remplissage des libellés du PDF, au plus quelques lignes ; tests : fixture cp1252, G33 (g)) — **cinq**,
+au seuil de la règle, non au-delà (recompté en validation P1 : les ajouts de la passe restent dans ces cinq).
 Pas de découpage (le regroupement est la décision C-0-7). Si l'étape 0 montre que les libellés du PDF se remplissent
 sans toucher `kesh-api` (liste de clés lue par `kesh-report`), le compte tombe à quatre.
 
@@ -250,13 +331,25 @@ sans toucher `kesh-api` (liste de clés lue par `kesh-report`), le compte tombe 
   `vat-concordance-*` comme l'écrivait 83-3b d'origine) : le composant vit dans `lib/features/vat-form/`, dont la
   règle de `frontend/scripts/lint-i18n-ownership.js` (`keyBelongsToFeature`, dossier à tiret) n'admet que les clés
   `vat-form-*`. Alternative : un dossier `vat-concordance/` à part (deux dossiers pour un écran). Réversible.
+- **C-3b-4** *(validation P1)* — Les deux avertissements de 83-4a gardent leur **titre sans variable**
+  (`vat-form-warning-<suffixe>`, C-2-21, posé par 83-4a ou 83-2a, C-4-16) ; leur message **détaillé** à variables
+  (`found`, `expected`, `box`), affiché à l'écran sous la ligne du code avec un lien vers l'écriture, prend une clé
+  neuve hors du préfixe `vat-form-warning-` (`vat-form-non-deductible-not-split-detail`,
+  `vat-form-corrections-negative-detail`), pour que G33 (d) ne la tienne pas pour orpheline. Le PDF n'imprime que
+  les titres (bloc de 83-2a). Alternative : message à variables sous la clé du titre (contraire à C-2-21 et à G33
+  (c)). Réversible.
+- **C-3b-5** *(validation P1)* — Les numéros des comptes désignés de l'avis (AC-5) se résolvent à l'écran par la
+  liste des comptes existante, lue seulement si l'avis s'affiche ; à défaut, la phrase sans numéro. Alternative :
+  demander à 83-3a d'ajouter les numéros à `designatedAccountMismatches` (contrat plus riche, fiche serveur à
+  rouvrir). Réversible.
 - **C-4-11** (83-4b d'origine) — La section part non déductible ne s'affiche que si elle a du contenu, au PDF comme à
   l'écran : un formulaire sans code partiellement déductible ne change pas d'aspect.
 - **C-4-12** (83-4b d'origine) — Le motif s'affiche en entier, à la ligne, jamais tronqué (une correction se justifie
   par son texte).
 
 S'appliquent aussi : C-3-1 à C-3-11 et Q-3-1 à Q-3-4 (mère 83-3), C-4-1 à C-4-6 et Q-4-1 à Q-4-4 (mère 83-4), C-4-7
-à C-4-10 et Q-4-5 (83-4a), C-0-7 (regroupement).
+à C-4-16 et Q-4-5, Q-4-6 (83-4a ; C-4-13 : part déductible du code aujourd'hui ; C-4-16 : titres des deux
+avertissements posés par 83-4a ou 83-2a), C-2-13 et C-2-21 (83-2a, 83-2b), C-0-7 (regroupement).
 
 ## Dépendances
 
@@ -264,7 +357,7 @@ S'appliquent aussi : C-3-1 à C-3-11 et Q-3-1 à Q-3-4 (mère 83-3), C-4-1 à C-
 |---|---|---|
 | **83-2** (83-2a, 83-2b) | 83-2b : l'écran du décompte dans `lib/features/vat-form/` (vue d'une période, `year` et `period` connus, commentaire repère pour la section), la mention « provisoire », la liste des avertissements traduits avec lien vers l'écriture, le détail par chiffre ; **aucune** section de concordance (C-3-1). 83-2a : `render_vat_form_pdf` et `VatFormPdfLabels` (mécanisme de libellés, bloc des avertissements, retour à la ligne des textes longs), le CSV des lignes comptées avec le libellé de l'écriture. 83-6 (partie A, ex-83-2c) : le retrait de `VatReportView.svelte` et de son bloc de réconciliation ; la section du manuel réécrite (83-2b). | fiches 83-2a (drafted), 83-2b, 83-6 (ex-83-2c) en écriture |
 | **83-3a** | la route `…/concordance` et `ConcordanceTva` (AC-9 de 83-3a), listes fermées de genres, motifs et statuts, `designatedAccountMismatches` | drafted |
-| **83-4a** | `FormulaireTva.corrections` (`box`, `entryId`, `entryNumber`, `entryDate`, `vatCodeId`, `vatCode`, `reason`, `amount`), `nonDeductible` (champs de son AC-3, attendus `null` si taux inconnu), avertissements `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` (`lineId`, `expected`, `found`) et `VAT_FORM_CORRECTION_NEGATIVE` (`box`, `lineId`), `blocking: false` ; les messages au catalogue s'il les y a posés (T6 de 83-4a) | drafted |
+| **83-4a** | `FormulaireTva.corrections` (`box`, `entryId`, `entryNumber`, `entryDate`, `vatCodeId`, `vatCode`, `reason`, `amount`), `nonDeductible` (champs de son AC-3, attendus `null` si taux inconnu), avertissements `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` (`lineId`, `expected`, `found`) et `VAT_FORM_CORRECTION_NEGATIVE` (`box`, `lineId`), `blocking: false` ; les **titres** des deux avertissements au catalogue, sans variable (83-4a AC-10, C-4-16 ; sinon 83-2a) — cette story n'y pose que les messages détaillés (C-3b-4) | drafted |
 | 83-1 | les refus `409 VAT_FORM_UNAVAILABLE` (affichés par 83-2b) | en validation |
 | 81-5a | scission à la saisie, paragraphe du manuel | done, fusionnée |
 | Epic 82 | l'écran de recodage (lien facultatif de l'AC-6) | en développement, epic parallèle |
@@ -294,3 +387,23 @@ S'appliquent aussi : C-3-1 à C-3-11 et Q-3-1 à Q-3-4 (mère 83-3), C-4-1 à C-
   `83-4b-corrections-impot-prealable-ecran-pdf.md` (7 AC, C-4-11, C-4-12), retirées du dépôt (C-0-7 : borne de dix
   stories, fichiers communs) : 15 AC (répartition au § « Ce qui a été fusionné »), choix neuf C-3b-3 (préfixe des
   clés) ; cinq modules, au seuil.
+- 2026-12-06 — **Validation P1** (passe complète, modèle A ; première passe de la fiche regroupée) : **0 CRITICAL,
+  0 HIGH, 8 MEDIUM, 10 LOW**, tous de la rédaction d'origine ou du regroupement (aucune remédiation antérieure, aucun
+  recyclage). Remédié dans la fiche : avertissements de 83-4a — titres sans variable posés par 83-4a ou 83-2a
+  (C-2-21, C-4-16), messages détaillés à variables sous des clés neuves hors du préfixe `vat-form-warning-`, C-3b-4
+  (M1) ; ces avertissements nomment des lignes comptées : liste par avertissement avec message détaillé et lien
+  d'écriture (`lineId` → `entryId` par `lines`) au lieu de la section des lignes non comptées (M2) ; détail des
+  corrections : tableau au-dessus de celui de 83-2b, chiffre reconnu par `corrections[].box`, aucun littéral 410, 415,
+  420, test reformulé par chiffre (M3) ; comptes désignés : la réponse ne porte que des identifiants, les deux côtés et
+  `roleAccountId` `null`, numéros par `fetchAccounts(true)`, C-3b-5 (M4) ; phrase des documents non codés qui invitait
+  à recoder aussi l'écriture d'ouverture (Q-3-3) (M5) ; part déductible du code aujourd'hui (C-4-13) dite à l'écran, au
+  PDF et au manuel (M6) ; libellés neufs du PDF soumis au test cp1252 et marques d'isolation de 83-2a AC-5 (M7) ;
+  « aucune requête pour une période refusée » rendu testable : balise dans la branche du formulaire affiché, test à
+  l'hôte (M8). LOW remédiés : extracteur de texte du PDF du dépôt au lieu de `lopdf` ; bloc des avertissements du PDF
+  déjà servi par 83-2a ; taux `null` et totaux d'attendus au PDF et à l'écran ; bornes calendaires du lien de compte,
+  `formatReportAmount`, addition décimale ; `409`/`404` de la concordance ; G33 (g) sur les listes fermées de la
+  concordance ; E2E (codes par genre et chiffre, Consultation, compte désigné, captures par la spec) ; manuel (méthodes
+  non servies, écriture d'ouverture) ; clés de colonnes et type `period` réemployés ; fichiers de 83-2b touchés
+  nommés (`VatFormScreen.svelte`, composants neufs). Choix neufs C-3b-4, C-3b-5 (à reporter au registre par
+  l'orchestrateur). Incohérences relevées dans d'autres fiches (au rapport). Statut laissé `drafted` (passe suivante
+  requise : MEDIUM rendus).
