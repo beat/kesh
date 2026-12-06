@@ -257,7 +257,7 @@ contributions) suivent. **Aucun littéral 400 ni 405** dans le code ajouté (le 
 constante). **Côté de la dette et ligne de base** : le calcul de 83-1a ne lit pas le `form_box` d'une acquisition
 pour le 38x — il appelle déjà `chiffre_du_code(Acquisition, None, …)`, et ce chiffre est de toute façon celui de
 `chiffre_du_code`, qui l'ignore désormais ; le développement de 83-1a (relu à
-la tête de sa branche, `vat_form.rs:1327-1330`, en développement) rend aujourd'hui une acquisition à chiffre posé
+la tête de sa branche, `vat_form.rs:1328-1331` au commit `9adfd620a`, en développement) rend aujourd'hui une acquisition à chiffre posé
 **non résolue** (`if fixe.is_some() { return Err(non_resolu()) }`, « refusé à la saisie ») : ce refus part (sans
 quoi toute acquisition du jeu neuf serait non résolue au 38x), et le catalogue du générateur des propriétés
 (`vat_form_generateur.rs`, `catalogue_de_codes`, acquisitions sans chiffre seulement) gagne des acquisitions à 400 et
@@ -375,8 +375,10 @@ une seule construction d'un code lu), et `CodeDuFormulaire` le lit de là au lie
 changement de comportement de 83-1a ; si 83-1a fusionnée garde son champ, le T0 le dit et l'un des deux part, DRY) ;
 les constructions littérales de `CodeLu` reçoivent le champ — **quatre** au relevé de la validation P5 (`vat_lines_tests.rs:55`
 et `:73`, `code_lu` du dépôt `:54`, et `code_de_fixture` du générateur de 83-1a, `vat_form_generateur.rs:96`), à recompter
-au T0 (`grep -rnE "CodeLu \{" crates`, hors `impl` et signatures) ; `Proposition::AUCUNE` et `propose` des tests
-(`vat_lines_tests.rs:199`) reçoivent le champ `acquisition`. Le repository (`kesh-db/src/repositories/vat_lines.rs`, `proposer_code`, vers `:141`) lit les
+au T0 (`grep -rnE "CodeLu \{" crates`, hors `impl` et signatures) ; les constructions de `Proposition` reçoivent le
+champ `acquisition` — `Proposition::AUCUNE` (`vat_lines.rs:191`), la fermeture `propose` de `proposer_code` (`:225`) et
+`propose` des tests (`vat_lines_tests.rs:199`) —, et celles d'`EntreeProposition` son entrée neuve (`kesh-db`, `:172` ;
+aide des tests, `vat_lines_tests.rs:189`) ; toutes dès T8 (§ Dérogation : chaque commit compile). Le repository (`kesh-db/src/repositories/vat_lines.rs`, `proposer_code`, vers `:141`) lit les
 codes d'acquisition actifs de la société et les passe (entrée neuve d'`EntreeProposition`) ; `GET /vat-codes/proposal`
 rend `acquisitionCodeId` (`null` sinon), champ additif. Le sélecteur de code de l'écran (`vat-code-select.ts`,
 `optionsDuSelecteur`) place ce code **en tête du groupe des acquisitions** (aucune sélection d'office : la valeur
@@ -398,8 +400,10 @@ date, déduction au { $deduction } ») ; `formBoxDisplay` reçoit pour cela le g
 aujourd'hui (signature `{ formBox, atDate }`, `:99-102`). Le libellé d'option du sélecteur (`libelleOption`,
 `vat-code-select.ts:182`) prend déjà `atDate.formBox` (le 38x) quand la date est connue ; sans date, il afficherait le
 `form_box` (400 ou 405) comme chiffre du code : il n'affiche alors aucun chiffre pour une acquisition. Une acquisition **antérieure** dont le chiffre est absent ou hors de
-400 et 405 (AC-12, limite écrite) s'affiche comme avant : « déduit du taux (… aujourd'hui) » ou « chiffre déduit du taux à la
-date », sans déduction nommée (test de `formBoxDisplay`). Le dialogue d'édition
+400 et 405 (AC-12, limite écrite) s'affiche comme une acquisition sans chiffre aujourd'hui : « déduit du taux (… aujourd'hui) »
+ou « chiffre déduit du taux à la date », sans déduction nommée — son `formBox` posé (383 par exemple, posé par SQL) n'est
+**pas** affiché comme chiffre du code, alors que `formBoxDisplay` le ferait aujourd'hui (`c.formBox !== null`,
+`vat-codes-labels.ts:103`) : son chiffre de dette est celui du taux (AC-11) ; tests de `formBoxDisplay` (sans chiffre, et à 383). Le dialogue d'édition
 (`VatCodeDialog.svelte`) offre 400 et 405 pour une acquisition (lu des règles), sans « chiffre déduit du taux » ; `vat-codes.validate.ts` suit les règles (chiffre exigé). Le type
 `SwissSetReport` gagne `codesRetired`. Fixtures et tests mis à jour par **critère** quand ils ne vérifient pas le jeu
 lui-même : `jeu-suisse.test-helper.ts:31-32` (quatre lignes, 29 codes ; doc `:2`, `:65` ; les identifiants suivent
@@ -456,7 +460,8 @@ C-0-12 : la partie A lit le chiffre de déduction) :
 - [ ] T8 — `kesh-core` : règle d'une acquisition (AC-12 : `form_boxes`, `chiffre_facultatif`, retrait de
   `FormBoxDerived`), `chiffre_de_deduction` et `chiffre_du_code` (AC-11), catalogue à vingt-neuf codes et
   `CODES_RETIRES_DU_JEU` (AC-13, AC-14), `form_box` dans `CodeLu` et proposition (AC-15), filtre de
-  `jeu_suisse_couvre_les_chiffres_derives` (AC-13) ; tests purs ; inventaire `(27|54)|vingt-sept|APSETR` au Dev Agent
+  `jeu_suisse_couvre_les_chiffres_derives` (AC-13) ; constructions de `CodeLu`, `Proposition` et `EntreeProposition`
+  mises à jour jusque dans `kesh-db` (le workspace compile, § Dérogation) ; tests purs ; inventaire `(27|54)|vingt-sept|APSETR` au Dev Agent
   Record.
 - [ ] T9 — `vat_form.rs` (83-1a) : côté impôt préalable d'une acquisition au chiffre de déduction, refus d'une
   acquisition à chiffre posé retiré du côté de la dette, `CodeDuFormulaire` lu de `CodeLu`, générateur des propriétés
@@ -549,8 +554,15 @@ d'abord proposé (partie B en fille 83-4c, C-4a-3) n'est **pas** retenu : décis
   la règle d'acquisition et le catalogue (T8) font rougir `vat_codes_libelles.rs` tant que les catalogues `kesh-i18n` (T11)
   n'ont pas suivi, la garde **G31** (`textes_coherents.rs`) tant que le miroir de l'écran (T12) n'a pas suivi, et les décomptes
   e2e, d'onboarding et d'import (T11) ; c'est la justification (1), et les commits intermédiaires de T8 à T11 peuvent donc
-  rougir ces seules gardes (à nommer au Dev Agent Record). En conséquence : à la fin de T8, T9, T10 et T11, **nextest ciblée**
-  (`binary(<binaire touché>)` : `kesh-core` et, à T10, `binary(vat_codes_repository)`) ; la nextest **complète** — imposée par
+  rougir ces seules gardes (à nommer au Dev Agent Record). **Chaque commit compile le workspace**
+  (`cargo build --workspace --all-targets`, clippy du workspace) : un type de `kesh-core` qui gagne ou perd un champ
+  (`CodeLu.form_box` et `EntreeProposition`/`Proposition` à T8, `CodeDuFormulaire` à T9) met à jour **dans la même tâche**
+  toutes ses constructions, y compris hors du paquet de la tâche — `code_lu` (`kesh-db/src/repositories/vat_lines.rs:54`) et
+  l'appel de `proposer_code` (`:172`, liste d'acquisitions vide jusqu'à T10, qui la lit) dès T8, et toute construction de
+  `CodeDuFormulaire` hors de `kesh-core` (83-1b) dès T9 ; le Dev Agent Record nomme ces sites. En conséquence : à la fin de
+  T8, T9, T10 et T11, **nextest ciblée par paquet** (`-p kesh-core` à T8 et T9 ; `-p kesh-db` à T10, dont
+  `binary(vat_codes_repository)` ; `-p kesh-api` à T11, hors gardes du jeu nommées) — un filtre `binary(…)` sans `-p`
+  compile et lance tout le workspace ; la nextest **complète** — imposée par
   `kesh-db` — et le gate frontend se jouent à la fin de **T12** (premier état où tout le jeu est cohérent), puis au dernier
   commit de code (T7). Rien n'est exigé vert avant que les quatre moitiés du changement du jeu (règle, catalogue, catalogues
   de textes, miroir) soient posées.
@@ -796,3 +808,23 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   par d'autres fiches : 83-1a (l. 423 « `acquisition` aucun », AC-7 constante 400 à remplacer par le chiffre de déduction,
   refus de l'acquisition à chiffre posé, générateur). Choix : aucun neuf (C-4a-4 et C-4a-5 reportés au registre). Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-4a-validate-p5.md`. Statut `drafted` (un MEDIUM rendu : passe suivante requise).
+- 2026-12-06 — **Validation P6 (ciblée sur la P5)** (passe ciblée, modèle A ; une seule lentille : les remédiations du commit
+  `ba6e1e221`, relues au code de la tête et au développement de 83-1a, `e83-1a` au commit `9adfd620a`) : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Justes au code : `tolerance_base_par_taux(lignes_de_base)`
+  (`vat_lines.rs:735` de 83-1a, « seule écriture », appelée à `:620`, `:629` et `vat_form.rs:1173`) réemployée sous son nom ;
+  quatre constructions littérales de `CodeLu` (`vat_lines_tests.rs:55`, `:73`, `code_lu` `:54`, `vat_form_generateur.rs:96`) ;
+  inventaire de `FormBoxDerived` (`routes/vat_codes.rs:1024`, `vat_codes_e2e.rs:1052`, `:1103`, `:1113` ; `:1078` reste hors
+  règle à 383) ; `vat-codes.spec.ts:18`, `:21`, `:95`, `:103`, `:115`, `:122-130` ; `i18n-keys.test.ts:1631` ;
+  `api-external.md:1782` ; aucune tâche intermédiaire n'exige plus la nextest complète. MEDIUM : (1) la dérogation déclarait que
+  les commits de T8 à T11 ne rougissent « que les gardes du jeu » et prescrivait `binary(<binaire touché>)` — or T8 ajoute un
+  champ à `CodeLu` et à `EntreeProposition`/`Proposition` (`kesh-core`), construits dans `kesh-db` (`code_lu` `:54`,
+  `proposer_code` `:172`) que la fiche ne touchait qu'à T10 : le workspace ne compilait plus de T8 à T10, et un filtre
+  `binary(…)` sans `-p` compile tout le workspace (remédiation de la P5, recyclage). Remédié : chaque commit compile le
+  workspace, les constructions hors paquet suivent dès T8 (T9 pour `CodeDuFormulaire`), nextest ciblée **par paquet**. LOW :
+  `Proposition::AUCUNE` est en production (`vat_lines.rs:191`, avec la fermeture `:225`) et l'aide `vat_lines_tests.rs:189`
+  manquait ; `vat_form.rs:1327-1330` → `:1328-1331` (AC-11) ; repli de `formBoxDisplay` « comme avant » faux pour une
+  acquisition antérieure à 383 posé (`c.formBox !== null` l'afficherait). Valeurs grepées (`binary(`, `ces seules gardes`,
+  `comme avant`, `1327`) : seules restent les entrées historiques du Change Log et une phrase sans rapport (`:628`). À
+  reprendre par d'autres fiches : 83-1b — toute construction de `CodeDuFormulaire` hors de `kesh-core` lira `form_box` de
+  `CodeLu` (déjà signalé en P5). Choix : aucun neuf. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-4a-validate-p6.md`.
+  Statut `drafted` (un MEDIUM rendu : passe suivante requise).
