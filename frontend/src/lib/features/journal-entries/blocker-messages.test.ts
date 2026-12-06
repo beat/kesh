@@ -78,6 +78,26 @@ describe('modificationBlockerLabel — un message par code', () => {
 		expect(modificationBlockerLabel('NEUVIEME_CODE' as ModificationBlocker, null)).toBe('');
 	});
 
+	// Story 82-2b (AC-1, C-82-2-25) — à côté de « Modifier les attributs », ces quatre motifs
+	// ne disent figés que les MONTANTS ; l'exercice postérieur garde son second remède.
+	it.each([
+		['FISCAL_YEAR_CLOSED', null],
+		['LATER_FISCAL_YEAR_CLOSED', 'Exercice 2027'],
+		['PERIOD_LOCKED', '2026-03-31'],
+		['DETACHED_SUPPLIER_SETTLEMENT', null]
+	] as const)('%s ne parle que des montants (82-2b)', (code, label) => {
+		const m = modificationBlockerLabel(code, label);
+		expect(m).toMatch(/montants/);
+		expect(m).toContain('Corrigez-les par une contre-passation');
+		expect(m).not.toMatch(/elle est figée|reste figée|il reste figé/);
+	});
+
+	it('l’exercice postérieur garde la réouverture comme second remède (82-2b)', () => {
+		expect(modificationBlockerLabel('LATER_FISCAL_YEAR_CLOSED', 'Exercice 2027')).toContain(
+			'rouvre les exercices postérieurs clôturés'
+		);
+	});
+
 	it("seuls l'exercice postérieur, le compte gelé et la borne portent l'étiquette dans le message", () => {
 		expect([...MODIFICATION_LABEL_IN_MESSAGE].sort()).toEqual([
 			'ACCOUNT_FROZEN_FULL',

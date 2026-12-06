@@ -1552,11 +1552,20 @@ const ATTENDU = {
 	// Story 82-1b, revue de code P1 (L-1) : **4553**, relevé par la garde (« expected 4553 to be
 	// 4552 ») — un site neuf, le motif « saisissez le cours » du bouton de l'assistant
 	// (`journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story).
+	// Story 82-2b (AC-1) : **4537 → 4570** (+33 : `LineAttributesDialog.svelte` +30 — titre,
+	// introduction, phrases des verdicts et de la pièce, avis des comptes et des codes, libellés des
+	// champs, débit et crédit, groupe, rôle « TVA », base déclarée, avertissement d'accusé, refus,
+	// boutons ; fiche `[id]/+page.svelte` +2 — bouton « Modifier les attributs » et message
+	// d'enregistrement ; `edit-permission-messages.ts` +1 — la phrase `remaining` du bouton), relevé
+	// par la garde (« expected 4570 to be 4537 »). Périmètre : de la base de la branche
+	// (`7ec063969`, 4537) au commit du code, l'epic repris (`554326e1e`, aucun site du frontend).
+	// Fusion de 82-2b dans epic/82-saisie-recodage (2026-12-07) : 4537 + 16 (82-1b) + 33 (82-2b) = **4586**.
 	// Story 82-3c (AC-8) : **4626**, relevé par la garde (« expected 4626 to be 4553 ») sur sa
 	// branche, à `c700434bd` de l'epic : +73 sites, l'écran du recodage (feature `vat-recoding`, dont
 	// trois sites de gabarit), le bouton de la liste des écritures et le lien de Paramètres → TVA.
-	// À recompter depuis la source après la fusion dans l'epic.
-	sitesTotal: 4626,
+	// Reprise de l'epic (82-2b) dans la branche de 82-3c (2026-12-06) : **4659**, relevé par la garde
+	// après la fusion (4586 de l'epic + 73 de la 82-3c).
+	sitesTotal: 4659,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

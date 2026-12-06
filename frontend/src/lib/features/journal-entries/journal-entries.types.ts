@@ -374,6 +374,37 @@ export interface UpdateJournalEntryRequest extends CreateJournalEntryRequest {
 	version: number;
 }
 
+/**
+ * Story 82-2b (AC-1) — un élément de `lines` du `PATCH /journal-entries/{id}/line-attributes`
+ * (82-2a) : la ligne désignée par son `id`, et, pour `vat` et `projectId`, **absent =
+ * inchangé, `null` = retiré, valeur = posée**. Un `vat` posé remplace l'objet entier.
+ */
+export interface LineAttributesLineRequest {
+	lineId: number;
+	vat?: VatLineRequest | null;
+	projectId?: number | null;
+}
+
+/**
+ * Story 82-2b (AC-1) — corps du geste « attributs de ligne » : la `version` lue, le libellé
+ * (absent = inchangé), les lignes changées seules, et l'accusé de période close.
+ */
+export interface LineAttributesRequest {
+	version: number;
+	description?: string;
+	lines?: LineAttributesLineRequest[];
+	acknowledgeClosedPeriods?: boolean;
+}
+
+/**
+ * Story 82-2b (AC-1) — les codes de refus propres au geste (82-2a, AC-5) ; `details
+ * { entryCount, fiscalYears, lockedThrough }`. Les autres refus (`ENTRY_NOT_MODIFIABLE`,
+ * `OPTIMISTIC_LOCK_CONFLICT`, les codes `VAT_*`…) sont ceux du `PUT`.
+ */
+export type LineAttributesErrorCode =
+	| 'LINE_ATTRIBUTES_CLOSED_PERIOD'
+	| 'LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY';
+
 // ---------------------------------------------------------------------------
 // Listing / pagination / tri (Story 3.4)
 // ---------------------------------------------------------------------------

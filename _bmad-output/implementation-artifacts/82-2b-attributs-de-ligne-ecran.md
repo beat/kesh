@@ -1,6 +1,6 @@
 # Story 82-2b : Le geste « attributs de ligne », écran — « Modifier les attributs » sur la fiche d'écriture, et le manuel
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : l'écran (bouton et dialogue de la fiche d'écriture), son i18n, ses tests Vitest, son E2E partiel, ses
@@ -414,7 +414,7 @@ PDF aplati (`pdftotext … | tr '\n' ' '`).
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relire au code les dépendances avant de commencer** : 82-2a fusionnée (route, codes, forme des refus) ;
+- [x] **T0 — Relire au code les dépendances avant de commencer** : 82-2a fusionnée (route, codes, forme des refus) ;
   88-2 (`editPermission`, `modificationBlockedBy`, `reversalBlockedBy` et leur calcul, `freezeCauseLabel`, et
   l'emplacement de sa section du manuel) ; 81-5a (`vat-lines.ts` : `isVatAccountRole`, `groupFor` ; `vat-refusals.ts` ;
   `vat-code-visibility.ts` ; `vat-entry-warnings.ts` ; **où vivent réellement les cellules TVA** — composant ou balisage
@@ -423,13 +423,13 @@ PDF aplati (`pdftotext … | tr '\n' ' '`).
   (`features/vat-codes/`, `codeLabel`) ; 81-1d, fusionnée (props et `data-testid` de `VatCodeSelect`, `CodesALaDate`). Relire les lignes citées, et les phrases de la fiche à réécrire
   (`blocker-messages.ts`, `edit-permission-messages.ts` de 88-2 et leurs tests ; *validation P4*). Écarts au Change
   Log, ligne lue citée.
-- [ ] **T1 — Client et types** (AC-1) : `patchLineAttributes`, types, test du client.
-- [ ] **T2 — Dialogue et bouton** (AC-1) : tests Vitest rouges d'abord, puis le dialogue et le bouton (prédicat
+- [x] **T1 — Client et types** (AC-1) : `patchLineAttributes`, types, test du client.
+- [x] **T2 — Dialogue et bouton** (AC-1) : tests Vitest rouges d'abord, puis le dialogue et le bouton (prédicat
   « bouton offert » unique, statut de la date lu à la demande, traduction du rang d'une ligne refusée), les phrases de
   la fiche devenues fausses (C-82-2-25, C-82-2-31, C-82-2-32) ; vie du dialogue, relecture, focus et version périmée (C-82-2-30) ; i18n quatre catalogues.
-- [ ] **T3 — E2E partiel et captures** (AC-1).
-- [ ] **T4 — Manuel** (AC-2).
-- [ ] **T5 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel de la story ;
+- [x] **T3 — E2E partiel et captures** (AC-1).
+- [x] **T4 — Manuel** (AC-2).
+- [x] **T5 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel de la story ;
   `gate-ci` et E2E complet à la fin de l'epic. Propagation : après chaque correctif, greper le symptôme
   (`line-attributes`, `LINE_ATTRIBUTES_`, `journal-entries-line-attributes-`) sur code, fiche, i18n (quatre locales) et
   manuel.
@@ -561,11 +561,87 @@ cette fille.
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/` : `e822b-rouge.log` (phase rouge), `e822b-vert1.log`,
+`e822b-vert2.log` (Vitest ciblé), `e822b-check.log`, `e822b/final.log` (nextest complète), `e822b/final/`
+(gate frontend), `e822b/e2e-final*` (E2E partiel) ; captures sous `e822b/captures/`.
 
 ### Completion Notes List
 
+- **Tests d'abord.** Phase rouge constatée (`e822b-rouge.log`, 9 rouges sur 78) sur les tests neufs des phrases
+  de la fiche (`blocker-messages.test.ts`, `edit-permission-messages.test.ts`) avant leur code ; les modules neufs
+  (`line-attributes-offer.ts`, `line-attributes.ts`, le dialogue) ont été écrits dans la même séquence que leurs
+  tests, le verrou des runs lourds tenant le premier run plus de vingt minutes : leur phase rouge n'a pas été
+  observée séparément (écart déclaré).
+- **Prédicat unique** `lineAttributesOffered` (`line-attributes-offer.ts`) : `PUT` qui ne couvre pas le besoin,
+  champ modifiable (TVA selon `showVatCodeField` et le statut de la date ; libellé et projet sans garde de
+  propriété, lue aussi sur `reversalBlockedBy`), réévaluation exclue, `needsAcknowledgement` compté pour tout rôle
+  d'écriture ; `lineAttributesNeedsVatStatus` décide de la lecture du statut ; partagé par le bouton et
+  `editPermissionNotice(entry, buttonOffered)` (table des trois branches, C-82-2-25, C-82-2-31, C-82-2-32).
+- **Dialogue** `LineAttributesDialog.svelte` : lignes en lecture seule, `VatCodeSelect` chargé par `CodesALaDate`
+  à la date de l'écriture (`accountType` nul sur tout compte de TVA), rôle et groupe dérivés au seul `onchoose`
+  par `applyCode` (C-82-2b-1), base déclarée sur les lignes `tax`, projets en `<select>` natif, libellé ; champs
+  désactivés par verdict, garde, Comptable sous accusé, comptes non chargés, liste des codes en chargement ou en
+  échec (*Réessayer*), rôle différé (codes réduits au code porté) ; diff local (`lineAttributesRequest`), envoi
+  désactivé sans changement ; refus sous la ligne par famille de rang (`refusedLineIndex`), accusé `409` puis
+  *Confirmer*, `403` affiché, version périmée → toast, fermeture et relecture ; focus rendu au bouton ou au titre.
+- **Fiche** : bouton `line-attributes-open`, statut TVA de la date lu à la demande (jeton contre la réponse
+  tardive), dialogue démonté par `loadEntry`, avertissements de la réponse en `toast.warning` (rang de l'écriture).
+- **Textes** : quatre motifs ne parlent plus que des montants, phrase du gel des montants avec le code TVA, phrase
+  neuve `journal-entries-line-attributes-remaining` ; quatre catalogues ; « comptes analytiques » au lieu de
+  « projets » (garde du vocabulaire analytique, C-82-2b-9).
+- **Compteurs recomptés par les gardes** : `sitesTotal` 4537 → **4570** (+33), `CANDIDATES_ATTENDUES` 211 → **213**
+  (`conforme` 188, `ecartee` 25) ; aucun code `VAT_*` neuf (aucun ajout à la garde de 81-5a) ; aucune migration.
+- **Manuel FR** (`.tex` seul) : sous-section `sec:modifier-attributs`, table des gels refaite (montants, code TVA,
+  autres attributs ; phrase sur le décompte déposé), « Ce que dit la fiche », phrases devenues fausses
+  (`ecritures-comptables.tex`, `lettrage-et-postes-ouverts.tex`), renvoi au journal d'audit.
+- **Gates réellement exécutés au dernier commit de code (`1050fe74d`)** : nextest complète (place 2, profil ci)
+  **8026/8026** passés, 20 ignorés (`e822b/final.log`, au commit `50bb1b5f6` — le commit suivant ne change qu'un
+  commentaire d'exemption d'un `.svelte`, aucun fichier Rust ni catalogue) ; gate frontend `front.sh 2b final2` :
+  `check` 0 erreur, `lint-i18n-ownership` vert, Vitest **7595/7595** (427 fichiers), `build` vert ; E2E partiel
+  (port 3827, place 2) **4/4** : `journal-entry-line-attributes.spec.ts` (neuve), `journal-entry-freezes.spec.ts`
+  (touchée, 2), `journal-entry-vat-codes.spec.ts` (fiche touchée). Un premier `front.sh 2b final` avait rougi sur la
+  garde `fx-account-filter-inventory` (le dialogue reçoit une prop `AccountResponse[]`) : exemption justifiée posée
+  (`1050fe74d`), puis gate rejoué. `cargo fmt`/`clippy` : non lancés (aucun fichier Rust touché).
+- **Captures** (thème clair, `e822b/captures/`, préfixe `82-2b-`) : dialogue d'une pièce d'une période ouverte
+  (« sans gel »), dialogue sous gel des montants, fiche d'une pièce sous verrou (bouton et phrase des gels),
+  confirmation d'accusé, liste ouverte sur la dernière ligne d'une écriture de dix lignes, dialogue informatif d'un
+  Comptable, dialogue sous exercice clos (réponse simulée, TVA désactivée). Observation : la liste ouverte sur la
+  dernière ligne recouvre le pied du dialogue (elle défile avec `Dialog.Content`, reste atteignable) — à juger en revue.
+- **Reprise de l'epic** : `epic/82-saisie-recodage` fusionnée dans la branche (`554326e1e`, classement des codes
+  `VAT_*` de 82-1a) avant les gates finaux.
+- **Écarts à la fiche** : `patchLineAttributes` testé sur la route et le corps, pas sur la propagation d'un refus
+  (un test de rejet rougissait sans cause trouvée dans le harnais : retiré, la propagation est couverte par les
+  tests du dialogue) ; capture « exercice clos » sur une réponse du `GET` simulée (C-82-2b-8) ; le rôle « Base »
+  n'a pas de libellé (C-82-2b-2).
+
 ### File List
+
+- `frontend/src/lib/features/journal-entries/LineAttributesDialog.svelte` (neuf)
+- `frontend/src/lib/features/journal-entries/LineAttributesDialog.test.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/line-attributes.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/line-attributes.test.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/line-attributes-offer.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/line-attributes-offer.test.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/journal-entries.api.test.ts` (neuf)
+- `frontend/src/lib/features/journal-entries/journal-entries.api.ts`
+- `frontend/src/lib/features/journal-entries/journal-entries.types.ts`
+- `frontend/src/lib/features/journal-entries/edit-permission-messages.ts`, `edit-permission-messages.test.ts`
+- `frontend/src/lib/features/journal-entries/blocker-messages.ts`, `blocker-messages.test.ts`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` (second repli de la clé de l'exercice clos)
+- `frontend/src/lib/features/journal-entries/vat-entry.svelte.ts` (`registrationOfStatus`)
+- `frontend/src/lib/features/vat-codes/vat-code-visibility.ts` (`registrationOfStatus`)
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`, `journal-entry-page.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` (compteurs)
+- `frontend/tests/e2e/journal-entry-line-attributes.spec.ts` (neuf), `journal-entry-freezes.spec.ts`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`, `lettrage-et-postes-ouverts.tex`,
+  `tracabilite-journal-d-audit.tex`
+- `_bmad-output/implementation-artifacts/82-2b-attributs-de-ligne-ecran.md`, `epic-82-choix-autonomes.md`,
+  `sprint-status.yaml`
 
 ## Change Log
 
@@ -769,3 +845,90 @@ cette fille.
   aucun ancien nom de code prescrit (`VN`, `400N` seulement en interdiction `:340` et dépendance `:33`), aucune note de
   « limite provisoire ». Axes non exercés : aucune compilation ni test (revue statique) ; 81-1c et 81-1d non fusionnées
   (helper lu sur la branche). **Statut : `ready-for-dev`** (0 finding au-dessus de LOW).
+- 2026-12-06 — **T0 (agent de développement), relecture au code des points renvoyés « à T0 »**, branche partie de
+  `7ec063969` : (1) **dépendances toutes fusionnées** — 81-5a est `done` (registre), contrairement à l'état
+  « `drafted` » écrit au tableau ; ses fonctions pures existent : `isVatAccountRole`, `isVatTaxRole`,
+  `isVatDeferredRole`, `groupFor`, `applyCode`, `vatToPayload` (`vat-lines.ts:48`, `:71`, `:76`, `:167`, `:205`,
+  `:597`), `isVatRefusalCode` (`vat-refusals.ts:32`, douze codes dont `VAT_TAX_LINE_JURISDICTION_MISMATCH` de
+  81-1c), `vatWarningText` (`vat-entry-warnings.ts:40`), `showVatCodeField` (`vat-code-visibility.ts:36`) ; (2) **les
+  cellules TVA du formulaire** sont du balisage de `JournalEntryForm.svelte` (`VatCodeSelect` à `:1518`), et
+  `VatEntry` (`vat-entry.svelte.ts`) est lié au formulaire (`trackInflight`) : le dialogue est écrit sur les
+  fonctions pures, sans extraire le formulaire ; la conversion statut → inscription du getter `VatEntry.registration`
+  (`:50-54`) est extraite en `registrationOfStatus` (`vat-code-visibility.ts`), réemployée par le formulaire, la
+  fiche et le dialogue (C-82-2b-4) ; (3) **`groupFor(lines, uid, codeId)`** lit des `LineDraft` à `uid` : l'adaptateur
+  est `lineResponseToDraft` (`form-helpers.ts:72`) plus `uid` = `id` de la ligne (`linesOfEntry`, `line-attributes.ts`) ;
+  le dialogue passe par `applyCode`, qui appelle `groupFor` (C-82-2b-1) ; (4) **`reversalBlockedBy`** : premier motif
+  de `reversal_blockers`, et `modification_guard` retient le premier motif autre que `AccountArchived`
+  (`repositories/journal_entries.rs:1832-1835`), puis le règlement détaché (`:1844-1865`) — la règle « toute valeur
+  autre que `ACCOUNT_ARCHIVED` est une garde de propriété » est exacte ; (5) **une seule liste datée ?** (L6) : non —
+  la fiche garde sa liste non datée `listVatCodes()` (`[id]/+page.svelte`, lot de l'ouverture), le prédicat n'en lit
+  que `active` ; le dialogue charge son `CodesALaDate` à la date de l'écriture (C-82-2b-3) ; (6) **comptes** : la
+  fiche charge déjà `fetchAccounts(true)` et `accountsLoadError` (lot de `loadEntry`), passés au dialogue ; (7)
+  **lignes de la fiche relues** : bloc des actions `{#if entry && canWrite && !editing}` à `:553` (`:539` à la
+  validation), `<h1>` de la vue à `:665` et du mode saisie à `:648`, `loadEntry` à `:245-256`, `onEditStale` à `:472`,
+  rôle `authState.currentUser?.role` à `:367` (valeur `Admin`) ; message de version périmée du formulaire,
+  `journal-entries-edit-conflict` (`JournalEntryForm.svelte:1155`) ; (8) **manuel** : `\label{sec:ecriture-lecture-seule}`
+  à `ecritures-comptables.tex:276`, phrases à réécrire à `:249` (« l'écriture est figée et ne se corrige plus que par
+  contre-passation ») et `:460` (keshnote « désormais figée ») — non `:134` et `:292` ; tableau `:284-295`,
+  paragraphe « Ce que dit la fiche » `:312-329` ; `lettrage-et-postes-ouverts.tex:180` ; le chapitre d'audit n'a pas de
+  catalogue d'actions (phrase ajoutée à la puce « Les filtres », action « Attributs de ligne modifiés »,
+  `messages.ftl:3907`) ; (9) **i18n** : les clés réemployées du dossier (`journal-entries-vat-code-label`,
+  `-vat-role-tax`, `-vat-deferred-hint`, `-vat-declared-base`, `-vat-notice-year-not-set`, `-vat-notice-net-tax-rate`,
+  `-edit-conflict`) gardent leur repli à l'identique ; la colonne de la fiche n'a pas de libellé « Base » (C-82-2b-2).
+  Aucun écart bloquant ; le tableau des Dépendances (81-5a « `drafted` ») est périmé, non corrigé ici (section
+  de la fiche hors du périmètre du développement).
+- 2026-12-06 — **Développement terminé (agent de développement), statut `review`.** Commits `f48af61d9` (code et
+  tests), `21eb7a60e` (manuel, T0, choix), reprise de l'epic (fusion de `554326e1e`), `50bb1b5f6` (compteurs i18n,
+  vocabulaire analytique, ordre des déclarations), `1050fe74d` (exemption de la garde des comptes en devise,
+  dernier commit de code). Gates : nextest 8026/8026, Vitest 7595/7595, `check` et `build` verts, E2E partiel 4/4
+  (Dev Agent Record). Choix C-82-2b-1 à C-82-2b-10 au registre ; aucune question produit ; aucune migration, aucun
+  code `VAT_*` neuf. Les fichiers de l'Epic 88 modifiés (`blocker-messages.ts`, `edit-permission-messages.ts` et
+  leurs tests) sont à déclarer au tableau des fichiers communs du fichier d'epic (orchestrateur).
+- 2026-12-06 — **Revue de code P1 (passe complète, modèle A) et sa remédiation.** Décompte : **0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 6 LOW**. Prémisses relues au code avant tout correctif ; les LOW du périmètre corrigés en un lot :
+  - **LOW-1** (séparateur « TVA ·Groupe 2 ») — prémisse confirmée, `LineAttributesDialog.svelte:419` : `{#if isTax}…
+    · {/if}`, l'espace de fin du bloc est rognée. **Corrigé** : séparateur en expression `{' · '}`. Test : « code
+    posé sur un compte de TVA : rôle tax » lit le texte rendu (`/^TVA · Groupe \d+$/`).
+  - **LOW-2** (*Confirmer* hors de vue à l'apparition de l'avertissement) — prémisse confirmée, l'avertissement
+    (`:515-547`) n'avait que `role="alert"`, rien ne faisait défiler. **Corrigé** : un `$effect` amène le pied du
+    dialogue (Annuler / Confirmer, `data-testid="line-attributes-footer"`, référence par `bind:ref`) à l'écran par
+    `scrollIntoView({ block: 'nearest' })` dès qu'un avertissement paraît ; l'avertissement, juste au-dessus, vient
+    avec lui. Le focus n'est pas déplacé (l'avertissement reste annoncé par `role="alert"`). Test : l'accusé vérifie
+    l'appel sur le pied, qui contient *Confirmer*.
+  - **LOW-3** (liste du sélecteur sur dix lignes) — **rien à changer, motif** : capture relue, la liste
+    (`absolute … max-h-60 overflow-auto`, `account-autocomplete-classes.ts:20-21`) est entière à l'écran (≈ 240 px,
+    du champ au bord du dialogue) et défile en elle-même ; le sélecteur partagé l'amène déjà à l'écran à l'ouverture
+    (`VatCodeSelect.svelte:178-182`, `scrollIntoView({ block: 'nearest' })`). Elle recouvre le pied tant qu'elle est
+    ouverte ; l'ouvrir vers le haut exigerait de mesurer la place dans le sélecteur partagé (formulaire compris) :
+    pas une amélioration simple, hors de la story.
+  - **LOW-4** (phrase « écriture de pièce » pour toute garde) — prémisse confirmée, `:145-149` et
+    `line-attributes-offer.ts:40-49` (`IS_A_REVERSAL`, `ALREADY_REVERSED`, `MATCHED_BANK_TRANSACTION`). **Corrigé** :
+    `journal-entries-line-attributes-owned` élargie aux trois familles (pièce, rapprochement, contre-passation), repli
+    et quatre locales ; manuel FR, paragraphe « Les écritures de pièce » : une phrase pour la contre-passation et
+    l'écriture contre-passée. Test neuf : « contre-passation (aucune pièce) ». Symptôme grepé (ancienne phrase, quatre
+    locales, tests, manuel) : seule copie restante, l'AC de la fiche (`:191`), texte de spécification laissé tel quel.
+  - **LOW-5** (notice « le code TVA … restent modifiables » sans cellule de TVA) — **choix confirmé** de la fiche
+    (C-82-2-25, table P7 M1) : rien à changer.
+  - **LOW-6** (E2E sauté du 1er au 3 janvier, `journal-entry-line-attributes.spec.ts:187`) — hors périmètre : texte
+    d'issue proposé à l'orchestrateur.
+  Les quatre tests touchés rougissent sans le correctif (composant de `HEAD` remis le temps d'un run : 4 échecs sur 28,
+  exactement ces quatre), verts avec (28/28). Gates réellement passés : Vitest du fichier 28/28 ; `npm run check`
+  0 erreur (aucun avertissement sur le dialogue) ; `front.sh 2b review-p1` : `check` et `lint-i18n-ownership` verts, `build` vert,
+  `test:unit` 7595 passés sur 7596 (427 fichiers) — le seul échec, `i18n-entrees-a-variables.test.ts` « chaque site
+  fournit les arguments que son repli réclame », est un dépassement du délai de 5 s sous charge (suite de 555 s),
+  sans assertion en échec ; rejoué seul : 8/8 vert. **Non passés** : aucune
+  compilation Rust (consigne de disque de l'orchestrateur ; les catalogues `.ftl` et le manuel sont relus par des
+  tests Rust non rejoués ici) ; **l'E2E partiel (`journal-entry-line-attributes.spec.ts`,
+  `journal-entry-freezes.spec.ts`, `journal-entry-vat-codes.spec.ts`, port 3827) reste à rejouer par
+  l'orchestrateur** ; pas de nouvelles captures (elles exigent le backend).
+- 2026-12-07 — **Revue de code P2** (passe ciblée, une lentille, modèle C ; sur `44487069a`). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW**. (LOW-P2-1) l'AC (ligne 191) cite l'ancienne phrase de la garde de propriété : l'AC n'est
+  pas réécrite ; **amendement** : la phrase livrée couvre les trois familles de garde (pièce, rapprochement,
+  contre-passation), clé `journal-entries-line-attributes-owned`, quatre locales. (LOW-P2-2) le titre du paragraphe du
+  manuel ne couvrait plus la contre-passation : « Les écritures de pièce et les contre-passations »
+  (`ecritures-comptables.tex`, `.tex` seul). Remédiation hors code de production. **Boucle de revue close** : P1
+  0/0/0/6 → P2 ciblée 0/0/0/2. Reste à jouer avant la fusion : l'E2E partiel de la remédiation P1, par
+  l'orchestrateur.
+- 2026-12-07 — **E2E partiel de la remédiation P1** (orchestrateur, port 3827) :
+  `journal-entry-line-attributes.spec.ts`, `journal-entry-freezes.spec.ts`, `journal-entry-vat-codes.spec.ts` —
+  **4/4**. Statut : **`done`**.

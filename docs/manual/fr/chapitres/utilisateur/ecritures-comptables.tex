@@ -285,7 +285,9 @@ d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, li
 comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
 correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
-l'écriture est figée et ne se corrige plus que par contre-passation. La fiche d'une écriture
+les montants de l'écriture sont figés et ne se corrigent plus que par contre-passation~; ce
+que le gel laisse corrigeable --- code TVA, base déclarée, comptes analytiques, libellé --- se
+corrige par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
 journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
 (rôles Administrateur et Comptable).
@@ -316,54 +318,227 @@ relire avant de clôturer --- et que l'écran de saisie vous y aide en refusant 
 
 Plusieurs \textbf{gels} peuvent figer une écriture~: l'exercice clôturé, un exercice
 postérieur clôturé, le verrou de période (\S\ref{sec:verrou-periode}) et le gel d'un compte
-(\S\ref{sec:gel-compte}). Ils ne figent pas tous la même chose~:
+(\S\ref{sec:gel-compte}). Ce que tous figent, ce sont ses \textbf{montants}~: la «~lecture
+seule~» du titre ne vaut entière que sous gel complet --- sous les autres gels, le code TVA et
+les autres attributs se corrigent encore, avec ou sans accusé, par \emph{Modifier les attributs}
+(\S\ref{sec:modifier-attributs}). Ils ne figent pas tous la même chose~:
 
 \begin{center}
-\begin{tabular}{p{4.2cm}p{2.6cm}p{2.6cm}p{3.6cm}}
+\begin{tabular}{p{3.6cm}p{1.9cm}p{2.2cm}p{2.4cm}p{3.0cm}}
 \toprule
-\textbf{Gel} & \textbf{Montants} & \textbf{Autres attributs} & \textbf{Levée} \\
+\textbf{Gel} & \textbf{Montants} & \textbf{Code TVA} & \textbf{Autres attributs} & \textbf{Levée} \\
 \midrule
-Exercice clôturé, ou exercice postérieur clôturé & refusés & refusés & réouverture de l'exercice \\
-Gel complet d'un compte & refusés & refusés & Administrateur, avec motif \\
-Verrou de période & refusés & refusés & Administrateur, avec motif \\
-Gel des montants d'un compte & refusés & \textbf{permis} & Administrateur, avec motif \\
+Exercice clôturé, ou exercice postérieur clôturé & refusés & refusé & avec accusé & réouverture de l'exercice \\
+Gel complet d'un compte & refusés & refusé & refusés & Administrateur, avec motif \\
+Verrou de période & refusés & avec accusé & avec accusé & Administrateur, avec motif \\
+Gel des montants d'un compte & refusés & \textbf{permis} & \textbf{permis} & Administrateur, avec motif \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 Par \emph{montants}, on entend la création et la suppression d'une écriture, et tout
-changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{autres
-attributs}, le journal, le libellé et les comptes analytiques. Dans le formulaire
-d'écriture, un changement d'attributs sous exercice clôturé ou verrou de période reste
-refusé~; seul le changement de compte analytique d'une facture
-(\S\ref{sec:reimputation-analytique}) peut, sur accusé de l'Administrateur, toucher une écriture
-d'un exercice clôturé ou d'une période verrouillée --- jamais celle d'un compte gelé
-complètement.
+changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{code TVA}, le code
+d'une ligne, et avec lui son rôle, son groupe et sa base déclarée~; par \emph{autres
+attributs}, le journal, le libellé et les comptes analytiques. «~Avec accusé~»~: seul un
+\textbf{Administrateur} le fait, et confirme d'abord un avertissement qui nomme l'exercice clos ou
+la borne du verrou. Le gel d'un \textbf{décompte de TVA déposé} --- montants et code TVA refusés,
+autres attributs permis --- n'est pas encore en vigueur~: il viendra avec le dépôt des décomptes
+dans Kesh.
+
+Dans le \textbf{formulaire} d'écriture, un changement d'attributs sous exercice clôturé ou verrou
+de période reste refusé~: le chemin est le bouton \textbf{Modifier les attributs} de la fiche
+(\S\ref{sec:modifier-attributs}), qui met les lignes à jour sans toucher aux montants. Le
+changement de compte analytique d'une facture (\S\ref{sec:reimputation-analytique}) passe, lui,
+par la facture. Aucun de ces gestes ne touche une écriture d'un compte gelé complètement.
 
 \paragraph{Le plus strict l'emporte.} Quand plusieurs gels pèsent sur une écriture, Kesh
 retient pour chaque geste le gel le plus strict~: deux gels qui se superposent ne se
 contredisent jamais. Une écriture sous gel des montants d'un compte et gel complet d'un
-autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs sont
-figés eux aussi.
+autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs passent
+par l'accusé de l'Administrateur.
 
 \paragraph{Ce que dit la fiche.} Sur la fiche d'une écriture, pour les rôles Administrateur
 et Comptable~:
 \begin{itemize}
     \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
-          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui dit aussi
-          quoi faire~: le plus souvent, corriger par une contre-passation (datée après la borne,
-          offerte quand elle est possible)~; sous gel complet, il nomme aussi la levée du gel par
-          un administrateur~;
+          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui ne parle
+          plus que des \textbf{montants} et dit quoi faire~: le plus souvent, les corriger par
+          une contre-passation (datée après la borne, offerte quand elle est possible)~; sous
+          gel complet, il nomme aussi la levée du gel par un administrateur. Sous exercice
+          clôturé ou verrou de période, la fiche offre \emph{Modifier les attributs} quand
+          l'écriture garde un attribut corrigeable (\S\ref{sec:modifier-attributs})~;
     \item sous \textbf{gel des montants}, une phrase nomme le compte et sa borne, puis
-          «~Seuls le journal, le libellé et les comptes analytiques restent modifiables~»~:
-          \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le formulaire, la
-          date, les comptes, les montants et les lignes sont grisés, avec la même
-          explication. Si l'écriture est \textbf{figée pour une autre raison} (une pièce, un
-          lettrage), la fiche affiche ce motif et nomme le gel, sans rien annoncer de
-          modifiable.
+          «~Seuls le journal, le libellé, le code TVA et les comptes analytiques restent
+          modifiables~»~: \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le
+          formulaire, la date, les comptes, les montants et les lignes sont grisés, avec la
+          même explication~; \emph{Modifier les attributs} s'offre à côté. Si l'écriture est
+          \textbf{figée pour une autre raison} (une pièce, un lettrage), la fiche affiche ce
+          motif et nomme le gel~; quand \emph{Modifier les attributs} s'offre, elle le dit~:
+          «~Les montants ne se modifient plus~; ce que l'écriture permet encore de corriger
+          (code TVA, base déclarée, libellé, comptes analytiques) se corrige par «~Modifier les
+          attributs~».~»
 \end{itemize}
 Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
 La fiche ne dit pas deux fois la même cause.
+
+\subsection{Modifier les attributs d'une écriture}\label{sec:modifier-attributs}
+
+Quand le formulaire ne peut plus modifier une écriture --- exercice clôturé, période verrouillée,
+montants gelés, écriture d'une pièce --- la fiche offre, aux rôles Administrateur et Comptable,
+le bouton \textbf{Modifier les attributs}. Il ouvre un dialogue qui montre toutes les lignes,
+dans leur ordre, avec leur compte, leur débit et leur crédit en \textbf{lecture seule}.
+
+\paragraph{Ce qui change.} Pour chaque ligne~: le \textbf{code TVA}, choisi par le sélecteur de
+code TVA (\S\ref{sec:selecteur-code-tva}), sur la liste des codes à la \textbf{date de
+l'écriture}~; la \textbf{base déclarée} d'une ligne de TVA~; le \textbf{compte analytique}. Pour
+l'écriture~: le \textbf{libellé}. Le \textbf{rôle} et le \textbf{groupe} de la ligne ne se
+saisissent pas~: ils se déduisent, comme à la saisie, du compte (une ligne sur un compte de TVA
+est la ligne de TVA de son groupe) et du code choisi (les lignes de même code forment un
+groupe). Le dialogue ne propose jamais de code~: il pose celui que vous choisissez. Seul ce
+qui a changé est envoyé~; sans changement, \emph{Enregistrer} reste inactif.
+
+\paragraph{Ce qui ne change pas.} Les montants, les comptes, la date, le journal et le nombre de
+lignes~: les lignes sont mises à jour \textbf{en place}, aucune ne s'ajoute ni ne disparaît.
+Recoder la base d'un groupe qui a une ligne de TVA laisse cette ligne sans sa base~: Kesh refuse
+l'enregistrement sous la ligne concernée~; recodez les deux lignes dans le même envoi. Sous la
+méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de TVA n'est
+admise~: retirez son code.
+
+\paragraph{Quand le bouton apparaît.} Quand l'écriture ne se modifie plus par le formulaire, ou
+que ses montants sont gelés --- sous gel des montants, il s'offre \textbf{à côté de}
+\emph{Modifier} ---, et qu'au moins un champ du dialogue resterait modifiable. Il n'apparaît pas
+sous gel complet d'un compte, ni pour une réévaluation des comptes en devise, ni au rôle
+Consultation. Le code TVA ne compte que si le dialogue en montrerait les cellules~: sur une
+écriture de pièce d'une société \textbf{non inscrite à la TVA} à la date de l'écriture, dont
+aucune ligne ne porte de code, il n'y aurait rien à corriger, et le bouton n'apparaît pas.
+La table des gels dit ce que chacun laisse corrigeable (\S\ref{sec:ecriture-lecture-seule}).
+
+\paragraph{Les écritures de pièce et les contre-passations.} Le code TVA d'une écriture de facture, d'avoir, de facture
+fournisseur, de règlement ou de rapprochement se corrige ici~; son \textbf{libellé}, non~; son
+\textbf{compte analytique} se change depuis la pièce quand elle l'offre --- aujourd'hui la
+facture client (\S\ref{sec:reimputation-analytique}). Le libellé et les comptes analytiques
+d'une contre-passation, ou d'une écriture déjà contre-passée, ne s'y changent pas non plus. Le
+dialogue montre ces champs désactivés, avec la raison.
+
+\paragraph{Période close~: l'accusé de l'Administrateur.} Sur une écriture d'un exercice clôturé
+(libellé et compte analytique seulement~: le code TVA y est refusé) ou d'une période verrouillée,
+\emph{Enregistrer} ouvre un avertissement qui nomme l'exercice clos et la borne du verrou~;
+\emph{Confirmer} enregistre. Un \textbf{Comptable} voit d'avance la phrase «~Seul un
+Administrateur peut modifier les attributs d'une écriture d'une période close~», les champs
+concernés désactivés, et ne peut pas enregistrer.
+
+\paragraph{Les cas que l'écran ne reconnaît pas d'avance.} Une réévaluation des comptes en devise
+ou un paiement détaché d'une facture fournisseur annulée, d'un exercice clôturé ou d'une période
+verrouillée~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
+dialogue. Si l'écriture a été modifiée entre-temps, le dialogue se ferme, la fiche se recharge et
+un message le dit~: reprenez sur l'état présent.
+
+Après l'enregistrement, la fiche se recharge~; les avertissements de TVA (un écart entre la TVA
+saisie et la TVA attendue, par exemple) s'affichent comme à la saisie, «~Ligne~$n$~» désignant le
+rang de la ligne dans l'écriture. Le journal d'audit inscrit le geste
+(\S\ref{sec:tracabilite}), avec l'écriture avant et après.
+
+\subsection{Recoder la TVA des écritures existantes}\label{sec:recodage-tva}
+
+Le décompte de TVA se tire du grand livre~: une ligne sans code TVA n'y compte pas. Les
+écritures passées avant que vos comptes portent un code par défaut --- y compris celles des
+factures, avoirs et factures fournisseur validés --- se recodent ici, \textbf{par lots}, depuis
+\emph{Écritures comptables → Recoder la TVA} (ou le lien \emph{Recoder la TVA des écritures} de
+\emph{Paramètres → TVA}). L'écran est ouvert à l'Administrateur et au Comptable~; le bouton
+n'apparaît que lorsqu'au moins une année de TVA est réglée.
+
+\paragraph{La période et les comptes.} Choisissez une période (du~/ au, l'année civile en cours
+par défaut) et, si vous le souhaitez, des comptes~: sans compte coché, Kesh prend les comptes
+qui portent un code par défaut (\S\ref{sec:code-tva-defaut}), archivés compris. Les comptes de
+TVA n'y figurent pas (voir plus bas). Le recodage commence au \textbf{1er janvier de la première
+année de TVA réglée} couverte par une inscription~: une période qui commence avant est refusée,
+et un bouton propose de commencer à cette date. Si aucune année réglée n'est couverte par une
+inscription, l'écran le dit et renvoie à \emph{Paramètres → TVA}~: le recodage ne s'applique
+qu'aux périodes où la société est assujettie. \emph{Afficher} montre le nombre de lignes sans
+code de la période, puis les écritures, page par page (50, 100 ou 200 écritures par page).
+
+\keshscreenshot{tva-recodage-apercu.png}{Recoder la TVA : écritures proposées, une écriture d'un exercice clôturé grisée avec sa cause, et le sélecteur de code d'une ligne.}
+
+\paragraph{L'aperçu, écriture par écriture.} Chaque écriture montre sa date, son numéro (un lien
+qui l'ouvre dans un nouvel onglet), son journal, son libellé et \textbf{toutes} ses lignes~; pour
+chaque ligne sans code, le code que Kesh propose (\emph{Selon compte~: \ldots}, le défaut du
+compte ou son équivalent pour la méthode de l'année). \textbf{Rien n'est posé sans votre coche}~:
+les cases sont décochées au départ, et \emph{Tout sélectionner sur la page} est la confirmation
+en bloc. L'état de l'écriture dit ce qui empêcherait de la recoder~:
+
+\begin{center}
+\begin{tabular}{p{4.6cm}p{9cm}}
+\toprule
+\textbf{État} & \textbf{Ce que fait l'écran} \\
+\midrule
+Exercice clôturé, exercice postérieur clôturé, gel complet d'un compte & écriture grisée, cases et
+sélecteurs désactivés~; la cause et le remède (rouvrir l'exercice, lever le gel) sont écrits
+(\S\ref{sec:ecriture-lecture-seule}) \\
+Écriture de réévaluation de change & grisée~: elle ne se recode pas \\
+Proposition refusée par le contrôle & le motif est écrit, avec le rang de la ligne~; changez un
+code pour recoder~: Kesh jugera votre choix à l'envoi \\
+Période verrouillée & pour l'Administrateur, «~à confirmer~» (accusé à l'envoi)~; pour le
+Comptable, cases désactivées --- seul un Administrateur peut la recoder \\
+Permise & sélectionnable \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Corriger un code.} Le sélecteur (\S\ref{sec:selecteur-code-tva}) n'offre que les codes
+valides pour la méthode de l'année de l'écriture, avec leur taux à sa date. Choisir un code coche
+la ligne~; \emph{Aucune} la retire de l'envoi, et la case reste inactive tant qu'aucun code n'est
+choisi.
+
+\paragraph{Les lignes sans proposition.} Kesh dit pourquoi il ne propose rien~:
+\begin{itemize}
+    \item \textbf{compte sans code par défaut}~: choisissez le code à la main, ou posez d'abord les
+          défauts des comptes (\S\ref{sec:codes-tva-defaut-proposes})~;
+    \item \textbf{date hors assujettissement}~: les codes hors du champ de l'impôt sont offerts en
+          tête~; un code qui suppose l'assujettissement sera refusé~;
+    \item \textbf{défaut non valide pour la méthode de l'année}~: choisissez le code à la main~;
+    \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
+          rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
+          s'applique~;
+    \item \textbf{année en contre-prestations reçues}, ou, en \textbf{TDFN ou au taux forfaitaire},
+          \textbf{écriture qui porte une ligne de TVA}~: l'écriture n'est pas recodable ici, sans
+          sélecteur ni case~; ses lignes de TVA sont à revoir dans l'écriture.
+\end{itemize}
+
+\paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
+sur une écriture qui ne porte pas de ligne de TVA fait dire à l'aperçu, en note~: «~l'écriture
+ne porte pas de ligne de TVA (attendue~: \ldots)~». C'est attendu~: le code ne crée pas la ligne
+de TVA~; passez-la si elle est due. Le compteur de sélection compte ces écritures parmi celles
+«~avec avertissement~».
+
+\paragraph{La paire contre-passée.} Cocher une ligne d'une écriture coche aussi les lignes de sa
+contre-passation, si elle est sur la page et recodable (décocher ne se propage pas). Si l'autre
+écriture est hors de la page, une phrase le rappelle~; le compte rendu signale une paire recodée
+d'un seul côté.
+
+\paragraph{L'envoi, l'accusé et les lots.} \emph{Recoder la sélection} envoie les lignes cochées,
+avec la version de l'écriture affichée, en \textbf{lots} successifs de deux cents écritures et
+mille lignes au plus (une écriture et sa contre-passation partent toujours dans le même lot).
+Si la sélection porte une écriture d'une période verrouillée, une confirmation nomme le nombre
+d'écritures concernées, la borne du verrou et leurs dates~; \emph{Annuler} n'envoie rien. Un
+refus faute d'accusé (verrou posé entre l'affichage et l'envoi) se rejoue depuis le compte rendu
+par \emph{Confirmer et réessayer}, pour ces seules écritures et avec les mêmes codes. Kesh rejuge
+tout à l'envoi~: l'aperçu conseille, le serveur tranche.
+
+\keshscreenshot{tva-recodage-compte-rendu.png}{Recoder la TVA : le compte rendu, avec une écriture refusée et le rejeu de l'accusé.}
+
+\paragraph{Le compte rendu.} Il dit combien d'écritures ont été recodées et refusées, avec le
+motif de chaque refus (écriture changée entre-temps, exercice clôturé, compte gelé, code refusé
+\ldots), les avertissements des écritures recodées et les paires recodées d'un seul côté~; puis
+la page se relit, sans les lignes recodées. Une erreur générale arrête les lots suivants, et le
+compte rendu le dit~; si la réponse d'un lot se perd (réseau, délai), son résultat est inconnu~:
+rien n'est renvoyé, la liste se relit, et la version de chaque écriture empêche un double
+recodage. Chaque écriture recodée s'inscrit au journal d'audit~; ses montants, ses comptes et ses
+lignes ne changent pas.
+
+\paragraph{Ce qui ne se recode pas ici.} Les lignes des \textbf{comptes de TVA} se rattachent à
+leur base par l'appariement~; les écritures d'un \textbf{exercice clôturé} demandent de le
+rouvrir~; les lignes des documents (factures, avoirs, factures fournisseur) ne se recodent pas
+--- seules leurs écritures.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}
@@ -495,9 +670,11 @@ fois, et une écriture dont un \textbf{compte a été archivé} attend que vous 
 compte --- son numéro vous est indiqué.
 
 \begin{keshnote}
-La contre-passation est \textbf{le} chemin de correction d'une écriture désormais
-figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
-verrouillée, ou d'une pièce. Tant que l'exercice est ouvert, une écriture saisie à la main
+La contre-passation est \textbf{le} chemin de correction des \textbf{montants} d'une écriture
+désormais figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
+verrouillée, ou d'une pièce~; son code TVA, sa base déclarée, ses comptes analytiques et son
+libellé se corrigent, quand le gel le permet, par \emph{Modifier les attributs}
+(\S\ref{sec:modifier-attributs}). Tant que l'exercice est ouvert, une écriture saisie à la main
 --- délettrée d'abord si l'une de ses lignes est lettrée ---
 se corrige plus simplement par \textbf{modification}, ou disparaît par \textbf{suppression}
 (ci-dessus) --- dans le même cadre. Une écriture disparaît donc par deux voies, toutes deux
@@ -572,108 +749,6 @@ transitoire que vous avez oublié de contre-passer n'est signalée nulle part --
 clôture, ni par les contrôles préalables (\S\ref{sec:preparer-cloture}). Contre-passez-les au
 moment où vous les saisissez~: c'est possible dès que l'exercice suivant est créé et ouvert.
 \end{keshwarning}
-
-\subsection{Recoder la TVA des écritures existantes}\label{sec:recodage-tva}
-
-Le décompte de TVA se tire du grand livre~: une ligne sans code TVA n'y compte pas. Les
-écritures passées avant que vos comptes portent un code par défaut --- y compris celles des
-factures, avoirs et factures fournisseur validés --- se recodent ici, \textbf{par lots}, depuis
-\emph{Écritures comptables → Recoder la TVA} (ou le lien \emph{Recoder la TVA des écritures} de
-\emph{Paramètres → TVA}). L'écran est ouvert à l'Administrateur et au Comptable~; le bouton
-n'apparaît que lorsqu'au moins une année de TVA est réglée.
-
-\paragraph{La période et les comptes.} Choisissez une période (du~/ au, l'année civile en cours
-par défaut) et, si vous le souhaitez, des comptes~: sans compte coché, Kesh prend les comptes
-qui portent un code par défaut (\S\ref{sec:code-tva-defaut}), archivés compris. Les comptes de
-TVA n'y figurent pas (voir plus bas). Le recodage commence au \textbf{1er janvier de la première
-année de TVA réglée} couverte par une inscription~: une période qui commence avant est refusée,
-et un bouton propose de commencer à cette date. Si aucune année réglée n'est couverte par une
-inscription, l'écran le dit et renvoie à \emph{Paramètres → TVA}~: le recodage ne s'applique
-qu'aux périodes où la société est assujettie. \emph{Afficher} montre le nombre de lignes sans
-code de la période, puis les écritures, page par page (50, 100 ou 200 écritures par page).
-
-\keshscreenshot{tva-recodage-apercu.png}{Recoder la TVA : écritures proposées, une écriture d'un exercice clôturé grisée avec sa cause, et le sélecteur de code d'une ligne.}
-
-\paragraph{L'aperçu, écriture par écriture.} Chaque écriture montre sa date, son numéro (un lien
-qui l'ouvre dans un nouvel onglet), son journal, son libellé et \textbf{toutes} ses lignes~; pour
-chaque ligne sans code, le code que Kesh propose (\emph{Selon compte~: \ldots}, le défaut du
-compte ou son équivalent pour la méthode de l'année). \textbf{Rien n'est posé sans votre coche}~:
-les cases sont décochées au départ, et \emph{Tout sélectionner sur la page} est la confirmation
-en bloc. L'état de l'écriture dit ce qui empêcherait de la recoder~:
-
-\begin{center}
-\begin{tabular}{p{4.6cm}p{9cm}}
-\toprule
-\textbf{État} & \textbf{Ce que fait l'écran} \\
-\midrule
-Exercice clôturé, exercice postérieur clôturé, gel complet d'un compte & écriture grisée, cases et
-sélecteurs désactivés~; la cause et le remède (rouvrir l'exercice, lever le gel) sont écrits
-(\S\ref{sec:ecriture-lecture-seule}) \\
-Écriture de réévaluation de change & grisée~: elle ne se recode pas \\
-Proposition refusée par le contrôle & le motif est écrit, avec le rang de la ligne~; changez un
-code pour recoder~: Kesh jugera votre choix à l'envoi \\
-Période verrouillée & pour l'Administrateur, «~à confirmer~» (accusé à l'envoi)~; pour le
-Comptable, cases désactivées --- seul un Administrateur peut la recoder \\
-Permise & sélectionnable \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\paragraph{Corriger un code.} Le sélecteur (\S\ref{sec:selecteur-code-tva}) n'offre que les codes
-valides pour la méthode de l'année de l'écriture, avec leur taux à sa date. Choisir un code coche
-la ligne~; \emph{Aucune} la retire de l'envoi, et la case reste inactive tant qu'aucun code n'est
-choisi.
-
-\paragraph{Les lignes sans proposition.} Kesh dit pourquoi il ne propose rien~:
-\begin{itemize}
-    \item \textbf{compte sans code par défaut}~: choisissez le code à la main, ou posez d'abord les
-          défauts des comptes (\S\ref{sec:codes-tva-defaut-proposes})~;
-    \item \textbf{date hors assujettissement}~: les codes hors du champ de l'impôt sont offerts en
-          tête~; un code qui suppose l'assujettissement sera refusé~;
-    \item \textbf{défaut non valide pour la méthode de l'année}~: choisissez le code à la main~;
-    \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
-          rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
-          s'applique~;
-    \item \textbf{année en contre-prestations reçues}, ou, en \textbf{TDFN ou au taux forfaitaire},
-          \textbf{écriture qui porte une ligne de TVA}~: l'écriture n'est pas recodable ici, sans
-          sélecteur ni case~; ses lignes de TVA sont à revoir dans l'écriture.
-\end{itemize}
-
-\paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
-sur une écriture qui ne porte pas de ligne de TVA fait dire à l'aperçu, en note~: «~l'écriture
-ne porte pas de ligne de TVA (attendue~: \ldots)~». C'est attendu~: le code ne crée pas la ligne
-de TVA~; passez-la si elle est due. Le compteur de sélection compte ces écritures parmi celles
-«~avec avertissement~».
-
-\paragraph{La paire contre-passée.} Cocher une ligne d'une écriture coche aussi les lignes de sa
-contre-passation, si elle est sur la page et recodable (décocher ne se propage pas). Si l'autre
-écriture est hors de la page, une phrase le rappelle~; le compte rendu signale une paire recodée
-d'un seul côté.
-
-\paragraph{L'envoi, l'accusé et les lots.} \emph{Recoder la sélection} envoie les lignes cochées,
-avec la version de l'écriture affichée, en \textbf{lots} successifs de deux cents écritures et
-mille lignes au plus (une écriture et sa contre-passation partent toujours dans le même lot).
-Si la sélection porte une écriture d'une période verrouillée, une confirmation nomme le nombre
-d'écritures concernées, la borne du verrou et leurs dates~; \emph{Annuler} n'envoie rien. Un
-refus faute d'accusé (verrou posé entre l'affichage et l'envoi) se rejoue depuis le compte rendu
-par \emph{Confirmer et réessayer}, pour ces seules écritures et avec les mêmes codes. Kesh rejuge
-tout à l'envoi~: l'aperçu conseille, le serveur tranche.
-
-\keshscreenshot{tva-recodage-compte-rendu.png}{Recoder la TVA : le compte rendu, avec une écriture refusée et le rejeu de l'accusé.}
-
-\paragraph{Le compte rendu.} Il dit combien d'écritures ont été recodées et refusées, avec le
-motif de chaque refus (écriture changée entre-temps, exercice clôturé, compte gelé, code refusé
-\ldots), les avertissements des écritures recodées et les paires recodées d'un seul côté~; puis
-la page se relit, sans les lignes recodées. Une erreur générale arrête les lots suivants, et le
-compte rendu le dit~; si la réponse d'un lot se perd (réseau, délai), son résultat est inconnu~:
-rien n'est renvoyé, la liste se relit, et la version de chaque écriture empêche un double
-recodage. Chaque écriture recodée s'inscrit au journal d'audit~; ses montants, ses comptes et ses
-lignes ne changent pas.
-
-\paragraph{Ce qui ne se recode pas ici.} Les lignes des \textbf{comptes de TVA} se rattachent à
-leur base par l'appariement~; les écritures d'un \textbf{exercice clôturé} demandent de le
-rouvrir~; les lignes des documents (factures, avoirs, factures fournisseur) ne se recodent pas
---- seules leurs écritures.
 
 \subsection{Numérotation}
 

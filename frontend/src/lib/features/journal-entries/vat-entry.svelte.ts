@@ -19,7 +19,7 @@ import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.
 import { proposeVatCode } from '$lib/features/vat-codes/vat-codes.api';
 import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
 import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
-import type { VatRegistrationState } from '$lib/features/vat-codes/vat-code-visibility';
+import { registrationOfStatus, type VatRegistrationState } from '$lib/features/vat-codes/vat-code-visibility';
 import type { LoadState } from './vat-lines';
 
 /** Orchestration TVA d'un formulaire d'écriture. */
@@ -48,9 +48,7 @@ export class VatEntry {
 	 * → `pending`. Pendant la lecture d'une nouvelle date, la valeur de la précédente.
 	 */
 	get registration(): VatRegistrationState {
-		if (this.statusState === 'pending') return 'pending';
-		if (this.statusState === 'error' || this.status === null) return 'unknown';
-		return this.status.subject || this.status.reason === 'year_not_set' ? 'registered' : 'not_registered';
+		return registrationOfStatus(this.statusState, this.status);
 	}
 
 	/** Lit le statut TVA de `date`, une fois par date (réponse périmée ignorée). */
