@@ -1566,7 +1566,9 @@ const ATTENDU = {
 	// Story 81-5a (AC-6, AC-11) : **17 → 18** — `lib/features/journal-entries/
 	// vat-entry-warnings.ts` (`journal-entries-vat-warning-`), table littérale des avertissements
 	// TVA de la réponse d'une écriture, patron de `vat-settings-labels.ts`.
-	sitesGabarit: 18,
+	// Story 82-1b (AC-7) : **18 → 17** — l'entrée `vat-category-` de l'ancien assistant d'achat
+	// (`rateLabel`) part avec lui ; le préfixe reste déclaré (page des taux, assistant partagé).
+	sitesGabarit: 17,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
@@ -1842,7 +1844,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 18 sites de gabarit, **confrontés et non produits**.
+ * Les 17 sites de gabarit, **confrontés et non produits**.
  *
  * (Story 26-1 : 10 → 11, `csv-line-error-label.ts`. Story v016-2b, #816 : 11 → 12,
  * `manual-statement-reason-label.ts`. Story tva1-1b, #394 : 12 → 15, les trois tables de
@@ -1851,7 +1853,8 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
  * `vat-settings-labels.ts` (17 à la reprise de l'Epic 81). Story 81-6 : l'entrée
  * `vat-codes-method-` de `vat-codes-labels.ts` remplacée par l'assistant partagé
  * `vat-method-label.ts`. Story 81-5a : 17 → 18, `vat-entry-warnings.ts` ; ce commentaire disait
- * « 15 » depuis la reprise de l'Epic 81, recompté sur la liste.)
+ * « 15 » depuis la reprise de l'Epic 81, recompté sur la liste. Story 82-1b : 18 → 17,
+ * l'entrée `vat-category-` de l'ancien assistant d'achat retirée avec lui.)
  *
  * ⚠️ Le développeur ne doit pas *fabriquer* cette liste par l'extraction — c'est elle
  * qui a déjà échoué cinq fois. Il la *compare*. Un simple compte laisserait d'ailleurs
@@ -1860,7 +1863,6 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/bank-import/BankImportUpload.svelte  bank-import-info-',
 	'lib/features/journal-entries/JournalEntryForm.svelte  journal-',
-	'lib/features/journal-entries/VatPurchaseAssistant.svelte  vat-category-',
 	'lib/features/reminders/reminder-error-label.ts  reminders-error-',
 	'lib/features/reports/reports.api.ts  reports-filename-',
 	'routes/(app)/accounts/+page.svelte  account-type-',

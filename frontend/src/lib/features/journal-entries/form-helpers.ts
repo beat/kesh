@@ -96,6 +96,22 @@ export function lineResponseToDraft(line: JournalEntryLineResponse): LineDraft {
 }
 
 /**
+ * `true` si une ligne de brouillon n'est pas vierge (compte choisi OU montant
+ * saisi). Une `LineDraft` initiale `{ accountId: null, debit: '', credit: '' }`
+ * est vierge. Sert à décider la confirmation avant remplacement par l'Assistant TVA
+ * (AC6/DC-c9 de la 18-1c). Story 37-3b : le montant en devise compte aussi (il
+ * survit à un cours vide). Story 82-1b (AC-4) : déménagée de `vat-purchase.ts`.
+ */
+export function isDraftLineNonEmpty(line: LineDraft): boolean {
+	return (
+		line.accountId !== null ||
+		line.debit.trim() !== '' ||
+		line.credit.trim() !== '' ||
+		(line.foreign !== undefined && line.foreign.amount.trim() !== '')
+	);
+}
+
+/**
  * Convertit une écriture existante en `LineDraft[]` prêt à injecter
  * dans l'état initial de `JournalEntryForm`.
  */

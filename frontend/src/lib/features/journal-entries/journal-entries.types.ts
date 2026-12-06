@@ -73,6 +73,53 @@ export interface VatEntryWarning {
 	category?: string;
 }
 
+/** Story 82-1b (AC-3) — genre de l'Assistant TVA. */
+export type VatAssistantKind = 'purchase' | 'sale';
+
+/**
+ * Story 82-1b (AC-3) — corps de `POST /api/v1/journal-entries/vat-assistant` (82-1a, AC-3).
+ * Montants normalisés (point décimal, sans apostrophe) ; `vatCodeId` absent = proposé par le
+ * compte ; `invoicedVat` absent = TVA calculée par Kesh.
+ */
+export interface VatAssistantRequest {
+	kind: VatAssistantKind;
+	date: string;
+	accountId: number;
+	counterpartyAccountId: number;
+	vatCodeId?: number;
+	amount: string;
+	invoicedVat?: string;
+}
+
+/** Story 82-1b — une ligne proposée par la route (forme d'une ligne du `POST`, plus `part`). */
+export interface VatAssistantLineResponse {
+	accountId: number;
+	debit: string;
+	credit: string;
+	vat?: VatLineResponse;
+	part: 'base' | 'tax' | 'nonDeductible' | 'counterparty';
+}
+
+/** Story 82-1b — réponse de la route de l'assistant (82-1a, AC-3). */
+export interface VatAssistantResponse {
+	kind: VatAssistantKind;
+	date: string;
+	subject: boolean;
+	reason: 'not_registered' | 'year_not_set' | null;
+	method: 'effective' | 'net_tax_rate' | 'flat_rate' | null;
+	consideration: 'agreed' | 'received' | null;
+	amountMode: 'net' | 'gross' | null;
+	pricesIncludeVat: boolean | null;
+	/** Toujours rendu (`null` sans code) ; lu aussi absent. */
+	vatCodeId?: number | null;
+	codeSource: 'entered' | 'account' | 'equivalence' | null;
+	rate: string | null;
+	vatSource: 'invoiced' | 'computed' | null;
+	lines: VatAssistantLineResponse[];
+	/** Omis sans avertissement. */
+	warnings?: VatEntryWarning[];
+}
+
 /** Story 37-3b (AC-3) — `foreign` d'une ligne rendue par le serveur. */
 export interface ForeignLineResponse {
 	/** Devise du compte de la ligne (toujours présente, T3). */

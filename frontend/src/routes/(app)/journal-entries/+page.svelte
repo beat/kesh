@@ -64,8 +64,9 @@
 	// Échec de chargement toléré : colonne masquée, saisie identique à avant.
 	let projects = $state<ProjectResponse[]>([]);
 	let vatCodes = $state<VatCodeResponse[]>([]);
-	// Compte d'impôt préalable pour l'assistant TVA achat (Story 18-1c).
-	// Échec réseau → reste null (assistant en mode config-requise).
+	// Compte d'impôt préalable désigné, lu par la règle de la ligne de TVA du formulaire
+	// (Story 81-5a, `vat-lines.ts`) ; l'Assistant TVA ne le reçoit plus (Story 82-1b, AC-6).
+	// Échec réseau → reste null.
 	let recoverableAccountId = $state<number | null>(null);
 	// Borne du verrou de période (Story 24-4c, #380) — `null` = aucun verrou.
 	let booksLockedThrough = $state<string | null>(null);
@@ -207,7 +208,7 @@
 
 		void loadFiltered();
 
-		// Charge le compte d'impôt préalable une fois (assistant TVA achat, 18-1c).
+		// Charge le compte d'impôt préalable une fois (règle de la ligne de TVA, 81-5a).
 		void getInvoiceSettings()
 			.then((s) => (recoverableAccountId = s.defaultVatRecoverableAccountId ?? null))
 			.catch(() => (recoverableAccountId = null));

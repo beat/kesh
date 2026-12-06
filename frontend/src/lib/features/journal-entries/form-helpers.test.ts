@@ -3,6 +3,7 @@ import {
 	editRefusalOutcome,
 	entryDateBounds,
 	fromJournalEntryResponse,
+	isDraftLineNonEmpty,
 	lineResponseToDraft
 } from './form-helpers';
 import type { JournalEntryResponse } from './journal-entries.types';
@@ -211,5 +212,28 @@ describe('fromJournalEntryResponse — compte archivé', () => {
 		);
 		expect(drafts[0].accountId).toBe(99);
 		expect(drafts[0].debit).toBe('10.0000');
+	});
+});
+
+// Story 82-1b (AC-4) — déménagé de `vat-purchase.test.ts` avec la fonction.
+describe('isDraftLineNonEmpty', () => {
+	it('ligne vierge initiale → false', () => {
+		expect(isDraftLineNonEmpty({ accountId: null, debit: '', credit: '', projectId: null })).toBe(false);
+	});
+
+	it('compte choisi → true', () => {
+		expect(isDraftLineNonEmpty({ accountId: 5, debit: '', credit: '', projectId: null })).toBe(true);
+	});
+
+	it('débit saisi → true', () => {
+		expect(isDraftLineNonEmpty({ accountId: null, debit: '100', credit: '', projectId: null })).toBe(true);
+	});
+
+	it('crédit saisi → true', () => {
+		expect(isDraftLineNonEmpty({ accountId: null, debit: '', credit: '50', projectId: null })).toBe(true);
+	});
+
+	it('espaces seuls → false', () => {
+		expect(isDraftLineNonEmpty({ accountId: null, debit: '  ', credit: ' ', projectId: null })).toBe(false);
 	});
 });

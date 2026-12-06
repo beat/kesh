@@ -5,7 +5,7 @@
 //
 // Story 16-1b — les props opt-in `allowClear` / `markInvalid` /
 // `requiredAccountType`. **Les tests d'ici sont orientés non-régression des
-// consommateurs stricts** (`JournalEntryForm`, `VatPurchaseAssistant`,
+// consommateurs stricts** (`JournalEntryForm`, `VatAssistant`,
 // `TransactionSplitModal`, `ManualMatchModal`) : le défaut de chaque prop doit
 // préserver le comportement antérieur — à une exception près, voulue : depuis la
 // Story 35-7 (#1000), un champ strict quitté jette son brouillon et réaffiche le
