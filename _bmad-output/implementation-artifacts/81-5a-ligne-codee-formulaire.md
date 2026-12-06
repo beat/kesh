@@ -302,7 +302,9 @@ formulaire :
   `VAT_GROUP_MIXED_CODES`, rang 9, que l'utilisateur ne peut pas lever, l'écran n'ayant pas de sélecteur de groupe)*
   quitte son groupe et prend celui des autres lignes `base` du nouveau code — le **plus petit** numéro s'il y en a
   plusieurs (écriture relue à deux groupes du même code) —, sinon le plus petit groupe **orphelin** du nouveau code — celui
-  d'une ligne `tax` de ce code dont le groupe n'a plus aucune base *(revue de code P1, H-1 : une base qui reprenait le
+  d'une ligne `tax` de ce code dont le groupe n'a plus aucune base **et qui ne porte pas de base déclarée** *(revue de
+  code P2, M-1 : le serveur compare une telle ligne à sa seule base déclarée ; la rejoindre faisait perdre à la base
+  son bouton et son avis ; choix C-5a-r2-1)* *(revue de code P1, H-1 : une base qui reprenait le
   code d'une ligne de TVA restée sans base — compte corrigé puis rétabli, code changé puis remis, ligne de TVA codée
   avant sa base — ouvrait un second groupe ; les deux invites de l'écran, « Base déclarée » et le bouton, menaient alors
   à une TVA doublée)* —, sinon le plus petit numéro libre — **libre = porté par aucune ligne du tableau, ligne `tax` et
@@ -1338,6 +1340,30 @@ d'avertissement s'affiche par son code (pas de garde Rust du lien, C-5-20).
   lint-i18n-ownership vert, Vitest **7402 passés (417 fichiers)**, build vert ; E2E partiel `place.sh 2 e2e.sh 5
   review-p1/e2e 3467` sur `journal-entry-vat-codes`, `account-vat-default-reports`, `journal-entries`,
   `vat-purchase-assistant` : **31 passés, 6 ignorés, 0 échec**.
+
+- 2026-12-06 — **Revue de code P2** (passe complète, modèle B ; lecture seule) : **0 CRITICAL, 0 HIGH, 2 MEDIUM,
+  3 LOW**. Prémisse de chaque finding relue au code avant remède. **Corrigés** : **M-1** (prémisse : `vat-lines.ts`
+  `groupFor`, filtre de l'orphelin sans regard sur `baseAmount` ; le serveur compare une ligne à base déclarée à sa seule
+  base, `vat_lines.rs:611-619`) — n'est orpheline qu'une ligne `tax` du code, sans base dans l'écriture **et sans base
+  déclarée** ; test rouge d'abord (`vat-lines.test.ts`, constaté rouge contre la version de `HEAD`), AC-4, manuel et
+  choix C-5a-r2-1 ajustés. **M-2** (prémisse : `AccountAutocomplete.svelte` sans `title`, colonne `w-112`) — `title`
+  portant le libellé complet sur le champ du compte (additif, absent sans compte ; test rouge d'abord,
+  `AccountAutocomplete.test.ts`), colonne « Code TVA » à `w-96`, `w-72` avec la colonne du compte analytique (choix
+  C-5a-r2-2) ; captures à 1280 px sans puis avec colonne analytique (`12a-1280-sans-projet`, `12b-1280-avec-projet`,
+  prises par la spec E2E, étape 12) : le numéro du compte et le début du nom se lisent, le reste au survol. **L-1** :
+  chemin 3 au formulaire (`JournalEntryForm.vat.test.ts`, ligne de TVA codée avant sa base : base au groupe 1, aucun
+  bouton ; vert dès l'écriture, comportement déjà juste). **L-2** : `title` du sélecteur de code absent quand le
+  libellé est vide (`VatCodeSelect.svelte`) ; le doublon `aria-label` / `title` est gardé, le libellé étant la seule
+  description du champ. **L-3** : compte rendu non recontrôlable par la passe ; chiffres ci-dessous recomptés ici,
+  rien à corriger. **Rejeté** : rien. **Renvoyé en issue** : rien. Valeurs grepées : `w-112` et `28rem` (plus aucun
+  résidu hors historique de la fiche), `orphelin` (fiche, manuel, registre traités). **Production touchée** :
+  oui (`vat-lines.ts`, `AccountAutocomplete.svelte`, `JournalEntryForm.svelte`, `VatCodeSelect.svelte`), donc la
+  boucle ne se clôt pas sans passe ciblée. **Gates** (sans Rust ni `kesh-db` touchés : pas de nextest) : `cargo fmt
+  --check` et `cargo clippy --workspace --all-targets -D warnings` verts ; `front.sh 5 review-p2-remed` : check,
+  lint-i18n-ownership et build verts, Vitest **7405 passés (417 fichiers)** ; après le dernier réglage de largeur :
+  Vitest ciblé du formulaire 112 passés ; E2E partiel `place.sh 2 e2e.sh 5` sur `journal-entry-vat-codes`,
+  `account-vat-default-reports`, `journal-entries`, `vat-purchase-assistant` : **31 passés, 6 ignorés, 0 échec**
+  (avant le réglage `w-72`), puis la spec `journal-entry-vat-codes` seule : 1 passé (après).
 
 ## Correspondance avec la fiche mère
 

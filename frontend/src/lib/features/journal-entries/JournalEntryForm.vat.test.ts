@@ -694,6 +694,29 @@ describe('revue de code P1', () => {
 		expect(body.lines[1].vat).toEqual({ codeId: id('TVA'), role: 'tax', group: 1 });
 	});
 
+	// Revue de code P2, L-1 : le chemin 3 au formulaire (ligne de TVA codée avant sa base).
+	it('H-1, chemin 3 : ligne de TVA codée avant sa base, la base la rejoint (aucun bouton)', async () => {
+		mount();
+		await settle();
+		await pick(0, '2200');
+		await saisir(credit(0), '8.10');
+		await choisirCode(0, 'TVA');
+		await pick(1, '3000');
+		await saisir(credit(1), '100.00');
+		await settle();
+		expect(champCode(1).value).toContain('Selon compte');
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-1')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: /Ajouter une ligne/ }));
+		await pick(2, '1020');
+		await saisir(debit(2), '108.10');
+		await libelle('Vente');
+		await valider();
+		const body = createMock.mock.calls[0][0];
+		expect(body.lines[0].vat).toEqual({ codeId: id('TVA'), role: 'tax', group: 1 });
+		expect(body.lines[1].vat).toEqual({ codeId: id('TVA'), role: 'base', group: 1 });
+	});
+
 	it('AC-1 : ligne relue codée sous `not_registered` : colonne, et l’avis', async () => {
 		statusMock.mockResolvedValue(NON_INSCRITE);
 		mount({ initialEntry: RELUE });

@@ -147,7 +147,8 @@ formulaire le signale avant l'envoi. Une ligne de TVA n'est liée qu'aux bases d
 --- le même code, en pratique~; une écriture posée par l'API peut porter deux groupes d'un même code,
 chacun avec sa ligne de TVA. Une ligne de TVA restée sans base (compte de la base corrigé, ou code
 de la base changé) retrouve sa base dès qu'une ligne reprend son code~: aucune seconde ligne de TVA
-n'est alors offerte.
+n'est alors offerte. Une ligne de TVA qui porte une base déclarée n'est pas dans ce cas~: une base
+ajoutée ensuite ouvre son propre groupe, avec sa ligne de TVA offerte.
 
 \textbf{L'assistant TVA achat.} Ses lignes sont insérées \textbf{sans code}~; codez-les à la main
 dans la colonne. Sa ligne d'impôt préalable, sur le compte désigné pour l'assistant, empêche le

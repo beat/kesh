@@ -347,4 +347,28 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await expect(page.getByTestId('journal-entries-vat-notice-net-tax-rate')).toBeVisible();
 	await expect(page.getByTestId('journal-entries-vat-add-tax-line-0')).toHaveCount(0);
 	await page.screenshot({ path: capturePath(testInfo, '11-tdfn-tva-comprise'), fullPage: true });
+
+	// 12. Largeur à 1280 px, sans puis avec la colonne du compte analytique : le compte reste
+	//     lisible, et son libellé complet se lit au survol (revue de code P2, M-2).
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await nouvelleEcriture(page);
+	await page.fill('#entry-date', `${annee}-06-15`);
+	await compte(page, 0, produit.number);
+	await expect(champCode(page, 0)).toHaveValue(/^Selon compte/);
+	await expect(champsCompte(page).nth(0)).toHaveAttribute('title', new RegExp(`^${produit.number} — Ventes`));
+	await page.screenshot({ path: capturePath(testInfo, '12a-1280-sans-projet'), fullPage: true });
+	const apiP = await authedApiContext(page);
+	try {
+		const p = await apiP.post('/api/v1/projects', {
+			data: { parentId: null, code: `P${k}`, name: 'Projet de recette', description: null, startDate: null, endDate: null },
+		});
+		expect(p.ok(), `projet : ${p.status()} ${await p.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(apiP);
+	}
+	await nouvelleEcriture(page);
+	await page.fill('#entry-date', `${annee}-06-15`);
+	await compte(page, 0, produit.number);
+	await expect(champCode(page, 0)).toHaveValue(/^Selon compte/);
+	await page.screenshot({ path: capturePath(testInfo, '12b-1280-avec-projet'), fullPage: true });
 });

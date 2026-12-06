@@ -1792,6 +1792,17 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
   coupés ; un champ `input` ne passe pas à la ligne. *Alternatives* : remplacer le champ par une zone qui passe à la
   ligne (changement du sélecteur de 81-1d, hors périmètre) ; une ligne de texte sous le champ (le formulaire n'écrit
   aucun libellé, AC-1). *Réversibilité* : totale (présentation).
+- **C-5a-r2-1** (81-5a, revue de code P2, M-1) — Une ligne `tax` qui porte une **base déclarée** n'est jamais un groupe
+  orphelin pour `groupFor` : n'est orphelin que le groupe d'une ligne `tax` du code, sans base dans l'écriture **et sans
+  base déclarée**. *Contexte* : le serveur compare une telle ligne à sa seule base déclarée ; une base ajoutée qui la
+  rejoignait perdait bouton et avis, et la base déclarée disparaissait de l'écran en restant envoyée (TVA absente sans
+  signal). *Alternatives* : vider la base déclarée au rattachement (supprime une saisie). *Réversibilité* : totale
+  (fonction pure, frontal).
+- **C-5a-r2-2** (81-5a, revue de code P2, M-2) — La colonne « Code TVA » repasse de 28rem à 24rem (`w-96`), 18rem (`w-72`) avec la colonne du compte analytique, et le champ
+  du compte (`AccountAutocomplete`) porte en `title` son libellé complet quand il en a un (additif : tous ses emplois
+  en profitent). *Contexte* : à 1280 px, 28rem ne laissait au compte qu'environ 264 px, 88 px avec la colonne projet.
+  *Alternatives* : largeur relative de la colonne (comportement moins prévisible). *Réversibilité* : totale
+  (présentation).
 
 #### Questions produit (81-5a, mise à jour)
 

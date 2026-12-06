@@ -297,6 +297,15 @@ describe('applyCode, groupFor, rederiveRole', () => {
 		expect(lines[1].vat).toMatchObject({ role: 'base', group: 1 });
 	});
 
+	// Revue de code P2, M-1 : une ligne `tax` à base déclarée n'est pas orpheline.
+	it('ligne `tax` à base déclarée : la base ajoutée ouvre son propre groupe', () => {
+		const lines = [tax(TVA_DUE, '', '8.10', 'TVA', 1, { baseAmount: '100.00' }), L(VENTES, '', '100.00')];
+		expect(groupFor(lines, lines[1].uid!, id('TVA'))).toBe(2);
+		// Sans base déclarée, la même ligne reste orpheline.
+		const sans = [tax(TVA_DUE, '', '8.10', 'TVA', 1), L(VENTES, '', '100.00')];
+		expect(groupFor(sans, sans[1].uid!, id('TVA'))).toBe(1);
+	});
+
 	it('groupe orphelin d’un autre code, ou plusieurs groupes orphelins du code', () => {
 		// Ligne `tax` de `TVARED` sans base : une base `TVA` ne la rejoint pas.
 		const a = [tax(TVA_DUE, '', '2.60', 'TVARED', 1), L(VENTES, '', '100.00')];

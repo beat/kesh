@@ -1348,10 +1348,11 @@
 				{/if}
 				{#if showVatColumn}
 					<!-- Story 81-5a (AC-1) — colonne affichée pour une société inscrite à la TVA à la
-					     date de l'écriture, ou dès qu'une ligne porte un code. Colonne de 28rem : le
-				     libellé fermé du sélecteur (provenance, nom, taux, code et chiffre) s'y lit en
-				     entier ; au-delà, son `title` le porte (revue de code P1, M-2). -->
-					<th class="text-left py-2 pl-2 text-sm font-medium w-112">
+					     date de l'écriture, ou dès qu'une ligne porte un code. Colonne de 24rem, ramenée à
+				     18rem avec la colonne du compte analytique : elle laisse le compte lisible à
+				     1280 px ; le libellé fermé du sélecteur et celui du compte, s'ils sont coupés, se
+				     lisent en entier dans leur `title` (revue de code P1, M-2 ; P2, M-2). -->
+					<th class="text-left py-2 pl-2 text-sm font-medium {showProjectColumn ? 'w-72' : 'w-96'}">
 						{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}
 					</th>
 				{/if}

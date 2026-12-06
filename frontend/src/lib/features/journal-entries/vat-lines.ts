@@ -158,7 +158,8 @@ function indexOfUid(lines: readonly LineDraft[], uid: number): number {
  * - le groupe actuel si le code ne change pas (une ligne relue garde son groupe) ;
  * - sinon le **plus petit** groupe des autres lignes `base` de ce code ;
  * - sinon le plus petit groupe **orphelin** de ce code : celui d'une ligne `tax` de ce code
- *   dont le groupe n'a plus aucune ligne `base` (revue de code P1, H-1) ;
+ *   dont le groupe n'a plus aucune ligne `base` et qui ne porte pas de base déclarée
+ *   (revue de code P1, H-1 ; P2, M-1) ;
  * - sinon le plus petit numéro (1 à 999) porté par **aucune** autre ligne du tableau,
  *   ligne `tax` comprise, quel que soit son code (C-5-29 c).
  */
@@ -178,8 +179,17 @@ export function groupFor(lines: readonly LineDraft[], uid: number, codeId: numbe
 	const withBase = new Set(
 		others.filter((l) => l.vat?.group != null && isBaseLineRole(l.vat.role)).map((l) => l.vat!.group!),
 	);
+	// Une ligne `tax` à base déclarée n'est pas orpheline : le serveur la compare à sa seule
+	// base déclarée (revue de code P2, M-1).
 	const orphans = others
-		.filter((l) => l.vat?.codeId === codeId && l.vat.group != null && isTaxLineRole(l.vat.role) && !withBase.has(l.vat.group))
+		.filter(
+			(l) =>
+				l.vat?.codeId === codeId &&
+				l.vat.group != null &&
+				isTaxLineRole(l.vat.role) &&
+				l.vat.baseAmount.trim() === '' &&
+				!withBase.has(l.vat.group),
+		)
 		.map((l) => l.vat!.group!);
 	if (orphans.length > 0) return Math.min(...orphans);
 	const taken = new Set(others.map((l) => l.vat?.group).filter((g): g is number => g !== null && g !== undefined));

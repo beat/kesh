@@ -99,6 +99,15 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
 	});
 
+	// Revue de code P2 de la 81-5a, M-2 : un libellé coupé par la largeur de la colonne se relit au survol.
+	it('le champ porte le libellé complet du compte en `title`, et aucun `title` sans compte', () => {
+		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		expect((avec.getByRole('textbox') as HTMLInputElement).title).toBe('1000 — Caisse');
+		avec.unmount();
+		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		expect((sans.getByRole('textbox') as HTMLInputElement).hasAttribute('title')).toBe(false);
+	});
+
 	it("sans `allowClear` : vider le champ puis le quitter ne nullifie rien (dette #271) et réaffiche le compte (Story 35-7)", async () => {
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect });
