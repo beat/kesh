@@ -187,7 +187,31 @@ test.afterAll(async () => {
 	await seedTestState('with-company');
 });
 
+/**
+ * Story 82-1b, revue de code P1 (L-10) : le réglage TVA posé par le cas 5 (inscription, compte
+ * d'impôt préalable désigné) — `undefined` tant qu'aucun cas ne l'a posé ; sinon le compte
+ * désigné d'avant. Restauré ici, que le cas réussisse ou échoue : les cas suivants (`serial`)
+ * ne le supposent pas.
+ */
+let compteImpotAvant: unknown = undefined;
+
 test.afterEach(async ({ page }) => {
+	if (compteImpotAvant !== undefined) {
+		await clearAuthStorage(page);
+		await login(page);
+		const ctx = await authedApiContext(page);
+		try {
+			await retirerInscriptions(ctx);
+			const actuels = await api<Record<string, unknown>>(ctx, 'get', '/api/v1/company/invoice-settings');
+			await api(ctx, 'put', '/api/v1/company/invoice-settings', {
+				...actuels,
+				defaultVatRecoverableAccountId: compteImpotAvant ?? null,
+			});
+			compteImpotAvant = undefined;
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+	}
 	await clearAuthStorage(page);
 });
 
@@ -321,6 +345,7 @@ test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bo
 				role: 'VatRecoverable',
 			})).id;
 		const reglages = await api<Record<string, unknown>>(ctx, 'get', '/api/v1/company/invoice-settings');
+		compteImpotAvant = reglages.defaultVatRecoverableAccountId ?? null;
 		await api(ctx, 'put', '/api/v1/company/invoice-settings', { ...reglages, defaultVatRecoverableAccountId: impot });
 		await api(ctx, 'post', '/api/v1/vat-settings/registrations', {
 			registeredFrom: '2025-01-01',
@@ -370,13 +395,7 @@ test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bo
 		'0.0100',
 	]);
 	expect(entry.lines[2].foreign).toMatchObject({ currency: 'USD', amount: '13.29', rate: '0.885' });
-	// Le réglage TVA posé pour ce cas est retiré (les cas suivants ne le supposent pas).
-	const nettoyage = await authedApiContext(page);
-	try {
-		await retirerInscriptions(nettoyage);
-	} finally {
-		await disposeContextSafe(nettoyage);
-	}
+	// Le réglage TVA posé pour ce cas est retiré par `afterEach` (`compteImpotAvant`).
 });
 
 test('6 — conversion EUR → USD par l’assistant : deux écritures, compte de conversion à 0', async ({ page }) => {

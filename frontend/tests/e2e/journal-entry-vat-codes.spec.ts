@@ -110,12 +110,27 @@ async function enregistrer(page: Page): Promise<{ id: number; warnings?: unknown
 	return (await r.json()) as { id: number; warnings?: unknown[] };
 }
 
+/**
+ * Story 82-1b, revue de code P1 (L-10) : le compte d'impôt préalable désigné d'avant le passage
+ * de l'Assistant TVA (`undefined` tant que le cas ne l'a pas changé), restauré ici, que le cas
+ * réussisse ou échoue.
+ */
+let compteImpotAvant: unknown = undefined;
+
 test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 	await login(page);
 	const ctx = await authedApiContext(page);
 	try {
 		await retirerInscriptions(ctx);
+		if (compteImpotAvant !== undefined) {
+			const actuels = (await (await ctx.get('/api/v1/company/invoice-settings')).json()) as Record<string, unknown>;
+			const put = await ctx.put('/api/v1/company/invoice-settings', {
+				data: { ...actuels, defaultVatRecoverableAccountId: compteImpotAvant ?? null },
+			});
+			expect(put.ok(), `restauration du compte d'impôt préalable désigné : ${put.status()}`).toBeTruthy();
+			compteImpotAvant = undefined;
+		}
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -314,6 +329,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	const api2b = await authedApiContext(page);
 	try {
 		const reglages = (await (await api2b.get('/api/v1/company/invoice-settings')).json()) as Record<string, unknown>;
+		compteImpotAvant = reglages.defaultVatRecoverableAccountId ?? null;
 		const put = await api2b.put('/api/v1/company/invoice-settings', {
 			data: { ...reglages, defaultVatRecoverableAccountId: impotPrealable.id },
 		});

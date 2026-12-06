@@ -68,7 +68,7 @@ repliable** comme aujourd'hui (bouton d'ouverture nommé « Assistant TVA », `a
 la date (types de 81-1b et de 81-3 : `VatStatusResponse | null`, `null` tant qu'il n'est pas lu ou s'il est illisible) ;
 `onApply` rend `{ lines, description, journal, settled? }` (`settled`, rappel facultatif : AC-3, C-82-1b-8 ; le type de
 `pendingAssistant`, `JournalEntryForm.svelte:575`, et les signatures d'`applyAssistant` et d'`handleAssistantApply` le suivent).
-`vatCodes` absent, vide ou en échec de chargement : le sélecteur n'offre que « Aucune » et la proposition (la route juge). Il porte : un choix **Achat / Vente** (`vat-assistant-kind`, Achat
+`vatCodes` absent, vide ou en échec de chargement : le sélecteur n'offre que « Aucune » et la proposition (la route juge). *(Revue de code P1, L-5, 2026-12-06 : la phrase contredit la règle du masquage ci-dessous, « principales vides » ; le masquage est retenu — `vatCodes` vide masque le sélecteur, la route propose quand même ; C-82-1b-22.)* Il porte : un choix **Achat / Vente** (`vat-assistant-kind`, Achat
 par défaut ; groupe de boutons radio nommé, étiquette du groupe « Assistant TVA ») ; le **compte** (« Compte de charge »
 à l'achat, « Compte de produit » à la vente, `AccountAutocomplete`) ; le **code TVA**, par le **sélecteur partagé de
 81-1d** — `VatCodeSelect` (`frontend/src/lib/features/vat-codes/VatCodeSelect.svelte`, props `:39-66`), **aucune liste
@@ -144,7 +144,7 @@ disparaissent. **Garde des sélecteurs de comptes** *(validation P3, L-1)* : `fx
 (`VatPurchaseAssistant.svelte:56-58` : en multi-devises ses deux sélecteurs offrent les comptes en devise, l'assistant
 restreint lui-même à CHF plus une devise), sans quoi la garde rougit. La **TVA facturée** est aussi masquée quand le code
 **choisi** n'a pas de catégorie de taux (`rateCategory` nul : vente exonérée ou exportée — la route refuserait
-`VAT_ASSISTANT_NO_TAX_LINE`, `no_rate_category`) ; tant que le code n'est pas choisi (proposition), elle reste offerte et la route juge.
+`VAT_ASSISTANT_NO_TAX_LINE`, `no_rate_category`) ; tant que le code n'est pas choisi (proposition), elle reste offerte et la route juge. *(Revue de code P1, L-3, 2026-12-06 : la proposition affichée décide comme un code choisi — sans catégorie de taux, la TVA facturée est masquée et omise ; sans code affiché, elle reste offerte ; C-82-1b-19.)*
 **Une TVA facturée masquée n'est jamais envoyée** *(validation P4, M-1)*, quel que soit le motif du masquage (méthode
 autre qu'effective, non assujettie : AC-2 ; code choisi sans catégorie de taux : ci-dessus) : le corps l'omet, et
 l'instantané de la réponse périmée (AC-3) prend le corps envoyé. Sa saisie est gardée et revient si le champ réapparaît
@@ -1106,3 +1106,51 @@ Modifiés : `frontend/src/lib/features/journal-entries/` — `JournalEntryForm.s
   `md-assistant-tva-usd.png` remplacée), E2E `vat-assistant.spec.ts` (neuf cas) et deux specs suivies. Gates au dernier
   commit de code `f758dc745` : nextest 8026/8026, front (lint, 7567 tests unitaires, build ; `check` 0 erreur après
   correction de type), E2E partiel 45 passés / 6 ignorés. Statut : `review`.
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A, trois lentilles, contexte frais ; rapport
+  `82-1b-review-p1.md`, hors dépôt). **0 CRITICAL, 0 HIGH, 1 MEDIUM, 11 LOW.** Prémisse de chaque finding relue au code
+  (`VatAssistant.svelte`, `const describedBy`, `const canInsert`, `fxRateValid`, `invoicedVatOffered`, `heldLabelKind` ;
+  tests et specs cités) : toutes vraies, aucun rejet. **Corrigés, en un lot** :
+  **M-1** — `describedBy` relie aussi au bouton les refus de lecture du montant (`-amount-issue`, dont « sous le
+  centime »), de la TVA facturée (`-invoiced-issue`) et du cours (`-fx-rate-invalid`) ; le message du cours invalide
+  passe en `role="alert"` (`data-testid="vat-assistant-fx-rate-invalid"`). **L-1** — cours vide (lecture en cours, aucun
+  cours du mois) distingué du cours illisible : ni « Cours invalide » ni `aria-invalid`, motif du bouton « Saisissez le
+  cours de la devise. » (clé neuve `journal-entries-vat-assistant-fx-rate-missing`, quatre locales : **vingt-quatre clés**
+  de la story, non plus vingt-trois ; C-82-1b-21). **L-2** — code ISO de la devise à côté de la TVA facturée
+  (`vat-assistant-invoiced-vat-currency`). **L-3** — la TVA facturée suit le code affiché, choisi **ou proposé** : une
+  proposition sans catégorie de taux la masque et l'omet (C-82-1b-19, annotation datée à l'AC-1). **L-4** — après
+  « convention changée », le statut corrigé par la réponse est tenu (`statusFromResponse`, `vat-assistant.ts`) :
+  sélecteur, TVA facturée et libellé suivent la convention rendue ; reste un cas limite, un code choisi qui sort de la
+  liste réduite par la nouvelle méthode revient à la proposition et efface l'avis (C-82-1b-20). **L-5** — contradiction
+  de l'AC-1 tranchée dans la fiche : `vatCodes` vide masque le sélecteur (annotation datée, C-82-1b-22 ; code
+  inchangé). **L-6** — test du focus après refus : réponse différée, focus déplacé sur le montant pendant l'appel, puis
+  vérifié revenu sur « Insérer les lignes ». **L-7** — (a) `settled(false)` sur `canWriteEntry` faux et sur l'effet de
+  gel : **non testé**, ces chemins ne sont pas atteignables depuis le stub (voir 78-3 D7) ; (b) test du formulaire : un
+  changement de **date** ne repropose ni ne retire le code « choisi » des lignes insérées
+  (`JournalEntryForm.vat.test.ts`) ; (c) conversion d'une ligne **codée sur un compte en devise** (charge USD : `foreign`
+  et `vat` gardés, CHF dérivé ; `vat-assistant.test.ts`). **L-8** — écart déclaré ici : l'E2E prescrit « achat à code sans
+  TVA (deux lignes) » est remplacé par « vente exonérée (code sans TVA) : deux lignes, TVA facturée masquée »
+  (`vat-assistant.spec.ts`) ; en méthode effective, la règle 3 de 82-1a n'admet à l'achat que le genre `purchase`, dont
+  tous les codes du jeu suisse portent une catégorie de taux (fixture `jeu-suisse.test-helper.ts:33-38`) : le cas d'achat n'est pas atteignable. **L-9** — ligne de commentaire datée au-dessus
+  de `CANDIDATES_ATTENDUES` (`i18n-libelle-en-dur.test.ts`) : `rateLabel`, `keptRateLabel` partis ; `amountLabel`,
+  `kindLabel` arrivés ; total 211 et partition inchangés, garde verte. **L-10** — `fx-entries.spec.ts` (cas 5) et
+  `journal-entry-vat-codes.spec.ts` : le compte d'impôt préalable désigné d'avant est noté et restauré dans `afterEach`,
+  que le cas réussisse ou échoue (inscriptions retirées de même). Manuel FR (`.tex`) suivi : TVA facturée « choisi ou
+  proposé par le compte » et « tant que le réglage de la date n'est pas lu », convention changée qui fait suivre code et
+  TVA facturée (`ecritures-comptables.tex`) ; code de la devise « à côté de chacun des deux champs » et cours vide
+  (`comptabilite-multi-devises.tex`). **Renvoyé en issue (texte au registre, « Issues à ouvrir »)** : **L-11**
+  (`annexes.tex`, « Nouveautés de la version 0.3.0 » : la saisie des ventes prêtée à la 0.3.0, et « le taux de la dette
+  fiscale nette reste à venir », faux depuis l'Epic 81) ; la remarque hors périmètre du montant ≥ 10¹²
+  (`VALIDATION_ERROR` technique, 82-1a). Valeurs grepées après patch (`fx-rate-invalid`, `invoicedVatOffered`,
+  `côté du champ`, `ne s'offre qu`, `fx-rate-missing`) : aucune autre copie (le `journal-entries-fx-rate-invalid` de
+  `fx-refusals.ts` est le refus du formulaire, hors périmètre). **Tests qui rougissent sans le correctif** : les sept
+  tests neufs ou renforcés de `VatAssistant.test.ts` (M-1 ×3, L-1, L-2, L-3, L-4) rouges sur l'arbre du commit
+  `cd8df7d21` (copie hors dépôt, 7 échecs / 57) ; le test de focus (L-6) rouge sur cette copie privée de
+  `insertRef?.focus()` (3 échecs). **Gates** (aucun Rust compilé — station limitée à deux cibles cargo, la story ne
+  change pas de Rust : la parité des catalogues de `kesh-i18n` n'a pas tourné, seulement les gardes frontales) : Vitest
+  ciblé, 8 fichiers, 218/218 ; `npm run check` 0 erreur (31 avertissements préexistants) ; `lint-i18n-ownership` vert ;
+  `front.sh 1b review-p1` : check, lint, Vitest complet **7575/7575 (423 fichiers)**, build vert (journaux `e821b/review-p1/`). `sitesTotal`
+  **4553**, relevé par la garde (« expected 4553 to be 4552 »). **E2E partiel non joué** (il exige `cargo build -p
+  kesh-api`) : `vat-assistant.spec.ts`, `fx-entries.spec.ts`, `journal-entries.spec.ts`,
+  `journal-entry-vat-codes.spec.ts`, port 3826, **reste à rejouer par l'orchestrateur** quand une cible se libère (les
+  deux specs retouchées par L-10 n'ont été que vérifiées par `npm run check`). Fichiers de production touchés : oui
+  (`VatAssistant.svelte`, `vat-assistant.ts`, catalogues) : la boucle n'est pas close.

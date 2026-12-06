@@ -652,6 +652,23 @@ describe('Assistant TVA (82-1b) : lignes insérées', () => {
 		expect(body.lines[2].vat).toBeUndefined();
 	});
 
+	it('changement de date : les codes « choisis » ne sont ni reproposés ni retirés (revue P1, L-7 b)', async () => {
+		statusMock.mockImplementation(async (d: string) => statut({ date: d }));
+		lignesCodees();
+		mount({ recoverableAccountId: IMPOT_PREALABLE });
+		await settle();
+		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
+		await settle();
+		proposeMock.mockClear();
+		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2026-04-01');
+		await new Promise((r) => setTimeout(r, 350));
+		await settle();
+		expect(proposeMock).not.toHaveBeenCalled();
+		expect(champCode(0).value).toContain(ACHAT.code);
+		expect(champCode(0).value).not.toMatch(/^Selon compte/);
+		expect(champCode(1).value).toContain(ACHAT.code);
+	});
+
 	it('`settled(true)` à l’insertion directe', async () => {
 		const settled = vi.fn();
 		(globalThis as { __vatAssistantStubSettled?: unknown }).__vatAssistantStubSettled = settled;

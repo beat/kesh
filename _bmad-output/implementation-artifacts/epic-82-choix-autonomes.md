@@ -125,6 +125,23 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   `journal-entry-vat-codes.spec.ts` (81-5a, lignes insérées sans code) est réécrite sur les lignes codées.
 - **C-82-1b-18** — Le texte d'un avertissement de la route en devise : la phrase de la table de 81-5a suivie du code
   ISO entre parenthèses (C-82-1b-10), sans espace insécable. Sans effet sur le calcul.
+- **C-82-1b-19** *(revue de code P1, L-3)* — La TVA facturée suit le code **affiché**, choisi ou proposé par le compte :
+  une proposition sans catégorie de taux (vente exonérée ou exportée) la masque et l'omet du corps, comme un code
+  choisi. L'AC-1 disait « tant que le code n'est pas choisi (proposition), elle reste offerte et la route juge » ; la
+  route refuserait à coup sûr (`VAT_ASSISTANT_NO_TAX_LINE`). Sans code affiché (« Aucune »), elle reste offerte.
+  Alternative : la lettre de l'AC-1. Réversible.
+- **C-82-1b-20** *(revue de code P1, L-4)* — Après l'avis « convention changée », l'assistant tient le statut corrigé
+  par la réponse (`statusFromResponse` : assujettissement, méthode, convention) jusqu'au prochain changement de date ou
+  de statut ; sélecteur, TVA facturée et libellé le suivent, si bien que le second clic n'envoie rien de caché.
+  Alternative : tenir le seul libellé et écrire la limite. Réversible.
+- **C-82-1b-21** *(revue de code P1, L-1)* — Un cours vide (lecture en cours, aucun cours du mois) n'est pas « invalide » :
+  le champ n'est pas marqué, et le bouton porte le motif « Saisissez le cours de la devise. » (clé neuve
+  `journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story) ; seul un cours illisible affiche
+  « Cours invalide », en région d'alerte. Alternative : rien sous le champ ni à côté du bouton (bouton sans motif relié,
+  contre l'AC-3). Réversible.
+- **C-82-1b-22** *(revue de code P1, L-5)* — `vatCodes` vide : le sélecteur reste **masqué** (règle « principales
+  vides » de l'AC-1), et non réduit à « Aucune » et à la proposition ; la route propose quand même (corps sans
+  `vatCodeId`). L'AC-1 se contredisait ; le masquage, déjà codé et testé, est retenu. Réversible.
 
 ## Questions produit
 
@@ -167,4 +184,10 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 
 - Rapprochement manuel et éclatement : proposer le code et la ligne de TVA comme 82-5 (fiche mère 82-5).
 - Règlements groupés : coder la ligne d'écart et celle des frais de rappel (fiche 82-5a).
+- Manuel utilisateur, `annexes.tex` (« Nouveautés de la version 0.3.0 ») : la ligne de l'assistant prête à la 0.3.0
+  la saisie des ventes (ajoutée par 82-1b) et la section dit encore « le taux de la dette fiscale nette reste à venir »,
+  faux depuis l'Epic 81 (revue de code P1 de 82-1b, L-11).
+- Assistant TVA : un montant d'au moins 10¹² passe la lecture de l'écran et revient de la route en
+  `VALIDATION_ERROR` « amount : dépasse 1 000 000 000 000 », nom de champ technique et texte français dans toutes les
+  locales (revue de code P1 de 82-1b, remarque hors périmètre ; 82-1a).
 

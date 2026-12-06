@@ -482,6 +482,7 @@ journal-entries-vat-assistant-amount-below-centime = The amount rounds to 0.00 a
 journal-entries-vat-assistant-amount-read = Amount read as: { $label }
 journal-entries-vat-assistant-incomplete = Choose the account and the counterparty, then enter the amount.
 journal-entries-vat-assistant-date-invalid = Enter a valid entry date.
+journal-entries-vat-assistant-fx-rate-missing = Enter the exchange rate of the currency.
 vat-purchase-replace-title = Replace draft?
 vat-purchase-replace-message = Lines or a description have already been entered. Continuing will overwrite the current draft.
 vat-purchase-replace-confirm = Replace

@@ -296,8 +296,14 @@ describe('insertion (AC-3)', () => {
 		expect(montant().getAttribute('aria-invalid')).toBe('true');
 		expect(montant().getAttribute('aria-describedby')).toContain(msg.id);
 		expect(insert().disabled).toBe(true);
+		// Revue de code P1 (M-1) : le motif du bouton désactivé lui est relié.
+		expect(screen.queryByTestId('vat-assistant-reason')).toBeNull();
+		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(msg.id);
 		await fireEvent.input(montant(), { target: { value: '0.004' } });
-		expect(screen.getByTestId('vat-assistant-amount-below-centime')).toBeTruthy();
+		const sousCentime = screen.getByTestId('vat-assistant-amount-below-centime');
+		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(sousCentime.id);
+		await fireEvent.input(montant(), { target: { value: '100' } });
+		expect(insert().getAttribute('aria-describedby')).toBeNull();
 	});
 
 	it('aria-busy pendant l’appel', async () => {
@@ -342,6 +348,25 @@ describe('statut inconnu et convention changée (AC-2)', () => {
 		await inserer();
 		expect(onApply).toHaveBeenCalledTimes(1);
 	});
+
+	it('convention changée vers la TDFN : sélecteur et TVA facturée suivent la réponse, rien de caché ne part (revue P1, L-4)', async () => {
+		postMock.mockResolvedValue(reponse({ method: 'net_tax_rate', pricesIncludeVat: false, amountMode: 'gross' }));
+		const { onApply } = mount();
+		await achat();
+		await choisirCode(ACHAT.code);
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '8.15' } });
+		await inserer();
+		expect(onApply).not.toHaveBeenCalled();
+		expect(screen.getByTestId('vat-assistant-mode-changed')).toBeTruthy();
+		expect(screen.getByLabelText('Montant TVA comprise')).toBe(montant());
+		// Achat en TDFN : ni sélecteur ni TVA facturée (AC-1), comme si le statut l'avait dit.
+		expect(champCode()).toBeNull();
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat')).toBeNull();
+		await inserer();
+		expect(onApply).toHaveBeenCalledTimes(1);
+		expect('vatCodeId' in corps(1)).toBe(false);
+		expect('invoicedVat' in corps(1)).toBe(false);
+	});
 });
 
 describe('refus et erreurs (AC-3, AC-6)', () => {
@@ -350,11 +375,18 @@ describe('refus et erreurs (AC-3, AC-6)', () => {
 		['VAT_ASSISTANT_TAX_ACCOUNT_MISSING', 'Désignez le compte de TVA due (Paramètres) pour saisir une vente.'],
 		['VAT_CODE_NOT_VALID_FOR_METHOD', 'Le code n’est pas valable pour la méthode de l’année.']
 	])('%s : message du serveur mot pour mot, rôle alert, rien d’inséré, focus sur Insérer', async (code, message) => {
-		postMock.mockRejectedValue({ code, status: 400, message, details: { line: 2, field: 'accountId' } });
+		// Revue de code P1 (L-6) : réponse différée, focus déplacé pendant l'appel — c'est le
+		// refus qui le ramène sur « Insérer les lignes ».
+		let refuser!: (e: unknown) => void;
+		postMock.mockReturnValue(new Promise((_r, rej) => (refuser = rej)));
 		const { onApply } = mount();
 		await achat();
-		insert().focus();
-		await inserer();
+		await fireEvent.click(insert());
+		montant().focus();
+		expect(document.activeElement).toBe(montant());
+		refuser({ code, status: 400, message, details: { line: 2, field: 'accountId' } });
+		await tick();
+		await tick();
 		const alerte = screen.getByRole('alert');
 		expect(alerte.textContent?.trim()).toBe(message);
 		expect(alerte.textContent).not.toMatch(/Ligne/);
@@ -536,8 +568,31 @@ describe('TVA facturée (AC-1, AC-2)', () => {
 		mount();
 		await achat();
 		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '1.234' } });
-		expect(screen.getByTestId('vat-assistant-invoiced-vat-ambiguous')).toBeTruthy();
+		const msg = screen.getByTestId('vat-assistant-invoiced-vat-ambiguous');
 		expect(insert().disabled).toBe(true);
+		// Revue de code P1 (M-1) : le motif du bouton désactivé lui est relié.
+		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(msg.id);
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: 'abc' } });
+		const illisible = screen.getByTestId('vat-assistant-invoiced-vat-unreadable');
+		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(illisible.id);
+	});
+
+	it('proposition du compte sans catégorie de taux (vente exonérée) : masquée et omise (revue P1, L-3)', async () => {
+		proposeMock.mockResolvedValue({ vatCodeId: VENTE_EXONEREE.id, source: 'account', method: 'effective' });
+		postMock.mockResolvedValue(reponse({ kind: 'sale' }));
+		mount();
+		await ouvrir();
+		await fireEvent.click(screen.getByRole('radio', { name: 'Vente' }));
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '8.15' } });
+		await pick('Compte de produit', '3000');
+		await fireEvent.input(montant(), { target: { value: '100' } });
+		await pick('Compte de contrepartie', '1020');
+		await tick();
+		expect(champCode()!.value).toMatch(/^Selon compte : /);
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat')).toBeNull();
+		await inserer();
+		expect('invoicedVat' in corps()).toBe(false);
+		expect('vatCodeId' in corps()).toBe(false);
 	});
 });
 
@@ -794,5 +849,54 @@ describe('devise (AC-5)', () => {
 		await waitFor(() => expect(screen.getByTestId('vat-assistant-fx-rate')).toBeTruthy());
 		await fireEvent.input(screen.getByTestId('vat-assistant-fx-rate'), { target: { value: '0' } });
 		expect(screen.getByText(/Cours invalide/)).toBeTruthy();
+	});
+
+	it('cours invalide : région d’alerte, champ et bouton reliés au message (revue P1, M-1)', async () => {
+		mount({ multiCurrency: true, lookupRate });
+		await ouvrir();
+		await pick('Compte de charge', '4000');
+		await pick('Compte de contrepartie', '1022');
+		await waitFor(() => expect((screen.getByTestId('vat-assistant-fx-rate') as HTMLInputElement).value).toBe('0.8846'));
+		await fireEvent.input(montant(), { target: { value: '100' } });
+		expect(insert().disabled).toBe(false);
+		await fireEvent.input(screen.getByTestId('vat-assistant-fx-rate'), { target: { value: '0' } });
+		const msg = screen.getByTestId('vat-assistant-fx-rate-invalid');
+		expect(msg.getAttribute('role')).toBe('alert');
+		expect(screen.getByTestId('vat-assistant-fx-rate').getAttribute('aria-invalid')).toBe('true');
+		expect(insert().disabled).toBe(true);
+		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(msg.id);
+	});
+
+	it('aucun cours du mois (ou lecture en cours) : pas « invalide », motif « saisissez le cours » relié (revue P1, L-1)', async () => {
+		let repondre!: (r: LookupResult) => void;
+		const lecture = vi.fn(() => new Promise<LookupResult>((r) => (repondre = r)));
+		mount({ multiCurrency: true, lookupRate: lecture });
+		await ouvrir();
+		await pick('Compte de charge', '4000');
+		await fireEvent.input(montant(), { target: { value: '100' } });
+		await pick('Compte de contrepartie', '1022');
+		await waitFor(() => expect(screen.getByTestId('vat-assistant-fx-rate')).toBeTruthy());
+		// Pendant la lecture : champ vide, rien d'« invalide ».
+		expect(screen.queryByTestId('vat-assistant-fx-rate-invalid')).toBeNull();
+		expect(screen.getByTestId('vat-assistant-fx-rate').getAttribute('aria-invalid')).toBeNull();
+		repondre({ outcome: { kind: 'none' }, note: null });
+		await tick();
+		expect((screen.getByTestId('vat-assistant-fx-rate') as HTMLInputElement).value).toBe('');
+		expect(screen.queryByTestId('vat-assistant-fx-rate-invalid')).toBeNull();
+		expect(insert().disabled).toBe(true);
+		const motif = screen.getByTestId('vat-assistant-reason');
+		expect(motif.textContent).toBe('Saisissez le cours de la devise.');
+		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(motif.id);
+		await fireEvent.input(screen.getByTestId('vat-assistant-fx-rate'), { target: { value: '0.9' } });
+		expect(insert().disabled).toBe(false);
+	});
+
+	it('TVA facturée en devise : code ISO à côté du champ (revue P1, L-2)', async () => {
+		mount({ multiCurrency: true, lookupRate });
+		await ouvrir();
+		await pick('Compte de charge', '4000');
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat-currency')).toBeNull();
+		await pick('Compte de contrepartie', '1022');
+		expect(screen.getByTestId('vat-assistant-invoiced-vat-currency').textContent).toBe('USD');
 	});
 });

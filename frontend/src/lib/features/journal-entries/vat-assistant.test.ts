@@ -35,6 +35,7 @@ import {
 	readInvoicedVat,
 	responseLabelKind,
 	responseToDrafts,
+	statusFromResponse,
 	statusLabelKind
 } from './vat-assistant';
 
@@ -139,6 +140,20 @@ describe('amountLabelKind (AC-2)', () => {
 		expect(statusLabelKind(null)).toBe('plain');
 		expect(statusLabelKind(status({ pricesIncludeVat: true }))).toBe('gross');
 		expect(statusLabelKind(NON_ASSUJETTIE)).toBe('plain');
+	});
+
+	it('statut tenu après « convention changée » : la réponse corrige le statut du formulaire (revue P1, L-4)', () => {
+		const tdfn = statusFromResponse(status(), response({ method: 'net_tax_rate', pricesIncludeVat: true }));
+		expect(tdfn.date).toBe(DATE);
+		expect(tdfn.setting).toMatchObject({ year: 2026, method: 'net_tax_rate', pricesIncludeVat: true, periodicity: 'quarterly' });
+		expect(statusLabelKind(tdfn)).toBe('vatIncluded');
+		expect(assistantMethod(tdfn)).toBe('net_tax_rate');
+		const non = statusFromResponse(status(), response({ subject: false, reason: 'not_registered', method: null, pricesIncludeVat: null }));
+		expect(non).toMatchObject({ subject: false, reason: 'not_registered', setting: null });
+		const assujettie = statusFromResponse(NON_ASSUJETTIE, response({ pricesIncludeVat: true }));
+		expect(assujettie.subject).toBe(true);
+		expect(assujettie.setting).toMatchObject({ year: 2026, method: 'effective', pricesIncludeVat: true });
+		expect(statusLabelKind(assujettie)).toBe('gross');
 	});
 
 	it('genre de la réponse : TTC contre TVA comprise, HT contre Montant', () => {
@@ -334,6 +349,21 @@ describe('conversion de la réponse (AC-3, AC-5)', () => {
 		const r = responseToDrafts(response({ lines: deux }), comptes, template('0.9'));
 		if (!('lines' in r)) throw new Error('attendu des lignes');
 		expect(r.lines).toHaveLength(2);
+	});
+
+	it('ligne codée sur un compte en devise (charge USD) : `foreign` et `vat` gardés, CHF dérivé (revue P1, L-7 c)', () => {
+		const l = lignes('100.00', '8.10', '108.10');
+		l[0] = { ...l[0], accountId: 24 };
+		l[2] = { ...l[2], accountId: 20 };
+		const r = responseToDrafts(response({ lines: l }), [account(24, 'USD'), account(9), account(20)], template('0.8846'));
+		if (!('lines' in r)) throw new Error('attendu des lignes');
+		expect(r.lines[0].foreign).toMatchObject({ currency: 'USD', amount: '100.00', side: 'debit', rate: '0.8846' });
+		expect(r.lines[0].vat).toMatchObject({ codeId: 16, role: 'base', group: 1, source: 'chosen' });
+		expect(r.lines[0].debit).toBe('88.46');
+		expect(r.lines[0].chfFromForeign).toBeUndefined();
+		expect(r.lines[1]).toMatchObject({ debit: '7.17', chfFromForeign: { rate: '0.8846' } });
+		expect(r.lines[1].vat).toMatchObject({ role: 'tax' });
+		expect(r.lines[2].credit).toBe('95.63');
 	});
 
 	it('compte d’une autre devise que celle de la pièce : TWO_CURRENCIES', () => {

@@ -46,6 +46,7 @@
 		readInvoicedVat,
 		responseLabelKind,
 		responseToDrafts,
+		statusFromResponse,
 		statusLabelKind,
 		assistantMethod,
 		ASSISTANT_JURISDICTION,
@@ -97,14 +98,23 @@
 	let insertRef = $state<HTMLElement | null>(null);
 
 	const dateValid = $derived(estDateStockable(entryDate));
-	/** Le statut connu : lu, et de la date de l'écriture (AC-2). */
-	const known = $derived(knownStatus(vatStatus, entryDate));
+	/**
+	 * Le statut corrigé par la réponse après l'avis « convention changée » (revue de code P1, L-4),
+	 * tenu jusqu'au prochain changement de date ou de statut : sélecteur, TVA facturée et libellé
+	 * suivent alors la convention rendue.
+	 */
+	let heldKnown = $state<VatStatusResponse | null>(null);
+	/** Le statut connu : lu, et de la date de l'écriture (AC-2) ; ou celui tenu après l'avis. */
+	const known = $derived(heldKnown ?? knownStatus(vatStatus, entryDate));
 	/** Le genre du libellé rendu par la route, tenu jusqu'au prochain changement de date ou de statut. */
 	let heldLabelKind = $state<AmountLabelKind | null>(null);
 	$effect(() => {
 		void entryDate;
 		void vatStatus;
-		untrack(() => (heldLabelKind = null));
+		untrack(() => {
+			heldLabelKind = null;
+			heldKnown = null;
+		});
 	});
 	const labelKind = $derived(heldLabelKind ?? statusLabelKind(known));
 
@@ -175,7 +185,14 @@
 	const chosenCode = $derived(
 		selectorShown && chosenCodeId !== null ? (vatCodes.find((c) => c.id === chosenCodeId) ?? null) : null
 	);
-	const invoicedShown = $derived(invoicedVatOffered(known, chosenCode));
+	/** Le code proposé affiché dans le champ (« Selon compte : … »), ou `null`. */
+	const proposedCode = $derived(
+		selectorShown && chosenCodeId === null && proposalValue !== null
+			? (reduced.find((c) => c.id === proposalValue) ?? null)
+			: null
+	);
+	// Revue de code P1 (L-3) : le code affiché, choisi ou proposé, décide de la TVA facturée.
+	const invoicedShown = $derived(invoicedVatOffered(known, chosenCode ?? proposedCode));
 	const invoicedReading = $derived(readInvoicedVat(invoicedVat));
 	const invoicedIssue = $derived(invoicedShown ? invoicedVatProblem(invoicedReading.kind) : null);
 
@@ -213,13 +230,12 @@
 			fxTemplate = applyLookup(fxTemplate, monthOf(date), r.outcome);
 		});
 	});
-	const fxRateValid = $derived(
-		fxTemplate === null ||
-			(() => {
-				const r = readRate(fxTemplate.rate);
-				return r !== null && r !== 'empty';
-			})()
-	);
+	// Revue de code P1 (L-1) : un cours vide (lecture en cours, aucun cours du mois) n'est pas
+	// « invalide » — il se dit par le motif du bouton ; seul un cours illisible l'est.
+	const fxRateReading = $derived(fxTemplate === null ? undefined : readRate(fxTemplate.rate));
+	const fxRateEmpty = $derived(fxRateReading === 'empty');
+	const fxRateInvalid = $derived(fxRateReading === null);
+	const fxRateValid = $derived(!fxRateEmpty && !fxRateInvalid);
 
 	// --- Bouton (AC-3) ---------------------------------------------------------
 	const sameAccount = $derived(accountId !== null && accountId === counterpartyAccountId);
@@ -237,6 +253,9 @@
 				'journal-entries-vat-assistant-same-account',
 				'Le compte et la contrepartie doivent être différents.'
 			);
+		}
+		if (fxRateEmpty) {
+			return i18nMsg('journal-entries-vat-assistant-fx-rate-missing', 'Saisissez le cours de la devise.');
 		}
 		return null;
 	});
@@ -295,14 +314,16 @@
 		shown = null;
 		failure = null;
 		modeChanged = false;
-		const wasKnown = known !== null;
+		const knownAtCall = known;
+		const wasKnown = knownAtCall !== null;
 		const displayed = labelKind;
 		try {
 			const r = await postVatAssistant(body);
 			if (token !== callToken || snapshotOf(currentBody()) !== snapshot) return;
 			const returned = responseLabelKind(r);
-			if (wasKnown && returned !== displayed) {
+			if (knownAtCall !== null && returned !== displayed) {
 				heldLabelKind = returned;
+				heldKnown = statusFromResponse(knownAtCall, r);
 				modeChanged = true;
 				return;
 			}
@@ -361,8 +382,18 @@
 		}
 	}
 
+	/**
+	 * Revue de code P1 (M-1) : chaque motif de désactivation affiché est relié au bouton — motif
+	 * général, deux devises, refus de lecture du montant, de la TVA facturée et du cours.
+	 */
 	const describedBy = $derived(
-		[reason !== null ? `${uid}-reason` : undefined, twoCurrencies ? `${uid}-two-currencies` : undefined]
+		[
+			reason !== null ? `${uid}-reason` : undefined,
+			twoCurrencies ? `${uid}-two-currencies` : undefined,
+			amountIssue !== null ? `${uid}-amount-issue` : undefined,
+			invoicedShown && invoicedIssue !== null ? `${uid}-invoiced-issue` : undefined,
+			fxTemplate !== null && fxRateInvalid ? `${uid}-fx-rate-invalid` : undefined
+		]
 			.filter(Boolean)
 			.join(' ') || undefined
 	);
@@ -499,17 +530,23 @@
 						<label for="{uid}-invoiced" class="mb-1 block text-sm font-medium">
 							{i18nMsg('journal-entries-vat-assistant-invoiced-vat', 'TVA facturée')}
 						</label>
-						<Input
-							id="{uid}-invoiced"
-							type="text"
-							inputmode="decimal"
-							bind:value={invoicedVat}
-							data-testid="vat-assistant-invoiced-vat"
-							aria-invalid={invoicedIssue !== null ? 'true' : undefined}
-							aria-describedby={invoicedIssue !== null ? `${uid}-invoiced-issue` : `${uid}-invoiced-hint`}
-							class={invoicedIssue !== null ? 'border-destructive' : 'tabular-nums text-right'}
-							placeholder="0.00"
-						/>
+						<div class="flex items-center gap-2">
+							<Input
+								id="{uid}-invoiced"
+								type="text"
+								inputmode="decimal"
+								bind:value={invoicedVat}
+								data-testid="vat-assistant-invoiced-vat"
+								aria-invalid={invoicedIssue !== null ? 'true' : undefined}
+								aria-describedby={invoicedIssue !== null ? `${uid}-invoiced-issue` : `${uid}-invoiced-hint`}
+								class={invoicedIssue !== null ? 'border-destructive' : 'tabular-nums text-right'}
+								placeholder="0.00"
+							/>
+							<!-- Revue de code P1 (L-2) : la TVA facturée se lit, comme le montant, dans la devise de la pièce. -->
+							{#if fxCurrency !== null}
+								<span class="text-sm" data-testid="vat-assistant-invoiced-vat-currency">{fxCurrency}</span>
+							{/if}
+						</div>
 						{#if invoicedIssue === 'ambiguous'}
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-ambiguous">
 								{i18nMsg(
@@ -570,13 +607,18 @@
 									touched: true
 								};
 							}}
-							aria-invalid={fxRateValid ? undefined : 'true'}
-							aria-describedby={fxRateValid ? undefined : `${uid}-fx-rate-invalid`}
-							class={fxRateValid ? 'tabular-nums text-right' : 'border-destructive'}
+							aria-invalid={fxRateInvalid ? 'true' : undefined}
+							aria-describedby={fxRateInvalid ? `${uid}-fx-rate-invalid` : undefined}
+							class={fxRateInvalid ? 'border-destructive' : 'tabular-nums text-right'}
 							placeholder="0.0000"
 						/>
-						{#if !fxRateValid}
-							<p id="{uid}-fx-rate-invalid" class="mt-1 text-xs text-destructive">
+						{#if fxRateInvalid}
+							<p
+								id="{uid}-fx-rate-invalid"
+								role="alert"
+								class="mt-1 text-xs text-destructive"
+								data-testid="vat-assistant-fx-rate-invalid"
+							>
 								{i18nMsg(
 									'journal-entries-fx-rate-invalid',
 									'Cours invalide : strictement positif, dix décimales et 1 000 000 au plus.'

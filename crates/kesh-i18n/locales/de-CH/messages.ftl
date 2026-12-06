@@ -482,6 +482,7 @@ journal-entries-vat-assistant-amount-below-centime = Der Betrag rundet auf den R
 journal-entries-vat-assistant-amount-read = Betrag gelesen als: { $label }
 journal-entries-vat-assistant-incomplete = Wählen Sie Konto und Gegenkonto und erfassen Sie den Betrag.
 journal-entries-vat-assistant-date-invalid = Erfassen Sie ein gültiges Buchungsdatum.
+journal-entries-vat-assistant-fx-rate-missing = Erfassen Sie den Kurs der Währung.
 vat-purchase-replace-title = Entwurf ersetzen?
 vat-purchase-replace-message = Es wurden bereits Zeilen oder ein Text erfasst. Beim Fortfahren wird der aktuelle Entwurf überschrieben.
 vat-purchase-replace-confirm = Ersetzen

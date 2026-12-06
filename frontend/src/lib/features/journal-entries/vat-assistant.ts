@@ -87,6 +87,40 @@ export function responseLabelKind(r: VatAssistantResponse): AmountLabelKind {
 	return amountLabelKind(r.subject, r.method, r.pricesIncludeVat);
 }
 
+/**
+ * Revue de code P1 (L-4) — le statut **tenu** après l'avis « convention changée » : celui du
+ * formulaire (`known`), corrigé par la réponse de la route (`subject`, `reason`, `method`,
+ * `consideration`, `pricesIncludeVat`). Le sélecteur de code, la TVA facturée et le libellé du
+ * montant suivent alors la convention rendue, et non le statut périmé : le second clic n'envoie
+ * pas un code ou une TVA facturée qu'il cacherait. L'assistant ne lit de `setting` que `method`
+ * et `pricesIncludeVat` ; les autres champs, s'il n'y avait pas de réglage, prennent des valeurs
+ * neutres qui ne servent à rien d'autre.
+ */
+export function statusFromResponse(known: VatStatusResponse, r: VatAssistantResponse): VatStatusResponse {
+	if (!r.subject || r.method === null) return { ...known, subject: r.subject, reason: r.reason, setting: null };
+	const base = known.setting ?? {
+		year: Number(known.date.slice(0, 4)),
+		method: r.method,
+		periodicity: 'quarterly' as const,
+		consideration: 'agreed' as const,
+		receivedAuthorizedOn: null,
+		afcReference: null,
+		pricesIncludeVat: false,
+		roundPayableTo5ct: false
+	};
+	return {
+		...known,
+		subject: true,
+		reason: r.reason,
+		setting: {
+			...base,
+			method: r.method,
+			consideration: r.consideration ?? base.consideration,
+			pricesIncludeVat: r.pricesIncludeVat ?? false
+		}
+	};
+}
+
 /** Le libellé du montant : une clé littérale par genre (aucun gabarit). */
 export function amountLabel(kind: AmountLabelKind): string {
 	switch (kind) {
@@ -200,11 +234,13 @@ export function codeSelectorShown(
 
 /**
  * La TVA facturée est-elle offerte ? Seulement en méthode effective ou à statut inconnu, et
- * jamais pour un code **choisi** sans catégorie de taux (vente exonérée ou exportée).
+ * jamais pour le code **affiché** — choisi, ou proposé par le compte (revue de code P1, L-3) —
+ * sans catégorie de taux (vente exonérée ou exportée), que la route refuserait
+ * (`VAT_ASSISTANT_NO_TAX_LINE`). Sans code affiché (« Aucune »), elle reste offerte : la route juge.
  */
-export function invoicedVatOffered(known: VatStatusResponse | null, chosen: VatCodeResponse | null): boolean {
+export function invoicedVatOffered(known: VatStatusResponse | null, shownCode: VatCodeResponse | null): boolean {
 	if (known !== null && assistantMethod(known) !== 'effective') return false;
-	if (chosen !== null && chosen.rateCategory === null) return false;
+	if (shownCode !== null && shownCode.rateCategory === null) return false;
 	return true;
 }
 

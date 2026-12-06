@@ -482,6 +482,7 @@ journal-entries-vat-assistant-amount-below-centime = L'importo arrotondato al ce
 journal-entries-vat-assistant-amount-read = Importo letto come: { $label }
 journal-entries-vat-assistant-incomplete = Scegliere il conto e la contropartita, poi inserire l'importo.
 journal-entries-vat-assistant-date-invalid = Inserire una data di registrazione valida.
+journal-entries-vat-assistant-fx-rate-missing = Inserire il tasso della valuta.
 vat-purchase-replace-title = Sostituire la bozza?
 vat-purchase-replace-message = Sono già state inserite righe o una descrizione. Continuando si sovrascriverà la bozza attuale.
 vat-purchase-replace-confirm = Sostituisci

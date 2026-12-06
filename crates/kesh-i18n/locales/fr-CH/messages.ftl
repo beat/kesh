@@ -482,6 +482,7 @@ journal-entries-vat-assistant-amount-below-centime = Le montant s’arrondit à 
 journal-entries-vat-assistant-amount-read = Montant lu comme : { $label }
 journal-entries-vat-assistant-incomplete = Choisissez le compte et la contrepartie, puis saisissez le montant.
 journal-entries-vat-assistant-date-invalid = Saisissez une date d’écriture valide.
+journal-entries-vat-assistant-fx-rate-missing = Saisissez le cours de la devise.
 vat-purchase-replace-title = Remplacer le brouillon ?
 vat-purchase-replace-message = Des lignes ou un libellé ont déjà été saisis. Continuer écrasera le brouillon actuel.
 vat-purchase-replace-confirm = Remplacer

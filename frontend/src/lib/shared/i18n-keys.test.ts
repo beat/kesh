@@ -1544,7 +1544,10 @@ const ATTENDU = {
 	// retirés, `VatAssistant.svelte` et `vat-assistant.ts` ajoutés (23 clés neuves, les deux messages
 	// de lecture réemployés sous le montant et sous la TVA facturée). La part de la base (4537, « à
 	// confirmer ») n'a pas été remesurée séparément.
-	sitesTotal: 4552,
+	// Story 82-1b, revue de code P1 (L-1) : **4553**, relevé par la garde (« expected 4553 to be
+	// 4552 ») — un site neuf, le motif « saisissez le cours » du bouton de l'assistant
+	// (`journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story).
+	sitesTotal: 4553,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
