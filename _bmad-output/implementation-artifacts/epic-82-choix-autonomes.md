@@ -105,6 +105,27 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   dans `vat-default-proposals.ts` (fonctions pures) ; la proposition s'affiche par `libelleOption` du code chargé à
   la date du jour. Sans effet sur le comportement.
 
+#### Choix de développement de la 82-1b (2026-12-06, agent de développement)
+
+- **C-82-1b-13** — `lineVatAmount` reste dans `vat-amount.ts` (et non dans `vat-lines.ts`, comme l'AC-4 le
+  prescrivait) : 81-5a (revue de code P1, L-3) l'y avait déjà sorti pour rompre un cycle d'import
+  (`vat-lines.ts` ← `fx-lines.ts`) ; ses tests déménagent dans `vat-amount.test.ts`. Sans effet sur le comportement ;
+  réversible.
+- **C-82-1b-14** — « Insérer les lignes » n'est **pas** `disabled` pendant l'appel : `aria-busy` seul, un second clic
+  ignoré par le composant, afin que le focus reste sur le bouton après un refus (un bouton désactivé perd le focus).
+  Alternative : `disabled` pendant l'appel, focus rendu après. Réversible.
+- **C-82-1b-15** — L'avis « Montant lu comme : … » ne s'affiche qu'après un appel parti **à statut inconnu** (AC-2) :
+  à statut connu, le libellé du champ le dit déjà. Réversible.
+- **C-82-1b-16** — Les deux tests du formulaire qui codent à la main des lignes **non codées** (81-5a, revue de code
+  P1, M-1) restent : le formulaire peut encore les recevoir ; seul le test du codage tardif de l'assistant (81-5a AC-9)
+  est retiré. Sans effet sur le comportement.
+- **C-82-1b-17** — E2E : chaque cas désigne par l'API les comptes de rôle `VatPayable` et `VatRecoverable` dans les
+  paramètres de facturation (le préréglage `with-company` désigne des comptes sans rôle, que la route refuse), et
+  les restaure après le cas ; le seed de `kesh-api` n'est pas touché (deux modules). La section « assistant » de
+  `journal-entry-vat-codes.spec.ts` (81-5a, lignes insérées sans code) est réécrite sur les lignes codées.
+- **C-82-1b-18** — Le texte d'un avertissement de la route en devise : la phrase de la table de 81-5a suivie du code
+  ISO entre parenthèses (C-82-1b-10), sans espace insécable. Sans effet sur le calcul.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le

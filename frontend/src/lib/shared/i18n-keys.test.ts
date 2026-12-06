@@ -1539,7 +1539,12 @@ const ATTENDU = {
 	// Fusion de epic/tva-1-codes (81-5a, 81-6) dans epic/82-saisie-recodage (2026-12-06) : depuis la
 	// base commune (4430), +90 côté 82 (4520) et +17 côté TVA-1 (4447) : 4430 + 90 + 17 = **4537**,
 	// à confirmer par la garde.
-	sitesTotal: 4537,
+	// Story 82-1b (AC-7) : **4552**, relevé par la garde (« expected 4552 to be 4537 ») sur sa branche,
+	// après reprise de l'epic à `554326e1e` — l'ancien assistant d'achat et ses sites `vat-purchase-*`
+	// retirés, `VatAssistant.svelte` et `vat-assistant.ts` ajoutés (23 clés neuves, les deux messages
+	// de lecture réemployés sous le montant et sous la TVA facturée). La part de la base (4537, « à
+	// confirmer ») n'a pas été remesurée séparément.
+	sitesTotal: 4552,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

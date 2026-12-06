@@ -998,3 +998,36 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   nom de code hors de l'interdit, aucune « limite provisoire ». Valeurs grepées après patch (`qu'à la vente`, `statut
   inconnu`, `vente en TDFN`, `hors effective`) : aucun autre résidu. Modules : toujours deux. Statut : `ready-for-dev`
   (aucun finding au-dessus de LOW).
+- 2026-12-06 — **Développement, T0 (relecture au code)**, branche partie de `7ec063969`, puis reprise de
+  `epic/82-saisie-recodage` à `554326e1e` (classement des codes `VAT_*` de 82-1a). Lignes lues et écarts :
+  81-5a est fusionnée et adaptée à 81-1d — l'orchestration TVA du formulaire est `VatEntry`
+  (`vat-entry.svelte.ts:26-121` : `status`, `statusState`, `codes = new CodesALaDate()`, `propose`, `reset`), la liste
+  des codes passée au sélecteur est `selectCodes` (`JournalEntryForm.svelte`, « la liste datée reçue, sinon celle de la
+  page »), le client de la proposition existe sous le nom `proposeVatCode` (`vat-codes.api.ts:39`, aucun second client) ;
+  `VatCodeSelect.svelte` : props `:39-66`, `data-testid` des options `${champId}-option-<code>`, `-none`, `-others`
+  (`:261-265`), valeur écrite en interne au choix (`choisir`, `value = id`) — l'assistant la lie par une liaison à
+  fonctions (lecture de la valeur affichée, écriture ignorée), sans quoi « Aucune » laisserait le champ vide quand la
+  proposition ne change pas ; `vat-code-select.ts` : `optionsDuSelecteur` `:109`, `texteDeValeur` `:264` ;
+  `vat-entry-warnings.ts` : `vatWarningText(w, sentIndexes)` (rang traduit par `formIndexOfServerLine`, l'identité
+  passée par l'assistant) ; `uid` : `withUid` du formulaire (`nextUid`), `LineVatDraft` (`vat-lines.ts:116-128` :
+  `source` `read`/`chosen`/`proposed`, `provenance`, `storedCodeId`) ; route de 82-1a :
+  `routes/journal_entries.rs:1280-1350` (`vat_code_id` sans `skip_serializing_if`, `warnings` omis vide), ordre des
+  lignes de `proposer_lignes` (`vat_assistant.rs:378-412` : achat base, TVA, part non déductible sans `vat`,
+  contrepartie ; vente contrepartie, base, TVA). **Écarts** : (1) **`recoverableAccountId` reste** au formulaire et aux
+  deux pages : 81-5a le lit (`vat-lines.ts:464`, règle du bouton « Ajouter la ligne de TVA », `vatCtx`) — seule la prop
+  de l'assistant part, les commentaires suivent (AC-6, « sinon elles restent et le Change Log le dit ») ; les appels
+  `getInvoiceSettings()` et leurs simulations de tests restent donc. (2) **`lineVatAmount` vit déjà dans
+  `vat-amount.ts`** (81-5a, revue de code P1, L-3, pour rompre un cycle d'import) : il y reste, ses tests y déménagent
+  (`vat-amount.test.ts`), `supplier-invoice-form.ts` l'importe de là (C-82-1b-13). (3) Tests de 81-5a AC-9 : seul
+  « insertion sous une colonne affichée : aucune ligne codée, aucune proposition » (`JournalEntryForm.vat.test.ts`) est
+  retiré ; les deux tests de lignes non codées codées à la main restent (C-82-1b-16). (4) `journal-entry-vat-codes.spec.ts`
+  (81-5a) pilotait l'ancien assistant (lignes sans code, compte désigné 1000) : sa section est réécrite sur les lignes
+  codées (fichier absent de la fiche). (5) Seed E2E : `with-company` désigne `1000` (impôt préalable) et `2000` (TVA due),
+  **sans rôle** (`test_fixtures.rs:376-392`) — la route les refuserait ; les specs désignent par l'API des comptes de rôle
+  et les restaurent (C-82-1b-17), le seed n'est pas touché : deux modules. (6) Compteurs i18n relevés par les gardes
+  (Dev Agent Record). Manuel : texte de 81-5a sur l'assistant (`ecritures-comptables.tex`, « L'assistant TVA achat. Ses
+  lignes sont insérées sans code ») réécrit ; `mise-a-jour-de-kesh.tex:276` laissé (relevé daté). Grep
+  `vat-purchase|VatPurchase` après développement : ne restent que les trois `vat-purchase-replace-*` (catalogues,
+  formulaire, `lint-i18n-ownership.js`), les commentaires d'historique de `i18n-keys.test.ts` et
+  `i18n-libelle-en-dur.test.ts`, la mention d'historique du glossaire et les commentaires « déménagé de
+  `vat-purchase.ts` ».

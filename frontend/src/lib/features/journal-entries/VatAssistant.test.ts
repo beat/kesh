@@ -139,6 +139,7 @@ async function ouvrir() {
 async function pick(name: string, number: string) {
 	const input = screen.getByRole('textbox', { name });
 	await fireEvent.focus(input);
+	await fireEvent.input(input, { target: { value: number } });
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
 	if (!option) throw new Error(`option ${number} introuvable`);
 	await fireEvent.mouseDown(option);
@@ -151,6 +152,10 @@ const champCode = () => screen.queryByTestId('vat-assistant-vat-code') as HTMLIn
 
 async function choisirCode(code: string) {
 	await fireEvent.click(champCode()!);
+	// Un code d'un autre genre est sous « Autres codes… » : le déplier d'abord.
+	if (screen.queryByTestId(`vat-assistant-vat-code-option-${code}`) === null) {
+		await fireEvent.mouseDown(screen.getByTestId('vat-assistant-vat-code-others'));
+	}
 	await fireEvent.mouseDown(screen.getByTestId(`vat-assistant-vat-code-option-${code}`));
 	await tick();
 }
