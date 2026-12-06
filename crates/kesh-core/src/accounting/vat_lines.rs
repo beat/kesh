@@ -20,7 +20,9 @@
 //!   ([`AvertissementTva`]) ;
 //! - [`scinder_tva`] — la part déductible et la part non déductible d'une TVA ;
 //! - [`tva_attendue`] — l'attendu de l'avertissement (base × taux, part
-//!   déductible pour un compte d'impôt préalable).
+//!   déductible pour un compte d'impôt préalable) ;
+//! - [`tolerance_tva`] — sa tolérance, un centime par ligne de base (Story
+//!   82-4a : partagée avec l'appariement des lignes de TVA).
 //!
 //! Ils ne lisent rien : le réglage de la date, les codes et les taux leur sont
 //! donnés par l'appelant (`kesh-db`, dans la transaction de l'écriture).
@@ -597,7 +599,6 @@ fn avertissements_du_groupe(
             });
         }
     };
-    let centime = dec!(0.01);
     let base_des_lignes = montant(bases.iter().copied());
     if impots.is_empty() {
         // Groupe imposable sans ligne de TVA, en effective : la TVA oubliée.
@@ -617,7 +618,7 @@ fn avertissements_du_groupe(
             l,
             tva_attendue(base, taux, pct(est_cote_impot_prealable(l.role))),
             montant([*l]),
-            centime,
+            tolerance_tva(1),
         );
     }
     // Les autres à la somme des lignes de base, **côté par côté** (revue de
@@ -626,7 +627,6 @@ fn avertissements_du_groupe(
     // Une acquisition porte les deux côtés, de sens opposés : leur somme
     // vaudrait zéro, et deux attendus différents dès que la part déductible
     // est inférieure à 100 %.
-    let n = Decimal::from(bases.len().max(1));
     for cote_prealable in [false, true] {
         let cote: Vec<&LigneACoder> = impots
             .iter()
@@ -640,7 +640,7 @@ fn avertissements_du_groupe(
                 premiere,
                 tva_attendue(base_des_lignes, taux, pct(cote_prealable)),
                 montant(cote.iter().copied()),
-                centime * n,
+                tolerance_tva(bases.len()),
             );
         }
     }
@@ -737,6 +737,14 @@ pub fn tva_attendue(base: Decimal, taux: Decimal, deductible_pct: Option<Decimal
         Some(pct) if pct < dec!(100) => scinder_tva(attendu, pct).0,
         _ => attendu,
     }
+}
+
+/// La tolérance de l'avertissement base × taux (AC-5 de 81-4b) : un centime par
+/// ligne de base du groupe, au moins un — `0,01 × max(1, lignes_base)`. Partagée
+/// avec l'appariement des lignes de TVA (Story 82-4a, C-82-4a-1, C-82-4a-3) :
+/// un lien proposé ne fait jamais naître `VAT_AMOUNT_DEVIATION`.
+pub fn tolerance_tva(lignes_base: usize) -> Decimal {
+    dec!(0.01) * Decimal::from(lignes_base.max(1))
 }
 
 // ---------------------------------------------------------------------------
