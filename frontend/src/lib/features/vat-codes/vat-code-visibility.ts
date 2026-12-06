@@ -37,3 +37,30 @@ export function showVatCodeField({ carriesCode, hasActiveCode, registration }: V
 	if (carriesCode) return true;
 	return hasActiveCode && (registration === 'registered' || registration === 'unknown');
 }
+
+/** Une période d'inscription (`registrations[]` de `GET /api/v1/vat-settings`). */
+export interface VatRegistrationPeriod {
+	registeredFrom: string;
+	registeredTo: string | null;
+}
+
+/**
+ * Les inscriptions lues, ou l'état de leur lecture : `'unknown'` (lecture en échec),
+ * `'pending'` (lecture en vol).
+ */
+export type VatRegistrationsRead = readonly VatRegistrationPeriod[] | 'unknown' | 'pending';
+
+/**
+ * Story 82-5b (AC-2, C-82-5-38) — l'inscription d'une date, tirée des inscriptions lues **une
+ * fois** (une revue d'exercice couvre des centaines de dates) : `registered` si une inscription
+ * la couvre (`registeredFrom ≤ date`, `registeredTo` nul ou `≥ date` — le prédicat de
+ * `status_at_on`, `kesh-db::repositories::vat_settings`), sinon `not_registered`. Une année non
+ * réglée reste `registered`, comme `year_not_set` chez 81-5a. Dates `AAAA-MM-JJ`, comparées
+ * comme chaînes. ⚠️ Prédicat recopié du serveur (limite de C-82-5-38).
+ */
+export function registrationAt(read: VatRegistrationsRead, date: string): VatRegistrationState {
+	if (read === 'unknown' || read === 'pending') return read;
+	return read.some((r) => r.registeredFrom <= date && (r.registeredTo === null || r.registeredTo >= date))
+		? 'registered'
+		: 'not_registered';
+}

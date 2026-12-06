@@ -610,7 +610,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `amountLabel` et `kindLabel` de `vat-assistant.ts` (libellé du montant selon la convention, nom
 // du genre Achat/Vente), tous deux par `i18nMsg`, apparaissent ; total et partition inchangés,
 // relevés par la garde.
-const CANDIDATES_ATTENDUES = 211;
+// **215** (Story 82-5b, AC-5, 2026-12-06) : 211 + 4 — `vatLineText`, `cardGroupNoteText` et
+// `vatSelectLabelText` de `provider/vat-proposal.ts` (la ligne du code TVA d'une proposition), et
+// `vatAccountLabel` de `failed-proposal-label.ts` (le refus d'un compte de TVA par côté et par
+// motif), tous par `i18nMsg` ; `conforme` **191**, `ecartee` **24**, relevés par la garde.
+const CANDIDATES_ATTENDUES = 215;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1127,7 +1131,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 24, conforme: 187 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 24, conforme: 191 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

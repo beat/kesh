@@ -9,6 +9,8 @@
  * `stripe.types.ts`) sur {@link ProviderProposalBase}.
  */
 
+import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
+
 /** Ce que la revue montre d'une transaction (`TransactionSummary`). */
 export interface ProviderReviewTransaction {
 	id: number;
@@ -36,12 +38,55 @@ export interface ProviderReviewEntry {
 	ids: string[];
 }
 
+/**
+ * Story 82-5b (AC-1) — le statut du code TVA proposé (`VatProposalView.status`, 82-5a AC-7) :
+ * `coded` (l'acceptation écrirait le plan), `foreign_counterparty` (contrepartie en devise, non
+ * codée), `rate_missing` (aucun taux à la date : l'acceptation refuserait), `vat_account_missing`
+ * (compte de TVA désigné absent ou inutilisable), `kind_not_automated` (genre non automatisé).
+ */
+export type VatProposalStatus =
+	| 'coded'
+	| 'foreign_counterparty'
+	| 'rate_missing'
+	| 'vat_account_missing'
+	| 'kind_not_automated';
+
+/**
+ * Story 82-5b (AC-1) — ce que la revue d'un prestataire et les candidats de règle du
+ * rapprochement montrent du code TVA proposé pour la ligne de contrepartie (`VatProposalView`
+ * de `kesh-reconciliation::provider_review`, 82-5a AC-7). **Omis**, jamais `null`, quand aucun
+ * code n'est proposé. Montants en chaînes CHF à deux décimales.
+ */
+export interface VatProposalView {
+	status: VatProposalStatus;
+	vatCodeId: number;
+	code: string;
+	/** Clé `vat-code-std-…` du jeu ou texte libre : s'affiche par `codeLabel`, jamais brut. */
+	label: string;
+	/** Provenance : le défaut du compte, ou son équivalent pour la méthode de l'année. */
+	source?: 'account' | 'equivalence';
+	/** Méthode de l'année ; absente hors assujettissement (année non réglée comprise). */
+	method?: 'effective' | 'net_tax_rate' | 'flat_rate';
+	/** La ligne de TVA du plan, **calculée** du montant payé (`computed`). */
+	taxLine?: { accountId: number; amount: string; computed: boolean };
+	/** Ligne d'impôt préalable écrite seulement sur un `vatCodeId` explicite (C-82-5-22). */
+	explicitChoiceRequired?: boolean;
+	nonDeductibleAmount?: string;
+	baseAmount?: string;
+	/** Catégorie de taux du code (`normal`, `reduced`…), omise sans catégorie. */
+	category?: string;
+	/** Rôle du compte de TVA que le plan exige (`VatPayable`, `VatRecoverable`). */
+	role?: string;
+}
+
 /** Ce que toute proposition porte : son genre, sa transaction, et ce que la revue y ajoute. */
 export interface ProviderProposalBase {
 	type: string;
 	transaction: ProviderReviewTransaction;
 	otherTransaction?: ProviderReviewTransaction;
 	entry?: ProviderReviewEntry;
+	/** Story 82-5b — le code TVA proposé d'un `fee`, d'une `rule`, d'un `card_group` (omis sinon). */
+	vat?: VatProposalView;
 }
 
 /** Un écart ou une ligne « à examiner » (`ReviewFinding`). */
@@ -73,9 +118,21 @@ export interface ProviderFailedProposal {
 	details: unknown;
 }
 
+/** Une proposition acceptée. */
+export interface ProviderAccepted {
+	type: string;
+	bankTransactionIds: number[];
+	journalEntryIds: number[];
+	/**
+	 * Story 82-5b (AC-4) — les avertissements de TVA de l'écriture (82-5a AC-8, forme de la
+	 * saisie, 81-4b ; `line` : rang 1-based dans l'écriture écrite), omis vides.
+	 */
+	warnings?: VatEntryWarning[];
+}
+
 /** Réponse de `POST /api/v1/<prestataire>/accept`. */
 export interface ProviderAcceptResponse {
-	accepted: { type: string; bankTransactionIds: number[]; journalEntryIds: number[] }[];
+	accepted: ProviderAccepted[];
 	failed: ProviderFailedProposal[];
 }
 

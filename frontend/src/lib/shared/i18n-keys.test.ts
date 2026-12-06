@@ -1547,7 +1547,11 @@ const ATTENDU = {
 	// Story 82-1b, revue de code P1 (L-1) : **4553**, relevé par la garde (« expected 4553 to be
 	// 4552 ») — un site neuf, le motif « saisissez le cours » du bouton de l'assistant
 	// (`journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story).
-	sitesTotal: 4553,
+	// Story 82-5b (AC-5) : **4601**, relevé par la garde (« expected 4601 to be 4553 ») — 48 sites
+	// neufs, un par clé : 24 `provider-vat-*` (`vat-proposal.ts`, `VatAcceptWarnings.svelte`) et 24
+	// `reconciliation-failed-vat-*` (`failed-proposal-label.ts`) ; la réécriture de
+	// `reconciliation-cancel-confirm-vat` ne change pas son site.
+	sitesTotal: 4601,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
