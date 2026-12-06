@@ -119,7 +119,7 @@ fn avert(f: &FormulaireTva, code: CodeAvertissementFormulaire) -> Vec<&Avertisse
     f.warnings.iter().filter(|w| w.code == code).collect()
 }
 
-fn ligne<'a>(f: &'a FormulaireTva, id: i64) -> &'a LigneDuFormulaire {
+fn ligne(f: &FormulaireTva, id: i64) -> &LigneDuFormulaire {
     f.lines
         .iter()
         .find(|l| l.line_id == id)
@@ -1661,7 +1661,7 @@ fn proprietes(graine: u64, e: &EntreeFormulaire, f: &FormulaireTva) {
 
 #[test]
 fn proprietes_sur_le_generateur() {
-    assert!(JEUX_DES_PROPRIETES >= 2_000);
+    const { assert!(JEUX_DES_PROPRIETES >= 2_000) };
     for graine in 0..JEUX_DES_PROPRIETES {
         let e = tirer_entree(graine);
         assert!(!e.lignes.is_empty() && e.lignes.len() <= 12);
