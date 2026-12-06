@@ -749,3 +749,10 @@ ou e2e apparaît sur deux lignes, chacune sa part.
 | Dépendances | réparties ; 83-1b dépend de 83-1a (contrat dans 83-1a) |
 | Notes de version | 83-1b seule |
 | Change Log P1, P2 | restent dans la mère (historique), non recopiés |
+
+- **Revue de code P2** (2026-12-07, passe ciblée sur `aec93dae4`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW —
+  boucle de revue terminée. Lot des LOW par l'orchestrateur : P2-1 (la documentation de `services/mod.rs` et de
+  `formulaire_tva.rs` dit que `periodes_de_l_annee_tva` n'ouvre pas d'instantané) et P2-2 (paragraphe soudé) corrigés,
+  commentaires seulement ; P2-3 (exigence extérieure de `formulaire_tva_et_entree` non éprouvée seule, car
+  `formulaire_tva_et_entree_sur` re-exige) accepté tel quel : pas de trou, la double exigence est voulue. Trend : P1
+  complète 0/0/1/7 → P2 ciblée 0/0/0/3. Gate final : voir l'entrée suivante.

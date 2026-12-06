@@ -338,11 +338,15 @@
 //!
 //! `formulaire_tva::{formulaire_tva_et_entree, formulaire_tva_et_entree_sur,
 //! formulaire_tva, periodes_de_l_annee_tva}` : des lectures sans trace qui
-//! rendent directement (R5), sur **un seul instantané de lecture** pris une fois
-//! au pool de la `Lecture` (le réglage, les inscriptions, les lignes, les codes
-//! et les taux se lisent sur lui ; `formulaire_tva_et_entree_sur` reçoit la
-//! connexion de l'instantané de l'appelant). Le calcul est celui, pur, de `kesh_core::accounting::vat_form` :
-//! aucun chiffre n'est calculé dans le service. La version tracée est
+//! rendent directement (R5). Le formulaire se lit sur **un seul instantané de
+//! lecture** pris une fois au pool de la `Lecture` (le réglage, les
+//! inscriptions, les lignes, les codes et les taux se lisent sur lui ;
+//! `formulaire_tva_et_entree_sur` reçoit la connexion de l'instantané de
+//! l'appelant) ; `periodes_de_l_annee_tva` lit le réglage et les inscriptions
+//! sans instantané.
+//!
+//! Le calcul est celui, pur, de `kesh_core::accounting::vat_form` : aucun
+//! chiffre n'est calculé dans le service. La version tracée est
 //! `rapports::formulaire_tva_rapport` (dixième service de rapport, générique
 //! sur l'usage). Les dépôts lus (`vat_settings::load_for_company_on`,
 //! `vat_form::*`, `vat_codes::find_by_ids_for_company`,

@@ -13,7 +13,8 @@
 //! refus jugé ici est `year_not_set`, qui précède l'existence d'un réglage, et
 //! la forme du numéro de période.
 //!
-//! **Un seul instantané** : le réglage, les inscriptions, les lignes, les codes
+//! **Un seul instantané pour le formulaire** (`periodes_de_l_annee_tva`, qui ne
+//! lit que le réglage et les inscriptions, n'en ouvre pas) : le réglage, les inscriptions, les lignes, les codes
 //! et les taux se lisent sur la connexion d'un instantané de lecture cohérent
 //! ([`ReadSnapshot`]) pris une fois au pool de la `Lecture`, si bien qu'une
 //! écriture concurrente ne glisse pas entre le réglage et les lignes
