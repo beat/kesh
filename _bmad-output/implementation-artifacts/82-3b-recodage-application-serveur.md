@@ -862,3 +862,25 @@ API : `GET /api/v1/vat-recoding/lines`,
   écrit aux Dépendances, écart déclaré à l'orchestrateur (82-4a à aligner ou à garder conditionnelle, choix de
   l'orchestrateur). Signal de splitting : aucun (cinq modules, à la borne ; pas de recyclage de sévérité). Statut passé à
   `ready-for-dev` : aucun finding au-dessus de LOW.
+- 2026-12-06 — **T0 / étape 0 du développement** (agent de développement), relu au code sur la branche partie de
+  `7ec063969`, lignes citées : 82-2a **fusionnée** — `apply_in_tx` (`crates/kesh-db/src/repositories/line_attributes.rs:461`),
+  `Ctx { company_id, acteur, may_acknowledge, acknowledge, books_locked_through }` (`:163-173`), `EntryAttributesChange`
+  (`:151`), `Change` à trois états (`:120`), `LineAttributesError { entry_id, error }` (`:189`), `lignes_a_coder` (`:296`,
+  la conversion « lignes en base → `LigneACoder` »), `lire_roles_types_in_tx(conn, company_id, ids, lecture: Lecture)`
+  `pub(crate)` (`:327`), la lecture verrouillée `lock_full_in_tx` (`:359`, privée — **écart** : rendue `pub(crate)` pour
+  le pas 1, C-82-3b-d5 ; elle rend `Err(id)` pour une écriture absente, que le pas 1 traduit en `NOT_FOUND`, la fonction
+  du patron `lock_entries_and_lines_in_tx` de `project_reassignment.rs:159` n'étant pas employée) ;
+  `vat_lines::controler_tva_in_tx` (`crates/kesh-db/src/repositories/vat_lines.rs:145`) — non appelé par l'aperçu, qui
+  joue la fonction pure `controler_lignes` sur des réglages, codes et taux lus une fois (N+1 évité ; `controler_tva_in_tx`
+  relit le statut par appel) ; `DbError::LineAttributesUnknownLine` → `LINE_ATTRIBUTES_UNKNOWN_LINE`
+  (`crates/kesh-db/src/errors.rs`, `error_code`) ; inventaire (d) : `write_attributes_in_tx` `GardeeParAppelants("apply_in_tx, …")`
+  (`crates/kesh-api/tests/journal_frozen_inventory.rs:168-172`), les appelants de `apply_in_tx` n'y sont pas listés :
+  rien à ajouter. Epic 88 **fusionnée** : `screen_freeze_facts` (`journal_entries.rs:2063`), `Lecture` `pub(crate)`
+  (`:1972`), `freeze_bounds_in_tx` (`accounts.rs:4661`), `GestureVerdictResponse` (`routes/journal_entries.rs:356`).
+  81-4a/81-4b fusionnées : `JournalEntryLineResponse.vat` omis sans TVA (`skip_serializing_if`, `routes/journal_entries.rs:232-235`) ;
+  `proposer_code(EntreeProposition)` (`kesh-core/src/accounting/vat_lines.rs:224`). Lecteurs : `vat_codes::list_by_company_in_tx`
+  existe déjà (82-3a, `vat_codes.rs:75`) — réemployé ; `list_equivalences_by_company` reçoit sa variante `_in_tx` sur le même
+  patron ; `find_for_category_at_date` est déjà générique (et prend la juridiction, 81-1c, `vat_rates.rs:255`). 81-5a :
+  la garde est `frontend/src/lib/features/journal-entries/vat-refusals.test.ts:13` (`AUTRES_CODES_VAT`). **Écart déclaré**
+  (leçon de la revue P1 de 82-3a, M-1, M-2, C-82-3b-d2) : `SAVEPOINT sp_<rang>` (non `sp_<entryId>`), identifiants ≤ 0
+  refusés en `400`, transaction du lot en `READ COMMITTED`.
