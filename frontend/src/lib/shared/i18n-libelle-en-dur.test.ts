@@ -1400,11 +1400,15 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// formulaire, patron de `TauxALaDate`). Ses méthodes (`loadStatus`, `loadCodes`, `propose`,
 	// `cancel`, `reset`, l'accesseur `registration`) ne rendent aucun libellé — un état
 	// d'inscription, jamais un texte ; les avis sont écrits par le formulaire.
+	// Story 82-3c (AC-1 bis, C-82-3c-14) : `CodesParDate`, la table des chargeurs `CodesALaDate` par
+	// date d'écriture. Ses méthodes (`pour`, `reessayer`, l'accesseur `taille`) rendent un chargeur,
+	// rien ou un nombre — jamais un libellé.
 	const CLASSES_ADMISES: readonly string[] = [
 		'src/lib/features/journal-entries/vat-entry.svelte.ts',
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
 		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
 		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',
+		'src/lib/features/vat-recoding/vat-recoding-codes.svelte.ts',
 	];
 	it('la prémisse de la limite « méthodes de classe » tient encore — aucune classe dans src/, hors admises', () => {
 		const avecClasse = releverLesFichiers()

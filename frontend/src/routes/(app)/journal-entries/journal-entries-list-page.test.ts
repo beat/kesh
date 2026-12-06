@@ -45,6 +45,10 @@ const companyMock = vi.fn();
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => companyMock(),
 }));
+// Story 82-3c (AC-1) — les réglages TVA, lus seulement pour qui saisit des écritures (bouton
+// « Recoder la TVA » quand au moins une année est réglée).
+const vatSettingsMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vatSettingsMock() }));
 // Story 56-5 (AC-10, E1) — l'icône « Grand livre » du filtre « Compte » résout l'exercice courant sans dates.
 const fiscalYearsMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
@@ -76,6 +80,7 @@ beforeEach(() => {
 		limit: 50,
 	});
 	companyMock.mockResolvedValue({ company: { booksLockedThrough: '2025-12-31' } });
+	vatSettingsMock.mockResolvedValue({ registrations: [], years: [], rules: {} });
 });
 afterEach(() => {
 	cleanup();
@@ -351,5 +356,54 @@ describe('liste du journal — l’icône « Grand livre » du filtre « Compte 
 		await new Promise((r) => setTimeout(r, 10));
 		// Mutation : l'icône rendue sans compte → rouge.
 		expect(queryByTestId('journal-entries-account-filter-ledger')).toBeNull();
+	});
+});
+
+// Story 82-3c (AC-1) — le bouton « Recoder la TVA » de l'en-tête.
+describe('liste du journal — le bouton « Recoder la TVA » (82-3c)', () => {
+	afterEach(async () => {
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		await authState.logout();
+	});
+	async function connecter(role: 'Admin' | 'Comptable' | 'Consultation') {
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 });
+	}
+
+	for (const role of ['Admin', 'Comptable'] as const) {
+		it(`${role} et une année réglée : le bouton mène à l’écran`, async () => {
+			await connecter(role);
+			vatSettingsMock.mockResolvedValue({ registrations: [], years: [{ year: 2026 }], rules: {} });
+			const { findByTestId } = render(Page);
+			const b = await findByTestId('journal-entries-vat-recoding');
+			expect(b.getAttribute('href')).toBe('/journal-entries/vat-recoding');
+		});
+	}
+
+	it('aucune année réglée : pas de bouton', async () => {
+		await connecter('Admin');
+		vatSettingsMock.mockResolvedValue({ registrations: [], years: [], rules: {} });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await waitFor(() => expect(vatSettingsMock).toHaveBeenCalled());
+		expect(queryByTestId('journal-entries-vat-recoding')).toBeNull();
+	});
+
+	it('lecture en échec : pas de bouton, la liste s’affiche', async () => {
+		await connecter('Admin');
+		vatSettingsMock.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await waitFor(() => expect(vatSettingsMock).toHaveBeenCalled());
+		expect(queryByTestId('journal-entries-vat-recoding')).toBeNull();
+	});
+
+	it('Consultation : pas de bouton, et aucun appel aux réglages', async () => {
+		await connecter('Consultation');
+		vatSettingsMock.mockResolvedValue({ registrations: [], years: [{ year: 2026 }], rules: {} });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(vatSettingsMock).not.toHaveBeenCalled();
+		expect(queryByTestId('journal-entries-vat-recoding')).toBeNull();
 	});
 });

@@ -272,3 +272,19 @@ describe('VatSettingsScreen', () => {
 		expect(screen.queryByTestId('vat-settings-flat-rate-hint')).toBeNull();
 	});
 });
+
+// Story 82-3c (AC-1) — le lien vers l'écran du recodage, sous le tableau des années.
+describe('VatSettingsScreen — lien « Recoder la TVA des écritures » (82-3c)', () => {
+	it('visible quand au moins une année est réglée', async () => {
+		render(VatSettingsScreen);
+		const lien = await screen.findByTestId('vat-settings-recoding-link');
+		expect(lien.getAttribute('href')).toBe('/journal-entries/vat-recoding');
+	});
+
+	it('absent sans année réglée', async () => {
+		api.getVatSettings.mockResolvedValue({ ...donnees(), years: [] });
+		render(VatSettingsScreen);
+		await screen.findByTestId('vat-settings-years-empty');
+		expect(screen.queryByTestId('vat-settings-recoding-link')).toBeNull();
+	});
+});

@@ -36,6 +36,11 @@ import {
 	VAT_SETTINGS_WARNING_LABELS,
 } from '$lib/features/vat-settings/vat-settings-labels';
 import { VAT_ENTRY_WARNING_LABELS } from '$lib/features/journal-entries/vat-entry-warnings';
+import {
+	VAT_RECODING_REASON_LABELS,
+	VAT_RECODING_REFUSAL_LABELS,
+	VAT_RECODING_REMEDY_LABELS,
+} from '$lib/features/vat-recoding/vat-recoding';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1547,7 +1552,11 @@ const ATTENDU = {
 	// Story 82-1b, revue de code P1 (L-1) : **4553**, relevé par la garde (« expected 4553 to be
 	// 4552 ») — un site neuf, le motif « saisissez le cours » du bouton de l'assistant
 	// (`journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story).
-	sitesTotal: 4553,
+	// Story 82-3c (AC-8) : **4626**, relevé par la garde (« expected 4626 to be 4553 ») sur sa
+	// branche, à `c700434bd` de l'epic : +73 sites, l'écran du recodage (feature `vat-recoding`, dont
+	// trois sites de gabarit), le bouton de la liste des écritures et le lien de Paramètres → TVA.
+	// À recompter depuis la source après la fusion dans l'epic.
+	sitesTotal: 4626,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1576,7 +1585,9 @@ const ATTENDU = {
 	// TVA de la réponse d'une écriture, patron de `vat-settings-labels.ts`.
 	// Story 82-1b (AC-7) : **18 → 17** — l'entrée `vat-category-` de l'ancien assistant d'achat
 	// (`rateLabel`) part avec lui ; le préfixe reste déclaré (page des taux, assistant partagé).
-	sitesGabarit: 17,
+	// Story 82-3c (AC-8) : **17 → 20** — `lib/features/vat-recoding/vat-recoding.ts`, un site par
+	// table close (`vat-recoding-refusal-`, `vat-recoding-reason-`, `vat-recoding-remedy-`).
+	sitesGabarit: 20,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
@@ -1693,7 +1704,24 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'vat-settings-refusal-': [
 		'periodicity-incompatible', 'flat-rate-not-allowed', 'registration-overlap', 'year-filed',
 		'reason-required'
-	]
+	],
+	// Story 82-3c (AC-6, AC-8) — `lib/features/vat-recoding/vat-recoding.ts`, trois tables closes :
+	// les motifs de refus (ensemble clos des `errorCode` de 82-3b, deux variantes comprises), les
+	// sept raisons sans proposition, les remèdes aux gels.
+	'vat-recoding-refusal-': [
+		'not-found', 'optimistic-lock-conflict', 'fiscal-year-closed', 'later-fiscal-year-closed',
+		'account-frozen', 'fx-revaluation', 'closed-period', 'closed-period-admin-only', 'unknown-line',
+		'code-not-found', 'code-inactive', 'code-not-registered', 'code-not-registered-year-not-set',
+		'code-not-valid-for-method', 'tax-line-not-allowed', 'tax-line-not-on-vat-account',
+		'tax-line-jurisdiction-mismatch', 'base-line-on-vat-account', 'sale-code-on-expense-debit',
+		'group-mixed-codes', 'tax-line-without-base', 'role-deferred-not-supported', 'before-first-year',
+		'before-first-year-no-year', 'line-already-coded', 'received-mode', 'net-rate-vat-line'
+	],
+	'vat-recoding-reason-': [
+		'no-default', 'not-assessed', 'default-not-valid', 'received-mode', 'net-rate-vat-line',
+		'vat-line-to-pair', 'entry-partly-coded'
+	],
+	'vat-recoding-remedy-': ['fiscal-year-closed', 'later-fiscal-year-closed', 'account-frozen-full']
 };
 
 /**
@@ -1780,7 +1808,11 @@ const CARDINALITES: Record<string, number> = {
 	'vat-settings-warning-': Object.keys(VAT_SETTINGS_WARNING_LABELS).length,
 	'vat-settings-refusal-': Object.keys(VAT_SETTINGS_REFUSAL_LABELS).length,
 	// Story 81-5a (AC-6) : LUE depuis la production, comme les précédentes.
-	'journal-entries-vat-warning-': Object.keys(VAT_ENTRY_WARNING_LABELS).length
+	'journal-entries-vat-warning-': Object.keys(VAT_ENTRY_WARNING_LABELS).length,
+	// Story 82-3c (AC-8) : LUES depuis la production, comme les précédentes.
+	'vat-recoding-refusal-': Object.keys(VAT_RECODING_REFUSAL_LABELS).length,
+	'vat-recoding-reason-': Object.keys(VAT_RECODING_REASON_LABELS).length,
+	'vat-recoding-remedy-': Object.keys(VAT_RECODING_REMEDY_LABELS).length
 };
 
 /**
@@ -1885,7 +1917,11 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-box-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-warning-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-refusal-',
-	'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-'
+	'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-',
+	// Story 82-3c (AC-8) — un site de gabarit par table close de l'écran du recodage.
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-refusal-',
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-reason-',
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-remedy-'
 ];
 
 /**

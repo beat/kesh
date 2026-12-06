@@ -1,0 +1,139 @@
+/**
+ * Story 82-3c (AC-4 à AC-6) — l'envoi des lots, l'un après l'autre, et le compte rendu qu'il
+ * produit. Générique sur l'onglet : la coque l'emploie pour les lignes sans code (cette story)
+ * et pour l'appariement (82-4b), qui passe ses propres fonctions d'envoi et de numérotation.
+ *
+ * - **Erreur globale** (`400`, `403`, `500`, `503`…) : les lots restants ne partent pas, et
+ *   le compte rendu le dit, avec ce qui a déjà été recodé.
+ * - **Réponse perdue** (`NETWORK_ERROR`, `TIMEOUT`) : le lot en vol a pu être appliqué — rien
+ *   n'est renvoyé, la page se relit, et la `version` protège un renvoi manuel.
+ */
+
+import { isApiError } from '$lib/shared/utils/api-error';
+import { errorMessageOf } from '$lib/shared/utils/error-message';
+import { avertissementApercu, motifRefus, type Avertissement } from './vat-recoding';
+import type { CorpsApplication, EcritureRecodee, EcritureRefusee, ReponseApplication } from './vat-recoding.types';
+
+/** Le seul refus d'élément qui se rejoue avec l'accusé (AC-5). */
+export const CODE_REJOUABLE = 'LINE_ATTRIBUTES_CLOSED_PERIOD';
+
+/** Ce que l'envoi de tous les lots a rendu. */
+export interface ResultatEnvoi {
+	accepted: EcritureRecodee[];
+	failed: EcritureRefusee[];
+	/** Message d'une erreur globale qui a arrêté l'envoi ; `null` sinon. */
+	erreurGlobale: string | null;
+	/** La réponse d'un lot s'est perdue (réseau, délai). */
+	reponsePerdue: boolean;
+	/** Des lots n'ont pas été envoyés (erreur globale ou réponse perdue avant eux). */
+	lotsNonEnvoyes: boolean;
+}
+
+/** Vrai pour une réponse perdue : le serveur a pu appliquer le lot sans que l'écran le sache. */
+function estPerdue(err: unknown): boolean {
+	return isApiError(err) && (err.code === 'NETWORK_ERROR' || err.code === 'TIMEOUT');
+}
+
+/** Envoie les lots l'un après l'autre ; s'arrête à la première erreur globale ou réponse perdue. */
+export async function envoyerLots(
+	lots: readonly CorpsApplication[],
+	envoyer: (corps: CorpsApplication) => Promise<ReponseApplication>,
+): Promise<ResultatEnvoi> {
+	const r: ResultatEnvoi = { accepted: [], failed: [], erreurGlobale: null, reponsePerdue: false, lotsNonEnvoyes: false };
+	for (let i = 0; i < lots.length; i++) {
+		try {
+			const rep = await envoyer(lots[i]);
+			r.accepted.push(...rep.accepted);
+			r.failed.push(...rep.failed);
+		} catch (err) {
+			if (estPerdue(err)) r.reponsePerdue = true;
+			else r.erreurGlobale = errorMessageOf(err);
+			r.lotsNonEnvoyes = i < lots.length - 1;
+			break;
+		}
+	}
+	return r;
+}
+
+/** Ce que l'onglet sait d'une écriture envoyée, pour le compte rendu. */
+export interface InfoEcriture {
+	numero: number | null;
+	date: string | null;
+	/** L'autre écriture de la paire contre-passée, ou `null`. */
+	partenaire: { id: number; numero: number | null } | null;
+}
+
+/** Un refus du compte rendu. */
+export interface RefusRapporte {
+	entryId: number;
+	numero: number | null;
+	errorCode: string;
+	details: Record<string, unknown> | null;
+	motif: string;
+	/** Refus d'accusé qui se rejoue (`LINE_ATTRIBUTES_CLOSED_PERIOD`). */
+	rejouable: boolean;
+}
+
+/** Le compte rendu d'une application. */
+export interface Rapport {
+	recodees: number;
+	refusees: RefusRapporte[];
+	avertissements: { entryId: number; numero: number | null; textes: Avertissement[] }[];
+	/** Paires contre-passées recodées d'un seul côté : le numéro de l'autre écriture. */
+	pairesUnCote: { entryId: number; numero: number | null; partenaireNumero: number | null }[];
+	erreurGlobale: string | null;
+	reponsePerdue: boolean;
+	lotsNonEnvoyes: boolean;
+}
+
+/** Le compte rendu d'un envoi : motifs traduits, avertissements, paires recodées d'un seul côté. */
+export function construireRapport(res: ResultatEnvoi, info: (entryId: number) => InfoEcriture | null): Rapport {
+	const acceptees = new Set(res.accepted.map((a) => a.entryId));
+	const pairesUnCote: Rapport['pairesUnCote'] = [];
+	for (const a of res.accepted) {
+		const p = info(a.entryId)?.partenaire ?? null;
+		if (p !== null && !acceptees.has(p.id)) {
+			pairesUnCote.push({ entryId: a.entryId, numero: info(a.entryId)?.numero ?? null, partenaireNumero: p.numero });
+		}
+	}
+	return {
+		recodees: res.accepted.length,
+		refusees: res.failed.map((f) => ({
+			entryId: f.entryId,
+			numero: info(f.entryId)?.numero ?? null,
+			errorCode: f.errorCode,
+			details: f.details,
+			motif: motifRefus(f.errorCode, f.details),
+			rejouable: f.errorCode === CODE_REJOUABLE,
+		})),
+		avertissements: res.accepted
+			.filter((a) => (a.warnings?.length ?? 0) > 0)
+			.map((a) => ({
+				entryId: a.entryId,
+				numero: info(a.entryId)?.numero ?? null,
+				textes: (a.warnings ?? []).map(avertissementApercu),
+			})),
+		pairesUnCote,
+		erreurGlobale: res.erreurGlobale,
+		reponsePerdue: res.reponsePerdue,
+		lotsNonEnvoyes: res.lotsNonEnvoyes,
+	};
+}
+
+/**
+ * Ce que dit la confirmation du rejeu : les exercices (sans doublon) et la borne la plus
+ * tardive des `details` des refus rejoués.
+ */
+export function accuseDuRejeu(refus: readonly RefusRapporte[]): { exercices: string[]; borne: string | null } {
+	const exercices: string[] = [];
+	let borne: string | null = null;
+	for (const r of refus) {
+		const d = r.details ?? {};
+		if (Array.isArray(d.fiscalYears)) {
+			for (const fy of d.fiscalYears) if (typeof fy === 'string' && !exercices.includes(fy)) exercices.push(fy);
+		}
+		const lt = d.lockedThrough;
+		if (typeof lt === 'string' && (borne === null || lt > borne)) borne = lt;
+	}
+	return { exercices, borne };
+}

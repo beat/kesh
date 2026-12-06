@@ -1,0 +1,378 @@
+<!--
+  Story 82-3c (AC-2 à AC-4, AC-7) — l'onglet « Lignes sans code » : la période (pièce de la
+  coque, partagée), les comptes (propres à l'onglet), « Afficher », le total du filtre, l'aperçu
+  écriture par écriture, la sélection par page, le compteur et « Recoder la sélection », qui
+  confie l'envoi à la coque (accusé, lots, compte rendu, relecture).
+
+  La sélection est **par page** et **conservée** jusqu'à la fin du compte rendu ; les cases
+  sont **décochées au départ** (C-82-3c-7) : un code n'est posé que sur confirmation.
+-->
+<script lang="ts">
+	import { onMount, untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-error';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { authState } from '$lib/app/stores/auth.svelte';
+	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
+	import { applyRecoding, listRecodingLines } from './vat-recoding.api';
+	import {
+		caseActivable,
+		compteurDeSelection,
+		corpsApplication,
+		etatEcriture,
+		lignesAPropager,
+		partenaireDe,
+		type RoleRecodage,
+	} from './vat-recoding';
+	import type { DemandeApplication, LibellesRapport, ProprietesOnglet } from './vat-recoding-ecran';
+	import type { InfoEcriture } from './vat-recoding-envoi';
+	import { MAX_COMPTES_FILTRE, type EcritureRecodage, type LigneRecodage, type PageRecodage } from './vat-recoding.types';
+	import VatRecodingPeriodFilter from './VatRecodingPeriodFilter.svelte';
+	import VatRecodingPager from './VatRecodingPager.svelte';
+	import VatRecodingEntry from './VatRecodingEntry.svelte';
+
+	let { ctx, remise }: ProprietesOnglet = $props();
+
+	const role: RoleRecodage = authState.currentUser?.role === 'Admin' ? 'Admin' : 'Comptable';
+
+	// ── Comptes ────────────────────────────────────────────────────────────────────────
+	let tousLesComptes = $state<AccountResponse[]>([]);
+	let comptesEnEchec = $state(false);
+	let recherche = $state('');
+	const comptesCoches = new SvelteSet<number>();
+
+	onMount(() => {
+		fetchAccounts(true)
+			.then((a) => (tousLesComptes = a))
+			.catch(() => (comptesEnEchec = true));
+	});
+
+	/** Tous les comptes par identifiant (type et défaut d'une ligne, liste entière). */
+	const comptesParId = $derived(new Map(tousLesComptes.map((a) => [a.id, a])));
+	/** Les comptes offerts au filtre : imputables, hors rôle de TVA, archivés compris. */
+	const comptesOfferts = $derived(tousLesComptes.filter((a) => a.postable && !isVatAccountRole(a.role)));
+	const comptesVus = $derived.by(() => {
+		const q = recherche.trim().toLowerCase();
+		if (q === '') return comptesOfferts;
+		return comptesOfferts.filter((a) => a.number.toLowerCase().includes(q) || a.name.toLowerCase().includes(q));
+	});
+	const borneComptesAtteinte = $derived(comptesCoches.size >= MAX_COMPTES_FILTRE);
+
+	// ── Page ───────────────────────────────────────────────────────────────────────────
+	let page = $state<PageRecodage | null>(null);
+	let chargement = $state(false);
+	let erreur = $state<string | null>(null);
+	let refusBorne = $state<number | null>(null);
+	/** Pile des curseurs : le dernier est celui de la page affichée (`null` : la première). */
+	let pile = $state<(string | null)[]>([]);
+	let limit = $state(50);
+
+	const choix = new SvelteMap<number, number | null>();
+	const coches = new SvelteSet<number>();
+
+	const entries = $derived(page?.entries ?? []);
+	const etats = $derived(new Map(entries.map((e) => [e.entryId, etatEcriture(e, role, choix)])));
+
+	function codesPrets(date: string): boolean {
+		return ctx.reglagesLus && ctx.codes.pour(date).etat === 'loaded';
+	}
+
+	/** Les cases cochées qui sont encore activables : seules elles comptent et partent. */
+	const cochesEffectives = $derived.by(() => {
+		const out = new Set<number>();
+		for (const e of entries) {
+			const etat = etats.get(e.entryId);
+			if (!etat) continue;
+			const prets = codesPrets(e.entryDate);
+			for (const l of e.lines) {
+				if (coches.has(l.lineId) && caseActivable(e, l, etat, choix, prets)) out.add(l.lineId);
+			}
+		}
+		return out;
+	});
+	const compteur = $derived(compteurDeSelection({ coches: cochesEffectives, choix }, entries));
+
+	function viderSelection() {
+		coches.clear();
+		choix.clear();
+	}
+
+	// La coque vide les résultats de l'onglet après une application dans un autre.
+	let derniereRemise = untrack(() => remise);
+	$effect(() => {
+		if (remise !== derniereRemise) {
+			derniereRemise = remise;
+			page = null;
+			pile = [];
+			viderSelection();
+		}
+	});
+
+	async function charger(curseur: string | null) {
+		if (chargement) return;
+		chargement = true;
+		erreur = null;
+		try {
+			const p = await listRecodingLines({
+				from: ctx.periode.from,
+				to: ctx.periode.to,
+				accountIds: comptesCoches.size > 0 ? [...comptesCoches] : undefined,
+				cursor: curseur,
+				limit,
+			});
+			// Un chargeur par date distincte de la page, lancé ici (script), non au rendu.
+			for (const e of p.entries) ctx.codes.pour(e.entryDate);
+			viderSelection();
+			page = p;
+			refusBorne = null;
+		} catch (err) {
+			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
+				const y = err.details?.firstAssessedYear;
+				refusBorne = typeof y === 'number' && Number.isInteger(y) ? y : null;
+				if (refusBorne === null) page = { firstAssessedYear: null, totals: { linesWithoutCode: 0 }, entries: [], nextCursor: null };
+			} else {
+				erreur = errorMessageOf(err);
+			}
+		} finally {
+			chargement = false;
+		}
+	}
+
+	function afficher() {
+		if (!ctx.periode.from || !ctx.periode.to) return;
+		pile = [null];
+		void charger(null);
+	}
+
+	function suivante() {
+		if (!page?.nextCursor) return;
+		pile = [...pile, page.nextCursor];
+		void charger(page.nextCursor);
+	}
+
+	function precedente() {
+		if (pile.length < 2) return;
+		pile = pile.slice(0, -1);
+		void charger(pile[pile.length - 1]);
+	}
+
+	function changerLimit(n: number) {
+		limit = n;
+		pile = [null];
+		void charger(null);
+	}
+
+	function relire(): Promise<void> {
+		return charger(pile[pile.length - 1] ?? null);
+	}
+
+	// ── Sélection ──────────────────────────────────────────────────────────────────────
+	function cocher(e: EcritureRecodage, l: LigneRecodage, coche: boolean) {
+		if (!coche) {
+			coches.delete(l.lineId);
+			return;
+		}
+		coches.add(l.lineId);
+		for (const id of lignesAPropager(e, entries, role, choix, codesPrets)) coches.add(id);
+	}
+
+	function choisir(e: EcritureRecodage, l: LigneRecodage, id: number | null) {
+		choix.set(l.lineId, id);
+		if (id === null) {
+			coches.delete(l.lineId);
+			return;
+		}
+		const etat = etatEcriture(e, role, choix);
+		if (caseActivable(e, l, etat, choix, codesPrets(e.entryDate))) cocher(e, l, true);
+	}
+
+	function toutSelectionner() {
+		for (const e of entries) {
+			const etat = etats.get(e.entryId);
+			if (!etat) continue;
+			const prets = codesPrets(e.entryDate);
+			for (const l of e.lines) if (caseActivable(e, l, etat, choix, prets)) coches.add(l.lineId);
+		}
+	}
+
+	// ── Envoi ──────────────────────────────────────────────────────────────────────────
+	const libelles: LibellesRapport = {
+		reussies: (n) => i18nMsg('vat-recoding-report-recoded', 'Écritures recodées : { $n }', { n }),
+		refusees: (n) => i18nMsg('vat-recoding-report-refused-count', 'refusées : { $n }', { n }),
+		paireUnCote: (numero) =>
+			i18nMsg('vat-recoding-report-pair-one-side', 'La contre-passation n° { $number } n’a pas été recodée.', {
+				number: numero,
+			}),
+	};
+
+	function info(entryId: number): InfoEcriture | null {
+		const e = entries.find((x) => x.entryId === entryId);
+		if (!e) return null;
+		const pid = partenaireDe(e);
+		return {
+			numero: e.entryNumber,
+			date: e.entryDate,
+			partenaire: pid === null ? null : { id: pid, numero: e.reversedByEntryNumber ?? e.reversesEntryNumber },
+		};
+	}
+
+	function recoder() {
+		if (ctx.envoiEnCours || cochesEffectives.size === 0) return;
+		const selection = { coches: new Set(cochesEffectives), choix: new Map(choix) };
+		const lots = corpsApplication(selection, entries);
+		const envoyees = new Set(lots.flatMap((l) => l.entries.map((x) => x.entryId)));
+		const aConfirmer = entries.filter((e) => envoyees.has(e.entryId) && etats.get(e.entryId)?.accuse);
+		let accuse: DemandeApplication['accuse'] = null;
+		if (aConfirmer.length > 0) {
+			const dates = aConfirmer.map((e) => e.entryDate).sort();
+			const bornes = aConfirmer
+				.map((e) => e.vatAttributes.cause?.details?.through)
+				.filter((d): d is string => typeof d === 'string')
+				.sort();
+			accuse = { nombre: aConfirmer.length, borne: bornes[bornes.length - 1] ?? null, du: dates[0], au: dates[dates.length - 1] };
+		}
+		void ctx.appliquer('lignes', { lots, accuse, envoyer: applyRecoding, info, libelles, relire });
+	}
+</script>
+
+<div class="space-y-4">
+	<form
+		class="space-y-3 rounded-lg border p-4"
+		onsubmit={(ev) => {
+			ev.preventDefault();
+			afficher();
+		}}
+		data-testid="vat-recoding-filters"
+	>
+		<VatRecodingPeriodFilter
+			periode={ctx.periode}
+			{refusBorne}
+			sansAnnee={page !== null && page.firstAssessedYear === null}
+			onBorne={() => (refusBorne = null)}
+			disabled={chargement}
+		/>
+
+		<fieldset class="space-y-2">
+			<legend class="text-sm font-medium">
+				{i18nMsg('vat-recoding-accounts', 'Comptes (aucun coché : les comptes qui portent un code par défaut)')}
+			</legend>
+			<Input
+				type="search"
+				bind:value={recherche}
+				placeholder={i18nMsg('vat-recoding-accounts-search', 'Rechercher un compte (nom ou numéro)')}
+				aria-label={i18nMsg('vat-recoding-accounts-search', 'Rechercher un compte (nom ou numéro)')}
+				data-testid="vat-recoding-accounts-search"
+			/>
+			{#if comptesEnEchec}
+				<p class="text-sm text-destructive" role="alert">
+					{i18nMsg('vat-recoding-accounts-error', 'Les comptes n’ont pas pu être chargés.')}
+				</p>
+			{/if}
+			{#if borneComptesAtteinte}
+				<p class="text-sm" role="status" data-testid="vat-recoding-accounts-max">
+					{i18nMsg('vat-recoding-accounts-max', '{ $max } comptes au plus.', { max: MAX_COMPTES_FILTRE })}
+				</p>
+			{/if}
+			<div class="max-h-48 overflow-y-auto rounded border p-2 text-sm" data-testid="vat-recoding-accounts">
+				{#each comptesVus as a (a.id)}
+					<label class="flex items-center gap-2">
+						<input
+							type="checkbox"
+							checked={comptesCoches.has(a.id)}
+							disabled={!comptesCoches.has(a.id) && borneComptesAtteinte}
+							onchange={(ev) =>
+								(ev.currentTarget as HTMLInputElement).checked ? comptesCoches.add(a.id) : comptesCoches.delete(a.id)}
+							data-testid="vat-recoding-account-{a.id}"
+						/>
+						<span>{a.number} {a.name}</span>
+						{#if !a.active}
+							<span class="text-xs text-text-muted">{i18nMsg('vat-recoding-account-archived', 'archivé')}</span>
+						{/if}
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+
+		<Button type="submit" disabled={chargement || !ctx.periode.from || !ctx.periode.to} data-testid="vat-recoding-show">
+			{i18nMsg('vat-recoding-show', 'Afficher')}
+		</Button>
+
+		{#if erreur !== null}
+			<p class="text-sm text-destructive" role="alert" data-testid="vat-recoding-error">{erreur}</p>
+		{/if}
+	</form>
+
+	{#if page !== null && page.firstAssessedYear !== null}
+		<p class="text-sm" data-testid="vat-recoding-total">
+			{i18nMsg('vat-recoding-total', 'Lignes sans code dans cette période : { $n }', { n: page.totals.linesWithoutCode })}
+		</p>
+
+		{#if entries.length === 0}
+			<p class="text-sm" data-testid="vat-recoding-empty">
+				{i18nMsg('vat-recoding-empty', 'Aucune écriture à recoder sur cette page.')}
+				<a class="text-primary underline" href="/accounts/vat-defaults" data-testid="vat-recoding-defaults-link">
+					{i18nMsg('vat-recoding-defaults-link', 'Proposer les codes par défaut des comptes')}
+				</a>
+			</p>
+		{:else}
+			<div class="flex flex-wrap items-center gap-3">
+				<Button variant="outline" size="sm" onclick={toutSelectionner} disabled={ctx.envoiEnCours} data-testid="vat-recoding-select-all">
+					{i18nMsg('vat-recoding-select-all', 'Tout sélectionner sur la page')}
+				</Button>
+				<p class="text-sm" aria-live="polite" data-testid="vat-recoding-counter">
+					{i18nMsg(
+						'vat-recoding-counter',
+						'Lignes sélectionnées : { $lines } · écritures : { $entries } · dont avec avertissement : { $warned }',
+						{ lines: compteur.lignes, entries: compteur.ecritures, warned: compteur.avecAvertissement },
+					)}
+				</p>
+				<Button
+					onclick={recoder}
+					disabled={ctx.envoiEnCours || cochesEffectives.size === 0}
+					data-testid="vat-recoding-apply"
+				>
+					{i18nMsg('vat-recoding-apply', 'Recoder la sélection')}
+				</Button>
+			</div>
+
+			<div class="space-y-3">
+				{#each entries as e (e.entryId)}
+					{@const etat = etats.get(e.entryId) ?? etatEcriture(e, role, choix)}
+					{@const pid = partenaireDe(e)}
+					{@const autre = pid === null ? undefined : entries.find((x) => x.entryId === pid)}
+					<VatRecodingEntry
+						{e}
+						{etat}
+						{role}
+						{choix}
+						coches={cochesEffectives}
+						chargeur={ctx.codes.pour(e.entryDate)}
+						methode={ctx.methodeALaDate(e.entryDate)}
+						reglagesLus={ctx.reglagesLus}
+						comptes={comptesParId}
+						partenaireSelectionnable={autre !== undefined && (etats.get(autre.entryId)?.selectionnable ?? false)}
+						onCocher={(l, c) => cocher(e, l, c)}
+						onChoisir={(l, id) => choisir(e, l, id)}
+						onReessayer={() => ctx.codes.reessayer(e.entryDate)}
+					/>
+				{/each}
+			</div>
+		{/if}
+
+		<VatRecodingPager
+			aPrecedente={pile.length > 1}
+			aSuivante={page.nextCursor !== null}
+			{limit}
+			selectionNonVide={cochesEffectives.size > 0}
+			disabled={chargement || ctx.envoiEnCours}
+			onPrecedente={precedente}
+			onSuivante={suivante}
+			onLimit={changerLimit}
+		/>
+	{/if}
+</div>
