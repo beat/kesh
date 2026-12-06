@@ -109,11 +109,21 @@ pub enum AccountRole {
     RetainedEarnings,
     /// Résultat de l'exercice.
     CurrentYearResult,
+    /// TVA due sur créances ouvertes (mode « contre-prestations reçues »,
+    /// Story tva1-4a ; employé en TVA-7). Non singleton.
+    VatPayableDeferred,
+    /// Impôt préalable sur dettes ouvertes (mode « contre-prestations reçues »,
+    /// Story tva1-4a ; employé en TVA-7). Non singleton.
+    VatRecoverableDeferred,
+    /// TVA due à l'étranger (Story 81-1c, TVA-1.4). Non singleton.
+    ForeignVatPayable,
+    /// TVA récupérable à l'étranger (Story 81-1c, TVA-1.4). Non singleton.
+    ForeignVatRecoverable,
 }
 
 impl AccountRole {
-    /// Les 10 rôles, dans l'ordre de déclaration.
-    pub const ALL: [AccountRole; 10] = [
+    /// Les 14 rôles, dans l'ordre de déclaration.
+    pub const ALL: [AccountRole; 14] = [
         Self::Receivable,
         Self::DefaultRevenue,
         Self::Payable,
@@ -124,6 +134,10 @@ impl AccountRole {
         Self::EquityOther,
         Self::RetainedEarnings,
         Self::CurrentYearResult,
+        Self::VatPayableDeferred,
+        Self::VatRecoverableDeferred,
+        Self::ForeignVatPayable,
+        Self::ForeignVatRecoverable,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -138,7 +152,28 @@ impl AccountRole {
             Self::EquityOther => "EquityOther",
             Self::RetainedEarnings => "RetainedEarnings",
             Self::CurrentYearResult => "CurrentYearResult",
+            Self::VatPayableDeferred => "VatPayableDeferred",
+            Self::VatRecoverableDeferred => "VatRecoverableDeferred",
+            Self::ForeignVatPayable => "ForeignVatPayable",
+            Self::ForeignVatRecoverable => "ForeignVatRecoverable",
         }
+    }
+
+    /// `true` pour un rôle de compte de TVA (due, récupérable, leurs variantes
+    /// différées et, Story 81-1c, la TVA étrangère due et récupérable) : un tel
+    /// compte ne porte jamais de code TVA par défaut (Story tva1-4a, conception
+    /// § 1.2). Classement par le rôle, jamais par le numéro (1170/1171 et
+    /// 2200/2201 : l'impôt anticipé n'est pas la TVA).
+    pub fn is_vat_account(&self) -> bool {
+        matches!(
+            self,
+            Self::VatPayable
+                | Self::VatRecoverable
+                | Self::VatPayableDeferred
+                | Self::VatRecoverableDeferred
+                | Self::ForeignVatPayable
+                | Self::ForeignVatRecoverable
+        )
     }
 
     /// `true` si au plus **un compte actif** par société peut porter ce rôle.
@@ -164,7 +199,12 @@ impl AccountRole {
             | Self::VatSettlement
             | Self::RetainedEarnings
             | Self::CurrentYearResult => true,
-            Self::EquityCapital | Self::EquityOther => false,
+            Self::EquityCapital
+            | Self::EquityOther
+            | Self::VatPayableDeferred
+            | Self::VatRecoverableDeferred
+            | Self::ForeignVatPayable
+            | Self::ForeignVatRecoverable => false,
         }
     }
 
@@ -256,6 +296,10 @@ pub struct Account {
     /// sans clé étrangère, tenu par le dépôt (`accounts::check_mirror`) ; un lien
     /// hors règle (import, SQL) est lu comme absent (`accounts::retain_valid_links`).
     pub mirror_account_id: Option<i64>,
+    /// Code TVA **proposé** à la saisie sur ce compte (Story tva1-4a, conception
+    /// § 1.2) ; `None` = aucun. Ne s'impose jamais ; un compte de TVA
+    /// ([`AccountRole::is_vat_account`]) n'en porte pas.
+    pub default_vat_code_id: Option<i64>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -341,6 +385,33 @@ pub enum MirrorChange {
 
 impl MirrorChange {
     /// Le miroir du compte après le changement, depuis le miroir actuel.
+    pub fn resolve(&self, current: Option<i64>) -> Option<i64> {
+        match self {
+            Self::Unchanged => current,
+            Self::Clear => None,
+            Self::Set(id) => Some(*id),
+        }
+    }
+}
+
+/// Changement du code TVA par défaut d'un compte à la mise à jour (Story
+/// tva1-4a, AC-4) — trois états, sur le patron de [`MirrorChange`], résolus
+/// **dans le dépôt** sous le `FOR UPDATE` du compte. Côté API,
+/// `defaultVatCodeId` absent = inchangé, `null` = retiré, un entier = posé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DefaultVatCodeChange {
+    /// Champ absent de la requête : le défaut ne change pas.
+    #[default]
+    Unchanged,
+    /// Le défaut est retiré (`default_vat_code_id` à `NULL`).
+    Clear,
+    /// Le code désigné comme défaut.
+    Set(i64),
+}
+
+impl DefaultVatCodeChange {
+    /// Le défaut du compte après le changement, depuis le défaut actuel.
     pub fn resolve(&self, current: Option<i64>) -> Option<i64> {
         match self {
             Self::Unchanged => current,
@@ -463,6 +534,9 @@ pub struct NewAccount {
     /// Compte miroir posé dès la création (Story 47-1, AC-3, AC-4 ; choix
     /// C-47-1-5), même contrôle qu'à la modification ; `None` = aucun.
     pub mirror_account_id: Option<i64>,
+    /// Code TVA par défaut posé dès la création (Story tva1-4a, AC-4) ; `None`
+    /// = aucun. Jugé par `accounts::create` (société, code actif, compte de TVA).
+    pub default_vat_code_id: Option<i64>,
 }
 
 impl NewAccount {
@@ -488,6 +562,7 @@ impl NewAccount {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         }
     }
 
@@ -527,6 +602,9 @@ pub struct AccountUpdate {
     /// absent côté API = inchangé. Mêmes contrôles qu'à la création, plus le
     /// refus d'un cycle (cf. `repositories::accounts::update`).
     pub parent: ParentChange,
+    /// Code TVA par défaut (Story tva1-4a, AC-4), trois états — absent côté API
+    /// = inchangé, `null` = retiré.
+    pub default_vat_code: DefaultVatCodeChange,
 }
 
 /// Nombre maximal de propositions d'une demande de la route groupée du plan

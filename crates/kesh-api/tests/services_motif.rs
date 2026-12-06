@@ -286,6 +286,7 @@ async fn poser_ecriture(
                     credit: Decimal::ZERO,
                     project_id: projet,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts[credit],
@@ -293,6 +294,7 @@ async fn poser_ecriture(
                     credit: montant,
                     project_id: projet,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1426,6 +1428,38 @@ async fn synthese_accueil_motif(pool: MySqlPool) {
     );
 }
 
+/// Story 74-4a (D6) — le résumé d'un compte : le canal MCP est refusé quelle
+/// que soit la portée, avant toute lecture ; l'API le lit sur une `Lecture` en
+/// lecture seule, pour tous les rôles.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn resume_compte_motif(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(rapports::EXIGENCE_RESUME_COMPTE.portee_mcp, None);
+
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        let refuse =
+            rapports::resume_compte(&mcp(&livres, portees), &lecture, livres.compte(), None).await;
+        assert!(
+            matches!(refuse, Err(AppError::Forbidden)),
+            "canal MCP, portées {portees:?} : {:?}",
+            refuse.err()
+        );
+    }
+
+    // Contrôle positif, sur la connexion en lecture seule.
+    let lu = rapports::resume_compte(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        livres.compte(),
+        None,
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.account_id, livres.compte());
+}
+
 /// AC8 (d) — les exports ne sont jamais servis au MCP, même avec toutes les
 /// portées.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1936,6 +1970,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         })
         .collect();
     lines.push(NewJournalEntryLine {
@@ -1944,6 +1979,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
         credit: Decimal::from(attendu),
         project_id: None,
         foreign: None,
+        vat: None,
     });
     journal_entries::create(
         &pool,
@@ -2373,6 +2409,8 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/fiscal_years.rs", "list_fiscal_years"),
     // Story 32-9b (AC-b1) : la liste des pièces importées.
     ("routes/imported_supplier_invoices.rs", "list_imported"),
+    // Story 73-1b (#1404) : un document par identifiant.
+    ("routes/imported_supplier_invoices.rs", "get_imported"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -2401,8 +2439,8 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // `detach_source_document_once`) reçoivent le pool en paramètre.
     (
         "routes/imported_supplier_invoices.rs",
-        9,
-        12,
+        10,
+        13,
         &[
             "attach_source_document",
             "complete_import",
@@ -2473,10 +2511,13 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     ),
     // Story 36-16a (#1167) : 13 → 14 `pub async fn`, 15 → 16 `async fn` — le
     // changement de compte analytique d'une facture, mutant qu'aucun outil ne sert.
+    // Story tva1-2a (#395) : 16 → 17 `async fn` — l'aide `controler_les_taux`, le
+    // contrôle des taux à la date des deux mutants `create_invoice` et
+    // `update_invoice` (remplace l'appel au module `vat`, hors de ce fichier).
     (
         "routes/invoices.rs",
         14,
-        16,
+        17,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -2490,6 +2531,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
             "write_off_invoice_handler",
         ],
         &[
+            "controler_les_taux",
             "ensure_contact_belongs_to_company",
             "with_draft_rounding_preview",
         ],

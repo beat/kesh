@@ -10,6 +10,7 @@
 import Big from 'big.js';
 import type { JournalEntryLineResponse, JournalEntryResponse } from './journal-entries.types';
 import { foreignFromResponse, type LineForeign } from './fx-lines';
+import type { LineVatDraft } from './vat-lines';
 
 export interface LineDraft {
 	accountId: number | null;
@@ -32,6 +33,18 @@ export interface LineDraft {
 	 * du montant. Comptée dans le seuil « arrondi » de la ligne d'écart.
 	 */
 	chfFromForeign?: { rate: string } | null;
+	/**
+	 * Story 81-5a (AC-7) — code TVA de la ligne et son état d'écran ; absent = ligne sans
+	 * code. Une ligne relue le porte (`source: 'read'`), si bien que le `PUT` le renvoie à
+	 * l'identique (C-4a-p3-2 : un `PUT` qui l'omettrait retirerait le code).
+	 */
+	vat?: LineVatDraft;
+	/**
+	 * Story 81-5a (AC-7, C-5-23) — identité de la ligne dans le formulaire, attribuée par lui
+	 * au premier geste qui en a besoin ; jamais envoyée. Les réponses tardives (propositions)
+	 * s'adressent par elle, jamais par le rang.
+	 */
+	uid?: number;
 }
 
 /**
@@ -63,6 +76,18 @@ export function lineResponseToDraft(line: JournalEntryLineResponse): LineDraft {
 	// (celle du compte), provenance relue gardée tant que rien n'est retouché.
 	const foreign = foreignFromResponse(line);
 	if (foreign) draft.foreign = foreign;
+	// Story 81-5a (AC-7) — le code relu : aucune proposition ne le remplace ni ne le retire.
+	if (line.vat) {
+		draft.vat = {
+			codeId: line.vat.codeId,
+			role: line.vat.role,
+			group: line.vat.group,
+			baseAmount: line.vat.baseAmount ?? '',
+			source: 'read',
+			provenance: null,
+			storedCodeId: line.vat.codeId,
+		};
+	}
 	return draft;
 }
 

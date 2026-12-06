@@ -26,6 +26,16 @@ import { describe, it, expect } from 'vitest';
 import { IMPORT_ERROR_LABELS } from '$lib/features/imported-supplier-invoices/error-label';
 import { CSV_LINE_ERROR_LABELS } from '$lib/features/bank-import/csv-line-error-label';
 import { MANUAL_STATEMENT_REASON_LABELS } from '$lib/features/bank-import/manual-statement-reason-label';
+import {
+	VAT_CODE_KIND_LABELS,
+	VAT_CODE_FORM_BOX_LABELS,
+} from '$lib/features/vat-codes/vat-codes-labels';
+import { VAT_METHOD_LABELS } from '$lib/shared/utils/vat-method-label';
+import {
+	VAT_SETTINGS_REFUSAL_LABELS,
+	VAT_SETTINGS_WARNING_LABELS,
+} from '$lib/features/vat-settings/vat-settings-labels';
+import { VAT_ENTRY_WARNING_LABELS } from '$lib/features/journal-entries/vat-entry-warnings';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1373,8 +1383,132 @@ const ATTENDU = {
 	// la base de la branche (4074) à sa tête.
 	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
 	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
-	sitesTotal: 4114,
-	sitesNonResolus: 31,
+	// Story 73-1a (#984) : **4071 → 4078** (+7, « expected 4078 to be 4071 ») — les cinq avis du conflit de version
+	// d'un compte bancaire (`bank-accounts-conflict-will-replace`, `-merged`, `-already-saved`, `-reload-failed`,
+	// `-reloaded`) et « oui »/« non » (`-yes`, `-no`) de la page `bank-accounts/+page.svelte`, chacun lu une fois.
+	// Revue P1 de la 73-1a (lot des LOW) : **4078 → 4079** (+1, « expected 4079 to be 4078 ») — `bank-accounts-labels-account-missing`
+	// (« (compte introuvable) », `missingAccountLabel`), qui remplace l'identifiant brut `#<id>`.
+	// Story 73-1c (#986) : +16 sur sa base (4080 → 4096, « expected 4096 to be 4080 »), les douze clés
+	// `supplier-invoices-edit-…` de l'édition d'un brouillon relu après un refus de version. Fusion dans
+	// epic/73 (2026-12-02) : 4079 (73-1a) + 25 = **4104**, relevé par la garde (« expected 4104 to be 4095 »).
+	// Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
+	// l'avis figé de la page des lots) ; fusion dans epic/73 (2026-12-02) : 4104 + 2 = **4106**,
+	// à confirmer par la garde.
+	// Fusion de l'Epic 73 dans release/2026-12-04 (2026-12-03) : les deux côtés gardés ; 4114 (main, v0.23.0) + 26 (Epic 73, ses seules stories : 73-1a +8, 73-1c +16, 73-1b +2) = **4140**, relevé par la garde (« expected 4140 to be 4149 » : l'estimation 4149 partait de la base 4071 de la branche d'epic, qui ne portait pas l'Epic 71).
+	// Correctif M1 de la revue d'intégration de release/2026-12-04 : **4140 → 4141** (+1, « expected 4141 to be 4140 ») —
+	// `bank-accounts-labels-account-archived` (« numéro — nom (archivé) »), lue une fois par `accountLabel`.
+	// Story 75-4 (2026-12-02, #1366 ; relevé par la garde, « expected 4099 to be 4090 ») : **4090 → 4099** (+9 :
+	// `ManualStatementForm.svelte`, sept clés de l'avis d'issue inconnue — avis, lien, relevé trouvé, lien du
+	// relevé, aucun relevé, relecture en échec, reprise — et deux de la ligne D7, texte et lien).
+	// Reprise de main (v0.23.0) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ; 4114 (main)
+	// + 9 (story 75-4) = **4123**, à confirmer par la garde.
+	// Fusion de la story 75-2 (#1354) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ;
+	// 4123 (epic, v0.23.0 et story 75-4) + 3 (story 75-2, 4090 → 4093) = **4126**, à confirmer par la garde.
+	// Story 75-2 (#1354, 2026-12-02 ; relevé par la garde, « expected 4093 to be 4090 ») — l'avis d'issue inconnue
+	// de la création d'une facture client, trois sites `i18nMsg` de `InvoiceForm.svelte` (`invoice-form-unknown-outcome`,
+	// `-link`, `invoice-form-resume-entry`) : +3 = **4093**.
+	// Fusion de la story 75-3 (#1357) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ;
+	// 4126 (epic, 75-4 et 75-2) + 6 (story 75-3, 4090 → 4096) = **4132**, à confirmer par la garde.
+	// Story 75-3 (#1357, 2026-12-02) : la fiche d'une facture dit l'issue inconnue d'un avoir : 4 avis + « Relire »
+	// (clé existante, nouveau site) = +5 ; 4090 → **4095**, relevé par la garde.
+	// Remédiation de la revue (M-1) : « Relecture en cours… » = +1 ; 4095 → **4096**.
+	// Fusion de l'Epic 75 dans release/2026-12-04 (2026-12-04) : les deux côtés gardés ; 4141 (release : main v0.23.0 + Epic 73 + correctif M1)
+	// + 18 (Epic 75 : 75-4 +9, 75-2 +3, 75-3 +6 ; 4132 − 4114) = **4159**, à confirmer par la garde.
+	// Story 67-1b (#401) : **4071 → 4116** (+45, « expected 4116 to be 4071 »,
+	// `kesh-gate-logs/e67/67-1b/vitest-1.log`) — quarante-cinq appels `i18nMsg` à clé littérale
+	// ajoutés par la story (frais de rappel : dialogue de règlement, fiche de la facture,
+	// annulation d'un rappel, champ « frais » des deux dialogues de rappel, réglages des rappels,
+	// règlement groupé et son annulation, libellés des refus) ; compté aussi sur le diff
+	// (`grep -o "i18nMsg("` des lignes ajoutées hors tests : 45, aucune retirée).
+	// D36 (2026-12-02) : **4116 → 4119** (+3 : avertissement du texte retouché et ses deux boutons,
+	// `ReminderSendDialog.svelte`), relevé par la garde (« expected 4119 to be 4116 »).
+	// Fusion de la 67-1b dans epic/67-ecritures-justes-suite (2026-12-04) : les deux côtés gardés ; 4114 (main 0.23.0,
+	// Epics 47, 56 et 71) + 48 (Story 67-1b et D36 : 4071 → 4119) = **4162**.
+	// Fusion de l'Epic 67 dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4159 (main, v0.23.1)
+	// + 48 (Epic 67 : 4114 → 4162, la 67-1b et sa D36 ; la 76-5 n'en ajoute pas) = **4207**, à confirmer par la garde.
+	// Story 74-3 (#1827) : **4114 → 4116** (+2 : les libellés « (comptes seuls) » du pied et du titre d'un groupe
+	// des capitaux propres, `GroupedReportRows`), relevé par la garde (« expected 4116 to be 4114 ») ;
+	// `sitesNonResolus` inchangé.
+	// Story 74-5 (#1718, #1724, #1725) : **4114 → 4118** sur sa branche (+4, un site chacun :
+	// `reports-nav-heading-part-named` de `ReportPeriodHeading`, `reports-nav-documents-item` et `-item-file`
+	// d'`entryDocumentItemLabel`, `reports-nav-documents-error-generic` d'`entryDocumentErrorMessage`), relevé par la
+	// garde (« expected 4118 to be 4114 ») ; `sitesNonResolus` inchangé. Reprise de l'epic (74-3 fusionnée) dans la
+	// branche de la 74-5 : les deux côtés gardés, 4114 + 2 + 4 = **4120**, relevé par la garde.
+	// Story 74-2 (#1596) : **4116 → 4120** (+4, un site chacun : les deux formes « versement » de
+	// l'avertissement, `reconciliation-labels-already-booked-provider` et `-provider-other`
+	// (`already-booked.ts`), et les libellés de `failed[]` `reconciliation-failed-already-posted-by-provider`
+	// et `reconciliation-failed-bank-account-is-provider` (`failed-proposal-label.ts`)), relevé par la garde
+	// (« expected 4120 to be 4116 ») ; `sitesNonResolus` inchangé. Périmètre : de la base de la branche
+	// (4116) à sa tête.
+	// Reprise de l'epic (74-5 fusionnée) dans la branche de la 74-2 : les deux côtés gardés, 4120 + 4 =
+	// **4124**, relevé par la garde.
+	// Story 74-4a : **4120 → 4135** (+15 : treize sites `reports-account-info-*` d'`AccountInfo` — dont trois de
+	// `-open-generic` : nom accessible, survol, titre de la bulle — et deux `common-link-new-tab`, `AccountLink` et
+	// `EntryLink`), relevé par la garde (« expected 4135 to be 4120 ») ; `sitesNonResolus` inchangé.
+	// Reprise de l'epic (74-2 fusionnée) dans la branche de la 74-4 : les deux côtés gardés, 4124 + 15 = **4139**,
+	// confirmé par la garde (Vitest complet vert après la reprise).
+	// Reprise de l'epic (74-2, 74-4a et 74-4b fusionnées) dans la branche de la 74-5, après sa revue de code (qui
+	// n'ajoute aucun site : fichiers de test seulement) : le côté de l'epic gardé, **4139**, relevé par la garde.
+	// Reprise de l'epic (74-1, 74-2, 74-5 après leur revue) dans la branche de la 74-4, après sa revue : les deux côtés
+	// gardés, **4139**, relevé par la garde.
+	// Story 74-6 (D2) : le libellé du solde d'ouverture de la bulle passe de deux branches à trois (années, nom saisi,
+	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
+	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
+	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
+	// Story tva1-3 (Epic TVA-1, 2026-12-04) : **4114 → 4198** (+ 84 : l'écran *Paramètres → TVA*,
+	// ses libellés et la carte de *Paramètres*), relevé par la garde (« expected 4198 to be
+	// 4114 ») ; `sitesNonResolus` et `relais` inchangés. À recompter à la fusion des stories de
+	// l'epic. Périmètre : de la base de la branche (4114) à sa tête.
+	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a) dans la branche de la 81-3 (2026-12-05) : les deux côtés
+	// gardés, 4233 + 84 = **4317**, relevé par la garde.
+	// Story tva1-1b (#394, AC-2) : **4114 → 4203** (+89 : l'écran *Codes TVA* — page, dialogue,
+	// libellés, assistant de catégorie — et la carte de *Paramètres* ; l'assistant partagé remplace
+	// `categoryLabel` de la page des taux, net zéro), relevé par la garde (« expected 4203 to be
+	// 4114 »). Périmètre : de la base de la branche (`9149042c1`, 4114) au commit du code.
+	// Reprise de l'Epic 81 (main v0.24.0, 81-1a, 81-2a, 81-3) dans la branche de la 81-1b
+	// (2026-12-05) : les deux côtés gardés, 4317 + 89 = **4406**, relevé par la garde.
+	// Story tva1-2b (#395, AC-5) : **4406 → 4409** (+3 : `InvoiceForm` −2 clés « désactivé »
+	// retirées, +1 refus à la date ; chargeur daté +1, libellé « (non valide au …) » ;
+	// assistant d'achat +1, phrase sans taux à la date ; page des articles +2, « (hors
+	// vigueur) » et son refus), relevé par la garde (« expected 4409 to be 4406 »). Périmètre :
+	// de la base de la branche (`da489fe9c`, 4406) au commit du code.
+	// Story 81-5b (#396, AC-3) : **4409 → 4414** (+5 : `AccountVatDefaultField` +3 — libellé,
+	// *Aucun*, phrase du compte de TVA ; `GeneralLedgerView` +1, branche `vat` de `columnLabel` ;
+	// `JournalReportView` +1, nom de la cellule du code), relevé par la garde (« expected 4414 to
+	// be 4409 »). Périmètre : de la base de la branche (`c5c545b94`, 4409) au commit du code.
+	// Story 81-1c (AC-13, AC-14) : **4414 → 4416** (+2 : `formBoxDisplay` — chiffre déduit du
+	// jour et chiffre déduit sans valeur — et `codeDescription` dans `vat-codes-labels.ts`, le
+	// site « selon le taux » de la page des codes passant à `formBoxDisplay`), relevé par la garde
+	// (« expected 4416 to be 4414 »). Périmètre : de la base de la branche (l'epic après la fusion
+	// de 81-4b et 81-5b, 4414) au commit du code.
+	// Story 81-1d (AC-6) : **4416 → 4430** (+14 : `vat-code-select.ts` +12 — six gabarits d'option,
+	// « Aucune », « (inactif) », « (hors méthode) », « Selon compte », « Selon compte, équivalent »,
+	// « (défaut du compte) » ; `VatCodeSelect.svelte` +5 — « Aucune », « Autres codes… », « Masquer
+	// les autres codes », « Aucun code ne correspond », texte d'aide ; `AccountVatDefaultField` −1,
+	// *Aucun* retiré ; `VatCodeDialog` −2, « Aucune » et « (inactif) » des `<select>` retirés),
+	// relevé par la garde (« expected 4430 to be 4416 »). Périmètre : de la base de la branche
+	// (`27d124020`, 4416) au commit du code.
+	// Story 81-6 (AC-6) : **4430 → 4427** (−3 : les trois appels littéraux `vat-settings-method-…`
+	// de `methodLabel`, `vat-settings-labels.ts`, retirés ; le gabarit `vat-codes-method-` de
+	// `vat-codes-labels.ts` remplacé par le gabarit `vat-method-` de l'assistant partagé
+	// `vat-method-label.ts`, net zéro), relevé par la garde (« expected 4427 to be 4430 »).
+	// Périmètre : de la base de la branche (l'epic après la fusion de 81-1c et 81-1d, 4430) au
+	// commit du code.
+	// Story 81-5a (AC-11) : **4430 → 4450** sur sa branche (+20 : `JournalEntryForm.svelte` +16 — en-tête et nom
+	// accessible du sélecteur de ligne, phrase du compte différé, base déclarée et son avis, TVA
+	// attendue sans ligne, bouton « Ajouter la ligne de TVA », écart, quatre avis (illisibles,
+	// année non réglée, non assujettie, TDFN), rôle de TVA absent (deux), ligne sans code, phrase
+	// sans taux à la date ; `vat-entry-warnings.ts` +1, le gabarit des avertissements ; fiche
+	// `[id]/+page.svelte` +3 — en-tête, rôle « TVA », base déclarée), relevé par la garde
+	// (« expected 4450 to be 4430 »). Périmètre : de la base de la branche (l'epic après la
+	// fusion de 81-1c et 81-1d, 4430) au commit du code. Après la fusion de 81-6 (4427) :
+	// 4427 + 20 = **4447**, relevé par la garde.
+	sitesTotal: 4447,
+	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
+	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
+	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
+	// depuis la même colonne : cinquième ensemble ouvert, nommé ci-dessous.
+	sitesNonResolus: 33,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
 	// csv-line-error-label.ts` (`bank-import-csv-errors-`), table littérale des codes
@@ -1382,13 +1516,36 @@ const ATTENDU = {
 	// Story v016-2b (#816, AC-24) : **11 → 12** — `lib/features/bank-import/
 	// manual-statement-reason-label.ts` (`bank-import-manual-reason-`), table littérale des
 	// `reason` d'un refus `BANK_STATEMENT_INVALID`, même patron.
-	sitesGabarit: 12,
+	// Story tva1-3 (AC-16, C-3-27) : **12 → 14** — `lib/features/vat-settings/
+	// vat-settings-labels.ts` (`vat-settings-warning-`, `vat-settings-refusal-`), les deux tables
+	// littérales des avertissements et des refus des réglages TVA, même patron.
+	// Story tva1-1b (#394, AC-2) : **12 → 15** sur sa branche — `lib/features/vat-codes/
+	// vat-codes-labels.ts` (`vat-codes-kind-`, `vat-codes-method-`, `vat-codes-box-`), trois tables
+	// littérales gardées par G32 ; l'entrée `vat-category-` de la page des taux passe à l'assistant
+	// partagé `lib/shared/utils/vat-category-label.ts` (net zéro). Reprise de l'Epic 81 (2026-12-05) :
+	// 14 + 3 = **17**, relevé par la garde.
+	// Story 81-6 (AC-6) : **17**, inchangé — le gabarit `vat-codes-method-` de
+	// `vat-codes-labels.ts` est remplacé par `vat-method-` de l'assistant partagé
+	// `lib/shared/utils/vat-method-label.ts`, commun aux réglages et aux codes (net zéro).
+	// Story 81-5a (AC-6, AC-11) : **17 → 18** — `lib/features/journal-entries/
+	// vat-entry-warnings.ts` (`journal-entries-vat-warning-`), table littérale des avertissements
+	// TVA de la réponse d'une écriture, patron de `vat-settings-labels.ts`.
+	sitesGabarit: 18,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 10 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 16 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ *
+ * (Story 81-5a : 15 → 16, avec `journal-entries-vat-warning-` — les deux avertissements TVA de
+ * la réponse d'une écriture (81-4b). ⚠️ Aucune garde Rust ne les lie à `AvertissementTva`
+ * (`kesh-core`) : la cardinalité en dur ci-dessous et l'affichage par son code d'un
+ * avertissement inconnu en tiennent lieu, limite écrite, C-5-20.)
+ *
+ * (Story tva1-3 : 10 → 12, avec `vat-settings-warning-` et `vat-settings-refusal-` — les
+ * codes d'avertissement et de refus des réglages TVA ; ce qui les lie au serveur est G28 de
+ * `crates/kesh-api/tests/textes_coherents.rs`.)
  *
  * (Story 26-1 : 8 → 9, avec `bank-import-csv-errors-` — les six codes d'erreur de ligne
  * de l'import CSV, dont `amount-sign-mismatch`.)
@@ -1397,6 +1554,15 @@ const ATTENDU = {
  * d'un refus `BANK_STATEMENT_INVALID`. ⚠️ Cette liste recopie l'ensemble fermé ; ce qui le
  * lie au serveur est le test Rust croisé de `crates/kesh-api/tests/textes_coherents.rs`,
  * qui égale la table de production à `ManualStatementReason::ALL`.)
+ *
+ * (Story tva1-1b, #394 : 10 → 13 sur sa branche, avec `vat-codes-kind-`, `vat-codes-method-` et
+ * `vat-codes-box-` — les genres, les méthodes et les chiffres du formulaire des codes TVA,
+ * liés au serveur par G32 de `textes_coherents.rs` : `VatCodeKind::ALL`, `VatMethod::ALL`,
+ * `form_boxes()`, 200 compris. Reprise de l'Epic 81, 2026-12-05 : avec la tva1-3, 15.)
+ *
+ * (Story 81-6 : 15, inchangé — `vat-codes-method-` remplacée par `vat-method-`, la famille de
+ * l'assistant partagé `lib/shared/utils/vat-method-label.ts`, liée à `VatMethod::ALL` par G32 ;
+ * `vat-codes-box-` perd 200, total que le décompte calcule, qui n'est le chiffre d'aucun code.)
  *
  * ⚠️ Les lire depuis le code de production ferait qu'une carte vidée par erreur rendrait
  * le test vert à vide — le mode d'échec du test muet. La contrepartie est l'assertion de
@@ -1453,6 +1619,34 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
 		'unknown-direction'
+	],
+	// Story tva1-1b (#394, AC-2) — `lib/features/vat-codes/vat-codes-labels.ts`, trois tables
+	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
+	'vat-codes-kind-': ['sale', 'purchase', 'acquisition', 'outside', 'correction'],
+	// Story 81-6 (AC-5, AC-6) — `lib/shared/utils/vat-method-label.ts`, l'assistant partagé des
+	// méthodes de décompte (réglages et codes), gardé par G32 ; remplace `vat-codes-method-`.
+	'vat-method-': ['effective', 'net-tax-rate', 'flat-rate'],
+	// Story 81-5a (AC-6) — `lib/features/journal-entries/vat-entry-warnings.ts`.
+	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date'],
+	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de l'acquisition se déduit du taux).
+	// Story 81-6 (AC-2) : 200 retiré (total que le décompte calcule, chiffre d'aucun code).
+	'vat-codes-box-': [
+		'205', '220', '221', '225', '230', '235', '280', '400', '405', '410', '415', '420', '900',
+		'910'
+	],
+	// Story tva1-3 (AC-16, C-3-27) — `lib/features/vat-settings/vat-settings-labels.ts`.
+	'vat-settings-warning-': [
+		'net-tax-rate-too-early', 'net-tax-rate-thresholds', 'effective-too-early',
+		'flat-rate-too-short', 'flat-rate-periodicity-unconfirmed', 'new-registrant-net-tax-rate',
+		'announcement-deadline-passed', 'yearly-too-short', 'yearly-return-too-early',
+		'yearly-conditions', 'monthly-conditions', 'consideration-too-short',
+		'received-not-authorized', 'mid-year-change', 'transition-entries-not-proposed',
+		'year-not-registered', 'year-partially-registered', 'registration-years-not-set',
+		'exemption-threshold'
+	],
+	'vat-settings-refusal-': [
+		'periodicity-incompatible', 'flat-rate-not-allowed', 'registration-overlap', 'year-filed',
+		'reason-required'
 	]
 };
 
@@ -1469,9 +1663,30 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * (`:52` → `:54` le 2026-11-04, v0172-correctifs : deux lignes d'import de
  * `formatSwissDate` ajoutées au-dessus, #880 ; `:54` → `:62` le 2026-11-27, 64-1 : huit
  * lignes d'import et de type du validateur ajoutées au-dessus, #1178 ; `:62` → `:63` le
- * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7.)
+ * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:60` le
+ * 2026-12-04, tva1-1b : `categoryLabel` (cinq lignes) retiré au profit de l'assistant partagé,
+ * deux lignes d'import ajoutées, relevé par la garde après le retrait ; `:60` → `:64` le
+ * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:63';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
+
+/**
+ * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :
+ * le libellé d'un code TVA, `codeLabel`, écrit `i18nMsg(c.label, c.label)` — la clé vient de
+ * la colonne `vat_codes.label` (une clé `vat-code-std-…` pour un code du jeu suisse, un texte
+ * libre sinon). Site unique de l'écran des codes, épinglé à la ligne comme le précédent.
+ * (`:86` → `:72` le 2026-12-05, Story 81-6 : la table des méthodes et `methodLabel`, quatorze
+ * lignes, retirées au profit de l'assistant partagé `vat-method-label.ts`.)
+ */
+const ANGLE_MORT_LIBELLE_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:72';
+
+/**
+ * ⚠️ **CINQUIÈME ensemble ouvert, de la même sorte** (Story 81-1c, AC-13) : la description d'un
+ * code du jeu, `codeDescription`, écrit `i18nMsg(cle, '')` où `cle` est le libellé du code
+ * (colonne `vat_codes.label`) suivi de `-description`. Second site non résolu de l'écran des
+ * codes, épinglé à la ligne. (`:104` → `:90` le 2026-12-05, Story 81-6, même retrait.)
+ */
+const ANGLE_MORT_DESCRIPTION_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:90';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs
@@ -1509,7 +1724,17 @@ const CARDINALITES: Record<string, number> = {
 	// Story 26-1 : LUE depuis la production, comme la carte des erreurs d'import.
 	'bank-import-csv-errors-': Object.keys(CSV_LINE_ERROR_LABELS).length,
 	// Story v016-2b (#816) : LUE depuis la production, comme les deux précédentes.
-	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length
+	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length,
+	// Story tva1-1b (#394) : LUES depuis la production, comme les trois précédentes.
+	'vat-codes-kind-': Object.keys(VAT_CODE_KIND_LABELS).length,
+	// Story 81-6 (AC-6) : l'assistant partagé des méthodes, LU depuis la production.
+	'vat-method-': Object.keys(VAT_METHOD_LABELS).length,
+	'vat-codes-box-': Object.keys(VAT_CODE_FORM_BOX_LABELS).length,
+	// Story tva1-3 (AC-16) : LUES depuis la production, comme les trois précédentes.
+	'vat-settings-warning-': Object.keys(VAT_SETTINGS_WARNING_LABELS).length,
+	'vat-settings-refusal-': Object.keys(VAT_SETTINGS_REFUSAL_LABELS).length,
+	// Story 81-5a (AC-6) : LUE depuis la production, comme les précédentes.
+	'journal-entries-vat-warning-': Object.keys(VAT_ENTRY_WARNING_LABELS).length
 };
 
 /**
@@ -1560,7 +1785,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 	'account-role-': [
 		'receivable', 'default-revenue', 'payable', 'vat-recoverable', 'vat-payable',
 		'vat-settlement', 'equity-capital', 'equity-other', 'retained-earnings',
-		'current-year-result', 'none', 'archived-hint'
+		'current-year-result', 'none', 'archived-hint',
+		// Story 81-5b (AC-1) — les deux rôles différés.
+		'vat-payable-deferred', 'vat-recoverable-deferred'
 	],
 	// routes/(app)/contacts/+page.svelte:646, :732, :829 — ternaire de littéraux
 	'contact-type-': ['personne', 'entreprise'],
@@ -1579,10 +1806,16 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 12 sites de gabarit, **confrontés et non produits**.
+ * Les 18 sites de gabarit, **confrontés et non produits**.
  *
  * (Story 26-1 : 10 → 11, `csv-line-error-label.ts`. Story v016-2b, #816 : 11 → 12,
- * `manual-statement-reason-label.ts`.)
+ * `manual-statement-reason-label.ts`. Story tva1-1b, #394 : 12 → 15, les trois tables de
+ * `vat-codes-labels.ts` ; l'entrée `vat-category-` de la page des taux remplacée par
+ * l'assistant partagé `vat-category-label.ts`. Story tva1-3 : les deux tables de
+ * `vat-settings-labels.ts` (17 à la reprise de l'Epic 81). Story 81-6 : l'entrée
+ * `vat-codes-method-` de `vat-codes-labels.ts` remplacée par l'assistant partagé
+ * `vat-method-label.ts`. Story 81-5a : 17 → 18, `vat-entry-warnings.ts` ; ce commentaire disait
+ * « 15 » depuis la reprise de l'Epic 81, recompté sur la liste.)
  *
  * ⚠️ Le développeur ne doit pas *fabriquer* cette liste par l'extraction — c'est elle
  * qui a déjà échoué cinq fois. Il la *compare*. Un simple compte laisserait d'ailleurs
@@ -1597,10 +1830,16 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'routes/(app)/accounts/+page.svelte  account-type-',
 	'routes/(app)/invoices/due-dates/+page.svelte  due-dates-filter-',
 	'routes/(app)/journal-entries/+page.svelte  journal-',
-	'routes/(app)/settings/vat-rates/+page.svelte  vat-category-',
+	'lib/shared/utils/vat-category-label.ts  vat-category-',
 	'lib/features/imported-supplier-invoices/error-label.ts  imported-supplier-invoices-error-',
 	'lib/features/bank-import/csv-line-error-label.ts  bank-import-csv-errors-',
-	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-'
+	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-',
+	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-kind-',
+	'lib/shared/utils/vat-method-label.ts  vat-method-',
+	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-box-',
+	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-warning-',
+	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-refusal-',
+	'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-'
 ];
 
 /**
@@ -1790,6 +2029,10 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		// ont un préfixe et vivent dans MOTIFS_DYNAMIQUES ; le troisième n'en a pas — sa
 		// clé vient d'une colonne libre —, il est donc nommé par son site.
 		expect(releve.nonResolus).toContain(ANGLE_MORT_CLE_EN_COLONNE);
+		// Story tva1-1b : le quatrième, le libellé d'un code TVA, de la même sorte.
+		expect(releve.nonResolus).toContain(ANGLE_MORT_LIBELLE_DE_CODE);
+		// Story 81-1c : le cinquième, la description d'un code du jeu.
+		expect(releve.nonResolus).toContain(ANGLE_MORT_DESCRIPTION_DE_CODE);
 	});
 
 	it('chaque préfixe dynamique porte sa cardinalité — la table ne rétrécit pas en silence', () => {
@@ -1801,7 +2044,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 10 préfixes dynamiques sont déclarés, et leurs 12 sites confrontés', () => {
+	it('les 16 préfixes dynamiques sont déclarés, et leurs 18 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

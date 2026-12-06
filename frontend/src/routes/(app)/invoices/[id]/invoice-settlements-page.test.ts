@@ -148,15 +148,18 @@ afterEach(() => {
 
 describe("fiche facture — annuler un règlement", () => {
   it("confirme, annule LE règlement nommé, puis relit facture et liste (mutation : pas de relecture)", async () => {
+    const annulee = invoice({
+      paidAt: null,
+      amountSettled: "0.00",
+      amountDue: "100.00",
+      version: 4,
+    });
     cancelSettlementMock.mockResolvedValue({
-      invoice: invoice({
-        paidAt: null,
-        amountSettled: "0.00",
-        amountDue: "100.00",
-        version: 4,
-      }),
+      invoice: annulee,
       reversalJournalEntryId: 12,
     });
+    // Story 67-1b (D35) : après le geste, la fiche relit le détail, qui rend l'état d'après.
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
     const { findByTestId, getByTestId, queryByTestId } = render(Page);
 
     await fireEvent.click(await findByTestId("invoice-settlement-cancel"));
@@ -243,6 +246,26 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
     await waitFor(() => expect(createCreditNoteMock).toHaveBeenCalledTimes(1));
     const erreur = await findByTestId("invoice-credit-note-error");
     expect(erreur.textContent).toContain("annulez-le d'abord");
+  });
+
+  // Story tva1-2b (#395, AC-4, AC-7) — l'avoir recopie les taux de la facture ; le serveur
+  // les juge à la date de la FACTURE et refuse en `VAT_RATE_NOT_VALID_AT_DATE`. L'écran
+  // affiche son `message` tel quel (qu'il nomme la date de la facture est éprouvé côté
+  // serveur, tva1-2a).
+  it("création d'avoir refusée pour un taux hors date : le message du serveur, tel quel", async () => {
+    const msg =
+      "L’avoir reprend les taux de la facture du 15.06.2023. Taux refusés : 7.70 % (non en vigueur à cette date, ou désactivés depuis).";
+    createCreditNoteMock.mockRejectedValue({
+      code: "VAT_RATE_NOT_VALID_AT_DATE",
+      message: msg,
+      status: 400,
+    });
+    const { findByTestId, getByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("invoice-credit-note-button"));
+    await fireEvent.click(getByTestId("invoice-credit-note-confirm"));
+    await waitFor(() => expect(createCreditNoteMock).toHaveBeenCalledTimes(1));
+    const erreur = await findByTestId("invoice-credit-note-error");
+    expect(erreur.textContent?.trim()).toBe(msg);
   });
 
   // Story 25-4-c4-b (#494) — la ligne « Arrondi » du récapitulatif.
@@ -462,6 +485,9 @@ describe("fiche facture — règlement à une version périmée", () => {
         invoice: aRegler({ version: 5, amountSettled: "100.00", amountDue: "0.00" }),
         fullySettled: true,
       });
+    // Story 67-1b (D35) : la relecture qui suit chaque geste échoue ici — la fiche garde
+    // alors la réponse du geste, version comprise, sans annoncer d'échec.
+    getInvoiceMock.mockResolvedValueOnce(aRegler()).mockRejectedValue(new Error("réseau"));
     const r = render(Page);
     await ouvrirEtRegler(r);
     await waitFor(() => expect(r.queryByTestId("settle-confirm")).toBeNull());
@@ -469,8 +495,8 @@ describe("fiche facture — règlement à une version périmée", () => {
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(2));
     expect((settleMock.mock.calls[0][1] as { version: number }).version).toBe(3);
     expect((settleMock.mock.calls[1][1] as { version: number }).version).toBe(4);
-    // Aucune relecture de la facture : la réponse suffit.
-    expect(getInvoiceMock).toHaveBeenCalledTimes(1);
+    // Une relecture après chaque geste réussi (D35), en échec : la réponse a suffi.
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(3));
   });
 
   it("409 : dialogue fermé, facture et règlements relus, avis « non enregistré » (M4)", async () => {
@@ -624,6 +650,8 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
       journalEntryIds: [9],
     });
     settleMock.mockResolvedValue({ invoice: aRegler({ projectId: 12, version: 5 }), fullySettled: false });
+    // Story 67-1b (D35) : la relecture qui suit le geste échoue — la réponse reste.
+    getInvoiceMock.mockResolvedValueOnce(aRegler()).mockRejectedValue(new Error("réseau"));
     const r = render(Page);
 
     await fireEvent.click(await r.findByTestId("invoice-reassign-project-button"));
@@ -643,6 +671,7 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
     expect((settleMock.mock.calls[0][1] as { version: number }).version).toBe(4);
-    expect(getInvoiceMock).toHaveBeenCalledTimes(1);
+    // Chargement, puis une relecture (en échec) après chacun des deux gestes (D35).
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(3));
   });
 });

@@ -43,6 +43,7 @@
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
@@ -73,6 +74,7 @@
 		firstLineUnitPriceProblem,
 		formatLiveTotal,
 		formLineFromResponse,
+		alignVatRate,
 		readableAmount,
 		readableUnambiguousAmount,
 		lineNotInCentimes,
@@ -90,6 +92,7 @@
 		type DuplicateRefusal,
 		type RefusalNotice,
 		type SupplierFormState,
+		type SupplierInvoiceField,
 		type SupplierInvoiceFormInitial,
 	} from './supplier-invoice-form';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
@@ -99,6 +102,9 @@
 	import { addDaysIso, hasSubCentime } from '$lib/features/invoices/invoice-helpers';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
+	// Story tva1-2b (#395, AC-3) : le chargeur daté et le libellé d'option, par leur fichier.
+	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import SupplierCreatePanel from './SupplierCreatePanel.svelte';
 
 	/**
@@ -126,6 +132,10 @@
 		/** Fournisseurs de la liste déroulante ; un fournisseur retenu ou créé y est ajouté. */
 		suppliers: ContactResponse[];
 		expenseAccounts: AccountResponse[];
+		/**
+		 * Story tva1-2b (#395, AC-3) — la liste des taux de la date initiale du formulaire,
+		 * chargée par la page ; le formulaire la recharge ensuite à sa date.
+		 */
 		vatRates: VatRateResponse[];
 		projects: ProjectResponse[];
 		/** Le document à côté duquel la facture se crée (ou son QR, à l'édition), ou `null`. */
@@ -155,8 +165,11 @@
 		/**
 		 * Story 48-12b (D2bis) — la page de complétion relit le document après un refus
 		 * (`IMPORT_NOT_PENDING_COMPLETION` ou issue inconnue) et rend ce qu'elle a vu ;
-		 * `null` pour tout autre refus, que le formulaire traite seul. Appelée dans un
-		 * `try/catch` : si elle lève, l'issue est inconnue (E6).
+		 * Story 73-1c (#986) — la page d'édition relit la facture après un refus de version
+		 * (`OPTIMISTIC_LOCK_CONFLICT`, `ILLEGAL_STATE_TRANSITION`). `null` pour tout autre
+		 * refus, que le formulaire traite seul. Appelée dans un `try/catch` : si elle lève,
+		 * l'issue est inconnue (E6) — la page capture donc l'échec de sa relecture et rend
+		 * `null`.
 		 */
 		onRefusal?: (err: unknown) => Promise<RefusalNotice | null>;
 		/** Story 48-12b (D2bis, E9) — la pièce est déjà enregistrée : formulaire figé. */
@@ -188,8 +201,21 @@
 	const frozen = $derived(!canWriteEntry(effectiveState));
 	/** Le refus de doublon affiché (E4, E5), avec la facture citée. */
 	let duplicate = $state<DuplicateRefusal | null>(null);
-	/** La facture que la complétion a déjà enregistrée (E9). */
-	let completedInvoiceId = $state<number | null>(null);
+	/**
+	 * L'avis qui fige le formulaire (E9) : la pièce déjà enregistrée comme facture
+	 * (`completed`, page de complétion), la facture éditée qui porte déjà la saisie
+	 * (`already-saved`) ou qui n'est plus un brouillon (`not-draft`) — Story 73-1c (#986).
+	 */
+	let frozenNotice = $state<{
+		kind: 'completed' | 'already-saved' | 'not-draft';
+		invoiceId: number;
+	} | null>(null);
+	/**
+	 * Story 73-1c (#986, D3, D8) — les champs qui diffèrent entre la facture relue et la
+	 * saisie envoyée (E7, saisie modifiable), **noms seuls**, jamais une valeur ; `null`
+	 * hors de cet avis. Effacé à l'envoi suivant.
+	 */
+	let changedFields = $state<SupplierInvoiceField[] | null>(null);
 	/**
 	 * L'instantané du corps envoyé, formé AVANT l'`await` : c'est lui, et lui seul, que
 	 * renvoie la confirmation (avec `confirmNotDuplicate: true`).
@@ -259,16 +285,6 @@
 	}
 	const start = startState();
 
-	/**
-	 * Revue P1 (E-7) — les taux des lignes du brouillon qui ne sont plus dans la liste des
-	 * taux actifs (taux expiré) : proposés quand même, sans quoi le `<select>` les
-	 * afficherait vides alors que le total vivant et l'envoi les emploient.
-	 */
-	const extraRates = start.lines
-		.map((l) => l.vatRate)
-		.filter((r, i, all) => r !== '0' && all.indexOf(r) === i)
-		.filter((r) => !vatRates.some((v) => v.rate === r));
-
 	let fContactId = $state<number | null>(start.contactId);
 	let fNumber = $state(start.number);
 	let fInvoiceDate = $state(start.invoiceDate);
@@ -278,6 +294,52 @@
 	let fExpectedAmount = $state(start.expectedAmount);
 	let fProjectId = $state<number | null>(start.projectId);
 	let fLines = $state<CreateSupplierInvoiceLineRequest[]>(start.lines);
+
+	/**
+	 * Story tva1-2b (#395, AC-3, C-2-9) — la liste des taux suit la date de la facture. La
+	 * page charge la liste de la date initiale (prop `vatRates`) ; le formulaire la tient
+	 * dans le chargeur daté, posée à sa date initiale, et la recharge — par le store — au
+	 * montage (servie par le cache) et quand la date change et devient valide (jamais
+	 * pendant la frappe ; réponses périmées ignorées ; un rechargement qui échoue garde la
+	 * liste). Aucun refus de taux à l'écran : le serveur n'en a pas (tva1-2a, AC-8).
+	 */
+	// svelte-ignore state_referenced_locally
+	const taux = new TauxALaDate({
+		liste: vatRates,
+		date: estDateStockable(start.invoiceDate) ? start.invoiceDate : null,
+	});
+	$effect(() => {
+		taux.charger(fInvoiceDate);
+	});
+
+	/**
+	 * Revue P1 (E-7) — les taux des lignes qui ne sont pas dans la liste affichée : proposés
+	 * quand même, sans quoi le `<select>` les afficherait vides alors que le total vivant et
+	 * l'envoi les emploient. tva1-2b (validation P2, M-2) : **dérivés** des lignes COURANTES
+	 * et de la liste COURANTE — après un rechargement à une autre date, une ligne dont le
+	 * taux n'est plus dans la liste (8,10 quand la date passe en 2023) reste proposée,
+	 * marquée « (non valide au …) ». Le taux `'0'` est porté par l'option fixe `0%`, jamais
+	 * par une option marquée (validation P8, L-3).
+	 */
+	const extraRates = $derived(
+		fLines
+			.map((l) => l.vatRate)
+			.filter((r, i, all) => r !== '0' && all.indexOf(r) === i)
+			.filter((r) => !taux.liste.some((v) => v.rate === r)),
+	);
+	/**
+	 * Après un rechargement, une ligne dont le taux est la MÊME valeur décimale qu'une option
+	 * de la nouvelle liste (`7.7000` et `7.70`) prend l'écriture de l'option, comme à
+	 * l'ouverture (`formLineFromResponse`) : sans quoi le `<select>` ne la trouverait pas.
+	 * Ce n'est jamais un autre taux.
+	 */
+	$effect(() => {
+		const liste = taux.liste;
+		for (const l of fLines) {
+			const aligne = alignVatRate(l.vatRate, liste);
+			if (aligne !== l.vatRate && l.vatRate !== '' && aligne !== '0') l.vatRate = aligne;
+		}
+	});
 
 	/**
 	 * v0172-correctifs (#885, C-v0172b-15) — à la création à côté d'un document, la date
@@ -563,7 +625,8 @@
 		keptReq = req;
 		formState = 'E2';
 		duplicate = null;
-		completedInvoiceId = null;
+		frozenNotice = null;
+		changedFields = null;
 		formError = '';
 		amountError = '';
 		try {
@@ -576,8 +639,11 @@
 
 	/**
 	 * Story 48-12b (table A, sorties de E2 et E8 ; D2bis) — le rejet de l'envoi. La page
-	 * de complétion relit d'abord le document (`onRefusal`, E8) ; sinon, ou si elle rend
-	 * `null`, la table décide : E4, E5, E6 ou E7. La saisie n'est jamais vidée (AC16).
+	 * de complétion relit d'abord le document, la page d'édition la facture (`onRefusal`,
+	 * E8) ; sinon, ou si elle rend `null`, la table décide : E4, E5, E6 ou E7. La saisie
+	 * n'est jamais vidée (AC16). ⚠️ Un `onRefusal` qui **lève** fige en E6 (« peut-être
+	 * enregistré ») : la page capture l'échec de sa relecture et rend `null` (Story 73-1c,
+	 * AC5), pour que la table décide.
 	 */
 	async function afterRejection(err: unknown) {
 		if (onRefusal) {
@@ -614,7 +680,12 @@
 		formState = 'E7';
 	}
 
-	/** Story 48-12b (E8 → E9, E7, E6) — ce que la page de complétion a relu. */
+	/**
+	 * Story 48-12b (E8 → E9, E7, E6) — ce que la page a relu : la complétion (document déjà
+	 * enregistré, encore à traiter, retiré) ou, Story 73-1c (#986), l'édition d'un brouillon
+	 * (`already-saved` et `not-draft` figent en E9 ; `changed` laisse la saisie modifiable,
+	 * en E7, et nomme les champs qui diffèrent).
+	 */
 	function applyNotice(notice: RefusalNotice) {
 		switch (notice.kind) {
 			case 'completed':
@@ -623,8 +694,29 @@
 					formState = 'E6';
 					return;
 				}
-				completedInvoiceId = notice.invoiceId;
+				frozenNotice = { kind: 'completed', invoiceId: notice.invoiceId };
 				formState = 'E9';
+				return;
+			case 'already-saved':
+			case 'not-draft': {
+				// Le lien mène à la facture éditée ; jamais E9 sans facture à ouvrir.
+				const target = invoiceId ?? notice.invoiceId;
+				if (typeof target !== 'number') {
+					formState = 'E6';
+					return;
+				}
+				frozenNotice = { kind: notice.kind, invoiceId: target };
+				formState = 'E9';
+				return;
+			}
+			case 'changed':
+				// Jamais un encart vide, ni sans facture à ouvrir : la même défense.
+				if (invoiceId === null || !notice.differing || notice.differing.length === 0) {
+					formState = 'E6';
+					return;
+				}
+				changedFields = notice.differing;
+				formState = 'E7';
 				return;
 			case 'pending':
 				formError = i18nMsg(
@@ -673,6 +765,37 @@
 	const supplierName = $derived(suppliers.find((s) => s.id === fContactId)?.name ?? '');
 	/** La variante « modification » de l'avis E6 (V3-4). */
 	const editing = $derived(initial !== null);
+
+	/**
+	 * Story 73-1c (#986, D8, P5-2) — le libellé d'un champ nommé par l'avis « modifiée
+	 * depuis son ouverture » : le nom du champ, **sans** la mention « (optionnel) » que
+	 * portent cinq étiquettes du formulaire (clés courtes propres pour ces cinq-là).
+	 */
+	function changedFieldLabel(field: SupplierInvoiceField): string {
+		switch (field) {
+			case 'supplier':
+				return i18nMsg('supplier-invoices-field-supplier', 'Fournisseur');
+			case 'number':
+				return i18nMsg('supplier-invoices-edit-changed-field-number', 'N° du fournisseur');
+			case 'date':
+				return i18nMsg('supplier-invoices-field-date', 'Date de facture');
+			case 'due':
+				return i18nMsg('supplier-invoices-field-due', 'Échéance');
+			case 'project':
+				return i18nMsg('supplier-invoices-edit-changed-field-project', 'Compte analytique');
+			case 'iban':
+				return i18nMsg('supplier-invoices-edit-changed-field-iban', 'IBAN / QR-IBAN');
+			case 'reference':
+				return i18nMsg('supplier-invoices-edit-changed-field-reference', 'Référence');
+			case 'expectedAmount':
+				return i18nMsg(
+					'supplier-invoices-edit-changed-field-expected-amount',
+					'Montant attendu TTC',
+				);
+			case 'lines':
+				return i18nMsg('supplier-invoices-lines', 'Lignes');
+		}
+	}
 
 	/**
 	 * Story v0174-correctifs-3 (#872, C-v0174c-18) — le libellé d'une option de projet ;
@@ -1064,6 +1187,7 @@
 		{#each fLines as line, idx (idx)}
 			{@const subCentime = lineNotInCentimes(line)}
 			{@const priceProblem = amountEntryProblem(line.unitPrice.trim())}
+			{@const horsDate = taux.date !== null && extraRates.includes(line.vatRate)}
 			<div class="mb-2 grid grid-cols-12 gap-2" data-testid="supplier-invoice-line">
 				<input
 					class="col-span-4 rounded border px-2 py-1 text-sm"
@@ -1091,31 +1215,60 @@
 					bind:value={line.unitPrice}
 					oninput={() => (amountError = '')}
 				/>
+				<div class="col-span-2">
 				<select
-					class="col-span-2 rounded border px-2 py-1 text-sm"
+					class="w-full rounded border px-2 py-1 text-sm"
 					data-testid="supplier-invoice-line-vat"
+					aria-describedby={horsDate ? `supplier-invoice-line-${idx}-vat-hint` : undefined}
 					bind:value={line.vatRate}
 				>
 					<option value="0">0%</option>
 					{#each extraRates as r (r)}
 						<!-- Revue P2 (E2-5) : l'étiquette à l'échelle des taux actifs (7.7000 → 7.70),
-						     la valeur inchangée. -->
-						<option value={r}>{readableAmount(r, 2)}%</option>
+						     la valeur inchangée. tva1-2b (#395, AC-3) : marquée « (non valide au …) »,
+						     à la date de la liste affichée, sans refus. -->
+						<option value={r}>{libelleTauxHorsDate(readableAmount(r, 2), taux.date)}</option>
 					{/each}
-					{#each distinctVatRates(vatRates) as r (r.rate)}
+					{#each distinctVatRates(taux.liste) as r (r.rate)}
 						<option value={r.rate}>{r.rate}%</option>
 					{/each}
 				</select>
-				<select
-					class="col-span-2 rounded border px-2 py-1 text-sm"
-					data-testid="supplier-invoice-line-account"
-					bind:value={line.expenseAccountId}
-				>
-					<option value={0}>{i18nMsg('supplier-invoices-line-account', 'Compte')}</option>
-					{#each withoutForeignCurrency(expenseAccounts) as a (a.id)}
-						<option value={a.id}>{a.number} {a.name}</option>
-					{/each}
-				</select>
+				<!-- Revue P1 (M-1) : la marque du `<select>` fermé est tronquée ; la même phrase,
+				     lisible en entier, sous le champ (aucun refus : AC-3). -->
+				{#if horsDate}
+					<p
+						id="supplier-invoice-line-{idx}-vat-hint"
+						class="mt-1 text-xs text-destructive"
+						data-testid="supplier-invoice-line-vat-hint"
+					>
+						{libelleTauxHorsDate(readableAmount(line.vatRate, 2), taux.date)}
+					</p>
+				{/if}
+				</div>
+				<!-- Story 74-4b (D4 bis) — la bulle « i » du compte de charge choisi, liens en nouvel onglet. -->
+				<div class="col-span-2 flex items-center gap-1">
+					<select
+						class="min-w-0 flex-1 rounded border px-2 py-1 text-sm"
+						data-testid="supplier-invoice-line-account"
+						bind:value={line.expenseAccountId}
+					>
+						<option value={0}>{i18nMsg('supplier-invoices-line-account', 'Compte')}</option>
+						{#each withoutForeignCurrency(expenseAccounts) as a (a.id)}
+							<option value={a.id}>{a.number} {a.name}</option>
+						{/each}
+					</select>
+					{#if line.expenseAccountId}
+						{@const acc = expenseAccounts.find((a) => a.id === line.expenseAccountId)}
+						<AccountInfo
+							accountId={line.expenseAccountId}
+							number={acc?.number}
+							name={acc?.name}
+							date={fInvoiceDate}
+							newTab
+							testId="supplier-invoice-line-account-info-{idx}"
+						/>
+					{/if}
+				</div>
 				<button
 					type="button"
 					class="col-span-1 text-destructive"
@@ -1256,19 +1409,75 @@
 			</button>
 		</SupplierInvoiceNotice>
 	{/if}
-	{#if effectiveState === 'E9' && completedInvoiceId !== null}
+	<!-- E9 : l'avis qui fige le formulaire, son texte et son lien choisis par `kind`
+	     (Story 73-1c) ; le texte de la complétion ne s'emploie jamais en édition. -->
+	{#if effectiveState === 'E9' && frozenNotice !== null}
+		{#if frozenNotice.kind === 'already-saved'}
+			<SupplierInvoiceNotice
+				testid="supplier-invoice-edit-already-saved"
+				text={i18nMsg(
+					'supplier-invoices-edit-already-saved',
+					'La facture porte déjà ces valeurs : votre modification est enregistrée.',
+				)}
+				link={{
+					href: `/supplier-invoices/${frozenNotice.invoiceId}`,
+					label: i18nMsg('supplier-invoices-edit-already-saved-link', 'Ouvrir la facture'),
+					testid: 'supplier-invoice-edit-already-saved-link',
+				}}
+			/>
+		{:else if frozenNotice.kind === 'not-draft'}
+			<SupplierInvoiceNotice
+				testid="supplier-invoice-edit-not-draft"
+				text={i18nMsg(
+					'supplier-invoices-edit-not-draft-notice',
+					'Cette facture n’est plus un brouillon : elle ne se modifie plus ici. Ouvrez-la pour voir son état.',
+				)}
+				link={{
+					href: `/supplier-invoices/${frozenNotice.invoiceId}`,
+					label: i18nMsg('supplier-invoices-edit-not-draft-link', 'Ouvrir la facture'),
+					testid: 'supplier-invoice-edit-not-draft-link',
+				}}
+			/>
+		{:else}
+			<SupplierInvoiceNotice
+				testid="supplier-invoice-already-completed"
+				text={i18nMsg(
+					'supplier-invoices-already-completed',
+					'Cette pièce a déjà été enregistrée comme facture. Ouvrez-la pour vérifier qu’elle correspond à votre saisie.',
+				)}
+				link={{
+					href: `/supplier-invoices/${frozenNotice.invoiceId}`,
+					label: i18nMsg('supplier-invoices-already-completed-link', 'Ouvrir la facture'),
+					testid: 'supplier-invoice-already-completed-link',
+				}}
+			/>
+		{/if}
+	{/if}
+	<!-- E7 : la facture éditée a changé depuis son ouverture (Story 73-1c, D3, D8). L'avis se
+	     lit avant le lien et la liste ; il nomme les champs, jamais leurs valeurs ; le lien
+	     ouvre la facture enregistrée dans un nouvel onglet, la saisie reste à l'écran. -->
+	{#if effectiveState === 'E7' && changedFields !== null && invoiceId !== null}
 		<SupplierInvoiceNotice
-			testid="supplier-invoice-already-completed"
+			testid="supplier-invoice-edit-changed"
 			text={i18nMsg(
-				'supplier-invoices-already-completed',
-				'Cette pièce a déjà été enregistrée comme facture. Ouvrez-la pour vérifier qu’elle correspond à votre saisie.',
+				'supplier-invoices-edit-changed',
+				'Cette facture a été modifiée depuis son ouverture ; ouvrez la facture enregistrée pour comparer. Enregistrer remplacera ce qui est enregistré par votre saisie.',
 			)}
 			link={{
-				href: `/supplier-invoices/${completedInvoiceId}`,
-				label: i18nMsg('supplier-invoices-already-completed-link', 'Ouvrir la facture'),
-				testid: 'supplier-invoice-already-completed-link',
+				href: `/supplier-invoices/${invoiceId}`,
+				label: i18nMsg('supplier-invoices-edit-changed-link', 'Ouvrir la facture enregistrée'),
+				testid: 'supplier-invoice-edit-changed-link',
 			}}
-		/>
+		>
+			<div class="w-full">
+				<p>{i18nMsg('supplier-invoices-edit-changed-fields', 'Champs qui diffèrent :')}</p>
+				<ul class="list-disc pl-5">
+					{#each changedFields as field (field)}
+						<li>{changedFieldLabel(field)}</li>
+					{/each}
+				</ul>
+			</div>
+		</SupplierInvoiceNotice>
 	{/if}
 
 	{#if effectiveState !== 'E5'}

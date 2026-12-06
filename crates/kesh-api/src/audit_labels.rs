@@ -55,7 +55,12 @@ pub const ENTITY_TYPES: &[&str] = &[
     "report",
     "supplier_invoice",
     "user",
+    // Story tva1-1a (#394) — les codes TVA.
+    "vat_code",
     "vat_rate",
+    // Story tva1-3 — les réglages TVA : inscription et année.
+    "vat_registration",
+    "vat_year",
 ];
 
 /// Les actions écrites par le code de production, **triées par code**.
@@ -236,9 +241,16 @@ pub const ACTIONS: &[&str] = &[
     "user.password_reset",
     "user.role_changed",
     "user.updated",
+    // Story tva1-1a (#394) — les codes TVA et l'installation du jeu suisse.
+    "vat_code.created",
+    "vat_code.deleted",
+    "vat_code.swiss_set_installed",
+    "vat_code.updated",
     "vat_rate.created",
     "vat_rate.deactivated",
     "vat_rate.updated",
+    // Story tva1-3 — toute mutation d'un réglage TVA (inscription ou année).
+    "vat_settings.changed",
     // Story 39-11b — l'import des relevés CSV d'un compte Wise (une entrée par
     // import, en plus de `bank_import.created` par fichier).
     "wise_import.created",

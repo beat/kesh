@@ -32,7 +32,23 @@
 		mirrorFieldForCreate,
 		mirrorFieldForUpdate,
 	} from '$lib/features/accounts/mirror';
-	import { parentCandidates, parentFieldForUpdate } from '$lib/features/accounts/account-options';
+	import AccountVatDefaultField from '$lib/features/accounts/AccountVatDefaultField.svelte';
+	import {
+		lectureDesCodes,
+		vatDefaultFieldForCreate,
+		vatDefaultFieldForUpdate,
+		vatDefaultShown,
+		type Lecture,
+	} from '$lib/features/accounts/vat-default';
+	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
+	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
+	import {
+		buildAccountTree,
+		parentCandidates,
+		parentFieldForUpdate,
+	} from '$lib/features/accounts/account-options';
 	import {
 		currencyFieldsForCreate,
 		currencyFieldsForUpdate,
@@ -72,6 +88,10 @@
 		EquityOther: 'Autres fonds propres',
 		RetainedEarnings: 'Bénéfice/perte reporté',
 		CurrentYearResult: "Résultat de l'exercice",
+		VatPayableDeferred: 'TVA due sur créances ouvertes',
+		VatRecoverableDeferred: 'Impôt préalable sur dettes ouvertes',
+		ForeignVatPayable: 'TVA étrangère due',
+		ForeignVatRecoverable: 'TVA étrangère récupérable',
 	};
 
 	/** Libellé traduit d'un rôle ; `null` → « Aucun ».
@@ -107,6 +127,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let createMirrorId = $state('');
 	let createMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » (identifiant numérique depuis 81-1d).
+	let createVatDefault = $state<number | null>(null);
 	let createSubmitting = $state(false);
 	let createError = $state('');
 
@@ -122,6 +144,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let editMirrorId = $state('');
 	let editMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » ; posé à l'ouverture depuis le compte.
+	let editVatDefault = $state<number | null>(null);
 	let editSubmitting = $state(false);
 	let editError = $state('');
 
@@ -174,6 +198,33 @@
 		return field === 'fxGainAccountId' || field === 'fxLossAccountId' ? { [field]: err.message } : null;
 	}
 
+	// --- Story 81-5b (AC-1) : code TVA par défaut ---
+	//
+	// Deux lectures indépendantes, à trois états chacune, faites UNE fois (effet propre, patron
+	// de la société) et seulement pour un rôle qui ouvre les dialogues. Le champ s'affiche par
+	// le prédicat partagé `showVatCodeField` (C-5-27), liste des codes chargée : une société
+	// non inscrite voit l'écran d'avant, et un échec de chargement n'envoie jamais la clé.
+	//
+	// Story 81-1d (AC-5) — les codes viennent du chargeur daté `CodesALaDate`, à la date du jour
+	// de Zurich (libellé « nom, taux (CODE · chiffre) » du sélecteur), instancié ICI et passé au
+	// champ : le champ n'est rendu qu'une fois la liste chargée, un chargeur logé en lui ne se
+	// lancerait jamais. Sa `Lecture` se dérive de son état (`lectureDesCodes`).
+	const vatCodesLoader = new CodesALaDate();
+	let vatCodesLoad = $derived(lectureDesCodes(vatCodesLoader));
+	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
+	let vatCodes = $derived(vatCodesLoad.etat === 'loaded' ? vatCodesLoad.value : []);
+	let createVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, null));
+	let editVatCurrent = $derived(editAccount?.defaultVatCodeId ?? null);
+	let editVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, editVatCurrent));
+
+	async function loadVatSettings() {
+		try {
+			vatSettingsLoad = { etat: 'loaded', value: await getVatSettings() };
+		} catch {
+			vatSettingsLoad = { etat: 'failed' };
+		}
+	}
+
 	async function loadCompany() {
 		try {
 			company = (await fetchCompanyCurrent()).company;
@@ -189,37 +240,8 @@
 		);
 	}
 
-	// --- Computed: tree structure ---
-	interface TreeAccount extends AccountResponse {
-		level: number;
-	}
-
-	let treeAccounts = $derived.by(() => {
-		const idMap = new Map<number, AccountResponse>();
-		for (const a of accounts) {
-			idMap.set(a.id, a);
-		}
-
-		// Compute level for each account
-		function getLevel(a: AccountResponse): number {
-			let level = 0;
-			let current = a;
-			const visited = new Set<number>();
-			while (current.parentId && idMap.has(current.parentId)) {
-				if (visited.has(current.id)) break;
-				visited.add(current.id);
-				level++;
-				current = idMap.get(current.parentId)!;
-			}
-			return level;
-		}
-
-		// Accounts are already sorted by number from the API
-		return accounts.map((a): TreeAccount => ({
-			...a,
-			level: getLevel(a),
-		}));
-	});
+	// --- Computed: tree structure (ordre d'arbre, issue #1439) ---
+	let treeAccounts = $derived(buildAccountTree(accounts));
 
 	// Options de parent : les comptes actifs, sans ceux qui portent des écritures
 	// (#1431 à la création) ; à la modification (correctif
@@ -270,6 +292,7 @@
 		createPostable = true;
 		createMirrorId = '';
 		createMirrorError = '';
+		createVatDefault = null;
 		createError = '';
 		createCurrency = initialCurrencyForm(null);
 		createFxErrors = {};
@@ -304,6 +327,8 @@
 				...currencyFieldsForCreate(createCurrency, multiCurrency),
 				// Story 47-2 : seulement si un miroir est choisi.
 				...mirrorFieldForCreate(createMirrorId),
+				// Story 81-5b : seulement si un code est choisi et le champ affiché.
+				...vatDefaultFieldForCreate(createVatDefault, createVatShown),
 			});
 			toast.success(
 				i18nMsg('accounts-created', 'Compte { $number } créé', { number: createNumber.trim() })
@@ -343,6 +368,7 @@
 		editParentId = account.parentId !== null ? String(account.parentId) : '';
 		editMirrorId = account.mirrorAccountId != null ? String(account.mirrorAccountId) : '';
 		editMirrorError = '';
+		editVatDefault = account.defaultVatCodeId ?? null;
 		editError = '';
 		editCurrency = initialCurrencyForm(account);
 		editFxErrors = {};
@@ -388,6 +414,8 @@
 			// Story 47-2 : seulement s'il change (absent = inchangé) ; jamais pour un
 			// compte miroir, dont le dialogue ne montre pas le `<select>`.
 			...mirrorFieldForUpdate(editAccount, editMirrorId),
+			// Story 81-5b : seulement s'il change et que le champ est affiché (absent = inchangé).
+			...vatDefaultFieldForUpdate(editAccount, editVatDefault, editVatShown),
 		});
 	}
 
@@ -613,6 +641,13 @@
 	// Revue P2 (R2-2) : la société ne dépend pas de la case ; son propre effet ne la relit pas à chaque coche.
 	$effect(() => {
 		if (authState.isAuthenticated) void loadCompany();
+	});
+	// Story 81-5b (AC-1) — codes et réglages TVA, une fois, pour un rôle qui ouvre les dialogues.
+	$effect(() => {
+		if (authState.isAuthenticated && canModify()) {
+			vatCodesLoader.chargerParDefaut();
+			void loadVatSettings();
+		}
 	});
 
 	/**
@@ -842,6 +877,16 @@
 				idPrefix="account-create"
 				error={createMirrorError}
 			/>
+			{#if createVatShown}
+				<AccountVatDefaultField
+					bind:value={createVatDefault}
+					codes={vatCodes}
+					current={null}
+					accountType={createType}
+					disabled={isVatAccountRole(createRole === NO_ROLE ? null : createRole)}
+					idPrefix="account-create"
+				/>
+			{/if}
 			{#if createError}
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
@@ -947,6 +992,16 @@
 				idPrefix="account-edit"
 				error={editMirrorError}
 			/>
+			{#if editVatShown}
+				<AccountVatDefaultField
+					bind:value={editVatDefault}
+					codes={vatCodes}
+					current={editVatCurrent}
+					accountType={editType}
+					disabled={isVatAccountRole(editRole === NO_ROLE ? null : editRole)}
+					idPrefix="account-edit"
+				/>
+			{/if}
 			{#if editError}
 				<p class="text-sm text-red-600" role="alert">{editError}</p>
 			{/if}

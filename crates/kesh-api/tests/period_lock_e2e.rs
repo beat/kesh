@@ -180,6 +180,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -214,6 +215,7 @@ async fn make_entry(
                     credit: dec!(0),
                     project_id: projects.0,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -221,6 +223,7 @@ async fn make_entry(
                     credit: dec!(100.00),
                     project_id: projects.1,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -722,6 +725,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -729,6 +733,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
                     credit: dec!(5000.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

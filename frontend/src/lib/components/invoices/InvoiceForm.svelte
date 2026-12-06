@@ -7,6 +7,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { Plus, Trash2, Package, MessageSquareText, ArrowUp, ArrowDown } from '@lucide/svelte';
@@ -42,11 +43,17 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 
+	// Story 75-2 (#1354) — l'avis d'issue inconnue : le composant de la facture fournisseur,
+	// réemployé tel quel (texte, lien dans un nouvel onglet, boutons passés par l'appelant).
+	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
 	import ContactPicker from './ContactPicker.svelte';
 	import ProductPicker from './ProductPicker.svelte';
-	import { getVatRates } from '$lib/features/vat-rates';
-	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
+	// Story tva1-2b (#395, AC-1) : le chargeur daté et le libellé d'option, par leur fichier
+	// (non par l'index, que les tests moquent sans ces exports).
+	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
@@ -68,34 +75,18 @@
 	let { invoice = null }: Props = $props();
 
 	// Story 7.2 (KF-003) : taux TVA chargés dynamiquement depuis le backend.
-	// Cache de session via le store `vat-rates`. Pendant le chargement initial,
-	// `vatOptions` est vide et le `<select>` est `disabled` pour empêcher
-	// toute soumission prématurée.
-	let vatOptions = $state<string[]>([]);
+	// Story tva1-2b (#395, AC-2) : la liste est celle de la DATE de la facture, tenue par le
+	// chargeur daté (AC-1, C-2-16) — chargée à la date, rechargée quand la date change et
+	// devient valide (jamais pendant la frappe), réponses périmées ignorées, un rechargement
+	// qui échoue garde la liste affichée. Trois états : chargement, échec (aucune liste
+	// reçue : `<select>` désactivé) et liste reçue, ÉVENTUELLEMENT VIDE (une date sans aucun
+	// taux valide). Revue 64-1 (R1-1) : une valeur n'est proposée qu'une fois
+	// (`taux.valeurs`, `distinctVatRates`).
+	const taux = new TauxALaDate();
+	const vatOptions = $derived(taux.valeurs);
+	/** Une liste a été reçue (éventuellement vide). */
+	const listeChargee = $derived(taux.etat === 'loaded');
 	const DEFAULT_VAT = $derived(vatOptions[0] ?? '8.10');
-
-	$effect(() => {
-		// Pass 1 remediation #10 : flag `cancelled` pour éviter d'écrire dans
-		// `vatOptions` si le composant se démonte pendant le fetch.
-		let cancelled = false;
-		(async () => {
-			try {
-				const rates = await getVatRates();
-				if (!cancelled) {
-					// Revue 64-1 (R1-1) : une valeur n'est proposée qu'une fois — deux taux actifs de même
-					// valeur (autre date de début, autre catégorie) feraient lever `each_key_duplicate`
-					// et vider la liste. La valeur seule est ce que porte `line.vatRate`.
-					vatOptions = distinctVatRates(rates).map((r) => r.rate);
-				}
-			} catch {
-				// Échec réseau : on garde la liste vide → `<select>` disabled,
-				// l'utilisateur voit l'erreur globale au moment du submit (validate).
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	});
 
 	// Pass 1 remediation #8 : si une ligne NEUVE a été initialisée avec le fallback
 	// hardcodé `'8.10'` (avant resolve du store) et que `'8.10'` n'est pas dans
@@ -103,18 +94,22 @@
 	// vatOption résolu.
 	//
 	// v0172-correctifs (#882, C-v0172b-27) — le repli ne touche plus que les lignes
-	// marquées `_vatPlaceholder` (créées avant la résolution des taux). Une ligne
+	// marquées `_vatPlaceholder` (créées avant la PREMIÈRE liste reçue). Une ligne
 	// relue d'un brouillon, d'un rechargement ou d'un article garde son taux : s'il
-	// est désactivé, le `<select>` le propose « (désactivé) » et `validateClient` le
-	// refuse en le disant. Avant la 0.17.2, un brouillon au taux de 8,1 % désactivé
-	// changeait de TVA en silence.
+	// n'est pas dans la liste de la date, le `<select>` le propose « (non valide au …) » et
+	// `validateClient` le refuse en le disant. Avant la 0.17.2, un brouillon au taux de
+	// 8,1 % désactivé changeait de TVA en silence. tva1-2b : une liste reçue vide ne
+	// repointe rien (aucun taux à proposer) ; la marque provisoire tombe, la ligne garde
+	// sa valeur, marquée — sans quoi elle serait repointée en silence au changement de date
+	// suivant (validation P4, L-3).
 	$effect(() => {
-		if (vatOptions.length === 0) return;
-		const fallback = vatOptions.includes('8.10') ? '8.10' : vatOptions[0];
+		if (!listeChargee) return;
+		const fallback =
+			vatOptions.length === 0 ? null : vatOptions.includes('8.10') ? '8.10' : vatOptions[0];
 		for (const l of lines) {
 			// Story 49-1c : jamais de taux sur une ligne de texte (elle n'en envoie aucun).
 			if (estChiffree(l) && l._vatPlaceholder) {
-				l.vatRate = fallback;
+				if (fallback !== null) l.vatRate = fallback;
 				l._vatPlaceholder = false;
 			}
 		}
@@ -147,7 +142,7 @@
 				unitPrice: '0.00',
 				vatRate: DEFAULT_VAT,
 				// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus.
-				_vatPlaceholder: vatOptions.length === 0,
+				_vatPlaceholder: !listeChargee,
 				// AC9-bis — site 5/5, celui de la facture NEUVE (aucune ligne
 				// serveur). Il manquait au décompte « 4 sites » de la passe
 				// d'implémentation : `undefined` se comporte comme `null` partout où
@@ -191,6 +186,19 @@
 	}
 	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
 	let date = $state<string>(initialInvoice?.date ?? todayLocal());
+	// Story tva1-2b (#395, AC-2) : la liste des taux suit la date de la facture. L'effet ne lit
+	// que `date` ; le chargeur ignore une date incomplète (frappe) et lit son état sous
+	// `untrack`.
+	$effect(() => {
+		taux.charger(date);
+	});
+	/**
+	 * La liste affichée est celle de la date du champ : seule condition du refus client d'un
+	 * taux (validation P8, L-2). Pendant un rechargement, après un rechargement en échec ou
+	 * pour un champ à date non valide, la liste affichée reste marquée à sa propre date mais
+	 * ne refuse rien : le serveur tranche (validation P7, L-6).
+	 */
+	const listeAJour = $derived(listeChargee && taux.date === date);
 	let dueDate = $state<string>(initialInvoice?.dueDate ?? '');
 	let paymentTerms = $state<string>(initialInvoice?.paymentTerms ?? '');
 	// Projet analytique document-level (Epic 19, Story 19-4).
@@ -258,13 +266,15 @@
 
 	/**
 	 * v0172-correctifs (#882, C-v0172b-9) — les taux portés par les lignes qui ne sont
-	 * pas actifs (désactivés depuis) : **dérivés des lignes**, pour couvrir le
+	 * pas dans la liste affichée : **dérivés des lignes**, pour couvrir le
 	 * brouillon, le rechargement après conflit et l'ajout depuis un article. Vide tant
-	 * que les taux actifs ne sont pas connus.
+	 * qu'aucune liste n'a été reçue. Story tva1-2b (#395, AC-2, AC-5) : la règle est celle de
+	 * la date (un taux désactivé n'est valide à aucune date) ; une liste reçue VIDE marque le
+	 * taux de chaque ligne chiffrée.
 	 */
-	const inactiveRates = $derived(
+	const horsDateRates = $derived(
 		new Set(
-			vatOptions.length === 0
+			!listeChargee
 				? []
 				: lines
 						.filter(estChiffree)
@@ -274,6 +284,20 @@
 	);
 
 	let submitting = $state(false);
+	/**
+	 * Story 75-2 (#1354, D2) — l'issue de la CRÉATION est inconnue : la réponse à `createInvoice`
+	 * ne parvient pas (délai, coupure, 5xx, erreur brute), la facture a peut-être été créée. La
+	 * saisie est figée sans rien vider, « Créer la facture » est retiré, `onSubmit` rend la main ;
+	 * seul « J'ai vérifié, elle n'existe pas — reprendre la saisie » lève le gel (`resumeEntry`).
+	 */
+	let unknownOutcome = $state(false);
+	/** Le client ENVOYÉ avec la création perdue (D4) : `selectedContact` a pu changer pendant le vol. */
+	let lostContactId = $state<number | null>(null);
+	/**
+	 * Story 75-2 (D3) — l'envoi a abouti (création ou modification) : il reste fermé jusqu'au départ
+	 * de la page, `goto` n'étant pas attendu ; le `finally` ne remet `submitting` à faux que si faux.
+	 */
+	let created = $state(false);
 	let errorMsg = $state<string>('');
 	let productPickerOpen = $state(false);
 	let conflictOpen = $state(false);
@@ -299,6 +323,14 @@
 
 	// Story 2.6: Invoice settings validation
 	let invoiceSettings = $state<InvoiceSettingsResponse | null>(null);
+
+	/**
+	 * Story 74-4b (D4) — le compte de produit effectif d'une ligne : le sien, sinon le compte par défaut des
+	 * réglages quand ils sont connus ; `null` sinon (la bulle « i » ne paraît pas).
+	 */
+	function effectiveRevenueAccountId(lineAccountId: number | null | undefined): number | null {
+		return lineAccountId ?? invoiceSettings?.defaultRevenueAccountId ?? null;
+	}
 	let loadingSettings = $state(true);
 	let settingsError = $state<string>('');
 	let settingsSeq = 0;
@@ -473,6 +505,8 @@
 	});
 
 	function onContactSelect(c: ContactResponse) {
+		// Story 75-2 (D2) : gelé (issue inconnue), aucun geste n'écrit la saisie.
+		if (unknownOutcome) return;
 		// Story 48-13 (D1) : le choix jette la réponse tardive du chargement initial.
 		contactGen++;
 		selectedContact = c;
@@ -490,6 +524,7 @@
 	}
 
 	function addFreeLine() {
+		if (unknownOutcome) return;
 		lines.push({
 			lineType: 'priced',
 			description: '',
@@ -497,7 +532,7 @@
 			unitPrice: '0.00',
 			vatRate: DEFAULT_VAT,
 			// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus.
-			_vatPlaceholder: vatOptions.length === 0,
+			_vatPlaceholder: !listeChargee,
 			// AC9-bis — site 2/5. `null` = suivre le compte de produit par défaut
 			// de la société. Une ligne libre ne vient d'AUCUN article : elle reste
 			// à `null` par construction (décision D-B3 de la Story 16-2b).
@@ -512,6 +547,7 @@
 	 * type ne change plus : on la supprime et on en ajoute une autre.
 	 */
 	function addCommentLine() {
+		if (unknownOutcome) return;
 		lines.push({
 			lineType: 'comment',
 			description: '',
@@ -524,6 +560,7 @@
 	}
 
 	function onProductSelect(p: ProductResponse) {
+		if (unknownOutcome) return;
 		lines.push({
 			lineType: 'priced',
 			description: p.name,
@@ -549,7 +586,7 @@
 	 * ou un rechargement : la charge envoyée et l'écran ne doivent pas diverger (revue P1 de la 49-2).
 	 */
 	function removeLine(i: number) {
-		if (submitting || conflictOpen || reloading) return;
+		if (submitting || conflictOpen || reloading || unknownOutcome) return;
 		lines.splice(i, 1);
 	}
 
@@ -572,7 +609,7 @@
 	 * bouton de la ligne déplacée, ou sur l'autre si celui-ci est devenu désactivé.
 	 */
 	async function moveLine(i: number, sens: -1 | 1) {
-		if (submitting || conflictOpen || reloading) return;
+		if (submitting || conflictOpen || reloading || unknownOutcome) return;
 		const cible = i + sens;
 		if (i < 0 || i >= lines.length || cible < 0 || cible >= lines.length) return;
 		const key = lines[i]._uiKey;
@@ -707,15 +744,16 @@
 			} catch {
 				return `Ligne ${i + 1} : valeurs numériques invalides`;
 			}
-			if (vatOptions.length > 0 && !vatOptions.includes(l.vatRate)) {
-				// v0172 (#882) : un taux porté par la ligne mais désactivé depuis — le
-				// refus dit quoi faire (aucune réactivation n'est offerte à l'écran,
-				// C-v0172b-29). « invalide » ne reste que pour une valeur vide.
-				if (inactiveRates.has(l.vatRate)) {
+			// Story tva1-2b (#395, AC-2) : le taux se juge à la date de la facture, sur la liste
+			// de CETTE date seulement (`listeAJour`, validation P8, L-2) — liste éventuellement
+			// vide. v0172 (#882) : le refus dit quoi faire ; « invalide » ne reste que pour une
+			// valeur vide.
+			if (listeAJour && !vatOptions.includes(l.vatRate)) {
+				if (horsDateRates.has(l.vatRate) && taux.date !== null) {
 					return i18nMsg(
-						'invoice-line-vat-rate-disabled-error',
-						'Ligne { $line } : le taux de TVA { $rate }% a été désactivé. Choisissez un taux actif.',
-						{ line: i + 1, rate: l.vatRate },
+						'invoice-line-vat-rate-not-valid-at-date-error',
+						'Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.',
+						{ line: i + 1, rate: l.vatRate, date: formatSwissDate(taux.date) },
 					);
 				}
 				return `Ligne ${i + 1} : taux TVA invalide`;
@@ -755,6 +793,8 @@
 			notifyError('Veuillez d\'abord résoudre le conflit de version avant de ré-enregistrer');
 			return;
 		}
+		// Story 75-2 (D2, D3) : issue inconnue ou envoi abouti — rien ne repart, avant tout `await`.
+		if (unknownOutcome || created) return;
 		// Positionner submitting EN PREMIER pour fermer la fenêtre de double-submit
 		// (clics rapides avant que la propagation $state n'atteigne le disabled du bouton).
 		if (submitting) return;
@@ -827,30 +867,34 @@
 			}
 			payloadLines.push(ligneAEnvoyer({ ...lines[i], unitPrice: prix.payload }));
 		}
+		// Story 75-2 (D3, V2-4) : `payload` se construit avant le `try` — le `catch` de la création
+		// en lit `contactId` (le client ENVOYÉ, D4). `selectedContact` est non nul ici (`validateClient`).
+		const payload: CreateInvoiceRequest = {
+			contactId: selectedContact!.id,
+			date,
+			dueDate: dueDate || null,
+			paymentTerms: paymentTerms.trim() || null,
+			projectId,
+			lines: payloadLines,
+		};
+		// Story 75-2 (D3) : le `try` ne couvre que l'appel d'écriture ; `notifySuccess` et `goto`
+		// en sortent, pour qu'une exception levée là ne se lise pas « issue inconnue ».
+		let savedId = 0;
 		try {
-			const payload: CreateInvoiceRequest = {
-				contactId: selectedContact!.id,
-				date,
-				dueDate: dueDate || null,
-				paymentTerms: paymentTerms.trim() || null,
-				projectId,
-				lines: payloadLines,
-			};
 			if (invoice) {
 				const req: UpdateInvoiceRequest = { ...payload, version: invoice.version };
-				const updated = await updateInvoice(invoice.id, req);
-				notifySuccess('Facture modifiée');
-				// Review P5 : rediriger vers la vue détail pour exposer le bouton
-				// « Valider » aux comptables/admins (Scope §9 — validation depuis
-				// l'écran d'édition après sauvegarde draft).
-				goto(`/invoices/${updated.id}`);
+				savedId = (await updateInvoice(invoice.id, req)).id;
 			} else {
-				const created = await createInvoice(payload);
-				notifySuccess('Facture créée');
-				goto(`/invoices/${created.id}`);
+				savedId = (await createInvoice(payload)).id;
 			}
+			created = true;
 		} catch (err) {
-			if (isApiError(err)) {
+			if (!invoice && isSettlementOutcomeUnknown(err)) {
+				// Story 75-2 (D2, D4, D5) : la facture a peut-être été créée. Ni message ni
+				// notification (l'avis suffit), aucune relecture automatique : l'utilisateur juge.
+				lostContactId = payload.contactId;
+				unknownOutcome = true;
+			} else if (isApiError(err)) {
 				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT' && invoice) {
 					// Modale dédiée — la spec (T4.3) requiert un dialog avec bouton
 					// de rechargement, pas un simple toast.
@@ -864,8 +908,27 @@
 				notifyError(errorMsg);
 			}
 		} finally {
-			submitting = false;
+			// Après un succès l'envoi reste fermé (D3) : `goto` n'est pas attendu.
+			if (!created) submitting = false;
 		}
+		if (created) {
+			// Un lancer synchrone ici est consigné, il ne rouvre rien (D3, V2-1).
+			try {
+				notifySuccess(invoice ? 'Facture modifiée' : 'Facture créée');
+				// Review P5 : rediriger vers la vue détail pour exposer le bouton
+				// « Valider » aux comptables/admins (Scope §9 — validation depuis
+				// l'écran d'édition après sauvegarde draft).
+				goto(`/invoices/${savedId}`);
+			} catch (err) {
+				console.error('InvoiceForm : sortie du succès', err);
+			}
+		}
+	}
+
+	/** Story 75-2 (D2) — « J'ai vérifié, elle n'existe pas » : lève le gel, rien n'est envoyé ni vidé. */
+	function resumeEntry() {
+		unknownOutcome = false;
+		lostContactId = null;
 	}
 
 	async function reloadFromServer() {
@@ -950,6 +1013,14 @@
 		</div>
 	{/if}
 
+	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
+	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
+	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
+	<fieldset
+		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
+		disabled={unknownOutcome}
+		data-testid="invoice-fields"
+	>
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-contact">{i18nMsg('invoice-form-contact', 'Contact')}</label>
@@ -1060,7 +1131,7 @@
 		<!-- Story 49-2 (D2) — la cellule d'actions d'une ligne, écrite une fois : monter, descendre,
 		     supprimer. Rendue par la rangée de texte comme par la rangée chiffrée. -->
 		{#snippet actionsDeLigne(line: LineState, i: number)}
-			{@const verrouille = submitting || conflictOpen || reloading}
+			{@const verrouille = submitting || conflictOpen || reloading || unknownOutcome}
 			<div class="flex gap-0.5">
 				<Button
 					type="button"
@@ -1176,24 +1247,36 @@
 						<td class="py-2 pr-2">
 							<select
 								bind:value={line.vatRate}
-								disabled={vatOptions.length === 0}
+								disabled={!listeChargee}
 								aria-label="Taux TVA"
+								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
+									? `invoice-line-${i}-vat-hint`
+									: undefined}
 								data-testid="invoice-line-vat-rate"
 								class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
 							>
 								{#each vatOptions as v (v)}
 									<option value={v}>{v}%</option>
 								{/each}
-								<!-- v0172 (#882) : le taux de la ligne, désactivé depuis, reste
-								     affiché au lieu d'un champ vide. -->
-								{#if inactiveRates.has(line.vatRate)}
+								<!-- v0172 (#882), tva1-2b (#395, AC-2) : le taux de la ligne, hors de la
+								     liste de la date, reste affiché, marqué à la date de la liste. -->
+								{#if horsDateRates.has(line.vatRate)}
 									<option value={line.vatRate}>
-										{i18nMsg('invoice-line-vat-rate-disabled-option', '{ $rate }% (désactivé)', {
-											rate: line.vatRate,
-										})}
+										{libelleTauxHorsDate(line.vatRate, taux.date)}
 									</option>
 								{/if}
 							</select>
+							<!-- Revue P1 (M-1) : la marque du `<select>` fermé est tronquée par la
+							     largeur de la colonne ; la même phrase, lisible en entier, sous le champ. -->
+							{#if horsDateRates.has(line.vatRate) && taux.date !== null}
+								<p
+									id="invoice-line-{i}-vat-hint"
+									class="mt-1 text-xs text-destructive"
+									data-testid="invoice-line-vat-hint"
+								>
+									{libelleTauxHorsDate(line.vatRate, taux.date)}
+								</p>
+							{/if}
 						</td>
 						<td class="py-2 pr-2">
 							<!--
@@ -1206,18 +1289,42 @@
 								`account-validity.ts` déclare pire que l'absence de
 								fonctionnalité. (Passe 2 de revue, convergence 2 lentilles.)
 							-->
-							<AccountAutocomplete
-								{accounts}
-								value={line.revenueAccountId ?? null}
-								loadError={accountsLoadError}
-								allowClear
-								markInvalid={invoiceSettings !== null}
-								requiredAccountType="Revenue"
-								postableExemptAccountId={invoiceSettings?.defaultRevenueAccountId ?? null}
-								placeholder={defaultAccountPlaceholder}
-								ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
-								onSelect={(id) => (line.revenueAccountId = id)}
-							/>
+							<!-- Story 74-4b (D4) — la bulle « i » du compte effectif (choisi, sinon le défaut des
+							     réglages), à droite du champ (même enveloppe que le formulaire d'écriture), liens en
+							     nouvel onglet : la saisie reste. -->
+							<div class="flex items-start gap-1">
+								<div class="min-w-0 flex-1">
+									<AccountAutocomplete
+										{accounts}
+										value={line.revenueAccountId ?? null}
+										loadError={accountsLoadError}
+										allowClear
+										markInvalid={invoiceSettings !== null}
+										requiredAccountType="Revenue"
+										postableExemptAccountId={invoiceSettings?.defaultRevenueAccountId ?? null}
+										placeholder={defaultAccountPlaceholder}
+										ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
+										onSelect={(id) => {
+											// Story 75-2 (D2) : gelé (issue inconnue), le choix d'un compte n'écrit rien.
+											if (!unknownOutcome) line.revenueAccountId = id;
+										}}
+									/>
+								</div>
+								{#if effectiveRevenueAccountId(line.revenueAccountId) !== null}
+									{@const effectiveAccountId = effectiveRevenueAccountId(line.revenueAccountId)}
+									{@const acc = accounts.find((a) => a.id === effectiveAccountId)}
+									<span class="pt-1.5">
+										<AccountInfo
+											accountId={effectiveAccountId}
+											number={acc?.number}
+											name={acc?.name}
+											{date}
+											newTab
+											testId="invoice-line-account-info-{i}"
+										/>
+									</span>
+								{/if}
+							</div>
 						</td>
 						<td class="py-2 pr-2 text-right font-mono">
 							{formatInvoiceTotal(lineTotal(line))}
@@ -1272,7 +1379,7 @@
 				<Plus class="h-4 w-4" aria-hidden="true" />
 				Ligne libre
 			</Button>
-			<Button type="button" variant="outline" onclick={() => (productPickerOpen = true)}>
+			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
 				Depuis catalogue
 			</Button>
@@ -1289,16 +1396,46 @@
 			</Button>
 		</div>
 	</div>
+	</fieldset>
+
+	{#if unknownOutcome}
+		<SupplierInvoiceNotice
+			testid="invoice-unknown-outcome"
+			text={i18nMsg(
+				'invoice-form-unknown-outcome',
+				'La création a peut-être abouti. Vérifiez dans la liste si la facture existe avant de la saisir de nouveau.',
+			)}
+			link={{
+				href: `/invoices?contactId=${lostContactId}&sortBy=CreatedAt&sortDirection=Desc`,
+				label: i18nMsg('invoice-form-unknown-outcome-link', 'Voir les factures de ce client'),
+				testid: 'invoice-unknown-outcome-link',
+			}}
+		>
+			<button
+				type="button"
+				class="rounded border px-3 py-1 text-sm"
+				data-testid="invoice-resume-entry"
+				onclick={() => resumeEntry()}
+			>
+				{i18nMsg(
+					'invoice-form-resume-entry',
+					'J’ai vérifié, elle n’existe pas — reprendre la saisie',
+				)}
+			</button>
+		</SupplierInvoiceNotice>
+	{/if}
 
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="outline" onclick={() => goto('/invoices')}>Annuler</Button>
+		<Button type="button" variant="outline" data-testid="invoice-form-cancel" onclick={() => goto('/invoices')}>Annuler</Button>
+		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
-			disabled={submitting || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0}
+			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
 			{invoice ? 'Enregistrer' : 'Créer la facture'}
 		</Button>
+		{/if}
 	</div>
 </form>
 

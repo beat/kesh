@@ -114,6 +114,7 @@ async fn ecriture(
                     credit: *credit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         },
@@ -228,6 +229,31 @@ async fn colonnes_du_reglement_groupe(pool: &MySqlPool, poser: bool) {
             .await
             .expect("colonnes du règlement groupé");
     }
+    colonnes_des_frais_de_rappel(pool, poser).await;
+}
+
+/// Même geste pour les colonnes de la migration `20261130000001` (Story 67-1a) que
+/// lisent les gestes vivants (règlement client : la part de frais ; réglages de
+/// rappel : le compte de produit des frais). ⚠️ Le retrait est obligatoire avant la
+/// montée, pour la même raison.
+async fn colonnes_des_frais_de_rappel(pool: &MySqlPool, poser: bool) {
+    let instructions: [&str; 2] = if poser {
+        [
+            "ALTER TABLE invoice_settlements ADD COLUMN fee_amount DECIMAL(19,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE company_dunning_settings ADD COLUMN fee_income_account_id BIGINT NULL",
+        ]
+    } else {
+        [
+            "ALTER TABLE invoice_settlements DROP COLUMN fee_amount",
+            "ALTER TABLE company_dunning_settings DROP COLUMN fee_income_account_id",
+        ]
+    };
+    for sql in instructions {
+        sqlx::query(sql)
+            .execute(pool)
+            .await
+            .expect("colonnes des frais de rappel");
+    }
 }
 
 /// Même geste pour les colonnes de la migration `20261106000001` (Story 33-1a) que
@@ -292,6 +318,18 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
     let base = seed_lettering_documents(pool).await;
     let seeded = base.seeded;
     let societe_id = seeded.company_id;
+    // Story tva1-2a (#395) : les factures de 2019 et 2022 de ce montage, à 0 %,
+    // se valident à un taux en vigueur à leur date — le `exempt` 0.00 de
+    // 2018-2023 que pose le jeu suisse (tva1-1a), écrit ici en SQL : le schéma
+    // de ce montage s'arrête avant les migrations des codes TVA.
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'exempt', 'product-vat-exempt', 0.00, '2018-01-01', '2024-01-01')",
+    )
+    .bind(societe_id)
+    .execute(pool)
+    .await
+    .expect("taux 0 % de 2018-2023");
     // `(libellé, figée par la borne seule ?, lignes)`.
     let mut figees: Vec<(&'static str, bool, Vec<i64>)> = Vec::new();
     let mut pieces: Vec<(String, Piece)> = base

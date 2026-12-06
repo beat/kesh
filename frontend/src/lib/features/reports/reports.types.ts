@@ -232,6 +232,8 @@ export interface JournalEntryLineRow {
 	exchangeRate?: string;
 	/** Provenance du cours. */
 	rateSource?: RateSource;
+	/** Story 81-5b (AC-2) — code TVA de la ligne (code court) ; absent d'une ligne sans code. */
+	vatCode?: string;
 }
 
 /** Story 37-4 — provenance du cours d'une ligne en devise. */
@@ -490,6 +492,8 @@ export interface LedgerLine {
 	runningBalanceCurrency?: string;
 	/** Story 55-3a (D9) — l'écriture de la ligne a au moins un justificatif ; absent sinon. */
 	hasDocuments?: boolean;
+	/** Story 81-5b (AC-2) — code TVA de la ligne (code court) ; absent d'une ligne sans code. */
+	vatCode?: string;
 }
 
 export interface LedgerSection {
@@ -581,4 +585,50 @@ export interface EntryDocument {
 	number: string | null;
 	fileName?: string;
 	pdfStatus?: string;
+}
+
+/**
+ * Story 74-4a — le résumé d'un compte à une date (`GET /api/v1/accounts/{id}/summary`), lu par la bulle
+ * d'information « i » (`AccountInfo.svelte`). Montants en chaînes décimales, signés du côté naturel du compte.
+ */
+export interface AccountSummaryFiscalYear {
+	id: number;
+	name: string;
+	startDate: string;
+	endDate: string;
+}
+
+/** Un mouvement du compte (une ligne d'écriture) ; `amount` est signé comme le solde. */
+export interface AccountSummaryMovement {
+	lineId: number;
+	entryId: number;
+	entryDate: string;
+	entryNumber: number;
+	fiscalYearName: string;
+	description: string;
+	debit: string;
+	credit: string;
+	amount: string;
+}
+
+export interface AccountSummaryDto {
+	accountId: number;
+	number: string;
+	name: string;
+	accountType: string;
+	active: boolean;
+	date: string;
+	/** L'exercice en cours à la date ; `null` si aucun n'a commencé. */
+	fiscalYear: AccountSummaryFiscalYear | null;
+	/** Premier jour de la période : celui de l'exercice, ou la date. */
+	from: string;
+	balanceSide: 'debit' | 'credit';
+	opening: string;
+	balance: string;
+	movementCount: number;
+	/** Les cinq derniers mouvements, du plus récent au plus ancien. */
+	lastMovements: AccountSummaryMovement[];
+	currency?: string;
+	openingCurrency?: string;
+	balanceCurrency?: string;
 }

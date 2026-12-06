@@ -9,6 +9,7 @@
 		isReportEmpty,
 	} from './reports.api';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
@@ -23,6 +24,17 @@
 	}
 	let { dto, fiscalYears = [] }: Props = $props();
 	let empty = $derived(isReportEmpty('journals', dto));
+
+	/**
+	 * Story 81-5b (AC-2) — la cellule du code TVA, posée sur **toutes** les lignes
+	 * du rapport dès qu'une ligne en porte un (vide ailleurs) ; sans ligne codée,
+	 * le rapport d'avant.
+	 */
+	let hasVatCode = $derived(
+		dto.journals.some((j) => j.entries.some((e) => e.lines.some((l) => l.vatCode))),
+	);
+	/** Cellules d'une ligne : compte, nom, débit, crédit, et le code s'il est montré. */
+	let lineCells = $derived(hasVatCode ? 5 : 4);
 
 	const fmt = formatReportAmount;
 
@@ -97,18 +109,30 @@
 											<tr>
 												<!-- Story 55-2 (AC-3) — le numéro ouvre le grand livre du compte, période du journal. -->
 												<td class="font-mono"
-													><AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} /></td
+													><AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={l.accountId} number={l.accountNumber} name={l.accountName} date={dto.period.endDate} testId="account-info-{l.accountNumber}" /></td
 												>
 												<td>{l.accountName}</td>
 												<td class="text-right font-mono">{fmt(l.debit)}</td>
 												<td class="text-right font-mono">{fmt(l.credit)}</td>
+												{#if hasVatCode}
+													<!-- Story 81-5b (AC-2) — sans en-tête, la cellule se nomme elle-même :
+													     `title` et texte pour les lecteurs d'écran, le code visible en `aria-hidden`. -->
+													{@const vatName = l.vatCode
+														? i18nMsg('reports-journal-vat-code', 'Code TVA { $code }', { code: l.vatCode })
+														: undefined}
+													<td class="w-16 pl-2 font-mono text-xs" title={vatName} data-testid="journal-line-vat-code"
+														>{#if l.vatCode}<span aria-hidden="true">{l.vatCode}</span><span class="sr-only"
+																>{vatName}</span
+															>{/if}</td
+													>
+												{/if}
 											</tr>
 											{#if l.currency}
 												<!-- Story 37-4 (AC-7) — la partie en devise, écran seulement (le
 												     PDF et le CSV du journal restent inchangés). -->
 												<tr class="text-xs text-gray-600" data-testid="journal-fx-line">
 													<td></td>
-													<td class="font-mono" colspan="3">{fxLine(l.currency, l)}</td>
+													<td class="font-mono" colspan={lineCells - 1}>{fxLine(l.currency, l)}</td>
 												</tr>
 											{/if}
 										{/each}

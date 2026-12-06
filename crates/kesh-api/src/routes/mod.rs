@@ -61,8 +61,11 @@ pub mod stripe_downloads;
 pub mod stripe_imports;
 pub mod supplier_invoices;
 pub mod test_endpoints;
+pub(crate) mod tx;
 pub mod users;
 pub mod vat;
+pub mod vat_codes;
+pub mod vat_settings;
 pub mod wise;
 pub mod wise_imports;
 

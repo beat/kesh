@@ -18,8 +18,15 @@
     un document (M35).
 
   Les données du QR viennent de la facture (`sourceDocument.qr`) : aucune lecture de la
-  liste des documents. Un refus laisse la saisie intacte et s'affiche à sa place ;
-  `OPTIMISTIC_LOCK_CONFLICT` invite à recharger (`describeSubmitError`).
+  liste des documents. Un refus laisse la saisie intacte et s'affiche à sa place.
+
+  Story 73-1c (#986) — après `OPTIMISTIC_LOCK_CONFLICT` ou `ILLEGAL_STATE_TRANSITION`, la page
+  **relit** la facture (`onRefusal`) et juge, dans l'ordre : plus un brouillon (`not-draft`),
+  saisie envoyée déjà enregistrée (`already-saved`), sinon modifiée depuis l'ouverture
+  (`changed`, qui nomme les champs sans valeur et fait adopter la version fraîche au `PUT`
+  suivant). `lastSent` garde la saisie envoyée, `onRefusal` ne recevant que l'erreur. Si la
+  relecture échoue, la page rend `null` : la table du formulaire décide (E7, « rechargez la
+  page » pour `OPTIMISTIC_LOCK_CONFLICT`, `describeSubmitError`), jamais E6.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -39,13 +46,19 @@
 		SupplierInvoiceResponse,
 	} from '$lib/features/supplier-invoices/supplier-invoices.types';
 	import SupplierInvoiceForm from '$lib/features/supplier-invoices/SupplierInvoiceForm.svelte';
+	import {
+		supplierInvoiceDifferences,
+		type RefusalNotice,
+	} from '$lib/features/supplier-invoices/supplier-invoice-form';
 	import { getContact, listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
 	// filtre à son entrée.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { listVatRates } from '$lib/features/vat-rates/vat-rates.api';
+	// Story tva1-2b (#395, AC-3, C-2-9, C-2-12) : la liste des taux de la date de la facture,
+	// par le store (cache vidé après une mutation des taux, relu par le formulaire au montage).
+	import { getVatRates } from '$lib/features/vat-rates/vat-rates.store.svelte';
 	import type { VatRateResponse } from '$lib/features/vat-rates/vat-rates.types';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -71,17 +84,34 @@
 	});
 	const hasDocument = $derived(invoice?.sourceDocument != null);
 
+	/**
+	 * La version que porte le `PUT` : celle lue au chargement, puis celle de la relecture
+	 * quand la facture a changé (`changed`). Un état propre : `invoice` n'est **jamais**
+	 * réassigné (F-13) — `qrDocument` et `hasDocument` en dérivent, et un document joint
+	 * ou détaché entre-temps changerait le verrouillage du QR en pleine saisie.
+	 */
+	let version = $state(0);
+	/**
+	 * La saisie du dernier envoi, posée **avant** le `PUT` (sans `confirmNotDuplicate`) :
+	 * `onRefusal` ne reçoit que l'erreur. Relue à chaque refus, elle n'est jamais périmée.
+	 */
+	let lastSent: CreateSupplierInvoiceRequest | null = null;
+
 	onMount(async () => {
 		if (!canWrite) {
 			loading = false;
 			return;
 		}
 		try {
+			// tva1-2b (validation P4, L-1 ; P6, L-1) : la date n'est connue qu'avec la facture ;
+			// les taux se chargent APRÈS elle, par la même promesse (une seule lecture de la
+			// facture), les autres lectures restant parallèles.
+			const factureP = getSupplierInvoice(id);
 			const [inv, contactsRes, accountsRes, ratesRes, projectsRes] = await Promise.all([
-				getSupplierInvoice(id),
+				factureP,
 				listContacts({ isSupplier: true, limit: 200 }),
 				fetchAccounts(),
-				listVatRates(),
+				factureP.then((f) => getVatRates(f.invoiceDate)),
 				listProjects(true), // archivés compris : le projet d'un brouillon reste lisible
 			]);
 			if (inv.status !== 'draft') {
@@ -115,6 +145,7 @@
 			// Revue P1 (B-7) : un projet archivé n'est offert que s'il est celui du brouillon
 			// (lisible), jamais comme choix neuf — la validation le refuserait.
 			projects = projectsRes.filter((p) => !p.archived || p.id === inv.projectId);
+			version = inv.version;
 			invoice = inv;
 		} catch (err) {
 			loadError =
@@ -128,9 +159,48 @@
 	/** Enregistre ; une erreur remonte au formulaire, qui l'affiche sans perdre la saisie. */
 	async function save(req: CreateSupplierInvoiceRequest) {
 		if (!invoice) return;
-		await updateSupplierInvoice(id, { ...req, version: invoice.version });
+		// Gardée AVANT le `PUT` ; sans le drapeau de confirmation, qui n'est pas de la saisie.
+		const sent: CreateSupplierInvoiceRequest = { ...req };
+		delete sent.confirmNotDuplicate;
+		lastSent = sent;
+		await updateSupplierInvoice(id, { ...req, version });
 		notifySuccess(i18nMsg('supplier-invoices-updated', 'Brouillon enregistré.'));
 		await goto(`/supplier-invoices/${id}`);
+	}
+
+	/**
+	 * Story 73-1c (#986, D3, F-6, F-7) — après un refus de version, relit la facture et juge ;
+	 * rend `null` **sans rien lire** pour tout autre refus (doublon, 422, issue inconnue :
+	 * la table du formulaire garde E4, E5, E6, E7). Ordre du jugement : statut, puis
+	 * égalité, puis `changed` (l'ordre inverse affirmerait « enregistrée » d'une facture
+	 * validée par un autre). Une relecture en échec — réseau, 5xx, facture supprimée — rend
+	 * `null` : si elle levait, le formulaire passerait en E6 (« peut-être enregistré »).
+	 */
+	async function relireApresRefus(err: unknown): Promise<RefusalNotice | null> {
+		if (
+			!isApiError(err) ||
+			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' && err.code !== 'ILLEGAL_STATE_TRANSITION')
+		) {
+			return null;
+		}
+		const sent = lastSent;
+		if (sent === null) return null;
+		let fresh: SupplierInvoiceResponse;
+		try {
+			fresh = await getSupplierInvoice(id, { retry: false });
+		} catch {
+			return null;
+		}
+		if (fresh.status !== 'draft') return { kind: 'not-draft', invoiceId: id };
+		// `qrLocked` au sens du formulaire : le corps n'envoie aucune coordonnée seulement
+		// quand le document porte un IBAN (un `qr` sans IBAN envoie celles de la saisie).
+		const differing = supplierInvoiceDifferences(fresh, sent, {
+			qrLocked: qrDocument !== null && qrDocument.creditorIban !== null,
+		});
+		if (differing.length === 0) return { kind: 'already-saved', invoiceId: id };
+		// Le clic suivant remplace sciemment : il porte la version fraîche.
+		version = fresh.version;
+		return { kind: 'changed', invoiceId: id, differing };
 	}
 </script>
 
@@ -179,5 +249,6 @@
 		invoiceId={invoice.id}
 		proposals={[]}
 		onSubmit={save}
+		onRefusal={relireApresRefus}
 	/>
 {/if}

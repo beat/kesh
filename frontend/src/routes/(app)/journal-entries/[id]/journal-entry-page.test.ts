@@ -74,7 +74,19 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	listFiscalYears: () => listFiscalYearsMock()
 }));
 vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.fn() }));
+// Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
+const summaryMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
+	return { ...orig, getAccountSummary: summaryMock };
+});
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: vi.fn() }));
+// Story 81-5a (AC-1, AC-10) — la liste des codes TVA, sans date, inactifs compris.
+const listVatCodesMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: () => listVatCodesMock(),
+	proposeVatCode: vi.fn()
+}));
 // Story 30-2c (AC21) — l'aperçu du document de la facture fournisseur.
 const fetchSupplierDocMock = vi.fn<(id: number) => Promise<Blob>>();
 vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api', () => ({
@@ -996,5 +1008,101 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		pageState.url = new URL('http://localhost/journal-entries/7?lineId=2');
 		await waitFor(() => expect(screen.getByTestId('edit-entry')).toBeTruthy());
 		expect(screen.getAllByTestId('entry-line-highlighted')).toHaveLength(1);
+	});
+});
+
+describe('fiche d’écriture — bulle « i » (74-4b, AC-2)', () => {
+	it('chaque ligne a sa « i », date = date de l’écriture, liens dans le même onglet', async () => {
+		// Revue P1 (A4, B9) — une lecture réussie, avec un mouvement : la bulle a des liens dont on lit `target`.
+		summaryMock.mockResolvedValue({
+			accountId: 10,
+			number: '1020',
+			name: 'Banque',
+			accountType: 'Asset',
+			active: true,
+			date: '2026-03-04',
+			fiscalYear: null,
+			from: '2026-03-04',
+			balanceSide: 'debit',
+			opening: '0',
+			balance: '5.00',
+			movementCount: 1,
+			lastMovements: [
+				{
+					lineId: 8,
+					entryId: 7,
+					entryDate: '2026-03-04',
+					entryNumber: 1,
+					fiscalYearName: '2026',
+					description: 'Achat',
+					debit: '5.00',
+					credit: '0.00',
+					amount: '5.00',
+				},
+			],
+		});
+		await renderEntry(entry());
+		const btn = screen.getByTestId('journal-entry-line-account-info-1');
+		expect(screen.getByTestId('journal-entry-line-account-info-2')).toBeTruthy();
+		await fireEvent.click(btn);
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = fin de l'exercice → rouge.
+		expect(summaryMock).toHaveBeenLastCalledWith(10, '2026-03-04');
+		// Page en lecture : liens dans le même onglet. Mutation : `newTab` posé sur le site → rouge.
+		for (const id of ['movement-8', 'ledger']) {
+			const a = await screen.findByTestId(`journal-entry-line-account-info-1-${id}`);
+			expect(a.getAttribute('target')).toBeNull();
+			expect(a.getAttribute('rel')).toBeNull();
+		}
+	});
+});
+
+// Story 81-5a (AC-10) — la colonne « Code TVA » de la fiche.
+describe('fiche d’écriture — colonne « Code TVA » (81-5a, AC-10)', () => {
+	const TVA = {
+		id: 5,
+		code: 'TVA',
+		label: 'Ventes au taux normal',
+		kind: 'sale',
+		formBox: null,
+		rateCategory: 'normal',
+		methods: ['effective'],
+		deductiblePct: '100.00',
+		active: false,
+		version: 1,
+		inUse: true,
+		equivalences: []
+	};
+
+	it('sans ligne codée : pas de colonne', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const { container } = await renderEntry(entry());
+		const ths = Array.from(container.querySelectorAll('table thead th')).map((th) => th.textContent?.trim());
+		expect(ths).not.toContain('Code TVA');
+	});
+
+	it('lignes codées : code court (libellé en bulle), « TVA » pour la ligne de TVA, base déclarée, `#id` inconnu ; avant « Lettrage »', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const e = entry({
+			lines: [
+				line({ id: 1, accountId: 10, debit: '108.10', credit: '0.00' }),
+				line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2, vat: { codeId: 5, role: 'base', group: 1 } }),
+				line({ id: 3, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 3, vat: { codeId: 5, role: 'tax', group: 1, baseAmount: '100.0000' } }),
+				line({ id: 4, accountId: 12, debit: '0.00', credit: '0.00', lineOrder: 4, vat: { codeId: 99, role: 'base', group: 2 } })
+			]
+		});
+		const { container } = await renderEntry(e);
+		const ths = Array.from(container.querySelectorAll('table thead th')).map((th) => th.textContent?.trim());
+		expect(ths.slice(-2)).toEqual(['Code TVA', 'Lettrage']);
+		expect(screen.getByTestId('entry-line-vat-1').textContent?.trim()).toBe('');
+		const base = screen.getByTestId('entry-line-vat-2');
+		expect(base.textContent).toContain('TVA');
+		expect(base.querySelector('[title="Ventes au taux normal"]')).not.toBeNull();
+		const tax = screen.getByTestId('entry-line-vat-3');
+		expect(tax.textContent).toContain('TVA · TVA');
+		expect(tax.textContent).toContain('100.00');
+		expect(screen.getByTestId('entry-line-vat-4').textContent).toContain('#99');
+		const rows = container.querySelectorAll('table tbody tr, table tfoot tr');
+		for (const tr of rows) expect(span(tr)).toBe(ths.length);
 	});
 });

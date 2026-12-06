@@ -108,6 +108,8 @@ fn fmt_opt_dt(dt: Option<NaiveDateTime>) -> String {
 
 /// Échelle (nombre de décimales) des colonnes `DECIMAL(19,4)` du schéma.
 const DEC_19_4: usize = 4;
+/// Échelle des colonnes `DECIMAL(19,2)` du schéma.
+const DEC_19_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(18,2)` du schéma.
 const DEC_18_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(7,2)` du schéma.
@@ -332,6 +334,9 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
         // Story 47-1 (AC-13) : le compte miroir, à la fin de la ligne (vide =
         // aucun) — l'ordre des colonnes d'avant ne bouge pas.
         "mirror_account_id",
+        // Story tva1-4a (AC-7) : le code TVA par défaut, en fin de ligne (vide
+        // = aucun).
+        "default_vat_code_id",
     ])
     .map_err(|e| map_csv_err("accounts", e))?;
     for a in rows {
@@ -352,6 +357,7 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
             fmt_dt(a.created_at),
             fmt_dt(a.updated_at),
             fmt_opt_i64(a.mirror_account_id),
+            fmt_opt_i64(a.default_vat_code_id),
         ])
         .map_err(|e| map_csv_err("accounts", e))?;
     }
@@ -433,6 +439,12 @@ pub fn serialize_journal_entry_lines_csv<W: Write>(
         "amount_currency",
         "exchange_rate",
         "rate_source",
+        // Story tva1-4a (AC-7) — les attributs TVA, en fin de ligne (vides pour
+        // une ligne sans TVA) ; la base déclarée à l'échelle de sa colonne.
+        "vat_code_id",
+        "vat_role",
+        "vat_group",
+        "vat_base_amount",
     ])
     .map_err(|e| map_csv_err("journal_entry_lines", e))?;
     for jl in rows {
@@ -455,6 +467,10 @@ pub fn serialize_journal_entry_lines_csv<W: Write>(
             fmt_opt_decimal_scale(jl.amount_currency, DEC_19_4),
             fmt_opt_decimal_scale(jl.exchange_rate, DEC_20_10),
             fmt_opt_str(&jl.rate_source),
+            fmt_opt_i64(jl.vat_code_id),
+            fmt_opt_str(&jl.vat_role),
+            jl.vat_group.map(|g| g.to_string()).unwrap_or_default(),
+            fmt_opt_decimal_scale(jl.vat_base_amount, DEC_19_4),
         ])
         .map_err(|e| map_csv_err("journal_entry_lines", e))?;
     }
@@ -896,6 +912,8 @@ pub fn serialize_vat_rates_csv<W: Write>(rows: &[VatRate], writer: W) -> Result<
         "version",
         "created_at",
         "updated_at",
+        // Story 81-1c (AC-15) : en fin de ligne, les colonnes d'avant ne bougent pas.
+        "jurisdiction",
     ])
     .map_err(|e| map_csv_err("vat_rates", e))?;
     for v in rows {
@@ -911,6 +929,7 @@ pub fn serialize_vat_rates_csv<W: Write>(rows: &[VatRate], writer: W) -> Result<
             v.version.to_string(),
             fmt_dt(v.created_at),
             fmt_dt(v.updated_at),
+            txt(v.jurisdiction.clone()),
         ])
         .map_err(|e| map_csv_err("vat_rates", e))?;
     }
@@ -978,6 +997,174 @@ pub fn serialize_exchange_rates_csv<W: Write>(
     csv.flush().map_err(|e| map_flush_err("exchange_rates", e))
 }
 
+/// Sérialise les **codes TVA** de la société (Story tva1-1a, #394) : genre,
+/// chiffre du formulaire, catégorie de taux, les trois méthodes de validité sous
+/// leur nom de colonne, part déductible à deux décimales.
+pub fn serialize_vat_codes_csv<W: Write>(
+    rows: &[kesh_db::entities::VatCode],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "code",
+        "label",
+        "kind",
+        "form_box",
+        "rate_category",
+        "valid_effective",
+        "valid_net_tax_rate",
+        "valid_flat_rate",
+        "deductible_pct",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+        // Story 81-1c (AC-15) : en fin de ligne. `form_box` reste le chiffre
+        // posé (le chiffre déduit du taux n'est pas une donnée).
+        "jurisdiction",
+    ])
+    .map_err(|e| map_csv_err("vat_codes", e))?;
+    for c in rows {
+        csv.write_record([
+            c.id.to_string(),
+            c.company_id.to_string(),
+            txt(c.code.clone()),
+            txt(c.label.clone()),
+            txt(c.kind.clone()),
+            c.form_box.map(|b| b.to_string()).unwrap_or_default(),
+            fmt_opt_str(&c.rate_category),
+            fmt_bool(c.valid_effective),
+            fmt_bool(c.valid_net_tax_rate),
+            fmt_bool(c.valid_flat_rate),
+            fmt_decimal_scale(c.deductible_pct, DEC_5_2),
+            fmt_bool(c.active),
+            c.version.to_string(),
+            fmt_dt(c.created_at),
+            fmt_dt(c.updated_at),
+            txt(c.jurisdiction.clone()),
+        ])
+        .map_err(|e| map_csv_err("vat_codes", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_codes", e))
+}
+
+/// Sérialise les **équivalences** des codes TVA (Story tva1-1a) : pour une
+/// méthode où le code n'est pas valide, le code à employer à sa place.
+pub fn serialize_vat_code_equivalences_csv<W: Write>(
+    rows: &[kesh_db::entities::VatCodeEquivalence],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "code_id", "method", "equivalent_code_id"])
+        .map_err(|e| map_csv_err("vat_code_equivalences", e))?;
+    for e in rows {
+        csv.write_record([
+            e.id.to_string(),
+            e.code_id.to_string(),
+            txt(e.method.clone()),
+            e.equivalent_code_id.to_string(),
+        ])
+        .map_err(|e| map_csv_err("vat_code_equivalences", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_code_equivalences", e))
+}
+
+/// Sérialise les **inscriptions au registre de la TVA** (Story tva1-3) :
+/// premier et dernier jour assujetti (`registered_to` inclus, vide = en
+/// cours), numéro TVA normalisé.
+pub fn serialize_vat_registrations_csv<W: Write>(
+    rows: &[kesh_db::entities::VatRegistration],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "registered_from",
+        "registered_to",
+        "vat_number",
+        "version",
+        "created_at",
+        "updated_at",
+        // Story 81-1c (AC-15) : en fin de ligne, juridiction puis régime.
+        "jurisdiction",
+        "scheme",
+    ])
+    .map_err(|e| map_csv_err("vat_registrations", e))?;
+    for r in rows {
+        csv.write_record([
+            r.id.to_string(),
+            r.company_id.to_string(),
+            fmt_date(r.registered_from),
+            fmt_opt_date(r.registered_to),
+            txt(r.vat_number.clone()),
+            r.version.to_string(),
+            fmt_dt(r.created_at),
+            fmt_dt(r.updated_at),
+            txt(r.jurisdiction.clone()),
+            txt(r.scheme.clone()),
+        ])
+        .map_err(|e| map_csv_err("vat_registrations", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_registrations", e))
+}
+
+/// Sérialise les **réglages TVA par année civile** (Story tva1-3) : méthode,
+/// périodicité, mode, autorisation de l'AFC et conventions de saisie.
+pub fn serialize_vat_years_csv<W: Write>(
+    rows: &[kesh_db::entities::VatYear],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "year",
+        "method",
+        "periodicity",
+        "consideration",
+        "received_authorized_on",
+        "afc_reference",
+        "prices_include_vat",
+        "round_payable_to_5ct",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_years", e))?;
+    for y in rows {
+        csv.write_record([
+            y.id.to_string(),
+            y.company_id.to_string(),
+            y.year.to_string(),
+            txt(y.method.clone()),
+            txt(y.periodicity.clone()),
+            txt(y.consideration.clone()),
+            fmt_opt_date(y.received_authorized_on),
+            fmt_opt_str(&y.afc_reference),
+            fmt_bool(y.prices_include_vat),
+            fmt_bool(y.round_payable_to_5ct),
+            y.version.to_string(),
+            fmt_dt(y.created_at),
+            fmt_dt(y.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_years", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_years", e))
+}
+
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
 pub fn serialize_dunning_levels_csv<W: Write>(
     rows: &[DunningLevel],
@@ -1024,6 +1211,8 @@ pub fn serialize_company_dunning_settings_csv<W: Write>(
     csv.write_record([
         "company_id",
         "grace_period_days",
+        // Story 67-1a (D2) — le compte de produit des frais de rappel encaissés.
+        "fee_income_account_id",
         "seeded_at",
         "version",
         "created_at",
@@ -1034,6 +1223,7 @@ pub fn serialize_company_dunning_settings_csv<W: Write>(
         csv.write_record([
             s.company_id.to_string(),
             s.grace_period_days.to_string(),
+            fmt_opt_i64(s.fee_income_account_id),
             fmt_opt_dt(s.seeded_at),
             s.version.to_string(),
             fmt_dt(s.created_at),
@@ -1558,6 +1748,8 @@ pub fn serialize_invoice_settlements_csv<W: Write>(
         "invoice_id",
         "journal_entry_id",
         "amount",
+        // Story 67-1a (M5) — la part de frais de rappel encaissée.
+        "fee_amount",
         "settled_on",
         "settlement_type",
         "settlement_bank_account_id",
@@ -1576,6 +1768,7 @@ pub fn serialize_invoice_settlements_csv<W: Write>(
             st.invoice_id.to_string(),
             st.journal_entry_id.to_string(),
             fmt_decimal_scale(st.amount, DEC_19_4),
+            fmt_decimal_scale(st.fee_amount, DEC_19_2),
             fmt_date(st.settled_on),
             txt(st.settlement_type.clone()),
             fmt_opt_i64(st.settlement_bank_account_id),
@@ -1938,6 +2131,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
             version: 1,
             created_at: naive_dt(2026, 1, 1, 0, 0, 0),
             updated_at: naive_dt(2026, 1, 2, 12, 30, 45),
@@ -2007,6 +2201,10 @@ mod tests {
             amount_currency: None,
             exchange_rate: None,
             rate_source: None,
+            vat_code_id: None,
+            vat_role: None,
+            vat_group: None,
+            vat_base_amount: None,
             account_currency: None,
         }
     }
@@ -2280,8 +2478,8 @@ mod tests {
             lines.next().unwrap(),
             "id;company_id;number;name;account_type;parent_id;active;role;postable;\
              currency;fx_gain_account_id;fx_loss_account_id;version;created_at;updated_at;\
-             mirror_account_id",
-            "en-tête CSV des comptes (16 colonnes depuis la Story 47-1)"
+             mirror_account_id;default_vat_code_id",
+            "en-tête CSV des comptes (17 colonnes depuis la Story tva1-4a)"
         );
 
         let row = lines.next().unwrap();
@@ -2307,11 +2505,34 @@ mod tests {
         let text = std::str::from_utf8(&buf[3..]).unwrap();
         let mut lines = text.split("\r\n");
         let header: Vec<&str> = lines.next().unwrap().split(';').collect();
-        assert_eq!(header.last(), Some(&"mirror_account_id"));
+        // Story tva1-4a : le code TVA par défaut suit le miroir, en fin de ligne.
+        assert_eq!(
+            &header[header.len() - 2..],
+            &["mirror_account_id", "default_vat_code_id"]
+        );
         let liee = lines.next().unwrap();
-        assert!(liee.ends_with(";42"), "miroir en fin de ligne : {liee}");
+        assert!(
+            liee.ends_with(";42;"),
+            "miroir avant la dernière cellule : {liee}"
+        );
         let sans = lines.next().unwrap();
-        assert!(sans.ends_with(";"), "cellule vide sans miroir : {sans}");
+        assert!(sans.ends_with(";;"), "cellules vides sans miroir : {sans}");
+    }
+
+    /// Story tva1-4a (AC-7) — le code TVA par défaut, dernière cellule de la
+    /// ligne ; vide sans défaut.
+    #[test]
+    fn serialize_accounts_csv_carries_the_default_vat_code() {
+        let mut compte = sample_account();
+        compte.default_vat_code_id = Some(9);
+        let mut buf = Vec::new();
+        serialize_accounts_csv(&[compte], &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let mut lines = text.split("\r\n");
+        let header: Vec<&str> = lines.next().unwrap().split(';').collect();
+        assert_eq!(header.len(), 17);
+        assert_eq!(header.last(), Some(&"default_vat_code_id"));
+        assert!(lines.next().unwrap().ends_with(";9"));
     }
 
     /// Story 37-1 (AC-6) — un compte en devise avec comptes de différence
@@ -2574,12 +2795,34 @@ mod tests {
         // Decimal à l'échelle de sa colonne (DECIMAL(19,4), Story 48-11) —
         // debit 150.25 → 150.2500 + credit 0.0000, project_id vide (ligne non
         // taguée, Story 19-2).
-        assert!(text.contains(";150.2500;0.0000;;;;;;\r\n"), "got: {text}");
+        assert!(
+            text.contains(";150.2500;0.0000;;;;;;;;;;\r\n"),
+            "got: {text}"
+        );
         // Header
         assert!(text.starts_with(
             "id;entry_id;account_id;line_order;debit;credit;project_id;lettering_key;lettering_origin;\
-             amount_currency;exchange_rate;rate_source\r\n"
+             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount\r\n"
         ));
+    }
+
+    /// Story tva1-4a (AC-7) — une ligne codée s'exporte avec ses quatre
+    /// attributs TVA en fin de ligne, la base à l'échelle de sa colonne.
+    #[test]
+    fn serialize_journal_entry_lines_csv_carries_vat_columns() {
+        let mut line = sample_line();
+        line.vat_code_id = Some(5);
+        line.vat_role = Some("tax".into());
+        line.vat_group = Some(2);
+        line.vat_base_amount = Some(dec!(100));
+        let mut buf = Vec::new();
+        serialize_journal_entry_lines_csv(&[line], &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let lignes: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lignes[1],
+            "100;10;1;1;150.2500;0.0000;;;;;;;5;tax;2;100.0000"
+        );
     }
 
     /// Story 37-3a (AC-8) — une ligne en devise s'exporte à l'échelle de ses
@@ -2598,7 +2841,7 @@ mod tests {
         let lignes: Vec<&str> = text.lines().collect();
         assert_eq!(
             lignes[1],
-            "100;10;1;1;1125.8300;0.0000;;;;1234.5600;0.9119281363;manual"
+            "100;10;1;1;1125.8300;0.0000;;;;1234.5600;0.9119281363;manual;;;;"
         );
     }
 
@@ -2624,7 +2867,10 @@ mod tests {
         let mut buf = Vec::new();
         serialize_journal_entry_lines_csv(&[line], &mut buf).expect("serialize ok");
         let text = std::str::from_utf8(&buf[3..]).unwrap();
-        assert!(text.contains(";150.2500;0.0000;7;;;;;\r\n"), "got: {text}");
+        assert!(
+            text.contains(";150.2500;0.0000;7;;;;;;;;;\r\n"),
+            "got: {text}"
+        );
     }
 
     /// Story 15-1a-i (AC14) — l'export des lignes porte la marque du lettrage :
@@ -2644,10 +2890,10 @@ mod tests {
         assert_eq!(
             lignes[0],
             "id;entry_id;account_id;line_order;debit;credit;project_id;lettering_key;lettering_origin;\
-             amount_currency;exchange_rate;rate_source"
+             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount"
         );
-        assert_eq!(lignes[1], "100;10;1;1;150.2500;0.0000;;100;manual;;;");
-        assert_eq!(lignes[2], "101;10;1;1;150.2500;0.0000;;;;;;");
+        assert_eq!(lignes[1], "100;10;1;1;150.2500;0.0000;;100;manual;;;;;;;");
+        assert_eq!(lignes[2], "101;10;1;1;150.2500;0.0000;;;;;;;;;;");
     }
 
     #[test]
@@ -2913,6 +3159,18 @@ mod tests {
                 "exchange_rates",
                 entete(|w| serialize_exchange_rates_csv(&[], w)),
             ),
+            // Story tva1-1a (#394).
+            ("vat_codes", entete(|w| serialize_vat_codes_csv(&[], w))),
+            (
+                "vat_code_equivalences",
+                entete(|w| serialize_vat_code_equivalences_csv(&[], w)),
+            ),
+            // Story tva1-3.
+            (
+                "vat_registrations",
+                entete(|w| serialize_vat_registrations_csv(&[], w)),
+            ),
+            ("vat_years", entete(|w| serialize_vat_years_csv(&[], w))),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
         // ajoutée demain à `TABLES_EXPORTEES` sans entrer ici échapperait,

@@ -1188,7 +1188,11 @@ mod tests {
             "nav-admin-backup",
             "nav-admin-restore",
         ];
-        const SECTIONS_PARAMETRES: [&str; 10] = [
+        // Story tva1-1b (#394) : + `vat-codes-title`, la carte « Codes TVA » (Administrateur), que
+        // citent les refus `VAT_RATE_NOT_VALID_AT_DATE` (écart E-1 de tva1-2a, C-2a-dev-8).
+        // Story tva1-4b (#396) : + `vat-settings-card-title`, la carte « TVA » des paramètres
+        // TVA (tva1-3), que cite le refus `VAT_CODE_NOT_REGISTERED` d'une année non réglée.
+        const SECTIONS_PARAMETRES: [&str; 12] = [
             "settings-org-title",
             "settings-accounting-title",
             "settings-bank-title",
@@ -1197,6 +1201,8 @@ mod tests {
             "settings-api-keys-title",
             "fiscal-year-title",
             "vat-rates-title",
+            "vat-codes-title",
+            "vat-settings-card-title",
             "email-templates-title",
             "dunning-title",
         ];

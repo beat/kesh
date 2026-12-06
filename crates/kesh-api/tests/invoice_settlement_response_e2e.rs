@@ -107,8 +107,23 @@ impl TestApp {
     /// `GET` lit juste après — `version`, `paidAt`, `amountSettled`, `amountDue`,
     /// `updatedAt`, lignes comprises. Une version périmée ferait échouer le geste
     /// suivant en 409 ; un réglé d'avant le geste mentirait à l'écran.
+    ///
+    /// Story 67-1a : `unpaidReminderFees` est rendu par le **détail** seul (le geste
+    /// ne relit rien après son commit, Story 33-6) ; il est retiré du `GET` avant
+    /// la comparaison, et son absence de la réponse est contrôlée.
     async fn assert_response_is_what_was_written(&self, id: i64, response: &Value) {
-        let read = self.get(&format!("/api/v1/invoices/{id}")).await;
+        let mut read = self.get(&format!("/api/v1/invoices/{id}")).await;
+        assert!(
+            read.as_object_mut()
+                .unwrap()
+                .remove("unpaidReminderFees")
+                .is_some(),
+            "le détail porte les frais de rappel non encaissés"
+        );
+        assert!(
+            response["invoice"].get("unpaidReminderFees").is_none(),
+            "le geste ne les rend pas"
+        );
         assert_eq!(
             &response["invoice"], &read,
             "la réponse doit égaler le GET qui la suit"
@@ -269,6 +284,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["3000"],
@@ -276,6 +292,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

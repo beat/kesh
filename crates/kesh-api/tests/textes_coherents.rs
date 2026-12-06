@@ -30,6 +30,11 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
+//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
+//! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
+//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
+//! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -48,13 +53,32 @@ fn racine() -> PathBuf {
 }
 
 /// Lit un fichier du dépôt (chemin relatif à la racine) ; panique s'il est absent.
+///
+/// Un manuel coupé en chapitres (`docs/manual/fr/*-manual.tex`, story 77-0) se lit
+/// **assemblé** ([`manuel::texte_manuel_assemble`]) : le nom du maître reste la clé de
+/// toutes les gardes, le texte lu est celui du manuel entier.
 fn lire(relatif: &str) -> String {
     let chemin = racine().join(relatif);
+    if relatif.starts_with("docs/manual/fr/") && relatif.ends_with("-manual.tex") {
+        return manuel::texte_manuel_assemble(&chemin);
+    }
     std::fs::read_to_string(&chemin)
         .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()))
 }
 
+/// Jeton propre au **dernier** chapitre de chaque manuel coupé : présent dans ce fichier
+/// de chapitre et dans le texte assemblé, il prouve que l'assemblage va jusqu'au bout.
+const JETON_DERNIER_CHAPITRE: [(&str, &str); 2] = [
+    ("utilisateur", "\\label{sec:glossaire-comptable}"),
+    ("administration", "\\subsection{Support et communauté}"),
+];
+
 /// Les trois sources LaTeX des manuels français, avec leur nom.
+///
+/// Positif de lecture **permanent** des manuels coupés (story 77-0, D7, D17) : pour chacun,
+/// le texte lu contient `\begin{document}`, le jeton de son dernier chapitre, et autant de
+/// `\section{` que la liste fermée compte de chapitres pour lui ; chaque fichier de la liste
+/// est lu et non vide. Tout se dérive de la liste : aucune taille n'est imposée.
 fn manuels_fr() -> Vec<(&'static str, String)> {
     let manuels = [
         "docs/manual/fr/user-manual.tex",
@@ -65,6 +89,39 @@ fn manuels_fr() -> Vec<(&'static str, String)> {
     // Positif : chacun est bien un document LaTeX non vide.
     for (nom, texte) in &lus {
         assert!(texte.contains("\\begin{document}"), "{nom} lu à vide");
+    }
+    for (manuel_coupe, maitre) in manuel::MANUELS_COUPES {
+        let texte = &lus.iter().find(|(n, _)| *n == maitre).unwrap().1;
+        let chapitres = manuel::chapitres_de(manuel_coupe);
+        assert!(
+            !chapitres.is_empty(),
+            "{manuel_coupe} : aucun chapitre listé"
+        );
+        assert_eq!(
+            manuel::compter_sections(texte),
+            chapitres.len(),
+            "{maitre} : nombre de \\section lus ≠ nombre de chapitres de la liste"
+        );
+        for nom in &chapitres {
+            let f = format!("{}/{nom}.tex", manuel::dossier_chapitres(manuel_coupe));
+            assert!(
+                !lire(&f).trim().is_empty(),
+                "{f} lu à vide (chapitre de la liste)"
+            );
+        }
+        let (_, jeton) = JETON_DERNIER_CHAPITRE
+            .iter()
+            .find(|(m, _)| *m == manuel_coupe)
+            .unwrap();
+        let dernier = format!(
+            "{}/{}.tex",
+            manuel::dossier_chapitres(manuel_coupe),
+            chapitres.last().unwrap()
+        );
+        assert!(
+            lire(&dernier).contains(jeton) && texte.contains(jeton),
+            "{maitre} : le jeton {jeton} du dernier chapitre ({dernier}) n'est pas lu"
+        );
     }
     // Aucun manuel fr n'échappe à la liste ci-dessus.
     let presents = std::fs::read_dir(racine().join("docs/manual/fr"))
@@ -179,6 +236,8 @@ fn aucun_renvoi_au_menu_reglages() {
     assert!(!env.contains("Réglages"), ".env.example : « Réglages »");
     assert!(env.contains("(Paramètres)"), ".env.example : positif");
 
+    // Positif de lecture commun à G2, G5 et G7 (Story 77-33) : le titre de la vitrine,
+    // qui ne dépend d'aucune puce (la puce « dans les Paramètres » est partie).
     let readme = lire("README.md");
     assert!(!readme.contains("Réglages"), "README.md : « Réglages »");
     assert!(
@@ -186,10 +245,14 @@ fn aucun_renvoi_au_menu_reglages() {
         "README.md : dans les réglages"
     );
     assert!(
-        readme.contains("dans les Paramètres"),
-        "README.md : positif"
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
     );
 }
+
+/// Positif de lecture du README commun à G2, G5 et G7 (Story 77-33, D7) : le titre de sa
+/// partie « Ce que fait Kesh ».
+const README_POSITIF: &str = "## Ce que fait Kesh";
 
 /// **G4** (#488, #291) — Kesh livre trois plans (PME, indépendant, association),
 /// choisis par le type d'organisation ; aucun plan « Sterchi » ni « KMU », aucun
@@ -622,15 +685,25 @@ fn fichiers_sous(relatif: &str, garder: &dyn Fn(&str) -> bool) -> Vec<PathBuf> {
 fn la_forme_libre_nnnn_nom_est_juste_partout() {
     let plans = plans_livres();
     let premiers = premiers_mots(&plans["fr"]);
-    let mut sources: Vec<PathBuf> = [
+    // Les documents se lisent par `lire()`, qui assemble un manuel coupé en chapitres
+    // (story 77-0, D7) ; le code, fichier par fichier.
+    let mut textes: Vec<(String, String)> = [
         "docs/manual/fr/admin-manual.tex",
         "docs/manual/fr/marketing-brochure.tex",
         "README.md",
         "docs/api-external.md",
     ]
     .iter()
-    .map(|r| racine().join(r))
+    .map(|r| (racine().join(r).display().to_string(), lire(r)))
     .collect();
+    // Positif de lecture (D7) : le manuel d'administration est lu entier — autant de
+    // `\section{` que la liste fermée compte de chapitres pour lui.
+    assert_eq!(
+        manuel::compter_sections(&textes[0].1),
+        manuel::chapitres_de("administration").len(),
+        "G4-ter — admin-manual.tex lu sans ses chapitres"
+    );
+    let mut sources: Vec<PathBuf> = Vec::new();
     sources.extend(fichiers_sous("frontend/src", &|n| {
         (n.ends_with(".svelte") || n.ends_with(".ts"))
             && !n.ends_with(".test.ts")
@@ -643,13 +716,15 @@ fn la_forme_libre_nnnn_nom_est_juste_partout() {
         .collect();
     assert!(rust.len() > 100, "sources Rust lues : {}", rust.len());
     sources.extend(rust);
-    let mut controles = 0;
     for chemin in &sources {
         let texte = std::fs::read_to_string(chemin)
             .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
-        let nom = chemin.display().to_string();
+        textes.push((chemin.display().to_string(), texte));
+    }
+    let mut controles = 0;
+    for (nom, texte) in &textes {
         for ligne in texte.lines() {
-            controles += controler_forme_libre(&nom, ligne, &plans["fr"], &premiers);
+            controles += controler_forme_libre(nom, ligne, &plans["fr"], &premiers);
         }
     }
     // Positif : le repli Svelte de l'écran Comptes bancaires et les doc-comments
@@ -685,16 +760,16 @@ fn aucun_dossier_surveille() {
     assert!(env.contains("KESH_INBOX_DIR"), ".env.example : positif");
 
     let readme = lire("README.md");
-    // Sans exemption : la ligne de feuille de route v0.4.0 disait elle aussi
-    // « dossier surveillé », et c'était faux dès la v0.4.0, dont l'import passait
-    // déjà par `POST /api/v1/inbox-import` (revue de code P1, B-2, C-15-14-44).
+    // Sans exemption : l'import passe par `POST /api/v1/inbox-import`, lancé depuis
+    // l'écran (revue de code P1, B-2, C-15-14-44). Le positif est le titre commun de la
+    // vitrine (Story 77-33) : la puce « import lancé depuis l'écran » est partie.
     assert!(
         !readme.contains("dossier surveillé"),
         "README.md : dossier surveillé"
     );
     assert!(
-        readme.contains("import lancé depuis l'écran"),
-        "README.md : positif"
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
     );
 }
 
@@ -729,20 +804,21 @@ fn la_faille_kf036_n_est_pas_annoncee_ouverte() {
 }
 
 /// **G7** (#432) — toute référence `#N` du README est un lien vers l'issue `N`.
+///
+/// Depuis la Story 77-33, le README ne cite plus d'issue : le positif de lecture est le
+/// titre commun de la vitrine ([`README_POSITIF`]), non plus « au moins un lien ».
 #[test]
 fn references_d_issues_du_readme_sont_des_liens() {
     let readme = lire("README.md");
+    assert!(
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
+    );
     let lien =
         Regex::new(r"\[#(\d+)\]\(https://github\.com/guycorbaz/kesh/issues/(\d+)\)").unwrap();
-    let mut liens = 0;
     for c in lien.captures_iter(&readme) {
         assert_eq!(&c[1], &c[2], "lien vers une autre issue : {}", &c[0]);
-        liens += 1;
     }
-    assert!(
-        liens > 0,
-        "README.md : aucun lien d'issue (lecture à vide ?)"
-    );
     let reste = lien.replace_all(&readme, "");
     let nue = Regex::new(r"#\d+").unwrap();
     let nues: Vec<_> = nue.find_iter(&reste).map(|m| m.as_str()).collect();
@@ -928,6 +1004,24 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
+                // hors vigueur, un seul site chacun :
+                // `vat_rate_not_valid_at_date_response`.
+                (
+                    "error-vat-rate-not-valid-at-date",
+                    1,
+                    &[("{ $date }", "{date}"), ("{ $rates }", "{rates}")],
+                ),
+                (
+                    "error-vat-rate-not-valid-at-invoice-date",
+                    1,
+                    &[("{ $date }", "{date}"), ("{ $rates }", "{rates}")],
+                ),
+                (
+                    "error-vat-rate-not-valid-today",
+                    1,
+                    &[("{ $rates }", "{rates}")],
+                ),
                 ("error-designated-account-setting-receivable", 1, &[]),
                 ("error-designated-account-setting-vat-payable", 1, &[]),
                 ("error-designated-account-setting-payable", 1, &[]),
@@ -1185,6 +1279,80 @@ fn les_replis_rust_suivent_le_catalogue() {
             "dans les réglages :",
         ] {
             assert!(!source.contains(perime), "{fichier} : « {perime} »");
+        }
+    }
+    // Story tva1-4b (revue de code P1, L-3) — les onze refus de fond d'une
+    // ligne codée. Leur repli se compose d'un préfixe commun (`line_message`,
+    // ou le `format!` des refus de groupe) et d'une suite littérale par clé :
+    // la table ci-dessus, qui cherche le repli entier, ne les verrait pas. Le
+    // préfixe du catalogue doit être celui du code, la suite y figurer une fois,
+    // et les quatre locales porter les variables du préfixe.
+    let ligne = ("Ligne { $line } : ", "\"Ligne {line} : {suite}\"");
+    let groupe = (
+        "Groupe { $group }, ligne { $line } : ",
+        "\"Groupe {group}, ligne {line} : {suite}\"",
+    );
+    let erreurs = continuation
+        .replace_all(&lire("crates/kesh-api/src/errors.rs"), "")
+        .into_owned();
+    for (_, gabarit) in [ligne, groupe] {
+        assert!(
+            erreurs.contains(gabarit),
+            "errors.rs : gabarit de repli {gabarit} absent"
+        );
+    }
+    for (cle, (prefixe, _)) in [
+        ("error-vat-line-code-not-found", ligne),
+        ("error-vat-line-code-inactive", ligne),
+        ("error-vat-line-not-registered", ligne),
+        ("error-vat-line-year-not-set", ligne),
+        ("error-vat-line-code-not-valid-for-method", ligne),
+        ("error-vat-line-tax-line-not-allowed", ligne),
+        ("error-vat-line-tax-line-not-on-vat-account", ligne),
+        ("error-vat-line-base-line-on-vat-account", ligne),
+        ("error-vat-line-sale-code-on-expense-debit", ligne),
+        ("error-vat-line-group-mixed-codes", groupe),
+        ("error-vat-line-tax-line-without-base", groupe),
+    ] {
+        let valeur = fr
+            .get(cle)
+            .unwrap_or_else(|| panic!("fr-CH : {cle} absente"));
+        let suite = valeur
+            .strip_prefix(prefixe)
+            .unwrap_or_else(|| panic!("fr-CH : {cle} ne commence pas par « {prefixe} »"));
+        assert!(
+            !suite.contains("{ $"),
+            "fr-CH : {cle}, variable hors préfixe"
+        );
+        assert_eq!(
+            erreurs.matches(&format!("\"{suite}\"")).count(),
+            1,
+            "errors.rs : repli de {cle} différent du catalogue ({suite})"
+        );
+        // La suite est celle du bras de CETTE clé (revue de code P2, L4) :
+        // la clé et sa suite se suivent, aux espaces près. Deux replis
+        // permutés passeraient le contrôle précédent.
+        let liee = Regex::new(&format!(
+            "\"{}\",\\s*\"{}\"",
+            regex::escape(cle),
+            regex::escape(suite)
+        ))
+        .unwrap();
+        assert!(
+            liee.is_match(&erreurs),
+            "errors.rs : la clé {cle} n'est pas suivie de sa suite ({suite})"
+        );
+        for (locale, cat) in &autres {
+            let v = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+            for var in ["{ $line }", "{ $group }"] {
+                assert_eq!(
+                    v.contains(var),
+                    prefixe.contains(var),
+                    "{locale} : {cle} et {var}"
+                );
+            }
         }
     }
 }
@@ -1584,6 +1752,17 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "admise par une autre société servie --- reçoit le 401",
     ),
+    // Story 76-4 (#709, § « Test de restauration périodique ») : le NOM DE
+    // TABLE `companies`, dans la commande du repli et dans la phrase qui la
+    // précède ; il ne promet aucune seconde société.
+    (
+        "docs/manual/fr/admin-manual.tex",
+        "la sauvegarde des tables (accounts, companies)",
+    ),
+    (
+        "docs/manual/fr/admin-manual.tex",
+        "then \"companies\" else . end",
+    ),
 ];
 
 /// Nombre **exact** d'occurrences de [`MULTI_SOCIETE`] dans la documentation
@@ -1594,10 +1773,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// de P7-H3 et le 401 d'une origine admise par une autre société, § « Le serveur
 /// MCP » ; + 1 le 2026-11-07, Story 33-5 : le chemin de la route de l'adresse ;
 /// puis + 1 le 2026-11-16, Story 37-1 : le chemin de la route du réglage multi-devises,
-/// au manuel utilisateur).
+/// au manuel utilisateur ; + 2 le 2026-12-02, Story 76-4 : le nom de table
+/// `companies` de la commande du repli du test de restauration, au manuel
+/// d'administration).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 23;
+const MULTI_SOCIETE_TOTAL: usize = 25;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -2616,29 +2797,60 @@ const OUVERTURE_DES_REASON: &str = "export const MANUAL_STATEMENT_REASON_LABELS"
 /// commentaire) est une erreur, non une ligne ignorée. Erreur aussi si le bloc est
 /// introuvable, non fermé, ou vide — jamais un ensemble vide muet.
 fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
-    // Revue de code P2, P7 : l'ouverture en début de ligne, suivie exactement de `:`, ` ` ou
-    // `=` — une déclaration `…_LABELS_V2` n'est pas la table.
-    let declaration = Regex::new(&format!(
-        r"(?m)^{}[:= ]",
-        regex::escape(OUVERTURE_DES_REASON)
-    ))
-    .expect("motif valide");
+    cles_d_une_table(source, OUVERTURE_DES_REASON)
+}
+
+/// L'extracteur de G24, **paramétré par l'ouverture de la table** (Story tva1-3, C-3-27) :
+/// les clés d'une table `clé: [ … ]` fermée par `};`, par l'extracteur unique
+/// ([`entrees_d_une_table`]) avec le motif d'entrée de G24. G28 le réemploie pour les deux
+/// tables de l'écran des réglages TVA, G32 pour les tables de libellés de l'écran *Codes TVA*
+/// (Story tva1-1b, AC-2), sans le recopier. Ses témoins sont ceux de
+/// `g24_l_extracteur_de_la_table_des_reason`, plus un témoin d'une autre ouverture.
+fn cles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\[").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|mut groupes| groupes.remove(0))
+        .collect())
+}
+
+/// **L'extracteur unique des tables TypeScript gardées** (G24, G28 ; G31 et G32, Story
+/// tva1-1b, AC-1 et AC-2) — paramétré par la **déclaration**, le **motif d'entrée** et la
+/// **ligne de fermeture**. Le bloc part de la ligne qui **commence** par `ouverture` suivie
+/// exactement de `:`, ` ` ou `=` (une mention en commentaire, ou une déclaration `…_V2`, n'est
+/// pas la table : revue de code P1, B4 = E4 = A5, et P2, P7, de la v016-2b) et va jusqu'à la
+/// première ligne qui commence par `fermeture`. Chaque ligne non vide du bloc doit
+/// correspondre à `entree` ; les groupes de capture (1 et suivants) sont rendus, un absent
+/// rendu vide. Une ligne d'une autre forme (continuation, commentaire) est une erreur, non une
+/// ligne ignorée ; erreur aussi si le bloc est introuvable, non fermé, ou vide — jamais un
+/// ensemble vide muet.
+fn entrees_d_une_table(
+    source: &str,
+    ouverture: &str,
+    entree: &Regex,
+    fermeture: &str,
+) -> Result<Vec<Vec<String>>, String> {
+    let declaration =
+        Regex::new(&format!(r"(?m)^{}[:= ]", regex::escape(ouverture))).expect("motif valide");
     let debut = declaration
         .find(source)
         .map(|m| m.start())
-        .ok_or_else(|| format!("déclaration `{OUVERTURE_DES_REASON}` introuvable"))?;
+        .ok_or_else(|| format!("déclaration `{ouverture}` introuvable"))?;
     let bloc = &source[debut..];
     let fin = bloc
-        .find("\n};")
-        .ok_or_else(|| "fin de la table (`};`) introuvable".to_string())?;
-    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\[").expect("motif valide");
-    let mut cles = Vec::new();
+        .find(&format!("\n{fermeture}"))
+        .ok_or_else(|| format!("fin de la table (`{fermeture}`) introuvable"))?;
+    let mut entrees = Vec::new();
     for ligne in bloc[..fin].lines().skip(1).map(str::trim) {
         if ligne.is_empty() {
             continue;
         }
         match entree.captures(ligne) {
-            Some(c) => cles.push(c[1].to_string()),
+            Some(c) => entrees.push(
+                (1..c.len())
+                    .map(|i| c.get(i).map_or(String::new(), |m| m.as_str().to_string()))
+                    .collect(),
+            ),
             None => {
                 return Err(format!(
                     "ligne de la table qui n'est pas une entrée : {ligne}"
@@ -2646,10 +2858,38 @@ fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
             }
         }
     }
-    if cles.is_empty() {
-        return Err("table des `reason` vide".to_string());
+    if entrees.is_empty() {
+        return Err(format!("table `{ouverture}` vide"));
     }
-    Ok(cles)
+    Ok(entrees)
+}
+
+/// Une liste TypeScript **sur une ligne** (`export const NOM: T[] = [a, 'b'];`), de la même
+/// famille que [`entrees_d_une_table`] et qui échoue aussi fort (Story tva1-1b, AC-1) : la
+/// déclaration en début de ligne, la liste entière sur cette ligne, chaque élément un mot
+/// `[A-Za-z0-9_]+`, cité ou non. Erreur si la liste est introuvable (absente, ou écrite sur
+/// plusieurs lignes), vide, ou porte un élément d'une autre forme.
+fn liste_sur_une_ligne(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
+    let motif = Regex::new(&format!(
+        r"(?m)^{}[:= ][^\n]*?=\s*\[([^\]\n]*)\];[ \t]*$",
+        regex::escape(ouverture)
+    ))
+    .expect("motif valide");
+    let c = motif
+        .captures(source)
+        .ok_or_else(|| format!("liste `{ouverture}` introuvable sur une ligne"))?;
+    let element = Regex::new(r"^'?([A-Za-z0-9_]+)'?$").expect("motif valide");
+    let mut valeurs = Vec::new();
+    for brut in c[1].split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        match element.captures(brut) {
+            Some(m) => valeurs.push(m[1].to_string()),
+            None => return Err(format!("élément de `{ouverture}` illisible : {brut}")),
+        }
+    }
+    if valeurs.is_empty() {
+        return Err(format!("liste `{ouverture}` vide"));
+    }
+    Ok(valeurs)
 }
 
 #[test]
@@ -2800,7 +3040,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 16] = [
+const G25_EXCEPTIONS: [ExceptionG25; 14] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2890,28 +3130,14 @@ const G25_EXCEPTIONS: [ExceptionG25; 16] = [
         extrait: "Structure du projet",
         lignes: 2,
         ligne_entiere: false,
-        motif: "le dépôt (:19, :106)",
+        motif: "le dépôt (:30, :211)",
     },
     ExceptionG25 {
         fichier: "README.md",
         extrait: "structure-du-projet",
         lignes: 1,
         ligne_entiere: false,
-        motif: "ancre de la table des matières (:19)",
-    },
-    ExceptionG25 {
-        fichier: "README.md",
-        extrait: "Le projet suit",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "le dépôt (:201)",
-    },
-    ExceptionG25 {
-        fichier: "README.md",
-        extrait: "E19 Comptabilité analytique par projet",
-        lignes: 1,
-        ligne_entiere: true,
-        motif: "ligne historique de la v0.4.0 au tableau des versions (:218)",
+        motif: "ancre de la table des matières (:30)",
     },
 ];
 
@@ -3856,5 +4082,1164 @@ fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
     assert!(
         absents.is_empty(),
         "G27 — montant(s) de l'exemple absent(s) du manuel : {absents:?}"
+    );
+}
+
+/// Dossier des images de la vitrine (Story 77-33, D4) : publié par GitHub Pages avec
+/// `website/`, cité par le README en chemin relatif.
+const VITRINE: &str = "website/img/vitrine";
+/// Poids maximal d'une image de la vitrine : 200 Ko, soit 200 × 1024 octets (D20 de l'epic).
+const VITRINE_POIDS_MAX: u64 = 204_800;
+/// Largeur maximale d'une image de la vitrine, en pixels.
+const VITRINE_LARGEUR_MAX: u32 = 1600;
+
+/// La largeur d'un PNG, lue **en octets** : signature de 8 octets, puis le premier bloc,
+/// qui doit être `IHDR` de longueur 13, dont les 4 premiers octets de données sont la
+/// largeur en gros-boutiste. Aucune dépendance, aucune supposition sur UTF-8.
+fn largeur_png(octets: &[u8]) -> Result<u32, String> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    if octets.len() < 24 || octets[..8] != SIGNATURE {
+        return Err("signature PNG absente".into());
+    }
+    if octets[8..12] != [0, 0, 0, 13] || &octets[12..16] != b"IHDR" {
+        return Err("premier bloc autre que IHDR".into());
+    }
+    Ok(u32::from_be_bytes([
+        octets[16], octets[17], octets[18], octets[19],
+    ]))
+}
+
+/// Les noms des images de la vitrine que cite un texte, sous ses deux formes :
+/// `![…](website/img/vitrine/x.png)` et `src="website/img/vitrine/x.png"`. Triés, sans
+/// doublon.
+fn images_de_la_vitrine_citees(texte: &str) -> Vec<String> {
+    let re = Regex::new(r#"(?:\]\(|src=")website/img/vitrine/([^)"\s]+)"#).unwrap();
+    let mut noms: Vec<String> = re.captures_iter(texte).map(|c| c[1].to_string()).collect();
+    noms.sort();
+    noms.dedup();
+    noms
+}
+
+/// **G30** (#1507, Story 77-33) — la vitrine du README tient : (a) chaque image citée
+/// existe dans `website/img/vitrine/` ; (b) chaque image du dossier est citée ; (c)
+/// chacune est un PNG (signature, `IHDR`) de [`VITRINE_POIDS_MAX`] octets et
+/// [`VITRINE_LARGEUR_MAX`] pixels de large au plus ; (d) le README n'a plus de
+/// « Feuille de route ». Positif de lecture : le dossier existe (sinon panique, jamais un
+/// `read_dir().ok()`), il n'est pas vide, et le README cite au moins trois images.
+#[test]
+fn la_vitrine_du_readme() {
+    let readme = lire("README.md");
+    let dossier = racine().join(VITRINE);
+    let mut presentes: Vec<String> = std::fs::read_dir(&dossier)
+        .unwrap_or_else(|e| panic!("G30 — {} illisible : {e}", dossier.display()))
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    presentes.sort();
+    assert!(!presentes.is_empty(), "G30 — {VITRINE} est vide");
+    let citees = images_de_la_vitrine_citees(&readme);
+    assert!(
+        citees.len() >= 3,
+        "G30 — le README cite {} image(s) de la vitrine, 3 attendues au moins : {citees:?}",
+        citees.len()
+    );
+
+    let mut erreurs = Vec::new();
+    for nom in &citees {
+        if !presentes.contains(nom) {
+            erreurs.push(format!("(a) image citée absente de {VITRINE} : {nom}"));
+        }
+    }
+    for nom in &presentes {
+        if !citees.contains(nom) {
+            erreurs.push(format!("(b) image de {VITRINE} citée nulle part : {nom}"));
+        }
+        let chemin = dossier.join(nom);
+        let octets = std::fs::read(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        if octets.len() as u64 > VITRINE_POIDS_MAX {
+            erreurs.push(format!(
+                "(c) {nom} : {} octets, {VITRINE_POIDS_MAX} au plus",
+                octets.len()
+            ));
+        }
+        match largeur_png(&octets) {
+            Ok(l) if l > VITRINE_LARGEUR_MAX => erreurs.push(format!(
+                "(c) {nom} : {l} px de large, {VITRINE_LARGEUR_MAX} au plus"
+            )),
+            Ok(_) => {}
+            Err(e) => erreurs.push(format!("(c) {nom} : {e}")),
+        }
+    }
+    let feuille =
+        Regex::new(r"(?im)^#+\s*(feuille de route|roadmap)\b|\(#(feuille-de-route|roadmap)\)")
+            .unwrap();
+    if feuille.is_match(&readme) {
+        erreurs.push("(d) le README a encore une « Feuille de route » (ou « Roadmap »)".into());
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G30 — {} écart(s) :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Témoins de G30 : la largeur se lit sur un en-tête PNG minimal ; une signature ou un
+/// premier bloc faux est refusé ; les deux formes de citation sont extraites.
+#[test]
+fn la_vitrine_temoins() {
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&1601u32.to_be_bytes());
+    png.extend_from_slice(&[0; 9]);
+    assert_eq!(largeur_png(&png), Ok(1601));
+    let mut faux = png.clone();
+    faux[1] = b'X';
+    assert!(largeur_png(&faux).is_err(), "signature fausse acceptée");
+    let mut sans_ihdr = png.clone();
+    sans_ihdr[12] = b'X';
+    assert!(largeur_png(&sans_ihdr).is_err(), "IHDR faux accepté");
+    assert!(largeur_png(b"GIF89a").is_err(), "fichier court accepté");
+    let texte = "![a](website/img/vitrine/a.png) <img src=\"website/img/vitrine/b.png\" width=\"600\"> \
+        ![a bis](website/img/vitrine/a.png) ![autre](docs/x.png)";
+    assert_eq!(images_de_la_vitrine_citees(texte), ["a.png", "b.png"]);
+}
+
+// ---------------------------------------------------------------------------
+// G29 — les manuels coupés en chapitres (story 77-0, #1507)
+// ---------------------------------------------------------------------------
+//
+// Le manuel utilisateur et le manuel d'administration sont des fichiers maîtres qui
+// portent une ligne `\input{chapitres/<manuel>/<nom>}` par chapitre ; la liste fermée des
+// chapitres est `docs/manual/chapitres.txt`. G29 lit les maîtres et les chapitres **bruts**
+// (lecture directe, non `lire()`, qui assemble). Elle est indépendante de toute référence
+// git ; la preuve d'identité du texte et du PDF est `scripts/manuel-identite.sh`, qui ne
+// tourne pas en CI.
+//
+// Angles morts assumés : un `\input` imbriqué dans un chapitre n'est pas suivi ; (f) a pour
+// unité le fichier — une lecture brute ajoutée dans un fichier déjà autorisé n'est pas
+// vue, ni un chemin assemblé sans aucun des jetons (`["docs", "manual"].join("/")`) ; le
+// filet est l'ensemble des positifs de lecture dérivés de la liste (`manuels_fr()`, G4-ter,
+// les lecteurs de `configuration_transmise`, `audit_route_registry`, `mcp_matrice_manuel`
+// et `vat_rates.rs`), qui rougissent quand un lecteur lit à vide. Un `.tex` égaré dans
+// `chapitres/` hors des deux dossiers de manuel, ou dans un sous-dossier de l'un d'eux, n'est
+// vu par aucune clause (règle des cas rares : il n'entre dans aucun PDF ; écrit au README).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+static G29_SECTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\\section\{").unwrap());
+static G29_SUBSECTION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*\\subsection\{").unwrap());
+static G29_CONFLIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(<<<<<<<|=======|>>>>>>>)").unwrap());
+static G29_JETONS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"user-manual|admin-manual|docs/manual|manual/fr|\.tex\b").unwrap()
+});
+
+/// (f) — liste fermée des fichiers, hors `docs/`, `_bmad-output/` et `.tex`, qui nomment
+/// un chemin de manuel ; chacun avec sa justification. `textes_coherents.rs`, fichier de
+/// la garde, est hors balayage.
+const G29_LECTEURS_AUTORISES: &[(&str, &str)] = &[
+    (
+        "crates/kesh-api/tests/common/manuel.rs",
+        "porte l'assemblage (`texte_manuel_assemble`) et la lecture de la liste",
+    ),
+    (
+        "crates/kesh-api/tests/configuration_transmise.rs",
+        "lit le manuel d'administration par `lire_assemble`, et son corpus lit maîtres et chapitres",
+    ),
+    (
+        "crates/kesh-api/tests/audit_route_registry.rs",
+        "lit le manuel d'administration assemblé (`le_manuel_dit_le_compte_du_registre`)",
+    ),
+    (
+        "crates/kesh-api/tests/mcp_matrice_manuel.rs",
+        "lit le manuel d'administration assemblé (matrice du serveur MCP)",
+    ),
+    (
+        "crates/kesh-db/src/repositories/vat_rates.rs",
+        "autre crate : lit les chapitres directement (marche récursive), minimum dérivé de la liste",
+    ),
+    (
+        "scripts/synology/recette.sh",
+        "sa fonction `listing` lit le manuel d'administration assemblé par `manuel-decoupe.py`",
+    ),
+    (
+        "scripts/langage-clair.py",
+        "mesure un fichier de chapitre ; refuse un maître (code 2)",
+    ),
+    (
+        "scripts/manuel-decoupe.py",
+        "coupe, assemble et recoupe les manuels",
+    ),
+    (
+        "scripts/manuel-identite.sh",
+        "preuve d'identité (texte assemblé, PDF)",
+    ),
+    (
+        "scripts/tests/manuel-identite.test.sh",
+        "test du script de preuve, sur un dépôt fabriqué",
+    ),
+    (
+        "scripts/tests/manuel-decoupe.test.sh",
+        "test du script de coupe, sur un dossier fabriqué",
+    ),
+    (
+        "scripts/tests/langage-clair.test.sh",
+        "test de `langage-clair.py` sur des chapitres fabriqués",
+    ),
+    (
+        ".gitignore",
+        "écarte les artefacts de compilation des manuels : ne lit rien",
+    ),
+    (
+        "README.md",
+        "liens vers les PDF des manuels : aucune lecture",
+    ),
+    (
+        "CLAUDE.md",
+        "cite en texte les chemins des manuels dans ses règles, sans rien lire ; une story qui le modifie (77-33) n'y ajoute aucune lecture",
+    ),
+    (
+        "scripts/tests/ci-seuls-artefacts.test.sh",
+        "chemin fictif `docs/manual/fr/x.tex`, sans lecture",
+    ),
+];
+
+/// Une ligne de commentaire LaTeX (premier caractère non blanc `%`).
+fn g29_commentaire_tex(ligne: &str) -> bool {
+    ligne.trim_start().starts_with('%')
+}
+
+/// **Fonction pure de G29** — (a), (b), (d), (d bis), (h), (i) sur un maître **brut** :
+/// `fichiers`, les noms (sans `.tex`) des fichiers de `chapitres/<manuel>/` ; `liste`, les
+/// noms de la liste fermée pour ce manuel, dans l'ordre.
+fn g29_controler_maitre(
+    manuel: &str,
+    maitre: &str,
+    fichiers: &BTreeSet<String>,
+    liste: &[String],
+) -> Vec<String> {
+    let mut erreurs = Vec::new();
+    let prefixe = format!("chapitres/{manuel}/");
+    // Fins de ligne Unix seulement, comme la liste : un `\r` ferait diverger la découpe en
+    // lignes (`lines()` le retire, l'assembleur ne reconnaît pas un `\input` en CRLF).
+    if maitre.contains('\r') {
+        erreurs.push(format!(
+            "(d bis) maître {manuel} : retour chariot (\\r) — le maître s'écrit en fins de ligne Unix"
+        ));
+    }
+    let lignes: Vec<&str> = maitre.lines().collect();
+    let mut cites: Vec<String> = Vec::new();
+    let (mut premiere, mut derniere) = (None, None);
+    for (i, ligne) in lignes.iter().enumerate() {
+        let n = i + 1;
+        if G29_CONFLIT.is_match(ligne) {
+            erreurs.push(format!(
+                "(h) maître {manuel}, ligne {n} : marqueur de conflit"
+            ));
+        }
+        if g29_commentaire_tex(ligne) {
+            continue;
+        }
+        if G29_SECTION.is_match(ligne) || G29_SUBSECTION.is_match(ligne) {
+            erreurs.push(format!(
+                "(d) maître {manuel}, ligne {n} : un \\section ou \\subsection au maître — le texte vit dans un fichier de chapitre"
+            ));
+        }
+        if ligne.trim_start().starts_with("\\input") {
+            premiere.get_or_insert(i);
+            derniere = Some(i);
+            match manuel::ligne_input(ligne).and_then(|p| p.strip_prefix(prefixe.as_str())) {
+                Some(nom) if !nom.contains('/') => {
+                    if !fichiers.contains(nom) {
+                        erreurs.push(format!(
+                            "(a) maître {manuel}, ligne {n} : \\input d'un fichier absent ({prefixe}{nom}.tex)"
+                        ));
+                    }
+                    cites.push(nom.to_string());
+                }
+                _ => erreurs.push(format!(
+                    "(a) maître {manuel}, ligne {n} : « {ligne} » n'est pas de la forme \\input{{{prefixe}<nom>}}"
+                )),
+            }
+        }
+    }
+    match (premiere, derniere) {
+        (Some(p), Some(d)) => {
+            // La queue du maître commence au premier `\clearpage` seul sur sa ligne après le
+            // dernier `\input` : de la première ligne `\input` jusqu'à lui, rien que des
+            // `\input`, des lignes vides ou de commentaire (revue P1, M1 : du texte placé
+            // après le dernier `\input` n'était pas vu).
+            let queue = lignes
+                .iter()
+                .enumerate()
+                .skip(d + 1)
+                .find(|(_, l)| l.trim_end() == "\\clearpage")
+                .map(|(i, _)| i);
+            if queue.is_none() {
+                erreurs.push(format!(
+                    "(d bis) maître {manuel} : aucun \\clearpage après le dernier \\input — la fin du document doit commencer par \\clearpage"
+                ));
+            }
+            let fin = queue.unwrap_or(lignes.len());
+            for (i, ligne) in lignes.iter().enumerate().take(fin).skip(p) {
+                if !(ligne.trim().is_empty()
+                    || g29_commentaire_tex(ligne)
+                    || manuel::ligne_input(ligne).is_some())
+                {
+                    erreurs.push(format!(
+                        "(d bis) maître {manuel}, ligne {} : du texte entre les \\input ou avant le \\clearpage de fin — il appartient à un chapitre",
+                        i + 1
+                    ));
+                }
+            }
+        }
+        _ => erreurs.push(format!(
+            "(a) maître {manuel} : aucune ligne \\input — manuel non coupé"
+        )),
+    }
+    for f in fichiers {
+        let fois = cites.iter().filter(|c| *c == f).count();
+        if fois != 1 {
+            erreurs.push(format!(
+                "(b) {prefixe}{f}.tex cité par {fois} ligne(s) \\input du maître, une attendue"
+            ));
+        }
+    }
+    if cites != liste {
+        erreurs.push(format!(
+            "(i) maître {manuel} : l'ordre des \\input ({cites:?}) n'est pas celui de docs/manual/chapitres.txt ({liste:?})"
+        ));
+    }
+    erreurs
+}
+
+/// **Fonction pure de G29** — (c) et (h) sur un fichier de chapitre brut : non vide, un
+/// seul `\section` (`^\s*\\section\{`, hors commentaires), aucun marqueur de conflit.
+fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
+    let mut erreurs = Vec::new();
+    if texte.trim().is_empty() {
+        erreurs.push(format!("(c) {nom} : fichier vide"));
+    }
+    let sections = texte
+        .lines()
+        .filter(|l| !g29_commentaire_tex(l) && G29_SECTION.is_match(l))
+        .count();
+    if sections != 1 {
+        erreurs.push(format!(
+            "(c) {nom} : {sections} \\section — un fichier de chapitre en porte un et un seul"
+        ));
+    }
+    for (i, ligne) in texte.lines().enumerate() {
+        if G29_CONFLIT.is_match(ligne) {
+            erreurs.push(format!("(h) {nom}, ligne {} : marqueur de conflit", i + 1));
+        }
+    }
+    erreurs
+}
+
+/// **Fonction pure de G29** — (g) : la liste et les fichiers concordent. `fichiers` donne,
+/// par manuel, les noms (sans `.tex`) présents dans `chapitres/<manuel>/`.
+fn g29_controler_liste(texte: &str, fichiers: &BTreeMap<String, BTreeSet<String>>) -> Vec<String> {
+    let (entrees, mut erreurs) = manuel::analyser_liste(texte);
+    for (m, nom) in &entrees {
+        if !fichiers.get(m).is_some_and(|f| f.contains(nom)) {
+            erreurs.push(format!(
+                "(g) la ligne `{m}/{nom}` de docs/manual/chapitres.txt n'a pas de fichier : retirer la ligne, ou créer le fichier docs/manual/fr/chapitres/{m}/{nom}.tex"
+            ));
+        }
+    }
+    for (m, noms) in fichiers {
+        for nom in noms {
+            if !entrees.iter().any(|(em, en)| em == m && en == nom) {
+                erreurs.push(format!(
+                    "(g) docs/manual/fr/chapitres/{m}/{nom}.tex n'est pas dans la liste : ajouter la ligne `{m}/{nom}` à docs/manual/chapitres.txt"
+                ));
+            }
+        }
+    }
+    erreurs
+}
+
+/// (f) — le fichier est-il balayé ? Tout `git ls-files`, hors `docs/`, `_bmad-output/`, les
+/// `.tex` eux-mêmes et le fichier de cette garde.
+fn g29_dans_le_balayage(chemin: &str) -> bool {
+    !chemin.starts_with("docs/")
+        && !chemin.starts_with("_bmad-output/")
+        && !chemin.ends_with(".tex")
+        && chemin != "crates/kesh-api/tests/textes_coherents.rs"
+}
+
+/// **Fonction pure de G29** — (f) : les numéros de ligne d'un texte qui nomment un chemin
+/// de manuel (`user-manual`, `admin-manual`, `docs/manual`, `manual/fr`, `.tex`), lignes
+/// de commentaire (`//`, `///`, `#` en premier caractère non blanc) ignorées.
+fn g29_lignes_qui_nomment_un_manuel(texte: &str) -> Vec<usize> {
+    texte
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| {
+            let t = l.trim_start();
+            !t.starts_with("//") && !t.starts_with('#') && G29_JETONS.is_match(l)
+        })
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+/// **Fonction pure de G29** — (f) : les fichiers balayés qui nomment un chemin de manuel
+/// sans être dans la liste fermée, et les entrées de la liste qui ne nomment plus rien
+/// (ou n'existent plus). Un fichier qui n'est pas de l'UTF-8 est ignoré.
+fn g29_controler_lecteurs(fichiers: &[(String, Vec<u8>)], autorises: &[&str]) -> Vec<String> {
+    let mut erreurs = Vec::new();
+    let mut vus: BTreeSet<&str> = BTreeSet::new();
+    for (chemin, octets) in fichiers {
+        if !g29_dans_le_balayage(chemin) {
+            continue;
+        }
+        let Ok(texte) = std::str::from_utf8(octets) else {
+            continue;
+        };
+        let lignes = g29_lignes_qui_nomment_un_manuel(texte);
+        if lignes.is_empty() {
+            continue;
+        }
+        if autorises.contains(&chemin.as_str()) {
+            vus.insert(chemin.as_str());
+        } else {
+            erreurs.push(format!(
+                "(f) {chemin}, ligne(s) {lignes:?} : nomme un chemin de manuel hors de la liste fermée — lire par `lire()` ou `texte_manuel_assemble`, ou s'ajouter à G29_LECTEURS_AUTORISES avec une phrase de justification"
+            ));
+        }
+    }
+    for a in autorises {
+        if !vus.contains(a) {
+            erreurs.push(format!(
+                "(f) {a} : dans la liste fermée des lecteurs, mais absent ou ne nommant plus aucun chemin de manuel — le retirer de G29_LECTEURS_AUTORISES"
+            ));
+        }
+    }
+    erreurs
+}
+
+/// Fichiers versionnés **et** non suivis non ignorés (`git ls-files -co --exclude-standard`),
+/// pour qu'un fichier neuf soit vu avant son commit ; un fichier supprimé est sauté.
+fn g29_fichiers_du_depot() -> Vec<(String, Vec<u8>)> {
+    let sortie = std::process::Command::new("git")
+        .args(["ls-files", "-z", "-co", "--exclude-standard"])
+        .current_dir(racine())
+        .output()
+        .expect("git ls-files doit tourner pour G29 (f)");
+    assert!(sortie.status.success(), "git ls-files a échoué");
+    String::from_utf8(sortie.stdout)
+        .expect("chemins UTF-8")
+        .split('\0')
+        .filter(|c| !c.is_empty())
+        .filter_map(|c| {
+            std::fs::read(racine().join(c))
+                .ok()
+                .map(|o| (c.to_string(), o))
+        })
+        .collect()
+}
+
+/// Les noms (sans `.tex`) des fichiers `.tex` de `chapitres/<manuel>/` ; panique si le
+/// dossier manque.
+fn g29_fichiers_de_chapitre(manuel: &str) -> BTreeSet<String> {
+    let dossier = racine().join(manuel::dossier_chapitres(manuel));
+    std::fs::read_dir(&dossier)
+        .unwrap_or_else(|e| panic!("G29 — lecture de {}: {e}", dossier.display()))
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("tex"))
+        .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// **G29** (#1507, story 77-0) — les manuels coupés en chapitres sont cohérents : maîtres,
+/// chapitres, liste fermée et lecteurs. Positifs de lecture dérivés de la liste : autant de
+/// fichiers de chapitre lus, et de `\section`, que la liste compte de lignes pour le
+/// manuel ; jamais zéro.
+#[test]
+fn g29_les_manuels_coupes_sont_coherents() {
+    let liste = std::fs::read_to_string(racine().join(manuel::LISTE_CHAPITRES))
+        .expect("G29 — docs/manual/chapitres.txt");
+    let mut fichiers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (m, _) in manuel::MANUELS_COUPES {
+        fichiers.insert(m.to_string(), g29_fichiers_de_chapitre(m));
+    }
+    let mut erreurs = g29_controler_liste(&liste, &fichiers);
+    for (m, maitre) in manuel::MANUELS_COUPES {
+        let noms = manuel::chapitres_de(m);
+        assert!(!noms.is_empty(), "G29 — {m} : aucun chapitre dans la liste");
+        let brut = std::fs::read_to_string(racine().join(maitre))
+            .unwrap_or_else(|e| panic!("G29 — {maitre}: {e}"));
+        erreurs.extend(g29_controler_maitre(m, &brut, &fichiers[m], &noms));
+        let mut lus = 0;
+        let mut sections = 0;
+        for nom in &fichiers[m] {
+            let rel = format!("{}/{nom}.tex", manuel::dossier_chapitres(m));
+            let texte = std::fs::read_to_string(racine().join(&rel))
+                .unwrap_or_else(|e| panic!("G29 — {rel}: {e}"));
+            erreurs.extend(g29_controler_chapitre(&rel, &texte));
+            lus += usize::from(!texte.trim().is_empty());
+            sections += manuel::compter_sections(&texte);
+        }
+        // Positifs de lecture : dérivés de la liste, jamais un nombre écrit ici. Agrégés aux
+        // erreurs (et non `assert`) pour que le message de la clause fautive s'affiche aussi.
+        if lus != noms.len() || sections != noms.len() || lus == 0 {
+            erreurs.push(format!(
+                "positif de lecture — {m} : {lus} chapitres lus non vides et {sections} \\section lus, {} attendus (liste)",
+                noms.len()
+            ));
+        }
+    }
+    let autorises: Vec<&str> = G29_LECTEURS_AUTORISES.iter().map(|(c, _)| *c).collect();
+    let depot = g29_fichiers_du_depot();
+    assert!(
+        depot.len() > 1000,
+        "G29 (f) — fichiers lus : {}",
+        depot.len()
+    );
+    erreurs.extend(g29_controler_lecteurs(&depot, &autorises));
+    assert!(erreurs.is_empty(), "G29 :\n{}", erreurs.join("\n"));
+}
+
+/// G29 (e) — témoins des fonctions pures, sur textes fabriqués.
+#[test]
+fn g29_temoins_sur_textes_fabriques() {
+    let noms = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+    let ens = |v: &[&str]| -> BTreeSet<String> { v.iter().map(|s| s.to_string()).collect() };
+    let liste = noms(&["un", "deux"]);
+    let fich = ens(&["un", "deux"]);
+    let bon = "\\begin{document}\n\\input{chapitres/utilisateur/un}\n% note\n\n\\input{chapitres/utilisateur/deux}\n\\clearpage\n\\end{document}\n";
+    assert!(g29_controler_maitre("utilisateur", bon, &fich, &liste).is_empty());
+    let rouge = |texte: &str, fich: &BTreeSet<String>, clause: &str| {
+        let e = g29_controler_maitre("utilisateur", texte, fich, &liste);
+        assert!(
+            e.iter().any(|x| x.starts_with(clause)),
+            "{clause} non vu : {e:?}\n{texte}"
+        );
+    };
+    // (a) fichier absent ; `\input` d'un autre manuel ; aucun `\input`.
+    rouge(bon, &ens(&["un"]), "(a)");
+    rouge(
+        &bon.replace("utilisateur/deux", "administration/deux"),
+        &fich,
+        "(a)",
+    );
+    rouge("\\begin{document}\ntexte\n\\end{document}\n", &fich, "(a)");
+    // (a) regex ancrée : un `%\input` est un commentaire, donc le fichier n'est pas cité (b).
+    rouge(
+        &bon.replace(
+            "\\input{chapitres/utilisateur/deux}",
+            "%\\input{chapitres/utilisateur/deux}",
+        ),
+        &fich,
+        "(b)",
+    );
+    // (b) un `\input` retiré ; un `\input` en double.
+    rouge(
+        &bon.replace("\\input{chapitres/utilisateur/deux}\n", ""),
+        &fich,
+        "(b)",
+    );
+    rouge(
+        &bon.replace(
+            "\\input{chapitres/utilisateur/deux}\n",
+            "\\input{chapitres/utilisateur/deux}\n\\input{chapitres/utilisateur/deux}\n",
+        ),
+        &fich,
+        "(b)",
+    );
+    // (d) `\section` et `\subsection` au maître, en colonne 0 ou indentés ; commentaire ignoré.
+    for s in [
+        "\\section{X}",
+        "  \\section{X}",
+        "\\subsection{Y}",
+        "\t\\subsection{Y}",
+    ] {
+        rouge(
+            &bon.replace(
+                "\\begin{document}\n",
+                &format!("\\begin{{document}}\n{s}\n"),
+            ),
+            &fich,
+            "(d)",
+        );
+    }
+    assert!(
+        g29_controler_maitre(
+            "utilisateur",
+            &bon.replace("\\begin{document}\n", "\\begin{document}\n% \\section{X}\n"),
+            &fich,
+            &liste
+        )
+        .is_empty()
+    );
+    // (d bis) du texte entre deux `\input`.
+    rouge(
+        &bon.replace("% note", "Une phrase égarée."),
+        &fich,
+        "(d bis)",
+    );
+    // (d bis) du texte après le dernier `\input`, avant le `\clearpage` de fin ; et une fin
+    // sans `\clearpage`.
+    rouge(
+        &bon.replace(
+            "deux}\n\\clearpage",
+            "deux}\nUne phrase égarée.\n\\clearpage",
+        ),
+        &fich,
+        "(d bis)",
+    );
+    rouge(&bon.replace("\\clearpage\n", ""), &fich, "(d bis)");
+    // (d bis) un maître en fins de ligne CRLF.
+    rouge(&bon.replace('\n', "\r\n"), &fich, "(d bis)");
+    // (h) marqueur de conflit au maître.
+    rouge(&bon.replace("% note", "<<<<<<< HEAD"), &fich, "(h)");
+    // (i) ordre différent de la liste.
+    let inverse = "\\input{chapitres/utilisateur/deux}\n\\input{chapitres/utilisateur/un}\n";
+    rouge(inverse, &fich, "(i)");
+
+    // (c) un seul `\section` par chapitre, indenté compris ; (h) dans un chapitre.
+    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\ntexte\n").is_empty());
+    let c = |t: &str, clause: &str| {
+        let e = g29_controler_chapitre("c", t);
+        assert!(e.iter().any(|x| x.starts_with(clause)), "{clause} : {e:?}");
+    };
+    c("\\section{Un}\ntexte\n\\section{Deux}\n", "(c)");
+    c("\\section{Un}\n  \\section{Deux}\n", "(c)");
+    c("texte sans section\n", "(c)");
+    c("", "(c)");
+    c("\\section{Un}\n=======\n", "(h)");
+    assert!(g29_controler_chapitre("c", "\\section{Un}\n% \\section{Deux}\n").is_empty());
+
+    // (g) liste et fichiers.
+    let fichiers: BTreeMap<String, BTreeSet<String>> = [
+        ("utilisateur".to_string(), ens(&["un", "deux"])),
+        ("administration".to_string(), ens(&["trois"])),
+    ]
+    .into_iter()
+    .collect();
+    let bonne = "# c\nutilisateur/un\nutilisateur/deux\n\nadministration/trois\n";
+    assert!(g29_controler_liste(bonne, &fichiers).is_empty());
+    let g = |t: &str, attendu: &str| {
+        let e = g29_controler_liste(t, &fichiers);
+        assert!(
+            e.iter().any(|x| x.contains(attendu)),
+            "« {attendu} » : {e:?}"
+        );
+    };
+    g(
+        "utilisateur/un\nadministration/trois\n",
+        "ajouter la ligne `utilisateur/deux`",
+    );
+    g(
+        &format!("{bonne}utilisateur/quatre\n"),
+        "retirer la ligne, ou créer le fichier",
+    );
+    g(&format!("{bonne}utilisateur/un\n"), "ligne en double");
+    g(&bonne.replace('\n', "\r\n"), "retour chariot");
+    g(&format!("{bonne}autre/x\n"), "n'est pas de la forme");
+
+    // (f) lecteurs.
+    let f = |c: &str, t: &str| (c.to_string(), t.as_bytes().to_vec());
+    let depot = vec![
+        f("scripts/lit.sh", "cat docs/manual/fr/user-manual.tex\n"),
+        f(
+            "crates/x/src/lib.rs",
+            "/// voir admin-manual.tex\nfn f() {}\n",
+        ),
+        f("scripts/y.py", "# un commentaire docs/manual\nprint(1)\n"),
+        f("docs/guide.md", "docs/manual/fr/user-manual.tex\n"),
+        f(
+            "docs/manual/fr/chapitres/utilisateur/a.tex",
+            "\\input{x.tex}\n",
+        ),
+        f("_bmad-output/fiche.md", "user-manual.tex\n"),
+        f("crates/kesh-api/tests/textes_coherents.rs", "user-manual\n"),
+        f("frontend/glob.ts", "const g = '**/*.tex';\n"),
+        f("frontend/manual.ts", "const m = 'manual/fr';\n"),
+        (
+            "image.png".to_string(),
+            vec![0xff, 0xfe, b'.', b't', b'e', b'x'],
+        ),
+    ];
+    let e = g29_controler_lecteurs(&depot, &["scripts/lit.sh"]);
+    assert_eq!(e.len(), 2, "{e:#?}");
+    assert!(e.iter().any(|x| x.starts_with("(f) frontend/glob.ts")));
+    assert!(e.iter().any(|x| x.starts_with("(f) frontend/manual.ts")));
+    assert!(
+        e[0].contains("lire()"),
+        "le message dit quoi faire : {}",
+        e[0]
+    );
+    let e = g29_controler_lecteurs(
+        &depot,
+        &[
+            "scripts/lit.sh",
+            "frontend/glob.ts",
+            "frontend/manual.ts",
+            "scripts/disparu.sh",
+        ],
+    );
+    assert_eq!(e.len(), 1, "{e:#?}");
+    assert!(e[0].contains("scripts/disparu.sh") && e[0].contains("le retirer"));
+}
+
+// ---------------------------------------------------------------------------
+// G28 — les libellés des réglages TVA égalent les listes closes du serveur (Story tva1-3)
+// ---------------------------------------------------------------------------
+
+/// Les deux tables de l'écran *Paramètres → TVA* (Story tva1-3, AC-16, C-3-27).
+const TABLE_DES_REGLAGES_TVA: &str =
+    "frontend/src/lib/features/vat-settings/vat-settings-labels.ts";
+const OUVERTURE_DES_AVERTISSEMENTS: &str = "export const VAT_SETTINGS_WARNING_LABELS";
+const OUVERTURE_DES_REFUS: &str = "export const VAT_SETTINGS_REFUSAL_LABELS";
+
+/// Le suffixe de clé d'un code : `NET_TAX_RATE_TOO_EARLY` → `net-tax-rate-too-early`,
+/// `VAT_YEAR_FILED` → `year-filed` (le préfixe `VAT_` et le `SETTINGS_` de
+/// `VAT_SETTINGS_REASON_REQUIRED` sont retirés).
+fn suffixe_de_code(code: &str) -> String {
+    let c = code.strip_prefix("VAT_").unwrap_or(code);
+    let c = c.strip_prefix("SETTINGS_").unwrap_or(c);
+    c.to_lowercase().replace('_', "-")
+}
+
+/// Les variables `{ $x }` d'une valeur de catalogue, triées.
+fn variables_fluent(valeur: &str) -> Vec<String> {
+    let v = Regex::new(r"\{\s*\$(\w+)\s*\}").unwrap();
+    let mut out: Vec<String> = v.captures_iter(valeur).map(|c| c[1].to_string()).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn g28_l_extracteur_parametre_lit_une_autre_ouverture() {
+    let source = "export const VAT_SETTINGS_WARNING_LABELS: R = {\n\tMID_YEAR_CHANGE: ['mid-year-change', 'a'],\n};\nexport const MANUAL_STATEMENT_REASON_LABELS: R = {\n\trequired: ['required', 'b'],\n};\n";
+    assert_eq!(
+        cles_d_une_table(source, OUVERTURE_DES_AVERTISSEMENTS),
+        Ok(vec!["MID_YEAR_CHANGE".to_string()])
+    );
+    assert_eq!(
+        cles_de_la_table_des_reason(source),
+        Ok(vec!["required".to_string()])
+    );
+    assert!(cles_d_une_table(source, OUVERTURE_DES_REFUS).is_err());
+    assert_eq!(suffixe_de_code("VAT_YEAR_FILED"), "year-filed");
+    assert_eq!(
+        suffixe_de_code("VAT_SETTINGS_REASON_REQUIRED"),
+        "reason-required"
+    );
+    assert_eq!(suffixe_de_code("MID_YEAR_CHANGE"), "mid-year-change");
+    assert_eq!(
+        variables_fluent("Année { $year } : { $years }."),
+        ["year", "years"]
+    );
+}
+
+/// **G28** (Story tva1-3, AC-16, C-3-27, C-3-30) — les tables des libellés de l'écran des
+/// réglages TVA ont exactement les codes des listes closes de `kesh-core`, dans les deux
+/// sens (`CodeAvertissement::ALL`, `CODES_REFUS`) ; chaque code a sa clé dans les **quatre**
+/// catalogues, et l'entrée d'un avertissement porte **exactement** les variables que
+/// déclare `CodeAvertissement::parametres` (un libellé paramétré n'est vu ni par
+/// `i18n-entrees-a-variables.test.ts`, qui ne lit que les sites à clé littérale, ni par
+/// une autre garde).
+#[test]
+fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
+    use kesh_core::accounting::vat_settings::{CODES_REFUS, CodeAvertissement};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLAGES_TVA);
+    let mut ecarts = Vec::new();
+    for (ouverture, serveur, famille) in [
+        (
+            OUVERTURE_DES_AVERTISSEMENTS,
+            CodeAvertissement::ALL
+                .iter()
+                .map(|c| c.as_str())
+                .collect::<BTreeSet<_>>(),
+            "vat-settings-warning-",
+        ),
+        (
+            OUVERTURE_DES_REFUS,
+            CODES_REFUS.iter().copied().collect::<BTreeSet<_>>(),
+            "vat-settings-refusal-",
+        ),
+    ] {
+        let cles = cles_d_une_table(&source, ouverture)
+            .unwrap_or_else(|e| panic!("{TABLE_DES_REGLAGES_TVA} : {e}"));
+        let table: BTreeSet<&str> = cles.iter().map(String::as_str).collect();
+        assert_eq!(table.len(), cles.len(), "clé en double : {cles:?}");
+        for c in serveur.difference(&table) {
+            ecarts.push(format!("{famille} : code sans libellé {c}"));
+        }
+        for c in table.difference(&serveur) {
+            ecarts.push(format!("{famille} : libellé sans code {c}"));
+        }
+        for code in &serveur {
+            let cle = format!("{famille}{}", suffixe_de_code(code));
+            let attendues: Vec<String> = CodeAvertissement::ALL
+                .iter()
+                .find(|c| c.as_str() == *code)
+                .map(|c| {
+                    let mut v: Vec<String> = c.parametres().iter().map(|p| p.to_string()).collect();
+                    v.sort();
+                    v
+                })
+                .unwrap_or_default();
+            for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+                match catalogue(locale).get(&cle) {
+                    None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                    Some(valeur) if variables_fluent(valeur) != attendues => ecarts.push(format!(
+                        "{locale} : {cle} porte {:?}, attendu {attendues:?}",
+                        variables_fluent(valeur)
+                    )),
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G28 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G31 — les règles de l'écran des codes TVA sont le miroir de celles du serveur
+// G32 — les tables de libellés de l'écran des codes TVA égalent les ensembles fermés
+// (Story tva1-1b, #394, AC-1, AC-2 ; G28 et G29 sur sa branche, renumérotées à la reprise de
+// l'Epic 81 du 2026-12-05 : G28 est aux réglages TVA de la tva1-3, G29 aux manuels coupés,
+// G30 à la vitrine du README de la v0.24.1)
+// ---------------------------------------------------------------------------
+
+/// Les règles proposées par l'écran (miroir du tableau de l'AC-4 de tva1-1a).
+const TABLE_DES_REGLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes.rules.ts";
+const OUVERTURE_DES_REGLES: &str = "export const VAT_CODE_RULES";
+const OUVERTURE_PART_DEDUCTIBLE: &str = "export const GENRES_A_PART_DEDUCTIBLE";
+
+/// Les tables de libellés de l'écran.
+const TABLE_DES_LIBELLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes-labels.ts";
+
+/// La table des libellés des méthodes, partagée par les écrans des réglages et des codes
+/// (Story 81-6, AC-5).
+const TABLE_DES_LIBELLES_METHODES: &str = "frontend/src/lib/shared/utils/vat-method-label.ts";
+
+/// Une règle : genre, chiffre (`None` : vente imposable), `required` ou `forbidden`.
+type RegleCode = (String, Option<u16>, String);
+
+/// **Fonction pure de G31** — les règles de `VAT_CODE_RULES`, une entrée par ligne de la forme
+/// `{ kind: '<genre>', formBox: <chiffre|null>, category: '<required|forbidden>' },`, lues par
+/// l'extracteur unique (fermeture `];`).
+fn regles_de_l_ecran(source: &str) -> Result<Vec<RegleCode>, String> {
+    let entree = Regex::new(
+        r"^\{ kind: '([a-z_]+)', formBox: (null|\d+), category: '(required|forbidden)' \},$",
+    )
+    .expect("motif valide");
+    entrees_d_une_table(source, OUVERTURE_DES_REGLES, &entree, "];")?
+        .into_iter()
+        .map(|g| {
+            let chiffre = match g[1].as_str() {
+                "null" => None,
+                n => Some(n.parse::<u16>().map_err(|e| format!("chiffre {n} : {e}"))?),
+            };
+            Ok((g[0].clone(), chiffre, g[2].clone()))
+        })
+        .collect()
+}
+
+/// Les règles du **serveur**, déduites de `valider_code` seul (et non recopiées) : pour chaque
+/// genre et chaque chiffre de `None` et de 0 à 999, un couple admis avec une catégorie et
+/// refusé sans est `required`, l'inverse `forbidden`, refusé des deux façons non admis.
+fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    let mut out = std::collections::BTreeSet::new();
+    for kind in VatCodeKind::ALL {
+        for form_box in std::iter::once(None).chain((0u16..=999).map(Some)) {
+            let regles = |cat: Option<&'static str>| VatCodeRules {
+                kind,
+                form_box,
+                rate_category: cat,
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(100, 0),
+            };
+            let avec = valider_code(&regles(Some("normal"))).is_ok();
+            let sans = valider_code(&regles(None)).is_ok();
+            let categorie = match (avec, sans) {
+                (true, false) => "required",
+                (false, true) => "forbidden",
+                (false, false) => continue,
+                (true, true) => panic!("{kind} {form_box:?} : catégorie ni exigée ni interdite"),
+            };
+            out.insert((kind.as_str().to_string(), form_box, categorie.to_string()));
+        }
+    }
+    out
+}
+
+#[test]
+fn g31_l_extracteur_des_regles_et_des_listes() {
+    // Témoin vert : une entrée par ligne, chiffre ou `null`.
+    let ok = "export const VAT_CODE_RULES: readonly R[] = [\n\t{ kind: 'sale', formBox: null, category: 'required' },\n\t{ kind: 'sale', formBox: 200, category: 'forbidden' },\n];\n";
+    assert_eq!(
+        regles_de_l_ecran(ok),
+        Ok(vec![
+            ("sale".to_string(), None, "required".to_string()),
+            ("sale".to_string(), Some(200), "forbidden".to_string()),
+        ])
+    );
+    // Témoins rouges : bloc absent, non fermé, vide, commentaire dans le bloc, entrée sur
+    // deux lignes, catégorie inconnue.
+    assert!(regles_de_l_ecran("const AUTRE = [];").is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale', formBox: null, category: 'required' },"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran("export const VAT_CODE_RULES = [\n];").is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t// note\n\t{ kind: 'sale', formBox: null, category: 'required' },\n];"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale',\n\t formBox: null, category: 'required' },\n];"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale', formBox: null, category: 'maybe' },\n];"
+    )
+    .is_err());
+    // Une mention en commentaire avant la déclaration n'est pas la table.
+    let mention = "/** `export const VAT_CODE_RULES = [` */\nexport const VAT_CODE_RULES: R = [\n\t{ kind: 'outside', formBox: 900, category: 'forbidden' },\n];\n";
+    assert_eq!(regles_de_l_ecran(mention).map(|r| r.len()), Ok(1));
+
+    // La liste sur une ligne. (Story 81-6, AC-2 : la liste `CHIFFRES_NON_PROPOSES`, qui
+    // n'avait que 200, a disparu ; les témoins rouges s'éprouvent sur la liste qui reste.)
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE: readonly K[] = ['purchase', 'acquisition'];",
+            OUVERTURE_PART_DEDUCTIBLE
+        ),
+        Ok(vec!["purchase".to_string(), "acquisition".to_string()])
+    );
+    // Témoins rouges : absente, sur plusieurs lignes, vide, élément d'une autre forme.
+    assert!(liste_sur_une_ligne("const X = [1];", OUVERTURE_PART_DEDUCTIBLE).is_err());
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE = [\n\t'purchase',\n];",
+            OUVERTURE_PART_DEDUCTIBLE
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE = [];",
+            OUVERTURE_PART_DEDUCTIBLE
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE = [2 + 0];",
+            OUVERTURE_PART_DEDUCTIBLE
+        )
+        .is_err()
+    );
+}
+
+/// **G31** (Story tva1-1b, #394, AC-1, C-1b-3, C-1b-5) — la table des règles de l'écran
+/// (`VAT_CODE_RULES`) est le **miroir exact** de celles du serveur, dans les deux sens, le
+/// couple « vente, aucun chiffre » compris : déduites de `valider_code` (chiffres de 0 à 999)
+/// et égales aux couples de `VatCodeKind::form_boxes()` (sans 200, total que le décompte
+/// calcule, Story 81-6), et `GENRES_A_PART_DEDUCTIBLE` égale les genres pour lesquels
+/// `valider_code` admet une part déductible de 50 (champs par ailleurs valides).
+#[test]
+fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLES_CODES);
+    let lues = regles_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
+    let ecran: BTreeSet<RegleCode> = lues.iter().cloned().collect();
+    assert_eq!(ecran.len(), lues.len(), "G31 — règle en double : {lues:?}");
+    let serveur = regles_du_serveur();
+    let manquantes: Vec<_> = serveur.difference(&ecran).collect();
+    let en_trop: Vec<_> = ecran.difference(&serveur).collect();
+    assert!(
+        manquantes.is_empty() && en_trop.is_empty(),
+        "G31 — règles du serveur absentes de l'écran : {manquantes:?} ; règles de l'écran inconnues du serveur : {en_trop:?}"
+    );
+
+    // Les couples admis égalent `form_boxes()`, plus « genre, aucun chiffre » pour les
+    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 : vente et acquisition).
+    let couples: BTreeSet<(String, Option<u16>)> =
+        serveur.iter().map(|(k, b, _)| (k.clone(), *b)).collect();
+    let mut attendus: BTreeSet<(String, Option<u16>)> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| {
+            k.form_boxes()
+                .iter()
+                .map(move |b| (k.as_str().to_string(), Some(*b)))
+        })
+        .collect();
+    for k in VatCodeKind::ALL
+        .iter()
+        .filter(|k| kesh_core::accounting::vat_codes::chiffre_facultatif(**k))
+    {
+        attendus.insert((k.as_str().to_string(), None));
+    }
+    assert_eq!(
+        couples, attendus,
+        "G31 — valider_code et form_boxes() divergent"
+    );
+
+    // Les genres à part déductible.
+    let ecran_part: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_PART_DEDUCTIBLE)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .collect();
+    let serveur_part: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            let (_, form_box, cat) = serveur
+                .iter()
+                .find(|(g, _, _)| g == k.as_str())
+                .expect("au moins une règle par genre");
+            valider_code(&VatCodeRules {
+                kind: **k,
+                form_box: *form_box,
+                rate_category: (cat == "required").then_some("normal"),
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(50, 0),
+            })
+            .is_ok()
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    assert_eq!(
+        ecran_part, serveur_part,
+        "G31 — genres à part déductible de l'écran ≠ ceux de valider_code"
+    );
+}
+
+/// **Fonction pure de G32** — les entrées `clé: ['suffixe', 'repli'],` d'une table de
+/// libellés : `(clé, suffixe)`, lues par l'extracteur unique.
+fn libelles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)',").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|g| (g[0].clone(), g[1].clone()))
+        .collect())
+}
+
+#[test]
+fn g32_l_extracteur_des_tables_de_libelles() {
+    let ok = "export const VAT_CODE_METHOD_LABELS: R = {\n\teffective: ['effective', 'A'],\n\tnet_tax_rate: ['net-tax-rate', 'B'],\n};\nexport const VAT_CODE_FORM_BOX_LABELS: R = {\n\t200: ['200', 'C'],\n};\n";
+    assert_eq!(
+        libelles_d_une_table(ok, "export const VAT_CODE_METHOD_LABELS"),
+        Ok(vec![
+            ("effective".to_string(), "effective".to_string()),
+            ("net_tax_rate".to_string(), "net-tax-rate".to_string()),
+        ])
+    );
+    assert_eq!(
+        cles_d_une_table(ok, "export const VAT_CODE_FORM_BOX_LABELS"),
+        Ok(vec!["200".to_string()])
+    );
+    // Témoins rouges : table absente, suffixe d'une autre forme, commentaire dans le bloc.
+    assert!(libelles_d_une_table(ok, "export const VAT_CODE_KIND_LABELS").is_err());
+    assert!(
+        libelles_d_une_table(
+            "export const T = {\n\tsale: [SUFFIXE, 'A'],\n};",
+            "export const T"
+        )
+        .is_err()
+    );
+    assert!(
+        libelles_d_une_table(
+            "export const T = {\n\t// x\n\tsale: ['sale', 'A'],\n};",
+            "export const T"
+        )
+        .is_err()
+    );
+}
+
+/// **G32** (Story tva1-1b, #394, AC-2) — les trois tables de libellés de l'écran des codes
+/// TVA (`vat-codes-labels.ts`) ont exactement les valeurs des ensembles fermés du serveur,
+/// dans les deux sens : `VatCodeKind::ALL`, les chiffres de `form_boxes()` (sans 200, total
+/// que le décompte calcule, Story 81-6) ; et, Story 81-6 (AC-6, C-6-6), la table des méthodes
+/// de l'assistant partagé (`lib/shared/utils/vat-method-label.ts`, famille `vat-method-`),
+/// `VatMethod::ALL` : **chaque table est lue dans son fichier**, par le même contrôle. Le
+/// suffixe de clé est la valeur à tirets (`net_tax_rate` → `net-tax-rate`), et chaque clé
+/// existe dans les quatre catalogues.
+#[test]
+fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
+    use kesh_core::accounting::vat_codes::{VatCodeKind, VatMethod};
+    use std::collections::BTreeSet;
+
+    let chiffres: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| k.form_boxes().iter().map(|b| b.to_string()))
+        .collect();
+    let tables: [(&str, &str, BTreeSet<String>, &str); 3] = [
+        (
+            TABLE_DES_LIBELLES_CODES,
+            "export const VAT_CODE_KIND_LABELS",
+            VatCodeKind::ALL
+                .iter()
+                .map(|k| k.as_str().to_string())
+                .collect(),
+            "vat-codes-kind-",
+        ),
+        (
+            TABLE_DES_LIBELLES_METHODES,
+            "export const VAT_METHOD_LABELS",
+            VatMethod::ALL
+                .iter()
+                .map(|m| m.as_str().to_string())
+                .collect(),
+            "vat-method-",
+        ),
+        (
+            TABLE_DES_LIBELLES_CODES,
+            "export const VAT_CODE_FORM_BOX_LABELS",
+            chiffres,
+            "vat-codes-box-",
+        ),
+    ];
+    let catalogues: Vec<(&str, HashMap<String, String>)> = ["fr-CH", "de-CH", "it-CH", "en-CH"]
+        .into_iter()
+        .map(|l| (l, catalogue(l)))
+        .collect();
+    let mut ecarts = Vec::new();
+    for (fichier, ouverture, serveur, famille) in tables {
+        let lues = libelles_d_une_table(&lire(fichier), ouverture)
+            .unwrap_or_else(|e| panic!("G32 — {fichier} : {e}"));
+        let table: BTreeSet<String> = lues.iter().map(|(k, _)| k.clone()).collect();
+        assert_eq!(table.len(), lues.len(), "G32 — clé en double : {lues:?}");
+        for v in serveur.difference(&table) {
+            ecarts.push(format!("{famille} : valeur du serveur sans libellé {v}"));
+        }
+        for v in table.difference(&serveur) {
+            ecarts.push(format!("{famille} : libellé sans valeur du serveur {v}"));
+        }
+        for (cle, suffixe) in &lues {
+            if *suffixe != cle.replace('_', "-") {
+                ecarts.push(format!("{famille} : suffixe « {suffixe} » pour {cle}"));
+            }
+            let cle_i18n = format!("{famille}{suffixe}");
+            for (locale, cat) in &catalogues {
+                if !cat.contains_key(&cle_i18n) {
+                    ecarts.push(format!("{locale} : clé {cle_i18n} absente"));
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G32 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
     );
 }

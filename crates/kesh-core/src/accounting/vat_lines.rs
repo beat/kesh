@@ -1,0 +1,765 @@
+//! Lignes d'écriture codées TVA (Story tva1-4a, #396) — types purs, sans I/O.
+//!
+//! Une ligne d'écriture peut porter un code TVA, son **rôle** (base ou TVA, et
+//! leurs variantes différées du mode « contre-prestations reçues »), le
+//! **groupe** qui lie une ligne de TVA à sa base dans l'écriture, et, pour une
+//! ligne de TVA sans base dans l'écriture, la **base déclarée** (CHF, positive ;
+//! le sens vient du côté de la ligne).
+//!
+//! `kesh-db` réutilise ces types sans copie (la colonne `vat_role` se lit en
+//! `Option<String>` et se lie par [`VatLineRole::as_str`]).
+//!
+//! **Story tva1-4b** y ajoute les fonctions pures de fond, **réemployables** par
+//! toute route qui code des lignes (choix C-0-6 : l'Epic 82 les appelle par ces
+//! noms) :
+//!
+//! - [`proposer_code`] — le code proposé pour une ligne (saisi, article, défaut
+//!   du compte, son équivalent pour la méthode en vigueur) ;
+//! - [`controler_lignes`] — les dix refus d'une écriture codée ([`CodeRefusTva`],
+//!   dans l'ordre de l'AC-4) puis ses avertissements base × taux
+//!   ([`AvertissementTva`]) ;
+//! - [`scinder_tva`] — la part déductible et la part non déductible d'une TVA ;
+//! - [`tva_attendue`] — l'attendu de l'avertissement (base × taux, part
+//!   déductible pour un compte d'impôt préalable).
+//!
+//! Ils ne lisent rien : le réglage de la date, les codes et les taux leur sont
+//! donnés par l'appelant (`kesh-db`, dans la transaction de l'écriture).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+use serde::{Deserialize, Serialize};
+
+use crate::accounting::juridiction::Juridiction;
+use crate::accounting::vat::line_vat_amount;
+use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
+use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
+use crate::chart_of_accounts::{AccountRole, AccountType};
+
+/// Rôle TVA d'une ligne d'écriture. Les quatre valeurs sont déclarées dès
+/// TVA-1 (principe 7 de la conception) ; les deux différées servent le mode
+/// « contre-prestations reçues » (TVA-7) et sont refusées par l'API d'ici là.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VatLineRole {
+    /// Ligne de base (chiffre d'affaires ou charge soumis à la TVA).
+    Base,
+    /// Ligne de TVA (TVA due ou impôt préalable).
+    Tax,
+    /// Ligne de base, mode « contre-prestations reçues ».
+    BaseDeferred,
+    /// Ligne de TVA, mode « contre-prestations reçues ».
+    TaxDeferred,
+}
+
+impl VatLineRole {
+    /// Les quatre rôles, dans l'ordre de déclaration.
+    pub const ALL: [VatLineRole; 4] =
+        [Self::Base, Self::Tax, Self::BaseDeferred, Self::TaxDeferred];
+
+    /// La valeur stockée en base et échangée par l'API (`base`, `tax`,
+    /// `base_deferred`, `tax_deferred`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Base => "base",
+            Self::Tax => "tax",
+            Self::BaseDeferred => "base_deferred",
+            Self::TaxDeferred => "tax_deferred",
+        }
+    }
+
+    /// `true` pour un rôle de ligne de TVA (`tax`, `tax_deferred`) — seul
+    /// rôle qui admet une base déclarée.
+    pub fn is_tax(&self) -> bool {
+        matches!(self, Self::Tax | Self::TaxDeferred)
+    }
+
+    /// `true` pour un rôle du mode « contre-prestations reçues ».
+    pub fn is_deferred(&self) -> bool {
+        matches!(self, Self::BaseDeferred | Self::TaxDeferred)
+    }
+}
+
+impl std::str::FromStr for VatLineRole {
+    type Err = String;
+    /// Lecture **à l'octet** : `Tax` ou `BASE` sont refusés, comme par la
+    /// contrainte `chk_jel_vat_role`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .iter()
+            .find(|r| r.as_str() == s)
+            .copied()
+            .ok_or_else(|| format!("VatLineRole inconnu : {s}"))
+    }
+}
+
+/// Attributs TVA d'une ligne d'écriture. Absent (`None` au champ de la ligne) =
+/// ligne sans TVA, qui se comporte exactement comme avant la Story tva1-4a.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineVat {
+    /// Le code TVA (`vat_codes.id`).
+    pub code_id: i64,
+    /// Le rôle de la ligne.
+    pub role: VatLineRole,
+    /// Le groupe, propre à l'écriture, qui lie une ligne de TVA à sa base
+    /// (1 à 999, contrôlé par l'API et par `chk_jel_vat_group`).
+    pub group: i16,
+    /// Base déclarée d'une ligne de TVA sans base dans l'écriture (CHF,
+    /// positive) ; `None` sinon.
+    pub base_amount: Option<Decimal>,
+}
+
+// ---------------------------------------------------------------------------
+// Story tva1-4b — codes lus, proposition, contrôles, scission
+// ---------------------------------------------------------------------------
+
+/// Ce que les contrôles et la proposition lisent d'un code TVA, construit par le
+/// dépôt depuis `VatCode` (`kind()`, `methods()`, `juridiction()`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeLu {
+    /// Le genre du code.
+    pub kind: VatCodeKind,
+    /// La juridiction du code (Story 81-1c, AC-7) : `CH` pour le décompte
+    /// suisse ; une autre juridiction n'existe aujourd'hui qu'en fixture.
+    pub jurisdiction: Juridiction,
+    /// La catégorie de taux (`vat_rates.category`), `None` pour un code sans taux.
+    pub rate_category: Option<String>,
+    /// Les méthodes pour lesquelles le code est valide.
+    pub methods: MethodSet,
+    /// `false` pour un code désactivé.
+    pub active: bool,
+    /// Part déductible de l'impôt préalable, en pourcent (100 = tout).
+    pub deductible_pct: Decimal,
+}
+
+impl CodeLu {
+    /// `true` pour un code **imposable ou d'impôt préalable** (rang 3 de l'AC-4,
+    /// C-4-16) : une vente avec catégorie de taux, un achat, une acquisition, une
+    /// correction. Un tel code n'a pas de sens à une date non assujettie ; un
+    /// code hors champ (`outside`) ou une vente sans catégorie (220, 230…) en a.
+    ///
+    /// **Faux pour un code d'une autre juridiction que `CH`** (Story 81-1c,
+    /// AC-7.2, Q-1c-5) : l'assujettissement **suisse** ne juge pas un code
+    /// étranger ; son inscription étrangère le jugera quand les codes étrangers
+    /// existeront.
+    pub fn exige_l_assujettissement(&self) -> bool {
+        if !self.jurisdiction.est_suisse() {
+            return false;
+        }
+        match self.kind {
+            VatCodeKind::Sale => self.rate_category.is_some(),
+            VatCodeKind::Purchase | VatCodeKind::Acquisition | VatCodeKind::Correction => true,
+            VatCodeKind::Outside => false,
+        }
+    }
+}
+
+/// D'où vient un code proposé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceProposition {
+    /// Le code saisi sur la ligne.
+    Saisi,
+    /// Le code de l'article (documents, dès TVA-5).
+    Article,
+    /// Le code par défaut du compte.
+    Compte,
+    /// L'équivalent du défaut du compte pour la méthode en vigueur.
+    Equivalence,
+}
+
+impl SourceProposition {
+    /// Représentation JSON (`source` de `GET /vat-codes/proposal`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Saisi => "entered",
+            Self::Article => "article",
+            Self::Compte => "account",
+            Self::Equivalence => "equivalence",
+        }
+    }
+}
+
+/// Le code proposé et sa source ; les deux `None` = aucune proposition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proposition {
+    pub code_id: Option<i64>,
+    pub source: Option<SourceProposition>,
+}
+
+impl Proposition {
+    /// Aucune proposition.
+    pub const AUCUNE: Proposition = Proposition {
+        code_id: None,
+        source: None,
+    };
+}
+
+/// Ce dont la proposition a besoin, lu par l'appelant.
+#[derive(Debug, Clone, Copy)]
+pub struct EntreeProposition<'a> {
+    /// Le code saisi sur la ligne.
+    pub saisi: Option<i64>,
+    /// Le code de l'article — toujours `None` jusqu'à TVA-5 (le paramètre
+    /// existe pour l'ordre).
+    pub article: Option<i64>,
+    /// Le défaut du compte : son identifiant et ce qu'on en lit.
+    pub defaut: Option<(i64, &'a CodeLu)>,
+    /// Les équivalences du défaut : méthode, code cible, et ce qu'on lit du
+    /// code cible.
+    pub equivalences: &'a [(VatMethod, i64, CodeLu)],
+    /// Le statut TVA de la société à la date.
+    pub statut: &'a StatutTva,
+}
+
+/// Le code proposé pour une ligne (AC-2, conception § 1.3) : le saisi l'emporte ;
+/// sinon l'article ; sinon le défaut du compte **s'il est actif et valide pour la
+/// méthode** en vigueur à la date ; sinon son équivalent actif et valide pour
+/// cette méthode ; sinon rien. Société **non assujettie** à la date : le défaut
+/// n'est proposé que s'il est actif et admis hors assujettissement
+/// ([`CodeLu::exige_l_assujettissement`] faux), jamais son équivalent. La
+/// proposition ne propose donc jamais un code que les rangs 1 à 4 de
+/// [`controler_lignes`] refuseraient (C-4b-v1-3) — hors code saisi ou
+/// d'article, rendus tels quels ; les rangs 5 à 10 tiennent à la ligne et à
+/// l'écriture, non au code, et ne se prévoient pas ici.
+pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
+    let propose = |id: i64, source| Proposition {
+        code_id: Some(id),
+        source: Some(source),
+    };
+    if let Some(id) = entree.saisi {
+        return propose(id, SourceProposition::Saisi);
+    }
+    if let Some(id) = entree.article {
+        return propose(id, SourceProposition::Article);
+    }
+    let Some((defaut_id, defaut)) = entree.defaut else {
+        return Proposition::AUCUNE;
+    };
+    match entree.statut {
+        StatutTva::NonAssujetti { .. } => {
+            if defaut.active && !defaut.exige_l_assujettissement() {
+                propose(defaut_id, SourceProposition::Compte)
+            } else {
+                Proposition::AUCUNE
+            }
+        }
+        StatutTva::Assujetti { reglage, .. } => {
+            let methode = reglage.method;
+            if defaut.active && defaut.methods.contains(methode) {
+                return propose(defaut_id, SourceProposition::Compte);
+            }
+            entree
+                .equivalences
+                .iter()
+                .find(|(m, _, cible)| {
+                    *m == methode && cible.active && cible.methods.contains(methode)
+                })
+                .map_or(Proposition::AUCUNE, |(_, id, _)| {
+                    propose(*id, SourceProposition::Equivalence)
+                })
+        }
+    }
+}
+
+/// Le motif d'un refus de fond d'une ligne codée (AC-4), dans l'ordre des rangs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CodeRefusTva {
+    /// Rang 1 — code inconnu ou d'une autre société.
+    CodeNotFound,
+    /// Rang 2 — code inactif (sauf, au `PUT`, s'il était déjà porté).
+    CodeInactive,
+    /// Rang 3 — date non assujettie et code imposable ou d'impôt préalable.
+    NotRegistered,
+    /// Rang 4 — code non valide pour la méthode de l'année.
+    NotValidForMethod,
+    /// Rang 5 — ligne de TVA en TDFN ou en taux forfaitaire.
+    TaxLineNotAllowed,
+    /// Rang 6 — ligne de TVA hors compte de TVA.
+    TaxLineNotOnVatAccount,
+    /// Rang 6 bis (Story 81-1c, AC-7.6) — ligne de TVA sur un compte de TVA de
+    /// l'autre juridiction (code `CH` sur un compte de TVA étrangère, code
+    /// étranger sur un compte de TVA suisse ou différé).
+    TaxLineJurisdictionMismatch,
+    /// Rang 7 — ligne de base sur un compte de TVA.
+    BaseLineOnVatAccount,
+    /// Rang 8 — code de vente au débit d'une charge.
+    SaleCodeOnExpenseDebit,
+    /// Rang 9 — deux codes dans un même groupe.
+    GroupMixedCodes,
+    /// Rang 10 — ligne de TVA sans base dans un groupe sans ligne de base.
+    TaxLineWithoutBase,
+}
+
+impl CodeRefusTva {
+    /// Le code d'erreur de l'API.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::CodeNotFound => "VAT_CODE_NOT_FOUND",
+            Self::CodeInactive => "VAT_CODE_INACTIVE",
+            Self::NotRegistered => "VAT_CODE_NOT_REGISTERED",
+            Self::NotValidForMethod => "VAT_CODE_NOT_VALID_FOR_METHOD",
+            Self::TaxLineNotAllowed => "VAT_TAX_LINE_NOT_ALLOWED",
+            Self::TaxLineNotOnVatAccount => "VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT",
+            Self::TaxLineJurisdictionMismatch => "VAT_TAX_LINE_JURISDICTION_MISMATCH",
+            Self::BaseLineOnVatAccount => "VAT_BASE_LINE_ON_VAT_ACCOUNT",
+            Self::SaleCodeOnExpenseDebit => "VAT_SALE_CODE_ON_EXPENSE_DEBIT",
+            Self::GroupMixedCodes => "VAT_GROUP_MIXED_CODES",
+            Self::TaxLineWithoutBase => "VAT_TAX_LINE_WITHOUT_BASE",
+        }
+    }
+
+    /// `true` pour un refus de groupe (rangs 9 et 10), qui porte `groupe`.
+    pub fn est_de_groupe(&self) -> bool {
+        matches!(self, Self::GroupMixedCodes | Self::TaxLineWithoutBase)
+    }
+}
+
+/// Un refus de fond : le premier rencontré dans l'ordre de l'AC-4.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusTva {
+    pub code: CodeRefusTva,
+    /// Rang 1-based de la ligne dans la requête (pour un refus de groupe : la
+    /// première ligne du groupe).
+    pub ligne: usize,
+    /// Le groupe, pour les refus de groupe (rangs 9 et 10).
+    pub groupe: Option<i16>,
+    /// Le motif du non-assujettissement (rang 3).
+    pub motif_non_assujetti: Option<MotifNonAssujetti>,
+}
+
+/// Une ligne d'écriture telle que les contrôles la lisent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneACoder {
+    /// Rang 1-based dans la requête.
+    pub rang: usize,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Les attributs TVA ; `None` = ligne sans TVA (ignorée).
+    pub vat: Option<LineVat>,
+    /// Le rôle du compte.
+    pub role: Option<AccountRole>,
+    /// Le type du compte.
+    pub account_type: AccountType,
+}
+
+/// Le code d'un avertissement de TVA (AC-5) — ce n'est pas une erreur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeAvertissementTva {
+    /// La TVA s'écarte de base × taux.
+    AmountDeviation,
+    /// Aucun taux de la catégorie à la date.
+    RateMissingAtDate,
+}
+
+impl CodeAvertissementTva {
+    /// Représentation JSON.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::AmountDeviation => "VAT_AMOUNT_DEVIATION",
+            Self::RateMissingAtDate => "VAT_RATE_MISSING_AT_DATE",
+        }
+    }
+}
+
+/// Un avertissement de TVA d'une écriture (AC-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvertissementTva {
+    pub code: CodeAvertissementTva,
+    /// Rang 1-based de la ligne.
+    pub ligne: usize,
+    pub groupe: i16,
+    /// L'attendu (`VAT_AMOUNT_DEVIATION`).
+    pub attendu: Option<Decimal>,
+    /// Le montant trouvé (`VAT_AMOUNT_DEVIATION`).
+    pub trouve: Option<Decimal>,
+    /// La catégorie sans taux (`VAT_RATE_MISSING_AT_DATE`).
+    pub categorie: Option<String>,
+}
+
+/// La condition d'entrée des contrôles de fond (AC-4) : au moins une ligne
+/// porte `vat`, et l'écriture n'est pas une contre-passation (C-4-10 : elle
+/// recopie les attributs sans contrôle). **Seule** cette condition ouvre les
+/// lectures du réglage, des codes et des taux : une écriture sans TVA ne lit
+/// rien de neuf.
+pub fn controle_tva_requis<'a>(
+    vats: impl IntoIterator<Item = Option<&'a LineVat>>,
+    contre_passation: bool,
+) -> bool {
+    !contre_passation && vats.into_iter().any(|v| v.is_some())
+}
+
+/// Le montant d'une ligne, ou d'un ensemble de lignes : `|Σ (débit − crédit)|`.
+fn montant<'a>(lignes: impl IntoIterator<Item = &'a LigneACoder>) -> Decimal {
+    lignes
+        .into_iter()
+        .map(|l| l.debit - l.credit)
+        .sum::<Decimal>()
+        .abs()
+}
+
+/// `true` pour un rôle de compte de TVA (rang 7 : les six, différés et
+/// étrangers compris — Story 81-1c, AC-7.7).
+fn est_compte_de_tva(role: Option<AccountRole>) -> bool {
+    est_compte_de_tva_suisse(role) || est_compte_de_tva_etrangere(role)
+}
+
+/// `true` pour un compte de TVA suisse, différé compris.
+fn est_compte_de_tva_suisse(role: Option<AccountRole>) -> bool {
+    matches!(
+        role,
+        Some(
+            AccountRole::VatPayable
+                | AccountRole::VatRecoverable
+                | AccountRole::VatPayableDeferred
+                | AccountRole::VatRecoverableDeferred
+        )
+    )
+}
+
+/// `true` pour un compte de TVA étrangère (Story 81-1c).
+fn est_compte_de_tva_etrangere(role: Option<AccountRole>) -> bool {
+    matches!(
+        role,
+        Some(AccountRole::ForeignVatPayable | AccountRole::ForeignVatRecoverable)
+    )
+}
+
+/// `true` pour le côté de l'impôt préalable (`VatRecoverable`, différé
+/// compris, et `ForeignVatRecoverable` — Story 81-1c, AC-7.8) ; tout autre
+/// compte — la TVA due, différée ou étrangère comprise — est du côté de la TVA
+/// due (AC-5 : chaque côté se compare séparément).
+///
+/// Les bras différés sont **inatteignables à l'avertissement** tant que le rang
+/// 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` (pour
+/// un code suisse) ou `ForeignVatPayable` et `ForeignVatRecoverable` (pour un
+/// code étranger) : une ligne sur un rôle différé est refusée avant d'être
+/// comparée. Ils ne sont là que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
+fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
+    matches!(
+        role,
+        Some(
+            AccountRole::VatRecoverable
+                | AccountRole::VatRecoverableDeferred
+                | AccountRole::ForeignVatRecoverable
+        )
+    )
+}
+
+/// Les rangs 1 à 8 d'une ligne codée (6 bis compris, Story 81-1c).
+fn refus_de_ligne(
+    l: &LigneACoder,
+    v: &LineVat,
+    statut: &StatutTva,
+    codes: &HashMap<i64, CodeLu>,
+    codes_avant: &HashSet<i64>,
+) -> Option<RefusTva> {
+    let refus = |code, motif| {
+        Some(RefusTva {
+            code,
+            ligne: l.rang,
+            groupe: None,
+            motif_non_assujetti: motif,
+        })
+    };
+    let Some(c) = codes.get(&v.code_id) else {
+        return refus(CodeRefusTva::CodeNotFound, None);
+    };
+    if !c.active && !codes_avant.contains(&v.code_id) {
+        return refus(CodeRefusTva::CodeInactive, None);
+    }
+    let methode = match statut {
+        StatutTva::NonAssujetti { motif } => {
+            if c.exige_l_assujettissement() {
+                return refus(CodeRefusTva::NotRegistered, Some(*motif));
+            }
+            None
+        }
+        StatutTva::Assujetti { reglage, .. } => Some(reglage.method),
+    };
+    if let Some(m) = methode {
+        if !c.methods.contains(m) {
+            return refus(CodeRefusTva::NotValidForMethod, None);
+        }
+        // Rang 5 pour un code `CH` seulement (Story 81-1c, AC-7.4) : en TDFN ou
+        // en taux forfaitaire, la ligne de TVA d'un code étranger est admise
+        // (note sur la TVA étrangère, § 5.3).
+        if v.role.is_tax()
+            && c.jurisdiction.est_suisse()
+            && matches!(m, VatMethod::NetTaxRate | VatMethod::FlatRate)
+        {
+            return refus(CodeRefusTva::TaxLineNotAllowed, None);
+        }
+    }
+    if v.role.is_tax() {
+        // Rangs 6 et 6 bis, par juridiction (Story 81-1c, AC-7.5, AC-7.6) : une
+        // ligne de TVA d'un code `CH` va sur `VatPayable` ou `VatRecoverable`
+        // (les comptes différés restant à TVA-7 : rang 6), celle d'un code
+        // étranger sur un compte de TVA étrangère ; un compte de TVA de l'autre
+        // juridiction rend le rang 6 bis, tout autre compte le rang 6.
+        let (admis, autre_juridiction) = if c.jurisdiction.est_suisse() {
+            (
+                matches!(
+                    l.role,
+                    Some(AccountRole::VatPayable | AccountRole::VatRecoverable)
+                ),
+                est_compte_de_tva_etrangere(l.role),
+            )
+        } else {
+            (
+                est_compte_de_tva_etrangere(l.role),
+                est_compte_de_tva_suisse(l.role),
+            )
+        };
+        if !admis {
+            return refus(
+                if autre_juridiction {
+                    CodeRefusTva::TaxLineJurisdictionMismatch
+                } else {
+                    CodeRefusTva::TaxLineNotOnVatAccount
+                },
+                None,
+            );
+        }
+    }
+    if !v.role.is_tax() && est_compte_de_tva(l.role) {
+        return refus(CodeRefusTva::BaseLineOnVatAccount, None);
+    }
+    if c.kind == VatCodeKind::Sale && l.debit > l.credit && l.account_type == AccountType::Expense {
+        return refus(CodeRefusTva::SaleCodeOnExpenseDebit, None);
+    }
+    None
+}
+
+/// Les avertissements d'un groupe (AC-5), dans l'ordre des lignes.
+fn avertissements_du_groupe(
+    groupe: i16,
+    lignes: &[(&LigneACoder, &LineVat)],
+    c: &CodeLu,
+    statut: &StatutTva,
+    taux: &TauxALaDate,
+) -> Vec<AvertissementTva> {
+    let Some(categorie) = c.rate_category.as_deref() else {
+        return Vec::new();
+    };
+    let bases: Vec<&LigneACoder> = lignes
+        .iter()
+        .filter(|(_, v)| !v.role.is_tax())
+        .map(|(l, _)| *l)
+        .collect();
+    let impots: Vec<(&LigneACoder, &LineVat)> = lignes
+        .iter()
+        .filter(|(_, v)| v.role.is_tax())
+        .copied()
+        .collect();
+    let effective = matches!(
+        statut,
+        StatutTva::Assujetti { reglage, .. } if reglage.method == VatMethod::Effective
+    );
+    // Rien à comparer : pas de ligne de TVA, et hors méthode effective (en TDFN
+    // et en taux forfaitaire, la ligne de TVA n'existe pas, § 1.4).
+    if impots.is_empty() && !effective {
+        return Vec::new();
+    }
+    let premiere = impots.first().map(|(l, _)| *l).or(bases.first().copied());
+    let Some(premiere) = premiere else {
+        return Vec::new();
+    };
+    let Some(taux) = taux
+        .get(&(c.jurisdiction, categorie.to_string()))
+        .copied()
+        .flatten()
+    else {
+        return vec![AvertissementTva {
+            code: CodeAvertissementTva::RateMissingAtDate,
+            ligne: premiere.rang,
+            groupe,
+            attendu: None,
+            trouve: None,
+            categorie: Some(categorie.to_string()),
+        }];
+    };
+    // La part déductible ne vaut que du côté de l'impôt préalable.
+    let pct = |sur_impot_prealable: bool| {
+        (sur_impot_prealable && c.deductible_pct < dec!(100)).then_some(c.deductible_pct)
+    };
+    let mut sortie = Vec::new();
+    let mut ecart = |ligne: &LigneACoder, attendu: Decimal, trouve: Decimal, tolerance| {
+        if (attendu - trouve).abs() > tolerance {
+            sortie.push(AvertissementTva {
+                code: CodeAvertissementTva::AmountDeviation,
+                ligne: ligne.rang,
+                groupe,
+                attendu: Some(attendu),
+                trouve: Some(trouve),
+                categorie: None,
+            });
+        }
+    };
+    let centime = dec!(0.01);
+    let base_des_lignes = montant(bases.iter().copied());
+    if impots.is_empty() {
+        // Groupe imposable sans ligne de TVA, en effective : la TVA oubliée.
+        // L'attendu est celui du seul côté de l'impôt préalable (part
+        // déductible appliquée), même pour une acquisition dont la TVA due est
+        // entière (revue de code P2, L2, C-4b-rp2-1).
+        let attendu = tva_attendue(base_des_lignes, taux, pct(true));
+        if !attendu.is_zero() {
+            ecart(premiere, attendu, Decimal::ZERO, Decimal::ZERO);
+        }
+        return sortie;
+    }
+    // Une ligne à base déclarée se compare seule, à sa base.
+    for (l, v) in impots.iter().filter(|(_, v)| v.base_amount.is_some()) {
+        let base = v.base_amount.unwrap_or_default();
+        ecart(
+            l,
+            tva_attendue(base, taux, pct(est_cote_impot_prealable(l.role))),
+            montant([*l]),
+            centime,
+        );
+    }
+    // Les autres à la somme des lignes de base, **côté par côté** (revue de
+    // code P1, M1, C-4b-rp1-1) : les lignes de TVA due ensemble, celles
+    // d'impôt préalable ensemble, chacune avec sa propre part déductible.
+    // Une acquisition porte les deux côtés, de sens opposés : leur somme
+    // vaudrait zéro, et deux attendus différents dès que la part déductible
+    // est inférieure à 100 %.
+    let n = Decimal::from(bases.len().max(1));
+    for cote_prealable in [false, true] {
+        let cote: Vec<&LigneACoder> = impots
+            .iter()
+            .filter(|(l, v)| {
+                v.base_amount.is_none() && est_cote_impot_prealable(l.role) == cote_prealable
+            })
+            .map(|(l, _)| *l)
+            .collect();
+        if let Some(premiere) = cote.first() {
+            ecart(
+                premiere,
+                tva_attendue(base_des_lignes, taux, pct(cote_prealable)),
+                montant(cote.iter().copied()),
+                centime * n,
+            );
+        }
+    }
+    sortie.sort_by_key(|a| a.ligne);
+    sortie
+}
+
+/// Le taux à la date **par juridiction et catégorie** (`None` = aucun taux de la
+/// catégorie à la date) : la table des avertissements de [`controler_lignes`]
+/// (Story 81-1c, AC-7.8 — le taux d'un code se lit dans **sa** juridiction).
+pub type TauxALaDate = HashMap<(Juridiction, String), Option<Decimal>>;
+
+/// Les dix refus de fond (AC-4, plus le rang 6 bis de la Story 81-1c) puis les
+/// avertissements base × taux (AC-5) d'une écriture codée.
+///
+/// - `codes` : les codes lus (un code absent de la table = rang 1) ;
+/// - `codes_avant` : les codes des lignes de l'écriture **avant** la
+///   modification (vide à la création ; exception du rang 2, C-4-15) ;
+/// - `taux` : le taux à la date **par juridiction et catégorie** ([`TauxALaDate`]).
+///
+/// **Ordre** : les rangs 1 à 8 ligne par ligne dans l'ordre de la requête,
+/// puis les rangs 9 et 10 groupe par groupe (numéro croissant). Le premier
+/// refus est rendu. Les avertissements se rangent groupe par groupe, puis dans
+/// l'ordre des lignes.
+pub fn controler_lignes(
+    lignes: &[LigneACoder],
+    statut: &StatutTva,
+    codes: &HashMap<i64, CodeLu>,
+    codes_avant: &HashSet<i64>,
+    taux: &TauxALaDate,
+) -> Result<Vec<AvertissementTva>, RefusTva> {
+    // Rangs 1 à 8, ligne par ligne.
+    let codees: Vec<(&LigneACoder, &LineVat)> = lignes
+        .iter()
+        .filter_map(|l| l.vat.as_ref().map(|v| (l, v)))
+        .collect();
+    for (l, v) in &codees {
+        if let Some(r) = refus_de_ligne(l, v, statut, codes, codes_avant) {
+            return Err(r);
+        }
+    }
+    // Rangs 9 et 10, groupe par groupe (numéro croissant).
+    let mut groupes: BTreeMap<i16, Vec<(&LigneACoder, &LineVat)>> = BTreeMap::new();
+    for (l, v) in &codees {
+        groupes.entry(v.group).or_default().push((l, v));
+    }
+    for (g, membres) in &groupes {
+        let premiere = membres[0].0.rang;
+        let refus = |code| RefusTva {
+            code,
+            ligne: premiere,
+            groupe: Some(*g),
+            motif_non_assujetti: None,
+        };
+        let code0 = membres[0].1.code_id;
+        if membres.iter().any(|(_, v)| v.code_id != code0) {
+            return Err(refus(CodeRefusTva::GroupMixedCodes));
+        }
+        let a_une_base = membres.iter().any(|(_, v)| !v.role.is_tax());
+        if !a_une_base
+            && membres
+                .iter()
+                .any(|(_, v)| v.role.is_tax() && v.base_amount.is_none())
+        {
+            return Err(refus(CodeRefusTva::TaxLineWithoutBase));
+        }
+    }
+    // Avertissements, groupe par groupe (le code du groupe est unique et connu :
+    // rangs 1 et 9).
+    let mut sortie = Vec::new();
+    for (g, membres) in &groupes {
+        if let Some(c) = codes.get(&membres[0].1.code_id) {
+            sortie.extend(avertissements_du_groupe(*g, membres, c, statut, taux));
+        }
+    }
+    Ok(sortie)
+}
+
+/// Scinde une TVA d'achat en part déductible et part non déductible (conception
+/// § 3.1, #393) : part déductible = [`line_vat_amount`]`(montant, pct)` (arrondi
+/// au centime, demi loin de zéro), part non déductible = le reste. La somme est
+/// exacte.
+pub fn scinder_tva(montant: Decimal, deductible_pct: Decimal) -> (Decimal, Decimal) {
+    let deductible = line_vat_amount(montant, deductible_pct);
+    (deductible, montant - deductible)
+}
+
+/// L'attendu de l'avertissement base × taux (AC-5) : [`line_vat_amount`]`(base,
+/// taux)`, puis, si `deductible_pct` est donné et inférieur à 100, sa part
+/// déductible ([`scinder_tva`]).
+pub fn tva_attendue(base: Decimal, taux: Decimal, deductible_pct: Option<Decimal>) -> Decimal {
+    let attendu = line_vat_amount(base, taux);
+    match deductible_pct {
+        Some(pct) if pct < dec!(100) => scinder_tva(attendu, pct).0,
+        _ => attendu,
+    }
+}
+
+#[cfg(test)]
+#[path = "vat_lines_tests.rs"]
+mod controles_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn as_str_et_from_str_sont_reciproques_a_l_octet() {
+        for r in VatLineRole::ALL {
+            assert_eq!(r.as_str().parse::<VatLineRole>(), Ok(r));
+        }
+        for faux in ["Tax", "BASE", "vat", "", "tax "] {
+            assert!(faux.parse::<VatLineRole>().is_err(), "{faux} admis");
+        }
+    }
+
+    #[test]
+    fn roles_de_tva_et_differes() {
+        assert!(VatLineRole::Tax.is_tax() && VatLineRole::TaxDeferred.is_tax());
+        assert!(!VatLineRole::Base.is_tax() && !VatLineRole::BaseDeferred.is_tax());
+        assert!(VatLineRole::BaseDeferred.is_deferred() && VatLineRole::TaxDeferred.is_deferred());
+        assert!(!VatLineRole::Base.is_deferred() && !VatLineRole::Tax.is_deferred());
+    }
+}

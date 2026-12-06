@@ -660,7 +660,9 @@ pub enum AppError {
     /// avec `details: { line }` quand une ligne est visée.
     #[error("Requête invalide : {message}")]
     ValidationAtLine {
-        /// Message traduit.
+        /// Message traduit, ou littéral en français pour un refus de forme de
+        /// la route (attributs TVA d'une ligne, Story tva1-4a), comme
+        /// [`AppError::Validation`].
         message: String,
         /// Rang 1-based de la ligne dans le corps de l'écriture.
         line: Option<usize>,
@@ -743,6 +745,19 @@ pub enum AppError {
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
+    /// Story 67-1a (D29) — un rappel manuel daté (jour de Zurich) d'avant le dernier
+    /// rappel non annulé de son niveau. 422 `REMINDER_SENT_BEFORE_LAST`, `details` :
+    /// `{ levelNumber, lastSentAt }` (instant UTC sans fuseau, tel que stocké).
+    #[error("Rappel daté d'avant le dernier rappel de son niveau")]
+    ReminderSentBeforeLast {
+        level_number: i16,
+        last_sent_at: chrono::NaiveDateTime,
+    },
+    /// Story 67-1a (H-P2-1) — les frais saisis d'un rappel unitaire sont hors de
+    /// `[0 ; frais du niveau]` ou au-delà du centime. 400
+    /// `REMINDER_FEE_AMOUNT_INVALID`, `details` : `{ levelFee }`.
+    #[error("Frais du rappel invalides")]
+    ReminderFeeAmountInvalid { level_fee: rust_decimal::Decimal },
     /// Story 21-5a — reprise d'une facture non suspendue. 422.
     #[error("Facture non suspendue")]
     InvoiceNotPaused,
@@ -1019,6 +1034,38 @@ pub enum AppError {
     /// PROVIDER_ACCOUNT_IN_USE`, `details: { bankAccountId }`.
     #[error("Le compte bancaire {bank_account_id} porte déjà des transactions")]
     ProviderAccountInUse { bank_account_id: i64 },
+
+    /// Story tva1-1a (AC-11) — code TVA déjà pris dans la société (à la casse et
+    /// au remplissage près) → `409 VAT_CODE_DUPLICATE`, `details: { code }`.
+    #[error("Le code TVA {code} existe déjà")]
+    VatCodeDuplicate { code: String },
+
+    /// Story tva1-1a (AC-11) — code TVA employé : il ne se supprime pas, et ne
+    /// change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes → `409
+    /// VAT_CODE_IN_USE`, `details: { id }`.
+    #[error("Le code TVA {id} est employé")]
+    VatCodeInUse { id: i64 },
+
+    /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
+    /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
+    /// (mode « contre-prestations reçues ») → `400
+    /// VAT_ROLE_DEFERRED_NOT_SUPPORTED`, `details: { line }` (rang 1-based).
+    #[error("Rôle TVA différé non pris en charge (ligne {line})")]
+    VatRoleDeferredNotSupported { line: usize },
+
+    /// Story tva1-3 (AC-12) — refus de droit d'un réglage TVA :
+    /// `400 VAT_PERIODICITY_INCOMPATIBLE`, `400 VAT_FLAT_RATE_NOT_ALLOWED`,
+    /// `409 VAT_REGISTRATION_OVERLAP`, `409 VAT_YEAR_FILED`. Message en français
+    /// littéral (la règle et sa source), comme `routes/vat.rs` ; l'écran traduit
+    /// par le code.
+    #[error("Réglage TVA refusé : {0}")]
+    VatSettingsRefused(kesh_core::accounting::vat_settings::Refus),
+
+    /// Story tva1-3 (AC-11) — une mutation réelle dont un avertissement rendu est
+    /// de nature `exception` exige un motif → `400 VAT_SETTINGS_REASON_REQUIRED`,
+    /// `details: { warnings }`.
+    #[error("Un motif est exigé")]
+    VatSettingsReasonRequired { warnings: serde_json::Value },
 
     /// Import : aucun compte bancaire non archivé n'est le solde de ce compte du
     /// prestataire → `404 PROVIDER_ACCOUNT_NOT_FOUND`, `details: { account }`.
@@ -1939,6 +1986,100 @@ fn line_message(key: &str, line: usize, suite: &str) -> String {
     t_args(key, &format!("Ligne {line} : {suite}"), &args)
 }
 
+/// Story tva1-4b (AC-4) — statut, code, message traduit et `details` d'un refus
+/// de fond d'une écriture codée ([`DbError::VatLineRefused`]). `None` pour
+/// toute autre variante. Une seule table pour la réponse HTTP et pour un futur
+/// `FailedProposal` (patron de [`fx_db_refusal`]).
+///
+/// `details` : `{ line }`, plus `group` pour les refus de groupe (rangs 9 et
+/// 10) et `reason` (`not_registered` / `year_not_set`) pour le rang 3, qui a
+/// deux messages (C-4b-v1-2) : une société inscrite dont l'année n'est pas
+/// réglée ne doit pas lire qu'elle n'est pas assujettie.
+pub(crate) fn vat_line_db_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_core::accounting::vat_lines::CodeRefusTva as C;
+    use kesh_core::accounting::vat_settings::MotifNonAssujetti;
+    let DbError::VatLineRefused(r) = e else {
+        return None;
+    };
+    let line = r.ligne;
+    let mut details = serde_json::json!({ "line": line });
+    let par_ligne = |key: &str, suite: &str| line_message(key, line, suite);
+    let message = match r.code {
+        C::CodeNotFound => par_ligne(
+            "error-vat-line-code-not-found",
+            "code TVA inconnu dans la société.",
+        ),
+        C::CodeInactive => par_ligne("error-vat-line-code-inactive", "ce code TVA est désactivé."),
+        C::NotRegistered => {
+            let motif = r
+                .motif_non_assujetti
+                .unwrap_or(MotifNonAssujetti::HorsInscription);
+            details["reason"] = motif.as_str().into();
+            match motif {
+                MotifNonAssujetti::HorsInscription => par_ligne(
+                    "error-vat-line-not-registered",
+                    "la société n’est pas assujettie à la TVA à cette date ; ce code TVA ne s’y emploie pas.",
+                ),
+                MotifNonAssujetti::AnneeNonReglee => par_ligne(
+                    "error-vat-line-year-not-set",
+                    "l’année n’est pas réglée dans Paramètres → TVA ; ce code TVA ne s’y emploie pas.",
+                ),
+            }
+        }
+        C::NotValidForMethod => par_ligne(
+            "error-vat-line-code-not-valid-for-method",
+            "ce code TVA n’est pas valide pour la méthode de décompte de l’année.",
+        ),
+        C::TaxLineNotAllowed => par_ligne(
+            "error-vat-line-tax-line-not-allowed",
+            "la méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA.",
+        ),
+        C::TaxLineNotOnVatAccount => par_ligne(
+            "error-vat-line-tax-line-not-on-vat-account",
+            "une ligne de TVA se passe sur un compte de TVA due ou d’impôt préalable de la juridiction de son code.",
+        ),
+        // Story 81-1c (AC-7.6) — rang 6 bis.
+        C::TaxLineJurisdictionMismatch => par_ligne(
+            "error-vat-line-tax-line-jurisdiction-mismatch",
+            "une ligne de TVA se passe sur un compte de TVA de la même juridiction que son code (TVA suisse ou TVA étrangère).",
+        ),
+        C::BaseLineOnVatAccount => par_ligne(
+            "error-vat-line-base-line-on-vat-account",
+            "une ligne de base ne se passe pas sur un compte de TVA.",
+        ),
+        C::SaleCodeOnExpenseDebit => par_ligne(
+            "error-vat-line-sale-code-on-expense-debit",
+            "un code de vente ne s’emploie pas au débit d’un compte de charges.",
+        ),
+        C::GroupMixedCodes | C::TaxLineWithoutBase => {
+            let group = r.groupe.unwrap_or_default();
+            details["group"] = group.into();
+            let (key, suite) = if r.code == C::GroupMixedCodes {
+                (
+                    "error-vat-line-group-mixed-codes",
+                    "les lignes d’un même groupe portent le même code TVA.",
+                )
+            } else {
+                (
+                    "error-vat-line-tax-line-without-base",
+                    "la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).",
+                )
+            };
+            let mut args = FluentArgs::new();
+            args.set("line", line as i64);
+            args.set("group", group as i64);
+            t_args(
+                key,
+                &format!("Groupe {group}, ligne {line} : {suite}"),
+                &args,
+            )
+        }
+    };
+    Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details))
+}
+
 /// Message traduit d'un refus de forme d'une conversion entre devises (Story
 /// 37-3b, AC-2 bis), rendu en `VALIDATION_ERROR` avec `details.line`.
 pub(crate) fn conversion_validation_message(
@@ -2043,6 +2184,34 @@ fn account_group_invalid_message(reason: AccountGroupReason) -> (&'static str, &
             "Demande trop grande : au plus 100 propositions et 1000 comptes à ranger.",
         ),
     }
+}
+
+/// Le refus d'une référence à un code TVA (Story tva1-4a, AC-4, AC-7) :
+/// `400 VALIDATION_ERROR`, message i18n nommant le champ (`defaultVatCodeId`,
+/// `lines[].vat.codeId`) — code inconnu, d'une autre société ou supprimé
+/// entre-temps, ou code inactif. Partagé par la traduction des
+/// [`DbError::VatCodeReferenceRefused`] et des 1452 sur `fk_jel_vat_code` et
+/// `fk_accounts_default_vat_code`.
+fn vat_code_reference_response(
+    field: &str,
+    reason: kesh_db::errors::VatCodeReferenceReason,
+) -> Response {
+    use kesh_db::errors::VatCodeReferenceReason as R;
+    let mut args = FluentArgs::new();
+    args.set("field", field.to_string());
+    let message = match reason {
+        R::Unknown => t_args(
+            "error-vat-code-reference-unknown",
+            &format!("{field} : code TVA inconnu dans la société."),
+            &args,
+        ),
+        R::Inactive => t_args(
+            "error-vat-code-reference-inactive",
+            &format!("{field} : ce code TVA est désactivé."),
+            &args,
+        ),
+    };
+    build_response(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &message)
 }
 
 /// Une `Response` JSON structurée **avec** `details` :
@@ -2637,6 +2806,67 @@ fn designated_account_wrong_type_response(
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
 }
 
+/// Réponse **400 `VAT_RATE_NOT_VALID_AT_DATE`** (Story tva1-2a, #395) : un ou
+/// plusieurs taux de TVA hors vigueur à la date qui les juge. `details { date,
+/// rates, basis }` — la date en ISO, les taux normalisés
+/// ([`kesh_db::errors::taux_affiche`]), la base (`documentDate`, `invoiceDate`,
+/// `today`) ; le message dit la date au format suisse et un remède par base.
+/// Aucun sélecteur de pluriel : les phrases valent pour un ou plusieurs taux.
+///
+/// Un littéral de repli par clé, écrit en entier : la garde G9
+/// (`textes_coherents.rs`) ne compare que des littéraux.
+fn vat_rate_not_valid_at_date_response(
+    date: chrono::NaiveDate,
+    rates: &[rust_decimal::Decimal],
+    basis: kesh_db::errors::VatRateBasis,
+) -> Response {
+    use kesh_db::errors::VatRateBasis as B;
+    let ecrits: Vec<String> = rates.iter().map(kesh_db::errors::taux_affiche).collect();
+    let rates = ecrits.join(", ");
+    let date_suisse = kesh_i18n::format_date(&date);
+    let mut args = FluentArgs::new();
+    args.set("rates", rates.clone());
+    args.set("date", date_suisse.clone());
+    let message = {
+        let date = &date_suisse;
+        match basis {
+            B::DocumentDate => t_args(
+                "error-vat-rate-not-valid-at-date",
+                &format!(
+                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
+                ),
+                &args,
+            ),
+            B::InvoiceDate => t_args(
+                "error-vat-rate-not-valid-at-invoice-date",
+                &format!(
+                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
+                ),
+                &args,
+            ),
+            B::Today => t_args(
+                "error-vat-rate-not-valid-today",
+                &format!(
+                    "Taux de TVA non valable : {rates} % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur."
+                ),
+                &args,
+            ),
+        }
+    };
+    let body = serde_json::json!({
+        "error": {
+            "code": "VAT_RATE_NOT_VALID_AT_DATE",
+            "message": message,
+            "details": {
+                "date": date.to_string(),
+                "rates": ecrits,
+                "basis": basis.as_str(),
+            },
+        }
+    });
+    (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
 /// Réponse **400 `NUMBER_FORMAT_UNRENDERABLE`** (Story 35-1, #948, D4, D5) : une
 /// phrase sur la pièce (facture ou avoir), une sur la cause — qui nomme le
 /// format, l'exercice, et dit où corriger —, `details { document, cause }`.
@@ -3168,6 +3398,64 @@ impl IntoResponse for AppError {
                     "La date d'un rappel ne peut pas être dans le futur.",
                 ),
             ),
+            // Story 67-1a (D29) — le message nomme le JOUR DE ZURICH du rappel
+            // existant, celui que l'historique affiche ; `lastSentAt` reste
+            // l'instant stocké.
+            AppError::ReminderSentBeforeLast {
+                level_number,
+                last_sent_at,
+            } => {
+                let day = kesh_i18n::format_date(&kesh_core::horloge::jour_suisse(
+                    last_sent_at.and_utc(),
+                ));
+                let mut args = FluentArgs::new();
+                args.set("level", level_number);
+                args.set("date", day.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_SENT_BEFORE_LAST",
+                        "message": t_args(
+                            "error-reminder-sent-before-last",
+                            &format!(
+                                "Un rappel de niveau {level_number} est déjà enregistré au {day} : \
+                                 un rappel de ce niveau ne peut pas être daté d'avant."
+                            ),
+                            &args,
+                        ),
+                        "details": {
+                            "levelNumber": level_number,
+                            "lastSentAt": last_sent_at,
+                        }
+                    }
+                });
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
+            }
+            AppError::ReminderFeeAmountInvalid { level_fee } => {
+                // Les frais d'un niveau sont tenus au centime (`DECIMAL(7,2)`) :
+                // `rescale(2)` ne fait que fixer l'échelle, sans arrondi qui compte.
+                let fee = {
+                    let mut f = level_fee;
+                    f.rescale(2);
+                    f.to_string()
+                };
+                let mut args = FluentArgs::new();
+                args.set("max", fee.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_FEE_AMOUNT_INVALID",
+                        "message": t_args(
+                            "error-reminder-fee-amount-invalid",
+                            &format!(
+                                "Les frais du rappel doivent être compris entre 0 et {fee} \
+                                 (les frais du niveau), au centime."
+                            ),
+                            &args,
+                        ),
+                        "details": { "levelFee": fee }
+                    }
+                });
+                (StatusCode::BAD_REQUEST, Json(body)).into_response()
+            }
             AppError::InvoiceNotPaused => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "INVOICE_NOT_PAUSED",
@@ -4076,6 +4364,94 @@ impl IntoResponse for AppError {
                     }
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            // ----- Story tva1-1a — les codes TVA -----
+            AppError::VatCodeDuplicate { code } => {
+                let mut args = FluentArgs::new();
+                args.set("code", code.clone());
+                let fallback = format!("Le code TVA « {code} » existe déjà dans la société.");
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "VAT_CODE_DUPLICATE",
+                        "message": t_args("error-vat-code-duplicate", &fallback, &args),
+                        "details": { "code": code }
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            AppError::VatCodeInUse { id } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "VAT_CODE_IN_USE",
+                        "message": t(
+                            "error-vat-code-in-use",
+                            "Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes (il se désactive).",
+                        ),
+                        "details": { "id": id }
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            // ----- Story tva1-4a — la ligne codée -----
+            AppError::VatRoleDeferredNotSupported { line } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "VAT_ROLE_DEFERRED_NOT_SUPPORTED",
+                t(
+                    "error-vat-role-deferred-not-supported",
+                    "Les rôles TVA différés (base_deferred, tax_deferred) ne sont pas encore pris en charge : employez base ou tax.",
+                ),
+                serde_json::json!({ "line": line }),
+            ),
+            // ----- Story tva1-3 — les réglages TVA -----
+            AppError::VatSettingsRefused(refus) => {
+                use kesh_core::accounting::vat_settings::Refus;
+                let (status, details) = match &refus {
+                    Refus::PeriodiciteIncompatible {
+                        method,
+                        periodicity,
+                    } => (
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({
+                            "method": method.as_str(),
+                            "periodicity": periodicity.as_str(),
+                        }),
+                    ),
+                    Refus::TauxForfaitaireRefuse => {
+                        (StatusCode::BAD_REQUEST, serde_json::json!({}))
+                    }
+                    Refus::ChevauchementInscription { autre } => (
+                        StatusCode::CONFLICT,
+                        serde_json::json!({ "otherRegistrationId": autre }),
+                    ),
+                    Refus::AnneeDeposee { year } => {
+                        (StatusCode::CONFLICT, serde_json::json!({ "year": year }))
+                    }
+                };
+                let texte = refus.to_string();
+                let mut lettres = texte.chars();
+                let message: String = lettres
+                    .next()
+                    .map(|p| p.to_uppercase().chain(lettres).collect())
+                    .unwrap_or_default();
+                let body = serde_json::json!({
+                    "error": {
+                        "code": refus.code(),
+                        "message": format!("{message}."),
+                        "details": details,
+                    }
+                });
+                (status, Json(body)).into_response()
+            }
+            AppError::VatSettingsReasonRequired { warnings } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "VAT_SETTINGS_REASON_REQUIRED",
+                        "message": "Un motif est exigé : l'enregistrement s'écarte d'une règle \
+                                    (exception, art. 80 et 81 al. 2 OTVA).",
+                        "details": { "warnings": warnings },
+                    }
+                });
+                (StatusCode::BAD_REQUEST, Json(body)).into_response()
             }
             AppError::ProviderAccountNotFound { account } => {
                 let mut args = FluentArgs::new();
@@ -5364,6 +5740,28 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 74-2 (#1596) — 409 : la réception d'un versement de
+                // prestataire est déjà comptabilisée ; le remède est le
+                // rattachement à l'écriture nommée.
+                DbError::BankTransactionPostedByProvider {
+                    bank_transaction_id,
+                    journal_entry_id,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER",
+                            "message": t(
+                                "error-reconciliation-already-posted-by-provider",
+                                REPLI_DEJA_PASSE_PAR_PRESTATAIRE,
+                            ),
+                            "details": {
+                                "bankTransactionId": bank_transaction_id,
+                                "journalEntryId": journal_entry_id,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 34-11a2 (#972, C-e341-41).
                 DbError::SettlementAccountIsCreditCard { bank_account_id } => {
                     let body = serde_json::json!({
@@ -5718,7 +6116,25 @@ impl IntoResponse for AppError {
                     // On exige le préfixe « Cannot delete » (erreur 1451) pour ne PAS
                     // déclencher ce message sur une 1452 (insertion d'un enfant
                     // invalide), qui partage le même variant mais un sens opposé.
-                    if m.contains("fk_invoices_journal_entry") && m.contains("Cannot delete") {
+                    // Story tva1-4a (AC-7) — une ligne ou un compte qui vise un
+                    // code TVA inexistant ou supprimé entre-temps (1452) : le
+                    // 400 nommant le champ. Nom de contrainte ET préfixe du
+                    // message (« Cannot add or update a child row »), patron
+                    // #184 : une 1451 sur ces contraintes, hors de la route du
+                    // `DELETE` d'un code, reste le générique.
+                    let enfant = m.contains("Cannot add or update a child row");
+                    if enfant && m.contains("fk_jel_vat_code") {
+                        vat_code_reference_response(
+                            "lines[].vat.codeId",
+                            kesh_db::errors::VatCodeReferenceReason::Unknown,
+                        )
+                    } else if enfant && m.contains("fk_accounts_default_vat_code") {
+                        vat_code_reference_response(
+                            "defaultVatCodeId",
+                            kesh_db::errors::VatCodeReferenceReason::Unknown,
+                        )
+                    } else if m.contains("fk_invoices_journal_entry") && m.contains("Cannot delete")
+                    {
                         build_response(
                             StatusCode::CONFLICT,
                             "JOURNAL_ENTRY_LINKED_TO_INVOICE",
@@ -5977,6 +6393,28 @@ impl IntoResponse for AppError {
                     reason,
                     holder_account_id,
                 } => fx_account_invalid_response(field, reason, holder_account_id),
+                // Story tva1-4a (AC-4) — le code TVA par défaut d'un compte.
+                DbError::VatCodeReferenceRefused { field, reason } => {
+                    vat_code_reference_response(field, reason)
+                }
+                DbError::VatDefaultOnVatAccount { account_id } => {
+                    let message = t(
+                        "error-vat-default-on-vat-account",
+                        "Un compte de TVA ne porte pas de code TVA par défaut.",
+                    );
+                    let mut error = serde_json::json!({
+                        "code": "VAT_DEFAULT_ON_VAT_ACCOUNT",
+                        "message": message,
+                    });
+                    if let Some(id) = account_id {
+                        error["details"] = serde_json::json!({ "accountId": id });
+                    }
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({ "error": error })),
+                    )
+                        .into_response()
+                }
                 // Story 37-1 (CR-7, A34) — le mode multi-devises ne se
                 // désactive pas : 409, `details: {}`.
                 DbError::MultiCurrencyIrreversible => {
@@ -6087,7 +6525,7 @@ impl IntoResponse for AppError {
                         t_args(
                             "error-account-foreign-parent-has-entries",
                             &format!(
-                                "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, sans quoi il deviendrait non imputable avec un solde que la réévaluation de fin d’exercice ne pourrait plus corriger. Créez plutôt un compte voisin."
+                                "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, car un compte de groupe n’est pas imputable et la réévaluation de fin d’exercice ne pourrait plus corriger ce solde. Créez plutôt un compte voisin."
                             ),
                             &args,
                         ),
@@ -6196,6 +6634,13 @@ impl IntoResponse for AppError {
                 | DbError::EntryIsFxRevaluation) => {
                     let (status, code, message, details) =
                         fx_db_refusal(&e).expect("fx_db_refusal couvre les variantes de ce bras");
+                    coded_response(status, code, message, details)
+                }
+                // Story tva1-4b (AC-4) — les dix refus de fond d'une écriture
+                // codée : une table, `vat_line_db_refusal`.
+                e @ DbError::VatLineRefused(_) => {
+                    let (status, code, message, details) =
+                        vat_line_db_refusal(&e).expect("vat_line_db_refusal couvre VatLineRefused");
                     coded_response(status, code, message, details)
                 }
                 // Story 15-12a (#543) — la clôture d'un exercice précédé d'un
@@ -6703,14 +7148,13 @@ impl IntoResponse for AppError {
                         "Cette écriture a été contre-passée : elle ne peut plus être modifiée ni supprimée.",
                     ),
                 ),
-                // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
-                // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
-                // ressource visée (asymétrie figée par la 24-4a et suivie par la
-                // 24-4b).
-                //
-                // ⚠️ Le message NOMME LES DEUX BORNES — jusqu'où les livres sont
-                // fermés, et de quand est l'écriture refusée. Un refus qui ne dit
-                // pas où s'arrête le verrou envoie l'utilisateur deviner.
+                // Story tva1-2a (#395) — un taux de TVA hors vigueur à la date
+                // qui le juge (facture, validation, avoir, article). Remplace
+                // tout refus de taux de ces routes, l'inconnu compris (jusqu'à
+                // cette story : `400 VALIDATION_ERROR`, taux non autorisé).
+                DbError::VatRatesNotValidAtDate { date, rates, basis } => {
+                    vat_rate_not_valid_at_date_response(date, &rates, basis)
+                }
                 // Story 25-4-e (#495) — la facture sous le montant minimum : le
                 // message nomme les deux montants, au centime.
                 DbError::InvoiceBelowMinimum { total, minimum } => {
@@ -6761,6 +7205,14 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
+                // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
+                // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
+                // ressource visée (asymétrie figée par la 24-4a et suivie par la
+                // 24-4b).
+                //
+                // ⚠️ Le message NOMME LES DEUX BORNES — jusqu'où les livres sont
+                // fermés, et de quand est l'écriture refusée. Un refus qui ne dit
+                // pas où s'arrête le verrou envoie l'utilisateur deviner.
                 DbError::PeriodLocked {
                     locked_through,
                     attempted,
@@ -6989,6 +7441,34 @@ impl IntoResponse for AppError {
                         &t(key, fallback),
                     )
                 }
+                // Story 67-1a (#401) — frais de rappel encaissés : le compte de
+                // produit n'est pas désigné (règlement avec excédent), le compte
+                // proposé est inutilisable (réglages), ou les frais sont déjà
+                // encaissés (annulation d'un rappel).
+                DbError::DunningFeeAccountNotConfigured => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+                    &t(
+                        "error-dunning-fee-account-not-configured",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.",
+                    ),
+                ),
+                DbError::DunningFeeAccountInvalid { .. } => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_INVALID",
+                    &t(
+                        "error-dunning-fee-account-invalid",
+                        "Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.",
+                    ),
+                ),
+                DbError::ReminderFeeCollected { .. } => build_response(
+                    StatusCode::CONFLICT,
+                    "REMINDER_FEE_COLLECTED",
+                    &t(
+                        "error-reminder-fee-collected",
+                        "Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.",
+                    ),
+                ),
                 // Story 16-1a (#152) — comptes de produit de ligne de facture.
                 // Le générique `INACTIVE_OR_INVALID_ACCOUNTS` ci-dessus ne nomme
                 // aucune ligne ; sur une facture pouvant en porter 200, ce
@@ -7335,6 +7815,11 @@ fn supplier_invoice_cancel_blocked_text(
     }
 }
 
+/// Story 74-2 (#1596) — repli fr-CH du message du `409
+/// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (clé
+/// `error-reconciliation-already-posted-by-provider`), égal au catalogue.
+const REPLI_DEJA_PASSE_PAR_PRESTATAIRE: &str = "La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.";
+
 /// Le texte FR (repli) du refus de la **règle 1** à la saisie — clé
 /// `error-supplier-invoice-duplicate` (Story 48-12a, D7) : d'abord « si c'est la
 /// même facture », puis le contournement « 15-b ». Le même texte s'affiche à
@@ -7562,6 +8047,12 @@ fn settlement_counterparty_message(
             "error-settlement-vat-payable-account-is-receivable",
             format!(
                 "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
+        (SettlementAccountRole::DunningFeeIncome, _) => (
+            "error-settlement-dunning-fee-account-is-receivable",
+            format!(
+                "Le compte {account}, désigné dans les réglages de rappel comme compte de produit des frais, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans les réglages de rappel."
             ),
         ),
     };
@@ -8495,6 +8986,111 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "FOREIGN_KEY_VIOLATION");
+    }
+
+    /// Story tva1-4a (AC-7) — les 1452 sur `fk_jel_vat_code` et
+    /// `fk_accounts_default_vat_code` rendent le `400 VALIDATION_ERROR` nommant
+    /// le champ ; une 1451 sur `fk_jel_vat_code` hors de la route du `DELETE`
+    /// reste le générique.
+    #[tokio::test]
+    async fn db_fk_1452_vers_un_code_tva_nomme_le_champ() {
+        for (contrainte, champ) in [
+            ("fk_jel_vat_code", "lines[].vat.codeId"),
+            ("fk_accounts_default_vat_code", "defaultVatCodeId"),
+        ] {
+            let resp = AppError::Database(DbError::ForeignKeyViolation(format!(
+                "Cannot add or update a child row: a foreign key constraint fails \
+                 (`k`.`t`, CONSTRAINT `{contrainte}` FOREIGN KEY (`c`) REFERENCES `vat_codes` (`id`))"
+            )))
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+            assert!(
+                body["error"]["message"].as_str().unwrap().contains(champ),
+                "{body}"
+            );
+        }
+        let resp = AppError::Database(DbError::ForeignKeyViolation(
+            "Cannot delete or update a parent row: a foreign key constraint fails \
+             (`k`.`journal_entry_lines`, CONSTRAINT `fk_jel_vat_code` …)"
+                .into(),
+        ))
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "FOREIGN_KEY_VIOLATION");
+    }
+
+    /// Story tva1-4a (AC-4) — les deux variantes `DbError` du défaut d'un compte.
+    #[tokio::test]
+    async fn db_vat_default_refusals_map_to_their_responses() {
+        use kesh_db::errors::VatCodeReferenceReason as R;
+        for reason in [R::Unknown, R::Inactive] {
+            let resp = AppError::Database(DbError::VatCodeReferenceRefused {
+                field: "defaultVatCodeId",
+                reason,
+            })
+            .into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+            assert!(
+                body["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("defaultVatCodeId"),
+                "{body}"
+            );
+        }
+        let resp = AppError::Database(DbError::VatDefaultOnVatAccount {
+            account_id: Some(42),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "VAT_DEFAULT_ON_VAT_ACCOUNT");
+        assert_eq!(body["error"]["details"]["accountId"], 42);
+        assert!(!body["error"]["message"].as_str().unwrap().is_empty());
+        let resp = AppError::Database(DbError::VatDefaultOnVatAccount { account_id: None })
+            .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body["error"].get("details").is_none(), "{body}");
+        let resp = AppError::VatRoleDeferredNotSupported { line: 3 }.into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "VAT_ROLE_DEFERRED_NOT_SUPPORTED");
+        assert_eq!(body["error"]["details"]["line"], 3);
+    }
+
+    /// Story tva1-4a (AC-8) — les quatre clés de la story, non vides dans les
+    /// quatre catalogues ; `field` dans les deux messages de référence.
+    #[test]
+    fn les_cles_de_la_ligne_codee_existent_en_quatre_locales() {
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            let chemin = format!(
+                "{}/../kesh-i18n/locales/{locale}/messages.ftl",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let texte = std::fs::read_to_string(&chemin).expect("catalogue");
+            for cle in [
+                "error-vat-role-deferred-not-supported",
+                "error-vat-default-on-vat-account",
+                "error-vat-code-reference-unknown",
+                "error-vat-code-reference-inactive",
+            ] {
+                let ligne = texte
+                    .lines()
+                    .find(|l| l.starts_with(&format!("{cle} = ")))
+                    .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+                let valeur = ligne.split_once(" = ").unwrap().1.trim();
+                assert!(!valeur.is_empty(), "{locale} : {cle} vide");
+                if cle.starts_with("error-vat-code-reference") {
+                    assert!(valeur.contains("{ $field }"), "{locale} : {cle} sans field");
+                }
+            }
+        }
     }
 
     #[tokio::test]

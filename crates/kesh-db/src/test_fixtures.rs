@@ -78,7 +78,7 @@ pub enum FixtureError {
 /// Retourne `SeededCompany` avec tous les IDs nécessaires pour les tests
 /// downstream.
 /// Constructeur **de test** d'une ligne d'écriture en CHF (Story 37-3a) :
-/// sans projet, sans partie en devise. `NewJournalEntryLine` n'a pas de
+/// sans projet, sans partie en devise, sans TVA. `NewJournalEntryLine` n'a pas de
 /// `Default` (chaque site de production dit ce qu'il pose) ; les tests
 /// passent par ici, et un projet se pose par
 /// `NewJournalEntryLine { project_id, ..chf_line(…) }`.
@@ -97,6 +97,7 @@ pub fn chf_line(
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     }
 }
 
@@ -198,21 +199,9 @@ pub async fn seed_accounting_company(pool: &MySqlPool) -> Result<SeededCompany, 
     // Story 7.2 (KF-003) : seed des 4 taux TVA suisses 2024+ pour cohérence
     // avec ce que `kesh_seed::seed_demo` et `routes/onboarding::finalize`
     // produisent en prod. Le state « post-onboarding » des fixtures doit
-    // refléter exactement le state observable côté user.
-    sqlx::query(
-        "INSERT IGNORE INTO vat_rates (company_id, label, rate, valid_from, valid_to) \
-         VALUES \
-            (?, 'product-vat-normal',  8.10, '2024-01-01', NULL), \
-            (?, 'product-vat-special', 3.80, '2024-01-01', NULL), \
-            (?, 'product-vat-reduced', 2.60, '2024-01-01', NULL), \
-            (?, 'product-vat-exempt',  0.00, '2024-01-01', NULL)",
-    )
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .execute(pool)
-    .await?;
+    // refléter exactement le state observable côté user — catégorie comprise
+    // (revue P1 de la 81-1d, M-1).
+    seed_taux_suisses_2024(pool, company_id).await?;
 
     Ok(SeededCompany {
         company_id,
@@ -254,6 +243,36 @@ pub async fn designate_rounding_account(
     Ok(id)
 }
 
+/// Crée un compte de produit « Frais de rappel » (3490, `Revenue`, imputable) et le
+/// désigne comme compte de produit des frais de rappel de `company_id`
+/// (`company_dunning_settings.fee_income_account_id`, Story 67-1a, D2). Pose la ligne
+/// de réglages de rappel si elle manque. Rend l'identifiant du compte.
+pub async fn designate_dunning_fee_account(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Result<i64, FixtureError> {
+    let id = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3490', 'Frais de rappel', 'Revenue')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(company_id)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(id)
+    .bind(company_id)
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
 /// Désactive l'arrondi à 5 centimes pour `company_id` — pour les tests qui
 /// portent sur une facture émise SANS arrondi (Story 25-4-c4-a).
 pub async fn disable_rounding_to_5_centimes(
@@ -264,6 +283,28 @@ pub async fn disable_rounding_to_5_centimes(
         "UPDATE company_invoice_settings SET round_to_5_centimes = FALSE WHERE company_id = ?",
     )
     .bind(company_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Story tva1-2a (#395) — déclare pour `company_id` un taux de TVA de test,
+/// catégorie `custom`, valide du 2018-01-01 **sans fin**, pour les tests dont le
+/// taux n'est pas l'objet (calculs d'arrondi à un taux choisi, rendu figé d'une
+/// version antérieure) : depuis la tva1-2a, une facture ne se crée, ne se valide
+/// et ne se crédite qu'à un taux en vigueur à sa date. Jamais un affaiblissement
+/// du contrôle : le taux est déclaré, comme le ferait l'administrateur.
+pub async fn declare_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'test-custom', ?, '2018-01-01', NULL)",
+    )
+    .bind(company_id)
+    .bind(rate)
     .execute(pool)
     .await?;
     Ok(())
@@ -353,21 +394,34 @@ pub async fn seed_accounting_company_no_fy(pool: &MySqlPool) -> Result<(), Fixtu
     .execute(pool)
     .await?;
 
-    sqlx::query(
-        "INSERT IGNORE INTO vat_rates (company_id, label, rate, valid_from, valid_to) \
-         VALUES \
-            (?, 'product-vat-normal',  8.10, '2024-01-01', NULL), \
-            (?, 'product-vat-special', 3.80, '2024-01-01', NULL), \
-            (?, 'product-vat-reduced', 2.60, '2024-01-01', NULL), \
-            (?, 'product-vat-exempt',  0.00, '2024-01-01', NULL)",
-    )
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .execute(pool)
-    .await?;
+    seed_taux_suisses_2024(pool, company_id).await?;
 
+    Ok(())
+}
+
+/// Pose les quatre taux suisses 2024+ d'une société de fixture, **avec leur
+/// catégorie** (`DEFAULT_SWISS_RATES`, la source unique que lit aussi
+/// l'inscription en production). Sans `category`, le défaut `'custom'` rendait
+/// ces taux invisibles à toute lecture par catégorie et à une date (`atDate.rate`
+/// à `null` dans la base E2E ; revue P1 de la 81-1d, M-1).
+///
+/// **La juridiction n'est pas écrite** : son défaut est `'CH'`, et ce semis sert aussi
+/// des tests montés sur un schéma antérieur à la colonne (chemin de montée, rejeu
+/// des backfills) — une colonne nommée y casserait l'`INSERT`.
+async fn seed_taux_suisses_2024(pool: &MySqlPool, company_id: i64) -> Result<(), FixtureError> {
+    for (category, label, rate) in crate::repositories::vat_rates::DEFAULT_SWISS_RATES {
+        sqlx::query(
+            "INSERT IGNORE INTO vat_rates \
+                (company_id, category, label, rate, valid_from, valid_to) \
+             VALUES (?, ?, ?, ?, '2024-01-01', NULL)",
+        )
+        .bind(company_id)
+        .bind(category)
+        .bind(label)
+        .bind(rust_decimal::Decimal::new(rate, 2))
+        .execute(pool)
+        .await?;
+    }
     Ok(())
 }
 

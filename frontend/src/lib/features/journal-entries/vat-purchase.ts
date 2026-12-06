@@ -28,21 +28,11 @@ import { parseAmount, readJournalAmount, type JournalAmountKind } from './balanc
 import type { LineDraft } from './form-helpers';
 import { computeChf, readRate, type FxErrorCode } from './fx';
 import { foreignChf, syncDerivedChf, type LineForeign } from './fx-lines';
+import { lineVatAmount } from './vat-amount';
 
-/**
- * Montant de TVA pour une base HT et un taux en pourcent, arrondi au centime
- * (half-up away-from-zero), en parité exacte avec le backend `line_vat_amount`.
- *
- * @param ht base HT (string, virgule ou point acceptés)
- * @param ratePercent taux en pourcent (string, ex. `"8.10"`)
- * @returns montant TVA à 2 décimales (string, ex. `"81.00"`)
- */
-export function lineVatAmount(ht: string, ratePercent: string): string {
-	// `parseAmount` normalise virgule → point avant `new Big(...)` (DRY, H1).
-	const base = parseAmount(ht);
-	const rate = parseAmount(ratePercent);
-	return base.times(rate).div(100).round(2, Big.roundHalfUp).toFixed(2);
-}
+// Le calcul vit dans `vat-amount.ts`, sans dépendance (revue de code P1 de 81-5a, L-3) ;
+// réexporté ici pour ses appelants (assistant, facture fournisseur, tests).
+export { lineVatAmount };
 
 /** Arrondit un montant string (virgule ou point) à 2 décimales half-up. */
 function round2(amount: string): string {

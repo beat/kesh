@@ -325,7 +325,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 57 (66-1a ; 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 66 (tva1-3 ; 61 après la tva1-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -358,6 +358,35 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-rates/{id}",
             put(routes::vat::update_vat_rate).delete(routes::vat::deactivate_vat_rate),
+        )
+        // Story tva1-1a (#394) : mutations des codes TVA (Admin). Le GET
+        // /vat-codes reste dans les routes authentifiées (tous rôles).
+        .route(
+            "/api/v1/vat-codes",
+            post(routes::vat_codes::create_vat_code),
+        )
+        .route(
+            "/api/v1/vat-codes/swiss-set",
+            post(routes::vat_codes::install_swiss_set),
+        )
+        .route(
+            "/api/v1/vat-codes/{id}",
+            put(routes::vat_codes::update_vat_code).delete(routes::vat_codes::delete_vat_code),
+        )
+        // Story tva1-3 : mutations des réglages TVA (Admin). Les deux GET
+        // /vat-settings restent dans les routes authentifiées (tous rôles).
+        .route(
+            "/api/v1/vat-settings/registrations",
+            post(routes::vat_settings::create_registration),
+        )
+        .route(
+            "/api/v1/vat-settings/registrations/{id}",
+            put(routes::vat_settings::update_registration)
+                .delete(routes::vat_settings::delete_registration),
+        )
+        .route(
+            "/api/v1/vat-settings/years/{year}",
+            put(routes::vat_settings::put_year).delete(routes::vat_settings::delete_year),
         )
         // Story 21-3 : socle rappels (Admin). GET dans les routes authentifiées.
         .route(
@@ -819,6 +848,11 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/imported-supplier-invoices",
             get(routes::imported_supplier_invoices::list_imported),
+        )
+        // Story 73-1b (#1404) : un document par identifiant (lecture, Comptable+).
+        .route(
+            "/api/v1/imported-supplier-invoices/{id}",
+            get(routes::imported_supplier_invoices::get_imported),
         )
         .route(
             "/api/v1/imported-supplier-invoices/{id}/complete",
@@ -1300,6 +1334,12 @@ pub fn build_router_avec_registre(
             "/api/v1/accounts/{id}/lettering-proposals",
             get(routes::letterings::get_lettering_proposals),
         )
+        // Story 74-4a — le résumé d'un compte pour la bulle « i » (tout rôle,
+        // lecture, sans trace ; jamais servi au MCP).
+        .route(
+            "/api/v1/accounts/{id}/summary",
+            get(routes::reports::account_summary),
+        )
         // Story 4.1 : lecture carnet d'adresses (tout rôle authentifié)
         .route("/api/v1/contacts", get(routes::contacts::list_contacts))
         .route("/api/v1/contacts/{id}", get(routes::contacts::get_contact))
@@ -1312,6 +1352,24 @@ pub fn build_router_avec_registre(
         .route("/api/v1/products/{id}", get(routes::products::get_product))
         // Story 7.2 (KF-003) : lecture taux TVA configurés pour la company.
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
+        // Story tva1-1a (#394) : lecture des codes TVA (tout rôle, clés d'API comprises).
+        .route("/api/v1/vat-codes", get(routes::vat_codes::list_vat_codes))
+        // Story tva1-4b (#396) : le code TVA proposé pour un compte à une date
+        // (tout rôle, clés d'API comprises ; lecture seule).
+        .route(
+            "/api/v1/vat-codes/proposal",
+            get(routes::vat_codes::get_vat_code_proposal),
+        )
+        // Story tva1-3 : lecture des réglages TVA et du statut à une date (tout
+        // rôle, clés d'API comprises).
+        .route(
+            "/api/v1/vat-settings",
+            get(routes::vat_settings::get_vat_settings),
+        )
+        .route(
+            "/api/v1/vat-settings/status",
+            get(routes::vat_settings::get_vat_status),
+        )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
         .route(
