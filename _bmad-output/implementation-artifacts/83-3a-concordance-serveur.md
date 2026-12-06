@@ -24,7 +24,7 @@ afin qu'**aucune TVA ne passe d'un membre à l'autre sans être nommée** (#392)
 
 **AC-1 — Les deux membres, lus séparément.**
 - **Membre « formulaire »** : le `FormulaireTva` de la période, rendu par le service de 83-1b
-  (`formulaire_tva_et_entree`, appelé tel quel — aucun chiffre recalculé — dans la transaction de lecture de l'AC-10).
+  (`formulaire_tva_et_entree`, appelé tel quel — aucun chiffre recalculé — dans l'instantané de lecture de l'AC-10).
   Ses deux totaux : `taxDue` (impôt dû : impôts 3xx et 38x côté TVA due) et `inputTax` (impôt préalable : 400 + 405 +
   410 − 415 − 420, acquisitions côté impôt préalable comprises).
 - **Membre « grand livre »** : une **requête propre** de `kesh-db` (AC-8), qui ne partage **aucun filtre** avec celle
@@ -58,8 +58,13 @@ lue par le membre grand livre :
 construction si — et seulement si — toute contribution « impôt » du formulaire vient d'une ligne lue par le membre
 grand livre ; c'est vrai (toute ligne codée `CH` de rôle `base` ou `tax` des écritures de la période est lue, clause
 (ii), **et** les deux membres sont lus dans le **même instantané**, AC-10) et c'est **vérifié** : une
-contribution d'impôt dont le `lineId` est absent de la lecture, ou un résidu non nul, est un **invariant rompu** :
-`tracing::error!` puis `AppError::Internal` (règle du `match` exhaustif de `CLAUDE.md`, § *Pattern batch* :
+contribution d'impôt dont le `lineId` est absent de la lecture, une ligne du grand livre de code `CH` et de rôle
+`base` ou `tax` (clause (ii)) **absente de `form.lines`** ou dont le `vat_code_id` est **absent de `codes`** (les deux
+membres lisent le même ensemble de lignes dans le même instantané : l'écart des deux lectures est un bug, non une
+donnée ; sans cette garde, le groupe base × taux de l'AC-6 chercherait un code introuvable), ou un résidu non nul,
+est un **invariant rompu** : `concorder` rend `Err(InvariantConcordance)` — une variante par cas, `ContributionSansLigne`,
+`LigneCodeeAbsenteDuFormulaire`, `CodeAbsent`, `ResiduNonNul`, jamais de panique, ni d'`unwrap` — puis le service
+fait `tracing::error!` et `AppError::Internal` (règle du `match` exhaustif de `CLAUDE.md`, § *Pattern batch* :
 un bug structurel n'est pas un écart). Test de propriété (AC-13) sur la fonction pure **réelle de 83-1a**
 (`calculer_formulaire`) et `concorder`.
 
@@ -72,7 +77,12 @@ que `calculer_formulaire` s'en sert (sinon, l'y ramener par extraction, sans cha
 verts, inchangés ; consigné au Change Log). Aucun numéro de chiffre écrit en dur dans `vat_concordance.rs` : seules
 les constantes `CHIFFRE_*` de 83-1a (AC-8 : `CHIFFRE_PREALABLE_CHARGES`, `CHIFFRE_PREALABLE_INVESTISSEMENTS`,
 `CHIFFRE_DEGREVEMENT_ULTERIEUR`, `CHIFFRE_CORRECTION_PREALABLE`, `CHIFFRE_REDUCTION_DEDUCTION`,
-`CHIFFRE_PREALABLE_DES_ACQUISITIONS`, ou les noms que son Dev Agent Record aura retenus) peuvent y paraître.
+`CHIFFRE_PREALABLE_DES_ACQUISITIONS`, ou les noms que son Dev Agent Record aura retenus) peuvent y paraître. **Garde
+mécanique**, comme celle de 83-1a (son AC-5) : les tests de `vat_concordance.rs` vivent dans
+`crates/kesh-core/src/accounting/vat_concordance_tests.rs` (patron `vat_form_tests.rs`, C-1a-8), si bien que
+`vat_concordance.rs` ne porte aucun test ; un test lit `include_str!("vat_concordance.rs")`, retire les commentaires
+`//` et rend rouge toute occurrence d'un nombre de 100 à 999 — la garde de 83-1a se généralise à une liste de fichiers
+(une seule fonction), sans seconde écriture de l'expression.
 
 ### Les genres d'écart (liste fermée, C-3-4)
 
@@ -87,9 +97,20 @@ les constantes `CHIFFRE_*` de 83-1a (AC-8 : `CHIFFRE_PREALABLE_CHARGES`, `CHIFFR
 | `TAX_LINE_ON_OTHER_SIDE` | ligne comptée en impôt au formulaire sur le compte de TVA **de l'autre côté** (TVA d'achat au crédit de la TVA due, TVA de vente sur l'impôt préalable — le rang 6 admet `VatPayable` **et** `VatRecoverable` pour tout code `CH`, `vat_lines.rs:494`) | les deux côtés |
 | `TAX_AMOUNT_DEVIATION` | groupe dont la TVA s'écarte de base × taux (AC-6) | aucun (0, 0) |
 
-Une ligne comptée du bon côté a, par la définition des chiffres (83-1a AC-6 à AC-8, AC-10), `mouvement = effet au
-formulaire` : elle n'est jamais un écart. Une ligne qui serait un écart sans entrer dans l'un des quatre premiers
-genres est un invariant rompu (AC-2), testé par un test pur qui force le cas (contribution d'effet faux injectée).
+**Vocabulaire des conditions** : une ligne est « **comptée en impôt** » si elle porte au moins une contribution de
+`part: tax` au formulaire (`form.lines[*].contributions`) ; le **côté** où elle est comptée est le total sur lequel
+tombe son effet (`taxDue` ou `inputTax`, par `effet_sur_les_totaux`), jamais un chiffre lu par son numéro ; le côté
+d'un compte est celui de son rôle (`VatPayable` → `taxDue`, `VatRecoverable` → `inputTax`). Algorithme, **par ligne
+lue, dans cet ordre** : (1) si `mouvement = effet` sur les deux côtés, ce n'est pas un écart ; (2) compte de rôle
+`VatPayable` ou `VatRecoverable` : sans code → `UNCODED_LINE_ON_VAT_ACCOUNT`, codée et non comptée en impôt →
+`CODED_LINE_NOT_COUNTED`, codée et comptée en impôt **dont l'effet tombe sur l'autre total que celui de son compte**
+→ `TAX_LINE_ON_OTHER_SIDE` ; (3) tout autre compte (la ligne est
+alors lue par la clause (ii) seulement) comptée en impôt → `TAX_LINE_OFF_VAT_ACCOUNT` ; (4) tout autre cas est un
+invariant rompu. Une ligne comptée du bon côté a, par la définition des chiffres (83-1a AC-6 à AC-8, AC-10),
+`mouvement = effet au formulaire` : elle n'est jamais un écart (étape 1). Le cas (4) est inatteignable avec la vraie
+`effet_sur_les_totaux` ; il est testé par un test pur qui **construit à la main** un `FormulaireTva` incohérent
+(contribution d'impôt d'effet `(0, 0)` posée sur une ligne d'un compte de TVA : ni du bon côté, ni de l'autre) et
+attend `Err` (AC-2).
 **Aucun** genre « écriture de décompte d'une autre période » (C-3-5 : Epic 84).
 
 **AC-5 — Les motifs d'une ligne codée non comptée.** `reason` (liste fermée `MotifNonCompte::ALL`, testée dans les
@@ -113,27 +134,37 @@ construit les `LigneACoder` (débit, crédit, rôle et type du compte, `vat`), l
 de 83-1a), le `StatutTva` de la date de l'écriture (`statut_a_la_date(inscriptions, [réglage de l'année], date)`,
 `vat_settings.rs:541`) et le taux à la date (`TauxParDate`, converti en `TauxALaDate` de cette date, clé
 `(Juridiction::CH, catégorie)`).
-**Les taux des codes d'achat et de correction** : `taux_des_lignes` de 83-1b (son AC-6) ne lit un taux que pour les
-codes de genre `sale` ou `acquisition` — le formulaire n'en lit pas d'autre —, alors que `avertissements_du_groupe`
-compare **tout** code à catégorie (`IPM`, `COR`… en portent une) : sans leur taux, un groupe d'achat rendrait
+**Les taux des codes d'achat et de correction** : `avertissements_du_groupe` compare **tout** code à catégorie
+(`IPM`, `COR`… en portent une) ; sans le taux d'un code d'achat, un groupe d'achat rendrait
 `VAT_RATE_MISSING_AT_DATE` (ignoré ici) et **aucun** écart base × taux d'achat — ni celui de la part déductible
-faussée ci-dessous, ni celui de 83-4a (son AC-7) — ne se verrait jamais. 83-3a, développée avant 83-4a (ordre de
-l'epic), **élargit donc la lecture des taux à tout genre dont le code porte une catégorie** : un paramètre de genres
-de `taux_des_lignes` (le formulaire garde `sale` et `acquisition` ; la concordance demande tous les genres), ou une
-lecture sœur qui appelle le **même** lecteur mémoïsé `find_for_category_at_date_historique` — une seule lecture
-datée des taux, au choix du développement (C-3a-5) ; le formulaire ne change d'aucun chiffre (sa fonction pure ne
-consulte que ce qui sert ; tests de 83-1a et 83-1b verts, inchangés). 83-4a (sa tâche T4, « sinon ») le trouve fait.
-Test `kesh-db` : la lecture élargie rend le taux d'un code d'achat et d'un code de correction à catégorie. Chaque
-avertissement `VAT_AMOUNT_DEVIATION` rendu devient un écart `TAX_AMOUNT_DEVIATION` sur la ligne qu'il nomme, avec
-`expected` et `found` ; `VAT_RATE_MISSING_AT_DATE` est ignoré ici (le formulaire l'avertit déjà, et la ligne de TVA
-est alors un écart `CODED_LINE_NOT_COUNTED`, motif `form_warning`). Tests (purs et e2e) :
+faussée ci-dessous, ni celui de 83-4a (son AC-7) — ne se verrait jamais. **83-1b livre ce taux** : son
+`taux_des_lignes` lit une entrée par (catégorie, date d'écriture) des lignes dont le code porte une catégorie, **de
+tout genre** (83-1b AC-6, D-1b-4, avec son test `kesh-db` « un code d'achat à catégorie a son taux dans le
+`TauxParDate` rendu »). 83-3a **ne lit donc aucun taux elle-même** : elle consomme le `TauxParDate` de l'entrée
+rendue par `formulaire_tva_et_entree` — les lignes lues par le membre grand livre pour ses groupes sont les lignes
+de code `CH` de rôle `base` ou `tax`, les mêmes que celles du formulaire, si bien que chaque couple (catégorie,
+date) dont elle a besoin y figure (C-3a-5, annoté). Étape 0 : vérifier au code que `taux_des_lignes` lit bien tous
+les genres ; si ce n'est pas le cas, **la correction se fait dans la lecture de 83-1b** (une seule lecture datée des
+taux), jamais par une seconde lecture ici. Le test qui prouve la chaîne est l'e2e ci-dessous (part déductible faussée →
+écart). Chaque avertissement `VAT_AMOUNT_DEVIATION` rendu devient un écart `TAX_AMOUNT_DEVIATION` sur la ligne qu'il
+nomme, avec `expected` et `found` ; `VAT_RATE_MISSING_AT_DATE` est ignoré ici (le formulaire l'avertit déjà, et la
+ligne de TVA est alors un écart `CODED_LINE_NOT_COUNTED`, motif `form_warning`). **Limite connue (Q-3-2, C-4-13)** :
+la part déductible d'un code d'achat est celle **du code aujourd'hui** (`vat_codes.deductible_pct`, lue par
+`avertissements_du_groupe` comme à la saisie) : la changer après coup fait apparaître des écarts base × taux sur les
+écritures passées, sans qu'aucun chiffre ne change ; elle est fixée par un test (AC-12) et dite à `docs/api-external.md`
+(AC-14). Tests (purs et e2e) :
 - une vente à **une base et deux lignes `tax`** du même côté dont la somme vaut base × taux → aucun écart ;
 - un achat à **part déductible 60 %** (scission de 81-4b : part déductible codée sur `VatRecoverable`, part non
   déductible **sans code** sur la charge) → aucun écart (la part portée à la charge n'est ni sur un compte de TVA, ni
   codée) ; la même écriture dont la part déductible est faussée de 0,05 → un écart `TAX_AMOUNT_DEVIATION` ;
 - deux lignes de base et une ligne `tax` : tolérance de deux centimes (un par ligne de base) ;
 - une acquisition aux deux côtés de sens opposés → aucun écart ;
-- une contre-passation d'une écriture codée (attributs recopiés, `journal_entries.rs:3307`) → aucun écart.
+- une contre-passation d'une écriture codée (attributs recopiés par `reverse_in_tx`, `journal_entries.rs:3307`, lecture
+  des attributs `:3937`) → aucun écart ;
+- un groupe de vente **sans ligne de TVA** en méthode effective, un jour inscrit (la TVA oubliée : seule la ligne de
+  base est codée) → un écart `TAX_AMOUNT_DEVIATION` sur la ligne de base, d'`expected` base × taux et de `found` 0, de
+  statut `amount_deviations_only` (aucune ligne de TVA, donc aucun mouvement à expliquer) ; le même groupe daté d'un
+  jour non inscrit → aucun écart de ce genre (la saisie fait de même, ci-dessous, « Pièges »).
 
 **AC-7 — Statut, comptes désignés, période.**
 - `status` : `balanced` (aucun écart) ; `amount_deviations_only` (seulement des `TAX_AMOUNT_DEVIATION`) ;
@@ -151,7 +182,7 @@ est alors un écart `CODED_LINE_NOT_COUNTED`, motif `form_warning`). Tests (purs
 **AC-8 — La lecture du grand livre (`kesh-db`).** `kesh-db/src/repositories/vat_concordance.rs` (neuf) :
 `lignes_de_concordance(executor, company_id, du, au) -> Vec<LigneDeConcordance>` — **une** requête :
 `journal_entry_lines` ⋈ `journal_entries` (`company_id` lié, `entry_date BETWEEN ? AND ?`) ⋈ `accounts` (numéro, nom,
-type, rôle) ⟕ `vat_codes` (`company_id` lié à celui de l'écriture ; **aucun** filtre `active`), `WHERE accounts.role IN
+type, rôle ; `company_id` lié aussi, défense en profondeur comme celui des codes) ⟕ `vat_codes` (`company_id` lié à celui de l'écriture ; **aucun** filtre `active`), `WHERE accounts.role IN
 (?, ?) OR (jel.vat_code_id IS NOT NULL AND vc.jurisdiction = ? AND jel.vat_role IN (?, ?))` — les deux rôles de
 compte liés depuis `AccountRole::VatPayable.as_str()` et `AccountRole::VatRecoverable.as_str()`, la juridiction depuis
 `Juridiction::CH`, les deux rôles de ligne depuis `VatLineRole::Base.as_str()` et `VatLineRole::Tax.as_str()` (comme
@@ -160,7 +191,7 @@ la lecture de 83-1b ; constantes, jamais de littéral dans le SQL : patron `FILT
 `entryId`, `entryNumber`, `entryDate`, `journal`, `description`, `accountId`, numéro, nom, type et rôle du compte,
 `debit`, `credit`, `vat_code_id`, code court et juridiction du code, `vat_role`, `vat_group`, `vat_base_amount`. **Aucune
 jointure** à une table de document. Et `comptes_designes_et_roles(executor, company_id)` (AC-7). Tests d'intégration
-`kesh-db/tests/vat_concordance_repository.rs` : ligne sans code sur `VatPayable` lue ; ligne **sans code** sur
+`kesh-db/tests/vat_concordance_repository.rs` : ligne sans code sur `VatPayable` **et sur `VatRecoverable`** lues ; ligne **sans code** sur
 `ForeignVatPayable`, `VatPayableDeferred`, `VatSettlement` non lue ; ligne `CH` `tax` sur `VatPayableDeferred` (SQL
 direct) **lue** (clause (ii)) ; ligne `CH` `base` sur un compte de produit lue ; ligne `CH` `base` d'une écriture qui
 ne touche aucun compte de TVA lue ; ligne `DE` sur un compte de produit non lue ; ligne `DE` sur `VatPayable` lue
@@ -168,8 +199,8 @@ ne touche aucun compte de TVA lue ; ligne `DE` sur un compte de produit non lue 
 archivé lu ; autre société non lue ; bornes incluses ; ordre (deux exercices, même période).
 
 **AC-9 — Le calcul pur (`kesh-core`).** `kesh-core/src/accounting/vat_concordance.rs` (neuf, sans I/O) : types
-`LigneDeConcordance`, `EntreeConcordance` (le `FormulaireTva`, les lignes du grand livre, les codes de
-l'`EntreeFormulaire` de 83-1a, les taux élargis de l'AC-6, le réglage et les inscriptions, les comptes désignés),
+`LigneDeConcordance`, `EntreeConcordance` (le `FormulaireTva`, les lignes du grand livre, l'`EntreeFormulaire` de 83-1a — codes, taux de
+tout genre de 83-1b, réglage, inscriptions —, les comptes désignés),
 `ConcordanceTva`
 (sérialisable, `camelCase`, montants en chaînes comme le formulaire) et
 `concorder(&EntreeConcordance) -> Result<ConcordanceTva, InvariantConcordance>`. Ce que rend la route :
@@ -180,22 +211,38 @@ accountRole, vatCodeId?, vatCode?, vatJurisdiction?, vatRole?, vatGroup?, debit,
 effectInputTax, expected?, found? }], designatedAccountMismatches }` — `discrepancies` dans l'ordre de la lecture
 (une ligne peut porter un écart de mouvement **et** un `TAX_AMOUNT_DEVIATION` : deux entrées, l'écart de mouvement
 d'abord).
+**`ledger.accounts`** (contrat lu par 83-3b, qui en fait la ligne « comptes lus » de l'écran) : **une entrée par
+(côté, compte) ayant au moins une ligne lue par la clause (i)** — `side` `taxDue` pour un compte de rôle
+`VatPayable`, `inputTax` pour `VatRecoverable` ; `debit` et `credit` sont les **sommes** de ses lignes de la période
+(CHF, `Decimal`) ; les comptes que la seule clause (ii) fait lire (lignes `CH` posées hors des deux rôles) n'y
+figurent **jamais** (ils ne sont pas des comptes de TVA : ils paraissent aux écarts, `accountRole` compris) ; un compte
+de rôle sans ligne dans la période n'y figure pas. Ordre : côté (`taxDue` puis `inputTax`), numéro de compte, `accountId`.
+Invariant, testé en propriété (AC-13) et dans chaque e2e : pour chaque côté, `Σ (credit − debit)` des comptes de
+`taxDue`, resp. `Σ (debit − credit)` de `inputTax`, égale `ledger.taxDue`, resp. `ledger.inputTax`.
 
 **AC-10 — Le service et la route.** `kesh-api` :
 - service **non tracé** `concordance_tva(acces, lecture, year, period) -> Result<ConcordanceTva, AppError>` dans
   `services/` (fichier neuf `services/concordance_tva.rs`, ou à côté de `formulaire_tva` dans
   `services/formulaire_tva.rs` de 83-1b, au choix du développement) : exige `EXIGENCES_FORMULAIRE_TVA.affichage`
-  (83-1b), puis **ouvre une seule transaction de lecture** sur le pool de `Lecture` (`lecture.pool().begin()`,
-  refermée par `rollback` — patron `services/ecritures.rs:258`, « un instantané ») et y lit **tout** : le formulaire
-  **et** son entrée par le service de 83-1b, les taux élargis (AC-6), le grand livre (AC-8) sur les bornes
-  **calendaires** de la période, les comptes désignés (AC-7) ; puis appelle `concorder`. Sans cet instantané, une
-  écriture passée entre la lecture du formulaire et celle du grand livre ferait un faux écart, ou un invariant rompu
-  (`500`) si une ligne comptée au formulaire avait disparu entre les deux. `formulaire_tva_et_entree` de 83-1b lit
-  « sur une seule connexion, prise une fois au pool » : si elle n'admet pas une connexion fournie, 83-3a en extrait
-  le corps en `formulaire_tva_et_entree_sur(conn, …)` (nom au choix), dont les deux fonctions de 83-1b deviennent les
-  enveloppes, **sans changer leur comportement** (tests de 83-1b verts, inchangés). Garde de source (patron
-  `get_journal_entry_reads_in_one_transaction`, `services/ecritures.rs`, `mod tests`) : le corps de `concordance_tva`
-  ouvre une transaction et ne lit pas `lecture.pool()` hors d'elle. Les refus du formulaire passent tels quels (C-3-8 :
+  (83-1b), puis **ouvre un seul instantané de lecture** par **`kesh_db::snapshot::ReadSnapshot::begin(lecture.pool())`**
+  (Story 28-3, `crates/kesh-db/src/snapshot.rs` : `REPEATABLE READ` posé pour cette transaction, `START TRANSACTION WITH
+  CONSISTENT SNAPSHOT, READ ONLY` — la vue est prise à l'ouverture, et ne dépend pas du niveau d'isolation de la
+  session ; refermé par `finish()`, qui rend l'erreur du `ROLLBACK`) et y lit **tout** par `snap.conn()` : le
+  formulaire **et** son entrée par le service de 83-1b, le grand livre (AC-8) sur les bornes **calendaires** de la
+  période, les comptes désignés (AC-7) ; puis appelle `concorder`. Les taux sont ceux de l'entrée (83-1b, D-1b-4 :
+  aucune lecture de taux ici). Sans cet instantané, une écriture passée entre la lecture du formulaire et celle du
+  grand livre ferait un faux écart, ou un invariant rompu (`500`) si une ligne comptée au formulaire avait disparu
+  entre les deux. *(Le `lecture.pool().begin()` de `services/ecritures.rs:258` n'est pas repris : il prend sa vue à
+  la première lecture et la tient pour un niveau `REPEATABLE READ` qu'il ne pose pas ; `ReadSnapshot` est l'outil
+  du dépôt pour « plusieurs lectures, un seul instant », C-3a-7.)* `formulaire_tva_et_entree` de 83-1b lit « sur une
+  seule connexion, prise une fois au pool » : si elle n'admet pas une connexion fournie, 83-3a en extrait le corps en
+  `formulaire_tva_et_entree_sur(conn: &mut MySqlConnection, …)` (nom au choix), dont les deux fonctions de 83-1b
+  deviennent les enveloppes, **sans changer leur comportement** (tests de 83-1b verts, inchangés). La société se
+  résout **avant** l'ouverture, comme `detail` (`ecritures.rs:250`) — seule lecture hors instantané, sans effet sur lui.
+  Garde de source (patron `get_journal_entry_reads_in_one_transaction`, `services/ecritures.rs`, `mod tests`) : le
+  corps de `concordance_tva` contient **une** ouverture, `ReadSnapshot::begin(`, aucun `pool().begin()` ni
+  `acquire()`, et aucune lecture de `lecture.pool()` autre que cette ouverture et la résolution de la société ; la
+  garde passe par `source_assainie` (AC-12) et non par une troncature. Les refus du formulaire passent tels quels (C-3-8 :
   `409 VAT_FORM_UNAVAILABLE` et ses `reason`, `404 VAT_PERIOD_NOT_FOUND`, `400 VALIDATION_ERROR`) ; aucun code
   d'erreur neuf ;
 - service tracé `concordance_tva_rapport(acces, lecture, year, period, usage)` dans `services/rapports.rs` (les types
@@ -205,10 +252,21 @@ d'abord).
   comprises ; société de `current_user.company_id` ; le handler passe par le service, jamais par `state.pool`) ;
   trace `report.generated`, `details_json` `{ "report_type": "vat-concordance", "year", "period", "period_start",
   "period_end" }` (bornes calendaires), par la variante de `DetailsTrace` de 83-1b dont le `report_type` est porté par
-  la variante (83-1b, AC-6 et choix de sa validation P3). `crates/kesh-api/tests/services_motif.rs` : une ligne neuve
+  la variante (83-1b, AC-6 et choix de sa validation P3) ; aucun outil MCP (C-1-13, C-3-11). `crates/kesh-api/tests/services_motif.rs` : une ligne neuve
   à `TABLE_DES_TRACES` (`concordance_tva_affichage`, service `Svc::ConcordanceTva` neuf) et l'assertion des effectifs
   relevée d'une ligne et d'un couple — **recomptée à la source** après les lignes de 83-1b et de 83-2a
-  (`grep -c 'num:' crates/kesh-api/tests/services_motif.rs`), jamais additionnée de confiance.
+  (`grep -cE '^        num: [0-9]+,' crates/kesh-api/tests/services_motif.rs` : `grep -c 'num:'` compte aussi le
+  champ de `Ligne` et la ligne hors table `num: 0`, 21 pour 19 lignes), jamais additionnée de confiance. **« Une
+  ligne » n'est pas tout** : ce fichier fait tourner la table par la route (`table_des_traces_par_la_route`, qui
+  exige `200`) et par le service (`ac9_b`), et huit boucles sur `SERVICES` (refus MCP, canal API, société) ; la
+  variante `Svc::ConcordanceTva` appelle donc ses `match` (`requete` — chemin `…/vat-periods/{year}/{period}/
+  concordance` et `report_type` `vat-concordance`, `jouer`, `portee_exigee`, `dem_defaut`, `usage_export`), une
+  demande par année et période (`Dem` neuve **ou celle que 83-1b a posée pour le formulaire**, réemployée), des
+  symboles de détails aux bornes **calendaires** de la période (`period_start`, `period_end`, non ceux d'un exercice)
+  et des livres de `poser_livres` dotés d'une année réglée (méthode effective, périodicité, contre-prestations
+  convenues, inscription couvrant la période) — sans quoi la route rend `409` et la table rougit. 83-3a suit le
+  choix de 83-1b pour le formulaire (étendre `SERVICES` et ses boucles, ou tenir les deux services de TVA-3 dans une
+  table à côté) et le consigne au Dev Agent Record ; si 83-1b n'a rien posé, 83-3a le pose pour les deux services.
 - Tests e2e : chaque refus hérité — `400 VALIDATION_ERROR`, `404 VAT_PERIOD_NOT_FOUND`, et `409 VAT_FORM_UNAVAILABLE`
   pour **chacune** de ses `reason` (`year_not_set` ; `not_registered` ; `method_not_served` en TDFN **et** en taux
   forfaitaire ; `consideration_not_served` en contre-prestations reçues) — rend le même corps que la route `…/form`
@@ -233,7 +291,9 @@ qui gravait #392 »). Année 2026 réglée, trimestrielle, effective, convenue, 
    de vente au taux normal, groupe base + TVA sur `2200`, journal Ventes, sans document) en juin, et sa
    contre-passation (`POST /journal-entries/{id}/reverse`) datée du 1.7.2026 — `/reverse` date l'écriture inverse du
    **jour** de l'horloge (`CancellationDating::Today`, `journal_entries.rs:3405`) : l'état du test porte une
-   `HorlogeFixe` au 1.7.2026 (patron `crates/kesh-api/tests/vat_rate_at_date_e2e.rs:95`) → T2 et T3 `balanced`,
+   horloge arrêtée au 1.7.2026 par `common::horloge::avec_horloge(state, instant)`
+   (`crates/kesh-api/tests/common/horloge.rs`, comme 83-1b AC-1 : aucun montage de `HorlogeFixe` recopié, jamais
+   `KESH_TEST_INSTANT`) → T2 et T3 `balanced`,
    `difference` nulle ; au T3, `form.taxDue = −81.00 = ledger.taxDue` (les deux membres voient la diminution, chacun
    par sa propre lecture).
 
@@ -270,33 +330,63 @@ Seconde sonde : faire relire au membre grand livre `form.lines` au lieu de sa re
 - **#1605** : une écriture codée du journal Banque (vente au taux normal, TVA sur `2200`) → aucun écart ;
 - **invariant** dans **chaque** test e2e : `difference = Σ effets`, côté par côté ;
 - **garde « aucune jointure aux documents »** : un test de source qui lit `repositories/vat_concordance.rs` et
-  le fichier de service de la concordance, **commentaires `//` et `///` retirés et tronqués au premier
-  `#[cfg(test)]`** (un doc-comment qui dit « aucune jointure à `invoices` » ne doit pas la faire rougir), et échoue
+  le fichier de service de la concordance **par `source_assainie`**
+  (`crates/kesh-api/tests/common/source_assainie.rs`, inclus par `#[path = "common/source_assainie.rs"] mod
+  assainissement;` comme `audit_acteur_garde.rs:124` — commentaires de ligne retirés et blocs `#[cfg(test)]` **masqués
+  par appariement d'accolades** ; **pas** de troncature au premier `#[cfg(test)]`, qui a perdu jusqu'à 686 lignes de
+  production dans d'autres gardes, d'après le doc-comment de ce module, et pas de nouveau parseur : « D2 », Story
+  35-8a1) — un doc-comment qui dit « aucune jointure à `invoices` » ne doit pas la faire rougir —, et échoue
   s'ils nomment `invoices`, `credit_notes`, `supplier_invoices`, `invoice_settlements` ou `journal_entry_id` (patron
   des gardes de source du dépôt, ex. `vat_rates_acces_garde.rs`), avec un témoin qui la fait rougir sur un texte
   fautif ;
-- **garde « noms de codes »** : aucun `"TVA"`, `"IPM"`, `"DIMCP"` dans le code de production neuf (consignes de
-  l'epic) ; les tests créent leurs codes ou les retrouvent par genre, chiffre, catégorie, juridiction.
+- **garde « noms de codes »** : aucun littéral exact `"TVA"`, `"IPM"`, `"DIMCP"` dans le code de production neuf
+  (consignes de l'epic), lu par la même `source_assainie` ; les tests créent leurs codes ou les retrouvent par genre,
+  chiffre, catégorie, juridiction ;
+- **jours non inscrits (C-3a-9)** : année réglée, inscription au 15 du mois, une ligne **sans code** sur `2200` datée
+  d'avant l'inscription, dans la même période → un écart `UNCODED_LINE_ON_VAT_ACCOUNT` (le mouvement se lit sur la
+  période calendaire entière) ;
+- **limite de la part déductible du jour (Q-3-2, C-4-13)** : un achat codé à 50 % passé **scindé** (aucun écart), puis
+  `PUT /vat-codes/{id}` portant la part à 80 % → la concordance de la **même** période rend un `TAX_AMOUNT_DEVIATION`
+  (la scission juste d'hier s'écarte de la part d'aujourd'hui), sans qu'aucun chiffre du formulaire ne bouge — test
+  qui fixe la limite (réversible : 83-4a, Q-4-6) ;
+- **montage commun** : l'année réglée, l'inscription, les comptes de rôle (`2200`, `1171`) et la recherche des codes
+  par genre, chiffre, catégorie et juridiction se réemploient du montage de `vat_form_e2e.rs` (83-1b) ; s'il n'est
+  pas déjà sous `crates/kesh-api/tests/common/`, 83-3a l'y met en commun — **aucun helper recopié** (83-4a et 83-5b
+  le trouvent).
 
-**AC-13 — Propriétés (`kesh-core`).** Générateur : celui de 83-1a (`vat_form_tests.rs`, sa seule définition, rendue
-visible au module de tests de la concordance par `pub(crate)` sous `#[cfg(test)]`, sans copie ; lignes codées tirées au hasard, tous genres et
-chiffres, deux côtés, bases déclarées, deux versions du formulaire, jours inscrits ou non), **étendu** de lignes du
-grand livre : lignes sans code sur `VatPayable` / `VatRecoverable`, lignes `tax` posées sur le compte de l'autre côté
-ou hors compte de TVA (compte différé, étranger ou de décompte compris), lignes de rôle différé, lignes `DE` sur un
-compte suisse. Pour tout tirage : `calculer_formulaire` (83-1a) puis `concorder` ; (a) `difference = Σ effets`
-exactement, sur chaque côté ; (b) toute ligne lue dont le mouvement n'est pas égal à son effet au formulaire, sur
+**AC-13 — Propriétés (`kesh-core`).** Générateur : celui de 83-1a, **sa seule définition** — le module
+`crates/kesh-core/src/accounting/vat_form_generateur.rs` (83-1a AC-6, C-1a-9), public sous `#[cfg(any(test, feature =
+"test-support"))]`, qui expose le tirage d'une `EntreeFormulaire` par graine et ses briques (code, ligne, groupe) —
+que les tests de `vat_concordance_tests.rs` (même crate) appellent **sans le recopier ni modifier un fichier de
+83-1a** (lignes codées tirées au hasard, tous genres et chiffres, deux côtés, bases déclarées, deux versions du
+formulaire, jours inscrits ou non) ; si le Dev Agent Record de 83-1a déclare une autre forme (module de test privé),
+l'écart se reporte ici avant le développement, et 83-3a ne copie jamais le générateur. Le tirage est **étendu**, dans
+`vat_concordance_tests.rs`, de lignes du grand livre : lignes sans code sur `VatPayable` / `VatRecoverable`, lignes
+`tax` posées sur le compte de l'autre côté ou hors compte de TVA (compte différé, étranger ou de décompte compris),
+lignes de rôle différé, lignes `DE` sur un compte suisse. **Règle de reprise des lignes du tirage au grand livre** :
+chaque ligne de `EntreeFormulaire.lignes` (code `CH`, rôle `base` ou `tax`) y figure, **et** toute ligne dont le
+compte porte le rôle `VatPayable` ou `VatRecoverable` quels que soient son code et sa juridiction ; une ligne `DE`
+sur un compte qui n'a pas l'un de ces deux rôles n'y figure pas (la lecture de l'AC-1 ne la lit pas). Pour tout
+tirage : `calculer_formulaire` (83-1a) puis `concorder` ; (a) `difference = Σ effets`
+exactement, sur chaque côté ; (a bis) `ledger.accounts` somme, côté par côté, à `ledger.taxDue` et `ledger.inputTax` (AC-9) ; (b) toute ligne lue dont le mouvement n'est pas égal à son effet au formulaire, sur
 l'un des deux côtés — qu'elle soit sur un compte `VatPayable`/`VatRecoverable` ou non —, est listée **exactement une
 fois** en écart de mouvement ; (c) aucune ligne comptée du bon côté n'est listée en écart de
-mouvement ; (d) `concorder` ne rend jamais `Err` sur un tirage cohérent. Test pur nommé de l'invariant rompu
-(contribution d'impôt dont la ligne manque à la lecture → `Err`).
+mouvement ; (d) `concorder` ne rend jamais `Err` sur un tirage cohérent. Tests purs nommés de l'invariant rompu,
+**un par variante d'`InvariantConcordance`** (AC-2) : contribution d'impôt dont la ligne manque à la lecture ; ligne
+du grand livre de code `CH` absente de `form.lines` ; code absent de `codes` ; résidu non nul — plus le cas (4) de
+l'AC-4 (formulaire construit à la main).
 
 **AC-14 — Documentation.** `docs/api-external.md` : la route ajoutée à la ligne du tableau des routes lisibles qu'a
 écrite 83-1b (son AC-8 : `GET /vat-periods/{year}`, `…/form`), et sa section : paramètres, forme du résultat, genres d'écart et
 motifs (listes fermées), invariant « différence = somme des effets », statut, refus hérités du formulaire, phrase
 « la concordance lit tout le mouvement des comptes de rôle `VatPayable` et `VatRecoverable`, et les lignes codées
 d'un code suisse posées sur tout autre compte ; les comptes différés (mode reçu) et de TVA étrangère n'entrent pas
-dans ses totaux ; elle ne lit aucun document ». Aucune garde de textes ne rougit
-(`textes_coherents.rs`).
+dans ses totaux ; elle ne lit aucun document » ; la forme de `ledger.accounts` (une entrée par compte de rôle lu,
+sommes de ses lignes) ; la lecture de la période **calendaire** entière, jours non inscrits compris (C-3a-9) ; et la
+**limite de la part déductible** : « la part déductible d'un code d'achat est celle du code au jour de la lecture ;
+la modifier fait apparaître des écarts base × taux sur les écritures passées » (Q-3-2). Aucun outil MCP n'expose la
+route (C-3-11). Le manuel utilisateur n'est pas touché ici : la concordance y entre avec son écran (83-3b) et la
+réécriture du chapitre par 83-6. Aucune garde de textes ne rougit (`textes_coherents.rs`).
 
 ## Tâches
 
@@ -307,12 +397,13 @@ dans ses totaux ; elle ne lit aucun document ». Aucune garde de textes ne rougi
 - [ ] T1 — `kesh-core` : réemploi d'`effet_sur_les_totaux` de 83-1a (AC-3) ; `avertissements_du_groupe` publique (AC-6) ;
   `vat_concordance.rs` : types, listes fermées (genres, motifs, statuts), `concorder` (AC-2, AC-4 à AC-7, AC-9) ;
   tests purs et propriétés (AC-13).
-- [ ] T2 — `kesh-db` : `repositories/vat_concordance.rs` (AC-8), lecture élargie des taux (AC-6, C-3a-5), tests
-  d'intégration.
-- [ ] T3 — `kesh-api` : service `concordance_tva` en une transaction de lecture (et l'extraction de
+- [ ] T2 — `kesh-db` : `repositories/vat_concordance.rs` (AC-8), tests d'intégration (aucune lecture de taux : celle
+  de 83-1b, tous genres, AC-6, C-3a-5).
+- [ ] T3 — `kesh-api` : service `concordance_tva` en **un instantané** `ReadSnapshot` (et l'extraction de
   `formulaire_tva_et_entree` sur une connexion fournie si 83-1b ne l'offre pas), service tracé dans
   `services/rapports.rs`, handler (dans `routes/vat_periods.rs` de 83-1b), montage dans `lib.rs`, ligne de
-  `TABLE_DES_TRACES` (`tests/services_motif.rs`) (AC-10).
+  `TABLE_DES_TRACES` et ce qu'elle entraîne dans `tests/services_motif.rs` (variante `Svc`, `match`, livres dotés
+  d'une année réglée : AC-10).
 - [ ] T4 — Tests e2e `crates/kesh-api/tests/vat_concordance_e2e.rs` (AC-10 à AC-12), sondes de mutation de l'AC-11
   jouées et consignées.
 - [ ] T5 — `docs/api-external.md` (AC-14).
@@ -365,10 +456,12 @@ dans ses totaux ; elle ne lit aucun document ». Aucune garde de textes ne rougi
 
 - **Aucun filtre partagé** (C-3-2) : relire `form.lines`, ou lire le grand livre avec la clause du formulaire
   (rôles de ligne `base` et `tax` seuls, filtre `CH` seul), referait #392. La sonde de mutation de l'AC-11 le prouve.
-- **Un seul instantané** (AC-10) : formulaire, taux, grand livre et comptes désignés lus dans la **même**
-  transaction ; deux lectures sur deux connexions feraient d'une écriture concurrente un faux écart ou un `500`.
-- **Les taux d'achat** (AC-6) : l'entrée du formulaire n'en porte pas ; la concordance lit les siens par la lecture
-  élargie, sans quoi la part déductible ne se contrôle jamais.
+- **Un seul instantané** (AC-10) : formulaire, taux, grand livre et comptes désignés lus dans le **même**
+  `ReadSnapshot` ; deux lectures sur deux connexions feraient d'une écriture concurrente un faux écart ou un `500`.
+- **Les taux d'achat** (AC-6) : l'entrée du formulaire les porte (83-1b, D-1b-4) ; la concordance n'en lit aucun
+  elle-même, et ne les relit pas — sans eux la part déductible ne se contrôlerait jamais.
+- **Les chiffres et les noms de codes** : aucun nombre de 100 à 999 dans `vat_concordance.rs` (garde mécanique, AC-3),
+  aucun nom de code du jeu suisse (garde, AC-12).
 - **Les avertissements de la saisie ont un rang** (`ligne`, 1-based dans l'écriture) : la concordance doit renuméroter
   les lignes d'un groupe et revenir au `lineId` (table rang → `lineId` par écriture).
 - **`avertissements_du_groupe` lit le statut** : hors méthode effective ou à une date non assujettie, un groupe sans
@@ -398,34 +491,54 @@ dans ses totaux ; elle ne lit aucun document ». Aucune garde de textes ne rougi
   corrections compris), par la lecture datée de 83-1b élargie (paramètre de genres, ou lecture sœur sur le même
   lecteur mémoïsé) : sans eux, `avertissements_du_groupe` ne contrôle jamais un groupe d'achat. Le formulaire garde
   sa lecture (aucun chiffre ne change). Alternative : laisser 83-4a élargir (elle se développe après 83-3a : l'AC-6
-  de 83-3a ne pourrait pas être vert). Réversible.
+  de 83-3a ne pourrait pas être vert). Réversible. *(Annoté en validation P2 : cet élargissement est **fait par
+  83-1b** (D-1b-4, validation P4 de 83-1a et 83-1b, son AC-6 : tous genres, avec son test `kesh-db`) ; 83-3a ne le
+  réécrit pas — ce serait une seconde lecture du même taux — et consomme le `TauxParDate` de l'entrée ; le choix ne
+  reste que comme l'exigence « tous genres » que 83-3a pose à 83-1b, vérifiée à l'étape 0.)*
 - **C-3a-6** (validation P1) — Les lectures de la concordance (formulaire et son entrée, taux, grand livre, comptes
-  désignés) se font dans **une** transaction de lecture, refermée par `rollback` (patron `services/ecritures.rs:258`) ;
+  désignés) se font dans **une** transaction de lecture, refermée par `rollback` (patron `services/ecritures.rs:258`,
+  *remplacé en validation P2 par `ReadSnapshot`, C-3a-7*) ;
   si `formulaire_tva_et_entree` de 83-1b ne prend pas de connexion, son corps s'extrait sur une connexion fournie,
   sans changement de comportement. Alternative : deux lectures, et un « invariant rompu » qui deviendrait un écart
   (masquerait les vrais bugs structurels : écartée). Réversible.
+- **C-3a-7** (validation P2) — L'instantané de la concordance est un **`kesh_db::snapshot::ReadSnapshot`** (Story 28-3 :
+  `REPEATABLE READ` posé pour la transaction, vue prise à l'ouverture, lecture seule), non un `lecture.pool().begin()`
+  nu. Motif : « plusieurs lectures, un seul instant » a son outil au dépôt, dont le doc-comment dit pourquoi un `begin`
+  ordinaire ne suffit pas sous `READ COMMITTED` ; un invariant rompu (`500`) ne doit pas dépendre du niveau
+  d'isolation de la session. Alternative : le patron de `ecritures.rs:258` (suffisant sous le défaut `REPEATABLE
+  READ` du serveur ; écartée : la dépendance au défaut n'est écrite nulle part). Sans effet sur le contrat. Réversible.
+- **C-3a-8** (validation P2) — `ledger.accounts` : une entrée par (côté, compte de rôle) ayant au moins une ligne lue
+  par la clause (i), sommes `debit` et `credit` ; jamais un compte lu par la seule clause (ii) ; ordre côté, numéro,
+  `accountId` (AC-9). Motif : 83-3b en fait la ligne « comptes lus » et le contrat n'était dit nulle part. Alternative :
+  lister tous les comptes de rôle, mouvement nul compris (écartée : bruit d'écran). Réversible.
+- **C-3a-9** (validation P2) — Le mouvement des comptes de TVA se lit sur la **période calendaire** entière, jours non
+  inscrits compris (C-3-8 de la mère) : une ligne sans code d'avant l'inscription est un `UNCODED_LINE_ON_VAT_ACCOUNT`,
+  une ligne `tax` codée de ce jour une `CODED_LINE_NOT_COUNTED` (`form_warning`, C-3a-4). Alternative : borner le
+  membre grand livre aux bornes assujetties (écartée : deux définitions de la période pour une seule route, et un
+  mouvement réel qu'on ne verrait plus). Test : une ligne sans code sur `2200` d'avant l'inscription (AC-12). Réversible.
 
 ### Splitting préventif
 
-Modules : `kesh-core`, `kesh-db`, `kesh-api`, `docs/` — quatre, sous le seuil. Aucun paquet npm.
+Modules : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-report` (retrait de la seule fonction `credit_note_excludes_vat_from_report`
+de ses tests, T0) et `docs/` — **cinq**, au seuil de la règle (« plus de cinq » : non dépassé). Aucun paquet npm.
 
 ### Tests prescrits (récapitulatif)
 
 | Lieu | Tests |
 |---|---|
-| `kesh-core` (`vat_concordance.rs`, `#[cfg(test)]`) | effets d'une contribution (chaque chiffre, base sans effet) ; chaque genre et chaque motif ; ordre de décision ; listes fermées ↔ JSON ; base × taux (une base deux TVA, deux bases une TVA, scission 60 %, acquisition, contre-passation) ; statut ×3 ; comptes désignés ; invariant rompu (deux cas) ; **propriétés** (a) à (d) |
-| `kesh-db/tests/vat_concordance_repository.rs` | AC-8 (douze cas) ; lecture élargie des taux (AC-6) ; comptes désignés et rôles (actif, archivé, aucun) |
-| `kesh-api/tests/vat_concordance_e2e.rs` | AC-11 (assertions 1 et 2 ; variante codée en test distinct, horloge fixe ; sondes consignées) ; AC-12 (chaque genre et chaque motif, `DE`, écriture mixte, #1605, invariant partout) ; AC-10 (chaque refus hérité, chaque `reason` comprise, sans trace ; trace session et clé d'API, Consultation) ; AC-7 (comptes désignés) ; gardes de source (documents, noms de codes, une transaction de lecture) |
-| `kesh-api/tests/services_motif.rs` | une ligne de `TABLE_DES_TRACES` (concordance, affichage), effectifs recomptés |
+| `kesh-core` (`vat_concordance_tests.rs`, déclaré `#[cfg(test)] mod` de `vat_concordance.rs`, patron C-1a-8 ; générateur : `vat_form_generateur.rs` de 83-1a) | `concorder` appelle `effet_sur_les_totaux` (les effets par chiffre sont testés par 83-1a, pas ici : un cas par côté suffit) ; chaque genre et chaque motif ; algorithme de l'AC-4 ; ordre de décision ; listes fermées ↔ JSON ; base × taux (une base deux TVA, deux bases une TVA, scission 60 %, acquisition, contre-passation, TVA oubliée) ; statut ×3 ; `ledger.accounts` ; comptes désignés ; invariant rompu (quatre variantes et le cas (4)) ; garde des nombres 100 à 999 ; **propriétés** (a), (a bis), (b) à (d) |
+| `kesh-db/tests/vat_concordance_repository.rs` | AC-8 (douze cas) ; comptes désignés et rôles (actif, archivé, aucun) — aucun test de taux : celui de 83-1b |
+| `kesh-api/tests/vat_concordance_e2e.rs` | AC-11 (assertions 1 et 2 ; variante codée en test distinct, horloge fixe ; sondes consignées) ; AC-12 (chaque genre et chaque motif, `DE`, écriture mixte, #1605, invariant partout) ; AC-10 (chaque refus hérité, chaque `reason` comprise, sans trace ; trace session et clé d'API, Consultation) ; AC-7 (comptes désignés) ; jours non inscrits (C-3a-9) ; limite de la part déductible du jour (Q-3-2) ; `ledger.accounts` et invariant partout ; gardes de source, par `source_assainie` (documents, noms de codes, un seul `ReadSnapshot`) |
+| `kesh-api/tests/services_motif.rs` | une ligne de `TABLE_DES_TRACES` (concordance, affichage), effectifs recomptés à `grep -cE '^        num: [0-9]+,'` ; variante `Svc`, ses `match`, demande par année et période, livres à année réglée (AC-10) |
 
 ## Dépendances
 
 | Story | Ce que la fiche en attend exactement (à recontrôler à la validation et à l'étape 0) | État |
 |---|---|---|
-| **83-1a** (`83-1a-formulaire-effectif-calcul-pur.md`, fille de 83-1, `split`) | `kesh-core/src/accounting/vat_form.rs` (son AC-14) : `FormulaireTva` avec `totals.taxDue`, `totals.inputTax`, `lines[*]` (`lineId`, `contributions: [{ box, rate, part, amount }]`), `warnings[*]` (`code`, `lineId?`, `blocking`), `period` (bornes calendaires, `provisional`) ; `Contribution`, `PartContribution` ; `EntreeFormulaire` (`reglage`, `periode`, `inscriptions`, `lignes`, `codes: HashMap<i64, CodeDuFormulaire>` dont se tire un `CodeLu`, `taux: TauxParDate` par (catégorie, date), `aujourd_hui`) ; `calculer_formulaire` pure ; **`effet_sur_les_totaux`** (son AC-10) ; constantes `CHIFFRE_*` (son AC-8) ; `CodeAvertissementFormulaire::ALL` et `est_bloquant` (son AC-9) ; son AC-9 (toute ligne `tax` `CH` d'un jour inscrit a une contribution ou un avertissement bloquant) et son AC-13 (jour non inscrit → `VAT_FORM_LINE_OUTSIDE_REGISTRATION`) ; son AC-12 (Σ contributions = chiffre) ; `est_cote_impot_prealable` publique ; le générateur de propriétés de `vat_form_tests.rs` | drafted, en validation |
-| **83-1b** (`83-1b-formulaire-effectif-lecture-routes.md`) | `kesh-api` : `services/formulaire_tva.rs` avec **`formulaire_tva_et_entree(acces, lecture, year, period) -> Result<(EntreeFormulaire, FormulaireTva), AppError>`** et son enveloppe `formulaire_tva` (son AC-6, livrés : 83-3a ne les recrée pas ; elle n'en extrait que le corps sur une connexion fournie s'il n'y est pas, AC-10, C-3a-6) ; `formulaire_tva_rapport` dans `services/rapports.rs` (patron du service tracé) ; `EXIGENCES_FORMULAIRE_TVA` ; la variante de `DetailsTrace` qui **porte son `report_type`** (`vat-form` ; 83-3a y met `vat-concordance`) ; `routes/vat_periods.rs` et le montage des routes `vat-periods` ; les refus `VAT_FORM_UNAVAILABLE` (quatre `reason`) et `VAT_PERIOD_NOT_FOUND` ; `kesh-db` : `repositories/vat_form.rs` (`taux_des_lignes`, restreinte aux genres `sale` et `acquisition` — **élargie par 83-3a**, AC-6, C-3a-5) et `find_for_category_at_date_historique` (`vat_rates.rs`) ; la ligne `TABLE_DES_TRACES` du formulaire (`tests/services_motif.rs`) ; la ligne du tableau des routes lisibles de `docs/api-external.md` (son AC-8) ; la fixture e2e d'une année réglée et d'une inscription (`vat_form_e2e.rs`) | drafted, en validation |
+| **83-1a** (`83-1a-formulaire-effectif-calcul-pur.md`, fille de 83-1, `split`) | `kesh-core/src/accounting/vat_form.rs` (son AC-14) : `FormulaireTva` avec `totals.taxDue`, `totals.inputTax`, `lines[*]` (`lineId`, `contributions: [{ box, rate, part, amount }]`), `warnings[*]` (`code`, `lineId?`, `blocking`), `period` (bornes calendaires, `provisional`) ; `Contribution`, `PartContribution` ; `EntreeFormulaire` (`reglage`, `periode`, `inscriptions`, `lignes`, `codes: HashMap<i64, CodeDuFormulaire>` dont se tire un `CodeLu`, `taux: TauxParDate` par (catégorie, date), `aujourd_hui`) ; `calculer_formulaire` pure ; **`effet_sur_les_totaux`** (son AC-10) ; constantes `CHIFFRE_*` (son AC-8) ; `CodeAvertissementFormulaire::ALL` et `est_bloquant` (son AC-9) ; son AC-9 (toute ligne `tax` `CH` d'un jour inscrit a une contribution ou un avertissement bloquant) et son AC-13 (jour non inscrit → `VAT_FORM_LINE_OUTSIDE_REGISTRATION`) ; son AC-12 (Σ contributions = chiffre) ; `est_cote_impot_prealable` publique ; le générateur de propriétés `vat_form_generateur.rs` (public sous `cfg(any(test, feature = "test-support"))`, ses briques extensibles, C-1a-9) | drafted, en validation |
+| **83-1b** (`83-1b-formulaire-effectif-lecture-routes.md`) | `kesh-api` : `services/formulaire_tva.rs` avec **`formulaire_tva_et_entree(acces, lecture, year, period) -> Result<(EntreeFormulaire, FormulaireTva), AppError>`** et son enveloppe `formulaire_tva` (son AC-6, livrés : 83-3a ne les recrée pas ; elle n'en extrait que le corps sur une connexion fournie s'il n'y est pas, AC-10, C-3a-6) ; `formulaire_tva_rapport` dans `services/rapports.rs` (patron du service tracé) ; `EXIGENCES_FORMULAIRE_TVA` ; la variante de `DetailsTrace` qui **porte son `report_type`** (`vat-form` ; 83-3a y met `vat-concordance`) ; `routes/vat_periods.rs` et le montage des routes `vat-periods` ; les refus `VAT_FORM_UNAVAILABLE` (quatre `reason`) et `VAT_PERIOD_NOT_FOUND` ; `kesh-db` : `repositories/vat_form.rs` (`taux_des_lignes`, lecture des taux de **tout** genre à catégorie, 83-1b AC-6 et D-1b-4 : 83-3a la consomme sans la réécrire, AC-6, C-3a-5) et `find_for_category_at_date_historique` (`vat_rates.rs`) ; la ligne `TABLE_DES_TRACES` du formulaire (`tests/services_motif.rs`) ; la ligne du tableau des routes lisibles de `docs/api-external.md` (son AC-8) ; la fixture e2e d'une année réglée et d'une inscription (`vat_form_e2e.rs`) | drafted, en validation |
 | **83-6** (partie A, ex-83-2c) | retire `GET /api/v1/reports/vat`, son export, `kesh-report/src/vat_report.rs` et le reste de `tests/vat_report_reconciliation.rs` — **après** 83-3a (développée en dernier, C-0-8) ; 83-3a en retire seulement `credit_note_excludes_vat_from_report` (AC-11) ; aucune story de l'epic ne dessine la concordance hors de 83-3b (C-3-1) | drafted |
-| **83-4a** | ajoutera motifs et part déductible aux 410/415/420 ; la concordance lit leurs contributions par `effet_sur_les_totaux` sans changement ; son AC-7 (scission juste : aucun écart) s'écrit dans `vat_concordance_e2e.rs` et suppose la lecture élargie des taux de 83-3a (C-3a-5) ; la part déductible datée (Q-3-2) est son affaire | drafted |
+| **83-4a** | ajoutera motifs et part déductible aux 410/415/420 ; la concordance lit leurs contributions par `effet_sur_les_totaux` sans changement ; son AC-7 (scission juste : aucun écart) s'écrit dans `vat_concordance_e2e.rs` et suppose la lecture des taux de tout genre de 83-1b (D-1b-4), que 83-3a consomme (C-3a-5) ; la part déductible datée (Q-3-2) est son affaire | drafted |
 | **83-3b** (`83-3b-concordance-corrections-ecran.md`, regroupée avec l'écran de 83-4, C-0-7) | lira `ConcordanceTva` telle que l'AC-9 la décrit (noms de champs et listes fermées = contrat) | drafted |
 | 81-4b | `avertissements_du_groupe`, `tva_attendue`, rang 6, scission | done, fusionnée |
 | 81-3, 81-1c | réglages, inscriptions, juridiction, rôles `Foreign*` | done, fusionnées |
@@ -441,7 +554,17 @@ Modules : `kesh-core`, `kesh-db`, `kesh-api`, `docs/` — quatre, sous le seuil.
   toujours égale à la somme des écarts listés. Un avoir y est vu comme toute autre écriture (#392).
 - **À savoir** — Tant que les factures et les avoirs ne sont pas codés (documents codés : à venir), leur TVA apparaît
   à la concordance comme « TVA sans code sur un compte de TVA » : elle n'entre pas au formulaire avant d'être
-  recodée.
+  recodée. La TVA reportée par l'écriture d'ouverture y figure aussi (Q-3-3). La part déductible d'un code d'achat est
+  celle du code **aujourd'hui** : la changer après coup fait apparaître des écarts base × taux sur les périodes
+  passées, sans changer aucun chiffre du formulaire.
+
+## Questions produit (registre, numéros de la mère inchangés)
+
+Suivies ici (fiche mère `83-3-concordance.md`) : **Q-3-1** (écriture de décompte de la même période : rien à faire
+avant l'Epic 84), **Q-3-2** (part déductible du code aujourd'hui : fixée par un test, dite à `api-external.md` et aux
+notes de version ; sa datation est 83-4a, Q-4-6), **Q-3-3** (écriture d'ouverture : listée comme tout mouvement sans
+code ; le même genre `UNCODED_LINE_ON_VAT_ACCOUNT`, sans cas à part), **Q-3-4** (factures et avoirs non codés : l'avoir
+du test de l'AC-11 en est l'exemple, l'« À savoir » ci-dessus le dit ; la phrase d'écran est 83-3b).
 
 ## Dev Agent Record
 
@@ -473,3 +596,35 @@ Modules : `kesh-core`, `kesh-db`, `kesh-api`, `docs/` — quatre, sous le seuil.
   écriture mixte § 7, propriété (b) étendue, générateur partagé, motif `outside_registration` (C-3a-4), garde de
   source sans commentaires, « compte de TVA suisse » précisé. Choix nouveaux C-3a-4 à C-3a-6. Incohérences
   signalées hors de cette fiche (83-1b, 83-4a, 83-6, fiche mère) : au rapport. Statut laissé `drafted`.
+- 2026-12-06 — **Validation P2** (passe complète, modèle B ; code relu à la tête `96052ba54`, aucun changement de
+  `crates/` depuis la P1 hors ce qui est cité) : **0 CRITICAL, 0 HIGH, 4 MEDIUM, 15 LOW** avant remédiation, tous
+  remédiés. Trois des quatre MEDIUM viennent d'une remédiation de la P1 (recyclage : deux rendues périmées par les
+  fiches sœurs 83-1a et 83-1b après leur validation P4, une incomplète), un de la conception d'origine. MEDIUM :
+  (1) la lecture élargie des taux (C-3a-5, remédiation du HIGH de la P1) était **déjà faite par 83-1b** (D-1b-4, son
+  AC-6, avec son test `kesh-db`) : AC-6, T2, tests prescrits, Dépendances et Pièges la faisaient encore écrire par
+  83-3a, soit une seconde lecture du même taux — 83-3a consomme le `TauxParDate` de l'entrée et vérifie « tous genres »
+  à l'étape 0 ; (2) la ligne de `TABLE_DES_TRACES` (remédiation du MEDIUM 6 de la P1) cachait le travail réel de
+  `services_motif.rs` — variante `Svc`, `match` de `requete`, `jouer`, `portee_exigee`, `dem_defaut`, `usage_export`,
+  huit boucles sur `SERVICES`, symboles aux bornes calendaires, livres de `poser_livres` sans année réglée (la route
+  rend alors `409` et la table, qui exige `200`, rougit) — AC-10, T3 ; (3) `ledger.accounts`, lu par 83-3b, n'avait ni
+  définition ni test — AC-9, AC-13 (a bis), C-3a-8 ; (4) le générateur de propriétés était cité comme un module privé
+  `pub(crate)` de `vat_form_tests.rs`, alors que 83-1a le livre dans `vat_form_generateur.rs` sous la feature
+  `test-support` (C-1a-9) — AC-13, Dépendances, règle de reprise des lignes du tirage au grand livre. LOW : instantané
+  par `ReadSnapshot` (Story 28-3) et non un `begin` nu (C-3a-7) ; gardes de source par `source_assainie` (commentaires
+  retirés, blocs `#[cfg(test)]` masqués par appariement d'accolades), non par une troncature au premier
+  `#[cfg(test)]` ; commande de recompte `grep -c 'num:'` fausse (21 pour 19) ; invariant rompu étendu (ligne `CH` du
+  grand livre absente de `form.lines`, code absent de `codes`) et variantes d'`InvariantConcordance` ; « comptée en
+  impôt » et « côté » définis, algorithme de classement par ligne, cas (4) testé par un formulaire construit à la main ;
+  limite de la part déductible du jour (Q-3-2) fixée par un test, dite à `api-external.md` et aux notes de version ;
+  cas « TVA oubliée » testé ; garde mécanique des nombres de 100 à 999 et tests dans `vat_concordance_tests.rs` ;
+  `accounts.company_id` lié et ligne sans code sur `VatRecoverable` ; lecture sur la période calendaire, jours non
+  inscrits compris (C-3a-9, test) ; recompte des modules (cinq, `kesh-report` compris, au seuil) ; horloge arrêtée par
+  `common::horloge::avec_horloge` ; montage e2e mis en commun ; section « Questions produit » (Q-3-1 à Q-3-4), aucun
+  outil MCP, manuel renvoyé à 83-3b et 83-6 ; citation `journal_entries.rs:3937`. Valeurs grepées après patch :
+  `élargi`, `C-3a-5`, `transaction de lecture`, `pool().begin`, `vat_form_tests`, `grep -c 'num:'`, `deux cas`.
+  Choix nouveaux C-3a-7 à C-3a-9 (à reporter au registre par l'orchestrateur) ; C-3a-5 et C-3a-6 annotés, non
+  réécrits. Incohérences hors de cette fiche (83-1b : tâche et AC-7 muets sur l'infrastructure de `services_motif.rs` ;
+  83-4a : T4 et AC-3 disent encore que `taux_des_lignes` ne lit que `sale` et `acquisition`) : au rapport
+  `83-3a-validate-p2.md`. Signal de recyclage : trois MEDIUM sur quatre viennent de remédiations de la P1, mais ce sont
+  des dérives de fiches sœurs, non le retour d'un même défaut ; pas de découpage (cinq modules, au seuil). Statut laissé
+  `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire.
