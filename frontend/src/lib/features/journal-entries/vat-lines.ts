@@ -24,7 +24,7 @@ import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.
 import { journalAmountPayload, readJournalAmount } from './balance';
 import type { LineDraft } from './form-helpers';
 import type { VatLineRequest, VatLineRole } from './journal-entries.types';
-import { lineVatAmount } from './vat-purchase';
+import { lineVatAmount } from './vat-amount';
 
 /**
  * Les six rôles de compte de TVA — miroir de `AccountRole::is_vat_account`
@@ -157,6 +157,8 @@ function indexOfUid(lines: readonly LineDraft[], uid: number): number {
  * - `null` sans code ;
  * - le groupe actuel si le code ne change pas (une ligne relue garde son groupe) ;
  * - sinon le **plus petit** groupe des autres lignes `base` de ce code ;
+ * - sinon le plus petit groupe **orphelin** de ce code : celui d'une ligne `tax` de ce code
+ *   dont le groupe n'a plus aucune ligne `base` (revue de code P1, H-1) ;
  * - sinon le plus petit numéro (1 à 999) porté par **aucune** autre ligne du tableau,
  *   ligne `tax` comprise, quel que soit son code (C-5-29 c).
  */
@@ -170,6 +172,16 @@ export function groupFor(lines: readonly LineDraft[], uid: number, codeId: numbe
 		.filter((l) => l.vat?.codeId === codeId && l.vat.group !== null && isBaseLineRole(l.vat.role))
 		.map((l) => l.vat!.group!);
 	if (sameCode.length > 0) return Math.min(...sameCode);
+	// Groupe orphelin du code (revue de code P1, H-1) : une ligne `tax` de ce code dont le
+	// groupe n'a plus aucune base. Une base qui reprend le code le rejoint, sans quoi la
+	// ligne de TVA restée seule et la ligne offerte au nouveau groupe doubleraient la TVA.
+	const withBase = new Set(
+		others.filter((l) => l.vat?.group != null && isBaseLineRole(l.vat.role)).map((l) => l.vat!.group!),
+	);
+	const orphans = others
+		.filter((l) => l.vat?.codeId === codeId && l.vat.group != null && isTaxLineRole(l.vat.role) && !withBase.has(l.vat.group))
+		.map((l) => l.vat!.group!);
+	if (orphans.length > 0) return Math.min(...orphans);
 	const taken = new Set(others.map((l) => l.vat?.group).filter((g): g is number => g !== null && g !== undefined));
 	for (let g = 1; g <= 999; g++) if (!taken.has(g)) return g;
 	return null;
@@ -223,6 +235,21 @@ export function shiftAfterInsertion<V>(table: Record<number, V>, at: number, cou
 	for (const [k, v] of Object.entries(table)) {
 		const i = Number(k);
 		out[i >= at ? i + count : i] = v;
+	}
+	return out;
+}
+
+/**
+ * Le symétrique de `shiftAfterInsertion` : décale les clés quand la ligne `index` est
+ * retirée — un refus reste sur sa ligne, jamais sur la suivante (revue de code P1,
+ * 37-3b-CR-P1-8 ; déplacé du formulaire à la revue de code P1 de 81-5a, L-5).
+ */
+export function shiftAfterRemoval<V>(table: Record<number, V>, index: number): Record<number, V> {
+	const out: Record<number, V> = {};
+	for (const [k, v] of Object.entries(table)) {
+		const i = Number(k);
+		if (i < index) out[i] = v;
+		else if (i > index) out[i - 1] = v;
 	}
 	return out;
 }
@@ -409,6 +436,9 @@ export function taxLineOffer(lines: readonly LineDraft[], group: number, ctx: Ta
 	const [deductible, nonDeductible] =
 		code.kind === 'purchase' && isPartlyDeductible(code) ? scinderTva(amount, code.deductiblePct) : [amount, '0.00'];
 	if (new Big(deductible).eq(0)) return absent('zero');
+	// La part non déductible va au compte de la première base : sans lui, le plan serait
+	// incomplet (revue de code P1, L-4) — pas de bouton, plutôt qu'une part omise en silence.
+	if (!new Big(nonDeductible).eq(0) && bases[0].l.accountId === null) return absent('base_unreadable');
 	const side: 'debit' | 'credit' = net.gt(0) ? 'debit' : 'credit';
 	const onSide = (accountId: number, value: string): LineDraft => ({
 		accountId,

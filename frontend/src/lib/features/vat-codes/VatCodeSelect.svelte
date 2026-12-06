@@ -287,6 +287,7 @@
 		role="combobox"
 		autocomplete="off"
 		value={draft ?? texte}
+		title={texte}
 		oninput={onInput}
 		onkeydown={onKeydown}
 		onclick={() => {

@@ -84,6 +84,8 @@ const CHARGE = 4;
 const BANQUE = 5;
 const VENTES_SANS = 6;
 const DIFFERE = 7;
+/** Compte d'impôt préalable désigné pour l'assistant, sans le rôle `VatRecoverable` (AC-9). */
+const DESIGNE = 8;
 const ACCOUNTS = [
 	account(VENTES, '3000', 'Revenue', null, { defaultVatCodeId: id('TVA') }),
 	account(TVA_DUE, '2200', 'Liability', 'VatPayable'),
@@ -92,6 +94,7 @@ const ACCOUNTS = [
 	account(BANQUE, '1020', 'Asset'),
 	account(VENTES_SANS, '3200', 'Revenue'),
 	account(DIFFERE, '2201', 'Liability', 'VatPayableDeferred'),
+	account(DESIGNE, '1171', 'Asset'),
 ];
 
 function statut(over: Partial<VatStatusResponse> = {}, method: 'effective' | 'net_tax_rate' = 'effective'): VatStatusResponse {
@@ -608,5 +611,222 @@ describe('assistant TVA achat', () => {
 		expect(proposeMock).not.toHaveBeenCalled();
 		expect(champCode(0).value).toBe('Aucune');
 		expect(champCode(1).value).toBe('Aucune');
+	});
+
+	// Revue de code P1, M-1 (AC-9) : charge de l'insertion codée ensuite à la main, avec le
+	// compte désigné avec et sans le rôle ; puis la ligne d'impôt préalable codée à la main.
+	afterEach(() => {
+		delete (globalThis as { __vatAssistantStubLines?: unknown[] }).__vatAssistantStubLines;
+	});
+	function lignesAssistant(compteImpot: number) {
+		(globalThis as { __vatAssistantStubLines?: unknown[] }).__vatAssistantStubLines = [
+			{ accountId: CHARGE, debit: '100.00', credit: '', projectId: null },
+			{ accountId: compteImpot, debit: '8.10', credit: '', projectId: null },
+			{ accountId: BANQUE, debit: '', credit: '108.10', projectId: null },
+		];
+	}
+
+	it.each([
+		['compte désigné sans le rôle', DESIGNE, '1171'],
+		['compte désigné qui porte le rôle', IMPOT_PREALABLE, '1170'],
+	])('charge codée à la main en `IPM` (%s) : pas de bouton, avis du compte désigné', async (_n, compteImpot, numero) => {
+		lignesAssistant(compteImpot);
+		mount({ recoverableAccountId: compteImpot });
+		await settle();
+		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
+		await settle();
+		await choisirCode(0, 'IPM');
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		expect(screen.getByTestId('journal-entries-vat-notices').textContent).toContain(
+			`Une ligne de TVA est déjà saisie sur le compte ${numero}`,
+		);
+	});
+
+	it('ligne d’impôt préalable (compte `VatRecoverable`) codée à la main en `IPM` : ligne `tax` du groupe, pas de bouton', async () => {
+		lignesAssistant(IMPOT_PREALABLE);
+		mount({ recoverableAccountId: IMPOT_PREALABLE });
+		await settle();
+		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
+		await settle();
+		await choisirCode(0, 'IPM');
+		await choisirCode(1, 'IPM');
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-declared-base-missing-1')).toBeNull();
+		await valider();
+		const body = createMock.mock.calls[0][0];
+		expect(body.lines[0].vat).toEqual({ codeId: id('IPM'), role: 'base', group: 1 });
+		expect(body.lines[1].vat).toEqual({ codeId: id('IPM'), role: 'tax', group: 1 });
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — H-1 (groupe orphelin) et M-1 (tests manquants des AC-1, AC-3, AC-4, AC-7)
+// ---------------------------------------------------------------------------
+
+/** Vente de 100.00 au compte 3000 (code `TVA` proposé), contrepartie 1020 de `banque`. */
+async function venteProposee(banque = '108.10') {
+	await pick(0, '3000');
+	await saisir(credit(0), '100.00');
+	await pick(1, '1020');
+	await saisir(debit(1), banque);
+	await settle();
+}
+
+describe('revue de code P1', () => {
+	it('H-1 : compte corrigé puis rétabli, la base retrouve sa ligne de TVA (ni bouton, ni base déclarée manquante)', async () => {
+		mount();
+		await settle();
+		await venteProposee();
+		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
+		await settle();
+		await pick(0, '3200');
+		expect(champCode(0).value).toBe('Aucune');
+		// La ligne de TVA reste, sans base : l'écran le dit.
+		expect(screen.getByTestId('journal-entries-vat-declared-base-missing-1')).toBeTruthy();
+		await pick(0, '3000');
+		expect(champCode(0).value).toContain('Selon compte');
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-declared-base-missing-1')).toBeNull();
+		await libelle('Vente');
+		await valider();
+		const body = createMock.mock.calls[0][0];
+		expect(body.lines[0].vat).toEqual({ codeId: id('TVA'), role: 'base', group: 1 });
+		expect(body.lines[1].vat).toEqual({ codeId: id('TVA'), role: 'tax', group: 1 });
+	});
+
+	it('AC-1 : ligne relue codée sous `not_registered` : colonne, et l’avis', async () => {
+		statusMock.mockResolvedValue(NON_INSCRITE);
+		mount({ initialEntry: RELUE });
+		await settle();
+		expect(enTete()).not.toBeNull();
+		expect(champCode(0).value).toContain('TVA');
+		expect(screen.getByTestId('journal-entries-vat-notice-not-subject')).toBeTruthy();
+	});
+
+	it('AC-3 : voie multi-devises de `selectAccount` : proposition posée, puis retirée', async () => {
+		mount({ multiCurrency: true });
+		await settle();
+		await pick(0, '3000');
+		expect(proposeMock).toHaveBeenCalledWith(VENTES, DATE);
+		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8,1 % (TVA · 303)');
+		await pick(0, '3200');
+		expect(champCode(0).value).toBe('Aucune');
+	});
+
+	it('AC-4 : bouton désactivé hors des états de saisie (envoi en cours)', async () => {
+		let fin!: (r: unknown) => void;
+		createMock.mockImplementationOnce(() => new Promise((r) => (fin = r)));
+		mount();
+		await settle();
+		await venteProposee('100.00');
+		await libelle('Vente');
+		expect((screen.getByTestId('journal-entries-vat-add-tax-line-0') as HTMLButtonElement).disabled).toBe(false);
+		await fireEvent.click(screen.getByTestId('journal-entry-submit'));
+		await settle();
+		expect(createMock).toHaveBeenCalled();
+		expect((screen.getByTestId('journal-entries-vat-add-tax-line-0') as HTMLButtonElement).disabled).toBe(true);
+		fin({ id: 1, lines: [] });
+		await settle();
+	});
+
+	it('AC-4 : compte de rôle différé qui porte déjà un code : sélecteur actif, « Aucune » le retire', async () => {
+		mount();
+		await settle();
+		await pick(0, '4000');
+		await choisirCode(0, 'IPI');
+		await pick(0, '2201');
+		expect(champCode(0).disabled).toBe(false);
+		expect(champCode(0).value).toContain('(IPI · 405)');
+		await fireEvent.click(champCode(0));
+		await fireEvent.mouseDown(screen.getByTestId('journal-entry-line-0-vat-code-none'));
+		await settle();
+		expect(champCode(0).value).toBe('Aucune');
+		expect(champCode(0).disabled).toBe(true);
+	});
+
+	it('AC-4 : ligne de TVA jamais recalculée quand la date change, ni à l’arrivée des taux de la nouvelle date', async () => {
+		statusMock.mockImplementation(async (d: string) => statut({ date: d }));
+		mount();
+		await settle();
+		await venteProposee();
+		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
+		await settle();
+		expect(credit(1).value).toBe('8.10');
+		// 2023 : taux normal de 7,7 % (liste datée de la nouvelle date).
+		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2023-06-01');
+		await new Promise((r) => setTimeout(r, 350));
+		await settle();
+		expect(listMock).toHaveBeenCalledWith('2023-06-01');
+		expect(credit(1).value).toBe('8.10');
+		expect(screen.getByTestId('journal-entries-vat-deviation-1').textContent).toContain('TVA attendue 7.70, saisie 8.10');
+	});
+
+	it('AC-4 : écriture relue codée `TVA`, base ajoutée au code `TVARED` : bouton de ce groupe offert, sans avis', async () => {
+		mount({ initialEntry: RELUE });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: /Ajouter une ligne/ }));
+		await pick(3, '3200');
+		await choisirCode(3, 'TVARED');
+		await saisir(credit(3), '50.00');
+		await settle();
+		expect(screen.getByTestId('journal-entries-vat-add-tax-line-3')).toBeTruthy();
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		expect(screen.queryByText(/Une ligne de TVA est déjà saisie/)).toBeNull();
+	});
+
+	it('AC-7 : proposition en vol pour une ligne devant laquelle s’insère une ligne de TVA : elle atteint la bonne ligne', async () => {
+		mount();
+		await settle();
+		await pick(0, '4000');
+		await choisirCode(0, 'IPI');
+		await saisir(debit(0), '100.00');
+		let lente!: (r: unknown) => void;
+		proposeMock.mockImplementationOnce(() => new Promise((r) => (lente = r)));
+		await pick(1, '3000');
+		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
+		await settle();
+		// La ligne de TVA (1170) est au rang 1, la ligne en attente au rang 2.
+		expect(debit(1).value).toBe('8.10');
+		lente({ vatCodeId: id('TVA'), source: 'account', method: 'effective' });
+		await settle();
+		expect(champCode(2).value).toContain('Selon compte');
+		expect(champCode(1).value).toContain('(IPI · 405)');
+	});
+
+	it('AC-7 : proposition en vol pour une ligne retirée : ignorée', async () => {
+		mount();
+		await settle();
+		await pick(0, '4000');
+		await pick(1, '1020');
+		await fireEvent.click(screen.getByRole('button', { name: /Ajouter une ligne/ }));
+		let lente!: (r: unknown) => void;
+		proposeMock.mockImplementationOnce(() => new Promise((r) => (lente = r)));
+		await pick(2, '3000');
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Retirer cette ligne' })[2]);
+		await settle();
+		lente({ vatCodeId: id('TVA'), source: 'account', method: 'effective' });
+		await settle();
+		expect(screen.getAllByRole('textbox', { name: 'Compte' })).toHaveLength(2);
+		expect(champCode(0).value).toBe('Aucune');
+		expect(champCode(1).value).toBe('Aucune');
+	});
+
+	it('AC-7 : un refus de ligne suit l’insertion de la ligne de TVA', async () => {
+		createMock.mockRejectedValueOnce({
+			code: 'VAT_SALE_CODE_ON_EXPENSE_DEBIT',
+			status: 400,
+			message: 'Ligne 2 : refus de la ligne de banque.',
+			details: { line: 2 },
+		});
+		mount();
+		await settle();
+		await venteProposee('100.00');
+		await libelle('Vente');
+		await valider();
+		expect(screen.getByTestId('journal-entry-line-refusal-1').textContent).toContain('refus de la ligne de banque');
+		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
+		await settle();
+		expect(screen.queryByTestId('journal-entry-line-refusal-1')).toBeNull();
+		expect(screen.getByTestId('journal-entry-line-refusal-2').textContent).toContain('refus de la ligne de banque');
 	});
 });

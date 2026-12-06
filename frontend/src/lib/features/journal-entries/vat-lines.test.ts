@@ -20,6 +20,7 @@ import {
 	rederiveRole,
 	scinderTva,
 	shiftAfterInsertion,
+	shiftAfterRemoval,
 	taxLineOffer,
 	tvaAttendue,
 	vatDeviations,
@@ -262,6 +263,49 @@ describe('applyCode, groupFor, rederiveRole', () => {
 		expect(r[1].vat?.group).toBe(1);
 	});
 
+	// Revue de code P1, H-1 : une base qui reprend le code d'une ligne `tax` restée sans base
+	// rejoint ce groupe orphelin, au lieu d'en ouvrir un second (TVA doublée sinon).
+	it('chemin 1, compte corrigé puis rétabli : la base reprend le groupe de sa ligne `tax` restée sans base', () => {
+		const choix = { source: 'proposed' as const, provenance: 'account' as const };
+		let lines = [L(VENTES, '', '100.00'), tax(TVA_DUE, '', '8.10', 'TVA', 1), L(BANQUE, '108.10', '')];
+		lines = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(lines[0].vat?.group).toBe(1);
+		// Compte corrigé sans défaut : le code proposé est retiré.
+		lines = applyCode(lines, lines[0].uid!, null, comptes(), { source: 'proposed', provenance: null });
+		expect(lines[0].vat?.group).toBeNull();
+		// Retour au compte de produit : proposition `TVA` → groupe 1, celui de la ligne `tax`.
+		lines = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(lines[0].vat?.group).toBe(1);
+	});
+
+	it('chemin 2, code changé puis rétabli : la base revient au groupe de la ligne `tax` de son code', () => {
+		const choix = { source: 'chosen' as const, provenance: null };
+		let lines = [base(VENTES, '', '100', 'TVA', 1, { source: 'read' }), tax(TVA_DUE, '', '8.10', 'TVA', 1, { source: 'read' })];
+		lines = applyCode(lines, lines[0].uid!, id('TVARED'), comptes(), choix);
+		expect(lines[0].vat?.group).toBe(2);
+		lines = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(lines[0].vat?.group).toBe(1);
+		expect(lines[1].vat?.group).toBe(1);
+	});
+
+	it('chemin 3, ligne de TVA codée avant sa base : la base rejoint le groupe de la ligne `tax`', () => {
+		const choix = { source: 'chosen' as const, provenance: null };
+		let lines = [L(TVA_DUE, '', '8.10'), L(VENTES, '', '100.00')];
+		lines = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(lines[0].vat).toMatchObject({ role: 'tax', group: 1 });
+		lines = applyCode(lines, lines[1].uid!, id('TVA'), comptes(), choix);
+		expect(lines[1].vat).toMatchObject({ role: 'base', group: 1 });
+	});
+
+	it('groupe orphelin d’un autre code, ou plusieurs groupes orphelins du code', () => {
+		// Ligne `tax` de `TVARED` sans base : une base `TVA` ne la rejoint pas.
+		const a = [tax(TVA_DUE, '', '2.60', 'TVARED', 1), L(VENTES, '', '100.00')];
+		expect(groupFor(a, a[1].uid!, id('TVA'))).toBe(2);
+		// Le plus petit groupe orphelin du code s'il y en a deux.
+		const b = [tax(TVA_DUE, '', '8.10', 'TVA', 5), tax(TVA_DUE, '', '8.10', 'TVA', 3), L(VENTES, '', '100.00')];
+		expect(groupFor(b, b[2].uid!, id('TVA'))).toBe(3);
+	});
+
 	it('une ligne `tax` codée au code d’un groupe en rejoint le groupe', () => {
 		const lines = [base(CHARGE, '100', '', 'IPM', 3), L(IMPOT_PREALABLE, '8.10', '')];
 		const r = applyCode(lines, lines[1].uid!, id('IPM'), comptes(), { source: 'chosen', provenance: null });
@@ -350,6 +394,18 @@ describe('taxLineOffer', () => {
 		expect(o.lines[1]).toMatchObject({ accountId: CHARGE, debit: '40.50', credit: '' });
 		expect(o.lines[1].vat).toBeUndefined();
 		expect(vatToPayload(o.lines[1])).toBeUndefined();
+	});
+
+	// Revue de code P1, L-4 : sans compte sur la première base, la part non déductible n'a pas
+	// de compte où aller ; le bouton n'est pas offert, plutôt que d'omettre la part en silence.
+	it('achat à 50 %, première base sans compte : non offert (`base_unreadable`)', () => {
+		const lines = [base(CHARGE, '1000.00', '', 'IPMDEMI'), L(BANQUE, '', '1081.00')];
+		lines[0] = { ...lines[0], accountId: null };
+		expect(taxLineOffer(lines, 1, ctx())).toMatchObject({ offered: false, reason: 'base_unreadable' });
+		// À 100 % déductible, rien ne va au compte de la base : offert.
+		const tous = [base(CHARGE, '1000.00', '', 'IPM'), L(BANQUE, '', '1081.00')];
+		tous[0] = { ...tous[0], accountId: null };
+		expect(taxLineOffer(tous, 1, ctx()).offered).toBe(true);
 	});
 
 	it('achat à 33,33 % : somme exacte', () => {
@@ -446,9 +502,12 @@ describe('taxLineOffer', () => {
 	});
 });
 
-describe('shiftAfterInsertion', () => {
+describe('shiftAfterInsertion, shiftAfterRemoval', () => {
 	it('décale les clés à partir du point d’insertion', () => {
 		expect(shiftAfterInsertion({ 0: 'a', 1: 'b', 3: 'c' }, 1, 2)).toEqual({ 0: 'a', 3: 'b', 5: 'c' });
+	});
+	it('retrait : la clé de la ligne retirée part, les suivantes reculent d’un rang', () => {
+		expect(shiftAfterRemoval({ 0: 'a', 1: 'b', 3: 'c' }, 1)).toEqual({ 0: 'a', 2: 'c' });
 	});
 });
 

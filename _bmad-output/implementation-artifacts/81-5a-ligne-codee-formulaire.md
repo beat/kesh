@@ -301,7 +301,11 @@ formulaire :
   relue garde son groupe », lu à la lettre, laissait une base passée du code A au code B dans le groupe de A —
   `VAT_GROUP_MIXED_CODES`, rang 9, que l'utilisateur ne peut pas lever, l'écran n'ayant pas de sélecteur de groupe)*
   quitte son groupe et prend celui des autres lignes `base` du nouveau code — le **plus petit** numéro s'il y en a
-  plusieurs (écriture relue à deux groupes du même code) —, sinon le plus petit numéro libre — **libre = porté par aucune ligne du tableau, ligne `tax` et
+  plusieurs (écriture relue à deux groupes du même code) —, sinon le plus petit groupe **orphelin** du nouveau code — celui
+  d'une ligne `tax` de ce code dont le groupe n'a plus aucune base *(revue de code P1, H-1 : une base qui reprenait le
+  code d'une ligne de TVA restée sans base — compte corrigé puis rétabli, code changé puis remis, ligne de TVA codée
+  avant sa base — ouvrait un second groupe ; les deux invites de l'écran, « Base déclarée » et le bouton, menaient alors
+  à une TVA doublée)* —, sinon le plus petit numéro libre — **libre = porté par aucune ligne du tableau, ligne `tax` et
   part non déductible comprises, quel que soit son code** *(validation P5, M-3 : la ligne `tax` du groupe quitté y reste ;
   un numéro « libre » compté sur les seules bases rendait à la base passée au code B le numéro de la ligne de TVA du
   code A, soit `VAT_GROUP_MIXED_CODES` — le défaut même que la règle vient lever)* ; « Aucune » lui retire tout groupe. Une ligne neuve codée suit la même règle. La ligne `tax` d'un groupe que ses bases ont quitté reste dans son
@@ -311,7 +315,8 @@ formulaire :
   M-1), et qui rend le groupe actuel de la ligne quand `codeId` est son code actuel ; testée : changement de code
   d'une base relue, deux groupes relus au même code, **compte changé sur une base du second groupe relu : groupe
   gardé**, « Aucune », **base relue passée du code A au code B dont la ligne
-  `tax` du code A est gardée : le groupe de B n'est pas celui de la ligne `tax` de A** ;
+  `tax` du code A est gardée : le groupe de B n'est pas celui de la ligne `tax` de A**, et **les trois chemins du groupe
+  orphelin** (H-1 ci-dessus : la base y revient, la ligne `tax` d'un autre code n'est pas rejointe) ;
 - **ligne de TVA sur bouton** *(validation P6, C-0-5 : remplace la génération automatique des P1 à P5 — éligibilité
   par geste, marque « touchée », réévaluation des arrivées asynchrones, recalcul tant que non retouchée, retrait
   d'office, marque « TVA retirée », `vatMark`)* : chaque groupe **sans ligne `tax`** dont le code est de genre `sale` ou
@@ -341,7 +346,8 @@ formulaire :
   `common-vat-rates-none-at-date`), compte de TVA absent (avis nommant le rôle et *Plan comptable*), statut illisible
   (AC-2), ligne sans code sur le compte voulu — « Une ligne de TVA est déjà saisie sur le compte n : codez-la pour la
   lier à sa base » ; c'est alors le code que l'utilisateur pose sur cette ligne qui en fait la ligne `tax` du groupe de
-  ce code (rôle dérivé du compte, groupe : celui des bases du même code, sinon le plus petit numéro libre). Société non
+  ce code (rôle dérivé du compte, groupe : celui des bases du même code, sinon un groupe orphelin du code, sinon le plus
+  petit numéro libre). Société non
   assujettie, code `acquisition`, `outside` ou `correction`, code sans catégorie, base illisible ou nulle : bouton
   absent, sans avis propre (l'avis de l'AC-2 ou le refus de `canSubmit` suffisent). Une ligne **codée** sur le compte de
   TVA est la ligne `tax` de **son** groupe : elle n'ôte pas le bouton d'un **autre** groupe (C-5-19 a) ;
@@ -397,7 +403,9 @@ C-0-5 : la paire, ses marques et son cycle de vie — recalcul commun, retouche 
 sont supprimés)* : aucune ne se recalcule ni ne se retire d'office ; la ligne non déductible n'a ni `vat` ni marque, rien
 ne la rattache à la ligne `tax` ; supprimer l'une ne touche pas l'autre ; l'écart éventuel s'avertit (AC-6). À
 `deductiblePct` = 0, la part déductible est nulle : le bouton n'est pas offert (montant calculé nul, AC-4) et la TVA non
-déductible se saisit dans la charge (limite écrite). Fonction pure
+déductible se saisit dans la charge (limite écrite). Première base du groupe **sans compte** (code gardé, compte vidé)
+et part non déductible non nulle : le bouton n'est pas offert, motif `base_unreadable` *(revue de code P1, L-4 : la part
+non déductible était omise en silence)*. Fonction pure
 `scinderTva(montant, pct)` dans `vat-lines.ts`, qui réemploie `lineVatAmount` pour la part déductible (non
 déductible = montant − déductible, somme exacte), testée sur la **table de vecteurs de 81-4b, recopiée telle quelle**
 — `VECTEURS_SCISSION` (`crates/kesh-core/src/accounting/vat_lines_tests.rs:321-329`, sept vecteurs : 100, 0, 50, 33,33,
@@ -982,7 +990,12 @@ d'avertissement s'affiche par son code (pas de garde Rust du lien, C-5-20).
 - `frontend/tests/e2e/journal-entry-vat-codes.spec.ts` (neuf)
 - `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (modifiés)
 - `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex` (modifié)
-- `docs/manual/fr/screenshots/tva-saisie-colonne.png`, `tva-saisie-scission.png`, `tva-saisie-ecart.png` (neufs)
+- `docs/manual/fr/screenshots/tva-saisie-colonne.png`, `tva-saisie-scission.png`, `tva-saisie-ecart.png` (neufs ;
+  refaites à la revue de code P1)
+- Revue de code P1 : `frontend/src/lib/features/journal-entries/vat-amount.ts` (neuf), `vat-purchase.ts` (modifié),
+  `test-stubs/VatAssistantStub.svelte` (modifié), `frontend/src/lib/features/vat-codes/VatCodeSelect.svelte`,
+  `VatCodeSelect.test.ts` (modifiés), `frontend/tests/e2e/helpers/vat-settings.ts` (neuf),
+  `frontend/tests/e2e/account-vat-default-reports.spec.ts` (modifié)
 - `_bmad-output/implementation-artifacts/81-5a-ligne-codee-formulaire.md`, `sprint-status.yaml`,
   `epic-81-choix-autonomes.md` (fusions par union)
 
@@ -1285,6 +1298,46 @@ d'avertissement s'affiche par son code (pas de garde Rust du lien, C-5-20).
   `CANDIDATES_ATTENDUES` 205, `conforme` 183). Gates au dernier commit de code : fmt et clippy verts, nextest complète
   7733/7733 (20 ignorés), Vitest 7382 (417 fichiers), check, lint i18n et build verts, E2E partiel 33/33 (6 ignorés).
   Aucune migration. Statut `review`.
+
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A ; trois lentilles, lecture seule) : **0 CRITICAL, 1 HIGH,
+  2 MEDIUM, 8 LOW**. Prémisse de chaque finding relue au code avant remède. **Corrigés** :
+  **H-1** (prémisse : `vat-lines.ts:169-174`, `groupFor` ne rejoignait que les autres lignes `base` du code, et
+  `taken` comptait le groupe de la ligne `tax` restée seule) — une base qui reprend le code d'une ligne `tax` sans base
+  rejoint ce groupe orphelin (le plus petit), avant tout numéro libre ; AC-4 amendé, choix C-5a-r1-1 au registre ; tests
+  rouges d'abord : les trois chemins et « orphelin d'un autre code / deux orphelins » (`vat-lines.test.ts`, quatre rouges
+  constatés avant le correctif), et le chemin 1 au formulaire (ni bouton, ni « base déclarée » manquante, `vat` des deux
+  lignes au groupe 1 ; rouge constaté en neutralisant la seule branche neuve, puis rétablie). **M-1** (prémisse : aucun
+  `multiCurrency`, `recoverableAccountId`, phase ni `not_registered` relu dans `JournalEntryForm.vat.test.ts`) — onze
+  tests (douze cas) ajoutés au formulaire (`it` du fichier : 26 → 38 avec celui du H-1 ; Vitest 7382 → 7402, soit
+  + 13 au formulaire, + 6 à `vat-lines.test.ts`, + 1 à `VatCodeSelect.test.ts`) : AC-1 ligne relue codée sous `not_registered` ; AC-3 voie multi-devises de
+  `selectAccount` ; AC-4 bouton désactivé pendant l'envoi, sélecteur actif sur un compte différé qui porte un code
+  (« Aucune » le retire puis le désactive), ligne jamais recalculée au changement de date ni à l'arrivée des taux de 2023
+  (écart 7.70 / 8.10 averti), écriture relue `TVA` + base `TVARED` (bouton du groupe neuf, sans avis) ; AC-7 proposition
+  en vol devant une insertion (atteint la bonne ligne) ou pour une ligne retirée (ignorée), refus de ligne qui suit
+  l'insertion ; AC-9 charge de l'insertion codée `IPM` avec le compte désigné sans et avec le rôle (pas de bouton, avis du
+  compte), ligne d'impôt préalable codée `IPM` (ligne `tax` du groupe). Tous verts sur le code : aucun défaut révélé.
+  Le remplaçant de l'assistant (`test-stubs/VatAssistantStub.svelte`) accepte des lignes posées par le test.
+  **M-2** (prémisse : `<th … w-72>`, aucun `title` dans `VatCodeSelect.svelte`) — colonne à 28rem et libellé complet en
+  `title` du champ du sélecteur (test rouge d'abord, `VatCodeSelect.test.ts`) ; choix C-5a-r1-2. **L-1** manuel : « liée
+  à aucune base », le groupe expliqué, la base retrouvée (H-1), la somme « des lignes de base de ce code ». **L-2** helper
+  E2E partagé `tests/e2e/helpers/vat-settings.ts` (`retirerInscriptions`), les deux copies retirées. **L-3**
+  `lineVatAmount` sorti dans `vat-amount.ts` (sans dépendance), réexporté par `vat-purchase.ts` : cycle d'import levé.
+  **L-4** (prémisse : `if (… && bases[0].l.accountId !== null) plan.push(…)`) — première base sans compte et part non
+  déductible non nulle : bouton non offert, motif `base_unreadable` (test rouge d'abord ; AC-5 complété). **L-5**
+  `shiftAfterRemoval` déplacé dans `vat-lines.ts`, à côté de `shiftAfterInsertion`, avec son test. **L-6** captures :
+  aucune donnée personnelle ni réelle ; données synthétiques sans « E2E » (comptes « Ventes de marchandises », « Achats
+  de fournitures », code « Achat à moitié déductible »), journal *Ventes* pour les ventes ; les trois figures du manuel
+  sont désormais des captures des seuls champs du formulaire (`figure-tva-saisie-*`, ni menu ni en-tête de société),
+  copiées sur les trois PNG du manuel. Limite vue aux figures : la colonne élargie laisse le libellé du **compte**
+  tronqué (« 3817501 — Ventes de m… »). **Renvoyé en issue** : **L-7** (prémisse lue : `vat-refusals.ts:41`,
+  `errors.rs:2195-2215`, aucun `details`) — texte proposé à l'orchestrateur. **L-8** : rien à corriger (écarts déclarés
+  au Dev Agent Record, gardés). Valeurs grepées après les patches : `n'a aucune base`, `somme des lignes de ce code`,
+  `shiftAfterRemoval`, `lineVatAmount`, `retirerInscriptions`, `w-72` (résidus traités ; les fiches à « groupe n'a aucune
+  base » disaient déjà juste). **Gates** (sans Rust ni catalogue touché : pas de nextest) : `cargo fmt --check` vert,
+  `cargo clippy --workspace --all-targets -D warnings` vert ; `front.sh 5 review-p1/front` : check 0 erreur,
+  lint-i18n-ownership vert, Vitest **7402 passés (417 fichiers)**, build vert ; E2E partiel `place.sh 2 e2e.sh 5
+  review-p1/e2e 3467` sur `journal-entry-vat-codes`, `account-vat-default-reports`, `journal-entries`,
+  `vat-purchase-assistant` : **31 passés, 6 ignorés, 0 échec**.
 
 ## Correspondance avec la fiche mère
 

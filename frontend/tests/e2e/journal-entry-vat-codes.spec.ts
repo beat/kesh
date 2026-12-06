@@ -2,6 +2,7 @@ import path from 'node:path';
 import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { retirerInscriptions } from './helpers/vat-settings';
 
 /**
  * Story 81-5a (AC-13) — la ligne d'écriture codée TVA, côté saisie.
@@ -22,7 +23,8 @@ import { todayInZurich } from './helpers/api-fixtures';
  * 6. Refus sous une ligne, TDFN, assistant d'achat (captures).
  *
  * Captures (thème clair) : dans `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le
- * dossier de sortie du test.
+ * dossier de sortie du test. Les trois `figure-tva-saisie-*` (champs du formulaire seuls,
+ * données synthétiques sans « E2E ») sont celles du manuel utilisateur.
  */
 
 test.beforeAll(async () => {
@@ -47,25 +49,18 @@ interface Compte {
 	number: string;
 }
 
-async function retirerInscriptions(ctx: APIRequestContext) {
-	const lire = async () =>
-		(await (await ctx.get('/api/v1/vat-settings')).json()) as {
-			registrations: { id: number; version: number }[];
-			years: { year: number; version: number }[];
-		};
-	const avant = await lire();
-	for (const y of avant.years) {
-		const r = await ctx.delete(`/api/v1/vat-settings/years/${y.year}`, {
-			data: { version: y.version, reason: 'Nettoyage E2E' },
-		});
-		expect(r.ok(), `suppression de l'année ${y.year} : ${r.status()}`).toBeTruthy();
-	}
-	for (const i of avant.registrations) {
-		const r = await ctx.delete(`/api/v1/vat-settings/registrations/${i.id}`, {
-			data: { version: i.version, reason: 'Nettoyage E2E' },
-		});
-		expect(r.ok(), `suppression de l'inscription ${i.id} : ${r.status()}`).toBeTruthy();
-	}
+/**
+ * Figure du manuel : les seuls champs du formulaire (ni menu ni en-tête de la société),
+ * à côté de la capture pleine page (revue de code P1, L-6).
+ */
+async function figure(page: Page, testInfo: TestInfo, name: string) {
+	await page.getByTestId('journal-entry-fields').screenshot({ path: capturePath(testInfo, `figure-${name}`) });
+}
+
+/** Choisit le journal des ventes (nom de l'option en regex : garde KF-043). */
+async function journalDesVentes(page: Page) {
+	await page.locator('#entry-journal').click();
+	await page.getByRole('option', { name: /^Ventes$/ }).click();
 }
 
 async function creerCompte(ctx: APIRequestContext, data: Record<string, unknown>): Promise<Compte> {
@@ -144,23 +139,23 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 		expect(jeu.ok(), `jeu suisse : ${jeu.status()}`).toBeTruthy();
 		const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as { id: number; code: string }[];
 		const tva = codes.find((c) => c.code === 'TVA')!;
-		tvaDue = await compteDeRole(ctx, 'VatPayable', { number: '2200', name: 'TVA due E2E', accountType: 'Liability' });
+		tvaDue = await compteDeRole(ctx, 'VatPayable', { number: '2200', name: 'TVA due', accountType: 'Liability' });
 		impotPrealable = await compteDeRole(ctx, 'VatRecoverable', {
 			number: '1170',
-			name: 'Impôt préalable E2E',
+			name: 'Impôt préalable',
 			accountType: 'Asset',
 		});
 		produit = await creerCompte(ctx, {
 			number: `38${k}`,
-			name: `Ventes codées E2E ${k}`,
+			name: 'Ventes de marchandises',
 			accountType: 'Revenue',
 			defaultVatCodeId: tva.id,
 		});
-		charge = await creerCompte(ctx, { number: `48${k}`, name: `Charges codées E2E ${k}`, accountType: 'Expense' });
+		charge = await creerCompte(ctx, { number: `48${k}`, name: 'Achats de fournitures', accountType: 'Expense' });
 		const r = await ctx.post('/api/v1/vat-codes', {
 			data: {
 				code: `D${k}`,
-				label: `Achat à moitié déductible ${k}`,
+				label: 'Achat à moitié déductible',
 				kind: 'purchase',
 				formBox: 400,
 				rateCategory: 'normal',
@@ -202,7 +197,8 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 
 	// Vente : code proposé, bouton, ligne de TVA, enregistrée.
 	await nouvelleEcriture(page);
-	await page.fill('#entry-description', `Vente codée E2E ${k}`);
+	await page.fill('#entry-description', 'Vente de marchandises');
+	await journalDesVentes(page);
 	await compte(page, 0, produit.number);
 	await expect(champCode(page, 0)).toHaveValue(/^Selon compte : Ventes au taux normal, 8,1\s%\s\(TVA · 303\)$/);
 	await montant(page, 'credit', 0).fill('100.00');
@@ -217,6 +213,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await expect(montant(page, 'credit', 1)).toHaveValue('8.10');
 	await expect(champsCompte(page).nth(1)).toHaveValue(new RegExp(`^${tvaDue.number}`));
 	await page.screenshot({ path: capturePath(testInfo, '03-ligne-de-tva-ajoutee'), fullPage: true });
+	await figure(page, testInfo, 'tva-saisie-colonne');
 	const vente = await enregistrer(page);
 
 	// Fiche : le code affiché.
@@ -227,7 +224,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	// Modification du seul libellé : codes gardés, aucune ligne ajoutée.
 	await page.getByTestId('edit-entry').click();
 	await expect(page.getByText(/Saisie d'écriture/)).toBeVisible();
-	await page.fill('#entry-description', `Vente codée E2E ${k}, corrigée`);
+	await page.fill('#entry-description', 'Vente de marchandises, corrigée');
 	const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith(`/journal-entries/${vente.id}`));
 	await page.getByTestId('journal-entry-submit').click();
 	expect((await put).status()).toBe(200);
@@ -262,7 +259,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 
 	// 4. Achat au code à 50 % : clic → scission.
 	await nouvelleEcriture(page);
-	await page.fill('#entry-description', `Achat à 50 % E2E ${k}`);
+	await page.fill('#entry-description', 'Achat de fournitures');
 	await compte(page, 0, charge.number);
 	await champCode(page, 0).fill(demi.code);
 	await page.getByTestId(`journal-entry-line-0-vat-code-option-${demi.code}`).click();
@@ -273,11 +270,13 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await compte(page, 3, '1100');
 	await montant(page, 'credit', 3).fill('1081.00');
 	await page.screenshot({ path: capturePath(testInfo, '06-achat-scinde'), fullPage: true });
+	await figure(page, testInfo, 'tva-saisie-scission');
 	await enregistrer(page);
 
 	// 5. TVA retouchée d'un franc : écart à l'écran, puis avertissement après l'enregistrement.
 	await nouvelleEcriture(page);
-	await page.fill('#entry-description', `Vente à écart E2E ${k}`);
+	await page.fill('#entry-description', 'Vente de marchandises');
+	await journalDesVentes(page);
 	await compte(page, 0, produit.number);
 	await montant(page, 'credit', 0).fill('100.00');
 	await compte(page, 1, '1100');
@@ -286,6 +285,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await montant(page, 'credit', 1).fill('9.10');
 	await expect(page.getByTestId('journal-entries-vat-deviation-1')).toContainText('TVA attendue 8.10, saisie 9.10');
 	await page.screenshot({ path: capturePath(testInfo, '07-ecart-sous-la-ligne'), fullPage: true });
+	await figure(page, testInfo, 'tva-saisie-ecart');
 	const ecart = await enregistrer(page);
 	expect(ecart.warnings?.length).toBe(1);
 	await expect(page.locator('[data-sonner-toast][data-type="warning"]').first()).toContainText(

@@ -99,7 +99,8 @@ ne reçoit pas de proposition plus tard~: choisissez le code, ou rechoisissez le
 
 \textbf{La ligne de TVA, sur un bouton.} Sous la dernière ligne d'un code de vente ou d'achat
 imposable, le bouton \textbf{Ajouter la ligne de TVA} calcule la TVA de la base (somme des lignes
-de ce code, en CHF) au taux en vigueur à la date de l'écriture, et l'insère juste après, sur le
+de base de ce code, en CHF --- de son groupe, pour une écriture à deux groupes du même code,
+ci-dessous) au taux en vigueur à la date de l'écriture, et l'insère juste après, sur le
 compte de rôle \emph{TVA due} (vente) ou \emph{Impôt préalable} (achat), du même côté que la base.
 Cette ligne est ensuite une ligne comme une autre~: \textbf{elle n'est jamais recalculée}. Si vous
 modifiez la base après le clic, la ligne garde son montant, et l'écart s'affiche sous elle. Pour la
@@ -140,9 +141,13 @@ serveur s'affichent de même, une ligne par avertissement.
 tableau le rappelle, et le bouton n'est pas offert. Une ligne de TVA d'un code suisse est refusée
 dans ces méthodes.
 
-\textbf{La base déclarée.} Une ligne de TVA codée dont le code n'a aucune base dans l'écriture
-montre un champ \emph{Base déclarée}~: la base de cette TVA (montant positif). Vide, la ligne sera
-refusée~; le formulaire le signale avant l'envoi.
+\textbf{La base déclarée.} Une ligne de TVA codée qui n'est liée à aucune base montre un champ
+\emph{Base déclarée}~: la base de cette TVA (montant positif). Vide, la ligne sera refusée~; le
+formulaire le signale avant l'envoi. Une ligne de TVA n'est liée qu'aux bases de son \textbf{groupe}
+--- le même code, en pratique~; une écriture posée par l'API peut porter deux groupes d'un même code,
+chacun avec sa ligne de TVA. Une ligne de TVA restée sans base (compte de la base corrigé, ou code
+de la base changé) retrouve sa base dès qu'une ligne reprend son code~: aucune seconde ligne de TVA
+n'est alors offerte.
 
 \textbf{L'assistant TVA achat.} Ses lignes sont insérées \textbf{sans code}~; codez-les à la main
 dans la colonne. Sa ligne d'impôt préalable, sur le compte désigné pour l'assistant, empêche le

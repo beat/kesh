@@ -1779,6 +1779,19 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
   l'envoi attende la liste datée comme le statut et les propositions (AC-2). *Contexte* : le chargeur de 81-1d ne la rendait
   pas. *Alternatives* : attendre un changement d'`etat` par un effet. *Réversibilité* : totale (additif, appelants
   inchangés).
+- **C-5a-r1-1** (81-5a, revue de code P1, H-1) — `groupFor` : à défaut d'autre ligne `base` du nouveau code, une ligne
+  rejoint le plus petit groupe **orphelin** de ce code (groupe d'une ligne `tax` de ce code qui n'a plus aucune base),
+  avant de chercher un numéro libre. *Contexte* : une base qui reprenait le code d'une ligne de TVA restée sans base
+  (compte corrigé puis rétabli, code changé puis remis, ligne de TVA codée avant sa base) ouvrait un second groupe ;
+  « Base déclarée » sous la ligne `tax` et le bouton sous la base menaient chacun à une TVA doublée. *Alternatives* :
+  retirer d'office la ligne `tax` orpheline (contre l'AC-4 : jamais retirée d'office) ; un sélecteur de groupe à
+  l'écran (geste de plus pour un cas rare). *Réversibilité* : totale (fonction pure, frontal).
+- **C-5a-r1-2** (81-5a, revue de code P1, M-2) — La colonne « Code TVA » du formulaire passe à 28rem, et le champ du
+  sélecteur porte en `title` son libellé complet (attribut ajouté à `VatCodeSelect`, sans propriété neuve : tous ses
+  emplois en profitent). *Contexte* : le code court et le chiffre, qui distinguent deux codes au nom voisin, étaient
+  coupés ; un champ `input` ne passe pas à la ligne. *Alternatives* : remplacer le champ par une zone qui passe à la
+  ligne (changement du sélecteur de 81-1d, hors périmètre) ; une ligne de texte sous le champ (le formulaire n'écrit
+  aucun libellé, AC-1). *Réversibilité* : totale (présentation).
 
 #### Questions produit (81-5a, mise à jour)
 

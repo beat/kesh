@@ -99,6 +99,7 @@
 		isVatTaxRole,
 		rederiveRole,
 		shiftAfterInsertion,
+		shiftAfterRemoval,
 		taxLineOffer,
 		vatDeviations,
 		vatToPayload,
@@ -971,20 +972,6 @@
 		lines = [...lines, withUid({ accountId: null, debit: '', credit: '', projectId: null })];
 	}
 
-	/**
-	 * Décale les refus par ligne quand la ligne `index` est retirée : un refus
-	 * reste sur sa ligne, jamais sur la suivante (revue de code P1, 37-3b-CR-P1-8).
-	 */
-	function shiftAfterRemoval<V>(table: Record<number, V>, index: number): Record<number, V> {
-		const out: Record<number, V> = {};
-		for (const [k, v] of Object.entries(table)) {
-			const i = Number(k);
-			if (i < index) out[i] = v;
-			else if (i > index) out[i - 1] = v;
-		}
-		return out;
-	}
-
 	function removeLine(index: number) {
 		if (lines.length <= 2) return;
 		lines = lines.filter((_, i) => i !== index);
@@ -1361,8 +1348,10 @@
 				{/if}
 				{#if showVatColumn}
 					<!-- Story 81-5a (AC-1) — colonne affichée pour une société inscrite à la TVA à la
-					     date de l'écriture, ou dès qu'une ligne porte un code. -->
-					<th class="text-left py-2 pl-2 text-sm font-medium w-72">
+					     date de l'écriture, ou dès qu'une ligne porte un code. Colonne de 28rem : le
+				     libellé fermé du sélecteur (provenance, nom, taux, code et chiffre) s'y lit en
+				     entier ; au-delà, son `title` le porte (revue de code P1, M-2). -->
+					<th class="text-left py-2 pl-2 text-sm font-medium w-112">
 						{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}
 					</th>
 				{/if}

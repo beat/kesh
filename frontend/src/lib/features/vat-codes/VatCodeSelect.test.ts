@@ -78,6 +78,16 @@ describe('VatCodeSelect — ouverture, ARIA', () => {
 		expect(screen.getByTestId('h-vat-code-others').textContent?.trim()).toBe('Autres codes…');
 		expect(screen.queryByTestId('h-vat-code-option-TVA')).toBeNull();
 	});
+
+	// Story 81-5a, revue de code P1 (M-2) : un champ étroit coupe le libellé ; le libellé
+	// complet se lit au survol (`title`), et la recherche en cours ne le remplace pas.
+	it('champ fermé : le libellé complet en `title`, gardé pendant la frappe', async () => {
+		render(Harness, { codes: JEU, initial: id('IPI') });
+		const complet = 'Impôt préalable — investissements et charges, 8,1 % (IPI · 405)';
+		expect(champ().getAttribute('title')).toBe(complet);
+		await fireEvent.input(champ(), { target: { value: 'expo' } });
+		expect(champ().getAttribute('title')).toBe(complet);
+	});
 });
 
 describe('VatCodeSelect — choix', () => {
