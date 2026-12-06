@@ -1,6 +1,6 @@
 # Story 82-1b : Assistant de TVA côté serveur — l'écran
 
-Status: review
+Status: done
 
 <!-- Fille de `82-1-assistant-tva-serveur.md` (mère `split`, découpée à sa création le 2026-12-05, choix C-82-1-8).
      Les dépendances, le contexte, les choix C-82-1-1 à C-82-1-7 et les questions Q-82-1-1 à Q-82-1-3 sont dans la
@@ -1162,3 +1162,8 @@ Modifiés : `frontend/src/lib/features/journal-entries/` — `JournalEntryForm.s
   un défaut cosmétique), tracée en issue à ouvrir (texte au registre). **Boucle de revue close** : P1 0/0/1/11 → P2
   ciblée 0/0/0/2. Reste à jouer : l'E2E partiel de la remédiation P1 (cible cargo libérée pour le disque), par
   l'orchestrateur avant la fusion.
+- 2026-12-07 — **E2E partiel de la remédiation P1** (orchestrateur, port 3826, au commit `04963574e` plus documentation) :
+  `vat-assistant.spec.ts`, `fx-entries.spec.ts`, `journal-entries.spec.ts`, `journal-entry-vat-codes.spec.ts` —
+  **44 passés, 6 ignorés, 1 échec** : `vat-assistant.spec.ts:290`, délai dépassé **à la connexion** (bouton de
+  connexion encore désactivé, aide `login`), sans lien avec la story ; `vat-assistant.spec.ts` rejoué seul : **9/9**.
+  Statut : **`done`**.
