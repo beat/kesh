@@ -18,17 +18,52 @@ Pour chaque ligne :
 
 \begin{itemize}
     \item \textbf{Compte} : sélection dans le plan comptable.
-    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
+    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
 
-\textbf{Les taux de l'assistant TVA achat.} L'assistant propose les taux de TVA en vigueur à la
-\textbf{date de l'écriture}, chargés à l'ouverture du panneau et rechargés quand la date change
-(une date en cours de frappe ne change pas la liste). Un taux choisi qui n'est plus dans la liste
-après un changement de date reste choisi, marqué \emph{(non valide au 15.06.2026)}~; l'insertion
-reste permise. Si aucun taux n'est en vigueur à cette date, l'assistant le dit~: pour une date de
-2018 à 2023, l'administrateur installe le jeu suisse (\emph{Paramètres} → \emph{Codes TVA},
-\S\ref{sec:codes-tva})~; sinon il saisit le taux daté (\emph{Paramètres} → \emph{Taux de TVA}).
+\textbf{L'Assistant TVA.} Le panneau \emph{Assistant TVA}, au-dessus des lignes (à la saisie d'une
+nouvelle écriture), saisit un achat ou une vente en une fois. Choisissez \emph{Achat} ou
+\emph{Vente}, le compte (\emph{Compte de charge} à l'achat, \emph{Compte de produit} à la vente), le
+code TVA, le montant de la pièce, sa TVA facturée si elle l'indique, et la contrepartie (banque,
+caisse, créancier ou débiteur), puis \emph{Insérer les lignes}~: Kesh calcule les lignes codées et
+les insère dans l'écriture, où elles restent modifiables~; rien n'est enregistré avant
+\emph{Valider}. Le journal passe à « Achats » ou à « Ventes », et un libellé vide devient « Achat ---
+code » ou « Vente --- code ».
+
+\begin{itemize}
+    \item \textbf{Le code TVA} est proposé par le compte, à la \textbf{date de l'écriture}~: le
+    champ dit « Selon compte~: … », avec le taux et le chiffre du décompte à cette date, et la
+    proposition est relue quand le compte ou la date change. Choisir un autre code le garde~;
+    \emph{Aucune} revient à la proposition. Seuls les codes que l'assistant sait employer sont
+    offerts~: en méthode effective, les codes d'achat à l'achat et les codes de vente à la vente
+    (une acquisition ou une correction se saisit et se code à la ligne).
+    \item \textbf{Le montant} suit la convention de l'année (\emph{Paramètres} → \emph{TVA})~:
+    « Montant TTC » si les prix s'entendent TVA comprise, « Montant HT » sinon~; « Montant TVA
+    comprise » en méthode des taux de la dette fiscale nette ou des taux forfaitaires~; « Montant »
+    pour une société non assujettie à la date. Si le réglage de la date n'est pas encore lu, le champ
+    dit « Montant » et l'assistant affiche, après l'insertion, comment Kesh l'a lu (« Montant lu
+    comme~: Montant TTC »). Si la convention a changé entre la saisie et le calcul, rien n'est
+    inséré et l'assistant le dit~: vérifiez le montant et insérez de nouveau.
+    \item \textbf{La TVA facturée} est prise telle quelle (art.~28 al.~1 LTVA)~; vide, Kesh la
+    calcule. Un écart avec la TVA attendue est averti, jamais refusé~: un montant TTC de 108.15 avec
+    une TVA facturée de 8.15 au taux de 8,1~\% donne une base de 100.00, une ligne de TVA de 8.15 et
+    l'avertissement « TVA attendue 8.10, saisie 8.15 ». Elle ne s'offre qu'en méthode effective, et
+    pas pour un code sans taux (vente exonérée ou exportée).
+    \item \textbf{Un code partiellement déductible} porte la part non déductible au compte de la
+    charge. En méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de
+    TVA n'est passée~: deux lignes, le montant TVA comprise~; à l'achat, aucun code n'est offert.
+    Une société non assujettie à la date reçoit deux lignes, sans choix de code.
+    \item \textbf{À configurer}~: le compte d'impôt préalable (achats) et le compte de TVA due
+    (ventes), désignés dans les paramètres de facturation (\emph{Administration} →
+    \emph{Facturation}) et portant le rôle de TVA voulu au plan comptable~; sans eux, l'assistant
+    affiche le refus et n'insère rien. Ces comptes ne se choisissent ni comme compte ni comme
+    contrepartie~: l'assistant y passe lui-même la TVA.
+\end{itemize}
+
+Un avoir se saisit à la main, dans le tableau. Même en année « contre-prestations reçues »,
+une écriture saisie à la main, assistant compris, porte des lignes ordinaires~: seules les
+factures et leurs règlements passent par les comptes de TVA différée.
 
 \textbf{Une écriture identique.} Kesh refuse d'enregistrer une écriture \textbf{identique à une
 écriture de la même date}, quel que soit le jour où celle-ci a été saisie~: même date, même journal, même libellé (casse comprise)
@@ -52,7 +87,7 @@ doublon », Kesh peut écrire l'écriture deux fois~: la confirmation reste votr
 d'audit en garde la trace. À la \emph{modification} d'une écriture, une réponse perdue se dit de même
 (la modification a peut-être été enregistrée~: rechargez l'écriture avant de la modifier encore).
 
-\textbf{Remplacer le brouillon.} Si la saisie n'est pas vide, l'assistant TVA achat demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. \emph{Remplacer} remplace les lignes, passe le journal à « Achats » et garde un libellé déjà saisi. \emph{Annuler}, la touche Échap ou un clic à côté de la fenêtre laissent le brouillon intact.
+\textbf{Remplacer le brouillon.} Si la saisie n'est pas vide, l'Assistant TVA demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. \emph{Remplacer} remplace les lignes, passe le journal à « Achats » ou à « Ventes » selon le genre, et garde un libellé déjà saisi. \emph{Annuler}, la touche Échap ou un clic à côté de la fenêtre laissent le brouillon intact, et l'assistant n'affiche alors ni avertissement ni avis.
 
 \subsection{Exemple de saisie}
 
@@ -110,8 +145,8 @@ ajustez la contrepartie (débiteur, banque…).
 Le bouton n'est pas offert, et un avis sous le tableau dit pourquoi quand vous pouvez y remédier,
 si aucun taux n'est en vigueur à la date, si aucun compte actif et imputable ne porte le rôle
 voulu (désignez-le au plan comptable), ou si une ligne \textbf{sans code} est déjà saisie sur le
-compte de TVA voulu --- ou, pour un achat, sur le compte d'impôt préalable désigné pour l'assistant
-TVA achat~: « Une ligne de TVA est déjà saisie sur le compte n~: codez-la pour la lier à sa
+compte de TVA voulu --- ou, pour un achat, sur le compte d'impôt préalable désigné dans les
+paramètres de facturation~: « Une ligne de TVA est déjà saisie sur le compte n~: codez-la pour la lier à sa
 base. » Coder cette ligne au code de sa base en fait la ligne de TVA de ce code. Les codes
 d'acquisition (\texttt{APSETR}) et de correction (\texttt{COR}) n'ont pas de bouton~: leurs lignes
 de TVA se saisissent et se codent à la main (une ligne sur un compte de TVA, codée au code du
@@ -150,9 +185,11 @@ changé, ou TVA saisie avant sa base) retrouve sa base dès qu'une ligne reprend
 seconde ligne de TVA n'est alors offerte. Si vous lui aviez saisi une base déclarée, celle-ci est
 effacée~: la TVA se compare désormais à ses lignes de base, et l'écart s'affiche s'il y en a un.
 
-\textbf{L'assistant TVA achat.} Ses lignes sont insérées \textbf{sans code}~; codez-les à la main
-dans la colonne. Sa ligne d'impôt préalable, sur le compte désigné pour l'assistant, empêche le
-bouton d'ajouter une seconde ligne de TVA tant qu'elle reste sans code.
+\textbf{Les lignes de l'Assistant TVA.} La base et la ligne de TVA arrivent \textbf{codées} (la
+contrepartie et la part non déductible, sans code), et leur code est tenu pour \textbf{choisi}~: changer ensuite le compte ou la date
+d'une ligne ne le repropose ni ne le retire --- les lignes forment un tout calculé pour une date~;
+pour les recalculer, insérez de nouveau l'assistant. L'écart averti les suit comme toute ligne
+codée.
 
 \textbf{Modifier une écriture codée.} Les codes de ses lignes sont relus et renvoyés tels quels~:
 changer le libellé ne change aucun code, et aucune ligne de TVA n'est ajoutée. La fiche de
