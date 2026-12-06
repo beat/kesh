@@ -1575,12 +1575,19 @@ development_status:
   # rupture : GET /api/v1/reports/vat remplacé ; release commune avec les Epics 81 et 82 ;
   # fichier epic-83-decompte-tva.md ; branche epic/tva-3-xml ; solde plafonné à 3 issues.
   epic-83: in-progress  # 2026-12-03 ébauche (XML seulement) ; 2026-12-06 epic/tva-1-codes (Epic 81) fusionnée, kickoff complet
-  83-1-formulaire-effectif-calcul: backlog  # closes #390, closes #391, closes #1605 ; dépend de l'Epic 81
-  83-2-formulaire-ecran-pdf: backlog  # ancien rapport remplacé ; dépend de 83-1
-  83-3-concordance: backlog  # closes #392 ; dépend de 83-1
-  83-4-corrections-impot-prealable: backlog  # refs #393 (fermeture partielle) ; dépend de 83-1
+  83-1-formulaire-effectif-calcul: split  # 2026-12-06 fiche créée, validations P1 (0/0/3/9) et P2 (0/0/3/6, un MEDIUM recyclé) ; découpée en 83-1a et 83-1b (C-0-6, signal de la P2, coupure par crate)
+  83-1a-formulaire-effectif-calcul-pur: drafted  # 2026-12-06 fille de 83-1 : kesh-core (périodes, calcul pur du formulaire) ; refs #390 #391 #1605
+  83-1b-formulaire-effectif-lecture-routes: drafted  # 2026-12-06 fille de 83-1 : kesh-db, kesh-api (service, routes …/vat-periods/{year} et …/form), docs ; closes #390, closes #391, closes #1605 ; dépend de 83-1a
+  83-2-formulaire-ecran-pdf: split  # 2026-12-06 fiche créée et découpée en 83-2a, 83-2b, 83-2c (six modules) ; 83-2c réunie à 83-6 (C-0-8, borne de dix stories)
+  83-2a-formulaire-exports-serveur: drafted  # 2026-12-06 PDF et CSV du formulaire, …/form/export ; dépend de 83-1b
+  83-2b-formulaire-ecran: drafted  # 2026-12-06 écran /vat du décompte, détail par chiffre, E2E, manuel ; dépend de 83-2a
+  83-3-concordance: split  # 2026-12-06 fiche créée et découpée en 83-3a et 83-3b (six modules) ; écrans de 83-3b et 83-4b regroupés en 83-3b (C-0-7)
+  83-3a-concordance-serveur: drafted  # 2026-12-06 closes #392 ; calcul pur, lecture, route …/concordance, test #392 réécrit ; dépend de 83-1b
+  83-3b-concordance-corrections-ecran: drafted  # 2026-12-06 sections concordance, corrections et part non déductible à l'écran et au PDF, manuel ; dépend de 83-2b, 83-3a, 83-4a ; refs #392 #393
+  83-4-corrections-impot-prealable: split  # 2026-12-06 fiche créée et découpée en 83-4a et 83-4b ; 83-4b regroupée dans 83-3b (C-0-7)
+  83-4a-corrections-impot-prealable-serveur: drafted  # 2026-12-06 refs #393 ; corrections 410/415/420 et part non déductible au formulaire ; dépend de 83-1b
   83-5-xml-ech0217: split  # 2026-12-03 en 83-5a (crate pure) et 83-5b (route, dépend de 83-1)
   83-5a-crate-kesh-vat: done  # 2026-12-03 close (validation P1 modèle A 0/0/8/9 → P2 modèle B 0/0/4/8 → P3 ciblée modèle C 0/0/2/5 → P4 ciblée modèle A 0/0/0/4 ; revue P1 modèle B 0/0/4/6 → P2 modèle A 0/0/0/8 → P3 ciblée modèle C 0/0/0/3 ; nextest 7356/7356 à b51a8e830) ; crate pure kesh-vat, XML eCH-0217 2.0.0
-  83-5b-route-xml: backlog  # dépend de 83-1, 83-4 et 83-5a
-  83-6-manuel-solde: backlog  # manuel et dette, plafond 3 issues
+  83-5b-route-xml: backlog  # dépend de 83-1b, 83-2a, 83-4a et 83-5a
+  83-6-retrait-manuel-solde: drafted  # 2026-12-06 ancien rapport retiré (ex-83-2c), manuel, solde plafonné à 3 issues ; dépend de toutes les autres
   epic-83-retrospective: optional
