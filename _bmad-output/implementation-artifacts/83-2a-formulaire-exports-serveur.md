@@ -1,6 +1,6 @@
 # Story 83-2a — Le formulaire : exports PDF et CSV (serveur)
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
 autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, non développée). Lignes citées : ce commit.
@@ -82,8 +82,9 @@ d'API ; refus sans trace. `tests/services_motif.rs` : **deux** lignes neuves à 
 **22** (`formulaire_tva_export_pdf`, `formulaire_tva_export_csv`), service `Svc::FormulaireTva` (posé par 83-1b avec
 sa ligne 20, `formulaire_tva_affichage`), usages `Usg::Pdf` et `Usg::Csv`, au patron des lignes 9 et 10
 (`:467-486`) ; l'assertion des effectifs passe de vingt lignes et dix-neuf couples (état laissé par 83-1b) à
-**vingt-deux lignes et vingt et un couples**, recomptés à la source (`grep -c 'num:'
-crates/kesh-api/tests/services_motif.rs`), et le commentaire de tête (`:4`, « dix-huit handlers ») suit le nombre de
+**vingt-deux lignes et vingt et un couples**, recomptés à la source (`grep -cE '^        num: [0-9]+,'
+crates/kesh-api/tests/services_motif.rs`, la commande de 83-1b : `grep -c 'num:'` compte aussi deux lignes qui ne sont
+pas des lignes de la table), et le commentaire de tête (`:4`, « dix-huit handlers ») suit le nombre de
 handlers recompté.
 
 ### Le PDF
@@ -99,8 +100,11 @@ established_on: NaiveDate }` porte ce que le formulaire ne porte pas ; réemploi
 `current_layer`, `ensure_space_for_row`, `write_line`, `write_right`, `finalize` —, les constantes de mise en page
 — `FONT_SIZE_PT`, `LINE_HEIGHT_MM`, `MARGIN_LEFT_MM`, `AMOUNT_RIGHT_MM` — et `draw_header_with`,
 `draw_totals_footer`, `format_rate` : un module neuf se déclare **enfant** de `pdf` (`mod vat_form;` dans `pdf.rs`,
-fichier `pdf/vat_form.rs`), qui voit ces éléments privés sans en changer la visibilité ; un module frère les exigerait
-tous en `pub(crate)`), `draw_header_with`
+fichier `pdf/vat_form.rs`, et `pub use vat_form::{render_vat_form_pdf, VatFormPdfEntete, VatFormPdfLabels};` dans `pdf.rs`
+— `lib.rs` ne re-exporte les rendus que par `pdf::…`, `lib.rs:71-111`, et un module enfant privé n'est pas atteignable
+autrement), qui voit ces éléments privés sans en changer la visibilité ; un module frère les exigerait
+tous en `pub(crate)` ; la garde cp1252 coupe le fichier à `#[cfg(test)]\nmod tests` et `.expect("borne des tests")` :
+le fichier neuf porte donc un module de tests, ou la garde étendue tolère l'absence de borne), `draw_header_with`
 (`pdf.rs:752`), `draw_totals_footer` (`:888` : les lignes de 299, 399, 479 et de 500 ou 510), `format_swiss_amount` (`:348`), `format_swiss_date` (`:411`),
 `format_rate` (`:2010`). **Chaque section est une fonction séparée** (en-tête, provisoire, avertissements, I, II,
 III), pour que 83-3b ajoute les siennes (corrections, part non déductible) sans réécrire le rendu. **Un libellé plus
@@ -142,7 +146,8 @@ du rendu du formulaire, et 83-3b la réemploie (C-4-12). Contenu, dans cet ordre
    chiffre]) -> Option<MergedAcquisition>`), qui convertit chaque ligne en `RatedTurnover` (taux en centièmes, base en centimes — une
    valeur qui n'est pas un entier de centièmes ou de centimes, ou un `Overflow` de la crate, **omet** la ligne de
    total et sa mention : les lignes par taux restent, et le XML de 83-5b refuse ce cas). Retour aux `Decimal` du rendu,
-   exact : taux `Decimal::new(line.tax_rate.hundredths(), 2)`, base `Decimal::new(line.turnover.cents(), 2)`, impôt
+   exact : taux `Decimal::new(i64::from(line.tax_rate.hundredths()), 2)` (`hundredths()` rend un `u32`, `Decimal::new` prend un
+   `i64`), base `Decimal::new(line.turnover.cents(), 2)`, impôt
    `Decimal::try_from_i128_with_scale(merged_tax.floor_units(), 12)` (une ligne seule a un impôt entier en 10⁻¹² franc,
    `is_exact()` vrai ; un refus de la conversion omet la ligne comme un `Overflow`), imprimé par `format_swiss_amount`,
    qui l'arrondit au centime comme les autres montants ; un seul taux : aucune ligne
@@ -156,7 +161,7 @@ du rendu du formulaire, et 83-3b la réemploie (C-4-12). Contenu, dans cet ordre
 **aucun numéro de chiffre écrit en dur** hors des deux totaux propres au formulaire, 399 et 479, qui ne sont des
 chiffres d'aucun code ni de `figures` : deux constantes publiques nommées de `kesh-report`
 (`CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`), **les seules** écritures de ces nombres dans le code de
-production (elles ne peuvent pas vivre dans `vat_form.rs`, dont la garde de 83-1a AC-5 rougit sur tout nombre de 300
+production (elles ne peuvent pas vivre dans le `vat_form.rs` de `kesh-core` (83-1a), dont la garde de 83-1a AC-5 rougit sur tout nombre de 300
 à 399) ; 500 et 510 se lisent par les constantes `CHIFFRE_*` de 83-1a (consigne de l'epic : « aucun numéro de chiffre
 3xx écrit en dur »). Un formulaire tout à zéro **n'est pas** rendu par `draw_empty_message` : il s'imprime avec ses
 zéros (un formulaire à zéro se dépose). Tests unitaires (`kesh-report`) : signature `%PDF-1.` ; texte relu par
@@ -246,7 +251,8 @@ messages.ftl`), en un bloc `# Story 83-2a` : `vat-form-filename`, `vat-form-file
 `{ $category }` seule — le libellé de la catégorie, AC-5 —, le taux s'imprime dans sa colonne), `vat-form-acquisition-total`, `vat-form-acquisition-mixed-rates`, `vat-form-payable-rounded`,
 `vat-form-period-monthly`, `-quarterly`, `-half-yearly`, `-yearly` (variables `{ $number }`, `{ $year }`),
 `vat-form-warnings-count` (variables `{ $blocking }`, `{ $other }`), `vat-form-uid`, `vat-form-established-on`, et,
-pour **chaque** code de `CodeAvertissementFormulaire::ALL` (83-1a AC-9 : six codes), un **titre sans variable**
+pour **chaque** code de `CodeAvertissementFormulaire::ALL` (83-1a AC-9 : six codes, **huit** une fois 83-4a posée, qui en ajoute deux : le remplissage et G33 lisent `ALL`, jamais
+un nombre), un **titre sans variable**
 `vat-form-warning-<suffixe>` (C-2-21) où le suffixe est le code sans son préfixe `VAT_FORM_` ou, à défaut, `VAT_`, en
 minuscules, `_` → `-` (patron de `suffixe_de_code`, `textes_coherents.rs:4802-4806` ; `VAT_FORM_BOX_UNRESOLVED` →
 `vat-form-warning-box-unresolved`, `VAT_RATE_MISSING_AT_DATE` → `vat-form-warning-rate-missing-at-date`) ; la règle
@@ -354,14 +360,14 @@ Aucune garde de textes ne rougit (G25, G26).
 | 83-2b | la route d'export et le nom de fichier du serveur (`Content-Disposition`) ; les clés `vat-form-*` du PDF (période, provisoire, sections, colonnes, totaux, titres d'avertissement sous la forme `vat-form-warning-<suffixe>` de l'AC-7) ; G33 (a) à (d), qu'elle étend |
 | 83-3b | `render_vat_form_pdf`, `VatFormPdfLabels` (rempli par `kesh-api` depuis le formulaire), sections en fonctions séparées, aide de retour à la ligne, bloc des avertissements par code ; le CSV avec la colonne `Libellé` et la colonne `Avertissement` sur chaque enregistrement |
 | 83-4a | la forme des titres d'avertissement (AC-7) et G33 (c), qui exige les titres de ses deux codes |
-| 83-5b | `inscriptions_suisses` et `numero_tva_a_la_date` (UID) ; `cle_du_titre_d_avertissement` et les titres traduits des avertissements (refus d'un XML à avertissement bloquant) ; la ligne de total des acquisitions du PDF, qui doit rester égale à l'élément 383 qu'écrit le XML (Q-2-6) |
+| 83-5b | `inscriptions_suisses` et `numero_tva_a_la_date` (UID) ; `cle_du_titre_d_avertissement` et les titres traduits des avertissements (refus d'un XML à avertissement bloquant) ; la ligne **écrite** du PDF pour le chiffre 383 — la ligne du taux s'il n'y en a qu'un, la ligne de total à plusieurs taux —, qui doit rester égale à l'élément 383 qu'écrit le XML (Q-2-6) ; `totals.acquisitionBase` (la somme des bases) n'est imprimée nulle part au PDF et diffère de cette base à plusieurs taux |
 
 ### Tests prescrits (récapitulatif)
 
 | Lieu | Tests |
 |---|---|
 | `kesh-report` (`#[cfg(test)]`) | PDF : signature, chiffres présents, deux taux 303, provisoire oui/non, avertissements oui/non, compte d'un avertissement sans `lineId`, total d'acquisition à deux taux oui/non et égal à `merge_acquisitions`, absent si une base n'est pas au centime, libellé long à la ligne (abscisse du montant inchangée), tout à zéro non vide ; CSV : en-tête, une ligne par contribution, sommes par chiffre = formulaire (ligne à quatre décimales), ligne avertie sans et avec contribution, deux avertissements, ligne sans contribution admise, BOM, `;`, injection neutralisée, formulaire sans ligne |
-| `kesh-api` (`routes`, unitaires) | nom de fichier : clos, provisoire, de-CH, en-CH ; noms des exports existants inchangés ; `numero_tva_a_la_date` (couverte, non couverte) ; `cle_du_titre_d_avertissement` (six codes) ; libellés des quatre locales en cp1252, sans marque d'isolation |
+| `kesh-api` (`routes`, unitaires) | nom de fichier : clos, provisoire, de-CH, en-CH ; noms des exports existants inchangés ; `numero_tva_a_la_date` (couverte, non couverte) ; `cle_du_titre_d_avertissement` (chaque code de `ALL` : six, huit après 83-4a) ; libellés des quatre locales en cp1252, sans marque d'isolation |
 | `kesh-api/tests/vat_form_export_e2e.rs` | format absent/`xlsx`/`PDF` → 400 ; 409 `year_not_set` avec `format=pdf` ; `xlsx` sur année non réglée → 400 ; 404 ; avertissement bloquant → 200 ; `Content-Type`, `Content-Disposition` ; trace `report.exported` (session, clé d'API) ; aucun refus tracé ; CSV sommé contre `…/form` ; ligne `DE` absente du CSV ; PDF de-CH et fr-CH |
 | `kesh-api/tests/services_motif.rs` | lignes 21 et 22 ; effectifs recomptés |
 | `textes_coherents.rs` | G33 (a) à (d), sonde négative au Dev Agent Record |
@@ -376,7 +382,9 @@ Aucune garde de textes ne rougit (G25, G26).
   enregistrement de la ligne qu'ils nomment, en-têtes français fixes (patron de tous les CSV). Alternative : un
   enregistrement par ligne et une colonne par chiffre (illisible à 20 chiffres).
 - **C-2-5** — Nom de fichier aux bornes **calendaires**, suffixe « provisoire » traduit et slugifié ; c'est aussi la
-  seule mention « provisoire » du CSV (un CSV de données ne porte pas de ligne de commentaire).
+  seule mention « provisoire » du CSV (un CSV de données ne porte pas de ligne de commentaire). **Écart voulu avec le
+XML** : le fichier de 83-5b est nommé aux bornes **assujetties** (C-5b-18) ; le PDF et le CSV, aux bornes calendaires de
+la période.
 - **C-2-6** — L'export n'est jamais refusé pour un avertissement, même bloquant : le PDF le dit en tête ; seul le XML
   (83-5b) refuse.
 - **C-2-7** — Numéro TVA au PDF : celui de l'inscription suisse qui couvre le dernier jour assujetti de la période.
@@ -489,3 +497,23 @@ Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ;
   Valeurs grepées dans la fiche (`Compte`, `vat_form_pdf.rs`, `period.till`, `Option<…>`) : seules restent les entrées
   historiques du Change Log. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2a-validate-p3.md`. Statut laissé `drafted` :
   un MEDIUM a été rendu (une passe de plus est nécessaire ; sa remédiation ne touche que la fiche).
+- 2026-12-06 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `96052ba54`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, tous
+  remédiés, auxquels s'ajoutent quatre reprises croisées (dont aucune n'est un défaut de la P3). Justes au code :
+  colonne `Compte` par `txt` (`csv.rs:40-44`, `:118`, `:796` ; `routes/accounts.rs:120`) ; `PdfBuilder` et ses éléments
+  privés (`pdf.rs:482-750`, champs, méthodes, constantes) vus d'un module enfant ; conversion `ExactAmount` →
+  `Decimal` (`floor_units() -> i128`, `is_exact()`, `UNITS_PER_CENT` = 10¹⁰ donc impôt d'une ligne seule entier en
+  10⁻¹² franc, `Decimal::try_from_i128_with_scale` présent en `rust_decimal` 1.43.0 du `Cargo.lock`) ; arrondi du
+  rendu (`format_two_decimals`, demi loin de zéro) = `Rounding::Cent` de `kesh_vat::tax::round` (`tax.rs:78-110`) ;
+  repli de `period.till` ; `kesh-vat` sans dépendance, absente de `kesh-report/Cargo.toml` et de l'entrée `kesh-report`
+  du `Cargo.lock` ; `CHIFFRES_COUVERTS` (`vat_codes.rs:694`, 14 chiffres, test `:1142`). LOW : (1) `Decimal::new(line.
+  tax_rate.hundredths(), 2)` ne compile pas (`u32` pour un `i64`) — `i64::from`, recyclage de la P3 ; (2) module enfant
+  `pdf/vat_form.rs` privé : `lib.rs` re-exporte par `pdf::…` (`lib.rs:71-111`), d'où un `pub use` dans `pdf.rs`, et la
+  garde cp1252 s'arrête sur `.expect("borne des tests")` si le fichier n'a pas de module de tests ; (3) `vat_form.rs`
+  désignait désormais deux fichiers (`kesh-core` et le module enfant) à la phrase des constantes 399 et 479 : qualifié.
+  Reprises croisées appliquées : « six codes » d'avertissement, huit après 83-4a (AC-7, tableau des tests) ; commande
+  de recompte de l'AC-3 remplacée par celle de 83-1b ; nom de fichier aux bornes calendaires contre bornes assujetties
+  du XML (C-2-5) ; ligne 383 du PDF contre l'élément du XML et `totals.acquisitionBase` (tableau des dépendances).
+  Valeurs grepées dans la fiche (`six codes`, `grep -c 'num:'`, `hundredths()`, `vat_form.rs`) : seules restent les
+  entrées historiques du Change Log. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2a-validate-p4.md`. Aucun finding
+  au-dessus de LOW, remédiation limitée à la fiche : validation terminée, statut `ready-for-dev`.
