@@ -192,3 +192,6 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   `VALIDATION_ERROR` « amount : dépasse 1 000 000 000 000 », nom de champ technique et texte français dans toutes les
   locales (revue de code P1 de 82-1b, remarque hors périmètre ; 82-1a).
 
+- Assistant TVA : une TVA facturée tapée avant l'arrivée d'une proposition de code sans catégorie de taux disparaît
+  de l'écran sans avis (elle n'est pas envoyée ; aucune écriture faussée). Dire pourquoi le champ disparaît, ou garder
+  la valeur saisie (revue de code P2 de 82-1b, L-2). P4, `bug`.
