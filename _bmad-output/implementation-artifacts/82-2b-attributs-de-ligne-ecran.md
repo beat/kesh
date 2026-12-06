@@ -1,6 +1,6 @@
 # Story 82-2b : Le geste « attributs de ligne », écran — « Modifier les attributs » sur la fiche d'écriture, et le manuel
 
-Status: review
+Status: done
 
 <!-- Fille de 82-2 (découpée le 2026-12-05 à la validation P2, décision de l'orchestrateur C-82-0-4, qui tranche
      Q-82-2-5) : l'écran (bouton et dialogue de la fiche d'écriture), son i18n, ses tests Vitest, son E2E partiel, ses
@@ -929,3 +929,6 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/` : `e822b-rouge.lo
   (`ecritures-comptables.tex`, `.tex` seul). Remédiation hors code de production. **Boucle de revue close** : P1
   0/0/0/6 → P2 ciblée 0/0/0/2. Reste à jouer avant la fusion : l'E2E partiel de la remédiation P1, par
   l'orchestrateur.
+- 2026-12-07 — **E2E partiel de la remédiation P1** (orchestrateur, port 3827) :
+  `journal-entry-line-attributes.spec.ts`, `journal-entry-freezes.spec.ts`, `journal-entry-vat-codes.spec.ts` —
+  **4/4**. Statut : **`done`**.
