@@ -36,6 +36,20 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-5a-8** (revue P3) — Limite acceptée : une ligne 383 d'entrée hors borne, agrégée avec une autre au même taux,
   est refusée deux fois (en entrée et en ligne écrite) ; sans effet sur l'acceptation.
 
+- **C-0-3** (kickoff, 2026-12-06) — Stories restantes reprises de la conception (§ 12, TVA-3) et adaptées à ce
+  qu'a construit l'Epic 81 : 83-1 (calcul et route `…/form`), 83-2 (écran, PDF, CSV, ancien rapport remplacé),
+  83-3 (concordance), 83-4 (corrections 410/415/420 et part déductible), 83-5b (route `…/xml`), 83-6 (manuel et
+  solde). La conception n'avait pas de story « manuel » : elle est jointe au solde, chaque story tenant son propre
+  passage du manuel. Plafond de la story de solde : 3 issues. Réversible : le découpage préventif peut encore
+  scinder une fiche (borne de l'epic : dix stories).
+- **C-0-4** (kickoff) — Rattachement des issues selon la décision du mainteneur du 2026-12-06 : 83-1 ferme #390,
+  #391 et #1605 (le formulaire lu au grand livre retire toute lecture du statut des documents ; la diminution de
+  contre-prestation compte dans la période de son écriture) ; 83-3 ferme #392 ; 83-4 cite #393 (fermeture
+  partielle : la scission à la saisie et les corrections au formulaire ; les factures fournisseur codées restent à
+  l'Epic 85). Les commits portent `refs` ; la PR portera les `closes`.
+- **C-0-5** (kickoff) — Les commentaires de code de `kesh-vat` gardent « fiche tva3-5a » (comme l'Epic 81 a gardé
+  « tva1-… » dans son code) : la fiche renommée le dit en tête. Réversible : renvois textuels.
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
