@@ -76,7 +76,9 @@ compris) — invalide : ses réponses sont alors ignorées et elle n'écrit rien
 fermer deux détails n'ajoute aucun appel à `…/form`, changer de période en ajoute un ; deux changements rapides de
 période, la première réponse arrivant la dernière → seule la seconde s'affiche ; de même pour deux changements rapides
 d'année et leurs listes de périodes ; **sans `year` dans l'adresse**, la recherche lit bien plusieurs années (la plus
-récente sans période disponible, puis la suivante) et s'arrête à la première qui répond ; **un choix de période posé
+récente sans période disponible, puis la suivante) et s'arrête à la première qui porte une période disponible close
+(AC-3) ; **la plus récente n'ayant qu'une période provisoire**, la recherche lit aussi la précédente et choisit sa
+période close (non la provisoire) ; **aucune période close dans aucune année** → la provisoire la plus récente ; **un choix de période posé
 pendant que la recherche attend une réponse** → la réponse tardive n'écrit rien dans l'adresse. Retour depuis une écriture ouverte par un lien du détail ramène au
 **même** détail, défilement compris (`installReturnScroll`, posé une fois par `routes/(app)/+layout.svelte:42` :
 rien à installer, le détail se rouvre depuis l'adresse). Une adresse partagée ouvre le même état.
@@ -96,7 +98,12 @@ disponibles (provisoire) ; à défaut (aucune période disponible dans aucune an
 contre-prestations reçues, ou aucune inscription), l'année la plus récente **non future** (sinon la plus récente) et
 sa dernière période commencée (sinon la première), affichée **sans appel** de `…/form`, avec son motif (AC-9) ; aucune
 année réglée : l'état de l'AC-9. Les listes de périodes se lisent année par année, de la plus récente à la plus
-ancienne, et la recherche s'arrête à la première qui répond (au plus une lecture par année réglée). Le choix par
+ancienne (au plus une lecture par année réglée) ; la recherche **s'arrête à la première année qui porte une période
+disponible close** (`available: true`, `provisional: false`) — une réponse reçue ne suffit pas : une année dont les
+seules périodes disponibles sont provisoires (cas de janvier, l'année neuve n'ayant que sa première période en cours)
+ne l'arrête pas, elle retient la plus récente période provisoire rencontrée comme premier repli et passe à l'année
+précédente ; sans période close dans aucune année, le premier repli s'applique, puis le second (toutes les années
+lues). Le choix par
 défaut s'écrit dans l'adresse par `replaceState`. Une `year` d'adresse absente des années réglées est traitée comme
 une adresse sans `year` (normalisée). Les deux sélecteurs ont un `<label>` (accessibilité, axe à zéro violation).
 
@@ -176,8 +183,9 @@ l'étape 0, `CodeAvertissementFormulaire::ALL` compte donc **huit** codes (les s
 `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et `VAT_FORM_CORRECTION_NEGATIVE`, dont 83-4a AC-10 pose les titres
 `vat-form-warning-non-deductible-not-split` et `vat-form-warning-correction-negative` aux catalogues) et la table
 `VAT_FORM_WARNING_LABELS` porte **huit entrées d'emblée** ; 83-4a ne touche pas le frontend (G33 (f) n'est jamais
-rouge). Si l'étape 0 trouve `ALL` à six (ordre rompu), la table porte six entrées et 83-4a ajoute les siennes (G33 (f)
-rougit sinon), ce que le développement note au Change Log. 83-3b ajoute à ce composant les messages détaillés à variables de ses
+rouge). Si l'étape 0 trouve `ALL` à six (ordre rompu), la table porte six entrées, `MOTIFS_DYNAMIQUES['vat-form-warning-']` six
+suffixes (AC-12), et 83-4a ajoute les siennes aux deux (G33 (f) et la couverture des clés rougissent sinon), ce que le
+développement note au Change Log. 83-3b ajoute à ce composant les messages détaillés à variables de ses
 codes (autres clés, C-2-21) sans le réécrire : l'entrée d'un avertissement est rendue en un seul endroit du composant
 (un bloc `{#each}` par code, une entrée par avertissement), où 83-3b ajoute un import et une balise
 (`VatFormWarningDetail`, appelée pour ses deux codes, 83-3b AC-9) ; aucune propriété ni `snippet` d'extension n'est
@@ -290,8 +298,10 @@ docstrings « Les 16 préfixes dynamiques » et « Les 18 sites de gabarit » : 
 préfixe** : le libellé d'une période (option du sélecteur, AC-3, et titre de la période, AC-5) passe par une seule
 fonction de `vat-form-labels.ts`, `vatFormPeriodLabel(periodicity, number, year)`, seul site du gabarit
 `vat-form-period-` ; la table `MOTIFS_DYNAMIQUES['vat-form-warning-']` étant en dur, elle porte **d'emblée les huit
-suffixes** des huit codes (ordre C-0-9, AC-6 ; 83-4a ne touche pas ce fichier) — le test de cardinalité (`:2039-2044`)
-la compare à la table de production ; `nav-vat-form` s'inscrit à la famille `nav-`
+suffixes** des huit codes (ordre C-0-9, AC-6 ; 83-4a ne touche pas ce fichier ; repli de l'AC-6 si `ALL` compte six codes) — le test de cardinalité
+(`:2039-2044`) en compare le **nombre** à `CARDINALITES['vat-form-warning-']`, écrite
+`Object.keys(VAT_FORM_WARNING_LABELS).length` (table **exportée** de `vat-form-labels.ts`, patron des entrées lues
+depuis la production, `:1715` et suivantes) ; les suffixes eux-mêmes se confrontent au catalogue par la couverture ; `nav-vat-form` s'inscrit à la famille `nav-`
 de `FAMILLES_RESOLUES` (`:1756`) si la garde l'exige. Au gate de `front.sh`, ces cinq structures se relèvent depuis le
 rouge de la garde, jamais s'additionnent de confiance. **G33 étendue** (`crates/kesh-api/tests/textes_coherents.rs`,
 extracteur commun des tables TypeScript, `:2817`, patron G28 `:4841`) : (e) les clés de `VAT_FORM_BOX_LABELS`
@@ -308,7 +318,8 @@ introuvable, valeur illisible), avec son test d'extracteur au patron de `g24_l_e
 égalent `CodeAvertissementFormulaire::ALL`, dans les deux sens, chaque suffixe égal à celui de
 `cle_du_titre_d_avertissement` (83-2a AC-7), et celles de `VAT_FORM_UNAVAILABLE_LABELS` égalent
 `MotifFormulaireIndisponible::ALL`, dans les deux sens, chacune sa clé dans les quatre catalogues — si bien qu'une
-story qui ajoute un code à `ALL` (83-4a) ajoute aussi son entrée à la table de l'écran. Assertion positive adossée
+story **postérieure** qui ajoute un code à `ALL` ajoute aussi son entrée à la table de l'écran (83-4a, développée
+avant, n'en ajoute aucune : AC-6, C-0-9). Assertion positive adossée
 (tables non vides) ; sonde négative au Dev Agent Record. Le renvoi des autres chiffres à `formBoxLabel` se teste en
 Vitest (`vat-form-labels.test.ts`), non par G33.
 
@@ -419,7 +430,7 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 | `vat-form-url.test.ts` | lecture et écriture, invalides ignorés, `rate` par valeur, `build(parse(u)) === u` (exemples) |
 | `vat-form-sum.test.ts` | somme exacte à quatre décimales (rendue à quatre, sans arrondi), négatifs, valeur illisible → `null`, liste vide |
 | `vat-form-labels.test.ts` | chiffre d'un code → `formBoxLabel` ; total → `vat-form-box-<n>` ; 3xx → catégorie et taux ; catégorie sans clé ; avertissements et motifs complets ; répartition des `figures` en sections |
-| `VatFormScreen.test.ts` (et tests des composants) | peuplé (sections, ordre, 500/510, arrondi), provisoire, avertissements (alert/status/rien, compte par avertissement, sans `lineId`), détail (sommes = chiffre, deux colonnes 3xx, liens `EntryLink`), lignes non comptées (avertie, non avertie, comptée exclue), refus (aucune année : Admin/autre, 409 ×4, 404), défaut (clos, provisoire, aucune disponible), vide, de-CH, exports (nom du serveur, désactivés si indisponible), lectures (aucune relecture de `…/form` au détail, réponses tardives de `…/form` et de `…/vat-periods` ignorées, recherche du défaut sans `year` qui lit plusieurs années, recherche abandonnée par un choix), code de 83-4a (non bloquant, sans lien) |
+| `VatFormScreen.test.ts` (et tests des composants) | peuplé (sections, ordre, 500/510, arrondi), provisoire, avertissements (alert/status/rien, compte par avertissement, sans `lineId`), détail (sommes = chiffre, deux colonnes 3xx, liens `EntryLink`), lignes non comptées (avertie, non avertie, comptée exclue), refus (aucune année : Admin/autre, 409 ×4, 404), défaut (clos, provisoire, aucune disponible), vide, de-CH, exports (nom du serveur, désactivés si indisponible), lectures (aucune relecture de `…/form` au détail, réponses tardives de `…/form` et de `…/vat-periods` ignorées, recherche du défaut sans `year` qui lit plusieurs années, qui passe une année à période seulement provisoire, repli provisoire, recherche abandonnée par un choix), code de 83-4a (non bloquant, sans lien) |
 | `textes_coherents.rs` | G33 (e), (f) |
 | `vat-form.spec.ts` | AC-14, captures AC-15 |
 
@@ -582,3 +593,20 @@ Voir la fiche mère.
   Valeurs grepées (`six`, `huit`, `snippet`, `type period`, `une fois par`) : seules restent les entrées historiques
   du Change Log. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p4.md`. Statut laissé `drafted` (deux
   MEDIUM : une passe de plus).
+- 2026-12-06 — **Validation P5 (ciblée sur la P4)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `e58d121fd`, relues au code de la tête et contre 83-1a, 83-1b et 83-4a — `ready-for-dev` —, et le registre
+  C-0-9) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Justes au code et cohérentes :
+  `parseUnits`/`formatUnits` (`group-settlement.ts:38`, `:57`), `formatReportAmount` (`reports.api.ts:310`) ; les deux
+  codes de 83-4a non bloquants (83-4a AC-4, AC-5, C-4-10) et leurs titres (83-4a AC-10) ; ordre C-0-9 (registre,
+  l. 304) ; aucun préfixe `vat-form-` dans `PREFIXES_A_COUVERTURE_CLOSE` (`i18n-keys.test.ts`), si bien que les titres
+  posés par 83-4a sans frontend ne rougissent pas ; lignes `:1506`, `:1533`, `:1583`, `:1715`, `:1756`, `:1824`,
+  `:2039-2044` relues. MEDIUM : le critère d'arrêt de la recherche de la période par défaut — « s'arrête à la première
+  qui répond », écrit à l'AC-3 et repris par le test neuf de la P4 — se lisait « première réponse reçue » : en janvier,
+  l'année neuve n'ayant qu'une période provisoire, l'écran l'aurait choisie au lieu de la période close de l'année
+  précédente (contre C-2-9), sans qu'aucun test le voie — remédié : arrêt à la première année qui porte une période
+  disponible close, repli provisoire retenu en chemin, deux tests (année seulement provisoire, repli). LOW : résidu
+  « une story qui ajoute un code à `ALL` (83-4a) » de l'AC-12 (83-4a n'en ajoute aucune) ; repli « `ALL` à six » qui
+  ne disait rien de `MOTIFS_DYNAMIQUES` ; « le test de cardinalité la compare à la table de production » précisé
+  (nombre, par `CARDINALITES` lue de `VAT_FORM_WARNING_LABELS` exportée). Valeurs grepées (`qui répond`, `(83-4a)
+  ajoute`, `six`, `huit`) : seules restent les entrées historiques du Change Log. Rapport :
+  `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p5.md`. Statut laissé `drafted` (un MEDIUM : une passe de plus).
