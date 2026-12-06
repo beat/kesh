@@ -1,6 +1,6 @@
 # Story 83-1b — Le formulaire effectif : la lecture et les routes
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche fille, née le 2026-12-06 du découpage de la fiche 83-1 (`83-1-formulaire-effectif-calcul.md`, statut
 `split`), validée en P1 et P2 avant découpage ; décision de l'orchestrateur au registre (C-0-6). Contexte relu au code
@@ -281,19 +281,19 @@ l'**invariant de TVA-0005** (299 = Σ des bases 3xx, 83-1a AC-6) et « **la somm
 
 ## Tâches
 
-- [ ] T1 (mère T2) — `kesh-db` : `PorteeTaux::Historique` et `vat_rates::find_for_category_at_date_historique` sur le
+- [x] T1 (mère T2) — `kesh-db` : `PorteeTaux::Historique` et `vat_rates::find_for_category_at_date_historique` sur le
   corps partagé de `find_for_category_at_date`, commentaire de module réécrit (AC-5, C-1-21) ;
   `repositories/vat_form.rs` (AC-6) ; tests d'intégration `tests/vat_form_repository.rs` (filtre `CH`, rôles différés
   insérés par SQL direct si l'API les refuse, ordre, bornes de dates, taux historiques et mémoïsés).
-- [ ] T2 (mère T3) — `kesh-api` : erreurs `VatFormUnavailable`, `VatPeriodNotFound` (`errors.rs`, patron
+- [x] T2 (mère T3) — `kesh-api` : erreurs `VatFormUnavailable`, `VatPeriodNotFound` (`errors.rs`, patron
   `VatCodeInUse` `:1047`/`:4382`) et leurs clés Fluent dans les quatre locales (AC-2) ; services
   `formulaire_tva_et_entree` / `formulaire_tva` (`services/formulaire_tva.rs`) et service tracé générique sur l'usage
   (`services/rapports.rs`, AC-6) ; routes et handlers (`routes/vat_periods.rs` neuf) ; montage dans `lib.rs` (routes
   authentifiées) ; audit (AC-7) ; ligne de `services_motif.rs` (AC-7) ; test d'intégration du bras export.
-- [ ] T3 (mère T4) — Tests e2e `crates/kesh-api/tests/vat_form_e2e.rs` (AC-1 à AC-5, AC-7, AC-9), horloge arrêtée par
+- [x] T3 (mère T4) — Tests e2e `crates/kesh-api/tests/vat_form_e2e.rs` (AC-1 à AC-5, AC-7, AC-9), horloge arrêtée par
   `common::horloge::avec_horloge` (AC-1).
-- [ ] T4 (mère T5) — `docs/api-external.md` (AC-8).
-- [ ] T5 (mère T6, partie 1b) — Gates : nextest complète (touche `kesh-db`), gate frontend (inchangé, pour la forme),
+- [x] T4 (mère T5) — `docs/api-external.md` (AC-8).
+- [x] T5 (mère T6, partie 1b) — Gates : nextest complète (touche `kesh-db`), gate frontend (inchangé, pour la forme),
   pas d'E2E Playwright (aucun écran) ; recompte des compteurs depuis la source (aucune migration : `sitesTotal`,
   audit des migrations, registres de routes inchangés — `audit_route_registry.rs` ne compte que les routes mutantes ; compteurs d'audit
 inchangés ; effectifs de `services_motif.rs` recomptés, AC-7 ; clés Fluent : parité des quatre locales) ; garde
@@ -459,11 +459,130 @@ familles d'acquisitions, déduction au 400 ou au 405 selon le code) et appliqué
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), skill `bmad-dev-story`, mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-83/e831b/`.
+
+**Étape 0.** Le Change Log et les Pièges renvoient deux fois « à l'étape 0 » (fiche, l. 383 et l. 517), au même
+point : si 83-1a demande le taux d'une diminution ancienne à la date de l'opération d'origine, `TauxParDate` doit le
+porter. Relu au contrat livré par 83-1a : la diminution d'une vente ancienne ne lit **pas** `TauxParDate` à une date
+ancienne, mais l'historique, `kesh-core/src/accounting/vat_form.rs:1201-1204` —
+`let mut anciens: Vec<&TauxHistorique> = e.historique_des_taux.iter().filter(|h| h.categorie == categorie &&
+h.au.is_some_and(|au| au < date))` (`ventes_anciennes_des_groupes`). `TauxParDate` reste donc lu aux seules dates
+d'écriture des lignes ; l'historique est rempli par la lecture (`vat_form::historique_des_taux`, C-1b-3), et le test
+e2e `la_diminution_d_une_vente_ancienne_au_chiffre_ancien` le prouve (revue P1 de 83-1a, L7).
+
+**Gates réellement exécutés** (chiffres relevés aux journaux) :
+
+| Gate | Commit | Résultat |
+|---|---|---|
+| Phase rouge, place 1 : nextest `binary(vat_form_repository) \| binary(vat_form_e2e) \| binary(services_motif) \| test(le_predicat_du_document)` (`rouge.log`) | non commité (ébauches `todo!`) | 59 exécutés, **27 passés, 32 échecs** (les ébauches) |
+| Même filtre, place 1 (`vert1.log`) | `6910ad8fb` (arbre identique, avant commit) | **59 / 59** |
+| `cargo fmt --all -- --check` | `970afde19` | vert |
+| `cargo clippy --workspace --all-targets -- -D warnings` (`clippy.log`) | `6910ad8fb` | rouge : 1 erreur, `type_complexity` dans `vat_form_e2e.rs` |
+| idem (`clippy2.log`) | `970afde19` (dernier commit de code) | **vert** |
+| nextest complète, place 1, profil ci (`final.log`, serveur dev2) | `970afde19` | **7869 exécutés, 7869 passés** (6 lents), 23 ignorés |
+| gate frontend (`front.sh 1b final`) | `970afde19` | check, lint-i18n-ownership, build verts ; **test:unit rouge** : 2 échecs sur 7413 (417 fichiers), `vat-refusals.test.ts` — la garde de la § 10 de `api-external.md` (liste close des codes `VAT_*`) ne connaissait pas les deux codes neufs ; corrigé en `716e0b0a5` |
+| Vitest ciblé `vat-refusals.test.ts` (`vitest-refus.log`) | `716e0b0a5` (avant commit, arbre identique) | 4 / 4 |
+| gate frontend (`front.sh 1b final2`) | `716e0b0a5` (dernier commit de code ; backend inchangé depuis `970afde19`) | **vert** : check, lint-i18n-ownership, test:unit **7413 / 7413** (417 fichiers), build |
+| E2E Playwright | — | **non lancé** : aucune spec touchée ni neuve (aucun écran ; T5 de la fiche) |
+
+**Reprises croisées** (`kesh-gate-logs/epic-tva/epic-83/reprises-croisees.md`), points de 83-1b et leur traitement :
+
+| Point | Traitement |
+|---|---|
+| Notes de version : « la rupture … écrite par 83-2 » → 83-6 | section de la fiche hors du Dev Agent Record, non modifiée par l'agent de développement : **à reporter par l'orchestrateur** (« la rupture de l'ancienne route est écrite par 83-6 ») ; la phrase de `docs/api-external.md` qui annonce le retrait porte un repère neutre (« 83-2 : retirer… », à relire par 83-6) |
+| AC-7 — liste réelle du travail dans `services_motif.rs` (variante `Svc`, cinq `match`, boucles `SERVICES`, `poser_livres` avec année réglée) | fait : `Svc::FormulaireTva`, `Dem::PeriodeTva`, bras explicites de `dem_defaut`, `portee_exigee`, `usage_export`, `jouer`, `requete` ; `SERVICES` à dix ; `poser_livres` inscrit la société et règle `ANNEE_TVA` (effective, trimestrielle, convenues) ; C-1b-6 |
+| Cas (c) et boucles d'export (export non monté par la route) | cas (c-val) `continue`, cas (c-lec) période `9` (`Params::periode_inexistante`) ; `usage_export` en `Option<Usg>`, `Some(Usg::Pdf)` pour le formulaire : les boucles d'export (AC8 (d), (e), AC9 (a), (c)) jouent le **service**, jamais la route ; la ligne 20 de la table (par la route) est l'affichage seul |
+| Garde `ac10_vi` 16 → 17 | fait (`services.len() == 17`, message nommant `formulaire_tva.rs de la 83-1b`) |
+| l. 409 « 83-2c » → « 83-6, partie A » pour le retrait | tableau des dépendances, hors du Dev Agent Record : **à reporter par l'orchestrateur** |
+| Écarts de 83-1a : `historique_des_taux` rempli de tous les taux `CH`, noms des types, conversions, `test-support` déjà activé | suivis (C-1b-3) ; noms réels employés |
+| Revue P1 de 83-1a, L7 : un historique vide désactive Q-1-8 sans rien dire | la lecture le remplit toujours ; e2e diminution 2024 d'une vente 2023 → chiffre de 2023 à 7,7 % |
+| 83-4a P4 : les e2e d'acquisition de 83-1b posent `formBox` | **non applicable avant 83-4a** : le code fusionné de 83-1a refuse une acquisition à chiffre posé (C-1a-20) ; les e2e d'acquisition sont sans `formBox` et 83-4a les adapte à son étape 0 (C-1b-9) |
 
 ### Completion Notes List
 
+**Ce qui est livré :**
+
+- `kesh-db` — `vat_rates` : `PorteeTaux::Historique` (réservée au décompte), le fragment des dates écrit une fois
+  (`macro_rules! fragment_des_dates`, `PREDICAT_A_LA_DATE` = `active = TRUE AND ` + `PREDICAT_HISTORIQUE`),
+  `find_for_category_at_date_historique` sur le corps commun `taux_de_categorie` (ordre `active DESC, id DESC` en
+  historique), `historique_du_decompte` (tous les taux d'une juridiction, `jurisdiction = ?` lié), commentaire de module
+  réécrit (deux accès datés, un prédicat). `vat_codes::find_by_ids_for_company` (sans filtre `active`).
+  `vat_lines::code_du_formulaire` (pure, publique, `form_box_u16` sans seconde conversion, invariant si la conversion
+  échoue). `repositories/vat_form.rs` (neuf) : `lignes_codees_suisses` (requête partie des lignes codées, jointures
+  `journal_entries` / `vat_codes` / `accounts`, `jurisdiction = ?` lié à `JURIDICTION_DU_FORMULAIRE`, `vat_role IN (?,
+  ?)` liés à `VatLineRole::Base/Tax`, `vat_codes.company_id = journal_entries.company_id`, aucun filtre `active`,
+  aucun `SUM` ni jointure ligne-ligne, tri date / numéro / écriture / rang, énumérations en types de `kesh-core`,
+  invariant sinon), `codes_des_lignes`, `taux_des_lignes` (mémoïsé par (catégorie, date), tout genre),
+  `historique_des_taux`.
+- `kesh-api` — erreurs `VatFormUnavailable` (`409`, `details { reason, year, period[, method] }`) et
+  `VatPeriodNotFound` (`404`, `details { year, period, periodicity, count }`), `message_formulaire_indisponible`
+  (exhaustive sur `MotifFormulaireIndisponible`) ; clés Fluent dans les quatre locales (quatre motifs et
+  `error-vat-period-not-found`). `services/formulaire_tva.rs` (neuf) : `formulaire_tva_et_entree_sur` (sur une
+  connexion), `formulaire_tva_et_entree`, `formulaire_tva`, `periodes_de_l_annee_tva` ; seuls `year_not_set` et la
+  forme du numéro y sont jugés, méthode / mode / couverture par `motif_d_indisponibilite` de 83-1a.
+  `services/rapports.rs` : `EXIGENCES_FORMULAIRE_TVA`, `DetailsTrace::PeriodeTva`, ses deux bras de `tracer`, deux
+  fonctions d'audit neuves, `formulaire_tva_rapport<U: Usage>`. `routes/vat_periods.rs` (neuf), montage dans les
+  routes authentifiées (`lib.rs`), `annee_du_chemin` rendue `pub(crate)`. `kesh-vat` en dev-dépendance (test de
+  l'AC-9).
+- Tests : `kesh-db/tests/vat_form_repository.rs` (13 tests), test pur du prédicat dans `vat_rates.rs`,
+  `kesh-api/tests/vat_form_e2e.rs` (17 tests), `services_motif.rs` (ligne 20, dixième service, `usage_export` en
+  `Option`, cas (c), garde `ac10_vi` à 17, deux handlers à `HANDLERS_MIGRES`).
+- `docs/api-external.md` : ligne du tableau, note ¹ᵉ, deux codes d'erreur ; la garde frontend de ce tableau
+  (`vat-refusals.test.ts`, liste close `AUTRES_CODES_VAT`) reçoit les deux codes (hors des modules de la fiche, exigé
+  par la garde ; seul fichier du frontend touché).
+
+**Tests d'abord** : les tests de `kesh-db`, d'e2e et de `services_motif` ont été écrits avant le code de lecture et
+des services (ébauches `todo!` dans `vat_form.rs` et `code_du_formulaire`), constatés rouges (`rouge.log` : 59
+exécutés, 27 passés, 32 échecs — tous sur les ébauches ; les 27 passés sont les gardes et refus qui précèdent toute
+lecture), puis verts au premier passage du code (`vert1.log` : 59 / 59). Le changement de `vat_rates.rs`
+(`Historique`, corps commun) a été écrit **avec** son test pur, sans phase rouge séparée.
+
+**Écarts à la fiche** : aucun écart de comportement. Formes de signatures (C-1b-2) : `taux_des_lignes` prend `&mut
+MySqlConnection` (plusieurs requêtes), les autres lectures un exécuteur ; corps public sur connexion
+`formulaire_tva_et_entree_sur` en plus (C-1b-1) ; liste des périodes servie par `periodes_de_l_annee_tva`. Deux
+fonctions d'audit au lieu d'« une fonction d'audit neuve » (C-1b-5). Le test d'une ligne en devise est un test
+`kesh-db` (choix laissé par l'AC-9). Aucun manuel, aucun écran, aucune capture (aucun contrôle visible, la fiche
+l'exclut) ; aucun registre de routes ou d'audit touché (`audit_route_registry.rs` ne compte que les routes
+mutantes ; actions `report.generated` / `report.exported` déjà libellées) ; `sitesTotal` inchangé (aucune clé
+d'écran) ; aucune migration ni compteur de migration.
+
+**Compteurs recomptés à la source** : `grep -cE '^        num: [0-9]+,' crates/kesh-api/tests/services_motif.rs` → 20
+(assertion : vingt lignes, dix-neuf couples) ; `ls crates/kesh-api/src/services/*.rs | wc -l` → 17 ; clés
+`error-vat-form-unavailable-*` : 4 dans chacune des quatre locales, `error-vat-period-not-found` : 1 dans chacune.
+Garde des numéros 3xx sur les fichiers neufs de production (`grep -nE "\b3[0-9]{2}\b"` sur `vat_form.rs` de
+`kesh-db`, `services/formulaire_tva.rs`, `routes/vat_periods.rs`) : aucune occurrence ; sur les lignes ajoutées de
+production, une seule, un numéro d'issue en commentaire (`#395`).
+
 ### File List
+
+- `Cargo.lock` (modifié : `kesh-vat` dans les dépendances de `kesh-api`)
+- `crates/kesh-db/src/repositories/mod.rs` (modifié)
+- `crates/kesh-db/src/repositories/vat_form.rs` (neuf)
+- `crates/kesh-db/src/repositories/vat_rates.rs` (modifié)
+- `crates/kesh-db/src/repositories/vat_codes.rs` (modifié)
+- `crates/kesh-db/src/repositories/vat_lines.rs` (modifié)
+- `crates/kesh-db/tests/vat_form_repository.rs` (neuf)
+- `crates/kesh-api/Cargo.toml` (modifié : dev-dépendance `kesh-vat`)
+- `crates/kesh-api/src/errors.rs` (modifié)
+- `crates/kesh-api/src/lib.rs` (modifié)
+- `crates/kesh-api/src/routes/mod.rs` (modifié)
+- `crates/kesh-api/src/routes/vat_periods.rs` (neuf)
+- `crates/kesh-api/src/routes/vat_settings.rs` (modifié : `annee_du_chemin` en `pub(crate)`)
+- `crates/kesh-api/src/services/mod.rs` (modifié)
+- `crates/kesh-api/src/services/formulaire_tva.rs` (neuf)
+- `crates/kesh-api/src/services/rapports.rs` (modifié)
+- `crates/kesh-api/tests/services_motif.rs` (modifié)
+- `crates/kesh-api/tests/vat_form_e2e.rs` (neuf)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (modifiés)
+- `docs/api-external.md` (modifié)
+- `frontend/src/lib/features/journal-entries/vat-refusals.test.ts` (modifié : les deux codes neufs dans la liste close
+  `AUTRES_CODES_VAT` de la garde de la § 10)
+- `_bmad-output/implementation-artifacts/83-1b-formulaire-effectif-lecture-routes.md` (cette fiche)
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-1b-1 à C-1b-9)
 
 ## Change Log
 
@@ -516,6 +635,18 @@ familles d'acquisitions, déduction au 400 ou au 405 selon le code) et appliqué
   questions » (Q-1-3, Q-1-4, Q-1-8 ne sont plus « suivies » mais tranchées) ; Pièges : la lecture ne recalcule pas le
   chiffre d'une diminution, le taux ancien se lit à la date que demande 83-1a (à relire à l'étape 0). Aucun AC changé.
   Statut inchangé.
+- 2026-12-06 — **Développement** (agent de développement, modèle A ; skill `bmad-dev-story`, mode non interactif).
+  Étape 0 : les deux renvois « à l'étape 0 » (l. 383, l. 517) relus au code de 83-1a — la diminution ancienne lit
+  `historique_des_taux`, non `TauxParDate` (`kesh-core/src/accounting/vat_form.rs:1201-1204`, citée au Dev Agent
+  Record). Tests d'abord (59 tests ciblés, 32 rouges sur les ébauches, puis 59 verts). Livré : lecture `kesh-db`
+  (`vat_form.rs`, `PorteeTaux::Historique`, `find_for_category_at_date_historique`, `historique_du_decompte`,
+  `find_by_ids_for_company`, `code_du_formulaire`), services `formulaire_tva` et `formulaire_tva_rapport`, routes
+  `/vat-periods`, refus `409`/`404` en quatre locales, trace `vat-form`, `services_motif.rs` (ligne 20, dixième
+  service), `docs/api-external.md` ; et, exigé par une garde du frontend, les deux codes neufs dans
+  `vat-refusals.test.ts`. Choix C-1b-1 à C-1b-9 au registre. Gates : clippy vert ; nextest complète 7869 / 7869 ;
+  gate frontend au dernier commit (Dev Agent Record). Deux reprises croisées touchent des sections hors du Dev Agent
+  Record (notes de version : « 83-2 » → « 83-6 » ; dépendances, l. 415 : « 83-2c » → « 83-6, partie A ») : à
+  reporter par l'orchestrateur. Statut `review`.
 
 ## Correspondance mère → filles
 
