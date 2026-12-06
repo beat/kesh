@@ -373,13 +373,20 @@ fn reglage(annees: &[ReglageAnnee], year: i32) -> Option<&ReglageAnnee> {
     annees.iter().find(|a| a.year == year)
 }
 
-/// La plage d'une inscription restreinte à l'année `year`, ou `None`.
-fn plage_dans(i: &Inscription, year: i32) -> Option<(NaiveDate, NaiveDate)> {
-    let debut = i.du.max(premier_janvier(year));
-    let fin =
-        i.au.unwrap_or(NaiveDate::MAX)
-            .min(trente_et_un_decembre(year));
+/// La plage d'une inscription restreinte aux jours `du..=au` (une année, une
+/// période de décompte), ou `None` si elle n'en couvre aucun. **Seule**
+/// définition du découpage d'une inscription (Story 83-1a, AC-1, C-1a-5) :
+/// [`couverture`] et [`annees_touchees`] l'appellent avec les bornes d'une
+/// année civile.
+pub fn plage_dans(i: &Inscription, du: NaiveDate, au: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+    let debut = i.du.max(du);
+    let fin = i.au.unwrap_or(NaiveDate::MAX).min(au);
     (debut <= fin).then_some((debut, fin))
+}
+
+/// [`plage_dans`] aux bornes de l'année civile `year`.
+fn plage_dans_l_annee(i: &Inscription, year: i32) -> Option<(NaiveDate, NaiveDate)> {
+    plage_dans(i, premier_janvier(year), trente_et_un_decembre(year))
 }
 
 /// Couverture d'une année civile par la **réunion** des inscriptions (AC-5,
@@ -411,7 +418,7 @@ impl Couverture {
 pub fn couverture(inscriptions: &[Inscription], year: i32) -> Couverture {
     let mut plages: Vec<(NaiveDate, NaiveDate)> = inscriptions
         .iter()
-        .filter_map(|i| plage_dans(i, year))
+        .filter_map(|i| plage_dans_l_annee(i, year))
         .collect();
     if plages.is_empty() {
         return Couverture::None;
@@ -536,6 +543,19 @@ pub enum StatutTva {
     },
 }
 
+/// L'inscription qui couvre `date` (bornes incluses), ou `None`. **Seule**
+/// écriture du prédicat « une inscription couvre ce jour » (Story 83-1a,
+/// AC-13, C-1-24) : [`statut_a_la_date`], les bornes assujetties et les jours
+/// inscrits du formulaire (`vat_form`) l'appellent.
+pub fn inscription_a_la_date(
+    inscriptions: &[Inscription],
+    date: NaiveDate,
+) -> Option<&Inscription> {
+    inscriptions
+        .iter()
+        .find(|i| i.du <= date && i.au.is_none_or(|au| date <= au))
+}
+
 /// Le réglage en vigueur à une date (AC-9) : assujettie si une inscription la
 /// couvre (bornes incluses) **et** que son année civile est réglée.
 pub fn statut_a_la_date(
@@ -543,10 +563,7 @@ pub fn statut_a_la_date(
     annees: &[ReglageAnnee],
     date: NaiveDate,
 ) -> StatutTva {
-    let Some(inscription) = inscriptions
-        .iter()
-        .find(|i| i.du <= date && i.au.is_none_or(|au| date <= au))
-    else {
+    let Some(inscription) = inscription_a_la_date(inscriptions, date) else {
         return StatutTva::NonAssujetti {
             motif: MotifNonAssujetti::HorsInscription,
         };
@@ -1285,7 +1302,10 @@ pub fn annees_touchees(
     let mut v: Vec<i32> = annees
         .iter()
         .map(|a| a.year)
-        .filter(|&y| avant.and_then(|i| plage_dans(i, y)) != apres.and_then(|i| plage_dans(i, y)))
+        .filter(|&y| {
+            avant.and_then(|i| plage_dans_l_annee(i, y))
+                != apres.and_then(|i| plage_dans_l_annee(i, y))
+        })
         .collect();
     v.sort_unstable();
     v.dedup();

@@ -434,7 +434,10 @@ fn est_compte_de_tva_etrangere(role: Option<AccountRole>) -> bool {
 /// un code suisse) ou `ForeignVatPayable` et `ForeignVatRecoverable` (pour un
 /// code étranger) : une ligne sur un rôle différé est refusée avant d'être
 /// comparée. Ils ne sont là que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
-fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
+///
+/// Publique depuis la Story 83-1a (AC-7) : le formulaire classe par elle le côté
+/// d'une ligne de TVA d'une acquisition.
+pub fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
     matches!(
         role,
         Some(

@@ -2019,6 +2019,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "kesh-import",
+ "kesh-vat",
  "quick-xml",
  "rust_decimal",
  "rust_decimal_macros",
