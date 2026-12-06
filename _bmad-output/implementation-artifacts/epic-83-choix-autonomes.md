@@ -301,6 +301,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-6-4** (fiche 83-6) — Les phrases du manuel disent « depuis la release des Epics 81 à 83 », non un numéro
   (acquis au tag seulement). Réversible à la release.
 
+- **C-0-9** (orchestrateur, 2026-12-06) — Ordre de développement : 83-1a, 83-1b, 83-2a, 83-4a, 83-2b, 83-3a, 83-3b, 83-5b, 83-6. 83-4a passe avant 83-2b pour que ses deux codes d'avertissement existent quand l'écran écrit sa table (garde G33 (f) dans les deux sens, jamais rouge entre deux stories) ; 83-4a ne touche pas le frontend. Les reprises entre fiches, relevées par les validations, s'appliquent à l'étape 0 de chaque développement (liste tenue hors dépôt par l'orchestrateur, recopiée au Dev Agent Record). Réversible : ordre seulement.
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
