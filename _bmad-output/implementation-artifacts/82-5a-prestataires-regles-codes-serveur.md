@@ -1,6 +1,6 @@
 # Story 82-5a : Prestataires et règles de rapprochement codés — serveur
 
-Status: review
+Status: done
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage` : Epic 81 avec 81-1a, 81-2a, 81-3 fusionnées ; sans le code de
@@ -885,3 +885,11 @@ Modifiés :
   ignorés, place 1) ; gate frontend vert (check, lint-i18n-ownership, Vitest 7341 tests / 417 fichiers, build). E2E
   non relancé : aucun écran touché par la remédiation. Production touchée : oui (`contrepartie_tva.rs`) — passe
   suivante requise.
+- 2026-12-06 — **Revue de code P2** (passe ciblée, une lentille, modèle C ; sur `0945bbbd4` et les adaptations à
+  81-1c de la fusion `2d590ee38`). Décompte : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, du périmètre. (L-P2-1)
+  `docs/api-external.md` ne nommait que le compte de TVA non désigné parmi les refus qui suppriment la trace
+  `override_none` : complété (mauvais rôle, compte inutilisable). (L-P2-2) la sonde de la proposition écartée propage
+  par `?` les erreurs de base de ses lectures : **rejeté** — ces lectures se font dans la transaction de
+  l'acceptation, dont une erreur de base est fatale de toute façon ; l'avaler masquerait une panne réelle et ferait
+  écrire une trace d'audit fausse (choix C-82-5a-rp2-1). Remédiation hors code de production (une phrase de
+  documentation, cette entrée). **Boucle de revue close** : P1 0/0/0/4 → P2 ciblée 0/0/0/2. Statut : **`done`**.
