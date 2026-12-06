@@ -89,14 +89,18 @@ handlers recompté.
 ### Le PDF
 
 **AC-4 — Au format du formulaire** (méthode effective, sections de l'AFC). `kesh-report/src/pdf.rs` (ou module neuf
-`vat_form_pdf.rs` si `pdf.rs`, 5798 lignes, gêne la revue — au choix du développement, une seule définition ; un
+`pdf/vat_form.rs` si `pdf.rs`, 5798 lignes, gêne la revue — au choix du développement, une seule définition ; un
 module neuf est alors ajouté aux deux gardes qui ne lisent aujourd'hui que `pdf.rs` : le test
 `le_code_de_production_de_pdf_ne_contient_que_du_cp1252`, `pdf.rs:5682`, et la liste des fichiers de G25,
 `textes_coherents.rs:3021`) :
 `pub fn render_vat_form_pdf(form: &FormulaireTva, ctx: &PdfContext, entete: &VatFormPdfEntete, labels:
 &VatFormPdfLabels) -> Result<Vec<u8>, ReportError>`, où `VatFormPdfEntete { vat_number: Option<String>,
-established_on: NaiveDate }` porte ce que le formulaire ne porte pas ; réemploie `PdfBuilder` (privé aujourd'hui, comme `draw_header_with`, `draw_totals_footer` et `format_rate` : rendus `pub(crate)`
-si le rendu vit dans un module neuf), `draw_header_with`
+established_on: NaiveDate }` porte ce que le formulaire ne porte pas ; réemploie `PdfBuilder` (privé aujourd'hui avec ses champs — `cursor_y`, `font_bold` —, ses méthodes — `new`,
+`current_layer`, `ensure_space_for_row`, `write_line`, `write_right`, `finalize` —, les constantes de mise en page
+— `FONT_SIZE_PT`, `LINE_HEIGHT_MM`, `MARGIN_LEFT_MM`, `AMOUNT_RIGHT_MM` — et `draw_header_with`,
+`draw_totals_footer`, `format_rate` : un module neuf se déclare **enfant** de `pdf` (`mod vat_form;` dans `pdf.rs`,
+fichier `pdf/vat_form.rs`), qui voit ces éléments privés sans en changer la visibilité ; un module frère les exigerait
+tous en `pub(crate)`), `draw_header_with`
 (`pdf.rs:752`), `draw_totals_footer` (`:888` : les lignes de 299, 399, 479 et de 500 ou 510), `format_swiss_amount` (`:348`), `format_swiss_date` (`:411`),
 `format_rate` (`:2010`). **Chaque section est une fonction séparée** (en-tête, provisoire, avertissements, I, II,
 III), pour que 83-3b ajoute les siennes (corrections, part non déductible) sans réécrire le rendu. **Un libellé plus
@@ -135,9 +139,13 @@ du rendu du formulaire, et 83-3b la réemploie (C-4-12). Contenu, dans cet ordre
    Le portail ne garde qu'une ligne 383 et le PDF sert de modèle à une saisie manuelle : une somme des bases au taux le
    plus élevé donnerait un autre impôt (conception § 5 ; consigne de l'epic « 383 agrégé comme la crate le fait » ;
    C-2-18, C-2-23). La fusion est **une fonction pure** de `kesh-report` (`acquisition_fusionnee(&[…lignes d'un
-   chiffre]) -> Option<…>`), qui convertit chaque ligne en `RatedTurnover` (taux en centièmes, base en centimes — une
+   chiffre]) -> Option<MergedAcquisition>`), qui convertit chaque ligne en `RatedTurnover` (taux en centièmes, base en centimes — une
    valeur qui n'est pas un entier de centièmes ou de centimes, ou un `Overflow` de la crate, **omet** la ligne de
-   total et sa mention : les lignes par taux restent, et le XML de 83-5b refuse ce cas) ; un seul taux : aucune ligne
+   total et sa mention : les lignes par taux restent, et le XML de 83-5b refuse ce cas). Retour aux `Decimal` du rendu,
+   exact : taux `Decimal::new(line.tax_rate.hundredths(), 2)`, base `Decimal::new(line.turnover.cents(), 2)`, impôt
+   `Decimal::try_from_i128_with_scale(merged_tax.floor_units(), 12)` (une ligne seule a un impôt entier en 10⁻¹² franc,
+   `is_exact()` vrai ; un refus de la conversion omet la ligne comme un `Overflow`), imprimé par `format_swiss_amount`,
+   qui l'arrondit au centime comme les autres montants ; un seul taux : aucune ligne
    de total (la ligne du taux est déjà la ligne écrite) ; **399** (total de l'impôt dû,
    `totals.taxDue`) ; 400, 405, 410, 415, 420 (de `figures`) ; **479** (`totals.inputTax`) ; puis **500** ou **510**
    (celui des deux qui n'est pas nul ; 500 à zéro si les deux le sont), et, si `roundPayableTo5ct`, la ligne
@@ -158,7 +166,8 @@ contenant chaque chiffre de `figures`, les deux taux d'une fixture à deux ligne
 « Provisoire » si et seulement si `provisional`, le bloc des avertissements si et seulement s'il y en a (et le compte
 d'un avertissement sans `lineId`), la ligne de total d'acquisition si et seulement si un chiffre 38x porte deux
 taux, **égale à la ligne rendue par `merge_acquisitions`** pour la même fixture (taux le plus élevé, base ≠ somme des
-bases, impôt = `merged_tax`), absente quand une base n'est pas au centime ; un libellé de 200 caractères passe à la ligne sans que le montant ne bouge de sa colonne (abscisse relue par
+bases, impôt = `merged_tax` arrondi au centime par `kesh_vat::tax::round(…, Rounding::Cent)` puis formaté, ce que le
+test compare au texte relu), absente quand une base n'est pas au centime ; un libellé de 200 caractères passe à la ligne sans que le montant ne bouge de sa colonne (abscisse relue par
 `poses`) ; un formulaire tout à zéro rend un PDF non vide qui porte 200 et 500.
 
 **AC-5 — Libellés dans la langue de la société** (C-2-3, Q-2-1). `VatFormPdfLabels` (struct de `kesh-report`, aucun
@@ -197,8 +206,10 @@ fixe, en français comme tous les CSV de Kesh (`csv.rs:919`) :
 `Code TVA` = `vatCode` ; `Rôle` = `vatRole` (`base` ou `tax`, rôle **de la ligne** ; `Partie` est celui de la
 contribution) ; `Groupe` = `vatGroup` ; `Débit`, `Crédit` = `debit`, `credit` ; `Base déclarée` = `declaredBase` ;
 `Libellé` = `description` (le libellé de l'écriture, que 83-3b attend sur les lignes de correction) ; `ID ligne` =
-`lineId` ; `ID écriture` = `entryId`. **Cellules texte** (passées par `txt`) : `Journal`, `Intitulé`, `Code TVA`,
-`Libellé` et les codes d'avertissement ; les autres sont des nombres, des dates ou des identifiants.
+`lineId` ; `ID écriture` = `entryId`. **Cellules texte** (passées par `txt`) : `Journal`, `Compte`, `Intitulé`,
+`Code TVA`, `Libellé` et les codes d'avertissement — le numéro de compte est un texte saisi (dix octets au plus, aucun
+autre contrôle, `routes/accounts.rs:120`), passé par `txt` dans tous les CSV du dépôt (`csv.rs:40`, « noms et numéros
+de compte » ; `:118`, `:796`) ; les autres sont des nombres, des dates ou des identifiants.
 **Un enregistrement par contribution** d'une ligne (`lines[].contributions[]`) : une ligne qui contribue à deux
 chiffres (200 et 303, par exemple) donne deux enregistrements. `Partie` = `base` ou `tax` ; `Taux` vide hors 3xx/38x.
 Puis **un enregistrement par ligne sans contribution**, `Chiffre`, `Taux`, `Partie`, `Montant` vides. **`Avertissement`**
@@ -221,8 +232,8 @@ totaux, sur une fixture à plusieurs genres (vente, diminution 235, acquisition 
 construits par genre, chiffre et catégorie, jamais par nom) **dont une ligne à quatre décimales** ; une ligne à deux
 contributions → deux enregistrements ; une ligne sans contribution avertie → `Avertissement` rempli ; une ligne
 comptée avertie → `Avertissement` rempli sur chacun de ses enregistrements ; une ligne à deux avertissements → deux
-codes ; BOM et `;` ; libellé `=SUM(A1)` neutralisé, et de même un intitulé de compte et un code TVA commençant par `=` (colonnes `Intitulé`
-et `Code TVA`).
+codes ; BOM et `;` ; libellé `=SUM(A1)` neutralisé, et de même un numéro de compte, un intitulé de compte et un code TVA commençant par `=`
+(colonnes `Compte`, `Intitulé` et `Code TVA`).
 
 ### Libellés et gardes
 
@@ -250,8 +261,9 @@ payer », « Avoir de l'assujetti ») ; aucun nom de tiers ; glossaire respecté
 **AC-8 — Garde G33, côté catalogue** (`crates/kesh-api/tests/textes_coherents.rs`, ligne neuve au tableau d'en-tête,
 patron G28 et G32 ; numéro libre, relu sur `epic/82-saisie-recodage` le 2026-12-06) : (a) chaque chiffre de
 `CHIFFRES_DU_FORMULAIRE` (83-1a AC-14) a une clé de libellé dans les quatre catalogues — `vat-codes-box-<n>` s'il est
-dans l'union des `VatCodeKind::form_boxes()` de tous les genres (`kesh-core/src/accounting/vat_codes.rs:80` ; 200 n'y
-est pas), sinon `vat-form-box-<n>` ; (b)
+dans l'union des `VatCodeKind::form_boxes()` de tous les genres — lue telle quelle dans `CHIFFRES_COUVERTS`
+(`kesh-core/src/accounting/vat_codes.rs:694`, égale à cette union par le test de `:1142` ; aucune union recalculée
+dans la garde) ; 200 n'y est pas —, sinon `vat-form-box-<n>` ; (b)
 `CHIFFRE_TOTAL_IMPOT_DU` et `CHIFFRE_TOTAL_IMPOT_PREALABLE` (constantes de `kesh-report`, AC-4) ont leur
 `vat-form-box-<n>`, et chaque `VatPeriodicity::ALL` a son `vat-form-period-<kebab>` ; (c) chaque code de
 `CodeAvertissementFormulaire::ALL` a `cle_du_titre_d_avertissement(code)` dans les quatre catalogues, **sans
@@ -269,7 +281,8 @@ Aucune garde de textes ne rougit (G25, G26).
 ## Tâches
 
 - [ ] T1 — `kesh-report` : `render_vat_form_pdf`, `VatFormPdfEntete`, `VatFormPdfLabels`, sections en fonctions
-  séparées, aide de retour à la ligne, fusion des acquisitions par `merge_acquisitions` (dépendance `kesh-vat`, C-2-23), `CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`, `est_cp1252` rendu
+  séparées, aide de retour à la ligne, fusion des acquisitions par `merge_acquisitions` (dépendance `kesh-vat` ajoutée à
+  `crates/kesh-report/Cargo.toml`, `Cargo.lock` régénéré, C-2-23), `CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`, `est_cp1252` rendu
   `pub` (AC-4, AC-5) ; `render_vat_form_csv` et l'aide des montants exacts (AC-6) ; re-exports dans `lib.rs` (bloc
   `// Story 83-2a`) ; tests unitaires (extracteur `texte_pdf`).
 - [ ] T2 — `kesh-api` : handler `export_vat_form` dans `routes/vat_periods.rs` (`annee_du_chemin` avant le service ; sa requête `{ format }` propre) ; `validate_format`,
@@ -313,7 +326,8 @@ Aucune garde de textes ne rougit (G25, G26).
   `EXIGENCES_FORMULAIRE_TVA.affichage`, lecture sans trace) et la fonction pure `numero_tva_a_la_date(&[VatRegistration],
   date) -> Option<&str>`, qui juge la couverture par `inscription_a_la_date` (83-1a AC-13) appliquée à
   `VatRegistration::inscription()` (`kesh-db/src/entities/vat_settings.rs:42`) — **aucune seconde écriture** du
-  prédicat. 83-5b les réemploie pour l'UID du XML (83-1b D-1b-3). La date est `period.till` ; deux inscriptions ne se
+  prédicat. 83-5b les réemploie pour l'UID du XML (83-1b D-1b-3). La date est `period.till` (`Option`, repli sur
+  `calendarTill` comme l'en-tête de l'AC-4, jamais de `unwrap`) ; deux inscriptions ne se
   chevauchent pas (`VAT_REGISTRATION_OVERLAP`), si bien qu'une seule couvre une date.
 - **Date d'établissement** : jour de Zurich, `Lecture::aujourd_hui` (`services/poignees.rs:62`) ; jamais
   `Utc::now()`, garde `date_du_jour_garde.rs`. Les tests e2e n'assertent pas cette date (ou passent par
@@ -458,3 +472,20 @@ Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ;
   qu'écrite). Incohérences relevées dans d'autres fiches (au rapport, non corrigées ici) : 83-5b C-5b-7 lit le numéro
   TVA par `vat_settings::load_for_company` sans réemployer `inscriptions_suisses`/`numero_tva_a_la_date` ; 83-3b écrit
   encore `vat-form-warning-VAT_FORM_…` (déjà relevé à la P1). Statut laissé `drafted`.
+- 2026-12-06 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `8c52d301a`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW** avant remédiation, tous
+  remédiés. Justes au code et cohérentes avec 83-1a et 83-1b : ligne d'acquisition par `merge_acquisitions`
+  (`kesh-vat/src/tax.rs:264`, taux le plus élevé, demi loin de zéro) ; dépendance `kesh-report` → `kesh-vat` sans
+  cycle (`kesh-vat` sans dépendance, `publish = false` ; `kesh-report` non publié, seul `kesh-import` passe le
+  `publish --dry-run` de la CI) ; `annee_du_chemin` (`routes/vat_settings.rs:320`) dans le handler, ordre format →
+  `year` → service conforme à 83-1b D-1b-5 ; `period.from`/`till` en `Option` (83-1a AC-14) ; union des
+  `form_boxes()` = 14 chiffres, ceux des clés `vat-codes-box-` du catalogue. MEDIUM : (1) la table des colonnes du CSV
+  (remédiation P2) excluait `Compte` des cellules passées par `txt`, alors que le numéro de compte est un texte libre de
+  dix octets (`routes/accounts.rs:120`) et que tous les CSV du dépôt le neutralisent (`csv.rs:40`, `:118`, `:796`) :
+  injection de formule possible par un compte `=1+1` — recyclage d'une remédiation de la P2 ; AC-6 et son test. LOW :
+  visibilité de `PdfBuilder` incomplète (champs, méthodes, constantes) — module enfant `pdf/vat_form.rs` ; retour de la
+  ligne fusionnée aux `Decimal` du rendu et arrondi comparé par le test ; repli de `period.till` à la date du numéro
+  TVA ; `Cargo.toml` et `Cargo.lock` nommés à T1 ; G33 (a) lit `CHIFFRES_COUVERTS` plutôt que de recalculer l'union.
+  Valeurs grepées dans la fiche (`Compte`, `vat_form_pdf.rs`, `period.till`, `Option<…>`) : seules restent les entrées
+  historiques du Change Log. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2a-validate-p3.md`. Statut laissé `drafted` :
+  un MEDIUM a été rendu (une passe de plus est nécessaire ; sa remédiation ne touche que la fiche).
