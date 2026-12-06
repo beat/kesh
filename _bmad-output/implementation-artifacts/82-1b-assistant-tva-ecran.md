@@ -1,6 +1,6 @@
 # Story 82-1b : Assistant de TVA côté serveur — l'écran
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `82-1-assistant-tva-serveur.md` (mère `split`, découpée à sa création le 2026-12-05, choix C-82-1-8).
      Les dépendances, le contexte, les choix C-82-1-1 à C-82-1-7 et les questions Q-82-1-1 à Q-82-1-3 sont dans la
@@ -521,7 +521,7 @@ compte ; code choisi entre-temps) et proposition d'un code hors `codes` → « A
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relire au code les dépendances** : fusion de 81-5a **adaptée à 81-1d** (codes datés `CodesALaDate`, client
+- [x] **T0 — Relire au code les dépendances** : fusion de 81-5a **adaptée à 81-1d** (codes datés `CodesALaDate`, client
   `proposeVatCode` ; 82-1a, 81-1b, 81-1c, 81-1d, 81-2b, 88-2 sont déjà dans la branche de
   l'epic) ; props et `data-testid` de `VatCodeSelect` (`VatCodeSelect.svelte:39-66`, `:261`) et client de la proposition
   de ligne de 81-5a (`GET /vat-codes/proposal`, sinon `proposeVatCode` ajouté) ; forme de la réponse de la route
@@ -536,15 +536,15 @@ compte ; code choisi entre-temps) et proposition d'un code hors `codes` → « A
   les compteurs des gardes i18n après 81-5a (`sitesTotal`, `sitesGabarit`, `CANDIDATES_ATTENDUES` et partition de
   `i18n-libelle-en-dur.test.ts`, `KNOWN_VIOLATIONS`) ; toutes les lignes citées ici (elles valent avant 81-5a). Écarts au
   Change Log, lignes lues citées.
-- [ ] **T1 — Fonctions pures** (AC-4, AC-5) : `vat-assistant.test.ts` rouge, puis `vat-assistant.ts` ; déménagement de
+- [x] **T1 — Fonctions pures** (AC-4, AC-5) : `vat-assistant.test.ts` rouge, puis `vat-assistant.ts` ; déménagement de
   `lineVatAmount` et d'`isDraftLineNonEmpty` avec leurs tests.
-- [ ] **T2 — Composant et formulaire** (AC-1, AC-2, AC-3, AC-6) : `VatAssistant.test.ts` rouge, puis le composant, le
+- [x] **T2 — Composant et formulaire** (AC-1, AC-2, AC-3, AC-6) : `VatAssistant.test.ts` rouge, puis le composant, le
   client `postVatAssistant`, `applyAssistant` (journal), retrait de `VatPurchaseAssistant.svelte` et de `vat-purchase.ts`.
-- [ ] **T3 — i18n** (AC-7) : clés, retraits, `sitesTotal` recompté ; `CANDIDATES_ATTENDUES` et la partition de
+- [x] **T3 — i18n** (AC-7) : clés, retraits, `sitesTotal` recompté ; `CANDIDATES_ATTENDUES` et la partition de
   `i18n-libelle-en-dur.test.ts` recomptés par la garde, déclarations nommées.
-- [ ] **T4 — Manuel** (AC-8).
-- [ ] **T5 — E2E et captures** (AC-9).
-- [ ] **T6 — Gates** : `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` ; parité i18n (`cargo test -p
+- [x] **T4 — Manuel** (AC-8).
+- [x] **T5 — E2E et captures** (AC-9).
+- [x] **T6 — Gates** : `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` ; parité i18n (`cargo test -p
   kesh-i18n`) et G9 (`textes_coherents.rs`) ; E2E partiel (`vat-assistant.spec.ts`, `fx-entries.spec.ts`,
   `journal-entries.spec.ts`) au dernier commit de code. Ne déclarer que ce qui a tourné.
 
@@ -749,11 +749,79 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (`bmad-dev-story`, non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e821b/` : `vitest-cible-1.log`, `vitest-cible-3.log`,
+`final/front-*.log`, `check-2.log`, `final.log` (nextest), `e2e-final/e2e.log` ; captures sous `e821b/captures/`.
 
 ### Completion Notes List
 
+**Gates réellement exécutés** (dernier commit de code `f758dc745`, branche reprenant l'epic à `554326e1e`) :
+
+- **nextest complète**, place 2 (dev4), profil ci : **8026 exécutés, 8026 passés**, 20 ignorés (`final.log`, arbre de
+  `f758dc745`, qui ne diffère de `45098f9e6` que par un fichier de test TypeScript). Couvre la parité des catalogues
+  (`kesh-i18n`) et `textes_coherents.rs`.
+- **Gate frontend** (`front.sh 1b final`) : `lint-i18n-ownership` vert ; `test:unit` **423 fichiers, 7567 tests
+  passés** ; `build` vert ; `check` **rouge** au premier passage (11 erreurs de type, toutes dans
+  `VatAssistant.test.ts` : le rappel `onApply` simulé était typé trop étroitement), corrigé par `f758dc745`, puis
+  `npm run check` relancé seul : **0 erreur**, 31 avertissements (aucun dans les fichiers de la story) (`check-2.log`).
+- **E2E partiel** (`e2e.sh 1b e2e-final 3826`, specs `vat-assistant`, `fx-entries`, `journal-entries`,
+  `journal-entry-vat-codes`), au commit `f758dc745` : **45 passés, 6 ignorés, 0 échec** ; les neuf cas de
+  `vat-assistant.spec.ts` verts (TDFN compris : le montage par l'API de 81-3 suffit).
+- Vitest ciblés en cours : `vitest-cible-1` (57 fichiers, 1183 tests : 5 rouges — 4 du composant, une sélection de
+  compte sans saisie dans l'aide de test, et `sitesTotal`), puis `vitest-cible-3` (`VatAssistant.test.ts` et
+  `i18n-keys.test.ts` : 63/63).
+
+**Tests d'abord, ce qui a réellement eu lieu** : les fichiers de test (`vat-assistant.test.ts`, `VatAssistant.test.ts`)
+ont été écrits avant le code de chaque fichier, mais, le verrou des runs lourds étant tenu par d'autres gates, **aucun
+run rouge n'a été observé avant le code** : `vat-assistant.test.ts` a passé au premier run ; `VatAssistant.test.ts` a
+rendu 4 rouges au premier run, venus de l'aide de test (choix de compte), non du code.
+
+**Compteurs relevés par les gardes** : `sitesTotal` **4552** (« expected 4552 to be 4537 », la base de l'epic étant
+encore « à confirmer ») ; `sitesGabarit` **18 → 17** (entrée `vat-category-` de l'ancien assistant retirée,
+`SITES_GABARIT_ATTENDUS` suivi) ; `i18n-libelle-en-dur.test.ts` **vert sans changement** (`CANDIDATES_ATTENDUES`
+inchangé : `rateLabel` et `keptRateLabel` disparaissent, `amountLabel` et `kindLabel` de `vat-assistant.ts`
+apparaissent, tous par `i18nMsg` — net zéro, aucune ligne de commentaire ajoutée faute de changement) ;
+`KNOWN_VIOLATIONS` : dix-sept entrées `VatPurchaseAssistant.svelte:…` retirées, deux réécrites pour
+`VatAssistant.svelte` (moins quinze).
+
+**Constat demandé par l'AC-9 (devise)** : le cas de référence (12.29 USD, 0.8850, 8,1 %) ne rend **aucun**
+avertissement d'écart à tort au formulaire (base CHF 10.88 → TVA attendue 0.88, saisie 0.89 : dans la tolérance d'un
+centime par base) ; capture `07-assistant-tva-centime-solde.png`. Aucune limite à écrire.
+
+**Écarts à la fiche** (détail au Change Log, T0) : `recoverableAccountId` et `getInvoiceSettings()` restent (lus par
+81-5a) ; `lineVatAmount` reste dans `vat-amount.ts` ; deux tests de 81-5a gardés ; section de
+`journal-entry-vat-codes.spec.ts` réécrite ; seed non touché (deux modules). Choix C-82-1b-13 à C-82-1b-18 au registre
+de l'epic. `docs/api-external.md` inchangé (aucun contrat touché, aucun code `VAT_*` neuf).
+
+**Captures** (thème clair, `e821b/captures/`) : `01-achat-ht`, `02-achat-ttc-tva-facturee-ecart`,
+`03-vente-code-propose`, `04-refus-compte-non-designe`, `06-assistant-tva-usd` (reprise comme
+`docs/manual/fr/screenshots/md-assistant-tva-usd.png`), `07-assistant-tva-centime-solde`,
+`10-assistant-lignes-codees` ; les autres sont celles des specs voisines.
+
 ### File List
+
+Ajoutés : `frontend/src/lib/features/journal-entries/VatAssistant.svelte`, `VatAssistant.test.ts`, `vat-assistant.ts`,
+`vat-assistant.test.ts`, `vat-amount.test.ts` ; `frontend/tests/e2e/vat-assistant.spec.ts`.
+Supprimés : `frontend/src/lib/features/journal-entries/VatPurchaseAssistant.svelte`, `VatPurchaseAssistant.fx.test.ts`,
+`VatPurchaseAssistant.date.test.ts`, `vat-purchase.ts`, `vat-purchase.test.ts` ;
+`frontend/tests/e2e/vat-purchase-assistant.spec.ts`.
+Modifiés : `frontend/src/lib/features/journal-entries/` — `JournalEntryForm.svelte`, `JournalEntryForm.assistant.test.ts`,
+`JournalEntryForm.vat.test.ts`, `AccountAutocomplete.svelte`, `AccountAutocomplete.test.ts`, `balance.ts`,
+`form-helpers.ts`, `form-helpers.test.ts`, `fx-lines.test.ts`, `fx-support.test.ts`, `journal-entries.api.ts`,
+`journal-entries.types.ts`, `test-stubs/VatAssistantStub.svelte`, `vat-amount.ts` ;
+`frontend/src/lib/features/supplier-invoices/supplier-invoice-form.ts` ; `frontend/src/lib/features/vat-rates/`
+`vat-rates-appels.test.ts`, `vat-rates-at-date.svelte.ts`, `vat-rates-at-date.test.ts` ;
+`frontend/src/lib/shared/` `e2e-selecteurs-traduits.test.ts`, `i18n-keys.test.ts`, `i18n-repli-divergent-actif.test.ts`,
+`utils/amount-ambiguity.ts` ; `frontend/src/routes/(app)/journal-entries/+page.svelte` ;
+`frontend/scripts/lint-i18n-ownership.js` ; `frontend/tests/e2e/fx-entries.spec.ts`,
+`journal-entry-vat-codes.spec.ts` ; `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` ;
+`docs/i18n-glossaire.md` ; `docs/manual/fr/chapitres/utilisateur/` `ecritures-comptables.tex`,
+`comptabilite-multi-devises.tex`, `annexes.tex`, `rapports-comptables.tex` ;
+`docs/manual/fr/screenshots/md-assistant-tva-usd.png` ; `_bmad-output/implementation-artifacts/epic-82-choix-autonomes.md`,
+`sprint-status.yaml`, cette fiche.
 
 ## Change Log
 
@@ -1031,3 +1099,10 @@ Ceux de la mère (C-82-1-1 à C-82-1-7, Q-82-1-1 à Q-82-1-3). Propres à cette 
   formulaire, `lint-i18n-ownership.js`), les commentaires d'historique de `i18n-keys.test.ts` et
   `i18n-libelle-en-dur.test.ts`, la mention d'historique du glossaire et les commentaires « déménagé de
   `vat-purchase.ts` ».
+- 2026-12-06 — **Développement terminé** (T1 à T6). Assistant TVA (`VatAssistant.svelte`, `vat-assistant.ts`) sur la
+  route de 82-1a, calcul frontal retiré, formulaire (`settlePending`, journal du résultat), i18n quatre locales (23 clés
+  `journal-entries-vat-assistant-*`, clés `vat-purchase-*` sauf `-replace-*` et `journal-entries-vat-ht-currency`
+  retirées, texte de `journal-entries-vat-two-currencies` reformulé), manuel FR (quatre chapitres, capture
+  `md-assistant-tva-usd.png` remplacée), E2E `vat-assistant.spec.ts` (neuf cas) et deux specs suivies. Gates au dernier
+  commit de code `f758dc745` : nextest 8026/8026, front (lint, 7567 tests unitaires, build ; `check` 0 erreur après
+  correction de type), E2E partiel 45 passés / 6 ignorés. Statut : `review`.
