@@ -268,7 +268,7 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`create_account` (lib.rs:543), par `create` ; `apply_groups` (Story 46-5a, route fermée aux clés d'API)"),
     ("crates/kesh-db/src/repositories/accounts.rs", "reactivate", User, 1, AConvertir,
         "`reactivate_account` (lib.rs:555)"),
-    ("crates/kesh-db/src/repositories/accounts.rs", "update_in_tx", User, 1, AConvertir,
+    ("crates/kesh-db/src/repositories/accounts.rs", "update_in_tx_selon", User, 1, AConvertir,
         "`update_account` (lib.rs:546), par `update` ; `apply_groups` (Story 46-5a, route fermée aux clés d'API) ; `apply_vat_defaults` (Story 82-3a, route fermée aux clés d'API)"),
     ("crates/kesh-db/src/repositories/backup_schedule.rs", "update_settings", User, 1, AdminSansCle,
         "`PUT /api/v1/admin/backup-schedule` (lib.rs:353), `require_not_pat`"),
