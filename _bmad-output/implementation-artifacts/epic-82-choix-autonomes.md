@@ -70,6 +70,11 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   (Vitest, check, build, E2E `account-vat-defaults.spec.ts` et `accounts.spec.ts`), pour ne pas doubler les runs
   lourds pendant que l'Epic 81 tient la station pour ses gates de fin d'epic. Si ce gate rougit sur 82-3a, la
   correction se fait dans l'epic avec une passe ciblée.
+- **C-82-0-15** (orchestrateur, 2026-12-07) — Un commit de remédiation qui ne touche, dans `crates/kesh-db/`, que des
+  tests et des commentaires (82-3b, `fbe40ced4`) se contente d'une nextest ciblée des binaires touchés ; la nextest
+  complète du dernier commit de code fait foi, et le gate d'intégration de l'epic la rejoue. Les stories d'écran sans
+  Rust (82-1b, 82-2b) jouent leur E2E par l'orchestrateur quand une cible cargo se libère (deux cibles de story au
+  plus sur la station).
 
 ### Choix des stories
 
