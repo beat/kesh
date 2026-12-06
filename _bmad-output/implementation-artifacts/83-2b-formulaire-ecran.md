@@ -24,7 +24,8 @@ Kesh n'a pas pu compter**.
   `CodeAvertissementFormulaire::ALL`, `MotifFormulaireIndisponible::ALL`), de **83-1b** (les routes
   `GET /api/v1/vat-periods/{year}` et `…/{period}/form`, leurs refus) et de **83-2a** (l'export, les clés
   `vat-form-*` du PDF, `cle_du_titre_d_avertissement`, G33 (a) à (d), `CHIFFRE_TOTAL_IMPOT_DU`,
-  `CHIFFRE_TOTAL_IMPOT_PREALABLE`) ; tableau exact en § *Dépendances*.
+  `CHIFFRE_TOTAL_IMPOT_PREALABLE`) ; et, par l'ordre de développement C-0-9 (83-1a, 83-1b, 83-2a, **83-4a**, 83-2b),
+  de **83-4a** (ses deux codes d'avertissement et leurs titres, AC-6) ; tableau exact en § *Dépendances*.
 
 ## Critères d'acceptation
 
@@ -64,13 +65,19 @@ précédente) ; changer d'année choisit la période par défaut **de cette ann�
 ouvrir le détail d'un chiffre en pousse une. **Le formulaire se relit à chaque changement du couple (`year`,
 `period`), et seulement alors** (C-2-35 ; aucun cache : revenir à une période déjà vue la relit) : ouvrir, fermer ou
 changer le détail (`box`, `rate`) ne relit rien, car chaque lecture de `…/form` écrit une trace `report.generated`
-(83-1b AC-7). **Réponse tardive ignorée** : toute réponse de `…/form` dont le couple (`year`, `period`), et toute
-réponse de `GET /vat-periods/{year}` dont l'année, n'est plus celui de l'état courant quand elle arrive est ignorée
-(ni affichée, ni écrite dans l'adresse) ; la recherche de la période par défaut de l'AC-3, qui lit plusieurs années de
-suite, s'abandonne de même si l'utilisateur choisit entre-temps. Tests Vitest : ouvrir puis fermer deux détails
-n'ajoute aucun appel à `…/form`, changer de période en ajoute un ; deux changements rapides de période, la première
-réponse arrivant la dernière → seule la seconde s'affiche ; de même pour deux changements rapides d'année et leurs
-listes de périodes. Retour depuis une écriture ouverte par un lien du détail ramène au
+(83-1b AC-7). **Réponse tardive ignorée** : toute réponse de `…/form` dont le couple (`year`, `period`) n'est plus
+celui de l'état courant quand elle arrive est ignorée (ni affichée, ni écrite dans l'adresse) ; de même toute réponse
+de `GET /vat-periods/{year}` **demandée par le sélecteur d'année** dont l'année n'est plus l'année de l'état. **La
+recherche de la période par défaut de l'AC-3 ne se garde pas ainsi** : elle tourne quand l'adresse n'a **pas** de
+`year` et lit d'autres années que celle de l'état (qui n'en a pas encore) ; une garde « année de la réponse = année de
+l'état » la rendrait aveugle à toutes ses réponses. Elle se garde par une **recherche en cours** (un jeton, ou un
+`AbortController`) que **tout choix posé entre-temps** — année ou période, par l'utilisateur ou par l'adresse (Retour
+compris) — invalide : ses réponses sont alors ignorées et elle n'écrit rien dans l'adresse. Tests Vitest : ouvrir puis
+fermer deux détails n'ajoute aucun appel à `…/form`, changer de période en ajoute un ; deux changements rapides de
+période, la première réponse arrivant la dernière → seule la seconde s'affiche ; de même pour deux changements rapides
+d'année et leurs listes de périodes ; **sans `year` dans l'adresse**, la recherche lit bien plusieurs années (la plus
+récente sans période disponible, puis la suivante) et s'arrête à la première qui répond ; **un choix de période posé
+pendant que la recherche attend une réponse** → la réponse tardive n'écrit rien dans l'adresse. Retour depuis une écriture ouverte par un lien du détail ramène au
 **même** détail, défilement compris (`installReturnScroll`, posé une fois par `routes/(app)/+layout.svelte:42` :
 rien à installer, le détail se rouvre depuis l'adresse). Une adresse partagée ouvre le même état.
 
@@ -80,7 +87,8 @@ Périodes : `GET /api/v1/vat-periods/{year}` (83-1b AC-3 : `{ year, method, peri
 roundPayableTo5ct, periods: [{ number, calendarFrom, calendarTill, from, till, provisional, available,
 unavailableReason }] }`), une option par période, libellée par la périodicité **de l'année** (champ de tête
 `periodicity`, non d'une période) : clé `vat-form-period-<périodicité en kebab>` de 83-2a (`half_yearly` →
-`vat-form-period-half-yearly`), variables `{ $number }`, `{ $year }` (« 2e trimestre 2025 ») ; une période **non
+`vat-form-period-half-yearly`), variables `{ $number }`, `{ $year }` (« 2e trimestre 2025 »), rendue par la seule
+fonction `vatFormPeriodLabel(periodicity, number, year)` de `vat-form-labels.ts` (AC-12) ; une période **non
 disponible** (`available: false`) reste listée, **désactivée**, avec son motif (`unavailableReason`, libellé de
 l'AC-9). **Sans `year`/`period` dans l'adresse** : la période disponible **la plus récente dont le dernier jour est
 passé** (`provisional: false`) de l'année la plus récente qui en a une ; à défaut, la plus récente des périodes
@@ -143,8 +151,8 @@ données de l'utilisateur, rendues échappées (`grep -rn '@html' frontend/src/l
 Record).
 
 **AC-5 — « Provisoire ».** Si `period.provisional` : un bandeau `role="status"` en tête du formulaire
-(`vat-form-provisional`, clé de 83-2a), et le titre de la période suffixé « (provisoire) »
-(`vat-form-period-provisional-suffix`). Test Vitest : présent si et seulement si `provisional`.
+(`vat-form-provisional`, clé de 83-2a), et le titre de la période (le libellé de `vatFormPeriodLabel`, AC-3, jamais
+un second site de la clé composée) suffixé « (provisoire) » (`vat-form-period-provisional-suffix`). Test Vitest : présent si et seulement si `provisional`.
 
 **AC-6 — Les avertissements** (C-2-21). Si `warnings` n'est pas vide : un bloc **en tête** (`VatFormWarnings.svelte`),
 `role="alert"` s'il y a au moins un avertissement `blocking`, `role="status"` sinon. Une ligne par **code** présent,
@@ -158,17 +166,24 @@ en **une entrée par avertissement** : sa date et sa catégorie s'il en porte, e
 `lines`, le lien vers son écriture (`EntryLink`) ; un avertissement sans ligne de `lines` (ligne étrangère, débordement)
 le dit (`vat-form-warning-no-line`, « ne vise aucune ligne du formulaire »). Le lien « voir les lignes non comptées »
 (`vat-form-warning-show-uncounted`) ne s'affiche que pour un code **bloquant** et ouvre la section de l'AC-8 ; un code
-non bloquant (`VAT_FORM_FOREIGN_LINE_IGNORED`, `VAT_FORM_DECLARED_BASE_IGNORED` : ligne comptée) n'y renvoie pas. Un
+non bloquant (`VAT_FORM_FOREIGN_LINE_IGNORED`, `VAT_FORM_DECLARED_BASE_IGNORED` : ligne comptée ; et les deux codes
+de 83-4a, `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et `VAT_FORM_CORRECTION_NEGATIVE`, non bloquants, 83-4a AC-4 et AC-5)
+n'y renvoie pas. Un
 code inconnu de la table (code ajouté au serveur sans libellé, cas que G33 (f) interdit) s'affiche sous son code brut,
 jamais masqué ; le titre d'un code s'obtient par la fonction exportée `vatFormWarningTitle(code)` (table
-`VAT_FORM_WARNING_LABELS`, clé `vat-form-warning-<suffixe>`), que 83-3b réemploie. La table compte **six** codes
-(`CodeAvertissementFormulaire::ALL`, 83-1a AC-9), **huit** après 83-4a : 83-4a ajoute alors ses deux entrées à cette
-table (reprise croisée ; G33 (f) rougit sinon). 83-3b ajoute à ce composant les messages détaillés à variables de ses
+`VAT_FORM_WARNING_LABELS`, clé `vat-form-warning-<suffixe>`), que 83-3b réemploie. **Ordre de développement C-0-9** : 83-4a est développée **avant** 83-2b (83-1a, 83-1b, 83-2a, 83-4a, 83-2b) ; à
+l'étape 0, `CodeAvertissementFormulaire::ALL` compte donc **huit** codes (les six de 83-1a AC-9 et, de 83-4a,
+`VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et `VAT_FORM_CORRECTION_NEGATIVE`, dont 83-4a AC-10 pose les titres
+`vat-form-warning-non-deductible-not-split` et `vat-form-warning-correction-negative` aux catalogues) et la table
+`VAT_FORM_WARNING_LABELS` porte **huit entrées d'emblée** ; 83-4a ne touche pas le frontend (G33 (f) n'est jamais
+rouge). Si l'étape 0 trouve `ALL` à six (ordre rompu), la table porte six entrées et 83-4a ajoute les siennes (G33 (f)
+rougit sinon), ce que le développement note au Change Log. 83-3b ajoute à ce composant les messages détaillés à variables de ses
 codes (autres clés, C-2-21) sans le réécrire : l'entrée d'un avertissement est rendue en un seul endroit du composant
 (un bloc `{#each}` par code, une entrée par avertissement), où 83-3b ajoute un import et une balise
 (`VatFormWarningDetail`, appelée pour ses deux codes, 83-3b AC-9) ; aucune propriété ni `snippet` d'extension n'est
 posé ici (il resterait vide et non exercé). Tests Vitest : bloquant → `alert` et lien vers les lignes non comptées ; non bloquant seul → `status`,
-sans ce lien ; aucun → pas de bloc ; deux avertissements d'un code dont un sans `lineId` → « 2 » et deux entrées.
+sans ce lien ; aucun → pas de bloc ; deux avertissements d'un code dont un sans `lineId` → « 2 » et deux entrées ; un
+code de 83-4a (non bloquant) rendu sous son titre, sans lien vers les lignes non comptées.
 
 **AC-7 — Le détail d'un chiffre** (C-2-15). Chaque montant de chiffre **qui reçoit des contributions** — les
 éléments de `figures` hors de `VAT_FORM_TOTAL_BOXES` (AC-4 : 289, 299, 500, 510 ; **200 est un bouton**), chaque ligne
@@ -192,7 +207,9 @@ contributions de ce (chiffre, taux, part). Somme **décimale exacte** : `sumAmou
 (`vat-form-sum.ts`, la seule du dossier, exportée pour 83-3b), faite en unités de 1/10 000 par `parseUnits` et
 `formatUnits` de `lib/features/reconciliation/group-settlement.ts:38`, `:57` (réemployées, jamais de flottant ; il
 n'existe aucune aide de ce genre sous `lib/shared/utils/`), rendue par **`formatUnits(somme, 4)`** — jamais par le
-défaut à deux décimales, qui arrondit (`:57`) — puis affichée comme tout montant (`formatReportAmount`) ; l'assertion
+défaut à deux décimales, qui arrondit (`:57`) — puis affichée comme tout montant de l'écran (`formatReportAmount`, qui arrondit à deux décimales à l'affichage, comme
+le chiffre qu'elle contrôle : la somme et le chiffre sont égaux **en valeur**, donc au même arrondi d'affichage) ; une
+liste vide donne `"0.0000"` ; l'assertion
 de Vitest compare **par valeur** (`parseUnits` des deux côtés), non par chaîne (`"12.5000"` contre `"12.50"`) ; une
 valeur illisible (plus de quatre décimales) rend `null` et le pied affiche un tiret, sans plantage (test) : elle
 s'affiche, ne remplace aucun chiffre. Un détail vide (chiffre à zéro) dit `vat-form-detail-empty`. Fermer le détail retire `box`/`rate` de
@@ -272,8 +289,9 @@ le fichier (titre du test « les 16 préfixes dynamiques sont déclarés, et leu
 docstrings « Les 16 préfixes dynamiques » et « Les 18 sites de gabarit » : 20 et 22, recomptés) ; **un seul site par
 préfixe** : le libellé d'une période (option du sélecteur, AC-3, et titre de la période, AC-5) passe par une seule
 fonction de `vat-form-labels.ts`, `vatFormPeriodLabel(periodicity, number, year)`, seul site du gabarit
-`vat-form-period-` ; la table `MOTIFS_DYNAMIQUES['vat-form-warning-']` étant en dur, 83-4a y ajoute ses deux suffixes
-en même temps qu'à `VAT_FORM_WARNING_LABELS` (reprise croisée) ; `nav-vat-form` s'inscrit à la famille `nav-`
+`vat-form-period-` ; la table `MOTIFS_DYNAMIQUES['vat-form-warning-']` étant en dur, elle porte **d'emblée les huit
+suffixes** des huit codes (ordre C-0-9, AC-6 ; 83-4a ne touche pas ce fichier) — le test de cardinalité (`:2039-2044`)
+la compare à la table de production ; `nav-vat-form` s'inscrit à la famille `nav-`
 de `FAMILLES_RESOLUES` (`:1756`) si la garde l'exige. Au gate de `front.sh`, ces cinq structures se relèvent depuis le
 rouge de la garde, jamais s'additionnent de confiance. **G33 étendue** (`crates/kesh-api/tests/textes_coherents.rs`,
 extracteur commun des tables TypeScript, `:2817`, patron G28 `:4841`) : (e) les clés de `VAT_FORM_BOX_LABELS`
@@ -353,9 +371,9 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : relire les types et constantes **livrés** par 83-1a, 83-1b et 83-2a (`FormulaireTva` et sa
+- [ ] T0 — Étape 0 : relire les types et constantes **livrés** par 83-1a, 83-1b, 83-2a et 83-4a (`FormulaireTva` et sa
   sérialisation, la liste des périodes, `CHIFFRE_*`, `CHIFFRE_TOTAL_IMPOT_*`, `cle_du_titre_d_avertissement`, clés
-  `vat-form-*` du catalogue) et noter tout écart au Change Log, ligne lue citée.
+  `vat-form-*` du catalogue, les **huit** codes de `CodeAvertissementFormulaire::ALL` et leurs huit titres) et noter tout écart au Change Log, ligne lue citée.
 - [ ] T1 — `lib/features/vat-form/` : types (miroir du `FormulaireTva` de 83-1a et de la liste des périodes de 83-1b ;
   types de réglage importés de `vat-settings.types.ts`), API (`getVatPeriods`, `getVatForm`, `downloadVatForm`),
   `vat-form-url.ts` et tests, `vat-form-labels.ts` (tables, constantes d'une ligne, `vatFormWarningTitle`,
@@ -401,7 +419,7 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 | `vat-form-url.test.ts` | lecture et écriture, invalides ignorés, `rate` par valeur, `build(parse(u)) === u` (exemples) |
 | `vat-form-sum.test.ts` | somme exacte à quatre décimales (rendue à quatre, sans arrondi), négatifs, valeur illisible → `null`, liste vide |
 | `vat-form-labels.test.ts` | chiffre d'un code → `formBoxLabel` ; total → `vat-form-box-<n>` ; 3xx → catégorie et taux ; catégorie sans clé ; avertissements et motifs complets ; répartition des `figures` en sections |
-| `VatFormScreen.test.ts` (et tests des composants) | peuplé (sections, ordre, 500/510, arrondi), provisoire, avertissements (alert/status/rien, compte par avertissement, sans `lineId`), détail (sommes = chiffre, deux colonnes 3xx, liens `EntryLink`), lignes non comptées (avertie, non avertie, comptée exclue), refus (aucune année : Admin/autre, 409 ×4, 404), défaut (clos, provisoire, aucune disponible), vide, de-CH, exports (nom du serveur, désactivés si indisponible), lectures (aucune relecture de `…/form` au détail, réponses tardives de `…/form` et de `…/vat-periods` ignorées) |
+| `VatFormScreen.test.ts` (et tests des composants) | peuplé (sections, ordre, 500/510, arrondi), provisoire, avertissements (alert/status/rien, compte par avertissement, sans `lineId`), détail (sommes = chiffre, deux colonnes 3xx, liens `EntryLink`), lignes non comptées (avertie, non avertie, comptée exclue), refus (aucune année : Admin/autre, 409 ×4, 404), défaut (clos, provisoire, aucune disponible), vide, de-CH, exports (nom du serveur, désactivés si indisponible), lectures (aucune relecture de `…/form` au détail, réponses tardives de `…/form` et de `…/vat-periods` ignorées, recherche du défaut sans `year` qui lit plusieurs années, recherche abandonnée par un choix), code de 83-4a (non bloquant, sans lien) |
 | `textes_coherents.rs` | G33 (e), (f) |
 | `vat-form.spec.ts` | AC-14, captures AC-15 |
 
@@ -442,7 +460,8 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 - **C-2-35** *(validation P2 ; précisé en P3)* — Le formulaire se relit à chaque changement du couple (année,
   période), sans cache, et seulement alors ; ouvrir ou fermer un détail ne relit rien : chaque lecture de `…/form`
   écrit une trace `report.generated`, et l'écran n'a pas à en écrire une par clic. Une réponse de `…/form` ou de
-  `…/vat-periods/{year}` qui ne correspond plus à l'état courant est ignorée (reprise croisée). Alternative : relire à
+  `…/vat-periods/{year}` qui ne correspond plus à l'état courant est ignorée (reprise croisée) ; la recherche du défaut, qui lit d'autres années
+que celle de l'état, se garde par un jeton de recherche invalidé par tout choix (précisé en P4). Alternative : relire à
   chaque changement d'adresse (une trace par clic). Réversible.
 - **C-2-36** *(validation P2)* — Les figures du manuel sont des PNG versionnés sous `docs/manual/fr/screenshots/`
   (macro `\keshscreenshot`, patron du chapitre), tirés des captures de l'AC-15 ; la règle « aucun PDF commité » ne
@@ -461,7 +480,7 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 | 81-3 | `GET /vat-settings`, `periodicityLabel`, `considerationLabel`, `/settings/vat` | done |
 | 56-5 | `EntryLink.svelte`, `entryHref(entryId, lineId)` | done |
 | 83-3b, 83-5b | consomment les composants (AC-1, AC-6, AC-7), la surface exportée (`vatFormWarningTitle`, `sumAmounts`, le type `VatFormPeriod`, AC-1), le repère de concordance (AC-11) et la place du bouton *XML* (AC-10) | aval |
-| 83-4a | ses deux codes d'avertissement s'ajoutent à `VAT_FORM_WARNING_LABELS` (AC-6, G33 (f)) et leurs suffixes à `MOTIFS_DYNAMIQUES['vat-form-warning-']` de `i18n-keys.test.ts` (valeurs en dur, AC-12) : la fiche 83-4a ne le dit pas encore (AC-10 ne cite que les titres du catalogue) — reprise à son étape 0 | aval |
+| **83-4a** (développée **avant** 83-2b, C-0-9) | ses deux codes dans `CodeAvertissementFormulaire::ALL` (huit au total) et leurs deux titres `vat-form-warning-non-deductible-not-split`, `vat-form-warning-correction-negative` aux quatre catalogues (83-4a AC-10) ; 83-2b écrit d'emblée les huit entrées de `VAT_FORM_WARNING_LABELS` et les huit suffixes de `MOTIFS_DYNAMIQUES['vat-form-warning-']` (AC-6, AC-12, G33 (f)) ; 83-4a ne touche pas le frontend | ready-for-dev |
 | 83-6 | pose la redirection de `/reports?tab=vat` vers `/vat` (83-6 AC-4) et achève le manuel | aval |
 
 ## Notes de version
@@ -544,3 +563,22 @@ Voir la fiche mère.
   rang>`, au moins 01, 02, 04, 06). Valeurs grepées dans la fiche (`snippet`, `type \`period\``, `une fois par`,
   `seules écritures`) : seules restent les entrées historiques du Change Log. Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p3.md`. Statut laissé `drafted` (deux MEDIUM : une passe de plus).
+- 2026-12-06 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `3eaa3c7e4`, relues au code de la tête, plus les reprises croisées visant 83-2b) : **0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Justes au code : `parseUnits`/`formatUnits`
+  (`group-settlement.ts:38`, `:57` : `formatUnits(u, 4)` n'arrondit pas, le défaut à deux décimales arrondit) ;
+  `liste_sur_une_ligne` (`textes_coherents.rs:2872-2876`) lit `export const NOM: readonly number[] = [..];` (la partie
+  `[^\n]*?=` absorbe le type) ; titre `:2047` et docstrings `:1539`, `:1809` de `i18n-keys.test.ts` (16 → 20, 18 → 22 :
+  quatre préfixes à un site chacun) ; `VatFormPeriod`, `vatFormWarningTitle`, `sumAmounts` conformes à 83-3b (AC-9,
+  l. 115, 199). MEDIUM : (1) la garde « réponse de `GET /vat-periods/{year}` dont l'année n'est plus celle de l'état »,
+  écrite en P3, rendait **aveugle** la recherche de la période par défaut de l'AC-3, qui tourne sans `year` dans
+  l'adresse et lit d'autres années — remédié : garde du sélecteur d'année distincte d'un jeton de recherche invalidé
+  par tout choix, deux tests (AC-2, C-2-35) ; (2) l'ordre C-0-9 (83-4a développée avant 83-2b) n'était pas appliqué :
+  « six codes, huit après 83-4a » et 83-4a qui ajoute ses entrées — remédié : huit entrées d'emblée dans
+  `VAT_FORM_WARNING_LABELS` et huit suffixes dans `MOTIFS_DYNAMIQUES['vat-form-warning-']`, 83-4a en dépendance
+  amont (en-tête, AC-6, AC-12, T0, § Dépendances), repli si l'étape 0 trouve `ALL` à six. LOW : `vatFormPeriodLabel`
+  nommée aux AC-3 et AC-5 (et non seulement à l'AC-12) ; somme du pied affichée par `formatReportAmount` (arrondi à
+  deux décimales à l'affichage, comme le chiffre), liste vide → `"0.0000"` ; test d'un code non bloquant de 83-4a.
+  Valeurs grepées (`six`, `huit`, `snippet`, `type period`, `une fois par`) : seules restent les entrées historiques
+  du Change Log. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p4.md`. Statut laissé `drafted` (deux
+  MEDIUM : une passe de plus).
