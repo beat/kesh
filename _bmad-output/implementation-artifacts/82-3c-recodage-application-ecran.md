@@ -377,10 +377,11 @@ MCP* : aucun changement (`docs/api-external.md` est tenu par 82-3b). *Migration*
   `corpsApplication`, `motifRefus`, `raisonSansProposition`, `remedeGel` ; Vitest rouges d'abord.
 - [x] **T2 — Coque, onglet, pièces détachées, page et liens** (AC-1, AC-1 bis, AC-2, AC-7) ; Vitest de page.
 - [x] **T3 — i18n et gardes** (AC-8).
-- [x] **T4 — E2E partiel et captures** (AC-9) — spec écrite, **non jouée** (consigne de l'orchestrateur : aucune
-  compilation Rust) ; captures sur API simulée (Dev Agent Record).
+- [ ] **T4 — E2E partiel et captures** (AC-9) — spec écrite, **non jouée** (consigne de l'orchestrateur : aucune
+  compilation Rust) ; captures sur API simulée (Dev Agent Record). *(Décochée à la revue de code P1, L9 : l'E2E
+  n'a pas tourné.)*
 - [x] **T5 — Manuel** (AC-10).
-- [x] **T6 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E
+- [ ] **T6 — Gates** *(décochée à la revue de code P1, L9 : E2E partiel non joué ; gate frontend passé)* : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E
   complet à la fin de l'epic. Propagation après chaque correctif : greper `vat-recoding`, `VAT_RECODING_`, `200`, `1000`
   dans la feature, la page, les catalogues et le manuel.
 
@@ -830,3 +831,44 @@ rejeu, confirmation du rejeu. La première série a montré le libellé du code 
   spec E2E (non jouée, consigne), captures sur API simulée. Choix C-82-3c-17 à C-82-3c-24 (registre de l'epic).
   Gates : `front.sh 3c final3` au dernier commit de code (`fd54c676e`) vert, 7669 tests ; aucun gate Rust ni E2E
   (consigne de l'orchestrateur). Aucune migration, aucun changement d'API. Statut : **`review`**.
+- 2026-12-06 — **Reprise de l'epic** (avant la remédiation de la revue P1) : `git merge --no-ff epic/82-saisie-recodage`
+  (82-2b), commit de fusion séparé. Catalogues des quatre locales et registre : blocs des deux côtés gardés.
+  `sitesTotal` recompté par la garde après la fusion : **4659** (4586 de l'epic + 73) ; `sitesGabarit` 20 et
+  `CANDIDATES_ATTENDUES` 213 inchangés (gardes `i18n-keys` et `i18n-libelle-en-dur` vertes, 52 tests). Manuel : la
+  sous-section `sec:recodage-tva` replacée après « Modifier les attributs d'une écriture » (C-82-3c-24, annoté au
+  registre), déplacement vérifié ligne à ligne. La note d'étape 0 ci-dessus (« se place avant « Numérotation » ») reste
+  comme relevé daté.
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A ; trois lentilles) : **0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  10 LOW**, tous dans le périmètre. Prémisses relues au code avant tout correctif.
+  - **M1 corrigé** (`VatRecodingLinesTab.svelte` : `charger`, `suivante`, `precedente`, `changerLimit`, `relire` lisaient
+    le filtre vivant et posaient la pile avant la réponse) : instantané non réactif du filtre pris à « Afficher » et à la
+    taille de page, réemployé par suivante, précédente, taille et relecture ; pile, taille et instantané posés après le
+    succès seulement ; refus de borne à « Afficher » qui vide la page (C-82-3c-28). Tests : filtre changé puis suivante,
+    relecture et taille ; échec de suivante (pile intacte, relecture de la page affichée) ; échec de la taille ; refus
+    de borne.
+  - **L1 corrigé** (`VatRecodingEntry.svelte` : en `checkRefused` sous verrou, rien ne disait le verrou) : Comptable → le
+    motif et la phrase du verrou, sans « Changez le code » ; Administrateur → la pastille « à confirmer » et la borne ;
+    pièce du verrou en un seul snippet (deux tests).
+  - **L2 déclaré** : « Réessayer » au-dessus du tableau, un par écriture (C-82-3c-25).
+  - **L3 corrigé** : compte rendu du rejeu cumulé à l'envoi initial (`cumulerRapports`, C-82-3c-27) ; tests unitaires et
+    assertion « Écritures recodées : 2 · refusées : 0 » après le rejeu.
+  - **L4 corrigé** : `LibellesRapport` porte `ligne` et `rejeu` ; `VatRecodingReport` n'a plus de libellé câblé
+    (C-82-3c-29). `sitesTotal` **4658**, relevé par la garde (−3 sites au compte rendu, +2 à l'onglet).
+  - **L5 déclaré, non faisable ici** : mesure du rendu d'une page pleine (200 dates) sans serveur ; à relever à l'E2E
+    complet ou à l'intégration, seuil et repli « un chargeur par année » à écrire alors.
+  - **L6 corrigé** : exemption de `fx-account-filter-inventory` inscrite au registre (C-82-3c-26).
+  - **L7 corrigé** (`vat-recoding.spec.ts`) : compteur et résumés comparés en texte entier ; lot des défauts contrôlé
+    (`failed` vide, deux acceptés). Spec toujours **non jouée**.
+  - **L8 corrigé** : trois tests (borne de 200 comptes, repli au-delà de 20 lignes, « Afficher » à sélection non vide qui
+    la vide sans confirmation — test de caractérisation).
+  - **L9 corrigé** : T4 et T6 décochées tant que l'E2E n'a pas tourné.
+  - **L10 corrigé** : région vivante `role="status"` toujours montée dans la coque (le compte rendu n'en porte plus) ;
+    verdict `refused` sans cause → code du verdict, jamais de cause vide (deux tests).
+  - Rejeté : aucun. Renvoyé en issue : aucun.
+  - Tests rouges sans le correctif : les six fichiers de production remis à leur état d'avant → 14 tests rouges sur 97 ;
+    le test « Afficher à sélection non vide » (caractérisation) y rougit par contagion des réponses simulées d'un test
+    précédent en échec, non par un défaut.
+  - Gates (frontend seul — aucune compilation Rust ni E2E, consigne de l'orchestrateur) : Vitest ciblé (feature,
+    `shared`, liste des écritures) 53 fichiers, 829 tests verts ; `front.sh 3c review-p1` : check 0 erreur
+    (31 avertissements, aucun dans la feature), `lint-i18n-ownership` vert, test:unit **432 fichiers, 7767 tests
+    verts**, build vert. Non exécutés : nextest, clippy, gardes Rust des catalogues, E2E partiel.

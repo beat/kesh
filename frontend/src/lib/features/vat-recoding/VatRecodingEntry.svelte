@@ -111,7 +111,9 @@
 		if (e.fxRevaluation) {
 			return i18nMsg('vat-recoding-fx-revaluation', 'Écriture de réévaluation de change : elle ne se recode pas.');
 		}
-		return phraseDeGel(e.vatAttributes.cause);
+		// Un verdict `refused` sans cause n'est pas attendu du serveur : le code du verdict, pour
+		// que la cause liée par `aria-describedby` ne soit jamais vide (repli des causes inconnues).
+		return phraseDeGel(e.vatAttributes.cause) || e.vatAttributes.verdict;
 	}
 
 	function hint(): string | undefined {
@@ -176,32 +178,41 @@
 			{/if}
 		</p>
 	{:else if etat.etat === 'checkRefused'}
+		<!-- Refus à blanc : changer le code le libère — sauf sous un verrou pour un Comptable, qui
+		     ne recode pas une période verrouillée : le motif seul, puis la phrase du verrou. -->
 		<p id={causeId} class="text-sm" data-testid="vat-recoding-entry-cause-{e.entryId}">
-			{i18nMsg('vat-recoding-check-refused', 'Proposition refusée : { $reason } Changez le code pour recoder.', {
-				reason: refusABlanc ?? '',
-			})}
+			{#if etat.accuse && role !== 'Admin'}
+				{refusABlanc ?? ''}
+			{:else}
+				{i18nMsg('vat-recoding-check-refused', 'Proposition refusée : { $reason } Changez le code pour recoder.', {
+					reason: refusABlanc ?? '',
+				})}
+			{/if}
+			{#if etat.accuse}{@render verrou()}{/if}
 		</p>
 	{:else if etat.etat === 'needsAcknowledgement'}
-		{#if role === 'Admin'}
-			<p id={causeId} class="text-sm" data-testid="vat-recoding-entry-cause-{e.entryId}">
-				<span class="rounded border border-warning px-1.5 py-0.5 text-xs font-medium" data-testid="vat-recoding-entry-locked-{e.entryId}">
-					{i18nMsg('vat-recoding-locked-badge', 'Période verrouillée — à confirmer')}
-				</span>
-				{#if e.vatAttributes.cause?.details?.through}
-					{i18nMsg('vat-recoding-locked-through', 'Verrouillée jusqu’au { $date }.', {
-						date: formatSwissDate(e.vatAttributes.cause.details.through),
-					})}
-				{/if}
-			</p>
-		{:else}
-			<p id={causeId} class="text-sm" data-testid="vat-recoding-entry-cause-{e.entryId}">
-				{i18nMsg(
-					'vat-recoding-locked-accountant',
-					'Seul un Administrateur peut recoder une écriture d’une période verrouillée.',
-				)}
-			</p>
-		{/if}
+		<p id={causeId} class="text-sm" data-testid="vat-recoding-entry-cause-{e.entryId}">{@render verrou()}</p>
 	{/if}
+
+	<!-- Le verrou de période : pastille « à confirmer » et borne pour l'Administrateur (l'accusé
+	     s'ouvre à l'envoi) ; pour le Comptable, la phrase qui dit pourquoi tout est désactivé. -->
+	{#snippet verrou()}
+		{#if role === 'Admin'}
+			<span class="rounded border border-warning px-1.5 py-0.5 text-xs font-medium" data-testid="vat-recoding-entry-locked-{e.entryId}">
+				{i18nMsg('vat-recoding-locked-badge', 'Période verrouillée — à confirmer')}
+			</span>
+			{#if e.vatAttributes.cause?.details?.through}
+				{i18nMsg('vat-recoding-locked-through', 'Verrouillée jusqu’au { $date }.', {
+					date: formatSwissDate(e.vatAttributes.cause.details.through),
+				})}
+			{/if}
+		{:else}
+			{i18nMsg(
+				'vat-recoding-locked-accountant',
+				'Seul un Administrateur peut recoder une écriture d’une période verrouillée.',
+			)}
+		{/if}
+	{/snippet}
 
 	{#if raison !== null}
 		<p class="text-sm" data-testid="vat-recoding-entry-reason-{e.entryId}">{raisonSansProposition(raison)}</p>

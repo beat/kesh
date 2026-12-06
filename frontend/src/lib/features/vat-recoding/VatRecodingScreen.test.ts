@@ -488,6 +488,42 @@ describe('aperçu, écriture par écriture (AC-3)', () => {
 		expect(champDe(4040).disabled).toBe(true);
 	});
 
+	const refusSousVerrou = () =>
+		ecriture(406, {
+			vatAttributes: { verdict: 'needsAcknowledgement', cause: { code: 'PERIOD_LOCKED', label: null, details: { through: '2024-06-30' } } },
+			check: { refusal: { code: 'VAT_SALE_CODE_ON_EXPENSE_DEBIT', line: 1, group: 1 } },
+		});
+
+	it('refus à blanc sous un verrou, Comptable : le motif et la phrase du verrou, jamais « Changez le code »', async () => {
+		connecter('Comptable');
+		api.listRecodingLines.mockResolvedValueOnce(pageDe([refusSousVerrou()]));
+		render(VatRecodingScreen);
+		await afficher();
+		const c = await screen.findByTestId('vat-recoding-entry-cause-406');
+		expect(c.textContent).toContain('Ligne 1');
+		expect(c.textContent).toContain('Seul un Administrateur');
+		expect(c.textContent).not.toContain('Changez le code');
+		expect(caseDe(4060).disabled).toBe(true);
+	});
+
+	it('refus à blanc sous un verrou, Administrateur : la pastille « à confirmer » avec le motif', async () => {
+		api.listRecodingLines.mockResolvedValueOnce(pageDe([refusSousVerrou()]));
+		render(VatRecodingScreen);
+		await afficher();
+		await pret(4060);
+		expect(screen.getByTestId('vat-recoding-entry-locked-406').textContent).toContain('à confirmer');
+		const c = screen.getByTestId('vat-recoding-entry-cause-406');
+		expect(c.textContent).toContain('Changez le code');
+		expect(c.textContent).toContain('30.06.2024');
+	});
+
+	it('verdict refusé sans cause : la cause liée n’est jamais vide', async () => {
+		api.listRecodingLines.mockResolvedValueOnce(pageDe([ecriture(407, { vatAttributes: { verdict: 'refused', cause: null } })]));
+		render(VatRecodingScreen);
+		await afficher();
+		expect(screen.getByTestId('vat-recoding-entry-cause-407').textContent?.trim()).not.toBe('');
+	});
+
 	it('avertissement à found nul : note neutre ; compteur N, M, K', async () => {
 		const avert = ecriture(401, {
 			check: { warnings: [{ code: 'VAT_AMOUNT_DEVIATION', line: 1, group: 1, expected: '8.10', found: '0.00' }] },
@@ -611,6 +647,24 @@ describe('envoi, accusé, compte rendu (AC-4 à AC-6)', () => {
 			entries: [{ entryId: 401, version: 3, lines: [{ lineId: 4010, vatCodeId: CORRIGE.id }] }],
 			acknowledgeClosedPeriods: true,
 		});
+		// Le compte rendu du rejeu cumule le premier envoi (402) et le rejeu (401).
+		await waitFor(() =>
+			expect(screen.getByTestId('vat-recoding-report-summary').textContent).toBe('Écritures recodées : 2 · refusées : 0'),
+		);
+		expect(screen.queryByTestId('vat-recoding-report-refused-401')).toBeNull();
+	});
+
+	it('région vivante du compte rendu montée avant lui : le compte rendu y apparaît', async () => {
+		render(VatRecodingScreen);
+		const region = screen.getByTestId('vat-recoding-report-live');
+		expect(region.getAttribute('aria-live')).toBe('polite');
+		expect(region.getAttribute('role')).toBe('status');
+		expect(within(region).queryByTestId('vat-recoding-report')).toBeNull();
+		await afficher();
+		await pret(4010);
+		await fireEvent.click(caseDe(4010));
+		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
+		await waitFor(() => expect(within(region).queryByTestId('vat-recoding-report')).not.toBeNull());
 	});
 
 	it('…_ADMIN_ONLY : aucun rejeu, le motif du code', async () => {
@@ -714,5 +768,123 @@ describe('pagination (AC-7)', () => {
 		await fireEvent.change(sel, { target: { value: '200' } });
 		await waitFor(() => expect(api.listRecodingLines).toHaveBeenCalledTimes(2));
 		expect(api.listRecodingLines.mock.calls[1][0].limit).toBe(200);
+	});
+
+	it('filtre changé sans « Afficher » : suivante, taille de page et relecture gardent le filtre de la page affichée', async () => {
+		api.listRecodingLines
+			.mockResolvedValueOnce(pageDe([ecriture(401)], { nextCursor: 'c2' }))
+			.mockResolvedValueOnce(pageDe([ecriture(402)], { nextCursor: null }))
+			.mockResolvedValue(pageDe([ecriture(402)], { nextCursor: null }));
+		api.applyRecoding.mockResolvedValueOnce({ accepted: [{ entryId: 402, version: 4, lines: [] }], failed: [] });
+		render(VatRecodingScreen);
+		await afficher();
+		const premier = api.listRecodingLines.mock.calls[0][0];
+		await waitFor(() => expect(screen.queryByTestId('vat-recoding-account-60')).not.toBeNull());
+		await fireEvent.change(screen.getByTestId('vat-recoding-from'), { target: { value: '2020-01-01' } });
+		await fireEvent.click(screen.getByTestId('vat-recoding-account-60'));
+		await fireEvent.click(screen.getByTestId('vat-recoding-next'));
+		await waitFor(() => expect(screen.queryByTestId('vat-recoding-entry-402')).not.toBeNull());
+		expect(api.listRecodingLines.mock.calls[1][0]).toEqual({ ...premier, cursor: 'c2' });
+		// Relecture après une application : même filtre, curseur de la page affichée.
+		await pret(4020);
+		await fireEvent.click(caseDe(4020));
+		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
+		await waitFor(() => expect(api.listRecodingLines).toHaveBeenCalledTimes(3));
+		expect(api.listRecodingLines.mock.calls[2][0]).toEqual({ ...premier, cursor: 'c2' });
+		// Taille de page : la première page du filtre affiché.
+		await waitFor(() => expect(screen.getByTestId('vat-recoding-limit').hasAttribute('disabled')).toBe(false));
+		await fireEvent.change(screen.getByTestId('vat-recoding-limit'), { target: { value: '100' } });
+		await waitFor(() => expect(api.listRecodingLines).toHaveBeenCalledTimes(4));
+		expect(api.listRecodingLines.mock.calls[3][0]).toEqual({ ...premier, cursor: null, limit: 100 });
+	});
+
+	it('échec de « Page suivante » : la pile reste celle de la page affichée', async () => {
+		api.listRecodingLines
+			.mockResolvedValueOnce(pageDe([ecriture(401)], { nextCursor: 'c2' }))
+			.mockRejectedValueOnce(erreur('INTERNAL_ERROR', 500, undefined, 'Erreur interne.'))
+			.mockResolvedValueOnce(pageDe([ecriture(401)], { nextCursor: 'c2' }));
+		api.applyRecoding.mockResolvedValueOnce({ accepted: [], failed: [] });
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.click(screen.getByTestId('vat-recoding-next'));
+		expect((await screen.findByTestId('vat-recoding-error')).textContent).toBe('Erreur interne.');
+		expect(screen.queryByTestId('vat-recoding-entry-401')).not.toBeNull();
+		expect(screen.getByTestId('vat-recoding-prev').hasAttribute('disabled')).toBe(true);
+		// La relecture qui suit une application relit la page affichée (la première).
+		await pret(4010);
+		await fireEvent.click(caseDe(4010));
+		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
+		await waitFor(() => expect(api.listRecodingLines).toHaveBeenCalledTimes(3));
+		expect(api.listRecodingLines.mock.calls[2][0].cursor).toBeNull();
+	});
+
+	it('échec du choix de la taille : la taille et la page affichées restent', async () => {
+		api.listRecodingLines
+			.mockResolvedValueOnce(pageDe([ecriture(401)]))
+			.mockRejectedValueOnce(erreur('INTERNAL_ERROR', 500, undefined, 'Erreur interne.'));
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.change(screen.getByTestId('vat-recoding-limit'), { target: { value: '200' } });
+		await screen.findByTestId('vat-recoding-error');
+		expect((screen.getByTestId('vat-recoding-limit') as HTMLSelectElement).value).toBe('50');
+		expect(screen.queryByTestId('vat-recoding-entry-401')).not.toBeNull();
+	});
+
+	it('refus de borne à « Afficher » : la page de l’ancienne période n’est plus affichée', async () => {
+		api.listRecodingLines
+			.mockResolvedValueOnce(pageDe([ecriture(401)]))
+			.mockRejectedValueOnce(erreur('VAT_RECODING_BEFORE_FIRST_YEAR', 400, { firstAssessedYear: 2030 }));
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await screen.findByTestId('vat-recoding-bound');
+		expect(screen.queryByTestId('vat-recoding-entry-401')).toBeNull();
+		expect(screen.queryByTestId('vat-recoding-total')).toBeNull();
+	});
+
+	it('« Afficher » à sélection non vide : la sélection est vidée, sans confirmation', async () => {
+		render(VatRecodingScreen);
+		await afficher();
+		await pret(4010);
+		await fireEvent.click(caseDe(4010));
+		expect(caseDe(4010).checked).toBe(true);
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await waitFor(() => expect(api.listRecodingLines).toHaveBeenCalledTimes(2));
+		expect(screen.queryByTestId('vat-recoding-page-confirm')).toBeNull();
+		await pret(4010);
+		expect(caseDe(4010).checked).toBe(false);
+	});
+});
+
+describe('bornes de l’aperçu (AC-2, AC-3)', () => {
+	it('200 comptes cochés au plus : la phrase, les autres cases désactivées', async () => {
+		const beaucoup = Array.from({ length: 201 }, (_, i) => ({
+			id: 1000 + i,
+			number: String(5000 + i),
+			name: `Compte ${i}`,
+			accountType: 'Expense',
+			postable: true,
+			active: true,
+			role: null,
+		}));
+		comptesApi.fetchAccounts.mockResolvedValue(beaucoup);
+		render(VatRecodingScreen);
+		await waitFor(() => expect(screen.queryByTestId('vat-recoding-account-1200')).not.toBeNull());
+		for (let i = 0; i < 200; i++) await fireEvent.click(screen.getByTestId(`vat-recoding-account-${1000 + i}`));
+		expect(screen.getByTestId('vat-recoding-accounts-max').textContent).toContain('200');
+		expect((screen.getByTestId('vat-recoding-account-1200') as HTMLInputElement).disabled).toBe(true);
+		expect((screen.getByTestId('vat-recoding-account-1000') as HTMLInputElement).disabled).toBe(false);
+	});
+
+	it('plus de 20 lignes : les non candidates se replient sous « Afficher les autres lignes »', async () => {
+		const lignes = [ligne(4010), ...Array.from({ length: 21 }, (_, i) => contrepartie(5000 + i))];
+		api.listRecodingLines.mockResolvedValueOnce(pageDe([ecriture(401, { lines: lignes })]));
+		render(VatRecodingScreen);
+		await afficher();
+		expect(screen.queryByTestId('vat-recoding-line-4010')).not.toBeNull();
+		expect(screen.queryByTestId('vat-recoding-line-5000')).toBeNull();
+		await fireEvent.click(screen.getByTestId('vat-recoding-entry-more-401'));
+		expect(screen.queryByTestId('vat-recoding-line-5020')).not.toBeNull();
+		expect(screen.getByTestId('vat-recoding-entry-more-401').textContent).toContain('Masquer');
 	});
 });

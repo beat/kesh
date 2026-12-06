@@ -77,10 +77,12 @@ export interface RefusRapporte {
 /** Le compte rendu d'une application. */
 export interface Rapport {
 	recodees: number;
+	/** Les écritures recodées (identifiants), pour cumuler un rejeu à l'envoi qui l'a précédé. */
+	idsRecodes: number[];
 	refusees: RefusRapporte[];
 	avertissements: { entryId: number; numero: number | null; textes: Avertissement[] }[];
-	/** Paires contre-passées recodées d'un seul côté : le numéro de l'autre écriture. */
-	pairesUnCote: { entryId: number; numero: number | null; partenaireNumero: number | null }[];
+	/** Paires contre-passées recodées d'un seul côté : l'autre écriture (identifiant et numéro). */
+	pairesUnCote: { entryId: number; numero: number | null; partenaireId: number; partenaireNumero: number | null }[];
 	erreurGlobale: string | null;
 	reponsePerdue: boolean;
 	lotsNonEnvoyes: boolean;
@@ -93,11 +95,17 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
 	for (const a of res.accepted) {
 		const p = info(a.entryId)?.partenaire ?? null;
 		if (p !== null && !acceptees.has(p.id)) {
-			pairesUnCote.push({ entryId: a.entryId, numero: info(a.entryId)?.numero ?? null, partenaireNumero: p.numero });
+			pairesUnCote.push({
+				entryId: a.entryId,
+				numero: info(a.entryId)?.numero ?? null,
+				partenaireId: p.id,
+				partenaireNumero: p.numero,
+			});
 		}
 	}
 	return {
 		recodees: res.accepted.length,
+		idsRecodes: res.accepted.map((a) => a.entryId),
 		refusees: res.failed.map((f) => ({
 			entryId: f.entryId,
 			numero: info(f.entryId)?.numero ?? null,
@@ -117,6 +125,26 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
 		erreurGlobale: res.erreurGlobale,
 		reponsePerdue: res.reponsePerdue,
 		lotsNonEnvoyes: res.lotsNonEnvoyes,
+	};
+}
+
+/**
+ * Le compte rendu d'un rejeu **cumulé** à celui de l'envoi qu'il complète : les écritures
+ * recodées au premier envoi restent comptées, les refus rejoués sont remplacés par le résultat
+ * du rejeu, et une paire n'est plus « recodée d'un seul côté » si l'autre côté l'a été à l'un
+ * ou l'autre envoi. Les erreurs (globale, réponse perdue, lots non envoyés) sont celles du rejeu.
+ */
+export function cumulerRapports(precedent: Rapport, rejeu: Rapport, rejouees: ReadonlySet<number>): Rapport {
+	const recodes = new Set([...precedent.idsRecodes, ...rejeu.idsRecodes]);
+	return {
+		recodees: precedent.recodees + rejeu.recodees,
+		idsRecodes: [...precedent.idsRecodes, ...rejeu.idsRecodes],
+		refusees: [...precedent.refusees.filter((r) => !rejouees.has(r.entryId)), ...rejeu.refusees],
+		avertissements: [...precedent.avertissements, ...rejeu.avertissements],
+		pairesUnCote: [...precedent.pairesUnCote, ...rejeu.pairesUnCote].filter((p) => !recodes.has(p.partenaireId)),
+		erreurGlobale: rejeu.erreurGlobale,
+		reponsePerdue: rejeu.reponsePerdue,
+		lotsNonEnvoyes: rejeu.lotsNonEnvoyes,
 	};
 }
 

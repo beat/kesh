@@ -19,7 +19,14 @@
 	import type { VatYear } from '$lib/features/vat-settings/vat-settings.types';
 	import type { VatMethod } from '$lib/features/vat-codes/vat-codes.types';
 	import { CodesParDate } from './vat-recoding-codes.svelte';
-	import { accuseDuRejeu, construireRapport, envoyerLots, type Rapport, type RefusRapporte } from './vat-recoding-envoi';
+	import {
+		accuseDuRejeu,
+		construireRapport,
+		cumulerRapports,
+		envoyerLots,
+		type Rapport,
+		type RefusRapporte,
+	} from './vat-recoding-envoi';
 	import type { ContexteRecodage, DemandeApplication, LibellesRapport, Onglet, Periode } from './vat-recoding-ecran';
 	import VatRecodingAcknowledgeDialog from './VatRecodingAcknowledgeDialog.svelte';
 	import VatRecodingReport from './VatRecodingReport.svelte';
@@ -122,11 +129,24 @@
 		}
 	}
 
-	async function executer(onglet: string, demande: DemandeApplication, lots: DemandeApplication['lots']) {
+	/**
+	 * Envoie `lots` et pose le compte rendu ; `cumul` (rejeu) : le compte rendu de l'envoi que
+	 * le rejeu complète et les écritures rejouées — le résultat s'y cumule (C-82-3c-27).
+	 */
+	async function executer(
+		onglet: string,
+		demande: DemandeApplication,
+		lots: DemandeApplication['lots'],
+		cumul?: { precedent: Rapport; rejouees: ReadonlySet<number> },
+	) {
 		envoiEnCours = true;
 		try {
 			const res = await envoyerLots(lots, demande.envoyer);
-			rapports[onglet] = { rapport: construireRapport(res, demande.info), libelles: demande.libelles };
+			const rapport = construireRapport(res, demande.info);
+			rapports[onglet] = {
+				rapport: cumul ? cumulerRapports(cumul.precedent, rapport, cumul.rejouees) : rapport,
+				libelles: demande.libelles,
+			};
 			viderLesAutres(onglet);
 			await demande.relire();
 		} finally {
@@ -171,7 +191,7 @@
 		const lots = demande.lots
 			.map((l) => ({ entries: l.entries.filter((e) => ids.has(e.entryId)), acknowledgeClosedPeriods: true }))
 			.filter((l) => l.entries.length > 0);
-		await executer(onglet, demande, lots);
+		await executer(onglet, demande, lots, { precedent: rapport, rejouees: ids });
 	}
 
 	const ctx: ContexteRecodage = {
@@ -232,14 +252,18 @@
 		</div>
 	{/each}
 
-	{#if rapportActif}
-		<VatRecodingReport
-			rapport={rapportActif.rapport}
-			libelles={rapportActif.libelles}
-			enCours={envoiEnCours}
-			onRejouer={() => rejouer(actif.id)}
-		/>
-	{/if}
+	<!-- Région vivante toujours montée : le compte rendu qui y apparaît est annoncé (une
+	     région insérée déjà remplie ne l'est en général pas). -->
+	<div role="status" aria-live="polite" data-testid="vat-recoding-report-live">
+		{#if rapportActif}
+			<VatRecodingReport
+				rapport={rapportActif.rapport}
+				libelles={rapportActif.libelles}
+				enCours={envoiEnCours}
+				onRejouer={() => rejouer(actif.id)}
+			/>
+		{/if}
+	</div>
 </div>
 
 {#if dialogue}

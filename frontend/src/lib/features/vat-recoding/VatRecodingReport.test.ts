@@ -6,12 +6,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import VatRecodingReport from './VatRecodingReport.svelte';
-import { construireRapport, envoyerLots } from './vat-recoding-envoi';
+import { construireRapport, cumulerRapports, envoyerLots } from './vat-recoding-envoi';
 
 const AUTRES = {
 	reussies: (n: number) => `Écritures appariées : ${n}`,
 	refusees: (n: number) => `rejetées : ${n}`,
 	paireUnCote: (x: string) => `Paire ${x} incomplète.`,
+	ligne: (n: string, motif: string) => `Paire n° ${n} — ${motif}`,
+	rejeu: () => 'Accuser et rejouer',
 };
 
 describe('VatRecodingReport', () => {
@@ -28,9 +30,11 @@ describe('VatRecodingReport', () => {
 		);
 		render(VatRecodingReport, { rapport, libelles: AUTRES });
 		expect(screen.getByTestId('vat-recoding-report-summary').textContent).toBe('Écritures appariées : 1 · rejetées : 1');
-		expect(screen.getByTestId('vat-recoding-report-refused-2').textContent).toContain('a changé depuis l’affichage');
+		const refus = screen.getByTestId('vat-recoding-report-refused-2').textContent ?? '';
+		expect(refus).toContain('Paire n° 12 — ');
+		expect(refus).toContain('a changé depuis l’affichage');
+		expect(refus).not.toContain('Écriture n°');
 		expect(screen.getByTestId('vat-recoding-report-pair-1').textContent).toBe('Paire 19 incomplète.');
-		expect(screen.getByTestId('vat-recoding-report').getAttribute('aria-live')).toBe('polite');
 		expect(screen.queryByTestId('vat-recoding-report-replay')).toBeNull();
 	});
 
@@ -47,8 +51,47 @@ describe('VatRecodingReport', () => {
 		);
 		const onRejouer = vi.fn();
 		render(VatRecodingReport, { rapport, libelles: AUTRES, onRejouer });
+		expect(screen.getByTestId('vat-recoding-report-replay').textContent?.trim()).toBe('Accuser et rejouer');
 		await fireEvent.click(screen.getByTestId('vat-recoding-report-replay'));
 		expect(onRejouer).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('cumulerRapports (rejeu)', () => {
+	const sans = { erreurGlobale: null, reponsePerdue: false, lotsNonEnvoyes: false };
+	const info = (id: number) => ({
+		numero: id + 100,
+		date: '2024-01-01',
+		partenaire: id === 1 ? { id: 2, numero: 102 } : id === 2 ? { id: 1, numero: 101 } : null,
+	});
+
+	it('les écritures du premier envoi restent comptées ; les refus rejoués sont remplacés ; la paire complétée n’est plus signalée', () => {
+		const premier = construireRapport(
+			{
+				accepted: [
+					{ entryId: 1, version: 2, lines: [] },
+					{ entryId: 3, version: 2, lines: [] },
+				],
+				failed: [
+					{ entryId: 2, errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD', details: { entryCount: 1, fiscalYears: [], lockedThrough: null } },
+					{ entryId: 4, errorCode: 'OPTIMISTIC_LOCK_CONFLICT', details: null },
+				],
+				...sans,
+			},
+			info,
+		);
+		expect(premier.pairesUnCote.map((p) => p.entryId)).toEqual([1]);
+		const rejeu = construireRapport({ accepted: [{ entryId: 2, version: 3, lines: [] }], failed: [], ...sans }, info);
+		const cumul = cumulerRapports(premier, rejeu, new Set([2]));
+		expect(cumul.recodees).toBe(3);
+		expect(cumul.refusees.map((r) => r.entryId)).toEqual([4]);
+		expect(cumul.pairesUnCote).toEqual([]);
+	});
+
+	it('les erreurs sont celles du rejeu', () => {
+		const premier = construireRapport({ accepted: [{ entryId: 3, version: 2, lines: [] }], failed: [], ...sans }, info);
+		const rejeu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
+		expect(cumulerRapports(premier, rejeu, new Set())).toMatchObject({ recodees: 1, reponsePerdue: true, erreurGlobale: null });
 	});
 });
 

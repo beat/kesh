@@ -26,6 +26,10 @@ export interface LibellesRapport {
 	refusees: (n: number) => string;
 	/** « la contre-passation n° … n'a pas été recodée ». */
 	paireUnCote: (numero: string) => string;
+	/** La ligne d'un refus ou d'un avertissement : « Écriture n° … : motif ». */
+	ligne: (numero: string, motif: string) => string;
+	/** Le bouton du rejeu de l'accusé : « Confirmer et réessayer ». */
+	rejeu: () => string;
 }
 
 /** L'accusé que l'aperçu annonce avant l'envoi. */

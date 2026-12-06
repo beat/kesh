@@ -24,7 +24,13 @@
 			accuse: null,
 			envoyer: async () => ({ accepted: [{ entryId: 900, version: 2, lines: [] }], failed: [] }),
 			info: () => ({ numero: 900, date: '2024-01-01', partenaire: null }),
-			libelles: { reussies: (n) => `appariées : ${n}`, refusees: (n) => `rejetées : ${n}`, paireUnCote: (x) => `paire ${x}` },
+			libelles: {
+				reussies: (n) => `appariées : ${n}`,
+				refusees: (n) => `rejetées : ${n}`,
+				paireUnCote: (x) => `paire ${x}`,
+				ligne: (x, motif) => `paire ${x} : ${motif}`,
+				rejeu: () => 'rejouer',
+			},
 			relire: () => {},
 		});
 	}

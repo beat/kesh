@@ -73,7 +73,22 @@
 	let refusBorne = $state<number | null>(null);
 	/** Pile des curseurs : le dernier est celui de la page affichée (`null` : la première). */
 	let pile = $state<(string | null)[]>([]);
+	/** La taille de la page affichée (posée seulement quand son chargement a réussi). */
 	let limit = $state(50);
+
+	/**
+	 * Le filtre de la page affichée, pris à « Afficher » ou au choix de la taille de page :
+	 * page suivante, précédente et relecture le réemploient, pour que le curseur (non lié au
+	 * filtre côté serveur) désigne toujours une page de **ce** filtre, même si les dates ou les
+	 * comptes ont été changés depuis sans « Afficher ». Non réactif : rien ne s'affiche de lui.
+	 */
+	interface FiltreAffiche {
+		from: string;
+		to: string;
+		accountIds: number[] | undefined;
+		limit: number;
+	}
+	let filtreAffiche: FiltreAffiche | null = null;
 
 	const choix = new SvelteMap<number, number | null>();
 	const coches = new SvelteSet<number>();
@@ -112,32 +127,53 @@
 			derniereRemise = remise;
 			page = null;
 			pile = [];
+			filtreAffiche = null;
 			viderSelection();
 		}
 	});
 
-	async function charger(curseur: string | null) {
+	/** Vide la page affichée et son filtre (refus de borne : l'ancienne page ne vaut plus). */
+	function oublierPage(remplacement: PageRecodage | null) {
+		page = remplacement;
+		pile = [];
+		filtreAffiche = null;
+		viderSelection();
+	}
+
+	/**
+	 * Charge la page de `filtre` au `curseur` ; `pileApres` est la pile des curseurs de cette
+	 * page. Le filtre, la pile et la taille ne sont posés **qu'après le succès** : un échec
+	 * laisse la page affichée, sa pile et son filtre tels quels.
+	 */
+	async function charger(filtre: FiltreAffiche, curseur: string | null, pileApres: (string | null)[]) {
 		if (chargement) return;
 		chargement = true;
 		erreur = null;
 		try {
 			const p = await listRecodingLines({
-				from: ctx.periode.from,
-				to: ctx.periode.to,
-				accountIds: comptesCoches.size > 0 ? [...comptesCoches] : undefined,
+				from: filtre.from,
+				to: filtre.to,
+				accountIds: filtre.accountIds,
 				cursor: curseur,
-				limit,
+				limit: filtre.limit,
 			});
 			// Un chargeur par date distincte de la page, lancé ici (script), non au rendu.
 			for (const e of p.entries) ctx.codes.pour(e.entryDate);
 			viderSelection();
 			page = p;
+			pile = pileApres;
+			filtreAffiche = filtre;
+			limit = filtre.limit;
 			refusBorne = null;
 		} catch (err) {
 			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
 				const y = err.details?.firstAssessedYear;
 				refusBorne = typeof y === 'number' && Number.isInteger(y) ? y : null;
-				if (refusBorne === null) page = { firstAssessedYear: null, totals: { linesWithoutCode: 0 }, entries: [], nextCursor: null };
+				oublierPage(
+					refusBorne === null
+						? { firstAssessedYear: null, totals: { linesWithoutCode: 0 }, entries: [], nextCursor: null }
+						: null,
+				);
 			} else {
 				erreur = errorMessageOf(err);
 			}
@@ -146,32 +182,42 @@
 		}
 	}
 
+	/** Le filtre tel qu'il est saisi, à la taille `n`. */
+	function filtreSaisi(n: number): FiltreAffiche {
+		return {
+			from: ctx.periode.from,
+			to: ctx.periode.to,
+			accountIds: comptesCoches.size > 0 ? [...comptesCoches] : undefined,
+			limit: n,
+		};
+	}
+
 	function afficher() {
 		if (!ctx.periode.from || !ctx.periode.to) return;
-		pile = [null];
-		void charger(null);
+		void charger(filtreSaisi(limit), null, [null]);
 	}
 
 	function suivante() {
-		if (!page?.nextCursor) return;
-		pile = [...pile, page.nextCursor];
-		void charger(page.nextCursor);
+		if (!page?.nextCursor || filtreAffiche === null) return;
+		void charger(filtreAffiche, page.nextCursor, [...pile, page.nextCursor]);
 	}
 
 	function precedente() {
-		if (pile.length < 2) return;
-		pile = pile.slice(0, -1);
-		void charger(pile[pile.length - 1]);
+		if (pile.length < 2 || filtreAffiche === null) return;
+		const p = pile.slice(0, -1);
+		void charger(filtreAffiche, p[p.length - 1], p);
 	}
 
+	/** Une autre taille de page : la première page du filtre **affiché**, à cette taille. */
 	function changerLimit(n: number) {
-		limit = n;
-		pile = [null];
-		void charger(null);
+		const base = filtreAffiche ?? filtreSaisi(n);
+		void charger({ ...base, limit: n }, null, [null]);
 	}
 
+	/** Relit la page affichée, avec son filtre et son curseur (après une application). */
 	function relire(): Promise<void> {
-		return charger(pile[pile.length - 1] ?? null);
+		if (filtreAffiche === null) return Promise.resolve();
+		return charger(filtreAffiche, pile[pile.length - 1] ?? null, pile);
 	}
 
 	// ── Sélection ──────────────────────────────────────────────────────────────────────
@@ -211,6 +257,9 @@
 			i18nMsg('vat-recoding-report-pair-one-side', 'La contre-passation n° { $number } n’a pas été recodée.', {
 				number: numero,
 			}),
+		ligne: (numero, motif) =>
+			i18nMsg('vat-recoding-report-entry', 'Écriture n° { $number } : { $reason }', { number: numero, reason: motif }),
+		rejeu: () => i18nMsg('vat-recoding-report-replay', 'Confirmer et réessayer'),
 	};
 
 	function info(entryId: number): InfoEcriture | null {

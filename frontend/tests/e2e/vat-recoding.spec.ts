@@ -193,6 +193,10 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 			},
 		});
 		expect(defauts.ok(), `défauts : ${defauts.status()} ${await defauts.text()}`).toBeTruthy();
+		// Le lot répond 200 même quand un défaut est refusé (`failed[]`, par ex. déjà posé).
+		const poses = (await defauts.json()) as { accepted: unknown[]; failed: unknown[] };
+		expect(poses.failed, `défauts refusés : ${JSON.stringify(poses.failed)}`).toEqual([]);
+		expect(poses.accepted).toHaveLength(2);
 
 		// Un exercice antérieur, une écriture, puis clôturé.
 		const fy = await ctx.post('/api/v1/fiscal-years', {
@@ -266,9 +270,12 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 	const idC = lignesC.find((l) => l.accountId === c4000.id)!.id;
 	await page.getByTestId(`vat-recoding-line-check-${idB}`).check();
 	await page.getByTestId(`vat-recoding-line-check-${idC}`).check();
-	await expect(page.getByTestId('vat-recoding-counter')).toContainText('3');
+	// Textes entiers : « 3 » se retrouverait dans « 13 », « 1 » dans « refusées : 1 ».
+	await expect(page.getByTestId('vat-recoding-counter')).toHaveText(
+		/^Lignes sélectionnées : 3 · écritures : 3 · dont avec avertissement : \d+$/,
+	);
 	await page.getByTestId('vat-recoding-apply').click();
-	await expect(page.getByTestId('vat-recoding-report-summary')).toContainText('3');
+	await expect(page.getByTestId('vat-recoding-report-summary')).toHaveText('Écritures recodées : 3 · refusées : 0');
 	await capture(page, testInfo, '05-compte-rendu');
 
 	// 5. La liste relue ne montre plus ces écritures ; la fiche montre le code, montants inchangés.
@@ -309,7 +316,7 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 	await expect(page.getByTestId('vat-recoding-ack-dialog')).toBeVisible();
 	await capture(page, testInfo, '06-confirmation-accuse');
 	await page.getByTestId('vat-recoding-ack-confirm').click();
-	await expect(page.getByTestId('vat-recoding-report-summary')).toContainText('1');
+	await expect(page.getByTestId('vat-recoding-report-summary')).toHaveText('Écritures recodées : 1 · refusées : 0');
 	await expect(page.getByTestId(`vat-recoding-entry-${verrouD}`)).toHaveCount(0);
 
 	// 7. Un Comptable : la phrase, la case de E désactivée.

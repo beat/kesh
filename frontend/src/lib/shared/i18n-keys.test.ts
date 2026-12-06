@@ -1565,7 +1565,11 @@ const ATTENDU = {
 	// trois sites de gabarit), le bouton de la liste des écritures et le lien de Paramètres → TVA.
 	// Reprise de l'epic (82-2b) dans la branche de 82-3c (2026-12-06) : **4659**, relevé par la garde
 	// après la fusion (4586 de l'epic + 73 de la 82-3c).
-	sitesTotal: 4659,
+	// Story 82-3c, revue de code P1 (L4) : **4658**, relevé par la garde (« expected 4658 to be
+	// 4659 ») — la ligne d'un refus et le bouton du rejeu deviennent des libellés du compte rendu,
+	// fournis par l'onglet : trois sites retirés de `VatRecodingReport.svelte`, deux ajoutés à
+	// `VatRecodingLinesTab.svelte`.
+	sitesTotal: 4658,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

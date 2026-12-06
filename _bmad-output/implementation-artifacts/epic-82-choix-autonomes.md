@@ -213,6 +213,33 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   dans la branche de 82-3c avant la remédiation de la revue P1 : replacée après « Modifier les attributs d'une
   écriture ».)*
 
+#### Choix de la revue de code P1 de la 82-3c (2026-12-06, agent de remédiation)
+
+- **C-82-3c-25** *(L2)* — « Réessayer » reste **un bouton par écriture, au-dessus de son tableau de lignes**, et non
+  sous chaque sélecteur (l'AC-3 dit « un par écriture sous son sélecteur ») : une écriture a plusieurs sélecteurs,
+  tous chargés à la même date ; un bouton par ligne répéterait le même geste. Nom accessible propre à l'écriture.
+  Réversible : un déplacement dans `VatRecodingEntry.svelte`.
+- **C-82-3c-26** *(L6)* — `VatRecodingLinesTab.svelte` est **exempté** de la garde `fx-account-filter-inventory`
+  (commentaire `fx-filtre-comptes : exempté — …`) : le recodage porte sur des écritures passées, une ligne d'un compte
+  en devise s'y recode comme une autre, et la même liste entière fournit le type du compte au sélecteur de code.
+  Alternative : filtrer les comptes en devise (des lignes sans code resteraient hors d'atteinte). Réversible.
+- **C-82-3c-27** *(L3)* — Après « Confirmer et réessayer », le compte rendu **cumule** l'envoi initial et le rejeu
+  (`cumulerRapports`) : écritures recodées des deux envois, refus rejoués remplacés par le résultat du rejeu, paire
+  plus signalée « d'un seul côté » si l'autre côté a été recodé à l'un ou l'autre envoi ; erreurs (globale, réponse
+  perdue) celles du rejeu. `Rapport` porte pour cela `idsRecodes` et l'identifiant du partenaire des paires.
+  Alternative : un second compte rendu « rejeu : … ». Réversible.
+- **C-82-3c-28** *(M1)* — L'onglet prend à « Afficher » (et au choix de la taille) un **instantané non réactif du
+  filtre** `{ from, to, accountIds, limit }` ; page suivante, précédente, taille et relecture le réemploient. La pile,
+  la taille et l'instantané ne se posent qu'**après le succès** du chargement ; un refus de borne à « Afficher » vide
+  la page affichée (elle ne vaut plus pour la période saisie). Un filtre modifié sans « Afficher » ne change donc la
+  page qu'à « Afficher ». Réversible.
+- **C-82-3c-29** *(L4, L1, L10)* — `LibellesRapport` porte aussi `ligne(numero, motif)` et `rejeu()` : 82-4b les
+  fournit comme les trois autres (changement de contrat avant le réemploi). Refus à blanc sous un verrou : pour un
+  Comptable, le motif seul puis la phrase du verrou (changer le code ne libère rien) ; pour un Administrateur, la phrase
+  du refus à blanc et la pastille « à confirmer ». Un verdict `refused` sans cause (non attendu du serveur) affiche le
+  code du verdict, comme une cause inconnue affiche son code. Le compte rendu s'annonce par une région vivante
+  (`role="status"`) tenue par la coque, toujours montée.
+
 #### Choix de développement de la 82-2b (2026-12-06, agent de développement)
 
 - **C-82-2b-1** — Rôle et groupe dérivés au choix d'un code par `applyCode` de `vat-lines.ts` (81-5a), qui appelle

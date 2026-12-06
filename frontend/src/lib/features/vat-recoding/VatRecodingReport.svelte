@@ -1,11 +1,13 @@
 <!--
   Story 82-3c (AC-6) — le compte rendu d'une application, **générique sur l'élément** : ses
-  libellés (« écritures recodées », « refusées », paire recodée d'un seul côté) sont des
-  paramètres, pour que l'appariement (82-4b) y mette les siens sans seconde copie.
+  libellés (« écritures recodées », « refusées », paire recodée d'un seul côté, ligne d'un
+  refus ou d'un avertissement, bouton du rejeu) sont des paramètres, pour que l'appariement
+  (82-4b) y mette les siens sans seconde copie.
 
   Il dit : ce qui est passé et refusé (motif traduit, `motifRefus`), les avertissements des
   écritures recodées (note neutre comprise), la paire recodée d'un seul côté, l'erreur globale
   qui a arrêté les lots, la réponse perdue ; et, pour les seuls refus d'accusé, le rejeu.
+  La région vivante qui l'annonce est tenue par la coque (toujours montée), non par lui.
 -->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
@@ -28,11 +30,7 @@
 	const numero = (n: number | null) => (n === null ? '?' : String(n));
 </script>
 
-<section
-	class="rounded-lg border p-4 space-y-2 text-sm"
-	aria-live="polite"
-	data-testid="vat-recoding-report"
->
+<section class="rounded-lg border p-4 space-y-2 text-sm" data-testid="vat-recoding-report">
 	<h2 class="text-base font-semibold">{i18nMsg('vat-recoding-report-title', 'Compte rendu')}</h2>
 	<p data-testid="vat-recoding-report-summary">
 		{libelles.reussies(rapport.recodees)} · {libelles.refusees(rapport.refusees.length)}
@@ -62,19 +60,14 @@
 	{#if rapport.refusees.length > 0}
 		<ul class="list-disc pl-5" data-testid="vat-recoding-report-refused">
 			{#each rapport.refusees as r (r.entryId)}
-				<li data-testid="vat-recoding-report-refused-{r.entryId}">
-					{i18nMsg('vat-recoding-report-entry', 'Écriture n° { $number } : { $reason }', {
-						number: numero(r.numero),
-						reason: r.motif,
-					})}
-				</li>
+				<li data-testid="vat-recoding-report-refused-{r.entryId}">{libelles.ligne(numero(r.numero), r.motif)}</li>
 			{/each}
 		</ul>
 	{/if}
 
 	{#if rejouables.length > 0 && onRejouer}
 		<Button size="sm" onclick={onRejouer} disabled={enCours} data-testid="vat-recoding-report-replay">
-			{i18nMsg('vat-recoding-report-replay', 'Confirmer et réessayer')}
+			{libelles.rejeu()}
 		</Button>
 	{/if}
 
@@ -86,10 +79,7 @@
 						role={t.note ? 'note' : undefined}
 						class={t.note ? 'text-text-muted' : 'text-warning'}
 					>
-						{i18nMsg('vat-recoding-report-entry', 'Écriture n° { $number } : { $reason }', {
-							number: numero(a.numero),
-							reason: t.texte,
-						})}
+						{libelles.ligne(numero(a.numero), t.texte)}
 					</li>
 				{/each}
 			{/each}
