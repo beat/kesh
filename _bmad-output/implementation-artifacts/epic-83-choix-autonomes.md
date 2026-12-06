@@ -490,6 +490,8 @@ inutilisés).*
   400 posé, désactivés, `codesRetired`) ; découpage proposé de la partie B en 83-4c (six modules, dérogation : changement
   de jeu atomique sous les gardes G31 et des clés exactes). Alternative écartée : renommer les anciens codes.
 
+- **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
