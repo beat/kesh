@@ -852,3 +852,36 @@ Modifiés :
   documentation de l'API. Commits : `12875d2d4` (code et tests), `e77c3f764` (documentation), `4410eaee4` (test),
   `c1624028b` (dernier commit de code). Gates au dernier commit de code : fmt, clippy, nextest complète 7882/7882,
   gate frontend vert (7235 tests). Écarts et choix C-82-5a-dev-1 à 7 : Dev Agent Record. Statut : `review`.
+- 2026-12-06 — **Reprise de la branche de l'epic** (commit de fusion `2d590ee38`) : 81-1c (codes lisibles,
+  juridiction, `TauxALaDate` par juridiction), 81-1d, 82-2a. Fusion sans conflit de texte ; adaptation au code de 81-1c
+  dans le même commit de fusion : le taux du codage se lit dans la juridiction du code
+  (`find_for_category_at_date(…, lu.jurisdiction, …)`, `contrepartie_tva.rs`), les fixtures pures (`CodeLu`, `VatCode`)
+  portent `CH`. `proposer_code_du_defaut` et `tests/common/tva_contrepartie.rs` compilent et passent tels quels (la
+  colonne `jurisdiction` vaut `CH` par défaut, le libellé `product-vat-normal` demeure). Aucun compteur touché de notre
+  côté (ni i18n, ni migration, ni registre) : rien à recompter.
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt). **0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  4 LOW.** Corrigés dans la story (LOW du périmètre, un lot) : (L1) l'audit `override_none` s'écrivait pour un `null`
+  contre toute proposition, même sans effet (prémisse vérifiée : `resoudre_codage_in_tx` rendait le `Codage` dès la
+  lecture du défaut sous `SansCode`, et `audit_tva` n'excluait que `foreign_counterparty`) — l'AC-8 dit « contre une
+  proposition **que l'écriture aurait appliquée** » : sous `null`, la proposition est désormais résolue comme
+  l'écriture l'aurait résolue (`completer_codage`, extrait de la résolution, usage `Ecriture`, `proposition_ecartee`),
+  `appliquer_codage` la juge sur le montant (`proposition_aurait_code`), et la trace ne s'écrit que si elle aurait codé
+  la ligne — rien pour l'impôt préalable à confirmer, un genre non automatisé, une contrepartie en devise, une
+  proposition refusée (taux absent, compte de TVA) ; test unitaire étendu et test par le chemin réel
+  `banque_null_contre_une_proposition_sans_effet` (achat, genre `acquisition`, taux absent, contre-épreuve sur une
+  vente) ; `docs/api-external.md` dit la règle. (L3) test Stripe `s825a_frais_stripe_codes_par_la_revue_et_l_acceptation`
+  (`stripe_reconciliation_e2e.rs`, montage de ce fichier) : revue `coded`, proposition renvoyée telle quelle codée en
+  base seule avec trace `vat`, code d'achat explicite en base 2.97 et impôt préalable 0.23. (L4) test
+  `s825a_paiement_par_carte_groupe_refus_par_proposition_et_null` : lot de deux paiements par carte, l'un refusé
+  `VAT_CODE_NOT_FOUND` en `failed[]` sans écriture, l'autre sur `null` sans code ni trace ; puis
+  `CONFIGURATION_REQUIRED` par proposition. Partie du L4 rejetée : « code choisi sur contrepartie en devise » est
+  inatteignable pour un `card_group` (`wise.rs`, `if let Some(c) = compte.currency.as_deref() && c != BASE_CURRENCY`
+  → `COUNTERPARTY_CURRENCY_MISMATCH` avant le codage ; ligne de charge écrite `foreign: None`) — le refus
+  `vat_code_on_foreign_counterparty` reste couvert par `paypal_frais_chf_et_frais_en_devise`. (L2, hors périmètre,
+  exposition à 81-1c) : traitée par la fusion ci-dessus — erreur de compilation franche comme prévu, corrigée ;
+  `contrepartie_tva_e2e` rejoué vert. Aucun renvoi en issue. Symptôme grepé (`override_none` : code, tests, docs,
+  manuels, i18n) : seul `docs/api-external.md:1133` le décrivait, corrigé. Gates (code final) : fmt, clippy workspace
+  `-D warnings` verts ; nextest ciblée (quatre binaires et tests purs) 161/161 ; **nextest complète 7986/7986** (20
+  ignorés, place 1) ; gate frontend vert (check, lint-i18n-ownership, Vitest 7341 tests / 417 fichiers, build). E2E
+  non relancé : aucun écran touché par la remédiation. Production touchée : oui (`contrepartie_tva.rs`) — passe
+  suivante requise.

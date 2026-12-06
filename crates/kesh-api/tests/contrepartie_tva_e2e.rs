@@ -736,6 +736,69 @@ async fn banque_null_et_code_choisi(pool: MySqlPool) {
     );
 }
 
+/// `null` contre une proposition **que l'écriture n'aurait pas appliquée**
+/// (AC-8, L1 de la revue de code P1) : aucune trace `override_none`, comme
+/// sans `null`. Un achat à impôt préalable proposé implicitement
+/// (`input_tax_needs_confirmation`), un défaut de genre non automatisé, une
+/// vente dont le taux manque à la date (la proposition aurait été refusée).
+/// Contre-épreuve : une vente proposée l'aurait codée, la trace est écrite.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn banque_null_contre_une_proposition_sans_effet(pool: MySqlPool) {
+    let b = monter_banque(&pool).await;
+    assujettir(&pool, b.cid(), 2021, &[(2024, VatMethod::Effective)]).await;
+    let achat = b.achat_code().await;
+    defaut_du_compte(&pool, b.charge, Some(achat)).await;
+    let t = b.achat().await;
+    let (e, _) = b
+        .accepter_un(b.proposition(t, b.regle_achat, b.charge, Some(Value::Null)))
+        .await;
+    assert!(lignes_codees(&pool, e).await.iter().all(|l| l.3.is_none()));
+    let trace = derniere_trace(&pool, "reconciliation_rule.applied").await;
+    assert!(
+        trace.get("vat").is_none(),
+        "impôt préalable proposé : {trace}"
+    );
+
+    let acquisition: i64 = sqlx::query_scalar(
+        "SELECT id FROM vat_codes WHERE company_id = ? AND kind = 'acquisition' ORDER BY id LIMIT 1",
+    )
+    .bind(b.cid())
+    .fetch_one(&pool)
+    .await
+    .expect("un code d'acquisition dans le jeu");
+    let sans_taux = code_propre(
+        &pool,
+        b.cid(),
+        "TZ",
+        "sale",
+        Some("zzz-absente"),
+        "100",
+        true,
+    )
+    .await;
+    for (defaut, cas) in [(acquisition, "genre"), (sans_taux, "taux absent")] {
+        defaut_du_compte(&pool, b.produit, Some(defaut)).await;
+        let t = b.vente().await;
+        let (e, _) = b
+            .accepter_un(b.proposition(t, b.regle_vente, b.produit, Some(Value::Null)))
+            .await;
+        assert!(lignes_codees(&pool, e).await.iter().all(|l| l.3.is_none()));
+        let trace = derniere_trace(&pool, "reconciliation_rule.applied").await;
+        assert!(trace.get("vat").is_none(), "{cas} : {trace}");
+    }
+
+    let vente = b.vente_code().await;
+    defaut_du_compte(&pool, b.produit, Some(vente)).await;
+    let t = b.vente().await;
+    b.accepter_un(b.proposition(t, b.regle_vente, b.produit, Some(Value::Null)))
+        .await;
+    let trace = derniere_trace(&pool, "reconciliation_rule.applied").await;
+    assert_eq!(
+        trace["vat"],
+        json!({ "source": "override_none", "proposed_vat_code_id": vente })
+    );
+}
+
 // ------------------------------------------------------------
 // AC-5, AC-6 — refus par proposition, dans un lot de deux
 // ------------------------------------------------------------

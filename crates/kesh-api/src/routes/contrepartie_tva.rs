@@ -192,6 +192,13 @@ pub struct Codage {
     pub confirmation_requise: bool,
     /// Le plan écrit, posé par [`appliquer_codage`].
     pub ecrit: Option<PlanJuge>,
+    /// `null` contre un défaut qui propose un code : cette proposition,
+    /// résolue comme l'écriture l'aurait résolue (jamais écrite).
+    pub proposition_ecartee: Option<Box<Codage>>,
+    /// Posé par [`appliquer_codage`] : la proposition écartée par le `null`
+    /// aurait-elle codé la ligne (plan autre que `SansCode`) ? Seul ce cas
+    /// s'audite en `override_none` (AC-8).
+    pub proposition_aurait_code: bool,
     /// Les avertissements de TVA de l'écriture (81-4b, en JSON), posés par
     /// l'appelant après l'écriture (AC-8, C-82-5-6).
     pub avertissements: Vec<serde_json::Value>,
@@ -210,6 +217,8 @@ impl Codage {
             propose: None,
             confirmation_requise: false,
             ecrit: None,
+            proposition_ecartee: None,
+            proposition_aurait_code: false,
             avertissements: Vec::new(),
         }
     }
@@ -278,9 +287,6 @@ pub async fn resoudre_codage_in_tx(
             .await?;
             codage.statut = Some(lue.statut);
             codage.propose = lue.proposition.code_id;
-            if choix == ChoixTva::SansCode {
-                return Ok(codage);
-            }
             let Some(code) = lue.code else {
                 return Ok(codage);
             };
@@ -288,6 +294,26 @@ pub async fn resoudre_codage_in_tx(
                 Some(SourceProposition::Equivalence) => Provenance::Equivalence,
                 _ => Provenance::Account,
             };
+            if choix == ChoixTva::SansCode {
+                // La proposition que le `null` écarte, résolue comme l'écriture
+                // l'aurait résolue : `appliquer_codage` la juge sur le montant
+                // pour savoir si elle aurait été appliquée (audit
+                // `override_none`, AC-8). Rien de ce qu'elle lit ne s'écrit.
+                let mut ombre = Codage::sans_lecture(ChoixTva::Proposition, date);
+                ombre.statut = codage.statut.clone();
+                ombre.propose = codage.propose;
+                completer_codage(
+                    tx,
+                    company_id,
+                    &mut ombre,
+                    code,
+                    provenance,
+                    UsageCodage::Ecriture,
+                )
+                .await?;
+                codage.proposition_ecartee = Some(Box::new(ombre));
+                return Ok(codage);
+            }
             (code, provenance)
         }
         ChoixTva::Code(id) => {
@@ -303,6 +329,24 @@ pub async fn resoudre_codage_in_tx(
             (code, Provenance::Override)
         }
     };
+    completer_codage(tx, company_id, &mut codage, code, provenance, usage).await?;
+    Ok(codage)
+}
+
+/// La fin de la résolution d'un code retenu : ce que les règles en lisent, le
+/// taux à la date et le compte de TVA désigné ; le code et sa provenance
+/// s'inscrivent dans `codage` (sauf l'impôt préalable calculé proposé
+/// implicitement, à l'écriture : provenance `input_tax_needs_confirmation`,
+/// aucun code).
+async fn completer_codage(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    codage: &mut Codage,
+    code: VatCode,
+    provenance: Provenance,
+    usage: UsageCodage,
+) -> Result<(), EchecCodage> {
+    let date = codage.date;
     let lu = vat_lines::code_lu(&code)?;
     let statut = codage
         .statut
@@ -311,14 +355,14 @@ pub async fn resoudre_codage_in_tx(
     let compte_exige = exige_un_compte_tva(&lu, &statut);
     // Impôt préalable calculé, proposé implicitement (C-82-5-22) : jamais écrit
     // sans choix explicite — jugé sur le code, non sur le montant.
-    if choix == ChoixTva::Proposition
+    if codage.choix == ChoixTva::Proposition
         && compte_exige == Some(RoleCompteTva::Prealable)
         && lu.deductible_pct > Decimal::ZERO
     {
         match usage {
             UsageCodage::Ecriture => {
                 codage.provenance = Provenance::InputTaxNeedsConfirmation;
-                return Ok(codage);
+                return Ok(());
             }
             UsageCodage::Revue => codage.confirmation_requise = true,
         }
@@ -348,7 +392,7 @@ pub async fn resoudre_codage_in_tx(
     }
     codage.code = Some((code, lu));
     codage.provenance = provenance;
-    Ok(codage)
+    Ok(())
 }
 
 /// Le refus d'un défaut structurel du codage (`INTERNAL_ERROR`, par
@@ -476,7 +520,13 @@ pub fn appliquer_codage(
     let origine = lignes[indice].clone();
     let debit = origine.debit > Decimal::ZERO;
     let montant = if debit { origine.debit } else { origine.credit };
-    let juge = juger_codage(codage, montant, origine.foreign.is_some())?;
+    let en_devise = origine.foreign.is_some();
+    let juge = juger_codage(codage, montant, en_devise)?;
+    // Un refus de la proposition écartée (taux absent, compte de TVA non
+    // désigné…) veut dire qu'elle n'aurait rien écrit : pas d'`override_none`.
+    codage.proposition_aurait_code = codage.proposition_ecartee.as_deref().is_some_and(|p| {
+        juger_codage(p, montant, en_devise).is_ok_and(|j| j.plan != PlanCodage::SansCode)
+    });
     let ligne = |account_id: i64, m: Decimal, vat: Option<LineVat>, foreign| NewJournalEntryLine {
         account_id,
         debit: if debit { m } else { Decimal::ZERO },
@@ -553,9 +603,7 @@ pub fn audit_tva(codage: &Codage) -> Option<serde_json::Value> {
     let code_id = match &ecrit.plan {
         PlanCodage::SansCode => {
             return match (codage.choix, codage.propose) {
-                (ChoixTva::SansCode, Some(propose))
-                    if ecrit.provenance != Provenance::ForeignCounterparty =>
-                {
+                (ChoixTva::SansCode, Some(propose)) if codage.proposition_aurait_code => {
                     Some(serde_json::json!({
                         "source": "override_none",
                         "proposed_vat_code_id": propose,

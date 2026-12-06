@@ -112,6 +112,8 @@ fn codage(choix: ChoixTva, kind: VatCodeKind, pct: Decimal, provenance: Provenan
         propose: Some(7),
         confirmation_requise: false,
         ecrit: None,
+        proposition_ecartee: None,
+        proposition_aurait_code: false,
         avertissements: Vec::new(),
     }
 }
@@ -443,18 +445,72 @@ fn audit_ligne_codee_override_none_et_absent() {
         audit_tva(&v),
         Some(serde_json::json!({ "vat_code_id": 7, "source": "equivalence", "tax_line": true }))
     );
-    // `null` contre une proposition.
-    let mut n = Codage::sans_lecture(ChoixTva::SansCode, d(2024, 3, 1));
-    n.propose = Some(7);
+    // `null` contre une proposition que l'écriture aurait appliquée.
+    let null_contre = |ecartee: Codage| {
+        let mut n = Codage::sans_lecture(ChoixTva::SansCode, d(2024, 3, 1));
+        n.propose = Some(7);
+        n.proposition_ecartee = Some(Box::new(ecartee));
+        n
+    };
+    let vente_proposee = || {
+        codage(
+            ChoixTva::Proposition,
+            VatCodeKind::Sale,
+            dec!(100),
+            Provenance::Account,
+        )
+    };
+    let mut n = null_contre(vente_proposee());
     let mut lignes = vec![ligne(1, dec!(10), dec!(0)), ligne(30, dec!(0), dec!(10))];
     appliquer_codage(&mut lignes, 1, &mut n, 1).unwrap();
+    assert_eq!(lignes.len(), 2, "le null n'écrit rien de la proposition");
     assert_eq!(
         audit_tva(&n),
         Some(serde_json::json!({ "source": "override_none", "proposed_vat_code_id": 7 }))
     );
     // … sauf contre une contrepartie en devise.
-    n.ecrit = Some(juger_codage(&n, dec!(10), true).unwrap());
+    let mut n = null_contre(vente_proposee());
+    let mut devise = vec![ligne(1, dec!(10), dec!(0)), ligne(30, dec!(0), dec!(10))];
+    devise[1].foreign = Some(kesh_db::entities::ForeignAmount {
+        declared_currency: None,
+        amount: dec!(10),
+        rate: dec!(0.95),
+        source: None,
+        rate_derived: false,
+    });
+    appliquer_codage(&mut devise, 1, &mut n, 1).unwrap();
     assert_eq!(audit_tva(&n), None);
+    // … ni quand la proposition n'aurait rien écrit (L1 de la revue P1) :
+    // impôt préalable calculé proposé (`input_tax_needs_confirmation`), genre
+    // non automatisé, taux absent (refus), proposition non lue.
+    let mut prealable = codage(
+        ChoixTva::Proposition,
+        VatCodeKind::Purchase,
+        dec!(100),
+        Provenance::Account,
+    );
+    prealable.code = None;
+    prealable.provenance = Provenance::InputTaxNeedsConfirmation;
+    let mut acquisition = codage(
+        ChoixTva::Proposition,
+        VatCodeKind::Acquisition,
+        dec!(100),
+        Provenance::Account,
+    );
+    acquisition.compte_tva = None;
+    let mut sans_taux = vente_proposee();
+    sans_taux.taux = None;
+    for ecartee in [prealable, acquisition, sans_taux] {
+        let mut n = null_contre(ecartee);
+        let mut lignes = vec![ligne(1, dec!(10), dec!(0)), ligne(30, dec!(0), dec!(10))];
+        appliquer_codage(&mut lignes, 1, &mut n, 1).unwrap();
+        assert_eq!(audit_tva(&n), None, "{:?}", n.proposition_ecartee);
+    }
+    let mut non_lue = Codage::sans_lecture(ChoixTva::SansCode, d(2024, 3, 1));
+    non_lue.propose = Some(7);
+    let mut lignes = vec![ligne(1, dec!(10), dec!(0)), ligne(30, dec!(0), dec!(10))];
+    appliquer_codage(&mut lignes, 1, &mut non_lue, 1).unwrap();
+    assert_eq!(audit_tva(&non_lue), None);
     // Sans défaut : rien.
     let mut rien = Codage::sans_lecture(ChoixTva::Proposition, d(2024, 3, 1));
     appliquer_codage(&mut lignes, 1, &mut rien, 1).unwrap();
