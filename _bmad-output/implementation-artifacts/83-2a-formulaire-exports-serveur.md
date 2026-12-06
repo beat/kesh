@@ -32,9 +32,11 @@ de 83-1b (`routes/vat_periods.rs`, routes authentifiées de `lib.rs`), tous rôl
 `pdf`/`csv` (casse comprise : `PDF` refusé) → `400 VALIDATION_ERROR` par `validate_format`
 (`routes/reports.rs:273`, réemployé : rendu `pub(crate)` ou déplacé dans `routes/` commun, **une seule** définition ;
 le type `ExportFormat` de ce fichier est l'alias de `services::rapports::FormatExport`, `routes/reports.rs:53`) ;
-puis **exactement** les contrôles et refus de la route `…/form` (83-1b AC-2 : `400` sur `year`, `409
-VAT_FORM_UNAVAILABLE` et sa `reason`, `404 VAT_PERIOD_NOT_FOUND`, dans l'ordre de cet AC), obtenus en appelant le
-**service tracé de 83-1b**, `rapports::formulaire_tva_rapport(&acces, &lecture, year, period, Export(format))`
+puis le contrôle de forme de `year` **dans le handler** — `annee_du_chemin` (`routes/vat_settings.rs:320`, privée
+aujourd'hui ; 83-1b la rend `pub(crate)`, AC-2) : `400 VALIDATION_ERROR` qui nomme `year` ; le service reçoit un `year:
+i32` déjà contrôlé (83-1b AC-6, puce 1), il ne juge pas la forme —, puis **exactement** les refus de la route `…/form`
+(83-1b AC-2 : `409 VAT_FORM_UNAVAILABLE` et sa `reason`, `404 VAT_PERIOD_NOT_FOUND`, dans l'ordre de cet AC), obtenus
+en appelant le **service tracé de 83-1b**, `rapports::formulaire_tva_rapport(&acces, &lecture, year, period, Export(format))`
 (83-1b AC-6, puce 2 : générique sur l'usage, bras export de la trace déjà écrit) — aucun contrôle recopié, aucun
 service neuf qui relise le formulaire. **Puis**, avant `Rapport::exporter`, les lectures propres à l'export :
 l'identité de la société (`load_pdf_context`, `routes/reports.rs:1097`) et les inscriptions suisses avec leur numéro
@@ -42,7 +44,8 @@ l'identité de la société (`load_pdf_context`, `routes/reports.rs:1097`) et le
 existants, `routes/reports.rs:1095-1096`). Réponse : `200`, `Content-Type` de `FormatExport::content_type()` (PDF
 `application/pdf`, CSV `text/csv; charset=utf-8`), `Content-Disposition` par `crate::util::build_content_disposition`
 (`filename*=UTF-8'<lang>'…`, patron `build_export_response_with_locale`, `routes/reports.rs:1159`). Tests e2e :
-`format` absent, `xlsx`, `PDF` → 400 ; une année non réglée → 409 `year_not_set` **même** avec `format=pdf` (le format
+`format` absent, `xlsx`, `PDF` → 400 ; `year` non entier ou hors de 1000 à 9999 avec un `format` valide → 400 qui
+nomme `year`, et avec `format=xlsx` → 400 qui nomme `format` (le format passe d'abord) ; une année non réglée → 409 `year_not_set` **même** avec `format=pdf` (le format
 valide ne masque pas le refus) ; `format=xlsx` sur une année non réglée → 400 (le format passe d'abord) ; une période
 dont le formulaire porte un avertissement **bloquant** (ligne `tax` datée d'avant l'inscription,
 `VAT_FORM_LINE_OUTSIDE_REGISTRATION`, 83-1a AC-13) → **200** en PDF et en CSV (C-2-6 : l'export n'est jamais refusé
@@ -92,15 +95,18 @@ module neuf est alors ajouté aux deux gardes qui ne lisent aujourd'hui que `pdf
 `textes_coherents.rs:3021`) :
 `pub fn render_vat_form_pdf(form: &FormulaireTva, ctx: &PdfContext, entete: &VatFormPdfEntete, labels:
 &VatFormPdfLabels) -> Result<Vec<u8>, ReportError>`, où `VatFormPdfEntete { vat_number: Option<String>,
-established_on: NaiveDate }` porte ce que le formulaire ne porte pas ; réemploie `PdfBuilder`, `draw_header_with`
-(`pdf.rs:752`), `draw_totals_footer` (`:888`), `format_swiss_amount` (`:348`), `format_swiss_date` (`:411`),
+established_on: NaiveDate }` porte ce que le formulaire ne porte pas ; réemploie `PdfBuilder` (privé aujourd'hui, comme `draw_header_with`, `draw_totals_footer` et `format_rate` : rendus `pub(crate)`
+si le rendu vit dans un module neuf), `draw_header_with`
+(`pdf.rs:752`), `draw_totals_footer` (`:888` : les lignes de 299, 399, 479 et de 500 ou 510), `format_swiss_amount` (`:348`), `format_swiss_date` (`:411`),
 `format_rate` (`:2010`). **Chaque section est une fonction séparée** (en-tête, provisoire, avertissements, I, II,
 III), pour que 83-3b ajoute les siennes (corrections, part non déductible) sans réécrire le rendu. **Un libellé plus
 large que sa colonne passe à la ligne** (mesure par `kesh_qrbill::largeur_mm`, importé `pdf.rs:31`, coupure aux espaces, la ligne de
 montant alignée sur la dernière ligne du libellé) : `write_line` ne renvoie pas à la ligne (`pdf.rs:258`), et un
 libellé allemand ou italien d'un chiffre (`vat-codes-box-220`) déborderait sur le montant ; cette aide est **la seule**
 du rendu du formulaire, et 83-3b la réemploie (C-4-12). Contenu, dans cet ordre :
-1. **En-tête** : `draw_header_with(builder, ctx, titre, period.from, period.till, Some(nom de la période))` — nom de
+1. **En-tête** : `draw_header_with(builder, ctx, titre, from, till, Some(nom de la période))`, où `from`/`till` sont
+   `period.from`/`period.till` (`Option<NaiveDate>` : `None` exclu par le service de 83-1b, mais **jamais de
+   `unwrap`** — repli sur `calendarFrom`/`calendarTill`) — nom de
    la société ; titre (`vat-form-pdf-title`, « Décompte TVA — méthode effective ») ; période aux bornes
    **assujetties** `period.from`–`period.till`, précédée de `ctx.section_labels.header_period` que `kesh-api` pose à
    la valeur de la clé neuve `vat-form-period-label` (« Période », « Zeitraum », « Periodo », « Period ») ; en
@@ -122,10 +128,17 @@ du rendu du formulaire, et 83-3b la réemploie (C-4-12). Contenu, dans cet ordre
 5. **II. Calcul de l'impôt** : une ligne par élément de `suppliesPerRate` (chiffre, libellé de catégorie, taux par
    `format_rate`, base, impôt), puis par élément d'`acquisitions` (idem, libellé `vat-form-acquisition-rate`) ; quand
    un chiffre d'acquisition porte **plusieurs** lignes (plusieurs taux), une ligne de plus, en gras, après les
-   siennes : `vat-form-acquisition-total` (« Total du chiffre, une seule ligne au portail »), base et impôt **sommés**
-   des lignes de ce chiffre (somme exacte, aucun recalcul), et la mention `vat-form-acquisition-mixed-rates`
-   (« taux différents réunis ») — le portail ne garde qu'une ligne 383 et le PDF sert de modèle à une saisie manuelle
-   (conception § 5 ; consigne de l'epic « 383 agrégé » ; C-2-18, Q-2-6) ; **399** (total de l'impôt dû,
+   siennes : `vat-form-acquisition-total` (« Ligne unique du chiffre, telle que le portail la reçoit »), qui est **la
+   ligne que la crate écrit**, non une somme : `kesh_vat::tax::merge_acquisitions` (`kesh-vat/src/tax.rs:264`, D8 de
+   83-5a) — au **taux le plus élevé** des lignes, base = impôt exact total ÷ ce taux arrondie au centime, impôt =
+   `merged_tax` de la ligne écrite — avec la mention `vat-form-acquisition-mixed-rates` (« taux différents réunis »).
+   Le portail ne garde qu'une ligne 383 et le PDF sert de modèle à une saisie manuelle : une somme des bases au taux le
+   plus élevé donnerait un autre impôt (conception § 5 ; consigne de l'epic « 383 agrégé comme la crate le fait » ;
+   C-2-18, C-2-23). La fusion est **une fonction pure** de `kesh-report` (`acquisition_fusionnee(&[…lignes d'un
+   chiffre]) -> Option<…>`), qui convertit chaque ligne en `RatedTurnover` (taux en centièmes, base en centimes — une
+   valeur qui n'est pas un entier de centièmes ou de centimes, ou un `Overflow` de la crate, **omet** la ligne de
+   total et sa mention : les lignes par taux restent, et le XML de 83-5b refuse ce cas) ; un seul taux : aucune ligne
+   de total (la ligne du taux est déjà la ligne écrite) ; **399** (total de l'impôt dû,
    `totals.taxDue`) ; 400, 405, 410, 415, 420 (de `figures`) ; **479** (`totals.inputTax`) ; puis **500** ou **510**
    (celui des deux qui n'est pas nul ; 500 à zéro si les deux le sont), et, si `roundPayableTo5ct`, la ligne
    `vat-form-payable-rounded` (`totals.payableRounded`, valeur absolue).
@@ -144,7 +157,8 @@ l'extracteur du dépôt (`crate::texte_pdf::poses`, `texte_pdf.rs:29`, ou l'aide
 contenant chaque chiffre de `figures`, les deux taux d'une fixture à deux lignes 303 (changement de taux),
 « Provisoire » si et seulement si `provisional`, le bloc des avertissements si et seulement s'il y en a (et le compte
 d'un avertissement sans `lineId`), la ligne de total d'acquisition si et seulement si un chiffre 38x porte deux
-taux ; un libellé de 200 caractères passe à la ligne sans que le montant ne bouge de sa colonne (abscisse relue par
+taux, **égale à la ligne rendue par `merge_acquisitions`** pour la même fixture (taux le plus élevé, base ≠ somme des
+bases, impôt = `merged_tax`), absente quand une base n'est pas au centime ; un libellé de 200 caractères passe à la ligne sans que le montant ne bouge de sa colonne (abscisse relue par
 `poses`) ; un formulaire tout à zéro rend un PDF non vide qui porte 200 et 500.
 
 **AC-5 — Libellés dans la langue de la société** (C-2-3, Q-2-1). `VatFormPdfLabels` (struct de `kesh-report`, aucun
@@ -178,6 +192,13 @@ d'une locale retombe sur la valeur `fr-CH` (comportement de `kesh-i18n`, `loader
 `write_bom` (`csv.rs:131`), `make_writer` (`:47`, `;`, CRLF) et `txt` (`:42`, neutralisation des cellules texte). En-tête
 fixe, en français comme tous les CSV de Kesh (`csv.rs:919`) :
 `Chiffre;Taux;Partie;Montant;Date;Écriture;Journal;Compte;Intitulé;Code TVA;Rôle;Groupe;Débit;Crédit;Base déclarée;Libellé;Avertissement;ID ligne;ID écriture`.
+**Source de chaque colonne** (champs de `lines[]`, 83-1a AC-12) : `Date` = `entryDate` ; `Écriture` = `entryNumber` ;
+`Journal` = `journal.as_str()` (patron `csv.rs:792`) ; `Compte` = `accountNumber` ; `Intitulé` = `accountName` ;
+`Code TVA` = `vatCode` ; `Rôle` = `vatRole` (`base` ou `tax`, rôle **de la ligne** ; `Partie` est celui de la
+contribution) ; `Groupe` = `vatGroup` ; `Débit`, `Crédit` = `debit`, `credit` ; `Base déclarée` = `declaredBase` ;
+`Libellé` = `description` (le libellé de l'écriture, que 83-3b attend sur les lignes de correction) ; `ID ligne` =
+`lineId` ; `ID écriture` = `entryId`. **Cellules texte** (passées par `txt`) : `Journal`, `Intitulé`, `Code TVA`,
+`Libellé` et les codes d'avertissement ; les autres sont des nombres, des dates ou des identifiants.
 **Un enregistrement par contribution** d'une ligne (`lines[].contributions[]`) : une ligne qui contribue à deux
 chiffres (200 et 303, par exemple) donne deux enregistrements. `Partie` = `base` ou `tax` ; `Taux` vide hors 3xx/38x.
 Puis **un enregistrement par ligne sans contribution**, `Chiffre`, `Taux`, `Partie`, `Montant` vides. **`Avertissement`**
@@ -200,7 +221,8 @@ totaux, sur une fixture à plusieurs genres (vente, diminution 235, acquisition 
 construits par genre, chiffre et catégorie, jamais par nom) **dont une ligne à quatre décimales** ; une ligne à deux
 contributions → deux enregistrements ; une ligne sans contribution avertie → `Avertissement` rempli ; une ligne
 comptée avertie → `Avertissement` rempli sur chacun de ses enregistrements ; une ligne à deux avertissements → deux
-codes ; BOM et `;` ; libellé `=SUM(A1)` neutralisé.
+codes ; BOM et `;` ; libellé `=SUM(A1)` neutralisé, et de même un intitulé de compte et un code TVA commençant par `=` (colonnes `Intitulé`
+et `Code TVA`).
 
 ### Libellés et gardes
 
@@ -209,8 +231,8 @@ messages.ftl`), en un bloc `# Story 83-2a` : `vat-form-filename`, `vat-form-file
 `vat-form-pdf-title`, `vat-form-pdf-not-fileable`, `vat-form-provisional`, `vat-form-period-label`,
 `vat-form-section-turnover`, `-section-tax`, `-section-other`, `vat-form-column-box`, `-column-rate`, `-column-base`,
 `-column-tax`, `-column-amount`, `vat-form-box-200`, `-289`, `-299`, `-399`, `-479`, `-500`, `-510`,
-`vat-form-supply-rate`, `vat-form-acquisition-rate` (variable `{ $category }` seule : le taux s'imprime dans sa
-colonne), `vat-form-acquisition-total`, `vat-form-acquisition-mixed-rates`, `vat-form-payable-rounded`,
+`vat-form-supply-rate` et `vat-form-acquisition-rate` (libellé d'une ligne 3xx, d'une ligne 38x : variable
+`{ $category }` seule — le libellé de la catégorie, AC-5 —, le taux s'imprime dans sa colonne), `vat-form-acquisition-total`, `vat-form-acquisition-mixed-rates`, `vat-form-payable-rounded`,
 `vat-form-period-monthly`, `-quarterly`, `-half-yearly`, `-yearly` (variables `{ $number }`, `{ $year }`),
 `vat-form-warnings-count` (variables `{ $blocking }`, `{ $other }`), `vat-form-uid`, `vat-form-established-on`, et,
 pour **chaque** code de `CodeAvertissementFormulaire::ALL` (83-1a AC-9 : six codes), un **titre sans variable**
@@ -228,7 +250,8 @@ payer », « Avoir de l'assujetti ») ; aucun nom de tiers ; glossaire respecté
 **AC-8 — Garde G33, côté catalogue** (`crates/kesh-api/tests/textes_coherents.rs`, ligne neuve au tableau d'en-tête,
 patron G28 et G32 ; numéro libre, relu sur `epic/82-saisie-recodage` le 2026-12-06) : (a) chaque chiffre de
 `CHIFFRES_DU_FORMULAIRE` (83-1a AC-14) a une clé de libellé dans les quatre catalogues — `vat-codes-box-<n>` s'il est
-dans `VatCodeKind::form_boxes()` (`kesh-core/src/accounting/vat_codes.rs:80`), sinon `vat-form-box-<n>` ; (b)
+dans l'union des `VatCodeKind::form_boxes()` de tous les genres (`kesh-core/src/accounting/vat_codes.rs:80` ; 200 n'y
+est pas), sinon `vat-form-box-<n>` ; (b)
 `CHIFFRE_TOTAL_IMPOT_DU` et `CHIFFRE_TOTAL_IMPOT_PREALABLE` (constantes de `kesh-report`, AC-4) ont leur
 `vat-form-box-<n>`, et chaque `VatPeriodicity::ALL` a son `vat-form-period-<kebab>` ; (c) chaque code de
 `CodeAvertissementFormulaire::ALL` a `cle_du_titre_d_avertissement(code)` dans les quatre catalogues, **sans
@@ -246,13 +269,14 @@ Aucune garde de textes ne rougit (G25, G26).
 ## Tâches
 
 - [ ] T1 — `kesh-report` : `render_vat_form_pdf`, `VatFormPdfEntete`, `VatFormPdfLabels`, sections en fonctions
-  séparées, aide de retour à la ligne, `CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`, `est_cp1252` rendu
+  séparées, aide de retour à la ligne, fusion des acquisitions par `merge_acquisitions` (dépendance `kesh-vat`, C-2-23), `CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`, `est_cp1252` rendu
   `pub` (AC-4, AC-5) ; `render_vat_form_csv` et l'aide des montants exacts (AC-6) ; re-exports dans `lib.rs` (bloc
   `// Story 83-2a`) ; tests unitaires (extracteur `texte_pdf`).
-- [ ] T2 — `kesh-api` : handler `export_vat_form` dans `routes/vat_periods.rs` ; `validate_format`,
+- [ ] T2 — `kesh-api` : handler `export_vat_form` dans `routes/vat_periods.rs` (`annee_du_chemin` avant le service ; sa requête `{ format }` propre) ; `validate_format`,
   `load_pdf_context`, `render_csv_to_vec`, `mesurer` partagés ; `build_filename` et
   `build_export_response_with_locale` à deux dates (AC-2) ; remplissage de `VatFormPdfLabels` depuis `kesh-i18n`,
-  marques d'isolation retirées (AC-5) ; `cle_du_titre_d_avertissement` (AC-7) ; lecture des inscriptions suisses et
+  marques d'isolation retirées (AC-5) ; `cle_du_titre_d_avertissement` (AC-7) ; le commentaire de `EXIGENCE_IDENTITE_SOCIETE` (« neuf routes d'export », `services/rapports.rs`) recompté, cette route
+  étant une dixième ; lecture des inscriptions suisses et
   choix du numéro TVA dans `services/formulaire_tva.rs` (couche `services/`, jamais dans le handler, règle de la
   32-3 ; C-2-19) ; montage `lib.rs` ; appel de `rapports::formulaire_tva_rapport` en `Export(format)` (83-1b).
 - [ ] T3 — Catalogues (AC-7), G33 côté catalogue (AC-8), test cp1252 des libellés des quatre locales (AC-5).
@@ -296,8 +320,9 @@ Aucune garde de textes ne rougit (G25, G26).
   `common::horloge::avec_horloge`, 83-1b AC-1).
 - **Les PDF des rapports sont en français** aujourd'hui (`VatPdfLabels::fr_ch_defaults`, `ProjectExpensesPdfLabels`,
   « i18n PDF déférée ») : le formulaire est le premier PDF de rapport traduit (C-2-3). Ne pas toucher aux autres.
-- **`kesh-report` dépend déjà de `kesh-core`** (`Cargo.toml:8`) : il prend `&FormulaireTva` directement ; aucune
-  dépendance ajoutée.
+- **`kesh-report` dépend déjà de `kesh-core`** (`Cargo.toml:8`) : il prend `&FormulaireTva` directement. **Une
+  dépendance est ajoutée** : `kesh-vat` (crate pure, sans dépendance, 83-5a) pour la ligne de total des acquisitions
+  (`merge_acquisitions`, C-2-23) ; 83-1a l'ajoute à `kesh-core` pour son arrondi, aucun cycle.
 - **Arrondi** : `payableRounded` vient du formulaire ; le PDF n'arrondit rien lui-même hors de l'affichage au
   centime de `format_swiss_amount`. Les taux s'impriment par `format_rate` (`pdf.rs:2010`, aujourd'hui propre à
   l'ancien rapport) : le réemployer, ce qui le garde en 83-6 (partie A).
@@ -321,7 +346,7 @@ Aucune garde de textes ne rougit (G25, G26).
 
 | Lieu | Tests |
 |---|---|
-| `kesh-report` (`#[cfg(test)]`) | PDF : signature, chiffres présents, deux taux 303, provisoire oui/non, avertissements oui/non, compte d'un avertissement sans `lineId`, total d'acquisition à deux taux oui/non, libellé long à la ligne (abscisse du montant inchangée), tout à zéro non vide ; CSV : en-tête, une ligne par contribution, sommes par chiffre = formulaire (ligne à quatre décimales), ligne avertie sans et avec contribution, deux avertissements, ligne sans contribution admise, BOM, `;`, injection neutralisée, formulaire sans ligne |
+| `kesh-report` (`#[cfg(test)]`) | PDF : signature, chiffres présents, deux taux 303, provisoire oui/non, avertissements oui/non, compte d'un avertissement sans `lineId`, total d'acquisition à deux taux oui/non et égal à `merge_acquisitions`, absent si une base n'est pas au centime, libellé long à la ligne (abscisse du montant inchangée), tout à zéro non vide ; CSV : en-tête, une ligne par contribution, sommes par chiffre = formulaire (ligne à quatre décimales), ligne avertie sans et avec contribution, deux avertissements, ligne sans contribution admise, BOM, `;`, injection neutralisée, formulaire sans ligne |
 | `kesh-api` (`routes`, unitaires) | nom de fichier : clos, provisoire, de-CH, en-CH ; noms des exports existants inchangés ; `numero_tva_a_la_date` (couverte, non couverte) ; `cle_du_titre_d_avertissement` (six codes) ; libellés des quatre locales en cp1252, sans marque d'isolation |
 | `kesh-api/tests/vat_form_export_e2e.rs` | format absent/`xlsx`/`PDF` → 400 ; 409 `year_not_set` avec `format=pdf` ; `xlsx` sur année non réglée → 400 ; 404 ; avertissement bloquant → 200 ; `Content-Type`, `Content-Disposition` ; trace `report.exported` (session, clé d'API) ; aucun refus tracé ; CSV sommé contre `…/form` ; ligne `DE` absente du CSV ; PDF de-CH et fr-CH |
 | `kesh-api/tests/services_motif.rs` | lignes 21 et 22 ; effectifs recomptés |
@@ -343,11 +368,11 @@ Aucune garde de textes ne rougit (G25, G26).
 - **C-2-7** — Numéro TVA au PDF : celui de l'inscription suisse qui couvre le dernier jour assujetti de la période.
 - **C-2-17** — Trace d'export `report.exported`, mêmes détails que l'affichage plus `format` (bras export posé par
   83-1b).
-- **C-2-18** *(validation P1)* — PDF : quand un chiffre d'acquisition porte plusieurs taux, une ligne de total du
-  chiffre (somme des lignes, aucun recalcul) avec la mention « taux différents réunis », après les lignes par taux ;
-  motif : le portail ne garde qu'une ligne 383 et le PDF est le modèle de la saisie manuelle (conception § 5). Les
-  lignes par taux restent (détail du calcul, 83-1a C-1-7). Alternatives : une seule ligne agrégée (perd le détail) ;
-  aucune (le PDF ne se reporte plus tel quel). Réversible. Q-2-6.
+- **C-2-18** *(validation P1, précisé par C-2-23)* — PDF : quand un chiffre d'acquisition porte plusieurs taux, une
+  ligne de total du chiffre avec la mention « taux différents réunis », après les lignes par taux ; motif : le portail
+  ne garde qu'une ligne 383 et le PDF est le modèle de la saisie manuelle (conception § 5). Les lignes par taux restent
+  (détail du calcul, 83-1a C-1-7). Alternatives : une seule ligne agrégée (perd le détail) ; aucune (le PDF ne se
+  reporte plus tel quel). Réversible.
 - **C-2-19** *(validation P1)* — Numéro TVA lu par une fonction de service partagée (`inscriptions_suisses`,
   `numero_tva_a_la_date`), réemployée par 83-5b pour l'UID ; lue avant `exporter`, choisie dans la fermeture à
   `period.till`. Alternatives : accesseur neuf sur `Rapport` (touche à `services/rapports.rs`, que 83-1b déclare
@@ -361,21 +386,27 @@ Aucune garde de textes ne rougit (G25, G26).
 - **C-2-22** *(validation P1)* — Le pied de page « page X / Y » et les libellés communs du `PdfContext` autres que la
   période restent tels quels (communs à tous les PDF de rapport). Alternative : les traduire pour tous les rapports
   (hors périmètre).
+- **C-2-23** *(validation P2)* — La ligne de total d'un chiffre d'acquisition à plusieurs taux **est celle que
+  `kesh_vat::tax::merge_acquisitions` écrit** (taux le plus élevé, base = impôt exact ÷ taux, arrondie au centime ;
+  impôt = `merged_tax`), non la somme des bases et des impôts que C-2-18 prescrivait à la P1 : cette somme n'est pas la
+  ligne du portail (autre base, autre impôt s'ils sont ressaisis au taux le plus élevé), et la consigne de l'epic veut
+  « 383 agrégé comme la crate le fait ». Alternative : la somme (base ressaisie différente de celle du portail, impôt différent).
+  Effet : `kesh-report` dépend de `kesh-vat`. Réversible. Q-2-6 en est tranchée.
 - **Q-2-1** — Langue du PDF : la société (choix) ou l'utilisateur, ou le français comme les autres PDF ?
 - **Q-2-2** — Le PDF doit-il porter en annexe les lignes comptées (aujourd'hui : CSV seulement) ?
-- **Q-2-6** *(validation P1)* — La ligne de total d'un chiffre d'acquisition à plusieurs taux (C-2-18) : la garder
-  au PDF, et, si l'arrondi des bases à deux décimales du XML (83-5b, Q-1-6) en écarte la valeur d'un centime, laquelle
-  fait foi pour la saisie manuelle ? Proposé : le PDF suit le XML (83-5b le vérifie par un test).
+- **Q-2-6** *(validation P1, tranchée par C-2-23)* — Quelle valeur le PDF donne-t-il à la ligne de total d'un chiffre
+  d'acquisition à plusieurs taux ? Celle du XML : la même fonction de la crate (83-5b le vérifie par un test qui
+  compare la ligne du PDF à l'élément écrit).
 
 ## Dépendances
 
 | Story | Ce que 83-2a en attend, sous ce nom (contrôle à l'étape 0 du développement, ligne lue citée au Change Log) | État |
 |---|---|---|
 | **83-1a** | `kesh_core::accounting::vat_form::FormulaireTva` (`Serialize`, `camelCase` ; `period` avec bornes calendaires, assujetties et `provisional`, `figures`, `suppliesPerRate`, `acquisitions`, `totals`, `lines` avec `contributions`, `warnings` avec `lineId` facultatif) ; `CHIFFRES_DU_FORMULAIRE: [u16; 19]` et les constantes `CHIFFRE_*` (AC-8, AC-14) ; `CodeAvertissementFormulaire::ALL`, `as_str`, `est_bloquant` (AC-9) ; `inscription_a_la_date` (AC-13) | drafted (validation P3) |
-| **83-1b** | `rapports::formulaire_tva_rapport<U: Usage>(acces, lecture, year, period, usage)` et son bras export `report.exported` (AC-6, AC-7) ; `EXIGENCES_FORMULAIRE_TVA` ; `services/formulaire_tva.rs` (où vivent `inscriptions_suisses`, `numero_tva_a_la_date`, `cle_du_titre_d_avertissement`) ; `routes/vat_periods.rs`, les refus et leur ordre (AC-2) ; la ligne 20 et `Svc::FormulaireTva` de `services_motif.rs` (AC-7) ; la section du décompte de `docs/api-external.md` (AC-8) | drafted (validation P3) |
+| **83-1b** | `rapports::formulaire_tva_rapport<U: Usage>(acces, lecture, year, period, usage)` et son bras export `report.exported` (AC-6, AC-7) ; `EXIGENCES_FORMULAIRE_TVA` ; `services/formulaire_tva.rs` (le fichier où **83-2a ajoute** `inscriptions_suisses`, `numero_tva_a_la_date`, `cle_du_titre_d_avertissement` ; 83-1b ne les porte pas) ; `routes/vat_periods.rs`, les refus et leur ordre (AC-2) ; la ligne 20 et `Svc::FormulaireTva` de `services_motif.rs` (AC-7) ; la section du décompte de `docs/api-external.md` (AC-8) | drafted (validation P3) |
 | 81-1b | `vat-codes-box-<n>` (quatre catalogues) | done |
 | 81-3 | `vat_registrations` (`vat_number`), `load_for_company`, `VatRegistration::inscription()` | done |
-| 83-5a | aucune (la somme du total d'acquisition est une somme de `Decimal`) | done |
+| 83-5a | `kesh_vat::tax::merge_acquisitions`, `MergedAcquisition`, `RatedTurnover`, `TaxRate`, `Amount` (D8 : la ligne unique du chiffre d'acquisition, C-2-23) | done |
 
 ## Notes de version
 
@@ -411,3 +442,19 @@ Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ;
   Incohérences relevées dans d'autres fiches (au rapport, non corrigées ici) : 83-3b écrit les clés d'avertissement
   en majuscules (`vat-form-warning-VAT_FORM_…`) et à variables ; 83-2b dit « nombre de lignes » par code. Statut
   laissé `drafted`.
+- 2026-12-06 — **Validation P2** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW** avant
+  remédiation. MEDIUM : (1) la ligne de total d'un chiffre d'acquisition à plusieurs taux (remédiation P1, C-2-18)
+  était une somme des bases et des impôts, alors que la crate écrit une autre ligne (`merge_acquisitions`,
+  `kesh-vat/src/tax.rs:264` : taux le plus élevé, base = impôt exact ÷ taux) et que la consigne de l'epic veut « 383
+  agrégé comme la crate le fait » — recyclage d'une remédiation de la P1 ; (2) le `400` sur `year` était attribué au
+  service de 83-1b, qui reçoit un `year: i32` déjà contrôlé par le handler (83-1b AC-6) — la route aurait laissé la
+  forme de `year` sans garde ; remédiation P1 (renvoi à 83-1b) ; (3) l'origine des dix-neuf colonnes du CSV n'était
+  pas écrite (`Intitulé`, `Libellé`, `Rôle`, cellules neutralisées), conception d'origine. Remédié : AC-4 (ligne de
+  total par `merge_acquisitions`, conversion et cas d'omission, test d'égalité à la crate, visibilité des aides
+  de `pdf.rs` et emploi de `draw_totals_footer`, repli de `period.from`/`till`), AC-1 (`annee_du_chemin` dans le
+  handler, ordre et tests `year`/`format`), AC-6 (source de chaque colonne, cellules texte), AC-7 (variables de
+  `vat-form-supply-rate`), AC-8 (union des `form_boxes`), T1, T2 (commentaire « neuf routes d'export »), Dev Notes
+  (dépendance `kesh-vat`), Dépendances (83-5a, 83-1b), choix C-2-23, C-2-18 et Q-2-6 précisés (la P1 reste telle
+  qu'écrite). Incohérences relevées dans d'autres fiches (au rapport, non corrigées ici) : 83-5b C-5b-7 lit le numéro
+  TVA par `vat_settings::load_for_company` sans réemployer `inscriptions_suisses`/`numero_tva_a_la_date` ; 83-3b écrit
+  encore `vat-form-warning-VAT_FORM_…` (déjà relevé à la P1). Statut laissé `drafted`.
