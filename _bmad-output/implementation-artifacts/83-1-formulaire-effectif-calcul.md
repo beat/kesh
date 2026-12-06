@@ -94,7 +94,9 @@ Sinon : **`409 VAT_FORM_UNAVAILABLE`**, `details: { reason, year, period }` avec
 `year_not_set` (aucune ligne `vat_years`), `not_registered` (aucun jour couvert), `method_not_served`
 (`net_tax_rate`, `flat_rate` : Epic 86 ; `details.method` en plus), `consideration_not_served` (`received` :
 Epic 87). Les quatre `reason` sont une liste fermée de `kesh-core` (`MotifFormulaireIndisponible::ALL`), testée dans
-les deux sens avec le message. **Pas de formulaire vide** : un formulaire vide se lirait comme « rien à déclarer »
+les deux sens avec le message ; `year_not_set` et `not_registered` sont déjà les chaînes de `MotifNonAssujetti::as_str`
+(`vat_settings.rs:520`) : le motif neuf les reprend de là (conversion `From<MotifNonAssujetti>` ou test d'égalité des
+chaînes), sans troisième graphie. **Pas de formulaire vide** : un formulaire vide se lirait comme « rien à déclarer »
 (C-1-3). Refus de forme : `year` hors de 1000 à 9999 ou non entier → `400 VALIDATION_ERROR` qui nomme `year`
 (réemploi de `annee_du_chemin`, `routes/vat_settings.rs:320`, rendu `pub(crate)` et déplacé si besoin) ; `period`
 non entier ou hors de `1..=n` pour la périodicité de l'année → `404 VAT_PERIOD_NOT_FOUND`, `details: { year, period,
@@ -107,7 +109,8 @@ l'ordre citait une « forme de `period` » qui aurait été un second `400`, en 
 VAT_FORM_UNAVAILABLE`, `reason: year_not_set`, `period: null`) : `{ year, method, periodicity, consideration,
 roundPayableTo5ct, periods: [{ number, calendarFrom, calendarTill, from, till, provisional, available,
 unavailableReason }] }` — `from`/`till` sont les bornes assujetties (`null` si aucune), `available` faux avec
-`unavailableReason` (`not_registered`, `method_not_served`, `consideration_not_served`) dans les cas de l'AC-3.
+`unavailableReason` (`not_registered`, `method_not_served`, `consideration_not_served`) dans les cas de l'AC-3 ;
+`provisional` se juge sur `till`, et sur `calendarTill` quand `till` est `null`.
 La liste est calculée par les seules fonctions de l'AC-1 et de l'AC-3 (aucun calcul de période ailleurs : 83-2 lira
 cette route). Pas de trace d'audit (lecture de réglage, comme `GET /vat-settings`).
 
@@ -130,14 +133,23 @@ les mêmes lignes `DE` passées directement à la fonction ne changent aucun chi
 les lignes **une à une** ; chaque ligne apporte sa propre contribution (base ou impôt), sans jointure à une autre
 ligne ni regroupement par `vat_group` (le groupe n'est lu que pour le détail). Une ligne `tax` qui porte
 `vat_base_amount` apporte **en plus** une base égale à ce montant, signée par le côté de la ligne (crédit → +,
-débit → −, sens naturel du chiffre ; C-1-6), qu'il y ait ou non une ligne de base dans le groupe (81-4b admet les
-deux, `vat_lines.rs:612`) — **pour les seuls codes dont la base se compte** : vente (AC-8) et acquisition côté TVA due
-(AC-9). La base déclarée d'une ligne `tax` d'un code d'achat, de correction ou hors champ ne compte à aucun chiffre
+débit → −, sens naturel du chiffre ; C-1-6), **si son groupe `(entry_id, vat_group)` ne porte aucune ligne `base`** —
+**pour les seuls codes dont la base se compte** : vente (AC-8) et acquisition côté TVA due (AC-9). Si le groupe porte
+une ligne `base` (81-4b l'admet et compare alors la ligne à sa seule base déclarée, `vat_lines.rs:612`), la base
+déclarée **n'est pas comptée** : la conception la définit comme la « base déclarée pour une ligne de TVA qui n'a pas
+de base dans l'écriture » (§ 1.3), et la compter en plus doublerait la base (une acquisition saisie avec sa charge
+codée et sa TVA due à base déclarée rendrait 38x base = 2 × la charge) ; la ligne garde sa contribution d'impôt et
+porte l'avertissement **non bloquant** `VAT_FORM_DECLARED_BASE_IGNORED` (`lineId`) (C-1-20). Savoir si un groupe porte
+une ligne `base` est un test d'appartenance à un ensemble de groupes, non une jointure : il ne multiplie rien.
+*(Validation P2 : la fiche comptait la base déclarée « qu'il y ait ou non une ligne de base dans le groupe ».)* La base déclarée d'une ligne `tax` d'un code d'achat, de correction ou hors champ ne compte à aucun chiffre
 (AC-10 bis). *(Validation P1 : la phrase générale contredisait AC-10, qui ne compte aucune base d'achat.)* Les rôles `base_deferred` et `tax_deferred` ne sont **jamais** comptés : exclus par la
 lecture (`vat_role IN ('base','tax')`) et ignorés par la fonction pure (test pur : une ligne différée ne change
 rien). Tests (purs et un e2e) :
-- un groupe à **une base et deux lignes `tax`** (scission de 81-4b : TVA déductible sur l'impôt préalable, et deux
-  lignes de TVA due pour une même base de vente) → base comptée une fois, impôt = somme des deux ;
+- un groupe de vente à **une base et deux lignes `tax`** du même code (deux lignes de TVA due pour une même base ; un
+  groupe ne porte qu'un code, et la scission de 81-4b n'écrit pas de seconde ligne `tax` : sa part non déductible est
+  une ligne ordinaire sans code, C-4-18) → base comptée une fois, impôt = somme des deux ;
+- une ligne `tax` à base déclarée dans un groupe qui porte une ligne `base` (vente, et acquisition côté TVA due) → base
+  comptée une fois (celle de la ligne `base`), avertissement non bloquant `VAT_FORM_DECLARED_BASE_IGNORED` ;
 - un groupe à **deux bases et une ligne `tax`** → base = somme des deux, impôt compté une fois ;
 - une ligne `tax` sans base, avec `vat_base_amount` (importation codée `IPM*`, acquisition) ;
 - une acquisition à deux lignes `tax` de sens opposés (TVA due au crédit, impôt préalable au débit) : chacune à son
@@ -152,10 +164,20 @@ de catégorie `c` à la date `d` est lu **tel qu'il était à `d`, taux désacti
 décompte — `deactivate_for_company` (`:486`) est un soft-delete « jamais de hard-delete (un taux a pu servir à des
 écritures) » : avec lui, désactiver après coup le taux de 2024 retirerait du formulaire toutes les lignes de 2024
 (`VAT_RATE_MISSING_AT_DATE`, comptées nulle part). La story ajoute donc, **dans `vat_rates.rs`** (seul fichier qui
-lit la table, garde `vat_rates_acces_garde.rs`, `jurisdiction = ?` lié), `find_for_category_at_date_historique(
-executor, company, juridiction, catégorie, date)` : même prédicat de dates **sans** `active`, `ORDER BY active DESC,
-id DESC LIMIT 1` (un taux actif l'emporte sur un désactivé qui le chevauche, déterministe), mémoïsé par `(c, d)`
-(C-1-9, C-1-17). Test `kesh-db` : taux désactivé relu ; deux taux chevauchants dont un désactivé → l'actif. Les lignes 3xx et 38x se
+lit la table, garde `crates/kesh-api/tests/vat_rates_acces_garde.rs`, `jurisdiction = ?` lié),
+`find_for_category_at_date_historique(executor, company, juridiction, catégorie, date)`, **sans second prédicat écrit à
+la main** : le module dit que le prédicat daté est « écrit une seule fois, ici ([`PorteeTaux`]) » (`vat_rates.rs:15-24`,
+constantes `:78`, `:82`). La story ajoute donc à `PorteeTaux` une variante `Historique(NaiveDate)` dont le fragment est
+le **même fragment de dates** que `ALaDate` sans `active = TRUE` (le fragment n'est écrit qu'une fois : `PREDICAT_A_LA_DATE`
+se compose de `active = TRUE AND ` et de lui, par `concat!` d'une macro ou équivalent ; un test pur vérifie que
+`ALaDate` = `active = TRUE AND ` + `Historique`), et les deux fonctions partagent un seul corps privé (requête, liaisons,
+`jurisdiction = ?`) qui ne diffère que par la portée et l'ordre : `ORDER BY active DESC, id DESC LIMIT 1` en historique
+(un taux actif l'emporte sur un désactivé qui le chevauche — le non-chevauchement ne se contrôle qu'entre taux actifs,
+`has_overlap_in_category`, `vat_rates.rs:387` —, déterministe). Le commentaire de module (« [`find_for_category_at_date`]
+(le seul accès à un taux de catégorie, #395) », `vat_rates.rs:41`) est réécrit : deux accès datés, le document (actif)
+et le décompte (historique), un seul prédicat. Mémoïsé par `(c, d)` (C-1-9, C-1-17). *(Validation P2 : la remédiation
+P1 écrivait « même prédicat de dates sans `active` », un second prédicat à la main, contre le motif de 81-2a.)* Test
+`kesh-db` : taux désactivé relu ; deux taux chevauchants dont un désactivé → l'actif. Les lignes 3xx et 38x se
 regroupent par **(chiffre, taux)** : deux taux d'une même catégorie dans une période (changement de taux en cours
 d'année, posé en fixture par deux taux `normal` jointifs) donnent deux lignes du même chiffre. Aucun numéro 302, 303,
 312, 313, 342, 343, 382, 383 n'est écrit dans le code de production de la story (garde : `grep -nE
@@ -165,7 +187,13 @@ tienne dans une année) ; e2e — une année trimestrielle 2023 rend 302/312, un
 changement de taux en cours d'année rend deux lignes 303. Une ligne dont le chiffre ne se résout pas (date avant 2018,
 catégorie absente de la table) ou dont la catégorie n'a pas de taux à la date n'est comptée **nulle part** :
 avertissement `VAT_FORM_BOX_UNRESOLVED` ou `VAT_RATE_MISSING_AT_DATE` avec `lineId`, ligne listée sans contribution
-(C-1-8).
+(C-1-8). **Le taux n'est requis que là où il sert** — les contributions par taux : lignes `base` et `tax` d'un code
+`sale` imposable, 205 ou 235 (3xx), lignes `base` et `tax` côté TVA due d'un code `acquisition` (38x). Les lignes des
+codes `purchase` (400, 405), `correction` (410, 415, 420), `outside`, `sale` non imposables (220 à 280) et la ligne
+`tax` d'acquisition côté impôt préalable (constante de l'AC-9) ne lisent **aucun** taux et ne rendent jamais
+`VAT_RATE_MISSING_AT_DATE`, même si leur code porte une catégorie (`IPM`, `COR` en portent une) : un taux absent ne
+retire pas l'impôt préalable du formulaire. Test pur : une ligne `tax` d'un code `purchase` de catégorie sans taux à la
+date compte à son chiffre. *(Validation P2 : la phrase visait toute ligne dont « la catégorie » n'a pas de taux.)*
 
 **AC-8 — Les chiffres de vente et le chiffre 235, et l'invariant de TVA-0005.** Pour chaque ligne de base d'un code
 `CH` de genre `sale`, `s = crédit − débit` (base déclarée signée comprise, AC-6) :
@@ -188,7 +216,8 @@ diminution au 235 et réduit le 3xx du T3 ; le T1 ne change pas après la passat
 
 **AC-9 — Acquisitions (38x) et chiffre 383.** Pour un code `CH` de genre `acquisition` : une ligne `tax` sur un compte
 du côté de la TVA due (tout rôle autre que `VatRecoverable`, différé et étranger exclus par AC-5 et AC-6) → 38x(taux)
-impôt += `crédit − débit`, et sa base déclarée → 38x base ; une ligne `tax` du côté de l'impôt préalable
+impôt += `crédit − débit`, et sa base déclarée → 38x base (si le groupe n'a pas de ligne `base`, AC-6) ; une ligne
+`tax` du côté de l'impôt préalable
 (`VatRecoverable`) → chiffre `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (constante nommée, **400, à confirmer**, Q-1-4) +=
 `débit − crédit`, sa base déclarée ignorée (pas de double base) ; une ligne de base → 38x base += `débit − crédit`.
 Le classement du côté réemploie `est_cote_impot_prealable` (`vat_lines.rs:437`, rendue `pub`). **Ce que rend la
@@ -215,18 +244,19 @@ avertissement qui la nomme (`lineId`) : `VAT_FORM_BOX_UNRESOLVED`, `VAT_RATE_MIS
 
 | Genre | Chiffre du code | `base` | `tax` (et sa base déclarée) |
 |---|---|---|---|
-| `sale` | imposable (dérivé) ou 205 ou 235, catégorie résolue | 200, 235, 205, 3xx base (AC-8) | 3xx impôt ; base déclarée comme une base |
+| `sale` | imposable (dérivé) ou 205 ou 235, catégorie résolue | 200, 235, 205, 3xx base (AC-8) | 3xx impôt ; base déclarée comme une base si le groupe n'a pas de ligne `base`, sinon ignorée (avertissement non bloquant, AC-6) |
 | `sale` | 220, 221, 225, 230, 280 | 200 et le chiffre | avertissement `VAT_TAX_ON_UNTAXED_CODE` |
 | `sale` | aucun chiffre résolu | avertissement `VAT_FORM_BOX_UNRESOLVED` | idem |
 | `outside` | 900, 910 | 900 ou 910 | avertissement `VAT_TAX_ON_UNTAXED_CODE` |
-| `acquisition` | 38x | 38x base | côté TVA due : 38x impôt (+ base déclarée) ; côté préalable : constante AC-9 |
+| `acquisition` | 38x | 38x base | côté TVA due : 38x impôt (+ base déclarée si le groupe n'a pas de ligne `base`, AC-6) ; côté préalable : constante AC-9, sans taux (AC-7) |
 | `purchase` | 400, 405 | sans contribution admise | 400 ou 405 ; base déclarée ignorée |
 | `correction` | 410, 415, 420 | sans contribution admise | 410, 415 ou 420 ; base déclarée ignorée |
 
 Test de propriété (même générateur que l'AC-8, lignes tirées au hasard parmi tous les genres et tous les chiffres) :
 chaque ligne tombe dans une et une seule des trois issues ; un test pur nomme le cas « sale 220 avec ligne de TVA ».
 Chaque avertissement porte `blocking: true` s'il laisse une ligne non comptée (les trois ci-dessus et
-`VAT_FORM_LINE_OUTSIDE_REGISTRATION`, AC-13 bis), `false` sinon (`VAT_FORM_FOREIGN_LINE_IGNORED`) : 83-5b refuse de
+`VAT_FORM_LINE_OUTSIDE_REGISTRATION`, AC-13 bis), `false` sinon (`VAT_FORM_FOREIGN_LINE_IGNORED`,
+`VAT_FORM_DECLARED_BASE_IGNORED` — la ligne garde sa contribution d'impôt, AC-6) : 83-5b refuse de
 produire le XML d'un formulaire qui porte un avertissement bloquant, et 83-2 l'affiche en tête.
 
 **AC-11 — 500 et 510.** `impot_du = Σ impôts 3xx + Σ impôts 38x` ; `impot_prealable = 400 + 405 + 410 − 415 − 420`
@@ -257,8 +287,10 @@ formulaire.
 
 **AC-13 bis — Les jours inscrits.** *(Ajouté à la validation P1.)* La lecture (AC-14) porte sur la **période
 calendaire** entière ; c'est la fonction pure qui ne compte une ligne que si la date de son écriture est **couverte
-par une inscription suisse** (`EntreeFormulaire.inscriptions`, même jointure des inscriptions jointives que
-`couverture`, `vat_settings.rs:411`) — non seulement comprise entre les bornes assujetties : deux inscriptions
+par une inscription suisse** (`EntreeFormulaire.inscriptions`) — le prédicat « une inscription couvre ce jour »
+existe déjà dans `statut_a_la_date` (`kesh-core/.../vat_settings.rs:541`, `:548`, `i.du <= date && i.au.is_none_or(…)`) :
+il s'en extrait une fonction `pub` (`inscription_a_la_date`) que `statut_a_la_date`, AC-13 bis et `bornes_assujetties`
+(AC-1) appellent, sans seconde écriture *(validation P2, DRY)* — non seulement comprise entre les bornes assujetties : deux inscriptions
 séparées d'un trou dans la période n'en font pas une seule plage. Une ligne hors des jours inscrits figure à `lines`
 sans contribution ; si c'est une ligne `tax`, avertissement bloquant `VAT_FORM_LINE_OUTSIDE_REGISTRATION` (une TVA
 codée avant l'inscription ou après la radiation ne se déclare pas, mais ne disparaît pas sans le dire). Pourquoi : un
@@ -325,8 +357,10 @@ pour elle). Aucun manuel utilisateur dans cette story (l'écran est 83-2) ; aucu
 ## Tâches
 
 - [ ] T1 — `kesh-core` : module `vat_form.rs`, périodes (AC-1), motifs (AC-3), calcul (AC-5 à AC-13), arrondi par
-  `kesh-vat` (AC-11) ; `est_cote_impot_prealable` rendue `pub` ; tests purs et tests de propriété.
-- [ ] T2 — `kesh-db` : `vat_rates::find_for_category_at_date_historique` (AC-7) ; `repositories/vat_form.rs` (AC-14), tests d'intégration `tests/vat_form_repository.rs`
+  `kesh-vat` (AC-11) ; `est_cote_impot_prealable` rendue `pub` ; `inscription_a_la_date` extraite de
+  `statut_a_la_date` (AC-13 bis) ; tests purs et tests de propriété.
+- [ ] T2 — `kesh-db` : `PorteeTaux::Historique` et `vat_rates::find_for_category_at_date_historique` sur le corps
+  partagé de `find_for_category_at_date`, commentaire de module réécrit (AC-7, C-1-21) ; `repositories/vat_form.rs` (AC-14), tests d'intégration `tests/vat_form_repository.rs`
   (filtre `CH`, rôles différés insérés par SQL direct si l'API les refuse, ordre, bornes de dates).
 - [ ] T3 — `kesh-api` : erreurs `VatFormUnavailable`, `VatPeriodNotFound` (`errors.rs`, patron `VatCodeInUse`
   `:1047`/`:4382`) ; service `formulaire_tva` et service tracé ; routes et handlers (`routes/vat_periods.rs` neuf) ;
@@ -377,7 +411,7 @@ pour elle). Aucun manuel utilisateur dans cette story (l'écran est 83-2) ; aucu
 - **Année du chemin** : `annee_du_chemin` (`routes/vat_settings.rs:320`).
 - **Horloge** : `Lecture::aujourd_hui` (`services/poignees.rs:62`), `state.horloge.aujourd_hui()`.
 
-### Choix propres à la story (registre `epic-83-choix-autonomes.md`, C-1-1 à C-1-16 ; C-1-17 à C-1-19 ajoutés par la validation P1, ci-dessous)
+### Choix propres à la story (registre `epic-83-choix-autonomes.md`, C-1-1 à C-1-16 ; C-1-17 à C-1-19 ajoutés par la validation P1, C-1-20 à C-1-24 par la validation P2, ci-dessous)
 
 Voir le registre ; les plus structurants : périodes numérotées dans la périodicité de l'année (C-1-1), bornes
 ramenées aux jours assujettis (C-1-2), refus nommé plutôt qu'un formulaire vide (C-1-3), règle du 235 et des
@@ -396,12 +430,34 @@ non résolues avertie et non comptées (C-1-8).
 - **C-1-19** — Inventaire des non-résolus (AC-10 bis) : toute ligne `CH` en période a une contribution, une exemption de
   liste close ou un avertissement ; les avertissements qui laissent une ligne non comptée sont `blocking`.
 
+**Choix ajoutés à la validation P2** (à reporter au registre par union) :
+
+- **C-1-20** — La base déclarée d'une ligne `tax` ne compte que si son groupe `(entry_id, vat_group)` ne porte aucune
+  ligne `base` ; sinon elle est ignorée, avertissement non bloquant `VAT_FORM_DECLARED_BASE_IGNORED` (AC-6). Fondement :
+  conception § 1.3 (« base déclarée pour une ligne de TVA qui n'a pas de base dans l'écriture »). Alternative écartée :
+  la compter toujours (double base) ou rendre l'avertissement bloquant (la base de la ligne `base` est juste). Réversible :
+  une condition et son test.
+- **C-1-21** — La lecture historique d'un taux est une variante de `PorteeTaux` (`Historique`) qui partage le fragment de
+  dates de `ALaDate` et le corps de `find_for_category_at_date` (AC-7) : le prédicat daté reste écrit une seule fois.
+  Complète C-1-17. Alternative écartée : une seconde requête écrite à la main.
+- **C-1-22** — Seul le taux des contributions par taux (3xx, 38x) est lu ; impôt préalable, corrections, hors champ et
+  ventes non imposables ne rendent jamais `VAT_RATE_MISSING_AT_DATE` (AC-7).
+- **C-1-23** — Les « rapports intermédiaires » de la conception (§ 3.1, « tout intervalle à l'intérieur d'une année »)
+  sont servis par période de la périodicité seulement : la route ne prend pas d'intervalle libre. La fonction pure prend
+  une `PeriodeCalendaire` quelconque d'une année ; une route d'intervalle libre pourra s'ajouter sans toucher au calcul.
+  Réversible.
+- **C-1-24** — « Une inscription couvre ce jour » s'extrait de `statut_a_la_date` en une fonction partagée ; les motifs
+  `year_not_set` et `not_registered` reprennent les chaînes de `MotifNonAssujetti` (AC-3, AC-13 bis).
+
 ### Pièges
 
 - **Le 235 et TVA-0005.** Mettre au 235 le débit d'un code **non imposable** (exportation) ferait 299 ≠ Σ 3xx : le
   test de propriété de l'AC-8 le rougit. La règle de la conception (« bases au débit des codes de vente ») ne vaut
   que pour les codes imposables (C-1-4).
-- **Double base d'une acquisition** : la base déclarée ne se compte que sur la ligne du côté de la TVA due (AC-9).
+- **Double base d'une acquisition** : la base déclarée ne se compte que sur la ligne du côté de la TVA due (AC-9), et
+  seulement si le groupe ne porte pas de ligne `base` (AC-6, C-1-20).
+- **Un taux absent n'efface pas l'impôt préalable** : seules les contributions par taux (3xx, 38x) lisent un taux
+  (AC-7).
 - **Aucune jointure base ↔ TVA** : `SUM` par code sur une jointure des lignes d'un groupe multiplierait (AC-6).
 - **Codes par nom** : aucun `"TVA"`, `"IPM"`, `"DIMCP"` dans le code de production ; les tests créent leurs codes
   ou les retrouvent par genre, chiffre, catégorie, juridiction (consignes de l'epic).
@@ -420,14 +476,21 @@ Modules touchés : `kesh-core`, `kesh-db`, `kesh-api` (trois crates) et `docs/` 
 découpage. *(Validation P1 : la fiche est longue — dix-huit AC, la fonction pure et ses propriétés, une lecture, deux
 routes, une trace. Signal de taille, non de découpage : si le développement ou la revue la jugent trop lourde, la
 coupure naturelle est 83-1a (`kesh-core` : périodes, calcul, propriétés — AC-1, AC-5 à AC-13 bis) et 83-1b (`kesh-db`,
-routes, trace, documentation — AC-2 à AC-4, AC-14 à AC-16), sans changer aucun AC.)* `kesh-vat` n'est pas modifiée (seulement ajoutée aux dépendances de `kesh-core`). Aucun paquet npm.
+routes, trace, documentation — AC-2 à AC-4, AC-14 à AC-16), sans changer aucun AC.)* *(Validation P2 : **signal de
+découpage déclaré, découpage recommandé avant le développement**, décision à l'orchestrateur et au mainteneur. Motifs :
+(1) recyclage — un MEDIUM de la P2 naît de la remédiation de la P1 (lecture historique des taux écrite à côté du
+prédicat unique) ; (2) taille — dix-huit AC, plus de cinq cents lignes, une fonction pure de neuf AC avec trois
+propriétés, deux routes, une trace : une passe complète ne couvre plus tout (axes non exercés de la P2) ; (3) la coupure
+est nette et sans cycle : 83-1a (`kesh-core` : AC-1, AC-5 à AC-13 bis, tests purs et propriétés ; dépend de `kesh-vat`)
+puis 83-1b (`kesh-db`, `kesh-api`, `docs/` : AC-2 à AC-4, AC-14 à AC-16, et la part e2e des tests des AC-5 à AC-13 bis).
+Les cinq modules ne sont pas franchis : le signal vient du recyclage et de la taille, non de la dispersion.)* `kesh-vat` n'est pas modifiée (seulement ajoutée aux dépendances de `kesh-core`). Aucun paquet npm.
 
 ### Tests prescrits (récapitulatif)
 
 | Lieu | Tests |
 |---|---|
-| `kesh-core` (`vat_form.rs`, `#[cfg(test)]`) | périodes ×4 et bissextile ; bornes assujetties ×4 ; motifs ↔ messages ; contributions par genre et côté ; 235 (imposable, non imposable, code 235) ; 205 ; base déclarée signée ; groupe 1 base / 2 tax ; groupe 2 bases / 1 tax ; acquisition deux côtés ; différés ignorés ; `DE` ignoré + avertissement ; versions 2023/2024 ; taux absent ; chiffre non résolu ; 500/510 et arrondis ; jours inscrits (AC-13 bis : avant l'inscription, trou entre deux inscriptions) ; `sale` 220 avec ligne de TVA (AC-10 bis) ; **propriétés** : 299 = Σ 3xx, Σ contributions = chiffre, et chaque ligne dans une seule des trois issues de l'AC-10 bis |
-| `kesh-db/tests/vat_form_repository.rs` | filtre `CH` (ligne `DE` non lue) ; différés non lus ; code désactivé lu ; bornes `BETWEEN` incluses ; autre société non lue ; ordre (deux exercices, même période) ; taux désactivé relu, chevauchement actif/désactivé (`vat_rates`) ; taux mémoïsés (deux catégories, deux dates) |
+| `kesh-core` (`vat_form.rs`, `#[cfg(test)]`) | périodes ×4 et bissextile ; bornes assujetties ×4 ; motifs ↔ messages ; contributions par genre et côté ; 235 (imposable, non imposable, code 235) ; 205 ; base déclarée signée ; groupe 1 base / 2 tax ; groupe 2 bases / 1 tax ; acquisition deux côtés ; différés ignorés ; `DE` ignoré + avertissement ; versions 2023/2024 ; taux absent ; chiffre non résolu ; 500/510 et arrondis ; jours inscrits (AC-13 bis : avant l'inscription, trou entre deux inscriptions) ; `sale` 220 avec ligne de TVA (AC-10 bis) ; base déclarée dans un groupe qui a une ligne `base` (AC-6) ; ligne d'achat de catégorie sans taux comptée (AC-7) ; `inscription_a_la_date` partagée ; **propriétés** : 299 = Σ 3xx, Σ contributions = chiffre, et chaque ligne dans une seule des trois issues de l'AC-10 bis |
+| `kesh-db/tests/vat_form_repository.rs` | filtre `CH` (ligne `DE` non lue) ; différés non lus ; code désactivé lu ; bornes `BETWEEN` incluses ; autre société non lue ; ordre (deux exercices, même période) ; taux désactivé relu, chevauchement actif/désactivé, `ALaDate` = `active = TRUE AND ` + `Historique` (`vat_rates`) ; taux mémoïsés (deux catégories, deux dates) |
 | `kesh-api/tests/vat_form_e2e.rs` | liste des périodes ×4 périodicités ; 409 ×4 `reason` ; 404 ; 400 `year` ; provisoire sous `KESH_TEST_INSTANT` ; `DE` sans effet (JSON comparé) ; #391 (T1/T3, contre-passation) ; #1605 (journal Banque) ; #390 (facture non codée) ; deux taux dans l'année ; acquisitions deux taux → 2 lignes 383 et `merge_acquisitions` ; trace `report.generated` (session et clé d'API) ; rôle Consultation admis |
 
 ## Dépendances
@@ -436,7 +499,7 @@ routes, trace, documentation — AC-2 à AC-4, AC-14 à AC-16), sans changer auc
 |---|---|---|
 | 81-1a | `vat_codes` (`kind`, `form_box`, `rate_category`, `active`), jeu suisse, routes des codes | done, fusionnée |
 | 81-1c | juridiction des codes, taux et inscriptions ; table datée `vat_chiffres.rs` ; rôles `ForeignVat*` ; codes lisibles (235, 205 à catégorie) | done, fusionnée |
-| 81-2a | `find_for_category_at_date(juridiction, catégorie, date)` (prédicat `active`, validation d'un document) : le décompte y **ajoute** sa lecture historique dans le même fichier (AC-7, C-1-17) ; garde `vat_rates_acces_garde.rs` | done, fusionnée |
+| 81-2a | `find_for_category_at_date(juridiction, catégorie, date)` (prédicat `active`, validation d'un document) : le décompte y **ajoute** sa lecture historique dans le même fichier, variante `PorteeTaux::Historique` sur le même fragment de dates et le même corps (AC-7, C-1-17, C-1-21) ; garde `vat_rates_acces_garde.rs` | done, fusionnée |
 | 81-3 | `vat_years` (méthode, périodicité, mode, arrondi), `vat_registrations`, `statut_a_la_date`, `couverture`, `year_has_filed_period` (non lu) | done, fusionnée |
 | 81-4a | colonnes de ligne codée, `VatLineRole`, contre-passation qui recopie | done, fusionnée |
 | 81-4b | contrôles (rang 6 : côté des comptes de TVA), scission (part non déductible sans code), `est_cote_impot_prealable` | done, fusionnée |
@@ -462,7 +525,7 @@ routes, trace, documentation — AC-2 à AC-4, AC-14 à AC-16), sans changer auc
   contre-prestations convenues ; une année non réglée, non assujettie, en TDFN, en taux forfaitaire ou en
   contre-prestations reçues est refusée par `409 VAT_FORM_UNAVAILABLE`, qui en dit la raison.
 
-## Questions produit (registre, Q-1-1 à Q-1-7)
+## Questions produit (registre, Q-1-1 à Q-1-8)
 
 - **Q-1-1** — Codes étrangers au 200/220/221 : la note sur la TVA étrangère (§ 5.2) compte toute base codée au 200
   et au `form_box` ; les consignes de l'epic et le § 7 excluent toute ligne non `CH`. Suivi : filtre `CH` partout.
@@ -478,6 +541,12 @@ routes, trace, documentation — AC-2 à AC-4, AC-14 à AC-16), sans changer auc
   débit des codes de vente », AC-8, C-1-4), mais l'erreur de saisie n'est pas une diminution de contre-prestation
   (art. 41 LTVA). Suivi : conception ; le chiffre net (299) est juste dans les deux cas. À trancher avant 83-2 si le
   mainteneur veut que l'écran netter une paire contre-passée de la même période.
+- **Q-1-8** *(validation P2)* — Une diminution datée de 2024 ou après sur une vente de 2023 (taux 7,7 %) : le chiffre et
+  le taux se lisent à la date de l'**écriture** (conception § 0, principe 2 ; addendum, chiffres datés), donc 303 à
+  8,1 %, alors que la ligne de TVA porte l'impôt à 7,7 %. Le 500 reste juste (somme des lignes `tax`) ; la ligne 303 mêle
+  deux taux, et le XML (base × taux) s'en écarte. Le formulaire de l'AFC depuis 2024 porte-t-il encore les chiffres
+  302/312/342 pour les opérations d'avant 2024, et la diminution doit-elle suivre le taux de l'opération d'origine ?
+  Suivi : conception (date de l'écriture) ; à trancher avant 83-5b.
 - **Q-1-6** — Le 500 du XML (base × taux) peut différer de quelques centimes de celui du formulaire (lignes de TVA
   passées) : 83-5b passe-t-il le 500 du grand livre (contrôlé par TVA-0006) ou laisse-t-il la crate le calculer ?
 
@@ -508,3 +577,21 @@ routes, trace, documentation — AC-2 à AC-4, AC-14 à AC-16), sans changer auc
   `api-external.md`, totaux 399 et 479 ; 83-5b (280, UID, avertissements bloquants) ; Q-1-2 reformulée en choix acté ;
   Q-1-7 (contre-passation dans la période) ; signal de taille, sans découpage. Statut inchangé : `drafted` (MEDIUM
   rendus, passe P2 à lancer).
+- 2026-12-06 — **Validation P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW avant remédiation.
+  MEDIUM remédiés : (1) **recyclage de la P1** — la lecture historique des taux (C-1-17) était un second prédicat daté
+  écrit à la main, contre le prédicat unique de `PorteeTaux` (`vat_rates.rs:19`, `:78`) et le commentaire de module
+  (`:41`, « le seul accès ») → variante `PorteeTaux::Historique`, fragment de dates et corps partagés, commentaire
+  réécrit (AC-7, C-1-21) ; (2) conception d'origine — `VAT_RATE_MISSING_AT_DATE` visait toute ligne dont la catégorie
+  n'a pas de taux, y compris l'impôt préalable (`IPM`, `COR` portent une catégorie, `vat_codes.rs:578`, `:642`), qui aurait
+  disparu du formulaire, contre l'AC-10 bis (400 sans condition) → taux lu pour les seules contributions 3xx et 38x
+  (AC-7, C-1-22) ; (3) conception d'origine — la base déclarée d'une ligne `tax` comptait « qu'il y ait ou non une ligne
+  de base dans le groupe » : double base (38x = 2 × la charge pour une acquisition saisie avec les deux), contre la
+  conception § 1.3 → comptée seulement sans ligne `base` dans le groupe, sinon avertissement non bloquant
+  `VAT_FORM_DECLARED_BASE_IGNORED` (AC-6, AC-9, AC-10 bis, C-1-20). LOW remédiés : exemple de test de l'AC-6 (« scission
+  de 81-4b » ne produit pas de seconde ligne `tax`) ; DRY du prédicat « inscription qui couvre un jour »
+  (`statut_a_la_date`, `vat_settings.rs:548`) et des chaînes `year_not_set`/`not_registered` (`:520`) (C-1-24) ;
+  rapports intermédiaires sur intervalle libre non servis, consigné (C-1-23) ; `provisional` d'une période sans bornes
+  assujetties (AC-4) ; Q-1-8 (diminution en 2024 d'une vente de 2023 : chiffre et taux à la date de l'écriture) ; C-1-9
+  périmé au registre, annoté. **Signal de découpage déclaré** (recyclage et taille ; moins de cinq modules) : découpage
+  recommandé en 83-1a / 83-1b, décision à l'orchestrateur. Statut inchangé : `drafted` (MEDIUM rendus, passe P3 à
+  lancer).

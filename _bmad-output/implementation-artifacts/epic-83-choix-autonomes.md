@@ -69,7 +69,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-1-5** (fiche 83-1) — Le 200 ne compte pas les codes `outside` (900, 910) : la conception écrit « codes `sale`
   et `outside` » mais n'énumère que des chiffres de vente, et le formulaire de l'AFC tient 900/910 à part.
 - **C-1-6** (fiche 83-1) — `vat_base_amount` (positive) se signe par le côté de sa ligne de TVA et compte comme une
-  base de cette ligne, avec ou sans ligne de base dans le groupe (81-4b admet les deux).
+  base de cette ligne, avec ou sans ligne de base dans le groupe (81-4b admet les deux). *(Annoté le 2026-12-06,
+  validation P2 de la fiche : « avec ou sans ligne de base » est remplacé par C-1-20 — seulement sans.)*
 - **C-1-7** (fiche 83-1) — Acquisitions : ligne `tax` côté TVA due → 38x (impôt, base déclarée) ; côté impôt
   préalable → constante `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (400, à confirmer, Q-1-4), base déclarée ignorée ; la
   route rend une ligne par (chiffre, taux), **non agrégée** ; l'agrégation 383 et son avertissement restent à 83-5b
@@ -79,6 +80,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   contribution. Alternative : refus du formulaire ; écartée (la concordance 83-3 relève l'écart).
 - **C-1-9** (fiche 83-1) — Taux par `find_for_category_at_date` (seul accès, #395), mémoïsé par (catégorie, date) ;
   pas de lecture groupée. Coût borné par le nombre de dates distinctes ; optimisable sans changer le résultat.
+  *(Annoté le 2026-12-06 : la lecture se fait par `find_for_category_at_date_historique`, sans filtre `active` —
+  C-1-17 (validation P1), C-1-21 (validation P2).)*
 - **C-1-10** (fiche 83-1) — L'arrondi de 500/510 (`payableRounded`) se calcule une fois, dans `kesh-core`, par
   `kesh_vat::tax::round` : `kesh-core` dépend de `kesh-vat` (crate pure, sans dépendance). Alternative : arrondi
   recopié ; écartée (DRY).
@@ -90,10 +93,32 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-1-13** (fiche 83-1) — Exigences = celles du rapport de TVA (tous rôles, clés d'API) ; pas d'outil MCP
   (question 11 de la conception, non tranchée).
 - **C-1-14** (fiche 83-1) — Pas de découpage : trois crates (`kesh-core`, `kesh-db`, `kesh-api`) et `docs/`.
+  *(Annoté le 2026-12-06, validation P2 : signal de découpage déclaré — recyclage d'une remédiation P1 et taille ;
+  découpage recommandé en 83-1a (`kesh-core`) / 83-1b (`kesh-db`, routes, documentation), décision à l'orchestrateur.)*
 - **C-1-15** (fiche 83-1) — 410 = débit − crédit ; 415 et 420 = crédit − débit, des lignes `tax` des codes
   `correction` (sens en constantes nommées, à confirmer) ; motif et part déductible au formulaire : 83-4.
 - **C-1-16** (fiche 83-1) — L'ancienne route `GET /api/v1/reports/vat` et son export restent servis dans 83-1 ;
   leur retrait et le ⚠️ des notes de version sont dans 83-2.
+- **C-1-17** (fiche 83-1, validation P1) — Le taux d'une ligne se lit **sans filtre `active`**
+  (`find_for_category_at_date_historique`) : un taux désactivé depuis n'efface pas les lignes passées du décompte.
+  Alternative écartée : `find_for_category_at_date` (prédicat de validation d'un document). Réversible.
+- **C-1-18** (fiche 83-1, validation P1) — Une ligne ne compte que si la date de son écriture est couverte par une
+  inscription suisse ; la lecture porte sur la période calendaire, la fonction pure juge ; une ligne `tax` hors
+  inscription → avertissement bloquant. Alternative écartée : lire entre les bornes assujetties.
+- **C-1-19** (fiche 83-1, validation P1) — Inventaire des non-résolus : toute ligne `CH` en période a une
+  contribution, une exemption de liste close ou un avertissement ; ceux qui laissent une ligne non comptée sont
+  `blocking`, et 83-5b refuse le XML d'un formulaire qui en porte.
+- **C-1-20** (fiche 83-1, validation P2) — La base déclarée d'une ligne `tax` ne compte que si son groupe
+  `(entry_id, vat_group)` ne porte aucune ligne `base` ; sinon ignorée, avertissement non bloquant
+  `VAT_FORM_DECLARED_BASE_IGNORED` (conception § 1.3). Alternative écartée : la compter toujours (double base).
+- **C-1-21** (fiche 83-1, validation P2) — La lecture historique est une variante `PorteeTaux::Historique` qui
+  partage le fragment de dates et le corps de `find_for_category_at_date` : le prédicat daté reste écrit une fois.
+- **C-1-22** (fiche 83-1, validation P2) — Seules les contributions par taux (3xx, 38x) lisent un taux ; impôt
+  préalable, corrections, hors champ et ventes non imposables ne rendent jamais `VAT_RATE_MISSING_AT_DATE`.
+- **C-1-23** (fiche 83-1, validation P2) — Les rapports intermédiaires sont servis par période de la périodicité ;
+  pas de route d'intervalle libre (conception § 3.1 : « tout intervalle ») ; la fonction pure en admet un. Réversible.
+- **C-1-24** (fiche 83-1, validation P2) — « Une inscription couvre ce jour » s'extrait de `statut_a_la_date` en une
+  fonction partagée ; `year_not_set` et `not_registered` reprennent les chaînes de `MotifNonAssujetti`.
 
 ## Questions produit
 
@@ -117,3 +142,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-1-6** (fiche 83-1) — Le 500 du XML (base × taux, `kesh-vat`) peut différer de quelques centimes de celui du
   formulaire (lignes de TVA passées) : 83-5b passe-t-il le 500 du grand livre (contrôlé par TVA-0006) ou laisse-t-il
   la crate le calculer ?
+- **Q-1-2, annotation** (fiche 83-1, validation P1) — Tranchée par le mainteneur : l'ancien rapport est remplacé dans
+  cette release (83-2), sans dépréciation ni note de « limite provisoire » ; rien à décider.
+- **Q-1-7** (fiche 83-1, validation P1) — Une écriture contre-passée dans la même période (erreur de saisie) montre la
+  vente au 200 et sa contre-passation au 235, sans netting (règle de la conception) ; le 299 est juste. L'écran (83-2)
+  doit-il netter une telle paire ?
+- **Q-1-8** (fiche 83-1, validation P2) — Une diminution datée de 2024 ou après sur une vente de 2023 (7,7 %) prend le
+  chiffre et le taux de la date de l'écriture (303, 8,1 %) alors que sa TVA est à 7,7 % : le 500 reste juste, la ligne
+  303 et le XML (base × taux) non. Le formulaire depuis 2024 porte-t-il encore 302/312/342, et la diminution doit-elle
+  suivre le taux de l'opération d'origine ? À trancher avant 83-5b.
