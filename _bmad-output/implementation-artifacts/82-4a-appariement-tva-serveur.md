@@ -768,3 +768,26 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e824a/` : `cible1.l
   T2-T3 écrits dans la passe du code, non constatés rouges avant lui (Dev Agent Record). Gates au dernier commit de
   code `524ea8570` : nextest complète 8150/8150, frontend vert (7660/7660), E2E de sanité 3/3. Choix C-82-4a-15 à
   C-82-4a-21 au registre. Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A, contexte frais ; rapport `82-4a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW**. Prémisses relues au code avant tout correctif. Corrigés en un lot :
+  (M1) la juridiction (C-82-4a-15) sans test — prémisse vraie (toute la table en `Juridiction::CH`) ; trois tests
+  neufs dans `vat_recoding_appariement_tests.rs` (codes de vente et d'achat à 50 % d'une juridiction étrangère d'essai,
+  comptes `ForeignVatPayable`/`ForeignVatRecoverable`) : paire étrangère, juridiction croisée `NO_BASE` dans les quatre
+  sens, part déductible sur l'impôt préalable étranger (paire à la part, `NO_MATCH` à la TVA entière) ; deux cas
+  étrangers ajoutés au test de parité. Rougeur constatée par mutation, puis retirée : juridiction ignorée dans
+  `genre_compatible` → 4 tests rouges ; `ForeignVatRecoverable` retiré du côté de l'impôt préalable → 2 rouges.
+  (L1) `cote_impot_prealable` retirée : `est_cote_impot_prealable` de `vat_lines.rs` passe `pub(crate)` et sert seule
+  (parité sur un classement unique ; le rôle différé de plus est écarté au pas 3). (L2) `apparier_une_fois` et
+  `appliquer_une_fois` fondues en une tentative générique `lot_une_fois` (sur `E` avec `GesteRecodage: GesteDeLot<E>`,
+  identifiant et forme acceptée en paramètres) ; la seconde exemption identique de `services_motif.rs` (`EXCEPTIONS_V1`)
+  retirée, la garde comparant à l'égalité ; le premier pas d'`apply_entry_in_tx` et d'`apply_pairing_in_tx` extrait
+  en `ecriture_du_lot_in_tx` (verrou, `NotFound`, `version` facultative jugée avant les réglages pour l'appariement
+  seul — ordre inchangé —, réglages relus, borne, statut à la date). (L4) `docs/api-external.md`, ligne `NO_BASE` :
+  ajoute l'écriture codée en partie dont la base est restée sans code. (L5) doc-comment de `lire_page_appariement` :
+  `selectionner`. Questions produit : (L3) `RATE_MISSING` quand un autre ensemble concorde → Q-82-4a-6 au registre,
+  proposition suivie (la lettre de l'AC-1), limite écrite sous C-82-4a-20. Sans suite : (L6) constat des écarts de
+  procédure, aucun test muet. Rejeté : aucun. Renvoyé en issue : aucun. Symptômes grepés (`cote_impot_prealable`,
+  `appliquer_une_fois`/`apparier_une_fois`, exemption « seconde occurrence », `NO_BASE`, `[`lire_page`]`) : aucune autre
+  copie. Gates : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; nextest ciblée
+  kesh-core (appariement, `vat_lines`) 96/96 ; **nextest complète** (place 1, base remise à zéro) **8153/8153**, 21
+  ignorés. Frontend et E2E non relancés (aucun fichier du frontend ni de l'écran touché).

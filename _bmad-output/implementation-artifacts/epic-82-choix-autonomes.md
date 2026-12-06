@@ -231,7 +231,9 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-4a-19** — **Preuve dynamique du rejeu** dans `vat_pairing_e2e.rs` (`interblocage_rejoue`), comme 82-3b
   dans `vat_recoding_e2e.rs`, plutôt que dans `rejeu_interblocage_e2e.rs` que la fiche nommait. Réversible.
 - **C-82-4a-20** — **`RATE_MISSING`** : un ensemble de genre compatible dont la catégorie n'a pas de taux à la date
-  suffit (le sens n'est pas exigé) ; le taux manquant est la cause à corriger en premier. Réversible.
+  suffit (le sens n'est pas exigé) ; le taux manquant est la cause à corriger en premier. Réversible. Limite (revue
+  de code P1, L3 ; Q-82-4a-6) : `RATE_MISSING` ne vaut que si aucun ensemble ne concorde — un ensemble sans taux
+  n'empêche pas la paire d'un autre ensemble concordant.
 - **C-82-4a-21** — `tva_attendue` existait déjà (81-4b) : réemployée ; seule `tolerance_tva` est extraite, et
   l'avertissement réécrit sur elle (C-82-4a-3).
 
@@ -266,6 +268,12 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **Q-82-3b-5** — Recodage d'une année en mode reçu : refusé jusqu'à TVA-7.
 - **Q-82-3c-1** — Filtre « masquer les écritures non recodables » ? Proposition : non.
 - **Q-82-4a-5** — Lignes sans TVA d'une écriture appariée (vente exonérée sur un autre compte) : laissées au recodage de 82-3.
+- **Q-82-4a-6** (revue de code P1 de 82-4a, L3) — `RATE_MISSING` n'est rendu que si **aucun** ensemble ne concorde :
+  une ligne de TVA qui concorde avec un seul ensemble s'apparie même si un autre ensemble compatible a été écarté
+  faute de taux à la date (il n'a pas été évalué). Faut-il rendre `RATE_MISSING` dès qu'un ensemble compatible de même
+  sens manque de taux ? Proposition suivie : non, la lettre de l'AC-1 (« aucun ensemble ne concorde ») — le risque d'un
+  faux lien est faible (un ensemble sans taux est d'une autre catégorie ou juridiction, donc d'un autre taux que
+  l'ensemble concordant) ; limite écrite à côté de C-82-4a-20. Réversible (une garde de plus au pas 6).
 - **Q-82-4b-2** — Rattachement manuel dans l'onglet d'appariement, plus tard ? Proposition : non (le dialogue de 82-2b y pourvoit).
 - **Q-82-5-1** — Impôt sur les acquisitions des services étrangers payés par un prestataire : non codé automatiquement.
 - **Q-82-5-2** — #1605 reste ouverte après 82-5 et se ferme en TVA-3.1.

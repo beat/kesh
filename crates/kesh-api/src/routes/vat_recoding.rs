@@ -31,7 +31,7 @@ use kesh_db::repositories::line_attributes::AppliedEntry;
 use kesh_db::repositories::vat_lines::avertissement_json;
 use kesh_db::repositories::vat_recoding::{
     self, CompteRefuse, EcritureAppariee, EcritureListee, ElementAppariement, ElementRecodage,
-    FiltreAppariement, FiltrePage, GesteRecodage, LigneListee, MAX_RECODING_ENTRIES,
+    FiltreAppariement, FiltrePage, GesteDeLot, GesteRecodage, LigneListee, MAX_RECODING_ENTRIES,
     MAX_RECODING_LINES, PaireConfirmee, PropositionLigne, SortElement,
 };
 
@@ -565,24 +565,37 @@ fn elements_du_corps(req: ApplyRecodingRequest) -> Result<Vec<ElementRecodage>, 
 /// sur un verrou d'intervalle — revue de code P1 de 82-3a, M-2), sentinelle une
 /// fois (les réglages de TVA se relisent par écriture), la boucle
 /// ([`vat_recoding::appliquer_lot`]), `COMMIT`.
-async fn appliquer_une_fois(
+///
+/// Générique sur l'élément (Story 82-4a, revue de code P1, L2) : le recodage
+/// ([`ElementRecodage`]) et l'appariement ([`ElementAppariement`]) passent par
+/// la même tentative ; seuls l'identifiant de l'élément (`id`) et la forme de
+/// l'élément accepté (`accepter`, qui reçoit l'élément demandé) diffèrent.
+#[allow(clippy::too_many_arguments)]
+async fn lot_une_fois<E, A>(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     acteur: Acteur,
     may_acknowledge: bool,
     acknowledge: bool,
-    elements: &[ElementRecodage],
-) -> Result<ApplyRecodingResponse<AcceptedRecoding>, AppError> {
+    elements: &[E],
+    id: fn(&E) -> i64,
+    accepter: fn(Option<&E>, AppliedEntry) -> A,
+) -> Result<ApplyRecodingResponse<A>, AppError>
+where
+    E: Sync,
+    A: Serialize,
+    GesteRecodage: GesteDeLot<E, Accepte = AppliedEntry>,
+{
     let mut tx = kesh_db::pool::begin_read_committed(pool).await?;
     let geste =
         GesteRecodage::preparer(&mut tx, company_id, acteur, may_acknowledge, acknowledge).await?;
-    let sorts = vat_recoding::appliquer_lot(&mut tx, elements, |e| e.entry_id, &geste).await?;
+    let sorts = vat_recoding::appliquer_lot(&mut tx, elements, id, &geste).await?;
     tx.commit()
         .await
         .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
     Ok(reponse_de_lot(sorts, |a: AppliedEntry| {
-        let element = elements.iter().find(|e| e.entry_id == a.entry.id);
-        accepted_of(element, a)
+        let element = elements.iter().find(|e| id(e) == a.entry.id);
+        accepter(element, a)
     }))
 }
 
@@ -610,13 +623,15 @@ pub async fn apply_recoding(
         let pool = state.pool.clone();
         let elements = elements.clone();
         async move {
-            appliquer_une_fois(
+            lot_une_fois(
                 &pool,
                 company_id,
                 acteur,
                 may_acknowledge,
                 acknowledge,
                 &elements,
+                |e: &ElementRecodage| e.entry_id,
+                accepted_of,
             )
             .await
         }
@@ -957,29 +972,6 @@ fn elements_d_appariement(req: ApplyPairingsRequest) -> Result<Vec<ElementAppari
     Ok(out)
 }
 
-/// Une tentative du lot d'appariement : la même transaction, la même
-/// sentinelle et la même boucle que le recodage ([`appliquer_une_fois`]).
-async fn apparier_une_fois(
-    pool: &sqlx::MySqlPool,
-    company_id: i64,
-    acteur: Acteur,
-    may_acknowledge: bool,
-    acknowledge: bool,
-    elements: &[ElementAppariement],
-) -> Result<ApplyRecodingResponse<AcceptedPairing>, AppError> {
-    let mut tx = kesh_db::pool::begin_read_committed(pool).await?;
-    let geste =
-        GesteRecodage::preparer(&mut tx, company_id, acteur, may_acknowledge, acknowledge).await?;
-    let sorts = vat_recoding::appliquer_lot(&mut tx, elements, |e| e.entry_id, &geste).await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
-    Ok(reponse_de_lot(sorts, |a: AppliedEntry| {
-        let element = elements.iter().find(|e| e.entry_id == a.entry.id);
-        accepted_pairing_of(element, a)
-    }))
-}
-
 /// `POST /api/v1/vat-recoding/pairings/apply` — Story 82-4a (AC-4).
 /// Administrateur et Comptable, en session ou par clé `read-write`. Le client
 /// confirme des paires telles que la lecture les a proposées ; le serveur les
@@ -1004,13 +996,15 @@ pub async fn apply_pairings(
         let pool = state.pool.clone();
         let elements = elements.clone();
         async move {
-            apparier_une_fois(
+            lot_une_fois(
                 &pool,
                 company_id,
                 acteur,
                 may_acknowledge,
                 acknowledge,
                 &elements,
+                |e: &ElementAppariement| e.entry_id,
+                accepted_pairing_of,
             )
             .await
         }

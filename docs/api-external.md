@@ -1944,7 +1944,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 | `AMBIGUOUS` | plusieurs lectures concordent : aucune n'est choisie |
 | `RATE_MISSING` | aucun ensemble ne concorde, et un ensemble compatible a été écarté faute de taux à la date |
 | `SEVERAL_CODES` | une ligne de TVA pour plusieurs codes (la somme des attendus concorde) — p. ex. une facture fournisseur à plusieurs taux, qui n'a qu'une ligne d'impôt préalable : seul le geste « attributs de ligne », à la main, la rattache |
-| `NO_BASE` | aucun ensemble de genre compatible — p. ex. la TVA à l'importation ou l'impôt sur les acquisitions, dont la base déclarée se saisit à la main par le geste |
+| `NO_BASE` | aucun ensemble de genre compatible — p. ex. la TVA à l'importation ou l'impôt sur les acquisitions, dont la base déclarée se saisit à la main par le geste ; ou une écriture codée en partie dont la base est restée sans code (paire non confirmée lors d'un lot précédent) : le geste à la main |
 | `NO_MATCH` | des bases compatibles existent, aucune ne concorde (écart de plus d'un centime par ligne, TVA saisie en deux lignes, facture à deux taux sur un même compte de produit) : le geste à la main, qui accepte l'avertissement |
 
 - **`vatAttributes`**, **`fxRevaluation`** : comme au recodage (conseil, non garantie).

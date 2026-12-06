@@ -1048,7 +1048,7 @@ fn poser_paires(lignes: &mut [JournalEntryLine], paires: &[Paire]) {
 
 /// Lit une page de l'appariement (Story 82-4a, AC-2, AC-3), dans la
 /// transaction de lecture de l'appelant, **sans verrou** : la sélection du
-/// recodage ([`lire_page`]) sur les comptes de TVA ([`comptes_de_tva`]) — mêmes
+/// recodage ([`selectionner`]) sur les comptes de TVA ([`comptes_de_tva`]) — mêmes
 /// borne basse, curseur, borne de lignes —, la projection commune, puis, par
 /// écriture, [`core_recodage::apparier`] et les contrôles à blanc après pose de
 /// toutes ses paires. N'écrit rien.
@@ -1418,13 +1418,48 @@ impl GesteDeLot<ElementRecodage> for GesteRecodage {
     }
 }
 
+/// Le premier pas commun aux éléments du lot, recodage et appariement (Story
+/// 82-4a, revue de code P1, L2) : l'écriture et ses lignes `FOR UPDATE`
+/// (lecture du geste) ; absente ou d'une autre société → `NotFound` ; si
+/// `version` est donnée, une `version` différente → `OptimisticLockConflict`
+/// (jugée **avant** les réglages et tout recalcul, C-82-4a-11 ; le recodage
+/// laisse ce jugement au geste) ; les réglages de TVA, **relus pour cette
+/// écriture** (non une fois pour le lot, au plus près des contrôles de 81-4b
+/// que le geste rejoue ; lecture ordinaire, `READ COMMITTED`), puis la borne
+/// basse (première année assujettie réglée ; société sans année réglée
+/// comprise). Rend l'écriture, ses lignes et le statut TVA à sa date.
+async fn ecriture_du_lot_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    entry_id: i64,
+    version: Option<i32>,
+) -> Result<(JournalEntry, Vec<JournalEntryLine>, StatutTva), DbError> {
+    let (entries, lignes) =
+        match line_attributes::lock_full_in_tx(tx, company_id, &[entry_id]).await? {
+            Ok(lus) => lus,
+            Err(_) => return Err(DbError::NotFound),
+        };
+    let entry = entries.into_iter().next().ok_or(DbError::NotFound)?;
+    if version.is_some_and(|v| v != entry.version) {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    let (inscriptions, annees) = reglages_on(tx, company_id).await?;
+    let premiere = premiere_annee_assujettie_reglee(&inscriptions, &annees);
+    if let Some(refus) = refus_de_borne(premiere, entry.entry_date) {
+        return Err(refus);
+    }
+    let statut = statut_a_la_date(&inscriptions, &annees, entry.entry_date);
+    Ok((entry, lignes, statut))
+}
+
 /// Recode **une** écriture (AC-4, pas 1 à 6), dans la transaction du lot et
 /// son point de sauvegarde :
 ///
 /// 1. l'écriture et ses lignes `FOR UPDATE` (lecture du geste) ; absente ou
 ///    d'une autre société → `NotFound` ;
 /// 2. les réglages de TVA, **relus pour cette écriture** (non une fois pour
-///    le lot), puis la borne basse (première année assujettie réglée) ;
+///    le lot), puis la borne basse (première année assujettie réglée) — les
+///    pas 1 et 2 par [`ecriture_du_lot_in_tx`], sans jugement de `version` ;
 /// 3. [`core_recodage::raison_d_ecriture`] à la date : `ReceivedMode` et
 ///    `NetRateVatLine` refusent ; `VatLineToPair` et `EntryPartlyCoded` non (le
 ///    code est choisi par l'utilisateur). Les rôles des comptes se lisent
@@ -1442,25 +1477,12 @@ pub async fn apply_entry_in_tx(
     element: &ElementRecodage,
 ) -> Result<AppliedEntry, DbError> {
     let company_id = geste.ctx.company_id;
-    // (1)
-    let (entries, lignes) =
-        match line_attributes::lock_full_in_tx(tx, company_id, &[element.entry_id]).await? {
-            Ok(lus) => lus,
-            Err(_) => return Err(DbError::NotFound),
-        };
-    let entry = entries.into_iter().next().ok_or(DbError::NotFound)?;
-    // (2) Les réglages relus à chaque écriture, au plus près des contrôles de
-    // 81-4b que le geste rejoue au pas 6 (lecture ordinaire, `READ COMMITTED`).
-    let (inscriptions, annees) = reglages_on(tx, company_id).await?;
-    let premiere = premiere_annee_assujettie_reglee(&inscriptions, &annees);
-    if let Some(refus) = refus_de_borne(premiere, entry.entry_date) {
-        return Err(refus);
-    }
+    // (1) et (2) — la `version` est jugée par le geste, au pas 6.
+    let (_, lignes, statut) = ecriture_du_lot_in_tx(tx, company_id, element.entry_id, None).await?;
     // (3)
     let comptes: Vec<i64> = lignes.iter().map(|l| l.account_id).collect();
     let roles =
         line_attributes::lire_roles_types_in_tx(tx, company_id, &comptes, Lecture::Conseil).await?;
-    let statut = statut_a_la_date(&inscriptions, &annees, entry.entry_date);
     let faits = faits_de(&lignes, |a| roles.get(&a).and_then(|(r, _)| *r));
     match core_recodage::raison_d_ecriture(&statut, &faits) {
         Some(RaisonSansProposition::ReceivedMode) => {
@@ -1692,23 +1714,10 @@ pub async fn apply_pairing_in_tx(
     element: &ElementAppariement,
 ) -> Result<AppliedEntry, DbError> {
     let company_id = geste.ctx.company_id;
-    // (1)
-    let (entries, lignes) =
-        match line_attributes::lock_full_in_tx(tx, company_id, &[element.entry_id]).await? {
-            Ok(lus) => lus,
-            Err(_) => return Err(DbError::NotFound),
-        };
-    let entry = entries.into_iter().next().ok_or(DbError::NotFound)?;
-    if entry.version != element.version {
-        return Err(DbError::OptimisticLockConflict);
-    }
-    let (inscriptions, annees) = reglages_on(tx, company_id).await?;
-    let premiere = premiere_annee_assujettie_reglee(&inscriptions, &annees);
-    if let Some(refus) = refus_de_borne(premiere, entry.entry_date) {
-        return Err(refus);
-    }
+    // (1) — le pas commun du lot, `version` jugée avant le recalcul.
+    let (entry, lignes, statut) =
+        ecriture_du_lot_in_tx(tx, company_id, element.entry_id, Some(element.version)).await?;
     // (2)
-    let statut = statut_a_la_date(&inscriptions, &annees, entry.entry_date);
     let (lignes_app, appariement) =
         recalculer_appariement(tx, company_id, &entry, &lignes, &statut).await?;
     let mut retenues = paires_confirmees(&appariement.paires, &element.pairs)?;

@@ -25,8 +25,8 @@ use rust_decimal::Decimal;
 
 use super::vat_codes::{VatCodeKind, VatMethod};
 use super::vat_lines::{
-    CodeLu, EntreeProposition, LineVat, Proposition, TauxALaDate, VatLineRole, tolerance_tva,
-    tva_attendue,
+    CodeLu, EntreeProposition, LineVat, Proposition, TauxALaDate, VatLineRole,
+    est_cote_impot_prealable, tolerance_tva, tva_attendue,
 };
 use super::vat_settings::{StatutTva, VatConsideration};
 use crate::chart_of_accounts::AccountRole;
@@ -366,14 +366,6 @@ impl Ensemble<'_> {
     }
 }
 
-/// `true` pour le côté de l'impôt préalable (part déductible appliquée).
-fn cote_impot_prealable(role: Option<AccountRole>) -> bool {
-    matches!(
-        role,
-        Some(AccountRole::VatRecoverable | AccountRole::ForeignVatRecoverable)
-    )
-}
-
 /// Genre du code compatible avec le compte de la ligne de TVA (AC-1, pas 5) :
 /// vente ↔ TVA due, achat ↔ impôt préalable, chacun dans la juridiction du code
 /// (un code `CH` sur un compte de TVA suisse, un code étranger sur un compte de
@@ -402,9 +394,12 @@ fn taux_de(e: &Ensemble<'_>, taux: &TauxALaDate) -> Option<Decimal> {
         .flatten()
 }
 
-/// La part déductible applicable à la ligne de TVA `t` pour l'ensemble `e`.
+/// La part déductible applicable à la ligne de TVA `t` pour l'ensemble `e` :
+/// le côté de l'impôt préalable se lit par le classement même de
+/// l'avertissement de 81-4b ([`est_cote_impot_prealable`], revue de code P1,
+/// L1 — les comptes différés, qu'il compte aussi, sont écartés au pas 3).
 fn pct_de(t: &LigneEcriture, e: &Ensemble<'_>) -> Option<Decimal> {
-    cote_impot_prealable(t.role_compte).then_some(e.code.deductible_pct)
+    est_cote_impot_prealable(t.role_compte).then_some(e.code.deductible_pct)
 }
 
 /// Même signe, non nuls.

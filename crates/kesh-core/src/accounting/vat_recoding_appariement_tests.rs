@@ -29,11 +29,30 @@ const ACQUISITION: i64 = 6;
 const ACHAT_RED: i64 = 7;
 const VENTE_BIS: i64 = 8;
 const SANS_TAUX: i64 = 9;
+/// Vente et achat (part déductible 50 %) d'une juridiction étrangère d'essai
+/// (C-82-4a-15 ; revue de code P1, M1).
+const VENTE_ETR: i64 = 10;
+const ACHAT_ETR_50: i64 = 11;
+
+/// La juridiction étrangère d'essai, et son taux normal (distinct du taux
+/// suisse : une ligne ne concorde qu'avec la base de sa juridiction).
+fn etrangere() -> Juridiction {
+    "DE".parse().unwrap()
+}
 
 fn code(kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> CodeLu {
+    code_de(Juridiction::CH, kind, cat, pct)
+}
+
+fn code_de(
+    jurisdiction: Juridiction,
+    kind: VatCodeKind,
+    cat: Option<&str>,
+    pct: Decimal,
+) -> CodeLu {
     CodeLu {
         kind,
-        jurisdiction: Juridiction::CH,
+        jurisdiction,
         rate_category: cat.map(str::to_string),
         methods: MethodSet::ALL,
         active: true,
@@ -73,6 +92,14 @@ fn codes() -> HashMap<i64, CodeLu> {
         SANS_TAUX,
         code(VatCodeKind::Sale, Some("inexistante"), dec!(100)),
     );
+    c.insert(
+        VENTE_ETR,
+        code_de(etrangere(), VatCodeKind::Sale, Some("normal"), dec!(100)),
+    );
+    c.insert(
+        ACHAT_ETR_50,
+        code_de(etrangere(), VatCodeKind::Purchase, Some("normal"), dec!(50)),
+    );
     c
 }
 
@@ -81,6 +108,7 @@ fn taux_avec(normal: Decimal) -> TauxALaDate {
     t.insert((Juridiction::CH, "normal".into()), Some(normal));
     t.insert((Juridiction::CH, "reduced".into()), Some(dec!(2.6)));
     t.insert((Juridiction::CH, "inexistante".into()), None);
+    t.insert((etrangere(), "normal".into()), Some(dec!(19)));
     t
 }
 
@@ -129,6 +157,9 @@ enum Compte {
     TvaDue,
     Prealable,
     TvaDueDifferee,
+    /// TVA étrangère due et impôt préalable étranger.
+    TvaDueEtr,
+    PrealableEtr,
 }
 
 impl Compte {
@@ -138,12 +169,14 @@ impl Compte {
             Self::TvaDue => Some(AccountRole::VatPayable),
             Self::Prealable => Some(AccountRole::VatRecoverable),
             Self::TvaDueDifferee => Some(AccountRole::VatPayableDeferred),
+            Self::TvaDueEtr => Some(AccountRole::ForeignVatPayable),
+            Self::PrealableEtr => Some(AccountRole::ForeignVatRecoverable),
         }
     }
     fn account_type(self) -> AccountType {
         match self {
-            Self::Banque | Self::Prealable => AccountType::Asset,
-            Self::TvaDue | Self::TvaDueDifferee => AccountType::Liability,
+            Self::Banque | Self::Prealable | Self::PrealableEtr => AccountType::Asset,
+            Self::TvaDue | Self::TvaDueDifferee | Self::TvaDueEtr => AccountType::Liability,
             Self::Produit => AccountType::Revenue,
             Self::Charge => AccountType::Expense,
         }
@@ -632,6 +665,66 @@ fn grouper_paires_sur_une_selection() {
     assert_eq!(seconde[0].groupe, 1);
 }
 
+// --- juridiction (C-82-4a-15 ; revue de code P1, M1) ---------------------------
+
+#[test]
+fn juridiction_etrangere_vente_sur_tva_etrangere_due() {
+    let e = ecriture(vec![
+        p(Compte::Produit, dec!(-100), VENTE_ETR),
+        l(Compte::TvaDueEtr, dec!(-19.00)),
+    ]);
+    assert_eq!(
+        app(&e).paires,
+        vec![paire(101, VENTE_ETR, 1, &[100], &[100])]
+    );
+}
+
+#[test]
+fn juridiction_croisee_sans_base() {
+    // Un code suisse sur un compte de TVA étrangère, et l'inverse : aucun
+    // ensemble compatible, même quand le montant concorde au taux du code.
+    for lignes in [
+        vec![
+            p(Compte::Produit, dec!(-100), VENTE),
+            l(Compte::TvaDueEtr, dec!(-8.10)),
+        ],
+        vec![
+            p(Compte::Produit, dec!(-100), VENTE_ETR),
+            l(Compte::TvaDue, dec!(-19.00)),
+        ],
+        vec![
+            p(Compte::Charge, dec!(100), ACHAT),
+            l(Compte::PrealableEtr, dec!(8.10)),
+        ],
+        vec![
+            p(Compte::Charge, dec!(100), ACHAT_ETR_50),
+            l(Compte::Prealable, dec!(9.50)),
+        ],
+    ] {
+        assert_eq!(
+            seule_raison(&app(&ecriture(lignes))),
+            RaisonARattacher::NoBase
+        );
+    }
+}
+
+#[test]
+fn juridiction_etrangere_part_deductible_sur_impot_prealable_etranger() {
+    let e = ecriture(vec![
+        p(Compte::Charge, dec!(100), ACHAT_ETR_50),
+        l(Compte::PrealableEtr, dec!(9.50)),
+    ]);
+    assert_eq!(
+        app(&e).paires,
+        vec![paire(101, ACHAT_ETR_50, 1, &[100], &[100])]
+    );
+    let e = ecriture(vec![
+        p(Compte::Charge, dec!(100), ACHAT_ETR_50),
+        l(Compte::PrealableEtr, dec!(19.00)),
+    ]);
+    assert_eq!(seule_raison(&app(&e)), RaisonARattacher::NoMatch);
+}
+
 #[test]
 fn raisons_json() {
     let attendu = [
@@ -726,6 +819,16 @@ fn parite_aucune_paire_ne_fait_naitre_d_ecart() {
         vec![
             c(Compte::Charge, dec!(100), ACHAT, VatLineRole::Base, 3),
             l(Compte::Prealable, dec!(8.10)),
+        ],
+        // Juridiction étrangère (revue de code P1, M1) : vente, et achat à la
+        // part déductible.
+        vec![
+            p(Compte::Produit, dec!(-100), VENTE_ETR),
+            l(Compte::TvaDueEtr, dec!(-19.00)),
+        ],
+        vec![
+            p(Compte::Charge, dec!(100), ACHAT_ETR_50),
+            l(Compte::PrealableEtr, dec!(9.50)),
         ],
     ];
     for lignes in cas {
