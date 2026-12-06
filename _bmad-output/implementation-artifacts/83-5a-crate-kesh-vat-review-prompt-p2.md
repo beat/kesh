@@ -1,4 +1,4 @@
-# Revue de code P2 de la story tva3-5a (passe complète, contexte frais, autre modèle que la P1)
+# Revue de code P2 de la story 83-5a (passe complète, contexte frais, autre modèle que la P1)
 
 Tu fais une revue de code adversariale, en lecture seule, de la crate Rust `kesh-vat` (décompte de TVA suisse au
 format eCH-0217 2.0.0). Réponds en français.
@@ -8,7 +8,7 @@ format eCH-0217 2.0.0). Réponds en français.
 898860e19`). La P1 a rendu 4 MEDIUM et 6 LOW, tous remédiés (Change Log de la fiche). **Relis d'abord la
 remédiation** : a-t-elle introduit un défaut (montants calculés bornés, arithmétique contrôlée, paramètres `rule` et
 `method`, déplacement de l'exemple officiel, nouveaux tests) ? Puis la crate entière, avec les trois lentilles. **Fiche (contrat)** :
-`<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md` (décisions D1 à
+`<worktree>/_bmad-output/implementation-artifacts/83-5a-crate-kesh-vat.md` (décisions D1 à
 D17, AC1 à AC12, bloc API). **Norme** (texte extrait) : `/tmp/ech0217-fr.txt` ; XSD :
 `<copie locale des XSD>/eCH-0217-2-0-0.xsd`. Ne lis PAS
 `…/compta2025/tva-gen/entrees/` (données réelles).

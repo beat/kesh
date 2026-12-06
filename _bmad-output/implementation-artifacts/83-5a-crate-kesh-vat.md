@@ -1,4 +1,4 @@
-# Story tva3-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
+# Story 83-5a — La crate pure `kesh-vat` : le décompte AFC au format eCH-0217 2.0.0
 
 Status: done (2026-12-03 ; validation P1-P4 8 → 4 → 2 → 0 MEDIUM ; revue P1-P3 4 → 0 → 0 MEDIUM ; gate complet vert à b51a8e830)
 
@@ -11,7 +11,7 @@ je veux **que Kesh écrive mon décompte de TVA au format XML que le portail de 
 afin de **déposer le décompte sans le ressaisir chiffre par chiffre, avec les mêmes contrôles que ceux que l'AFC
 refait à l'import**.
 
-- Epic **TVA-3** (numéro provisoire), ébauche `_bmad-output/planning-artifacts/epic-tva-3-xml.md`. Story **3.5** de la
+- Epic **TVA-3** (numéro provisoire), ébauche `_bmad-output/planning-artifacts/epic-83-decompte-tva.md`. Story **3.5** de la
   conception, découpée (registre, C-0-1) : la **3.5a** est la crate pure, la **3.5b** la route `…/xml` (dépend de la
   3.1, backlog).
 - **Aucune issue rattachée** (C-0-2). **Aucune migration, aucune route, aucun écran, aucune clé i18n, aucun manuel** :
@@ -306,14 +306,14 @@ fois.
 ## Change Log
 
 - 2026-12-03 — Fiche créée (bmad-create-story).
-- 2026-12-03 — **Validation P1** (modèle A, passe complète, prompt `tva3-5a-crate-kesh-vat-validation-prompt-p1.md`) :
+- 2026-12-03 — **Validation P1** (modèle A, passe complète, prompt `83-5a-crate-kesh-vat-validation-prompt-p1.md`) :
   0 CRITICAL, 0 HIGH, **8 MEDIUM**, 9 LOW, six axes déclarés exercés (compilation non exercée, interdite). Tous
   remédiés dans la fiche : M1 → D11 exact (restes sommés) ; M2, M3, L4 → D10 ; M4 → D17 ; M5 → D16 ; M6 → AC9 ;
   M7 → D15 ; M8 → AC9, AC10 ; L1 → AC5 ; L2, L7 → Dev Notes ; L3 (déjà au brouillon : années 1 à 9999) ; L5 → D9 ;
   L6 → AC10 ; L8 → AC6 ; L9 → AC11, Dev Notes. Le validateur a signalé un brouillon de code non suivi dans
   `crates/kesh-vat/` : écrit pendant la passe, **avant** la fin de la validation ; il sera repris contre la fiche
   remédiée au développement, et la boucle de validation continue.
-- 2026-12-03 — **Validation P2** (modèle B, passe complète, prompt `tva3-5a-crate-kesh-vat-validation-prompt-p2.md`) :
+- 2026-12-03 — **Validation P2** (modèle B, passe complète, prompt `83-5a-crate-kesh-vat-validation-prompt-p2.md`) :
   0 CRITICAL, 0 HIGH, **4 MEDIUM**, 8 LOW ; axes 1 à 4 exercés, conformité au `CLAUDE.md` partiellement (rien
   d'exécuté), tests du prototype survolés. Remédiés : M1 → D10 (TVA-0006 sur les seules lignes écrites, arrondi
   commercial seul, test de D9 avec 500 fourni) ; M2 → bloc API aligné sur D11, D15, D16 ; M3 → AC9 (paramètres
@@ -322,7 +322,7 @@ fois.
   forme, constante de D17, ordre du XSD sur un cas synthétique). Signal de découpage : sévérité P1 → P2 en baisse
   (8 → 4 MEDIUM), défauts distincts, aucun recyclage : pas de découpage.
 - 2026-12-03 — **Validation P3 ciblée** (modèle C, une lentille sur le commit de la remédiation P2, prompt
-  `tva3-5a-crate-kesh-vat-validation-prompt-p3-ciblee.md`) : 0 CRITICAL, 0 HIGH, **2 MEDIUM**, 5 LOW ; vérifié : fiche,
+  `83-5a-crate-kesh-vat-validation-prompt-p3-ciblee.md`) : 0 CRITICAL, 0 HIGH, **2 MEDIUM**, 5 LOW ; vérifié : fiche,
   `src/`, constantes d'AC12, bloc API ; non vérifié : valeurs de la norme, conception, exécution. Remédiés : M1 →
   D10 et AC8 (« voisin le plus proche de zéro », non « inférieur », faux en négatif) ; M2 → doc de
   `Rounding::Cent` (gardait « les deux voisins », résidu de la règle de la P1 : symptôme grepé, « deux voisins »
@@ -330,7 +330,7 @@ fois.
   de durée (couvertes par `tva_0003_period_warnings` : TDFN au trimestre, concordance au trimestre) ; L2 → recopie ;
   L3 → D10 dit l'hypothèse ; L4 → bloc API ; L5 → ordre AC11, AC12. Un MEDIUM appelle une passe de plus (P4).
 - 2026-12-03 — **Validation P4 ciblée** (modèle A, une lentille sur le commit de la remédiation P3, prompt
-  `tva3-5a-crate-kesh-vat-validation-prompt-p4-ciblee.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 4 LOW ; vérifié :
+  `83-5a-crate-kesh-vat-validation-prompt-p4-ciblee.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 4 LOW ; vérifié :
   diff, fiche, signatures et tests du demi-centime ; non vérifié : norme, exécution. LOW remédiés : D8 (hypothèse),
   bloc API (`admissible_roundings`, noms des paramètres), AC12 (test par le comportement), doc de `PUBLISHED_RATES`
   (source). **Validation terminée** : tendance 8 → 4 → 2 → 0 MEDIUM, modèles modèle A, modèle B, modèle C (ciblée), modèle A
@@ -341,7 +341,7 @@ fois.
   3 passés ; `RUSTDOCFLAGS="-D warnings" cargo doc -p kesh-vat --no-deps` vert. Nextest complet du workspace : à la
   fin de la boucle de revue, au dernier commit de code.
 - 2026-12-03 — **Revue de code P1** (modèle B, passe complète, trois lentilles — chasseur aveugle, cas limites, auditeur
-  d'acceptation —, prompt `tva3-5a-crate-kesh-vat-review-prompt-p1.md`) : 0 CRITICAL, 0 HIGH, **4 MEDIUM**, 6 LOW ;
+  d'acceptation —, prompt `83-5a-crate-kesh-vat-review-prompt-p1.md`) : 0 CRITICAL, 0 HIGH, **4 MEDIUM**, 6 LOW ;
   non exercés : exécution (interdite), catalogue `xmllint`, glossaire de la norme, contrôle des données du
   prototype (hors de portée de la lentille ; fait par le développement, ci-dessous). Remédiés, LOW compris (correctifs
   dans le périmètre) :
@@ -362,7 +362,7 @@ fois.
   Gates ciblés : `cargo test -p kesh-vat` 52 passés (21 + 19 + 11 + 1), 3 ignorés ; tests ignorés avec la copie
   locale : 3 passés, 8 XML valides (journal `xsd-ignored-r1.log`) ; clippy `-p kesh-vat` et `cargo doc` verts.
 - 2026-12-03 — **Revue de code P2** (modèle A, passe complète, trois lentilles, prompt
-  `tva3-5a-crate-kesh-vat-review-prompt-p2.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 8 LOW ; non exercés : exécution,
+  `83-5a-crate-kesh-vat-review-prompt-p2.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 8 LOW ; non exercés : exécution,
   `validate.py`, glossaire. Les huit LOW sont dans le périmètre et corrigés dans la story (règle des LOW de revue),
   ce qui touche la production : la boucle se rouvre sur une passe ciblée (P3).
   - L1 — `round` près de `i128::MIN` : soustraction et addition contrôlées, test à `i128::MIN + 1` ;
@@ -378,7 +378,7 @@ fois.
   Gates ciblés : `cargo test -p kesh-vat` 55 passés (22 + 21 + 11 + 1), 3 ignorés ; tests ignorés : 3 passés, 8 XML
   valides (`xsd-ignored-r2.log`) ; clippy `-p kesh-vat`, `cargo doc` verts.
 - 2026-12-03 — **Revue de code P3 ciblée** (modèle C, une lentille sur le commit `7bab5af51`, prompt
-  `tva3-5a-crate-kesh-vat-review-prompt-p3-ciblee.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 3 LOW, tous trois sur des
+  `83-5a-crate-kesh-vat-review-prompt-p3-ciblee.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM**, 3 LOW, tous trois sur des
   commentaires ; vérifié : `round` (−10,025 avec et sans reste, −999,945, extrêmes), `unreachable!` et
   `debug_assert!` inatteignables, montants des tests, UID et horodatage remplacés, mutations pensées ; non vérifié :
   exécution, XSD pour la chaîne vide. Remédiés **sans changer le comportement** : commentaire de la borne D16 (il

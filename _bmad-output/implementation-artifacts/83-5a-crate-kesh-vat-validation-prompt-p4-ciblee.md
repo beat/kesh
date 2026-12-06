@@ -1,10 +1,10 @@
-# Validation P4 ciblée de la fiche tva3-5a — une seule lentille, braquée sur la remédiation de la P2
+# Validation P4 ciblée de la fiche 83-5a — une seule lentille, braquée sur la remédiation de la P2
 
 Tu relis, en lecture seule et en contexte frais, **la seule remédiation de la validation P3** d'une fiche de story.
 Réponds en français.
 
-**Fiche** : `<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`.
-**Diff à relire** : `git -C <worktree> show HEAD -- _bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`
+**Fiche** : `<worktree>/_bmad-output/implementation-artifacts/83-5a-crate-kesh-vat.md`.
+**Diff à relire** : `git -C <worktree> show HEAD -- _bmad-output/implementation-artifacts/83-5a-crate-kesh-vat.md`
 (le dernier commit, « validation P3 ciblée … remédiée dans la fiche »). Le Change Log de la fiche dit ce que la P3 a trouvé
 et comment chaque point a été remédié.
 

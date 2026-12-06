@@ -1,8 +1,8 @@
-# Validation P1 de la fiche tva3-5a (passe complète, contexte frais)
+# Validation P1 de la fiche 83-5a (passe complète, contexte frais)
 
 Tu valides, en lecture seule, une fiche de story BMAD avant développement. Réponds en français.
 
-**Fiche** : `<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md`
+**Fiche** : `<worktree>/_bmad-output/implementation-artifacts/83-5a-crate-kesh-vat.md`
 (story : une crate Rust pure, `kesh-vat`, qui écrit le décompte de TVA suisse au format eCH-0217 2.0.0).
 
 **Sources à confronter** (lecture seule) :

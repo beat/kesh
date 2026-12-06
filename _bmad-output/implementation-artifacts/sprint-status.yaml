@@ -1570,16 +1570,16 @@ development_status:
   74-6-solde-dette-epic: done  # 2026-12-03 : revue de code terminée (P1 0/0/0/3 → P2 ciblée 0/0/0/2) ; gates de story verts (nextest 7341, Vitest 6669, E2E partiel 66/66) ; validation P1 0/0/4/7 → P2 0/0/1/4 → P3 ciblée 0/0/2/1 → P4 ciblée 0/0/0/1 ; six éléments de dette soldés (E4, A13, T1, T2 de la 74-4a ; L-1, L-2 de la 74-5) ; plafond : 8 issues
   epic-74-retrospective: optional
 
-  # 2026-12-03 — Epic TVA-3 « Le décompte tiré du grand livre, et son XML » (numéro provisoire, à attribuer par le mainteneur) ;
+  # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;
   # ébauche : seule la crate pure kesh-vat (XML eCH-0217 2.0.0) part tôt, en parallèle de TVA-1 ; aucune migration ;
-  # fichier epic-tva-3-xml.md ; branche epic/tva-3-xml. Le kickoff complet suit la fin de TVA-1.
-  epic-tva-3: in-progress  # 2026-12-03 ébauche (XML seulement)
-  tva3-1-formulaire-effectif-calcul: backlog  # closes #390, closes #1605, refs #391 ; dépend de TVA-1
-  tva3-2-formulaire-ecran-pdf: backlog
-  tva3-3-concordance: backlog  # closes #392
-  tva3-4-corrections-impot-prealable: backlog  # closes #393
-  tva3-5-xml-ech0217: split  # 2026-12-03 en tva3-5a (crate pure) et tva3-5b (route, dépend de tva3-1)
-  tva3-5a-crate-kesh-vat: done  # 2026-12-03 close (validation P1 modèle A 0/0/8/9 → P2 modèle B 0/0/4/8 → P3 ciblée modèle C 0/0/2/5 → P4 ciblée modèle A 0/0/0/4 ; revue P1 modèle B 0/0/4/6 → P2 modèle A 0/0/0/8 → P3 ciblée modèle C 0/0/0/3 ; nextest 7356/7356 à b51a8e830) ; crate pure kesh-vat, XML eCH-0217 2.0.0
-  tva3-5b-route-xml: backlog  # dépend de tva3-1 et tva3-5a
-  tva3-6-solde: backlog
-  epic-tva-3-retrospective: optional
+  # fichier epic-83-decompte-tva.md ; branche epic/tva-3-xml. Le kickoff complet suit la fin de TVA-1.
+  epic-83: in-progress  # 2026-12-03 ébauche (XML seulement)
+  83-1-formulaire-effectif-calcul: backlog  # closes #390, closes #1605, refs #391 ; dépend de TVA-1
+  83-2-formulaire-ecran-pdf: backlog
+  83-3-concordance: backlog  # closes #392
+  83-4-corrections-impot-prealable: backlog  # closes #393
+  83-5-xml-ech0217: split  # 2026-12-03 en 83-5a (crate pure) et 83-5b (route, dépend de 83-1)
+  83-5a-crate-kesh-vat: done  # 2026-12-03 close (validation P1 modèle A 0/0/8/9 → P2 modèle B 0/0/4/8 → P3 ciblée modèle C 0/0/2/5 → P4 ciblée modèle A 0/0/0/4 ; revue P1 modèle B 0/0/4/6 → P2 modèle A 0/0/0/8 → P3 ciblée modèle C 0/0/0/3 ; nextest 7356/7356 à b51a8e830) ; crate pure kesh-vat, XML eCH-0217 2.0.0
+  83-5b-route-xml: backlog  # dépend de 83-1 et 83-5a
+  83-6-solde: backlog
+  epic-83-retrospective: optional

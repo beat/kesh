@@ -1,4 +1,4 @@
-# Revue de code P1 de la story tva3-5a (passe complète, contexte frais)
+# Revue de code P1 de la story 83-5a (passe complète, contexte frais)
 
 Tu fais une revue de code adversariale, en lecture seule, de la crate Rust `kesh-vat` (décompte de TVA suisse au
 format eCH-0217 2.0.0). Réponds en français.
@@ -6,7 +6,7 @@ format eCH-0217 2.0.0). Réponds en français.
 **Code** : le commit `87346e42a` du worktree `<worktree>`
 (`git -C <worktree> show 87346e42a --stat`), soit `crates/kesh-vat/**`, et l'ajout au
 workspace (`Cargo.toml`). **Fiche (contrat)** :
-`<worktree>/_bmad-output/implementation-artifacts/tva3-5a-crate-kesh-vat.md` (décisions D1 à
+`<worktree>/_bmad-output/implementation-artifacts/83-5a-crate-kesh-vat.md` (décisions D1 à
 D17, AC1 à AC12, bloc API). **Norme** (texte extrait) : `/tmp/ech0217-fr.txt` ; XSD :
 `<copie locale des XSD>/eCH-0217-2-0-0.xsd`. Ne lis PAS
 `…/compta2025/tva-gen/entrees/` (données réelles).
