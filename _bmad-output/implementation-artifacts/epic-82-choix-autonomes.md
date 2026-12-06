@@ -212,6 +212,31 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (`isVatAccountRole`, extension de C-82-2-34 aux rôles différés) : sinon le seul code porté d'une ligne différée
   tombait sous « Autres codes… ». Réversible : une prop.
 
+#### Choix de développement de la 82-4a (2026-12-06, agent de développement)
+
+- **C-82-4a-15** — **Comptes de TVA étrangers** (81-1c, après la fiche) : les lignes sans code sur un compte de TVA
+  étrangère sont listées comme les autres (les six rôles de `is_vat_account`) ; la compatibilité de genre suit la
+  juridiction du code, comme les rangs 6 et 6 bis de 81-4b (vente `CH` ↔ `VatPayable`, vente étrangère ↔
+  `ForeignVatPayable`, achat de même ; part déductible aussi sur `ForeignVatRecoverable`). Alternative : exclure
+  les comptes étrangers de la liste. Réversible : un prédicat.
+- **C-82-4a-16** — **Dates de la lecture** par `dates_recues::date_opt`, exigées par le handler qui nomme le
+  paramètre absent : c'est la forme **réelle** de 82-3b (`RecodingLinesQuery`), que la fiche décrivait par
+  `dates_recues::date`. Même garde, mêmes refus. Réversible.
+- **C-82-4a-17** — **Un seul geste de lot** : `GesteRecodage` (contexte et sentinelle préparés une fois) implémente
+  aussi `GesteDeLot<ElementAppariement>` ; pas de second type de geste. Sans effet sur le comportement.
+- **C-82-4a-18** — **Projection commune extraite** (C-82-4a-2) : `selectionner` (borne, `COUNT`, page, curseur),
+  `ContextePage` / `lire_contexte` / `prendre` (en-têtes, lignes, comptes, paires contre-passées, gels en lot, codes,
+  taux), `entree_du_compte`, `taux_de_codes` dans `kesh-db` ; `EnteteEcritureResponse` et `LigneEcritureResponse`
+  aplaties (`#[serde(flatten)]`) dans `kesh-api`. Le recodage de 82-3b les emploie, JSON et tests inchangés.
+- **C-82-4a-19** — **Preuve dynamique du rejeu** dans `vat_pairing_e2e.rs` (`interblocage_rejoue`), comme 82-3b
+  dans `vat_recoding_e2e.rs`, plutôt que dans `rejeu_interblocage_e2e.rs` que la fiche nommait. Réversible.
+- **C-82-4a-20** — **`RATE_MISSING`** : un ensemble de genre compatible dont la catégorie n'a pas de taux à la date
+  suffit (le sens n'est pas exigé) ; le taux manquant est la cause à corriger en premier. Réversible. Limite (revue
+  de code P1, L3 ; Q-82-4a-6) : `RATE_MISSING` ne vaut que si aucun ensemble ne concorde — un ensemble sans taux
+  n'empêche pas la paire d'un autre ensemble concordant.
+- **C-82-4a-21** — `tva_attendue` existait déjà (81-4b) : réemployée ; seule `tolerance_tva` est extraite, et
+  l'avertissement réécrit sur elle (C-82-4a-3).
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
@@ -243,6 +268,12 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **Q-82-3b-5** — Recodage d'une année en mode reçu : refusé jusqu'à TVA-7.
 - **Q-82-3c-1** — Filtre « masquer les écritures non recodables » ? Proposition : non.
 - **Q-82-4a-5** — Lignes sans TVA d'une écriture appariée (vente exonérée sur un autre compte) : laissées au recodage de 82-3.
+- **Q-82-4a-6** (revue de code P1 de 82-4a, L3) — `RATE_MISSING` n'est rendu que si **aucun** ensemble ne concorde :
+  une ligne de TVA qui concorde avec un seul ensemble s'apparie même si un autre ensemble compatible a été écarté
+  faute de taux à la date (il n'a pas été évalué). Faut-il rendre `RATE_MISSING` dès qu'un ensemble compatible de même
+  sens manque de taux ? Proposition suivie : non, la lettre de l'AC-1 (« aucun ensemble ne concorde ») — le risque d'un
+  faux lien est faible (un ensemble sans taux est d'une autre catégorie ou juridiction, donc d'un autre taux que
+  l'ensemble concordant) ; limite écrite à côté de C-82-4a-20. Réversible (une garde de plus au pas 6).
 - **Q-82-4b-2** — Rattachement manuel dans l'onglet d'appariement, plus tard ? Proposition : non (le dialogue de 82-2b y pourvoit).
 - **Q-82-5-1** — Impôt sur les acquisitions des services étrangers payés par un prestataire : non codé automatiquement.
 - **Q-82-5-2** — #1605 reste ouverte après 82-5 et se ferme en TVA-3.1.

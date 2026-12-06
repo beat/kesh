@@ -816,6 +816,22 @@ champ_requete!(
     CRequete,
     false
 );
+// Story 82-4a (AC-5) — les bornes de la liste de l'appariement, exigées (même
+// témoin : la société du montage n'a pas d'année réglée, `200` vide).
+champ_requete!(
+    q_appariement_from,
+    "/api/v1/vat-recoding/pairings?to=2026-12-31",
+    "from",
+    CRequete,
+    false
+);
+champ_requete!(
+    q_appariement_to,
+    "/api/v1/vat-recoding/pairings?from=2026-01-01",
+    "to",
+    CRequete,
+    false
+);
 // Chaînes analysées par `analyser_date` : 400 JSON de validation.
 champ_requete!(
     q_ecritures_date_from,

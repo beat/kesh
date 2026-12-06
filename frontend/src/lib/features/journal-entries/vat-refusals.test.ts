@@ -26,6 +26,8 @@ const AUTRES_CODES_VAT = [
 	'VAT_RECODING_LINE_ALREADY_CODED',
 	'VAT_RECODING_RECEIVED_MODE',
 	'VAT_RECODING_NET_RATE_VAT_LINE',
+	// Story 82-4a — l'appariement des lignes de TVA : un élément refusé du lot.
+	'VAT_PAIRING_NO_LONGER_MATCHES',
 	// Epic 82, story 82-1a — refus de l'assistant de saisie TVA (`POST /journal-entries/vat-assistant`),
 	// avant toute écriture : ce ne sont pas des refus d'une ligne d'écriture.
 	'VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE',

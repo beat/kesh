@@ -774,6 +774,16 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-recoding/apply",
             post(routes::vat_recoding::apply_recoding),
         )
+        // Story 82-4a — l'appariement des lignes de TVA sans code : la liste
+        // (lecture, clés `read` admises) et le lot (clés `read-write`).
+        .route(
+            "/api/v1/vat-recoding/pairings",
+            get(routes::vat_recoding::list_pairings),
+        )
+        .route(
+            "/api/v1/vat-recoding/pairings/apply",
+            post(routes::vat_recoding::apply_pairings),
+        )
         // Story 29-1b (#232) — contre-passation au premier jour de l'exercice
         // suivant (transitoires). Même rang que `/reverse` : Admin et Comptable.
         .route(

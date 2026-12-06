@@ -2113,7 +2113,8 @@ const EXCEPTIONS_V1: &[(&str, &str)] = &[
         "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
     ),
     // Story 82-3b — le même faux rouge : la transaction `READ COMMITTED` du lot
-    // du recodage des lignes sans code TVA.
+    // du recodage des lignes sans code TVA ; depuis la 82-4a (revue de code P1,
+    // L2), la tentative générique qu'emprunte aussi le lot de l'appariement.
     (
         "routes/vat_recoding.rs",
         "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
