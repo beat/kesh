@@ -1,6 +1,6 @@
 # Story 83-2b — Le formulaire : l'écran du décompte
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
 autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, 83-2a à développer). Lignes citées : ce commit.
@@ -178,7 +178,7 @@ de 83-4a, `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et `VAT_FORM_CORRECTION_NEGATIVE`,
 n'y renvoie pas. Un
 code inconnu de la table (code ajouté au serveur sans libellé, cas que G33 (f) interdit) s'affiche sous son code brut,
 jamais masqué ; le titre d'un code s'obtient par la fonction exportée `vatFormWarningTitle(code)` (table
-`VAT_FORM_WARNING_LABELS`, clé `vat-form-warning-<suffixe>`), que 83-3b réemploie. **Ordre de développement C-0-9** : 83-4a est développée **avant** 83-2b (83-1a, 83-1b, 83-2a, 83-4a, 83-2b) ; à
+`VAT_FORM_WARNING_LABELS`, elle aussi **exportée** (AC-12), clé `vat-form-warning-<suffixe>`), que 83-3b réemploie. **Ordre de développement C-0-9** : 83-4a est développée **avant** 83-2b (83-1a, 83-1b, 83-2a, 83-4a, 83-2b) ; à
 l'étape 0, `CodeAvertissementFormulaire::ALL` compte donc **huit** codes (les six de 83-1a AC-9 et, de 83-4a,
 `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et `VAT_FORM_CORRECTION_NEGATIVE`, dont 83-4a AC-10 pose les titres
 `vat-form-warning-non-deductible-not-split` et `vat-form-warning-correction-negative` aux catalogues) et la table
@@ -440,7 +440,8 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
   décompte se choisit par année de TVA et numéro de période, non par exercice et dates (`reports-url.ts`,
   `ClassicTab`, exige `fiscalYearId`) ; l'Epic 84 (décomptes déposés) y trouvera sa place. Alternative : onglet
   *TVA* refait dans les Rapports (sélecteur étranger aux autres onglets).
-- **C-2-9** — Période par défaut : la dernière close disponible ; sinon la dernière disponible ; sinon (validation P1)
+- **C-2-9** — Période par défaut : la dernière close disponible de l'année la plus récente qui en porte une (recherche
+  année par année, arrêtée à la première, AC-3) ; sinon la dernière disponible ; sinon (validation P1)
   la dernière période commencée de l'année la plus récente non future, affichée avec son motif. Alternative : la
   période du jour (toujours provisoire, rarement celle qu'on déclare).
 - **C-2-13** — Libellés : `vat-codes-box-*` réemployées pour les chiffres d'un code (par `formBoxLabel`),
@@ -610,3 +611,15 @@ Voir la fiche mère.
   (nombre, par `CARDINALITES` lue de `VAT_FORM_WARNING_LABELS` exportée). Valeurs grepées (`qui répond`, `(83-4a)
   ajoute`, `six`, `huit`) : seules restent les entrées historiques du Change Log. Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p5.md`. Statut laissé `drafted` (un MEDIUM : une passe de plus).
+- 2026-12-06 — **Validation P6 (ciblée sur la P5)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `fb266a206`, relues au code de la tête et contre 83-1b, C-2-9 et la garde `i18n-keys.test.ts`) : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation, tous remédiés. Justes et cohérentes : règle d'arrêt (année portant une
+  période `available` et `provisional: false`, repli provisoire retenu en chemin, second repli sans période disponible ;
+  accord avec l'AC-3, C-2-9 et l'E2E de l'AC-14, qui calcule la règle sur deux années) et ses deux tests (AC-2, table
+  des tests) ; résidu de l'AC-12 (« story postérieure ») ; repli `ALL` à six étendu à `MOTIFS_DYNAMIQUES` (AC-6, AC-12 ;
+  T0 en huit) ; `CARDINALITES['vat-form-warning-']` par `Object.keys(VAT_FORM_WARNING_LABELS).length`, patron relu à
+  `i18n-keys.test.ts:1715-1729` et test `:2038-2044` (compare la longueur de la table en dur à la cardinalité). LOW :
+  C-2-9 muet sur la recherche année par année ; l'exportation de `VAT_FORM_WARNING_LABELS` (nécessaire à la garde) dite
+  seulement à l'AC-12, non à l'AC-6 — remédiés. Valeurs grepées (`s'arrête`, `qui répond`, `six`, `huit`,
+  `CARDINALITES`) : seules restent les entrées historiques du Change Log. Rapport :
+  `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p6.md`. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
