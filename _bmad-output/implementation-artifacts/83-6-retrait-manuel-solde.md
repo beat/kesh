@@ -1,6 +1,6 @@
 # Story 83-6 — L'ancien rapport retiré, le manuel achevé, le solde de l'epic
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 40f1fe303 ; le code est
 celui de 7e80b426e : aucun commit hors `_bmad-output/` depuis). Regroupe l'ex-83-2c (retrait de l'ancien rapport,
@@ -99,13 +99,13 @@ code à l'étape 0) :
 | `kesh-api/tests/vat_report_e2e.rs` | **supprimé** (AC-3 avant) |
 | `kesh-api/tests/services_motif.rs` : `Svc::Tva` (`enum Svc` `:312`), lignes 9 et 10 de `TABLE_DES_TRACES` (`:468-485`, `report_type: "vat"`), l'entrée `Svc::Tva` de `SERVICES` (`:840`, `[Svc; 9]` à la tête de cette fiche — 83-1b y ajoute `Svc::FormulaireTva` et 83-3a `Svc::ConcordanceTva` : la taille se **relit** au code, jamais « 9 → 8 »), bras `:731`, `:1132`, contrôle AC9 (a) `:1664-1673`, en-tête « dix-huit handlers » (`:4`) et commentaire des fixtures (`:9-11`, si la facture et l'écriture d'impôt préalable ne servaient qu'à la TVA), assertion des effectifs (`:786`, `:797`, « dix-neuf lignes pour dix-huit couples » à la tête, déjà relevée par 83-1b, 83-2a et 83-3a) et doc `:1809` (« les dix-neuf lignes (donc les huit émetteurs) » : les **émetteurs** aussi se recomptent) | retirés ; numéros des lignes suivantes, taille de `SERVICES`, effectifs de l'assertion et décomptes des commentaires **recomptés** depuis la table (`grep -cE '^        num: [0-9]+,'`), jamais décrémentés de confiance |
 | `kesh-api/tests/reports_e2e.rs:2682-2696` (boucle `for route in ["vat"]`) et commentaire `:2645` | retirés |
-| `kesh-i18n` : `reports-vat`, `reports-vat-column-rate`, `-column-base-ht`, `-column-vat-due`, `-total-base-ht`, `-recoverable`, `-balance`, `-write-off-title`, `-total-write-off`, `-due-net`, `-reconciliation-warning`, `reports-filename-vat`, **et `reports-nav-vat-accounts`** (« Comptes au grand livre : », Story 55-2 AC-6, lue par le seul `VatReportView.svelte:145` ; fr-CH `messages.ftl:4739`, avec son commentaire d'en-tête `:4738`) — quatre catalogues | retirées (13 × 4 = 52 lignes, recomptées par `grep -c` sur les quatre fichiers) ; aucune autre clé `reports-*` touchée : `reports-error-no-entries-in-period`, lue aussi par quatre autres vues, **reste** ; le commentaire historique de `i18n-keys.test.ts:1280`, qui nomme `reports-nav-vat-accounts`, reste |
+| `kesh-i18n` : `reports-vat`, `reports-vat-column-rate`, `-column-base-ht`, `-column-vat-due`, `-total-base-ht`, `-recoverable`, `-balance`, `-write-off-title`, `-total-write-off`, `-due-net`, `-reconciliation-warning`, `reports-filename-vat`, **et `reports-nav-vat-accounts`** (« Comptes au grand livre : », Story 55-2 AC-6, lue par le seul `VatReportView.svelte:145` ; fr-CH `messages.ftl:4739`, avec son commentaire d'en-tête `:4738`) — quatre catalogues | retirées (13 × 4 = 52 lignes, recomptées par `grep -c` sur les quatre fichiers), **avec le commentaire d'en-tête du groupe** `# Rapport TVA (Story 11-2)` (fr-CH `messages.ftl:2380`, que la quatrième commande de l'AC-9 rendrait sinon ; à chercher dans les trois autres catalogues, où il n'existe pas à la tête de cette fiche) ; aucune autre clé `reports-*` touchée : `reports-error-no-entries-in-period`, lue aussi par quatre autres vues, **reste** ; le commentaire historique de `i18n-keys.test.ts:1280`, qui nomme `reports-nav-vat-accounts`, reste |
 | `frontend/src/lib/features/reports/VatReportView.svelte`, `VatReportView.test.ts` | **supprimés** |
 | `reports.api.ts` : import `VatReportDto`, `getVatReport`, cas `'vat'` d'`isReportEmpty`, union du paramètre, `TYPE_SLUGS_FALLBACK.vat` | retirés |
 | `reports.types.ts` : `VatReportRow`, `VatWriteOffRow`, `VatReportDto`, `'vat'` de `ReportType` | retirés |
 | `reports-url.ts` : `'vat'` de `REPORT_TABS`, `ClassicTab`, `CLASSIC`, commentaire « Les neuf onglets » | retirés, commentaire à « huit » |
 | `routes/(app)/reports/+page.svelte` : import de la vue, `getVatReport`, `VatReportDto`, réglages de facturation lus pour l'onglet TVA (`vatSettings`, `vatSettingsRequested`, `vatAccounts`, `accountRefOf` s'il ne sert plus), état `vatReport`, cas `'vat'` du chargement, de `hasReport` et de la période, onglet `{ id: 'vat', … }`, rendu `VatReportView` | retirés ; **redirection** AC-4 ajoutée |
-| tests Vitest : `reports-url.test.ts` (« les neuf onglets » `:118` → huit ; `:68-69`, « mutation tuée : la validation de fy », qui passe par `tab=vat&fy=…` → réécrit sur un autre onglet classique, `tab=journals`, la mutation visée restant tuée), `reports.api.groupes.test.ts:128` (`'vat'` retiré de la boucle), `routes/(app)/reports/reports-page.test.ts:51`, `reports-page-55-2.test.ts` (mock `getVatReport`, fixture `tva`, son cas) | ajustés ; tout test dont l'**unique** objet était l'onglet TVA est supprimé et nommé au Change Log |
+| tests Vitest : `reports-url.test.ts` (« les neuf onglets » `:118` → huit ; `:68-69`, « mutation tuée : la validation de fy », qui passe par `tab=vat&fy=…` → réécrit sur un autre onglet classique, `tab=journals`, la mutation visée restant tuée), `reports.api.groupes.test.ts:128` (`'vat'` retiré de la boucle), `routes/(app)/reports/reports-page.test.ts:51`, `reports-page-55-2.test.ts` (mock `getVatReport`, fixture `tva`, et le **bloc entier** `describe('TVA — les comptes désignés…')`, `:352-418`, six cas dont les cinq autres ouvrent `tab=vat` ou l'onglet *TVA* ; le premier, « aucune lecture des réglages tant qu'aucun décompte n'est affiché », passerait à vide une fois la lecture retirée de la page : supprimé aussi, non gardé — précisé à la validation P4) | ajustés ; tout test dont l'**unique** objet était l'onglet TVA est supprimé et nommé au Change Log |
 | `lib/shared/i18n-keys.test.ts:1587`, `:1778` (listes `reports-filename-`) ; `sitesTotal` | `'vat'` retiré ; `sitesTotal` **recompté** depuis la source, et de même tout compteur voisin que la garde relève (`sitesNonResolus`, `relais` du même fichier ; `CANDIDATES_ATTENDUES` de `i18n-libelle-en-dur.test.ts`) ; le commentaire historique `:456` reste |
 | `lib/features/reconciliation/CancelReconciliationDialog.svelte:255` (commentaire citant `vat_report.rs`) | réécrit : le décompte lit le grand livre codé |
 | E2E `tests/e2e/reports.spec.ts:50` (« 9 tabs ») ; `:194-248` (aide `createValidatedInvoiceWithVatViaApi` et test 18-1f AC2) | 8 onglets ; aide et test supprimés (l'aide n'a pas d'autre appelant : 2 occurrences, définition et appel) |
@@ -244,7 +244,14 @@ verdict (juste / corrigée / retirée). Le § couvre au moins, chacun **une fois
   83-4a), bloquant ou non, et ce que l'utilisateur en fait ; **et de même** chaque avertissement et chaque refus
   propres au fichier XML que 83-5b définit (à la fiche 83-5b : `VAT_XML_PERIOD_PROVISIONAL`,
   `VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER`, `VAT_XML_FORM_NOT_FILEABLE`, `VAT_XML_REJECTED`,
-  `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` — la liste se relit au code livré) ; un avertissement ou un refus de ces
+  `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` — la liste se relit au code livré), **plus les trois codes de Kesh du refus
+  `422 VAT_XML_REJECTED`** (`KESH_AMOUNT_NOT_IN_CENTS` : un chiffre à fractions de centime, jamais arrondi ;
+  `KESH_RATE_NOT_IN_HUNDREDTHS` ; `KESH_UID_FORMAT`) **et les douze `FindingCode` de la crate** (`kesh-vat/src/checks.rs:159` :
+  forme, TVA-0003, -0005, -0006, -0007, chiffre de contrôle de l'UID, activité, méthode forfaitaire avant 2025, taux
+  en double, 383 de taux différents, faux écart 500/510, calcul non représentable — liste relue au code livré, non
+  recopiée de cette ligne ; un code de plus s'ajoute) ; la limite que les refus de la conversion précèdent ceux de la
+  crate (un fichier qui cumule les deux rend d'abord les premiers) se dit aussi (reprise croisée de 83-5b, AC-5, P2 ;
+  précisé à la validation P4) ; un avertissement ou un refus de ces
   listes absent du § est un défaut de l'AC (inventaire par la liste, non par lecture) ;
 - le détail d'un chiffre et le lien vers l'écriture ; les lignes non comptées ;
 - les exports PDF (langue de la société, C-2-3) et CSV (une ligne par contribution), le nom de fichier ;
@@ -350,7 +357,8 @@ contre-prestations reçues. Il n'existe **aucun** manuel DE, IT ou EN (`docs/man
    `83-3b`, `83-4a`, `83-5a`, `83-5b` (et de cette story pour ses parties A et B), et les constats tracés pendant
    l'epic (« on trace toujours ») : tout LOW **hors périmètre** renvoyé en issue, et tout constat ouvert en issue
    pendant l'epic. Ni la dette d'un autre epic, ni une issue antérieure à l'Epic 83, ni l'issue de dette que
-   l'AC-3 peut ouvrir.
+   l'AC-3 ouvre, ni celle que C-6-7 ouvre pour le repli du routeur (la seconde change le comportement de toutes les
+   routes : exclue d'office par le 2 ci-dessous ; précisé à la validation P4).
 2. **Exclus d'office** : ce qui exige une migration, un changement de contrat de l'API, un module hors des six de
    la dérogation, ou une décision produit ouverte (une question `Q-…` du registre).
 3. **Ordre** : un comportement faux visible (`bug`) avant un test manquant, une dette de code ou une phrase de
@@ -586,3 +594,23 @@ partie C (une ligne par correctif). 83-5a n'a pas de note propre (crate interne)
   cas ; (L6) C-6-7 : le point du repli non traité s'ouvre en issue (« on trace toujours »). Symptômes grepés dans la
   fiche (`258`, `269-279`, `settings/invoicing`, `si aucun autre lecteur`) : seul reste l'entrée datée de la P2,
   laissée telle quelle. Rien à reporter à une autre fiche. Statut : `drafted` (un MEDIUM remédié : passe suivante).
+- 2026-12-06 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle A ; contexte frais ; une lentille : le
+  commit de la validation P3). **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW.** Remédiations de la P3 relues au code et
+  jugées justes : montage (b) de l'AC-1 (`service_statique`, `lib.rs:302-304` : `ServeDir` avec `fallback(ServeFile)`
+  rend `200` et non `404` ; précédent `mcp_transport_e2e.rs:297`, `INDEX_HTML` à `tests/common/mcp.rs:41`,
+  `static_dir()` à `:195`), numéros de `invoice-write-off.spec.ts` (`:259-268` ; reste `:270-277`, relus), troisième
+  commande de l'AC-9 rejouée (ne rend que des sites retirés par l'AC-2 : `reports.spec.ts`, `reports-navigation.spec.ts`,
+  `invoice-write-off.spec.ts`, la vue et ses tests, `reports-page-55-2.test.ts` ; aucune clé `invoices-settings-vat-accounts-*`),
+  première et seconde commandes de l'AC-9 et de l'AC-14 rejouées (chaque fichier rendu est dans l'AC-2 ; les deux
+  commentaires de `i18n-keys.test.ts`, `:456` et `:1280`, sont les seuls restes admis de ce fichier), listes des
+  fiches 83-2b à 83-5b (aucun identifiant du motif), treize clés par catalogue, trente-cinq tests supprimés recomptés
+  (12 + 7 + 7 + 10 − 1). LOW remédiés : (L1) le bloc `describe('TVA — les comptes désignés…')` de
+  `reports-page-55-2.test.ts` (`:352-418`, six cas) était réduit à « son cas » : la fiche l'écrit entier, dont le
+  premier cas qui passerait à vide ; (L2) AC-15 disait « l'issue de dette que l'AC-3 peut ouvrir » alors que la P3 la
+  rend inconditionnelle, et n'excluait pas l'issue du repli de C-6-7, déclarée hors plafond par C-6-7 : les deux
+  nommées ; (L3) le commentaire d'en-tête `# Rapport TVA (Story 11-2)` (fr-CH `messages.ftl:2380`) restait après le
+  retrait des clés et serait rendu par la quatrième commande de l'AC-9 : ajouté à la ligne i18n de l'AC-2 ; (L4) reprise
+  croisée de 83-5b (« 83-6 AC-5 : les trois codes `KESH_*` et les douze `FindingCode` ») : AC-10, puce du XML, complété
+  (les douze variantes de `FindingCode` comptées à `checks.rs:159`) et limite de l'ordre conversion puis crate. Symptômes
+  grepés dans la fiche (`peut ouvrir`, `son cas`, `si aucun autre`, `:258`) : les restes sont des entrées datées du
+  Change Log, laissées. Rien à reporter à une autre fiche. Statut : `ready-for-dev` (aucun finding au-dessus de LOW).
