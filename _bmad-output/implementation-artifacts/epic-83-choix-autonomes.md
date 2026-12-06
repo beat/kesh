@@ -120,6 +120,75 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-1-24** (fiche 83-1, validation P2) — « Une inscription couvre ce jour » s'extrait de `statut_a_la_date` en une
   fonction partagée ; `year_not_set` et `not_registered` reprennent les chaînes de `MotifNonAssujetti`.
 
+- **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
+  E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies
+  en une story, **83-3b — Concordance et corrections à l'écran** (`83-3b-concordance-corrections-ecran.md`), qui
+  dépend de 83-2, 83-3a et 83-4a ; les deux anciens fichiers sont retirés. Motif : la borne de dix stories de l'epic
+  (les découpages préventifs de 83-1, 83-3 et 83-4 la portaient à onze) et les fichiers communs aux deux (vue du
+  décompte, catalogues, section du manuel). Cinq modules, au seuil de la règle de splitting. Réversible tant que rien
+  n'est développé.
+- **C-3-1** (fiche 83-3) — Découpage en 83-3a (serveur) et 83-3b (écran) ; la section d'écran de la concordance est à
+  83-3b, non à 83-2 ; un seul point de contact avec la page de 83-2 (import et balise). Alternative : section
+  dessinée par 83-2 (attente de la route, composant écrit à deux). Réversible.
+- **C-3-2** (fiche 83-3) — Le membre « grand livre » se lit par une requête propre, indépendante du formulaire (aucun
+  filtre partagé, défaut de #392) : toutes les lignes des comptes de rôle `VatPayable` et `VatRecoverable` (archivés
+  compris), plus les lignes de code `CH` hors de ces comptes, des écritures de la période calendaire.
+- **C-3-3** (fiche 83-3) — La concordance s'explique ligne par ligne : différence (grand livre − formulaire) = Σ des
+  effets des écarts, au centime, sur chaque côté (invariant testé en propriété) ; un résidu est un invariant rompu
+  (`500`, journalisé), non un écart. Réversible : fonction pure.
+- **C-3-4** (fiche 83-3) — Liste fermée de cinq genres d'écart (`GenreEcartConcordance::ALL`) ; les deux genres du
+  milieu (TVA codée du mauvais côté, ligne codée non comptée) ne sont pas nommés par la conception, mais l'invariant
+  de C-3-3 les exige.
+- **C-3-5** (fiche 83-3) — Écriture de décompte d'une autre période : prévue sans être inventée ; en 83-3 elle se
+  liste comme ligne sans code sur un compte de TVA ; l'Epic 84 ajoutera un sixième genre.
+- **C-3-6** (fiche 83-3) — Comptes différés non lus (mode reçu refusé par le formulaire ; rapprochement à l'Epic 87) ;
+  une ligne de rôle différé sur un compte de TVA suisse est « codée non comptée ».
+- **C-3-7** (fiche 83-3) — Comptes étrangers jamais lus ; une ligne de code étranger sur un compte de TVA suisse est
+  « codée non comptée », motif `foreign_code`.
+- **C-3-8** (fiche 83-3) — Bornée aux années assujetties réglées : la concordance hérite des refus du formulaire de
+  83-1, sans code d'erreur neuf ; mouvement lu sur la période calendaire, une ligne d'un jour non inscrit est un
+  écart.
+- **C-3-9** (fiche 83-3) — L'écart base × taux réemploie `avertissements_du_groupe` (rendue publique) ; effets nuls ;
+  statut `amount_deviations_only` s'il n'y a que de tels écarts. Alternative : recoder la comparaison (DRY, écartée).
+- **C-3-10** (fiche 83-3) — Comptes désignés : la concordance ne lit que les comptes de rôle et signale
+  (`designatedAccountMismatches`) un compte désigné qui n'est pas celui du rôle, sans changer ses chiffres.
+- **C-3-11** (fiche 83-3) — Trace `report.generated`, `report_type` `vat-concordance`, exigences du formulaire ; pas
+  d'outil MCP.
+- **C-3a-1** (fiche 83-3a) — Écarts rangés dans l'ordre de la lecture (date, numéro, `entry_id`, `line_order`), l'écart
+  de mouvement d'une ligne avant son écart base × taux. Réversible : un tri.
+- **C-3a-2** (fiche 83-3a) — Le test réécrit s'appelle `credit_note_vat_seen_by_concordance` (l'ancien nom décrit le
+  défaut) ; son commentaire de tête cite l'ancien nom et #392.
+- **C-3a-3** (fiche 83-3a) — Les e2e posent par SQL direct les états que l'API refuse (rôle de compte changé après
+  coup, code `DE` sur un compte de TVA suisse) : chemins réels qu'aucun geste de l'API ne fabrique.
+- **C-3b-1** (fiche 83-3b) — La section de concordance se charge après le formulaire, par sa propre requête (second
+  rapport tracé). Alternative : un seul appel (contrat plus lourd, trace confondue). Réversible.
+- **C-3b-2** (fiche 83-3b) — Les écarts ne se regroupent pas par document à l'écran : une ligne par ligne d'écriture.
+  Réversible : regroupement d'affichage.
+- **C-3b-3** (fiche 83-3b, regroupement) — Clés neuves préfixées `vat-form-` (`vat-form-concordance-*`, et non
+  `vat-concordance-*`) : la section vit dans `lib/features/vat-form/`, dont la règle de propriété des clés
+  (`lint-i18n-ownership.js`, dossier à tiret) n'admet que `vat-form-*`. Alternative : un dossier à part. Réversible.
+- **C-4-1** (fiche 83-4) — Découpage 83-4a (serveur) / 83-4b (écran, PDF, manuel), par les dépendances (83-5b n'attend
+  que le serveur) ; 83-4b regroupée depuis dans 83-3b (C-0-7). Réversible.
+- **C-4-2** (fiche 83-4) — Le motif d'une correction est le libellé de l'écriture, obligatoire partout ; ni champ neuf
+  (migration exclue), ni refus neuf, ni avertissement « sans motif » (impossible).
+- **C-4-3** (fiche 83-4) — La part non déductible au formulaire est une information attendue (`tva_attendue`,
+  `scinder_tva`), à côté de l'impôt préalable déduit ; aucun chiffre ne change.
+- **C-4-4** (fiche 83-4) — L'avertissement « non scindé » ne vise que l'excès de déduction (au-delà de la tolérance de
+  81-4b) ; non bloquant ; un défaut de déduction relève de la concordance.
+- **C-4-5** (fiche 83-4) — À la concordance, l'attendu côté impôt préalable d'un code partiellement déductible est sa
+  part déductible, comme à la saisie.
+- **C-4-6** (fiche 83-4) — Sens 410 = débit − crédit, 415 et 420 = crédit − débit, confirmés par la formule du
+  formulaire ; un chiffre de correction négatif est averti, non refusé.
+- **C-4-7** (fiche 83-4a) — La liste des corrections est une entrée par (écriture, chiffre, code), dérivée des `lines`
+  contributives : le motif est celui de l'écriture. Réversible.
+- **C-4-8** (fiche 83-4a) — Unités de comparaison de 81-4b reprises ; tolérance extraite en une fonction publique
+  unique (`tolerance_de_comparaison`), sans changer le comportement de 81-4b.
+- **C-4-9** (fiche 83-4a) — Taux absent à la date : champs attendus à `null`, sans avertissement neuf.
+- **C-4-10** (fiche 83-4a) — Les deux avertissements neufs sont non bloquants (`blocking: false`).
+- **C-4-11** (fiche 83-4b, reprise par 83-3b) — La section part non déductible ne s'affiche que si elle a du contenu,
+  au PDF comme à l'écran.
+- **C-4-12** (fiche 83-4b, reprise par 83-3b) — Le motif s'affiche en entier, à la ligne, jamais tronqué.
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
@@ -151,3 +220,19 @@ produit sont écrites à part, et le développement suit la proposition de la co
   chiffre et le taux de la date de l'écriture (303, 8,1 %) alors que sa TVA est à 7,7 % : le 500 reste juste, la ligne
   303 et le XML (base × taux) non. Le formulaire depuis 2024 porte-t-il encore 302/312/342, et la diminution doit-elle
   suivre le taux de l'opération d'origine ? À trancher avant 83-5b.
+- **Q-3-1** (fiche 83-3) — Écriture de décompte de la même période (Epic 84) : l'exclure du membre grand livre ou la
+  lister ? Suivi en 83-3 : rien (elle n'existe pas) ; à trancher au kickoff de l'Epic 84.
+- **Q-3-2** (fiche 83-3) — La part déductible lue est celle du code aujourd'hui : un changement après coup fait
+  apparaître des écarts base × taux sur les écritures passées. Dater la part ? Suivi : part du code.
+- **Q-3-3** (fiche 83-3) — L'écriture du bilan d'ouverture porte, sans code, le solde reporté de la TVA due : écart
+  « sans code » dans la première période assujettie. L'écarter ? Suivi : listée.
+- **Q-3-4** (fiche 83-3) — Jusqu'à l'Epic 85, toute facture et tout avoir écrivent une TVA sans code : écarts « sans
+  code » tant que non recodés (Epic 82) ; l'écran le dit en une phrase. Regroupement par document voulu ? Suivi :
+  non (C-3b-2).
+- **Q-4-1** (fiche 83-4) — Un champ « motif » distinct du libellé ? Suivi : le libellé suffit.
+- **Q-4-2** (fiche 83-4) — L'excès de déduction doit-il bloquer le XML (83-5b) ? Suivi : non bloquant.
+- **Q-4-3** (fiche 83-4) — Un chiffre 410, 415 ou 420 négatif : déclaré négatif, ou reporté en sens inverse ? Suivi :
+  montré tel quel, averti.
+- **Q-4-4** (fiche 83-4) — Scission des acquisitions partiellement déductibles à la saisie : dans quel epic ?
+- **Q-4-5** (fiche 83-4a) — `nonDeductible` doit-il porter un total général ? Suivi : non, l'écran peut le sommer
+  (83-3b).

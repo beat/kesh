@@ -17,7 +17,8 @@ au-delà de la part déductible**,
 afin de **justifier mes corrections et de ne pas sur-déduire sans le voir** (art. 29 à 33 LTVA, #393).
 
 - Fille **serveur** de 83-4 (fiche mère : contexte établi au code, choix C-4-1 à C-4-6, questions Q-4-1 à Q-4-4,
-  limites, ce qui reste ouvert de #393). Écran et PDF : 83-4b.
+  limites, ce qui reste ouvert de #393). Écran et PDF : 83-3b (`83-3b-concordance-corrections-ecran.md`, ex-83-4b
+  regroupée avec l'écran de la concordance, C-0-7).
 - **Issue** : commits `refs #393` ; aucune fermeture (#393 reste ouverte, mère § « Ce qui reste ouvert »).
 - **Aucune migration**, aucune route neuve, **aucun chiffre du formulaire ne change** : la story ajoute des champs
   d'information et deux avertissements non bloquants au `FormulaireTva` de 83-1.
@@ -205,7 +206,7 @@ Modules : `kesh-core`, `kesh-api` (tests seulement), `docs/`, et au besoin `kesh
 | 83-3 | la concordance juge l'écart base × taux par une fonction partagée, à laquelle l'AC-7 impose la part déductible ; un fichier de tests e2e de la concordance où ajouter les deux cas | fiche à écrire |
 | 83-2 | si l'écran tient une liste close des codes d'avertissement (test de parité), T6 y ajoute les messages | fiche à écrire |
 | 83-5b | lit `figures` pour 410, 415, 420 ; **ignore** `corrections` et `nonDeductible` (information, absente du XML eCH-0217) ; ne refuse pas le XML pour les deux avertissements neufs (non bloquants) | backlog |
-| 83-4b | affiche `corrections`, `nonDeductible` et les deux avertissements (écran, PDF) | drafted |
+| 83-3b (ex-83-4b, C-0-7) | affiche `corrections`, `nonDeductible` et les deux avertissements (écran, PDF) | drafted |
 | 81-4b, 81-5a | `scinder_tva`, `tva_attendue`, règle des unités et tolérance (`avertissements_du_groupe`) ; plan du bouton de scission | done, fusionnées |
 | 81-1a, 81-1c | `deductible_pct` et sa règle ; codes de correction du jeu suisse | done, fusionnées |
 
@@ -235,7 +236,7 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   signalent déjà).
 - **C-4-10** — Les deux avertissements neufs sont non bloquants (`blocking: false`).
 - **Q-4-5** — `nonDeductible` doit-il aussi porter un total général (somme des parts non déductibles attendues) ?
-  Suivi : non, l'écran peut le sommer (83-4b).
+  Suivi : non, l'écran peut le sommer (83-3b, ex-83-4b).
 
 ## Dev Agent Record
 

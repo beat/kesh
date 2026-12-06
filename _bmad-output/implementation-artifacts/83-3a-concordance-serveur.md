@@ -15,7 +15,7 @@ afin qu'**aucune TVA ne passe d'un membre à l'autre sans être nommée** (#392)
 
 - Epic **83**, story **3.3** de la conception, partie serveur. Fiche mère : `83-3-concordance.md`.
 - **Issues** : la PR de l'epic portera `closes #392` ; les commits de la story portent `refs #392`.
-- **Aucune migration**, aucun écran, aucune clé i18n (l'écran est 83-3b).
+- **Aucune migration**, aucun écran, aucune clé i18n (l'écran est 83-3b, `83-3b-concordance-corrections-ecran.md`).
 - **Contrat de l'API** : une route **neuve** en lecture, `GET /api/v1/vat-periods/{year}/{period}/concordance`.
 
 ## Critères d'acceptation
@@ -329,7 +329,7 @@ Modules : `kesh-core`, `kesh-db`, `kesh-api`, `docs/` — quatre, sous le seuil.
 | **83-1** | (1) `kesh-core/src/accounting/vat_form.rs` : `FormulaireTva` avec `totals.taxDue`, `totals.inputTax`, `lines[*]` (`lineId`, `contributions: [{ box, rate, part, amount }]`), `warnings[*]` (`code`, `lineId`), `period` (bornes calendaires, `provisional`) ; `EntreeFormulaire` (réglage, inscriptions, codes `CodeDuFormulaire` qui portent ou construisent un `CodeLu`, taux `TauxParDate` par (catégorie, date)) ; `calculer_formulaire` pure ; constantes nommées 400, 405, 410, 415, 420 et `CHIFFRE_PREALABLE_DES_ACQUISITIONS` ; (2) l'AC-10 bis de 83-1 (toute ligne `tax` `CH` a une contribution ou un avertissement) et l'AC-13 (Σ contributions = chiffre) ; (3) `kesh-api` : `formulaire_tva(acces, lecture, year, period)` dans `services/`, et **une variante qui rend aussi l'entrée** — `formulaire_tva_et_entree(…) -> Result<(EntreeFormulaire, FormulaireTva), AppError>`, dont `formulaire_tva` est l'enveloppe ; si 83-1 ne l'a pas, 83-3a la crée par extraction, sans changer le comportement de `formulaire_tva` ; (4) `EXIGENCES_FORMULAIRE_TVA` ; (5) la variante de `DetailsTrace` du formulaire **paramétrée par son `report_type`** (sinon 83-3a lui ajoute ce champ, `vat-form` gardé pour le formulaire) ; (6) `routes/vat_periods.rs` et le montage des routes `vat-periods` ; (7) les refus `VAT_FORM_UNAVAILABLE`, `VAT_PERIOD_NOT_FOUND` ; (8) la fixture e2e d'une année réglée et d'une inscription | drafted, validation P1 faite |
 | **83-2** | retire `GET /api/v1/reports/vat`, son export, `kesh-report/src/vat_report.rs` et `tests/vat_report_reconciliation.rs` (donc l'ancien `credit_note_excludes_vat_from_report`) ; **ne dessine aucune concordance** (C-3-1) | backlog |
 | **83-4** | ajoutera motifs et part déductible aux 410/415/420 ; la concordance lit leurs contributions par `effet_sur_les_totaux` sans changement ; la part déductible datée (Q-3-2) est son affaire | backlog |
-| **83-3b** | lira `ConcordanceTva` telle que l'AC-9 la décrit (noms de champs et listes fermées = contrat) | drafted |
+| **83-3b** (`83-3b-concordance-corrections-ecran.md`, regroupée avec l'écran de 83-4, C-0-7) | lira `ConcordanceTva` telle que l'AC-9 la décrit (noms de champs et listes fermées = contrat) | drafted |
 | 81-4b | `avertissements_du_groupe`, `tva_attendue`, rang 6, scission | done, fusionnée |
 | 81-3, 81-1c | réglages, inscriptions, juridiction, rôles `Foreign*` | done, fusionnées |
 | Epic 84 | ajoutera le genre « écriture de décompte d'une autre période » (C-3-5, Q-3-1) | à venir |

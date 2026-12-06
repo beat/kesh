@@ -4,7 +4,8 @@ Status: split
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (Epic 81 fusionné, tête
 7e80b426e ; 83-1 rédigée et en validation, non développée). Contexte relu au code de cette tête ; les numéros de
-ligne cités sont ceux de ce commit. Découpée dès la fiche en 83-4a (serveur) et 83-4b (écran, PDF, manuel). -->
+ligne cités sont ceux de ce commit. Découpée dès la fiche en 83-4a (serveur) et 83-4b (écran, PDF, manuel). Le 2026-12-06, la fille 83-4b a été regroupée
+avec la fille d'écran de 83-3 en `83-3b-concordance-corrections-ecran.md` (C-0-7). -->
 
 ## Story
 
@@ -26,7 +27,7 @@ entier sur un code qui ne l'est qu'en partie** (art. 29 à 33 LTVA, #393).
 | Fille | Contenu | Modules | Dépend de |
 |---|---|---|---|
 | **83-4a** — `83-4a-corrections-impot-prealable-serveur.md` | calcul pur : liste des corrections et de leur motif, part non déductible par code, avertissements ; champs neufs de `FormulaireTva` ; concordance sans faux écart ; `docs/api-external.md` | `kesh-core`, `kesh-api` (tests e2e), `kesh-db` (seulement si la lecture des taux de 83-1 ne couvre pas les codes d'achat), docs | 83-1, 83-3 |
-| **83-4b** — `83-4b-corrections-impot-prealable-ecran-pdf.md` | écran du formulaire et PDF : motifs au détail des 410, 415, 420, section « part non déductible », avertissements traduits ; manuel utilisateur | `frontend`, le module du PDF de 83-2 (`kesh-report` ou `kesh-api`), catalogues i18n, `docs/manual` | 83-4a, 83-2 |
+| **83-3b** (ex-83-4b, regroupée, C-0-7) — `83-3b-concordance-corrections-ecran.md` | écran du formulaire et PDF : motifs au détail des 410, 415, 420, section « part non déductible », avertissements traduits ; manuel utilisateur — avec la section « Concordance » de 83-3 | `frontend`, `kesh-report` et `kesh-api` (PDF), catalogues i18n, `docs/manual` | 83-4a, 83-3a, 83-2 |
 
 **Motif du découpage.** Le compte des modules de la story entière (cinq : `kesh-core`, `kesh-api`, `kesh-report`,
 `frontend`, catalogues, plus `kesh-db` au besoin) touche le seuil de la règle ; surtout, les deux moitiés n'ont pas
@@ -68,15 +69,15 @@ Aucun cycle de dépendance Cargo, chaque fille se teste seule (C-4-1).
 
 ## Ce que la story ajoute (réparti entre les filles)
 
-- **Motif** (83-4a, 83-4b) : le motif d'une correction est **le libellé de l'écriture**, déjà obligatoire ; aucun
+- **Motif** (83-4a, 83-3b) : le motif d'une correction est **le libellé de l'écriture**, déjà obligatoire ; aucun
   refus neuf, aucune colonne neuve (C-4-2). Le formulaire porte la liste des corrections (une par écriture et chiffre,
   avec son motif) ; l'écran et le PDF l'affichent au détail des 410, 415, 420.
-- **Part non déductible par code** (83-4a, 83-4b) : information, sans effet sur aucun chiffre — base, part
+- **Part non déductible par code** (83-4a, 83-3b) : information, sans effet sur aucun chiffre — base, part
   déductible et part non déductible **attendues** par `tva_attendue` / `scinder_tva` (les fonctions de la saisie et du
   contrôle, aucun calcul divergent), et impôt préalable effectivement déduit (C-4-3).
 - **Concordance** (83-4a) : la part non déductible portée à la charge n'est pas un écart ; l'écart base × taux d'un
   code partiellement déductible se juge sur la part déductible, par la même fonction (C-4-5).
-- **Avertissements** (83-4a, 83-4b) : impôt préalable déduit au-delà de la part déductible d'un code à
+- **Avertissements** (83-4a, 83-3b) : impôt préalable déduit au-delà de la part déductible d'un code à
   `deductible_pct` < 100 (la part non déductible n'a pas été scindée) ; chiffre 410, 415 ou 420 négatif sur la
   période. « Correction sans motif » ne peut pas se produire (libellé obligatoire) : pas d'avertissement (C-4-2).
 
@@ -102,7 +103,7 @@ l'orchestrateur à la PR de l'epic.
 
 À reporter au registre `epic-83-choix-autonomes.md` par l'orchestrateur (cette fiche n'y écrit pas).
 
-- **C-4-1** — Découpage 83-4a (serveur) / 83-4b (écran, PDF, manuel), par les dépendances (83-5b n'attend que la
+- **C-4-1** — Découpage 83-4a (serveur) / 83-4b (écran, PDF, manuel ; regroupée depuis dans 83-3b, C-0-7), par les dépendances (83-5b n'attend que la
   moitié serveur). Alternative : une seule story (cinq modules, au seuil). Réversible.
 - **C-4-2** — Le motif d'une correction est le **libellé de l'écriture**, obligatoire partout (validation et
   contrainte de base). Pas de champ neuf (une colonne serait une migration, exclue de l'epic), pas de refus neuf, pas
@@ -130,9 +131,13 @@ l'orchestrateur à la PR de l'epic.
 
 ## Notes de version
 
-Celles des filles (83-4a, 83-4b) ; rien de propre à la mère.
+Celles de 83-4a et de 83-3b (qui porte celles de l'ex-83-4b) ; rien de propre à la mère.
 
 ## Change Log
 
 - 2026-12-06 — Fiche créée et découpée (`split`) : filles 83-4a (`drafted`) et 83-4b (`drafted`) ; choix C-4-1 à
   C-4-6, questions Q-4-1 à Q-4-4.
+- 2026-12-06 — Regroupement : la fille 83-4b (`83-4b-corrections-impot-prealable-ecran-pdf.md`, retirée) est réunie
+  avec la fille d'écran de 83-3 en **83-3b — Concordance et corrections à l'écran**
+  (`83-3b-concordance-corrections-ecran.md`), qui garde ses AC (AC-7 à AC-11 et parts des AC-12 à AC-15) et ses choix
+  C-4-11, C-4-12 ; motif : la borne de dix stories de l'epic et les fichiers communs — C-0-7.

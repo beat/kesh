@@ -4,7 +4,8 @@ Status: split
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (Epic 81 fusionné ; 83-1 en
 validation, non développée ; tête 7e80b426e). Contexte relu au code de cette tête ; les numéros de ligne cités sont
-ceux de ce commit. Découpée dès la fiche (règle de splitting préventif) : 83-3a et 83-3b. -->
+ceux de ce commit. Découpée dès la fiche (règle de splitting préventif) : 83-3a et 83-3b. Le 2026-12-06, la fille d'écran 83-3b a été
+regroupée avec celle de 83-4 en `83-3b-concordance-corrections-ecran.md` (C-0-7). -->
 
 ## Story
 
@@ -45,10 +46,11 @@ D'un tenant, la story toucherait **six** modules : `kesh-core` (calcul pur), `ke
 | Fille | Fichier | Contenu | Modules | Dépend de |
 |---|---|---|---|---|
 | **83-3a** — Concordance : calcul et route | `83-3a-concordance-serveur.md` | calcul pur, lecture indépendante du grand livre, route `…/concordance`, trace, test #392 réécrit, `api-external.md` | `kesh-core`, `kesh-db`, `kesh-api`, `docs/api-external.md` | 83-1 (service et calcul), 83-2 (retrait de l'ancien rapport et de son test) |
-| **83-3b** — Concordance : section de l'écran du décompte | `83-3b-concordance-ecran.md` | section « Concordance » de l'écran du décompte, libellés des écarts (quatre locales), manuel utilisateur, captures | `frontend`, `kesh-i18n`, `docs/manual/fr` | 83-3a, 83-2 (écran du décompte) |
+| **83-3b** — Concordance et corrections à l'écran | `83-3b-concordance-corrections-ecran.md` | section « Concordance » de l'écran du décompte, libellés des écarts (quatre locales), manuel utilisateur, captures ; **depuis le regroupement (C-0-7)**, aussi l'écran et le PDF des corrections de l'impôt préalable et de la part non déductible (ex-83-4b) | `frontend`, `kesh-i18n`, `docs/manual/fr`, `kesh-report`, `kesh-api` (libellés du PDF) | 83-3a, 83-4a, 83-2 (écran, PDF) |
 
-Chaque fille reste sous le seuil (quatre et trois modules). Les deux se développent l'une après l'autre ; **83-3a ne
-touche aucun fichier d'écran, 83-3b aucun fichier Rust.**
+Chaque fille reste sous le seuil (quatre et trois modules ; cinq pour 83-3b depuis le regroupement). Les deux se
+développent l'une après l'autre ; **83-3a ne touche aucun fichier d'écran** ; 83-3b ne touche aucun fichier Rust de
+la concordance (le seul Rust qu'elle touche est le PDF du formulaire, pour les corrections de 83-4).
 
 ## Partage avec 83-2 (tranché pour éviter le recouvrement de fichiers) — C-3-1
 
@@ -148,3 +150,7 @@ Voir 83-3a et 83-3b.
 
 - 2026-12-06 — Fiche mère créée (`split`) : 83-3a (serveur) et 83-3b (écran) ; choix C-3-1 à C-3-11, questions Q-3-1
   à Q-3-4.
+- 2026-12-06 — Regroupement : la fille d'écran `83-3b-concordance-ecran.md` et celle de 83-4
+  (`83-4b-corrections-impot-prealable-ecran-pdf.md`) sont réunies en **83-3b — Concordance et corrections à l'écran**
+  (`83-3b-concordance-corrections-ecran.md`), les deux anciens fichiers retirés ; motif : la borne de dix stories de
+  l'epic et les fichiers communs (vue du décompte, catalogues, manuel) — C-0-7. Choix et questions inchangés.
