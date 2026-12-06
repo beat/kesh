@@ -509,7 +509,7 @@ async fn etat(
 
 async fn audits(pool: &MySqlPool, id: i64) -> Vec<(String, Option<i64>)> {
     sqlx::query_as(
-        "SELECT actor_type, api_key_id FROM audit_log \
+        "SELECT actor_type, actor_api_key_id FROM audit_log \
          WHERE action = 'journal_entry.line_attributes_changed' AND entity_id = ? ORDER BY id",
     )
     .bind(id)
@@ -762,7 +762,17 @@ async fn pagination_par_curseur(pool: MySqlPool) {
     let v = vente_effective(&pool, &c).await;
     poser_defaut(&pool, c.compte("3000"), v).await;
     let a = vente_simple(&c, "2024-02-01").await.0;
-    let b = vente_simple(&c, "2024-02-01").await.0;
+    // Même date : des montants différents (le doublon probable serait refusé).
+    let b = ecrire(
+        &c,
+        "2024-02-01",
+        &[
+            (c.compte("1100"), "50.00", "0"),
+            (c.compte("3000"), "0", "50.00"),
+        ],
+    )
+    .await
+    .0;
     let x = vente_simple(&c, "2024-01-15").await.0;
     let (s, p1) = lire(&c, "from=2024-01-01&to=2024-12-31&limit=2").await;
     assert_eq!(s, 200);
