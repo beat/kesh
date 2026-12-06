@@ -359,14 +359,13 @@ async fn saisir(c: &Ctx, corps: Value) -> i64 {
     body["id"].as_i64().unwrap()
 }
 
+/// Une ligne posée par SQL : `(compte, débit, crédit, tva)`, la TVA étant
+/// `(code, rôle, groupe)`.
+type LigneSql<'a> = (i64, &'a str, &'a str, Option<(i64, &'a str, i16)>);
+
 /// Une écriture posée par **SQL direct** (montage que les contrôles de fond
-/// refusent : jour non inscrit) ; lignes `(compte, débit, crédit, tva)` ; rend
-/// les identifiants des lignes.
-async fn poser_sql(
-    c: &Ctx,
-    date: NaiveDate,
-    lignes: &[(i64, &str, &str, Option<(i64, &str, i16)>)],
-) -> Vec<i64> {
+/// refusent : jour non inscrit) ; rend les identifiants des lignes.
+async fn poser_sql(c: &Ctx, date: NaiveDate, lignes: &[LigneSql<'_>]) -> Vec<i64> {
     let numero: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(entry_number), 0) + 1000 FROM journal_entries \
          WHERE company_id = ? AND fiscal_year_id = ?",
