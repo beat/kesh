@@ -20,6 +20,9 @@ const AUTRES_CODES_VAT = [
 	'VAT_SETTINGS_REASON_REQUIRED',
 	'VAT_REGISTRATION_OVERLAP',
 	'VAT_YEAR_FILED',
+	// Story 83-1b : les refus du formulaire de décompte (routes `/vat-periods`).
+	'VAT_FORM_UNAVAILABLE',
+	'VAT_PERIOD_NOT_FOUND',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */
