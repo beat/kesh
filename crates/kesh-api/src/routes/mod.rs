@@ -14,6 +14,7 @@ pub mod company_dunning_settings;
 pub mod company_invoice_settings;
 pub mod contact_persons;
 pub mod contacts;
+pub mod contrepartie_tva;
 pub mod credit_notes;
 pub mod dunning_levels;
 pub mod dunning_reminders;
