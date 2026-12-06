@@ -1172,3 +1172,82 @@ async fn sous_compte_cree_pendant_le_lot(pool: MySqlPool) {
         "⛔ un compte qui a un sous-compte actif ne redevient pas imputable"
     );
 }
+
+/// Revue de code P2, L-3 : un sous-compte créé **puis archivé** pendant le lot.
+/// La transaction de test crée le sous-compte (le parent passe non imputable,
+/// sans changer de version) et l'archive, sans valider ; le lot lit le parent
+/// sans verrou (imputable, dernier état validé), puis l'attend sous
+/// `FOR UPDATE`. Validée, la transaction laisse un parent non imputable sans
+/// sous-compte actif : la normalisation n'a rien à forcer, et le défaut du code
+/// seul ne doit pas toucher `postable`. Avant le correctif, le changement se
+/// construisait d'après la lecture sans verrou et réécrivait `postable = TRUE`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sous_compte_cree_puis_archive_pendant_le_lot(pool: MySqlPool) {
+    let s = societe(&pool, "PME test", OrgType::Pme, true).await;
+    let app = spawn_app(pool.clone()).await;
+    let materiel = code_de(&pool, s.id, DefautPropose::Materiel).await;
+    let parent = s.compte("6500");
+    let postable = || async {
+        sqlx::query_scalar::<_, bool>("SELECT postable FROM accounts WHERE id = ?")
+            .bind(parent)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert!(postable().await, "montage : le parent est imputable");
+    let version_avant = version(&pool, parent).await;
+    let corps = json!({ "accounts": [element(parent, version_avant, materiel)] });
+
+    let mut creation = pool.begin().await.unwrap();
+    let enfant = accounts::create_in_tx(
+        &mut creation,
+        s.admin_id,
+        NewAccount::new(
+            s.id,
+            "6501",
+            "Sous-compte créé puis archivé pendant le lot",
+            AccountType::Expense,
+            Some(parent),
+        ),
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(enfant.id)
+        .execute(&mut *creation)
+        .await
+        .unwrap();
+    let (version_tenue, postable_tenue): (i32, bool) =
+        sqlx::query_as("SELECT version, postable FROM accounts WHERE id = ?")
+            .bind(parent)
+            .fetch_one(&mut *creation)
+            .await
+            .unwrap();
+    assert_eq!(
+        (version_tenue, postable_tenue),
+        (version_avant, false),
+        "montage : le parent passe non imputable sans changer de version"
+    );
+
+    let (app2, jwt) = (app.clone(), s.jwt.clone());
+    let route = tokio::spawn(async move { post(&app2, &jwt, &corps).await });
+    assert!(
+        kesh_db::test_fixtures::attendre_une_requete_en_cours(
+            &pool,
+            &["FROM accounts", "FOR UPDATE"],
+            || route.is_finished()
+        )
+        .await,
+        "le lot devait attendre le parent, tenu par la création"
+    );
+    creation.commit().await.unwrap();
+
+    let (status, reponse) = route.await.unwrap();
+    assert_eq!(status, 200, "{reponse}");
+    assert_eq!(reponse["failed"], json!([]), "{reponse}");
+    assert_eq!(defaut(&pool, parent).await, Some(materiel));
+    assert!(
+        !postable().await,
+        "⛔ le défaut du code seul ne rend pas imputable un compte qui ne l'était pas"
+    );
+}

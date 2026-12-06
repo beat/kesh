@@ -225,6 +225,7 @@
 				<tbody>
 					{#each lignes as a (a.accountId)}
 						{@const c = choix[a.accountId] ?? { code: null, appliquer: false }}
+						{@const attenue = c.code !== null && !c.appliquer}
 						<tr class="border-t border-border align-top" data-testid="account-vat-defaults-row-{a.number}">
 							<td class="px-3 py-2">
 								<input
@@ -246,11 +247,16 @@
 							</td>
 							<!-- Revue de code P1 : L-1, le libellé entier du code (taux, code, chiffre)
 							     tient dans le champ ; L-4, une ligne décochée garde son code, atténué :
-							     il ne partira pas. -->
+							     il ne partira pas. Revue de code P2, M-1 : seul le CHAMP d'une ligne qui a
+							     un code et dont la case est décochée s'atténue — une ligne sans code reste
+							     pleine (on y choisit un code), et la liste ouverte n'hérite pas de
+							     l'atténuation (aucune opacité, donc aucun contexte d'empilement, sur la
+							     cellule). -->
 							<td
-								class="min-w-[30rem] px-3 py-2 {c.appliquer ? '' : 'opacity-50'}"
+								class="min-w-[30rem] px-3 py-2 {attenue ? '[&_input]:opacity-50' : ''}"
 								data-testid="account-vat-defaults-code-cell-{a.accountId}"
 								data-applied={c.appliquer ? 'true' : 'false'}
+								data-attenue={attenue ? 'true' : 'false'}
 							>
 								<VatCodeSelect
 									value={c.code}

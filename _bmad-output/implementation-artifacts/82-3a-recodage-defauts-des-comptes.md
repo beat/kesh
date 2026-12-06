@@ -1058,3 +1058,51 @@ base de démonstration de l'E2E ; les autres images du dossier viennent des spec
     hors fichiers de la story), `lint-i18n-ownership` vert, `test:unit` **419 fichiers, 7366 tests** passés,
     `build` vert ; **E2E partiel** (`e2e-review-p1/`, port 3823) : `account-vat-defaults.spec.ts` et
     `accounts.spec.ts` — **13 passés**, 0 échec ; captures `e823a/captures-review-p1/`.
+- 2026-12-06 — **Revue de code P2** (passe complète, modèle B ; rapport hors dépôt `82-3a-review-p2.md`), braquée
+  sur `8d62f6d93` : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**, tous dans le périmètre, tous corrigés en un lot ;
+  aucun rejeté, aucun renvoyé en issue. Chaque prémisse relue au code avant correction.
+  - **M-1** (atténuation de toute ligne non cochée, donc des lignes sans code ; prémisse lue : `+page.svelte`
+    `class="min-w-[30rem] px-3 py-2 {c.appliquer ? '' : 'opacity-50'}"` sur la cellule, et `choixInitiaux` /
+    `choisirCode` posent `appliquer: code !== null`) : n'est atténué que le cas « code présent et case décochée »
+    (`{@const attenue = c.code !== null && !c.appliquer}`, attribut `data-attenue`), et seul le **champ** l'est
+    (`[&_input]:opacity-50` sur la cellule) : la cellule n'a plus d'opacité, la liste ouverte n'hérite de rien et
+    aucun contexte d'empilement n'y naît. Vitest : le test L-4 exige `[&_input]:opacity-50` et refuse
+    `opacity-50` seul ; test neuf « une ligne sans code n'est pas atténuée » (ligne 40, filtre ouvert, puis code
+    choisi et case décochée → atténuée) — il rougit sans le correctif par construction (l'ancienne classe porte
+    `opacity-50` sur toute ligne `appliquer = false`), **rouge non rejoué**. E2E : pas 3 (cellule 5000
+    `data-attenue="false"`, opacité calculée du champ `1`, liste ouverte, capture
+    `03a-liste-ouverte-ligne-sans-code`) et pas 4 (champ de 6500 à `0.5`, cellule à `1`).
+  - **L-1** (niveau « prochaine transaction » laissé posé sur une annulation entre `SET` et `BEGIN` ; prémisse lue :
+    `pool.rs`, deux `await` successifs, doc limité à l'échec du `BEGIN`). **Constaté** sur le serveur de la place 2
+    (MariaDB 10.11), deux sessions : niveau `READ COMMITTED` posé, puis `DO RELEASE_ALL_LOCKS()` et
+    `SET SESSION foreign_key_checks = 1` (le crochet de restitution), la transaction suivante voit encore une ligne
+    validée entre deux lectures — le crochet ne consomme pas le niveau ; témoin `REPEATABLE READ` stable. Corrigé
+    plutôt que documenté : `begin_read_committed` marque la connexion **pour fermeture** dès son acquisition
+    (`close_on_drop`) — elle n'est jamais rendue au pool, quoi qu'il arrive entre les deux instructions ; coût, une
+    connexion rouverte par appel de la route du lot. Test neuf `pool::tests::read_committed_ne_rend_jamais_sa_connexion`
+    (pool d'une connexion, transaction validée puis abandonnée : la connexion réacquise est une autre).
+  - **L-2** (séquence `SET TRANSACTION` + `Transaction::begin` en double) : aide commune
+    `kesh_db::pool::begin_avec_niveau(conn, set_niveau, debut)` employée par `begin_read_committed` et
+    `ReadSnapshot::begin_on` ; le résidu de l'instantané reste assumé (niveau `REPEATABLE READ`, celui de la
+    session), comme avant (C-28-3-19, C-28-3-30).
+  - **L-3** (`postable` reprise de la lecture sans verrou ; prémisse lue : `apply_one_vat_default` construisait
+    `AccountUpdate::default_vat_code_only(&lu, …)`, `lu` lu par `find_by_id_in_company` avant le `FOR UPDATE`) :
+    fonction neuve `accounts::set_default_vat_code_in_tx`, qui construit le changement d'après la ligne relue
+    **sous `FOR UPDATE`** (`update_in_tx` découpé : son corps devient `update_in_tx_selon`, qui reçoit le
+    constructeur du changement et le verrou de la société ; `update_in_tx` inchangé pour ses appelants). La route
+    l'appelle ; `lu` ne sert plus qu'aux refus avant verrou (version, défaut déjà posé).
+    `MULTI-TENANT-SCOPING-PATTERNS.md` suit. Test neuf `sous_compte_cree_puis_archive_pendant_le_lot`
+    (`account_vat_defaults_e2e.rs`) : la transaction de test crée le sous-compte puis l'archive, le lot l'attend
+    sous `FOR UPDATE` ; le parent doit rester non imputable — **rouge sans le correctif non rejoué**.
+  - **L-4** (ligne qui disparaît, filtre refermé, au retour à « Aucune ») : `plan-comptable.tex` le dit, avec la
+    ligne décochée qui garde son code, champ grisé.
+  - Symptômes grepés : `opacity-50` et « atténu » (page, tests, E2E ; aucun autre site de la story),
+    `résidu assumé` (`pool.rs`, `snapshot.rs`), `default_vat_code_only` / `accounts::update_in_tx` (route, entité,
+    `MULTI-TENANT-SCOPING-PATTERNS.md` ; les mentions de la fiche sont historiques).
+  - **Gates** : `cargo fmt --all -- --check` **vert**. `cargo clippy --workspace --all-targets -D warnings` :
+    premier passage **tué** (137, mémoire de la station, `review-p2-clippy.log`), second **non exécuté** :
+    l'instance `systemd --user` de la station a disparu (`Failed to connect to user scope bus`,
+    `review-p2-clippy-b.log`), si bien que `mem-guard.sh` — donc `place.sh`, `nextest.sh`, `front.sh` — ne peut
+    plus rien lancer sous plafond. **Aucun autre gate n'a tourné** : clippy, nextest complète (lot qui touche
+    `crates/kesh-db/`), gate frontend et E2E partiel restent à passer sur ce commit, avec les rouges sans
+    correctif des tests neufs.

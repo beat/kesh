@@ -173,11 +173,21 @@ test('proposer, corriger, laisser vide, appliquer ; un refus par compte', async 
 	await expect(page.getByTestId(`account-vat-defaults-apply-${c5000.id}`)).toBeDisabled();
 	await page.screenshot({ path: capturePath(testInfo, '03-filtre-ouvert'), fullPage: true });
 
+	// 3 (revue de code P2, M-1). Une ligne sans code n'est pas atténuée : son champ est plein, et
+	// la liste s'y ouvre pleine.
+	const champ5000 = page.getByTestId(`vat-defaults-${c5000.id}-vat-code`);
+	await expect(page.getByTestId(`account-vat-defaults-code-cell-${c5000.id}`)).toHaveAttribute(
+		'data-attenue',
+		'false',
+	);
+	await expect.poll(() => champ5000.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+	await champ5000.click();
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await page.screenshot({ path: capturePath(testInfo, '03a-liste-ouverte-ligne-sans-code'), fullPage: true });
+
 	// 3 bis (revue de code P1, L-2). Un code choisi pour 5000 filtre ouvert : le filtre refermé,
 	// la ligne reste affichée, cochée — ce qu'« Appliquer » enverra reste sous les yeux. Puis
 	// « Aucune » la rend au filtre (5000 reste ainsi sans défaut, comme le parcours l'attend).
-	const champ5000 = page.getByTestId(`vat-defaults-${c5000.id}-vat-code`);
-	await champ5000.click();
 	await page.getByTestId(`vat-defaults-${c5000.id}-vat-code-option-${materiel.code}`).click();
 	await page.getByTestId('account-vat-defaults-show-all').uncheck();
 	await expect(page.getByTestId('account-vat-defaults-row-5000')).toBeVisible();
@@ -200,6 +210,15 @@ test('proposer, corriger, laisser vide, appliquer ; un refus par compte', async 
 		'data-applied',
 		'false',
 	);
+	// Revue de code P2, M-1 : le champ s'atténue, non la cellule.
+	await expect
+		.poll(() => page.getByTestId(`vat-defaults-${c6500.id}-vat-code`).evaluate((el) => getComputedStyle(el).opacity))
+		.toBe('0.5');
+	await expect
+		.poll(() =>
+			page.getByTestId(`account-vat-defaults-code-cell-${c6500.id}`).evaluate((el) => getComputedStyle(el).opacity),
+		)
+		.toBe('1');
 	await page.screenshot({ path: capturePath(testInfo, '04-correction'), fullPage: true });
 
 	// 5. Un compte changé entre l'affichage et l'envoi : 4000, renommé par l'API.

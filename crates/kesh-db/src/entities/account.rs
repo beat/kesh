@@ -656,9 +656,11 @@ pub struct AccountUpdate {
 impl AccountUpdate {
     /// Le changement qui **pose** le code TVA par défaut `code_id` sur
     /// `account` et rien d'autre (Story 82-3a, AC-4) : les champs de valeur
-    /// (nom, type, rôle, imputabilité) repris du compte lu — la sémantique est
+    /// (nom, type, rôle, imputabilité) repris de `account` — la sémantique est
     /// *full-replace* —, les champs à trois états inchangés (`currency`,
-    /// `own_fx_accounts`, `parent`, `mirror`).
+    /// `own_fx_accounts`, `parent`, `mirror`). `account` doit être la ligne lue
+    /// sous verrou (`set_default_vat_code_in_tx`) : `postable` n'est pas
+    /// versionnée, une lecture antérieure pourrait la reporter périmée.
     pub fn default_vat_code_only(account: &Account, code_id: i64) -> Self {
         Self {
             name: account.name.clone(),

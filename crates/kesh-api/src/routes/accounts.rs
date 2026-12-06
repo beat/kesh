@@ -1320,11 +1320,12 @@ fn refusal(account_id: i64, e: DbError) -> RefusDefaut {
 }
 
 /// Un élément : relu dans la société ; version comparée à celle de l'élément
-/// (la lecture n'est pas verrouillante, et l'`AccountUpdate` se construit sur
-/// elle) ; défaut déjà posé refusé ; puis `update_in_tx`, qui juge le code sous
-/// le `FOR UPDATE` du compte et écrit `account.updated`. Un compte archivé
-/// passe directement à `update_in_tx`, qui le refuse en
-/// `ILLEGAL_STATE_TRANSITION` avant la version, comme au `PUT`.
+/// (la lecture n'est pas verrouillante) ; défaut déjà posé refusé ; puis
+/// `set_default_vat_code_in_tx`, qui construit le changement d'après la ligne
+/// relue sous le `FOR UPDATE` du compte (revue de code P2, L-3), y juge le code
+/// et écrit `account.updated`. Un compte archivé passe directement à la
+/// modification, qui le refuse en `ILLEGAL_STATE_TRANSITION` avant la version,
+/// comme au `PUT`.
 async fn apply_one_vat_default(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
@@ -1348,10 +1349,16 @@ async fn apply_one_vat_default(
             }));
         }
     }
-    let changes = AccountUpdate::default_vat_code_only(&lu, item.vat_code_id);
-    let apres = accounts::update_in_tx(tx, company_id, id, item.version, user_id, changes, false)
-        .await
-        .map_err(|e| refusal(id, e))?;
+    let apres = accounts::set_default_vat_code_in_tx(
+        tx,
+        company_id,
+        id,
+        item.version,
+        user_id,
+        item.vat_code_id,
+    )
+    .await
+    .map_err(|e| refusal(id, e))?;
     Ok(AcceptedVatDefault {
         account_id: apres.id,
         version: apres.version,

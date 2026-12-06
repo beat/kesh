@@ -194,7 +194,26 @@ describe('page Codes TVA par défaut', () => {
 		expect(cellule.className).not.toContain('opacity-50');
 		await fireEvent.click(screen.getByTestId('account-vat-defaults-apply-30'));
 		expect(cellule.dataset.applied).toBe('false');
-		expect(cellule.className).toContain('opacity-50');
+		expect(cellule.dataset.attenue).toBe('true');
+		// Revue P2, M-1 : le champ seul, non la cellule (la liste ouverte n'hérite de rien).
+		expect(cellule.className.split(/\s+/)).toContain('[&_input]:opacity-50');
+		expect(cellule.className.split(/\s+/)).not.toContain('opacity-50');
+	});
+
+	it('revue P2, M-1 : une ligne sans code n’est pas atténuée (on y choisit un code)', async () => {
+		await rendu();
+		await fireEvent.click(screen.getByTestId('account-vat-defaults-show-all'));
+		const cellule = screen.getByTestId('account-vat-defaults-code-cell-40');
+		expect(cellule.dataset.applied).toBe('false');
+		expect(cellule.dataset.attenue).toBe('false');
+		expect(cellule.className).not.toContain('opacity-50');
+		// Un code choisi puis la case décochée : là seulement, l'atténuation.
+		await fireEvent.click(screen.getByTestId('vat-defaults-40-vat-code'));
+		await fireEvent.mouseDown(screen.getByTestId(`vat-defaults-40-vat-code-option-${INVESTISSEMENT.code}`));
+		expect(cellule.className).not.toContain('opacity-50');
+		await fireEvent.click(screen.getByTestId('account-vat-defaults-apply-40'));
+		expect(cellule.dataset.attenue).toBe('true');
+		expect(cellule.className).toContain('[&_input]:opacity-50');
 	});
 
 	it('plus de 500 lignes cochées : des appels séquentiels de 500 au plus', async () => {
