@@ -1,6 +1,6 @@
 # Story 83-1a — Le formulaire effectif : le calcul pur
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche fille, née le 2026-12-06 du découpage de la fiche 83-1 (`83-1-formulaire-effectif-calcul.md`, statut
 `split`), validée en P1 et P2 avant découpage ; décision de l'orchestrateur au registre (C-0-6). Contexte relu au code
@@ -395,14 +395,17 @@ verts). Le test e2e est 83-1b (son AC-9).
   des `lines` de contribution 280 (choix de 83-5b, C-5b-11 : sans les descriptions d'écriture, qui peuvent nommer des
   clients) — le formulaire porte le code court (`vatCode`) et `vatCodeId`, le libellé est dans `CodeDuFormulaire`
   (`label`, C-1a-11) de l'entrée que rend `formulaire_tva_et_entree` (83-1b) ; l'UID et la période viennent de `period` et des
-  inscriptions (`vat_settings`), non du formulaire ; l'arrondi des bases à deux décimales est l'affaire de 83-5b
-  (Q-1-6).
+  inscriptions (`vat_settings`), non du formulaire ; 83-5b **n'arrondit pas** une base à plus de deux décimales :
+  elle refuse de produire le XML (`KESH_AMOUNT_NOT_IN_CENTS`) — l'écart du 500 reste Q-1-6. La conversion d'un
+  montant `Decimal` vers `kesh-vat` est **publique et nommée** ici (`decimal_en_exact`, `centimes_en_decimal`,
+  C-1a-13) : 83-5b la réemploie sans en écrire une seconde. *(Annoté au développement, 2026-12-06, sur note de
+  l'orchestrateur : cette phrase disait « l'arrondi des bases à deux décimales est l'affaire de 83-5b ».)*
 - Test de sérialisation : un `FormulaireTva` construit sérialise en `camelCase`, montants en chaînes, liste `figures`
   dans l'ordre fixe.
 
 ## Tâches
 
-- [ ] T1 (mère T1) — `kesh-core` : `kesh-vat` ajoutée aux dépendances de `crates/kesh-core/Cargo.toml` (sans
+- [x] T1 (mère T1) — `kesh-core` : `kesh-vat` ajoutée aux dépendances de `crates/kesh-core/Cargo.toml` (sans
   modification de `kesh-vat` ; feature `test-support = []` déclarée ; `Cargo.lock` régénéré) ; module `vat_form.rs` : périodes (AC-1), motifs (AC-2), calcul
   (AC-3 à AC-13), arrondi par `kesh-vat` (AC-10), types et résultat (AC-14), `est_provisoire` ;
   `est_cote_impot_prealable` rendue `pub` ; `inscription_a_la_date` extraite de `statut_a_la_date` (AC-13) ;
@@ -410,7 +413,7 @@ verts). Le test e2e est 83-1b (son AC-9).
   `CHIFFRES_DU_FORMULAIRE`, `CodeAvertissementFormulaire::ALL` (AC-2, AC-8, AC-9, AC-10, AC-14) ; tests purs et de
   propriété dans `vat_form_tests.rs`, générateur déterministe dans `vat_form_generateur.rs` sous la feature
   `test-support` (AC-6, C-1a-9) ; garde des numéros 3xx en test (AC-5).
-- [ ] T2 (mère T6, partie 1a) — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest complète
+- [x] T2 (mère T6, partie 1a) — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest complète
   (une crate de base change : tout le workspace en dépend), gate frontend (inchangé, pour la forme), pas d'E2E
   Playwright (aucun écran) ; garde `grep -nE "\b3[0-9]{2}\b"` sur `vat_form.rs` (test mécanique, AC-5) et sa sortie au Dev
   Agent Record ; aucun compteur à recompter (aucune migration, aucune clé i18n).
@@ -570,11 +573,133 @@ Q-1-2 et Q-1-5 sont suivies par 83-1b.
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), skill `bmad-dev-story`, mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-83/e831a/` : `rouge.log` (phase rouge), `vert1.log` à `vert3.log`
+(nextest de `kesh-core`), `clippy.log`, `clippy2.log`, `clippy-feature.log`, `final.log` (nextest complète).
+
+**Étape 0.** Le Change Log de la fiche ne renvoie aucun point « au T0 » ni « à l'étape 0 » : `grep -nE "T0|étape 0"`
+sur la fiche rend zéro ligne (lu avant le développement). Rien à recontrôler.
+
+**Gates réellement exécutés** (périmètres et chiffres relevés aux journaux) :
+
+| Gate | Commit | Résultat |
+|---|---|---|
+| Phase rouge : `cargo nextest run -p kesh-core -E 'test(vat_form) \| test(vat_settings) \| test(vat_lines)'` | non commité (ébauches `todo!`) | 158 exécutés, **122 passés, 36 échecs** (les fonctions en ébauche) |
+| `cargo nextest run -p kesh-core` | `9adfd620a` (avant commit, arbre identique) | 636 / 636 (après correction de deux attendus faux du 289 dans les tests) |
+| `cargo nextest run -p kesh-core` | `a0d1c2472` (Q-1-8, Q-1-3) | **640 / 640** |
+| `cargo fmt --all -- --check` | `a19fd1898` | vert |
+| `cargo clippy --workspace --all-targets -- -D warnings` | `a0d1c2472` | rouge : 2 remarques dans `vat_form_tests.rs` (durée de vie superflue, assertion sur constante) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | `a19fd1898` | **vert** |
+| `cargo clippy -p kesh-core --features test-support -- -D warnings` | `a19fd1898` | **vert** (le générateur compile hors `cfg(test)`) |
+| nextest complète, place 1 (`place.sh 1 nextest.sh 1a final`, profil ci) | `a19fd1898` | 7834 exécutés, **7833 passés, 1 échec**, 23 ignorés : `kesh-api::configuration_transmise la_feature_de_test_n_entre_pas_en_production` (deux essais) — la garde des features de test ne connaissait pas `test-support` de `kesh-core` ; corrigé en `4f5a608fb` |
+| `cargo clippy --workspace --all-targets -- -D warnings` | `4f5a608fb` | **vert** |
+| nextest complète, place 1 (`place.sh 1 nextest.sh 1a final2`, profil ci) | `4f5a608fb` (dernier commit de code) | **7834 exécutés, 7834 passés**, 23 ignorés (journal `final2.log`, serveur dev2) |
+
+**Sans objet** (prompt de l'orchestrateur et fiche) : aucun fichier du frontend n'a changé (seuls `crates/kesh-core/`,
+`Cargo.lock`, `_bmad-output/` et deux fichiers de test de `kesh-api` : `Cargo.toml`, dev-dépendance, et
+`tests/configuration_transmise.rs`, garde) — **gate frontend non lancé, E2E non lancé** (aucun écran, aucune route, aucune clé
+i18n, `sitesTotal` inchangé) ; aucune migration, aucun compteur ; ni manuel, ni `docs/api-external.md`, ni registre
+de routes ou d'audit, ni garde de `textes_coherents.rs` (aucun texte visible) ; aucune capture (aucun contrôle
+visible).
+
+**Garde des numéros 3xx (AC-5)** : `grep -nE "\b3[0-9]{2}\b" crates/kesh-core/src/accounting/vat_form.rs` rend deux
+lignes, **toutes deux des commentaires** (`:280` « 31 à 366 jours », `:707` « chiffre 399 ») ; hors commentaires :
+aucune. Le test `aucun_chiffre_trois_cents_ecrit_dans_le_calcul` le vérifie mécaniquement.
 
 ### Completion Notes List
 
+**Ce qui est livré** (`kesh-core` seulement) :
+
+- `accounting/vat_form.rs` (neuf) — périodes (`periodes_de_l_annee`, `periode`, `bornes_assujetties` jour par jour
+  par `inscription_a_la_date`), `est_provisoire(fin, aujourd_hui)` (nom final), `MotifFormulaireIndisponible`
+  (`ALL`, `as_str`, `FromStr`, `From<MotifNonAssujetti>` — les deux chaînes communes sont lues de
+  `MotifNonAssujetti::as_str`), `motif_d_indisponibilite` (méthode, mode, couverture, dans cet ordre), types
+  d'entrée (`LigneCodeeLue`, `CodeDuFormulaire`, `TauxParDate`, `TauxHistorique`, `EntreeFormulaire`), résultat
+  (`FormulaireTva` et ses parties, `Contribution`, `AvertissementFormulaire`, `CodeAvertissementFormulaire::ALL`
+  et `est_bloquant`), `SANS_CONTRIBUTION_ADMISE`, constantes `CHIFFRE_*` et `CHIFFRES_DU_FORMULAIRE`,
+  `effet_sur_les_totaux`, conversion vers `kesh-vat` (`decimal_en_exact`, `centimes_en_decimal`, C-1a-13),
+  `arrondir_solde`, `calculer_formulaire`.
+- `accounting/vat_form_generateur.rs` (neuf, `cfg(any(test, feature = "test-support"))`) — LCG à graine,
+  `catalogue_de_codes` (par genre, chiffre, catégorie, juridiction), `historique_suisse`, `taux_suisse`,
+  `taux_des_lignes`, `ligne_de_fixture`, `tirer_groupe`, `groupe_de_diminution_ancienne`, `tirer_inscriptions`,
+  `tirer_entree`, `JEUX_DES_PROPRIETES = 2500`.
+- `accounting/vat_form_tests.rs` (neuf) — 46 tests : un ou plusieurs par AC, garde 3xx, trois propriétés (299 = Σ
+  3xx, Σ contributions = chiffre par chiffre et par (chiffre, taux, partie), une seule issue de l'AC-9 par ligne ;
+  plus totaux = Σ `effet_sur_les_totaux`, impôt sans taux dans les cinq chiffres) sur 2500 jeux, contrôle de
+  couverture du générateur (15 cas du tableau de l'AC-9 et 15 cas transverses), déterminisme.
+- `vat_settings.rs` — `inscription_a_la_date` extraite (pub, `statut_a_la_date` l'appelle) ; `plage_dans(i, du,
+  au)` généralisée et publique, `couverture` et `annees_touchees` l'appellent aux bornes de l'année (C-1a-5).
+- `vat_lines.rs` — `est_cote_impot_prealable` publique ; `tolerance_base_par_taux(n)` extraite (un centime par
+  ligne de base), seule écriture de la tolérance, appelée par l'avertissement base × taux et par le formulaire.
+- `vat_chiffres.rs` — `VENTES_ANCIENNES_PORTEES` (« à confirmer » : la version 2024 porte 302, 312, 342) et
+  `VersionDesChiffres::porte_la_vente_ancienne`, testés.
+- `Cargo.toml` de `kesh-core` — dépendance `kesh-vat` (sans modification de la crate), feature `test-support = []` ;
+  `Cargo.lock` régénéré (une ligne).
+
+**Décisions reçues en cours de développement** (transmises par l'orchestrateur, au registre) :
+
+- **Q-1-8 tranchée → C-1a-14** : la diminution d'une vente d'une période ancienne compte au chiffre et au taux
+  anciens tant que le formulaire en vigueur les porte. Décision par groupe (`ventes_anciennes_des_groupes`), sur
+  ses sommes, sans jointure ligne à ligne ; tests `diminution_d_une_vente_ancienne_au_chiffre_et_au_taux_anciens`
+  (code imposable, code 235, groupe à base déclarée → 302 à 7,7 %), `diminution_au_chiffre_de_la_date_sinon` (TVA
+  au taux de la date, sans TVA, hors tolérance, au crédit, sans historique → 303 ; dans la tolérance → 302) ; le
+  générateur tire de tels groupes et la propriété TVA-0005 les couvre.
+- **Q-1-3 tranchée → C-1a-15** : la remise sur une exportation hérite de son code, réduit le 200 et le 220, jamais
+  le 235 ; c'était déjà la règle C-1-4 du calcul, test nommé
+  `remise_sur_une_exportation_reduit_200_et_220_jamais_235`.
+- **C-1a-13** (note de l'orchestrateur) : conversion publique et nommée vers `kesh-vat` ; la phrase de l'AC-14 sur
+  « l'arrondi des bases par 83-5b » est annotée (83-5b refuse, `KESH_AMOUNT_NOT_IN_CENTS`).
+
+**Choix du développement** (registre, C-1a-16 à C-1a-20) : `CodeDuFormulaire` enveloppe `CodeLu` (champ `lu`) ;
+lignes par taux regroupées par (chiffre, taux, catégorie) ; ligne hors de la période calendaire ignorée sans
+avertissement ; 500/510 exacts, arrondi au seul `payableRounded` (question Q-1a-1) ; cas sans règle écrite
+(acquisition sans catégorie → taux manquant, acquisition à chiffre fixe et achat ou correction à chiffre étranger à
+son genre → chiffre non résolu).
+
+**Écarts à la fiche et au contrat livré à 83-1b** (à reporter dans la fiche 83-1b avant son développement) :
+
+1. `EntreeFormulaire` porte un champ de plus, **`historique_des_taux: Vec<TauxHistorique>`** (catégorie, `du`, `au`
+   inclus ou `None`, taux) : tous les taux `CH`, que la lecture remplit depuis `vat_rates` (Q-1-8, C-1a-14).
+2. `CodeDuFormulaire = { id, code, label, form_box: Option<u16>, lu: CodeLu }` (C-1a-16).
+3. `PeriodeCalendaire.numero: u32` ; `est_provisoire` est le nom final.
+4. Noms Rust du résultat : `PeriodeDuFormulaire`, `MontantDuChiffre`, `LigneParTaux` (avec `category`),
+   `TotauxDuFormulaire`, `LigneDuFormulaire` ; constantes `CHIFFRE_CONTRE_PRESTATIONS` (200), `CHIFFRE_OPTION`
+   (205), `CHIFFRE_EXONEREES` (220), `CHIFFRE_A_L_ETRANGER` (221), `CHIFFRE_PROCEDURE_DE_DECLARATION` (225),
+   `CHIFFRE_EXCLUES` (230), `CHIFFRE_DIMINUTIONS` (235), `CHIFFRE_DIVERS` (280), `CHIFFRE_DEDUCTIONS` (289),
+   `CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE` (299), `CHIFFRE_IMPOT_DU` (500), `CHIFFRE_AVOIR` (510),
+   `CHIFFRE_SUBVENTIONS` (900), `CHIFFRE_AUTRES_FONDS` (910), et ceux de l'AC-8 sous les noms de la fiche.
+5. **Hors de `kesh-core`** (non prévu par la fiche, exigé par une garde du dépôt) : la feature `test-support` de
+   `kesh-core` est inscrite au registre `FEATURES_DE_TEST` de `kesh-api/tests/configuration_transmise.rs`, dont le
+   contrôle par ligne supposait un nom unique (il se juge désormais contre l'ensemble des définitions ; sondes
+   ajoutées) ; et `kesh-api` l'active en **dev-dépendance** (patron `kesh-qrbill`) — la sonde positive du graphe
+   l'exige, et 83-5b en aura besoin : 83-5b n'a plus à l'ajouter.
+6. Le sens des corrections est porté par `SENS_PREALABLE` et `SENS_CORRECTION_REDUCTRICE` (constantes « à
+   confirmer »), et la table chiffre → (sens, signe au total) par une seule fonction privée, `prealable`.
+
+**Test d'abord** : les tests des AC-1 à AC-14 ont été écrits avant le code et constatés rouges (36 échecs sur les
+ébauches) ; les tests de Q-1-8 et de Q-1-3, arrivés après le vert, ont été écrits **avec** leur code, sans phase
+rouge séparée (celui de Q-1-3 passait d'emblée : la règle existait).
+
 ### File List
+
+- `crates/kesh-core/Cargo.toml` (modifié)
+- `Cargo.lock` (modifié)
+- `crates/kesh-core/src/accounting/mod.rs` (modifié)
+- `crates/kesh-core/src/accounting/vat_form.rs` (neuf)
+- `crates/kesh-core/src/accounting/vat_form_generateur.rs` (neuf)
+- `crates/kesh-core/src/accounting/vat_form_tests.rs` (neuf)
+- `crates/kesh-core/src/accounting/vat_settings.rs` (modifié)
+- `crates/kesh-core/src/accounting/vat_lines.rs` (modifié)
+- `crates/kesh-core/src/accounting/vat_chiffres.rs` (modifié)
+- `crates/kesh-api/Cargo.toml` (modifié : `kesh-core` en dev-dépendance avec `test-support`)
+- `crates/kesh-api/tests/configuration_transmise.rs` (modifié : registre `FEATURES_DE_TEST`, contrôle par ligne
+  contre l'ensemble des définitions, sondes)
+- `_bmad-output/implementation-artifacts/83-1a-formulaire-effectif-calcul-pur.md` (cette fiche)
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-1a-13 à C-1a-20, Q-1-3 et Q-1-8 tranchées,
+  Q-1a-1)
 
 ## Change Log
 
@@ -623,3 +748,13 @@ Q-1-2 et Q-1-5 sont suivies par 83-1b.
   `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire (remédiations du contrat non relues).
 - 2026-12-06 — **Validation P5 (ciblée sur la P4, commune à 83-1a et 83-1b)** (passe ciblée, modèle A ; une seule lentille : les remédiations du commit `6aba1972f`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW** avant remédiation, tous remédiés. Les remédiations M1 à M4 de la P4 et les LOW 1 à 8 sont justes au code et cohérentes entre les deux fiches (taux de tout genre, `motif_d_indisponibilite` appelé par 83-1b, générateur sous `test-support`, noms des champs de `period`, `chiffre`/`serde(rename = "box")`, effet `(0, 0)`, 383 agrégé par `kesh-vat`, `label`, types des paramètres), valeurs grepées dans les deux fiches : seules restent les entrées historiques des Change Logs. MEDIUM : (1) la remédiation du LOW 6 de la P4 (conversion `form_box` `i16` → `u16`) écrivait une conversion neuve (`u16::try_from`, valeur négative en `DbError::Invariant`) alors que `VatCode::form_box_u16` existe (`vat_code.rs:72`, employée par `routes/vat_codes.rs:419`, `:645`, `:742`) et qu'elle avale une valeur hors `u16` en `None` (le code retomberait au chiffre dérivé, sans le dire) ; et le test « `form_box` négatif » était inatteignable par insertion (`chk_vat_codes_form_box`, 100 à 999) — recyclage de la P4 ; 83-1b AC-6, contrat consommé, tests ; 83-1a AC-14 ; C-1a-12. LOW : feature `test-support` absente de la tâche T1 (pas de section `[features]` à `kesh-core/Cargo.toml` ; l'auto-dépendance de développement du patron `kesh-qrbill` y est sans objet, `cfg(test)` suffit) ; fonction de lecture des codes sans nom (`codes_des_lignes`) ; signature de `inscription_a_la_date` (rend l'inscription, dont `statut_a_la_date` a besoin) ; règle des codes `outside` détachée de son paragraphe par la P4 (remise avant l'invariant) ; commande de recompte `grep -c 'num:'` de `services_motif.rs` qui rend 21 pour 19 lignes (remplacée) ; écriture mixte `CH`/`DE` à poser en deux groupes (rang 9, un groupe ne porte qu'un code). Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p5.md`. Statut laissé à `drafted` : un MEDIUM a été rendu (une passe de plus est nécessaire ; sa remédiation ne touche que des textes de fiche).
 - 2026-12-06 — **Validation P6 (ciblée sur la P5, commune à 83-1a et 83-1b)** (passe ciblée, modèle B ; une seule lentille : les remédiations du commit `8b9957951`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Remédiations de la P5 justes au code : `VatCode::form_box_u16` (`vat_code.rs:72`, `self.form_box.and_then(|b| u16::try_from(b).ok())`), `chk_vat_codes_form_box` (`20261203000001_vat_codes.sql:69`), `code_lu(c: &VatCode)` (`repositories/vat_lines.rs:44`, la conversion s'y applique) ; `kesh-core/Cargo.toml` sans `[features]`, patron `kesh-qrbill/Cargo.toml:27`, `kesh-api/Cargo.toml:157`, `resolver = "3"` ; générateur sous `cfg(any(test, feature = "test-support"))` réemployable par 83-3a (même crate) et 83-5b (dev-dépendance à feature) ; `statut_a_la_date` (`vat_settings.rs:541-548`) clone l'inscription trouvée, d'où `-> Option<&Inscription>` ; `grep -cE '^        num: [0-9]+,'` rend 19, `grep -c 'num:'` 21 (`:364`, `:1755`), assertion `:795`, commentaire `:4` ; rang 9 `vat_lines.rs:698`. LOW : (1) la construction qui lève `DbError::Invariant` n'avait pas de nom, si bien que le test « en mémoire » n'avait rien d'appelable sans base : `code_du_formulaire(&VatCode)` pure et publique (ou `code_lu`), 83-1b AC-6 et tableau des tests ; (2) écriture mixte en deux groupes : la ligne `DE` seule de son groupe tombe au rang 10 (`vat_lines.rs:700-706`) sans base déclarée — écrit en 83-1b AC-4, et le rang 10 ajouté au repli ; (3) 83-3a (AC-13, dépendances) place encore le générateur dans `vat_form_tests.rs` en `pub(crate)`, contre C-1a-9 (réemploi possible, texte de 83-3a à aligner à sa prochaine passe ; note ajoutée à C-1a-9). Valeurs grepées dans les deux fiches (`try_from`, `négatif`, `grep -c 'num:'`, `Cargo.toml:32`) : seules restent C-1a-12 (alternative écartée) et les entrées historiques. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p6.md`. Aucun finding au-dessus de LOW : validation terminée, statut `ready-for-dev`.
+- 2026-12-06 — **Développement** (`bmad-dev-story`, agent de développement, modèle A). Tests des AC-1 à AC-14 écrits
+  d'abord et constatés rouges (36 échecs sur les ébauches), puis le calcul pur de `kesh-core` (`vat_form.rs`, générateur
+  `vat_form_generateur.rs` sous `test-support`, 46 tests dans `vat_form_tests.rs`, un test de `vat_chiffres.rs`).
+  Intégrés en cours de route, sur transmission de l'orchestrateur : la conversion publique vers `kesh-vat` et
+  l'annotation de l'AC-14 (C-1a-13) ; les décisions Q-1-8 (diminution d'une vente ancienne au chiffre et au taux
+  anciens, C-1a-14 ; écart au contrat : `historique_des_taux` en entrée) et Q-1-3 (C-1a-15). Choix C-1a-16 à C-1a-20
+  et question Q-1a-1 au registre. Hors de `kesh-core`, exigé par une garde : la feature de test de `kesh-core` au
+  registre `FEATURES_DE_TEST` et en dev-dépendance de `kesh-api`. Gates au dernier commit de code `4f5a608fb` :
+  fmt et clippy du workspace verts, nextest complète **7834/7834** (23 ignorés) ; gate frontend et E2E sans objet
+  (aucun fichier du frontend). Statut `review`.
