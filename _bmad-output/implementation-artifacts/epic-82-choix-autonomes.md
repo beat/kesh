@@ -128,6 +128,13 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (règle de `ProjectReassignDialog`).
 - **C-82-2b-8** — Capture « exercice clos » de l'E2E : réponse du `GET` simulée dans le navigateur (`page.route`),
   comme la 36-16a — clore un exercice demande un bilan sur une base partagée ; le refus réel est éprouvé par 82-2a.
+- **C-82-2b-9** — Les phrases de l'écran disent « comptes analytiques », non « projets » (la fiche écrivait
+  « projets ») : la garde `vocabulaire-analytique.test.ts` (CR #1161) interdit « projet » dans le frontend ; la
+  phrase `journal-entries-line-attributes-remaining` devient « (code TVA, base déclarée, libellé, comptes
+  analytiques) ». Sans effet sur le comportement ; réversible.
+- **C-82-2b-10** — Sur tout compte de TVA (rôle `tax` **ou différé**), le sélecteur de code n'a pas de type de compte
+  (`isVatAccountRole`, extension de C-82-2-34 aux rôles différés) : sinon le seul code porté d'une ligne différée
+  tombait sous « Autres codes… ». Réversible : une prop.
 
 ## Questions produit
 

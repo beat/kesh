@@ -1539,7 +1539,14 @@ const ATTENDU = {
 	// Fusion de epic/tva-1-codes (81-5a, 81-6) dans epic/82-saisie-recodage (2026-12-06) : depuis la
 	// base commune (4430), +90 côté 82 (4520) et +17 côté TVA-1 (4447) : 4430 + 90 + 17 = **4537**,
 	// à confirmer par la garde.
-	sitesTotal: 4537,
+	// Story 82-2b (AC-1) : **4537 → 4570** (+33 : `LineAttributesDialog.svelte` +30 — titre,
+	// introduction, phrases des verdicts et de la pièce, avis des comptes et des codes, libellés des
+	// champs, débit et crédit, groupe, rôle « TVA », base déclarée, avertissement d'accusé, refus,
+	// boutons ; fiche `[id]/+page.svelte` +2 — bouton « Modifier les attributs » et message
+	// d'enregistrement ; `edit-permission-messages.ts` +1 — la phrase `remaining` du bouton), relevé
+	// par la garde (« expected 4570 to be 4537 »). Périmètre : de la base de la branche
+	// (`7ec063969`, 4537) au commit du code, l'epic repris (`554326e1e`, aucun site du frontend).
+	sitesTotal: 4570,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

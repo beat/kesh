@@ -408,14 +408,6 @@
 			!(entry.reversalBlockedBy === entry.modificationBlockedBy && !entry.reversable)
 	);
 
-	/**
-	 * Story 88-2 (AC-7, amendé à la revue de code P1) — ce que les gels ajoutent au
-	 * motif : la cause du gel le plus strict quand le motif en dit une autre, ce qui
-	 * reste permis, et les autres gels ; `null` s'il n'y a rien à ajouter. Le motif
-	 * garde la parole et son remède.
-	 */
-	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
-
 	// --- « Modifier les attributs » (Story 82-2b, AC-1) -----------------
 	/** Le dialogue des attributs ; se monte à l'ouverture, se démonte à la fermeture. */
 	let lineAttributesOpen = $state(false);
@@ -465,6 +457,14 @@
 				)
 			})
 	);
+	/**
+	 * Story 88-2 (AC-7, amendé à la revue de code P1) — ce que les gels ajoutent au
+	 * motif : la cause du gel le plus strict quand le motif en dit une autre, ce qui
+	 * reste permis, et les autres gels ; `null` s'il n'y a rien à ajouter. Le motif
+	 * garde la parole et son remède. Story 82-2b (C-82-2-31) : ce qui reste permis
+	 * lit le même prédicat que le bouton des attributs.
+	 */
+	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
 
 	/** Rend le focus au bouton, ou, s'il n'est plus offert, au titre de la fiche (C-82-2-30). */
 	async function focusAfterLineAttributes() {

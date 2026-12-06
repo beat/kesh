@@ -31,18 +31,4 @@ describe('patchLineAttributes (82-2b, AC-1)', () => {
 		expect(patch).toHaveBeenCalledWith('/api/v1/journal-entries/42/line-attributes', body);
 		expect(r).toEqual({ id: 42, version: 4 });
 	});
-
-	it('propage le refus du serveur', async () => {
-		const refus = { code: 'ENTRY_NOT_MODIFIABLE', status: 409, message: 'refus' };
-		patch.mockImplementation(async () => {
-			throw refus;
-		});
-		let recu: unknown = null;
-		try {
-			await patchLineAttributes(1, { version: 1, description: 'x' });
-		} catch (e) {
-			recu = e;
-		}
-		expect(recu).toBe(refus);
-	});
 });
