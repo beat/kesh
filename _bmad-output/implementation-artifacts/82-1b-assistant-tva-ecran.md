@@ -1154,3 +1154,11 @@ Modifiés : `frontend/src/lib/features/journal-entries/` — `JournalEntryForm.s
   `journal-entry-vat-codes.spec.ts`, port 3826, **reste à rejouer par l'orchestrateur** quand une cible se libère (les
   deux specs retouchées par L-10 n'ont été que vérifiées par `npm run check`). Fichiers de production touchés : oui
   (`VatAssistant.svelte`, `vat-assistant.ts`, catalogues) : la boucle n'est pas close.
+- 2026-12-06 — **Revue de code P2** (passe ciblée, une lentille, modèle B ; sur `04963574e`). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW**. (L-1) le registre C-82-1b-20 ne disait pas le cas limite (code choisi exclu par la
+  nouvelle méthode : retour à la proposition, avis effacé) : complété (texte seul). (L-2) une TVA facturée tapée avant
+  l'arrivée d'une proposition de code sans catégorie disparaît de l'écran sans avis ; elle n'est pas envoyée, aucune
+  écriture n'est faussée : **non corrigée dans la story** (le correctif toucherait l'écran et rouvrirait la boucle pour
+  un défaut cosmétique), tracée en issue à ouvrir (texte au registre). **Boucle de revue close** : P1 0/0/1/11 → P2
+  ciblée 0/0/0/2. Reste à jouer : l'E2E partiel de la remédiation P1 (cible cargo libérée pour le disque), par
+  l'orchestrateur avant la fusion.

@@ -133,7 +133,8 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-1b-20** *(revue de code P1, L-4)* — Après l'avis « convention changée », l'assistant tient le statut corrigé
   par la réponse (`statusFromResponse` : assujettissement, méthode, convention) jusqu'au prochain changement de date ou
   de statut ; sélecteur, TVA facturée et libellé le suivent, si bien que le second clic n'envoie rien de caché.
-  Alternative : tenir le seul libellé et écrire la limite. Réversible.
+  Cas limite : un code choisi que la nouvelle méthode exclut revient à la proposition, et l'avis s'efface (revue P2,
+  L-1). Alternative : tenir le seul libellé et écrire la limite. Réversible.
 - **C-82-1b-21** *(revue de code P1, L-1)* — Un cours vide (lecture en cours, aucun cours du mois) n'est pas « invalide » :
   le champ n'est pas marqué, et le bouton porte le motif « Saisissez le cours de la devise. » (clé neuve
   `journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story) ; seul un cours illisible affiche
