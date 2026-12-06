@@ -23,6 +23,7 @@ import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { VatAssistantResponse } from './journal-entries.types';
 import type { LookupResult } from './rate-lookup';
+import type { VatAssistantResult } from './vat-assistant';
 
 const DATE = '2026-03-15';
 const CODES = aLaDate(jeuSuisse(), DATE);
@@ -116,7 +117,7 @@ function reponse(over: Partial<VatAssistantResponse> = {}): VatAssistantResponse
 type Props = Record<string, unknown>;
 
 function mount(p: Props = {}) {
-	const onApply = vi.fn((r: { settled?: (a: boolean) => void }) => r.settled?.(true));
+	const onApply = vi.fn((r: VatAssistantResult) => r.settled?.(true));
 	const props = {
 		accounts: ACCOUNTS,
 		accountsLoadError: false,
