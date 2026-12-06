@@ -1506,7 +1506,7 @@ pub async fn update_in_tx(
 /// `POST /api/v1/accounts/vat-defaults` (revue de code P2, L-3).
 ///
 /// Le changement ([`AccountUpdate::default_vat_code_only`]) se construit
-/// d'après le compte **relu sous `FOR UPDATE`** par [`update_in_tx`], non
+/// d'après le compte **relu sous `FOR UPDATE`** par `update_in_tx_selon`, non
 /// d'après une lecture sans verrou de l'appelant : `postable` n'est pas
 /// versionnée quand un sous-compte est créé (le parent passe non imputable
 /// sans changer de version), si bien qu'une lecture antérieure au verrou
