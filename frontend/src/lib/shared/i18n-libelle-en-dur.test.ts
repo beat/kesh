@@ -605,6 +605,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // depuis la base commune (204, `conforme` 182, `ecartee` 22), +6 côté 82 (210 ; +4 conformes,
 // +2 écartées) et +1 côté TVA-1 (205 ; +1 conforme) : **211**, `conforme` **187**, `ecartee` **24**,
 // à confirmer par la garde.
+// **211** (Story 82-1b, AC-7, 2026-12-06, ligne écrite à la revue de code P1, L-9) : 211 − 2 + 2 —
+// `rateLabel` et `keptRateLabel` de `VatPurchaseAssistant.svelte` disparaissent avec le composant ;
+// `amountLabel` et `kindLabel` de `vat-assistant.ts` (libellé du montant selon la convention, nom
+// du genre Achat/Vente), tous deux par `i18nMsg`, apparaissent ; total et partition inchangés,
+// relevés par la garde.
 const CANDIDATES_ATTENDUES = 211;
 
 /** Les trois délimiteurs de littéral en JS/TS. */

@@ -105,6 +105,45 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   dans `vat-default-proposals.ts` (fonctions pures) ; la proposition s'affiche par `libelleOption` du code chargé à
   la date du jour. Sans effet sur le comportement.
 
+#### Choix de développement de la 82-1b (2026-12-06, agent de développement)
+
+- **C-82-1b-13** — `lineVatAmount` reste dans `vat-amount.ts` (et non dans `vat-lines.ts`, comme l'AC-4 le
+  prescrivait) : 81-5a (revue de code P1, L-3) l'y avait déjà sorti pour rompre un cycle d'import
+  (`vat-lines.ts` ← `fx-lines.ts`) ; ses tests déménagent dans `vat-amount.test.ts`. Sans effet sur le comportement ;
+  réversible.
+- **C-82-1b-14** — « Insérer les lignes » n'est **pas** `disabled` pendant l'appel : `aria-busy` seul, un second clic
+  ignoré par le composant, afin que le focus reste sur le bouton après un refus (un bouton désactivé perd le focus).
+  Alternative : `disabled` pendant l'appel, focus rendu après. Réversible.
+- **C-82-1b-15** — L'avis « Montant lu comme : … » ne s'affiche qu'après un appel parti **à statut inconnu** (AC-2) :
+  à statut connu, le libellé du champ le dit déjà. Réversible.
+- **C-82-1b-16** — Les deux tests du formulaire qui codent à la main des lignes **non codées** (81-5a, revue de code
+  P1, M-1) restent : le formulaire peut encore les recevoir ; seul le test du codage tardif de l'assistant (81-5a AC-9)
+  est retiré. Sans effet sur le comportement.
+- **C-82-1b-17** — E2E : chaque cas désigne par l'API les comptes de rôle `VatPayable` et `VatRecoverable` dans les
+  paramètres de facturation (le préréglage `with-company` désigne des comptes sans rôle, que la route refuse), et
+  les restaure après le cas ; le seed de `kesh-api` n'est pas touché (deux modules). La section « assistant » de
+  `journal-entry-vat-codes.spec.ts` (81-5a, lignes insérées sans code) est réécrite sur les lignes codées.
+- **C-82-1b-18** — Le texte d'un avertissement de la route en devise : la phrase de la table de 81-5a suivie du code
+  ISO entre parenthèses (C-82-1b-10), sans espace insécable. Sans effet sur le calcul.
+- **C-82-1b-19** *(revue de code P1, L-3)* — La TVA facturée suit le code **affiché**, choisi ou proposé par le compte :
+  une proposition sans catégorie de taux (vente exonérée ou exportée) la masque et l'omet du corps, comme un code
+  choisi. L'AC-1 disait « tant que le code n'est pas choisi (proposition), elle reste offerte et la route juge » ; la
+  route refuserait à coup sûr (`VAT_ASSISTANT_NO_TAX_LINE`). Sans code affiché (« Aucune »), elle reste offerte.
+  Alternative : la lettre de l'AC-1. Réversible.
+- **C-82-1b-20** *(revue de code P1, L-4)* — Après l'avis « convention changée », l'assistant tient le statut corrigé
+  par la réponse (`statusFromResponse` : assujettissement, méthode, convention) jusqu'au prochain changement de date ou
+  de statut ; sélecteur, TVA facturée et libellé le suivent, si bien que le second clic n'envoie rien de caché.
+  Cas limite : un code choisi que la nouvelle méthode exclut revient à la proposition, et l'avis s'efface (revue P2,
+  L-1). Alternative : tenir le seul libellé et écrire la limite. Réversible.
+- **C-82-1b-21** *(revue de code P1, L-1)* — Un cours vide (lecture en cours, aucun cours du mois) n'est pas « invalide » :
+  le champ n'est pas marqué, et le bouton porte le motif « Saisissez le cours de la devise. » (clé neuve
+  `journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story) ; seul un cours illisible affiche
+  « Cours invalide », en région d'alerte. Alternative : rien sous le champ ni à côté du bouton (bouton sans motif relié,
+  contre l'AC-3). Réversible.
+- **C-82-1b-22** *(revue de code P1, L-5)* — `vatCodes` vide : le sélecteur reste **masqué** (règle « principales
+  vides » de l'AC-1), et non réduit à « Aucune » et à la proposition ; la route propose quand même (corps sans
+  `vatCodeId`). L'AC-1 se contredisait ; le masquage, déjà codé et testé, est retenu. Réversible.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
@@ -146,4 +185,13 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 
 - Rapprochement manuel et éclatement : proposer le code et la ligne de TVA comme 82-5 (fiche mère 82-5).
 - Règlements groupés : coder la ligne d'écart et celle des frais de rappel (fiche 82-5a).
+- Manuel utilisateur, `annexes.tex` (« Nouveautés de la version 0.3.0 ») : la ligne de l'assistant prête à la 0.3.0
+  la saisie des ventes (ajoutée par 82-1b) et la section dit encore « le taux de la dette fiscale nette reste à venir »,
+  faux depuis l'Epic 81 (revue de code P1 de 82-1b, L-11).
+- Assistant TVA : un montant d'au moins 10¹² passe la lecture de l'écran et revient de la route en
+  `VALIDATION_ERROR` « amount : dépasse 1 000 000 000 000 », nom de champ technique et texte français dans toutes les
+  locales (revue de code P1 de 82-1b, remarque hors périmètre ; 82-1a).
 
+- Assistant TVA : une TVA facturée tapée avant l'arrivée d'une proposition de code sans catégorie de taux disparaît
+  de l'écran sans avis (elle n'est pas envoyée ; aucune écriture faussée). Dire pourquoi le champ disparaît, ou garder
+  la valeur saisie (revue de code P2 de 82-1b, L-2). P4, `bug`.

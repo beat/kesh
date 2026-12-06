@@ -8,7 +8,7 @@
  */
 
 import Big from 'big.js';
-import { lineVatAmount } from '$lib/features/journal-entries/vat-purchase';
+import { lineVatAmount } from '$lib/features/journal-entries/vat-amount';
 import {
 	amountEntryPayload,
 	amountEntryProblem,

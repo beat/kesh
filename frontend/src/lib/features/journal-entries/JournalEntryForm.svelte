@@ -35,13 +35,14 @@
 		editRefusalOutcome,
 		entryDateBounds,
 		fromJournalEntryResponse,
+		isDraftLineNonEmpty,
 		type LineDraft
 	} from './form-helpers';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
-	import { isDraftLineNonEmpty } from './vat-purchase';
 	import AccountAutocomplete from './AccountAutocomplete.svelte';
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
-	import VatPurchaseAssistant from './VatPurchaseAssistant.svelte';
+	import VatAssistant from './VatAssistant.svelte';
+	import type { VatAssistantResult } from './vat-assistant';
 	import AccountingTooltip from '$lib/shared/components/AccountingTooltip.svelte';
 	// Story 37-3b (AC-2) — lignes en devise.
 	import { untrack } from 'svelte';
@@ -134,7 +135,11 @@
 		 * (confort de saisie ; le serveur tranche). `null` en création.
 		 */
 		entryFiscalYear?: { startDate: string; endDate: string } | null;
-		/** Compte d'impôt préalable pour l'assistant TVA achat (Story 18-1c). Null si non configuré. */
+		/**
+		 * Compte d'impôt préalable désigné (`default_vat_recoverable_account_id`), `null` si non
+		 * configuré : lu par la règle du bouton « Ajouter la ligne de TVA » (81-5a, `vat-lines.ts`).
+		 * Story 82-1b (AC-6) : l'Assistant TVA ne le reçoit plus, la route choisit le compte de TVA.
+		 */
 		recoverableAccountId?: number | null;
 		onSuccess: () => void;
 		onCancel: () => void;
@@ -894,12 +899,25 @@
 	/** « Valider » n'est offert ni en J5 ni en J6. */
 	const showSubmit = $derived(isEdit || (phase !== 'J5' && phase !== 'J6'));
 
-	// Assistant TVA achat (Story 18-1c) : lignes en attente de confirmation
+	// Assistant TVA (Story 18-1c, 82-1b) : lignes en attente de confirmation
 	// de remplacement (si le brouillon n'est pas vierge).
-	let pendingAssistant = $state<{ lines: LineDraft[]; description: string } | null>(null);
+	let pendingAssistant = $state<VatAssistantResult | null>(null);
 
-	/** Applique les lignes générées par l'assistant : remplace le brouillon. */
-	function applyAssistant(result: { lines: LineDraft[]; description: string }) {
+	/**
+	 * Story 82-1b (AC-3, C-82-1b-8) — **la** sortie de la confirmation en attente, pour tous les
+	 * chemins (Annuler, Échap ou clic à côté, gel, Remplacer) : vide `pendingAssistant` et dit à
+	 * l'assistant si ses lignes sont entrées.
+	 */
+	function settlePending(applied: boolean) {
+		const p = pendingAssistant;
+		pendingAssistant = null;
+		if (p === null) return;
+		if (applied) applyAssistant(p);
+		else p.settled?.(false);
+	}
+
+	/** Applique les lignes de l'assistant : remplace le brouillon. */
+	function applyAssistant(result: VatAssistantResult) {
 		// Story 53-1a (D8, revue P1 E1) : la modale de remplacement est hors du
 		// `<fieldset>` ; à partir de J2b elle ne doit plus écrire la saisie (le corps
 		// gardé divergerait de ce que l'écran montre).
@@ -907,22 +925,27 @@
 		// modale ouverte ET que l'assistant reste dans le `<fieldset>` figé (il est absent
 		// en modification, `{#if !isEdit}`) ; si l'assistant en sortait, cette garde
 		// redeviendrait atteignable. Non testé, voir 78-3 D7.
-		if (!canWriteEntry(phase)) return;
-		// Story 81-5a (AC-9, C-0-7) : les lignes de l'assistant entrent sans code, aucune
-		// proposition n'est demandée ; les propositions en vol sont périmées.
+		if (!canWriteEntry(phase)) {
+			result.settled?.(false);
+			return;
+		}
+		// Story 82-1b (AC-3, C-82-1b-7) : les lignes de l'assistant arrivent codées par la
+		// route, leur code « choisi » (aucune proposition ne le touche) ; le formulaire leur
+		// attribue leurs `uid` et périme les propositions en vol.
 		lines = result.lines.map(withUid);
 		vat.reset();
 		// Les lignes sont remplacées : les refus par ligne ne visent plus rien.
 		lineRefusals = {};
 		rateNotAfc = {};
-		journal = 'Achats';
+		journal = result.journal;
 		if (description.trim() === '') {
 			description = result.description;
 		}
+		result.settled?.(true);
 	}
 
 	/** Reçu de l'assistant : confirme si le brouillon n'est pas vierge, sinon applique. */
-	function handleAssistantApply(result: { lines: LineDraft[]; description: string }) {
+	function handleAssistantApply(result: VatAssistantResult) {
 		const dirty = lines.some(isDraftLineNonEmpty) || description.trim() !== '';
 		if (dirty) {
 			pendingAssistant = result;
@@ -938,12 +961,11 @@
 	// `{#if !isEdit}`) ; si l'assistant en sortait, cet effet redeviendrait atteignable.
 	// Non testé, voir 78-3 D7.
 	$effect(() => {
-		if (!canWriteEntry(phase)) pendingAssistant = null;
+		if (!canWriteEntry(phase)) untrack(() => settlePending(false));
 	});
 
 	function confirmAssistantReplace() {
-		if (pendingAssistant) applyAssistant(pendingAssistant);
-		pendingAssistant = null;
+		settlePending(true);
 	}
 
 	// Story 36-3 (#1051, D3) : les montants se lisent par la lecture du journal —
@@ -1337,14 +1359,16 @@
 	</div>
 
 	{#if !isEdit}
-		<VatPurchaseAssistant
+		<!-- Story 82-1b (AC-1, C-82-1b-3) : codes et statut de la date tenus par le formulaire. -->
+		<VatAssistant
 			{accounts}
 			{accountsLoadError}
-			{recoverableAccountId}
 			onApply={handleAssistantApply}
 			{multiCurrency}
 			{entryDate}
 			lookupRate={(currency, date) => cache.get(currency, date)}
+			vatCodes={selectCodes}
+			vatStatus={vat.statusState === 'ok' ? vat.status : null}
 		/>
 	{/if}
 
@@ -1997,13 +2021,13 @@
 	</div>
 </div>
 
-<!-- Modale de confirmation de remplacement par l'assistant TVA achat (Story 18-1c ;
+<!-- Modale de confirmation de remplacement par l'Assistant TVA (Story 18-1c, 82-1b ;
      composant de dialogue du projet depuis la 78-3, #1655) : piège de focus, Échap et clic
      extérieur valent « Annuler ». Focus initial sur « Annuler » (premier tabulable). -->
 <Dialog.Root
 	open={pendingAssistant !== null}
 	onOpenChange={(v) => {
-		if (!v) pendingAssistant = null;
+		if (!v) settlePending(false);
 	}}
 >
 	<Dialog.Content showCloseButton={false} class="sm:max-w-md">
@@ -2019,7 +2043,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (pendingAssistant = null)}>
+			<Button type="button" variant="outline" onclick={() => settlePending(false)}>
 				{i18nMsg('journal-entry-form-cancel', 'Annuler')}
 			</Button>
 			<Button type="button" onclick={confirmAssistantReplace}>
