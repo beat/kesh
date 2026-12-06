@@ -194,7 +194,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
   83-1b** : `EntreeFormulaire` reçoit `historique_des_taux: Vec<TauxHistorique>` (tous les taux `CH`, catégorie,
   `du`, `au` inclus ou `None`, taux), que la lecture de 83-1b remplit depuis `vat_rates` — à reporter dans la fiche
   83-1b avant son développement. Alternative écartée : un taux ancien lu dans `TauxParDate` (indexé par la date de
-  la ligne, il ne connaît pas les taux passés). Réversible (règle isolée dans `ventes_anciennes_des_groupes`).
+  la ligne, il ne connaît pas les taux passés). Réversible (règle isolée dans `ventes_anciennes_des_groupes`). **Limite connue** (revue P1, L4) : sur une base minuscule la tolérance d'un centime ne départage pas l'ancien taux du taux du jour (diminution de 10 CHF au taux réduit, TVA 0,25 : lue à 2,6 %, 313) ; le taux de la date est testé d'abord et l'emporte, effet de quelques centimes ; test qui la fixe.
 - **C-1a-15** (développement de 83-1a, décision du décideur TVA sur Q-1-3) — Une diminution **hérite du code de la
   ligne diminuée** : une remise sur une exportation est codée comme l'exportation, au débit, et réduit le 200 et le
   220, jamais le 235 ; le code de diminution (235) est réservé aux ventes imposables. C'est la règle C-1-4 telle que
@@ -221,6 +221,12 @@ produit sont écrites à part, et le développement suit la proposition de la co
   ou de correction dont le chiffre fixe n'est pas l'un de ceux de son genre (`form_boxes()`) rend
   `VAT_FORM_BOX_UNRESOLVED` ; l'impôt préalable d'une acquisition se compte sans chiffre résolu ni taux. Sans effet
   sur une base saisie par l'API (ces cas y sont refusés).
+- **C-1a-21** (remédiation de la revue P1 de 83-1a) — (a) `arrondir_solde(solde, cinq_centimes: bool)` est gardé : `Rounding`
+  n'a que deux variantes, la conversion est sans perte, et 83-5b suit le nom livré ; alternative écartée : passer
+  `kesh_vat::Rounding` (réversible, un appel). (b) Débordement des sommes `Decimal` : limite écrite, non gardée
+  (±7,9·10^28, hors de portée de `DECIMAL(19,4)`) ; garder chaque `+=` exigerait un type de somme fautif pour aucun cas
+  atteignable. (c) `est_chiffre_d_acquisition` route par numéro, toutes versions confondues : limite écrite.
+  (d) La garde des numéros 3xx compare la valeur d'un littéral entier (suffixe, `_`) et non la longueur du jeton.
 
 - **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
   E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies

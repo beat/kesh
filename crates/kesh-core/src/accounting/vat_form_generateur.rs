@@ -115,7 +115,7 @@ pub fn catalogue_de_codes() -> Vec<CodeDuFormulaire> {
     use VatCodeKind::*;
     let ch = Juridiction::CH;
     let de = juridiction_etrangere();
-    let spec: [(VatCodeKind, Option<u16>, Option<&str>, Juridiction); 27] = [
+    let spec: [(VatCodeKind, Option<u16>, Option<&str>, Juridiction); 31] = [
         (Sale, None, Some("normal"), ch),
         (Sale, None, Some("reduced"), ch),
         (Sale, None, Some("special"), ch),
@@ -143,6 +143,11 @@ pub fn catalogue_de_codes() -> Vec<CodeDuFormulaire> {
         (Purchase, Some(400), Some("normal"), de),
         (Sale, Some(205), None, ch),
         (Acquisition, None, Some(CATEGORIE_MAISON), ch),
+        // C-1a-20 : chiffre étranger au genre, ou absent d'un code hors champ.
+        (Acquisition, Some(400), None, ch),
+        (Purchase, Some(410), None, ch),
+        (Correction, Some(400), None, ch),
+        (Outside, None, None, ch),
     ];
     spec.iter()
         .enumerate()

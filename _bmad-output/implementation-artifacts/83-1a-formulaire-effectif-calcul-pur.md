@@ -191,8 +191,10 @@ d'un code `CH` de genre `sale`, `s = crédit − débit` (base déclarée signé
   été déclarée ; C-1-4, Q-1-3) ;
 - chiffre **235** (codes de diminution) : 235 += `−s` ; 3xx de sa catégorie, base += `s` ; rien au 200.
 Les lignes `tax` d'un code `sale` à catégorie (imposable, 205, 235) : 3xx(taux) impôt += `crédit − débit`. Une ligne
-`tax` sur tout **autre** code `sale` (sans catégorie, ou de chiffre 220, 221, 225, 230 ou 280 même avec une catégorie)
-ou sur un code `outside` → avertissement `VAT_TAX_ON_UNTAXED_CODE`, non comptée (sa base déclarée non plus). Le
+`tax` sur un code `sale` de chiffre 220, 221, 225, 230 ou 280 (même avec une catégorie) ou sur un code `outside` →
+avertissement `VAT_TAX_ON_UNTAXED_CODE`, non comptée (sa base déclarée non plus) ; sur un code `sale` **sans catégorie
+et sans chiffre résolu** (ou 205 sans catégorie) → `VAT_FORM_BOX_UNRESOLVED`, comme au tableau de l'AC-9 (aucun
+chiffre résolu), les deux étant bloquants (précisé à la revue P1, L2). Le
 tableau complet « genre, chiffre, rôle → contribution » est l'AC-9.
 289 = 220 + 221 + 225 + 230 + 235 + 280 ; 299 = 200 − 289. Les codes `outside` ne comptent **pas** au 200 (C-1-5) :
 900 += `s`, 910 += `s` selon leur `form_box`. **Invariant** (contrôle TVA-0005 de `kesh-vat`,
@@ -758,3 +760,22 @@ rouge séparée (celui de Q-1-3 passait d'emblée : la règle existait).
   registre `FEATURES_DE_TEST` et en dev-dépendance de `kesh-api`. Gates au dernier commit de code `4f5a608fb` :
   fmt et clippy du workspace verts, nextest complète **7834/7834** (23 ignorés) ; gate frontend et E2E sans objet
   (aucun fichier du frontend). Statut `review`.
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A ; rapport `kesh-gate-logs/epic-tva/epic-83/83-1a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 9 LOW** ; remédiation (modèle B, prémisses relues au code, `vat_form.rs` aux lignes citées
+  par le rapport). **Corrigés** : M1 (branches C-1a-18 et C-1a-20 sans test : `ligne_hors_de_la_periode_ignoree_sans_avertissement`,
+  `chiffre_fixe_etranger_au_genre_non_resolu`, et quatre codes ajoutés au catalogue du générateur — acquisition à chiffre
+  fixe, achat à 410, correction à 400, hors champ sans chiffre — que la propriété d'exclusivité exerce désormais) ; L1
+  (garde des numéros 3xx : compare la valeur d'un littéral, suffixe de type et `_` compris, `valeur_litterale`, avec un
+  test des formes contournantes) ; L2 (phrase de l'AC-6 alignée sur l'AC-9, texte seul) ; L3 (la propriété asserte
+  qu'une ligne qui contribue ne porte aucun avertissement de non-résolu) ; L4 (limite de Q-1-8 à petite base écrite au
+  doc-comment de `ventes_anciennes_des_groupes` et à C-1a-14, test `diminution_a_petite_base_le_taux_du_jour_l_emporte`) ;
+  L9 (limites écrites : débordement des sommes de `Decimal` hors de portée de `DECIMAL(19,4)`, routage de
+  `est_chiffre_d_acquisition` par numéro ; C-1a-21). **Choix** : L8 `arrondir_solde(Decimal, bool)` gardé (C-1a-21).
+  **Hors périmètre** : L5 et L6 (note au décideur et à 83-5b, dans le rapport de remédiation) ; L7 relève de 83-1b.
+  **Aucune ligne de production modifiée hors doc-comments** (`vat_form.rs` : trois commentaires). Gates : voir la ligne
+  suivante.
+- 2026-12-06 — **Gates de la remédiation P1** (seuls `kesh-core` et des textes touchés ; aucun fichier de `kesh-db`) : fmt
+  vert ; clippy du workspace `-D warnings` vert ; nextest `-p kesh-core` complète **644/644** (dont les 50 tests
+  `vat_form`, 4 neufs : trois tests de M1 et L4, un de la garde L1) ; nextest du workspace non rejouée (aucun fichier
+  hors `kesh-core`, dont seul le générateur sous `test-support` est lu ailleurs : par les tests de `kesh-core`
+  uniquement, grep) ; gate frontend et E2E sans objet.

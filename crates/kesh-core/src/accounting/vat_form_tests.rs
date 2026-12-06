@@ -683,6 +683,134 @@ fn chiffre_non_resolu_compte_nulle_part() {
     assert!(f.lines.iter().all(|l| l.contributions.is_empty()));
 }
 
+/// C-1a-18 : une ligne hors de la période calendaire n'est ni comptée, ni
+/// listée, ni avertie (la lecture porte sur la période ; le garde est ici le
+/// seul filet si la requête dérive).
+#[test]
+fn ligne_hors_de_la_periode_ignoree_sans_avertissement() {
+    let nov = pc(d(2024, 11, 1), d(2024, 11, 30));
+    let codes = vec![
+        c(1, Sale, Some(220), None),
+        c(2, Sale, None, Some("normal")),
+    ];
+    let f = calcul(
+        nov,
+        codes,
+        vec![
+            // La veille et le lendemain de la période.
+            base(1, 1, d(2024, 10, 31), 1, dec!(0), dec!(500)),
+            base(2, 2, d(2024, 12, 1), 1, dec!(0), dec!(700)),
+            // Une ligne de TVA d'un code imposable sans taux ne serait pas
+            // ignorée en silence si elle comptait : elle est hors période.
+            tax(
+                3,
+                3,
+                d(2024, 10, 31),
+                2,
+                dec!(0),
+                dec!(8.1),
+                AccountRole::VatPayable,
+            ),
+        ],
+    );
+    assert!(f.lines.is_empty(), "{:?}", f.lines);
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+    assert!(non_nuls(&f).is_empty(), "{:?}", non_nuls(&f));
+    assert!(f.supplies_per_rate.is_empty());
+}
+
+/// C-1a-20 : une acquisition à chiffre fixe, un achat ou une correction dont le
+/// chiffre n'est pas de son genre, un code hors champ sans 900/910 ne comptent
+/// nulle part et portent l'avertissement bloquant (aucune contribution).
+#[test]
+fn chiffre_fixe_etranger_au_genre_non_resolu() {
+    let codes = vec![
+        c(1, Acquisition, Some(400), None),
+        c(2, Purchase, Some(410), None),
+        c(3, Correction, Some(400), None),
+        c(4, Outside, None, None),
+        c(5, Purchase, None, None),
+        c(6, Correction, Some(900), None),
+    ];
+    let f = calcul(
+        an_2024(),
+        codes,
+        vec![
+            base(1, 1, d(2024, 5, 2), 1, dec!(100), dec!(0)),
+            tax(
+                2,
+                2,
+                d(2024, 5, 2),
+                2,
+                dec!(8.1),
+                dec!(0),
+                AccountRole::VatRecoverable,
+            ),
+            tax(
+                3,
+                3,
+                d(2024, 5, 2),
+                3,
+                dec!(8.1),
+                dec!(0),
+                AccountRole::VatRecoverable,
+            ),
+            base(4, 4, d(2024, 5, 2), 4, dec!(0), dec!(100)),
+            tax(
+                5,
+                5,
+                d(2024, 5, 2),
+                5,
+                dec!(8.1),
+                dec!(0),
+                AccountRole::VatRecoverable,
+            ),
+            tax(
+                6,
+                6,
+                d(2024, 5, 2),
+                6,
+                dec!(8.1),
+                dec!(0),
+                AccountRole::VatRecoverable,
+            ),
+        ],
+    );
+    assert!(non_nuls(&f).is_empty(), "{:?}", non_nuls(&f));
+    assert!(f.supplies_per_rate.is_empty() && f.acquisitions.is_empty());
+    assert!(f.lines.iter().all(|l| l.contributions.is_empty()));
+    let ids: BTreeSet<i64> = avert(&f, CodeAvertissementFormulaire::BoxUnresolved)
+        .iter()
+        .map(|w| w.line_id.unwrap())
+        .collect();
+    assert_eq!(ids, BTreeSet::from([1, 2, 3, 4, 5, 6]));
+    assert_eq!(f.warnings.len(), 6, "{:?}", f.warnings);
+    assert_eq!(f.totals.tax_due, Decimal::ZERO);
+    assert_eq!(f.totals.input_tax, Decimal::ZERO);
+}
+
+/// Limite connue de Q-1-8 (C-1a-14) : sur une base minuscule, la tolérance d'un
+/// centime ne départage pas l'ancien taux du taux du jour ; le taux de la date
+/// l'emporte (effet de quelques centimes). Une diminution de 10 CHF au taux
+/// réduit, TVA 0,25, est lue à 2,6 % (313) et non à 2,5 % (312).
+#[test]
+fn diminution_a_petite_base_le_taux_du_jour_l_emporte() {
+    let jour = d(2024, 3, 1);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("reduced"))],
+        vec![
+            base(1, 1, jour, 1, dec!(10), dec!(0)),
+            tax(2, 1, jour, 1, dec!(0.25), dec!(0), AccountRole::VatPayable),
+        ],
+    );
+    assert!(par_taux(&f.supplies_per_rate, 312).is_empty());
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, 313),
+        vec![(dec!(2.6), dec!(-10), dec!(-0.25))]
+    );
+}
+
 #[test]
 fn taux_absent_a_la_date() {
     let codes = vec![
@@ -1487,8 +1615,28 @@ fn serialisation_du_formulaire() {
     }
 }
 
-/// Garde mécanique de l'AC-5 : aucun numéro de 300 à 399 dans le code (hors
-/// commentaires) de `vat_form.rs` ; ces chiffres se lisent dans la table datée.
+/// La valeur d'un littéral entier de `jeton` : chiffres et `_`, suffixe de type
+/// facultatif (`383u16`, `3_83`, `0x…` exclu). `None` si le jeton n'en est pas un.
+fn valeur_litterale(jeton: &str) -> Option<u64> {
+    let fin = jeton
+        .find(|c: char| !(c.is_ascii_digit() || c == '_'))
+        .unwrap_or(jeton.len());
+    let (nombre, suffixe) = jeton.split_at(fin);
+    let suffixe_admis = suffixe.is_empty()
+        || [
+            "u8", "u16", "u32", "u64", "i16", "i32", "i64", "usize", "isize",
+        ]
+        .contains(&suffixe);
+    let chiffres: String = nombre.chars().filter(|c| *c != '_').collect();
+    if !suffixe_admis || chiffres.is_empty() || !nombre.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    chiffres.parse().ok()
+}
+
+/// Garde mécanique de l'AC-5 : aucun littéral entier de 300 à 399 (suffixe de
+/// type et séparateurs `_` compris) dans le code (hors commentaires) de
+/// `vat_form.rs` ; ces chiffres se lisent dans la table datée.
 #[test]
 fn aucun_chiffre_trois_cents_ecrit_dans_le_calcul() {
     let src = include_str!("vat_form.rs");
@@ -1496,15 +1644,32 @@ fn aucun_chiffre_trois_cents_ecrit_dans_le_calcul() {
     for (n, l) in src.lines().enumerate() {
         let code = l.find("//").map_or(l, |i| &l[..i]);
         for jeton in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
-            if jeton.len() == 3
-                && jeton.starts_with('3')
-                && jeton.bytes().all(|b| b.is_ascii_digit())
-            {
+            if valeur_litterale(jeton).is_some_and(|v| (300..400).contains(&v)) {
                 fautes.push(format!("vat_form.rs:{} : {jeton}", n + 1));
             }
         }
     }
     assert!(fautes.is_empty(), "numéros 3xx écrits en dur : {fautes:?}");
+}
+
+/// La garde reconnaît les formes qui contournaient l'ancien test (L1 de la
+/// revue P1) et laisse passer ce qui n'est pas un numéro de chiffre.
+#[test]
+fn la_garde_des_chiffres_trois_cents_reconnait_les_suffixes() {
+    for jeton in [
+        "383", "383u16", "383_u16", "3_83", "3_83u16", "300", "399i32",
+    ] {
+        assert!(
+            valeur_litterale(jeton).is_some_and(|v| (300..400).contains(&v)),
+            "{jeton}"
+        );
+    }
+    for jeton in ["299", "400", "3830", "x383", "_383", "abc", "383abc", ""] {
+        assert!(
+            !valeur_litterale(jeton).is_some_and(|v| (300..400).contains(&v)),
+            "{jeton}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1636,6 +1801,19 @@ fn proprietes(graine: u64, e: &EntreeFormulaire, f: &FormulaireTva) {
             continue;
         }
         let a = !x.contributions.is_empty();
+        if a {
+            // Une ligne qui contribue ne porte aucun avertissement de non-résolu.
+            assert_eq!(
+                AVERTISSEMENTS_DE_NON_RESOLU
+                    .iter()
+                    .map(|&k| w_de(k))
+                    .sum::<usize>(),
+                0,
+                "ligne {} : contributions et avertissement bloquant — {}",
+                l.line_id,
+                ctx()
+            );
+        }
         let b = x.contributions.is_empty()
             && SANS_CONTRIBUTION_ADMISE.contains(&(l.vat_role, code.lu.kind));
         let c = AVERTISSEMENTS_DE_NON_RESOLU

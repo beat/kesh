@@ -186,6 +186,11 @@ fn prealable(chiffre: u16) -> Option<(Sens, Decimal)> {
 
 /// `true` pour le chiffre de l'impôt sur les acquisitions d'une version du
 /// formulaire (lu dans la table datée, jamais écrit ici).
+///
+/// **Limite connue** : la contribution est routée par son seul numéro, toutes
+/// versions confondues. Sain tant qu'aucune version ne réemploie le numéro de
+/// l'impôt sur les acquisitions (382, 383) comme chiffre de vente ; à revoir si
+/// une version future le fait.
 fn est_chiffre_d_acquisition(chiffre: u16) -> bool {
     VERSIONS_DES_CHIFFRES
         .iter()
@@ -830,6 +835,12 @@ pub fn arrondir_solde(solde: Decimal, cinq_centimes: bool) -> Result<Decimal, Ov
 /// &e.inscriptions) == None` — l'appelant a refusé avant. Si elle est violée,
 /// le calcul ne panique pas : il applique les seules règles de la méthode
 /// effective.
+///
+/// **Limite connue (débordement)** : les sommes de `Decimal` (`+=`) paniqueraient
+/// au-delà de ±7,9·10^28, hors de portée de colonnes `DECIMAL(19,4)` ; seul
+/// l'arrondi du solde est protégé (`Overflow`, avertissement bloquant). Une
+/// somme intermédiaire n'est donc pas gardée : « sans panique » vaut dans la
+/// portée des colonnes de la base.
 pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
     use CodeAvertissementFormulaire as C;
     // Appartenance d'un groupe à l'ensemble des groupes qui portent une ligne de
@@ -1105,6 +1116,12 @@ struct Groupe {
 /// toutes les lignes du groupe comptent à ce chiffre et à ce taux. Sinon, chiffre
 /// et taux de la date. La décision se prend **par groupe** sur ses sommes : elle
 /// ne joint aucune ligne de base à une ligne de TVA (rien ne se multiplie).
+///
+/// **Limite connue** : sur une base minuscule la tolérance d'un centime ne
+/// départage plus l'ancien taux du taux du jour (diminution de 10 CHF au taux
+/// réduit, TVA 0,25 : attendue 0,26 au taux du jour, écart 0,01 dans la
+/// tolérance) ; le taux de la date est testé d'abord et l'emporte. L'effet est de
+/// quelques centimes (`diminution_a_petite_base_le_taux_du_jour_l_emporte`).
 ///
 /// [`VersionDesChiffres::porte_la_vente_ancienne`]: crate::accounting::vat_chiffres::VersionDesChiffres::porte_la_vente_ancienne
 fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u16, Decimal)> {
