@@ -446,7 +446,7 @@ async fn vente_avec_tva(c: &Ctx, date: &str) -> (i64, i64, Vec<i64>) {
     .await
 }
 
-fn ecriture<'a>(page: &'a Value, id: i64) -> &'a Value {
+fn ecriture(page: &Value, id: i64) -> &Value {
     page["entries"]
         .as_array()
         .unwrap()
@@ -455,7 +455,7 @@ fn ecriture<'a>(page: &'a Value, id: i64) -> &'a Value {
         .unwrap_or_else(|| panic!("écriture {id} absente : {page}"))
 }
 
-fn ligne<'a>(e: &'a Value, line_id: i64) -> &'a Value {
+fn ligne(e: &Value, line_id: i64) -> &Value {
     e["lines"]
         .as_array()
         .unwrap()
