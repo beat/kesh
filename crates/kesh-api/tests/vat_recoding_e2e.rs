@@ -1736,3 +1736,57 @@ async fn interblocage_rejoue(pool: MySqlPool) {
     assert_eq!(reponse["accepted"].as_array().unwrap().len(), 2);
     capture.exiger_un_rejeu("vat_recoding::apply");
 }
+
+/// AC-4, T4 — **mesure** de la durée d'un lot plein (200 écritures, 1000 lignes,
+/// dont 20 refus de version) contre `innodb_lock_wait_timeout` : la durée et le
+/// délai sont écrits sur la sortie, et le lot doit tenir sous le quart du délai.
+/// Ignoré par défaut (montage long) ; lancé une fois au développement, chiffre au
+/// Dev Agent Record.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+#[ignore = "mesure de T4, lancée à la main"]
+async fn mesure_d_un_lot_plein(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettie_2024(&pool, &c, VatMethod::Effective).await;
+    let hc = hors_champ(&pool, &c).await;
+    let mut entries = Vec::new();
+    for i in 0..200u32 {
+        let date = format!("2024-{:02}-{:02}", 1 + i % 12, 1 + i % 28);
+        let montant = format!("{}.00", 100 + i);
+        let (id, version, l) = ecrire(
+            &c,
+            &date,
+            &[
+                (c.compte("1100"), &format!("{}.00", 5 * (100 + i)), "0"),
+                (c.compte("3000"), "0", &montant),
+                (c.compte("3000"), "0", &montant),
+                (c.compte("3000"), "0", &montant),
+                (c.compte("3000"), "0", &montant),
+                (c.compte("3000"), "0", &montant),
+            ],
+        )
+        .await;
+        let version = if i % 10 == 0 { version + 1 } else { version };
+        let lignes: Vec<(i64, i64)> = l[1..].iter().map(|x| (*x, hc)).collect();
+        entries.push(element(id, version, &lignes));
+    }
+    let delai: (String, String) = sqlx::query_as("SHOW VARIABLES LIKE 'innodb_lock_wait_timeout'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let debut = std::time::Instant::now();
+    let (s, r) = appliquer(&c, &json!({ "entries": entries })).await;
+    let duree = debut.elapsed();
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["accepted"].as_array().unwrap().len(), 180);
+    assert_eq!(r["failed"].as_array().unwrap().len(), 20);
+    let delai_s: f64 = delai.1.parse().unwrap();
+    eprintln!(
+        "MESURE|lot plein 200 écritures / 1000 lignes (20 refus)|{:.3} s|innodb_lock_wait_timeout={} s",
+        duree.as_secs_f64(),
+        delai.1
+    );
+    assert!(
+        duree.as_secs_f64() < delai_s / 4.0,
+        "{duree:?} contre {delai_s} s"
+    );
+}

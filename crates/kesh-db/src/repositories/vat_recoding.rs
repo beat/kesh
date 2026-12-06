@@ -1521,21 +1521,36 @@ mod tests {
         (apres - avant - 1, page.entries.len())
     }
 
+    /// Une vente de `montant` à `date` (montants distincts : une écriture
+    /// identique à la même date serait refusée en doublon probable).
+    async fn vente_de(pool: &MySqlPool, s: &SeededCompany, date: NaiveDate, montant: u32) -> i64 {
+        let m = Decimal::from(montant);
+        ecriture(
+            pool,
+            s,
+            date,
+            &[("1100", m, Decimal::ZERO), ("3000", Decimal::ZERO, m)],
+        )
+        .await
+    }
+
     /// AC-3 : le nombre de requêtes d'une page ne croît pas avec le nombre
-    /// d'écritures (faits de gel en lot, codes une fois, taux mémorisés).
+    /// d'écritures (faits de gel en lot, codes une fois). Les taux se lisent une
+    /// fois par **(juridiction, catégorie, date)** distincts — la mémoire que
+    /// prescrit la fiche, `find_for_category_at_date` restant le seul accès daté
+    /// aux taux : le test garde donc les mêmes dates (trois) pour 3 et 30
+    /// écritures, et seul le nombre d'écritures change.
     #[sqlx::test(migrations = "./test-schema")]
     async fn une_page_lit_en_un_nombre_borne_de_requetes(pool: MySqlPool) {
         let s = seed_accounting_company(&pool).await.unwrap();
         societe_assujettie(&pool, &s).await;
-        for j in 1..=3 {
-            vente(&pool, &s, d(2024, 3, j)).await;
+        for j in 1..=3u32 {
+            vente_de(&pool, &s, d(2024, 3, j), 100).await;
         }
         let (trois, n) = requetes_d_une_page(&pool, &s).await;
         assert_eq!(n, 3);
-        for j in 4..=30 {
-            // Une date par écriture (une écriture identique à la même date serait
-            // refusée en doublon probable).
-            vente(&pool, &s, d(2024, 4, j - 3)).await;
+        for k in 4..=30u32 {
+            vente_de(&pool, &s, d(2024, 3, 1 + k % 3), 100 + k).await;
         }
         let (trente, n) = requetes_d_une_page(&pool, &s).await;
         assert_eq!(n, 30);
