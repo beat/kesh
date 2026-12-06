@@ -1,6 +1,6 @@
 # Story 83-3a — La concordance réelle : calcul et route
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en
 validation, non développée). Fille de 83-3 (`83-3-concordance.md`, `split`), qui porte les choix C-3-1 à C-3-11 et
@@ -275,15 +275,28 @@ Invariant, testé en propriété (AC-13) et dans chaque e2e : pour chaque côté
   prêtent un exercice à tout service à période (`_ => Params { fy: 0, .. }` `:1334`, `_ => Params { fy: INEXISTANT,
   .. }` `:1359`), que la concordance, lue par année et période, ignore — son contrôle « avec la portée, la demande
   doit échouer » rougirait. D'où, **sans aucun bras `_` pour la variante neuve** (un bras explicite à chaque `match`,
-  `SERVICES` porté à dix éléments) : `usage_export` rend `Option<Usg>` (`None` pour `Svc::ConcordanceTva`) et chaque
+  `SERVICES` porté de neuf à dix éléments par la concordance, onze si 83-3a y pose aussi le formulaire, ci-dessous) :
+  `usage_export` rend `Option<Usg>` (`None` pour `Svc::ConcordanceTva`) et chaque
   boucle d'export **saute** un service sans export (le refus d'export d'un service qui n'en a pas n'a pas de sens : il
   n'existe aucun usage `Export` à refuser) ; `jouer` sert la concordance en `Usg::Affichage` seul (un autre usage est
   une panique de test nommée, comme les `panic!` de `requete`, `:732`, `:753`) ; cas (c-val) : **sans objet** (bras
   explicite `continue` : le service ne juge rien avant de lire — l'année est un `i32` déjà contrôlée par le handler,
-  la période se juge après `year_not_set`, 83-1b AC-6) ; cas (c-lec) : période inexistante (`T9`) sur une année
-  réglée → refus avant la lecture sans la portée, `404 VAT_PERIOD_NOT_FOUND` avec elle. 83-3a suit le
-  choix de 83-1b pour le formulaire (étendre `SERVICES` et ses boucles, ou tenir les deux services de TVA-3 dans une
-  table à côté) et le consigne au Dev Agent Record ; si 83-1b n'a rien posé, 83-3a le pose pour les deux services.
+  la période se juge après `year_not_set`, 83-1b AC-6) ; cas (c-lec) : numéro de période hors de `1..=n` (`9`)
+  sur une année réglée → refus avant la lecture sans la portée, `404 VAT_PERIOD_NOT_FOUND` avec elle ; `cas_c` joue
+  la `Dem` par défaut du service et ne fait varier que `Params` : le numéro absent est donc un champ neuf de `Params`
+  sur le patron de `gl_inverse` (`periode_inexistante: bool`), que lit la fonction de demande de la concordance. 83-3a
+  suit le choix de 83-1b pour le formulaire (étendre `SERVICES` et ses boucles, ou tenir les deux services de TVA-3
+  dans une table à côté) et le consigne au Dev Agent Record. 83-1b (AC-7) ajoute `Svc::FormulaireTva` et sa ligne de
+  table, mais ne dit rien de `SERVICES` : si son Dev Agent Record n'a rien posé, 83-3a le pose pour **les deux**
+  services, d'où **onze** éléments (`[Svc; 11]`), `Svc::FormulaireTva` avec ses bras explicites, les mêmes cas (c) que
+  la concordance (même lecture par année et période) et un `usage_export` à `Some(Usg::Pdf)` si son service sert
+  l'export (il est générique sur l'usage, 83-1b AC-6), `None` sinon ; si 83-1b a déjà étendu `SERVICES`, 83-3a n'y
+  ajoute que la concordance. Le nombre se **recompte à la source** (les lignes `Svc::` de la constante) et les phrases
+  de dénombrement du fichier (« les neuf services », « les dix services ») suivent. **Garde de comptage** :
+  `ac10_vi_services_sans_axum_ni_app_state` (`:2891`) exige `services.len() == 16` fichiers sous `services/`
+  (`:2898-2899`, et son message) ; chaque fichier neuf (`services/formulaire_tva.rs` de 83-1b ; `services/
+  concordance_tva.rs` si 83-3a le crée) relève ce nombre et ce message, recomptés à la source (`ls
+  crates/kesh-api/src/services/*.rs | wc -l`), et ne nomme ni `axum`, ni `AppState`, ni `CurrentUser` (`RESIDUS_VI`).
 - Tests e2e : chaque refus hérité — `400 VALIDATION_ERROR`, `404 VAT_PERIOD_NOT_FOUND`, et `409 VAT_FORM_UNAVAILABLE`
   pour **chacune** de ses `reason` (`year_not_set` ; `not_registered` ; `method_not_served` en TDFN **et** en taux
   forfaitaire ; `consideration_not_served` en contre-prestations reçues) — rend le même corps que la route `…/form`
@@ -424,8 +437,8 @@ réécriture du chapitre par 83-6. Aucune garde de textes ne rougit (`textes_coh
   `formulaire_tva_et_entree` sur une connexion fournie si 83-1b ne l'offre pas), service tracé dans
   `services/rapports.rs`, handler (dans `routes/vat_periods.rs` de 83-1b), montage dans `lib.rs`, ligne de
   `TABLE_DES_TRACES` et ce qu'elle entraîne dans `tests/services_motif.rs` (variante `Svc` sans bras `_`, `match`,
-  `usage_export` en `Option` et boucles d'export qui sautent la concordance, cas (c) explicites, livres dotés d'une
-  année réglée : AC-10).
+  `usage_export` en `Option` et boucles d'export qui sautent la concordance, cas (c) explicites avec leur champ de `Params`,
+  garde de comptage des fichiers de `services/` (`ac10_vi`), livres dotés d'une année réglée : AC-10).
 - [ ] T4 — Tests e2e `crates/kesh-api/tests/vat_concordance_e2e.rs` (AC-10 à AC-12), sondes de mutation de l'AC-11
   jouées et consignées.
 - [ ] T5 — `docs/api-external.md` (AC-14).
@@ -540,7 +553,8 @@ réécriture du chapitre par 83-6. Aucune garde de textes ne rougit (`textes_coh
   mouvement réel qu'on ne verrait plus). Test : une ligne sans code sur `2200` d'avant l'inscription (AC-12). Réversible.
 - **C-3a-10** (validation P3) — Dans `tests/services_motif.rs`, la concordance, sans export, entre dans `SERVICES`
   avec un `usage_export` devenu `Option<Usg>` (`None` pour elle) : les boucles d'export la sautent, et chaque `match`
-  lui donne un bras explicite (aucun `_`) ; cas (c-val) sans objet, (c-lec) par une période inexistante. Motif : les
+  lui donne un bras explicite (aucun `_`) ; cas (c-val) sans objet, (c-lec) par un numéro de période absent (champ neuf de `Params`). Le nombre d'éléments de `SERVICES` dépend du choix de
+  83-1b (AC-10). Motif : les
   bras `_` lui prêtaient un export PDF et un exercice, et les boucles d'export auraient joué un usage qu'elle n'a pas.
   Alternative : une table et des boucles à part pour les services de TVA-3 (écartée si 83-1b a étendu `SERVICES` :
   deux jeux de boucles pour un même contrat ; à suivre si 83-1b l'a choisie). Sans effet sur le produit. Réversible.
@@ -675,3 +689,22 @@ du test de l'AC-11 en est l'exemple, l'« À savoir » ci-dessus le dit ; la phr
   signaler à 83-1b : mêmes bras `_` des cas (c) pour le formulaire, lu lui aussi par année et période. Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-3a-validate-p3.md`. Statut laissé `drafted` : un MEDIUM a été rendu (sa
   remédiation ne touche que la fiche ; une passe de plus est nécessaire).
+- 2026-12-06 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `b831f2ef4`, relues au code de la tête, `services_motif.rs` lu en entier, et contre 83-1a et 83-1b
+  `ready-for-dev`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Remédiations de la P3
+  justes au code : `usage_export` (`:921-926`), ses quatre appelants (`:1474`, `:1534`, `:1641`, `:1886`), les huit
+  boucles sur `SERVICES`, les deux `_` des cas (c) (`:1334`, `:1359`), `panic!` de `requete` (`:732`, `:753`), `jouer`
+  sans `_` (un bras par service), garde « un seul instantané » (`ReadSnapshot`, `kesh-db/src/snapshot.rs`, lisible sur un
+  pool en lecture seule), règle de reprise des lignes du tirage (conforme aux clauses (i) et (ii) de l'AC-1 ; le
+  générateur de 83-1a tire bien des lignes `DE` et différées, son AC-6), c-val sans objet (83-1b AC-2 : le `400` est au
+  handler, la période se juge après `year_not_set`), identifiants seuls des comptes désignés (83-3b C-3b-5). LOW : (1)
+  « `SERVICES` porté à dix éléments » contredisait la règle voisine « 83-3a le pose pour les deux services » (83-1b AC-7
+  ajoute `Svc::FormulaireTva` mais ne touche pas `SERVICES`) : neuf, dix ou onze selon le choix, nombre à recompter,
+  phrases de dénombrement du fichier à suivre ; (2) le cas c-lec disait « `T9` » sans dire où le numéro se porte (`cas_c`
+  ne varie que `Params`) : champ neuf `periode_inexistante` sur le patron de `gl_inverse`, numéro `9` ; (3) l'énumération
+  de ce que la ligne de table entraîne omettait la garde de comptage `ac10_vi` (`services.len() == 16`, `:2898-2899`) que
+  tout fichier neuf de `services/` fait rougir. AC-10, T3, C-3a-10. Valeurs grepées : `dix`, `T9`, `période inexistante`,
+  `neuf services` — seules restent les entrées historiques du Change Log. À signaler à 83-1b : son `services/
+  formulaire_tva.rs` relève le même `ac10_vi` (16 à 17), et son AC-7 ne dit pas si `Svc::FormulaireTva` entre dans
+  `SERVICES` ni quels bras explicites il y a. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-3a-validate-p4.md`. Aucun
+  finding au-dessus de LOW : validation terminée, statut `ready-for-dev`.
