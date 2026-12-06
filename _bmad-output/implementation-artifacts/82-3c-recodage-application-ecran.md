@@ -1,6 +1,6 @@
 # Story 82-3c : Recodage — l'écran « Recoder la TVA des écritures »
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -364,7 +364,7 @@ MCP* : aucun changement (`docs/api-external.md` est tenu par 82-3b). *Migration*
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relire au code les dépendances avant de commencer** : 82-3b fusionnée (forme exacte des réponses,
+- [x] **T0 — Relire au code les dépendances avant de commencer** : 82-3b fusionnée (forme exacte des réponses,
   `vat` des lignes, `check`, codes d'erreur, bornes) ; 81-1b (`codeLabel`, `listVatCodes`) ; 81-1d, fusionnée
   (`VatCodeSelect`, `libelleOption`, `CodesALaDate`) ; 81-3 (`getVatSettings`, `years[].method` ; C-82-3c-15) ; 88-2 (`freezeCauseLabel`,
   `FreezeCause`) ; 81-5a (`vat-entry-warnings.ts`, `isVatAccountRole`, les quatre `VAT_RECODING_*` déjà classés à `AUTRES_CODES_VAT` par 82-3b — AC-8, aucune retouche ici —, la fonction
@@ -373,13 +373,14 @@ MCP* : aucun changement (`docs/api-external.md` est tenu par 82-3b). *Migration*
   d'accusé, codes de refus) ; lignes citées de la liste des écritures et de `VatSettingsScreen.svelte` ; la fiche 82-4b
   (C-82-4b-2 : noms des pièces qu'elle réemploie, AC-1 bis) — écart de nom ou de forme écrit au Change Log et signalé à
   l'orchestrateur. Écarts au Change Log, ligne lue citée.
-- [ ] **T1 — Feature** (AC-3 à AC-6) : client, types, `EcritureJugee`, `CodesParDate`, `etatEcriture`, `decouperEnLots`,
+- [x] **T1 — Feature** (AC-3 à AC-6) : client, types, `EcritureJugee`, `CodesParDate`, `etatEcriture`, `decouperEnLots`,
   `corpsApplication`, `motifRefus`, `raisonSansProposition`, `remedeGel` ; Vitest rouges d'abord.
-- [ ] **T2 — Coque, onglet, pièces détachées, page et liens** (AC-1, AC-1 bis, AC-2, AC-7) ; Vitest de page.
-- [ ] **T3 — i18n et gardes** (AC-8).
-- [ ] **T4 — E2E partiel et captures** (AC-9).
-- [ ] **T5 — Manuel** (AC-10).
-- [ ] **T6 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E
+- [x] **T2 — Coque, onglet, pièces détachées, page et liens** (AC-1, AC-1 bis, AC-2, AC-7) ; Vitest de page.
+- [x] **T3 — i18n et gardes** (AC-8).
+- [x] **T4 — E2E partiel et captures** (AC-9) — spec écrite, **non jouée** (consigne de l'orchestrateur : aucune
+  compilation Rust) ; captures sur API simulée (Dev Agent Record).
+- [x] **T5 — Manuel** (AC-10).
+- [x] **T6 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E
   complet à la fin de l'epic. Propagation après chaque correctif : greper `vat-recoding`, `VAT_RECODING_`, `200`, `1000`
   dans la feature, la page, les catalogues et le manuel.
 
@@ -517,11 +518,144 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (modèle A), skill `bmad-dev-story`, mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e823c/` : `final/` (premier gate frontend, Vitest rouge —
+garde des comptes en devise), `final2/` (vert), `final3/` (dernier commit de code), `captures/` et `captures.mjs`,
+`manual/` (compilation du manuel hors dépôt).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — dépendances relues au code** (branche `story/82-3c-recodage-application-ecran`, partie de l'epic à
+`c700434bd`) :
+- 82-3b fusionnée : formes de `GET /vat-recoding/lines` et `POST /vat-recoding/apply` relues dans
+  `crates/kesh-api/src/routes/vat_recoding.rs` (`RecodingEntryResponse`, `RecodingLineResponse`, `check_json`,
+  `proposal_json`, `FailedRecoding`) ; bornes `MAX_RECODING_ENTRIES = 200`, `MAX_RECODING_LINES = 1000`,
+  `MAX_RECODING_PAGE_LINES = 5000` (`crates/kesh-db/src/repositories/vat_recoding.rs:79`, `:81`, `:85`),
+  `MAX_RECODING_ACCOUNT_IDS = 200` ; sept raisons (`kesh-core/src/accounting/vat_recoding.rs:137-143`) ; sources
+  `account` / `equivalence` (`vat_lines.rs:176-177`) ; `details_d_element` (`errors.rs`) ; `400
+  VAT_RECODING_BEFORE_FIRST_YEAR` de la lecture (`lire_page`, `refus_de_borne`). Conforme à la fiche.
+- Les quatre `VAT_RECODING_*` figurent à `AUTRES_CODES_VAT` (`frontend/src/lib/features/journal-entries/vat-refusals.test.ts`,
+  lignes « Story 82-3b ») : rien à faire (AC-8).
+- 81-1d : `VatCodeSelect.svelte:39-66` (props), `data-testid` des options (`-option-<code>`, `-none`, `-others`),
+  `libelleOption`, `texteDeValeur` ; `CodesALaDate` (`vat-codes-at-date.svelte.ts`). **Écart** : `recharger()` sans
+  liste reçue relance à la date du jour de Zurich (`this.#enVol ?? this.date ?? todayInZurich()`), non à celle de
+  l'écriture — « Réessayer » passe par `charger(date)` (`CodesParDate.reessayer`, C-82-3c-20).
+- 88-2 : `freezeCauseLabel` (`edit-permission-messages.ts:17`), `FreezeCause`, `GestureVerdict`
+  (`journal-entries.types.ts`) ; `Gel::FiscalYearClosed { fiscal_year_name: Option }`
+  (`kesh-core/src/accounting/freezes.rs:244`) — un exercice clos sans nom est possible : repli de `phraseDeGel` sur
+  la ligne de table de `motifRefus` (AC-3, validation P5).
+- 81-5a : `vat-entry-warnings.ts` (`vatWarningText`), `isVatAccountRole` (`vat-lines.ts`), `VAT_LINE_REFUSAL_CODES`
+  (`vat-refusals.ts`, douze codes, dont `VAT_TAX_LINE_JURISDICTION_MISMATCH` de 81-1c, ajouté à la table de
+  `motifRefus`).
+- 82-2b non fusionnée (fiche `ready-for-dev`) : aucun composant d'accusé partagé — `VatRecodingAcknowledgeDialog`
+  suit le patron de `ProjectReassignDialog.svelte`. La sous-section « Modifier les attributs d'une écriture » du
+  manuel n'existe pas : la sous-section de cette story se place avant « Numérotation » (C-82-3c-24).
+- 82-3a fusionnée : la page `/accounts/vat-defaults` existe (liens de l'AC-2 et de la raison `NO_DEFAULT`).
+- Liste des écritures : boutons de l'en-tête et `canEnterEntries` relus (`+page.svelte`) ; `VatSettingsScreen.svelte`,
+  section « Années ».
+- Fiche 82-4b : noms des pièces réemployées (`VatRecodingScreen`, `VatRecodingLinesTab`, `VatRecodingPeriodFilter`,
+  `VatRecodingPager`, `VatRecodingAcknowledgeDialog`, `VatRecodingReport`, `CodesParDate`, `decouperEnLots`,
+  `etatEcriture`, `EcritureJugee`, `motifRefus`, `avertissementApercu`, `causeDeRefus`) : tous livrés sous ces noms.
+
+**Réalisé** :
+- Feature `frontend/src/lib/features/vat-recoding/` : types (`EcritureJugee`, bornes recopiées une fois avec renvoi à
+  82-3b), client (`applyRecoding` à 120 s, `retry: false`), fonctions pures (`codeEffectif` à trois états,
+  `etatEcriture`, `caseActivable`, `lignesAPropager`, `decouperEnLots` générique, `corpsApplication`,
+  `compteurDeSelection`, `motifRefus`, `causeDeRefus`, `phraseDeGel`, `raisonSansProposition`, `remedeGel`,
+  `avertissementApercu`), envoi et compte rendu (`envoyerLots`, `construireRapport`, `accuseDuRejeu`), `CodesParDate`,
+  contrat coque–onglets (`vat-recoding-ecran.ts`), composants (coque, onglet, écriture, filtre de période,
+  pagination, accusé, compte rendu).
+- Page `/journal-entries/vat-recoding` (titre d'onglet, `+page.ts` qui renvoie la Consultation à la liste), bouton
+  « Recoder la TVA » de la liste des écritures (`getVatSettings` lu seulement pour l'Administrateur et le Comptable),
+  lien de *Paramètres → TVA*.
+- i18n : 102 clés par locale (recomptées au `grep -c` sur chaque catalogue) (`vat-recoding-*`, `journal-entries-vat-recoding-button`, `vat-settings-recoding-link`),
+  quatre catalogues ; gardes : `MOTIFS_DYNAMIQUES`, `CARDINALITES`, `SITES_GABARIT_ATTENDUS` (trois tables closes),
+  `sitesGabarit` 17 → 20, `sitesTotal` 4553 → 4626 (relevé par la garde), `CLASSES_ADMISES` de
+  `i18n-libelle-en-dur.test.ts` (+ `vat-recoding-codes.svelte.ts`) ; exemption justifiée de la garde des comptes en
+  devise (`fx-filtre-comptes : exempté —`, onglet des lignes).
+- Manuel FR : sous-section « Recoder la TVA des écritures existantes » (`ecritures-comptables.tex`,
+  `\label{sec:recodage-tva}`, deux `\keshscreenshot`) ; `plan-comptable.tex:465` ne dit plus « ligne par ligne » et
+  renvoie à la sous-section (relevé de la passe P1 de 82-3b). Compilé hors dépôt (xelatex, deux passes, aucune
+  erreur, référence résolue, texte contrôlé dans le PDF aplati) ; PDF non commité.
+- E2E : `frontend/tests/e2e/vat-recoding.spec.ts` écrite (sélecteurs par `data-testid`, codes retrouvés par genre,
+  catégorie et chiffre à la date) — **non jouée** : consigne de l'orchestrateur (aucune compilation Rust, pas
+  d'E2E) ; **à jouer par l'orchestrateur** (`e2e.sh 3c … 3831 vat-recoding.spec.ts journal-entries.spec.ts
+  vat-settings.spec.ts`). Elle n'a donc jamais rencontré le serveur réel : ses montages (exercice antérieur clôturé,
+  verrou au 2 janvier, défauts par `POST /accounts/vat-defaults`, facture validée) peuvent demander un ajustement.
+  Cas limite connu : du 1er au 2 janvier, le verrou au 2 janvier tombe sur les achats du jour.
+
+**Tests d'abord** : les Vitest des fonctions pures (`vat-recoding.test.ts`) ont été écrits et constatés rouges (module
+absent) avant le code ; ceux du bouton de la liste et du lien de *Paramètres → TVA*, constatés rouges avant le code.
+Ceux de l'écran (`VatRecodingScreen.test.ts`) ont été écrits **après** une première version des composants — écart à
+la règle, déclaré ici.
+
+**Gates réellement exécutés** (aucun gate Rust : la story ne change pas de Rust, consigne de l'orchestrateur) :
+- Vitest ciblés pendant le développement (feature, page, liste des écritures, *Paramètres → TVA*, gardes `shared/`).
+- `front.sh 3c final` (au commit `ab26b9afe`) : check 0 erreur, lint vert, **test:unit rouge** — 1 échec,
+  `fx-account-filter-inventory.test.ts` (l'onglet importe `fetchAccounts` sans marque ni exemption) ; corrigé
+  (`75df7fc1b`).
+- `front.sh 3c final2` (au commit `75df7fc1b`) : check 0 erreur (31 avertissements, aucun dans les fichiers de la
+  story), lint vert, test:unit **428 fichiers, 7669 tests verts**, build vert.
+- `front.sh 3c final3` (au dernier commit de code, `fd54c676e`) : check 0 erreur (31 avertissements, aucun dans les
+  fichiers de la story), `lint-i18n-ownership` vert, test:unit **428 fichiers, 7669 tests verts**, build vert.
+- Non exécutés : nextest, clippy, `gate-ci`, E2E (partiel et complet) ; les gardes Rust qui lisent les catalogues
+  (`loader.rs::parity_between_locales`, `textes_coherents.rs`) n'ont pas tourné — les quatre catalogues portent les
+  mêmes 102 clés (contrôlé au `grep` et au `diff` des listes) et aucun nombre à quatre chiffres hors années.
+
+**Mesure du rendu** (Dev Notes, *Rendu d'une page*) : **non mesurée** sur une page pleine (aucun serveur réel) ; la
+page simulée des captures (huit écritures, deux dates) se rend sans délai perceptible. Le repli « un chargeur par
+année » n'est pas appliqué.
+
+**Captures** (thème clair, frontend buildé servi par `vite preview`, API simulée par Playwright — aucun serveur Rust) :
+`kesh-gate-logs/epic-tva/epic-82/e823c/captures/` — bouton de la liste, filtres, refus de borne et son bouton,
+société sans année couverte, aperçu de chaque état (permis, à confirmer, refusé, refusé à blanc, sans proposition,
+paire, raison d'écriture sans sélecteur), sélecteur ouvert, confirmation d'accusé, compte rendu avec un refus et son
+rejeu, confirmation du rejeu. La première série a montré le libellé du code tronqué dans le champ : colonne du code
+élargie (`fd54c676e`).
+
+**Écarts à la fiche** : « Réessayer » par `charger(date)` (C-82-3c-20) ; nombres après un deux-points, sans pluriel
+(C-82-3c-18) ; onglets tous montés (C-82-3c-19) ; `etatEcriture` lit `entry.lines` quand `choix` est donné
+(C-82-3c-17) ; place de la sous-section du manuel (C-82-3c-24) ; tests d'écran écrits après le code (ci-dessus).
+
 ### File List
+
+- `frontend/src/lib/features/vat-recoding/vat-recoding.types.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding.api.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding.test.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding-codes.svelte.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding-codes.test.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding-ecran.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-recoding-envoi.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingScreen.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingScreen.test.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingLinesTab.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingEntry.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingPeriodFilter.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingPager.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingAcknowledgeDialog.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingReport.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingReport.test.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/FauxOnglet.test.svelte` (neuf, module de test)
+- `frontend/src/routes/(app)/journal-entries/vat-recoding/+page.svelte` (neuf)
+- `frontend/src/routes/(app)/journal-entries/vat-recoding/+page.ts` (neuf)
+- `frontend/src/routes/(app)/journal-entries/vat-recoding/vat-recoding-page.test.ts` (neuf)
+- `frontend/src/routes/(app)/journal-entries/+page.svelte`
+- `frontend/src/routes/(app)/journal-entries/journal-entries-list-page.test.ts`
+- `frontend/src/lib/features/vat-settings/VatSettingsScreen.svelte`
+- `frontend/src/lib/features/vat-settings/VatSettingsScreen.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/vat-recoding.spec.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`
+- `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`
+- `_bmad-output/implementation-artifacts/epic-82-choix-autonomes.md`
+- `_bmad-output/implementation-artifacts/82-3c-recodage-application-ecran.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
 
 ## Change Log
 
@@ -685,3 +819,14 @@ recodez par lots, avec un compte rendu des écritures recodées et refusées.
   PA1 (L1, L2, L3 : copies du symptôme M2 ; L4 : M1/M3 ; L5, L6 : M3/M4) ; pas de signal de découpage. Axes non exercés :
   exécution ; `droit-tva.md` ; AC-5 à AC-7 ; code de 82-3b. Rapport :
   `kesh-gate-logs/epic-tva/epic-82/82-3c-validate-pA2.md`. Statut : **`ready-for-dev`** (0 finding au-dessus de LOW).
+- 2026-12-06 — **Développement** (agent de développement, mode non interactif). T0 : dépendances relues au code,
+  lignes citées au Dev Agent Record ; écart relevé — `recharger()` de `CodesALaDate` relance à la date de Zurich sans
+  liste reçue (`vat-codes-at-date.svelte.ts`, `this.#enVol ?? this.date ?? todayInZurich()`), d'où « Réessayer »
+  par `charger(date)` (C-82-3c-20) ; les quatre `VAT_RECODING_*` déjà à `AUTRES_CODES_VAT` ; 82-2b non livrée
+  (aucun composant d'accusé partagé, place de la sous-section du manuel, C-82-3c-24). Livré : feature
+  `vat-recoding` (coque à onglets, onglet des lignes, pièces détachées nommées pour 82-4b, fonctions pures et trois
+  tables closes), page et garde de route, bouton de la liste des écritures, lien de *Paramètres → TVA*, 102 clés
+  par locale, gardes i18n recomptées (`sitesGabarit` 20, `sitesTotal` 4626), manuel FR et renvoi du plan comptable,
+  spec E2E (non jouée, consigne), captures sur API simulée. Choix C-82-3c-17 à C-82-3c-24 (registre de l'epic).
+  Gates : `front.sh 3c final3` au dernier commit de code (`fd54c676e`) vert, 7669 tests ; aucun gate Rust ni E2E
+  (consigne de l'orchestrateur). Aucune migration, aucun changement d'API. Statut : **`review`**.
