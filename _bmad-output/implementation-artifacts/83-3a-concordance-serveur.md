@@ -173,7 +173,9 @@ la part déductible d'un code d'achat est celle **du code aujourd'hui** (`vat_co
   `company_invoice_settings.default_vat_payable_account_id` (resp. `default_vat_recoverable_account_id`) est posé et
   n'est pas le compte **actif** qui porte le rôle `VatPayable` (resp. `VatRecoverable`), une entrée
   `{ side: "taxDue"|"inputTax", designatedAccountId, roleAccountId }` (`roleAccountId` `null` si aucun compte ne porte
-  le rôle). Sans effet sur le statut ni les chiffres. Test e2e : compte désigné différent du compte de rôle → entrée ;
+  le rôle). Sans effet sur le statut ni les chiffres. L'entrée ne porte que des identifiants : les numéros de compte
+  de l'avis se résolvent à l'écran (83-3b, C-3b-5) ; les y ajouter serait un enrichissement du contrat, non exigé
+  ici. Test e2e : compte désigné différent du compte de rôle → entrée ;
   identiques → liste vide.
 - `period` : celui du formulaire, recopié (`provisional` compris).
 
@@ -241,8 +243,9 @@ Invariant, testé en propriété (AC-13) et dans chaque e2e : pour chaque côté
   résout **avant** l'ouverture, comme `detail` (`ecritures.rs:250`) — seule lecture hors instantané, sans effet sur lui.
   Garde de source (patron `get_journal_entry_reads_in_one_transaction`, `services/ecritures.rs`, `mod tests`) : le
   corps de `concordance_tva` contient **une** ouverture, `ReadSnapshot::begin(`, aucun `pool().begin()` ni
-  `acquire()`, et aucune lecture de `lecture.pool()` autre que cette ouverture et la résolution de la société ; la
-  garde passe par `source_assainie` (AC-12) et non par une troncature. Les refus du formulaire passent tels quels (C-3-8 :
+  `acquire()`, et aucune lecture de `lecture.pool()` autre que cette ouverture et la résolution de la société ; si
+  83-3a extrait `formulaire_tva_et_entree_sur`, la même garde lit son corps, qui ne touche **aucun** pool (il ne lit
+  que par la connexion reçue) ; la garde passe par `source_assainie` (AC-12) et non par une troncature. Les refus du formulaire passent tels quels (C-3-8 :
   `409 VAT_FORM_UNAVAILABLE` et ses `reason`, `404 VAT_PERIOD_NOT_FOUND`, `400 VALIDATION_ERROR`) ; aucun code
   d'erreur neuf ;
 - service tracé `concordance_tva_rapport(acces, lecture, year, period, usage)` dans `services/rapports.rs` (les types
@@ -264,7 +267,21 @@ Invariant, testé en propriété (AC-13) et dans chaque e2e : pour chaque côté
   demande par année et période (`Dem` neuve **ou celle que 83-1b a posée pour le formulaire**, réemployée), des
   symboles de détails aux bornes **calendaires** de la période (`period_start`, `period_end`, non ceux d'un exercice)
   et des livres de `poser_livres` dotés d'une année réglée (méthode effective, périodicité, contre-prestations
-  convenues, inscription couvrant la période) — sans quoi la route rend `409` et la table rougit. 83-3a suit le
+  convenues, inscription couvrant la période) — sans quoi la route rend `409` et la table rougit. **La concordance
+  n'a pas d'export**, et le fichier en prête un à tout service par des bras `_` : `usage_export` (`_ => Usg::Pdf`,
+  `services_motif.rs:921-926`), que jouent pour **chaque** service de `SERVICES` les boucles d'export — AC8 (d)
+  (`:1471-1475`, exports jamais servis au MCP), AC8 (e) (`:1531-1540`, qui n'écarte que `Svc::BalanceAgee`), AC9 (a)
+  (`:1640-1645`, `[Usg::Affichage, usage_export(svc)]`) et AC9 (c) (`:1882-1887`, rendu en échec) ; et les cas (c)
+  prêtent un exercice à tout service à période (`_ => Params { fy: 0, .. }` `:1334`, `_ => Params { fy: INEXISTANT,
+  .. }` `:1359`), que la concordance, lue par année et période, ignore — son contrôle « avec la portée, la demande
+  doit échouer » rougirait. D'où, **sans aucun bras `_` pour la variante neuve** (un bras explicite à chaque `match`,
+  `SERVICES` porté à dix éléments) : `usage_export` rend `Option<Usg>` (`None` pour `Svc::ConcordanceTva`) et chaque
+  boucle d'export **saute** un service sans export (le refus d'export d'un service qui n'en a pas n'a pas de sens : il
+  n'existe aucun usage `Export` à refuser) ; `jouer` sert la concordance en `Usg::Affichage` seul (un autre usage est
+  une panique de test nommée, comme les `panic!` de `requete`, `:732`, `:753`) ; cas (c-val) : **sans objet** (bras
+  explicite `continue` : le service ne juge rien avant de lire — l'année est un `i32` déjà contrôlée par le handler,
+  la période se juge après `year_not_set`, 83-1b AC-6) ; cas (c-lec) : période inexistante (`T9`) sur une année
+  réglée → refus avant la lecture sans la portée, `404 VAT_PERIOD_NOT_FOUND` avec elle. 83-3a suit le
   choix de 83-1b pour le formulaire (étendre `SERVICES` et ses boucles, ou tenir les deux services de TVA-3 dans une
   table à côté) et le consigne au Dev Agent Record ; si 83-1b n'a rien posé, 83-3a le pose pour les deux services.
 - Tests e2e : chaque refus hérité — `400 VALIDATION_ERROR`, `404 VAT_PERIOD_NOT_FOUND`, et `409 VAT_FORM_UNAVAILABLE`
@@ -364,9 +381,13 @@ l'écart se reporte ici avant le développement, et 83-3a ne copie jamais le gé
 `vat_concordance_tests.rs`, de lignes du grand livre : lignes sans code sur `VatPayable` / `VatRecoverable`, lignes
 `tax` posées sur le compte de l'autre côté ou hors compte de TVA (compte différé, étranger ou de décompte compris),
 lignes de rôle différé, lignes `DE` sur un compte suisse. **Règle de reprise des lignes du tirage au grand livre** :
-chaque ligne de `EntreeFormulaire.lignes` (code `CH`, rôle `base` ou `tax`) y figure, **et** toute ligne dont le
-compte porte le rôle `VatPayable` ou `VatRecoverable` quels que soient son code et sa juridiction ; une ligne `DE`
-sur un compte qui n'a pas l'un de ces deux rôles n'y figure pas (la lecture de l'AC-1 ne la lit pas). Pour tout
+une ligne du tirage (celles de `EntreeFormulaire.lignes` comme celles qu'ajoute l'extension) figure au grand livre
+**si et seulement si** la lecture de l'AC-1 la lirait : son compte porte le rôle `VatPayable` ou `VatRecoverable`
+(quels que soient son code, sa juridiction et son rôle de ligne — clause (i)), **ou** elle porte un code `CH` de rôle
+`base` ou `tax` (clause (ii)) ; une ligne `DE`, ou de rôle différé, posée sur un compte qui n'a pas l'un de ces deux
+rôles n'y figure pas — même si le générateur de 83-1a en met dans `lignes` (sa fonction pure les tolère : 83-1a
+AC-3, `VAT_FORM_FOREIGN_LINE_IGNORED`, et « différés ignorés »). La règle est **une** fonction du test, qui reprend
+le prédicat de l'AC-1, non deux listes. Pour tout
 tirage : `calculer_formulaire` (83-1a) puis `concorder` ; (a) `difference = Σ effets`
 exactement, sur chaque côté ; (a bis) `ledger.accounts` somme, côté par côté, à `ledger.taxDue` et `ledger.inputTax` (AC-9) ; (b) toute ligne lue dont le mouvement n'est pas égal à son effet au formulaire, sur
 l'un des deux côtés — qu'elle soit sur un compte `VatPayable`/`VatRecoverable` ou non —, est listée **exactement une
@@ -402,8 +423,9 @@ réécriture du chapitre par 83-6. Aucune garde de textes ne rougit (`textes_coh
 - [ ] T3 — `kesh-api` : service `concordance_tva` en **un instantané** `ReadSnapshot` (et l'extraction de
   `formulaire_tva_et_entree` sur une connexion fournie si 83-1b ne l'offre pas), service tracé dans
   `services/rapports.rs`, handler (dans `routes/vat_periods.rs` de 83-1b), montage dans `lib.rs`, ligne de
-  `TABLE_DES_TRACES` et ce qu'elle entraîne dans `tests/services_motif.rs` (variante `Svc`, `match`, livres dotés
-  d'une année réglée : AC-10).
+  `TABLE_DES_TRACES` et ce qu'elle entraîne dans `tests/services_motif.rs` (variante `Svc` sans bras `_`, `match`,
+  `usage_export` en `Option` et boucles d'export qui sautent la concordance, cas (c) explicites, livres dotés d'une
+  année réglée : AC-10).
 - [ ] T4 — Tests e2e `crates/kesh-api/tests/vat_concordance_e2e.rs` (AC-10 à AC-12), sondes de mutation de l'AC-11
   jouées et consignées.
 - [ ] T5 — `docs/api-external.md` (AC-14).
@@ -516,6 +538,12 @@ réécriture du chapitre par 83-6. Aucune garde de textes ne rougit (`textes_coh
   une ligne `tax` codée de ce jour une `CODED_LINE_NOT_COUNTED` (`form_warning`, C-3a-4). Alternative : borner le
   membre grand livre aux bornes assujetties (écartée : deux définitions de la période pour une seule route, et un
   mouvement réel qu'on ne verrait plus). Test : une ligne sans code sur `2200` d'avant l'inscription (AC-12). Réversible.
+- **C-3a-10** (validation P3) — Dans `tests/services_motif.rs`, la concordance, sans export, entre dans `SERVICES`
+  avec un `usage_export` devenu `Option<Usg>` (`None` pour elle) : les boucles d'export la sautent, et chaque `match`
+  lui donne un bras explicite (aucun `_`) ; cas (c-val) sans objet, (c-lec) par une période inexistante. Motif : les
+  bras `_` lui prêtaient un export PDF et un exercice, et les boucles d'export auraient joué un usage qu'elle n'a pas.
+  Alternative : une table et des boucles à part pour les services de TVA-3 (écartée si 83-1b a étendu `SERVICES` :
+  deux jeux de boucles pour un même contrat ; à suivre si 83-1b l'a choisie). Sans effet sur le produit. Réversible.
 
 ### Splitting préventif
 
@@ -529,7 +557,7 @@ de ses tests, T0) et `docs/` — **cinq**, au seuil de la règle (« plus de cin
 | `kesh-core` (`vat_concordance_tests.rs`, déclaré `#[cfg(test)] mod` de `vat_concordance.rs`, patron C-1a-8 ; générateur : `vat_form_generateur.rs` de 83-1a) | `concorder` appelle `effet_sur_les_totaux` (les effets par chiffre sont testés par 83-1a, pas ici : un cas par côté suffit) ; chaque genre et chaque motif ; algorithme de l'AC-4 ; ordre de décision ; listes fermées ↔ JSON ; base × taux (une base deux TVA, deux bases une TVA, scission 60 %, acquisition, contre-passation, TVA oubliée) ; statut ×3 ; `ledger.accounts` ; comptes désignés ; invariant rompu (quatre variantes et le cas (4)) ; garde des nombres 100 à 999 ; **propriétés** (a), (a bis), (b) à (d) |
 | `kesh-db/tests/vat_concordance_repository.rs` | AC-8 (douze cas) ; comptes désignés et rôles (actif, archivé, aucun) — aucun test de taux : celui de 83-1b |
 | `kesh-api/tests/vat_concordance_e2e.rs` | AC-11 (assertions 1 et 2 ; variante codée en test distinct, horloge fixe ; sondes consignées) ; AC-12 (chaque genre et chaque motif, `DE`, écriture mixte, #1605, invariant partout) ; AC-10 (chaque refus hérité, chaque `reason` comprise, sans trace ; trace session et clé d'API, Consultation) ; AC-7 (comptes désignés) ; jours non inscrits (C-3a-9) ; limite de la part déductible du jour (Q-3-2) ; `ledger.accounts` et invariant partout ; gardes de source, par `source_assainie` (documents, noms de codes, un seul `ReadSnapshot`) |
-| `kesh-api/tests/services_motif.rs` | une ligne de `TABLE_DES_TRACES` (concordance, affichage), effectifs recomptés à `grep -cE '^        num: [0-9]+,'` ; variante `Svc`, ses `match`, demande par année et période, livres à année réglée (AC-10) |
+| `kesh-api/tests/services_motif.rs` | une ligne de `TABLE_DES_TRACES` (concordance, affichage), effectifs recomptés à `grep -cE '^        num: [0-9]+,'` ; variante `Svc` (bras explicites, aucun `_`), ses `match`, demande par année et période, livres à année réglée ; boucles d'export sans la concordance (`usage_export` → `None`), c-val sans objet, c-lec par période inexistante (AC-10) |
 
 ## Dépendances
 
@@ -628,3 +656,22 @@ du test de l'AC-11 en est l'exemple, l'« À savoir » ci-dessus le dit ; la phr
   `83-3a-validate-p2.md`. Signal de recyclage : trois MEDIUM sur quatre viennent de remédiations de la P1, mais ce sont
   des dérives de fiches sœurs, non le retour d'un même défaut ; pas de découpage (cinq modules, au seuil). Statut laissé
   `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire.
+- 2026-12-06 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle A ; une seule lentille : les remédiations
+  du commit `b9d4236bf`, relues au code de la tête et contre 83-1a et 83-1b `ready-for-dev`) : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Remédiations de la P2 justes : taux consommés depuis
+  `TauxParDate` (83-1b AC-6 « de tout genre », D-1b-4) ; `ReadSnapshot` (`snapshot.rs`, `begin(&MySqlPool)`,
+  `conn()`, `finish()`) ; `ledger.accounts` (cohérent avec 83-3b AC-3) ; générateur `vat_form_generateur.rs` (83-1a
+  C-1a-9) ; gardes par `source_assainie` (`audit_acteur_garde.rs:124`) ; algorithme de classement (cas (4) bien
+  inatteignable ; `form.lines` liste toute ligne `CH` base/tax, 83-1a AC-12, d'où l'invariant de l'AC-2 tenable) ;
+  C-3a-9 ; recompte `grep -cE` (19). MEDIUM : la liste du travail dans `services_motif.rs` (remédiation du M2 de la
+  P2) faisait passer la concordance par `usage_export`, alors que l'AC-10 dit qu'elle n'a pas d'export : les bras `_`
+  de `usage_export` (`:921-926`) et des cas (c) (`:1334`, `:1359`) lui prêtaient un export PDF et un exercice, et
+  quatre boucles d'export (AC8 (d), AC8 (e), AC9 (a), AC9 (c)) l'auraient jouée — recyclage incomplet de la P2 ;
+  AC-10, T3, tests prescrits, C-3a-10. LOW : la garde « un seul instantané » couvre le corps extrait
+  `formulaire_tva_et_entree_sur` ; règle de reprise des lignes du tirage énoncée par le prédicat de l'AC-1 (le
+  générateur de 83-1a peut tirer des lignes `DE` et différées, que sa fonction pure tolère) ; `designatedAccountMismatches`
+  sans numéros, résolus à l'écran (83-3b C-3b-5, reprise croisée). Valeurs grepées : `usage_export`, `export`,
+  `vat_form_tests`, `élarg`, `pool().begin`, `num:'` — seules restent les entrées historiques et les annotations. À
+  signaler à 83-1b : mêmes bras `_` des cas (c) pour le formulaire, lu lui aussi par année et période. Rapport :
+  `kesh-gate-logs/epic-tva/epic-83/83-3a-validate-p3.md`. Statut laissé `drafted` : un MEDIUM a été rendu (sa
+  remédiation ne touche que la fiche ; une passe de plus est nécessaire).
