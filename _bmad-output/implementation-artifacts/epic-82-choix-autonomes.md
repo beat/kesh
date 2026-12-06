@@ -135,7 +135,7 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   précision de C-82-3b-d2 : les réglages de TVA se **relisent à chaque écriture** du lot (`apply_entry_in_tx`, pas 2),
   au plus près des contrôles de 81-4b que le geste rejoue (`controler_tva_in_tx` relit le statut) ; aucun écrivain de
   `vat_settings` ne prend la sentinelle, une lecture unique pour le lot jugeait les refus du recodage et les contrôles sur
-  deux états possibles. Coût : deux requêtes par écriture (200 au plus). Réversible.
+  deux états possibles. Coût : deux requêtes par écriture (200 au plus). Revue P2 (L-4) : la fenêtre se réduit à une écriture, elle ne disparaît pas (`controler_tva_in_tx` relit le statut, `apply_entry_in_tx` les réglages, deux lectures non verrouillées que rien ne lie) ; elle se supprimerait en passant les réglages déjà lus à `controler_tva_in_tx`. Réversible.
 
 ## Questions produit
 

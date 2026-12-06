@@ -679,6 +679,64 @@ async fn periodes_et_taux_resolu_egalent_la_lecture_datee(pool: MySqlPool) {
     );
 }
 
+/// Les bornes de l'intervalle lui-même : début inclusif, fin exclusive du taux.
+#[sqlx::test(migrations = "./test-schema")]
+async fn periodes_aux_bornes_de_l_intervalle(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    poser_770_historique(&pool, c).await;
+    let categories = vec!["normal".to_string()];
+    for (jour, attendu) in [(d(2024, 1, 1), dec!(8.10)), (d(2023, 12, 31), dec!(7.70))] {
+        let periodes = vat_rates::periodes_des_categories(&pool, c, CH, &categories, jour, jour)
+            .await
+            .unwrap();
+        assert_eq!(
+            periodes.iter().map(|p| p.rate).collect::<Vec<_>>(),
+            vec![attendu],
+            "intervalle [{jour}, {jour}]"
+        );
+        let lu = vat_rates::find_for_category_at_date(&pool, c, CH, "normal", jour)
+            .await
+            .unwrap()
+            .map(|r| r.rate);
+        assert_eq!(vat_rates::taux_resolu(&periodes, "normal", jour), lu);
+        assert_eq!(lu, Some(attendu));
+    }
+}
+
+/// Limite figée : `taux_resolu` ignore la casse, non les accents que la
+/// collation de la colonne ignore (cf. son doc-comment).
+#[sqlx::test(migrations = "./test-schema")]
+async fn taux_resolu_ne_compare_la_categorie_qu_a_la_casse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    poser_taux(&pool, c, "été", dec!(6.30), d(2024, 1, 1), None, true).await;
+    let jour = d(2025, 1, 1);
+    let accentuee = vec!["ete".to_string()];
+    let periodes = vat_rates::periodes_des_categories(&pool, c, CH, &accentuee, jour, jour)
+        .await
+        .unwrap();
+    assert_eq!(
+        periodes.len(),
+        1,
+        "la collation rapproche « ete » de « été »"
+    );
+    assert_eq!(
+        vat_rates::find_for_category_at_date(&pool, c, CH, "ete", jour)
+            .await
+            .unwrap()
+            .map(|r| r.rate),
+        Some(dec!(6.30)),
+        "la lecture datée suit la collation"
+    );
+    assert_eq!(vat_rates::taux_resolu(&periodes, "ete", jour), None);
+    assert_eq!(
+        vat_rates::taux_resolu(&periodes, "ÉTÉ", jour),
+        Some(dec!(6.30)),
+        "la casse seule est ignorée"
+    );
+}
+
 #[test]
 fn taux_affiche_normalise_sans_arrondir() {
     use kesh_db::errors::taux_affiche;

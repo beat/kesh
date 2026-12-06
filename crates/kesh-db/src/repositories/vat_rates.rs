@@ -332,7 +332,14 @@ where
 /// [`periodes_des_categories`] (d'une seule juridiction) : la période active
 /// telle que `valid_from <= date` et (`valid_to` absente ou `date <
 /// valid_to`) — le prédicat de [`PorteeTaux::ALaDate`], borne de fin exclusive.
-/// La catégorie se compare sans la casse, comme la collation de la colonne.
+/// La catégorie se compare **à la casse près seulement** : la collation de la
+/// colonne (`utf8mb4_unicode_ci`) ignore aussi les accents, `ß`/`ss` et les
+/// espaces de fin, que cette comparaison ne reconnaît pas. Limite sans effet
+/// tant que les catégories d'une société s'écrivent d'une seule graphie (la
+/// canonique du premier taux, `canonical_category_in_tx`) ; une graphie
+/// différente de la collation donnerait ici « taux absent » là où la lecture
+/// datée rend un taux (figé par le test
+/// `taux_resolu_ne_compare_la_categorie_qu_a_la_casse`).
 /// Au plus une période répond (non-chevauchement par catégorie,
 /// [`has_overlap_in_category`]).
 pub fn taux_resolu(periodes: &[VatRate], category: &str, date: NaiveDate) -> Option<Decimal> {
