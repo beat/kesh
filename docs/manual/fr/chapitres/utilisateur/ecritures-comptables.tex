@@ -246,7 +246,9 @@ d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, li
 comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
 correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
-l'écriture est figée et ne se corrige plus que par contre-passation. La fiche d'une écriture
+les montants de l'écriture sont figés et ne se corrigent plus que par contre-passation~; ce
+que le gel laisse corrigeable --- code TVA, base déclarée, comptes analytiques, libellé --- se
+corrige par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
 journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
 (rôles Administrateur et Comptable).
@@ -277,54 +279,124 @@ relire avant de clôturer --- et que l'écran de saisie vous y aide en refusant 
 
 Plusieurs \textbf{gels} peuvent figer une écriture~: l'exercice clôturé, un exercice
 postérieur clôturé, le verrou de période (\S\ref{sec:verrou-periode}) et le gel d'un compte
-(\S\ref{sec:gel-compte}). Ils ne figent pas tous la même chose~:
+(\S\ref{sec:gel-compte}). Ce que tous figent, ce sont ses \textbf{montants}~: la «~lecture
+seule~» du titre ne vaut entière que sous gel complet --- sous les autres gels, le code TVA et
+les autres attributs se corrigent encore, avec ou sans accusé, par \emph{Modifier les attributs}
+(\S\ref{sec:modifier-attributs}). Ils ne figent pas tous la même chose~:
 
 \begin{center}
-\begin{tabular}{p{4.2cm}p{2.6cm}p{2.6cm}p{3.6cm}}
+\begin{tabular}{p{3.6cm}p{1.9cm}p{2.2cm}p{2.4cm}p{3.0cm}}
 \toprule
-\textbf{Gel} & \textbf{Montants} & \textbf{Autres attributs} & \textbf{Levée} \\
+\textbf{Gel} & \textbf{Montants} & \textbf{Code TVA} & \textbf{Autres attributs} & \textbf{Levée} \\
 \midrule
-Exercice clôturé, ou exercice postérieur clôturé & refusés & refusés & réouverture de l'exercice \\
-Gel complet d'un compte & refusés & refusés & Administrateur, avec motif \\
-Verrou de période & refusés & refusés & Administrateur, avec motif \\
-Gel des montants d'un compte & refusés & \textbf{permis} & Administrateur, avec motif \\
+Exercice clôturé, ou exercice postérieur clôturé & refusés & refusé & avec accusé & réouverture de l'exercice \\
+Gel complet d'un compte & refusés & refusé & refusés & Administrateur, avec motif \\
+Verrou de période & refusés & avec accusé & avec accusé & Administrateur, avec motif \\
+Gel des montants d'un compte & refusés & \textbf{permis} & \textbf{permis} & Administrateur, avec motif \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 Par \emph{montants}, on entend la création et la suppression d'une écriture, et tout
-changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{autres
-attributs}, le journal, le libellé et les comptes analytiques. Dans le formulaire
-d'écriture, un changement d'attributs sous exercice clôturé ou verrou de période reste
-refusé~; seul le changement de compte analytique d'une facture
-(\S\ref{sec:reimputation-analytique}) peut, sur accusé de l'Administrateur, toucher une écriture
-d'un exercice clôturé ou d'une période verrouillée --- jamais celle d'un compte gelé
-complètement.
+changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{code TVA}, le code
+d'une ligne, et avec lui son rôle, son groupe et sa base déclarée~; par \emph{autres
+attributs}, le journal, le libellé et les comptes analytiques. «~Avec accusé~»~: seul un
+\textbf{Administrateur} le fait, et confirme d'abord un avertissement qui nomme l'exercice clos ou
+la borne du verrou. Le gel d'un \textbf{décompte de TVA déposé} --- montants et code TVA refusés,
+autres attributs permis --- n'est pas encore en vigueur~: il viendra avec le dépôt des décomptes
+dans Kesh.
+
+Dans le \textbf{formulaire} d'écriture, un changement d'attributs sous exercice clôturé ou verrou
+de période reste refusé~: le chemin est le bouton \textbf{Modifier les attributs} de la fiche
+(\S\ref{sec:modifier-attributs}), qui met les lignes à jour sans toucher aux montants. Le
+changement de compte analytique d'une facture (\S\ref{sec:reimputation-analytique}) passe, lui,
+par la facture. Aucun de ces gestes ne touche une écriture d'un compte gelé complètement.
 
 \paragraph{Le plus strict l'emporte.} Quand plusieurs gels pèsent sur une écriture, Kesh
 retient pour chaque geste le gel le plus strict~: deux gels qui se superposent ne se
 contredisent jamais. Une écriture sous gel des montants d'un compte et gel complet d'un
-autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs sont
-figés eux aussi.
+autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs passent
+par l'accusé de l'Administrateur.
 
 \paragraph{Ce que dit la fiche.} Sur la fiche d'une écriture, pour les rôles Administrateur
 et Comptable~:
 \begin{itemize}
     \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
-          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui dit aussi
-          quoi faire~: le plus souvent, corriger par une contre-passation (datée après la borne,
-          offerte quand elle est possible)~; sous gel complet, il nomme aussi la levée du gel par
-          un administrateur~;
+          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui ne parle
+          plus que des \textbf{montants} et dit quoi faire~: le plus souvent, les corriger par
+          une contre-passation (datée après la borne, offerte quand elle est possible)~; sous
+          gel complet, il nomme aussi la levée du gel par un administrateur. Sous exercice
+          clôturé ou verrou de période, la fiche offre \emph{Modifier les attributs} quand
+          l'écriture garde un attribut corrigeable (\S\ref{sec:modifier-attributs})~;
     \item sous \textbf{gel des montants}, une phrase nomme le compte et sa borne, puis
-          «~Seuls le journal, le libellé et les comptes analytiques restent modifiables~»~:
-          \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le formulaire, la
-          date, les comptes, les montants et les lignes sont grisés, avec la même
-          explication. Si l'écriture est \textbf{figée pour une autre raison} (une pièce, un
-          lettrage), la fiche affiche ce motif et nomme le gel, sans rien annoncer de
-          modifiable.
+          «~Seuls le journal, le libellé, le code TVA et les comptes analytiques restent
+          modifiables~»~: \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le
+          formulaire, la date, les comptes, les montants et les lignes sont grisés, avec la
+          même explication~; \emph{Modifier les attributs} s'offre à côté. Si l'écriture est
+          \textbf{figée pour une autre raison} (une pièce, un lettrage), la fiche affiche ce
+          motif et nomme le gel~; quand \emph{Modifier les attributs} s'offre, elle le dit~:
+          «~Les montants ne se modifient plus~; ce que l'écriture permet encore de corriger
+          (code TVA, base déclarée, libellé, comptes analytiques) se corrige par «~Modifier les
+          attributs~».~»
 \end{itemize}
 Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
 La fiche ne dit pas deux fois la même cause.
+
+\subsection{Modifier les attributs d'une écriture}\label{sec:modifier-attributs}
+
+Quand le formulaire ne peut plus modifier une écriture --- exercice clôturé, période verrouillée,
+montants gelés, écriture d'une pièce --- la fiche offre, aux rôles Administrateur et Comptable,
+le bouton \textbf{Modifier les attributs}. Il ouvre un dialogue qui montre toutes les lignes,
+dans leur ordre, avec leur compte, leur débit et leur crédit en \textbf{lecture seule}.
+
+\paragraph{Ce qui change.} Pour chaque ligne~: le \textbf{code TVA}, choisi par le sélecteur de
+code TVA (\S\ref{sec:selecteur-code-tva}), sur la liste des codes à la \textbf{date de
+l'écriture}~; la \textbf{base déclarée} d'une ligne de TVA~; le \textbf{compte analytique}. Pour
+l'écriture~: le \textbf{libellé}. Le \textbf{rôle} et le \textbf{groupe} de la ligne ne se
+saisissent pas~: ils se déduisent, comme à la saisie, du compte (une ligne sur un compte de TVA
+est la ligne de TVA de son groupe) et du code choisi (les lignes de même code forment un
+groupe). Le dialogue ne propose jamais de code~: il pose celui que vous choisissez. Seul ce
+qui a changé est envoyé~; sans changement, \emph{Enregistrer} reste inactif.
+
+\paragraph{Ce qui ne change pas.} Les montants, les comptes, la date, le journal et le nombre de
+lignes~: les lignes sont mises à jour \textbf{en place}, aucune ne s'ajoute ni ne disparaît.
+Recoder la base d'un groupe qui a une ligne de TVA laisse cette ligne sans sa base~: Kesh refuse
+l'enregistrement sous la ligne concernée~; recodez les deux lignes dans le même envoi. Sous la
+méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de TVA n'est
+admise~: retirez son code.
+
+\paragraph{Quand le bouton apparaît.} Quand l'écriture ne se modifie plus par le formulaire, ou
+que ses montants sont gelés --- sous gel des montants, il s'offre \textbf{à côté de}
+\emph{Modifier} ---, et qu'au moins un champ du dialogue resterait modifiable. Il n'apparaît pas
+sous gel complet d'un compte, ni pour une réévaluation des comptes en devise, ni au rôle
+Consultation. Le code TVA ne compte que si le dialogue en montrerait les cellules~: sur une
+écriture de pièce d'une société \textbf{non inscrite à la TVA} à la date de l'écriture, dont
+aucune ligne ne porte de code, il n'y aurait rien à corriger, et le bouton n'apparaît pas.
+La table des gels dit ce que chacun laisse corrigeable (\S\ref{sec:ecriture-lecture-seule}).
+
+\paragraph{Les écritures de pièce.} Le code TVA d'une écriture de facture, d'avoir, de facture
+fournisseur, de règlement ou de rapprochement se corrige ici~; son \textbf{libellé}, non~; son
+\textbf{compte analytique} se change depuis la pièce quand elle l'offre --- aujourd'hui la
+facture client (\S\ref{sec:reimputation-analytique}). Le dialogue montre ces champs désactivés,
+avec la raison.
+
+\paragraph{Période close~: l'accusé de l'Administrateur.} Sur une écriture d'un exercice clôturé
+(libellé et compte analytique seulement~: le code TVA y est refusé) ou d'une période verrouillée,
+\emph{Enregistrer} ouvre un avertissement qui nomme l'exercice clos et la borne du verrou~;
+\emph{Confirmer} enregistre. Un \textbf{Comptable} voit d'avance la phrase «~Seul un
+Administrateur peut modifier les attributs d'une écriture d'une période close~», les champs
+concernés désactivés, et ne peut pas enregistrer.
+
+\paragraph{Les cas que l'écran ne reconnaît pas d'avance.} Une réévaluation des comptes en devise
+ou un paiement détaché d'une facture fournisseur annulée, d'un exercice clôturé ou d'une période
+verrouillée~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
+dialogue. Si l'écriture a été modifiée entre-temps, le dialogue se ferme, la fiche se recharge et
+un message le dit~: reprenez sur l'état présent.
+
+Après l'enregistrement, la fiche se recharge~; les avertissements de TVA (un écart entre la TVA
+saisie et la TVA attendue, par exemple) s'affichent comme à la saisie, «~Ligne~$n$~» désignant le
+rang de la ligne dans l'écriture. Le journal d'audit inscrit le geste
+(\S\ref{sec:tracabilite}), avec l'écriture avant et après.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}
@@ -456,9 +528,11 @@ fois, et une écriture dont un \textbf{compte a été archivé} attend que vous 
 compte --- son numéro vous est indiqué.
 
 \begin{keshnote}
-La contre-passation est \textbf{le} chemin de correction d'une écriture désormais
-figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
-verrouillée, ou d'une pièce. Tant que l'exercice est ouvert, une écriture saisie à la main
+La contre-passation est \textbf{le} chemin de correction des \textbf{montants} d'une écriture
+désormais figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
+verrouillée, ou d'une pièce~; son code TVA, sa base déclarée, ses comptes analytiques et son
+libellé se corrigent, quand le gel le permet, par \emph{Modifier les attributs}
+(\S\ref{sec:modifier-attributs}). Tant que l'exercice est ouvert, une écriture saisie à la main
 --- délettrée d'abord si l'une de ses lignes est lettrée ---
 se corrige plus simplement par \textbf{modification}, ou disparaît par \textbf{suppression}
 (ci-dessus) --- dans le même cadre. Une écriture disparaît donc par deux voies, toutes deux

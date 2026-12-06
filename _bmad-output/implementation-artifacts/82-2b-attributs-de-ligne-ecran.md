@@ -769,3 +769,35 @@ cette fille.
   aucun ancien nom de code prescrit (`VN`, `400N` seulement en interdiction `:340` et dépendance `:33`), aucune note de
   « limite provisoire ». Axes non exercés : aucune compilation ni test (revue statique) ; 81-1c et 81-1d non fusionnées
   (helper lu sur la branche). **Statut : `ready-for-dev`** (0 finding au-dessus de LOW).
+- 2026-12-06 — **T0 (agent de développement), relecture au code des points renvoyés « à T0 »**, branche partie de
+  `7ec063969` : (1) **dépendances toutes fusionnées** — 81-5a est `done` (registre), contrairement à l'état
+  « `drafted` » écrit au tableau ; ses fonctions pures existent : `isVatAccountRole`, `isVatTaxRole`,
+  `isVatDeferredRole`, `groupFor`, `applyCode`, `vatToPayload` (`vat-lines.ts:48`, `:71`, `:76`, `:167`, `:205`,
+  `:597`), `isVatRefusalCode` (`vat-refusals.ts:32`, douze codes dont `VAT_TAX_LINE_JURISDICTION_MISMATCH` de
+  81-1c), `vatWarningText` (`vat-entry-warnings.ts:40`), `showVatCodeField` (`vat-code-visibility.ts:36`) ; (2) **les
+  cellules TVA du formulaire** sont du balisage de `JournalEntryForm.svelte` (`VatCodeSelect` à `:1518`), et
+  `VatEntry` (`vat-entry.svelte.ts`) est lié au formulaire (`trackInflight`) : le dialogue est écrit sur les
+  fonctions pures, sans extraire le formulaire ; la conversion statut → inscription du getter `VatEntry.registration`
+  (`:50-54`) est extraite en `registrationOfStatus` (`vat-code-visibility.ts`), réemployée par le formulaire, la
+  fiche et le dialogue (C-82-2b-4) ; (3) **`groupFor(lines, uid, codeId)`** lit des `LineDraft` à `uid` : l'adaptateur
+  est `lineResponseToDraft` (`form-helpers.ts:72`) plus `uid` = `id` de la ligne (`linesOfEntry`, `line-attributes.ts`) ;
+  le dialogue passe par `applyCode`, qui appelle `groupFor` (C-82-2b-1) ; (4) **`reversalBlockedBy`** : premier motif
+  de `reversal_blockers`, et `modification_guard` retient le premier motif autre que `AccountArchived`
+  (`repositories/journal_entries.rs:1832-1835`), puis le règlement détaché (`:1844-1865`) — la règle « toute valeur
+  autre que `ACCOUNT_ARCHIVED` est une garde de propriété » est exacte ; (5) **une seule liste datée ?** (L6) : non —
+  la fiche garde sa liste non datée `listVatCodes()` (`[id]/+page.svelte`, lot de l'ouverture), le prédicat n'en lit
+  que `active` ; le dialogue charge son `CodesALaDate` à la date de l'écriture (C-82-2b-3) ; (6) **comptes** : la
+  fiche charge déjà `fetchAccounts(true)` et `accountsLoadError` (lot de `loadEntry`), passés au dialogue ; (7)
+  **lignes de la fiche relues** : bloc des actions `{#if entry && canWrite && !editing}` à `:553` (`:539` à la
+  validation), `<h1>` de la vue à `:665` et du mode saisie à `:648`, `loadEntry` à `:245-256`, `onEditStale` à `:472`,
+  rôle `authState.currentUser?.role` à `:367` (valeur `Admin`) ; message de version périmée du formulaire,
+  `journal-entries-edit-conflict` (`JournalEntryForm.svelte:1155`) ; (8) **manuel** : `\label{sec:ecriture-lecture-seule}`
+  à `ecritures-comptables.tex:276`, phrases à réécrire à `:249` (« l'écriture est figée et ne se corrige plus que par
+  contre-passation ») et `:460` (keshnote « désormais figée ») — non `:134` et `:292` ; tableau `:284-295`,
+  paragraphe « Ce que dit la fiche » `:312-329` ; `lettrage-et-postes-ouverts.tex:180` ; le chapitre d'audit n'a pas de
+  catalogue d'actions (phrase ajoutée à la puce « Les filtres », action « Attributs de ligne modifiés »,
+  `messages.ftl:3907`) ; (9) **i18n** : les clés réemployées du dossier (`journal-entries-vat-code-label`,
+  `-vat-role-tax`, `-vat-deferred-hint`, `-vat-declared-base`, `-vat-notice-year-not-set`, `-vat-notice-net-tax-rate`,
+  `-edit-conflict`) gardent leur repli à l'identique ; la colonne de la fiche n'a pas de libellé « Base » (C-82-2b-2).
+  Aucun écart bloquant ; le tableau des Dépendances (81-5a « `drafted` ») est périmé, non corrigé ici (section
+  de la fiche hors du périmètre du développement).
