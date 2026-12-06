@@ -4,7 +4,7 @@ Status: split
 
 <!-- Fiche mère écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e :
 Epic 81 fusionné, 83-1 en validation, non développée). Contexte relu au code de cette tête ; les numéros de ligne
-cités sont ceux de ce commit. Découpée dès la fiche (règle de splitting préventif) : 83-2a, 83-2b, 83-2c. -->
+cités sont ceux de ce commit. Découpée dès la fiche (règle de splitting préventif) : 83-2a, 83-2b, 83-2c ; 83-2c réunie depuis à 83-6 (C-0-8). -->
 
 ## Story
 
@@ -18,7 +18,7 @@ taux, faux depuis qu'il ne se reproduit pas depuis le grand livre (#390, #391)**
   d'epic : `_bmad-output/planning-artifacts/epic-83-decompte-tva.md`.
 - **Aucune migration. Aucune issue fermée** par cette story (les issues du calcul sont fermées par 83-1) ; les
   commits portent `refs #390 #391` quand ils touchent ce que ces issues décrivent.
-- ⚠️ **Rupture du contrat de l'API** (83-2c) : `GET /api/v1/reports/vat` et `GET /api/v1/reports/vat/export`
+- ⚠️ **Rupture du contrat de l'API** (83-6, partie A — ex-83-2c) : `GET /api/v1/reports/vat` et `GET /api/v1/reports/vat/export`
   **supprimés**, remplacés sous `/api/v1/` par les routes du décompte (décision du mainteneur du 2026-12-06 : ni
   `/api/v2`, ni dépréciation, ni en-têtes `Deprecation`/`Sunset` — la conception § 9.2 les proposait, la décision
   l'emporte) ; ⚠️ **en tête** des notes de version.
@@ -37,26 +37,27 @@ taux, faux depuis qu'il ne se reproduit pas depuis le grand livre (#390, #391)**
 
 La story entière touche `kesh-report`, `kesh-api`, `kesh-i18n` (catalogues), le paquet npm `frontend`, `docs/`
 (manuel, `api-external.md`, `testing.md`) et `scripts/` : **plus de cinq modules**. Elle est découpée en trois
-filles, **développées dans cet ordre**, chacune dans son fichier :
+filles, **développées dans cet ordre**, chacune dans son fichier — la troisième, le retrait, **réunie depuis à 83-6**
+(`83-6-retrait-manuel-solde.md`, partie A ; C-0-8), qui passe en fin d'epic :
 
 | Fille | Fichier | Contenu | Modules | Dépend de |
 |---|---|---|---|---|
 | **83-2a** — Exports PDF et CSV du formulaire | `83-2a-formulaire-exports-serveur.md` | `render_vat_form_pdf`, `render_vat_form_csv` (`kesh-report`) ; route `GET /api/v1/vat-periods/{year}/{period}/form/export?format=pdf\|csv`, trace `report.exported` ; libellés du PDF dans la langue de la société ; garde G33 (côté serveur) ; `api-external.md` | `kesh-report`, `kesh-api`, `kesh-i18n`, `docs/` | 83-1 |
 | **83-2b** — Écran du décompte | `83-2b-formulaire-ecran.md` | page `/vat` (*Mensuel* → *Décompte TVA*), choix de l'année et de la période, formulaire et libellés (quatre langues), « provisoire », avertissements, détail par chiffre avec liens vers les écritures, boutons PDF et CSV ; G33 (côté écran) ; manuel ; E2E neuf ; captures | `frontend`, `kesh-i18n`, `docs/manual` | 83-1, 83-2a |
-| **83-2c** — Retrait de l'ancien rapport | `83-2c-retrait-ancien-rapport.md` | suppression des deux routes, du service, de `vat_report.rs` et de ses rendus et tests, de l'onglet *TVA* des Rapports et de `VatReportView.svelte`, des clés i18n, des specs et passages qui les citent ; recette de montée ; ⚠️ notes de version | `kesh-report`, `kesh-api`, `kesh-i18n`, `frontend`, `docs/`, `scripts/` — **dérogation** (fille de retrait seul, inventaire clos, revue fichier par fichier) | 83-2b |
+| **83-2c** — Retrait de l'ancien rapport (réunie à **83-6**, partie A, C-0-8) | `83-6-retrait-manuel-solde.md` (l'ancien fichier `83-2c-retrait-ancien-rapport.md` est retiré) | suppression des deux routes, du service, de `vat_report.rs` et de ses rendus et tests, de l'onglet *TVA* des Rapports et de `VatReportView.svelte`, des clés i18n, des specs et passages qui les citent ; recette de montée ; ⚠️ notes de version | `kesh-report`, `kesh-api`, `kesh-i18n`, `frontend`, `docs/`, `scripts/` — **dérogation** (fille de retrait seul, inventaire clos, revue fichier par fichier) | 83-2b (83-6 : toutes les stories de l'epic) |
 
 **Pourquoi trois et non deux** (le prompt de l'epic suggérait « 2a serveur avec le retrait, 2b écran ») : retirer les
 routes avant que l'écran neuf existe laisserait, dans la branche d'epic, l'onglet *TVA* des Rapports appeler une
 route disparue — les specs E2E `reports.spec.ts` (*reports page generates VAT décompte*) et
 `reports-navigation.spec.ts` (*55-2 AC-6, AC-7 — TVA*) rougiraient au gate de 83-2a, et le produit serait cassé
-entre deux stories. Avec le retrait en dernier, **chaque fille laisse la branche entière et verte** ; 83-2c ne fait
+entre deux stories. Avec le retrait en dernier, **chaque fille laisse la branche entière et verte** ; le retrait (83-6, partie A) ne fait
 que supprimer, sur une liste close, ce que 83-2a et 83-2b ont remplacé.
 
-## Inventaire des usages de l'ancien rapport (relevé au code, tête 7e80b426e) — liste close de 83-2c
+## Inventaire des usages de l'ancien rapport (relevé au code, tête 7e80b426e) — liste close du retrait (83-6, partie A)
 
 Commande : `grep -rlniE "vat_report|VatReport|vatReport|reports/vat|reports-vat|reports-filename-vat|rapports::tva|EXIGENCES_TVA|Svc::Tva"`
 hors `target/`, `node_modules/`, `_bmad-output/`, puis lecture de chaque site. Chaque ligne y est **soit supprimée,
-soit réécrite** par 83-2c (détail et sort de chaque site dans la fiche 83-2c, AC-2) :
+soit réécrite** par le retrait (détail et sort de chaque site dans la fiche 83-6, AC-2, qui ajoute `docs/api-external.md:352`) :
 
 | Zone | Sites |
 |---|---|
@@ -65,7 +66,7 @@ soit réécrite** par 83-2c (détail et sort de chaque site dans la fiche 83-2c,
 | `kesh-i18n` | `reports-vat`, `reports-vat-column-rate`, `-column-base-ht`, `-column-vat-due`, `-total-base-ht`, `-recoverable`, `-balance`, `-write-off-title`, `-total-write-off`, `-due-net`, `-reconciliation-warning` (11 clés, `fr-CH/messages.ftl:2381-2391` et les trois autres locales) ; `reports-filename-vat` (`:2470`) |
 | `frontend` | `lib/features/reports/VatReportView.svelte` (161 lignes) et `VatReportView.test.ts` ; `reports.api.ts:28`, `:128-135` (`getVatReport`), `:220`, `:253-263` (`isReportEmpty`), `:430` (`TYPE_SLUGS_FALLBACK.vat`) ; `reports.types.ts:270-296` (`VatReportRow`, `VatWriteOffRow`, `VatReportDto`), `:302` (`ReportType`) ; `reports-url.ts:26`, `:37`, `:39` (`REPORT_TABS`, `ClassicTab`, `CLASSIC`) ; `routes/(app)/reports/+page.svelte:22`, `:45`, `:90`, `:195-217` (réglages de facturation lus pour le seul onglet TVA), `:227`, `:844-848`, `:878-879`, `:948-949`, `:1142`, `:1815-1816` ; tests `reports-url.test.ts:118-119` (« les neuf onglets »), `reports.api.groupes.test.ts:128`, `routes/(app)/reports/reports-page.test.ts:51`, `reports-page-55-2.test.ts:12`, `:18`, `:42`, `:74-87`, `:158` ; `lib/shared/i18n-keys.test.ts:456` (commentaire historique, laissé), `:1587`, `:1778` (listes `reports-filename-`) ; commentaire `lib/features/reconciliation/CancelReconciliationDialog.svelte:255` ; E2E `tests/e2e/reports.spec.ts:50` (*reports page loads with 9 tabs*, à 8), `:194-248` (aide `createValidatedInvoiceWithVatViaApi` et test *reports page generates VAT décompte… (Story 18-1f AC2)*), `tests/e2e/reports-navigation.spec.ts:431-447` (*55-2 AC-6, AC-7 — TVA*) |
 | `docs/`, `scripts/` | `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex:455` (« le rapport TVA » parmi ce qui reste en CHF), `:521-563` (§ `sec:decompte-tva`, réécrit par 83-2b), `:773` (titre PDF « Décompte TVA ») ; `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex:197` (historique d'une release passée : laissé) ; `docs/api-external.md:415` (« L'export des journaux et de la TVA ignore ces paramètres ») et la phrase que 83-1 pose (« l'ancien rapport `GET /reports/vat` reste servi… », AC-16 de 83-1) ; `docs/testing.md:706` (empreinte de la recette) ; `scripts/recette-montee.sh:472-476`, `:780-792` ; `scripts/tests/recette-montee.test.sh:245-250` ; `README.md:59` (« rapport par période ») |
-| **Hors périmètre** (relevé, non touché) | MCP : aucun usage. Brochure (`marketing-brochure.tex:409-411`, `:489`) et annexes du manuel (`annexes.tex:118`, `:133`) : 83-6 (« manuel et solde »), qui les réécrit avec le XML de 83-5b. `CHANGELOG.md` : jamais écrit en cours d'epic. Les rétrospectives et fiches passées sous `_bmad-output/` : historiques. |
+| **Hors périmètre** (relevé, non touché) | MCP : aucun usage. Brochure (`marketing-brochure.tex:409-411`, `:489`) et annexes du manuel (`annexes.tex:118`, `:133`) : 83-6, partie B, qui les réécrit avec le XML de 83-5b. `CHANGELOG.md` : jamais écrit en cours d'epic. Les rétrospectives et fiches passées sous `_bmad-output/` : historiques. |
 
 ## Décisions transversales (valent pour les trois filles)
 
@@ -98,13 +99,13 @@ est apparu pendant la rédaction de cette fiche : la validation relit à quelle 
 | 83-1 | **Listes closes** dans `kesh-core` : la liste ordonnée des chiffres de `figures` (constante publique, attendue `CHIFFRES_DU_FORMULAIRE` ou équivalent) ; les codes d'avertissement (`VAT_FORM_FOREIGN_LINE_IGNORED`, `VAT_FORM_BOX_UNRESOLVED`, `VAT_RATE_MISSING_AT_DATE`, `VAT_TAX_ON_UNTAXED_CODE`, `VAT_FORM_LINE_OUTSIDE_REGISTRATION`) en liste fermée publique (attendue `::ALL`) ; `MotifFormulaireIndisponible::ALL` (AC-3 de 83-1). Sans ces listes, G33 ne peut pas se poser : 83-2a les ajoute alors dans `vat_form.rs` sans changer de comportement. | en validation |
 | 83-1 | **Services** : `formulaire_tva(acces, lecture, year, period) -> Result<FormulaireTva, AppError>` (non tracé) et le service **tracé** de la route, **générique sur l'usage** `U: Usage` (`Affichage` et `Export(format)`, patron `rapports::tva`, `services/rapports.rs:929`), dont la variante de `DetailsTrace` a son bras export (`report.exported`, clé `format`). Si 83-1 ne livre que l'affichage, 83-2a rend le service générique (même fichier, aucun autre changement). | en validation |
 | 83-1 | **Routes et refus** : `GET /api/v1/vat-periods/{year}` (liste des périodes : `periods[].number, calendarFrom, calendarTill, from, till, provisional, available, unavailableReason`) et `…/{period}/form`, module `routes/vat_periods.rs` ; `409 VAT_FORM_UNAVAILABLE` (`details.reason`), `404 VAT_PERIOD_NOT_FOUND`, `400 VALIDATION_ERROR` qui nomme `year` ; ordre des contrôles de l'AC-3 de 83-1. L'export de 83-2a les reprend tels quels, précédés du contrôle de `format`. | en validation |
-| 83-1 | `docs/api-external.md` : la section des deux routes et la phrase « l'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace » (AC-16 de 83-1), **retirée par 83-2c**. | en validation |
+| 83-1 | `docs/api-external.md` : la section des deux routes et la phrase « l'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace » (AC-16 de 83-1), **transformée en note de rupture par 83-6** (AC-6). | en validation |
 | 81-1b | `vat-codes-box-<n>` (quatre catalogues) et `formBoxLabel` (`lib/features/vat-codes/vat-codes-labels.ts:59`) | done |
 | 81-3 | `GET /vat-settings` (`years[]`) : les années réglées du sélecteur ; écran *Paramètres* → *TVA* (`/settings/vat`), cible du lien d'un refus | done |
 | 56-5 | `EntryLink.svelte` (`lib/shared/navigation/EntryLink.svelte`, `entryHref(entryId, lineId)`) : le lien vers l'écriture, ligne surlignée | done |
-| 83-3 (b) — `83-3b-concordance-corrections-ecran.md` (regroupe l'ex-83-4b) | écrit sa section *Concordance* dans `lib/features/vat-form/` et l'insère dans la vue de 83-2b (un point de contact) ; ajoute en outre les motifs des 410/415/420 et la part non déductible au détail de l'écran de 83-2b et au PDF de 83-2a (`render_vat_form_pdf`, `VatFormPdfLabels`) — d'où l'exigence que ces deux points restent extensibles sans réécriture (sections du PDF en fonctions séparées, détail d'un chiffre en composant) ; son test #392 réécrit vit dans `crates/kesh-api/tests/vat_concordance_e2e.rs` — il **n'attend pas** `vat_report_reconciliation.rs`, que 83-2c supprime (C-3-1, C-2-11) | backlog |
+| 83-3 (b) — `83-3b-concordance-corrections-ecran.md` (regroupe l'ex-83-4b) | écrit sa section *Concordance* dans `lib/features/vat-form/` et l'insère dans la vue de 83-2b (un point de contact) ; ajoute en outre les motifs des 410/415/420 et la part non déductible au détail de l'écran de 83-2b et au PDF de 83-2a (`render_vat_form_pdf`, `VatFormPdfLabels`) — d'où l'exigence que ces deux points restent extensibles sans réécriture (sections du PDF en fonctions séparées, détail d'un chiffre en composant) ; son test #392 réécrit vit dans `crates/kesh-api/tests/vat_concordance_e2e.rs` — il **n'attend pas** `vat_report_reconciliation.rs`, que 83-6 (partie A) supprime (C-3-1, C-2-11) | backlog |
 | 83-5b | ajoutera le bouton XML à l'écran de 83-2b (même rangée que PDF et CSV) | backlog |
-| 83-6 | achève le chapitre *Décompte de TVA* des manuels, la brochure et les annexes ; dette des filles | backlog |
+| 83-6 | partie A : le retrait (ex-83-2c) ; partie B : achève le chapitre *Décompte de TVA* des manuels, la brochure et les annexes ; partie C : dette des stories de l'epic ; assemble les notes de version (AC-17) | drafted |
 
 ## Notes de version (à assembler à la release)
 
@@ -120,6 +121,8 @@ est apparu pendant la rédaction de cette fiche : la validation relit à quelle 
   formulaire, dans la langue de la société, et CSV des lignes comptées chiffre par chiffre.
 - **Retiré** — L'onglet *Rapports* → *TVA* ; une ancienne adresse `/reports?tab=vat` mène au décompte.
 
+*(Assemblées avec celles des autres stories par 83-6, AC-17.)*
+
 ## Choix autonomes et questions produit
 
 Les choix et questions des trois filles sont numérotés `C-2-<k>` et `Q-2-<k>` dans **une seule suite**, écrits dans
@@ -129,7 +132,7 @@ l'orchestrateur par union) :
 - **C-2-1** — Découpage en trois filles, retrait en dernier (ci-dessus). Alternative : deux filles (serveur avec
   retrait, puis écran) — branche cassée entre les deux. Réversible tant que rien n'est développé.
 - **C-2-2** à **C-2-7**, **C-2-17** : 83-2a. **C-2-8** à **C-2-10**, **C-2-13**, **C-2-15**, **C-2-16** : 83-2b.
-  **C-2-11**, **C-2-12**, **C-2-14** : 83-2c.
+  **C-2-11**, **C-2-12**, **C-2-14** : ex-83-2c, reprises par 83-6.
 - **Q-2-1** à **Q-2-5** : voir les filles (langue du PDF, annexe des lignes au PDF, contre-passation de la même
   période, ancienne adresse, sonde TVA de la recette de montée).
 
@@ -137,3 +140,9 @@ l'orchestrateur par union) :
 
 - 2026-12-06 — Fiche mère créée (`split`) : trois filles 83-2a, 83-2b, 83-2c (`drafted`), inventaire clos de
   l'ancien rapport, décisions transversales, dépendances à 83-1 écrites pour la validation.
+- 2026-12-06 — **Regroupement** (C-0-8) : la fille 83-2c (retrait de l'ancien rapport) est réunie à 83-6, devenue
+  « Ancien rapport retiré, manuel et solde » (`83-6-retrait-manuel-solde.md`, partie A, AC-1 à AC-9 sous leurs
+  numéros) ; `83-2c-retrait-ancien-rapport.md` retiré ; motif : la borne de dix stories de l'epic et les fichiers
+  communs (manuel, `api-external.md`, catalogues, specs E2E). Renvois à 83-2c de cette fiche, de 83-2a, 83-2b et
+  83-3b corrigés ; l'entrée ci-dessus, datée, reste telle quelle. Le retrait passe désormais après 83-3b, 83-4a et
+  83-5b, non plus juste après 83-2b.

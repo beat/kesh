@@ -200,6 +200,63 @@ produit sont écrites à part, et le développement suit la proposition de la co
   au PDF comme à l'écran.
 - **C-4-12** (fiche 83-4b, reprise par 83-3b) — Le motif s'affiche en entier, à la ligne, jamais tronqué.
 
+- **C-0-8** (regroupement, 2026-12-06) — La fille **83-2c** (retrait de l'ancien rapport sur une liste close) est
+  réunie à **83-6**, devenue **83-6 — Ancien rapport retiré, manuel et solde** (`83-6-retrait-manuel-solde.md` :
+  partie A le retrait, AC-1 à AC-9 sous leurs numéros ; partie B le manuel et `docs/api-external.md` ; partie C le
+  solde), qui passe après 83-2b, 83-3b, 83-4a et 83-5b ; `83-2c-retrait-ancien-rapport.md` retiré. Motif : la borne de
+  dix stories de l'epic (les découpages préventifs la portaient à onze avec 83-5a, 83-5b et 83-6) et les fichiers
+  communs aux deux (manuel, `api-external.md`, catalogues, specs E2E), toutes deux de fin d'epic. Effet : l'onglet
+  *Rapports* → *TVA* et l'ancienne route restent servis dans la branche jusqu'à 83-6 (aucune release entre-temps).
+  Dérogation de modules de l'ex-83-2c reprise (six modules, retrait seul sur liste close). Réversible tant que rien
+  n'est développé.
+- **C-2-1** (fiche 83-2) — Découpage en trois filles (83-2a exports serveur, 83-2b écran, 83-2c retrait), le retrait en
+  dernier pour que chaque fille laisse la branche entière et verte. Alternative : deux filles (serveur avec retrait,
+  puis écran) — branche cassée entre les deux. 83-2c réunie depuis à 83-6 (C-0-8).
+- **C-2-2** (fiche 83-2a) — Route d'export `…/form/export?format=pdf|csv`, au patron de `/reports/{type}/export`.
+  Alternatives : `…/form.pdf` et `…/form.csv` (deux routes) ; négociation par `Accept`. Réversible avant la release.
+- **C-2-3** (fiche 83-2a) — PDF dans la langue de la société (premier PDF de rapport traduit). Alternative : français
+  seul, comme les autres rapports. Q-2-1.
+- **C-2-4** (fiche 83-2a) — CSV : un enregistrement par contribution, lignes sans contribution à la fin avec leur
+  avertissement, en-têtes français fixes (patron de tous les CSV). Alternative : un enregistrement par ligne et une
+  colonne par chiffre (illisible à 20 chiffres).
+- **C-2-5** (fiche 83-2a) — Nom de fichier aux bornes **calendaires**, suffixe `-provisoire` traduit ; c'est aussi la
+  seule mention « provisoire » du CSV.
+- **C-2-6** (fiche 83-2a) — L'export n'est jamais refusé pour un avertissement, même bloquant : le PDF le dit en tête ;
+  seul le XML (83-5b) refuse.
+- **C-2-7** (fiche 83-2a) — Numéro TVA au PDF : celui de l'inscription suisse qui couvre le dernier jour assujetti de
+  la période.
+- **C-2-8** (fiche 83-2b) — Page à part `/vat`, *Mensuel* → *Décompte TVA*, et non un onglet des *Rapports* : la
+  période d'un décompte se choisit par année de TVA et numéro de période, non par exercice et dates ; l'Epic 84
+  (décomptes déposés) y trouvera sa place. Alternative : onglet *TVA* refait dans les Rapports.
+- **C-2-9** (fiche 83-2b) — Période par défaut : la dernière close disponible ; sinon la dernière disponible.
+  Alternative : la période du jour (toujours provisoire, rarement celle qu'on déclare).
+- **C-2-10** (fiche 83-2c, reprise par 83-6) — `/reports?tab=vat` mène au décompte (`/vat`), sans traduire les dates.
+  Alternative : onglet inconnu, donc onglet par défaut (silencieux). Q-2-4.
+- **C-2-11** (fiche 83-2c, reprise par 83-6) — Les trois fichiers `vat_report_*.rs` sont supprimés entiers ; le test
+  #392 réécrit est écrit à neuf par 83-3a (`vat_concordance_e2e.rs`, C-3-1). Alternative : laisser le fichier à 83-3
+  (il ne compilerait plus sans `vat_report.rs`).
+- **C-2-12** (fiche 83-2c, reprise par 83-6) — Recette de montée : sonde TVA retirée des deux côtés, sonde à sens
+  unique sur la route neuve. Alternative : comparer l'ancien rapport d'avant au formulaire d'après (écart permanent).
+  Q-2-5.
+- **C-2-13** (fiche 83-2, 83-2b) — Libellés : `vat-codes-box-*` réemployées pour les chiffres d'un code,
+  `vat-form-box-*` pour les totaux, catégorie et taux pour 3xx/38x ; le PDF et l'écran lisent les mêmes clés ; garde
+  G33 dans les deux sens.
+- **C-2-14** (fiche 83-2c, reprise par 83-6) — Les douze clés `reports-vat*` et `reports-filename-vat` sont retirées
+  des quatre catalogues (aucune n'est réemployée).
+- **C-2-15** (fiche 83-2b) — Détail d'un chiffre sous le formulaire, état dans l'adresse (`box`, `rate`) ; lignes non
+  comptées dans une section à part, repliée.
+- **C-2-16** (fiche 83-2b) — Le § `sec:decompte-tva` du manuel est réécrit dès 83-2b pour l'écran neuf ; 83-6
+  l'achève.
+- **C-2-17** (fiche 83-2a) — Trace d'export `report.exported`, mêmes détails que l'affichage plus `format`.
+- **C-6-1** (fiche 83-6) — Trois parties dans une story, dans l'ordre retrait, manuel, solde ; une seule dérogation de
+  modules (les six de l'ex-83-2c). Alternative : garder 83-2c à part (onze stories). Réversible.
+- **C-6-2** (fiche 83-6) — La liste de la dette se fixe au T0 du développement par une règle de tri écrite (AC-15 :
+  source, exclusions, ordre, plafond de trois, liste écrite avant tout correctif), non à la fiche.
+- **C-6-3** (fiche 83-6) — Les issues peu coûteuses des modules touchés comptent à part du plafond de dette et ne
+  s'ajoutent que sur liste du mainteneur ; l'issue de dette ouverte par le retrait (AC-3) ne compte pas au plafond.
+- **C-6-4** (fiche 83-6) — Les phrases du manuel disent « depuis la release des Epics 81 à 83 », non un numéro
+  (acquis au tag seulement). Réversible à la release.
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
@@ -247,3 +304,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **Q-4-4** (fiche 83-4) — Scission des acquisitions partiellement déductibles à la saisie : dans quel epic ?
 - **Q-4-5** (fiche 83-4a) — `nonDeductible` doit-il porter un total général ? Suivi : non, l'écran peut le sommer
   (83-3b).
+- **Q-2-1** (fiche 83-2a) — Langue du PDF : la société (choix C-2-3) ou l'utilisateur, ou le français comme les
+  autres PDF ?
+- **Q-2-2** (fiche 83-2a) — Le PDF doit-il porter en annexe les lignes comptées (aujourd'hui : CSV seulement) ?
+- **Q-2-3** (fiche 83-2b) — Une écriture contre-passée **dans la même période** apparaît au 200 et au 235 (Q-1-7) :
+  faut-il la « netter » à l'écran ? Suivi : non (le formulaire de 83-1 fait foi).
+- **Q-2-4** (fiche 83-2c, reprise par 83-6) — Faut-il garder la redirection de `/reports?tab=vat` au-delà de cette
+  release ?
+- **Q-2-5** (fiche 83-2c, reprise par 83-6) — La recette de montée perd sa seule sonde « lecteur filtré par type de
+  ligne de facture » : acceptable, puisque plus aucun rapport ne filtre ainsi ?
+- **Q-6-1** (fiche 83-6) — Le mainteneur veut-il donner une liste d'issues peu coûteuses des modules touchés ? Suivi :
+  aucune.

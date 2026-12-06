@@ -37,17 +37,18 @@ et 83 sortent ensemble, en une release** (décision du mainteneur).
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
 | 83-1 — Formulaire effectif : calcul | périodes selon la périodicité de l'année ; chiffres du § 3.1 (méthode effective) depuis les lignes codées par date, filtre `CH` explicite, bases et impôts sommés séparément, chiffres datés, diminutions en 235 ; détail des lignes comptées par chiffre ; API `GET /api/v1/vat-periods/:year/:period/form` | closes #390, #391, #1605 | non | Epic 81 |
-| 83-2 — Formulaire : écran, PDF et CSV ; ancien rapport remplacé | écran du formulaire et du détail par chiffre ; PDF au format du formulaire et CSV des lignes comptées ; `GET /api/v1/reports/vat` et son export retirés, ⚠️ notes de version ; découpage préventif probable (serveur, écran) | — | non | 83-1 |
+| 83-2 — Formulaire : écran, PDF et CSV | `split` le 2026-12-06 (C-2-1) : 83-2a (exports PDF et CSV, serveur), 83-2b (écran) ; la troisième fille, le retrait de l'ancien rapport, est réunie à 83-6 (C-0-8) | — | non | 83-1 |
 | 83-3 — Concordance réelle | § 3.2 : impôt du formulaire contre le mouvement complet des comptes de TVA due et d'impôt préalable (rôles suisses seulement), écarts ligne à ligne ; `…/concordance` ; test `credit_note_excludes_vat_from_report` réécrit pour rougir sur l'ancien comportement | closes #392 | non | 83-1 |
 | 83-4 — Corrections de l'impôt préalable et part déductible | codes `correction` 410, 415, 420 avec motif au formulaire ; part non déductible par code (`deductible_pct`) au formulaire, à la concordance et à la saisie | refs #393 | non | 83-1 |
 | 83-5 — XML eCH-0217 2.0.0 | `split` le 2026-12-03 (C-0-1) : 83-5a et 83-5b | — | non | — |
 | 83-5a — crate `kesh-vat` | **done** le 2026-12-03 : modèle eCH-0217, centimes entiers, contrôles TVA-0003 à TVA-0007, UID, une ligne 383, arrondi facultatif, faux écart 500/510, tests XSD ignorés | — | non | — |
 | 83-5b — Route `…/xml` | remplit `kesh_vat::VatReturn` depuis le formulaire calculé (83-1, 83-4), types 1, 2 et 3, arrondi facultatif, avertissements traduits, test de forme en CI et validation XSD au gate local | — | non | 83-1, 83-4, 83-5a |
-| 83-6 — Manuel et solde | chapitre « Décompte de TVA » du manuel utilisateur et d'administration achevé, `docs/api-external.md`, dette des stories de l'epic (plafond ci-dessous) | — | non | 83-1 à 83-5b |
+| 83-6 — Ancien rapport retiré, manuel et solde | partie A : `GET /api/v1/reports/vat` et son export retirés (`404`), onglet *Rapports* → *TVA* retiré, ⚠️ notes de version (ex-83-2c, C-0-8) ; partie B : chapitre « Décompte de TVA » du manuel utilisateur et d'administration achevé, `docs/api-external.md` complet des routes `…/vat-periods/…`, PDF régénérés non commités ; partie C : dette des stories de l'epic (plafond ci-dessous) ; notes de version assemblées | — | non | toutes les autres (83-1a à 83-5b) |
 
 Ordre : 83-1, puis 83-2, 83-3, 83-4 (fiches validées en parallèle, développement l'un après l'autre : un seul
 travail lourd sur la station), puis 83-5b, puis 83-6. Le découpage préventif s'applique dès la fiche ; l'epic reste
-dans huit à dix stories (83-5a comprise).
+dans huit à dix stories (83-5a comprise). *(Annoté le 2026-12-06 : après les découpages, dix stories — 83-1a, 83-1b,
+83-2a, 83-2b, 83-3a, 83-3b, 83-4a, 83-5a, 83-5b, 83-6 ; regroupements C-0-7 et C-0-8.)*
 
 ## Story de solde — plafond
 
@@ -63,11 +64,11 @@ pour ce travail). La story 83-6 peut en absorber si le mainteneur en donne la li
 
 | Fichier ou module | Stories | Autres epics connus |
 |---|---|---|
-| `crates/kesh-report/src/{vat_report,pdf,csv,lib}.rs`, `tests/vat_report_*.rs` | 83-2, 83-3 | 54 (totaux de TVA) |
-| `crates/kesh-api/src/routes/reports.rs`, `services/rapports.rs`, `lib.rs` (registres de routes) | 83-1, 83-2, 83-3, 83-5b | 54, 82 (routes neuves) |
+| `crates/kesh-report/src/{vat_report,pdf,csv,lib}.rs`, `tests/vat_report_*.rs` | 83-2, 83-3, 83-6 (retrait) | 54 (totaux de TVA) |
+| `crates/kesh-api/src/routes/reports.rs`, `services/rapports.rs`, `lib.rs` (registres de routes) | 83-1, 83-2, 83-3, 83-5b, 83-6 (retrait) | 54, 82 (routes neuves) |
 | calcul du formulaire (`kesh-core/src/accounting/…`), `kesh-db` (lecture des lignes codées) | 83-1, 83-3, 83-4 | 82 (lignes codées, recodage), 84 (dépôt figé) |
 | `crates/kesh-vat` | 83-5b | 86 (TDFN) |
-| `frontend/src/lib/features/reports/` (`VatReportView.svelte`), `frontend/src/routes/(app)/reports/` | 83-2 | 54, 55, 56 |
+| `frontend/src/lib/features/reports/` (`VatReportView.svelte`), `frontend/src/routes/(app)/reports/` | 83-2, 83-6 (retrait) | 54, 55, 56 |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | 81, 82 : un bloc par story, compteur recompté |
 | `docs/manual/fr/user-manual.tex` (chapitre TVA), `admin-manual.tex`, `docs/api-external.md` | toutes | 81, 82 ; PDF régénérés à la release seulement |
 | `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |

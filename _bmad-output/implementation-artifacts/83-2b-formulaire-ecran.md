@@ -15,7 +15,7 @@ Kesh n'a pas pu compter**.
 
 - Epic **83**, fille **b** de 83-2. **Aucune migration**, aucun changement de l'API. Modules : `frontend`,
   `kesh-i18n` (catalogues), `docs/manual/fr`, et la garde G33 (`kesh-api/tests`, extension) — sous le seuil.
-- L'ancien onglet *Rapports* → *TVA* **reste** dans cette story ; il disparaît en 83-2c.
+- L'ancien onglet *Rapports* → *TVA* **reste** dans cette story ; il disparaît en 83-6 (partie A — ex-83-2c, C-0-8).
 
 ## Critères d'acceptation
 
@@ -139,7 +139,7 @@ lignes **codées** du grand livre, datées de la période et des jours inscrits 
 fois son écriture codée — jusqu'aux documents codés), le choix de la période, « provisoire », les avertissements et
 les lignes non comptées, le détail d'un chiffre et ses liens, PDF et CSV ; le texte de l'ancien rapport (TVA due
 depuis les factures, alerte d'écart, « Limitation actuelle (v0.3) ») est **retiré** — l'onglet *TVA* existe encore
-jusqu'à 83-2c, et le manuel décrit le produit de la release, où il n'existe plus. Une figure par état principal
+jusqu'à 83-6, et le manuel décrit le produit de la release, où il n'existe plus. Une figure par état principal
 (captures de l'AC-15, au patron des figures du chapitre). Seul le `.tex` change (aucun PDF commité). `\label`
 inchangé (renvois existants). G25, G26, G29 vertes. Le chapitre est achevé par 83-6.
 

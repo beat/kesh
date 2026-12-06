@@ -13,7 +13,7 @@ liste des lignes du grand livre comptées, chiffre par chiffre, en CSV**,
 afin de **reporter et archiver mon décompte, et de contrôler chaque chiffre hors de Kesh**.
 
 - Epic **83**, fille **a** de 83-2. **Aucune migration**, **aucune issue fermée**. Ajout au contrat de l'API (route
-  neuve) ; l'ancien rapport reste servi (retrait : 83-2c).
+  neuve) ; l'ancien rapport reste servi (retrait : 83-6, partie A — ex-83-2c, C-0-8).
 - Modules : `kesh-report`, `kesh-api`, `kesh-i18n` (catalogues), `docs/api-external.md` — quatre, sous le seuil.
 
 ## Critères d'acceptation
@@ -195,7 +195,7 @@ sans contribution), langue du PDF, trace `report.exported`. Le tableau des resso
 - **`kesh-report` dépend déjà de `kesh-core`** (`Cargo.toml`) : il prend `&FormulaireTva` directement ; aucune
   dépendance ajoutée.
 - **Arrondi** : `payableRounded` vient du formulaire ; le PDF n'arrondit rien lui-même. Les taux s'impriment par
-  `format_rate` (`pdf.rs:2010`, aujourd'hui propre à l'ancien rapport) : le réemployer, ce qui le garde en 83-2c.
+  `format_rate` (`pdf.rs:2010`, aujourd'hui propre à l'ancien rapport) : le réemployer, ce qui le garde en 83-6 (partie A).
 - **Ne pas** imprimer les `lines` au PDF (Q-2-2) : le CSV les porte ; un PDF du formulaire tient sur une à deux pages.
 - **Factures non codées** (83-1, Q-1-2) : un PDF d'une période dont les ventes ne sont pas encore recodées affiche
   des zéros ; c'est voulu, et c'est le manuel (83-2b) qui le dit.
@@ -236,7 +236,7 @@ refus). **Contrôle à l'étape 0 du développement** : relire `kesh-core/src/ac
 
 ## Notes de version
 
-Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et 83-2c ; l'export y est nommé).
+Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ; l'export y est nommé ; assemblée par 83-6, AC-17).
 
 ## Dev Agent Record
 

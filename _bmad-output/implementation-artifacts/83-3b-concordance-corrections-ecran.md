@@ -219,7 +219,7 @@ Dev Agent Record et au prompt de revue.
   décrit (`ecritures-comptables.tex:121-127`). Les acquisitions partiellement déductibles ne sont pas scindées à la
   saisie (limite de la mère 83-4, Q-4-4).
 - **Écran existant** : `frontend/src/lib/features/reports/VatReportView.svelte` (l'ancien rapport, avec son bloc
-  « Écart de réconciliation », `:52-55`) est retiré par 83-2c ; ne rien y ajouter.
+  « Écart de réconciliation », `:52-55`) est retiré par 83-6 (partie A — ex-83-2c) ; ne rien y ajouter.
 - **Composants réemployables** : `AccountLink.svelte`, `LedgerIconLink.svelte`, `ReportPeriodHeading.svelte`
   (`frontend/src/lib/features/reports/`) ; `EntryLink.svelte` (`lib/shared/navigation/`) ; `i18nMsg`
   (`$lib/shared/utils/i18n.svelte`). Un composant d'un autre dossier n'emporte pas ses clés : la section n'utilise que
@@ -262,7 +262,7 @@ S'appliquent aussi : C-3-1 à C-3-11 et Q-3-1 à Q-3-4 (mère 83-3), C-4-1 à C-
 
 | Story | Ce que la fiche en attend | État |
 |---|---|---|
-| **83-2** (83-2a, 83-2b) | 83-2b : l'écran du décompte dans `lib/features/vat-form/` (vue d'une période, `year` et `period` connus, commentaire repère pour la section), la mention « provisoire », la liste des avertissements traduits avec lien vers l'écriture, le détail par chiffre ; **aucune** section de concordance (C-3-1). 83-2a : `render_vat_form_pdf` et `VatFormPdfLabels` (mécanisme de libellés, bloc des avertissements, retour à la ligne des textes longs), le CSV des lignes comptées avec le libellé de l'écriture. 83-2c : le retrait de `VatReportView.svelte` et de son bloc de réconciliation ; la section du manuel réécrite (83-2b). | fiches 83-2a (drafted), 83-2b, 83-2c en écriture |
+| **83-2** (83-2a, 83-2b) | 83-2b : l'écran du décompte dans `lib/features/vat-form/` (vue d'une période, `year` et `period` connus, commentaire repère pour la section), la mention « provisoire », la liste des avertissements traduits avec lien vers l'écriture, le détail par chiffre ; **aucune** section de concordance (C-3-1). 83-2a : `render_vat_form_pdf` et `VatFormPdfLabels` (mécanisme de libellés, bloc des avertissements, retour à la ligne des textes longs), le CSV des lignes comptées avec le libellé de l'écriture. 83-6 (partie A, ex-83-2c) : le retrait de `VatReportView.svelte` et de son bloc de réconciliation ; la section du manuel réécrite (83-2b). | fiches 83-2a (drafted), 83-2b, 83-6 (ex-83-2c) en écriture |
 | **83-3a** | la route `…/concordance` et `ConcordanceTva` (AC-9 de 83-3a), listes fermées de genres, motifs et statuts, `designatedAccountMismatches` | drafted |
 | **83-4a** | `FormulaireTva.corrections` (`box`, `entryId`, `entryNumber`, `entryDate`, `vatCodeId`, `vatCode`, `reason`, `amount`), `nonDeductible` (champs de son AC-3, attendus `null` si taux inconnu), avertissements `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` (`lineId`, `expected`, `found`) et `VAT_FORM_CORRECTION_NEGATIVE` (`box`, `lineId`), `blocking: false` ; les messages au catalogue s'il les y a posés (T6 de 83-4a) | drafted |
 | 83-1 | les refus `409 VAT_FORM_UNAVAILABLE` (affichés par 83-2b) | en validation |
