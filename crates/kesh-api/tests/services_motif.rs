@@ -2118,6 +2118,12 @@ const EXCEPTIONS_V1: &[(&str, &str)] = &[
         "routes/vat_recoding.rs",
         "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
     ),
+    // Story 82-4a — le même faux rouge : la transaction `READ COMMITTED` du lot
+    // de l'appariement des lignes de TVA (même fichier, seconde occurrence).
+    (
+        "routes/vat_recoding.rs",
+        "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
+    ),
 ];
 
 /// Les six fabriques de poignées, au câblage de `lib.rs` (v-2) — trois

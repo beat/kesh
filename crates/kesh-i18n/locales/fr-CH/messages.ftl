@@ -5080,6 +5080,8 @@ error-vat-recoding-before-first-year = { $year ->
 error-vat-recoding-line-already-coded = Cette ligne porte déjà un code TVA : elle ne se recode pas ici.
 error-vat-recoding-received-mode = L’année est décomptée selon les contre-prestations reçues : ses écritures ne se recodent pas ici.
 error-vat-recoding-net-rate-vat-line = En TDFN ou au taux forfaitaire, une écriture qui porte une ligne de TVA se corrige d’abord : modifiez-la, puis recodez-la.
+# Story 82-4a — l'appariement des lignes de TVA (refus du serveur).
+error-vat-pairing-no-longer-matches = Ce lien entre la TVA et sa base n’est plus celui que Kesh propose : relisez l’écriture avant de confirmer.
 
 ## Story 82-1a (Epic 82, #396) — refus de l’assistant de TVA
 ## (POST /journal-entries/vat-assistant). Les messages `-line-*` reprennent ceux

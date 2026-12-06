@@ -4998,6 +4998,8 @@ error-vat-recoding-before-first-year = { $year ->
 error-vat-recoding-line-already-coded = Diese Zeile trägt bereits einen MWST-Code: Sie wird hier nicht nachcodiert.
 error-vat-recoding-received-mode = Das Jahr wird nach vereinnahmten Entgelten abgerechnet: Seine Buchungen werden hier nicht nachcodiert.
 error-vat-recoding-net-rate-vat-line = Bei Saldo- oder Pauschalsteuersatz wird eine Buchung mit einer MWST-Zeile zuerst berichtigt: Ändern Sie sie, dann codieren Sie sie nach.
+# Story 82-4a — Zuordnung der MWST-Zeilen (Ablehnung des Servers).
+error-vat-pairing-no-longer-matches = Diese Verbindung zwischen der MWST und ihrer Basis ist nicht mehr die von Kesh vorgeschlagene: Lesen Sie die Buchung erneut, bevor Sie bestätigen.
 
 ## Story 82-1a (Epic 82, #396) — Ablehnungen des MWST-Assistenten
 ## (POST /journal-entries/vat-assistant). Die Meldungen `-line-*` übernehmen jene

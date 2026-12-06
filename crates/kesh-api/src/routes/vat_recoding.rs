@@ -30,8 +30,9 @@ use kesh_db::errors::DbError;
 use kesh_db::repositories::line_attributes::AppliedEntry;
 use kesh_db::repositories::vat_lines::avertissement_json;
 use kesh_db::repositories::vat_recoding::{
-    self, CompteRefuse, EcritureListee, ElementRecodage, FiltrePage, GesteRecodage,
-    MAX_RECODING_ENTRIES, MAX_RECODING_LINES, PropositionLigne, SortElement,
+    self, CompteRefuse, EcritureAppariee, EcritureListee, ElementAppariement, ElementRecodage,
+    FiltreAppariement, FiltrePage, GesteRecodage, LigneListee, MAX_RECODING_ENTRIES,
+    MAX_RECODING_LINES, PaireConfirmee, PropositionLigne, SortElement,
 };
 
 use crate::AppState;
@@ -157,10 +158,11 @@ pub struct RecodingTotals {
     pub lines_without_code: i64,
 }
 
-/// Une écriture de la liste (projection réemployée par l'appariement, 82-4).
+/// L'identité d'une écriture listée — la projection commune au recodage et à
+/// l'appariement (Story 82-4a, C-82-4a-2), aplatie dans chaque réponse.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RecodingEntryResponse {
+pub struct EnteteEcritureResponse {
     pub entry_id: i64,
     pub entry_number: i64,
     pub entry_date: NaiveDate,
@@ -173,14 +175,41 @@ pub struct RecodingEntryResponse {
     pub reversed_by_entry_number: Option<i64>,
     pub vat_attributes: GestureVerdictResponse,
     pub fx_revaluation: bool,
+}
+
+impl EnteteEcritureResponse {
+    fn de(e: &EcritureListee) -> Self {
+        Self {
+            entry_id: e.entry.id,
+            entry_number: e.entry.entry_number,
+            entry_date: e.entry.entry_date,
+            journal: e.entry.journal.into(),
+            description: e.entry.description.clone(),
+            version: e.entry.version,
+            reverses_entry_id: e.entry.reverses_entry_id,
+            reverses_entry_number: e.reverses_entry_number,
+            reversed_by_entry_id: e.reversed_by.map(|(id, _)| id),
+            reversed_by_entry_number: e.reversed_by.map(|(_, n)| n),
+            vat_attributes: GestureVerdictResponse::from(&e.vat_attributes),
+            fx_revaluation: e.fx_revaluation,
+        }
+    }
+}
+
+/// Une écriture de la liste du recodage.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecodingEntryResponse {
+    #[serde(flatten)]
+    pub entete: EnteteEcritureResponse,
     pub lines: Vec<RecodingLineResponse>,
     pub check: serde_json::Value,
 }
 
-/// Une ligne d'une écriture listée.
+/// Une ligne d'une écriture listée — commune au recodage et à l'appariement.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RecodingLineResponse {
+pub struct LigneEcritureResponse {
     pub line_id: i64,
     pub line_order: i32,
     pub account_id: i64,
@@ -191,6 +220,28 @@ pub struct RecodingLineResponse {
     /// TVA.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat: Option<VatLineResponse>,
+}
+
+impl LigneEcritureResponse {
+    fn de(l: &LigneListee) -> Self {
+        Self {
+            line_id: l.line.id,
+            line_order: l.line.line_order,
+            account_id: l.line.account_id,
+            account_number: l.account_number.clone(),
+            debit: l.line.debit.to_string(),
+            credit: l.line.credit.to_string(),
+            vat: l.line.vat().map(VatLineResponse::from),
+        }
+    }
+}
+
+/// Une ligne d'une écriture listée par le recodage.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecodingLineResponse {
+    #[serde(flatten)]
+    pub ligne: LigneEcritureResponse,
     pub candidate: bool,
     /// Candidates seulement.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -234,30 +285,13 @@ fn proposal_json(p: &PropositionLigne) -> serde_json::Value {
 impl From<EcritureListee> for RecodingEntryResponse {
     fn from(e: EcritureListee) -> Self {
         Self {
-            entry_id: e.entry.id,
-            entry_number: e.entry.entry_number,
-            entry_date: e.entry.entry_date,
-            journal: e.entry.journal.into(),
-            description: e.entry.description,
-            version: e.entry.version,
-            reverses_entry_id: e.entry.reverses_entry_id,
-            reverses_entry_number: e.reverses_entry_number,
-            reversed_by_entry_id: e.reversed_by.map(|(id, _)| id),
-            reversed_by_entry_number: e.reversed_by.map(|(_, n)| n),
-            vat_attributes: GestureVerdictResponse::from(&e.vat_attributes),
-            fx_revaluation: e.fx_revaluation,
+            entete: EnteteEcritureResponse::de(&e),
             check: check_json(&e.check),
             lines: e
                 .lines
-                .into_iter()
+                .iter()
                 .map(|l| RecodingLineResponse {
-                    line_id: l.line.id,
-                    line_order: l.line.line_order,
-                    account_id: l.line.account_id,
-                    account_number: l.account_number,
-                    debit: l.line.debit.to_string(),
-                    credit: l.line.credit.to_string(),
-                    vat: l.line.vat().map(VatLineResponse::from),
+                    ligne: LigneEcritureResponse::de(l),
                     candidate: l.candidate,
                     proposal: l.proposal.as_ref().map(proposal_json),
                 })
@@ -577,6 +611,400 @@ pub async fn apply_recoding(
         let elements = elements.clone();
         async move {
             appliquer_une_fois(
+                &pool,
+                company_id,
+                acteur,
+                may_acknowledge,
+                acknowledge,
+                &elements,
+            )
+            .await
+        }
+    })
+    .await?;
+    Ok(Json(reponse))
+}
+
+// ---------------------------------------------------------------------------
+// Story 82-4a — GET /api/v1/vat-recoding/pairings
+// ---------------------------------------------------------------------------
+
+/// Paramètres de `GET /api/v1/vat-recoding/pairings` : ceux de la lecture du
+/// recodage, sans `accountIds` (C-82-4a-5). `from` et `to` portent
+/// `dates_recues::date_opt` (plage 1000-9999 ; garde `dates_recues_garde.rs`)
+/// et sont exigés par le handler, qui nomme le paramètre absent.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingsQuery {
+    #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
+    pub from: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
+    pub to: Option<NaiveDate>,
+    pub cursor: Option<String>,
+    pub limit: Option<String>,
+}
+
+/// La page rendue : l'enveloppe du recodage, `totals` près.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingsResponse {
+    pub first_assessed_year: Option<i32>,
+    pub totals: PairingsTotals,
+    pub entries: Vec<PairingEntryResponse>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingsTotals {
+    pub vat_lines_to_pair: i64,
+}
+
+/// Une écriture de la page : la projection commune, son appariement et les
+/// contrôles à blanc après pose de toutes ses paires.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingEntryResponse {
+    #[serde(flatten)]
+    pub entete: EnteteEcritureResponse,
+    pub lines: Vec<LigneEcritureResponse>,
+    pub pairing: PairingResponse,
+    pub check: serde_json::Value,
+}
+
+/// L'appariement d'une écriture.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingResponse {
+    /// La raison d'écriture (toutes ses lignes de TVA sont alors dans
+    /// `toAttach`).
+    pub reason: Option<&'static str>,
+    pub pairs: Vec<ProposedPair>,
+    pub to_attach: Vec<ToAttach>,
+}
+
+/// Une paire proposée.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposedPair {
+    pub tax_line_id: i64,
+    pub vat_code_id: i64,
+    pub group: i16,
+    pub base_line_ids: Vec<i64>,
+    pub new_base_line_ids: Vec<i64>,
+}
+
+/// Une ligne de TVA à rattacher.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToAttach {
+    pub line_id: i64,
+    pub reason: &'static str,
+}
+
+impl From<EcritureAppariee> for PairingEntryResponse {
+    fn from(e: EcritureAppariee) -> Self {
+        let a = e.appariement;
+        Self {
+            entete: EnteteEcritureResponse::de(&e.ecriture),
+            lines: e
+                .ecriture
+                .lines
+                .iter()
+                .map(LigneEcritureResponse::de)
+                .collect(),
+            pairing: PairingResponse {
+                reason: a.raison_ecriture.map(|r| r.as_str()),
+                pairs: a
+                    .paires
+                    .into_iter()
+                    .map(|p| ProposedPair {
+                        tax_line_id: p.tax_line_id,
+                        vat_code_id: p.code_id,
+                        group: p.groupe,
+                        base_line_ids: p.bases,
+                        new_base_line_ids: p.bases_a_coder,
+                    })
+                    .collect(),
+                to_attach: a
+                    .a_rattacher
+                    .into_iter()
+                    .map(|(line_id, r)| ToAttach {
+                        line_id,
+                        reason: r.as_str(),
+                    })
+                    .collect(),
+            },
+            check: check_json(&e.ecriture.check),
+        }
+    }
+}
+
+/// `GET /api/v1/vat-recoding/pairings?from=&to=&cursor=&limit=` — Story 82-4a
+/// (AC-2, AC-3). Les écritures de la période qui portent une ligne **sans
+/// code sur un compte de TVA**, le lien base ↔ TVA que Kesh propose et la
+/// raison de ce qu'il laisse à rattacher. Lecture **sans verrou** dans une
+/// transaction de lecture, jamais validée ; mêmes rôles, clés, refus de forme
+/// et borne basse que `GET /vat-recoding/lines`.
+pub async fn list_pairings(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    query: Result<Query<PairingsQuery>, QueryRejection>,
+) -> Result<Json<PairingsResponse>, AppError> {
+    let q = requete(query)?;
+    let from = q
+        .from
+        .ok_or_else(|| champ("from", "paramètre requis (AAAA-MM-JJ)"))?;
+    let to =
+        q.to.ok_or_else(|| champ("to", "paramètre requis (AAAA-MM-JJ)"))?;
+    if from > to {
+        return Err(champ("to", "la fin précède le début"));
+    }
+    let apres = match q.cursor.as_deref() {
+        None => None,
+        Some(c) => Some(decoder_curseur(c).ok_or_else(|| champ("cursor", "curseur mal formé"))?),
+    };
+    let limit = analyser_limit(q.limit.as_deref())?;
+    let mut tx = begin(&state).await?;
+    let page = vat_recoding::lire_page_appariement(
+        &mut tx,
+        current_user.company_id,
+        &FiltreAppariement {
+            from,
+            to,
+            apres,
+            limit,
+        },
+    )
+    .await?;
+    tx.rollback()
+        .await
+        .map_err(|e| AppError::Internal(format!("rollback tx: {e}")))?;
+    Ok(Json(PairingsResponse {
+        first_assessed_year: page.first_assessed_year,
+        totals: PairingsTotals {
+            vat_lines_to_pair: page.vat_lines_to_pair,
+        },
+        entries: page.entries.into_iter().map(Into::into).collect(),
+        next_cursor: page.next_cursor.map(|(d, id)| encoder_curseur(d, id)),
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// Story 82-4a — POST /api/v1/vat-recoding/pairings/apply
+// ---------------------------------------------------------------------------
+
+/// Une paire confirmée.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingItem {
+    pub tax_line_id: i64,
+    pub vat_code_id: i64,
+    pub base_line_ids: Vec<i64>,
+}
+
+/// Une écriture du lot.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingEntryItem {
+    pub entry_id: i64,
+    pub version: i32,
+    pub pairs: Vec<PairingItem>,
+}
+
+/// Corps de `POST /api/v1/vat-recoding/pairings/apply`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApplyPairingsRequest {
+    pub entries: Vec<PairingEntryItem>,
+    #[serde(default)]
+    pub acknowledge_closed_periods: bool,
+}
+
+impl_validation_extractor!(
+    ApplyPairingsBody,
+    ApplyPairingsRequest,
+    "`entries` : liste de { `entryId` i64, `version` i32, `pairs` : liste de { `taxLineId` i64, `vatCodeId` i64, `baseLineIds` : liste d'i64 } } ; `acknowledgeClosedPeriods` booléen facultatif"
+);
+
+/// Une paire posée.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptedPair {
+    pub tax_line_id: i64,
+    pub vat_code_id: i64,
+    pub group: i16,
+    pub base_line_ids: Vec<i64>,
+}
+
+/// Une écriture appariée.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptedPairing {
+    pub entry_id: i64,
+    pub version: i32,
+    pub pairs: Vec<AcceptedPair>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<serde_json::Value>,
+}
+
+/// Une écriture appariée en réponse : les paires confirmées, leur code et le
+/// groupe posé, relus dans la transaction (les groupes peuvent différer de
+/// l'aperçu, C-82-4a-9).
+fn accepted_pairing_of(element: Option<&ElementAppariement>, a: AppliedEntry) -> AcceptedPairing {
+    let mut pairs: Vec<AcceptedPair> = element
+        .map(|e| e.pairs.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|p| {
+            let l = a.lines.iter().find(|l| l.id == p.tax_line_id)?;
+            Some(AcceptedPair {
+                tax_line_id: p.tax_line_id,
+                vat_code_id: l.vat_code_id?,
+                group: l.vat_group?,
+                base_line_ids: p.base_line_ids.clone(),
+            })
+        })
+        .collect();
+    pairs.sort_by_key(|p| p.tax_line_id);
+    AcceptedPairing {
+        entry_id: a.entry.id,
+        version: a.entry.version,
+        pairs,
+        warnings: a.warnings.iter().map(avertissement_json).collect(),
+    }
+}
+
+/// Refus de forme du lot d'appariement, **avant toute lecture** (`400
+/// VALIDATION_ERROR`) : lot vide, bornes (écritures ; lignes **citées** —
+/// chaque `taxLineId` et chaque élément de `baseLineIds`, C-82-4a-10),
+/// identifiants non positifs, écriture en double, ligne citée deux fois dans le
+/// lot, écriture sans paire, paire sans base. Rend les éléments triés par
+/// `entryId` croissant (ordre des verrous).
+fn elements_d_appariement(req: ApplyPairingsRequest) -> Result<Vec<ElementAppariement>, AppError> {
+    if req.entries.is_empty() {
+        return Err(champ("entries", "lot vide"));
+    }
+    if req.entries.len() > MAX_RECODING_ENTRIES {
+        return Err(champ(
+            "entries",
+            format!("{MAX_RECODING_ENTRIES} écritures au plus"),
+        ));
+    }
+    let citees: usize = req
+        .entries
+        .iter()
+        .flat_map(|e| &e.pairs)
+        .map(|p| 1 + p.base_line_ids.len())
+        .sum();
+    if citees > MAX_RECODING_LINES {
+        return Err(champ(
+            "entries",
+            format!("{MAX_RECODING_LINES} lignes citées au plus"),
+        ));
+    }
+    let mut ecritures = HashSet::new();
+    let mut lignes = HashSet::new();
+    let mut out = Vec::with_capacity(req.entries.len());
+    for (i, e) in req.entries.into_iter().enumerate() {
+        if e.entry_id <= 0 {
+            return Err(champ(
+                &format!("entries[{i}].entryId"),
+                "entier positif attendu",
+            ));
+        }
+        if !ecritures.insert(e.entry_id) {
+            return Err(champ(
+                &format!("entries[{i}].entryId"),
+                format!("écriture {} en double", e.entry_id),
+            ));
+        }
+        if e.pairs.is_empty() {
+            return Err(champ(&format!("entries[{i}].pairs"), "aucune paire"));
+        }
+        for (k, p) in e.pairs.iter().enumerate() {
+            let nom = format!("entries[{i}].pairs[{k}]");
+            if p.base_line_ids.is_empty() {
+                return Err(champ(&format!("{nom}.baseLineIds"), "aucune base"));
+            }
+            if p.tax_line_id <= 0 || p.vat_code_id <= 0 || p.base_line_ids.iter().any(|b| *b <= 0) {
+                return Err(champ(
+                    &nom,
+                    "taxLineId, vatCodeId et baseLineIds : entiers positifs attendus",
+                ));
+            }
+            for l in std::iter::once(&p.tax_line_id).chain(&p.base_line_ids) {
+                if !lignes.insert(*l) {
+                    return Err(champ(&nom, format!("ligne {l} citée deux fois")));
+                }
+            }
+        }
+        out.push(ElementAppariement {
+            entry_id: e.entry_id,
+            version: e.version,
+            pairs: e
+                .pairs
+                .into_iter()
+                .map(|p| PaireConfirmee {
+                    tax_line_id: p.tax_line_id,
+                    vat_code_id: p.vat_code_id,
+                    base_line_ids: p.base_line_ids,
+                })
+                .collect(),
+        });
+    }
+    out.sort_by_key(|e| e.entry_id);
+    Ok(out)
+}
+
+/// Une tentative du lot d'appariement : la même transaction, la même
+/// sentinelle et la même boucle que le recodage ([`appliquer_une_fois`]).
+async fn apparier_une_fois(
+    pool: &sqlx::MySqlPool,
+    company_id: i64,
+    acteur: Acteur,
+    may_acknowledge: bool,
+    acknowledge: bool,
+    elements: &[ElementAppariement],
+) -> Result<ApplyRecodingResponse<AcceptedPairing>, AppError> {
+    let mut tx = kesh_db::pool::begin_read_committed(pool).await?;
+    let geste =
+        GesteRecodage::preparer(&mut tx, company_id, acteur, may_acknowledge, acknowledge).await?;
+    let sorts = vat_recoding::appliquer_lot(&mut tx, elements, |e| e.entry_id, &geste).await?;
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    Ok(reponse_de_lot(sorts, |a: AppliedEntry| {
+        let element = elements.iter().find(|e| e.entry_id == a.entry.id);
+        accepted_pairing_of(element, a)
+    }))
+}
+
+/// `POST /api/v1/vat-recoding/pairings/apply` — Story 82-4a (AC-4).
+/// Administrateur et Comptable, en session ou par clé `read-write`. Le client
+/// confirme des paires telles que la lecture les a proposées ; le serveur les
+/// **recalcule** sous verrou (une paire qui n'est plus proposée à l'identique
+/// → `VAT_PAIRING_NO_LONGER_MATCHES`), attribue rôles et groupes, et pose par le
+/// geste « attributs de ligne ». Réponse `200` `{ accepted, failed }` ;
+/// erreurs globales : `400` de forme, `401`, `403`, `500`.
+///
+/// ⚠️ **Rejoué sur interblocage** (`retry_app_on_deadlock`, dans le corps du
+/// handler) : le lot entier ; la `version` rend le rejeu sûr.
+pub async fn apply_pairings(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    ApplyPairingsBody(req): ApplyPairingsBody,
+) -> Result<Json<ApplyRecodingResponse<AcceptedPairing>>, AppError> {
+    let acknowledge = req.acknowledge_closed_periods;
+    let elements = elements_d_appariement(req)?;
+    let company_id = current_user.company_id;
+    let acteur = Acteur::from(&current_user);
+    let may_acknowledge = current_user.role == Role::Admin && current_user.api_key_id.is_none();
+    let reponse = crate::retry::retry_app_on_deadlock("vat_recoding::apply_pairings", || {
+        let pool = state.pool.clone();
+        let elements = elements.clone();
+        async move {
+            apparier_une_fois(
                 &pool,
                 company_id,
                 acteur,

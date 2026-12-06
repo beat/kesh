@@ -4999,6 +4999,8 @@ error-vat-recoding-before-first-year = { $year ->
 error-vat-recoding-line-already-coded = Questa riga porta già un codice IVA: non si ricodifica qui.
 error-vat-recoding-received-mode = L’anno è conteggiato secondo le controprestazioni ricevute: le sue registrazioni non si ricodificano qui.
 error-vat-recoding-net-rate-vat-line = Con l’aliquota saldo o forfettaria, una registrazione che porta una riga IVA si corregge prima: modificatela, poi ricodificatela.
+# Story 82-4a — abbinamento delle righe IVA (rifiuto del server).
+error-vat-pairing-no-longer-matches = Questo legame tra l’IVA e la sua base non è più quello proposto da Kesh: rileggete la registrazione prima di confermare.
 
 ## Story 82-1a (Epic 82, #396) — rifiuti dell’assistente IVA
 ## (POST /journal-entries/vat-assistant). I messaggi `-line-*` riprendono quelli

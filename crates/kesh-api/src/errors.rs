@@ -2181,6 +2181,17 @@ pub(crate) fn vat_recoding_db_refusal(
             ),
             serde_json::json!({ "method": method.as_str() }),
         ),
+        // Story 82-4a (AC-4, AC-6) — élément de `failed[]` du lot d'appariement
+        // (la route répond `200`) ; le statut `409` est celui du tableau du § 10.
+        R::PairingNoLongerMatches { tax_line_id } => (
+            StatusCode::CONFLICT,
+            r.code(),
+            t(
+                "error-vat-pairing-no-longer-matches",
+                "Ce lien entre la TVA et sa base n’est plus celui que Kesh propose : relisez l’écriture avant de confirmer.",
+            ),
+            serde_json::json!({ "taxLineId": tax_line_id }),
+        ),
     })
 }
 

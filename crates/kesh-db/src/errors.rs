@@ -1519,6 +1519,12 @@ pub enum RefusRecodage {
     NetRateVatLine {
         method: kesh_core::accounting::vat_codes::VatMethod,
     },
+    /// Story 82-4a (AC-4, pas 2) — une paire confirmée ne figure plus, à
+    /// l'identique, parmi celles que Kesh propose sur l'état relu sous verrou
+    /// (défaut de compte, code, taux ou réglage changés depuis l'aperçu, ou
+    /// ligne citée étrangère à l'écriture) ; `tax_line_id` = la première, par
+    /// `taxLineId` croissant. `409 VAT_PAIRING_NO_LONGER_MATCHES`.
+    PairingNoLongerMatches { tax_line_id: i64 },
 }
 
 impl RefusRecodage {
@@ -1529,6 +1535,7 @@ impl RefusRecodage {
             Self::LineAlreadyCoded { .. } => "VAT_RECODING_LINE_ALREADY_CODED",
             Self::ReceivedMode => "VAT_RECODING_RECEIVED_MODE",
             Self::NetRateVatLine { .. } => "VAT_RECODING_NET_RATE_VAT_LINE",
+            Self::PairingNoLongerMatches { .. } => "VAT_PAIRING_NO_LONGER_MATCHES",
         }
     }
 }

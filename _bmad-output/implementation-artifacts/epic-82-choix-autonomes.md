@@ -212,6 +212,29 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (`isVatAccountRole`, extension de C-82-2-34 aux rôles différés) : sinon le seul code porté d'une ligne différée
   tombait sous « Autres codes… ». Réversible : une prop.
 
+#### Choix de développement de la 82-4a (2026-12-06, agent de développement)
+
+- **C-82-4a-15** — **Comptes de TVA étrangers** (81-1c, après la fiche) : les lignes sans code sur un compte de TVA
+  étrangère sont listées comme les autres (les six rôles de `is_vat_account`) ; la compatibilité de genre suit la
+  juridiction du code, comme les rangs 6 et 6 bis de 81-4b (vente `CH` ↔ `VatPayable`, vente étrangère ↔
+  `ForeignVatPayable`, achat de même ; part déductible aussi sur `ForeignVatRecoverable`). Alternative : exclure
+  les comptes étrangers de la liste. Réversible : un prédicat.
+- **C-82-4a-16** — **Dates de la lecture** par `dates_recues::date_opt`, exigées par le handler qui nomme le
+  paramètre absent : c'est la forme **réelle** de 82-3b (`RecodingLinesQuery`), que la fiche décrivait par
+  `dates_recues::date`. Même garde, mêmes refus. Réversible.
+- **C-82-4a-17** — **Un seul geste de lot** : `GesteRecodage` (contexte et sentinelle préparés une fois) implémente
+  aussi `GesteDeLot<ElementAppariement>` ; pas de second type de geste. Sans effet sur le comportement.
+- **C-82-4a-18** — **Projection commune extraite** (C-82-4a-2) : `selectionner` (borne, `COUNT`, page, curseur),
+  `ContextePage` / `lire_contexte` / `prendre` (en-têtes, lignes, comptes, paires contre-passées, gels en lot, codes,
+  taux), `entree_du_compte`, `taux_de_codes` dans `kesh-db` ; `EnteteEcritureResponse` et `LigneEcritureResponse`
+  aplaties (`#[serde(flatten)]`) dans `kesh-api`. Le recodage de 82-3b les emploie, JSON et tests inchangés.
+- **C-82-4a-19** — **Preuve dynamique du rejeu** dans `vat_pairing_e2e.rs` (`interblocage_rejoue`), comme 82-3b
+  dans `vat_recoding_e2e.rs`, plutôt que dans `rejeu_interblocage_e2e.rs` que la fiche nommait. Réversible.
+- **C-82-4a-20** — **`RATE_MISSING`** : un ensemble de genre compatible dont la catégorie n'a pas de taux à la date
+  suffit (le sens n'est pas exigé) ; le taux manquant est la cause à corriger en premier. Réversible.
+- **C-82-4a-21** — `tva_attendue` existait déjà (81-4b) : réemployée ; seule `tolerance_tva` est extraite, et
+  l'avertissement réécrit sur elle (C-82-4a-3).
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le

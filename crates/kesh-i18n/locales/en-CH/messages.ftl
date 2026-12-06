@@ -5004,6 +5004,8 @@ error-vat-recoding-before-first-year = { $year ->
 error-vat-recoding-line-already-coded = This line already carries a VAT code: it is not recoded here.
 error-vat-recoding-received-mode = The year is accounted on consideration received: its entries are not recoded here.
 error-vat-recoding-net-rate-vat-line = Under the net tax rate or flat rate method, an entry with a VAT line is corrected first: edit it, then recode it.
+# Story 82-4a — pairing of VAT lines (server refusal).
+error-vat-pairing-no-longer-matches = This link between the VAT and its base is no longer the one Kesh proposes: reread the entry before confirming.
 
 ## Story 82-1a (Epic 82, #396) — refusals of the VAT assistant
 ## (POST /journal-entries/vat-assistant). The `-line-*` messages repeat those of
