@@ -489,6 +489,13 @@ inutilisés).*
 - **C-4a-3** (fiche 83-4a) — Aucune migration de données pour les anciens codes : l'installation du jeu les retire (chiffre
   400 posé, désactivés, `codesRetired`) ; découpage proposé de la partie B en 83-4c (six modules, dérogation : changement
   de jeu atomique sous les gardes G31 et des clés exactes). Alternative écartée : renommer les anciens codes.
+- **C-4a-4** (fiche 83-4a, validation P4) — Le chiffre de déduction d'une acquisition n'est pris du `form_box` que s'il
+  appartient à `VatCodeKind::Acquisition.form_boxes()` (400, 405) ; tout autre chiffre posé (l'ancien 383 de 81-1a, bases
+  de développement) retombe sur la constante de 83-1a, comme l'absence. Alternative écartée : rendre le `form_box` tel quel
+  (l'impôt préalable irait au 383 de la dette). Réversible.
+- **C-4a-5** (fiche 83-4a, validation P4) — `form_box` s'ajoute à `CodeLu` (une seule construction d'un code lu, lue par la
+  proposition et par `CodeDuFormulaire`) plutôt qu'une entrée parallèle de `EntreeProposition` : DRY avec 83-1a, qui avait
+  laissé ce choix ouvert. Réversible.
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 
