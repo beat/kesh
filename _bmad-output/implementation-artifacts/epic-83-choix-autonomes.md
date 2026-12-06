@@ -49,6 +49,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   l'Epic 85). Les commits portent `refs` ; la PR portera les `closes`.
 - **C-0-5** (kickoff) — Les commentaires de code de `kesh-vat` gardent « fiche tva3-5a » (comme l'Epic 81 a gardé
   « tva1-… » dans son code) : la fiche renommée le dit en tête. Réversible : renvois textuels.
+- **C-0-6** (découpage de 83-1, 2026-12-06) — La story 83-1 est découpée en **83-1a** (formulaire effectif, calcul
+  pur : `kesh-core`, `kesh-vat` en dépendance sans modification ; périodes, motifs, fonction pure et types, tests purs
+  et de propriété) et **83-1b** (lecture et routes : `kesh-db` — lignes codées, lecture historique des taux
+  `PorteeTaux::Historique` —, `kesh-api` — service `formulaire_tva`, routes `…/vat-periods/{year}` et `…/form`, trace —
+  et `docs/api-external.md` ; tests `kesh-db` et e2e). Motif : signal de la validation P2 (un MEDIUM recyclé de la
+  remédiation P1, et la taille : dix-huit AC, une passe complète ne couvrait plus tout). Coupure par crate, sans cycle :
+  83-1b dépend de 83-1a, dont la fiche fixe le contrat (types et fonctions publics). Rattachement : 83-1b porte les
+  `closes #390, #391, #1605` de la PR et les notes de version ; 83-1a les cite en `refs`. Les choix C-1-1 à C-1-24 et
+  les questions Q-1-* gardent leurs numéros, répartis entre les filles. Alternative écartée : garder une seule story
+  (passe P3 sur une fiche que les passes ne couvrent plus en entier). Réversible : les filles se refondent tant
+  qu'aucune n'est développée. Remplace C-1-14 (annoté).
 
 - **C-1-1** (fiche 83-1) — Le `:period` de la route est un **entier 1-based dans la périodicité de l'année** (1-12,
   1-4, 1-2, 1) ; une route de liste `GET /api/v1/vat-periods/{year}` rend les périodes, leurs bornes et leur état,

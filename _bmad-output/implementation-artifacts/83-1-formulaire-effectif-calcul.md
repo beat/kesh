@@ -1,6 +1,12 @@
 # Story 83-1 — Le formulaire effectif : calcul côté serveur
 
-Status: drafted
+Status: split
+
+> **Fiche découpée le 2026-12-06** (décision de l'orchestrateur sur le signal de la validation P2, registre C-0-6) en
+> **83-1a** — `83-1a-formulaire-effectif-calcul-pur.md` (le calcul pur, `kesh-core`) et **83-1b** —
+> `83-1b-formulaire-effectif-lecture-routes.md` (la lecture, les routes, la trace, la documentation ; dépend de 83-1a,
+> porte les `closes` et les notes de version). Le tableau de correspondance est à la fin de la fiche 83-1b. Cette
+> fiche reste comme historique ; elle ne se développe plus.
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (Epic 81 fusionné, tête
 9af776002). Contexte relu au code de cette tête ; les numéros de ligne cités sont ceux de ce commit. Validation à
@@ -595,3 +601,10 @@ Les cinq modules ne sont pas franchis : le signal vient du recyclage et de la ta
   périmé au registre, annoté. **Signal de découpage déclaré** (recyclage et taille ; moins de cinq modules) : découpage
   recommandé en 83-1a / 83-1b, décision à l'orchestrateur. Statut inchangé : `drafted` (MEDIUM rendus, passe P3 à
   lancer).
+- 2026-12-06 — **Découpage** (décision de l'orchestrateur, registre C-0-6 ; motif : signal de la validation P2 — un
+  MEDIUM recyclé de la P1 et la taille, dix-huit AC). Coupure par crate, sans cycle, selon la proposition des Dev
+  Notes : **83-1a** (`kesh-core` : l'AC-1, les AC-5 à AC-13 bis dans leur partie pure, la partie pure des AC-2, AC-3
+  et AC-14 ; `kesh-vat` en dépendance sans modification) et **83-1b** (`kesh-db`, `kesh-api`, `docs/` : AC-2 à AC-4,
+  AC-14 à AC-16, la lecture historique des taux de l'AC-7, les tests `kesh-db` et e2e ; dépend de 83-1a ; `closes
+  #390, #391, #1605` au niveau de la PR, notes de version). Aucun AC, tâche, test ni choix n'est modifié ni perdu :
+  correspondance à la fin de 83-1b. Statut `split` ; les filles sont `drafted`, validation à lancer.
