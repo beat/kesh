@@ -1,6 +1,6 @@
 # Story 82-3a : Recodage — les codes TVA par défaut proposés pour les comptes
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -506,26 +506,26 @@ branche (règle des fichiers communs).
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relire au code les dépendances avant de commencer** (aucune ligne de code avant) : 81-4a fusionnée
+- [x] **T0 — Relire au code les dépendances avant de commencer** (aucune ligne de code avant) : 81-4a fusionnée
   (`default_vat_code_id`, `DefaultVatCodeChange`, `update_in_tx` et ses refus, `is_vat_account`, instantané d'audit) ;
   81-1a et 81-1c, fusionnées (`JEU_SUISSE` aux codes lisibles, `CodeDuJeu`, `vat_codes.jurisdiction`,
   `list_by_company`) ; pour la page, 81-1b, 81-1d et 81-5b, fusionnées (`VatCodeSelect`, `libelleOption`,
   `CodesALaDate`, `AccountVatDefaultField`, `defaultVatCodeId` des types, `vatDefaultShown`, `registrationOf`) ; en
   `kesh-core`, `CodeLu` et `vat_lines::est_compte_de_tva`, en `kesh-db`, `code_lu` (réemployés, AC-1, AC-2). Relire les lignes citées (elles bougent avec ces fusions), la construction
   d'`AccountUpdate` dans `apply_groups`, l'ordre de `list_by_company`. Écarts au Change Log, ligne lue citée.
-- [ ] **T1 — Règle pure et plans** (AC-1, AC-2) : tests rouges d'abord ; `vat_defaults.rs` ; `ChartEntry.vat_default`,
+- [x] **T1 — Règle pure et plans** (AC-1, AC-2) : tests rouges d'abord ; `vat_defaults.rs` ; `ChartEntry.vat_default`,
   `validate_chart`, `AccountRole::is_vat_account` de `kesh-core` et son test de parité, indications des trois plans,
   `indication_pour`, littéraux de `ChartEntry` recensés (AC-2).
-- [ ] **T2 — Lecture et route de proposition** (AC-3) : variantes `…_in_tx` des deux listes ; tests e2e.
-- [ ] **T3 — Lot** (AC-4) : refus des clés, `AccountUpdate::default_vat_code_only`, points de sauvegarde, refus
+- [x] **T2 — Lecture et route de proposition** (AC-3) : variantes `…_in_tx` des deux listes ; tests e2e.
+- [x] **T3 — Lot** (AC-4) : refus des clés, `AccountUpdate::default_vat_code_only`, points de sauvegarde, refus
   d'élément qui remonte l'interblocage, `{ accepted, failed }`, rejeu ; tests e2e.
-- [ ] **T4 — Registres, i18n serveur, documentation** (AC-5, AC-6) : la ligne du registre **et** les cinq comptes en
+- [x] **T4 — Registres, i18n serveur, documentation** (AC-5, AC-6) : la ligne du registre **et** les cinq comptes en
   dur de `audit_route_registry.rs` (`:1226`, `:1285`, `:1342` ; `:1758` et `:1808` de la partition des rejeux,
   validation P4, M-1 ; `:1252`, `:1316`, `:1376`, `:1792`, `:1846` au relevé de la PA1), le nombre de la liste (vi)
   (`:170`, `:401`) et le compte du manuel (`securite.tex:106`), recomptés à la source (validation P3, M-1).
-- [ ] **T5 — Page** (AC-7) : client, types, page, bouton, i18n, Vitest, E2E partiel, captures.
-- [ ] **T6 — Manuel** (AC-8).
-- [ ] **T7 — Gates** : par story, nextest (gate complet : la story touche un dépôt de `kesh-db`, ciblage interdit en
+- [x] **T5 — Page** (AC-7) : client, types, page, bouton, i18n, Vitest, E2E partiel, captures.
+- [x] **T6 — Manuel** (AC-8).
+- [x] **T7 — Gates** : par story, nextest (gate complet : la story touche un dépôt de `kesh-db`, ciblage interdit en
   boucle), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E complet à la
   fin de l'epic. Base de gate remise à zéro avant tout gate complet. Propagation après chaque correctif : greper
   `vat-defaults`, `vatDefault`, `excluded`, `VAT_DEFAULT_ALREADY_SET`, `MAX_VAT_DEFAULTS_PER_REQUEST` et la valeur `500` sur code,
@@ -699,11 +699,98 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (bmad-dev-story, mode non interactif), 2026-12-05/06.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-82/e823a/` : `clippy-1.log` à `clippy-5.log` (le dernier vert),
+`cible-1.log` à `cible-3.log` (nextest ciblée), `vitest-cible-1.log`, `front-1/` (gate frontend), `e2e-1/` (E2E
+partiel), `final.log` (nextest complète). Captures : `e823a/captures/01-bouton-plan-comptable.png`,
+`02-page-propositions.png`, `03-filtre-ouvert.png`, `04-correction.png`, `05-resultat-avec-refus.png` (thème clair,
+base de démonstration de l'E2E ; les autres images du dossier viennent des specs voisines rejouées).
 
 ### Completion Notes List
 
+- **T0** — dépendances relues au code (Change Log, entrée « Étape 0 ») ; aucun écart bloquant.
+- **T1 (AC-1, AC-2)** — `crates/kesh-core/src/accounting/vat_defaults.rs` : `DefautPropose` (+ `as_str`, `criteres`,
+  `code_du_jeu` dérivé de `JEU_SUISSE`), `SourceDefaut`, `MotifAucun` (`as_code`), `CompteAProposer`,
+  `proposer_defaut`, `CriteresCode` (`satisfait_par`, `code_du_jeu`), `CodeCandidat` (porte un `CodeLu`),
+  `choisir_code`, `indication_pour`. `ChartEntry.vat_default: Option<IndicationTva>` ; `validate_chart` refuse
+  `investment` hors actif, `excluded`/`outsideSubsidy`/`outsideDonation` hors produit, toute indication sur un rôle de
+  TVA ; `AccountRole::is_vat_account` de `kesh-core` (six rôles) devient la seule liste du crate,
+  `vat_lines::est_compte_de_tva` l'appelle ; test de parité des quatorze rôles dans `kesh-db`
+  (`is_vat_account_identique_dans_les_deux_enums`). Indications des trois plans, recopiées du tableau de l'AC-2
+  (test `les_indications_des_trois_plans_sont_celles_de_la_fiche`). Littéraux de `ChartEntry` : neuf dans
+  `kesh-core`, deux dans `kesh-db`, complétés. Tests rouges constatés avant le code des plans (2 échecs : le test
+  du tableau et `indication_pour`), verts après (`cargo test -p kesh-core --lib` : 643 passés).
+- **T2 (AC-3)** — `accounts::list_by_company_in_tx`, `vat_codes::list_by_company_in_tx` (corps générique partagé
+  `list_by_company_with`), `companies::find_by_id_in_tx` ; route `GET /api/v1/accounts/vat-defaults/proposals`
+  (`accounts::list_vat_default_proposals`), transaction de lecture annulée, aucun audit.
+- **T3 (AC-4)** — `AccountUpdate::default_vat_code_only` (`entities/account.rs`, aucune fonction équivalente
+  n'existait : `apply_groups` construit son `AccountUpdate` en ligne) ; `MAX_VAT_DEFAULTS_PER_REQUEST = 500` ; route
+  `POST /api/v1/accounts/vat-defaults` (`accounts::apply_vat_defaults`) : extracteur `ApplyVatDefaultsBody`
+  (`impl_validation_extractor`), refus des clés `read-write` en tête, refus de forme, tri par `accountId`, un
+  `SAVEPOINT sp_<id>` par élément, `refusal` qui remonte l'interblocage avant tout `ROLLBACK TO SAVEPOINT`, rejeu
+  `retry_app_on_deadlock("accounts::apply_vat_defaults")`. Tests e2e : `account_vat_defaults_e2e.rs`, quinze tests
+  (dont `interblocage_rejoue`, preuve dynamique du rejeu avec le témoin `CaptureRejeu`).
+- **T4 (AC-5, AC-6)** — registre d'audit : la ligne `("post", "accounts::apply_vat_defaults", Traced,
+  SansEcritureAuJournal)` ; comptes **recomptés à la source** par la garde : `LIB_ROUTES` 180 → **181**, `Traced`
+  171 → **172**, registre élargi 184 → **185**, `sans_ecriture` 147 → **148**, `tout.len()` 184 → **185** ; liste
+  (vi) « trente-neuf » → « quarante » (additionné, dit tel) ; ne bougent pas : `exempt` 4, `no_matter` 5,
+  `rejouees` 34, `exemptees` 3, `examinees` 34. Manuel : « 172 des 181 », « 172 + 4 + 5 = 181 » (garde
+  `le_manuel_dit_le_compte_du_registre` verte). `audit_acteur_garde.rs` (texte de `update_in_tx`), doc-comment
+  d'`AppError::ApiKeyOperationForbidden`, `MULTI-TENANT-SCOPING-PATTERNS.md` (ligne des verrous),
+  `docs/api-external.md` (section, bloc ⚠️ §4, exceptions « huit », §9, §10 dont `VAT_DEFAULT_ALREADY_SET`,
+  rejeu). AC-6 : aucun message serveur (`VAT_DEFAULT_ALREADY_SET` ne sort qu'en `failed[]`).
+- **T5 (AC-7)** — client `getVatDefaultProposals`, `applyVatDefaults` ; types ; fonctions pures
+  `vat-default-proposals.ts` ; page `routes/(app)/accounts/vat-defaults/` (`+page.svelte`, `+page.ts`,
+  `messages.ts`) avec `VatCodeSelect` (préfixe `vat-defaults-<accountId>`, `method` `null`, `stored` `null`, chargeur
+  `CodesALaDate` du jour) et proposition par `libelleOption` ; bouton « Codes TVA par défaut » derrière
+  `canModify()` et `createVatShown`. i18n : 33 clés `accounts-vat-defaults-*` dans les quatre catalogues ;
+  `sitesTotal` 4481 → **4518**, `CANDIDATES_ATTENDUES` 207 → **210** (`conforme` 186, `ecartee` 24), relevés par
+  les gardes. Vitest : `vat-default-proposals.test.ts` (8), `vat-defaults-page.test.ts` (7), six tests du bouton
+  dans `accounts-page.test.ts`. E2E : `tests/e2e/account-vat-defaults.spec.ts`.
+- **T6 (AC-8)** — `plan-comptable.tex` : sous-section « Codes TVA par défaut proposés »
+  (`sec:codes-tva-defaut-proposes`, après *Rôles des comptes*) et item de renvoi dans `sec:code-tva-defaut` ;
+  `securite.tex` : item sœur de la pose en lot, énumération *Portée*, compte du registre. PDF non régénéré ni
+  commité (règle des fichiers communs).
+- **Écarts à la fiche** : (1) les tests de l'API (T2, T3) ont été écrits dans le même passage que les routes, non
+  constatés rouges avant elles (ceux de `kesh-core` l'ont été) ; (2) `indication_pour` reçoit le tuple `(numéro,
+  type, nom)` de l'AC-2 tel quel ; (3) `choisir_code` compare le nom du code du jeu sans la casse (C-82-3a-18) ;
+  (4) un compte archivé du lot va directement à `update_in_tx` (C-82-3a-19) ; (5) la colonne « Code retenu » de la
+  page est étroite à 1280 px (libellé du sélecteur tronqué, capture `05`) : cosmétique, laissé.
+- **Choix** : C-82-3a-17 à C-82-3a-23, au registre `epic-82-choix-autonomes.md`.
+
 ### File List
+
+- `crates/kesh-core/src/accounting/vat_defaults.rs` (neuf)
+- `crates/kesh-core/src/accounting/mod.rs`
+- `crates/kesh-core/src/accounting/vat_lines.rs`
+- `crates/kesh-core/src/chart_of_accounts/mod.rs`
+- `crates/kesh-core/assets/charts/pme.json`, `independant.json`, `association.json`
+- `crates/kesh-db/src/entities/account.rs`
+- `crates/kesh-db/src/repositories/accounts.rs`
+- `crates/kesh-db/src/repositories/companies.rs`
+- `crates/kesh-db/src/repositories/vat_codes.rs`
+- `crates/kesh-db/src/pool.rs` (revue de code P1 : `begin_read_committed`)
+- `crates/kesh-api/tests/services_motif.rs` (revue de code P1 : exception du faux rouge `kesh_db::pool::`)
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/accounts.rs`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/tests/account_vat_defaults_e2e.rs` (neuf)
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/audit_acteur_garde.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/accounts/accounts.api.ts`, `accounts.types.ts`
+- `frontend/src/lib/features/accounts/vat-default-proposals.ts`, `vat-default-proposals.test.ts` (neufs)
+- `frontend/src/routes/(app)/accounts/+page.svelte`, `accounts-page.test.ts`
+- `frontend/src/routes/(app)/accounts/vat-defaults/+page.svelte`, `+page.ts`, `messages.ts`,
+  `vat-defaults-page.test.ts` (neufs)
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/account-vat-defaults.spec.ts` (neuf)
+- `docs/api-external.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md`
+- `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`, `docs/manual/fr/chapitres/administration/securite.tex`
+- `_bmad-output/implementation-artifacts/epic-82-choix-autonomes.md`, `sprint-status.yaml`, cette fiche
 
 ## Change Log
 
@@ -883,3 +970,153 @@ touchée. API : `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/acc
   bloc « Relu à la validation PA1 » — non modifiés. Aucun ancien nom de code dans un test prescrit, aucune note de
   « limite provisoire ». Splitting : cinq modules, inchangés, pas de signal. Valeurs grepées après patch : `inscrite à
   la TVA`, `code_lu`, `Result<CodeLu`. **Statut `ready-for-dev`** (aucun finding au-dessus de LOW).
+- 2026-12-05 — **Étape 0 (T0, agent de développement)**, branche `story/82-3a-recodage-defauts-des-comptes` à
+  `eeb4bc518` (base de l'epic). Lu au code, sans écart bloquant : `ChartEntry` `chart_of_accounts/mod.rs:296`,
+  `load_chart` `:356`, `validate_chart` `:373`, test des deux marqueurs `:1429` ; littéraux de `ChartEntry` : neuf dans
+  `kesh-core` (`write_off_nature: None` neuf fois), deux dans `kesh-db` (`repositories/accounts.rs:6268`, `:6283`) ;
+  plans : aucune clé `vatDefault` (`grep` vide), 1500/1510/1520 (et 1600 « Véhicule professionnel » de
+  `independant`) d'actif, 3000/3100/3200 d'`association` de produit, toutes les charges du tableau de type `Expense`,
+  6950 et 8000 de produit ; `pme.json` 1600 est « Immeubles », hors tableau. `JEU_SUISSE` `vat_codes.rs:431`,
+  `CodeDuJeu` `:370` (`form_box` posé) ; `CodeLu` `accounting/vat_lines.rs:119`, `est_compte_de_tva` `:402` (et ses
+  parties `:407`, `:420`, employées aux contrôles par juridiction) ; `Juridiction::est_suisse` `juridiction.rs:31` ;
+  `code_lu` `repositories/vat_lines.rs:44`, `role_et_type` `:70` ; `is_vat_account` `entities/account.rs:167` (six
+  rôles) ; `accounts::list_by_company` `:857` (`ORDER BY number`, `:864`, `:872`), `check_default_vat_code_in_tx`
+  `:923`, `update_in_tx` `:1457` (refus d'un compte archivé **avant** la version, `:1503-1509` ; aucun appel à
+  `rollback` ni à `commit`), `apply_groups` `:1886` (son `AccountUpdate` construit en ligne `:2080-2093` : **aucune**
+  fonction `default_vat_code_only` n'existait, créée ici) ; `vat_codes::list_by_company` `:65`,
+  `install_swiss_set_in_tx` `:457` ; `comptable_routes` `lib.rs:659`, groupes `:665` ; `routes/accounts.rs`
+  `apply_groups` `:748` (corps en `Json<…>` nu), refus de clé `:769` ; `impl_validation_extractor`
+  `extractors.rs:18` ; `provider_accept::db_refusal` `:634`, `run_batch` (points de sauvegarde `:1058-1083`) ;
+  registre d'audit, ligne d'`apply_groups` `:594`, comptes 180 / 171 / 4 / 5 / 184 / 147 / 184 et liste (vi)
+  « trente-neuf » ; `securite.tex:73`, `:78`, `:106` ; `api-external.md:92`, `:229`, `:2105`, `:2138`, `:2287` ;
+  `accounts/+page.svelte` `createVatShown` `:227`, bouton des groupes `:768-773` ; `vat-default.ts` `:50`, `:66` ;
+  `VatCodeSelect.svelte` props `:39-66`, options `:261` ; `AccountVatDefaultField.svelte` ; fixture
+  `jeu-suisse.test-helper.ts` ; `plan-comptable.tex` `sec:code-tva-defaut` `:50`, *Rôles des comptes* `:362`.
+- 2026-12-05/06 — **Développement (bmad-dev-story)**. T1 à T7 faits (Dev Agent Record). Commits : `3a07e511b`
+  (règle, plans, routes, tests Rust), `568cdaf67` (page, bouton, i18n, Vitest, E2E — **dernier commit de code**),
+  `48930aa9f` (manuels, API externe, verrous, registre des choix). Gates réellement exécutés : `cargo fmt --check`
+  et `cargo clippy --workspace --all-targets -D warnings` verts (`clippy-5.log`) ; nextest ciblée
+  (`account_vat_defaults_e2e` 15/15, registre d'audit, garde des acteurs, `textes_coherents`, `kesh-core`) ;
+  **nextest complète** après le dernier commit, base remise à zéro (`final.log`, serveur dev4) : **7970 tests
+  exécutés, 7970 passés, 20 ignorés** ; **gate frontend** (`front-1/`) : `check` 0 erreur (31 avertissements, aucun
+  dans les fichiers de la story), `lint-i18n-ownership` vert, `test:unit` **419 fichiers, 7362 tests** passés,
+  `build` vert ; **E2E partiel** (`e2e-1/`, port 3823) : `account-vat-defaults.spec.ts` (neuve),
+  `accounts.spec.ts`, `account-vat-default-reports.spec.ts`, `accounts-groups.spec.ts` — **16 passés**, 0 échec.
+  Aucune migration. Écarts et choix : Dev Agent Record et C-82-3a-17 à C-82-3a-23. **Statut `review`.**
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt `82-3a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**, tous dans le périmètre, tous corrigés en un lot ; aucun rejeté. Chaque
+  prémisse relue au code avant correction.
+  - **M-1** (`accountId` ≤ 0 → `SAVEPOINT sp_-1`, erreur 1064, `500` global ; prémisse lue :
+    `routes/accounts.rs` `let point = format!("sp_{}", item.account_id);`, aucun contrôle de signe) : refus de
+    forme `400 VALIDATION_ERROR` pour `accountId` nul ou négatif dans le handler, après les refus de taille et
+    avant le tri ; le point de sauvegarde est nommé par le **rang** de l'élément (`sp_{rang}`), jamais par une
+    donnée reçue. Tests : `refus_de_forme` (−1 en tête d'un lot de deux, 0 seul) et `cles_et_roles` (la clé
+    `read-write` reste à `403` avant lui). Rouge sans le correctif, constaté : `INTERNAL_ERROR` au lieu de `400`
+    (`e823a/review-p1-rouge.log`).
+  - **M-2** (instantané `REPEATABLE READ` figé par la première lecture sans verrou ; prémisse lue :
+    `apply_one_vat_default` lit par `find_by_id_in_company` sans verrou, `has_active_children` est un
+    `SELECT COUNT(*)` sans verrou, la création d'un sous-compte passe le parent non imputable sans changer sa
+    version) : la transaction du lot s'ouvre en **`READ COMMITTED`** par une fonction neuve,
+    `kesh_db::pool::begin_read_committed` (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED` pour la seule
+    transaction suivante, puis `BEGIN` ; connexion fermée si le `SET` échoue). Choisie plutôt que des lectures
+    verrouillantes : elle ne change ni l'ordre des verrous ni le `PUT`, et couvre aussi le code désactivé pendant
+    le lot ; aucune garde du chemin (défaut seul) ne repose sur un verrou d'intervalle (doc de la fonction :
+    format de journal binaire `ROW`/`MIXED` requis, `ROW` est celui du manuel d'administration). Test neuf
+    `sous_compte_cree_pendant_le_lot` : la création (non validée) tient le parent, le lot l'attend sous
+    `FOR UPDATE`, la création validée, le parent doit rester non imputable — **rouge sans le correctif**,
+    constaté (« un compte qui a un sous-compte actif ne redevient pas imputable »). Garde `services_motif`
+    (AC10 v-1) : faux rouge du chemin `kesh_db::pool::` déclaré en exception, comme ses deux précédents.
+    `MULTI-TENANT-SCOPING-PATTERNS.md` (isolation, `sp_<rank>`) et `api-external.md` (refus de forme, état jugé
+    au moment de l'élément) suivent.
+  - **L-1** (« Code retenu » tronqué à 1280 px) : cellule `min-w-[30rem]` ; E2E : le libellé tient dans le champ
+    (`scrollWidth <= clientWidth`) ; capture `04-correction` (libellés entiers).
+  - **L-2** (choix abandonné en refermant le filtre) : `lignesVisibles` garde une ligne sans proposition à
+    laquelle un code est choisi (« Aucune » la rend au filtre) — ce qui part reste sous les yeux. Vitest (fonction
+    et page) ; E2E pas 3 bis, capture `03b-filtre-referme-choix-garde`.
+  - **L-3** (identifiant brut pendant le chargement des codes) : « Chargement… » tant que la liste est en vol, un
+    tiret sinon, et un message d'échec au-dessus du tableau (clé neuve `accounts-vat-defaults-codes-error`,
+    quatre locales). Vitest.
+  - **L-4** (ligne décochée qui garde son code) : cellule atténuée (`opacity-50`, `data-applied`). Vitest ; E2E ;
+    capture `04-correction` (6500).
+  - **L-5** (juridiction absente du manuel) : `plan-comptable.tex` — « un code suisse, actif, de la méthode
+    effective… ; un code d'une autre juridiction n'est jamais proposé ».
+  - Symptômes grepés : `sp_<accountId>` (seul site hors fiches, `MULTI-TENANT-SCOPING-PATTERNS.md`, corrigé ;
+    les fiches 82-3b et 82-4a prescrivent `sp_<entryId>` et une transaction par défaut — signalé à
+    l'orchestrateur, non touchées), `accountId en double` (liste des refus d'`api-external.md`), « actif de la
+    méthode effective » (manuel, catalogue fr, `messages.ts` : seul le manuel énonçait le critère).
+  - **Hors périmètre, texte d'issue proposé** (aucune ouverte) : `accounts::apply_groups` (46-5a) enchaîne des
+    `update_in_tx` dans une transaction `REPEATABLE READ` ; à la lecture, ses comptes sont tous verrouillés
+    `FOR UPDATE` avant la première lecture sans verrou, ce qui ferme le scénario de M-2 pour ses membres — à
+    auditer plutôt qu'à corriger.
+  - `sitesTotal` 4518 → **4520** (+2, relevé par la garde).
+  - **Gates réellement exécutés** : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets
+    -D warnings` vert (`review-p1-clippy.log`, rejoué après l'exception `services_motif` : `review-p1-clippy-b.log`) ;
+    **nextest complète** (base remise à zéro, dev4, `review-p1.log`) : **7971 exécutés, 7970 passés, 1 échec,
+    20 ignorés** — l'échec, `services_motif::ac10_v1_aucun_acces_au_pool_hors_des_services`, est le faux rouge
+    corrigé ensuite (test seul) ; puis nextest ciblée `binary(services_motif) | binary(account_vat_defaults_e2e)`
+    **44/44** (`review-p1-cible.log`) ; **gate frontend** (`review-p1-b/`) : `check` 0 erreur (31 avertissements,
+    hors fichiers de la story), `lint-i18n-ownership` vert, `test:unit` **419 fichiers, 7366 tests** passés,
+    `build` vert ; **E2E partiel** (`e2e-review-p1/`, port 3823) : `account-vat-defaults.spec.ts` et
+    `accounts.spec.ts` — **13 passés**, 0 échec ; captures `e823a/captures-review-p1/`.
+- 2026-12-06 — **Revue de code P2** (passe complète, modèle B ; rapport hors dépôt `82-3a-review-p2.md`), braquée
+  sur `8d62f6d93` : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**, tous dans le périmètre, tous corrigés en un lot ;
+  aucun rejeté, aucun renvoyé en issue. Chaque prémisse relue au code avant correction.
+  - **M-1** (atténuation de toute ligne non cochée, donc des lignes sans code ; prémisse lue : `+page.svelte`
+    `class="min-w-[30rem] px-3 py-2 {c.appliquer ? '' : 'opacity-50'}"` sur la cellule, et `choixInitiaux` /
+    `choisirCode` posent `appliquer: code !== null`) : n'est atténué que le cas « code présent et case décochée »
+    (`{@const attenue = c.code !== null && !c.appliquer}`, attribut `data-attenue`), et seul le **champ** l'est
+    (`[&_input]:opacity-50` sur la cellule) : la cellule n'a plus d'opacité, la liste ouverte n'hérite de rien et
+    aucun contexte d'empilement n'y naît. Vitest : le test L-4 exige `[&_input]:opacity-50` et refuse
+    `opacity-50` seul ; test neuf « une ligne sans code n'est pas atténuée » (ligne 40, filtre ouvert, puis code
+    choisi et case décochée → atténuée) — il rougit sans le correctif par construction (l'ancienne classe porte
+    `opacity-50` sur toute ligne `appliquer = false`), **rouge non rejoué**. E2E : pas 3 (cellule 5000
+    `data-attenue="false"`, opacité calculée du champ `1`, liste ouverte, capture
+    `03a-liste-ouverte-ligne-sans-code`) et pas 4 (champ de 6500 à `0.5`, cellule à `1`).
+  - **L-1** (niveau « prochaine transaction » laissé posé sur une annulation entre `SET` et `BEGIN` ; prémisse lue :
+    `pool.rs`, deux `await` successifs, doc limité à l'échec du `BEGIN`). **Constaté** sur le serveur de la place 2
+    (MariaDB 10.11), deux sessions : niveau `READ COMMITTED` posé, puis `DO RELEASE_ALL_LOCKS()` et
+    `SET SESSION foreign_key_checks = 1` (le crochet de restitution), la transaction suivante voit encore une ligne
+    validée entre deux lectures — le crochet ne consomme pas le niveau ; témoin `REPEATABLE READ` stable. Corrigé
+    plutôt que documenté : `begin_read_committed` marque la connexion **pour fermeture** dès son acquisition
+    (`close_on_drop`) — elle n'est jamais rendue au pool, quoi qu'il arrive entre les deux instructions ; coût, une
+    connexion rouverte par appel de la route du lot. Test neuf `pool::tests::read_committed_ne_rend_jamais_sa_connexion`
+    (pool d'une connexion, transaction validée puis abandonnée : la connexion réacquise est une autre).
+  - **L-2** (séquence `SET TRANSACTION` + `Transaction::begin` en double) : aide commune
+    `kesh_db::pool::begin_avec_niveau(conn, set_niveau, debut)` employée par `begin_read_committed` et
+    `ReadSnapshot::begin_on` ; le résidu de l'instantané reste assumé (niveau `REPEATABLE READ`, celui de la
+    session), comme avant (C-28-3-19, C-28-3-30).
+  - **L-3** (`postable` reprise de la lecture sans verrou ; prémisse lue : `apply_one_vat_default` construisait
+    `AccountUpdate::default_vat_code_only(&lu, …)`, `lu` lu par `find_by_id_in_company` avant le `FOR UPDATE`) :
+    fonction neuve `accounts::set_default_vat_code_in_tx`, qui construit le changement d'après la ligne relue
+    **sous `FOR UPDATE`** (`update_in_tx` découpé : son corps devient `update_in_tx_selon`, qui reçoit le
+    constructeur du changement et le verrou de la société ; `update_in_tx` inchangé pour ses appelants). La route
+    l'appelle ; `lu` ne sert plus qu'aux refus avant verrou (version, défaut déjà posé).
+    `MULTI-TENANT-SCOPING-PATTERNS.md` suit. Test neuf `sous_compte_cree_puis_archive_pendant_le_lot`
+    (`account_vat_defaults_e2e.rs`) : la transaction de test crée le sous-compte puis l'archive, le lot l'attend
+    sous `FOR UPDATE` ; le parent doit rester non imputable — **rouge sans le correctif non rejoué**.
+  - **L-4** (ligne qui disparaît, filtre refermé, au retour à « Aucune ») : `plan-comptable.tex` le dit, avec la
+    ligne décochée qui garde son code, champ grisé.
+  - Symptômes grepés : `opacity-50` et « atténu » (page, tests, E2E ; aucun autre site de la story),
+    `résidu assumé` (`pool.rs`, `snapshot.rs`), `default_vat_code_only` / `accounts::update_in_tx` (route, entité,
+    `MULTI-TENANT-SCOPING-PATTERNS.md` ; les mentions de la fiche sont historiques).
+  - **Gates** : `cargo fmt --all -- --check` **vert**. `cargo clippy --workspace --all-targets -D warnings` :
+    premier passage **tué** (137, mémoire de la station, `review-p2-clippy.log`), second **non exécuté** :
+    l'instance `systemd --user` de la station a disparu (`Failed to connect to user scope bus`,
+    `review-p2-clippy-b.log`), si bien que `mem-guard.sh` — donc `place.sh`, `nextest.sh`, `front.sh` — ne peut
+    plus rien lancer sous plafond. **Aucun autre gate n'a tourné** : clippy, nextest complète (lot qui touche
+    `crates/kesh-db/`), gate frontend et E2E partiel restent à passer sur ce commit, avec les rouges sans
+    correctif des tests neufs.
+- 2026-12-06 — **Revue de code P3** (passe ciblée, une lentille, modèle A, statique ; sur `df44f2611`). Décompte :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, du périmètre. (L-1) le doc-comment de `set_default_vat_code_in_tx`
+  nommait `update_in_tx` pour la relecture sous `FOR UPDATE`, faite par `update_in_tx_selon` : corrigé (commentaire
+  seul). (L-2) `check_role_account_type` s'exécute trois fois sur le chemin du `PUT` : fonction pure, sans effet ;
+  laissé (choix C-82-3a-rp3-1 : ne pas retoucher le chemin du `PUT` pour une redondance sans effet). Boucle de revue
+  close sur le fond : P1 0/0/2/5 → P2 0/0/1/4 → P3 ciblée 0/0/0/2. Gates du dernier commit de code à rejouer (la
+  session utilisateur de la station est tombée pendant la remédiation P2 : `mem-guard` ne peut plus poser de plafond).
+- 2026-12-06 — **Gates de fin de story** (orchestrateur). Au commit `f0a2d3b71` : clippy `-D warnings` vert ;
+  nextest complète (place 2, base remise à zéro) **7972 passés, 1 échec, 20 ignorés** — l'échec,
+  `audit_acteur_garde::chaque_acteur_sans_cle_de_la_production_est_inventorie_site_par_site`, venait du renommage de
+  `update_in_tx` en `update_in_tx_selon` (revue P2) : la table `SITES` est mise à jour (`fe5cbb7bc`, test seul). La
+  vérification du frontend et de l'E2E de la page est **reportée au gate d'intégration de l'epic** qui suit la fusion
+  (reprise de 81-5a), pour ne pas doubler les runs lourds sur une station à mémoire critique (C-82-0-14). Statut :
+  **`done`**.

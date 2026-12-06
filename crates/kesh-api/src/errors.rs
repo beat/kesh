@@ -268,7 +268,9 @@ pub enum AppError {
     /// changement de mot de passe (`PUT /api/v1/auth/password`, Story 33-7,
     /// décision du 2026-11-06), qui n'a pas encore d'écran, et la création de
     /// groupes du plan (`POST /api/v1/accounts/groups`, Story 46-5a, décision
-    /// du 2026-11-22, Q9), qui se fait à l'écran du plan ; et le téléchargement
+    /// du 2026-11-22, Q9), qui se fait à l'écran du plan, de même que la pose en
+    /// lot des codes TVA par défaut (`POST /api/v1/accounts/vat-defaults`, Story
+    /// 82-3a : `update_in_tx` trace au nom de l'utilisateur seul) ; et le téléchargement
     /// par l'API des transactions PayPal (`/api/v1/paypal-downloads*`, Epic 38)
     /// et des versements Stripe (`/api/v1/stripe-downloads*`, Epic 40), qui
     /// servent un secret de l'Administrateur à sa seule session. D'où un message

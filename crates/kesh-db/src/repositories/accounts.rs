@@ -859,23 +859,41 @@ pub async fn list_by_company(
     company_id: i64,
     include_archived: bool,
 ) -> Result<Vec<Account>, DbError> {
-    if include_archived {
-        sqlx::query_as::<_, Account>(&format!(
-            "SELECT {COLUMNS} FROM accounts WHERE company_id = ? ORDER BY number"
-        ))
-        .bind(company_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)
+    list_by_company_with(pool, company_id, include_archived).await
+}
+
+/// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :
+/// la route de proposition lit société, comptes et codes dans un seul
+/// instantané). Même corps, même ordre (`ORDER BY number`).
+pub async fn list_by_company_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    include_archived: bool,
+) -> Result<Vec<Account>, DbError> {
+    list_by_company_with(&mut **tx, company_id, include_archived).await
+}
+
+/// Le corps partagé de [`list_by_company`] et [`list_by_company_in_tx`].
+async fn list_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    include_archived: bool,
+) -> Result<Vec<Account>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    let filtre = if include_archived {
+        ""
     } else {
-        sqlx::query_as::<_, Account>(&format!(
-            "SELECT {COLUMNS} FROM accounts WHERE company_id = ? AND active = TRUE ORDER BY number"
-        ))
-        .bind(company_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)
-    }
+        " AND active = TRUE"
+    };
+    sqlx::query_as::<_, Account>(&format!(
+        "SELECT {COLUMNS} FROM accounts WHERE company_id = ?{filtre} ORDER BY number"
+    ))
+    .bind(company_id)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Compare l'état persisté au payload — `true` si aucun champ métier ne diffère
@@ -1470,6 +1488,68 @@ pub async fn update_in_tx(
     } else {
         CompanyLock::ForUpdate
     };
+    update_in_tx_selon(
+        tx,
+        company_id,
+        id,
+        version,
+        user_id,
+        company_lock,
+        move |_| changes,
+        confirm_retype,
+    )
+    .await
+}
+
+/// Pose le code TVA par défaut `code_id` sur le compte `id`, et rien d'autre,
+/// dans la transaction de l'appelant — Story 82-3a, lot
+/// `POST /api/v1/accounts/vat-defaults` (revue de code P2, L-3).
+///
+/// Le changement ([`AccountUpdate::default_vat_code_only`]) se construit
+/// d'après le compte **relu sous `FOR UPDATE`** par `update_in_tx_selon`, non
+/// d'après une lecture sans verrou de l'appelant : `postable` n'est pas
+/// versionnée quand un sous-compte est créé (le parent passe non imputable
+/// sans changer de version), si bien qu'une lecture antérieure au verrou
+/// pouvait reporter une imputabilité périmée — un sous-compte créé puis
+/// archivé entre les deux rendait le parent imputable en silence. Les champs
+/// versionnés (nom, type, rôle) sont repris de la même ligne. Mêmes verrous,
+/// gardes, refus et audit qu'[`update_in_tx`] (verrou partagé de la société :
+/// les comptes de différence propres sont inchangés).
+pub async fn set_default_vat_code_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    user_id: i64,
+    code_id: i64,
+) -> Result<Account, DbError> {
+    update_in_tx_selon(
+        tx,
+        company_id,
+        id,
+        version,
+        user_id,
+        CompanyLock::Share,
+        |before| AccountUpdate::default_vat_code_only(before, code_id),
+        false,
+    )
+    .await
+}
+
+/// Le corps d'[`update_in_tx`] : le changement se construit par `construire`
+/// d'après le compte relu sous `FOR UPDATE` (`before`), après les verrous de la
+/// société (`company_lock`) et des réglages.
+#[allow(clippy::too_many_arguments)]
+async fn update_in_tx_selon(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    user_id: i64,
+    company_lock: CompanyLock,
+    construire: impl FnOnce(&Account) -> AccountUpdate,
+    confirm_retype: bool,
+) -> Result<Account, DbError> {
     let state = lock_company_currency_in_tx(tx, company_id, company_lock).await?;
     lock_invoice_settings_share_in_tx(tx, company_id).await?;
 
@@ -1492,6 +1572,11 @@ pub async fn update_in_tx(
         Some(a) if a.version != version => return Err(DbError::OptimisticLockConflict),
         Some(a) => a,
     };
+
+    let changes = construire(&before);
+    // Contrôlé ici aussi : le changement construit d'après `before` n'est pas
+    // passé par le contrôle de tête d'`update_in_tx`.
+    check_role_account_type(changes.role, changes.account_type)?;
 
     // Code review 14-3a (D1/D2) : normaliser AVANT le court-circuit no-op, sinon
     // un payload demandant `postable: true` sur un compte de regroupement serait
@@ -6279,6 +6364,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
             kesh_core::chart_of_accounts::ChartEntry {
                 number: "T10".into(),
@@ -6294,6 +6380,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
         ];
 

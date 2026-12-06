@@ -67,6 +67,28 @@ pub async fn list_by_company(
     company_id: i64,
     include_inactive: bool,
 ) -> Result<Vec<VatCode>, DbError> {
+    list_by_company_with(pool, company_id, include_inactive).await
+}
+
+/// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :
+/// lecture dans l'instantané de la route de proposition). Même corps.
+pub async fn list_by_company_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    include_inactive: bool,
+) -> Result<Vec<VatCode>, DbError> {
+    list_by_company_with(&mut **tx, company_id, include_inactive).await
+}
+
+/// Le corps partagé de [`list_by_company`] et [`list_by_company_in_tx`].
+async fn list_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    include_inactive: bool,
+) -> Result<Vec<VatCode>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     let filtre = if include_inactive {
         ""
     } else {
@@ -76,7 +98,7 @@ pub async fn list_by_company(
         "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE company_id = ?{filtre} ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

@@ -653,6 +653,34 @@ pub struct AccountUpdate {
     pub default_vat_code: DefaultVatCodeChange,
 }
 
+impl AccountUpdate {
+    /// Le changement qui **pose** le code TVA par défaut `code_id` sur
+    /// `account` et rien d'autre (Story 82-3a, AC-4) : les champs de valeur
+    /// (nom, type, rôle, imputabilité) repris de `account` — la sémantique est
+    /// *full-replace* —, les champs à trois états inchangés (`currency`,
+    /// `own_fx_accounts`, `parent`, `mirror`). `account` doit être la ligne lue
+    /// sous verrou (`set_default_vat_code_in_tx`) : `postable` n'est pas
+    /// versionnée, une lecture antérieure pourrait la reporter périmée.
+    pub fn default_vat_code_only(account: &Account, code_id: i64) -> Self {
+        Self {
+            name: account.name.clone(),
+            account_type: account.account_type,
+            role: account.role,
+            postable: account.postable,
+            currency: CurrencyChange::Unchanged,
+            own_fx_accounts: OwnFxAccountsChange::Unchanged,
+            mirror: MirrorChange::Unchanged,
+            parent: ParentChange::Unchanged,
+            default_vat_code: DefaultVatCodeChange::Set(code_id),
+        }
+    }
+}
+
+/// Nombre maximal de codes TVA par défaut posés par une demande du lot
+/// `POST /api/v1/accounts/vat-defaults` (Story 82-3a, AC-4, choix C-82-3a-8) ;
+/// au-delà, `400 VALIDATION_ERROR`. L'écran découpe en lots de cette taille.
+pub const MAX_VAT_DEFAULTS_PER_REQUEST: usize = 500;
+
 /// Nombre maximal de propositions d'une demande de la route groupée du plan
 /// (Story 46-5a) ; au-delà, `ACCOUNT_GROUP_INVALID` `tooMany`.
 pub const MAX_GROUP_PROPOSALS: usize = 100;
@@ -712,4 +740,72 @@ pub struct GroupsOutcome {
     pub created: Vec<Account>,
     pub reused: Vec<Account>,
     pub moved: Vec<Account>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Story 82-3a (AC-2) — la liste des rôles de TVA vit en double, ici et dans
+    /// `kesh_core::chart_of_accounts::AccountRole::is_vat_account` (que lit
+    /// `validate_chart`) : les quatorze rôles des deux enums, comparés un à un
+    /// (famille de `singleton_list_matches_sql_generation_expression`).
+    #[test]
+    fn is_vat_account_identique_dans_les_deux_enums() {
+        let core = kesh_core::chart_of_accounts::AccountRole::ALL;
+        assert_eq!(core.len(), AccountRole::ALL.len());
+        for (c, d) in core.iter().zip(AccountRole::ALL.iter()) {
+            assert_eq!(c.as_str(), d.as_str(), "les deux enums ont divergé");
+            assert_eq!(
+                c.is_vat_account(),
+                d.is_vat_account(),
+                "is_vat_account() diverge pour {}",
+                c.as_str()
+            );
+        }
+        assert_eq!(
+            AccountRole::ALL
+                .iter()
+                .filter(|r| r.is_vat_account())
+                .count(),
+            6
+        );
+    }
+
+    /// `default_vat_code_only` ne pose que le défaut : les champs de valeur
+    /// sont ceux du compte, les autres inchangés.
+    #[test]
+    fn default_vat_code_only_ne_pose_que_le_defaut() {
+        let account = Account {
+            id: 7,
+            company_id: 1,
+            number: "3000".into(),
+            name: "Ventes".into(),
+            account_type: AccountType::Revenue,
+            parent_id: Some(3),
+            active: true,
+            version: 4,
+            role: Some(AccountRole::DefaultRevenue),
+            postable: true,
+            currency: Some("EUR".into()),
+            fx_gain_account_id: Some(8),
+            fx_loss_account_id: Some(9),
+            mirror_account_id: Some(10),
+            default_vat_code_id: None,
+            frozen_full_through: None,
+            frozen_amounts_through: None,
+            created_at: NaiveDateTime::default(),
+            updated_at: NaiveDateTime::default(),
+        };
+        let u = AccountUpdate::default_vat_code_only(&account, 12);
+        assert_eq!(u.name, "Ventes");
+        assert_eq!(u.account_type, AccountType::Revenue);
+        assert_eq!(u.role, Some(AccountRole::DefaultRevenue));
+        assert!(u.postable);
+        assert_eq!(u.currency, CurrencyChange::Unchanged);
+        assert_eq!(u.own_fx_accounts, OwnFxAccountsChange::Unchanged);
+        assert_eq!(u.mirror, MirrorChange::Unchanged);
+        assert_eq!(u.parent, ParentChange::Unchanged);
+        assert_eq!(u.default_vat_code, DefaultVatCodeChange::Set(12));
+    }
 }

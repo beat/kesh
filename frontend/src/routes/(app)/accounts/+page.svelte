@@ -771,6 +771,14 @@
 				<FolderTree class="mr-2 h-4 w-4" aria-hidden="true" />
 				{i18nMsg('accounts-groups-button', 'Créer des groupes')}
 			</Button>
+			<!-- Story 82-3a (AC-7) : la page des codes TVA par défaut proposés, au même prédicat que le
+			     champ du code par défaut (`createVatShown`, `showVatCodeField`) : une société non
+			     inscrite ne la voit pas ; l'URL directe reste servie. -->
+			{#if createVatShown}
+				<Button variant="outline" href="/accounts/vat-defaults" data-testid="account-vat-defaults-button">
+					{i18nMsg('accounts-vat-defaults-button', 'Codes TVA par défaut')}
+				</Button>
+			{/if}
 			<Button onclick={openCreate} data-testid="account-create-button">
 				<Plus class="mr-2 h-4 w-4" aria-hidden="true" />
 				{i18nMsg('accounts-add', 'Nouveau compte')}

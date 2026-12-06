@@ -1514,7 +1514,13 @@ const ATTENDU = {
 	// relevé par la garde (« expected 4430 to be 4416 »). Périmètre : de la base de la branche
 	// (`27d124020`, 4416) au commit du code.
 	// Fusion de la 81-1d dans epic/82-saisie-recodage (2026-12-05) : 4467 + 14 (81-1d : 4416 → 4430) = **4481**.
-	sitesTotal: 4481,
+	// Story 82-3a (AC-7) : **4481 → 4518** (+37 : la page « Codes TVA par défaut » et ses messages,
+	// le bouton du plan comptable), relevé par la garde (« expected 4518 to be 4481 »). Périmètre :
+	// de la base de la branche (`eeb4bc518`, 4481) au commit du code ; à recompter après la fusion.
+	// Revue de code P1 de la 82-3a : **4518 → 4520** (+2 : le message d'échec de la liste des codes
+	// et « Chargement… » de la proposition en vol, `vat-defaults/+page.svelte`), relevé par la garde
+	// (« expected 4520 to be 4518 »).
+	sitesTotal: 4520,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
