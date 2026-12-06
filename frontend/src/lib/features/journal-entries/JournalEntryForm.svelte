@@ -1148,7 +1148,7 @@
 					if (code === 'FISCAL_YEAR_CLOSED') {
 						message = i18nMsg(
 							'journal-entries-modify-blocked-fiscal-year-closed',
-							'L’exercice de cette écriture est clôturé : elle est figée. Corrigez-la par une contre-passation.'
+							'L’exercice de cette écriture est clôturé : ses montants restent figés. Corrigez-les par une contre-passation.'
 						);
 					} else if (code === 'OPTIMISTIC_LOCK_CONFLICT') {
 						message = i18nMsg(

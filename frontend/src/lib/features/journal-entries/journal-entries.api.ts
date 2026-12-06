@@ -10,6 +10,7 @@ import type {
 	JournalEntryDetailResponse,
 	JournalEntryListQuery,
 	JournalEntryResponse,
+	LineAttributesRequest,
 	ListResponse,
 	UpdateJournalEntryRequest
 } from './journal-entries.types';
@@ -94,6 +95,21 @@ export async function updateJournalEntry(
 	req: UpdateJournalEntryRequest
 ): Promise<JournalEntryResponse> {
 	return apiClient.put<JournalEntryResponse>(`/api/v1/journal-entries/${id}`, req);
+}
+
+/**
+ * Story 82-2b (AC-1) — le geste « attributs de ligne » (82-2a) : corrige les codes TVA, la
+ * base déclarée, les projets et le libellé d'une écriture **sans réécrire ses lignes**. Le
+ * corps ne porte que ce qui change (`lines` : les lignes changées seules) et la `version`
+ * lue ; les refus sont nommés par le serveur (`409 LINE_ATTRIBUTES_CLOSED_PERIOD`, `403
+ * LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`, refus de TVA d'une ligne, `409
+ * OPTIMISTIC_LOCK_CONFLICT`…).
+ */
+export async function patchLineAttributes(
+	id: number,
+	body: LineAttributesRequest
+): Promise<JournalEntryResponse> {
+	return apiClient.patch<JournalEntryResponse>(`/api/v1/journal-entries/${id}/line-attributes`, body);
 }
 
 /**
