@@ -800,6 +800,22 @@ champ_requete!(
 );
 // Story tva1-1a (AC-12) — les taux de TVA valides à une date.
 champ_requete!(q_taux_tva_date, "/api/v1/vat-rates", "date", CRequete, true);
+// Story 82-3b (AC-5) — les bornes de la liste du recodage, exigées (la société du
+// montage n'a pas d'année de TVA réglée : le témoin rend `200` vide).
+champ_requete!(
+    q_recodage_from,
+    "/api/v1/vat-recoding/lines?to=2026-12-31",
+    "from",
+    CRequete,
+    false
+);
+champ_requete!(
+    q_recodage_to,
+    "/api/v1/vat-recoding/lines?from=2026-01-01",
+    "to",
+    CRequete,
+    false
+);
 // Chaînes analysées par `analyser_date` : 400 JSON de validation.
 champ_requete!(
     q_ecritures_date_from,

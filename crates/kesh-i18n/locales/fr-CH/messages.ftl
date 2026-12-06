@@ -5063,6 +5063,14 @@ error-vat-line-base-line-on-vat-account = Ligne { $line } : une ligne de base ne
 error-vat-line-sale-code-on-expense-debit = Ligne { $line } : un code de vente ne s’emploie pas au débit d’un compte de charges.
 error-vat-line-group-mixed-codes = Groupe { $group }, ligne { $line } : les lignes d’un même groupe portent le même code TVA.
 error-vat-line-tax-line-without-base = Groupe { $group }, ligne { $line } : la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).
+# Story 82-3b — le recodage des lignes sans code TVA (refus du serveur).
+error-vat-recoding-before-first-year = { $year ->
+    [none] Aucune année de TVA n’est réglée : réglez d’abord une année dans Paramètres → TVA.
+   *[other] Le recodage commence au 1er janvier { $year }, première année de TVA réglée : choisissez une période à partir de cette date.
+}
+error-vat-recoding-line-already-coded = Cette ligne porte déjà un code TVA : elle ne se recode pas ici.
+error-vat-recoding-received-mode = L’année est décomptée selon les contre-prestations reçues : ses écritures ne se recodent pas ici.
+error-vat-recoding-net-rate-vat-line = En TDFN ou au taux forfaitaire, une écriture qui porte une ligne de TVA se corrige d’abord : modifiez-la, puis recodez-la.
 
 ## Story 82-1a (Epic 82, #396) — refus de l’assistant de TVA
 ## (POST /journal-entries/vat-assistant). Les messages `-line-*` reprennent ceux

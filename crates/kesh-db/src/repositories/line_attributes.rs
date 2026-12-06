@@ -97,7 +97,6 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
 use kesh_core::accounting::freezes::{self, EditPermission, EtatEcriture, Gel, Gesture, Verdict};
-use kesh_core::accounting::fx::RateProvenance;
 use kesh_core::accounting::vat_lines::{AvertissementTva, LigneACoder, LineVat};
 use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use sqlx::{MySql, MySqlPool, Transaction};
@@ -106,8 +105,8 @@ use crate::entities::audit_log::Acteur;
 use crate::entities::{JournalEntry, JournalEntryLine, NewAuditLogEntry};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::journal_entries::{
-    ENTRY_COLUMNS, LINE_OWN_COLUMNS, Lecture, entry_snapshot_json, modification_guard,
-    modification_refusal, refusal_of, vat_columns_match, with_vat_warnings,
+    ENTRY_COLUMNS, LINE_OWN_COLUMNS, Lecture, entry_snapshot_json, est_ligne_de_reevaluation,
+    modification_guard, modification_refusal, refusal_of, vat_columns_match, with_vat_warnings,
 };
 use crate::repositories::project_reassignment::{
     self, EntryGelFacts, LockedEntry, LockedLine, exposure_of, lock_company_sentinel_in_tx,
@@ -356,7 +355,11 @@ fn placeholders(n: usize) -> String {
 /// à part, ordinairement : un compte qui porte des lignes a sa devise
 /// verrouillée, Story 37-1). Une écriture absente (inconnue ou d'une autre
 /// société) → `Err(id)`.
-async fn lock_full_in_tx(
+///
+/// Visible du crate (Story 82-3b, AC-4 pas 1) : le recodage lit sous ce même
+/// verrou l'état sur lequel il attribue les groupes, avant d'appeler
+/// [`apply_in_tx`], qui reprend ces verrous déjà tenus.
+pub(crate) async fn lock_full_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     ids: &[i64],
@@ -562,10 +565,7 @@ pub async fn apply_in_tx(
     // (4) Une écriture de réévaluation ne se modifie pas (le `PUT` la refuse
     //     de même) — lu sur les lignes verrouillées.
     for p in plans.iter().filter(|p| p.changed()) {
-        if p.lines
-            .iter()
-            .any(|l| l.rate_source.as_deref() == Some(RateProvenance::Revaluation.as_str()))
-        {
+        if p.lines.iter().any(est_ligne_de_reevaluation) {
             return Err(refus(p.entry.id)(DbError::EntryIsFxRevaluation));
         }
     }

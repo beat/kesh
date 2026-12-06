@@ -20,6 +20,12 @@ const AUTRES_CODES_VAT = [
 	'VAT_SETTINGS_REASON_REQUIRED',
 	'VAT_REGISTRATION_OVERLAP',
 	'VAT_YEAR_FILED',
+	// Story 82-3b — le recodage des lignes sans code TVA : la lecture hors borne et
+	// les éléments refusés du lot (`failed[]`), non des refus de ligne du formulaire.
+	'VAT_RECODING_BEFORE_FIRST_YEAR',
+	'VAT_RECODING_LINE_ALREADY_CODED',
+	'VAT_RECODING_RECEIVED_MODE',
+	'VAT_RECODING_NET_RATE_VAT_LINE',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

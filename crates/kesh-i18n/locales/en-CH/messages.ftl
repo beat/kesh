@@ -4987,6 +4987,14 @@ error-vat-line-base-line-on-vat-account = Line { $line }: a base line is not pos
 error-vat-line-sale-code-on-expense-debit = Line { $line }: a sales code is not used on the debit side of an expense account.
 error-vat-line-group-mixed-codes = Group { $group }, line { $line }: the lines of a group carry the same VAT code.
 error-vat-line-tax-line-without-base = Group { $group }, line { $line }: the VAT line of a group without a base line must declare its base (baseAmount).
+# Story 82-3b — recoding lines without a VAT code (server refusals).
+error-vat-recoding-before-first-year = { $year ->
+    [none] No VAT year is set up: first set up a year in Settings → VAT.
+   *[other] Recoding starts on 1 January { $year }, the first VAT year set up: choose a period from that date.
+}
+error-vat-recoding-line-already-coded = This line already carries a VAT code: it is not recoded here.
+error-vat-recoding-received-mode = The year is accounted on consideration received: its entries are not recoded here.
+error-vat-recoding-net-rate-vat-line = Under the net tax rate or flat rate method, an entry with a VAT line is corrected first: edit it, then recode it.
 
 ## Story 82-1a (Epic 82, #396) — refusals of the VAT assistant
 ## (POST /journal-entries/vat-assistant). The `-line-*` messages repeat those of
