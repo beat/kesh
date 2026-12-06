@@ -75,8 +75,10 @@ l'application** (`text/html`), non un `404` — c'est ce que verrait un client d
 neuf (dans `crates/kesh-api/tests/vat_form_export_e2e.rs` de 83-2a, ou un fichier dédié court), **en deux montages** :
 (a) routeur sur un dossier statique inexistant (le montage des autres tests, `"nonexistent-static-dir"`) : les deux
 routes, session et clé d'API, rendent `404` ; (b) routeur sur un dossier statique **réel** (l'aide `static_dir()` de
-`tests/common/mcp.rs:195`, un `index.html` dedans) : les deux routes ne rendent **ni** `application/json` **ni** une clé
-`totalVatDue` — la réponse est celle du repli, sans corps de rapport. **Sonde positive** dans le même test, aux deux
+`tests/common/mcp.rs:195`, un `index.html` dedans) : les deux routes rendent **`200` `text/html` et le corps exact de
+cette page** (`INDEX_HTML`, `tests/common/mcp.rs:41`) — la réponse est celle du repli, sans corps de rapport (une
+assertion « ni `application/json` ni `totalVatDue` » seule laisserait passer l'export resté monté, qui rend un PDF ;
+précisé à la validation P3). **Sonde positive** dans le même test, aux deux
 montages : `GET /api/v1/vat-periods/{year}` rend `200` ou `409 VAT_FORM_UNAVAILABLE`, **en `application/json`** (le
 routeur est bien monté, et la sonde ne se laisse pas tromper par le repli HTML).
 
@@ -108,7 +110,7 @@ code à l'étape 0) :
 | `lib/features/reconciliation/CancelReconciliationDialog.svelte:255` (commentaire citant `vat_report.rs`) | réécrit : le décompte lit le grand livre codé |
 | E2E `tests/e2e/reports.spec.ts:50` (« 9 tabs ») ; `:194-248` (aide `createValidatedInvoiceWithVatViaApi` et test 18-1f AC2) | 8 onglets ; aide et test supprimés (l'aide n'a pas d'autre appelant : 2 occurrences, définition et appel) |
 | E2E `tests/e2e/reports-navigation.spec.ts:431-447` (55-2 AC-6, AC-7 — TVA) | supprimé ; le parcours « lien de compte → grand livre → Retour » reste couvert par les tests 55-2 du Journal et du Grand livre (`:386`, `:407`) ; `preparer552` garde ses autres appelants |
-| E2E `tests/e2e/invoice-write-off.spec.ts:258-268` (Story 25-4-d2c : `page.goto('/reports')`, clic sur l'onglet `/^TVA$/`, `vat-write-off-section`, `vat-total-vat-due-net`) — **relevé à la validation P2 : ni le slug `'vat'` ni le motif de l'AC-9 ne le voient** | le **bloc** (commentaire `:258-260` compris) est retiré, **non le test** : le reste (annulation du solde, `:269-279`) reste ; le fait qu'il montrait (la TVA du solde retranchée de sa période) n'a pas de successeur navigateur — il vit au grand livre, côté serveur (`s631_ac3_un_escompte_se_contre_passe_tva_comprise_dans_sa_periode`, AC-3) — et s'écrit comme tel au Dev Agent Record ; la spec entre dans les E2E de T12 |
+| E2E `tests/e2e/invoice-write-off.spec.ts:259-268` (Story 25-4-d2c : `page.goto('/reports')`, clic sur l'onglet `/^TVA$/`, `vat-write-off-section`, `vat-total-vat-due-net`) — **relevé à la validation P2 : ni le slug `'vat'` ni le motif de l'AC-9 ne le voient** | le **bloc** (commentaire `:259-261` compris, jusqu'au retour à la fiche `:268`) est retiré, **non le test** : le reste (annulation du solde, `:270-277`) reste ; le fait qu'il montrait (la TVA du solde retranchée de sa période) n'a pas de successeur navigateur — il vit au grand livre, côté serveur (`s631_ac3_un_escompte_se_contre_passe_tva_comprise_dans_sa_periode`, AC-3) — et s'écrit comme tel au Dev Agent Record ; la spec entre dans les E2E de T12 |
 | `docs/api-external.md` : `:352` (« les autres routes les ignorent, même répétés : `GET /reports/vat`, et les exports des journaux et de la TVA » — **site relevé à la création de cette fiche**, absent de l'inventaire de l'ex-83-2c) ; `:415` (« L'export des journaux et de la TVA ignore… ») ; la phrase de 83-1b « l'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace » ; toute mention de `/reports/vat` | réécrits : `:352` « … les ignorent, même répétés : les exports des journaux » ; `:415` « L'export des journaux ignore… » ; la phrase de 83-1b devient la note de rupture (AC-6) |
 | `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex:455` (« le rapport TVA » parmi ce qui reste en CHF), `:773` (« Décompte TVA » parmi les titres de PDF des Rapports) | `:455` : « le décompte TVA » (il lit les montants CHF des lignes : 83-1a/1b) ; `:773` : retiré de la liste des Rapports |
 | `docs/testing.md:706` ; `scripts/recette-montee.sh:472-476`, `:780-792` ; `scripts/tests/recette-montee.test.sh:198` (commentaire), `:245-250` (faux serveur), scénarios `S3a` (`:724`), `S3g` (`:730`), `S10` (`:782`) | AC-5 |
@@ -136,10 +138,11 @@ ventilation figée `invoice_settlements.write_off_vat` mal formée — le **cont
 l'analyseur, `kesh_db::repositories::invoice_settlements::parse_write_off_vat` (`invoice_settlements.rs:482`, tests
 unitaires `:1318-1337`) ; ce qui disparaît, c'est son **seul appelant de production** (`vat_report.rs:317`) : la
 colonne reste écrite par `invoice_settlements_write.rs:899` et n'est plus lue par aucun rapport ; l'étape 0 le
-vérifie (`grep -rn "parse_write_off_vat\|write_off_vat" crates --include=*.rs`) et, si aucun autre lecteur
-n'existe, une issue de dette s'ouvre (« on trace toujours » — elle **ne compte pas** au plafond de l'AC-15, qui
-solde la dette des stories, non celle qu'ouvre cette story), et **la même issue** porte les commentaires périmés des
-crates hors dérogation (AC-2, ligne « hors des six modules ») ; `ReportError::CorruptData` reste (lu par
+vérifie (`grep -rn "parse_write_off_vat\|write_off_vat" crates --include=*.rs`) ; une issue de dette s'ouvre **dans
+tous les cas** (« on trace toujours » — elle **ne compte pas** au plafond de l'AC-15, qui solde la dette des stories,
+non celle qu'ouvre cette story) : elle porte les commentaires périmés des crates hors dérogation (AC-2, ligne « hors
+des six modules »), et, si aucun autre lecteur de `write_off_vat` n'existe, la colonne sans lecteur (précisé à la
+validation P3 : la condition ne valait que pour la colonne, les commentaires restaient sinon sans trace) ; `ReportError::CorruptData` reste (lu par
 `documents.rs:76`) ;
 `vat_report_ignores_unpriced_lines` (#1242 : fait des factures, sans objet pour le formulaire qui ne lit pas les
 factures).
@@ -195,8 +198,11 @@ plus l'AC-4 et l'AC-5).
 sur tout le dépôt, hors `target/`, `node_modules/`, `.git/`, `_bmad-output/`, `CHANGELOG.md`, rend **uniquement** les
 sites qui **nomment la route pour dire qu'elle n'existe plus**, et ils sont écrits d'avance : la note de rupture de
 `docs/api-external.md` (AC-6), le test de l'AC-1, le commentaire daté de `scripts/recette-montee.sh` et celui de son
-test (AC-5), la phrase de `docs/testing.md` (AC-5) — chacun, s'il subsiste, justifié en une ligne au Dev Agent
-Record (sortie collée), et **rien d'autre**. (Les sites « laissés, historiques » de l'AC-2 n'y figurent pas : le
+test (AC-5), la phrase de `docs/testing.md` (AC-5) — **plus les deux commentaires historiques de
+`frontend/src/lib/shared/i18n-keys.test.ts` que l'AC-2 laisse** (`:456`, « Story 25-4-d2c … `reports/VatReportView.svelte` »,
+et `:1280`, « Story 55-2 … `reports-nav-vat-accounts` » : récits datés des décomptes de `sitesTotal`, ils portent le
+motif et restent ; relevé à la validation P3) — chacun, s'il subsiste, justifié en une ligne au Dev Agent
+Record (sortie collée), et **rien d'autre**. (Les autres sites « laissés, historiques » de l'AC-2 n'y figurent pas : le
 récit de `mise-a-jour-de-kesh.tex:197`, `annexes.tex:118` et les rétrospectives ne portent pas ce motif, ou sont
 exclus par la commande ; la liste de l'ancienne rédaction, « les sites historiques admis », ne pouvait pas être
 rendue par elle.) Ce motif
@@ -210,9 +216,11 @@ rapport, le couvre :
 deux usages, Epic 81 : sans rapport avec l'ancien rapport) et la redirection de l'AC-4 avec son test. Ni l'un ni
 l'autre motif ne voit un test qui **ouvre l'onglet par son nom** ou lit **les identifiants de test de la vue** (le cas
 de `invoice-write-off.spec.ts`, relevé à la validation P2) : une troisième commande les couvre,
-`grep -rnE "name: /\^?TVA|vat-write-off-section|vat-write-off-row|vat-total-vat-due(-net)?|vat-balance|vat-accounts" frontend/tests frontend/src crates`,
-qui ne doit rendre que les sites sans rapport avec l'ancien rapport (`settings/invoicing/+page.svelte`, ses propres
-identifiants, à vérifier au code), et un quatrième contrôle, `grep -rniE "rapport (de |par )?TVA"` (AC-2, lignes
+`grep -rnE "name: /\^?TVA|vat-write-off-section|vat-write-off-row|vat-total-vat-due(-net)?|vat-balance|['\"]vat-accounts['\"]" frontend/tests frontend/src crates`,
+qui ne doit **rien** rendre après le retrait (l'identifiant `vat-accounts` se cherche **entre guillemets**, pour ne pas
+rendre les clés sans rapport `invoices-settings-vat-accounts-title` et `-hint` de `settings/invoicing/+page.svelte:659`,
+`:663` et des quatre catalogues ; les fiches 83-2b, 83-3b, 83-4a et 83-5b ne nomment aucun identifiant que ce motif
+rendrait — les leurs sont en `vat-form-*` et `vat-concordance-*` ; relu à la validation P3), et un quatrième contrôle, `grep -rniE "rapport (de |par )?TVA"` (AC-2, lignes
 « commentaires »). Les sorties sont collées au Dev Agent Record. Faites au dernier commit de code, et rejouées par la
 revue.
 
@@ -323,7 +331,11 @@ numéro de compte est un lien : jugée contre le code de 83-2b/83-3b, retirée s
 \#981) » : jugée contre 83-3a — le décompte ne lit que les lignes codées ; l'écriture sans code apparaît à la
 concordance comme écart « sans code » —, réécrite en conséquence) ; `securite.tex:120`,
 `factures-fournisseurs-et-paiements.tex:490`, `:564`, `ecritures-comptables.tex:328` et `facturation.tex:1032`
-(phrases sur le « décompte déposé » ou le ch. 910 : relues, sans doute justes) ; `le-serveur-mcp.tex:182` (« Les rapports de TVA … ne sont pas servis » : « le décompte de TVA »).
+(phrases sur le « décompte déposé » ou le ch. 910 : relues, sans doute justes) ; rendus aussi par la seconde commande
+(relevé à la validation P3) : `ecritures-comptables.tex:73` (« Le décompte de TVA **se tirera** de ces codes » : au
+présent après 83-1), `:273`, `reconciliation-bancaire.tex:307`, `:310` et `factures-fournisseurs-et-paiements.tex:563`
+(relus), et `rapports-comptables.tex:562-575` (l'encadré « Cette alerte ne rapproche pas le décompte du grand livre »,
+dont « Kesh ne l'outille pas aujourd'hui » : il appartient au § de l'AC-10, retiré ou réécrit avec lui) ; `le-serveur-mcp.tex:182` (« Les rapports de TVA … ne sont pas servis » : « le décompte de TVA »).
 Ils disent désormais : décompte de la méthode effective tiré du grand livre, concordance avec les comptes de TVA,
 fichier XML eCH-0217 à importer au portail ; « à venir » ne reste que pour TDFN, taux forfaitaires et
 contre-prestations reçues. Il n'existe **aucun** manuel DE, IT ou EN (`docs/manual/{de,en,it}/` ne portent qu'un
@@ -454,8 +466,10 @@ partie C (une ligne par correctif). 83-5a n'a pas de note propre (crate interne)
   du routeur (`lib.rs:1763`) rend la page de l'application en `200`. Le routeur n'est pas modifié (hors périmètre ;
   toutes les routes absentes de l'API se comportent ainsi) : le test de l'AC-1 se joue aux deux montages, la sonde de
   la recette (AC-5) lit le corps JSON, la note de rupture (AC-6) et les notes de version le disent. Alternative :
-  faire rendre `404 JSON` à toute route `/api/` absente (changement de routeur, à tracer en issue ; non retenu ici,
-  il toucherait toutes les routes). Sans effet sur les livres ; réversible.
+  faire rendre `404 JSON` à toute route `/api/` absente (changement de routeur ; non retenu ici, il toucherait toutes
+  les routes). Sans effet sur les livres ; réversible. *(Précisé à la validation P3 : le point non traité **s'ouvre en
+  issue** au développement — « on trace toujours » —, sauf si une issue ouverte le porte déjà, nommée alors au Dev
+  Agent Record ; hors plafond de l'AC-15, comme celle de l'AC-3.)*
 - **Q-2-4** (ex-83-2c) — Faut-il garder la redirection de `/reports?tab=vat` au-delà de cette release ?
 - **Q-2-5** (ex-83-2c) — La recette de montée perd sa seule sonde « lecteur filtré par type de ligne de facture » :
   acceptable, puisque plus aucun rapport ne filtre ainsi ?
@@ -551,3 +565,24 @@ partie C (une ligne par correctif). 83-5a n'a pas de note propre (crate interne)
   (« les autres langues » : aucun manuel DE, IT ou EN). Reprises croisées de l'orchestrateur : sans objet pour cette
   fiche au-delà de ce qui y est déjà (83-1b : « la rupture écrite par 83-6 » ; liste `ALL` de 83-1a et 83-4a lue par
   l'AC-10, non un nombre). Statut : `drafted` (des MEDIUM ont été remédiés : passe suivante).
+- 2026-12-06 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle A ; contexte frais ; une lentille : le
+  commit de la validation P2). **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW.** Remédiations de la P2 relues au code :
+  repli du routeur (`lib.rs:302-304`, `:317`, `:1763` ; aucune route `/api/v1/reports/{…}` paramétrée qui capterait
+  `vat`), aide `static_dir()` (`tests/common/mcp.rs:195`, `pub mod mcp` de `common/mod.rs:289`), corps d'erreur
+  `{ "error": { "code" … } }` (`errors.rs:2227`) et `year` de `GET /vat-periods/{year}` (83-1b AC-3) justes ; bloc
+  d'`invoice-write-off.spec.ts` et successeur `jour_suisse_nuit_e2e.rs:2778` justes ; treizième clé présente dans les
+  quatre catalogues (`grep -c` : 13 par fichier) ; seconde commande de l'AC-14 et troisième de l'AC-9 rejouées.
+  MEDIUM remédié : (M1) la liste « uniquement » de l'AC-9, écrite par la P2, omettait les deux commentaires historiques
+  de `i18n-keys.test.ts` que l'AC-2 laisse (`:456`, qui nomme `VatReportView`, et `:1280`, qui nomme
+  `reports-nav-vat-accounts`, motif ajouté par la P2 elle-même) et affirmait que les sites historiques ne portent pas
+  le motif : ajoutés, phrase corrigée. LOW remédiés : (L1) le montage (b) de l'AC-1 n'assertait que l'absence de JSON,
+  ce qui laisserait passer l'export resté monté (PDF) : `200 text/html` et corps `INDEX_HTML` exigés ; (L2) lignes
+  d'`invoice-write-off.spec.ts` décalées d'une (`:259-268`, commentaire `:259-261`, reste `:270-277`) ; (L3) la troisième
+  commande de l'AC-9 rendait aussi les clés `invoices-settings-vat-accounts-*` des catalogues, non nommées : identifiant
+  cherché entre guillemets, sortie attendue vide ; (L4) sites rendus par la seconde commande de l'AC-14 et absents des
+  sites connus (`ecritures-comptables.tex:73`, futur « se tirera », `:273`, `reconciliation-bancaire.tex:307`, `:310`,
+  `factures-fournisseurs-et-paiements.tex:563`, `rapports-comptables.tex:562-575`) ajoutés ; (L5) l'issue de dette de
+  l'AC-3 ne s'ouvrait que sous condition, laissant les commentaires hors dérogation sans trace : ouverte dans tous les
+  cas ; (L6) C-6-7 : le point du repli non traité s'ouvre en issue (« on trace toujours »). Symptômes grepés dans la
+  fiche (`258`, `269-279`, `settings/invoicing`, `si aucun autre lecteur`) : seul reste l'entrée datée de la P2,
+  laissée telle quelle. Rien à reporter à une autre fiche. Statut : `drafted` (un MEDIUM remédié : passe suivante).
