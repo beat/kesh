@@ -1,6 +1,6 @@
 # Story 83-3b — Concordance et corrections à l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite le 2026-12-06, en autonomie, sur `epic/tva-3-xml`, par regroupement de deux filles d'écran non
 validées : `83-3b-concordance-ecran.md` (fille de 83-3, 9 AC) et `83-4b-corrections-impot-prealable-ecran-pdf.md`
@@ -275,10 +275,10 @@ fusion, et non additionné ; garde G33 de `textes_coherents.rs` verte, et **éte
 `vat-form-concordance-kind-<valeur>` (genres de `GenreEcartConcordance::ALL`), `vat-form-concordance-reason-<valeur>`
 (motifs de `MotifNonCompte::ALL`), `vat-form-concordance-status-<valeur>` (statuts de 83-3a AC-7 ; la garde lit la
 liste fermée **Rust** des statuts comme elle lit les deux autres — 83-3a AC-7 la dit « liste fermée testée » sans la
-nommer : reprise croisée demandée à 83-3a, une constante `ALL` du type des statuts à côté de
-`GenreEcartConcordance::ALL` ; si l'étape 0 ne la trouve pas, l'ajouter, une ligne dans
-`kesh-core/src/accounting/vat_concordance.rs`, sixième module déclaré au Change Log et au Project Lead (règle de
-découpage) ; la valeur se lit par la forme JSON de chaque variante, comme `as_str()` en G28) — et les tables
+nommer : reprise croisée **acquise** : 83-3a livre le type fermé des statuts et sa constante `ALL`, à côté de
+`GenreEcartConcordance::ALL`, valeurs lues par leur forme JSON comme `as_str()` en G28 ; l'étape 0 relit le nom réel
+au code de 83-3a et le cite ; si la constante manque, **c'est 83-3a qu'on rouvre** (signalé à l'orchestrateur), cette
+story n'ajoute rien à `kesh-core`, qui n'est pas un de ses modules) — et les tables
 `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` de
 `vat-concordance-labels.ts` (C-3b-8) ont, par l'extracteur commun des tables TypeScript de la garde (patron G28 et
 G33 (e), (f)), exactement les valeurs des trois listes fermées de 83-3a (lues de `kesh-core`, non recopiées), dans les
@@ -395,9 +395,9 @@ Modules : paquet npm `frontend`, `kesh-i18n` (catalogues), `docs/manual/fr`, `ke
 `kesh-api` (remplissage des libellés du PDF, au plus quelques lignes ; tests : fixture cp1252, G33 (g)) — **cinq**,
 au seuil de la règle, non au-delà (recompté en validation P1 puis P2 : les ajouts des deux passes restent dans ces cinq ; la story est large — quinze AC, deux filles regroupées — mais chaque AC reste dans ces modules : signal de découpage non levé, la P2 n'a trouvé que des raccords aux composants de 83-2b et des précisions).
 Pas de découpage (le regroupement est la décision C-0-7). Si l'étape 0 montre que les libellés du PDF se remplissent
-sans toucher `kesh-api` (liste de clés lue par `kesh-report`), le compte tombe à quatre ; si 83-3a ne livre pas la
-constante `ALL` des statuts (AC-12), l'y ajouter fait de `kesh-core` un sixième module, à déclarer au Project Lead
-(validation P3).
+sans toucher `kesh-api` (liste de clés lue par `kesh-report`), le compte tombe à quatre . La constante `ALL`
+des statuts que lit G33 (g) est livrée par 83-3a (AC-12, reprise croisée acquise) : cette story ne touche pas
+`kesh-core`, elle reste à cinq modules (validation P4).
 
 ### Choix propres à la story (à reporter au registre par union ; numéros d'origine gardés)
 
@@ -449,7 +449,7 @@ avertissements posés par 83-4a), C-2-13 et C-2-21 (83-2a, 83-2b), C-0-7 (regrou
 | Story | Ce que la fiche en attend | État |
 |---|---|---|
 | **83-2** (83-2a, 83-2b) | 83-2b : l'écran du décompte dans `lib/features/vat-form/` (vue d'une période, `year` et `period` connus, commentaire repère pour la section), la mention « provisoire », la liste des avertissements traduits avec lien vers l'écriture, le détail par chiffre ; **aucune** section de concordance (C-3-1). 83-2a : `render_vat_form_pdf` et `VatFormPdfLabels` (mécanisme de libellés, bloc des avertissements, retour à la ligne des textes longs), le CSV des lignes comptées avec le libellé de l'écriture. 83-6 (partie A, ex-83-2c) : le retrait de `VatReportView.svelte` et de son bloc de réconciliation ; la section du manuel réécrite (83-2b). | 83-2a `ready-for-dev` ; 83-2b et 83-6 (ex-83-2c) `drafted` |
-| **83-3a** | la route `…/concordance` et `ConcordanceTva` (AC-9 de 83-3a), listes fermées de genres, motifs et statuts (`GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, et une constante `ALL` des statuts, que 83-3a AC-7 ne nomme pas encore : reprise croisée, AC-12), `designatedAccountMismatches` | `drafted` |
+| **83-3a** | la route `…/concordance` et `ConcordanceTva` (AC-9 de 83-3a), listes fermées de genres, motifs et statuts (`GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, et une type fermé des statuts et sa constante `ALL`, que 83-3a AC-7 ne nomme pas encore : reprise croisée acquise, AC-12), `designatedAccountMismatches` | `drafted` |
 | **83-4a** | `FormulaireTva.corrections` (`box`, `entryId`, `entryNumber`, `entryDate`, `vatCodeId`, `vatCode`, `reason`, `amount`), `nonDeductible` (champs de son AC-3, attendus `null` si taux inconnu), avertissements `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` (`lineId`, `expected`, `found`) et `VAT_FORM_CORRECTION_NEGATIVE` (`box`, `lineId`), `blocking: false` ; les **titres** des deux avertissements au catalogue, sans variable (83-4a AC-10, C-4-16) et leurs entrées à `VAT_FORM_WARNING_LABELS` de 83-2b (G33 (f) ; absentes de la fiche 83-4a à ce jour, reprise croisée en attente, l'étape 0 les ajoute au besoin) — cette story n'y pose que les messages détaillés (C-3b-4) | `ready-for-dev` |
 | 83-1a, 83-1b (83-1 `split`) | les refus `409 VAT_FORM_UNAVAILABLE` (83-1b, affichés par 83-2b) ; `FormulaireTva` et les listes fermées (83-1a) | `ready-for-dev` |
 | 81-5a | scission à la saisie, paragraphe du manuel | done, fusionnée |
@@ -525,7 +525,7 @@ avertissements posés par 83-4a), C-2-13 et C-2-21 (83-2a, 83-2b), C-0-7 (regrou
   non appliquées. MEDIUM : G33 (g) lisait « les statuts de 83-3a » comme une liste fermée Rust, que 83-3a AC-7 ne
   nomme pas (« liste fermée testée ») — garde non écrivable pour les statuts : constante `ALL` des statuts demandée à
   83-3a (reprise croisée), à défaut ajoutée à l'étape 0 (sixième module, `kesh-core`, déclaré) (AC-12, Dépendances,
-  Splitting) ; AC-10 « les quatre montants attendus » pour **trois** champs `null` (83-4a AC-3, C-4-9 ; l'AC-8 dit
+  Splitting) *(le repli est retiré à la P4)* ; AC-10 « les quatre montants attendus » pour **trois** champs `null` (83-4a AC-3, C-4-9 ; l'AC-8 dit
   trois) : corrigé, base et impôt préalable déduit imprimés. LOW : « ou 83-2a » / « sinon 83-2a » retirés (reprise
   croisée ; titres posés par 83-4a, AC-10 de 83-4a) aux AC-9, AC-12, C-3b-4, « S'appliquent aussi », Dépendances ;
   entrées de `VAT_FORM_WARNING_LABELS` dites « ajoutées par 83-4a » alors que sa fiche ne le dit pas encore ;
@@ -541,3 +541,17 @@ avertissements posés par 83-4a), C-2-13 et C-2-21 (83-2a, 83-2b), C-0-7 (regrou
   reprise par 83-2b (son AC-2), sans pagination (C-3b-7), C-3b-6, C-3b-8. Valeurs grepées après patch : `ou 83-2a`,
   `sinon 83-2a`, `quatre montants`, `deux tests de`, `table des avertissements` (seule l'entrée P1 du Change Log,
   relevé daté, garde la première). Aucun choix neuf. Statut laissé `drafted` (MEDIUM rendus : passe suivante requise).
+- 2026-12-06 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle A ; une lentille, la remédiation du commit
+  de validation P3) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**. Les deux MEDIUM de la P3 sont remédiés juste : les
+  trois montants à `null` (83-4a AC-3, l. 113 : `expectedTax`, `expectedDeductible`, `expectedNonDeductible`, `rate`
+  étant l'en-tête) sont ceux de l'AC-8 et de l'AC-10 ; la constante `ALL` des statuts est bien absente de 83-3a
+  (`grep -n "ALL" 83-3a` : genres et motifs seuls). LOW : (1) le **repli** de la P3 (ajouter la constante dans
+  `kesh-core`, sixième module) contredit la reprise croisée acquise (83-3a la livre) et la règle de découpage :
+  retiré aux AC-12 et Splitting, remplacé par « on rouvre 83-3a » ; (2) les entrées de `VAT_FORM_WARNING_LABELS`
+  « reviennent à 83-4a » (83-2b AC-6 le dit) mais 83-4a n'a aucun module `frontend` (ses quatre modules, fiche l. 267) :
+  signalé au rapport, le repli de l'étape 0 de cette story reste. Valeurs grepées : `sixième` (seule la P1/P3 datée
+  garde la mention), `quatre montants` (entrée P3 datée seule), `ou 83-2a`, `deux tests de` : aucune copie vivante.
+  Autres remédiations P3 relues justes : `vatFormWarningTitle`, `sumAmounts`, `vat-form-sum.ts` (83-2b AC-1, l. 47-49),
+  emplacement de `VatFormNonDeductible` (83-2b AC-4, l. 103-107 : 500/510 puis arrondi, puis section III), réponse
+  tardive des comptes (AC-5, l. 132 cohérente), grep hors tests, motif en mots (83-2a l. 111, coupure aux espaces),
+  titres posés par 83-4a (AC-10 de 83-4a), « trois tests de `kesh-api` ». Aucun choix neuf. Statut `ready-for-dev`.
