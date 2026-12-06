@@ -1,6 +1,6 @@
 # Story 81-5a : Ligne d'écriture codée, côté saisie — formulaire et fiche de l'écriture
 
-Status: review
+Status: done
 
 <!-- Fille de `81-5-ligne-codee-saisie` (mère `split`, 2026-12-05 : recyclage constaté à la validation P2, déclencheur
      C-5-14 appliqué, choix C-5-21). Les lignes citées valent à `b293a4a8c` (branche `story/tva1-5-ligne-codee-saisie`,
@@ -1425,3 +1425,7 @@ d'avertissement s'affiche par son code (pas de garde Rust du lien, C-5-20).
 | — (à 81-5b) | AC-11, AC-12 ; parts des écrans des comptes et des rapports des AC-13 à AC-15 |
 
 Les renvois « AC-n » du corps de cette fiche suivent la numérotation de **cette** fiche (validation P1 et P2 de la mère : ses rapports citent la numérotation de la mère).
+
+### Clôture de la revue de code (2026-12-06)
+
+P1 complète (Opus) : 0 CRITICAL, 1 HIGH (groupe scindé, TVA doublée), 2 MEDIUM, 8 LOW → remédiés (`2ddc06861`). P2 complète (Sonnet, la remédiation changeait une règle) : 0/0/2/3 → remédiés (`35bd369d4`). P3 ciblée : 0/0/1/3 ; la règle de rattachement revenait à chaque passe, l'orchestrateur l'a fixée (C-0-12 : une base rejoint le groupe orphelin de son code et efface la base déclarée de sa ligne de TVA) → remédiés (`4bc2fc81c`). P4 ciblée : 0/0/0/2, deux cas limites de cette règle portés en issue. Boucle close. E2E partiel au commit `4bc2fc81c` (rejoué après la panne de la session systemd de la station) : 31 passés, 6 ignorés, 0 échec. Statut `done`.
