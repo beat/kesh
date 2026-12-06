@@ -181,6 +181,36 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   vides » de l'AC-1), et non réduit à « Aucune » et à la proposition ; la route propose quand même (corps sans
   `vatCodeId`). L'AC-1 se contredisait ; le masquage, déjà codé et testé, est retenu. Réversible.
 
+#### Choix de développement de la 82-3c (2026-12-06, agent de développement)
+
+- **C-82-3c-17** — `etatEcriture(entry, role, choix?)` lit, **quand `choix` est donné**, les propositions dans
+  `entry.lines` (champ facultatif ajouté au type d'entrée, `LigneProposee`) pour savoir si un code a été changé ;
+  `EcritureJugee` reste sans `proposal` (AC-1 bis). Sans `choix`, le refus à blanc ne se libère jamais (82-4b).
+  Alternative : un troisième paramètre booléen « code changé » calculé par l'appelant (deux sources de la même
+  règle). Réversible : fonction pure.
+- **C-82-3c-18** — Les nombres suivent un deux-points (« Écritures recodées : N · refusées : M », « Lignes
+  sélectionnées : N · écritures : M · dont avec avertissement : K », « Lignes sans code dans cette période : N ») :
+  le dictionnaire du frontend résout sans arguments Fluent, et un sélecteur de pluriel y tomberait toujours sur sa
+  branche par défaut. Alternative : deux clés plates par phrase (patron de 36-16a), quatorze clés de plus.
+  Réversible : textes.
+- **C-82-3c-19** — Tous les onglets de la coque restent **montés**, seul l'actif visible (`hidden`) : la page et la
+  sélection d'un onglet survivent à un changement d'onglet, et le vidage des résultats de l'autre onglet après une
+  application a un objet. Alternative : démonter l'onglet inactif (sa page se perd à chaque changement). Réversible.
+- **C-82-3c-20** — « Réessayer » relance `charger(date)` (`CodesParDate.reessayer`) et non `recharger()` du chargeur
+  de 81-1d : sans liste reçue, `recharger()` relance à la date du jour de Zurich, non à celle de l'écriture
+  (`vat-codes-at-date.svelte.ts`). Écart à la lettre de l'AC-3, même intention. Réversible.
+- **C-82-3c-21** — La confirmation d'un changement de page à sélection non vide est un **bandeau** sous la pagination
+  (« La sélection de cette page sera perdue. Changer de page ? »), non `window.confirm` (testable, traduit).
+- **C-82-3c-22** — Les motifs de TVA de `motifRefus` portent le rang dans leur phrase (« Ligne { $line } : … »,
+  « Groupe { $group }, ligne { $line } : … ») ; `VAT_CODE_NOT_REGISTERED` (`year_not_set`) et
+  `VAT_RECODING_BEFORE_FIRST_YEAR` (année `null`) ont chacun une ligne de variante dans la même table, sous le même
+  gabarit. Le message de `firstAssessedYear: null` (AC-2) réemploie cette ligne (une seule phrase).
+- **C-82-3c-23** — Une page vide affiche toujours le lien « Proposer les codes par défaut des comptes » (82-3a) :
+  l'écran ne peut pas savoir si la liste est vide faute de défauts. Réversible.
+- **C-82-3c-24** — La sous-section du manuel « Recoder la TVA des écritures existantes » se place avant
+  « Numérotation » : la sous-section de 82-2 (« Modifier les attributs d'une écriture ») n'existe pas encore
+  (82-2b non livrée) ; à replacer après elle à l'intégration de 82-2b.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
@@ -211,6 +241,9 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **Q-82-3b-3** / **Q-82-4a-3** / **Q-82-4a-4** — Factures à plusieurs taux sur un même compte, factures de nombreuses lignes, une TVA pour deux codes : restent à corriger à la main ou « à rattacher », renvoi à TVA-5.
 - **Q-82-3b-5** — Recodage d'une année en mode reçu : refusé jusqu'à TVA-7.
 - **Q-82-3c-1** — Filtre « masquer les écritures non recodables » ? Proposition : non.
+- **Q-82-3c-3** — Le libellé d'un code porte le taux à la date dans le recodage (82-3c, 82-4b : chargeurs par date)
+  et ne le porte pas dans la revue des prestataires (82-5b : liste lue sans date). Aligner les écrans ? Proposition :
+  non ; le repli « un chargeur par année » reste ouvert aux deux.
 - **Q-82-4a-5** — Lignes sans TVA d'une écriture appariée (vente exonérée sur un autre compte) : laissées au recodage de 82-3.
 - **Q-82-4b-2** — Rattachement manuel dans l'onglet d'appariement, plus tard ? Proposition : non (le dialogue de 82-2b y pourvoit).
 - **Q-82-5-1** — Impôt sur les acquisitions des services étrangers payés par un prestataire : non codé automatiquement.
