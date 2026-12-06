@@ -144,6 +144,40 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   vides » de l'AC-1), et non réduit à « Aucune » et à la proposition ; la route propose quand même (corps sans
   `vatCodeId`). L'AC-1 se contredisait ; le masquage, déjà codé et testé, est retenu. Réversible.
 
+#### Choix de développement de la 82-5b (2026-12-06, agent de développement)
+
+- **C-82-5b-1** — `CONFIGURATION_REQUIRED` sans `details` de TVA reconnus (`role` autre que `VatPayable` /
+  `VatRecoverable`, ou absent) garde le **repli existant** de `failedProposalLabel` (« Refus non reconnu (code) ») ;
+  le test `failed-proposal-label.test.ts` tient donc **66** codes à libellé sans `details` (`EXPECTED_KEYS`) et le
+  module en déclare **67** (le 67ᵉ, `CONFIGURATION_REQUIRED`, ne se libelle qu'avec ses `details`). Sans effet sur un
+  refus de TVA (82-5a pose toujours `role` et `reason`). Réversible.
+- **C-82-5b-2** — Les refus de fond d'une écriture codée libellés sont **onze** : les dix de 81-4b et le rang 6 bis de
+  81-1c (`VAT_TAX_LINE_JURISDICTION_MISMATCH`), que `vat_line_db_refusal` peut rendre à l'acceptation ;
+  `VAT_ROLE_DEFERRED_NOT_SUPPORTED` n'en est pas (l'acceptation n'écrit jamais de rôle différé). Réversible.
+- **C-82-5b-3** — Les avertissements des acceptées s'affichent par un composant partagé, `VatAcceptWarnings.svelte`
+  (feature `provider`), employé par la page commune et par les propositions du rapprochement (DRY) ; le lien vers
+  l'écriture est la clé `provider-vat-warning-entry-link` (« Voir l'écriture »), l'écriture étant la première de
+  l'acceptée (`journalEntryIds[0]` ; une proposition codable n'en écrit qu'une). Sans effet sur le comportement.
+- **C-82-5b-4** — Rapprochement bancaire : la liste des codes et les inscriptions se lisent **en même temps** que les
+  propositions, sans retarder ni la liste ni la fin de `load()` (posées à leur arrivée, sous la garde de génération) ;
+  la page commune des prestataires, elle, les attend avec la revue (`Promise.all`). Un `await` de plus dans `load()`
+  décalait les bilans des règlements groupés de la 48-14 (un test de cette story rougissait). Sans effet sur ce qui
+  est envoyé. Réversible.
+- **C-82-5b-5** — Proposition **sans** `vat` : « Aucune » choisie ne montre rien (l'écran d'une société sans défaut
+  ne change pas) ; un code choisi montre « TVA calculée à l'acceptation ». Réversible (affichage).
+- **C-82-5b-6** — « au cours du mois du paiement » ne s'écrit que sous une ligne qui affiche un montant CHF (ligne de
+  TVA ou part non déductible), d'un `fee` ou d'une `rule` en devise. Réversible (affichage).
+- **C-82-5b-7** — E2E : chaque cas crée des comptes neufs, à numéro unique, qui portent le défaut (vente, achat), au
+  lieu de poser puis d'effacer le défaut d'un compte du préréglage ; l'état TVA de la société (inscription, année,
+  désignations) est rétabli dans le `finally`. Écart à la lettre de l'AC-8 (« défaut effacé ») sans effet : aucun
+  compte partagé n'est touché. Réversible.
+- **C-82-5b-8** — E2E et captures : les états de l'AC-7 qui exigeraient de reproduire leur cause en base (taux absent,
+  compte non désigné, TDFN, transaction en EUR, contrepartie en EUR, paiement groupé de Wise, liste illisible) se
+  montrent sur une **revue simulée** (`provider-vat-review.spec.ts`, `page.route`), écran réel ; l'aller-retour réel
+  (revue, acceptation, écriture lue par l'API, `vatCodeId` à travers HTTP, `null` compris) est dans
+  `reconciliation-vat-rule.spec.ts` (rapprochement : vente codée, « Aucune », achat sans choix ; PayPal CHF : achat,
+  code choisi). Réversible.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
