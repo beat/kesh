@@ -20,8 +20,8 @@ que son portail signalera à tort**.
   `_bmad-output/planning-artifacts/epic-83-decompte-tva.md`.
 - **Crates et modules touchés** (règle de splitting préventif, au plus cinq) : `kesh-api` (service, route, erreurs,
   tests), `kesh-i18n` (catalogues des quatre locales), `frontend/src/lib/features/vat-form/` (un bouton et ce qu'il
-  affiche), `docs/` (`api-external.md`, `manual/fr/user-manual.tex`). **Quatre modules** (cinq si l'on compte les
-  deux documents à part) : sous le seuil ou au seuil, sans découpage. `kesh-vat`, `kesh-core` et `kesh-db` ne sont
+  affiche), `docs/` (`api-external.md`, `manual/fr/chapitres/utilisateur/rapports-comptables.tex`). **Quatre modules**
+  (cinq si l'on compte les deux documents à part) : sous le seuil ou au seuil, sans découpage. `kesh-vat`, `kesh-core` et `kesh-db` ne sont
   **pas** modifiées (C-5b-1).
 - **Aucune issue rattachée** (C-0-2) : les commits portent `refs` des seules issues qu'ils touchent, s'il y en a.
 - **Aucune migration.** **Contrat de l'API** : une route neuve, en lecture (aucun changement d'une route existante).
@@ -92,7 +92,12 @@ Conception finale de la TVA opposable (hors dépôt), § 4, § 5, § 9.2, § 12 
   `inscriptions_suisses(acces, lecture)` puis `numero_tva_a_la_date(&inscriptions, period.till)`
   (`services/formulaire_tva.rs`) — aucune seconde lecture ni second prédicat de couverture ; un `None` (aucune
   inscription ne couvre `till`, que 83-1a définit comme un jour couvert) est un invariant rompu → `AppError::Internal`.
-  `organisationName` : `companies.name`. `companies.ide_number` n'est pas lu (Q-5b-5).
+  `organisationName` : `companies.name`. `companies.ide_number` n'est pas lu (Q-5b-5). **Limites assumées** *(validation
+  P2)* : (a) si deux inscriptions de numéros différents couvrent la période (changement de numéro en cours de période),
+  le fichier porte le numéro du dernier jour assujetti, un seul UID par fichier ; (b) la société et les inscriptions se
+  lisent après le formulaire, sur une autre connexion (la lecture de 83-1b est une seule connexion, son AC-6) : une
+  modification des réglages entre les deux lectures peut rendre `None` — le `500` d'invariant rompu est alors rejouable
+  sans dommage, aucun fichier n'est servi ni tracé. Les deux se disent au manuel (AC-15) et au Dev Agent Record.
 - **C-5b-8 — `sendingApplication`** : `manufacturer` et `product` = `Kesh` (constantes nommées), `productVersion` =
   `env!("CARGO_PKG_VERSION")` de `kesh-api` (même source que `/health`, `main.rs:153`). Un test garde la longueur
   (≤ 10, XSD).
@@ -103,8 +108,9 @@ Conception finale de la TVA opposable (hors dépôt), § 4, § 5, § 9.2, § 12 
   910 s'écrivent si non nuls (D13 de 83-5a : `Some(0)` s'écrirait `0.00`). 200 s'écrit toujours (obligatoire).
   Alternative : tout écrire ; écartée (le formulaire papier laisse les cases vides). Réversible.
 - **C-5b-11 — Texte du chiffre 280** : les **libellés** (`vat_codes.label`) distincts des codes des lignes qui
-  contribuent au 280, triés, joints par `; `, réduits à 50 caractères (coupe sur une frontière de caractère, `…`
-  final) ; aucune description d'écriture (elles peuvent nommer des clients). Vide si 280 = 0 (élément omis, C-5b-10).
+  contribuent au 280, triés, joints par `; `, réduits à 50 caractères (coupe sur une frontière de caractère ;
+  si le texte dépasse, **49 caractères puis `…`**, soit 50 en tout : la crate compte le `…` et réduit les blancs avant
+  de compter, `bounded_token`, `checks.rs:253`) ; aucune description d'écriture (elles peuvent nommer des clients). Vide si 280 = 0 (élément omis, C-5b-10).
   Le libellé se lit dans l'entrée que rend `formulaire_tva_et_entree` (83-1b) : `EntreeFormulaire.codes[vatCodeId]
   .label` (`CodeDuFormulaire`, 83-1a C-1a-11) — le formulaire ne porte que le code court (`vatCode`). Les caractères
   que XML 1.0 n'admet pas (contrôle de la crate, règle `xml_char`, `checks.rs:276`) sont retirés du texte composé, pour qu'un libellé
@@ -144,12 +150,32 @@ Conception finale de la TVA opposable (hors dépôt), § 4, § 5, § 9.2, § 12 
   `rule`, `vat-xml-finding-<code>-<rule>` sinon (kebab), et une clé de repli `vat-xml-finding-<code>` existe pour
   chaque code (règle inconnue → repli, puis `Finding::message`). Alternative : une clé par code avec `select` Fluent
   sur `$rule` ; écartée (la garde des variables ne se vérifie plus clé par clé). Réversible.
-- **C-5b-20** *(validation P1)* — **En-tête borné à 4 096 octets** : un mandataire inverse refuse couramment une
-  réponse dont les en-têtes dépassent 4 ou 8 Kio (réponse 502). La valeur encodée de `Kesh-Vat-Xml-Report` dans le
-  pire cas (tous les avertissements possibles réunis, locale la plus longue) est mesurée par un test et bornée à
-  4 096 octets ; au-delà, les `message` des avertissements (non des remarques) sont omis de l'en-tête et l'écran
-  affiche le code avec un message générique — le fichier n'est jamais refusé pour la taille de son compte rendu.
-  Alternative : corps JSON portant le XML ; écartée par C-5b-13. Réversible.
+- **C-5b-20** *(validation P1, bornes revues en P2)* — **En-tête borné à 3 072 octets, réponse entière à 4 096** : un
+  mandataire inverse refuse couramment une réponse dont les en-têtes dépassent 4 ou 8 Kio (réponse 502 — la mémoire
+  tampon de l'amont de nginx, 4 ou 8 Kio par défaut, porte la ligne d'état et **tous** les en-têtes). Borner la seule
+  valeur de `Kesh-Vat-Xml-Report` à 4 096 ne protégeait donc pas le cas à 4 Kio (P1 : borne incohérente avec son
+  propre motif). La valeur encodée dans le pire cas (tous les avertissements possibles réunis, locale la plus longue)
+  est mesurée par un test et bornée à **3 072 octets** ; le test asserte aussi que la **taille totale des en-têtes** de
+  la réponse du pire cas (noms et valeurs : type, disposition au nom le plus long, longueur, compte rendu) ne dépasse
+  pas **4 096 octets**. Au-delà de 3 072, les `message` des avertissements (non des remarques) sont omis de l'en-tête et
+  l'écran affiche le code avec un message générique — le fichier n'est jamais refusé pour la taille de son compte
+  rendu. Alternative : corps JSON portant le XML ; écartée par C-5b-13. Réversible.
+- **C-5b-21** *(validation P2)* — **Une seule table chiffre ↔ élément XML**, dans `services/vat_xml.rs` : 200, 205,
+  220, 221, 225, 230, 235, 280, 400, 405, 410, 415, 420, 900, 910. 83-1a n'expose des constantes `CHIFFRE_*` que pour
+  200, 205, 235, 289, 299, 400 à 420, 500, 510, 900 et 910 (son AC-8) : la table les **importe** et nomme localement
+  (constantes de `vat_xml.rs`) 220, 221, 225, 230 et 280, que ni 83-1a ni la crate ne nomment — C-5b-1 interdit de
+  toucher `kesh-core`. Aucun littéral de chiffre hors de cette table (et aucun 3xx ni 38x : les lignes par taux
+  viennent de `suppliesPerRate` et `acquisitions`). Un test lit `CHIFFRES_DU_FORMULAIRE` : chaque chiffre de la table
+  y figure, et les chiffres de la liste **hors table** sont exactement 289, 299, 500 et 510 (ceux que le XML recalcule
+  ou ne porte pas) — inventaire clos : un chiffre ajouté à la liste sans sa ligne rougit. Si 83-1a livre des
+  constantes pour 220, 221, 225, 230 et 280, T0 les importe et retire les locales. Alternative : demander ces
+  constantes à 83-1a (prête au développement) ; écartée, signalée au rapport de validation. Réversible.
+- **C-5b-22** *(validation P2)* — **Le suffixe `-rectificatif` passe par la fonction de nom de 83-2a**, élargie si elle
+  ne l'accepte pas déjà d'un paramètre de suffixes supplémentaires (`&[…]`, insérés après `-provisoire`, avant
+  l'extension) ; les appelants PDF et CSV passent une liste vide (les noms des exports existants et les tests
+  `build_filename_*` ne changent pas). Alternative : composer le nom dans 83-5b en coupant l'extension ; écartée (une
+  seconde écriture du nom, que 83-2a dit unique). À signaler à 83-2a (rapport de validation) ; T0 suit la signature
+  livrée. Réversible.
 
 ## Critères d'acceptation
 
@@ -158,7 +184,9 @@ Conception finale de la TVA opposable (hors dépôt), § 4, § 5, § 9.2, § 12 
 **AC-1 — `GET /api/v1/vat-periods/{year}/{period}/xml`.** Montée à côté des routes de 83-1b et 83-2a
 (`routes/vat_periods.rs`, routes authentifiées de `lib.rs`, au voisinage de `/api/v1/vat-settings`, `lib.rs:1366`) ;
 société de `current_user.company_id` (aucun identifiant de société dans la requête). Paramètres de requête
-(camelCase), tous facultatifs :
+(camelCase), tous facultatifs, extraits en **chaînes** et jugés à la main comme `validate_format` de 83-2a (un
+`Query<…>` typé ferait refuser `submissionType=x` par l'extracteur d'Axum, dans un corps qui n'est pas celui de
+l'API) :
 - `submissionType` : `1` (défaut) ou `2` ; `3` → `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`, `details:
   { submissionType: 3, reason: "needs_filed_returns" }` (C-5b-4) ; toute autre valeur → `400 VALIDATION_ERROR` qui
   nomme `submissionType` ;
@@ -207,8 +235,8 @@ que la crate les écrit) ; `Content-Type: application/xml; charset=utf-8` ; `Con
 `crate::util::build_content_disposition` (`util.rs:120`) ; nom par la fonction à deux dates de 83-2a (AC-2 de 83-2a :
 `kesh-<slug>-<société>-<from>_<till>[-provisoire].<ext>`), extension `xml`, bornes de C-5b-5 (choix C-5b-18 : le
 PDF et le CSV prennent les bornes calendaires), et pour le type 2 le
-suffixe `-rectificatif` (clé neuve `vat-xml-filename-corrective`, traduite ; ordre : `…[-provisoire][-rectificatif]
-.xml`). En-tête **`Kesh-Vat-Xml-Report`** (C-5b-13) : JSON encodé en pourcent (RFC 3986, UTF-8), objet
+suffixe `-rectificatif` (clé neuve `vat-xml-filename-corrective`, traduite et slugifiée comme le suffixe provisoire ;
+ordre : `…[-provisoire][-rectificatif].xml` ; mécanisme : C-5b-22). En-tête **`Kesh-Vat-Xml-Report`** (C-5b-13) : JSON encodé en pourcent (RFC 3986, UTF-8), objet
 `{ submissionType, rounding, payableTax, ledgerPayable, warnings: [{ code, message, params }], notices: [{ code,
 message, params }], formWarnings: { <code>: <nombre> } }` — `payableTax` celui du XML (`Declaration::payable_tax`),
 `ledgerPayable` celui du formulaire au même arrondi (AC-8), montants en chaînes à deux décimales ; `params` en objet
@@ -217,22 +245,26 @@ message, params }], formWarnings: { <code>: <nombre> } }` — `payableTax` celui
 (`Declaration::warnings` : `TVA-0003`, `PORTAL_383_MIXED_RATES`) et ceux de Kesh (`VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER`,
 `VAT_XML_PERIOD_PROVISIONAL`). Test unitaire : codage et décodage de l'en-tête aller-retour, caractères non ASCII
 compris ; aucun octet hors de l'ASCII visible dans la valeur. L'en-tête reste borné : `formWarnings` est un
-décompte par code, jamais la liste des lignes ; et sa valeur encodée tient en **4 096 octets** (C-5b-20) — test
-unitaire du pire cas (tous les avertissements de la crate et de Kesh réunis, deux lignes TVA-0003, la remarque,
-`formWarnings` à tous les codes de `CodeAvertissementFormulaire::ALL`, messages de la locale la plus longue des
-quatre), longueur assertée, et test du repli (messages omis au-delà de la borne).
+décompte par code, jamais la liste des lignes ; et sa valeur encodée tient en **3 072 octets**, la réponse entière
+(tous les en-têtes) en **4 096** (C-5b-20) — test unitaire du pire cas (tous les avertissements de la crate et de
+Kesh réunis, deux lignes TVA-0003, la remarque, `formWarnings` à tous les codes de `CodeAvertissementFormulaire::ALL`,
+messages de la locale la plus longue des quatre, nom de fichier le plus long), les deux longueurs assertées, et test du
+repli (messages omis au-delà de la borne). L'appel du client passe `{ retry: false }` (AC-13) : un `GET` idempotent est
+rejoué par le client sur une coupure, et chaque succès écrit une trace.
 
 **AC-5 — Refus de la conversion et de la crate : tous réunis.** La conversion (AC-6) ne s'arrête pas à la première
 erreur ; ses refus et ceux de `kesh_vat::generate` (`crates/kesh-vat/src/lib.rs:165`, qui les réunit déjà) forment
 **une** réponse **`422 VAT_XML_REJECTED`**, `details: { errors: [{ code, message, params }], warnings: [...] }`. Si la
 conversion refuse, `generate` n'est pas appelée (elle n'aurait pas d'entrée), mais **toutes** les erreurs de
-conversion sont rendues. Codes de Kesh (préfixe `KESH_`, pour ne jamais se confondre avec un code de la crate) :
+conversion sont rendues ; les refus de la crate ne s'y ajoutent donc que lorsque la conversion réussit (un fichier qui
+cumule un chiffre à fractions de centime et un chiffre de contrôle d'UID faux rend d'abord le premier — limite dite au
+manuel, AC-15). Codes de Kesh (préfixe `KESH_`, pour ne jamais se confondre avec un code de la crate) :
 `KESH_AMOUNT_NOT_IN_CENTS` (`element`, `value` : un chiffre du formulaire porte des fractions de centime, que le
 XML ne peut pas écrire — **cas atteignable** : une écriture manuelle admet quatre décimales
 (`kesh-core/src/accounting/balance.rs:406`, `valid_four_decimal_places`) et la base déclarée aussi
 (`routes/journal_entries.rs:895`, refus au-delà de quatre) ; #687 ne vaut que pour les lignes de facture fournisseur.
 Le chiffre n'est **jamais arrondi** : arrondir les bases 3xx séparément du 200 et du 289 ferait rougir TVA-0005
-(`checks.rs:363`, comparaison au centime de 200 − 289 et de Σ bases) ou déclarerait un montant que le grand livre ne
+(`checks.rs:397`, comparaison au centime de 200 − 289 et de Σ bases) ou déclarerait un montant que le grand livre ne
 porte pas. Le refus est jugé sur les **chiffres agrégés** (deux lignes à 0,005 font un chiffre au centime, admis) ; son
 message renvoie au détail des lignes de l'écran du décompte, où se lisent les montants à quatre décimales ; Q-1-6 de
 83-1a), `KESH_RATE_NOT_IN_HUNDREDTHS` (`rate`), `KESH_UID_FORMAT` (`value`). Codes de la crate : tous ceux de
@@ -249,13 +281,14 @@ l'API avec une base déclarée `100.0050` (ligne `tax` sans ligne `base`) → `4
 
 **AC-6 — Du formulaire à `VatReturn`, sans recalcul.** Fonction pure `vers_vat_return(&FormulaireTva, &Entete) ->
 Result<VatReturn, Vec<ConstatKesh>>` (noms au choix du développement, au Dev Agent Record), `Entete` portant UID,
-nom, instant, type, forme, application, référence, texte du 280. Correspondance :
+nom, instant, type, forme, application, référence, texte du 280. Correspondance (les chiffres se lisent dans
+`figures` par la **table unique** de C-5b-21, jamais par un littéral répété) :
 
 | XML (`kesh-vat`) | Source |
 |---|---|
 | `uid` | C-5b-7, `Uid::parse` (`uid.rs:22`) ; échec → `KESH_UID_FORMAT` |
 | `organisation_name` | `companies.name` (`entities/company.rs:139`) |
-| `generation_time` | horloge injectable, `Timestamp::from_unix_seconds` (`date.rs:104`) ; jamais `Utc::now()` (garde `date_du_jour_garde.rs`) |
+| `generation_time` | horloge injectable, `Timestamp::from_unix_seconds` (`date.rs:104`, `Err` → `AppError::Internal`) ; jamais `Utc::now()` (garde `date_du_jour_garde.rs`) |
 | `reporting_period_from/till` | C-5b-5 |
 | `type_of_submission` | paramètre (AC-1) |
 | `form_of_reporting` | `FormulaireTva.consideration` (83-1a AC-14, type `VatConsideration` de `kesh-core/src/accounting/vat_settings.rs:166` ; jamais une seconde lecture de `vat_years.consideration`, chaîne en base, `entities/vat_settings.rs:69`) : `agreed` → `Agreed` ; `received` → `Received`, `match` exhaustif (inatteignable aujourd'hui : 83-1b refuse le mode reçu, Epic 87) |
@@ -288,15 +321,25 @@ et le test asserte qu'il en reste au moins la moitié de convertis (sans quoi la
 
 **AC-7 — Options de la crate.** `Options { rounding, business_checks: true }` (`lib.rs:106`) — `business_checks`
 n'est **jamais** faux dans le code de production (garde : `grep -n "business_checks: false" crates/kesh-api/src`
-vide, au Dev Agent Record). `rounding` : AC-1 (`Rounding::Cent` ou `FiveCentsInFavour`, `tax.rs:78`).
+vide, au Dev Agent Record). `rounding` : AC-1 (`Rounding::Cent` ou `FiveCentsInFavour`, `tax.rs:78`). **Garde de
+source** *(validation P2 : une règle de l'epic ne se tient pas par un `grep` consigné au journal)* : un test de
+`kesh-api` lit `services/vat_xml.rs` (et le module de conversion s'il est à part) **par `source_assainie`**
+(`crates/kesh-api/tests/common/source_assainie.rs`, patron de la garde de 83-3a : commentaires retirés, blocs
+`#[cfg(test)]` masqués par appariement d'accolades) et échoue sur `business_checks: false`, sur un littéral exact de
+nom de code du jeu suisse (`"TVA"`, `"IPM"`, `"DIMCP"`…) et sur un littéral de chiffre 3xx ou 38x, avec un témoin qui la
+fait rougir sur un texte fautif ; le `grep` au Dev Agent Record reste, en plus.
 
 **AC-8 — 500 du XML contre 500 du grand livre (Q-1-6, C-5b-3).** `ledgerPayable` = `kesh_vat::tax::round`
 (`tax.rs:92`) de l'impôt exact du formulaire (`totals.payable`, quatre décimales) **avec l'arrondi de la demande** (il
 peut différer de `totals.payableRounded`, calculé à l'arrondi de l'année, si `rounding` est passé). La conversion
 `Decimal` → `ExactAmount` → `round` → `Decimal` est **celle de 83-1a** (son AC-10 : `mantisse × 10^(12 − échelle)`,
 bras `Overflow`), appelée comme fonction publique de `vat_form.rs` (nom au choix de 83-1a, par exemple
-`arrondir_solde(Decimal, Rounding) -> Result<Decimal, Overflow>`) — **aucune seconde écriture** de la conversion ; si
-83-1a la livre privée, l'étape 0 (T0) l'écrit au Change Log et la rend publique sans changer son comportement. Un
+`arrondir_solde(Decimal, Rounding) -> Result<Decimal, Overflow>`) — **aucune seconde écriture** de la conversion ;
+83-1a la publie et la nomme à son étape 0 (reprise croisée de la validation : son AC-10 la rend « publique et
+nommée », réemployée par 83-5b), et le nom livré fait foi ; si elle l'a livrée privée, l'étape 0 (T0) l'écrit au Change
+Log et la rend publique sans changer son comportement. Les montants de `ledgerPayable` et de `difference` s'écrivent
+par `Amount` (`Display`, deux décimales) ou `kesh_core::types::format_two_decimals`, **jamais** par `{:.2}` : la garde
+`arrondi_centime_garde.rs` tient une liste close de précisions de format par fichier et rougit sur un fichier neuf. Un
 `Overflow` ici est inatteignable pour un formulaire sans avertissement bloquant (83-1a l'a déjà rendu bloquant) :
 `AppError::Internal`. Si `ledgerPayable ≠ payableTax` : avertissement
 `VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER` (`ledger`, `xml`, `difference = xml − ledger`, chaînes signées à deux
@@ -313,7 +356,10 @@ crate émet (C-5b-19 : dix sites, neuf couples (code, règle) distincts à la t�
 messages d'erreur des trois variantes neuves d'`AppError` (`error-vat-xml-*`) ; `vat-xml-filename-corrective`. La clé
 de repli d'un code de la crate se choisit par un `match` **exhaustif sans joker** sur `FindingCode` (un code ajouté à
 la crate ne compile pas sans sa clé) ; une règle inconnue retombe sur le repli du code (jamais d'erreur) ; les
-paramètres passent par `t_args` (`errors.rs:86`). Garde neuve au tableau d'en-tête de
+paramètres passent par `t_args` (`errors.rs:86`). **La clé de repli d'un code qui porte des règles** (`FORM`,
+`TVA-0003`, `ACTIVITY_ID`) n'emploie que les variables **communes à toutes ses règles** (intersection calculée,
+éventuellement vide) : sinon une règle inconnue rendrait un message à variable non remplie ; la garde calcule cette
+intersection depuis les (code, règle) provoqués. Garde neuve au tableau d'en-tête de
 `crates/kesh-api/tests/textes_coherents.rs` (numéro suivant le dernier, G33 étant les libellés du formulaire de
 83-2a) — chaque clé dans les quatre catalogues ; pour chaque (code, règle) **provoqué**, les variables de la clé sont
 un sous-ensemble des `params` rendus ; aucune clé `vat-xml-finding-*` orpheline. Les constatations se provoquent par
@@ -331,7 +377,14 @@ admis ; aucun refus n'écrit de trace ; jamais servi au MCP (aucun outil). Tests
 Consultation ; refus `409`, `422`, `400` sans trace. `tests/services_motif.rs` : une ligne neuve
 `formulaire_tva_export_xml` à `TABLE_DES_TRACES` (83-2a y inscrit les exports PDF et CSV, ses lignes 21 et 22, son
 AC-3), service `Svc::FormulaireTva`, usage neuf `Usg::Xml` (`format` → `"xml"`), demande sans paramètre (type 1, arrondi
-de l'année), `details` de C-5b-15 ; numéro et effectifs **recomptés à la source** à l'étape 0 (`grep -cE '^        num:
+de l'année), `details` de C-5b-15. **Le banc ne joue pas ce service tel quel** *(validation P2)* : `jouer`, la macro
+`servir!` et `format_de` (`services_motif.rs`) ne connaissent que des `Rapport` rendus par `Export(FormatExport)`, et le
+XML n'en est pas un (C-5b-16 : `FormatExport` reste `Pdf | Csv`, `Usg::Xml` n'a donc pas de `FormatExport` et
+`format_de` n'est pas appelé pour lui — `Usg::format()` rend `Some("xml")`). La ligne est jouée par **un bras neuf de
+`jouer`**, pour `(Svc::FormulaireTva, Usg::Xml)`, qui appelle `vat_xml::xml_tva` (service et route à l'identique) :
+`Fin::Tracer` laisse le service tracer sur la `Trace` donnée, `Fin::RenduEnEchec` = une demande que la crate refuse
+(aucune trace), `Fin::Aucune` n'a pas de sens (le service trace lui-même sur succès) et n'est pas joué pour cette
+ligne ; le contrôle d'effectifs de la table compte la ligne et son couple ; numéro et effectifs **recomptés à la source** à l'étape 0 (`grep -cE '^        num:
 [0-9]+,' crates/kesh-api/tests/services_motif.rs`, l'assertion de `table_des_traces_par_la_route` et son message, le
 commentaire de tête) — l'ordre de développement de 83-2a, 83-5b et 83-6 (qui retire les lignes de l'ancien rapport)
 décide du numéro ; rien ne s'additionne de confiance.
@@ -347,15 +400,23 @@ garde `date_du_jour_garde.rs:349` tient le littéral à ses sites, ni `Utc::now(
 du workspace ; **au plus un** `acquisitionTax` ; montants à deux décimales ; chiffres nuls absents (C-5b-10) ; un
 code `DE` de fixture ne change pas un octet du XML hors `generationTime` (comparaison avec et sans). Et **500/510
 recalculé depuis le XML relu** (formules de la norme, § 6.2.3, sans appeler le code de calcul de la crate — patron du
-test de D9 de 83-5a) égale `payableTax` de l'en-tête. Et, pour la ligne 383 (Q-2-6 de 83-2a) : acquisitions à
-**un seul taux** → la base de l'unique `acquisitionTax` relu égale `totals.acquisitionBase` du formulaire (le total
-des acquisitions du PDF), aucune base n'étant arrondie ; à **plusieurs taux** → elle égale l'impôt exact total divisé
-par le taux le plus élevé, arrondi au centime (règle de `merge_acquisitions`, `crates/kesh-vat/src/tax.rs:264`,
-recalculée dans le test), **différente** de `totals.acquisitionBase`, et l'en-tête porte `PORTAL_383_MIXED_RATES` —
-écart à dire au manuel (AC-15) et à 83-2a (rapport de validation). Scénarios : ventes à deux taux ; diminution (235) ; 205 ;
-exportation (220) ; acquisitions à deux taux (une ligne 383, `PORTAL_383_MIXED_RATES`) ; 410/415 ; 900 ; arrondi
-`fiveCents` (année et paramètre) ; type 2 ; période provisoire ; inscription commencée en cours de période (TVA-0003
-à l'en-tête).
+test de D9 de 83-5a) égale `payableTax` de l'en-tête. Et, pour la ligne 383 — **contrat que 83-2a laisse à cette story** (C-2-23, Q-2-6
+tranchée : « 83-5b le vérifie par un test qui compare la ligne du PDF à l'élément écrit ») : le taux, la base et
+l'impôt de l'unique `acquisitionTax` relu **égalent la ligne de total que le PDF imprime**, c'est-à-dire le résultat de
+la fonction pure de `kesh-report` qu'emploie le PDF (`acquisition_fusionnee`, 83-2a AC-4, qui appelle
+`kesh_vat::tax::merge_acquisitions`), appliquée aux `acquisitions` du formulaire — le test **appelle** cette fonction
+et ne recalcule pas la règle (une seule écriture) ; à **un seul taux**, c'est la ligne de ce taux (base = somme de ses
+bases, aucune base arrondie) ; à **plusieurs taux**, c'est la ligne au taux le plus élevé, base = impôt exact total ÷
+ce taux arrondi au centime, l'en-tête porte `PORTAL_383_MIXED_RATES`, et cette base est **différente** de
+`totals.acquisitionBase` (la somme des bases par taux, que le PDF n'imprime nulle part : 83-2a, tableau des
+dépendances) — écart à dire au manuel (AC-15). Si T0 constate que 83-2a livre la fonction sous un autre nom ou privée,
+le nom livré fait foi (ou elle est rendue `pub`, sans changer son comportement, et l'écart est écrit au Change Log).
+Scénarios : ventes à deux taux ; diminution (235) ; **base d'un taux négative** (diminution supérieure aux ventes de ce
+taux) ; 205 ; exportation (220) ; acquisitions à deux taux (une ligne 383, `PORTAL_383_MIXED_RATES`) ; 410/415 ;
+**impôt préalable supérieur à l'impôt dû (510, `payableTax` négatif), au centime et en `fiveCents`** ; **période sans
+écriture** (décompte à zéro : 200 écrit à `0.00`, aucune ligne de taux) ; 900 ; arrondi `fiveCents` (année et
+paramètre) ; type 2 ; période provisoire ; inscription commencée en cours de période (TVA-0003 à l'en-tête). Ces
+scénarios sont aussi ceux de l'AC-12 (le XSD dit si une base négative ou un décompte à zéro est admis).
 
 **AC-12 — Validation XSD au gate local** (`crates/kesh-api/tests/vat_xml_xsd.rs`, tests `#[ignore]`, base de test
 comme les autres e2e). Chaque XML des scénarios de l'AC-11, **produit par la route**, est écrit dans
@@ -373,7 +434,8 @@ gate local : `KESH_ECH0217_DIR=<copie locale> cargo nextest run -E 'binary(vat_x
 par son AC-10 (commentaire repère), à côté de *PDF* et *CSV* : un bouton *XML* (`vat-form-export-xml`) et une case
 *Décompte rectificatif* (`vat-form-xml-corrective`, aide `vat-form-xml-corrective-help` : « Remplace un décompte déjà
 déposé pour cette période ; le fichier porte la période entière. »). Le bouton appelle
-`…/xml?submissionType=1|2` par `apiClient.getBlob` (`frontend/src/lib/shared/utils/api-client.ts:655`), enregistre
+`…/xml?submissionType=1|2` par `apiClient.getBlob(url, { retry: false })` (`frontend/src/lib/shared/utils/api-client.ts:655`,
+`CallOptions` : un `GET` est sinon rejoué sur une coupure, et chaque succès écrit une trace), enregistre
 le fichier sous le nom du serveur (`parseContentDispositionFilename`, `triggerDownload`,
 `lib/shared/utils/download.ts:26`, `:65`), puis lit `Kesh-Vat-Xml-Report` et affiche, sous les boutons, un compte rendu
 (`role="status"`) : les avertissements (messages rendus par le serveur), puis **toujours** la remarque du portail
@@ -386,7 +448,8 @@ infobulle accessible). Clés neuves `vat-form-export-xml`, `vat-form-xml-correct
 `i18n-keys.test.ts` **recompté** depuis la source par le test lui-même, commentaire daté. Tests Vitest
 (`VatFormScreen.test.ts`) : URL et paramètre selon la case ; nom du serveur ; compte rendu décodé (non ASCII
 compris) ; remarque toujours présente ; 422 à deux refus listés ; 409 ; bouton désactivé (chargement, bloquant).
-**E2E Playwright** : la spec de l'écran du décompte (83-2b) reçoit un cas *XML* — téléchargement
+**E2E Playwright** : la spec de l'écran du décompte (83-2b AC-14, `frontend/tests/e2e/vat-form.spec.ts`, au gate par
+`e2e.sh 5b final <port> vat-form.spec.ts`) reçoit un cas *XML* — téléchargement
 (`page.waitForEvent('download')`), nom en `.xml`, remarque du portail visible. **Captures** (règle de la recette
 visuelle) : bouton au repos, compte rendu après téléchargement, refus `422`, refus « non déposable » — thème clair,
 base de démonstration, hors dépôt (`kesh-gate-logs/`), jointes au Dev Agent Record et au prompt de revue.
@@ -401,15 +464,17 @@ le type 3 attend l'Epic 84, le faux écart 500/510 du portail, l'écart possible
 XML (C-5b-3). La ligne du tableau des ressources lisibles (posée par 83-1b, à côté de `:243`) cite la route. Aucune
 garde de textes ne rougit (G25, G26 et la garde de l'AC-9).
 
-**AC-15 — Manuel utilisateur FR** (`docs/manual/fr/user-manual.tex`, section du décompte réécrite par 83-2b,
-`sec:decompte-tva`, C-2-16) : sous-section « Le fichier XML pour le portail de l'AFC » — télécharger, rectificatif,
+**AC-15 — Manuel utilisateur FR** (`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, § `sec:decompte-tva`
+(`:521`), réécrit par 83-2b, C-2-16 ; `user-manual.tex` ne fait qu'inclure les chapitres) : sous-section « Le fichier XML pour le portail de l'AFC » — télécharger, rectificatif,
 ce que Kesh refuse et pourquoi (dont un chiffre à fractions de centime, et comment retrouver ses lignes), **le faux
-avertissement d'écart du portail sur 500/510** (texte de la remarque), la ligne 383 unique (à plusieurs taux, sa base
-n'est plus le total des acquisitions du PDF, mais l'impôt rapporté au taux le plus élevé), l'écart possible entre le grand livre et le fichier et où le lire (concordance), le type 3 renvoyé
+avertissement d'écart du portail sur 500/510** (texte de la remarque), la ligne 383 unique (le PDF imprime la même ligne que le fichier, C-2-23 ; à plusieurs taux, sa base est l'impôt
+rapporté au taux le plus élevé, non la somme des bases par taux de l'écran), l'écart possible entre le grand livre et le
+fichier et où le lire (concordance), les deux limites de l'UID (C-5b-7) et celle des refus (une conversion qui refuse
+masque ceux de la crate, AC-5), le type 3 renvoyé
 à une version ultérieure, la période provisoire, et que l'import des types 2 et 3 n'est confirmé par aucune page de
 l'AFC (le PDF sert alors de modèle de saisie). Le `.tex` seul change : **aucun PDF commité** (régénérés à la
 release). `pdftotext` du PDF régénéré localement, aplati, grepé sur trois phrases de la sous-section, au Dev Agent
-Record (sans commiter le PDF). 83-6 achève le chapitre et les autres langues.
+Record (sans commiter le PDF). 83-6 achève le chapitre (le manuel n'existe qu'en français : aucune autre langue).
 
 ### Gates
 
@@ -425,7 +490,9 @@ déclarer que ce qui a tourné, avec ses chiffres.
   « Dépendances » ; tout écart au Change Log, ligne lue citée (noms de champs de `FormulaireTva`, bornes assujetties,
   service non tracé, exigences, fonction de nom de fichier, variante de trace, place réservée de l'écran,
   `inscriptions_suisses`/`numero_tva_a_la_date`/`cle_du_titre_d_avertissement`, conversion publique du solde de 83-1a,
-  feature `test-support`, numéro de la ligne de `TABLE_DES_TRACES`).
+  feature `test-support`, numéro de la ligne de `TABLE_DES_TRACES`, constantes `CHIFFRE_*` de 83-1a pour 220, 221,
+  225, 230 et 280 (C-5b-21), `acquisition_fusionnee` de `kesh-report` (visibilité, nom : AC-11), paramètre de suffixes
+  de la fonction de nom (C-5b-22), banc `jouer` de `services_motif.rs` (AC-10)).
 - [ ] T1 — Tests d'abord : unitaires de la conversion (AC-6) et de l'en-tête (AC-4) ; e2e de l'AC-1 à l'AC-11
   (rouges) ; tests ignorés de l'AC-12.
 - [ ] T2 — `kesh-api` : `kesh-vat` aux dépendances de `crates/kesh-api/Cargo.toml` (sans modifier `kesh-vat`),
@@ -503,8 +570,8 @@ tenir la story.
 
 | Lieu | Tests |
 |---|---|
-| `kesh-api` `services/vat_xml.rs` (`#[cfg(test)]`) | conversion ligne à ligne (AC-6) ; zéros omis, 200 écrit ; cumul par taux ; acquisitions non agrégées ; millièmes et taux à trois décimales refusés, refus réunis ; 280 (tri, coupe multioctet) ; longueurs de `productVersion` et de la référence ; invariant TVA-0005 (générateur de 83-1a) ; en-tête aller-retour et borne de 4 096 octets (pire cas, repli) ; avertissement bloquant sans `lineId` ; clé de chaque `FindingCode` et de chaque (code, règle), provoqués par `generate` directement (inventaire clos) |
-| `kesh-api/tests/vat_xml_e2e.rs` | refus et ordre (AC-1, AC-3, AC-5 : UID et taux d'acquisition non publié réunis ; base déclarée à quatre décimales) ; 383 à un et à plusieurs taux contre `acquisitionBase` (AC-11) ; en-têtes, nom (provisoire, rectificatif) ; forme du XML et 500 relu (AC-11) ; `DE` sans effet ; écart grand livre (AC-8) ; arrondi année et paramètre ; type 3 refusé ; trace (session, clé d'API), Consultation, refus non tracés (AC-10) ; messages traduits (deux sens : chaque code provoqué a sa clé) |
+| `kesh-api` `services/vat_xml.rs` (`#[cfg(test)]`) | conversion ligne à ligne (AC-6) ; zéros omis, 200 écrit ; cumul par taux ; acquisitions non agrégées ; millièmes et taux à trois décimales refusés, refus réunis ; 280 (tri, coupe multioctet) ; longueurs de `productVersion` et de la référence ; invariant TVA-0005 (générateur de 83-1a) ; en-tête aller-retour, bornes de 3 072 et 4 096 octets (pire cas, repli) ; table chiffre ↔ élément close (C-5b-21) ; avertissement bloquant sans `lineId` ; clé de chaque `FindingCode` et de chaque (code, règle), provoqués par `generate` directement (inventaire clos) |
+| `kesh-api/tests/vat_xml_e2e.rs` | refus et ordre (AC-1, AC-3, AC-5 : UID et taux d'acquisition non publié réunis ; base déclarée à quatre décimales) ; l'élément 383 à un et à plusieurs taux contre la ligne du PDF (`acquisition_fusionnee` de 83-2a, AC-11) ; scénarios 510, période sans écriture, base négative ; en-têtes, nom (provisoire, rectificatif) ; forme du XML et 500 relu (AC-11) ; `DE` sans effet ; écart grand livre (AC-8) ; arrondi année et paramètre ; type 3 refusé ; trace (session, clé d'API), Consultation, refus non tracés (AC-10) ; messages traduits (deux sens : chaque code provoqué a sa clé) |
 | `kesh-api/tests/vat_xml_xsd.rs` (`#[ignore]`) | scénarios de l'AC-11 valides contre le XSD, nombre asserté ; sonde négative nommée ; échec sans variable ou sans lxml |
 | `textes_coherents.rs` | garde des clés `vat-xml-finding-*` (AC-9) |
 | `VatFormScreen.test.ts` | AC-13 |
@@ -522,13 +589,13 @@ tenir la story.
 | Story | Ce que cette fiche en attend exactement | État |
 |---|---|---|
 | 83-5a | l'API publique décrite ci-dessus, inchangée | done |
-| 83-1a | `FormulaireTva` (`kesh-core/src/accounting/vat_form.rs`), sérialisable, avec : `period { year, number, periodicity, calendarFrom, calendarTill, from, till, provisional }` (`from`/`till` les bornes assujetties, `Option`), `consideration` (`VatConsideration`), `roundPayableTo5ct`, `figures` (liste fixe `CHIFFRES_DU_FORMULAIRE`, 200 … 910, `Decimal`), `suppliesPerRate` (`box`, `category`, `rate: Decimal`, `base`, `tax`), `acquisitions` (une ligne par (chiffre, taux), **non agrégée**), `totals.payable` (exact signé, quatre décimales), `payableRounded` et `acquisitionBase`, `lines` (avec `contributions` par chiffre et `vatCodeId`), `warnings` (`code`, `lineId` **facultatif**, `blocking`) ; `EntreeFormulaire.codes` (`CodeDuFormulaire.label`, C-1a-11) ; invariant 299 = Σ bases 3xx ; la conversion du solde de son AC-10, **publique** (AC-8) ; le générateur `vat_form_generateur` sous la feature `test-support` (C-1a-9) ; constantes `CHIFFRE_*` ; `kesh-core` dépend de `kesh-vat` | drafted |
-| 83-1b | service **non tracé** `formulaire_tva_et_entree(acces, lecture, year: i32, period: &str) -> Result<(EntreeFormulaire, FormulaireTva), AppError>` (et son enveloppe `formulaire_tva`), qui porte les refus `400`/`404`/`409 VAT_FORM_UNAVAILABLE` et exige lui-même l'affichage ; `EXIGENCES_FORMULAIRE_TVA` (affichage, export) ; `routes/vat_periods.rs` et son montage ; année du chemin (`annee_du_chemin`) ; section de `api-external.md` | drafted |
-| 83-2a | fonction de nom de fichier à deux dates (slug `vat-form-filename`, suffixe provisoire), réemployable avec l'extension `xml` ; `inscriptions_suisses`, `numero_tva_a_la_date`, `cle_du_titre_d_avertissement` et les titres traduits (C-2-19) ; aides d'export partagées (`validate_format` non employée ici) ; trace d'export du formulaire (clés snake_case, bornes calendaires) et ses lignes 21 et 22 de `TABLE_DES_TRACES` | drafted |
+| 83-1a | `FormulaireTva` (`kesh-core/src/accounting/vat_form.rs`), sérialisable, avec : `period { year, number, periodicity, calendarFrom, calendarTill, from, till, provisional }` (`from`/`till` les bornes assujetties, `Option`), `consideration` (`VatConsideration`), `roundPayableTo5ct`, `figures` (liste fixe `CHIFFRES_DU_FORMULAIRE`, 200 … 910, `Decimal`), `suppliesPerRate` (`box`, `category`, `rate: Decimal`, `base`, `tax`), `acquisitions` (une ligne par (chiffre, taux), **non agrégée**), `totals.payable` (exact signé, quatre décimales), `payableRounded` et `acquisitionBase`, `lines` (avec `contributions` par chiffre et `vatCodeId`), `warnings` (`code`, `lineId` **facultatif**, `blocking`) ; `EntreeFormulaire.codes` (`CodeDuFormulaire.label`, C-1a-11) ; invariant 299 = Σ bases 3xx ; la conversion du solde de son AC-10, **publique** (AC-8) ; le générateur `vat_form_generateur` sous la feature `test-support` (C-1a-9) ; constantes `CHIFFRE_*` (200, 205, 235, 289, 299, 400 à 420, 500, 510, 900, 910 ; **pas** 220, 221, 225, 230, 280 : C-5b-21) ; `kesh-core` dépend de `kesh-vat` | ready-for-dev |
+| 83-1b | service **non tracé** `formulaire_tva_et_entree(acces, lecture, year: i32, period: &str) -> Result<(EntreeFormulaire, FormulaireTva), AppError>` (et son enveloppe `formulaire_tva`), qui porte les refus `400`/`404`/`409 VAT_FORM_UNAVAILABLE` et exige lui-même l'affichage ; `EXIGENCES_FORMULAIRE_TVA` (affichage, export) ; `routes/vat_periods.rs` et son montage ; année du chemin (`annee_du_chemin`) ; section de `api-external.md` | ready-for-dev |
+| 83-2a | fonction de nom de fichier à deux dates (slug `vat-form-filename`, suffixe provisoire), réemployable avec l'extension `xml` (et, C-5b-22, un paramètre de suffixes supplémentaires qu'elle n'a peut-être pas : l'élargir sans changer les noms existants) ; `inscriptions_suisses`, `numero_tva_a_la_date`, `cle_du_titre_d_avertissement` et les titres traduits (C-2-19) ; aides d'export partagées (`validate_format` non employée ici) ; trace d'export du formulaire (clés snake_case, bornes calendaires) et ses lignes 21 et 22 de `TABLE_DES_TRACES` ; la fonction pure `kesh_report::acquisition_fusionnee` (la ligne 383 du PDF, C-2-23, que le test de l'AC-11 compare à l'élément du XML) | ready-for-dev |
 | 83-2b | `VatFormScreen.svelte` et sa place réservée *XML* (AC-10) ; section des lignes non comptées ; spec E2E de l'écran ; section `sec:decompte-tva` du manuel | drafted |
-| 83-4a | `figures` 410, 415, 420 au sens confirmé (C-4-6) ; avertissements neufs **non bloquants** (`VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT`, `VAT_FORM_CORRECTION_NEGATIVE`, `blocking: false`) ; `corrections` et `nonDeductible` présents mais ignorés ici | drafted |
+| 83-4a | `figures` 410, 415, 420 au sens confirmé (C-4-6) ; avertissements neufs **non bloquants** (`VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT`, `VAT_FORM_CORRECTION_NEGATIVE`, `blocking: false`) ; `corrections` et `nonDeductible` présents mais ignorés ici | ready-for-dev |
 | 83-3 | aucune dépendance de code ; le manuel renvoie à la concordance pour l'écart de C-5b-3 | drafted |
-| 83-6 | achève le chapitre du manuel (et les langues) | à écrire |
+| 83-6 | achève le chapitre du manuel (français seul) | drafted |
 
 Si une fiche livrée diverge (noms, champs), le développement suit le code livré et l'écrit au Change Log (T0).
 
@@ -559,8 +626,10 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   diffèrent ?
 - **Q-5b-6** — Tous rôles (C-5b-17), comme les autres exports du décompte ; restreindre le XML au Comptable ?
 - **Q-5b-7** — Q-1-8 (diminution post-2024 d'une vente de 2023) reste ouverte : la fiche la rend visible par
-  l'avertissement d'écart, sans la trancher. À trancher avant le développement de 83-5b, comme le registre le
-  demande.
+  l'avertissement d'écart, sans la trancher. **Non bloquante pour le développement** *(validation P2 : la règle de
+  l'epic est de ne jamais attendre une question produit ; le registre disait « avant 83-5b »)* : la route sert le
+  formulaire de 83-1a quelle que soit la réponse (c'est 83-1a qui déciderait du chiffre et du taux d'une diminution),
+  et l'avertissement d'écart reste juste dans les deux cas. Registre : à reporter par l'orchestrateur.
 
 ## Dev Agent Record
 
@@ -601,3 +670,34 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   Choix neufs C-5b-18 à C-5b-20 (à reporter au registre). Incohérences des fiches sœurs au rapport
   (`kesh-gate-logs/epic-tva/epic-83/83-5b-validate-p1.md`). Statut laissé à `drafted` (MEDIUM rendus : une passe de
   plus est nécessaire).
+- 2026-12-06 — **Validation P2** (passe complète, modèle A ; fiche relue contre la conception, `droit-tva.md`, les
+  fiches 83-1a, 83-1b, 83-4a (prêtes au développement), 83-2a (après ses P2 à P4), 83-2b, 83-3a, 83-6, les reprises
+  croisées de l'epic et le code de la tête `307d92058`) : **0 CRITICAL, 0 HIGH, 4 MEDIUM, 16 LOW** avant remédiation,
+  tous remédiés dans la fiche. **Recyclage : trois des quatre MEDIUM viennent de remédiations de la P1 ou de prémisses
+  qu'une fiche sœur a changées depuis** (1, 2, 3) ; le quatrième vient de la conception d'origine (4). MEDIUM : (1) le
+  test de la ligne 383 (LOW 5 de la P1) comparait l'élément du XML à `totals.acquisitionBase` « total des acquisitions
+  du PDF » ; 83-2a (P2, C-2-23, Q-2-6 tranchée) imprime au PDF **la ligne que la crate écrit**, `acquisitionBase`
+  n'étant imprimée nulle part, et laisse à 83-5b le test qui compare la ligne du PDF à l'élément (AC-11 : comparaison à
+  `kesh_report::acquisition_fusionnee`, sans recalcul ; AC-15 et tableau des tests suivent) ; (2) la ligne
+  `formulaire_tva_export_xml` de `TABLE_DES_TRACES` (LOW 3 de la P1, « rendue certaine ») n'était pas jouable : `jouer`,
+  `servir!` et `format_de` ne jouent que des `Rapport` par `Export(FormatExport)`, et le XML n'en est pas un (C-5b-16)
+  — bras neuf de `jouer` pour `(Svc::FormulaireTva, Usg::Xml)`, `Fin` applicables dites (AC-10) ; (3) C-5b-20 (M11 de la
+  P1) bornait la **seule** valeur de l'en-tête à 4 096 octets en citant des mandataires qui refusent 4 Kio **par
+  réponse entière** : borne portée à 3 072 pour la valeur et 4 096 pour tous les en-têtes, assertée au pire cas (AC-4,
+  C-5b-20) ; (4) AC-6 lisait 220, 221, 225, 230 et 280 par numéro sans qu'aucune constante n'existe (83-1a n'en nomme que
+  pour 200, 205, 235, 289, 299, 400 à 420, 500, 510, 900, 910) et C-5b-1 interdit de toucher `kesh-core` : table unique
+  chiffre ↔ élément, inventaire clos contre `CHIFFRES_DU_FORMULAIRE`, constantes locales (C-5b-21). LOW : clé de repli
+  des codes à règles aux seules variables communes (AC-9) ; `-rectificatif` sans mécanisme dans la fonction de nom de
+  83-2a (C-5b-22) ; `Query` typé d'Axum refuserait `submissionType=x` hors du corps de l'API (AC-1 : chaînes jugées à la
+  main) ; `{:.2}` et `arrondi_centime_garde.rs` (AC-8) ; `checks.rs:363` → `:397` (AC-5) ; manuel : fichier réel
+  `chapitres/utilisateur/rapports-comptables.tex`, « autres langues » sans objet (AC-15, tableau des dépendances) ;
+  spec E2E nommée `vat-form.spec.ts` (AC-13) ; `getBlob` rejoue un `GET` sur coupure, d'où `{ retry: false }` (AC-4,
+  AC-13) ; scénarios manquants : 510, période sans écriture, base d'un taux négative (AC-11, AC-12) ; garde de source par
+  `source_assainie` pour `business_checks: false`, noms de codes et chiffres 3xx (AC-7, patron de 83-3a) ; limites de
+  l'UID (deux numéros, deux lectures) assumées (C-5b-7) ; texte du 280 à 49 caractères + `…` (C-5b-11) ; échec de
+  `from_unix_seconds` → `Internal` (AC-6) ; refus de la crate masqués par ceux de la conversion, dit (AC-5, AC-15) ;
+  Q-5b-7 non bloquante (règle « ne jamais attendre ») ; état des fiches sœurs du tableau des dépendances. Choix neufs
+  C-5b-21 et C-5b-22 (à reporter au registre). Incohérences des fiches sœurs au rapport
+  (`kesh-gate-logs/epic-tva/epic-83/83-5b-validate-p2.md`). Valeurs grepées dans la fiche (`4 096`, `acquisitionBase`,
+  `user-manual`, `autres langues`, `363`, `les langues`) : ne restent que les entrées historiques du Change Log et les
+  emplois voulus. Statut laissé à `drafted` (MEDIUM rendus : une passe de plus est nécessaire).
