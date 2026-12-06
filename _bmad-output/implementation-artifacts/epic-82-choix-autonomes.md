@@ -104,6 +104,38 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-3a-23** — Page : `VatCodeSelect` en valeur à sens unique (`value` + `onchoose`), l'état des choix restant
   dans `vat-default-proposals.ts` (fonctions pures) ; la proposition s'affiche par `libelleOption` du code chargé à
   la date du jour. Sans effet sur le comportement.
+- **C-82-3b-d1** (développement) — La boucle de lot générique (`vat_recoding::appliquer_lot`) prend un **trait**
+  `GesteDeLot<E>` (méthode `appliquer`, `impl Future + Send`) plutôt qu'une fermeture : une fermeture qui emprunte la
+  transaction et rend un futur exige une signature à durée de vie d'ordre supérieur illisible. Équivalent permis par la
+  fiche (« ou équivalent »), réemployé par l'appariement (82-4). Réversible : refactor interne.
+- **C-82-3b-d2** (développement, leçon de la revue P1 de 82-3a, M-1 et M-2) — Écart déclaré à la fiche : les points de
+  sauvegarde se nomment par le **rang** de l'élément (`sp_<rang>`), jamais par `entryId` ; identifiants `entryId`,
+  `lineId`, `vatCodeId` nuls ou négatifs refusés en `400` de forme avant tout ; la transaction du lot s'ouvre en
+  **`READ COMMITTED`** (`kesh_db::pool::begin_read_committed`) — chaque écriture juge le dernier état validé (codes,
+  réglages relus par le geste) comme le geste seul ; aucune garde du chemin ne repose sur un verrou d'intervalle.
+- **C-82-3b-d3** (développement) — `from` et `to` de la lecture : `Option<NaiveDate>` portant `dates_recues::date_opt`,
+  exigés par le handler, qui nomme le paramètre absent (un champ non `Option` absent rend, par `routes::vat::requete`, un
+  message générique qui ne nomme rien). La garde des dates les voit comme les autres `date_opt`.
+- **C-82-3b-d4** (développement) — Le curseur opaque est l'hexadécimal de `AAAA-MM-JJ:id` (le crate de l'API n'a pas de
+  base64). Le client ne l'analyse pas. Réversible.
+- **C-82-3b-d5** (développement) — `est_ligne_de_reevaluation` (critère de `has_revaluation_line`, en Rust) vit dans
+  `journal_entries.rs`, `pub(crate)`, et sert le geste (82-2a, pas 4) et la liste (DRY) ; `lock_full_in_tx` de 82-2a
+  devient `pub(crate)` pour le pas 1 de l'application (la lecture verrouillée du geste, réemployée, non recopiée).
+- **C-82-3b-d6** (développement) — Les `details` d'un élément refusé (`FailedRecoding`) viennent de
+  `errors::details_d_element`, qui appelle les fonctions de `details` des réponses unitaires (`closed_period_details`,
+  `later_fiscal_year_details`, `account_frozen_details`, `unknown_line_details`, `fx_db_refusal`,
+  `vat_line_db_refusal`, `vat_recoding_db_refusal`), extraites de leurs réponses — aucune table recopiée.
+- **C-82-3b-d7** (revue de code P1, M-1) — Écart à la fiche (AC-3 : taux « mémorisés par couple catégorie-date ») :
+  la page lit **une fois** les périodes de taux de toutes les catégories des codes de la société pour l'intervalle de
+  ses dates (`vat_rates::periodes_des_categories`, une requête par juridiction, le prédicat de `PorteeTaux::ALaDate`
+  lié à `(au, du)`), puis résout chaque date en mémoire (`vat_rates::taux_resolu`, testé égal à
+  `find_for_category_at_date` à chaque borne). Le nombre de requêtes d'une page ne croît plus avec ses dates
+  distinctes. Alternative écartée : garder la mémoire par date et déclarer la croissance. Réversible : lecture interne.
+- **C-82-3b-d8** (revue de code P1, L-1) — Écart à la fiche (AC-4 : réglages « lus une fois sous la sentinelle ») et
+  précision de C-82-3b-d2 : les réglages de TVA se **relisent à chaque écriture** du lot (`apply_entry_in_tx`, pas 2),
+  au plus près des contrôles de 81-4b que le geste rejoue (`controler_tva_in_tx` relit le statut) ; aucun écrivain de
+  `vat_settings` ne prend la sentinelle, une lecture unique pour le lot jugeait les refus du recodage et les contrôles sur
+  deux états possibles. Coût : deux requêtes par écriture (200 au plus). Revue P2 (L-4) : la fenêtre se réduit à une écriture, elle ne disparaît pas (`controler_tva_in_tx` relit le statut, `apply_entry_in_tx` les réglages, deux lectures non verrouillées que rien ne lie) ; elle se supprimerait en passant les réglages déjà lus à `controler_tva_in_tx`. Réversible.
 
 #### Choix de développement de la 82-1b (2026-12-06, agent de développement)
 

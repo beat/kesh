@@ -4991,6 +4991,14 @@ error-vat-line-base-line-on-vat-account = Riga { $line }: una riga di base non s
 error-vat-line-sale-code-on-expense-debit = Riga { $line }: un codice di vendita non si usa al dare di un conto di costi.
 error-vat-line-group-mixed-codes = Gruppo { $group }, riga { $line }: le righe di uno stesso gruppo portano lo stesso codice IVA.
 error-vat-line-tax-line-without-base = Gruppo { $group }, riga { $line }: la riga IVA di un gruppo senza riga di base deve dichiarare la sua base (baseAmount).
+# Story 82-3b — la ricodifica delle righe senza codice IVA (rifiuti del server).
+error-vat-recoding-before-first-year = { $year ->
+    [none] Nessun anno IVA è impostato: impostate prima un anno in Impostazioni → IVA.
+   *[other] La ricodifica inizia il 1° gennaio { $year }, primo anno IVA impostato: scegliete un periodo a partire da questa data.
+}
+error-vat-recoding-line-already-coded = Questa riga porta già un codice IVA: non si ricodifica qui.
+error-vat-recoding-received-mode = L’anno è conteggiato secondo le controprestazioni ricevute: le sue registrazioni non si ricodificano qui.
+error-vat-recoding-net-rate-vat-line = Con l’aliquota saldo o forfettaria, una registrazione che porta una riga IVA si corregge prima: modificatela, poi ricodificatela.
 
 ## Story 82-1a (Epic 82, #396) — rifiuti dell’assistente IVA
 ## (POST /journal-entries/vat-assistant). I messaggi `-line-*` riprendono quelli

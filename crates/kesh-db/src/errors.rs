@@ -1497,6 +1497,42 @@ impl GroupStepError {
     }
 }
 
+/// Un refus propre au **recodage** des lignes sans code TVA (Story 82-3b,
+/// AC-4), porté par [`DbError::VatRecodingRefused`] — patron de
+/// [`DbError::VatLineRefused`]. Énumération **ouverte** à la Story 82-4a
+/// (appariement), dont les variantes se rangent d'elles-mêmes parmi les refus
+/// d'élément (`repositories::vat_recoding::refus_d_element` classe la variante
+/// entière).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusRecodage {
+    /// L'écriture est datée avant le 1er janvier de la première année
+    /// assujettie réglée ; `year` = `None` si la société n'en a aucune.
+    /// `400 VAT_RECODING_BEFORE_FIRST_YEAR`.
+    BeforeFirstYear { year: Option<i32> },
+    /// La ligne citée porte déjà un code. `409 VAT_RECODING_LINE_ALREADY_CODED`.
+    LineAlreadyCoded { line_id: i64 },
+    /// L'année est décomptée selon les contre-prestations reçues (C-82-3b-11).
+    /// `409 VAT_RECODING_RECEIVED_MODE`.
+    ReceivedMode,
+    /// TDFN ou taux forfaitaire, et l'écriture porte une ligne sur un compte de
+    /// TVA (C-82-3b-12). `409 VAT_RECODING_NET_RATE_VAT_LINE`.
+    NetRateVatLine {
+        method: kesh_core::accounting::vat_codes::VatMethod,
+    },
+}
+
+impl RefusRecodage {
+    /// Le code d'erreur de l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::BeforeFirstYear { .. } => "VAT_RECODING_BEFORE_FIRST_YEAR",
+            Self::LineAlreadyCoded { .. } => "VAT_RECODING_LINE_ALREADY_CODED",
+            Self::ReceivedMode => "VAT_RECODING_RECEIVED_MODE",
+            Self::NetRateVatLine { .. } => "VAT_RECODING_NET_RATE_VAT_LINE",
+        }
+    }
+}
+
 /// Erreurs des opérations de persistance MariaDB.
 ///
 /// Les messages `Display` sont destinés au logging serveur uniquement.
@@ -1660,6 +1696,14 @@ pub enum DbError {
     /// `group` pour les refus de groupe, `reason` pour le rang 3).
     #[error("Ligne {} : codage TVA refusé ({})", .0.ligne, .0.code.as_str())]
     VatLineRefused(kesh_core::accounting::vat_lines::RefusTva),
+
+    /// Un refus du recodage des lignes sans code TVA (Story 82-3b, AC-4) :
+    /// borne basse de la première année assujettie, ligne déjà codée, année en
+    /// contre-prestations reçues, TDFN ou taux forfaitaire avec ligne de TVA.
+    /// Élément refusé du lot (`failed[]`) ; le `400` de la lecture hors borne
+    /// (`GET /vat-recoding/lines`) passe aussi par elle.
+    #[error("Recodage refusé ({})", .0.code())]
+    VatRecodingRefused(RefusRecodage),
 
     /// Un code de devise hors de la liste ISO 4217 embarquée (Story 37-1,
     /// AC-4). Mappé vers HTTP **400** `CURRENCY_UNKNOWN`, `details: { value }`.
@@ -3266,6 +3310,7 @@ impl DbError {
             Self::VatCodeReferenceRefused { .. } => "VALIDATION_ERROR",
             Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
             Self::VatLineRefused(refus) => refus.code.as_str(),
+            Self::VatRecodingRefused(refus) => refus.code(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
             Self::RateUnavailable { .. } => "RATE_UNAVAILABLE",
             Self::AccountCurrencyLocked => "ACCOUNT_CURRENCY_LOCKED",

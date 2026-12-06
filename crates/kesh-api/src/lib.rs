@@ -763,6 +763,17 @@ pub fn build_router_avec_registre(
             "/api/v1/journal-entries/{id}/line-attributes",
             patch(routes::journal_entries::patch_line_attributes),
         )
+        // Story 82-3b — le recodage des lignes sans code TVA : la liste
+        // (lecture, ouverte aux clés `read` d'un Administrateur ou d'un
+        // Comptable) et le lot (`{ accepted, failed }`, clés `read-write`).
+        .route(
+            "/api/v1/vat-recoding/lines",
+            get(routes::vat_recoding::list_recoding_lines),
+        )
+        .route(
+            "/api/v1/vat-recoding/apply",
+            post(routes::vat_recoding::apply_recoding),
+        )
         // Story 29-1b (#232) — contre-passation au premier jour de l'exercice
         // suivant (transitoires). Même rang que `/reverse` : Admin et Comptable.
         .route(

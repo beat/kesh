@@ -28,6 +28,7 @@ pub mod vat_chiffres;
 pub mod vat_codes;
 pub mod vat_defaults;
 pub mod vat_lines;
+pub mod vat_recoding;
 pub mod vat_settings;
 
 pub use balance::{

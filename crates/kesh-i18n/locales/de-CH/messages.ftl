@@ -4990,6 +4990,14 @@ error-vat-line-base-line-on-vat-account = Zeile { $line }: Eine Basiszeile wird 
 error-vat-line-sale-code-on-expense-debit = Zeile { $line }: Ein Verkaufscode wird nicht im Soll eines Aufwandkontos verwendet.
 error-vat-line-group-mixed-codes = Gruppe { $group }, Zeile { $line }: Die Zeilen einer Gruppe tragen denselben MWST-Code.
 error-vat-line-tax-line-without-base = Gruppe { $group }, Zeile { $line }: Die MWST-Zeile einer Gruppe ohne Basiszeile muss ihre Basis angeben (baseAmount).
+# Story 82-3b — die Nachcodierung der Zeilen ohne MWST-Code (Ablehnungen des Servers).
+error-vat-recoding-before-first-year = { $year ->
+    [none] Kein MWST-Jahr ist eingerichtet: Richten Sie zuerst ein Jahr unter Einstellungen → MWST ein.
+   *[other] Die Nachcodierung beginnt am 1. Januar { $year }, dem ersten eingerichteten MWST-Jahr: Wählen Sie einen Zeitraum ab diesem Datum.
+}
+error-vat-recoding-line-already-coded = Diese Zeile trägt bereits einen MWST-Code: Sie wird hier nicht nachcodiert.
+error-vat-recoding-received-mode = Das Jahr wird nach vereinnahmten Entgelten abgerechnet: Seine Buchungen werden hier nicht nachcodiert.
+error-vat-recoding-net-rate-vat-line = Bei Saldo- oder Pauschalsteuersatz wird eine Buchung mit einer MWST-Zeile zuerst berichtigt: Ändern Sie sie, dann codieren Sie sie nach.
 
 ## Story 82-1a (Epic 82, #396) — Ablehnungen des MWST-Assistenten
 ## (POST /journal-entries/vat-assistant). Die Meldungen `-line-*` übernehmen jene
