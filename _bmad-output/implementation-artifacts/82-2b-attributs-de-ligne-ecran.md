@@ -884,3 +884,40 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/` : `e822b-rouge.lo
   (Dev Agent Record). Choix C-82-2b-1 à C-82-2b-10 au registre ; aucune question produit ; aucune migration, aucun
   code `VAT_*` neuf. Les fichiers de l'Epic 88 modifiés (`blocker-messages.ts`, `edit-permission-messages.ts` et
   leurs tests) sont à déclarer au tableau des fichiers communs du fichier d'epic (orchestrateur).
+- 2026-12-06 — **Revue de code P1 (passe complète, modèle A) et sa remédiation.** Décompte : **0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 6 LOW**. Prémisses relues au code avant tout correctif ; les LOW du périmètre corrigés en un lot :
+  - **LOW-1** (séparateur « TVA ·Groupe 2 ») — prémisse confirmée, `LineAttributesDialog.svelte:419` : `{#if isTax}…
+    · {/if}`, l'espace de fin du bloc est rognée. **Corrigé** : séparateur en expression `{' · '}`. Test : « code
+    posé sur un compte de TVA : rôle tax » lit le texte rendu (`/^TVA · Groupe \d+$/`).
+  - **LOW-2** (*Confirmer* hors de vue à l'apparition de l'avertissement) — prémisse confirmée, l'avertissement
+    (`:515-547`) n'avait que `role="alert"`, rien ne faisait défiler. **Corrigé** : un `$effect` amène le pied du
+    dialogue (Annuler / Confirmer, `data-testid="line-attributes-footer"`, référence par `bind:ref`) à l'écran par
+    `scrollIntoView({ block: 'nearest' })` dès qu'un avertissement paraît ; l'avertissement, juste au-dessus, vient
+    avec lui. Le focus n'est pas déplacé (l'avertissement reste annoncé par `role="alert"`). Test : l'accusé vérifie
+    l'appel sur le pied, qui contient *Confirmer*.
+  - **LOW-3** (liste du sélecteur sur dix lignes) — **rien à changer, motif** : capture relue, la liste
+    (`absolute … max-h-60 overflow-auto`, `account-autocomplete-classes.ts:20-21`) est entière à l'écran (≈ 240 px,
+    du champ au bord du dialogue) et défile en elle-même ; le sélecteur partagé l'amène déjà à l'écran à l'ouverture
+    (`VatCodeSelect.svelte:178-182`, `scrollIntoView({ block: 'nearest' })`). Elle recouvre le pied tant qu'elle est
+    ouverte ; l'ouvrir vers le haut exigerait de mesurer la place dans le sélecteur partagé (formulaire compris) :
+    pas une amélioration simple, hors de la story.
+  - **LOW-4** (phrase « écriture de pièce » pour toute garde) — prémisse confirmée, `:145-149` et
+    `line-attributes-offer.ts:40-49` (`IS_A_REVERSAL`, `ALREADY_REVERSED`, `MATCHED_BANK_TRANSACTION`). **Corrigé** :
+    `journal-entries-line-attributes-owned` élargie aux trois familles (pièce, rapprochement, contre-passation), repli
+    et quatre locales ; manuel FR, paragraphe « Les écritures de pièce » : une phrase pour la contre-passation et
+    l'écriture contre-passée. Test neuf : « contre-passation (aucune pièce) ». Symptôme grepé (ancienne phrase, quatre
+    locales, tests, manuel) : seule copie restante, l'AC de la fiche (`:191`), texte de spécification laissé tel quel.
+  - **LOW-5** (notice « le code TVA … restent modifiables » sans cellule de TVA) — **choix confirmé** de la fiche
+    (C-82-2-25, table P7 M1) : rien à changer.
+  - **LOW-6** (E2E sauté du 1er au 3 janvier, `journal-entry-line-attributes.spec.ts:187`) — hors périmètre : texte
+    d'issue proposé à l'orchestrateur.
+  Les quatre tests touchés rougissent sans le correctif (composant de `HEAD` remis le temps d'un run : 4 échecs sur 28,
+  exactement ces quatre), verts avec (28/28). Gates réellement passés : Vitest du fichier 28/28 ; `npm run check`
+  0 erreur (aucun avertissement sur le dialogue) ; `front.sh 2b review-p1` : `check` et `lint-i18n-ownership` verts, `build` vert,
+  `test:unit` 7595 passés sur 7596 (427 fichiers) — le seul échec, `i18n-entrees-a-variables.test.ts` « chaque site
+  fournit les arguments que son repli réclame », est un dépassement du délai de 5 s sous charge (suite de 555 s),
+  sans assertion en échec ; rejoué seul : 8/8 vert. **Non passés** : aucune
+  compilation Rust (consigne de disque de l'orchestrateur ; les catalogues `.ftl` et le manuel sont relus par des
+  tests Rust non rejoués ici) ; **l'E2E partiel (`journal-entry-line-attributes.spec.ts`,
+  `journal-entry-freezes.spec.ts`, `journal-entry-vat-codes.spec.ts`, port 3827) reste à rejouer par
+  l'orchestrateur** ; pas de nouvelles captures (elles exigent le backend).

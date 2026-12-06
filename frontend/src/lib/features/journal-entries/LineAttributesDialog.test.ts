@@ -196,8 +196,16 @@ beforeEach(() => {
 	statusMock.mockReset();
 	statusMock.mockResolvedValue(status());
 	toastMock.error.mockReset();
+	scrollSpy.mockReset();
+	// jsdom n'a pas `scrollIntoView` : un espion, pour voir ce que le dialogue amène à l'écran.
+	Element.prototype.scrollIntoView = scrollSpy as unknown as Element['scrollIntoView'];
 });
-afterEach(() => cleanup());
+afterEach(() => {
+	cleanup();
+	delete (Element.prototype as Partial<Element>).scrollIntoView;
+});
+
+const scrollSpy = vi.fn();
 
 describe('LineAttributesDialog — cellule de code (sélecteur de 81-1d)', () => {
 	it('les cellules sont des VatCodeSelect chargés à la date de l’écriture ; aucune proposition', async () => {
@@ -258,7 +266,10 @@ describe('LineAttributesDialog — rôle et groupe dérivés, corps envoyé', ()
 		const e = entry({ lines: [CODED_LINES[0], line({ id: 3, accountId: 2200, lineOrder: 2, credit: '8.10' })] });
 		open({ entry: e });
 		await choose(3, VENTE);
-		expect(screen.getByTestId('line-attributes-role-3').textContent).toContain('TVA');
+		// Rôle et groupe séparés par « · » entouré d'espaces (texte rendu, pas « TVA ·Groupe »).
+		expect(screen.getByTestId('line-attributes-role-3').textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+			/^TVA · Groupe \d+$/,
+		);
 		patchMock.mockResolvedValue({ id: 7, version: 6, lines: [] });
 		await fireEvent.click(save());
 		await waitFor(() => expect(patchMock).toHaveBeenCalled());
@@ -440,8 +451,17 @@ describe('LineAttributesDialog — verdicts, garde, accusé', () => {
 		expect((screen.getByTestId('line-attributes-project-1') as HTMLSelectElement).disabled).toBe(true);
 		// Accessibilité : le champ désactivé désigne l'élément qui porte la cause.
 		const id = desc.getAttribute('aria-describedby')!;
-		expect(document.getElementById(id)?.textContent).toContain('Le libellé d’une écriture de pièce ne se change pas');
+		expect(document.getElementById(id)?.textContent).toContain(
+			'Le libellé et les comptes analytiques de cette écriture ne se changent pas ici',
+		);
 		expect(field.getAttribute('aria-label')).toBe('Code TVA, ligne 2');
+	});
+
+	it('contre-passation (aucune pièce) : la phrase de la garde ne parle pas d’une « écriture de pièce »', async () => {
+		open({ entry: entry({ modificationBlockedBy: 'IS_A_REVERSAL', reversalBlockedBy: 'IS_A_REVERSAL' }) });
+		const reason = await screen.findByTestId('line-attributes-other-reason');
+		expect(reason.textContent).toContain('liée à une contre-passation');
+		expect(reason.textContent).not.toContain('écriture de pièce');
 	});
 
 	it('Comptable sous verrou de période : dialogue informatif, champs et envoi désactivés', async () => {
@@ -463,6 +483,11 @@ describe('LineAttributesDialog — verdicts, garde, accusé', () => {
 		await fireEvent.click(save());
 		expect((await screen.findByTestId('line-attributes-warning-fiscal-years')).textContent).toContain('2025');
 		expect(screen.getByTestId('line-attributes-warning-locked').textContent).toContain('31.03.2026');
+		// Le pied qui porte *Confirmer* est amené à l'écran avec l'avertissement.
+		await waitFor(() =>
+			expect(scrollSpy.mock.contexts).toContain(screen.getByTestId('line-attributes-footer')),
+		);
+		expect(screen.getByTestId('line-attributes-footer').contains(screen.getByTestId('line-attributes-confirm'))).toBe(true);
 		patchMock.mockResolvedValueOnce({ id: 7, version: 6, lines: [] });
 		await fireEvent.click(screen.getByTestId('line-attributes-confirm'));
 		await waitFor(() => expect(onSaved).toHaveBeenCalled());

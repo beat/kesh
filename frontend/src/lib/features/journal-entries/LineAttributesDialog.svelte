@@ -102,6 +102,15 @@
 	let warning = $state<Warning | null>(null);
 	/** Les refus du serveur sous une ligne, par indice de ligne affichée. */
 	let lineErrors = $state<Record<number, string>>({});
+	/** Le pied du dialogue (Annuler / Confirmer). */
+	let footerEl = $state<HTMLElement | null>(null);
+
+	// L'avertissement d'accusé paraît en bas du corps défilant : sur une écriture longue, le pied
+	// qui porte *Confirmer* resterait sous le bord. On le fait voir (`nearest` : rien ne bouge
+	// s'il l'est déjà) ; l'avertissement, juste au-dessus, vient avec lui.
+	$effect(() => {
+		if (warning && footerEl) footerEl.scrollIntoView?.({ block: 'nearest' });
+	});
 
 	onMount(() => {
 		void codes.charger(initial.entryDate);
@@ -145,7 +154,7 @@
 		if (hasOwnershipGuard(entry)) {
 			return i18nMsg(
 				'journal-entries-line-attributes-owned',
-				'Le libellé d’une écriture de pièce ne se change pas ; son compte analytique se change depuis la pièce, quand elle l’offre.'
+				'Le libellé et les comptes analytiques de cette écriture ne se changent pas ici : elle appartient à une pièce ou à un rapprochement, ou elle est liée à une contre-passation. Le compte analytique d’une pièce se change depuis la pièce, quand elle l’offre.'
 			);
 		}
 		const v = permission?.otherAttributes;
@@ -416,7 +425,8 @@
 							</div>
 							{#if line.vat && line.vat.codeId !== null}
 								<p class="pt-2 text-xs text-text-muted" data-testid="line-attributes-role-{line.uid}">
-									{#if isTax}{i18nMsg('journal-entries-vat-role-tax', 'TVA')} · {/if}{i18nMsg(
+									<!-- Le séparateur est une expression : une espace en fin de bloc `{#if}` est rognée. -->
+									{#if isTax}{i18nMsg('journal-entries-vat-role-tax', 'TVA')}{' · '}{/if}{i18nMsg(
 										'journal-entries-line-attributes-group',
 										'Groupe { $group }',
 										{ group: line.vat.group ?? '' }
@@ -556,7 +566,7 @@
 			</div>
 		{/if}
 
-		<Dialog.Footer>
+		<Dialog.Footer bind:ref={footerEl} data-testid="line-attributes-footer">
 			<Button variant="outline" onclick={onCancel} disabled={submitting}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
