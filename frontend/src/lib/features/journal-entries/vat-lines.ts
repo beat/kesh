@@ -158,8 +158,9 @@ function indexOfUid(lines: readonly LineDraft[], uid: number): number {
  * - le groupe actuel si le code ne change pas (une ligne relue garde son groupe) ;
  * - sinon le **plus petit** groupe des autres lignes `base` de ce code ;
  * - sinon le plus petit groupe **orphelin** de ce code : celui d'une ligne `tax` de ce code
- *   dont le groupe n'a plus aucune ligne `base` et qui ne porte pas de base déclarée
- *   (revue de code P1, H-1 ; P2, M-1) ;
+ *   dont le groupe n'a aucune ligne `base`, que cette ligne porte ou non une base déclarée
+ *   (revue de code P1, H-1 ; P3, M-1, choix C-0-12 : la base qui la rejoint efface sa base
+ *   déclarée, `clearDeclaredBases`) ;
  * - sinon le plus petit numéro (1 à 999) porté par **aucune** autre ligne du tableau,
  *   ligne `tax` comprise, quel que soit son code (C-5-29 c).
  */
@@ -179,15 +180,14 @@ export function groupFor(lines: readonly LineDraft[], uid: number, codeId: numbe
 	const withBase = new Set(
 		others.filter((l) => l.vat?.group != null && isBaseLineRole(l.vat.role)).map((l) => l.vat!.group!),
 	);
-	// Une ligne `tax` à base déclarée n'est pas orpheline : le serveur la compare à sa seule
-	// base déclarée (revue de code P2, M-1).
+	// Une ligne `tax` à base déclarée l'est aussi (revue de code P3, M-1, C-0-12) : un groupe
+	// neuf offrirait un second bouton et doublerait la TVA.
 	const orphans = others
 		.filter(
 			(l) =>
 				l.vat?.codeId === codeId &&
 				l.vat.group != null &&
 				isTaxLineRole(l.vat.role) &&
-				l.vat.baseAmount.trim() === '' &&
 				!withBase.has(l.vat.group),
 		)
 		.map((l) => l.vat!.group!);
@@ -224,19 +224,47 @@ export function applyCode(
 	};
 	const out = [...lines];
 	out[i] = { ...line, vat };
-	return out;
+	return joinsGroup(line.vat, vat) ? clearDeclaredBases(out, vat.group!) : out;
+}
+
+/**
+ * Vrai si la ligne, de `before` à `after`, **entre** comme base dans le groupe de `after` :
+ * elle n'y était pas, ou n'y était pas base. Une ligne relue dont le code est rechoisi tel
+ * quel n'entre nulle part (sa base déclarée relue reste telle quelle).
+ */
+function joinsGroup(before: LineVatDraft | undefined, after: LineVatDraft): boolean {
+	if (after.group === null || !isBaseLineRole(after.role)) return false;
+	return before?.group !== after.group || !isBaseLineRole(before?.role ?? null);
+}
+
+/**
+ * Efface la base déclarée des lignes du groupe `group` (revue de code P3, M-1, choix
+ * C-0-12) : quand une base rejoint un groupe dont la ligne de TVA portait une base déclarée,
+ * le groupe redevient ordinaire — comparé à la somme de ses bases, avec son écart s'il y a
+ * lieu — et le champ, masqué dès que le groupe a une base, n'envoie plus rien que l'écran ne
+ * montre pas. Une ligne `tax` devenue base perd aussi la sienne (le champ ne s'affiche que
+ * sur une ligne `tax`).
+ */
+function clearDeclaredBases(lines: LineDraft[], group: number): LineDraft[] {
+	return lines.map((l) =>
+		l.vat?.group === group && l.vat.baseAmount !== ''
+			? { ...l, vat: { ...l.vat, baseAmount: '' } }
+			: l,
+	);
 }
 
 /**
  * Le compte de la ligne `index` a changé : son rôle se re-dérive, son groupe ne bouge pas
- * (AC-7 ; validation P8, M-1). Sans code, rien.
+ * (AC-7 ; validation P8, M-1). Sans code, rien. Une ligne `tax` devenue base efface la base
+ * déclarée de son groupe (C-0-12).
  */
 export function rederiveRole(lines: readonly LineDraft[], index: number, accounts: readonly AccountResponse[]): LineDraft[] {
 	const line = lines[index];
 	if (!line?.vat || line.vat.codeId === null) return [...lines];
 	const out = [...lines];
-	out[index] = { ...line, vat: { ...line.vat, role: deriveRole(roleOfAccount(accounts, line.accountId)) } };
-	return out;
+	const vat = { ...line.vat, role: deriveRole(roleOfAccount(accounts, line.accountId)) };
+	out[index] = { ...line, vat };
+	return joinsGroup(line.vat, vat) ? clearDeclaredBases(out, vat.group!) : out;
 }
 
 /** Décale les clés d'une table par ligne quand `count` lignes s'insèrent au rang `at`. */

@@ -302,9 +302,13 @@ formulaire :
   `VAT_GROUP_MIXED_CODES`, rang 9, que l'utilisateur ne peut pas lever, l'écran n'ayant pas de sélecteur de groupe)*
   quitte son groupe et prend celui des autres lignes `base` du nouveau code — le **plus petit** numéro s'il y en a
   plusieurs (écriture relue à deux groupes du même code) —, sinon le plus petit groupe **orphelin** du nouveau code — celui
-  d'une ligne `tax` de ce code dont le groupe n'a plus aucune base **et qui ne porte pas de base déclarée** *(revue de
-  code P2, M-1 : le serveur compare une telle ligne à sa seule base déclarée ; la rejoindre faisait perdre à la base
-  son bouton et son avis ; choix C-5a-r2-1)* *(revue de code P1, H-1 : une base qui reprenait le
+  d'une ligne `tax` de ce code dont le groupe n'a aucune base, **que cette ligne porte ou non une base déclarée** ;
+  **quand une base rejoint un groupe dont une ligne porte une base déclarée, cette base déclarée est effacée** (champ
+  masqué comme pour tout groupe qui a des bases) : le groupe redevient ordinaire, comparé à la somme de ses bases, avec
+  son écart s'il y a lieu, et rien n'est envoyé que l'écran ne montre pas ; une ligne `tax` devenue base au changement
+  de compte (`rederiveRole`) fait de même *(revue de code P3, M-1, choix C-0-12, qui remplace C-5a-r2-1 : le filtre
+  « sans base déclarée » de la P2 envoyait la base suivant l'invite « Base déclarée » vers un groupe neuf, avec bouton
+  et avis « aucune ligne de TVA », donc vers une TVA doublée)* *(revue de code P1, H-1 : une base qui reprenait le
   code d'une ligne de TVA restée sans base — compte corrigé puis rétabli, code changé puis remis, ligne de TVA codée
   avant sa base — ouvrait un second groupe ; les deux invites de l'écran, « Base déclarée » et le bouton, menaient alors
   à une TVA doublée)* —, sinon le plus petit numéro libre — **libre = porté par aucune ligne du tableau, ligne `tax` et
@@ -318,7 +322,9 @@ formulaire :
   d'une base relue, deux groupes relus au même code, **compte changé sur une base du second groupe relu : groupe
   gardé**, « Aucune », **base relue passée du code A au code B dont la ligne
   `tax` du code A est gardée : le groupe de B n'est pas celui de la ligne `tax` de A**, et **les trois chemins du groupe
-  orphelin** (H-1 ci-dessus : la base y revient, la ligne `tax` d'un autre code n'est pas rejointe) ;
+  orphelin** (H-1 ci-dessus : la base y revient, la ligne `tax` d'un autre code n'est pas rejointe), **avec base
+  déclarée** (C-0-12 : base déclarée tapée puis base ajoutée, un seul groupe, base déclarée effacée, ni bouton ni avis
+  « aucune ligne de TVA », écart affiché si la TVA ne correspond pas ; écriture relue au code changé puis remis) ;
 - **ligne de TVA sur bouton** *(validation P6, C-0-5 : remplace la génération automatique des P1 à P5 — éligibilité
   par geste, marque « touchée », réévaluation des arrivées asynchrones, recalcul tant que non retouchée, retrait
   d'office, marque « TVA retirée », `vatMark`)* : chaque groupe **sans ligne `tax`** dont le code est de genre `sale` ou
@@ -1364,6 +1370,40 @@ d'avertissement s'affiche par son code (pas de garde Rust du lien, C-5-20).
   Vitest ciblé du formulaire 112 passés ; E2E partiel `place.sh 2 e2e.sh 5` sur `journal-entry-vat-codes`,
   `account-vat-default-reports`, `journal-entries`, `vat-purchase-assistant` : **31 passés, 6 ignorés, 0 échec**
   (avant le réglage `w-72`), puis la spec `journal-entry-vat-codes` seule : 1 passé (après).
+
+- 2026-12-06 — **Revue de code P3** (passe ciblée sur la remédiation de la P2, modèle A ; lecture seule) :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**. Prémisse de chaque finding relue au code avant remède. **Corrigés** :
+  **M-1** (prémisse : `vat-lines.ts` `groupFor`, filtre `l.vat.baseAmount.trim() === ''` sur l'orphelin ; `taxLineOffer`
+  ne refuse que `has_tax` ; `vatDeviations` pose `missing` sur un groupe sans ligne `tax`) — la base qui suivait l'invite
+  « Base déclarée » partait au groupe 2, avec bouton et avis : TVA doublée. Décision de l'orchestrateur, **choix C-0-12**
+  (remplace C-5a-r2-1) : règle unique, une base rejoint le plus petit groupe de son code dont la ligne `tax` n'a aucune
+  base, base déclarée ou non ; la base déclarée du groupe rejoint est alors effacée (`clearDeclaredBases`, appelée par
+  `applyCode` et `rederiveRole` quand une ligne **entre** comme base dans un groupe ; un code rechoisi tel quel
+  n'efface rien). Tests rouges d'abord, constatés rouges contre `HEAD` (6 échecs) : `vat-lines.test.ts` (rattachement et
+  effacement, écart affiché si la TVA ne correspond pas, bouton refusé `has_tax` ; code rechoisi sans effacement ; relue
+  au code changé puis remis ; `rederiveRole`), `JournalEntryForm.vat.test.ts` (parcours P3-M-1 : TVA codée, base déclarée
+  tapée, base ajoutée — un seul groupe, champ masqué, ni bouton ni avis, corps sans `baseAmount` ; cas M-1 de la P2 à
+  9.10 : écart « TVA attendue 8.10, saisie 9.10 » ; relue au code changé puis remis). AC-4, manuel
+  (`ecritures-comptables.tex`, la phrase « ouvre son propre groupe » remplacée) et registre (C-0-12, annotation sous
+  C-5a-r2-2) ajustés. **L-1** : étape 12 de l'E2E, la colonne analytique prouvée avant chaque capture
+  (`journal-entry-line-project-0` absent en 12a à côté du code visible, visible en 12b ; un premier jet par en-tête
+  « Compte analytique » a été refusé par la garde `e2e-selecteurs-traduits`, remplacé par le `data-testid`). **L-2**
+  (prémisse partiellement fausse : sans code, le texte vaut « Aucune », donc le `title` aussi) — test : `title`
+  « Aucune » sans code, aucun `title` quand le texte est vide (`VatCodeSelect.test.ts`). **L-3** : le `title` du champ du
+  compte suit `displayLabel` (le compte choisi), non `query` (la frappe) ; test (`AccountAutocomplete.test.ts`).
+  **Rejeté** : rien. **Renvoyé en issue** : rien. Valeurs grepées : `ouvre son propre groupe`, `ne porte pas de base
+  déclarée`, `C-5a-r2-1`, `P2, M-1` (code, tests, manuels des quatre locales — seul le FR décrit la base déclarée —,
+  fiche, registre ; résidus traités, historique laissé). **Production touchée** : oui (`vat-lines.ts`,
+  `AccountAutocomplete.svelte`). **Gates** (sans Rust ni `kesh-db` touchés : pas de nextest) : `cargo fmt --check` et
+  `cargo clippy --workspace --all-targets -D warnings` verts ; Vitest ciblé `journal-entries/` et `vat-codes/` :
+  873 passés (40 fichiers) ; `front.sh 5 review-p3-remed2` : check, lint-i18n-ownership et build verts, Vitest
+  **7413 passés (417 fichiers)** (le premier passage, `review-p3-remed`, avait 1 échec, la garde des sélecteurs
+  traduits, corrigé ci-dessus). **E2E partiel NON exécuté** : deux lancements de `place.sh 2 e2e.sh 5
+  review-p3-remed/e2e 3467` (`journal-entry-vat-codes`, `account-vat-default-reports`, `journal-entries`,
+  `vat-purchase-assistant`) se sont arrêtés avant tout test, au `cargo build` sous `mem-guard` : le gestionnaire
+  systemd de l'utilisateur de la station ne répond plus (« Failed to connect to user scope bus »), après une période de
+  mémoire basse ; incident de station, sans lien avec le code. L'E2E reste à rejouer sur ce commit (spec
+  `journal-entry-vat-codes` modifiée à l'étape 12).
 
 ## Correspondance avec la fiche mère
 

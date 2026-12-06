@@ -88,6 +88,22 @@ describe('VatCodeSelect — ouverture, ARIA', () => {
 		await fireEvent.input(champ(), { target: { value: 'expo' } });
 		expect(champ().getAttribute('title')).toBe(complet);
 	});
+
+	// Revue de code P3 de la 81-5a, L-2 : sans code, le `title` dit « Aucune » comme le champ ;
+	// un texte vide ne pose aucun `title` (revue de code P2, L-2).
+	it('sans code : `title` « Aucune » ; texte vide : aucun `title`', () => {
+		const sans = render(Harness, { codes: JEU });
+		expect(champ().getAttribute('title')).toBe('Aucune');
+		sans.unmount();
+		NOMS['vat-codes-select-none'] = '';
+		try {
+			render(Harness, { codes: JEU });
+			expect(champ().value).toBe('');
+			expect(champ().hasAttribute('title')).toBe(false);
+		} finally {
+			delete NOMS['vat-codes-select-none'];
+		}
+	});
 });
 
 describe('VatCodeSelect — choix', () => {

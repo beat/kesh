@@ -518,7 +518,7 @@
 			type="text"
 			class={showClear ? 'pr-9' : undefined}
 			value={query}
-			title={query === '' ? undefined : query}
+			title={displayLabel === '' ? undefined : displayLabel}
 			oninput={handleInput}
 			onkeydown={handleKeydown}
 			onfocus={() => {

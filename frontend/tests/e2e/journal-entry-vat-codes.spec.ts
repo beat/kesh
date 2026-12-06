@@ -356,6 +356,10 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await compte(page, 0, produit.number);
 	await expect(champCode(page, 0)).toHaveValue(/^Selon compte/);
 	await expect(champsCompte(page).nth(0)).toHaveAttribute('title', new RegExp(`^${produit.number} — Ventes`));
+	// Revue de code P3, L-1 : chaque capture prouve sa colonne (code de la ligne présent, compte
+	// analytique absent ici, présent en 12b).
+	await expect(champCode(page, 0)).toBeVisible();
+	await expect(page.getByTestId('journal-entry-line-project-0')).toHaveCount(0);
 	await page.screenshot({ path: capturePath(testInfo, '12a-1280-sans-projet'), fullPage: true });
 	const apiP = await authedApiContext(page);
 	try {
@@ -370,5 +374,6 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await page.fill('#entry-date', `${annee}-06-15`);
 	await compte(page, 0, produit.number);
 	await expect(champCode(page, 0)).toHaveValue(/^Selon compte/);
+	await expect(page.getByTestId('journal-entry-line-project-0')).toBeVisible();
 	await page.screenshot({ path: capturePath(testInfo, '12b-1280-avec-projet'), fullPage: true });
 });

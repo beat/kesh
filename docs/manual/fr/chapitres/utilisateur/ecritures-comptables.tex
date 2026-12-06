@@ -145,10 +145,10 @@ dans ces méthodes.
 \emph{Base déclarée}~: la base de cette TVA (montant positif). Vide, la ligne sera refusée~; le
 formulaire le signale avant l'envoi. Une ligne de TVA n'est liée qu'aux bases de son \textbf{groupe}
 --- le même code, en pratique~; une écriture posée par l'API peut porter deux groupes d'un même code,
-chacun avec sa ligne de TVA. Une ligne de TVA restée sans base (compte de la base corrigé, ou code
-de la base changé) retrouve sa base dès qu'une ligne reprend son code~: aucune seconde ligne de TVA
-n'est alors offerte. Une ligne de TVA qui porte une base déclarée n'est pas dans ce cas~: une base
-ajoutée ensuite ouvre son propre groupe, avec sa ligne de TVA offerte.
+chacun avec sa ligne de TVA. Une ligne de TVA sans base (compte de la base corrigé, code de la base
+changé, ou TVA saisie avant sa base) retrouve sa base dès qu'une ligne reprend son code~: aucune
+seconde ligne de TVA n'est alors offerte. Si vous lui aviez saisi une base déclarée, celle-ci est
+effacée~: la TVA se compare désormais à ses lignes de base, et l'écart s'affiche s'il y en a un.
 
 \textbf{L'assistant TVA achat.} Ses lignes sont insérées \textbf{sans code}~; codez-les à la main
 dans la colonne. Sa ligne d'impôt préalable, sur le compte désigné pour l'assistant, empêche le

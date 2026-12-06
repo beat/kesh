@@ -297,13 +297,56 @@ describe('applyCode, groupFor, rederiveRole', () => {
 		expect(lines[1].vat).toMatchObject({ role: 'base', group: 1 });
 	});
 
-	// Revue de code P2, M-1 : une ligne `tax` à base déclarée n'est pas orpheline.
-	it('ligne `tax` à base déclarée : la base ajoutée ouvre son propre groupe', () => {
+	// Revue de code P3, M-1 (choix C-0-12) : une ligne `tax` à base déclarée, seule dans son
+	// groupe, est orpheline comme une autre ; la base qui la rejoint efface sa base déclarée.
+	it('ligne `tax` à base déclarée : la base ajoutée la rejoint, la base déclarée est effacée', () => {
+		const choix = { source: 'chosen' as const, provenance: null };
 		const lines = [tax(TVA_DUE, '', '8.10', 'TVA', 1, { baseAmount: '100.00' }), L(VENTES, '', '100.00')];
-		expect(groupFor(lines, lines[1].uid!, id('TVA'))).toBe(2);
-		// Sans base déclarée, la même ligne reste orpheline.
-		const sans = [tax(TVA_DUE, '', '8.10', 'TVA', 1), L(VENTES, '', '100.00')];
-		expect(groupFor(sans, sans[1].uid!, id('TVA'))).toBe(1);
+		expect(groupFor(lines, lines[1].uid!, id('TVA'))).toBe(1);
+		const r = applyCode(lines, lines[1].uid!, id('TVA'), comptes(), choix);
+		expect(r[1].vat).toMatchObject({ role: 'base', group: 1 });
+		expect(r[0].vat).toMatchObject({ role: 'tax', group: 1, baseAmount: '' });
+		expect(vatToPayload(r[0])).toEqual({ codeId: id('TVA'), role: 'tax', group: 1 });
+		// Le groupe est ordinaire : comparé à la somme de ses bases, sans « aucune ligne de TVA ».
+		expect(vatDeviations(r, ctx())).toEqual({ lines: {}, missing: {} });
+		const faux = [{ ...r[0], credit: '9.10' }, r[1]];
+		expect(vatDeviations(faux, ctx()).lines[0]).toEqual({ expected: '8.10', found: '9.10', diff: '1.00' });
+		expect(taxLineOffer(r, 1, ctx())).toMatchObject({ offered: false, reason: 'has_tax' });
+	});
+
+	it('même code rechoisi sur une base relue : groupe gardé, la base déclarée relue n’est pas touchée', () => {
+		const choix = { source: 'chosen' as const, provenance: null };
+		const lines = [
+			base(VENTES, '', '100', 'TVA', 2, { source: 'read' }),
+			tax(TVA_DUE, '', '8.10', 'TVA', 2, { source: 'read', baseAmount: '100.00' }),
+		];
+		const r = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(r[1].vat?.baseAmount).toBe('100.00');
+	});
+
+	it('écriture relue, code de la base changé puis remis : un seul groupe, base déclarée effacée', () => {
+		const choix = { source: 'chosen' as const, provenance: null };
+		let lines = [
+			base(VENTES, '', '100', 'TVA', 2, { source: 'read' }),
+			tax(TVA_DUE, '', '8.10', 'TVA', 2, { source: 'read', baseAmount: '100.00' }),
+		];
+		lines = applyCode(lines, lines[0].uid!, id('TVARED'), comptes(), choix);
+		expect(lines[0].vat?.group).not.toBe(2);
+		lines = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(lines[0].vat).toMatchObject({ role: 'base', group: 2 });
+		expect(lines[1].vat).toMatchObject({ role: 'tax', group: 2, baseAmount: '' });
+		expect(vatDeviations(lines, ctx())).toEqual({ lines: {}, missing: {} });
+	});
+
+	it('ligne `tax` passée sur un compte de produit : devenue base, elle efface la base déclarée de son groupe', () => {
+		const lines = [tax(TVA_DUE, '', '8.10', 'TVA', 1, { baseAmount: '100.00' }), tax(TVA_DUE, '', '100.00', 'TVA', 1)];
+		const r = rederiveRole([lines[0], { ...lines[1], accountId: VENTES }], 1, comptes());
+		expect(r[1].vat).toMatchObject({ role: 'base', group: 1 });
+		expect(r[0].vat?.baseAmount).toBe('');
+		// La ligne à base déclarée elle-même devenue base : sa base déclarée, invisible, part.
+		const s = rederiveRole([{ ...lines[0], accountId: VENTES }, lines[1]], 0, comptes());
+		expect(s[0].vat).toMatchObject({ role: 'base', group: 1, baseAmount: '' });
+		expect(vatToPayload(s[0])).toEqual({ codeId: id('TVA'), role: 'base', group: 1 });
 	});
 
 	it('groupe orphelin d’un autre code, ou plusieurs groupes orphelins du code', () => {

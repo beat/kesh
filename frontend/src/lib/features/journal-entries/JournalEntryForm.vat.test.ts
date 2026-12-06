@@ -694,6 +694,62 @@ describe('revue de code P1', () => {
 		expect(body.lines[1].vat).toEqual({ codeId: id('TVA'), role: 'tax', group: 1 });
 	});
 
+	// Revue de code P3, M-1 (choix C-0-12) : l'utilisateur suit l'invite de la base déclarée,
+	// puis ajoute la base. Un seul groupe, base déclarée effacée, ni bouton ni « aucune ligne de TVA ».
+	async function tvaDeclareePuisBase(tva: string) {
+		mount();
+		await settle();
+		await pick(0, '2200');
+		await saisir(credit(0), tva);
+		await choisirCode(0, 'TVA');
+		expect(screen.getByTestId('journal-entries-vat-declared-base-missing-0')).toBeTruthy();
+		await saisir(screen.getByTestId('journal-entries-vat-declared-base-0') as HTMLInputElement, '100.00');
+		await settle();
+		await pick(1, '3000');
+		await saisir(credit(1), '100.00');
+		await settle();
+	}
+
+	it('P3-M-1 : TVA codée avant sa base, base déclarée tapée, puis base ajoutée : un seul groupe', async () => {
+		await tvaDeclareePuisBase('8.10');
+		expect(champCode(1).value).toContain('Selon compte');
+		expect(screen.queryByTestId('journal-entries-vat-declared-base-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-1')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-missing-1')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-deviation-0')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: /Ajouter une ligne/ }));
+		await pick(2, '1020');
+		await saisir(debit(2), '108.10');
+		await libelle('Vente');
+		await valider();
+		const body = createMock.mock.calls[0][0];
+		expect(body.lines[0].vat).toEqual({ codeId: id('TVA'), role: 'tax', group: 1 });
+		expect(body.lines[1].vat).toEqual({ codeId: id('TVA'), role: 'base', group: 1 });
+	});
+
+	it('P2-M-1 repris : TVA à base déclarée qui ne correspond pas à la base ajoutée : l’écart s’affiche', async () => {
+		await tvaDeclareePuisBase('9.10');
+		expect(screen.queryByTestId('journal-entries-vat-declared-base-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-1')).toBeNull();
+		expect(screen.getByTestId('journal-entries-vat-deviation-0').textContent).toContain('TVA attendue 8.10, saisie 9.10');
+	});
+
+	it('P3-M-1 : écriture relue, code de la base changé puis remis : ni bouton ni avis, base déclarée effacée', async () => {
+		mount({ initialEntry: RELUE });
+		await settle();
+		expect(screen.getByTestId('journal-entries-vat-declared-base-1')).toBeTruthy();
+		await choisirCode(0, 'TVARED');
+		await choisirCode(0, 'TVA');
+		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-missing-0')).toBeNull();
+		expect(screen.queryByTestId('journal-entries-vat-declared-base-1')).toBeNull();
+		await valider();
+		const body = updateMock.mock.calls[0][1];
+		expect(body.lines[0].vat).toEqual({ codeId: id('TVA'), role: 'base', group: 2 });
+		expect(body.lines[1].vat).toEqual({ codeId: id('TVA'), role: 'tax', group: 2 });
+	});
+
 	// Revue de code P2, L-1 : le chemin 3 au formulaire (ligne de TVA codée avant sa base).
 	it('H-1, chemin 3 : ligne de TVA codée avant sa base, la base la rejoint (aucun bouton)', async () => {
 		mount();

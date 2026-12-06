@@ -34,6 +34,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   Réversible.
   *(Annoté en validation P5 de 81-1c : C-1c-24, cité ci-dessus parmi les retraits, est **maintenu pour l'exception
   seule** — sa propre annotation et la fiche le disent ; l'exception est restreinte à la désactivation, C-1c-28.)*
+- **C-0-12** (orchestrateur, 2026-12-06, revue de code P3 de 81-5a) — **Rattachement d'une base au groupe d'une ligne
+  de TVA, règle unique** : la règle recyclait depuis trois passes (H-1 en P1, M-1 en P2, M-1 en P3). Une ligne de base
+  qui prend un code rejoint le plus petit groupe de ce code qui porte une ligne `tax` sans aucune ligne de base, que
+  cette ligne `tax` ait ou non une base déclarée ; sinon un numéro libre. Quand une base rejoint un groupe dont la ligne
+  `tax` porte une base déclarée, **cette base déclarée est effacée** (champ masqué comme pour tout groupe qui a des
+  bases) : le groupe devient ordinaire, comparé à la somme de ses bases, avec son avis d'écart s'il y a lieu ; aucune
+  valeur n'est envoyée que l'écran ne montre pas. Une ligne `tax` devenue base au changement de compte fait de même.
+  Une ligne dont le code est rechoisi tel quel (groupe et rôle inchangés) n'efface rien : une écriture relue garde sa
+  base déclarée. *Remplace* C-5a-r2-1 (filtre « sans base déclarée » retiré). *Alternatives écartées* : groupe neuf à
+  bouton refusé (motif dédié, une règle de plus) ; avis « comparée à sa seule base déclarée » (deux comparaisons dans un
+  groupe). *Réversibilité* : totale (fonctions pures du frontal).
 - **C-0-6** (orchestrateur, 2026-12-05, demande du coordinateur pour l'Epic 82) — 81-4b livre ses fonctions de
   contrôle sous une forme **réemployable** par d'autres routes : `proposer_code`, `controler_lignes`, `scinder_tva` et
   le calcul de l'attendu de l'avertissement base × taux (AC-5), publics dans `kesh-core` (et, pour ce qui lit la base,
@@ -1803,6 +1814,8 @@ Aucune neuve. Q-1c-1, Q-1c-2, Q-1c-3, Q-1c-5, Q-1c-6 et Q-1c-8 restent ouvertes 
   en profitent). *Contexte* : à 1280 px, 28rem ne laissait au compte qu'environ 264 px, 88 px avec la colonne projet.
   *Alternatives* : largeur relative de la colonne (comportement moins prévisible). *Réversibilité* : totale
   (présentation).
+  *(Annoté en revue de code P3 : C-5a-r2-1 est remplacé par C-0-12. Pour C-5a-r2-2, le `title` du champ du compte suit
+  le seul libellé du compte choisi — non le texte tapé pendant la recherche — et reste absent sans compte (P3, L-3).)*
 
 #### Questions produit (81-5a, mise à jour)
 
