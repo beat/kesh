@@ -1,6 +1,6 @@
 # Story 83-4a — Corrections de l'impôt préalable et part déductible : le calcul et l'API
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche fille de 83-4 (`83-4-corrections-impot-prealable.md`, `split`), écrite par bmad-create-story le
 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 rédigée, en validation, non développée).
@@ -394,7 +394,7 @@ code. Test e2e de la route : `acquisitionCodeId` d'un compte en IPI. Vitest : or
 **AC-16 — L'écran des codes et ses tests.** `vat-codes.rules.ts` (AC-12). L'affichage du chiffre
 (`formBoxDisplay`, `vat-codes-labels.ts:99`) montre, pour une acquisition, le chiffre de la dette à la date **et** le
 chiffre de déduction (clé neuve `vat-codes-form-box-acquisition` à variables `$box` et `$deduction`, quatre
-catalogues : « { $box } aujourd'hui, déduction au { $deduction } ») au lieu du seul « 400 — … » ; sans `atDate`, une
+catalogues : « { $box } aujourd'hui, déduction au { $deduction } ») au lieu du seul « 400 — … » ; sans `atDate`, ou avec un `atDate` dont `formBox` est nul (aucun taux à la date), une
 seconde clé neuve `vat-codes-form-box-acquisition-by-rate` à variable `$deduction` (« chiffre déduit du taux à la
 date, déduction au { $deduction } ») ; `formBoxDisplay` reçoit pour cela le genre (`kind`) du code, qu'il ne lit pas
 aujourd'hui (signature `{ formBox, atDate }`, `:99-102`). Le libellé d'option du sélecteur (`libelleOption`,
@@ -449,7 +449,7 @@ passage de la saisie d'une acquisition, avec la proposition (AC-15). Gardes de t
 - [ ] T5 — Tests e2e (AC-8).
 - [ ] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n`, deux titres (AC-10).
 - [ ] T7 — Gates au dernier commit de code (et nextest complète déjà jouée à la fin de T12, § Dérogation) : `cargo fmt`,
-  clippy du workspace, nextest **complète** (`kesh-core`, dont dépend tout le workspace ; et `kesh-db`, que T10 touche), gate frontend (`front.sh` : les tests du frontend
+  clippy du workspace, nextest **complète** (`kesh-core`, dont dépend tout le workspace ; et `kesh-db`, que T8 (constructions) et T10 touchent), gate frontend (`front.sh` : les tests du frontend
   lisent les catalogues de `kesh-i18n`, que T6 touche, et T12 touche l'écran des codes), E2E partiel des specs
   touchées par T12 (`vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`, `e2e.sh`) ;
   `grep -nE "\b4(00|05|10|15|20)\b"` du code de production ajouté au Dev Agent Record (AC-1, AC-11).
@@ -563,7 +563,8 @@ d'abord proposé (partie B en fille 83-4c, C-4a-3) n'est **pas** retenu : décis
   T8, T9, T10 et T11, **nextest ciblée par paquet** (`-p kesh-core` à T8 et T9 ; `-p kesh-db` à T10, dont
   `binary(vat_codes_repository)` ; `-p kesh-api` à T11, hors gardes du jeu nommées) — un filtre `binary(…)` sans `-p`
   compile et lance tout le workspace ; la nextest **complète** — imposée par
-  `kesh-db` — et le gate frontend se jouent à la fin de **T12** (premier état où tout le jeu est cohérent), puis au dernier
+  `kesh-db`, que T8 touche déjà (`code_lu`, appel de `proposer_code` : constructions seules, sans comportement) comme T10 —
+  et le gate frontend se jouent à la fin de **T12** (premier état où tout le jeu est cohérent), puis au dernier
   commit de code (T7). Rien n'est exigé vert avant que les quatre moitiés du changement du jeu (règle, catalogue, catalogues
   de textes, miroir) soient posées.
 - **Risque accepté** : une revue de code plus large ; elle se mène par partie (B, puis A), chacune avec ses AC, et la
@@ -828,3 +829,20 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   reprendre par d'autres fiches : 83-1b — toute construction de `CodeDuFormulaire` hors de `kesh-core` lira `form_box` de
   `CodeLu` (déjà signalé en P5). Choix : aucun neuf. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-4a-validate-p6.md`.
   Statut `drafted` (un MEDIUM rendu : passe suivante requise).
+- 2026-12-06 — **Validation P7 (ciblée sur la P6)** (passe ciblée, modèle A ; une seule lentille : les remédiations du commit
+  `890188df5`, relues au code de la tête et au développement de 83-1a, `e83-1a` au commit `9adfd620a`) : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation, tous remédiés. Justes au code : sites de construction de `CodeLu`
+  (`vat_lines_tests.rs:55`, `:73`, `kesh-db … vat_lines.rs:54`, `vat_form_generateur.rs:96`), de `Proposition`
+  (`vat_lines.rs:191`, `:225`, `vat_lines_tests.rs:199`) et d'`EntreeProposition` (`kesh-db … vat_lines.rs:172`,
+  `vat_lines_tests.rs:189`) — aucun autre dans `kesh-api`, `kesh-seed` ni les tests d'intégration, et rattachés à T8 ;
+  `CodeDuFormulaire` (`vat_form_generateur.rs:91`, `vat_form_tests.rs:45`, lectures `vat_form.rs:1130`, `:1216`), tous dans
+  `kesh-core` et rattachés à T9 ; catalogue du générateur statique (acquisitions sans chiffre : T8 ne rougit pas ses
+  propriétés avant T9) ; `FormBoxDerived` sans usage de compilation hors `kesh-core` (`routes/vat_codes.rs:1024` est un test
+  qui lit le message, inventorié à l'AC-12) ; `vat_form.rs:1328-1331` ; `vat-codes-labels.ts:103`. LOW : (1) T8 touche
+  désormais `kesh-db` (`code_lu`, `proposer_code`), ce que T7 et la dérogation ne disaient que de T10 : la nextest complète
+  de `kesh-db` reste reportée à T12 (elle ne peut être verte avant), le texte le dit ; (2) AC-16 : l'affichage d'une
+  acquisition dans les cas `atDate` présent à `formBox` nul n'était pas nommé : il prend la seconde clé. Valeurs grepées
+  (`que T10 touche`, `imposée par`, `binary(`, `1327`, `comme avant`) : seules restent les entrées historiques du Change Log.
+  À reprendre par d'autres fiches : rien de neuf (83-1b, `CodeDuFormulaire` lu de `CodeLu`, déjà signalé). Choix : aucun
+  neuf. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-4a-validate-p7.md`. Aucun finding au-dessus de LOW : validation
+  terminée, statut `ready-for-dev`.
