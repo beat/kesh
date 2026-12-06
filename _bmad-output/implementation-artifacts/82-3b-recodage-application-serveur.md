@@ -1,6 +1,6 @@
 # Story 82-3b : Recodage — les lignes sans code, proposées puis recodées par lots (serveur)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -757,11 +757,74 @@ API : `GET /api/v1/vat-recoding/lines`,
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (bmad-dev-story, mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/` : `e823b-clippy1..4.log`, `e823b/complet1.log` (nextest
+complète, premier passage, 10 rouges corrigés), `e823b/cible1.log`, `e823b/cible2.log` (page bornée et mesure du lot
+plein), `e823b/final.log` (nextest finale), `e823b/final/` (gate frontend), `e823b/e2e-final/` (E2E partiel),
+`e823b-final.out` (résumé).
 
 ### Completion Notes List
 
+- **Tests d'abord** : les tests de `premiere_annee_assujettie_reglee` ont été constatés rouges (compilation refusée,
+  fonction absente) avant le code ; **écart** : ceux de `vat_recoding.rs` (kesh-core), du dépôt et de l'API ont été
+  écrits en même temps que le code, puis vus rouges au premier passage de la nextest complète (`complet1.log` : 3 e2e
+  du lot et la page bornée rouges, corrigés côté tests — colonne `actor_api_key_id`, doublon probable de montage).
+- **AC-1** : `premiere_annee_assujettie_reglee` (`kesh-core/src/accounting/vat_settings.rs`) ; module pur
+  `kesh-core/src/accounting/vat_recoding.rs` (`attribuer_groupes`, `raison_d_ecriture` et `FaitsEcriture`,
+  `classer_candidate`, `RaisonSansProposition` et sa forme JSON) ; 20 tests unitaires. Pièces réemployées par 82-4 :
+  `kesh-db/src/repositories/vat_recoding.rs` (lecture, aperçu, `appliquer_lot` générique sur l'élément par le trait
+  `GesteDeLot`, `refus_d_element` exhaustif sans `_`, bornes `MAX_RECODING_*`), `screen_freeze_facts_many`
+  (`journal_entries.rs`), `kesh-api/src/routes/vat_recoding.rs` (formes JSON, `FailedRecoding`, `reponse_de_lot`
+  générique) et `errors::details_d_element`.
+- **AC-2 / AC-3** : `GET /api/v1/vat-recoding/lines` — une transaction de lecture, aucun verrou (test
+  `la_lecture_d_une_page_ne_tient_aucun_verrou`), requêtes en nombre borné (test `une_page_lit_en_un_nombre_borne_de_requetes`,
+  compteur `Questions` de la session : même nombre pour 3 et 30 écritures sur les mêmes dates — les taux se lisent une fois
+  par (juridiction, catégorie, date) distincts, la mémoire que prescrit la fiche) ; `screen_freeze_facts` réécrite sur
+  `screen_freeze_facts_many` (tests 88-2 verts sans retouche, et test d'égalité lot / unitaire).
+- **AC-4** : `POST /api/v1/vat-recoding/apply` — lot `READ COMMITTED`, sentinelle et réglages une fois,
+  `SAVEPOINT sp_<rang>`, `apply_entry_in_tx` (pas 1 à 6), le geste de 82-2a par écriture, rejeu
+  `retry_app_on_deadlock("vat_recoding::apply")` dans le corps du handler (preuve dynamique `interblocage_rejoue`).
+- **Mesure du lot plein (T4)** : 200 écritures, 1000 lignes, 20 refus de version — **5,431 s** pour
+  `innodb_lock_wait_timeout` = 50 s (test ignoré `mesure_d_un_lot_plein`, lancé une fois, `cible2.log`). Moins du
+  quart du délai : **les bornes ne baissent pas** (C-82-3b-5).
+- **`EXPLAIN` sur base synthétique de quelques dizaines de milliers de lignes : non relevé** (écart) — la fiche
+  l'attend au Dev Agent Record ; à relever à la revue ou à l'intégration (les requêtes partent de
+  `idx_journal_entries_company_date` par le filtre société et période, et des lignes par `idx_jel_entry`).
+- **AC-5** : registre des routes (`vat_recoding::apply_recoding`, `Traced`, `Rejouee` ; compteurs recomptés :
+  182 routes, 173 tracées, 35 rejouées, 186 avec les routes de test), `securite.tex` (173 des 182, 173 + 4 + 5 = 182),
+  `dates_bornes_e2e.rs` (deux sondes `from`, `to`), `dates_recues_garde.rs` (`COMPTE_CHAMPS` 84 → 86, relevé par la
+  garde), `services_motif.rs` (le `begin_read_committed` du lot), Pattern 5, `docs/api-external.md` (section, § 7,
+  § 10 — quatre lignes —, paragraphe des interblocages), `AUTRES_CODES_VAT` (+ 4, même commit que le § 10),
+  inventaire des écrivains : rien à ajouter (aucun SQL d'écriture neuf).
+- **AC-6** : quatre messages × quatre locales ; `error-vat-recoding-before-first-year` porte un sélecteur
+  (`year` ou `none`), inscrit à `SELECTEURS_RESOLUS_COTE_SERVEUR` (`kesh-i18n/src/loader.rs`) — un **cinquième crate**
+  touché pour sa garde (écart au décompte des modules, sans code de production).
+- **Gardes du dépôt rencontrées** : les tests du dépôt sont en module **en ligne** dans `vat_recoding.rs` (et non en
+  fichier `#[path]`), car `audit_acteur_garde.rs` (angle mort 2) et `chf_line_lexical.rs` lisent un fichier de `src`
+  entier comme de la production ; aucun SQL sur `vat_rates` dans les tests (garde `vat_rates_acces_garde.rs`).
+- **Écarts déclarés à la fiche** : C-82-3b-d1 à d6 du registre (trait au lieu d'une fermeture ; `sp_<rang>`,
+  identifiants ≤ 0 refusés, `READ COMMITTED` ; `from`/`to` en `Option` exigés par le handler ; curseur hexadécimal ;
+  `est_ligne_de_reevaluation` partagée et `lock_full_in_tx` `pub(crate)` ; `details_d_element`). L'équivalence de
+  méthode du test e2e est posée par SQL, non par l'API de 81-1a. Aucun manuel ni capture : aucun contrôle visible
+  (82-3c).
+- **Gates** : voir l'entrée du Change Log de fin de développement (chiffres relevés aux journaux).
+
 ### File List
+
+- `crates/kesh-core/src/accounting/mod.rs`, `vat_settings.rs`, `vat_settings_tests.rs`, `vat_recoding.rs` (neuf),
+  `vat_recoding_tests.rs` (neuf)
+- `crates/kesh-db/src/errors.rs`, `repositories/mod.rs`, `repositories/journal_entries.rs`,
+  `repositories/line_attributes.rs`, `repositories/vat_codes.rs`, `repositories/vat_recoding.rs` (neuf)
+- `crates/kesh-api/src/errors.rs`, `lib.rs`, `routes/mod.rs`, `routes/journal_entries.rs`, `routes/vat_recoding.rs` (neuf)
+- `crates/kesh-api/tests/vat_recoding_e2e.rs` (neuf), `audit_route_registry.rs`, `dates_bornes_e2e.rs`,
+  `dates_recues_garde.rs`, `services_motif.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, `crates/kesh-i18n/src/loader.rs`
+- `frontend/src/lib/features/journal-entries/vat-refusals.test.ts`
+- `docs/api-external.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, `docs/manual/fr/chapitres/administration/securite.tex`
+- `_bmad-output/implementation-artifacts/epic-82-choix-autonomes.md`, cette fiche, `sprint-status.yaml`
 
 ## Change Log
 
@@ -884,3 +947,15 @@ API : `GET /api/v1/vat-recoding/lines`,
   la garde est `frontend/src/lib/features/journal-entries/vat-refusals.test.ts:13` (`AUTRES_CODES_VAT`). **Écart déclaré**
   (leçon de la revue P1 de 82-3a, M-1, M-2, C-82-3b-d2) : `SAVEPOINT sp_<rang>` (non `sp_<entryId>`), identifiants ≤ 0
   refusés en `400`, transaction du lot en `READ COMMITTED`.
+- 2026-12-06 — **Développement terminé** (agent de développement) : T0 à T6 ; aucune migration. Branche reprise de
+  `epic/82-saisie-recodage` avant les gates finaux (`2888ad86a`, conflit de `vat-refusals.test.ts` résolu par union :
+  les sept codes de l'assistant de 82-1a et les quatre `VAT_RECODING_*`). **Gates réellement exécutés**, au dernier
+  commit de code `52194b316` : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert
+  (`e823b-clippy4.log`, avant les deux derniers commits de tests, ceux-ci repassés par la nextest) ; nextest complète
+  (place 1, base remise à zéro) **8084/8084**, 21 ignorés (`e823b/final.log`) — le premier passage
+  (`complet1.log`) rendait 10 rouges, tous de la story (gardes du dépôt et tests), corrigés ; nextest ciblée de la
+  page bornée et de la mesure du lot plein 2/2 (`cible2.log` : **5,431 s** pour 200 écritures / 1000 lignes, délai
+  d'attente 50 s) ; gate frontend : `check`, `lint-i18n-ownership`, `test:unit` **7511/7511 (423 fichiers)**, `build`
+  verts (`e823b/final/`) ; E2E partiel (aucune spec touchée ni neuve : la story n'a pas d'écran) — `smoke.spec.ts` et
+  `account-vat-defaults.spec.ts`, **3/3** (`e823b/e2e-final/`). Non exécutés : `gate-ci` et E2E complet (fin
+  d'epic) ; `EXPLAIN` sur base synthétique (écart, au Dev Agent Record). Statut `review`.
