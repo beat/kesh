@@ -1,6 +1,6 @@
 # Story 82-4a : Recodage — appariement des lignes de TVA (serveur)
 
-Status: review
+Status: done
 
 <!-- Fille de `82-4-recodage-appariement-tva.md` (mère `split`, 2026-12-05, choix C-82-4-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -791,3 +791,11 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e824a/` : `cible1.l
   copie. Gates : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; nextest ciblée
   kesh-core (appariement, `vat_lines`) 96/96 ; **nextest complète** (place 1, base remise à zéro) **8153/8153**, 21
   ignorés. Frontend et E2E non relancés (aucun fichier du frontend ni de l'écran touché).
+- 2026-12-07 — **Revue de code P2** (passe complète braquée sur `b21269381`, modèle B). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 1 LOW**. (L1) aucun test n'épingle l'ordre « `version` avant la borne basse » de l'appariement
+  (`version_perimee_avant_le_recalcul` ne teste que « avant le recalcul ») : **limite assumée**, ajoutée à C-82-4a-11
+  ci-dessous — l'ordre entre ces deux refus n'a d'effet que sur le code d'erreur rendu, jamais sur les livres.
+  Remédiation hors code de production (cette entrée). **Boucle de revue close** : P1 0/0/1/6 → P2 0/0/0/1. Gates du
+  dernier commit de code (`b21269381`) : nextest complète 8153/8153, clippy workspace vert. Statut : **`done`**.
+  *Complément à C-82-4a-11 (2026-12-07)* : l'ordre « `version` avant la borne basse » n'est épinglé par aucun test ;
+  le permuter changerait le seul code rendu pour une écriture à la fois périmée et antérieure à la borne.
