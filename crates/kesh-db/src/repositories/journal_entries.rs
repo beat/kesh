@@ -154,6 +154,16 @@ fn take_controlled_currencies(
     }
 }
 
+/// La ligne, déjà lue, est-elle une ligne de **réévaluation** de change ? Le
+/// critère de [`has_revaluation_line`] (`BINARY rate_source = 'revaluation'`,
+/// comparaison à l'octet), en Rust — partagé par le geste « attributs de
+/// ligne » (82-2a) et la liste du recodage (Story 82-3b, AC-2), qui lisent les
+/// lignes avant de juger.
+pub(crate) fn est_ligne_de_reevaluation(l: &JournalEntryLine) -> bool {
+    l.rate_source.as_deref()
+        == Some(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
+}
+
 /// L'écriture porte-t-elle une ligne de réévaluation (Story 37-3a, AC-7) ?
 async fn has_revaluation_line(
     conn: &mut sqlx::MySqlConnection,
@@ -2065,26 +2075,66 @@ async fn screen_freeze_facts(
     company_id: i64,
     id: i64,
 ) -> Result<(GelFacts, NaiveDate, Vec<i64>), DbError> {
-    let row: Option<(String, NaiveDate, String, NaiveDate)> = sqlx::query_as(
-        "SELECT fy.status, fy.start_date, fy.name, je.entry_date \
+    screen_freeze_facts_many(conn, company_id, &[id])
+        .await?
+        .remove(&id)
+        .ok_or(DbError::NotFound)
+}
+
+/// Les faits d'écran d'une écriture : ses faits de gel, sa date et les
+/// comptes de ses lignes ([`screen_freeze_facts_many`]).
+pub(crate) type FaitsEcran = (GelFacts, NaiveDate, Vec<i64>);
+
+/// [`screen_freeze_facts`] **en lot** (Story 82-3b, AC-3) : les faits d'écran
+/// de plusieurs écritures en un **nombre borné** de requêtes, quel que soit le
+/// nombre d'écritures — les écritures et leurs exercices (une requête),
+/// l'exercice postérieur clos **par exercice ouvert distinct**, la borne des
+/// livres (une), les comptes des lignes (une), les bornes de gel de tous ces
+/// comptes (une, [`super::accounts::freeze_bounds_in_tx`] en
+/// [`Lecture::Conseil`]). Sans verrou, dans la transaction de lecture de
+/// l'appelant ; scopé par société. Une écriture absente (ou d'une autre
+/// société) manque au résultat. Les faits de chaque écriture sont **ceux**
+/// de la lecture unitaire : bornes des seuls comptes de ses lignes.
+pub(crate) async fn screen_freeze_facts_many(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entry_ids: &[i64],
+) -> Result<std::collections::HashMap<i64, FaitsEcran>, DbError> {
+    use std::collections::HashMap;
+    let mut ids = entry_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let marques = vec!["?"; ids.len()].join(", ");
+    let sql = format!(
+        "SELECT je.id, fy.id, fy.status, fy.start_date, fy.name, je.entry_date \
          FROM journal_entries je \
          JOIN fiscal_years fy ON fy.id = je.fiscal_year_id AND fy.company_id = je.company_id \
-         WHERE je.id = ? AND je.company_id = ?",
-    )
-    .bind(id)
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    let (fy_status, fy_start, fy_name, entry_date) = row.ok_or(DbError::NotFound)?;
-    let closed = fy_status == "Closed";
-    let later_closed = if closed {
-        None
-    } else {
-        super::fiscal_years::find_later_closed(&mut *conn, company_id, fy_start)
+         WHERE je.company_id = ? AND je.id IN ({marques})"
+    );
+    type Ligne = (i64, i64, String, NaiveDate, String, NaiveDate);
+    let mut q = sqlx::query_as::<_, Ligne>(&sql).bind(company_id);
+    for id in &ids {
+        q = q.bind(id);
+    }
+    let ecritures = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    if ecritures.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    // L'exercice postérieur clos, une lecture par exercice ouvert distinct.
+    let mut posterieurs: HashMap<i64, Option<(i64, String)>> = HashMap::new();
+    for (_, fy_id, status, start, _, _) in &ecritures {
+        if status == "Closed" || posterieurs.contains_key(fy_id) {
+            continue;
+        }
+        let later = super::fiscal_years::find_later_closed(&mut *conn, company_id, *start)
             .await?
-            .map(|later| (later.id, later.name))
-    };
+            .map(|later| (later.id, later.name));
+        posterieurs.insert(*fy_id, later);
+    }
     let books_locked_through: Option<NaiveDate> =
         sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
             .bind(company_id)
@@ -2092,28 +2142,59 @@ async fn screen_freeze_facts(
             .await
             .map_err(map_db_error)?
             .flatten();
-    let comptes: Vec<i64> =
-        sqlx::query_scalar("SELECT account_id FROM journal_entry_lines WHERE entry_id = ?")
-            .bind(id)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(map_db_error)?;
-    let accounts =
-        super::accounts::freeze_bounds_in_tx(conn, company_id, &comptes, Lecture::Conseil).await?;
-    Ok((
-        GelFacts {
-            fiscal_year: Some(FiscalYearFact {
-                closed,
-                name: Some(fy_name),
-            }),
-            later_closed,
-            books_locked_through,
-            accounts,
-            vat_returns_filed: Vec::new(),
-        },
-        entry_date,
-        comptes,
-    ))
+    let presentes: Vec<i64> = ecritures.iter().map(|e| e.0).collect();
+    let sql = format!(
+        "SELECT entry_id, account_id FROM journal_entry_lines WHERE entry_id IN ({})",
+        vec!["?"; presentes.len()].join(", ")
+    );
+    let mut q = sqlx::query_as::<_, (i64, i64)>(&sql);
+    for id in &presentes {
+        q = q.bind(id);
+    }
+    let mut comptes_par_ecriture: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (entry_id, account_id) in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
+        comptes_par_ecriture
+            .entry(entry_id)
+            .or_default()
+            .push(account_id);
+    }
+    let tous: Vec<i64> = comptes_par_ecriture.values().flatten().copied().collect();
+    let bornes =
+        super::accounts::freeze_bounds_in_tx(conn, company_id, &tous, Lecture::Conseil).await?;
+
+    let mut out = HashMap::with_capacity(ecritures.len());
+    for (id, fy_id, status, _, fy_name, entry_date) in ecritures {
+        let closed = status == "Closed";
+        let comptes = comptes_par_ecriture.remove(&id).unwrap_or_default();
+        let accounts = bornes
+            .iter()
+            .filter(|(a, _, _)| comptes.contains(a))
+            .cloned()
+            .collect();
+        let later_closed = if closed {
+            None
+        } else {
+            posterieurs.get(&fy_id).cloned().flatten()
+        };
+        out.insert(
+            id,
+            (
+                GelFacts {
+                    fiscal_year: Some(FiscalYearFact {
+                        closed,
+                        name: Some(fy_name),
+                    }),
+                    later_closed,
+                    books_locked_through,
+                    accounts,
+                    vat_returns_filed: Vec::new(),
+                },
+                entry_date,
+                comptes,
+            ),
+        );
+    }
+    Ok(out)
 }
 
 /// **Motif d'écran et permission** (Story 15-8a, D8 ; Story 88-2, AC-6) :

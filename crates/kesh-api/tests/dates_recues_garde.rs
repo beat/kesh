@@ -607,8 +607,10 @@ fn l_inventaire_n_est_pas_vide() {
 /// exception de classe B ; 79 sur la branche de l'Epic 88, depuis 75) ; 80 sur la
 /// branche de l'Epic 81 depuis la Story 81-1c (`ListVatCodesQuery::date`, requête,
 /// bornée par `dates_recues::date_opt`, comme `ListVatRatesQuery::date`) ; 84 à la
-/// fusion de la 81-1c dans la branche de l'Epic 82 (83 + 1), relevé par la garde.
-const COMPTE_CHAMPS: usize = 84;
+/// fusion de la 81-1c dans la branche de l'Epic 82 (83 + 1), relevé par la garde ;
+/// 86 depuis la Story 82-3b (`RecodingLinesQuery::from` et `::to`, requête, bornées
+/// par `dates_recues::date_opt`), relevé par la garde.
+const COMPTE_CHAMPS: usize = 86;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

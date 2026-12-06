@@ -549,11 +549,11 @@ journal-entries-reverse-next-year-reason-closed = Das folgende Geschäftsjahr �
 journal-entries-delete-blocked-reversed = Diese Buchung wurde storniert: Sie kann weder geändert noch gelöscht werden.
 journal-entries-edit-conflict = Diese Buchung wurde inzwischen geändert: Die Detailansicht wurde neu geladen.
 journal-entries-line-account-unusable = Konto archiviert oder nicht bebuchbar — bitte ersetzen
-journal-entries-modify-blocked-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist abgeschlossen: Sie kann nicht mehr geändert werden. Korrigieren Sie sie durch eine Stornobuchung.
-journal-entries-modify-blocked-later-fiscal-year-closed = Das spätere Geschäftsjahr { $name } ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält diese Buchung: Sie bleibt fixiert, solange es abgeschlossen ist. Korrigieren Sie sie durch eine Stornobuchung; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
+journal-entries-modify-blocked-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist abgeschlossen: Ihre Beträge bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
+journal-entries-modify-blocked-later-fiscal-year-closed = Das spätere Geschäftsjahr { $name } ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält diese Buchung: Ihre Beträge bleiben fixiert, solange es abgeschlossen ist. Korrigieren Sie sie durch eine Stornobuchung; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
 error-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält alles, was ihm vorangeht: Eine Buchung vor seinem Beginn kann weder erfasst noch geändert oder gelöscht werden, solange es abgeschlossen ist. Eine bestehende Buchung wird durch eine Stornobuchung korrigiert; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
-journal-entries-modify-blocked-period-locked = Die Periode ist bis zum { $date } gesperrt: Diese Buchung, datiert in der Periode, bleibt fixiert. Korrigieren Sie sie durch eine Stornobuchung.
-journal-entries-modify-blocked-detached-settlement = Diese Zahlung gehört zu einer stornierten Lieferantenrechnung: Das Geld ist abgeflossen, sie bleibt unveränderlich. Korrigieren Sie sie durch eine Stornobuchung.
+journal-entries-modify-blocked-period-locked = Die Periode ist bis zum { $date } gesperrt: Die Beträge dieser Buchung, datiert in der Periode, bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
+journal-entries-modify-blocked-detached-settlement = Diese Zahlung gehört zu einer stornierten Lieferantenrechnung: Das Geld ist abgeflossen, ihre Beträge bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-lettered = Diese Buchung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf.
 journal-entries-period-locked = Die Buchungen sind bis zum { $lockedThrough } gesperrt; diese ist auf den { $attempted } datiert.
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
@@ -567,7 +567,7 @@ journal-entries-freeze-vat-return-filed = Eine eingereichte MWST-Abrechnung deck
 journal-entries-freeze-account-full = Das Konto { $account } ist bis zum { $date } vollständig gesperrt.
 journal-entries-freeze-period-locked = Die Periode ist bis zum { $date } gesperrt.
 journal-entries-freeze-account-amounts = Die Beträge des Kontos { $account } sind bis zum { $date } gesperrt.
-journal-entries-freeze-remaining-attributes = Nur Journal, Text und analytische Konten bleiben änderbar: Hier wird nichts gelöscht oder verschoben.
+journal-entries-freeze-remaining-attributes = Nur Journal, Text, MWST-Code und analytische Konten bleiben änderbar: Hier wird nichts gelöscht oder verschoben.
 journal-entries-freeze-remaining-read-only = Die Buchung ist schreibgeschützt.
 journal-entries-freeze-others = Ausserdem:
 journal-entries-form-amounts-frozen = Die Beträge dieser Buchung sind gesperrt: Datum, Konten, Beträge und Zeilen sind nicht änderbar; Journal, Text und analytische Konten bleiben änderbar.
@@ -4990,6 +4990,14 @@ error-vat-line-base-line-on-vat-account = Zeile { $line }: Eine Basiszeile wird 
 error-vat-line-sale-code-on-expense-debit = Zeile { $line }: Ein Verkaufscode wird nicht im Soll eines Aufwandkontos verwendet.
 error-vat-line-group-mixed-codes = Gruppe { $group }, Zeile { $line }: Die Zeilen einer Gruppe tragen denselben MWST-Code.
 error-vat-line-tax-line-without-base = Gruppe { $group }, Zeile { $line }: Die MWST-Zeile einer Gruppe ohne Basiszeile muss ihre Basis angeben (baseAmount).
+# Story 82-3b — die Nachcodierung der Zeilen ohne MWST-Code (Ablehnungen des Servers).
+error-vat-recoding-before-first-year = { $year ->
+    [none] Kein MWST-Jahr ist eingerichtet: Richten Sie zuerst ein Jahr unter Einstellungen → MWST ein.
+   *[other] Die Nachcodierung beginnt am 1. Januar { $year }, dem ersten eingerichteten MWST-Jahr: Wählen Sie einen Zeitraum ab diesem Datum.
+}
+error-vat-recoding-line-already-coded = Diese Zeile trägt bereits einen MWST-Code: Sie wird hier nicht nachcodiert.
+error-vat-recoding-received-mode = Das Jahr wird nach vereinnahmten Entgelten abgerechnet: Seine Buchungen werden hier nicht nachcodiert.
+error-vat-recoding-net-rate-vat-line = Bei Saldo- oder Pauschalsteuersatz wird eine Buchung mit einer MWST-Zeile zuerst berichtigt: Ändern Sie sie, dann codieren Sie sie nach.
 
 ## Story 82-1a (Epic 82, #396) — Ablehnungen des MWST-Assistenten
 ## (POST /journal-entries/vat-assistant). Die Meldungen `-line-*` übernehmen jene
@@ -5434,3 +5442,29 @@ reconciliation-failed-vat-account-recoverable-not-configured = Kein Vorsteuerkon
 reconciliation-failed-vat-account-recoverable-wrong-role = Das festgelegte Vorsteuerkonto hat nicht die Rolle eines Vorsteuerkontos: Ein Administrator muss unter Administration → Fakturierung eines festlegen, oder wählen Sie «Keine» als MWST-Code.
 reconciliation-failed-vat-account-recoverable-unusable = Das festgelegte Vorsteuerkonto ist archiviert oder nicht bebuchbar: Ein Administrator muss unter Administration → Fakturierung ein anderes festlegen, oder wählen Sie «Keine» als MWST-Code.
 reconciliation-failed-vat-account-recoverable = Das Vorsteuerkonto ist nicht verwendbar: Ein Administrator muss es unter Administration → Fakturierung festlegen, oder wählen Sie «Keine» als MWST-Code.
+
+# Story 82-2b — « Attribute ändern » auf dem Blatt einer Buchung.
+journal-entries-line-attributes-open = Attribute ändern
+journal-entries-line-attributes-remaining = Die Beträge sind nicht mehr änderbar; was die Buchung noch korrigieren lässt (MWST-Code, deklarierte Grundlage, Text, analytische Konten), korrigieren Sie mit « Attribute ändern ».
+journal-entries-line-attributes-saved = Attribute der Buchung gespeichert
+journal-entries-line-attributes-title = Attribute der Buchung Nr. { $number } ändern
+journal-entries-line-attributes-intro = Konten, Beträge und Datum ändern sich nicht: Hier werden nur MWST-Code, deklarierte Grundlage, analytische Konten und Text korrigiert.
+journal-entries-line-attributes-admin-only = Nur eine Administratorin oder ein Administrator kann die Attribute einer Buchung einer abgeschlossenen Periode ändern.
+journal-entries-line-attributes-owned = Text und analytische Konten dieser Buchung lassen sich hier nicht ändern: Sie gehört zu einem Beleg oder einem Abgleich oder ist mit einer Stornierung verbunden. Das analytische Konto eines Belegs ändern Sie am Beleg, wenn er es anbietet.
+journal-entries-line-attributes-accounts-unavailable = Die Konten konnten nicht geladen werden: Laden Sie die Seite neu, um die MWST zu korrigieren.
+journal-entries-line-attributes-codes-loading = MWST-Codes werden geladen…
+journal-entries-line-attributes-codes-error = Die MWST-Codes konnten nicht geladen werden.
+journal-entries-line-attributes-retry = Erneut versuchen
+journal-entries-line-attributes-status-unreadable = Die MWST-Einstellung des Datums konnte nicht gelesen werden: Der Server prüft die Codes beim Speichern.
+journal-entries-line-attributes-description = Text
+journal-entries-line-attributes-debit = Soll { $amount }
+journal-entries-line-attributes-credit = Haben { $amount }
+journal-entries-line-attributes-group = Gruppe { $group }
+journal-entries-line-attributes-project-label = Analytisches Konto, Zeile { $n }
+journal-entries-line-attributes-project-none = — Kein analytisches Konto
+journal-entries-line-attributes-warning-title = Abgeschlossenes Geschäftsjahr oder gesperrte Periode
+journal-entries-line-attributes-warning-fiscal-years = Abgeschlossenes Geschäftsjahr: { $names }.
+journal-entries-line-attributes-warning-locked = Buchungen gesperrt bis zum { $date }.
+journal-entries-line-attributes-warning-body = Diese Buchung gehört zu einer abgeschlossenen Periode: Bestätigen Sie, um ihre Attribute zu ändern.
+journal-entries-line-attributes-confirm = Bestätigen
+journal-entries-line-attributes-save = Speichern

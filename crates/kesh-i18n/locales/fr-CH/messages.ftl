@@ -543,11 +543,11 @@ journal-entries-reverse-next-year-reason-closed = L’exercice suivant, « { $na
 journal-entries-delete-blocked-reversed = Cette écriture a été contre-passée : elle ne peut plus être modifiée ni supprimée.
 journal-entries-edit-conflict = Cette écriture a été modifiée entre-temps : la fiche a été rechargée.
 journal-entries-line-account-unusable = Compte archivé ou non imputable — à remplacer
-journal-entries-modify-blocked-fiscal-year-closed = L’exercice de cette écriture est clôturé : elle est figée. Corrigez-la par une contre-passation.
-journal-entries-modify-blocked-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
+journal-entries-modify-blocked-fiscal-year-closed = L’exercice de cette écriture est clôturé : ses montants restent figés. Corrigez-les par une contre-passation.
+journal-entries-modify-blocked-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : ses montants restent figés tant qu’il l’est. Corrigez-les par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
 error-later-fiscal-year-closed = L’exercice « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
-journal-entries-modify-blocked-period-locked = La période est verrouillée jusqu’au { $date } : cette écriture, datée dans la période, reste figée. Corrigez-la par une contre-passation.
-journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, il reste figé. Corrigez-le par une contre-passation.
+journal-entries-modify-blocked-period-locked = La période est verrouillée jusqu’au { $date } : les montants de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.
+journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, ses montants restent figés. Corrigez-les par une contre-passation.
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
 journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lockedThrough } ; celle-ci est datée du { $attempted }.
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
@@ -561,7 +561,7 @@ journal-entries-freeze-vat-return-filed = Un décompte de TVA déposé couvre ce
 journal-entries-freeze-account-full = Le compte { $account } est gelé complètement jusqu’au { $date }.
 journal-entries-freeze-period-locked = La période est verrouillée jusqu’au { $date }.
 journal-entries-freeze-account-amounts = Les montants du compte { $account } sont gelés jusqu’au { $date }.
-journal-entries-freeze-remaining-attributes = Seuls le journal, le libellé et les comptes analytiques restent modifiables : on n’y supprime ni ne déplace rien.
+journal-entries-freeze-remaining-attributes = Seuls le journal, le libellé, le code TVA et les comptes analytiques restent modifiables : on n’y supprime ni ne déplace rien.
 journal-entries-freeze-remaining-read-only = L’écriture est en lecture seule.
 journal-entries-freeze-others = Aussi :
 journal-entries-form-amounts-frozen = Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé et les comptes analytiques restent modifiables.
@@ -5072,6 +5072,14 @@ error-vat-line-base-line-on-vat-account = Ligne { $line } : une ligne de base ne
 error-vat-line-sale-code-on-expense-debit = Ligne { $line } : un code de vente ne s’emploie pas au débit d’un compte de charges.
 error-vat-line-group-mixed-codes = Groupe { $group }, ligne { $line } : les lignes d’un même groupe portent le même code TVA.
 error-vat-line-tax-line-without-base = Groupe { $group }, ligne { $line } : la ligne de TVA d’un groupe sans ligne de base doit déclarer sa base (baseAmount).
+# Story 82-3b — le recodage des lignes sans code TVA (refus du serveur).
+error-vat-recoding-before-first-year = { $year ->
+    [none] Aucune année de TVA n’est réglée : réglez d’abord une année dans Paramètres → TVA.
+   *[other] Le recodage commence au 1er janvier { $year }, première année de TVA réglée : choisissez une période à partir de cette date.
+}
+error-vat-recoding-line-already-coded = Cette ligne porte déjà un code TVA : elle ne se recode pas ici.
+error-vat-recoding-received-mode = L’année est décomptée selon les contre-prestations reçues : ses écritures ne se recodent pas ici.
+error-vat-recoding-net-rate-vat-line = En TDFN ou au taux forfaitaire, une écriture qui porte une ligne de TVA se corrige d’abord : modifiez-la, puis recodez-la.
 
 ## Story 82-1a (Epic 82, #396) — refus de l’assistant de TVA
 ## (POST /journal-entries/vat-assistant). Les messages `-line-*` reprennent ceux
@@ -5521,3 +5529,29 @@ reconciliation-failed-vat-account-recoverable-not-configured = Aucun compte d’
 reconciliation-failed-vat-account-recoverable-wrong-role = Le compte d’impôt préalable désigné n’a pas le rôle de compte d’impôt préalable : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.
 reconciliation-failed-vat-account-recoverable-unusable = Le compte d’impôt préalable désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.
 reconciliation-failed-vat-account-recoverable = Le compte d’impôt préalable n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.
+
+# Story 82-2b — « Modifier les attributs » sur la fiche d'une écriture.
+journal-entries-line-attributes-open = Modifier les attributs
+journal-entries-line-attributes-remaining = Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».
+journal-entries-line-attributes-saved = Attributs de l’écriture enregistrés
+journal-entries-line-attributes-title = Modifier les attributs de l’écriture n° { $number }
+journal-entries-line-attributes-intro = Les comptes, les montants et la date ne changent pas : seuls le code TVA, la base déclarée, les comptes analytiques et le libellé se corrigent ici.
+journal-entries-line-attributes-admin-only = Seul un Administrateur peut modifier les attributs d’une écriture d’une période close.
+journal-entries-line-attributes-owned = Le libellé et les comptes analytiques de cette écriture ne se changent pas ici : elle appartient à une pièce ou à un rapprochement, ou elle est liée à une contre-passation. Le compte analytique d’une pièce se change depuis la pièce, quand elle l’offre.
+journal-entries-line-attributes-accounts-unavailable = Les comptes n’ont pas pu être chargés : rechargez la page pour corriger la TVA.
+journal-entries-line-attributes-codes-loading = Chargement des codes TVA…
+journal-entries-line-attributes-codes-error = Les codes TVA n’ont pas pu être chargés.
+journal-entries-line-attributes-retry = Réessayer
+journal-entries-line-attributes-status-unreadable = Le réglage TVA de la date n’a pas pu être lu : le serveur jugera les codes à l’enregistrement.
+journal-entries-line-attributes-description = Libellé
+journal-entries-line-attributes-debit = Débit { $amount }
+journal-entries-line-attributes-credit = Crédit { $amount }
+journal-entries-line-attributes-group = Groupe { $group }
+journal-entries-line-attributes-project-label = Compte analytique, ligne { $n }
+journal-entries-line-attributes-project-none = — Aucun compte analytique
+journal-entries-line-attributes-warning-title = Exercice clos ou période verrouillée
+journal-entries-line-attributes-warning-fiscal-years = Exercice clos : { $names }.
+journal-entries-line-attributes-warning-locked = Écritures verrouillées jusqu’au { $date }.
+journal-entries-line-attributes-warning-body = Cette écriture appartient à une période close : confirmez pour en modifier les attributs.
+journal-entries-line-attributes-confirm = Confirmer
+journal-entries-line-attributes-save = Enregistrer

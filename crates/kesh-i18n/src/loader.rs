@@ -383,12 +383,19 @@ mod tests {
     ///
     /// `error-line-attributes-closed-period` (Story 82-2a) l'est par la même
     /// fonction, généralisée, avec le même argument.
+    ///
+    /// `error-vat-recoding-before-first-year` (Story 82-3b) l'est par
+    /// `vat_recoding_db_refusal` de `kesh-api/src/errors.rs`, via `t_args` avec
+    /// `year` (l'année en texte, ou `none` sans année réglée) : le client lit
+    /// `err.message`, ou, dans `failed[]`, le code et `details` (82-3c traduit
+    /// par sa propre table), jamais cette clé.
     const SELECTEURS_RESOLUS_COTE_SERVEUR: &[&str] = &[
         "contact-payment-terms-days-label",
         "error-account-not-postable",
         "error-designated-account-not-postable",
         "error-line-attributes-closed-period",
         "error-project-reassignment-closed-period",
+        "error-vat-recoding-before-first-year",
     ];
 
     /// Les clés d'un `.ftl` dont la valeur contient une expression **`select`**.

@@ -434,6 +434,23 @@ pub fn couverture(inscriptions: &[Inscription], year: i32) -> Couverture {
     }
 }
 
+/// **La première année assujettie réglée** (Story 82-3b, AC-1) : la plus petite
+/// année réglée (`annees`) dont au moins un jour est couvert par une
+/// inscription ([`couverture`] vaut [`Couverture::Full`] ou
+/// [`Couverture::Partial`]) ; `None` si aucune. C'est la borne basse du
+/// recodage des écritures sans code TVA (conception § 8, point 2 ; § 11,
+/// risque 7 : la concordance se borne aux années assujetties réglées).
+pub fn premiere_annee_assujettie_reglee(
+    inscriptions: &[Inscription],
+    annees: &[ReglageAnnee],
+) -> Option<i32> {
+    annees
+        .iter()
+        .map(|a| a.year)
+        .filter(|y| couverture(inscriptions, *y) != Couverture::None)
+        .min()
+}
+
 /// Où s'arrête un décompte de périodes complètes (AC-5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArretDecompte {

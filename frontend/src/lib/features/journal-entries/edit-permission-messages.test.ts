@@ -1,8 +1,14 @@
 // Story 88-2 (AC-7, amendé à la revue de code P1) — ce que la fiche dit des gels
 // EN PLUS du motif de `modificationBlockedBy` : la cause du gel le plus strict
-// quand le motif en dit une autre, ce qui reste permis (seulement si l'écriture
-// reste modifiable), et les autres gels en une ligne. Le motif garde la parole et
-// son remède. Le mock i18n rend le repli, variables remplacées.
+// quand le motif en dit une autre, ce qui reste permis, et les autres gels en une
+// ligne. Le motif garde la parole et son remède. Le mock i18n rend le repli,
+// variables remplacées.
+//
+// Story 82-2b (AC-1, C-82-2-25, C-82-2-31, C-82-2-32) — ce qui reste permis suit la
+// table des trois branches : (a) cause autre que le gel des montants → la phrase de
+// « Modifier les attributs » si le bouton est offert, sinon « lecture seule » ; (b) gel
+// des montants, écriture modifiable → la phrase des gels (code TVA nommé) ; (c) gel des
+// montants, écriture non modifiable → la phrase du bouton s'il est offert, sinon rien.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -89,17 +95,31 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		const n = editPermissionNotice(fiche(true, null, permission(MONTANTS, [MONTANTS])))!;
 		expect(n.cause).toContain('Les montants du compte 1000 sont gelés jusqu’au 30.06.2026');
 		expect(n.remaining).toContain(
-			'le journal, le libellé et les comptes analytiques restent modifiables'
+			'le journal, le libellé, le code TVA et les comptes analytiques restent modifiables'
 		);
 		expect(n.others).toBeNull();
+		// Branche (b) : la même phrase, bouton des attributs offert ou non.
+		expect(editPermissionNotice(fiche(true, null, permission(MONTANTS, [MONTANTS])), true)!.remaining).toBe(
+			n.remaining
+		);
 	});
 
 	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED', 'ENTRY_IS_FX_REVALUATION'] as const)(
-		'gel des montants et motif %s qui ferme « Modifier » : la cause, sans rien promettre de modifiable',
+		'gel des montants et motif %s qui ferme « Modifier », bouton non offert : la cause, sans rien promettre de modifiable',
 		(motif) => {
 			const n = editPermissionNotice(fiche(false, motif, permission(MONTANTS, [MONTANTS])))!;
 			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
 			expect(n.remaining).toBeNull();
+		}
+	);
+
+	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED'] as const)(
+		'gel des montants et motif %s, bouton des attributs offert : la phrase du bouton (C-82-2-32)',
+		(motif) => {
+			const n = editPermissionNotice(fiche(false, motif, permission(MONTANTS, [MONTANTS])), true)!;
+			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
+			expect(n.remaining).toContain('Les montants ne se modifient plus');
+			expect(n.remaining).toContain('Modifier les attributs');
 		}
 	);
 
@@ -121,10 +141,22 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		expect(n.others).toBe('Aussi : La période est verrouillée jusqu’au 31.03.2026.');
 	});
 
-	it('une pièce sous verrou de période : la cause du gel, l’écriture en lecture seule', () => {
+	it('une pièce sous verrou de période, bouton des attributs non offert : en lecture seule', () => {
 		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])))!;
 		expect(n.cause).toContain('La période est verrouillée');
 		expect(n.remaining).toBe('L’écriture est en lecture seule.');
 		expect(n.remaining).not.toContain('tout');
+	});
+
+	it('une pièce sous verrou de période, bouton offert : la phrase du bouton, non « lecture seule »', () => {
+		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])), true)!;
+		expect(n.cause).toContain('La période est verrouillée');
+		expect(n.remaining).toBe(
+			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
+		);
+	});
+
+	it('motif égal à la cause, bouton offert : rien de plus (sortie anticipée inchangée)', () => {
+		expect(editPermissionNotice(fiche(false, 'PERIOD_LOCKED', permission(VERROU, [VERROU])), true)).toBeNull();
 	});
 });

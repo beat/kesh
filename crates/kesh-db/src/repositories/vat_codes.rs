@@ -108,13 +108,34 @@ pub async fn list_equivalences_by_company(
     pool: &MySqlPool,
     company_id: i64,
 ) -> Result<Vec<VatCodeEquivalence>, DbError> {
+    list_equivalences_by_company_with(pool, company_id).await
+}
+
+/// [`list_equivalences_by_company`] dans la transaction de l'appelant (Story
+/// 82-3b, AC-3 : la page du recodage se lit dans un instantané). Même corps.
+pub async fn list_equivalences_by_company_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+) -> Result<Vec<VatCodeEquivalence>, DbError> {
+    list_equivalences_by_company_with(&mut **tx, company_id).await
+}
+
+/// Le corps partagé de [`list_equivalences_by_company`] et
+/// [`list_equivalences_by_company_in_tx`].
+async fn list_equivalences_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+) -> Result<Vec<VatCodeEquivalence>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     sqlx::query_as::<_, VatCodeEquivalence>(
         "SELECT e.id, e.code_id, e.method, e.equivalent_code_id \
          FROM vat_code_equivalences e JOIN vat_codes c ON c.id = e.code_id \
          WHERE c.company_id = ? ORDER BY e.id",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

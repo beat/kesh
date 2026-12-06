@@ -70,6 +70,11 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   (Vitest, check, build, E2E `account-vat-defaults.spec.ts` et `accounts.spec.ts`), pour ne pas doubler les runs
   lourds pendant que l'Epic 81 tient la station pour ses gates de fin d'epic. Si ce gate rougit sur 82-3a, la
   correction se fait dans l'epic avec une passe ciblée.
+- **C-82-0-15** (orchestrateur, 2026-12-07) — Un commit de remédiation qui ne touche, dans `crates/kesh-db/`, que des
+  tests et des commentaires (82-3b, `fbe40ced4`) se contente d'une nextest ciblée des binaires touchés ; la nextest
+  complète du dernier commit de code fait foi, et le gate d'intégration de l'epic la rejoue. Les stories d'écran sans
+  Rust (82-1b, 82-2b) jouent leur E2E par l'orchestrateur quand une cible cargo se libère (deux cibles de story au
+  plus sur la station).
 
 ### Choix des stories
 
@@ -104,6 +109,38 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-3a-23** — Page : `VatCodeSelect` en valeur à sens unique (`value` + `onchoose`), l'état des choix restant
   dans `vat-default-proposals.ts` (fonctions pures) ; la proposition s'affiche par `libelleOption` du code chargé à
   la date du jour. Sans effet sur le comportement.
+- **C-82-3b-d1** (développement) — La boucle de lot générique (`vat_recoding::appliquer_lot`) prend un **trait**
+  `GesteDeLot<E>` (méthode `appliquer`, `impl Future + Send`) plutôt qu'une fermeture : une fermeture qui emprunte la
+  transaction et rend un futur exige une signature à durée de vie d'ordre supérieur illisible. Équivalent permis par la
+  fiche (« ou équivalent »), réemployé par l'appariement (82-4). Réversible : refactor interne.
+- **C-82-3b-d2** (développement, leçon de la revue P1 de 82-3a, M-1 et M-2) — Écart déclaré à la fiche : les points de
+  sauvegarde se nomment par le **rang** de l'élément (`sp_<rang>`), jamais par `entryId` ; identifiants `entryId`,
+  `lineId`, `vatCodeId` nuls ou négatifs refusés en `400` de forme avant tout ; la transaction du lot s'ouvre en
+  **`READ COMMITTED`** (`kesh_db::pool::begin_read_committed`) — chaque écriture juge le dernier état validé (codes,
+  réglages relus par le geste) comme le geste seul ; aucune garde du chemin ne repose sur un verrou d'intervalle.
+- **C-82-3b-d3** (développement) — `from` et `to` de la lecture : `Option<NaiveDate>` portant `dates_recues::date_opt`,
+  exigés par le handler, qui nomme le paramètre absent (un champ non `Option` absent rend, par `routes::vat::requete`, un
+  message générique qui ne nomme rien). La garde des dates les voit comme les autres `date_opt`.
+- **C-82-3b-d4** (développement) — Le curseur opaque est l'hexadécimal de `AAAA-MM-JJ:id` (le crate de l'API n'a pas de
+  base64). Le client ne l'analyse pas. Réversible.
+- **C-82-3b-d5** (développement) — `est_ligne_de_reevaluation` (critère de `has_revaluation_line`, en Rust) vit dans
+  `journal_entries.rs`, `pub(crate)`, et sert le geste (82-2a, pas 4) et la liste (DRY) ; `lock_full_in_tx` de 82-2a
+  devient `pub(crate)` pour le pas 1 de l'application (la lecture verrouillée du geste, réemployée, non recopiée).
+- **C-82-3b-d6** (développement) — Les `details` d'un élément refusé (`FailedRecoding`) viennent de
+  `errors::details_d_element`, qui appelle les fonctions de `details` des réponses unitaires (`closed_period_details`,
+  `later_fiscal_year_details`, `account_frozen_details`, `unknown_line_details`, `fx_db_refusal`,
+  `vat_line_db_refusal`, `vat_recoding_db_refusal`), extraites de leurs réponses — aucune table recopiée.
+- **C-82-3b-d7** (revue de code P1, M-1) — Écart à la fiche (AC-3 : taux « mémorisés par couple catégorie-date ») :
+  la page lit **une fois** les périodes de taux de toutes les catégories des codes de la société pour l'intervalle de
+  ses dates (`vat_rates::periodes_des_categories`, une requête par juridiction, le prédicat de `PorteeTaux::ALaDate`
+  lié à `(au, du)`), puis résout chaque date en mémoire (`vat_rates::taux_resolu`, testé égal à
+  `find_for_category_at_date` à chaque borne). Le nombre de requêtes d'une page ne croît plus avec ses dates
+  distinctes. Alternative écartée : garder la mémoire par date et déclarer la croissance. Réversible : lecture interne.
+- **C-82-3b-d8** (revue de code P1, L-1) — Écart à la fiche (AC-4 : réglages « lus une fois sous la sentinelle ») et
+  précision de C-82-3b-d2 : les réglages de TVA se **relisent à chaque écriture** du lot (`apply_entry_in_tx`, pas 2),
+  au plus près des contrôles de 81-4b que le geste rejoue (`controler_tva_in_tx` relit le statut) ; aucun écrivain de
+  `vat_settings` ne prend la sentinelle, une lecture unique pour le lot jugeait les refus du recodage et les contrôles sur
+  deux états possibles. Coût : deux requêtes par écriture (200 au plus). Revue P2 (L-4) : la fenêtre se réduit à une écriture, elle ne disparaît pas (`controler_tva_in_tx` relit le statut, `apply_entry_in_tx` les réglages, deux lectures non verrouillées que rien ne lie) ; elle se supprimerait en passant les réglages déjà lus à `controler_tva_in_tx`. Réversible.
 
 #### Choix de développement de la 82-1b (2026-12-06, agent de développement)
 
@@ -177,6 +214,37 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (revue, acceptation, écriture lue par l'API, `vatCodeId` à travers HTTP, `null` compris) est dans
   `reconciliation-vat-rule.spec.ts` (rapprochement : vente codée, « Aucune », achat sans choix ; PayPal CHF : achat,
   code choisi). Réversible.
+
+#### Choix de développement de la 82-2b (2026-12-06, agent de développement)
+
+- **C-82-2b-1** — Rôle et groupe dérivés au choix d'un code par `applyCode` de `vat-lines.ts` (81-5a), qui appelle
+  `groupFor` et efface, comme au formulaire, la base déclarée d'un groupe que rejoint une base (C-0-12), plutôt que
+  par `groupFor` seul. Alternative : `groupFor` seul, le dialogue gardant une base déclarée que le formulaire
+  efface. Réversible : un appel.
+- **C-82-2b-2** — Le rôle affiché reprend la colonne de la fiche (81-5a) : « TVA » pour une ligne `tax`, **rien**
+  pour une base (la colonne n'a pas de libellé « Base ») ; le groupe s'affiche par une clé neuve « Groupe { $group } ».
+  Alternative : une clé « Base » (seconde clé de rôle, que la fiche excluait). Réversible : une clé.
+- **C-82-2b-3** — Deux listes de codes : la liste non datée de la fiche (81-5a) pour le prédicat du bouton, le
+  chargeur daté `CodesALaDate` du dialogue (à la date de l'écriture) pour les cellules — le prédicat ne lit que
+  `active`, que la liste datée n'apporterait pas mieux (T0, L6). Alternative : un chargeur daté pour les deux
+  (un appel de plus à l'ouverture de chaque fiche). Réversible.
+- **C-82-2b-4** — `registrationOfStatus` extrait dans `vat-code-visibility.ts` et réemployé par `VatEntry` (81-5a),
+  la fiche et le dialogue (DRY ; sans effet sur le formulaire).
+- **C-82-2b-5** — Base déclarée : champ affiché sur **toute** ligne `tax` codée du dialogue (le formulaire ne la
+  montre que sans base dans le groupe) — le dialogue corrige une donnée relue, qu'il doit montrer. Réversible.
+- **C-82-2b-6** — Dialogue en blocs par ligne (compte, débit, crédit, puis cellules), non en tableau : aucun
+  conteneur à `overflow` propre, la liste du sélecteur défile avec `Dialog.Content`. Sans effet sur le comportement.
+- **C-82-2b-7** — Projets : `listProjects(true)`, proposés les non archivés plus le projet actuel archivé de la ligne
+  (règle de `ProjectReassignDialog`).
+- **C-82-2b-8** — Capture « exercice clos » de l'E2E : réponse du `GET` simulée dans le navigateur (`page.route`),
+  comme la 36-16a — clore un exercice demande un bilan sur une base partagée ; le refus réel est éprouvé par 82-2a.
+- **C-82-2b-9** — Les phrases de l'écran disent « comptes analytiques », non « projets » (la fiche écrivait
+  « projets ») : la garde `vocabulaire-analytique.test.ts` (CR #1161) interdit « projet » dans le frontend ; la
+  phrase `journal-entries-line-attributes-remaining` devient « (code TVA, base déclarée, libellé, comptes
+  analytiques) ». Sans effet sur le comportement ; réversible.
+- **C-82-2b-10** — Sur tout compte de TVA (rôle `tax` **ou différé**), le sélecteur de code n'a pas de type de compte
+  (`isVatAccountRole`, extension de C-82-2-34 aux rôles différés) : sinon le seul code porté d'une ligne différée
+  tombait sous « Autres codes… ». Réversible : une prop.
 
 ## Questions produit
 

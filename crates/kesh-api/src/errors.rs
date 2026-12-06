@@ -2112,6 +2112,120 @@ pub enum VatAssistantRefusal {
     },
 }
 
+/// Story 82-3b (AC-4, AC-6) — statut, code, message traduit et `details` d'un
+/// refus du recodage ([`DbError::VatRecodingRefused`]) ; `None` pour toute
+/// autre variante. **Une** table pour la réponse HTTP (le `400` de la lecture
+/// hors borne, et la défense d'un refus d'élément qui s'échapperait) et pour le
+/// `failed[]` du lot ([`details_d_element`]).
+pub(crate) fn vat_recoding_db_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_db::errors::RefusRecodage as R;
+    let DbError::VatRecodingRefused(r) = e else {
+        return None;
+    };
+    Some(match r {
+        R::BeforeFirstYear { year } => {
+            let mut args = FluentArgs::new();
+            let message = match year {
+                Some(y) => {
+                    args.set("year", y.to_string());
+                    t_args(
+                        "error-vat-recoding-before-first-year",
+                        &format!(
+                            "Le recodage commence au 1er janvier {y}, première année de TVA réglée : choisissez une période à partir de cette date."
+                        ),
+                        &args,
+                    )
+                }
+                None => {
+                    args.set("year", "none");
+                    t_args(
+                        "error-vat-recoding-before-first-year",
+                        "Aucune année de TVA n’est réglée : réglez d’abord une année dans Paramètres → TVA.",
+                        &args,
+                    )
+                }
+            };
+            (
+                StatusCode::BAD_REQUEST,
+                r.code(),
+                message,
+                serde_json::json!({ "firstAssessedYear": year }),
+            )
+        }
+        R::LineAlreadyCoded { line_id } => (
+            StatusCode::CONFLICT,
+            r.code(),
+            t(
+                "error-vat-recoding-line-already-coded",
+                "Cette ligne porte déjà un code TVA : elle ne se recode pas ici.",
+            ),
+            serde_json::json!({ "lineId": line_id }),
+        ),
+        R::ReceivedMode => (
+            StatusCode::CONFLICT,
+            r.code(),
+            t(
+                "error-vat-recoding-received-mode",
+                "L’année est décomptée selon les contre-prestations reçues : ses écritures ne se recodent pas ici.",
+            ),
+            serde_json::json!({}),
+        ),
+        R::NetRateVatLine { method } => (
+            StatusCode::CONFLICT,
+            r.code(),
+            t(
+                "error-vat-recoding-net-rate-vat-line",
+                "En TDFN ou au taux forfaitaire, une écriture qui porte une ligne de TVA se corrige d’abord : modifiez-la, puis recodez-la.",
+            ),
+            serde_json::json!({ "method": method.as_str() }),
+        ),
+    })
+}
+
+/// Story 82-3b (AC-4, C-82-3b-6) — les `details` d'un **élément refusé** du lot
+/// de recodage, pris à la **même** source que la réponse d'erreur unitaire de
+/// chaque code : aucune table recopiée. `None` pour un refus sans `details`
+/// (`NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT`, `FISCAL_YEAR_CLOSED`) et pour toute
+/// variante qui n'est pas un refus d'élément.
+pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
+    match e {
+        DbError::LaterFiscalYearClosed {
+            fiscal_year_id,
+            fiscal_year_name,
+        } => Some(later_fiscal_year_details(*fiscal_year_id, fiscal_year_name)),
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => Some(account_frozen_details(
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
+        )),
+        DbError::LineAttributesClosedPeriod(exposure)
+        | DbError::LineAttributesClosedPeriodAdminOnly(exposure) => {
+            Some(closed_period_details(exposure))
+        }
+        DbError::LineAttributesUnknownLine { position } => Some(unknown_line_details(*position)),
+        DbError::EntryIsFxRevaluation => fx_db_refusal(e).map(|r| r.3),
+        DbError::VatLineRefused(_) => vat_line_db_refusal(e).map(|r| r.3),
+        DbError::VatRecodingRefused(_) => vat_recoding_db_refusal(e).map(|r| r.3),
+        _ => None,
+    }
+}
+
+/// Les `details` du refus d'un `lineId` qui n'est pas une ligne de l'écriture
+/// (Story 82-2a) : `{ line }`, rang de l'élément dans la requête.
+fn unknown_line_details(position: usize) -> serde_json::Value {
+    serde_json::json!({ "line": position })
+}
+
 /// Story 82-1a (AC-4) — statut, code, message traduit et `details` d'un refus de
 /// l'assistant de TVA : **une** table (patron [`vat_line_db_refusal`]).
 ///
@@ -2595,14 +2709,21 @@ fn closed_period_response(
         "error": {
             "code": code,
             "message": t_args(key, fallback, &args),
-            "details": {
-                "entryCount": exposure.entry_count,
-                "fiscalYears": exposure.fiscal_years,
-                "lockedThrough": exposure.locked_through.map(|d| d.to_string()),
-            },
+            "details": closed_period_details(exposure),
         }
     });
     (status, Json(body)).into_response()
+}
+
+/// Les `details` d'un refus de période close ([`closed_period_response`]) —
+/// **une** forme pour la réponse unitaire et pour le `failed[]` du lot de
+/// recodage (Story 82-3b, [`details_d_element`]).
+fn closed_period_details(exposure: &kesh_db::errors::ClosedPeriodExposure) -> serde_json::Value {
+    serde_json::json!({
+        "entryCount": exposure.entry_count,
+        "fiscalYears": exposure.fiscal_years,
+        "lockedThrough": exposure.locked_through.map(|d| d.to_string()),
+    })
 }
 
 /// Corps `400` d'un refus qui nomme un exercice **postérieur** (Stories 15-8a,
@@ -2627,13 +2748,20 @@ fn later_fiscal_year_closed_response(
         "error": {
             "code": code,
             "message": message,
-            "details": {
-                "fiscalYearId": fiscal_year_id,
-                "fiscalYearName": fiscal_year_name,
-            },
+            "details": later_fiscal_year_details(fiscal_year_id, fiscal_year_name),
         }
     });
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
+/// Les `details` d'un refus qui nomme un exercice postérieur
+/// ([`later_fiscal_year_closed_response`]) — partagés avec le `failed[]` du lot
+/// de recodage (Story 82-3b, [`details_d_element`]).
+fn later_fiscal_year_details(fiscal_year_id: i64, fiscal_year_name: &str) -> serde_json::Value {
+    serde_json::json!({
+        "fiscalYearId": fiscal_year_id,
+        "fiscalYearName": fiscal_year_name,
+    })
 }
 
 /// Corps `400 LATER_FISCAL_YEAR_MONO_CURRENCY` (Story 37-1, D-CR7-2) — un seul
@@ -7630,8 +7758,16 @@ impl IntoResponse for AppError {
                         "ligne {position} : lines[{}].lineId n'est pas une ligne de cette écriture",
                         position.saturating_sub(1)
                     ),
-                    serde_json::json!({ "line": position }),
+                    unknown_line_details(position),
                 ),
+                // Story 82-3b (AC-2, AC-4) — les refus du recodage : le `400` de
+                // la lecture hors borne, et la défense d'un refus d'élément qui
+                // s'échapperait du lot. Une table, `vat_recoding_db_refusal`.
+                e @ DbError::VatRecodingRefused(_) => {
+                    let (status, code, message, details) = vat_recoding_db_refusal(&e)
+                        .expect("vat_recoding_db_refusal couvre VatRecodingRefused");
+                    coded_response(status, code, message, details)
+                }
                 // Story 43-6 (#823, #1167) — une facture réglée dans un groupe :
                 // son écriture porte aussi la banque et les autres factures.
                 // Le message vient d'ici ; l'écran l'affiche tel quel.

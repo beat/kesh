@@ -549,11 +549,11 @@ journal-entries-reverse-next-year-reason-closed = The next fiscal year, "{ $name
 journal-entries-delete-blocked-reversed = This entry has been reversed: it can no longer be modified or deleted.
 journal-entries-edit-conflict = This entry was modified in the meantime: the page has been reloaded.
 journal-entries-line-account-unusable = Account archived or not postable — replace it
-journal-entries-modify-blocked-fiscal-year-closed = The fiscal year of this entry is closed: it can no longer be modified. Correct it with a reversal.
-journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year { $name } is closed (the nearest), and its balance sheet includes this entry: it stays fixed while that year is closed. Correct it with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
+journal-entries-modify-blocked-fiscal-year-closed = The fiscal year of this entry is closed: its amounts stay fixed. Correct them with a reversal.
+journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year { $name } is closed (the nearest), and its balance sheet includes this entry: its amounts stay fixed while that year is closed. Correct them with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
 error-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes everything before it: no entry dated before its start date can be recorded, changed or deleted while it is closed. An existing entry is corrected with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
-journal-entries-modify-blocked-period-locked = The period is locked through { $date }: this entry, dated within it, stays fixed. Correct it with a reversal.
-journal-entries-modify-blocked-detached-settlement = This payment belongs to a cancelled supplier invoice: the money has left, it stays fixed. Correct it with a reversal.
+journal-entries-modify-blocked-period-locked = The period is locked through { $date }: the amounts of this entry, dated within it, stay fixed. Correct them with a reversal.
+journal-entries-modify-blocked-detached-settlement = This payment belongs to a cancelled supplier invoice: the money has left, its amounts stay fixed. Correct them with a reversal.
 journal-entries-modify-blocked-lettered = This entry is matched: unmatch it first.
 journal-entries-period-locked = Entries are locked through { $lockedThrough }; this one is dated { $attempted }.
 # Story 88-1b — the ACCOUNT_FROZEN refusal, by freeze level.
@@ -567,7 +567,7 @@ journal-entries-freeze-vat-return-filed = A filed VAT return covers this entry.
 journal-entries-freeze-account-full = Account { $account } is fully frozen through { $date }.
 journal-entries-freeze-period-locked = The period is locked through { $date }.
 journal-entries-freeze-account-amounts = The amounts of account { $account } are frozen through { $date }.
-journal-entries-freeze-remaining-attributes = Only the journal, the description and the analytical accounts can still be changed: nothing is deleted or moved here.
+journal-entries-freeze-remaining-attributes = Only the journal, the description, the VAT code and the analytical accounts can still be changed: nothing is deleted or moved here.
 journal-entries-freeze-remaining-read-only = The entry is read-only.
 journal-entries-freeze-others = Also:
 journal-entries-form-amounts-frozen = The amounts of this entry are frozen: the date, the accounts, the amounts and the lines cannot be changed; the journal, the description and the analytical accounts can still be changed.
@@ -4996,6 +4996,14 @@ error-vat-line-base-line-on-vat-account = Line { $line }: a base line is not pos
 error-vat-line-sale-code-on-expense-debit = Line { $line }: a sales code is not used on the debit side of an expense account.
 error-vat-line-group-mixed-codes = Group { $group }, line { $line }: the lines of a group carry the same VAT code.
 error-vat-line-tax-line-without-base = Group { $group }, line { $line }: the VAT line of a group without a base line must declare its base (baseAmount).
+# Story 82-3b — recoding lines without a VAT code (server refusals).
+error-vat-recoding-before-first-year = { $year ->
+    [none] No VAT year is set up: first set up a year in Settings → VAT.
+   *[other] Recoding starts on 1 January { $year }, the first VAT year set up: choose a period from that date.
+}
+error-vat-recoding-line-already-coded = This line already carries a VAT code: it is not recoded here.
+error-vat-recoding-received-mode = The year is accounted on consideration received: its entries are not recoded here.
+error-vat-recoding-net-rate-vat-line = Under the net tax rate or flat rate method, an entry with a VAT line is corrected first: edit it, then recode it.
 
 ## Story 82-1a (Epic 82, #396) — refusals of the VAT assistant
 ## (POST /journal-entries/vat-assistant). The `-line-*` messages repeat those of
@@ -5440,3 +5448,29 @@ reconciliation-failed-vat-account-recoverable-not-configured = No input-VAT acco
 reconciliation-failed-vat-account-recoverable-wrong-role = The designated input-VAT account does not have the input-VAT role: an administrator must designate one in Administration → Invoicing, or choose “None” as the VAT code.
 reconciliation-failed-vat-account-recoverable-unusable = The designated input-VAT account is archived or does not accept postings: an administrator must designate another one in Administration → Invoicing, or choose “None” as the VAT code.
 reconciliation-failed-vat-account-recoverable = The input-VAT account is not usable: an administrator must designate it in Administration → Invoicing, or choose “None” as the VAT code.
+
+# Story 82-2b — "Edit attributes" on the sheet of an entry.
+journal-entries-line-attributes-open = Edit attributes
+journal-entries-line-attributes-remaining = The amounts can no longer be changed; what the entry still lets you correct (VAT code, declared base, description, analytical accounts) is corrected with "Edit attributes".
+journal-entries-line-attributes-saved = Entry attributes saved
+journal-entries-line-attributes-title = Edit the attributes of entry no. { $number }
+journal-entries-line-attributes-intro = The accounts, the amounts and the date do not change: only the VAT code, the declared base, the analytical accounts and the description are corrected here.
+journal-entries-line-attributes-admin-only = Only an administrator can change the attributes of an entry in a closed period.
+journal-entries-line-attributes-owned = The description and analytical accounts of this entry cannot be changed here: it belongs to a document or a reconciliation, or it is linked to a reversal. A document's analytical account is changed from the document, when it offers it.
+journal-entries-line-attributes-accounts-unavailable = The accounts could not be loaded: reload the page to correct the VAT.
+journal-entries-line-attributes-codes-loading = Loading VAT codes…
+journal-entries-line-attributes-codes-error = The VAT codes could not be loaded.
+journal-entries-line-attributes-retry = Retry
+journal-entries-line-attributes-status-unreadable = The VAT setting of the date could not be read: the server will judge the codes when saving.
+journal-entries-line-attributes-description = Description
+journal-entries-line-attributes-debit = Debit { $amount }
+journal-entries-line-attributes-credit = Credit { $amount }
+journal-entries-line-attributes-group = Group { $group }
+journal-entries-line-attributes-project-label = Analytical account, line { $n }
+journal-entries-line-attributes-project-none = — No analytical account
+journal-entries-line-attributes-warning-title = Closed fiscal year or locked period
+journal-entries-line-attributes-warning-fiscal-years = Closed fiscal year: { $names }.
+journal-entries-line-attributes-warning-locked = Entries locked through { $date }.
+journal-entries-line-attributes-warning-body = This entry belongs to a closed period: confirm to change its attributes.
+journal-entries-line-attributes-confirm = Confirm
+journal-entries-line-attributes-save = Save

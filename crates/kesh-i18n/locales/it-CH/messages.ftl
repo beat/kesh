@@ -549,11 +549,11 @@ journal-entries-reverse-next-year-reason-closed = L’esercizio successivo, « {
 journal-entries-delete-blocked-reversed = Questa scrittura è stata stornata: non può più essere modificata né eliminata.
 journal-entries-edit-conflict = Questa scrittura è stata modificata nel frattempo: la scheda è stata ricaricata.
 journal-entries-line-account-unusable = Conto archiviato o non imputabile — da sostituire
-journal-entries-modify-blocked-fiscal-year-closed = L’esercizio di questa scrittura è chiuso: non si modifica più. Correggetela con uno storno.
-journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo { $name } è chiuso (il più vicino), e il suo bilancio riprende questa scrittura: resta bloccata finché lo è. Correggetela con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
+journal-entries-modify-blocked-fiscal-year-closed = L’esercizio di questa scrittura è chiuso: i suoi importi restano bloccati. Correggeteli con uno storno.
+journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo { $name } è chiuso (il più vicino), e il suo bilancio riprende questa scrittura: i suoi importi restano bloccati finché lo è. Correggeteli con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
 error-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende tutto ciò che lo precede: nessuna scrittura datata prima della sua data d’inizio può essere registrata, modificata o eliminata finché lo è. Una scrittura esistente si corregge con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
-journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { $date }: questa scrittura, datata nel periodo, resta bloccata. Correggetela con uno storno.
-journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene a una fattura fornitore annullata: il denaro è uscito, resta bloccato. Correggetelo con uno storno.
+journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { $date }: gli importi di questa scrittura, datata nel periodo, restano bloccati. Correggeteli con uno storno.
+journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene a una fattura fornitore annullata: il denaro è uscito, i suoi importi restano bloccati. Correggeteli con uno storno.
 journal-entries-modify-blocked-lettered = Questa scrittura è abbinata: disabbinatela prima.
 journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThrough }; questa è datata { $attempted }.
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
@@ -567,7 +567,7 @@ journal-entries-freeze-vat-return-filed = Un rendiconto IVA depositato copre que
 journal-entries-freeze-account-full = Il conto { $account } è bloccato completamente fino al { $date }.
 journal-entries-freeze-period-locked = Il periodo è bloccato fino al { $date }.
 journal-entries-freeze-account-amounts = Gli importi del conto { $account } sono bloccati fino al { $date }.
-journal-entries-freeze-remaining-attributes = Restano modificabili solo il giornale, la descrizione e i conti analitici: qui non si elimina né si sposta nulla.
+journal-entries-freeze-remaining-attributes = Restano modificabili solo il giornale, la descrizione, il codice IVA e i conti analitici: qui non si elimina né si sposta nulla.
 journal-entries-freeze-remaining-read-only = La registrazione è in sola lettura.
 journal-entries-freeze-others = Inoltre:
 journal-entries-form-amounts-frozen = Gli importi di questa registrazione sono bloccati: la data, i conti, gli importi e le righe non si modificano; il giornale, la descrizione e i conti analitici restano modificabili.
@@ -4991,6 +4991,14 @@ error-vat-line-base-line-on-vat-account = Riga { $line }: una riga di base non s
 error-vat-line-sale-code-on-expense-debit = Riga { $line }: un codice di vendita non si usa al dare di un conto di costi.
 error-vat-line-group-mixed-codes = Gruppo { $group }, riga { $line }: le righe di uno stesso gruppo portano lo stesso codice IVA.
 error-vat-line-tax-line-without-base = Gruppo { $group }, riga { $line }: la riga IVA di un gruppo senza riga di base deve dichiarare la sua base (baseAmount).
+# Story 82-3b — la ricodifica delle righe senza codice IVA (rifiuti del server).
+error-vat-recoding-before-first-year = { $year ->
+    [none] Nessun anno IVA è impostato: impostate prima un anno in Impostazioni → IVA.
+   *[other] La ricodifica inizia il 1° gennaio { $year }, primo anno IVA impostato: scegliete un periodo a partire da questa data.
+}
+error-vat-recoding-line-already-coded = Questa riga porta già un codice IVA: non si ricodifica qui.
+error-vat-recoding-received-mode = L’anno è conteggiato secondo le controprestazioni ricevute: le sue registrazioni non si ricodificano qui.
+error-vat-recoding-net-rate-vat-line = Con l’aliquota saldo o forfettaria, una registrazione che porta una riga IVA si corregge prima: modificatela, poi ricodificatela.
 
 ## Story 82-1a (Epic 82, #396) — rifiuti dell’assistente IVA
 ## (POST /journal-entries/vat-assistant). I messaggi `-line-*` riprendono quelli
@@ -5435,3 +5443,29 @@ reconciliation-failed-vat-account-recoverable-not-configured = Nessun conto d’
 reconciliation-failed-vat-account-recoverable-wrong-role = Il conto d’imposta precedente designato non ha il ruolo di conto d’imposta precedente: un amministratore deve designarne uno in Amministrazione → Fatturazione, oppure scegliete «Nessuna» come codice IVA.
 reconciliation-failed-vat-account-recoverable-unusable = Il conto d’imposta precedente designato è archiviato o non accetta registrazioni: un amministratore deve designarne un altro in Amministrazione → Fatturazione, oppure scegliete «Nessuna» come codice IVA.
 reconciliation-failed-vat-account-recoverable = Il conto d’imposta precedente non è utilizzabile: un amministratore deve designarlo in Amministrazione → Fatturazione, oppure scegliete «Nessuna» come codice IVA.
+
+# Story 82-2b — « Modifica gli attributi » sulla scheda di una scrittura.
+journal-entries-line-attributes-open = Modifica gli attributi
+journal-entries-line-attributes-remaining = Gli importi non si modificano più; ciò che la scrittura permette ancora di correggere (codice IVA, base dichiarata, descrizione, conti analitici) si corregge con « Modifica gli attributi ».
+journal-entries-line-attributes-saved = Attributi della scrittura registrati
+journal-entries-line-attributes-title = Modifica gli attributi della scrittura n. { $number }
+journal-entries-line-attributes-intro = I conti, gli importi e la data non cambiano: qui si correggono solo il codice IVA, la base dichiarata, i conti analitici e la descrizione.
+journal-entries-line-attributes-admin-only = Solo un amministratore può modificare gli attributi di una scrittura di un periodo chiuso.
+journal-entries-line-attributes-owned = La descrizione e i conti analitici di questa scrittura non si cambiano qui: appartiene a un documento o a una riconciliazione, oppure è legata a uno storno. Il conto analitico di un documento si cambia dal documento, quando lo offre.
+journal-entries-line-attributes-accounts-unavailable = Non è stato possibile caricare i conti: ricaricate la pagina per correggere l’IVA.
+journal-entries-line-attributes-codes-loading = Caricamento dei codici IVA…
+journal-entries-line-attributes-codes-error = Non è stato possibile caricare i codici IVA.
+journal-entries-line-attributes-retry = Riprova
+journal-entries-line-attributes-status-unreadable = Non è stato possibile leggere l’impostazione IVA della data: il server giudicherà i codici alla registrazione.
+journal-entries-line-attributes-description = Descrizione
+journal-entries-line-attributes-debit = Dare { $amount }
+journal-entries-line-attributes-credit = Avere { $amount }
+journal-entries-line-attributes-group = Gruppo { $group }
+journal-entries-line-attributes-project-label = Conto analitico, riga { $n }
+journal-entries-line-attributes-project-none = — Nessun conto analitico
+journal-entries-line-attributes-warning-title = Esercizio chiuso o periodo bloccato
+journal-entries-line-attributes-warning-fiscal-years = Esercizio chiuso: { $names }.
+journal-entries-line-attributes-warning-locked = Scritture bloccate fino al { $date }.
+journal-entries-line-attributes-warning-body = Questa scrittura appartiene a un periodo chiuso: confermate per modificarne gli attributi.
+journal-entries-line-attributes-confirm = Conferma
+journal-entries-line-attributes-save = Registra

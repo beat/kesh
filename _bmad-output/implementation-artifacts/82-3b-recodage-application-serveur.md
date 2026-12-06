@@ -1,6 +1,6 @@
 # Story 82-3b : Recodage — les lignes sans code, proposées puis recodées par lots (serveur)
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -273,7 +273,7 @@ Paramètres :
   **après** pose des codes proposés (rôle `base`, groupes de l'AC-1) passe par `vat_lines::controler_lignes` (81-4b),
   avec le statut à la date (`statut_a_la_date`, réglages lus **une fois** par la page), les codes de la société (lus
   une fois, `CodeLu`), `codes_avant` = codes de l'écriture avant, les taux par catégorie à la date
-  (`find_for_category_at_date`, **mémorisés** par couple catégorie-date dans la page), et, pour chaque ligne, le
+  (`find_for_category_at_date`, **mémorisés** par couple catégorie-date dans la page — *amendé le 2026-12-06 (revue P2, L-1) : lus en une requête par juridiction sur l'intervalle des dates de la page, `periodes_des_categories` puis `taux_resolu`, C-82-3b-d7*), et, pour chaque ligne, le
   **rôle et le type de son compte** (`LigneACoder.role`, `.account_type`, 81-4b AC-2 ; lus **en une requête** pour les
   comptes de toutes les lignes de la page, analysés comme 81-4b les analyse : valeur inconnue → `DbError::Invariant`)
   *(validation P2 : par `line_attributes::lire_roles_types_in_tx` de 82-2a, AC-6, **sans seconde lecture** ; mais cette
@@ -344,7 +344,7 @@ d'un Comptable de portée `read-write` seulement — une clé `read` est refusé
 - **Traitement** — une transaction ; la sentinelle de société prise **une fois** (`lock_company_sentinel_in_tx`,
   `crates/kesh-db/src/repositories/project_reassignment.rs:93`), la borne des livres qu'elle rend passée dans
   `Ctx.books_locked_through` (82-2a, AC-9 : `apply_in_tx` ne la relit pas) ; les réglages de TVA lus **une fois** sous
-  la sentinelle (`load_for_company_on`) ; les écritures **triées par `entryId` croissant** ; pour chacune,
+  la sentinelle (`load_for_company_on`) *(amendé le 2026-12-06, revue P2, L-1 : relus à chaque écriture, `reglages_on`, C-82-3b-d8)* ; les écritures **triées par `entryId` croissant** ; pour chacune,
   `SAVEPOINT sp_<entryId>`, puis, dans une fonction de dépôt `vat_recoding::apply_entry_in_tx` (module neuf
   `crates/kesh-db/src/repositories/vat_recoding.rs`) :
   1. écriture et lignes **`FOR UPDATE`** dans l'ordre du patron (`lock_entries_and_lines_in_tx`, `:149`, ou la lecture
@@ -541,7 +541,7 @@ n'ont pas de réponse d'erreur unitaire en ont une pour l'écran » ne disait pa
 - [ ] **T2 — Lecture** (AC-2) : requête des candidates, `COUNT`, curseur, paires, proposition ; tests e2e.
 - [ ] **T3 — Aperçu** (AC-3) : `screen_freeze_facts_many` et la réécriture de `screen_freeze_facts` sur elle (tests 88-2
   verts sans retouche), contrôles à blanc (rôle et type des comptes, conversion partagée avec 82-2), lecteurs de codes et de taux rendus
-  génériques sur l'exécuteur, taux mémorisés ; tests.
+  génériques sur l'exécuteur, taux mémorisés *(amendé le 2026-12-06 : périodes lues par intervalle, C-82-3b-d7)* ; tests.
 - [ ] **T4 — Application** (AC-4) : `vat_recoding::apply_entry_in_tx`, route, points de sauvegarde, `refus_d_element` et rejeu,
   `raison_d_ecriture` au pas 3, détails des refus partagés ; tests e2e (dont « rien d'écrit » par refus) ; *(validation
   P6)* **mesure de la durée d'un lot plein** (200 écritures, 1000 lignes, dont des refus) contre `innodb_lock_wait_timeout`,
@@ -593,7 +593,7 @@ n'ont pas de réponse d'erreur unitaire en ont une pour l'écran » ne disait pa
   avec ligne de TVA (base hors TVA), écriture déjà codée en partie (part non déductible) — `raison_d_ecriture`, une
   fonction, lue par la liste et par l'application.
 - **N+1 requêtes** : charger les réglages, codes, équivalences et défauts **une fois** par requête ; faits de gel en
-  lot ; taux mémorisés.
+  lot ; taux mémorisés *(amendé le 2026-12-06 : périodes lues par intervalle, C-82-3b-d7)*.
 - **Point de sauvegarde et interblocage** : InnoDB annule la transaction entière sur un interblocage ; c'est pourquoi
   l'interblocage se reconnaît **avant** le `ROLLBACK TO SAVEPOINT`, qui échouerait (1305) : erreur globale, rejouée,
   jamais un refus d'élément (`refus_d_element`, AC-4).
@@ -757,11 +757,93 @@ API : `GET /api/v1/vat-recoding/lines`,
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (bmad-dev-story, mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/` : `e823b-clippy1..4.log`, `e823b/complet1.log` (nextest
+complète, premier passage, 10 rouges corrigés), `e823b/cible1.log`, `e823b/cible2.log` (page bornée et mesure du lot
+plein), `e823b/final.log` (nextest finale), `e823b/final/` (gate frontend), `e823b/e2e-final/` (E2E partiel),
+`e823b-final.out` (résumé).
 
 ### Completion Notes List
 
+- **Tests d'abord** : les tests de `premiere_annee_assujettie_reglee` ont été constatés rouges (compilation refusée,
+  fonction absente) avant le code ; **écart** : ceux de `vat_recoding.rs` (kesh-core), du dépôt et de l'API ont été
+  écrits en même temps que le code, puis vus rouges au premier passage de la nextest complète (`complet1.log` : 3 e2e
+  du lot et la page bornée rouges, corrigés côté tests — colonne `actor_api_key_id`, doublon probable de montage).
+- **AC-1** : `premiere_annee_assujettie_reglee` (`kesh-core/src/accounting/vat_settings.rs`) ; module pur
+  `kesh-core/src/accounting/vat_recoding.rs` (`attribuer_groupes`, `raison_d_ecriture` et `FaitsEcriture`,
+  `classer_candidate`, `RaisonSansProposition` et sa forme JSON) ; 20 tests unitaires. Pièces réemployées par 82-4 :
+  `kesh-db/src/repositories/vat_recoding.rs` (lecture, aperçu, `appliquer_lot` générique sur l'élément par le trait
+  `GesteDeLot`, `refus_d_element` exhaustif sans `_`, bornes `MAX_RECODING_*`), `screen_freeze_facts_many`
+  (`journal_entries.rs`), `kesh-api/src/routes/vat_recoding.rs` (formes JSON, `FailedRecoding`, `reponse_de_lot`
+  générique) et `errors::details_d_element`.
+- **AC-2 / AC-3** : `GET /api/v1/vat-recoding/lines` — une transaction de lecture, aucun verrou (test
+  `la_lecture_d_une_page_ne_tient_aucun_verrou`), requêtes en nombre borné (test `une_page_lit_en_un_nombre_borne_de_requetes`,
+  compteur `Questions` de la session : même nombre pour 3 et 30 écritures sur les mêmes dates — les taux se lisent une fois
+  par (juridiction, catégorie, date) distincts, la mémoire que prescrit la fiche) ; `screen_freeze_facts` réécrite sur
+  `screen_freeze_facts_many` (tests 88-2 verts sans retouche, et test d'égalité lot / unitaire).
+- **AC-4** : `POST /api/v1/vat-recoding/apply` — lot `READ COMMITTED`, sentinelle et réglages une fois,
+  `SAVEPOINT sp_<rang>`, `apply_entry_in_tx` (pas 1 à 6), le geste de 82-2a par écriture, rejeu
+  `retry_app_on_deadlock("vat_recoding::apply")` dans le corps du handler (preuve dynamique `interblocage_rejoue`).
+- **Mesure du lot plein (T4)** : 200 écritures, 1000 lignes, 20 refus de version — **5,431 s** pour
+  `innodb_lock_wait_timeout` = 50 s (test ignoré `mesure_d_un_lot_plein`, lancé une fois, `cible2.log`). Moins du
+  quart du délai : **les bornes ne baissent pas** (C-82-3b-5).
+- **`EXPLAIN` sur base synthétique de quelques dizaines de milliers de lignes : non relevé** (écart) — la fiche
+  l'attend au Dev Agent Record ; à relever à la revue ou à l'intégration (les requêtes partent de
+  `idx_journal_entries_company_date` par le filtre société et période, et des lignes par `idx_jel_entry`).
+- **`EXPLAIN` relevé à la revue de code P1 (M-3)** — serveur de test de la place 1 (MariaDB 10.11.19), base jetable
+  `kesh_e823b_explain` (migrations, semis, puis jeu synthétique : deux sociétés, 15 000 écritures de 3 lignes chacune
+  par société, soit **30 000 écritures et 90 000 lignes**, dates réparties sur 2020-2030, une ligne de produit sur trois
+  sans code, compte de produit à défaut ; `ANALYZE TABLE` passé). Les deux requêtes telles que `lire_page` les forme
+  (un compte retenu, page de 201). Scripts et sortie complète hors dépôt : `e823b/explain-donnees.sql`,
+  `e823b/explain-requetes.sql`, `e823b/explain.log`.
+  - **`COUNT`** (année 2024) : `je` en `range` sur `idx_journal_entries_company_date` (`Using index`, 1352 lignes
+    lues), puis `jel` en `ref` sur `idx_jel_entry` (3 lignes par écriture, filtre `vat_code_id IS NULL` et compte
+    appliqué sur la ligne). Sur toute la période (2020-2030) : 15 000 écritures lues — **linéaire en la période de la
+    société**, jamais en la table entière (l'autre société n'est pas lue).
+  - **Page** (année 2024) : même accès `range` sur `idx_journal_entries_company_date`, `EXISTS` réécrit en semi-jointure
+    (`FirstMatch(je)`) sur `idx_jel_entry`, sous-requête du nombre de lignes `DEPENDENT SUBQUERY` sur
+    `uq_jel_entry_order` (`Using index`, 3 lignes par écriture) ; `Using filesort` pour `ORDER BY entry_date, id`
+    (l'index est `entry_date DESC`). 601 écritures lues pour 201 rendues. Avec curseur : `range` sur la même clé
+    (`key_len` 19, la date bornée par le curseur), 677 lignes estimées. Toute la période : 605 lues pour 201 rendues.
+  - **Conclusion** : aucun parcours de table, aucun `idx_jel_vat_code` (conforme à la fiche : il ne sert pas ce filtre) ;
+    le coût dominant est le `COUNT` du filtre entier, proportionnel aux écritures de la période choisie. Rien à indexer
+    pour cette story.
+- **AC-5** : registre des routes (`vat_recoding::apply_recoding`, `Traced`, `Rejouee` ; compteurs recomptés :
+  182 routes, 173 tracées, 35 rejouées, 186 avec les routes de test), `securite.tex` (173 des 182, 173 + 4 + 5 = 182),
+  `dates_bornes_e2e.rs` (deux sondes `from`, `to`), `dates_recues_garde.rs` (`COMPTE_CHAMPS` 84 → 86, relevé par la
+  garde), `services_motif.rs` (le `begin_read_committed` du lot), Pattern 5, `docs/api-external.md` (section, § 7,
+  § 10 — quatre lignes —, paragraphe des interblocages), `AUTRES_CODES_VAT` (+ 4, même commit que le § 10),
+  inventaire des écrivains : rien à ajouter (aucun SQL d'écriture neuf).
+- **AC-6** : quatre messages × quatre locales ; `error-vat-recoding-before-first-year` porte un sélecteur
+  (`year` ou `none`), inscrit à `SELECTEURS_RESOLUS_COTE_SERVEUR` (`kesh-i18n/src/loader.rs`) — un **cinquième crate**
+  touché pour sa garde (écart au décompte des modules, sans code de production).
+- **Gardes du dépôt rencontrées** : les tests du dépôt sont en module **en ligne** dans `vat_recoding.rs` (et non en
+  fichier `#[path]`), car `audit_acteur_garde.rs` (angle mort 2) et `chf_line_lexical.rs` lisent un fichier de `src`
+  entier comme de la production ; aucun SQL sur `vat_rates` dans les tests (garde `vat_rates_acces_garde.rs`).
+- **Écarts déclarés à la fiche** : C-82-3b-d1 à d6 du registre (trait au lieu d'une fermeture ; `sp_<rang>`,
+  identifiants ≤ 0 refusés, `READ COMMITTED` ; `from`/`to` en `Option` exigés par le handler ; curseur hexadécimal ;
+  `est_ligne_de_reevaluation` partagée et `lock_full_in_tx` `pub(crate)` ; `details_d_element`). L'équivalence de
+  méthode du test e2e est posée par SQL, non par l'API de 81-1a. Aucun manuel ni capture : aucun contrôle visible
+  (82-3c).
+- **Gates** : voir l'entrée du Change Log de fin de développement (chiffres relevés aux journaux).
+
 ### File List
+
+- `crates/kesh-core/src/accounting/mod.rs`, `vat_settings.rs`, `vat_settings_tests.rs`, `vat_recoding.rs` (neuf),
+  `vat_recoding_tests.rs` (neuf)
+- `crates/kesh-db/src/errors.rs`, `repositories/mod.rs`, `repositories/journal_entries.rs`,
+  `repositories/line_attributes.rs`, `repositories/vat_codes.rs`, `repositories/vat_recoding.rs` (neuf),
+  `repositories/vat_rates.rs` et `tests/vat_rates_at_date.rs` (revue de code P1)
+- `crates/kesh-api/src/errors.rs`, `lib.rs`, `routes/mod.rs`, `routes/journal_entries.rs`, `routes/vat_recoding.rs` (neuf)
+- `crates/kesh-api/tests/vat_recoding_e2e.rs` (neuf), `audit_route_registry.rs`, `dates_bornes_e2e.rs`,
+  `dates_recues_garde.rs`, `services_motif.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, `crates/kesh-i18n/src/loader.rs`
+- `frontend/src/lib/features/journal-entries/vat-refusals.test.ts`
+- `docs/api-external.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, `docs/manual/fr/chapitres/administration/securite.tex`
+- `_bmad-output/implementation-artifacts/epic-82-choix-autonomes.md`, cette fiche, `sprint-status.yaml`
 
 ## Change Log
 
@@ -862,3 +944,94 @@ API : `GET /api/v1/vat-recoding/lines`,
   écrit aux Dépendances, écart déclaré à l'orchestrateur (82-4a à aligner ou à garder conditionnelle, choix de
   l'orchestrateur). Signal de splitting : aucun (cinq modules, à la borne ; pas de recyclage de sévérité). Statut passé à
   `ready-for-dev` : aucun finding au-dessus de LOW.
+- 2026-12-06 — **T0 / étape 0 du développement** (agent de développement), relu au code sur la branche partie de
+  `7ec063969`, lignes citées : 82-2a **fusionnée** — `apply_in_tx` (`crates/kesh-db/src/repositories/line_attributes.rs:461`),
+  `Ctx { company_id, acteur, may_acknowledge, acknowledge, books_locked_through }` (`:163-173`), `EntryAttributesChange`
+  (`:151`), `Change` à trois états (`:120`), `LineAttributesError { entry_id, error }` (`:189`), `lignes_a_coder` (`:296`,
+  la conversion « lignes en base → `LigneACoder` »), `lire_roles_types_in_tx(conn, company_id, ids, lecture: Lecture)`
+  `pub(crate)` (`:327`), la lecture verrouillée `lock_full_in_tx` (`:359`, privée — **écart** : rendue `pub(crate)` pour
+  le pas 1, C-82-3b-d5 ; elle rend `Err(id)` pour une écriture absente, que le pas 1 traduit en `NOT_FOUND`, la fonction
+  du patron `lock_entries_and_lines_in_tx` de `project_reassignment.rs:159` n'étant pas employée) ;
+  `vat_lines::controler_tva_in_tx` (`crates/kesh-db/src/repositories/vat_lines.rs:145`) — non appelé par l'aperçu, qui
+  joue la fonction pure `controler_lignes` sur des réglages, codes et taux lus une fois (N+1 évité ; `controler_tva_in_tx`
+  relit le statut par appel) ; `DbError::LineAttributesUnknownLine` → `LINE_ATTRIBUTES_UNKNOWN_LINE`
+  (`crates/kesh-db/src/errors.rs`, `error_code`) ; inventaire (d) : `write_attributes_in_tx` `GardeeParAppelants("apply_in_tx, …")`
+  (`crates/kesh-api/tests/journal_frozen_inventory.rs:168-172`), les appelants de `apply_in_tx` n'y sont pas listés :
+  rien à ajouter. Epic 88 **fusionnée** : `screen_freeze_facts` (`journal_entries.rs:2063`), `Lecture` `pub(crate)`
+  (`:1972`), `freeze_bounds_in_tx` (`accounts.rs:4661`), `GestureVerdictResponse` (`routes/journal_entries.rs:356`).
+  81-4a/81-4b fusionnées : `JournalEntryLineResponse.vat` omis sans TVA (`skip_serializing_if`, `routes/journal_entries.rs:232-235`) ;
+  `proposer_code(EntreeProposition)` (`kesh-core/src/accounting/vat_lines.rs:224`). Lecteurs : `vat_codes::list_by_company_in_tx`
+  existe déjà (82-3a, `vat_codes.rs:75`) — réemployé ; `list_equivalences_by_company` reçoit sa variante `_in_tx` sur le même
+  patron ; `find_for_category_at_date` est déjà générique (et prend la juridiction, 81-1c, `vat_rates.rs:255`). 81-5a :
+  la garde est `frontend/src/lib/features/journal-entries/vat-refusals.test.ts:13` (`AUTRES_CODES_VAT`). **Écart déclaré**
+  (leçon de la revue P1 de 82-3a, M-1, M-2, C-82-3b-d2) : `SAVEPOINT sp_<rang>` (non `sp_<entryId>`), identifiants ≤ 0
+  refusés en `400`, transaction du lot en `READ COMMITTED`.
+- 2026-12-06 — **Développement terminé** (agent de développement) : T0 à T6 ; aucune migration. Branche reprise de
+  `epic/82-saisie-recodage` avant les gates finaux (`2888ad86a`, conflit de `vat-refusals.test.ts` résolu par union :
+  les sept codes de l'assistant de 82-1a et les quatre `VAT_RECODING_*`). **Gates réellement exécutés**, au dernier
+  commit de code `52194b316` : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert
+  (`e823b-clippy4.log`, avant les deux derniers commits de tests, ceux-ci repassés par la nextest) ; nextest complète
+  (place 1, base remise à zéro) **8084/8084**, 21 ignorés (`e823b/final.log`) — le premier passage
+  (`complet1.log`) rendait 10 rouges, tous de la story (gardes du dépôt et tests), corrigés ; nextest ciblée de la
+  page bornée et de la mesure du lot plein 2/2 (`cible2.log` : **5,431 s** pour 200 écritures / 1000 lignes, délai
+  d'attente 50 s) ; gate frontend : `check`, `lint-i18n-ownership`, `test:unit` **7511/7511 (423 fichiers)**, `build`
+  verts (`e823b/final/`) ; E2E partiel (aucune spec touchée ni neuve : la story n'a pas d'écran) — `smoke.spec.ts` et
+  `account-vat-defaults.spec.ts`, **3/3** (`e823b/e2e-final/`). Non exécutés : `gate-ci` et E2E complet (fin
+  d'epic) ; `EXPLAIN` sur base synthétique (écart, au Dev Agent Record). Statut `review`.
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A, contexte frais, lecture seule ; rapport
+  `82-3b-review-p1.md`) : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW**. Prémisses relues au code avant correction, toutes
+  vraies (aucun rejet). Corrigés, en un lot :
+  - **M-1** (lectures de taux croissant avec les dates distinctes de la page ; `taux_a_la_date` faisait un
+    `find_for_category_at_date` par (juridiction, catégorie, date)) : fonction de dépôt neuve
+    `vat_rates::periodes_des_categories` (une requête par juridiction pour l'intervalle des dates de la page, prédicat
+    de `PorteeTaux::ALaDate` lié à `(au, du)`, `jurisdiction = ?` comme l'exige la garde des accès) et résolution en
+    mémoire `vat_rates::taux_resolu` ; `MemoTaux` retiré. Tests : `une_page_lit_en_un_nombre_borne_de_requetes` passe à
+    des dates **toutes distinctes** (3 puis 30 écritures, une semaine d'écart) ; `periodes_et_taux_resolu_egalent_la_lecture_datee`
+    (`vat_rates_at_date.rs`, 32 comparaisons à chaque borne, taux désactivé, futur, catégorie absente, casse, autre
+    juridiction, intervalle). Rouge sans le correctif : établi par lecture (l'ancienne mémoire lit une fois par date
+    distincte : 27 lectures de plus pour 30 dates), **non exécuté** sur l'ancien code. C-82-3b-d7 au registre.
+  - **M-2** (tests manquants) : `une_page_s_arrete_avant_de_depasser_la_borne_de_lignes` (onze écritures de 500 lignes :
+    dix rendues, 5000 lignes, `nextCursor` sur la dixième, reprise sur la onzième sans curseur) et
+    `un_compte_archive_a_defaut_est_retenu_par_defaut` (compte archivé à défaut : retenu, ligne candidate, proposition
+    `Compte`). Tests du code existant, sans correctif de production.
+  - **M-3** (`EXPLAIN`) : relevé sur le serveur de la place 1, base jetable de 30 000 écritures et 90 000 lignes (deux
+    sociétés) ; plans au Dev Agent Record (accès `range` sur `idx_journal_entries_company_date`, lignes par
+    `idx_jel_entry`, aucun parcours de table ; rien à indexer).
+  - **L-1** : réglages de TVA relus à chaque écriture du lot (`apply_entry_in_tx`, pas 2) ; `GesteRecodage` ne porte
+    plus que le contexte ; C-82-3b-d8 au registre (précise C-82-3b-d2), doc-comment de la route.
+  - **L-2** : l'équivalence du test `proposition_par_equivalence_en_tdfn` est créée par `POST /api/v1/vat-codes` (81-1a),
+    réponse contrôlée ; l'`INSERT` direct est retiré.
+  - **L-3** : clé `read` d'un utilisateur Consultation → `403` (`roles_et_cles_de_la_lecture`).
+  - **L-4** : table des rôles et types des comptes construite une fois par page, avant la boucle.
+  - **L-6** : `docs/api-external.md`, `accepted` et `failed` dans l'ordre des `entryId` croissants, non celui de la
+    requête.
+  - **L-5** (`plan-comptable.tex:465-466`, « ligne par ligne ») : **non corrigé ici**, pour 82-3c (AC-10 de sa fiche).
+  Aucun renvoi en issue. Valeurs grepées après correctif (`mémoris`, `MemoTaux`, `catégorie-date`, « réglages une
+  fois ») : seules copies, l'AC-3 et l'AC-4 de cette fiche (écarts déclarés par C-82-3b-d7 et -d8, texte des AC laissé)
+  et le doc-comment de la route (corrigé). Écart de procédure : un doc-comment de module de `vat_rates.rs` a été modifié
+  par un script de remplacement au lieu de l'outil d'édition (contenu relu au diff). **Gates réellement exécutés** :
+  `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`e823b-clippy-rp1.log`) ;
+  nextest **complète** (place 1, base remise à zéro) **8087/8087**, 21 ignorés (`e823b/review-p1.log`), les six tests
+  neufs ou modifiés compris. Frontend non touché (pas de gate frontend), aucun écran (pas d'E2E). Statut laissé
+  `review` : des MEDIUM appellent une passe P2.
+- 2026-12-06 — **Revue de code P2** (passe complète, modèle B, contexte frais, lecture seule ; rapport
+  `82-3b-review-p2.md`) — décompte **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW**, tous du périmètre, tous corrigés, aucun
+  rejeté, aucun renvoyé en issue. **Aucune ligne de production modifiée.**
+  - **L-1** : notes d'amendement datées dans l'AC-3, l'AC-4, T3 et la ligne de risque (relevés datés laissés).
+  - **L-2** : limite de collation documentée dans le doc-comment de `taux_resolu` (la catégorie se compare à la casse
+    près, non aux accents), figée par le test `taux_resolu_ne_compare_la_categorie_qu_a_la_casse`.
+  - **L-3** : test `periodes_aux_bornes_de_l_intervalle` (`[2024-01-01, 2024-01-01]` rend le seul 8,10 ;
+    `[2023-12-31, 2023-12-31]` le seul 7,70 ; comparés à la lecture datée).
+  - **L-4** : phrase ajoutée à C-82-3b-d8 (fenêtre réduite à une écriture, non supprimée).
+  Valeurs grepées après correctif (`mémoris`, « réglages une fois ») : seules copies restantes, les relevés datés du Dev
+  Agent Record, laissés. **Gates réellement exécutés** : `cargo fmt --all --check` vert ; `cargo clippy -p kesh-db
+  --all-targets -D warnings` vert (clippy du workspace entier non rejoué : seuls `kesh-db` et son binaire de test sont
+  touchés) ; nextest ciblée `binary(vat_rates_at_date)` (place 1, base remise à zéro) **16/16** (`e823b/review-p2.log`),
+  les deux tests neufs compris (un premier essai du test d'accents a rougi sur une clé unique du semis, corrigé dans le
+  test). Nextest complète non rejouée (précisions de l'orchestrateur : lot sans code de production, un doc-comment seul
+  dans `vat_rates.rs`). Frontend non touché, aucun écran.
+- 2026-12-07 — **Clôture** (orchestrateur). Boucle de revue close : P1 0/0/3/6 → P2 0/0/0/4 (remédiée sans code de
+  production : un commentaire, deux tests, des notes de fiche et de registre ; nextest ciblée `vat_rates_at_date`
+  16/16, clippy `kesh-db` vert). La nextest complète du dernier commit de code (`282952a6a`) est verte (8087/8087) ;
+  le commit `fbe40ced4` ne touche que des tests et un commentaire de `kesh-db` : la nextest complète n'est pas rejouée
+  pour lui (choix C-82-0-15). Statut : **`done`**.

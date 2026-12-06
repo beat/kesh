@@ -457,6 +457,19 @@ impl From<imported_supplier_invoices::EntrySourceDocument> for EntrySourceDocume
     }
 }
 
+/// La forme `vat` d'une ligne rendue — partagée par les écritures et la liste
+/// du recodage (Story 82-3b, AC-2).
+impl From<LineVat> for VatLineResponse {
+    fn from(v: LineVat) -> Self {
+        Self {
+            code_id: v.code_id,
+            role: v.role.as_str(),
+            group: v.group,
+            base_amount: v.base_amount.map(|b| b.to_string()),
+        }
+    }
+}
+
 impl From<JournalEntryLine> for JournalEntryLineResponse {
     fn from(l: JournalEntryLine) -> Self {
         let foreign = l.foreign().map(|f| ForeignLineResponse {
@@ -465,12 +478,7 @@ impl From<JournalEntryLine> for JournalEntryLineResponse {
             rate: f.rate.normalize().to_string(),
             rate_source: f.source.as_str(),
         });
-        let vat = l.vat().map(|v| VatLineResponse {
-            code_id: v.code_id,
-            role: v.role.as_str(),
-            group: v.group,
-            base_amount: v.base_amount.map(|b| b.to_string()),
-        });
+        let vat = l.vat().map(VatLineResponse::from);
         Self {
             foreign,
             vat,

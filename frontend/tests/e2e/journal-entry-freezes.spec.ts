@@ -154,7 +154,8 @@ test('gel des montants : « Modifier » sans « Supprimer », le libellé se mod
 		const avis = page.getByTestId('edit-permission-notice');
 		await expect(avis).toContainText(`Les montants du compte ${m.a.number} sont gelés`);
 		await expect(avis).toContainText(
-			'le journal, le libellé et les comptes analytiques restent modifiables',
+			// Story 82-2b (C-82-2-25) : la phrase nomme aussi le code TVA.
+			'le journal, le libellé, le code TVA et les comptes analytiques restent modifiables',
 		);
 		await expect(page.getByTestId('delete-entry')).toHaveCount(0);
 		await page.screenshot({ path: capturePath(testInfo, '2-gel-montants') });

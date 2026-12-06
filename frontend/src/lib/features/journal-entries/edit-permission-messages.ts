@@ -83,22 +83,32 @@ export interface EditPermissionNotice {
  * remède : contre-passation, réouverture, levée du gel). Quand il dit la même
  * cause que la phrase des gels (exercice clos, exercice postérieur clos, gel
  * complet, verrou de période), la phrase ne la répète pas et n'ajoute que les
- * **autres** gels (« Aussi : »). Sinon elle dit la cause du gel le plus strict,
- * puis ce qui reste permis :
+ * **autres** gels (« Aussi : »), sans phrase de ce qui reste permis — le motif
+ * dit les montants, le bouton *Modifier les attributs* se montre de lui-même.
+ * Sinon elle dit la cause du gel le plus strict, puis ce qui reste permis
+ * (Story 82-2b, C-82-2-25, C-82-2-31, C-82-2-32), selon `buttonOffered` — le
+ * prédicat de *Modifier les attributs* (`lineAttributesOffered`), calculé une
+ * fois par la fiche :
  *
- * - sous **gel des montants**, « seuls le journal, le libellé et les comptes
- *   analytiques restent modifiables » — **seulement si** l'écriture reste
- *   modifiable (`modifiable`) : un autre motif (pièce, lettrage, réévaluation,
- *   contre-passation) qui ferme *Modifier* se lit dans le motif, et la phrase
- *   n'annonce rien qui ne soit offert ;
- * - sous un autre gel (le motif étant alors une pièce ou une autre garde),
- *   « l'écriture est en lecture seule ».
+ * - (a) cause autre que le gel des montants (le motif étant alors une pièce ou
+ *   une autre garde) : bouton offert → « les montants ne se modifient plus ; ce
+ *   que l'écriture permet encore de corriger … se corrige par « Modifier les
+ *   attributs » » ; non offert → « l'écriture est en lecture seule » ;
+ * - (b) **gel des montants**, écriture **modifiable** : « seuls le journal, le
+ *   libellé, le code TVA et les comptes analytiques restent modifiables »,
+ *   *Modifier* restant offert, quel que soit le prédicat ;
+ * - (c) gel des montants, écriture **non modifiable** (pièce, lettrage,
+ *   réévaluation, contre-passation) : bouton offert → la phrase de (a) ; non
+ *   offert → rien, la phrase n'annonçant rien qui ne soit offert.
  */
-export function editPermissionNotice(entry: {
-	modifiable: boolean;
-	modificationBlockedBy: ModificationBlocker | null;
-	editPermission?: EditPermission;
-}): EditPermissionNotice | null {
+export function editPermissionNotice(
+	entry: {
+		modifiable: boolean;
+		modificationBlockedBy: ModificationBlocker | null;
+		editPermission?: EditPermission;
+	},
+	buttonOffered = false
+): EditPermissionNotice | null {
 	const permission = entry.editPermission;
 	const cause = permission?.amounts.cause;
 	if (!permission || permission.amounts.verdict === 'allowed' || !cause) return null;
@@ -113,19 +123,25 @@ export function editPermissionNotice(entry: {
 	if (entry.modificationBlockedBy === cause.code) {
 		return others === null ? null : { cause: null, remaining: null, others };
 	}
+	const amountsFrozen = cause.code === 'ACCOUNT_FROZEN_AMOUNTS';
 	let remaining: string | null;
-	if (cause.code !== 'ACCOUNT_FROZEN_AMOUNTS') {
+	if (amountsFrozen && entry.modifiable) {
+		remaining = i18nMsg(
+			'journal-entries-freeze-remaining-attributes',
+			'Seuls le journal, le libellé, le code TVA et les comptes analytiques restent modifiables : on n’y supprime ni ne déplace rien.'
+		);
+	} else if (buttonOffered) {
+		remaining = i18nMsg(
+			'journal-entries-line-attributes-remaining',
+			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
+		);
+	} else if (amountsFrozen) {
+		remaining = null;
+	} else {
 		remaining = i18nMsg(
 			'journal-entries-freeze-remaining-read-only',
 			'L’écriture est en lecture seule.'
 		);
-	} else if (entry.modifiable) {
-		remaining = i18nMsg(
-			'journal-entries-freeze-remaining-attributes',
-			'Seuls le journal, le libellé et les comptes analytiques restent modifiables : on n’y supprime ni ne déplace rien.'
-		);
-	} else {
-		remaining = null;
 	}
 	return { cause: freezeCauseLabel(cause), remaining, others };
 }
