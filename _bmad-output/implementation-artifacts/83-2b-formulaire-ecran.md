@@ -418,6 +418,12 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
   (`crates/kesh-api/src/lib.rs:1366`, routes authentifiées) : le sélecteur d'années marche pour tous.
 - **Contre-passation dans la même période** (Q-1-7, Q-2-3) : la vente au 200 et sa contre-passation au 235 s'affichent
   telles que le formulaire les rend ; aucun « netting » à l'écran.
+- **Diminutions (décision du décideur TVA du 2026-12-06, Q-1-3 et Q-1-8, calcul de 83-1a)** : une diminution hérite
+  du code de la ligne diminuée — une exportation diminuée (code `EXPORT` négatif) réduit le 200 et le 220, jamais le
+  235 ; le code de chiffre 235 est réservé aux ventes imposables ; une diminution d'une vente ancienne va au chiffre et
+  au taux anciens tant que le formulaire les porte. L'écran rend donc **toute** ligne de `suppliesPerRate`, chiffre
+  ancien compris (une ligne 302 à 7,7 % peut côtoyer les lignes 303 d'un formulaire de 2024), sans liste de chiffres
+  recopiée, et un 220 réduit tel quel ; rien à calculer à l'écran.
 - **Société** : celle de la session (routes sans identifiant de société, 83-1b AC-7) ; aucun état de société dans
   l'adresse.
 - **Epic 82** (en parallèle) touche le manuel de la TVA et ses écrans : à l'intégration, relire ensemble le
@@ -623,3 +629,9 @@ Voir la fiche mère.
   seulement à l'AC-12, non à l'AC-6 — remédiés. Valeurs grepées (`s'arrête`, `qui répond`, `six`, `huit`,
   `CARDINALITES`) : seules restent les entrées historiques du Change Log. Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p6.md`. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées : **Q-1-3 et Q-1-8 tranchées** (calcul de 83-1a) —
+  une diminution hérite du code de la ligne diminuée (exportation négative au 200 et au 220, jamais au 235 ; 235
+  réservé aux ventes imposables), une diminution d'une vente ancienne au chiffre et au taux anciens tant que le
+  formulaire les porte. Dev Notes : l'écran rend toute ligne de `suppliesPerRate`, chiffre ancien compris. Aucune
+  mention « Q-1-8 ouverte » ni « diminution d'une exportation au 235 » n'était dans la fiche ; aucun AC changé. Statut
+  inchangé.

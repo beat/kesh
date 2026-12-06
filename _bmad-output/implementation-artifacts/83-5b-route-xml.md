@@ -70,13 +70,15 @@ Conception finale de la TVA opposable (hors dépôt), § 4, § 5, § 9.2, § 12 
   explique (l'écart se lit à la concordance, 83-3). Les deux montants sont comparés **au même arrondi** (AC-8), par
   la conversion publique de 83-1a (son AC-10), sans seconde écriture.
   Alternative : refuser au-delà d'un seuil ; écartée (aucune source pour un seuil ; l'écart est réel et se corrige
-  par écriture). Question Q-5b-1.
+  par écriture). Question Q-5b-1, **tranchée par le décideur TVA le 2026-12-06** : l'écart est signalé (avertissement
+  non bloquant), limite acceptée et écrite aux notes de version.
 - **C-5b-4 — Types servis : 1 et 2 ; le type 3 refusé jusqu'à l'Epic 84.** Le type 2 est un décompte **entier** de
   la période (conception § 4) : son contenu est celui du type 1, seul `typeOfSubmission` change ; Kesh ne sait pas
   encore si un premier dépôt a eu lieu (TVA-0004 renvoyé, 83-5a) et ne le contrôle pas. Le type 3 est un **delta**
   contre les versions déposées, que Kesh ne conserve pas avant l'Epic 84 : `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`
   (`reason: needs_filed_returns`). Alternative : servir le type 3 comme le grand livre de l'année entière ; écartée
-  (ce ne serait pas un delta : le portail le compterait deux fois). Question Q-5b-2.
+  (ce ne serait pas un delta : le portail le compterait deux fois). Question Q-5b-2, **tranchée par le décideur TVA le
+  2026-12-06** : type 3 refusé jusqu'à l'Epic 84, limite acceptée et écrite aux notes de version.
 - **C-5b-5 — Période du fichier : les bornes assujetties** (`period.from`/`period.till` de 83-1a, son AC-14 : noms
   exacts, `Option<NaiveDate>`). Elles sont toujours renseignées pour un formulaire servi (83-1b refuse
   `not_registered` avant, précondition de `calculer_formulaire`) ; un `None` est un invariant rompu → `AppError::Internal`
@@ -345,8 +347,14 @@ par `Amount` (`Display`, deux décimales) ou `kesh_core::types::format_two_decim
 `VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER` (`ledger`, `xml`, `difference = xml − ledger`, chaînes signées à deux
 décimales), non bloquant. Tests e2e : une vente dont la ligne de TVA est passée un centime au-dessus de base × taux →
 avertissement, `difference` = −0.01 ; ligne juste → aucun avertissement ; même écart sous `fiveCents` → comparaison
-au même arrondi. Le cas Q-1-8 (diminution post-2024 d'une vente de 2023) produit cet avertissement : test qui le
-constate, sans trancher Q-1-8.
+au même arrondi. Le cas de Q-1-8 (diminution datée de 2024 ou après d'une vente de 2023), **tranchée par le décideur TVA
+le 2026-12-06** : une diminution hérite du code de la ligne diminuée, et une diminution d'une vente ancienne va au
+chiffre et au taux anciens tant que le formulaire les porte (calcul de 83-1a) — la ligne de `suppliesPerRate` est alors
+au taux ancien et base × taux retrouve sa TVA passée. Test qui le constate : la diminution paraît dans le XML au taux
+ancien et **ne produit pas** l'avertissement d'écart ; si le formulaire de la période ne porte plus le chiffre ancien
+(83-1a la met alors au chiffre courant), l'avertissement la signale — le test suit le cas que 83-1a livre, écrit au Dev
+Agent Record. De même, une exportation diminuée (code d'exportation négatif) réduit le 220 et le 200, jamais le 235
+(Q-1-3, même décision).
 
 **AC-9 — Messages traduits.** Une clé par code, dans les **quatre** catalogues (`crates/kesh-i18n/locales/{fr,de,it,
 en}-CH/messages.ftl`), bloc `# Story 83-5b` : `vat-xml-finding-<code en kebab>` (repli) pour chaque `FindingCode`
@@ -608,7 +616,7 @@ tenir la story.
 | 83-1b | service **non tracé** `formulaire_tva_et_entree(acces, lecture, year: i32, period: &str) -> Result<(EntreeFormulaire, FormulaireTva), AppError>` (et son enveloppe `formulaire_tva`), qui porte les refus `400`/`404`/`409 VAT_FORM_UNAVAILABLE` et exige lui-même l'affichage ; `EXIGENCES_FORMULAIRE_TVA` (affichage, export) ; `routes/vat_periods.rs` et son montage ; année du chemin (`annee_du_chemin`) ; section de `api-external.md` | ready-for-dev |
 | 83-2a | fonction de nom de fichier à deux dates (slug `vat-form-filename`, suffixe provisoire), réemployable avec l'extension `xml` (et, C-5b-22, un paramètre de suffixes supplémentaires qu'elle n'a peut-être pas : l'élargir sans changer les noms existants) ; `inscriptions_suisses`, `numero_tva_a_la_date`, `cle_du_titre_d_avertissement` et les titres traduits (C-2-19) ; aides d'export partagées (`validate_format` non employée ici) ; trace d'export du formulaire (clés snake_case, bornes calendaires) et ses lignes 21 et 22 de `TABLE_DES_TRACES` ; la fonction pure `kesh_report::acquisition_fusionnee` (la ligne 383 du PDF, C-2-23, que le test de l'AC-11 compare à l'élément du XML) | ready-for-dev |
 | 83-2b | `VatFormScreen.svelte` et sa place réservée *XML* (AC-10) ; section des lignes non comptées ; spec E2E de l'écran ; section `sec:decompte-tva` du manuel | drafted |
-| 83-4a | `figures` 410, 415, 420 au sens confirmé (C-4-6) ; avertissements neufs **non bloquants** (`VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT`, `VAT_FORM_CORRECTION_NEGATIVE`, `blocking: false`) ; `corrections` et `nonDeductible` présents mais ignorés ici | ready-for-dev |
+| 83-4a | `figures` 410, 415, 420 au sens confirmé (C-4-6) ; avertissements neufs **non bloquants** (`VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT`, `VAT_FORM_CORRECTION_NEGATIVE`, `blocking: false`) ; `corrections` et `nonDeductible` présents mais ignorés ici ; partie B (décision du décideur TVA du 2026-12-06) : le 405 de `figures` porte aussi l'impôt préalable des acquisitions de la famille « investissements » — lu tel quel, rien à coder | ready-for-dev |
 | 83-3 | aucune dépendance de code ; le manuel renvoie à la concordance pour l'écart de C-5b-3 | drafted |
 | 83-6 | achève le chapitre du manuel (français seul) | drafted |
 
@@ -626,21 +634,29 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   Décompte rectificatif (type 2) servi ; concordance annuelle (type 3) à venir avec les décomptes déposés.
 - **À savoir** — Le portail de l'AFC affiche à l'import un avertissement d'écart sur le chiffre 500 ou 510 : il est
   connu et faux ; le manuel l'explique.
+- **À savoir — limites acceptées** (décisions du décideur TVA du 2026-12-06) : le décompte de concordance annuelle
+  (type 3) est refusé jusqu'aux décomptes déposés (Epic 84) ; quand l'impôt calculé par le fichier (base × taux)
+  diffère de celui du grand livre (lignes de TVA passées), Kesh le signale par un avertissement, sans refuser le fichier
+  ni proposer d'écriture d'ajustement : l'écart se lit et se corrige à la concordance.
 
 ## Questions produit (au registre par l'orchestrateur)
 
 - **Q-5b-1** — 500 du XML (base × taux) et 500 du grand livre (lignes passées) : la fiche passe celui de la crate et
   avertit de l'écart (C-5b-3). Le mainteneur veut-il un seuil au-delà duquel le fichier est refusé, ou une écriture
-  d'ajustement proposée ?
+  d'ajustement proposée ? **Tranchée par le décideur TVA le 2026-12-06** : écart signalé, ni seuil ni écriture ;
+  limite acceptée, aux notes de version.
 - **Q-5b-2** — Types servis : 1 et 2 ; 3 refusé jusqu'à l'Epic 84 (C-5b-4). Le type 2 sans contrôle qu'un premier
-  dépôt existe convient-il ?
+  dépôt existe convient-il ? **Tranchée par le décideur TVA le 2026-12-06** : type 3 refusé jusqu'à l'Epic 84 ; limite
+  acceptée, aux notes de version.
 - **Q-5b-3** — Bornes du fichier : assujetties (C-5b-5), d'où un TVA-0003 quand l'inscription commence en cours de
   période. Bornes calendaires préférées ?
 - **Q-5b-4** — Période en cours : fichier servi avec avertissement (C-5b-6), ou refus ?
 - **Q-5b-5** — UID tiré de l'inscription TVA ; `companies.ide_number` ignoré. Faut-il avertir quand les deux
   diffèrent ?
 - **Q-5b-6** — Tous rôles (C-5b-17), comme les autres exports du décompte ; restreindre le XML au Comptable ?
-- **Q-5b-7** — Q-1-8 (diminution post-2024 d'une vente de 2023) reste ouverte : la fiche la rend visible par
+- **Q-5b-7** — *(Sans objet depuis le 2026-12-06 : Q-1-8 est tranchée par le décideur TVA — diminution au chiffre et au
+  taux anciens tant que le formulaire les porte, calcul de 83-1a ; AC-8. Texte d'origine :)* Q-1-8 (diminution
+  post-2024 d'une vente de 2023) reste ouverte : la fiche la rend visible par
   l'avertissement d'écart, sans la trancher. **Non bloquante pour le développement** *(validation P2 : la règle de
   l'epic est de ne jamais attendre une question produit ; le registre disait « avant 83-5b »)* : la route sert le
   formulaire de 83-1a quelle que soit la réponse (c'est 83-1a qui déciderait du chiffre et du taux d'une diminution),
@@ -740,3 +756,12 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   restent les phrases neuves. Question neuve Q-5b-8 (à reporter au registre). Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-5b-validate-p3.md`. Aucun finding au-dessus de LOW : validation terminée,
   statut `ready-for-dev`.
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées : **Q-5b-1 tranchée** (écart entre le 500 du XML et
+  celui du grand livre signalé, ni seuil ni écriture d'ajustement) et **Q-5b-2 tranchée** (type 3 refusé jusqu'à
+  l'Epic 84) — C-5b-3, C-5b-4 et les questions annotés, **limites acceptées** ajoutées aux notes de version ;
+  **Q-1-8 et Q-1-3 tranchées** (calcul de 83-1a : diminution au code de la ligne diminuée, exportation négative au 220
+  et jamais au 235, vente ancienne au chiffre et au taux anciens tant que le formulaire les porte) — AC-8 modifié : le
+  test du cas Q-1-8 constate désormais l'**absence** d'avertissement d'écart quand la diminution est au taux ancien
+  (et sa présence si le formulaire ne porte plus le chiffre ancien), au cas livré par 83-1a ; Q-5b-7 sans objet.
+  Dépendance 83-4a complétée (partie B : le 405 porte aussi la déduction des acquisitions « investissements »).
+  Statut inchangé.

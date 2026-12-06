@@ -455,6 +455,41 @@ inutilisés).*
   - 83-6 AC-5 : ajouter les trois codes `KESH_*` et les douze `FindingCode` de 83-5b.
   - Registre : Q-1-6 tranchée par C-5b-3 ; Q-1-8 non bloquante pour 83-5b (Q-5b-7).
 
+- **C-0-11** (orchestrateur, décisions du décideur TVA du 2026-12-06) — **Où chaque décision est appliquée** (entrée
+  datée « Décisions du décideur TVA (2026-12-06) » au Change Log de chaque fiche touchée ; fiches `ready-for-dev`) :
+  - **Q-1-4** (deux familles d'acquisitions `APSETRM`/`APSETRMRED`, déduction au 400, et `APSETRI`/`APSETRIRED`,
+    déduction au 405, à la place d'`APSETR`/`APSETRRED` ; proposition de la famille selon le défaut du compte) →
+    **83-4a, partie B** (AC-11 à AC-17, AC-3 modifié, T8 à T12, choix C-4a-1 à C-4a-3) : chiffre de déduction porté par
+    `form_box` (aucune migration : la base ne lie pas `form_box` au genre), règle 400/405 obligatoire, jeu à vingt-neuf
+    codes, retrait des anciens codes par *Installer le jeu suisse* sur une base de développement ou de démonstration
+    (aucune base de production ne les porte), proposition logée dans `proposer_code`. Six modules : découpage proposé
+    (partie B en **83-4c**, avant 83-4a, sous dérogation). Dépendance 83-4a de 83-5b complétée (le 405 lu tel quel).
+    83-1a (en développement) n'est pas touchée : son routage au 400 par constante est remplacé par 83-4a, la constante
+    reste en repli d'un code antérieur sans chiffre.
+  - **Q-1-3, Q-1-8** (diminution au code de la ligne diminuée, exportation négative au 200 et au 220 et jamais au 235,
+    235 réservé aux ventes imposables ; vente ancienne au chiffre et au taux anciens tant que le formulaire les porte)
+    → calcul confié au développement de 83-1a ; mentions mises à jour dans **83-1b** (questions, Pièges), **83-2a** et
+    **83-2b** (Dev Notes : toute ligne de `suppliesPerRate` rendue, chiffre ancien compris), **83-5b** (AC-8 : le cas
+    Q-1-8 ne produit plus l'avertissement d'écart quand la diminution est au taux ancien ; Q-5b-7 sans objet).
+  - **Q-2-1** (PDF dans la langue de la comptabilité) → **83-2a** (AC-5, C-2-3 : la « langue de la société » est
+    `companies.accounting_language`, déjà lue par `identite_societe` — la même chose, rien à corriger) ; **83-6**
+    (AC-10, mot repris).
+  - **Q-5b-1, Q-5b-2** (écart XML / grand livre signalé ; type 3 refusé jusqu'à l'Epic 84) → **83-5b** (C-5b-3, C-5b-4,
+    notes de version « limites acceptées »).
+  - **Q-3-3, Q-3-4** (écarts de concordance de l'écriture d'ouverture et de la TVA non codée des factures et avoirs,
+    jusqu'à l'Epic 85) → **83-3a** (notes de version « limites acceptées », questions).
+  - **83-6** (AC-17) reprend ces limites et les notes de la partie B de 83-4a dans les notes assemblées.
+- **C-4a-1** (fiche 83-4a, décision du décideur TVA, 2026-12-06) — Le chiffre de déduction d'une acquisition se porte
+  dans `form_box` (400 ou 405), non dans un champ neuf (migration exclue de l'epic) ; `chiffre_du_code` ignore le
+  `form_box` d'une acquisition (le 38x reste déduit de la date) ; un code antérieur sans chiffre garde la déduction au
+  400 (constante de 83-1a). Réversible avant la release.
+- **C-4a-2** (fiche 83-4a) — La proposition de la famille d'acquisition se loge dans `proposer_code` (81-4b), second
+  résultat `acquisition` (`acquisitionCodeId` de `GET /vat-codes/proposal`), appariée par chiffre de déduction et
+  catégorie ; ni l'équivalence (substitution par méthode) ni le défaut du compte. Réversible.
+- **C-4a-3** (fiche 83-4a) — Aucune migration de données pour les anciens codes : l'installation du jeu les retire (chiffre
+  400 posé, désactivés, `codesRetired`) ; découpage proposé de la partie B en 83-4c (six modules, dérogation : changement
+  de jeu atomique sous les gardes G31 et des clés exactes). Alternative écartée : renommer les anciens codes.
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
@@ -469,9 +504,13 @@ inutilisés).*
   facturée n'entre au formulaire qu'une fois recodée (Epic 82). Remplacer l'ancien rapport (83-2) dès cette
   release reste-t-il le choix du mainteneur ?
 - **Q-1-3** (fiche 83-1) — Diminution d'une vente non imposable (exportation) : nette au 220 (choix C-1-4) ou au
-  235 ?
+  235 ? — *Tranchée par le décideur TVA le 2026-12-06 : une diminution hérite du code de la ligne diminuée ; une exportation diminuée (code
+  d'exportation négatif) réduit le 200 et le 220, jamais le 235 ; le code de chiffre 235 est réservé aux ventes
+  imposables (calcul confié au développement de 83-1a ; C-0-11).*
 - **Q-1-4** (fiche 83-1) — Impôt préalable des acquisitions : au 400 (constante, choix C-1-7) ou au 405 selon la
-  nature de l'acquisition ?
+  nature de l'acquisition ? — *Tranchée par le décideur TVA le 2026-12-06 : deux familles, `APSETRM`/`APSETRMRED` (dette au 38x, déduction au 400) et
+  `APSETRI`/`APSETRIRED` (dette au 38x, déduction au 405), qui remplacent `APSETR`/`APSETRRED` ; Kesh propose la famille
+  qui correspond au défaut du compte (IPM ou IPI). Appliquée par 83-4a, partie B (C-4a-1 à C-4a-3, C-0-11).*
 - **Q-1-5** (fiche 83-1) — Contre-prestations reçues : refusées jusqu'à l'Epic 87, même pour une année sans ligne
   différée (choix C-1-3).
 - **Q-1-6** (fiche 83-1) — Le 500 du XML (base × taux, `kesh-vat`) peut différer de quelques centimes de celui du
@@ -485,16 +524,18 @@ inutilisés).*
 - **Q-1-8** (fiche 83-1, validation P2) — Une diminution datée de 2024 ou après sur une vente de 2023 (7,7 %) prend le
   chiffre et le taux de la date de l'écriture (303, 8,1 %) alors que sa TVA est à 7,7 % : le 500 reste juste, la ligne
   303 et le XML (base × taux) non. Le formulaire depuis 2024 porte-t-il encore 302/312/342, et la diminution doit-elle
-  suivre le taux de l'opération d'origine ? À trancher avant 83-5b.
+  suivre le taux de l'opération d'origine ? À trancher avant 83-5b. — *Tranchée par le décideur TVA le 2026-12-06 : une diminution d'une vente ancienne va au chiffre et au
+  taux anciens tant que le formulaire les porte (calcul de 83-1a) ; une diminution hérite du code de la ligne
+  diminuée. Q-5b-7 sans objet (C-0-11).*
 - **Q-3-1** (fiche 83-3) — Écriture de décompte de la même période (Epic 84) : l'exclure du membre grand livre ou la
   lister ? Suivi en 83-3 : rien (elle n'existe pas) ; à trancher au kickoff de l'Epic 84.
 - **Q-3-2** (fiche 83-3) — La part déductible lue est celle du code aujourd'hui : un changement après coup fait
   apparaître des écarts base × taux sur les écritures passées. Dater la part ? Suivi : part du code.
 - **Q-3-3** (fiche 83-3) — L'écriture du bilan d'ouverture porte, sans code, le solde reporté de la TVA due : écart
-  « sans code » dans la première période assujettie. L'écarter ? Suivi : listée.
+  « sans code » dans la première période assujettie. L'écarter ? Suivi : listée. — *Tranchée par le décideur TVA le 2026-12-06 : limite acceptée jusqu'à l'Epic 85, écrite aux notes de version (83-3a, 83-6).*
 - **Q-3-4** (fiche 83-3) — Jusqu'à l'Epic 85, toute facture et tout avoir écrivent une TVA sans code : écarts « sans
   code » tant que non recodés (Epic 82) ; l'écran le dit en une phrase. Regroupement par document voulu ? Suivi :
-  non (C-3b-2).
+  non (C-3b-2). — *Tranchée par le décideur TVA le 2026-12-06 : limite acceptée jusqu'à l'Epic 85, écrite aux notes de version (83-3a, 83-6).*
 - **Q-4-1** (fiche 83-4) — Un champ « motif » distinct du libellé ? Suivi : le libellé suffit.
 - **Q-4-2** (fiche 83-4) — L'excès de déduction doit-il bloquer le XML (83-5b) ? Suivi : non bloquant.
 - **Q-4-3** (fiche 83-4) — Un chiffre 410, 415 ou 420 négatif : déclaré négatif, ou reporté en sens inverse ? Suivi :
@@ -503,7 +544,8 @@ inutilisés).*
 - **Q-4-5** (fiche 83-4a) — `nonDeductible` doit-il porter un total général ? Suivi : non, l'écran peut le sommer
   (83-3b).
 - **Q-2-1** (fiche 83-2a) — Langue du PDF : la société (choix C-2-3) ou l'utilisateur, ou le français comme les
-  autres PDF ?
+  autres PDF ? — *Tranchée par le décideur TVA le 2026-12-06 : la langue de la comptabilité (`companies.accounting_language`, ce que C-2-3 appelle
+  « langue de la société ») ; 83-2a AC-5.*
 - **Q-2-2** (fiche 83-2a) — Le PDF doit-il porter en annexe les lignes comptées (aujourd'hui : CSV seulement) ?
 - **Q-2-3** (fiche 83-2b) — Une écriture contre-passée **dans la même période** apparaît au 200 et au 235 (Q-1-7) :
   faut-il la « netter » à l'écran ? Suivi : non (le formulaire de 83-1 fait foi).
@@ -518,8 +560,9 @@ inutilisés).*
 - **Q-4-6** (fiche 83-4a, validation P1) — Dater la part déductible d'un code (colonne datée, Epic 84 au plus tôt) ou
   refuser son changement sur un code employé ? Suivi : part du code aujourd'hui (C-4-13). **Réponse de Q-3-2.**
 - **Q-5b-1** (fiche 83-5b) — Seuil de refus ou écriture d'ajustement quand le 500 du XML diffère de celui du grand livre ?
-  Suivi : avertissement (C-5b-3).
-- **Q-5b-2** (fiche 83-5b) — Type 2 sans contrôle d'un premier dépôt : convient-il ? Suivi : oui, type 3 refusé (C-5b-4).
+  Suivi : avertissement (C-5b-3). — *Tranchée par le décideur TVA le 2026-12-06 : écart signalé (avertissement), ni seuil ni écriture ; limite acceptée aux notes de
+  version (83-5b, 83-6).*
+- **Q-5b-2** (fiche 83-5b) — Type 2 sans contrôle d'un premier dépôt : convient-il ? Suivi : oui, type 3 refusé (C-5b-4). — *Tranchée par le décideur TVA le 2026-12-06 : type 3 refusé jusqu'à l'Epic 84 ; limite acceptée aux notes de version (83-5b, 83-6).*
 - **Q-5b-3** (fiche 83-5b) — Bornes du fichier : assujetties (C-5b-5) ou calendaires ? Suivi : assujetties.
 - **Q-5b-4** (fiche 83-5b) — Période en cours : servie avec avertissement (C-5b-6) ou refusée ? Suivi : servie.
 - **Q-5b-5** (fiche 83-5b) — Avertir quand l'UID de l'inscription et `companies.ide_number` diffèrent ? Suivi : non.
@@ -532,6 +575,6 @@ inutilisés).*
 **Mises à jour de questions existantes (validation P-n, 2026-12-06)**
 - **Q-1-6** — *Tranchée par C-5b-3 (83-5b) : 500/510 calculés par la crate, écart avec le grand livre avertie.*
 - **Q-1-8** — *Non bloquante pour 83-5b (Q-5b-7) : la route sert le formulaire de 83-1a quelle que soit la réponse ;
-  « à trancher avant 83-5b » ne vaut plus.*
+  « à trancher avant 83-5b » ne vaut plus.* *(Annoté le 2026-12-06 : tranchée par le décideur TVA le 2026-12-06, C-0-11.)*
 - **Q-2-6** — *Tranchée par C-2-23.*
 - **Q-3-2** — *Réponse : C-4-13 / Q-4-6 (83-4a) : part du code aujourd'hui, documentée et fixée par un test.*

@@ -254,7 +254,7 @@ verdict (juste / corrigée / retirée). Le § couvre au moins, chacun **une fois
   précisé à la validation P4) ; un avertissement ou un refus de ces
   listes absent du § est un défaut de l'AC (inventaire par la liste, non par lecture) ;
 - le détail d'un chiffre et le lien vers l'écriture ; les lignes non comptées ;
-- les exports PDF (langue de la société, C-2-3) et CSV (une ligne par contribution), le nom de fichier ;
+- les exports PDF (langue de la comptabilité, C-2-3, Q-2-1) et CSV (une ligne par contribution), le nom de fichier ;
 - la concordance (83-3a, 83-3b) : ce qu'elle compare, les cinq genres d'écart (`GenreEcartConcordance::ALL`), ce
   qu'elle ne voit pas (écriture de décompte, Epic 84 ; bilan d'ouverture, Q-3-3) ;
 - les corrections 410/415/420 avec leur motif, la part non déductible (83-4a, 83-3b) ;
@@ -389,7 +389,12 @@ aucune (C-6-3, Q-6-1).
 pas de propres : « Voir la fiche mère ») **sauf** son ⚠️ et sa ligne « Retiré », que l'entrée de tête et la ligne
 « Retiré » ci-dessous remplacent (elles ajoutent la concordance et le XML) — sans doublon —, et celles de la
 partie C (une ligne par correctif). 83-5a n'a pas de note propre (crate interne). Le `CHANGELOG.md` n'est pas écrit
-(assemblé à la release).
+(assemblé à la release). **Limites acceptées par le décideur TVA (2026-12-06)** : les notes assemblées les reprennent,
+sans doublon, dans un bloc « À savoir » — type 3 refusé jusqu'à l'Epic 84 (Q-5b-2) et écart entre l'impôt du XML et
+celui du grand livre signalé (Q-5b-1), venus de 83-5b ; écarts de concordance de l'écriture d'ouverture et de la TVA
+non codée des factures et avoirs jusqu'à l'Epic 85 (Q-3-3, Q-3-4), venus de 83-3a ; et les entrées de la partie B
+de 83-4a (deux familles d'acquisitions, changement de contrat de `formBox` d'une acquisition), placées sous le ⚠️ de
+tête si elles changent le contrat de l'API.
 
 ## Tâches
 
@@ -614,3 +619,7 @@ partie C (une ligne par correctif). 83-5a n'a pas de note propre (crate interne)
   (les douze variantes de `FindingCode` comptées à `checks.rs:159`) et limite de l'ordre conversion puis crate. Symptômes
   grepés dans la fiche (`peut ouvrir`, `son cas`, `si aucun autre`, `:258`) : les restes sont des entrées datées du
   Change Log, laissées. Rien à reporter à une autre fiche. Statut : `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées : AC-17 complété — les notes assemblées reprennent les
+  limites acceptées (type 3 refusé jusqu'à l'Epic 84, Q-5b-2 ; écart XML / grand livre signalé, Q-5b-1 ; écarts de
+  concordance jusqu'à l'Epic 85, Q-3-3, Q-3-4) et les notes de la partie B de 83-4a (familles d'acquisitions) ; AC-10 :
+  « langue de la comptabilité » (Q-2-1 tranchée). Statut inchangé.

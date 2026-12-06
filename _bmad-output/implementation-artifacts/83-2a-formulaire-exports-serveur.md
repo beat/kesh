@@ -175,7 +175,11 @@ bases, impôt = `merged_tax` arrondi au centime par `kesh_vat::tax::round(…, R
 test compare au texte relu), absente quand une base n'est pas au centime ; un libellé de 200 caractères passe à la ligne sans que le montant ne bouge de sa colonne (abscisse relue par
 `poses`) ; un formulaire tout à zéro rend un PDF non vide qui porte 200 et 500.
 
-**AC-5 — Libellés dans la langue de la société** (C-2-3, Q-2-1). `VatFormPdfLabels` (struct de `kesh-report`, aucun
+**AC-5 — Libellés dans la langue de la société** (C-2-3, Q-2-1 tranchée par le décideur TVA le 2026-12-06 : le PDF
+est dans la **langue de la comptabilité**). La « langue de la société » de cette fiche **est** la langue de la
+comptabilité : la colonne `companies.accounting_language`, que lit `rapports::identite_societe`
+(`services/rapports.rs:1088-1107`, `SELECT name, accounting_language FROM companies`) ; aucun changement de lecture.
+`VatFormPdfLabels` (struct de `kesh-report`, aucun
 défaut français en dur hors de `#[cfg(test)]`) est rempli par `kesh-api` depuis `kesh-i18n`, dans la locale de la
 société (`rapports::identite_societe`, `services/rapports.rs:1095` → `util::map_language_to_bcp47` →
 `kesh_i18n::Locale`, `state.i18n.format`), **à partir du formulaire rendu**, dans la fermeture de `exporter` (la
@@ -353,6 +357,15 @@ Aucune garde de textes ne rougit (G25, G26).
   non réglée ou non inscrite sont refusés par le service de 83-1b (`409 VAT_FORM_UNAVAILABLE`) avant tout rendu :
   l'export n'en connaît aucun. Le titre du PDF dit « méthode effective » ; l'Epic 86 en ajoutera d'autres.
 
+- **Diminutions (décision du décideur TVA du 2026-12-06, Q-1-3 et Q-1-8, calcul de 83-1a)** : une diminution hérite
+  du code de la ligne diminuée — une exportation diminuée (code `EXPORT` négatif) réduit le 200 et le 220, jamais le
+  235 ; le code de diminution de la contre-prestation (chiffre 235) est réservé aux ventes imposables ; une diminution
+  d'une vente ancienne va au chiffre et au taux anciens tant que le formulaire les porte. Pour le PDF et le CSV : un
+  formulaire de 2024 peut donc porter une ligne de `suppliesPerRate` au chiffre ancien (302, 7,7 %) à côté des lignes
+  303 ; la section II rend **chaque** élément de `suppliesPerRate`, sans liste de chiffres recopiée (AC-4), et un
+  chiffre 220 peut être réduit par une exportation négative. Rien à coder de plus ici ; un test PDF le constate sur la
+  fixture de l'AC-4 si 83-1a livre le cas.
+
 ### Ce que 83-2a rend aux stories aval
 
 | Story | Ce qu'elle trouve ici |
@@ -377,7 +390,8 @@ Aucune garde de textes ne rougit (G25, G26).
 - **C-2-2** — Route d'export `…/form/export?format=pdf|csv`, au patron de `/reports/{type}/export`. Alternatives :
   `…/form.pdf` et `…/form.csv` (deux routes) ; négociation par `Accept`. Réversible avant la release.
 - **C-2-3** — PDF dans la langue de la société (premier PDF de rapport traduit). Alternative : français seul, comme
-  les autres rapports. Q-2-1.
+  les autres rapports. Q-2-1. *(Confirmé par le décideur TVA le 2026-12-06 : langue de la comptabilité, soit
+  `companies.accounting_language`, la même chose que la « langue de la société » lue par `identite_societe`.)*
 - **C-2-4** — CSV : un enregistrement par contribution, lignes sans contribution à la fin, avertissements sur chaque
   enregistrement de la ligne qu'ils nomment, en-têtes français fixes (patron de tous les CSV). Alternative : un
   enregistrement par ligne et une colonne par chiffre (illisible à 20 chiffres).
@@ -414,7 +428,8 @@ la période.
   ligne du portail (autre base, autre impôt s'ils sont ressaisis au taux le plus élevé), et la consigne de l'epic veut
   « 383 agrégé comme la crate le fait ». Alternative : la somme (base ressaisie différente de celle du portail, impôt différent).
   Effet : `kesh-report` dépend de `kesh-vat`. Réversible. Q-2-6 en est tranchée.
-- **Q-2-1** — Langue du PDF : la société (choix) ou l'utilisateur, ou le français comme les autres PDF ?
+- **Q-2-1** — Langue du PDF : la société (choix) ou l'utilisateur, ou le français comme les autres PDF ? **Tranchée par
+  le décideur TVA le 2026-12-06** : la langue de la comptabilité (`companies.accounting_language`, AC-5).
 - **Q-2-2** — Le PDF doit-il porter en annexe les lignes comptées (aujourd'hui : CSV seulement) ?
 - **Q-2-6** *(validation P1, tranchée par C-2-23)* — Quelle valeur le PDF donne-t-il à la ligne de total d'un chiffre
   d'acquisition à plusieurs taux ? Celle du XML : la même fonction de la crate (83-5b le vérifie par un test qui
@@ -517,3 +532,11 @@ Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ;
   Valeurs grepées dans la fiche (`six codes`, `grep -c 'num:'`, `hundredths()`, `vat_form.rs`) : seules restent les
   entrées historiques du Change Log. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2a-validate-p4.md`. Aucun finding
   au-dessus de LOW, remédiation limitée à la fiche : validation terminée, statut `ready-for-dev`.
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées : **Q-2-1 tranchée** — le PDF est dans la langue de
+  la comptabilité ; relu au code, c'est la colonne `companies.accounting_language` que lit déjà `identite_societe`
+  (`services/rapports.rs:1088-1107`), ce que C-2-3 et l'AC-5 appelaient « langue de la société » : rien à corriger,
+  AC-5, C-2-3 et Q-2-1 précisés. **Q-1-3 et Q-1-8 tranchées** (calcul de 83-1a) : une diminution hérite du code de la
+  ligne diminuée (exportation négative au 200 et au 220, jamais au 235 ; 235 réservé aux ventes imposables), une
+  diminution d'une vente ancienne au chiffre et au taux anciens tant que le formulaire les porte — Dev Notes : le PDF
+  rend toute ligne de `suppliesPerRate`, chiffre ancien compris. Aucun AC ajouté ; aucune mention « Q-1-8 ouverte » ni
+  « diminution d'une exportation au 235 » n'était dans la fiche. Statut inchangé.

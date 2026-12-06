@@ -376,6 +376,12 @@ une fois), C-1-23 (rapports intermédiaires par période de la périodicité seu
   y vit ; la lecture, elle, vit dans `services/formulaire_tva.rs` (le pool de `Lecture` n'y est visible que des
   services).
 - **Horloge de test** : `common::horloge::avec_horloge`, pas la variable `KESH_TEST_INSTANT` (AC-1).
+- **Diminutions (décision du décideur TVA du 2026-12-06)** : le chiffre et le taux d'une diminution sont ceux que rend
+  83-1a (code de la ligne diminuée ; chiffre et taux anciens d'une vente ancienne tant que le formulaire les porte) ;
+  la lecture ne les recalcule pas. Le taux ancien d'une telle ligne se lit comme tout taux, à la date que 83-1a
+  demande (`taux_des_lignes`, AC-6) : si 83-1a demande le taux à la date de l'opération d'origine, `TauxParDate` doit
+  le porter — à relire à l'étape 0 au contrat livré par 83-1a. Les tests #391 (AC-9) gardent la vente imposable et
+  sa diminution au 235.
 - **Contrat de 83-1a** : si le Dev Agent Record de 83-1a déclare un écart au contrat (section *Dépendances*
   ci-dessous), le suivre ; ne rien recalculer ici.
 
@@ -443,7 +449,11 @@ code ni caractère bloquant recopié), et `CHIFFRES_DU_FORMULAIRE` (assertions d
 Suivies ici : **Q-1-2** (tranchée par le mainteneur : l'ancien rapport est remplacé dans cette release par 83-2, sans
 dépréciation ni note de « limite provisoire » ; une vente facturée n'entre au formulaire qu'une fois recodée — l'« À
 savoir » ci-dessus le dit), **Q-1-5** (contre-prestations reçues refusées jusqu'à l'Epic 87, même pour une année sans
-ligne différée, AC-2). Q-1-1, Q-1-3, Q-1-4, Q-1-6, Q-1-7 et Q-1-8 sont suivies par 83-1a.
+ligne différée, AC-2). Q-1-1, Q-1-6 et Q-1-7 sont suivies par 83-1a. **Q-1-3 et Q-1-8 sont tranchées par le décideur
+TVA le 2026-12-06** et confiées au développement de 83-1a : une diminution hérite du code de la ligne diminuée
+(exportation négative au 200 et au 220, jamais au 235 ; 235 réservé aux ventes imposables) ; une diminution d'une vente
+ancienne va au chiffre et au taux anciens tant que le formulaire les porte. **Q-1-4 est tranchée** le même jour (deux
+familles d'acquisitions, déduction au 400 ou au 405 selon le code) et appliquée par 83-4a (partie B).
 
 ## Dev Agent Record
 
@@ -499,6 +509,13 @@ ligne différée, AC-2). Q-1-1, Q-1-3, Q-1-4, Q-1-6, Q-1-7 et Q-1-8 sont suivies
   `drafted` : des MEDIUM ont été rendus, une passe de plus est nécessaire (remédiations du contrat non relues).
 - 2026-12-06 — **Validation P5 (ciblée sur la P4, commune à 83-1a et 83-1b)** (passe ciblée, modèle A ; une seule lentille : les remédiations du commit `6aba1972f`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW** avant remédiation, tous remédiés. Les remédiations M1 à M4 de la P4 et les LOW 1 à 8 sont justes au code et cohérentes entre les deux fiches (taux de tout genre, `motif_d_indisponibilite` appelé par 83-1b, générateur sous `test-support`, noms des champs de `period`, `chiffre`/`serde(rename = "box")`, effet `(0, 0)`, 383 agrégé par `kesh-vat`, `label`, types des paramètres), valeurs grepées dans les deux fiches : seules restent les entrées historiques des Change Logs. MEDIUM : (1) la remédiation du LOW 6 de la P4 (conversion `form_box` `i16` → `u16`) écrivait une conversion neuve (`u16::try_from`, valeur négative en `DbError::Invariant`) alors que `VatCode::form_box_u16` existe (`vat_code.rs:72`, employée par `routes/vat_codes.rs:419`, `:645`, `:742`) et qu'elle avale une valeur hors `u16` en `None` (le code retomberait au chiffre dérivé, sans le dire) ; et le test « `form_box` négatif » était inatteignable par insertion (`chk_vat_codes_form_box`, 100 à 999) — recyclage de la P4 ; 83-1b AC-6, contrat consommé, tests ; 83-1a AC-14 ; C-1a-12. LOW : feature `test-support` absente de la tâche T1 (pas de section `[features]` à `kesh-core/Cargo.toml` ; l'auto-dépendance de développement du patron `kesh-qrbill` y est sans objet, `cfg(test)` suffit) ; fonction de lecture des codes sans nom (`codes_des_lignes`) ; signature de `inscription_a_la_date` (rend l'inscription, dont `statut_a_la_date` a besoin) ; règle des codes `outside` détachée de son paragraphe par la P4 (remise avant l'invariant) ; commande de recompte `grep -c 'num:'` de `services_motif.rs` qui rend 21 pour 19 lignes (remplacée) ; écriture mixte `CH`/`DE` à poser en deux groupes (rang 9, un groupe ne porte qu'un code). Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p5.md`. Statut laissé à `drafted` : un MEDIUM a été rendu (une passe de plus est nécessaire ; sa remédiation ne touche que des textes de fiche).
 - 2026-12-06 — **Validation P6 (ciblée sur la P5, commune à 83-1a et 83-1b)** (passe ciblée, modèle B ; une seule lentille : les remédiations du commit `8b9957951`, relues au code de la tête) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, tous remédiés. Remédiations de la P5 justes au code : `VatCode::form_box_u16` (`vat_code.rs:72`, `self.form_box.and_then(|b| u16::try_from(b).ok())`), `chk_vat_codes_form_box` (`20261203000001_vat_codes.sql:69`), `code_lu(c: &VatCode)` (`repositories/vat_lines.rs:44`, la conversion s'y applique) ; `kesh-core/Cargo.toml` sans `[features]`, patron `kesh-qrbill/Cargo.toml:27`, `kesh-api/Cargo.toml:157`, `resolver = "3"` ; générateur sous `cfg(any(test, feature = "test-support"))` réemployable par 83-3a (même crate) et 83-5b (dev-dépendance à feature) ; `statut_a_la_date` (`vat_settings.rs:541-548`) clone l'inscription trouvée, d'où `-> Option<&Inscription>` ; `grep -cE '^        num: [0-9]+,'` rend 19, `grep -c 'num:'` 21 (`:364`, `:1755`), assertion `:795`, commentaire `:4` ; rang 9 `vat_lines.rs:698`. LOW : (1) la construction qui lève `DbError::Invariant` n'avait pas de nom, si bien que le test « en mémoire » n'avait rien d'appelable sans base : `code_du_formulaire(&VatCode)` pure et publique (ou `code_lu`), AC-6 et tableau des tests ; (2) écriture mixte en deux groupes : la ligne `DE` seule de son groupe tombe au rang 10 (`vat_lines.rs:700-706`) sans base déclarée — écrit, et le rang 10 ajouté au repli ; (3) 83-3a (AC-13, dépendances) place encore le générateur dans `vat_form_tests.rs` en `pub(crate)`, contre C-1a-9 (réemploi possible, texte de 83-3a à aligner à sa prochaine passe ; note ajoutée à C-1a-9). Valeurs grepées dans les deux fiches (`try_from`, `négatif`, `grep -c 'num:'`, `Cargo.toml:32`) : seules restent C-1a-12 (alternative écartée) et les entrées historiques. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-1ab-validate-p6.md`. Aucun finding au-dessus de LOW : validation terminée, statut `ready-for-dev`.
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées : Q-1-3 et Q-1-8 tranchées (règle des diminutions :
+  code de la ligne diminuée, exportation négative au 200 et au 220 et jamais au 235, 235 réservé aux ventes imposables ;
+  vente ancienne au chiffre et au taux anciens tant que le formulaire les porte), confiées au développement de 83-1a ;
+  Q-1-4 tranchée, appliquée par 83-4a (partie B). Modifiés : paragraphe des questions produit et table « Choix et
+  questions » (Q-1-3, Q-1-4, Q-1-8 ne sont plus « suivies » mais tranchées) ; Pièges : la lecture ne recalcule pas le
+  chiffre d'une diminution, le taux ancien se lit à la date que demande 83-1a (à relire à l'étape 0). Aucun AC changé.
+  Statut inchangé.
 
 ## Correspondance mère → filles
 
@@ -564,7 +581,9 @@ ou e2e apparaît sur deux lignes, chacune sa part.
 |---|---|
 | C-1-2, C-1-4, C-1-5, C-1-6, C-1-7, C-1-8, C-1-10, C-1-15, C-1-18, C-1-19, C-1-20, C-1-22, C-1-24 | 83-1a |
 | C-1-1, C-1-3, C-1-9, C-1-11, C-1-12, C-1-13, C-1-14, C-1-16, C-1-17, C-1-21, C-1-23 | 83-1b |
-| Q-1-1, Q-1-3, Q-1-4, Q-1-6, Q-1-7, Q-1-8 | 83-1a |
+| Q-1-1, Q-1-6, Q-1-7 | 83-1a |
+| Q-1-3, Q-1-8 (tranchées le 2026-12-06) | 83-1a (calcul) |
+| Q-1-4 (tranchée le 2026-12-06) | 83-4a, partie B |
 | Q-1-2, Q-1-5 | 83-1b |
 | Découpage | C-0-6 (registre) |
 

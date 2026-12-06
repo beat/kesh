@@ -599,6 +599,10 @@ de ses tests, T0) et `docs/` — **cinq**, au seuil de la règle (« plus de cin
   recodée. La TVA reportée par l'écriture d'ouverture y figure aussi (Q-3-3). La part déductible d'un code d'achat est
   celle du code **aujourd'hui** : la changer après coup fait apparaître des écarts base × taux sur les périodes
   passées, sans changer aucun chiffre du formulaire.
+- **À savoir — limites acceptées** (décisions du décideur TVA du 2026-12-06) : jusqu'aux documents codés (Epic 85),
+  la concordance montre des écarts « sans code » qui ne sont pas des erreurs — la TVA des factures et des avoirs, que
+  leur validation écrit sans code, et la TVA reportée par l'écriture d'ouverture ; ils disparaissent quand ces
+  écritures sont codées.
 
 ## Questions produit (registre, numéros de la mère inchangés)
 
@@ -606,7 +610,10 @@ Suivies ici (fiche mère `83-3-concordance.md`) : **Q-3-1** (écriture de décom
 avant l'Epic 84), **Q-3-2** (part déductible du code aujourd'hui : fixée par un test, dite à `api-external.md` et aux
 notes de version ; sa datation est 83-4a, Q-4-6), **Q-3-3** (écriture d'ouverture : listée comme tout mouvement sans
 code ; le même genre `UNCODED_LINE_ON_VAT_ACCOUNT`, sans cas à part), **Q-3-4** (factures et avoirs non codés : l'avoir
-du test de l'AC-11 en est l'exemple, l'« À savoir » ci-dessus le dit ; la phrase d'écran est 83-3b).
+du test de l'AC-11 en est l'exemple, l'« À savoir » ci-dessus le dit ; la phrase d'écran est 83-3b). **Q-3-3 et Q-3-4
+sont tranchées par le décideur TVA le 2026-12-06** : ces écarts de concordance (écriture d'ouverture, TVA non codée des
+factures et avoirs) sont des limites acceptées jusqu'à l'Epic 85, écrites aux notes de version ; rien ne change au
+calcul.
 
 ## Dev Agent Record
 
@@ -708,3 +715,7 @@ du test de l'AC-11 en est l'exemple, l'« À savoir » ci-dessus le dit ; la phr
   formulaire_tva.rs` relève le même `ac10_vi` (16 à 17), et son AC-7 ne dit pas si `Svc::FormulaireTva` entre dans
   `SERVICES` ni quels bras explicites il y a. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-3a-validate-p4.md`. Aucun
   finding au-dessus de LOW : validation terminée, statut `ready-for-dev`.
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées : **Q-3-3 et Q-3-4 tranchées** — les écarts de
+  concordance de l'écriture d'ouverture et de la TVA non codée des factures et avoirs sont des limites acceptées jusqu'à
+  l'Epic 85 ; notes de version (« À savoir — limites acceptées ») et section des questions produit complétées. Aucun AC
+  changé, aucun calcul changé. Statut inchangé.

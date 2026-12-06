@@ -22,8 +22,13 @@ afin de **justifier mes corrections et de ne pas sur-déduire sans le voir** (ar
   limites, ce qui reste ouvert de #393). Écran et PDF : 83-3b (`83-3b-concordance-corrections-ecran.md`, ex-83-4b
   regroupée avec l'écran de la concordance, C-0-7).
 - **Issue** : commits `refs #393` ; aucune fermeture (#393 reste ouverte, mère § « Ce qui reste ouvert »).
-- **Aucune migration**, aucune route neuve, **aucun chiffre du formulaire ne change** : la story ajoute des champs
-  d'information et deux avertissements non bloquants au `FormulaireTva` de 83-1a.
+- **Aucune migration**, aucune route neuve. La partie A (AC-1 à AC-10) ne change **aucun chiffre** : elle ajoute des
+  champs d'information et deux avertissements non bloquants au `FormulaireTva` de 83-1a. La partie B (AC-11 à AC-17,
+  décision du décideur TVA du 2026-12-06, Q-1-4) remplace les deux codes d'acquisition du jeu suisse par **deux
+  familles** et route le côté impôt préalable d'une acquisition au **400 ou au 405 selon le code** : seul ce chiffre
+  change (une acquisition de la famille « investissements » passe du 400 au 405).
+- ⚠️ **Splitting** : avec la partie B, la story touche **six** modules (§ *Splitting préventif*) ; découpage proposé
+  à l'orchestrateur : la partie B en fille **83-4c**, développée avant la partie A.
 - **Méthodes et modes** : le formulaire n'est servi qu'en méthode effective, contre-prestations convenues, sur une
   période couverte par une inscription (83-1a AC-2, 83-1b AC-2 : `409 VAT_FORM_UNAVAILABLE`, motifs
   `method_not_served` pour la TDFN et le taux forfaitaire, `consideration_not_served` pour le mode reçu,
@@ -42,6 +47,10 @@ afin de **justifier mes corrections et de ne pas sur-déduire sans le voir** (ar
 - § 0, principe 5 : « Kesh refuse l'impossible, avertit sur le discutable ».
 - § 1.3 : « Kesh ne recalcule pas : la TVA déductible est celle qui a été facturée » — d'où : la part non déductible
   est une **information attendue**, jamais un chiffre recalculé (C-4-3).
+- **Décision du décideur TVA (2026-12-06, Q-1-4)** : deux familles explicites pour l'impôt sur les acquisitions,
+  construites comme IPM et IPI — **APSETRM et APSETRMRED** (dette au 38x, déduction au 400) ; **APSETRI et
+  APSETRIRED** (dette au 38x, déduction au 405). Elles **remplacent APSETR et APSETRRED** du jeu suisse. Commodité :
+  Kesh propose APSETRM sur un compte dont le code par défaut est IPM, APSETRI sur un compte en IPI.
 
 ## Critères d'acceptation
 
@@ -105,8 +114,9 @@ une catégorie, tous genres** (83-1b AC-5, AC-6, D-1b-4 : les codes d'achat y so
 `kesh-db`, C-4-15 annoté) ; `attendu = tva_attendue(|base|, taux, None)` (`vat_lines.rs:732`) ;
 `(déductible, non déductible) = scinder_tva(attendu, pct)` (`:724`) ; `déduit = Σ (débit − crédit)` des lignes `tax` de
 l'unité (côté de l'impôt préalable) ; base et attendus signés par l'unité (AC-2). L'entrée somme ses unités. `box` = le
-`form_box` du code (`purchase` : toujours posé, `categorie_exigee`, `vat_codes.rs:302-310`) ou la constante
-`CHIFFRE_PREALABLE_DES_ACQUISITIONS` (83-1a AC-7) ; montants, taux et parts sérialisés en **chaînes** comme le reste du
+`form_box` du code (`purchase` : toujours posé, `categorie_exigee`, `vat_codes.rs:302-310`) ou, pour une acquisition,
+son **chiffre de déduction** (AC-11 : 400 ou 405 selon le code, la constante `CHIFFRE_PREALABLE_DES_ACQUISITIONS` pour
+un code antérieur sans chiffre) ; montants, taux et parts sérialisés en **chaînes** comme le reste du
 résultat (83-1a AC-14), et tout champ `box` s'appelle `chiffre` en Rust avec `#[serde(rename = "box")]` (83-1a, C-1a-10),
 dans `corrections` comme dans `nonDeductible` ; `deductiblePct`
 = la part du code **aujourd'hui** (`CodeDuFormulaire.deductible_pct`, C-4-13). Taux absent à la date → `rate`,
@@ -202,6 +212,149 @@ déductible » et « Chiffre de correction de l'impôt préalable négatif » ; 
 d'**autres** clés, que 83-3b pose (C-2-21) : cette story ne les pose pas. Test : G33 (c) et (d) verts ; si 83-2a n'est
 pas fusionnée (ordre rompu), les deux clés se posent quand même ici et 83-2a les trouve (C-4-16).
 
+### Partie B — Deux familles d'acquisitions (décision du décideur TVA du 2026-12-06, Q-1-4)
+
+*Bloc détachable : si l'orchestrateur retient le découpage proposé (§ Splitting préventif), les AC-11 à AC-17, les
+tâches T8 à T12 et leurs tests deviennent la fiche **83-4c**, développée avant la partie A ; l'AC-3 garde alors sa
+référence à l'AC-11 (« chiffre de déduction »).*
+
+**Établi au code (tête `ef9b6a1b9`), ce qui fixe la conception de la partie B :**
+- un code `acquisition` n'a aujourd'hui **aucun** chiffre fixe : `VatCodeKind::form_boxes()` le rend vide
+  (`vat_codes.rs:80-88`), `valider_code` refuse un chiffre posé (`FormBoxDerived`, `:333-335`), et
+  `chiffre_du_code` rend le `form_box` **avant** toute dérivation (`vat_chiffres.rs:153-155`) ; le chiffre 38x de la
+  dette se déduit de la date (382, puis 383) ;
+- la base ne contraint `form_box` que par `chk_vat_codes_form_box` (100 à 999, `20261203000001_vat_codes.sql:69`) : la
+  règle genre → chiffre vit dans `kesh-core` seul, donc **aucune migration** n'est nécessaire pour qu'un code
+  d'acquisition porte un chiffre ;
+- 83-1a (AC-7) envoie le côté impôt préalable d'une acquisition au chiffre `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (400,
+  constante, C-1-7) ;
+- le jeu s'installe par `install_swiss_set_in_tx` (`kesh-db/src/repositories/vat_codes.rs:457`), seul installateur,
+  appelé par `POST /vat-codes/swiss-set` (`routes/vat_codes.rs:862`), par la finalisation de l'onboarding
+  (`routes/onboarding.rs:1216`) et par la démo (`kesh-seed/src/lib.rs:435`) ; il parcourt `JEU_SUISSE`, insère les codes
+  absents et **ne modifie aucun code existant** (81-1c AC-11) ; la démo ne code aucune ligne en `APSETR*` (aucune
+  occurrence dans `kesh-seed`).
+
+**AC-11 — Le chiffre de déduction d'une acquisition vient du code.** Pour un code d'acquisition, `form_box` porte
+désormais le **chiffre de la déduction** (400 ou 405) ; le chiffre de la dette reste **déduit de la date** (38x). Une
+fonction pure publique de `vat_chiffres.rs`, `chiffre_de_deduction(kind, form_box) -> Option<u16>` (nom au choix du
+développement), rend, pour `acquisition`, le `form_box` posé, ou la constante `CHIFFRE_PREALABLE_DES_ACQUISITIONS` de
+83-1a pour un code **antérieur** sans chiffre (bases de développement ou de démonstration nées avant cette story :
+comportement de 83-1a inchangé, C-4a-1), et `None` pour les autres genres. `chiffre_du_code` **ignore** le `form_box`
+d'une acquisition et rend toujours le 38x de la version (le test `acquisition_quelle_que_soit_la_categorie` gagne un
+cas `form_box = Some(400)` et `Some(405)` → 382 / 383 ; `atDate.formBox` de `GET /vat-codes` reste le 38x). Le calcul
+(`vat_form.rs`, 83-1a AC-7) route la ligne `tax` du côté de l'impôt préalable (`est_cote_impot_prealable`) au chiffre
+`chiffre_de_deduction` du code de la ligne, **au lieu** de la constante : le 400 ou le 405 du formulaire, la
+contribution de la ligne (`contributions`), `nonDeductible[].box` (AC-3) et la concordance (83-3a, qui lit les
+contributions) suivent. **Aucun littéral 400 ni 405** dans le code ajouté (le chiffre vient du code ou de la
+constante). C'est la seule attente de 83-1a qui change en plus de celle de l'AC-6 : ses tests d'acquisition qui
+construisent un code sans chiffre restent verts (constante) ; un test neuf, pur, pose une acquisition de chiffre de
+déduction 405 → son côté impôt préalable au 405, rien au 400, le 38x inchangé ; une acquisition de chiffre 400 → au
+400 ; une acquisition antérieure sans chiffre → au 400. Test e2e (dans `vat_form_deductibilite_e2e.rs`) : une
+acquisition saisie avec le code de la famille « investissements » (retrouvé par genre `acquisition`, chiffre de
+déduction 405, catégorie `normal`, juridiction `CH`) porte son impôt préalable au 405 du formulaire et sa dette au 383.
+
+**AC-12 — La règle d'un code d'acquisition.** `VatCodeKind::Acquisition.form_boxes()` rend `[400, 405]` ;
+`chiffre_facultatif(Acquisition)` devient **faux** : le chiffre de déduction est **obligatoire** à la création et à la
+modification d'un code d'acquisition (`FormBoxRequired`), comme pour `purchase` ; la catégorie reste exigée
+(`categorie_exigee` : `(Acquisition, Some(_)) => Some(true)`, inchangé ; la ligne `(Acquisition, None)` part). Un
+chiffre autre que 400 ou 405 (383 compris) est refusé par `FormBoxNotAllowed`. La variante `FormBoxDerived` ne
+s'atteint plus (plus aucun genre sans chiffre fixe) : elle est **retirée** avec ses usages (`vat_codes.rs:259`, `:288`,
+`:333-335`, tests `:893`, `:904`, `:962`, `vat_codes_e2e.rs:1052`, `:1103` ; son message est l'`#[error]` de la
+variante, aucune clé de catalogue) ; un `POST` d'acquisition à 383 rend désormais `FormBoxNotAllowed`, champ
+`formBox`. Les tables de doc de `valider_code` (`:315-330`) et de `form_boxes()` (`:63-79`) sont réécrites. La part déductible d'une acquisition reste
+admise de 0 à 100 (règle inchangée). Le miroir de l'écran (`frontend/src/lib/features/vat-codes/vat-codes.rules.ts`,
+garde **G31** de `textes_coherents.rs`) remplace `{ kind: 'acquisition', formBox: null, … }` par deux lignes
+`{ kind: 'acquisition', formBox: 400, category: 'required' }` et `… 405 …` ; G31 et G32 vertes sans modification de
+leur code (les libellés de 400 et 405 existent déjà, `vat-codes-box-400`, `vat-codes-box-405`). Tests purs : 400 et 405
+admis, 383 et 410 refusés, absence refusée, `chiffre_facultatif` rend `[Sale]` seul.
+
+**AC-13 — Le jeu suisse passe à vingt-neuf codes.** Dans `JEU_SUISSE` (`kesh-core/src/accounting/vat_codes.rs:436`),
+les entrées `APSETR` et `APSETRRED` sont **remplacées**, à leur place (section « Impôt sur les acquisitions »), par
+quatre entrées, genre `acquisition`, méthodes « les trois » (celles d'`APSETR` aujourd'hui) :
+
+| Code | Clé du libellé | Chiffre de déduction (`form_box`) | Catégorie |
+|---|---|---|---|
+| `APSETRM` | `vat-code-std-apsetrm` | 400 | `normal` |
+| `APSETRMRED` | `vat-code-std-apsetrmred` | 400 | `reduced` |
+| `APSETRI` | `vat-code-std-apsetri` | 405 | `normal` |
+| `APSETRIRED` | `vat-code-std-apsetrired` | 405 | `reduced` |
+
+Les quatre codes respectent `jeu_suisse_aucun_code_ne_porte_de_chiffre` (lettres majuscules) et la longueur (≤ 16).
+**Libellés et descriptions** dans les quatre catalogues (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`) :
+les quatre clés `vat-code-std-apsetr`, `-apsetr-description`, `-apsetrred`, `-apsetrred-description` (fr-CH
+`:4942-4945`) **partent**, huit clés neuves entrent (libellé et description de chacun des quatre codes) ; texte
+français : « Impôt sur les acquisitions, charges, taux normal » / « Acquisition de prestations à l'étranger (art. 45
+LTVA), taux normal ; impôt préalable déduit sur charges (chiffre 400) », et de même pour le taux réduit et pour les
+investissements (« investissements et autres charges d'exploitation », chiffre 405) ; les trois autres langues au
+glossaire (`docs/i18n-glossaire.md`). La garde `vat_codes_libelles.rs:64-79` (les clés `vat-code-std-…` sont
+exactement celles du jeu) l'exige. **Toute garde ou tout test qui compte ou énumère le jeu se recompte** (27 → 29 ;
+inventaire au T0 par `grep -rnE "\b27\b|vingt-sept|APSETR" crates frontend docs`, sortie au Dev Agent Record), connus
+à la tête : `vat_codes.rs:1064-1110` (nombre et ordre), `vat_chiffres.rs:4` (doc), `vat_codes.rs:430-433` (doc),
+`kesh-db/tests/vat_codes_repository.rs:236-405` (six assertions), `kesh-api/tests/vat_codes_e2e.rs:259-342`, `:944-954`,
+`onboarding_path_b_e2e.rs:455`, `onboarding_audit_e2e.rs:444-447`, `:1418`, `admin_full_import_e2e.rs:6508`, `:6580`,
+`kesh-db/src/repositories/vat_codes.rs:437-439` (doc) ; côté écran (AC-16). `jeu_suisse_couvre_les_chiffres_du_formulaire`
+et `CHIFFRES_COUVERTS` restent justes (400 et 405 déjà couverts par `purchase`) ; `jeu_suisse_couvre_les_chiffres_derives`
+garde 382 / 383 par les quatre codes (AC-11). Le compteur `sitesTotal` de `i18n-keys.test.ts` se **recompte** si les
+clés du jeu y entrent (relevé au T0).
+
+**AC-14 — Installation, et ce qu'il advient d'une base qui porte l'ancien jeu.** Aucune base de production ne porte
+`APSETR` ni `APSETRRED` (l'Epic 81 n'est pas publié) : **aucune migration** (ni de schéma, AC-11 établi, ni de données).
+Une société neuve (onboarding, démo, `POST /vat-codes/swiss-set`) reçoit les vingt-neuf codes par la mise à jour du
+catalogue seule. Une base de développement ou de démonstration née avant cette story peut porter les deux anciens
+codes, éventuellement employés par des lignes : **l'action « Installer le jeu suisse »** (`install_swiss_set_in_tx`,
+donc aussi l'onboarding et la démo) les **retire**, par une liste de données du catalogue placée à côté de
+`JEU_SUISSE`, `CODES_RETIRES_DU_JEU: &[(&str, &str)]` = `[("APSETR", "APSETRM"), ("APSETRRED", "APSETRMRED")]`
+(ancien, remplaçant — des noms de code dans le catalogue, comme `JEU_SUISSE` lui-même, jamais dans la logique) :
+pour chaque ancien code **présent dans la société avec la forme que 81-1c installait** (genre `acquisition`, aucun
+chiffre posé), l'installation pose son `form_box` au chiffre de déduction de son remplaçant (400 — l'effet qu'il avait
+déjà, C-1-7 : aucun chiffre des périodes passées ne bouge ; écriture de l'installation, hors de la règle du chiffre
+figé d'un code employé, `routes/vat_codes.rs:741-744`, qui vise les modifications par `PUT`) et le **désactive** (`active = false` : il n'est plus
+proposé à la saisie, les lignes qui le portent le gardent et restent lisibles). Un code de même nom d'une autre forme
+(créé par l'utilisateur) n'est pas touché. Le compte rendu (`SwissSetReport`) gagne `codes_retired` / `codesRetired`
+(liste des anciens codes retirés, vide d'ordinaire), dans le détail d'audit et la réponse de la route ;
+`installed_anything()` est vrai aussi quand un code est retiré (l'action s'inscrit alors au journal). Exception
+écrite à la règle « ne modifie aucun code existant » de 81-1c AC-11, bornée à cette liste (doc du `install_swiss_set_in_tx`
+réécrite). Tests (`kesh-db/tests/vat_codes_repository.rs`) : société neuve → 29 installés, `codesRetired` vide ; société
+qui porte `APSETR` (forme de 81-1c) employé par une ligne → `APSETRM` installé, `APSETR` inactif, `form_box` 400, ligne
+intacte ; seconde installation → rien d'installé ni de retiré ; `APSETR` créé par l'utilisateur avec un chiffre ou un
+autre genre → intact. Test e2e (`vat_codes_e2e.rs`) : la route rend `codesRetired` ; l'audit porte `codes_retired`.
+
+**AC-15 — La proposition : APSETRM sur un compte en IPM, APSETRI sur un compte en IPI.** Lieu tranché au code
+(C-4a-2) : **`proposer_code` de 81-4b** (`kesh-core/src/accounting/vat_lines.rs:224`), non l'équivalence (une
+équivalence substitue un code à un autre **pour une méthode** quand le défaut n'y est pas valide,
+`vat_lines.rs:248-256` : elle remplacerait l'IPM du compte par une acquisition sur **tout** achat) ni le défaut du
+compte (il coderait chaque achat comme une acquisition). `Proposition` gagne `acquisition: Option<i64>` : quand le
+code proposé (rang « compte » ou « équivalence ») est un code `purchase` de juridiction `CH`, le code d'acquisition
+**actif**, `CH`, valide pour la méthode en vigueur, de chiffre de déduction égal au `form_box` du code proposé et de
+**même catégorie** (IPMRED → APSETRMRED), le plus petit par code s'il y en a plusieurs ; `None` sinon, et toujours
+`None` pour une société non assujettie à la date. Le repository (`kesh-db/src/repositories/vat_lines.rs:141`) lit les
+codes d'acquisition actifs de la société et les passe (entrée neuve d'`EntreeProposition`) ; `GET /vat-codes/proposal`
+rend `acquisitionCodeId` (`null` sinon), champ additif. Le sélecteur de code de l'écran (`vat-code-select.ts`,
+`optionsDuSelecteur`) place ce code **en tête du groupe des acquisitions** (aucune sélection d'office : la valeur
+proposée reste le code du compte). Robustesse aux noms : la règle ne lit que genre, chiffre, catégorie, juridiction et
+méthode. Tests purs (`vat_lines_tests.rs`) : compte en IPM → APSETRM ; en IPMRED → APSETRMRED ; en IPI → APSETRI ;
+APSETRI inactif → `None` ; compte en TVA (vente) → `None` ; non assujetti → `None` ; deux candidats → le plus petit par
+code. Test e2e de la route : `acquisitionCodeId` d'un compte en IPI. Vitest : ordre du groupe.
+
+**AC-16 — L'écran des codes et ses tests.** `vat-codes.rules.ts` (AC-12). L'affichage du chiffre
+(`formBoxDisplay`, `vat-codes-labels.ts:99`) montre, pour une acquisition, le chiffre de la dette à la date **et** le
+chiffre de déduction (clé neuve `vat-codes-form-box-acquisition` à variables `$box` et `$deduction`, quatre
+catalogues : « { $box } aujourd'hui, déduction au { $deduction } ») au lieu du seul « 400 — … ». Le dialogue d'édition
+(`VatCodeDialog.svelte`) offre 400 et 405 pour une acquisition (lu des règles), sans « chiffre déduit du taux » ; `vat-codes.validate.ts` suit les règles (chiffre exigé). Le type
+`SwissSetReport` gagne `codesRetired`. Fixtures et tests mis à jour par **critère** quand ils ne vérifient pas le jeu
+lui-même : `jeu-suisse.test-helper.ts:31-32` (quatre lignes, 29 codes), `vat-code-select.test.ts:113`,
+`vat-lines.test.ts:5`, `:506`, `:605-611`, `VatCodeDialog.test.ts` et `vat-codes.rules.test.ts` s'ils énumèrent les
+règles ; E2E `vat-codes.spec.ts:115` et `account-vat-default-reports.spec.ts:196`. Capture de l'écran des codes
+(liste et dialogue d'une acquisition), thème clair, hors dépôt.
+
+**AC-17 — Documentation.** `docs/api-external.md` : liste du jeu (`:1802` : vingt-neuf codes, les quatre neufs), règle
+d'une acquisition (`formBox` = chiffre de déduction, obligatoire, 400 ou 405 ; `atDate.formBox` = chiffre de la dette),
+`codesRetired` de `POST /vat-codes/swiss-set`, `acquisitionCodeId` de `GET /vat-codes/proposal`, et, à la section du
+formulaire (AC-9), le côté impôt préalable d'une acquisition au chiffre de déduction du code. Manuel utilisateur
+(`.tex` seul) : `rapports-comptables.tex:596-597` et `:695-696` (codes d'acquisition, chiffre déduit du taux pour la
+dette, déduction au 400 ou au 405 selon la famille), `ecritures-comptables.tex:116` (`APSETR` → les familles) et le
+passage de la saisie d'une acquisition, avec la proposition (AC-15). Gardes de textes vertes ; aucun PDF commité.
+
 ## Tâches
 
 - [ ] T0 — Étape 0 : relire au code de la tête (83-1a, 83-1b, 83-2a, 83-3a développées) chaque attente
@@ -221,9 +374,26 @@ pas fusionnée (ordre rompu), les deux clés se posent quand même ici et 83-2a 
 - [ ] T5 — Tests e2e (AC-8).
 - [ ] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n`, deux titres (AC-10).
 - [ ] T7 — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest **complète** (`kesh-core`,
-  dont dépend tout le workspace), gate frontend (`front.sh` : les tests du frontend lisent les catalogues de
-  `kesh-i18n`, que T6 touche), pas d'E2E Playwright (aucun écran neuf) ;
-  `grep -nE "\b4(10|15|20)\b"` du code de production ajouté au Dev Agent Record (AC-1).
+  dont dépend tout le workspace ; et `kesh-db`, que T10 touche), gate frontend (`front.sh` : les tests du frontend
+  lisent les catalogues de `kesh-i18n`, que T6 touche, et T12 touche l'écran des codes), E2E partiel des specs
+  touchées par T12 (`vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`, `e2e.sh`) ;
+  `grep -nE "\b4(00|05|10|15|20)\b"` du code de production ajouté au Dev Agent Record (AC-1, AC-11).
+
+Partie B (décision du décideur TVA, 2026-12-06 ; T8 à T12, avant T1 si la story n'est pas découpée : la partie A lit
+le chiffre de déduction) :
+
+- [ ] T8 — `kesh-core` : règle d'une acquisition (AC-12 : `form_boxes`, `chiffre_facultatif`, retrait de
+  `FormBoxDerived`), `chiffre_de_deduction` et `chiffre_du_code` (AC-11), catalogue à vingt-neuf codes et
+  `CODES_RETIRES_DU_JEU` (AC-13, AC-14), proposition (AC-15) ; tests purs ; inventaire `27|vingt-sept|APSETR` au Dev
+  Agent Record.
+- [ ] T9 — `vat_form.rs` (83-1a) : côté impôt préalable d'une acquisition au chiffre de déduction (AC-11) ; tests.
+- [ ] T10 — `kesh-db` : retrait des anciens codes à l'installation, `codes_retired` (AC-14) ; lecture des codes
+  d'acquisition pour la proposition (AC-15) ; tests du dépôt recomptés.
+- [ ] T11 — `kesh-api` : `acquisitionCodeId` de `GET /vat-codes/proposal`, `codesRetired` de `POST /vat-codes/swiss-set`
+  (AC-14, AC-15) ; tests e2e recomptés (AC-13) et neufs (AC-11, AC-14, AC-15) ; catalogues `kesh-i18n` (AC-13, clé
+  de l'AC-16) ; `docs/api-external.md` et manuel `.tex` (AC-17).
+- [ ] T12 — Frontend (AC-16) : règles, affichage, dialogue, validation, type du compte rendu, ordre du sélecteur
+  (AC-15), fixtures et specs ; captures.
 
 ## Dev Notes
 
@@ -262,10 +432,36 @@ pas fusionnée (ordre rompu), les deux clés se posent quand même ici et 83-2a 
 - **Part déductible d'aujourd'hui** : la changer après coup change `nonDeductible` et l'AC-4 des périodes passées
   (C-4-13) ; ne pas la dater par un autre moyen (aucune migration dans l'epic).
 
+- **Partie B, robustesse aux noms** : la logique (formulaire, proposition, installation) ne lit que genre, chiffre,
+  catégorie, juridiction et méthode ; les noms `APSETRM`, `APSETRI`… n'apparaissent que dans les données du catalogue
+  (`JEU_SUISSE`, `CODES_RETIRES_DU_JEU`) et dans les tests qui vérifient le jeu lui-même ; les autres tests retrouvent
+  les codes par critère.
+- **Partie B, chiffre de la dette** : le `form_box` d'une acquisition ne dit **jamais** le 38x ; tout lecteur qui
+  prenait « `form_box` posé = chiffre du code » (`chiffre_du_code`, `formBoxDisplay`, export CSV des codes) se relit
+  (T0) : `chiffre_du_code` et l'affichage changent (AC-11, AC-16) ; l'export CSV de la sauvegarde
+  (`exports/csv_tables.rs:1016-1038`) recopie la colonne telle quelle et ne change pas.
+
 ### Splitting préventif
 
-Modules : `kesh-core`, `kesh-api` (tests seulement), `kesh-i18n` (catalogues, AC-10), `docs/` — quatre, sous le seuil de
-la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet (validation P2, D-1b-4). Pas de découpage.
+*(Avant la décision du décideur TVA :)* Modules : `kesh-core`, `kesh-api` (tests seulement), `kesh-i18n` (catalogues,
+AC-10), `docs/` — quatre, sous le seuil de la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet
+(validation P2, D-1b-4). Pas de découpage.
+
+**Recompté après la décision du décideur TVA (2026-12-06)** : la partie B ajoute `kesh-db` (installation, lecture de
+la proposition, tests du dépôt) et le **frontend** (règles miroir de G31, affichage, dialogue, sélecteur, fixtures,
+specs E2E), et fait passer `kesh-api` des tests seuls à du code de production (deux champs de réponse) : **six
+modules** — `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend`, `docs/` —, **au-delà** du seuil. **Découpage
+proposé à l'orchestrateur** (C-4a-3) :
+- **83-4c « Deux familles d'acquisitions »** — la partie B (AC-11 à AC-17, T8 à T12), développée **avant** 83-4a
+  (juste après 83-1b, dont elle modifie le calcul de 83-1a) : six modules, sous **dérogation** écrite — le changement du
+  jeu est atomique : les gardes G31 (règles miroir, dans les deux sens), `vat_codes_libelles.rs` (clés exactes du jeu)
+  et les décomptes du jeu dans `kesh-core`, `kesh-db` et `kesh-api` rougissent entre deux stories qui le
+  partageraient. Variante plus petite : sortir la proposition (AC-15 : `kesh-db` lecture, champ de route, ordre du
+  sélecteur) en une troisième fille, sans changer le compte de 83-4c (`kesh-db` reste pour l'installation) ;
+- **83-4a** — la partie A (AC-1 à AC-10), inchangée : quatre modules ; son AC-3 lit le chiffre de déduction de 83-4c.
+Si l'orchestrateur garde une seule story, la dérogation ci-dessus s'écrit ici et l'ordre des tâches est T0, T8 à T12,
+puis T1 à T7. C-0-9 (« 83-4a ne touche pas le frontend ») ne vaut plus pour la partie B : elle touche l'écran des codes,
+non l'écran du décompte (83-2b) ; aucune garde de 83-2b ne la lit.
 
 ### Tests prescrits (récapitulatif)
 
@@ -275,6 +471,13 @@ la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet (validat
 | `kesh-core` (`vat_form_tests.rs`) | corrections : ordre, montant, invariant ; unités du formulaire (AC-2, dont les trois cas d'acquisition) ; part non déductible : 50 %, 0 %, deux taux, taux absent, contre-passation, acquisition ; parité avec le plan du bouton (vecteurs) ; avertissements AC-4 ×6, AC-5 ×2 ; lignes hors des jours inscrits (AC-6) ; liste fermée (huit codes, `est_bloquant`) ; **propriétés** : Σ corrections = 410/415/420, chiffres indépendants de `deductible_pct` |
 | `kesh-api/tests/vat_form_deductibilite_e2e.rs` | AC-8 entier |
 | `kesh-api/tests/vat_concordance_e2e.rs` (83-3a) | AC-7 (non scindé : un écart ; scindé : aucun) |
+| `kesh-core` (`vat_codes.rs`, `vat_chiffres.rs`) | règle d'acquisition (400, 405 admis ; 383, 410, absence refusés) ; `chiffre_facultatif` ; jeu à 29 codes, ordre, clés ; `chiffre_de_deduction` ; `chiffre_du_code` d'une acquisition à chiffre posé → 38x |
+| `kesh-core` (`vat_form_tests.rs`) | acquisition 405 → 405 ; 400 → 400 ; antérieure sans chiffre → 400 ; 38x inchangé (AC-11) |
+| `kesh-core` (`vat_lines_tests.rs`) | proposition d'acquisition (AC-15, sept cas) |
+| `kesh-db/tests/vat_codes_repository.rs` | 29 codes ; retrait des anciens codes (quatre cas, AC-14) |
+| `kesh-api/tests/vat_codes_e2e.rs`, onboarding, import complet | décomptes 27 → 29 ; `FormBoxNotAllowed` à 383 ; `codesRetired` ; `acquisitionCodeId` |
+| `kesh-api/tests/vat_form_deductibilite_e2e.rs` | acquisition de la famille « investissements » → 405 (AC-11) |
+| frontend (Vitest, E2E) | AC-16 ; ordre du sélecteur (AC-15) |
 
 ## Dépendances
 
@@ -287,7 +490,9 @@ la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet (validat
 | 83-5b | lit `figures` pour 410, 415, 420 ; **ignore** `corrections` et `nonDeductible` (information, absente du XML eCH-0217) ; ne refuse pas le XML pour les deux avertissements neufs (non bloquants) | backlog |
 | 83-3b (ex-83-4b, C-0-7) | affiche `corrections`, `nonDeductible` (taux `null` compris) et les deux avertissements (écran, PDF) ; ne pose pas les deux titres sans variable (posés ici, AC-10) ; pose elle-même les messages détaillés à variables, sous d'autres clés (C-2-21, C-3b-4) | drafted |
 | 81-4b, 81-5a | `scinder_tva`, `tva_attendue`, règle des unités et tolérance (`avertissements_du_groupe`) ; plan du bouton de scission | done, fusionnées |
-| 81-1a, 81-1c | `deductible_pct` et sa règle ; codes de correction du jeu suisse | done, fusionnées |
+| 81-1a, 81-1c | `deductible_pct` et sa règle ; codes de correction du jeu suisse ; **partie B** : `JEU_SUISSE`, `valider_code`, `form_boxes`, `chiffre_facultatif`, `chiffre_du_code`, `install_swiss_set_in_tx` (modifiés ici, AC-11 à AC-14) | done, fusionnées |
+| 81-1d, 81-4b | **partie B** : écran et règles miroir des codes, `formBoxDisplay`, sélecteur ; `proposer_code` et `GET /vat-codes/proposal` (modifiés ici, AC-15, AC-16) | done, fusionnées |
+| 83-1a, 83-1b (partie B) | `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (gardée, repli d'un code antérieur) ; routage de l'AC-7 de 83-1a remplacé par le chiffre de déduction (AC-11) ; les tests e2e de 83-1b qui créent une acquisition par l'API lui donnent un `formBox` (400), devenu obligatoire (AC-12) — à l'étape 0 | ready-for-dev |
 
 ## Notes de version
 
@@ -301,6 +506,17 @@ la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet (validat
   périodes passées, jamais leurs chiffres. Les factures fournisseur déduisent encore la TVA en entier jusqu'aux
   documents codés ; Kesh ne calcule pas les corrections de la double affectation, de la part privée ou des
   subventions : l'écriture codée 410, 415 ou 420 se passe à la main, avec son motif en libellé.
+- **Modifié** — L'impôt sur les acquisitions a deux familles de codes dans le jeu suisse, comme l'impôt préalable :
+  `APSETRM` et `APSETRMRED` (impôt préalable déduit sur charges, chiffre 400), `APSETRI` et `APSETRIRED` (déduit sur
+  investissements, chiffre 405) ; elles remplacent `APSETR` et `APSETRRED`. La dette reste au chiffre 382 ou 383 selon
+  la date. Le formulaire porte la déduction au 400 ou au 405 selon le code. Kesh propose la famille qui correspond au
+  code par défaut du compte (charges ou investissements). Le jeu compte vingt-neuf codes.
+- **Modifié (API)** — Un code d'acquisition porte désormais un chiffre (`formBox`), **obligatoire** : 400 ou 405, le
+  chiffre de sa déduction (un `formBox` 383 est refusé, `FormBoxNotAllowed`) ; `atDate.formBox` reste le chiffre de
+  la dette. `GET /api/v1/vat-codes/proposal` rend `acquisitionCodeId` ; `POST /api/v1/vat-codes/swiss-set` rend
+  `codesRetired`.
+- **À savoir** — Une installation qui portait les anciens codes `APSETR` ou `APSETRRED` (versions de développement)
+  les voit désactivés par *Installer le jeu suisse*, leurs écritures intactes et déduites au 400 comme avant.
 
 ## Choix autonomes et questions produit
 
@@ -339,6 +555,21 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   variable** par code (`vat-form-warning-<suffixe>`, C-2-21), non le message détaillé ; l'ordre de l'epic mettant
   83-2a avant 83-4a, c'est 83-4a qui pose les deux titres (AC-10) ; les messages à variables de 83-3b sont d'autres
   clés, posées par 83-3b.)*
+- **C-4a-1** (décision du décideur TVA, 2026-12-06) — Le chiffre de déduction d'une acquisition se porte dans
+  `form_box`, et non dans un champ neuf : la colonne existe, la base n'y lie aucun genre (`chk_vat_codes_form_box`,
+  100 à 999), un champ neuf exigerait une migration, exclue de l'epic. Effet : `form_box` d'une acquisition change de
+  sens (chiffre de la déduction, non chiffre du code) ; `chiffre_du_code` et l'affichage s'y adaptent (AC-11, AC-16).
+  Un code antérieur sans chiffre (bases de développement) garde la déduction au 400 par la constante de 83-1a.
+  Réversible avant la release.
+- **C-4a-2** (décision du décideur TVA, 2026-12-06) — La proposition de la famille se loge dans `proposer_code`
+  (81-4b), comme second résultat (`acquisition`), non dans l'équivalence (substitution par méthode, qui changerait le
+  code de tout achat) ni dans le défaut du compte (qui coderait tout achat en acquisition). Appariement par chiffre
+  de déduction et catégorie, jamais par nom. Réversible.
+- **C-4a-3** (décision du décideur TVA, 2026-12-06) — Les anciens codes ne se migrent pas : aucune base de production
+  ne les porte. L'installation du jeu les retire (chiffre 400 posé, désactivés) sur une base qui les porte encore ;
+  exception bornée à `CODES_RETIRES_DU_JEU`. Découpage proposé : partie B en 83-4c (six modules, dérogation), 83-4a
+  ramenée à quatre. Alternative : remplacement silencieux (renommage) des anciens codes — écarté, il changerait le
+  nom affiché d'écritures passées.
 - **Q-4-5** — `nonDeductible` doit-il aussi porter un total général (somme des parts non déductibles attendues) ?
   Suivi : non, l'écran peut le sommer (83-3b, ex-83-4b).
 - **Q-4-6** (validation P1) — Faut-il dater la part déductible d'un code (colonne datée, Epic 84 au plus tôt) ou
@@ -398,3 +629,20 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   Aucun choix neuf. À reporter hors de cette fiche : 83-3b dit encore « posés par 83-4a ou 83-2a » / « sinon 83-2a »
   (l. 159, 210, 335, 352, 360) ; 83-2a « six codes » (l. 238). Statut `ready-for-dev` (aucun finding au-dessus de LOW ;
   remédiation sans code de production).
+- 2026-12-06 — **Décisions du décideur TVA (2026-12-06)** appliquées (Q-1-4 tranchée) : deux familles d'impôt sur les
+  acquisitions, `APSETRM`/`APSETRMRED` (déduction au 400) et `APSETRI`/`APSETRIRED` (déduction au 405), qui remplacent
+  `APSETR`/`APSETRRED`. Établi au code (tête `ef9b6a1b9`) : une acquisition n'a aujourd'hui aucun chiffre fixe
+  (`form_boxes()` vide, `FormBoxDerived`), la base ne lie `form_box` à aucun genre, le jeu s'installe par
+  `install_swiss_set_in_tx` seul, qui n'insère que les codes absents. Partie B ajoutée : **AC-11** (chiffre de
+  déduction porté par `form_box`, `chiffre_de_deduction`, `chiffre_du_code` qui ignore le `form_box` d'une
+  acquisition, routage du formulaire au 400 ou au 405, constante de 83-1a gardée en repli), **AC-12** (règle :
+  400/405 obligatoire, `FormBoxDerived` retiré, miroir G31), **AC-13** (jeu à vingt-neuf codes, huit clés neuves et
+  quatre retirées dans les quatre catalogues, inventaire des décomptes), **AC-14** (aucune migration ; retrait des
+  anciens codes par l'installation : chiffre 400 posé, désactivés, `codesRetired`), **AC-15** (proposition logée dans
+  `proposer_code`, `acquisitionCodeId`), **AC-16** (écran des codes), **AC-17** (documentation) ; AC-3 modifié
+  (`box` d'une acquisition = son chiffre de déduction) ; T7 modifié (nextest complète pour `kesh-db`, E2E partiel),
+  T8 à T12 neuves ; Dev Notes, tests, Dépendances (81-1a, 81-1c, 81-1d, 81-4b, 83-1a, 83-1b), notes de version,
+  choix C-4a-1 à C-4a-3. **Splitting** : six modules après la partie B, au-delà du seuil ; découpage proposé à
+  l'orchestrateur (partie B en 83-4c, avant 83-4a, sous dérogation ; 83-4a revient à quatre modules). Statut laissé
+  `ready-for-dev` pour la partie A ; la partie B, neuve, n'a passé aucune validation : une passe de validation est
+  nécessaire avant son développement.
