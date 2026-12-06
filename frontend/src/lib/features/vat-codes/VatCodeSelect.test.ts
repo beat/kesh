@@ -78,6 +78,32 @@ describe('VatCodeSelect — ouverture, ARIA', () => {
 		expect(screen.getByTestId('h-vat-code-others').textContent?.trim()).toBe('Autres codes…');
 		expect(screen.queryByTestId('h-vat-code-option-TVA')).toBeNull();
 	});
+
+	// Story 81-5a, revue de code P1 (M-2) : un champ étroit coupe le libellé ; le libellé
+	// complet se lit au survol (`title`), et la recherche en cours ne le remplace pas.
+	it('champ fermé : le libellé complet en `title`, gardé pendant la frappe', async () => {
+		render(Harness, { codes: JEU, initial: id('IPI') });
+		const complet = 'Impôt préalable — investissements et charges, 8,1 % (IPI · 405)';
+		expect(champ().getAttribute('title')).toBe(complet);
+		await fireEvent.input(champ(), { target: { value: 'expo' } });
+		expect(champ().getAttribute('title')).toBe(complet);
+	});
+
+	// Revue de code P3 de la 81-5a, L-2 : sans code, le `title` dit « Aucune » comme le champ ;
+	// un texte vide ne pose aucun `title` (revue de code P2, L-2).
+	it('sans code : `title` « Aucune » ; texte vide : aucun `title`', () => {
+		const sans = render(Harness, { codes: JEU });
+		expect(champ().getAttribute('title')).toBe('Aucune');
+		sans.unmount();
+		NOMS['vat-codes-select-none'] = '';
+		try {
+			render(Harness, { codes: JEU });
+			expect(champ().value).toBe('');
+			expect(champ().hasAttribute('title')).toBe(false);
+		} finally {
+			delete NOMS['vat-codes-select-none'];
+		}
+	});
 });
 
 describe('VatCodeSelect — choix', () => {

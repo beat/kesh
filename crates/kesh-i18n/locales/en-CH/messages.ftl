@@ -5235,3 +5235,25 @@ account-role-foreign-vat-payable = Foreign VAT payable
 account-role-foreign-vat-recoverable = Foreign VAT recoverable
 reports-ledger-column-vat-code = VAT code
 reports-journal-vat-code = VAT code { $code }
+
+## Story 81-5a (Epic TVA-1, #396) — VAT-coded journal entry line: column and per-line selector,
+## VAT line added by a button, deviation warning, notices, entry detail.
+journal-entries-vat-col-code = VAT code
+journal-entries-vat-code-label = VAT code, line { $n }
+journal-entries-vat-deferred-hint = Deferred VAT account: no VAT code until received consideration is recorded
+journal-entries-vat-declared-base = Declared base
+journal-entries-vat-declared-base-missing = VAT line without a base: enter the declared base, otherwise it will be refused.
+journal-entries-vat-missing-tax-line = Expected VAT { $expected }, no VAT line
+journal-entries-vat-add-tax-line = Add the VAT line
+journal-entries-vat-deviation = Expected VAT { $expected }, entered { $found } (difference { $diff })
+journal-entries-vat-notice-unreadable = VAT setting or codes unreadable: the VAT line cannot be calculated.
+journal-entries-vat-notice-year-not-set = Year not set in Settings → VAT: no VAT line is offered, and taxable codes will be refused.
+journal-entries-vat-notice-not-registered = Company not VAT-registered at this date: no VAT line is offered, and taxable codes will be refused.
+journal-entries-vat-notice-net-tax-rate = Net tax rate or flat tax rate method: the base is entered including VAT, without a VAT line.
+journal-entries-vat-no-payable-account = No active, postable account has the “VAT payable” role: designate it in the chart of accounts to add the VAT line.
+journal-entries-vat-no-recoverable-account = No active, postable account has the “Input VAT” role: designate it in the chart of accounts to add the VAT line.
+journal-entries-vat-untagged-line = A VAT line is already entered on account { $number }: code it to link it to its base.
+journal-entries-vat-warning-amount-deviation = Line { $line }: expected VAT { $expected }, entered { $found }
+journal-entries-vat-warning-rate-missing-at-date = Line { $line }: no rate of category { $category } at this date
+journal-entries-vat-role-tax = VAT
+journal-entries-vat-entry-base = Declared base { $amount }

@@ -5229,3 +5229,25 @@ account-role-foreign-vat-payable = Geschuldete ausländische MWST
 account-role-foreign-vat-recoverable = Rückforderbare ausländische MWST
 reports-ledger-column-vat-code = MWST-Code
 reports-journal-vat-code = MWST-Code { $code }
+
+## Story 81-5a (Epic TVA-1, #396) — MWST-codierte Buchungszeile: Spalte und Auswahl je Zeile,
+## MWST-Zeile per Schaltfläche, Abweichungshinweis, Hinweise, Buchungsdetail.
+journal-entries-vat-col-code = MWST-Code
+journal-entries-vat-code-label = MWST-Code, Zeile { $n }
+journal-entries-vat-deferred-hint = Konto für MWST nach vereinnahmten Entgelten: kein MWST-Code bis zur Erfassung der vereinnahmten Entgelte
+journal-entries-vat-declared-base = Deklarierte Bemessungsgrundlage
+journal-entries-vat-declared-base-missing = MWST-Zeile ohne Bemessungsgrundlage: Erfassen Sie die deklarierte Grundlage, sonst wird sie abgelehnt.
+journal-entries-vat-missing-tax-line = Erwartete MWST { $expected }, keine MWST-Zeile
+journal-entries-vat-add-tax-line = MWST-Zeile hinzufügen
+journal-entries-vat-deviation = Erwartete MWST { $expected }, erfasst { $found } (Abweichung { $diff })
+journal-entries-vat-notice-unreadable = MWST-Einstellung oder -Codes nicht lesbar: Die MWST-Zeile kann nicht berechnet werden.
+journal-entries-vat-notice-year-not-set = Jahr in Einstellungen → MWST nicht eingestellt: Es wird keine MWST-Zeile angeboten, und steuerbare Codes werden abgelehnt.
+journal-entries-vat-notice-not-registered = Gesellschaft an diesem Datum nicht steuerpflichtig: Es wird keine MWST-Zeile angeboten, und steuerbare Codes werden abgelehnt.
+journal-entries-vat-notice-net-tax-rate = Saldo- oder Pauschalsteuersatzmethode: Die Bemessungsgrundlage wird inklusive MWST erfasst, ohne MWST-Zeile.
+journal-entries-vat-no-payable-account = Kein aktives, bebuchbares Konto hat die Rolle «Geschuldete MWST»: Bestimmen Sie es im Kontenplan, um die MWST-Zeile hinzuzufügen.
+journal-entries-vat-no-recoverable-account = Kein aktives, bebuchbares Konto hat die Rolle «Vorsteuer»: Bestimmen Sie es im Kontenplan, um die MWST-Zeile hinzuzufügen.
+journal-entries-vat-untagged-line = Auf dem Konto { $number } ist bereits eine MWST-Zeile erfasst: Codieren Sie sie, um sie mit ihrer Grundlage zu verbinden.
+journal-entries-vat-warning-amount-deviation = Zeile { $line }: erwartete MWST { $expected }, erfasst { $found }
+journal-entries-vat-warning-rate-missing-at-date = Zeile { $line }: kein Satz der Kategorie { $category } an diesem Datum
+journal-entries-vat-role-tax = MWST
+journal-entries-vat-entry-base = Deklarierte Grundlage { $amount }

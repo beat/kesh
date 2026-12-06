@@ -15,6 +15,9 @@
 	// et formulaire d'écriture, qui saisit en devise (37-3b, AC-4).
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
+	// Story 81-5a (AC-1) — les codes TVA de la société (liste sans date, inactifs compris).
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { fetchJournalEntries } from '$lib/features/journal-entries/journal-entries.api';
 	import type {
@@ -60,6 +63,7 @@
 	// Projets analytiques actifs pour le tag par-ligne (Epic 19, Story 19-2).
 	// Échec de chargement toléré : colonne masquée, saisie identique à avant.
 	let projects = $state<ProjectResponse[]>([]);
+	let vatCodes = $state<VatCodeResponse[]>([]);
 	// Compte d'impôt préalable pour l'assistant TVA achat (Story 18-1c).
 	// Échec réseau → reste null (assistant en mode config-requise).
 	let recoverableAccountId = $state<number | null>(null);
@@ -138,10 +142,11 @@
 		loading = true;
 		try {
 			const query = buildQuery();
-			const [entriesResult, accountsResult, projectsResult] = await Promise.allSettled([
+			const [entriesResult, accountsResult, projectsResult, vatCodesResult] = await Promise.allSettled([
 				fetchJournalEntries(query),
 				fetchAccounts(false),
-				listProjects()
+				listProjects(),
+				listVatCodes()
 			]);
 
 			if (entriesResult.status === 'fulfilled') {
@@ -166,6 +171,8 @@
 			}
 
 			projects = projectsResult.status === 'fulfilled' ? projectsResult.value : [];
+			// Story 81-5a (AC-1) : un échec rend `[]` (formulaire sans colonne).
+			vatCodes = vatCodesResult.status === 'fulfilled' ? vatCodesResult.value : [];
 		} finally {
 			loading = false;
 		}
@@ -422,6 +429,7 @@
 			{accounts}
 			{accountsLoadError}
 			{projects}
+			{vatCodes}
 			{recoverableAccountId}
 			{booksLockedThrough}
 			{multiCurrency}
