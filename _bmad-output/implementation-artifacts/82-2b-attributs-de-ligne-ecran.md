@@ -921,3 +921,11 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/` : `e822b-rouge.lo
   tests Rust non rejoués ici) ; **l'E2E partiel (`journal-entry-line-attributes.spec.ts`,
   `journal-entry-freezes.spec.ts`, `journal-entry-vat-codes.spec.ts`, port 3827) reste à rejouer par
   l'orchestrateur** ; pas de nouvelles captures (elles exigent le backend).
+- 2026-12-07 — **Revue de code P2** (passe ciblée, une lentille, modèle C ; sur `44487069a`). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW**. (LOW-P2-1) l'AC (ligne 191) cite l'ancienne phrase de la garde de propriété : l'AC n'est
+  pas réécrite ; **amendement** : la phrase livrée couvre les trois familles de garde (pièce, rapprochement,
+  contre-passation), clé `journal-entries-line-attributes-owned`, quatre locales. (LOW-P2-2) le titre du paragraphe du
+  manuel ne couvrait plus la contre-passation : « Les écritures de pièce et les contre-passations »
+  (`ecritures-comptables.tex`, `.tex` seul). Remédiation hors code de production. **Boucle de revue close** : P1
+  0/0/0/6 → P2 ciblée 0/0/0/2. Reste à jouer avant la fusion : l'E2E partiel de la remédiation P1, par
+  l'orchestrateur.
