@@ -65,6 +65,11 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   147, `routes/journal_entries.rs` 11 / 12 ; `securite.tex` « 171 des 180 », « 171 + 4 + 5 = 180 ».
 - **C-82-0-13** (orchestrateur) — Mémoire de la station critique (2026-12-05) : un seul travail lourd à la fois pour
   tout l'epic, par le verrou `.lourd.lock` que prennent les scripts de gate (hors dépôt).
+- **C-82-0-14** (orchestrateur, 2026-12-06) — La vérification du frontend et de l'E2E de 82-3a, après une remédiation
+  P2 dont seul le chemin serveur avait été rejoué, est reportée au gate d'intégration qui suit la reprise de 81-5a
+  (Vitest, check, build, E2E `account-vat-defaults.spec.ts` et `accounts.spec.ts`), pour ne pas doubler les runs
+  lourds pendant que l'Epic 81 tient la station pour ses gates de fin d'epic. Si ce gate rougit sur 82-3a, la
+  correction se fait dans l'epic avec une passe ciblée.
 
 ### Choix des stories
 
