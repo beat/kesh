@@ -1,6 +1,6 @@
 # Story 83-5b — La route `…/xml` : le décompte de TVA au format eCH-0217 2.0.0
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 40f1fe303 ; 83-1a,
 83-1b, 83-2a, 83-2b, 83-4a en fiches non validées, non développées ; 83-5a done). Lignes citées : ce commit. Les
@@ -382,9 +382,17 @@ de l'année), `details` de C-5b-15. **Le banc ne joue pas ce service tel quel** 
 XML n'en est pas un (C-5b-16 : `FormatExport` reste `Pdf | Csv`, `Usg::Xml` n'a donc pas de `FormatExport` et
 `format_de` n'est pas appelé pour lui — `Usg::format()` rend `Some("xml")`). La ligne est jouée par **un bras neuf de
 `jouer`**, pour `(Svc::FormulaireTva, Usg::Xml)`, qui appelle `vat_xml::xml_tva` (service et route à l'identique) :
-`Fin::Tracer` laisse le service tracer sur la `Trace` donnée, `Fin::RenduEnEchec` = une demande que la crate refuse
-(aucune trace), `Fin::Aucune` n'a pas de sens (le service trace lui-même sur succès) et n'est pas joué pour cette
-ligne ; le contrôle d'effectifs de la table compte la ligne et son couple ; numéro et effectifs **recomptés à la source** à l'étape 0 (`grep -cE '^        num:
+`Fin::Tracer` laisse le service tracer sur la `Trace` donnée ; `Fin::Aucune` et `Fin::RenduEnEchec` n'ont pas de sens
+pour lui (le service trace lui-même sur succès, et `Fin` ne porte qu'une `Trace`, non une demande : elle ne peut pas
+faire refuser la crate) et sont une **panique de test nommée** *(validation P3)* — aucune boucle ne les joue avec
+`Usg::Xml` : les boucles d'export passent par `usage_export` (`Some(Usg::Pdf)` pour le formulaire, C-3a-10 de 83-3a,
+compatible), et seule la table (`ac9_b`, `Fin::Tracer`, et la route) joue cette ligne ; les refus de la crate sont
+testés par `vat_xml_e2e.rs` (AC-5). Le bras rend un `Releve` aux bornes **calendaires** de la période (symboles
+`$debut`/`$fin` des `details` de C-5b-15), comme les lignes du formulaire de 83-1b et de 83-2a. Le variant `Usg::Xml`
+impose aussi un bras explicite (panique nommée, aucun `_`) aux `match` exhaustifs sur `Usg` qui ne le servent pas —
+`format_de` (`:1052`), la macro `servir!` (`:1065`, bras `Usg::Pdf | Usg::Csv`), le bras `Svc::BalanceAgee` de `jouer`
+(`:1155`) — sans quoi rien ne compile ; et `requete` (`:707`) construit `…/vat-periods/{year}/{period}/xml` **sans**
+`format=` (que `ligne.usage.format()` ajoute à toute ligne, `:753` : `requete` l'omet pour `Usg::Xml`). Le contrôle d'effectifs de la table compte la ligne et son couple ; numéro et effectifs **recomptés à la source** à l'étape 0 (`grep -cE '^        num:
 [0-9]+,' crates/kesh-api/tests/services_motif.rs`, l'assertion de `table_des_traces_par_la_route` et son message, le
 commentaire de tête) — l'ordre de développement de 83-2a, 83-5b et 83-6 (qui retire les lignes de l'ancien rapport)
 décide du numéro ; rien ne s'additionne de confiance.
@@ -401,10 +409,12 @@ du workspace ; **au plus un** `acquisitionTax` ; montants à deux décimales ; c
 code `DE` de fixture ne change pas un octet du XML hors `generationTime` (comparaison avec et sans). Et **500/510
 recalculé depuis le XML relu** (formules de la norme, § 6.2.3, sans appeler le code de calcul de la crate — patron du
 test de D9 de 83-5a) égale `payableTax` de l'en-tête. Et, pour la ligne 383 — **contrat que 83-2a laisse à cette story** (C-2-23, Q-2-6
-tranchée : « 83-5b le vérifie par un test qui compare la ligne du PDF à l'élément écrit ») : le taux, la base et
-l'impôt de l'unique `acquisitionTax` relu **égalent la ligne de total que le PDF imprime**, c'est-à-dire le résultat de
-la fonction pure de `kesh-report` qu'emploie le PDF (`acquisition_fusionnee`, 83-2a AC-4, qui appelle
-`kesh_vat::tax::merge_acquisitions`), appliquée aux `acquisitions` du formulaire — le test **appelle** cette fonction
+tranchée : « 83-5b le vérifie par un test qui compare la ligne du PDF à l'élément écrit ») : le taux (`taxRate`) et la
+base (`turnover`) de l'unique `acquisitionTax` relu — l'élément ne porte rien d'autre (`kesh-vat/src/xml.rs:163-167`) ;
+l'impôt imprimé, `merged_tax`, est le test de 83-2a — **égalent la ligne `line` que rend** la fonction pure de
+`kesh-report` qu'emploie le PDF (`acquisition_fusionnee`, 83-2a AC-4, qui appelle
+`kesh_vat::tax::merge_acquisitions`), appliquée aux `acquisitions` du formulaire (le test asserte `Some` : un `None`
+signifie une base hors centimes, que le XML refuse) — le test **appelle** cette fonction
 et ne recalcule pas la règle (une seule écriture) ; à **un seul taux**, c'est la ligne de ce taux (base = somme de ses
 bases, aucune base arrondie) ; à **plusieurs taux**, c'est la ligne au taux le plus élevé, base = impôt exact total ÷
 ce taux arrondi au centime, l'en-tête porte `PORTAL_383_MIXED_RATES`, et cette base est **différente** de
@@ -416,7 +426,10 @@ taux) ; 205 ; exportation (220) ; acquisitions à deux taux (une ligne 383, `POR
 **impôt préalable supérieur à l'impôt dû (510, `payableTax` négatif), au centime et en `fiveCents`** ; **période sans
 écriture** (décompte à zéro : 200 écrit à `0.00`, aucune ligne de taux) ; 900 ; arrondi `fiveCents` (année et
 paramètre) ; type 2 ; période provisoire ; inscription commencée en cours de période (TVA-0003 à l'en-tête). Ces
-scénarios sont aussi ceux de l'AC-12 (le XSD dit si une base négative ou un décompte à zéro est admis).
+scénarios sont aussi ceux de l'AC-12 (le XSD dit si une base négative ou un décompte à zéro est admis). *(Validation
+P3)* Si le XSD refuse l'un d'eux, le scénario n'est **pas retiré** du jeu : le refus du validateur est consigné au Dev
+Agent Record, écrit comme question produit au Change Log (Q-5b-8, à reporter au registre : refuser ce cas par un
+contrôle `KESH_` neuf, ou l'écrire autrement), et le développement suit la conception sans attendre.
 
 **AC-12 — Validation XSD au gate local** (`crates/kesh-api/tests/vat_xml_xsd.rs`, tests `#[ignore]`, base de test
 comme les autres e2e). Chaque XML des scénarios de l'AC-11, **produit par la route**, est écrit dans
@@ -574,6 +587,8 @@ tenir la story.
 | `kesh-api/tests/vat_xml_e2e.rs` | refus et ordre (AC-1, AC-3, AC-5 : UID et taux d'acquisition non publié réunis ; base déclarée à quatre décimales) ; l'élément 383 à un et à plusieurs taux contre la ligne du PDF (`acquisition_fusionnee` de 83-2a, AC-11) ; scénarios 510, période sans écriture, base négative ; en-têtes, nom (provisoire, rectificatif) ; forme du XML et 500 relu (AC-11) ; `DE` sans effet ; écart grand livre (AC-8) ; arrondi année et paramètre ; type 3 refusé ; trace (session, clé d'API), Consultation, refus non tracés (AC-10) ; messages traduits (deux sens : chaque code provoqué a sa clé) |
 | `kesh-api/tests/vat_xml_xsd.rs` (`#[ignore]`) | scénarios de l'AC-11 valides contre le XSD, nombre asserté ; sonde négative nommée ; échec sans variable ou sans lxml |
 | `textes_coherents.rs` | garde des clés `vat-xml-finding-*` (AC-9) |
+| `kesh-api/tests/` (garde de source, `source_assainie`) | `business_checks: false`, noms de codes du jeu suisse, littéraux 3xx/38x absents de `services/vat_xml.rs`, avec témoin (AC-7) |
+| `kesh-api/tests/services_motif.rs` | ligne `formulaire_tva_export_xml` (bras neuf de `jouer`, `requete` sans `format=`), effectifs recomptés (AC-10) |
 | `VatFormScreen.test.ts` | AC-13 |
 | E2E Playwright (spec du décompte, 83-2b) | téléchargement XML, remarque du portail |
 
@@ -630,6 +645,9 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   l'epic est de ne jamais attendre une question produit ; le registre disait « avant 83-5b »)* : la route sert le
   formulaire de 83-1a quelle que soit la réponse (c'est 83-1a qui déciderait du chiffre et du taux d'une diminution),
   et l'avertissement d'écart reste juste dans les deux cas. Registre : à reporter par l'orchestrateur.
+- **Q-5b-8** *(validation P3)* — Si le XSD refuse un décompte sans ligne de taux (période sans écriture) ou une base
+  de taux négative (AC-11, AC-12) : Kesh refuse-t-il ce cas par un contrôle `KESH_` neuf, ou l'écrit-il autrement ?
+  Non bloquante : la question ne naît que si le validateur refuse, et le scénario reste au jeu (AC-11).
 
 ## Dev Agent Record
 
@@ -701,3 +719,24 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   (`kesh-gate-logs/epic-tva/epic-83/83-5b-validate-p2.md`). Valeurs grepées dans la fiche (`4 096`, `acquisitionBase`,
   `user-manual`, `autres langues`, `363`, `les langues`) : ne restent que les entrées historiques du Change Log et les
   emplois voulus. Statut laissé à `drafted` (MEDIUM rendus : une passe de plus est nécessaire).
+- 2026-12-06 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit `4dcbe05c6`, relues au code de la tête et contre 83-1a, 83-1b, 83-2a et 83-3a, prêtes au développement) :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW** avant remédiation, tous remédiés. Justes au code : test 383 contre
+  `acquisition_fusionnee` (83-2a AC-4 et C-2-23 : fonction pure de `kesh-report`, `Option<MergedAcquisition>` ;
+  `kesh-report` déjà dépendance de `kesh-api`, `Cargo.toml:14`) ; bras neuf de `jouer` (compatible avec C-3a-10 :
+  `usage_export` en `Option<Usg>` rend `Some(Usg::Pdf)` pour le formulaire, aucune boucle d'export ne joue `Usg::Xml`) ;
+  bornes 3 072/4 096 (slug de société borné à 20 caractères, `util.rs:39`, CSP posée sur le seul HTML) ; table de
+  C-5b-21 (19 = 15 + 289, 299, 500, 510 ; éléments 220 à 280 du modèle de la crate, `model.rs:107-119`) ; C-5b-22
+  cohérent avec 83-2a AC-2 ; paramètres en chaînes (patron `validate_format(&Option<String>)`, `reports.rs:273`) ;
+  `{:.2}` (garde à liste close par fichier, `Amount::Display` `amount.rs:82`, `format_two_decimals` réexporté
+  `types/mod.rs:13`) ; `{ retry: false }` (`api-client.ts:431`, `:654`) ; `bounded_token` (`checks.rs:253`) ;
+  TVA-0005 `:397` ; montants négatifs admis par la crate. LOW : (1) AC-10 : `Fin::RenduEnEchec` « une demande que la
+  crate refuse » impossible (`Fin` ne porte qu'une `Trace`) → panique nommée pour `Aucune` et `RenduEnEchec` ; `Usg::Xml`
+  impose un bras aux `match` exhaustifs `format_de`, `servir!`, bras `BalanceAgee` ; `requete` sans `format=` ; `Releve`
+  aux bornes calendaires ; (2) AC-11 : l'élément `acquisitionTax` ne porte que taux et base (`xml.rs:163-167`), « l'impôt
+  relu » n'existe pas → taux et base comparés à `line`, `Some` asserté ; (3) AC-11/AC-12 : aucune conduite si le XSD
+  refuse un scénario neuf → scénario gardé, Q-5b-8 ; (4) récapitulatif des tests sans la garde de source (AC-7) ni la
+  ligne de `services_motif.rs` (AC-10). Valeurs grepées (`RenduEnEchec`, `l'impôt de l'unique`, `format=`) : seules
+  restent les phrases neuves. Question neuve Q-5b-8 (à reporter au registre). Rapport :
+  `kesh-gate-logs/epic-tva/epic-83/83-5b-validate-p3.md`. Aucun finding au-dessus de LOW : validation terminée,
+  statut `ready-for-dev`.
