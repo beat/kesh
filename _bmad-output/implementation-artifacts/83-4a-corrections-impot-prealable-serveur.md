@@ -1,6 +1,6 @@
 # Story 83-4a — Corrections de l'impôt préalable et part déductible : le calcul et l'API
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche fille de 83-4 (`83-4-corrections-impot-prealable.md`, `split`), écrite par bmad-create-story le
 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 rédigée, en validation, non développée).
@@ -149,7 +149,7 @@ ailleurs). 83-5b ne refuse donc pas le XML pour eux (Q-4-2). Le test de 83-1a qu
 modification (les constructions littérales de `FormulaireTva` des tests reçoivent seulement les deux champs neufs,
 listes vides). Aucune ligne hors des jours inscrits n'entre en `corrections` ni en `nonDeductible` : tests purs — une
 correction 415 et un achat à 50 % datés avant l'inscription (le prédicat de 83-1a AC-13) → aucune entrée, aucun
-avertissement de cette story (celui de 83-1a, `VAT_FORM_LINE_OUTSIDE_REGISTRATION`, reste émis seul pour la ligne `tax`). La comparaison avec et sans lignes `DE` (83-1b AC-4) reste identique, les champs neufs compris — un code
+avertissement de cette story (celui de 83-1a, `VAT_FORM_LINE_OUTSIDE_REGISTRATION`, reste émis seul, une fois par ligne `tax`). La comparaison avec et sans lignes `DE` (83-1b AC-4) reste identique, les champs neufs compris — un code
 `DE` partiellement déductible n'apparaît pas dans `nonDeductible` : test.
 
 **AC-7 — La concordance ne voit pas d'écart dans une scission juste.** 83-3a (AC-6) juge l'écart base × taux par
@@ -192,7 +192,7 @@ textes (`textes_coherents.rs`) vertes.
 **AC-10 — Les titres des deux avertissements.** 83-2a (AC-7, C-2-21) veut, pour **chaque** code de
 `CodeAvertissementFormulaire::ALL`, un **titre sans variable** `vat-form-warning-<suffixe>` dans les quatre
 catalogues de `kesh-i18n` (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), où le suffixe est le code sans
-son préfixe `VAT_FORM_`, en minuscules, `_` → `-`, rendu par `cle_du_titre_d_avertissement` (83-1b, 83-2a) ; sa garde
+son préfixe `VAT_FORM_`, en minuscules, `_` → `-`, rendu par `cle_du_titre_d_avertissement` (écrite par 83-2a, AC-7, dans `services/formulaire_tva.rs` de 83-1b) ; sa garde
 G33 (c) et (d) l'exige dans les deux sens, et dit que **83-4a** ajoute ses deux codes à `ALL` et leurs titres. L'ordre
 de l'epic (83-2 avant 83-4) fait que 83-2a est fusionnée quand cette story se développe ; cette story pose donc, dans
 un bloc `# Story 83-4a` des quatre catalogues, **deux** clés exactes : `vat-form-warning-non-deductible-not-split` et
@@ -221,7 +221,8 @@ pas fusionnée (ordre rompu), les deux clés se posent quand même ici et 83-2a 
 - [ ] T5 — Tests e2e (AC-8).
 - [ ] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n`, deux titres (AC-10).
 - [ ] T7 — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest **complète** (`kesh-core`,
-  dont dépend tout le workspace), gate frontend (`front.sh`) si T6 touche les catalogues, pas d'E2E Playwright (aucun écran neuf) ;
+  dont dépend tout le workspace), gate frontend (`front.sh` : les tests du frontend lisent les catalogues de
+  `kesh-i18n`, que T6 touche), pas d'E2E Playwright (aucun écran neuf) ;
   `grep -nE "\b4(10|15|20)\b"` du code de production ajouté au Dev Agent Record (AC-1).
 
 ## Dev Notes
@@ -284,7 +285,7 @@ la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet (validat
 | 83-3a | `avertissements_du_groupe` publique, réemployée par la concordance (AC-6), dont la part déductible est celle de la saisie ; `vat_concordance_e2e.rs` et l'écart `TAX_AMOUNT_DEVIATION` | drafted |
 | 83-2a | la garde G33 (c) et (d) : un titre sans variable `vat-form-warning-<suffixe>` par code de `ALL`, quatre catalogues `kesh-i18n` (AC-7, C-2-21) ; elle compte « six codes » dans son texte, huit après cette story : AC-10 | drafted |
 | 83-5b | lit `figures` pour 410, 415, 420 ; **ignore** `corrections` et `nonDeductible` (information, absente du XML eCH-0217) ; ne refuse pas le XML pour les deux avertissements neufs (non bloquants) | backlog |
-| 83-3b (ex-83-4b, C-0-7) | affiche `corrections`, `nonDeductible` (taux `null` compris) et les deux avertissements (écran, PDF) ; ne repose pas les messages si cette story les a posés | drafted |
+| 83-3b (ex-83-4b, C-0-7) | affiche `corrections`, `nonDeductible` (taux `null` compris) et les deux avertissements (écran, PDF) ; ne pose pas les deux titres sans variable (posés ici, AC-10) ; pose elle-même les messages détaillés à variables, sous d'autres clés (C-2-21, C-3b-4) | drafted |
 | 81-4b, 81-5a | `scinder_tva`, `tva_attendue`, règle des unités et tolérance (`avertissements_du_groupe`) ; plan du bouton de scission | done, fusionnées |
 | 81-1a, 81-1c | `deductible_pct` et sa règle ; codes de correction du jeu suisse | done, fusionnées |
 
@@ -382,3 +383,18 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   en trimestres ; constructions littérales de `FormulaireTva` des tests ; compte de rôle de compte retiré (Pièges) ;
   citations (`categorie_exigee` `:302`, chemin de `taxLineOffer`). Aucun nouveau choix ni question. Statut `drafted`
   (MEDIUM rendus : passe suivante requise).
+- 2026-12-06 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle A ; une seule lentille : les remédiations du
+  commit de la validation P2, relues au code de la tête et contre 83-1a, 83-1b — `ready-for-dev` —, 83-2a et 83-3b) :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW** avant remédiation, tous remédiés. Justes au code et cohérentes : T4 sans objet
+  (83-1b AC-6 « de tout genre », D-1b-4) ; titres sans variable `vat-form-warning-non-deductible-not-split` et
+  `-correction-negative` (83-2a AC-7, AC-8 G33 (c)/(d), C-2-21 ; suffixe des deux codes `VAT_FORM_…`) ; `form_box` toujours
+  posé d'un code `purchase` (`categorie_exigee`, `vat_codes.rs:302-310`, `(_, None) => None`) ; `deductiblePct` reçu en
+  chaîne (`routes/vat_codes.rs:205`) ; `chiffre`/`serde(rename = "box")` (83-1a C-1a-10) ; côté lu au rôle du compte
+  (`est_cote_impot_prealable`, `vat_lines.rs:437-446`, rôle absent → TVA due). LOW (résidus du symptôme de la P2, valeur
+  grepée) : ligne 83-3b des Dépendances qui disait encore « ne repose pas les messages si cette story les a posés »
+  (titres posés ici, messages détaillés par 83-3b) ; T7 « si T6 touche les catalogues », condition toujours vraie
+  (le frontend lit les catalogues de `kesh-i18n`, `i18n-keys.test.ts:51`) ; AC-6 : `VAT_FORM_LINE_OUTSIDE_REGISTRATION`
+  émis une fois par ligne `tax` ; AC-10 : `cle_du_titre_d_avertissement` écrite par 83-2a dans le fichier de 83-1b.
+  Aucun choix neuf. À reporter hors de cette fiche : 83-3b dit encore « posés par 83-4a ou 83-2a » / « sinon 83-2a »
+  (l. 159, 210, 335, 352, 360) ; 83-2a « six codes » (l. 238). Statut `ready-for-dev` (aucun finding au-dessus de LOW ;
+  remédiation sans code de production).
