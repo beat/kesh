@@ -1,0 +1,1386 @@
+//! Le formulaire de décompte de la TVA de l'AFC, méthode effective (Story 83-1a) —
+//! **un seul calcul, pur, sans I/O**.
+//!
+//! Chaque chiffre est une somme de lignes d'écriture **codées** et **datées de la
+//! période** (art. 70 al. 1 LTVA) : Kesh ne lit ni le statut ni le type des
+//! documents, ni le journal, ni la provenance d'une écriture. Le calcul rend chaque
+//! chiffre **avec les lignes qui le composent** ([`LigneDuFormulaire::contributions`]),
+//! si bien que le décompte se reproduit depuis le grand livre.
+//!
+//! - **Juridiction** : seules les lignes dont le code est suisse comptent ; une
+//!   ligne d'une autre juridiction est ignorée avec un avertissement non bloquant
+//!   (défense en profondeur derrière le filtre de la lecture, AC-3).
+//! - **Bases et impôts sommés séparément**, ligne par ligne, sans jointure entre
+//!   une ligne de base et ses lignes de TVA (AC-4).
+//! - **Chiffres datés** : le chiffre d'une vente imposable ou d'une acquisition
+//!   suit la version du formulaire à la date de l'écriture
+//!   ([`vat_chiffres`](crate::accounting::vat_chiffres)) ; aucun numéro de ces
+//!   chiffres n'est écrit ici (garde mécanique des tests, AC-5). Les chiffres que
+//!   le calcul connaît par leur numéro sont les constantes `CHIFFRE_*` de ce
+//!   module, et nulle part ailleurs (C-1a-6).
+//! - **Aucune ligne perdue en silence** : toute ligne suisse d'un jour inscrit
+//!   contribue, est « sans contribution admise » ([`SANS_CONTRIBUTION_ADMISE`]) ou
+//!   porte un avertissement bloquant qui la nomme (AC-9).
+//! - **Montants exacts** (`Decimal`, aucun arrondi intermédiaire) ; seul
+//!   `payableRounded` est arrondi, par `kesh_vat::tax::round` (AC-10, AC-11).
+//!
+//! La lecture des lignes, des codes, des taux à la date et des inscriptions, les
+//! routes et l'horloge sont la Story 83-1b : ce module ne reçoit que des données.
+//! Ses tests vivent dans `vat_form_tests.rs` ; le générateur des propriétés, dans
+//! `vat_form_generateur.rs` (feature `test-support`).
+
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt;
+use std::str::FromStr;
+
+use chrono::{Months, NaiveDate};
+use kesh_vat::Amount;
+use kesh_vat::tax::{ExactAmount, Overflow, Rounding, round};
+use rust_decimal::Decimal;
+use serde::{Serialize, Serializer};
+
+use crate::accounting::balance::Journal;
+use crate::accounting::vat_chiffres::{VERSIONS_DES_CHIFFRES, chiffre_du_code, version_a_la_date};
+use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
+use crate::accounting::vat_lines::{
+    CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_base_par_taux, tva_attendue,
+};
+use crate::accounting::vat_settings::{
+    Inscription, MotifNonAssujetti, ReglageAnnee, VatConsideration, VatPeriodicity,
+    inscription_a_la_date,
+};
+use crate::chart_of_accounts::AccountRole;
+
+// ---------------------------------------------------------------------------
+// Les chiffres du formulaire connus par leur numéro (AC-8, AC-14 ; C-1a-6)
+// ---------------------------------------------------------------------------
+
+/// Total des contre-prestations convenues (somme des chiffres d'affaires).
+pub const CHIFFRE_CONTRE_PRESTATIONS: u16 = 200;
+/// Prestations imposées par option (« dont », hors du 289).
+pub const CHIFFRE_OPTION: u16 = 205;
+/// Prestations exonérées (exportations…).
+pub const CHIFFRE_EXONEREES: u16 = 220;
+/// Prestations fournies à l'étranger.
+pub const CHIFFRE_A_L_ETRANGER: u16 = 221;
+/// Transferts selon la procédure de déclaration.
+pub const CHIFFRE_PROCEDURE_DE_DECLARATION: u16 = 225;
+/// Prestations exclues du champ de l'impôt.
+pub const CHIFFRE_EXCLUES: u16 = 230;
+/// Diminutions de la contre-prestation (art. 41 LTVA).
+pub const CHIFFRE_DIMINUTIONS: u16 = 235;
+/// Divers.
+pub const CHIFFRE_DIVERS: u16 = 280;
+/// Total des déductions : 220 + 221 + 225 + 230 + 235 + 280.
+pub const CHIFFRE_DEDUCTIONS: u16 = 289;
+/// Chiffre d'affaires imposable : 200 − 289.
+pub const CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE: u16 = 299;
+/// Impôt préalable sur le matériel et les prestations de services.
+pub const CHIFFRE_PREALABLE_CHARGES: u16 = 400;
+/// Impôt préalable des acquisitions (côté `VatRecoverable` d'une ligne de TVA d'un
+/// code d'acquisition) : **à confirmer** contre le formulaire de l'AFC (Q-1-4).
+pub const CHIFFRE_PREALABLE_DES_ACQUISITIONS: u16 = CHIFFRE_PREALABLE_CHARGES;
+/// Impôt préalable sur les investissements et autres charges d'exploitation.
+pub const CHIFFRE_PREALABLE_INVESTISSEMENTS: u16 = 405;
+/// Dégrèvement ultérieur de l'impôt préalable.
+pub const CHIFFRE_DEGREVEMENT_ULTERIEUR: u16 = 410;
+/// Correction de l'impôt préalable (double affectation…).
+pub const CHIFFRE_CORRECTION_PREALABLE: u16 = 415;
+/// Réduction de la déduction de l'impôt préalable (subventions…).
+pub const CHIFFRE_REDUCTION_DEDUCTION: u16 = 420;
+/// Montant à payer.
+pub const CHIFFRE_IMPOT_DU: u16 = 500;
+/// Avoir de l'assujetti.
+pub const CHIFFRE_AVOIR: u16 = 510;
+/// Subventions et autres contributions des pouvoirs publics.
+pub const CHIFFRE_SUBVENTIONS: u16 = 900;
+/// Dons, dividendes, dédommagements et autres fonds hors contre-prestation.
+pub const CHIFFRE_AUTRES_FONDS: u16 = 910;
+
+/// Les chiffres de `figures`, dans l'ordre **fixe** du formulaire, zéros compris
+/// (AC-14). Seule écriture de cette liste : `figures` la parcourt, l'écran (83-2a)
+/// la lit pour la parité de ses libellés.
+pub const CHIFFRES_DU_FORMULAIRE: [u16; 19] = [
+    CHIFFRE_CONTRE_PRESTATIONS,
+    CHIFFRE_OPTION,
+    CHIFFRE_EXONEREES,
+    CHIFFRE_A_L_ETRANGER,
+    CHIFFRE_PROCEDURE_DE_DECLARATION,
+    CHIFFRE_EXCLUES,
+    CHIFFRE_DIMINUTIONS,
+    CHIFFRE_DIVERS,
+    CHIFFRE_DEDUCTIONS,
+    CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+    CHIFFRE_PREALABLE_CHARGES,
+    CHIFFRE_PREALABLE_INVESTISSEMENTS,
+    CHIFFRE_DEGREVEMENT_ULTERIEUR,
+    CHIFFRE_CORRECTION_PREALABLE,
+    CHIFFRE_REDUCTION_DEDUCTION,
+    CHIFFRE_IMPOT_DU,
+    CHIFFRE_AVOIR,
+    CHIFFRE_SUBVENTIONS,
+    CHIFFRE_AUTRES_FONDS,
+];
+
+/// Les chiffres de vente **non imposables** : la base d'un code qui les porte
+/// compte au 200 et à son chiffre, son débit réduit ce chiffre (C-1-4, Q-1-3).
+pub const CHIFFRES_NON_IMPOSABLES: [u16; 5] = [
+    CHIFFRE_EXONEREES,
+    CHIFFRE_A_L_ETRANGER,
+    CHIFFRE_PROCEDURE_DE_DECLARATION,
+    CHIFFRE_EXCLUES,
+    CHIFFRE_DIVERS,
+];
+
+/// Les chiffres qui composent le 289.
+pub const CHIFFRES_DES_DEDUCTIONS: [u16; 6] = [
+    CHIFFRE_EXONEREES,
+    CHIFFRE_A_L_ETRANGER,
+    CHIFFRE_PROCEDURE_DE_DECLARATION,
+    CHIFFRE_EXCLUES,
+    CHIFFRE_DIMINUTIONS,
+    CHIFFRE_DIVERS,
+];
+
+/// Le sens dans lequel une ligne de TVA d'un code d'achat ou de correction
+/// s'ajoute à son chiffre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sens {
+    /// `débit − crédit`.
+    DebitMoinsCredit,
+    /// `crédit − débit`.
+    CreditMoinsDebit,
+}
+
+impl Sens {
+    fn montant(self, debit: Decimal, credit: Decimal) -> Decimal {
+        match self {
+            Self::DebitMoinsCredit => debit - credit,
+            Self::CreditMoinsDebit => credit - debit,
+        }
+    }
+}
+
+/// Le sens de l'impôt préalable (400, 405) et du dégrèvement ultérieur (410).
+pub const SENS_PREALABLE: Sens = Sens::DebitMoinsCredit;
+/// Le sens des corrections qui réduisent l'impôt préalable (415, 420) : **à
+/// confirmer** (C-1-15 ; le motif et la part déductible sont la Story 83-4).
+pub const SENS_CORRECTION_REDUCTRICE: Sens = Sens::CreditMoinsDebit;
+
+/// Un chiffre d'impôt préalable : le sens dans lequel une ligne de TVA s'y
+/// ajoute, et le signe dont il entre au total de l'impôt préalable (`inputTax` :
+/// 400 + 405 + 410 − 415 − 420). `None` pour un autre chiffre. **Seule**
+/// écriture de cette table (C-1a-6).
+fn prealable(chiffre: u16) -> Option<(Sens, Decimal)> {
+    match chiffre {
+        CHIFFRE_PREALABLE_CHARGES
+        | CHIFFRE_PREALABLE_INVESTISSEMENTS
+        | CHIFFRE_DEGREVEMENT_ULTERIEUR => Some((SENS_PREALABLE, Decimal::ONE)),
+        CHIFFRE_CORRECTION_PREALABLE | CHIFFRE_REDUCTION_DEDUCTION => {
+            Some((SENS_CORRECTION_REDUCTRICE, Decimal::NEGATIVE_ONE))
+        }
+        _ => None,
+    }
+}
+
+/// `true` pour le chiffre de l'impôt sur les acquisitions d'une version du
+/// formulaire (lu dans la table datée, jamais écrit ici).
+///
+/// **Limite connue** : la contribution est routée par son seul numéro, toutes
+/// versions confondues. Sain tant qu'aucune version ne réemploie le numéro de
+/// l'impôt sur les acquisitions (382, 383) comme chiffre de vente ; à revoir si
+/// une version future le fait.
+fn est_chiffre_d_acquisition(chiffre: u16) -> bool {
+    VERSIONS_DES_CHIFFRES
+        .iter()
+        .any(|v| v.acquisition == chiffre)
+}
+
+// ---------------------------------------------------------------------------
+// Sérialisation des énumérations par leur représentation JSON
+// ---------------------------------------------------------------------------
+
+/// Une énumération qui a une représentation JSON (`as_str`).
+trait CommeChaine {
+    fn chaine(&self) -> &'static str;
+}
+
+impl CommeChaine for VatPeriodicity {
+    fn chaine(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl CommeChaine for VatMethod {
+    fn chaine(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl CommeChaine for VatConsideration {
+    fn chaine(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl CommeChaine for VatLineRole {
+    fn chaine(&self) -> &'static str {
+        self.as_str()
+    }
+}
+
+fn en_chaine<T: CommeChaine, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(v.chaine())
+}
+
+// ---------------------------------------------------------------------------
+// Périodes (AC-1)
+// ---------------------------------------------------------------------------
+
+/// Une période de décompte, bornes calendaires **incluses**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PeriodeCalendaire {
+    /// Numéro de la période dans l'année, à partir de 1.
+    pub numero: u32,
+    /// Premier jour.
+    pub du: NaiveDate,
+    /// Dernier jour.
+    pub au: NaiveDate,
+}
+
+/// Le nombre de mois d'une période.
+fn mois_par_periode(p: VatPeriodicity) -> u32 {
+    match p {
+        VatPeriodicity::Monthly => 1,
+        VatPeriodicity::Quarterly => 3,
+        VatPeriodicity::HalfYearly => 6,
+        VatPeriodicity::Yearly => 12,
+    }
+}
+
+/// Les périodes de l'année civile `year` pour une périodicité (12 mois, 4
+/// trimestres, 2 semestres ou l'année), sans trou ni chevauchement.
+pub fn periodes_de_l_annee(year: i32, periodicity: VatPeriodicity) -> Vec<PeriodeCalendaire> {
+    (1..=12 / mois_par_periode(periodicity))
+        .filter_map(|n| periode(year, periodicity, n))
+        .collect()
+}
+
+/// La période `numero` (1-based) de l'année, ou `None` hors de `1..=n`.
+pub fn periode(year: i32, periodicity: VatPeriodicity, numero: u32) -> Option<PeriodeCalendaire> {
+    let mois = mois_par_periode(periodicity);
+    if numero == 0 || numero > 12 / mois {
+        return None;
+    }
+    let du = NaiveDate::from_ymd_opt(year, (numero - 1) * mois + 1, 1)?;
+    let au = du.checked_add_months(Months::new(mois))?.pred_opt()?;
+    Some(PeriodeCalendaire { numero, du, au })
+}
+
+/// Le premier et le dernier jour de la période couverts par la réunion des
+/// inscriptions suisses, ou `None` si aucun jour n'est couvert (C-1-2). Un trou
+/// intérieur n'y change rien : la fonction rend des bornes, non des plages.
+pub fn bornes_assujetties(
+    periode: &PeriodeCalendaire,
+    inscriptions: &[Inscription],
+) -> Option<(NaiveDate, NaiveDate)> {
+    // Jour par jour (31 à 366 jours) : « un jour couvert » ne s'écrit qu'une
+    // fois, dans `inscription_a_la_date`.
+    let mut couverts = periode
+        .du
+        .iter_days()
+        .take_while(|j| *j <= periode.au)
+        .filter(|&j| inscription_a_la_date(inscriptions, j).is_some());
+    let premier = couverts.next()?;
+    Some((premier, couverts.last().unwrap_or(premier)))
+}
+
+/// `true` si une période qui finit le jour `fin` est **provisoire** à la date
+/// `aujourd_hui` : son dernier jour n'est pas encore passé (C-1-11). Seule
+/// écriture de la règle : le formulaire et la liste des périodes (83-1b)
+/// l'appellent.
+pub fn est_provisoire(fin: NaiveDate, aujourd_hui: NaiveDate) -> bool {
+    fin >= aujourd_hui
+}
+
+// ---------------------------------------------------------------------------
+// Motifs d'indisponibilité (AC-2)
+// ---------------------------------------------------------------------------
+
+/// Pourquoi le formulaire d'une période n'est pas servi : **liste fermée**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MotifFormulaireIndisponible {
+    /// L'année n'est pas réglée (jugé par 83-1b, avant d'avoir un réglage).
+    YearNotSet,
+    /// Aucun jour de la période n'est couvert par une inscription.
+    NotRegistered,
+    /// La méthode de l'année n'est pas la méthode effective.
+    MethodNotServed,
+    /// Le mode de l'année n'est pas celui des contre-prestations convenues.
+    ConsiderationNotServed,
+}
+
+impl MotifFormulaireIndisponible {
+    /// Les quatre motifs, dans l'ordre de déclaration.
+    pub const ALL: [MotifFormulaireIndisponible; 4] = [
+        Self::YearNotSet,
+        Self::NotRegistered,
+        Self::MethodNotServed,
+        Self::ConsiderationNotServed,
+    ];
+
+    /// Représentation JSON (`reason` du refus `409 VAT_FORM_UNAVAILABLE`). Les
+    /// deux motifs du statut à une date reprennent la chaîne de
+    /// [`MotifNonAssujetti::as_str`], sans troisième graphie (C-1-24).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::YearNotSet => MotifNonAssujetti::AnneeNonReglee.as_str(),
+            Self::NotRegistered => MotifNonAssujetti::HorsInscription.as_str(),
+            Self::MethodNotServed => "method_not_served",
+            Self::ConsiderationNotServed => "consideration_not_served",
+        }
+    }
+}
+
+impl From<MotifNonAssujetti> for MotifFormulaireIndisponible {
+    fn from(m: MotifNonAssujetti) -> Self {
+        match m {
+            MotifNonAssujetti::AnneeNonReglee => Self::YearNotSet,
+            MotifNonAssujetti::HorsInscription => Self::NotRegistered,
+        }
+    }
+}
+
+impl fmt::Display for MotifFormulaireIndisponible {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for MotifFormulaireIndisponible {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|m| m.as_str() == s)
+            .ok_or_else(|| format!("motif inconnu : {s}"))
+    }
+}
+
+impl Serialize for MotifFormulaireIndisponible {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+/// Les trois contrôles de service d'une période, **dans cet ordre** (C-1a-1) :
+/// méthode effective, contre-prestations convenues, au moins un jour inscrit.
+/// `None` : le formulaire se calcule. `year_not_set` n'y est pas (il suppose
+/// l'absence de réglage, jugée par l'appelant).
+pub fn motif_d_indisponibilite(
+    reglage: &ReglageAnnee,
+    periode: &PeriodeCalendaire,
+    inscriptions: &[Inscription],
+) -> Option<MotifFormulaireIndisponible> {
+    if reglage.method != VatMethod::Effective {
+        return Some(MotifFormulaireIndisponible::MethodNotServed);
+    }
+    if reglage.consideration != VatConsideration::Agreed {
+        return Some(MotifFormulaireIndisponible::ConsiderationNotServed);
+    }
+    bornes_assujetties(periode, inscriptions)
+        .is_none()
+        .then_some(MotifFormulaireIndisponible::NotRegistered)
+}
+
+// ---------------------------------------------------------------------------
+// Entrée du calcul (AC-14)
+// ---------------------------------------------------------------------------
+
+/// Une ligne d'écriture codée, telle que la lecture (83-1b) la rend. Montants en
+/// CHF (devise principale) : le montant en devise n'est pas lu (AC-11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneCodeeLue {
+    pub line_id: i64,
+    pub entry_id: i64,
+    pub entry_number: i64,
+    pub entry_date: NaiveDate,
+    /// Affiché seulement : le calcul ne lit pas le journal (AC-12).
+    pub journal: Journal,
+    /// Affichée seulement.
+    pub description: String,
+    pub line_order: i32,
+    pub account_id: i64,
+    pub account_number: String,
+    pub account_name: String,
+    /// Le rôle du compte (classe le côté d'une ligne de TVA d'acquisition).
+    pub account_role: Option<AccountRole>,
+    pub vat_code_id: i64,
+    pub vat_role: VatLineRole,
+    pub vat_group: i16,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Base déclarée (CHF, positive) d'une ligne de TVA sans base dans l'écriture.
+    pub vat_base_amount: Option<Decimal>,
+}
+
+/// Ce que le décompte lit d'un code : [`CodeLu`] (genre, juridiction, catégorie,
+/// méthodes, part déductible) et, en plus, l'identifiant, le code court, le
+/// libellé (non lu par le calcul, porté pour le texte du 280 du XML, C-1a-11) et
+/// le chiffre fixe. **Choix de la Story 83-1a** : `CodeLu` est inchangé et
+/// enveloppé ici (champ `lu`) ; le dépôt construit `lu` par `code_lu`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeDuFormulaire {
+    pub id: i64,
+    /// Le code court.
+    pub code: String,
+    /// Le libellé.
+    pub label: String,
+    /// Le chiffre fixe du code (`VatCode::form_box_u16`), `None` pour un chiffre
+    /// déduit du taux à la date.
+    pub form_box: Option<u16>,
+    /// Ce que les contrôles des lignes lisent du code.
+    pub lu: CodeLu,
+}
+
+/// Le taux d'une catégorie **à une date** (`(catégorie, date d'écriture)` →
+/// taux en pourcent, `None` si aucun taux de la catégorie n'était en vigueur),
+/// rempli par la lecture tel qu'il était à la date, taux désactivé compris.
+/// Distinct de [`TauxALaDate`](crate::accounting::vat_lines::TauxALaDate), sans
+/// date.
+pub type TauxParDate = HashMap<(String, NaiveDate), Option<Decimal>>;
+
+/// Un taux suisse d'une catégorie et sa période de validité (bornes incluses ;
+/// `au` = `None` pour le taux en vigueur), rempli par la lecture depuis les taux
+/// `CH`. L'historique sert à reconnaître la diminution d'une vente d'une période
+/// ancienne (décision Q-1-8, C-1a-14).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TauxHistorique {
+    pub categorie: String,
+    pub du: NaiveDate,
+    pub au: Option<NaiveDate>,
+    /// Le taux, en pourcent.
+    pub taux: Decimal,
+}
+
+/// L'entrée du calcul : tout ce qu'il lit, assemblé par l'appelant.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntreeFormulaire {
+    /// Le réglage de l'année.
+    pub reglage: ReglageAnnee,
+    /// La période calendaire.
+    pub periode: PeriodeCalendaire,
+    /// Les inscriptions suisses.
+    pub inscriptions: Vec<Inscription>,
+    /// Les lignes codées de la période calendaire, dans l'ordre de la lecture.
+    pub lignes: Vec<LigneCodeeLue>,
+    /// Les codes des lignes, indexés par `vat_code_id`.
+    pub codes: HashMap<i64, CodeDuFormulaire>,
+    /// Les taux à la date des lignes.
+    pub taux: TauxParDate,
+    /// Tous les taux suisses, d'hier et d'aujourd'hui (Q-1-8).
+    pub historique_des_taux: Vec<TauxHistorique>,
+    /// La date du jour (jamais lue ici : donnée par l'appelant).
+    pub aujourd_hui: NaiveDate,
+}
+
+// ---------------------------------------------------------------------------
+// Résultat (AC-9, AC-12, AC-14)
+// ---------------------------------------------------------------------------
+
+/// La partie d'une contribution : base ou impôt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PartContribution {
+    Base,
+    Tax,
+}
+
+/// Ce qu'une ligne apporte à un chiffre. `rate` est porté par les contributions
+/// des chiffres de vente imposable et d'acquisition (par taux), et par elles
+/// seules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Contribution {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub rate: Option<Decimal>,
+    pub part: PartContribution,
+    pub amount: Decimal,
+}
+
+/// L'effet d'une contribution sur les totaux : `(effet sur taxDue, effet sur
+/// inputTax)` (AC-10). **Seule** écriture du « quel chiffre va dans quel total »
+/// (C-1a-6) : le calcul s'en sert, la concordance (83-3a) aussi.
+///
+/// - impôt portant un taux (vente imposable, acquisition) → `taxDue` ;
+/// - impôt sans taux de 400, 405, 410 → `inputTax` += ; de 415, 420 →
+///   `inputTax` −= ;
+/// - une base, ou un impôt sans taux d'un autre chiffre (jamais construit par le
+///   calcul) → `(0, 0)`.
+pub fn effet_sur_les_totaux(c: &Contribution) -> (Decimal, Decimal) {
+    let zero = Decimal::ZERO;
+    match (c.part, c.rate) {
+        (PartContribution::Tax, Some(_)) => (c.amount, zero),
+        (PartContribution::Tax, None) => match prealable(c.chiffre) {
+            Some((_, signe)) => (zero, signe * c.amount),
+            None => (zero, zero),
+        },
+        (PartContribution::Base, _) => (zero, zero),
+    }
+}
+
+/// Les codes d'avertissement du formulaire : **liste fermée** (AC-9). Une story
+/// aval y ajoute ses codes, sans en écrire une seconde.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum CodeAvertissementFormulaire {
+    /// Ligne d'un code d'une autre juridiction que `CH`, ignorée.
+    ForeignLineIgnored,
+    /// Base déclarée d'une ligne de TVA dont le groupe porte une ligne de base,
+    /// non comptée (la ligne garde son impôt).
+    DeclaredBaseIgnored,
+    /// Chiffre non résolu (code absent de l'entrée, date avant le premier
+    /// formulaire, catégorie hors de la table…) ; ou arrondi hors de portée.
+    BoxUnresolved,
+    /// Aucun taux de la catégorie à la date de la ligne.
+    RateMissingAtDate,
+    /// Ligne de TVA sur un code sans impôt (vente non imposable, hors champ).
+    TaxOnUntaxedCode,
+    /// Ligne de TVA datée d'un jour non inscrit.
+    LineOutsideRegistration,
+}
+
+/// Code `VAT_FORM_FOREIGN_LINE_IGNORED`.
+pub const VAT_FORM_FOREIGN_LINE_IGNORED: &str = "VAT_FORM_FOREIGN_LINE_IGNORED";
+/// Code `VAT_FORM_DECLARED_BASE_IGNORED`.
+pub const VAT_FORM_DECLARED_BASE_IGNORED: &str = "VAT_FORM_DECLARED_BASE_IGNORED";
+/// Code `VAT_FORM_BOX_UNRESOLVED`.
+pub const VAT_FORM_BOX_UNRESOLVED: &str = "VAT_FORM_BOX_UNRESOLVED";
+/// Code `VAT_RATE_MISSING_AT_DATE`.
+pub const VAT_RATE_MISSING_AT_DATE: &str = "VAT_RATE_MISSING_AT_DATE";
+/// Code `VAT_TAX_ON_UNTAXED_CODE`.
+pub const VAT_TAX_ON_UNTAXED_CODE: &str = "VAT_TAX_ON_UNTAXED_CODE";
+/// Code `VAT_FORM_LINE_OUTSIDE_REGISTRATION`.
+pub const VAT_FORM_LINE_OUTSIDE_REGISTRATION: &str = "VAT_FORM_LINE_OUTSIDE_REGISTRATION";
+
+impl CodeAvertissementFormulaire {
+    /// Les six codes, dans l'ordre de déclaration.
+    pub const ALL: [CodeAvertissementFormulaire; 6] = [
+        Self::ForeignLineIgnored,
+        Self::DeclaredBaseIgnored,
+        Self::BoxUnresolved,
+        Self::RateMissingAtDate,
+        Self::TaxOnUntaxedCode,
+        Self::LineOutsideRegistration,
+    ];
+
+    /// La constante du code (représentation JSON).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::ForeignLineIgnored => VAT_FORM_FOREIGN_LINE_IGNORED,
+            Self::DeclaredBaseIgnored => VAT_FORM_DECLARED_BASE_IGNORED,
+            Self::BoxUnresolved => VAT_FORM_BOX_UNRESOLVED,
+            Self::RateMissingAtDate => VAT_RATE_MISSING_AT_DATE,
+            Self::TaxOnUntaxedCode => VAT_TAX_ON_UNTAXED_CODE,
+            Self::LineOutsideRegistration => VAT_FORM_LINE_OUTSIDE_REGISTRATION,
+        }
+    }
+
+    /// `true` si le code laisse une ligne (ou le solde) non comptée : le XML est
+    /// alors refusé. **Seul endroit** où le caractère bloquant s'écrit.
+    pub fn est_bloquant(&self) -> bool {
+        match self {
+            Self::ForeignLineIgnored | Self::DeclaredBaseIgnored => false,
+            Self::BoxUnresolved
+            | Self::RateMissingAtDate
+            | Self::TaxOnUntaxedCode
+            | Self::LineOutsideRegistration => true,
+        }
+    }
+}
+
+impl fmt::Display for CodeAvertissementFormulaire {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for CodeAvertissementFormulaire {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|c| c.as_str() == s)
+            .ok_or_else(|| format!("code d'avertissement inconnu : {s}"))
+    }
+}
+
+impl Serialize for CodeAvertissementFormulaire {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+/// Un avertissement du formulaire. `box`, `expected` et `found` ne sont jamais
+/// renseignés par la Story 83-1a (structure prête pour 83-3a et 83-4a).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvertissementFormulaire {
+    pub code: CodeAvertissementFormulaire,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date: Option<NaiveDate>,
+    #[serde(rename = "box", skip_serializing_if = "Option::is_none")]
+    pub chiffre: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub found: Option<String>,
+    /// Lu de [`CodeAvertissementFormulaire::est_bloquant`].
+    pub blocking: bool,
+}
+
+impl AvertissementFormulaire {
+    /// Un avertissement sans ligne ni détail ; `blocking` vient du code.
+    pub fn nouveau(code: CodeAvertissementFormulaire) -> Self {
+        AvertissementFormulaire {
+            code,
+            line_id: None,
+            category: None,
+            date: None,
+            chiffre: None,
+            expected: None,
+            found: None,
+            blocking: code.est_bloquant(),
+        }
+    }
+
+    /// Un avertissement qui nomme une ligne.
+    pub fn de_ligne(code: CodeAvertissementFormulaire, line_id: i64) -> Self {
+        AvertissementFormulaire {
+            line_id: Some(line_id),
+            ..Self::nouveau(code)
+        }
+    }
+}
+
+/// Une ligne « sans contribution admise » : le rôle de la ligne et le genre de
+/// son code. **Liste close** (AC-9).
+pub const SANS_CONTRIBUTION_ADMISE: [(VatLineRole, VatCodeKind); 2] = [
+    (VatLineRole::Base, VatCodeKind::Purchase),
+    (VatLineRole::Base, VatCodeKind::Correction),
+];
+
+/// La période du formulaire : mêmes noms que la liste des périodes (83-1b).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodeDuFormulaire {
+    pub year: i32,
+    pub number: u32,
+    #[serde(serialize_with = "en_chaine")]
+    pub periodicity: VatPeriodicity,
+    pub calendar_from: NaiveDate,
+    pub calendar_till: NaiveDate,
+    /// Bornes assujetties (`null` si aucun jour inscrit).
+    pub from: Option<NaiveDate>,
+    pub till: Option<NaiveDate>,
+    pub provisional: bool,
+}
+
+/// Un chiffre du formulaire et son montant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MontantDuChiffre {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub amount: Decimal,
+}
+
+/// Une ligne par (chiffre, taux, catégorie) : ventes imposables (3xx) ou
+/// acquisitions (38x).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LigneParTaux {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub category: String,
+    pub rate: Decimal,
+    pub base: Decimal,
+    pub tax: Decimal,
+}
+
+/// Les totaux : `taxDue` est le total du formulaire au chiffre 399, `inputTax`
+/// celui du chiffre 479 (l'écran les imprime sous ces numéros).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TotauxDuFormulaire {
+    pub tax_due: Decimal,
+    pub input_tax: Decimal,
+    /// Solde exact signé : `taxDue − inputTax`.
+    pub payable: Decimal,
+    /// Le solde arrondi (5 centimes en faveur de l'assujetti ou centime).
+    pub payable_rounded: Decimal,
+    pub acquisition_base: Decimal,
+    pub acquisition_tax: Decimal,
+}
+
+/// Une ligne codée suisse de la période et ses contributions (AC-12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LigneDuFormulaire {
+    pub line_id: i64,
+    pub entry_id: i64,
+    pub entry_number: i64,
+    pub entry_date: NaiveDate,
+    pub journal: Journal,
+    pub description: String,
+    pub account_id: i64,
+    pub account_number: String,
+    pub account_name: String,
+    pub vat_code_id: i64,
+    /// Code court ; vide si le code est absent de l'entrée.
+    pub vat_code: String,
+    #[serde(serialize_with = "en_chaine")]
+    pub vat_role: VatLineRole,
+    pub vat_group: i16,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    pub declared_base: Option<Decimal>,
+    pub contributions: Vec<Contribution>,
+}
+
+/// Le formulaire de décompte d'une période (AC-14).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormulaireTva {
+    pub period: PeriodeDuFormulaire,
+    #[serde(serialize_with = "en_chaine")]
+    pub method: VatMethod,
+    #[serde(serialize_with = "en_chaine")]
+    pub consideration: VatConsideration,
+    #[serde(rename = "roundPayableTo5ct")]
+    pub round_payable_to_5ct: bool,
+    /// Dans l'ordre de [`CHIFFRES_DU_FORMULAIRE`].
+    pub figures: Vec<MontantDuChiffre>,
+    /// Par chiffre, puis taux décroissant.
+    pub supplies_per_rate: Vec<LigneParTaux>,
+    /// Une ligne par (chiffre, taux), **non agrégée** (C-1-7).
+    pub acquisitions: Vec<LigneParTaux>,
+    pub totals: TotauxDuFormulaire,
+    pub lines: Vec<LigneDuFormulaire>,
+    pub warnings: Vec<AvertissementFormulaire>,
+}
+
+impl FormulaireTva {
+    /// Le montant d'un chiffre de `figures`, ou `None` s'il n'y figure pas.
+    pub fn chiffre(&self, chiffre: u16) -> Option<Decimal> {
+        self.figures
+            .iter()
+            .find(|f| f.chiffre == chiffre)
+            .map(|f| f.amount)
+    }
+
+    /// `true` si un avertissement bloquant est porté (le XML est refusé).
+    pub fn a_un_avertissement_bloquant(&self) -> bool {
+        self.warnings.iter().any(|w| w.blocking)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Arrondi (AC-10)
+// ---------------------------------------------------------------------------
+
+/// Convertit un montant `Decimal` (CHF) en montant exact de `kesh-vat` (unités de
+/// 10⁻¹² franc) : `mantisse × 10^(12 − échelle)`. `Err(Overflow)` si l'échelle
+/// dépasse 12 ou si le produit sort d'un `i128`. **Seule** écriture de cette
+/// conversion (C-1a-13) : l'arrondi du solde s'en sert, le XML (83-5b) aussi.
+pub fn decimal_en_exact(montant: Decimal) -> Result<ExactAmount, Overflow> {
+    let echelle = montant.scale();
+    if echelle > 12 {
+        return Err(Overflow);
+    }
+    let facteur = 10_i128.checked_pow(12 - echelle).ok_or(Overflow)?;
+    montant
+        .mantissa()
+        .checked_mul(facteur)
+        .map(ExactAmount::from_units)
+        .ok_or(Overflow)
+}
+
+/// Le montant en centimes de `kesh-vat` en `Decimal` d'échelle 2 (C-1a-13).
+pub fn centimes_en_decimal(montant: Amount) -> Decimal {
+    Decimal::new(montant.cents(), 2)
+}
+
+/// Arrondit le solde exact par `kesh_vat::tax::round` : aux 5 centimes en
+/// faveur de l'assujetti si `cinq_centimes`, sinon au centime. `Err(Overflow)`
+/// si l'échelle dépasse 12 ou si la valeur sort de la portée de l'arithmétique
+/// entière (jamais de panique).
+pub fn arrondir_solde(solde: Decimal, cinq_centimes: bool) -> Result<Decimal, Overflow> {
+    let mode = if cinq_centimes {
+        Rounding::FiveCentsInFavour
+    } else {
+        Rounding::Cent
+    };
+    round(decimal_en_exact(solde)?, mode).map(centimes_en_decimal)
+}
+
+// ---------------------------------------------------------------------------
+// Le calcul (AC-3 à AC-14)
+// ---------------------------------------------------------------------------
+
+/// Le formulaire de la période, en méthode effective.
+///
+/// **Précondition** : `motif_d_indisponibilite(&e.reglage, &e.periode,
+/// &e.inscriptions) == None` — l'appelant a refusé avant. Si elle est violée,
+/// le calcul ne panique pas : il applique les seules règles de la méthode
+/// effective.
+///
+/// **Limite connue (débordement)** : les sommes de `Decimal` (`+=`) paniqueraient
+/// au-delà de ±7,9·10^28, hors de portée de colonnes `DECIMAL(19,4)` ; seul
+/// l'arrondi du solde est protégé (`Overflow`, avertissement bloquant). Une
+/// somme intermédiaire n'est donc pas gardée : « sans panique » vaut dans la
+/// portée des colonnes de la base.
+pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
+    use CodeAvertissementFormulaire as C;
+    // Appartenance d'un groupe à l'ensemble des groupes qui portent une ligne de
+    // base : un test, non une jointure (AC-4).
+    let groupes_avec_base: HashSet<(i64, i16)> = e
+        .lignes
+        .iter()
+        .filter(|l| l.vat_role == VatLineRole::Base)
+        .map(|l| (l.entry_id, l.vat_group))
+        .collect();
+
+    let ventes_anciennes = ventes_anciennes_des_groupes(e);
+
+    let mut lines = Vec::new();
+    let mut warnings = Vec::new();
+    let mut fixes: BTreeMap<u16, Decimal> = BTreeMap::new();
+    let mut ventes = TableParTaux::new();
+    let mut acquisitions = TableParTaux::new();
+    let (mut tax_due, mut input_tax) = (Decimal::ZERO, Decimal::ZERO);
+
+    for l in &e.lignes {
+        // Rôles différés jamais comptés ; la lecture porte sur la période calendaire.
+        if l.vat_role.is_deferred() || l.entry_date < e.periode.du || l.entry_date > e.periode.au {
+            continue;
+        }
+        let Some(code) = e.codes.get(&l.vat_code_id) else {
+            // Invariant de lecture rompu : juridiction inconnue, ni comptée ni ignorée.
+            warnings.push(AvertissementFormulaire::de_ligne(
+                C::BoxUnresolved,
+                l.line_id,
+            ));
+            lines.push(ligne_du_formulaire(l, String::new(), Vec::new()));
+            continue;
+        };
+        if !code.lu.jurisdiction.est_suisse() {
+            warnings.push(AvertissementFormulaire::de_ligne(
+                C::ForeignLineIgnored,
+                l.line_id,
+            ));
+            continue;
+        }
+        if inscription_a_la_date(&e.inscriptions, l.entry_date).is_none() {
+            if l.vat_role == VatLineRole::Tax {
+                warnings.push(AvertissementFormulaire::de_ligne(
+                    C::LineOutsideRegistration,
+                    l.line_id,
+                ));
+            }
+            lines.push(ligne_du_formulaire(l, code.code.clone(), Vec::new()));
+            continue;
+        }
+        let cle = (l.entry_id, l.vat_group);
+        let groupe = Groupe {
+            a_une_base: groupes_avec_base.contains(&cle),
+            vente_ancienne: ventes_anciennes.get(&cle).copied(),
+        };
+        let contributions = match contributions_de_ligne(l, code, &e.taux, groupe) {
+            Ok(comptee) => {
+                if comptee.base_declaree_ignoree {
+                    warnings.push(AvertissementFormulaire::de_ligne(
+                        C::DeclaredBaseIgnored,
+                        l.line_id,
+                    ));
+                }
+                comptee.contributions
+            }
+            Err(w) => {
+                warnings.push(w);
+                Vec::new()
+            }
+        };
+        for c in &contributions {
+            match c.rate {
+                Some(rate) => {
+                    let table = if est_chiffre_d_acquisition(c.chiffre) {
+                        &mut acquisitions
+                    } else {
+                        &mut ventes
+                    };
+                    let categorie = code.lu.rate_category.clone().unwrap_or_default();
+                    let somme = table
+                        .entry((c.chiffre, Reverse(rate), categorie))
+                        .or_default();
+                    match c.part {
+                        PartContribution::Base => somme.0 += c.amount,
+                        PartContribution::Tax => somme.1 += c.amount,
+                    }
+                }
+                None => *fixes.entry(c.chiffre).or_default() += c.amount,
+            }
+            let (du, prealable) = effet_sur_les_totaux(c);
+            tax_due += du;
+            input_tax += prealable;
+        }
+        lines.push(ligne_du_formulaire(l, code.code.clone(), contributions));
+    }
+
+    let payable = tax_due - input_tax;
+    let payable_rounded = match arrondir_solde(payable, e.reglage.round_payable_to_5ct) {
+        Ok(r) => r,
+        Err(Overflow) => {
+            // Hors de portée : le solde exact, et le XML refusé (C-1a-7).
+            warnings.push(AvertissementFormulaire::nouveau(C::BoxUnresolved));
+            payable
+        }
+    };
+    let fixe = |b: u16| fixes.get(&b).copied().unwrap_or_default();
+    let deductions: Decimal = CHIFFRES_DES_DEDUCTIONS.iter().map(|&b| fixe(b)).sum();
+    let figures = CHIFFRES_DU_FORMULAIRE
+        .iter()
+        .map(|&chiffre| MontantDuChiffre {
+            chiffre,
+            amount: match chiffre {
+                CHIFFRE_DEDUCTIONS => deductions,
+                CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE => {
+                    fixe(CHIFFRE_CONTRE_PRESTATIONS) - deductions
+                }
+                CHIFFRE_IMPOT_DU => payable.max(Decimal::ZERO),
+                CHIFFRE_AVOIR => (-payable).max(Decimal::ZERO),
+                b => fixe(b),
+            },
+        })
+        .collect();
+    let supplies_per_rate = lignes_par_taux(ventes);
+    let acquisitions = lignes_par_taux(acquisitions);
+    let acquisition_base = acquisitions.iter().map(|a| a.base).sum();
+    let acquisition_tax = acquisitions.iter().map(|a| a.tax).sum();
+
+    let bornes = bornes_assujetties(&e.periode, &e.inscriptions);
+    let fin = bornes.map_or(e.periode.au, |(_, au)| au);
+    FormulaireTva {
+        period: PeriodeDuFormulaire {
+            year: e.reglage.year,
+            number: e.periode.numero,
+            periodicity: e.reglage.periodicity,
+            calendar_from: e.periode.du,
+            calendar_till: e.periode.au,
+            from: bornes.map(|(du, _)| du),
+            till: bornes.map(|(_, au)| au),
+            provisional: est_provisoire(fin, e.aujourd_hui),
+        },
+        method: e.reglage.method,
+        consideration: e.reglage.consideration,
+        round_payable_to_5ct: e.reglage.round_payable_to_5ct,
+        figures,
+        supplies_per_rate,
+        acquisitions,
+        totals: TotauxDuFormulaire {
+            tax_due,
+            input_tax,
+            payable,
+            payable_rounded,
+            acquisition_base,
+            acquisition_tax,
+        },
+        lines,
+        warnings,
+    }
+}
+
+/// Bases et impôts par (chiffre, taux décroissant, catégorie).
+type TableParTaux = BTreeMap<(u16, Reverse<Decimal>, String), (Decimal, Decimal)>;
+
+fn lignes_par_taux(t: TableParTaux) -> Vec<LigneParTaux> {
+    t.into_iter()
+        .map(
+            |((chiffre, Reverse(rate), category), (base, tax))| LigneParTaux {
+                chiffre,
+                category,
+                rate,
+                base,
+                tax,
+            },
+        )
+        .collect()
+}
+
+fn ligne_du_formulaire(
+    l: &LigneCodeeLue,
+    vat_code: String,
+    contributions: Vec<Contribution>,
+) -> LigneDuFormulaire {
+    LigneDuFormulaire {
+        line_id: l.line_id,
+        entry_id: l.entry_id,
+        entry_number: l.entry_number,
+        entry_date: l.entry_date,
+        journal: l.journal,
+        description: l.description.clone(),
+        account_id: l.account_id,
+        account_number: l.account_number.clone(),
+        account_name: l.account_name.clone(),
+        vat_code_id: l.vat_code_id,
+        vat_code,
+        vat_role: l.vat_role,
+        vat_group: l.vat_group,
+        debit: l.debit,
+        credit: l.credit,
+        declared_base: l.vat_base_amount,
+        contributions,
+    }
+}
+
+/// Une ligne comptée : ses contributions, et si sa base déclarée a été écartée
+/// parce que son groupe porte une ligne de base (avertissement non bloquant).
+struct Comptee {
+    contributions: Vec<Contribution>,
+    base_declaree_ignoree: bool,
+}
+
+fn base_sans_taux(chiffre: u16, amount: Decimal) -> Contribution {
+    Contribution {
+        chiffre,
+        rate: None,
+        part: PartContribution::Base,
+        amount,
+    }
+}
+
+fn par_taux(chiffre: u16, rate: Decimal, part: PartContribution, amount: Decimal) -> Contribution {
+    Contribution {
+        chiffre,
+        rate: Some(rate),
+        part,
+        amount,
+    }
+}
+
+/// Les contributions d'une base `s = crédit − débit` d'un code de vente
+/// imposable, de chiffre 205 ou 235 (AC-6) ; `chiffre_par_taux` est son 3xx.
+fn contributions_de_vente(
+    fixe: Option<u16>,
+    chiffre_par_taux: u16,
+    rate: Decimal,
+    s: Decimal,
+) -> Vec<Contribution> {
+    let mut v = Vec::new();
+    if fixe == Some(CHIFFRE_DIMINUTIONS) {
+        v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
+    } else {
+        if s > Decimal::ZERO {
+            v.push(base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s));
+        } else if s < Decimal::ZERO {
+            v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
+        }
+        if fixe == Some(CHIFFRE_OPTION) {
+            v.push(base_sans_taux(CHIFFRE_OPTION, s));
+        }
+    }
+    v.push(par_taux(chiffre_par_taux, rate, PartContribution::Base, s));
+    v
+}
+
+/// Ce que le calcul d'une ligne sait de son groupe `(entry_id, vat_group)`.
+#[derive(Debug, Clone, Copy)]
+struct Groupe {
+    /// Le groupe porte une ligne de base (sa base déclarée ne compte pas, AC-4).
+    a_une_base: bool,
+    /// Le chiffre et le taux anciens d'un groupe de diminution d'une vente d'une
+    /// période ancienne ([`ventes_anciennes_des_groupes`]).
+    vente_ancienne: Option<(u16, Decimal)>,
+}
+
+/// Les groupes de **diminution d'une vente d'une période ancienne** (décision
+/// Q-1-8, C-1a-14) et leur chiffre et taux anciens.
+///
+/// Un groupe d'un code de vente `CH` à catégorie (chiffre déduit, 205 ou 235)
+/// dont la base nette est **au débit** et qui porte une TVA : si cette TVA ne
+/// correspond pas au taux à la date et correspond (à la tolérance de 81-4b, un
+/// centime par ligne de base, [`tolerance_base_par_taux`]) à un taux antérieur
+/// de la catégorie dont le chiffre de vente est encore porté par la version du
+/// formulaire à la date de l'écriture ([`VersionDesChiffres::porte_la_vente_ancienne`]),
+/// toutes les lignes du groupe comptent à ce chiffre et à ce taux. Sinon, chiffre
+/// et taux de la date. La décision se prend **par groupe** sur ses sommes : elle
+/// ne joint aucune ligne de base à une ligne de TVA (rien ne se multiplie).
+///
+/// **Limite connue** : sur une base minuscule la tolérance d'un centime ne
+/// départage plus l'ancien taux du taux du jour (diminution de 10 CHF au taux
+/// réduit, TVA 0,25 : attendue 0,26 au taux du jour, écart 0,01 dans la
+/// tolérance) ; le taux de la date est testé d'abord et l'emporte. L'effet est de
+/// quelques centimes (`diminution_a_petite_base_le_taux_du_jour_l_emporte`).
+///
+/// [`VersionDesChiffres::porte_la_vente_ancienne`]: crate::accounting::vat_chiffres::VersionDesChiffres::porte_la_vente_ancienne
+fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u16, Decimal)> {
+    #[derive(Default)]
+    struct Sommes {
+        date: Option<NaiveDate>,
+        categorie: Option<String>,
+        base: Decimal,
+        lignes_de_base: usize,
+        declaree: Decimal,
+        lignes_declarees: usize,
+        impot: Decimal,
+    }
+    let mut groupes: BTreeMap<(i64, i16), Sommes> = BTreeMap::new();
+    for l in &e.lignes {
+        if l.vat_role.is_deferred() {
+            continue;
+        }
+        let Some(code) = e.codes.get(&l.vat_code_id) else {
+            continue;
+        };
+        let a_un_chiffre_par_taux = matches!(
+            code.form_box,
+            None | Some(CHIFFRE_OPTION) | Some(CHIFFRE_DIMINUTIONS)
+        );
+        if !code.lu.jurisdiction.est_suisse()
+            || code.lu.kind != VatCodeKind::Sale
+            || !a_un_chiffre_par_taux
+        {
+            continue;
+        }
+        let Some(categorie) = code.lu.rate_category.clone() else {
+            continue;
+        };
+        let s = groupes.entry((l.entry_id, l.vat_group)).or_default();
+        s.date = Some(l.entry_date);
+        s.categorie = Some(categorie);
+        let net = l.credit - l.debit;
+        if l.vat_role == VatLineRole::Base {
+            s.base += net;
+            s.lignes_de_base += 1;
+        } else {
+            s.impot += net;
+            if let Some(b) = l.vat_base_amount {
+                s.declaree += if l.credit > l.debit { b } else { -b };
+                s.lignes_declarees += 1;
+            }
+        }
+    }
+    let mut sortie = HashMap::new();
+    for (cle, s) in groupes {
+        let (Some(date), Some(categorie)) = (s.date, s.categorie) else {
+            continue;
+        };
+        let (base, lignes) = if s.lignes_de_base > 0 {
+            (s.base, s.lignes_de_base)
+        } else {
+            (s.declaree, s.lignes_declarees)
+        };
+        if base >= Decimal::ZERO || s.impot.is_zero() {
+            continue;
+        }
+        let Some(version) = version_a_la_date(date) else {
+            continue;
+        };
+        let tolerance = tolerance_base_par_taux(lignes);
+        let correspond =
+            |taux: Decimal| (tva_attendue(-base, taux, None) + s.impot).abs() <= tolerance;
+        if e.taux
+            .get(&(categorie.clone(), date))
+            .copied()
+            .flatten()
+            .is_some_and(correspond)
+        {
+            continue;
+        }
+        let mut anciens: Vec<&TauxHistorique> = e
+            .historique_des_taux
+            .iter()
+            .filter(|h| h.categorie == categorie && h.au.is_some_and(|au| au < date))
+            .collect();
+        anciens.sort_by_key(|h| Reverse(h.du));
+        let trouve = anciens.into_iter().find_map(|h| {
+            let chiffre = version_a_la_date(h.au?)?.chiffre_de_vente(&categorie)?;
+            (version.porte_la_vente_ancienne(chiffre) && correspond(h.taux))
+                .then_some((chiffre, h.taux))
+        });
+        if let Some(t) = trouve {
+            sortie.insert(cle, t);
+        }
+    }
+    sortie
+}
+
+/// Ce qu'apporte une ligne `CH` d'un jour inscrit, de rôle `base` ou `tax`
+/// (tableau de l'AC-9), ou l'avertissement bloquant qui la nomme.
+fn contributions_de_ligne(
+    l: &LigneCodeeLue,
+    code: &CodeDuFormulaire,
+    taux: &TauxParDate,
+    groupe: Groupe,
+) -> Result<Comptee, AvertissementFormulaire> {
+    use CodeAvertissementFormulaire as C;
+    let non_resolu = || AvertissementFormulaire::de_ligne(C::BoxUnresolved, l.line_id);
+    let sans_impot = || AvertissementFormulaire::de_ligne(C::TaxOnUntaxedCode, l.line_id);
+    let est_base = l.vat_role == VatLineRole::Base;
+    let date = l.entry_date;
+    let categorie = code.lu.rate_category.as_deref();
+    let fixe = code.form_box;
+    // Le taux n'est lu que là où il sert : contributions 3xx et 38x (AC-5).
+    let taux_a_la_date = || -> Result<Decimal, AvertissementFormulaire> {
+        categorie
+            .and_then(|c| taux.get(&(c.to_string(), date)).copied().flatten())
+            .ok_or_else(|| AvertissementFormulaire {
+                category: categorie.map(str::to_string),
+                date: Some(date),
+                ..AvertissementFormulaire::de_ligne(C::RateMissingAtDate, l.line_id)
+            })
+    };
+    // Base déclarée signée par le côté de la ligne : crédit → +, débit → − (C-1-6).
+    let declaree = l
+        .vat_base_amount
+        .map(|b| if l.credit > l.debit { b } else { -b });
+    let mut base_declaree_ignoree = false;
+
+    let contributions = match code.lu.kind {
+        VatCodeKind::Sale => match fixe {
+            Some(b) if CHIFFRES_NON_IMPOSABLES.contains(&b) => {
+                if !est_base {
+                    return Err(sans_impot());
+                }
+                let s = l.credit - l.debit;
+                vec![
+                    base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s),
+                    base_sans_taux(b, s),
+                ]
+            }
+            None | Some(CHIFFRE_OPTION) | Some(CHIFFRE_DIMINUTIONS) => {
+                // Le chiffre de la ligne, puis le chiffre par taux dont un chiffre
+                // fixe (205, 235) change la base : les deux doivent se résoudre
+                // (C-1a-3).
+                let chiffre = chiffre_du_code(VatCodeKind::Sale, fixe, categorie, date)
+                    .ok_or_else(non_resolu)?;
+                // La diminution d'une vente d'une période ancienne garde le
+                // chiffre et le taux anciens (Q-1-8, C-1a-14).
+                let (chiffre_par_taux, rate) = match groupe.vente_ancienne {
+                    Some(ancienne) => ancienne,
+                    None => {
+                        let chiffre_par_taux = if fixe.is_some() {
+                            version_a_la_date(date)
+                                .and_then(|v| categorie.and_then(|c| v.chiffre_de_vente(c)))
+                                .ok_or_else(non_resolu)?
+                        } else {
+                            chiffre
+                        };
+                        (chiffre_par_taux, taux_a_la_date()?)
+                    }
+                };
+                if est_base {
+                    contributions_de_vente(fixe, chiffre_par_taux, rate, l.credit - l.debit)
+                } else {
+                    let mut v = vec![par_taux(
+                        chiffre_par_taux,
+                        rate,
+                        PartContribution::Tax,
+                        l.credit - l.debit,
+                    )];
+                    if let Some(s) = declaree {
+                        if groupe.a_une_base {
+                            base_declaree_ignoree = true;
+                        } else {
+                            v.extend(contributions_de_vente(fixe, chiffre_par_taux, rate, s));
+                        }
+                    }
+                    v
+                }
+            }
+            Some(_) => return Err(non_resolu()),
+        },
+        VatCodeKind::Outside => {
+            if !est_base {
+                return Err(sans_impot());
+            }
+            match fixe {
+                Some(b @ (CHIFFRE_SUBVENTIONS | CHIFFRE_AUTRES_FONDS)) => {
+                    vec![base_sans_taux(b, l.credit - l.debit)]
+                }
+                _ => return Err(non_resolu()),
+            }
+        }
+        VatCodeKind::Purchase | VatCodeKind::Correction => {
+            if est_base {
+                // Sans contribution admise (`SANS_CONTRIBUTION_ADMISE`).
+                Vec::new()
+            } else {
+                let admis = code.lu.kind.form_boxes();
+                match fixe
+                    .filter(|b| admis.contains(b))
+                    .and_then(|b| prealable(b).map(|(sens, _)| (b, sens)))
+                {
+                    Some((b, sens)) => vec![Contribution {
+                        chiffre: b,
+                        rate: None,
+                        part: PartContribution::Tax,
+                        amount: sens.montant(l.debit, l.credit),
+                    }],
+                    None => return Err(non_resolu()),
+                }
+            }
+        }
+        VatCodeKind::Acquisition => {
+            if !est_base && est_cote_impot_prealable(l.account_role) {
+                // Côté de l'impôt préalable : sans taux, base déclarée ignorée.
+                vec![Contribution {
+                    chiffre: CHIFFRE_PREALABLE_DES_ACQUISITIONS,
+                    rate: None,
+                    part: PartContribution::Tax,
+                    amount: SENS_PREALABLE.montant(l.debit, l.credit),
+                }]
+            } else {
+                if fixe.is_some() {
+                    // Une acquisition n'a pas de chiffre fixe (refusé à la saisie).
+                    return Err(non_resolu());
+                }
+                let chiffre = chiffre_du_code(VatCodeKind::Acquisition, None, categorie, date)
+                    .ok_or_else(non_resolu)?;
+                let rate = taux_a_la_date()?;
+                if est_base {
+                    vec![par_taux(
+                        chiffre,
+                        rate,
+                        PartContribution::Base,
+                        l.debit - l.credit,
+                    )]
+                } else {
+                    let mut v = vec![par_taux(
+                        chiffre,
+                        rate,
+                        PartContribution::Tax,
+                        l.credit - l.debit,
+                    )];
+                    if let Some(s) = declaree {
+                        if groupe.a_une_base {
+                            base_declaree_ignoree = true;
+                        } else {
+                            v.push(par_taux(chiffre, rate, PartContribution::Base, s));
+                        }
+                    }
+                    v
+                }
+            }
+        }
+    };
+    Ok(Comptee {
+        contributions,
+        base_declaree_ignoree,
+    })
+}
+
+#[cfg(test)]
+#[path = "vat_form_tests.rs"]
+mod tests;

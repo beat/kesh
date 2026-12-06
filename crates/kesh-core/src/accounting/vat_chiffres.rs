@@ -129,6 +129,30 @@ pub const VERSIONS_DES_CHIFFRES: &[VersionDesChiffres] = &[
     },
 ];
 
+/// Les chiffres de vente d'une version **antérieure** qu'une version porte
+/// encore, par nom de version (Story 83-1a, décision Q-1-8) : une diminution de
+/// la contre-prestation d'une vente d'une période ancienne se déclare au chiffre
+/// et au taux anciens tant que le formulaire en vigueur porte ce chiffre. **À
+/// confirmer** contre le formulaire de l'AFC (une confirmation se fait ici).
+pub const VENTES_ANCIENNES_PORTEES: &[(&str, &[u16])] = &[(
+    "2024",
+    &[
+        CHIFFRE_VENTE_NORMAL_2018,
+        CHIFFRE_VENTE_REDUIT_2018,
+        CHIFFRE_VENTE_SPECIAL_2018,
+    ],
+)];
+
+impl VersionDesChiffres {
+    /// `true` si la version porte encore le chiffre de vente `chiffre` d'une
+    /// version antérieure ([`VENTES_ANCIENNES_PORTEES`]).
+    pub fn porte_la_vente_ancienne(&self, chiffre: u16) -> bool {
+        VENTES_ANCIENNES_PORTEES
+            .iter()
+            .any(|(nom, chiffres)| *nom == self.nom && chiffres.contains(&chiffre))
+    }
+}
+
 /// La version du formulaire qui couvre `date`, ou `None` avant la première.
 pub fn version_a_la_date(date: NaiveDate) -> Option<&'static VersionDesChiffres> {
     VERSIONS_DES_CHIFFRES.iter().find(|v| v.couvre(date))
@@ -255,6 +279,34 @@ mod tests {
         for v in VERSIONS_DES_CHIFFRES {
             if let Some(f) = v.fin() {
                 assert!(v.debut() < f, "{}", v.nom);
+            }
+        }
+    }
+
+    /// Story 83-1a (Q-1-8) — la version 2024 porte les ventes de 2018, non
+    /// l'inverse ; les noms de la table désignent des versions existantes.
+    #[test]
+    fn ventes_anciennes_portees() {
+        let v2018 = version_a_la_date(d(2020, 1, 1)).unwrap();
+        let v2024 = version_a_la_date(d(2025, 1, 1)).unwrap();
+        for c in [302, 312, 342] {
+            assert!(v2024.porte_la_vente_ancienne(c), "{c}");
+            assert!(!v2018.porte_la_vente_ancienne(c), "{c}");
+        }
+        for c in [303, 313, 343, 382, 383, 200] {
+            assert!(!v2024.porte_la_vente_ancienne(c), "{c}");
+        }
+        for (nom, chiffres) in VENTES_ANCIENNES_PORTEES {
+            let v = VERSIONS_DES_CHIFFRES.iter().position(|v| v.nom == *nom);
+            let v = v.unwrap_or_else(|| panic!("version {nom} inconnue"));
+            // Les chiffres portés sont des ventes d'une version antérieure.
+            for c in chiffres.iter() {
+                assert!(
+                    VERSIONS_DES_CHIFFRES[..v]
+                        .iter()
+                        .any(|a| a.chiffres()[..3].contains(c)),
+                    "{c}"
+                );
             }
         }
     }

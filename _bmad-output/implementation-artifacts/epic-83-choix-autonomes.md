@@ -174,6 +174,59 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `VatCode::form_box_u16` (déjà employée par `routes/vat_codes.rs`), non par une seconde conversion de 83-1b ; un
   `form_box` `Some` qui ne convertit pas est un `DbError::Invariant`. Alternative : `u16::try_from` neuf (refusée :
   deux écritures de la même conversion). Sans effet sur le comportement.
+- **C-1a-13** (développement de 83-1a, sur note de l'orchestrateur à la validation de 83-5b) — La conversion d'un
+  montant `Decimal` vers `kesh-vat` est **publique et nommée** dans `vat_form.rs` : `decimal_en_exact` (unités de
+  10⁻¹² franc, `Err(Overflow)` au-delà de l'échelle 12 ou d'un `i128`) et `centimes_en_decimal` (centimes → `Decimal`
+  d'échelle 2) ; `arrondir_solde` les compose avec `kesh_vat::tax::round`. 83-5b la réemploie sans en écrire une
+  seconde. Et 83-5b **n'arrondit pas** une base à plus de deux décimales : elle refuse le XML
+  (`KESH_AMOUNT_NOT_IN_CENTS`) ; la phrase contraire de la fiche 83-1a (AC-14) est annotée. Alternative : conversion
+  privée à l'arrondi (deux écritures). Réversible (déplacement de code). Sans effet sur le comportement.
+- **C-1a-14** (développement de 83-1a, décision du décideur TVA sur Q-1-8, transmise par l'orchestrateur) — La
+  **diminution d'une vente d'une période ancienne** va au chiffre et au taux **anciens** tant que le formulaire en
+  vigueur porte ce chiffre. Mise en œuvre : un groupe `(entry_id, vat_group)` d'un code de vente `CH` à catégorie
+  (chiffre déduit, 205 ou 235) dont la base nette est au débit (lignes de base, ou bases déclarées s'il n'en a pas)
+  et qui porte une TVA ; si cette TVA ne correspond pas au taux de la date et correspond, à la tolérance de 81-4b
+  (un centime par ligne de base, `tolerance_base_par_taux`, extraite de `vat_lines.rs`, seule écriture), à un taux
+  antérieur de la catégorie dont le chiffre de vente est encore porté par la version à la date de l'écriture
+  (`VENTES_ANCIENNES_PORTEES`, constante « à confirmer » de `vat_chiffres.rs` : la version 2024 porte 302, 312, 342),
+  toutes les lignes du groupe comptent à ce chiffre et à ce taux (ex. 302 à 7,7 % en 2024). Sinon, chiffre et taux
+  de la date. Décision prise **par groupe** sur ses sommes, sans jointure ligne à ligne. **Écart au contrat de
+  83-1b** : `EntreeFormulaire` reçoit `historique_des_taux: Vec<TauxHistorique>` (tous les taux `CH`, catégorie,
+  `du`, `au` inclus ou `None`, taux), que la lecture de 83-1b remplit depuis `vat_rates` — à reporter dans la fiche
+  83-1b avant son développement. Alternative écartée : un taux ancien lu dans `TauxParDate` (indexé par la date de
+  la ligne, il ne connaît pas les taux passés). Réversible (règle isolée dans `ventes_anciennes_des_groupes`). **Limite connue** (revue P1, L4) : sur une base minuscule la tolérance d'un centime ne départage pas l'ancien taux du taux du jour (diminution de 10 CHF au taux réduit, TVA 0,25 : lue à 2,6 %, 313) ; le taux de la date est testé d'abord et l'emporte, effet de quelques centimes ; test qui la fixe.
+- **C-1a-15** (développement de 83-1a, décision du décideur TVA sur Q-1-3) — Une diminution **hérite du code de la
+  ligne diminuée** : une remise sur une exportation est codée comme l'exportation, au débit, et réduit le 200 et le
+  220, jamais le 235 ; le code de diminution (235) est réservé aux ventes imposables. C'est la règle C-1-4 telle que
+  le calcul la tient (AC-6) ; test `remise_sur_une_exportation_reduit_200_et_220_jamais_235`.
+- **C-1a-16** (développement de 83-1a ; numéroté C-1a-14 dans une version non commitée du registre) —
+  `CodeDuFormulaire` **enveloppe** `CodeLu`, inchangé, dans un champ `lu`
+  (plus `id`, `code`, `label`, `form_box: Option<u16>`) ; `form_box` n'est pas ajouté à `CodeLu`. 83-1b construit
+  `lu` par `code_lu` et le reste depuis `VatCode` (une seule construction, `code_du_formulaire`). Alternative :
+  `form_box` dans `CodeLu` (touche les contrôles de 81-4b et leurs fixtures). Réversible.
+- **C-1a-17** (développement de 83-1a) — `suppliesPerRate` et `acquisitions` se regroupent par **(chiffre, taux,
+  catégorie)** — triés par chiffre, taux décroissant, catégorie —, non par (chiffre, taux) seuls : deux catégories au
+  même taux à la même date (une catégorie propre à la société) gardent chacune leur ligne, et `category` n'est jamais
+  ambiguë. Les sommes par (chiffre, taux) que lit 83-5b s'en déduisent (propriété testée). Réversible.
+- **C-1a-18** (développement de 83-1a) — Une ligne datée **hors de la période calendaire** de l'entrée est ignorée
+  sans avertissement (la lecture de 83-1b ne la rend pas : c'est un appelant fautif, comme une ligne différée) ;
+  l'inventaire de l'AC-9 porte sur les lignes de la période. Alternative : la lister avec un avertissement (aucun code
+  de la liste fermée ne la décrit). Réversible.
+- **C-1a-19** (développement de 83-1a) — Les chiffres **500 et 510 de `figures` portent le solde exact** (quatre
+  décimales au plus), comme l'écrit l'AC-10 ; seul `totals.payableRounded` est arrondi. L'écran (83-2) et le XML
+  (83-5b) lisent l'arrondi à `payableRounded`. Question produit Q-1a-1.
+- **C-1a-20** (développement de 83-1a) — Cas sans règle écrite dans la fiche, tranchés par l'inventaire de l'AC-9 :
+  une acquisition **sans catégorie** (base ou TVA due) rend `VAT_RATE_MISSING_AT_DATE` (sans `category`) ; une
+  acquisition portant un chiffre fixe (refusé à la saisie) rend `VAT_FORM_BOX_UNRESOLVED` ; une ligne de TVA d'achat
+  ou de correction dont le chiffre fixe n'est pas l'un de ceux de son genre (`form_boxes()`) rend
+  `VAT_FORM_BOX_UNRESOLVED` ; l'impôt préalable d'une acquisition se compte sans chiffre résolu ni taux. Sans effet
+  sur une base saisie par l'API (ces cas y sont refusés).
+- **C-1a-21** (remédiation de la revue P1 de 83-1a) — (a) `arrondir_solde(solde, cinq_centimes: bool)` est gardé : `Rounding`
+  n'a que deux variantes, la conversion est sans perte, et 83-5b suit le nom livré ; alternative écartée : passer
+  `kesh_vat::Rounding` (réversible, un appel). (b) Débordement des sommes `Decimal` : limite écrite, non gardée
+  (±7,9·10^28, hors de portée de `DECIMAL(19,4)`) ; garder chaque `+=` exigerait un type de somme fautif pour aucun cas
+  atteignable. (c) `est_chiffre_d_acquisition` route par numéro, toutes versions confondues : limite écrite.
+  (d) La garde des numéros 3xx compare la valeur d'un littéral entier (suffixe, `_`) et non la longueur du jeton.
 
 - **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
   E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies
@@ -516,6 +569,7 @@ inutilisés).*
   235 ? — *Tranchée par le décideur TVA le 2026-12-06 : une diminution hérite du code de la ligne diminuée ; une exportation diminuée (code
   d'exportation négatif) réduit le 200 et le 220, jamais le 235 ; le code de chiffre 235 est réservé aux ventes
   imposables (calcul confié au développement de 83-1a ; C-0-11).*
+  *(Version de la branche de 83-1a :)* 235 ? **Tranchée** (décideur TVA, transmise au développement de 83-1a le 2026-12-06) : la diminution hérite du code de la ligne diminuée ; une remise sur une exportation réduit le 200 et le 220, jamais le 235 ; le code de diminution est réservé aux ventes imposables (C-1a-15).
 - **Q-1-4** (fiche 83-1) — Impôt préalable des acquisitions : au 400 (constante, choix C-1-7) ou au 405 selon la
   nature de l'acquisition ? — *Tranchée par le décideur TVA le 2026-12-06 : deux familles, `APSETRM`/`APSETRMRED` (dette au 38x, déduction au 400) et
   `APSETRI`/`APSETRIRED` (dette au 38x, déduction au 405), qui remplacent `APSETR`/`APSETRRED` ; Kesh propose la famille
@@ -536,6 +590,7 @@ inutilisés).*
   suivre le taux de l'opération d'origine ? À trancher avant 83-5b. — *Tranchée par le décideur TVA le 2026-12-06 : une diminution d'une vente ancienne va au chiffre et au
   taux anciens tant que le formulaire les porte (calcul de 83-1a) ; une diminution hérite du code de la ligne
   diminuée. Q-5b-7 sans objet (C-0-11).*
+  *(Version de la branche de 83-1a :)* suivre le taux de l'opération d'origine ? À trancher avant 83-5b. **Tranchée** (décideur TVA, transmise au développement de 83-1a le 2026-12-06) : la diminution va au chiffre de l'ancien taux, tant que le formulaire en vigueur le porte ; mise en œuvre C-1a-14.
 - **Q-3-1** (fiche 83-3) — Écriture de décompte de la même période (Epic 84) : l'exclure du membre grand livre ou la
   lister ? Suivi en 83-3 : rien (elle n'existe pas) ; à trancher au kickoff de l'Epic 84.
 - **Q-3-2** (fiche 83-3) — La part déductible lue est celle du code aujourd'hui : un changement après coup fait
@@ -587,3 +642,6 @@ inutilisés).*
   « à trancher avant 83-5b » ne vaut plus.* *(Annoté le 2026-12-06 : tranchée par le décideur TVA le 2026-12-06, C-0-11.)*
 - **Q-2-6** — *Tranchée par C-2-23.*
 - **Q-3-2** — *Réponse : C-4-13 / Q-4-6 (83-4a) : part du code aujourd'hui, documentée et fixée par un test.*
+- **Q-1a-1** (développement de 83-1a, C-1a-19) — Les chiffres 500 et 510 du formulaire portent le solde exact (quatre
+  décimales au plus) et `payableRounded` l'arrondi (5 centimes ou centime). Le formulaire imprimé (83-2) doit-il
+  montrer l'arrondi au 500/510 ? Suivi : la fiche (AC-10) — exact au chiffre, arrondi à `payableRounded`.
