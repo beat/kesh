@@ -100,19 +100,22 @@ vatCode, kind, box, category, rate, deductiblePct, base, expectedTax, expectedDe
 deductedTax }]`, une entrée par **(code, taux)**, triées par code court (`vatCode`), puis `vatCodeId`, puis taux
 décroissant, l'entrée de taux `null` en dernier, pour les seuls codes de l'AC-2 ayant au moins une unité dans la
 période. Par unité : `taux` = taux de la catégorie du code à la date de l'écriture, lu dans `EntreeFormulaire.taux`
-(`TauxParDate`, 83-1a AC-14), que la lecture historique de 83-1b remplit (83-1b AC-5, AC-6) **et que cette story
-étend aux codes d'achat partiellement déductibles** (T4, C-4-15 : `taux_des_lignes` ne lit aujourd'hui que les codes
-`sale` et `acquisition`, 83-1b AC-6) ; `attendu = tva_attendue(|base|, taux, None)` (`vat_lines.rs:732`) ;
+(`TauxParDate`, 83-1a AC-14), que la lecture historique de 83-1b remplit **pour toute ligne dont le code porte
+une catégorie, tous genres** (83-1b AC-5, AC-6, D-1b-4 : les codes d'achat y sont déjà ; cette story ne touche pas
+`kesh-db`, C-4-15 annoté) ; `attendu = tva_attendue(|base|, taux, None)` (`vat_lines.rs:732`) ;
 `(déductible, non déductible) = scinder_tva(attendu, pct)` (`:724`) ; `déduit = Σ (débit − crédit)` des lignes `tax` de
 l'unité (côté de l'impôt préalable) ; base et attendus signés par l'unité (AC-2). L'entrée somme ses unités. `box` = le
-`form_box` du code (`purchase`) ou la constante `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (83-1a AC-7) ; `deductiblePct`
+`form_box` du code (`purchase` : toujours posé, `categorie_exigee`, `vat_codes.rs:302-310`) ou la constante
+`CHIFFRE_PREALABLE_DES_ACQUISITIONS` (83-1a AC-7) ; montants, taux et parts sérialisés en **chaînes** comme le reste du
+résultat (83-1a AC-14), et tout champ `box` s'appelle `chiffre` en Rust avec `#[serde(rename = "box")]` (83-1a, C-1a-10),
+dans `corrections` comme dans `nonDeductible` ; `deductiblePct`
 = la part du code **aujourd'hui** (`CodeDuFormulaire.deductible_pct`, C-4-13). Taux absent à la date → `rate`,
 `expectedTax`, `expectedDeductible`, `expectedNonDeductible` à `null` pour l'unité, et l'entrée de ce taux porte ces
 champs à `null` ; aucun avertissement neuf : l'entrée à `null` est elle-même le signal, que l'écran affiche (83-3b)
 (C-4-9, annoté). **Aucun chiffre ne dépend de cette section** : test de propriété — le même jeu de lignes, avec
 `deductible_pct` tiré au hasard dans 0 à 100 pour chaque code d'achat, rend des `figures`, `suppliesPerRate`,
 `acquisitions` et `totals` identiques. Test de parité avec la saisie : une écriture construite comme le plan du bouton
-(`taxLineOffer`, `vat-lines.ts:435-496` : part déductible `scinder_tva(line_vat_amount(base, taux), pct).0` sur
+(`taxLineOffer`, `frontend/src/lib/features/journal-entries/vat-lines.ts:435-496` : part déductible `scinder_tva(line_vat_amount(base, taux), pct).0` sur
 `VatRecoverable`, reste sans code sur la charge), sur les vecteurs de `scinder_tva_suit_les_vecteurs`
 (`vat_lines_tests.rs:347`), rend `deductedTax = expectedDeductible` exactement, et `expectedNonDeductible` égal au
 montant de la ligne non codée.
@@ -133,8 +136,8 @@ hors de l'AC-2).
 **AC-5 — Avertissement : chiffre de correction négatif.** Si l'un des trois chiffres de correction (constantes de
 l'AC-1) est **négatif** sur la période, le formulaire porte `VAT_FORM_CORRECTION_NEGATIVE`, **non bloquant**, avec
 `box` et `lineId` (première ligne, dans l'ordre des `lines`, dont la contribution à ce chiffre est négative). Le
-chiffre est rendu tel quel (C-4-6, Q-4-3). Tests : une correction 415 de mars contre-passée en août → le T3 porte 415
-négatif et l'avertissement, le T1 non ; correction et contre-passation dans la même période → 415 = 0, aucun
+chiffre est rendu tel quel (C-4-6, Q-4-3). Tests : une correction 415 de mars contre-passée en août → le 3e trimestre
+porte 415 négatif et l'avertissement, le 1er non ; correction et contre-passation dans la même période → 415 = 0, aucun
 avertissement.
 
 **AC-6 — Ni l'un ni l'autre ne bloque, et rien d'autre ne change.** Les deux codes neufs s'ajoutent à la liste fermée
@@ -143,7 +146,10 @@ où le caractère bloquant s'écrit**, rend `false` pour eux (aucune seconde lis
 ailleurs). 83-5b ne refuse donc pas le XML pour eux (Q-4-2). Le test de 83-1a qui énumère les valeurs de
 `est_bloquant()` passe de six à huit codes : c'est, avec l'ajout des champs neufs aux comparaisons de JSON entier, la
 **seule** attente de 83-1a ou de 83-1b qui change ; tous les autres tests de 83-1a et 83-1b restent verts sans
-modification. La comparaison avec et sans lignes `DE` (83-1b AC-4) reste identique, les champs neufs compris — un code
+modification (les constructions littérales de `FormulaireTva` des tests reçoivent seulement les deux champs neufs,
+listes vides). Aucune ligne hors des jours inscrits n'entre en `corrections` ni en `nonDeductible` : tests purs — une
+correction 415 et un achat à 50 % datés avant l'inscription (le prédicat de 83-1a AC-13) → aucune entrée, aucun
+avertissement de cette story (celui de 83-1a, `VAT_FORM_LINE_OUTSIDE_REGISTRATION`, reste émis seul pour la ligne `tax`). La comparaison avec et sans lignes `DE` (83-1b AC-4) reste identique, les champs neufs compris — un code
 `DE` partiellement déductible n'apparaît pas dans `nonDeductible` : test.
 
 **AC-7 — La concordance ne voit pas d'écart dans une scission juste.** 83-3a (AC-6) juge l'écart base × taux par
@@ -162,7 +168,9 @@ l'AC-4 pour la première seulement.
 `vat_form_e2e.rs` de 83-1b réemployé, aucun helper recopié — le mettre en commun dans le module d'aide des tests,
 `crates/kesh-api/tests/common/`, s'il n'y est pas) :
 - codes créés par l'API ou retrouvés **par genre, chiffre, catégorie et juridiction** (jamais par nom : consignes
-  de l'epic) ; un code d'achat 400 au taux normal à `deductiblePct` « 50 » créé par `POST /vat-codes` ;
+  de l'epic) ; un code d'achat 400 au taux normal à `deductiblePct` « 50 » créé par `POST /vat-codes` (genre `purchase`,
+  catégorie `normal`, `deductiblePct` en chaîne), dont le taux de la date figure à `nonDeductible[].rate` (le taux d'un
+  code d'achat est lu, D-1b-4) ;
 - une correction de part privée : écriture de libellé « Part privée du véhicule, art. 31 LTVA », ligne `tax` d'un
   code de genre `correction` et de chiffre 415 au crédit de `VatRecoverable`, base déclarée, contrepartie sans code
   → 415 au formulaire, `corrections` porte l'écriture avec ce `reason` ;
@@ -181,19 +189,22 @@ chiffres », taux `null` quand aucun taux n'existe à la date, part déductible 
 d'avertissement et leurs champs, la phrase « le motif d'une correction est le libellé de l'écriture ». Gardes de
 textes (`textes_coherents.rs`) vertes.
 
-**AC-10 — Les messages des deux avertissements.** 83-2a teste que **chaque** code de
-`CodeAvertissementFormulaire::ALL` a sa clé `vat-form-warning-<code en kebab>` dans les quatre catalogues de
-`kesh-i18n` (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, son AC « parité », (c) et (d)). Si 83-2a est
-fusionnée quand cette story se développe (étape 0), cette story pose les deux clés dans les quatre catalogues, dans un
-bloc `# Story 83-4a`, sous la forme exacte des clés de 83-2a, textes de 83-3b AC-9 (« L'impôt préalable déduit
-dépasse la part déductible attendue : la part non déductible n'a peut-être pas été portée à la charge », « Un chiffre
-de correction de l'impôt préalable est négatif pour la période »), adaptés aux variables que les messages de 83-2a
-admettent ; le test de parité de 83-2a est vert. Sinon, 83-2a les pose en ajoutant ses clés (C-4-16). 83-3b ne les
-repose pas.
+**AC-10 — Les titres des deux avertissements.** 83-2a (AC-7, C-2-21) veut, pour **chaque** code de
+`CodeAvertissementFormulaire::ALL`, un **titre sans variable** `vat-form-warning-<suffixe>` dans les quatre
+catalogues de `kesh-i18n` (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), où le suffixe est le code sans
+son préfixe `VAT_FORM_`, en minuscules, `_` → `-`, rendu par `cle_du_titre_d_avertissement` (83-1b, 83-2a) ; sa garde
+G33 (c) et (d) l'exige dans les deux sens, et dit que **83-4a** ajoute ses deux codes à `ALL` et leurs titres. L'ordre
+de l'epic (83-2 avant 83-4) fait que 83-2a est fusionnée quand cette story se développe ; cette story pose donc, dans
+un bloc `# Story 83-4a` des quatre catalogues, **deux** clés exactes : `vat-form-warning-non-deductible-not-split` et
+`vat-form-warning-correction-negative`, **sans variable**. Texte français : « Impôt préalable déduit au-delà de la part
+déductible » et « Chiffre de correction de l'impôt préalable négatif » ; les trois autres langues au glossaire
+(`docs/i18n-glossaire.md`). Les messages détaillés à variables (`{found}`, `{expected}`, `{box}`) de 83-3b AC-9 sont
+d'**autres** clés, que 83-3b pose (C-2-21) : cette story ne les pose pas. Test : G33 (c) et (d) verts ; si 83-2a n'est
+pas fusionnée (ordre rompu), les deux clés se posent quand même ici et 83-2a les trouve (C-4-16).
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : relire au code de la tête (83-1a, 83-1b, 83-3a développées ; 83-2a si fusionnée) chaque attente
+- [ ] T0 — Étape 0 : relire au code de la tête (83-1a, 83-1b, 83-2a, 83-3a développées) chaque attente
   de la section Dépendances ; écrire au Dev Agent Record les écarts et leur traitement, lignes lues citées.
 - [ ] T1 — `kesh-core/src/accounting/vat_lines.rs` : `tolerance_de_comparaison` (AC-4) et `unites_de_comparaison`
   (AC-2) extraites, appelées par `avertissements_du_groupe` ; tests de 81-4b et de 83-3a verts sans modification.
@@ -203,15 +214,14 @@ repose pas.
   purs et de propriété.
 - [ ] T3 — Concordance (AC-7) : test e2e ; correction dans `avertissements_du_groupe` seulement si l'étape 0 en
   montre le besoin.
-- [ ] T4 — `kesh-db` (C-4-15) : `taux_des_lignes` (83-1b AC-6) lit aussi le taux des lignes d'un code `purchase` de
-  `deductible_pct` < 100 ; le prédicat « ce code lit un taux » s'écrit **une** fois (s'il est une fonction de
-  `kesh-core`, l'étendre ; sinon l'extraire en `kesh-core` et l'appeler depuis `taux_des_lignes`) ; tests
-  `kesh-db/tests/vat_form_repository.rs` (code d'achat à 50 % : taux lu ; à 100 % : non lu) ; **nextest complète
-  obligatoire**.
+- [ ] T4 — *(Sans objet, validation P2.)* Aucun code `kesh-db` : `taux_des_lignes` de 83-1b lit déjà le taux de toute
+  ligne à catégorie, tous genres (83-1b AC-6, D-1b-4). À l'étape 0 (T0), relire cette lecture ; si elle ne rend pas le
+  taux d'un code d'achat (contrat de 83-1b rompu), le dire au Dev Agent Record et corriger **dans** 83-1b, sans seconde
+  lecture ici ; l'e2e de l'AC-8 (`nonDeductible[].rate` non nul) en est la sonde.
 - [ ] T5 — Tests e2e (AC-8).
-- [ ] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n` si 83-2a est fusionnée (AC-10).
-- [ ] T7 — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest **complète** (T4 touche
-  `kesh-db`), gate frontend (`front.sh`) si T6 touche les catalogues, pas d'E2E Playwright (aucun écran neuf) ;
+- [ ] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n`, deux titres (AC-10).
+- [ ] T7 — Gates au dernier commit de code : `cargo fmt`, clippy du workspace, nextest **complète** (`kesh-core`,
+  dont dépend tout le workspace), gate frontend (`front.sh`) si T6 touche les catalogues, pas d'E2E Playwright (aucun écran neuf) ;
   `grep -nE "\b4(10|15|20)\b"` du code de production ajouté au Dev Agent Record (AC-1).
 
 ## Dev Notes
@@ -227,7 +237,7 @@ repose pas.
 - Règle de la part déductible : 0 à 100, différente de 100 seulement pour `purchase` et `acquisition`
   (`vat_codes.rs:362-368`) — un code de vente, hors champ ou de correction est toujours à 100 : aucune entrée
   `nonDeductible` possible pour eux. Un code `purchase` porte toujours une catégorie (`categorie_exigee`,
-  `vat_codes.rs:308`).
+  `vat_codes.rs:302`).
 - La part déductible d'un code **employé** se modifie (`update_vat_code`, `routes/vat_codes.rs:741-744` : seuls le
   genre, le chiffre, la catégorie et les méthodes sont figés) : d'où C-4-13 et Q-4-6.
 - Codes de correction du jeu suisse (`vat_codes.rs:631-668`) : ne pas les nommer dans le code de production ; les
@@ -244,21 +254,24 @@ repose pas.
   `find_for_category_at_date` (prédicat `active`).
 - **Libellé** : `reason` est le libellé tel qu'en base (déjà épuré à la saisie, `routes/journal_entries.rs:743`) ;
   ne pas le tronquer côté serveur (500 caractères au plus, `:568`).
+- **Côté lu au rôle du compte** : le côté d'une ligne `tax` (impôt préalable ou TVA due) se lit au rôle de son compte,
+  comme à la saisie (AC-2). Un compte dont le rôle de TVA a été retiré après la passation range la ligne du côté de la
+  TVA due : elle n'entre pas dans le « déduit » alors que 83-1a la compte au 400 par le genre de son code ; limite
+  assumée de l'information (aucun chiffre n'en dépend), l'unité est alors de déduit nul.
 - **Part déductible d'aujourd'hui** : la changer après coup change `nonDeductible` et l'AC-4 des périodes passées
   (C-4-13) ; ne pas la dater par un autre moyen (aucune migration dans l'epic).
 
 ### Splitting préventif
 
-Modules : `kesh-core`, `kesh-db` (T4), `kesh-api` (tests seulement), `kesh-i18n` (catalogues, AC-10, si 83-2a est
-fusionnée), `docs/` — cinq, **au** seuil de la règle (« plus de cinq »), non au-delà. Pas de découpage ; signal déclaré.
+Modules : `kesh-core`, `kesh-api` (tests seulement), `kesh-i18n` (catalogues, AC-10), `docs/` — quatre, sous le seuil de
+la règle (« plus de cinq ») depuis que T4 (`kesh-db`) est sans objet (validation P2, D-1b-4). Pas de découpage.
 
 ### Tests prescrits (récapitulatif)
 
 | Lieu | Tests |
 |---|---|
 | `kesh-core` (`vat_lines.rs`) | `tolerance_de_comparaison` (1, 2, 0 base) ; `unites_de_comparaison` (cas de l'AC-2) ; tests de 81-4b inchangés |
-| `kesh-core` (`vat_form_tests.rs`) | corrections : ordre, montant, invariant ; unités du formulaire (AC-2, dont les trois cas d'acquisition) ; part non déductible : 50 %, 0 %, deux taux, taux absent, contre-passation, acquisition ; parité avec le plan du bouton (vecteurs) ; avertissements AC-4 ×6, AC-5 ×2 ; liste fermée (huit codes, `est_bloquant`) ; **propriétés** : Σ corrections = 410/415/420, chiffres indépendants de `deductible_pct` |
-| `kesh-db/tests/vat_form_repository.rs` | T4 (taux lu pour un code d'achat à 50 %, non lu à 100 %) |
+| `kesh-core` (`vat_form_tests.rs`) | corrections : ordre, montant, invariant ; unités du formulaire (AC-2, dont les trois cas d'acquisition) ; part non déductible : 50 %, 0 %, deux taux, taux absent, contre-passation, acquisition ; parité avec le plan du bouton (vecteurs) ; avertissements AC-4 ×6, AC-5 ×2 ; lignes hors des jours inscrits (AC-6) ; liste fermée (huit codes, `est_bloquant`) ; **propriétés** : Σ corrections = 410/415/420, chiffres indépendants de `deductible_pct` |
 | `kesh-api/tests/vat_form_deductibilite_e2e.rs` | AC-8 entier |
 | `kesh-api/tests/vat_concordance_e2e.rs` (83-3a) | AC-7 (non scindé : un écart ; scindé : aucun) |
 
@@ -267,9 +280,9 @@ fusionnée), `docs/` — cinq, **au** seuil de la règle (« plus de cinq »), n
 | Story | Ce que la fiche en attend exactement | État |
 |---|---|---|
 | 83-1a | `kesh-core/src/accounting/vat_form.rs` : `calculer_formulaire(&EntreeFormulaire) -> FormulaireTva`, pur (AC-14) ; `EntreeFormulaire` (`lignes: Vec<LigneCodeeLue>` avec `account_role`, `codes: HashMap<i64, CodeDuFormulaire>` portant `deductible_pct`, `taux: TauxParDate`, `inscriptions`) ; `FormulaireTva` sérialisable en `camelCase`, montants en chaînes, avec `figures`, `lines` (AC-12 : `lineId`, `entryId`, `entryNumber`, `entryDate`, `description`, `vatCodeId`, `vatCode`, `vatRole`, `vatGroup`, `debit`, `credit`, `declaredBase`, `contributions`), `warnings` (`AvertissementFormulaire` à `lineId?`, `box?`, `expected?`, `found?` facultatifs, AC-14) ; sens 410 = débit − crédit, 415 et 420 = crédit − débit (AC-8, C-1-15) ; constantes `CHIFFRE_DEGREVEMENT_ULTERIEUR`, `CHIFFRE_CORRECTION_PREALABLE`, `CHIFFRE_REDUCTION_DEDUCTION`, `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (AC-7, AC-8) ; `CodeAvertissementFormulaire::ALL` et `est_bloquant()` (AC-9) ; `inscription_a_la_date` (AC-13) ; `est_cote_impot_prealable` `pub` (AC-7) ; générateur des propriétés (AC-6) | drafted, en validation |
-| 83-1b | `taux_des_lignes(executor, company_id, &lignes, &codes) -> TauxParDate` par `find_for_category_at_date_historique` (AC-5, AC-6), étendu par T4 ; le service `formulaire_tva` et la route `GET /api/v1/vat-periods/{year}/{period}/form` rendent le `FormulaireTva` tel quel (les champs neufs passent sans code de route) ; montage de `vat_form_e2e.rs` ; section de `docs/api-external.md` (AC-8) | drafted, en validation |
+| 83-1b | `taux_des_lignes(executor, company_id, &lignes, &codes) -> TauxParDate` par `find_for_category_at_date_historique` (AC-5, AC-6), lu pour toute ligne à catégorie, tous genres (D-1b-4), sans que cette story y touche ; le service `formulaire_tva` et la route `GET /api/v1/vat-periods/{year}/{period}/form` rendent le `FormulaireTva` tel quel (les champs neufs passent sans code de route) ; montage de `vat_form_e2e.rs` ; section de `docs/api-external.md` (AC-8) | drafted, en validation |
 | 83-3a | `avertissements_du_groupe` publique, réemployée par la concordance (AC-6), dont la part déductible est celle de la saisie ; `vat_concordance_e2e.rs` et l'écart `TAX_AMOUNT_DEVIATION` | drafted |
-| 83-2a | le test de parité des messages d'avertissement (`vat-form-warning-<code en kebab>`, quatre catalogues `kesh-i18n`) : AC-10 | drafted |
+| 83-2a | la garde G33 (c) et (d) : un titre sans variable `vat-form-warning-<suffixe>` par code de `ALL`, quatre catalogues `kesh-i18n` (AC-7, C-2-21) ; elle compte « six codes » dans son texte, huit après cette story : AC-10 | drafted |
 | 83-5b | lit `figures` pour 410, 415, 420 ; **ignore** `corrections` et `nonDeductible` (information, absente du XML eCH-0217) ; ne refuse pas le XML pour les deux avertissements neufs (non bloquants) | backlog |
 | 83-3b (ex-83-4b, C-0-7) | affiche `corrections`, `nonDeductible` (taux `null` compris) et les deux avertissements (écran, PDF) ; ne repose pas les messages si cette story les a posés | drafted |
 | 81-4b, 81-5a | `scinder_tva`, `tva_attendue`, règle des unités et tolérance (`avertissements_du_groupe`) ; plan du bouton de scission | done, fusionnées |
@@ -316,10 +329,15 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
 - **C-4-15** (validation P1) — `taux_des_lignes` (83-1b) lit aussi le taux des codes `purchase` de `deductible_pct` <
   100 (seuls à en avoir besoin pour l'AC-3) ; la fonction pure ne le consulte que pour `nonDeductible` et l'AC-4,
   jamais pour un chiffre (83-1a AC-5 inchangé : un taux absent ne retire pas l'impôt préalable). Alternative :
-  demander à 83-1b de lire tous les codes `purchase` (lectures inutiles à 100 %). Réversible.
+  demander à 83-1b de lire tous les codes `purchase` (lectures inutiles à 100 %). Réversible. *(Annoté en validation P2 :
+  **sans objet** — 83-1b, validation P4, D-1b-4, lit déjà le taux de toute ligne dont le code porte une catégorie, tous
+  genres ; T4 et le module `kesh-db` sont retirés, la fiche ne touche plus `kesh-db`.)*
 - **C-4-16** (validation P1) — Les messages des deux avertissements vont aux catalogues de `kesh-i18n` avec les codes,
   par la story qui fusionne la seconde (83-4a si 83-2a est déjà là, sinon 83-2a), pour que le test de parité de 83-2a
-  ne rougisse jamais ; 83-3b ne les repose pas.
+  ne rougisse jamais ; 83-3b ne les repose pas. *(Annoté en validation P2 : ce que 83-2a exige est un **titre sans
+  variable** par code (`vat-form-warning-<suffixe>`, C-2-21), non le message détaillé ; l'ordre de l'epic mettant
+  83-2a avant 83-4a, c'est 83-4a qui pose les deux titres (AC-10) ; les messages à variables de 83-3b sont d'autres
+  clés, posées par 83-3b.)*
 - **Q-4-5** — `nonDeductible` doit-il aussi porter un total général (somme des parts non déductibles attendues) ?
   Suivi : non, l'écran peut le sommer (83-3b, ex-83-4b).
 - **Q-4-6** (validation P1) — Faut-il dater la part déductible d'un code (colonne datée, Epic 84 au plus tôt) ou
@@ -353,3 +371,14 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   listes toujours sérialisées ; champs facultatifs des avertissements déjà livrés par 83-1a ; splitting recompté (cinq
   modules, au seuil). Choix neufs C-4-13 à C-4-16, question Q-4-6 (à reporter au registre par l'orchestrateur).
   10 AC. Statut `drafted` (passe suivante requise : MEDIUM rendus).
+- 2026-12-06 — **Validation P2** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW avant remédiation.
+  Les deux MEDIUM viennent de remédiations de la P1 devenues fausses ou inexactes (recyclage, et non de la conception
+  d'origine) ; les LOW de la rédaction. Remédiés : (M1) T4 et C-4-15 sans objet — 83-1b (P4, D-1b-4) lit déjà le taux de
+  toute ligne à catégorie, tous genres : T4, le module `kesh-db` et la nextest « imposée par `kesh-db` » retirés, quatre
+  modules ; (M2) AC-10 : le titre exigé par 83-2a est sans variable (`vat-form-warning-<suffixe>`, C-2-21), non le message
+  de 83-3b ; les deux clés nommées (`…-non-deductible-not-split`, `…-correction-negative`), posées ici dans l'ordre de
+  l'epic (83-2a avant 83-4a), branche « sinon 83-2a les pose » retirée ; (L) lignes hors des jours inscrits : test
+  prescrit ; `box`→`chiffre` serde et montants en chaînes dans `corrections` et `nonDeductible` ; « T3/T1 » de l'AC-5
+  en trimestres ; constructions littérales de `FormulaireTva` des tests ; compte de rôle de compte retiré (Pièges) ;
+  citations (`categorie_exigee` `:302`, chemin de `taxLineOffer`). Aucun nouveau choix ni question. Statut `drafted`
+  (MEDIUM rendus : passe suivante requise).
