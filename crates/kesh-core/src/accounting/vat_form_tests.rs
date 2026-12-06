@@ -700,8 +700,8 @@ fn ligne_hors_de_la_periode_ignoree_sans_avertissement() {
             // La veille et le lendemain de la période.
             base(1, 1, d(2024, 10, 31), 1, dec!(0), dec!(500)),
             base(2, 2, d(2024, 12, 1), 1, dec!(0), dec!(700)),
-            // Une ligne de TVA d'un code imposable sans taux ne serait pas
-            // ignorée en silence si elle comptait : elle est hors période.
+            // Une ligne de TVA d'un code imposable compterait au 3xx si elle
+            // était dans la période : elle est hors période, donc ignorée.
             tax(
                 3,
                 3,
@@ -1624,7 +1624,8 @@ fn valeur_litterale(jeton: &str) -> Option<u64> {
     let (nombre, suffixe) = jeton.split_at(fin);
     let suffixe_admis = suffixe.is_empty()
         || [
-            "u8", "u16", "u32", "u64", "i16", "i32", "i64", "usize", "isize",
+            "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "usize", "isize",
+            "f32", "f64",
         ]
         .contains(&suffixe);
     let chiffres: String = nombre.chars().filter(|c| *c != '_').collect();
@@ -1657,7 +1658,8 @@ fn aucun_chiffre_trois_cents_ecrit_dans_le_calcul() {
 #[test]
 fn la_garde_des_chiffres_trois_cents_reconnait_les_suffixes() {
     for jeton in [
-        "383", "383u16", "383_u16", "3_83", "3_83u16", "300", "399i32",
+        "383", "383u16", "383_u16", "3_83", "3_83u16", "300", "399i32", "383u128", "383i128",
+        "383i8",
     ] {
         assert!(
             valeur_litterale(jeton).is_some_and(|v| (300..400).contains(&v)),

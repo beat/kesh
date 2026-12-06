@@ -1,6 +1,6 @@
 # Story 83-1a — Le formulaire effectif : le calcul pur
 
-Status: review
+Status: done
 
 <!-- Fiche fille, née le 2026-12-06 du découpage de la fiche 83-1 (`83-1-formulaire-effectif-calcul.md`, statut
 `split`), validée en P1 et P2 avant découpage ; décision de l'orchestrateur au registre (C-0-6). Contexte relu au code
@@ -779,3 +779,11 @@ rouge séparée (celui de Q-1-3 passait d'emblée : la règle existait).
   `vat_form`, 4 neufs : trois tests de M1 et L4, un de la garde L1) ; nextest du workspace non rejouée (aucun fichier
   hors `kesh-core`, dont seul le générateur sous `test-support` est lu ailleurs : par les tests de `kesh-core`
   uniquement, grep) ; gate frontend et E2E sans objet.
+
+- **Revue de code P2** (2026-12-06, passe ciblée sur `beb6c520f`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW —
+  boucle de revue terminée. Lot des LOW par l'orchestrateur : P2-L1 (suffixes `u128`, `i8`, `i128`, `f32`, `f64`
+  admis par `valeur_litterale`, test étendu) et P2-L4 (commentaire du test de C-1a-18) corrigés ; P2-L2 (couverture du
+  générateur pour les quatre codes neufs) et P2-L3 (impôt préalable d'une acquisition à chiffre fixe) renvoyés à 83-4a,
+  qui remodèle cette décision (T9 de sa fiche : test dédié et générateur à acquisitions chiffrées). Gates : fmt vert ;
+  `nextest -p kesh-core -E 'test(/vat_form/)'` 50/50 (sans verrou, `leger.sh`). Trend de la revue : P1 complète
+  0/0/1/9 → P2 ciblée 0/0/0/4. Statut : done.
