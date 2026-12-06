@@ -18,8 +18,11 @@
 //! au jour » (`active AND (valid_to IS NULL OR jour < valid_to)`, un taux futur
 //! compris), sont écrits **une seule fois**, ici ([`PorteeTaux`]), et employés
 //! par [`find_for_category_at_date`], par la liste datée
-//! [`list_valid_for_company`] (`GET /vat-rates`) et par le contrôle
-//! [`rates_not_valid`] (factures, validation, avoirs, articles). Aucune autre
+//! [`list_valid_for_company`] (`GET /vat-rates`), par le contrôle
+//! [`rates_not_valid`] (factures, validation, avoirs, articles) et par les
+//! périodes d'un intervalle [`periodes_des_categories`] (lié à `(au, du)`, la
+//! page du recodage, Story 82-3b), résolues date par date en mémoire par
+//! [`taux_resolu`], qui en reprend les termes. Aucune autre
 //! lecture SQL de `vat_rates` n'existe hors de ce fichier (garde
 //! `crates/kesh-api/tests/vat_rates_acces_garde.rs`).
 //!
@@ -38,7 +41,8 @@
 //! pour le décompte suisse). **Toute** lecture qui choisit, contrôle ou compare
 //! un taux prend une [`Juridiction`] et filtre `jurisdiction = ?` — l'accès aux
 //! taux se fait par `(juridiction, catégorie, date)` : [`find_for_category_at_date`]
-//! (le seul accès à un taux de catégorie, #395), [`list_valid_for_company`],
+//! (l'accès à un taux de catégorie à une date, #395, et
+//! [`periodes_des_categories`] pour un intervalle), [`list_valid_for_company`],
 //! [`rates_not_valid`], [`ensure_rates_valid`], [`key_exists_in_tx`] (clé
 //! `(company_id, jurisdiction, rate, valid_from)`), [`canonical_category_in_tx`],
 //! [`has_overlap_in_category`] (le non-chevauchement se juge par juridiction et
@@ -275,6 +279,73 @@ where
         query = query.bind(d);
     }
     query.fetch_optional(executor).await.map_err(map_db_error)
+}
+
+/// Story 82-3b (revue de code P1, M-1) — les **périodes** de taux des
+/// `categories` d'une juridiction qui couvrent au moins un jour de `[du, au]`,
+/// en **une** requête, triées par catégorie puis `valid_from`.
+///
+/// Le prédicat est celui de [`PorteeTaux::ALaDate`], lié à `(au, du)` au lieu
+/// de `(d, d)` : `active AND valid_from <= au AND (valid_to IS NULL OR du <
+/// valid_to)` — toute période valide à une date de l'intervalle est rendue.
+/// Chaque date se résout ensuite **en mémoire** par [`taux_resolu`], qui rend
+/// ce que [`find_for_category_at_date`] rendrait à cette date (test
+/// `periodes_et_taux_resolu_egalent_la_lecture_datee`). Sert une lecture qui
+/// juge beaucoup de dates distinctes (la page du recodage) sans une requête
+/// par date. Liste vide ou `au < du` : aucune requête. Lecture **sans
+/// verrou**, générique sur l'exécuteur.
+pub async fn periodes_des_categories<'e, E>(
+    executor: E,
+    company_id: i64,
+    jurisdiction: Juridiction,
+    categories: &[String],
+    du: NaiveDate,
+    au: NaiveDate,
+) -> Result<Vec<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if categories.is_empty() || au < du {
+        return Ok(Vec::new());
+    }
+    let marques = vec!["?"; categories.len()].join(", ");
+    let sql = format!(
+        "SELECT {VAT_RATE_COLS} FROM vat_rates \
+         WHERE company_id = ? AND jurisdiction = ? AND category IN ({marques}) \
+           AND {PREDICAT_A_LA_DATE} ORDER BY category, valid_from, id"
+    );
+    let mut query = sqlx::query_as::<_, VatRate>(&sql)
+        .bind(company_id)
+        .bind(jurisdiction.as_str());
+    for c in categories {
+        query = query.bind(c);
+    }
+    query
+        .bind(au)
+        .bind(du)
+        .fetch_all(executor)
+        .await
+        .map_err(map_db_error)
+}
+
+/// Le taux d'une catégorie à une date parmi des `periodes` lues par
+/// [`periodes_des_categories`] (d'une seule juridiction) : la période active
+/// telle que `valid_from <= date` et (`valid_to` absente ou `date <
+/// valid_to`) — le prédicat de [`PorteeTaux::ALaDate`], borne de fin exclusive.
+/// La catégorie se compare sans la casse, comme la collation de la colonne.
+/// Au plus une période répond (non-chevauchement par catégorie,
+/// [`has_overlap_in_category`]).
+pub fn taux_resolu(periodes: &[VatRate], category: &str, date: NaiveDate) -> Option<Decimal> {
+    let categorie = category.to_lowercase();
+    periodes
+        .iter()
+        .find(|p| {
+            p.active
+                && p.category.to_lowercase() == categorie
+                && p.valid_from <= date
+                && p.valid_to.is_none_or(|fin| date < fin)
+        })
+        .map(|p| p.rate)
 }
 
 /// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — une clé `(company_id,

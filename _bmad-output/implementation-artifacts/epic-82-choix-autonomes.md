@@ -125,6 +125,17 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   `errors::details_d_element`, qui appelle les fonctions de `details` des réponses unitaires (`closed_period_details`,
   `later_fiscal_year_details`, `account_frozen_details`, `unknown_line_details`, `fx_db_refusal`,
   `vat_line_db_refusal`, `vat_recoding_db_refusal`), extraites de leurs réponses — aucune table recopiée.
+- **C-82-3b-d7** (revue de code P1, M-1) — Écart à la fiche (AC-3 : taux « mémorisés par couple catégorie-date ») :
+  la page lit **une fois** les périodes de taux de toutes les catégories des codes de la société pour l'intervalle de
+  ses dates (`vat_rates::periodes_des_categories`, une requête par juridiction, le prédicat de `PorteeTaux::ALaDate`
+  lié à `(au, du)`), puis résout chaque date en mémoire (`vat_rates::taux_resolu`, testé égal à
+  `find_for_category_at_date` à chaque borne). Le nombre de requêtes d'une page ne croît plus avec ses dates
+  distinctes. Alternative écartée : garder la mémoire par date et déclarer la croissance. Réversible : lecture interne.
+- **C-82-3b-d8** (revue de code P1, L-1) — Écart à la fiche (AC-4 : réglages « lus une fois sous la sentinelle ») et
+  précision de C-82-3b-d2 : les réglages de TVA se **relisent à chaque écriture** du lot (`apply_entry_in_tx`, pas 2),
+  au plus près des contrôles de 81-4b que le geste rejoue (`controler_tva_in_tx` relit le statut) ; aucun écrivain de
+  `vat_settings` ne prend la sentinelle, une lecture unique pour le lot jugeait les refus du recodage et les contrôles sur
+  deux états possibles. Coût : deux requêtes par écriture (200 au plus). Réversible.
 
 ## Questions produit
 

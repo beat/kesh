@@ -322,9 +322,40 @@ async fn lire_codes(tx: &mut Transaction<'_, MySql>, company_id: i64) -> Result<
 /// sa source, ou la raison sans proposition.
 type PropositionBrute = Result<(i64, SourceProposition), RaisonSansProposition>;
 
-/// Le taux d'une catégorie à une date, **mémorisé** par (juridiction,
-/// catégorie, date) pour toute la page.
-type MemoTaux = HashMap<(Juridiction, String, NaiveDate), Option<rust_decimal::Decimal>>;
+/// Les périodes de taux de la page, par juridiction : lues **une fois** pour
+/// l'intervalle des dates de la page ([`vat_rates::periodes_des_categories`]),
+/// puis résolues date par date en mémoire ([`vat_rates::taux_resolu`]) —
+/// aucune lecture par date (revue de code P1, M-1).
+type PeriodesTaux = HashMap<Juridiction, Vec<crate::entities::VatRate>>;
+
+/// Lit les périodes de taux de toutes les catégories des codes de la société,
+/// pour `[du, au]` : une requête par juridiction présente parmi les codes (une
+/// seule aujourd'hui), quel que soit le nombre de dates de la page.
+async fn lire_periodes(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    codes: &HashMap<i64, CodeLu>,
+    du: NaiveDate,
+    au: NaiveDate,
+) -> Result<PeriodesTaux, DbError> {
+    let mut categories: BTreeMap<Juridiction, Vec<String>> = BTreeMap::new();
+    for c in codes.values() {
+        if let Some(cat) = &c.rate_category {
+            categories
+                .entry(c.jurisdiction)
+                .or_default()
+                .push(cat.clone());
+        }
+    }
+    let mut out = HashMap::new();
+    for (j, mut cats) in categories {
+        cats.sort_unstable();
+        cats.dedup();
+        let p = vat_rates::periodes_des_categories(&mut **tx, company_id, j, &cats, du, au).await?;
+        out.insert(j, p);
+    }
+    Ok(out)
+}
 
 /// Lit une page (AC-2, AC-3), dans la transaction de lecture de l'appelant,
 /// sans verrou. `from` avant le 1er janvier de la première année assujettie
@@ -547,10 +578,24 @@ async fn projeter(
     // Gels, en lot.
     let mut faits = super::journal_entries::screen_freeze_facts_many(tx, company_id, ids).await?;
 
-    // Codes et équivalences, lus une fois ; taux mémorisés.
+    // Codes et équivalences, lus une fois ; périodes de taux de l'intervalle
+    // des dates de la page, lues une fois (une requête par juridiction).
     let codes = lire_codes(tx, company_id).await?;
-    let mut memo: MemoTaux = HashMap::new();
+    // L'intervalle se prend aux dates des faits de gel, celles qui jugent
+    // chaque écriture plus bas.
+    let du = faits.values().map(|(_, d, _)| *d).min();
+    let au = faits.values().map(|(_, d, _)| *d).max();
+    let periodes = match (du, au) {
+        (Some(du), Some(au)) => lire_periodes(tx, company_id, &codes.codes, du, au).await?,
+        _ => HashMap::new(),
+    };
     let retenus: HashSet<i64> = comptes_retenus.iter().copied().collect();
+    // Rôle et type de chaque compte lu, pour les contrôles à blanc : une fois
+    // pour la page (revue de code P1, L-4).
+    let types: HashMap<i64, (Option<AccountRole>, AccountType)> = comptes_lus
+        .iter()
+        .map(|(id, c)| (*id, (c.role, c.account_type)))
+        .collect();
 
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
@@ -637,14 +682,9 @@ async fn projeter(
                     poser(l, code_id, group);
                 }
             }
-            let types: HashMap<i64, (Option<AccountRole>, AccountType)> = comptes_lus
-                .iter()
-                .map(|(id, c)| (*id, (c.role, c.account_type)))
-                .collect();
             let a_coder = line_attributes::lignes_a_coder(&apres, &types)?;
             let codes_avant: HashSet<i64> = lignes.iter().filter_map(|l| l.vat_code_id).collect();
-            let taux =
-                taux_a_la_date(tx, company_id, &apres, &codes.codes, date, &mut memo).await?;
+            let taux = taux_a_la_date(&apres, &codes.codes, date, &periodes);
             core_vat_lines::controler_lignes(&a_coder, &statut, &codes.codes, &codes_avant, &taux)
         };
 
@@ -723,16 +763,15 @@ fn poser(l: &mut JournalEntryLine, code_id: i64, group: i16) {
     l.vat_base_amount = None;
 }
 
-/// Les taux des catégories des codes de `lignes` à `date`, mémorisés pour la
-/// page (une lecture par juridiction, catégorie et date).
-async fn taux_a_la_date(
-    tx: &mut Transaction<'_, MySql>,
-    company_id: i64,
+/// Les taux des catégories des codes de `lignes` à `date`, résolus **en
+/// mémoire** dans les périodes lues pour la page ([`lire_periodes`]), sans
+/// requête (revue de code P1, M-1).
+fn taux_a_la_date(
     lignes: &[JournalEntryLine],
     codes: &HashMap<i64, CodeLu>,
     date: NaiveDate,
-    memo: &mut MemoTaux,
-) -> Result<TauxALaDate, DbError> {
+    periodes: &PeriodesTaux,
+) -> TauxALaDate {
     let mut taux = TauxALaDate::new();
     for l in lignes {
         let Some(c) = l.vat_code_id.and_then(|id| codes.get(&id)) else {
@@ -741,26 +780,12 @@ async fn taux_a_la_date(
         let Some(cat) = &c.rate_category else {
             continue;
         };
-        let cle = (c.jurisdiction, cat.clone(), date);
-        let t = match memo.get(&cle) {
-            Some(t) => *t,
-            None => {
-                let t = vat_rates::find_for_category_at_date(
-                    &mut **tx,
-                    company_id,
-                    c.jurisdiction,
-                    cat,
-                    date,
-                )
-                .await?
-                .map(|r| r.rate);
-                memo.insert(cle, t);
-                t
-            }
-        };
+        let t = periodes
+            .get(&c.jurisdiction)
+            .and_then(|p| vat_rates::taux_resolu(p, cat, date));
         taux.insert((c.jurisdiction, cat.clone()), t);
     }
-    Ok(taux)
+    taux
 }
 
 // ---------------------------------------------------------------------------
@@ -984,18 +1009,18 @@ pub struct ElementRecodage {
 }
 
 /// Le geste de recodage d'une écriture, avec ce que le lot lit **une fois**
-/// sous la sentinelle : le contexte du geste et les réglages de TVA.
+/// sous la sentinelle : le contexte du geste. Les réglages de TVA ne sont
+/// **pas** lus une fois pour le lot : [`apply_entry_in_tx`] les relit à chaque
+/// écriture, comme les contrôles de 81-4b qu'appelle le geste (aucun écrivain
+/// des réglages ne prend la sentinelle ; revue de code P1, L-1).
 #[derive(Debug, Clone)]
 pub struct GesteRecodage {
     pub ctx: Ctx,
-    pub inscriptions: Vec<Inscription>,
-    pub annees: Vec<ReglageAnnee>,
 }
 
 impl GesteRecodage {
     /// Prend la sentinelle de société (**une fois**, avant le premier
-    /// élément) et lit les réglages sous elle ; `ctx.books_locked_through` est
-    /// la borne qu'elle rend.
+    /// élément) ; `ctx.books_locked_through` est la borne qu'elle rend.
     pub async fn preparer(
         tx: &mut Transaction<'_, MySql>,
         company_id: i64,
@@ -1005,7 +1030,6 @@ impl GesteRecodage {
     ) -> Result<Self, DbError> {
         let books_locked_through =
             super::project_reassignment::lock_company_sentinel_in_tx(tx, company_id).await?;
-        let (inscriptions, annees) = reglages_on(tx, company_id).await?;
         Ok(Self {
             ctx: Ctx {
                 company_id,
@@ -1014,8 +1038,6 @@ impl GesteRecodage {
                 acknowledge,
                 books_locked_through,
             },
-            inscriptions,
-            annees,
         })
     }
 }
@@ -1037,7 +1059,8 @@ impl GesteDeLot<ElementRecodage> for GesteRecodage {
 ///
 /// 1. l'écriture et ses lignes `FOR UPDATE` (lecture du geste) ; absente ou
 ///    d'une autre société → `NotFound` ;
-/// 2. la borne basse (première année assujettie réglée) ;
+/// 2. les réglages de TVA, **relus pour cette écriture** (non une fois pour
+///    le lot), puis la borne basse (première année assujettie réglée) ;
 /// 3. [`core_recodage::raison_d_ecriture`] à la date : `ReceivedMode` et
 ///    `NetRateVatLine` refusent ; `VatLineToPair` et `EntryPartlyCoded` non (le
 ///    code est choisi par l'utilisateur). Les rôles des comptes se lisent
@@ -1062,8 +1085,10 @@ pub async fn apply_entry_in_tx(
             Err(_) => return Err(DbError::NotFound),
         };
     let entry = entries.into_iter().next().ok_or(DbError::NotFound)?;
-    // (2)
-    let premiere = premiere_annee_assujettie_reglee(&geste.inscriptions, &geste.annees);
+    // (2) Les réglages relus à chaque écriture, au plus près des contrôles de
+    // 81-4b que le geste rejoue au pas 6 (lecture ordinaire, `READ COMMITTED`).
+    let (inscriptions, annees) = reglages_on(tx, company_id).await?;
+    let premiere = premiere_annee_assujettie_reglee(&inscriptions, &annees);
     if let Some(refus) = refus_de_borne(premiere, entry.entry_date) {
         return Err(refus);
     }
@@ -1071,7 +1096,7 @@ pub async fn apply_entry_in_tx(
     let comptes: Vec<i64> = lignes.iter().map(|l| l.account_id).collect();
     let roles =
         line_attributes::lire_roles_types_in_tx(tx, company_id, &comptes, Lecture::Conseil).await?;
-    let statut = statut_a_la_date(&geste.inscriptions, &geste.annees, entry.entry_date);
+    let statut = statut_a_la_date(&inscriptions, &annees, entry.entry_date);
     let faits = faits_de(&lignes, |a| roles.get(&a).and_then(|(r, _)| *r));
     match core_recodage::raison_d_ecriture(&statut, &faits) {
         Some(RaisonSansProposition::ReceivedMode) => {
@@ -1436,9 +1461,8 @@ mod tests {
     /// Inscrit la société dès 2020 et règle 2024 (effective, convenu) ; crée un
     /// code de vente imposable valide en effective, posé en défaut sur 3000.
     async fn societe_assujettie(pool: &MySqlPool, s: &SeededCompany) -> i64 {
-        // Aucun taux n'est posé à la catégorie du code (la garde des accès à
-        // `vat_rates` interdit le SQL hors de son dépôt) : l'aperçu rend
-        // l'avertissement du taux absent, ce qui exerce aussi la mémoire des taux.
+        // Le code prend la catégorie `normal`, dont le semis pose le taux 2024 :
+        // l'aperçu lit donc les périodes de taux et les résout à chaque date.
         let mut tx = pool.begin().await.unwrap();
         vat_settings::create_registration_in_tx(
             &mut tx,
@@ -1534,29 +1558,152 @@ mod tests {
         .await
     }
 
-    /// AC-3 : le nombre de requêtes d'une page ne croît pas avec le nombre
-    /// d'écritures (faits de gel en lot, codes une fois). Les taux se lisent une
-    /// fois par **(juridiction, catégorie, date)** distincts — la mémoire que
-    /// prescrit la fiche, `find_for_category_at_date` restant le seul accès daté
-    /// aux taux : le test garde donc les mêmes dates (trois) pour 3 et 30
-    /// écritures, et seul le nombre d'écritures change.
+    /// AC-3 : le nombre de requêtes d'une page ne croît ni avec le nombre
+    /// d'écritures ni avec le nombre de leurs **dates distinctes** (faits de gel
+    /// en lot, codes une fois, périodes de taux de l'intervalle lues une fois et
+    /// résolues en mémoire — revue de code P1, M-1). Chaque écriture a sa propre
+    /// date (une année de saisie), et chacune porte une proposition : la page
+    /// joue donc les contrôles à blanc, et la résolution des taux, pour chaque
+    /// date (avant le correctif, une lecture de taux par date distincte).
     #[sqlx::test(migrations = "./test-schema")]
     async fn une_page_lit_en_un_nombre_borne_de_requetes(pool: MySqlPool) {
         let s = seed_accounting_company(&pool).await.unwrap();
         societe_assujettie(&pool, &s).await;
-        for j in 1..=3u32 {
-            vente_de(&pool, &s, d(2024, 3, j), 100).await;
+        let jour = |k: u32| d(2024, 1, 1) + chrono::Days::new(u64::from(k) * 7);
+        for k in 0..3u32 {
+            vente_de(&pool, &s, jour(k), 100 + k).await;
         }
         let (trois, n) = requetes_d_une_page(&pool, &s).await;
         assert_eq!(n, 3);
-        for k in 4..=30u32 {
-            vente_de(&pool, &s, d(2024, 3, 1 + k % 3), 100 + k).await;
+        for k in 3..30u32 {
+            vente_de(&pool, &s, jour(k), 100 + k).await;
         }
         let (trente, n) = requetes_d_une_page(&pool, &s).await;
         assert_eq!(n, 30);
         assert_eq!(
             trois, trente,
-            "même nombre de requêtes pour 3 et 30 écritures"
+            "même nombre de requêtes pour 3 et 30 écritures de dates toutes distinctes"
+        );
+    }
+
+    /// Une page de toute l'année 2024, comptes par défaut, après `apres`.
+    async fn page_2024(
+        pool: &MySqlPool,
+        s: &SeededCompany,
+        apres: Option<(NaiveDate, i64)>,
+    ) -> (Vec<i64>, PageRecodage) {
+        let mut tx = pool.begin().await.unwrap();
+        let comptes = comptes_selectionnes(&mut tx, s.company_id, None)
+            .await
+            .unwrap()
+            .unwrap();
+        let page = lire_page(
+            &mut tx,
+            s.company_id,
+            &FiltrePage {
+                from: d(2024, 1, 1),
+                to: d(2024, 12, 31),
+                comptes: &comptes,
+                apres,
+                limit: 200,
+            },
+        )
+        .await
+        .unwrap();
+        tx.rollback().await.unwrap();
+        (comptes, page)
+    }
+
+    /// AC-2, taille d'une page (revue de code P1, M-2) : onze écritures de 500
+    /// lignes chacune (499 débits, un crédit sur le compte à défaut) ; la page
+    /// s'arrête **avant** l'écriture qui dépasserait `MAX_RECODING_PAGE_LINES`
+    /// (dix écritures, 5000 lignes), bien en deçà de `limit` ; `nextCursor` est
+    /// la dernière écriture rendue, et la reprise rend la onzième, sans curseur.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn une_page_s_arrete_avant_de_depasser_la_borne_de_lignes(pool: MySqlPool) {
+        let s = seed_accounting_company(&pool).await.unwrap();
+        societe_assujettie(&pool, &s).await;
+        let mut ids = Vec::new();
+        for k in 0..11u32 {
+            let date = d(2024, 2, 1 + k);
+            let mut lignes: Vec<_> = (0..499)
+                .map(|_| chf_line(s.accounts["1100"], dec!(1), Decimal::ZERO))
+                .collect();
+            lignes.push(chf_line(s.accounts["3000"], Decimal::ZERO, dec!(499)));
+            let id = journal_entries::create(
+                &pool,
+                s.fiscal_year_id,
+                admin(&s),
+                NewJournalEntry {
+                    company_id: s.company_id,
+                    entry_date: date,
+                    journal: Journal::OD,
+                    description: format!("Écriture pleine {k}"),
+                    project_id: None,
+                    lines: lignes,
+                },
+            )
+            .await
+            .expect("écriture de 500 lignes")
+            .entry
+            .id;
+            ids.push((date, id));
+        }
+        let (_, page) = page_2024(&pool, &s, None).await;
+        assert_eq!(
+            page.lines_without_code, 11,
+            "le compte porte sur le filtre entier"
+        );
+        assert_eq!(
+            page.entries.iter().map(|e| e.entry.id).collect::<Vec<_>>(),
+            ids[..10].iter().map(|(_, id)| *id).collect::<Vec<_>>(),
+            "dix écritures, 5000 lignes : la onzième dépasserait la borne"
+        );
+        let lignes: usize = page.entries.iter().map(|e| e.lines.len()).sum();
+        assert_eq!(lignes, MAX_RECODING_PAGE_LINES);
+        assert_eq!(page.next_cursor, Some(ids[9]), "reprise après la dixième");
+        let (_, suite) = page_2024(&pool, &s, page.next_cursor).await;
+        assert_eq!(
+            suite.entries.iter().map(|e| e.entry.id).collect::<Vec<_>>(),
+            vec![ids[10].1]
+        );
+        assert_eq!(suite.next_cursor, None, "dernière page");
+    }
+
+    /// AC-2, comptes archivés (revue de code P1, M-2) : un compte archivé qui
+    /// porte un défaut est dans la sélection par défaut, et sa ligne sans code
+    /// est candidate, avec la proposition de son défaut.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn un_compte_archive_a_defaut_est_retenu_par_defaut(pool: MySqlPool) {
+        let s = seed_accounting_company(&pool).await.unwrap();
+        let code = societe_assujettie(&pool, &s).await;
+        let id = vente(&pool, &s, d(2024, 3, 1)).await;
+        sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+            .bind(s.accounts["3000"])
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (comptes, page) = page_2024(&pool, &s, None).await;
+        assert!(comptes.contains(&s.accounts["3000"]), "{comptes:?}");
+        let e = page
+            .entries
+            .iter()
+            .find(|e| e.entry.id == id)
+            .expect("l'écriture est listée");
+        let l = e
+            .lines
+            .iter()
+            .find(|l| l.line.account_id == s.accounts["3000"])
+            .unwrap();
+        assert!(l.candidate, "la ligne du compte archivé est candidate");
+        assert!(
+            matches!(
+                l.proposal,
+                Some(PropositionLigne::Code { code_id, source: SourceProposition::Compte, .. })
+                    if code_id == code
+            ),
+            "{:?}",
+            l.proposal
         );
     }
 

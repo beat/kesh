@@ -317,16 +317,34 @@ async fn poser_defaut(pool: &MySqlPool, account_id: i64, code: i64) {
         .unwrap();
 }
 
-async fn equivalence(pool: &MySqlPool, code_id: i64, method: &str, equivalent: i64) {
-    sqlx::query(
-        "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) VALUES (?, ?, ?)",
+/// Un code de vente imposable valide en effective, **créé par l'API des codes
+/// TVA** (`POST /api/v1/vat-codes`, 81-1a) avec son équivalence `method` →
+/// `equivalent` (revue de code P1, L-2 : la proposition lit l'équivalence que
+/// l'API écrit) ; rend son identifiant.
+async fn vente_effective_avec_equivalence(c: &Ctx, method: &str, equivalent: i64) -> i64 {
+    let corps = json!({
+        "code": "VE",
+        "label": "Vente imposable",
+        "kind": "sale",
+        "formBox": null,
+        "rateCategory": "normal",
+        "methods": ["effective"],
+        "equivalences": [{ "method": method, "equivalentCodeId": equivalent }],
+    });
+    let (s, b) = envoyer(
+        c,
+        &c.admin,
+        reqwest::Method::POST,
+        "/api/v1/vat-codes",
+        Some(&corps),
     )
-    .bind(code_id)
-    .bind(method)
-    .bind(equivalent)
-    .execute(pool)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(s, 201, "{b}");
+    assert_eq!(
+        b["equivalences"],
+        json!([{ "method": method, "equivalentCodeId": equivalent }])
+    );
+    b["id"].as_i64().unwrap()
 }
 
 /// Inscrit la société de `du` (en cours) et règle les années données.
@@ -591,8 +609,9 @@ async fn roles_et_cles_de_la_lecture(pool: MySqlPool) {
     let c = setup(&pool).await;
     assujettie_2024(&pool, &c, VatMethod::Effective).await;
     let (comptable, jeton_c) = utilisateur(&pool, &c, "comptable", Role::Comptable).await;
-    let (_, jeton_v) = utilisateur(&pool, &c, "consultation", Role::Consultation).await;
+    let (consultation, jeton_v) = utilisateur(&pool, &c, "consultation", Role::Consultation).await;
     let (_, cle_read) = cle(&pool, &c, comptable, ApiKeyScope::Read).await;
+    let (_, cle_v) = cle(&pool, &c, consultation, ApiKeyScope::Read).await;
     let q = "from=2024-01-01&to=2024-12-31";
     assert_eq!(lire_avec(&c, &jeton_c, q).await.0, 200);
     assert_eq!(
@@ -601,6 +620,13 @@ async fn roles_et_cles_de_la_lecture(pool: MySqlPool) {
         "clé `read` d'un Comptable"
     );
     assert_eq!(lire_avec(&c, &jeton_v, q).await.0, 403, "Consultation");
+    // Revue de code P1, L-3 : la clé d'un utilisateur Consultation porte son
+    // rôle, refusé comme lui.
+    assert_eq!(
+        lire_avec(&c, &cle_v, q).await.0,
+        403,
+        "clé `read` d'un utilisateur Consultation"
+    );
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -815,7 +841,6 @@ async fn borne_basse_et_societe_sans_annee(pool: MySqlPool) {
 async fn proposition_par_equivalence_en_tdfn(pool: MySqlPool) {
     let c = setup(&pool).await;
     assujettie_2024(&pool, &c, VatMethod::NetTaxRate).await;
-    let v = vente_effective(&pool, &c).await;
     let tdfn = code(
         &pool,
         &c,
@@ -825,7 +850,7 @@ async fn proposition_par_equivalence_en_tdfn(pool: MySqlPool) {
         (false, true, false),
     )
     .await;
-    equivalence(&pool, v, "net_tax_rate", tdfn).await;
+    let v = vente_effective_avec_equivalence(&c, "net_tax_rate", tdfn).await;
     poser_defaut(&pool, c.compte("3000"), v).await;
     let (id, _, l) = vente_simple(&c, "2024-05-01").await;
     let page = lire_2024(&c).await;

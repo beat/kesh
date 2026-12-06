@@ -528,8 +528,9 @@ fn elements_du_corps(req: ApplyRecodingRequest) -> Result<Vec<ElementRecodage>, 
 
 /// Une tentative du lot : transaction `READ COMMITTED` (chaque élément juge le
 /// dernier état validé, comme le geste seul ; aucune garde du chemin ne repose
-/// sur un verrou d'intervalle — revue de code P1 de 82-3a, M-2), sentinelle et
-/// réglages une fois, la boucle ([`vat_recoding::appliquer_lot`]), `COMMIT`.
+/// sur un verrou d'intervalle — revue de code P1 de 82-3a, M-2), sentinelle une
+/// fois (les réglages de TVA se relisent par écriture), la boucle
+/// ([`vat_recoding::appliquer_lot`]), `COMMIT`.
 async fn appliquer_une_fois(
     pool: &sqlx::MySqlPool,
     company_id: i64,

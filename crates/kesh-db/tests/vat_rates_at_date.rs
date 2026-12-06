@@ -573,6 +573,112 @@ async fn liste_datee_deux_portees(pool: MySqlPool) {
     }
 }
 
+/// Story 82-3b (revue de code P1, M-1) — les périodes d'un intervalle, lues en
+/// une requête, puis résolues date par date en mémoire, rendent **exactement**
+/// ce que rend la lecture datée `find_for_category_at_date`, à chaque borne
+/// (veille et jour d'un `valid_from`, d'un `valid_to` exclusif), pour un taux
+/// désactivé, un taux futur, une catégorie sans taux et une catégorie écrite
+/// dans une autre casse ; l'intervalle borne les périodes rendues, et un taux
+/// d'une autre juridiction n'en sort pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn periodes_et_taux_resolu_egalent_la_lecture_datee(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    poser_770_historique(&pool, c).await;
+    poser_taux(&pool, c, "custom", dec!(5.00), d(2000, 1, 1), None, false).await;
+    poser_taux(&pool, c, "custom", dec!(9.00), d(2030, 1, 1), None, true).await;
+    poser_taux_de(&pool, c, "normal", dec!(19.00), d(2010, 1, 1)).await;
+    let categories: Vec<String> = ["normal", "custom", "special", "absente"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    let periodes =
+        vat_rates::periodes_des_categories(&pool, c, CH, &categories, d(2017, 6, 1), d(2031, 1, 1))
+            .await
+            .unwrap();
+    assert!(
+        periodes
+            .iter()
+            .all(|p| p.jurisdiction == "CH" && p.company_id == c),
+        "{periodes:?}"
+    );
+    let dates = [
+        d(2017, 12, 31),
+        d(2018, 1, 1),
+        d(2023, 12, 31),
+        d(2024, 1, 1),
+        d(2026, 6, 15),
+        d(2029, 12, 31),
+        d(2030, 1, 1),
+        d(2031, 1, 1),
+    ];
+    let mut comparaisons = 0;
+    for cat in &categories {
+        for date in dates {
+            let lu = vat_rates::find_for_category_at_date(&pool, c, CH, cat, date)
+                .await
+                .unwrap()
+                .map(|r| r.rate);
+            assert_eq!(
+                vat_rates::taux_resolu(&periodes, cat, date),
+                lu,
+                "{cat} au {date}"
+            );
+            comparaisons += 1;
+        }
+    }
+    assert_eq!(comparaisons, 32, "sonde : toutes les comparaisons faites");
+    // Les cas qui rendent un taux sont bien exercés (le test ne passe pas à vide).
+    assert_eq!(
+        vat_rates::taux_resolu(&periodes, "normal", d(2023, 12, 31)),
+        Some(dec!(7.70))
+    );
+    assert_eq!(
+        vat_rates::taux_resolu(&periodes, "NORMAL", d(2024, 1, 1)),
+        Some(dec!(8.10)),
+        "casse ignorée, comme la collation"
+    );
+    assert_eq!(
+        vat_rates::taux_resolu(&periodes, "custom", d(2030, 1, 1)),
+        Some(dec!(9.00))
+    );
+    // L'intervalle borne les périodes : 2019 ne voit que le 7,70.
+    let n2019 = vat_rates::periodes_des_categories(
+        &pool,
+        c,
+        CH,
+        &categories,
+        d(2019, 1, 1),
+        d(2019, 12, 31),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        n2019.iter().map(|p| p.rate).collect::<Vec<_>>(),
+        vec![dec!(7.70)]
+    );
+    // Rien à lire : liste vide.
+    assert!(
+        vat_rates::periodes_des_categories(&pool, c, CH, &[], d(2019, 1, 1), d(2019, 12, 31))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        vat_rates::periodes_des_categories(
+            &pool,
+            c,
+            CH,
+            &categories,
+            d(2020, 1, 1),
+            d(2019, 12, 31)
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+}
+
 #[test]
 fn taux_affiche_normalise_sans_arrondir() {
     use kesh_db::errors::taux_affiche;

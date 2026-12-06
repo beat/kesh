@@ -793,6 +793,24 @@ plein), `e823b/final.log` (nextest finale), `e823b/final/` (gate frontend), `e82
 - **`EXPLAIN` sur base synthétique de quelques dizaines de milliers de lignes : non relevé** (écart) — la fiche
   l'attend au Dev Agent Record ; à relever à la revue ou à l'intégration (les requêtes partent de
   `idx_journal_entries_company_date` par le filtre société et période, et des lignes par `idx_jel_entry`).
+- **`EXPLAIN` relevé à la revue de code P1 (M-3)** — serveur de test de la place 1 (MariaDB 10.11.19), base jetable
+  `kesh_e823b_explain` (migrations, semis, puis jeu synthétique : deux sociétés, 15 000 écritures de 3 lignes chacune
+  par société, soit **30 000 écritures et 90 000 lignes**, dates réparties sur 2020-2030, une ligne de produit sur trois
+  sans code, compte de produit à défaut ; `ANALYZE TABLE` passé). Les deux requêtes telles que `lire_page` les forme
+  (un compte retenu, page de 201). Scripts et sortie complète hors dépôt : `e823b/explain-donnees.sql`,
+  `e823b/explain-requetes.sql`, `e823b/explain.log`.
+  - **`COUNT`** (année 2024) : `je` en `range` sur `idx_journal_entries_company_date` (`Using index`, 1352 lignes
+    lues), puis `jel` en `ref` sur `idx_jel_entry` (3 lignes par écriture, filtre `vat_code_id IS NULL` et compte
+    appliqué sur la ligne). Sur toute la période (2020-2030) : 15 000 écritures lues — **linéaire en la période de la
+    société**, jamais en la table entière (l'autre société n'est pas lue).
+  - **Page** (année 2024) : même accès `range` sur `idx_journal_entries_company_date`, `EXISTS` réécrit en semi-jointure
+    (`FirstMatch(je)`) sur `idx_jel_entry`, sous-requête du nombre de lignes `DEPENDENT SUBQUERY` sur
+    `uq_jel_entry_order` (`Using index`, 3 lignes par écriture) ; `Using filesort` pour `ORDER BY entry_date, id`
+    (l'index est `entry_date DESC`). 601 écritures lues pour 201 rendues. Avec curseur : `range` sur la même clé
+    (`key_len` 19, la date bornée par le curseur), 677 lignes estimées. Toute la période : 605 lues pour 201 rendues.
+  - **Conclusion** : aucun parcours de table, aucun `idx_jel_vat_code` (conforme à la fiche : il ne sert pas ce filtre) ;
+    le coût dominant est le `COUNT` du filtre entier, proportionnel aux écritures de la période choisie. Rien à indexer
+    pour cette story.
 - **AC-5** : registre des routes (`vat_recoding::apply_recoding`, `Traced`, `Rejouee` ; compteurs recomptés :
   182 routes, 173 tracées, 35 rejouées, 186 avec les routes de test), `securite.tex` (173 des 182, 173 + 4 + 5 = 182),
   `dates_bornes_e2e.rs` (deux sondes `from`, `to`), `dates_recues_garde.rs` (`COMPTE_CHAMPS` 84 → 86, relevé par la
@@ -817,7 +835,8 @@ plein), `e823b/final.log` (nextest finale), `e823b/final/` (gate frontend), `e82
 - `crates/kesh-core/src/accounting/mod.rs`, `vat_settings.rs`, `vat_settings_tests.rs`, `vat_recoding.rs` (neuf),
   `vat_recoding_tests.rs` (neuf)
 - `crates/kesh-db/src/errors.rs`, `repositories/mod.rs`, `repositories/journal_entries.rs`,
-  `repositories/line_attributes.rs`, `repositories/vat_codes.rs`, `repositories/vat_recoding.rs` (neuf)
+  `repositories/line_attributes.rs`, `repositories/vat_codes.rs`, `repositories/vat_recoding.rs` (neuf),
+  `repositories/vat_rates.rs` et `tests/vat_rates_at_date.rs` (revue de code P1)
 - `crates/kesh-api/src/errors.rs`, `lib.rs`, `routes/mod.rs`, `routes/journal_entries.rs`, `routes/vat_recoding.rs` (neuf)
 - `crates/kesh-api/tests/vat_recoding_e2e.rs` (neuf), `audit_route_registry.rs`, `dates_bornes_e2e.rs`,
   `dates_recues_garde.rs`, `services_motif.rs`
@@ -959,3 +978,39 @@ plein), `e823b/final.log` (nextest finale), `e823b/final/` (gate frontend), `e82
   verts (`e823b/final/`) ; E2E partiel (aucune spec touchée ni neuve : la story n'a pas d'écran) — `smoke.spec.ts` et
   `account-vat-defaults.spec.ts`, **3/3** (`e823b/e2e-final/`). Non exécutés : `gate-ci` et E2E complet (fin
   d'epic) ; `EXPLAIN` sur base synthétique (écart, au Dev Agent Record). Statut `review`.
+- 2026-12-06 — **Revue de code P1** (passe complète, modèle A, contexte frais, lecture seule ; rapport
+  `82-3b-review-p1.md`) : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW**. Prémisses relues au code avant correction, toutes
+  vraies (aucun rejet). Corrigés, en un lot :
+  - **M-1** (lectures de taux croissant avec les dates distinctes de la page ; `taux_a_la_date` faisait un
+    `find_for_category_at_date` par (juridiction, catégorie, date)) : fonction de dépôt neuve
+    `vat_rates::periodes_des_categories` (une requête par juridiction pour l'intervalle des dates de la page, prédicat
+    de `PorteeTaux::ALaDate` lié à `(au, du)`, `jurisdiction = ?` comme l'exige la garde des accès) et résolution en
+    mémoire `vat_rates::taux_resolu` ; `MemoTaux` retiré. Tests : `une_page_lit_en_un_nombre_borne_de_requetes` passe à
+    des dates **toutes distinctes** (3 puis 30 écritures, une semaine d'écart) ; `periodes_et_taux_resolu_egalent_la_lecture_datee`
+    (`vat_rates_at_date.rs`, 32 comparaisons à chaque borne, taux désactivé, futur, catégorie absente, casse, autre
+    juridiction, intervalle). Rouge sans le correctif : établi par lecture (l'ancienne mémoire lit une fois par date
+    distincte : 27 lectures de plus pour 30 dates), **non exécuté** sur l'ancien code. C-82-3b-d7 au registre.
+  - **M-2** (tests manquants) : `une_page_s_arrete_avant_de_depasser_la_borne_de_lignes` (onze écritures de 500 lignes :
+    dix rendues, 5000 lignes, `nextCursor` sur la dixième, reprise sur la onzième sans curseur) et
+    `un_compte_archive_a_defaut_est_retenu_par_defaut` (compte archivé à défaut : retenu, ligne candidate, proposition
+    `Compte`). Tests du code existant, sans correctif de production.
+  - **M-3** (`EXPLAIN`) : relevé sur le serveur de la place 1, base jetable de 30 000 écritures et 90 000 lignes (deux
+    sociétés) ; plans au Dev Agent Record (accès `range` sur `idx_journal_entries_company_date`, lignes par
+    `idx_jel_entry`, aucun parcours de table ; rien à indexer).
+  - **L-1** : réglages de TVA relus à chaque écriture du lot (`apply_entry_in_tx`, pas 2) ; `GesteRecodage` ne porte
+    plus que le contexte ; C-82-3b-d8 au registre (précise C-82-3b-d2), doc-comment de la route.
+  - **L-2** : l'équivalence du test `proposition_par_equivalence_en_tdfn` est créée par `POST /api/v1/vat-codes` (81-1a),
+    réponse contrôlée ; l'`INSERT` direct est retiré.
+  - **L-3** : clé `read` d'un utilisateur Consultation → `403` (`roles_et_cles_de_la_lecture`).
+  - **L-4** : table des rôles et types des comptes construite une fois par page, avant la boucle.
+  - **L-6** : `docs/api-external.md`, `accepted` et `failed` dans l'ordre des `entryId` croissants, non celui de la
+    requête.
+  - **L-5** (`plan-comptable.tex:465-466`, « ligne par ligne ») : **non corrigé ici**, pour 82-3c (AC-10 de sa fiche).
+  Aucun renvoi en issue. Valeurs grepées après correctif (`mémoris`, `MemoTaux`, `catégorie-date`, « réglages une
+  fois ») : seules copies, l'AC-3 et l'AC-4 de cette fiche (écarts déclarés par C-82-3b-d7 et -d8, texte des AC laissé)
+  et le doc-comment de la route (corrigé). Écart de procédure : un doc-comment de module de `vat_rates.rs` a été modifié
+  par un script de remplacement au lieu de l'outil d'édition (contenu relu au diff). **Gates réellement exécutés** :
+  `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`e823b-clippy-rp1.log`) ;
+  nextest **complète** (place 1, base remise à zéro) **8087/8087**, 21 ignorés (`e823b/review-p1.log`), les six tests
+  neufs ou modifiés compris. Frontend non touché (pas de gate frontend), aucun écran (pas d'E2E). Statut laissé
+  `review` : des MEDIUM appellent une passe P2.
