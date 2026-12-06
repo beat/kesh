@@ -1,6 +1,6 @@
 # Story 82-3b : Recodage — les lignes sans code, proposées puis recodées par lots (serveur)
 
-Status: review
+Status: done
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -1030,3 +1030,8 @@ plein), `e823b/final.log` (nextest finale), `e823b/final/` (gate frontend), `e82
   les deux tests neufs compris (un premier essai du test d'accents a rougi sur une clé unique du semis, corrigé dans le
   test). Nextest complète non rejouée (précisions de l'orchestrateur : lot sans code de production, un doc-comment seul
   dans `vat_rates.rs`). Frontend non touché, aucun écran.
+- 2026-12-07 — **Clôture** (orchestrateur). Boucle de revue close : P1 0/0/3/6 → P2 0/0/0/4 (remédiée sans code de
+  production : un commentaire, deux tests, des notes de fiche et de registre ; nextest ciblée `vat_rates_at_date`
+  16/16, clippy `kesh-db` vert). La nextest complète du dernier commit de code (`282952a6a`) est verte (8087/8087) ;
+  le commit `fbe40ced4` ne touche que des tests et un commentaire de `kesh-db` : la nextest complète n'est pas rejouée
+  pour lui (choix C-82-0-15). Statut : **`done`**.
