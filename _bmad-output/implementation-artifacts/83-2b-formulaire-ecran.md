@@ -3,7 +3,9 @@
 Status: drafted
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
-autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, 83-2a à développer). Lignes citées : ce commit. -->
+autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, 83-2a à développer). Lignes citées : ce commit.
+Validation P1 : lignes recontrôlées à la tête `8b9957951` (aucun changement de `frontend/`, `crates/` ni `docs/`
+depuis) ; la fiche suit les filles 83-1a et 83-1b (et non plus la mère 83-1, découpée) et 83-2a validée P1. -->
 
 ## Story
 
@@ -15,161 +17,273 @@ Kesh n'a pas pu compter**.
 
 - Epic **83**, fille **b** de 83-2. **Aucune migration**, aucun changement de l'API. Modules : `frontend`,
   `kesh-i18n` (catalogues), `docs/manual/fr`, et la garde G33 (`kesh-api/tests`, extension) — sous le seuil.
-- L'ancien onglet *Rapports* → *TVA* **reste** dans cette story ; il disparaît en 83-6 (partie A — ex-83-2c, C-0-8).
+- L'ancien onglet *Rapports* → *TVA* **reste** dans cette story ; il disparaît en 83-6 (partie A — ex-83-2c, C-0-8),
+  qui pose aussi la redirection de `/reports?tab=vat` vers `/vat` (83-6 AC-4, C-2-10, Q-2-4) : rien à faire ici,
+  sinon que `/vat` sans paramètre ouvre la période par défaut (AC-3), cible de cette redirection.
+- Dépend de **83-1a** (le type `FormulaireTva`, `CHIFFRES_DU_FORMULAIRE`, les constantes `CHIFFRE_*`,
+  `CodeAvertissementFormulaire::ALL`, `MotifFormulaireIndisponible::ALL`), de **83-1b** (les routes
+  `GET /api/v1/vat-periods/{year}` et `…/{period}/form`, leurs refus) et de **83-2a** (l'export, les clés
+  `vat-form-*` du PDF, `cle_du_titre_d_avertissement`, G33 (a) à (d), `CHIFFRE_TOTAL_IMPOT_DU`,
+  `CHIFFRE_TOTAL_IMPOT_PREALABLE`) ; tableau exact en § *Dépendances*.
 
 ## Critères d'acceptation
 
 ### La page et la navigation
 
 **AC-1 — Une page `/vat`, *Mensuel* → *Décompte TVA*** (C-2-8). Route SvelteKit `frontend/src/routes/(app)/vat/`
-(`+page.svelte`, `+page.ts` avec `ssr = false`, patron `routes/(app)/settings/vat/`), **tous rôles** (comme la route
-`…/form`, aucune redirection de rôle). Entrée de navigation dans le groupe `mensuel` de
-`routes/(app)/+layout.svelte:139-150`, **après** *Rapports* : `{ i18nKey: 'nav-vat-form', fallback: 'Décompte TVA',
-href: '/vat' }` (clé `nav-vat-form` dans les quatre catalogues). Titre d'onglet du navigateur par le patron de
-`titres-d-onglet.test.ts` (`vat-form-title` — « Décompte TVA »). La vue vit dans
-`frontend/src/lib/features/vat-form/` (`VatFormScreen.svelte`, `vat-form.api.ts`, `vat-form.types.ts`,
-`vat-form-labels.ts`, `vat-form-url.ts`) ; clés `vat-form-*` seulement (règle de `scripts/lint-i18n-ownership.js`).
+(`+page.svelte`, `+page.ts` avec `ssr = false`, patron `routes/(app)/settings/vat/+page.ts` **sans** sa redirection
+de rôle), **tous rôles** (comme les routes de 83-1b, AC-7). Entrée de navigation dans le groupe `mensuel` de
+`routes/(app)/+layout.svelte:139-150`, **après** *Rapports* (`:150`) : `{ i18nKey: 'nav-vat-form', fallback:
+'Décompte TVA', href: '/vat' }` (clé `nav-vat-form` dans les quatre catalogues), dans `items` (visible de tous les
+rôles), non dans `comptableOnly`. Titre d'onglet : `<svelte:head><title>` dans `+page.svelte` (`vat-form-title` —
+« Décompte TVA »), exigé par l'inventaire `routes/(app)/titres-d-onglet.test.ts`. La vue vit dans
+`frontend/src/lib/features/vat-form/` ; clés `vat-form-*` seulement (règle de `frontend/scripts/lint-i18n-ownership.js`
+— les libellés d'autres dossiers s'obtiennent par **leurs fonctions exportées**, jamais par leurs clés : voir AC-4).
+**Fichiers** (C-2-30, points d'extension exigés par la mère et par 83-3b) : `VatFormScreen.svelte` (la vue : choix,
+en-tête, formulaire, place de la concordance, exports), `VatFormWarnings.svelte` (le bloc des avertissements, AC-6),
+`VatFormBoxDetail.svelte` (le détail d'un chiffre, AC-7), `VatFormUncounted.svelte` (les lignes non comptées, AC-8),
+`VatFormLinesTable.svelte` (le tableau de lignes commun à AC-7 et AC-8, une seule définition des colonnes et des
+liens), `vat-form.api.ts`, `vat-form.types.ts`, `vat-form-labels.ts`, `vat-form-url.ts`.
 
-**AC-2 — L'état dans l'adresse** (patron Epic 55 : `reports-url.ts`, deux fonctions pures). `vat-form-url.ts` :
-`parseVatFormUrl(searchParams)` et `buildVatFormSearch(state)`, ordre canonique `year`, `period`, `box`, `rate` ;
-`year` entier de 1000 à 9999, `period` entier positif sûr (`parsePositiveSafeInt`,
-`lib/shared/navigation/positive-int.ts`), `box` entier de 100 à 999, `rate` décimal à deux décimales (`8.10`) —
-chacun jugé seul, invalide → absent, adresse normalisée par `replaceState` sans entrée d'historique ;
-`build(parse(u)) === u` pour toute adresse canonique (test de propriété au patron de `reports-url.test.ts`).
-Changer d'année ou de période **pousse** une entrée d'historique (Retour revient à la période précédente) ; ouvrir le
-détail d'un chiffre en pousse une ; Retour depuis une écriture ouverte par un lien du détail ramène au **même**
-détail, défilement compris (patron `return-scroll.svelte.ts`). Une adresse partagée ouvre le même état.
+**AC-2 — L'état dans l'adresse** (patron Epic 55 : `lib/features/reports/reports-url.ts`, deux fonctions pures).
+`vat-form-url.ts` : `parseVatFormUrl(searchParams)` et `buildVatFormSearch(state)`, ordre canonique `year`, `period`,
+`box`, `rate` ; `year` entier de 1000 à 9999, `period` entier positif sûr (`parsePositiveSafeInt`,
+`lib/shared/navigation/positive-int.ts:13`), `box` entier de 100 à 999, `rate` décimal positif (`8.10`, `8.1`), écrit
+dans l'adresse sous la forme que rend l'API et **comparé par valeur** (`8.1` désigne la ligne de taux `8.10`) ;
+`rate` sans `box`, `box` sans `period` → ignorés ; chacun jugé seul, invalide → absent, adresse normalisée par
+`replaceState` sans entrée d'historique ; `build(parse(u)) === u` pour toute adresse canonique (tests par
+exemples, au patron des tests « aller-retour » de `reports-url.test.ts:92`, `:233` — le dépôt n'a pas de bibliothèque
+de tests de propriété). Changer d'année ou de période **pousse** une entrée d'historique (Retour revient à la période
+précédente) ; changer d'année choisit la période par défaut **de cette année** (règle de l'AC-3 restreinte à elle) ;
+ouvrir le détail d'un chiffre en pousse une ; Retour depuis une écriture ouverte par un lien du détail ramène au
+**même** détail, défilement compris (`installReturnScroll`, posé une fois par `routes/(app)/+layout.svelte:42` :
+rien à installer, le détail se rouvre depuis l'adresse). Une adresse partagée ouvre le même état.
 
 **AC-3 — Choix de l'année et de la période** (C-2-9). Années : celles de `GET /vat-settings` (`years[].year`,
 `getVatSettings`, `lib/features/vat-settings/vat-settings.api.ts:29` — réemployée, non recopiée), décroissantes.
-Périodes : `GET /api/v1/vat-periods/{year}` (83-1 AC-4), une option par période, libellée par sa périodicité
-(`vat-form-period-<periodicity>`, clés de 83-2a : « 2e trimestre 2025 ») ; une période **non disponible**
-(`available: false`) reste listée, **désactivée**, avec son motif (`vat-form-unavailable-<reason>`). **Sans
-`year`/`period` dans l'adresse** : la période disponible **la plus récente dont le dernier jour est passé**
-(`provisional: false`) de l'année la plus récente qui en a une ; à défaut, la plus récente des périodes disponibles
-(provisoire) ; à défaut, l'état vide de l'AC-9. Le choix par défaut s'écrit dans l'adresse par `replaceState`. Les
-deux sélecteurs ont un `<label>` (accessibilité, axe à zéro violation).
+Périodes : `GET /api/v1/vat-periods/{year}` (83-1b AC-3 : `{ year, method, periodicity, consideration,
+roundPayableTo5ct, periods: [{ number, calendarFrom, calendarTill, from, till, provisional, available,
+unavailableReason }] }`), une option par période, libellée par la périodicité **de l'année** (champ de tête
+`periodicity`, non d'une période) : clé `vat-form-period-<périodicité en kebab>` de 83-2a (`half_yearly` →
+`vat-form-period-half-yearly`), variables `{ $number }`, `{ $year }` (« 2e trimestre 2025 ») ; une période **non
+disponible** (`available: false`) reste listée, **désactivée**, avec son motif (`unavailableReason`, libellé de
+l'AC-9). **Sans `year`/`period` dans l'adresse** : la période disponible **la plus récente dont le dernier jour est
+passé** (`provisional: false`) de l'année la plus récente qui en a une ; à défaut, la plus récente des périodes
+disponibles (provisoire) ; à défaut (aucune période disponible dans aucune année : TDFN, taux forfaitaire,
+contre-prestations reçues, ou aucune inscription), l'année la plus récente **non future** (sinon la plus récente) et
+sa dernière période commencée (sinon la première), affichée **sans appel** de `…/form`, avec son motif (AC-9) ; aucune
+année réglée : l'état de l'AC-9. Les listes de périodes se lisent année par année, de la plus récente à la plus
+ancienne, et la recherche s'arrête à la première qui répond (au plus une lecture par année réglée). Le choix par
+défaut s'écrit dans l'adresse par `replaceState`. Une `year` d'adresse absente des années réglées est traitée comme
+une adresse sans `year` (normalisée). Les deux sélecteurs ont un `<label>` (accessibilité, axe à zéro violation).
 
 ### Le formulaire
 
-**AC-4 — Les chiffres et leurs libellés** (C-2-13). `GET /api/v1/vat-periods/{year}/{period}/form` (83-1) ; la vue
-rend trois sections (mêmes intitulés que le PDF de 83-2a : `vat-form-section-turnover`, `-tax`, `-other`) :
-- **I. Chiffre d'affaires** : les chiffres de `figures` inférieurs à 300, dans leur ordre ;
-- **II. Calcul de l'impôt** : `suppliesPerRate`, puis `acquisitions` (chiffre, catégorie et taux, base, impôt),
-  **399** (`totals.taxDue`), 400 à 420 de `figures`, **479** (`totals.inputTax`), **500** ou **510**, et l'arrondi
-  aux 5 centimes s'il s'applique (`roundPayableTo5ct` : `totals.payableRounded`) ;
-- **III. Autres flux de fonds** : 900, 910.
-Chaque ligne : le **numéro du chiffre**, son **libellé** (table `vat-form-labels.ts` : `formBoxLabel` de
-`lib/features/vat-codes/vat-codes-labels.ts:59` pour un chiffre d'un code, `vat-form-box-<n>` pour 200, 289, 299,
-399, 479, 500, 510, `vatCategoryLabel` (`lib/shared/utils/vat-category-label.ts`) et le taux pour 3xx/38x), le
-montant (`formatReportAmount`, `lib/features/reports/reports.api.ts`, montants suisses). Libellés **dans les quatre
-langues** (catalogues ; test Vitest qui rend la vue en `de-CH` et lit un libellé allemand). Aucun numéro de chiffre en
-dur dans la vue hors des totaux propres (399, 479, 500, 510 : constantes nommées de `vat-form-labels.ts`) : les
-lignes viennent de la réponse. Une méthode, une périodicité et le mode du réglage s'affichent dans l'en-tête de la
-vue (`vatMethodLabel`, `lib/shared/utils/vat-method-label.ts`).
+**AC-4 — Les chiffres et leurs libellés** (C-2-13). `GET /api/v1/vat-periods/{year}/{period}/form` (83-1b AC-7) ;
+la vue rend trois sections (mêmes intitulés que le PDF de 83-2a : `vat-form-section-turnover`, `-tax`, `-other`),
+**réparties comme au PDF** (83-2a AC-4) : I = les éléments de `figures` qui précèdent le premier chiffre de la
+section II, II = de celui-ci aux chiffres de la section III exclus, III = les chiffres « autres flux de fonds » ; les
+**bornes** sont des constantes nommées de `vat-form-labels.ts` (`VAT_FORM_TAX_SECTION_FIRST_BOX`, miroir de
+`CHIFFRE_PREALABLE_CHARGES` ; `VAT_FORM_OTHER_FLOWS_BOXES`, miroir des `CHIFFRE_*` de 900 et 910), gardées par G33
+(e) — **aucun seuil numérique** (« inférieur à 300 ») dans la vue :
+- **I. Chiffre d'affaires** : les éléments de `figures` de la section I, dans leur ordre ;
+- **II. Calcul de l'impôt** : `suppliesPerRate`, puis `acquisitions` (chiffre, catégorie et taux, base, impôt) —
+  quand un chiffre d'acquisition porte **plusieurs** taux, ses lignes restent par taux (détail du calcul) et une
+  mention suit la dernière, `vat-form-acquisition-mixed-rates` (« taux différents réunis », clé de 83-2a) avec la
+  phrase `vat-form-acquisition-single-line` (« Le portail n'en reçoit qu'une ligne : elle figure au PDF et au
+  XML. ») ; l'écran **ne calcule pas** cette ligne unique, que seule la crate écrit (`merge_acquisitions`, 83-2a
+  C-2-23 ; consigne de l'epic « 383 agrégé », C-2-33) — **399** (`totals.taxDue`), les éléments de `figures` de la section II hors 500 et 510 (400 à 420), **479**
+  (`totals.inputTax`), puis **500** ou **510** — celui des deux qui n'est pas nul, **500 à zéro** si les deux le sont
+  (règle du PDF, 83-2a AC-4) — et, si `roundPayableTo5ct`, la ligne `vat-form-payable-rounded`
+  (`totals.payableRounded`, **valeur absolue**, comme au PDF) ;
+- **III. Autres flux de fonds** : les éléments de `figures` de la section III.
+Chaque ligne : le **numéro du chiffre**, son **libellé**, le montant (`formatReportAmount`,
+`lib/features/reports/reports.api.ts:310`, montants suisses). Libellés par `vat-form-labels.ts`, **une table par
+sorte** : un chiffre d'un code → `formBoxLabel` (`lib/features/vat-codes/vat-codes-labels.ts:59`) ; un total propre
+au formulaire → `VAT_FORM_BOX_LABELS` (`vat-form-box-<n>`, 200, 289, 299, 399, 479, 500, 510, clés de 83-2a) ; une
+ligne 3xx ou 38x → `vatCategoryLabel` (`lib/shared/utils/vat-category-label.ts:18`) et le taux (une catégorie sans clé
+s'affiche telle quelle, comme au PDF). En-tête de la vue : la méthode (`vatMethodLabel`,
+`lib/shared/utils/vat-method-label.ts:31`), la périodicité et le mode (`periodicityLabel`, `considerationLabel`,
+`lib/features/vat-settings/vat-settings-labels.ts:83`, `:97` — réemployées, non recopiées ; les types `VatMethod`,
+`VatPeriodicity`, `VatConsideration` s'importent de `vat-settings.types.ts:9-11`), et les bornes assujetties de la
+période (`period.from`–`period.till`, forme suisse) quand elles diffèrent des bornes calendaires. Libellés **dans les
+quatre langues** (catalogues) ; test Vitest qui rend la vue avec les messages allemands (catalogue `de-CH` chargé dans
+le test) et lit un libellé allemand. Aucun numéro de chiffre en dur dans la vue ni dans les composants : les lignes
+viennent de la réponse, les totaux et les bornes des constantes nommées de `vat-form-labels.ts` (399, 479, 500, 510,
+bornes de sections), les seules écritures de ces nombres côté écran, toutes gardées par G33 (e).
 
 **AC-5 — « Provisoire ».** Si `period.provisional` : un bandeau `role="status"` en tête du formulaire
-(`vat-form-provisional`, clé de 83-2a), et le titre de la période suffixé « (provisoire) ». Test Vitest : présent si
-et seulement si `provisional`.
+(`vat-form-provisional`, clé de 83-2a), et le titre de la période suffixé « (provisoire) »
+(`vat-form-period-provisional-suffix`). Test Vitest : présent si et seulement si `provisional`.
 
-**AC-6 — Les avertissements.** Si `warnings` n'est pas vide : un bloc **en tête**, `role="alert"` s'il y a au moins un
-avertissement `blocking`, `role="status"` sinon ; une ligne par **code** (libellé `vat-form-warning-<code>`, nombre
-de lignes) ; avec un bloquant, la phrase `vat-form-pdf-not-fileable` (« … à corriger avant le dépôt ») ; chaque ligne
-de code ouvre le détail des **lignes non comptées** (AC-8). Test Vitest : bloquant → `alert` ; non bloquant seul →
-`status` ; aucun → pas de bloc.
+**AC-6 — Les avertissements** (C-2-21). Si `warnings` n'est pas vide : un bloc **en tête** (`VatFormWarnings.svelte`),
+`role="alert"` s'il y a au moins un avertissement `blocking`, `role="status"` sinon. Une ligne par **code** présent,
+dans l'ordre de `CodeAvertissementFormulaire::ALL` (table de `vat-form-labels.ts`, même ordre) : son titre (clé
+`vat-form-warning-<suffixe>` de 83-2a, en kebab minuscule, **sans variable** — le suffixe est celui de
+`cle_du_titre_d_avertissement`, table `VAT_FORM_WARNING_LABELS` code → `[suffixe, repli]`, patron
+`VAT_SETTINGS_WARNING_LABELS`, `vat-settings-labels.ts:27`) et le **nombre d'avertissements** de ce code — non le
+nombre de lignes : un avertissement peut ne nommer aucune ligne (`lineId` facultatif, 83-1a C-1a-7) ; avec un
+bloquant, la phrase `vat-form-pdf-not-fileable` (« … à corriger avant le dépôt »). Chaque ligne de code se déplie
+en **une entrée par avertissement** : sa date et sa catégorie s'il en porte, et, si `lineId` désigne une ligne de
+`lines`, le lien vers son écriture (`EntryLink`) ; un avertissement sans ligne de `lines` (ligne étrangère, débordement)
+le dit (`vat-form-warning-no-line`, « ne vise aucune ligne du formulaire »). Le lien « voir les lignes non comptées »
+(`vat-form-warning-show-uncounted`) ne s'affiche que pour un code **bloquant** et ouvre la section de l'AC-8 ; un code
+non bloquant (`VAT_FORM_FOREIGN_LINE_IGNORED`, `VAT_FORM_DECLARED_BASE_IGNORED` : ligne comptée) n'y renvoie pas. Un
+code inconnu de la table (code ajouté au serveur sans libellé, cas que G33 (f) interdit) s'affiche sous son code brut,
+jamais masqué. 83-3b ajoute à ce composant les messages détaillés à variables de ses codes (autres clés, C-2-21) sans
+le réécrire. Tests Vitest : bloquant → `alert` et lien vers les lignes non comptées ; non bloquant seul → `status`,
+sans ce lien ; aucun → pas de bloc ; deux avertissements d'un code dont un sans `lineId` → « 2 » et deux entrées.
 
-**AC-7 — Le détail d'un chiffre** (C-2-15). Chaque montant de chiffre (hors 289, 299, 399, 479, 500, 510, qui sont
-des totaux : leur ligne dit de quels chiffres ils sont faits, `vat-form-total-of`) est un **bouton** qui ouvre, sous le
-formulaire, le détail de ce chiffre (et du taux pour 3xx/38x : `box` et `rate` dans l'adresse) : la liste des `lines`
-dont une contribution porte ce chiffre (et ce taux), dans l'ordre de `lines`, avec date (forme suisse,
-`lib/shared/utils/swiss-date.ts`), **numéro d'écriture lié** (`EntryLink`, `lib/shared/navigation/EntryLink.svelte`,
-`entryId` et `lineId` : l'écriture s'ouvre, la ligne surlignée), journal, compte (numéro et intitulé), code TVA, rôle
-(`base`/`tax`), débit, crédit, base déclarée, libellé, et le **montant de la contribution** à ce chiffre ; un pied
-« Total » égal au chiffre (assertion Vitest : somme des contributions affichées = montant du chiffre, sur une fixture
-à deux taux et une ligne à deux contributions). Un détail vide (chiffre à zéro) dit `vat-form-detail-empty`. Fermer le
-détail retire `box`/`rate` de l'adresse.
+**AC-7 — Le détail d'un chiffre** (C-2-15). Chaque montant de chiffre **qui reçoit des contributions** — les
+éléments de `figures` hors des totaux (`VAT_FORM_BOX_LABELS` : 289, 299, 500, 510), chaque ligne de
+`suppliesPerRate` et d'`acquisitions` — est un **bouton** (nom accessible : numéro et libellé du chiffre) qui ouvre,
+sous le formulaire, le détail de ce chiffre (`VatFormBoxDetail.svelte` ; `box`, et `rate` pour une ligne 3xx/38x,
+dans l'adresse). Les totaux (289, 299, 399, 479, 500, 510) ne sont pas des boutons. Le détail liste, dans l'ordre de
+`lines`, les lignes dont une contribution porte ce chiffre (et ce taux), avec (`VatFormLinesTable.svelte`) : date
+(forme suisse, `formatSwissDate`, `lib/shared/utils/swiss-date.ts:67`), **numéro d'écriture lié** (`EntryLink`,
+`lib/shared/navigation/EntryLink.svelte`, `entryId` et `lineId` : l'écriture s'ouvre, la ligne surlignée), journal
+(tel que rendu par l'API, comme au grand livre, `GeneralLedgerView.svelte:566`), compte (numéro et intitulé), code TVA,
+rôle (`vat-form-role-base`, `vat-form-role-tax`), débit, crédit, base déclarée, libellé, et la **contribution** à ce
+chiffre. Pour une ligne 3xx ou 38x, la contribution se lit en **deux colonnes**, *base* et *impôt* (les deux
+`part`), et le pied porte **deux totaux**, égaux à `base` et `tax` de la ligne de `suppliesPerRate`/`acquisitions` ;
+pour un autre chiffre, une colonne et un total égal au montant du chiffre. Assertion Vitest : somme des
+contributions affichées = montant(s) du chiffre, sur une fixture à deux taux, une ligne à deux contributions (200 et
+303 base) et une ligne `tax` de 303. Somme en centimes entiers (`BigInt`, jamais de flottant, montants à quatre
+décimales compris ; une aide existante de `lib/shared/utils/` si elle existe) : elle s'affiche, ne remplace aucun
+chiffre. Un détail vide (chiffre à zéro) dit `vat-form-detail-empty`. Fermer le détail retire `box`/`rate` de
+l'adresse ; un `box`/`rate` d'adresse qui ne désigne aucun chiffre du formulaire est retiré (`replaceState`). 83-3b
+ajoute à ce composant le motif des 410/415/420 sans le réécrire.
 
-**AC-8 — Les lignes non comptées.** Une section repliée par défaut, `vat-form-uncounted-title` (« Lignes codées non
-comptées »), liste les `lines` **sans contribution**, chacune avec l'avertissement qui la nomme (libellé du code) ou,
-pour une ligne « sans contribution admise » (83-1 AC-10 bis : base d'un achat ou d'une correction), la mention
-`vat-form-uncounted-admitted` (« base d'un achat ou d'une correction : ne se déclare pas »). Même colonnes et mêmes
-liens que l'AC-7. Elle s'ouvre d'elle-même quand on vient d'un avertissement (AC-6). Test Vitest : une ligne avertie
-et une ligne admise s'y trouvent ; une ligne comptée n'y est pas.
+**AC-8 — Les lignes non comptées.** Une section repliée par défaut (`VatFormUncounted.svelte`),
+`vat-form-uncounted-title` (« Lignes codées non comptées »), liste les `lines` **sans contribution**, mêmes colonnes et
+mêmes liens que l'AC-7 (sans colonne de contribution), chacune avec, **s'il en existe**, le titre du ou des
+avertissements qui la nomment (`warnings[].lineId`) ; une ligne sans contribution qu'aucun avertissement ne nomme porte
+la mention `vat-form-uncounted-not-declared` (« Ne se déclare pas : base d'un achat ou d'une correction — l'impôt
+préalable se lit sur sa ligne de TVA —, ou ligne datée hors des jours d'inscription. ») — l'écran ne distingue pas
+ces deux cas, faute du genre du code dans la réponse, et ne les recalcule pas (C-2-31). Elle s'ouvre d'elle-même par
+le lien d'un avertissement bloquant (AC-6). Test Vitest : une ligne avertie et une ligne sans avertissement s'y
+trouvent avec leur mention ; une ligne comptée n'y est pas, même nommée par `VAT_FORM_DECLARED_BASE_IGNORED`.
 
 **AC-9 — Refus et états vides.** Aucune année réglée → message `vat-form-no-year` avec un lien vers *Paramètres* →
 *TVA* (`/settings/vat`) — pour un non-Administrateur, sans lien et la phrase « demandez à l'administrateur »
-(`vat-form-no-year-ask-admin`) ; une période indisponible choisie par l'adresse → le motif (`409
-VAT_FORM_UNAVAILABLE`, `details.reason`, libellé `vat-form-unavailable-<reason>`, et pour `method_not_served`, la
-méthode) ; période inexistante (`404 VAT_PERIOD_NOT_FOUND`) → l'adresse est normalisée vers le choix par défaut ;
-toute autre erreur → message d'erreur commun (`lib/shared/utils/error-message.ts`). Une période servie **sans
-aucune ligne** affiche le formulaire à zéro, avec la phrase `vat-form-no-coded-line` (« Aucune ligne codée dans la
-période. Une écriture se compte au décompte dès qu'elle porte un code TVA. ») — jamais un formulaire caché.
+(`vat-form-no-year-ask-admin`). Une période **indisponible** — choisie par défaut (AC-3), par l'adresse, ou rendue par
+un `409 VAT_FORM_UNAVAILABLE` — affiche son motif : libellé `vat-form-unavailable-<motif en kebab>` (table
+`VAT_FORM_UNAVAILABLE_LABELS` de `vat-form-labels.ts`, une entrée par valeur de `MotifFormulaireIndisponible::ALL`,
+83-1a AC-2 : `year_not_set`, `not_registered`, `method_not_served`, `consideration_not_served`), le même libellé que
+l'option désactivée de l'AC-3, et, pour `method_not_served`, la méthode de l'année (`vatMethodLabel`) avec la phrase
+`vat-form-unavailable-later` (« Le décompte de cette méthode n'est pas encore produit par Kesh. ») ; pour
+`consideration_not_served`, le mode (`considerationLabel`) et la même phrase ; une période indisponible connue par la
+liste n'appelle pas `…/form`. Période inexistante (`404 VAT_PERIOD_NOT_FOUND`) → l'adresse est normalisée vers le
+choix par défaut. Toute autre erreur → message d'erreur commun (`errorMessageOf`,
+`lib/shared/utils/error-message.ts:59`). Une période servie **sans aucune ligne** affiche le formulaire à zéro, avec
+la phrase `vat-form-no-coded-line` (« Aucune ligne codée dans la période. Une écriture se compte au décompte dès
+qu'elle porte un code TVA. ») — jamais un formulaire caché. Tests Vitest : aucune année (Administrateur, autre rôle) ;
+409 de chaque motif ; défaut sans période disponible (année TDFN seule) ; 404 normalisé ; sans ligne.
 
 **AC-10 — Exports.** Deux boutons, *PDF* et *CSV* (`vat-form-export-pdf`, `-csv`), appellent
-`…/form/export?format=pdf|csv` (83-2a) par `apiClient.getBlob` et enregistrent le fichier **sous le nom que donne le
-serveur** (`parseContentDispositionFilename` puis `triggerDownload`, `lib/shared/utils/download.ts:26`, `:65`) : aucun
-nom de fichier construit côté client. Un échec s'affiche comme les exports des Rapports. Les boutons sont désactivés
-pendant le chargement. Place réservée : 83-5b y ajoutera *XML* (commentaire repère).
+`…/form/export?format=pdf|csv` (83-2a AC-1) par `apiClient.getBlob` (`lib/shared/utils/api-client.ts:655`) et
+enregistrent le fichier **sous le nom que donne le serveur** (`parseContentDispositionFilename` puis `triggerDownload`,
+`lib/shared/utils/download.ts:26`, `:65`, patron `audit-log.api.ts:49`) : aucun nom de fichier construit côté client
+(repli si l'en-tête manque : `kesh-vat-form.<ext>`, constante, jamais affiché sans le serveur en temps normal). Un échec
+s'affiche par `errorMessageOf`. Les boutons sont désactivés pendant le chargement et quand la période est
+indisponible ; ils restent actifs avec un avertissement bloquant (l'export n'est jamais refusé pour un avertissement,
+83-2a C-2-6). Place réservée : 83-5b y ajoute *XML* et sa case (commentaire repère `<!-- 83-5b : bouton XML -->`,
+même rangée).
 
 **AC-11 — Point de contact de 83-3b.** Sous le formulaire, un commentaire repère `<!-- 83-3b : section Concordance
 -->` à l'endroit où 83-3b insérera sa section (une ligne d'import, une balise ; fiche 83-3, C-3-1). La vue expose à
-cette section l'année et la période choisies (props), rien d'autre.
+cette section l'année et la période choisies (props `year`, `period`), rien d'autre ; la section n'est rendue que
+pour une période servie (83-3b AC-1 : un `409` est montré par cet écran).
 
 ### Libellés et garde
 
 **AC-12 — Catalogues et G33 côté écran.** Clés neuves (quatre catalogues, bloc `# Story 83-2b`) : `nav-vat-form`,
-`vat-form-title`, `vat-form-year`, `vat-form-period`, `vat-form-unavailable-<reason>` pour chaque valeur de
-`MotifFormulaireIndisponible::ALL` (83-1), `vat-form-total-of`, `vat-form-detail-title`, `vat-form-detail-empty`,
-`vat-form-detail-total`, `vat-form-uncounted-title`, `vat-form-uncounted-admitted`, `vat-form-no-year`,
-`vat-form-no-year-ask-admin`, `vat-form-no-coded-line`, `vat-form-export-pdf`, `vat-form-export-csv`, colonnes du
-détail (`vat-form-column-date`, `-entry`, `-journal`, `-account`, `-code`, `-role`, `-debit`, `-credit`,
-`-declared-base`, `-description`, `-contribution`). Les clés de 83-2a sont réemployées, non doublées. `sitesTotal`
-de `i18n-keys.test.ts` (`:1506`) **recompté** depuis la source par le test lui-même (jamais additionné de confiance),
-commentaire daté de la story au patron des entrées voisines. **G33 étendue** (`textes_coherents.rs`) : (e) la table
-`VAT_FORM_BOX_LABELS` de `vat-form-labels.ts` a exactement les chiffres propres au formulaire (200, 289, 299, 399, 479,
-500, 510) et renvoie les autres à `formBoxLabel` ; (f) les tables des avertissements et des motifs de
-`vat-form-labels.ts` ont exactement les codes des listes fermées de 83-1, dans les deux sens (patron G28,
-`vat-settings-labels.ts`) ; sonde négative au Dev Agent Record.
+`vat-form-title`, `vat-form-year`, `vat-form-period`, `vat-form-period-provisional-suffix`, `vat-form-header-method`,
+`vat-form-header-registered-days`, `vat-form-unavailable-<motif en kebab>` pour chaque valeur de
+`MotifFormulaireIndisponible::ALL` (83-1a AC-2), `vat-form-unavailable-later`, `vat-form-warning-no-line`,
+`vat-form-warning-show-uncounted`, `vat-form-detail-title`, `vat-form-detail-empty`, `vat-form-detail-total`,
+`vat-form-uncounted-title`, `vat-form-uncounted-not-declared`, `vat-form-no-year`, `vat-form-no-year-ask-admin`,
+`vat-form-no-coded-line`, `vat-form-export-pdf`, `vat-form-export-csv`, `vat-form-role-base`, `vat-form-role-tax`,
+`vat-form-acquisition-single-line`,
+colonnes du détail (`vat-form-column-date`, `-entry`, `-journal`, `-account`, `-code`, `-role`, `-debit`, `-credit`,
+`-declared-base`, `-description`, `-contribution`, `-contribution-base`, `-contribution-tax`). Les clés de 83-2a
+(période, provisoire, sections, totaux `vat-form-box-<n>`, titres d'avertissement, `vat-form-pdf-not-fileable`,
+`vat-form-payable-rounded`) sont réemployées, non doublées ; une clé à variables (`vat-form-period-*`) suit la garde
+`lib/shared/i18n-entrees-a-variables.test.ts` (repli et quatre locales aux mêmes variables). `sitesTotal` de
+`i18n-keys.test.ts` (`:1506`) **recompté** depuis la source par le test lui-même (jamais additionné de confiance),
+commentaire daté de la story au patron des entrées voisines. **G33 étendue** (`crates/kesh-api/tests/textes_coherents.rs`,
+extracteur commun des tables TypeScript, `:2817`, patron G28 `:4841`) : (e) les clés de `VAT_FORM_BOX_LABELS`
+égalent, **calculé depuis les sources**, (`CHIFFRES_DU_FORMULAIRE` privé de `VatCodeKind::form_boxes()`) ∪
+{`CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`}, dans les deux sens, et les constantes de
+`vat-form-labels.ts` (399, 479, 500, 510, `VAT_FORM_TAX_SECTION_FIRST_BOX`, `VAT_FORM_OTHER_FLOWS_BOXES`) égalent
+les constantes de `kesh-core` et `kesh-report` qu'elles reflètent (AC-4) ; (f) les clés de `VAT_FORM_WARNING_LABELS`
+égalent `CodeAvertissementFormulaire::ALL`, dans les deux sens, chaque suffixe égal à celui de
+`cle_du_titre_d_avertissement` (83-2a AC-7), et celles de `VAT_FORM_UNAVAILABLE_LABELS` égalent
+`MotifFormulaireIndisponible::ALL`, dans les deux sens, chacune sa clé dans les quatre catalogues — si bien qu'une
+story qui ajoute un code à `ALL` (83-4a) ajoute aussi son entrée à la table de l'écran. Assertion positive adossée
+(tables non vides) ; sonde négative au Dev Agent Record. Le renvoi des autres chiffres à `formBoxLabel` se teste en
+Vitest (`vat-form-labels.test.ts`), non par G33.
 
 ### Manuel, E2E, captures
 
 **AC-13 — Manuel utilisateur.** `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, § `sec:decompte-tva`
-(`:521-563`) **réécrit** pour l'écran neuf (C-2-16) : où le trouver (*Mensuel* → *Décompte TVA*), ce qu'il lit (les
-lignes **codées** du grand livre, datées de la période et des jours inscrits ; une facture validée ne compte qu'une
-fois son écriture codée — jusqu'aux documents codés), le choix de la période, « provisoire », les avertissements et
-les lignes non comptées, le détail d'un chiffre et ses liens, PDF et CSV ; le texte de l'ancien rapport (TVA due
-depuis les factures, alerte d'écart, « Limitation actuelle (v0.3) ») est **retiré** — l'onglet *TVA* existe encore
-jusqu'à 83-6, et le manuel décrit le produit de la release, où il n'existe plus. Une figure par état principal
-(captures de l'AC-15, au patron des figures du chapitre). Seul le `.tex` change (aucun PDF commité). `\label`
-inchangé (renvois existants). G25, G26, G29 vertes. Le chapitre est achevé par 83-6.
+(`:521` et suivantes, jusqu'à la sous-section suivante) **réécrit** pour l'écran neuf (C-2-16) : où le trouver
+(*Mensuel* → *Décompte TVA*), ce qu'il lit (les lignes **codées** du grand livre, datées de la période et des jours
+inscrits — une facture validée dont l'écriture n'est pas codée ne compte à aucun chiffre, Q-1-2 ; les lignes d'une
+TVA étrangère n'entrent pas au décompte suisse et le disent par un avertissement non bloquant), le choix de la
+période et la période par défaut, « provisoire », **les périodes indisponibles et leur motif** (année non réglée,
+période non couverte par une inscription, méthode TDFN ou taux forfaitaire, contre-prestations reçues — décomptes que
+Kesh ne produit pas encore), les avertissements (bloquants ou non) et les lignes non comptées, le détail d'un chiffre
+et ses liens, PDF et CSV ; le texte de l'ancien rapport (TVA due depuis les factures, alerte d'écart, « Limitation
+actuelle (v0.3) ») est **retiré** — l'onglet *TVA* existe encore jusqu'à 83-6, et le manuel décrit le produit de la
+release, où il n'existe plus. Une figure par état principal (captures de l'AC-15, au patron des figures du chapitre).
+Seul le `.tex` change (aucun PDF commité). `\label` inchangé (renvois existants). G25, G26, G29 vertes. Le chapitre est
+achevé par 83-6.
 
 **AC-14 — E2E neuf** `frontend/tests/e2e/vat-form.spec.ts`. Mise en place par l'API (patron
-`journal-entry-vat-codes.spec.ts:183-195` : inscription `CHE-109.322.551`, année `effective`, `quarterly`, `agreed`),
-deux années : l'année **précédente** (périodes closes) et l'**année du jour** (`todayInZurich`, période en cours
-provisoire). Écritures **codées** par `POST /journal-entries` (vente au taux normal avec sa ligne de TVA, une
-diminution au 235, un achat avec impôt préalable, une ligne de vente datée avant l'inscription si la fixture le
-permet, sinon une ligne `tax` sur un code `sale` de chiffre 220 pour l'avertissement). Parcours : (1) la navigation
-mène à `/vat`, la période par défaut est la dernière close ; (2) 200, 3xx, 400, 500 affichés et **égaux au JSON de
-`…/form`** lu par l'API dans le même test ; (3) clic sur le 3xx → détail, somme = chiffre, clic sur le numéro
-d'écriture → la vue de l'écriture, ligne surlignée, **Retour** → le même détail ; (4) période de l'année du jour →
-bandeau provisoire ; (5) avertissement → bloc en tête, lignes non comptées ; (6) PDF et CSV téléchargés
-(`page.waitForEvent('download')`), nom conforme à 83-2a, CSV commençant par le BOM et l'en-tête ; (7) axe à zéro
-violation, état peuplé ; (8) rôle Consultation : l'écran s'ouvre. Spec ajoutée à la liste de `e2e.sh` du gate ;
-`docs/testing.md` § des échecs attendus inchangé.
+`journal-entry-vat-codes.spec.ts` : `seedTestState('with-company')` en `beforeAll`, `:30-31` ; jeu suisse
+`POST /vat-codes/swiss-set`, `:138` ; inscription `CHE-109.322.551` et année `effective`, `quarterly`, `agreed`,
+`:186-191` ; nettoyage par `retirerInscriptions`, `helpers/vat-settings`), deux années : l'année **précédente**
+(périodes closes) et l'**année du jour** (`todayInZurich`, `helpers/api-fixtures.ts:527` ; période en cours
+provisoire), plus une troisième, antérieure, en `net_tax_rate` (périodes indisponibles). Les codes se retrouvent
+**par genre, chiffre et catégorie** (`GET /vat-codes`), jamais par leur nom (consigne de l'epic). Écritures **codées**
+par `POST /journal-entries` dans un trimestre clos de l'année précédente : une vente au taux normal avec sa ligne de
+TVA, une diminution (code de chiffre 235), un achat avec impôt préalable ; et, pour l'avertissement bloquant, une
+vente codée avec sa ligne de TVA au premier trimestre de l'année précédente, puis l'inscription **reportée** au
+lendemain de son écriture par `PUT /vat-settings/registrations/{id}` → `VAT_FORM_LINE_OUTSIDE_REGISTRATION` (83-1a
+AC-13). Parcours : (0) avant toute mise en place : état « aucune année réglée » avec lien (Administrateur) ; (1) la
+navigation mène à `/vat`, la période par défaut est celle que donne la règle de l'AC-3, **calculée dans le test**
+depuis `todayInZurich` et la liste `GET /vat-periods/{year}` (aucune date en dur) ; (2) 200, 3xx, 400, 500 affichés et
+**égaux au JSON de `…/form`** lu par l'API dans le même test ; (3) clic sur le 3xx → détail, totaux base et impôt =
+ligne du chiffre, clic sur le numéro d'écriture → la vue de l'écriture, ligne surlignée, **Retour** → le même détail ;
+(4) période de l'année du jour → bandeau provisoire ; (5) période de l'avertissement → bloc en tête (`alert`), lien
+vers les lignes non comptées, la ligne y figure ; (6) PDF et CSV téléchargés (`page.waitForEvent('download')`), nom
+`suggestedFilename()` égal au `Content-Disposition` de la même route lue par l'API, CSV commençant par le BOM et
+l'en-tête de 83-2a ; (7) période de l'année TDFN → option désactivée, motif affiché, adresse forcée → même motif ;
+(8) un trimestre sans écriture → formulaire à zéro et `vat-form-no-coded-line` ; (9) axe à zéro violation, état
+peuplé ; (10) rôle Consultation (`helpers/api-fixtures.ts:32`) : l'écran s'ouvre, sans lien vers les réglages dans
+l'état vide. Spec ajoutée à la liste de `e2e.sh` du gate ; `docs/testing.md` § des échecs attendus inchangé.
 
-**AC-15 — Captures (thème clair).** Prises par la spec (`capturePath`, patron
-`journal-entry-vat-codes.spec.ts`), une par état : `01-formulaire-periode-close`, `02-detail-chiffre-3xx`,
+**AC-15 — Captures (thème clair).** Prises par la spec (fonction locale `capturePath`, patron
+`journal-entry-vat-codes.spec.ts:34`), une par état : `01-formulaire-periode-close`, `02-detail-chiffre-3xx`,
 `03-periode-provisoire`, `04-avertissement-bloquant-et-lignes-non-comptees`, `05-aucune-annee-reglee` (Administrateur,
-avec lien), `06-periode-indisponible`, `07-periode-sans-ligne-codee`, `08-navigation-mensuel`, `09-libelles-de-CH`
-(société en `de-CH`) ; rangées dans `kesh-gate-logs/epic-tva/epic-83/e832b/captures/`, jointes au Dev Agent Record et
-au prompt de revue ; les figures du manuel en sont tirées.
+avec lien), `06-periode-indisponible`, `07-periode-sans-ligne-codee`, `08-navigation-mensuel` ; rangées dans
+`kesh-gate-logs/epic-tva/epic-83/e832b/captures/`, jointes au Dev Agent Record et au prompt de revue ; les figures du
+manuel en sont tirées. La langue de l'interface est celle de l'installation (`KESH_LANG`, servie avec les messages,
+`lib/shared/utils/i18n.svelte.ts:31-47`) : le gate E2E tourne en français, si bien que les libellés allemands se
+vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 
 ## Tâches
 
-- [ ] T1 — `lib/features/vat-form/` : types (miroir du `FormulaireTva` de 83-1 et de la liste des périodes), API
-  (`getVatPeriods`, `getVatForm`, `downloadVatForm`), `vat-form-url.ts` et tests, `vat-form-labels.ts` et tests.
-- [ ] T2 — `VatFormScreen.svelte` (AC-3 à AC-11) et tests Vitest (états : peuplé, provisoire, avertissements,
-  détail, lignes non comptées, refus, vide, de-CH).
+- [ ] T0 — Étape 0 : relire les types et constantes **livrés** par 83-1a, 83-1b et 83-2a (`FormulaireTva` et sa
+  sérialisation, la liste des périodes, `CHIFFRE_*`, `CHIFFRE_TOTAL_IMPOT_*`, `cle_du_titre_d_avertissement`, clés
+  `vat-form-*` du catalogue) et noter tout écart au Change Log, ligne lue citée.
+- [ ] T1 — `lib/features/vat-form/` : types (miroir du `FormulaireTva` de 83-1a et de la liste des périodes de 83-1b ;
+  types de réglage importés de `vat-settings.types.ts`), API (`getVatPeriods`, `getVatForm`, `downloadVatForm`),
+  `vat-form-url.ts` et tests, `vat-form-labels.ts` (tables et constantes) et tests.
+- [ ] T2 — `VatFormScreen.svelte`, `VatFormWarnings.svelte`, `VatFormBoxDetail.svelte`, `VatFormUncounted.svelte`,
+  `VatFormLinesTable.svelte` (AC-3 à AC-11) et tests Vitest (états : peuplé, provisoire, avertissements, détail,
+  lignes non comptées, refus, vide, de-CH, défaut).
 - [ ] T3 — Page `routes/(app)/vat/`, entrée de navigation, titre d'onglet.
 - [ ] T4 — Catalogues (AC-12), `sitesTotal` recompté, G33 (e)(f).
 - [ ] T5 — Manuel (AC-13).
@@ -181,19 +295,21 @@ au prompt de revue ; les figures du manuel en sont tirées.
 
 ## Dev Notes
 
-- **Ce que la page lit** : les deux routes de 83-1 et l'export de 83-2a ; **aucun calcul** côté client hors de la
-  somme de contrôle du pied de détail (qui ne remplace aucun chiffre : elle s'affiche, et un test vérifie qu'elle
-  égale le chiffre).
+- **Ce que la page lit** : les deux routes de 83-1b et l'export de 83-2a ; **aucun calcul** côté client hors des
+  sommes de contrôle du pied de détail (qui ne remplacent aucun chiffre : elles s'affichent, et un test vérifie
+  qu'elles égalent le chiffre) ; aucune répartition des lignes recalculée (la répartition est dans `contributions`).
 - **Montants** : chaînes décimales de l'API, formatées par `formatReportAmount` ; aucune conversion en `number` pour
-  calculer (somme du pied : addition décimale sur chaînes, aide existante si elle existe dans `lib/shared/utils/`,
-  sinon centimes entiers via `BigInt` — jamais de flottant).
+  calculer (somme du pied : centimes entiers via `BigInt`, ou une aide existante de `lib/shared/utils/` — jamais de
+  flottant ; jusqu'à quatre décimales).
 - **Navigation, Retour** : patrons des Epics 55 et 56 (`reports-url.ts`, `return-scroll.svelte.ts`, `EntryLink`,
-  `navigating.test-helper.svelte.ts`) ; le lien d'écriture s'ouvre dans le même onglet.
-- **Réglages TVA réservés à l'Administrateur** (`routes/(app)/settings/vat/+page.ts`) : le lien de l'AC-9 n'est
-  rendu qu'à lui (`authState.currentUser?.role`). `GET /vat-settings` est ouvert à tous les rôles
-  (`lib.rs:1366`, routes authentifiées) : le sélecteur d'années marche pour tous.
+  `lib/features/reports/navigating.test-helper.svelte.ts`) ; le lien d'écriture s'ouvre dans le même onglet.
+- **Réglages TVA réservés à l'Administrateur** (`routes/(app)/settings/vat/+page.ts`, `authState.currentUser?.role
+  !== 'Admin'`) : le lien de l'AC-9 n'est rendu qu'à lui. `GET /vat-settings` est ouvert à tous les rôles
+  (`crates/kesh-api/src/lib.rs:1366`, routes authentifiées) : le sélecteur d'années marche pour tous.
 - **Contre-passation dans la même période** (Q-1-7, Q-2-3) : la vente au 200 et sa contre-passation au 235 s'affichent
   telles que le formulaire les rend ; aucun « netting » à l'écran.
+- **Société** : celle de la session (routes sans identifiant de société, 83-1b AC-7) ; aucun état de société dans
+  l'adresse.
 - **Epic 82** (en parallèle) touche le manuel de la TVA et ses écrans : à l'intégration, relire ensemble le
   § `sec:decompte-tva` et les sections de l'Epic 82 (fichier d'epic, « Fichiers communs »).
 
@@ -201,9 +317,9 @@ au prompt de revue ; les figures du manuel en sont tirées.
 
 | Lieu | Tests |
 |---|---|
-| `vat-form-url.test.ts` | lecture et écriture, invalides ignorés, `build(parse(u)) === u` |
-| `vat-form-labels.test.ts` | chiffre d'un code → `formBoxLabel` ; total → `vat-form-box-<n>` ; 3xx → catégorie et taux ; avertissements et motifs complets |
-| `VatFormScreen.test.ts` | peuplé (sections, ordre), provisoire, avertissements (alert/status/rien), détail (somme = chiffre, liens `EntryLink`), lignes non comptées, refus (aucune année : Admin/non-Admin, 409, 404), vide, de-CH, choix par défaut, exports (nom du serveur) |
+| `vat-form-url.test.ts` | lecture et écriture, invalides ignorés, `rate` par valeur, `build(parse(u)) === u` (exemples) |
+| `vat-form-labels.test.ts` | chiffre d'un code → `formBoxLabel` ; total → `vat-form-box-<n>` ; 3xx → catégorie et taux ; catégorie sans clé ; avertissements et motifs complets ; répartition des `figures` en sections |
+| `VatFormScreen.test.ts` (et tests des composants) | peuplé (sections, ordre, 500/510, arrondi), provisoire, avertissements (alert/status/rien, compte par avertissement, sans `lineId`), détail (sommes = chiffre, deux colonnes 3xx, liens `EntryLink`), lignes non comptées (avertie, non avertie, comptée exclue), refus (aucune année : Admin/autre, 409 ×4, 404), défaut (clos, provisoire, aucune disponible), vide, de-CH, exports (nom du serveur, désactivés si indisponible) |
 | `textes_coherents.rs` | G33 (e), (f) |
 | `vat-form.spec.ts` | AC-14, captures AC-15 |
 
@@ -213,21 +329,43 @@ au prompt de revue ; les figures du manuel en sont tirées.
   décompte se choisit par année de TVA et numéro de période, non par exercice et dates (`reports-url.ts`,
   `ClassicTab`, exige `fiscalYearId`) ; l'Epic 84 (décomptes déposés) y trouvera sa place. Alternative : onglet
   *TVA* refait dans les Rapports (sélecteur étranger aux autres onglets).
-- **C-2-9** — Période par défaut : la dernière close disponible ; sinon la dernière disponible. Alternative : la
+- **C-2-9** — Période par défaut : la dernière close disponible ; sinon la dernière disponible ; sinon (validation P1)
+  la dernière période commencée de l'année la plus récente non future, affichée avec son motif. Alternative : la
   période du jour (toujours provisoire, rarement celle qu'on déclare).
-- **C-2-13** — Libellés : `vat-codes-box-*` réemployées pour les chiffres d'un code, `vat-form-box-*` pour les totaux,
-  catégorie et taux pour 3xx/38x ; une seule table par sorte, G33 dans les deux sens.
+- **C-2-13** — Libellés : `vat-codes-box-*` réemployées pour les chiffres d'un code (par `formBoxLabel`),
+  `vat-form-box-*` pour les totaux, catégorie et taux pour 3xx/38x ; une seule table par sorte, G33 dans les deux sens.
 - **C-2-15** — Détail d'un chiffre sous le formulaire, état dans l'adresse (`box`, `rate`) ; lignes non comptées dans
   une section à part, repliée.
 - **C-2-16** — Le § `sec:decompte-tva` du manuel est réécrit dès 83-2b pour l'écran neuf ; 83-6 l'achève.
+- **C-2-30** *(validation P1)* — L'écran en cinq composants (vue, avertissements, détail, lignes non comptées, tableau
+  de lignes commun) : 83-3b ajoute le motif des corrections au détail et ses messages aux avertissements sans
+  réécrire la vue (exigence de la mère : « détail d'un chiffre en composant »). Sans effet sur le comportement.
+- **C-2-31** *(validation P1)* — Une ligne sans contribution qu'aucun avertissement ne nomme porte une seule mention
+  (« base d'un achat ou d'une correction, ou ligne hors des jours d'inscription ») : la réponse ne porte pas le genre
+  du code, et l'écran ne recalcule rien. Alternatives : lire `GET /vat-codes` pour distinguer (second appel, règle
+  recopiée) ; ajouter un champ au formulaire (change l'API de 83-1a). Réversible.
+- **C-2-32** *(validation P1)* — Pas de capture en allemand : la langue de l'interface est celle de l'installation
+  (`KESH_LANG`), le gate E2E tourne en français ; le rendu allemand se vérifie en Vitest. Alternative : un second
+  backend de recette en `KESH_LANG=de` (coût d'un montage pour une seule image).
+- **C-2-33** *(validation P1)* — Chiffre d'acquisition à plusieurs taux : l'écran garde les lignes par taux et dit,
+  sans la calculer, que la ligne unique du portail est au PDF et au XML (`merge_acquisitions` n'existe que côté
+  serveur). Alternatives : un champ de la ligne fusionnée dans `FormulaireTva` (change l'API de 83-1a) ; un calcul en
+  TypeScript (seconde écriture de la règle de la crate). Réversible.
 - **Q-2-3** — Une écriture contre-passée **dans la même période** apparaît au 200 et au 235 (Q-1-7) : le mainteneur
   veut-il qu'on la « nette » à l'écran ? Suivi : non (le formulaire de 83-1 fait foi).
 
 ## Dépendances
 
-Fiche mère (83-1 : routes, `FormulaireTva`, listes closes) ; **83-2a** : export, clés `vat-form-*` du PDF (période,
-provisoire, sections, totaux, avertissements), G33 côté catalogue. Contrôle à l'étape 0 : relire les types livrés
-par 83-1 et 83-2a et noter tout écart au Change Log, ligne lue citée.
+| Story | Ce que 83-2b en attend, sous ce nom (contrôle à l'étape 0, ligne lue citée au Change Log) | État |
+|---|---|---|
+| **83-1a** | `FormulaireTva` sérialisé en `camelCase` (`period { year, number, periodicity, calendarFrom, calendarTill, from, till, provisional }`, `method`, `consideration`, `roundPayableTo5ct`, `figures [{ box, amount }]`, `suppliesPerRate` et `acquisitions [{ box, category, rate, base, tax }]`, `totals { taxDue, inputTax, payable, payableRounded, acquisitionBase, acquisitionTax }`, `lines [… contributions [{ box, rate, part, amount }]]`, `warnings [{ code, lineId?, category?, date?, box?, expected?, found?, blocking }]`) ; `CHIFFRES_DU_FORMULAIRE`, `CHIFFRE_*` (400, 900, 910, 500, 510) ; `CodeAvertissementFormulaire::ALL` ; `MotifFormulaireIndisponible::ALL` | drafted (validation) |
+| **83-1b** | `GET /api/v1/vat-periods/{year}` (liste, AC-3) et `…/{period}/form` (AC-7), tous rôles ; `409 VAT_FORM_UNAVAILABLE` (`details.reason`, `details.method`), `404 VAT_PERIOD_NOT_FOUND`, `400 VALIDATION_ERROR` | drafted (validation) |
+| **83-2a** | `…/form/export?format=pdf\|csv` et son `Content-Disposition` ; clés `vat-form-*` (période, provisoire, sections, colonnes, totaux, titres d'avertissement `vat-form-warning-<suffixe>`, `vat-form-pdf-not-fileable`, `vat-form-payable-rounded`, `vat-form-acquisition-mixed-rates`) ; `cle_du_titre_d_avertissement` ; `CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE` (`kesh-report`) ; G33 (a) à (d) | drafted (validation P1) |
+| 81-1b | `formBoxLabel`, `vat-codes-box-<n>` | done |
+| 81-3 | `GET /vat-settings`, `periodicityLabel`, `considerationLabel`, `/settings/vat` | done |
+| 56-5 | `EntryLink.svelte`, `entryHref(entryId, lineId)` | done |
+| 83-3b, 83-5b | consomment les composants (AC-1, AC-6, AC-7), le repère de concordance (AC-11) et la place du bouton *XML* (AC-10) | aval |
+| 83-6 | pose la redirection de `/reports?tab=vat` vers `/vat` (83-6 AC-4) et achève le manuel | aval |
 
 ## Notes de version
 
@@ -246,3 +384,22 @@ Voir la fiche mère.
 ## Change Log
 
 - 2026-12-06 — Fiche créée (`drafted`) : 15 AC, choix C-2-8, C-2-9, C-2-13, C-2-15, C-2-16, question Q-2-3.
+- 2026-12-06 — **Validation P1** (passe complète, modèle A ; première passe) : **0 CRITICAL, 0 HIGH, 11 MEDIUM,
+  9 LOW**, tous de la rédaction d'origine (aucune remédiation antérieure). Lignes recontrôlées à la tête
+  `8b9957951`. Remédié dans la fiche : avertissements comptés **par avertissement** et clés en kebab
+  `vat-form-warning-<suffixe>` de 83-2a (C-2-21), et non « par code, nombre de lignes » ; renvoi aux lignes non
+  comptées réservé aux codes bloquants (un code non bloquant ne nomme pas de ligne non comptée), entrées par
+  avertissement avec lien d'écriture (attendu de 83-3b) ; détail d'une ligne 3xx/38x en deux colonnes et deux totaux
+  (base, impôt) au lieu d'une somme mêlée ; bornes des sections et totaux par constantes nommées gardées par G33 (e),
+  plus de seuil « < 300 » ni de composition des totaux (`vat-form-total-of` retirée) ; ligne non comptée sans
+  avertissement (base hors des jours inscrits) couverte par une mention unique (C-2-31) ; défaut quand aucune période
+  n'est disponible (TDFN, taux forfaitaire, reçues, non inscrit) et année d'adresse non réglée ; manuel : périodes
+  indisponibles et leurs motifs, TVA étrangère, factures non codées ; E2E déterministe (avertissement bloquant par
+  inscription reportée, codes retrouvés par genre et chiffre, étapes pour les captures 05 à 07, défaut calculé depuis
+  la date du jour) ; capture allemande retirée (langue d'installation, C-2-32) ; composants extensibles nommés
+  (C-2-30) ; chiffre d'acquisition à plusieurs taux : mention de la ligne unique du portail, sans calcul
+  côté écran (consigne « 383 agrégé », C-2-33). LOW remédiés : périodicité en kebab et libellés `periodicityLabel`/`considerationLabel` réemployés, règle
+  500/510 et arrondi en valeur absolue comme au PDF, `rate` comparé par valeur, tests d'aller-retour par exemples,
+  libellés de rôle, clés à variables, changement d'année, boutons d'export désactivés sur période indisponible,
+  dépendances 83-1a/83-1b/83-2a et redirection de 83-6 explicitées. Choix neufs C-2-30 à C-2-33 (numérotés au-delà des choix de 83-2a, dont la P2 a pris C-2-23 pendant cette passe ; C-2-9 précisé).
+  Incohérences relevées dans d'autres fiches (au rapport, non corrigées ici). Statut laissé `drafted`.
