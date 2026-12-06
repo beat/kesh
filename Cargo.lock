@@ -1977,6 +1977,7 @@ dependencies = [
  "kesh-reconciliation",
  "kesh-report",
  "kesh-seed",
+ "kesh-vat",
  "lettre",
  "pdfium-render",
  "percent-encoding",

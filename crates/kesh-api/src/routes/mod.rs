@@ -65,6 +65,7 @@ pub(crate) mod tx;
 pub mod users;
 pub mod vat;
 pub mod vat_codes;
+pub mod vat_periods;
 pub mod vat_settings;
 pub mod wise;
 pub mod wise_imports;

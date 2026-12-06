@@ -316,8 +316,9 @@ fn motif(reason: Option<&str>) -> Result<Option<String>, AppError> {
     }
 }
 
-/// L'année d'un chemin, de 1000 à 9999.
-fn annee_du_chemin(brut: &str) -> Result<i32, AppError> {
+/// L'année d'un chemin, de 1000 à 9999 ; sinon `400 VALIDATION_ERROR` qui nomme
+/// `year`. Réemployée par les routes des périodes de TVA (Story 83-1b).
+pub(crate) fn annee_du_chemin(brut: &str) -> Result<i32, AppError> {
     brut.parse::<i32>()
         .ok()
         .filter(|y| (1000..=9999).contains(y))

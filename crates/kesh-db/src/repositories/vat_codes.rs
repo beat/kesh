@@ -132,6 +132,35 @@ pub async fn find_by_id_for_company(
     .map_err(map_db_error)
 }
 
+/// Story 83-1b (AC-4, AC-6) — les codes d'une société parmi `ids`, **actifs ou
+/// non** (un code désactivé après coup garde ses lignes passées dans le
+/// décompte), triés par `id` ; un identifiant d'une autre société n'est pas
+/// rendu. Une liste vide ne fait aucune requête. Générique sur l'exécuteur.
+pub async fn find_by_ids_for_company<'e, E>(
+    executor: E,
+    company_id: i64,
+    ids: &[i64],
+) -> Result<Vec<VatCode>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let marques = std::iter::repeat_n("?", ids.len())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE company_id = ? AND id IN ({marques}) \
+         ORDER BY id"
+    );
+    let mut query = sqlx::query_as::<_, VatCode>(&sql).bind(company_id);
+    for id in ids {
+        query = query.bind(*id);
+    }
+    query.fetch_all(executor).await.map_err(map_db_error)
+}
+
 /// Les équivalences d'un code, triées par `id`.
 pub async fn equivalences_of_in_tx(
     tx: &mut Transaction<'_, MySql>,

@@ -23,6 +23,16 @@
 //! lecture SQL de `vat_rates` n'existe hors de ce fichier (garde
 //! `crates/kesh-api/tests/vat_rates_acces_garde.rs`).
 //!
+//! **Deux accès datés à un taux de catégorie, un seul prédicat** (Story 83-1b,
+//! C-1-17, C-1-21) : le **document** lit le taux actif à la date
+//! ([`find_for_category_at_date`], [`PorteeTaux::ALaDate`]) ; le **décompte**
+//! lit le taux tel qu'il était à la date, taux désactivé compris
+//! ([`find_for_category_at_date_historique`], [`PorteeTaux::Historique`]) — un
+//! taux désactivé après coup a pu servir à des écritures, que le formulaire de
+//! leur période doit toujours compter. Le fragment des dates n'est écrit qu'une
+//! fois : le prédicat `ALaDate` est `active = TRUE AND ` suivi de celui
+//! d'`Historique`. Les deux fonctions partagent un seul corps.
+//!
 //! **Lectures non datées restantes**, chacune avec son motif — aucune ne choisit
 //! ni ne contrôle le taux d'un document :
 //! - [`list_all_by_company`] : vue historique `?history=true` et export global ;
@@ -32,13 +42,18 @@
 //! - [`canonical_category_in_tx`] : graphie canonique d'une catégorie parmi les
 //!   taux de la société, actifs ou non, à l'enregistrement d'un code TVA
 //!   (tva1-1a) ;
+//! - [`historique_du_decompte`] : tous les taux d'une juridiction, actifs ou
+//!   non, pour reconnaître la diminution d'une vente ancienne au formulaire de
+//!   décompte (Story 83-1b, décision Q-1-8) — elle ne choisit le taux d'aucune
+//!   ligne ;
 //! - le décompte de contrôle de [`seed_default_swiss_rates_in_tx`].
 //!
 //! **La juridiction** (Story 81-1c, AC-3) : un taux porte `jurisdiction` (`CH`
 //! pour le décompte suisse). **Toute** lecture qui choisit, contrôle ou compare
 //! un taux prend une [`Juridiction`] et filtre `jurisdiction = ?` — l'accès aux
 //! taux se fait par `(juridiction, catégorie, date)` : [`find_for_category_at_date`]
-//! (le seul accès à un taux de catégorie, #395), [`list_valid_for_company`],
+//! (le document, #395) et [`find_for_category_at_date_historique`] (le décompte,
+//! Story 83-1b), [`historique_du_decompte`], [`list_valid_for_company`],
 //! [`rates_not_valid`], [`ensure_rates_valid`], [`key_exists_in_tx`] (clé
 //! `(company_id, jurisdiction, rate, valid_from)`), [`canonical_category_in_tx`],
 //! [`has_overlap_in_category`] (le non-chevauchement se juge par juridiction et
@@ -72,11 +87,30 @@ pub enum PorteeTaux {
     /// un taux futur est admis. Un article (choix C-2-3) et la liste par défaut
     /// de `GET /vat-rates` (tva1-1a).
     NonEchuAu(NaiveDate),
+    /// **Tel qu'il était à cette date**, actif ou non : `valid_from <= date <
+    /// valid_to`, sans `active = TRUE`. **Réservée au décompte de TVA** (Story
+    /// 83-1b, C-1-17) : un taux désactivé après coup (soft-delete, jamais de
+    /// suppression) garde ses écritures passées dans le formulaire de leur
+    /// période. La validation d'un document n'emploie jamais cette portée
+    /// ([`rates_not_valid`], [`list_valid_for_company`] et
+    /// [`find_for_category_at_date`] ne la reçoivent pas).
+    Historique(NaiveDate),
+}
+
+/// Le fragment des dates du prédicat daté (une date, liée deux fois) — **écrit
+/// une seule fois** : [`PREDICAT_A_LA_DATE`] et [`PREDICAT_HISTORIQUE`] le
+/// composent (Story 83-1b, C-1-21).
+macro_rules! fragment_des_dates {
+    () => {
+        "valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)"
+    };
 }
 
 /// Le prédicat daté, première forme (une date, liée deux fois).
-const PREDICAT_A_LA_DATE: &str =
-    "active = TRUE AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)";
+const PREDICAT_A_LA_DATE: &str = concat!("active = TRUE AND ", fragment_des_dates!());
+
+/// Le prédicat daté du décompte : le même fragment, sans `active = TRUE`.
+const PREDICAT_HISTORIQUE: &str = fragment_des_dates!();
 
 /// Le prédicat daté, seconde forme (un jour, lié une fois).
 const PREDICAT_NON_ECHU_AU: &str = "active = TRUE AND (valid_to IS NULL OR ? < valid_to)";
@@ -86,7 +120,7 @@ impl PorteeTaux {
     /// toute méthode `date` sans argument, la forme du jour tiré d'un instant).
     pub fn jour(self) -> NaiveDate {
         match self {
-            Self::ALaDate(d) | Self::NonEchuAu(d) => d,
+            Self::ALaDate(d) | Self::NonEchuAu(d) | Self::Historique(d) => d,
         }
     }
 
@@ -95,6 +129,7 @@ impl PorteeTaux {
         match self {
             Self::ALaDate(d) => (PREDICAT_A_LA_DATE, vec![d, d]),
             Self::NonEchuAu(d) => (PREDICAT_NON_ECHU_AU, vec![d]),
+            Self::Historique(d) => (PREDICAT_HISTORIQUE, vec![d, d]),
         }
     }
 }
@@ -262,10 +297,67 @@ pub async fn find_for_category_at_date<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let (predicat, dates) = PorteeTaux::ALaDate(date).predicat();
+    taux_de_categorie(
+        executor,
+        company_id,
+        jurisdiction,
+        category,
+        PorteeTaux::ALaDate(date),
+    )
+    .await
+}
+
+/// Story 83-1b (AC-5, C-1-17) — **le** taux d'une catégorie **tel qu'il était**
+/// à une date, taux désactivé compris : l'accès du **décompte de TVA**, jamais
+/// celui d'un document.
+///
+/// Prédicat de [`PorteeTaux::Historique`], même corps que
+/// [`find_for_category_at_date`]. Le non-chevauchement ne se contrôle qu'entre
+/// taux actifs ([`has_overlap_in_category`]) : un taux désactivé peut en
+/// chevaucher un actif ; l'actif l'emporte, puis le plus récent (`ORDER BY
+/// active DESC, id DESC`), d'où une lecture déterministe.
+pub async fn find_for_category_at_date_historique<'e, E>(
+    executor: E,
+    company_id: i64,
+    jurisdiction: Juridiction,
+    category: &str,
+    date: NaiveDate,
+) -> Result<Option<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    taux_de_categorie(
+        executor,
+        company_id,
+        jurisdiction,
+        category,
+        PorteeTaux::Historique(date),
+    )
+    .await
+}
+
+/// Le corps commun des deux accès datés à un taux de catégorie : la requête,
+/// ses liaisons et `jurisdiction = ?` ne s'écrivent qu'ici ; seuls la portée et
+/// l'ordre diffèrent (l'ordre ne sert qu'à l'historique, l'accès du document
+/// étant déterministe par le non-chevauchement des taux actifs).
+async fn taux_de_categorie<'e, E>(
+    executor: E,
+    company_id: i64,
+    jurisdiction: Juridiction,
+    category: &str,
+    portee: PorteeTaux,
+) -> Result<Option<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let ordre = match portee {
+        PorteeTaux::Historique(_) => " ORDER BY active DESC, id DESC",
+        PorteeTaux::ALaDate(_) | PorteeTaux::NonEchuAu(_) => "",
+    };
+    let (predicat, dates) = portee.predicat();
     let sql = format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
-         WHERE company_id = ? AND jurisdiction = ? AND category = ? AND {predicat} LIMIT 1"
+         WHERE company_id = ? AND jurisdiction = ? AND category = ? AND {predicat}{ordre} LIMIT 1"
     );
     let mut query = sqlx::query_as::<_, VatRate>(&sql)
         .bind(company_id)
@@ -275,6 +367,31 @@ where
         query = query.bind(d);
     }
     query.fetch_optional(executor).await.map_err(map_db_error)
+}
+
+/// Story 83-1b (décision Q-1-8) — tous les taux d'une juridiction, **actifs ou
+/// non**, triés par catégorie puis début de validité : l'historique dont le
+/// formulaire de décompte se sert pour reconnaître la diminution d'une vente
+/// d'une période ancienne (`EntreeFormulaire::historique_des_taux`). Elle ne
+/// choisit le taux d'aucune ligne (les taux des lignes passent par
+/// [`find_for_category_at_date_historique`]).
+pub async fn historique_du_decompte<'e, E>(
+    executor: E,
+    company_id: i64,
+    jurisdiction: Juridiction,
+) -> Result<Vec<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_as::<_, VatRate>(&format!(
+        "SELECT {VAT_RATE_COLS} FROM vat_rates WHERE company_id = ? AND jurisdiction = ? \
+         ORDER BY category, valid_from, id"
+    ))
+    .bind(company_id)
+    .bind(jurisdiction.as_str())
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Story tva1-1a (déplacée ici par la tva1-2a, AC-12) — une clé `(company_id,
@@ -612,8 +729,23 @@ pub async fn seed_default_swiss_rates(pool: &MySqlPool, company_id: i64) -> Resu
 
 #[cfg(test)]
 mod tests {
-    use super::DEFAULT_SWISS_RATES;
+    use super::{DEFAULT_SWISS_RATES, PorteeTaux};
+    use chrono::NaiveDate;
     use kesh_core::accounting::vat_codes::TAUX_SUISSES_2018_2023;
+
+    /// Story 83-1b (AC-5, C-1-21) — le prédicat du document est celui du
+    /// décompte précédé de `active = TRUE AND ` : le fragment des dates n'est
+    /// écrit qu'une fois, et les deux portées lient la même date deux fois.
+    #[test]
+    fn le_predicat_du_document_est_celui_du_decompte_plus_actif() {
+        let d = NaiveDate::from_ymd_opt(2024, 3, 1).unwrap();
+        let (document, dates_document) = PorteeTaux::ALaDate(d).predicat();
+        let (decompte, dates_decompte) = PorteeTaux::Historique(d).predicat();
+        assert_eq!(document, format!("active = TRUE AND {decompte}"));
+        assert!(!decompte.contains("active"), "{decompte}");
+        assert_eq!(dates_document, dates_decompte);
+        assert_eq!(PorteeTaux::Historique(d).jour(), d);
+    }
 
     /// Forme LaTeX d'un taux en centièmes de pour-cent : `810` → `8.1\%`, `0` → `0\%`.
     fn forme_latex(centiemes: i64) -> String {

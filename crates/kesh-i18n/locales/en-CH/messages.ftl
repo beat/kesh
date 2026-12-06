@@ -5257,3 +5257,11 @@ journal-entries-vat-warning-amount-deviation = Line { $line }: expected VAT { $e
 journal-entries-vat-warning-rate-missing-at-date = Line { $line }: no rate of category { $category } at this date
 journal-entries-vat-role-tax = VAT
 journal-entries-vat-entry-base = Declared base { $amount }
+
+## Story 83-1b (Epic 83) — the VAT return form: API refusals
+## (`409 VAT_FORM_UNAVAILABLE`, one message per reason; `404 VAT_PERIOD_NOT_FOUND`).
+error-vat-form-unavailable-year-not-set = This year is not set up in the VAT settings: set its method and periodicity before reading its return.
+error-vat-form-unavailable-not-registered = No day of this period is covered by an entry in the register of taxable persons: there is no return to prepare.
+error-vat-form-unavailable-method-not-served = The return form is served for the effective method only: the method set for this year is not supported yet.
+error-vat-form-unavailable-consideration-not-served = The return form is served on agreed consideration only: returns on received consideration are not supported yet.
+error-vat-period-not-found = This VAT period does not exist for the year’s periodicity.

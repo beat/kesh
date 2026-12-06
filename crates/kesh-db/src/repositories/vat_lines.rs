@@ -21,6 +21,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
+use kesh_core::accounting::vat_form::CodeDuFormulaire;
 use kesh_core::accounting::vat_lines::{
     self as core_vat_lines, AvertissementTva, CodeAvertissementTva, CodeLu, EntreeProposition,
     LigneACoder, Proposition, TauxALaDate,
@@ -58,6 +59,35 @@ pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
         methods: c.methods(),
         active: c.active,
         deductible_pct: c.deductible_pct,
+    })
+}
+
+/// Story 83-1b (AC-6, C-1a-12, C-1a-16) — ce que le formulaire de décompte lit
+/// d'un code : [`code_lu`], et en plus l'identifiant, le code court, le libellé
+/// et le chiffre fixe. **Seule construction** de `CodeDuFormulaire` hors des
+/// tests ; fonction pure.
+///
+/// Le chiffre fixe se convertit par [`VatCode::form_box_u16`], sans seconde
+/// conversion : une colonne `form_box` posée que la conversion ne rend pas (la
+/// base la borne de 100 à 999, `chk_vat_codes_form_box`) est un
+/// [`DbError::Invariant`], jamais un code sans chiffre fixe — sans quoi la
+/// ligne retomberait au chiffre déduit du taux, sans le dire.
+pub fn code_du_formulaire(c: &VatCode) -> Result<CodeDuFormulaire, DbError> {
+    let form_box = match c.form_box {
+        None => None,
+        Some(brut) => Some(c.form_box_u16().ok_or_else(|| {
+            DbError::Invariant(format!(
+                "vat_codes {} : chiffre fixe hors bornes {brut}",
+                c.id
+            ))
+        })?),
+    };
+    Ok(CodeDuFormulaire {
+        id: c.id,
+        code: c.code.clone(),
+        label: c.label.clone(),
+        form_box,
+        lu: code_lu(c)?,
     })
 }
 

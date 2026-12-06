@@ -160,3 +160,6 @@ kesh-qrbill = { path = "../kesh-qrbill", features = ["test-support"] }
 # Fonctionnalité de dev-dépendance : hors de `cargo build --release -p kesh-api`
 # (résolveur 3 ; garde `la_feature_de_test_n_entre_pas_en_production`).
 kesh-core = { path = "../kesh-core", features = ["test-support"] }
+# Story 83-1b (AC-9) — `kesh_vat::tax::merge_acquisitions` dans le test de bout en bout des
+# acquisitions à deux taux (`tests/vat_form_e2e.rs`). Crate du dépôt, déjà au Cargo.lock.
+kesh-vat = { path = "../kesh-vat" }

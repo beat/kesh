@@ -1370,6 +1370,16 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-settings/status",
             get(routes::vat_settings::get_vat_status),
         )
+        // Story 83-1b : les périodes de TVA d'une année et le formulaire de
+        // décompte de chacune (tout rôle, clés d'API comprises ; lecture seule).
+        .route(
+            "/api/v1/vat-periods/{year}",
+            get(routes::vat_periods::get_vat_periods),
+        )
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/form",
+            get(routes::vat_periods::get_vat_period_form),
+        )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
         .route(
