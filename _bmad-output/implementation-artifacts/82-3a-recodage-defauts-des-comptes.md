@@ -1,6 +1,6 @@
 # Story 82-3a : Recodage — les codes TVA par défaut proposés pour les comptes
 
-Status: review
+Status: done
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -1113,3 +1113,10 @@ base de démonstration de l'E2E ; les autres images du dossier viennent des spec
   laissé (choix C-82-3a-rp3-1 : ne pas retoucher le chemin du `PUT` pour une redondance sans effet). Boucle de revue
   close sur le fond : P1 0/0/2/5 → P2 0/0/1/4 → P3 ciblée 0/0/0/2. Gates du dernier commit de code à rejouer (la
   session utilisateur de la station est tombée pendant la remédiation P2 : `mem-guard` ne peut plus poser de plafond).
+- 2026-12-06 — **Gates de fin de story** (orchestrateur). Au commit `f0a2d3b71` : clippy `-D warnings` vert ;
+  nextest complète (place 2, base remise à zéro) **7972 passés, 1 échec, 20 ignorés** — l'échec,
+  `audit_acteur_garde::chaque_acteur_sans_cle_de_la_production_est_inventorie_site_par_site`, venait du renommage de
+  `update_in_tx` en `update_in_tx_selon` (revue P2) : la table `SITES` est mise à jour (`fe5cbb7bc`, test seul). La
+  vérification du frontend et de l'E2E de la page est **reportée au gate d'intégration de l'epic** qui suit la fusion
+  (reprise de 81-5a), pour ne pas doubler les runs lourds sur une station à mémoire critique (C-82-0-14). Statut :
+  **`done`**.
