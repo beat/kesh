@@ -598,7 +598,6 @@ fn avertissements_du_groupe(
             });
         }
     };
-    let centime = dec!(0.01);
     let base_des_lignes = montant(bases.iter().copied());
     if impots.is_empty() {
         // Groupe imposable sans ligne de TVA, en effective : la TVA oubliée.
@@ -618,7 +617,7 @@ fn avertissements_du_groupe(
             l,
             tva_attendue(base, taux, pct(est_cote_impot_prealable(l.role))),
             montant([*l]),
-            centime,
+            tolerance_base_par_taux(1),
         );
     }
     // Les autres à la somme des lignes de base, **côté par côté** (revue de
@@ -627,7 +626,7 @@ fn avertissements_du_groupe(
     // Une acquisition porte les deux côtés, de sens opposés : leur somme
     // vaudrait zéro, et deux attendus différents dès que la part déductible
     // est inférieure à 100 %.
-    let n = Decimal::from(bases.len().max(1));
+    let tolerance = tolerance_base_par_taux(bases.len());
     for cote_prealable in [false, true] {
         let cote: Vec<&LigneACoder> = impots
             .iter()
@@ -641,7 +640,7 @@ fn avertissements_du_groupe(
                 premiere,
                 tva_attendue(base_des_lignes, taux, pct(cote_prealable)),
                 montant(cote.iter().copied()),
-                centime * n,
+                tolerance,
             );
         }
     }
@@ -727,6 +726,14 @@ pub fn controler_lignes(
 pub fn scinder_tva(montant: Decimal, deductible_pct: Decimal) -> (Decimal, Decimal) {
     let deductible = line_vat_amount(montant, deductible_pct);
     (deductible, montant - deductible)
+}
+
+/// L'écart admis entre une TVA et son attendu base × taux : un centime par ligne
+/// de base (au moins un). **Seule** écriture de la tolérance : l'avertissement
+/// base × taux et le formulaire (Story 83-1a, taux d'une diminution, Q-1-8) la
+/// lisent.
+pub fn tolerance_base_par_taux(lignes_de_base: usize) -> Decimal {
+    dec!(0.01) * Decimal::from(lignes_de_base.max(1))
 }
 
 /// L'attendu de l'avertissement base × taux (AC-5) : [`line_vat_amount`]`(base,

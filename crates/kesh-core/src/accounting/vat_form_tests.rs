@@ -12,8 +12,8 @@ use rust_decimal_macros::dec;
 use super::*;
 use crate::accounting::juridiction::Juridiction;
 use crate::accounting::vat_form_generateur::{
-    CATEGORIE_MAISON, CODE_ABSENT, JEUX_DES_PROPRIETES, code_de_fixture, juridiction_etrangere,
-    ligne_de_fixture, reglage_effectif, taux_des_lignes, tirer_entree,
+    CATEGORIE_MAISON, CODE_ABSENT, JEUX_DES_PROPRIETES, code_de_fixture, historique_suisse,
+    juridiction_etrangere, ligne_de_fixture, reglage_effectif, taux_des_lignes, tirer_entree,
 };
 use crate::accounting::vat_settings::{StatutTva, couverture, plage_dans, statut_a_la_date};
 
@@ -90,6 +90,7 @@ fn entree(
         lignes,
         codes,
         taux,
+        historique_des_taux: historique_suisse(),
         aujourd_hui: d(2030, 1, 1),
     }
 }
@@ -772,6 +773,118 @@ fn diminutions_au_235() {
     );
     let bases: Decimal = f.supplies_per_rate.iter().map(|l| l.base).sum();
     assert_eq!(ch(&f, 299), bases);
+}
+
+/// Décision Q-1-3 : une remise sur une exportation porte le code de la vente
+/// diminuée, au débit ; elle réduit le 200 et le 220, jamais le 235.
+#[test]
+fn remise_sur_une_exportation_reduit_200_et_220_jamais_235() {
+    let codes = vec![c(1, Sale, Some(220), None)];
+    let f = calcul(
+        an_2024(),
+        codes,
+        vec![
+            base(1, 1, d(2024, 2, 1), 1, dec!(0), dec!(1000)),
+            base(2, 2, d(2024, 5, 1), 1, dec!(100), dec!(0)),
+        ],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(200, dec!(900)), (220, dec!(900)), (289, dec!(900))])
+    );
+    assert_eq!(ch(&f, 235), dec!(0));
+    assert_eq!(ch(&f, 299), dec!(0));
+}
+
+/// Décision Q-1-8 : la diminution, en 2024, d'une vente de 2023 compte au
+/// chiffre et au taux anciens (302 à 7,7 %), que le formulaire de 2024 porte
+/// encore — code imposable, code de diminution et groupe à base déclarée.
+#[test]
+fn diminution_d_une_vente_ancienne_au_chiffre_et_au_taux_anciens() {
+    let jour = d(2024, 3, 1);
+    let codes = vec![
+        c(1, Sale, None, Some("normal")),
+        c(2, Sale, Some(235), Some("normal")),
+    ];
+    let f = calcul(
+        an_2024(),
+        codes,
+        vec![
+            base(1, 1, jour, 1, dec!(1000), dec!(0)),
+            tax(2, 1, jour, 1, dec!(77), dec!(0), AccountRole::VatPayable),
+            base(3, 2, jour, 2, dec!(500), dec!(0)),
+            tax(4, 2, jour, 2, dec!(38.5), dec!(0), AccountRole::VatPayable),
+            avec_base_declaree(
+                tax(5, 3, jour, 1, dec!(15.4), dec!(0), AccountRole::VatPayable),
+                dec!(200),
+            ),
+        ],
+    );
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, 302),
+        vec![(dec!(7.7), dec!(-1700), dec!(-130.9))]
+    );
+    assert!(par_taux(&f.supplies_per_rate, 303).is_empty());
+    assert_eq!(ch(&f, 235), dec!(1700));
+    assert_eq!(ch(&f, 299), dec!(-1700));
+    assert_eq!(f.totals.tax_due, dec!(-130.9));
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+}
+
+/// Q-1-8 : sans TVA, à la TVA du taux de la date, hors de la tolérance, au
+/// crédit (une vente, non une diminution) ou sans historique, la ligne garde le
+/// chiffre et le taux de la date.
+#[test]
+fn diminution_au_chiffre_de_la_date_sinon() {
+    let jour = d(2024, 3, 1);
+    let codes = vec![c(1, Sale, None, Some("normal"))];
+    let lignes = vec![
+        // TVA au taux de la date.
+        base(1, 1, jour, 1, dec!(1000), dec!(0)),
+        tax(2, 1, jour, 1, dec!(81), dec!(0), AccountRole::VatPayable),
+        // Sans TVA.
+        base(3, 2, jour, 1, dec!(100), dec!(0)),
+        // Hors de la tolérance d'un centime par ligne de base.
+        base(4, 3, jour, 1, dec!(1000), dec!(0)),
+        tax(5, 3, jour, 1, dec!(76.98), dec!(0), AccountRole::VatPayable),
+        // Une vente au crédit, TVA à l'ancien taux : pas une diminution.
+        base(6, 4, jour, 1, dec!(0), dec!(1000)),
+        tax(7, 4, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+    ];
+    let f = calcul(an_2024(), codes.clone(), lignes);
+    assert!(par_taux(&f.supplies_per_rate, 302).is_empty());
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, 303),
+        vec![(dec!(8.1), dec!(-1100), dec!(-80.98))]
+    );
+    // Dans la tolérance (un centime) : chiffre ancien.
+    let f = calcul(
+        an_2024(),
+        codes.clone(),
+        vec![
+            base(1, 1, jour, 1, dec!(1000), dec!(0)),
+            tax(2, 1, jour, 1, dec!(76.99), dec!(0), AccountRole::VatPayable),
+        ],
+    );
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, 302),
+        vec![(dec!(7.7), dec!(-1000), dec!(-76.99))]
+    );
+    // Sans historique des taux : chiffre et taux de la date.
+    let mut e = entree(
+        an_2024(),
+        codes,
+        vec![
+            base(1, 1, jour, 1, dec!(1000), dec!(0)),
+            tax(2, 1, jour, 1, dec!(77), dec!(0), AccountRole::VatPayable),
+        ],
+    );
+    e.historique_des_taux.clear();
+    let f = calculer_formulaire(&e);
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, 303),
+        vec![(dec!(8.1), dec!(-1000), dec!(-77))]
+    );
 }
 
 #[test]
@@ -1690,6 +1803,16 @@ fn le_generateur_couvre_chaque_cas() {
                 }
             }
         }
+        // Une diminution, en 2024, d'une vente ancienne (Q-1-8).
+        let f = calculer_formulaire(&e);
+        if f.lines.iter().any(|l| {
+            l.entry_date.year() == 2024
+                && l.contributions
+                    .iter()
+                    .any(|c| c.rate.is_some() && c.chiffre == 302)
+        }) {
+            autres.insert("diminution d'une vente ancienne");
+        }
         if groupes_tva.values().any(|&n| n >= 2) {
             autres.insert("deux lignes de TVA dans un groupe");
         }
@@ -1737,6 +1860,7 @@ fn le_generateur_couvre_chaque_cas() {
         "jour non inscrit",
         "deux lignes de TVA dans un groupe",
         "plusieurs bases",
+        "diminution d'une vente ancienne",
     ] {
         assert!(autres.contains(c), "cas jamais tiré : {c}");
     }

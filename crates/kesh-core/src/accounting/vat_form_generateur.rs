@@ -22,9 +22,11 @@ use rust_decimal::Decimal;
 
 use crate::accounting::balance::Journal;
 use crate::accounting::juridiction::Juridiction;
+use crate::accounting::vat::line_vat_amount;
 use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use crate::accounting::vat_form::{
-    CodeDuFormulaire, EntreeFormulaire, LigneCodeeLue, PeriodeCalendaire, TauxParDate,
+    CodeDuFormulaire, EntreeFormulaire, LigneCodeeLue, PeriodeCalendaire, TauxHistorique,
+    TauxParDate,
 };
 use crate::accounting::vat_lines::{CodeLu, VatLineRole};
 use crate::accounting::vat_settings::{
@@ -151,18 +153,38 @@ pub fn catalogue_de_codes() -> Vec<CodeDuFormulaire> {
 /// Un identifiant de code absent de tout catalogue (invariant de lecture rompu).
 pub const CODE_ABSENT: i64 = 9_999;
 
-/// Le taux suisse de fixture d'une catégorie à une date (`None` hors des trois
-/// catégories de la table) : les taux en vigueur jusqu'au 31.12.2023 puis depuis
-/// le 1.1.2024.
+/// L'historique suisse de fixture des trois catégories de la table : les taux en
+/// vigueur du 1.1.2018 au 31.12.2023, puis depuis le 1.1.2024.
+pub fn historique_suisse() -> Vec<TauxHistorique> {
+    let mut v = Vec::new();
+    for (categorie, avant, depuis) in [
+        ("normal", Decimal::new(77, 1), Decimal::new(81, 1)),
+        ("reduced", Decimal::new(25, 1), Decimal::new(26, 1)),
+        ("special", Decimal::new(37, 1), Decimal::new(38, 1)),
+    ] {
+        v.push(TauxHistorique {
+            categorie: categorie.to_string(),
+            du: d(2018, 1, 1),
+            au: Some(d(2023, 12, 31)),
+            taux: avant,
+        });
+        v.push(TauxHistorique {
+            categorie: categorie.to_string(),
+            du: d(2024, 1, 1),
+            au: None,
+            taux: depuis,
+        });
+    }
+    v
+}
+
+/// Le taux suisse de fixture d'une catégorie à une date, lu dans
+/// [`historique_suisse`] (`None` hors de ses catégories et de ses dates).
 pub fn taux_suisse(categorie: &str, date: NaiveDate) -> Option<Decimal> {
-    let apres = date >= d(2024, 1, 1);
-    let (avant, depuis) = match categorie {
-        "normal" => (Decimal::new(77, 1), Decimal::new(81, 1)),
-        "reduced" => (Decimal::new(25, 1), Decimal::new(26, 1)),
-        "special" => (Decimal::new(37, 1), Decimal::new(38, 1)),
-        _ => return None,
-    };
-    Some(if apres { depuis } else { avant })
+    historique_suisse()
+        .into_iter()
+        .find(|h| h.categorie == categorie && h.du <= date && h.au.is_none_or(|au| date <= au))
+        .map(|h| h.taux)
 }
 
 /// La table des taux d'une entrée : pour chaque ligne dont le code porte une
@@ -325,6 +347,44 @@ pub fn tirer_groupe(
     v
 }
 
+/// Un groupe de diminution d'une vente d'une période ancienne (Q-1-8) : base au
+/// débit, et TVA au débit au taux suisse du 31.12.2023 (celui de la vente
+/// diminuée), quelle que soit la date de l'écriture.
+pub fn groupe_de_diminution_ancienne(
+    prochain_id: &mut i64,
+    entry_id: i64,
+    date: NaiveDate,
+    vat_code_id: i64,
+    categorie: &str,
+    montant: Decimal,
+) -> Vec<LigneCodeeLue> {
+    let taux_ancien = taux_suisse(categorie, d(2023, 12, 31)).unwrap_or_default();
+    let impot = line_vat_amount(montant, taux_ancien);
+    let base = ligne_de_fixture(
+        *prochain_id + 1,
+        entry_id,
+        date,
+        vat_code_id,
+        VatLineRole::Base,
+        1,
+        montant,
+        Decimal::ZERO,
+    );
+    let mut tva = ligne_de_fixture(
+        *prochain_id + 2,
+        entry_id,
+        date,
+        vat_code_id,
+        VatLineRole::Tax,
+        1,
+        impot,
+        Decimal::ZERO,
+    );
+    tva.account_role = Some(AccountRole::VatPayable);
+    *prochain_id += 2;
+    vec![base, tva]
+}
+
 /// Les jeux d'inscriptions tirés : couvrante, commencée en cours de période,
 /// radiée en cours de période, deux inscriptions séparées d'un trou, aucune.
 pub fn tirer_inscriptions(rng: &mut Lcg) -> Vec<Inscription> {
@@ -363,14 +423,29 @@ pub fn tirer_entree(graine: u64) -> EntreeFormulaire {
             tirer_code(&mut rng, &catalogue).id
         };
         let groupe = 1 + rng.entre(2) as i16;
-        lignes.extend(tirer_groupe(
-            &mut rng,
-            &mut prochain_id,
-            entry_id,
-            date,
-            code_id,
-            groupe,
-        ));
+        let categorie = catalogue
+            .iter()
+            .find(|c| c.id == code_id && c.lu.kind == VatCodeKind::Sale)
+            .and_then(|c| c.lu.rate_category.clone());
+        match categorie {
+            // Diminution d'une vente d'une période ancienne (Q-1-8).
+            Some(cat) if rng.chance(15) => lignes.extend(groupe_de_diminution_ancienne(
+                &mut prochain_id,
+                entry_id,
+                date,
+                code_id,
+                &cat,
+                tirer_montant(&mut rng),
+            )),
+            _ => lignes.extend(tirer_groupe(
+                &mut rng,
+                &mut prochain_id,
+                entry_id,
+                date,
+                code_id,
+                groupe,
+            )),
+        }
     }
     lignes.truncate(cible);
     let codes: HashMap<i64, CodeDuFormulaire> = catalogue.into_iter().map(|c| (c.id, c)).collect();
@@ -401,6 +476,7 @@ pub fn tirer_entree(graine: u64) -> EntreeFormulaire {
         lignes,
         codes,
         taux,
+        historique_des_taux: historique_suisse(),
         aujourd_hui: d(2024, 3, 15),
     }
 }

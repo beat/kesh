@@ -43,7 +43,9 @@ use serde::{Serialize, Serializer};
 use crate::accounting::balance::Journal;
 use crate::accounting::vat_chiffres::{VERSIONS_DES_CHIFFRES, chiffre_du_code, version_a_la_date};
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
-use crate::accounting::vat_lines::{CodeLu, VatLineRole, est_cote_impot_prealable};
+use crate::accounting::vat_lines::{
+    CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_base_par_taux, tva_attendue,
+};
 use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, VatConsideration, VatPeriodicity,
     inscription_a_la_date,
@@ -442,6 +444,19 @@ pub struct CodeDuFormulaire {
 /// date.
 pub type TauxParDate = HashMap<(String, NaiveDate), Option<Decimal>>;
 
+/// Un taux suisse d'une catégorie et sa période de validité (bornes incluses ;
+/// `au` = `None` pour le taux en vigueur), rempli par la lecture depuis les taux
+/// `CH`. L'historique sert à reconnaître la diminution d'une vente d'une période
+/// ancienne (décision Q-1-8, C-1a-14).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TauxHistorique {
+    pub categorie: String,
+    pub du: NaiveDate,
+    pub au: Option<NaiveDate>,
+    /// Le taux, en pourcent.
+    pub taux: Decimal,
+}
+
 /// L'entrée du calcul : tout ce qu'il lit, assemblé par l'appelant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntreeFormulaire {
@@ -457,6 +472,8 @@ pub struct EntreeFormulaire {
     pub codes: HashMap<i64, CodeDuFormulaire>,
     /// Les taux à la date des lignes.
     pub taux: TauxParDate,
+    /// Tous les taux suisses, d'hier et d'aujourd'hui (Q-1-8).
+    pub historique_des_taux: Vec<TauxHistorique>,
     /// La date du jour (jamais lue ici : donnée par l'appelant).
     pub aujourd_hui: NaiveDate,
 }
@@ -824,6 +841,8 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
         .map(|l| (l.entry_id, l.vat_group))
         .collect();
 
+    let ventes_anciennes = ventes_anciennes_des_groupes(e);
+
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     let mut fixes: BTreeMap<u16, Decimal> = BTreeMap::new();
@@ -862,8 +881,12 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
             lines.push(ligne_du_formulaire(l, code.code.clone(), Vec::new()));
             continue;
         }
-        let groupe_a_une_base = groupes_avec_base.contains(&(l.entry_id, l.vat_group));
-        let contributions = match contributions_de_ligne(l, code, &e.taux, groupe_a_une_base) {
+        let cle = (l.entry_id, l.vat_group);
+        let groupe = Groupe {
+            a_une_base: groupes_avec_base.contains(&cle),
+            vente_ancienne: ventes_anciennes.get(&cle).copied(),
+        };
+        let contributions = match contributions_de_ligne(l, code, &e.taux, groupe) {
             Ok(comptee) => {
                 if comptee.base_declaree_ignoree {
                     warnings.push(AvertissementFormulaire::de_ligne(
@@ -1060,13 +1083,129 @@ fn contributions_de_vente(
     v
 }
 
+/// Ce que le calcul d'une ligne sait de son groupe `(entry_id, vat_group)`.
+#[derive(Debug, Clone, Copy)]
+struct Groupe {
+    /// Le groupe porte une ligne de base (sa base déclarée ne compte pas, AC-4).
+    a_une_base: bool,
+    /// Le chiffre et le taux anciens d'un groupe de diminution d'une vente d'une
+    /// période ancienne ([`ventes_anciennes_des_groupes`]).
+    vente_ancienne: Option<(u16, Decimal)>,
+}
+
+/// Les groupes de **diminution d'une vente d'une période ancienne** (décision
+/// Q-1-8, C-1a-14) et leur chiffre et taux anciens.
+///
+/// Un groupe d'un code de vente `CH` à catégorie (chiffre déduit, 205 ou 235)
+/// dont la base nette est **au débit** et qui porte une TVA : si cette TVA ne
+/// correspond pas au taux à la date et correspond (à la tolérance de 81-4b, un
+/// centime par ligne de base, [`tolerance_base_par_taux`]) à un taux antérieur
+/// de la catégorie dont le chiffre de vente est encore porté par la version du
+/// formulaire à la date de l'écriture ([`VersionDesChiffres::porte_la_vente_ancienne`]),
+/// toutes les lignes du groupe comptent à ce chiffre et à ce taux. Sinon, chiffre
+/// et taux de la date. La décision se prend **par groupe** sur ses sommes : elle
+/// ne joint aucune ligne de base à une ligne de TVA (rien ne se multiplie).
+///
+/// [`VersionDesChiffres::porte_la_vente_ancienne`]: crate::accounting::vat_chiffres::VersionDesChiffres::porte_la_vente_ancienne
+fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u16, Decimal)> {
+    #[derive(Default)]
+    struct Sommes {
+        date: Option<NaiveDate>,
+        categorie: Option<String>,
+        base: Decimal,
+        lignes_de_base: usize,
+        declaree: Decimal,
+        lignes_declarees: usize,
+        impot: Decimal,
+    }
+    let mut groupes: BTreeMap<(i64, i16), Sommes> = BTreeMap::new();
+    for l in &e.lignes {
+        if l.vat_role.is_deferred() {
+            continue;
+        }
+        let Some(code) = e.codes.get(&l.vat_code_id) else {
+            continue;
+        };
+        let a_un_chiffre_par_taux = matches!(
+            code.form_box,
+            None | Some(CHIFFRE_OPTION) | Some(CHIFFRE_DIMINUTIONS)
+        );
+        if !code.lu.jurisdiction.est_suisse()
+            || code.lu.kind != VatCodeKind::Sale
+            || !a_un_chiffre_par_taux
+        {
+            continue;
+        }
+        let Some(categorie) = code.lu.rate_category.clone() else {
+            continue;
+        };
+        let s = groupes.entry((l.entry_id, l.vat_group)).or_default();
+        s.date = Some(l.entry_date);
+        s.categorie = Some(categorie);
+        let net = l.credit - l.debit;
+        if l.vat_role == VatLineRole::Base {
+            s.base += net;
+            s.lignes_de_base += 1;
+        } else {
+            s.impot += net;
+            if let Some(b) = l.vat_base_amount {
+                s.declaree += if l.credit > l.debit { b } else { -b };
+                s.lignes_declarees += 1;
+            }
+        }
+    }
+    let mut sortie = HashMap::new();
+    for (cle, s) in groupes {
+        let (Some(date), Some(categorie)) = (s.date, s.categorie) else {
+            continue;
+        };
+        let (base, lignes) = if s.lignes_de_base > 0 {
+            (s.base, s.lignes_de_base)
+        } else {
+            (s.declaree, s.lignes_declarees)
+        };
+        if base >= Decimal::ZERO || s.impot.is_zero() {
+            continue;
+        }
+        let Some(version) = version_a_la_date(date) else {
+            continue;
+        };
+        let tolerance = tolerance_base_par_taux(lignes);
+        let correspond =
+            |taux: Decimal| (tva_attendue(-base, taux, None) + s.impot).abs() <= tolerance;
+        if e.taux
+            .get(&(categorie.clone(), date))
+            .copied()
+            .flatten()
+            .is_some_and(correspond)
+        {
+            continue;
+        }
+        let mut anciens: Vec<&TauxHistorique> = e
+            .historique_des_taux
+            .iter()
+            .filter(|h| h.categorie == categorie && h.au.is_some_and(|au| au < date))
+            .collect();
+        anciens.sort_by_key(|h| Reverse(h.du));
+        let trouve = anciens.into_iter().find_map(|h| {
+            let chiffre = version_a_la_date(h.au?)?.chiffre_de_vente(&categorie)?;
+            (version.porte_la_vente_ancienne(chiffre) && correspond(h.taux))
+                .then_some((chiffre, h.taux))
+        });
+        if let Some(t) = trouve {
+            sortie.insert(cle, t);
+        }
+    }
+    sortie
+}
+
 /// Ce qu'apporte une ligne `CH` d'un jour inscrit, de rôle `base` ou `tax`
 /// (tableau de l'AC-9), ou l'avertissement bloquant qui la nomme.
 fn contributions_de_ligne(
     l: &LigneCodeeLue,
     code: &CodeDuFormulaire,
     taux: &TauxParDate,
-    groupe_a_une_base: bool,
+    groupe: Groupe,
 ) -> Result<Comptee, AvertissementFormulaire> {
     use CodeAvertissementFormulaire as C;
     let non_resolu = || AvertissementFormulaire::de_ligne(C::BoxUnresolved, l.line_id);
@@ -1109,14 +1248,21 @@ fn contributions_de_ligne(
                 // (C-1a-3).
                 let chiffre = chiffre_du_code(VatCodeKind::Sale, fixe, categorie, date)
                     .ok_or_else(non_resolu)?;
-                let chiffre_par_taux = if fixe.is_some() {
-                    version_a_la_date(date)
-                        .and_then(|v| categorie.and_then(|c| v.chiffre_de_vente(c)))
-                        .ok_or_else(non_resolu)?
-                } else {
-                    chiffre
+                // La diminution d'une vente d'une période ancienne garde le
+                // chiffre et le taux anciens (Q-1-8, C-1a-14).
+                let (chiffre_par_taux, rate) = match groupe.vente_ancienne {
+                    Some(ancienne) => ancienne,
+                    None => {
+                        let chiffre_par_taux = if fixe.is_some() {
+                            version_a_la_date(date)
+                                .and_then(|v| categorie.and_then(|c| v.chiffre_de_vente(c)))
+                                .ok_or_else(non_resolu)?
+                        } else {
+                            chiffre
+                        };
+                        (chiffre_par_taux, taux_a_la_date()?)
+                    }
                 };
-                let rate = taux_a_la_date()?;
                 if est_base {
                     contributions_de_vente(fixe, chiffre_par_taux, rate, l.credit - l.debit)
                 } else {
@@ -1127,7 +1273,7 @@ fn contributions_de_ligne(
                         l.credit - l.debit,
                     )];
                     if let Some(s) = declaree {
-                        if groupe_a_une_base {
+                        if groupe.a_une_base {
                             base_declaree_ignoree = true;
                         } else {
                             v.extend(contributions_de_vente(fixe, chiffre_par_taux, rate, s));
@@ -1201,7 +1347,7 @@ fn contributions_de_ligne(
                         l.credit - l.debit,
                     )];
                     if let Some(s) = declaree {
-                        if groupe_a_une_base {
+                        if groupe.a_une_base {
                             base_declaree_ignoree = true;
                         } else {
                             v.push(par_taux(chiffre, rate, PartContribution::Base, s));
