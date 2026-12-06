@@ -336,11 +336,12 @@
 //!
 //! # Le formulaire de décompte de la TVA — Story 83-1b
 //!
-//! `formulaire_tva::{formulaire_tva_et_entree, formulaire_tva,
-//! periodes_de_l_annee}` : des lectures sans trace qui rendent directement (R5),
-//! sur **une seule connexion** prise une fois au pool de la `Lecture` (le
-//! réglage, les inscriptions, les lignes, les codes et les taux se lisent sur
-//! elle). Le calcul est celui, pur, de `kesh_core::accounting::vat_form` :
+//! `formulaire_tva::{formulaire_tva_et_entree, formulaire_tva_et_entree_sur,
+//! formulaire_tva, periodes_de_l_annee_tva}` : des lectures sans trace qui
+//! rendent directement (R5), sur **un seul instantané de lecture** pris une fois
+//! au pool de la `Lecture` (le réglage, les inscriptions, les lignes, les codes
+//! et les taux se lisent sur lui ; `formulaire_tva_et_entree_sur` reçoit la
+//! connexion de l'instantané de l'appelant). Le calcul est celui, pur, de `kesh_core::accounting::vat_form` :
 //! aucun chiffre n'est calculé dans le service. La version tracée est
 //! `rapports::formulaire_tva_rapport` (dixième service de rapport, générique
 //! sur l'usage). Les dépôts lus (`vat_settings::load_for_company_on`,

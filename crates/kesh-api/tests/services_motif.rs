@@ -28,6 +28,7 @@ use kesh_api::config::Config;
 use kesh_api::errors::AppError;
 use kesh_api::middleware::auth::CurrentUser;
 use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::formulaire_tva;
 use kesh_api::services::plan_comptable;
 use kesh_api::services::poignees::{Lecture, Trace};
 use kesh_api::services::rapports::{
@@ -974,7 +975,9 @@ fn api_societe(company_id: i64, user_id: i64, role: Role) -> ContexteAcces {
 fn portee_exigee(svc: Svc) -> Portee {
     match svc {
         Svc::BalanceAgee => Portee::InvoicesRead,
-        // Story 83-1b : les exigences du rapport de TVA (C-1-13).
+        // Story 83-1b : les exigences du rapport de TVA (C-1-13). Même portée
+        // que le bras par défaut, écrite à part pour que la concordance de la
+        // 83-3a (C-3a-10) y pose la sienne sans toucher aux autres services.
         Svc::FormulaireTva => Portee::BooksRead,
         _ => Portee::BooksRead,
     }
@@ -1002,6 +1005,10 @@ fn dem_defaut(svc: Svc) -> Dem {
 /// formulaire de TVA est générique sur l'usage dès la 83-1b : son export se
 /// joue au service, sans route.
 fn usage_export(svc: Svc) -> Option<Usg> {
+    // Aujourd'hui, tous les bras rendent `Some` : les boucles qui sautent un
+    // service sans export (`let Some(export) = … else { continue }`) ne sautent
+    // rien. La forme `Option` est préparée pour la concordance de la 83-3a
+    // (C-1b-6, C-3a-10), qui n'aura pas d'export et ajoutera son bras `None`.
     match svc {
         Svc::BalanceAgee => Some(Usg::Csv),
         Svc::FormulaireTva => Some(Usg::Pdf),
@@ -1577,6 +1584,94 @@ async fn resume_compte_motif(pool: MySqlPool) {
     .await
     .expect("lecture seule : aucune écriture ni verrou");
     assert_eq!(lu.account_id, livres.compte());
+}
+
+/// Story 83-1b (revue de code P1, M-1) — les trois services publics du
+/// formulaire de décompte, qui exigent **eux-mêmes** l'affichage des livres
+/// (83-3a et 83-5b les appellent tels quels, sans passer par
+/// `rapports::formulaire_tva_rapport`) : canal MCP sans la portée `BooksRead`
+/// refusé **avant** toute lecture (société inexistante : sans l'exigence, `409
+/// year_not_set` le trahirait), canal MCP portant la portée et API servis sur
+/// une `Lecture` en lecture seule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn formulaire_tva_services_publics_motif(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(
+        rapports::EXIGENCES_FORMULAIRE_TVA.affichage.portee_mcp,
+        Some(Portee::BooksRead)
+    );
+
+    // Refus : aucune portée, puis toutes sauf `BooksRead`, sur les trois services.
+    for portees in [vec![], toutes_sauf(Portee::BooksRead)] {
+        let acces = mcp(&livres, &portees);
+        let r = formulaire_tva::periodes_de_l_annee_tva(&acces, &lecture, ANNEE_TVA).await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "liste, portées {portees:?} : {:?}",
+            r.err()
+        );
+        let r = formulaire_tva::formulaire_tva_et_entree(&acces, &lecture, ANNEE_TVA, PERIODE_TVA)
+            .await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "formulaire et entrée, portées {portees:?} : {:?}",
+            r.err()
+        );
+        let r = formulaire_tva::formulaire_tva(&acces, &lecture, ANNEE_TVA, PERIODE_TVA).await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "formulaire, portées {portees:?} : {:?}",
+            r.err()
+        );
+        // La variante sur connexion exige aussi, avant toute lecture.
+        let mut conn = pool.acquire().await.unwrap();
+        let r = formulaire_tva::formulaire_tva_et_entree_sur(
+            &mut conn,
+            &acces,
+            NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            ANNEE_TVA,
+            PERIODE_TVA,
+        )
+        .await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "formulaire sur connexion, portées {portees:?} : {:?}",
+            r.err()
+        );
+    }
+
+    // Refus avant la lecture : une société inexistante, sans portée.
+    let sans_livres = mcp_societe(INEXISTANT, livres.user_id(), &[]);
+    let r = formulaire_tva::periodes_de_l_annee_tva(&sans_livres, &lecture, ANNEE_TVA).await;
+    assert!(matches!(r, Err(AppError::Forbidden)), "{:?}", r.err());
+    let r =
+        formulaire_tva::formulaire_tva_et_entree(&sans_livres, &lecture, ANNEE_TVA, PERIODE_TVA)
+            .await;
+    assert!(matches!(r, Err(AppError::Forbidden)), "{:?}", r.err());
+
+    // Contrôles positifs, sur la `Lecture` en lecture seule : canal MCP avec la
+    // portée, puis API (rôle Consultation).
+    for acces in [
+        mcp(&livres, &[Portee::BooksRead]),
+        api(&livres, Role::Consultation),
+    ] {
+        let liste = formulaire_tva::periodes_de_l_annee_tva(&acces, &lecture, ANNEE_TVA)
+            .await
+            .expect("liste : lecture seule, aucune écriture ni verrou");
+        assert_eq!(liste.year, ANNEE_TVA);
+        assert_eq!(liste.periods.len(), 4, "année trimestrielle");
+        let (entree, formulaire) =
+            formulaire_tva::formulaire_tva_et_entree(&acces, &lecture, ANNEE_TVA, PERIODE_TVA)
+                .await
+                .expect("formulaire : lecture seule, aucune écriture ni verrou");
+        assert_eq!(entree.reglage.year, ANNEE_TVA);
+        assert_eq!(formulaire.period.number, 1);
+        let seul = formulaire_tva::formulaire_tva(&acces, &lecture, ANNEE_TVA, PERIODE_TVA)
+            .await
+            .expect("formulaire sans l'entrée");
+        assert_eq!(seul, formulaire);
+    }
 }
 
 /// AC8 (d) — les exports ne sont jamais servis au MCP, même avec toutes les

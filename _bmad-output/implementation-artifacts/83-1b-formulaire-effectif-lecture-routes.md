@@ -647,6 +647,23 @@ production, une seule, un numéro d'issue en commentaire (`#395`).
   gate frontend au dernier commit (Dev Agent Record). Deux reprises croisées touchent des sections hors du Dev Agent
   Record (notes de version : « 83-2 » → « 83-6 » ; dépendances, l. 415 : « 83-2c » → « 83-6, partie A ») : à
   reporter par l'orchestrateur. Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle B ; rapport : `kesh-gate-logs/epic-tva/epic-83/83-1b-review-p1.md`) :
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW ; prémisse de chacun relue au code, aucun rejet. **Corrigés** : M-1 — test
+  `formulaire_tva_services_publics_motif` (`services_motif.rs`) : refus MCP sans portée et sans `BooksRead`, avant la
+  lecture (société inexistante), contrôle positif MCP et API, exécution sur une `Lecture` en lecture seule, pour les
+  quatre services publics (`periodes_de_l_annee_tva`, `formulaire_tva_et_entree[_sur]`, `formulaire_tva`) ; L-1 —
+  `formulaire_tva_et_entree` lit sur un `ReadSnapshot` (doc du module et de `services/mod.rs` alignés) ; L-2 — liste
+  de `services/mod.rs` (nom `periodes_de_l_annee_tva`, `formulaire_tva_et_entree_sur`) ; L-3 — garde lexicale
+  `PorteeTaux::Historique` réservée à `find_for_category_at_date_historique` et `taux_de_categorie`
+  (`vat_rates_acces_garde.rs`, avec sondes) ; L-4 — liste close des appelants de `historique_du_decompte` (même
+  garde, avec sondes) ; L-5 — branches préparées pour 83-3a gardées et commentées ; L-6 — replis français à
+  apostrophe typographique ; L-7 — `invariants` appelé après chaque formulaire à 200 de `vat_form_e2e.rs`. Valeurs
+  grepées (noms de fonctions, `PorteeTaux::Historique`, replis) : aucune autre copie. **Fichiers de production
+  touchés** : `services/formulaire_tva.rs`, `services/mod.rs` (doc), `errors.rs` (replis). **Renvoyé en issue** :
+  rien. Le test de M-1 n'a pas été éprouvé par mutation (exigence retirée). Gates : fmt ; clippy workspace vert ;
+  nextest ciblée `kesh-api` (`services_motif`, `vat_rates_acces_garde`, `vat_form_e2e`, lib, `textes_coherents`,
+  `services_rollout` ; `kesh-db` non touché) 140 / 140 ; pas de frontend ni d'écran touchés (ni `front.sh` ni E2E).
+  Boucle non close : le correctif touche la production (L-1) — passe ciblée à lancer.
 
 ## Correspondance mère → filles
 

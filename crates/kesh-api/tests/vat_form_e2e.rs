@@ -899,6 +899,7 @@ async fn les_refus_de_forme(pool: MySqlPool) {
     let (s, g) = get(&c, "/api/v1/vat-periods/2025/01/form").await;
     assert_eq!(s, 200, "{g}");
     assert_eq!(g["period"]["number"], 1);
+    invariants(&g);
     assert_eq!(g["figures"], f["figures"]);
     for annee in ["abc", "999", "10000", "2025.0"] {
         for chemin in [
@@ -938,12 +939,14 @@ async fn provisoire_a_l_horloge_arretee(pool: MySqlPool) {
         let url = servir(etat(&pool, Some(instant(moment)))).await;
         let (s, f) = get_avec(&c, &url, &c.admin, "/api/v1/vat-periods/2025/1/form").await;
         assert_eq!(s, 200, "{f}");
+        invariants(&f);
         assert_eq!(f["period"]["provisional"], attendu, "{moment}");
         let (_, l) = get_avec(&c, &url, &c.admin, "/api/v1/vat-periods/2025").await;
         assert_eq!(l["periods"][0]["provisional"], attendu, "{moment}");
         // La période entièrement future est servie, provisoire et vide.
         let (s, f) = get_avec(&c, &url, &c.admin, "/api/v1/vat-periods/2025/4/form").await;
         assert_eq!(s, 200, "{f}");
+        invariants(&f);
         assert_eq!(f["period"]["provisional"], true, "{moment}");
         assert_eq!(f["lines"], json!([]));
         assert!(
@@ -957,7 +960,9 @@ async fn provisoire_a_l_horloge_arretee(pool: MySqlPool) {
     }
     // 31 décembre 23 h 30 UTC = 1er janvier à Zurich : le T4 n'est plus provisoire.
     let url = servir(etat(&pool, Some(instant("2025-12-31T23:30:00Z")))).await;
-    let (_, f) = get_avec(&c, &url, &c.admin, "/api/v1/vat-periods/2025/4/form").await;
+    let (s, f) = get_avec(&c, &url, &c.admin, "/api/v1/vat-periods/2025/4/form").await;
+    assert_eq!(s, 200, "{f}");
+    invariants(&f);
     assert_eq!(f["period"]["provisional"], false, "{f}");
     let (_, l) = get_avec(&c, &url, &c.admin, "/api/v1/vat-periods/2025").await;
     assert_eq!(l["periods"][3]["provisional"], false, "{l}");

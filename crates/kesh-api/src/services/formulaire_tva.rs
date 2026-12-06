@@ -13,10 +13,12 @@
 //! refus jugé ici est `year_not_set`, qui précède l'existence d'un réglage, et
 //! la forme du numéro de période.
 //!
-//! **Une seule connexion** : le réglage, les inscriptions, les lignes, les codes
-//! et les taux se lisent sur la connexion prise une fois au pool de la
-//! `Lecture` ([`formulaire_tva_et_entree_sur`] reçoit une connexion : 83-3a y
-//! passe celle de son instantané). La date du jour est celle de l'horloge de la
+//! **Un seul instantané** : le réglage, les inscriptions, les lignes, les codes
+//! et les taux se lisent sur la connexion d'un instantané de lecture cohérent
+//! ([`ReadSnapshot`]) pris une fois au pool de la `Lecture`, si bien qu'une
+//! écriture concurrente ne glisse pas entre le réglage et les lignes
+//! ([`formulaire_tva_et_entree_sur`] reçoit une connexion : 83-3a y passe celle
+//! de son propre instantané). La date du jour est celle de l'horloge de la
 //! `Lecture` (jour de Zurich), jamais l'heure système.
 
 use chrono::NaiveDate;
@@ -28,6 +30,7 @@ use kesh_core::accounting::vat_form::{
 use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee};
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{vat_form, vat_settings};
+use kesh_db::snapshot::ReadSnapshot;
 use serde::Serialize;
 use sqlx::MySqlConnection;
 
@@ -139,8 +142,8 @@ pub async fn formulaire_tva_et_entree_sur(
 }
 
 /// Le formulaire de décompte d'une période et son entrée (AC-6, D-1b-1) : la
-/// seule fonction qui lit, sur une connexion prise une fois au pool de la
-/// `Lecture`, au jour de son horloge. `year` est contrôlée par le handler
+/// seule fonction qui lit, sur un instantané de lecture pris une fois au pool de
+/// la `Lecture`, au jour de son horloge. `year` est contrôlée par le handler
 /// (`annee_du_chemin`, `400`) ; `period` est le segment brut du chemin.
 pub async fn formulaire_tva_et_entree(
     acces: &ContexteAcces,
@@ -149,8 +152,17 @@ pub async fn formulaire_tva_et_entree(
     period: &str,
 ) -> Result<(EntreeFormulaire, FormulaireTva), AppError> {
     acces.exiger(EXIGENCES_FORMULAIRE_TVA.affichage)?;
-    let mut conn = lecture.pool().acquire().await.map_err(map_db_error)?;
-    formulaire_tva_et_entree_sur(&mut conn, acces, lecture.aujourd_hui(), year, period).await
+    let mut instantane = ReadSnapshot::begin(lecture.pool()).await?;
+    let lu = formulaire_tva_et_entree_sur(
+        instantane.conn(),
+        acces,
+        lecture.aujourd_hui(),
+        year,
+        period,
+    )
+    .await?;
+    instantane.finish().await?;
+    Ok(lu)
 }
 
 /// [`formulaire_tva_et_entree`], l'entrée jetée.

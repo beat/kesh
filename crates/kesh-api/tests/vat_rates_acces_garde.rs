@@ -1,6 +1,6 @@
 //! Story tva1-2a (#395, AC-12) — inventaire des accès à `vat_rates`.
 //!
-//! Quatre assertions, sur les sources du dépôt (la quatrième ajoutée par la
+//! Cinq assertions, sur les sources du dépôt (la quatrième ajoutée par la
 //! Story 81-1c, AC-3 : **dans** le dépôt, toute requête `FROM vat_rates` hors de
 //! `list_all_by_company` et `find_by_id_for_company` porte `jurisdiction = ?` —
 //! l'accès aux taux se fait par juridiction, catégorie et date) :
@@ -21,6 +21,15 @@
 //!    n'a que les appelants de sa liste close : la vue historique et l'export
 //!    global. Sans cela, une route pourrait relire toute la table et refiltrer en
 //!    Rust, hors du prédicat unique.
+//!
+//! 5. **Les accès historiques de la Story 83-1b ne servent que le décompte**
+//!    (revue de code P1, L-3 et L-4) : `PorteeTaux::Historique` — qui accepte un
+//!    taux désactivé — n'est écrit que dans `vat_rates.rs`, et là seulement par
+//!    `find_for_category_at_date_historique` et `taux_de_categorie` : la
+//!    validation d'un document (`rates_not_valid`, `list_valid_for_company`) ne
+//!    dérive pas vers l'historique ; `vat_rates::historique_du_decompte` (lecture
+//!    non datée de toute la table par juridiction) n'a que les appelants de sa
+//!    liste close.
 //!
 //! Les sources sont lues **hors du module de test de fin de fichier** (coupées au
 //! premier `#[cfg(test)]\nmod x {` en ligne ; une déclaration `mod x;` ne coupe
@@ -70,6 +79,17 @@ const APPELANTS_LIST_ALL: &[(&str, &str)] = &[
         "export global : toute la table, par construction",
     ),
 ];
+
+/// Liste close des appelants de `vat_rates::historique_du_decompte` : `(fichier,
+/// motif)` (revue de code P1 de la Story 83-1b, L-4).
+const APPELANTS_HISTORIQUE_DU_DECOMPTE: &[(&str, &str)] = &[(
+    "crates/kesh-db/src/repositories/vat_form.rs",
+    "l'historique des taux du formulaire de décompte (Q-1-8)",
+)];
+
+/// Les fonctions de [`DEPOT`] qui peuvent écrire `PorteeTaux::Historique` (L-3).
+const FONCTIONS_HISTORIQUE: &[&str] =
+    &["find_for_category_at_date_historique", "taux_de_categorie"];
 
 fn racine() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -312,6 +332,93 @@ fn fautes_list_all(fichiers: &[(String, String)], admis: &[(&str, &str)]) -> Vec
     f
 }
 
+/// Les fautes de l'assertion 5 (L-4) : appelants de `historique_du_decompte`
+/// hors de la liste close, qualifiés (`vat_rates::historique_du_decompte`) ou
+/// importés dans une accolade.
+fn fautes_historique_du_decompte(
+    fichiers: &[(String, String)],
+    admis: &[(&str, &str)],
+) -> Vec<String> {
+    let qualifie = Regex::new(r"\bvat_rates::historique_du_decompte\b").unwrap();
+    let importe = Regex::new(r"\buse [^;]*vat_rates::\{[^}]*\bhistorique_du_decompte\b").unwrap();
+    let mut f = Vec::new();
+    let mut vus = Vec::new();
+    for (nom, source) in fichiers {
+        let texte = normalise(source);
+        if !(qualifie.is_match(&texte) || importe.is_match(&texte)) {
+            continue;
+        }
+        if admis.iter().any(|(a, _)| a == nom) {
+            vus.push(nom.clone());
+        } else {
+            f.push(format!(
+                "{nom} : appelle vat_rates::historique_du_decompte hors de la liste close"
+            ));
+        }
+    }
+    for (a, motif) in admis {
+        if !vus.iter().any(|v| v == a) {
+            f.push(format!("{a} ({motif}) : entrée sans cible"));
+        }
+    }
+    f
+}
+
+/// Les fautes de l'assertion 5 (L-3) : `PorteeTaux::Historique` hors de
+/// [`DEPOT`], ou dans une fonction du dépôt qui n'est pas de
+/// [`FONCTIONS_HISTORIQUE`] (la fonction est la dernière `fn` qui précède).
+fn fautes_portee_historique(fichiers: &[(String, String)]) -> Vec<String> {
+    let motif =
+        Regex::new(r"\bPorteeTaux::Historique\b|\bPorteeTaux::\{[^}]*\bHistorique\b").unwrap();
+    let fonction = Regex::new(r"\bfn (\w+)").unwrap();
+    let mut f = Vec::new();
+    for (nom, source) in fichiers {
+        // Ce fichier écrit le nom dans ses motifs et ses sondes.
+        if nom == SOI {
+            continue;
+        }
+        let texte = normalise(source);
+        for m in motif.find_iter(&texte) {
+            if nom != DEPOT {
+                f.push(format!("{nom} : PorteeTaux::Historique hors du dépôt"));
+                continue;
+            }
+            let dans = fonction
+                .captures_iter(&texte[..m.start()])
+                .last()
+                .map(|c| c[1].to_string())
+                .unwrap_or_default();
+            if !FONCTIONS_HISTORIQUE.contains(&dans.as_str()) {
+                f.push(format!(
+                    "{nom} : PorteeTaux::Historique dans `{dans}`, hors de {FONCTIONS_HISTORIQUE:?}"
+                ));
+            }
+        }
+    }
+    f
+}
+
+#[test]
+fn historique_du_decompte_n_a_que_ses_appelants() {
+    let f = fautes_historique_du_decompte(&sources("src"), APPELANTS_HISTORIQUE_DU_DECOMPTE);
+    assert!(f.is_empty(), "{f:#?}");
+}
+
+#[test]
+fn la_portee_historique_ne_sert_pas_la_validation_d_un_document() {
+    let mut fichiers = sources("src");
+    fichiers.extend(sources("tests"));
+    let f = fautes_portee_historique(&fichiers);
+    assert!(f.is_empty(), "{f:#?}");
+    // Sonde de lecture à vide : le dépôt l'écrit bien, dans ses deux fonctions.
+    let depot = fichiers.iter().find(|(n, _)| n == DEPOT).expect("dépôt lu");
+    let texte = normalise(&depot.1);
+    assert!(
+        texte.matches("PorteeTaux::Historique(").count() >= 2,
+        "garde à vide : le dépôt n'écrit plus PorteeTaux::Historique"
+    );
+}
+
 #[test]
 fn aucun_sql_sur_vat_rates_hors_du_depot() {
     let f = fautes_sql(&sources("src"), SITES_ADMIS);
@@ -543,4 +650,52 @@ fn sonde_un_appel_de_list_all_by_company_hors_liste_est_releve() {
         )
         .is_empty()
     );
+}
+
+#[test]
+fn sonde_un_appel_de_historique_du_decompte_hors_liste_est_releve() {
+    for s in [
+        "fn f() { vat_rates::historique_du_decompte(&p, 1, j); }",
+        "use kesh_db::repositories::vat_rates::{self, historique_du_decompte};\nfn f() {}",
+    ] {
+        let f = fautes_historique_du_decompte(&un("crates/x/src/a.rs", s), &[]);
+        assert_eq!(f.len(), 1, "{s} : {f:?}");
+    }
+    // Le dépôt lui-même (la définition) et un autre nom ne sont pas visés.
+    assert!(
+        fautes_historique_du_decompte(
+            &un(
+                "crates/x/src/a.rs",
+                "fn f() { vat_form::historique_des_taux(&p, 1); }"
+            ),
+            &[]
+        )
+        .is_empty()
+    );
+    // Une entrée sans cible rougit.
+    let f = fautes_historique_du_decompte(
+        &un("crates/x/src/a.rs", "fn f() {}"),
+        &[("crates/x/src/a.rs", "disparu")],
+    );
+    assert!(f.iter().any(|x| x.contains("sans cible")), "{f:?}");
+}
+
+#[test]
+fn sonde_la_portee_historique_hors_de_ses_fonctions_est_relevee() {
+    // Hors du dépôt : relevée.
+    let f = fautes_portee_historique(&un(
+        "crates/x/src/a.rs",
+        "fn f() { vat_rates::rates_not_valid(&p, 1, j, PorteeTaux::Historique(d), &t); }",
+    ));
+    assert_eq!(f.len(), 1, "{f:?}");
+    // Dans le dépôt : admise dans ses deux fonctions, relevée ailleurs.
+    let admise = "fn find_for_category_at_date_historique() { PorteeTaux::Historique(d) }";
+    assert!(fautes_portee_historique(&un(DEPOT, admise)).is_empty());
+    let admise = "fn taux_de_categorie() { match p { PorteeTaux::Historique(_) => 1 } }";
+    assert!(fautes_portee_historique(&un(DEPOT, admise)).is_empty());
+    let autre = "fn rates_not_valid() { let (p, d) = PorteeTaux::Historique(j).predicat(); }";
+    assert_eq!(fautes_portee_historique(&un(DEPOT, autre)).len(), 1);
+    // Dans un module de test de fin de fichier : non lu (le dépôt teste son prédicat).
+    let test = "fn f() {}\n#[cfg(test)]\nmod tests { fn t() { PorteeTaux::Historique(d); } }";
+    assert!(fautes_portee_historique(&un(DEPOT, test)).is_empty());
 }
