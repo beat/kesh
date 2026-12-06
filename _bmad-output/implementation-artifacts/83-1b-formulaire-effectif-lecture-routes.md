@@ -412,7 +412,7 @@ une fois), C-1-23 (rapports intermédiaires par période de la périodicité seu
 | 81-5a, 81-5b, 81-1b, 81-1d, 81-2b, 81-6 | écrans : aucune attente | done |
 | 82 (épic parallèle, 2.5 et recodage) | lignes codées des prestataires et des écritures existantes : le formulaire les compte sans rien attendre de leur code | en développement ; aucune dépendance de code |
 | 83-5a | `kesh_vat::tax::merge_acquisitions` (test e2e de l'AC-9) | done |
-| 83-2 (83-2a, 83-2b, 83-2c) | 83-2a : le service tracé **générique sur l'usage** (AC-6, livré ici), `EXIGENCES_FORMULAIRE_TVA.export`, lignes d'export de `services_motif.rs` ; 83-2b lit `FormulaireTva` et la liste des périodes ; 83-2c retire l'ancien rapport | backlog, dépendent de 83-1b |
+| 83-2 (83-2a, 83-2b), 83-6 | 83-2a : le service tracé **générique sur l'usage** (AC-6, livré ici), `EXIGENCES_FORMULAIRE_TVA.export`, lignes d'export de `services_motif.rs` ; 83-2b lit `FormulaireTva` et la liste des périodes ; 83-6 (partie A) retire l'ancien rapport | backlog, dépendent de 83-1b |
 | 83-3 (83-3a) | `formulaire_tva_et_entree` (AC-6, livré ici ; son `TauxParDate` couvre les codes d'achat, D-1b-4), `EXIGENCES_FORMULAIRE_TVA`, la variante de `DetailsTrace` à `report_type` paramétré — privée à `services/rapports.rs` : le service tracé de la concordance s'y écrit aussi | backlog |
 | 83-4 | ajoutera motifs et part déductible aux 410/415/420 sur cette structure | backlog |
 | 83-5b | convertira `FormulaireTva` en `kesh_vat::VatReturn` (383 agrégé par la crate, `merge_acquisitions` ; texte du 280 composé des libellés des codes, lus dans l'entrée de `formulaire_tva_et_entree`, 83-1a C-1a-11 ; UID lu aux inscriptions) ; **refuse** un formulaire qui porte un avertissement `blocking` | backlog |
@@ -431,7 +431,7 @@ code ni caractère bloquant recopié), et `CHIFFRES_DU_FORMULAIRE` (assertions d
 
 ## Notes de version
 
-*(à assembler à la release ; la rupture de l'ancienne route est écrite par 83-2 ; ces notes couvrent toute la story
+*(à assembler à la release ; la rupture de l'ancienne route est écrite par 83-6 ; ces notes couvrent toute la story
 83-1, 83-1a comprise)*
 
 - **Ajouté** — Le formulaire de décompte de TVA (méthode effective) se calcule depuis les lignes codées du grand
