@@ -125,6 +125,8 @@
 		/**
 		 * Story 82-5b (AC-1) — les comptes du plan que la page du prestataire a chargés : numéro du
 		 * compte de TVA de la ligne, type et devise du compte de contrepartie (aucune seconde lecture).
+		 * fx-filtre-comptes : exempté — liste de lecture, jamais offerte au choix : elle nomme le
+		 * compte de TVA et juge la devise de la contrepartie (`VatProposalLine`).
 		 */
 		accounts?: AccountResponse[];
 		/** Libellé et détails d'un écart. */
@@ -305,19 +307,23 @@
 		reviewError = null;
 		try {
 			// Story 82-5b — la liste des codes (sans date, C-82-5-46) et les inscriptions
-			// (C-82-5-38), lues avec la revue, une fois ; leur échec ne masque pas la revue.
-			const [r, codes, settings] = await Promise.all([
-				getReview(account, yearId),
+			// (C-82-5-38), lues une fois par chargement, en même temps que la revue ; tolérantes
+			// (`[]`, `'unknown'`), elles ne retardent ni ne masquent la revue (posées à leur
+			// arrivée, sous la même garde de génération, C-82-5b-4).
+			void Promise.all([
 				listVatCodes().catch(() => [] as VatCodeResponse[]),
 				getVatSettings().then(
 					(s) => s.registrations as VatRegistrationsRead,
 					() => 'unknown' as const,
 				),
-			]);
+			]).then(([codes, settings]) => {
+				if (myGen !== reviewGen) return;
+				vatCodes = codes;
+				vatRegistrations = settings;
+			});
+			const r = await getReview(account, yearId);
 			if (myGen !== reviewGen) return;
 			review = r;
-			vatCodes = codes;
-			vatRegistrations = settings;
 			selected = new Set();
 			vatChoices.clear();
 			onReviewLoaded?.();

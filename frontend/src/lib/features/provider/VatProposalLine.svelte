@@ -41,7 +41,11 @@
 		vat?: VatProposalView;
 		/** La liste des codes lue (`GET /vat-codes`, sans date) ; `[]` : lecture en échec. */
 		codes: readonly VatCodeResponse[];
-		/** Les comptes du plan chargés par la page (compte de TVA, compte de contrepartie). */
+		/**
+		 * Les comptes du plan chargés par la page (compte de TVA, compte de contrepartie).
+		 * fx-filtre-comptes : exempté — liste de lecture, jamais offerte au choix : le compte en
+		 * devise y est justement jugé (`isForeignCurrencyAccount`, `vatChoiceOffered`).
+		 */
 		accounts: readonly AccountResponse[];
 		/** Le compte de contrepartie de la proposition. */
 		counterpartyAccountId: number | null;

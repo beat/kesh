@@ -195,11 +195,11 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (feature `provider`), employé par la page commune et par les propositions du rapprochement (DRY) ; le lien vers
   l'écriture est la clé `provider-vat-warning-entry-link` (« Voir l'écriture »), l'écriture étant la première de
   l'acceptée (`journalEntryIds[0]` ; une proposition codable n'en écrit qu'une). Sans effet sur le comportement.
-- **C-82-5b-4** — Rapprochement bancaire : la liste des codes et les inscriptions se lisent **en même temps** que les
-  propositions, sans retarder ni la liste ni la fin de `load()` (posées à leur arrivée, sous la garde de génération) ;
-  la page commune des prestataires, elle, les attend avec la revue (`Promise.all`). Un `await` de plus dans `load()`
-  décalait les bilans des règlements groupés de la 48-14 (un test de cette story rougissait). Sans effet sur ce qui
-  est envoyé. Réversible.
+- **C-82-5b-4** — Rapprochement bancaire et page commune des prestataires : la liste des codes et les inscriptions se
+  lisent **en même temps** que les propositions (la revue), sans les retarder (posées à leur arrivée, sous la garde de
+  génération) ; jusqu'à leur arrivée, aucun sélecteur n'est offert. Un `await` de plus dans `load()` décalait les
+  bilans des règlements groupés de la 48-14 (un test de cette story rougissait), et une lecture en suspens aurait
+  retenu la revue. Sans effet sur ce qui est envoyé. Réversible.
 - **C-82-5b-5** — Proposition **sans** `vat` : « Aucune » choisie ne montre rien (l'écran d'une société sans défaut
   ne change pas) ; un code choisi montre « TVA calculée à l'acceptation ». Réversible (affichage).
 - **C-82-5b-6** — « au cours du mois du paiement » ne s'écrit que sous une ligne qui affiche un montant CHF (ligne de
