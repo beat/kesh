@@ -1106,3 +1106,10 @@ base de démonstration de l'E2E ; les autres images du dossier viennent des spec
     plus rien lancer sous plafond. **Aucun autre gate n'a tourné** : clippy, nextest complète (lot qui touche
     `crates/kesh-db/`), gate frontend et E2E partiel restent à passer sur ce commit, avec les rouges sans
     correctif des tests neufs.
+- 2026-12-06 — **Revue de code P3** (passe ciblée, une lentille, modèle A, statique ; sur `df44f2611`). Décompte :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, du périmètre. (L-1) le doc-comment de `set_default_vat_code_in_tx`
+  nommait `update_in_tx` pour la relecture sous `FOR UPDATE`, faite par `update_in_tx_selon` : corrigé (commentaire
+  seul). (L-2) `check_role_account_type` s'exécute trois fois sur le chemin du `PUT` : fonction pure, sans effet ;
+  laissé (choix C-82-3a-rp3-1 : ne pas retoucher le chemin du `PUT` pour une redondance sans effet). Boucle de revue
+  close sur le fond : P1 0/0/2/5 → P2 0/0/1/4 → P3 ciblée 0/0/0/2. Gates du dernier commit de code à rejouer (la
+  session utilisateur de la station est tombée pendant la remédiation P2 : `mem-guard` ne peut plus poser de plafond).
