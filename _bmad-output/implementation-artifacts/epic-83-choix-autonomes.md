@@ -303,6 +303,158 @@ produit sont écrites à part, et le développement suit la proposition de la co
 
 - **C-0-9** (orchestrateur, 2026-12-06) — Ordre de développement : 83-1a, 83-1b, 83-2a, 83-4a, 83-2b, 83-3a, 83-3b, 83-5b, 83-6. 83-4a passe avant 83-2b pour que ses deux codes d'avertissement existent quand l'écran écrit sa table (garde G33 (f) dans les deux sens, jamais rouge entre deux stories) ; 83-4a ne touche pas le frontend. Les reprises entre fiches, relevées par les validations, s'appliquent à l'étape 0 de chaque développement (liste tenue hors dépôt par l'orchestrateur, recopiée au Dev Agent Record). Réversible : ordre seulement.
 
+### Entrées consolidées à la validation (2026-12-06, mise à jour par union)
+
+Les entrées ci-dessous figurent dans les fiches et n'étaient pas au registre ; chacune renvoie à sa fiche (« mis à jour
+à la validation Pn » = passe où la fiche l'a posée ou changée).
+
+**83-2a (exports serveur)**
+- **C-2-18** (83-2a, validation P1, précisé par C-2-23) — PDF : un chiffre d'acquisition à plusieurs taux porte, après
+  ses lignes par taux, une ligne de total « taux différents réunis » (le portail ne garde qu'une ligne 383).
+- **C-2-19** (83-2a, validation P1) — Numéro TVA lu par des fonctions de service partagées (`inscriptions_suisses`,
+  `numero_tva_a_la_date`), réemployées par 83-5b pour l'UID ; aucun accesseur neuf sur `Rapport`.
+- **C-2-20** (83-2a, validation P1) — Montants du CSV exacts (deux à quatre décimales), non arrondis au centime : le CSV
+  est l'instrument de contrôle « Σ des lignes = chiffre ».
+- **C-2-21** (83-2a, validation P1) — Titres d'avertissement `vat-form-warning-<suffixe>` en kebab, préfixe retiré
+  (patron G28), sans variable ; un message détaillé à variables prend une autre clé (83-3b, C-3b-4).
+- **C-2-22** (83-2a, validation P1) — Pied « page X / Y » et libellés communs du `PdfContext` hors période inchangés
+  (communs à tous les PDF de rapport).
+- **C-2-23** (83-2a, validation P2) — La ligne de total d'une acquisition à plusieurs taux est celle que
+  `kesh_vat::tax::merge_acquisitions` écrit (taux le plus élevé, base = impôt ÷ taux), non la somme des bases : `kesh-report`
+  dépend de `kesh-vat` ; remplace la somme de C-2-18. Tranche Q-2-6.
+
+**83-2b (écran)**
+- **C-2-30** (83-2b, validation P1) — L'écran en cinq composants (vue, avertissements, détail, lignes non comptées,
+  tableau de lignes) : 83-3b ajoute sans réécrire la vue.
+- **C-2-31** (83-2b, validation P1) — Une ligne sans contribution qu'aucun avertissement ne nomme porte une seule
+  mention générique : la réponse ne porte pas le genre du code, l'écran ne recalcule rien.
+- **C-2-32** (83-2b, validation P1) — Pas de capture en allemand (langue d'interface = celle de l'installation) ; le
+  rendu allemand se vérifie en Vitest.
+- **C-2-33** (83-2b, validation P1) — Acquisition à plusieurs taux : l'écran garde les lignes par taux et dit que la
+  ligne unique du portail est au PDF et au XML ; aucun calcul en TypeScript.
+- **C-2-34** (83-2b, validation P2) — Nombres de structure de l'écran en constantes d'une ligne de `vat-form-labels.ts`,
+  lues par G33 (e) ; somme du pied `sumAmounts` (`vat-form-sum.ts`), exportée pour 83-3b.
+- **C-2-35** (83-2b, validation P2, précisé en P3 et P4) — Le formulaire se relit au changement du couple (année,
+  période) seulement ; toute réponse tardive dont le couple n'est plus l'état courant est ignorée ; la recherche du
+  défaut se garde par un jeton invalidé par tout choix.
+- **C-2-36** (83-2b, validation P2) — Figures du manuel : PNG versionnés sous `docs/manual/fr/screenshots/`, tirés des
+  captures de l'AC-15 (la règle « aucun PDF commité » ne vise pas les PNG).
+
+**83-3a (concordance serveur)**
+- **C-3a-4** (83-3a, validation P1) — Le motif `outside_registration` (C-3-8) devient `reason = form_warning` avec
+  `VAT_FORM_LINE_OUTSIDE_REGISTRATION` : seul un avertissement bloquant fait un motif.
+- **C-3a-5** (83-3a, validation P1) — La concordance lit les taux de tout code `CH` à catégorie ; *mis à jour à la
+  validation P2 : élargissement fait par 83-1b (D-1b-4), 83-3a ne le réécrit pas.*
+- **C-3a-6** (83-3a, validation P1) — Toutes les lectures de la concordance dans une seule transaction de lecture ;
+  *remplacée à la validation P2 par `ReadSnapshot` (C-3a-7).*
+- **C-3a-7** (83-3a, validation P2) — Instantané = `kesh_db::snapshot::ReadSnapshot` (Story 28-3), non un `begin` nu.
+- **C-3a-8** (83-3a, validation P2) — `ledger.accounts` : une entrée par (côté, compte de rôle) lu par la clause (i),
+  ordre côté, numéro, `accountId`.
+- **C-3a-9** (83-3a, validation P2) — Mouvement des comptes de TVA lu sur la période calendaire entière, jours non
+  inscrits compris.
+- **C-3a-10** (83-3a, validation P3) — `services_motif.rs` : la concordance entre dans `SERVICES` avec un
+  `usage_export: Option<Usg>` (`None`) ; bras explicites, aucun `_` ; nombre d'éléments fixé par le choix de 83-1b.
+
+**83-3b (concordance et corrections à l'écran)**
+- **C-3b-4** (83-3b, validation P1) — Titres des deux avertissements de 83-4a sans variable ; leur message détaillé
+  prend une clé neuve hors du préfixe `vat-form-warning-`.
+- **C-3b-5** (83-3b, validation P1) — Numéros des comptes désignés résolus à l'écran par la liste des comptes (lue
+  seulement si l'avis s'affiche) ; à défaut, phrase sans numéro.
+- **C-3b-6** (83-3b, validation P2) — Pas de tableau à colonnes au PDF pour corrections et part non déductible :
+  libellé à la ligne, montant à droite.
+- **C-3b-7** (83-3b, validation P2) — Liste des écarts ni paginée ni plafonnée à l'écran ; une lenteur constatée
+  s'ouvre en issue.
+- **C-3b-8** (83-3b, validation P2) — Table des écarts = composant de la section, fichiers propres
+  (`vat-concordance-labels.ts`, `.types.ts`, `.api.ts`) ; `VatFormLinesTable` non réemployé.
+
+**83-4a (corrections et impôt préalable, serveur)**
+- **C-4-13** (83-4a, validation P1) — Part déductible = celle du code aujourd'hui (`deductible_pct`), aucune
+  migration ; changer la part d'un code employé change `nonDeductible` des périodes passées, jamais un chiffre. Q-4-6.
+- **C-4-14** (83-4a, validation P1) — Formation des unités extraite de `avertissements_du_groupe` en une fonction
+  publique unique de `vat_lines.rs`, réemployée par saisie, concordance et formulaire.
+- **C-4-15** (83-4a, validation P1) — Lecture du taux des codes `purchase` partiellement déductibles ; *mis à jour à la
+  validation P2 : sans objet, 83-1b lit déjà tous les genres (D-1b-4).*
+- **C-4-16** (83-4a, validation P1) — Messages des deux avertissements aux catalogues par la story qui fusionne la
+  seconde ; *mis à jour à la validation P2 : 83-4a pose les deux titres (AC-10), 83-3b les messages à variables.*
+
+**83-5b (route XML)**
+- **C-5b-1** (83-5b) — Ni `kesh-vat`, ni `kesh-core`, ni `kesh-db` ne changent ; conversion en `VatReturn` = fonction
+  pure de `kesh-api` (`services/vat_xml.rs`).
+- **C-5b-2** (83-5b) — L'écran est dans la story, au minimum : bouton *XML*, case *Décompte rectificatif*, compte rendu.
+- **C-5b-3** (83-5b) — **Tranche Q-1-6** : 500/510 du XML calculés par la crate (`payable_tax: None`) ; l'écart avec le
+  grand livre est rendu en avertissement non bloquant `VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER`.
+- **C-5b-4** (83-5b) — Types 1 et 2 servis ; type 3 refusé (`409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`) jusqu'à l'Epic 84.
+- **C-5b-5** (83-5b) — Période du fichier = bornes assujetties de 83-1a ; un `None` est un invariant rompu (500).
+- **C-5b-6** (83-5b) — Période provisoire servie, avertissement `VAT_XML_PERIOD_PROVISIONAL`, suffixe `-provisoire`.
+- **C-5b-7** (83-5b, validation P2) — UID = numéro de l'inscription suisse couvrant `period.till`, par les fonctions
+  partagées de 83-2a ; limites assumées (deux numéros en cours de période ; lecture sur une autre connexion).
+- **C-5b-8** (83-5b) — `sendingApplication` : constantes `Kesh`, version = `CARGO_PKG_VERSION` de `kesh-api`.
+- **C-5b-9** (83-5b) — `businessReferenceId` déterministe `kesh-<from>_<till>-<type>`.
+- **C-5b-10** (83-5b) — Chiffres facultatifs nuls omis ; 200 toujours écrit.
+- **C-5b-11** (83-5b) — Texte du 280 = libellés distincts des codes contributifs, triés, joints, bornés à 50 caractères,
+  caractères XML invalides retirés.
+- **C-5b-12** (83-5b) — Lignes 3xx de même taux cumulées avant la crate ; acquisitions passées non agrégées.
+- **C-5b-13** (83-5b) — Compte rendu d'un téléchargement réussi dans l'en-tête `Kesh-Vat-Xml-Report` ; corps = fichier nu.
+- **C-5b-14** (83-5b) — Messages traduits côté serveur (`kesh-i18n`), une clé par code ; repli français de la crate.
+- **C-5b-15** (83-5b) — Trace `report.exported` (`report_type` `vat-form`, `format` `xml`, bornes calendaires), après
+  une génération réussie ; aucun refus tracé.
+- **C-5b-16** (83-5b) — `FormatExport` reste `Pdf | Csv` ; fonction d'audit dédiée dans `services/rapports.rs`.
+- **C-5b-17** (83-5b) — Exigences de l'export du formulaire (tous rôles, clés d'API admises, jamais au MCP).
+- **C-5b-18** (83-5b, validation P1) — Nom du fichier XML aux bornes assujetties ; PDF et CSV de 83-2a gardent les bornes
+  calendaires (C-2-5).
+- **C-5b-19** (83-5b, validation P1) — Clé de message par (code, règle) : `vat-xml-finding-<code>[-<rule>]`, repli par code.
+- **C-5b-20** (83-5b, validation P1, bornes revues en P2) — En-tête borné à 3 072 octets, réponse entière à 4 096 ;
+  au-delà, les `message` des avertissements sont omis, le fichier jamais refusé.
+- **C-5b-21** (83-5b, validation P2) — Une seule table chiffre ↔ élément XML dans `vat_xml.rs`, inventaire clos contre
+  `CHIFFRES_DU_FORMULAIRE` (hors table : 289, 299, 500, 510).
+- **C-5b-22** (83-5b, validation P2) — Le suffixe `-rectificatif` passe par la fonction de nom de 83-2a, élargie d'une
+  liste de suffixes.
+
+**83-6 (retrait, manuel, solde)**
+- **C-6-5** (83-6, validation P1) — Scénario `S3g` de la recette reporté sur une facture client de l'empreinte `api` ;
+  `S10` retiré avec le contrôle de non-vacuité du rapport.
+- **C-6-6** (83-6, validation P1) — Règle de tri du solde : `P1` en tête ; un `P1` au-delà du plafond est nommé, non
+  soldé d'office.
+- **C-6-7** (83-6, validation P2, précisé en P3) — « Route absente » ne vaut pas `404` sur une installation qui sert le
+  frontend (repli du routeur en `200`) : routeur inchangé, test aux deux montages, sonde de recette sur le corps JSON ;
+  le point non traité s'ouvre en issue au développement.
+
+**Annotations d'entrées existantes (mis à jour à la validation)**
+- **C-2-5** — *(mis à jour à la validation P1 de 83-5b : écart voulu avec le XML, nommé aux bornes assujetties, C-5b-18.)*
+- **C-2-7** — *(mis à jour à la validation P1 de 83-2a : lecture par fonctions partagées, C-2-19.)*
+- **C-6-2** — *(mis à jour à la validation P1 de 83-6 : la règle de tri passe `P1` en tête, C-6-6.)*
+- **C-4-10** — *(note : 83-1a cite aussi « C-4-10 » pour la recopie des attributs par les contre-passations, choix de
+  l'Epic 81 (81-4b), sans rapport avec cette entrée ; de même « C-4-18 », choix de 81-4b. Aucune collision au registre.)*
+
+*Collisions de numéros entre fiches 83 : aucune (les fiches se sont réparti les numéros ; les C-2-24 à C-2-29 sont
+inutilisés).*
+
+- **C-0-10** (orchestrateur, étape 0, 2026-12-06) — **Reprises entre fiches appliquées à l'étape 0** (relevées par les
+  validations, recopiées au Dev Agent Record de chaque story) :
+  - 83-1a : conversion du solde de l'AC-10 publique et nommée (réemployée par 83-5b) ; « l'arrondi des bases est
+    l'affaire de 83-5b » corrigé : 83-5b refuse.
+  - 83-1b : notes de version, « rupture écrite par 83-2 » → 83-6 ; « 83-2c » → « 83-6, partie A » ; AC-7 et cas (c) de
+    `services_motif.rs` repris de 83-3a AC-10 / C-3a-10 (variante `Svc`, cinq `match`, boucles `SERVICES`,
+    `usage_export` en `Option<Usg>`) ; la garde `ac10_vi` passe de 16 à 17 services (entrée `Svc::FormulaireTva`).
+  - 83-2a : huit codes d'avertissement (après 83-4a) ; commande de l'AC-3 prise de 83-1b ; nom de fichier aux bornes
+    calendaires contre bornes assujetties du XML (C-5b-18) ; base 383 du XML = ligne du PDF (Q-2-6 / C-2-23) ; fonction de
+    nom de fichier à paramètre de suffixes (`-rectificatif`) ; `acquisition_fusionnee` publique ; retour à la ligne du
+    PDF qui coupe dans le mot en dernier recours.
+  - 83-2b (ordre C-0-9) : 83-4a développée avant ; huit codes d'emblée dans `VAT_FORM_WARNING_LABELS` et
+    `MOTIFS_DYNAMIQUES['vat-form-warning-']` ; garde contre la réponse tardive de `…/form` et `…/vat-periods`, avec test.
+  - 83-3a : `taux_des_lignes` déjà élargi par 83-1b (D-1b-4) ; générateur `vat_form_generateur.rs` (C-1a-9) ; numéros
+    des comptes désignés à 83-3b (C-3b-5) ; liste fermée des statuts de concordance (type, `ALL`, forme JSON) à côté de
+    `GenreEcartConcordance::ALL`.
+  - 83-3b : titres d'avertissement toujours posés par 83-4a ; noms des composants de 83-2b, `sumAmounts`,
+    `vatFormWarningTitle`, type `VatFormPeriod` ; balise d'entrée de `VatFormWarnings.svelte` pour les messages
+    détaillés ; garde de réponse tardive sans le piège du jeton de 83-2b.
+  - 83-4a : AC-10 renvoie aux titres seulement ; ses deux codes s'ajoutent à `VAT_FORM_WARNING_LABELS`.
+  - 83-5b : manuel dans `rapports-comptables.tex`, repère `<!-- 83-5b : bouton XML -->` ; « et les autres langues »
+    sans objet ; « total des acquisitions du PDF » → « ligne du taux au PDF » pour un seul taux, conversion de
+    `acquisition_fusionnee` réemployée.
+  - 83-6 AC-5 : ajouter les trois codes `KESH_*` et les douze `FindingCode` de 83-5b.
+  - Registre : Q-1-6 tranchée par C-5b-3 ; Q-1-8 non bloquante pour 83-5b (Q-5b-7).
+
 ## Questions produit
 
 - **Q-5a-1** — Licence des XSD eCH-0217 et de l'exemple officiel : peut-on les versionner (test XSD en CI) ? En
@@ -361,3 +513,25 @@ produit sont écrites à part, et le développement suit la proposition de la co
   ligne de facture » : acceptable, puisque plus aucun rapport ne filtre ainsi ?
 - **Q-6-1** (fiche 83-6) — Le mainteneur veut-il donner une liste d'issues peu coûteuses des modules touchés ? Suivi :
   aucune.
+- **Q-2-6** (fiche 83-2a, validation P1) — Valeur de la ligne de total d'une acquisition à plusieurs taux au PDF.
+  **Tranchée par C-2-23** : celle du XML (même fonction de la crate, test de comparaison en 83-5b).
+- **Q-4-6** (fiche 83-4a, validation P1) — Dater la part déductible d'un code (colonne datée, Epic 84 au plus tôt) ou
+  refuser son changement sur un code employé ? Suivi : part du code aujourd'hui (C-4-13). **Réponse de Q-3-2.**
+- **Q-5b-1** (fiche 83-5b) — Seuil de refus ou écriture d'ajustement quand le 500 du XML diffère de celui du grand livre ?
+  Suivi : avertissement (C-5b-3).
+- **Q-5b-2** (fiche 83-5b) — Type 2 sans contrôle d'un premier dépôt : convient-il ? Suivi : oui, type 3 refusé (C-5b-4).
+- **Q-5b-3** (fiche 83-5b) — Bornes du fichier : assujetties (C-5b-5) ou calendaires ? Suivi : assujetties.
+- **Q-5b-4** (fiche 83-5b) — Période en cours : servie avec avertissement (C-5b-6) ou refusée ? Suivi : servie.
+- **Q-5b-5** (fiche 83-5b) — Avertir quand l'UID de l'inscription et `companies.ide_number` diffèrent ? Suivi : non.
+- **Q-5b-6** (fiche 83-5b) — Restreindre le XML au Comptable ? Suivi : tous rôles (C-5b-17).
+- **Q-5b-7** (fiche 83-5b, validation P2) — Q-1-8 reste ouverte, **non bloquante** pour 83-5b : la route sert le formulaire
+  de 83-1a quelle que soit la réponse.
+- **Q-5b-8** (fiche 83-5b, validation P3) — Si le XSD refuse un décompte sans ligne de taux ou une base négative :
+  contrôle `KESH_` neuf ou autre écriture ? Non bloquante.
+
+**Mises à jour de questions existantes (validation P-n, 2026-12-06)**
+- **Q-1-6** — *Tranchée par C-5b-3 (83-5b) : 500/510 calculés par la crate, écart avec le grand livre avertie.*
+- **Q-1-8** — *Non bloquante pour 83-5b (Q-5b-7) : la route sert le formulaire de 83-1a quelle que soit la réponse ;
+  « à trancher avant 83-5b » ne vaut plus.*
+- **Q-2-6** — *Tranchée par C-2-23.*
+- **Q-3-2** — *Réponse : C-4-13 / Q-4-6 (83-4a) : part du code aujourd'hui, documentée et fixée par un test.*
