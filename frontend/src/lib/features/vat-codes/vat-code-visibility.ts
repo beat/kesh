@@ -37,3 +37,18 @@ export function showVatCodeField({ carriesCode, hasActiveCode, registration }: V
 	if (carriesCode) return true;
 	return hasActiveCode && (registration === 'registered' || registration === 'unknown');
 }
+
+/**
+ * Story 82-2b (AC-1) — l'inscription telle que `showVatCodeField` la lit, depuis le statut TVA
+ * d'une date (`GET /vat-settings/status`) : `subject` ou `year_not_set` → `registered`,
+ * `not_registered` → `not_registered`, échec → `unknown`, aucune réponse → `pending`.
+ * Partagée par le formulaire d'écriture (`VatEntry`, 81-5a) et la fiche (82-2b).
+ */
+export function registrationOfStatus(
+	state: 'ok' | 'error' | 'pending',
+	status: { subject: boolean; reason: string | null } | null,
+): VatRegistrationState {
+	if (state === 'pending') return 'pending';
+	if (state === 'error' || status === null) return 'unknown';
+	return status.subject || status.reason === 'year_not_set' ? 'registered' : 'not_registered';
+}

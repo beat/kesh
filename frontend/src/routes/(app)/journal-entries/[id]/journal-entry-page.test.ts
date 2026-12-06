@@ -9,7 +9,7 @@
 // ⚠️ `i18nMsg` rend le repli : les assertions portent sur le texte français.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import type {
 	EditPermission,
@@ -48,15 +48,22 @@ vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
 		);
 	}
 }));
-const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast: toastMock }));
 
 const getJournalEntryMock = vi.fn<() => Promise<JournalEntryDetailResponse>>();
 const reverseNextYearMock = vi.fn<(id: number) => Promise<{ id: number }>>();
 const reverseTodayMock = vi.fn<(id: number) => Promise<{ id: number }>>();
+// Story 82-2b (AC-1) — le geste « attributs de ligne » et le statut TVA de la date.
+const patchLineAttributesMock = vi.hoisted(() => vi.fn());
+const getVatStatusMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatStatus: (...a: unknown[]) => getVatStatusMock(...a)
+}));
 vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 	getJournalEntry: () => getJournalEntryMock(),
 	deleteJournalEntry: vi.fn(),
+	patchLineAttributes: (...a: unknown[]) => patchLineAttributesMock(...a),
 	reverseJournalEntry: (id: number) => reverseTodayMock(id),
 	reverseJournalEntryAtNextFiscalYearStart: (id: number) => reverseNextYearMock(id)
 }));
@@ -188,8 +195,20 @@ async function renderEntry(e: JournalEntryDetailResponse) {
 beforeEach(() => {
 	fetchAccountsMock.mockResolvedValue([]);
 	listFiscalYearsMock.mockResolvedValue([]);
+	getVatStatusMock.mockResolvedValue(vatStatus(false, 'not_registered'));
 	authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
 });
+
+/** Story 82-2b — le statut TVA d'une date. */
+function vatStatus(subject: boolean, reason: 'not_registered' | 'year_not_set' | null) {
+	return {
+		date: '2026-03-04',
+		subject,
+		reason,
+		registration: null,
+		setting: subject ? { year: 2026, method: 'effective', periodicity: 'quarterly' } : null
+	};
+}
 
 afterEach(async () => {
 	nav.after.length = 0;
@@ -1120,7 +1139,7 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 		const avis = screen.getByTestId('edit-permission-notice');
 		expect(avis.textContent).toContain('sont gelés jusqu’au');
 		expect(avis.textContent).toContain(
-			'le journal, le libellé et les comptes analytiques restent modifiables'
+			'le journal, le libellé, le code TVA et les comptes analytiques restent modifiables'
 		);
 		expect(screen.queryByTestId('edit-permission-others')).toBeNull();
 		expect(screen.getByTestId('edit-entry')).toBeTruthy();
@@ -1158,7 +1177,7 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 			})
 		);
 		expect(screen.getByTestId('modification-blocked-reason').textContent).toContain(
-			'Corrigez-la par une contre-passation'
+			'Corrigez-les par une contre-passation'
 		);
 		expect(screen.queryByTestId('edit-permission-notice')).toBeNull();
 	});
@@ -1283,5 +1302,167 @@ describe('fiche d’écriture — colonne « Code TVA » (81-5a, AC-10)', () => 
 		expect(screen.getByTestId('entry-line-vat-4').textContent).toContain('#99');
 		const rows = container.querySelectorAll('table tbody tr, table tfoot tr');
 		for (const tr of rows) expect(span(tr)).toBe(ths.length);
+	});
+});
+
+// Story 82-2b (AC-1) — « Modifier les attributs » sur la fiche : visibilité du bouton, statut
+// de la date lu à la demande, phrases des gels, vie du dialogue, focus, version périmée.
+describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', () => {
+	const VERROU: FreezeCause = { code: 'PERIOD_LOCKED', label: '2026-03-31', details: { through: '2026-03-31' } };
+	const MONTANTS: FreezeCause = {
+		code: 'ACCOUNT_FROZEN_AMOUNTS',
+		label: '1000',
+		details: { accountId: 8, accountNumber: '1000', through: '2026-03-31' }
+	};
+	const COMPLET: FreezeCause = { code: 'ACCOUNT_FROZEN_FULL', label: '3000', details: null };
+	const ACK = (cause: FreezeCause) => ({ verdict: 'needsAcknowledgement' as const, cause });
+	const REF = (cause: FreezeCause) => ({ verdict: 'refused' as const, cause });
+	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: ACK(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
+	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [MONTANTS] };
+	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), freezes: [COMPLET] };
+	/** Un code actif quelconque : seul `active` compte pour le prédicat. */
+	const ACTIF = { id: 1, code: 'X', label: 'x', kind: 'sale', formBox: null, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [] };
+	const sansPiece = () => entry({ reversalBlockedBy: null, reversable: false });
+	const verrouillee = () =>
+		entry({ ...sansPiece(), modifiable: false, modificationBlockedBy: 'PERIOD_LOCKED', modificationBlockedLabel: '2026-03-31', editPermission: sousVerrou });
+	const pieceOuverte = () =>
+		entry({ modifiable: false, reversable: false, modificationBlockedBy: 'OWNED_BY_INVOICE', reversalBlockedBy: 'OWNED_BY_INVOICE', modificationBlockedLabel: 'F-1', reversalBlockedLabel: 'F-1' });
+	const ouvrir = () => screen.queryByTestId('line-attributes-open');
+
+	it('écriture modifiable sans gel : absent', async () => {
+		await renderEntry(entry());
+		expect(ouvrir()).toBeNull();
+	});
+
+	it('verrou de période : présent ; le motif ne dit figés que les montants', async () => {
+		await renderEntry(verrouillee());
+		expect(ouvrir()).toBeTruthy();
+		const motif = screen.getByTestId('modification-blocked-reason').textContent ?? '';
+		expect(motif).toContain('restent figés');
+		expect(motif).not.toContain('reste figée');
+	});
+
+	it('gel complet : absent', async () => {
+		await renderEntry(entry({ ...sansPiece(), modifiable: false, modificationBlockedBy: 'ACCOUNT_FROZEN_FULL', modificationBlockedLabel: '3000', editPermission: sousComplet }));
+		expect(ouvrir()).toBeNull();
+	});
+
+	it('gel des montants : présent, à côté de « Modifier »', async () => {
+		await renderEntry(entry({ ...sansPiece(), editPermission: sousMontants }));
+		expect(ouvrir()).toBeTruthy();
+		expect(screen.getByTestId('edit-entry')).toBeTruthy();
+	});
+
+	it('rôle Consultation : absent', async () => {
+		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		await renderEntry(verrouillee());
+		expect(ouvrir()).toBeNull();
+	});
+
+	it('Comptable sous verrou : présent, dialogue informatif', async () => {
+		authState.login({ userId: '3', username: 'compta', role: 'Comptable', expiresIn: 3600 });
+		await renderEntry(verrouillee());
+		await fireEvent.click(ouvrir()!);
+		expect((await screen.findByTestId('line-attributes-admin-only')).textContent).toContain('Seul un Administrateur');
+		expect((screen.getByTestId('line-attributes-save') as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('pièce d’un exercice clos : absent (TVA refusée, libellé et projet gardés)', async () => {
+		await renderEntry(
+			entry({ modifiable: false, reversable: false, modificationBlockedBy: 'FISCAL_YEAR_CLOSED', reversalBlockedBy: 'OWNED_BY_INVOICE', editPermission: sousExerciceClos() })
+		);
+		expect(ouvrir()).toBeNull();
+	});
+
+	it('réévaluation reconnue : absent', async () => {
+		await renderEntry(entry({ ...sansPiece(), modifiable: false, modificationBlockedBy: 'ENTRY_IS_FX_REVALUATION', editPermission: sousMontants }));
+		expect(ouvrir()).toBeNull();
+	});
+
+	it('société non inscrite, pièce d’une période ouverte : absent, après lecture du statut de la date', async () => {
+		listVatCodesMock.mockResolvedValue([ACTIF]);
+		await renderEntry(pieceOuverte());
+		await waitFor(() => expect(getVatStatusMock).toHaveBeenCalledWith('2026-03-04'));
+		expect(ouvrir()).toBeNull();
+	});
+
+	it('même pièce, société assujettie : présent ; statut en échec : présent', async () => {
+		listVatCodesMock.mockResolvedValue([ACTIF]);
+		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
+		await renderEntry(pieceOuverte());
+		await waitFor(() => expect(ouvrir()).toBeTruthy());
+		cleanup();
+		getVatStatusMock.mockRejectedValue(new Error('réseau'));
+		await renderEntry(pieceOuverte());
+		await waitFor(() => expect(ouvrir()).toBeTruthy());
+	});
+
+	it('aucun appel au statut quand une ligne est codée, ou qu’aucun code n’est actif', async () => {
+		listVatCodesMock.mockResolvedValue([]);
+		await renderEntry(pieceOuverte());
+		cleanup();
+		listVatCodesMock.mockResolvedValue([ACTIF]);
+		const codee = pieceOuverte();
+		codee.lines[1] = { ...codee.lines[1], vat: { codeId: 1, role: 'base', group: 1 } };
+		await renderEntry(codee);
+		expect(ouvrir()).toBeTruthy();
+		expect(getVatStatusMock).not.toHaveBeenCalled();
+	});
+
+	it('pièce sous verrou : la phrase du bouton remplace « lecture seule » à l’arrivée du statut', async () => {
+		listVatCodesMock.mockResolvedValue([ACTIF]);
+		let resolve: (s: unknown) => void = () => {};
+		getVatStatusMock.mockReturnValue(new Promise((r) => (resolve = r)));
+		await renderEntry(entry({ ...pieceOuverte(), editPermission: sousVerrou }));
+		expect(ouvrir()).toBeNull();
+		expect(screen.getByTestId('edit-permission-cause').textContent).toContain('L’écriture est en lecture seule.');
+		resolve(vatStatus(true, null));
+		await waitFor(() => expect(ouvrir()).toBeTruthy());
+		expect(screen.getByTestId('edit-permission-cause').textContent).toContain('se corrige par « Modifier les attributs »');
+	});
+
+	it('l’ouverture du dialogue ne survit pas à un changement d’écriture', async () => {
+		await renderEntry(verrouillee());
+		await fireEvent.click(ouvrir()!);
+		expect(await screen.findByTestId('line-attributes-dialog')).toBeTruthy();
+		getJournalEntryMock.mockResolvedValue({ ...verrouillee(), id: 8, entryNumber: 13 });
+		pageState.params.id = '8';
+		await waitFor(() => expect(screen.getByText('Écriture n°13')).toBeTruthy());
+		expect(screen.queryByTestId('line-attributes-dialog')).toBeNull();
+	});
+
+	it('après succès : la fiche se relit, avertissements affichés, focus sur le bouton ou le titre', async () => {
+		await renderEntry(verrouillee());
+		await fireEvent.click(ouvrir()!);
+		await fireEvent.input(await screen.findByTestId('line-attributes-description'), { target: { value: 'Acompte bis' } });
+		patchLineAttributesMock.mockResolvedValue({
+			...verrouillee(),
+			version: 2,
+			warnings: [{ code: 'VAT_AMOUNT_DEVIATION', line: 2, group: 1, expected: '8.10', found: '8.00' }]
+		});
+		const lectures = getJournalEntryMock.mock.calls.length;
+		await fireEvent.click(screen.getByTestId('line-attributes-save'));
+		await waitFor(() => expect(getJournalEntryMock.mock.calls.length).toBeGreaterThan(lectures));
+		await waitFor(() => expect(screen.queryByTestId('line-attributes-dialog')).toBeNull());
+		// Le texte vient de `vatWarningText` (81-5a), dont le mock i18n rend le repli brut.
+		expect(toastMock.warning).toHaveBeenCalledTimes(1);
+		expect(toastMock.warning).toHaveBeenCalledWith(expect.stringContaining('TVA attendue'));
+		await waitFor(() => {
+			const active = document.activeElement;
+			expect(active === ouvrir() || active?.tagName === 'H1').toBe(true);
+		});
+		expect(document.activeElement).not.toBe(document.body);
+	});
+
+	it('version périmée : dialogue fermé, GET rejoué, message affiché', async () => {
+		await renderEntry(verrouillee());
+		await fireEvent.click(ouvrir()!);
+		await fireEvent.input(await screen.findByTestId('line-attributes-description'), { target: { value: 'Acompte bis' } });
+		patchLineAttributesMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit' });
+		const lectures = getJournalEntryMock.mock.calls.length;
+		await fireEvent.click(screen.getByTestId('line-attributes-save'));
+		await waitFor(() => expect(screen.queryByTestId('line-attributes-dialog')).toBeNull());
+		expect(getJournalEntryMock.mock.calls.length).toBeGreaterThan(lectures);
+		expect(toastMock.error).toHaveBeenCalledWith('Cette écriture a été modifiée entre-temps : la fiche a été rechargée.');
 	});
 });

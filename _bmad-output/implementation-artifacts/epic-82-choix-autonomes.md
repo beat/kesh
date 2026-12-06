@@ -181,6 +181,37 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   vides » de l'AC-1), et non réduit à « Aucune » et à la proposition ; la route propose quand même (corps sans
   `vatCodeId`). L'AC-1 se contredisait ; le masquage, déjà codé et testé, est retenu. Réversible.
 
+#### Choix de développement de la 82-2b (2026-12-06, agent de développement)
+
+- **C-82-2b-1** — Rôle et groupe dérivés au choix d'un code par `applyCode` de `vat-lines.ts` (81-5a), qui appelle
+  `groupFor` et efface, comme au formulaire, la base déclarée d'un groupe que rejoint une base (C-0-12), plutôt que
+  par `groupFor` seul. Alternative : `groupFor` seul, le dialogue gardant une base déclarée que le formulaire
+  efface. Réversible : un appel.
+- **C-82-2b-2** — Le rôle affiché reprend la colonne de la fiche (81-5a) : « TVA » pour une ligne `tax`, **rien**
+  pour une base (la colonne n'a pas de libellé « Base ») ; le groupe s'affiche par une clé neuve « Groupe { $group } ».
+  Alternative : une clé « Base » (seconde clé de rôle, que la fiche excluait). Réversible : une clé.
+- **C-82-2b-3** — Deux listes de codes : la liste non datée de la fiche (81-5a) pour le prédicat du bouton, le
+  chargeur daté `CodesALaDate` du dialogue (à la date de l'écriture) pour les cellules — le prédicat ne lit que
+  `active`, que la liste datée n'apporterait pas mieux (T0, L6). Alternative : un chargeur daté pour les deux
+  (un appel de plus à l'ouverture de chaque fiche). Réversible.
+- **C-82-2b-4** — `registrationOfStatus` extrait dans `vat-code-visibility.ts` et réemployé par `VatEntry` (81-5a),
+  la fiche et le dialogue (DRY ; sans effet sur le formulaire).
+- **C-82-2b-5** — Base déclarée : champ affiché sur **toute** ligne `tax` codée du dialogue (le formulaire ne la
+  montre que sans base dans le groupe) — le dialogue corrige une donnée relue, qu'il doit montrer. Réversible.
+- **C-82-2b-6** — Dialogue en blocs par ligne (compte, débit, crédit, puis cellules), non en tableau : aucun
+  conteneur à `overflow` propre, la liste du sélecteur défile avec `Dialog.Content`. Sans effet sur le comportement.
+- **C-82-2b-7** — Projets : `listProjects(true)`, proposés les non archivés plus le projet actuel archivé de la ligne
+  (règle de `ProjectReassignDialog`).
+- **C-82-2b-8** — Capture « exercice clos » de l'E2E : réponse du `GET` simulée dans le navigateur (`page.route`),
+  comme la 36-16a — clore un exercice demande un bilan sur une base partagée ; le refus réel est éprouvé par 82-2a.
+- **C-82-2b-9** — Les phrases de l'écran disent « comptes analytiques », non « projets » (la fiche écrivait
+  « projets ») : la garde `vocabulaire-analytique.test.ts` (CR #1161) interdit « projet » dans le frontend ; la
+  phrase `journal-entries-line-attributes-remaining` devient « (code TVA, base déclarée, libellé, comptes
+  analytiques) ». Sans effet sur le comportement ; réversible.
+- **C-82-2b-10** — Sur tout compte de TVA (rôle `tax` **ou différé**), le sélecteur de code n'a pas de type de compte
+  (`isVatAccountRole`, extension de C-82-2-34 aux rôles différés) : sinon le seul code porté d'une ligne différée
+  tombait sous « Autres codes… ». Réversible : une prop.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le
