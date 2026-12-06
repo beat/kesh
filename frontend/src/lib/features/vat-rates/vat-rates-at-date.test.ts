@@ -1,6 +1,6 @@
 /**
- * Story tva1-2b (#395, AC-1, C-2-16) — le chargeur daté, une fois pour les trois formulaires
- * datés (facture, facture fournisseur, assistant TVA achat) : date invalide sans appel,
+ * Story tva1-2b (#395, AC-1, C-2-16) — le chargeur daté, une fois pour les deux formulaires
+ * datés (facture, facture fournisseur ; Story 82-1b : l'Assistant TVA n'en est plus) : date invalide sans appel,
  * réponse périmée ignorée, échec initial, échec d'un rechargement qui garde la liste, liste
  * vide reçue, liste par défaut au seul premier chargement.
  */

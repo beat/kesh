@@ -11,7 +11,9 @@ import type {
 	JournalEntryListQuery,
 	JournalEntryResponse,
 	ListResponse,
-	UpdateJournalEntryRequest
+	UpdateJournalEntryRequest,
+	VatAssistantRequest,
+	VatAssistantResponse
 } from './journal-entries.types';
 import { serializeQuery } from './query-helpers';
 
@@ -68,6 +70,15 @@ export async function reverseJournalEntryAtNextFiscalYearStart(
 		`/api/v1/journal-entries/${id}/reverse-at-next-fiscal-year-start`,
 		{}
 	);
+}
+
+/**
+ * Story 82-1b (AC-3) — l'Assistant TVA : les lignes codées d'un achat ou d'une vente, calculées
+ * par le serveur selon le réglage TVA de la date (route de 82-1a). **N'écrit rien.** Refus
+ * `400` (`VAT_ASSISTANT_*`, `VAT_CODE_*`, refus de 81-4b) : message sans rang de ligne.
+ */
+export async function postVatAssistant(req: VatAssistantRequest): Promise<VatAssistantResponse> {
+	return apiClient.post<VatAssistantResponse>('/api/v1/journal-entries/vat-assistant', req);
 }
 
 export async function createJournalEntry(

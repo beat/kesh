@@ -1,7 +1,7 @@
 /**
  * Story tva1-2b (#395, AC-1, C-2-16) — le **chargeur daté** des listes de taux, une fois pour
- * les trois formulaires datés : facture client (`InvoiceForm`), facture fournisseur
- * (`SupplierInvoiceForm`) et assistant TVA achat (`VatPurchaseAssistant`).
+ * les deux formulaires datés : facture client (`InvoiceForm`) et facture fournisseur
+ * (`SupplierInvoiceForm`). L'Assistant TVA ne charge plus de taux depuis la Story 82-1b.
  *
  * Il porte la liste affichée et sa date (`null` pour la liste par défaut), et l'état :
  *
