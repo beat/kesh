@@ -1589,5 +1589,5 @@ development_status:
   83-5-xml-ech0217: split  # 2026-12-03 en 83-5a (crate pure) et 83-5b (route, dépend de 83-1)
   83-5a-crate-kesh-vat: done  # 2026-12-03 close (validation P1 modèle A 0/0/8/9 → P2 modèle B 0/0/4/8 → P3 ciblée modèle C 0/0/2/5 → P4 ciblée modèle A 0/0/0/4 ; revue P1 modèle B 0/0/4/6 → P2 modèle A 0/0/0/8 → P3 ciblée modèle C 0/0/0/3 ; nextest 7356/7356 à b51a8e830) ; crate pure kesh-vat, XML eCH-0217 2.0.0
   83-5b-route-xml: backlog  # dépend de 83-1b, 83-2a, 83-4a et 83-5a
-  83-6-retrait-manuel-solde: drafted  # 2026-12-06 ancien rapport retiré (ex-83-2c), manuel, solde plafonné à 3 issues ; dépend de toutes les autres
+  83-6-retrait-manuel-solde: ready-for-dev  # 2026-12-06 validations P1 (0/0/9/9), P2 (0/0/5/4), P3 ciblée (0/0/1/6), P4 ciblée (0/0/0/4) ; ready-for-dev ; ancien rapport retiré (ex-83-2c), manuel, solde plafonné à 3 issues ; dépend de toutes les autres
   epic-83-retrospective: optional
