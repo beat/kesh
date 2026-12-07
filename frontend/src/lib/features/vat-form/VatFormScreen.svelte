@@ -7,14 +7,15 @@
   page des Rapports : l'écran écrit l'adresse à ses gestes et l'applique à chaque changement
   (chargement, Retour, lien). Le formulaire se relit à chaque changement du couple (année,
   période), et seulement alors : chaque lecture de `…/form` écrit une trace `report.generated`
-  (C-2-35). Une réponse qui ne correspond plus à l'état courant est ignorée ; la recherche de la
+  (C-2-35). Une réponse qui ne correspond plus à l'état courant est ignorée, et tout chemin qui quitte le couple sans le lire
+  oublie la dernière lecture demandée (le Retour relit alors la période) ; la recherche de la
   période par défaut (adresse sans `year`) se garde par un jeton que tout choix invalide.
 
   Aucun calcul hors des sommes de contrôle du détail ; aucun numéro de chiffre écrit ici : les
   lignes viennent de la réponse, les totaux et les bornes des constantes de `vat-form-labels.ts`.
 -->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -139,6 +140,7 @@
 		requestedKey = key;
 		formState = { key, status: 'loading' };
 		uncountedOpen = false;
+		exportError = null;
 		getVatForm(y, n).then(
 			(f) => {
 				if (cle(year, period) !== key || requestedKey !== key) return;
@@ -157,9 +159,15 @@
 					};
 				} else if (isApiError(e) && e.status === 404 && e.code === 'VAT_PERIOD_NOT_FOUND') {
 					requestedKey = null;
-					formState = null;
 					const l = periodLists[y];
-					if (l) write({ year: y, period: defaultPeriodOfYear(l), box: null, rate: null }, true);
+					const repli = l ? defaultPeriodOfYear(l) : n;
+					if (l && repli !== n) {
+						formState = null;
+						write({ year: y, period: repli, box: null, rate: null }, true);
+					} else {
+						// La liste et la route se contredisent sur cette période : pas de boucle, une erreur.
+						formState = { key, status: 'error', message: errorMessageOf(e) };
+					}
 				} else {
 					formState = { key, status: 'error', message: errorMessageOf(e) };
 				}
@@ -262,12 +270,14 @@
 		if (annees === null || annees.length === 0) return;
 		const p = parseVatFormUrl(sp);
 		if (p.year === null || !annees.includes(p.year)) {
+			requestedKey = null;
 			void startDefaultSearch(annees);
 			return;
 		}
 		// Tout choix posé (par l'utilisateur ou par l'adresse) invalide la recherche du défaut.
 		searchToken = null;
 		searching = false;
+		searchError = null;
 		year = p.year;
 		period = p.period;
 		box = p.box;
@@ -275,6 +285,8 @@
 		const l = periodLists[p.year];
 		if (!l) {
 			const y = p.year;
+			requestedKey = null;
+			delete listErrors[y];
 			loadList(y).then(
 				() => {
 					// Réponse tardive du sélecteur : ignorée si l'année n'est plus celle de l'état.
@@ -288,10 +300,12 @@
 		}
 		const info = l.periods.find((x) => x.number === p.period);
 		if (!info) {
+			requestedKey = null;
 			write({ year: p.year, period: defaultPeriodOfYear(l), box: null, rate: null }, true);
 			return;
 		}
 		if (!info.available) {
+			requestedKey = null;
 			if (p.box !== null) write({ year: p.year, period: p.period, box: null, rate: null }, true);
 			return;
 		}
@@ -378,6 +392,15 @@
 		if (lignes[i + 1]?.box === l.box) return false;
 		const taux = lignes.filter((x) => x.box === l.box).map((x) => x.rate);
 		return taux.some((t) => !rateEquals(t, taux[0]));
+	}
+
+	/** Ouvre la section des lignes non comptées, la fait défiler dans la vue et lui donne le focus. */
+	async function showUncounted(): Promise<void> {
+		uncountedOpen = true;
+		await tick();
+		const resume = document.querySelector<HTMLElement>('[data-testid="vat-form-uncounted"] > summary');
+		resume?.scrollIntoView?.({ block: 'start' });
+		resume?.focus?.();
 	}
 
 	function estOuvert(b: number, r: string | null): boolean {
@@ -472,7 +495,7 @@
 			<p data-testid="vat-form-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 		{:else if list && periodInfo && year !== null && period !== null}
 			<h2 class="text-xl font-semibold" data-testid="vat-form-period-title">
-				{vatFormPeriodLabel(list.periodicity, period, year)}{#if provisional}{' '}{i18nMsg(
+				{vatFormPeriodLabel(list.periodicity, period, year)}{#if provisional && (periodInfo.available || form)}{' '}{i18nMsg(
 						'vat-form-period-provisional-suffix',
 						'(provisoire)',
 					)}{/if}
@@ -536,7 +559,7 @@
 						</p>
 					{/if}
 
-					<VatFormWarnings warnings={form.warnings} lines={form.lines} onShowUncounted={() => (uncountedOpen = true)} />
+					<VatFormWarnings warnings={form.warnings} lines={form.lines} onShowUncounted={showUncounted} />
 
 					{#if form.lines.length === 0}
 						<p class="mb-4 text-sm" data-testid="vat-form-no-coded-line">
@@ -552,7 +575,7 @@
 								type="button"
 								class="underline decoration-dotted tabular-nums"
 								data-testid="vat-form-box-button-{b}"
-								aria-label="{b} {vatFormBoxLabel(b)}"
+								aria-label="{b} {vatFormBoxLabel(b)} : {montant(amount)}"
 								aria-expanded={estOuvert(b, null)}
 								onclick={() => openDetail(b, null)}>{montant(amount)}</button
 							>
@@ -606,7 +629,7 @@
 													type="button"
 													class="underline decoration-dotted tabular-nums"
 													data-testid="vat-form-box-button-{l.box}-{l.rate}"
-													aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {l.rate} %"
+													aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {l.rate} % : {montant(l.tax)}"
 													aria-expanded={estOuvert(l.box, l.rate)}
 													onclick={() => openDetail(l.box, l.rate)}>{montant(l.tax)}</button
 												></td

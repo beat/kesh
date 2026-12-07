@@ -173,7 +173,7 @@ en **une entrée par avertissement** : sa date et sa catégorie s'il en porte, e
 `lines`, le lien vers son écriture (`EntryLink`) ; un avertissement sans ligne de `lines` (ligne étrangère, débordement)
 le dit (`vat-form-warning-no-line`, « ne vise aucune ligne du formulaire »). Le lien « voir les lignes non comptées »
 (`vat-form-warning-show-uncounted`) ne s'affiche que pour un code **bloquant** et ouvre la section de l'AC-8 ; un code
-non bloquant (`VAT_FORM_FOREIGN_LINE_IGNORED`, `VAT_FORM_DECLARED_BASE_IGNORED` : ligne comptée ; et les deux codes
+non bloquant (`VAT_FORM_DECLARED_BASE_IGNORED` : ligne comptée ; `VAT_FORM_FOREIGN_LINE_IGNORED` : ligne écartée du décompte suisse, absente de `lines` — d'où « ne vise aucune ligne du formulaire » — ; et les deux codes
 de 83-4a, `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et `VAT_FORM_CORRECTION_NEGATIVE`, non bloquants, 83-4a AC-4 et AC-5)
 n'y renvoie pas. Un
 code inconnu de la table (code ajouté au serveur sans libellé, cas que G33 (f) interdit) s'affiche sous son code brut,
@@ -439,6 +439,11 @@ vérifient en Vitest (AC-4) et non par une capture (C-2-32).
 | `VatFormScreen.test.ts` (et tests des composants) | peuplé (sections, ordre, 500/510, arrondi), provisoire, avertissements (alert/status/rien, compte par avertissement, sans `lineId`), détail (sommes = chiffre, deux colonnes 3xx, liens `EntryLink`), lignes non comptées (avertie, non avertie, comptée exclue), refus (aucune année : Admin/autre, 409 ×4, 404), défaut (clos, provisoire, aucune disponible), vide, de-CH, exports (nom du serveur, désactivés si indisponible), lectures (aucune relecture de `…/form` au détail, réponses tardives de `…/form` et de `…/vat-periods` ignorées, recherche du défaut sans `year` qui lit plusieurs années, qui passe une année à période seulement provisoire, repli provisoire, recherche abandonnée par un choix), code de 83-4a (non bloquant, sans lien) |
 | `textes_coherents.rs` | G33 (e), (f) |
 | `vat-form.spec.ts` | AC-14, captures AC-15 |
+
+**Angle mort assumé (revue de code P1, L7)** : le détail désigne un chiffre par (`box`, `rate`), alors que le serveur range
+`suppliesPerRate` et `acquisitions` par (chiffre, taux, catégorie). Deux catégories au même taux sur un même chiffre
+fusionneraient leurs contributions au détail, et `detailTarget` ouvrirait la première ligne. Aucun cas avec les taux
+suisses (une catégorie par taux et par chiffre) ; à rouvrir si un jeu de codes en pose deux.
 
 ## Choix autonomes et questions produit
 
@@ -756,3 +761,33 @@ gates complets à `76da89a28`) :
   `vat-form.spec.ts`. Étape 0 : `CodeAvertissementFormulaire::ALL` à **neuf** codes (`vat_form.rs:608`, Q-4a-1), neuf
   entrées posées. Choix C-2b-1 à C-2b-9. Commits `7b371f089`, `76da89a28`, `de0f12b0f` (code), puis docs. Gates au Dev
   Agent Record. Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 4 MEDIUM, 10 LOW** ; prémisses
+  relues au code avant correction (`VatFormScreen.svelte`, `vat_form.rs:985-991`) : aucun rejet, aucun renvoi en issue
+  (les dix LOW sont du périmètre, corrigés en un lot). **Corrigés.** M1 : `requestedKey` remis à `null` sur chaque
+  chemin de `applyUrl` qui quitte le couple sans lire `…/form` (année hors liste, liste non lue, période hors liste,
+  période indisponible) : le Retour relit la période et ne reste plus sur « Chargement… » (deux tests Vitest, rouges
+  sans le correctif). M2 : `listErrors[y]` retiré avant chaque relecture de liste, `searchError` remis à `null` au choix
+  d'une année (deux tests, rouges sans le correctif). M3 : manuel `sec:decompte-tva` — la ligne étrangère est écartée du
+  décompte suisse, sans lien, et non « comptée » ; parenthèse de l'AC-6 corrigée dans cette fiche. M4 : figure
+  `tva-decompte-detail-chiffre-3xx.png` régénérée, et l'E2E remonte en haut de page avant **chaque** capture
+  (`capturer()`) ; les figures `…avertissement-bloquant-…` et `…periode-indisponible.png` régénérées pour la même
+  raison (la 04 aurait pris l'en-tête collant, le lien de la L5 faisant défiler). L1 : texte neutre de
+  `vat-form-unavailable-later` dans les quatre locales (« Ce décompte n'est pas encore produit par Kesh. »). L2 : un 404
+  sur la période que la liste donne déjà par défaut affiche l'erreur au lieu de « Chargement… » (test). L3 :
+  `exportError` effacé à chaque lecture de période (test). L4 : le montant s'ajoute au nom accessible des boutons de
+  chiffre (test). L5 : le lien « voir les lignes non comptées » ouvre la section, la fait défiler et lui donne le focus
+  (test). L6 : manuel (boutons des chiffres non totaux, impôt seul sur une ligne 3xx/38x ; troisième repli de la
+  période par défaut). L7 : angle mort écrit aux Dev Notes. L8 : `vat-form.api.test.ts` (nom du serveur, repli
+  `kesh-vat-form.<format>`). L9 : l'E2E vérifie la restitution du défilement au Retour. L10 : taux du titre du détail
+  par `formatReportAmount` ; suffixe « (provisoire) » retiré d'une période indisponible (test). Valeurs grepées :
+  `vat-form-unavailable-later`, `pas encore produit`, `laisse la ligne comptée`, `FOREIGN_LINE_IGNORED` — copies
+  traitées (catalogues, fiche, manuel) ; les autres occurrences sont des entrées historiques ou des tests justes.
+  **Gates, au dernier état du code** : `cargo fmt --check` vert ; `clippy --workspace --all-targets -D warnings` vert
+  (`clippy-p1.log`) ; nextest COMPLÈTE (`final2`, un fichier du manuel est lu par des tests de `kesh-db`) : 7947
+  exécutés, 7947 passés, 24 ignorés ; `front.sh` (`final2`) : check, lint-i18n-ownership, test:unit **7505 passés
+  (425 fichiers)**, build, tous verts — lancé avant la dernière retouche de `vat-form.spec.ts` (helper `capturer`), que
+  couvrent `npm run check` rejoué (0 erreur) et l'E2E ; E2E partiel `vat-form.spec.ts` : 1 passé, avant (`e2e-p1`) et
+  après (`e2e-p1b`) la retouche. Vitest ciblé du dossier `vat-form` : 87 passés avec le correctif ; sans le correctif de
+  `VatFormScreen.svelte` (version d'avant), 9 tests rouges (M1 ×2, M2 ×2, L2, L3, L4, L5, L10), `p1-vitest-rouge.log`.
+  Fichiers de production touchés : `VatFormScreen.svelte`, `VatFormBoxDetail.svelte`, quatre catalogues. Rapport :
+  `kesh-gate-logs/epic-tva/epic-83/83-2b-review-p1.md`.

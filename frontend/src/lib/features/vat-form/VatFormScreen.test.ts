@@ -362,6 +362,8 @@ describe('VatFormScreen — période par défaut', () => {
 		const motif = await screen.findByTestId('vat-form-unavailable');
 		expect(motif.textContent).toContain('Taux de la dette fiscale nette');
 		expect(motif.textContent).toContain('pas encore produit par Kesh');
+		// Une période indisponible (même provisoire) ne porte pas le suffixe « (provisoire) ».
+		expect(screen.getByTestId('vat-form-period-title').textContent).not.toContain('provisoire');
 		expect(m.getVatForm).not.toHaveBeenCalled();
 		// L'option désactivée porte le même motif.
 		const opt = (screen.getByTestId('vat-form-period-select') as HTMLSelectElement).options[1];
@@ -499,5 +501,118 @@ describe('VatFormScreen — de-CH', () => {
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m.messages['vat-form-title']);
 		expect(m.messages['vat-form-title']).not.toBe('Décompte TVA');
 		expect(pageState.url.pathname).toBe('/vat');
+	});
+});
+
+describe('VatFormScreen — revue de code P1 (83-2b)', () => {
+	/** 2025 : le 4e trimestre n'est pas servi. */
+	function avecQuatriemeIndisponible(): void {
+		const l = trimestres(2025, 3);
+		l.periods[3] = { ...l.periods[3], available: false, unavailableReason: 'method_not_served' };
+		listes[2025] = l;
+	}
+
+	it('M1 : retour vers une période dont la réponse a été écartée → elle est relue et s’affiche', async () => {
+		avecQuatriemeIndisponible();
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		const lente = differee<VatForm>();
+		let appels2 = 0;
+		m.getVatForm.mockImplementation(async (year: number, n: number) => {
+			if (n === 2) {
+				appels2 += 1;
+				if (appels2 === 1) return lente.promise;
+			}
+			return formulaire({ period: { ...formulaire().period, year, number: n } });
+		});
+		naviguer('?year=2025&period=2');
+		await waitFor(() => expect(m.getVatForm).toHaveBeenLastCalledWith(2025, 2));
+		naviguer('?year=2025&period=4');
+		await screen.findByTestId('vat-form-unavailable');
+		lente.resolve(formulaire({ period: { ...formulaire().period, number: 2 } }));
+		await new Promise((r) => setTimeout(r, 10));
+		retour();
+		await screen.findByTestId('vat-form-view');
+		expect(appels2).toBe(2);
+		expect(screen.queryByTestId('vat-form-loading')).toBeNull();
+	});
+
+	it('M1 : revenir à une période vue après une période indisponible la relit', async () => {
+		avecQuatriemeIndisponible();
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		naviguer('?year=2025&period=4');
+		await screen.findByTestId('vat-form-unavailable');
+		m.getVatForm.mockClear();
+		retour();
+		await screen.findByTestId('vat-form-view');
+		expect(m.getVatForm).toHaveBeenCalledTimes(1);
+		expect(m.getVatForm).toHaveBeenCalledWith(2025, 1);
+	});
+
+	it('M2 : l’erreur d’une liste ne reste pas affichée quand la lecture suivante réussit', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		m.getVatPeriods.mockRejectedValueOnce(erreur(500, 'INTERNAL'));
+		await fireEvent.change(screen.getByTestId('vat-form-year-select'), { target: { value: '2024' } });
+		expect((await screen.findByTestId('vat-form-error')).textContent).toContain('refus INTERNAL');
+		await fireEvent.change(screen.getByTestId('vat-form-year-select'), { target: { value: '2025' } });
+		await screen.findByTestId('vat-form-view');
+		await fireEvent.change(screen.getByTestId('vat-form-year-select'), { target: { value: '2024' } });
+		await screen.findByTestId('vat-form-view');
+		expect(screen.queryByTestId('vat-form-error')).toBeNull();
+	});
+
+	it('M2 : l’erreur de la recherche du défaut s’efface au choix d’une année', async () => {
+		m.getVatPeriods.mockRejectedValueOnce(erreur(500, 'INTERNAL'));
+		rendre('/vat');
+		expect((await screen.findByTestId('vat-form-error')).textContent).toContain('refus INTERNAL');
+		await fireEvent.change(screen.getByTestId('vat-form-year-select'), { target: { value: '2024' } });
+		await screen.findByTestId('vat-form-view');
+		expect(screen.queryByTestId('vat-form-error')).toBeNull();
+	});
+
+	it('L2 : un 404 sur la période que la liste donne déjà par défaut → erreur, pas de chargement sans fin', async () => {
+		m.getVatForm.mockImplementation(async (_y: number, n: number) => {
+			if (n === 3) throw erreur(404, 'VAT_PERIOD_NOT_FOUND', { year: 2025, period: '3' });
+			return formulaire();
+		});
+		rendre('/vat?year=2025&period=3');
+		expect((await screen.findByTestId('vat-form-error')).textContent).toContain('refus VAT_PERIOD_NOT_FOUND');
+		expect(screen.queryByTestId('vat-form-loading')).toBeNull();
+	});
+
+	it('L3 : l’échec d’un export ne reste pas affiché sous la période suivante', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		m.downloadVatForm.mockRejectedValueOnce(erreur(500, 'INTERNAL'));
+		await fireEvent.click(screen.getByTestId('vat-form-export-pdf'));
+		await screen.findByTestId('vat-form-export-error');
+		await fireEvent.change(screen.getByTestId('vat-form-period-select'), { target: { value: '1' } });
+		await waitFor(() => expect(m.getVatForm).toHaveBeenLastCalledWith(2025, 1));
+		await screen.findByTestId('vat-form-view');
+		expect(screen.queryByTestId('vat-form-export-error')).toBeNull();
+	});
+
+	it('L4 : le nom accessible d’un chiffre contient le montant visible', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		for (const id of ['vat-form-box-button-200', 'vat-form-box-button-303-8.10']) {
+			const bouton = screen.getByTestId(id);
+			expect(bouton.getAttribute('aria-label')).toContain((bouton.textContent ?? '').trim());
+		}
+	});
+
+	it('L5 : le lien « voir les lignes non comptées » donne le focus à la section ouverte', async () => {
+		m.getVatForm.mockResolvedValue(
+			formulaire({
+				warnings: [{ code: 'VAT_FORM_LINE_OUTSIDE_REGISTRATION', blocking: true, lineId: 6 }],
+			}),
+		);
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		await fireEvent.click(screen.getByTestId('vat-form-warning-show-uncounted-VAT_FORM_LINE_OUTSIDE_REGISTRATION'));
+		const section = screen.getByTestId('vat-form-uncounted');
+		await waitFor(() => expect(document.activeElement).toBe(section.querySelector('summary')));
 	});
 });

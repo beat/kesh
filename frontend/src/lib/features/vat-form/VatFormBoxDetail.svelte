@@ -48,6 +48,7 @@
 
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import VatFormLinesTable, { type ContributionCells } from './VatFormLinesTable.svelte';
 	import { vatFormBoxLabel, vatFormRateLineLabel } from './vat-form-labels';
 	import { sumAmounts } from './vat-form-sum';
@@ -69,7 +70,7 @@
 			? String(box)
 			: target.kind === 'figure'
 				? vatFormBoxLabel(box)
-				: `${vatFormRateLineLabel(target.kind, target.line.category)} ${target.line.rate} %`,
+				: `${vatFormRateLineLabel(target.kind, target.line.category)} ${formatReportAmount(target.line.rate)} %`,
 	);
 
 	const lignes = $derived(

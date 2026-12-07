@@ -36,6 +36,12 @@ function capturePath(testInfo: TestInfo, name: string): string {
 	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
 }
 
+/** Capture pleine page, prise en haut de page : l'en-tête collant ne se peint pas au milieu après un défilement. */
+async function capturer(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await page.screenshot({ path: capturePath(testInfo, name), fullPage: true });
+}
+
 async function login(page: Page, username = 'admin', password = 'admin123') {
 	await page.goto('/login');
 	await page.fill('#username', username);
@@ -148,7 +154,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	const vide = page.getByTestId('vat-form-no-year');
 	await expect(vide).toBeVisible();
 	await expect(vide.getByRole('link')).toHaveAttribute('href', '/settings/vat');
-	await page.screenshot({ path: capturePath(testInfo, '05-aucune-annee-reglee'), fullPage: true });
+	await capturer(page, testInfo, '05-aucune-annee-reglee');
 
 	// Mise en place.
 	let inscription: { id: number };
@@ -282,7 +288,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await expect(lien).toHaveText(/Décompte TVA/);
 	await lien.click();
 	await expect(page).toHaveURL(new RegExp(`/vat\\?year=${attendu.year}&period=${attendu.period}$`));
-	await page.screenshot({ path: capturePath(testInfo, '08-navigation-mensuel'), fullPage: true });
+	await capturer(page, testInfo, '08-navigation-mensuel');
 
 	// (2) Le 2e trimestre de l'année précédente : 200, 3xx, 400, 500 égaux au JSON.
 	await page.goto(`/vat?year=${prec}&period=2`);
@@ -295,7 +301,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await expect(bouton3xx).toHaveText(suisse(l3xx.tax));
 	await expect(page.getByTestId('vat-form-box-button-400')).toHaveText(suisse(chiffre(400)));
 	await expect(page.getByTestId('vat-form-row-payable')).toContainText(suisse(chiffre(500)));
-	await page.screenshot({ path: capturePath(testInfo, '01-formulaire-periode-close'), fullPage: true });
+	await capturer(page, testInfo, '01-formulaire-periode-close');
 	// (9) Axe à zéro violation, état peuplé.
 	await axeSansViolation(page, 'main');
 
@@ -306,15 +312,19 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await expect(page).toHaveURL(new RegExp(`box=${l3xx.box}&rate=`));
 	expect(Number(await page.getByTestId('vat-form-detail-total-base').getAttribute('data-value'))).toBe(Number(l3xx.base));
 	expect(Number(await page.getByTestId('vat-form-detail-total-tax').getAttribute('data-value'))).toBe(Number(l3xx.tax));
-	await page.screenshot({ path: capturePath(testInfo, '02-detail-chiffre-3xx'), fullPage: true });
+	await capturer(page, testInfo, '02-detail-chiffre-3xx');
 	const adresseDetail = page.url();
 	const lienEcriture = detail.locator('a[data-testid^="vat-form-line-entry-"]').first();
+	await lienEcriture.scrollIntoViewIfNeeded();
+	const defilement = await page.evaluate(() => window.scrollY);
 	await lienEcriture.click();
 	await expect(page).toHaveURL(/\/journal-entries\/\d+\?lineId=\d+/);
 	await expect(page.getByTestId('entry-line-highlighted')).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(adresseDetail);
 	await expect(page.getByTestId('vat-form-detail')).toBeVisible();
+	// Le Retour restitue le défilement (AC-2) : au plus quelques pixels d'écart avec celui d'avant le lien.
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(defilement - 5);
 
 	// (6) PDF et CSV : nom du serveur, CSV commençant par le BOM et l'en-tête de 83-2a.
 	const nom = (cd: string | null) => /filename\*=UTF-8''([^;]+)/.exec(cd ?? '')?.[1] ?? /filename="([^"]+)"/.exec(cd ?? '')?.[1];
@@ -333,7 +343,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await page.goto(`/vat?year=${annee}&period=${trimestre}`);
 	await expect(page.getByTestId('vat-form-provisional')).toBeVisible();
 	await expect(page.getByTestId('vat-form-period-title')).toContainText('(provisoire)');
-	await page.screenshot({ path: capturePath(testInfo, '03-periode-provisoire'), fullPage: true });
+	await capturer(page, testInfo, '03-periode-provisoire');
 
 	// (5) Le 1er trimestre de l'année précédente : avertissement bloquant, lignes non comptées.
 	await page.goto(`/vat?year=${prec}&period=1`);
@@ -343,7 +353,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	const nonComptees = page.getByTestId('vat-form-uncounted');
 	await expect(nonComptees).toHaveAttribute('open', '');
 	await expect(nonComptees.locator(`a[href^="/journal-entries/${venteHors}?"]`).first()).toBeVisible();
-	await page.screenshot({ path: capturePath(testInfo, '04-avertissement-bloquant-et-lignes-non-comptees'), fullPage: true });
+	await capturer(page, testInfo, '04-avertissement-bloquant-et-lignes-non-comptees');
 
 	// (7) L'année TDFN : option désactivée, motif ; adresse forcée → même motif.
 	await page.getByTestId('vat-form-year-select').selectOption(String(suiv));
@@ -352,7 +362,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await expect(motif).toHaveAttribute('data-reason', 'method_not_served');
 	await expect(page.getByTestId('vat-form-period-select').locator('option').first()).toBeDisabled();
 	await expect(page.getByTestId('vat-form-export-pdf')).toBeDisabled();
-	await page.screenshot({ path: capturePath(testInfo, '06-periode-indisponible'), fullPage: true });
+	await capturer(page, testInfo, '06-periode-indisponible');
 	await page.goto(`/vat?year=${suiv}&period=1`);
 	await expect(page.getByTestId('vat-form-unavailable')).toHaveAttribute('data-reason', 'method_not_served');
 
@@ -360,7 +370,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await page.goto(`/vat?year=${prec}&period=3`);
 	await expect(page.getByTestId('vat-form-no-coded-line')).toBeVisible();
 	await expect(page.getByTestId('vat-form-row-payable')).toContainText('0.00');
-	await page.screenshot({ path: capturePath(testInfo, '07-periode-sans-ligne-codee'), fullPage: true });
+	await capturer(page, testInfo, '07-periode-sans-ligne-codee');
 
 	// (10) Rôle Consultation : l'écran s'ouvre ; sans lien vers les réglages dans l'état vide.
 	const ctx2 = await authedApiContext(page);
