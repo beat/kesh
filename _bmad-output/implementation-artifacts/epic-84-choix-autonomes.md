@@ -68,6 +68,17 @@ produit sont écrites à part, et le développement suit la proposition de la co
   porte sur ses propres lignes comptées et se lève comme les autres par la réouverture de la période concernée.
   Remplace tout refus de réouverture « après concordance » des premières fiches. Question Q-0-4.
 
+- **C-0-13** (orchestrateur, validations P1 de 84-2 et 84-3a, fiche 84-5) — **Ordre des verrous précisé** (complète
+  C-0-8) : société → `vat_years (company_id, year)` → exercices qui chevauchent la période (`FOR UPDATE`, par
+  `start_date`) → lignes `vat_returns` → écritures. Les écrivains du journal prennent l'exercice puis lisent
+  `vat_returns` en lecture verrouillante : sous-suite du même ordre, sans cycle ; c'est le verrou des exercices qui
+  sérialise un dépôt avec eux.
+- **C-0-14** (orchestrateur, écart entre 84-4a D-4 et 84-5) — La concordance annuelle **admet une période rouverte
+  sans rectificatif** (conception § 4 : corrections datées dans leur période, seul le delta se dépose) et refuse
+  seulement s'il existe un brouillon en attente pour une période de l'année. 84-4a ne refuse pas la concordance
+  pendant une réouverture. Au dépôt de la concordance, 84-5 dit ce que deviennent les périodes de l'année encore
+  rouvertes, de sorte qu'un rectificatif ultérieur ne compte pas deux fois ce que la concordance a déjà déclaré.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
