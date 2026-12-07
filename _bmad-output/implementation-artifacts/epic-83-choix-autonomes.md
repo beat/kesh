@@ -660,6 +660,31 @@ inutilisés).*
   diminution (bruit sur une écriture juste) ; reconnaître la contre-passation par le libellé ou par
   `lettering_origin = 'reversal'` (fragile, ou propre au lettrage). Réversible (un code de la liste fermée, sans effet
   sur les chiffres ni le XML).
+- **C-3a-11** (développement de 83-3a) — Le service de la concordance vit dans un **fichier neuf**
+  `services/concordance_tva.rs` (non à côté du formulaire dans `services/formulaire_tva.rs`) : les gardes de source de la
+  concordance (documents, noms de codes, un seul instantané) lisent un fichier qui ne porte qu'elle. La garde de comptage
+  `ac10_vi` passe de 17 à 18 fichiers. Le service ne résout pas la société par une lecture (la société est celle du
+  contexte, comme le formulaire) : la seule lecture du pool est l'ouverture du `ReadSnapshot`. Le service tracé prend
+  l'usage `Affichage` en type concret (pas d'export). Réversible.
+- **C-3a-12** (développement de 83-3a) — Une cinquième variante d'`InvariantConcordance`, `LigneInclassable { line_id }`,
+  porte le cas (4) de l'AC-4 (ligne dont le mouvement diffère de l'effet, ni sans code, ni non comptée, ni de l'autre
+  côté, ni hors compte de TVA) et la ligne `tax` suisse sans contribution ni avertissement bloquant (AC-5) ; les quatre
+  variantes de l'AC-2 ne nomment pas ces cas. Alternative : les ranger sous `ResiduNonNul` (faux : aucun résidu).
+  Réversible.
+- **C-3a-13** (développement de 83-3a) — La comparaison base × taux de la concordance groupe les lignes par (écriture,
+  groupe, **code**) et non par (écriture, groupe) seul (patron C-4a-13) : un groupe aux codes mêlés (refusé par la
+  saisie, rang 9 ; possible par SQL ou contre-passation d'un état ancien) se compare code par code, chacun à son taux,
+  au lieu d'être comparé au taux d'un seul code. Réversible.
+- **C-3a-14** (développement de 83-3a) — Le côté où tombe une contribution d'impôt se lit en appliquant
+  `effet_sur_les_totaux` à la contribution **ramenée à un montant unité** : le côté reste défini pour un montant nul et
+  aucun numéro de chiffre n'est relu. Réversible.
+- **C-3a-15** (développement de 83-3a) — Le montage commun des tests par HTTP du décompte (`Ctx`, `setup`, `setup_a` à
+  horloge arrêtée, `inscrire`, `code`, `saisir`, `poser_sql`, `get`, `envoyer`, traces…) est extrait de
+  `vat_form_e2e.rs` vers `tests/common/tva.rs` (AC-12) ; `vat_form_export_e2e.rs`, qui en recopie une partie (issue
+  proposée par 83-4a), n'est pas touché ici. Réversible.
+- **C-3a-16** (développement de 83-3a) — Dans `vat_concordance_e2e.rs`, la TVA d'un code d'achat au crédit de la TVA due
+  (`TAX_LINE_ON_OTHER_SIDE`) est posée par SQL direct et non saisie par l'API, pour ne pas dépendre de l'ordre des refus
+  de fond de la saisie ; l'état est celui qu'admet le rang 6. Réversible.
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 

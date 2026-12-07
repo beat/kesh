@@ -1721,21 +1721,35 @@ fn valeur_litterale(jeton: &str) -> Option<u64> {
     chiffres.parse().ok()
 }
 
+/// Les littéraux entiers de `plage` (suffixe de type et séparateurs `_`
+/// compris) écrits dans le code, hors commentaires `//`, de chaque fichier
+/// `(nom, source)` : `nom:ligne : jeton`. **Seule** écriture de la garde
+/// mécanique des numéros de chiffre — le formulaire (300 à 399, AC-5 de 83-1a)
+/// et la concordance (100 à 999, AC-3 de 83-3a) l'appellent.
+pub(crate) fn litteraux_ecrits(
+    fichiers: &[(&str, &str)],
+    plage: std::ops::RangeInclusive<u64>,
+) -> Vec<String> {
+    let mut fautes = Vec::new();
+    for (nom, src) in fichiers {
+        for (n, l) in src.lines().enumerate() {
+            let code = l.find("//").map_or(l, |i| &l[..i]);
+            for jeton in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+                if valeur_litterale(jeton).is_some_and(|v| plage.contains(&v)) {
+                    fautes.push(format!("{nom}:{} : {jeton}", n + 1));
+                }
+            }
+        }
+    }
+    fautes
+}
+
 /// Garde mécanique de l'AC-5 : aucun littéral entier de 300 à 399 (suffixe de
 /// type et séparateurs `_` compris) dans le code (hors commentaires) de
 /// `vat_form.rs` ; ces chiffres se lisent dans la table datée.
 #[test]
 fn aucun_chiffre_trois_cents_ecrit_dans_le_calcul() {
-    let src = include_str!("vat_form.rs");
-    let mut fautes = Vec::new();
-    for (n, l) in src.lines().enumerate() {
-        let code = l.find("//").map_or(l, |i| &l[..i]);
-        for jeton in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
-            if valeur_litterale(jeton).is_some_and(|v| (300..400).contains(&v)) {
-                fautes.push(format!("vat_form.rs:{} : {jeton}", n + 1));
-            }
-        }
-    }
+    let fautes = litteraux_ecrits(&[("vat_form.rs", include_str!("vat_form.rs"))], 300..=399);
     assert!(fautes.is_empty(), "numéros 3xx écrits en dur : {fautes:?}");
 }
 

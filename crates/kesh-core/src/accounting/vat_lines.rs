@@ -593,7 +593,13 @@ fn refus_de_ligne(
 }
 
 /// Les avertissements d'un groupe (AC-5), dans l'ordre des lignes.
-fn avertissements_du_groupe(
+///
+/// Publique depuis la Story 83-3a (AC-6, C-3-9) : la concordance de la TVA
+/// (`vat_concordance`) compare base × taux des groupes du grand livre par
+/// **cette** fonction — une seule comparaison base × taux dans le dépôt.
+/// `lignes` : les lignes codées du groupe (un seul code), `statut` celui de la
+/// date de l'écriture, `taux` le taux à cette date par juridiction et catégorie.
+pub fn avertissements_du_groupe(
     groupe: i16,
     lignes: &[(&LigneACoder, &LineVat)],
     c: &CodeLu,

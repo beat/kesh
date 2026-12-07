@@ -241,7 +241,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
-| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`) (*depuis la release de l'Epic 83*) | — |
+| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA) (*depuis la release de l'Epic 83*) | — |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
 | Imports bancaires | `GET /bank-imports`, `GET /bank-imports/{id}` | `POST /bank-imports/preview`, `POST /bank-imports` ⁸ ; `POST /bank-imports/manual/preview`, `POST /bank-imports/manual` (relevé saisi à la main, *depuis la v0.17.0*) ; `POST /paypal-imports` (relevé CSV d'un compte PayPal, *depuis la v0.20.0*, § « Le compte PayPal ») ; `POST /wise-imports` (relevés CSV d'un compte Wise, *depuis la v0.20.0*, § « Le compte Wise ») |
 | Rapprochement PayPal | `GET /paypal/review` (*depuis la v0.20.0*, § « Rapprocher un compte PayPal ») | `POST /paypal/accept` |
@@ -2065,6 +2065,67 @@ et au même chiffre s'y additionnent, là où le PDF les imprime sur deux lignes
 enregistrement d'une ligne, les codes des avertissements qui la nomment, séparés
 par `, `. Chaque export réussi écrit une entrée `report.exported` au journal
 d'audit (mêmes clés que la consultation, plus `format`) ; aucun refus n'en écrit.
+
+**Concordance** ([#392](https://github.com/guycorbaz/kesh/issues/392), *depuis la
+release de l'Epic 83*). `GET /vat-periods/{year}/{period}/concordance` met en regard
+l'impôt du formulaire de la période et le **mouvement complet** des comptes de TVA
+due et d'impôt préalable, et liste chaque ligne d'écriture qui explique la
+différence. Paramètres et refus : ceux du formulaire, dans le même ordre et avec
+les mêmes corps (`400 VALIDATION_ERROR` pour `year`, `409 VAT_FORM_UNAVAILABLE` et
+ses `reason`, `404 VAT_PERIOD_NOT_FOUND`) ; aucun refus n'écrit au journal d'audit.
+La concordance lit tout le mouvement des comptes de rôle `VatPayable` et
+`VatRecoverable`, et les lignes codées d'un code suisse posées sur tout autre
+compte ; les comptes différés (mode reçu) et de TVA étrangère n'entrent pas dans
+ses totaux ; elle ne lit aucun document. Elle lit la période **calendaire**
+entière, jours non inscrits compris. Réponse : `{ period, status, form: { taxDue,
+inputTax }, ledger: { taxDue, inputTax, accounts: [{ side, accountId,
+accountNumber, accountName, debit, credit }] }, difference: { taxDue, inputTax },
+discrepancies: [{ kind, reason?, formWarning?, lineId, entryId, entryNumber,
+entryDate, journal, description, accountId, accountNumber, accountName,
+accountRole, vatCodeId?, vatCode?, vatJurisdiction?, vatRole?, vatGroup?, debit,
+credit, effectTaxDue, effectInputTax, expected?, found? }],
+designatedAccountMismatches: [{ side, designatedAccountId, roleAccountId }] }`
+(montants en chaînes décimales, CHF ; les champs marqués `?` sont absents quand ils
+ne s'appliquent pas, `accountRole` vaut `null` pour un compte sans rôle). `period`
+est celle du formulaire. `form` porte les totaux du formulaire (`taxDue`, l'impôt
+dû ; `inputTax`, l'impôt préalable), `ledger` ceux du grand livre (`taxDue` : la
+somme crédit − débit des lignes sur un compte `VatPayable` ; `inputTax` : la somme
+débit − crédit des lignes sur un compte `VatRecoverable`), et `ledger.accounts`
+une entrée par compte de rôle `VatPayable` (`side` `taxDue`) ou `VatRecoverable`
+(`side` `inputTax`) ayant au moins une ligne dans la période, avec les sommes de
+ses débits et de ses crédits (ordre : côté, numéro de compte). **Invariant** :
+`difference = ledger − form`, et, côté par côté, `difference` est **exactement**
+la somme des effets (`effectTaxDue`, `effectInputTax`) des écarts listés ; un
+invariant rompu est une erreur `500`, jamais un écart. Les écarts sont dans
+l'ordre des écritures (date, numéro, écriture, rang de la ligne) ; une ligne peut
+en porter deux (un écart de mouvement, puis un écart de base × taux). `kind`
+(liste fermée) : `UNCODED_LINE_ON_VAT_ACCOUNT` (ligne sans code sur un compte de
+TVA ; effet : son mouvement entier), `CODED_LINE_NOT_COUNTED` (ligne codée sur un
+compte de TVA que le formulaire ne compte pas en impôt ; effet : son mouvement
+entier ; `reason`, liste fermée : `foreign_code` — code d'une autre juridiction,
+`deferred_role` — rôle `base_deferred` ou `tax_deferred`, `base_role` — rôle `base`
+sur un compte de TVA, `form_warning` — ligne nommée par un avertissement bloquant
+du formulaire, dont le code est dans `formWarning`), `TAX_LINE_OFF_VAT_ACCOUNT`
+(ligne comptée en impôt au formulaire, sur un compte qui n'est ni `VatPayable` ni
+`VatRecoverable` — rôle retiré ou changé après coup ; effet : l'opposé de son
+effet au formulaire), `TAX_LINE_ON_OTHER_SIDE` (ligne comptée en impôt sur le
+compte de TVA de l'autre côté — TVA d'achat sur la TVA due, ou l'inverse ; effet
+sur les deux côtés), `TAX_AMOUNT_DEVIATION` (la TVA d'un groupe s'écarte de base ×
+taux au-delà d'un centime par ligne de base, la comparaison de la saisie ; `expected`
+et `found` ; aucun effet). `status` (liste fermée) : `balanced` (aucun écart),
+`amount_deviations_only` (seulement des `TAX_AMOUNT_DEVIATION`), `discrepancies`
+(au moins un écart d'un autre genre). `designatedAccountMismatches` signale, sans
+effet sur le statut ni les montants, un compte désigné pour la TVA due ou l'impôt
+préalable (réglages de facturation) qui n'est pas le compte actif du rôle
+(`roleAccountId` `null` si aucun compte ne porte le rôle) ; identifiants seulement.
+**Limite** : la part déductible d'un code d'achat est celle du code au jour de la
+lecture ; la modifier fait apparaître des écarts base × taux sur les écritures
+passées, sans changer aucun chiffre du formulaire. Tant que les factures et les
+avoirs ne sont pas codés, leur TVA paraît en `UNCODED_LINE_ON_VAT_ACCOUNT` (elle
+n'entre pas au formulaire avant d'être recodée), comme la TVA reportée par
+l'écriture d'ouverture. Chaque consultation écrit une entrée `report.generated` au
+journal d'audit (`report_type` `vat-concordance`, `year`, `period`, `period_start`
+et `period_end` : les bornes calendaires). Aucun outil MCP n'expose la concordance.
 <!-- 83-2 : retirer la phrase suivante avec l'ancien rapport. -->
 L'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace.
 
@@ -2162,8 +2223,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
-| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
-| `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
+| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, et la concordance `…/concordance`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
+| `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` (et son export, et `…/concordance`) : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |

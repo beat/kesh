@@ -1380,6 +1380,12 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-periods/{year}/{period}/form",
             get(routes::vat_periods::get_vat_period_form),
         )
+        // Story 83-3a : la concordance de la TVA d'une période (tout rôle, clés
+        // d'API comprises ; lecture seule, aucun outil MCP).
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/concordance",
+            get(routes::vat_periods::get_vat_period_concordance),
+        )
         // Story 83-2a : les exports du formulaire (PDF dans la langue de la
         // comptabilité, CSV des lignes comptées) ; tout rôle, clés d'API comprises.
         .route(
