@@ -53,7 +53,7 @@ couvrent l'ensemble de votre comptabilité~:
           inscriptions au registre de la TVA et le réglage de chaque année),
           \texttt{vat\_returns.csv}, \texttt{vat\_return\_lines.csv} et
           \texttt{vat\_return\_documents.csv} (les décomptes de TVA, leurs lignes comptées et
-          leurs pièces),
+          la liste de leurs pièces),
           \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv},
           \texttt{company\_dunning\_settings.csv}, et \texttt{audit\_log.csv} --- le journal d'audit.
     \item \texttt{metadata.json}~: le manifeste (version de Kesh, date, auteur, et le hash
@@ -77,7 +77,8 @@ porte le nom de son auteur \emph{au moment de l'écriture}), les \textbf{gabarit
 l'\textbf{état d'installation} (configuration, non comptabilité).
 
 \keshAttention\ Les \textbf{pièces justificatives} --- les fichiers eux-mêmes --- ne sont \textbf{pas encore}
-incluses. Le chemin de chaque pièce figure dans \texttt{imported\_supplier\_invoices.csv}, mais
+incluses. Le chemin de chaque pièce figure dans \texttt{imported\_supplier\_invoices.csv} (et, pour les
+pièces d'un décompte de TVA, dans \texttt{vat\_return\_documents.csv}), mais
 le document doit être sauvegardé séparément. Il en va de même des \textbf{PDF des factures
 émises} (\S\ref{sec:pdf-fige}) : \texttt{invoices.csv} porte leur empreinte, la date et la langue
 du gel (colonnes \texttt{pdf\_sha256}, \texttt{pdf\_frozen\_at}, \texttt{pdf\_language}),

@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -637,6 +637,53 @@ pub enum ErreurInstantane {
     /// L'instantané ne se relit pas (format, énumération, champ).
     #[error("instantané illisible : {0}")]
     Lecture(String),
+    /// La période de l'instantané se contredit (numéro hors de la périodicité,
+    /// bornes inversées ou hors de l'année).
+    #[error("période incohérente : {0}")]
+    PeriodeIncoherente(String),
+}
+
+impl PeriodeInstantanee {
+    /// Contrôle défensif de la cohérence de la période reçue par le dépôt :
+    /// pour une période numérotée (`number >= 1`), le numéro ne dépasse pas le
+    /// nombre de périodes de la périodicité (12, 4, 2 ou 1) et les bornes civiles
+    /// sont ordonnées et dans `year` ; la concordance annuelle (`number == 0`)
+    /// choisit ses bornes (année civile ou exercice) : seul leur ordre est
+    /// contrôlé. L'instantané vient de `calculer_formulaire`, qui les produit
+    /// cohérents : ce contrôle ne fait que refuser, jamais corriger.
+    pub fn controler_coherence(&self) -> Result<(), ErreurInstantane> {
+        let incoherente = |m: String| Err(ErreurInstantane::PeriodeIncoherente(m));
+        if self.calendar_from > self.calendar_till {
+            return incoherente(format!(
+                "bornes inversées : {} après {}",
+                self.calendar_from, self.calendar_till
+            ));
+        }
+        if self.number == 0 {
+            return Ok(());
+        }
+        let par_an: u32 = match self.periodicity {
+            VatPeriodicity::Monthly => 12,
+            VatPeriodicity::Quarterly => 4,
+            VatPeriodicity::HalfYearly => 2,
+            VatPeriodicity::Yearly => 1,
+        };
+        if self.number > par_an {
+            return incoherente(format!(
+                "période {} hors de la périodicité {} ({} par an)",
+                self.number,
+                self.periodicity.as_str(),
+                par_an
+            ));
+        }
+        if self.calendar_from.year() != self.year || self.calendar_till.year() != self.year {
+            return incoherente(format!(
+                "bornes {} à {} hors de l'année {}",
+                self.calendar_from, self.calendar_till, self.year
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Largeur des colonnes textuelles de `vat_return_lines`.

@@ -814,3 +814,51 @@ fn chaque_erreur_de_conversion_est_provoquee() {
     // Bornes exactes.
     assert!(avec(&|l| l.debit = dec!(999999999999999.9999)).is_ok());
 }
+
+#[test]
+fn la_coherence_de_la_periode_est_controlee() {
+    let base = calculer_formulaire(&entree_ecrite());
+    let (i, _) = instantane_du_formulaire(&base, &entree_ecrite().codes, entete()).unwrap();
+    let p = i.period.clone();
+    assert_eq!(p.controler_coherence(), Ok(()), "la période d'origine");
+    // Numéro hors de la périodicité, pour chacune des quatre.
+    for (periodicite, max) in [
+        (VatPeriodicity::Monthly, 12),
+        (VatPeriodicity::Quarterly, 4),
+        (VatPeriodicity::HalfYearly, 2),
+        (VatPeriodicity::Yearly, 1),
+    ] {
+        let mut q = p.clone();
+        q.periodicity = periodicite;
+        q.year = 2025;
+        q.calendar_from = d(2025, 1, 1);
+        q.calendar_till = d(2025, 1, 31);
+        q.number = max;
+        assert_eq!(q.controler_coherence(), Ok(()), "{periodicite:?} borne");
+        q.number = max + 1;
+        assert!(q.controler_coherence().is_err(), "{periodicite:?} dépassé");
+    }
+    // Bornes inversées.
+    let mut q = p.clone();
+    q.calendar_from = d(2025, 12, 31);
+    q.calendar_till = d(2025, 1, 1);
+    assert!(q.controler_coherence().is_err());
+    // Bornes hors de l'année.
+    let mut q = p.clone();
+    q.year = 2025;
+    q.number = 1;
+    q.periodicity = VatPeriodicity::Monthly;
+    q.calendar_from = d(2024, 12, 1);
+    q.calendar_till = d(2024, 12, 31);
+    assert!(q.controler_coherence().is_err());
+    // La concordance (période 0) choisit ses bornes : un exercice à cheval
+    // sur deux années civiles est admis, des bornes inversées non.
+    let mut c = p.clone();
+    c.number = 0;
+    c.year = 2025;
+    c.calendar_from = d(2025, 4, 1);
+    c.calendar_till = d(2026, 3, 31);
+    assert_eq!(c.controler_coherence(), Ok(()));
+    c.calendar_from = d(2026, 4, 1);
+    assert!(c.controler_coherence().is_err());
+}

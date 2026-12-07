@@ -698,6 +698,11 @@ demande) ; aucun E2E à jouer (aucune spec touchée — le déclarer). Ne décla
   seul, non breaking, `kesh_version_min_required` inchangé ; comme toute migration, la version précédente refuse de
   démarrer sur une base qui la porte : **sauvegarde complète avant la mise à jour** (base, `.keshbackup`, dossier des
   documents). Retour : la sauvegarde, ou le SQL en tête de la migration.
+- ⚠️ **Import d'une sauvegarde antérieure à la migration** : la restauration complète **vide** les trois tables
+  (`vat_returns`, `vat_return_lines`, `vat_return_documents`) et recrée l'installation sans décompte déposé ni pièce ;
+  c'est le seul chemin, hors du dépôt, qui fasse disparaître des décomptes déposés. À dire en tête des notes et au manuel
+  administrateur : sur une installation qui a déjà déposé des décomptes, n'importer qu'une sauvegarde postérieure à leur
+  dépôt, et garder le dossier des documents (les pièces s'y trouvent).
 - Sauvegarde : une sauvegarde antérieure se réimporte (aucun décompte déposé) ; une version antérieure refuse une
   sauvegarde qui porte ces tables (`INVALID_BACKUP_STRUCTURE`). Phrase à porter au manuel administrateur
   (`sauvegarde-et-restauration.tex`, paragraphe *Compatibilité*, l. 799) avec le numéro de la release : « La X.Y.0
@@ -865,24 +870,39 @@ dans `mod tests`. Inventaire C-1-18 conforme.
 modules neufs, et les noms `fk_vat_returns_filed_by` / `chk_vat_returns_filed` (migration, squash), qui contiennent la
 chaîne `vat_returns_filed` sans être des points d'accroche.
 
-**Mutations prescrites** (rouge constaté, puis code rétabli) :
-1. `Filed → Draft` admis → `exactement_quatre_transitions_sur_seize_couples` rouge (`core-mutations.log`).
-2. `mark_filed_in_tx` pose `filed` avant de remplacer l'ancienne → `chaine_complete_d_un_rectificatif` rouge
-   (`mutations-db-1.log`).
-3. `amount`/`base_amount` permutés → `reproductibilite_des_chiffres_par_les_lignes` rouge.
-4. ligne sans contribution omise → `une_ligne_sans_contribution_donne_une_ligne_sans_chiffre`,
-   `ordre_des_lignes_d_une_ligne_du_formulaire` rouges.
-5. `year_has_filed_period` sur `status = 'filed'` → `une_annee_est_deposee_des_qu_un_decompte_a_ete_depose` rouge.
-6. lecture ordinaire avant les verrous → `la_vue_du_depot_nait_apres_ses_verrous` rouge ; exercices omis →
-   `le_depot_tient_ses_cinq_rangs` et `les_exercices_sont_pris_avant_les_versions` rouges.
-6 bis. versions prises avant les exercices → `les_exercices_sont_pris_avant_les_versions` rouge (`mutations-db-2.log`).
-7. non exercée telle quelle : la version remplacée n'est cherchée que parmi les versions verrouillées de la société
-   et de la période (aucun filtre `company_id` séparé à retirer) ; le cas est tenu par
-   `chaque_transition_interdite_rend_son_refus_type` (correction d'une autre société → `NotFound`).
-8. `current_slot` sans `reopened` (squash muté) → `l_unicite_partielle_admet_et_refuse_ce_qu_elle_doit` rouge.
-9. `controler_reouverture` admet `annual` → `reouverture_sur_les_douze_couples` rouge.
-10. `filed_at` par `CURRENT_TIMESTAMP(3)` → `chaque_transition_interdite_rend_son_refus_type` rouge.
-11. regel sans `year = ?` → `la_concordance_regele_les_seules_versions_rouvertes_de_l_annee` rouge.
+**Mutations prescrites** — déclaration récrite à la revue de code P1 (M1), la rédaction d'origine attribuait chaque
+rouge à un test nommé alors que les mutations avaient été jouées **par lots** :
+- **Lot `kesh-core`** (`core-mutations.log`, une compilation, mutations 1, 3, 4 et 9 posées ensemble) : cinq rouges
+  (`exactement_quatre_transitions_sur_seize_couples`, `ordre_des_lignes_d_une_ligne_du_formulaire`,
+  `reouverture_sur_les_douze_couples`, `une_ligne_sans_contribution_donne_une_ligne_sans_chiffre`,
+  `reproductibilite_des_chiffres_par_les_lignes`). Ce lot prouve qu'au moins une de ces quatre mutations est tuée, non
+  que chacune l'est par un test précis. **Rejouées une à une à la revue P1** (`leger.sh`, `kesh-core` seul, journaux
+  `mut-m1`, `mut-m3`, `mut-m4`, `mut-m9`) : 1 (`Filed → Draft` admis) → `exactement_quatre_transitions_sur_seize_couples` ;
+  3 (`amount`/`base_amount` permutés) → `reproductibilite_des_chiffres_par_les_lignes` et
+  `ordre_des_lignes_d_une_ligne_du_formulaire` ; 4 (ligne sans contribution omise) →
+  `une_ligne_sans_contribution_donne_une_ligne_sans_chiffre` **seul** (l'attribution d'origine à
+  `ordre_des_lignes_d_une_ligne_du_formulaire` était fausse) ; 9 (`controler_reouverture` admet `annual`) →
+  `reouverture_sur_les_douze_couples`.
+- **Lot `kesh-db` 1** (`mutations-db-1.log`, une compilation : mutations 2, 5, 6 « exercices omis » et 8 — squash muté —
+  posées ensemble) : `21 tests run: 12 passed, 9 failed` ; rouges : `chaine_complete_d_un_rectificatif`,
+  `la_concordance_regele_les_seules_versions_rouvertes_de_l_annee`, `les_exercices_sont_pris_avant_les_versions`,
+  `les_gestes_de_statut_tiennent_la_sentinelle_et_l_annee`, `chaque_transition_interdite_rend_son_refus_type`,
+  `le_depot_tient_ses_cinq_rangs`, `l_unicite_partielle_admet_et_refuse_ce_qu_elle_doit`,
+  `une_autre_societe_ne_voit_ni_ne_change_rien`, `une_annee_est_deposee_des_qu_un_decompte_a_ete_depose`. Ce lot prouve
+  qu'au moins une de ses mutations est tuée ; **il n'établit pas** quel test tue laquelle (les noms probables :
+  2 → `chaine_complete_d_un_rectificatif`, 5 → `une_annee_est_deposee_des_qu_un_decompte_a_ete_depose`, 8 →
+  `l_unicite_partielle_admet_et_refuse_ce_qu_elle_doit`, exercices omis → `le_depot_tient_ses_cinq_rangs` et
+  `les_exercices_sont_pris_avant_les_versions`, sont des attributions de lecture, non des constats individuels).
+- **Lot `kesh-db` 2** (`mutations-db-2.log`, une compilation : mutations 6 « lecture ordinaire avant les verrous », 6 bis
+  « versions avant les exercices », 10 « `filed_at` par `CURRENT_TIMESTAMP(3)` » et 11 « regel sans `year = ?` »
+  posées ensemble) : `10 tests run: 6 passed, 4 failed` ; rouges : `la_vue_du_depot_nait_apres_ses_verrous`,
+  `chaque_transition_interdite_rend_son_refus_type`, `les_exercices_sont_pris_avant_les_versions`,
+  `la_concordance_regele_les_seules_versions_rouvertes_de_l_annee`. Même réserve : l'attribution de chaque rouge à
+  une mutation n'est pas un constat individuel. Les mutations de `kesh-db` n'ont **pas** été rejouées une à une (coût de
+  la nextest complète, décision de l'orchestrateur à la revue P1).
+- **7** : non exercée telle quelle : la version remplacée n'est cherchée que parmi les versions verrouillées de la
+  société et de la période (aucun filtre `company_id` séparé à retirer) ; le cas est tenu par
+  `chaque_transition_interdite_rend_son_refus_type` (correction d'une autre société → `NotFound`).
 
 **Tests d'abord** : les tests `kesh-core` ont été écrits avec le module et constatés rouges par les mutations 1, 3, 4
 et 9 ; les tests `kesh-db` et `kesh-api`, écrits avant la première compilation du code, ont rougi au premier gate
@@ -910,7 +930,8 @@ colonnes `DECIMAL` exportées), corrigés avant le commit de code.
   exige TLS, le serveur de dev4 ne le sert pas.
 
 **Gates réellement exécutés** (dernier commit de code `4249e29b4`) : voir Change Log (entrée « Développement »).
-Gate frontend et E2E : non requis (aucun fichier `frontend/` ni `.ftl` touché, aucune spec touchée) — non lancés.
+Gate frontend et E2E : non requis (aucun fichier `frontend/` ni `.ftl` touché, aucune spec touchée) — non lancés ;
+dérogation à la ligne « gate frontend » de la fiche actée par l'orchestrateur à la revue de code P1 (voir Change Log).
 Captures : aucun contrôle visible.
 
 ### File List
@@ -934,6 +955,9 @@ Captures : aucun contrôle visible.
   `crates/kesh-api/tests/exports_global_e2e.rs`, `crates/kesh-api/tests/onboarding_audit_e2e.rs`,
   `crates/kesh-api/tests/vat_settings_e2e.rs`
 - `docs/migrations-idempotence-audit.md`, `docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex`
+- Revue de code P1 : `crates/kesh-core/src/accounting/vat_returns.rs` (`PeriodeInstantanee::controler_coherence`,
+  `ErreurInstantane::PeriodeIncoherente`), `vat_returns_tests.rs`, `crates/kesh-db/src/repositories/vat_returns.rs`
+  (appel du contrôle), `crates/kesh-db/tests/vat_returns_repository.rs` (deux tests neufs)
 - `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md` (C-1-24 à C-1-27), cette fiche
 
 ## Change Log
@@ -1012,3 +1036,28 @@ Captures : aucun contrôle visible.
   (`final.log`, 1570 s). Premier gate complet (`full-1.log`, avant correctifs) : 8439 passés, 21 échecs, tous corrigés
   avant le commit de code. Gate frontend et E2E : non lancés, non requis (aucun fichier `frontend/`, `.ftl` ni spec
   touché). Captures : aucun contrôle visible. Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW** ; rapport
+  `kesh-gate-logs/epic-tva/epic-84/84-1-review-p1.md` (hors dépôt). Prémisses relues au code avant tout correctif.
+  **Corrigés** : (M1) déclaration des mutations du Dev Agent Record récrite — mutations jouées par lots, ce que chaque
+  lot prouve et ne prouve pas ; mutations 1, 3, 4 et 9 (`kesh-core`) rejouées **une à une** (`leger.sh`, journaux
+  `mut-m1`, `mut-m3`, `mut-m4`, `mut-m9`), ce qui corrige une attribution (la mutation 4 n'est tuée que par
+  `une_ligne_sans_contribution_donne_une_ligne_sans_chiffre`) ; les mutations de `kesh-db` ne sont pas rejouées une à
+  une (décision de l'orchestrateur : coût de la nextest complète) ; (L1) test
+  `la_sentinelle_et_l_annee_precedent_la_ligne_du_decompte` (sonde à deux connexions : la ligne du brouillon et
+  `vat_years` restent libres pendant l'attente de la sentinelle) ; (L2) manuel FR : « la liste de leurs pièces » et
+  `vat_return_documents.csv` ajouté à la note des chemins de pièces ; (L4) contrôle défensif de cohérence de l'instantané
+  dans `create_draft_in_tx` : `PeriodeInstantanee::controler_coherence` (kesh-core, pur : numéro ≤ nombre de périodes de
+  la périodicité, bornes ordonnées et dans l'année ; la concordance, période 0, ne contrôle que l'ordre de ses bornes),
+  refus `DbError::Invariant` avant toute écriture ; test `kesh-core` `la_coherence_de_la_periode_est_controlee`
+  (mutation « numéro > périodes + 100 » : rouge) et test `kesh-db` `un_instantane_incoherent_est_refuse_sans_ecriture` ;
+  (L6) Notes de version : l'import d'une sauvegarde antérieure vide les trois tables, phrase ajoutée. **Décision de
+  l'orchestrateur (M2)** : dérogation à la ligne « gate frontend » de la fiche — aucun fichier `frontend/` ni `.ftl`
+  touché, `front.sh` non requis pour 84-1. **Rejeté** : aucun. **Sans objet** : L3 (C-0-18 existe désormais au
+  registre). **Renvoyé** : L5 (motif de réouverture de plus de 500 caractères, route de 84-4a : à borner en 400 avant le
+  dépôt, reprise déjà notée vers la fiche 84-4a). Symptômes grepés : « leurs pièces » (code, manuels, docs : seule la
+  ligne du manuel) ; nombre de périodes par périodicité (aucun autre site à contrôler). Fichiers de production touchés :
+  oui (`kesh-core` et `kesh-db`). **Gates réellement passés** (dernier commit de code) : `cargo fmt --all -- --check`
+  vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy-p1.log`) ; nextest `kesh-core vat_returns`
+  23 passés ; nextest **complète** (un fichier de `kesh-db` touché), profil ci, place 2, base remise à zéro :
+  **8463 exécutés, 8463 passés (7 lents), 25 ignorés** (`review-p1.log`, 1586 s ; 8460 + les trois tests neufs).
+  Gate frontend, E2E : non lancés (voir M2). Boucle : P1 rend deux MEDIUM, une passe de plus est requise.

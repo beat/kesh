@@ -275,6 +275,8 @@ pub async fn create_draft_in_tx(
     lignes: &[LigneInstantanee],
 ) -> Result<VatReturnRecord, DbError> {
     let p = &instantane.period;
+    p.controler_coherence()
+        .map_err(|e| DbError::Invariant(e.to_string()))?;
     let year = i16::try_from(p.year)
         .map_err(|_| DbError::Invariant(format!("année hors de SMALLINT : {}", p.year)))?;
     let period = i16::try_from(p.number)
