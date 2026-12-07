@@ -2,6 +2,7 @@ import path from 'node:path';
 import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { ajouterJoursIso } from './helpers/dates';
 import { retirerInscriptions } from './helpers/vat-settings';
 
 /**
@@ -129,6 +130,9 @@ test.afterAll(async () => {
 test('proposer un lien, laisser les autres à rattacher, apparier, relire', async ({ page }, testInfo) => {
 	const aujourdhui = todayInZurich();
 	const annee = Number(aujourdhui.slice(0, 4));
+	const hier = ajouterJoursIso(aujourdhui, -1);
+	/** Le 1er janvier de l'année de la veille : l'inscription et la période l'incluent. */
+	const debut = `${hier.slice(0, 4)}-01-01`;
 	await login(page);
 	let ctx = await authedApiContext(page);
 	let materiel: Code, investissement: Code;
@@ -189,12 +193,13 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 			[banque!.id, '0.00', '208.10'],
 		]);
 		// Deux achats exacts de plus : l'un pour l'accusé et la proposition changée, l'autre gelé.
-		exacte2 = await ecriture(ctx, aujourdhui, 'Achat exact, proposition changée', [
+		// Datés de la veille : un gel et un verrou ne se posent pas au jour même.
+		exacte2 = await ecriture(ctx, hier, 'Achat exact, proposition changée', [
 			[c4000.id, '200.00', '0.00'],
 			[impot.id, '16.20', '0.00'],
 			[banque!.id, '0.00', '216.20'],
 		]);
-		gelee = await ecriture(ctx, aujourdhui, 'Achat sur une charge gelée', [
+		gelee = await ecriture(ctx, hier, 'Achat sur une charge gelée', [
 			[c4410.id, '100.00', '0.00'],
 			[impot.id, '8.10', '0.00'],
 			[banque!.id, '0.00', '108.10'],
@@ -202,13 +207,15 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 
 		// Assujettie : inscription et année réglées après les écritures.
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
-			data: { registeredFrom: `${annee}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
+			data: { registeredFrom: debut, registeredTo: null, vatNumber: 'CHE-109.322.551' },
 		});
 		expect(r.ok(), `inscription : ${r.status()} ${await r.text()}`).toBeTruthy();
-		const y = await ctx.put(`/api/v1/vat-settings/years/${annee}`, {
-			data: { method: 'effective', periodicity: 'quarterly', consideration: 'agreed' },
-		});
-		expect(y.ok(), `année ${annee} : ${y.status()} ${await y.text()}`).toBeTruthy();
+		for (const an of [...new Set([Number(debut.slice(0, 4)), annee])]) {
+			const y = await ctx.put(`/api/v1/vat-settings/years/${an}`, {
+				data: { method: 'effective', periodicity: 'quarterly', consideration: 'agreed' },
+			});
+			expect(y.ok(), `année ${an} : ${y.status()} ${await y.text()}`).toBeTruthy();
+		}
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -235,7 +242,7 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 	await expect(page.getByTestId('vat-recoding-pairing-show')).toBeVisible();
 
 	// 2. Afficher : la première proposée, décochée ; les deux autres à rattacher.
-	await page.getByTestId('vat-recoding-pairing-from').fill(`${annee}-01-01`);
+	await page.getByTestId('vat-recoding-pairing-from').fill(debut);
 	await page.getByTestId('vat-recoding-pairing-to').fill(`${annee}-12-31`);
 	await page.getByTestId('vat-recoding-pairing-show').click();
 	await expect(page.getByTestId('vat-recoding-pairing-total')).toBeVisible();
@@ -285,9 +292,9 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 	ctx = await authedApiContext(page);
 	let lExacte2: Ligne[];
 	try {
-		const gel = await ctx.post(`/api/v1/accounts/${c4410.id}/freeze`, { data: { fullThrough: aujourdhui } });
+		const gel = await ctx.post(`/api/v1/accounts/${c4410.id}/freeze`, { data: { fullThrough: hier } });
 		expect(gel.ok(), `gel : ${gel.status()} ${await gel.text()}`).toBeTruthy();
-		const lock = await ctx.post('/api/v1/companies/current/books-lock', { data: { through: aujourdhui } });
+		const lock = await ctx.post('/api/v1/companies/current/books-lock', { data: { through: hier } });
 		expect(lock.ok(), `verrou : ${lock.status()} ${await lock.text()}`).toBeTruthy();
 		lExacte2 = await lignesDe(ctx, exacte2);
 	} finally {
@@ -295,7 +302,7 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 	}
 	try {
 		await page.goto('/journal-entries/vat-recoding?vue=appariement');
-		await page.getByTestId('vat-recoding-pairing-from').fill(`${annee}-01-01`);
+		await page.getByTestId('vat-recoding-pairing-from').fill(debut);
 		await page.getByTestId('vat-recoding-pairing-to').fill(`${annee}-12-31`);
 		await page.getByTestId('vat-recoding-pairing-show').click();
 		await expect(page.getByTestId(`vat-recoding-pairing-entry-${gelee}`)).toHaveAttribute('data-state', 'refused');
@@ -305,12 +312,23 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 
 		ctx = await authedApiContext(page);
 		try {
-			const relu = ((await (await ctx.get('/api/v1/accounts')).json()) as Compte[]).find((a) => a.id === c4000.id)!;
-			const change = await ctx.post('/api/v1/accounts/vat-defaults', {
-				data: { accounts: [{ accountId: relu.id, version: relu.version, vatCodeId: investissement.id }] },
+			// Le lot des défauts ne remplace pas un défaut posé : le `PUT` du compte le change.
+			const relu = ((await (await ctx.get('/api/v1/accounts')).json()) as (Compte & {
+				name: string;
+				accountType: string;
+				postable: boolean;
+			})[]).find((a) => a.id === c4000.id)!;
+			const change = await ctx.put(`/api/v1/accounts/${relu.id}`, {
+				data: {
+					name: relu.name,
+					accountType: relu.accountType,
+					role: relu.role,
+					postable: relu.postable,
+					defaultVatCodeId: investissement.id,
+					version: relu.version,
+				},
 			});
 			expect(change.ok(), `défaut changé : ${change.status()} ${await change.text()}`).toBeTruthy();
-			expect(((await change.json()) as { failed: unknown[] }).failed).toEqual([]);
 		} finally {
 			await disposeContextSafe(ctx);
 		}
