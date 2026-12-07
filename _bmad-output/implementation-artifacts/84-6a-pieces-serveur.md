@@ -71,9 +71,10 @@ elles par la sauvegarde complète**.
    VAT_RETURN_NOT_FOUND` (C-0-10 : variante de 84-3a, réemployée, non doublée). Le statut se lit **sous verrou**
    dans la transaction qui insère la pièce, dans l'ordre unique de C-0-8 : 1) sentinelle de la société —
    **`bank_accounts::acquire_company_sentinel_lock`** (`kesh-db/src/repositories/bank_accounts.rs:2165`, la fonction
-   que 84-3a emploie aussi), non un `SELECT … FOR UPDATE` réécrit —, 2) la ligne `vat_years` **sautée** (C-0-8 ne
-   l'exige que pour un geste qui change un statut ; l'ajout d'une pièce n'en change aucun), 3) la ligne `vat_returns`
-   (`lock_for_update_in_tx`, 84-1, verrous 1 à 3 de l'ordre C-0-8). La sentinelle est **nécessaire** et non de forme : l'`INSERT` dans
+   que 84-3a emploie aussi), non un `SELECT … FOR UPDATE` réécrit —, 2) la ligne `vat_years` et 3) les versions du
+   décompte : **ces verrous 2 et 3 sont ceux de `lock_for_update_in_tx`** (84-1, verrous 1 à 3 de l'ordre C-0-8), qui
+   les prend tous ; la story n'en écrit pas une variante qui sauterait `vat_years` (l'ajout d'une pièce ne change aucun
+   statut, mais ce verrou ne coûte qu'une attente sur un geste de la même année). La sentinelle est **nécessaire** et non de forme : l'`INSERT` dans
    `vat_return_documents` pose un verrou partagé de clé étrangère sur la ligne `companies` ; pris après la ligne
    `vat_returns`, il croiserait le dépôt et la réouverture (société puis décompte) et rendrait un interblocage. La
    transaction, qui rend un `AppError`, est enveloppée de `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`,
@@ -183,15 +184,16 @@ elles par la sauvegarde complète**.
 ## Tasks / Subtasks
 
 - [ ] **T0 — Étape 0 (recontrôle)** : lire ce qu'ont livré 84-1 et 84-3a (Dépendances) ; citer au Change Log les
-  lignes lues (entité `VatReturnDocumentRecord`, `trouver_pour_maj_in_tx`, code de décompte introuvable, forme du
+  lignes lues (entité `VatReturnDocumentRecord`, `lock_for_update_in_tx`, code de décompte introuvable, forme du
   détail, AC-13 déjà fait ou non). `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` sans objet (aucune
   migration).
 - [ ] **T1 — kesh-db, tests d'abord** (AC-4, AC-6, AC-9, AC-13, AC-16 ; **nextest complète obligatoire**)
   - [ ] Dépôt `repositories/vat_return_documents.rs` si 84-1 ne l'a pas écrit : `insert_in_tx`,
     `find_same_in_tx(company, return, sha)` (sans `kind` : clé unique de 84-1, AC-6), `list_by_return(company, return)`,
     `find_scoped(company, return, doc)`. Aucune fonction de suppression ni de mise à jour.
-  - [ ] `acquire_company_sentinel_lock` (existante) puis `vat_returns::trouver_pour_maj_in_tx` (84-1 D-1 ; si 84-1
-    ne le livre pas, l'écrire sous ce nom).
+  - [ ] `lock_for_update_in_tx` (84-1, verrous 1 à 3 de C-0-8 : elle prend elle-même la sentinelle, `vat_years` et les
+    versions du décompte ; rien à écrire ici, et pas de second appel à `acquire_company_sentinel_lock` en amont). Si 84-1
+    ne la livre pas à la reprise, le signaler au Change Log, sans l'écrire sous un autre nom.
   - [ ] `backup.rs` : troisième requête de `read_referenced_files` ; test `colonnes_storage_path_inventaire_clos`
     mis à jour ; test d'export qui voit la pièce (sur le modèle de `backup.rs:2700-2726`).
 - [ ] **T2 — kesh-api, primitives** (AC-3, AC-5, AC-10, AC-12)
@@ -359,7 +361,7 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   FK `vat_return_id → vat_returns(id)` `ON DELETE RESTRICT`, FK `uploaded_by → users`, index de la FK sur
   `vat_return_id` (aucun index `(company_id, vat_return_id)` : la liste filtre la société sur les lignes d'un seul
   décompte, l'index de la FK suffit) ; colonne `vat_returns.xml_sha256 CHAR(64) NULL` ; entités `VatReturnRecord`,
-  `VatReturnDocumentRecord` (suffixe `Record`, C-1-7) ; `trouver_pour_maj_in_tx` (84-1 D-1) ; la table à l'inventaire
+  `VatReturnDocumentRecord` (suffixe `Record`, C-1-7) ; `lock_for_update_in_tx` (84-1, verrous 1 à 3) ; la table à l'inventaire
   du `.keshbackup` ; **si possible** la lecture des pièces dans `read_referenced_files` et `referenced_files` et la
   garde `colonnes_storage_path_inventaire_clos` (sinon 84-6a, AC-13). `rf_reference` et `amount_due` restent `NULL`
   et inertes (C-0-9, C-0-11).
@@ -556,3 +558,27 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   porte plus `PUT …/payment` que sous forme de négation. Hors fiche, rien à signaler. Statut laissé `drafted` :
   un MEDIUM, corrigé sans toucher la production ; passe suivante à demander, selon la règle (aucune boucle close
   sur un MEDIUM).
+- 2026-12-07 — **Validation P5 (ciblée sur la P4)**, passe ciblée, modèle C. Une lentille : la remédiation de la P4
+  (M1, `lock_for_update_in_tx` à la place de `trouver_pour_maj_in_tx` dans l'AC-4, étape 3) relue au code et contre
+  84-1 et 84-3a, et recherche de la valeur corrigée sur toute la fiche. Décompte : **0 CRITICAL, 0 HIGH, 2 MEDIUM,
+  0 LOW**. Remédié dans la fiche : (M1, remédiation de la P4 incomplète) `trouver_pour_maj_in_tx` (« 84-1 D-1 »)
+  subsistait en trois sites, T0 (lignes à citer au Change Log), T1 (une fonction à « écrire sous ce nom » si 84-1 ne
+  la livre pas, ce qui aurait créé un second verrou homonyme de celui de 84-1) et Dépendances 84-1 ; remplacés par
+  `lock_for_update_in_tx` (84-1, verrous 1 à 3 de C-0-8). Aucune décision D-1 n'existe dans 84-1 ni au registre.
+  (M2, défaut introduit par la P4 : l'AC-4 disait « 2) la ligne `vat_years` **sautée** » et, dans la même phrase,
+  « `lock_for_update_in_tx`, verrous 1 à 3 de C-0-8 », alors que 84-1 (l. 315-333) fait prendre à cette fonction la
+  sentinelle, `vat_years (company_id, year)` et toutes les versions du décompte.) Choix retenu : la story emploie
+  `lock_for_update_in_tx` telle que 84-1 la définit et ne sort pas `vat_years` ; le verrou ne coûte qu'une attente
+  sur un geste de la même année, sans effet sur le contenu (sans-effet sur le comportement du produit, non au
+  registre). **Vérifié sans écart** : `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`, `is_app_deadlock` `:29`),
+  `retry_on_deadlock` de `kesh-db` (`retry.rs:152`, `DbError`), `acquire_company_sentinel_lock`
+  (`bank_accounts.rs:2165`), `quick_xml::escape::unescape` et `quick-xml` 0.42.0 au `Cargo.lock` (`:3106`),
+  `services/pieces.rs:180` (`lire_entiere`), `document_storage.rs:90` (`store_document`), `vat_returns::file` (84-3a
+  l. 186, 366, 480), `EXIGENCE_LIRE_DEPOT` (84-3a l. 247), `C-3a-12` et `C-3a-11` (84-3a). Fonctions de 84-1 citées
+  par la fiche : `lock_for_update_in_tx`, `VatReturnRecord`, `VatReturnDocumentRecord`, `UNIQUE (vat_return_id,
+  sha256)` (C-1-11), `read_referenced_files` et `TABLES_TO_TRUNCATE` (sauvegarde), tous présents. Les noms
+  `insert_in_tx`, `find_same_in_tx`, `list_by_return`, `find_scoped` ne sont pas dans 84-1 : ils sont de 84-6a, T1,
+  « si 84-1 ne l'a pas écrit ». **Hors fiche, à reprendre par 84-1** (non modifiée ici) : ses l. 112-113, 351, 601 et
+  665 attribuent encore à 84-6a `rf_reference`, `amount_due` et `set_payment_in_tx`, retirés par C-0-11 ; sa l. 665
+  écrit `rf_reference` et `amount_due` au lieu de « aucune colonne de paiement ». Statut laissé `drafted` : deux
+  MEDIUM, corrigés sans toucher la production ; passe suivante à demander.
