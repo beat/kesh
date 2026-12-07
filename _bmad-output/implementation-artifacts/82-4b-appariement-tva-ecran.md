@@ -1,6 +1,6 @@
 # Story 82-4b : Recodage — l'onglet « Lignes de TVA à apparier »
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `82-4-recodage-appariement-tva.md` (mère `split`, 2026-12-05, choix C-82-4-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -249,21 +249,21 @@ identifiant de société passé, aucun cache entre sociétés. *Registres de rou
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Relire au code les dépendances avant de commencer** : 82-4a fusionnée (formes exactes, raisons, code
+- [x] **T0 — Relire au code les dépendances avant de commencer** : 82-4a fusionnée (formes exactes, raisons, code
   d'élément, bornes) ; 82-3c fusionnée (page, coque et pièces détachées de son AC-1 bis, `etatEcriture`, `EcritureJugee`,
   `decouperEnLots`, `corpsApplication`, `motifRefus`, `raisonSansProposition`, phrase de `VAT_LINE_TO_PAIR`) et ce qui en
   est réemployable tel quel — sinon le rendre générique sans changer le comportement de
   l'onglet de 82-3c (ses tests verts sans retouche d'assertion, **sauf** le test « aucune barre avec un seul onglet », AC-1, C-82-4b-9) ; 81-1b, 81-1d
   (fusionnée : `libelleOption`, `CodesALaDate`, table `CodesParDate` de 82-3c), 88-2, 81-5a (`vat-entry-warnings.ts`), 82-2b (bouton
   de la fiche) ; *(validation P4 : `NOT_ASSESSED` a sa phrase propre dans `raisonARattacher`, C-82-4b-11 — la phrase de 82-3c vise une ligne de base et son sélecteur ; T0 relit seulement que `raisonSansProposition` n'est pas appelée pour elle)* ; forme d'`avertissementApercu` de 82-3c relue (test de `found` nul séparable de sa phrase, ou non ; AC-3, C-82-4b-10). Écarts au Change Log, ligne lue citée.
-- [ ] **T0 bis** *(validation PA1, reprise PA2)* : relire que la table `CodesParDate` de 82-3c existe au code à la fusion et
+- [x] **T0 bis** *(validation PA1, reprise PA2)* : relire que la table `CodesParDate` de 82-3c existe au code à la fusion et
   que la coque la passe à l'onglet (C-82-4b-12) ; relire `texteDeValeur` (`vat-code-select.ts:264`) comme rendu des libellés (C-82-4b-13).
-- [ ] **T1 — Fonctions pures et client** (AC-3, AC-4, AC-6) : `corpsAppariement`, `raisonARattacher` ; Vitest rouges d'abord.
-- [ ] **T2 — Onglets et onglet d'appariement** (AC-1 à AC-5) ; Vitest.
-- [ ] **T3 — i18n et gardes** (AC-6).
-- [ ] **T4 — E2E partiel et captures** (AC-7).
-- [ ] **T5 — Manuel** (AC-8).
-- [ ] **T6 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E
+- [x] **T1 — Fonctions pures et client** (AC-3, AC-4, AC-6) : `corpsAppariement`, `raisonARattacher` ; Vitest rouges d'abord.
+- [x] **T2 — Onglets et onglet d'appariement** (AC-1 à AC-5) ; Vitest.
+- [x] **T3 — i18n et gardes** (AC-6).
+- [x] **T4 — E2E partiel et captures** (AC-7).
+- [x] **T5 — Manuel** (AC-8).
+- [x] **T6 — Gates** : frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), E2E partiel ; `gate-ci` et E2E
   complet à la fin de l'epic. Propagation après chaque correctif : greper `vat-recoding-pairing`, `VAT_PAIRING_`, les noms
   des raisons, dans la feature, la page, les catalogues et le manuel.
 
@@ -395,11 +395,86 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (bmad-dev-story, mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e824b/` : `clippy.log`, `final/front-*.log`,
+`e2e-final/`, `e2e-final2/`, `e2e-final3/` (E2E), `nextest-final.out` et le journal de `nextest.sh`, `manuel/latexmk.log`
+(PDF du manuel compilé hors dépôt, contrôle du `.tex`). Captures : `e824b/captures/82-4b-*.png` (sept, thème clair).
 
 ### Completion Notes List
 
+- **Implémenté** : l'onglet `VatPairingTab.svelte` (+ `VatPairingEntry.svelte`, une écriture), son client
+  (`vat-pairing.api.ts`), ses types (`vat-pairing.types.ts`) et ses fonctions pures (`vat-pairing.ts` :
+  `corpsAppariement`, `raisonARattacher` et sa table close `VAT_PAIRING_REASON_LABELS` de sept raisons, `paireJumelle`,
+  `pairesCochees`, `selectionPartielle`, `compteurAppariement`, `adapterReponse`, `avertissementAppariement`,
+  `rangDeLigne`) ; la ligne d'onglet `appariement` dans `ONGLETS` de la coque ; le lien de la raison `VAT_LINE_TO_PAIR`
+  vers `?vue=appariement` ; `VAT_PAIRING_NO_LONGER_MATCHES` (et sa variante sans rang) dans `motifRefus` ; textes dans les
+  quatre catalogues (30 clés par locale) ; manuel FR (paragraphe « Apparier les lignes de TVA », `\keshscreenshot`
+  `tva-recodage-appariement.png`, image non commitée comme celles de 82-3c) ; E2E `vat-pairing.spec.ts`.
+- **Retouches de 82-3c, sans changement de comportement** (C-82-4b-2 (f), au plus deux) : (1) `prefixe` des
+  identifiants du filtre de période et de la pagination (C-82-4b-14) — la table d'onglets étant déjà substituable par la
+  propriété `onglets`, aucune propriété n'a été ajoutée à la coque ; (2) phrase de la note neutre substituable :
+  `avertissementApercu(w, phraseDeNote?)`, `construireRapport(res, info, avertir?)`, `DemandeApplication.avertir`
+  (C-82-4b-10). Plus un élargissement **par les types seuls** de l'envoi (C-82-4b-17). Les appels `.map(avertissementApercu)`
+  sont devenus `.map((w) => avertissementApercu(w))` (le second paramètre aurait reçu l'index).
+- **Seul test de 82-3c retouché** : « un seul onglet : aucune barre » (`VatRecodingScreen.test.ts`), rejoué sur une table
+  d'un onglet injectée ; assertion gardée (C-82-4b-9). Aucun autre test de 82-3c modifié.
+- **Tests d'abord** : `vat-pairing.test.ts` écrit et constaté rouge (module absent) avant `vat-pairing.ts`. Les tests de
+  l'onglet (`VatPairingTab.test.ts`) ont été écrits après le composant : constatés verts au premier passage, ils ont été
+  éprouvés par trois mutations du composant (jumelle non cochée, note de 82-3c au compte rendu, onglet non marqué périmé),
+  chacune attrapée (3 tests rouges), puis retirées.
+- **Tests ajoutés** (de `5aef1ff9c` au dernier commit) : 23 dans `vat-pairing.test.ts`, 24 dans `VatPairingTab.test.ts`,
+  une spec E2E (un test, sept captures).
+- **Gardes i18n** recomptées à la source (garde exécutée) : `sitesTotal` 4708 → **4746** (+38), `sitesGabarit` 20 → **21**,
+  `SITES_GABARIT_ATTENDUS` +1 ligne, `MOTIFS_DYNAMIQUES` et `CARDINALITES` + `vat-recoding-pairing-reason-` (7),
+  `vat-recoding-refusal-` +2 (C-82-4b-15), titre « les 17 préfixes … leurs 19 sites » ; `sitesNonResolus` (33) et
+  `relais` (6) inchangés.
+- **Garde de 81-5a** : `VAT_PAIRING_NO_LONGER_MATCHES` présent dans `AUTRES_CODES_VAT` (`vat-refusals.test.ts:30`) et au
+  § 10 de `docs/api-external.md` (`:2435`) — vérifié, non touché. Aucun code `VAT_*` neuf ; aucune route ni contrat changé :
+  `docs/api-external.md` inchangé (AC-9).
+- **Gates réellement exécutés** (dernier commit de code de production `3c9b8a276`, dernier commit de test `79999c0dc`) :
+  `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`clippy.log`, rc=0) ; front
+  (`front.sh 4b final`, au commit `62b4e4c59`) : `check` 0 erreur, `lint-i18n-ownership` vert, Vitest **7926/7926**
+  (437 fichiers), `build` vert ; E2E partiel (`place.sh 2 e2e.sh 4b e2e-final3 3832`, sur l'arbre commité aussitôt
+  après en `79999c0dc`) `vat-pairing.spec.ts` et `vat-recoding.spec.ts` : **2/2** ; nextest complète (`place.sh 2 nextest.sh 4b final`, au commit `79999c0dc`) :
+  **8153 exécutés, 8151 passés, 2 échecs, 21 ignorés** — les deux échecs, rejoués (TRY 2) et toujours rouges, sont
+  `kesh-i18n loader::tests::les_prescriptions_de_reouverture_sont_bornees` et `…_disent_l_ordre`, sur la clé
+  `vat-recoding-remedy-fiscal-year-closed` de 82-3c, que cette story ne touche pas (aucune valeur ajoutée ne porte le
+  verbe « rouvrir ») : défaut connu de la branche de l'epic à `5aef1ff9c`, corrigé sur l'epic en `12466b3b1`, postérieur à
+  la base de la story — à rejouer après la fusion de la story dans l'epic. Deux runs E2E précédents rouges, sur la spec seule : gel refusé au jour même (`e2e-final`), puis lot
+  des défauts qui ne remplace pas un défaut posé (`e2e-final2`, où `vat-recoding.spec.ts` a aussi échoué une fois sur la
+  visibilité du bouton de la liste, en 5 s, puis passé au run suivant sans changement de code — non reproduit).
+- **Écarts à la fiche** : C-82-4b-14 à C-82-4b-19 (registre) ; la cardinalité de `motifRefus` monte de deux et non d'une
+  (variante sans rang) ; le scénario E2E ambigu suit le test serveur (une ligne de TVA, deux charges) ; « Relancez
+  l'affichage » n'est dit que dans l'onglet de l'appariement.
+- ⚠️ **Écart de méthode** : une modification de `vat-recoding-envoi.ts` (import et signature d'`envoyerLots`) a été faite
+  par un court script Python au lieu de l'outil d'édition, contrairement aux consignes ; le résultat a été relu
+  (`npm run check` 0 erreur, tests verts). Toutes les autres modifications passent par l'outil d'édition.
+
 ### File List
+
+- `frontend/src/lib/features/vat-recoding/VatPairingTab.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatPairingEntry.svelte` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-pairing.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-pairing.api.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-pairing.types.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/vat-pairing.test.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatPairingTab.test.ts` (neuf)
+- `frontend/src/lib/features/vat-recoding/VatRecodingScreen.svelte`
+- `frontend/src/lib/features/vat-recoding/VatRecodingScreen.test.ts`
+- `frontend/src/lib/features/vat-recoding/VatRecodingEntry.svelte`
+- `frontend/src/lib/features/vat-recoding/VatRecodingPager.svelte`
+- `frontend/src/lib/features/vat-recoding/VatRecodingPeriodFilter.svelte`
+- `frontend/src/lib/features/vat-recoding/vat-recoding.ts`
+- `frontend/src/lib/features/vat-recoding/vat-recoding-envoi.ts`
+- `frontend/src/lib/features/vat-recoding/vat-recoding-ecran.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/vat-pairing.spec.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`
+- `_bmad-output/implementation-artifacts/82-4b-appariement-tva-ecran.md`, `epic-82-choix-autonomes.md`, `sprint-status.yaml`
 
 ## Change Log
 
@@ -582,3 +657,50 @@ confirmez les liens choisis — une écriture et sa contre-passation ensemble �
   LOW (L-PA3-1) : le contrat de C-82-4b-2 ne rangeait pas `CodesParDate` ni son mode de transmission à l'onglet, et omettait
   la règle d'appel de `pour` (non réactive) : (g) ajouté, test d'onglet sur table d'essai. Remédié. Axes non exercés : exécution ;
   contenu réel de `CodesParDate` (82-3c non fusionnée). Statut : **`ready-for-dev`** (0 au-dessus de LOW).
+- 2026-12-07 — **Étape 0 (T0, T0 bis), relu au code** sur `story/82-4b-appariement-tva-ecran` à `5aef1ff9c` (82-4a et 82-3c
+  fusionnées dans l'epic, `b6ef78a6e` et `5aef1ff9c`). (1) **82-4a** : `GET /api/v1/vat-recoding/pairings` et
+  `POST …/pairings/apply` (`crates/kesh-api/src/lib.rs:780`, `:784`) ; réponse `PairingsResponse` (`routes/vat_recoding.rs:665`,
+  `firstAssessedYear`, `totals.vatLinesToPair`, `entries`, `nextCursor`), écriture = en-tête commun + `lines`
+  (`LigneEcritureResponse`, `:212` : `lineId`, `lineOrder`, `accountId`, `accountNumber`, `debit`, `credit`, `vat?` — **sans**
+  `candidate` ni `proposal`) + `pairing { reason, pairs[{ taxLineId, vatCodeId, group, baseLineIds, newBaseLineIds }],
+  toAttach[{ lineId, reason }] }` + `check` ; corps `ApplyPairingsRequest` (`:832`) ; borne des lignes citées
+  `1 + baseLineIds.len()` (`:900`) ; `accepted[]` = `{ entryId, version, pairs, warnings? }` (`:858`) ; raisons
+  `RaisonARattacher::as_str` (`kesh-core/src/accounting/vat_recoding.rs:271-283`, les neuf, dont `RECEIVED_MODE`,
+  `NET_RATE_VAT_LINE`, `NOT_ASSESSED` aux chaînes de `RaisonSansProposition`) ; `VAT_PAIRING_NO_LONGER_MATCHES`,
+  `details.taxLineId` (`kesh-api/src/errors.rs:2186-2193`). (2) **Garde de 81-5a** : au code,
+  `frontend/src/lib/features/journal-entries/vat-refusals.test.ts:30` porte `'VAT_PAIRING_NO_LONGER_MATCHES'` dans
+  `AUTRES_CODES_VAT` (`:13`), et `docs/api-external.md:2435` au tableau du § 10 : vérifié, rien à toucher ici. (3) **82-3c** :
+  coque `VatRecodingScreen.svelte` (propriété `onglets?: Onglet[]`, défaut `ONGLETS`, `:36-48`) — **la table est déjà
+  substituable par propriété** : aucune propriété à ajouter, le test « un seul onglet » se rejoue sur
+  `onglets: [{ id: 'lignes', … }]` injectée (C-82-4b-9) ; `CodesParDate` (`vat-recoding-codes.svelte.ts:22`, `pour(date)`),
+  transmise à l'onglet par `ctx.codes` (`vat-recoding-ecran.ts:93`, contrat `ContexteRecodage`) : T0 bis conforme, aucune
+  retouche ; `decouperEnLots(elements, { cle, nbLignes, partenaire })` (`vat-recoding.ts:250`) ; `etatEcriture(entry, role,
+  choix?)` sur `EcritureJugee` (`:94`, `choix` absent : refus à blanc jamais libéré) ; `motifRefus` (`:404`, gabarit
+  `vat-recoding-refusal-`) ; `raisonSansProposition` (`:463`, gabarit `vat-recoding-reason-`) ; phrase de `NET_RATE_VAT_LINE`
+  (`:457`, « ses lignes de TVA sont à revoir dans l’écriture » : aucune promesse de correction) ; phrase de `VAT_LINE_TO_PAIR`
+  (`:458`) rendue par `VatRecodingEntry.svelte:656` ; `LibellesRapport` (`vat-recoding-ecran.ts:21-32`, `ligne` et `rejeu`
+  compris). (4) **`avertissementApercu`** (`vat-recoding.ts:508-521`) : le test de `found` nul (`decimalNul`) n'est **pas**
+  séparé de sa phrase — retouche (f) n° 2 de C-82-4b-2 nécessaire : un constructeur de phrase facultatif, par défaut celui de
+  82-3c (phrase et tests de 82-3c inchangés). Le compte rendu l'appelle dans `construireRapport`
+  (`vat-recoding-envoi.ts:657`) : la fonction passe par la demande (`DemandeApplication`). (5) **Écart de forme** : l'envoi
+  de la coque est typé sur le corps de 82-3b (`DemandeApplication.envoyer: (corps: CorpsApplication) => …`,
+  `vat-recoding-ecran.ts:52` ; `envoyerLots`, `ResultatEnvoi.accepted: EcritureRecodee[]`) ; l'en-tête de
+  `vat-recoding-envoi.ts:3-4` le dit pourtant « générique sur l'onglet ». Élargi **par les types seuls** à un lot générique
+  (`{ entries: { entryId }[], acknowledgeClosedPeriods }`, éléments acceptés `{ entryId, warnings? }`), sans changement de
+  comportement ; écrit ici comme écart de forme, non compté parmi les retouches (f). (6) **81-1d** : `texteDeValeur`
+  (`vat-codes/vat-code-select.ts:264`), `libelleOption` (`:162`), `CodesALaDate.etat` initial `loading`
+  (`vat-codes-at-date.svelte.ts:44`) ; locale `i18nLocale()`. (7) **88-2** `freezeCauseLabel`
+  (`journal-entries/edit-permission-messages.ts:17`), **81-5a** `vatWarningText` (`vat-entry-warnings.ts`) : présents.
+  (8) **`NOT_ASSESSED`** : phrase propre dans `raisonARattacher`, `raisonSansProposition` n'est appelée que pour
+  `RECEIVED_MODE` et `NET_RATE_VAT_LINE`. (9) **Gardes i18n**, recomptées à la source à `5aef1ff9c`
+  (`frontend/src/lib/shared/i18n-keys.test.ts`) : `sitesTotal: 4708` (`:1580`), `sitesNonResolus: 33`, `relais: 6`
+  (`:1585-1586`), `sitesGabarit: 20` (`:1611`), titre « les 16 préfixes … leurs 18 sites » (`:2150`) — les valeurs « 12 et
+  14 » de la fiche étaient indicatives ; seul « +1 » est le fait de cette story.
+- 2026-12-07 — **Développement terminé** (bmad-dev-story, mode non interactif). Commits : `3c9b8a276` (tests rouges puis
+  code, textes, gardes), `62b4e4c59` (E2E, manuel), `79999c0dc` (E2E : gel et verrou à la veille, défaut changé par le
+  `PUT` du compte). Écarts à la fiche et choix : C-82-4b-14 à C-82-4b-19 (registre), détaillés au Dev Agent Record —
+  préfixe des identifiants du filtre et de la pagination (retouche (f) n° 1, la table d'onglets étant déjà substituable),
+  phrase de la note substituable (retouche (f) n° 2), envoi élargi par les types seuls, deux clés pour
+  `VAT_PAIRING_NO_LONGER_MATCHES`, « relancez l'affichage » dans l'onglet de l'appariement seul, scénario E2E ambigu du test
+  serveur. Gates au Dev Agent Record : clippy vert, Vitest 7926/7926, E2E partiel 2/2, nextest 8151/8153 (deux échecs
+  connus de l'epic, hors périmètre, corrigés en `12466b3b1`). Statut **`review`**.
