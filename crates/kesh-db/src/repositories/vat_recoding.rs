@@ -1292,6 +1292,14 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::ConfigurationRequired(_)
         | DbError::BankAccountClosed { .. }
         | DbError::PaymentBatchAccountHasNoIban { .. }
+        // Fusion de la v0.25.0 : les refus des frais de rappel (67-1a) et des lots de
+        // paiement téléchargés (89-1) ne naissent pas d'un recodage ni d'un appariement.
+        | DbError::DunningFeeAccountRequired
+        | DbError::PaymentBatchFileDownloaded { .. }
+        | DbError::PaymentBatchFileNotDownloaded { .. }
+        | DbError::PaymentBatchCancelled { .. }
+        | DbError::PaymentBatchFilePartlyReleased { .. }
+        | DbError::PaymentBatchItemNotReleasable { .. }
         | DbError::ConnectionUnavailable(_)
         | DbError::InvalidInput(_)
         | DbError::Invariant(_)
