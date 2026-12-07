@@ -185,7 +185,7 @@
 				{/each}
 				<p class="mt-1">
 					<a class="text-primary underline" href="/settings/invoicing" data-testid="vat-concordance-designated-link"
-						>{i18nMsg('vat-form-concordance-designated-link', 'Ouvrir Paramètres → Facturation')}</a
+						>{i18nMsg('vat-form-concordance-designated-link', 'Ouvrir Administration → Facturation')}</a
 					>
 				</p>
 			</div>

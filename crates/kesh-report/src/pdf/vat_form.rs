@@ -636,7 +636,7 @@ fn dessiner_corrections(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFo
         );
         for c in form.corrections.iter().filter(|c| c.chiffre == chiffre) {
             let libelle = format!(
-                "{}, {} {}, {} \u{2014} {}",
+                "{}, {} {}, {} — {}",
                 format_swiss_date(c.entry_date),
                 labels.column_entry,
                 c.entry_number,
@@ -684,7 +684,7 @@ fn dessiner_part_non_deductible(
             .rate
             .map_or_else(|| labels.unknown_rate.clone(), format_rate);
         let entete = format!(
-            "{} \u{2014} {} \u{2014} {} : {}",
+            "{} — {} — {} : {}",
             e.vat_code,
             taux,
             labels.non_deductible_pct,
