@@ -867,6 +867,43 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   rend aussi la liste `reopened`, qui ne gèle pas). Statut : `ready-for-dev`. Rapport :
   `kesh-gate-logs/epic-tva/epic-84/84-2-validate-p3.md` (hors dépôt).
 
+- **2026-12-07 — Développement, étape 0 (T0)** — lignes relues au code de la branche (qui porte 84-1, non
+  encore fusionnée dans l'epic) et sort donné :
+  - `freezes.rs` : `Gel::VatReturnFiled` (`:190`, rang 2 `:218`, code `:233`, étiquette `:248`), `verdict_of`
+    `:356-357`, `GelFacts.vat_returns_filed: Vec<(NaiveDate, NaiveDate)>` `:472` toujours vide,
+    `gels_from_facts` par la seule date `:503-510` — conformes à la fiche ; remplacés (AC-1 à AC-3).
+  - `journal_entries.rs` : `refusal_of` bras `Invariant` (`:1935-1944`), `screen_freeze_facts_many`
+    `vat_returns_filed: Vec::new()` (`:2190`), type `FaitsEcran` tuple (`:2086`), `update_gesture` (`:2358`),
+    `vat_columns_match` (`:2375`), test `:4114` — conformes ; remplacés (AC-4 à AC-7).
+  - `project_reassignment.rs:412` (« point d'accroche de TVA-4.1 ») et `:534` ; `vat_recoding.rs:536`, `:699`,
+    `:1184` ; `routes/journal_entries.rs:385` ; `errors.rs` (`details_d_element` `:2229`) — conformes.
+  - **Lectures du gel dans le module de 84-1** (AC-5, dernier alinéa) : le module `vat_returns.rs` de 84-1 ne
+    porte **aucune** lecture du gel (« Écrites par la Story 84-2 dans ce module (C-1-19) », en-tête du module) ;
+    rien à remplacer, `filed_freeze_facts_in_tx` et `counted_line_in_rate_range_in_tx` écrites ici. Index de 84-1
+    présents (migration `:130`, `:171`, `:172`). `lock_for_filing_in_tx` (`vat_returns.rs:424`) tient les rangs 1
+    à 5 dans l'ordre C-0-13 (exercices avant `vat_returns`) — Dépendance 5 tenue.
+  - `grep -rn "AccountFrozen" crates/kesh-api/src crates/kesh-db/src` : sites de production qui en font un refus
+    de lot — `reconciliation.rs` (`project_error_to_failed_proposal`, `supplier_payment_error_to_failed_proposal`,
+    voie unitaire `:5042`), `provider_accept.rs` `entry_refusal`, `grouped_settlements.rs:1314` → chacun reçoit
+    `vat_freeze_failed_proposal` ou les variantes `GroupRefusal::VatReturnFrozen` / `VatPeriodFiled` (deux
+    variantes, choix du développement, rangs 28 et 29) ; les autres (`letterings.rs:860`, `:2636`,
+    `accounts.rs:4708` constructeur, `vat_recoding.rs:1836` et `journal_entries.rs:4097` tests) sont des
+    constructions ou des tests, laissés.
+  - `grep -rn "CancellationDating::OriginDate"` : sept fichiers (`invoice_settlements_write`, `grouped_settlements`,
+    `settlement_cancellation`, `reconciliation_cancel`, `journal_entries`, `supplier_invoices`,
+    `services/factures.rs`) — tous passent par `reverse_in_tx(_owned)` → `create_in_tx_inner`, qui juge le gel.
+  - Frontend, `grep -rn "ACCOUNT_FROZEN" frontend/src` : `form-helpers.ts:201` (`editRefusalOutcome`) et
+    `JournalEntryForm.svelte:1257` reçoivent les deux codes ; `failed-proposal-label.ts:415` deux bras ;
+    `supplier-invoice-unvalidate.ts:174` n'a **pas** de bras `never` (`default` = repli générique) → la page de
+    la facture fournisseur montre le message du serveur pour les deux codes ; la page de la facture client montre
+    déjà `err.message` ; `vat-recoding.ts:380-446` (`causeDeRefus`, `phraseDeGel`) ; `open-items-labels.ts:202`
+    et `blocker-messages.ts` ne reçoivent pas ces codes (aucun geste de ces écrans ne les rend) — classés.
+  - MCP : `grep -rn "edit_permission\|EditPermission" crates/kesh-api/src/mcp` → aucun site.
+  - `retry_on_deadlock` : `routes/journal_entries.rs:763`, `:800`, `:1251`, `:1900`, `:2119` — inchangés.
+  - `reprises-croisees.md` (lignes 10, 11, 22, 32, 41, 42, 48, 52, 57, 59) et `interfaces-partagees.md` (§ 2,
+    A8) : noms et formes suivis tels quels ; la borne `reopened_at > filed_at` testée à la milliseconde
+    (instants égaux compris).
+
 ## Dev Agent Record
 
 ### Agent Model Used
