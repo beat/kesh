@@ -1292,3 +1292,96 @@ async fn les_exercices_sont_pris_avant_les_versions(pool: MySqlPool) {
     a.commit().await.unwrap();
     b.await.unwrap().expect("le dépôt aboutit sans erreur 1213");
 }
+
+/// AC-12.6 (c) : la sentinelle et `vat_years` se prennent AVANT la ligne du
+/// décompte. Pendant que B attend la sentinelle (tenue par A), ni la ligne du
+/// brouillon ni l'année de TVA ne sont encore tenues par B : un code qui
+/// prendrait la ligne d'abord les tiendrait déjà.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_sentinelle_et_l_annee_precedent_la_ligne_du_decompte(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    let annee = annee_tva(&pool, c, 2026).await;
+    let v = brouillon(&pool, c, u, VatReturnKind::Initial, None, 2026, 1, &[])
+        .await
+        .unwrap();
+    let mut a = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM companies WHERE id = ? FOR UPDATE")
+        .bind(c)
+        .execute(&mut *a)
+        .await
+        .unwrap();
+    let b = {
+        let pool = pool.clone();
+        let (id, version) = (v.id, v.version);
+        tokio::spawn(async move {
+            let mut tx = pool.begin().await.unwrap();
+            let r = vr::delete_draft_in_tx(&mut tx, c, id, version).await;
+            tx.rollback().await.unwrap();
+            r
+        })
+    };
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["FROM companies", "FOR UPDATE"], || b.is_finished())
+            .await,
+        "le geste n'a pas attendu la sentinelle"
+    );
+    assert!(
+        sonde_verrou_nowait(&pool, SONDE_DECOMPTE, v.id).await,
+        "la ligne du décompte ne doit pas être tenue avant la sentinelle"
+    );
+    assert!(
+        sonde_verrou_nowait(&pool, SONDE_ANNEE, annee).await,
+        "l'année de TVA ne doit pas être tenue avant la sentinelle"
+    );
+    a.commit().await.unwrap();
+    b.await.unwrap().expect("le geste aboutit ensuite");
+}
+
+/// Un instantané dont la période se contredit est refusé avant toute écriture.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_instantane_incoherent_est_refuse_sans_ecriture(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    annee_tva(&pool, c, 2026).await;
+    let mut i = instantane(2026, 1);
+    // Bornes inversées.
+    std::mem::swap(&mut i.period.calendar_from, &mut i.period.calendar_till);
+    let mut tx = pool.begin().await.unwrap();
+    let r = vr::create_draft_in_tx(
+        &mut tx,
+        c,
+        u,
+        t(1, 8, 0),
+        VatReturnKind::Initial,
+        None,
+        &i,
+        &[],
+    )
+    .await;
+    assert!(matches!(r, Err(DbError::Invariant(_))), "{r:?}");
+    tx.rollback().await.unwrap();
+    // Numéro hors de la périodicité.
+    let mut i = instantane(2026, 1);
+    i.period.number = 13;
+    let mut tx = pool.begin().await.unwrap();
+    let r = vr::create_draft_in_tx(
+        &mut tx,
+        c,
+        u,
+        t(1, 8, 0),
+        VatReturnKind::Initial,
+        None,
+        &i,
+        &[],
+    )
+    .await;
+    assert!(matches!(r, Err(DbError::Invariant(_))), "{r:?}");
+    tx.rollback().await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_returns WHERE company_id = ?")
+        .bind(c)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "aucune ligne écrite");
+}
