@@ -6528,7 +6528,7 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
 }
 
 /// Story 81-1c (AC-15) — une sauvegarde **antérieure** à la migration
-/// `20261205000001` (simulée : les quatre colonnes de juridiction et de régime
+/// `20261205000002` (simulée : les quatre colonnes de juridiction et de régime
 /// retirées du manifeste et des données) se réimporte : 200, colonnes à leur
 /// défaut (`CH`, `domestic`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -7796,4 +7796,241 @@ async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(po
         "{apres:?}"
     );
     assert!(apres.1.is_empty(), "{apres:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Story 88-1a (AC-2, AC-2 bis) — les bornes de gel d'un compte voyagent dans
+// la sauvegarde ; une restauration qui en lève une se trace.
+// ---------------------------------------------------------------------------
+
+/// Un compte `number` de la société, avec ses bornes de gel, écrit en SQL.
+async fn compte_gele(
+    pool: &MySqlPool,
+    company_id: i64,
+    number: &str,
+    full: Option<chrono::NaiveDate>,
+    amounts: Option<chrono::NaiveDate>,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, postable, \
+         frozen_full_through, frozen_amounts_through) VALUES (?, ?, ?, 'Asset', TRUE, ?, ?)",
+    )
+    .bind(company_id)
+    .bind(number)
+    .bind(format!("Compte {number}"))
+    .bind(full)
+    .bind(amounts)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Les bornes de gel des comptes gelés de la société, par numéro.
+async fn gels_par_numero(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Vec<(String, Option<chrono::NaiveDate>, Option<chrono::NaiveDate>)> {
+    sqlx::query_as(
+        "SELECT number, frozen_full_through, frozen_amounts_through FROM accounts \
+         WHERE company_id = ? AND (frozen_full_through IS NOT NULL \
+         OR frozen_amounts_through IS NOT NULL) ORDER BY number",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Les entrées `account.freeze_restored` : `(entity_id, user_id, details)`.
+async fn traces_de_gel_restaure(pool: &MySqlPool) -> Vec<(i64, i64, Value)> {
+    let lignes: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT entity_id, user_id, CAST(details_json AS CHAR) FROM audit_log \
+         WHERE action = 'account.freeze_restored' AND entity_type = 'account' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    lignes
+        .into_iter()
+        .map(|(e, u, d)| (e, u, serde_json::from_str(&d).unwrap()))
+        .collect()
+}
+
+fn jour(a: i32, m: u32, j: u32) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(a, m, j).unwrap()
+}
+
+/// AC-2 — l'aller-retour d'une sauvegarde neuve conserve les bornes ; une
+/// sauvegarde antérieure (sans les deux colonnes) s'importe, bornes `NULL`
+/// (colonnes facultatives), sans entrée à `ABSENCES_ADMISES_EPIC_37`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_keeps_account_freezes_and_takes_a_backup_without_them(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Gels").await;
+    let c = admin.company_id;
+    compte_gele(
+        &pool,
+        c,
+        "1020",
+        Some(jour(2025, 12, 31)),
+        Some(jour(2026, 3, 31)),
+    )
+    .await;
+    compte_gele(&pool, c, "1021", None, Some(jour(2026, 1, 31))).await;
+    let attendu = gels_par_numero(&pool, c).await;
+    assert_eq!(attendu.len(), 2);
+
+    let backup = export_backup(&app, &admin.jwt).await;
+    let resp = post_import(&app, &admin.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        gels_par_numero(&pool, c).await,
+        attendu,
+        "bornes conservées"
+    );
+    assert!(
+        traces_de_gel_restaure(&pool).await.is_empty(),
+        "les mêmes bornes : aucune levée"
+    );
+
+    for col in ["frozen_full_through", "frozen_amounts_through"] {
+        assert!(
+            !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+                .iter()
+                .any(|e| matches!(e.absence, kesh_db::backup::Absence::Colonne("accounts", c) if c == col)),
+            "{col} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+        );
+    }
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "accounts", |o| {
+        o.remove("frozen_full_through");
+        o.remove("frozen_amounts_through");
+    });
+    strip_column(&mut manifest, "accounts", "frozen_full_through");
+    strip_column(&mut manifest, "accounts", "frozen_amounts_through");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &admin.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(
+        gels_par_numero(&pool, c).await.is_empty(),
+        "aucun compte gelé après l'import d'une sauvegarde sans les colonnes"
+    );
+    let comptes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM accounts WHERE company_id = ? AND number IN ('1020', '1021')",
+    )
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(comptes, 2, "les comptes eux-mêmes sont importés");
+}
+
+/// AC-2 bis — une sauvegarde prise **avant** la pose d'un gel, importée après,
+/// écrit `account.freeze_restored` (et jamais `account.unfrozen`), avec les
+/// bornes d'avant et d'après ; un compte gelé absent de la sauvegarde aussi
+/// (identifiant `0`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_traces_a_receding_account_freeze(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Gel recule").await;
+    let c = admin.company_id;
+    compte_gele(&pool, c, "1020", None, Some(jour(2026, 1, 31))).await;
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    // Après la sauvegarde : le gel avance et un compte gelé naît.
+    sqlx::query(
+        "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ? \
+         WHERE company_id = ? AND number = '1020'",
+    )
+    .bind(jour(2025, 12, 31))
+    .bind(jour(2026, 3, 31))
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    compte_gele(&pool, c, "1099", Some(jour(2025, 6, 30)), None).await;
+    // Un compte gelé dont la borne ne bouge pas : aucune trace.
+
+    let resp = post_import(&app, &admin.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+
+    let restaure: i64 =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE company_id = ? AND number = '1020'")
+            .bind(c)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let traces = traces_de_gel_restaure(&pool).await;
+    assert_eq!(traces.len(), 2, "{traces:?}");
+    let (id_1020, user, d1020) = traces
+        .iter()
+        .find(|t| t.2["number"] == json!("1020"))
+        .cloned()
+        .expect("trace du 1020");
+    assert_eq!(id_1020, restaure, "identifiant du compte restauré");
+    assert_eq!(
+        user, admin.user_id,
+        "signée par le premier administrateur restauré"
+    );
+    assert_eq!(
+        d1020["before"],
+        json!({ "fullThrough": "2025-12-31", "amountsThrough": "2026-03-31" })
+    );
+    assert_eq!(
+        d1020["after"],
+        json!({ "fullThrough": null, "amountsThrough": "2026-01-31" })
+    );
+    assert_eq!(d1020["motif"], json!("restauration de sauvegarde"));
+    assert!(d1020.get("triggered_by_user").is_some(), "{d1020}");
+
+    let (id_1099, _, d1099) = traces
+        .iter()
+        .find(|t| t.2["number"] == json!("1099"))
+        .cloned()
+        .expect("trace du 1099, absent de la sauvegarde");
+    assert_eq!(id_1099, 0, "compte qui n'existe plus : identifiant 0");
+    assert_eq!(
+        d1099["after"],
+        json!({ "fullThrough": null, "amountsThrough": null })
+    );
+
+    let usurpations: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'account.unfrozen'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        usurpations, 0,
+        "une restauration n'est pas une levée délibérée"
+    );
+}
+
+/// AC-2 bis — une sauvegarde qui porte le même gel, ou une borne plus tardive,
+/// n'écrit aucune trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_does_not_trace_a_kept_or_advancing_account_freeze(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Gel avance").await;
+    let c = admin.company_id;
+    compte_gele(&pool, c, "1020", Some(jour(2025, 12, 31)), None).await;
+    compte_gele(&pool, c, "1021", None, Some(jour(2026, 3, 31))).await;
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    // Le 1021 recule ici (la sauvegarde l'avance donc), le 1020 ne bouge pas.
+    sqlx::query(
+        "UPDATE accounts SET frozen_amounts_through = ? WHERE company_id = ? AND number = '1021'",
+    )
+    .bind(jour(2026, 1, 31))
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = post_import(&app, &admin.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(
+        traces_de_gel_restaure(&pool).await.is_empty(),
+        "rien ne recule : rien à tracer"
+    );
 }

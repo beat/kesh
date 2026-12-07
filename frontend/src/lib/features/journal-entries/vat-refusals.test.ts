@@ -23,6 +23,28 @@ const AUTRES_CODES_VAT = [
 	// Story 83-1b : les refus du formulaire de décompte (routes `/vat-periods`).
 	'VAT_FORM_UNAVAILABLE',
 	'VAT_PERIOD_NOT_FOUND',
+	// Story 82-3b — le recodage des lignes sans code TVA : la lecture hors borne et
+	// les éléments refusés du lot (`failed[]`), non des refus de ligne du formulaire.
+	'VAT_RECODING_BEFORE_FIRST_YEAR',
+	'VAT_RECODING_LINE_ALREADY_CODED',
+	'VAT_RECODING_RECEIVED_MODE',
+	'VAT_RECODING_NET_RATE_VAT_LINE',
+	// Story 82-4a — l'appariement des lignes de TVA : un élément refusé du lot.
+	'VAT_PAIRING_NO_LONGER_MATCHES',
+	// Epic 82, story 82-1a — refus de l'assistant de saisie TVA (`POST /journal-entries/vat-assistant`),
+	// avant toute écriture : ce ne sont pas des refus d'une ligne d'écriture.
+	'VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE',
+	'VAT_ASSISTANT_CODE_REQUIRED',
+	'VAT_ASSISTANT_CODE_KIND_MISMATCH',
+	'VAT_ASSISTANT_NO_TAX_LINE',
+	'VAT_ASSISTANT_RATE_MISSING',
+	'VAT_ASSISTANT_VAT_NOT_BELOW_GROSS',
+	'VAT_ASSISTANT_TAX_ACCOUNT_MISSING',
+	// Hors relevé de la garde (aucune ligne `| \`<statut>\` | \`VAT_…\` |` au § 10), donc hors liste :
+	// `VAT_RATE_MISSING_AT_DATE` (avertissement après l'envoi, tableau des avertissements du § 10 ;
+	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),
+	// tous deux de 82-5a ; `VAT_DEFAULT_ALREADY_SET` de 82-3a (ligne « — (`failed[]`) »). Les
+	// nommer ici rougirait la garde (`absentsDuTableau`).
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

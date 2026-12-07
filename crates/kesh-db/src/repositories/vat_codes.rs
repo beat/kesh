@@ -69,6 +69,28 @@ pub async fn list_by_company(
     company_id: i64,
     include_inactive: bool,
 ) -> Result<Vec<VatCode>, DbError> {
+    list_by_company_with(pool, company_id, include_inactive).await
+}
+
+/// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :
+/// lecture dans l'instantané de la route de proposition). Même corps.
+pub async fn list_by_company_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    include_inactive: bool,
+) -> Result<Vec<VatCode>, DbError> {
+    list_by_company_with(&mut **tx, company_id, include_inactive).await
+}
+
+/// Le corps partagé de [`list_by_company`] et [`list_by_company_in_tx`].
+async fn list_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    include_inactive: bool,
+) -> Result<Vec<VatCode>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     let filtre = if include_inactive {
         ""
     } else {
@@ -78,7 +100,7 @@ pub async fn list_by_company(
         "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE company_id = ?{filtre} ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -88,13 +110,34 @@ pub async fn list_equivalences_by_company(
     pool: &MySqlPool,
     company_id: i64,
 ) -> Result<Vec<VatCodeEquivalence>, DbError> {
+    list_equivalences_by_company_with(pool, company_id).await
+}
+
+/// [`list_equivalences_by_company`] dans la transaction de l'appelant (Story
+/// 82-3b, AC-3 : la page du recodage se lit dans un instantané). Même corps.
+pub async fn list_equivalences_by_company_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+) -> Result<Vec<VatCodeEquivalence>, DbError> {
+    list_equivalences_by_company_with(&mut **tx, company_id).await
+}
+
+/// Le corps partagé de [`list_equivalences_by_company`] et
+/// [`list_equivalences_by_company_in_tx`].
+async fn list_equivalences_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+) -> Result<Vec<VatCodeEquivalence>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     sqlx::query_as::<_, VatCodeEquivalence>(
         "SELECT e.id, e.code_id, e.method, e.equivalent_code_id \
          FROM vat_code_equivalences e JOIN vat_codes c ON c.id = e.code_id \
          WHERE c.company_id = ? ORDER BY e.id",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

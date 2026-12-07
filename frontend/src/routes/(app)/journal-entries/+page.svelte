@@ -30,6 +30,7 @@
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import {
@@ -64,8 +65,9 @@
 	// Échec de chargement toléré : colonne masquée, saisie identique à avant.
 	let projects = $state<ProjectResponse[]>([]);
 	let vatCodes = $state<VatCodeResponse[]>([]);
-	// Compte d'impôt préalable pour l'assistant TVA achat (Story 18-1c).
-	// Échec réseau → reste null (assistant en mode config-requise).
+	// Compte d'impôt préalable désigné, lu par la règle de la ligne de TVA du formulaire
+	// (Story 81-5a, `vat-lines.ts`) ; l'Assistant TVA ne le reçoit plus (Story 82-1b, AC-6).
+	// Échec réseau → reste null.
 	let recoverableAccountId = $state<number | null>(null);
 	// Borne du verrou de période (Story 24-4c, #380) — `null` = aucun verrou.
 	let booksLockedThrough = $state<string | null>(null);
@@ -81,6 +83,9 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 	let loading = $state(false);
+	// Story 82-3c (AC-1) — au moins une année de TVA réglée : le bouton « Recoder la TVA ».
+	// Lu seulement pour qui saisit des écritures ; un échec masque le bouton sans bloquer la liste.
+	let hasVatYear = $state(false);
 
 	// Story 3.4 — pagination + filtres.
 	let total = $state(0);
@@ -136,6 +141,20 @@
 			offset,
 			limit
 		};
+	}
+
+	/**
+	 * Story 89-8 (D3) — « Réessayer » : ne relit QUE les comptes (jamais les écritures
+	 * ni les projets). N'écrit l'état que sur succès : un échec laisse le champ
+	 * en lecture seule avec son motif.
+	 */
+	async function retryAccounts() {
+		try {
+			accounts = await fetchAccounts(false);
+			accountsLoadError = false;
+		} catch {
+			// Le motif reste affiché ; l'utilisateur peut réessayer.
+		}
 	}
 
 	async function loadFiltered() {
@@ -207,10 +226,15 @@
 
 		void loadFiltered();
 
-		// Charge le compte d'impôt préalable une fois (assistant TVA achat, 18-1c).
+		// Charge le compte d'impôt préalable une fois (règle de la ligne de TVA, 81-5a).
 		void getInvoiceSettings()
 			.then((s) => (recoverableAccountId = s.defaultVatRecoverableAccountId ?? null))
 			.catch(() => (recoverableAccountId = null));
+		if (canEnterEntries) {
+			void getVatSettings()
+				.then((s) => (hasVatYear = s.years.length > 0))
+				.catch(() => (hasVatYear = false));
+		}
 		void fetchCompanyCurrent()
 			.then((c) => {
 				booksLockedThrough = c.company.booksLockedThrough;
@@ -416,6 +440,12 @@
 						{i18nMsg('journal-entries-conversion-button', 'Conversion de devises')}
 					</Button>
 				{/if}
+				{#if canEnterEntries && hasVatYear}
+					<!-- Story 82-3c (AC-1) : le recodage de la TVA des écritures passées. -->
+					<Button variant="outline" href="/journal-entries/vat-recoding" data-testid="journal-entries-vat-recoding">
+						{i18nMsg('journal-entries-vat-recoding-button', 'Recoder la TVA')}
+					</Button>
+				{/if}
 				<Button onclick={openCreate}>
 					<Plus class="w-4 h-4 mr-1" />
 					{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
@@ -428,6 +458,7 @@
 		<JournalEntryForm
 			{accounts}
 			{accountsLoadError}
+			onRetryAccounts={retryAccounts}
 			{projects}
 			{vatCodes}
 			{recoverableAccountId}

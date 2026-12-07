@@ -43,6 +43,7 @@ pub mod routes;
 pub mod services;
 pub mod stripe;
 pub(crate) mod util;
+pub mod vat_tax_account;
 pub mod zip_read;
 
 use std::sync::Arc;
@@ -325,7 +326,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 66 (tva1-3 ; 61 après la tva1-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 69 (fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -591,6 +592,13 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current/books-lock/release",
             post(routes::companies::unlock_company_books),
         )
+        // Story 88-1a : RECULER ou RETIRER le gel d'un compte. Admin seul,
+        // motif obligatoire, fermée aux clés — comme la levée du verrou de
+        // période ci-dessus. La pose vit dans `comptable_routes`.
+        .route(
+            "/api/v1/accounts/{id}/freeze/release",
+            post(routes::accounts::unfreeze_account),
+        )
         // Story 25-1a (#377) : RÉINITIALISER les données de démonstration.
         // ⛔ **Déplacée depuis `authenticated_routes`** — elle y vivait sans
         // `require_admin_role`, donc atteignable par TOUT rôle authentifié.
@@ -621,6 +629,18 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/admin/email-test",
             post(routes::email_test::send_test_email),
+        )
+        // Story 89-1 (#1873, #1913, M-4, M-5) : libérer une facture d'un lot
+        // téléchargé ou confirmé, annuler un lot téléchargé. Administrateur en
+        // session seul : l'attestation (« vérifié dans mon e-banking ») ne se
+        // délègue pas à une clé d'API.
+        .route(
+            "/api/v1/payment-batches/{id}/items/{supplier_invoice_id}/release",
+            post(routes::payment_batches::release_payment_batch_item),
+        )
+        .route(
+            "/api/v1/payment-batches/{id}/cancel-declared",
+            post(routes::payment_batches::cancel_payment_batch_declared),
         )
         // ⚠️⚠️ TOUTE ROUTE S'AJOUTE AU-DESSUS DE CETTE LIGNE. ⚠️⚠️
         //
@@ -657,6 +677,17 @@ pub fn build_router_avec_registre(
             "/api/v1/accounts/groups",
             post(routes::accounts::apply_groups),
         )
+        // Story 82-3a — les codes TVA par défaut proposés (lecture, ouverte à
+        // toute clé) et leur pose en lot (`{ accepted, failed }`, fermée à
+        // toute clé : le handler refuse une clé `read-write`).
+        .route(
+            "/api/v1/accounts/vat-defaults/proposals",
+            get(routes::accounts::list_vat_default_proposals),
+        )
+        .route(
+            "/api/v1/accounts/vat-defaults",
+            post(routes::accounts::apply_vat_defaults),
+        )
         .route(
             "/api/v1/accounts/{id}",
             put(routes::accounts::update_account),
@@ -669,6 +700,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/accounts/{id}/reactivate",
             put(routes::accounts::reactivate_account),
+        )
+        // Story 88-1a — POSER ou AVANCER le gel d'un compte (Admin + Comptable,
+        // clé `read-write` admise, comme `books-lock`). La levée est Admin seule.
+        .route(
+            "/api/v1/accounts/{id}/freeze",
+            post(routes::accounts::freeze_account),
         )
         // Story 37-2 (AC-5) — récupérer les cours d'un mois ou d'un jour
         // (Administrateur ou Comptable ; société multi-devises).
@@ -698,6 +735,14 @@ pub fn build_router_avec_registre(
             "/api/v1/journal-entries",
             post(routes::journal_entries::create_journal_entry),
         )
+        // Story 82-1a (#396) — l'assistant de TVA : propose les lignes codées
+        // d'un achat ou d'une vente, sans rien écrire. Mêmes rôles que la
+        // création d'une écriture (Admin + Comptable ; clé d'API `read-write`,
+        // une clé `read` arrêtée en amont comme sur tout `POST`).
+        .route(
+            "/api/v1/journal-entries/vat-assistant",
+            post(routes::journal_entries::vat_assistant),
+        )
         // Story 37-3b (AC-2 bis) — conversion entre deux devises : deux
         // écritures par le compte de conversion. Mêmes rôles que la création
         // d'une écriture (Admin + Comptable ; clé d'API `read-write`).
@@ -722,6 +767,34 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/journal-entries/{id}/reverse",
             post(routes::journal_entries::reverse_journal_entry),
+        )
+        // Story 82-2a — le geste « attributs de ligne » (code TVA, rôle,
+        // groupe, base, compte analytique, libellé), lignes mises à jour en
+        // place. Même rang que le `PUT` : Admin et Comptable ; clé `read-write`.
+        .route(
+            "/api/v1/journal-entries/{id}/line-attributes",
+            patch(routes::journal_entries::patch_line_attributes),
+        )
+        // Story 82-3b — le recodage des lignes sans code TVA : la liste
+        // (lecture, ouverte aux clés `read` d'un Administrateur ou d'un
+        // Comptable) et le lot (`{ accepted, failed }`, clés `read-write`).
+        .route(
+            "/api/v1/vat-recoding/lines",
+            get(routes::vat_recoding::list_recoding_lines),
+        )
+        .route(
+            "/api/v1/vat-recoding/apply",
+            post(routes::vat_recoding::apply_recoding),
+        )
+        // Story 82-4a — l'appariement des lignes de TVA sans code : la liste
+        // (lecture, clés `read` admises) et le lot (clés `read-write`).
+        .route(
+            "/api/v1/vat-recoding/pairings",
+            get(routes::vat_recoding::list_pairings),
+        )
+        .route(
+            "/api/v1/vat-recoding/pairings/apply",
+            post(routes::vat_recoding::apply_pairings),
         )
         // Story 29-1b (#232) — contre-passation au premier jour de l'exercice
         // suivant (transitoires). Même rang que `/reverse` : Admin et Comptable.

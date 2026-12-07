@@ -20,7 +20,7 @@ import { retirerInscriptions } from './helpers/vat-settings';
  * 3. Charge : code choisi dans le sélecteur par la recherche « 405 » → `IPI`.
  * 4. Achat au code à 50 % : clic → scission.
  * 5. TVA retouchée d'un franc : écart à l'écran, puis avertissement après l'enregistrement.
- * 6. Refus sous une ligne, TDFN, assistant d'achat (captures).
+ * 6. Refus sous une ligne, TDFN, Assistant TVA aux lignes codées (82-1b) (captures).
  *
  * Captures (thème clair) : dans `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le
  * dossier de sortie du test. Les trois `figure-tva-saisie-*` (champs du formulaire seuls,
@@ -110,12 +110,27 @@ async function enregistrer(page: Page): Promise<{ id: number; warnings?: unknown
 	return (await r.json()) as { id: number; warnings?: unknown[] };
 }
 
+/**
+ * Story 82-1b, revue de code P1 (L-10) : le compte d'impôt préalable désigné d'avant le passage
+ * de l'Assistant TVA (`undefined` tant que le cas ne l'a pas changé), restauré ici, que le cas
+ * réussisse ou échoue.
+ */
+let compteImpotAvant: unknown = undefined;
+
 test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 	await login(page);
 	const ctx = await authedApiContext(page);
 	try {
 		await retirerInscriptions(ctx);
+		if (compteImpotAvant !== undefined) {
+			const actuels = (await (await ctx.get('/api/v1/company/invoice-settings')).json()) as Record<string, unknown>;
+			const put = await ctx.put('/api/v1/company/invoice-settings', {
+				data: { ...actuels, defaultVatRecoverableAccountId: compteImpotAvant ?? null },
+			});
+			expect(put.ok(), `restauration du compte d'impôt préalable désigné : ${put.status()}`).toBeTruthy();
+			compteImpotAvant = undefined;
+		}
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -335,26 +350,36 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await expect(page.getByTestId('journal-entry-line-refusal-0')).toBeVisible();
 	await page.screenshot({ path: capturePath(testInfo, '09-refus-sous-la-ligne'), fullPage: true });
 
-	// Assistant TVA achat : lignes insérées sans code ; la charge codée à la main `IPM` → avis du
-	// compte d'impôt préalable désigné (1000 au préréglage), pas de bouton.
+	// Story 82-1b (remplace l'AC-9 de 81-5a) : l'Assistant TVA insère des lignes **codées** par
+	// la route de 82-1a — compte d'impôt préalable désigné portant son rôle ; code choisi par la
+	// recherche du chiffre « 400 » (aucun nom de code en dur) ; ni bouton ni avis ensuite.
+	const api2b = await authedApiContext(page);
+	try {
+		const reglages = (await (await api2b.get('/api/v1/company/invoice-settings')).json()) as Record<string, unknown>;
+		compteImpotAvant = reglages.defaultVatRecoverableAccountId ?? null;
+		const put = await api2b.put('/api/v1/company/invoice-settings', {
+			data: { ...reglages, defaultVatRecoverableAccountId: impotPrealable.id },
+		});
+		expect(put.ok(), `compte d'impôt préalable désigné : ${put.status()} ${await put.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(api2b);
+	}
 	await nouvelleEcriture(page);
-	const panel = page.getByTestId('vat-purchase-assistant');
-	await panel.getByRole('button', { name: /Assistant TVA achat/ }).click();
-	const champsAssistant = panel.locator('input[aria-autocomplete="list"]');
-	await champsAssistant.nth(0).fill('4000');
-	await panel.getByRole('option').first().click();
-	await panel.locator('input[inputmode="decimal"]').first().fill('1000');
-	await panel.locator('[data-slot="select-trigger"]').click();
-	await page.getByRole('option', { name: /8\.10/ }).click();
+	const panel = page.getByTestId('vat-assistant');
+	await panel.getByRole('button', { name: /Assistant TVA/ }).click();
+	const champsAssistant = panel.locator('input[aria-autocomplete="list"]:not([role="combobox"])');
+	await champsAssistant.nth(0).fill(charge.number);
+	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${charge.number}`) }).first().click();
+	await panel.getByTestId('vat-assistant-vat-code').fill('400');
+	await panel.locator('[data-testid^="vat-assistant-vat-code-option-"]').first().click();
+	await panel.getByTestId('vat-assistant-amount').fill('1000');
 	await champsAssistant.nth(1).fill('1100');
-	await panel.getByRole('option').first().click();
-	await panel.getByRole('button', { name: /Insérer les lignes/ }).click();
-	await expect(champCode(page, 0)).toHaveValue('Aucune');
-	await champCode(page, 0).fill('IPM');
-	await page.getByTestId('journal-entry-line-0-vat-code-option-IPM').click();
-	await expect(page.getByTestId('journal-entries-vat-notices')).toContainText('Une ligne de TVA est déjà saisie sur le compte 1000');
+	await page.getByRole('listbox').getByRole('option', { name: /^1100/ }).first().click();
+	await panel.getByTestId('vat-assistant-insert').click();
+	await expect(champCode(page, 0)).not.toHaveValue('Aucune');
+	await expect(champCode(page, 1)).not.toHaveValue('Aucune');
 	await expect(page.getByTestId('journal-entries-vat-add-tax-line-0')).toHaveCount(0);
-	await page.screenshot({ path: capturePath(testInfo, '10-assistant-lignes-sans-code'), fullPage: true });
+	await page.screenshot({ path: capturePath(testInfo, '10-assistant-lignes-codees'), fullPage: true });
 
 	// TDFN : l'année suivante réglée en TDFN, date de l'écriture dans cette année → phrase
 	// « TVA comprise », pas de bouton.

@@ -298,3 +298,8 @@ pub mod faux_serveur_smtp;
 /// Les sommes de contrôle des tables de base, extraites de `mcp_outils_e2e.rs`
 /// (Story 66-1a, AC9).
 pub mod sommes_de_controle;
+
+/// La TVA d'une société de test (Story 82-5a) : inscription, réglage d'année,
+/// jeu de codes, comptes de TVA désignés, défauts de compte, lecture des lignes
+/// codées.
+pub mod tva_contrepartie;

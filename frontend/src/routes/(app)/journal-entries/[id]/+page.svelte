@@ -17,12 +17,27 @@
 		type NextYearReversal
 	} from '$lib/features/journal-entries/next-year-reversal';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
-	import type { JournalEntryDetailResponse } from '$lib/features/journal-entries/journal-entries.types';
+	import type {
+		JournalEntryDetailResponse,
+		JournalEntryResponse
+	} from '$lib/features/journal-entries/journal-entries.types';
+	// Story 82-2b (AC-1) — « Modifier les attributs » : le prédicat partagé et le dialogue.
+	import LineAttributesDialog, {
+		type KnownVatStatus
+	} from '$lib/features/journal-entries/LineAttributesDialog.svelte';
+	import {
+		lineAttributesNeedsVatStatus,
+		lineAttributesOffered
+	} from '$lib/features/journal-entries/line-attributes-offer';
+	import { vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { registrationOfStatus } from '$lib/features/vat-codes/vat-code-visibility';
+	import { getVatStatus } from '$lib/features/vat-settings/vat-settings.api';
 	import {
 		MODIFICATION_LABEL_IN_MESSAGE,
 		modificationBlockerLabel,
 		reversalBlockerLabel
 	} from '$lib/features/journal-entries/blocker-messages';
+	import { editPermissionNotice } from '$lib/features/journal-entries/edit-permission-messages';
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
@@ -241,6 +256,20 @@
 		}
 	}
 
+	/**
+	 * Story 89-8 (D3) — « Réessayer » : ne relit QUE les comptes (jamais l'écriture
+	 * ni les projets). N'écrit l'état que sur succès : un échec laisse le champ
+	 * en lecture seule avec son motif.
+	 */
+	async function retryAccounts() {
+		try {
+			accounts = await fetchAccounts(true);
+			accountsLoadError = false;
+		} catch {
+			// Le motif reste affiché ; l'utilisateur peut réessayer.
+		}
+	}
+
 	async function loadEntry(id: number) {
 		loading = true;
 		entry = null;
@@ -252,6 +281,11 @@
 		showDeleteConfirm = false;
 		// Story 30-2c — l'aperçu du document ne survit pas non plus au changement.
 		showDocumentPreview = false;
+		// Story 82-2b (AC-1, C-82-2-30) — le dialogue des attributs non plus : rouvert sur une
+		// autre écriture, il en enverrait les `lineId` et la `version` de la première.
+		lineAttributesOpen = false;
+		entryVatStatus = null;
+		entryVatStatusToken++;
 		loadFiscalYears();
 		if (!Number.isFinite(id) || id <= 0) {
 			errorMsg = "Identifiant d'écriture invalide";
@@ -387,6 +421,95 @@
 			!!entry.modificationBlockedBy &&
 			!(entry.reversalBlockedBy === entry.modificationBlockedBy && !entry.reversable)
 	);
+
+	// --- « Modifier les attributs » (Story 82-2b, AC-1) -----------------
+	/** Le dialogue des attributs ; se monte à l'ouverture, se démonte à la fermeture. */
+	let lineAttributesOpen = $state(false);
+	let lineAttributesButton = $state<HTMLElement | null>(null);
+	let viewTitle = $state<HTMLElement | null>(null);
+	/**
+	 * Le statut TVA de la date de l'écriture, lu **seulement quand la décision du bouton en
+	 * dépend** (`lineAttributesNeedsVatStatus`) : `null` tant qu'il n'est pas arrivé (bouton
+	 * absent), puis reçu ou en échec (bouton offert, le serveur juge). Le jeton écarte la
+	 * réponse tardive d'une écriture quittée.
+	 */
+	let entryVatStatus = $state<KnownVatStatus | null>(null);
+	let entryVatStatusToken = 0;
+	const lineAttributesRole = $derived(authState.currentUser?.role ?? null);
+	const needsEntryVatStatus = $derived(
+		!!entry &&
+			lineAttributesNeedsVatStatus({ entry, role: lineAttributesRole, vatCodes })
+	);
+	$effect(() => {
+		const e = entry;
+		if (!e || !needsEntryVatStatus) return;
+		untrack(() => {
+			if (entryVatStatus !== null) return;
+			const token = ++entryVatStatusToken;
+			void Promise.resolve()
+				.then(() => getVatStatus(e.entryDate))
+				.then(
+					(status) => {
+						if (token === entryVatStatusToken) entryVatStatus = { state: 'ok', status };
+					},
+					() => {
+						if (token === entryVatStatusToken) entryVatStatus = { state: 'error', status: null };
+					}
+				);
+		});
+	});
+	/** Le bouton des attributs : un seul prédicat, partagé avec la phrase des gels (C-82-2-31). */
+	const lineAttributesButtonOffered = $derived(
+		!!entry &&
+			lineAttributesOffered({
+				entry,
+				role: lineAttributesRole,
+				vatCodes,
+				registration: registrationOfStatus(
+					entryVatStatus?.state ?? 'pending',
+					entryVatStatus?.status ?? null
+				)
+			})
+	);
+	/**
+	 * Story 88-2 (AC-7, amendé à la revue de code P1) — ce que les gels ajoutent au
+	 * motif : la cause du gel le plus strict quand le motif en dit une autre, ce qui
+	 * reste permis, et les autres gels ; `null` s'il n'y a rien à ajouter. Le motif
+	 * garde la parole et son remède. Story 82-2b (C-82-2-31) : ce qui reste permis
+	 * lit le même prédicat que le bouton des attributs.
+	 */
+	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
+
+	/** Rend le focus au bouton, ou, s'il n'est plus offert, au titre de la fiche (C-82-2-30). */
+	async function focusAfterLineAttributes() {
+		await tick();
+		(lineAttributesButton ?? viewTitle)?.focus();
+	}
+
+	function onLineAttributesCloseAutoFocus(e: Event) {
+		e.preventDefault();
+		void focusAfterLineAttributes();
+	}
+
+	/** Enregistré : la fiche se relit, les avertissements de TVA s'affichent (81-5a). */
+	async function onLineAttributesSaved(saved: JournalEntryResponse) {
+		lineAttributesOpen = false;
+		toast.success(
+			i18nMsg('journal-entries-line-attributes-saved', 'Attributs de l’écriture enregistrés')
+		);
+		// « Ligne n » est le rang dans l'écriture : le dialogue montre toutes les lignes.
+		const ranks = saved.lines.map((_, i) => i);
+		for (const w of saved.warnings ?? []) toast.warning(vatWarningText(w, ranks));
+		await loadEntry(id);
+		await focusAfterLineAttributes();
+	}
+
+	/** Version périmée : le dialogue s'est fermé, la fiche se relit. */
+	async function onLineAttributesStale() {
+		lineAttributesOpen = false;
+		await loadEntry(id);
+		await focusAfterLineAttributes();
+	}
 
 	// --- Mode édition (Story 15-8a, D8) ---------------------------------
 	let editing = $state(false);
@@ -554,6 +677,19 @@
 						{i18nMsg('journal-entry-edit', 'Modifier')}
 					</Button>
 				{/if}
+				<!-- Story 82-2b (AC-1) — quand le formulaire ne couvre pas le besoin (période close,
+				     pièce, gel des montants : à côté de « Modifier ») et qu'au moins un champ du
+				     dialogue serait modifiable. -->
+				{#if lineAttributesButtonOffered}
+					<Button
+						variant="outline"
+						data-testid="line-attributes-open"
+						bind:ref={lineAttributesButton}
+						onclick={() => (lineAttributesOpen = true)}
+					>
+						{i18nMsg('journal-entries-line-attributes-open', 'Modifier les attributs')}
+					</Button>
+				{/if}
 				<!-- Story 37-3b (AC-3) : « Supprimer » reste offert pour une
 				     réévaluation, hors période verrouillée et lettrage. -->
 				{#if canDeleteEntry(entry, pageBooksLockedThrough)}
@@ -599,6 +735,22 @@
 					{/if}
 				</p>
 			{/if}
+			<!-- Story 88-2 (AC-7) — ce que les gels ajoutent au motif, dans son bloc :
+			     jamais pour le rôle Consultation ni pendant l'édition (le formulaire
+			     porte ses propres explications). -->
+			{#if freezeNotice}
+				<div class="text-sm text-text-muted text-right" data-testid="edit-permission-notice">
+					{#if freezeNotice.cause}
+						<p data-testid="edit-permission-cause">
+							{freezeNotice.cause}
+							{#if freezeNotice.remaining}{freezeNotice.remaining}{/if}
+						</p>
+					{/if}
+					{#if freezeNotice.others}
+						<p data-testid="edit-permission-others">{freezeNotice.others}</p>
+					{/if}
+				</div>
+			{/if}
 			{#if !entry.reversable && entry.reversalBlockedBy}
 				<p class="text-sm text-text-muted" data-testid="reverse-blocked-reason">
 					{blockedMessage(entry)}
@@ -624,6 +776,7 @@
 	<JournalEntryForm
 		{accounts}
 		{accountsLoadError}
+		onRetryAccounts={retryAccounts}
 		projects={editProjects}
 		booksLockedThrough={editBooksLockedThrough}
 		recoverableAccountId={editRecoverableAccountId}
@@ -637,7 +790,11 @@
 		onStale={onEditStale}
 	/>
 {:else if entry}
-	<h1 class="mb-4 text-2xl font-semibold text-text">Écriture n°{entry.entryNumber}</h1>
+	<!-- Story 82-2b (C-82-2-30) — focalisable : le focus y revient quand « Modifier les
+	     attributs » n'est plus offert après la relecture. -->
+	<h1 class="mb-4 text-2xl font-semibold text-text" tabindex="-1" bind:this={viewTitle}>
+		Écriture n°{entry.entryNumber}
+	</h1>
 
 	<!-- Story 15-8b (#532) — la correction doit rester apparente : « Modifiée »
 	     dès la première modification, et l'historique au journal d'audit
@@ -836,6 +993,22 @@
 			</tr>
 		</tfoot>
 	</table>
+{/if}
+
+<!-- Story 82-2b (AC-1, C-82-2-30) — hors du bloc des boutons : la relecture le démonte. -->
+{#if lineAttributesOpen && entry}
+	<LineAttributesDialog
+		{entry}
+		{accounts}
+		{accountsLoadError}
+		{vatCodes}
+		role={lineAttributesRole}
+		status={entryVatStatus}
+		onSaved={onLineAttributesSaved}
+		onStale={onLineAttributesStale}
+		onCancel={() => (lineAttributesOpen = false)}
+		onCloseAutoFocus={onLineAttributesCloseAutoFocus}
+	/>
 {/if}
 
 <!-- Confirmation de contre-passation — Story 24-4a (#380) ; au début de

@@ -317,6 +317,8 @@ impl McpTool for KeshEcriture {
                 contre_passee_par,
                 blocage_contre_passation: _,
                 blocage_modification: _,
+                // Story 88-2 (AC-6) — la permission n'est pas exposée par MCP.
+                permission: _,
                 piece_source,
             } = d;
             let sortie = FicheEcriture {

@@ -925,6 +925,26 @@ fn les_replis_rust_suivent_le_catalogue() {
                         ("{ $attempted }", "{tentee}"),
                     ],
                 ),
+                // Story 88-1b (AC-2) — le refus `ACCOUNT_FROZEN`, une clé par
+                // niveau, un seul site chacune (`account_frozen_message`).
+                (
+                    "journal-entries-account-frozen-full",
+                    1,
+                    &[
+                        ("{ $accountNumber }", "{numero}"),
+                        ("{ $frozenThrough }", "{borne}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
+                (
+                    "journal-entries-account-frozen-amounts",
+                    1,
+                    &[
+                        ("{ $accountNumber }", "{numero}"),
+                        ("{ $frozenThrough }", "{borne}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
                 // Story 37-1 (D-CR7-2) — un seul site,
                 // `later_fiscal_year_mono_currency_response`.
                 ("error-fiscal-year-create-later-mono-currency", 1, NOM),
@@ -932,6 +952,44 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // début de l'exercice suivant.
                 ("error-next-fiscal-year-missing", 1, NOM),
                 ("error-next-fiscal-year-closed", 1, NOM),
+                // Story 82-1a (#396, revue de code P1, L1) — les vingt refus de
+                // l'assistant de TVA, un seul site chacun (`vat_assistant_refusal`).
+                ("error-vat-assistant-code-not-found", 1, &[]),
+                ("error-vat-assistant-code-required", 1, &[]),
+                ("error-vat-assistant-code-kind-mismatch-purchase", 1, &[]),
+                ("error-vat-assistant-code-kind-mismatch-sale", 1, &[]),
+                ("error-vat-assistant-no-tax-line-not-registered", 1, &[]),
+                ("error-vat-assistant-no-tax-line-year-not-set", 1, &[]),
+                ("error-vat-assistant-no-tax-line-method", 1, &[]),
+                ("error-vat-assistant-no-tax-line-no-rate-category", 1, &[]),
+                (
+                    "error-vat-assistant-rate-missing",
+                    1,
+                    &[("{ $category }", "{categorie}")],
+                ),
+                ("error-vat-assistant-vat-not-below-gross", 1, &[]),
+                (
+                    "error-vat-assistant-tax-account-not-configured-purchase",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-vat-assistant-tax-account-not-configured-sale",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-vat-assistant-tax-account-wrong-role-purchase",
+                    1,
+                    &[],
+                ),
+                ("error-vat-assistant-tax-account-wrong-role-sale", 1, &[]),
+                ("error-vat-assistant-tax-account-as-line", 1, &[]),
+                ("error-vat-assistant-line-code-inactive", 1, &[]),
+                ("error-vat-assistant-line-not-registered", 1, &[]),
+                ("error-vat-assistant-line-year-not-set", 1, &[]),
+                ("error-vat-assistant-line-code-not-valid-for-method", 1, &[]),
+                ("error-vat-assistant-line-base-line-on-vat-account", 1, &[]),
                 // Story 27-1 (#632) — revue de code P1, E4 : les trois
                 // replis neufs ou modifiés de la suppression d'import.
                 ("error-api-key-operation-forbidden", 1, &[]),
@@ -1678,16 +1736,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/user-manual.tex",
         "Un sélecteur multi-dossiers est envisagé pour une version ultérieure",
     ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "ne propose pas encore de créer ni de basculer entre plusieurs sociétés",
-    ),
-    // Intention de feuille de route, au même titre que la ligne qui précède.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Un sélecteur permettant de basculer entre dossiers depuis un même compte est prévu pour une version ultérieure",
-    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1716,16 +1764,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "aucun écran ne rattache un compte à une autre société",
-    ),
-    // Le modèle de données.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Le modèle de données est multi-société",
-    ),
-    // L'absence, et l'intention de feuille de route.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "(La bascule entre sociétés depuis l'interface reste à venir.)",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1776,10 +1814,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// puis + 1 le 2026-11-16, Story 37-1 : le chemin de la route du réglage multi-devises,
 /// au manuel utilisateur ; + 2 le 2026-12-02, Story 76-4 : le nom de table
 /// `companies` de la commande du repli du test de restauration, au manuel
-/// d'administration).
+/// d'administration ; − 6 le 2026-12-05, Story 77-32a : la brochure ne parle plus
+/// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
+/// soit 25 − 6 = 19).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 25;
+const MULTI_SOCIETE_TOTAL: usize = 19;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -3045,7 +3085,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 14] = [
+const G25_EXCEPTIONS: [ExceptionG25; 13] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -3122,13 +3162,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
         lignes: 1,
         ligne_entiere: false,
         motif: "dépôt de Claude Code, `.mcp.json` (:3616)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/marketing-brochure.tex",
-        extrait: "documentation projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "documentation du projet Kesh (:498)",
     },
     ExceptionG25 {
         fichier: "README.md",
