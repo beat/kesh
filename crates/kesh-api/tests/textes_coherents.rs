@@ -35,7 +35,7 @@
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
-//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -5327,6 +5327,213 @@ fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
     assert!(
         ecarts.is_empty(),
         "G33 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Les libellés et les nombres de structure de l'écran *Décompte TVA* (Story 83-2b, AC-12).
+const TABLE_DU_FORMULAIRE_TVA: &str = "frontend/src/lib/features/vat-form/vat-form-labels.ts";
+
+/// Une constante entière TypeScript **sur une ligne** (`export const NOM = 399;`, type facultatif),
+/// de la même famille que [`liste_sur_une_ligne`] et qui échoue aussi fort (Story 83-2b, AC-12) :
+/// la déclaration en début de ligne, la valeur entière seule avant `;`. Erreur si la déclaration est
+/// introuvable (absente, ou écrite sur plusieurs lignes) ou si la valeur est illisible.
+fn constante_entiere(source: &str, ouverture: &str) -> Result<i64, String> {
+    let declaration = Regex::new(&format!(r"(?m)^{}[:= ][^\n]*$", regex::escape(ouverture)))
+        .expect("motif valide");
+    let ligne = declaration
+        .find(source)
+        .map(|m| m.as_str())
+        .ok_or_else(|| format!("constante `{ouverture}` introuvable sur une ligne"))?;
+    let valeur = Regex::new(r"=\s*(-?\d+);[ \t]*$").expect("motif valide");
+    let c = valeur
+        .captures(ligne)
+        .ok_or_else(|| format!("valeur de `{ouverture}` illisible : {ligne}"))?;
+    c[1].parse::<i64>()
+        .map_err(|e| format!("valeur de `{ouverture}` illisible : {e}"))
+}
+
+/// Les entrées `CODE: ['suffixe', …]` d'une table de libellés : (clé, suffixe), par l'extracteur
+/// unique ([`entrees_d_une_table`]).
+fn cles_et_suffixes(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)'").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|mut g| {
+            let suffixe = g.remove(1);
+            (g.remove(0), suffixe)
+        })
+        .collect())
+}
+
+#[test]
+fn g33_le_lecteur_de_constante_entiere() {
+    let source = "/** `export const VAT_FORM_BOX_TAX_DUE = 1;` en commentaire */\nexport const VAT_FORM_BOX_TAX_DUE = 399;\nexport const VAT_FORM_BOX_TAX_DUE_V2 = 7;\nexport const AVEC_TYPE: number = 479;\nexport const MULTI =\n\t500;\nexport const TEXTE = 'a';\n";
+    assert_eq!(
+        constante_entiere(source, "export const VAT_FORM_BOX_TAX_DUE"),
+        Ok(399)
+    );
+    assert_eq!(constante_entiere(source, "export const AVEC_TYPE"), Ok(479));
+    // Témoins rouges : absente, sur plusieurs lignes, valeur illisible.
+    assert!(constante_entiere(source, "export const ABSENTE").is_err());
+    assert!(constante_entiere(source, "export const MULTI").is_err());
+    assert!(constante_entiere(source, "export const TEXTE").is_err());
+    let table = "export const T: R = {\n\tVAT_FORM_X: ['x', 'a'],\n\t'200': ['200', 'b'],\n};\n";
+    assert_eq!(
+        cles_et_suffixes(table, "export const T"),
+        Ok(vec![
+            ("VAT_FORM_X".to_string(), "x".to_string()),
+            ("200".to_string(), "200".to_string())
+        ])
+    );
+    assert!(cles_et_suffixes("export const T = {\n\tX: 'x',\n};\n", "export const T").is_err());
+}
+
+/// **G33** (e) et (f) — Story 83-2b, AC-12 : la table de l'écran.
+///
+/// (e) les clés de `VAT_FORM_BOX_LABELS` égalent (`CHIFFRES_DU_FORMULAIRE` privé de
+/// `CHIFFRES_COUVERTS`, lu tel quel) ∪ {`CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`},
+/// dans les deux sens, chaque suffixe égal à sa clé ; les constantes de structure de l'écran égalent
+/// les `CHIFFRE_*` de `kesh-core` et de `kesh-report` qu'elles reflètent.
+///
+/// (f) les clés de `VAT_FORM_WARNING_LABELS` égalent `CodeAvertissementFormulaire::ALL`, dans
+/// les deux sens, chaque suffixe égal à celui de `cle_du_titre_d_avertissement` ; celles de
+/// `VAT_FORM_UNAVAILABLE_LABELS` égalent `MotifFormulaireIndisponible::ALL`, chacune sa clé
+/// `vat-form-unavailable-<motif en kebab>` dans les quatre catalogues. Assertion positive adossée :
+/// tables non vides.
+#[test]
+fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
+    use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
+    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_AUTRES_FONDS, CHIFFRE_AVOIR, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+        CHIFFRE_DEDUCTIONS, CHIFFRE_IMPOT_DU, CHIFFRE_PREALABLE_CHARGES, CHIFFRE_SUBVENTIONS,
+        CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire, MotifFormulaireIndisponible,
+    };
+    use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DU_FORMULAIRE_TVA);
+    let mut ecarts = Vec::new();
+
+    // (e) — la table des totaux.
+    let boites = cles_et_suffixes(&source, "export const VAT_FORM_BOX_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!boites.is_empty());
+    let mut attendues: BTreeSet<String> = CHIFFRES_DU_FORMULAIRE
+        .iter()
+        .filter(|c| !CHIFFRES_COUVERTS.contains(c))
+        .map(|c| c.to_string())
+        .collect();
+    attendues.insert(CHIFFRE_TOTAL_IMPOT_DU.to_string());
+    attendues.insert(CHIFFRE_TOTAL_IMPOT_PREALABLE.to_string());
+    let table: BTreeSet<String> = boites.iter().map(|(c, _)| c.clone()).collect();
+    assert_eq!(table.len(), boites.len(), "clé en double : {boites:?}");
+    for c in attendues.difference(&table) {
+        ecarts.push(format!("VAT_FORM_BOX_LABELS : chiffre sans libellé {c}"));
+    }
+    for c in table.difference(&attendues) {
+        ecarts.push(format!("VAT_FORM_BOX_LABELS : libellé sans chiffre {c}"));
+    }
+    for (c, s) in &boites {
+        if c != s {
+            ecarts.push(format!("VAT_FORM_BOX_LABELS : {c} porte le suffixe {s}"));
+        }
+    }
+
+    // (e) — les constantes de structure.
+    for (nom, attendu) in [
+        ("VAT_FORM_BOX_TAX_DUE", CHIFFRE_TOTAL_IMPOT_DU),
+        ("VAT_FORM_BOX_INPUT_TAX", CHIFFRE_TOTAL_IMPOT_PREALABLE),
+        ("VAT_FORM_BOX_PAYABLE", CHIFFRE_IMPOT_DU),
+        ("VAT_FORM_BOX_CREDIT", CHIFFRE_AVOIR),
+        ("VAT_FORM_TAX_SECTION_FIRST_BOX", CHIFFRE_PREALABLE_CHARGES),
+    ] {
+        match constante_entiere(&source, &format!("export const {nom}")) {
+            Ok(v) if v == i64::from(attendu) => {}
+            Ok(v) => ecarts.push(format!("{nom} vaut {v}, attendu {attendu}")),
+            Err(e) => panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"),
+        }
+    }
+    for (nom, attendu) in [
+        (
+            "VAT_FORM_OTHER_FLOWS_BOXES",
+            vec![CHIFFRE_SUBVENTIONS, CHIFFRE_AUTRES_FONDS],
+        ),
+        (
+            "VAT_FORM_TOTAL_BOXES",
+            vec![
+                CHIFFRE_DEDUCTIONS,
+                CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+                CHIFFRE_IMPOT_DU,
+                CHIFFRE_AVOIR,
+            ],
+        ),
+    ] {
+        let lue = liste_sur_une_ligne(&source, &format!("export const {nom}"))
+            .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+        let attendu: Vec<String> = attendu.iter().map(u16::to_string).collect();
+        if lue != attendu {
+            ecarts.push(format!("{nom} vaut {lue:?}, attendu {attendu:?}"));
+        }
+    }
+
+    // (f) — les avertissements.
+    let avertissements = cles_et_suffixes(&source, "export const VAT_FORM_WARNING_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!avertissements.is_empty() && !CodeAvertissementFormulaire::ALL.is_empty());
+    let serveur: Vec<&str> = CodeAvertissementFormulaire::ALL
+        .iter()
+        .map(|c| c.as_str())
+        .collect();
+    let ecran: Vec<&str> = avertissements.iter().map(|(c, _)| c.as_str()).collect();
+    if ecran != serveur {
+        ecarts.push(format!(
+            "VAT_FORM_WARNING_LABELS : codes {ecran:?}, attendus (ordre de ALL) {serveur:?}"
+        ));
+    }
+    for (code, suffixe) in &avertissements {
+        let cle = cle_du_titre_d_avertissement(code);
+        if cle != format!("vat-form-warning-{suffixe}") {
+            ecarts.push(format!("{code} : suffixe {suffixe}, titre attendu {cle}"));
+        }
+    }
+
+    // (f) — les motifs d'indisponibilité, et leurs clés dans les quatre catalogues.
+    let motifs = cles_et_suffixes(&source, "export const VAT_FORM_UNAVAILABLE_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!motifs.is_empty());
+    let serveur: BTreeSet<&str> = MotifFormulaireIndisponible::ALL
+        .iter()
+        .map(|m| m.as_str())
+        .collect();
+    let ecran: BTreeSet<&str> = motifs.iter().map(|(m, _)| m.as_str()).collect();
+    assert_eq!(ecran.len(), motifs.len(), "motif en double : {motifs:?}");
+    for m in serveur.difference(&ecran) {
+        ecarts.push(format!(
+            "VAT_FORM_UNAVAILABLE_LABELS : motif sans libellé {m}"
+        ));
+    }
+    for m in ecran.difference(&serveur) {
+        ecarts.push(format!(
+            "VAT_FORM_UNAVAILABLE_LABELS : libellé sans motif {m}"
+        ));
+    }
+    for (motif, suffixe) in &motifs {
+        if *suffixe != motif.replace('_', "-") {
+            ecarts.push(format!("{motif} : suffixe {suffixe}"));
+        }
+        let cle = format!("vat-form-unavailable-{suffixe}");
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            if !catalogue(locale).contains_key(&cle) {
+                ecarts.push(format!("{locale} : clé {cle} absente"));
+            }
+        }
+    }
+
+    assert!(
+        ecarts.is_empty(),
+        "G33 (e)(f) — écarts :\n  - {}",
         ecarts.join("\n  - ")
     );
 }

@@ -583,7 +583,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // texte d'un avertissement TVA après l'envoi, et `notSubjectText` de `JournalEntryForm.svelte`, avis
 // « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **183**,
 // `ecartee` **22** ; 206 et 184 sur la branche avant la fusion de 81-6, relevés par la garde.
-const CANDIDATES_ATTENDUES = 205;
+// **209** (Story 83-2b, AC-12, 2026-12-07) : 205 + 4 (`vatFormBoxLabel`, `vatFormRateLineLabel`,
+// `vatFormUnavailableLabel`, `vatFormPeriodLabel` de `vat-form-labels.ts`, toutes par `i18nMsg`) ;
+// `conforme` **187**, `ecartee` **22**, relevés par la garde (« expected 209 to be 205 »).
+const CANDIDATES_ATTENDUES = 209;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1100,7 +1103,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 183 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 187 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
