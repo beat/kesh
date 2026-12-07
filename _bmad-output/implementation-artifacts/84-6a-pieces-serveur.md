@@ -93,8 +93,9 @@ elles par la sauvegarde complète**.
    par `truncate_bytes`, caractères de contrôle retirés), `mime_type` détecté, `size_bytes`, `sha256` (hex minuscule,
    64 caractères), `uploaded_by` = l'utilisateur de la session (`CurrentUser.user_id`, `middleware/auth.rs:39` ; pour
    une clé d'API, l'utilisateur qui la porte — la trace d'audit, elle, nomme la clé), `company_id` = la société de la
-   session. `uploaded_at` = l'horloge injectable de l'API (`kesh-api/src/horloge.rs:21`, règle des horodatages de
-   84-1), jamais le défaut SQL `CURRENT_TIMESTAMP(3)` (ce défaut ne sert qu'aux insertions SQL directes des tests) ;
+   session. `uploaded_at` = l'horloge injectable de l'API (`kesh-api/src/horloge.rs:21`, même principe que les
+   horodatages de transition de 84-1, dont la liste nomme `created_at`, `filed_at` et `reopened_at` : `uploaded_at` est
+   passé par l'appelant au même titre, converti en `NaiveDateTime` UTC), jamais le défaut SQL `CURRENT_TIMESTAMP(3)` (ce défaut ne sert qu'aux insertions SQL directes des tests) ;
    le tri de la liste (AC-9) en dépend.
    **Réponse** (`201`, ou `200` pour un doublon, AC-6) : l'enveloppe
    `{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot, warnings: [{ code, message, details? }] }`, où
@@ -207,7 +208,8 @@ elles par la sauvegarde complète**.
   détail, AC-13 déjà fait ou non). `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` sans objet (aucune
   migration).
 - [ ] **T1 — kesh-db, tests d'abord** (AC-4, AC-6, AC-9, AC-13, AC-16 ; **nextest complète obligatoire**)
-  - [ ] Dépôt `repositories/vat_return_documents.rs` si 84-1 ne l'a pas écrit : `insert_in_tx`,
+  - [ ] Dépôt `repositories/vat_return_documents.rs` si 84-1 ne l'a pas écrit : `insert_in_tx`
+    (reçoit `uploaded_at: NaiveDateTime`, instant de l'horloge injectable, AC-5 : jamais le défaut SQL),
     `find_same_in_tx(company, return, sha)` (sans `kind` : clé unique de 84-1, AC-6), `list_by_return(company, return)`,
     `find_scoped(company, return, doc)`. Aucune fonction de suppression ni de mise à jour.
   - [ ] `lock_for_update_in_tx` (84-1, rangs 1, 2 et 4 : elle prend elle-même la sentinelle, `vat_years` et les
@@ -216,7 +218,9 @@ elles par la sauvegarde complète**.
   - [ ] `backup.rs` (AC-13) : la troisième requête de `read_referenced_files` et la colonne de la garde
     `colonnes_storage_path_inventaire_clos` sont **écrites par 84-1** (C-1-23, tableau des interfaces § 1,
     sauvegarde) ; ici, rien à écrire, sauf si 84-1 ne les a pas livrées à la reprise (le signaler au Change Log).
-    Test d'export qui voit la pièce (sur le modèle de `backup.rs:2700-2726`) : seul test de sauvegarde de cette story.
+    Le test d'export qui voit la pièce (patron `backup.rs:2700-2726`) est `read_referenced_files_lit_les_pieces_tva`,
+    **écrit par 84-1** (C-1-23, d) : aucun second test d'export ici ; le seul test de sauvegarde de cette story est le
+    test 12 de bout en bout (Tests prescrits, kesh-api). Si 84-1 ne l'a pas livré à la reprise, l'écrire sous ce nom.
 - [ ] **T2 — kesh-api, primitives** (AC-3, AC-5, AC-10, AC-12)
   - [ ] `document_storage.rs` : `ContentKind`, `detect_content_kind`, `mime_for_ext("xml")`,
     `content_disposition` partagé ; `inbox_import.rs` appelle `detect_content_kind`. La garde
@@ -670,3 +674,18 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   transitions de la garde de l'AC-16 (table § 1, C-0-16), les références de code de l'harmonisation, la fiche 84-6b
   (enveloppe, tableau, constante, codes). **Hors fiche, à reporter** : 84-1 l. 426 et 794 citent un « AC-18 » de 84-6a,
   qui n'en a que dix-sept (la sauvegarde y est attribuée à 84-1, comme ici). Statut laissé `drafted` : un MEDIUM.
+- 2026-12-07 — **Validation P7 (ciblée sur la P6)**, passe ciblée, modèle C. Une lentille : la remédiation de la P6
+  (commit `816ea99ea`), relue au code (`kesh-api/src/horloge.rs:21`, `AppState.horloge` `lib.rs:129`) et contre 84-1
+  (C-1-23, l. 424-436 ; règle d'horloge l. 325 ; AC-4 l. 193) et la table des interfaces. Valeurs greppées dans la fiche :
+  `read_referenced_files`, `referenced_files`, `colonnes_storage_path_inventaire_clos`, `uploaded_at`, `horloge`, `AC-13`.
+  Décompte : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW**. Remédié : (M1, défaut introduit par la P6) T1 prescrivait encore
+  « test d'export qui voit la pièce (patron `backup.rs:2700-2726`) : seul test de sauvegarde de cette story », alors que ce
+  test est `read_referenced_files_lit_les_pieces_tva`, écrit par 84-1 (C-1-23, d), et que les tests prescrits et AC-13
+  disaient « n'ajoute que les tests de bout en bout » : doublon possible et contradiction ; T1 nomme désormais le test de
+  84-1 et ne garde que le test 12 de bout en bout ; (L1) la P6 citait « la règle des horodatages de 84-1 » pour
+  `uploaded_at`, or 84-1 (l. 325) ne nomme que `created_at`, `filed_at`, `reopened_at` : citation corrigée et signature
+  `insert_in_tx(…, uploaded_at: NaiveDateTime)` précisée en T1. **Vérifié sans écart** : « hors de la restauration
+  (`TABLES_TO_TRUNCATE`) » cohérent avec AC-16 et la table de la garde ; tri de la liste (AC-9) sur `uploaded_at` puis `id` ;
+  propriété de la sauvegarde conforme à 84-1 ; mutation 6 ; fiche 84-6b non touchée. **À reprendre par 84-1** (non
+  modifiée) : l. 325, étendre la liste d'horloge à `uploaded_at` (passé par 84-6a), l. 426 et 794 « AC-18 » inexistant
+  (84-6a n'a que dix-sept AC). Statut laissé `drafted` : un MEDIUM.
