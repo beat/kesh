@@ -1596,8 +1596,9 @@ const ATTENDU = {
 	// (`invoice-form-total-ht`, `credit-notes-col-total-ttc`) ; **4279** sur `main`.
 	// Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage (2026-12-07) : les deux côtés gardés,
 	// moins les deux sites « (hors vigueur) » de la page des articles (tva1-2b), que la présentation
-	// de la 89-7 remplace ; relevé par la garde.
-	sitesTotal: 4752,
+	// de la 89-7 remplace : 4752 + 46 − 2 = **4796**, relevé par la garde (« expected 4796 to be
+	// 4752 », Vitest complet du 2026-12-07).
+	sitesTotal: 4796,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
