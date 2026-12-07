@@ -86,6 +86,8 @@
 	let formState = $state<FormState | null>(null);
 	/** Le couple de la dernière lecture demandée de `…/form`. */
 	let requestedKey: string | null = null;
+	/** Le jeton de la dernière lecture lancée : deux lectures du même couple se distinguent par lui. */
+	let readToken: object | null = null;
 
 	let uncountedOpen = $state(false);
 	let exporting = $state<VatFormExportFormat | null>(null);
@@ -138,17 +140,19 @@
 	function fetchForm(y: number, n: number): void {
 		const key = `${y}/${n}`;
 		requestedKey = key;
+		const token = {};
+		readToken = token;
 		formState = { key, status: 'loading' };
 		uncountedOpen = false;
 		exportError = null;
 		getVatForm(y, n).then(
 			(f) => {
-				if (cle(year, period) !== key || requestedKey !== key) return;
+				if (cle(year, period) !== key || requestedKey !== key || readToken !== token) return;
 				formState = { key, status: 'ok', form: f };
 				retirerUnDetailInvalide();
 			},
 			(e: unknown) => {
-				if (cle(year, period) !== key || requestedKey !== key) return;
+				if (cle(year, period) !== key || requestedKey !== key || readToken !== token) return;
 				if (isApiError(e) && e.status === 409 && e.code === 'VAT_FORM_UNAVAILABLE') {
 					const d = (e.details ?? {}) as Record<string, unknown>;
 					formState = {
@@ -278,6 +282,8 @@
 		searchToken = null;
 		searching = false;
 		searchError = null;
+		// L'erreur d'un export est celle d'une période : elle ne survit pas au changement du couple.
+		if (cle(p.year, p.period) !== cle(year, period)) exportError = null;
 		year = p.year;
 		period = p.period;
 		box = p.box;
@@ -361,12 +367,14 @@
 
 	async function exporter(format: VatFormExportFormat): Promise<void> {
 		if (year === null || period === null) return;
+		const key = cle(year, period);
 		exporting = format;
 		exportError = null;
 		try {
 			await downloadVatForm(year, period, format);
 		} catch (e) {
-			exportError = errorMessageOf(e);
+			// Un export dont le couple n'est plus courant n'écrit rien sur la période affichée.
+			if (cle(year, period) === key) exportError = errorMessageOf(e);
 		} finally {
 			exporting = null;
 		}
@@ -543,10 +551,10 @@
 					<p class="font-medium">{vatFormUnavailableLabel(unavailable.reason)}</p>
 					{#if unavailable.reason === 'method_not_served'}
 						<p>{vatMethodLabel(unavailable.method ?? list.method)}</p>
-						<p>{i18nMsg('vat-form-unavailable-later', 'Le décompte de cette méthode n’est pas encore produit par Kesh.')}</p>
+						<p>{i18nMsg('vat-form-unavailable-later', 'Ce décompte n’est pas encore produit par Kesh.')}</p>
 					{:else if unavailable.reason === 'consideration_not_served'}
 						<p>{considerationLabel(list.consideration)}</p>
-						<p>{i18nMsg('vat-form-unavailable-later', 'Le décompte de cette méthode n’est pas encore produit par Kesh.')}</p>
+						<p>{i18nMsg('vat-form-unavailable-later', 'Ce décompte n’est pas encore produit par Kesh.')}</p>
 					{/if}
 				</div>
 			{:else if shown?.status === 'error'}

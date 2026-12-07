@@ -616,3 +616,69 @@ describe('VatFormScreen — revue de code P1 (83-2b)', () => {
 		await waitFor(() => expect(document.activeElement).toBe(section.querySelector('summary')));
 	});
 });
+
+describe('VatFormScreen — revue de code P2 (83-2b)', () => {
+	it('L-A : deux lectures du même couple en vol, la plus lente résolue en dernier ne remplace rien', async () => {
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		const lente = differee<VatForm>();
+		const rapide = differee<VatForm>();
+		let appels2 = 0;
+		m.getVatForm.mockImplementation(async (year: number, n: number) => {
+			if (n === 2) {
+				appels2 += 1;
+				return appels2 === 1 ? lente.promise : rapide.promise;
+			}
+			return formulaire({ period: { ...formulaire().period, year, number: n } });
+		});
+		naviguer('?year=2025&period=2');
+		await waitFor(() => expect(appels2).toBe(1));
+		naviguer('?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		naviguer('?year=2025&period=2');
+		await waitFor(() => expect(appels2).toBe(2));
+		rapide.resolve(formulaire({ period: { ...formulaire().period, year: 2025, number: 2 }, figures: [] }));
+		await screen.findByTestId('vat-form-view');
+		const avant = screen.getByTestId('vat-form-view').textContent;
+		lente.resolve(formulaire({ period: { ...formulaire().period, year: 2025, number: 2 } }));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.getByTestId('vat-form-view').textContent).toBe(avant);
+	});
+
+	it('L-B : le repli et le catalogue disent « Ce décompte n’est pas encore produit par Kesh. »', async () => {
+		const l = trimestres(2025, 3);
+		l.periods[3] = { ...l.periods[3], available: false, unavailableReason: 'method_not_served' };
+		listes[2025] = l;
+		rendre('/vat?year=2025&period=4');
+		const motif = await screen.findByTestId('vat-form-unavailable');
+		expect(motif.textContent).toContain('Ce décompte n’est pas encore produit par Kesh.');
+		expect(motif.textContent).not.toContain('de cette méthode');
+	});
+
+	it('L-D : l’erreur d’un export ne reste pas sous une période indisponible', async () => {
+		const l = trimestres(2025, 3);
+		l.periods[3] = { ...l.periods[3], available: false, unavailableReason: 'method_not_served' };
+		listes[2025] = l;
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		m.downloadVatForm.mockRejectedValueOnce(erreur(500, 'INTERNAL'));
+		await fireEvent.click(screen.getByTestId('vat-form-export-pdf'));
+		await screen.findByTestId('vat-form-export-error');
+		naviguer('?year=2025&period=4');
+		await screen.findByTestId('vat-form-unavailable');
+		expect(screen.queryByTestId('vat-form-export-error')).toBeNull();
+	});
+
+	it('L-D : un export en vol qui échoue après un changement de période n’écrit pas son erreur', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		const export_ = differee<undefined>();
+		m.downloadVatForm.mockReturnValueOnce(export_.promise);
+		await fireEvent.click(screen.getByTestId('vat-form-export-pdf'));
+		naviguer('?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		export_.reject(erreur(500, 'INTERNAL'));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.queryByTestId('vat-form-export-error')).toBeNull();
+	});
+});

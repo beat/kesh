@@ -241,7 +241,7 @@ un `409 VAT_FORM_UNAVAILABLE` — affiche son motif : libellé `vat-form-unavail
 `VAT_FORM_UNAVAILABLE_LABELS` de `vat-form-labels.ts`, une entrée par valeur de `MotifFormulaireIndisponible::ALL`,
 83-1a AC-2 : `year_not_set`, `not_registered`, `method_not_served`, `consideration_not_served`), le même libellé que
 l'option désactivée de l'AC-3, et, pour `method_not_served`, la méthode de l'année (`vatMethodLabel`) avec la phrase
-`vat-form-unavailable-later` (« Le décompte de cette méthode n'est pas encore produit par Kesh. ») ; pour
+`vat-form-unavailable-later` (« Ce décompte n'est pas encore produit par Kesh. ») ; pour
 `consideration_not_served`, le mode (`considerationLabel`) et la même phrase ; une période indisponible connue par la
 liste n'appelle pas `…/form`. Période inexistante (`404 VAT_PERIOD_NOT_FOUND`) → l'adresse est normalisée vers le
 choix par défaut. Toute autre erreur → message d'erreur commun (`errorMessageOf`,
@@ -791,3 +791,21 @@ gates complets à `76da89a28`) :
   `VatFormScreen.svelte` (version d'avant), 9 tests rouges (M1 ×2, M2 ×2, L2, L3, L4, L5, L10), `p1-vitest-rouge.log`.
   Fichiers de production touchés : `VatFormScreen.svelte`, `VatFormBoxDetail.svelte`, quatre catalogues. Rapport :
   `kesh-gate-logs/epic-tva/epic-83/83-2b-review-p1.md`.
+- 2026-12-07 — **Revue de code P2 (ciblée sur la remédiation de la P1)** (passe complète, modèle B ; une seule lentille) :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW**, tous du périmètre. Prémisses relues au code puis corrigées : **L-A** (deux
+  lectures du même couple en vol, la plus lente écrasait la plus récente : garde `requestedKey === key` seule dans
+  `fetchForm`) — jeton de lecture `readToken` comparé à la réponse, en plus de la clé ; **L-B** (copies de la phrase
+  `vat-form-unavailable-later`) — deux replis Svelte et AC-9 de la fiche alignés sur « Ce décompte n'est pas encore
+  produit par Kesh. », test qui asserte la phrase complète ; **L-C** (manuel : « pour chacun… le lien ») — reformulé
+  « selon l'avertissement, la date, la catégorie et, quand une ligne est visée, le lien vers son écriture » ;
+  **L-D** (`exportError` survivant à une période indisponible et à un export en vol) — effacé dans `applyUrl` quand le
+  couple change, et le résultat d'un export dont le couple n'est plus courant est ignoré ; **L-E** (test L9 en « au
+  moins le défilement moins 5 px », informatif, aucun remède exigé) — rien. Rejetés : aucun. Renvoyés en issue : aucun.
+  Reste signalé par la passe, sans effet visible et laissé tel quel : `listErrors[y]` écrit au rejet d'une année qui
+  n'est plus celle de l'état (effacé au retour sur `y`). Valeurs grepées : « cette méthode n » (code, fiche, tests,
+  catalogues, manuels : plus aucune occurrence de l'ancienne phrase). Tests : quatre Vitest neufs (L-A, L-B, L-D ×2),
+  tous rouges sans le correctif de `VatFormScreen.svelte` (`p2-rouge.log`), verts avec. Gates passés : Vitest du dossier
+  `vat-form` ; `front.sh 2b final3` (check 0 erreur, lint-i18n-ownership PASS, Vitest 7509 passés, build) ; nextest
+  complète `place.sh 1 nextest.sh 2b final3` : 7947 exécutés, 7947 passés, 24 ignorés (le manuel a changé) ; E2E
+  `vat-form.spec.ts` : 1 passé. Pas de clippy ni de fmt Rust : aucun fichier Rust touché. Fichiers de production
+  touchés : `VatFormScreen.svelte`. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2b-review-p2.md`.
