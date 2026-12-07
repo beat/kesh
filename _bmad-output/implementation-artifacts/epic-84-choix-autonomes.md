@@ -40,8 +40,10 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-0-8** (orchestrateur, après les fiches de la vague 1) — **Ordre unique des verrous** de tout geste qui change
   le statut d'un décompte (brouillon, dépôt, suppression, réouverture, rectificatif, concordance) : 1) ligne
   `companies` de la société (`FOR UPDATE`, sentinelle existante) ; 2) ligne `vat_years (company_id, year)` ; 3) les
-  lignes `vat_returns` visées ; 4) s'il le faut, les exercices puis les écritures. Les écrivains du journal lisent les
-  faits du gel (`vat_returns`) après la sentinelle de société qu'ils prennent déjà. Remplace les ordres divergents
+  lignes `vat_returns` visées ; 4) s'il le faut, les exercices puis les écritures. *(Annoté à la validation P1 de 84-2 : la création d'une écriture ne prend pas la sentinelle de société ; les
+  écrivains du journal lisent les faits du gel par une lecture verrouillante des lignes `vat_returns` aux statuts
+  `draft`, `filed` et `reopened` — le statut `filed` filtré en Rust —, si bien qu'ils attendent un dépôt en cours ;
+  ils ne prennent pas la sentinelle et passent sous `retry_on_deadlock`.)* Remplace les ordres divergents
   des premières fiches (C-1-13, C-2-11, C-3a-11, C-4a-4). Motif : un seul ordre, aucun cycle.
 - **C-0-9** (orchestrateur) — `amount_due` reste **NULL** au dépôt et ne s'écrit qu'à la confirmation de l'utilisateur
   (`PUT …/payment`, 84-6a) ; le montant calculé par Kesh vit dans l'instantané (chiffres 500/510). Remplace C-3a-8.
