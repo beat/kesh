@@ -88,10 +88,28 @@ describe('cumulerRapports (rejeu)', () => {
 		expect(cumul.pairesUnCote).toEqual([]);
 	});
 
-	it('les erreurs sont celles du rejeu', () => {
+	it('les erreurs du rejeu s’ajoutent à celles de l’envoi initial, qui ne s’effacent pas', () => {
 		const premier = construireRapport({ accepted: [{ entryId: 3, version: 2, lines: [] }], failed: [], ...sans }, info);
 		const rejeu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
 		expect(cumulerRapports(premier, rejeu, new Set())).toMatchObject({ recodees: 1, reponsePerdue: true, erreurGlobale: null });
+		// Envoi initial : refus rejouable au lot 1, erreur globale au lot 2, lot 3 non envoyé ; rejeu réussi.
+		const initial = construireRapport(
+			{
+				accepted: [],
+				failed: [{ entryId: 2, errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD', details: { entryCount: 1, fiscalYears: [], lockedThrough: null } }],
+				erreurGlobale: 'Erreur interne.',
+				reponsePerdue: false,
+				lotsNonEnvoyes: true,
+			},
+			info,
+		);
+		const reussi = construireRapport({ accepted: [{ entryId: 2, version: 3, lines: [] }], failed: [], ...sans }, info);
+		expect(cumulerRapports(initial, reussi, new Set([2]))).toMatchObject({
+			recodees: 1,
+			erreurGlobale: 'Erreur interne.',
+			lotsNonEnvoyes: true,
+			reponsePerdue: false,
+		});
 	});
 
 	it('rejeu en erreur globale ou perdu : les écritures rejouées non traitées gardent leur refus rejouable', () => {

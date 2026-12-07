@@ -897,3 +897,11 @@ rejeu, confirmation du rejeu. La première série a montré le libellé du code 
     (`VatRecodingReport.test.ts`, `VatRecodingScreen.test.ts`) 2 fichiers, 57 tests verts ; `front.sh 3c review-p2` :
     check 0 erreur (31 avertissements, aucun dans la feature), `lint-i18n-ownership` vert, test:unit **432 fichiers,
     7771 tests verts**, build vert. Non exécutés : nextest, clippy, gardes Rust des textes du manuel, E2E partiel.
+- 2026-12-07 — **Revue de code P3** (passe ciblée, une lentille, modèle C ; sur `aa0c88870`). Décompte : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 0 LOW**. (M1) `cumulerRapports` reprenait l'erreur globale, la réponse perdue et les lots non
+  envoyés du seul rejeu : après un rejeu réussi, l'erreur ou le lot non envoyé de l'envoi initial n'était plus signalé
+  (prémisse vérifiée, `vat-recoding-envoi.ts:152-154`). Remédiation de l'orchestrateur : les erreurs s'additionnent
+  (`erreurGlobale` du rejeu sinon de l'envoi, `reponsePerdue` et `lotsNonEnvoyes` en « ou »), doc-comment, phrase du
+  manuel (`ecritures-comptables.tex`), test de la séquence (rouge sans le correctif : 1 échec sur 6, vert avec).
+  Gates : Vitest de la feature 101/101, `npm run check` 0 erreur. Une passe ciblée suit (remédiation de
+  l'orchestrateur).

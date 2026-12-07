@@ -135,7 +135,9 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
  * « recodée d'un seul côté » si l'autre côté l'a été à l'un ou l'autre envoi. Une écriture
  * rejouée que le rejeu n'a pas traitée (lot en erreur globale, réponse perdue, lot non envoyé)
  * garde son refus d'origine, et donc « Confirmer et réessayer ». Les erreurs (globale, réponse
- * perdue, lots non envoyés) sont celles du rejeu.
+ * perdue, lots non envoyés) **s'additionnent** : celles de l'envoi initial restent dites, car le
+ * rejeu ne renvoie que les refus rejoués — un lot initial non envoyé ou en erreur l'est toujours
+ * (revue de code P3) ; le message d'erreur globale du rejeu, s'il y en a un, prime.
  */
 export function cumulerRapports(precedent: Rapport, rejeu: Rapport, rejouees: ReadonlySet<number>): Rapport {
 	const recodes = new Set([...precedent.idsRecodes, ...rejeu.idsRecodes]);
@@ -149,9 +151,9 @@ export function cumulerRapports(precedent: Rapport, rejeu: Rapport, rejouees: Re
 		],
 		avertissements: [...precedent.avertissements, ...rejeu.avertissements],
 		pairesUnCote: [...precedent.pairesUnCote, ...rejeu.pairesUnCote].filter((p) => !recodes.has(p.partenaireId)),
-		erreurGlobale: rejeu.erreurGlobale,
-		reponsePerdue: rejeu.reponsePerdue,
-		lotsNonEnvoyes: rejeu.lotsNonEnvoyes,
+		erreurGlobale: rejeu.erreurGlobale ?? precedent.erreurGlobale,
+		reponsePerdue: rejeu.reponsePerdue || precedent.reponsePerdue,
+		lotsNonEnvoyes: rejeu.lotsNonEnvoyes || precedent.lotsNonEnvoyes,
 	};
 }
 
