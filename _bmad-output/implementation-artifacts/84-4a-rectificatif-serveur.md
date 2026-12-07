@@ -51,6 +51,9 @@ initial r1 : draft ──file──▶ filed ──**reopen**──▶ **reopene
 correction r2 : draft ──file──▶ filed ──**reopen**──▶ reopened ──(r3 filed)──▶ superseded …
 ```
 
+Une quatrième transition, `reopened → filed`, existe dans l'epic (C-0-16) mais **n'est pas de cette story** : 84-5 la
+joue, au dépôt d'une concordance, sur les versions encore `reopened` de l'année (`mark_reopened_refiled_in_tx`, 84-1).
+
 Invariant : par `(company_id, year, period)` hors concordance (`period ≥ 1`), **au plus une** version `filed`, **au
 plus une** version `reopened`, **au plus un** brouillon ; une version `reopened` existe seulement si aucune version
 `filed` n'existe pour la période ; la version `filed` (ou, pendant une réouverture, la version `reopened`) est celle de
@@ -98,12 +101,15 @@ défense : la route le démêle **avant** le bras générique `vat_return_db_ref
 Message traduit par `reason` (quatre locales), qui dit **quoi faire** (ex. `superseded` : « rouvrez la version
 N, la dernière déposée »).
 
-**AC-4 — L'effet de la réouverture.** Dans **une** transaction : `status` `filed → reopened`, `reopened_at` (horloge de
-la requête, jamais l'heure système), `reopened_by` (utilisateur), `reopen_reason` (motif trimé), `version + 1` ;
+**AC-4 — L'effet de la réouverture.** Dans **une** transaction : `status` `filed → reopened`, `reopened_at` (instant de
+l'horloge de l'application, jamais l'heure système, **lu dans la transaction, après la prise des verrous de l'AC-13** et
+non à l'entrée de la requête, C-4a-16), `reopened_by` (utilisateur), `reopen_reason` (motif trimé), `version + 1` ;
 **rien d'autre** ne change dans la ligne ni dans ses `vat_return_lines` et `vat_return_documents` (un décompte déposé ne
 se réécrit jamais : figures, `xml_sha256`, `filed_at`, `filed_by` intacts — test qui compare la ligne avant et après,
 colonne par colonne, hors `status`, `reopened_at`, `reopened_by`, `reopen_reason`, `version` et la colonne technique
-`updated_at`, que le serveur SQL tient). Audit `vat_return.reopened`, entité `vat_return`, id de la
+`updated_at`, que le serveur SQL tient ; test de l'horloge : une réouverture bloquée sur la sentinelle pendant le dépôt
+d'une concordance, dont l'instant d'entrée précède le `filed_at` de celle-ci, reçoit un `reopened_at` **strictement
+postérieur** à ce `filed_at`). Audit `vat_return.reopened`, entité `vat_return`, id de la
 version, `details: { year, period, revision, kind, motif, notices: [codes] }` (snake_case ; 84-5 y ajoute
 `declared_delta`, les chiffres déclarés par la concordance pour la période — ajout de champ seulement), acteur de la
 session. Réponse `200` :
@@ -119,7 +125,8 @@ concordance (84-5). Le dégel suit le moteur des gels (84-2, Q-2-5, C-0-16) : un
 état daté d'une période dont la version courante est `reopened` **avec `reopened_at > filed_at` de la concordance**
 (AC-7 (5)) ; une période rouverte **avant** le dépôt de la concordance ne peut plus rester rouverte (84-5 la regèle à
 ce dépôt, `Reopened → Filed`, C-0-16), si bien que toute réouverture vivante d'une année à concordance déposée est
-postérieure à ce dépôt. La concordance est lue **après** les verrous de
+postérieure à ce dépôt, **par son instant** (`reopened_at > filed_at`, strict, DATETIME(3)) : l'instant se lit après les
+verrous (AC-4, C-4a-16), faute de quoi l'ordre des verrous ne dirait rien de l'ordre des instants. La concordance est lue **après** les verrous de
 l'AC-13 : déposer une concordance prend la sentinelle de société (C-0-8), si bien qu'aucun dépôt n'est en cours pendant la
 lecture et que la `notice` dit l'état vrai à l'instant de la réouverture, qu'une concordance concurrente soit déposée
 avant ou après. Règle écrite au
@@ -175,7 +182,8 @@ ne gèle rien. Conséquences, chacune testée de bout en bout (`kesh-api/tests`)
    déposé tant que la période est rouverte, et **avec** elle après le dépôt du rectificatif ;
 5. **concordance annuelle déposée** (C-0-12, 84-2 Q-2-5) : T1 rouvert après elle → une ligne codée datée du T1 et le
    recodage d'une ligne du T1 passent (la concordance ne gèle pas les dates d'une période rouverte après son dépôt,
-   `reopened_at > filed_at`, 84-2, C-0-16) ; une ligne codée
+   `reopened_at > filed_at`, 84-2, C-0-16 ; **l'horloge injectable des tests avance d'au moins une milliseconde** entre
+   le dépôt de la concordance et la réouverture, sans quoi l'égalité des instants fait échouer la comparaison stricte) ; une ligne codée
    datée du T2 (période non rouverte) reste refusée ; une écriture comptée par la seule concordance **et datée du T2**
    reste refusée (`409 VAT_RETURN_FROZEN`) ; après le dépôt du rectificatif du T1, une ligne codée datée du T1 est de
    nouveau refusée (`409 VAT_PERIOD_FILED`, par le rectificatif déposé).
@@ -189,9 +197,11 @@ de clé d'API que lui — Dépendances). **Ordre des contrôles**, chacun testé
 2. transaction ; verrous dans l'ordre de l'AC-13 (C-0-8) ;
 3. `{id}` n'est pas la version **rouverte** → `409 VAT_RETURN_NOT_CORRECTABLE`, `details: { reason: "not_reopened",
    status, kind, revision }` (liste fermée d'une raison, testée : brouillon, déposée, remplacée, concordance) ; jugé par
-   la route sur la ligne verrouillée ; le refus de 84-1 (`DbError::VatReturnRefused(RefusDecompte::NonCorrigeable
-   { status, kind, revision })`, rendu par `controler_creation`) n'est qu'une défense, que la route démêle avant le bras
-   générique `vat_return_db_refusal` pour poser ce même corps, `details.reason` compris ;
+   la route sur la ligne verrouillée, **seul émetteur de ce corps** ; le refus de 84-1 (`DbError::VatReturnRefused(
+   RefusDecompte::NonCorrigeable { status, kind, revision })`, rendu par `controler_creation`) n'est qu'une défense,
+   **inatteignable** ici (la version est verrouillée entre ce jugement et l'insertion) : `creer_brouillon_in_tx` rend des
+   `AppError` (84-3a), si bien que la route ne peut pas démêler ce refus ; atteint, il sort par le bras générique
+   `vat_return_db_refusal` de 84-1 (sans `details.reason`), ce qu'un test pur de la défense constate, sans route ;
 4. `version` du corps ≠ celle de la version rouverte → `409 OPTIMISTIC_LOCK_CONFLICT` (contrôlé par la route sur la
    ligne verrouillée : `create_draft_in_tx` de 84-1 ne prend pas la version de la version remplacée) ;
 5. puis **exactement** les refus de la création de 84-3a, **dans son ordre** et par le même chemin,
@@ -376,7 +386,11 @@ tests de rejeu existants).**
    la sentinelle ; la `notice` `ANNUAL_RECONCILIATION_FILED` est présente si et seulement si la concordance a été
    déposée en premier ; si la réouverture passe la première, le dépôt de la concordance regèle le T1 (`filed`,
    C-0-16) ; jamais d'écriture de `vat_returns` hors de l'ordre de verrous.
-5. Invariant de l'en-tête (« au plus une version `filed` par période ») vérifié après chaque scénario.
+5. Dépôt d'une concordance simultané à `POST /{id}/corrections` du T1 rouvert (84-5, arbitrage A12) : sérialisés par la
+   sentinelle ; si la concordance passe la première, elle regèle le T1 et la création rend `409
+   VAT_RETURN_NOT_CORRECTABLE` (`not_reopened`) ; si la création passe la première, le brouillon existe et la
+   concordance est refusée (brouillon en attente, C-0-14) — jamais un rectificatif sur une version regelée.
+6. Invariant de l'en-tête (« au plus une version `filed` par période ») vérifié après chaque scénario.
 
 **AC-18 — Multi-société.** Chaque route neuve et le filtre `period` sont scopés par `current_user.company_id` ; test
 avec deux sociétés : rouvrir, créer un rectificatif, lire l'historique ou le delta d'une version de l'autre société →
@@ -407,8 +421,8 @@ instantanés). Aucun contrôle visible n'est ajouté (l'écran est 84-4b) : pas 
 **AC-22 — Documentation.** `docs/api-external.md` : dans la section des décomptes déposés de 84-3a, les deux routes, le
 corps, les refus et leurs raisons, les `notices`, le filtre `period`, la forme de `delta`, la règle « une période se
 rouvre même après la concordance, avec avertissement » (C-0-12), le type 2 du XML, et la mention `(*depuis la release de l'Epic 84*)`. Manuel FR
-(`.tex` seulement, **aucun PDF**) : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, dans la section des
-cette story **crée** la sous-section « Corriger un décompte déposé », `\label{sec:decompte-tva-corriger}`, sous
+(`.tex` seulement, **aucun PDF**) : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, dans la section du
+décompte TVA, cette story **crée** la sous-section « Corriger un décompte déposé », `\label{sec:decompte-tva-corriger}`, sous
 `sec:decompte-tva` (`\subsection{Décompte TVA}`, `:521`), **après** « Déposer un décompte » (`sec:depot-tva`, 84-3a),
 avec les règles : la réouverture (qui rouvre, motif, ce qui se dégèle et seulement cela), le rectificatif (période
 entière, le dépôt qui regèle, la version remplacée lisible, le delta, l'erreur contre l'ajustement, la concordance
@@ -435,8 +449,10 @@ d'administration fermées aux clés : « réouverture d'un décompte de TVA dép
   module de routes de 84-3a ; montage (`admin_routes` pour reopen ; groupe de `POST /` pour corrections) ; `notices`
   par `notices_d_etat(...)` et `delta_totals_pour_audit` dans `services/depots_tva.rs` ; filtre `period` ; `delta` au
   détail ; `AppError` neufs et leur rendu (`crates/kesh-api/src/errors.rs`, patron de `VatFormUnavailable`), et le
-  démêlage de `RefusDecompte::NonRouvrable` et `RefusDecompte::NonCorrigeable` avant le bras générique
-  `vat_return_db_refusal` (`details.reason`, AC-3, AC-8, AC-14). (AC-1, 2, 6, 8, 9, 11, 14, 16, 18, 19)
+  démêlage de `RefusDecompte::NonRouvrable` (handler de réouverture, qui appelle `mark_reopened_in_tx` lui-même) et de
+  `RefusDecompte::NonCorrigeable` au dépôt (handler de `POST /{id}/file` de 84-3a, qui appelle `mark_filed_in_tx`)
+  avant le bras générique `vat_return_db_refusal` (`details.reason`, AC-3, AC-14) ; à la création du rectificatif, le
+  corps `not_reopened` vient du seul jugement de la route (AC-8 (3)). (AC-1, 2, 6, 8, 9, 11, 14, 16, 18, 19)
 - [ ] **T5 — Gel : vérifier, ne pas refaire.** Lire la lecture des faits de 84-2 (`filed_freeze_facts_in_tx(conn,
   company_id, entry_ids, dates, lecture: Lecture)`, écrite par 84-2 dans le module de dépôt `vat_returns` de 84-1,
   appelée par `entry_gel_facts_in_tx`, `project_reassignment.rs:414`, et par les écrivains du journal) : après la
@@ -513,7 +529,9 @@ d'administration fermées aux clés : « réouverture d'un décompte de TVA dép
 - **La version rouverte ne disparaît pas de l'échéancier** : la période « a été déposée » ; c'est 84-3b/84-4b qui
   affichent « rouverte ».
 - **Ne pas lever le verrou de période d'office** (AC-6) : signaler seulement.
-- **Horloge** : `state.horloge` (jour de Zurich) pour `reopened_at` et la prescription ; jamais `Utc::now()` direct.
+- **Horloge** : `state.horloge` (jour de Zurich) pour `reopened_at` et la prescription ; jamais `Utc::now()` direct ;
+  `reopened_at` se lit **dans la transaction, après les verrous** (C-4a-16), donc dans la fermeture que
+  `retry_app_on_deadlock` rejoue.
 - **Rejeu sur interblocage** : le dépôt `kesh-db` ouvre et conclut sa transaction à chaque tentative et refait tous ses
   contrôles (patron `accounts::unfreeze`).
 
@@ -540,7 +558,7 @@ de bout en bout, ci-dessous :
 raisons), AC-4, AC-5 (réouverture après la concordance, notice), AC-6 (cinq notices, prescription relative et absolue), AC-7 (cinq points), AC-8, AC-9, AC-10, AC-11 (delta au détail, `null`
 pour `initial`), AC-12 (type 2 et diff des XML), AC-14 (notices au dépôt, `delta_totals` en snake_case), AC-8 (période déclarée
 par la concordance, rouverte après elle : `declaredDelta` non vide, puis vide), AC-15 (trois écritures), AC-16 (historique, libellés d'auteur, lecture par
-statut), AC-17 (cinq scénarios), AC-18, AC-19, AC-20 (audit et motif rendu).
+statut), AC-17 (six scénarios), AC-18, AC-19, AC-20 (audit et motif rendu).
 
 ### Mutations prescrites (chacune doit faire rougir au moins un test nommé au Change Log)
 
@@ -565,7 +583,8 @@ Ensemble clos des lecteurs de `vat_returns` qui choisissent **une** version par 
 l'étape 0 (`grep -rn "vat_returns" crates/ --include=*.rs`) et à classer chacun « résolu » (filtre `status = 'filed'`,
 ou lecture de toutes les versions voulue) ou « angle mort assumé », au Change Log :
 1. les faits du gel (84-2) — `filed` seul ;
-2. `year_has_filed_period` (garde des réglages) — `filed`, `reopened`, `superseded` (D-6) ;
+2. `year_has_filed_period` (garde des réglages) — `filed`, `reopened`, `superseded`, `annual` compris : vrai dès qu'une
+   version de l'année a `filed_at` non nul (D-6) ;
 3. la liste et le statut de chaque période (84-3a/84-3b) — dernière version non brouillon ;
 4. le refus d'un brouillon `initial` sur une période déjà déposée (84-3a) — `filed`, `reopened`, `superseded` ;
 5. la concordance annuelle (84-5) — la dernière version déposée de chaque période, c'est-à-dire `filed` **ou**
@@ -606,8 +625,9 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   (alignée à sa validation P1) fait rendre `RefusDecompte::NonCorrigeable { status, kind, revision }` à
   `controler_creation` pour une correction dont la version n'est pas rouverte, et refuse la réouverture d'un `annual`
   (`RefusDecompte::NonRouvrable { status, kind }`), tous deux sous `DbError::VatReturnRefused(…)` : la route juge l'état
-  sur la ligne verrouillée avant l'appel, démêle ces deux refus avant le bras générique `vat_return_db_refusal` et
-  calcule `details.reason` (C-4a-2), le code du dépôt n'étant qu'une défense ; ses verrous sont ceux de l'AC-13 (rangs
+  sur la ligne verrouillée avant l'appel et calcule `details.reason` (C-4a-2) ; elle démêle `NonRouvrable` (réouverture)
+  avant le bras générique `vat_return_db_refusal`, le handler de dépôt démêle `NonCorrigeable` (AC-14) ; à la création,
+  le refus de `controler_creation` n'est qu'une défense inatteignable (AC-8 (3)) ; ses verrous sont ceux de l'AC-13 (rangs
   1 à 5, `lock_for_filing_in_tx` aligné). Le `.keshbackup`
   emporte toutes les versions et tous les statuts.
 - **D-2 — 84-2 (gel).** La lecture `filed_freeze_facts_in_tx(conn, company_id, entry_ids, dates, lecture: Lecture)`
@@ -647,7 +667,7 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
 - **D-5 — 84-4b (écran).** Consomme AC-1, AC-8, AC-11, AC-16 tels quels ; les `notices` et les raisons de refus sont
   des listes fermées qu'il traduit par les clés serveur.
 - **D-6 — Garde des réglages.** `year_has_filed_period` (accroche `vat_settings.rs:161`, réécrite par 84-1 ou 84-2)
-  compte une période dont une version est `filed`, `reopened` ou `superseded`.
+  compte une année dont une version (concordance comprise) a `filed_at` non nul : `filed`, `reopened` ou `superseded`.
 - **D-7 — Epic 83.** 83-1 (formulaire, déjà sur la branche) ; 83-5a (`kesh-vat`, déjà là) ; 83-5b est requise **par
   84-3a**, donc par cette story : le XML de l'instantané passe par ses fonctions pures (`vers_vat_return`, `Entete`,
   84-3a D-3 ; 84-1 « Dépendances ») ; la route XML du grand livre, elle, n'est pas appelée ici.
@@ -700,6 +720,13 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   Motif : le delta compare `payableRounded` ; un changement d'arrondi y paraîtrait comme un écart sans erreur.
   Alternative : champ `roundPayableTo5ct` facultatif au corps ; écartée (deux versions d'une même période à deux
   arrondis). Réversible avant publication.
+- **C-4a-16 — `reopened_at` lu après les verrous** (validation P4). 84-2 compare **strictement** `reopened_at` au
+  `filed_at` de la concordance (Q-2-5) : l'ordre des verrous ordonne les gestes, non leurs instants. Une réouverture qui
+  lit l'horloge à l'entrée de la requête, puis attend la sentinelle pendant le dépôt d'une concordance, aurait un
+  `reopened_at` antérieur à ce `filed_at` : la période, rouverte, resterait gelée par la concordance (impasse que
+  C-0-16 écarte). Option retenue : l'instant se lit dans la transaction, après `lock_for_update_in_tx`. Alternative :
+  borne `>=` côté 84-2 ; écartée (égalité des instants : une période regelée avant la réouverture ne se distinguerait
+  plus). Réversible avant le développement. Pour 84-2 et 84-5 : aucune action, hors du test d'horloge (AC-7 (5)).
 - **Q-4a-1 — Annuler une réouverture sans déposer.** La conception ne prévoit aucun geste qui regèle une période
   rouverte sans nouveau dépôt ; un Administrateur qui rouvre par erreur laisse la période dégelée jusqu'au dépôt d'un
   rectificatif. Proposition : un geste « annuler la réouverture » (Administrateur, motif), permis seulement si
@@ -839,3 +866,20 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   `services/depots_tva.rs` (AC-6, AC-14, T4). **Manuel** : la story crée la sous-section « Corriger un décompte
   déposé », `\label{sec:decompte-tva-corriger}`, sous `sec:decompte-tva` après `sec:depot-tva`, avec les règles
   (réouverture, rectificatif, prescription) ; 84-4b la complète par l'écran (AC-22, T8). Statut inchangé : `drafted`.
+- 2026-12-07 — **Validation P4 (ciblée sur l'harmonisation)** — passe ciblée, modèle C : **0 CRITICAL, 0 HIGH, 2
+  MEDIUM, 5 LOW** avant remédiation. MEDIUM, tous deux écrits par l'harmonisation : (1) AC-8 (3), T4, D-1 faisaient
+  démêler par la route `NonCorrigeable` avant le bras générique, alors que la création passe par
+  `creer_brouillon_in_tx`, qui rend des `AppError` (84-3a) : démêlage irréalisable, défense inatteignable ; remédié (la
+  route est seul émetteur du corps `not_reopened`, la défense sort par le bras générique ; le démêlage reste à la
+  réouverture et au dépôt, où le handler appelle lui-même `mark_reopened_in_tx` / `mark_filed_in_tx`) ; (2) la règle
+  « toute réouverture vivante est postérieure à la concordance » (AC-5, Q-4a-4, C-0-16) tenait de l'ordre des verrous, non
+  des instants, alors que 84-2 compare `reopened_at > filed_at` strictement (DATETIME(3)) : remédié par C-4a-16 (instant
+  lu après les verrous, AC-4) et le test d'horloge (AC-4, AC-7 (5)). LOW remédiés : phrase de l'AC-22 tronquée par
+  l'harmonisation ; quatrième transition `reopened → filed` (84-5) absente du cycle de vie ; inventaire et D-6 sans
+  « `annual` compris » (table des interfaces) ; scénario A12 (concordance contre `POST /corrections`) sans test, AC-17 (6) ;
+  Piège « Horloge ». Valeur grepée : `reopenedBeforeFiling`, `filed_returns_`, `ecart_des_chiffres`, `superseded_id`,
+  `VatReturnFiled`, `amountDue` — seules occurrences restantes dans des entrées historiques ou annotées. Citations
+  relues au code (`lib.rs:333`, `:583`, `retry.rs:40`, `bank_accounts.rs:2165`, `audit_route_registry.rs:604/624`,
+  `admin_pat_denied_e2e.rs:46/112/825`, `vat_form.rs:109`, `model.rs:69`, `fiscal_years.rs:549-579`, `securite.tex:70`,
+  `rapports-comptables.tex:521`). Incohérences d'autres fiches : voir le rapport. Statut : `drafted` (deux MEDIUM
+  rendus : une passe de plus est requise, § Review Iteration Rule).
