@@ -88,7 +88,7 @@ Les fiches précisent formes, rôles et refus.
 | 84-4b — Le décompte rectificatif, l'écran | rouvrir (dialogue, motif), historique des versions (lecture d'une version passée, son XML), préparer et déposer le rectificatif, delta affiché ; manuel ; captures ; E2E | — | non | 84-4a, 84-3b |
 | 84-5 — La concordance annuelle | dernière version déposée de chaque période contre le grand livre de l'année, chiffre par chiffre ; date limite (période qui contient le 180e jour après la fin de l'exercice, finalisation au 240e) signalée ; delta seul en `typeOfSubmission = 3` (le refus `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` de 83-5b levé) ; avertissement « une concordance ne se corrige plus » ; serveur et écran (découpage à la fiche si plus de cinq modules) | — | non | 84-4a, 84-4b |
 | 84-6a — Les pièces du dépôt, côté serveur | dépôt d'une pièce (XML envoyé, PDF du portail, autre) dans le dossier des documents, `sha256`, aucune suppression ; pièces emportées par le `.keshbackup` et restaurées ; audit | réf. #1609 (modèle des pièces) | non | 84-1, 84-3a |
-| 84-6b — Les pièces du dépôt, l'écran | ajout et liste des pièces d'un décompte, téléchargement ; manuel ; captures ; E2E | — | non | 84-6a, 84-3b |
+| 84-6b — Les pièces du dépôt, l'écran | ajout et liste des pièces d'un décompte, téléchargement ; manuel ; captures ; E2E | — | non | 84-6a, 84-3b, 84-4b, 84-5 (panneau monté aussi sur la concordance) |
 | 84-7 — Solde | dette des stories de l'epic (plafond ci-dessous) ; manuel et `docs/api-external.md` relus d'un tenant ; notes de version assemblées | — | non | toutes |
 
 **Hors de l'epic** (conception § 12, TVA-4.3) : **comptabiliser et payer** (#397) — l'écriture de décompte proposée
