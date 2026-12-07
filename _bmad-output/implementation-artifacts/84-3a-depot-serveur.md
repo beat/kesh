@@ -1,6 +1,6 @@
 # Story 84-3a — Le dépôt, côté serveur : `…/vat-returns`
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés ; 83-5b en fiche `ready-for-dev`, non développée).
@@ -32,7 +32,9 @@ le brouillon et le dépôt, et que le dépôt gèle ce qu'il compte**.
 Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), § 4, § 5, **§ 6.1**, § 7.2, § 9.2,
 § 11 risque 5, § 12 TVA-4 ; fichier d'epic (noms partagés) ; fiche 83-5b (XML).
 
-1. **`vat_returns` porte une ligne par dépôt, jamais réécrite après le dépôt** ; un instantané des réglages (méthode,
+1. **`vat_returns` porte une ligne par dépôt, jamais réécrite après le dépôt** (*validation P5 : exceptions de la même
+   phrase de 84-1 et de C-0-16 — le passage à `superseded` d'une version remplacée par une correction (AC-9 étape 7), et
+   les colonnes de réouverture d'une version `filed` regelée, réécrites à chaque réouverture (84-4a AC-4)*) ; un instantané des réglages (méthode,
    périodicité, mode), `figures` par chiffre, `rounding_5ct`, `xml_sha256`, `amount_due`, `filed_at`, `filed_by` ;
    `vat_return_lines`, instantané **par valeur** des lignes comptées (§ 6.1).
 2. **« J'ai déposé ce décompte »** gèle les écritures comptées et la période (84-2), et Kesh **propose** d'avancer
@@ -296,11 +298,18 @@ le XML est refusé comme à la lecture du formulaire.*)
   `text280` = `texte_280` tel que reçu. L'appelant donne le jour et le texte : `creer_brouillon_in_tx`, pour une
   période, le dernier jour assujetti (`period.till`, à défaut `calendar_till`, comme C-3a-3) et le texte du 280 tiré
   du formulaire et de son entrée par la fonction de 83-5b (D-3 (c)) ; 84-5, pour la concordance, le dernier jour de sa
-  période et le texte qu'elle décide (`None` admis). Au dépôt, l'`EnteteActuel` de l'AC-10 se lit par la même
-  fonction (jour de l'instantané recalculé, `texte_280: None` : seuls `uid` et `organisationName` se comparent).
+  période et le texte qu'elle décide (`None` admis). Au dépôt, l'`EnteteActuel` de l'AC-10 **ne passe pas par cette fonction pour
+  l'UID** : elle rend `AppError::Internal` sur un UID absent, et au dépôt ce cas est un écart accusable, non un invariant
+  rompu. Le dépôt lit l'UID par `numero_tva_a_la_date` (`Option`, sur la connexion de la transaction, au `jour` = fin
+  assujettie du formulaire recalculé), et le nom de la société sur la transaction ; un UID `None` y est un écart
+  `header.uid: true`, jamais `AppError::Internal` (réservé à la création, AC-4). Sans recalcul réussi (réglage changé ou
+  disparu, recalcul qui refuse), le `jour` est inconnu : `header.uid` n'est pas comparé (`false`) — l'appelant passe alors
+  dans `EnteteActuel` l'UID de l'instantané lui-même, comparaison neutre, sans second état dans le type —, le nom se compare
+  toujours. *(Validation P5 : la rédaction P4 faisait lire l'UID du dépôt par cette fonction, qui rend `Internal` sur
+  `None` — contradiction avec la règle de la création.)*
   Alternatives : lui faire recevoir le formulaire et son entrée (84-5 n'en a pas, la concordance n'a pas de période) ;
   trois fonctions séparées (uid, nom, texte) ; écartées (plus de code, même effet). Réversible. **84-5 et la table
-  des interfaces partagées citent encore la forme à trois arguments : à aligner** (rapport de validation).
+  des interfaces partagées citent encore la forme à trois arguments : à aligner** (rapports de validation P3 et P4).
 - **C-3a-20** *(validation P1)* — **L'en-tête figé vit dans l'instantané persisté** (`figures`, format de 84-1),
   sous une clé `header` : **`EnteteFige { uid, organisationName, generationTime, productVersion, text280 }`**, la
   structure de 84-1 (AC-5 item 4, C-1-21 ; noms et type **repris tels que 84-1 les définit**, non réécrits ici :
@@ -365,8 +374,9 @@ au format de l'API). **Ordre des contrôles**, chacun testé :
    version déposée de la période → `409 VAT_RETURN_ALREADY_FILED` ; un brouillon → `409 VAT_RETURN_DRAFT_EXISTS`
    (C-3a-4, C-3a-5) ; les refus des autres genres (`correction` : `NonCorrigeable`, `PeriodeDifferente`) sont ceux de
    84-1, rendus par son bras du mappeur (AC-14) ; la lecture des versions de la période est ordinaire (la vue de la
-   transaction s'ouvre ici, après la sentinelle et `vat_years`) et `create_draft_in_tx` refait le contrôle sous ses
-   verrous ;
+   transaction s'ouvre à la lecture du formulaire (étape 3), après la sentinelle seule : `vat_years` et les versions de la période ne se verrouillent qu'à
+   l'insertion, et ce sont les lectures verrouillantes de `create_draft_in_tx` qui font foi) et `create_draft_in_tx`
+   refait le contrôle sous ses verrous ;
 6. avertissement bloquant → `409 VAT_XML_FORM_NOT_FILEABLE`, refus de conversion ou de crate → `422
    VAT_XML_REJECTED`, **mêmes corps** que 83-5b (même fonction, D-3) ;
 7. insertion par `create_draft_in_tx` de 84-1 (brouillon `status = draft`, `kind = initial`, `revision = 1`,
@@ -505,7 +515,8 @@ Ordre, chacun testé :
 7. `mark_filed_in_tx` de 84-1 : `status = filed`, `filed_at` = instant de l'horloge passé par l'appelant (C-3a-7,
    84-1 C-1-14), `filed_by`, `xml_sha256`, `version` + 1 ; `amount_due` non touché (`NULL`, C-0-9) ; pour un
    `correction`, la version précédente passe `superseded` (transition livrée par 84-1, appelée ici sans autre logique ;
-   règle propre à 84-4a) ; audit `vat_return.filed` ; commit.
+   règle propre à 84-4a ; le refus `NonCorrigeable` de cet appel est démêlé ici en `409 VAT_RETURN_NOT_CORRECTABLE`,
+   AC-14) ; audit `vat_return.filed` ; commit.
 Réponse `200` : `{ vatReturn: <AC-5>, staleAcknowledged: bool, booksLock: { current, proposedThrough, canAdvance },
 notices }` (`booksLock` : AC-11) ; `notices` (forme `[{ code, params }]`) est rendue par 84-4a (dépôt d'un rectificatif) et 84-5
 (dépôt d'une concordance) — **vide pour un initial**. Tests e2e : dépôt nominal (`notices: []`) ; double dépôt (`409 VAT_RETURN_ALREADY_FILED`) ; version périmée (`409
@@ -519,7 +530,7 @@ ordinaire du décompte avant `lock_for_filing_in_tx` (donc avant le verrou des e
 `ecarts(&instantane, &lignes_figees, &recalcule, &lignes_recalculees, &EnteteActuel) -> Ecarts`
 (`services/depots_tva.rs`), où `recalcule` et `lignes_recalculees` sont le formulaire recalculé **converti par
 `instantane_du_formulaire` de 84-1** (jamais une seconde conversion ; en-tête passé : celui de l'instantané, l'en-tête
-se comparant à part ; `EnteteActuel` = `uid` et `organisationName` lus par `entete_fige_de_la_societe`, C-3a-22) et
+se comparant à part ; `EnteteActuel` = `uid` (par `numero_tva_a_la_date`) et `organisationName`, lus comme dit C-3a-22) et
 `lignes_figees` les `VatReturnLineRecord::ligne()` du brouillon (84-1 AC-6). Le delta par
 chiffre n'est **pas réécrit ici** : `figures` se tire de `delta_entre_instantanes(&instantane, &recalcule)`
 (`kesh-core`, 84-4a AC-11, la seule fonction de delta de l'epic ; reprises croisées), ses éléments de delta nul
@@ -551,7 +562,7 @@ après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true`, `setting
 l'instantané, audit à `stale_acknowledged: true` et `stale.settings_changed: true` ; de même l'année de réglage
 supprimée après la création (aucune période déposée) → `409` accusable, `settingsChanged: true`, jamais `409
 VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, puis `200` avec accusé ; (iv) nom de la société changé seul →
-`header.organisationName: true`, accusé requis ; (v) inscription retirée après la création (réglage inchangé) →
+`header.organisationName: true`, accusé requis (et, au test unitaire d'`ecarts`, un `EnteteActuel` à l'UID `None` donne `header.uid: true`, un UID identique à l'instantané `false`) ; (v) inscription retirée après la création (réglage inchangé) →
 `409 VAT_RETURN_STALE` `acknowledgeable: true`, `reason` = `VAT_FORM_UNAVAILABLE`, puis `200` avec accusé ; (vi) brouillon créé avec `roundPayableTo5ct` contraire au réglage, rien changé au grand livre
 → dépôt `200` sans accusé, `staleAcknowledged: false`. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
 `settingsChanged` (le réglage changé n'est plus un écart) → (iii) rougit ; rendre `acknowledgeable: false` quand
@@ -606,10 +617,15 @@ traduits (AC-16). **Rapport avec le bras de 84-1** *(validation P2)* : 84-1 livr
 RefusDecompte)` et son bras du mappeur (`409`, `code = refus.as_str()`, `details` camelCase, message
 `error-illegal-state`) ; les routes de cette story **démêlent** `DejaDepose`, `BrouillonExistant` et `Immuable` vers
 les variantes ci-dessus (messages et `details` propres, `existingId`, `status`, `revision`) avant que le mappeur ne les
-voie, et laissent les autres refus (`VAT_RETURN_KIND_MISMATCH`, `VAT_RETURN_NOT_CORRECTABLE`,
-`VAT_RETURN_PERIOD_MISMATCH`, …) à son bras générique ; 84-4a démêle de son côté `NonRouvrable` et `NonCorrigeable`
-(ses `details.reason`). Test : un refus par variante, le corps comparé champ par champ ; un refus non démêlé garde le corps du
-bras de 84-1.
+voie, et laissent les autres refus (`VAT_RETURN_KIND_MISMATCH`, `VAT_RETURN_PERIOD_MISMATCH`, …) à son bras générique. **Une seule
+exception, au dépôt** *(validation P4)* : le handler de `POST /{id}/file` — le nôtre, qui appelle `mark_filed_in_tx` — démêle
+aussi `RefusDecompte::NonCorrigeable { status, kind, revision }` (version remplacée qui n'est plus `reopened`, défense
+inatteignable sous les verrous) et le rend `409 VAT_RETURN_NOT_CORRECTABLE`, `details: { reason: "not_reopened", status,
+kind, revision }` (`reason` calculé par le handler, corps identique à celui de 84-4a AC-8 (3)). Il n'y a pas d'autre
+démêlage de `NonCorrigeable` dans cette story : `POST /` ne crée que des `initial` et ne peut pas le produire ; 84-4a
+démêle de son côté `NonRouvrable`, à la réouverture seulement. Test : un refus par variante, le corps comparé champ par champ ; un refus non démêlé garde le corps du
+bras de 84-1 ; `NonCorrigeable` au dépôt (test d'intégration du handler, version remplacée forcée hors `reopened` par une
+construction directe) → corps `VAT_RETURN_NOT_CORRECTABLE` avec `reason: "not_reopened"`, non le corps générique.
 
 **AC-15 — Audit.** Trois actions, entité `vat_return`, `entity_id` = id du décompte, acteur par `for_actor`
 (clé comprise), écrites **dans la transaction** de l'écriture :
@@ -924,4 +940,46 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
   § 3 de la table (routes, refus, audit, `notices`, `computedAmountDue`, labels d'auteur), C-0-8 à C-0-16, AC-9 contre
   la fiche 84-1 (`lock_for_filing_in_tx`, `mark_filed_in_tx`, `DejaDepose.existing_id` = l'id visé). Signal de
   découpage : aucun. Statut laissé `drafted` (deux MEDIUM : une P4 ciblée est requise sur ce seul commit). Rapport :
+  hors dépôt.
+- **2026-12-07 — Validation P4 (ciblée sur la P3)** (passe ciblée, modèle C ; lentille : la remédiation de la P3, commit
+  `4f70c805e`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW** avant remédiation. MEDIUM : le démêlage de
+  `RefusDecompte::NonCorrigeable` n'avait pas de propriétaire — l'AC-14 le laissait au bras générique de 84-1 (corps sans
+  `reason`) tout en l'attribuant à 84-4a, alors que 84-4a (AC-14, T4) le place au handler de dépôt `POST /{id}/file`, qui
+  est celui de cette fiche (appel de `mark_filed_in_tx`, `lock_for_filing_in_tx` ne le rend pas) : l'AC-9 étape 7 et
+  l'AC-14 le démêlent désormais ici, en `409 VAT_RETURN_NOT_CORRECTABLE` `details.reason = "not_reopened"`, et nulle
+  part ailleurs (`POST /` ne crée que des `initial`) ; test ajouté. LOW : (1) AC-2 étape 5 disait la vue de lecture
+  ouverte « après la sentinelle et `vat_years` », résidu de la P3 (M2) — corrigé, `vat_years` n'étant plus pris avant ;
+  (2) lecture de l'`EnteteActuel` au dépôt (C-3a-22, AC-10) : `jour` non défini quand le recalcul ne se fait pas, et UID
+  absent possiblement rendu en `Internal` — précisé (après recalcul réussi seulement ; écart `header.uid`, accusable).
+  Les remédiations M1 et M2 de la P3 sont justes au code (sentinelle publique `bank_accounts.rs:2165`, aucune fonction
+  publique de `vat_years` seule ; les écrivains de réglages prennent la sentinelle : `vat_settings.rs:662` et suivants
+  de `routes/`). Grep des valeurs (`acknowledgeable: false`, `rangs 1 et 2`, `settingsChanged`, `entete_fige_de_la_societe`) :
+  seules occurrences de `acknowledgeable: false` restantes = rédaction d'origine de C-3a-6 (marquée remplacée, l. 149-152),
+  sa mutation de test (AC-10) et des historiques datés ; aucune règle active. Reste à aligner hors de cette fiche : 84-5
+  et la table des interfaces partagées (forme à trois arguments). Statut laissé `drafted` (un MEDIUM : une P5 ciblée est
+  requise sur ce seul commit). Rapport : hors dépôt.
+- **2026-12-07 — Validation P5 (ciblée sur la P4)** (passe ciblée, modèle C ; lentille : la remédiation de la P4, commit
+  `8b739fffa`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW** avant remédiation. MEDIUM : la remédiation LOW (2) de la P4
+  faisait lire l'UID du dépôt (AC-10, `EnteteActuel`) par `entete_fige_de_la_societe`, dont la signature (C-3a-22) rend
+  `AppError::Internal` sur un UID absent : contradiction avec la règle « `Internal` réservé à la création ». Remédié
+  (C-3a-22) : au dépôt, l'UID se lit par `numero_tva_a_la_date` (`Option`), un `None` est l'écart `header.uid: true` ; sans
+  recalcul réussi, `header.uid` n'est pas comparé (`false`) et le nom se compare toujours ; AC-10 aligné. LOW : (1) la
+  ligne 35 (« jamais réécrite après le dépôt ») ne disait pas ses exceptions, que 84-1 et C-0-16 portent (passage à
+  `superseded` d'AC-9 étape 7 ; colonnes de réouverture, 84-4a AC-4) — annotée ; (2) AC-2 étape 5 situait l'ouverture de la
+  vue de lecture « ici », alors que l'étape 3 lit déjà le formulaire dans la transaction — corrigé (étape 3). Vérifié juste :
+  le démêlage `NonCorrigeable` de la P4 (AC-9 étape 7, AC-14, `reason: "not_reopened"`) est cohérent avec 84-4a AC-8 (3) et
+  son ajout de la validation P4, et avec `mark_filed_in_tx` (84-1, table : `NonCorrigeable` sur une correction dont la
+  version remplacée n'est pas `reopened`). Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences dans la fiche,
+  toutes alignées), `jamais réécrite`, `s'ouvre`. Hors de cette fiche, à reprendre : 84-5 (l. 215, 389, 769, 1142, forme à
+  trois arguments) et la table des interfaces partagées (§ A3, même forme). Statut laissé `drafted` (un MEDIUM : une P6
+  ciblée est requise sur ce seul commit). Rapport : hors dépôt.
+- **2026-12-07 — Validation P6 (ciblée sur la P5)** (passe ciblée, modèle C ; lentille : la remédiation de la P5, commits
+  `fc90987ff` et `a01af3a67`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant remédiation. Vérifié juste : `numero_tva_a_la_date`
+  (`formulaire_tva.rs:277`) prend les inscriptions et un jour et rend `Option<&str>` ; `load_for_company_on`
+  (`vat_settings.rs:67`) existe ; C-3a-22, AC-4 (`Internal` à la création) et AC-10 (écart `header.uid` au dépôt) ne se
+  contredisent plus ; l'annotation de la ligne 35 correspond à 84-1 (l. 33) et 84-4a (AC-4) ; l'étape 5 de l'AC-2 renvoie
+  bien à l'étape 3. LOW remédié : « `header.uid` non comparé » sans recalcul n'avait pas de représentation dans
+  `EnteteActuel` — l'appelant y passe l'UID de l'instantané (comparaison neutre) ; un test unitaire d'`ecarts` ajouté (AC-10).
+  Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences, alignées), `EnteteActuel`, `header.uid`. Hors de cette
+  fiche, à reprendre : 84-5 (forme à trois arguments) et la table des interfaces partagées. Statut `ready-for-dev`. Rapport :
   hors dépôt.

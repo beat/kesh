@@ -1,6 +1,6 @@
 # Story 84-4a — Le décompte rectificatif, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : kickoff
 de l'Epic 84 ; Epics 81, 82, la partie « gels » de l'Epic 88 et quatre stories de l'Epic 83 fusionnées). Aucune fiche
@@ -103,14 +103,16 @@ N, la dernière déposée »).
 
 **AC-4 — L'effet de la réouverture.** Dans **une** transaction : `status` `filed → reopened`, `reopened_at` (instant de
 l'horloge de l'application, jamais l'heure système, **lu dans la transaction, après la prise des verrous de l'AC-13** et
-non à l'entrée de la requête, C-4a-16 ; si la concordance de l'année est déjà déposée et que cet instant ne lui est pas strictement postérieur, `reopened_at` est porté à son `filed_at` + 1 ms, même règle), `reopened_by` (utilisateur), `reopen_reason` (motif trimé), `version + 1` ;
+non à l'entrée de la requête, C-4a-16 ; si la concordance de l'année est déjà déposée et que cet instant ne lui est pas strictement postérieur, `reopened_at` est porté à son `filed_at` + 1 ms), `reopened_by` (utilisateur), `reopen_reason` (motif trimé), `version + 1` ;
 **rien d'autre** ne change dans la ligne ni dans ses `vat_return_lines` et `vat_return_documents` (un décompte déposé ne
 se réécrit jamais : figures, `xml_sha256`, `filed_at`, `filed_by` intacts — test qui compare la ligne avant et après,
 colonne par colonne, hors `status`, `reopened_at`, `reopened_by`, `reopen_reason`, `version` et la colonne technique
 `updated_at`, que le serveur SQL tient ; test de l'horloge : une réouverture bloquée sur la sentinelle pendant le dépôt
 d'une concordance, dont l'instant d'entrée précède le `filed_at` de celle-ci, reçoit un `reopened_at` **strictement
-postérieur** à ce `filed_at`). Audit `vat_return.reopened`, entité `vat_return`, id de la
-version, `details: { year, period, revision, kind, motif, notices: [codes] }` (snake_case ; 84-5 y ajoute
+postérieur** à ce `filed_at` ; second test, horloge figée sur ce `filed_at` : `reopened_at = filed_at + 1 ms`). Audit `vat_return.reopened`, entité `vat_return`, id de la
+version, `details: { year, period, revision, kind, motif, notices: [codes], replaced_reopened_at, replaced_reopen_reason }` (snake_case ;
+`replaced_*` : l'instant et le motif d'une réouverture antérieure que celle-ci remplace, la version ayant été regelée
+par la concordance — C-0-16 —, `null` à la première réouverture ; test des deux cas ; 84-5 y ajoute
 `declared_delta`, les chiffres déclarés par la concordance pour la période — ajout de champ seulement), acteur de la
 session. Réponse `200` :
 le détail de la version (forme de `GET /{id}` de 84-3a, `reopenedByLabel` compris — reprise croisée « libellés
@@ -898,3 +900,10 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   fiches (`creer_brouillon_in_tx` 84-3a L217-222 rend des `AppError` ; `C-0-14`, `A12` dans `interfaces-partagees.md`
   L140 ; `84-2` L149 et L760) : justes, sans défaut introduit. Incohérences d'autres fiches signalées au rapport, non
   remédiées ici. Statut : `drafted` (un MEDIUM rendu : une passe de plus est requise, § Review Iteration Rule).
+- 2026-12-07 — **Validation P6 (ciblée sur la P5)** — passe ciblée, modèle C : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW**.
+  Remédiation de la P5 (borne `filed_at` + 1 ms, AC-4, AC-7 (5), C-4a-16) relue : juste (comparaison stricte de 84-2
+  L149, DATETIME(3), sentinelle tenue), cohérente avec C-0-16 ; aucune copie restante de l'ancienne formulation (grep
+  de `milliseconde`, `strictement post`, `+ 1 ms`). LOW remédié : le registre C-0-16 annoté dit que l'audit
+  `vat_return.reopened` consigne l'instant et le motif remplacés d'une version regelée qui se rouvre, et la fiche ne le
+  disait pas : `replaced_reopened_at` et `replaced_reopen_reason` ajoutés aux `details` (AC-4, test des deux cas) ;
+  « même règle » ambigu retiré, test d'égalité des instants ajouté à l'AC-4. Statut : `ready-for-dev`.

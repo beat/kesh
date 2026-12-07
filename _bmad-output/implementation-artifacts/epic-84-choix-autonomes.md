@@ -257,6 +257,11 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-3a-21** (84-3a, validation P2) — Précisions : libellés d'auteur = `username` lu par `find_by_id_in_company`, `null` si
   disparu, sans jointure neuve ; `period` hors `1..=12` → `400` ; une `ErreurInstantane` est un invariant rompu
   (`AppError::Internal`).
+- **C-3a-22** (84-3a, validation P3) — L'en-tête figé se calcule à partir d'un jour et d'un texte, non de la seule
+  horloge : `entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280)` ; l'UID est celui de l'inscription suisse
+  couvrant `jour` (`None` : `AppError::Internal` à la création, écart accusable au dépôt). 84-5 donne le dernier jour de
+  l'année et le texte du 280 du delta (C-5-20). Alternatives écartées : recevoir le formulaire ; trois fonctions.
+  Réversible.
 
 **84-3b — dépôt, écran** (`84-3b-depot-ecran.md`)
 
@@ -281,6 +286,11 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (fermée au Lecteur).
 - **C-3b-12** (84-3b) — Spec E2E neuve `vat-returns.spec.ts` (elle dépose, donc gèle), aides partagées avec
   `vat-form.spec.ts`.
+- **C-3b-13** (84-3b, validation P5) — 84-3b livre `vatReturnNoticeLabel` réduit au repli (aucun cas de code, phrase
+  générique `vat-returns-notice-unknown`, `console.warn`) et `VAT_RETURN_NOTICE_CODES` vide ; 84-4b ajoute ses cinq cas
+  et 84-5 le sien (A-7), sans récrire la fonction. Réversible.
+- **C-3b-14** (84-3b, validation P6) — `shortHash` (douze premiers caractères suivis de « … », l'empreinte entière en
+  `title`) est livrée par 84-3b dans `vat-returns-labels.ts`, avec son test Vitest ; 84-6b la réemploie (C-6b-5).
 
 **84-4a — rectificatif, serveur** (`84-4a-rectificatif-serveur.md`)
 
@@ -308,6 +318,10 @@ produit sont écrites à part, et le développement suit la proposition de la co
   la notice `ANNUAL_RECONCILIATION_FILED` (`annualReturnId` passe aux `params`).
 - **C-4a-15** (84-4a, validation P3) — Arrondi du rectificatif = celui de la version rouverte ; le corps de
   `POST /{id}/corrections` n'en porte pas.
+- **C-4a-16** (84-4a, validation P4, bornée en P5) — `reopened_at` se lit dans la transaction, après les verrous (C-0-18) ;
+  si la concordance de l'année est déjà déposée et que l'instant lu ne lui est pas strictement postérieur,
+  `reopened_at = filed_at + 1 ms`. Motif : la borne stricte `reopened_at > filed_at` de 84-2 (Q-2-5). Alternative écartée :
+  borne `>=` côté 84-2.
 
 **84-4b — rectificatif, écran** (`84-4b-rectificatif-ecran.md`)
 
@@ -367,6 +381,20 @@ produit sont écrites à part, et le développement suit la proposition de la co
   `PERIOD_REOPENED`. Règle vivante : regel à `filed` au dépôt, `refiled` à l'audit, notice `PERIOD_REOPENED`.
 - **C-5-16** (84-5, validation P2) — *Remplacé en partie par C-0-16* : la symétrie « une période `reopened` n'est jamais
   gelée par la concordance » n'est pas retenue ; la borne `reopened_at > filed_at` de 84-2 est gardée.
+- **C-5-17** (84-5, validation P3) — Après le dépôt, la lecture de la concordance montre aussi ce qu'elle a déclaré
+  (`declared`, `periods[].declaredDelta`, `periods[].changedSinceAnnual`, colonne d'écran *Déclaré par la
+  concordance*) ; aucune soustraction (elle supposerait tranchée Q-5-6). Réversible (champs additifs).
+- **C-5-18** (84-5, validation P3) — Repli du portail pour le type 3 : le tableau des différences imprimé tient lieu de
+  modèle de saisie manuelle (notice `PORTAL_IMPORT_UNCONFIRMED`) ; pas de PDF de la concordance dans cette story ; issue à
+  ouvrir par l'orchestrateur si le portail refuse le type 3.
+- **C-5-19** (84-5, validation P3, tranché par C-0-17) — La regel s'écrit à l'audit de la concordance seule
+  (`refiled_return_ids` dans les `details` de `vat_return.filed`) ; aucune action d'audit neuve ; le détail de la version
+  regelée garde `reopenedAt` et `reopenReason` avec `status = filed`.
+- **C-5-20** (84-5, validation P4) — En-tête figé de la concordance : `jour` = dernier jour assujetti de l'année ;
+  `texte_280` = texte de 83-5b appliqué aux lignes du delta au chiffre 280, `None` si le delta du 280 est nul. Alternative
+  écartée : toujours `None`.
+- **C-5-21** (84-5, validation P4) — `changedSinceAnnual` : `(returnId, revision)` différent de `annual.basis`, ou
+  (`status = reopened` et `reopened_at > annual.filedAt`) ; fonction pure de `vat_annual.rs`.
 
 **84-6a — pièces, serveur** (`84-6a-pieces-serveur.md`)
 
@@ -453,6 +481,14 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
 - **A-12** (84-5) — Course concordance / rectificatif : si la concordance est déposée avant la création du rectificatif, la
   période est regelée ; la création rend `409 VAT_RETURN_NOT_CORRECTABLE` (`not_reopened`) ; rouvrir de nouveau (C-0-12).
 
+
+- **C-0-17** (orchestrateur, question de la validation P3 de 84-5) — Les versions regelées au dépôt d'une concordance
+  (C-0-16) ne reçoivent pas d'action d'audit propre : l'audit `vat_return.filed` de la concordance porte dans ses
+  `details` la liste des versions regelées (`refiled_return_ids`, avec leur `reopened_at` et `reopen_reason`).
+  Motif : un seul geste de l'utilisateur, une seule entrée ; aucune action neuve au registre d'audit.
+- **C-0-18** (orchestrateur) — Tous les instants d'un geste de statut (`filed_at`, `reopened_at`, `created_at`)
+  se lisent dans la transaction, **après** les verrous (84-3a, 84-4a, 84-5) ; les tests de la borne
+  `reopened_at > filed_at` emploient des instants distincts et un cas d'égalité (84-4a C-4a-16).
 
 ## Questions produit
 

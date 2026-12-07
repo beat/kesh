@@ -1,6 +1,6 @@
 # Story 84-6b : Les pièces du dépôt, l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-07 en mode non
 interactif ; les choix sont écrits sous « Choix autonomes et questions produit » (C-6b-k, Q-6b-k), à reporter au
@@ -88,7 +88,7 @@ ajouter.
    **taille** (`formatBackupSize(sizeBytes, locale)`, `admin-backup/backup-format.ts:13`, unités décimales : la borne de
    10 Mio s'y lit « 10,5 Mo », C-6b-12), **date** (`formatSwissDateTime`, `shared/utils/swiss-date.ts:79`, heure de
    Zurich — le formateur que 84-3b emploie dans le même panneau pour la date du dépôt, C-6b-14), **auteur**
-   (`uploadedBy.username`), **empreinte** abrégée par `shortHash` (fonction de 84-3b, réemployée ici : 12 premiers
+   (`uploadedBy.username`), **empreinte** abrégée par `shortHash` (`vat-returns-labels.ts`, fonction de 84-3b, réemployée ici : 12 premiers
    caractères suivis de « … », C-6b-5), l'empreinte entière en `title` et dans le libellé accessible, et le bouton **Télécharger**. Vitest : chaque colonne, nom accentué et nom contenant `<b>` rendus en texte.
 4. **AC-4 — Le XML envoyé qui n'est pas celui de l'instantané.** Pour une pièce `xml_sent` dont
    `xmlMatchesSnapshot === false`, la ligne porte un avertissement visible (icône et texte
@@ -239,7 +239,7 @@ ajouter.
   `VatReturnDocumentKind`, `VatReturnWarning`. (AC-6, AC-9)
 - [ ] **T3 — Règles pures** : `vat-return-documents.ts` (constantes `VAT_DOCUMENT_MAX_BYTES` et
   `VAT_DOCUMENT_UPLOAD_TIMEOUT_MS`, `checkDocumentFile`, `defaultKind`, `acceptFor`, tables de libellés) ;
-  `canWriteVatReturns` réemployé de `vat-returns-access.ts` et `shortHash` réemployée de 84-3b (C-6b-5), toutes deux
+  `canWriteVatReturns` réemployé de `vat-returns-access.ts` et `shortHash` réemployée de `vat-returns-labels.ts` (84-3b, C-6b-5), toutes deux
   non recréées. (AC-3, AC-8, AC-9, AC-11)
 - [ ] **T4 — Composant** `VatReturnDocumentsPanel.svelte` (props `returnId`, `status`, `onStale`) ; montage dans
   `VatFilingPanel.svelte` (repère `<!-- 84-6b : pièces -->` de la lecture seule, et branche du brouillon ; `onStale`
@@ -263,7 +263,7 @@ ajouter.
 - garde de borne : lit `crates/kesh-api/src/routes/vat_return_documents.rs` (84-6a), évalue le produit d'entiers et compare
   à `VAT_DOCUMENT_MAX_BYTES` ; **échoue** sur fichier absent, déclaration absente ou d'une forme non évaluable
   (test de la garde elle-même sur trois textes synthétiques).
-- `shortHash` : pas de test propre ici (testée par 84-3b, qui la fournit) ; l'usage est testé au composant (AC-3).
+- `shortHash` : pas de test propre ici (testée par 84-3b dans `vat-returns-labels.test.ts`, C-3b-14) ; l'usage est testé au composant (AC-3).
 - `defaultKind` : aucune pièce → `null` ; XML présent → `portal_pdf` ; XML et PDF → `other`.
 
 **Vitest — composant** (`@testing-library/svelte`, `fetch` simulé)
@@ -409,8 +409,7 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   `vat-returns-*` (C-3b-1) ; `VatFilingPanel.svelte` et son repère `<!-- 84-6b : pièces -->` dans la lecture seule
   (AC-8, C-3b-5, D-5) ; les rappels `onUpdated(vatReturn)` et `onStale()` qu'il passe aux panneaux insérés (le
   panneau des pièces prend `onStale` seul) ; `canWriteVatReturns(role)` exporté de `vat-returns-access.ts`
-  (réemployé, AC-11) ; la fonction `shortHash` (abréviation de l'empreinte de son AC-8, exportée par 84-3b, C-6b-5 ;
-  à porter dans la fiche 84-3b, qui ne la nomme pas encore) ; l'aide E2E `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (rend l'id) ; la
+  (réemployé, AC-11) ; la fonction `shortHash` (abréviation de l'empreinte de son AC-8, exportée de `vat-returns-labels.ts` par 84-3b, C-3b-14 et C-6b-5) ; l'aide E2E `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (rend l'id) ; la
   sous-section `sec:depot-tva` du manuel.
 - **84-5** (concordance annuelle) — `VatAnnualReconciliation.svelte` (AC-21) : repère
   `<!-- 84-6b : pièces (concordance) -->`, état « concordance déposée » (`annual.filedId`, toujours `filed` :
@@ -468,8 +467,8 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   `EntryDocumentsViewer` viendra quand les pièces seront les justificatifs de l'écriture de décompte (C-0-3).
   Réversible.
 - **C-6b-5** — Empreinte abrégée à **12 caractères**, entière en infobulle et en libellé accessible — la forme de
-  l'empreinte du XML de 84-3b AC-8 ; une seule fonction d'abréviation pour le dossier, `shortHash`, **exportée par
-  84-3b** (développée avant cette story, ordre de l'epic) et réemployée ici, non recréée. *(Décision de l'orchestrateur,
+  l'empreinte du XML de 84-3b AC-8 ; une seule fonction d'abréviation pour le dossier, `shortHash`, **exportée de `vat-returns-labels.ts` par
+  84-3b** (C-3b-14, développée avant cette story, ordre de l'epic) et réemployée ici, non recréée. *(Décision de l'orchestrateur,
   validation P4 : renverse la remédiation de la validation P3, qui l'avait exportée de `vat-return-documents.ts` ;
   reprise à 84-3b, à reporter au registre.)*
 - **C-6b-6** — Genre présélectionné : le premier que le décompte n'a pas encore (XML, puis PDF, puis autre).
@@ -613,3 +612,4 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   `epic-84-choix-autonomes.md` C-6b-5 (« `shortHash` vit dans `vat-return-documents.ts` ») et `reprises-croisees.md` ligne
   « Abréviation d'empreinte » (déjà à jour) : registre à corriger par l'orchestrateur. Statut laissé `drafted` : un
   MEDIUM ouvert, dans 84-3b.
+- 2026-12-07 — **Validation P5** (« Validation P5 (ciblée sur la P4) », passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de la P4 (commit `cd79f17ee`). **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW, corrigé.** Le MEDIUM de la P4 (84-3b n'exporte pas `shortHash`) est levé : 84-3b le livre en C-3b-14 (validation P6 de 84-3b, `7325c37a6`), en AC-8, en T3 et par un test Vitest dans `vat-returns-labels.test.ts` ; la décision de l'orchestrateur (84-6b réemploie, ne recrée pas) concorde avec cette fiche. LOW, corrigé : la fiche ne nommait pas le fichier de l'export (AC-3 l. 91-92, T3 l. 242, test l. 266, Dépendances 84-3b l. 412, C-6b-5 l. 471), et la phrase « qui ne la nomme pas encore » était devenue fausse ; remplacée par le renvoi à `vat-returns-labels.ts` et à C-3b-14. Grep de la valeur après patch (`shortHash`, `abréviation`, `vat-returns-labels`, « ne la nomme pas ») : aucun résidu dans cette fiche. Vérifié aux fiches sœurs sans écart : `canWriteVatReturns` (84-3b l. 203) et `fileVatReturnViaApi` (84-3b l. 212) nommés et exportés là-bas ; `VAT_DOCUMENT_MAX_BYTES` (84-6a AC-2, l. 54) inchangé. Axes non exercés : pas de compilation, pas de test, pas de lecture du code de 84-3b ni de 84-6a (fiches non développées). **À reprendre ailleurs** (hors fiche, rapport) : `epic-84-choix-autonomes.md`, C-6b-5, à vérifier au registre contre C-3b-14. Statut : `ready-for-dev` (aucun finding au-dessus de LOW).
