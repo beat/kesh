@@ -1,6 +1,6 @@
 # Story 84-3a — Le dépôt, côté serveur : `…/vat-returns`
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés ; 83-5b en fiche `ready-for-dev`, non développée).
@@ -303,7 +303,8 @@ le XML est refusé comme à la lecture du formulaire.*)
   rompu. Le dépôt lit l'UID par `numero_tva_a_la_date` (`Option`, sur la connexion de la transaction, au `jour` = fin
   assujettie du formulaire recalculé), et le nom de la société sur la transaction ; un UID `None` y est un écart
   `header.uid: true`, jamais `AppError::Internal` (réservé à la création, AC-4). Sans recalcul réussi (réglage changé ou
-  disparu, recalcul qui refuse), le `jour` est inconnu : `header.uid` n'est pas comparé (`false`) ; le nom se compare
+  disparu, recalcul qui refuse), le `jour` est inconnu : `header.uid` n'est pas comparé (`false`) — l'appelant passe alors
+  dans `EnteteActuel` l'UID de l'instantané lui-même, comparaison neutre, sans second état dans le type —, le nom se compare
   toujours. *(Validation P5 : la rédaction P4 faisait lire l'UID du dépôt par cette fonction, qui rend `Internal` sur
   `None` — contradiction avec la règle de la création.)*
   Alternatives : lui faire recevoir le formulaire et son entrée (84-5 n'en a pas, la concordance n'a pas de période) ;
@@ -561,7 +562,7 @@ après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true`, `setting
 l'instantané, audit à `stale_acknowledged: true` et `stale.settings_changed: true` ; de même l'année de réglage
 supprimée après la création (aucune période déposée) → `409` accusable, `settingsChanged: true`, jamais `409
 VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, puis `200` avec accusé ; (iv) nom de la société changé seul →
-`header.organisationName: true`, accusé requis ; (v) inscription retirée après la création (réglage inchangé) →
+`header.organisationName: true`, accusé requis (et, au test unitaire d'`ecarts`, un `EnteteActuel` à l'UID `None` donne `header.uid: true`, un UID identique à l'instantané `false`) ; (v) inscription retirée après la création (réglage inchangé) →
 `409 VAT_RETURN_STALE` `acknowledgeable: true`, `reason` = `VAT_FORM_UNAVAILABLE`, puis `200` avec accusé ; (vi) brouillon créé avec `roundPayableTo5ct` contraire au réglage, rien changé au grand livre
 → dépôt `200` sans accusé, `staleAcknowledged: false`. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
 `settingsChanged` (le réglage changé n'est plus un écart) → (iii) rougit ; rendre `acknowledgeable: false` quand
@@ -972,3 +973,13 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
   toutes alignées), `jamais réécrite`, `s'ouvre`. Hors de cette fiche, à reprendre : 84-5 (l. 215, 389, 769, 1142, forme à
   trois arguments) et la table des interfaces partagées (§ A3, même forme). Statut laissé `drafted` (un MEDIUM : une P6
   ciblée est requise sur ce seul commit). Rapport : hors dépôt.
+- **2026-12-07 — Validation P6 (ciblée sur la P5)** (passe ciblée, modèle C ; lentille : la remédiation de la P5, commits
+  `fc90987ff` et `a01af3a67`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant remédiation. Vérifié juste : `numero_tva_a_la_date`
+  (`formulaire_tva.rs:277`) prend les inscriptions et un jour et rend `Option<&str>` ; `load_for_company_on`
+  (`vat_settings.rs:67`) existe ; C-3a-22, AC-4 (`Internal` à la création) et AC-10 (écart `header.uid` au dépôt) ne se
+  contredisent plus ; l'annotation de la ligne 35 correspond à 84-1 (l. 33) et 84-4a (AC-4) ; l'étape 5 de l'AC-2 renvoie
+  bien à l'étape 3. LOW remédié : « `header.uid` non comparé » sans recalcul n'avait pas de représentation dans
+  `EnteteActuel` — l'appelant y passe l'UID de l'instantané (comparaison neutre) ; un test unitaire d'`ecarts` ajouté (AC-10).
+  Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences, alignées), `EnteteActuel`, `header.uid`. Hors de cette
+  fiche, à reprendre : 84-5 (forme à trois arguments) et la table des interfaces partagées. Statut `ready-for-dev`. Rapport :
+  hors dépôt.
