@@ -50,9 +50,19 @@ produit sont écrites à part, et le développement suit la proposition de la co
   les autres ressources de Kesh qui en ont un) — à vérifier au code ; si Kesh rend partout `404 NOT_FOUND`, garder
   celui-là. Aligne 84-3a (C-3a-15) et 84-6a.
 
+- **C-0-11** (orchestrateur, sur le signal de découpage de la validation P1 de 84-6a) — La **référence RF, le montant
+  confirmé et leur proposition par la lecture du PDF du portail** (`PUT …/payment`, contrôle ISO 11649, lecture du
+  texte du PDF) sortent de 84-6a et de 84-6b et rejoignent la story « Comptabiliser et payer » (#397, hors epic,
+  C-0-3), qui en a l'usage (paiement proposé par la référence RF au rapprochement). 84-6a garde les pièces et la
+  sauvegarde, 84-6b leur écran. Les colonnes `rf_reference` et `amount_due` restent déclarées par la migration,
+  NULL. Motif : 84-6a touchait plus de cinq modules ; la découper portait l'epic à onze stories, au-delà de la borne
+  de dix. Les PDF du portail (quittance, bulletin de versement) restent conservés comme pièces. Question Q-0-3.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
   existera. Convient-il, ou faut-il attendre l'Epic 41 ? Suivi : table propre.
 - **Q-0-2** (kickoff) — Comptabiliser et payer (#397) : epic à part, dans la même release que l'Epic 84 ou la
   suivante ? Suivi : hors de l'epic (C-0-3).
+- **Q-0-3** (orchestrateur) — Référence RF et montant confirmés : avec « Comptabiliser et payer » (C-0-11) plutôt
+  qu'avec les pièces. Suivi : oui.
