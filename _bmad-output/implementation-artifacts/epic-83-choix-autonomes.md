@@ -721,6 +721,33 @@ inutilisés).*
   tant que le formulaire n'est pas affiché (chargement, période indisponible, erreur) ; le repère `<!-- 83-5b : bouton
   XML -->` y est posé. `VatFormScreen` reçoit `isAdmin` (lu de la session par la page) et `today` (jour de Zurich par
   défaut, donné par les tests). Réversible.
+- **C-5b-23** (développement de 83-5b) — `XmlTva` porte les **éléments** du nom du fichier (bornes assujetties, provisoire,
+  rectificatif, nom et langue de la société) ; le handler compose le nom par la fonction unique de 83-2a
+  (`nom_du_fichier_aux_bornes` puis `build_filename`), la couche de services ne dépendant d'aucun module `routes`.
+  Alternative : composer le nom dans le service (dépendance services → routes). Réversible.
+- **C-5b-24** (développement de 83-5b) — La société se lit par `rapports::identite_societe` (nom et langue de la
+  comptabilité, la même lecture que l'export PDF) plutôt que `companies::find_by_id`. Réversible.
+- **C-5b-25** (développement de 83-5b, mécanisme de C-5b-22) — `BornesDuFichier.suffixe: Option<String>` devient
+  `suffixes: Vec<String>` (chacun slugifié à part, dans l'ordre) ; les noms du PDF et du CSV ne changent pas (tests de
+  83-2a inchangés et verts). Réversible.
+- **C-5b-26** (développement de 83-5b) — Encodage de l'en-tête `Kesh-Vat-Xml-Report` : pourcent-encodage UTF-8 des seuls
+  caractères de contrôle, de l'espace, de `%` et de tout octet non ASCII ; la ponctuation du JSON reste telle quelle
+  (ASCII visible, admis dans un en-tête). Motif mesuré : avec l'ensemble d'`encodeURI` (guillemets et accolades encodés),
+  le pire cas de l'AC-4 dépassait 3 072 octets et perdait ses messages. Décodé par `decodeURIComponent`. Réversible.
+- **C-5b-27** (développement de 83-5b) — Les constatations de la crate sont provoquées dans `tests/common/constats_xml.rs`
+  (appels directs à `generate`), lu par la garde G34 de `textes_coherents.rs` (qui en a besoin pour comparer variables
+  et valeurs), et non dans le module de test de `vat_xml.rs` comme l'écrit l'AC-9 : une seule écriture des
+  provocations. Réversible.
+- **C-5b-28** (développement de 83-5b) — L'écran passe par un composant `VatFormXmlExport.svelte` monté au repère
+  `<!-- 83-5b : bouton XML -->` dans un `{#key}` sur (année, période) ; `VatFormScreen.svelte` ne reçoit que ce montage
+  et une ligne d'import (hors repère, inévitable). Ses tests Vitest vivent dans `VatFormXmlExport.test.ts` et
+  `vat-xml.api.test.ts`, deux cas d'intégration dans `VatFormScreen.test.ts`. Réversible.
+- **C-5b-29** (développement de 83-5b) — `CodeKesh::params` est la seule écriture des noms de valeurs d'une constatation
+  de Kesh (constructeurs et garde G34). Clé neuve `vat-form-xml-warning-generic` pour un message omis par la borne de
+  l'en-tête (C-5b-20). Réversible.
+- **C-5b-30** (développement de 83-5b, reprise L6) — Scénario « exportation négative » (220 et 200 négatifs) ajouté aux
+  scénarios de l'AC-11 (onze), validé contre le XSD comme les autres. Le numéro TVA de la fixture de `services_motif.rs`
+  devient un UID fictif valide (`CHE100000012`) : la ligne 24 (XML) l'exige. Réversible.
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 
