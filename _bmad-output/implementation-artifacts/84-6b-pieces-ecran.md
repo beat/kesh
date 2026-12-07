@@ -239,7 +239,7 @@ ajouter.
   `listVatReturnDocuments`, `addVatReturnDocument`, `downloadVatReturnDocument` ; types `VatReturnDocument`,
   `VatReturnDocumentKind`, `VatReturnWarning`. (AC-6, AC-9)
 - [ ] **T3 — Règles pures** : `vat-return-documents.ts` (constantes `VAT_DOCUMENT_MAX_BYTES` et
-  `VAT_DOCUMENT_UPLOAD_TIMEOUT_MS`, `checkDocumentFile`, `shortHash` (ici, décidé : 84-3b n'en exporte pas, C-6b-5),
+  `VAT_DOCUMENT_UPLOAD_TIMEOUT_MS`, `checkDocumentFile`, `shortHash` (exportée ici, seule fonction d'abréviation du dossier, réemployée par 84-3b : reprise, C-6b-5),
   `defaultKind`, `acceptFor`, tables de libellés) ; `canWriteVatReturns` réemployé de `vat-returns-access.ts`
   (84-3b), non recréé. (AC-8, AC-9, AC-11)
 - [ ] **T4 — Composant** `VatReturnDocumentsPanel.svelte` (props `returnId`, `status`, `onStale`) ; montage dans
@@ -276,7 +276,7 @@ ajouter.
   rôles ; AC-1 montage dans `VatFilingPanel` et `VatAnnualReconciliation` ; AC-2 `returnId` changé pendant un envoi
   (formulaire remis à zéro, liste du nouveau décompte non relue par l'ancienne réponse).
 
-**E2E Playwright** (`vat-return-documents.spec.ts`, neuf ; un seul fichier, `workers: 1`, état partagé ; mise en
+**E2E Playwright** (`vat-return-documents.spec.ts`, cinq scénarios ; un seul fichier, `workers: 1`, état partagé ; mise en
 place **par l'API** comme celle de 84-4b AC-20 — `seedTestState('with-company')`, jeu suisse, inscription, année
 précédente par `todayInZurich` réglée `effective`, `quarterly`, `agreed`, une vente codée au T1, `POST
 /api/v1/vat-returns`, `POST …/{id}/file` ; la base — jeu suisse, inscription, année, exercice couvrant la date de la
@@ -410,8 +410,8 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   `vat-returns-*` (C-3b-1) ; `VatFilingPanel.svelte` et son repère `<!-- 84-6b : pièces -->` dans la lecture seule
   (AC-8, C-3b-5, D-5) ; les rappels `onUpdated(vatReturn)` et `onStale()` qu'il passe aux panneaux insérés (le
   panneau des pièces prend `onStale` seul) ; `canWriteVatReturns(role)` exporté de `vat-returns-access.ts`
-  (réemployé, AC-11) ; l'empreinte abrégée de son AC-8, sans fonction exportée (`shortHash` reste dans cette story,
-  C-6b-5) ; l'aide E2E `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (rend l'id) ; la
+  (réemployé, AC-11) ; l'empreinte abrégée de son AC-8, que 84-3b réemploie depuis `shortHash` de `vat-return-documents.ts`
+  (cette story, C-6b-5 ; reprise à 84-3b, qui n'a pas de règle propre) ; l'aide E2E `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (rend l'id) ; la
   sous-section `sec:depot-tva` du manuel.
 - **84-5** (concordance annuelle) — `VatAnnualReconciliation.svelte` (AC-21) : repère
   `<!-- 84-6b : pièces (concordance) -->`, état « concordance déposée » (`annual.filedId`, toujours `filed` :
@@ -472,7 +472,9 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   l'empreinte du XML de 84-3b AC-8 ; *(validation P2)* une seule fonction d'abréviation pour le dossier : celle de
   84-3b si elle l'exporte, sinon `shortHash` de cette story, que 84-3b peut réemployer. *(Remplacé par
   l'harmonisation de l'epic : décidé — 84-3b n'exporte aucune abréviation ; `shortHash` vit dans
-  `vat-return-documents.ts` de cette story, forme de 84-3b AC-8 reprise.)*
+  `vat-return-documents.ts` de cette story, forme de 84-3b AC-8 reprise. Validation P3 : deux règles d'abréviation
+  dans le même dossier contredisaient « une seule fonction » (AC-3) et la règle DRY de `CLAUDE.md` ; `shortHash` est
+  donc exportée et 84-3b la réemploie — reprise à 84-3b, à reporter au registre.)*
 - **C-6b-6** — Genre présélectionné : le premier que le décompte n'a pas encore (XML, puis PDF, puis autre).
 - **C-6b-7** *(validation P1)* — **Périmètre réduit par C-0-11** : plus de panneau de paiement, de référence RF, de
   montant confirmé ni de proposition par le PDF ; elles reviennent avec « Comptabiliser et payer ». Motif : décision
@@ -584,3 +586,16 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   `<!-- 84-6b : pièces (concordance) -->` et `status` = `filed` câblé, justifié par C-0-12 (une concordance ne se
   rouvre ni ne se remplace) (AC-1, T4, Dépendances 84-5). Aucune décision de produit changée ; statut laissé
   `drafted`.
+- 2026-12-07 — **Validation P3** (passe ciblée sur l'harmonisation, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW
+  avant remédiation. Les remédiations de l'harmonisation sont justes au code et aux fiches sœurs : `VAT_DOCUMENT_MAX_BYTES`
+  (84-6a, lignes 54 et 454), enveloppe du `POST` et tableau nu du `GET` (84-6a AC-6, AC-7, AC-9), codes `410`/`404`
+  (84-6a, C-0-10), `canWriteVatReturns`, `onUpdated`/`onStale` et `fileVatReturnViaApi` (84-3b, surfaces laissées aux
+  sœurs), repère de la concordance (84-5), citations de `formatBackupSize`, `formatSwissDateTime`, `getBlob`,
+  `postFormData`, `CallOptions`, `isUnknownOutcome`, `triggerDownload`, `errorMessageOf`, `notifyWarning` et
+  `currentUser` : vérifiées au worktree. **MEDIUM** — `shortHash` (AC-3, T3, Dépendances 84-3b, C-6b-5) : la fiche
+  promettait « une seule fonction d'abréviation » et laissait 84-3b en rédiger une seconde, dans le même dossier
+  (contre la règle DRY de `CLAUDE.md`) ; `shortHash` est exportée et 84-3b la réemploie (reprise à 84-3b).
+  **LOW** — le décompte des scénarios E2E disait « neuf » pour cinq scénarios numérotés (« cinq », corrigé). Grep de
+  la valeur après patch (`shortHash`, `abréviation`, `neuf`) : aucun résidu dans cette fiche. À reprendre ailleurs
+  (rapport) : 84-3b (AC-8 réemploie `shortHash`) ; `reprises-croisees.md` (ligne « 84-6b attend `expectedAmount` »,
+  périmée depuis C-0-11) ; epic-84 (ligne 91 : dépendances de 84-6b sans 84-5). Statut laissé `drafted`.
