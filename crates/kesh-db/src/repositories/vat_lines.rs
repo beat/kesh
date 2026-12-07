@@ -188,6 +188,8 @@ pub async fn proposer_code(
         None => None,
     };
     let mut equivalences = Vec::new();
+    // Story 83-4a (AC-15) : les acquisitions actives, candidates de la famille.
+    let mut acquisitions = Vec::new();
     if let (Some((id, _)), StatutTva::Assujetti { .. }) = (&defaut, &statut) {
         for e in vat_codes::equivalences_of_in_tx(tx, *id).await? {
             let Some(methode) = e.method() else {
@@ -199,14 +201,16 @@ pub async fn proposer_code(
                 equivalences.push((methode, e.equivalent_code_id, code_lu(&cible)?));
             }
         }
+        for a in vat_codes::active_acquisitions_in_tx(tx, company_id).await? {
+            acquisitions.push((a.id, a.code.clone(), code_lu(&a)?));
+        }
     }
     let proposition = core_vat_lines::proposer_code(EntreeProposition {
         saisi: None,
         article: None,
         defaut: defaut.as_ref().map(|(id, c)| (*id, c)),
         equivalences: &equivalences,
-        // Story 83-4a (AC-15) : lues par T10 ; vide jusque-là.
-        acquisitions: &[],
+        acquisitions: &acquisitions,
         statut: &statut,
     });
     Ok(Some((proposition, statut)))
