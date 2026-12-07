@@ -565,11 +565,17 @@ journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThro
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Il conto { $accountNumber } è bloccato fino al { $frozenThrough }: nessuna registrazione del { $attempted } che lo tocca può essere creata, modificata o eliminata.
 journal-entries-account-frozen-amounts = Gli importi del conto { $accountNumber } sono bloccati fino al { $frozenThrough }: una registrazione del { $attempted } non vi si crea né vi si elimina, e non ne cambiano la data, il conto e gli importi; restano modificabili solo il giornale, la descrizione e i conti analitici.
+# Story 84-2 — i rendiconti IVA depositati: rifiuti del server (date in formato svizzero).
+journal-entries-vat-return-frozen = Questa registrazione è contata nel rendiconto IVA depositato dal { $periodStart } al { $periodEnd }: né i suoi importi né i suoi codici IVA si modificano, e non si elimina. Corregga con una registrazione datata in un periodo aperto, o faccia riaprire il rendiconto da un amministratore.
+journal-entries-vat-period-filed = Il periodo IVA dal { $periodStart } al { $periodEnd } è depositato: nessuna riga codificata del { $attempted } vi si crea, vi si modifica né vi si ricodifica. Dati la correzione in un periodo aperto, o faccia riaprire il rendiconto da un amministratore.
+vat-rate-frozen = Questa aliquota serve a una riga contata nel rendiconto IVA depositato dal { $periodStart } al { $periodEnd } (registrazione del { $entryDate }): questa modifica cambierebbe questo rendiconto.
 # Story 88-2 — il più severo prevale: la causa di un blocco sulla scheda della registrazione, ciò che resta permesso.
 journal-entries-modify-blocked-account-frozen-full = Il conto { $account } di questa registrazione è bloccato completamente: resta bloccata. Correggetela con uno storno, o chiedete a un amministratore di togliere il blocco.
 journal-entries-freeze-fiscal-year-closed = L’esercizio { $name } è chiuso.
 journal-entries-freeze-later-fiscal-year-closed = L’esercizio successivo { $name } è chiuso, e il suo bilancio riprende questa registrazione.
-journal-entries-freeze-vat-return-filed = Un rendiconto IVA depositato copre questa registrazione.
+journal-entries-freeze-vat-return-frozen = Il rendiconto IVA depositato dal { $start } al { $end } conta questa registrazione.
+journal-entries-freeze-vat-period-filed = Il periodo IVA dal { $start } al { $end } è depositato: una riga codificata non vi entra più.
+journal-entries-freeze-remaining-other-attributes = Restano modificabili solo il giornale, la descrizione e i conti analitici: né gli importi né i codici IVA.
 journal-entries-freeze-account-full = Il conto { $account } è bloccato completamente fino al { $date }.
 journal-entries-freeze-period-locked = Il periodo è bloccato fino al { $date }.
 journal-entries-freeze-account-amounts = Gli importi del conto { $account } sono bloccati fino al { $date }.
@@ -1752,6 +1758,10 @@ reconciliation-failed-period-locked = La data di questa transazione cade nel per
 # Story 88-1b — un compte de l'écriture est gelé à la date de la transaction.
 reconciliation-failed-account-frozen = Il conto { $account } è bloccato fino al { $through }: nessuna registrazione può esservi datata fino a quella data.
 reconciliation-failed-account-frozen-generic = Un conto della registrazione è bloccato alla data di questa transazione: nessuna registrazione può esservi datata.
+reconciliation-failed-vat-period-filed = Il periodo IVA dal { $start } al { $end } è depositato: nessuna registrazione codificata può esservi datata.
+reconciliation-failed-vat-period-filed-generic = Questa data cade in un periodo IVA depositato: nessuna registrazione codificata può esservi datata.
+reconciliation-failed-vat-return-frozen = Questa registrazione è contata nel rendiconto IVA depositato dal { $start } al { $end }: non si modifica più.
+reconciliation-failed-vat-return-frozen-generic = Questa registrazione è contata in un rendiconto IVA depositato: non si modifica più.
 reconciliation-failed-project-archived = Il conto analitico è archiviato.
 reconciliation-failed-project-not-found = Conto analitico introvabile.
 reconciliation-failed-currency-mismatch = Solo le transazioni in CHF possono essere riconciliate con una fattura o una regola.

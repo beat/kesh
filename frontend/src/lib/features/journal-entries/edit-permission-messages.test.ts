@@ -50,6 +50,18 @@ const POSTERIEUR: FreezeCause = {
 	details: { fiscalYearName: 'Exercice 2027' }
 };
 
+// Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé.
+const COMPTEE: FreezeCause = {
+	code: 'VAT_RETURN_FROZEN',
+	label: null,
+	details: { vatReturnId: 11, periodStart: '2026-01-01', periodEnd: '2026-03-31' }
+};
+const PERIODE: FreezeCause = {
+	code: 'VAT_PERIOD_FILED',
+	label: null,
+	details: { vatReturnId: 11, periodStart: '2026-01-01', periodEnd: '2026-03-31' }
+};
+
 function permission(amounts: FreezeCause | null, freezes: FreezeCause[]): EditPermission {
 	return {
 		amounts: amounts ? { verdict: 'refused', cause: amounts } : PERMIS,
@@ -73,7 +85,9 @@ describe('freezeCauseLabel — une phrase par cause', () => {
 		[MONTANTS, 'Les montants du compte 1000 sont gelés jusqu’au 30.06.2026'],
 		[VERROU, 'La période est verrouillée jusqu’au 31.03.2026'],
 		[CLOS, 'L’exercice Exercice 2025 est clôturé'],
-		[POSTERIEUR, 'L’exercice postérieur Exercice 2027 est clôturé']
+		[POSTERIEUR, 'L’exercice postérieur Exercice 2027 est clôturé'],
+		[COMPTEE, 'Le décompte de TVA déposé du 01.01.2026 au 31.03.2026 compte cette écriture'],
+		[PERIODE, 'La période de TVA du 01.01.2026 au 31.03.2026 est déposée']
 	] as const)('%o', (cause, attendu) => {
 		expect(freezeCauseLabel(cause)).toContain(attendu);
 	});
@@ -102,6 +116,31 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		expect(editPermissionNotice(fiche(true, null, permission(MONTANTS, [MONTANTS])), true)!.remaining).toBe(
 			n.remaining
 		);
+	});
+
+	it.each([COMPTEE, PERIODE])(
+		'décompte de TVA déposé (%o), écriture modifiable : ni les montants ni les codes TVA (84-2)',
+		(cause) => {
+			for (const offert of [false, true]) {
+				const n = editPermissionNotice(fiche(true, null, permission(cause, [cause])), offert)!;
+				expect(n.cause).toContain('01.01.2026 au 31.03.2026');
+				expect(n.remaining).toBe(
+					'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+				);
+			}
+		}
+	);
+
+	it('décompte de TVA déposé, écriture non modifiable : jamais le code TVA corrigeable (84-2)', () => {
+		const offert = editPermissionNotice(
+			fiche(false, 'OWNED_BY_INVOICE', permission(COMPTEE, [COMPTEE])),
+			true
+		)!;
+		expect(offert.remaining).toContain('ni les montants ni les codes TVA');
+		const ferme = editPermissionNotice(
+			fiche(false, 'OWNED_BY_INVOICE', permission(COMPTEE, [COMPTEE]))
+		)!;
+		expect(ferme.remaining).toBe('L’écriture est en lecture seule.');
 	});
 
 	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED', 'ENTRY_IS_FX_REVALUATION'] as const)(
