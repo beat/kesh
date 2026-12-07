@@ -438,6 +438,114 @@ saisie et la TVA attendue, par exemple) s'affichent comme à la saisie, «~Ligne
 rang de la ligne dans l'écriture. Le journal d'audit inscrit le geste
 (\S\ref{sec:tracabilite}), avec l'écriture avant et après.
 
+\subsection{Recoder la TVA des écritures existantes}\label{sec:recodage-tva}
+
+Le décompte de TVA se tire du grand livre~: une ligne sans code TVA n'y compte pas. Les
+écritures passées avant que vos comptes portent un code par défaut --- y compris celles des
+factures, avoirs et factures fournisseur validés --- se recodent ici, \textbf{par lots}, depuis
+\emph{Écritures comptables → Recoder la TVA} (ou le lien \emph{Recoder la TVA des écritures} de
+\emph{Paramètres → TVA}). L'écran est ouvert à l'Administrateur et au Comptable~; le bouton
+n'apparaît que lorsqu'au moins une année de TVA est réglée.
+
+\paragraph{La période et les comptes.} Choisissez une période (du~/ au, l'année civile en cours
+par défaut) et, si vous le souhaitez, des comptes~: sans compte coché, Kesh prend les comptes
+qui portent un code par défaut (\S\ref{sec:code-tva-defaut}), archivés compris. Les comptes de
+TVA n'y figurent pas (voir plus bas). Le recodage commence au \textbf{1er janvier de la première
+année de TVA réglée} couverte par une inscription~: une période qui commence avant est refusée,
+et un bouton propose de commencer à cette date. Si aucune année réglée n'est couverte par une
+inscription, l'écran le dit et renvoie à \emph{Paramètres → TVA}~: le recodage ne s'applique
+qu'aux périodes où la société est assujettie. \emph{Afficher} montre le nombre de lignes sans
+code de la période, puis les écritures, page par page (50, 100 ou 200 écritures par page).
+
+\keshscreenshot{tva-recodage-apercu.png}{Recoder la TVA : écritures proposées, une écriture d'un exercice clôturé grisée avec sa cause, et le sélecteur de code d'une ligne.}
+
+\paragraph{L'aperçu, écriture par écriture.} Chaque écriture montre sa date, son numéro (un lien
+qui l'ouvre dans un nouvel onglet), son journal, son libellé et \textbf{toutes} ses lignes~; pour
+chaque ligne sans code, le code que Kesh propose (\emph{Selon compte~: \ldots}, le défaut du
+compte ou son équivalent pour la méthode de l'année). \textbf{Rien n'est posé sans votre coche}~:
+les cases sont décochées au départ, et \emph{Tout sélectionner sur la page} est la confirmation
+en bloc. L'état de l'écriture dit ce qui empêcherait de la recoder~:
+
+\begin{center}
+\begin{tabular}{p{4.6cm}p{9cm}}
+\toprule
+\textbf{État} & \textbf{Ce que fait l'écran} \\
+\midrule
+Exercice clôturé, exercice postérieur clôturé, gel complet d'un compte & écriture grisée, cases et
+sélecteurs désactivés~; la cause et le remède (rouvrir l'exercice, lever le gel) sont écrits
+(\S\ref{sec:ecriture-lecture-seule}) \\
+Écriture de réévaluation de change & grisée~: elle ne se recode pas \\
+Proposition refusée par le contrôle & le motif est écrit, avec le rang de la ligne~; changez un
+code pour recoder~: Kesh jugera votre choix à l'envoi \\
+Période verrouillée & pour l'Administrateur, «~à confirmer~» (accusé à l'envoi)~; pour le
+Comptable, cases désactivées --- seul un Administrateur peut la recoder \\
+Permise & sélectionnable \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Corriger un code.} Le sélecteur (\S\ref{sec:selecteur-code-tva}) n'offre que les codes
+valides pour la méthode de l'année de l'écriture, avec leur taux à sa date. Choisir un code coche
+la ligne~; \emph{Aucune} la retire de l'envoi, et la case reste inactive tant qu'aucun code n'est
+choisi.
+
+\paragraph{Les lignes sans proposition.} Kesh dit pourquoi il ne propose rien~:
+\begin{itemize}
+    \item \textbf{compte sans code par défaut}~: choisissez le code à la main, ou posez d'abord les
+          défauts des comptes (\S\ref{sec:codes-tva-defaut-proposes})~;
+    \item \textbf{date hors assujettissement}~: les codes hors du champ de l'impôt sont offerts en
+          tête~; un code qui suppose l'assujettissement sera refusé~;
+    \item \textbf{défaut non valide pour la méthode de l'année}~: choisissez le code à la main~;
+    \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
+          rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
+          s'applique~;
+    \item \textbf{année en contre-prestations reçues}, ou, en \textbf{TDFN ou au taux forfaitaire},
+          \textbf{écriture qui porte une ligne de TVA}~: l'écriture n'est pas recodable ici, sans
+          sélecteur ni case~; ses lignes de TVA sont à revoir dans l'écriture.
+\end{itemize}
+
+\paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
+sur une écriture qui ne porte pas de ligne de TVA fait dire à l'aperçu, en note~: «~l'écriture
+ne porte pas de ligne de TVA (attendue~: \ldots)~». C'est attendu~: le code ne crée pas la ligne
+de TVA~; passez-la si elle est due. Le compteur de sélection compte ces écritures parmi celles
+«~avec avertissement~».
+
+\paragraph{La paire contre-passée.} Cocher une ligne d'une écriture coche aussi les lignes de sa
+contre-passation, si elle est sur la page et recodable (décocher ne se propage pas). Si l'autre
+écriture est hors de la page, une phrase le rappelle~; le compte rendu signale une paire recodée
+d'un seul côté.
+
+\paragraph{L'envoi, l'accusé et les lots.} \emph{Recoder la sélection} envoie les lignes cochées,
+avec la version de l'écriture affichée, en \textbf{lots} successifs de deux cents écritures et
+mille lignes au plus (une écriture et sa contre-passation partent toujours dans le même lot).
+Si la sélection porte une écriture d'une période verrouillée, une confirmation nomme le nombre
+d'écritures concernées, la borne du verrou et leurs dates~; \emph{Annuler} n'envoie rien. Un
+refus faute d'accusé (verrou posé entre l'affichage et l'envoi) se rejoue depuis le compte rendu
+par \emph{Confirmer et réessayer}, pour ces seules écritures et avec les mêmes codes~; le compte
+rendu reprend alors celui de l'envoi, complété du rejeu, et une écriture que le rejeu n'a pas pu
+envoyer garde son refus et se rejoue encore~; une erreur ou un lot non envoyé de l'envoi
+initial reste signalé après le rejeu, et celle du dernier rejeu est dite à part, précédée de
+«~Au nouvel essai~», jusqu'au rejeu suivant, qui la remplace ou l'efface s'il aboutit. Si la
+réponse d'un rejeu s'est perdue et que ses écritures ont été recodées, le rejeu suivant les
+refuse pour version périmée~: relisez la page pour le vérifier. Kesh rejuge
+tout à l'envoi~: l'aperçu conseille, le serveur tranche.
+
+\keshscreenshot{tva-recodage-compte-rendu.png}{Recoder la TVA : le compte rendu, avec une écriture refusée et le rejeu de l'accusé.}
+
+\paragraph{Le compte rendu.} Il dit combien d'écritures ont été recodées et refusées, avec le
+motif de chaque refus (écriture changée entre-temps, exercice clôturé, compte gelé, code refusé
+\ldots), les avertissements des écritures recodées et les paires recodées d'un seul côté~; puis
+la page se relit, sans les lignes recodées. Une erreur générale arrête les lots suivants, et le
+compte rendu le dit~; si la réponse d'un lot se perd (réseau, délai), son résultat est inconnu~:
+rien n'est renvoyé, la liste se relit, et la version de chaque écriture empêche un double
+recodage. Chaque écriture recodée s'inscrit au journal d'audit~; ses montants, ses comptes et ses
+lignes ne changent pas.
+
+\paragraph{Ce qui ne se recode pas ici.} Les lignes des \textbf{comptes de TVA} se rattachent à
+leur base par l'appariement~; les écritures d'un \textbf{exercice clôturé} demandent de le
+rouvrir~; les lignes des documents (factures, avoirs, factures fournisseur) ne se recodent pas
+--- seules leurs écritures.
+
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}
 

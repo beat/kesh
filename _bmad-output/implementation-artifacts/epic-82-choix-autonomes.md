@@ -215,6 +215,75 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   `reconciliation-vat-rule.spec.ts` (rapprochement : vente codée, « Aucune », achat sans choix ; PayPal CHF : achat,
   code choisi). Réversible.
 
+#### Choix de développement de la 82-3c (2026-12-06, agent de développement)
+
+- **C-82-3c-17** — `etatEcriture(entry, role, choix?)` lit, **quand `choix` est donné**, les propositions dans
+  `entry.lines` (champ facultatif ajouté au type d'entrée, `LigneProposee`) pour savoir si un code a été changé ;
+  `EcritureJugee` reste sans `proposal` (AC-1 bis). Sans `choix`, le refus à blanc ne se libère jamais (82-4b).
+  Alternative : un troisième paramètre booléen « code changé » calculé par l'appelant (deux sources de la même
+  règle). Réversible : fonction pure.
+- **C-82-3c-18** — Les nombres suivent un deux-points (« Écritures recodées : N · refusées : M », « Lignes
+  sélectionnées : N · écritures : M · dont avec avertissement : K », « Lignes sans code dans cette période : N ») :
+  le dictionnaire du frontend résout sans arguments Fluent, et un sélecteur de pluriel y tomberait toujours sur sa
+  branche par défaut. Alternative : deux clés plates par phrase (patron de 36-16a), quatorze clés de plus.
+  Réversible : textes.
+- **C-82-3c-19** — Tous les onglets de la coque restent **montés**, seul l'actif visible (`hidden`) : la page et la
+  sélection d'un onglet survivent à un changement d'onglet, et le vidage des résultats de l'autre onglet après une
+  application a un objet. Alternative : démonter l'onglet inactif (sa page se perd à chaque changement). Réversible.
+- **C-82-3c-20** — « Réessayer » relance `charger(date)` (`CodesParDate.reessayer`) et non `recharger()` du chargeur
+  de 81-1d : sans liste reçue, `recharger()` relance à la date du jour de Zurich, non à celle de l'écriture
+  (`vat-codes-at-date.svelte.ts`). Écart à la lettre de l'AC-3, même intention. Réversible.
+- **C-82-3c-21** — La confirmation d'un changement de page à sélection non vide est un **bandeau** sous la pagination
+  (« La sélection de cette page sera perdue. Changer de page ? »), non `window.confirm` (testable, traduit).
+- **C-82-3c-22** — Les motifs de TVA de `motifRefus` portent le rang dans leur phrase (« Ligne { $line } : … »,
+  « Groupe { $group }, ligne { $line } : … ») ; `VAT_CODE_NOT_REGISTERED` (`year_not_set`) et
+  `VAT_RECODING_BEFORE_FIRST_YEAR` (année `null`) ont chacun une ligne de variante dans la même table, sous le même
+  gabarit. Le message de `firstAssessedYear: null` (AC-2) réemploie cette ligne (une seule phrase).
+- **C-82-3c-23** — Une page vide affiche toujours le lien « Proposer les codes par défaut des comptes » (82-3a) :
+  l'écran ne peut pas savoir si la liste est vide faute de défauts. Réversible.
+- **C-82-3c-24** — La sous-section du manuel « Recoder la TVA des écritures existantes » se place avant
+  « Numérotation » : la sous-section de 82-2 (« Modifier les attributs d'une écriture ») n'existe pas encore
+  (82-2b non livrée) ; à replacer après elle à l'intégration de 82-2b. *(Annoté le 2026-12-06, reprise de l'epic
+  dans la branche de 82-3c avant la remédiation de la revue P1 : replacée après « Modifier les attributs d'une
+  écriture ».)*
+
+#### Choix de la revue de code P1 de la 82-3c (2026-12-06, agent de remédiation)
+
+- **C-82-3c-25** *(L2)* — « Réessayer » reste **un bouton par écriture, au-dessus de son tableau de lignes**, et non
+  sous chaque sélecteur (l'AC-3 dit « un par écriture sous son sélecteur ») : une écriture a plusieurs sélecteurs,
+  tous chargés à la même date ; un bouton par ligne répéterait le même geste. Nom accessible propre à l'écriture.
+  Réversible : un déplacement dans `VatRecodingEntry.svelte`.
+- **C-82-3c-26** *(L6)* — `VatRecodingLinesTab.svelte` est **exempté** de la garde `fx-account-filter-inventory`
+  (commentaire `fx-filtre-comptes : exempté — …`) : le recodage porte sur des écritures passées, une ligne d'un compte
+  en devise s'y recode comme une autre, et la même liste entière fournit le type du compte au sélecteur de code.
+  Alternative : filtrer les comptes en devise (des lignes sans code resteraient hors d'atteinte). Réversible.
+- **C-82-3c-27** *(L3)* — Après « Confirmer et réessayer », le compte rendu **cumule** l'envoi initial et le rejeu
+  (`cumulerRapports`) : écritures recodées des deux envois, refus rejoués remplacés par le résultat du rejeu, paire
+  plus signalée « d'un seul côté » si l'autre côté a été recodé à l'un ou l'autre envoi ; erreurs (globale, réponse
+  perdue) celles du rejeu. `Rapport` porte pour cela `idsRecodes` et l'identifiant du partenaire des paires.
+  Alternative : un second compte rendu « rejeu : … ». Réversible.
+- **C-82-3c-28** *(M1)* — L'onglet prend à « Afficher » (et au choix de la taille) un **instantané non réactif du
+  filtre** `{ from, to, accountIds, limit }` ; page suivante, précédente, taille et relecture le réemploient. La pile,
+  la taille et l'instantané ne se posent qu'**après le succès** du chargement ; un refus de borne à « Afficher » vide
+  la page affichée (elle ne vaut plus pour la période saisie). Un filtre modifié sans « Afficher » ne change donc la
+  page qu'à « Afficher ». Réversible.
+- **C-82-3c-29** *(L4, L1, L10)* — `LibellesRapport` porte aussi `ligne(numero, motif)` et `rejeu()` : 82-4b les
+  fournit comme les trois autres (changement de contrat avant le réemploi). Refus à blanc sous un verrou : pour un
+  Comptable, le motif seul puis la phrase du verrou (changer le code ne libère rien) ; pour un Administrateur, la phrase
+  du refus à blanc et la pastille « à confirmer ». Un verdict `refused` sans cause (non attendu du serveur) affiche le
+  code du verdict, comme une cause inconnue affiche son code. Le compte rendu s'annonce par une région vivante
+  (`role="status"`) tenue par la coque, toujours montée.
+- **C-82-3c-30** *(revue P2, L1 à L3)* — Précise C-82-3c-27 : le cumul ne retire un refus rejoué que si le rejeu l'a
+  **traité** (recodé ou refusé de nouveau) ; une écriture rejouée restée sans réponse (lot en erreur globale, réponse
+  perdue, lot non envoyé) garde son refus d'origine et « Confirmer et réessayer ». Alternative : la compter à part
+  (« non envoyée »). « Recoder la sélection » est désactivé pendant un chargement de page (la relecture qui suit
+  l'application serait sinon ignorée) et « Afficher » pendant un envoi (le compte rendu lit les numéros de la page
+  envoyée). Alternative : mettre la relecture en file, figer les numéros à l'envoi. Réversible.
+- **C-82-3c-31** *(revue P5, L1, orchestrateur)* — Une réponse perdue au rejeu n'est dite que jusqu'au rejeu suivant ;
+  si ce lot avait été appliqué, le rejeu suivant le refuse pour version périmée et le résumé ne le compte pas comme
+  recodé. Comportement assumé et dit au manuel (relire la page pour vérifier). Alternative écartée : garder collante la
+  seule réponse perdue d'un rejeu (complique le modèle tout juste stabilisé). Réversible.
+
 #### Choix de développement de la 82-2b (2026-12-06, agent de développement)
 
 - **C-82-2b-1** — Rôle et groupe dérivés au choix d'un code par `applyCode` de `vat-lines.ts` (81-5a), qui appelle
@@ -301,6 +370,9 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **Q-82-3b-3** / **Q-82-4a-3** / **Q-82-4a-4** — Factures à plusieurs taux sur un même compte, factures de nombreuses lignes, une TVA pour deux codes : restent à corriger à la main ou « à rattacher », renvoi à TVA-5.
 - **Q-82-3b-5** — Recodage d'une année en mode reçu : refusé jusqu'à TVA-7.
 - **Q-82-3c-1** — Filtre « masquer les écritures non recodables » ? Proposition : non.
+- **Q-82-3c-3** — Le libellé d'un code porte le taux à la date dans le recodage (82-3c, 82-4b : chargeurs par date)
+  et ne le porte pas dans la revue des prestataires (82-5b : liste lue sans date). Aligner les écrans ? Proposition :
+  non ; le repli « un chargeur par année » reste ouvert aux deux.
 - **Q-82-4a-5** — Lignes sans TVA d'une écriture appariée (vente exonérée sur un autre compte) : laissées au recodage de 82-3.
 - **Q-82-4a-6** (revue de code P1 de 82-4a, L3) — `RATE_MISSING` n'est rendu que si **aucun** ensemble ne concorde :
   une ligne de TVA qui concorde avec un seul ensemble s'apparie même si un autre ensemble compatible a été écarté

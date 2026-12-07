@@ -30,6 +30,7 @@
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import {
@@ -82,6 +83,9 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 	let loading = $state(false);
+	// Story 82-3c (AC-1) — au moins une année de TVA réglée : le bouton « Recoder la TVA ».
+	// Lu seulement pour qui saisit des écritures ; un échec masque le bouton sans bloquer la liste.
+	let hasVatYear = $state(false);
 
 	// Story 3.4 — pagination + filtres.
 	let total = $state(0);
@@ -212,6 +216,11 @@
 		void getInvoiceSettings()
 			.then((s) => (recoverableAccountId = s.defaultVatRecoverableAccountId ?? null))
 			.catch(() => (recoverableAccountId = null));
+		if (canEnterEntries) {
+			void getVatSettings()
+				.then((s) => (hasVatYear = s.years.length > 0))
+				.catch(() => (hasVatYear = false));
+		}
 		void fetchCompanyCurrent()
 			.then((c) => {
 				booksLockedThrough = c.company.booksLockedThrough;
@@ -415,6 +424,12 @@
 					<!-- Story 37-3b (AC-2 bis) : l'assistant Conversion. -->
 					<Button variant="outline" href="/journal-entries/conversion" data-testid="journal-entries-conversion">
 						{i18nMsg('journal-entries-conversion-button', 'Conversion de devises')}
+					</Button>
+				{/if}
+				{#if canEnterEntries && hasVatYear}
+					<!-- Story 82-3c (AC-1) : le recodage de la TVA des écritures passées. -->
+					<Button variant="outline" href="/journal-entries/vat-recoding" data-testid="journal-entries-vat-recoding">
+						{i18nMsg('journal-entries-vat-recoding-button', 'Recoder la TVA')}
 					</Button>
 				{/if}
 				<Button onclick={openCreate}>
