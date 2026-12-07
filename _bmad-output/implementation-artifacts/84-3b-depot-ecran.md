@@ -166,6 +166,13 @@ d'epic (noms partagés, principes 1, 2, 4, 5, 7) ; fiche 84-3a (routes, réponse
 - **C-3b-11 — L'auteur se lit par un libellé rendu par le serveur** (`filedByLabel`, D-1 (b)), patron `actorLabel` du
   journal d'audit (`lib/features/audit-log/audit-log.types.ts:15`). Aucune lecture de la liste des utilisateurs
   (fermée au Lecteur).
+- **C-3b-13 — 84-3b livre `vatReturnNoticeLabel` réduit au repli ; 84-4b l'étend** (validation P5). 84-3b précède
+  84-4b dans l'epic : le cas nominal est donc « 84-4b pas encore là », non une éventualité. `vat-returns-labels.ts`
+  porte ici `vatReturnNoticeLabel(notice)` — `switch` littéral sans aucun cas de code, donc toute notice prend la phrase
+  générique `vat-returns-notice-unknown` (quatre locales) et un `console.warn` — et `VAT_RETURN_NOTICE_CODES` (liste
+  vide). 84-4b ajoute ses cinq cas, leurs clés et les codes de la liste, sans récrire la fonction ni la clé du repli
+  (84-4b : « étendu », à reprendre dans sa fiche). Aucun libellé de code n'est écrit ici : ils relèvent de 84-4b et
+  de 84-5. Réversible : le repli est le seul comportement écrit.
 - **C-3b-12 — Spec E2E neuve `vat-returns.spec.ts`**, distincte de `vat-form.spec.ts` (83-2b) : elle dépose, donc
   gèle ; la base est vidée par `seedTestState` en tête de chaque spec. Mise en place partagée avec `vat-form.spec.ts`
   par un module d'aides (D-6 (e)).
@@ -178,7 +185,7 @@ d'epic (noms partagés, principes 1, 2, 4, 5, 7) ; fiche 84-3a (routes, réponse
 réponses de 84-3a AC-5, AC-7, AC-9, AC-10 ; les types de chiffres réemploient ceux de `vat-form.types.ts`),
 `vat-returns.api.ts` (`listVatReturns(year)`, `getVatReturn(id)`, `createVatReturn(year, period)`,
 `fileVatReturn(id, version, acknowledgeStale)`, `deleteVatReturn(id, version)`, `downloadVatReturnXml(id)`),
-`vat-returns-labels.ts` (`vatReturnStatusLabel`, `vatReturnKindLabel` — `switch` littéraux, C-3b-8),
+`vat-returns-labels.ts` (`vatReturnStatusLabel`, `vatReturnKindLabel` — `switch` littéraux, C-3b-8 ; `vatReturnNoticeLabel` réduit au repli, `VAT_RETURN_NOTICE_CODES` vide, C-3b-13),
 `VatFilingSection.svelte`, `VatFilingYearOverview.svelte`, `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`,
 `VatReturnFileDialog.svelte`, `VatBooksLockProposal.svelte`, `VatReturnDeleteDialog.svelte`, `vat-returns-access.ts`.
 `VatFormScreen.svelte` (83-2b) monte **une** balise `VatFilingSection` (C-3b-1, C-3b-3), seul propriétaire de la liste
@@ -317,10 +324,9 @@ formulaire (`…/vat-periods/{year}/{period}/xml`) → le test de l'URL rougit.
    **Avis du dépôt** : quand la réponse du dépôt porte des `notices` non vides (forme `[{ code, params }]`, rendues
    par 84-4a pour un rectificatif et par 84-5 pour une concordance), le dialogue les affiche de la même façon
    (`role="status"`, avant de se fermer, au-dessus de la proposition du verrou), chacune par `vatReturnNoticeLabel`
-   de 84-4b (`switch` sur le code) ; un code inconnu prend la phrase générique `vat-returns-notice-unknown` et un
-   `console.warn`, comme dans 84-4b — jamais le code brut, et jamais un `message` que le contrat `[{ code, params }]`
-   ne porte pas. Si 84-4b n'est pas fusionnée au développement, 84-3b n'écrit que cette fonction et cette phrase dans
-   `vat-returns-labels.ts`, et 84-4b les reprend sans les dupliquer (ordre de fusion, C-0-6).
+   (`switch` sur le code) de `vat-returns-labels.ts`, **livrée par cette story** (C-3b-13) ; un code inconnu prend la
+   phrase générique `vat-returns-notice-unknown` et un `console.warn`, comme 84-4b l'écrit — jamais le code brut, et
+   jamais un `message` que le contrat `[{ code, params }]` ne porte pas.
 Tout `409 OPTIMISTIC_LOCK_CONFLICT`, `409 VAT_RETURN_ALREADY_FILED` ou `404` (brouillon disparu, D-1 (e)) ferme le
 dialogue sur le message du serveur et relit la liste (AC-2) ; toute autre erreur reste dans le dialogue
 (`role="alert"`). Fermer le dialogue (Échap,
@@ -330,7 +336,7 @@ accusé ; 409 périmé → écarts listés, bouton désactivé puis actif après
 phrase du réglage ou motif, **même case, même bouton** ; `acknowledgeable` (toujours `true`) n'est pas lu ; refus
 après l'accusé → message dans le dialogue, pas de nouvel envoi ; 200 avec `staleAcknowledged: true`
 → avertissement visible (avec et sans `canAdvance`) ; 200 avec des `notices` → chacune affichée avant la fermeture
-(libellé de `vatReturnNoticeLabel` ; code inconnu → phrase générique, sans clé brute), `notices` vide → rien ; 200 avec `canAdvance` → étape 3,
+(toute notice, 84-4b absente, → phrase générique `vat-returns-notice-unknown`, `console.warn`, sans clé brute), `notices` vide → rien ; 200 avec `canAdvance` → étape 3,
 *Avancer* appelle `lockBooks` avec `proposedThrough`, *Pas maintenant* n'appelle rien ; 200 sans `canAdvance` →
 fermeture ; refus de `lockBooks` affiché ; `404` → dialogue fermé, liste relue. **Mutations prescrites** : (a) envoyer `acknowledgeStale: true` dès la
 première demande → le test « envoi sans accusé » rougit ; (b) activer *Enregistrer le dépôt* sans la case → le test
@@ -406,7 +412,7 @@ rien de désactivé ; le `PUT` d'un libellé changé part sous `VAT_RETURN_FROZE
 
 **AC-12 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc `# Story 84-3b`) :
 toutes les clés `vat-returns-*` de l'écran (titres, statuts, boutons, phrases, dialogues, écarts, verrou proposé,
-avertissement d'empreinte) et `journal-entries-form-vat-frozen`. Repli Svelte égal à la valeur fr-CH
+avertissement d'empreinte, `vat-returns-notice-unknown`) et `journal-entries-form-vat-frozen`. Repli Svelte égal à la valeur fr-CH
 (`i18n-repli-divergent-actif.test.ts`) ; clés à variables aux mêmes variables dans les quatre locales
 (`lib/shared/i18n-entrees-a-variables.test.ts`). Aucune clé composée (C-3b-8). `sitesTotal` (`i18n-keys.test.ts:1606`)
 **relevé depuis le rouge de la garde** au gate de `front.sh`, commentaire daté de la story au patron des entrées
@@ -494,7 +500,7 @@ personnelle ni nom réel dans les fixtures.
 - [ ] **T2 — Extraction `VatFormFigures.svelte`** (C-3b-4), sans changement de comportement ; tests de 83-2b verts sans
       changement d'assertion (déclaré au Change Log, nombre de tests aux deux bornes).
 - [ ] **T3 — Dossier `vat-returns/`** : types, API, libellés, vue d'ensemble, panneau, vue en lecture seule
-      `VatReturnFiledView` (AC-8), dialogues (AC-1 à AC-10, avis du dépôt de l'AC-7) ;
+      `VatReturnFiledView` (AC-8), dialogues (AC-1 à AC-10, avis du dépôt de l'AC-7) ; `vatReturnNoticeLabel` réduit au repli (C-3b-13) ;
       branchement dans `VatFormScreen.svelte` (une balise, un import) ; surfaces laissées aux fiches sœurs (AC-1).
 - [ ] **T4 — Formulaire d'écriture** (AC-11).
 - [ ] **T5 — i18n** quatre locales, `sitesTotal` relevé par la garde (AC-12).
@@ -608,7 +614,7 @@ retiré.)*
 
 ## Choix autonomes et questions produit
 
-Choix : C-3b-1 à C-3b-12 ci-dessus (à reporter au registre).
+Choix : C-3b-1 à C-3b-13 ci-dessus (à reporter au registre).
 
 - **Q-3b-1** — Le bouton *XML* du formulaire (83-5b), tiré des livres actuels, reste à côté du XML du brouillon ;
   faut-il le retirer ou le libeller « aperçu » une fois le dépôt possible, pour qu'on ne dépose pas le mauvais
@@ -675,3 +681,4 @@ Choix : C-3b-1 à C-3b-12 ci-dessus (à reporter au registre).
 - 2026-12-07 — **Validation P3** (passe ciblée sur la P2, modèle C) : contexte frais, une lentille, braquée sur les remédiations M1, M2 et L1 à L3 de la P2. **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM : la remédiation M1 (C-0-15, dépôt toujours possible avec accusé) change le contrat attendu de `POST /{id}/file` par 84-3a, sans que D-1 le formule comme une exigence de 84-3a (qui écrit encore le refus `acknowledgeable: false`, C-3a-6). Remédié : D-1 (a) énonce l'exigence (accusé accepté quel que soit le motif du périmé ; refus de certitude seul conservé) et son renvoi à 84-3a avant fusion. Vérifié sans écart : C-0-15 au registre (`epic-84-choix-autonomes.md:82`) ; ancienne phrase `vat-returns-stale-already-sent` et branche « non accusable » absentes de la fiche hors historique ; `acknowledgeable` lu nulle part (C-3b-6, AC-7, tests, D-1) ; `rectificatif-probable` cohérent entre AC-7, E2E (4) et Q-3b-5 ; AC-9 cohérent avec C-4a-6 et le statut `reopened` (84-4a AC-3). Axes non exercés : grep de la phrase du réglage dans les `.ftl` (pas de compilation, pas de test) ; contenu réel de 83-2b et 83-5b. Hors fiche, à reprendre : 84-3a (C-3a-6, Q-3a-4, AC-10, audit de l'avertissement) et 84-5 (C-5-8, `acknowledgeable: false` lignes 350, 357, 359, 671). Statut repassé à `drafted` (MEDIUM trouvé : une passe de plus).
 - **2026-12-07 — Harmonisation de l'epic (orchestrateur)** — alignement sur la table des interfaces de l'harmonisation. **D-1** récrite au présent comme dépendances satisfaites par 84-3a : `acknowledgeable` reste au corps de `VAT_RETURN_STALE`, toujours `true` (C-0-15, arbitrage A5), non lu ; `filedByLabel`/`reopenedByLabel` rendus au détail `GET /{id}` (et à `returns[]` par 84-4a) — le repli qui faisait écrire 84-3b dans le service de dépôt et `docs/api-external.md` est retiré (en-tête, Fichiers, T9 sans nextest, règle de splitting à deux modules) ; `periodicity` en tête de `GET /?year=` (AC-1 sans prop `periodicity`, AC-3) ; `404 VAT_RETURN_NOT_FOUND` (C-0-10 ; AC-2) ; `notices` dans la réponse du dépôt. **AC-5** : `amountDue` nul justifié par C-0-9 et C-0-11. **Arbitrage A4** : `VatReturnFiledView.svelte` (prop `vatReturn`) livrée ici, rendue par `VatFilingPanel` pour une période déposée ou rouverte, réemployée par 84-4b (C-3b-4, AC-1, AC-8, AC-10, D-5, T3, Fichiers, tests). **AC-7** : `VatReturnFileDialog` affiche les `notices` `[{ code, params }]` de la réponse du dépôt (84-4a, 84-5) par `vatReturnNoticeLabel` de 84-4b s'il existe, repli sur `message` ou code brut ; test ajouté ; le test « `acknowledgeable: false` traité comme `true` » devient « non lu ». **C-3b-6** alignée sur l'AC-7 (case « J'ai déposé les chiffres du brouillon ; je les enregistre tels quels. », bouton *Enregistrer le dépôt*) ; repère de C-3b-5 écrit `<!-- 84-4b : rouvrir, historique -->`. Exports nommés confirmés : `canWriteVatReturns` exporté de `vat-returns-access.ts`, rappels `onUpdated(vatReturn)`/`onStale()` de `VatFilingPanel`, `fileVatReturnViaApi(ctx, year, period)` seule aide E2E « décompte déposé ». Manuel : « Déposer un décompte », `\label{sec:depot-tva}`, créée par 84-3a et complétée ici (AC-13, T0). Q-3b-5 : reprise par 84-3a constatée. Statut inchangé (`drafted`).
 - 2026-12-07 — **Validation P4 (ciblée sur l'harmonisation)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'harmonisation (commit `5bad6c58a`) et sur la table des interfaces partagées. **Décompte : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW.** MEDIUM 1 : T9 retirait la nextest complète au motif que la story ne touche pas `crates/` ; or AC-12 écrit les catalogues `.ftl` de `kesh-i18n`, lus par des tests Rust, et 84-4b T11 exige la nextest complète pour ce cas ; les consignes communes la veulent au dernier commit de code. Remédié : T9 rétablit `nextest.sh 3b final` complet. MEDIUM 2 : AC-7 replie une `notice` sur un `message` que le contrat `[{ code, params }]` ne porte pas, puis sur le code brut ; 84-4b interdit la clé brute (phrase générique `vat-returns-notice-unknown`). Remédié : même repli que 84-4b, et l'ordre de fusion si 84-4b n'est pas encore là. LOW (corrigé dans le même patch) : le test de l'AC-7 écrivait « une `notice` » au singulier, alors que le contrat porte `notices`. Vérifié sans écart : `periodicity` en tête de `GET /?year=` (table, 84-3a l. 404-406) ; `filedByLabel`/`reopenedByLabel` au détail (table §3, 84-3a l. 388-390) ; `404 VAT_RETURN_NOT_FOUND` (C-0-10, 84-3a C-3a-15) ; `acknowledgeable` toujours `true`, non lu (A5, 84-3a l. 505) ; `notices` vide pour un initial (84-3a l. 480) ; `sec:depot-tva` créée par 84-3a (table §3, manuel) ; `canWriteVatReturns`, `VatReturnFiledView`, `fileVatReturnViaApi` conformes à la table §7 ; C-0-9 et C-0-11 cités justes pour `amountDue` ; C-3b-6 et AC-7 écrivent la même case et le même bouton. Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl` ; fiches 84-4a et 84-5 lues seulement sur ce qui touche l'écran. Hors fiche, à reprendre : 84-3a l. 155 (« Certitude (refus sans accusé possible, `acknowledgeable: false`) », reste de C-3a-6) et l. 526 (mutation « rendre `acknowledgeable: false` ») ; 84-5 : `acknowledgeable: true` partout (l. 407 à 492) ; seule mention de `false` l. 869, historique, à garder. Statut : `drafted` (deux MEDIUM trouvés : une passe de plus).
+- 2026-12-07 — **Validation P5 (ciblée sur la P4)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de la P4 (commit `e1179d2aa`). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW.** MEDIUM : la remédiation M2 de la P4 faisait dépendre 84-3b de l'état de fusion de 84-4b (« si 84-4b n'est pas fusionnée… »), alors que 84-3b précède 84-4b (cas nominal, non éventualité) ; la fonction `vatReturnNoticeLabel` et la clé `vat-returns-notice-unknown` n'étaient ni aux Fichiers, ni à T3, ni à l'AC-12, donc non livrables ni testables en l'état. Remédié : C-3b-13 (84-3b livre `vatReturnNoticeLabel` réduit au repli et `VAT_RETURN_NOTICE_CODES` vide, 84-4b l'étend), clé ajoutée à l'AC-12, fonction ajoutée aux Fichiers et à T3, test de l'AC-7 réécrit sur le repli. LOW (corrigé) : « ordre de fusion, C-0-6 » citait à tort C-0-6 (dix stories) ; renvoi remplacé par C-3b-13. Vérifié sans écart : T9 avec `nextest.sh 3b final` complet (cohérent avec les consignes et 84-4b T11) ; la phrase du repli et `console.warn` conformes à 84-4b (l. 202) ; aucune copie restante de `message`/code brut dans la fiche (grep de `message`, `code brut`, `repli`). Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl`. Hors fiche, à reprendre : 84-4b (l. 186, 492-493 : `vatReturnNoticeLabel` et `VAT_RETURN_NOTICE_CODES` sont à étendre, non à créer ; le test de la liste part d'une liste vide livrée par 84-3b) ; 84-3a l. 155 et 526, 84-5 (`acknowledgeable: false`), déjà signalés en P4. Statut : `drafted` (un MEDIUM trouvé : une passe de plus).
