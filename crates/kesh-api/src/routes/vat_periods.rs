@@ -9,7 +9,11 @@
 //!   période (méthode effective), trace `report.generated` (`vat-form`) ;
 //! - `GET /vat-periods/{year}/{period}/form/export?format=pdf|csv` : le PDF du
 //!   formulaire (dans la langue de la comptabilité) ou le CSV des lignes
-//!   comptées, trace `report.exported` (Story 83-2a).
+//!   comptées, trace `report.exported` (Story 83-2a) ;
+//! - `GET /vat-periods/{year}/{period}/concordance` : la concordance de la
+//!   période — l'impôt du formulaire en regard du mouvement des comptes de TVA,
+//!   et les lignes qui expliquent la différence —, trace `report.generated`
+//!   (`vat-concordance`, Story 83-3a).
 //!
 //! Tous rôles, clés d'API comprises (`authenticated_routes`) ; la société est
 //! celle de `current_user`, jamais un paramètre. Les handlers passent par les
@@ -24,6 +28,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::Response;
 use axum::{Extension, Json};
 use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+use kesh_core::accounting::vat_concordance::ConcordanceTva;
 use kesh_core::accounting::vat_form::{
     CodeAvertissementFormulaire, FormulaireTva, PeriodeDuFormulaire,
 };
@@ -71,6 +76,23 @@ pub async fn get_vat_period_form(
     let acces = ContexteAcces::depuis_api(&current_user);
     let rapport =
         rapports::formulaire_tva_rapport(&acces, &state.lecture(), year, &period, Affichage)
+            .await?;
+    Ok(Json(rapport.afficher(&state.trace()).await))
+}
+
+/// GET /api/v1/vat-periods/{year}/{period}/concordance (Story 83-3a, AC-10) :
+/// l'impôt du formulaire en regard du mouvement des comptes de TVA, et chaque
+/// ligne qui explique la différence. Mêmes refus que le formulaire, dans le même
+/// ordre ; trace `report.generated` (`vat-concordance`).
+pub async fn get_vat_period_concordance(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path((year, period)): Path<(String, String)>,
+) -> Result<Json<ConcordanceTva>, AppError> {
+    let year = annee_du_chemin(&year)?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let rapport =
+        rapports::concordance_tva_rapport(&acces, &state.lecture(), year, &period, Affichage)
             .await?;
     Ok(Json(rapport.afficher(&state.trace()).await))
 }

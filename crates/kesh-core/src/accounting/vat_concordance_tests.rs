@@ -929,7 +929,7 @@ fn tirage_etendu(graine: u64) -> EntreeConcordance {
     let catalogue = catalogue_de_codes();
     let mut prochain = entree.lignes.iter().map(|l| l.line_id).max().unwrap_or(0) + 1000;
     let mut sans_code: Vec<LigneDeConcordance> = Vec::new();
-    let periode = entree.periode.clone();
+    let periode = entree.periode;
     let jours = (periode.au - periode.du).num_days() as u64 + 1;
     for _ in 0..rng.entre(5) {
         prochain += 1;

@@ -370,6 +370,9 @@ enum Svc {
     RendementProjet,
     /// Story 83-1b — le formulaire de décompte de la TVA d'une période.
     FormulaireTva,
+    /// Story 83-3a — la concordance de la TVA d'une période (affichage seul,
+    /// sans export : `usage_export` rend `None`).
+    ConcordanceTva,
 }
 
 /// Usage d'une ligne.
@@ -654,6 +657,17 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         action: "report.exported",
         details: r#"{"report_type": "vat-form", "format": "csv", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
     },
+    Ligne {
+        num: 23,
+        // Story 83-3a (AC-10) : la concordance, affichage seul, bornes
+        // calendaires du premier trimestre de `ANNEE_TVA`.
+        nom: "concordance_tva_affichage",
+        svc: Svc::ConcordanceTva,
+        usage: Usg::Affichage,
+        dem: Dem::PeriodeTva,
+        action: "report.generated",
+        details: r#"{"report_type": "vat-concordance", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
 ];
 
 /// Les valeurs des symboles d'une ligne.
@@ -791,17 +805,16 @@ fn verifier_trace(
 /// La requête HTTP d'une ligne (route du tableau de l'AC6).
 fn requete(ligne: &Ligne, livres: &Livres) -> String {
     // Story 83-1b : le formulaire de TVA vit sous `/vat-periods` ; son export
-    // (Story 83-2a) sous `…/form/export?format=…`.
+    // (Story 83-2a) sous `…/form/export?format=…`. Story 83-3a : la
+    // concordance sous `…/concordance`, sans export.
     if let Dem::PeriodeTva = ligne.dem {
-        assert_eq!(
-            ligne.svc,
-            Svc::FormulaireTva,
-            "seul le formulaire de TVA vit sous /vat-periods"
-        );
-        let chemin = format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}/form");
-        return match ligne.usage.format() {
-            None => chemin,
-            Some(f) => format!("{chemin}/export?format={f}"),
+        let periode = format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}");
+        return match (ligne.svc, ligne.usage.format()) {
+            (Svc::FormulaireTva, None) => format!("{periode}/form"),
+            (Svc::FormulaireTva, Some(f)) => format!("{periode}/form/export?format={f}"),
+            (Svc::ConcordanceTva, None) => format!("{periode}/concordance"),
+            (Svc::ConcordanceTva, Some(f)) => panic!("la concordance n'a pas d'export ({f})"),
+            (autre, _) => panic!("{autre:?} ne vit pas sous /vat-periods"),
         };
     }
     let base = |chemin: &str| {
@@ -883,7 +896,7 @@ fn symboles_route(ligne: &Ligne, livres: &Livres, asof: NaiveDate) -> Symboles {
     }
 }
 
-/// AC9 (b′) — pour chacune des vingt-deux lignes, la requête de sa route, puis
+/// AC9 (b′) — pour chacune des vingt-trois lignes, la requête de sa route, puis
 /// exactement une trace neuve égale à la ligne. Seul volet qui voie un handler
 /// appeler le mauvais service.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -893,14 +906,14 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let jwt = forge_jwt(livres.user_id(), "Admin", livres.company_id());
     assert_eq!(
         TABLE_DES_TRACES.len(),
-        22,
-        "vingt-deux lignes pour vingt et un couples (service, usage)"
+        23,
+        "vingt-trois lignes pour vingt-deux couples (service, usage)"
     );
     let couples: BTreeSet<(u8, u8)> = TABLE_DES_TRACES
         .iter()
         .map(|l| (l.svc as u8, l.usage as u8))
         .collect();
-    assert_eq!(couples.len(), 21, "vingt et un couples (service, usage)");
+    assert_eq!(couples.len(), 22, "vingt-deux couples (service, usage)");
 
     let mut echecs = Vec::new();
     for ligne in TABLE_DES_TRACES {
@@ -941,8 +954,9 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
 // Au niveau du service : contextes, poignées, demandes
 // ============================================================
 
-/// Les dix services de rapport (le formulaire de TVA depuis la Story 83-1b).
-const SERVICES: [Svc; 10] = [
+/// Les onze services de rapport (le formulaire de TVA depuis la Story 83-1b, la
+/// concordance depuis la Story 83-3a).
+const SERVICES: [Svc; 11] = [
     Svc::Bilan,
     Svc::CompteDeResultat,
     Svc::Balance,
@@ -953,6 +967,7 @@ const SERVICES: [Svc; 10] = [
     Svc::DepensesProjet,
     Svc::RendementProjet,
     Svc::FormulaireTva,
+    Svc::ConcordanceTva,
 ];
 
 /// Un id positif qu'aucune fixture ne pose.
@@ -1008,6 +1023,9 @@ fn portee_exigee(svc: Svc) -> Portee {
         // que le bras par défaut, écrite à part pour que la concordance de la
         // 83-3a (C-3a-10) y pose la sienne sans toucher aux autres services.
         Svc::FormulaireTva => Portee::BooksRead,
+        // Story 83-3a : les exigences du formulaire (aucun outil MCP n'expose la
+        // concordance, mais le service exige la même portée).
+        Svc::ConcordanceTva => Portee::BooksRead,
         _ => Portee::BooksRead,
     }
 }
@@ -1024,6 +1042,7 @@ fn dem_defaut(svc: Svc) -> Dem {
         Svc::BalanceAgee => Dem::BalanceAgee,
         Svc::DepensesProjet | Svc::RendementProjet => Dem::Projet { cumule: false },
         Svc::FormulaireTva => Dem::PeriodeTva,
+        Svc::ConcordanceTva => Dem::PeriodeTva,
         _ => BORNES,
     }
 }
@@ -1034,13 +1053,13 @@ fn dem_defaut(svc: Svc) -> Dem {
 /// formulaire de TVA est générique sur l'usage dès la 83-1b ; son export a sa
 /// route depuis la 83-2a (lignes 21 et 22 de la table).
 fn usage_export(svc: Svc) -> Option<Usg> {
-    // Aujourd'hui, tous les bras rendent `Some` : les boucles qui sautent un
-    // service sans export (`let Some(export) = … else { continue }`) ne sautent
-    // rien. La forme `Option` est préparée pour la concordance de la 83-3a
-    // (C-1b-6, C-3a-10), qui n'aura pas d'export et ajoutera son bras `None`.
+    // Les boucles qui sautent un service sans export (`let Some(export) = …
+    // else { continue }`) sautent la concordance de la 83-3a (C-1b-6,
+    // C-3a-10), qui n'a pas d'export.
     match svc {
         Svc::BalanceAgee => Some(Usg::Csv),
         Svc::FormulaireTva => Some(Usg::Pdf),
+        Svc::ConcordanceTva => None,
         _ => Some(Usg::Pdf),
     }
 }
@@ -1298,6 +1317,30 @@ async fn jouer(
                 u
             ))
         }
+        Svc::ConcordanceTva => {
+            assert!(
+                matches!(dem, Dem::PeriodeTva),
+                "concordance de la TVA : demande {dem:?}"
+            );
+            match usage {
+                Usg::Affichage => {
+                    let r = rapports::concordance_tva_rapport(
+                        a,
+                        l,
+                        ANNEE_TVA,
+                        p.periode_tva(),
+                        Affichage,
+                    )
+                    .await?;
+                    let rel = relever(&r);
+                    if let Some(t) = fin.trace() {
+                        let _ = r.afficher(t).await;
+                    }
+                    rel
+                }
+                Usg::Pdf | Usg::Csv => panic!("la concordance n'a pas d'export ({usage:?})"),
+            }
+        }
         Svc::BalanceAgee => match usage {
             Usg::Affichage => {
                 let r = rapports::balance_agee(a, l, Affichage).await?;
@@ -1345,7 +1388,7 @@ fn resume(r: &Result<Releve, AppError>) -> String {
 // ============================================================
 
 /// AC8 (a) — canal MCP sans la portée exigée (portées vides, puis les quatre
-/// autres portées ensemble — Story 32-5b, AC-b2) → `Forbidden`, pour les dix
+/// autres portées ensemble — Story 32-5b, AC-b2) → `Forbidden`, pour les onze
 /// services.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac8_a_refus_mcp_sans_la_portee(pool: MySqlPool) {
@@ -1475,6 +1518,9 @@ async fn ac8_c_val_refus_avant_la_validation(pool: MySqlPool) {
             // (l'année est contrôlée par le handler, la période se juge après
             // `year_not_set`) ; le refus avant la lecture est le cas (c-lec).
             Svc::FormulaireTva => continue,
+            // Story 83-3a : sans objet pour la même raison (lue par année et
+            // période comme le formulaire).
+            Svc::ConcordanceTva => continue,
             Svc::GrandLivre => Params {
                 gl_inverse: true,
                 ..base
@@ -1508,6 +1554,12 @@ async fn ac8_c_lec_refus_avant_la_lecture(pool: MySqlPool) {
             // Story 83-1b : période hors de `1..=4` sur l'année réglée — refus
             // sans la portée, `404 VAT_PERIOD_NOT_FOUND` avec elle.
             Svc::FormulaireTva => Params {
+                periode_inexistante: true,
+                ..base
+            },
+            // Story 83-3a : la concordance, lue par année et période, comme le
+            // formulaire.
+            Svc::ConcordanceTva => Params {
                 periode_inexistante: true,
                 ..base
             },
@@ -1873,7 +1925,7 @@ async fn ac9_temoin_la_lecture_de_test_refuse_l_ecriture(pool: MySqlPool) {
     assert_eq!(numero, Some(1792), "erreur attendue 1792 : {e:?}");
 }
 
-/// AC9 (a) — les dix services (affichage et export), `lister` et
+/// AC9 (a) — les onze services (affichage et export), `lister` et
 /// `identite_societe` réussissent sur une `Lecture` en lecture seule.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac9_a_les_services_lisent_sur_une_lecture_en_lecture_seule(pool: MySqlPool) {
@@ -2052,8 +2104,9 @@ async fn auteur_de_la_derniere_trace(pool: &MySqlPool) -> (String, Option<i64>, 
     )
 }
 
-/// AC-8 — en table, les vingt-deux lignes (donc les dix émetteurs : l'export du
-/// formulaire de TVA a sa route depuis la Story 83-2a), par la route :
+/// AC-8 — en table, les vingt-trois lignes (donc les dix émetteurs : l'export du
+/// formulaire de TVA a sa route depuis la Story 83-2a ; la concordance de la
+/// Story 83-3a passe par l'émetteur du formulaire), par la route :
 /// sous une clé d'API, `actor_type = api_key` et le bon `actor_api_key_id` ; sous
 /// une session, `user` et rien. Dans les deux cas, ni `channel` ni `mcp_key_id` :
 /// c'est la colonne qui dit la clé d'API.
@@ -2664,6 +2717,8 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     // Story 83-1b : les périodes de TVA et le formulaire de décompte.
     ("routes/vat_periods.rs", "get_vat_periods"),
     ("routes/vat_periods.rs", "get_vat_period_form"),
+    // Story 83-3a : la concordance de la TVA.
+    ("routes/vat_periods.rs", "get_vat_period_concordance"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -3149,11 +3204,11 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        17,
-        "services/ : dix-sept fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        18,
+        "services/ : dix-huit fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
-         formulaire_tva.rs de la 83-1b), {:?}",
+         formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a), {:?}",
         services.iter().map(|(f, _)| f).collect::<Vec<_>>()
     );
     assert_eq!(

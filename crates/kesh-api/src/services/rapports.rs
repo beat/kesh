@@ -1027,6 +1027,34 @@ pub async fn formulaire_tva_rapport<U: Usage>(
     Ok(Rapport::nouveau(contenu, details, acces, usage))
 }
 
+/// Story 83-3a (AC-10) — la concordance de la TVA d'une période, **tracée** :
+/// affichage seul (la concordance n'a pas d'export), trace `report.generated`,
+/// `report_type` `vat-concordance`, bornes calendaires de la période.
+///
+/// Exige `EXIGENCES_FORMULAIRE_TVA.affichage`, puis lit et calcule par
+/// [`concordance_tva`](crate::services::concordance_tva::concordance_tva) (un
+/// seul instantané de lecture). `year` est déjà contrôlée par le handler ;
+/// `period` est le segment brut du chemin.
+pub async fn concordance_tva_rapport(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    year: i32,
+    period: &str,
+    usage: Affichage,
+) -> Result<Rapport<kesh_core::accounting::vat_concordance::ConcordanceTva, Affichage>, AppError> {
+    acces.exiger(EXIGENCES_FORMULAIRE_TVA.pour(&usage))?;
+    let contenu =
+        crate::services::concordance_tva::concordance_tva(acces, lecture, year, period).await?;
+    let details = DetailsTrace::PeriodeTva {
+        report_type: "vat-concordance",
+        year: contenu.period.year,
+        period: contenu.period.number,
+        period_start: contenu.period.calendar_from,
+        period_end: contenu.period.calendar_till,
+    };
+    Ok(Rapport::nouveau(contenu, details, acces, usage))
+}
+
 /// Le grand livre — deux régimes : l'affichage lit `offset` et borne `limit`
 /// (défaut et plafond `MAX_LEDGER_LIMIT`) ; l'export rend le livre **entier**
 /// (`offset` 0, aucune borne, `focus_entry_id` ignoré) : un export tronqué
