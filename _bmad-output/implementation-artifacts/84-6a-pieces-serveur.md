@@ -93,7 +93,9 @@ elles par la sauvegarde complète**.
    par `truncate_bytes`, caractères de contrôle retirés), `mime_type` détecté, `size_bytes`, `sha256` (hex minuscule,
    64 caractères), `uploaded_by` = l'utilisateur de la session (`CurrentUser.user_id`, `middleware/auth.rs:39` ; pour
    une clé d'API, l'utilisateur qui la porte — la trace d'audit, elle, nomme la clé), `company_id` = la société de la
-   session.
+   session. `uploaded_at` = l'horloge injectable de l'API (`kesh-api/src/horloge.rs:21`, règle des horodatages de
+   84-1), jamais le défaut SQL `CURRENT_TIMESTAMP(3)` (ce défaut ne sert qu'aux insertions SQL directes des tests) ;
+   le tri de la liste (AC-9) en dépend.
    **Réponse** (`201`, ou `200` pour un doublon, AC-6) : l'enveloppe
    `{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot, warnings: [{ code, message, details? }] }`, où
    `VatReturnDocument` est la forme de la liste (AC-9) ; `warnings` est un tableau, vide s'il n'y a rien à signaler
@@ -211,8 +213,10 @@ elles par la sauvegarde complète**.
   - [ ] `lock_for_update_in_tx` (84-1, rangs 1, 2 et 4 : elle prend elle-même la sentinelle, `vat_years` et les
     versions de la période ; rien à écrire ici, et aucun appel séparé à `acquire_company_sentinel_lock`). Si 84-1
     ne la livre pas à la reprise, le signaler au Change Log, sans l'écrire sous un autre nom.
-  - [ ] `backup.rs` : troisième requête de `read_referenced_files` ; test `colonnes_storage_path_inventaire_clos`
-    mis à jour ; test d'export qui voit la pièce (sur le modèle de `backup.rs:2700-2726`).
+  - [ ] `backup.rs` (AC-13) : la troisième requête de `read_referenced_files` et la colonne de la garde
+    `colonnes_storage_path_inventaire_clos` sont **écrites par 84-1** (C-1-23, tableau des interfaces § 1,
+    sauvegarde) ; ici, rien à écrire, sauf si 84-1 ne les a pas livrées à la reprise (le signaler au Change Log).
+    Test d'export qui voit la pièce (sur le modèle de `backup.rs:2700-2726`) : seul test de sauvegarde de cette story.
 - [ ] **T2 — kesh-api, primitives** (AC-3, AC-5, AC-10, AC-12)
   - [ ] `document_storage.rs` : `ContentKind`, `detect_content_kind`, `mime_for_ext("xml")`,
     `content_disposition` partagé ; `inbox_import.rs` appelle `detect_content_kind`. La garde
@@ -235,7 +239,9 @@ elles par la sauvegarde complète**.
     `VatReturnDocument` pour la liste (AC-9).
   - [ ] Avertissements `{ code, message, details? }` (messages i18n côté serveur ; `details` porté par
     `VAT_DOCUMENT_ALREADY_ATTACHED { existingKind, requestedKind }`).
-- [ ] **T4 — Sauvegarde, côté import** (AC-13) : `admin_backup/import.rs:115` troisième triplet ; tests.
+- [ ] **T4 — Sauvegarde, côté import** (AC-13) : le troisième triplet de `admin_backup/import.rs:115` est **écrit par
+  84-1** (tableau des interfaces § 1, sauvegarde) ; repris ici seulement si 84-1 ne l'a pas livré (même signalement
+  que T1) ; tests de bout en bout (Tests prescrits, kesh-api, 12).
 - [ ] **T5 — Audit, registres, i18n** (AC-8, AC-15) : `audit_labels::ACTIONS`, libellé quatre locales,
   `audit_route_registry.rs` (une entrée, compteurs recomptés), messages d'erreur quatre locales
   (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/`), `sitesTotal` de `i18n-keys.test.ts` recompté si une clé
@@ -253,7 +259,8 @@ elles par la sauvegarde complète**.
 - `piece_ne_modifie_pas_le_decompte` : ligne `vat_returns` entière lue avant/après l'insertion d'une pièce, aucune
   colonne ne diffère (`rf_reference` et `amount_due` restent `NULL`).
 - `pieces_listees_par_societe_et_decompte` (deux sociétés, deux décomptes).
-- `colonnes_storage_path_inventaire_clos` (mis à jour) ; `read_referenced_files_lit_les_pieces_tva`.
+- `colonnes_storage_path_inventaire_clos` et `read_referenced_files_lit_les_pieces_tva` : **écrits par 84-1**
+  (C-1-23) ; 84-6a ne les duplique pas et ne les renomme pas (repris ici seulement si 84-1 ne les a pas livrés, AC-13).
 
 **kesh-api, intégration** (`tests/vat_return_documents_e2e.rs`, `KESH_DOCUMENTS_DIR` temporaire) :
 1. dépôt `portal_pdf` sur un décompte `filed` → `201`, enveloppe `{ document, duplicate: false,
@@ -360,7 +367,7 @@ elles par la sauvegarde complète**.
 | *Comptabiliser et payer* (hors epic) | `rf_reference`, `amount_due`, `settlement_entry_id` (colonnes déclarées par 84-1, `NULL` dans tout l'epic) | à sa story (C-0-11) |
 | restauration (`TABLES_TO_TRUNCATE`, import d'installation) | tout | geste d'installation, hors gel (angle mort assumé de la conception § 11, risque 5) |
 
-Aucun `UPDATE` ni `DELETE` sur `vat_return_documents` hors de la dernière ligne. La garde ne fait que fermer cet
+Aucun `UPDATE` ni `DELETE` sur `vat_return_documents` hors de la restauration (`TABLES_TO_TRUNCATE`). La garde ne fait que fermer cet
 ensemble : elle ne dit rien de plus que les stories qui écrivent les sites.
 
 ### Sécurité
@@ -641,3 +648,25 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   `sec:depot-tva`, avec les règles (conservation, aucune suppression, empreinte) ; 84-6b l'écran (AC-17, T7,
   Project Structure Notes). Contexte et References citent C-0-13, C-0-16 et l'arbitrage A6. Entrées passées du
   Change Log non modifiées ; statut laissé `drafted`.
+- 2026-12-07 — **Validation P6 (ciblée sur l'harmonisation)**, passe ciblée, modèle C. Une lentille : la remédiation de
+  l'harmonisation (commit `5bad6c58a`) relue au code (`grep -nF` et lectures ciblées : `acquire_company_sentinel_lock`
+  `kesh-db/src/repositories/bank_accounts.rs:2165`, `retry_app_on_deadlock` `kesh-api/src/retry.rs:40`, `lire_entiere`
+  `services/pieces.rs:180`, `quick_xml::escape::unescape` `kesh-import/src/camt053/mod.rs:359`, `sonde_verrou_nowait`
+  `kesh-db/src/test_fixtures.rs:730`, `appelants_de_store_document_inventaire_clos` `document_storage.rs:588`,
+  `read_referenced_files` `backup.rs:602`, `colonnes_storage_path_inventaire_clos` `backup.rs:2736`, `import.rs:115`) et
+  contre la table des interfaces partagées (§ 1 à § 6), les décisions C-0-8, C-0-10, C-0-11, C-0-13, C-0-16 et la
+  fiche 84-1 (AC-4, ordre des verrous, horodatages, sauvegarde l. 424-436). Décompte : **0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  2 LOW**. Remédié dans la fiche : (M1, défaut de propriété, non introduit par l'harmonisation : T1, T4 et la liste des
+  tests prescrits attribuaient à 84-6a, sans condition, la troisième requête de `read_referenced_files`, le troisième
+  triplet de `ParsedBackup::referenced_files`, la colonne de `colonnes_storage_path_inventaire_clos` et le test
+  `read_referenced_files_lit_les_pieces_tva`, alors que la table des interfaces (§ 1, propriétaire 84-1), C-1-23 et
+  84-1 (l. 424-436 : « 84-6a n'a plus qu'à écrire les pièces ») les donnent à 84-1 ; seul AC-13 était conditionnel.
+  Remédié : propriété 84-1, reprise ici seulement si 84-1 ne les livre pas, tests de bout en bout seuls) ; (L1) Dev Notes
+  « hors de la dernière ligne », phrase sans sens et contraire à AC-16, remplacée par « hors de la restauration
+  (`TABLES_TO_TRUNCATE`) » ; (L2) `uploaded_at` sans source fixée : passé de l'horloge injectable de l'API (AC-5), règle
+  des horodatages de 84-1, le défaut SQL ne servant qu'aux insertions de test ; le tri de la liste (AC-9) en dépend.
+  **Vérifié sans écart** : la table des interfaces (§ 6 : routes, enveloppe, tableau nu, refus, avertissements, audit,
+  `VAT_DOCUMENT_MAX_BYTES`), le rang 1, 2 et 4 de `lock_for_update_in_tx` (84-1 l. 359), les rangs de C-0-13, les trois
+  transitions de la garde de l'AC-16 (table § 1, C-0-16), les références de code de l'harmonisation, la fiche 84-6b
+  (enveloppe, tableau, constante, codes). **Hors fiche, à reporter** : 84-1 l. 426 et 794 citent un « AC-18 » de 84-6a,
+  qui n'en a que dix-sept (la sauvegarde y est attribuée à 84-1, comme ici). Statut laissé `drafted` : un MEDIUM.
