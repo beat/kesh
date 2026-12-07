@@ -1,6 +1,6 @@
 # Story 83-3a — La concordance réelle : calcul et route
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en
 validation, non développée). Fille de 83-3 (`83-3-concordance.md`, `split`), qui porte les choix C-3-1 à C-3-11 et
@@ -424,25 +424,25 @@ réécriture du chapitre par 83-6. Aucune garde de textes ne rougit (`textes_coh
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : relire au code ce que 83-1a et 83-1b ont livré (Dépendances, chaque ligne vérifiée et citée
+- [x] T0 — Étape 0 : relire au code ce que 83-1a et 83-1b ont livré (Dépendances, chaque ligne vérifiée et citée
   au Change Log) ; `grep -rn credit_note_excludes_vat_from_report crates/` (l'ancien rapport n'est retiré que par
   83-6, développée après : la fonction existe encore ; retirer **cette seule fonction**, et une aide du fichier
   qu'elle laisserait inutilisée, C-3-1 ; consigné au Change Log).
-- [ ] T1 — `kesh-core` : réemploi d'`effet_sur_les_totaux` de 83-1a (AC-3) ; `avertissements_du_groupe` publique (AC-6) ;
+- [x] T1 — `kesh-core` : réemploi d'`effet_sur_les_totaux` de 83-1a (AC-3) ; `avertissements_du_groupe` publique (AC-6) ;
   `vat_concordance.rs` : types, listes fermées (genres, motifs, statuts), `concorder` (AC-2, AC-4 à AC-7, AC-9) ;
   tests purs et propriétés (AC-13).
-- [ ] T2 — `kesh-db` : `repositories/vat_concordance.rs` (AC-8), tests d'intégration (aucune lecture de taux : celle
+- [x] T2 — `kesh-db` : `repositories/vat_concordance.rs` (AC-8), tests d'intégration (aucune lecture de taux : celle
   de 83-1b, tous genres, AC-6, C-3a-5).
-- [ ] T3 — `kesh-api` : service `concordance_tva` en **un instantané** `ReadSnapshot` (et l'extraction de
+- [x] T3 — `kesh-api` : service `concordance_tva` en **un instantané** `ReadSnapshot` (et l'extraction de
   `formulaire_tva_et_entree` sur une connexion fournie si 83-1b ne l'offre pas), service tracé dans
   `services/rapports.rs`, handler (dans `routes/vat_periods.rs` de 83-1b), montage dans `lib.rs`, ligne de
   `TABLE_DES_TRACES` et ce qu'elle entraîne dans `tests/services_motif.rs` (variante `Svc` sans bras `_`, `match`,
   `usage_export` en `Option` et boucles d'export qui sautent la concordance, cas (c) explicites avec leur champ de `Params`,
   garde de comptage des fichiers de `services/` (`ac10_vi`), livres dotés d'une année réglée : AC-10).
-- [ ] T4 — Tests e2e `crates/kesh-api/tests/vat_concordance_e2e.rs` (AC-10 à AC-12), sondes de mutation de l'AC-11
+- [x] T4 — Tests e2e `crates/kesh-api/tests/vat_concordance_e2e.rs` (AC-10 à AC-12), sondes de mutation de l'AC-11
   jouées et consignées.
-- [ ] T5 — `docs/api-external.md` (AC-14).
-- [ ] T6 — Gates : nextest **complète** (touche `kesh-db`), gate frontend inchangé (pour la forme), pas d'E2E
+- [x] T5 — `docs/api-external.md` (AC-14).
+- [x] T6 — Gates : nextest **complète** (touche `kesh-db`), gate frontend inchangé (pour la forme), pas d'E2E
   Playwright (aucun écran) ; compteurs recomptés (aucune migration : audit des migrations et squash inchangés,
   vérifiés).
 
@@ -619,11 +619,148 @@ calcul.
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), skill `bmad-dev-story`, mode non interactif, 2026-12-07.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-83/e833a/` : `core-rouge.log` (tests de `kesh-core` rouges sur un
+`concorder` neutralisé), `core-vert.log`, `clippy.log`, `cible.log`, `sonde1.log`, `sonde2.log`, `final.log`,
+`final/front-*.log`.
+
+### Étape 0 — lignes relues au code (tête `e01e7419b`, branche partie de `b98f13f9b`)
+
+- `effet_sur_les_totaux` existe sous ce nom, publique (`kesh-core/src/accounting/vat_form.rs:542`) et
+  `calculer_formulaire` s'en sert (`vat_form.rs:1042`, `let (du, prealable) = effet_sur_les_totaux(c);`) : aucune
+  extraction à faire.
+- `taux_des_lignes` lit **tous** les genres (`kesh-db/src/repositories/vat_form.rs`, la boucle ne filtre que sur
+  `c.lu.rate_category`, doc-comment « de tout genre (codes d'achat et de correction compris) ») : aucune seconde
+  lecture de taux ici.
+- `formulaire_tva_et_entree_sur(conn, acces, aujourd_hui, year, period)` existe (`kesh-api/src/services/
+  formulaire_tva.rs`, livrée par 83-1b) : 83-3a l'appelle telle quelle, sans extraction.
+- `DetailsTrace::PeriodeTva { report_type, year, period, period_start, period_end }` porte son `report_type`
+  (`services/rapports.rs:463`) ; 83-3a y met `vat-concordance`.
+- `services_motif.rs` : 83-1b avait porté `SERVICES` à dix éléments avec `Svc::FormulaireTva`, `usage_export` déjà en
+  `Option<Usg>`, `Params::periode_inexistante` déjà posé, `ac10_vi` à 17 : 83-3a n'ajoute que la concordance (onze
+  éléments, `ac10_vi` 18).
+- Générateur : `vat_form_generateur.rs`, public sous `cfg(any(test, feature = "test-support"))` ; réemployé sans copie
+  ni modification (`tirer_entree`, `Lcg`, `catalogue_de_codes`, `ligne_de_fixture`, `tirer_montant`…).
+- `grep -rn credit_note_excludes_vat_from_report crates/` : une seule occurrence, `kesh-report/tests/
+  vat_report_reconciliation.rs:539` ; **la seule fonction** est retirée (commentaire à sa place), et l'import
+  `credit_notes` qu'elle laissait inutilisé ; le reste du fichier et l'ancien rapport restent à 83-6.
+
+### Reprises croisées appliquées (`reprises-croisees.md`)
+
+- « `taux_des_lignes` déjà élargi par 83-1b ; générateur = `vat_form_generateur.rs` » : vérifié ci-dessus, consommé.
+- « numéros des comptes désignés (option, 83-3b C-3b-5) » : non ajoutés ; `designatedAccountMismatches` ne porte que
+  des identifiants (AC-7).
+- « nommer la liste fermée des statuts » / « AC-7 : type fermé des statuts, constante `ALL`, forme JSON, à côté de
+  `GenreEcartConcordance::ALL` » : `StatutConcordance` (`balanced`, `amount_deviations_only`, `discrepancies`) avec
+  `ALL`, `as_str`, `FromStr`, `Serialize`, testée dans les deux sens.
+- « 83-3a (de 83-4a, AC-7 reporté) : code d'achat à 50 %, base 1000 au taux normal, TVA non scindée → écart
+  `TAX_AMOUNT_DEVIATION` dont `expected` est la part déductible ; la même écriture scindée → aucun écart » : écrit dans
+  `vat_concordance_e2e.rs::la_part_deductible_du_jour` (`expected` 40.50, `found` 81).
+- Décisions du décideur TVA, Q-3-3 et Q-3-4 (limites acceptées) : déjà aux notes de version de la fiche ; dites aussi
+  à `api-external.md` ; aucun calcul changé.
 
 ### Completion Notes List
 
+- **Calcul pur** (`kesh-core/src/accounting/vat_concordance.rs`) : `concorder` compare, ligne par ligne, le mouvement
+  sur les comptes `VatPayable`/`VatRecoverable` à l'effet des contributions du formulaire par `effet_sur_les_totaux`
+  (seule écriture du « quel chiffre va dans quel total ») ; listes fermées `GenreEcartConcordance` (5),
+  `MotifNonCompte` (4), `StatutConcordance` (3), `CoteTva` (2), écrites par une macro unique ; base × taux par
+  `avertissements_du_groupe` rendue publique (`vat_lines.rs`, une seule comparaison dans le dépôt) ;
+  `ledger.accounts` ; comptes désignés ; invariants rompus en `Err(InvariantConcordance)` (cinq variantes, C-3a-12),
+  jamais de panique. Aucun nombre de 100 à 999 dans le fichier : la garde de 83-1a est généralisée en
+  `litteraux_ecrits(fichiers, plage)` (`vat_form_tests.rs`, une fonction, `pub(crate)`), appelée par les deux gardes.
+- **Lecture** (`kesh-db/src/repositories/vat_concordance.rs`) : une requête, deux clauses, rôles, juridiction et rôles
+  de ligne liés depuis leurs constantes, `accounts.company_id` et `vat_codes.company_id` liés, aucun filtre `active`,
+  aucune jointure à un document ; `comptes_designes_et_roles` (compte **actif** du rôle).
+- **Service et route** : `services/concordance_tva.rs` (fichier neuf, C-3a-11) en **un** `ReadSnapshot` ;
+  `rapports::concordance_tva_rapport` (affichage seul, `report.generated`, `vat-concordance`, bornes calendaires) ;
+  `GET /api/v1/vat-periods/{year}/{period}/concordance` (`routes/vat_periods.rs`, montée à côté de `…/form`) ;
+  aucun code d'erreur neuf, aucun outil MCP.
+- **`services_motif.rs`** : `Svc::ConcordanceTva` avec un bras explicite dans chaque `match` (`requete`, `jouer`,
+  `portee_exigee`, `dem_defaut`, `usage_export` → `None`, cas c-val `continue`, c-lec `periode_inexistante`), ligne 23
+  de `TABLE_DES_TRACES` (effectifs recomptés : `grep -cE '^        num: [0-9]+,'` → 23 lignes, 22 couples),
+  `SERVICES: [Svc; 11]`, phrases de dénombrement suivies (« onze services », « vingt-trois lignes »), `ac10_vi` 18,
+  handler ajouté à `HANDLERS_MIGRES`.
+- **Montage commun** : `tests/common/tva.rs` extrait de `vat_form_e2e.rs` (qui l'importe désormais) ; aucun helper
+  recopié (C-3a-15).
+- **Sondes de mutation de l'AC-11** (jouées, **non commitées**, remises en état vérifiées par `git status`) :
+  (1) `INNER JOIN invoices i ON i.journal_entry_id = l.entry_id AND i.status = 'validated'` ajouté à
+  `lignes_de_concordance` → `credit_note_vat_seen_by_concordance` rouge à l'assertion 1 (`vat_concordance_e2e.rs:300`,
+  `ledger.taxDue` du T3 : 0 au lieu de −81), 10 tests sur 15 rouges (`sonde1.log`) ; (2) la clause (i) neutralisée
+  (`FALSE AND a.role IN (?, ?)`), le membre grand livre ne lisant plus que l'ensemble des lignes du formulaire →
+  `credit_note_vat_seen_by_concordance` rouge dès la ligne non codée de la facture du T2 (`:271`, aucun écart au lieu
+  d'un `UNCODED_LINE_ON_VAT_ACCOUNT`), 3 tests rouges (`sonde2.log`) — forme retenue de la seconde sonde : relire
+  l'ensemble que lit le formulaire plutôt que l'objet `form.lines`, qui n'est pas accessible à la requête. Remise en
+  état : ciblé vert (`cible.log`), puis gate complet.
+- **Tests d'abord** : les tests de `kesh-core` ont été écrits avant le calcul et constatés rouges (25 sur 29) sur un
+  `concorder` neutralisé (`core-rouge.log`), puis verts. Les tests `kesh-db` ont été écrits avant la lecture (ébauche
+  rendant des listes vides) ; leur exécution rouge n'a pas été constatée, le run ayant été tué par un `timeout` posé
+  sur l'attente du verrou partagé (écart, ci-dessous) ; la rougeur de la lecture est prouvée par les deux sondes.
+- Aucun contrôle visible : aucune capture d'écran (aucun écran ; l'écran est 83-3b).
+
+### Gates réellement exécutés
+
+- `cargo fmt --all -- --check` : vert (au dernier commit de code).
+- `lourd.sh 3a clippy cargo clippy --keep-going --workspace --all-targets -- -D warnings` : vert, 0 warning
+  (après correction d'un `clone_on_copy` dans `vat_concordance_tests.rs`).
+- `leger.sh` nextest `-p kesh-core` : 702 tests, 702 passés.
+- `place.sh 1 nextest.sh 3a cible` (binaires `vat_concordance_repository`, `vat_concordance_e2e`, `vat_form_e2e`,
+  `services_motif`, `vat_report_reconciliation`, `vat_form_repository`) : 93 tests, 93 passés.
+- **Au dernier commit de code (`33065160b`)** : `place.sh 1 nextest.sh 3a final` (base remise à zéro, profil `ci`,
+  serveur dev2) : **7992 tests, 7992 passés** (5 lents), 24 ignorés (`final.log`) ; `front.sh 3a final` : `check`
+  0 erreur (31 avertissements préexistants, 5 fichiers), `lint-i18n-ownership` vert, `test:unit` **7418 tests, 417
+  fichiers, tous passés**, `build` vert. E2E Playwright : sans objet (aucune spec touchée ni neuve, aucun écran).
+- Compteurs : aucune migration (104 fichiers, squash et audit des migrations non touchés depuis `b98f13f9b`), aucune
+  clé i18n (`sitesTotal` inchangé) ; `TABLE_DES_TRACES` recomptée (23 lignes), fichiers de `services/` recomptés (18).
+
+### Écarts à la fiche
+
+- La seconde sonde de l'AC-11 neutralise la clause (i) de la requête (relecture de l'ensemble du formulaire) au lieu
+  de brancher le membre grand livre sur `form.lines` (même effet observable, voir ci-dessus).
+- `InvariantConcordance` a une cinquième variante, `LigneInclassable` (C-3a-12).
+- Rougeur des tests `kesh-db` non constatée séparément (voir Completion Notes).
+- `vat_concordance_e2e.rs::une_ligne_comptee_sur_le_compte_de_l_autre_cote` pose l'écriture par SQL (C-3a-16).
+- Une ligne de `mod.rs` de `kesh-core` (`pub mod vat_concordance;`) a été insérée par un court script au lieu de l'outil
+  d'édition (contraire à la consigne ; contenu identique à ce que l'outil aurait écrit) ; tout le reste par l'outil
+  d'édition et `cargo fmt`.
+- Pas d'E2E Playwright : aucune spec touchée ni neuve (aucun écran), conformément à T6.
+
+### Choix (registre, par union)
+
+C-3a-11 à C-3a-16 (`epic-83-choix-autonomes.md`).
+
+### Questions produit
+
+Aucune nouvelle.
+
 ### File List
+
+- `crates/kesh-core/src/accounting/mod.rs` (modifié)
+- `crates/kesh-core/src/accounting/vat_concordance.rs` (neuf)
+- `crates/kesh-core/src/accounting/vat_concordance_tests.rs` (neuf)
+- `crates/kesh-core/src/accounting/vat_lines.rs` (modifié : `avertissements_du_groupe` publique)
+- `crates/kesh-core/src/accounting/vat_form.rs` (modifié : module de tests `pub(crate)`)
+- `crates/kesh-core/src/accounting/vat_form_tests.rs` (modifié : garde des numéros généralisée)
+- `crates/kesh-db/src/repositories/mod.rs` (modifié)
+- `crates/kesh-db/src/repositories/vat_concordance.rs` (neuf)
+- `crates/kesh-db/tests/vat_concordance_repository.rs` (neuf)
+- `crates/kesh-api/src/services/concordance_tva.rs` (neuf)
+- `crates/kesh-api/src/services/mod.rs` (modifié)
+- `crates/kesh-api/src/services/rapports.rs` (modifié)
+- `crates/kesh-api/src/routes/vat_periods.rs` (modifié)
+- `crates/kesh-api/src/lib.rs` (modifié)
+- `crates/kesh-api/tests/common/mod.rs` (modifié)
+- `crates/kesh-api/tests/common/tva.rs` (neuf)
+- `crates/kesh-api/tests/vat_form_e2e.rs` (modifié : montage importé de `common::tva`)
+- `crates/kesh-api/tests/vat_concordance_e2e.rs` (neuf)
+- `crates/kesh-api/tests/services_motif.rs` (modifié)
+- `crates/kesh-report/tests/vat_report_reconciliation.rs` (modifié : `credit_note_excludes_vat_from_report` retirée)
+- `docs/api-external.md` (modifié)
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-3a-11 à C-3a-16)
+- `_bmad-output/implementation-artifacts/83-3a-concordance-serveur.md` (cette fiche)
 
 ## Change Log
 
@@ -719,3 +856,12 @@ calcul.
   concordance de l'écriture d'ouverture et de la TVA non codée des factures et avoirs sont des limites acceptées jusqu'à
   l'Epic 85 ; notes de version (« À savoir — limites acceptées ») et section des questions produit complétées. Aucun AC
   changé, aucun calcul changé. Statut inchangé.
+- 2026-12-07 — **Développement** (`bmad-dev-story`, non interactif). Étape 0 : lignes relues et citées au Dev Agent
+  Record (`effet_sur_les_totaux` `vat_form.rs:542`, employée `:1042` ; `taux_des_lignes` sans filtre de genre ;
+  `formulaire_tva_et_entree_sur` livrée par 83-1b ; `DetailsTrace::PeriodeTva` porte son `report_type`
+  `rapports.rs:463` ; `SERVICES` à dix et `usage_export` en `Option` déjà posés par 83-1b ;
+  `credit_note_excludes_vat_from_report` à `vat_report_reconciliation.rs:539`, seule fonction retirée avec l'import
+  qu'elle laissait inutilisé). Calcul pur, lecture, service en un `ReadSnapshot`, service tracé, route,
+  `services_motif.rs` (onzième service sans export), montage e2e mis en commun, tests (purs, propriétés, dépôt, e2e,
+  gardes de source), `api-external.md`. Sondes de mutation de l'AC-11 jouées (rouges), non commitées. Choix C-3a-11 à
+  C-3a-16. Gates au dernier commit de code : nextest complète 7992/7992, front vert (Vitest 7418). Statut `review`.
