@@ -1773,19 +1773,23 @@ s'élargit jamais. **Le chiffre à une date** (*Story 81-1c*) : `?date=AAAA-MM-J
 code `atDate: { date, rate, formBox }` — `rate`, le taux de sa catégorie **dans
 sa juridiction** à cette date (chaîne décimale, `null` sans catégorie ou sans
 taux), `formBox`, le chiffre du décompte suisse à cette date : le chiffre posé,
-ou, pour une vente imposable (`formBox` posé `null`) et une acquisition, le
+ou, pour une vente imposable (`formBox` posé `null`) et pour une acquisition (dont
+le `formBox` posé est le chiffre de sa **déduction**, jamais celui de sa dette), le
 chiffre **déduit du taux** dans la version du formulaire qui couvre la date (302,
 312, 342 et 382 jusqu'au 31 décembre 2023 ; 303, 313, 343 et 383 depuis le
 1er janvier 2024 ; l'acquisition a un chiffre par version, quelle que soit la
 catégorie) ; `null` sans chiffre. Sans `date`, aucun `atDate`. Les règles d'un
 code (*Story 81-1c*) : `sale` admet aussi **235** (diminution de la
-contre-prestation), catégorie exigée ; `acquisition` n'a **aucun** chiffre fixe
-— le chiffre se déduit du taux, catégorie exigée, et un chiffre posé est refusé
-(`400 VALIDATION_ERROR` qui nomme `formBox` : « le chiffre du genre … se déduit
-du taux à la date : n'en posez pas ») ; `correction` 415 exige une catégorie (410
-et 420 n'en admettent pas). **Les chiffres admis par genre** (*Story 81-6*) :
-`sale` 205, 220, 221, 225, 230, 235, 280 (ou aucun) ; `purchase` 400, 405 ;
-`acquisition` aucun ; `outside` 900, 910 ; `correction` 410, 415, 420. Le
+contre-prestation), catégorie exigée ; `correction` 415 exige une catégorie (410
+et 420 n'en admettent pas). **Une acquisition** (*depuis la release des Epics 81 à
+83, Story 83-4a*) porte un `formBox` **obligatoire**, 400 ou 405 : le chiffre de sa
+**déduction** (impôt préalable sur charges ou sur investissements), catégorie
+exigée ; le chiffre de sa **dette** (382, puis 383) se déduit toujours de la date
+et se lit à `atDate.formBox`. Une acquisition sans chiffre, ou à un autre chiffre
+(383 compris), rend `400 VALIDATION_ERROR` qui nomme `formBox`. **Les chiffres
+admis par genre** (*Story 81-6*) : `sale` 205, 220, 221, 225, 230, 235, 280 (ou
+aucun) ; `purchase` 400, 405 ; `acquisition` 400, 405 ; `outside` 900, 910 ;
+`correction` 410, 415, 420. Le
 chiffre **200** n'est le chiffre d'aucun code : c'est le total des
 contre-prestations que le décompte calcule à partir des autres codes ; un
 `POST` ou un `PUT` qui le porte rend `400 VALIDATION_ERROR` qui nomme
@@ -1798,15 +1802,23 @@ désactivé, il le reste. À l'écran : *Paramètres* →
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
 **sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu
-suisse **définitif de vingt-sept codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
+suisse **définitif de vingt-neuf codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
 `OPTION`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `EXPORT`, `EXONERE`, `PSETR`,
-`TRANSF`, `EXCLU`, `DIVERS`, `APSETR`, `APSETRRED`, `IPM`, `IPMRED`, `IPMHEB`,
-`IPI`, `IPIRED`, `IPIHEB`, `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`, `DONS` ;
-libellé `vat-code-std-<code>`, description `vat-code-std-<code>-description`) et
-les taux 2018-2023, n'ajoute que ce qui manque — un code déjà présent, sans égard à
-la casse, est ignoré et listé dans `codesSkipped` —, ne modifie, ne renomme ni ne
-supprime rien, et rend `{ codesInstalled, codesSkipped, ratesInstalled,
-ratesSkipped }` (un taux ignoré porte `reason` : `exists` ou `overlap`).
+`TRANSF`, `EXCLU`, `DIVERS`, `APSETRM`, `APSETRMRED` (acquisitions, déduction au
+400), `APSETRI`, `APSETRIRED` (acquisitions, déduction au 405), `IPM`, `IPMRED`,
+`IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`,
+`DONS` ; libellé `vat-code-std-<code>`, description
+`vat-code-std-<code>-description`) et les taux 2018-2023, n'ajoute que ce qui
+manque — un code déjà présent, sans égard à la casse, est ignoré et listé dans
+`codesSkipped` —, ne renomme ni ne supprime rien et ne modifie aucun code, **sauf**
+les anciens codes d'acquisition `APSETR` et `APSETRRED` des versions de
+développement (*Story 83-4a*) : présents tels que l'installation les posait (genre
+`acquisition`, aucun chiffre), ils reçoivent le chiffre de déduction 400 (l'effet
+qu'ils avaient déjà) et sont **désactivés**, leurs lignes intactes ; un code de
+même nom d'une autre forme n'est pas touché. La route rend `{ codesInstalled,
+codesSkipped, codesRetired, ratesInstalled, ratesSkipped }` (`codesRetired` : les
+anciens codes ainsi retirés, vide d'ordinaire ; un taux ignoré porte `reason` :
+`exists` ou `overlap`).
 **Ordre du `PUT /vat-codes/{id}`** (*Story 81-1c*) : la **forme** du corps se
 contrôle d'abord (`400`), puis l'existence (`404`) et la `version` (`409`) du
 code, puis ses règles — un `PUT` dont le corps viole une règle de fond sur un code
@@ -1843,7 +1855,7 @@ d'écriture, sur un geste d'administration. Défaut tracé : issue à ouvrir (nu
 reporter).
 **Le code proposé** *(depuis la release de l'Epic 81, [#396](https://github.com/guycorbaz/kesh/issues/396))* :
 `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés d'API
-comprises) rend `{ "vatCodeId", "source", "method" }` — le code par défaut du
+comprises) rend `{ "vatCodeId", "source", "method", "acquisitionCodeId" }` — le code par défaut du
 compte (`source: "account"`) s'il est actif et valide pour la méthode de l'année
 de la date, sinon son équivalent pour cette méthode, actif et valide
 (`source: "equivalence"`), sinon rien (`vatCodeId` et `source` à `null`) ;
@@ -1858,7 +1870,13 @@ autre (c'est l'écriture qui le refusera). `accountId` d'une autre société ou
 inconnu : `404` ; paramètre absent ou mal formé, date hors des années 1000 à 9999 :
 `400 VALIDATION_ERROR` qui le nomme. **Le serveur ne recopie jamais** le défaut
 d'un compte sur une ligne reçue sans `vat` : le contrat des intégrations ne change
-pas.
+pas. `acquisitionCodeId` (*Story 83-4a*, champ additif) : quand le code proposé est
+un code d'impôt préalable (`purchase`) suisse, le code d'acquisition **actif**,
+suisse, valide pour la méthode, de **même chiffre de déduction** (400 ou 405) et de
+**même catégorie** — la famille de l'impôt sur les acquisitions qui correspond au
+compte (charges ou investissements) ; le plus petit par code s'il y en a plusieurs ;
+`null` sinon, et toujours à une date non assujettie. Il n'est jamais le code proposé
+lui-même : l'écran le met en tête des acquisitions, sans le choisir.
 
 ¹ᵈ **Paramètres TVA** *(depuis la release de l'Epic 81)*. L'assujettissement
 se date **au jour** par des **inscriptions** au registre (`registeredFrom`, premier

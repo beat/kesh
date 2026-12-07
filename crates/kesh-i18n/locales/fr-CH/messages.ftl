@@ -4912,7 +4912,8 @@ layout-role-consultation = Consultation
 
 ## Story tva1-1a (Epic TVA-1, #394) — codes TVA : libellés du jeu suisse,
 ## taux 2018-2023, journal d'audit, refus de l'API.
-## Story 81-1c — le jeu définitif de vingt-sept codes lisibles : nom clair et description.
+## Story 81-1c — le jeu définitif de codes lisibles : nom clair et description.
+## Story 83-4a — vingt-neuf codes : deux familles d'acquisitions (APSETRM*, APSETRI*).
 vat-code-std-tva = Ventes au taux normal
 vat-code-std-tva-description = Livraisons et prestations au taux normal
 vat-code-std-tvared = Ventes au taux réduit
@@ -4939,10 +4940,14 @@ vat-code-std-exclu = Prestation exclue sans option
 vat-code-std-exclu-description = Prestations exclues sans option (art. 21 LTVA)
 vat-code-std-divers = Autres déductions du chiffre d'affaires
 vat-code-std-divers-description = Autres déductions du chiffre d'affaires
-vat-code-std-apsetr = Impôt sur les acquisitions, taux normal
-vat-code-std-apsetr-description = Acquisition de prestations à l'étranger (art. 45 LTVA), taux normal
-vat-code-std-apsetrred = Impôt sur les acquisitions, taux réduit
-vat-code-std-apsetrred-description = Acquisition de prestations à l'étranger (art. 45 LTVA), taux réduit
+vat-code-std-apsetrm = Impôt sur les acquisitions, charges, taux normal
+vat-code-std-apsetrm-description = Acquisition de prestations à l'étranger (art. 45 LTVA), taux normal ; impôt préalable déduit sur charges (chiffre 400)
+vat-code-std-apsetrmred = Impôt sur les acquisitions, charges, taux réduit
+vat-code-std-apsetrmred-description = Acquisition de prestations à l'étranger (art. 45 LTVA), taux réduit ; impôt préalable déduit sur charges (chiffre 400)
+vat-code-std-apsetri = Impôt sur les acquisitions, investissements, taux normal
+vat-code-std-apsetri-description = Acquisition de prestations à l'étranger (art. 45 LTVA), taux normal ; impôt préalable déduit sur investissements et autres charges d'exploitation (chiffre 405)
+vat-code-std-apsetrired = Impôt sur les acquisitions, investissements, taux réduit
+vat-code-std-apsetrired-description = Acquisition de prestations à l'étranger (art. 45 LTVA), taux réduit ; impôt préalable déduit sur investissements et autres charges d'exploitation (chiffre 405)
 vat-code-std-ipm = Impôt préalable — matériel et prestations
 vat-code-std-ipm-description = Matériel et prestations, taux normal
 vat-code-std-ipmred = Impôt préalable — matériel et prestations (taux réduit)
@@ -5388,3 +5393,7 @@ vat-form-warning-box-unresolved = Chiffre du formulaire non résolu
 vat-form-warning-rate-missing-at-date = Aucun taux de la catégorie à la date de la ligne
 vat-form-warning-tax-on-untaxed-code = Ligne de TVA sur un code sans impôt
 vat-form-warning-line-outside-registration = Ligne de TVA d’un jour non inscrit au registre
+
+# Story 83-4a (Epic 83) — chiffre d’une acquisition (dette à la date, déduction au 400 ou au 405).
+vat-codes-form-box-acquisition = { $box } aujourd’hui, déduction au { $deduction }
+vat-codes-form-box-acquisition-by-rate = chiffre déduit du taux à la date, déduction au { $deduction }

@@ -4832,7 +4832,8 @@ layout-role-consultation = Consultazione
 
 ## Story tva1-1a (Epic TVA-1, #394) — codici IVA: denominazioni del set
 ## svizzero, aliquote 2018-2023, registro di audit, rifiuti dell'API.
-## Story 81-1c — il set definitivo di ventisette codici leggibili : nome e descrizione.
+## Story 81-1c — il set definitivo di codici leggibili : nome e descrizione.
+## Story 83-4a — ventinove codici: due famiglie dell'imposta sull'acquisto (APSETRM*, APSETRI*).
 vat-code-std-tva = Vendite all'aliquota normale
 vat-code-std-tva-description = Forniture e prestazioni all'aliquota normale
 vat-code-std-tvared = Vendite all'aliquota ridotta
@@ -4859,10 +4860,14 @@ vat-code-std-exclu = Prestazione esclusa senza opzione
 vat-code-std-exclu-description = Prestazioni escluse senza opzione (art. 21 LIVA)
 vat-code-std-divers = Altre deduzioni dalla cifra d'affari
 vat-code-std-divers-description = Altre deduzioni dalla cifra d'affari
-vat-code-std-apsetr = Imposta sull'acquisto, aliquota normale
-vat-code-std-apsetr-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota normale
-vat-code-std-apsetrred = Imposta sull'acquisto, aliquota ridotta
-vat-code-std-apsetrred-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota ridotta
+vat-code-std-apsetrm = Imposta sull'acquisto, costi, aliquota normale
+vat-code-std-apsetrm-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota normale; imposta precedente dedotta su materiale e prestazioni di servizi (cifra 400)
+vat-code-std-apsetrmred = Imposta sull'acquisto, costi, aliquota ridotta
+vat-code-std-apsetrmred-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota ridotta; imposta precedente dedotta su materiale e prestazioni di servizi (cifra 400)
+vat-code-std-apsetri = Imposta sull'acquisto, investimenti, aliquota normale
+vat-code-std-apsetri-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota normale; imposta precedente dedotta su investimenti e altri costi d'esercizio (cifra 405)
+vat-code-std-apsetrired = Imposta sull'acquisto, investimenti, aliquota ridotta
+vat-code-std-apsetrired-description = Acquisto di prestazioni dall'estero (art. 45 LIVA), aliquota ridotta; imposta precedente dedotta su investimenti e altri costi d'esercizio (cifra 405)
 vat-code-std-ipm = Imposta precedente — materiale e prestazioni
 vat-code-std-ipm-description = Materiale e prestazioni di servizi, aliquota normale
 vat-code-std-ipmred = Imposta precedente — materiale e prestazioni (aliquota ridotta)
@@ -5302,3 +5307,7 @@ vat-form-warning-box-unresolved = Cifra del modulo non determinata
 vat-form-warning-rate-missing-at-date = Nessuna aliquota della categoria alla data della riga
 vat-form-warning-tax-on-untaxed-code = Riga IVA su un codice senza imposta
 vat-form-warning-line-outside-registration = Riga IVA di un giorno non iscritto al registro
+
+# Story 83-4a (Epic 83) — cifra di un acquisto (debito alla data, deduzione alla cifra 400 o 405).
+vat-codes-form-box-acquisition = { $box } oggi, deduzione alla cifra { $deduction }
+vat-codes-form-box-acquisition-by-rate = cifra dedotta dall'aliquota alla data, deduzione alla cifra { $deduction }

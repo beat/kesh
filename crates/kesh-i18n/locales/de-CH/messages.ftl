@@ -4831,7 +4831,8 @@ layout-role-consultation = Lesezugriff
 
 ## Story tva1-1a (Epic TVA-1, #394) — MWST-Codes: Bezeichnungen des Schweizer
 ## Satzes, Sätze 2018-2023, Audit-Protokoll, Ablehnungen der API.
-## Story 81-1c — der endgültige Satz von siebenundzwanzig lesbaren Codes : Name und Beschreibung.
+## Story 81-1c — der endgültige Satz lesbarer Codes : Name und Beschreibung.
+## Story 83-4a — neunundzwanzig Codes: zwei Familien der Bezugsteuer (APSETRM*, APSETRI*).
 vat-code-std-tva = Verkäufe zum Normalsatz
 vat-code-std-tva-description = Lieferungen und Leistungen zum Normalsatz
 vat-code-std-tvared = Verkäufe zum reduzierten Satz
@@ -4858,10 +4859,14 @@ vat-code-std-exclu = Ausgenommene Leistung ohne Option
 vat-code-std-exclu-description = Von der Steuer ausgenommene Leistungen ohne Option (Art. 21 MWSTG)
 vat-code-std-divers = Übrige Abzüge vom Umsatz
 vat-code-std-divers-description = Übrige Abzüge vom Umsatz
-vat-code-std-apsetr = Bezugsteuer, Normalsatz
-vat-code-std-apsetr-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), Normalsatz
-vat-code-std-apsetrred = Bezugsteuer, reduzierter Satz
-vat-code-std-apsetrred-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), reduzierter Satz
+vat-code-std-apsetrm = Bezugsteuer, Aufwand, Normalsatz
+vat-code-std-apsetrm-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), Normalsatz; Vorsteuerabzug auf Material- und Dienstleistungsaufwand (Ziffer 400)
+vat-code-std-apsetrmred = Bezugsteuer, Aufwand, reduzierter Satz
+vat-code-std-apsetrmred-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), reduzierter Satz; Vorsteuerabzug auf Material- und Dienstleistungsaufwand (Ziffer 400)
+vat-code-std-apsetri = Bezugsteuer, Investitionen, Normalsatz
+vat-code-std-apsetri-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), Normalsatz; Vorsteuerabzug auf Investitionen und übrigem Betriebsaufwand (Ziffer 405)
+vat-code-std-apsetrired = Bezugsteuer, Investitionen, reduzierter Satz
+vat-code-std-apsetrired-description = Bezug von Leistungen aus dem Ausland (Art. 45 MWSTG), reduzierter Satz; Vorsteuerabzug auf Investitionen und übrigem Betriebsaufwand (Ziffer 405)
 vat-code-std-ipm = Vorsteuer — Material und Dienstleistungen
 vat-code-std-ipm-description = Material- und Dienstleistungsaufwand, Normalsatz
 vat-code-std-ipmred = Vorsteuer — Material und Dienstleistungen (reduzierter Satz)
@@ -5301,3 +5306,7 @@ vat-form-warning-box-unresolved = Ziffer des Formulars nicht bestimmt
 vat-form-warning-rate-missing-at-date = Kein Satz der Kategorie am Datum der Zeile
 vat-form-warning-tax-on-untaxed-code = MWST-Zeile auf einem Code ohne Steuer
 vat-form-warning-line-outside-registration = MWST-Zeile eines nicht eingetragenen Tages
+
+# Story 83-4a (Epic 83) — Ziffer einer Bezugsteuer (Schuld zum Datum, Abzug in Ziffer 400 oder 405).
+vat-codes-form-box-acquisition = heute { $box }, Abzug in Ziffer { $deduction }
+vat-codes-form-box-acquisition-by-rate = aus dem Satz zum Datum abgeleitet, Abzug in Ziffer { $deduction }

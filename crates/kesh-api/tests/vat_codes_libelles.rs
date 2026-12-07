@@ -70,7 +70,8 @@ fn les_cles_du_jeu_sont_celles_du_jeu_definitif() {
         .iter()
         .flat_map(|c| [c.label_key, c.description_key])
         .collect();
-    assert_eq!(attendues.len(), 54);
+    // Deux clés par code : 29 codes depuis la Story 83-4a.
+    assert_eq!(attendues.len(), 58);
     for (locale, _) in LOCALES {
         let cat = catalogue(locale);
         let lues: std::collections::BTreeSet<&str> = cat
