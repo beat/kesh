@@ -1,6 +1,6 @@
 # Story 83-2b — Le formulaire : l'écran du décompte
 
-Status: review
+Status: done
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
 autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, 83-2a à développer). Lignes citées : ce commit.
@@ -809,3 +809,9 @@ gates complets à `76da89a28`) :
   complète `place.sh 1 nextest.sh 2b final3` : 7947 exécutés, 7947 passés, 24 ignorés (le manuel a changé) ; E2E
   `vat-form.spec.ts` : 1 passé. Pas de clippy ni de fmt Rust : aucun fichier Rust touché. Fichiers de production
   touchés : `VatFormScreen.svelte`. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2b-review-p2.md`.
+
+- **Revue de code P3** (2026-12-07, passe ciblée sur le lot des LOW `28a47908c`, modèle A) : 0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 2 LOW — boucle de revue terminée. P3-L1 sans remède (erreur exacte) ; P3-L2 (boutons d'export grisés après
+  un changement de période pendant un export, antérieur et cosmétique) proposé en issue P4. Trend : P1 complète
+  0/0/4/10 → P2 ciblée 0/0/0/5 → P3 ciblée 0/0/0/2. Gate final à `28a47908c` : nextest complète 7947/7947, front.sh
+  vert (Vitest 7509), E2E `vat-form.spec.ts` 1/1. Statut : done.
