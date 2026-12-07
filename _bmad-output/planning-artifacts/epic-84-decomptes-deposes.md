@@ -97,8 +97,8 @@ la story suit dans un epic à part, dans la même release ou la suivante (propos
 s'affichent donc à l'écran du décompte, et deviendront aussi les justificatifs de l'écriture de décompte quand elle
 existera.
 
-**Ordre de développement** : 84-1, 84-2, puis 84-3a dès que 83-5b (route XML) est dans `epic/tva-3-xml` (sinon 84-6a
-passe avant), 84-3b (après 83-2b), 84-4a, 84-4b, 84-5, 84-6a, 84-6b, 84-7. Les fiches se valident en parallèle ; le
+**Ordre de développement** : 84-1, 84-2, puis 84-3a dès que 83-5b (route XML) est dans `epic/tva-3-xml` (84-6a dépend de
+84-3a et ne peut pas passer avant ; arbitrage A10 de l'harmonisation), 84-3b (après 83-2b), 84-4a, 84-4b, 84-5, 84-6a, 84-6b, 84-7. Les fiches se valident en parallèle ; le
 développement va l'un après l'autre (un seul travail lourd sur la station, partagé avec l'Epic 83). Dix stories,
 solde compris ; aucune fiche ne se découpe davantage sans accord de l'orchestrateur.
 
