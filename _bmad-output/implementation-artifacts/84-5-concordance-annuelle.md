@@ -146,8 +146,8 @@ chiffres 500 et 510   d'un delta (de l'année ou d'une période) = `max(payable,
   company_id, year, annual_id)` (84-1, transition `Reopened → Filed`, la quatrième de 84-1, admise seulement au dépôt
   d'une concordance). `reopened_at`, `reopened_by` et `reopen_reason` restent (historique, et borne de 84-2). Leurs
   corrections sont **déclarées par la concordance**, qui fige pour chacune le delta déclaré D_p (`annual.basis`) ;
-  l'audit `vat_return.filed` de la concordance liste les versions regelées (`refiled: [{ return_id, period, revision
-  }]`). La période regelée est **gelée** comme après un rectificatif (sa version courante est `filed`). Kesh le dit
+  l'audit `vat_return.filed` de la concordance liste les versions regelées (`refiled_return_ids: [{ return_id,
+  period, revision, reopened_at, reopen_reason }]`, C-0-17). La période regelée est **gelée** comme après un rectificatif (sa version courante est `filed`). Kesh le dit
   **à la création et au dépôt** (notice `PERIOD_REOPENED`, avec D_p — au dépôt, celui de l'instantané déposé, AC-12.5 : « ces périodes rouvertes sont regelées au dépôt
   de la concordance ; leurs corrections sont déclarées par elle »). Une erreur trouvée ensuite se corrige en rouvrant
   **de nouveau** la période (C-0-12, 84-4a) : `reopened_at > filed_at` de la concordance, donc la concordance ne la
@@ -212,7 +212,7 @@ bases et produit la notice `PERIOD_OUTSIDE_REGISTRATION` (AC-8). Test de table d
    comme un dépôt, 84-3a C-3a-2) ; `corrections`, `nonDeductible` = ceux de `f_annee` filtrés sur les écritures des
    lignes du delta ; champ neuf `annual` (AC-5.4) ; l'en-tête figé `header` (84-3a C-3a-20 : UID, nom, instant de
    génération, texte du 280) n'est **pas** calculé ici (fonction pure) : il est calculé par
-   `entete_fige_de_la_societe` de 84-3a et posé dans l'instantané avant `enregistrer_brouillon_in_tx` (AC-11 étape 8),
+   `entete_fige_de_la_societe` de 84-3a (cinq arguments, C-3a-22 ; ceux de la concordance : AC-11 étape 8, C-5-20) et posé dans l'instantané avant `enregistrer_brouillon_in_tx` (AC-11 étape 8),
    comme pour tout décompte ;
 3. `lignes_du_delta(grand_livre: &[LigneInstantanee], deposees: &[LigneInstantanee]) -> Vec<LigneInstantanee>` : clé
    d'agrégation `(journal_entry_id, account_id, vat_code_id, vat_role, form_box, rate)` — **jamais**
@@ -245,6 +245,10 @@ instantané ne se réécrit pas : le dépôt ne le touche pas) :
    dépôt (AC-12.5) et la notice `ANNUAL_RECONCILIATION_FILED` de 84-4a (AC-15) l'appellent sur l'instantané de la
    concordance ; aucun site ne relit `basis` à la main. Test : période présente avec delta, présente sans delta,
    absente.
+7. `modifiee_depuis_la_concordance(basis: &BaseDeLaConcordance, courante: &VersionResume, reopened_at:
+   Option<NaiveDateTime>, filed_at: NaiveDateTime, period: u32) -> bool` *(validation P4, C-5-21)* : règle de
+   `changedSinceAnnual` ; table : inchangée, regelée au dépôt (statut `filed` contre `reopened` compté),
+   rouverte depuis (`reopened_at > filed_at`), rouverte avant le dépôt puis regelée, rectifiée depuis.
 Tests de propriété (générateur `vat_form_generateur`, feature `test-support`, 83-1a) : (a) `F_Y` calculé sur
 l'entrée de l'année égale `somme_des_instantanes(instantanés des F_p)` sur chaque chiffre **hors 500 et 510** (non
 additifs, § « Le modèle »), ligne par taux et total `taxDue`, `inputTax`, `payable`, `acquisitionBase`,
@@ -349,9 +353,10 @@ du moment compte encore, dans sa colonne `delta`, ce que la concordance a déjà
 écart déclaré pour un écart ouvert. D'où, **quand `annual.filedId` est posé** *(validation P3, C-5-17)* : chaque
 élément de `figures` et `totals.payable` portent `declared` (le delta du chiffre, ou du solde, de l'instantané de la
 concordance déposée ; `null` sans concordance déposée), et chaque élément de `periods` porte `declaredDelta`
-(`delta_declare_de_la_periode`, AC-5.6) et `changedSinceAnnual` (booléen : la version de base de la période n'est
-plus celle que `annual.basis` a comptée — rectificatif ou réouverture depuis la concordance ; son rectificatif reprend
-la période entière, Q-5-6). Kesh ne soustrait rien (une soustraction supposerait tranchée la question Q-5-6) ; l'écran
+(`delta_declare_de_la_periode`, AC-5.6) et `changedSinceAnnual` (booléen, règle de C-5-21 : la version courante de la
+période n'est plus celle que `annual.basis` a comptée — `(returnId, revision)` différents, rectificatif déposé depuis —,
+**ou** elle est `reopened` avec `reopened_at` postérieur à `annual.filedAt`, réouverture depuis la concordance ; son
+rectificatif reprend la période entière, Q-5-6). Kesh ne soustrait rien (une soustraction supposerait tranchée la question Q-5-6) ; l'écran
 montre les deux colonnes et le dit. Lecture sans
 trace (comme `GET …/form`). Tests e2e : année trimestrielle T1–T4 déposées sans écart (`NO_DIFFERENCE`, `ready:
 false`) ; vente ajoutée dans T2 rouvert (delta au chiffre 200, ligne par taux, impôt dû, `PERIOD_REOPENED`, une ligne
@@ -359,7 +364,7 @@ du delta) ; T3 absent (`period_not_filed`, `provisional`) ; T4 avec un brouillon
 avec son id) ; année en cours (`year_not_ended`) ; année en TDFN (`409 VAT_FORM_UNAVAILABLE` `method_not_served`, même
 corps que `…/form`) ; année non réglée (`409`, `year_not_set`) ; `year` absent ou illisible (`400`) ; Consultation et
 clé `read` → `200` ; concordance déposée : `figures[].declared` égal au delta de son instantané, `declared: null`
-avant le dépôt, `changedSinceAnnual` faux puis vrai après la réouverture et le rectificatif de T2.
+avant le dépôt, `changedSinceAnnual` faux (T2 regelée au dépôt comprise), vrai après la réouverture seule de T2 (état d'horloge postérieur au dépôt), toujours vrai après son rectificatif.
 
 **AC-11 — Créer le brouillon : `POST /api/v1/vat-returns` avec `kind = annual`.** Corps `{ year, period: 0, kind:
 "annual", roundPayableTo5ct?: bool }` (l'extracteur de 84-3a ; `kind = annual` avec `period ≠ 0`, ou `period = 0` sans
@@ -387,7 +392,10 @@ testé :
    `period_draft_pending` (le premier rencontré dans cet ordre ; `periods` les liste tous) ;
 7. delta nul → `409 VAT_ANNUAL_RECONCILIATION_NOT_READY`, `reason: no_difference` (C-5-5) ;
 8. **construction commune du brouillon** (DRY, 84-3a C-3a-19 et C-3a-20, arbitrage A3 précisé) : l'en-tête figé est
-   calculé **avant** par `entete_fige_de_la_societe(tx, acces, horloge) -> Result<EnteteFige, AppError>` (84-3a) ;
+   calculé **avant** par `entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280) -> Result<EnteteFige,
+   AppError>` (84-3a, C-3a-22) avec `jour` = **dernier jour assujetti de l'année** (`period.till` de l'instantané, bornes
+   assujetties ; il choisit l'inscription de l'UID, `Internal` si aucune) et `texte_280` = le texte de 83-5b (C-5b-11)
+   composé sur **les lignes du delta au chiffre 280** (C-5-20) ;
    cette story pose ce `header` dans l'instantané qu'elle a calculé (D), puis appelle
    `enregistrer_brouillon_in_tx(tx, acces, horloge, kind /* Annual */, supersedes_id /* None */, instantane, lignes)`
    **livrée par 84-3a** (sur elle repose `creer_brouillon_in_tx`), qui reçoit un instantané portant déjà `header` et
@@ -396,6 +404,8 @@ testé :
    84-3a et ne recopie aucune de ces étapes ;
 9. insertion, faite par `enregistrer_brouillon_in_tx`, au moyen de `create_draft_in_tx(tx, company_id, user_id,
    created_at /* horloge */, Annual, None, &instantane, &lignes_du_delta)` (84-1) ;
+   **C-0-18** : `aujourd_hui` (étapes 3 et 4), `header.generationTime` (étape 8) et `created_at` (étape 9) se lisent
+   à l'horloge **après** les verrous de l'étape 2, dans la transaction, jamais à l'entrée de la requête ;
    audit `vat_return.created`, `details: { year, period: 0, kind: "annual", revision: 1, period_start, period_end,
    method, periodicity, consideration, rounding_5ct, lines, basis: [{ period, return_id, revision, status }], notices:
    [codes] }` ; commit. Réponse `201` : le décompte (forme de `GET /{id}`, AC-13) et `notices`.
@@ -430,7 +440,8 @@ rouvert corrigé) : `kind = annual`, `period = 0`, bornes 1.1–31.12, `figures`
    (la fonction `ecarts(&instantane, &lignes_figees, &recalcule, &lignes_recalculees, &EnteteActuel)` de 84-3a, AC-10
    de 84-3a, appelée **telle quelle** : `recalcule` = l'instantané D recalculé — déjà un `InstantaneDecompte`, aucune
    conversion, l'en-tête de l'instantané y étant posé comme 84-3a le prescrit, l'en-tête se comparant à part par
-   `EnteteActuel` —, `lignes_recalculees` = les lignes du delta recalculées, `lignes_figees` = les lignes du
+   `EnteteActuel`, dont l'UID se lit au `jour` = dernier jour assujetti du **recalcul** (`period.till` de l'instantané
+   recalculé ; sans recalcul, `header.uid` n'est pas comparé, 84-3a C-3a-22) —, `lignes_recalculees` = les lignes du delta recalculées, `lignes_figees` = les lignes du
    brouillon ; **et** `settingsChanged` ci-dessus ; **et** l'ensemble `(period, returnId, revision)` des bases ; **et** un recalcul qui rend désormais
    `period_draft_pending` ou `period_not_filed` ; **et** un recalcul qui refuse, `409 VAT_FORM_UNAVAILABLE`) → `409
    VAT_RETURN_STALE`, **`acknowledgeable: true`** (l'accusé est **toujours** possible, comme 84-3a après C-0-15 : le
@@ -448,19 +459,26 @@ rouvert corrigé) : `kind = annual`, `period = 0`, bornes 1.1–31.12, `figures`
    (`version + 1` ; `reopened_at`, `reopened_by`, `reopen_reason`, `filed_at`, `filed_by` inchangés) ; audit
    `vat_return.filed`, `details` (snake_case) enrichis de `{ kind: "annual", irreversible_acknowledged: true, basis:
    [{ period, return_id, revision, status }], notices,
-   stale_acknowledged, ecarts (si périmé accusé), basis_changed, refiled: [{ return_id, period, revision }] }`
-   (`refiled` vide si aucune période n'était rouverte ; aucune entrée d'audit par version regelée) —
+   stale_acknowledged, ecarts (si périmé accusé), basis_changed, refiled_return_ids: [{ return_id, period, revision,
+   reopened_at, reopen_reason }] }` (C-0-17 : `reopened_at` et `reopen_reason` lus sur les versions rendues par
+   `mark_reopened_refiled_in_tx` ; la liste est vide si aucune période n'était rouverte ; aucune entrée d'audit par
+   version regelée) —
    l'avertissement « rectificatif probable » (84-3b : `staleAcknowledged: true`) est ainsi écrit à l'audit ; la
    réponse porte `notices`. **Source des notices au dépôt** *(validation P3)* : `PERIOD_REOPENED` liste **les versions
    rendues par `mark_reopened_refiled_in_tx`** (non la liste `reopened` d'un calcul), et son `declaredDelta` par
    période est lu dans **l'instantané déposé** (`annual.basis`, par `delta_declare_de_la_periode`, AC-5.6) — ce qui a
    été envoyé au portail, jamais le D_p du recalcul, qui diffère quand le périmé est accusé ; tableau vide pour une
-   période rouverte après la création du brouillon (absente de `annual.reopenedPeriods`, ses corrections éventuelles
-   n'étant pas dans l'instantané : l'avertissement « rectificatif probable » du périmé le dit). Les autres notices
+   période rouverte après la création du brouillon (son D_p de l'instantané est nul : elle était alors `filed` et
+   gelée, absente de `annual.reopenedPeriods` ; ses corrections éventuelles ne sont pas dans l'instantané :
+   l'avertissement « rectificatif probable » du périmé le dit). Les autres notices
    (`FISCAL_YEAR_OPEN`, délais, `PORTAL_IMPORT_UNCONFIRMED`…) viennent du recalcul ; l'audit écrit les mêmes codes.
-   `filed_at` de la concordance est l'instant de l'horloge lu **après** `lock_for_filing_in_tx` : avec le même ordre
-   à la réouverture (À reprendre de 84-4a), la borne `reopened_at > filed_at` de 84-2 suit l'ordre réel des deux
-   gestes, que les verrous sérialisent. Les périodes
+   `filed_at` de la concordance est l'instant de l'horloge lu **après** `lock_for_filing_in_tx` (C-0-18, qui vaut
+   pour tout instant d'un geste de statut) : la borne `reopened_at > filed_at` de 84-2 suit alors l'ordre réel des
+   gestes, que les verrous sérialisent — une période rouverte avant le dépôt a un `reopened_at` antérieur à son
+   `filed_at`, donc regelée **et** gelée ; avec un instant lu avant les verrous, elle serait regelée sans être gelée.
+   Pour la réouverture qui suit, 84-4a (C-4a-16, AC-4) lit son instant après ses verrous **et** porte `reopened_at` à
+   `filed_at` + 1 ms si l'instant lu ne dépasse pas celui de la concordance : cette story n'a rien à y reprendre, elle
+   le teste (AC-16 (1), AC-17 (a)). Les périodes
    regelées sont gelées comme après un rectificatif (C-0-16 ; remplace « une période `reopened` le reste » de C-5-15).
 Réponse de 84-3a (`booksLock` : `proposedThrough` = 31.12.Y si les conditions de 84-3a AC-11 tiennent ; aucune
 période de l'année ne reste `reopened` après le dépôt (C-0-16), si bien qu'une période rouverte ne rend plus
@@ -480,7 +498,7 @@ chemin ne demande aucun accusé (non-régression) ; **regel (C-0-16)** : T2 rouv
 version de T2 est `filed` (`version` + 1, `reopened_at` et `reopen_reason` inchangés ; ligne comparée colonne par
 colonne avant et après, hors `status`, `version`, `updated_at` : `figures`, `xml_sha256`, `filed_at`, `filed_by`
 intacts, et ses `vat_return_lines` intactes — un décompte déposé ne se réécrit jamais), l'audit `vat_return.filed` de
-la concordance porte `refiled: [{ return_id, period: 2, revision }]`, la réponse la notice `PERIOD_REOPENED` avec le
+la concordance porte `refiled_return_ids: [{ return_id, period: 2, revision, reopened_at, reopen_reason }]` (valeurs égales à celles de la version de T2), la réponse la notice `PERIOD_REOPENED` avec le
 `declaredDelta` de l'instantané ; T3 rouvert **après** la création du brouillon et corrigé, dépôt périmé accusé →
 T3 listée à `PERIOD_REOPENED` avec `declaredDelta: []` (instantané), non le delta recalculé ; un échec
 après `mark_filed_in_tx` (injecté) annule aussi la regel (même transaction) ; `DELETE /{id}` de la concordance
@@ -532,12 +550,19 @@ elle-même (`409 VAT_RETURN_NOT_REOPENABLE`, `annual_not_correctable`).
 concordance contre réouverture d'une période de l'année : l'un gagne ; si la réouverture gagne, le dépôt rend `409
 VAT_RETURN_STALE` ou passe selon que l'instantané a changé (il ne change pas : la base rouverte garde son instantané —
 le dépôt passe, notice `PERIOD_REOPENED`, et **la période rouverte est regelée** par lui, C-0-16 : `filed` après
-coup, listée à `refiled`) ; si le dépôt gagne, la réouverture passe avec la notice `ANNUAL_RECONCILIATION_FILED`
+coup, listée à `refiled_return_ids`) ; si le dépôt gagne, la réouverture passe avec la notice `ANNUAL_RECONCILIATION_FILED`
 (scénario porté de 84-4a AC-17 (4), réécrit par C-0-12) et la période reste `reopened` (`reopened_at > filed_at`) —
-ce que garantit l'instant de chaque geste lu **après** ses verrous (AC-12.5 pour le dépôt, À reprendre de 84-4a pour
-la réouverture) ; le test fait avancer l'horloge entre les deux gestes (deux états `avec_horloge`, la réouverture sur
-un instant strictement postérieur), et un cas témoin à instants **égaux** constate que la borne est stricte (période
-gelée par la concordance) *(validation P3)* ;
+ce que garantit l'instant de chaque geste lu **après** ses verrous (C-0-18 : AC-12.5 pour le dépôt, C-4a-16 de 84-4a
+pour la réouverture) ; **les instants suivent l'ordre des verrous, non celui du lancement** *(validation P4)* : le
+geste qui prend les verrous en second porte l'instant le plus tardif. Le test impose l'ordre par une transaction qui
+tient la sentinelle (patron `attendre_une_requete_en_cours`) et donne à chaque geste son état `avec_horloge` en
+conséquence — **réouverture gagnante : instant du dépôt postérieur à celui de la réouverture** (période regelée et
+gelée, `reopened_at < filed_at`) ; **dépôt gagnant : instant de la réouverture postérieur** (`reopened_at >
+filed_at`). Donner à la réouverture un instant postérieur dans la première branche ferait naître une période regelée
+et non gelée : un artefact du test, non du produit. Cas témoin à instants **égaux** (concordance déposée, réouverture
+sous la même horloge arrêtée) : `reopened_at = filed_at` + 1 ms (84-4a AC-4), la période est écrivable. Une horloge
+**avancée par le test** (`Arc<Mutex<…>>`, aide de `tests/common/`) pendant que le geste attend ses verrous rend
+visible l'instant lu avant ou après eux : mutation 20 ;
 (2) dépôt de la concordance contre création d'un brouillon rectificatif d'une période rouverte : si le brouillon
 gagne, le dépôt rend `409 VAT_RETURN_STALE` (`blocking: [period_draft_pending]`, `acknowledgeable: true`, C-0-15 ;
 avec l'accusé il passe) ; si le dépôt gagne, la période est regelée (C-0-16) et la création du brouillon rend
@@ -551,9 +576,9 @@ dépôt : `PUT` d'une écriture d'une ligne du delta datée d'une période non r
 codée créée à une date d'une période non rouverte de l'année → `409 VAT_PERIOD_FILED` (84-2) ; une période
 **rouverte avant le dépôt** est `filed` après lui (C-0-16) et **gelée** : ligne codée à sa date → `409
 VAT_PERIOD_FILED`, `PUT` d'une écriture de ses lignes → `409 VAT_RETURN_FROZEN` ; **rouverte de nouveau** ensuite
-(C-0-12, `reopened_at > filed_at` de la concordance — réouverture faite sur un état dont l'horloge est **postérieure**
-à celle du dépôt : sous une horloge arrêtée, les deux instants seraient égaux et la borne stricte garderait le gel),
-elle accepte la ligne codée et la modification d'une écriture
+(C-0-12, `reopened_at > filed_at` de la concordance — par un état d'horloge **postérieure** à celle du dépôt, et de
+même sous la **même** horloge arrêtée : 84-4a porte alors `reopened_at` à `filed_at` + 1 ms, la période n'est donc pas
+gardée gelée par l'égalité des instants), elle accepte la ligne codée et la modification d'une écriture
 datée de cette période, même comptée par la concordance (règle de 84-2), et son rectificatif rend
 `ANNUAL_RECONCILIATION_FILED` avec `declaredDelta` ; (b) F_p
 de l'AC-3 = `…/form` pour chaque période ; (c) **mutation prescrite** : faire lire au recalcul du **dépôt** le grand
@@ -598,7 +623,7 @@ dans l'ordre :
    d'impression, chiffres et montants seuls), modèle de la saisie manuelle au portail (`PORTAL_IMPORT_UNCONFIRMED`,
    C-5-18) ; **concordance déposée** (C-5-17) : une colonne *Déclaré par la concordance* (`declared`) s'ajoute, avec la
    phrase « La différence se lit contre la dernière version déposée de chaque période ; la concordance a déjà déclaré
-   la colonne « Déclaré ». Une période rectifiée depuis la concordance (repérée) reprend la période entière. » et, par
+   la colonne « Déclaré par la concordance ». Une période rectifiée depuis la concordance (repérée) reprend la période entière. » et, par
    période, la mention *modifiée depuis la concordance* quand `changedSinceAnnual` ;
 5. **les différences par période** (repliées) : pour chaque période, sa version de base (révision, statut, *rouverte*)
    et ses chiffres non nuls ;
@@ -727,9 +752,10 @@ ajoutés à la liste des gestes s'il en tient une, compteurs recomptés. Le prom
       `ANNUAL_RECONCILIATION_FILED` porte-t-elle `{ year, annualReturnId, filedAt, declaredDelta }` sans
       `reopenedBeforeFiling` (84-4a, A2) ? `VatReturnFileDialog` accepte-t-il un texte d'étape 1, une case et un champ
       de corps de plus (AC-22) ? le repère `<!-- 84-6b : pièces (concordance) -->` (ou le panneau de 84-6b) est-il en
-      place ? le chemin commun du dépôt (84-3a) et la réouverture (84-4a) lisent-ils l'instant **après** leurs verrous
-      (AC-12.5, AC-16 (1)) ? sinon, la concordance le fait pour son dépôt (instant lu après `lock_for_filing_in_tx`) et
-      l'écart de 84-4a est signalé à l'orchestrateur (constat, aucun arrêt) ; `ecarts` de 84-3a prend-elle bien deux
+      place ? le chemin commun du dépôt (84-3a, C-3a-7, qui ne le dit pas encore) lit-il `filed_at` **après**
+      `lock_for_filing_in_tx` (C-0-18 ; AC-12.5) et la réouverture (84-4a, C-4a-16) porte-t-elle `reopened_at` à
+      `filed_at` + 1 ms quand l'instant lu ne dépasse pas celui de la concordance (AC-4 de 84-4a) ? sinon, la
+      concordance le fait pour son dépôt et l'écart est signalé à l'orchestrateur (constat, aucun arrêt) ; `ecarts` de 84-3a prend-elle bien deux
       `InstantaneDecompte` (AC-12.4) ?
 - [ ] **T1 — Tests d'abord**, rouges sans le code : `vat_annual_tests.rs` (AC-2 à AC-8), `vat_annual_e2e.rs` (AC-10 à
       AC-19), Vitest et E2E (AC-23), garde de source (AC-20).
@@ -768,7 +794,7 @@ companies FOR UPDATE ; vat_years (company, Y) FOR UPDATE   (helpers de creer_bro
                                                      versions de la période 0 : create_draft_in_tx, rang 4)
 c = concordance_annuelle_sur(&mut *tx, acces, aujourd_hui, Y, round_5ct)   // une lecture du grand livre, F_Y, F_p, bases
 refus : year_not_ended → déjà déposée / brouillon → not_ready (period_not_filed, period_draft_pending) → no_difference
-header = entete_fige_de_la_societe(tx, acces, horloge) ; c.instantane.header = header   (84-3a, arbitrage A3)
+header = entete_fige_de_la_societe(tx, acces, horloge, dernier jour assujetti de l'année, texte du 280 des lignes du delta) ; c.instantane.header = header   (84-3a, C-3a-22, arbitrage A3 ; instants lus ici, après les verrous, C-0-18)
 enregistrer_brouillon_in_tx(tx, acces, horloge, Annual, None, c.instantane, c.lignes)   (84-3a)
     → XML d'essai type 3 → 409/422 ; 84-1 create_draft_in_tx(created_at, Annual, None, …)
 audit vat_return.created ; commit
@@ -782,7 +808,7 @@ contrôles : statut, version, acknowledgeIrreversible, réglage (settingsChanged
            périmé (C-0-15) ; filed_at = horloge lue ici, après les verrous
 mark_filed_in_tx(tx, company_id, id, user_id, filed_at, xml_sha256)
 mark_reopened_refiled_in_tx(tx, company_id, year, id) → versions regelées   (84-1, C-0-16 ; aucun verrou neuf)
-audit vat_return.filed (… refiled: [{ return_id, period, revision }]) ; commit
+audit vat_return.filed (… refiled_return_ids: [{ return_id, period, revision, reopened_at, reopen_reason }]) ; commit
 ```
 La vue de lecture de la transaction s'ouvre à sa première lecture non verrouillante, qui suit les verrous : une
 écriture commise avant eux est vue (même raisonnement que 84-3a, « Séquence du dépôt »).
@@ -817,7 +843,10 @@ La vue de lecture de la transaction s'ouvre à sa première lecture non verrouil
 - `kesh-core` : AC-2 à AC-8 (tables, propriétés, cas écrits).
 - `kesh-api/tests/vat_annual_e2e.rs` : AC-9 à AC-19 ; horloge arrêtée par `common::horloge::avec_horloge` — ⚠️ tout
   scénario « réouverture après le dépôt de la concordance » (AC-15, AC-16 (1), AC-17 (a)) prend un **second** état
-  `avec_horloge` sur un instant postérieur pour la réouverture (la borne `reopened_at > filed_at` est stricte) ; bases
+  `avec_horloge` sur un instant postérieur pour la réouverture (la borne `reopened_at > filed_at` est stricte ; sous
+  la même horloge, 84-4a porte `reopened_at` à `filed_at` + 1 ms, un cas témoin le constate) ; l'ordre des instants
+  suit celui des verrous (AC-16 (1)) ; l'aide `horloge_avancee` (instant modifiable par le test, `tests/common/`)
+  sert la mutation 20 ; bases
   `#[sqlx::test]` sur le squash (84-1) ; fixtures : réglage effectif convenu, inscription suisse valide, jeu suisse par
   la route d'installation (noms de codes admis dans les tests seulement).
 - Frontend : AC-23.
@@ -840,13 +869,15 @@ La vue de lecture de la transaction s'ouvre à sa première lecture non verrouil
 11. `delais_de_correction` compte depuis la fin de l'année civile au lieu de l'exercice → AC-7 (exercice juillet–juin)
     rougit.
 15. Le dépôt de la concordance oublie la regel (`mark_reopened_refiled_in_tx` non appelée) → AC-12 (regel : T2
-    `filed`, `refiled`) et AC-17 (a) (période rouverte avant le dépôt gelée après lui) rougissent.
+    `filed`, `refiled_return_ids`) et AC-17 (a) (période rouverte avant le dépôt gelée après lui) rougissent.
 16. La regel hors de la transaction du dépôt (après le commit) → AC-12 (échec injecté après `mark_filed_in_tx`)
     rougit.
 17. `ANNUAL_RECONCILIATION_FILED` sans `declaredDelta` après une nouvelle réouverture d'une période regelée → AC-15
     rougit.
 18. Le `declaredDelta` de `PERIOD_REOPENED` au dépôt tiré du recalcul au lieu de l'instantané → AC-12 (T3 rouvert après
     la création, périmé accusé) rougit.
+20. Le `filed_at` du dépôt lu **avant** `lock_for_filing_in_tx` → AC-16 (1) (réouverture gagnante, horloge avancée
+    pendant l'attente des verrous : période regelée et non gelée) rougit.
 19. Le recalcul du dépôt fait à l'arrondi du réglage au lieu de celui de l'instantané → un test AC-12 (brouillon
     préparé sans arrondi aux 5 ct sur une année qui l'a, grand livre inchangé : dépôt sans périmé) rougit.
 
@@ -990,7 +1021,8 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   l'epic, arbitrage A1 : au dépôt, dans la même transaction, les versions de l'année encore `reopened` repassent
   `filed` — séquence `lock_for_filing_in_tx` (rang 4 = toutes les versions de l'année) → contrôles →
   `mark_filed_in_tx` → `mark_reopened_refiled_in_tx(tx, company_id, year, annual_id)`, transition `Reopened → Filed`
-  livrée par 84-1 ; `reopened_at`, `reopen_reason` restent ; audit `refiled: [{ return_id, period, revision }]` ;
+  livrée par 84-1 ; `reopened_at`, `reopen_reason` restent ; audit `refiled_return_ids: [{ return_id, period, revision,
+  reopened_at, reopen_reason }]` (forme fixée ensuite par C-0-17) ;
   la période regelée est gelée comme après un rectificatif ; notice `PERIOD_REOPENED` : « ces périodes rouvertes sont
   regelées au dépôt de la concordance ; leurs corrections sont déclarées par elle ». Une correction ultérieure passe
   par une nouvelle réouverture, dont le rectificatif porte `ANNUAL_RECONCILIATION_FILED { year, annualReturnId,
@@ -1014,13 +1046,27 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   rapport de plus, hors de la taille de la story) : le tableau de la section, imprimable, en tient lieu, et la notice
   `PORTAL_IMPORT_UNCONFIRMED` le dit. Alternative : un PDF du delta au format du formulaire (`kesh-report`) ; à
   ouvrir en issue par l'orchestrateur si le portail refuse le type 3 à l'usage. Réversible.
-- **C-5-19 — La regel s'écrit à l'audit de la concordance seule** *(validation P3, constat)*. Conformément à la table
-  des interfaces (§ 5, « dépôt »), `refiled: [{ return_id, period, revision }]` figure dans les `details` de
-  `vat_return.filed` de la concordance et aucune action d'audit neuve n'est ajoutée (le fichier d'epic n'en déclare
-  pas) ; une recherche d'audit par l'entité de la version regelée ne la trouve donc pas sous son propre id. Le
-  détail `GET /{id}` de la version regelée garde `reopenedAt` et `reopenReason` avec `status = filed`, ce qui la
-  signale. Alternative : une entrée `vat_return.filed` par version regelée (même action, `details.refiled_by_annual`)
-  — à décider par l'orchestrateur si la piste par entité est voulue. Réversible.
+- **C-5-19 — La regel s'écrit à l'audit de la concordance seule** *(validation P3, constat ; tranché par C-0-17 de
+  l'orchestrateur, validation P4)*. `refiled_return_ids: [{ return_id, period, revision, reopened_at, reopen_reason }]`
+  figure dans les `details` de `vat_return.filed` de la concordance, et aucune action d'audit neuve n'est ajoutée (le
+  fichier d'epic n'en déclare pas : un seul geste, une seule entrée) ; une recherche d'audit par l'entité de la
+  version regelée ne la trouve donc pas sous son propre id. Le détail `GET /{id}` de la version regelée garde
+  `reopenedAt` et `reopenReason` avec `status = filed`, ce qui la signale. Réversible.
+- **C-5-20 — En-tête figé de la concordance : le jour et le texte du 280** *(validation P4)*. C-3a-22 fait de
+  `entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280)` une fonction à cinq arguments et laisse à 84-5 de
+  dire `jour` et `texte_280` (« le texte qu'elle décide, `None` admis »). `jour` = le dernier jour assujetti de l'année
+  (`period.till` de l'instantané : l'UID est celui de l'inscription qui couvre ce jour, comme pour une période). `texte_280`
+  = la fonction de texte de 83-5b (C-5b-11 : libellés distincts des codes, triés, joints par `; `, 50 caractères)
+  appliquée aux **lignes du delta** au chiffre 280, `None` si le delta du 280 est nul ; la crate admet un texte de
+  0 à 50 caractères (`checks.rs:297-298`). T0 lit la signature de cette fonction (si elle ne prend que le formulaire et
+  son entrée, on lui passe une entrée réduite aux lignes du delta). Alternative : toujours `None` ; écartée (le portail
+  verrait un chiffre 280 sans texte). Réversible.
+- **C-5-21 — `changedSinceAnnual`** *(validation P4)*. La version de base d'une période ne change pas à la seule
+  réouverture (même `returnId`, même `revision`, statut `reopened`), et comparer le statut ferait croire changée une
+  période regelée au dépôt (`annual.basis` porte le statut compté, `reopened`, alors qu'elle est devenue `filed`).
+  Règle : `(returnId, revision)` ≠ ceux de `annual.basis` **ou** (`status = reopened` **et** `reopened_at >
+  annual.filedAt`). Fonction pure de `vat_annual.rs`, testée sur : inchangée, regelée au dépôt, rouverte depuis,
+  rouverte puis rectifiée. Réversible (champ de lecture).
 - **Q-5-1 — Période rouverte et concordance.** Corriger l'erreur dans la période rouverte et la déclarer par la
   concordance, sans rectificatif (conception § 4), ou exiger le rectificatif d'abord (84-4a D-4) ? **Suivi : la
   conception** (admis, notice `PERIOD_REOPENED`).
@@ -1192,3 +1238,32 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   `hors des périodes rouvertes`, `declaredDelta` greppées sur toute la fiche. Signal de splitting : sévérité en baisse
   (P1 1 H, P2 2 H, P3 0 H), aucun nouveau signal ; celui de taille reste déclaré. Statut laissé `drafted` (des MEDIUM
   ont été rendus : passe suivante requise).
+- 2026-12-07 — **Validation P4 (ciblée sur la P3)** — passe ciblée, modèle C : **0 CRITICAL, 0 HIGH, 5 MEDIUM, 3 LOW**
+  avant remédiation. Origines : M1 et M2 de la remédiation M2 de la P3 (recyclage : la borne d'égalité et les tests
+  d'horloge, relus contre 84-4a C-4a-16 postérieure) ; M3 du registre (C-0-17, non encore appliquée) ; M4 de la
+  remédiation M6 de la P1 (recyclage : la signature à cinq arguments de 84-3a C-3a-22 n'était pas reprise) ; M5 de la
+  remédiation M4 de la P3 (recyclage : `changedSinceAnnual` mal défini). Lignes lues au code (tête `5c6277cfe`) :
+  `vat_form.rs:287, 300, 319, 924, 949, 993-1000, 1064-1070` ; `tests/common/horloge.rs:15` ; `checks.rs:68, 297-298` ;
+  `vat_settings.rs:161` ; `fiscal_years.rs:1293` ; `formulaire_tva.rs:112` ; `i18n-keys.test.ts:1606` — justes ; fiches
+  lues : 84-3a (C-3a-7, C-3a-22, AC-4, AC-9, AC-10, liste `periods[].filing`), 84-4a (AC-4, AC-5, C-4a-16), 84-1
+  (tableau de l'AC-7), 83-5b (C-5b-10, C-5b-11), registre (C-0-17, C-0-18). Remédiés dans la fiche :
+  **M1** l'égalité des instants ne garde pas le gel : 84-4a (C-4a-16, AC-4) porte `reopened_at` à `filed_at` + 1 ms ; la
+  fiche prescrivait un cas témoin « période gelée à instants égaux », qui rougirait → AC-12.5, AC-16 (1), AC-17 (a),
+  Tests prescrits, T0 (plus d'« À reprendre de 84-4a »). **M2** deux états `avec_horloge` à instants fixes ne
+  modélisent pas l'ordre des verrous (réouverture gagnante avec un instant postérieur : période regelée et non gelée,
+  artefact) et ne distinguent pas un instant lu avant ou après les verrous → les instants suivent l'ordre des verrous,
+  horloge avancée par le test, mutation 20 (AC-16 (1), Tests prescrits). **M3** C-0-17 : `refiled_return_ids: [{
+  return_id, period, revision, reopened_at, reopen_reason }]` à tous les sites vivants, C-5-19 tranché. **M4**
+  `entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280)` : `jour` et texte du 280 de la concordance non dits,
+  jour de l'UID de `EnteteActuel` non dit → AC-5.2, AC-11 étape 8, AC-12.4, séquence, C-5-20. **M5**
+  `changedSinceAnnual` : ni la réouverture seule ni la regel ne changent `(returnId, revision)`, et le statut compté
+  est `reopened` → règle C-5-21, fonction pure (AC-5.7), AC-10 et test. LOW remédiés : C-0-18 aux instants de la
+  création (`aujourd_hui`, `generationTime`, `created_at`, AC-11) ; libellé de colonne de la phrase de l'AC-21 ;
+  justification du tableau vide de `PERIOD_REOPENED` (D_p nul, non seulement « absente de `reopenedPeriods` »).
+  Propagation : valeurs `refiled`, `refiled_return_ids`, `entete_fige_de_la_societe`, `avec_horloge`, `À reprendre de
+  84-4a`, `égaux`, `changedSinceAnnual`, `Déclaré` greppées sur toute la fiche. À reprendre ailleurs : 84-3a (C-3a-7,
+  AC-9 étape 7 : `filed_at` lu après `lock_for_filing_in_tx`, C-0-18 ; C-3a-22 : `jour` et `texte_280` de la
+  concordance fixés par 84-5, C-5-20) ; 84-4a (C-0-17 : le `declared_delta` de `vat_return.reopened` reste d'elle) ;
+  orchestrateur : C-5-20, C-5-21 au registre. Signal de splitting : sévérité en baisse puis plateau (P3 5 M, P4 5 M,
+  tous de recyclage mais distincts), aucun nouveau signal ; celui de taille reste déclaré. Statut laissé `drafted`
+  (des MEDIUM ont été rendus : passe suivante requise).
