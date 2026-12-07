@@ -82,7 +82,7 @@ Les choix de chaque story (numérotés `C-82-<story>-<k>`) sont écrits dans sa 
 questions produit », avec leur réversibilité ; ils ne sont pas recopiés ici pour qu'il n'en existe qu'une source.
 Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attributs-de-ligne.md`, `82-2a-…`, `82-2b-…`,
 `82-3-recodage-defauts-application.md`, `82-3a-…`, `82-3b-…`, `82-3c-…`, `82-4-recodage-appariement-tva.md`,
-`82-4a-…`, `82-4b-…`, `82-5-prestataires-regles-codes.md`, `82-5a-…`, `82-5b-…`.
+`82-4a-…`, `82-4b-…`, `82-5-prestataires-regles-codes.md`, `82-5a-…`, `82-5b-…`, `82-6-solde.md`.
 
 #### Choix de développement de la 82-3a (2026-12-05, agent de développement)
 
@@ -339,6 +339,34 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   n'empêche pas la paire d'un autre ensemble concordant.
 - **C-82-4a-21** — `tva_attendue` existait déjà (81-4b) : réemployée ; seule `tolerance_tva` est extraite, et
   l'avertissement réécrit sur elle (C-82-4a-3).
+
+#### Choix de développement de la 82-6 (2026-12-07, agent de développement)
+
+- **C-82-6-5** — `VatAssistant.svelte` lit `invoicedVatHiddenCause` (une seule évaluation, d'où l'avis et
+  `invoicedShown = cause === null`) ; `invoicedVatOffered` reste exportée, réécrite sur elle (AC-3.1), et garde ses
+  tests, sans appelant de production. Alternative : appeler les deux fonctions dans le composant. Sans effet sur le
+  comportement ; réversible.
+- **C-82-6-6** — `avisDuStatut(vat, nonChoisi)` délègue à une fonction jumelle `avisDuStatutNonChoisi` (trois textes)
+  plutôt que d'entrelacer les deux jeux de textes dans une seule fonction. Sans effet sur le comportement.
+- **C-82-6-7** — E2E de l'AC-2 : l'état « liste en vol » se tient en retenant la réponse de `GET /vat-settings`
+  (`page.route` … `route.fallback()`), codes et inscriptions arrivant ensemble (`ProviderReviewPage.svelte:316-326`) ;
+  capture prise dans cet état. Sans effet sur le produit.
+- **C-82-6-8** — L'avis de l'AC-3 prend le style des avis de la revue des prestataires (bordure et fond ambrés,
+  `role="status"`), à la place du champ masqué. Réversible : une classe.
+
+#### Choix de la revue de code P1 de la 82-6 (2026-12-07, agent de remédiation)
+
+- **C-82-6-9** — L1 : `invoicedVatOffered`, sans appelant de production, est retirée ; ses cas passent au test de
+  `invoicedVatHiddenCause` (`null` = offerte). Remplace la seconde moitié de C-82-6-5. Sans effet sur le comportement ;
+  réversible.
+- **C-82-6-10** — L4 : en forme `proposal-unchosen`, code absent de la liste **lue** (impossible à choisir), l'avis du
+  statut (« ce code serait refusé tant que… ») ne se dit plus ; seul reste « non offert ; rechargez la revue ».
+  Liste en vol : il se dit (le code peut devenir offert). Alternative écartée : trois textes de plus sans la clause
+  « serait refusé » (douze traductions pour une information sans effet : un code non offert n'est pas écrit, et
+  l'avis sur le taux ou le compte n'influe pas sur l'issue ; revue P2, L-P2-2). Écart à la
+  lettre de l'AC-1.4, qui gardait l'avis en tête. Réversible : une condition.
+- **C-82-6-11** — L5 : la région `role="status"` de l'avis de l'Assistant TVA est montée vide avec le panneau, et
+  sort du flux de la grille tant qu'elle est vide (`sr-only`) ; l'avis s'y insère. Réversible.
 
 ## Questions produit
 

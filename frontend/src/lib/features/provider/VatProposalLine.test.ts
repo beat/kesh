@@ -206,6 +206,9 @@ describe('VatProposalLine — impôt préalable calculé (explicitChoiceRequired
 		expect(texte(r)).not.toMatch(/déductible\s+CHF/);
 		expect(texte(r)).toContain(avis);
 		expect(texte(r)).toContain('à comparer à la pièce');
+		// Story 82-6 (AC-1) : sans choix, l'achat s'écrit sans code TVA — rien n'est refusé.
+		expect(texte(r)).not.toContain('sera refusée');
+		expect(texte(r)).toContain('s’écrit sans code TVA');
 	});
 
 	// Revue de code P1 (L1) : liste des codes en vol — rien n'invite à recharger.
@@ -214,6 +217,13 @@ describe('VatProposalLine — impôt préalable calculé (explicitChoiceRequired
 		expect(texte(r)).not.toContain('n’est pas offert');
 		expect(texte(r)).not.toContain('rechargez');
 		expect(texte(r)).toContain('à comparer à la pièce');
+		// Story 82-6 (AC-2) : aucune invitation à choisir un code pas encore offert ; l'avis dit que
+		// la liste se charge.
+		expect(texte(r)).not.toContain('choisissez ce code');
+		expect(texte(r)).not.toContain('n’est écrite que si vous choisissez');
+		const avis = r.getAllByTestId('p-1-notice');
+		expect(avis[avis.length - 1].getAttribute('role')).toBe('status');
+		expect(avis[avis.length - 1].textContent).toContain('se charge');
 	});
 });
 

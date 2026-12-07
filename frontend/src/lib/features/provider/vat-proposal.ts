@@ -208,8 +208,17 @@ function nomDuCodeAbsent(vat: VatProposalView): string {
 	return i18nMsg('provider-vat-code-name', '{ $name } ({ $code })', { name: codeLabel({ label: vat.label }), code: vat.code });
 }
 
-/** L'avis d'un statut `rate_missing` ou `vat_account_missing` ; `null` pour un autre statut. */
-function avisDuStatut(vat: VatProposalView): string | null {
+/**
+ * L'avis d'un statut `rate_missing` ou `vat_account_missing` ; `null` pour un autre statut.
+ *
+ * `nonChoisi` : la forme est `proposal-unchosen` (impôt préalable proposé, non choisi). Rien ne
+ * part alors avec le code (`vatCodeIdToSend` rend `null`) et le serveur écrit l'achat sans code
+ * TVA, sans lire ni le taux ni le compte (`completer_codage`, `contrepartie_tva.rs:357-366`) :
+ * l'avis dit donc que l'achat s'écrit sans code, et que le code serait refusé s'il était choisi
+ * (story 82-6, AC-1). Hors cette forme, le code part et le refus est réel : avis d'aujourd'hui.
+ */
+function avisDuStatut(vat: VatProposalView, nonChoisi: boolean): string | null {
+	if (nonChoisi) return avisDuStatutNonChoisi(vat);
 	if (vat.status === 'rate_missing') {
 		if (vat.category === undefined) {
 			return i18nMsg(
@@ -239,6 +248,31 @@ function avisDuStatut(vat: VatProposalView): string | null {
 	return i18nMsg(
 		'provider-vat-account-missing',
 		'Aucun compte de TVA utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune », ou un administrateur désigne le compte dans Administration → Facturation.',
+	);
+}
+
+/** L'avis du statut en forme `proposal-unchosen` (voir `avisDuStatut`) : l'achat s'écrit sans code. */
+function avisDuStatutNonChoisi(vat: VatProposalView): string | null {
+	if (vat.status === 'rate_missing') {
+		if (vat.category === undefined) {
+			return i18nMsg(
+				'provider-vat-rate-missing-no-category-unchosen',
+				'Aucun taux à cette date pour ce code : sans votre choix, l’achat s’écrit sans code TVA ; ce code serait refusé tant que le taux n’est pas réglé.',
+			);
+		}
+		return i18nMsg(
+			'provider-vat-rate-missing-unchosen',
+			'Aucun taux à cette date pour la catégorie { $category } : sans votre choix, l’achat s’écrit sans code TVA ; ce code serait refusé tant que le taux n’est pas réglé.',
+			{ category: vatCategoryLabel(vat.category) },
+		);
+	}
+	if (vat.status !== 'vat_account_missing') return null;
+	// Quel que soit `role` : en forme `proposal-unchosen`, le compte exigé est toujours celui de
+	// l'impôt préalable — le serveur ne pose la confirmation que pour
+	// `compte_exige == Some(RoleCompteTva::Prealable)` (`contrepartie_tva.rs:359`).
+	return i18nMsg(
+		'provider-vat-account-missing-recoverable-unchosen',
+		'Aucun compte d’impôt préalable utilisable n’est désigné : sans votre choix, l’achat s’écrit sans code TVA ; ce code serait refusé tant qu’un administrateur n’a pas désigné le compte dans Administration → Facturation.',
 	);
 }
 
@@ -288,10 +322,18 @@ export function vatLineText(ctx: VatLineContext): VatLineTexts {
 		const libelle = offert ? libelleOption(offert, ctx.locale) : nomDuCodeAbsent(v);
 		// Taux absent ou compte de TVA non désigné (revue de code P1, M1) : aucun montant n'est
 		// calculé, la ligne ne le dit pas, et l'avis du statut précède celui de l'impôt préalable.
-		const avis = avisDuStatut(v);
+		// Revue de code P1 de la 82-6 (L4) : code absent de la liste lue, donc impossible à choisir —
+		// l'avis du statut (« ce code serait refusé tant que… ») ne se dit pas ; seul reste l'avis
+		// « non offert ; rechargez la revue », le seul geste possible. Liste en vol : il se dit, le
+		// code pouvant devenir offert à l'arrivée de la liste.
+		const avis = nonOffert ? null : avisDuStatut(v, true);
+		// Story 82-6 (AC-2) : une ligne n'invite à choisir le code que s'il est offert — ni absent de
+		// la liste lue, ni liste encore en vol (le sélecteur n'est pas là). Les clés `-not-offered`
+		// portent un nom plus étroit que leur usage : textes neutres, sans invitation (C-82-6-2).
+		const sansInvite = !offert;
 		let ligne: string;
 		if (v.taxLine) {
-			ligne = nonOffert
+			ligne = sansInvite
 				? i18nMsg(
 						'provider-vat-proposed-input-tax-not-offered',
 						'Proposé : { $code }, TVA déductible { $amount } CHF calculée du montant payé — à comparer à la pièce',
@@ -303,7 +345,7 @@ export function vatLineText(ctx: VatLineContext): VatLineTexts {
 						{ code: libelle, amount: montant },
 					);
 		} else {
-			ligne = nonOffert
+			ligne = sansInvite
 				? i18nMsg(
 						'provider-vat-proposed-input-tax-no-amount-not-offered',
 						'Proposé : { $code }, TVA déductible calculée du montant payé — à comparer à la pièce',
@@ -315,27 +357,35 @@ export function vatLineText(ctx: VatLineContext): VatLineTexts {
 						{ code: libelle },
 					);
 		}
+		// L'avis de l'impôt préalable a trois états (AC-2.2) : offert ; absent, liste en vol ; absent
+		// de la liste lue. `sansInvite` seul ne suffit pas : « se charge » serait faux liste lue.
+		let avisImpotPrealable: string;
+		if (offert) {
+			avisImpotPrealable = i18nMsg(
+				'provider-vat-input-tax-notice',
+				'TVA déductible calculée du montant payé — à comparer à la pièce : elle n’est écrite que si vous choisissez ce code.',
+			);
+		} else if (!nonOffert) {
+			avisImpotPrealable = i18nMsg(
+				'provider-vat-input-tax-notice-pending',
+				'TVA déductible calculée du montant payé — à comparer à la pièce : elle n’est écrite que sur un code choisi ; la liste des codes se charge.',
+			);
+		} else {
+			avisImpotPrealable = i18nMsg(
+				'provider-vat-input-tax-notice-not-offered',
+				'TVA déductible calculée du montant payé — à comparer à la pièce : elle ne sera pas écrite, ce code n’est pas offert ; rechargez la revue.',
+			);
+		}
 		return {
 			lines: [ligne, ...(v.taxLine ? auCoursDuMois : [])],
-			notices: [
-				...(avis === null ? [] : [avis]),
-				!nonOffert
-					? i18nMsg(
-							'provider-vat-input-tax-notice',
-							'TVA déductible calculée du montant payé — à comparer à la pièce : elle n’est écrite que si vous choisissez ce code.',
-						)
-					: i18nMsg(
-							'provider-vat-input-tax-notice-not-offered',
-							'TVA déductible calculée du montant payé — à comparer à la pièce : elle ne sera pas écrite, ce code n’est pas offert ; rechargez la revue.',
-						),
-			],
+			notices: [...(avis === null ? [] : [avis]), avisImpotPrealable],
 		};
 	}
 
 	const lines: string[] = [];
 	if (nonOffert) lines.push(i18nMsg('provider-vat-code-absent', 'TVA : { $name } ({ $code })', { name: codeLabel({ label: v.label }), code: v.code }));
 	const notices: string[] = [];
-	const avis = avisDuStatut(v);
+	const avis = avisDuStatut(v, false);
 	if (avis !== null) notices.push(avis);
 	if (v.status === 'coded') {
 		let montants = false;

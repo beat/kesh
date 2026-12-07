@@ -555,10 +555,15 @@ describe('TVA facturée (AC-1, AC-2)', () => {
 		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '8.15' } });
 		await choisirCode(VENTE_EXONEREE.code);
 		expect(screen.queryByTestId('vat-assistant-invoiced-vat')).toBeNull();
+		// Story 82-6 (AC-3) : la TVA facturée saisie puis masquée est annoncée.
+		const avis = screen.getByTestId('vat-assistant-invoiced-vat-dropped');
+		expect(avis.closest('[role="status"]')).toBe(screen.getByTestId('vat-assistant-invoiced-vat-status'));
+		expect(avis.textContent).toContain('le code affiché n’a pas de taux');
 		await inserer();
 		expect('invoicedVat' in corps(0)).toBe(false);
 		expect(corps(0).vatCodeId).toBe(VENTE_EXONEREE.id);
 		await choisirCode(VENTE.code);
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat-dropped')).toBeNull();
 		expect((screen.getByTestId('vat-assistant-invoiced-vat') as HTMLInputElement).value).toBe('8.15');
 		await inserer();
 		expect(corps(1).invoicedVat).toBe('8.15');
@@ -590,9 +595,49 @@ describe('TVA facturée (AC-1, AC-2)', () => {
 		await tick();
 		expect(champCode()!.value).toMatch(/^Selon compte : /);
 		expect(screen.queryByTestId('vat-assistant-invoiced-vat')).toBeNull();
+		// Story 82-6 (AC-3) : la valeur tapée avant la proposition n'est pas perdue sans un mot.
+		const avis = screen.getByTestId('vat-assistant-invoiced-vat-dropped');
+		expect(avis.closest('[role="status"]')).toBe(screen.getByTestId('vat-assistant-invoiced-vat-status'));
+		expect(avis.textContent).toContain('le code affiché n’a pas de taux');
 		await inserer();
 		expect('invoicedVat' in corps()).toBe(false);
 		expect('vatCodeId' in corps()).toBe(false);
+	});
+
+	it('TVA facturée tapée puis changement de genre : ni champ rempli ni avis (82-6, AC-3)', async () => {
+		mount();
+		await achat();
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '8.15' } });
+		await fireEvent.click(screen.getByRole('radio', { name: 'Vente' }));
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat-dropped')).toBeNull();
+		const champ = screen.queryByTestId('vat-assistant-invoiced-vat') as HTMLInputElement | null;
+		expect(champ?.value ?? '').toBe('');
+	});
+
+	it('statut lu en méthode non effective après saisie : avis de la cause « méthode » (82-6, AC-3)', async () => {
+		const { rerender } = mount({ vatStatus: null });
+		await achat();
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '8.15' } });
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat-dropped')).toBeNull();
+		// Revue de code P1 (L5) : la région d'annonce existe déjà, vide, avant l'avis ; c'est le même
+		// nœud qui se remplit ensuite (une région insérée déjà remplie n'est pas toujours annoncée).
+		const region = screen.getByTestId('vat-assistant-invoiced-vat-status');
+		expect(region.getAttribute('role')).toBe('status');
+		expect(region.textContent?.trim()).toBe('');
+		await rerender({ vatStatus: status({ method: 'net_tax_rate' }) });
+		await tick();
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat')).toBeNull();
+		const avis = screen.getByTestId('vat-assistant-invoiced-vat-dropped');
+		expect(avis.closest('[role="status"]')).toBe(region);
+		expect(avis.textContent).toContain('pas réglée en méthode effective');
+		await inserer();
+		expect('invoicedVat' in corps()).toBe(false);
+	});
+
+	it('champ masqué mais vide : aucun avis (82-6, AC-3)', async () => {
+		mount({ vatStatus: status({ method: 'net_tax_rate' }) });
+		await achat();
+		expect(screen.queryByTestId('vat-assistant-invoiced-vat-dropped')).toBeNull();
 	});
 });
 

@@ -51,7 +51,10 @@ code » ou « Vente --- code ».
     une TVA facturée de 8.15 au taux de 8,1~\% donne une base de 100.00, une ligne de TVA de 8.15 et
     l'avertissement « TVA attendue 8.10, saisie 8.15 ». Elle ne s'offre qu'en méthode effective (ou
     tant que le réglage de la date n'est pas lu), et pas pour un code sans taux, choisi ou proposé
-    par le compte (vente exonérée ou exportée).
+    par le compte (par exemple une vente exonérée ou exportée, ou un code hors champ). Une TVA
+    facturée déjà saisie qui cesse de s'offrir (code sans taux choisi ou proposé, méthode lue non
+    effective) n'est pas envoyée~; l'assistant le dit à la place du champ, et la reprend si le champ
+    revient.
     \item \textbf{Un code partiellement déductible} porte la part non déductible au compte de la
     charge. En méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de
     TVA n'est passée~: deux lignes, le montant TVA comprise~; à l'achat, aucun code n'est offert.
