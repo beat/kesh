@@ -512,3 +512,10 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   dans un panneau masqué). P4, `bug`.
 - Recodage de la TVA, onglets (82-4b, revue P2, L-P2-2) : un chargement encore en vol quand l'autre onglet applique
   peut afficher les résultats tardifs avec la phrase « périmé ». P4, `bug`.
+- E2E `bank-import.spec.ts:130` (gate de fin d'epic, 2026-12-07) : rouge deux fois de suite, au run complet et seul ;
+  `rowsBefore` se compte avant que la liste des imports soit chargée (0, puis la ligne du test précédent apparaît).
+  Aucun fichier de l'import bancaire n'est touché par l'Epic 82 (`git diff origin/main...HEAD` vide sur ce périmètre).
+  P3, `technical-debt` (test défaillant).
+- E2E de connexion sporadique (`page.goto('/login')` interrompu par `/login?reason=…`), vu sur
+  `vat-assistant.spec.ts:373` après la fusion de la v0.25.1, vert au run complet et aux gates d'intégration. P3,
+  `technical-debt`.
