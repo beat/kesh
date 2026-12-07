@@ -55,8 +55,11 @@ elles par la sauvegarde complète**.
    - `xml_sent` : XML **bien formé** en UTF-8 (BOM toléré), un seul élément racine, aucune déclaration `DOCTYPE` ;
      « bien formé » = lu jusqu'à la fin par `quick-xml` avec la vérification des balises fermantes active (réglage
      par défaut, posé explicitement) et **toute erreur d'échappement ou d'entité non définie comptée comme mal
-     formé** (les textes et valeurs d'attribut sont déséchappés pendant la lecture) ; enregistré `application/xml`,
-     extension `xml`.
+     formé** : `quick-xml` rend les textes et valeurs d'attribut **bruts** à la lecture d'événements, et ne signale
+     une entité inconnue qu'au déséchappement, que le contrôle doit donc **appeler explicitement** — sur chaque
+     texte, `quick_xml::escape::unescape` (patron `kesh-import/src/camt053/mod.rs:359`), sur chaque valeur
+     d'attribut, `Attribute::unescape_value` (quick-xml 0.42) ; une erreur de l'un ou de l'autre est un XML mal
+     formé ; enregistré `application/xml`, extension `xml`.
    - `portal_pdf` : commence par `%PDF-` ; `application/pdf`, `pdf`.
    - `other` : PDF, PNG ou JPEG reconnus aux octets de tête (règle partagée, AC-12), ou XML bien formé selon la règle
      ci-dessus ; le type enregistré est celui **détecté**.
@@ -68,12 +71,14 @@ elles par la sauvegarde complète**.
    VAT_RETURN_NOT_FOUND` (C-0-10 : variante de 84-3a, réemployée, non doublée). Le statut se lit **sous verrou**
    dans la transaction qui insère la pièce, dans l'ordre unique de C-0-8 : 1) sentinelle de la société —
    **`bank_accounts::acquire_company_sentinel_lock`** (`kesh-db/src/repositories/bank_accounts.rs:2165`, la fonction
-   que 84-3a emploie aussi), non un `SELECT … FOR UPDATE` réécrit —, 2) — (aucune ligne `vat_years` : le geste ne
-   change aucun statut), 3) la ligne `vat_returns` (`trouver_pour_maj_in_tx`, 84-1 D-1). La sentinelle est
-   **nécessaire** et non de forme : l'`INSERT` dans `vat_return_documents` pose un verrou partagé de clé étrangère sur
-   la ligne `companies` ; pris après la ligne `vat_returns`, il croiserait le dépôt et la réouverture (société puis
-   décompte) et rendrait un interblocage. La transaction est enveloppée de `retry_on_deadlock`
-   (`kesh-db/src/retry.rs:152`) par défense.
+   que 84-3a emploie aussi), non un `SELECT … FOR UPDATE` réécrit —, 2) la ligne `vat_years` **sautée** (C-0-8 ne
+   l'exige que pour un geste qui change un statut ; l'ajout d'une pièce n'en change aucun), 3) la ligne `vat_returns`
+   (`trouver_pour_maj_in_tx`, 84-1 D-1). La sentinelle est **nécessaire** et non de forme : l'`INSERT` dans
+   `vat_return_documents` pose un verrou partagé de clé étrangère sur la ligne `companies` ; pris après la ligne
+   `vat_returns`, il croiserait le dépôt et la réouverture (société puis décompte) et rendrait un interblocage. La
+   transaction, qui rend un `AppError`, est enveloppée de `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`,
+   opération nommée, comme `vat_returns::file` de 84-3a) par défense ; `retry_on_deadlock` de `kesh-db` rend un
+   `DbError` et ne s'y emploie pas.
 5. **AC-5 — Stockage.** Le fichier est écrit dans le dossier des documents (`KESH_DOCUMENTS_DIR`) par
    `document_storage::store_document`, sous le nom **`{sha256}.{ext}`** (C-6a-1) : jamais le nom d'origine dans un
    chemin, jamais le chemin dans une réponse. La ligne porte `storage_path`, `original_filename` (borné à 255 octets
@@ -276,8 +281,8 @@ elles par la sauvegarde complète**.
 
 - **Stockage des documents** : `crates/kesh-api/src/document_storage.rs` — `store_document` (`:90-133`) écrit
   `{sha256}.{ext}` de façon atomique (`write_atomically`, `:166-187`), refuse un contenu vide et une extension non
-  sûre ; `read_document` (`:141-158`) distingue absent / chemin invalide / I/O ; `open_document`, `sha256_of`,
-  `document_is_intact` (`:198-238`), `restore_document` (`:286-…`). `mime_for_ext` (`:55`) : pdf, png, jpg
+  sûre ; `read_document` (`:142-158`) distingue absent / chemin invalide / I/O ; `open_document` (`:199`), `sha256_of`
+  (`:215`), `document_is_intact` (`:233`), `restore_document` (`:290-…`). `mime_for_ext` (`:55`) : pdf, png, jpg
   seulement. Le nom par contenu est **exigé par la sauvegarde** : `classer_les_pieces`
   (`admin_backup/export.rs:182-230`) met en anomalie tout chemin dont le préfixe n'est pas l'empreinte déclarée,
   et `NOM_DE_PIECE` = `^[0-9a-f]{64}\.[a-z0-9]{1,8}$` (`export.rs:177`). Un nom aléatoire casserait l'export.
@@ -512,3 +517,25 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   après retrait : `payment`, `rfReference`, `amount_due`, `paymentProposal`, `pdfium`, `mod 97` ne subsistent que
   dans les renvois à C-0-11, aux colonnes inertes et à l'inventaire. Statut laissé `drafted` : deux MEDIUM, et le
   retrait de périmètre est une réécriture que la passe suivante doit relire.
+- 2026-12-07 — **Validation P3 (ciblée sur la P2)**, passe ciblée, modèle C. Une lentille : la remédiation de la P2
+  (C-0-11, M1, M2, L1 à L3, C-6a-17) relue au code (`grep -nF` et lecture ciblée) et contre les fiches 84-1, 84-3a,
+  84-6b et le registre. Décompte : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW**. Remédié dans la fiche :
+  (M1, recyclage de la P1 : le texte de la P1 sur la transaction de dépôt citait `retry_on_deadlock`, `DbError` de
+  `kesh-db`, pour une transaction qui rend un `AppError` ; remplacé par `retry_app_on_deadlock`
+  (`kesh-api/src/retry.rs:40`), comme 84-3a, AC-4) ; (M2, remédiation de la P2 : la lecture « déséchappée pendant
+  la lecture » était fausse pour `quick-xml` 0.42, qui rend les textes et attributs bruts et ne signale l'entité
+  inconnue qu'au déséchappement ; AC-3 nomme désormais l'appel explicite, `quick_xml::escape::unescape` (patron
+  `kesh-import/src/camt053/mod.rs:359`) et `Attribute::unescape_value`) ; (L1) l'étape 2 de l'ordre des verrous
+  (AC-4) était un tiret sans sens : elle est nommée « sautée » avec son motif (C-0-8 ne l'exige que pour un geste
+  qui change un statut) ; (L2) références `document_storage.rs` `:142` (et non `:141`) et `:290` (et non `:286`),
+  `open_document`, `sha256_of` et `document_is_intact` précisées au code. **Vérifié sans écart** : `acquire_company_
+  sentinel_lock` (`bank_accounts.rs:2165`) et l'emploi par 84-3a ; `companies.rs:1223` (autre usage, confirmé) ;
+  `services/pieces.rs:180` ; `lib.rs:1092-1107` ; `inbox_import.rs:898` ; `imported_supplier_invoices.rs:802`
+  et `:821` ; `document_storage.rs:55`, `:90`, `:588` ; `backup.rs:602`, `:2736` ; `import.rs:115` ;
+  `export.rs:177` ; `middleware/auth.rs:39` ; `errors.rs:6167` ; `retry.rs:152` ; `test_fixtures.rs:730` ;
+  `quick-xml = "0.42"` (`kesh-import/Cargo.toml:14`) ; codes de refus identiques à ceux de 84-6b. **Retrait C-0-11** :
+  aucun résidu de la référence RF, du montant confirmé, de `PUT …/payment`, d'ISO 11649, de la lecture pdfium ni de
+  la proposition dans la fiche, hors renvois à « Comptabiliser et payer », colonnes inertes et historique. Hors
+  fiche, à reporter : la fiche 84-6b attend encore `PUT …/payment` et `paymentProposal` ; les choix C-6a-1 à C-6a-17
+  ne sont pas encore au registre (C-6a-5/6/7/11 à marquer retirés, C-6a-17 à ajouter). Statut laissé `drafted` :
+  deux MEDIUM, dont un de la P2 ; passe suivante à demander.
