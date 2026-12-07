@@ -111,6 +111,11 @@ lignes du delta   L   = lignes du grand livre − lignes des S_p, agrégées par
                         taux) — signées (AC-5.3)
 500/510 de D          = (impôt dû de D) − (impôt préalable de D), arrondi aux 5 ct si choisi — jamais un delta
                         d'arrondis
+chiffres 500 et 510   d'un delta (de l'année ou d'une période) = `max(payable, 0)` et `max(−payable, 0)` du delta
+                        (fonction `chiffres_de_solde`, AC-5.5) — **jamais** la différence des chiffres 500/510 des
+                        formulaires : ces deux chiffres ne sont pas additifs (`vat_form.rs:1069-1070`, `payable.max(0)`
+                        et `(−payable).max(0)`) ; un impôt dû en T1 et un remboursement en T2 donnent deux chiffres
+                        non nuls dont la différence n'est pas le solde de l'année
 ```
 
 - La concordance est un `vat_returns` `kind = annual`, `period = 0`, `revision = 1`, `period_start`/`period_end` =
@@ -127,7 +132,8 @@ lignes du delta   L   = lignes du grand livre − lignes des S_p, agrégées par
   l'année ; elle gèle ce qu'elle compte (84-2 : bornes de l'année, lignes L), **sauf** sur les dates d'une période dont
   la version courante est `reopened` (84-2 Q-2-5, C-2-8 : la règle vit dans la conversion des faits de 84-2, nulle part
   ici ; C-0-12 : « le gel tenu par une concordance … se lève comme les autres par la réouverture de la période
-  concernée »). La **réouverture d'une période** de l'année **reste permise, avec un avertissement** (AC-15) : le
+  concernée » ; règle **symétrique** avant et après le dépôt : C-5-16, écart avec 84-2 relevé à D-2). La **réouverture
+  d'une période** de l'année **reste permise, avec un avertissement** (AC-15) : le
   rectificatif qui suivrait redéclarerait ce que la concordance a déjà déclaré pour cette période (84-4a AC-6).
 - **Le sort des périodes encore rouvertes au dépôt de la concordance (C-0-14, C-5-15).** Elles **restent `reopened`**
   (aucune transition neuve : 84-1 n'en connaît que trois, et `supersedes_id` désigne une seule version) ; leurs
@@ -147,7 +153,11 @@ lignes du delta   L   = lignes du grand livre − lignes des S_p, agrégées par
 `vat_form.rs` / `vat_form_tests.rs`), déclaré dans `accounting/mod.rs`. Aucune I/O, aucune horloge lue (la date du
 jour est un argument). Il réemploie, sans les recopier : `periodes_de_l_annee`, `bornes_assujetties`,
 `motif_d_indisponibilite`, `calculer_formulaire` (83-1a) ; `InstantaneDecompte`, `LigneInstantanee`,
-`instantane_du_formulaire` (84-1) ; la fonction du delta par chiffre de 84-4a (AC-11 de 84-4a, nom livré fait foi).
+`instantane_du_formulaire` (84-1) ; `delta_entre_instantanes(precedent, courant) -> DeltaDecompte` de 84-4a (AC-11 et
+C-4a-13 de 84-4a, nom fixé ; la seule fonction de delta par chiffre de l'epic). Types propres au module (définis ici,
+`Serialize` quand ils sortent par l'API) : `ExerciceResume { id, name, start, end }` ; `VersionResume { id, period, kind,
+revision, status }` ; `BaseDePeriode { periode: PeriodeCalendaire, version: VersionResume, instantane:
+InstantaneDecompte, lignes: Vec<LigneInstantanee>, grand_livre: InstantaneDecompte /* F_p converti */ }`.
 
 **AC-2 — La période annuelle.** `periode_de_l_annee(year) -> PeriodeCalendaire` (`numero = 0`, 1er janvier,
 31 décembre) ; `periodes_requises(reglage, inscriptions) -> Vec<PeriodeCalendaire>` = les périodes de
@@ -181,7 +191,9 @@ bases et produit la notice `PERIOD_OUTSIDE_REGISTRATION` (AC-8). Test de table d
 2. `instantane_de_la_concordance(f_annee: &InstantaneDecompte, bases: &[BaseDePeriode], round_5ct: bool) ->
    InstantaneDecompte` : période `{ year, number: 0, periodicity, calendrier 1.1–31.12, bornes assujetties de l'année,
    provisional: false }`, `method`, `consideration`, `roundPayableTo5ct = round_5ct` ; `figures`, `suppliesPerRate`,
-   `acquisitions` = `f_annee − Σ bases` par la fonction du delta de 84-4a ; une ligne par taux dont base **et** impôt
+   `acquisitions` = `f_annee − Σ bases` par `delta_entre_instantanes` de 84-4a (`somme_des_instantanes` en
+   `precedent`, `f_annee` en `courant` ; `previous` → `filed`, `current` → `ledger`), **sauf les chiffres 500 et 510**,
+   posés par `chiffres_de_solde(payable)` (item 5) ; une ligne par taux dont base **et** impôt
    sont nuls est retirée ; `totals.taxDue`, `inputTax`, `acquisitionBase`, `acquisitionTax` = deltas ; `payable =
    taxDue − inputTax` ; `payableRounded` = `payable` arrondi aux 5 ct en faveur de l'assujetti si `round_5ct` (la
    fonction d'arrondi de 83-1a, réemployée), sinon `payable` — **jamais** la différence des `payableRounded` des
@@ -196,27 +208,44 @@ bases et produit la notice `PERIOD_OUTSIDE_REGISTRATION` (AC-8). Test de table d
    ses lignes, d'où de nouveaux identifiants à montants égaux ; une clé par ligne ferait naître une paire de lignes
    opposées dans une période déposée et non rouverte, et casserait la propriété (b)) ; chaque côté est d'abord sommé
    par clé ; pour chaque clé de l'union, `line_amount`, `amount`, `base_amount` = grand livre − déposée (0 d'un côté
-   absent) ; clé dont les trois différences sont nulles → omise ; colonnes descriptives (`journal_entry_line_id`,
-   `entry_date`, `entry_number`, `account_number`, `vat_code`) prises de la première ligne du grand livre pour la clé si
+   absent) ; **clé dont `amount` et `base_amount` ont une différence nulle → omise** (`line_amount` est informatif,
+   84-1 : il se répète sur chaque ligne d'instantané d'une même ligne d'écriture ; une ligne sans contribution,
+   `form_box = None`, n'a que des montants nuls et n'entre jamais dans le delta : elle n'a rien à déclarer) ; colonnes
+   descriptives (`journal_entry_line_id`,
+   `entry_date`, `entry_number`, `account_number`, `vat_code`, `rate_category` — celle-ci lue par `VAT_RATE_FROZEN`,
+   84-2) prises de la première ligne du grand livre pour la clé si
    elle y est, sinon de la déposée ; ordre de 84-1 (date, numéro, ligne, chiffre, taux décroissant) ;
 4. `InstantaneDecompte.annual: Option<BaseDeLaConcordance>` (`#[serde(default, skip_serializing_if =
-   "Option::is_none")]`, `format` inchangé à `1` tant qu'aucun décompte n'est publié — règle de 84-1), qui fige :
+   "Option::is_none")]`, `format` inchangé à `1` tant qu'aucun décompte n'est publié — règle de 84-1), qui fige **à la création du brouillon** (un
+instantané ne se réécrit pas : le dépôt ne le touche pas) :
    `basis: [{ period, periodFrom, periodTill, returnId, revision, status, figures: [{ box, filed, ledger, delta }],
    totals: { taxDue, inputTax, payable } }]` (une entrée par période requise : le delta par période D_p, chiffres non
    nuls seulement), `reopenedPeriods`. `None` pour `initial` et `correction`.
+5. `chiffres_de_solde(payable: Decimal) -> (Decimal /* 500 */, Decimal /* 510 */)` = `(max(payable, 0), max(−payable,
+   0))` : seule écriture de la règle de § « Le modèle » pour un **delta** ; employée par `instantane_de_la_concordance`
+   (D) et pour chaque D_p (`annual.basis[].figures`, AC-10 `periods[].figures`). Les lignes 500 et 510 du tableau de
+   l'AC-10 prennent `filed` = `chiffres_de_solde(Σ payable des bases)`, `ledger` = `chiffres_de_solde(payable de F_Y)`
+   et `delta` = `chiffres_de_solde(Δ payable)` : le delta n'est **pas** `ledger − filed` sur ces deux lignes (le solde
+   se lit à `totals.payable`).
 Tests de propriété (générateur `vat_form_generateur`, feature `test-support`, 83-1a) : (a) `F_Y` calculé sur
-l'entrée de l'année égale `somme_des_instantanes(instantanés des F_p)` sur chaque chiffre, ligne par taux et total
-(hors `warnings`) ; (b) si chaque base égale l'instantané de son F_p, le delta est nul partout et `lignes_du_delta` est
+l'entrée de l'année égale `somme_des_instantanes(instantanés des F_p)` sur chaque chiffre **hors 500 et 510** (non
+additifs, § « Le modèle »), ligne par taux et total `taxDue`, `inputTax`, `payable`, `acquisitionBase`,
+`acquisitionTax` (hors `payableRounded` et `warnings`) ; un cas écrit : T1 à payer et T2 à rembourser, 500 et 510 de
+l'année calculés par `chiffres_de_solde` du `payable` de l'année et différents des sommes des 500 et 510 des périodes ;
+(b) si chaque base égale l'instantané de son F_p, le delta est nul partout et `lignes_du_delta` est
 vide, y compris quand une écriture d'une période déposée a reçu un `PUT` d'attributs permis qui a renouvelé ses
 lignes (identifiants changés, montants égaux) ; (c) pour chaque chiffre fixe (sans taux) hors 289/299/500/510, Σ(`amount` + `base_amount`) des lignes du delta
 de ce chiffre égale le delta du chiffre ; pour chaque (chiffre, taux), Σ des bases et des impôts des lignes du delta
 égalent la ligne par taux du delta ; (d) `payable = taxDue − inputTax` exactement ; avec deux périodes déposées
 arrondies aux 5 ct, un grand livre inchangé donne `payable = 0` (pas de delta d'arrondi). Cas écrits : une vente
 ajoutée dans un T2 rouvert ; une vente supprimée ; une ligne recodée d'un taux à un autre (deux lignes du delta, signes
-opposés) ; une ligne au montant changé de 0,0001 ; un avoir (235) ajouté ; une acquisition corrigée.
+opposés) ; une ligne au montant changé de 0,0001 ; un avoir (235) ajouté ; une acquisition corrigée ; un recodage entre deux codes de même chiffre et de même taux (deux
+lignes opposées, delta nul, `NO_DIFFERENCE`) ; une ligne sans contribution ajoutée (aucune ligne du delta).
 
 **AC-6 — Σ des deltas par période = delta de l'année.** `ecart_de_ventilation(&InstantaneDecompte /* D */, &[BaseDePeriode])
--> Vec<u16>` rend les chiffres où Σ D_p ≠ D (attendu : vide ; voir AC-5 (a)). Non vide en production → notice
+-> Vec<u16>` rend les chiffres où Σ D_p ≠ D (attendu : vide ; voir AC-5 (a)) — **hors 500 et 510**, non additifs : le
+solde se contrôle par `Σ payable des D_p = payable de D` (un chiffre `500` ou `510` rendu pour cause de solde en
+désaccord). Non vide en production → notice
 `PERIOD_SPLIT_MISMATCH` (AC-8), jamais un refus (le delta de l'année fait foi, comme le dit la conception :
 « au grand livre de l'année »).
 
@@ -250,8 +279,10 @@ concordance s'établit après la clôture des comptes ; `CORRECTION_DEADLINE_PAS
 `filingDue` n'est pas passé) ; `PERIOD_SPLIT_MISMATCH` (`{ boxes }`) ;
 `PERIOD_OUTSIDE_REGISTRATION` (`{ periods }`) ; `PORTAL_IMPORT_UNCONFIRMED` (toujours présente : l'import du type 3 n'est
 confirmé par aucune page de l'AFC ; le PDF du formulaire sert de modèle) ; `NO_DIFFERENCE` (le delta est nul : rien à
-déposer, AC-11 — « nul » = tous les chiffres, toutes les lignes par taux et tous les totaux du delta à zéro **et**
-`lignes_du_delta` vide). Une fonction pure `notices(…)` les rend dans cet ordre. `PERIOD_REOPENED` porte, par période,
+déposer, AC-11 — « nul » = tous les chiffres, toutes les lignes par taux et tous les totaux du delta à zéro ; les lignes du delta,
+qui par construction (AC-5.3) ont un `amount` ou un `base_amount` non nul, ne peuvent se compenser que si deux clés
+s'annulent chiffre par chiffre — un recodage entre deux codes de même chiffre et de même taux, qui ne change rien à
+déclarer : le delta est alors nul et la notice dit que les lignes ne changent aucun chiffre). Une fonction pure `notices(…)` les rend dans cet ordre. `PERIOD_REOPENED` porte, par période,
 `declaredDelta` (chiffres non nuls de D_p) et dit : « les corrections de ces périodes rouvertes sont déclarées par la
 concordance ; aucun rectificatif n'est nécessaire pour elles ; elles restent rouvertes, et un rectificatif ultérieur
 redéclarerait ces montants » (C-0-14, C-5-15) — jamais « ne recevront plus de rectificatif » (C-0-12).
@@ -260,7 +291,9 @@ redéclarerait ces montants » (C-0-14, C-5-15) — jamais « ne recevront plus 
 
 **AC-9 — Une seule fonction de service qui calcule la concordance.** `services/concordance_annuelle.rs` (neuf) :
 `concordance_annuelle_sur(conn: &mut MySqlConnection, acces: &ContexteAcces, aujourd_hui, year) ->
-Result<ConcordanceCalculee, AppError>`, appelée par la lecture (AC-10), la création (AC-11) et le recalcul du dépôt
+Result<ConcordanceCalculee, AppError>` (`ConcordanceCalculee { reglage, annee: InstantaneDecompte /* F_Y */, bases:
+Vec<BaseDePeriode>, preparation: Preparation, instantane: InstantaneDecompte /* D */, lignes: Vec<LigneInstantanee>,
+notices }`), appelée par la lecture (AC-10), la création (AC-11) et le recalcul du dépôt
 (AC-12) — **aucun second chemin**. Ordre : `EXIGENCES_FORMULAIRE_TVA.affichage` et `EXIGENCE_LIRE_DEPOT` (84-3a) ;
 `reglage_et_inscriptions` (`year_not_set`) ; `motif_d_indisponibilite(reglage, periode_de_l_annee, inscriptions)`
 (`409 VAT_FORM_UNAVAILABLE`, mêmes `reason` que `…/form` : `not_registered`, `method_not_served`,
@@ -278,7 +311,7 @@ clés `read` admises, comme `…/form` ; société de la session). `year` obliga
 (`400`). Sur un instantané de lecture (`ReadSnapshot`, patron `formulaire_tva_et_entree`). Réponse `200` :
 `{ year, from, till, method, periodicity, consideration, roundPayableTo5ct, ready, provisional, blocking: [{ code,
 params }], notices: [...], deadlines: [...], annual: { draftId, filedId, filedAt } | null, figures: [{ box, filed,
-ledger, delta }] (ordre de CHIFFRES_DU_FORMULAIRE, tous les chiffres), suppliesPerRate, acquisitions (clé chiffre,
+ledger, delta }] (ordre de CHIFFRES_DU_FORMULAIRE, tous les chiffres ; lignes 500 et 510 selon AC-5.5), suppliesPerRate, acquisitions (clé chiffre,
 catégorie, taux ; filed, ledger, delta de la base et de l'impôt), totals: { taxDue, inputTax, payable, payableRounded }
 (chacun filed, ledger, delta ; payableRounded du delta seul), periods: [{ period, from, till, required, filing:
 { status, returnId, revision } (statut de 84-3a), figures: [{ box, filed, ledger, delta }] (non nuls), linesDelta }],
@@ -301,8 +334,12 @@ clé `read` → `200`.
 testé :
 1. forme (`400`) ;
 2. transaction ; verrous dans l'ordre **C-0-8 / C-0-13**, avant toute lecture ordinaire : `companies` de la société
-   `FOR UPDATE`, puis `vat_years (company_id, year)` `FOR UPDATE` (absente → le refus `year_not_set` de l'étape 3),
-   puis les lignes `vat_returns` de l'année (`FOR UPDATE`, `id` croissant) ; la création n'est pas un dépôt : ni
+   `FOR UPDATE`, puis `vat_years (company_id, year)` `FOR UPDATE` (absente → le refus `year_not_set` de l'étape 3), par
+   les **mêmes** helpers que `creer_brouillon_in_tx` de 84-3a (`acquire_company_sentinel_lock` et son verrou de
+   `vat_years`, idempotents : aucune seconde écriture de l'ordre ; T0 relève leurs noms) ; **aucun verrou de ligne sur
+   les versions des autres périodes** : tout geste qui change un statut (dépôt, réouverture, rectificatif, suppression
+   de brouillon) tient la sentinelle (C-0-8), si bien que leur lecture après elle est cohérente ; les versions de la
+   période `0` sont verrouillées par `create_draft_in_tx` (84-1, rang 4) ; la création n'est pas un dépôt : ni
    exercices ni écritures (84-1, verrou 4 « pour le dépôt seulement ») — une écriture commise après la lecture est
    rattrapée par le périmé du dépôt (AC-12) ;
 3. `concordance_annuelle_sur(&mut *tx, …)` (refus `409 VAT_FORM_UNAVAILABLE`) ;
@@ -337,27 +374,43 @@ avec, pour `kind = annual` seulement :
    1.1–31.12 de la concordance, `FOR UPDATE`, `start_date` croissant), lignes `vat_returns`, écritures des lignes du
    delta. Le verrou des exercices est **indispensable ici** : il sérialise le dépôt avec tout écrivain du journal de
    l'année (C-0-13), en particulier dans une période rouverte, que la concordance ne gèle pas ; sans lui, une ligne
-   codée commise pendant l'attente échapperait au recalcul et au périmé. La création d'une concordance prend en plus
-   les lignes `vat_returns` de **toute l'année** (AC-11 étape 2) ; au dépôt, la sentinelle de société suffit à
-   sérialiser les gestes qui changent un statut (C-0-8). Si 84-1 livre l'ordre « `vat_returns` puis exercices » au
+   codée commise pendant l'attente échapperait au recalcul et au périmé. Au dépôt comme à la création, la sentinelle
+   de société suffit à sérialiser les gestes qui changent un statut (C-0-8) : les versions des autres périodes ne se
+   verrouillent pas ligne à ligne. Si 84-1 livre l'ordre « `vat_returns` puis exercices » au
    lieu de celui de C-0-13, T0 le signale (À reprendre de 84-1) ;
 2. **accusé d'irréversibilité obligatoire** : corps `{ version, acknowledgeIrreversible: true }` ; absent ou faux →
    `409 VAT_ANNUAL_IRREVERSIBLE` (code neuf, C-5-7), `details: { year }`, message « Une concordance annuelle ne se corrige
    plus : … » ; contrôlé **après** les refus de statut et de version, **avant** le recalcul ;
-3. recalcul par `concordance_annuelle_sur(&mut *tx, …)` ; `period_not_filed`, `period_draft_pending` (un brouillon
-   rectificatif créé depuis le brouillon de concordance) → `409 VAT_ANNUAL_RECONCILIATION_NOT_READY` ;
-4. périmé — **toute** différence entre l'instantané et le recalcul (la fonction `ecarts` de 84-3a, AC-10 de 84-3a,
+3. recalcul par `concordance_annuelle_sur(&mut *tx, …)` (sur la connexion de la transaction, après les verrous) ;
+4. **périmé — le dépôt enregistre un fait (C-0-15, C-5-8)** : **toute** différence entre l'instantané et le recalcul
+   (la fonction `ecarts` de 84-3a, AC-10 de 84-3a,
    appliquée au formulaire de l'instantané recalculé, `formulaire_de_l_instantane` de 84-1, et aux lignes du delta
-   recalculées ; **et** l'ensemble `(period, returnId, revision)` des bases) → `409 VAT_RETURN_STALE`, **`acknowledgeable: false`**
-   toujours (C-5-8), `details.basisChanged` ; `acknowledgeStale` est sans effet pour une concordance ;
+   recalculées ; **et** l'ensemble `(period, returnId, revision)` des bases ; **et** un recalcul qui rend désormais
+   `period_draft_pending` ou `period_not_filed` ; **et** un recalcul qui refuse, `409 VAT_FORM_UNAVAILABLE`) → `409
+   VAT_RETURN_STALE`, **`acknowledgeable: true`** (l'accusé est **toujours** possible, comme 84-3a après C-0-15 : le
+   fichier est déjà parti au portail), `details` = les écarts de 84-3a plus `basisChanged` (booléen), `blocking` (liste
+   `[{ code, params }]` de l'état recalculé, vide hors `period_draft_pending`/`period_not_filed`) et, si le recalcul a
+   refusé, `reason`. Avec `acknowledgeStale: true` (et `acknowledgeIrreversible: true`, étape 2), le dépôt se fait **sur
+   l'instantané**, `staleAcknowledged: true`, `xml_sha256` = celui de l'instantané ; sans écart, `acknowledgeStale`
+   est sans effet (`staleAcknowledged: false`). Seuls refus de certitude : version optimiste périmée (`409
+   OPTIMISTIC_LOCK_CONFLICT`), version qui n'est plus un brouillon (`409 VAT_RETURN_ALREADY_FILED`), accusé
+   d'irréversibilité absent (étape 2) ;
 5. dépôt ; audit `vat_return.filed`, `details` enrichis de `{ kind: "annual", irreversible_acknowledged: true, basis,
-   notices }` ; la réponse porte `notices` (dont `PERIOD_REOPENED` avec le `declaredDelta` de chaque période encore
-   rouverte). Aucune version de période ne change de statut (une période `reopened` le reste, C-5-3, C-5-15).
-Réponse de 84-3a (`booksLock` : `proposedThrough` = 31.12.Y si les conditions de 84-3a AC-11 tiennent). Tests e2e :
+   notices, stale_acknowledged, ecarts (si périmé accusé), basis_changed }` — l'avertissement « rectificatif probable
+   » (84-3b : `staleAcknowledged: true`) est ainsi écrit à l'audit ; la réponse porte `notices` (dont `PERIOD_REOPENED`
+   avec le `declaredDelta` de chaque période encore rouverte). Aucune version de période ne change de statut (une
+   période `reopened` le reste, C-5-3, C-5-15).
+Réponse de 84-3a (`booksLock` : `proposedThrough` = 31.12.Y si les conditions de 84-3a AC-11 tiennent **et** qu'aucune
+période de l'année n'est `reopened` : proposer le verrou murerait les corrections qu'une période rouverte attend ;
+`canAdvance: false` alors, sans refus — un paramètre de la fonction de 84-3a, relevé à T0). Tests e2e :
 dépôt nominal ; sans accusé (`409 VAT_ANNUAL_IRREVERSIBLE`, rien d'écrit) ; un rectificatif de T1 déposé entre le
-brouillon et le dépôt (`409 VAT_RETURN_STALE`, `basisChanged: true`, `acknowledgeable: false`, même avec
-`acknowledgeStale: true`) ; une ligne codée ajoutée dans un T2 rouvert après le brouillon (`409 VAT_RETURN_STALE`,
-`acknowledgeable: false`) ; **vue de lecture tardive** (patron de 84-3a AC-9) : une seconde connexion crée une ligne
+brouillon et le dépôt (`409 VAT_RETURN_STALE`, `basisChanged: true`, `acknowledgeable: true` ; **avec**
+`acknowledgeStale: true` et `acknowledgeIrreversible: true` → `200`, `staleAcknowledged: true`, `xmlSha256` = celui de
+l'instantané, audit `stale_acknowledged: true`) ; une ligne codée ajoutée dans un T2 rouvert après le brouillon (`409
+VAT_RETURN_STALE`, `acknowledgeable: true`, écart listé ; avec accusé, `200`) ; un brouillon rectificatif créé entre
+le brouillon et le dépôt (`409 VAT_RETURN_STALE`, `blocking: [period_draft_pending]` ; avec accusé, `200`) ; un
+réglage ou une inscription qui fait refuser le recalcul (`409 VAT_RETURN_STALE`, `reason`, `acknowledgeable: true`) ;
+**vue de lecture tardive** (patron de 84-3a AC-9) : une seconde connexion crée une ligne
 codée dans un T2 rouvert et tient sa transaction (exercice verrouillé) ; le dépôt de la concordance attend, puis rend
 `409 VAT_RETURN_STALE` après le commit de l'autre, non `200` ; après le dépôt, `GET /{id}/xml` a `sha256 == xmlSha256` ; un `initial` déposé par le même
 chemin ne demande aucun accusé (non-régression).
@@ -375,7 +428,9 @@ Test : chaque champ, et `404` pour une autre société.
    (C-3a-10) cesse de rendre `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`. Tests : XML d'une concordance à delta mixte
    (positif au 200, négatif au 400) passe `kesh_vat::generate` (contrôles TVA-0003 à TVA-0007 ; TVA-0003 rend un
    avertissement, non un refus, pour une année partielle) et, au gate local, la validation **XSD** 2.0.0 (patron 83-5b ;
-   journal consigné) ; `500`/`510` du XML = `payableRounded` du delta.
+   journal consigné) ; `500`/`510` du XML : calculés par la crate (83-5b C-5b-3, jamais ceux de l'instantané), et
+comparés à `payableRounded` du delta par la comparaison de 83-5b AC-8 (écart = avertissement, non refus) ; égaux sur les
+fixtures dont l'impôt des lignes est exactement base × taux.
 2. La route XML du grand livre `…/vat-periods/{year}/{period}/xml?submissionType=3` (83-5b) **garde** son refus
    `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED` (un delta ne se tire pas d'une période du grand livre) ; `details` gagne
    `annualReconciliation: "/api/v1/vat-returns/annual-reconciliation?year=<year>"` et le message dit d'utiliser la
@@ -383,9 +438,10 @@ Test : chaque champ, et `404` pour une autre société.
 
 **AC-15 — Après la concordance : avertir, ne pas refuser (C-0-12).** Sous les verrous C-0-8 :
 1. la réouverture (`POST /{id}/reopen`, 84-4a) d'une période dont l'année porte une concordance `filed` **passe** et
-   rend la notice `ANNUAL_RECONCILIATION_FILED` de 84-4a (AC-5, AC-6 : `params: { year, annualReturnId }`), que cette
-   story **enrichit** de deux paramètres additifs, `filedAt` et `declaredDelta` (= les chiffres non nuls du delta de
-   **cette** période lus dans `annual.basis` de la concordance — vide si la concordance n'a rien déclaré pour elle), écrits
+   rend la notice `ANNUAL_RECONCILIATION_FILED` de 84-4a (AC-5, AC-6 : `params: { year, annualReturnId, filedAt,
+   reopenedBeforeFiling }` — `filedAt` et `reopenedBeforeFiling` sont déjà de 84-4a), que cette
+   story **enrichit** d'un seul paramètre additif, `declaredDelta` (= les chiffres non nuls du delta de
+   **cette** période lus dans `annual.basis` de la concordance — vide si la concordance n'a rien déclaré pour elle), écrit
    aussi aux `details` de l'audit `vat_return.reopened` ;
 2. la création d'un brouillon rectificatif (`POST /{id}/corrections`) et son dépôt rendent la même notice (dans la
    réponse, et au dépôt dans les `details` de `vat_return.filed`) ; aucun refus ;
@@ -395,7 +451,8 @@ La notice appartient à la liste fermée de 84-4a (AC-6 de 84-4a, déjà réécr
 que les deux paramètres et leur lecture d'`annual.basis` (T0 recontrôle au code, ligne lue citée, que 84-4a ne refuse
 plus). Tests de bout en bout : réouverture après la concordance (`200`, notice avec le delta déclaré) ; rectificatif
 déposé ensuite (notice) ; période **encore rouverte au dépôt** de la concordance, puis son rectificatif (notice avec le
-`declaredDelta` figé au dépôt) ; réouverture de la concordance elle-même (`409`).
+`declaredDelta` figé dans l'instantané et `reopenedBeforeFiling: true`) ; réouverture de la concordance elle-même
+(`409`).
 
 **AC-16 — Concurrence** (deux connexions réellement simultanées, patron des tests de rejeu) : (1) dépôt de la
 concordance contre réouverture d'une période de l'année : l'un gagne ; si la réouverture gagne, le dépôt rend `409
@@ -403,16 +460,18 @@ VAT_RETURN_STALE` ou passe avec la notice `PERIOD_REOPENED` selon que l'instanta
 rouverte garde son instantané — le dépôt passe, notice `PERIOD_REOPENED`) ; si le dépôt gagne, la réouverture passe
 avec la notice `ANNUAL_RECONCILIATION_FILED` (scénario porté de 84-4a AC-17 (4), réécrit par C-0-12) ;
 (2) dépôt de la concordance contre création d'un brouillon rectificatif d'une période rouverte : si le brouillon
-gagne, le dépôt rend `409 VAT_ANNUAL_RECONCILIATION_NOT_READY` (`period_draft_pending`) ; si le dépôt gagne, le brouillon
+gagne, le dépôt rend `409 VAT_RETURN_STALE` (`blocking: [period_draft_pending]`, `acknowledgeable: true`, C-0-15 ;
+avec l'accusé il passe) ; si le dépôt gagne, le brouillon
 est créé avec la notice `ANNUAL_RECONCILIATION_FILED` (C-0-12, AC-15.2) — jamais une concordance déposée qui ignore un
-brouillon commis avant elle ; (3) deux dépôts de la même
+brouillon commis avant elle **sans que l'utilisateur l'ait su et accusé** ; (3) deux dépôts de la même
 concordance : un `200`, un `409` ; une seule entrée d'audit `vat_return.filed`.
 
 **AC-17 — Gel, cohérence et lecture (bout en bout, `crates/kesh-api/tests/vat_annual_e2e.rs`, neuf).** (a) Après le
 dépôt : `PUT` d'une écriture d'une ligne du delta datée d'une période non rouverte → `409 VAT_RETURN_FROZEN` ; ligne
 codée créée à une date d'une période non rouverte de l'année → `409 VAT_PERIOD_FILED` (84-2) ; **mais** une période
 `reopened` — qu'elle l'ait été avant le dépôt de la concordance (restée rouverte, C-5-15) ou après (C-0-12) — accepte
-la ligne codée et la modification d'une écriture datée de cette période, même comptée par la concordance (84-2 Q-2-5, D-2) ; (b) F_p
+la ligne codée et la modification d'une écriture datée de cette période, même comptée par la concordance (règle
+symétrique de C-5-16 ; 84-2 la porte-t-elle ainsi ? T0 le lit, D-2) ; (b) F_p
 de l'AC-3 = `…/form` pour chaque période ; (c) **mutation prescrite** : faire lire au recalcul du **dépôt** le grand
 livre hors de la transaction (`formulaire_tva_et_entree`, instantané de lecture du pool) → le test « vue de lecture
 tardive » de l'AC-12 rougit ; (d) le delta déposé ne change plus quand le grand livre change après coup (par une
@@ -425,7 +484,7 @@ Consultation : `GET` 200, `POST` 403 ; clé `read` : `POST` 403 ; clé `read-wri
 
 **AC-19 — Erreurs, audit, registres.** Variantes d'`AppError` (`errors.rs`, patron `VatFormUnavailable`, `:1059`,
 `:4905`) : `VatAnnualReconciliationNotReady { reason, periods }` (409), `VatAnnualIrreversible { year }` (409) ;
-`VatReturnStale` reçoit `basisChanged` (additif). Aucune action d'audit neuve (le fichier d'epic n'en déclare pas) ;
+`VatReturnStale` reçoit `basisChanged` et `blocking` (additifs). Aucune action d'audit neuve (le fichier d'epic n'en déclare pas) ;
 les `details` enrichis sont décrits à l'AC-11 et à l'AC-12. `crates/kesh-api/tests/audit_route_registry.rs` : la route
 `GET` n'est pas mutante ; si la création d'une concordance passe par un handler distinct de `create_vat_return`, son
 tuple est ajouté ; **compteurs recomptés à la source**. `TABLE_DES_TRACES` (`tests/services_motif.rs`) : rien de neuf
@@ -456,50 +515,82 @@ dans l'ordre :
    et ses chiffres non nuls ;
 6. **les lignes du delta** (repliées) : date, écriture (`EntryLink`, l'écriture s'ouvre, la ligne surlignée, Retour
    rend la section, patron des Epics 55-56), compte, code, chiffre, taux, différence de base et d'impôt ;
-7. **les gestes** (Comptable et Administrateur ; masqués pour la Consultation) : *Préparer la concordance* (actif si
-   `ready`) → `POST` ; sur le brouillon : *Télécharger le XML* (type 3), *Supprimer le brouillon* (confirmation),
-   *J'ai déposé cette concordance* ; une concordance déposée : bandeau « Concordance déposée le {filedAt} : l'année
-   {year} ne se corrige plus dans Kesh », XML téléchargeable, aucun geste d'écriture.
+7. **les gestes** (`canWriteVatReturns(role)` de 84-3b, seule condition d'écriture ; masqués pour la Consultation) :
+   *Préparer la concordance* (actif si `ready`) → `POST` ; sur le brouillon : *Télécharger le XML* (type 3), *Supprimer
+   le brouillon* (le dialogue de suppression de 84-3b, `VatReturnDeleteDialog`), *J'ai déposé cette concordance* ;
+   une concordance déposée : bandeau « Concordance déposée le {filedAt} : l'année
+   {year} ne se corrige plus dans Kesh », XML téléchargeable, aucun geste d'écriture ; la nature s'écrit par
+   `vatReturnKindLabel` de 84-3b (« Concordance annuelle ») ;
+8. **les pièces du dépôt** (84-6b AC-1 (b), C-6b-13) : `VatReturnDocumentsPanel` monté **sous le bandeau
+   « Concordance déposée »** (`returnId` = `annual.filedId`, `status` = `filed`, `onStale` = la relecture de
+   `…/annual-reconciliation` de cette section) et, sur le brouillon de concordance, la phrase que le panneau rend pour
+   un brouillon ; un repère `<!-- 84-6b : pièces (concordance) -->` marque l'endroit si 84-6b n'est pas encore fusionnée ;
+9. **les notices d'état venues d'ailleurs** : la réouverture ou le rectificatif d'une période après la concordance
+   rendent `ANNUAL_RECONCILIATION_FILED` avec `declaredDelta` (AC-15) ; 84-4b ignore les paramètres qu'elle ne
+   connaît pas (`vatReturnNoticeLabel`) : **cette story** étend l'affichage de cette notice, dans le composant de
+   notices de 84-4b, d'une liste des chiffres déclarés (libellé du chiffre, montant suisse ; rien quand `declaredDelta`
+   est vide) et d'un lien vers la concordance (`/vat?returnId=<annualReturnId>`, 84-4b D-5) — sans changer les
+   assertions de 84-4b.
 Montants par les formateurs suisses existants (83-2b), jamais de flottant. Aucun `@html`.
 
-**AC-22 — La confirmation d'irréversibilité.** *J'ai déposé cette concordance* ouvre un dialogue
-(`components/ui/dialog`) : titre, texte « Une concordance annuelle ne se corrige plus, ni à l'AFC ni dans Kesh. Après
+**AC-22 — La confirmation d'irréversibilité.** *J'ai déposé cette concordance* ouvre le dialogue de dépôt de 84-3b
+(`VatReturnFileDialog`, DRY : ses étapes *brouillon périmé* et *verrou proposé* ne se recopient pas ; à T0, si ses
+propriétés ne permettent ni un texte d'étape 1 propre, ni une case d'accusé de plus, ni un champ de plus dans le corps
+envoyé, 84-5 les ajoute comme propriétés **facultatives** sans changer les assertions de 84-3b — un composant frère
+qui réimporte ces étapes est le repli, jamais une copie de leur rendu). Son **étape 1** est celle de la concordance, non
+celle d'une période (le texte « la période du … au … : aucune ligne codée n'y entre plus » est faux ici : les périodes
+rouvertes ne sont pas gelées) : titre, texte « Une concordance annuelle ne se corrige plus, ni à l'AFC ni dans Kesh. Après
 ce geste, une seconde concordance de {year} n'est plus possible ; rouvrir ensuite une période de {year} reste permis,
 mais son rectificatif redéclarerait ce que cette concordance déclare. Le paiement d'une différence porte le motif « J{year} ». », la remarque sur l'import non confirmé
 (`PORTAL_IMPORT_UNCONFIRMED`), une case *J'ai compris* qui seule active *Confirmer* ; *Confirmer* envoie
-`acknowledgeIrreversible: true`. Refus serveur rendus par leur message traduit : `VAT_RETURN_STALE` (non accusable :
-« Le grand livre ou les décomptes ont changé depuis la préparation : supprimez le brouillon et préparez-le de
-nouveau »), `VAT_ANNUAL_RECONCILIATION_NOT_READY`, `OPTIMISTIC_LOCK_CONFLICT`. Après le dépôt, proposition d'avancer le
-verrou de période (composant de 84-3b, réemployé).
+`acknowledgeIrreversible: true`. Sur `409 VAT_RETURN_STALE` (**toujours accusable**, C-0-15) : l'étape *brouillon
+périmé* de 84-3b (écarts listés, `basisChanged` dit « une période déposée ou rectifiée a changé », `blocking`
+`period_draft_pending` dit « un brouillon de rectificatif attend dans la période {period} »), la case « J'ai déposé les
+chiffres du brouillon ; je les enregistre tels quels. » qui seule active *Enregistrer le dépôt*, et l'avertissement
+`vat-returns-annual-stale-rectificatif-probable` : « Ces chiffres diffèrent de vos livres. Une concordance ne se
+corrige plus : ce qui manque se déclarera par le décompte rectificatif de sa période. Gardez une copie du fichier que
+vous avez envoyé à l'AFC. » ; le renvoi porte `acknowledgeStale: true` **et** `acknowledgeIrreversible: true`. Autres
+refus rendus par leur message traduit : `VAT_ANNUAL_RECONCILIATION_NOT_READY` (création), `OPTIMISTIC_LOCK_CONFLICT`,
+`VAT_RETURN_ALREADY_FILED`. Après le dépôt, proposition d'avancer le verrou de période (composant de 84-3b, réemployé ;
+absente quand `canAdvance` est faux, AC-12).
 
 **AC-23 — Tests frontend.** Vitest : états de la section (prête, non prête par chaque raison, sans différence,
 provisoire, brouillon, déposée, Consultation sans gestes, erreurs), le dialogue (case requise, corps envoyé), les
 fonctions pures (`vat-annual.ts` : lignes non nulles, statut des délais, libellés) ; titres et rôles. E2E
-`frontend/tests/e2e/vat-annual-reconciliation.spec.ts` (mise en place par l'API, patron de 84-3b et
+`frontend/tests/e2e/vat-annual-reconciliation.spec.ts` (mise en place par l'API : `fileVatReturnViaApi` de 84-3b
+(`helpers/vat-form-fixtures.ts`) et la mise en place « dépôt par l'API » exportée par 84-4b, patron de
 `journal-entry-vat-codes.spec.ts` : jeu suisse, réglage trimestriel d'une année **passée** à l'horloge du serveur,
 quatre décomptes déposés, T2 rouvert par l'API, une vente ajoutée dans T2) : la section montre la différence au 200 et
 la notice de période rouverte ; *Préparer* → brouillon ; téléchargement du XML (`typeOfSubmission` 3 lu dans le
-fichier) ; dialogue sans case → *Confirmer* inactif ; avec case → déposée, bandeau ; écriture de T2 → formulaire
-d'écriture en lecture seule (cause « décompte déposé ») ; Consultation : aucun geste.
+fichier) ; dialogue sans case → *Confirmer* inactif ; avec case → déposée, bandeau, panneau des pièces (84-6b) ;
+brouillon périmé (un rectificatif de T1 déposé par l'API entre *Préparer* et *Confirmer*) → étape « périmé », case,
+avertissement, dépôt accepté ; écriture d'une période **non rouverte** (T1) → formulaire d'écriture en lecture seule
+(cause « décompte déposé ») et écriture de T2 (rouverte, C-5-16) toujours modifiable ; Consultation : aucun geste.
+Cas ajouté à `vat-return-correction.spec.ts` de 84-4b (D-5 de 84-4b) : réouverture d'une période après la concordance
+(*Rouvrir* offert, phrase « une concordance annuelle est déposée », notice `ANNUAL_RECONCILIATION_FILED` avec les
+chiffres déclarés et son lien vers la concordance, qui s'ouvre sur `/vat?returnId=<concordance>`).
 
 **AC-24 — Captures d'écran** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`, jointes au Dev
 Agent Record et au prompt de revue de code) : `01-concordance-non-prete` (période manquante), `02-concordance-prete`
 (tableau, période rouverte), `03-differences-par-periode`, `04-lignes-du-delta`, `05-dialogue-irreversible`,
-`06-concordance-deposee`, `07-delai-depasse`, `08-sans-difference`.
+`06-concordance-deposee` (avec le panneau des pièces), `07-delai-depasse`, `08-sans-difference`,
+`09-concordance-perimee` (étape « périmé » du dialogue).
 
 ### D. Textes et documentation
 
 **AC-25 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc `## Story 84-5`) :
 erreurs `error-vat-annual-reconciliation-not-ready` (une clé par raison), `error-vat-annual-irreversible`,
-`error-vat-return-not-correctable-annual-reconciliation-filed`, le message mis à jour de
-`VAT_XML_SUBMISSION_TYPE_NOT_SERVED` ; les huit notices ; les clés `vat-returns-annual-*` de l'écran. Textes FR qui
+le message mis à jour de `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` (aucune clé pour un refus de réouverture « après
+concordance » : C-0-12 l'a supprimé, la raison `annual_not_correctable` est celle de 84-4a) ; les huit notices ; les
+clés `vat-returns-annual-*` de l'écran, dont `vat-returns-annual-stale-rectificatif-probable` ; les libellés
+du `blocking` et de `basisChanged` à l'étape « périmé ». Textes FR qui
 disent quoi faire ; « concordance annuelle » toujours en entier (la « concordance » de 83-3, entre le formulaire et
 les comptes de TVA, est une autre chose : aucun texte ne les confond). Garde des clés (quatre catalogues) ;
 `sitesTotal` d'`frontend/src/lib/shared/i18n-keys.test.ts` (`:1606`) **recompté par la garde**, jamais additionné ;
 `npm run lint-i18n-ownership` vert.
 
 **AC-26 — `docs/api-external.md`.** Dans la section des décomptes déposés (84-3a) : la route de lecture, `kind =
-annual` à `POST /` (corps, ordre des refus), l'accusé `acknowledgeIrreversible` au dépôt, le périmé non accusable,
+annual` à `POST /` (corps, ordre des refus), l'accusé `acknowledgeIrreversible` au dépôt, le périmé accusable (`acknowledgeStale` + `acknowledgeIrreversible`, `basisChanged`, `blocking`, C-0-15),
 `annual` au détail, les lignes du delta signées (agrégées par écriture, compte, code, rôle, chiffre et taux), le type 3
 et ses montants négatifs, le refus de rectificatif **d'une concordance** et l'avertissement (non le refus) à la
 réouverture et au rectificatif d'une période après elle (`filedAt`, `declaredDelta`), la notice `PERIOD_REOPENED` au
@@ -525,7 +616,11 @@ ajoutés à la liste des gestes s'il en tient une, compteurs recomptés. Le prom
 
 - [ ] **T0 — Étape 0 : recontrôler les Dépendances** au code de la branche (84-1, 84-2, 84-3a, 84-4a, 84-3b, 84-4b,
       83-2b, 83-5b fusionnées ? noms réels ?) ; chaque écart et sa résolution au Change Log, ligne lue citée. Si 84-3a ou
-      83-5b manquent : **arrêt**, signalé à l'orchestrateur.
+      83-5b manquent : **arrêt**, signalé à l'orchestrateur. Points à lire au code, par `grep -nF` : le dépôt d'un
+      périmé est-il accusable pour tout écart, réglage changé compris (C-0-15, 84-3a) ? le gel de 84-2 lève-t-il les
+      périodes rouvertes **sans** comparaison de `reopened_at` à `filed_at` (C-5-16) ? `ANNUAL_RECONCILIATION_FILED`
+      porte-t-elle `filedAt` et `reopenedBeforeFiling` (84-4a) ? `VatReturnFileDialog` accepte-t-il un texte d'étape 1,
+      une case et un champ de corps de plus (AC-22) ? le repère de montage du panneau des pièces (84-6b) existe-t-il ?
 - [ ] **T1 — Tests d'abord**, rouges sans le code : `vat_annual_tests.rs` (AC-2 à AC-8), `vat_annual_e2e.rs` (AC-10 à
       AC-19), Vitest et E2E (AC-23), garde de source (AC-20).
 - [ ] **T2 — `kesh-core`** : `vat_annual.rs` (AC-1 à AC-8) ; champ `annual` d'`InstantaneDecompte` (84-1, additif).
@@ -557,8 +652,9 @@ ajoutés à la liste des gestes s'il en tient une, compteurs recomptés. Le prom
 ### Séquence de la création (transaction unique)
 ```text
 tx = pool.begin()
-companies FOR UPDATE ; vat_years (company, Y) FOR UPDATE ; vat_returns de Y FOR UPDATE (id croissant)
-                                                    (C-0-8 / C-0-13 ; création : ni exercices ni écritures)
+companies FOR UPDATE ; vat_years (company, Y) FOR UPDATE   (helpers de creer_brouillon_in_tx, idempotents)
+                                                    (C-0-8 / C-0-13 ; création : ni exercices ni écritures ;
+                                                     versions de la période 0 : create_draft_in_tx, rang 4)
 c = concordance_annuelle_sur(&mut *tx, acces, aujourd_hui, Y)     // une lecture du grand livre, F_Y, F_p, bases
 refus : year_not_ended → déjà déposée / brouillon → not_ready (period_not_filed, period_draft_pending) → no_difference
 construction commune (extraite de creer_brouillon_in_tx) : header figé ; XML d'essai type 3 → 409/422
@@ -574,7 +670,12 @@ La vue de lecture de la transaction s'ouvre à sa première lecture non verrouil
 - **La base d'une période** est `filed` **ou** `reopened` : ne pas filtrer `status = 'filed'` (ce serait le filtre du
   gel, non celui de la concordance). `superseded` jamais.
 - **500/510** : delta des impôts non arrondis, puis arrondi de la concordance ; jamais la différence des
-  `payableRounded` des périodes (la faveur d'arrondi des périodes n'est pas reprise).
+  `payableRounded` des périodes (la faveur d'arrondi des périodes n'est pas reprise) ; **ni la différence des chiffres
+  500 et 510** des formulaires (`payable.max(0)` : non additifs, AC-5.5) — le delta d'un chiffre se calcule partout
+  ailleurs par `delta_entre_instantanes`, mais pas ces deux-là.
+- **Périmé, accusé, irréversible** : deux accusés distincts (`acknowledgeStale`, `acknowledgeIrreversible`), contrôlés
+  dans cet ordre (irréversible avant le recalcul, périmé après) ; le périmé ne se refuse jamais sans accusé possible
+  (C-0-15) ; le dépôt se fait sur l'instantané, jamais sur le recalcul.
 - **Les deux « concordances »** : la `…/concordance` de 83-3 (formulaire contre comptes de TVA) n'a rien à voir ;
   noms de fichiers, de fonctions et de clés : `annual` / `concordance_annuelle`, jamais `concordance` seul.
 - **Années partielles** : `from/till` du XML = bornes assujetties ; TVA-0003 en avertissement ; une période non
@@ -604,7 +705,7 @@ La vue de lecture de la transaction s'ouvre à sa première lecture non verrouil
 4. `lignes_du_delta` inverse le signe → AC-5 (c) rougit.
 5. Le refus `period_not_filed` retiré → AC-11 rougit.
 6. L'accusé d'irréversibilité ignoré → AC-12 rougit.
-7. Le périmé d'une concordance devient accusable → AC-12 (rectificatif intercalé) rougit.
+7. L'accusé du périmé ignoré pour une concordance (refus même avec `acknowledgeStale: true`) → AC-12 (rectificatif intercalé, avec accusé) rougit ; le dépôt d'un périmé sans accusé admis → le même test rougit.
 8. Le grand livre lu hors transaction au recalcul du dépôt → AC-17 (c) (vue de lecture tardive de l'AC-12) rougit.
 12. `lignes_du_delta` clé par `journal_entry_line_id` → AC-5 (b) (lignes renouvelées par un `PUT` d'attributs) rougit.
 13. Le statut des délais teste `finalized` avant `deadline_passed` → AC-7 (lendemain de `filingDue`) rougit.
@@ -637,10 +738,11 @@ n'est pas un module.)* La story touche **quatre modules** : `kesh-core` (calcul 
 (section, dialogue, tests, E2E) ; `kesh-vat` n'est pas touché (le type 3 et les montants signés y sont déjà). `kesh-db`
 n'est touché que si une lecture de 84-1 manque (cinq : toujours sous la borne). Aucune dérogation n'est donc requise
 par le nombre de modules. ⚠️ **Signal de taille** (déclaré à l'orchestrateur) : 27 critères, serveur et écran, calcul
-pur et concurrence — la story est la plus grosse de l'epic. Découpage possible sans dépasser dix stories : 84-5a
-serveur (AC-1 à AC-20, AC-25 côté serveur, AC-26) et 84-5b écran (AC-21 à AC-24, AC-25 côté écran, AC-27), **si** une
-autre paire se réunit — la plus naturelle est 84-6a + 84-6b (les pièces, réduites par C-0-11). La décision est à
-l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; la fiche tient d'un bloc à défaut.
+pur et concurrence — la story est la plus grosse de l'epic. **Décision de l'orchestrateur (rappelée à la validation P2) :
+la story reste une seule, pas de 84-5a / 84-5b** (l'epic reste à dix stories) ; la taille se tient par l'ordre des
+tâches (T2 à T5 serveur, T6 à T7 écran) et par les réemplois (dialogue, panneau des pièces, notices : AC-21, AC-22).
+Le signal reste déclaré : si la revue de code la fait boucler sans converger, le découpage 84-5a (AC-1 à AC-20, AC-25
+côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est la ligne de coupe naturelle.
 
 ### Références
 - Conception `conception-finale.md` (hors dépôt) § 0, § 3.3, § 4, § 5, § 6.1, § 7.2, § 9.2, § 12 TVA-4 (4.5).
@@ -657,9 +759,9 @@ l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
 | **D-1** | 84-1 | `kind = annual` ⇔ `period = 0` (`chk_vat_returns_annual`) ; unicité `(company_id, year, period, current_slot)` (une concordance en brouillon, une déposée) ; `controler_creation` admet `Annual` en période 0 (révision 1) et refuse une seconde concordance déposée ; `create_draft_in_tx` pour `Annual`, `supersedes_id = None` ; `list_by_year`, `find_current_for_period`, `list_lines`, `find_by_id` sur une connexion de transaction ; `InstantaneDecompte` + `instantane_du_formulaire` + `formulaire_de_l_instantane` ; **le champ `annual` s'ajoute à `InstantaneDecompte`** (additif, `format` 1 tant que rien n'est publié) ; `vat_return_lines` sans contrainte de signe (montants du delta négatifs) ; `year_has_filed_period` compte `annual` (C-1-16). |
-| **D-2** | 84-2 | Une concordance `filed` gèle comme tout décompte (C-2-8) : `VAT_PERIOD_FILED` sur toute date de `[period_start, period_end]` = l'année calendaire ; `VAT_RETURN_FROZEN` sur les écritures de ses lignes ; `VAT_RATE_FROZEN` sur la catégorie et la date de ses lignes — **sauf** (Q-2-5 de 84-2, écrite à la conversion des faits) pour un état dont la date tombe dans une période dont la version courante est `reopened`, quelle que soit la date de la réouverture (avant ou après le dépôt de la concordance) : ni `VatPeriodFiled` ni `VatReturnFrozen` du fait de la concordance. Cette story s'y range (C-5-14) et n'y touche pas. Ce que 84-2 attend de 84-5 (bornes de l'année, lignes comptées dites) est tenu : bornes calendaires 1.1–31.12, lignes = lignes du delta (agrégées, `journal_entry_id` renseigné). |
-| **D-3** | 84-3a | `POST /` élargi à `annual` par cette story (84-3a C-3a-5 le prévoit) ; chemin commun `POST /{id}/file` dans lequel s'insèrent l'accusé et la règle « périmé non accusable » pour `annual` ; fonction des écarts (AC-10 de 84-3a) réemployée ; bras `annual` de la correspondance `kind → SubmissionType` (C-3a-10) levé ici ; `VAT_RETURN_PERIOD_NOT_ENDED`, `VAT_RETURN_DRAFT_EXISTS`, `VAT_RETURN_ALREADY_FILED`, `VAT_RETURN_STALE` réemployés ; `EXIGENCE_LIRE_DEPOT` ; **ordre des verrous C-0-8 / C-0-13** (société, `vat_years`, exercices de la période au dépôt, `vat_returns`, écritures) pris par 84-3a pour toute version — non plus « société puis décompte » (C-3a-11, remplacé) ; `creer_brouillon_in_tx` (C-3a-19) dont les étapes communes (en-tête figé `header` de C-3a-20, XML d'essai, insertion) s'extraient pour la concordance (AC-11 étape 8) ; `ecarts` (AC-10 de 84-3a) appliquée au formulaire d'un instantané. |
-| **D-4** | 84-4a | La fonction **publique** du delta par chiffre `delta_entre_instantanes` (AC-11 et C-4a-13 de 84-4a, `kesh-core`, module de 84-1) ; réouverture d'une version `annual` refusée (`annual_not_correctable`) ; **C-0-12** : la réouverture d'une période après une concordance déposée **passe avec un avertissement** — notice `ANNUAL_RECONCILIATION_FILED` (`{ year, annualReturnId }`, AC-5 et AC-6 de 84-4a, déjà réécrites), enrichie ici de `filedAt` et `declaredDelta` (AC-15). **C-0-14** (tranché par l'orchestrateur) : la concordance **admet** une période rouverte sans rectificatif et ne refuse que pour un brouillon en attente (C-5-3) ; 84-4a ne refuse pas la concordance pendant une réouverture. Le scénario de concurrence AC-17 (4) de 84-4a est porté ici (AC-16 (1)). |
+| **D-2** | 84-2 | Une concordance `filed` gèle comme tout décompte (C-2-8) : `VAT_PERIOD_FILED` sur toute date de `[period_start, period_end]` = l'année calendaire ; `VAT_RETURN_FROZEN` sur les écritures de ses lignes ; `VAT_RATE_FROZEN` sur la catégorie et la date de ses lignes — **sauf** (Q-2-5 de 84-2, écrite à la conversion des faits) pour un état dont la date tombe dans une période dont la version courante est `reopened`, quelle que soit la date de la réouverture (avant ou après le dépôt de la concordance) : ni `VatPeriodFiled` ni `VatReturnFrozen` du fait de la concordance. Cette story s'y range (C-5-14, C-5-16) et n'y touche pas. ⚠️ **Écart relevé à la validation P2** : la fiche 84-2 telle qu'écrite après sa propre validation P2 (`84-2-gel-decomptes-deposes.md`, AC-3 « `reopened_at > annual.filed_at` », Q-2-5, M12) ne lève le gel que pour une période rouverte **après** le dépôt de la concordance ; une période rouverte avant et restée rouverte resterait gelée, sans remède (sa version ne se rouvre plus, la concordance ne se rouvre pas). Cette fiche tient la règle **symétrique** (C-5-16) ; T0 lit le code de 84-2 : s'il porte la borne temporelle, **arrêt** et signalement à l'orchestrateur (la correction est dans 84-2 : retirer la comparaison de dates), non une règle de gel ici. Ce que 84-2 attend de 84-5 (bornes de l'année, lignes comptées dites) est tenu : bornes calendaires 1.1–31.12, lignes = lignes du delta (agrégées, `journal_entry_id` renseigné). |
+| **D-3** | 84-3a | `POST /` élargi à `annual` par cette story (84-3a C-3a-5 le prévoit) ; chemin commun `POST /{id}/file` dans lequel s'insère l'accusé d'irréversibilité pour `annual` (le périmé reste **accusable**, C-0-15 ; **84-3a doit avoir appliqué C-0-15** à sa C-3a-6 et à son AC-10 — à la validation P2 elle refuse encore sans accusé possible le réglage changé : T0 le relève, À reprendre de 84-3a) ; fonction des écarts (AC-10 de 84-3a) réemployée ; bras `annual` de la correspondance `kind → SubmissionType` (C-3a-10) levé ici ; `VAT_RETURN_PERIOD_NOT_ENDED`, `VAT_RETURN_DRAFT_EXISTS`, `VAT_RETURN_ALREADY_FILED`, `VAT_RETURN_STALE` réemployés ; `EXIGENCE_LIRE_DEPOT` ; **ordre des verrous C-0-8 / C-0-13** (société, `vat_years`, exercices de la période au dépôt, `vat_returns`, écritures) pris par 84-3a pour toute version — non plus « société puis décompte » (C-3a-11, remplacé) ; `creer_brouillon_in_tx` (C-3a-19) dont les étapes communes (en-tête figé `header` de C-3a-20, XML d'essai, insertion) s'extraient pour la concordance (AC-11 étape 8) ; `ecarts` (AC-10 de 84-3a) appliquée au formulaire d'un instantané. |
+| **D-4** | 84-4a | La fonction **publique** du delta par chiffre `delta_entre_instantanes` (AC-11 et C-4a-13 de 84-4a, `kesh-core`, module de 84-1) ; réouverture d'une version `annual` refusée (`annual_not_correctable`) ; **C-0-12** : la réouverture d'une période après une concordance déposée **passe avec un avertissement** — notice `ANNUAL_RECONCILIATION_FILED` (`{ year, annualReturnId, filedAt, reopenedBeforeFiling }`, AC-5 et AC-6 de 84-4a, déjà réécrites), enrichie ici de `declaredDelta` seulement (AC-15). **C-0-14** (tranché par l'orchestrateur) : la concordance **admet** une période rouverte sans rectificatif et ne refuse que pour un brouillon en attente (C-5-3) ; 84-4a ne refuse pas la concordance pendant une réouverture. Le scénario de concurrence AC-17 (4) de 84-4a est porté ici (AC-16 (1)). |
 | **D-5** | 84-3b | La vue « année » de `/vat` avec la liste des décomptes et le statut des périodes ; le dossier de fonctionnalité (attendu `lib/features/vat-returns/`) et son client d'API (création, dépôt, suppression, téléchargement du XML) ; le geste « Préparer le dépôt » d'une période (lien depuis `blocking`) ; le composant de proposition du verrou de période ; la cause « décompte déposé » au formulaire d'écriture. |
 | **D-6** | 84-4b | L'historique et l'état *rouverte* d'une période à l'écran ; la sous-section manuel « Le décompte rectificatif » avant la nôtre. |
 | **D-7** | 83-2b | La page `/vat`, `vat-form-labels.ts` (libellés des chiffres), les formateurs de montants, `EntryLink` et le Retour. |
@@ -689,8 +791,22 @@ l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; 
 - **C-5-7 — Accusé `acknowledgeIrreversible: true` exigé au dépôt** d'une concordance (`409 VAT_ANNUAL_IRREVERSIBLE`
   sinon, code neuf) : l'avertissement « ne se corrige plus » atteint aussi les clients de l'API. Alternative :
   avertissement à l'écran seul. Réversible.
-- **C-5-8 — Concordance périmée : refus sans accusé possible** (`acknowledgeable: false`), car une concordance déposée
-  sur un état dépassé ne se corrige plus (certitude), au contraire d'un dépôt de période (84-3a C-3a-6).
+- **C-5-8 — Concordance périmée : accusé toujours possible** *(réécrit à la validation P2, C-0-15 de l'orchestrateur ;
+  la première rédaction refusait sans accusé possible, `acknowledgeable: false`)*. « J'ai déposé cette concordance »
+  enregistre un fait, comme le dépôt d'une période : le fichier du delta est déjà parti au portail ; le refuser forcerait
+  à supprimer le brouillon et à en préparer un autre qui ne dirait plus ce qui a été envoyé. Le dépôt se fait donc
+  **sur l'instantané**, avec accusé (`acknowledgeStale`), l'avertissement « rectificatif probable » (écrit à l'audit) et
+  l'accusé d'irréversibilité en plus (C-5-7). Ce qui reste refusé (certitude) : version optimiste périmée, décompte qui
+  n'est plus un brouillon. L'irréversibilité est déjà portée par l'accusé de C-5-7 et par la voie de repli que C-0-12
+  laisse ouverte (le rectificatif de la période) ; elle ne justifie pas de refuser d'enregistrer un fait.
+- **C-5-16 — Gel d'une période rouverte : la règle symétrique** *(validation P2)*. Une période dont la version courante
+  est `reopened` n'est gelée par la concordance **ni** pour les lignes codées ni pour les écritures comptées, qu'elle
+  ait été rouverte avant ou après le dépôt de la concordance. Motif : une période rouverte avant le dépôt qui resterait
+  gelée n'aurait aucun remède (sa version ne se rouvre plus ; la concordance ne se rouvre pas) alors que C-0-12 et
+  l'art. 72 al. 2 LTVA gardent la voie du rectificatif ; le double compte que redoutait la règle asymétrique existe
+  déjà par le rectificatif (C-0-12, notice `declaredDelta`). Alternative : la borne temporelle `reopened_at >
+  filed_at` de 84-2 (en vigueur à la validation P2 de 84-2) ; écartée (impasse). Réversible. **Contredit 84-2 tel
+  qu'écrit** : À reprendre de 84-2 (AC-3, Q-2-5, M12) ; question Q-5-7.
 - **C-5-9 — Délais calculés à la lecture, non stockés**, depuis les exercices de Kesh qui chevauchent l'année civile
   (un délai par exercice, le plus proche d'abord ; à défaut, fin de l'année civile, signalée comme supposée) ; lus hors
   transaction (signal). Aucun ne bloque.
@@ -704,10 +820,12 @@ l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; 
   servie (provisoire). Exercice encore ouvert : notice seule (`FISCAL_YEAR_OPEN`).
 - **C-5-13 — Rangs** : préparer et déposer une concordance, Comptable et Administrateur (rangs du dépôt de 84-3a) ;
   l'irréversibilité est portée par l'accusé, non par un rang. Q-5-3.
-- **C-5-14 — Gel de la concordance : la règle de 84-2, telle quelle** *(réécrit à la validation P1)*. La concordance
+- **C-5-14 — Gel de la concordance : la règle de 84-2, sans qu'elle soit écrite ici** *(réécrit à la validation P1,
+  précisé à la P2)*. La concordance
   gèle par date (l'année) et par ses lignes, sauf sur les dates d'une période dont la version courante est `reopened`,
-  avant comme après son dépôt (84-2 Q-2-5, C-2-8 ; C-0-12 : « se lève comme les autres par la réouverture de la période
-  concernée »). Cette story n'écrit aucune règle de gel. *(La première rédaction proposait de ne dégeler que les
+  avant comme après son dépôt (C-5-16 ; C-0-12 : « se lève comme les autres par la réouverture de la période
+  concernée » ; 84-2 Q-2-5 et C-2-8 pour le moteur — mais **84-2 borne aujourd'hui dans le temps** ce que C-5-16 ne
+  borne pas, D-2). Cette story n'écrit aucune règle de gel. *(La première rédaction proposait de ne dégeler que les
   périodes rouvertes **après** la concordance et de geler toujours ses lignes : une période restée rouverte au dépôt
   aurait été murée pour de bon — sa version, déjà `reopened`, ne se rouvre plus, et son rectificatif n'aurait pu porter
   aucune correction —, ce qui contredisait C-0-12 et Q-2-5.)*
@@ -732,6 +850,11 @@ l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; 
   fermer dans Kesh ? **Suivi : refus** ; le geste de fermeture sans dépôt, s'il est voulu, en issue.
 - **Q-5-5 — Délai d'un exercice qui ne coïncide pas avec l'année civile** : tous les délais affichés, le plus proche en
   tête. Convient-il ? **Suivi : oui.**
+- **Q-5-7 — Période rouverte avant le dépôt de la concordance : gelée ou non ?** *(validation P2)* La fiche 84-2 la
+  garde gelée (borne `reopened_at > filed_at`), cette fiche la laisse écrivable (C-5-16). **Suivi : écrivable** (sans
+  quoi aucune correction n'y entrerait plus ; son rectificatif redéclarerait de toute façon le delta déclaré, signalé).
+  À confirmer par l'orchestrateur ; si 84-2 est maintenue, AC-17 (a) et le scénario de l'AC-15 « période encore rouverte
+  au dépôt » changent.
 - **Q-5-6 — Rectificatif d'une période après la concordance** *(validation P1, C-0-14)*. Le rectificatif (type 2) se
   substitue au dépôt de la période ; si l'AFC tient la concordance à part, il redéclare le delta D_p que la
   concordance a déjà déclaré pour cette période. Faut-il que Kesh prépare alors un type 2 de `F_p − D_p` (ce que
@@ -751,10 +874,12 @@ l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; 
 - ⚠️ **Irréversible** — Le dépôt d'une concordance exige un accusé (`acknowledgeIrreversible`) ; une concordance ne se
   corrige plus et ne se dépose qu'une fois par année ; elle gèle ce qu'elle compte, hors des périodes rouvertes. Rouvrir
   ensuite une période reste permis, avec un avertissement (le rectificatif redéclarerait le delta déjà déclaré, montant
-  affiché). Une période encore rouverte au dépôt le reste : ses corrections sont déclarées par la concordance.
+  affiché). Une période encore rouverte au dépôt le reste, et reste écrivable : ses corrections sont déclarées par la
+  concordance. Une concordance dont les livres ont changé depuis la préparation se dépose quand même, sur ce qui a été
+  envoyé, avec un accusé et un avertissement (le fichier est déjà parti au portail).
 - **Contrat de l'API** — ajouts : la route de lecture, `kind = annual`, codes `VAT_ANNUAL_RECONCILIATION_NOT_READY` et
-  `VAT_ANNUAL_IRREVERSIBLE`, notice `ANNUAL_RECONCILIATION_FILED` à la réouverture et au rectificatif, `basisChanged` de
-  `VAT_RETURN_STALE` ; le **type 3 est servi** depuis une concordance (fin de la limite de l'Epic 83) ; la route XML du
+  `VAT_ANNUAL_IRREVERSIBLE`, notice `ANNUAL_RECONCILIATION_FILED` à la réouverture et au rectificatif (avec
+  `declaredDelta`), `basisChanged` et `blocking` de `VAT_RETURN_STALE` (toujours accusable) ; le **type 3 est servi** depuis une concordance (fin de la limite de l'Epic 83) ; la route XML du
   grand livre garde son refus du type 3 et renvoie à la concordance.
 - **Limites** — une période déposée hors de Kesh empêche la concordance (Q-5-2) ; un delta nul ne se dépose pas ;
   l'import du type 3 au portail n'est confirmé par aucune page de l'AFC (le PDF du formulaire sert de modèle) ; la
@@ -797,3 +922,27 @@ l'orchestrateur (« aucune fiche ne se découpe davantage sans son accord ») ; 
   modules (quatre, `docs/` n'en est pas un) et signal de taille avec regroupement proposé ; AC-17 (c) visait la
   création au lieu du dépôt ; XSD relu (`amountType` signé) ; défaut de `roundPayableTo5ct` ; références (C-0-12 à
   C-0-14, 84-3b, 84-4b) ; `api-external.md` complété (AC-26). Statut laissé `drafted` (passe suivante requise).
+- 2026-12-07 — **Validation P2** (passe complète, modèle B) : **0 CRITICAL, 2 HIGH, 6 MEDIUM, 9 LOW** avant remédiation.
+  Origines : H1 d'une décision d'orchestrateur postérieure à la fiche (C-0-15) ; H2 de la remédiation H1 de la P1 (sa
+  lecture de 84-2, devenue fausse après la validation P2 de 84-2 : recyclage) ; M1, M3 à M6 de la fiche d'origine (M5 :
+  la remédiation M5 de la P1 sur `NO_DIFFERENCE` laissait un delta de chiffres nuls déposable : recyclage) ; M2 de la
+  remédiation M2 de la P1 (paramètres de la notice relus sur une version antérieure de 84-4a : recyclage).
+  Remédiés dans la fiche : **H1** C-0-15 appliquée — le périmé d'une concordance se dépose toujours sur l'instantané avec
+  accusé (`acknowledgeable: true`), `period_draft_pending` / `period_not_filed` / recalcul refusé au dépôt deviennent des
+  causes de périmé (`blocking`, `reason`, `basisChanged`), audit `stale_acknowledged`, étape « périmé » du dialogue,
+  AC-12.3-5 et tests, AC-16 (2), AC-22, AC-23, AC-26, C-5-8 réécrit, mutation 7, notes de version, D-3. **H2** gel d'une
+  période rouverte avant le dépôt : 84-2 (borne `reopened_at > filed_at`) contredit cette fiche et mène à une impasse →
+  C-5-16 (règle symétrique), Q-5-7, D-2 et C-5-14 corrigés, T0 et À reprendre de 84-2. **M1** chiffres 500/510 non
+  additifs (`vat_form.rs:1069-1070`) : AC-5.2, AC-5.5 `chiffres_de_solde`, AC-5 (a), AC-6, AC-10, § Le modèle, Pièges.
+  **M2** AC-15 et D-4 : `filedAt` et `reopenedBeforeFiling` sont déjà de 84-4a, seul `declaredDelta` s'ajoute. **M3** le
+  montant déclaré promis au manuel n'était affiché par aucune fiche, et les attentes de 84-4b D-5 (cas de spec, lien
+  vers la concordance) étaient sans suite → AC-21 (9), AC-23. **M4** montage du panneau des pièces de 84-6b absent →
+  AC-21 (8), AC-23, AC-24. **M5** `NO_DIFFERENCE` et clé des lignes du delta (ligne sans contribution, recodage de même
+  chiffre) → AC-5.3, AC-8, cas écrits. **M6** DRY du dialogue de dépôt (`VatReturnFileDialog` de 84-3b) et son texte
+  d'étape 1, faux pour une concordance → AC-22. LOW remédiés : clé i18n obsolète (refus de réouverture, C-0-12) ;
+  verrou de ligne de toute l'année sans fonction nommée (sentinelle suffisante, AC-11.2, AC-12.1, séquence) ; types non
+  définis (`BaseDePeriode`, `ConcordanceCalculee`, `ExerciceResume`) ; colonne descriptive `rate_category` du delta ;
+  500/510 du XML (crate, non `payableRounded`) ; nom `delta_entre_instantanes` à l'AC-1 ; `booksLock` non proposé tant
+  qu'une période est rouverte ; « figé au dépôt » (figé à la création) ; paragraphe de découpage mis en accord avec la
+  décision de l'orchestrateur. Propagation : valeurs `acknowledgeable`, `accusable`, `NOT_READY`, `500`, `510`, `filedAt`
+  greppées sur toute la fiche. Statut laissé `drafted` (des HIGH et MEDIUM ont été rendus : passe suivante requise).
