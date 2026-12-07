@@ -1981,8 +1981,10 @@ formulaire de la période : en **PDF**, présenté comme le formulaire de l'AFC
 l'inscription qui couvre le dernier jour assujetti, date d'établissement, mention
 « provisoire » tant que la période n'est pas terminée, compte des avertissements
 et, s'il y en a un bloquant, la mention d'un décompte à corriger avant le dépôt ;
-un chiffre d'acquisition à plusieurs taux y porte, après ses lignes par taux, la
-ligne unique que le portail reçoit, au taux le plus élevé), **dans la langue de la
+un chiffre d'acquisition qui porte plusieurs lignes (plusieurs taux, ou plusieurs
+catégories) y porte, après ses lignes, la ligne unique que le portail reçoit, au
+taux le plus élevé, avec la mention « taux différents réunis » quand les taux
+diffèrent), **dans la langue de la
 comptabilité** de la société ; en **CSV**, les lignes du grand livre comptées,
 chiffre par chiffre. `format` vaut `pdf` ou `csv` en minuscules, sinon `400
 VALIDATION_ERROR` qui nomme `format` ; il se contrôle **avant** `year`, puis
@@ -2001,7 +2003,8 @@ ligne qui contribue au 200 et à un chiffre de vente en donne deux ; `Partie` va
 formulaire, puis un enregistrement par ligne **sans contribution** (`Chiffre` à
 `Montant` vides). Les montants sont **exacts** (deux à quatre décimales, sans
 arrondi), si bien que la somme des `Montant` par chiffre, taux et partie redonne
-le formulaire ; aucune ligne de total. `Avertissement` porte, sur chaque
+le formulaire (le CSV ne porte pas la catégorie : deux catégories au même taux
+et au même chiffre s'y additionnent, là où le PDF les imprime sur deux lignes) ; aucune ligne de total. `Avertissement` porte, sur chaque
 enregistrement d'une ligne, les codes des avertissements qui la nomment, séparés
 par `, `. Chaque export réussi écrit une entrée `report.exported` au journal
 d'audit (mêmes clés que la consultation, plus `format`) ; aucun refus n'en écrit.

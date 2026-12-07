@@ -1,6 +1,6 @@
 # Story 83-2a — Le formulaire : exports PDF et CSV (serveur)
 
-Status: review
+Status: done
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
 autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, non développée). Lignes citées : ce commit.
@@ -642,3 +642,27 @@ Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-83/e832a/` (`report-t1`, `
   (39 clés par locale), G33, lignes 21 et 22, `docs/api-external.md`. Choix C-2a-1 à C-2a-8 au registre. Gates au
   dernier commit de code `bb46a542d` : nextest complète 7906/7906, gate frontend vert (7413 tests), clippy et fmt verts ;
   pas d'E2E Playwright (aucun écran). Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 10 LOW. Prémisses relues au
+  code (`vat_form.rs:536` `if du_chiffre.len() < 2`, `kesh-core/.../vat_form.rs:502-507` contribution sans catégorie,
+  test e2e `.find(|l| l["box"] == …)`). **Corrigés en un lot (LOW du périmètre)** : LOW-1 (`docs/api-external.md` : la
+  ligne unique du chiffre d'acquisition s'imprime dès deux lignes, la mention « taux différents réunis » quand les
+  taux diffèrent) ; LOW-2, côté documentation seulement (le CSV ne porte pas la catégorie : deux catégories au même
+  taux et au même chiffre s'y additionnent) ; LOW-6 (le test CSV ↔ JSON vérifie aussi, en sens inverse, que chaque
+  montant non nul de `figures` hors 289, 299, 500, 510 et de `suppliesPerRate` / `acquisitions` a ses enregistrements) ;
+  LOW-7 (test à deux sociétés : numéro TVA, écriture et lignes de B absents du PDF et du CSV de A ; export des deux
+  formats par un utilisateur `Consultation`) ; LOW-8 (`comme_relu` : table cp1252 complète de 0x80 à 0x9F, hors
+  l'ellipse que l'extracteur normalise déjà). LOW-3 : relu, aucun correctif sur le contenu (écart de process déjà
+  déclaré). LOW-4 : laissé à l'orchestrateur (`sprint-status.yaml`). **Renvoyés en issue** (aucune ouverte ici) : LOW-2
+  (catégorie sur la contribution ou colonne `Catégorie` au CSV), LOW-5 (libellés dynamiques du PDF hors contrôle
+  cp1252, angle mort commun, #943), LOW-10 (`span.enter()` tenu à travers des `.await` dans les handlers d'export).
+  LOW-9 : note pour 83-5b, aucun correctif. Fichiers de production touchés : aucun (tests et `docs/api-external.md`).
+  Valeur grepée (`à plusieurs taux`) : seules restent les entrées historiques de la fiche. Gates réellement passés :
+  `cargo fmt --all -- --check` vert ; clippy du workspace (`-D warnings`) vert ; nextest ciblée
+  `binary(vat_form_export_e2e)` : 7 passés, 1 ignoré (aucun fichier de `kesh-db` touché ; ni gate frontend, ni E2E
+  Playwright : aucun écran touché). Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2a-review-p1.md`.
+
+- **Clôture de la revue** (orchestrateur, 2026-12-07) : revue de code P1 complète 0/0/0/10 ; lot des LOW du périmètre
+  (`a86b9bad1`, tests et guide d'API seulement, aucune ligne de production) ; trois LOW hors périmètre proposés en
+  issues (catégorie au CSV, cp1252 des libellés dynamiques, `span.enter()` des exports). Gate final : nextest complète
+  7906/7906 à `bb46a542d` (dernier commit de code de production), clippy vert et `vat_form_export_e2e` 7/7 à
+  `a86b9bad1`, front.sh vert à `bb46a542d`. Statut : done.
