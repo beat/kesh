@@ -73,7 +73,7 @@ elles par la sauvegarde complète**.
    **`bank_accounts::acquire_company_sentinel_lock`** (`kesh-db/src/repositories/bank_accounts.rs:2165`, la fonction
    que 84-3a emploie aussi), non un `SELECT … FOR UPDATE` réécrit —, 2) la ligne `vat_years` **sautée** (C-0-8 ne
    l'exige que pour un geste qui change un statut ; l'ajout d'une pièce n'en change aucun), 3) la ligne `vat_returns`
-   (`trouver_pour_maj_in_tx`, 84-1 D-1). La sentinelle est **nécessaire** et non de forme : l'`INSERT` dans
+   (`lock_for_update_in_tx`, 84-1, verrous 1 à 3 de l'ordre C-0-8). La sentinelle est **nécessaire** et non de forme : l'`INSERT` dans
    `vat_return_documents` pose un verrou partagé de clé étrangère sur la ligne `companies` ; pris après la ligne
    `vat_returns`, il croiserait le dépôt et la réouverture (société puis décompte) et rendrait un interblocage. La
    transaction, qui rend un `AppError`, est enveloppée de `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`,
@@ -539,3 +539,20 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   fiche, à reporter : la fiche 84-6b attend encore `PUT …/payment` et `paymentProposal` ; les choix C-6a-1 à C-6a-17
   ne sont pas encore au registre (C-6a-5/6/7/11 à marquer retirés, C-6a-17 à ajouter). Statut laissé `drafted` :
   deux MEDIUM, dont un de la P2 ; passe suivante à demander.
+- 2026-12-07 — **Validation P4 (ciblée sur la P3)**, passe ciblée, modèle C. Une lentille : la remédiation de la P3
+  (M1 `retry_app_on_deadlock`, M2 déséchappement explicite, L1 étape 2 « sautée », L2 références `document_storage.rs`)
+  relue au code (`grep -nF`, lecture ciblée) et contre 84-1, 84-3a, 84-6b et le registre. Décompte : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 0 LOW**. Remédié dans la fiche : (M1, défaut introduit par la P3 dans le paragraphe qu'elle a
+  réécrit) l'AC-4, étape 3, nommait `trouver_pour_maj_in_tx` (« 84-1 D-1 »), fonction absente de 84-1 (aucune
+  occurrence du nom, aucune décision D-1 dans 84-1) ; 84-1 nomme `lock_for_update_in_tx` (tableau des fonctions de
+  la persistance, verrous 1 à 3 de l'ordre C-0-8), et sa ligne 84-6a (l. 665) l'emploie déjà. Remplacé par ce nom.
+  **Vérifié sans écart** : `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`, opération nommée, `is_app_deadlock`
+  à `:29`) et `retry_on_deadlock` de `kesh-db` (`retry.rs:152`, rend `DbError`) ; `quick_xml::escape::unescape`
+  (`quick-xml` 0.42.0, `src/escape.rs:236`, rend `Result<Cow, EscapeError>`) et `Attribute::unescape_value`
+  (`src/events/attributes.rs:264`) présents dans le registre cargo, `quick-xml` = 0.42.0 au `Cargo.lock` ;
+  `kesh-import/src/camt053/mod.rs:359` et `:879` emploient `unescape` ; `acquire_company_sentinel_lock` (`bank_accounts.rs:2165`)
+  et son emploi par 84-3a (4 occurrences) ; `vat_returns::file` nommée comme opération de 84-3a. La mention
+  `retry_on_deadlock` de la ligne de la validation P1 (l. 491) est un relevé daté : laissée telle quelle. 84-6b ne
+  porte plus `PUT …/payment` que sous forme de négation. Hors fiche, rien à signaler. Statut laissé `drafted` :
+  un MEDIUM, corrigé sans toucher la production ; passe suivante à demander, selon la règle (aucune boucle close
+  sur un MEDIUM).
