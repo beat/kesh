@@ -411,8 +411,12 @@ describe('raisonSansProposition — les sept raisons (AC-3)', () => {
 
 describe('remedeGel et phraseDeGel (AC-3)', () => {
 	it('un remède par cause qui en a un ; aucun pour le décompte déposé ni une cause inconnue', () => {
-		expect(remedeGel('FISCAL_YEAR_CLOSED')).toBe('Rouvrez l’exercice pour recoder cette écriture.');
-		expect(remedeGel('LATER_FISCAL_YEAR_CLOSED')).toBe('Rouvrez l’exercice postérieur pour recoder cette écriture.');
+		expect(remedeGel('FISCAL_YEAR_CLOSED')).toBe(
+			'Pour recoder cette écriture, un administrateur doit rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.',
+		);
+		expect(remedeGel('LATER_FISCAL_YEAR_CLOSED')).toBe(
+			'Pour recoder cette écriture, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
+		);
 		expect(remedeGel('ACCOUNT_FROZEN_FULL')).toBe('Levez le gel du compte pour la recoder.');
 		expect(remedeGel('VAT_RETURN_FILED')).toBeNull();
 		expect(remedeGel('INCONNU')).toBeNull();

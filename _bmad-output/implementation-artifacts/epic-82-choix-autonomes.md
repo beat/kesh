@@ -426,6 +426,7 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (candidate à la story de solde 82-6).
 - Revue des prestataires (82-5b, revue P2, L3) : pendant le chargement de la liste des codes, « choisissez ce code
   pour l'écrire » s'affiche avant que le sélecteur soit offert. P4, `bug` (candidate à la story de solde 82-6).
+- **82-6** prend les trois entrées ci-dessus (82-1b P2 L-2 ; 82-5b P2 L1 et L3) : ne pas les ouvrir en issue.
 - Garde `fx-filtre-comptes` : une exemption couvre tout le fichier au lieu d'une déclaration
   (`fx-account-filter-inventory.test.ts:56-59`) ; rattacher l'exemption à la déclaration qui la suit. P3,
   `technical-debt` (82-5b, revue P1, L6).

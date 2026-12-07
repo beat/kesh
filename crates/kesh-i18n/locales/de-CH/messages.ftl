@@ -5548,8 +5548,8 @@ vat-recoding-reason-received-mode = Jahr nach vereinnahmten Entgelten: von Kesh 
 vat-recoding-reason-net-rate-vat-line = Bei Saldo- oder Pauschalsteuersatz trägt eine Buchung keine MWST-Zeile: Ihre MWST-Zeilen sind in der Buchung zu prüfen.
 vat-recoding-reason-vat-line-to-pair = Ihre MWST-Zeile wird durch die Zuordnung verknüpft.
 vat-recoding-reason-entry-partly-coded = Die Buchung trägt bereits codierte Zeilen: Wählen Sie den Code von Hand.
-vat-recoding-remedy-fiscal-year-closed = Öffnen Sie das Geschäftsjahr wieder, um diese Buchung umzucodieren.
-vat-recoding-remedy-later-fiscal-year-closed = Öffnen Sie das spätere Geschäftsjahr wieder, um diese Buchung umzucodieren.
+vat-recoding-remedy-fiscal-year-closed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die abgeschlossenen Geschäftsjahre bis zu diesem Geschäftsjahr wieder öffnen, beginnend mit dem neuesten.
+vat-recoding-remedy-later-fiscal-year-closed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder öffnen, beginnend mit dem neuesten.
 vat-recoding-remedy-account-frozen-full = Heben Sie die Sperre des Kontos auf, um sie umzucodieren.
 # Story 82-4b — der Reiter «MWST-Zeilen zuordnen» des Umcodierungsbildschirms.
 vat-recoding-refusal-pairing-no-longer-matches = MWST-Zeile { $line }: Der Vorschlag hat sich seit der Anzeige geändert: Laden Sie die Seite neu.

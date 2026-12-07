@@ -454,7 +454,7 @@ describe('aperçu, écriture par écriture (AC-3)', () => {
 		await pret(4050);
 		const c = screen.getByTestId('vat-recoding-entry-cause-401');
 		expect(c.textContent).toContain('L’exercice 2023 est clôturé.');
-		expect(c.textContent).toContain('Rouvrez l’exercice pour recoder cette écriture.');
+		expect(c.textContent).toContain('en commençant par le plus récent.');
 		expect(screen.getByTestId('vat-recoding-entry-401').getAttribute('aria-describedby')).toBe('vat-recoding-entry-401-cause');
 		expect(caseDe(4010).disabled).toBe(true);
 		expect(champDe(4010).disabled).toBe(true);
