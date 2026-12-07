@@ -1,6 +1,6 @@
 # Story 82-6 : Solde de l'Epic 82 — trois avis de TVA qui disent vrai
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Story de solde de l'Epic 82 (fichier d'epic, § « Story de solde — plafond » : 3 issues). Fiche écrite le 2026-12-07
      par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage` à
@@ -246,8 +246,8 @@ Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax
   fonction d'envoi ; ne pas la recalculer à partir de `explicitChoiceRequired` seul (un code choisi rend la forme
   `proposed` et l'avis « sera refusée » redevient vrai).
 - **D2, une condition** : poser par exemple `const sansInvite = !offert;` pour les **lignes** de la forme
-  `proposal-unchosen` (l'avis de l'impôt préalable est à trois branches, AC-2.2), et garder `nonOffert` (liste lue, code absent) pour l'avis « non offert ; rechargez » et la ligne
-  « TVA : nom (CODE) » de la forme `proposed`. Les clés de ligne `-not-offered` portent un nom plus étroit que leur
+  `proposal-unchosen` (l'avis de l'impôt préalable est à trois branches, AC-2.2), et garder `nonOffert` (liste lue,
+  code absent) pour l'avis « non offert ; rechargez » et la ligne « TVA : nom (CODE) » de la forme `proposed`. Les clés de ligne `-not-offered` portent un nom plus étroit que leur
   usage : commentaire au site (C-82-6-2).
 - **D3, une règle** : `invoicedVatOffered` et `invoicedVatHiddenCause` ne doivent pas diverger — la première s'écrit sur
   la seconde. Son seul appelant de production est `VatAssistant.svelte:195` (`grep -rn invoicedVatOffered frontend/src`,
@@ -363,3 +363,18 @@ Aucune.
   `.tex`. Aucun ancien nom de code, aucune note de limite provisoire. Axes non exercés : exécution des tests et gates ;
   relecture des traductions par un locuteur ; existence, au jeu de démonstration, d'un code hors champ sans catégorie
   (le type `VatCodeKind` l'admet, `vat-codes.types.ts:9`). Statut `drafted` : un MEDIUM rendu, une passe de plus.
+- 2026-12-07 — **Validation P4** (passe ciblée, une lentille : chasseur de régressions, sur la seule remédiation de P3,
+  `7ee285f15` ; rapport hors dépôt `82-6-validate-p4.md`). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 1 LOW**. (L1) une ligne de Dev Notes D2 dépassait la largeur du reste de la fiche (remise en forme, sans
+  changement de sens). Vérifié sans écart au code de la branche, lignes lues : `ecritures-comptables.tex:54` (parenthèse
+  à remplacer), `VatAssistant.svelte:195` et `:528` (champ sans condition de genre), `vat-assistant.ts:198-210`
+  (`:207` jamais le genre opposé, `:208` genre exact en méthode effective), `:238` (commentaire de
+  `invoicedVatOffered` à aligner), `:242` (`known === null` offre), `vat-assistant.ts` `VatCodeKind` incluant `outside`
+  (`vat-codes.types.ts:9`) ; `--test textes_coherents` : `textes_coherents.rs` sans `#[sqlx::test]`, lit les `.tex`
+  (`:57-97`) ; copies du symptôme grepées (« vente exonérée », « hors champ », `invoicedVatOffered`, `sansInvite`,
+  `binary(textes_coherents)`) dans toute la fiche : seules restent les mentions voulues, dont les entrées passées du
+  Change Log, laissées telles quelles. Aucune contradiction entre AC-5.1, § *Textes*, T5 et AC-6.3 ; tests prescrits
+  de l'AC-3 qui rougissent sans le correctif ; aucun ancien nom de code, aucune note de limite provisoire. Axes non
+  exercés : exécution des tests et gates ; relecture des traductions par un locuteur ; existence, au jeu de
+  démonstration, d'un code hors champ sans catégorie de taux ; PDF. Statut `ready-for-dev` : aucun finding au-dessus
+  de LOW.
