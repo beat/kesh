@@ -75,6 +75,11 @@ describe('VatFormWarnings', () => {
 		}
 	});
 
+	it('une entrée sans date ni catégorie ne commence pas par un tiret', () => {
+		rendre([{ code: 'VAT_FORM_LINE_OUTSIDE_REGISTRATION', lineId: 2, blocking: true }]);
+		expect(screen.getByTestId('vat-form-warning-entry').textContent?.trim()).toBe('10');
+	});
+
 	it('un code de 83-4a (non bloquant) rendu sous son titre, sans lien vers les lignes non comptées', () => {
 		rendre([{ code: 'VAT_FORM_CORRECTION_NEGATIVE', box: 415, blocking: false }]);
 		expect(screen.getByTestId('vat-form-warnings').getAttribute('role')).toBe('status');

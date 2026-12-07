@@ -170,10 +170,14 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 		const produit = await creerCompte(ctx, { number: `38${k}`, name: 'Ventes de marchandises', accountType: 'Revenue' });
 		const charge = await creerCompte(ctx, { number: `48${k}`, name: 'Achats de marchandises', accountType: 'Expense' });
 		const tresorerie = await creerCompte(ctx, { number: `10${k}`, name: 'Banque de recette', accountType: 'Asset' });
-		const fy = await ctx.post('/api/v1/fiscal-years', {
-			data: { name: `Exercice ${prec}`, startDate: `${prec}-01-01`, endDate: `${prec}-12-31` },
-		});
-		expect(fy.ok() || fy.status() === 409, `exercice ${prec} : ${fy.status()} ${await fy.text()}`).toBeTruthy();
+		// L'exercice de l'année précédente, créé s'il manque (le préréglage peut déjà le porter).
+		const exercices = (await (await ctx.get('/api/v1/fiscal-years')).json()) as { startDate: string; endDate: string }[];
+		if (!exercices.some((e) => e.startDate <= `${prec}-01-01` && `${prec}-12-31` <= e.endDate)) {
+			const fy = await ctx.post('/api/v1/fiscal-years', {
+				data: { name: `Exercice ${prec}`, startDate: `${prec}-01-01`, endDate: `${prec}-12-31` },
+			});
+			expect(fy.ok(), `exercice ${prec} : ${fy.status()} ${await fy.text()}`).toBeTruthy();
+		}
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
 			data: { registeredFrom: `${prec}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
 		});

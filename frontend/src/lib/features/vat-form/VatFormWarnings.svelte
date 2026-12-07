@@ -75,21 +75,21 @@
 					<ul class="ml-4 list-disc text-sm">
 						{#each g.liste as w, i (i)}
 							{@const ligne = w.lineId !== undefined ? parLigne.get(w.lineId) : undefined}
+							{@const avant = w.date || w.category ? ' — ' : ''}
 							<li data-testid="vat-form-warning-entry">
 								{#if w.date}<span>{formatSwissDate(w.date)}</span>{/if}
-								{#if w.category}<span> — {vatCategoryLabel(w.category)}</span>{/if}
+								{#if w.category}<span>{w.date ? ' — ' : ''}{vatCategoryLabel(w.category)}</span>{/if}
 								{#if ligne}
-									<span>
-										—
-										<EntryLink
+									<span
+										>{avant}<EntryLink
 											entryId={ligne.entryId}
 											label={String(ligne.entryNumber)}
 											lineId={ligne.lineId}
 											testId="vat-form-warning-entry-link-{ligne.lineId}"
-										/>
-									</span>
+										/></span
+									>
 								{:else}
-									<span>{i18nMsg('vat-form-warnings-no-line', 'ne vise aucune ligne du formulaire')}</span>
+									<span>{avant}{i18nMsg('vat-form-warnings-no-line', 'ne vise aucune ligne du formulaire')}</span>
 								{/if}
 							</li>
 						{/each}
