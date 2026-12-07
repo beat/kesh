@@ -1,6 +1,6 @@
 # Story 84-5 — La concordance annuelle
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie (mode non interactif), sur `epic/tva-4-depots`
 (tête 680a8a9b3 ; le code de `crates/`, `frontend/` et `docs/` y est identique à 3d8c680f0 : Epics 81, 82, la partie
@@ -876,10 +876,10 @@ La vue de lecture de la transaction s'ouvre à sa première lecture non verrouil
     rougit.
 18. Le `declaredDelta` de `PERIOD_REOPENED` au dépôt tiré du recalcul au lieu de l'instantané → AC-12 (T3 rouvert après
     la création, périmé accusé) rougit.
-20. Le `filed_at` du dépôt lu **avant** `lock_for_filing_in_tx` → AC-16 (1) (réouverture gagnante, horloge avancée
-    pendant l'attente des verrous : période regelée et non gelée) rougit.
 19. Le recalcul du dépôt fait à l'arrondi du réglage au lieu de celui de l'instantané → un test AC-12 (brouillon
     préparé sans arrondi aux 5 ct sur une année qui l'a, grand livre inchangé : dépôt sans périmé) rougit.
+20. Le `filed_at` du dépôt lu **avant** `lock_for_filing_in_tx` → AC-16 (1) (réouverture gagnante, horloge avancée
+    pendant l'attente des verrous : période regelée et non gelée) rougit.
 
 ### Inventaire des sites non résolus
 Classe : « un chemin qui choisit une version par période pour la concordance, ou qui produit un XML de type 3 ».
@@ -1267,3 +1267,16 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   orchestrateur : C-5-20, C-5-21 au registre. Signal de splitting : sévérité en baisse puis plateau (P3 5 M, P4 5 M,
   tous de recyclage mais distincts), aucun nouveau signal ; celui de taille reste déclaré. Statut laissé `drafted`
   (des MEDIUM ont été rendus : passe suivante requise).
+- 2026-12-07 — **Validation P5 (ciblée sur la P4)** — passe ciblée, modèle C : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**
+  avant remédiation. Remédiations de la P4 relues au code et aux fiches dont elles dépendent : M1 (84-4a C-4a-16 et AC-4 :
+  `reopened_at` porté à `filed_at` + 1 ms, borne stricte de 84-2 respectée), M2 (ordre des verrous, horloge avancée,
+  mutation 20), M3 (C-0-17 : `refiled_return_ids` aux sites vivants ; les seules occurrences `refiled` restantes sont dans
+  des entrées datées de Change Log, laissées telles quelles), M4 (signature à cinq arguments de 84-3a C-3a-22, `jour` =
+  dernier jour assujetti, texte du 280 = C-5b-11, limite de 50 caractères tenue par `checks.rs:297-298`), M5 (C-5-21, règle
+  `(returnId, revision)` ou `reopened_at > annual.filedAt`, sans contradiction avec AC-10 ni AC-5.7). Valeurs greppées
+  sur la fiche (`refiled`, `entete_fige_de_la_societe`, `avec_horloge`, `égaux`, `À reprendre de 84-4a`, `Déclaré`,
+  `changedSinceAnnual`, `filedAt`) : copies vivantes toutes corrigées. LOW remédiés : l'ordre des mutations 19 et 20 de
+  l'inventaire (20 était listée avant 19). LOW restant, non remédié : C-5-20 prévoit un T0 conditionnel sur la signature
+  de `entete_fige_de_la_societe` alors que 84-3a C-3a-22 l'a déjà fixée (`jour`, `texte_280`) ; sans effet sur le
+  comportement, T0 le lira. Signal de splitting : aucun nouveau signal (plateau P3 5 M, P4 5 M, P5 0 M). Statut passé à
+  `ready-for-dev` : aucun finding au-dessus de LOW.
