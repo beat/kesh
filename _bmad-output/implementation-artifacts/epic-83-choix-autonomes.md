@@ -264,6 +264,36 @@ produit sont écrites à part, et le développement suit la proposition de la co
   adapte à son étape 0 (reprise 83-4a P4). Les écritures que les contrôles de fond refusent (jour non inscrit) sont
   posées par SQL direct, comme le prévoit l'AC-4.
 
+- **C-2a-1** (développement de 83-2a) — Le PDF du formulaire vit dans un module **enfant** `kesh-report/src/pdf/vat_form.rs`
+  (tests dans `pdf/vat_form/tests.rs`) : il voit `PdfBuilder` sans changement de visibilité. La garde cp1252 lit les deux
+  fichiers ; G25 l'ajoute à ses sources Rust avec un plancher de littéraux par fichier (3 pour ce module, qui n'écrit que
+  des gabarits de format ; 10 pour les deux autres, inchangés). Alternative : tout dans `pdf.rs` (5800 lignes). Réversible.
+- **C-2a-2** (développement de 83-2a) — **Écart à l'AC-4** : les lignes de total (299, 399, 479, 500 ou 510) sont
+  rendues par l'aide de ligne du module, en gras, et non par `draw_totals_footer` : celle-ci écrit le libellé dans la
+  colonne du chiffre (pas de colonne pour le numéro) et ne renvoie pas à la ligne, contraire à « l'aide de retour à la
+  ligne est la seule du rendu ». Sans effet sur les montants. Réversible.
+- **C-2a-3** (développement de 83-2a) — La ligne unique d'un chiffre d'acquisition s'imprime dès que le chiffre porte
+  **deux lignes ou plus** (deux catégories au même taux comprises : le portail ne reçoit qu'une ligne) ; la mention
+  « taux différents réunis » seulement si les taux diffèrent (`MergedAcquisition::rates`). Alternative : n'imprimer le
+  total qu'à deux taux (une ligne de plus à recopier à la main). Réversible.
+- **C-2a-4** (développement de 83-2a) — `build_filename` et `build_export_response_with_locale` prennent
+  `impl Into<BornesDuFichier>` (`du`, `au`, `suffixe` facultatif, slugifié) ; `From<&ReportPeriod>` garde les cinq
+  appelants des rapports inchangés au caractère près. Le suffixe sert `-provisoire` ici et `-rectificatif` à 83-5b
+  (C-5b-22). Sans effet sur le comportement des exports existants.
+- **C-2a-5** (développement de 83-2a) — Numéro TVA imprimé `CHE-xxx.xxx.xxx` (`CheNumber::formatted`) s'il est un IDE
+  valide, sinon tel qu'enregistré ; sans le suffixe « TVA » (le libellé le dit). Réversible.
+- **C-2a-6** (développement de 83-2a) — Remplissage de `VatFormPdfLabels`, nom de fichier et nom de période dans
+  `routes/vat_periods.rs` (présentation, fonctions pures) ; `inscriptions_suisses`, `numero_tva_a_la_date` et
+  `cle_du_titre_d_avertissement` dans `services/formulaire_tva.rs` comme le prévoit la fiche. Noms de période : « Trimestre
+  2 de 2025 », « 2. Quartal 2025 », « Trimestre 2 del 2025 », « Quarter 2 of 2025 » (nombres passés en texte à Fluent,
+  sans séparateur de milliers). Réversible.
+- **C-2a-7** (développement de 83-2a) — CSV : sur une ligne, un code d'avertissement répété n'est écrit qu'une fois ;
+  `Partie` écrite `base`/`tax` (forme JSON de `PartContribution`). Réversible.
+- **C-2a-8** (développement de 83-2a) — Tests : formulaires de test de `kesh-report` partagés (`vat_form_fixture.rs`,
+  `#[cfg(test)]`, agrégats calculés depuis les contributions) ; `vat_form_export_e2e.rs` porte son propre montage (patron
+  des e2e du dépôt), horloge arrêtée pour tout ce qui dépend de « provisoire ». G33 écrit sa règle de clé de chiffre
+  indépendamment de celle du remplissage (miroir, non réemploi). Sans effet sur le comportement.
+
 - **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
   E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies
   en une story, **83-3b — Concordance et corrections à l'écran** (`83-3b-concordance-corrections-ecran.md`), qui

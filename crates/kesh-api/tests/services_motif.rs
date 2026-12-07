@@ -1,7 +1,7 @@
 //! Story 32-3 — le motif de la couche de services, sur ses deux pilotes
 //! (rapports, plan comptable).
 //!
-//! Ce fichier fige **par la route** ce que chacun des dix-neuf handlers de
+//! Ce fichier fige **par la route** ce que chacun des vingt handlers de
 //! rapport écrit au journal d'audit (AC9 (b′)) : une table unique
 //! ([`TABLE_DES_TRACES`]), paramétrée par des symboles (`$fy`, `$debut`…),
 //! résolus à chaque jeu.
@@ -626,13 +626,33 @@ const TABLE_DES_TRACES: &[Ligne] = &[
     Ligne {
         num: 20,
         // Story 83-1b (AC-7) : bornes calendaires du premier trimestre de
-        // `ANNEE_TVA`, pas d'exercice ; l'export n'a pas encore de route.
+        // `ANNEE_TVA`, pas d'exercice ; l'export : lignes 21 et 22 (Story 83-2a).
         nom: "formulaire_tva_affichage",
         svc: Svc::FormulaireTva,
         usage: Usg::Affichage,
         dem: Dem::PeriodeTva,
         action: "report.generated",
         details: r#"{"report_type": "vat-form", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
+    Ligne {
+        num: 21,
+        // Story 83-2a (AC-3) : l'export du formulaire, mêmes clés que
+        // l'affichage plus `format` (patron des lignes 9 et 10).
+        nom: "formulaire_tva_export_pdf",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Pdf,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-form", "format": "pdf", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
+    Ligne {
+        num: 22,
+        nom: "formulaire_tva_export_csv",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Csv,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-form", "format": "csv", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
     },
 ];
 
@@ -770,15 +790,19 @@ fn verifier_trace(
 
 /// La requête HTTP d'une ligne (route du tableau de l'AC6).
 fn requete(ligne: &Ligne, livres: &Livres) -> String {
-    // Story 83-1b : le formulaire de TVA vit sous `/vat-periods`, en affichage
-    // seulement (son export est monté par la story qui écrit le PDF et le CSV).
+    // Story 83-1b : le formulaire de TVA vit sous `/vat-periods` ; son export
+    // (Story 83-2a) sous `…/form/export?format=…`.
     if let Dem::PeriodeTva = ligne.dem {
         assert_eq!(
-            (ligne.svc, ligne.usage),
-            (Svc::FormulaireTva, Usg::Affichage),
-            "seul l'affichage du formulaire de TVA a une route"
+            ligne.svc,
+            Svc::FormulaireTva,
+            "seul le formulaire de TVA vit sous /vat-periods"
         );
-        return format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}/form");
+        let chemin = format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}/form");
+        return match ligne.usage.format() {
+            None => chemin,
+            Some(f) => format!("{chemin}/export?format={f}"),
+        };
     }
     let base = |chemin: &str| {
         let export = if ligne.usage == Usg::Affichage {
@@ -859,7 +883,7 @@ fn symboles_route(ligne: &Ligne, livres: &Livres, asof: NaiveDate) -> Symboles {
     }
 }
 
-/// AC9 (b′) — pour chacune des vingt lignes, la requête de sa route, puis
+/// AC9 (b′) — pour chacune des vingt-deux lignes, la requête de sa route, puis
 /// exactement une trace neuve égale à la ligne. Seul volet qui voie un handler
 /// appeler le mauvais service.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -869,9 +893,14 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let jwt = forge_jwt(livres.user_id(), "Admin", livres.company_id());
     assert_eq!(
         TABLE_DES_TRACES.len(),
-        20,
-        "vingt lignes pour dix-neuf couples (service, usage)"
+        22,
+        "vingt-deux lignes pour vingt et un couples (service, usage)"
     );
+    let couples: BTreeSet<(u8, u8)> = TABLE_DES_TRACES
+        .iter()
+        .map(|l| (l.svc as u8, l.usage as u8))
+        .collect();
+    assert_eq!(couples.len(), 21, "vingt et un couples (service, usage)");
 
     let mut echecs = Vec::new();
     for ligne in TABLE_DES_TRACES {
@@ -1002,8 +1031,8 @@ fn dem_defaut(svc: Svc) -> Dem {
 /// Usage d'export d'un service (la balance âgée n'exporte qu'en CSV), `None`
 /// pour un service sans export (Story 83-1b : la forme `Option`, que les
 /// boucles d'export sautent ; la concordance de 83-3a n'aura pas d'export). Le
-/// formulaire de TVA est générique sur l'usage dès la 83-1b : son export se
-/// joue au service, sans route.
+/// formulaire de TVA est générique sur l'usage dès la 83-1b ; son export a sa
+/// route depuis la 83-2a (lignes 21 et 22 de la table).
 fn usage_export(svc: Svc) -> Option<Usg> {
     // Aujourd'hui, tous les bras rendent `Some` : les boucles qui sautent un
     // service sans export (`let Some(export) = … else { continue }`) ne sautent
@@ -2023,9 +2052,8 @@ async fn auteur_de_la_derniere_trace(pool: &MySqlPool) -> (String, Option<i64>, 
     )
 }
 
-/// AC-8 — en table, les vingt lignes (donc neuf des dix émetteurs : l'export du
-/// formulaire de TVA, sans route avant la story de son PDF, se joue au service
-/// par `ac9_a`, `ac9_c` et l'AC8), par la route :
+/// AC-8 — en table, les vingt-deux lignes (donc les dix émetteurs : l'export du
+/// formulaire de TVA a sa route depuis la Story 83-2a), par la route :
 /// sous une clé d'API, `actor_type = api_key` et le bon `actor_api_key_id` ; sous
 /// une session, `user` et rien. Dans les deux cas, ni `channel` ni `mcp_key_id` :
 /// c'est la colonne qui dit la clé d'API.

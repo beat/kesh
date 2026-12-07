@@ -270,7 +270,10 @@ impl ExportQuery {
 ///
 /// Rejette : `None`, `Some("")`, `Some("PDF")` (uppercase), `Some("Csv")`
 /// (mixed case), tout autre. Cohérent AC #27.
-fn validate_format(format: &Option<String>) -> Result<ExportFormat, AppError> {
+///
+/// `pub(crate)` depuis la Story 83-2a : l'export du formulaire de décompte de
+/// la TVA (`routes::vat_periods`) le réemploie — une seule définition.
+pub(crate) fn validate_format(format: &Option<String>) -> Result<ExportFormat, AppError> {
     match format.as_deref() {
         Some("pdf") => Ok(ExportFormat::Pdf),
         Some("csv") => Ok(ExportFormat::Csv),
@@ -282,7 +285,7 @@ fn validate_format(format: &Option<String>) -> Result<ExportFormat, AppError> {
 
 /// Une valeur qu'un `Rapport` expose toujours pour son service — son absence
 /// serait un défaut de code, non une erreur de la demande.
-fn attendu<V>(valeur: Option<V>) -> Result<V, AppError> {
+pub(crate) fn attendu<V>(valeur: Option<V>) -> Result<V, AppError> {
     valeur.ok_or_else(|| {
         AppError::Internal("rapport sans les bornes de son nom de fichier".to_string())
     })
@@ -290,7 +293,7 @@ fn attendu<V>(valeur: Option<V>) -> Result<V, AppError> {
 
 /// Enregistre au `span` d'export la taille du corps et la durée depuis `start` —
 /// après le rendu, avant la trace (Story 32-3, C-32-3-28).
-fn mesurer(span: &tracing::Span, start: std::time::Instant, body: &[u8]) {
+pub(crate) fn mesurer(span: &tracing::Span, start: std::time::Instant, body: &[u8]) {
     span.record("byte_size", body.len());
     span.record("duration_ms", start.elapsed().as_millis() as u64);
 }
@@ -569,8 +572,9 @@ pub async fn export_balance_sheet(
 // Divergences délibérées vs les rapports comptables ci-dessus :
 // - **Pas de `ReportPeriod`/`fiscalYearId`** : un rapport « as-of » à date unique
 //   (aujourd'hui, v1). D'où ses fonctions d'audit propres (services::rapports) et
-//   un filename bespoke (`build_filename` exige un `&ReportPeriod`, cf. validate
-//   21-7 H1).
+//   un filename bespoke (`build_filename` exigeait un `&ReportPeriod`, cf. validate
+//   21-7 H1 ; deux bornes depuis la Story 83-2a, mais un nom à date unique reste
+//   d'une autre forme).
 // - **RBAC divergent (D24)** : la vue JSON est tous-rôles (`authenticated_routes`),
 //   l'export CSV est Comptable+ (`comptable_routes`, cf. lib.rs).
 
@@ -626,7 +630,7 @@ pub async fn export_aged_receivables(
         .await?;
 
     // Filename « date unique » (patron `exports.rs::build_global_filename`, PAS
-    // `build_filename` qui exige un `&ReportPeriod` — validate 21-7 H1).
+    // `build_filename`, à deux bornes — validate 21-7 H1).
     let slug_company = crate::util::slugify(&company_name, "company");
     let filename = format!(
         "kesh-balance-agee-{}-{}.csv",
@@ -1094,7 +1098,9 @@ pub async fn export_vat_report(
 ///
 /// Appelée **après** la génération, comme avant la 32-3 : un échec ici laisse le
 /// `Rapport` abandonné sans `exporter`, donc sans trace.
-async fn load_pdf_context(
+///
+/// `pub(crate)` depuis la Story 83-2a (export du formulaire de TVA).
+pub(crate) async fn load_pdf_context(
     acces: &ContexteAcces,
     lecture: &Lecture,
 ) -> Result<(PdfContext, String), AppError> {
@@ -1141,7 +1147,7 @@ fn resolve_type_slug(state: &AppState, locale_bcp47: &str, report_type: &str) ->
 
 /// Helper : exécute un closure CSV writer dans un `Vec<u8>` (cf. L5 — pas de
 /// streaming Axum body v0.1).
-fn render_csv_to_vec<F>(f: F) -> Result<Vec<u8>, AppError>
+pub(crate) fn render_csv_to_vec<F>(f: F) -> Result<Vec<u8>, AppError>
 where
     F: FnOnce(&mut Vec<u8>) -> Result<(), kesh_report::ReportError>,
 {
@@ -1156,15 +1162,19 @@ where
 /// Le paramètre `locale_bcp47` est inséré entre les deux apostrophes simples
 /// de `filename*=UTF-8'<lang>'…` (RFC 5987 § 3.2.1). Locale vide (`""`)
 /// produit `filename*=UTF-8''…` (sans tag langue, syntaxe également valide).
-fn build_export_response_with_locale(
+///
+/// Story 83-2a (AC-2) : prend les bornes du nom ([`BornesDuFichier`]) au lieu
+/// d'un `&ReportPeriod` — une période de TVA n'a pas d'exercice ; les appelants
+/// des rapports passent toujours `&period`, converti par `From`.
+pub(crate) fn build_export_response_with_locale(
     format: ExportFormat,
     body: Vec<u8>,
     type_slug: &str,
     company_name: &str,
-    period: &ReportPeriod,
+    bornes: impl Into<BornesDuFichier>,
     locale_bcp47: &str,
 ) -> Result<Response, AppError> {
-    let filename = build_filename(type_slug, company_name, period, format.extension());
+    let filename = build_filename(type_slug, company_name, bornes, format.extension());
 
     let content_disposition = crate::util::build_content_disposition(&filename, locale_bcp47)?;
 
@@ -1183,15 +1193,56 @@ fn build_export_response_with_locale(
 ///
 /// Story 9-2b §util : `slugify` factorisé dans `crate::util` (réutilisé par
 /// `routes::exports::build_global_filename`).
-fn build_filename(type_slug: &str, company_name: &str, period: &ReportPeriod, ext: &str) -> String {
+///
+/// Story 83-2a (AC-2) : deux dates et un suffixe facultatif
+/// ([`BornesDuFichier`]) — `kesh-{type}-{société}-{du}_{au}[-{suffixe}].{ext}`,
+/// le suffixe slugifié comme le type (`-provisoire` du formulaire de TVA,
+/// `-rectificatif` du XML de 83-5b). Sans suffixe, le nom d'avant, au
+/// caractère près.
+pub(crate) fn build_filename(
+    type_slug: &str,
+    company_name: &str,
+    bornes: impl Into<BornesDuFichier>,
+    ext: &str,
+) -> String {
+    let bornes = bornes.into();
     // Même borne du type que les rapports analytiques (Story 36-15) : aucun type de ces
     // rapports ne dépasse 20 caractères, le nom ne change donc pas pour eux.
     let slug_type =
         crate::util::slugify_max(type_slug, "report", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE);
     let slug_company = crate::util::slugify(company_name, "company");
-    let period_start = period.start_date.format("%Y-%m-%d").to_string();
-    let period_end = period.end_date.format("%Y-%m-%d").to_string();
-    format!("kesh-{slug_type}-{slug_company}-{period_start}_{period_end}.{ext}")
+    let period_start = bornes.du.format("%Y-%m-%d").to_string();
+    let period_end = bornes.au.format("%Y-%m-%d").to_string();
+    let suffixe = bornes
+        .suffixe
+        .as_deref()
+        .map(|s| crate::util::slugify_max(s, "", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE))
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("-{s}"))
+        .unwrap_or_default();
+    format!("kesh-{slug_type}-{slug_company}-{period_start}_{period_end}{suffixe}.{ext}")
+}
+
+/// Les bornes d'un nom de fichier d'export (premier et dernier jour, inclus) et
+/// son suffixe facultatif, non encore slugifié (Story 83-2a, AC-2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BornesDuFichier {
+    /// Premier jour.
+    pub du: NaiveDate,
+    /// Dernier jour.
+    pub au: NaiveDate,
+    /// Suffixe (`provisoire`, traduit), slugifié par [`build_filename`].
+    pub suffixe: Option<String>,
+}
+
+impl From<&ReportPeriod> for BornesDuFichier {
+    fn from(period: &ReportPeriod) -> Self {
+        Self {
+            du: period.start_date,
+            au: period.end_date,
+            suffixe: None,
+        }
+    }
 }
 
 // ===========================================================================

@@ -1576,7 +1576,8 @@ async fn la_consultation_trace_report_generated(pool: MySqlPool) {
     );
 }
 
-/// Le bras export du service tracé, sans route : `report.exported` et `format`,
+/// Le bras export du service tracé, au service (la route est la 83-2a,
+/// `vat_form_export_e2e.rs`) : `report.exported` et `format`,
 /// en PDF et en CSV, avec un rendu factice ; un rendu en échec n'écrit rien.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn le_bras_export_du_service(pool: MySqlPool) {

@@ -1340,6 +1340,175 @@ pub fn render_general_ledger_csv<W: Write>(
 }
 
 // ============================================================================
+// Story 83-2a — le formulaire de décompte de la TVA : les lignes comptées
+// ============================================================================
+
+/// En-tête du CSV du formulaire de décompte, en français comme tous les CSV.
+const EN_TETE_FORMULAIRE_TVA: [&str; 19] = [
+    "Chiffre",
+    "Taux",
+    "Partie",
+    "Montant",
+    "Date",
+    "Écriture",
+    "Journal",
+    "Compte",
+    "Intitulé",
+    "Code TVA",
+    "Rôle",
+    "Groupe",
+    "Débit",
+    "Crédit",
+    "Base déclarée",
+    "Libellé",
+    "Avertissement",
+    "ID ligne",
+    "ID écriture",
+];
+
+/// Un montant **exact** (C-2-20) : notation ISO, deux décimales au moins et
+/// autant que la valeur en porte (au plus quatre, `DECIMAL(19,4)`), **sans
+/// arrondi** — le CSV est l'instrument de contrôle « Σ des lignes = chiffre »,
+/// qu'un arrondi au centime de chaque ligne fausserait. Seule aide de ce
+/// format.
+fn format_montant_exact(montant: Decimal) -> String {
+    let mut m = montant.normalize();
+    if m.is_zero() {
+        m = Decimal::ZERO;
+    }
+    if m.scale() < 2 {
+        m.rescale(2);
+    }
+    m.to_string()
+}
+
+/// Le rang d'un chiffre dans l'ordre du formulaire : celui de `figures`
+/// (`CHIFFRES_DU_FORMULAIRE`), les chiffres par taux (3xx, 38x) à leur rang
+/// numérique, avant le premier chiffre du formulaire qui les suit.
+fn rang_du_chiffre(chiffre: u16) -> (usize, u16) {
+    use kesh_core::accounting::vat_form::CHIFFRES_DU_FORMULAIRE;
+    let rang = CHIFFRES_DU_FORMULAIRE
+        .iter()
+        .position(|c| *c >= chiffre)
+        .unwrap_or(CHIFFRES_DU_FORMULAIRE.len());
+    (rang, chiffre)
+}
+
+/// Génère le CSV des lignes comptées du formulaire de décompte (Story 83-2a,
+/// AC-6) : **un enregistrement par contribution** d'une ligne (une ligne qui
+/// contribue à deux chiffres en donne deux), dans l'ordre du formulaire (par
+/// chiffre, taux décroissant, puis ordre de `lines`), puis un enregistrement par
+/// ligne **sans contribution** (`Chiffre`, `Taux`, `Partie`, `Montant` vides).
+///
+/// `Avertissement` porte, sur chaque enregistrement d'une ligne, les codes de
+/// tous les avertissements qui la nomment (`lineId`), dans l'ordre de
+/// `CodeAvertissementFormulaire::ALL`, séparés par `, `. Un avertissement sans
+/// ligne, ou dont la ligne n'est pas à `lines`, n'a pas d'enregistrement.
+/// Montants exacts ; cellules texte neutralisées par [`txt`]. Aucune ligne de
+/// total. Formulaire sans ligne → en-tête seul.
+pub fn render_vat_form_csv<W: Write>(
+    form: &kesh_core::accounting::vat_form::FormulaireTva,
+    mut writer: W,
+) -> Result<(), ReportError> {
+    use kesh_core::accounting::vat_form::CodeAvertissementFormulaire;
+    use std::collections::HashMap;
+
+    write_bom(&mut writer)?;
+    let mut wtr = make_writer(writer);
+    wtr.write_record(EN_TETE_FORMULAIRE_TVA)
+        .map_err(map_csv_err)?;
+
+    let rang_du_code = |c: &CodeAvertissementFormulaire| {
+        CodeAvertissementFormulaire::ALL
+            .iter()
+            .position(|x| x == c)
+            .unwrap_or(usize::MAX)
+    };
+    let mut codes: HashMap<i64, Vec<CodeAvertissementFormulaire>> = HashMap::new();
+    for w in &form.warnings {
+        if let Some(id) = w.line_id {
+            codes.entry(id).or_default().push(w.code);
+        }
+    }
+    let codes: HashMap<i64, String> = codes
+        .into_iter()
+        .map(|(id, mut v)| {
+            v.sort_by_key(rang_du_code);
+            v.dedup();
+            let texte: Vec<&str> = v.iter().map(|c| c.as_str()).collect();
+            (id, texte.join(", "))
+        })
+        .collect();
+
+    let mut contributions: Vec<(usize, usize)> = form
+        .lines
+        .iter()
+        .enumerate()
+        .flat_map(|(i, l)| (0..l.contributions.len()).map(move |j| (i, j)))
+        .collect();
+    contributions.sort_by_key(|&(i, j)| {
+        let c = &form.lines[i].contributions[j];
+        (rang_du_chiffre(c.chiffre), std::cmp::Reverse(c.rate), i, j)
+    });
+
+    let ecrire = |wtr: &mut csv::Writer<W>,
+                  l: &kesh_core::accounting::vat_form::LigneDuFormulaire,
+                  tete: [String; 4]|
+     -> Result<(), ReportError> {
+        let [chiffre, taux, partie, montant] = tete;
+        wtr.write_record([
+            chiffre,
+            taux,
+            partie,
+            montant,
+            l.entry_date.format("%Y-%m-%d").to_string(),
+            l.entry_number.to_string(),
+            txt(l.journal.as_str()),
+            txt(&l.account_number),
+            txt(&l.account_name),
+            txt(&l.vat_code),
+            l.vat_role.as_str().to_string(),
+            l.vat_group.to_string(),
+            format_montant_exact(l.debit),
+            format_montant_exact(l.credit),
+            l.declared_base
+                .map(format_montant_exact)
+                .unwrap_or_default(),
+            txt(&l.description),
+            txt(codes.get(&l.line_id).map_or("", String::as_str)),
+            l.line_id.to_string(),
+            l.entry_id.to_string(),
+        ])
+        .map_err(map_csv_err)
+    };
+
+    for (i, j) in contributions {
+        let l = &form.lines[i];
+        let c = &l.contributions[j];
+        let partie = match c.part {
+            kesh_core::accounting::vat_form::PartContribution::Base => "base",
+            kesh_core::accounting::vat_form::PartContribution::Tax => "tax",
+        };
+        ecrire(
+            &mut wtr,
+            l,
+            [
+                c.chiffre.to_string(),
+                c.rate.map(format_amount_iso).unwrap_or_default(),
+                partie.to_string(),
+                format_montant_exact(c.amount),
+            ],
+        )?;
+    }
+    for l in form.lines.iter().filter(|l| l.contributions.is_empty()) {
+        ecrire(&mut wtr, l, Default::default())?;
+    }
+
+    wtr.flush().map_err(map_io_err)?;
+    Ok(())
+}
+
+// ============================================================================
 // Tests unit (T10.1)
 // ============================================================================
 
@@ -3110,5 +3279,348 @@ mod tests {
         let body = String::from_utf8(buf[3..].to_vec()).unwrap();
         assert!(body.contains("10.01"), "{body}");
         assert!(!body.contains("10.00"), "{body}");
+    }
+}
+
+/// Story 83-2a (AC-6) — le CSV des lignes comptées du formulaire de décompte.
+#[cfg(test)]
+mod tests_formulaire_tva {
+    use std::collections::BTreeMap;
+
+    use kesh_core::accounting::vat_chiffres::{
+        CHIFFRE_ACQUISITION_2024, CHIFFRE_VENTE_NORMAL_2024,
+    };
+    use kesh_core::accounting::vat_form::{
+        AvertissementFormulaire, CHIFFRE_CONTRE_PRESTATIONS, CHIFFRE_DIMINUTIONS,
+        CHIFFRE_EXONEREES, CHIFFRE_PREALABLE_CHARGES, CHIFFRE_SUBVENTIONS,
+        CodeAvertissementFormulaire, FormulaireTva, PartContribution,
+    };
+    use kesh_core::accounting::vat_lines::VatLineRole;
+    use rust_decimal::Decimal;
+    use rust_decimal_macros::dec;
+
+    use super::*;
+    use crate::vat_form_fixture::{contribution, formulaire_depuis_les_lignes, ligne};
+
+    const BASE: PartContribution = PartContribution::Base;
+    const TAX: PartContribution = PartContribution::Tax;
+
+    /// Une fixture à plusieurs genres : vente (200 et chiffre de vente, base et
+    /// impôt), diminution (235), exportation à quatre décimales (220),
+    /// acquisition des deux côtés (38x, 400), achat (base sans contribution
+    /// admise, impôt au 400), hors champ (900) ; une ligne sans contribution
+    /// avertie (bloquant), une ligne comptée avertie, une ligne à deux codes, et
+    /// un avertissement sans ligne.
+    fn fixture() -> FormulaireTva {
+        let v = CHIFFRE_VENTE_NORMAL_2024;
+        let a = CHIFFRE_ACQUISITION_2024;
+        let t = Some(dec!(8.10));
+        let lines = vec![
+            // Vente : la base contribue au 200 et au chiffre de vente.
+            ligne(
+                1,
+                "3000",
+                VatLineRole::Base,
+                (Decimal::ZERO, dec!(1000)),
+                vec![
+                    contribution(CHIFFRE_CONTRE_PRESTATIONS, None, BASE, dec!(1000)),
+                    contribution(v, t, BASE, dec!(1000)),
+                ],
+            ),
+            ligne(
+                2,
+                "2200",
+                VatLineRole::Tax,
+                (Decimal::ZERO, dec!(81)),
+                vec![contribution(v, t, TAX, dec!(81))],
+            ),
+            // Diminution de la contre-prestation.
+            ligne(
+                3,
+                "3800",
+                VatLineRole::Base,
+                (dec!(50), Decimal::ZERO),
+                vec![contribution(CHIFFRE_DIMINUTIONS, None, BASE, dec!(50))],
+            ),
+            // Exportation à quatre décimales.
+            ligne(
+                4,
+                "3200",
+                VatLineRole::Base,
+                (Decimal::ZERO, dec!(12.3456)),
+                vec![
+                    contribution(CHIFFRE_CONTRE_PRESTATIONS, None, BASE, dec!(12.3456)),
+                    contribution(CHIFFRE_EXONEREES, None, BASE, dec!(12.3456)),
+                ],
+            ),
+            // Acquisition : base, impôt préalable, impôt dû.
+            ligne(
+                5,
+                "4000",
+                VatLineRole::Base,
+                (dec!(100), Decimal::ZERO),
+                vec![contribution(a, t, BASE, dec!(100))],
+            ),
+            ligne(
+                6,
+                "1170",
+                VatLineRole::Tax,
+                (dec!(8.10), Decimal::ZERO),
+                vec![contribution(
+                    CHIFFRE_PREALABLE_CHARGES,
+                    None,
+                    TAX,
+                    dec!(8.10),
+                )],
+            ),
+            ligne(
+                7,
+                "2200",
+                VatLineRole::Tax,
+                (Decimal::ZERO, dec!(8.10)),
+                vec![contribution(a, t, TAX, dec!(8.10))],
+            ),
+            // Achat : la base ne contribue pas (admise), l'impôt au 400.
+            ligne(
+                8,
+                "4200",
+                VatLineRole::Base,
+                (dec!(200), Decimal::ZERO),
+                vec![],
+            ),
+            ligne(
+                9,
+                "1170",
+                VatLineRole::Tax,
+                (dec!(16.20), Decimal::ZERO),
+                vec![contribution(
+                    CHIFFRE_PREALABLE_CHARGES,
+                    None,
+                    TAX,
+                    dec!(16.20),
+                )],
+            ),
+            // Hors champ.
+            ligne(
+                10,
+                "3900",
+                VatLineRole::Base,
+                (Decimal::ZERO, dec!(30)),
+                vec![contribution(CHIFFRE_SUBVENTIONS, None, BASE, dec!(30))],
+            ),
+            // Ligne de TVA hors des jours inscrits : sans contribution, avertie.
+            ligne(
+                11,
+                "2200",
+                VatLineRole::Tax,
+                (Decimal::ZERO, dec!(5)),
+                vec![],
+            ),
+        ];
+        let warnings = vec![
+            AvertissementFormulaire::de_ligne(
+                CodeAvertissementFormulaire::LineOutsideRegistration,
+                11,
+            ),
+            AvertissementFormulaire::de_ligne(CodeAvertissementFormulaire::DeclaredBaseIgnored, 2),
+            // Deux codes sur la ligne 9, donnés dans le désordre de `ALL`.
+            AvertissementFormulaire::de_ligne(CodeAvertissementFormulaire::TaxOnUntaxedCode, 9),
+            AvertissementFormulaire::de_ligne(CodeAvertissementFormulaire::DeclaredBaseIgnored, 9),
+            // Sans ligne : aucun enregistrement.
+            AvertissementFormulaire::nouveau(CodeAvertissementFormulaire::BoxUnresolved),
+            // Ligne absente de `lines` (ligne étrangère) : aucun enregistrement.
+            AvertissementFormulaire::de_ligne(CodeAvertissementFormulaire::ForeignLineIgnored, 99),
+        ];
+        formulaire_depuis_les_lignes(lines, warnings)
+    }
+
+    /// Les enregistrements du CSV (BOM retiré), en-tête compris.
+    fn lire(form: &FormulaireTva) -> (Vec<u8>, Vec<Vec<String>>) {
+        let mut buf = Vec::new();
+        render_vat_form_csv(form, &mut buf).unwrap();
+        let mut r = csv::ReaderBuilder::new()
+            .delimiter(b';')
+            .has_headers(false)
+            .from_reader(&buf[3..]);
+        let recs = r
+            .records()
+            .map(|r| r.unwrap().iter().map(str::to_string).collect())
+            .collect();
+        (buf, recs)
+    }
+
+    #[test]
+    fn en_tete_bom_et_separateur() {
+        let (buf, recs) = lire(&fixture());
+        assert_eq!(&buf[..3], UTF8_BOM);
+        assert_eq!(recs[0], EN_TETE_FORMULAIRE_TVA);
+        let texte = String::from_utf8(buf[3..].to_vec()).unwrap();
+        assert!(
+            texte.starts_with("Chiffre;Taux;Partie;Montant;Date;"),
+            "{texte}"
+        );
+        assert!(texte.contains("\r\n"));
+    }
+
+    #[test]
+    fn un_formulaire_sans_ligne_rend_l_en_tete_seul() {
+        let form = formulaire_depuis_les_lignes(Vec::new(), Vec::new());
+        let (_, recs) = lire(&form);
+        assert_eq!(recs.len(), 1);
+    }
+
+    /// Σ des `Montant` par (`Chiffre`, `Taux`, `Partie`) = le chiffre du
+    /// formulaire (ou la base, l'impôt de sa ligne par taux), pour chaque chiffre
+    /// hors totaux ; la ligne à quatre décimales s'écrit sans arrondi.
+    #[test]
+    fn les_sommes_par_chiffre_sont_celles_du_formulaire() {
+        let form = fixture();
+        let (_, recs) = lire(&form);
+        let mut sommes: BTreeMap<(String, String, String), Decimal> = BTreeMap::new();
+        for r in recs.iter().skip(1).filter(|r| !r[0].is_empty()) {
+            *sommes
+                .entry((r[0].clone(), r[1].clone(), r[2].clone()))
+                .or_default() += r[3].parse::<Decimal>().unwrap();
+        }
+        assert!(sommes.len() >= 8, "{sommes:?}");
+        for ((chiffre, taux, partie), somme) in &sommes {
+            let c: u16 = chiffre.parse().unwrap();
+            let attendu = if taux.is_empty() {
+                form.chiffre(c).expect("chiffre de figures")
+            } else {
+                let t: Decimal = taux.parse().unwrap();
+                let l = form
+                    .supplies_per_rate
+                    .iter()
+                    .chain(&form.acquisitions)
+                    .find(|l| l.chiffre == c && l.rate == t)
+                    .expect("ligne par taux");
+                if partie == "base" { l.base } else { l.tax }
+            };
+            assert_eq!(*somme, attendu, "{chiffre} {taux} {partie}");
+        }
+        // Chaque chiffre non nul de `figures` qui n'est pas un total a ses lignes.
+        let couverts: Vec<u16> = sommes.keys().map(|k| k.0.parse().unwrap()).collect();
+        for c in [
+            CHIFFRE_CONTRE_PRESTATIONS,
+            CHIFFRE_DIMINUTIONS,
+            CHIFFRE_EXONEREES,
+            CHIFFRE_PREALABLE_CHARGES,
+            CHIFFRE_SUBVENTIONS,
+        ] {
+            assert!(couverts.contains(&c), "{c}");
+        }
+        assert!(
+            recs.iter().any(|r| r[3] == "12.3456"),
+            "montant exact à quatre décimales"
+        );
+        assert!(
+            recs.iter().any(|r| r[3] == "1000.00"),
+            "deux décimales au moins"
+        );
+        assert!(recs.iter().any(|r| r[1] == "8.10"), "taux à deux décimales");
+    }
+
+    /// Une ligne à deux contributions donne deux enregistrements ; l'ordre est
+    /// celui du formulaire (200 avant le chiffre de vente, avant 400, avant 900),
+    /// les lignes sans contribution à la fin, `Chiffre` à `Montant` vides.
+    #[test]
+    fn un_enregistrement_par_contribution_dans_l_ordre_du_formulaire() {
+        let (_, recs) = lire(&fixture());
+        let corps = &recs[1..];
+        let de_la_ligne = |id: &str| corps.iter().filter(|r| r[17] == id).count();
+        assert_eq!(de_la_ligne("1"), 2);
+        assert_eq!(de_la_ligne("4"), 2);
+        let chiffres: Vec<&str> = corps.iter().map(|r| r[0].as_str()).collect();
+        let premier = |c: u16| chiffres.iter().position(|x| *x == c.to_string()).unwrap();
+        assert!(premier(CHIFFRE_CONTRE_PRESTATIONS) < premier(CHIFFRE_VENTE_NORMAL_2024));
+        assert!(premier(CHIFFRE_VENTE_NORMAL_2024) < premier(CHIFFRE_ACQUISITION_2024));
+        assert!(premier(CHIFFRE_ACQUISITION_2024) < premier(CHIFFRE_PREALABLE_CHARGES));
+        assert!(premier(CHIFFRE_PREALABLE_CHARGES) < premier(CHIFFRE_SUBVENTIONS));
+        // Les deux lignes sans contribution, à la fin.
+        let fin = &corps[corps.len() - 2..];
+        assert!(
+            fin.iter().all(|r| r[..4].iter().all(String::is_empty)),
+            "{fin:?}"
+        );
+        let ids: Vec<&str> = fin.iter().map(|r| r[17].as_str()).collect();
+        assert_eq!(ids, ["8", "11"]);
+        // Colonnes de la ligne 2.
+        let l2 = corps.iter().find(|r| r[17] == "2").unwrap();
+        assert_eq!(l2[2], "tax");
+        assert_eq!(l2[4], "2025-05-02");
+        assert_eq!(l2[5], "502");
+        assert_eq!(l2[6], "OD");
+        assert_eq!(l2[7], "2200");
+        assert_eq!(l2[9], "CODE");
+        assert_eq!(l2[10], "tax");
+        assert_eq!(l2[11], "1");
+        assert_eq!((l2[12].as_str(), l2[13].as_str()), ("0.00", "81.00"));
+        assert_eq!(l2[14], "");
+        assert_eq!(l2[15], "Ecriture 2");
+        assert_eq!(l2[18], "1002");
+    }
+
+    /// `Avertissement` : rempli sur une ligne sans contribution avertie, sur
+    /// **chaque** enregistrement d'une ligne comptée avertie, deux codes dans
+    /// l'ordre de `ALL` ; vide pour une ligne qu'aucun avertissement ne nomme ;
+    /// aucun enregistrement pour un avertissement sans ligne ou d'une ligne
+    /// absente.
+    #[test]
+    fn la_colonne_des_avertissements() {
+        let (_, recs) = lire(&fixture());
+        let corps = &recs[1..];
+        let codes = |id: &str| -> Vec<&str> {
+            corps
+                .iter()
+                .filter(|r| r[17] == id)
+                .map(|r| r[16].as_str())
+                .collect()
+        };
+        assert_eq!(codes("11"), ["VAT_FORM_LINE_OUTSIDE_REGISTRATION"]);
+        assert_eq!(codes("2"), ["VAT_FORM_DECLARED_BASE_IGNORED"]);
+        assert_eq!(
+            codes("9"),
+            ["VAT_FORM_DECLARED_BASE_IGNORED, VAT_TAX_ON_UNTAXED_CODE"]
+        );
+        assert_eq!(codes("8"), [""]);
+        assert!(codes("1").iter().all(|c| c.is_empty()));
+        assert!(codes("99").is_empty());
+        assert!(
+            !corps
+                .iter()
+                .any(|r| r[16].contains("VAT_FORM_BOX_UNRESOLVED"))
+        );
+    }
+
+    /// Injection de formule neutralisée sur les cellules texte (libellé, compte,
+    /// intitulé, code TVA), jamais sur les montants.
+    #[test]
+    fn les_cellules_texte_sont_neutralisees() {
+        let mut form = fixture();
+        let l = &mut form.lines[0];
+        l.description = "=SUM(A1)".into();
+        l.account_number = "=1+1".into();
+        l.account_name = "+Nom".into();
+        l.vat_code = "=CODE".into();
+        form.lines[1].debit = dec!(-12.50);
+        let (_, recs) = lire(&form);
+        let l1 = recs.iter().find(|r| r[17] == "1").unwrap();
+        assert_eq!(l1[15], "'=SUM(A1)");
+        assert_eq!(l1[7], "'=1+1");
+        assert_eq!(l1[8], "'+Nom");
+        assert_eq!(l1[9], "'=CODE");
+        let l2 = recs.iter().find(|r| r[17] == "2").unwrap();
+        assert_eq!(l2[12], "-12.50", "un montant négatif reste un nombre");
+    }
+
+    #[test]
+    fn format_montant_exact_sans_arrondi() {
+        assert_eq!(format_montant_exact(dec!(10)), "10.00");
+        assert_eq!(format_montant_exact(dec!(10.5)), "10.50");
+        assert_eq!(format_montant_exact(dec!(10.0050)), "10.005");
+        assert_eq!(format_montant_exact(dec!(-0.1234)), "-0.1234");
+        assert_eq!(format_montant_exact(dec!(-0.00)), "0.00");
+        assert_eq!(format_montant_exact(dec!(1000.0000)), "1000.00");
     }
 }

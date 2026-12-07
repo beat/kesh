@@ -42,6 +42,27 @@ use crate::journal_report::JournalReport;
 use crate::trial_balance::TrialBalance;
 use crate::vat_report::VatReport;
 
+// Story 83-2a — le PDF du formulaire de décompte de la TVA, module **enfant** :
+// il voit `PdfBuilder`, ses champs, ses méthodes et les constantes de mise en
+// page sans qu'aucun ne change de visibilité.
+mod vat_form;
+pub use vat_form::{
+    CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE, LigneFusionnee, VatFormPdfEntete,
+    VatFormPdfLabels, acquisition_fusionnee, ligne_fusionnee_en_decimal, render_vat_form_pdf,
+};
+
+/// Les caractères que sait écrire la police intégrée (Helvetica, WinAnsi) :
+/// ASCII, Latin-1 (sans l'espace insécable U+00A0, que `lopdf` retire à
+/// l'écriture) et les vingt-sept signes de 0x80 à 0x9F de WinAnsi (cp1252).
+///
+/// Story 83-2a (AC-5) : sorti du module de tests et rendu public — **seule**
+/// définition, que la garde du code de production de ce fichier et le test des
+/// libellés du formulaire de TVA (quatre locales, `kesh-api`) appellent.
+pub fn est_cp1252(c: char) -> bool {
+    const SPECIAUX: &str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+    c.is_ascii() || ('¡'..='ÿ').contains(&c) || SPECIAUX.contains(c)
+}
+
 // ============================================================================
 // Constants centralisées — A4 portrait (T2.3a + Pass 3 ECH3-M3)
 // ============================================================================
@@ -5664,12 +5685,17 @@ mod tests {
         );
     }
 
-    /// Les caractères que sait écrire la police intégrée : ASCII, Latin-1 (sans
-    /// l'espace insécable U+00A0, que `lopdf` retire à l'écriture) et les
-    /// vingt-sept signes de 0x80 à 0x9F de WinAnsi (cp1252).
-    fn est_cp1252(c: char) -> bool {
-        const SPECIAUX: &str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
-        c.is_ascii() || ('\u{A1}'..='\u{FF}').contains(&c) || SPECIAUX.contains(c)
+    /// Story 83-2a — `est_cp1252` (sortie des tests, publique) garde ses bornes :
+    /// l'espace insécable U+00A0 et l'espace fine U+202F refusées, U+00A1, U+00FF
+    /// et l'apostrophe typographique U+2019 (0x92 en WinAnsi) admises.
+    #[test]
+    fn est_cp1252_garde_ses_bornes() {
+        for c in ['a', '\u{A1}', '\u{FF}', '\u{2019}', '\u{2014}', '\u{20AC}'] {
+            assert!(est_cp1252(c), "{c:?} admis");
+        }
+        for c in ['\u{A0}', '\u{202F}', '\u{2068}', '\u{2069}', '\u{2260}'] {
+            assert!(!est_cp1252(c), "{c:?} refusé");
+        }
     }
 
     /// #1424, D6 (AC3) — le code de production de `pdf.rs` (hors commentaires et
@@ -5678,14 +5704,30 @@ mod tests {
     /// sur la ligne de continuation d'une chaîne multiligne, un `//` (une URL) est
     /// pris pour un commentaire et le reste de la ligne n'est pas contrôlé. Un
     /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre.
+    ///
+    /// Story 83-2a (AC-4) : le module enfant `pdf/vat_form.rs` (le formulaire de
+    /// TVA) est lu de même, jusqu'à son propre module de tests.
     #[test]
     fn le_code_de_production_de_pdf_ne_contient_que_du_cp1252() {
-        let source = include_str!("pdf.rs");
-        let fin = source
-            .find("#[cfg(test)]\nmod tests")
-            .expect("borne des tests");
         let mut fautes = Vec::new();
-        for (n, ligne) in source[..fin].lines().enumerate() {
+        for (nom, source) in [
+            ("pdf.rs", include_str!("pdf.rs")),
+            ("pdf/vat_form.rs", include_str!("pdf/vat_form.rs")),
+        ] {
+            let fin = source
+                .find("#[cfg(test)]\nmod tests")
+                .unwrap_or_else(|| panic!("{nom} : borne des tests"));
+            assert!(fin > 1000, "{nom} lu à vide");
+            fautes.extend(fautes_cp1252(nom, &source[..fin]));
+        }
+        assert!(fautes.is_empty(), "hors WinAnsi : {fautes:#?}");
+    }
+
+    /// Les caractères hors cp1252 du code de production `source` (commentaires
+    /// de fin de ligne retirés), nommés `nom:ligne`.
+    fn fautes_cp1252(nom: &str, source: &str) -> Vec<String> {
+        let mut fautes = Vec::new();
+        for (n, ligne) in source.lines().enumerate() {
             // On retire le commentaire de fin de ligne (un `//` hors guillemets).
             let mut dans_chaine = false;
             let mut echappe = false;
@@ -5706,13 +5748,13 @@ mod tests {
                 prec = c;
             }
             if garde.contains("\\u{") {
-                fautes.push(format!("pdf.rs:{} : échappement \\u{{…}}", n + 1));
+                fautes.push(format!("{nom}:{} : échappement \\u{{…}}", n + 1));
             }
             for c in garde.chars().filter(|c| !est_cp1252(*c)) {
-                fautes.push(format!("pdf.rs:{} : « {c} » (U+{:04X})", n + 1, c as u32));
+                fautes.push(format!("{nom}:{} : « {c} » (U+{:04X})", n + 1, c as u32));
             }
         }
-        assert!(fautes.is_empty(), "hors WinAnsi : {fautes:#?}");
+        fautes
     }
 
     /// #1424 (AC3) — la période, un sous-projet et le bandeau de solde inhabituel
