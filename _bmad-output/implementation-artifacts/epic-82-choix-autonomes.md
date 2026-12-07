@@ -75,6 +75,13 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   complète du dernier commit de code fait foi, et le gate d'intégration de l'epic la rejoue. Les stories d'écran sans
   Rust (82-1b, 82-2b) jouent leur E2E par l'orchestrateur quand une cible cargo se libère (deux cibles de story au
   plus sur la station).
+- **C-82-0-16** (orchestrateur, 2026-12-07, `12466b3b1`) — Les remèdes `vat-recoding-remedy-fiscal-year-closed` et
+  `-later-fiscal-year-closed` de 82-3c, dont la story n'avait pas rejoué les gardes Rust des catalogues (disque),
+  prescrivaient une réouverture sans borne ni ordre ; la nextest d'intégration (`kesh-i18n`, `loader::tests`) l'a
+  relevé, et la correction a été faite dans l'epic, sur le modèle des remèdes existants (quatre locales, replis,
+  tests). Passe ciblée : le gate d'intégration final (gardes vertes). Leçon : une story qui ne compile pas Rust joue
+  quand même `cargo nextest run -p kesh-i18n` et `--test textes_coherents` (sans base, sans verrou) dès qu'elle
+  touche un catalogue — appliqué à 82-6 et 82-4b.
 
 ### Choix des stories
 
