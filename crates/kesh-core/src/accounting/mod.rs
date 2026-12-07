@@ -24,6 +24,7 @@ pub mod purchase;
 pub mod vat;
 pub mod vat_chiffres;
 pub mod vat_codes;
+pub mod vat_concordance;
 pub mod vat_form;
 #[cfg(any(test, feature = "test-support"))]
 pub mod vat_form_generateur;

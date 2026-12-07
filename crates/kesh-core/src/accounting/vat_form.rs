@@ -1824,4 +1824,4 @@ fn contributions_de_ligne(
 
 #[cfg(test)]
 #[path = "vat_form_tests.rs"]
-mod tests;
+pub(crate) mod tests;
