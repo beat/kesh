@@ -1544,6 +1544,117 @@ fn le_rang_6_bis_entre_6_et_7() {
     );
 }
 
+// ---------------------------------------------------------------------------
+// Story 83-4a (AC-2, AC-4) — unités de comparaison et tolérance, extraites
+// ---------------------------------------------------------------------------
+
+/// Une ligne vue par `unites_de_comparaison`.
+fn vue(
+    debit: Decimal,
+    credit: Decimal,
+    role: Option<AccountRole>,
+    est_impot: bool,
+    base: Option<Decimal>,
+) -> LigneDeComparaison {
+    LigneDeComparaison {
+        debit,
+        credit,
+        role_du_compte: role,
+        est_impot,
+        base_declaree: base,
+    }
+}
+
+const PREALABLE: Option<AccountRole> = Some(AccountRole::VatRecoverable);
+const DUE: Option<AccountRole> = Some(AccountRole::VatPayable);
+
+#[test]
+fn tolerance_un_centime_par_base_au_moins_un() {
+    assert_eq!(tolerance_base_par_taux(0), dec!(0.01));
+    assert_eq!(tolerance_base_par_taux(1), dec!(0.01));
+    assert_eq!(tolerance_base_par_taux(2), dec!(0.02));
+}
+
+#[test]
+fn unites_une_base_une_tva_et_deux_bases_une_tva() {
+    let u = unites_de_comparaison(&[
+        vue(dec!(100), dec!(0), None, false, None),
+        vue(dec!(8.10), dec!(0), PREALABLE, true, None),
+    ]);
+    assert_eq!(
+        u,
+        vec![UniteDeComparaison {
+            cote_impot_prealable: true,
+            impots: vec![1],
+            base: dec!(100),
+            tolerance: dec!(0.01),
+        }]
+    );
+    let u = unites_de_comparaison(&[
+        vue(dec!(60), dec!(0), None, false, None),
+        vue(dec!(40), dec!(0), None, false, None),
+        vue(dec!(8.10), dec!(0), PREALABLE, true, None),
+    ]);
+    assert_eq!(u.len(), 1);
+    assert_eq!((u[0].base, u[0].tolerance), (dec!(100), dec!(0.02)));
+}
+
+#[test]
+fn unites_base_declaree_seule_et_groupe_sans_tva() {
+    let u = unites_de_comparaison(&[vue(dec!(8.10), dec!(0), PREALABLE, true, Some(dec!(100)))]);
+    assert_eq!(
+        u,
+        vec![UniteDeComparaison {
+            cote_impot_prealable: true,
+            impots: vec![0],
+            base: dec!(100),
+            tolerance: dec!(0.01),
+        }]
+    );
+    assert!(unites_de_comparaison(&[vue(dec!(100), dec!(0), None, false, None)]).is_empty());
+}
+
+#[test]
+fn unites_contre_passation_base_en_valeur_absolue() {
+    let u = unites_de_comparaison(&[
+        vue(dec!(0), dec!(100), None, false, None),
+        vue(dec!(0), dec!(8.10), PREALABLE, true, None),
+    ]);
+    assert_eq!(u.len(), 1);
+    assert_eq!(u[0].base, dec!(100));
+}
+
+#[test]
+fn unites_d_une_acquisition_cote_par_cote() {
+    // Deux lignes `tax` sans base : une unité par côté, chacune à sa base déclarée.
+    let u = unites_de_comparaison(&[
+        vue(dec!(0), dec!(81), DUE, true, Some(dec!(1000))),
+        vue(dec!(81), dec!(0), PREALABLE, true, Some(dec!(1000))),
+    ]);
+    assert_eq!(
+        u.iter()
+            .map(|x| (x.cote_impot_prealable, x.impots.clone()))
+            .collect::<Vec<_>>(),
+        vec![(false, vec![0]), (true, vec![1])]
+    );
+    // Ligne de base, ligne due à base déclarée, ligne d'impôt préalable : la base de
+    // l'impôt préalable est celle des lignes de base, comptée une fois.
+    let u = unites_de_comparaison(&[
+        vue(dec!(1000), dec!(0), None, false, None),
+        vue(dec!(0), dec!(81), DUE, true, Some(dec!(1000))),
+        vue(dec!(81), dec!(0), PREALABLE, true, None),
+    ]);
+    let prealable: Vec<_> = u.iter().filter(|x| x.cote_impot_prealable).collect();
+    assert_eq!(prealable.len(), 1);
+    assert_eq!(
+        (prealable[0].base, prealable[0].impots.clone()),
+        (dec!(1000), vec![2])
+    );
+    // Sans ligne d'impôt préalable : aucune unité de ce côté.
+    let u = unites_de_comparaison(&[vue(dec!(0), dec!(81), DUE, true, Some(dec!(1000)))]);
+    assert!(u.iter().all(|x| !x.cote_impot_prealable));
+}
+
 /// AC-7.2 — l'assujettissement suisse ne juge pas un code étranger.
 #[test]
 fn un_code_etranger_n_exige_pas_l_assujettissement_suisse() {
