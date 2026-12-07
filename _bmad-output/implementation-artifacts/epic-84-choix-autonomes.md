@@ -390,8 +390,8 @@ produit sont écrites à part, et le développement suit la proposition de la co
   réservés aux avertissements et états propres à l'écran.
 - **C-6b-3** (84-6b) — L'écran ne contrôle pas le type (le serveur le juge au contenu) : seulement le vide et la taille.
 - **C-6b-4** (84-6b) — Pas d'aperçu intégré du PDF (téléchargement seul).
-- **C-6b-5** (84-6b) — Empreinte abrégée à 12 caractères, entière en infobulle ; `shortHash` vit dans
-  `vat-return-documents.ts` de cette story (décidé à l'harmonisation).
+- **C-6b-5** (84-6b) — Empreinte abrégée à 12 caractères, entière en infobulle ; `shortHash` est livrée
+  par 84-3b (développée avant) et réemployée ici (décision de l'orchestrateur après la P3 de 84-6b).
 - **C-6b-6** (84-6b) — Genre présélectionné : le premier que le décompte n'a pas encore (XML, PDF, autre).
 - **C-6b-7** (84-6b, validation P1) — Périmètre réduit par C-0-11 : plus de panneau de paiement, RF, montant confirmé ni
   proposition par le PDF. Remplace les anciens C-6b-5 à C-6b-9 et Q-6b-1.
