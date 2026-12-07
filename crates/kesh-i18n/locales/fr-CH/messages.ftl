@@ -5394,6 +5394,9 @@ vat-form-warning-rate-missing-at-date = Aucun taux de la catégorie à la date d
 vat-form-warning-tax-on-untaxed-code = Ligne de TVA sur un code sans impôt
 vat-form-warning-line-outside-registration = Ligne de TVA d’un jour non inscrit au registre
 
-# Story 83-4a (Epic 83) — chiffre d’une acquisition (dette à la date, déduction au 400 ou au 405).
+# Story 83-4a (Epic 83) — chiffre d’une acquisition (dette à la date, déduction au 400 ou au 405) ;
+# titres sans variable des deux avertissements des corrections de l’impôt préalable.
+vat-form-warning-non-deductible-not-split = Impôt préalable déduit au-delà de la part déductible
+vat-form-warning-correction-negative = Chiffre de correction de l’impôt préalable négatif
 vat-codes-form-box-acquisition = { $box } aujourd’hui, déduction au { $deduction }
 vat-codes-form-box-acquisition-by-rate = chiffre déduit du taux à la date, déduction au { $deduction }

@@ -5313,6 +5313,9 @@ vat-form-warning-rate-missing-at-date = No rate of the category on the line’s 
 vat-form-warning-tax-on-untaxed-code = VAT line on a code without tax
 vat-form-warning-line-outside-registration = VAT line on a day not registered
 
-# Story 83-4a (Epic 83) — box of an acquisition (debt at the date, deduction in box 400 or 405).
+# Story 83-4a (Epic 83) — box of an acquisition (debt at the date, deduction in box 400 or 405);
+# titles without variables of the two warnings on input-tax corrections.
+vat-form-warning-non-deductible-not-split = Input tax deducted beyond the deductible share
+vat-form-warning-correction-negative = Input-tax correction box negative
 vat-codes-form-box-acquisition = { $box } today, deduction in box { $deduction }
 vat-codes-form-box-acquisition-by-rate = box derived from the rate at the date, deduction in box { $deduction }

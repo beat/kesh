@@ -5307,6 +5307,9 @@ vat-form-warning-rate-missing-at-date = Kein Satz der Kategorie am Datum der Zei
 vat-form-warning-tax-on-untaxed-code = MWST-Zeile auf einem Code ohne Steuer
 vat-form-warning-line-outside-registration = MWST-Zeile eines nicht eingetragenen Tages
 
-# Story 83-4a (Epic 83) — Ziffer einer Bezugsteuer (Schuld zum Datum, Abzug in Ziffer 400 oder 405).
+# Story 83-4a (Epic 83) — Ziffer einer Bezugsteuer (Schuld zum Datum, Abzug in Ziffer 400 oder 405);
+# Titel ohne Variable der zwei Warnungen zu den Korrekturen der Vorsteuer.
+vat-form-warning-non-deductible-not-split = Vorsteuer über den abziehbaren Anteil hinaus abgezogen
+vat-form-warning-correction-negative = Ziffer der Vorsteuerkorrektur negativ
 vat-codes-form-box-acquisition = heute { $box }, Abzug in Ziffer { $deduction }
 vat-codes-form-box-acquisition-by-rate = aus dem Satz zum Datum abgeleitet, Abzug in Ziffer { $deduction }

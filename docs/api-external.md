@@ -1974,7 +1974,35 @@ d'une acquisition suit la version du formulaire à la date de l'écriture) ;
 `lines` liste chaque ligne codée suisse de la période avec ce qu'elle apporte à
 chaque chiffre, si bien que le décompte se reproduit depuis le grand livre. Les
 montants sont des chaînes décimales en CHF. Un avertissement `blocking` signale
-une ligne (ou le solde) que le formulaire ne compte pas. Chaque consultation écrit
+une ligne (ou le solde) que le formulaire ne compte pas. Le côté impôt préalable
+d'une acquisition va au **chiffre de déduction de son code** (`formBox` 400 ou 405 ;
+400 pour un code de développement antérieur sans chiffre), sa dette au chiffre de
+l'impôt sur les acquisitions de la date (*Story 83-4a*).
+
+**Corrections et part non déductible** (*Story 83-4a*, information **sans effet
+sur les chiffres**, toujours présentes, listes vides comprises) :
+`corrections: [{ box, entryId, entryNumber, entryDate, vatCodeId, vatCode,
+reason, amount }]` liste les corrections de l'impôt préalable (chiffres 410, 415,
+420), une entrée par écriture, chiffre et code, triées par chiffre, date, numéro
+d'écriture ; `amount` est la somme de ses lignes au chiffre, signée comme lui
+(la somme des `amount` d'un chiffre égale ce chiffre) ; **le motif d'une correction
+est le libellé de l'écriture** (`reason`). `nonDeductible: [{ vatCodeId, vatCode,
+kind, box, category, rate, deductiblePct, base, expectedTax, expectedDeductible,
+expectedNonDeductible, deductedTax }]` donne, par code d'achat ou d'acquisition
+partiellement déductible et par taux, la base, la TVA attendue (base × taux), sa
+part déductible et sa part non déductible attendues, et l'impôt préalable
+effectivement déduit (lignes de TVA sur le compte d'impôt préalable) ; montants
+signés dans le sens d'un achat (négatifs pour un avoir ou une contre-passation) ;
+`box` est le chiffre de l'impôt préalable du code ; `rate` et les trois attendus
+valent `null` quand aucun taux de la catégorie n'existe à la date ;
+`deductiblePct` est la part déductible **du code aujourd'hui** — la changer après
+coup change cette information pour les périodes passées, jamais leurs chiffres.
+Deux avertissements **non bloquants** s'y rattachent :
+`VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` (`lineId`, `expected` : la part déductible
+attendue, `found` : l'impôt préalable déduit — déduit au-delà de la part
+déductible, la part non déductible n'a pas été scindée) et
+`VAT_FORM_CORRECTION_NEGATIVE` (`box`, `lineId` : un chiffre de correction négatif
+sur la période, rendu tel quel). Chaque consultation écrit
 une entrée `report.generated` au journal d'audit (`report_type` `vat-form`, `year`,
 `period`, `period_start` et `period_end` : les bornes calendaires).
 

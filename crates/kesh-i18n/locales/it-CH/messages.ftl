@@ -5308,6 +5308,9 @@ vat-form-warning-rate-missing-at-date = Nessuna aliquota della categoria alla da
 vat-form-warning-tax-on-untaxed-code = Riga IVA su un codice senza imposta
 vat-form-warning-line-outside-registration = Riga IVA di un giorno non iscritto al registro
 
-# Story 83-4a (Epic 83) — cifra di un acquisto (debito alla data, deduzione alla cifra 400 o 405).
+# Story 83-4a (Epic 83) — cifra di un acquisto (debito alla data, deduzione alla cifra 400 o 405);
+# titoli senza variabile dei due avvisi delle correzioni dell'imposta precedente.
+vat-form-warning-non-deductible-not-split = Imposta precedente dedotta oltre la quota deducibile
+vat-form-warning-correction-negative = Cifra di correzione dell’imposta precedente negativa
 vat-codes-form-box-acquisition = { $box } oggi, deduzione alla cifra { $deduction }
 vat-codes-form-box-acquisition-by-rate = cifra dedotta dall'aliquota alla data, deduzione alla cifra { $deduction }
