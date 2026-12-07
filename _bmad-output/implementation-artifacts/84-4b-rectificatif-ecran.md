@@ -1,6 +1,6 @@
 # Story 84-4b — Le décompte rectificatif, l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 680a8a9b3 : Epics
 81, 82, la partie « gels » de l'Epic 88 et quatre stories de l'Epic 83 fusionnées ; fiches 84-1, 84-2, 84-3a, 84-4a,
@@ -188,8 +188,8 @@ libellés de 84-3b, C-3b-8 : aucun site de gabarit neuf ; clés `vat-returns-not
 entier), avec la liste des codes connus exportée (`VAT_RETURN_NOTICE_CODES`) et testée contre les cinq codes de
 84-4a. **Arbitrage A7 de l'harmonisation** : 84-5 ajoute à cette liste son code `PERIOD_REOPENED` et sa clé
 `vat-returns-notice-period-reopened` (sa notice ne sort que de la concordance, jamais d'une réponse de cette story) ;
-le test de la liste compare donc aux cinq codes de 84-4a et à eux seuls, tant que 84-5 n'est pas fusionnée, et le repli
-générique couvre tout code non livré. Variables : dates en forme suisse, noms d'exercice joints par la virgule. Chaque phrase dit **quoi faire** :
+le test de la liste compare donc l'export à un littéral de ces cinq codes (84-5 y ajoute le sien et met le littéral à
+jour dans sa propre story), et la phrase générique `vat-returns-notice-unknown` couvre tout code non livré. Variables : dates en forme suisse, noms d'exercice joints par la virgule. Chaque phrase dit **quoi faire** :
 lever le verrou de période (lien vers *Paramètres* → *Verrou de période*) ; rouvrir l'exercice (lien vers
 *Paramètres* → *Exercices*) ; **concordance déposée** : « Une concordance annuelle est déposée pour { $year } ; elle a
 pu déclarer déjà une part de cette correction. Le rectificatif déclarera l'écart entier avec la version remplacée :
@@ -715,7 +715,7 @@ Un contrôle non classé est un finding de revue.
   « Remplacée ». L'**historique** d'une période liste chaque version, celle qui fait foi, et se lit avec ses chiffres et
   son XML. La fiche d'une écriture gelée par un décompte déposé mène à ce décompte et dit comment la corriger.
 - ⚠️ **Limites** — une réouverture ne s'annule pas sans déposer de rectificatif ; après une concordance annuelle
-  déposée, une période se rouvre encore, mais Kesh ne retranche pas du rectificatif ce que la concordance a déjà
+  déposée, une période se rouvre encore (et une période encore rouverte au dépôt de la concordance est regelée par elle), mais Kesh ne retranche pas du rectificatif ce que la concordance a déjà
   déclaré (il avertit et montre ce qu'elle a déclaré pour la période) ; la concordance elle-même ne se corrige plus ; l'écart n'est pas comptabilisé ; les
   avertissements ne s'affichent qu'au geste.
 
@@ -796,3 +796,4 @@ Un contrôle non classé est un finding de revue.
   (8) E2E : `fileVatReturnViaApi` de `frontend/tests/e2e/helpers/vat-form-fixtures.ts` réemployée, aucune aide propre
   (AC-20, T0, Fichiers, D-3). Références : C-0-10 et C-0-16 ajoutés. Statut inchangé (`drafted`).
 - 2026-12-07 — **Validation P3 (ciblée sur l'harmonisation)**, passe ciblée, modèle C. **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW** avant remédiation. Axes exercés : les huit remédiations de l'harmonisation (C-0-16 dans l'AC-6, l'AC-18, T0 (vii), D-1 et Q-4b-4 ; A2 `ANNUAL_RECONCILIATION_FILED { year, annualReturnId, filedAt, declaredDelta }` dans l'AC-5 et D-1, reprise dans 84-4a AC-6 et 84-5 ; 404 `VAT_RETURN_NOT_FOUND` ; A4 `VatReturnFiledView` relevée dans 84-3b, lignes 134, 182, 193, 338 ; `filedByLabel` et `reopenedByLabel` relevés dans 84-3a et 84-3b, lignes 390 et 166 ; aide `fileVatReturnViaApi` relevée dans 84-3b, ligne 200) ; grep de la valeur de chaque symptôme sur toute la fiche (`reopenedBeforeFiling`, `plus de réouverture`, `ne se rouvre plus`, `404 NOT_FOUND`, `filedAt`, `reopenedAt`, `supersedesId`, `returnId`, `declaredDelta`, `PERIOD_REOPENED`, `A7`, `cinq codes`) ; cohérence avec la table des interfaces partagées (noms, formes, propriétaires) et avec le registre C-0-10, C-0-12, C-0-14, C-0-16. Axes non exercés : aucune compilation ni test (consignes du prompt) ; `docs/manual/` non rouvert ; code réel non relu (la branche ne contient pas encore `vat-returns/`, 84-3b n'étant pas développée) ; les lignes citées de `lib.rs` et de `AccountUnfreezeDialog.svelte` ne sont pas relues à nouveau. Remédié : (M1) **A7 absent de la fiche** — 84-5 ajoute `PERIOD_REOPENED` à la liste `VAT_RETURN_NOTICE_CODES` de 84-4b (arbitrage A7 de la table), mais l'AC-5 et le T1 testaient « les cinq codes » sans le dire : une fiche qui suit l'harmonisation écrit la règle, ajoutée à l'AC-5 et au T1 (AC-5). (L1, non remédié, laissé à la validation suivante) : les Notes de version disent « une période se rouvre encore » sans dire qu'une période encore rouverte au dépôt de la concordance est regelée (C-0-16) ; le manuel (AC-18 (4)) le dit. Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW. Statut laissé à `drafted` (un MEDIUM trouvé : une passe de plus, conformément à la règle de clôture).
+- 2026-12-07 — **Validation P4 (ciblée sur la P3)**, passe ciblée, modèle C. **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation. Axes exercés : la remédiation de la P3 (arbitrage A7 de l'AC-5 et du T1) lue au code de la table des interfaces (ligne A7), de 84-4a AC-6 (cinq codes) et de 84-5 (AC-21 point 9 : `PERIOD_REOPENED` et `vat-returns-notice-period-reopened` ajoutés par 84-5, « 84-4b garde ses cinq codes ») ; cohérence avec la phrase générique `vat-returns-notice-unknown` de 84-3b (ligne 320) ; grep de la valeur (`PERIOD_REOPENED`, `VAT_RETURN_NOTICE_CODES`, `cinq codes`, `A7`) sur la fiche : aucune copie restante contradictoire. Axes non exercés : compilation et tests (consignes) ; `docs/manual/` ; code réel (84-3b non développée). Remédiés (LOW, fiche seule) : (L1) la condition temporelle « tant que 84-5 n'est pas fusionnée » rendait le test de la liste non décidable : remplacée par un littéral de cinq codes que 84-5 met à jour ; (L2, reprise du L1 de la P3) Notes de version : la regel d'une période encore rouverte au dépôt de la concordance est dite. Aucune incohérence à reprendre dans une autre fiche. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW. Statut : `ready-for-dev`.
