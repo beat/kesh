@@ -661,6 +661,42 @@ inutilisés).*
   `lettering_origin = 'reversal'` (fragile, ou propre au lettrage). Réversible (un code de la liste fermée, sans effet
   sur les chiffres ni le XML).
 
+- **C-2b-1** (développement de 83-2b) — Les deux clés d'écran du bloc des avertissements s'écrivent
+  `vat-form-warnings-no-line` et `vat-form-warnings-show-uncounted` (pluriel, comme `vat-form-warnings-count` de 83-2a)
+  et non `vat-form-warning-…` comme les nommait la fiche : la famille `vat-form-warning-` est celle des **titres**,
+  et G33 (d) refuse toute clé de ce préfixe qui n'est pas le titre d'un code (`cle_du_titre_d_avertissement`) ; un code
+  futur `VAT_FORM_NO_LINE` y entrerait aussi en collision. Alternative : une exception nommée dans G33 (d). Sans effet
+  sur le comportement. Réversible.
+- **C-2b-2** (développement de 83-2b) — Période par défaut (AC-3, C-2-9) : « la plus récente des périodes disponibles
+  (provisoire) » se lit **la plus récente déjà commencée** au jour de Zurich. Une période future est provisoire et
+  disponible (inscription ouverte) ; la lire à la lettre choisirait le dernier trimestre de l'année, encore à venir.
+  Même règle dans la période par défaut d'une année et dans le calcul de l'E2E. Alternative : la lettre (trimestre
+  futur). Réversible.
+- **C-2b-3** (développement de 83-2b) — Une période d'adresse absente de la liste de son année, ou rendue
+  `404 VAT_PERIOD_NOT_FOUND`, se normalise vers la période par défaut **de cette année** (règle de l'AC-3 restreinte à
+  elle, comme au changement d'année) et non par la recherche sur toutes les années : l'année est valide et choisie.
+  Alternative : relancer la recherche globale. Réversible.
+- **C-2b-4** (développement de 83-2b) — Clés ajoutées à la liste de l'AC-12, faute de texte existant :
+  `vat-form-detail-close` (bouton *Fermer le détail*), `vat-form-no-year-link` (texte du lien vers *Paramètres → TVA*)
+  et `vat-form-column-note` (colonne de la mention des lignes non comptées) ; la colonne du libellé d'un chiffre réemploie
+  `vat-form-column-description`. Sans effet sur le comportement. Réversible.
+- **C-2b-5** (développement de 83-2b) — Sur une ligne 3xx/38x, le bouton du détail est le montant de l'**impôt** (nom
+  accessible : chiffre, libellé, taux) ; la base reste un texte. Un seul bouton par ligne. Alternative : la base, ou les
+  deux. Réversible.
+- **C-2b-6** (développement de 83-2b) — L'E2E règle l'année TDFN sur l'année **suivante** (permis par l'AC-14) : l'année
+  antérieure ne serait pas couverte par l'inscription de la recette (ouverte au 1er janvier de l'année précédente), et
+  son motif serait `not_registered` au lieu de `method_not_served`. Réversible.
+- **C-2b-7** (développement de 83-2b) — Les listes de périodes sont gardées par l'écran pour sa durée de vie (leur
+  lecture n'écrit aucune trace) ; le formulaire ne l'est jamais (C-2-35). Les en-têtes (méthode, périodicité, mode,
+  jours inscrits) se lisent de la liste, qui porte les mêmes valeurs que le formulaire, si bien qu'une période
+  indisponible a aussi son en-tête. Réversible.
+- **C-2b-8** (développement de 83-2b) — Fermer le détail **pousse** une entrée d'historique, comme l'ouvrir (Retour
+  rouvre le détail fermé). Alternative : remplacer l'entrée. Réversible.
+- **C-2b-9** (développement de 83-2b) — La rangée des exports se montre pour toute période choisie, boutons désactivés
+  tant que le formulaire n'est pas affiché (chargement, période indisponible, erreur) ; le repère `<!-- 83-5b : bouton
+  XML -->` y est posé. `VatFormScreen` reçoit `isAdmin` (lu de la session par la page) et `today` (jour de Zurich par
+  défaut, donné par les tests). Réversible.
+
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 
 ## Questions produit
