@@ -146,7 +146,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   élargit, avec la période `0`). Une période qui a une version déposée (statut `filed`, `reopened` ou `superseded`) →
   `409 VAT_RETURN_ALREADY_FILED`, `details: { existingId, status, revision }` (la correction passe par la réouverture,
   84-4a).
-- **C-3a-6 — Brouillon périmé : accusé explicite, refus seulement sur certitude.** Au dépôt, Kesh recalcule le
+- **C-3a-6 — Brouillon périmé : accusé explicite, refus seulement sur certitude** *(rédaction d'origine ci-dessous :
+  la règle vivante est celle de l'encadré « Remplacé par C-0-15 » qui la suit ; le refus « sans accusé possible » et
+  `acknowledgeable: false` n'existent plus)*. Au dépôt, Kesh recalcule le
   formulaire de la période **sur la connexion de la transaction**, après **tous** les verrous de C-3a-11 (la vue de
   lecture de la transaction ne doit s'ouvrir qu'après eux, AC-9), et le compare à
   l'instantané (chiffres, lignes par taux, ensemble des lignes comptées et de leurs valeurs) et à l'en-tête figé (UID,
@@ -204,16 +206,22 @@ le XML est refusé comme à la lecture du formulaire.*)
   `vat_returns` en lecture verrouillante (84-2 AC-5) : leur ordre est une sous-suite du nôtre, **sans cycle**. Le
   dépôt reste enveloppé dans `retry_app_on_deadlock` (opération `vat_returns::file`, `crates/kesh-api/src/retry.rs:40`)
   comme **défense** (un ordre rompu par une story voisine, 84-1 C-1-13, 84-4a AC-13), non comme moyen. Les bornes de
-  la période (`period_start`, `period_end`), immuables, se lisent **avant** la transaction avec l'année (AC-9) pour
-  que les exercices se prennent avant la ligne `vat_returns` ; si `lock_for_filing_in_tx` livrée par 84-1 prend
+  la période (`period_start`, `period_end`), immuables, sont localisées par `lock_for_filing_in_tx` elle-même (lecture
+  verrouillante de la ligne `id` prise juste après la sentinelle, 84-1) pour que les exercices se prennent avant les
+  lignes `vat_returns` — le handler ne les lit pas *(validation P3 : la rédaction d'origine les faisait lire avant la
+  transaction par le handler, qui n'en a plus l'usage)* ; si `lock_for_filing_in_tx` livrée par 84-1 prend
   `vat_returns` puis les exercices (sa rédaction d'avant C-0-13), T0 la signale à l'orchestrateur et la réordonne
   (**nextest complète**) — voir « Repris de 84-1 » (Dépendances).
   *(Harmonisation de l'epic : numérotation unique des rangs 1 à 5 — 1 sentinelle, 2 `vat_years`, 3 exercices (dépôt
   seulement), 4 versions `vat_returns` de la période, 5 écritures comptées (dépôt seulement). La fiche 84-1 est
   alignée : ce sont **ses fonctions qui prennent les rangs** — `lock_for_filing_in_tx` les rangs 1 à 5, dans cet
   ordre ; `lock_for_update_in_tx` (donc `delete_draft_in_tx`) et `create_draft_in_tx` les rangs 1, 2 et 4, la
-  sentinelle comprise ; `creer_brouillon_in_tx` prend elle-même les rangs 1 et 2 avant de lire le formulaire, que
-  `create_draft_in_tx` reprend, idempotents. Le dépôt ne prend donc rien lui-même avant `lock_for_filing_in_tx`.)*
+  sentinelle comprise ; `creer_brouillon_in_tx` prend elle-même le **rang 1** (sentinelle, fonction publique) avant de
+  lire le formulaire, puis `create_draft_in_tx` prend les rangs 2 et 4 (et reprend la sentinelle, idempotente) : aucune
+  fonction publique de 84-1 ni de `vat_settings` ne verrouille la ligne `vat_years` seule, et la sentinelle suffit à
+  sérialiser la lecture du formulaire avec les écrivains des réglages, qui la prennent aussi. Le dépôt ne prend donc
+  rien lui-même avant `lock_for_filing_in_tx`.)* *(Validation P3 : la rédaction de l'harmonisation donnait à
+  `creer_brouillon_in_tx` les rangs 1 et 2, le rang 2 sans aucune fonction pour le prendre.)*
 - **C-3a-12 — Lectures par un service, écritures au handler.** `services/depots_tva.rs` (neuf) porte les lectures
   (liste, détail, lignes, XML) avec leurs `Exigence`s, et les fonctions **pures** (instantané ↔ formulaire, écarts,
   type de dépôt). `routes/vat_returns.rs` (neuf) porte les trois écritures (transaction, dépôt 84-1, audit), comme
@@ -251,8 +259,8 @@ le XML est refusé comme à la lecture du formulaire.*)
 - **C-3a-19** *(validation P1)* — **Une seule fonction construit un brouillon depuis le formulaire**, paramétrable par
   `kind` et `supersedes_id` (la `revision` est rendue par `controler_creation` de 84-1) :
   `creer_brouillon_in_tx(tx, acces, horloge, year, period, kind, supersedes_id, arrondi) -> Result<VatReturnRecord,
-  AppError>` dans `services/depots_tva.rs` (rangs 1 et 2 de C-3a-11, puis 4 par `create_draft_in_tx` — **idempotents** pour un appelant qui les
-  tient déjà, comme 84-4a —, formulaire sur la transaction, période finie, **contrôle de 84-1 `controler_creation`
+  AppError>` dans `services/depots_tva.rs` (rang 1 de C-3a-11, puis 2 et 4 par `create_draft_in_tx` — la sentinelle qu'il reprend est
+  **idempotente** pour un appelant qui la tient déjà, comme 84-4a —, formulaire sur la transaction, période finie, **contrôle de 84-1 `controler_creation`
   selon le `kind`**, en-tête figé, XML d'essai, conversion 84-1, `create_draft_in_tx`) ; `POST /` l'appelle avec
   `initial`, 84-4a (`POST /{id}/corrections`) avec `correction` (sa D-3). Elle n'écrit ni n'audite elle-même hors de la
   transaction passée (l'audit et le commit restent au handler, règle R4). Alternative : la création au handler ;
@@ -264,15 +272,35 @@ le XML est refusé comme à la lecture du formulaire.*)
   instantane, lignes) -> Result<VatReturnRecord, AppError>`**, qui porte la fin de la construction — XML d'essai tiré
   de l'instantané (refus `409 VAT_XML_FORM_NOT_FILEABLE` / `422 VAT_XML_REJECTED`), `create_draft_in_tx` de 84-1
   (`created_at` de l'horloge) ; l'instantané qu'elle reçoit porte **déjà** son en-tête figé sous `header`, calculé
-  une seule fois, avant la conversion, par **`entete_fige_de_la_societe(tx, acces, horloge) -> Result<EnteteFige,
-  AppError>`** (même module, AC-4). Elle ne lit ni ne calcule le formulaire. `creer_brouillon_in_tx` prend les rangs 1
-  et 2, calcule le formulaire, l'en-tête puis l'instantané d'une période (`instantane_du_formulaire(&form, &codes,
-  entete)`), fait son contrôle `controler_creation`, puis l'appelle ; 84-5 appelle `entete_fige_de_la_societe` puis
+  une seule fois, avant la conversion, par **`entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280) ->
+  Result<EnteteFige, AppError>`** (même module, AC-4 ; signature précisée par C-3a-22). Elle ne lit ni ne calcule le
+  formulaire. `creer_brouillon_in_tx` prend le rang 1, calcule le formulaire, l'en-tête puis l'instantané d'une
+  période (`instantane_du_formulaire(&form, &codes, entete)`), fait son contrôle `controler_creation`, puis l'appelle ;
+  84-5 appelle `entete_fige_de_la_societe` puis
   `enregistrer_brouillon_in_tx` pour la concordance (`kind = annual`, période `0`), avec l'instantané et les lignes
-  qu'elle calcule elle-même (aucune extraction par 84-5 dans le code de cette story). Test unitaire et e2e : un instantané construit à la main (sans
-  formulaire de période) passé à `enregistrer_brouillon_in_tx` donne un brouillon dont l'en-tête est celui de
-  l'horloge et de la société, et dont `GET /{id}/xml` rend le XML de cet instantané ; un instantané au XML refusé ne
-  crée aucune ligne.
+  qu'elle calcule elle-même (aucune extraction par 84-5 dans le code de cette story). Test d'intégration (`crates/kesh-api/tests/`, base `#[sqlx::test]`, la fonction
+  appelée dans une transaction, `GET /{id}/xml` ensuite par la route) : un instantané construit à la main (sans
+  formulaire de période), dont l'en-tête vient de `entete_fige_de_la_societe` sous horloge arrêtée, passé à
+  `enregistrer_brouillon_in_tx` donne un brouillon dont l'en-tête est **celui reçu, inchangé**, et dont `GET /{id}/xml`
+  rend le XML de cet instantané ; un instantané au XML refusé ne crée aucune ligne. Le XML d'essai porte une
+  référence métier sans identifiant (l'identifiant n'existe qu'après l'insertion, C-3a-10) : le refus ne dépend jamais
+  de la référence.
+- **C-3a-22** *(validation P3)* — **L'en-tête figé se calcule à partir d'un jour et d'un texte, non de la seule
+  horloge.** La signature de la table des interfaces, `entete_fige_de_la_societe(tx, acces, horloge)`, ne peut pas
+  produire l'en-tête de C-3a-20 : l'UID est celui de l'inscription suisse qui couvre un **jour** donné
+  (`numero_tva_a_la_date`, AC-4) et le texte du 280 vient du formulaire et de son entrée (C-5b-11), que la fonction ne
+  reçoit pas. Signature retenue, dans `services/depots_tva.rs` : **`entete_fige_de_la_societe(tx, acces, horloge,
+  jour: NaiveDate, texte_280: Option<String>) -> Result<EnteteFige, AppError>`** — `uid` = numéro de l'inscription
+  suisse qui couvre `jour` (`None` : `AppError::Internal`, AC-4), `organisationName` = nom de la société lu sur la
+  transaction, `generationTime` = `horloge.maintenant()` à la seconde, `productVersion` = `env!("CARGO_PKG_VERSION")`,
+  `text280` = `texte_280` tel que reçu. L'appelant donne le jour et le texte : `creer_brouillon_in_tx`, pour une
+  période, le dernier jour assujetti (`period.till`, à défaut `calendar_till`, comme C-3a-3) et le texte du 280 tiré
+  du formulaire et de son entrée par la fonction de 83-5b (D-3 (c)) ; 84-5, pour la concordance, le dernier jour de sa
+  période et le texte qu'elle décide (`None` admis). Au dépôt, l'`EnteteActuel` de l'AC-10 se lit par la même
+  fonction (jour de l'instantané recalculé, `texte_280: None` : seuls `uid` et `organisationName` se comparent).
+  Alternatives : lui faire recevoir le formulaire et son entrée (84-5 n'en a pas, la concordance n'a pas de période) ;
+  trois fonctions séparées (uid, nom, texte) ; écartées (plus de code, même effet). Réversible. **84-5 et la table
+  des interfaces partagées citent encore la forme à trois arguments : à aligner** (rapport de validation).
 - **C-3a-20** *(validation P1)* — **L'en-tête figé vit dans l'instantané persisté** (`figures`, format de 84-1),
   sous une clé `header` : **`EnteteFige { uid, organisationName, generationTime, productVersion, text280 }`**, la
   structure de 84-1 (AC-5 item 4, C-1-21 ; noms et type **repris tels que 84-1 les définit**, non réécrits ici :
@@ -323,9 +351,9 @@ au format de l'API). **Ordre des contrôles**, chacun testé :
 1. forme du corps (`400`) ; `kind` ≠ `initial` → `400` qui nomme `kind` (C-3a-5) ; `period` hors `1..=12` → `400`
    qui nomme `period` (C-3a-21 b) — **84-5 élargit `kind` à `annual`** (période `0`) ; **84-4a garde `correction`
    refusé en `400`**, le rectificatif se créant par `POST /{id}/corrections` ;
-2. transaction ; `creer_brouillon_in_tx` (C-3a-19, que 84-4a réemploie) prend les rangs 1 et 2 de C-3a-11
-   (sentinelle de société, `vat_years (company_id, year)`) ; le rang 4 (versions de la période) est pris par
-   `create_draft_in_tx` de 84-1, qui reprend les rangs 1 et 2, idempotents ; les étapes 3 à 7 sont les siennes (les
+2. transaction ; `creer_brouillon_in_tx` (C-3a-19, que 84-4a réemploie) prend le rang 1 de C-3a-11 (sentinelle de
+   société, `acquire_company_sentinel_lock`) ; les rangs 2 (`vat_years (company_id, year)`) et 4 (versions de la
+   période) sont pris par `create_draft_in_tx` de 84-1, qui reprend la sentinelle, idempotente ; les étapes 3 à 7 sont les siennes (les
    étapes 6 et 7 par `enregistrer_brouillon_in_tx`, C-3a-19) ;
 3. **exactement** les refus du formulaire, par `formulaire_tva_et_entree_sur(&mut *tx, …)` — `409
    VAT_FORM_UNAVAILABLE` (`year_not_set`, `not_registered`, `method_not_served` pour une année en TDFN ou en taux
@@ -374,7 +402,9 @@ doit rougir.
 société, instant de génération (instant de l'horloge de l'application à la création, `horloge.maintenant()`, figé
 sous `header.generationTime`, **à la seconde** (`EnteteFige` de 84-1, C-3a-20) — **jamais** `created_at`, posé par la
 base ; jamais `Utc::now()` — garde `date_du_jour_garde.rs`), `productVersion` (`env!("CARGO_PKG_VERSION")`) et texte
-du 280 (`text280`, C-5b-11, fonction de 83-5b) : les cinq champs de `EnteteFige`, passés à `instantane_du_formulaire`.
+du 280 (`text280`, C-5b-11, fonction de 83-5b) : les cinq champs de `EnteteFige`, rendus par
+`entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280)` (C-3a-22 : `jour` = dernier jour assujetti, qui choisit
+l'inscription de l'UID ; le texte du 280 est donné par l'appelant) et passés à `instantane_du_formulaire`.
 Un `None` d'UID est un invariant rompu (`AppError::Internal`, comme C-5b-7). Test e2e : changer le nom de la société
 après la création ne change pas un octet du XML du brouillon ; sous une horloge arrêtée
 (`common::horloge::avec_horloge`), `generationTime` du XML = l'instant de cette horloge à la création, tronqué à la
@@ -477,7 +507,7 @@ Ordre, chacun testé :
    `correction`, la version précédente passe `superseded` (transition livrée par 84-1, appelée ici sans autre logique ;
    règle propre à 84-4a) ; audit `vat_return.filed` ; commit.
 Réponse `200` : `{ vatReturn: <AC-5>, staleAcknowledged: bool, booksLock: { current, proposedThrough, canAdvance },
-notices }` (AC-11) ; `notices` (forme `[{ code, params }]`) est rendue par 84-4a (dépôt d'un rectificatif) et 84-5
+notices }` (`booksLock` : AC-11) ; `notices` (forme `[{ code, params }]`) est rendue par 84-4a (dépôt d'un rectificatif) et 84-5
 (dépôt d'une concordance) — **vide pour un initial**. Tests e2e : dépôt nominal (`notices: []`) ; double dépôt (`409 VAT_RETURN_ALREADY_FILED`) ; version périmée (`409
 OPTIMISTIC_LOCK_CONFLICT`) ; clé `read-write` → `actor_type = 'api_key'` à l'audit ; **vue de lecture tardive** : une
 seconde connexion crée une écriture codée datée de la période et tient sa transaction ouverte (exercice verrouillé) ;
@@ -489,7 +519,8 @@ ordinaire du décompte avant `lock_for_filing_in_tx` (donc avant le verrou des e
 `ecarts(&instantane, &lignes_figees, &recalcule, &lignes_recalculees, &EnteteActuel) -> Ecarts`
 (`services/depots_tva.rs`), où `recalcule` et `lignes_recalculees` sont le formulaire recalculé **converti par
 `instantane_du_formulaire` de 84-1** (jamais une seconde conversion ; en-tête passé : celui de l'instantané, l'en-tête
-se comparant à part) et `lignes_figees` les `VatReturnLineRecord::ligne()` du brouillon (84-1 AC-6). Le delta par
+se comparant à part ; `EnteteActuel` = `uid` et `organisationName` lus par `entete_fige_de_la_societe`, C-3a-22) et
+`lignes_figees` les `VatReturnLineRecord::ligne()` du brouillon (84-1 AC-6). Le delta par
 chiffre n'est **pas réécrit ici** : `figures` se tire de `delta_entre_instantanes(&instantane, &recalcule)`
 (`kesh-core`, 84-4a AC-11, la seule fonction de delta de l'epic ; reprises croisées), ses éléments de delta nul
 écartés, `previous` → `snapshot`, `current` → `ledger`. Elle rend :
@@ -517,7 +548,7 @@ l'instantané (non du grand livre), audit à `stale_acknowledged: true` ; (ii) �
 → `linesAdded: 1` ; (iii) réglage de l'année passé en TDFN (périodicité semestrielle, la période 3 n'existant plus)
 après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true`, `settingsChanged: true` — jamais
 `404 VAT_PERIOD_NOT_FOUND` —, puis, avec accusé, `200`, `staleAcknowledged: true`, `xmlSha256` = celui de
-l'instantané, audit à `stale_acknowledged: true` et `stale.settingsChanged: true` ; de même l'année de réglage
+l'instantané, audit à `stale_acknowledged: true` et `stale.settings_changed: true` ; de même l'année de réglage
 supprimée après la création (aucune période déposée) → `409` accusable, `settingsChanged: true`, jamais `409
 VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, puis `200` avec accusé ; (iv) nom de la société changé seul →
 `header.organisationName: true`, accusé requis ; (v) inscription retirée après la création (réglage inchangé) →
@@ -585,7 +616,8 @@ bras de 84-1.
 - `vat_return.created` : `{ year, period, kind, revision, period_start, period_end, method, periodicity,
   consideration, rounding_5ct, computed_amount_due, lines }` (nombre de lignes de l'instantané) ;
 - `vat_return.filed` : `{ year, period, kind, revision, period_start, period_end, xml_sha256, computed_amount_due,
-  xml_payable_tax, stale_acknowledged, stale }` (`stale` : les écarts de l'AC-10, ou `null`) ;
+  xml_payable_tax, stale_acknowledged, stale }` (`stale` : les écarts de l'AC-10, **en snake_case comme tout `details` d'audit** — `figures`, `rates`, `lines_added`,
+  `lines_removed`, `lines_changed`, `header`, `settings_changed`, `reason` — ou `null`) ;
 - `vat_return.draft_deleted` : `{ year, period, kind, revision, computed_amount_due }`.
 (`computed_amount_due` : C-3a-18 ; aucune clé `amount_due`, colonne `NULL` dans tout l'epic, que seule la story
 « Comptabiliser et payer », hors epic, écrira, C-0-9, C-0-11.)
@@ -650,9 +682,9 @@ un texte fautif. Les chiffres se nomment par les constantes de `vat_form.rs`.
       84-1, `year_has_filed_period` branchée), D-2 (lecture verrouillante de la garde 84-2, codes), D-3 (fonctions
       publiques de 83-5b) ; écarts écrits, signatures livrées suivies. Si 83-5b n'est pas fusionnée dans
       `epic/tva-4-depots` : **arrêt**, signalé à l'orchestrateur — 84-3a attend 83-5b (sa dépendance). L'ordre de
-      développement du fichier d'epic dit : « 84-1, 84-2, puis 84-3a dès que 83-5b (route XML) est dans
-      `epic/tva-3-xml` (sinon 84-6a passe avant) » ; or 84-6a dépend de 84-3a (tableau des stories du même fichier) :
-      ce repli ne peut pas s'appliquer tel quel, l'orchestrateur décide de l'ordre (aucune règle n'est inventée ici).
+      développement du fichier d'epic (corrigé à l'arbitrage A10 de l'harmonisation) dit : « 84-1, 84-2, puis 84-3a dès
+      que 83-5b (route XML) est dans `epic/tva-3-xml` (84-6a dépend de 84-3a et ne peut pas passer avant) » : si 83-5b
+      tarde, 84-3a attend et rien de 84-3a à 84-6b ne passe avant ; rien à décider ici.
 - [ ] **T1 — Tests d'abord** : `vat_returns_e2e.rs` (AC-1 à AC-15), tests unitaires de `depots_tva.rs` (AC-7, AC-10,
       C-3a-10), garde de source (AC-19) ; tous rouges sans le code.
 - [ ] **T2 — Service** `services/depots_tva.rs` : exigences, lectures (liste + statut des périodes, détail, lignes,
@@ -683,19 +715,19 @@ un texte fautif. Les chiffres se nomment par les constantes de `vat_form.rs`.
 ```text
 tx = pool.begin()
 -- creer_brouillon_in_tx (C-3a-19) --
-rang 1 acquire_company_sentinel_lock ; rang 2 vat_years (company_id, year) FOR UPDATE   (C-3a-11, C-0-8, idempotents)
+rang 1 acquire_company_sentinel_lock   (C-3a-11, C-0-8 ; idempotente) ; les rangs 2 (vat_years) et 4 : create_draft_in_tx
 (entree, form) = formulaire_tva_et_entree_sur(&mut *tx, acces, aujourd_hui, year, period_str)   (refus du formulaire)
 form = avec_arrondi(form, roundPayableTo5ct ou réglage)                            (C-3a-9)
 période finie ?                                              (C-3a-3)
-versions de la période (lecture 84-1 sur tx) → controler_creation (84-1, pur, selon le kind) → refus typés de 84-1
+versions de la période (`list_by_year` de 84-1 sur tx, filtrée sur la période) → controler_creation (84-1, pur, selon le kind) → refus typés de 84-1
 (instantane, lignes) = instantane_du_formulaire(&form, &entree.codes, entete) (84-1, `EnteteFige`, C-3a-20 ; Err → Internal, C-3a-21 c)
-    (entete = entete_fige_de_la_societe(tx, acces, horloge), calculé une seule fois avant la conversion ;
+    (entete = entete_fige_de_la_societe(tx, acces, horloge, dernier jour assujetti, texte du 280 du formulaire), C-3a-22, calculé une seule fois avant la conversion ;
     `enregistrer_brouillon_in_tx` le reçoit dans l'instantané et ne le recalcule pas — arbitrage A3)
 -- enregistrer_brouillon_in_tx(tx, acces, horloge, initial, None, instantane, lignes) (C-3a-19, arbitrage A3 ; 84-5 l'appelle aussi) --
 entete = { uid (load_for_company_on + numero_tva_a_la_date), nom société, horloge.maintenant(), version, texte 280 } → instantane.header
 produire le XML de l'instantané (83-5b, pur) → 409/422 (rien n'est gardé ; amount_due reste NULL, C-0-9, C-0-11)
-create_draft_in_tx(tx, …, initial, None, &instantane, &lignes) (84-1 : rangs 1, 2 repris, idempotents, puis rang 4,
-    versions de la période FOR UPDATE ; refait controler_creation sous ses verrous)
+create_draft_in_tx(tx, …, initial, None, &instantane, &lignes) (84-1 : rang 1 repris, idempotent, puis rang 2 vat_years
+    FOR UPDATE, puis rang 4, versions de la période FOR UPDATE ; refait controler_creation sous ses verrous)
 -- fin --
 audit vat_return.created (for_actor) ; commit
 ```
@@ -775,7 +807,7 @@ donc aussi la ligne `draft` du dépôt ; le verrou des exercices n'en reste pas 
 
 ## Choix autonomes et questions produit
 
-Choix : C-3a-1 à C-3a-21 ci-dessus (à reporter au registre ; C-3a-8 remplacé par C-0-9, C-3a-11 et C-3a-15 récrits sur C-0-8 et C-0-10, C-3a-11 réalignée sur C-0-13 à la validation P2 ; C-3a-21 neuve ; à l'harmonisation de l'epic : C-3a-6 remplacé par C-0-15, C-3a-8 précisé par C-0-11, C-3a-19 complétée par l'arbitrage A3, C-3a-11 annotée de la numérotation unique des rangs).
+Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé par C-0-9, C-3a-11 et C-3a-15 récrits sur C-0-8 et C-0-10, C-3a-11 réalignée sur C-0-13 à la validation P2 ; C-3a-21 neuve ; à l'harmonisation de l'epic : C-3a-6 remplacé par C-0-15, C-3a-8 précisé par C-0-11, C-3a-19 complétée par l'arbitrage A3, C-3a-11 annotée de la numérotation unique des rangs ; à la validation P3 : C-3a-22 neuve, signature de `entete_fige_de_la_societe`).
 
 - **Q-3a-1** — Refuser le brouillon et le dépôt d'une période non terminée (C-3a-3), ou les admettre avec un
   avertissement ? Suivi : refus (certitude : la remise suit l'expiration de la période, art. 71 al. 1 LTVA, et le gel bloquerait la saisie de la fin de
@@ -868,3 +900,28 @@ Choix : C-3a-1 à C-3a-21 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
   (8) `POST /` : 84-5 élargit à `annual`, 84-4a garde `correction` en `400` ; réponse du dépôt augmentée de `notices`
   (vide pour un initial) ; (9) aucune mention vivante de `404 NOT_FOUND` générique (C-3a-15 garde la sienne en
   historique) ; label `sec:depot-tva` du manuel nommé (AC-18). Statut inchangé (`drafted`).
+- **2026-12-07 — Validation P3 (ciblée sur l'harmonisation)** (passe ciblée, modèle C ; lentille : la remédiation de
+  l'harmonisation de l'epic, commit `5bad6c58a`, et la table des interfaces partagées) : **0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 8 LOW** avant remédiation, tous venus de l'harmonisation (recyclage : 10 sur 10) ; aucun défaut de la
+  conception d'origine. Remédiés dans la fiche :
+  M1 `entete_fige_de_la_societe(tx, acces, horloge)` (table des interfaces, arbitrage A3) ne pouvait produire ni l'UID
+  (inscription qui couvre un **jour**, `numero_tva_a_la_date`) ni le texte du 280 (formulaire et entrée) : signature
+  `(tx, acces, horloge, jour, texte_280)` (C-3a-22 neuve, C-3a-19, AC-4, AC-10 `EnteteActuel`, séquence) ; 84-5 et la
+  table sont à aligner ;
+  M2 `creer_brouillon_in_tx` « prenait les rangs 1 et 2 » alors qu'aucune fonction publique ne verrouille `vat_years`
+  seule (84-1 ne l'expose qu'au sein de `create_draft_in_tx`, `lock_for_update_in_tx`, `lock_for_filing_in_tx`) :
+  rang 1 par la sentinelle publique, rangs 2 et 4 par `create_draft_in_tx` (C-3a-11, C-3a-19, AC-2 étape 2, séquence).
+  LOW : `stale.settingsChanged` du test (iii) contre la règle snake_case de l'AC-15 → `stale.settings_changed` et clés
+  de `stale` énumérées (AC-10, AC-15) ; C-3a-11 faisait encore lire les bornes de la période par le handler (elles sont
+  localisées par `lock_for_filing_in_tx`, 84-1) ; T0 citait l'ancien ordre de développement du fichier d'epic, corrigé
+  entre-temps (A10) ; renvoi « (AC-11) » de `notices` ambigu ; corps d'origine de C-3a-6 (refus sans accusé,
+  `acknowledgeable: false`) laissé sans marque de remplacement ; test de `enregistrer_brouillon_in_tx` dit « e2e » et
+  attendant un en-tête « de l'horloge » alors que la fonction reçoit l'en-tête ; référence métier du XML d'essai sans
+  identifiant non dite ; lecture des versions de la période (`list_by_year`) non nommée. Grep des valeurs
+  (`acknowledgeable: false`, `non accusable`, `rangs 1 et 2`, `rang 2`, `À reprendre de 84-1`, `NOT_FOUND`,
+  `PUT …/payment`, `ecart_des_chiffres`, `VatReturnFiled`) : les occurrences restantes sont des annotations
+  « remplacé » ou des historiques datés. Ce que la passe n'a pas trouvé à redire : noms, formes et propriétaires de la
+  § 3 de la table (routes, refus, audit, `notices`, `computedAmountDue`, labels d'auteur), C-0-8 à C-0-16, AC-9 contre
+  la fiche 84-1 (`lock_for_filing_in_tx`, `mark_filed_in_tx`, `DejaDepose.existing_id` = l'id visé). Signal de
+  découpage : aucun. Statut laissé `drafted` (deux MEDIUM : une P4 ciblée est requise sur ce seul commit). Rapport :
+  hors dépôt.
