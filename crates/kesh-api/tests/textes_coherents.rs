@@ -36,6 +36,7 @@
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
 //! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues |
+//! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -47,6 +48,9 @@ use sha2::{Digest, Sha256};
 #[path = "common/manuel.rs"]
 mod manuel;
 use manuel::normaliser;
+
+#[path = "common/constats_xml.rs"]
+mod constats_xml;
 
 /// Racine du dépôt.
 fn racine() -> PathBuf {
@@ -5536,4 +5540,163 @@ fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
         "G33 (e)(f) — écarts :\n  - {}",
         ecarts.join("\n  - ")
     );
+}
+
+// ---------------------------------------------------------------------------
+// G34 — les messages du fichier XML du décompte (Story 83-5b, AC-9)
+// ---------------------------------------------------------------------------
+
+/// **G34** — voir le tableau d'en-tête. Les constatations de la crate sont
+/// **provoquées** (`common/constats_xml.rs`), non recopiées : la garde lit leurs
+/// valeurs rendues. Assertion positive adossée : inventaire clos des codes et
+/// des couples (code, règle), catalogues lus.
+#[test]
+fn g34_les_messages_du_fichier_xml_dans_les_quatre_catalogues() {
+    use kesh_api::services::vat_xml::{
+        CodeKesh, PREFIXE_DES_CLES, cle_de_kesh, cle_de_regle, cle_de_repli_de_la_crate,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let provoquees = constats_xml::constatations_provoquees();
+    assert!(!provoquees.is_empty());
+
+    // (c) Inventaire clos des codes et des couples provoqués.
+    let codes: BTreeSet<usize> = provoquees
+        .iter()
+        .map(|(_, f)| constats_xml::rang(f.code))
+        .collect();
+    for code in constats_xml::TOUS_LES_CODES {
+        let exempte = constats_xml::CODES_EXEMPTES.contains(&code);
+        assert_eq!(
+            codes.contains(&constats_xml::rang(code)),
+            !exempte,
+            "G34 (c) : {code} {} provoqué",
+            if exempte {
+                "ne doit pas être"
+            } else {
+                "doit être"
+            }
+        );
+    }
+    let couples: BTreeSet<(usize, String)> = provoquees
+        .iter()
+        .filter_map(|(_, f)| {
+            constats_xml::regle(f).map(|r| (constats_xml::rang(f.code), r.to_string()))
+        })
+        .collect();
+    let releve: BTreeSet<(usize, String)> = constats_xml::COUPLES_DE_LA_CRATE
+        .iter()
+        .map(|(c, r)| (constats_xml::rang(*c), r.to_string()))
+        .collect();
+    assert_eq!(
+        couples, releve,
+        "G34 (c) : couples (code, règle) provoqués = relevé"
+    );
+
+    // Les valeurs communes de chaque code, sur toutes ses constatations provoquées.
+    let mut communes: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+    for (_, f) in &provoquees {
+        let noms: BTreeSet<String> = f.params.iter().map(|(n, _)| (*n).to_string()).collect();
+        communes
+            .entry(constats_xml::rang(f.code))
+            .and_modify(|c| *c = c.intersection(&noms).cloned().collect())
+            .or_insert(noms);
+    }
+
+    // Les clés attendues : repli de chaque code de la crate, règles relevées, Kesh.
+    let mut attendues: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for code in constats_xml::TOUS_LES_CODES {
+        let admises = communes
+            .get(&constats_xml::rang(code))
+            .cloned()
+            .unwrap_or_default();
+        attendues.insert(cle_de_repli_de_la_crate(code).to_string(), admises);
+    }
+    for (_, f) in &provoquees {
+        if let Some(r) = constats_xml::regle(f) {
+            let noms: BTreeSet<String> = f.params.iter().map(|(n, _)| (*n).to_string()).collect();
+            let cle = cle_de_regle(cle_de_repli_de_la_crate(f.code), r);
+            attendues
+                .entry(cle)
+                .and_modify(|a| *a = a.intersection(&noms).cloned().collect())
+                .or_insert(noms);
+        }
+    }
+    for code in CodeKesh::ALL {
+        attendues.insert(
+            cle_de_kesh(code),
+            code.params().iter().map(|p| (*p).to_string()).collect(),
+        );
+    }
+    assert_eq!(
+        attendues.len(),
+        constats_xml::TOUS_LES_CODES.len()
+            + constats_xml::COUPLES_DE_LA_CRATE.len()
+            + CodeKesh::ALL.len(),
+        "G34 : clés distinctes"
+    );
+    let sans_variable = [
+        "error-vat-xml-submission-type-not-served",
+        "error-vat-xml-form-not-fileable",
+        "error-vat-xml-rejected",
+        "vat-xml-filename-corrective",
+    ];
+
+    let mut ecarts = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        // (a) et (b)
+        for (cle, admises) in &attendues {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) => {
+                    for var in variables_fluent(v) {
+                        if !admises.contains(&var) {
+                            ecarts.push(format!(
+                                "{locale} : {cle} emploie ${var}, absente des valeurs {admises:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // (d)
+        for cle in cat.keys() {
+            if cle.starts_with(PREFIXE_DES_CLES) && !attendues.contains_key(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+        }
+        // (e)
+        for cle in sans_variable {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) if !variables_fluent(v).is_empty() => {
+                    ecarts.push(format!("{locale} : {cle} porte une variable"))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G34 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// G34 — témoin : une clé dont la variable n'est pas une valeur de la
+/// constatation est vue (la garde n'est pas vraie par construction).
+#[test]
+fn g34_temoin_une_variable_hors_des_valeurs_est_vue() {
+    assert_eq!(
+        variables_fluent("Taux de { $rate } % ({ $inconnue })"),
+        vec!["inconnue".to_string(), "rate".to_string()]
+    );
+    let provoquees = constats_xml::constatations_provoquees();
+    let taux = provoquees
+        .iter()
+        .find(|(_, f)| f.code == kesh_vat::FindingCode::Tva0007)
+        .expect("TVA-0007 provoqué");
+    assert!(taux.1.params.iter().any(|(n, _)| *n == "rate"));
+    assert!(!taux.1.params.iter().any(|(n, _)| *n == "inconnue"));
 }

@@ -30,6 +30,7 @@
 	import VatFormWarnings from './VatFormWarnings.svelte';
 	import VatFormBoxDetail, { detailTarget } from './VatFormBoxDetail.svelte';
 	import VatFormUncounted from './VatFormUncounted.svelte';
+	import VatFormXmlExport from './VatFormXmlExport.svelte';
 	import { downloadVatForm, getVatForm, getVatPeriods } from './vat-form.api';
 	import { buildVatFormSearch, parseVatFormUrl, rateEquals, type VatFormUrlState } from './vat-form-url';
 	import {
@@ -541,6 +542,9 @@
 					onclick={() => exporter('csv')}>{i18nMsg('vat-form-export-csv', 'CSV')}</button
 				>
 				<!-- 83-5b : bouton XML -->
+				{#key `${year}/${period}`}
+					<VatFormXmlExport {year} {period} {form} onShowUncounted={showUncounted} />
+				{/key}
 			</div>
 			{#if exportError}
 				<p class="text-destructive" role="alert" data-testid="vat-form-export-error">{exportError}</p>

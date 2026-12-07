@@ -682,3 +682,27 @@ describe('VatFormScreen — revue de code P2 (83-2b)', () => {
 		expect(screen.queryByTestId('vat-form-export-error')).toBeNull();
 	});
 });
+
+// Story 83-5b (AC-13) — le bouton XML à la place réservée, à côté de PDF et CSV ; son détail est
+// testé par `VatFormXmlExport.test.ts`.
+describe('VatFormScreen — XML (83-5b)', () => {
+	it('le bouton XML et la case rectificatif suivent PDF et CSV', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		const xml = screen.getByTestId('vat-form-export-xml') as HTMLButtonElement;
+		expect(xml.disabled).toBe(false);
+		expect(screen.getByTestId('vat-form-xml-corrective')).toBeTruthy();
+		const csv = screen.getByTestId('vat-form-export-csv');
+		expect(csv.parentElement).toBe(xml.parentElement);
+	});
+
+	it('avertissement bloquant : XML désactivé, PDF et CSV actifs', async () => {
+		m.getVatForm.mockResolvedValue(
+			formulaire({ warnings: [{ code: 'VAT_FORM_BOX_UNRESOLVED', blocking: true }] }),
+		);
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-warnings');
+		expect((screen.getByTestId('vat-form-export-xml') as HTMLButtonElement).disabled).toBe(true);
+		expect((screen.getByTestId('vat-form-export-pdf') as HTMLButtonElement).disabled).toBe(false);
+	});
+});
