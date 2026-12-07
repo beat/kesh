@@ -105,8 +105,15 @@ dans le panneau de dépôt de la période choisie (84-3b), quand le statut de d�
 `role === 'Admin'`. Comptable et Consultation ne le voient pas (aucun bouton désactivé, aucune phrase qui le promet) ;
 le Comptable lit à sa place une ligne `vat-returns-reopen-ask-admin` (« Pour corriger ce décompte, un administrateur
 doit le rouvrir. »). Une version `kind = annual` n'offre jamais le bouton. La règle est **une fonction pure**
-`periodCorrectionActions(filing, currentKind, role)` → `{ reopen, prepareCorrection, fileCorrection, askAdmin }`
+`periodCorrectionActions(filing, current, role)` → `{ reopen, prepareCorrection, fileCorrection, askAdmin }`
 (fichier `vat-returns-correction.ts` du dossier de 84-3b), testée sur la table complète statut × rôle × `kind`.
+**D'où viennent ses entrées** (le `filing` de 84-3a AC-7 ne porte ni `kind`, ni `version`, ni les champs de
+réouverture) : `filing` est `periods[].filing` ; `current` est l'**entrée de `returns[]`** (même réponse de
+`GET /api/v1/vat-returns?year=`) dont l'`id` vaut `filing.currentReturnId` (`null` si cet identifiant est nul : statuts
+`none` et `draft`), avec ses champs `kind`, `version`, `reopenedAt`, `reopenedBy`, `reopenReason` (84-3a AC-7 complété
+par 84-4a AC-16). Le verrou envoyé à `POST …/reopen` est `current.version` (`lockVersion`), jamais une valeur gardée
+d'une lecture plus ancienne : le dialogue la relit à son ouverture. Une `current` introuvable dans `returns[]` alors que
+`currentReturnId` est non nul est un état incohérent : aucun geste offert, bouton **Relire** (`vat-return-reload`).
 
 **AC-2 — Le dialogue de réouverture.** Composant `VatReturnReopenDialog.svelte` (patron `AccountUnfreezeDialog.svelte`,
 C-4b-1). Titre `vat-returns-reopen-title` (« Rouvrir le décompte { $period } », libellé de période par
@@ -134,7 +141,12 @@ mise à jour optimiste de l'état local). Échec : le message du serveur dans le
 **AC-4 — Le statut « rouverte ».** Une période dont `filing.status = reopened` montre, dans l'en-tête du panneau, un
 badge `vat-returns-status-reopened` (« Rouverte ») — à côté des statuts de 84-3b (`none`, `draft`, `filed`) — et une
 ligne « Rouverte le { $date } par { $user } : { $motif } » (`vat-returns-reopened-by`, `reopenedAt` en date et heure
-suisses, `reopenedBy` résolu en nom par la même aide que `filedBy` dans 84-3b, motif **échappé**, jamais `{@html}`).
+suisses, `reopenedBy` résolu en nom par la fonction de résolution des utilisateurs de 84-3b, motif **échappé**, jamais
+`{@html}`). **Le serveur ne rend que des identifiants** (`filedBy`, `reopenedBy` : 84-3a AC-5, 84-4a AC-16) et la liste
+des utilisateurs (`GET /api/v1/users`) est réservée à l'Administrateur (`admin_routes`, `lib.rs:335-337`) : pour un
+Comptable ou un Consultation, le nom **n'est pas résoluble**. La résolution rend alors `null` et l'écran emploie la
+variante sans nom `vat-returns-reopened-no-user` (« Rouverte le { $date } : { $motif } »), jamais un identifiant brut ni
+un nom inventé ; la même règle vaut pour « déposée par » de l'historique (colonne vide) — C-4b-10.
 Le même badge figure dans la liste des périodes de l'année (84-3b) : une seule table de libellés de statut
 (`VAT_RETURNS_STATUS_LABELS`, quatre statuts de période plus `superseded` pour l'historique), exportée, testée dans les
 deux sens contre les valeurs servies.
@@ -157,7 +169,8 @@ notices restent affichées tant que l'écran garde la réponse ; une relecture u
 rectificatif reprend alors la période entière telle que le grand livre la donne. »). Clic →
 `POST /api/v1/vat-returns/{reopenedId}/corrections`, corps `{ version }` de la version rouverte
 (`createVatReturnCorrection`, 84-4a AC-8) ; `201` → l'écran relit et affiche le brouillon (AC-7). Refus
-`VAT_RETURN_NOT_CORRECTABLE` : message serveur et action de l'AC-10 (`draft_exists` → bouton « Voir le brouillon »).
+`VAT_RETURN_NOT_CORRECTABLE` (raison unique `not_reopened`) ou `VAT_RETURN_DRAFT_EXISTS` (84-4a AC-8 étapes 3 et 4) :
+message serveur et action de l'AC-10 (`VAT_RETURN_DRAFT_EXISTS` → bouton « Voir le brouillon »).
 Consultation : aucun bouton.
 
 **AC-7 — Le brouillon rectificatif à l'écran.** Période `reopened` **avec** brouillon : le panneau montre le brouillon
@@ -175,14 +188,21 @@ Supprimer le brouillon rectificatif laisse la période **rouverte** ; l'écran r
 **AC-8 — Le delta par chiffre.** Composant `VatReturnDelta.svelte`, alimenté **par le seul champ `delta`** de
 `GET /api/v1/vat-returns/{id}` (84-4a AC-11 : `figures`, `suppliesPerRate`, `acquisitions`, `totals`, `amountDue`) —
 aucun calcul côté client, aucune soustraction (C-4b-3). Tableau `vat-return-delta` : une ligne par élément de
-`delta.figures` **dans l'ordre servi**, colonnes chiffre (libellé du chiffre par la table de libellés de 83-2b,
-`VAT_FORM_BOX_LABELS` et les libellés de 3xx/38x — réemployés), « Déposé (v{ $previous }) », « Rectificatif
+`delta.figures` **dans l'ordre servi**, colonnes chiffre (libellé du chiffre **par la fonction de résolution des
+libellés de chiffre de 83-2b** : `formBoxLabel` pour un chiffre de code, `VAT_FORM_BOX_LABELS` pour un total du
+formulaire, `vatCategoryLabel` pour une ligne 3xx ou 38x — 83-2b AC-4 ; si 83-2b n'en exporte pas une seule fonction,
+T0 l'y fait exporter, jamais une seconde sélection écrite ici), « Déposé (v{ $previous }) », « Rectificatif
 (v{ $revision }) », « Écart » ; écart affiché **signé** (`+` explicite pour un écart positif, fonction pure
-`formatSignedAmount` de `vat-returns-correction.ts`, sur la chaîne, sans `Number`), ligne mise en évidence si l'écart
+`formatSignedAmount` de `vat-returns-correction.ts`, sur la chaîne, sans `Number`, les chiffres par
+`formatReportAmount` ; T0 vérifie qu'aucun formateur signé de chaînes décimales n'existe déjà — `formatSignedUnits` de
+`reconciliation/group-settlement.ts:67` travaille sur des `bigint`, il n'est pas réemployable tel quel), ligne mise en évidence si l'écart
 n'est pas nul (`data-delta="nonzero"`) ; puis les lignes par taux (`suppliesPerRate`, `acquisitions`) dont la base ou
-l'impôt a changé ; puis les totaux (`taxDue`, `inputTax`, `payable`, `payableRounded` — libellés des totaux de 83-2b) et
-`amountDue` (« Montant confirmé », vide d'un côté s'il est `null`, sans écart calculé à sa place). **Aucun écart** sur
-aucun élément → la phrase `vat-returns-delta-none` (« Aucun écart avec la version déposée : le rectificatif ne change
+l'impôt a changé ; puis les totaux `taxDue`, `inputTax`, `payable`, `payableRounded` (libellés par les chiffres 399, 479,
+500, 510 de 83-2b, constantes nommées `VAT_FORM_BOX_TAX_DUE`, `VAT_FORM_BOX_INPUT_TAX`, `VAT_FORM_BOX_PAYABLE`,
+`VAT_FORM_BOX_CREDIT` — aucun numéro en dur ; `acquisitionBase` et `acquisitionTax` servis ne sont pas affichés, leurs
+chiffres sont déjà dans `figures`). **`delta.amountDue` n'est pas affiché** : le montant confirmé n'est écrit par aucune
+story de cet epic (C-0-9, C-0-11 : `amount_due` reste `NULL`), la ligne serait vide à chaque lecture ; le type la
+tolère (champ optionnel ignoré) et un test le vérifie (C-4b-12). **Aucun écart** sur aucun élément → la phrase `vat-returns-delta-none` (« Aucun écart avec la version déposée : le rectificatif ne change
 aucun chiffre. ») et le tableau replié. Une phrase fixe sous le tableau : `vat-returns-delta-not-booked` (« L'écart
 n'est pas comptabilisé par Kesh : l'écriture de décompte viendra avec la comptabilisation du décompte. ») (C-0-3).
 Le delta s'affiche aussi à la lecture d'une version `correction` **déposée ou remplacée** (AC-13) ; jamais pour un
@@ -204,10 +224,10 @@ chaque cas :
 | `VAT_RETURN_NOT_REOPENABLE` `superseded` | bouton « Ouvrir la version déposée » → la version courante de la période (relecture) |
 | `… already_reopened` | relecture de la période (elle est déjà rouverte), dialogue fermé |
 | `… not_filed` | relecture (la version visée est un brouillon) |
-| `… annual_reconciliation_filed` | lien « Voir la concordance de { $year } » vers la version `details.annualReturnId` (`version=` dans l'adresse, AC-14) ; plus de bouton Rouvrir pour l'année tant que la relecture le confirme |
+| `… annual_reconciliation_filed` | lien « Voir la concordance de { $year } » vers la version `details.annualReturnId` (`returnId=` dans l'adresse, AC-14) ; plus de bouton Rouvrir pour l'année tant que la relecture le confirme |
 | `… annual_not_correctable` | aucune (le bouton n'est jamais offert sur une concordance ; défense) |
-| `VAT_RETURN_NOT_CORRECTABLE` `draft_exists` | bouton « Voir le brouillon » (`details.draftId`) |
-| `… not_reopened` | relecture |
+| `VAT_RETURN_DRAFT_EXISTS` (code propre, 84-3a AC-14 ; non une raison de `NOT_CORRECTABLE`) | bouton « Voir le brouillon » (`details.existingId`) |
+| `VAT_RETURN_NOT_CORRECTABLE` `not_reopened` | relecture |
 | `OPTIMISTIC_LOCK_CONFLICT` | AC-11 |
 | `403` (rôle retiré entre-temps) | relecture de l'utilisateur courant et de l'écran ; le bouton disparaît |
 | `404` | phrase `vat-returns-version-not-found` et retour à la vue de la période |
@@ -215,7 +235,10 @@ chaque cas :
 Une raison absente du tableau → aucune action, message serveur seul (jamais d'exception). Le libellé de la raison
 n'est jamais recopié à l'écran : seul le message serveur dit pourquoi.
 
-**AC-11 — Conflit de version et issue inconnue.** `409 OPTIMISTIC_LOCK_CONFLICT` à la réouverture : le dialogue reste
+**AC-11 — Conflit de version et issue inconnue.** *(Le serveur juge les **états** avant le verrou optimiste, 84-4a
+AC-1 : une réouverture ou un dépôt concurrent change le statut, donc rend `VAT_RETURN_NOT_REOPENABLE` /
+`VAT_RETURN_ALREADY_FILED`, traités à l'AC-10 ; `OPTIMISTIC_LOCK_CONFLICT` est la défense des cas où seul `version`
+a bougé. Il se teste en Vitest, non en E2E.)* `409 OPTIMISTIC_LOCK_CONFLICT` à la réouverture : le dialogue reste
 ouvert, **garde le motif saisi**, relit la version et affiche `vat-returns-conflict-reloaded` (« Le décompte a changé
 depuis l'ouverture de cette fenêtre ; il a été relu. Vérifiez son état avant de confirmer. ») ; si la version relue
 n'est plus `filed`, le dialogue se ferme et l'écran montre le nouvel état. Au rectificatif et au dépôt : relecture et
@@ -232,8 +255,9 @@ décompte pour savoir si le geste a été fait. ») et relecture ; si la relectu
 version, **dans l'ordre servi** (révision croissante), brouillon compris, colonnes : version (`revision`), nature
 (`vat-returns-kind-initial` « Premier dépôt », `-correction` « Rectificatif » ; table `VAT_RETURNS_KIND_LABELS`, trois
 entrées dont `annual`), statut (table de l'AC-4, `superseded` → « Remplacée »), déposée le / par, rouverte le / par et
-motif (s'il y a lieu), « remplacée par la version { $n } » (`supersededById` résolu en révision dans la même liste),
-montant confirmé (`amountDue`, vide si nul) ; un lien **Lire** (`vat-return-history-open-{id}`) par version. La version
+motif (s'il y a lieu), « remplacée par la version { $n } » (`supersededById` résolu en révision dans la même liste) ;
+pas de colonne de montant (`amountDue` reste nul dans cet epic, C-4b-12) ; « par » : nom si résoluble, sinon vide
+(AC-4) ; un lien **Lire** (`vat-return-history-open-{id}`) par version. La version
 qui fait foi (statut `filed`) porte la mention `vat-returns-history-authoritative` (« fait foi »). Lecture pour **tous
 les rôles**. Une erreur de lecture de l'historique n'empêche pas le reste de l'écran (message local, bouton Relire).
 
@@ -249,20 +273,26 @@ n'est offert sur une version `superseded` (ni Rouvrir, ni dépôt, ni suppressio
 panneau de la période (AC-6, AC-7) porte les gestes, non la vue de la version. Un bouton **Retour à la période**
 (`vat-return-version-back`) ferme la vue.
 
-**AC-14 — L'état dans l'adresse.** La version lue s'écrit dans l'adresse de `/vat` par un paramètre `version=<id>`
-ajouté aux deux fonctions pures de 83-2b (`parseVatFormUrl`, `buildVatFormSearch`, `vat-form-url.ts`), à la fin de
-l'ordre canonique ; un `version` non entier ou ≤ 0 est ignoré (règle des invalides de 83-2b). Ouvrir
-`/vat?version=<id>` seul : l'écran lit la version, en déduit `year` et `period`, et les écrit dans l'adresse
-(`replaceState`, sans entrée d'historique en plus) ; **Retour** du navigateur depuis la vue d'une version revient à la
-période (patron Epic 55/56, `installReturnScroll`). Une version d'une autre société ou inconnue → `404` → AC-10.
-Tests : `vat-form-url.test.ts` étendu (`build(parse(u)) === u` avec `version`), et Vitest de la page.
+**AC-14 — L'état dans l'adresse.** La version lue s'écrit dans l'adresse de `/vat` par un paramètre **`returnId=<id>`**
+(identifiant d'un décompte déposé ; le nom `version` est écarté : c'est le verrou optimiste partout dans Kesh, C-0-4,
+C-4b-11) ajouté aux deux fonctions pures de 83-2b (`parseVatFormUrl`, `buildVatFormSearch`, `vat-form-url.ts`), à la
+fin de l'ordre canonique ; un `returnId` non entier ou ≤ 0 est ignoré (règle des invalides de 83-2b,
+`parsePositiveSafeInt`). Ouvrir `/vat?returnId=<id>` seul : l'écran lit la version, en déduit `year` et `period`, et les
+écrit dans l'adresse (`replaceState`, sans entrée d'historique en plus). **Ce que l'écran montre selon la version
+désignée** : si c'est la version **courante** de sa période (`filing.currentReturnId`) ou son brouillon
+(`filing.draftId`), c'est la **vue de la période** (le panneau et ses gestes, AC-1 à AC-9), `returnId` est retiré de
+l'adresse (`replaceState`) ; sinon (version `superseded`) c'est la **vue de la version** en lecture seule (AC-13),
+`returnId` reste dans l'adresse. **Retour** du navigateur depuis la vue d'une version revient à la période (patron
+Epic 55/56, `installReturnScroll`). Une version d'une autre société ou inconnue → `404` → AC-10. Tests :
+`vat-form-url.test.ts` étendu (`build(parse(u)) === u` avec `returnId`, et sans lui pour toute adresse existante), et
+Vitest de la page (les trois cas : courante, brouillon, remplacée).
 
 ### La fiche d'écriture et le recodage : le remède
 
 **AC-15 — Le remède d'un gel de TVA.** Sur la fiche d'écriture (`journal-entries/[id]/+page.svelte:741-752`), quand
 une cause `VAT_RETURN_FROZEN` ou `VAT_PERIOD_FILED` figure dans `editPermission.freezes` (cause principale ou
 « Aussi »), avec `details.vatReturnId` : un lien **Voir le décompte déposé** (`journal-entries-freeze-vat-return-link`,
-`data-testid="edit-permission-vat-return-link"`) vers `/vat?version=<vatReturnId>`, et la phrase
+`data-testid="edit-permission-vat-return-link"`) vers `/vat?returnId=<vatReturnId>`, et la phrase
 `journal-entries-freeze-vat-return-remedy` (« Pour corriger cette écriture dans sa période, un administrateur rouvre
 ce décompte ; sinon, passez une écriture correctrice datée d'une période ouverte. »). Fonction pure
 `vatReturnFreezeOf(editPermission)` → `{ vatReturnId } | null` dans `edit-permission-messages.ts` (première cause de
@@ -288,7 +318,7 @@ société dans l'adresse ; un changement de société de session (s'il existe) r
 
 **AC-17 — i18n, quatre locales.** Clés neuves dans `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc
 `# Story 84-4b`, préfixe du dossier de l'écran du dépôt (`vat-returns-`, D-3 ; règle de propriété) : celles nommées
-aux AC-1 à AC-14 (titres, effets, statut rouverte, ligne « rouverte par », notices et repli, préparer, titre et
+aux AC-1 à AC-14 (titres, effets, statut rouverte, ligne « rouverte par » et sa variante sans nom, notices et repli, préparer, titre et
 rappel du rectificatif, avertissement du dépôt, colonnes et phrases du delta, refus-actions, conflit, issue inconnue,
 historique, natures, « fait foi », version introuvable, retour), `journal-entries-freeze-vat-return-link`,
 `-remedy`, `vat-recoding-remedy-vat-return-frozen`, `-vat-period-filed`. Les clés serveur (`error-vat-return-*`) et
@@ -320,7 +350,7 @@ phrase au chapitre des écritures, là où 84-3b décrit la cause « décompte d
 **AC-19 — Captures (thème clair).** Prises par la spec E2E (`capturePath`), une par état touché, rangées dans
 `kesh-gate-logs/epic-tva/epic-84/e844b/captures/` (hors dépôt) et jointes au Dev Agent Record et au prompt de
 revue : `01-periode-deposee-bouton-rouvrir` (Admin), `02-dialogue-reouverture-motif-vide`,
-`03-dialogue-reouverture-refus` (conflit de version), `04-periode-rouverte-avec-avertissements`,
+`03-dialogue-reouverture-refus` (`already_reopened`, réouverture faite dans le dos de l'écran), `04-periode-rouverte-avec-avertissements`,
 `05-brouillon-rectificatif-et-ecart`, `06-confirmation-depot-rectificatif`, `07-historique-apres-depot`,
 `08-lecture-version-remplacee`, `09-ecart-aucun`, `10-comptable-sans-rouvrir`, `11-consultation-historique`,
 `12-fiche-ecriture-lien-decompte`.
@@ -347,7 +377,8 @@ taux normal avec sa ligne de TVA au T1 ; brouillon (`POST /vat-returns`) et dép
 6. Lire v1 → chiffres de v1 égaux à `GET /{id1}`, différents de ceux de v2 ; XML de v1 au type 1 et
    `sha256(fichier) == xmlSha256` de v1 (capture 08) ; **Retour** du navigateur → la période ;
 7. **refus** : dialogue de réouverture ouvert sur v2, puis réouverture de v2 par l'API dans le dos de l'écran,
-   confirmation à l'écran → message du serveur et relecture (conflit ou `already_reopened`) (capture 03) ; un second
+   confirmation à l'écran → `409 VAT_RETURN_NOT_REOPENABLE` `already_reopened` (déterministe : l'état est jugé avant le
+   verrou optimiste), message du serveur dans le dialogue, relecture, la période apparaît « Rouverte » (capture 03) ; un second
    rectificatif préparé **sans** correction → « Aucun écart » (capture 09), puis brouillon supprimé (la période reste
    rouverte) ;
 8. *(Comptable, `createUser`)* : pas de Rouvrir, phrase « un administrateur doit le rouvrir », Préparer offert sur une
@@ -362,7 +393,12 @@ inchangé.
 - [ ] **T0 — Étape 0 : recontrôler les Dépendances** au code de la branche (83-2b développée et fusionnée ? 84-3b ?
       84-4a ? noms livrés : dossier, fichiers, composants, types, clés) et écrire au Change Log, ligne lue citée,
       chaque écart et sa résolution. Si 84-3b ou 84-4a n'est pas fusionnée dans `epic/tva-4-depots` : **arrêt**,
-      signalé à l'orchestrateur. (tous AC)
+      signalé à l'orchestrateur. À relever en particulier, ligne lue citée : (i) la fonction de résolution d'un
+      identifiant d'utilisateur en nom de 84-3b et son comportement pour un Comptable ou un Consultation (AC-4,
+      C-4b-10) ; (ii) la fonction de libellé d'un chiffre de 83-2b, une seule (AC-8) ; (iii) `delta.amountDue` servi ou
+      non par 84-4a (AC-8, C-4b-12) ; (iv) le nom du paramètre d'adresse que 84-3b a pu déjà poser pour la lecture d'une
+      version, à aligner sur `returnId` (AC-14, C-4b-11) ; (v) `VAT_RETURN_DRAFT_EXISTS` et `details.existingId`
+      livrés par 84-3a (AC-6, AC-10). (tous AC)
 - [ ] **T1 — Tests d'abord** (rouges sans le code) : `vat-returns-correction.test.ts` (AC-1, AC-8 signe, AC-10,
       AC-16), `VatReturnReopenDialog.test.ts` (AC-2, AC-3, AC-11), `VatReturnDelta.test.ts` (AC-8),
       `VatReturnHistory.test.ts` (AC-12, AC-13), `vat-form-url.test.ts` étendu (AC-14), test de la page `/vat`
@@ -374,7 +410,7 @@ inchangé.
 - [ ] **T3 — Composants** : `VatReturnReopenDialog.svelte`, `VatReturnDelta.svelte`, `VatReturnHistory.svelte` ;
       extension du panneau de dépôt et de la vue en lecture seule de 84-3b (AC-4, AC-6, AC-7, AC-9, AC-13), sans
       composant parallèle. (AC-2 à AC-13)
-- [ ] **T4 — Adresse** : `version=` dans `vat-form-url.ts` (83-2b) et la page `/vat`. (AC-14)
+- [ ] **T4 — Adresse** : `returnId=` dans `vat-form-url.ts` (83-2b) et la page `/vat`. (AC-14)
 - [ ] **T5 — Remède** : fiche d'écriture (`vatReturnFreezeOf`, lien, phrase) et `VAT_RECODING_REMEDY_LABELS`. (AC-15)
 - [ ] **T6 — i18n** quatre locales, gardes et `sitesTotal` recompté. (AC-17)
 - [ ] **T7 — E2E et captures** : `vat-return-correction.spec.ts`, douze captures. (AC-19, AC-20)
@@ -384,10 +420,11 @@ inchangé.
 - [ ] **T10 — Mutations** jouées et consignées (rouge constaté, code rétabli).
 - [ ] **T11 — Gates** au dernier commit de code : `front.sh 4b final` (check, lint-i18n-ownership, test:unit, build) ;
       E2E partiel (`place.sh 2 … e2e.sh 4b final <port> vat-return-correction.spec.ts` et les specs touchées :
-      `journal-entry-freezes.spec.ts`, `vat-recoding.spec.ts`, la spec de 84-3b, `vat-form.spec.ts`) ; aucune
-      nextest exigée (aucune ligne Rust) **sauf** si les catalogues `.ftl` sont lus par une garde Rust
-      (`textes_coherents.rs`, gardes i18n de `kesh-i18n`) : alors `nextest.sh 4b final` complet. Chiffres déclarés
-      tels qu'ils ont tourné.
+      `journal-entry-freezes.spec.ts`, `vat-recoding.spec.ts`, et, **si elles existent à T0**, la spec de 84-3b et
+      celle de 83-2b — `vat-form.spec.ts` n'existe pas à la tête 680a8a9b3) ; aucune ligne Rust, mais
+      **`nextest.sh 4b final` complet est exigé** : les quatre catalogues `.ftl` sont lus par des tests Rust
+      (`crates/kesh-api/tests/textes_coherents.rs`, `vat_codes_libelles.rs`, `audit_label_registry.rs` et d'autres
+      lisent `messages.ftl`). Chiffres déclarés tels qu'ils ont tourné.
 
 ## Dev Notes
 
@@ -487,8 +524,8 @@ Un contrôle non classé est un finding de revue.
 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
-| **D-1** | 84-4a | `POST /api/v1/vat-returns/{id}/reopen`, corps `{ version, motif }`, réponse `200` = détail de la version + `notices: [{ code, params }]` (trois codes, liste fermée) ; refus `VAT_RETURN_NOT_REOPENABLE` avec `details.reason` dans les cinq raisons et `details.annualReturnId` pour `annual_reconciliation_filed` ; `400` motif (clés `error-vat-return-reopen-motif-empty`, `-too-long`, globales, réemployées par le client) ; `POST …/{id}/corrections`, corps `{ version }`, `201` = détail du brouillon avec `delta` ; refus `VAT_RETURN_NOT_CORRECTABLE` (`not_reopened`, `draft_exists` + `details.draftId`) ; `GET /?year=&period=` (versions de la période, révision croissante, champs de l'AC-16 de 84-4a dont `supersededById`, `reopenedAt`, `reopenedBy`, `reopenReason`) ; `delta` au détail d'un `correction` (forme de l'AC-11 de 84-4a, montants en chaînes, ordre servi) et `null` sinon ; lecture de toute version quel que soit son statut. Messages serveur traduits par raison. |
-| **D-2** | 84-3a | `GET /?year=` avec `periods[].filing { status ∈ none|draft|filed|reopened, currentReturnId, revision, filedAt, draftId }` ; `GET /{id}` (AC-5 : `kind`, `revision`, `status`, `filedAt`, `filedBy`, `supersedesId`, `reopen*`, `version`, `amountDue`) ; `GET /{id}/lines` ; `GET /{id}/xml` (nom `-rectificatif`, `Kesh-Vat-Xml-Report` avec `matchesFiledSha256`) ; `POST /{id}/file` dont la réponse porte `booksLock` ; `DELETE /{id}` (brouillon). |
+| **D-1** | 84-4a | `POST /api/v1/vat-returns/{id}/reopen`, corps `{ version, motif }`, réponse `200` = détail de la version + `notices: [{ code, params }]` (trois codes, liste fermée) ; refus `VAT_RETURN_NOT_REOPENABLE` avec `details.reason` dans les cinq raisons et `details.annualReturnId` pour `annual_reconciliation_filed` ; `400` motif (clés `error-vat-return-reopen-motif-empty`, `-too-long`, globales, réemployées par le client) ; `POST …/{id}/corrections`, corps `{ version }`, `201` = détail du brouillon avec `delta` ; refus `VAT_RETURN_NOT_CORRECTABLE` (raison unique `not_reopened`) et `VAT_RETURN_DRAFT_EXISTS` (`details.existingId`, code de 84-3a) ; `GET /?year=&period=` (versions de la période, révision croissante, champs de l'AC-16 de 84-4a dont `supersededById`, `reopenedAt`, `reopenedBy`, `reopenReason`) ; `delta` au détail d'un `correction` (forme de l'AC-11 de 84-4a, montants en chaînes, ordre servi) et `null` sinon ; lecture de toute version quel que soit son statut. Messages serveur traduits par raison. |
+| **D-2** | 84-3a | `GET /?year=` avec `periods[].filing { status ∈ none|draft|filed|reopened, currentReturnId, revision, filedAt, draftId }` **et** `returns[]` (`id, period, kind, revision, status, filedAt, version`, complétée par 84-4a AC-16 de `filedBy`, `supersedesId`, `supersededById`, `reopened*` : c'est de là que l'écran tire `kind` et `version` de la version courante, AC-1) ; `GET /{id}` (AC-5 : `kind`, `revision`, `status`, `filedAt`, `filedBy`, `supersedesId`, `reopen*`, `version`, `amountDue`) ; `GET /{id}/lines` ; `GET /{id}/xml` (nom `-rectificatif`, `Kesh-Vat-Xml-Report` avec `matchesFiledSha256`) ; `POST /{id}/file` dont la réponse porte `booksLock` ; `DELETE /{id}` (brouillon). |
 | **D-3** | 84-3b | Un **dossier de fonctionnalité** (supposé `lib/features/vat-returns/`, préfixe de clés `vat-returns-`) avec : le fichier d'API et les types (étendus ici) ; le **panneau de dépôt** de la période dans la page `/vat` (statuts `none`, `draft`, `filed` et leurs libellés, que cette story complète de `reopened` dans **la même table**) ; l'affichage d'un **brouillon** (chiffres, XML, périmé et accusé, suppression, « J'ai déposé » et son dialogue de confirmation) **paramétrable** pour un rectificatif (titre, phrase de confirmation en plus) sans copie ; la **vue en lecture seule** d'un décompte déposé ; la résolution d'un identifiant d'utilisateur en nom (`filedBy`) ; la cause « décompte déposé » au formulaire d'écriture ; une spec E2E qui monte une période déposée (helpers réemployables si elle en exporte). Noms livrés font foi ; un écart se résout à T0 par extension, jamais par un composant parallèle. |
 | **D-4** | 83-2b | Page `/vat` (`routes/(app)/vat/`), dossier `lib/features/vat-form/` : `vat-form-url.ts` (`parseVatFormUrl`, `buildVatFormSearch`, ordre canonique, invalides ignorés) que cette story étend de `version` ; `vatFormPeriodLabel` ; `VAT_FORM_BOX_LABELS` et libellés 3xx/38x et totaux ; patrons Retour (`installReturnScroll`). |
 | **D-5** | 84-5 | Ajoute à `vat-return-correction.spec.ts` le cas `annual_reconciliation_filed` (concordance déposée → plus de Rouvrir, refus traduit, lien vers la concordance) et rend la nature `annual` dans l'historique de l'année. |
@@ -508,7 +545,7 @@ Un contrôle non classé est un finding de revue.
 - **C-4b-4 — Lignes du delta toutes rendues, écarts non nuls mis en évidence** ; « Aucun écart » quand tout est nul.
   Alternative : n'afficher que les écarts (perd la lecture « déposé / rectificatif » côte à côte) ; écartée.
   Réversible.
-- **C-4b-5 — La version lue est dans l'adresse** (`version=<id>`, paramètre ajouté à `vat-form-url.ts`) : Retour du
+- **C-4b-5 — La version lue est dans l'adresse** (`returnId=<id>`, paramètre ajouté à `vat-form-url.ts`) : Retour du
   navigateur, lien depuis la fiche d'écriture, partage d'adresse ; patron des Epics 55-56. Alternative : vue modale sans
   adresse ; écartée (le lien de l'AC-15 en a besoin).
 - **C-4b-6 — L'E2E corrige l'écriture par l'API**, et vérifie à l'écran ses effets (cause disparue, delta) : la saisie
@@ -523,6 +560,17 @@ Un contrôle non classé est un finding de revue.
 - **C-4b-9 — Le remède du gel de TVA est donné sur la fiche d'écriture et au recodage** (lien vers la version
   déposée), comme 84-2 l'a laissé à cette story ; texte qui nomme les deux voies (réouverture ou écriture correctrice
   datée d'une période ouverte, C-0-7).
+- **C-4b-10 — Pas de nom d'utilisateur pour qui ne peut pas le résoudre.** Le serveur rend des identifiants et la
+  liste des utilisateurs est réservée à l'Administrateur : l'écran affiche le nom quand il est résoluble, la phrase sans
+  nom sinon (`vat-returns-reopened-no-user`), jamais un identifiant brut. Alternative : ajouter `filedByName` /
+  `reopenedByName` aux réponses de 84-3a et 84-4a ; **à proposer à l'orchestrateur** (« À reprendre ailleurs »), non
+  décidé ici. Réversible.
+- **C-4b-11 — Paramètre d'adresse `returnId`, non `version`** : `version` est le verrou optimiste (C-0-4) ; un
+  paramètre de même nom qui désigne un identifiant de décompte prêterait à confusion dans le code, les tests et les
+  adresses partagées. Réversible avant la fusion.
+- **C-4b-12 — Aucun montant confirmé à l'écran** (ni dans le delta ni dans l'historique) : `amount_due` reste `NULL`
+  pour tout l'epic (C-0-9, C-0-11) ; le montant calculé se lit dans l'instantané (`payable`, `payableRounded`,
+  AC-8). Quand « Comptabiliser et payer » l'écrira, une colonne s'ajoutera à cette occasion. Réversible.
 - **Q-4b-1 — Faut-il une liste de confirmation (« J'ai corrigé les écritures ») avant de préparer le rectificatif ?**
   La conception ne la demande pas ; le brouillon périmé (84-3a) et l'écart affiché suffisent à signaler un oubli.
   **Suivi : non** (signaler, jamais bloquer).
@@ -558,3 +606,20 @@ Un contrôle non classé est un finding de revue.
 ## Change Log
 
 - 2026-12-07 — Fiche créée (bmad-create-story, mode non interactif), statut `drafted`.
+- 2026-12-07 — **Validation P1** (passe complète, modèle B) : **0 CRITICAL, 0 HIGH, 6 MEDIUM, 3 LOW** avant
+  remédiation, tous issus de la fiche d'origine (aucune remédiation antérieure). Remédié, chacun grepé sur toute la
+  fiche : (M1) le brouillon existant est `VAT_RETURN_DRAFT_EXISTS` / `details.existingId` (84-3a AC-14, 84-4a AC-8), non
+  une raison de `NOT_CORRECTABLE` (AC-6, AC-10, D-1) ; (M2) source de `kind`, `version` et des champs de réouverture :
+  l'entrée de `returns[]` désignée par `filing.currentReturnId`, `periodCorrectionActions(filing, current, role)`
+  (AC-1, D-2) ; (M3) noms d'utilisateurs non résolubles hors Administrateur : variante sans nom, C-4b-10 (AC-4,
+  AC-12) ; (M4) `amountDue` retiré du delta et de l'historique, C-0-9 et C-0-11, C-4b-12 (AC-8, AC-12) ; (M5)
+  réouverture concurrente : l'état est jugé avant le verrou, E2E déterministe `already_reopened`, capture 03 renommée,
+  conflit de version en Vitest (AC-11, AC-19, AC-20 étape 7) ; (M6) paramètre d'adresse `returnId` et comportement
+  selon la version désignée (courante, brouillon, remplacée), C-4b-11 (AC-14, AC-15, T4) ; (L1) une seule fonction de
+  libellé de chiffre de 83-2b et constantes des totaux (AC-8) ; (L2) `formatSignedAmount` : `formatSignedUnits` existant
+  est en `bigint`, T0 le vérifie (AC-8) ; (L3) T11 : nextest complète exigée (les `.ftl` sont lus par des tests Rust),
+  `vat-form.spec.ts` inexistant à ce commit. T0 relève cinq points supplémentaires. Lignes lues : `lib.rs:335-337`
+  (liste des utilisateurs en `admin_routes`), `84-4a` AC-1, AC-3, AC-8, AC-16, `84-3a` AC-5, AC-7, AC-14,
+  `AccountUnfreezeDialog.svelte:126`, `fiscal-years/+page.svelte:107-125`. Statut laissé à `drafted` (MEDIUM trouvés : une passe de plus).
+  Signal de splitting : non levé (frontend seul, trois modules au sens de la fiche ; l'AC-15, détachable, serait la
+  coupe si une passe ultérieure la demandait).
