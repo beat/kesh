@@ -17,16 +17,25 @@ import type { CorpsApplication, EcritureRecodee, EcritureRefusee, ReponseApplica
 /** Le seul refus d'élément qui se rejoue avec l'accusé (AC-5). */
 export const CODE_REJOUABLE = 'LINE_ATTRIBUTES_CLOSED_PERIOD';
 
-/** Ce que l'envoi de tous les lots a rendu. */
-export interface ResultatEnvoi {
-	accepted: EcritureRecodee[];
-	failed: EcritureRefusee[];
+/** Les erreurs d'**un** envoi (initial ou rejeu) : au plus l'une des deux, l'envoi s'arrêtant à la première. */
+export interface ErreursEnvoi {
 	/** Message d'une erreur globale qui a arrêté l'envoi ; `null` sinon. */
 	erreurGlobale: string | null;
 	/** La réponse d'un lot s'est perdue (réseau, délai). */
 	reponsePerdue: boolean;
 	/** Des lots n'ont pas été envoyés (erreur globale ou réponse perdue avant eux). */
 	lotsNonEnvoyes: boolean;
+}
+
+/** Vrai si l'envoi s'est fait sans erreur globale, réponse perdue ni lot laissé de côté. */
+export function sansErreur(e: ErreursEnvoi): boolean {
+	return e.erreurGlobale === null && !e.reponsePerdue && !e.lotsNonEnvoyes;
+}
+
+/** Ce que l'envoi de tous les lots a rendu. */
+export interface ResultatEnvoi extends ErreursEnvoi {
+	accepted: EcritureRecodee[];
+	failed: EcritureRefusee[];
 }
 
 /** Vrai pour une réponse perdue : le serveur a pu appliquer le lot sans que l'écran le sache. */
@@ -74,8 +83,11 @@ export interface RefusRapporte {
 	rejouable: boolean;
 }
 
-/** Le compte rendu d'une application. */
-export interface Rapport {
+/**
+ * Le compte rendu d'une application. Ses champs d'erreur hérités (`ErreursEnvoi`) sont ceux de
+ * l'**envoi initial** ; ceux du dernier rejeu sont dans `erreursRejeu`.
+ */
+export interface Rapport extends ErreursEnvoi {
 	recodees: number;
 	/** Les écritures recodées (identifiants), pour cumuler un rejeu à l'envoi qui l'a précédé. */
 	idsRecodes: number[];
@@ -83,9 +95,11 @@ export interface Rapport {
 	avertissements: { entryId: number; numero: number | null; textes: Avertissement[] }[];
 	/** Paires contre-passées recodées d'un seul côté : l'autre écriture (identifiant et numéro). */
 	pairesUnCote: { entryId: number; numero: number | null; partenaireId: number; partenaireNumero: number | null }[];
-	erreurGlobale: string | null;
-	reponsePerdue: boolean;
-	lotsNonEnvoyes: boolean;
+	/**
+	 * Les erreurs du **dernier** rejeu, `null` s'il n'y en a pas eu (ou pas de rejeu) : chaque
+	 * rejeu les remplace, car il reprend les refus que le rejeu précédent n'a pas traités.
+	 */
+	erreursRejeu: ErreursEnvoi | null;
 }
 
 /** Le compte rendu d'un envoi : motifs traduits, avertissements, paires recodées d'un seul côté. */
@@ -125,6 +139,7 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
 		erreurGlobale: res.erreurGlobale,
 		reponsePerdue: res.reponsePerdue,
 		lotsNonEnvoyes: res.lotsNonEnvoyes,
+		erreursRejeu: null,
 	};
 }
 
@@ -134,10 +149,14 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
  * (recodés ou refusés de nouveau) sont remplacés par son résultat, et une paire n'est plus
  * « recodée d'un seul côté » si l'autre côté l'a été à l'un ou l'autre envoi. Une écriture
  * rejouée que le rejeu n'a pas traitée (lot en erreur globale, réponse perdue, lot non envoyé)
- * garde son refus d'origine, et donc « Confirmer et réessayer ». Les erreurs (globale, réponse
- * perdue, lots non envoyés) **s'additionnent** : celles de l'envoi initial restent dites, car le
- * rejeu ne renvoie que les refus rejoués — un lot initial non envoyé ou en erreur l'est toujours
- * (revue de code P3) ; le message d'erreur globale du rejeu, s'il y en a un, prime.
+ * garde son refus d'origine, et donc « Confirmer et réessayer ».
+ *
+ * Les erreurs (globale, réponse perdue, lots non envoyés) se tiennent **par envoi** : celles de
+ * l'envoi initial restent dites, car le rejeu ne renvoie que les refus rejoués — un lot initial
+ * non envoyé ou en erreur l'est toujours (revue de code P3) ; celles d'un rejeu sont
+ * **remplacées** par celles du rejeu suivant, qui reprend ce que le précédent n'a pas traité
+ * (revue de code P4). `rejeu` est le compte rendu du seul rejeu (`construireRapport`) : ses
+ * champs d'erreur hérités sont ceux de ce rejeu.
  */
 export function cumulerRapports(precedent: Rapport, rejeu: Rapport, rejouees: ReadonlySet<number>): Rapport {
 	const recodes = new Set([...precedent.idsRecodes, ...rejeu.idsRecodes]);
@@ -151,9 +170,12 @@ export function cumulerRapports(precedent: Rapport, rejeu: Rapport, rejouees: Re
 		],
 		avertissements: [...precedent.avertissements, ...rejeu.avertissements],
 		pairesUnCote: [...precedent.pairesUnCote, ...rejeu.pairesUnCote].filter((p) => !recodes.has(p.partenaireId)),
-		erreurGlobale: rejeu.erreurGlobale ?? precedent.erreurGlobale,
-		reponsePerdue: rejeu.reponsePerdue || precedent.reponsePerdue,
-		lotsNonEnvoyes: rejeu.lotsNonEnvoyes || precedent.lotsNonEnvoyes,
+		erreurGlobale: precedent.erreurGlobale,
+		reponsePerdue: precedent.reponsePerdue,
+		lotsNonEnvoyes: precedent.lotsNonEnvoyes,
+		erreursRejeu: sansErreur(rejeu)
+			? null
+			: { erreurGlobale: rejeu.erreurGlobale, reponsePerdue: rejeu.reponsePerdue, lotsNonEnvoyes: rejeu.lotsNonEnvoyes },
 	};
 }
 

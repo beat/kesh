@@ -114,8 +114,28 @@ async function lignes(ctx: Ctx, id: number) {
 	return d.lines;
 }
 
+/**
+ * L'exercice civil de l'année : celui qui existe déjà avec ces bornes, sinon créé. Le préréglage
+ * `with-company` porte un exercice 2020-2030 qui chevaucherait tout exercice annuel (et ne se
+ * clôture pas sans clore l'année en cours) : la spec part donc de `with-company-no-fy`.
+ */
+async function exerciceCivil(ctx: Ctx, an: number): Promise<number> {
+	const debut = `${an}-01-01`;
+	const fin = `${an}-12-31`;
+	const liste = await ctx.get('/api/v1/fiscal-years');
+	expect(liste.ok(), `exercices : ${liste.status()}`).toBeTruthy();
+	const existants = (await liste.json()) as { id: number; startDate: string; endDate: string }[];
+	const meme = existants.find((f) => f.startDate === debut && f.endDate === fin);
+	if (meme) return meme.id;
+	const chevauche = existants.find((f) => f.startDate <= fin && f.endDate >= debut);
+	expect(chevauche, `un exercice chevauche ${an} : ${JSON.stringify(chevauche)}`).toBeUndefined();
+	const fy = await ctx.post('/api/v1/fiscal-years', { data: { name: `Exercice ${an}`, startDate: debut, endDate: fin } });
+	expect(fy.ok(), `exercice ${an} : ${fy.status()} ${await fy.text()}`).toBeTruthy();
+	return ((await fy.json()) as { id: number }).id;
+}
+
 test.beforeAll(async ({ browser }) => {
-	await seedTestState('with-company');
+	await seedTestState('with-company-no-fy');
 	const page = await browser.newPage();
 	try {
 		await login(page);
@@ -128,6 +148,11 @@ test.beforeAll(async ({ browser }) => {
 	} finally {
 		await page.close();
 	}
+});
+
+test.afterAll(async () => {
+	// Les specs suivantes attendent la société du préréglage commun.
+	await seedTestState('with-company');
 });
 
 test.afterEach(async ({ page }) => {
@@ -183,7 +208,9 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 		const tous = await plan(ctx);
 		c4000 = tous.find((a) => a.number === '4000')!;
 		const c3000 = tous.find((a) => a.number === '3000')!;
-		const c1020 = tous.find((a) => a.number === '1020')!;
+		// La banque du préréglage (`with-company-no-fy` : 1000, 1100, 2000, 3000, 4000).
+		const banque = tous.find((a) => a.number === '1100');
+		expect(banque, 'le compte 1100 du préréglage').toBeTruthy();
 		const defauts = await ctx.post('/api/v1/accounts/vat-defaults', {
 			data: {
 				accounts: [
@@ -198,22 +225,19 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 		expect(poses.failed, `défauts refusés : ${JSON.stringify(poses.failed)}`).toEqual([]);
 		expect(poses.accepted).toHaveLength(2);
 
-		// Un exercice antérieur, une écriture, puis clôturé.
-		const fy = await ctx.post('/api/v1/fiscal-years', {
-			data: { name: `Exercice ${annee - 1}`, startDate: `${annee - 1}-01-01`, endDate: `${annee - 1}-12-31` },
-		});
-		expect(fy.ok(), `exercice antérieur : ${fy.status()} ${await fy.text()}`).toBeTruthy();
-		const fyId = ((await fy.json()) as { id: number }).id;
-		ancienne = await ecriture(ctx, `${annee - 1}-06-15`, c4000.id, c1020.id, 'Achat de l’an passé');
+		// L'exercice de l'année, ouvert ; un exercice antérieur, une écriture, puis clôturé.
+		await exerciceCivil(ctx, annee);
+		const fyId = await exerciceCivil(ctx, annee - 1);
+		ancienne = await ecriture(ctx, `${annee - 1}-06-15`, c4000.id, banque!.id, 'Achat de l’an passé');
 		const close = await ctx.post(`/api/v1/fiscal-years/${fyId}/close`);
 		expect(close.ok(), `clôture : ${close.status()} ${await close.text()}`).toBeTruthy();
 
 		// Trois achats du jour, deux achats en début d'année (pour le verrou), une facture validée.
-		achatA = await ecriture(ctx, aujourdhui, c4000.id, c1020.id, 'Achat A');
-		achatB = await ecriture(ctx, aujourdhui, c4000.id, c1020.id, 'Achat B');
-		achatC = await ecriture(ctx, aujourdhui, c4000.id, c1020.id, 'Achat C');
-		verrouD = await ecriture(ctx, debutAnnee, c4000.id, c1020.id, 'Achat D (période verrouillée)');
-		verrouE = await ecriture(ctx, debutAnnee, c4000.id, c1020.id, 'Achat E (période verrouillée)');
+		achatA = await ecriture(ctx, aujourdhui, c4000.id, banque!.id, 'Achat A');
+		achatB = await ecriture(ctx, aujourdhui, c4000.id, banque!.id, 'Achat B');
+		achatC = await ecriture(ctx, aujourdhui, c4000.id, banque!.id, 'Achat C');
+		verrouD = await ecriture(ctx, debutAnnee, c4000.id, banque!.id, 'Achat D (période verrouillée)');
+		verrouE = await ecriture(ctx, debutAnnee, c4000.id, banque!.id, 'Achat E (période verrouillée)');
 	} finally {
 		await disposeContextSafe(ctx);
 	}

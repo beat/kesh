@@ -905,3 +905,40 @@ rejeu, confirmation du rejeu. La première série a montré le libellé du code 
   manuel (`ecritures-comptables.tex`), test de la séquence (rouge sans le correctif : 1 échec sur 6, vert avec).
   Gates : Vitest de la feature 101/101, `npm run check` 0 erreur. Une passe ciblée suit (remédiation de
   l'orchestrateur).
+- 2026-12-07 — **Revue de code P4** (passe ciblée, une lentille, chasseur de régressions ; modèle non indiqué par le rapport
+  de passe ; sur `709ab04ff`). Décompte : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 2 LOW**, tous du périmètre, tous corrigés ; aucun rejeté, aucun renvoyé en issue.
+  - (M1) Drapeaux d'erreur collants : `cumulerRapports` recevait le compte rendu déjà cumulé
+    (`VatRecodingScreen.svelte:194`, `executer(…, { precedent: rapport, … })`) et additionnait
+    (`vat-recoding-envoi.ts:154-156`, `rejeu.erreurGlobale ?? precedent.erreurGlobale`, `||`) : au troisième envoi,
+    l'erreur ou la réponse perdue d'un rejeu 2 repris par le rejeu 3 restait dite. Prémisse vérifiée. Correctif : les
+    erreurs se tiennent **par envoi** — type `ErreursEnvoi` (partagé par `ResultatEnvoi` et `Rapport`) ; les champs
+    hérités du `Rapport` sont ceux de l'envoi initial, conservés à chaque rejeu ; `erreursRejeu` porte celles du
+    **dernier** rejeu, remplacées à chaque rejeu (`null` s'il s'est fait sans erreur). Test à trois envois (initial en
+    erreur globale avec lot non envoyé, rejeu 2 perdu, rejeu 3 réussi : seule l'erreur initiale subsiste ; même suite
+    sans erreur initiale : aucune erreur) — rouge par construction sans le correctif (l'ancien cumul rend
+    `reponsePerdue: true` après le rejeu 3 et n'a pas `erreursRejeu`) ; non rejoué sur l'ancien code.
+  - (L1) Deux messages d'erreur globale (envoi, rejeu) n'en laissaient dire qu'un : les deux sont dits, dans deux
+    alertes, celle du rejeu précédée de « Au nouvel essai : » (clé neuve `vat-recoding-report-replay-errors`, quatre
+    locales ; identifiants `vat-recoding-report-replay-global-error` / `-replay-lost`).
+  - (L2) Phrase « Les lots suivants n'ont pas été envoyés » en double : l'alerte d'un envoi est un seul paragraphe
+    (snippet `erreurs`), la phrase y figure au plus une fois et se rattache à son envoi. Test d'affichage (initial
+    perdu, rejeu en erreur globale : deux alertes, une phrase chacune).
+  - Propagation : valeur grepée (`erreurGlobale`, `reponsePerdue`, `lotsNonEnvoyes`, `report-global-error`,
+    `report-lost`, `batches-not-sent`) dans le code, les tests, les quatre catalogues, le manuel et la fiche ; test de
+    l'écran du rejeu en erreur globale aligné sur l'alerte du rejeu ; manuel (`ecritures-comptables.tex`) : l'erreur du
+    dernier rejeu est dite à part, précédée de « Au nouvel essai », jusqu'au rejeu suivant. `sitesTotal` inchangé (le
+    site retiré de `batches-not-sent` compense le site neuf ; garde verte au Vitest complet).
+  - E2E (précision de l'orchestrateur) : `vat-recoding.spec.ts` rougissait à son premier passage réel (`POST` de
+    l'exercice antérieur refusé, `400 VALIDATION_ERROR` « chevauche un exercice existant ») : le préréglage
+    `with-company` porte un exercice 2020-2030, qui chevauche tout exercice annuel et ne se clôture pas sans clore
+    l'année en cours. La spec part désormais de `with-company-no-fy` (et reseede `with-company` en `afterAll`, comme
+    les specs 63-1), lit `GET /fiscal-years`, reprend l'exercice civil de mêmes bornes ou le crée (année en cours
+    ouverte, année antérieure clôturée) ; le second passage a révélé le compte 1020, absent du préréglage : remplacé
+    par la banque 1100.
+  - Gates : Vitest ciblé (`VatRecodingReport.test.ts`, `VatRecodingScreen.test.ts`) 2 fichiers, 59 tests verts ;
+    `front.sh 3c review-p4` : check 0 erreur (31 avertissements, aucun dans la feature), `lint-i18n-ownership` vert,
+    test:unit **432 fichiers, 7773 tests verts**, build vert ; E2E `vat-recoding.spec.ts` seul : 1/1 vert ;
+    E2E partiel `vat-recoding.spec.ts`, `journal-entries.spec.ts`, `vat-settings.spec.ts` : **28 passés, 0 échec,
+    6 ignorés** (les `test.skip` déjà présents de `journal-entries.spec.ts`). Non exécutés (consigne de l'orchestrateur : rien d'autre compilé côté Rust) : fmt/clippy, nextest
+    (`kesh-i18n` touché par les seuls catalogues `.ftl`).

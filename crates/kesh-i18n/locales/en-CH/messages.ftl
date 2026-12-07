@@ -5462,6 +5462,7 @@ vat-recoding-report-refused-count = refused: { $n }
 vat-recoding-report-pair-one-side = The reversal No. { $number } has not been recoded.
 vat-recoding-report-batches-not-sent = The following batches have not been sent.
 vat-recoding-report-lost = The result of this batch is unknown: it may have been applied. Nothing was resent; the list was reloaded.
+vat-recoding-report-replay-errors = On retrying:
 vat-recoding-report-entry = Entry No. { $number }: { $reason }
 vat-recoding-report-replay = Confirm and retry
 vat-recoding-refusal-not-found = The entry no longer exists: reload the page.

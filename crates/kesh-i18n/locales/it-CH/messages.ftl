@@ -5457,6 +5457,7 @@ vat-recoding-report-refused-count = rifiutate: { $n }
 vat-recoding-report-pair-one-side = Lo storno n. { $number } non è stato ricodificato.
 vat-recoding-report-batches-not-sent = I lotti seguenti non sono stati inviati.
 vat-recoding-report-lost = Il risultato di questo lotto è sconosciuto: potrebbe essere stato applicato. Nulla è stato reinviato; la lista è stata ricaricata.
+vat-recoding-report-replay-errors = Al nuovo tentativo:
 vat-recoding-report-entry = Registrazione n. { $number }: { $reason }
 vat-recoding-report-replay = Confermare e riprovare
 vat-recoding-refusal-not-found = La registrazione non esiste più: ricaricate la pagina.

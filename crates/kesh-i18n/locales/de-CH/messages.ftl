@@ -5456,6 +5456,7 @@ vat-recoding-report-refused-count = abgelehnt: { $n }
 vat-recoding-report-pair-one-side = Die Stornobuchung Nr. { $number } wurde nicht umcodiert.
 vat-recoding-report-batches-not-sent = Die folgenden Stapel wurden nicht gesendet.
 vat-recoding-report-lost = Das Ergebnis dieses Stapels ist unbekannt: Er wurde möglicherweise angewendet. Nichts wurde erneut gesendet; die Liste wurde neu geladen.
+vat-recoding-report-replay-errors = Beim erneuten Versuch:
 vat-recoding-report-entry = Buchung Nr. { $number }: { $reason }
 vat-recoding-report-replay = Bestätigen und erneut versuchen
 vat-recoding-refusal-not-found = Die Buchung existiert nicht mehr: Laden Sie die Seite neu.

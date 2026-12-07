@@ -12,7 +12,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import type { Rapport } from './vat-recoding-envoi';
+	import type { ErreursEnvoi, Rapport } from './vat-recoding-envoi';
 	import type { LibellesRapport } from './vat-recoding-ecran';
 
 	interface Props {
@@ -36,25 +36,38 @@
 		{libelles.reussies(rapport.recodees)} · {libelles.refusees(rapport.refusees.length)}
 	</p>
 
-	{#if rapport.erreurGlobale !== null}
-		<p role="alert" class="text-destructive" data-testid="vat-recoding-report-global-error">
-			{rapport.erreurGlobale}
-			{#if rapport.lotsNonEnvoyes}
-				{i18nMsg('vat-recoding-report-batches-not-sent', 'Les lots suivants n’ont pas été envoyés.')}
-			{/if}
-		</p>
-	{/if}
+	<!--
+	  Les erreurs d'un envoi : au plus une alerte (l'envoi s'arrête à la première erreur), et la
+	  phrase des lots non envoyés une seule fois. Celles du dernier rejeu sont annoncées comme
+	  telles, pour qu'on sache de quel envoi viennent les lots non envoyés (revue de code P4).
+	-->
+	{#snippet erreurs(e: ErreursEnvoi, prefixe: string | null, id: string)}
+		{#if e.erreurGlobale !== null || e.reponsePerdue}
+			<p role="alert" class="text-destructive" data-testid="vat-recoding-report-{id}">
+				{#if prefixe !== null}{prefixe}{/if}
+				{#if e.erreurGlobale !== null}
+					{e.erreurGlobale}
+				{/if}
+				{#if e.reponsePerdue}
+					{i18nMsg(
+						'vat-recoding-report-lost',
+						'Le résultat de ce lot est inconnu : il a pu être appliqué. Rien n’a été renvoyé ; la liste a été relue.',
+					)}
+				{/if}
+				{#if e.lotsNonEnvoyes}
+					{i18nMsg('vat-recoding-report-batches-not-sent', 'Les lots suivants n’ont pas été envoyés.')}
+				{/if}
+			</p>
+		{/if}
+	{/snippet}
 
-	{#if rapport.reponsePerdue}
-		<p role="alert" class="text-destructive" data-testid="vat-recoding-report-lost">
-			{i18nMsg(
-				'vat-recoding-report-lost',
-				'Le résultat de ce lot est inconnu : il a pu être appliqué. Rien n’a été renvoyé ; la liste a été relue.',
-			)}
-			{#if rapport.lotsNonEnvoyes}
-				{i18nMsg('vat-recoding-report-batches-not-sent', 'Les lots suivants n’ont pas été envoyés.')}
-			{/if}
-		</p>
+	{@render erreurs(rapport, null, rapport.erreurGlobale !== null ? 'global-error' : 'lost')}
+	{#if rapport.erreursRejeu !== null}
+		{@render erreurs(
+			rapport.erreursRejeu,
+			i18nMsg('vat-recoding-report-replay-errors', 'Au nouvel essai :'),
+			rapport.erreursRejeu.erreurGlobale !== null ? 'replay-global-error' : 'replay-lost',
+		)}
 	{/if}
 
 	{#if rapport.refusees.length > 0}

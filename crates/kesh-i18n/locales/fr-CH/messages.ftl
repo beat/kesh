@@ -5547,6 +5547,7 @@ vat-recoding-report-refused-count = refusées : { $n }
 vat-recoding-report-pair-one-side = La contre-passation n° { $number } n’a pas été recodée.
 vat-recoding-report-batches-not-sent = Les lots suivants n’ont pas été envoyés.
 vat-recoding-report-lost = Le résultat de ce lot est inconnu : il a pu être appliqué. Rien n’a été renvoyé ; la liste a été relue.
+vat-recoding-report-replay-errors = Au nouvel essai :
 vat-recoding-report-entry = Écriture n° { $number } : { $reason }
 vat-recoding-report-replay = Confirmer et réessayer
 vat-recoding-refusal-not-found = L’écriture n’existe plus : rechargez la page.

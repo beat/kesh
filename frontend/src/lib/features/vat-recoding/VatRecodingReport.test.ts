@@ -91,7 +91,12 @@ describe('cumulerRapports (rejeu)', () => {
 	it('les erreurs du rejeu s’ajoutent à celles de l’envoi initial, qui ne s’effacent pas', () => {
 		const premier = construireRapport({ accepted: [{ entryId: 3, version: 2, lines: [] }], failed: [], ...sans }, info);
 		const rejeu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
-		expect(cumulerRapports(premier, rejeu, new Set())).toMatchObject({ recodees: 1, reponsePerdue: true, erreurGlobale: null });
+		expect(cumulerRapports(premier, rejeu, new Set())).toMatchObject({
+			recodees: 1,
+			reponsePerdue: false,
+			erreurGlobale: null,
+			erreursRejeu: { reponsePerdue: true, erreurGlobale: null, lotsNonEnvoyes: false },
+		});
 		// Envoi initial : refus rejouable au lot 1, erreur globale au lot 2, lot 3 non envoyé ; rejeu réussi.
 		const initial = construireRapport(
 			{
@@ -109,7 +114,56 @@ describe('cumulerRapports (rejeu)', () => {
 			erreurGlobale: 'Erreur interne.',
 			lotsNonEnvoyes: true,
 			reponsePerdue: false,
+			erreursRejeu: null,
 		});
+	});
+
+	it('trois envois : l’erreur d’un rejeu repris par le suivant s’efface, celle de l’envoi initial reste (revue de code P4)', () => {
+		const accuse = { entryCount: 1, fiscalYears: [], lockedThrough: null };
+		const refus = [{ entryId: 2, errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD', details: accuse }];
+		const perdu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
+		const reussi = construireRapport({ accepted: [{ entryId: 2, version: 3, lines: [] }], failed: [], ...sans }, info);
+		// Envoi 1 : refus rejouable au lot 1, erreur globale au lot 2, lot 3 non envoyé.
+		const initial = construireRapport(
+			{ accepted: [], failed: refus, erreurGlobale: 'Erreur interne.', reponsePerdue: false, lotsNonEnvoyes: true },
+			info,
+		);
+		// Rejeu 2 : réponse perdue, rien de traité ; le refus reste rejouable.
+		const apres2 = cumulerRapports(initial, perdu, new Set([2]));
+		expect(apres2.erreursRejeu).toEqual({ erreurGlobale: null, reponsePerdue: true, lotsNonEnvoyes: false });
+		expect(apres2.refusees.map((r) => [r.entryId, r.rejouable])).toEqual([[2, true]]);
+		// Rejeu 3 : réussi. Seule l'erreur de l'envoi initial subsiste.
+		const apres3 = cumulerRapports(apres2, reussi, new Set([2]));
+		expect(apres3).toMatchObject({
+			recodees: 1,
+			erreurGlobale: 'Erreur interne.',
+			reponsePerdue: false,
+			lotsNonEnvoyes: true,
+			erreursRejeu: null,
+		});
+		expect(apres3.refusees).toEqual([]);
+		// Même suite sans erreur initiale : le compte rendu final ne dit plus aucune erreur.
+		const propre = construireRapport({ accepted: [], failed: refus, ...sans }, info);
+		const fin = cumulerRapports(cumulerRapports(propre, perdu, new Set([2])), reussi, new Set([2]));
+		expect(fin).toMatchObject({ erreurGlobale: null, reponsePerdue: false, lotsNonEnvoyes: false, erreursRejeu: null });
+	});
+
+	it('erreurs de l’envoi initial et du rejeu : les deux dites, chacune une fois, celle du rejeu annoncée comme telle', () => {
+		const initial = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true, lotsNonEnvoyes: true }, info);
+		const rejeu = construireRapport(
+			{ accepted: [], failed: [], ...sans, erreurGlobale: 'Service indisponible.', lotsNonEnvoyes: true },
+			info,
+		);
+		render(VatRecodingReport, { rapport: cumulerRapports(initial, rejeu, new Set()), libelles: AUTRES });
+		const perdu = screen.getByTestId('vat-recoding-report-lost').textContent ?? '';
+		expect(perdu).toContain('est inconnu');
+		expect(perdu.match(/n’ont pas été envoyés/g)).toHaveLength(1);
+		const duRejeu = screen.getByTestId('vat-recoding-report-replay-global-error').textContent ?? '';
+		expect(duRejeu).toContain('Au nouvel essai :');
+		expect(duRejeu).toContain('Service indisponible.');
+		expect(duRejeu.match(/n’ont pas été envoyés/g)).toHaveLength(1);
+		expect(duRejeu).not.toContain('est inconnu');
+		expect(screen.queryByTestId('vat-recoding-report-global-error')).toBeNull();
 	});
 
 	it('rejeu en erreur globale ou perdu : les écritures rejouées non traitées gardent leur refus rejouable', () => {
@@ -133,7 +187,8 @@ describe('cumulerRapports (rejeu)', () => {
 		const cumul = cumulerRapports(premier, rejeu, new Set([2, 5]));
 		expect(cumul.recodees).toBe(2);
 		expect(cumul.refusees.map((r) => [r.entryId, r.rejouable])).toEqual([[5, true]]);
-		expect(cumul.erreurGlobale).toBe('Erreur interne.');
+		expect(cumul.erreurGlobale).toBeNull();
+		expect(cumul.erreursRejeu?.erreurGlobale).toBe('Erreur interne.');
 		// Réponse perdue sans rien de traité : les deux refus restent.
 		const perdu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
 		expect(cumulerRapports(premier, perdu, new Set([2, 5])).refusees.map((r) => r.entryId)).toEqual([2, 5]);

@@ -678,7 +678,10 @@ describe('envoi, accusé, compte rendu (AC-4 à AC-6)', () => {
 		await fireEvent.click(screen.getByTestId('vat-recoding-report-replay'));
 		await fireEvent.click(await screen.findByTestId('vat-recoding-ack-confirm'));
 		await waitFor(() => expect(api.applyRecoding).toHaveBeenCalledTimes(2));
-		expect((await screen.findByTestId('vat-recoding-report-global-error')).textContent).toContain('Erreur interne.');
+		const g = await screen.findByTestId('vat-recoding-report-replay-global-error');
+		expect(g.textContent).toContain('Au nouvel essai :');
+		expect(g.textContent).toContain('Erreur interne.');
+		expect(screen.queryByTestId('vat-recoding-report-global-error')).toBeNull();
 		expect(screen.getByTestId('vat-recoding-report-summary').textContent).toBe('Écritures recodées : 1 · refusées : 1');
 		expect(screen.queryByTestId('vat-recoding-report-refused-401')).not.toBeNull();
 		expect(screen.queryByTestId('vat-recoding-report-replay')).not.toBeNull();
