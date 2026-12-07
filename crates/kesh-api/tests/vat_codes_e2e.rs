@@ -931,7 +931,8 @@ async fn deux_societes_ne_se_voient_pas(pool: MySqlPool) {
     let (_, list_a) = get(&app, "/api/v1/vat-codes", &a.jwt).await;
     assert_eq!(list_a.as_array().unwrap().len(), 1);
     let (_, list_b) = get(&app, "/api/v1/vat-codes", &b.jwt).await;
-    assert_eq!(list_b.as_array().unwrap().len(), 28);
+    // Le jeu (29 codes depuis la Story 83-4a) et le code `va`.
+    assert_eq!(list_b.as_array().unwrap().len(), 30);
     assert!(list_b.as_array().unwrap().iter().all(|c| c["id"] != id_a));
 }
 
