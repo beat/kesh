@@ -36,6 +36,12 @@ import {
 	VAT_SETTINGS_WARNING_LABELS,
 } from '$lib/features/vat-settings/vat-settings-labels';
 import { VAT_ENTRY_WARNING_LABELS } from '$lib/features/journal-entries/vat-entry-warnings';
+import {
+	VAT_FORM_BOX_LABELS,
+	VAT_FORM_PERIOD_LABELS,
+	VAT_FORM_UNAVAILABLE_LABELS,
+	VAT_FORM_WARNING_LABELS,
+} from '$lib/features/vat-form/vat-form-labels';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1505,7 +1511,13 @@ const ATTENDU = {
 	// 4427 + 20 = **4447**, relevé par la garde. Story 83-4a (AC-16) : **4447 → 4449** (+2 :
 	// `formBoxDisplay` d'une acquisition, `vat-codes-form-box-acquisition` et `…-by-rate`), relevé
 	// par la garde (« expected 4449 to be 4447 »).
-	sitesTotal: 4449,
+	// Story 83-2b (AC-12) : **4449 → 4517** (+68 : `VatFormScreen.svelte` +35, `VatFormLinesTable.svelte`
+	// +17, `vat-form-labels.ts` +6 — dont les quatre gabarits —, `VatFormBoxDetail.svelte` +3,
+	// `VatFormWarnings.svelte` +3, `VatFormUncounted.svelte` +3, page `/vat` +1 ; l'entrée de menu passe
+	// par `i18nKey`, `FAMILLES_RESOLUES['nav-']`), relevé par la garde (« expected 4517 to be 4449 »),
+	// ventilé par `grep -o "i18nMsg("`. Périmètre : de la base de la branche (`b98f13f9b`, 4449) au
+	// commit du code.
+	sitesTotal: 4517,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1532,13 +1544,21 @@ const ATTENDU = {
 	// Story 81-5a (AC-6, AC-11) : **17 → 18** — `lib/features/journal-entries/
 	// vat-entry-warnings.ts` (`journal-entries-vat-warning-`), table littérale des avertissements
 	// TVA de la réponse d'une écriture, patron de `vat-settings-labels.ts`.
-	sitesGabarit: 18,
+	// Story 83-2b (AC-12) : **18 → 22** — `lib/features/vat-form/vat-form-labels.ts`, quatre tables
+	// à clé composée, un site chacune : `vat-form-box-`, `vat-form-warning-`, `vat-form-unavailable-`
+	// et `vat-form-period-` (seul site du libellé d'une période, `vatFormPeriodLabel`), relevé par
+	// la garde.
+	sitesGabarit: 22,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 16 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 20 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ *
+ * (Story 83-2b : 16 → 20, avec `vat-form-box-`, `vat-form-warning-`, `vat-form-unavailable-` et
+ * `vat-form-period-` — les tables de l'écran *Décompte TVA* ; ce qui lie les trois premières au
+ * serveur est G33 (e) et (f) de `crates/kesh-api/tests/textes_coherents.rs`, la quatrième G33 (b).)
  *
  * (Story 81-5a : 15 → 16, avec `journal-entries-vat-warning-` — les deux avertissements TVA de
  * la réponse d'une écriture (81-4b). ⚠️ Aucune garde Rust ne les lie à `AvertissementTva`
@@ -1650,7 +1670,17 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'vat-settings-refusal-': [
 		'periodicity-incompatible', 'flat-rate-not-allowed', 'registration-overlap', 'year-filed',
 		'reason-required'
-	]
+	],
+	// Story 83-2b (AC-12) — `lib/features/vat-form/vat-form-labels.ts` ; les neuf codes de
+	// `CodeAvertissementFormulaire::ALL` (dont les trois de 83-4a, développée avant : C-0-9).
+	'vat-form-box-': ['200', '289', '299', '399', '479', '500', '510'],
+	'vat-form-warning-': [
+		'foreign-line-ignored', 'declared-base-ignored', 'box-unresolved', 'rate-missing-at-date',
+		'tax-on-untaxed-code', 'line-outside-registration', 'non-deductible-not-split',
+		'correction-negative', 'rate-of-other-period'
+	],
+	'vat-form-unavailable-': ['year-not-set', 'not-registered', 'method-not-served', 'consideration-not-served'],
+	'vat-form-period-': ['monthly', 'quarterly', 'half-yearly', 'yearly']
 };
 
 /**
@@ -1739,7 +1769,12 @@ const CARDINALITES: Record<string, number> = {
 	'vat-settings-warning-': Object.keys(VAT_SETTINGS_WARNING_LABELS).length,
 	'vat-settings-refusal-': Object.keys(VAT_SETTINGS_REFUSAL_LABELS).length,
 	// Story 81-5a (AC-6) : LUE depuis la production, comme les précédentes.
-	'journal-entries-vat-warning-': Object.keys(VAT_ENTRY_WARNING_LABELS).length
+	'journal-entries-vat-warning-': Object.keys(VAT_ENTRY_WARNING_LABELS).length,
+	// Story 83-2b (AC-12) : LUES depuis la production, comme les précédentes.
+	'vat-form-box-': Object.keys(VAT_FORM_BOX_LABELS).length,
+	'vat-form-warning-': Object.keys(VAT_FORM_WARNING_LABELS).length,
+	'vat-form-unavailable-': Object.keys(VAT_FORM_UNAVAILABLE_LABELS).length,
+	'vat-form-period-': Object.keys(VAT_FORM_PERIOD_LABELS).length
 };
 
 /**
@@ -1776,7 +1811,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 32-8c (refs #723) — l'écran des envois du serveur MCP.
 		'admin-mcp-sends',
 		// Story 32-10b (refs #723, 2026-10-27) — l'écran des prompts du serveur MCP.
-		'admin-mcp-prompts'
+		'admin-mcp-prompts',
+		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
+		'vat-form'
 	],
 	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets
 	'reports-': [
@@ -1811,7 +1848,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 18 sites de gabarit, **confrontés et non produits**.
+ * Les 22 sites de gabarit, **confrontés et non produits**.
+ *
+ * (Story 83-2b : 18 → 22, les quatre tables de `vat-form-labels.ts`.)
  *
  * (Story 26-1 : 10 → 11, `csv-line-error-label.ts`. Story v016-2b, #816 : 11 → 12,
  * `manual-statement-reason-label.ts`. Story tva1-1b, #394 : 12 → 15, les trois tables de
@@ -1844,7 +1883,11 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-codes/vat-codes-labels.ts  vat-codes-box-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-warning-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-refusal-',
-	'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-'
+	'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-',
+	'lib/features/vat-form/vat-form-labels.ts  vat-form-box-',
+	'lib/features/vat-form/vat-form-labels.ts  vat-form-warning-',
+	'lib/features/vat-form/vat-form-labels.ts  vat-form-unavailable-',
+	'lib/features/vat-form/vat-form-labels.ts  vat-form-period-'
 ];
 
 /**
@@ -2049,7 +2092,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 16 préfixes dynamiques sont déclarés, et leurs 18 sites confrontés', () => {
+	it('les 20 préfixes dynamiques sont déclarés, et leurs 22 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));
