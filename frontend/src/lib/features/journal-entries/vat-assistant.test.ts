@@ -28,6 +28,7 @@ import {
 	assistantWarningTexts,
 	buildAssistantRequest,
 	codeSelectorShown,
+	invoicedVatHiddenCause,
 	invoicedVatOffered,
 	invoicedVatProblem,
 	knownStatus,
@@ -254,6 +255,19 @@ describe('codes offerts (AC-1, C-82-1b-12)', () => {
 		expect(invoicedVatOffered(NON_ASSUJETTIE, null)).toBe(false);
 		expect(invoicedVatOffered(status(), exonere)).toBe(false);
 		expect(invoicedVatOffered(status(), imposable)).toBe(true);
+	});
+
+	// Story 82-6 (AC-3) : la cause d'une TVA facturée masquée, même ordre que invoicedVatOffered.
+	it('cause du masquage : méthode, puis code sans catégorie ; null si offerte', () => {
+		const exonere = codeDe('sale', null);
+		const imposable = codeDe('sale', 'normal');
+		expect(invoicedVatHiddenCause(status({ method: 'net_tax_rate' }), null)).toBe('method');
+		expect(invoicedVatHiddenCause(NON_ASSUJETTIE, null)).toBe('method');
+		expect(invoicedVatHiddenCause(status(), exonere)).toBe('code');
+		expect(invoicedVatHiddenCause(null, exonere)).toBe('code');
+		expect(invoicedVatHiddenCause(status(), imposable)).toBeNull();
+		expect(invoicedVatHiddenCause(null, null)).toBeNull();
+		expect(invoicedVatHiddenCause(status({ method: 'net_tax_rate' }), exonere)).toBe('method');
 	});
 });
 

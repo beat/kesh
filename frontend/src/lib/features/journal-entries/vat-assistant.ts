@@ -232,16 +232,30 @@ export function codeSelectorShown(
 	return principales.length > 0;
 }
 
+/** Pourquoi la TVA facturée n'est pas offerte : la méthode du statut lu, ou le code affiché. */
+export type InvoicedVatHiddenCause = 'method' | 'code';
+
 /**
- * La TVA facturée est-elle offerte ? Seulement en méthode effective ou à statut inconnu, et
- * jamais pour le code **affiché** — choisi, ou proposé par le compte (revue de code P1, L-3) —
- * sans catégorie de taux (vente exonérée ou exportée), que la route refuserait
- * (`VAT_ASSISTANT_NO_TAX_LINE`). Sans code affiché (« Aucune »), elle reste offerte : la route juge.
+ * La cause qui masque la TVA facturée, ou `null` si elle est offerte (story 82-6, AC-3) :
+ * `'method'` quand le statut est lu et que la méthode n'est pas effective (autre méthode, société
+ * non assujettie ou année non réglée, `assistantMethod`) ; `'code'` pour un code **affiché** —
+ * choisi, ou proposé par le compte (revue de code P1, L-3) — sans catégorie de taux (par exemple
+ * une vente exonérée ou exportée, ou un code hors champ), que la route refuserait
+ * (`VAT_ASSISTANT_NO_TAX_LINE`). Sans code affiché (« Aucune ») et statut inconnu ou effectif :
+ * offerte, la route juge. La méthode se teste d'abord.
  */
+export function invoicedVatHiddenCause(
+	known: VatStatusResponse | null,
+	shownCode: VatCodeResponse | null
+): InvoicedVatHiddenCause | null {
+	if (known !== null && assistantMethod(known) !== 'effective') return 'method';
+	if (shownCode !== null && shownCode.rateCategory === null) return 'code';
+	return null;
+}
+
+/** La TVA facturée est-elle offerte ? Une seule règle : `invoicedVatHiddenCause` (DRY). */
 export function invoicedVatOffered(known: VatStatusResponse | null, shownCode: VatCodeResponse | null): boolean {
-	if (known !== null && assistantMethod(known) !== 'effective') return false;
-	if (shownCode !== null && shownCode.rateCategory === null) return false;
-	return true;
+	return invoicedVatHiddenCause(known, shownCode) === null;
 }
 
 // ---------------------------------------------------------------------------

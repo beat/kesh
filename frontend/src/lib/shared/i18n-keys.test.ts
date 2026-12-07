@@ -1577,7 +1577,10 @@ const ATTENDU = {
 	// fournis par l'onglet : trois sites retirés de `VatRecodingReport.svelte`, deux ajoutés à
 	// `VatRecodingLinesTab.svelte`.
 	// Fusion de 82-3c dans epic/82-saisie-recodage (2026-12-07) : 4586 + 50 (82-5b) + 72 (82-3c) = **4708**, à confirmer par la garde.
-	sitesTotal: 4708,
+	// Story 82-6 (AC-4) : **4714**, relevé par la garde (« expected 4714 to be 4708 ») — six sites
+	// neufs : trois avis du statut d'une proposition non choisie et l'avis « la liste se charge »
+	// (`vat-proposal.ts`), deux avis d'une TVA facturée masquée (`VatAssistant.svelte`).
+	sitesTotal: 4714,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

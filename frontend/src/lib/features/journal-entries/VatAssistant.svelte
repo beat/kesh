@@ -39,7 +39,7 @@
 		assistantWarningTexts,
 		buildAssistantRequest,
 		codeSelectorShown,
-		invoicedVatOffered,
+		invoicedVatHiddenCause,
 		invoicedVatProblem,
 		knownStatus,
 		readAssistantAmount,
@@ -192,7 +192,12 @@
 			: null
 	);
 	// Revue de code P1 (L-3) : le code affiché, choisi ou proposé, décide de la TVA facturée.
-	const invoicedShown = $derived(invoicedVatOffered(known, chosenCode ?? proposedCode));
+	// Story 82-6 (AC-3) : la cause du masquage, d'où l'avis d'une TVA facturée saisie puis masquée ;
+	// `invoicedVatOffered` vaut `invoicedVatHiddenCause(…) === null` (une seule règle).
+	const invoicedHiddenCause = $derived(invoicedVatHiddenCause(known, chosenCode ?? proposedCode));
+	const invoicedShown = $derived(invoicedHiddenCause === null);
+	/** La TVA facturée saisie mais masquée, donc non envoyée : la cause, ou `null` (aucun avis). */
+	const invoicedDropped = $derived(invoicedHiddenCause !== null && invoicedVat.trim() !== '' ? invoicedHiddenCause : null);
 	const invoicedReading = $derived(readInvoicedVat(invoicedVat));
 	const invoicedIssue = $derived(invoicedShown ? invoicedVatProblem(invoicedReading.kind) : null);
 
@@ -570,6 +575,26 @@
 							</p>
 						{/if}
 					</div>
+				{:else if invoicedDropped !== null}
+					<!-- Story 82-6 (AC-3) : une TVA facturée saisie que le champ masqué n'envoie pas est annoncée.
+					     La valeur reste en état et revient avec le champ. -->
+					<p
+						role="status"
+						class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
+						data-testid="vat-assistant-invoiced-vat-dropped"
+					>
+						{#if invoicedDropped === 'code'}
+							{i18nMsg(
+								'journal-entries-vat-assistant-invoiced-vat-dropped-code',
+								'TVA facturée saisie non reprise : le code affiché n’a pas de taux ; elle n’est pas envoyée.'
+							)}
+						{:else}
+							{i18nMsg(
+								'journal-entries-vat-assistant-invoiced-vat-dropped-method',
+								'TVA facturée saisie non reprise : à cette date, la TVA n’est pas réglée en méthode effective ; elle n’est pas envoyée.'
+							)}
+						{/if}
+					</p>
 				{/if}
 				<div>
 					<label for="{uid}-counterparty" class="mb-1 block text-sm font-medium">
