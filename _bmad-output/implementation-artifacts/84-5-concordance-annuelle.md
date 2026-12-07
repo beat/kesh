@@ -1263,7 +1263,7 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   Propagation : valeurs `refiled`, `refiled_return_ids`, `entete_fige_de_la_societe`, `avec_horloge`, `À reprendre de
   84-4a`, `égaux`, `changedSinceAnnual`, `Déclaré` greppées sur toute la fiche. À reprendre ailleurs : 84-3a (C-3a-7,
   AC-9 étape 7 : `filed_at` lu après `lock_for_filing_in_tx`, C-0-18 ; C-3a-22 : `jour` et `texte_280` de la
-  concordance fixés par 84-5, C-5-20) ; 84-4a (C-0-17 : le `declared_delta` de `vat_return.reopened` reste d'elle) ;
+  concordance fixés par 84-5, C-5-20) ;
   orchestrateur : C-5-20, C-5-21 au registre. Signal de splitting : sévérité en baisse puis plateau (P3 5 M, P4 5 M,
   tous de recyclage mais distincts), aucun nouveau signal ; celui de taille reste déclaré. Statut laissé `drafted`
   (des MEDIUM ont été rendus : passe suivante requise).
