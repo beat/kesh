@@ -256,7 +256,9 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     let (app, s) = montage(&pool).await;
     let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
     assert_eq!(st, 200, "{r}");
-    assert_eq!(r["codesInstalled"].as_array().unwrap().len(), 27);
+    assert_eq!(r["codesInstalled"].as_array().unwrap().len(), 29);
+    // Story 83-4a (AC-14) : aucun ancien code à retirer sur une société neuve.
+    assert_eq!(r["codesRetired"], json!([]));
     assert_eq!(r["ratesInstalled"].as_array().unwrap().len(), 4);
     assert_eq!(r["ratesInstalled"][0]["validFrom"], "2018-01-01");
     assert!(r.get("companyId").is_none());
@@ -270,13 +272,14 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(details["codes_installed"].as_array().unwrap().len(), 27);
+    assert_eq!(details["codes_installed"].as_array().unwrap().len(), 29);
+    assert_eq!(details["codes_retired"], json!([]));
 
     // Second appel : rien d'installé, aucune entrée de plus.
     let (st, r2) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
     assert_eq!(st, 200);
     assert!(r2["codesInstalled"].as_array().unwrap().is_empty());
-    assert_eq!(r2["codesSkipped"].as_array().unwrap().len(), 27);
+    assert_eq!(r2["codesSkipped"].as_array().unwrap().len(), 29);
     assert!(
         r2["ratesSkipped"]
             .as_array()
@@ -292,7 +295,7 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     let (st, list) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
     assert_eq!(st, 200);
     let list = list.as_array().unwrap();
-    assert_eq!(list.len(), 27);
+    assert_eq!(list.len(), 29);
     let ordre: Vec<(&str, &str)> = list
         .iter()
         .map(|c| (c["kind"].as_str().unwrap(), c["code"].as_str().unwrap()))
@@ -337,9 +340,28 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     assert_eq!(chiffres, [220, 230, 900, 910]);
     assert_eq!(trouve("EXPORT")["kind"], "sale");
     assert_eq!(trouve("SUBV")["kind"], "outside");
-    // Chiffre dérivé : non posé.
+    // Chiffre dérivé : non posé ; une acquisition porte le chiffre de sa déduction
+    // (Story 83-4a, AC-11), retrouvée par genre, chiffre et catégorie.
     assert!(trouve("TVA")["formBox"].is_null());
-    assert!(trouve("APSETR")["formBox"].is_null());
+    let acquisitions: Vec<(i64, &str)> = list
+        .iter()
+        .filter(|c| c["kind"] == "acquisition")
+        .map(|c| {
+            (
+                c["formBox"].as_i64().unwrap(),
+                c["rateCategory"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(acquisitions.len(), 4);
+    for attendu in [
+        (400, "normal"),
+        (400, "reduced"),
+        (405, "normal"),
+        (405, "reduced"),
+    ] {
+        assert!(acquisitions.contains(&attendu), "{attendu:?}");
+    }
     let (st, body) = post(
         &app,
         "/api/v1/vat-codes",
@@ -909,7 +931,8 @@ async fn deux_societes_ne_se_voient_pas(pool: MySqlPool) {
     let (_, list_a) = get(&app, "/api/v1/vat-codes", &a.jwt).await;
     assert_eq!(list_a.as_array().unwrap().len(), 1);
     let (_, list_b) = get(&app, "/api/v1/vat-codes", &b.jwt).await;
-    assert_eq!(list_b.as_array().unwrap().len(), 28);
+    // Le jeu (29 codes depuis la Story 83-4a) et le code `va`.
+    assert_eq!(list_b.as_array().unwrap().len(), 30);
     assert!(list_b.as_array().unwrap().iter().all(|c| c["id"] != id_a));
 }
 
@@ -934,6 +957,16 @@ async fn le_chiffre_et_le_taux_a_la_date(pool: MySqlPool) {
         }
     };
     let trouve = |l: &[Value], code: &str| l.iter().find(|c| c["code"] == code).unwrap().clone();
+    // Story 83-4a : une acquisition retrouvée par genre, chiffre de déduction et
+    // catégorie ; son `atDate.formBox` est le chiffre de la dette (38x).
+    let acquisition = |l: &[Value], deduction: i64, cat: &str| {
+        l.iter()
+            .find(|c| {
+                c["kind"] == "acquisition" && c["formBox"] == deduction && c["rateCategory"] == cat
+            })
+            .unwrap()
+            .clone()
+    };
 
     let l = a_la("2023-06-30").await;
     let tva = trouve(&l, "TVA");
@@ -941,7 +974,9 @@ async fn le_chiffre_et_le_taux_a_la_date(pool: MySqlPool) {
     assert_eq!(tva["atDate"]["rate"], "7.70");
     assert_eq!(tva["atDate"]["formBox"], 302);
     assert!(tva["formBox"].is_null(), "le chiffre posé reste vide");
-    assert_eq!(trouve(&l, "APSETR")["atDate"]["formBox"], 382);
+    for (deduction, cat) in [(400, "normal"), (405, "reduced")] {
+        assert_eq!(acquisition(&l, deduction, cat)["atDate"]["formBox"], 382);
+    }
     let export = trouve(&l, "EXPORT");
     assert!(export["atDate"]["rate"].is_null());
     assert_eq!(export["atDate"]["formBox"], 220);
@@ -950,8 +985,19 @@ async fn le_chiffre_et_le_taux_a_la_date(pool: MySqlPool) {
     let tva = trouve(&l, "TVA");
     assert_eq!(tva["atDate"]["rate"], "8.10");
     assert_eq!(tva["atDate"]["formBox"], 303);
-    assert_eq!(trouve(&l, "APSETR")["atDate"]["formBox"], 383);
-    assert_eq!(trouve(&l, "APSETRRED")["atDate"]["formBox"], 383);
+    for (deduction, cat) in [
+        (400, "normal"),
+        (400, "reduced"),
+        (405, "normal"),
+        (405, "reduced"),
+    ] {
+        let a = acquisition(&l, deduction, cat);
+        assert_eq!(a["atDate"]["formBox"], 383);
+        assert_eq!(
+            a["formBox"], deduction,
+            "le chiffre posé reste celui de la déduction"
+        );
+    }
     assert_eq!(trouve(&l, "IPI")["atDate"]["formBox"], 405);
 
     // Refus : date invalide ou hors bornes.
@@ -1049,7 +1095,7 @@ async fn un_code_etranger_garde_sa_juridiction(pool: MySqlPool) {
 /// se désactive par un `PUT` égal au code lu, `active` à `false` ; tout autre
 /// `PUT` (libellé, réactivation) rend le refus de règle. L'ordre : forme (400),
 /// lecture (404), version (409), règle (400). Un `POST` d'acquisition à 383 rend
-/// `FormBoxDerived`.
+/// `FormBoxNotAllowed` (Story 83-4a, AC-12 : 400 ou 405 seulement).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_desactivation_d_un_code_hors_des_regles(pool: MySqlPool) {
     let (app, s) = montage(&pool).await;
@@ -1100,7 +1146,7 @@ async fn la_desactivation_d_un_code_hors_des_regles(pool: MySqlPool) {
     let (st, r) = put(&app, "/api/v1/vat-codes/999999", &s.jwt, forme).await;
     assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
 
-    // `POST` d'une acquisition à 383 : `FormBoxDerived`, champ `formBox`.
+    // `POST` d'une acquisition à 383 : `FormBoxNotAllowed`, champ `formBox`.
     let (st, r) = post(
         &app,
         "/api/v1/vat-codes",
@@ -1110,9 +1156,62 @@ async fn la_desactivation_d_un_code_hors_des_regles(pool: MySqlPool) {
     .await;
     assert_eq!(st, 400, "{r}");
     assert!(
-        erreur(&r).1.starts_with("formBox") && erreur(&r).1.contains("se déduit du taux"),
+        erreur(&r).1.starts_with("formBox") && erreur(&r).1.contains("n'est pas admis"),
         "{r}"
     );
+    // Story 83-4a (AC-12) : sans chiffre, `FormBoxRequired` ; à 405, admis.
+    let (st, r) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("NEUF", "acquisition", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+    let (st, r) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("NEUF", "acquisition", Some(405), Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201, "{r}");
+    assert_eq!(r["formBox"], 405);
+}
+
+/// Story 83-4a (AC-14) — `POST /vat-codes/swiss-set` sur une société qui porte
+/// `APSETR` dans la forme de 81-1c (acquisition sans chiffre, posée par SQL) :
+/// `codesRetired` le nomme, l'audit porte `codes_retired`, le code est inactif à
+/// 400 (chiffre de déduction de son remplaçant).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_installation_rend_les_codes_retires(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'APSETR', 'Ancien', 'acquisition', 'normal', TRUE) RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["codesRetired"], json!(["APSETR"]));
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'vat_code.swiss_set_installed'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["codes_retired"], json!(["APSETR"]));
+    let (active, form_box): (bool, Option<i16>) =
+        sqlx::query_as("SELECT active, form_box FROM vat_codes WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((active, form_box), (false, Some(400)));
 }
 
 /// Story 81-6 (AC-1) — le chiffre 200, total des contre-prestations que le décompte

@@ -1,6 +1,6 @@
 # Story 83-4a — Corrections de l'impôt préalable et part déductible : le calcul et l'API
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fiche fille de 83-4 (`83-4-corrections-impot-prealable.md`, `split`), écrite par bmad-create-story le
 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 rédigée, en validation, non développée).
@@ -432,23 +432,24 @@ passage de la saisie d'une acquisition, avec la proposition (AC-15). Gardes de t
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : relire au code de la tête (83-1a, 83-1b, 83-2a, 83-3a développées) chaque attente
+- [x] T0 — Étape 0 : relire au code de la tête (83-1a, 83-1b, 83-2a, 83-3a développées) chaque attente
   de la section Dépendances ; écrire au Dev Agent Record les écarts et leur traitement, lignes lues citées.
-- [ ] T1 — `kesh-core/src/accounting/vat_lines.rs` : `tolerance_de_comparaison` (AC-4) et `unites_de_comparaison`
+- [x] T1 — `kesh-core/src/accounting/vat_lines.rs` : `tolerance_de_comparaison` (AC-4) et `unites_de_comparaison`
   (AC-2) extraites, appelées par `avertissements_du_groupe` ; tests de 81-4b et de 83-3a verts sans modification.
-- [ ] T2 — `kesh-core/src/accounting/vat_form.rs` (ou sous-module `vat_form_deductibilite.rs` si le fichier dépasse
+- [x] T2 — `kesh-core/src/accounting/vat_form.rs` (ou sous-module `vat_form_deductibilite.rs` si le fichier dépasse
   une taille lisible, au choix du développement ; tests dans `vat_form_tests.rs`, patron de 83-1a) : `corrections`
   (AC-1), unités du formulaire (AC-2), `nonDeductible` (AC-3), avertissements et liste fermée (AC-4, AC-5, AC-6), tests
   purs et de propriété.
 - [ ] T3 — Concordance (AC-7) : test e2e ; correction dans `avertissements_du_groupe` seulement si l'étape 0 en
-  montre le besoin.
-- [ ] T4 — *(Sans objet, validation P2.)* Aucun code `kesh-db` : `taux_des_lignes` de 83-1b lit déjà le taux de toute
+  montre le besoin. *(Non fait : `vat_concordance_e2e.rs` naît avec 83-3a, développée après — reporté à 83-3a, Q-4a-2 ;
+  aucune correction de `avertissements_du_groupe` nécessaire, extraction sans changement de comportement.)*
+- [x] T4 — *(Sans objet, validation P2.)* Aucun code `kesh-db` : `taux_des_lignes` de 83-1b lit déjà le taux de toute
   ligne à catégorie, tous genres (83-1b AC-6, D-1b-4). À l'étape 0 (T0), relire cette lecture ; si elle ne rend pas le
   taux d'un code d'achat (contrat de 83-1b rompu), le dire au Dev Agent Record et corriger **dans** 83-1b, sans seconde
   lecture ici ; l'e2e de l'AC-8 (`nonDeductible[].rate` non nul) en est la sonde.
-- [ ] T5 — Tests e2e (AC-8).
-- [ ] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n`, deux titres (AC-10).
-- [ ] T7 — Gates au dernier commit de code (et nextest complète déjà jouée à la fin de T12, § Dérogation) : `cargo fmt`,
+- [x] T5 — Tests e2e (AC-8). *(Dans `vat_form_e2e.rs`, C-4a-6.)*
+- [x] T6 — `docs/api-external.md` (AC-9) ; catalogues `kesh-i18n`, deux titres (AC-10).
+- [x] T7 — Gates au dernier commit de code (et nextest complète déjà jouée à la fin de T12, § Dérogation) : `cargo fmt`,
   clippy du workspace, nextest **complète** (`kesh-core`, dont dépend tout le workspace ; et `kesh-db`, que T8 (constructions) et T10 touchent), gate frontend (`front.sh` : les tests du frontend
   lisent les catalogues de `kesh-i18n`, que T6 touche, et T12 touche l'écran des codes), E2E partiel des specs
   touchées par T12 (`vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`, `e2e.sh`) ;
@@ -457,21 +458,21 @@ passage de la saisie d'une acquisition, avec la proposition (AC-15). Gardes de t
 Partie B (décision du décideur TVA, 2026-12-06 ; T8 à T12, **après T0 et avant T1** — ordre imposé par la dérogation,
 C-0-12 : la partie A lit le chiffre de déduction) :
 
-- [ ] T8 — `kesh-core` : règle d'une acquisition (AC-12 : `form_boxes`, `chiffre_facultatif`, retrait de
+- [x] T8 — `kesh-core` : règle d'une acquisition (AC-12 : `form_boxes`, `chiffre_facultatif`, retrait de
   `FormBoxDerived`), `chiffre_de_deduction` et `chiffre_du_code` (AC-11), catalogue à vingt-neuf codes et
   `CODES_RETIRES_DU_JEU` (AC-13, AC-14), `form_box` dans `CodeLu` et proposition (AC-15), filtre de
   `jeu_suisse_couvre_les_chiffres_derives` (AC-13) ; constructions de `CodeLu`, `Proposition` et `EntreeProposition`
   mises à jour jusque dans `kesh-db` (le workspace compile, § Dérogation) ; tests purs ; inventaire `(27|54)|vingt-sept|APSETR` au Dev Agent
   Record.
-- [ ] T9 — `vat_form.rs` (83-1a) : côté impôt préalable d'une acquisition au chiffre de déduction, refus d'une
+- [x] T9 — `vat_form.rs` (83-1a) : côté impôt préalable d'une acquisition au chiffre de déduction, refus d'une
   acquisition à chiffre posé retiré du côté de la dette, `CodeDuFormulaire` lu de `CodeLu`, générateur des propriétés
   (AC-11, AC-15) ; tests.
-- [ ] T10 — `kesh-db` : retrait des anciens codes à l'installation, `codes_retired` (AC-14) ; lecture des codes
+- [x] T10 — `kesh-db` : retrait des anciens codes à l'installation, `codes_retired` (AC-14) ; lecture des codes
   d'acquisition pour la proposition (AC-15) ; tests du dépôt recomptés.
-- [ ] T11 — `kesh-api` : `acquisitionCodeId` de `GET /vat-codes/proposal`, `codesRetired` de `POST /vat-codes/swiss-set`
+- [x] T11 — `kesh-api` : `acquisitionCodeId` de `GET /vat-codes/proposal`, `codesRetired` de `POST /vat-codes/swiss-set`
   (AC-14, AC-15) ; tests e2e recomptés (AC-13) et neufs (AC-11, AC-14, AC-15) ; catalogues `kesh-i18n` (AC-13, clés
   de l'AC-16 ; gardes rouges jusqu'à T12, § « Dérogation règle de splitting ») ; `docs/api-external.md` et manuel `.tex` (AC-17).
-- [ ] T12 — Frontend (AC-16) : règles, affichage, dialogue, validation, type du compte rendu, ordre du sélecteur
+- [x] T12 — Frontend (AC-16) : règles, affichage, dialogue, validation, type du compte rendu, ordre du sélecteur
   (AC-15), fixtures et specs ; captures.
 
 ## Dev Notes
@@ -626,6 +627,12 @@ non l'écran du décompte (83-2b) ; aucune garde de 83-2b ne la lit.
   chiffre de sa déduction (un `formBox` 383 est refusé, `FormBoxNotAllowed`) ; `atDate.formBox` reste le chiffre de
   la dette. `GET /api/v1/vat-codes/proposal` rend `acquisitionCodeId` ; `POST /api/v1/vat-codes/swiss-set` rend
   `codesRetired`.
+- **Modifié** — Au formulaire de TVA, une vente dont la TVA correspond à un **ancien taux** va au chiffre de l'ancien
+  taux (302, 312, 342), qu'elle soit au crédit (vente) ou au débit (diminution), et non au chiffre du taux de la date.
+- **Ajouté** — Le formulaire de TVA **signale, sans bloquer**, une vente datée d'après un changement de taux mais
+  saisie à l'ancien taux, et une ligne datée d'avant un changement mais saisie au nouveau taux
+  (`VAT_FORM_RATE_OF_OTHER_PERIOD`). Une contre-passation n'est jamais signalée : elle reprend à dessein le taux de
+  l'écriture qu'elle annule ; la diminution d'une vente ancienne à son taux non plus.
 - **À savoir** — Une installation qui portait les anciens codes `APSETR` ou `APSETRRED` (versions de développement)
   les voit désactivés par *Installer le jeu suisse*, leurs écritures intactes et déduites au 400 comme avant.
 
@@ -700,11 +707,141 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 83 (modèle A), mode non interactif, 2026-12-07.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-83/e834a/` (hors dépôt) : `t8-rouge`, `t8-vert`, `t8-clippy`, `t9-core`,
+`t12-vitest`, `t12-check`, `t12-clippy`, `t2-rouge`, `t2-vert`, `t7-clippy` (rouge : `collapsible_if`, corrigé),
+`t7-clippy-core`, `final-*`, `e2e-final/`, inventaire `t0-inventaire-jeu.txt`, grep des littéraux
+`t7-grep-litteraux.txt`.
 
 ### Completion Notes List
 
+**Étape 0 (T0)** — relu au code fusionné (tête `0d03f1348`, puis l'epic après la fusion de 83-2a, `22091f74a`) :
+
+- `tolerance_base_par_taux(lignes_de_base)` existe (`vat_lines.rs:746` à la tête : « **Seule** écriture de la
+  tolérance ») : réemployée sous son nom, aucune `tolerance_de_comparaison` (AC-4).
+- `CodeDuFormulaire { id, code, label, form_box, lu }` (`vat_form.rs:432-443` à la tête) : `form_box` déplacé dans
+  `CodeLu` (C-4a-5), le champ en double retiré ; la conversion et son invariant vivent dans `code_lu`
+  (`kesh-db/src/repositories/vat_lines.rs`).
+- Refus d'une acquisition à chiffre posé du côté de la dette (`vat_form.rs:1345-1348` à la tête, `if fixe.is_some() {
+  return Err(non_resolu()) }`) : retiré ; la dette appelait déjà `chiffre_du_code(Acquisition, None, …)`.
+- Côté impôt préalable d'une acquisition à la constante `CHIFFRE_PREALABLE_DES_ACQUISITIONS` (`vat_form.rs:1338-1343`) :
+  remplacé par `chiffre_de_deduction` (AC-11).
+- Générateur (`vat_form_generateur.rs:119`, 31 entrées, acquisitions sans chiffre seulement) : trois acquisitions
+  ajoutées en fin de liste (400, 405, et 383 antérieure) ; l'entrée C-1a-20 `(Acquisition, Some(400), None)` reste,
+  devenue « acquisition sans catégorie » (sa dette sans taux).
+- `taux_des_lignes` de 83-1b lit le taux de toute ligne à catégorie (D-1b-4) : constaté par l'e2e
+  (`nonDeductible[].rate` = 8.1 pour un code d'achat).
+- **83-3a n'est pas développée** (ordre C-0-9) : `vat_concordance_e2e.rs` n'existe pas, `avertissements_du_groupe` est
+  privée ; T3/AC-7 : voir écarts.
+- Constructions de `CodeLu` : quatre (`vat_lines_tests.rs` `code`, `code_de` par `..`, `code_lu` du dépôt,
+  `code_de_fixture`) ; de `Proposition` : `AUCUNE`, la fermeture `propose`, `propose` des tests ; d'`EntreeProposition` :
+  dépôt et aide des tests — toutes mises à jour dès T8.
+- Inventaire `(27|54)|vingt-sept|APSETR` : 68 lignes (`t0-inventaire-jeu.txt`), toutes traitées (décomptes 27 → 29,
+  54 → 58, 31 → 33 et 29 → 31 de l'import complet, noms par critère ou par `APSETRM`/`APSETRI` là où le test vérifie le
+  jeu).
+
+**Reprises croisées appliquées** (`reprises-croisees.md`) :
+
+- « 83-4a : codes ajoutés à `VAT_FORM_WARNING_LABELS` de 83-2b » — sans objet ici (83-2b vient après, C-0-9 : elle
+  écrit d'emblée les huit codes ; cette story ne touche pas l'écran du décompte).
+- « Q-1-4 : familles APSETRM/APSETRMRED → 400, APSETRI/APSETRIRED → 405, proposées par le défaut IPM/IPI » — partie B
+  entière (AC-11 à AC-17).
+- « 83-4a (P4) : retirer le refus "acquisition à chiffre posé" de 83-1a, `form_box` dans `CodeLu` » — fait (T9).
+- « P2-L2 générateur qui tire les codes neufs ; P2-L3 test de l'impôt préalable d'une acquisition à chiffre fixe » —
+  fait (`acquisition_au_chiffre_de_deduction_du_code`, générateur à 34 entrées).
+- « L9 : le générateur vit dans `vat_form_generateur.rs` » — respecté.
+- « Décision L5 : contre-passation au taux réellement appliqué » — `ventes_anciennes_des_groupes` juge les deux sens
+  (C-4a-12), test `contre_passation_d_une_diminution_ancienne_au_chiffre_ancien` ; TVA-0005 tenue (propriétés vertes,
+  299 = Σ 3xx) ; l'attente de 83-1a `diminution_au_chiffre_de_la_date_sinon` (« au crédit : pas une diminution »)
+  changée par la décision ; Q-L5 tranchée.
+
+**Fait** :
+
+- Partie B (T8 à T12) : règle d'une acquisition (`form_boxes` [400, 405], chiffre obligatoire, `FormBoxDerived`
+  retiré), `chiffre_de_deduction`, `chiffre_du_code` qui ignore le `form_box` d'une acquisition, jeu à 29 codes et
+  `CODES_RETIRES_DU_JEU`, retrait à l'installation (`codes_retired`), proposition de la famille (`acquisitionCodeId`),
+  écran (règles miroir, affichage dette/déduction, libellé sans chiffre sans date, famille en tête du sélecteur),
+  catalogues, guide d'API, manuel `.tex`.
+- Partie A (T1, T2, T5, T6) : `unites_de_comparaison` (règle de 81-4b extraite, tests de 81-4b verts sans
+  modification), `corrections`, `nonDeductible`, avertissements `VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT` et
+  `VAT_FORM_CORRECTION_NEGATIVE` (non bloquants, `ALL` à huit), titres sans variable dans les quatre catalogues, guide
+  d'API.
+- `grep` des littéraux 400/405/410/415/420 du code de production ajouté de `vat_form.rs`, `vat_lines.rs`, `kesh-db/src`,
+  `kesh-api/src` (commentaires exclus) : **aucun** (`t7-grep-litteraux.txt` vide). Restent, voulus : la table de règle
+  `VatCodeKind::Acquisition.form_boxes()` (`&[400, 405]`, comme celle de `Purchase`) et les données du catalogue
+  `JEU_SUISSE`.
+
+**Écarts à la fiche** :
+
+- **AC-7 / T3** : le test e2e de la concordance (`vat_concordance_e2e.rs`) n'est pas écrit — le fichier et
+  `avertissements_du_groupe` publique naissent avec 83-3a, développée après (C-0-9). Reporté à 83-3a (Q-4a-2). La moitié
+  « formulaire » (avertissement pour l'écriture non scindée seule) est dans l'e2e de l'AC-8.
+- **AC-8** : tests dans `vat_form_e2e.rs` (section « Story 83-4a »), non dans un fichier neuf (C-4a-6) ; la
+  contre-passation de la correction est une écriture opposée datée d'août (la route `/reverse` date du jour réel).
+- **Parité avec le bouton (AC-3)** : vecteurs propres au test (cinq couples base/part), construits comme le plan du
+  bouton (`scinder_tva(line_vat_amount(base, taux), pct)`), la constante `VECTEURS_SCISSION` de `vat_lines_tests.rs`
+  étant privée à son module.
+- **Gates intermédiaires** : la file du verrou partagé (Epic 82 en intégration) n'a pas permis la nextest ciblée par
+  paquet à la fin de T8, T10, T11 ; ont tourné : `cargo test -p kesh-core --lib` à T8 et T9, clippy du workspace à T8
+  et T12 (vert), Vitest ciblé et `npm run check` à T12 ; la nextest complète et le gate frontend au dernier commit de
+  code (ci-dessous).
+- Une édition de `vat_lines_tests.rs` (deux insertions de champ, T8) a été faite par un court script Python au lieu
+  de l'outil d'édition — contenu identique à ce que l'outil aurait produit ; toutes les autres éditions par l'outil.
+- `codesRetired` n'est pas affiché à l'écran (C-4a-9) ; `acquisitionCodeId` facultatif dans le type TS (C-4a-10).
+- **Décision L5 (C-4a-12, Q-4a-1) : écart à l'AC-11, hors des attentes qu'elle liste** — la règle des ventes à l'ancien
+  taux (`ventes_anciennes_des_groupes`) compare désormais la TVA à la base **dans le sens de la base** : une vente au
+  crédit dont la TVA correspond à un ancien taux va au chiffre de l'ancien taux (302, 312, 342), comme une diminution, et
+  non au chiffre du taux de la date. L'attente de 83-1a `diminution_au_chiffre_de_la_date_sinon` en est changée. Écrit
+  ici à la revue de code P1 (M1). Q-4a-1, remontée au décideur TVA sous le principe 5 de la conception (« avertir sur
+  le discutable »), est tranchée le 2026-12-07 : le formulaire **signale sans bloquer**
+  (`VAT_FORM_RATE_OF_OTHER_PERIOD`, contre-passation exemptée, C-4a-14), appliqué à la revue de code P1.
+- **Q-4a-1 appliquée à la revue de code P1, hors des AC écrites** : neuvième code d'avertissement
+  `VAT_FORM_RATE_OF_OTHER_PERIOD` (non bloquant), lu par `ventes_anciennes_des_groupes` sans rien changer aux
+  chiffres ; `LigneCodeeLue.est_contre_passation` (de `journal_entries.reverses_entry_id`, lu par
+  `lignes_codees_suisses`) ; titre `vat-form-warning-rate-of-other-period` aux quatre catalogues. 83-2b (écran du
+  formulaire, non développée) doit compter **neuf** entrées à `VAT_FORM_WARNING_LABELS`, non huit (reprise croisée).
+
+**Gates réellement exécutés** (serveur dev2, place 1) :
+
+- Intermédiaires : `cargo test -p kesh-core --lib` rouge à la compilation avant T8 (23 erreurs), vert après (647),
+  vert après T9 (648) ; rouge avant T2 (33 erreurs de compilation), puis 664 passés après T1-T2 (deux attentes
+  corrigées : `diminution_au_chiffre_de_la_date_sinon`, décision L5 ; sérialisation d'un attendu). Clippy du workspace
+  vert à T8 et à T12 (partie B). Vitest ciblé à T12 : 264 puis 940 tests (dont `i18n-keys` : `sitesTotal` 4447 →
+  4449 relevé par la garde, deux sites épinglés `:72` → `:73`, `:90` → `:91`). `npm run check` : 0 erreur.
+- Dernier commit de code Rust, `19a767c8e` : `cargo fmt --check` vert ; clippy du workspace vert
+  (`final-clippy.log`, après un rouge `needless_lifetimes` corrigé dans ce commit) ; **nextest complète** (profil ci) :
+  **7939 tests, 7938 passés, 1 échec, 24 ignorés** — l'échec, `vat_codes_e2e::deux_societes_ne_se_voient_pas` (décompte
+  du jeu 28 manqué par l'inventaire), corrigé au commit `53f5e8c48` (test seul) puis `binary(vat_codes_e2e)` : **18/18**.
+- Gate frontend (`front.sh`, au commit `53f5e8c48`) : check 0, lint-i18n-ownership 0, **Vitest 7415/7415 (417
+  fichiers)**, build 0.
+- E2E partiel au dernier commit de code `72be8ed66` (`vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`) :
+  **10/10** — après deux rouges propres à cette story corrigés dans les specs (recherche « 405 » qui trouve aussi les
+  APSETRI* ; 28 codes ignorés à la réinstallation). Captures (thème clair) : `e834a/captures/`, dont
+  `01-liste-des-codes.png`, `02-dialogue-acquisition.png`, `03-compte-rendu-installation.png`.
+- Validation XSD : sans objet (aucun XML touché).
+
 ### File List
+
+- `crates/kesh-core/src/accounting/` : `vat_codes.rs`, `vat_chiffres.rs`, `vat_lines.rs`, `vat_lines_tests.rs`,
+  `vat_form.rs`, `vat_form_tests.rs`, `vat_form_generateur.rs`
+- `crates/kesh-db/src/repositories/` : `vat_codes.rs`, `vat_lines.rs` ; `crates/kesh-db/tests/` :
+  `vat_codes_repository.rs`, `vat_form_repository.rs`
+- `crates/kesh-api/src/routes/` : `vat_codes.rs`, `vat_periods.rs` (construction de test) ; `crates/kesh-api/tests/` :
+  `vat_codes_e2e.rs`, `journal_entries_vat_e2e.rs`, `vat_form_e2e.rs`, `vat_codes_libelles.rs`, `textes_coherents.rs`
+  (commentaire de G31), `onboarding_path_b_e2e.rs`, `onboarding_audit_e2e.rs`, `admin_full_import_e2e.rs`
+- `crates/kesh-report/src/vat_form_fixture.rs` (construction littérale, deux champs vides)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/vat-codes/` : `vat-codes.rules.ts`, `vat-codes-labels.ts`, `vat-code-select.ts`,
+  `VatCodeSelect.svelte`, `vat-codes.types.ts`, `jeu-suisse.test-helper.ts`, et les tests `vat-codes.rules.test.ts`,
+  `vat-codes.validate.test.ts`, `vat-codes-labels.test.ts`, `vat-code-select.test.ts`, `VatCodeSelect.test.ts`,
+  `VatCodeDialog.test.ts` ; `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte`, `vat-lines.test.ts` ;
+  `frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/src/routes/(app)/settings/vat-codes/vat-codes-page.test.ts` ;
+  `frontend/tests/e2e/vat-codes.spec.ts`, `account-vat-default-reports.spec.ts`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `ecritures-comptables.tex`
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-4a-6 à C-4a-13, Q-4a-1, Q-4a-2), cette fiche
 
 ## Change Log
 
@@ -846,3 +983,54 @@ Ceux de la mère (C-4-1 à C-4-6, Q-4-1 à Q-4-4), et :
   À reprendre par d'autres fiches : rien de neuf (83-1b, `CodeDuFormulaire` lu de `CodeLu`, déjà signalé). Choix : aucun
   neuf. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-4a-validate-p7.md`. Aucun finding au-dessus de LOW : validation
   terminée, statut `ready-for-dev`.
+- 2026-12-07 — **Développement** (modèle A, `bmad-dev-story`, non interactif), ordre de la dérogation : T0, T8 à T12
+  (partie B), puis T1, T2, T5, T6 (partie A), T7. Fusion de `epic/tva-3-xml` (83-2a terminée) dans la branche en cours de
+  route (`22091f74a`). Tests écrits d'abord, constatés rouges (compilation) avant le code. Décision L5 intégrée
+  (C-4a-12). Écarts : AC-7/T3 reporté à 83-3a (Q-4a-2) ; tests de l'AC-8 dans `vat_form_e2e.rs` (C-4a-6) ; nextest
+  ciblée par paquet de T8 à T11 non jouée (file du verrou partagé), remplacée par les runs `kesh-core` et clippy ;
+  détail au Dev Agent Record. Choix C-4a-6 à C-4a-13, questions Q-4a-1, Q-4a-2. Gates : nextest complète 7938/7939
+  (l'échec, un décompte du jeu, corrigé ; binaire rejoué 18/18), Vitest 7415/7415, E2E partiel 10/10. Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle B, lecture seule ; rapport
+  `kesh-gate-logs/epic-tva/epic-83/83-4a-review-p1.md`) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW**. Prémisses relues au
+  code, toutes justes. Corrigés : **M1** (décision L5 hors des AC sans texte pour le lecteur) — écart au Dev Agent
+  Record, note de version, phrase au guide d'API (section du formulaire) et ligne des limites du contrôle des factures
+  (`api-external.md:737`) ; **M2** (famille en tête du sélecteur sans test) — trois tests Vitest du formulaire
+  d'écriture (`JournalEntryForm.vat.test.ts` : APSETRM en tête sans sélection ; ordre reçu sans proposition ; famille
+  oubliée au changement de compte) et une étape de `journal-entry-vat-codes.spec.ts` avec la capture
+  `05b-famille-d-acquisition-en-tete` ; **L1** (famille de l'ancien compte gardée) — remise à `null` en tête
+  d'`afterAccountChange` ; **L2** — `le_retrait_ne_touche_pas_une_autre_societe` ; **L4** — `montant_des_cotes`, seule
+  écriture de `|Σ (débit − crédit)|`, réemployée par `montant` et `unites_de_comparaison` (`parts_non_deductibles`
+  garde son `net` signé, qui n'est pas un montant absolu) ; **L5** — « ou à un chiffre hors règle » au guide ;
+  **L6** — ligne `tax` `DE` non scindée dans l'e2e de l'AC-8 (vraie sonde) et `invariant_des_corrections` dans l'e2e de
+  l'AC-11. **L7** (édition par script) : noté ; même écart à cette remédiation, déclaré : le test de dépôt
+  `la_lecture_marque_les_lignes_d_une_contre_passation` a été ajouté en fin de `vat_form_repository.rs` par une
+  redirection du shell (ajout pur, aucun remplacement), toutes les autres éditions par l'outil. **L3** (ancien code
+  383 de 81-1a proposé comme famille) : hors périmètre, déjà en issue. Rejeté : aucun.
+  **Décision Q-4a-1 du décideur TVA (2026-12-07), appliquée ici** (C-4a-14) : neuvième code non bloquant
+  `VAT_FORM_RATE_OF_OTHER_PERIOD` (vente au crédit datée d'après un changement à l'ancien taux, ou ligne datée d'avant
+  un changement au nouveau taux), sans effet sur les chiffres ; contre-passation exemptée par
+  `LigneCodeeLue.est_contre_passation` (de `journal_entries.reverses_entry_id`, une colonne lue de plus par
+  `lignes_codees_suisses`, aucune migration) ; diminution à l'ancien taux non avertie (Q-1-8). Tests :
+  `vente_a_l_ancien_taux_signalee_sans_bloquer` (TVA-0005 tenue), `taux_d_une_autre_periode_ni_diminution_ni_taux_du_jour`,
+  `vente_au_nouveau_taux_avant_le_changement_signalee`, contre-passation marquée dans
+  `contre_passation_d_une_diminution_ancienne_au_chiffre_ancien`, codes à neuf, e2e HTTP
+  `la_vente_a_l_ancien_taux_signalee_la_contre_passation_non`, dépôt `la_lecture_marque_les_lignes_d_une_contre_passation` ;
+  titres aux quatre catalogues (G33 (c)), guide d'API, note de version ; reprise croisée pour 83-2b (neuf entrées).
+  Gates : voir l'entrée suivante.
+- 2026-12-07 — **Revue de code P1, gates réellement exécutés** (serveur dev2, place 1) : `cargo nextest run -p kesh-core`
+  sans verrou **673/673** (`core-q4a1.log`, avant le commit) ; clippy du workspace rouge une fois
+  (`clone_on_copy` dans un test neuf, corrigé), puis **vert** (`clippy-p1b.log`) ; `cargo fmt --check` vert ; au commit
+  `49d784e08` : **nextest complète** (profil ci) **7945/7945 passés, 24 ignorés** (`final2.log`) ; gate frontend
+  (`front.sh 4a final2`) : check 0, lint-i18n-ownership 0, **Vitest 7418/7418 (417 fichiers)**, build 0. Au commit
+  suivant (spec E2E seule : défilement jusqu'au groupe des acquisitions avant la capture) : E2E partiel
+  `journal-entry-vat-codes.spec.ts` **1/1** (`e2e-p1b`, port 3834 ; premier passage `e2e-p1` 1/1 au commit
+  `49d784e08`, capture sans le groupe visible) ; capture `e834a/captures/05b-famille-d-acquisition-en-tete.png` (thème
+  clair : APSETRM en tête du groupe *Acquisitions*, champ « Selon compte », rien de choisi). Validation XSD : sans objet.
+
+- **Revue de code P2** (2026-12-07, passe ciblée sur la remédiation `b126f52d9..ee37e3737`, modèle A) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW — boucle de revue terminée. Lot des LOW par l'orchestrateur : L1 (manuel : le chiffre suit
+  le taux réellement appliqué, avertissement sans blocage, contre-passation non signalée) et L2 (guide d'API : « tant
+  que la version du formulaire porte ce chiffre ») corrigés en texte ; L3 (test de la branche « taux postérieur, base
+  au débit ») renvoyé au solde 83-6 ; L4 sans objet. Gates : `textes_coherents` 51/51 après le lot ; nextest complète
+  7945/7945 et front.sh vert à `49d784e08` (dernier commit de code), E2E partiel 1/1. Trend : P1 complète 0/0/2/7 →
+  P2 ciblée 0/0/0/4. Statut : done.

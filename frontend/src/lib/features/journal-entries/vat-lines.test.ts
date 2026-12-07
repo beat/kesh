@@ -2,7 +2,7 @@
 // `AccountRole::is_vat_account` (kesh-db).
 // Story 81-5a (AC-4 à AC-7) — rôle, groupe, ligne de TVA sur bouton, scission, écart, corps
 // envoyé : fonctions pures, codes du jeu définitif de 81-1c (`TVA`, `IPM`, `IPI`, `EXPORT`,
-// `APSETR`, `COR`), plus des codes de fixture (achats à 50 %, 33,33 % et 0 %, code `DE`).
+// `APSETRM` depuis la Story 83-4a, `COR`), plus des codes de fixture (achats à 50 %, 33,33 % et 0 %, code `DE`).
 
 import { describe, it, expect } from 'vitest';
 import { ACCOUNT_ROLES, type AccountResponse, type AccountRole } from '$lib/features/accounts/accounts.types';
@@ -503,7 +503,7 @@ describe('taxLineOffer', () => {
 
 	it.each([
 		['EXPORT', 'no_category'],
-		['APSETR', 'kind'],
+		['APSETRM', 'kind'],
 		['COR', 'kind'],
 		['DEUST', 'foreign'],
 	])('non offert : code %s (%s)', (code, reason) => {
@@ -602,13 +602,13 @@ describe('vatDeviations', () => {
 		expect(vatDeviations(lines, ctx()).lines).toEqual({});
 	});
 
-	it('acquisition APSETR juste, à 100 % et à 50 % : aucun avis ; fausse d’un côté : avis sur ce côté', () => {
-		const juste = [base(CHARGE, '100', '', 'APSETR'), tax(TVA_DUE, '', '8.10', 'APSETR'), tax(IMPOT_PREALABLE, '8.10', '', 'APSETR')];
+	it('acquisition APSETRM juste, à 100 % et à 50 % : aucun avis ; fausse d’un côté : avis sur ce côté', () => {
+		const juste = [base(CHARGE, '100', '', 'APSETRM'), tax(TVA_DUE, '', '8.10', 'APSETRM'), tax(IMPOT_PREALABLE, '8.10', '', 'APSETRM')];
 		expect(vatDeviations(juste, ctx()).lines).toEqual({});
-		const demi = TOUS.map((c) => (c.code === 'APSETR' ? { ...c, deductiblePct: '50.00' } : c));
-		const justeDemi = [base(CHARGE, '100', '', 'APSETR'), tax(TVA_DUE, '', '8.10', 'APSETR'), tax(IMPOT_PREALABLE, '4.05', '', 'APSETR')];
+		const demi = TOUS.map((c) => (c.code === 'APSETRM' ? { ...c, deductiblePct: '50.00' } : c));
+		const justeDemi = [base(CHARGE, '100', '', 'APSETRM'), tax(TVA_DUE, '', '8.10', 'APSETRM'), tax(IMPOT_PREALABLE, '4.05', '', 'APSETRM')];
 		expect(vatDeviations(justeDemi, ctx({ codes: demi })).lines).toEqual({});
-		const fausse = [base(CHARGE, '100', '', 'APSETR'), tax(TVA_DUE, '', '8.10', 'APSETR'), tax(IMPOT_PREALABLE, '7.00', '', 'APSETR')];
+		const fausse = [base(CHARGE, '100', '', 'APSETRM'), tax(TVA_DUE, '', '8.10', 'APSETRM'), tax(IMPOT_PREALABLE, '7.00', '', 'APSETRM')];
 		expect(Object.keys(vatDeviations(fausse, ctx()).lines)).toEqual(['2']);
 	});
 

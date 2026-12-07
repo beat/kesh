@@ -672,6 +672,52 @@ async function venteProposee(banque = '108.10') {
 	await settle();
 }
 
+describe('Story 83-4a (AC-15) — la famille d’acquisition proposée, en tête du sélecteur', () => {
+	const options = (i: number) =>
+		screen
+			.queryAllByTestId(new RegExp(`^journal-entry-line-${i}-vat-code-option-APSET`))
+			.map((o) => (o.getAttribute('data-testid') ?? '').split('-option-')[1]);
+
+	it('la proposition met APSETRM en tête du groupe, sans rien sélectionner', async () => {
+		proposeMock.mockResolvedValue({
+			vatCodeId: null,
+			source: null,
+			method: 'effective',
+			acquisitionCodeId: id('APSETRM'),
+		});
+		mount();
+		await settle();
+		await pick(0, '4000');
+		await fireEvent.click(champCode(0));
+		expect(options(0)[0]).toBe('APSETRM');
+		expect(champCode(0).value).toBe('Aucune');
+	});
+
+	it('sans proposition de famille : l’ordre reçu (APSETRI en tête)', async () => {
+		mount();
+		await settle();
+		await pick(0, '4000');
+		await fireEvent.click(champCode(0));
+		expect(options(0)[0]).toBe('APSETRI');
+	});
+
+	it('compte changé alors qu’un code est choisi : la famille de l’ancien compte est oubliée', async () => {
+		proposeMock.mockResolvedValue({
+			vatCodeId: null,
+			source: null,
+			method: 'effective',
+			acquisitionCodeId: id('APSETRM'),
+		});
+		mount();
+		await settle();
+		await pick(0, '4000');
+		await choisirCode(0, 'IPI');
+		await pick(0, '3200');
+		await fireEvent.click(champCode(0));
+		expect(options(0)[0]).toBe('APSETRI');
+	});
+});
+
 describe('revue de code P1', () => {
 	it('H-1 : compte corrigé puis rétabli, la base retrouve sa ligne de TVA (ni bouton, ni base déclarée manquante)', async () => {
 		mount();

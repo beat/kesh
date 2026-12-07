@@ -130,6 +130,10 @@ pub struct CodeLu {
     pub active: bool,
     /// Part déductible de l'impôt préalable, en pourcent (100 = tout).
     pub deductible_pct: Decimal,
+    /// Le chiffre posé du code (`VatCode::form_box_u16`, seule conversion),
+    /// `None` sans chiffre. Pour une acquisition, le chiffre de sa **déduction**
+    /// (Story 83-4a, AC-11, C-4a-5 : lu par la proposition et le formulaire).
+    pub form_box: Option<u16>,
 }
 
 impl CodeLu {
@@ -184,6 +188,10 @@ impl SourceProposition {
 pub struct Proposition {
     pub code_id: Option<i64>,
     pub source: Option<SourceProposition>,
+    /// Story 83-4a (AC-15) — le code d'acquisition de la même famille que le
+    /// code proposé (même chiffre de déduction, même catégorie), mis en tête du
+    /// groupe des acquisitions par l'écran ; jamais sélectionné d'office.
+    pub acquisition: Option<i64>,
 }
 
 impl Proposition {
@@ -191,6 +199,7 @@ impl Proposition {
     pub const AUCUNE: Proposition = Proposition {
         code_id: None,
         source: None,
+        acquisition: None,
     };
 }
 
@@ -207,6 +216,9 @@ pub struct EntreeProposition<'a> {
     /// Les équivalences du défaut : méthode, code cible, et ce qu'on lit du
     /// code cible.
     pub equivalences: &'a [(VatMethod, i64, CodeLu)],
+    /// Story 83-4a (AC-15) — les codes d'acquisition de la société : identifiant,
+    /// code court (départage), et ce qu'on en lit.
+    pub acquisitions: &'a [(i64, String, CodeLu)],
     /// Le statut TVA de la société à la date.
     pub statut: &'a StatutTva,
 }
@@ -221,10 +233,20 @@ pub struct EntreeProposition<'a> {
 /// [`controler_lignes`] refuseraient (C-4b-v1-3) — hors code saisi ou
 /// d'article, rendus tels quels ; les rangs 5 à 10 tiennent à la ligne et à
 /// l'écriture, non au code, et ne se prévoient pas ici.
+///
+/// Story 83-4a (AC-15, C-4a-2) — au rang « compte » ou « équivalence », société
+/// assujettie, quand le code proposé est un code `purchase` `CH`, la proposition
+/// porte aussi ([`Proposition::acquisition`]) le code d'acquisition actif, `CH`,
+/// valide pour la méthode, dont le chiffre de déduction
+/// ([`chiffre_de_deduction`](crate::accounting::vat_chiffres::chiffre_de_deduction))
+/// égale le chiffre du code proposé et de même catégorie ; le plus petit par code
+/// court s'il y en a plusieurs. La règle ne lit que genre, chiffre, catégorie,
+/// juridiction et méthode, jamais un nom.
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
         source: Some(source),
+        acquisition: None,
     };
     if let Some(id) = entree.saisi {
         return propose(id, SourceProposition::Saisi);
@@ -245,8 +267,12 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
         }
         StatutTva::Assujetti { reglage, .. } => {
             let methode = reglage.method;
+            let avec_famille = |id: i64, source, propose_lu: &CodeLu| Proposition {
+                acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),
+                ..propose(id, source)
+            };
             if defaut.active && defaut.methods.contains(methode) {
-                return propose(defaut_id, SourceProposition::Compte);
+                return avec_famille(defaut_id, SourceProposition::Compte, defaut);
             }
             entree
                 .equivalences
@@ -254,11 +280,37 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
                 .find(|(m, _, cible)| {
                     *m == methode && cible.active && cible.methods.contains(methode)
                 })
-                .map_or(Proposition::AUCUNE, |(_, id, _)| {
-                    propose(*id, SourceProposition::Equivalence)
+                .map_or(Proposition::AUCUNE, |(_, id, cible)| {
+                    avec_famille(*id, SourceProposition::Equivalence, cible)
                 })
         }
     }
+}
+
+/// Le code d'acquisition de la famille d'un code d'achat proposé (AC-15) ;
+/// `None` si le code proposé n'est pas un achat `CH` à chiffre.
+fn acquisition_de_la_famille(
+    propose: &CodeLu,
+    acquisitions: &[(i64, String, CodeLu)],
+    methode: VatMethod,
+) -> Option<i64> {
+    use crate::accounting::vat_chiffres::chiffre_de_deduction;
+    if propose.kind != VatCodeKind::Purchase || !propose.jurisdiction.est_suisse() {
+        return None;
+    }
+    let chiffre = propose.form_box?;
+    acquisitions
+        .iter()
+        .filter(|(_, _, a)| {
+            a.kind == VatCodeKind::Acquisition
+                && a.active
+                && a.jurisdiction.est_suisse()
+                && a.methods.contains(methode)
+                && a.rate_category == propose.rate_category
+                && chiffre_de_deduction(a.kind, a.form_box) == Some(chiffre)
+        })
+        .min_by(|(_, x, _), (_, y, _)| x.cmp(y))
+        .map(|(id, _, _)| *id)
 }
 
 /// Le motif d'un refus de fond d'une ligne codée (AC-4), dans l'ordre des rangs.
@@ -390,9 +442,16 @@ pub fn controle_tva_requis<'a>(
 
 /// Le montant d'une ligne, ou d'un ensemble de lignes : `|Σ (débit − crédit)|`.
 fn montant<'a>(lignes: impl IntoIterator<Item = &'a LigneACoder>) -> Decimal {
-    lignes
+    montant_des_cotes(lignes.into_iter().map(|l| (l.debit, l.credit)))
+}
+
+/// `|Σ (débit − crédit)|` de couples (débit, crédit) : **seule écriture** du
+/// calcul du montant, que [`montant`] et [`unites_de_comparaison`] réemploient
+/// (Story 83-4a, revue de code P1, L4).
+fn montant_des_cotes(cotes: impl IntoIterator<Item = (Decimal, Decimal)>) -> Decimal {
+    cotes
         .into_iter()
-        .map(|l| l.debit - l.credit)
+        .map(|(debit, credit)| debit - credit)
         .sum::<Decimal>()
         .abs()
 }
@@ -598,54 +657,120 @@ fn avertissements_du_groupe(
             });
         }
     };
-    let base_des_lignes = montant(bases.iter().copied());
     if impots.is_empty() {
         // Groupe imposable sans ligne de TVA, en effective : la TVA oubliée.
         // L'attendu est celui du seul côté de l'impôt préalable (part
         // déductible appliquée), même pour une acquisition dont la TVA due est
         // entière (revue de code P2, L2, C-4b-rp2-1).
-        let attendu = tva_attendue(base_des_lignes, taux, pct(true));
+        let attendu = tva_attendue(montant(bases.iter().copied()), taux, pct(true));
         if !attendu.is_zero() {
             ecart(premiere, attendu, Decimal::ZERO, Decimal::ZERO);
         }
         return sortie;
     }
-    // Une ligne à base déclarée se compare seule, à sa base.
-    for (l, v) in impots.iter().filter(|(_, v)| v.base_amount.is_some()) {
-        let base = v.base_amount.unwrap_or_default();
+    // Les unités de comparaison (Story 83-4a, AC-2 : règle extraite, sans
+    // changement) : une ligne à base déclarée seule, à sa base ; les autres à la
+    // somme des lignes de base, **côté par côté** (revue de code P1, M1,
+    // C-4b-rp1-1), chacune avec sa propre part déductible — une acquisition
+    // porte les deux côtés, de sens opposés : leur somme vaudrait zéro.
+    let vue: Vec<LigneDeComparaison> = lignes
+        .iter()
+        .map(|(l, v)| LigneDeComparaison {
+            debit: l.debit,
+            credit: l.credit,
+            role_du_compte: l.role,
+            est_impot: v.role.is_tax(),
+            base_declaree: v.base_amount,
+        })
+        .collect();
+    for u in unites_de_comparaison(&vue) {
+        let impots_de_l_unite: Vec<&LigneACoder> = u.impots.iter().map(|&i| lignes[i].0).collect();
         ecart(
-            l,
-            tva_attendue(base, taux, pct(est_cote_impot_prealable(l.role))),
-            montant([*l]),
-            tolerance_base_par_taux(1),
+            impots_de_l_unite[0],
+            tva_attendue(u.base, taux, pct(u.cote_impot_prealable)),
+            montant(impots_de_l_unite.iter().copied()),
+            u.tolerance,
         );
-    }
-    // Les autres à la somme des lignes de base, **côté par côté** (revue de
-    // code P1, M1, C-4b-rp1-1) : les lignes de TVA due ensemble, celles
-    // d'impôt préalable ensemble, chacune avec sa propre part déductible.
-    // Une acquisition porte les deux côtés, de sens opposés : leur somme
-    // vaudrait zéro, et deux attendus différents dès que la part déductible
-    // est inférieure à 100 %.
-    let tolerance = tolerance_base_par_taux(bases.len());
-    for cote_prealable in [false, true] {
-        let cote: Vec<&LigneACoder> = impots
-            .iter()
-            .filter(|(l, v)| {
-                v.base_amount.is_none() && est_cote_impot_prealable(l.role) == cote_prealable
-            })
-            .map(|(l, _)| *l)
-            .collect();
-        if let Some(premiere) = cote.first() {
-            ecart(
-                premiere,
-                tva_attendue(base_des_lignes, taux, pct(cote_prealable)),
-                montant(cote.iter().copied()),
-                tolerance,
-            );
-        }
     }
     sortie.sort_by_key(|a| a.ligne);
     sortie
+}
+
+/// Story 83-4a (AC-2, C-4-14) — une ligne d'un groupe, **vue minimale** que
+/// chaque appelant de [`unites_de_comparaison`] construit (depuis `LigneACoder`
+/// à la saisie, depuis `LigneCodeeLue` au formulaire).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneDeComparaison {
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Le rôle du compte (classe le côté d'une ligne `tax`).
+    pub role_du_compte: Option<AccountRole>,
+    /// `true` pour une ligne `tax` (différée comprise), `false` pour une base.
+    pub est_impot: bool,
+    /// La base déclarée d'une ligne `tax` sans base dans l'écriture.
+    pub base_declaree: Option<Decimal>,
+}
+
+/// Story 83-4a (AC-2) — une unité de comparaison base × taux.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UniteDeComparaison {
+    /// Le côté de ses lignes `tax` ([`est_cote_impot_prealable`]).
+    pub cote_impot_prealable: bool,
+    /// Les indices (dans la tranche reçue) de ses lignes `tax`, dans l'ordre reçu.
+    pub impots: Vec<usize>,
+    /// Sa base, positive : la base déclarée, ou `|Σ (débit − crédit)|` des lignes
+    /// de base du groupe.
+    pub base: Decimal,
+    /// L'écart admis ([`tolerance_base_par_taux`]).
+    pub tolerance: Decimal,
+}
+
+/// Story 83-4a (AC-2, C-4-14) — les unités de comparaison d'un groupe : **seule
+/// écriture** de la règle de 81-4b, que la saisie et la concordance (par
+/// `avertissements_du_groupe`) et le formulaire (part non déductible) appellent.
+///
+/// - chaque ligne `tax` qui porte une base déclarée forme sa propre unité, de
+///   base la base déclarée, tolérance d'un centime ;
+/// - les autres lignes `tax` forment **une unité par côté** (TVA due, puis impôt
+///   préalable), de base `|Σ (débit − crédit)|` des lignes de base, tolérance
+///   d'un centime par ligne de base.
+///
+/// Un groupe sans ligne `tax` n'a aucune unité (chaque appelant le traite).
+pub fn unites_de_comparaison(lignes: &[LigneDeComparaison]) -> Vec<UniteDeComparaison> {
+    let bases: Vec<&LigneDeComparaison> = lignes.iter().filter(|l| !l.est_impot).collect();
+    let base_des_lignes = montant_des_cotes(bases.iter().map(|l| (l.debit, l.credit)));
+    let mut unites = Vec::new();
+    for (i, l) in lignes.iter().enumerate() {
+        if let (true, Some(base)) = (l.est_impot, l.base_declaree) {
+            unites.push(UniteDeComparaison {
+                cote_impot_prealable: est_cote_impot_prealable(l.role_du_compte),
+                impots: vec![i],
+                base,
+                tolerance: tolerance_base_par_taux(1),
+            });
+        }
+    }
+    for cote in [false, true] {
+        let impots: Vec<usize> = lignes
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                l.est_impot
+                    && l.base_declaree.is_none()
+                    && est_cote_impot_prealable(l.role_du_compte) == cote
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if !impots.is_empty() {
+            unites.push(UniteDeComparaison {
+                cote_impot_prealable: cote,
+                impots,
+                base: base_des_lignes,
+                tolerance: tolerance_base_par_taux(bases.len()),
+            });
+        }
+    }
+    unites
 }
 
 /// Le taux à la date **par juridiction et catégorie** (`None` = aucun taux de la

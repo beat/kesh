@@ -45,9 +45,10 @@ use kesh_core::accounting::vat_chiffres::version_a_la_date;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_form::{
     CHIFFRE_AVOIR, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE, CHIFFRE_CONTRE_PRESTATIONS,
-    CHIFFRE_DEDUCTIONS, CHIFFRE_DIMINUTIONS, CHIFFRE_EXONEREES, CHIFFRE_IMPOT_DU,
-    CHIFFRE_PREALABLE_CHARGES, CHIFFRES_DES_DEDUCTIONS, CodeAvertissementFormulaire,
-    MotifFormulaireIndisponible,
+    CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_DEDUCTIONS, CHIFFRE_DEGREVEMENT_ULTERIEUR,
+    CHIFFRE_DIMINUTIONS, CHIFFRE_EXONEREES, CHIFFRE_IMPOT_DU, CHIFFRE_PREALABLE_CHARGES,
+    CHIFFRE_PREALABLE_INVESTISSEMENTS, CHIFFRE_REDUCTION_DEDUCTION, CHIFFRES_DE_CORRECTION,
+    CHIFFRES_DES_DEDUCTIONS, CodeAvertissementFormulaire, MotifFormulaireIndisponible,
 };
 use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
 use kesh_db::entities::audit_log::Acteur;
@@ -1323,6 +1324,78 @@ async fn la_diminution_d_une_vente_ancienne_au_chiffre_ancien(pool: MySqlPool) {
     );
 }
 
+/// Story 83-4a, décision Q-4a-1 (C-4a-14) — par HTTP : une vente de 2024 dont la
+/// TVA est à l'ancien taux (posée par SQL) est signalée par
+/// `VAT_FORM_RATE_OF_OTHER_PERIOD`, non bloquant, sur sa ligne `tax` ; la
+/// contre-passation en 2024 d'une diminution de 2023 (base au crédit, même taux
+/// ancien, `reverses_entry_id` posé par `reverse`) ne l'est pas. Les deux vont au
+/// chiffre ancien (décision L5) et TVA-0005 tient.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_vente_a_l_ancien_taux_signalee_la_contre_passation_non(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    let a = c.seeded.accounts.clone();
+    taux_2018_2023(&pool, cid).await;
+    inscrire(
+        &pool,
+        cid,
+        d(2020, 1, 1),
+        &[effective_trimestrielle(2023), effective_trimestrielle(2024)],
+    )
+    .await;
+    let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    // Diminution de 2023 au débit, à son taux, puis contre-passée en 2024.
+    let diminution = saisir(
+        &c,
+        ecriture(
+            "2023-11-10",
+            "diminution 2023",
+            json!([
+                { "accountId": a["3000"], "debit": "100.00", "credit": "0", "vat": vat(normal, "base", 1) },
+                { "accountId": c.tva_due, "debit": "7.70", "credit": "0", "vat": vat(normal, "tax", 1) },
+                { "accountId": a["1100"], "debit": "0", "credit": "107.70" },
+            ]),
+        ),
+    )
+    .await;
+    let contre = journal_entries::reverse(
+        &pool,
+        cid,
+        diminution,
+        Acteur::utilisateur(c.seeded.admin_user_id),
+        d(2024, 2, 10),
+    )
+    .await
+    .expect("contre-passation");
+    // Vente de 2024 saisie à tort à 7,7 %.
+    let fausse = poser_sql(
+        &c,
+        d(2024, 2, 12),
+        &[
+            (a["1100"], "200.00", "0", None),
+            (a["3000"], "0", "200.00", Some((normal, "base", 1))),
+            (c.tva_due, "0", "15.40", Some((normal, "tax", 1))),
+        ],
+    )
+    .await;
+    let f = formulaire(&c, 2024, 1).await;
+    invariants(&f);
+    let w = avertissements_de(&f, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert_eq!(w.len(), 1, "{f}");
+    assert_eq!(w[0]["lineId"], json!(fausse[2]));
+    assert_eq!(w[0]["blocking"], json!(false));
+    assert_eq!(w[0]["category"], json!("normal"));
+    assert_eq!(w[0]["expected"], json!("8.10"));
+    assert_eq!(w[0]["found"], json!("7.70"));
+    assert_ne!(w[0]["lineId"], json!(ligne_tax(&f, contre.entry.id)));
+    let ancien = chiffre_de_vente(d(2023, 11, 10), "normal");
+    assert_eq!(
+        par_taux(&f, "suppliesPerRate"),
+        vec![(ancien, dec!(7.7), dec!(300), dec!(23.1))]
+    );
+    assert_eq!(chiffre(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE), dec!(300));
+}
+
 /// Deux acquisitions de catégories `normal` et `reduced` : deux lignes au
 /// chiffre des acquisitions, et `merge_acquisitions` en voit deux taux.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1621,4 +1694,363 @@ async fn le_bras_export_du_service(pool: MySqlPool) {
         .is_err()
     );
     assert_eq!(nombre_de_traces(&pool).await, avant);
+}
+
+// ---------------------------------------------------------------------------
+// Story 83-4a — corrections de l'impôt préalable, part non déductible,
+// acquisition au chiffre de déduction de son code (AC-8, AC-11). Ici plutôt que
+// dans un fichier neuf : le montage de ce fichier sert tel quel, sans copie
+// (choix C-4a-6).
+// ---------------------------------------------------------------------------
+
+/// Une requête de l'administrateur ; rend `(statut, corps)`.
+async fn envoyer(c: &Ctx, methode: reqwest::Method, chemin: &str, corps: Value) -> (u16, Value) {
+    let resp = c
+        .client
+        .request(methode, format!("{}{chemin}", c.base_url))
+        .bearer_auth(&c.admin)
+        .json(&corps)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap();
+    (
+        status,
+        serde_json::from_str(&text).unwrap_or(Value::String(text)),
+    )
+}
+
+/// Une écriture de libellé `description` au jour `date`.
+fn ecriture(date: &str, description: &str, lignes: Value) -> Value {
+    json!({ "entryDate": date, "journal": "OD", "description": description, "lines": lignes })
+}
+
+/// Une ligne de TVA à base déclarée sur le compte `compte`.
+fn tva_declaree(compte: i64, x: i64, (debit, credit): (&str, &str), base: &str) -> Value {
+    json!({ "accountId": compte, "debit": debit, "credit": credit,
+        "vat": { "codeId": x, "role": "tax", "group": 1, "baseAmount": base } })
+}
+
+/// Les avertissements d'un code.
+fn avertissements_de(f: &Value, code: CodeAvertissementFormulaire) -> Vec<&Value> {
+    f["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == code.as_str())
+        .collect()
+}
+
+/// L'identifiant de la ligne `tax` d'une écriture listée par le formulaire.
+fn ligne_tax(f: &Value, entry_id: i64) -> i64 {
+    f["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["entryId"] == entry_id && l["vatRole"] == "tax")
+        .and_then(|l| l["lineId"].as_i64())
+        .expect("ligne de TVA listée")
+}
+
+/// AC-1 : Σ des montants de `corrections` = chacun des trois chiffres de correction.
+fn invariant_des_corrections(f: &Value) {
+    for b in CHIFFRES_DE_CORRECTION {
+        let s: Decimal = f["corrections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["box"] == json!(b))
+            .map(|x| dec_de(&x["amount"]))
+            .sum();
+        assert_eq!(s, chiffre(f, b), "Σ corrections ≠ {b} — {f}");
+    }
+}
+
+/// AC-8 — par HTTP : un code d'achat à 50 % créé par l'API, scindé et non scindé ;
+/// les trois corrections et leur motif ; une contre-passation de la correction ;
+/// un code `DE` à 50 % sans effet ; la part du code changée après coup (limite
+/// C-4-13) ; clé d'API et rôle Consultation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn corrections_et_part_non_deductible_par_http(pool: MySqlPool) {
+    use reqwest::Method;
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
+    let a = &c.seeded.accounts;
+
+    let corps_achat = |deductible: &str, version: Option<i64>| {
+        let mut b = json!({ "code": "ACH50", "label": "Achat partiellement déductible",
+            "kind": "purchase", "formBox": CHIFFRE_PREALABLE_CHARGES, "rateCategory": "normal",
+            "methods": ["effective"], "deductiblePct": deductible });
+        if let Some(v) = version {
+            b["version"] = json!(v);
+            b["active"] = json!(true);
+        }
+        b
+    };
+    let (s, achat) = envoyer(
+        &c,
+        Method::POST,
+        "/api/v1/vat-codes",
+        corps_achat("50", None),
+    )
+    .await;
+    assert_eq!(s, 201, "{achat}");
+    let x = achat["id"].as_i64().unwrap();
+    let c415 = code(
+        &pool,
+        cid,
+        ("C415", "CH"),
+        "correction",
+        Some(CHIFFRE_CORRECTION_PREALABLE as i16),
+        Some("normal"),
+    )
+    .await;
+    let c410 = code(
+        &pool,
+        cid,
+        ("C410", "CH"),
+        "correction",
+        Some(CHIFFRE_DEGREVEMENT_ULTERIEUR as i16),
+        None,
+    )
+    .await;
+    let c420 = code(
+        &pool,
+        cid,
+        ("C420", "CH"),
+        "correction",
+        Some(CHIFFRE_REDUCTION_DEDUCTION as i16),
+        None,
+    )
+    .await;
+
+    // Achat scindé (part non déductible sans code sur la charge), puis non scindé.
+    saisir(&c, ecriture("2025-05-02", "achat scindé", json!([
+        { "accountId": a["4000"], "debit": "1000.00", "credit": "0", "vat": vat(x, "base", 1) },
+        { "accountId": c.impot_prealable, "debit": "40.50", "credit": "0", "vat": vat(x, "tax", 1) },
+        { "accountId": a["4000"], "debit": "40.50", "credit": "0" },
+        { "accountId": a["2000"], "debit": "0", "credit": "1081.00" },
+    ]))).await;
+    let non_scinde = saisir(&c, ecriture("2025-05-03", "achat non scindé", json!([
+        { "accountId": a["4000"], "debit": "1000.00", "credit": "0", "vat": vat(x, "base", 1) },
+        { "accountId": c.impot_prealable, "debit": "81.00", "credit": "0", "vat": vat(x, "tax", 1) },
+        { "accountId": a["2000"], "debit": "0", "credit": "1081.00" },
+    ]))).await;
+    // Les trois corrections, contreparties sans code.
+    let motif = "Part privée du véhicule, art. 31 LTVA";
+    let part_privee = saisir(
+        &c,
+        ecriture(
+            "2025-05-10",
+            motif,
+            json!([
+                tva_declaree(c.impot_prealable, c415, ("0", "8.10"), "100.00"),
+                { "accountId": a["4000"], "debit": "8.10", "credit": "0" },
+            ]),
+        ),
+    )
+    .await;
+    saisir(
+        &c,
+        ecriture(
+            "2025-05-11",
+            "Dégrèvement ultérieur",
+            json!([
+                tva_declaree(c.impot_prealable, c410, ("5.00", "0"), "61.73"),
+                { "accountId": a["2000"], "debit": "0", "credit": "5.00" },
+            ]),
+        ),
+    )
+    .await;
+    saisir(
+        &c,
+        ecriture(
+            "2025-05-12",
+            "Subvention reçue",
+            json!([
+                tva_declaree(c.impot_prealable, c420, ("0", "2.00"), "24.69"),
+                { "accountId": a["4000"], "debit": "2.00", "credit": "0" },
+            ]),
+        ),
+    )
+    .await;
+    // Un code `DE` à 50 %, posé par SQL avec une ligne de base (fixture).
+    let de = code(
+        &pool,
+        cid,
+        ("DE50", "DE"),
+        "purchase",
+        Some(CHIFFRE_PREALABLE_CHARGES as i16),
+        Some("normal"),
+    )
+    .await;
+    sqlx::query("UPDATE vat_codes SET deductible_pct = 50 WHERE id = ?")
+        .bind(de)
+        .execute(&pool)
+        .await
+        .unwrap();
+    poser_sql(
+        &c,
+        d(2025, 5, 20),
+        &[
+            (a["4000"], "500.00", "0", Some((de, "base", 1))),
+            // Une ligne `tax` `DE` non scindée (8,1 % de 500 déduits en entier sur
+            // un code à 50 %) : si le code `DE` fuyait, elle lèverait
+            // `NON_DEDUCTIBLE_NOT_SPLIT` ; sonde de la revue de code P1 (L6).
+            (c.impot_prealable, "40.50", "0", Some((de, "tax", 1))),
+            (a["2000"], "0", "540.50", None),
+        ],
+    )
+    .await;
+
+    let f = formulaire(&c, 2025, 2).await;
+    invariant_des_corrections(&f);
+    assert_eq!(chiffre(&f, CHIFFRE_CORRECTION_PREALABLE), dec!(8.10));
+    let corrections = f["corrections"].as_array().unwrap();
+    assert_eq!(corrections.len(), 3, "{f}");
+    let pp = corrections
+        .iter()
+        .find(|x| x["entryId"] == part_privee)
+        .unwrap();
+    assert_eq!(pp["reason"], motif);
+    assert_eq!(pp["box"], json!(CHIFFRE_CORRECTION_PREALABLE));
+    assert_eq!(pp["vatCodeId"], c415);
+    // Part non déductible : une entrée (le code `DE` n'y est pas).
+    let nd = f["nonDeductible"].as_array().unwrap();
+    assert_eq!(nd.len(), 1, "{f}");
+    assert_eq!(nd[0]["vatCodeId"], x);
+    assert_eq!(
+        dec_de(&nd[0]["rate"]),
+        dec!(8.1),
+        "le taux d'un code d'achat est lu"
+    );
+    assert_eq!(dec_de(&nd[0]["deductiblePct"]), dec!(50));
+    assert_eq!(dec_de(&nd[0]["base"]), dec!(2000));
+    assert_eq!(dec_de(&nd[0]["expectedDeductible"]), dec!(81));
+    assert_eq!(dec_de(&nd[0]["expectedNonDeductible"]), dec!(81));
+    assert_eq!(dec_de(&nd[0]["deductedTax"]), dec!(121.50));
+    let w = avertissements_de(&f, CodeAvertissementFormulaire::NonDeductibleNotSplit);
+    assert_eq!(w.len(), 1, "{f}");
+    assert_eq!(w[0]["lineId"], ligne_tax(&f, non_scinde));
+    assert_eq!(
+        (w[0]["expected"].as_str(), w[0]["found"].as_str()),
+        (Some("40.50"), Some("81.00"))
+    );
+    assert_eq!(w[0]["blocking"], false);
+    assert!(
+        f["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|w| w["blocking"] == false),
+        "{f}"
+    );
+    let figures_avant = f["figures"].clone();
+
+    // Contre-passation de la part privée en août : 415 négatif au 3e trimestre.
+    saisir(
+        &c,
+        ecriture(
+            "2025-08-05",
+            "Contre-passation de la part privée",
+            json!([
+                tva_declaree(c.impot_prealable, c415, ("8.10", "0"), "100.00"),
+                { "accountId": a["4000"], "debit": "0", "credit": "8.10" },
+            ]),
+        ),
+    )
+    .await;
+    let t3 = formulaire(&c, 2025, 3).await;
+    invariant_des_corrections(&t3);
+    assert_eq!(chiffre(&t3, CHIFFRE_CORRECTION_PREALABLE), dec!(-8.10));
+    let w = avertissements_de(&t3, CodeAvertissementFormulaire::CorrectionNegative);
+    assert_eq!(w.len(), 1, "{t3}");
+    assert_eq!(w[0]["box"], json!(CHIFFRE_CORRECTION_PREALABLE));
+    assert!(
+        avertissements_de(
+            &formulaire(&c, 2025, 2).await,
+            CodeAvertissementFormulaire::CorrectionNegative
+        )
+        .is_empty()
+    );
+
+    // La part du code passée à 80 % après coup : l'information suit, aucun chiffre ne bouge.
+    let version = achat["version"].as_i64().unwrap();
+    let (s, b) = envoyer(
+        &c,
+        Method::PUT,
+        &format!("/api/v1/vat-codes/{x}"),
+        corps_achat("80", Some(version)),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let f = formulaire(&c, 2025, 2).await;
+    assert_eq!(f["figures"], figures_avant);
+    let nd = &f["nonDeductible"][0];
+    assert_eq!(dec_de(&nd["deductiblePct"]), dec!(80));
+    assert_eq!(dec_de(&nd["expectedDeductible"]), dec!(129.60));
+
+    // Clé d'API et rôle Consultation lisent les champs neufs.
+    let (_, jeton) =
+        common::create_key_via_http(&c.client, &c.base_url, &c.admin, "lecture", "read").await;
+    let consult = users::create(
+        &pool,
+        NewUser {
+            username: "consultation".into(),
+            password_hash: kesh_api::auth::password::hash_password("password123").unwrap(),
+            role: Role::Consultation,
+            active: true,
+            company_id: cid,
+            email: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    for bearer in [jeton, forge_jwt(consult, "Consultation", cid)] {
+        let (s, b) = get_avec(&c, &c.base_url, &bearer, "/api/v1/vat-periods/2025/2/form").await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(b["corrections"].as_array().unwrap().len(), 3);
+        assert_eq!(b["nonDeductible"].as_array().unwrap().len(), 1);
+    }
+}
+
+/// AC-11 — une acquisition saisie avec le code de la famille « investissements »
+/// du jeu (retrouvé par genre, chiffre de déduction 405, catégorie `normal`,
+/// juridiction `CH`) porte son impôt préalable au 405 et sa dette au 38x de la date.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_acquisition_au_chiffre_de_deduction_de_son_code(pool: MySqlPool) {
+    use reqwest::Method;
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
+    let (s, r) = envoyer(&c, Method::POST, "/api/v1/vat-codes/swiss-set", json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, liste) = get(&c, "/api/v1/vat-codes?date=2025-05-02").await;
+    assert_eq!(s, 200, "{liste}");
+    let famille = liste
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| {
+            x["kind"] == "acquisition"
+                && x["formBox"] == json!(CHIFFRE_PREALABLE_INVESTISSEMENTS)
+                && x["rateCategory"] == "normal"
+                && x["jurisdiction"] == "CH"
+        })
+        .expect("famille « investissements » du jeu");
+    let x = famille["id"].as_i64().unwrap();
+    saisir(&c, acquisition(&c, "2025-05-02", x, "8.10")).await;
+    let f = formulaire(&c, 2025, 2).await;
+    invariant_des_corrections(&f);
+    assert_eq!(chiffre(&f, CHIFFRE_PREALABLE_INVESTISSEMENTS), dec!(8.10));
+    assert_eq!(chiffre(&f, CHIFFRE_PREALABLE_CHARGES), dec!(0));
+    let dette = chiffre_d_acquisition(d(2025, 5, 2));
+    assert_eq!(
+        par_taux(&f, "acquisitions"),
+        vec![(dette, dec!(8.1), dec!(100), dec!(8.10))]
+    );
+    assert!(f["warnings"].as_array().unwrap().is_empty(), "{f}");
 }

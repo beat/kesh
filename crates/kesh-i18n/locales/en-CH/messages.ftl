@@ -4837,7 +4837,8 @@ layout-role-consultation = Read-only
 
 ## Story tva1-1a (Epic TVA-1, #394) — VAT codes: labels of the Swiss set,
 ## 2018-2023 rates, audit log, API refusals.
-## Story 81-1c — the final set of twenty-seven readable codes: name and description.
+## Story 81-1c — the final set of readable codes: name and description.
+## Story 83-4a — twenty-nine codes: two families of acquisition tax (APSETRM*, APSETRI*).
 vat-code-std-tva = Sales at the standard rate
 vat-code-std-tva-description = Supplies of goods and services at the standard rate
 vat-code-std-tvared = Sales at the reduced rate
@@ -4864,10 +4865,14 @@ vat-code-std-exclu = Excluded supply without option
 vat-code-std-exclu-description = Excluded supplies without option (art. 21 VAT Act)
 vat-code-std-divers = Other deductions from turnover
 vat-code-std-divers-description = Other deductions from turnover
-vat-code-std-apsetr = Acquisition tax, standard rate
-vat-code-std-apsetr-description = Services acquired from abroad (art. 45 VAT Act), standard rate
-vat-code-std-apsetrred = Acquisition tax, reduced rate
-vat-code-std-apsetrred-description = Services acquired from abroad (art. 45 VAT Act), reduced rate
+vat-code-std-apsetrm = Acquisition tax, expenses, standard rate
+vat-code-std-apsetrm-description = Services acquired from abroad (art. 45 VAT Act), standard rate; input tax deducted on materials and services (box 400)
+vat-code-std-apsetrmred = Acquisition tax, expenses, reduced rate
+vat-code-std-apsetrmred-description = Services acquired from abroad (art. 45 VAT Act), reduced rate; input tax deducted on materials and services (box 400)
+vat-code-std-apsetri = Acquisition tax, investments, standard rate
+vat-code-std-apsetri-description = Services acquired from abroad (art. 45 VAT Act), standard rate; input tax deducted on investments and other operating costs (box 405)
+vat-code-std-apsetrired = Acquisition tax, investments, reduced rate
+vat-code-std-apsetrired-description = Services acquired from abroad (art. 45 VAT Act), reduced rate; input tax deducted on investments and other operating costs (box 405)
 vat-code-std-ipm = Input tax — materials and services
 vat-code-std-ipm-description = Materials and services, standard rate
 vat-code-std-ipmred = Input tax — materials and services (reduced rate)
@@ -5307,3 +5312,12 @@ vat-form-warning-box-unresolved = Form box not resolved
 vat-form-warning-rate-missing-at-date = No rate of the category on the line’s date
 vat-form-warning-tax-on-untaxed-code = VAT line on a code without tax
 vat-form-warning-line-outside-registration = VAT line on a day not registered
+
+# Story 83-4a (Epic 83) — box of an acquisition (debt at the date, deduction in box 400 or 405);
+# titles without variables of the two warnings on input-tax corrections.
+vat-form-warning-non-deductible-not-split = Input tax deducted beyond the deductible share
+vat-form-warning-correction-negative = Input-tax correction box negative
+# Story 83-4a (decision Q-4a-1) — VAT at the rate of another period than the line's date.
+vat-form-warning-rate-of-other-period = VAT at the rate of a period other than the entry date
+vat-codes-form-box-acquisition = { $box } today, deduction in box { $deduction }
+vat-codes-form-box-acquisition-by-rate = box derived from the rate at the date, deduction in box { $deduction }

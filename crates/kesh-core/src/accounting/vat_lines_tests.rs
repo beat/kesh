@@ -59,6 +59,7 @@ fn code(kind: VatCodeKind, cat: Option<&str>, methods: MethodSet, active: bool) 
         methods,
         active,
         deductible_pct: dec!(100),
+        form_box: None,
     }
 }
 
@@ -191,6 +192,7 @@ fn proposer(
         article,
         defaut,
         equivalences: eqs,
+        acquisitions: &[],
         statut,
     })
 }
@@ -199,6 +201,7 @@ fn propose(id: i64, source: SourceProposition) -> Proposition {
     Proposition {
         code_id: Some(id),
         source: Some(source),
+        acquisition: None,
     }
 }
 
@@ -325,6 +328,162 @@ fn exige_l_assujettissement_suit_le_rang_3() {
     }
     assert!(!hors_champ().exige_l_assujettissement());
     assert!(!code(VatCodeKind::Sale, None, MethodSet::ALL, true).exige_l_assujettissement());
+}
+
+// ---------------------------------------------------------------------------
+// Story 83-4a (AC-15) — la famille d'acquisition proposée à côté du code
+// ---------------------------------------------------------------------------
+
+/// Un code d'achat ou d'acquisition `CH`, valide pour les trois méthodes, de
+/// chiffre `fb` et de catégorie `cat`.
+fn chiffre(kind: VatCodeKind, fb: Option<u16>, cat: &str) -> CodeLu {
+    CodeLu {
+        form_box: fb,
+        ..code(kind, Some(cat), MethodSet::ALL, true)
+    }
+}
+
+/// Les quatre acquisitions du jeu (identifiants 11 à 14), retrouvées par la
+/// règle seule (chiffre de déduction, catégorie) : les noms ne sont que des
+/// étiquettes de fixture.
+fn quatre_acquisitions() -> Vec<(i64, String, CodeLu)> {
+    use VatCodeKind::Acquisition as A;
+    vec![
+        (11, "APSETRM".into(), chiffre(A, Some(400), "normal")),
+        (12, "APSETRMRED".into(), chiffre(A, Some(400), "reduced")),
+        (13, "APSETRI".into(), chiffre(A, Some(405), "normal")),
+        (14, "APSETRIRED".into(), chiffre(A, Some(405), "reduced")),
+    ]
+}
+
+fn proposer_avec(
+    defaut: &CodeLu,
+    eqs: &[(VatMethod, i64, CodeLu)],
+    acquisitions: &[(i64, String, CodeLu)],
+    statut: &StatutTva,
+) -> Proposition {
+    proposer_code(EntreeProposition {
+        saisi: None,
+        article: None,
+        defaut: Some((1, defaut)),
+        equivalences: eqs,
+        acquisitions,
+        statut,
+    })
+}
+
+#[test]
+fn compte_en_charges_propose_la_famille_charges() {
+    let ipm = chiffre(VatCodeKind::Purchase, Some(400), "normal");
+    let ipmred = chiffre(VatCodeKind::Purchase, Some(400), "reduced");
+    let ipi = chiffre(VatCodeKind::Purchase, Some(405), "normal");
+    let acq = quatre_acquisitions();
+    for (defaut, attendu) in [(&ipm, 11), (&ipmred, 12), (&ipi, 13)] {
+        let p = proposer_avec(defaut, &[], &acq, &effective());
+        assert_eq!(p.code_id, Some(1), "le code proposé reste celui du compte");
+        assert_eq!(p.acquisition, Some(attendu));
+    }
+}
+
+#[test]
+fn acquisition_inactive_ou_non_valide_n_est_pas_proposee() {
+    let ipi = chiffre(VatCodeKind::Purchase, Some(405), "normal");
+    let mut acq = quatre_acquisitions();
+    acq[2].2.active = false;
+    assert_eq!(
+        proposer_avec(&ipi, &[], &acq, &effective()).acquisition,
+        None
+    );
+    let mut acq = quatre_acquisitions();
+    acq[2].2.methods = TDFN;
+    assert_eq!(
+        proposer_avec(&ipi, &[], &acq, &effective()).acquisition,
+        None
+    );
+    // Une acquisition d'une autre juridiction n'est jamais proposée.
+    let mut acq = quatre_acquisitions();
+    acq[2].2.jurisdiction = de();
+    assert_eq!(
+        proposer_avec(&ipi, &[], &acq, &effective()).acquisition,
+        None
+    );
+}
+
+#[test]
+fn compte_de_vente_ou_non_assujetti_sans_acquisition() {
+    let acq = quatre_acquisitions();
+    let mut v = vente();
+    v.methods = MethodSet::ALL;
+    let p = proposer_avec(&v, &[], &acq, &effective());
+    assert_eq!(p.code_id, Some(1));
+    assert_eq!(p.acquisition, None);
+    let ipm = chiffre(VatCodeKind::Purchase, Some(400), "normal");
+    let p = proposer_avec(
+        &ipm,
+        &[],
+        &acq,
+        &non_assujetti(MotifNonAssujetti::HorsInscription),
+    );
+    assert_eq!(p, Proposition::AUCUNE);
+    // Un code d'achat d'une autre juridiction ne propose rien.
+    let mut ipm_de = ipm.clone();
+    ipm_de.jurisdiction = de();
+    assert_eq!(
+        proposer_avec(&ipm_de, &[], &acq, &effective()).acquisition,
+        None
+    );
+}
+
+#[test]
+fn deux_candidats_le_plus_petit_par_code() {
+    let ipm = chiffre(VatCodeKind::Purchase, Some(400), "normal");
+    let mut acq = quatre_acquisitions();
+    acq.push((
+        9,
+        "AAUTRE".into(),
+        chiffre(VatCodeKind::Acquisition, Some(400), "normal"),
+    ));
+    assert_eq!(
+        proposer_avec(&ipm, &[], &acq, &effective()).acquisition,
+        Some(9)
+    );
+}
+
+#[test]
+fn acquisition_anterieure_sans_chiffre_vaut_la_constante() {
+    // Un code antérieur sans chiffre déduit au 400 (repli de 83-1a) : il répond
+    // à un compte en IPM, jamais à un compte en IPI.
+    let acq = vec![(
+        21,
+        "ANCIEN".to_string(),
+        chiffre(VatCodeKind::Acquisition, None, "normal"),
+    )];
+    let ipm = chiffre(VatCodeKind::Purchase, Some(400), "normal");
+    let ipi = chiffre(VatCodeKind::Purchase, Some(405), "normal");
+    assert_eq!(
+        proposer_avec(&ipm, &[], &acq, &effective()).acquisition,
+        Some(21)
+    );
+    assert_eq!(
+        proposer_avec(&ipi, &[], &acq, &effective()).acquisition,
+        None
+    );
+}
+
+#[test]
+fn l_equivalence_d_achat_propose_aussi_sa_famille() {
+    let inactif = CodeLu {
+        active: false,
+        ..chiffre(VatCodeKind::Purchase, Some(400), "normal")
+    };
+    let eqs = [(
+        VatMethod::Effective,
+        5,
+        chiffre(VatCodeKind::Purchase, Some(405), "reduced"),
+    )];
+    let p = proposer_avec(&inactif, &eqs, &quatre_acquisitions(), &effective());
+    assert_eq!(p.code_id, Some(5));
+    assert_eq!(p.acquisition, Some(14));
 }
 
 // ---------------------------------------------------------------------------
@@ -1383,6 +1542,117 @@ fn le_rang_6_bis_entre_6_et_7() {
         refus(controler(&l, &effective(), &c)).code,
         CodeRefusTva::TaxLineJurisdictionMismatch
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 83-4a (AC-2, AC-4) — unités de comparaison et tolérance, extraites
+// ---------------------------------------------------------------------------
+
+/// Une ligne vue par `unites_de_comparaison`.
+fn vue(
+    debit: Decimal,
+    credit: Decimal,
+    role: Option<AccountRole>,
+    est_impot: bool,
+    base: Option<Decimal>,
+) -> LigneDeComparaison {
+    LigneDeComparaison {
+        debit,
+        credit,
+        role_du_compte: role,
+        est_impot,
+        base_declaree: base,
+    }
+}
+
+const PREALABLE: Option<AccountRole> = Some(AccountRole::VatRecoverable);
+const DUE: Option<AccountRole> = Some(AccountRole::VatPayable);
+
+#[test]
+fn tolerance_un_centime_par_base_au_moins_un() {
+    assert_eq!(tolerance_base_par_taux(0), dec!(0.01));
+    assert_eq!(tolerance_base_par_taux(1), dec!(0.01));
+    assert_eq!(tolerance_base_par_taux(2), dec!(0.02));
+}
+
+#[test]
+fn unites_une_base_une_tva_et_deux_bases_une_tva() {
+    let u = unites_de_comparaison(&[
+        vue(dec!(100), dec!(0), None, false, None),
+        vue(dec!(8.10), dec!(0), PREALABLE, true, None),
+    ]);
+    assert_eq!(
+        u,
+        vec![UniteDeComparaison {
+            cote_impot_prealable: true,
+            impots: vec![1],
+            base: dec!(100),
+            tolerance: dec!(0.01),
+        }]
+    );
+    let u = unites_de_comparaison(&[
+        vue(dec!(60), dec!(0), None, false, None),
+        vue(dec!(40), dec!(0), None, false, None),
+        vue(dec!(8.10), dec!(0), PREALABLE, true, None),
+    ]);
+    assert_eq!(u.len(), 1);
+    assert_eq!((u[0].base, u[0].tolerance), (dec!(100), dec!(0.02)));
+}
+
+#[test]
+fn unites_base_declaree_seule_et_groupe_sans_tva() {
+    let u = unites_de_comparaison(&[vue(dec!(8.10), dec!(0), PREALABLE, true, Some(dec!(100)))]);
+    assert_eq!(
+        u,
+        vec![UniteDeComparaison {
+            cote_impot_prealable: true,
+            impots: vec![0],
+            base: dec!(100),
+            tolerance: dec!(0.01),
+        }]
+    );
+    assert!(unites_de_comparaison(&[vue(dec!(100), dec!(0), None, false, None)]).is_empty());
+}
+
+#[test]
+fn unites_contre_passation_base_en_valeur_absolue() {
+    let u = unites_de_comparaison(&[
+        vue(dec!(0), dec!(100), None, false, None),
+        vue(dec!(0), dec!(8.10), PREALABLE, true, None),
+    ]);
+    assert_eq!(u.len(), 1);
+    assert_eq!(u[0].base, dec!(100));
+}
+
+#[test]
+fn unites_d_une_acquisition_cote_par_cote() {
+    // Deux lignes `tax` sans base : une unité par côté, chacune à sa base déclarée.
+    let u = unites_de_comparaison(&[
+        vue(dec!(0), dec!(81), DUE, true, Some(dec!(1000))),
+        vue(dec!(81), dec!(0), PREALABLE, true, Some(dec!(1000))),
+    ]);
+    assert_eq!(
+        u.iter()
+            .map(|x| (x.cote_impot_prealable, x.impots.clone()))
+            .collect::<Vec<_>>(),
+        vec![(false, vec![0]), (true, vec![1])]
+    );
+    // Ligne de base, ligne due à base déclarée, ligne d'impôt préalable : la base de
+    // l'impôt préalable est celle des lignes de base, comptée une fois.
+    let u = unites_de_comparaison(&[
+        vue(dec!(1000), dec!(0), None, false, None),
+        vue(dec!(0), dec!(81), DUE, true, Some(dec!(1000))),
+        vue(dec!(81), dec!(0), PREALABLE, true, None),
+    ]);
+    let prealable: Vec<_> = u.iter().filter(|x| x.cote_impot_prealable).collect();
+    assert_eq!(prealable.len(), 1);
+    assert_eq!(
+        (prealable[0].base, prealable[0].impots.clone()),
+        (dec!(1000), vec![2])
+    );
+    // Sans ligne d'impôt préalable : aucune unité de ce côté.
+    let u = unites_de_comparaison(&[vue(dec!(0), dec!(81), DUE, true, Some(dec!(1000)))]);
+    assert!(u.iter().all(|x| !x.cote_impot_prealable));
 }
 
 /// AC-7.2 — l'assujettissement suisse ne juge pas un code étranger.

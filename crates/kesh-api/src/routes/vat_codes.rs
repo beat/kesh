@@ -541,6 +541,10 @@ pub struct ProposalResponse {
     pub source: Option<&'static str>,
     /// La méthode de l'année de la date, `null` hors assujettissement.
     pub method: Option<&'static str>,
+    /// Story 83-4a (AC-15) — le code d'acquisition de la famille du code proposé
+    /// (même chiffre de déduction, même catégorie), que l'écran met en tête du
+    /// groupe des acquisitions ; `null` sinon. Champ additif.
+    pub acquisition_code_id: Option<i64>,
 }
 
 /// `GET /api/v1/vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` — le code TVA
@@ -583,6 +587,7 @@ pub async fn get_vat_code_proposal(
             StatutTva::Assujetti { reglage, .. } => Some(reglage.method.as_str()),
             StatutTva::NonAssujetti { .. } => None,
         },
+        acquisition_code_id: proposition.acquisition,
     }))
 }
 
@@ -1020,8 +1025,9 @@ mod tests {
         assert!(m.starts_with("formBox :"), "{m}");
         let (_, regle) = analyser(&b, Regles::Differees).unwrap();
         let m = message(regle.expect("règle différée"));
+        // Story 83-4a (AC-12) : une acquisition à 383 rend `FormBoxNotAllowed`.
         assert!(
-            m.starts_with("formBox :") && m.contains("se déduit du taux"),
+            m.starts_with("formBox :") && m.contains("n'est pas admis"),
             "{m}"
         );
         let forme = VatCodeBody {

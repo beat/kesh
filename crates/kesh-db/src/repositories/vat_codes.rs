@@ -22,7 +22,9 @@ use std::collections::HashSet;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
-use kesh_core::accounting::vat_codes::{JEU_SUISSE, TAUX_SUISSES_2018_2023, VatMethod};
+use kesh_core::accounting::vat_codes::{
+    CODES_RETIRES_DU_JEU, JEU_SUISSE, TAUX_SUISSES_2018_2023, VatCodeKind, VatMethod,
+};
 use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
@@ -128,6 +130,25 @@ pub async fn find_by_id_for_company(
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Story 83-4a (AC-15) — les codes d'acquisition **actifs** d'une société,
+/// triés par `id`, lus par la proposition (la famille d'une acquisition se
+/// choisit en `kesh-core`, par chiffre de déduction et catégorie). Lecture non
+/// verrouillante, dans la transaction de l'appelant.
+pub async fn active_acquisitions_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+) -> Result<Vec<VatCode>, DbError> {
+    sqlx::query_as::<_, VatCode>(&format!(
+        "SELECT {VAT_CODE_COLS} FROM vat_codes \
+         WHERE company_id = ? AND kind = ? AND active = TRUE ORDER BY id"
+    ))
+    .bind(company_id)
+    .bind(VatCodeKind::Acquisition.as_str())
+    .fetch_all(&mut **tx)
     .await
     .map_err(map_db_error)
 }
@@ -401,15 +422,21 @@ pub struct RateRef {
 pub struct SwissSetReport {
     pub codes_installed: Vec<String>,
     pub codes_skipped: Vec<String>,
+    /// Story 83-4a (AC-14) — les anciens codes de `CODES_RETIRES_DU_JEU`
+    /// retirés (chiffre posé, désactivés) ; vide d'ordinaire.
+    pub codes_retired: Vec<String>,
     pub rates_installed: Vec<RateRef>,
     pub rates_skipped: Vec<(RateRef, RateSkipReason)>,
 }
 
 impl SwissSetReport {
-    /// `true` si l'installation a inséré au moins un code ou un taux — seul cas où
-    /// elle s'inscrit au journal d'audit (choix C-1-19).
+    /// `true` si l'installation a inséré au moins un code ou un taux, ou retiré un
+    /// ancien code (Story 83-4a) — seul cas où elle s'inscrit au journal d'audit
+    /// (choix C-1-19).
     pub fn installed_anything(&self) -> bool {
-        !self.codes_installed.is_empty() || !self.rates_installed.is_empty()
+        !self.codes_installed.is_empty()
+            || !self.rates_installed.is_empty()
+            || !self.codes_retired.is_empty()
     }
 
     /// Le compte rendu en JSON, clés en `snake_case` (détail de l'entrée d'audit)
@@ -435,6 +462,10 @@ impl SwissSetReport {
         o.insert(
             k("codes_skipped", "codesSkipped").into(),
             self.codes_skipped.clone().into(),
+        );
+        o.insert(
+            k("codes_retired", "codesRetired").into(),
+            self.codes_retired.clone().into(),
         );
         o.insert(
             k("rates_installed", "ratesInstalled").into(),
@@ -463,11 +494,11 @@ impl SwissSetReport {
 /// Installe le jeu suisse (AC-8) dans la transaction de l'appelant : les codes de
 /// [`JEU_SUISSE`] absents, puis les taux de [`TAUX_SUISSES_2018_2023`] absents.
 ///
-/// Story 81-1c (AC-11) : le jeu est le **jeu définitif** de vingt-sept codes
-/// lisibles ; un code déjà présent est ignoré, **rien n'est renommé, fusionné ni
-/// supprimé** (une base qui porte l'ancien jeu de 81-1a reçoit les vingt-sept
-/// codes à côté des anciens ; aucune version publiée ne l'a livré, choix C-0-11).
-/// Codes et taux sont installés en `CH`.
+/// Story 81-1c (AC-11) : le jeu est le **jeu définitif** de codes lisibles
+/// (vingt-neuf depuis la Story 83-4a) ; un code déjà présent est ignoré, **rien
+/// n'est renommé, fusionné ni supprimé** (une base qui porte l'ancien jeu de
+/// 81-1a reçoit les codes du jeu à côté des anciens ; aucune version publiée ne
+/// l'a livré, choix C-0-11). Codes et taux sont installés en `CH`.
 ///
 /// - prend **lui-même** le verrou de société (sans effet s'il est déjà tenu) ;
 /// - l'absence d'un code se décide **par la base** (collation : un `tva` saisi
@@ -475,7 +506,13 @@ impl SwissSetReport {
 /// - `INSERT` **simple**, jamais `INSERT IGNORE` (qui changerait un refus de
 ///   `CHECK` ou de clé étrangère en avertissement) : une erreur remonte et
 ///   annule la transaction ;
-/// - ne modifie **aucun** code ni taux existant ;
+/// - ne modifie **aucun** code ni taux existant, **à une exception près**,
+///   bornée à `CODES_RETIRES_DU_JEU` (Story 83-4a, AC-14) : un ancien code de
+///   cette liste présent dans la forme qu'installait la Story 81-1c (genre
+///   `acquisition`, `CH`, aucun chiffre) reçoit le chiffre de déduction de son
+///   remplaçant (l'effet qu'il avait déjà : aucun chiffre passé ne bouge), est
+///   désactivé et voit sa `version` incrémentée ; ses lignes restent intactes.
+///   Un code de même nom d'une autre forme n'est pas touché ;
 /// - un taux n'est pas inséré si la clé `(company_id, jurisdiction, rate,
 ///   valid_from)` est prise
 ///   (`exists`, contrôlé en premier) ou si un taux **actif** de sa catégorie
@@ -507,6 +544,37 @@ pub async fn install_swiss_set_in_tx(
         };
         create_in_tx(tx, company_id, &f).await?;
         report.codes_installed.push(c.code.to_string());
+    }
+
+    // Story 83-4a (AC-14) : les anciens codes retirés du jeu.
+    for (ancien, remplacant) in CODES_RETIRES_DU_JEU {
+        let chiffre = JEU_SUISSE
+            .iter()
+            .find(|c| c.code == *remplacant)
+            .and_then(|c| c.form_box)
+            .and_then(|b| i16::try_from(b).ok())
+            .ok_or_else(|| {
+                DbError::Invariant(format!(
+                    "remplaçant {remplacant} de {ancien} absent du jeu ou sans chiffre"
+                ))
+            })?;
+        let modifies = sqlx::query(
+            "UPDATE vat_codes SET form_box = ?, active = FALSE, version = version + 1 \
+             WHERE company_id = ? AND code = ? AND kind = ? AND jurisdiction = ? \
+             AND form_box IS NULL",
+        )
+        .bind(chiffre)
+        .bind(company_id)
+        .bind(*ancien)
+        .bind(VatCodeKind::Acquisition.as_str())
+        .bind(Juridiction::CH.as_str())
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .rows_affected();
+        if modifies > 0 {
+            report.codes_retired.push(ancien.to_string());
+        }
     }
 
     for t in TAUX_SUISSES_2018_2023 {

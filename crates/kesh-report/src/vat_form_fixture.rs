@@ -174,6 +174,9 @@ pub(crate) fn formulaire_depuis_les_lignes(
         },
         lines,
         warnings,
+        // Story 83-4a : champs d'information, sans effet sur le PDF ni le CSV.
+        corrections: Vec::new(),
+        non_deductible: Vec::new(),
     }
 }
 

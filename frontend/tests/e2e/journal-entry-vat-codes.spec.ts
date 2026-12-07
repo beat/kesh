@@ -257,6 +257,33 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await expect(champsCompte(page).nth(1)).toHaveValue(new RegExp(`^${impotPrealable.number}`));
 	await enregistrer(page);
 
+	// 3 bis. Story 83-4a (AC-15, revue de code P1, M2) : un compte de charge au défaut `IPM`
+	//    (déduction au 400) : la famille `APSETRM` se met en tête du groupe des acquisitions
+	//    (l'ordre reçu s'ouvre sur `APSETRI`), sans que rien soit choisi.
+	const ctxFamille = await authedApiContext(page);
+	let chargeIpm: Compte;
+	try {
+		const codes = (await (await ctxFamille.get('/api/v1/vat-codes')).json()) as { id: number; code: string }[];
+		chargeIpm = await creerCompte(ctxFamille, {
+			number: `49${k}`,
+			name: 'Charges au défaut IPM',
+			accountType: 'Expense',
+			defaultVatCodeId: codes.find((c) => c.code === 'IPM')!.id,
+		});
+	} finally {
+		await disposeContextSafe(ctxFamille);
+	}
+	await nouvelleEcriture(page);
+	await compte(page, 0, chargeIpm.number);
+	await expect(champCode(page, 0)).toHaveValue(/^Selon compte : /);
+	await champCode(page, 0).click();
+	const acquisitions = page.locator('[data-testid^="journal-entry-line-0-vat-code-option-APSET"]');
+	await expect(acquisitions.first()).toHaveAttribute('data-testid', 'journal-entry-line-0-vat-code-option-APSETRM');
+	// La capture montre le groupe des acquisitions, plus bas dans la liste.
+	await acquisitions.first().scrollIntoViewIfNeeded();
+	await page.screenshot({ path: capturePath(testInfo, '05b-famille-d-acquisition-en-tete'), fullPage: true });
+	await page.keyboard.press('Escape');
+
 	// 4. Achat au code à 50 % : clic → scission.
 	await nouvelleEcriture(page);
 	await page.fill('#entry-description', 'Achat de fournitures');

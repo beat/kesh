@@ -19,6 +19,7 @@
  */
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { isFormBoxAllowed } from './vat-codes.rules';
 import type { SwissSetSkipReason } from './vat-codes.types';
 
 /** Genre → `[suffixe de clé, repli français]`. */
@@ -95,13 +96,36 @@ export function codeDescription(c: { label: string }): string | null {
  * Le chiffre d'un code dans la liste (Story 81-1c, AC-13) : le chiffre posé et son objet ; un
  * chiffre déduit du taux, avec sa valeur à la date demandée (`atDate`, `GET /vat-codes?date=`)
  * — « déduit du taux (303 aujourd'hui) » ; sans valeur à la date, « déduit du taux à la date ».
+ *
+ * Story 83-4a (AC-16) — une acquisition montre le chiffre de sa dette à la date **et** celui de
+ * sa déduction (son `formBox`, 400 ou 405) : « 383 aujourd'hui, déduction au 405 », ou, sans
+ * chiffre à la date, « chiffre déduit du taux à la date, déduction au 405 ». Une acquisition
+ * antérieure dont le chiffre posé est absent ou hors règle (383 posé par SQL) s'affiche comme un
+ * chiffre déduit du taux, sans déduction nommée : son chiffre posé n'est pas celui du code.
  */
 export function formBoxDisplay(c: {
+	kind: string;
 	formBox: number | null;
 	atDate?: { formBox: number | null } | null;
 }): string {
-	if (c.formBox !== null) return `${c.formBox} — ${formBoxLabel(c.formBox)}`;
 	const aujourdhui = c.atDate?.formBox ?? null;
+	if (c.kind === 'acquisition') {
+		const deduction = c.formBox !== null && isFormBoxAllowed('acquisition', c.formBox) ? c.formBox : null;
+		if (deduction !== null) {
+			return aujourdhui !== null
+				? i18nMsg('vat-codes-form-box-acquisition', '{ $box } aujourd’hui, déduction au { $deduction }', {
+						box: aujourdhui,
+						deduction,
+					})
+				: i18nMsg(
+						'vat-codes-form-box-acquisition-by-rate',
+						'chiffre déduit du taux à la date, déduction au { $deduction }',
+						{ deduction },
+					);
+		}
+	} else if (c.formBox !== null) {
+		return `${c.formBox} — ${formBoxLabel(c.formBox)}`;
+	}
 	if (aujourdhui !== null) {
 		return i18nMsg('vat-codes-form-box-derived-today', 'déduit du taux ({ $box } aujourd’hui)', {
 			box: aujourdhui,

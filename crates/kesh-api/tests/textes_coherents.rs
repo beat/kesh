@@ -5078,7 +5078,8 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     );
 
     // Les couples admis égalent `form_boxes()`, plus « genre, aucun chiffre » pour les
-    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 : vente et acquisition).
+    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 ; la vente seule depuis la Story
+    // 83-4a, l'acquisition portant le chiffre de sa déduction).
     let couples: BTreeSet<(String, Option<u16>)> =
         serveur.iter().map(|(k, b, _)| (k.clone(), *b)).collect();
     let mut attendus: BTreeSet<(String, Option<u16>)> = VatCodeKind::ALL

@@ -1,10 +1,12 @@
 //! Le chiffre daté du formulaire de l'AFC (Story 81-1c, AC-9).
 //!
 //! Le chiffre d'une vente imposable (`TVA`, `TVARED`, `TVAHEB`) et de l'impôt
-//! sur les acquisitions (`APSETR`, `APSETRRED`) **change avec la version du
-//! formulaire** : 302, 312, 342 et 382 jusqu'au 31 décembre 2023, 303, 313, 343
-//! et 383 depuis le 1er janvier 2024 (changement des taux). Kesh ne le stocke
-//! donc pas sur le code (`form_box` reste vide) : il le **déduit** de la date de
+//! sur les acquisitions (codes `APSETR*`, côté de la dette) **change avec la
+//! version du formulaire** : 302, 312, 342 et 382 jusqu'au 31 décembre 2023, 303,
+//! 313, 343 et 383 depuis le 1er janvier 2024 (changement des taux). Kesh ne le
+//! stocke donc pas sur le code (le `form_box` d'une vente imposable reste vide,
+//! celui d'une acquisition porte le chiffre de sa déduction, Story 83-4a) : il le
+//! **déduit** de la date de
 //! l'opération par la table « genre et catégorie → chiffre » de chaque version,
 //! [`VERSIONS_DES_CHIFFRES`].
 //!
@@ -158,9 +160,26 @@ pub fn version_a_la_date(date: NaiveDate) -> Option<&'static VersionDesChiffres>
     VERSIONS_DES_CHIFFRES.iter().find(|v| v.couvre(date))
 }
 
+/// Le chiffre de **déduction** d'une acquisition (Story 83-4a, AC-11, C-4a-4) :
+/// le `form_box` posé s'il appartient à `VatCodeKind::Acquisition.form_boxes()`
+/// (400 ou 405) ; sinon — code antérieur sans chiffre, ou à chiffre hors règle
+/// (l'ancien 383 posé par SQL) — la constante
+/// [`CHIFFRE_PREALABLE_DES_ACQUISITIONS`](crate::accounting::vat_form::CHIFFRE_PREALABLE_DES_ACQUISITIONS)
+/// de la Story 83-1a. `None` pour un autre genre. **Seule** écriture de la
+/// règle : le formulaire, la proposition et la concordance la lisent.
+pub fn chiffre_de_deduction(kind: VatCodeKind, form_box: Option<u16>) -> Option<u16> {
+    (kind == VatCodeKind::Acquisition).then(|| {
+        form_box
+            .filter(|b| kind.form_boxes().contains(b))
+            .unwrap_or(crate::accounting::vat_form::CHIFFRE_PREALABLE_DES_ACQUISITIONS)
+    })
+}
+
 /// Le chiffre du formulaire d'un code à la date de l'opération (AC-9) :
 ///
-/// - le `form_box` du code s'il est posé (chiffre **fixe**), à toute date ;
+/// - le `form_box` du code s'il est posé (chiffre **fixe**), à toute date —
+///   **sauf pour une acquisition**, dont le `form_box` est le chiffre de sa
+///   déduction ([`chiffre_de_deduction`], Story 83-4a) ;
 /// - sinon, pour `sale`, le chiffre de la catégorie dans la version qui couvre
 ///   `date` ;
 /// - sinon, pour `acquisition`, le chiffre de la version **quelle que soit la
@@ -174,7 +193,9 @@ pub fn chiffre_du_code(
     rate_category: Option<&str>,
     date: NaiveDate,
 ) -> Option<u16> {
-    if form_box.is_some() {
+    // Le `form_box` d'une acquisition est le chiffre de sa déduction, jamais
+    // celui de sa dette (Story 83-4a, AC-11) : il est ignoré ici.
+    if kind != VatCodeKind::Acquisition && form_box.is_some() {
         return form_box;
     }
     let version = version_a_la_date(date)?;
@@ -223,17 +244,43 @@ mod tests {
 
     #[test]
     fn acquisition_quelle_que_soit_la_categorie() {
-        for cat in [Some("normal"), Some("reduced"), Some("luxe_maison"), None] {
-            assert_eq!(
-                chiffre_du_code(VatCodeKind::Acquisition, None, cat, d(2023, 6, 30)),
-                Some(382),
-                "{cat:?}"
-            );
-            assert_eq!(
-                chiffre_du_code(VatCodeKind::Acquisition, None, cat, d(2024, 1, 1)),
-                Some(383),
-                "{cat:?}"
-            );
+        // Story 83-4a (AC-11) : le `form_box` d'une acquisition (chiffre de sa
+        // déduction) n'est jamais le chiffre de la dette.
+        for fb in [None, Some(400), Some(405), Some(383)] {
+            for cat in [Some("normal"), Some("reduced"), Some("luxe_maison"), None] {
+                assert_eq!(
+                    chiffre_du_code(VatCodeKind::Acquisition, fb, cat, d(2023, 6, 30)),
+                    Some(382),
+                    "{fb:?} {cat:?}"
+                );
+                assert_eq!(
+                    chiffre_du_code(VatCodeKind::Acquisition, fb, cat, d(2024, 1, 1)),
+                    Some(383),
+                    "{fb:?} {cat:?}"
+                );
+            }
+        }
+    }
+
+    /// Story 83-4a (AC-11) — le chiffre de déduction d'une acquisition : le
+    /// `form_box` s'il est dans la règle (400, 405), sinon la constante de 83-1a ;
+    /// `None` pour les autres genres.
+    #[test]
+    fn chiffre_de_deduction_d_une_acquisition() {
+        use crate::accounting::vat_form::CHIFFRE_PREALABLE_DES_ACQUISITIONS as REPLI;
+        let a = VatCodeKind::Acquisition;
+        assert_eq!(chiffre_de_deduction(a, Some(405)), Some(405));
+        assert_eq!(chiffre_de_deduction(a, Some(400)), Some(400));
+        assert_eq!(chiffre_de_deduction(a, None), Some(REPLI));
+        assert_eq!(chiffre_de_deduction(a, Some(383)), Some(REPLI));
+        assert_eq!(chiffre_de_deduction(a, Some(410)), Some(REPLI));
+        for kind in [
+            VatCodeKind::Sale,
+            VatCodeKind::Purchase,
+            VatCodeKind::Outside,
+            VatCodeKind::Correction,
+        ] {
+            assert_eq!(chiffre_de_deduction(kind, Some(400)), None, "{kind}");
         }
     }
 

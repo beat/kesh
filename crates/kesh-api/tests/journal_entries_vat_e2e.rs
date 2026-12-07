@@ -1229,7 +1229,7 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
     assert_eq!(s, 200, "{b}");
     assert_eq!(
         b,
-        json!({ "vatCodeId": null, "source": null, "method": "effective" })
+        json!({ "vatCodeId": null, "source": null, "method": "effective", "acquisitionCodeId": null })
     );
 
     defaut(&pool, compte, x).await;
@@ -1238,7 +1238,7 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
         (s, b),
         (
             200,
-            json!({ "vatCodeId": x, "source": "account", "method": "effective" })
+            json!({ "vatCodeId": x, "source": "account", "method": "effective", "acquisitionCodeId": null })
         )
     );
     // En TDFN, l'équivalent.
@@ -1247,7 +1247,7 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
         (s, b),
         (
             200,
-            json!({ "vatCodeId": t, "source": "equivalence", "method": "net_tax_rate" })
+            json!({ "vatCodeId": t, "source": "equivalence", "method": "net_tax_rate", "acquisitionCodeId": null })
         )
     );
     // Tout rôle, clés d'API comprises (revue de code P1, L-4) : un
@@ -1259,7 +1259,7 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
             (s, b),
             (
                 200,
-                json!({ "vatCodeId": t, "source": "equivalence", "method": "net_tax_rate" })
+                json!({ "vatCodeId": t, "source": "equivalence", "method": "net_tax_rate", "acquisitionCodeId": null })
             )
         );
     }
@@ -1269,7 +1269,7 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
         (s, b),
         (
             200,
-            json!({ "vatCodeId": null, "source": null, "method": null })
+            json!({ "vatCodeId": null, "source": null, "method": null, "acquisitionCodeId": null })
         )
     );
     // … un défaut hors champ l'est, même sur un compte archivé.
@@ -1285,7 +1285,56 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
         (s, b),
         (
             200,
-            json!({ "vatCodeId": h, "source": "account", "method": null })
+            json!({ "vatCodeId": h, "source": "account", "method": null, "acquisitionCodeId": null })
+        )
+    );
+}
+
+/// Story 83-4a (AC-15) — un compte dont le défaut est un code d'impôt préalable
+/// sur investissements (genre `purchase`, chiffre 405, `normal`, `CH`) : la
+/// proposition reste ce code et porte, en `acquisitionCodeId`, l'acquisition de
+/// la même famille (chiffre de déduction 405, `normal`), retrouvée par critère
+/// après l'installation du jeu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_proposition_porte_la_famille_d_acquisition(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    effective_2026(&pool, &c).await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, cid)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let par_critere = |kind: &str, fb: i16| {
+        let pool = pool.clone();
+        let kind = kind.to_string();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM vat_codes WHERE company_id = ? AND kind = ? AND form_box = ? \
+                 AND rate_category = 'normal' AND jurisdiction = 'CH' ORDER BY code LIMIT 1",
+            )
+            .bind(cid)
+            .bind(kind)
+            .bind(fb)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let ipi = par_critere("purchase", 405).await;
+    let famille = par_critere("acquisition", 405).await;
+    let compte = c.seeded.accounts["4000"];
+    defaut(&pool, compte, ipi).await;
+    let (s, b) = get(
+        &c,
+        &format!("/api/v1/vat-codes/proposal?accountId={compte}&date=2026-03-02"),
+    )
+    .await;
+    assert_eq!(
+        (s, b),
+        (
+            200,
+            json!({ "vatCodeId": ipi, "source": "account", "method": "effective", "acquisitionCodeId": famille })
         )
     );
 }

@@ -41,7 +41,14 @@ pub type RolesEtTypes = HashMap<i64, (Option<String>, String)>;
 
 /// Ce que les contrôles lisent d'un code (`kind()`, `methods()`,
 /// `juridiction()`) ; un genre ou une juridiction mal formés (que la base
-/// refuse) sont un invariant rompu.
+/// refuse) sont un invariant rompu. **Seule construction** de `CodeLu` hors des
+/// tests (Story 83-4a, C-4a-5).
+///
+/// Le chiffre posé se convertit par [`VatCode::form_box_u16`], sans seconde
+/// conversion : une colonne `form_box` posée que la conversion ne rend pas (la
+/// base la borne de 100 à 999, `chk_vat_codes_form_box`) est un
+/// [`DbError::Invariant`], jamais un code sans chiffre — sans quoi la ligne
+/// retomberait au chiffre déduit du taux, sans le dire.
 pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
     let kind = c.kind().ok_or_else(|| {
         DbError::Invariant(format!("vat_codes {} : genre inconnu {:?}", c.id, c.kind))
@@ -52,27 +59,6 @@ pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
             c.id, c.jurisdiction
         ))
     })?;
-    Ok(CodeLu {
-        kind,
-        jurisdiction,
-        rate_category: c.rate_category.clone(),
-        methods: c.methods(),
-        active: c.active,
-        deductible_pct: c.deductible_pct,
-    })
-}
-
-/// Story 83-1b (AC-6, C-1a-12, C-1a-16) — ce que le formulaire de décompte lit
-/// d'un code : [`code_lu`], et en plus l'identifiant, le code court, le libellé
-/// et le chiffre fixe. **Seule construction** de `CodeDuFormulaire` hors des
-/// tests ; fonction pure.
-///
-/// Le chiffre fixe se convertit par [`VatCode::form_box_u16`], sans seconde
-/// conversion : une colonne `form_box` posée que la conversion ne rend pas (la
-/// base la borne de 100 à 999, `chk_vat_codes_form_box`) est un
-/// [`DbError::Invariant`], jamais un code sans chiffre fixe — sans quoi la
-/// ligne retomberait au chiffre déduit du taux, sans le dire.
-pub fn code_du_formulaire(c: &VatCode) -> Result<CodeDuFormulaire, DbError> {
     let form_box = match c.form_box {
         None => None,
         Some(brut) => Some(c.form_box_u16().ok_or_else(|| {
@@ -82,11 +68,26 @@ pub fn code_du_formulaire(c: &VatCode) -> Result<CodeDuFormulaire, DbError> {
             ))
         })?),
     };
+    Ok(CodeLu {
+        kind,
+        jurisdiction,
+        rate_category: c.rate_category.clone(),
+        methods: c.methods(),
+        active: c.active,
+        deductible_pct: c.deductible_pct,
+        form_box,
+    })
+}
+
+/// Story 83-1b (AC-6, C-1a-12, C-1a-16) — ce que le formulaire de décompte lit
+/// d'un code : [`code_lu`] (chiffre posé compris, Story 83-4a), et en plus
+/// l'identifiant, le code court et le libellé. **Seule construction** de
+/// `CodeDuFormulaire` hors des tests ; fonction pure.
+pub fn code_du_formulaire(c: &VatCode) -> Result<CodeDuFormulaire, DbError> {
     Ok(CodeDuFormulaire {
         id: c.id,
         code: c.code.clone(),
         label: c.label.clone(),
-        form_box,
         lu: code_lu(c)?,
     })
 }
@@ -187,6 +188,8 @@ pub async fn proposer_code(
         None => None,
     };
     let mut equivalences = Vec::new();
+    // Story 83-4a (AC-15) : les acquisitions actives, candidates de la famille.
+    let mut acquisitions = Vec::new();
     if let (Some((id, _)), StatutTva::Assujetti { .. }) = (&defaut, &statut) {
         for e in vat_codes::equivalences_of_in_tx(tx, *id).await? {
             let Some(methode) = e.method() else {
@@ -198,12 +201,16 @@ pub async fn proposer_code(
                 equivalences.push((methode, e.equivalent_code_id, code_lu(&cible)?));
             }
         }
+        for a in vat_codes::active_acquisitions_in_tx(tx, company_id).await? {
+            acquisitions.push((a.id, a.code.clone(), code_lu(&a)?));
+        }
     }
     let proposition = core_vat_lines::proposer_code(EntreeProposition {
         saisi: None,
         article: None,
         defaut: defaut.as_ref().map(|(id, c)| (*id, c)),
         equivalences: &equivalences,
+        acquisitions: &acquisitions,
         statut: &statut,
     });
     Ok(Some((proposition, statut)))

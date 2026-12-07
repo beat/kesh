@@ -553,6 +553,75 @@ fn acquisition_deux_lignes_de_tva_de_sens_opposes() {
     assert_eq!(f.totals.acquisition_tax, dec!(81));
 }
 
+/// Story 83-4a (AC-11) — le côté impôt préalable d'une acquisition va au chiffre
+/// de déduction de son code (400 ou 405) ; un code antérieur sans chiffre, ou à
+/// chiffre hors règle (383), retombe au 400 ; la dette reste au 38x de la date,
+/// jamais « non résolue », et aucune contribution d'impôt préalable n'est au 383.
+#[test]
+fn acquisition_au_chiffre_de_deduction_du_code() {
+    let jour = d(2024, 5, 2);
+    let lignes = || {
+        vec![
+            avec_base_declaree(
+                tax(1, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+                dec!(1000),
+            ),
+            avec_base_declaree(
+                tax(
+                    2,
+                    1,
+                    jour,
+                    1,
+                    dec!(81),
+                    dec!(0),
+                    AccountRole::VatRecoverable,
+                ),
+                dec!(1000),
+            ),
+        ]
+    };
+    for (fb, prealable_attendu) in [
+        (
+            Some(CHIFFRE_PREALABLE_INVESTISSEMENTS),
+            CHIFFRE_PREALABLE_INVESTISSEMENTS,
+        ),
+        (Some(CHIFFRE_PREALABLE_CHARGES), CHIFFRE_PREALABLE_CHARGES),
+        (None, CHIFFRE_PREALABLE_DES_ACQUISITIONS),
+        (Some(383), CHIFFRE_PREALABLE_DES_ACQUISITIONS),
+    ] {
+        let f = calcul(
+            an_2024(),
+            vec![c(1, Acquisition, fb, Some("normal"))],
+            lignes(),
+        );
+        assert!(f.warnings.is_empty(), "{fb:?} : {:?}", f.warnings);
+        assert_eq!(
+            par_taux(&f.acquisitions, 383),
+            vec![(dec!(8.1), dec!(1000), dec!(81))],
+            "{fb:?}"
+        );
+        assert_eq!(ch(&f, prealable_attendu), dec!(81), "{fb:?}");
+        let autre = if prealable_attendu == CHIFFRE_PREALABLE_CHARGES {
+            CHIFFRE_PREALABLE_INVESTISSEMENTS
+        } else {
+            CHIFFRE_PREALABLE_CHARGES
+        };
+        assert_eq!(ch(&f, autre), dec!(0), "{fb:?}");
+        assert_eq!(
+            ligne(&f, 2).contributions,
+            vec![Contribution {
+                chiffre: prealable_attendu,
+                rate: None,
+                part: PartContribution::Tax,
+                amount: dec!(81),
+            }],
+            "{fb:?}"
+        );
+        assert_eq!(f.totals.input_tax, dec!(81));
+        assert_eq!(f.totals.tax_due, dec!(81));
+    }
+}
+
 #[test]
 fn lignes_differees_jamais_comptees() {
     let jour = d(2024, 5, 2);
@@ -719,13 +788,16 @@ fn ligne_hors_de_la_periode_ignoree_sans_avertissement() {
     assert!(f.supplies_per_rate.is_empty());
 }
 
-/// C-1a-20 : une acquisition à chiffre fixe, un achat ou une correction dont le
-/// chiffre n'est pas de son genre, un code hors champ sans 900/910 ne comptent
-/// nulle part et portent l'avertissement bloquant (aucune contribution).
+/// C-1a-20 : une vente, un achat ou une correction dont le chiffre n'est pas de
+/// son genre, un code hors champ sans 900/910 ne comptent nulle part et portent
+/// l'avertissement bloquant (aucune contribution). Story 83-4a (AC-11) : une
+/// acquisition à chiffre posé n'est plus « non résolue » (son chiffre est celui de
+/// sa déduction : `acquisition_au_chiffre_de_deduction_du_code`) ; le cas 1 est
+/// désormais une vente à chiffre d'achat.
 #[test]
 fn chiffre_fixe_etranger_au_genre_non_resolu() {
     let codes = vec![
-        c(1, Acquisition, Some(400), None),
+        c(1, Sale, Some(400), None),
         c(2, Purchase, Some(410), None),
         c(3, Correction, Some(400), None),
         c(4, Outside, None, None),
@@ -959,9 +1031,12 @@ fn diminution_d_une_vente_ancienne_au_chiffre_et_au_taux_anciens() {
     assert!(f.warnings.is_empty(), "{:?}", f.warnings);
 }
 
-/// Q-1-8 : sans TVA, à la TVA du taux de la date, hors de la tolérance, au
-/// crédit (une vente, non une diminution) ou sans historique, la ligne garde le
-/// chiffre et le taux de la date.
+/// Q-1-8 : sans TVA, à la TVA du taux de la date, hors de la tolérance ou sans
+/// historique, la ligne garde le chiffre et le taux de la date. Story 83-4a,
+/// décision L5 du décideur TVA : un groupe **au crédit** dont la TVA est à
+/// l'ancien taux (contre-passation d'une diminution) va désormais, comme au
+/// débit, au chiffre et au taux anciens (« le chiffre suit le taux réellement
+/// appliqué ») — attente de 83-1a changée par la décision.
 #[test]
 fn diminution_au_chiffre_de_la_date_sinon() {
     let jour = d(2024, 3, 1);
@@ -975,15 +1050,18 @@ fn diminution_au_chiffre_de_la_date_sinon() {
         // Hors de la tolérance d'un centime par ligne de base.
         base(4, 3, jour, 1, dec!(1000), dec!(0)),
         tax(5, 3, jour, 1, dec!(76.98), dec!(0), AccountRole::VatPayable),
-        // Une vente au crédit, TVA à l'ancien taux : pas une diminution.
+        // Au crédit, TVA à l'ancien taux : chiffre et taux anciens (décision L5).
         base(6, 4, jour, 1, dec!(0), dec!(1000)),
         tax(7, 4, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
     ];
     let f = calcul(an_2024(), codes.clone(), lignes);
-    assert!(par_taux(&f.supplies_per_rate, 302).is_empty());
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, 302),
+        vec![(dec!(7.7), dec!(1000), dec!(77))]
+    );
     assert_eq!(
         par_taux(&f.supplies_per_rate, 303),
-        vec![(dec!(8.1), dec!(-1100), dec!(-80.98))]
+        vec![(dec!(8.1), dec!(-2100), dec!(-157.98))]
     );
     // Dans la tolérance (un centime) : chiffre ancien.
     let f = calcul(
@@ -1184,6 +1262,11 @@ fn codes_d_avertissement_dans_les_deux_sens_et_bloquants() {
         (VAT_RATE_MISSING_AT_DATE, true),
         (VAT_TAX_ON_UNTAXED_CODE, true),
         (VAT_FORM_LINE_OUTSIDE_REGISTRATION, true),
+        // Story 83-4a (AC-6) : deux codes neufs, non bloquants.
+        (VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT, false),
+        (VAT_FORM_CORRECTION_NEGATIVE, false),
+        // Story 83-4a (Q-4a-1, C-4a-14) : taux d'une autre période, non bloquant.
+        (VAT_FORM_RATE_OF_OTHER_PERIOD, false),
     ];
     assert_eq!(CodeAvertissementFormulaire::ALL.len(), attendus.len());
     for (code, (s, bloquant)) in CodeAvertissementFormulaire::ALL.iter().zip(attendus) {
@@ -1613,6 +1696,9 @@ fn serialisation_du_formulaire() {
     for k in ["box", "expected", "found", "category", "date"] {
         assert!(w.get(k).is_none(), "warnings.{k} présent");
     }
+    // Story 83-4a (AC-1, AC-3) : toujours sérialisées, listes vides comprises.
+    assert_eq!(v["corrections"], serde_json::json!([]));
+    assert_eq!(v["nonDeductible"], serde_json::json!([]));
 }
 
 /// La valeur d'un littéral entier de `jeton` : chiffres et `_`, suffixe de type
@@ -1837,6 +1923,16 @@ fn proprietes(graine: u64, e: &EntreeFormulaire, f: &FormulaireTva) {
         assert!(CodeAvertissementFormulaire::ALL.contains(&w.code));
         assert_eq!(w.blocking, w.code.est_bloquant());
     }
+    // Story 83-4a (AC-1) : Σ des corrections = chacun des trois chiffres.
+    for b in CHIFFRES_DE_CORRECTION {
+        let s: Decimal = f
+            .corrections
+            .iter()
+            .filter(|x| x.chiffre == b)
+            .map(|x| x.amount)
+            .sum();
+        assert_eq!(s, ch(f, b), "Σ corrections ≠ {b} — {}", ctx());
+    }
 }
 
 #[test]
@@ -1873,7 +1969,7 @@ fn cas_de_la_table(l: &LigneCodeeLue, e: &EntreeFormulaire) -> Option<&'static s
         Some("normal" | "reduced" | "special")
     );
     Some(match code.lu.kind {
-        Sale => match code.form_box {
+        Sale => match code.lu.form_box {
             Some(b) if CHIFFRES_NON_IMPOSABLES.contains(&b) => {
                 if est_base {
                     "vente non imposable, base"
@@ -2044,4 +2140,773 @@ fn le_generateur_couvre_chaque_cas() {
     ] {
         assert!(autres.contains(c), "cas jamais tiré : {c}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Story 83-4a — corrections de l'impôt préalable, part non déductible
+// ---------------------------------------------------------------------------
+
+/// Un code de part déductible `pct`.
+fn c_pct(
+    id: i64,
+    kind: VatCodeKind,
+    fb: Option<u16>,
+    cat: Option<&str>,
+    pct: Decimal,
+) -> CodeDuFormulaire {
+    let mut x = c(id, kind, fb, cat);
+    x.lu.deductible_pct = pct;
+    x
+}
+
+/// Une ligne de libellé `motif`.
+fn motivee(mut l: LigneCodeeLue, motif: &str) -> LigneCodeeLue {
+    l.description = motif.to_string();
+    l
+}
+
+/// Un achat : base au débit de la charge, impôt préalable `deduit` au débit (ou
+/// les deux au crédit si `contre`), lignes `id0` et `id0 + 1`, écriture `e`.
+fn achat(
+    id0: i64,
+    e: i64,
+    jour: NaiveDate,
+    code: i64,
+    base_: Decimal,
+    deduit: Decimal,
+    contre: bool,
+) -> Vec<LigneCodeeLue> {
+    let z = Decimal::ZERO;
+    let (bd, bc, td, tc) = if contre {
+        (z, base_, z, deduit)
+    } else {
+        (base_, z, deduit, z)
+    };
+    vec![
+        base(id0, e, jour, code, bd, bc),
+        tax(id0 + 1, e, jour, code, td, tc, AccountRole::VatRecoverable),
+    ]
+}
+
+fn non_scindees(f: &FormulaireTva) -> Vec<&AvertissementFormulaire> {
+    avert(f, CodeAvertissementFormulaire::NonDeductibleNotSplit)
+}
+
+/// AC-1 — une entrée par (écriture, chiffre, code), motif = libellé, ordre
+/// chiffre puis date ; Σ des montants = le chiffre.
+#[test]
+fn corrections_listees_avec_leur_motif() {
+    let codes = vec![
+        c(1, Correction, Some(CHIFFRE_DEGREVEMENT_ULTERIEUR), None),
+        c(
+            2,
+            Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+        ),
+        c(3, Correction, Some(CHIFFRE_REDUCTION_DEDUCTION), None),
+    ];
+    let prealable = AccountRole::VatRecoverable;
+    let f = calcul(
+        an_2024(),
+        codes,
+        vec![
+            motivee(
+                avec_base_declaree(
+                    tax(1, 10, d(2024, 6, 1), 2, dec!(0), dec!(8.10), prealable),
+                    dec!(100),
+                ),
+                "Part privée du véhicule, art. 31 LTVA",
+            ),
+            motivee(
+                tax(2, 11, d(2024, 3, 1), 2, dec!(0), dec!(1.00), prealable),
+                "Double affectation",
+            ),
+            motivee(
+                tax(3, 12, d(2024, 2, 1), 1, dec!(5.00), dec!(0), prealable),
+                "Dégrèvement",
+            ),
+            motivee(
+                tax(4, 13, d(2024, 4, 1), 3, dec!(0), dec!(2.00), prealable),
+                "Subvention",
+            ),
+        ],
+    );
+    let resume: Vec<(u16, i64, &str, Decimal)> = f
+        .corrections
+        .iter()
+        .map(|x| (x.chiffre, x.entry_id, x.reason.as_str(), x.amount))
+        .collect();
+    assert_eq!(
+        resume,
+        vec![
+            (CHIFFRE_DEGREVEMENT_ULTERIEUR, 12, "Dégrèvement", dec!(5.00)),
+            (
+                CHIFFRE_CORRECTION_PREALABLE,
+                11,
+                "Double affectation",
+                dec!(1.00)
+            ),
+            (
+                CHIFFRE_CORRECTION_PREALABLE,
+                10,
+                "Part privée du véhicule, art. 31 LTVA",
+                dec!(8.10)
+            ),
+            (CHIFFRE_REDUCTION_DEDUCTION, 13, "Subvention", dec!(2.00)),
+        ]
+    );
+    for b in CHIFFRES_DE_CORRECTION {
+        let s: Decimal = f
+            .corrections
+            .iter()
+            .filter(|x| x.chiffre == b)
+            .map(|x| x.amount)
+            .sum();
+        assert_eq!(s, ch(&f, b), "Σ corrections ≠ {b}");
+    }
+    let x = &f.corrections[0];
+    assert_eq!(
+        (
+            x.entry_number,
+            x.entry_date,
+            x.vat_code_id,
+            x.vat_code.as_str()
+        ),
+        (12, d(2024, 2, 1), 1, "F1")
+    );
+    let v = serde_json::to_value(&f.corrections[0]).unwrap();
+    for k in [
+        "box",
+        "entryId",
+        "entryNumber",
+        "entryDate",
+        "vatCodeId",
+        "vatCode",
+        "reason",
+        "amount",
+    ] {
+        assert!(v.get(k).is_some(), "corrections.{k}");
+    }
+    assert_eq!(v["amount"], "5.00");
+    assert!(f.non_deductible.is_empty());
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+}
+
+/// AC-1 — deux lignes de la même écriture et du même code : une seule entrée.
+#[test]
+fn corrections_une_entree_par_ecriture_et_code() {
+    let prealable = AccountRole::VatRecoverable;
+    let f = calcul(
+        an_2024(),
+        vec![c(
+            2,
+            Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+        )],
+        vec![
+            tax(1, 10, d(2024, 6, 1), 2, dec!(0), dec!(3.00), prealable),
+            tax(2, 10, d(2024, 6, 1), 2, dec!(0), dec!(4.00), prealable),
+        ],
+    );
+    assert_eq!(f.corrections.len(), 1);
+    assert_eq!(f.corrections[0].amount, dec!(7.00));
+}
+
+/// AC-3, AC-4 — achat à 50 % scindé : rien à signaler ; non scindé : averti.
+#[test]
+fn part_non_deductible_scindee_ou_non() {
+    let jour = d(2024, 5, 2);
+    let code = || {
+        vec![c_pct(
+            1,
+            Purchase,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+            dec!(50),
+        )]
+    };
+    let f = calcul(
+        an_2024(),
+        code(),
+        achat(1, 1, jour, 1, dec!(1000), dec!(40.50), false),
+    );
+    assert_eq!(f.non_deductible.len(), 1);
+    let n = &f.non_deductible[0];
+    assert_eq!(
+        (
+            n.vat_code_id,
+            n.chiffre,
+            n.category.as_deref(),
+            n.rate,
+            n.deductible_pct
+        ),
+        (
+            1,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+            Some(dec!(8.1)),
+            dec!(50)
+        )
+    );
+    assert_eq!(
+        (
+            n.base,
+            n.expected_tax,
+            n.expected_deductible,
+            n.expected_non_deductible,
+            n.deducted_tax
+        ),
+        (
+            dec!(1000),
+            Some(dec!(81.00)),
+            Some(dec!(40.50)),
+            Some(dec!(40.50)),
+            dec!(40.50)
+        )
+    );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+
+    let f = calcul(
+        an_2024(),
+        code(),
+        achat(1, 1, jour, 1, dec!(1000), dec!(81.00), false),
+    );
+    let w = non_scindees(&f);
+    assert_eq!(w.len(), 1);
+    assert_eq!(
+        (
+            w[0].line_id,
+            w[0].expected.as_deref(),
+            w[0].found.as_deref()
+        ),
+        (Some(2), Some("40.50"), Some("81.00"))
+    );
+    assert!(!w[0].blocking);
+    // Aucun chiffre ne change : l'impôt préalable déduit reste au 400.
+    assert_eq!(ch(&f, CHIFFRE_PREALABLE_CHARGES), dec!(81.00));
+    let v = serde_json::to_value(&f).unwrap();
+    for k in [
+        "vatCodeId",
+        "vatCode",
+        "kind",
+        "box",
+        "category",
+        "rate",
+        "deductiblePct",
+        "base",
+        "expectedTax",
+        "expectedDeductible",
+        "expectedNonDeductible",
+        "deductedTax",
+    ] {
+        assert!(v["nonDeductible"][0].get(k).is_some(), "nonDeductible.{k}");
+    }
+    assert_eq!(v["nonDeductible"][0]["kind"], "purchase");
+    let attendu: Decimal = v["nonDeductible"][0]["expectedTax"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(attendu, dec!(81));
+    assert!(v["nonDeductible"][0]["deductedTax"].is_string());
+}
+
+/// AC-4 — tolérance d'un centime par base ; 0 % avec une ligne `tax` averti ;
+/// contre-passation non scindée averti (valeurs absolues) ; 100 % jamais.
+#[test]
+fn avertissement_de_non_scission_aux_bornes() {
+    let jour = d(2024, 5, 2);
+    let a50 = |deduit: Decimal, contre: bool| {
+        calcul(
+            an_2024(),
+            vec![c_pct(
+                1,
+                Purchase,
+                Some(CHIFFRE_PREALABLE_CHARGES),
+                Some("normal"),
+                dec!(50),
+            )],
+            achat(1, 1, jour, 1, dec!(1000), deduit, contre),
+        )
+    };
+    assert!(non_scindees(&a50(dec!(40.51), false)).is_empty());
+    assert_eq!(non_scindees(&a50(dec!(40.52), false)).len(), 1);
+    let contre = a50(dec!(81.00), true);
+    assert_eq!(non_scindees(&contre).len(), 1);
+    let n = &contre.non_deductible[0];
+    assert_eq!(
+        (n.base, n.expected_deductible, n.deducted_tax),
+        (dec!(-1000), Some(dec!(-40.50)), dec!(-81.00))
+    );
+    assert_eq!(non_scindees(&contre)[0].expected.as_deref(), Some("-40.50"));
+    let zero = calcul(
+        an_2024(),
+        vec![c_pct(
+            1,
+            Purchase,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+            dec!(0),
+        )],
+        achat(1, 1, jour, 1, dec!(1000), dec!(1.00), false),
+    );
+    assert_eq!(non_scindees(&zero).len(), 1);
+    let cent = calcul(
+        an_2024(),
+        vec![c(
+            1,
+            Purchase,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+        )],
+        achat(1, 1, jour, 1, dec!(1000), dec!(500), false),
+    );
+    assert!(cent.non_deductible.is_empty() && non_scindees(&cent).is_empty());
+}
+
+/// AC-3 — taux absent à la date : attendus à `null`, aucun avertissement ;
+/// deux taux : deux entrées, taux décroissant.
+#[test]
+fn part_non_deductible_taux_absent_et_deux_taux() {
+    let f = calcul(
+        an_2024(),
+        vec![c_pct(
+            1,
+            Purchase,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some(CATEGORIE_MAISON),
+            dec!(50),
+        )],
+        achat(1, 1, d(2024, 5, 2), 1, dec!(1000), dec!(81), false),
+    );
+    let n = &f.non_deductible[0];
+    assert_eq!(
+        (
+            n.rate,
+            n.expected_tax,
+            n.expected_deductible,
+            n.expected_non_deductible
+        ),
+        (None, None, None, None)
+    );
+    assert_eq!(n.deducted_tax, dec!(81));
+    assert!(non_scindees(&f).is_empty());
+    let mut lignes = achat(1, 1, d(2023, 12, 20), 1, dec!(100), dec!(3.85), false);
+    lignes.extend(achat(3, 2, d(2024, 1, 10), 1, dec!(100), dec!(4.05), false));
+    let f = calcul(
+        pc(d(2023, 12, 1), d(2024, 1, 31)),
+        vec![c_pct(
+            1,
+            Purchase,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+            dec!(50),
+        )],
+        lignes,
+    );
+    let taux: Vec<_> = f.non_deductible.iter().map(|n| n.rate).collect();
+    assert_eq!(taux, vec![Some(dec!(8.1)), Some(dec!(7.7))]);
+    assert!(non_scindees(&f).is_empty(), "{:?}", f.warnings);
+}
+
+/// AC-2, AC-3 — une acquisition à 50 % : seule l'unité du côté de l'impôt
+/// préalable compte, base comptée une fois ; chiffre de déduction du code ; un
+/// groupe sans ligne `tax` est une unité de déduit nul, jamais avertie.
+#[test]
+fn part_non_deductible_d_une_acquisition_et_groupe_sans_tva() {
+    let jour = d(2024, 5, 2);
+    let f = calcul(
+        an_2024(),
+        vec![c_pct(
+            1,
+            Acquisition,
+            Some(CHIFFRE_PREALABLE_INVESTISSEMENTS),
+            Some("normal"),
+            dec!(50),
+        )],
+        vec![
+            base(1, 1, jour, 1, dec!(1000), dec!(0)),
+            avec_base_declaree(
+                tax(2, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+                dec!(1000),
+            ),
+            tax(
+                3,
+                1,
+                jour,
+                1,
+                dec!(40.50),
+                dec!(0),
+                AccountRole::VatRecoverable,
+            ),
+        ],
+    );
+    assert_eq!(f.non_deductible.len(), 1);
+    let n = &f.non_deductible[0];
+    assert_eq!(
+        (n.chiffre, n.base, n.deducted_tax),
+        (
+            Some(CHIFFRE_PREALABLE_INVESTISSEMENTS),
+            dec!(1000),
+            dec!(40.50)
+        )
+    );
+    assert!(non_scindees(&f).is_empty(), "{:?}", f.warnings);
+    // Acquisition sans ligne d'impôt préalable : déduit nul, base déclarée de la dette.
+    let f = calcul(
+        an_2024(),
+        vec![c_pct(
+            1,
+            Acquisition,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+            dec!(50),
+        )],
+        vec![avec_base_declaree(
+            tax(2, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+            dec!(1000),
+        )],
+    );
+    let n = &f.non_deductible[0];
+    assert_eq!(
+        (n.base, n.deducted_tax, n.expected_deductible),
+        (dec!(1000), dec!(0), Some(dec!(40.50)))
+    );
+    // Achat sans ligne `tax` : déduit nul, jamais averti.
+    let f = calcul(
+        an_2024(),
+        vec![c_pct(
+            1,
+            Purchase,
+            Some(CHIFFRE_PREALABLE_CHARGES),
+            Some("normal"),
+            dec!(0),
+        )],
+        vec![base(1, 1, jour, 1, dec!(1000), dec!(0))],
+    );
+    assert_eq!(
+        (f.non_deductible[0].base, f.non_deductible[0].deducted_tax),
+        (dec!(1000), dec!(0))
+    );
+    assert!(non_scindees(&f).is_empty());
+}
+
+/// AC-3 — parité avec le plan du bouton (`taxLineOffer`) : part déductible
+/// `scinder_tva(line_vat_amount(base, taux), pct).0` sur l'impôt préalable, le reste
+/// sans code sur la charge → `deductedTax = expectedDeductible`, et
+/// `expectedNonDeductible` égale la ligne non codée.
+#[test]
+fn parite_avec_le_plan_du_bouton() {
+    use crate::accounting::vat::line_vat_amount;
+    use crate::accounting::vat_lines::scinder_tva;
+    let jour = d(2024, 5, 2);
+    for (base_, pct) in [
+        (dec!(1000), dec!(50)),
+        (dec!(333.33), dec!(33.33)),
+        (dec!(100), dec!(80)),
+        (dec!(0.07), dec!(50)),
+        (dec!(12345.67), dec!(12.5)),
+    ] {
+        let (deductible, reste) = scinder_tva(line_vat_amount(base_, dec!(8.1)), pct);
+        let f = calcul(
+            an_2024(),
+            vec![c_pct(
+                1,
+                Purchase,
+                Some(CHIFFRE_PREALABLE_CHARGES),
+                Some("normal"),
+                pct,
+            )],
+            achat(1, 1, jour, 1, base_, deductible, false),
+        );
+        let n = &f.non_deductible[0];
+        assert_eq!(
+            Some(n.deducted_tax),
+            n.expected_deductible,
+            "{base_} à {pct} %"
+        );
+        assert_eq!(n.expected_non_deductible, Some(reste), "{base_} à {pct} %");
+        assert!(non_scindees(&f).is_empty(), "{base_} à {pct} %");
+    }
+}
+
+/// AC-5 — une correction 415 de mars contre-passée en août : le 3e trimestre
+/// porte 415 négatif et l'avertissement, le 1er non ; dans la même période : 0.
+#[test]
+fn chiffre_de_correction_negatif() {
+    let codes = || {
+        vec![c(
+            2,
+            Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+        )]
+    };
+    let p = AccountRole::VatRecoverable;
+    let lignes = || {
+        vec![
+            tax(1, 10, d(2024, 3, 5), 2, dec!(0), dec!(8.10), p),
+            tax(2, 11, d(2024, 8, 5), 2, dec!(8.10), dec!(0), p),
+        ]
+    };
+    let t1 = calcul(pc(d(2024, 1, 1), d(2024, 3, 31)), codes(), lignes());
+    assert!(avert(&t1, CodeAvertissementFormulaire::CorrectionNegative).is_empty());
+    let t3 = calcul(pc(d(2024, 7, 1), d(2024, 9, 30)), codes(), lignes());
+    assert_eq!(ch(&t3, CHIFFRE_CORRECTION_PREALABLE), dec!(-8.10));
+    let w = avert(&t3, CodeAvertissementFormulaire::CorrectionNegative);
+    assert_eq!(w.len(), 1);
+    assert_eq!(
+        (w[0].chiffre, w[0].line_id, w[0].blocking),
+        (Some(CHIFFRE_CORRECTION_PREALABLE), Some(2), false)
+    );
+    let an = calcul(an_2024(), codes(), lignes());
+    assert_eq!(ch(&an, CHIFFRE_CORRECTION_PREALABLE), dec!(0));
+    assert!(avert(&an, CodeAvertissementFormulaire::CorrectionNegative).is_empty());
+}
+
+/// AC-6 — lignes hors des jours inscrits : aucune entrée, seul l'avertissement de
+/// 83-1a ; un code `DE` partiellement déductible n'apparaît pas.
+#[test]
+fn hors_inscription_et_etranger_sans_entree() {
+    let jour = d(2024, 5, 2);
+    let mut e = entree(
+        an_2024(),
+        vec![
+            c(
+                2,
+                Correction,
+                Some(CHIFFRE_CORRECTION_PREALABLE),
+                Some("normal"),
+            ),
+            c_pct(
+                1,
+                Purchase,
+                Some(CHIFFRE_PREALABLE_CHARGES),
+                Some("normal"),
+                dec!(50),
+            ),
+        ],
+        {
+            let mut v = achat(1, 1, jour, 1, dec!(1000), dec!(81), false);
+            v.push(tax(
+                3,
+                2,
+                jour,
+                2,
+                dec!(0),
+                dec!(8.10),
+                AccountRole::VatRecoverable,
+            ));
+            v
+        },
+    );
+    e.inscriptions = vec![ins(d(2024, 6, 1), None)];
+    let f = calculer_formulaire(&e);
+    assert!(f.corrections.is_empty() && f.non_deductible.is_empty());
+    let codes: BTreeSet<CodeAvertissementFormulaire> = f.warnings.iter().map(|w| w.code).collect();
+    assert_eq!(
+        codes,
+        BTreeSet::from([CodeAvertissementFormulaire::LineOutsideRegistration])
+    );
+    assert_eq!(f.warnings.len(), 2, "une fois par ligne `tax`");
+
+    let mut de = code_de_fixture(
+        1,
+        Purchase,
+        Some(CHIFFRE_PREALABLE_CHARGES),
+        Some("normal"),
+        juridiction_etrangere(),
+    );
+    de.lu.deductible_pct = dec!(50);
+    let f = calcul(
+        an_2024(),
+        vec![de],
+        achat(1, 1, jour, 1, dec!(1000), dec!(81), false),
+    );
+    assert!(f.non_deductible.is_empty() && non_scindees(&f).is_empty());
+}
+
+/// AC-3 — aucun chiffre ne dépend de la part non déductible : la part de chaque
+/// code d'achat ou d'acquisition tirée au hasard laisse `figures`,
+/// `suppliesPerRate`, `acquisitions` et `totals` identiques.
+#[test]
+fn les_chiffres_ne_dependent_pas_de_la_part_deductible() {
+    use crate::accounting::vat_form_generateur::Lcg;
+    for graine in 0..500 {
+        let e = tirer_entree(graine);
+        let f = calculer_formulaire(&e);
+        let mut rng = Lcg::new(graine ^ 0x5eed);
+        let mut e2 = e.clone();
+        for code in e2.codes.values_mut() {
+            if matches!(code.lu.kind, Purchase | Acquisition) {
+                code.lu.deductible_pct = Decimal::from(rng.entre(101));
+            }
+        }
+        let f2 = calculer_formulaire(&e2);
+        assert_eq!(f.figures, f2.figures, "graine {graine}");
+        assert_eq!(f.supplies_per_rate, f2.supplies_per_rate, "graine {graine}");
+        assert_eq!(f.acquisitions, f2.acquisitions, "graine {graine}");
+        assert_eq!(f.totals, f2.totals, "graine {graine}");
+        assert_eq!(f.corrections, f2.corrections, "graine {graine}");
+    }
+}
+
+/// Décision L5 du décideur TVA (2026-12-06) — « le chiffre suit le taux
+/// réellement appliqué » : la contre-passation en 2024 d'une diminution de 2023
+/// (base au crédit, TVA à 7,7 %) va au chiffre et au taux anciens, comme au débit.
+/// Story 83-4a (Q-4a-1, C-4a-14) : une contre-passation n'est pas avertie.
+#[test]
+fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
+    let jour = d(2024, 3, 1);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            contre_passee(base(1, 1, jour, 1, dec!(0), dec!(1000))),
+            contre_passee(tax(
+                2,
+                1,
+                jour,
+                1,
+                dec!(0),
+                dec!(77),
+                AccountRole::VatPayable,
+            )),
+        ],
+    );
+    let ancien = chiffre_du_code(Sale, None, Some("normal"), d(2023, 6, 1)).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, ancien),
+        vec![(dec!(7.7), dec!(1000), dec!(77))]
+    );
+    assert_eq!(ch(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(1000));
+    assert_eq!(
+        ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE),
+        dec!(1000),
+        "TVA-0005"
+    );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+    // Au taux du jour : chiffre de la date (aucun changement).
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(0), dec!(1000)),
+            tax(2, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+        ],
+    );
+    let du_jour = chiffre_du_code(Sale, None, Some("normal"), jour).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, du_jour),
+        vec![(dec!(8.1), dec!(1000), dec!(81))]
+    );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+}
+
+/// Marque une ligne de fixture comme ligne d'une contre-passation.
+fn contre_passee(mut l: LigneCodeeLue) -> LigneCodeeLue {
+    l.est_contre_passation = true;
+    l
+}
+
+/// Story 83-4a, décision Q-4a-1 (C-4a-14) — une **vente** de 2024 au crédit dont
+/// la TVA est à l'ancien taux (7,7 %), sans être une contre-passation : le chiffre
+/// suit le taux appliqué (décision L5, inchangé), et le formulaire le **signale**
+/// sans bloquer (première ligne `tax`, catégorie, date, taux de la date et taux
+/// trouvé). TVA-0005 tient.
+#[test]
+fn vente_a_l_ancien_taux_signalee_sans_bloquer() {
+    let jour = d(2024, 3, 1);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(0), dec!(1000)),
+            tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+        ],
+    );
+    let ancien = chiffre_du_code(Sale, None, Some("normal"), d(2023, 6, 1)).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, ancien),
+        vec![(dec!(7.7), dec!(1000), dec!(77))]
+    );
+    assert_eq!(
+        ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE),
+        dec!(1000),
+        "TVA-0005"
+    );
+    let bases: Decimal = f.supplies_per_rate.iter().map(|l| l.base).sum();
+    assert_eq!(ch(&f, 299), bases, "TVA-0005");
+    assert_eq!(f.warnings.len(), 1, "{:?}", f.warnings);
+    let w = &f.warnings[0];
+    assert_eq!(w.code, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert!(!w.blocking);
+    assert_eq!(w.line_id, Some(2));
+    assert_eq!(w.category.as_deref(), Some("normal"));
+    assert_eq!(w.date, Some(jour));
+    assert_eq!(w.expected.as_deref(), Some("8.10"));
+    assert_eq!(w.found.as_deref(), Some("7.70"));
+}
+
+/// Q-4a-1 : la diminution, en 2024, d'une vente de 2023 à son taux (base au débit,
+/// Q-1-8) n'est pas avertie ; une vente au taux de la date non plus ; une ligne
+/// hors de la période non plus.
+#[test]
+fn taux_d_une_autre_periode_ni_diminution_ni_taux_du_jour() {
+    let jour = d(2024, 3, 1);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(1000), dec!(0)),
+            tax(2, 1, jour, 1, dec!(77), dec!(0), AccountRole::VatPayable),
+            base(3, 2, jour, 1, dec!(0), dec!(1000)),
+            tax(4, 2, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+        ],
+    );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+    let f = calcul(
+        pc(d(2024, 1, 1), d(2024, 2, 28)),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(0), dec!(1000)),
+            tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+        ],
+    );
+    assert!(avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty());
+}
+
+/// Q-4a-1, « ou l'inverse » : une vente datée de 2023 (avant le changement) dont la
+/// TVA est au nouveau taux (8,1 %) est signalée sans bloquer ; elle garde le chiffre
+/// et le taux de sa date. Une contre-passation au même taux ne l'est pas.
+#[test]
+fn vente_au_nouveau_taux_avant_le_changement_signalee() {
+    let jour = d(2023, 11, 15);
+    let an_2023 = pc(d(2023, 1, 1), d(2023, 12, 31));
+    let lignes = vec![
+        base(1, 1, jour, 1, dec!(0), dec!(1000)),
+        tax(2, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+    ];
+    let f = calcul(
+        an_2023,
+        vec![c(1, Sale, None, Some("normal"))],
+        lignes.clone(),
+    );
+    let w = avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert_eq!(w.len(), 1, "{:?}", f.warnings);
+    assert_eq!(w[0].expected.as_deref(), Some("7.70"));
+    assert_eq!(w[0].found.as_deref(), Some("8.10"));
+    let du_jour = chiffre_du_code(Sale, None, Some("normal"), jour).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, du_jour),
+        vec![(dec!(7.7), dec!(1000), dec!(81))]
+    );
+    let f = calcul(
+        an_2023,
+        vec![c(1, Sale, None, Some("normal"))],
+        lignes.into_iter().map(contre_passee).collect(),
+    );
+    assert!(avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty());
 }

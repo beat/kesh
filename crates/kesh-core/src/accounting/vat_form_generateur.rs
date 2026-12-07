@@ -92,7 +92,6 @@ pub fn code_de_fixture(
         id,
         code: format!("F{id}"),
         label: format!("Code de fixture {id}"),
-        form_box,
         lu: CodeLu {
             kind,
             jurisdiction,
@@ -100,6 +99,7 @@ pub fn code_de_fixture(
             methods: MethodSet::ALL,
             active: true,
             deductible_pct: Decimal::ONE_HUNDRED,
+            form_box,
         },
     }
 }
@@ -110,12 +110,15 @@ pub const CATEGORIE_MAISON: &str = "maison";
 
 /// Le catalogue des codes du générateur : chaque genre, chaque chiffre fixe de
 /// `form_boxes()`, des catégories de la table et hors table, des codes sans
-/// chiffre résolu, et des codes d'une autre juridiction.
+/// chiffre résolu, et des codes d'une autre juridiction. Story 83-4a (AC-11) :
+/// des acquisitions à chiffre de déduction (400, 405) et une antérieure à
+/// chiffre hors règle (383), à côté des antérieures sans chiffre (ajoutées en
+/// fin de liste : les identifiants des autres codes ne bougent pas).
 pub fn catalogue_de_codes() -> Vec<CodeDuFormulaire> {
     use VatCodeKind::*;
     let ch = Juridiction::CH;
     let de = juridiction_etrangere();
-    let spec: [(VatCodeKind, Option<u16>, Option<&str>, Juridiction); 31] = [
+    let spec: [(VatCodeKind, Option<u16>, Option<&str>, Juridiction); 34] = [
         (Sale, None, Some("normal"), ch),
         (Sale, None, Some("reduced"), ch),
         (Sale, None, Some("special"), ch),
@@ -143,11 +146,17 @@ pub fn catalogue_de_codes() -> Vec<CodeDuFormulaire> {
         (Purchase, Some(400), Some("normal"), de),
         (Sale, Some(205), None, ch),
         (Acquisition, None, Some(CATEGORIE_MAISON), ch),
-        // C-1a-20 : chiffre étranger au genre, ou absent d'un code hors champ.
+        // Acquisition sans catégorie : sa dette n'a pas de taux (Story 83-4a ;
+        // c'était le cas « chiffre étranger au genre » de C-1a-20).
         (Acquisition, Some(400), None, ch),
+        // C-1a-20 : chiffre étranger au genre, ou absent d'un code hors champ.
         (Purchase, Some(410), None, ch),
         (Correction, Some(400), None, ch),
         (Outside, None, None, ch),
+        // Story 83-4a (AC-11) : les deux familles, et une antérieure à 383.
+        (Acquisition, Some(400), Some("normal"), ch),
+        (Acquisition, Some(405), Some("reduced"), ch),
+        (Acquisition, Some(383), Some("normal"), ch),
     ];
     spec.iter()
         .enumerate()
@@ -241,6 +250,7 @@ pub fn ligne_de_fixture(
         debit,
         credit,
         vat_base_amount: None,
+        est_contre_passation: false,
     }
 }
 

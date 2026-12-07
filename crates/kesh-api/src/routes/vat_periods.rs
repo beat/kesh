@@ -373,6 +373,8 @@ mod tests {
                 .iter()
                 .map(|c| AvertissementFormulaire::nouveau(*c))
                 .collect(),
+            corrections: Vec::new(),
+            non_deductible: Vec::new(),
         }
     }
 

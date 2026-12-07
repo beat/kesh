@@ -27,17 +27,20 @@ describe('règles des codes TVA', () => {
 		expect(proposedFormBoxes('sale')).toEqual([null, 205, 220, 221, 225, 230, 235, 280]);
 		expect(proposedFormBoxes('sale', 200)).toEqual([null, 205, 220, 221, 225, 230, 235, 280, 200]);
 		expect(proposedFormBoxes('purchase')).toEqual([400, 405]);
-		// Story 81-1c (AC-13) : l'acquisition n'a aucun chiffre proposé (déduit du taux).
-		expect(proposedFormBoxes('acquisition')).toEqual([null]);
+		// Story 83-4a (AC-12) : l'acquisition propose le chiffre de sa déduction, 400 ou 405.
+		expect(proposedFormBoxes('acquisition')).toEqual([400, 405]);
 		expect(proposedFormBoxes('outside')).toEqual([900, 910]);
 		expect(proposedFormBoxes('correction')).toEqual([410, 415, 420]);
 	});
 
-	// Story 81-1c (AC-13) — acquisition sans chiffre, 235 et 415 à catégorie exigée.
-	it('acquisition sans chiffre, 235 et 415 à catégorie exigée', () => {
-		expect(VAT_CODE_RULES).toContainEqual({ kind: 'acquisition', formBox: null, category: 'required' });
-		expect(isFormBoxAllowed('acquisition', null)).toBe(true);
+	// Story 81-1c (AC-13) — 235 et 415 à catégorie exigée. Story 83-4a (AC-12) — l'acquisition à
+	// 400 ou 405, catégorie exigée ; sans chiffre, ou à 383 ou 410, refusée.
+	it('acquisition à 400 ou 405, 235 et 415 à catégorie exigée', () => {
+		expect(VAT_CODE_RULES).toContainEqual({ kind: 'acquisition', formBox: 400, category: 'required' });
+		expect(VAT_CODE_RULES).toContainEqual({ kind: 'acquisition', formBox: 405, category: 'required' });
+		expect(isFormBoxAllowed('acquisition', null)).toBe(false);
 		expect(isFormBoxAllowed('acquisition', 383)).toBe(false);
+		expect(isFormBoxAllowed('acquisition', 410)).toBe(false);
 		expect(categoryRule('sale', 235)).toBe('required');
 		expect(categoryRule('correction', 415)).toBe('required');
 		expect(categoryRule('correction', 410)).toBe('forbidden');

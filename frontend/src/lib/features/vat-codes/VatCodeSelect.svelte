@@ -54,6 +54,8 @@
 		accountDefault?: number | null;
 		/** Un code jamais offert (le code édité). */
 		exclude?: number | null;
+		/** Story 83-4a (AC-15) : l'acquisition de la famille proposée, en tête de son groupe. */
+		acquisitionEnTete?: number | null;
 		disabled?: boolean;
 		/** Phrase sous le champ (désactivé), reliée par `aria-describedby`. */
 		hint?: string;
@@ -76,6 +78,7 @@
 		provenance = null,
 		accountDefault = null,
 		exclude = null,
+		acquisitionEnTete = null,
 		disabled = false,
 		hint = undefined,
 		idPrefix,
@@ -90,7 +93,16 @@
 
 	const locale = $derived(i18nLocale());
 	const options = $derived(
-		optionsDuSelecteur(codes, { accountType, kind, method, jurisdiction, stored, value, exclude }),
+		optionsDuSelecteur(codes, {
+			accountType,
+			kind,
+			method,
+			jurisdiction,
+			stored,
+			value,
+			exclude,
+			acquisitionEnTete,
+		}),
 	);
 	const texte = $derived(texteDeValeur({ value, provenance, accountDefault, codes, method, locale }));
 

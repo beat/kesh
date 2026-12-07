@@ -113,10 +113,20 @@ voulu (désignez-le au plan comptable), ou si une ligne \textbf{sans code} est d
 compte de TVA voulu --- ou, pour un achat, sur le compte d'impôt préalable désigné pour l'assistant
 TVA achat~: « Une ligne de TVA est déjà saisie sur le compte n~: codez-la pour la lier à sa
 base. » Coder cette ligne au code de sa base en fait la ligne de TVA de ce code. Les codes
-d'acquisition (\texttt{APSETR}) et de correction (\texttt{COR}) n'ont pas de bouton~: leurs lignes
-de TVA se saisissent et se codent à la main (une ligne sur un compte de TVA, codée au code du
-groupe, en devient la ligne de TVA)~; l'avis « TVA attendue X, aucune ligne de TVA » vous le
-rappelle.
+d'acquisition (\texttt{APSETRM}, \texttt{APSETRI} et leurs variantes au taux réduit) et de
+correction (\texttt{COR}) n'ont pas de bouton~: leurs lignes de TVA se saisissent et se codent à la
+main (une ligne sur un compte de TVA, codée au code du groupe, en devient la ligne de TVA)~;
+l'avis « TVA attendue X, aucune ligne de TVA » vous le rappelle.
+
+\textbf{Saisir une acquisition.} L'impôt sur les acquisitions (prestation achetée à l'étranger,
+art.~45 LTVA) a deux familles de codes, comme l'impôt préalable~: \texttt{APSETRM} et
+\texttt{APSETRMRED}, dont l'impôt préalable se déduit sur charges (chiffre 400), \texttt{APSETRI} et
+\texttt{APSETRIRED}, dont il se déduit sur investissements (chiffre 405). La dette va au chiffre de
+l'impôt sur les acquisitions de la date (382, puis 383). L'écriture porte la charge codée, une ligne
+de TVA due et une ligne d'impôt préalable, toutes deux au code d'acquisition. Sur un compte dont le
+code par défaut est un code d'impôt préalable, le sélecteur met en tête des acquisitions la famille
+qui lui correspond --- \texttt{APSETRM} pour un compte en \texttt{IPM}, \texttt{APSETRI} pour un
+compte en \texttt{IPI}, au même taux ---, sans la choisir~: le code proposé reste celui du compte.
 
 \textbf{TVA partiellement déductible.} Pour un code d'achat dont la part déductible est inférieure
 à 100~\%, le bouton insère deux lignes~: la part déductible sur l'impôt préalable (ligne de TVA),

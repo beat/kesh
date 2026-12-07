@@ -146,15 +146,18 @@ describe('dialogue — création', () => {
 		expect(options).toEqual(['400', '405']);
 	});
 
-	// Story 81-1c (AC-13) — une acquisition : aucun chiffre proposé, le chiffre est déduit du
-	// taux à la date ; la catégorie est montrée (exigée).
-	it('acquisition : aucun chiffre proposé, catégorie montrée', async () => {
+	// Story 83-4a (AC-12, AC-16) — une acquisition : 400 et 405 proposés (le chiffre de sa
+	// déduction), jamais « chiffre déduit du taux » ; la catégorie est montrée (exigée).
+	it('acquisition : 400 et 405 proposés, catégorie montrée', async () => {
 		ouvrir({});
 		await fireEvent.change(champ('vat-codes-field-kind'), { target: { value: 'acquisition' } });
 		await waitFor(() => expect(champ('vat-codes-field-category')).not.toBeNull());
 		const select = champ('vat-codes-field-form-box') as unknown as HTMLSelectElement;
-		expect(Array.from(select.options).map((o) => o.value)).toEqual(['']);
-		expect(select.options[0].textContent).toContain('chiffre déduit du taux à la date');
+		expect(Array.from(select.options).map((o) => o.value)).toEqual(['400', '405']);
+		expect(select.value).toBe('400');
+		for (const o of Array.from(select.options)) {
+			expect(o.textContent).not.toContain('chiffre déduit du taux à la date');
+		}
 		expect(champ('vat-codes-field-deductible')).not.toBeNull();
 	});
 

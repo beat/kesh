@@ -84,14 +84,36 @@ describe('libellés de l’écran des codes TVA', () => {
 	});
 
 	it('chiffre affiché : posé, déduit à la date, déduit sans valeur (Story 81-1c, AC-13)', () => {
-		expect(formBoxDisplay({ formBox: 220 })).toBe(`220 — ${VAT_CODE_FORM_BOX_LABELS['220'][1]}`);
-		expect(formBoxDisplay({ formBox: null, atDate: { formBox: 303 } })).toBe(
+		expect(formBoxDisplay({ kind: 'sale', formBox: 220 })).toBe(
+			`220 — ${VAT_CODE_FORM_BOX_LABELS['220'][1]}`,
+		);
+		expect(formBoxDisplay({ kind: 'sale', formBox: null, atDate: { formBox: 303 } })).toBe(
 			'déduit du taux (303 aujourd’hui)',
 		);
-		expect(formBoxDisplay({ formBox: null, atDate: { formBox: null } })).toBe(
+		expect(formBoxDisplay({ kind: 'sale', formBox: null, atDate: { formBox: null } })).toBe(
 			'chiffre déduit du taux à la date',
 		);
-		expect(formBoxDisplay({ formBox: null })).toBe('chiffre déduit du taux à la date');
+		expect(formBoxDisplay({ kind: 'sale', formBox: null })).toBe('chiffre déduit du taux à la date');
+	});
+
+	it('chiffre d’une acquisition : dette à la date et déduction (Story 83-4a, AC-16)', () => {
+		expect(formBoxDisplay({ kind: 'acquisition', formBox: 405, atDate: { formBox: 383 } })).toBe(
+			'383 aujourd’hui, déduction au 405',
+		);
+		expect(formBoxDisplay({ kind: 'acquisition', formBox: 400 })).toBe(
+			'chiffre déduit du taux à la date, déduction au 400',
+		);
+		expect(formBoxDisplay({ kind: 'acquisition', formBox: 400, atDate: { formBox: null } })).toBe(
+			'chiffre déduit du taux à la date, déduction au 400',
+		);
+		// Acquisition antérieure (sans chiffre, ou à 383 posé par SQL) : aucun chiffre du code
+		// affiché, aucune déduction nommée.
+		for (const formBox of [null, 383]) {
+			expect(formBoxDisplay({ kind: 'acquisition', formBox, atDate: { formBox: 383 } })).toBe(
+				'déduit du taux (383 aujourd’hui)',
+			);
+			expect(formBoxDisplay({ kind: 'acquisition', formBox })).toBe('chiffre déduit du taux à la date');
+		}
 	});
 
 	it('catégorie : clé vat-category-, la catégorie pour repli', () => {

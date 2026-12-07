@@ -69,7 +69,7 @@ where
         "SELECT l.id AS line_id, l.entry_id, e.entry_number, e.entry_date, e.journal, \
                 e.description, l.line_order, l.account_id, a.number AS account_number, \
                 a.name AS account_name, a.role AS account_role, l.vat_code_id, l.vat_role, \
-                l.vat_group, l.debit, l.credit, l.vat_base_amount \
+                l.vat_group, l.debit, l.credit, l.vat_base_amount, e.reverses_entry_id \
          FROM journal_entry_lines l \
          JOIN journal_entries e ON e.id = l.entry_id \
          JOIN vat_codes c ON c.id = l.vat_code_id AND c.company_id = e.company_id \
@@ -110,6 +110,8 @@ struct LigneBrute {
     debit: Decimal,
     credit: Decimal,
     vat_base_amount: Option<Decimal>,
+    /// L'écriture contre-passée, s'il y en a une (Story 83-4a, C-4a-14).
+    reverses_entry_id: Option<i64>,
 }
 
 impl LigneBrute {
@@ -158,6 +160,7 @@ impl LigneBrute {
             debit: self.debit,
             credit: self.credit,
             vat_base_amount: self.vat_base_amount,
+            est_contre_passation: self.reverses_entry_id.is_some(),
         })
     }
 }

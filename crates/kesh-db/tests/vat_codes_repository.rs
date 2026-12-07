@@ -233,9 +233,12 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     let mut tx = pool.begin().await.unwrap();
     let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
-    // Story 81-1c (AC-11) : société neuve → vingt-sept installations, aucune ignorée.
-    assert_eq!(r.codes_installed.len(), 27);
+    // Story 81-1c (AC-11) : société neuve → toutes installées, aucune ignorée
+    // (vingt-neuf depuis la Story 83-4a, AC-13) ; aucun code retiré (AC-14).
+    assert_eq!(r.codes_installed.len(), 29);
     assert!(r.codes_skipped.is_empty());
+    assert!(r.codes_retired.is_empty());
+    assert_eq!(r.to_json(true)["codesRetired"], serde_json::json!([]));
     let cats: Vec<_> = r
         .rates_installed
         .iter()
@@ -249,7 +252,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     );
     assert!(r.rates_skipped.is_empty());
     assert!(r.installed_anything());
-    assert_eq!(compter(&pool, "vat_codes", a).await, 27);
+    assert_eq!(compter(&pool, "vat_codes", a).await, 29);
     assert_eq!(compter(&pool, "vat_rates", a).await, 8);
     let rows: Vec<(
         String,
@@ -301,7 +304,8 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     let r2 = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
     assert!(r2.codes_installed.is_empty() && r2.rates_installed.is_empty());
-    assert_eq!(r2.codes_skipped.len(), 27);
+    assert_eq!(r2.codes_skipped.len(), 29);
+    assert!(r2.codes_retired.is_empty());
     assert_eq!(r2.rates_skipped.len(), 4);
     assert!(
         r2.rates_skipped
@@ -309,7 +313,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
             .all(|(_, why)| *why == RateSkipReason::Exists)
     );
     assert!(!r2.installed_anything());
-    assert_eq!(compter(&pool, "vat_codes", a).await, 27);
+    assert_eq!(compter(&pool, "vat_codes", a).await, 29);
     assert_eq!(compter(&pool, "vat_rates", a).await, 8);
     // Compte rendu en JSON, sans identifiant.
     let j = r2.to_json(true);
@@ -321,7 +325,8 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
 
 /// AC-8 — un `TVA` modifié par l'utilisateur reste tel quel (`id`, `version`,
 /// libellé) ; un `tva` écrit en minuscules compte comme `TVA` présent, sans
-/// erreur (Story 81-1c, AC-11 : les vingt-six autres s'installent).
+/// erreur (Story 81-1c, AC-11 : les autres s'installent, vingt-huit depuis la
+/// Story 83-4a).
 #[sqlx::test(migrations = "./test-schema")]
 async fn codes_preexistants_ne_sont_pas_touches(pool: MySqlPool) {
     let a = societe(&pool, "A").await;
@@ -349,9 +354,9 @@ async fn codes_preexistants_ne_sont_pas_touches(pool: MySqlPool) {
             .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(r.codes_skipped, vec!["TVA".to_string()]);
-        assert_eq!(r.codes_installed.len(), 26);
+        assert_eq!(r.codes_installed.len(), 28);
         let codes = vc::list_by_company(&pool, societe_id, true).await.unwrap();
-        assert_eq!(codes.len(), 27);
+        assert_eq!(codes.len(), 29);
         let tva: Vec<_> = codes
             .iter()
             .filter(|c| c.code.eq_ignore_ascii_case("tva"))
@@ -373,7 +378,8 @@ async fn codes_preexistants_ne_sont_pas_touches(pool: MySqlPool) {
 }
 
 /// Story 81-1c (AC-11) — une base qui porte l'ancien jeu de 81-1a (posé par SQL)
-/// reçoit les vingt-sept codes **à côté** des anciens, intacts : rien n'est
+/// reçoit les codes du jeu (vingt-neuf depuis la Story 83-4a) **à côté** des
+/// anciens, intacts : rien n'est
 /// renommé, fusionné ni supprimé (C-0-11).
 #[sqlx::test(migrations = "./test-schema")]
 async fn l_ancien_jeu_reste_intact_a_cote_du_jeu_definitif(pool: MySqlPool) {
@@ -402,10 +408,12 @@ async fn l_ancien_jeu_reste_intact_a_cote_du_jeu_definitif(pool: MySqlPool) {
     let mut tx = pool.begin().await.unwrap();
     let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(r.codes_installed.len(), 27);
+    assert_eq!(r.codes_installed.len(), 29);
     assert!(r.codes_skipped.is_empty());
+    // Les anciens codes de 81-1a ne sont pas ceux de `CODES_RETIRES_DU_JEU`.
+    assert!(r.codes_retired.is_empty());
     let apres = vc::list_by_company(&pool, a, true).await.unwrap();
-    assert_eq!(apres.len(), 31);
+    assert_eq!(apres.len(), 33);
     for ancien in &avant {
         let l = apres.iter().find(|c| c.id == ancien.id).unwrap();
         assert_eq!(
@@ -447,4 +455,161 @@ async fn taux_qui_chevauche_est_signale(pool: MySqlPool) {
     .await
     .unwrap();
     assert_eq!(n, 1);
+}
+
+/// Story 83-4a — pose un code par SQL (la règle de l'API n'admet plus une
+/// acquisition sans chiffre) ; rend son identifiant.
+async fn code_sql(
+    pool: &MySqlPool,
+    company_id: i64,
+    code: &str,
+    kind: &str,
+    form_box: Option<i16>,
+    categorie: Option<&str>,
+) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, ?, 'Libellé', ?, ?, ?, TRUE, TRUE, TRUE) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(code)
+    .bind(kind)
+    .bind(form_box)
+    .bind(categorie)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// (actif, chiffre, version) d'un code.
+async fn etat(pool: &MySqlPool, id: i64) -> (bool, Option<i16>, i32) {
+    sqlx::query_as("SELECT active, form_box, version FROM vat_codes WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Story 83-4a (AC-14) — une société qui porte `APSETR` dans la forme de 81-1c
+/// (acquisition sans chiffre), employé par une ligne : l'installation pose
+/// `APSETRM`, pose sur `APSETR` le chiffre de déduction de son remplaçant (400),
+/// le désactive et incrémente sa version ; la ligne reste intacte. Une seconde
+/// installation n'installe ni ne retire rien.
+#[sqlx::test(migrations = "./test-schema")]
+async fn l_installation_retire_les_anciens_codes_d_acquisition(pool: MySqlPool) {
+    let s = kesh_db::test_fixtures::seed_accounting_company(&pool)
+        .await
+        .unwrap();
+    let a = s.company_id;
+    let ancien = code_sql(&pool, a, "APSETR", "acquisition", None, Some("normal")).await;
+    let e: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 1, '2024-05-02', 'OD', 'Licence') RETURNING id",
+    )
+    .bind(a)
+    .bind(s.fiscal_year_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let ligne: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+         vat_code_id, vat_role, vat_group) VALUES (?, ?, 1, 100, 0, ?, 'base', 1) RETURNING id",
+    )
+    .bind(e)
+    .bind(s.accounts["4000"])
+    .bind(ancien)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (_, _, version_avant) = etat(&pool, ancien).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(r.codes_retired, vec!["APSETR".to_string()]);
+    assert!(r.codes_installed.contains(&"APSETRM".to_string()));
+    assert!(r.installed_anything());
+    assert_eq!(
+        r.to_json(false)["codes_retired"],
+        serde_json::json!(["APSETR"])
+    );
+    assert_eq!(
+        r.to_json(true)["codesRetired"],
+        serde_json::json!(["APSETR"])
+    );
+    assert_eq!(
+        etat(&pool, ancien).await,
+        (false, Some(400), version_avant + 1)
+    );
+    let porte: Option<i64> =
+        sqlx::query_scalar("SELECT vat_code_id FROM journal_entry_lines WHERE id = ?")
+            .bind(ligne)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(porte, Some(ancien));
+
+    let mut tx = pool.begin().await.unwrap();
+    let r2 = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(r2.codes_installed.is_empty() && r2.codes_retired.is_empty());
+    assert!(!r2.installed_anything());
+    assert_eq!(
+        etat(&pool, ancien).await,
+        (false, Some(400), version_avant + 1)
+    );
+}
+
+/// Story 83-4a (AC-14) — un code de même nom d'une autre forme (créé par
+/// l'utilisateur : acquisition à chiffre posé, ou autre genre) n'est pas touché.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_ancien_nom_d_une_autre_forme_reste_intact(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    taux_2024(&pool, a).await;
+    let avec_chiffre = code_sql(&pool, a, "APSETR", "acquisition", Some(383), Some("normal")).await;
+    let autre_genre = code_sql(&pool, a, "APSETRRED", "sale", None, Some("reduced")).await;
+    let avant = (
+        etat(&pool, avec_chiffre).await,
+        etat(&pool, autre_genre).await,
+    );
+    let mut tx = pool.begin().await.unwrap();
+    let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(r.codes_retired.is_empty());
+    assert_eq!(r.codes_installed.len(), 29);
+    assert_eq!(
+        (
+            etat(&pool, avec_chiffre).await,
+            etat(&pool, autre_genre).await
+        ),
+        avant
+    );
+    assert!(avant.0.0 && avant.1.0, "les deux restent actifs");
+}
+
+/// Story 83-4a (AC-14, revue de code P1, L2) — le retrait est borné à la
+/// société qui s'installe : le même ancien code d'une autre société reste actif,
+/// chiffre et version intacts.
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_retrait_ne_touche_pas_une_autre_societe(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    let b = societe(&pool, "B").await;
+    taux_2024(&pool, a).await;
+    taux_2024(&pool, b).await;
+    let chez_a = code_sql(&pool, a, "APSETR", "acquisition", None, Some("normal")).await;
+    let chez_b = code_sql(&pool, b, "APSETR", "acquisition", None, Some("normal")).await;
+    let avant_b = etat(&pool, chez_b).await;
+    let (_, _, version_a) = etat(&pool, chez_a).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(r.codes_retired, vec!["APSETR".to_string()]);
+    assert_eq!(etat(&pool, chez_a).await, (false, Some(400), version_a + 1));
+    assert_eq!(etat(&pool, chez_b).await, avant_b);
+    assert!(
+        avant_b.0 && avant_b.1.is_none(),
+        "l'autre société : actif, sans chiffre"
+    );
 }

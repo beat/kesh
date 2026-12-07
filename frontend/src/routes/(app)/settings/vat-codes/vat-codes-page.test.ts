@@ -193,6 +193,7 @@ describe('écran des codes TVA', () => {
 		installMock.mockResolvedValue({
 			codesInstalled: ['TVA'],
 			codesSkipped: ['EXPORT', 'TVARED'],
+			codesRetired: [],
 			ratesInstalled: [],
 			ratesSkipped: [
 				{ category: 'normal', validFrom: '2018-01-01', reason: 'exists' },

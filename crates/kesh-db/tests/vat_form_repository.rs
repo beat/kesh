@@ -360,7 +360,7 @@ async fn un_code_desactive_est_lu(pool: MySqlPool) {
         (c.id, c.code.as_str(), c.label.as_str()),
         (x, "V", "Libellé")
     );
-    assert_eq!(c.form_box, None);
+    assert_eq!(c.lu.form_box, None);
     assert!(!c.lu.active);
     assert_eq!(c.lu.kind, VatCodeKind::Sale);
     assert_eq!(c.lu.jurisdiction, Juridiction::CH);
@@ -806,7 +806,8 @@ async fn l_historique_des_taux_suisses(pool: MySqlPool) {
 
 /// `code_du_formulaire` : chiffre fixe converti par `form_box_u16` ; une valeur
 /// que la conversion ne rend pas (la base l'interdit : code construit en
-/// mémoire) est un invariant, jamais un code sans chiffre fixe.
+/// mémoire) est un invariant, jamais un code sans chiffre fixe. Story 83-4a
+/// (C-4a-5) : la conversion vit dans `code_lu`, le chiffre se lit de `lu`.
 #[test]
 fn un_chiffre_fixe_inconvertible_est_un_invariant() {
     let t = NaiveDateTime::default();
@@ -829,13 +830,43 @@ fn un_chiffre_fixe_inconvertible_est_un_invariant() {
         jurisdiction: "CH".into(),
     };
     let lu = vat_lines::code_du_formulaire(&c).unwrap();
-    assert_eq!((lu.id, lu.form_box), (7, Some(220)));
+    assert_eq!((lu.id, lu.lu.form_box), (7, Some(220)));
     assert_eq!(lu.lu, vat_lines::code_lu(&c).unwrap());
     c.form_box = None;
-    assert_eq!(vat_lines::code_du_formulaire(&c).unwrap().form_box, None);
+    assert_eq!(vat_lines::code_du_formulaire(&c).unwrap().lu.form_box, None);
     c.form_box = Some(-1);
     assert!(matches!(
         vat_lines::code_du_formulaire(&c),
         Err(DbError::Invariant(_))
     ));
+    assert!(matches!(vat_lines::code_lu(&c), Err(DbError::Invariant(_))));
+}
+
+/// Story 83-4a (Q-4a-1, C-4a-14) — la lecture marque les lignes d'une
+/// contre-passation (`reverses_entry_id` de l'écriture renseigné), et elles
+/// seules.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_lecture_marque_les_lignes_d_une_contre_passation(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code(
+        &pool,
+        s.company_id,
+        ("V", "CH"),
+        "sale",
+        None,
+        Some("normal"),
+    )
+    .await;
+    let (annulee, b1, t1) = vente(&pool, &s, x, 1, d(2025, 5, 2)).await;
+    let (contre, b2, t2) = vente(&pool, &s, x, 2, d(2025, 5, 3)).await;
+    sqlx::query("UPDATE journal_entries SET reverses_entry_id = ? WHERE id = ?")
+        .bind(annulee)
+        .bind(contre)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let lues = lire(&pool, s.company_id, d(2025, 5, 1), d(2025, 5, 31)).await;
+    assert_eq!(ids(&lues), vec![b1, t1, b2, t2]);
+    let marquees: Vec<bool> = lues.iter().map(|l| l.est_contre_passation).collect();
+    assert_eq!(marquees, vec![false, false, true, true]);
 }

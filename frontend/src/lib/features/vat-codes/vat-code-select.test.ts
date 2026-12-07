@@ -110,7 +110,30 @@ describe('optionsDuSelecteur — type × méthode', () => {
 		const o = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'net_tax_rate' });
 		expect(tous(o)).not.toContain('IPI');
 		expect(tous(o)).not.toContain('TVA');
-		expect(codesDe(o.principales)).toEqual(['APSETR', 'APSETRRED', 'COR', 'CORRED']);
+		expect(codesDe(o.principales)).toEqual(['APSETRI', 'APSETRIRED', 'APSETRM', 'APSETRMRED', 'COR', 'CORRED']);
+	});
+
+	it('Story 83-4a (AC-15) : l’acquisition de la famille proposée en tête de son groupe, rien d’autre ne bouge', () => {
+		// Retrouvée par critère (genre, chiffre de déduction, catégorie), non par nom.
+		const famille = JEU.find((c) => c.kind === 'acquisition' && c.formBox === 400 && c.rateCategory === 'normal')!;
+		const sans = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'effective' });
+		const avec = optionsDuSelecteur(JEU, {
+			...BASE,
+			accountType: 'Expense',
+			method: 'effective',
+			acquisitionEnTete: famille.id,
+		});
+		const acquisitions = (o: OptionsDuSelecteur) =>
+			o.principales.find((g) => g.kind === 'acquisition')!.options.map((x) => x.code.id);
+		expect(acquisitions(avec)[0]).toBe(famille.id);
+		expect([...acquisitions(avec)].sort()).toEqual([...acquisitions(sans)].sort());
+		expect(acquisitions(sans)[0]).not.toBe(famille.id);
+		// Les autres groupes gardent l’ordre reçu ; aucune valeur n’est choisie.
+		const autresGroupes = (o: OptionsDuSelecteur) =>
+			o.principales.filter((g) => g.kind !== 'acquisition').map((g) => g.options.map((x) => x.code.id));
+		expect(autresGroupes(avec)).toEqual(autresGroupes(sans));
+		// Un identifiant absent des acquisitions offertes ne change rien.
+		expect(optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'effective', acquisitionEnTete: 99999 })).toEqual(sans);
 	});
 });
 
@@ -285,15 +308,30 @@ describe('libelleOption (AC-1.3)', () => {
 		const sans = jeuSuisse();
 		expect(libelleOption(par(sans, 'EXPORT'), 'fr-CH')).toBe('Exportation de biens (EXPORT · 220)');
 		expect(libelleOption(par(sans, 'TVA'), 'fr-CH')).toBe('Ventes au taux normal (TVA)');
+		// Story 83-4a (AC-16) : sans date, une acquisition n'affiche pas son chiffre de déduction.
+		const acquisition = sans.find((c) => c.kind === 'acquisition' && c.formBox === 405)!;
+		expect(libelleOption(acquisition, 'fr-CH')).not.toMatch(/405/);
+		// À la date, le chiffre de la dette.
+		expect(libelleOption(par(JEU, acquisition.code), 'fr-CH')).toMatch(/· 383\)$/);
 	});
 });
 
 describe('filtrer (AC-1.4, C-1d-14)', () => {
 	const toutes = optionsDuSelecteur(JEU, BASE);
 
-	it('« 405 », « invest », « ipi » : les trois IPI*', () => {
-		for (const saisie of ['405', 'invest', 'ipi', 'IPI', '  405  ']) {
+	it('« invest », « ipi » : les trois IPI* ; « 405 » : aussi les APSETRI* (Story 83-4a)', () => {
+		for (const saisie of ['invest', 'ipi', 'IPI']) {
 			expect(tous(filtrer(toutes, saisie)).sort(), saisie).toEqual(['IPI', 'IPIHEB', 'IPIRED']);
+		}
+		// Story 83-4a : une acquisition se trouve aussi par son chiffre de déduction (405).
+		for (const saisie of ['405', '  405  ']) {
+			expect(tous(filtrer(toutes, saisie)).sort(), saisie).toEqual([
+				'APSETRI',
+				'APSETRIRED',
+				'IPI',
+				'IPIHEB',
+				'IPIRED',
+			]);
 		}
 	});
 
