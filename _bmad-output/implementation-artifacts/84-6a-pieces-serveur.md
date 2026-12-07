@@ -269,7 +269,8 @@ elles par la sauvegarde complète**.
 **kesh-api, intégration** (`tests/vat_return_documents_e2e.rs`, `KESH_DOCUMENTS_DIR` temporaire) :
 1. dépôt `portal_pdf` sur un décompte `filed` → `201`, enveloppe `{ document, duplicate: false,
    xmlMatchesSnapshot: null, warnings: [] }`, fichier `{sha}.pdf` présent, octets identiques, ligne
-   conforme (`rf_reference` et `amount_due` toujours `NULL`), audit `vat_return.document_added` avec ses détails ;
+   conforme (`rf_reference` et `amount_due` toujours `NULL`; `uploaded_at` égal à l'instant de l'horloge de test,
+   `horloge::horloge_de_test` remplacée par une horloge arrêtée, jamais l'heure système ni le défaut SQL), audit `vat_return.document_added` avec ses détails ;
 2. même fichier rejoué → `200`, `duplicate: true`, une seule ligne, une seule trace ; les mêmes octets XML envoyés
    en `xml_sent` puis en `other` → `200`, `duplicate: true`, `kind` = `xml_sent`, avertissement
    `VAT_DOCUMENT_ALREADY_ATTACHED`, une seule ligne (jamais `500`) ; décompte inconnu → `404 VAT_RETURN_NOT_FOUND`
@@ -312,6 +313,8 @@ elles par la sauvegarde complète**.
    rang 1 (sentinelle de société) : test de montage par `sonde_verrou_nowait` (`test_fixtures.rs:730`) — pendant
    l'insertion d'une pièce retenue avant son commit, la ligne `companies` est tenue (la sonde échoue) ; sans le
    rang 1, la sonde passe.
+9. `uploaded_at` laissé au défaut SQL `CURRENT_TIMESTAMP(3)` (ou à l'heure système) au lieu de l'horloge injectable →
+   test 1 (`uploaded_at` égal à l'instant de l'horloge arrêtée).
 
 ## Dev Notes
 
@@ -689,3 +692,22 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   propriété de la sauvegarde conforme à 84-1 ; mutation 6 ; fiche 84-6b non touchée. **À reprendre par 84-1** (non
   modifiée) : l. 325, étendre la liste d'horloge à `uploaded_at` (passé par 84-6a), l. 426 et 794 « AC-18 » inexistant
   (84-6a n'a que dix-sept AC). Statut laissé `drafted` : un MEDIUM.
+- 2026-12-07 — **Validation P8 (ciblée sur la P7)**, passe ciblée, modèle C (huitième et dernière passe permise). Une
+  lentille : la remédiation de la P7 (commit `11f54bfc7`) relue au code et contre 84-1 : `read_referenced_files_lit_les_pieces_tva`
+  et `colonnes_storage_path_inventaire_clos` (84-1 l. 424-436, C-1-23 d), règle d'horloge de 84-1 l. 325-328
+  (`created_at`, `filed_at`, `reopened_at`, convertis en `NaiveDateTime`), `kesh-api/src/horloge.rs:20-21`, `AppState.horloge`
+  `kesh-api/src/lib.rs:123-130`. Valeurs greppées dans la fiche : « seul test », « test d'export », `2700-2726`,
+  « horodatages », `AC-18` (sans occurrence hors du Change Log et des renvois à 84-1), `uploaded_at`. Décompte :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW**. Remédié dans la fiche : (M1, défaut de testabilité laissé par la P7 : la
+  source de `uploaded_at` était fixée (AC-5) mais aucun test ni mutation ne la pinait, le défaut SQL `CURRENT_TIMESTAMP(3)`
+  pouvait revenir sans qu'un test rougisse, alors que AC-9 trie sur cette colonne) : test 1 de bout en bout vérifie
+  `uploaded_at` égal à l'instant de l'horloge arrêtée (`horloge::horloge_de_test` remplacée), mutation 9 ajoutée
+  (défaut SQL ou heure système → test 1). **Vérifié sans écart** : le test d'export `read_referenced_files_lit_les_pieces_tva`
+  et la garde `colonnes_storage_path_inventaire_clos` sont bien écrits par 84-1 ; T1, T4, AC-13 et la liste des tests
+  prescrits ne se contredisent plus (le seul test de sauvegarde de 84-6a est le test 12) ; `uploaded_at` cité à la
+  règle d'horloge de 84-1 en termes exacts ; aucun « AC-18 » résiduel dans la fiche (17 AC). **Hors fiche, à reprendre
+  par 84-1 (non modifiée ici)** : l. 325, étendre la liste « `created_at`, `filed_at`, `reopened_at` » à `uploaded_at`
+  (passé par 84-6a) ; l. 428 et 796, « AC-18 » de 84-6a qui n'existe pas. Axes non exercés : compilation et tests
+  (interdits par les consignes), fiches 84-2, 84-3a, 84-3b, 84-4a, 84-4b, 84-5, 84-6b. **Recontrôle à l'étape 0 du
+  développement** (ligne lue : 84-6a, AC-5 et test 1, à recontrôler contre le code livré par 84-1 pour la source de
+  l'horloge). Statut laissé `drafted` : un MEDIUM, remédié sans toucher la production ; passe suivante à demander.
