@@ -2041,7 +2041,12 @@ et, s'il y en a un bloquant, la mention d'un décompte à corriger avant le dép
 un chiffre d'acquisition qui porte plusieurs lignes (plusieurs taux, ou plusieurs
 catégories) y porte, après ses lignes, la ligne unique que le portail reçoit, au
 taux le plus élevé, avec la mention « taux différents réunis » quand les taux
-diffèrent), **dans la langue de la
+diffèrent), puis, après les chiffres et s'ils ne sont pas vides, les
+**corrections de l'impôt préalable** (`corrections`, regroupées par chiffre : date,
+numéro d'écriture, code, motif et montant) et la **part non déductible**
+(`nonDeductible`, information : base, TVA attendue, parts déductible et non
+déductible attendues, impôt préalable déduit ; « taux inconnu » au lieu des trois
+attendus quand `rate` est `null`) (*Story 83-3b*), **dans la langue de la
 comptabilité** de la société ; en **CSV**, les lignes du grand livre comptées,
 chiffre par chiffre. `format` vaut `pdf` ou `csv` en minuscules, sinon `400
 VALIDATION_ERROR` qui nomme `format` ; il se contrôle **avant** `year`, puis
