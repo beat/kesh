@@ -20,12 +20,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
-use kesh_db::entities::VatRegistrationFields;
-use kesh_db::repositories::vat_settings;
+use kesh_db::entities::{NewUser, Role, VatRegistrationFields};
+use kesh_db::repositories::{users, vat_settings};
 use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
 use kesh_report::texte_pdf::lignes;
 use rust_decimal::Decimal;
@@ -380,17 +382,37 @@ const CHEMIN_T2: &str = "/api/v1/vat-periods/2025/2/form/export";
 
 /// Un texte tel que l'extracteur le relit : il décode chaque octet WinAnsi en
 /// Latin-1, si bien que les signes de 0x80 à 0x9F (tiret cadratin,
-/// apostrophe typographique…) se relisent comme le caractère de même code.
+/// apostrophe typographique, guillemets, `„`, `Œ`…) se relisent comme le
+/// caractère de même code. La table est celle de cp1252 en entier ; seule
+/// l'ellipse (0x85) n'y figure pas : l'extracteur la normalise déjà en `…`.
 fn comme_relu(s: &str) -> String {
-    const SPECIAUX: [(char, u8); 8] = [
+    const SPECIAUX: [(char, u8); 26] = [
         ('€', 0x80),
-        ('…', 0x85),
+        ('‚', 0x82),
+        ('ƒ', 0x83),
+        ('„', 0x84),
+        ('†', 0x86),
+        ('‡', 0x87),
+        ('ˆ', 0x88),
+        ('‰', 0x89),
+        ('Š', 0x8A),
+        ('‹', 0x8B),
+        ('Œ', 0x8C),
+        ('Ž', 0x8E),
         ('‘', 0x91),
         ('’', 0x92),
         ('“', 0x93),
         ('”', 0x94),
+        ('•', 0x95),
         ('–', 0x96),
         ('—', 0x97),
+        ('˜', 0x98),
+        ('™', 0x99),
+        ('š', 0x9A),
+        ('›', 0x9B),
+        ('œ', 0x9C),
+        ('ž', 0x9E),
+        ('Ÿ', 0x9F),
     ];
     s.chars()
         .map(|c| {
@@ -707,6 +729,36 @@ async fn le_csv_redonne_le_formulaire_sans_les_lignes_etrangeres(pool: MySqlPool
         };
         assert_eq!(*somme, attendu, "{chiffre} {taux:?} {partie}");
     }
+    // Sens inverse : chaque montant non nul du formulaire (hors totaux calculés
+    // du CSV : 289, 299, 500, 510) a ses enregistrements au CSV.
+    for x in f["figures"].as_array().unwrap() {
+        let chiffre = x["box"].as_u64().unwrap() as u16;
+        if [289, 299, 500, 510].contains(&chiffre) || dec_de(&x["amount"]).is_zero() {
+            continue;
+        }
+        assert!(
+            sommes.keys().any(|(c, t, _)| *c == chiffre && t.is_none()),
+            "le chiffre {chiffre} du formulaire n'a aucun enregistrement : {sommes:?}"
+        );
+    }
+    for l in f["suppliesPerRate"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(f["acquisitions"].as_array().unwrap())
+    {
+        let chiffre = l["box"].as_u64().unwrap() as u16;
+        let taux = dec_de(&l["rate"]);
+        for (partie, cle) in [("base", "base"), ("tax", "tax")] {
+            if dec_de(&l[cle]).is_zero() {
+                continue;
+            }
+            assert!(
+                sommes.contains_key(&(chiffre, Some(taux), partie.to_string())),
+                "{chiffre} {taux} {partie} du formulaire sans enregistrement : {sommes:?}"
+            );
+        }
+    }
     // Les lignes listées par le CSV sont celles du formulaire.
     let du_json: std::collections::BTreeSet<String> = f["lines"]
         .as_array()
@@ -716,6 +768,164 @@ async fn le_csv_redonne_le_formulaire_sans_les_lignes_etrangeres(pool: MySqlPool
         .collect();
     let du_csv: std::collections::BTreeSet<String> = corps.iter().map(|r| r[17].clone()).collect();
     assert_eq!(du_csv, du_json);
+}
+
+// ---------------------------------------------------------------------------
+// Isolement par société et rôle Consultation
+// ---------------------------------------------------------------------------
+
+fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
+    let now = Utc::now().timestamp();
+    let claims = Claims {
+        sub: user_id.to_string(),
+        role: role.to_string(),
+        company_id,
+        iat: now,
+        exp: now + 3600,
+    };
+    jsonwebtoken::encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(TEST_JWT_SECRET),
+    )
+    .unwrap()
+}
+
+/// L'export de la société A ne porte ni le numéro TVA, ni l'écriture, ni la
+/// ligne d'une société B (inscrite, avec une écriture sur la même période) ; un
+/// utilisateur en `Consultation` exporte les deux formats.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_export_ignore_une_autre_societe_et_la_consultation_exporte(pool: MySqlPool) {
+    let c = setup(&pool, APRES_2025).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2020, 1, 1)).await;
+    let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    let entree_a = saisir(&c, vente(&c, "2025-05-02", normal, "1000.00", "81.00")).await;
+
+    // La société B : numéro TVA propre, un code, une écriture au T2 2025.
+    let b: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre SA', 'Rue 1', 'Pme', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    vat_settings::create_registration_in_tx(
+        &mut tx,
+        b,
+        &VatRegistrationFields {
+            registered_from: d(2020, 1, 1),
+            registered_to: None,
+            vat_number: "CHE222333444".into(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let exercice_b: i64 = sqlx::query_scalar(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice B 2025', '2025-01-01', '2025-12-31', 'Open') RETURNING id",
+    )
+    .bind(b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let code_b = code(&pool, b, ("V", "CH"), "sale", None, Some("normal")).await;
+    let mut comptes_b = Vec::new();
+    for (numero, typ) in [("1100", "Asset"), ("3000", "Revenue")] {
+        comptes_b.push(
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO accounts (company_id, number, name, account_type) \
+                 VALUES (?, ?, 'Compte fictif de B', ?) RETURNING id",
+            )
+            .bind(b)
+            .bind(numero)
+            .bind(typ)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        );
+    }
+    let (creance_b, produit_b) = (comptes_b[0], comptes_b[1]);
+    let entree_b: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 1, '2025-05-03', 'OD', 'Écriture de B') RETURNING id",
+    )
+    .bind(b)
+    .bind(exercice_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut lignes_b: Vec<i64> = Vec::new();
+    for (rang, (compte, debit, credit, role)) in [
+        (creance_b, "500.00", "0", None),
+        (produit_b, "0", "500.00", Some("base")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        lignes_b.push(
+            sqlx::query_scalar(
+                "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, \
+                 credit, vat_code_id, vat_role, vat_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+                 RETURNING id",
+            )
+            .bind(entree_b)
+            .bind(compte)
+            .bind(rang as i32 + 1)
+            .bind(debit)
+            .bind(credit)
+            .bind(role.map(|_| code_b))
+            .bind(role)
+            .bind(role.map(|_| 1i16))
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        );
+    }
+
+    let consultation = users::create(
+        &pool,
+        NewUser {
+            username: "consultation".into(),
+            password_hash: kesh_api::auth::password::hash_password("password123").unwrap(),
+            role: Role::Consultation,
+            active: true,
+            company_id: cid,
+            email: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    let jwt = forge_jwt(consultation, "Consultation", cid);
+    for f in ["pdf", "csv"] {
+        for (jeton, qui) in [(&c.admin, "admin"), (&jwt, "consultation")] {
+            let r = get_brut(&c, jeton, &format!("{CHEMIN_T2}?format={f}")).await;
+            assert_eq!(r.status, 200, "{qui} {f}");
+            if f == "csv" {
+                let recs = enregistrements(&r.corps);
+                let corps = &recs[1..];
+                assert!(
+                    corps.iter().any(|r| r[18] == entree_a.to_string()),
+                    "{qui} : l'écriture de A manque"
+                );
+                for r in corps {
+                    assert_ne!(r[18], entree_b.to_string(), "{qui} : écriture de B");
+                    assert!(
+                        !lignes_b.iter().any(|l| r[17] == l.to_string()),
+                        "{qui} : ligne de B"
+                    );
+                }
+            } else {
+                let texte = lignes(&r.corps).join("\n");
+                assert!(texte.contains("CHE-109.322.551"), "{qui} : {texte}");
+                assert!(!texte.contains("222.333.444"), "{qui} : {texte}");
+                assert!(!texte.contains("222333444"), "{qui} : {texte}");
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
