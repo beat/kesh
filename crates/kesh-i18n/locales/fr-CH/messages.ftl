@@ -5648,6 +5648,37 @@ vat-recoding-reason-entry-partly-coded = L’écriture porte déjà des lignes c
 vat-recoding-remedy-fiscal-year-closed = Pour recoder cette écriture, un administrateur doit rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.
 vat-recoding-remedy-later-fiscal-year-closed = Pour recoder cette écriture, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
 vat-recoding-remedy-account-frozen-full = Levez le gel du compte pour la recoder.
+# Story 82-4b — l'onglet « Lignes de TVA à apparier » de l'écran du recodage.
+vat-recoding-refusal-pairing-no-longer-matches = Ligne de TVA { $line } : la proposition a changé depuis l’affichage : rechargez la page.
+vat-recoding-refusal-pairing-no-longer-matches-no-line = La proposition a changé depuis l’affichage : rechargez la page.
+vat-recoding-pairing-link = Apparier les lignes de TVA
+vat-recoding-pairing-tab = Lignes de TVA à apparier
+vat-recoding-stale = Des écritures ont été modifiées dans l’autre onglet : relancez l’affichage.
+vat-recoding-pairing-total = Lignes de TVA sans code dans cette période : { $n }
+vat-recoding-pairing-codes-unavailable = Les libellés des codes n’ont pas pu être lus : les identifiants sont affichés.
+vat-recoding-pairing-empty = Aucune écriture à apparier sur cette page.
+vat-recoding-pairing-hide-empty = Masquer les écritures sans proposition (page courante)
+vat-recoding-pairing-counter = Liens sélectionnés : { $links } · écritures : { $entries } · dont avec avertissement : { $warned }
+vat-recoding-pairing-apply = Apparier la sélection
+vat-recoding-pairing-check-refused = Appariement refusé : { $reason } Rattachez la TVA depuis la fiche de l’écriture.
+vat-recoding-pairing-col-line = Ligne
+vat-recoding-pairing-check = Apparier la TVA de la ligne { $line } de l’écriture n° { $number }
+vat-recoding-pairing-pair = TVA ligne { $tax } ↔ base ligne(s) { $bases } : { $code } — TVA { $vat }, base { $base }
+vat-recoding-pairing-new-base = La base recevra aussi ce code (ligne(s) { $lines }).
+vat-recoding-pairing-partial = Les liens non cochés de cette écriture ne seront plus proposés après l’application : ils se rattacheront à la main depuis la fiche de l’écriture.
+vat-recoding-pairing-pair-elsewhere = Le même lien de la contre-passation n° { $number } n’a pas pu être coché avec celui-ci.
+vat-recoding-pairing-attach = TVA ligne { $line } : { $reason }
+vat-recoding-pairing-open-entry = Ouvrir la fiche de l’écriture n° { $number }
+vat-recoding-pairing-note-group-without-tax = Ligne { $line } : aucune ligne de TVA n’est rattachée à ce groupe (attendue : { $expected }). Si l’une des lignes de TVA de l’écriture lui revient, rattachez-la à la main depuis la fiche de l’écriture.
+vat-recoding-pairing-report-paired = Écritures appariées : { $n }
+vat-recoding-pairing-report-pair-one-side = La contre-passation n° { $number } n’a pas été appariée.
+vat-recoding-pairing-reason-ambiguous = Plusieurs lectures possibles entre cette ligne de TVA et les bases : rattachez-la à la main depuis la fiche de l’écriture (par le formulaire si elle est encore modifiable, sinon par « Modifier les attributs »).
+vat-recoding-pairing-reason-no-match = Aucune base ne correspond à ce montant de TVA (base × taux, à un centime près) : rattachez-la à la main depuis la fiche de l’écriture (par le formulaire si elle est encore modifiable, sinon par « Modifier les attributs »).
+vat-recoding-pairing-reason-no-base = Aucune ligne de base ne peut porter cette TVA : rattachez-la à la main depuis la fiche de l’écriture (par le formulaire si elle est encore modifiable, sinon par « Modifier les attributs ») ; la base d’une TVA à l’importation s’y déclare.
+vat-recoding-pairing-reason-several-codes = Une seule ligne de TVA pour plusieurs codes : si l’écriture a été saisie à la main, corrigez-la pour scinder la ligne ; celle d’une pièce (facture, facture fournisseur) ne se corrige pas : rattachez sa TVA à la main à l’une des bases depuis la fiche, l’écart sera signalé.
+vat-recoding-pairing-reason-rate-missing = Aucun taux de TVA à cette date : complétez les taux.
+vat-recoding-pairing-reason-deferred-vat-account = Ligne sur un compte de TVA différée : pas encore pris en charge par Kesh.
+vat-recoding-pairing-reason-not-assessed = Date hors de l’assujettissement, ou année de TVA non réglée : une ligne de TVA n’y a pas sa place — vérifiez la date de l’écriture ou réglez l’année dans les paramètres TVA ; si c’est l’année qui n’était pas réglée, l’écriture redevient appariable une fois l’année réglée.
 
 # Story 82-2b — « Modifier les attributs » sur la fiche d'une écriture.
 journal-entries-line-attributes-open = Modifier les attributs

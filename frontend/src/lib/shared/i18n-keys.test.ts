@@ -41,6 +41,7 @@ import {
 	VAT_RECODING_REFUSAL_LABELS,
 	VAT_RECODING_REMEDY_LABELS,
 } from '$lib/features/vat-recoding/vat-recoding';
+import { VAT_PAIRING_REASON_LABELS } from '$lib/features/vat-recoding/vat-pairing';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1580,7 +1581,13 @@ const ATTENDU = {
 	// Story 82-6 (AC-4) : **4714**, relevé par la garde (« expected 4714 to be 4708 ») — six sites
 	// neufs : trois avis du statut d'une proposition non choisie et l'avis « la liste se charge »
 	// (`vat-proposal.ts`), deux avis d'une TVA facturée masquée (`VatAssistant.svelte`).
-	sitesTotal: 4714,
+	// Story 82-4b (AC-6) : **4746** sur sa branche, relevé par la garde (« expected 4746 to be
+	// 4708 ») à `5aef1ff9c` de l'epic : +38 sites — l'onglet de l'appariement (`VatPairingTab.svelte`
+	// 14, `VatPairingEntry.svelte` 20, `vat-pairing.ts` 2, dont le site de gabarit des raisons),
+	// la ligne d'onglet de la coque (1) et le lien de la raison `VAT_LINE_TO_PAIR` (1) ; la note
+	// de 82-3c déplacée dans son constructeur de phrase ne change pas son site.
+	// Fusion de 82-4b dans epic/82-saisie-recodage (2026-12-07) : 4708 + 6 (82-6) + 38 (82-4b) = **4752**, à confirmer par la garde.
+	sitesTotal: 4752,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1611,7 +1618,9 @@ const ATTENDU = {
 	// (`rateLabel`) part avec lui ; le préfixe reste déclaré (page des taux, assistant partagé).
 	// Story 82-3c (AC-8) : **17 → 20** — `lib/features/vat-recoding/vat-recoding.ts`, un site par
 	// table close (`vat-recoding-refusal-`, `vat-recoding-reason-`, `vat-recoding-remedy-`).
-	sitesGabarit: 20,
+	// Story 82-4b (AC-6) : **20 → 21** — `lib/features/vat-recoding/vat-pairing.ts`
+	// (`vat-recoding-pairing-reason-`), la table close des raisons à rattacher.
+	sitesGabarit: 21,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
@@ -1739,13 +1748,21 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'code-not-valid-for-method', 'tax-line-not-allowed', 'tax-line-not-on-vat-account',
 		'tax-line-jurisdiction-mismatch', 'base-line-on-vat-account', 'sale-code-on-expense-debit',
 		'group-mixed-codes', 'tax-line-without-base', 'role-deferred-not-supported', 'before-first-year',
-		'before-first-year-no-year', 'line-already-coded', 'received-mode', 'net-rate-vat-line'
+		'before-first-year-no-year', 'line-already-coded', 'received-mode', 'net-rate-vat-line',
+		// Story 82-4b (AC-4, AC-6) — le code d'élément de l'appariement (82-4a) et sa variante sans rang.
+		'pairing-no-longer-matches', 'pairing-no-longer-matches-no-line'
 	],
 	'vat-recoding-reason-': [
 		'no-default', 'not-assessed', 'default-not-valid', 'received-mode', 'net-rate-vat-line',
 		'vat-line-to-pair', 'entry-partly-coded'
 	],
-	'vat-recoding-remedy-': ['fiscal-year-closed', 'later-fiscal-year-closed', 'account-frozen-full']
+	'vat-recoding-remedy-': ['fiscal-year-closed', 'later-fiscal-year-closed', 'account-frozen-full'],
+	// Story 82-4b (AC-6) — `lib/features/vat-recoding/vat-pairing.ts`, table close des sept raisons
+	// « à rattacher » propres à l'appariement (les deux partagées délèguent à `vat-recoding-reason-`).
+	'vat-recoding-pairing-reason-': [
+		'ambiguous', 'no-match', 'no-base', 'several-codes', 'rate-missing', 'deferred-vat-account',
+		'not-assessed'
+	]
 };
 
 /**
@@ -1836,7 +1853,9 @@ const CARDINALITES: Record<string, number> = {
 	// Story 82-3c (AC-8) : LUES depuis la production, comme les précédentes.
 	'vat-recoding-refusal-': Object.keys(VAT_RECODING_REFUSAL_LABELS).length,
 	'vat-recoding-reason-': Object.keys(VAT_RECODING_REASON_LABELS).length,
-	'vat-recoding-remedy-': Object.keys(VAT_RECODING_REMEDY_LABELS).length
+	'vat-recoding-remedy-': Object.keys(VAT_RECODING_REMEDY_LABELS).length,
+	// Story 82-4b (AC-6) : LUE depuis la production, comme les précédentes.
+	'vat-recoding-pairing-reason-': Object.keys(VAT_PAIRING_REASON_LABELS).length
 };
 
 /**
@@ -1945,7 +1964,9 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	// Story 82-3c (AC-8) — un site de gabarit par table close de l'écran du recodage.
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-refusal-',
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-reason-',
-	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-remedy-'
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-remedy-',
+	// Story 82-4b (AC-6) — le site de gabarit de `raisonARattacher`.
+	'lib/features/vat-recoding/vat-pairing.ts  vat-recoding-pairing-reason-'
 ];
 
 /**
@@ -2150,7 +2171,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 16 préfixes dynamiques sont déclarés, et leurs 18 sites confrontés', () => {
+	it('les 17 préfixes dynamiques sont déclarés, et leurs 19 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

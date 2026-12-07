@@ -37,6 +37,7 @@
 		type RoleRecodage,
 	} from './vat-recoding';
 	import type { EcritureRecodage, LigneRecodage } from './vat-recoding.types';
+	import { allerALaVue, boutonDOnglet } from './vat-recoding-ecran';
 
 	/** Au-delà, les lignes non candidates se replient (Dev Notes, *Volume*). */
 	const LIGNES_DEPLIEES = 20;
@@ -125,7 +126,7 @@
 		return undefined;
 	}
 
-	const avertissements = $derived((e.check.warnings ?? []).map(avertissementApercu));
+	const avertissements = $derived((e.check.warnings ?? []).map((w) => avertissementApercu(w)));
 	const refusABlanc = $derived(
 		e.check.refusal
 			? motifRefus(e.check.refusal.code, {
@@ -215,7 +216,27 @@
 	{/snippet}
 
 	{#if raison !== null}
-		<p class="text-sm" data-testid="vat-recoding-entry-reason-{e.entryId}">{raisonSansProposition(raison)}</p>
+		<p class="text-sm" data-testid="vat-recoding-entry-reason-{e.entryId}">
+			{raisonSansProposition(raison)}
+			<!-- Story 82-4b (AC-1) : vers l'onglet de l'appariement, même période, aucun appel avant
+			     « Afficher » (l'écran reste monté : seule la `vue` de l'URL change). Le clic passe par
+			     le chemin de la barre d'onglets (sans défilement), puis le focus va à l'onglet ; le
+			     `href` reste pour l'ouverture dans un nouvel onglet du navigateur. -->
+			{#if raison === 'VAT_LINE_TO_PAIR'}
+				<a
+					class="text-primary underline"
+					href="?vue=appariement"
+					onclick={async (ev) => {
+						ev.preventDefault();
+						await allerALaVue('appariement');
+						boutonDOnglet('appariement')?.focus();
+					}}
+					data-testid="vat-recoding-entry-pairing-link-{e.entryId}"
+				>
+					{i18nMsg('vat-recoding-pairing-link', 'Apparier les lignes de TVA')}
+				</a>
+			{/if}
+		</p>
 	{/if}
 
 	{#each avertissements as a, i (i)}

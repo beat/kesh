@@ -154,7 +154,11 @@ async function choisirAucune(lineId: number) {
 describe('coque à onglets (AC-1 bis)', () => {
 	it('un seul onglet : aucune barre ; `?vue` inconnue retombe sur `lignes`', () => {
 		adresse.url = new URL('http://localhost/journal-entries/vat-recoding?vue=inconnue');
-		render(VatRecodingScreen);
+		// Story 82-4b (C-82-4b-9) : la table réelle porte deux onglets ; l'assertion se joue sur
+		// une table d'un seul onglet, injectée (seul son montage change).
+		render(VatRecodingScreen, {
+			onglets: [{ id: 'lignes', libelle: () => 'Lignes', composant: VatRecodingLinesTab }],
+		});
 		expect(screen.queryByRole('tablist')).toBeNull();
 		expect(screen.getByTestId('vat-recoding-panel-lignes').hidden).toBe(false);
 	});

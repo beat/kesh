@@ -339,6 +339,44 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   n'empêche pas la paire d'un autre ensemble concordant.
 - **C-82-4a-21** — `tva_attendue` existait déjà (81-4b) : réemployée ; seule `tolerance_tva` est extraite, et
   l'avertissement réécrit sur elle (C-82-4a-3).
+- **C-82-4b-14** *(développement)* — **Préfixe des identifiants** du filtre de période et de la pagination de 82-3c
+  (`prefixe`, défaut `vat-recoding`) : les onglets restent tous montés (C-82-3c-19), deux filtres portaient les mêmes
+  `id` HTML et `data-testid`. L'onglet passe `vat-recoding-pairing`. Compté comme la retouche (f) n° 1 de C-82-4b-2, la
+  table d'onglets étant déjà substituable (propriété `onglets`). Alternative : ne monter que l'onglet actif — contraire à
+  C-82-3c-19. Réversible.
+- **C-82-4b-15** *(développement)* — **`VAT_PAIRING_NO_LONGER_MATCHES` a deux clés** sous le gabarit de `motifRefus` :
+  `pairing-no-longer-matches` (« Ligne de TVA { $line } : … ») et sa variante `…-no-line` (ligne absente de l'aperçu),
+  choisie par `motifDe` comme les variantes de 82-3c. La fiche disait « la cardinalité monte d'une unité » : elle monte
+  de deux. Alternative : une seule phrase sans rang — l'AC-4 exige le rang quand il est connu. Réversible.
+- **C-82-4b-16** *(développement)* — **« Relancez l'affichage » dans l'onglet de l'appariement seul** : l'onglet
+  « Lignes sans code » de 82-3c est vidé sans phrase (comportement de 82-3c inchangé, au plus deux retouches). Phrase de
+  l'appariement : « Des écritures ont été recodées dans l'autre onglet : relancez l'affichage. » Réversible.
+- **C-82-4b-17** *(développement)* — **Envoi de la coque élargi par les types seuls** (`CorpsLot`, `ElementAccepte`,
+  `ReponseLot`, `DemandeApplication<C>`, `appliquer` générique, `construireRapport` générique et son paramètre
+  `avertir`) : aucun changement de comportement ; l'en-tête de `vat-recoding-envoi.ts` le disait déjà générique.
+- **C-82-4b-18** *(développement)* — **Montants d'une paire** : la TVA (débit ou crédit de la ligne de TVA) et la somme
+  des bases citées, au format suisse ; la mention « la base recevra aussi ce code » nomme les rangs des bases à coder.
+  Affichage seul. Réversible.
+- **C-82-4b-19** *(développement)* — **Scénario E2E ambigu** : une ligne de TVA et deux charges de codes distincts au
+  même taux (patron du test serveur `deux_codes_au_meme_taux_ambigu` de 82-4a), plutôt que deux lignes de TVA égales,
+  dont la raison (ambiguë ou plusieurs codes) dépend de l'ordre de lecture. Réversible (test seul).
+- **C-82-4b-20** *(revue de code P1, M1 ; remplace C-82-4b-16)* — **La coque dit l'onglet périmé, pour les deux
+  onglets** : elle tient les onglets dont l'affichage a été demandé depuis leur dernière remise (envoi du formulaire de
+  filtres, qui remonte au panneau, ou application) ; une application vide les autres et marque périmés ceux qui
+  montraient des résultats ; la coque rend la phrase (`vat-recoding-stale`, texte neutre « Des écritures ont été
+  modifiées dans l'autre onglet : relancez l'affichage. ») au-dessus du panneau, jusqu'à la prochaine demande
+  d'affichage. L'onglet de 82-3c n'est pas retouché ; celui de l'appariement abandonne sa phrase propre.
+  Alternatives : un rappel de chargement passé à l'onglet (troisième retouche de 82-3c) ; une question produit.
+  Réversible.
+- **C-82-4b-21** *(revue de code P1, L1)* — **Décocher un lien décoche sa jumelle** de la contre-passation (même rang,
+  même code, si elle est sur la page et sélectionnable) : la paire part toujours des deux côtés, comme cocher la coche
+  déjà. Écart assumé à 82-3c (« décocher ne propage pas ») : à 82-3c, les deux lignes portent chacune un code choisi ;
+  ici, cocher propage déjà, si bien que décocher sans propager laissait partir un seul côté sans phrase. Alternative :
+  la phrase de la jumelle manquante quand la jumelle existe sans être cochée. Réversible.
+- **C-82-4b-22** *(revue de code P1, L5)* — **Le lien de la raison `VAT_LINE_TO_PAIR` passe par le chemin de la
+  barre** (`allerALaVue` de `vat-recoding-ecran.ts`, commun à la coque) : `goto` sans défilement ni perte du focus,
+  `vue` posée sur l'URL courante, puis focus sur le bouton de l'onglet ; le `href` reste pour l'ouverture dans un
+  nouvel onglet du navigateur. Réversible.
 
 #### Choix de développement de la 82-6 (2026-12-07, agent de développement)
 
@@ -437,3 +475,8 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - Garde `fx-filtre-comptes` : une exemption couvre tout le fichier au lieu d'une déclaration
   (`fx-account-filter-inventory.test.ts:56-59`) ; rattacher l'exemption à la déclaration qui la suit. P3,
   `technical-debt` (82-5b, revue P1, L6).
+- Recodage de la TVA, onglets (82-4b, revue P2, L-P2-1 et L-P2-3) : la phrase « relancez l'affichage » peut s'afficher
+  sur un onglet dont le chargement avait échoué, et elle n'est pas annoncée à l'ouverture de l'onglet (région de statut
+  dans un panneau masqué). P4, `bug`.
+- Recodage de la TVA, onglets (82-4b, revue P2, L-P2-2) : un chargement encore en vol quand l'autre onglet applique
+  peut afficher les résultats tardifs avec la phrase « périmé ». P4, `bug`.

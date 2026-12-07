@@ -5563,6 +5563,37 @@ vat-recoding-reason-entry-partly-coded = The entry already carries coded lines: 
 vat-recoding-remedy-fiscal-year-closed = Before this entry can be recoded, an administrator must reopen the closed fiscal years down to this one, starting with the most recent.
 vat-recoding-remedy-later-fiscal-year-closed = Before this entry can be recoded, an administrator must reopen the later closed fiscal years, starting with the most recent.
 vat-recoding-remedy-account-frozen-full = Lift the freeze of the account to recode it.
+# Story 82-4b — the "VAT lines to pair" tab of the recoding screen.
+vat-recoding-refusal-pairing-no-longer-matches = VAT line { $line }: the proposal has changed since it was displayed: reload the page.
+vat-recoding-refusal-pairing-no-longer-matches-no-line = The proposal has changed since it was displayed: reload the page.
+vat-recoding-pairing-link = Pair the VAT lines
+vat-recoding-pairing-tab = VAT lines to pair
+vat-recoding-stale = Entries were changed in the other tab: display the list again.
+vat-recoding-pairing-total = VAT lines without a code in this period: { $n }
+vat-recoding-pairing-codes-unavailable = The code labels could not be read: the identifiers are shown.
+vat-recoding-pairing-empty = No entry to pair on this page.
+vat-recoding-pairing-hide-empty = Hide entries without a proposal (current page)
+vat-recoding-pairing-counter = Links selected: { $links } · entries: { $entries } · of which with a warning: { $warned }
+vat-recoding-pairing-apply = Pair the selection
+vat-recoding-pairing-check-refused = Pairing refused: { $reason } Link the VAT from the entry view.
+vat-recoding-pairing-col-line = Line
+vat-recoding-pairing-check = Pair the VAT of line { $line } of entry no. { $number }
+vat-recoding-pairing-pair = VAT line { $tax } ↔ base line(s) { $bases }: { $code } — VAT { $vat }, base { $base }
+vat-recoding-pairing-new-base = The base will also receive this code (line(s) { $lines }).
+vat-recoding-pairing-partial = The unticked links of this entry will no longer be proposed after applying: they will be linked by hand from the entry view.
+vat-recoding-pairing-pair-elsewhere = The same link of reversal no. { $number } could not be ticked with this one.
+vat-recoding-pairing-attach = VAT line { $line }: { $reason }
+vat-recoding-pairing-open-entry = Open the view of entry no. { $number }
+vat-recoding-pairing-note-group-without-tax = Line { $line }: no VAT line is linked to this group (expected: { $expected }). If one of the entry’s VAT lines belongs to it, link it by hand from the entry view.
+vat-recoding-pairing-report-paired = Entries paired: { $n }
+vat-recoding-pairing-report-pair-one-side = Reversal no. { $number } was not paired.
+vat-recoding-pairing-reason-ambiguous = Several readings are possible between this VAT line and the bases: link it by hand from the entry view (with the form if the entry can still be edited, otherwise with "Edit attributes").
+vat-recoding-pairing-reason-no-match = No base matches this VAT amount (base × rate, to the cent): link it by hand from the entry view (with the form if the entry can still be edited, otherwise with "Edit attributes").
+vat-recoding-pairing-reason-no-base = No base line can carry this VAT: link it by hand from the entry view (with the form if the entry can still be edited, otherwise with "Edit attributes"); the base of an import VAT is declared there.
+vat-recoding-pairing-reason-several-codes = A single VAT line for several codes: if the entry was keyed in by hand, correct it to split the line; that of a document (invoice, supplier invoice) is not corrected: link its VAT by hand to one of the bases from the view, the difference will be flagged.
+vat-recoding-pairing-reason-rate-missing = No VAT rate on this date: complete the rates.
+vat-recoding-pairing-reason-deferred-vat-account = Line on a deferred VAT account: not yet supported by Kesh.
+vat-recoding-pairing-reason-not-assessed = Date outside VAT liability, or VAT year not set: a VAT line has no place there — check the entry’s date or set the year in the VAT settings; if it was the year that was not set, the entry becomes pairable again once the year is set.
 
 # Story 82-2b — "Edit attributes" on the sheet of an entry.
 journal-entries-line-attributes-open = Edit attributes

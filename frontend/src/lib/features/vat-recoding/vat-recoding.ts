@@ -345,6 +345,11 @@ export const VAT_RECODING_REFUSAL_LABELS: Record<string, [string, string]> = {
 	VAT_RECODING_LINE_ALREADY_CODED: ['line-already-coded', 'Une ligne porte déjà un code TVA : rechargez la page.'],
 	VAT_RECODING_RECEIVED_MODE: ['received-mode', 'L’année est décomptée selon les contre-prestations reçues : pas encore pris en charge par Kesh.'],
 	VAT_RECODING_NET_RATE_VAT_LINE: ['net-rate-vat-line', 'En TDFN ou au taux forfaitaire, une écriture ne porte pas de ligne de TVA : ses lignes de TVA sont à revoir dans l’écriture.'],
+	// Story 82-4b (AC-4, AC-6) — le seul code d'élément propre à l'appariement (82-4a), sous le
+	// gabarit unique de cette table, et sa variante sans rang quand la ligne de TVA n'est pas dans
+	// l'aperçu (`details.line` absent après l'adaptation de l'onglet, `adapterReponse`).
+	VAT_PAIRING_NO_LONGER_MATCHES: ['pairing-no-longer-matches', 'Ligne de TVA { $line } : la proposition a changé depuis l’affichage : rechargez la page.'],
+	VAT_PAIRING_NO_LONGER_MATCHES_NO_LINE: ['pairing-no-longer-matches-no-line', 'La proposition a changé depuis l’affichage : rechargez la page.'],
 };
 
 /** Les codes de TVA dont le motif porte le rang de la ligne (refus de fond de 81-4b). */
@@ -392,6 +397,7 @@ function motifDe(code: string, d: Record<string, unknown>): string {
 	if (code === 'VAT_RECODING_BEFORE_FIRST_YEAR' && entier(d.firstAssessedYear) === null) {
 		return 'VAT_RECODING_BEFORE_FIRST_YEAR_NO_YEAR';
 	}
+	if (code === 'VAT_PAIRING_NO_LONGER_MATCHES' && entier(d.line) === null) return 'VAT_PAIRING_NO_LONGER_MATCHES_NO_LINE';
 	return code;
 }
 
@@ -505,22 +511,33 @@ function montant(v: string | undefined): string {
 	}
 }
 
+/** La note neutre de cet écran : la ligne de base codée, sans ligne de TVA dans l'écriture. */
+function noteSansLigneDeTva(line: number, expected: string): string {
+	return i18nMsg(
+		'vat-recoding-note-no-tax-line',
+		'Ligne { $line } : l’écriture ne porte pas de ligne de TVA (attendue : { $expected }). Le code ne la crée pas : passez-la si elle est due.',
+		{ line, expected },
+	);
+}
+
 /**
  * Un avertissement de l'aperçu ou du compte rendu. En méthode effective, un code imposable sur
  * une écriture sans ligne de TVA rend `VAT_AMOUNT_DEVIATION` à `found` nul : c'est attendu, et
  * l'écran le dit en **note** neutre ; tout autre avertissement passe par `vat-entry-warnings.ts`,
  * le rang étant celui du serveur.
+ *
+ * `phraseDeNote` (Story 82-4b, C-82-4b-10) : le constructeur de la phrase de la note neutre,
+ * par défaut celui de cet écran. L'appariement passe le sien (une écriture de cet onglet porte
+ * toujours une ligne de TVA) ; une **fonction**, jamais une clé — un `i18nMsg` à clé variable
+ * serait un site non résolu de la garde de clés. Elle reçoit le rang et l'attendu au format
+ * suisse.
  */
-export function avertissementApercu(w: VatEntryWarning): Avertissement {
+export function avertissementApercu(
+	w: VatEntryWarning,
+	phraseDeNote: (line: number, expected: string) => string = noteSansLigneDeTva,
+): Avertissement {
 	if (w.code === 'VAT_AMOUNT_DEVIATION' && decimalNul(w.found)) {
-		return {
-			texte: i18nMsg(
-				'vat-recoding-note-no-tax-line',
-				'Ligne { $line } : l’écriture ne porte pas de ligne de TVA (attendue : { $expected }). Le code ne la crée pas : passez-la si elle est due.',
-				{ line: w.line, expected: montant(w.expected) },
-			),
-			note: true,
-		};
+		return { texte: phraseDeNote(w.line, montant(w.expected)), note: true };
 	}
 	const rangs = Array.from({ length: Math.max(0, Math.trunc(Number(w.line)) || 0) }, (_, i) => i);
 	return { texte: vatWarningText(w, rangs), note: false };

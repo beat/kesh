@@ -502,9 +502,11 @@ choisi.
     \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
           rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
           s'applique~;
-    \item \textbf{année en contre-prestations reçues}, ou, en \textbf{TDFN ou au taux forfaitaire},
-          \textbf{écriture qui porte une ligne de TVA}~: l'écriture n'est pas recodable ici, sans
-          sélecteur ni case~; ses lignes de TVA sont à revoir dans l'écriture.
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas recodable ici, sans
+          sélecteur ni case~; ce mode n'est pas encore pris en charge par Kesh~;
+    \item en \textbf{TDFN ou au taux forfaitaire}, \textbf{écriture qui porte une ligne de
+          TVA}~: l'écriture n'est pas recodable ici, sans sélecteur ni case~; ses lignes de TVA
+          sont à revoir dans l'écriture.
 \end{itemize}
 
 \paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
@@ -545,9 +547,67 @@ recodage. Chaque écriture recodée s'inscrit au journal d'audit~; ses montants,
 lignes ne changent pas.
 
 \paragraph{Ce qui ne se recode pas ici.} Les lignes des \textbf{comptes de TVA} se rattachent à
-leur base par l'appariement~; les écritures d'un \textbf{exercice clôturé} demandent de le
+leur base par l'appariement (ci-dessous)~; les écritures d'un \textbf{exercice clôturé} demandent de le
 rouvrir~; les lignes des documents (factures, avoirs, factures fournisseur) ne se recodent pas
 --- seules leurs écritures.
+
+\paragraph{Apparier les lignes de TVA.}\label{sec:appariement-tva} Le second onglet de l'écran,
+\emph{Lignes de TVA à apparier}, traite les écritures qui portent leur TVA sur un \textbf{compte
+de TVA sans code}~: il rattache chaque ligne de TVA aux lignes de base qui la justifient. La
+période est celle de l'autre onglet~; \emph{Afficher} montre le nombre de lignes de TVA sans code
+de la période, puis les écritures, page par page. Dans l'onglet \emph{Lignes sans code}, une
+ligne dont la TVA se rattache par l'appariement porte un lien vers cet onglet.
+
+Pour chaque écriture, Kesh propose les liens qu'il peut établir avec certitude~: une ligne de TVA
+se rattache à des lignes de base quand la \textbf{base multipliée par le taux} du code (et par sa
+part déductible) retrouve le montant de la TVA \textbf{à un centime près par ligne de base}, et
+qu'\textbf{une seule lecture} est possible. Chaque lien proposé dit «~TVA ligne~$n$ $\leftrightarrow$ base
+ligne(s)~$m$~», le code (nom, taux à la date de l'écriture), les montants, et --- quand une base
+n'a pas encore de code --- que \textbf{la base recevra aussi ce code}. \textbf{Aucune case n'est
+cochée d'office}~: un lien n'est posé que sur votre confirmation, et \emph{Tout sélectionner sur
+la page} est la confirmation en bloc. Cocher (ou décocher) un lien d'une écriture coche (ou
+décoche) le même lien de sa contre-passation (même rang de ligne de TVA, même code), si elle est
+sur la page et peut être appariée~; sinon une phrase le dit. La case \emph{Masquer les écritures sans proposition} n'agit que sur la page
+affichée.
+
+\textbf{Sélection partielle}~: si une écriture porte plusieurs liens et que vous n'en cochez que
+certains, les liens non cochés \textbf{ne seront plus proposés} après l'application (l'écriture,
+codée en partie, n'offre plus que ses groupes existants)~: ils se rattacheront à la main. Une
+phrase le rappelle sous l'écriture.
+
+Les lignes que Kesh laisse \textbf{à rattacher} portent leur raison et son remède~:
+\begin{itemize}
+    \item \textbf{plusieurs lectures possibles}, \textbf{aucune base ne correspond} au montant, ou
+          \textbf{aucune ligne de base} ne peut porter la TVA~: rattachez-la à la main depuis la
+          fiche de l'écriture --- par le formulaire si elle est encore modifiable
+          (\S\ref{sec:code-tva-lignes}), sinon par le dialogue \emph{Modifier les attributs}
+          (\S\ref{sec:modifier-attributs})~; la base d'une TVA à l'importation s'y déclare~;
+    \item \textbf{une seule ligne de TVA pour plusieurs codes}~: une écriture saisie à la main se
+          corrige pour scinder la ligne~; celle d'une pièce (facture, facture fournisseur) ne se
+          corrige pas~: rattachez sa TVA à la main à l'une des bases, l'écart sera signalé~;
+    \item \textbf{aucun taux de TVA à cette date}~: complétez les taux~;
+    \item \textbf{compte de TVA différée}~: pas encore pris en charge par Kesh~;
+    \item \textbf{date hors de l'assujettissement, ou année de TVA non réglée}~: vérifiez la date
+          de l'écriture, ou réglez l'année dans \emph{Paramètres → TVA}~; si c'est l'année qui
+          n'était pas réglée, l'écriture redevient appariable une fois l'année réglée~;
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas appariable ici~; ce
+          mode n'est pas encore pris en charge par Kesh~;
+    \item en \textbf{TDFN ou au taux forfaitaire}, une écriture qui porte une ligne de TVA~:
+          l'écriture n'est pas appariable ici~; ses lignes de TVA sont à revoir dans l'écriture
+          --- l'écriture d'une pièce ne se corrige pas dans cette version.
+\end{itemize}
+Une raison qui vaut pour toute l'écriture est dite une fois, avec le lien vers sa fiche. Une
+note neutre signale un groupe déjà codé qu'aucune ligne de TVA ne rejoint.
+
+\keshscreenshot{tva-recodage-appariement.png}{Lignes de TVA à apparier : un lien proposé (la base recevra aussi ce code) et une ligne laissée à rattacher avec sa raison.}
+
+\emph{Apparier la sélection} envoie les liens cochés par lots, avec l'accusé d'une période
+verrouillée et le compte rendu de l'autre onglet («~écritures appariées~», «~refusées~», paire
+appariée d'un seul côté). \textbf{Kesh recalcule chaque lien au moment d'appliquer}~: si la
+proposition a changé depuis l'affichage (défaut de compte, code, taux ou réglage modifiés),
+l'écriture est refusée sans rien écrire, et le compte rendu le dit avec le rang de la ligne de
+TVA~: rechargez la page. Après une application dans l'un des onglets, les résultats de l'autre
+sont vidés, et cet onglet le dit~: relancez l'affichage.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}
