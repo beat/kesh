@@ -7,12 +7,14 @@
   82-4b y ajoute le sien par la table `onglets`.
 
   Après toute application, la coque **vide les résultats des autres onglets** (page et compte
-  rendu) : un onglet ne montre jamais des lignes que l'autre vient de changer.
+  rendu) : un onglet ne montre jamais des lignes que l'autre vient de changer. Story 82-4b
+  (AC-1) : un onglet ainsi vidé alors qu'il montrait des résultats l'indique — la coque rend
+  elle-même la phrase « relancez l'affichage » au-dessus du panneau, jusqu'à la prochaine
+  demande d'affichage de l'onglet (envoi de son formulaire de filtres).
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
@@ -27,7 +29,15 @@
 		type Rapport,
 		type RefusRapporte,
 	} from './vat-recoding-envoi';
-	import type { ContexteRecodage, DemandeApplication, LibellesRapport, Onglet, Periode } from './vat-recoding-ecran';
+	import {
+		allerALaVue,
+		boutonDOnglet,
+		type ContexteRecodage,
+		type DemandeApplication,
+		type LibellesRapport,
+		type Onglet,
+		type Periode,
+	} from './vat-recoding-ecran';
 	import VatRecodingAcknowledgeDialog from './VatRecodingAcknowledgeDialog.svelte';
 	import VatRecodingReport from './VatRecodingReport.svelte';
 	import VatRecodingLinesTab from './VatRecodingLinesTab.svelte';
@@ -82,9 +92,7 @@
 	});
 
 	function choisir(o: Onglet) {
-		const url = new URL(page.url);
-		url.searchParams.set('vue', o.id);
-		void goto(url, { noScroll: true, keepFocus: true });
+		void allerALaVue(o.id);
 	}
 
 	function clavierOnglets(e: KeyboardEvent) {
@@ -93,7 +101,7 @@
 		const i = onglets.findIndex((o) => o.id === actif.id);
 		const j = (i + (e.key === 'ArrowRight' ? 1 : onglets.length - 1)) % onglets.length;
 		choisir(onglets[j]);
-		document.getElementById(`vat-recoding-tab-${onglets[j].id}`)?.focus();
+		boutonDOnglet(onglets[j].id)?.focus();
 	}
 
 	// ── Envoi, accusé, compte rendu ────────────────────────────────────────────────────
@@ -102,6 +110,17 @@
 	let rapports = $state<Record<string, { rapport: Rapport; libelles: LibellesRapport } | null>>({});
 	/** Jeton de remise de chaque onglet : il change quand la coque vide ses résultats. */
 	let remises = $state<Record<string, number>>({});
+	/**
+	 * Story 82-4b (AC-1) — les onglets dont l'affichage a été demandé depuis leur dernière remise
+	 * (non réactif : seul `perimes` est rendu).
+	 */
+	const affiches = new Set<string>();
+	/**
+	 * Les onglets vidés par la coque alors qu'ils montraient des résultats : la coque le dit
+	 * elle-même (« relancez l'affichage »), sans retoucher l'onglet de 82-3c ; la phrase tombe à la
+	 * prochaine demande d'affichage de l'onglet.
+	 */
+	let perimes = $state<Record<string, boolean>>({});
 	/** La dernière demande de chaque onglet : son corps conservé sert au rejeu (C-82-3c-4). */
 	const demandes = new Map<string, DemandeApplication>();
 
@@ -127,13 +146,25 @@
 		});
 	}
 
-	/** Vide les résultats des onglets autres que `onglet`. */
+	/** Vide les résultats des onglets autres que `onglet` ; ceux qui en montraient sont périmés. */
 	function viderLesAutres(onglet: string) {
 		for (const o of onglets) {
 			if (o.id === onglet) continue;
 			rapports[o.id] = null;
 			remises[o.id] = (remises[o.id] ?? 0) + 1;
+			if (affiches.delete(o.id)) perimes[o.id] = true;
 		}
+	}
+
+	/**
+	 * Une demande d'affichage dans le panneau de `onglet` : l'envoi du formulaire de filtres de
+	 * l'onglet (« Afficher », ou Entrée dans un champ), qui remonte jusqu'au panneau. Elle n'est
+	 * comptée que si « Afficher » est permis (mêmes conditions que le bouton des onglets).
+	 */
+	function affichageDemande(onglet: string) {
+		if (envoiEnCours || !periode.from || !periode.to) return;
+		affiches.add(onglet);
+		perimes[onglet] = false;
 	}
 
 	/**
@@ -170,6 +201,9 @@
 			if (!accuse) return;
 		}
 		demandes.set(onglet, demande);
+		// Un onglet qui applique montre des résultats : il sera périmé si l'autre applique ensuite.
+		affiches.add(onglet);
+		perimes[onglet] = false;
 		rapports[onglet] = null;
 		await executer(
 			onglet,
@@ -254,7 +288,13 @@
 			aria-labelledby={montrerBarre ? `vat-recoding-tab-${o.id}` : undefined}
 			hidden={o.id !== actif.id}
 			data-testid="vat-recoding-panel-{o.id}"
+			onsubmit={() => affichageDemande(o.id)}
 		>
+			{#if perimes[o.id]}
+				<p class="mb-4 text-sm" role="status" data-testid="vat-recoding-stale-{o.id}">
+					{i18nMsg('vat-recoding-stale', 'Des écritures ont été modifiées dans l’autre onglet : relancez l’affichage.')}
+				</p>
+			{/if}
 			<o.composant {ctx} remise={remises[o.id] ?? 0} />
 		</div>
 	{/each}

@@ -360,6 +360,23 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-4b-19** *(développement)* — **Scénario E2E ambigu** : une ligne de TVA et deux charges de codes distincts au
   même taux (patron du test serveur `deux_codes_au_meme_taux_ambigu` de 82-4a), plutôt que deux lignes de TVA égales,
   dont la raison (ambiguë ou plusieurs codes) dépend de l'ordre de lecture. Réversible (test seul).
+- **C-82-4b-20** *(revue de code P1, M1 ; remplace C-82-4b-16)* — **La coque dit l'onglet périmé, pour les deux
+  onglets** : elle tient les onglets dont l'affichage a été demandé depuis leur dernière remise (envoi du formulaire de
+  filtres, qui remonte au panneau, ou application) ; une application vide les autres et marque périmés ceux qui
+  montraient des résultats ; la coque rend la phrase (`vat-recoding-stale`, texte neutre « Des écritures ont été
+  modifiées dans l'autre onglet : relancez l'affichage. ») au-dessus du panneau, jusqu'à la prochaine demande
+  d'affichage. L'onglet de 82-3c n'est pas retouché ; celui de l'appariement abandonne sa phrase propre.
+  Alternatives : un rappel de chargement passé à l'onglet (troisième retouche de 82-3c) ; une question produit.
+  Réversible.
+- **C-82-4b-21** *(revue de code P1, L1)* — **Décocher un lien décoche sa jumelle** de la contre-passation (même rang,
+  même code, si elle est sur la page et sélectionnable) : la paire part toujours des deux côtés, comme cocher la coche
+  déjà. Écart assumé à 82-3c (« décocher ne propage pas ») : à 82-3c, les deux lignes portent chacune un code choisi ;
+  ici, cocher propage déjà, si bien que décocher sans propager laissait partir un seul côté sans phrase. Alternative :
+  la phrase de la jumelle manquante quand la jumelle existe sans être cochée. Réversible.
+- **C-82-4b-22** *(revue de code P1, L5)* — **Le lien de la raison `VAT_LINE_TO_PAIR` passe par le chemin de la
+  barre** (`allerALaVue` de `vat-recoding-ecran.ts`, commun à la coque) : `goto` sans défilement ni perte du focus,
+  `vue` posée sur l'URL courante, puis focus sur le bouton de l'onglet ; le `href` reste pour l'ouverture dans un
+  nouvel onglet du navigateur. Réversible.
 
 ## Questions produit
 

@@ -7,6 +7,8 @@
  */
 
 import type { Component } from 'svelte';
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import type { VatMethod } from '$lib/features/vat-codes/vat-codes.types';
 import type { CodesParDate } from './vat-recoding-codes.svelte';
 import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
@@ -91,6 +93,22 @@ export interface ProprietesOnglet {
 	ctx: ContexteRecodage;
 	/** Change quand la coque vide les résultats de l'onglet (application dans un autre). */
 	remise: number;
+}
+
+/**
+ * Story 82-4b — passe à l'onglet `id` de l'écran : `?vue=` posé sur l'URL courante (ses autres
+ * paramètres gardés), sans défilement ni perte du focus (`goto`, sans `replaceState`). Chemin
+ * commun de la barre de la coque et du lien de la raison `VAT_LINE_TO_PAIR`.
+ */
+export function allerALaVue(id: string): Promise<void> {
+	const url = new URL(page.url);
+	url.searchParams.set('vue', id);
+	return goto(url, { noScroll: true, keepFocus: true });
+}
+
+/** Le bouton de l'onglet `id` dans la barre de la coque (`null` sans barre). */
+export function boutonDOnglet(id: string): HTMLElement | null {
+	return document.getElementById(`vat-recoding-tab-${id}`);
 }
 
 /** Un onglet de l'écran. */

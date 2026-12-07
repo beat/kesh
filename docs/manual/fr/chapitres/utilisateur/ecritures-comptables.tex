@@ -499,9 +499,11 @@ choisi.
     \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
           rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
           s'applique~;
-    \item \textbf{année en contre-prestations reçues}, ou, en \textbf{TDFN ou au taux forfaitaire},
-          \textbf{écriture qui porte une ligne de TVA}~: l'écriture n'est pas recodable ici, sans
-          sélecteur ni case~; ses lignes de TVA sont à revoir dans l'écriture.
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas recodable ici, sans
+          sélecteur ni case~; ce mode n'est pas encore pris en charge par Kesh~;
+    \item en \textbf{TDFN ou au taux forfaitaire}, \textbf{écriture qui porte une ligne de
+          TVA}~: l'écriture n'est pas recodable ici, sans sélecteur ni case~; ses lignes de TVA
+          sont à revoir dans l'écriture.
 \end{itemize}
 
 \paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
@@ -560,9 +562,9 @@ qu'\textbf{une seule lecture} est possible. Chaque lien proposé dit «~TVA lign
 ligne(s)~$m$~», le code (nom, taux à la date de l'écriture), les montants, et --- quand une base
 n'a pas encore de code --- que \textbf{la base recevra aussi ce code}. \textbf{Aucune case n'est
 cochée d'office}~: un lien n'est posé que sur votre confirmation, et \emph{Tout sélectionner sur
-la page} est la confirmation en bloc. Cocher un lien d'une écriture coche le même lien de sa
-contre-passation (même rang de ligne de TVA, même code), si elle est sur la page~; sinon une
-phrase le dit. La case \emph{Masquer les écritures sans proposition} n'agit que sur la page
+la page} est la confirmation en bloc. Cocher (ou décocher) un lien d'une écriture coche (ou
+décoche) le même lien de sa contre-passation (même rang de ligne de TVA, même code), si elle est
+sur la page et peut être appariée~; sinon une phrase le dit. La case \emph{Masquer les écritures sans proposition} n'agit que sur la page
 affichée.
 
 \textbf{Sélection partielle}~: si une écriture porte plusieurs liens et que vous n'en cochez que
@@ -585,10 +587,11 @@ Les lignes que Kesh laisse \textbf{à rattacher} portent leur raison et son rem�
     \item \textbf{date hors de l'assujettissement, ou année de TVA non réglée}~: vérifiez la date
           de l'écriture, ou réglez l'année dans \emph{Paramètres → TVA}~; si c'est l'année qui
           n'était pas réglée, l'écriture redevient appariable une fois l'année réglée~;
-    \item \textbf{année en contre-prestations reçues}, ou, en \textbf{TDFN ou au taux
-          forfaitaire}, une écriture qui porte une ligne de TVA~: l'écriture n'est pas appariable
-          ici~; ses lignes de TVA sont à revoir dans l'écriture --- l'écriture d'une pièce ne se
-          corrige pas dans cette version.
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas appariable ici~; ce
+          mode n'est pas encore pris en charge par Kesh~;
+    \item en \textbf{TDFN ou au taux forfaitaire}, une écriture qui porte une ligne de TVA~:
+          l'écriture n'est pas appariable ici~; ses lignes de TVA sont à revoir dans l'écriture
+          --- l'écriture d'une pièce ne se corrige pas dans cette version.
 \end{itemize}
 Une raison qui vaut pour toute l'écriture est dite une fois, avec le lien vers sa fiche. Une
 note neutre signale un groupe déjà codé qu'aucune ligne de TVA ne rejoint.
@@ -601,7 +604,7 @@ appariée d'un seul côté). \textbf{Kesh recalcule chaque lien au moment d'appl
 proposition a changé depuis l'affichage (défaut de compte, code, taux ou réglage modifiés),
 l'écriture est refusée sans rien écrire, et le compte rendu le dit avec le rang de la ligne de
 TVA~: rechargez la page. Après une application dans l'un des onglets, les résultats de l'autre
-sont vidés~: relancez l'affichage.
+sont vidés, et cet onglet le dit~: relancez l'affichage.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}

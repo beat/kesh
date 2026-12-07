@@ -17,6 +17,10 @@ import { retirerInscriptions } from './helpers/vat-settings';
  * qu'elles restent sans code. L'onglet propose la première, laisse les deux autres à rattacher
  * (`NO_MATCH`, `AMBIGUOUS`) ; l'utilisateur coche et applique ; la fiche de l'écriture appariée
  * montre les codes, rôles et groupes, montants inchangés ; la liste relue ne la montre plus.
+ * Revue P1 (L7) : s'y ajoutent une paire à base déjà codée et les familles `NO_BASE`,
+ * `SEVERAL_CODES` et `DEFERRED_VAT_ACCOUNT` (capture 08) ; celles qui dépendent du réglage de
+ * l'année (`NOT_ASSESSED`, `RECEIVED_MODE`, `NET_RATE_VAT_LINE`) ou d'un taux manquant
+ * (`RATE_MISSING`) restent couvertes par Vitest.
  *
  * Sélecteurs par `data-testid` seulement. Captures (thème clair) : dans
  * `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le dossier de sortie du test.
@@ -137,7 +141,8 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 	let ctx = await authedApiContext(page);
 	let materiel: Code, investissement: Code;
 	let exacte: number, ecart: number, ambigue: number, exacte2: number, gelee: number;
-	let impot: Compte, c4000: Compte, c4400: Compte, c4410: Compte;
+	let sansBase: number, plusieursCodes: number, differee: number, baseCodee: number;
+	let impot: Compte, c4000: Compte, c4400: Compte, c4410: Compte, impotDiffere: Compte;
 	try {
 		await retirerInscriptions(ctx);
 		const jeu = await ctx.post('/api/v1/vat-codes/swiss-set');
@@ -153,6 +158,15 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 			(await creerCompte(ctx, { number: '1170', name: 'Impôt préalable', accountType: 'Asset', role: 'VatRecoverable' }));
 		c4000 = plan.find((a) => a.number === '4000')!;
 		c4400 = await creerCompte(ctx, { number: '4490', name: 'Charges diverses E2E', accountType: 'Expense' });
+		// Revue P1 (L7) — un compte d'impôt préalable différé (raison `DEFERRED_VAT_ACCOUNT`).
+		impotDiffere =
+			plan.find((a) => a.role === 'VatRecoverableDeferred') ??
+			(await creerCompte(ctx, {
+				number: '1171',
+				name: 'Impôt préalable différé E2E',
+				accountType: 'Asset',
+				role: 'VatRecoverableDeferred',
+			}));
 		// Une charge gelée plus loin (capture d'une écriture refusée), défaut posé à la création.
 		c4410 = await creerCompte(ctx, {
 			number: '4491',
@@ -204,6 +218,24 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 			[impot.id, '8.10', '0.00'],
 			[banque!.id, '0.00', '108.10'],
 		]);
+		// Revue P1 (L7) — les autres familles de raisons reproductibles sans changer l'année :
+		// aucune base (`NO_BASE`), une ligne de TVA pour deux codes au même taux (`SEVERAL_CODES`),
+		// un compte de TVA différée (`DEFERRED_VAT_ACCOUNT`).
+		sansBase = await ecriture(ctx, aujourdhui, 'TVA sans base', [
+			[impot.id, '8.10', '0.00'],
+			[banque!.id, '0.00', '8.10'],
+		]);
+		plusieursCodes = await ecriture(ctx, aujourdhui, 'Une TVA pour deux codes', [
+			[c4000.id, '100.00', '0.00'],
+			[c4400.id, '100.00', '0.00'],
+			[impot.id, '16.20', '0.00'],
+			[banque!.id, '0.00', '216.20'],
+		]);
+		differee = await ecriture(ctx, aujourdhui, 'TVA différée', [
+			[c4000.id, '100.00', '0.00'],
+			[impotDiffere.id, '8.10', '0.00'],
+			[banque!.id, '0.00', '108.10'],
+		]);
 
 		// Assujettie : inscription et année réglées après les écritures.
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
@@ -216,6 +248,22 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 			});
 			expect(y.ok(), `année ${an} : ${y.status()} ${await y.text()}`).toBeTruthy();
 		}
+		// Revue P1 (L7) — une paire à base déjà codée : la base porte son code, la TVA non.
+		const res = await ctx.post('/api/v1/journal-entries', {
+			data: {
+				entryDate: aujourdhui,
+				journal: 'Achats',
+				description: 'Achat à base déjà codée',
+				lines: [
+					{ accountId: c4000.id, debit: '100.00', credit: '0.00', vat: { codeId: materiel.id, role: 'base', group: 1 } },
+					{ accountId: impot.id, debit: '8.10', credit: '0.00' },
+					{ accountId: banque!.id, debit: '0.00', credit: '108.10' },
+				],
+			},
+		});
+		expect(res.ok(), `écriture à base codée : ${res.status()} ${await res.text()}`).toBeTruthy();
+		const corps = (await res.json()) as { id?: number; entry?: { id: number } };
+		baseCodee = (corps.id ?? corps.entry?.id)!;
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -254,6 +302,34 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 	await expect(page.getByTestId(`vat-recoding-pairing-attach-${tva(lEcart).id}`)).toHaveAttribute('data-reason', 'NO_MATCH');
 	await expect(page.getByTestId(`vat-recoding-pairing-attach-${tva(lAmbigue).id}`)).toHaveAttribute('data-reason', 'AMBIGUOUS');
 	await capture(page, testInfo, '02-apercu-paire-et-raisons');
+
+	// 2 bis (revue P1, L7). Paire à base déjà codée (aucune mention de la base) et les autres
+	// familles de raisons reproductibles sans changer le réglage de l'année.
+	ctx = await authedApiContext(page);
+	let lBaseCodee: Ligne[], lSansBase: Ligne[], lPlusieurs: Ligne[], lDifferee: Ligne[];
+	try {
+		lBaseCodee = await lignesDe(ctx, baseCodee);
+		lSansBase = await lignesDe(ctx, sansBase);
+		lPlusieurs = await lignesDe(ctx, plusieursCodes);
+		lDifferee = await lignesDe(ctx, differee);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	const tvaBaseCodee = tva(lBaseCodee).id;
+	await expect(page.getByTestId(`vat-recoding-pairing-pair-${tvaBaseCodee}`)).toContainText(`(${materiel.code} · 400)`);
+	await expect(page.getByTestId(`vat-recoding-pairing-pair-new-base-${tvaBaseCodee}`)).toHaveCount(0);
+	await expect(page.getByTestId(`vat-recoding-pairing-check-${tvaBaseCodee}`)).not.toBeChecked();
+	await expect(page.getByTestId(`vat-recoding-pairing-attach-${tva(lSansBase).id}`)).toHaveAttribute('data-reason', 'NO_BASE');
+	await expect(page.getByTestId(`vat-recoding-pairing-attach-${tva(lPlusieurs).id}`)).toHaveAttribute(
+		'data-reason',
+		'SEVERAL_CODES',
+	);
+	const ligneDifferee = lDifferee.find((l) => l.accountId === impotDiffere.id)!;
+	await expect(page.getByTestId(`vat-recoding-pairing-attach-${ligneDifferee.id}`)).toHaveAttribute(
+		'data-reason',
+		'DEFERRED_VAT_ACCOUNT',
+	);
+	await capture(page, testInfo, '08-apercu-base-codee-et-familles-de-raisons');
 
 	// 3. Cocher et apparier.
 	await caseExacte.check();

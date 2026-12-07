@@ -704,3 +704,52 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e824b/` : `clippy.l
   `VAT_PAIRING_NO_LONGER_MATCHES`, « relancez l'affichage » dans l'onglet de l'appariement seul, scénario E2E ambigu du test
   serveur. Gates au Dev Agent Record : clippy vert, Vitest 7926/7926, E2E partiel 2/2, nextest 8151/8153 (deux échecs
   connus de l'epic, hors périmètre, corrigés en `12466b3b1`). Statut **`review`**.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt, `82-4b-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 8 LOW** (tous du périmètre). Avant la remédiation, `epic/82-saisie-recodage` reprise
+  dans la branche (commit de fusion séparé : clés `vat-recoding-remedy-*` de `12466b3b1`) ; garde i18n verte,
+  `sitesTotal` inchangé (4746), `cargo nextest run -p kesh-i18n` 43/43. Prémisses vérifiées au code avant chaque
+  correctif :
+  - **M1** (AC-1 « l'onglet l'indique » non tenu pour « Lignes sans code » ; `VatRecodingLinesTab.svelte:124-132` vide
+    sans phrase, `VatPairingTab.svelte:272` seul porteur) — **corrigé sans retouche de l'onglet de 82-3c** : la coque
+    tient les onglets dont l'affichage a été demandé (envoi du formulaire de filtres, qui remonte au panneau, ou
+    application), marque périmés ceux qu'une application dans l'autre vide alors qu'ils montraient des résultats, et
+    rend elle-même la phrase au-dessus du panneau (`vat-recoding-stale-{onglet}`, clé unique `vat-recoding-stale`,
+    texte neutre « Des écritures ont été modifiées dans l'autre onglet : relancez l'affichage. ») jusqu'à la prochaine
+    demande d'affichage ; l'onglet de l'appariement abandonne sa phrase et sa clé `vat-recoding-pairing-stale` (quatre
+    locales). C-82-4b-20, qui remplace C-82-4b-16. Tests : le test « dans les deux sens » affirme désormais la phrase
+    dans chaque panneau et sa chute à « Afficher » ; un test neuf : onglet jamais affiché, aucune phrase.
+  - **M2** (manuel : le remède « lignes de TVA à revoir » couvrait aussi les contre-prestations reçues, que l'écran dit
+    « pas encore pris en charge » — `messages.ftl` fr `vat-recoding-reason-received-mode`) — **corrigé** : deux points
+    dans la liste de l'appariement **et**, même symptôme grepé, dans celle de 82-3c (même fichier) ; PDF compilé hors
+    dépôt et aplati (`e824b/manuel-p1/plat.txt`) : les quatre points lus.
+  - **L1** (décocher ne décochait pas la jumelle) — **corrigé** : décocher une paire décoche sa jumelle (C-82-4b-21) ;
+    manuel ajusté ; test neuf.
+  - **L2** (« appariez-la à part » impossible pour une contre-passation gelée ou verrouillée) — **corrigé** : phrase
+    neutre (« … n'a pas pu être coché avec celui-ci. »), quatre locales et repli ; le test l'affirme.
+  - **L3** (libellés en échec jamais relus) — **corrigé** : `charger` relance (`CodesParDate.reessayer`) le chargeur de
+    chaque date resté en échec ; test neuf (échec, nouvel « Afficher », libellé lu, phrase retirée).
+  - **L4** (`aria-busy` absent de la phrase d'une paire) — **corrigé** : `aria-busy` sur le texte de la paire pendant
+    le chargement (identifiant `vat-recoding-pairing-pair-text-*`) ; affirmé au test de l'espace réservé.
+  - **L5** (lien `VAT_LINE_TO_PAIR` en ancre simple) — **corrigé** : le clic passe par `allerALaVue` de
+    `vat-recoding-ecran.ts`, désormais chemin commun de la barre de la coque (`goto` sans défilement ni perte du focus,
+    `vue` posée sur l'URL courante), puis le focus va au bouton de l'onglet ; `href` gardé (C-82-4b-22) ; le test du lien
+    l'affirme.
+  - **L6** (rejeu de l'accusé non joué avec un corps d'appariement) — **corrigé** : test neuf (refus
+    `LINE_ATTRIBUTES_CLOSED_PERIOD`, « Confirmer et réessayer », corps d'appariement de la seule refusée avec l'accusé,
+    compte rendu cumulé) ; le titre « dans les deux sens » est désormais exact (M1).
+  - **L7** (captures incomplètes) — **corrigé en partie** : l'E2E crée en plus une écriture à base déjà codée et trois
+    familles de raisons (`NO_BASE`, `SEVERAL_CODES`, `DEFERRED_VAT_ACCOUNT`), les affirme et prend la capture
+    `82-4b-08-apercu-base-codee-et-familles-de-raisons.png`. Non capturées, faute de les reproduire sans changer le
+    réglage de l'année partagé par le parcours : `NOT_ASSESSED`, `RECEIVED_MODE`, `NET_RATE_VAT_LINE`, `RATE_MISSING`
+    (couvertes par Vitest, « chaque raison à rattacher »).
+  - **L8** (écart de méthode déclaré, script Python) — rien à corriger (résultat juste au diff).
+  Rejeté : aucun. Renvoyé en issue : aucun. Mutations : les correctifs M1, L1, L3, L4 retirés ensemble font rougir
+  quatre tests distincts de `VatPairingTab.test.ts` (4 échecs, 24 passés, un par correctif), puis rétablis à
+  l'identique (`cmp`). Gates réellement passés (journaux `e824b/review-p1*`) : `cargo fmt --check` vert ; clippy
+  workspace `-D warnings` vert ; nextest ciblée (aucun fichier `kesh-db` touché) : `-p kesh-i18n` 43/43 et les quatre
+  binaires sans base de `kesh-api` qui lisent les catalogues (`vat_codes_libelles`, `audit_label_registry`,
+  `configuration_transmise`, `textes_coherents`) 101/101 ; Vitest ciblé (feature `vat-recoding` + garde de clés)
+  165/165 ; `npm run check` 0 erreur (aucun avertissement dans la feature) ; lint-i18n-ownership vert ; Vitest
+  complet 7930/7930 (437 fichiers) ; `npm run build` vert ; E2E partiel (`vat-pairing.spec.ts`,
+  `vat-recoding.spec.ts`, port 3832, serveur dev4) 2/2, rejoué 2/2 après le retrait d'un défilement qui faisait
+  chevaucher l'en-tête collant dans la capture 08. Captures : `e824b/captures-p1/` (huit de 82-4b).

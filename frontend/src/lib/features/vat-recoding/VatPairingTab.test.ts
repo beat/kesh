@@ -176,6 +176,16 @@ describe('onglets et URL (AC-1)', () => {
 		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
 		const lien = await screen.findByTestId('vat-recoding-entry-pairing-link-450');
 		expect(lien.getAttribute('href')).toBe('?vue=appariement');
+		// Le clic passe par le chemin de la barre : `goto` sans défilement ni perte du focus,
+		// `vue` posée sur l'URL courante ; le focus va à l'onglet.
+		adresse.url = new URL('http://localhost/journal-entries/vat-recoding?autre=1');
+		await fireEvent.click(lien);
+		await waitFor(() => expect(gotoMock).toHaveBeenCalledTimes(1));
+		const cible = new URL(String(gotoMock.mock.calls[0][0]));
+		expect(cible.searchParams.get('vue')).toBe('appariement');
+		expect(cible.searchParams.get('autre')).toBe('1');
+		expect(gotoMock.mock.calls[0][1]).toEqual({ noScroll: true, keepFocus: true });
+		await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('vat-recoding-tab-appariement')));
 		expect(api.listVatPairings).not.toHaveBeenCalled();
 	});
 
@@ -270,8 +280,10 @@ describe('aperçu (AC-3)', () => {
 		expect(code.textContent).toBe('…');
 		expect(code.getAttribute('aria-busy')).toBe('true');
 		expect(screen.getByTestId('vat-recoding-pairing-pair-4062').textContent).not.toContain(`#${IP.id}`);
+		expect(screen.getByTestId('vat-recoding-pairing-pair-text-4062').getAttribute('aria-busy')).toBe('true');
 		rejeter(erreur('NETWORK_ERROR', 0));
 		await waitFor(() => expect(screen.getByTestId('vat-recoding-pairing-pair-4062').textContent).toContain(`#${IP.id}`));
+		expect(screen.getByTestId('vat-recoding-pairing-pair-text-4062').getAttribute('aria-busy')).toBeNull();
 		expect(screen.getAllByTestId('vat-recoding-pairing-codes-unavailable')).toHaveLength(1);
 	});
 
@@ -385,7 +397,38 @@ describe('aperçu (AC-3)', () => {
 		expect(screen.queryByTestId('vat-recoding-pairing-pair-elsewhere-450')).toBeNull();
 		await fireEvent.click(caseDe(4522));
 		expect(caseDe(4532).checked).toBe(false);
-		expect(screen.getByTestId('vat-recoding-pairing-pair-elsewhere-452').textContent).toContain('n° 353');
+		const phrase = screen.getByTestId('vat-recoding-pairing-pair-elsewhere-452').textContent ?? '';
+		expect(phrase).toContain('n° 353');
+		// Phrase neutre : la contre-passation n'est pas toujours appariable à part (gel, verrou).
+		expect(phrase).not.toContain('à part');
+	});
+
+	it('décocher un lien décoche sa jumelle : la paire part toujours des deux côtés', async () => {
+		const a = ecriture(450, { reversedByEntryId: 451, reversedByEntryNumber: 351 });
+		const b = ecriture(451, { reversesEntryId: 450, reversesEntryNumber: 350 });
+		api.listVatPairings.mockResolvedValue(pageDe([a, b]));
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.click(caseDe(4502));
+		expect(caseDe(4512).checked).toBe(true);
+		await fireEvent.click(caseDe(4512));
+		expect(caseDe(4512).checked).toBe(false);
+		expect(caseDe(4502).checked).toBe(false);
+		expect((screen.getByTestId('vat-recoding-pairing-apply') as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('libellés en échec : un nouvel « Afficher » relance le chargement de la date', async () => {
+		codesApi.listVatCodes.mockRejectedValueOnce(erreur('NETWORK_ERROR', 0));
+		render(VatRecodingScreen);
+		await afficher();
+		await waitFor(() => expect(screen.queryByTestId('vat-recoding-pairing-codes-unavailable')).not.toBeNull());
+		expect(screen.getByTestId('vat-recoding-pairing-pair-4012').textContent).toContain(`#${IP.id}`);
+		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-show'));
+		await waitFor(() =>
+			expect(screen.getByTestId('vat-recoding-pairing-pair-4012').textContent).toContain(libelleOption(IP, i18nLocale())),
+		);
+		expect(screen.queryByTestId('vat-recoding-pairing-codes-unavailable')).toBeNull();
+		expect(codesApi.listVatCodes).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -513,17 +556,74 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 		await fireEvent.click(c);
 		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-pairing-total')).toBeNull());
-		expect(screen.getByTestId('vat-recoding-pairing-stale').textContent).toContain('relancez l’affichage');
+		const panneauAppariement = screen.getByTestId('vat-recoding-panel-appariement');
+		expect(within(panneauAppariement).getByTestId('vat-recoding-stale-appariement').textContent).toContain(
+			'relancez l’affichage',
+		);
+		// L'onglet qui vient d'appliquer n'est pas périmé.
+		expect(screen.queryByTestId('vat-recoding-stale-lignes')).toBeNull();
 		expect(api.listVatPairings).toHaveBeenCalledTimes(1);
 
-		// Sens inverse : l'appariement applique, la page des lignes sans code se vide.
+		// Sens inverse : l'appariement applique, la page des lignes sans code se vide et le dit.
 		await afficher();
-		expect(screen.queryByTestId('vat-recoding-pairing-stale')).toBeNull();
+		expect(screen.queryByTestId('vat-recoding-stale-appariement')).toBeNull();
 		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-total')).not.toBeNull());
 		await fireEvent.click(caseDe(4012));
 		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-apply'));
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-total')).toBeNull());
+		const panneauLignes = screen.getByTestId('vat-recoding-panel-lignes');
+		expect(within(panneauLignes).getByTestId('vat-recoding-stale-lignes').textContent).toContain('relancez l’affichage');
+		expect(screen.queryByTestId('vat-recoding-stale-appariement')).toBeNull();
+		// « Afficher » dans l'onglet périmé : la phrase tombe ; aucun appel automatique avant.
+		const appelsLignes = recodageApi.listRecodingLines.mock.calls.length;
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await waitFor(() => expect(screen.queryByTestId('vat-recoding-total')).not.toBeNull());
+		expect(recodageApi.listRecodingLines).toHaveBeenCalledTimes(appelsLignes + 1);
+		expect(screen.queryByTestId('vat-recoding-stale-lignes')).toBeNull();
+	});
+
+	it('onglet jamais affiché : vidé sans phrase après une application dans l’autre', async () => {
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.click(caseDe(4012));
+		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-apply'));
+		await waitFor(() => expect(api.listVatPairings).toHaveBeenCalledTimes(2));
+		expect(screen.queryByTestId('vat-recoding-stale-lignes')).toBeNull();
+	});
+
+	it('rejeu de l’accusé : le corps d’appariement conservé, avec l’accusé, pour les seules refusées', async () => {
+		api.listVatPairings.mockResolvedValue(pageDe([ecriture(401), ecriture(402)]));
+		api.applyVatPairings
+			.mockResolvedValueOnce({
+				accepted: [{ entryId: 402, version: 4, pairs: [] }],
+				failed: [
+					{
+						entryId: 401,
+						errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD',
+						details: { entryCount: 1, fiscalYears: ['Exercice 2024'], lockedThrough: '2024-06-30' },
+					},
+				],
+			})
+			.mockResolvedValueOnce({ accepted: [{ entryId: 401, version: 4, pairs: [] }], failed: [] });
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-select-all'));
+		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-apply'));
+		await screen.findByTestId('vat-recoding-report-refused-401');
+		expect(screen.getByTestId('vat-recoding-report-summary').textContent).toBe('Écritures appariées : 1 · refusées : 1');
+		await fireEvent.click(screen.getByTestId('vat-recoding-report-replay'));
+		const d = await screen.findByTestId('vat-recoding-ack-dialog');
+		expect(within(d).getByTestId('vat-recoding-ack-fiscal-years').textContent).toContain('Exercice 2024');
+		await fireEvent.click(within(d).getByTestId('vat-recoding-ack-confirm'));
+		await waitFor(() => expect(api.applyVatPairings).toHaveBeenCalledTimes(2));
+		expect(api.applyVatPairings.mock.calls[1][0]).toEqual({
+			entries: [{ entryId: 401, version: 3, pairs: [{ taxLineId: 4012, vatCodeId: IP.id, baseLineIds: [4011] }] }],
+			acknowledgeClosedPeriods: true,
+		});
+		await waitFor(() =>
+			expect(screen.getByTestId('vat-recoding-report-summary').textContent).toBe('Écritures appariées : 2 · refusées : 0'),
+		);
 	});
 });
 

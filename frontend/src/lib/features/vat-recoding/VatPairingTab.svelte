@@ -42,8 +42,6 @@
 	let chargement = $state(false);
 	let erreur = $state<string | null>(null);
 	let refusBorne = $state<number | null>(null);
-	/** Vrai après une application dans l'autre onglet : les résultats ont été vidés. */
-	let perime = $state(false);
 	let masquerSansProposition = $state(false);
 	/** Pile des curseurs : le dernier est celui de la page affichée (`null` : la première). */
 	let pile = $state<(string | null)[]>([]);
@@ -78,17 +76,16 @@
 	/** Les chargeurs datés des codes : un par date de la page (`CodesParDate` de la coque). */
 	const codesEnEchec = $derived(entries.some((e) => ctx.codes.pour(e.entryDate).etat === 'error'));
 
-	// La coque vide les résultats de l'onglet après une application dans l'autre.
+	// La coque vide les résultats de l'onglet après une application dans l'autre (la phrase
+	// « relancez l'affichage » est rendue par la coque, pour les deux onglets).
 	let derniereRemise = untrack(() => remise);
 	$effect(() => {
 		if (remise !== derniereRemise) {
 			derniereRemise = remise;
-			const avait = page !== null;
 			page = null;
 			pile = [];
 			filtreAffiche = null;
 			coches.clear();
-			if (avait) perime = true;
 		}
 	});
 
@@ -105,14 +102,17 @@
 		erreur = null;
 		try {
 			const p = await listVatPairings({ from: filtre.from, to: filtre.to, cursor: curseur, limit: filtre.limit });
-			for (const e of p.entries) ctx.codes.pour(e.entryDate);
+			// Les codes de chaque date : chargés à la première demande ; un chargeur resté en échec
+			// est relancé à chaque affichage (sans quoi `#id` et la phrase resteraient).
+			for (const date of new Set(p.entries.map((e) => e.entryDate))) {
+				if (ctx.codes.pour(date).etat === 'error') ctx.codes.reessayer(date);
+			}
 			coches.clear();
 			page = p;
 			pile = pileApres;
 			filtreAffiche = filtre;
 			limit = filtre.limit;
 			refusBorne = null;
-			perime = false;
 		} catch (err) {
 			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
 				const y = err.details?.firstAssessedYear;
@@ -161,14 +161,19 @@
 	}
 
 	// ── Sélection ──────────────────────────────────────────────────────────────────────
+	/**
+	 * Coche ou décoche une paire et, avec elle, sa jumelle de la contre-passation : la paire part
+	 * toujours des deux côtés ensemble (C-82-4b-21).
+	 */
 	function cocher(e: EcritureAppariement, p: PaireProposee, coche: boolean) {
-		if (!coche) {
-			coches.delete(p.taxLineId);
-			return;
-		}
-		coches.add(p.taxLineId);
 		const jumelle = paireJumelle(e, p, entries, role);
-		if (jumelle !== null) coches.add(jumelle);
+		if (coche) {
+			coches.add(p.taxLineId);
+			if (jumelle !== null) coches.add(jumelle);
+		} else {
+			coches.delete(p.taxLineId);
+			if (jumelle !== null) coches.delete(jumelle);
+		}
 	}
 
 	/** Vrai si une paire cochée de `e` n'a pas de jumelle cochable dans la contre-passation. */
@@ -267,15 +272,6 @@
 			<p class="text-sm text-destructive" role="alert" data-testid="vat-recoding-pairing-error">{erreur}</p>
 		{/if}
 	</form>
-
-	{#if perime && page === null}
-		<p class="text-sm" role="status" data-testid="vat-recoding-pairing-stale">
-			{i18nMsg(
-				'vat-recoding-pairing-stale',
-				'Des écritures ont été recodées dans l’autre onglet : relancez l’affichage.',
-			)}
-		</p>
-	{/if}
 
 	{#if page !== null && page.firstAssessedYear !== null}
 		<p class="text-sm" data-testid="vat-recoding-pairing-total">

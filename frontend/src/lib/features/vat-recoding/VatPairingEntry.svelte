@@ -241,7 +241,7 @@
 						onchange={(ev) => onCocher(p, (ev.currentTarget as HTMLInputElement).checked)}
 						data-testid="vat-recoding-pairing-check-{p.taxLineId}"
 					/>
-					<span>
+					<span aria-busy={lib.enCours ? 'true' : undefined} data-testid="vat-recoding-pairing-pair-text-{p.taxLineId}">
 						{i18nMsg(
 							'vat-recoding-pairing-pair',
 							'TVA ligne { $tax } ↔ base ligne(s) { $bases } : { $code } — TVA { $vat }, base { $base }',
@@ -273,7 +273,7 @@
 		<p class="text-sm" data-testid="vat-recoding-pairing-pair-elsewhere-{e.entryId}">
 			{i18nMsg(
 				'vat-recoding-pairing-pair-elsewhere',
-				'Le même lien de la contre-passation n° { $number } n’a pas pu être coché avec celui-ci : appariez-la à part.',
+				'Le même lien de la contre-passation n° { $number } n’a pas pu être coché avec celui-ci.',
 				{ number: String(partenaireNumero) },
 			)}
 		</p>
