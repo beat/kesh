@@ -27,7 +27,9 @@ elles par la sauvegarde complète**.
 - **Registre** : C-0-5 et Q-0-1 (table propre `vat_return_documents`, l'Epic 41 n'étant pas livré ; #1609 en
   référence du modèle des pièces) ; C-0-2 (la table naît dans la migration unique de 84-1) ; C-0-3 (comptabiliser et
   payer hors de l'epic : les pièces ne deviennent pas encore justificatifs d'une écriture) ; **C-0-11** (RF, montant
-  et proposition sortis) ; C-0-8 (ordre des verrous) ; C-0-10 (`VAT_RETURN_NOT_FOUND`).
+  et proposition sortis) ; C-0-8 et C-0-13 (ordre des verrous, rangs 1 à 5 de la table des interfaces de
+  l'harmonisation) ; C-0-10 (`VAT_RETURN_NOT_FOUND`) ; C-0-16 (transition `reopened → filed` au dépôt d'une
+  concordance, à l'inventaire de l'AC-16).
 - **Noms partagés** (fichier d'epic) : table `vat_return_documents` (`vat_return_id`, `company_id`, `kind`
   `xml_sent|portal_pdf|other`, `storage_path`, `original_filename`, `mime_type`, `size_bytes`, `sha256`,
   `uploaded_at`, `uploaded_by`) ; colonne `vat_returns.xml_sha256` ; routes `GET|POST /{id}/documents`,
@@ -47,8 +49,10 @@ elles par la sauvegarde complète**.
 1. **AC-1 — Forme.** Requête `multipart/form-data` à deux champs : `kind` (texte : `xml_sent`, `portal_pdf` ou
    `other`) et `file` (le fichier, avec son nom d'origine). Un champ manquant, un `kind` hors liste, un champ inconnu
    ou un second `file` → `400 VALIDATION_ERROR`, message qui nomme le champ. Fichier vide → `400 VALIDATION_ERROR`.
-2. **AC-2 — Taille bornée.** Au-delà de `VAT_DOCUMENT_MAX_BYTES` (10 Mio, constante nommée, lisible dans une source
-   Rust : 84-6b la lit) → `413 VAT_DOCUMENT_TOO_LARGE`, que le dépassement soit vu par la couche `DefaultBodyLimit`
+2. **AC-2 — Taille bornée.** Au-delà de `VAT_DOCUMENT_MAX_BYTES` (10 Mio), déclarée **une seule fois**, sous cette
+   forme exacte, dans `crates/kesh-api/src/routes/vat_return_documents.rs` :
+   `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` (la garde Vitest de 84-6b lit cette ligne ;
+   aucune copie ailleurs, la couche de `lib.rs` l'importe) → `413 VAT_DOCUMENT_TOO_LARGE`, que le dépassement soit vu par la couche `DefaultBodyLimit`
    de la route (borne + 64 Kio d'enveloppe multipart) ou par le contrôle du handler sur les octets reçus. Rien n'est
    écrit (ni fichier ni ligne).
 3. **AC-3 — Type contrôlé par le contenu, jamais par le nom ni par le `Content-Type` du client.**
@@ -69,14 +73,17 @@ elles par la sauvegarde complète**.
 4. **AC-4 — Statut du décompte.** Une pièce se joint à un décompte `filed`, `reopened` ou `superseded`. Un brouillon
    (`draft`) → `409 VAT_RETURN_NOT_FILED` (C-6a-3). Décompte inconnu ou d'une autre société → `404
    VAT_RETURN_NOT_FOUND` (C-0-10 : variante de 84-3a, réemployée, non doublée). Le statut se lit **sous verrou**
-   dans la transaction qui insère la pièce, dans l'ordre unique de C-0-8 : 1) sentinelle de la société —
-   **`bank_accounts::acquire_company_sentinel_lock`** (`kesh-db/src/repositories/bank_accounts.rs:2165`, la fonction
-   que 84-3a emploie aussi), non un `SELECT … FOR UPDATE` réécrit —, 2) la ligne `vat_years` et 3) les versions du
-   décompte : **ces verrous 2 et 3 sont ceux de `lock_for_update_in_tx`** (84-1, verrous 1 à 3 de l'ordre C-0-8), qui
-   les prend tous ; la story n'en écrit pas une variante qui sauterait `vat_years` (l'ajout d'une pièce ne change aucun
-   statut, mais ce verrou ne coûte qu'une attente sur un geste de la même année). La sentinelle est **nécessaire** et non de forme : l'`INSERT` dans
+   dans la transaction qui insère la pièce, dans l'ordre unique des rangs de verrou (C-0-8 précisé par C-0-13) : un
+   **seul appel**, `lock_for_update_in_tx(tx, company_id, id)` (84-1), qui prend **lui-même** le rang 1 (sentinelle
+   de la société, par `bank_accounts::acquire_company_sentinel_lock`, `kesh-db/src/repositories/bank_accounts.rs:2165`),
+   le rang 2 (ligne `vat_years (company_id, year)` `FOR UPDATE`) et le rang 4 (les versions de la période du décompte,
+   `FOR UPDATE`) ; les rangs 3 et 5 (exercices, écritures) sont du dépôt seul et ne sont pas pris. La story ne fait
+   **aucun appel séparé** à `acquire_company_sentinel_lock` et n'écrit pas de variante qui sauterait un rang (l'ajout
+   d'une pièce ne change aucun statut, mais le rang 2 ne coûte qu'une attente sur un geste de la même année). La
+   sentinelle (rang 1) est **nécessaire** et non de forme : l'`INSERT` dans
    `vat_return_documents` pose un verrou partagé de clé étrangère sur la ligne `companies` ; pris après la ligne
-   `vat_returns`, il croiserait le dépôt et la réouverture (société puis décompte) et rendrait un interblocage. La
+   `vat_returns`, il croiserait le dépôt et la réouverture (société puis décompte) et rendrait un interblocage ;
+   c'est pourquoi `lock_for_update_in_tx` la prend en tête. La
    transaction, qui rend un `AppError`, est enveloppée de `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`,
    opération nommée, comme `vat_returns::file` de 84-3a) par défense ; `retry_on_deadlock` de `kesh-db` rend un
    `DbError` et ne s'y emploie pas.
@@ -87,23 +94,28 @@ elles par la sauvegarde complète**.
    64 caractères), `uploaded_by` = l'utilisateur de la session (`CurrentUser.user_id`, `middleware/auth.rs:39` ; pour
    une clé d'API, l'utilisateur qui la porte — la trace d'audit, elle, nomme la clé), `company_id` = la société de la
    session.
+   **Réponse** (`201`, ou `200` pour un doublon, AC-6) : l'enveloppe
+   `{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot, warnings: [{ code, message, details? }] }`, où
+   `VatReturnDocument` est la forme de la liste (AC-9) ; `warnings` est un tableau, vide s'il n'y a rien à signaler
+   (arbitrage A6).
 6. **AC-6 — Pièce identique.** La base porte `UNIQUE (vat_return_id, sha256)` (84-1, AC-4, C-1-11), **sans** `kind`.
    Si le décompte porte déjà une pièce de même `sha256`, **quel que soit son `kind`**, la requête rend cette pièce
    existante (avec **son** `kind`, qui peut différer de celui demandé) avec `200` et `duplicate: true`, sans nouvelle
    ligne ni nouvelle trace d'audit ; si le `kind` demandé diffère, la réponse porte en plus l'avertissement
-   `{ code: "VAT_DOCUMENT_ALREADY_ATTACHED", message }` (`details: { existingKind, requestedKind }`), signalé, non
+   `{ code: "VAT_DOCUMENT_ALREADY_ATTACHED", message, details: { existingKind, requestedKind } }`, signalé, non
    refusé. Sinon `201` et `duplicate: false`. (Rejouer un envoi dont la réponse s'est perdue ne crée pas de doublon ;
    le verrou de l'AC-4 ferme la course de deux envois simultanés ; une `UniqueConstraintViolation` qui surviendrait
    malgré tout est relue et rendue comme doublon, jamais en `500`.)
 7. **AC-7 — XML envoyé ≠ instantané : signalé, jamais refusé.** Pour `xml_sent`, la réponse porte
-   `xmlMatchesSnapshot` : `true` si `sha256` = `vat_returns.xml_sha256`, `false` sinon, `null` si le décompte n'a pas
-   de `xml_sha256`. À `false`, la réponse porte l'avertissement `{ code: "VAT_XML_SENT_DIFFERS", message }` et la
-   trace d'audit `matches_snapshot: false`. La pièce est enregistrée dans tous les cas. Pour les autres genres, la
-   réponse ne porte pas `xmlMatchesSnapshot`.
+   `xmlMatchesSnapshot` (au niveau de l'enveloppe et dans `document`) : `true` si `sha256` = `vat_returns.xml_sha256`,
+   `false` sinon, `null` si le décompte n'a pas de `xml_sha256`. À `false`, la réponse porte l'avertissement
+   `{ code: "VAT_XML_SENT_DIFFERS", message }` et la trace d'audit `matches_snapshot: false`. La pièce est enregistrée
+   dans tous les cas. Pour les autres genres, `xmlMatchesSnapshot` vaut `null` (champ présent, forme fixe de
+   l'arbitrage A6) ; pour un doublon, il suit le `kind` de la pièce existante.
 8. **AC-8 — Ordre et atomicité.** Ordre : contrôle de forme, taille et type (aucune I/O) → **lecture préalable sans
    verrou** du décompte (société de la session ; `404 VAT_RETURN_NOT_FOUND`, `409 VAT_RETURN_NOT_FILED` dès ici, pour
    qu'un identifiant inconnu ou un brouillon n'écrive aucun fichier) → écriture du fichier (idempotente, nom par
-   contenu) → transaction : sentinelle de la société puis verrou du décompte (AC-4, C-0-8), contrôle du statut
+   contenu) → transaction : `lock_for_update_in_tx` (rangs 1, 2 et 4, sentinelle comprise ; AC-4), contrôle du statut
    (relu), recherche du doublon, insertion, audit `vat_return.document_added` → commit. Seul un statut changé entre la
    lecture préalable et le verrou (impossible aujourd'hui : aucune transition ne ramène à `draft`) laisserait un
    fichier sans ligne, angle mort écrit (C-6a-8). L'audit porte `details : { document_id, kind, original_filename,
@@ -112,9 +124,10 @@ elles par la sauvegarde complète**.
 
 ### Lecture — `GET /api/v1/vat-returns/{id}/documents` et `GET …/documents/{docId}`
 
-9. **AC-9 — Liste.** Rend les pièces du décompte, triées par `uploaded_at` puis `id` croissants : `id`, `kind`,
-   `originalFilename`, `mimeType`, `sizeBytes`, `sha256`, `uploadedAt`, `uploadedBy` (identifiant et nom
-   d'utilisateur), et pour `xml_sent` `xmlMatchesSnapshot` recalculé. Ni `storage_path` ni chemin. Décompte inconnu
+9. **AC-9 — Liste.** Rend un **tableau nu** (arbitrage A6, sans enveloppe) de `VatReturnDocument`, triés par
+   `uploaded_at` puis `id` croissants : `VatReturnDocument = { id, kind, originalFilename, mimeType, sizeBytes,
+   sha256, uploadedAt, uploadedBy: { id, username }, xmlMatchesSnapshot }`, `xmlMatchesSnapshot` recalculé pour
+   `xml_sent` et `null` pour les autres genres. Ni `storage_path` ni chemin. Décompte inconnu
    ou d'une autre société → `404 VAT_RETURN_NOT_FOUND`. Tout statut, brouillon compris (liste vide).
    **Lectures par un service** (règles R1 à R3 de `services/mod.rs` ; C-3a-12 de 84-3a : « lectures par un service,
    écritures au handler ») : la liste et la lecture de la pièce à télécharger passent par des fonctions du service
@@ -168,14 +181,18 @@ elles par la sauvegarde complète**.
     `UPDATE vat_returns`, `DELETE FROM vat_returns`, `DELETE FROM vat_return_documents`, `UPDATE
     vat_return_documents` du code de production de `crates/` est soit dans la liste écrite (et gardé), soit un angle
     mort assumé ; un test de garde (`tests/vat_returns_ecritures_closes.rs`, lecture des sources) rougit sur un site
-    neuf. Pour cette story : aucun `UPDATE vat_returns` n'est ajouté (l'insertion d'une pièce ne touche pas la ligne
+    neuf ; elle connaît les trois transitions d'un non-brouillon (`filed → reopened`, `reopened → superseded` et
+    `reopened → filed`, cette dernière par `mark_reopened_refiled_in_tx` de 84-1, C-0-16). Pour cette story : aucun
+    `UPDATE vat_returns` n'est ajouté (l'insertion d'une pièce ne touche pas la ligne
     du décompte : test qui compare la ligne entière avant/après), et il n'existe aucun `UPDATE`/`DELETE` sur
     `vat_return_documents` hors de la restauration (`TABLES_TO_TRUNCATE`).
 17. **AC-17 — Manuel.** Administration (`chapitres/administration/sauvegarde-et-restauration.tex`, ligne 17 et
     section `.keshbackup`) : le dossier des documents porte aussi les pièces des décomptes TVA déposés, emportées et
-    vérifiées par la sauvegarde complète. Utilisateur (chapitre du décompte TVA, `rapports-comptables.tex`
-    § `sec:decompte-tva` ou la section des décomptes déposés de 84-3a/84-3b) : ce qu'on peut joindre, la règle de
-    type, l'absence de suppression et son motif légal, l'avertissement d'un XML envoyé différent. Sécurité
+    vérifiées par la sauvegarde complète. Utilisateur (`rapports-comptables.tex`) : cette story **crée** la
+    sous-section « Les pièces du dépôt », `\label{sec:pieces-depot-tva}`, sous `sec:decompte-tva`, après
+    `sec:depot-tva` (« Déposer un décompte », 84-3a), et y écrit les règles : ce qu'on peut joindre, la règle de type,
+    la conservation, l'absence de suppression et son motif légal, l'empreinte gardée et vérifiée, l'avertissement d'un
+    XML envoyé différent ; 84-6b la complète avec l'écran. Sécurité
     (`chapitres/administration/securite.tex`, à la suite de ce qu'écrit 84-3a) : les rangs des trois routes (lecture
     tous rôles et toute clé ; pièce : Comptable et Administrateur, clé `read-write`) et l'action d'audit ; tout
     compteur d'actions ou de routes de ce fichier **recompté** à la source. `docs/api-external.md` : gardes G25 et
@@ -191,8 +208,8 @@ elles par la sauvegarde complète**.
   - [ ] Dépôt `repositories/vat_return_documents.rs` si 84-1 ne l'a pas écrit : `insert_in_tx`,
     `find_same_in_tx(company, return, sha)` (sans `kind` : clé unique de 84-1, AC-6), `list_by_return(company, return)`,
     `find_scoped(company, return, doc)`. Aucune fonction de suppression ni de mise à jour.
-  - [ ] `lock_for_update_in_tx` (84-1, verrous 1 à 3 de C-0-8 : elle prend elle-même la sentinelle, `vat_years` et les
-    versions du décompte ; rien à écrire ici, et pas de second appel à `acquire_company_sentinel_lock` en amont). Si 84-1
+  - [ ] `lock_for_update_in_tx` (84-1, rangs 1, 2 et 4 : elle prend elle-même la sentinelle, `vat_years` et les
+    versions de la période ; rien à écrire ici, et aucun appel séparé à `acquire_company_sentinel_lock`). Si 84-1
     ne la livre pas à la reprise, le signaler au Change Log, sans l'écrire sous un autre nom.
   - [ ] `backup.rs` : troisième requête de `read_referenced_files` ; test `colonnes_storage_path_inventaire_clos`
     mis à jour ; test d'export qui voit la pièce (sur le modèle de `backup.rs:2700-2726`).
@@ -213,14 +230,19 @@ elles par la sauvegarde complète**.
     GET dans `authenticated_routes`. Aucune route `DELETE` sur les pièces.
   - [ ] `errors.rs` : variantes et réponses des cinq codes de refus (motif `SourceDocumentGone`, `errors.rs:6167`) ;
     `map_multipart_err` local qui rend `VAT_DOCUMENT_TOO_LARGE` (motif `bank_imports.rs:891`).
-  - [ ] Avertissements `{ code, message }` (messages i18n côté serveur).
+  - [ ] `VAT_DOCUMENT_MAX_BYTES` déclarée ici, une seule fois, sous la forme de l'AC-2.
+  - [ ] Réponses : enveloppe du `POST` `{ document, duplicate, xmlMatchesSnapshot, warnings }` (AC-5), tableau nu de
+    `VatReturnDocument` pour la liste (AC-9).
+  - [ ] Avertissements `{ code, message, details? }` (messages i18n côté serveur ; `details` porté par
+    `VAT_DOCUMENT_ALREADY_ATTACHED { existingKind, requestedKind }`).
 - [ ] **T4 — Sauvegarde, côté import** (AC-13) : `admin_backup/import.rs:115` troisième triplet ; tests.
 - [ ] **T5 — Audit, registres, i18n** (AC-8, AC-15) : `audit_labels::ACTIONS`, libellé quatre locales,
   `audit_route_registry.rs` (une entrée, compteurs recomptés), messages d'erreur quatre locales
   (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/`), `sitesTotal` de `i18n-keys.test.ts` recompté si une clé
   frontend est touchée (aucune attendue : l'écran est 84-6b).
 - [ ] **T6 — Garde de l'AC-16** : `tests/vat_returns_ecritures_closes.rs`.
-- [ ] **T7 — Documentation** (AC-15, AC-17) : `docs/api-external.md`, manuel administration et utilisateur (`.tex`).
+- [ ] **T7 — Documentation** (AC-15, AC-17) : `docs/api-external.md`, manuel administration
+  (`sauvegarde-et-restauration.tex`, `securite.tex`) et utilisateur (sous-section `sec:pieces-depot-tva`) (`.tex`).
 - [ ] **T8 — Gates** au dernier commit de code : `cargo fmt`, clippy workspace, **nextest complète** (place 2),
   `front.sh` (aucun fichier frontend attendu, mais `lint-i18n-ownership` lit les catalogues), aucun E2E Playwright
   (aucun écran) ; ne déclarer que ce qui a tourné, avec ses chiffres.
@@ -234,7 +256,8 @@ elles par la sauvegarde complète**.
 - `colonnes_storage_path_inventaire_clos` (mis à jour) ; `read_referenced_files_lit_les_pieces_tva`.
 
 **kesh-api, intégration** (`tests/vat_return_documents_e2e.rs`, `KESH_DOCUMENTS_DIR` temporaire) :
-1. dépôt `portal_pdf` sur un décompte `filed` → `201`, fichier `{sha}.pdf` présent, octets identiques, ligne
+1. dépôt `portal_pdf` sur un décompte `filed` → `201`, enveloppe `{ document, duplicate: false,
+   xmlMatchesSnapshot: null, warnings: [] }`, fichier `{sha}.pdf` présent, octets identiques, ligne
    conforme (`rf_reference` et `amount_due` toujours `NULL`), audit `vat_return.document_added` avec ses détails ;
 2. même fichier rejoué → `200`, `duplicate: true`, une seule ligne, une seule trace ; les mêmes octets XML envoyés
    en `xml_sent` puis en `other` → `200`, `duplicate: true`, `kind` = `xml_sent`, avertissement
@@ -249,7 +272,8 @@ elles par la sauvegarde complète**.
    → `201` ;
 6. brouillon → `409 VAT_RETURN_NOT_FILED` ; `reopened` et `superseded` → `201` ;
 7. multipart : sans `kind`, `kind` inconnu, deux `file`, fichier vide → `400` ;
-8. liste triée, sans chemin ; téléchargement : en-têtes (`Content-Type`, `attachment`, `filename*`, `nosniff`), nom
+8. liste : tableau nu de `VatReturnDocument`, triée, sans chemin, `xmlMatchesSnapshot: null` hors `xml_sent`,
+   `uploadedBy: { id, username }` ; téléchargement : en-têtes (`Content-Type`, `attachment`, `filename*`, `nosniff`), nom
    accentué ; fichier supprimé du disque → `410 VAT_RETURN_DOCUMENT_GONE` ; fichier altéré → `410` ;
 9. multi-société : décompte et pièce d'une société B vus depuis A → `404 VAT_RETURN_NOT_FOUND` sur les trois routes
    (et aucun fichier écrit par le POST) ; `docId` d'un autre décompte de A → `404 VAT_RETURN_DOCUMENT_NOT_FOUND` ;
@@ -272,10 +296,11 @@ elles par la sauvegarde complète**.
 5. Faire refuser (`409`) un XML différent → test 3.
 6. Retirer la troisième requête de `read_referenced_files` → test 12 et `read_referenced_files_lit_les_pieces_tva`.
 7. Ne pas lire l'erreur d'entité du XML (ignorer le déséchappement) → test 4 (entité non définie).
-8. Omettre le verrou `FOR UPDATE` du décompte : non détectable par un test déterministe — angle mort écrit,
-   contrôlé en revue. Omettre la sentinelle de société : test de montage par `sonde_verrou_nowait`
-   (`test_fixtures.rs:730`) — pendant l'insertion d'une pièce retenue avant son commit, la ligne `companies` est
-   tenue (la sonde échoue) ; sans la sentinelle, la sonde passe.
+8. Remplacer `lock_for_update_in_tx` par une variante qui saute un rang : sauter le rang 4 (versions de la période,
+   `FOR UPDATE`) n'est pas détectable par un test déterministe — angle mort écrit, contrôlé en revue ; sauter le
+   rang 1 (sentinelle de société) : test de montage par `sonde_verrou_nowait` (`test_fixtures.rs:730`) — pendant
+   l'insertion d'une pièce retenue avant son commit, la ligne `companies` est tenue (la sonde échoue) ; sans le
+   rang 1, la sonde passe.
 
 ## Dev Notes
 
@@ -301,7 +326,8 @@ elles par la sauvegarde complète**.
   pourquoi l'AC-13 accepte que 84-1 ait déjà fait les deux lectures.
 - **Sentinelle de société** : `bank_accounts::acquire_company_sentinel_lock`
   (`kesh-db/src/repositories/bank_accounts.rs:2165`) ; le `SELECT … FOR UPDATE` de `companies.rs:1223` lit en plus
-  `books_locked_through` : ce n'est pas la sentinelle à réemployer.
+  `books_locked_through` : ce n'est pas la sentinelle à réemployer. Elle est prise par `lock_for_update_in_tx`
+  (84-1, rang 1), jamais appelée directement par cette story.
 - **Services de lecture** : `services/pieces.rs:180` (`lire_entiere`, patron) ; `services/depots_tva.rs` (84-3a).
 - **Justificatifs d'une écriture** : `kesh-report/src/documents.rs` (cinq rattachements, aucune table de pièces
   jointes ; `GET /api/v1/journal-entries/{id}/documents`, `lib.rs:1393`). La branche « pièces d'un décompte →
@@ -329,8 +355,9 @@ elles par la sauvegarde complète**.
 |---|---|---|
 | dépôt 84-1/84-3a (« J'ai déposé ») | statut `draft → filed`, instantané | 84-1 (transition gardée) |
 | réouverture et version rectificative 84-4a | `filed → reopened`, `reopened → superseded`, motif | 84-4a |
+| regel au dépôt d'une concordance 84-5 (`mark_reopened_refiled_in_tx` de 84-1, C-0-16) | `reopened → filed`, `version` ; colonnes de réouverture et de dépôt inchangées | 84-1 (transition gardée), appel par 84-5 seule |
 | suppression d'un brouillon 84-3a | `DELETE FROM vat_returns` | `status = 'draft'` (84-3a) ; pièces impossibles sur un brouillon (AC-4) |
-| *Comptabiliser et payer* (hors epic) | `rf_reference`, `amount_due`, `settlement_entry_id` | à sa story (C-0-11) |
+| *Comptabiliser et payer* (hors epic) | `rf_reference`, `amount_due`, `settlement_entry_id` (colonnes déclarées par 84-1, `NULL` dans tout l'epic) | à sa story (C-0-11) |
 | restauration (`TABLES_TO_TRUNCATE`, import d'installation) | tout | geste d'installation, hors gel (angle mort assumé de la conception § 11, risque 5) |
 
 Aucun `UPDATE` ni `DELETE` sur `vat_return_documents` hors de la dernière ligne. La garde ne fait que fermer cet
@@ -361,7 +388,9 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   FK `vat_return_id → vat_returns(id)` `ON DELETE RESTRICT`, FK `uploaded_by → users`, index de la FK sur
   `vat_return_id` (aucun index `(company_id, vat_return_id)` : la liste filtre la société sur les lignes d'un seul
   décompte, l'index de la FK suffit) ; colonne `vat_returns.xml_sha256 CHAR(64) NULL` ; entités `VatReturnRecord`,
-  `VatReturnDocumentRecord` (suffixe `Record`, C-1-7) ; `lock_for_update_in_tx` (84-1, verrous 1 à 3) ; la table à l'inventaire
+  `VatReturnDocumentRecord` (suffixe `Record`, C-1-7) ; `lock_for_update_in_tx(tx, company_id, id) -> VatReturnRecord`
+  (84-1, rangs 1, 2 et 4, sentinelle comprise) ; la transition `reopened → filed` (`mark_reopened_refiled_in_tx`,
+  C-0-16), à l'inventaire de l'AC-16 ; la table à l'inventaire
   du `.keshbackup` ; **si possible** la lecture des pièces dans `read_referenced_files` et `referenced_files` et la
   garde `colonnes_storage_path_inventaire_clos` (sinon 84-6a, AC-13). `rf_reference` et `amount_due` restent `NULL`
   et inertes (C-0-9, C-0-11).
@@ -374,9 +403,11 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
 - **84-2** (gel) : le gel porte sur les lignes d'écriture ; l'ajout d'une pièce n'écrit ni ligne ni écriture et ne
   passe par aucun chemin de `modification_guard` ; la clé d'audit de ses refus n'est pas réutilisée.
 - **84-4a** : les statuts `reopened` et `superseded` (pièces admises, AC-4).
-- **84-6b** (écran) : consomme `warnings`, `duplicate`, `xmlMatchesSnapshot` ; textes des avertissements à l'écran
-  (les messages serveur servent l'API) ; captures. **Sa fiche attend encore `PUT …/payment` et `paymentProposal`,
-  sortis par C-0-11 : à reprendre (rapport).**
+- **84-6b** (écran) : consomme l'enveloppe du `POST` (`document`, `duplicate`, `xmlMatchesSnapshot`, `warnings`),
+  le tableau de `VatReturnDocument` de la liste et la constante `VAT_DOCUMENT_MAX_BYTES` (garde Vitest, AC-2) ;
+  textes des avertissements à l'écran (les messages serveur servent l'API) ; complète la sous-section
+  `sec:pieces-depot-tva` avec l'écran ; captures. `PUT …/payment` et `paymentProposal` sont sortis des deux fiches
+  par C-0-11.
 - **Epic 83** : 83-5b (XML servi) pour l'empreinte de l'AC-7 ; aucune autre attente.
 
 ### Project Structure Notes
@@ -389,7 +420,7 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   `kesh-api/src/admin_backup/import.rs`, `kesh-api/Cargo.toml` (`quick-xml`),
   `kesh-api/src/services/depots_tva.rs` (deux lectures), `kesh-api/tests/audit_route_registry.rs`, locales
   `kesh-i18n` (quatre), `docs/api-external.md`, trois chapitres du manuel FR (`sauvegarde-et-restauration.tex`,
-  `securite.tex`, chapitre du décompte TVA).
+  `securite.tex`, `rapports-comptables.tex` : sous-section `sec:pieces-depot-tva`).
 - Aucune migration ; aucun fichier `kesh-core` ; aucun fichier frontend ; aucun `CHANGELOG.md` ; aucun PDF de manuel.
 
 ### References
@@ -397,7 +428,8 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
 - Conception finale § 0 (principes 5, 6), § 6.1, § 6.2, § 9.2, § 11 (risque 5), § 12 TVA-4.2 ; `droit-tva.md` § 8
   (conservation).
 - Fichier d'epic `_bmad-output/planning-artifacts/epic-84-decomptes-deposes.md` (noms partagés, ligne 84-6a) ;
-  registre `epic-84-choix-autonomes.md` (C-0-2, C-0-3, C-0-5, C-0-8, C-0-10, C-0-11, Q-0-1, Q-0-3).
+  registre `epic-84-choix-autonomes.md` (C-0-2, C-0-3, C-0-5, C-0-8, C-0-10, C-0-11, C-0-13, C-0-16, Q-0-1, Q-0-3) ; table des interfaces de
+  l'harmonisation de l'epic (rangs de verrou, § Pièces, arbitrage A6).
 - `CLAUDE.md` § Review Iteration Rule (inventaire des sites non résolus), § Issue Tracking Rule.
 - Stories antérieures : 12-5b/12-5c (stockage par contenu, `410`), 31-1a (sauvegarde format 2), 30-2c, 55-3a.
 
@@ -418,7 +450,9 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   devinable que par qui possède déjà le fichier, et aucun chemin ne sort par l'API. Alternative : nom aléatoire et
   évolution du format de sauvegarde. Réversible : non sans migration de fichiers.
 - **C-6a-2** — `DefaultBodyLimit` et borne de **10 Mio** (constante, comme l'import bancaire par défaut), sans
-  variable d'environnement neuve. Réversible.
+  variable d'environnement neuve. Réversible. *(Précisé par l'harmonisation de l'epic : fichier et forme fixés,
+  `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` dans
+  `crates/kesh-api/src/routes/vat_return_documents.rs`, une seule déclaration, AC-2.)*
 - **C-6a-3** — Pièces **refusées sur un brouillon** (`409 VAT_RETURN_NOT_FILED`, code neuf) : un brouillon
   se supprime (84-3a) et une pièce ne se supprime pas ; un PDF du portail n'existe qu'après l'envoi. Admises sur
   `filed`, `reopened`, `superseded` (une lettre de l'AFC peut viser une version remplacée).
@@ -443,7 +477,10 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
 - **C-6a-11** — *(Retirée par C-0-11 : la confirmation de paiement suit « Comptabiliser et payer ».)*
 - **C-6a-12** — Avertissements portés par la réponse (`warnings: [{code, message}]`) et par l'audit, jamais en
   refus : XML envoyé différent, pièce déjà jointe sous un autre genre (C-6a-15). *(Les avertissements de montant et
-  de RF sortent avec C-0-11.)*
+  de RF sortent avec C-0-11.)* *(Remplacé par l'arbitrage A6 / harmonisation de l'epic : forme
+  `warnings: [{ code, message, details? }]`, `details` porté par `VAT_DOCUMENT_ALREADY_ATTACHED { existingKind,
+  requestedKind }` ; enveloppe du `POST` `{ document, duplicate, xmlMatchesSnapshot, warnings }`, liste en tableau nu
+  de `VatReturnDocument` — AC-5, AC-6, AC-9.)*
 - **C-6a-13** — Fichier altéré au téléchargement : `410` comme un fichier absent (la pièce conservée n'est plus là),
   plutôt que servir des octets qui ne sont plus la pièce.
 - **C-6a-14** (validation P1) — **Pas de pièce `xml_sent` posée d'office au dépôt** (réponse à Q-3a-3 de 84-3a) : la
@@ -456,7 +493,9 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   qu'un refus ou une seconde ligne (que la base interdit). Réversible seulement par migration (clé unique).
 - **C-6a-16** (validation P1) — Sentinelle de société en tête de la transaction d'écriture (C-0-8, rang 1) : le
   verrou de clé étrangère que pose l'`INSERT` d'une pièce sur `companies` impose de la prendre en premier. Coût : la
-  sérialisation des gestes d'écriture d'une même société, déjà la règle du dépôt.
+  sérialisation des gestes d'écriture d'une même société, déjà la règle du dépôt. *(Précisé par l'harmonisation de
+  l'epic, C-0-13 : la sentinelle est prise par `lock_for_update_in_tx` de 84-1 lui-même, rangs 1, 2 et 4 ; aucun
+  appel séparé à `acquire_company_sentinel_lock`, AC-4.)*
 - **C-6a-17** (validation P2) — Le contrôle « XML bien formé » compte comme malformée toute erreur de déséchappement
   (entité non définie) : `quick-xml` ne signale pas ces cas à la seule lecture des événements ; un XML qu'un autre
   lecteur refuserait ne doit pas être conservé comme « XML envoyé » sans que l'utilisateur le sache. Alternative :
@@ -582,3 +621,23 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   665 attribuent encore à 84-6a `rf_reference`, `amount_due` et `set_payment_in_tx`, retirés par C-0-11 ; sa l. 665
   écrit `rf_reference` et `amount_due` au lieu de « aucune colonne de paiement ». Statut laissé `drafted` : deux
   MEDIUM, corrigés sans toucher la production ; passe suivante à demander.
+- **2026-12-07 — Harmonisation de l'epic (orchestrateur)** — Fiche alignée sur la table des interfaces de
+  l'harmonisation (§ Pièces, rangs de verrou) et sur les décisions C-0-13 et C-0-16. (1) `VAT_DOCUMENT_MAX_BYTES` :
+  fichier et forme fixés, `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` dans
+  `routes/vat_return_documents.rs`, une seule déclaration, lue par la garde Vitest de 84-6b (AC-2, T3, C-6a-2
+  annoté). (2) Arbitrage A6 : enveloppe du `POST` `{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot,
+  warnings: [{ code, message, details? }] }` (AC-5) ; liste en tableau nu de `VatReturnDocument` avec
+  `uploadedBy: { id, username }` et `xmlMatchesSnapshot` `null` hors `xml_sent` (AC-9 ; AC-7 : le champ est présent
+  et `null` pour les autres genres, au lieu d'absent) ; `details` de `VAT_DOCUMENT_ALREADY_ATTACHED` dans
+  l'avertissement (AC-6, T3, tests 1 et 8, C-6a-12 annoté). (3) Verrous : `lock_for_update_in_tx` de 84-1 prend
+  lui-même les rangs 1 (sentinelle), 2 (`vat_years`) et 4 (versions de la période) ; aucun appel séparé à
+  `acquire_company_sentinel_lock` ; « verrous 1 à 3 de C-0-8 » remplacé par la numérotation des rangs (AC-4, AC-8,
+  T1, Dépendances, Dev Notes, C-6a-16 annoté) ; mutation 8 reformulée en variante qui saute un rang. (4) Inventaire
+  de l'AC-16 : transition `reopened → filed` (C-0-16, `mark_reopened_refiled_in_tx` de 84-1, appelée par 84-5 au
+  dépôt de la concordance), que la garde `vat_returns_ecritures_closes.rs` doit connaître ; colonnes de paiement
+  dites déclarées par 84-1 et `NULL` dans tout l'epic. (5) Dépendance 84-6b : la mention périmée de `PUT …/payment`
+  et `paymentProposal` remplacée (C-0-11 appliqué aux deux fiches) par ce que 84-6b consomme. (6) Manuel : la story
+  crée la sous-section « Les pièces du dépôt », `\label{sec:pieces-depot-tva}`, sous `sec:decompte-tva` après
+  `sec:depot-tva`, avec les règles (conservation, aucune suppression, empreinte) ; 84-6b l'écran (AC-17, T7,
+  Project Structure Notes). Contexte et References citent C-0-13, C-0-16 et l'arbitrage A6. Entrées passées du
+  Change Log non modifiées ; statut laissé `drafted`.

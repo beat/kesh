@@ -46,7 +46,8 @@ d'epic) :
 absences admises de l'import, export de souveraineté), les types purs de `kesh-core` (genres, statuts, transitions,
 instantané avec l'en-tête figé du XML, conversion depuis le formulaire et retour), les entités et le dépôt `kesh-db`
 (verrouiller dans l'ordre unique C-0-8 et C-0-13, créer un brouillon avec son instantané, le supprimer, le verrouiller pour le
-dépôt, le marquer déposé, le rouvrir, lire, lister, lire les lignes ; les **index** des lectures du gel, que 84-2
+dépôt, le marquer déposé, le rouvrir, regeler au dépôt d'une concordance les versions encore rouvertes de l'année
+(C-0-16), lire, lister, lire les lignes ; les **index** des lectures du gel, que 84-2
 écrit), la lecture des pièces par la sauvegarde (garde `colonnes_storage_path_inventaire_clos`), et le **branchement du
 point d'accroche**
 `vat_settings::year_has_filed_period` (garde `l_accroche_des_depots_est_branchee_quand_vat_returns_existe`, qui rougit
@@ -219,9 +220,12 @@ la même année admis ensemble ; deux pointeurs `supersedes_id` vers la même ve
    `ALL`, `as_str`, `FromStr` (patron `VatPeriodicity`, `vat_settings.rs:46-80`) ; jetons identiques à ceux des `CHECK`
    (un test lit le texte de la migration et vérifie que chaque `as_str` de `ALL` y figure entre quotes, et réciproquement
    que les `CHECK` de `kind` et `status` ne portent pas d'autre valeur — garde d'alignement Rust ↔ SQL).
-2. **Transitions** : `VatReturnStatus::peut_passer_a(self, vers) -> bool`, vrai pour **exactement** trois couples :
-   `Draft → Filed`, `Filed → Reopened`, `Reopened → Superseded`. Test exhaustif des seize couples. La suppression n'est
-   pas une transition : `est_supprimable(self) -> bool` vrai pour `Draft` seul.
+2. **Transitions** : `VatReturnStatus::peut_passer_a(self, vers) -> bool`, vrai pour **exactement** quatre couples :
+   `Draft → Filed`, `Filed → Reopened`, `Reopened → Superseded`, et `Reopened → Filed` — cette dernière **seulement au
+   dépôt d'une concordance annuelle**, qui regèle les versions encore rouvertes de l'année (C-0-16 ; écrite par la seule
+   `mark_reopened_refiled_in_tx`, AC-7). Test exhaustif des seize couples : quatre vrais, douze faux (dont `Filed →
+   Draft`, `Superseded → Filed`, `Superseded → Reopened` et les quatre couples d'un statut vers lui-même). La suppression
+   n'est pas une transition : `est_supprimable(self) -> bool` vrai pour `Draft` seul.
 3. **Règles de création d'un brouillon**, fonction pure `controler_creation(demande, existants) -> Result<i32, RefusDecompte>`
    qui rend la `revision` à poser : `demande` = genre, année, période, et, pour une correction, la version remplacée
    (`id`, statut, genre, année, période, révision) ; `existants` = les versions de la même société, année et période
@@ -244,9 +248,12 @@ la même année admis ensemble ; deux pointeurs `supersedes_id` vers la même ve
    qui a une version `reopened` **et** un brouillon rectificatif → `DejaDepose`, comme le veut 84-4a).
 
 3 bis. **Refus des transitions** (même enum, mêmes règles) : `Immuable { status }` → `VAT_RETURN_IMMUTABLE`
-   (suppression d'un non-brouillon) ; `DejaDepose` → `VAT_RETURN_ALREADY_FILED` (dépôt d'un non-brouillon) ;
+   (suppression d'un non-brouillon) ; `DejaDepose` → `VAT_RETURN_ALREADY_FILED` (dépôt d'un non-brouillon ;
+   `existing_id` = l'id visé, avec son `status` et sa `revision`) ;
    `NonRouvrable { status, kind }` → `VAT_RETURN_NOT_REOPENABLE` (réouverture d'un non-`filed`, **ou d'un `annual`** :
    une concordance annuelle ne se corrige plus — conception § 4, art. 72 LTVA ; 84-4a AC-3 `annual_not_correctable`) ;
+   le refus ne porte **pas** de `reason` : 84-4a démêle `NonRouvrable` et `NonCorrigeable` avant le bras générique et
+   calcule `details.reason` à partir du statut et du genre portés par le refus ;
    `MotifRequis` → `VAT_RETURN_REOPEN_REASON_REQUIRED`. Fonction pure `controler_reouverture(status, kind) ->
    Result<(), RefusDecompte>` (testée sur les douze couples statut × genre).
 4. **Instantané** : `InstantaneDecompte` (persisté dans `vat_returns.figures`) et `LigneInstantanee` (persistée dans
@@ -321,15 +328,17 @@ UTC) — 84-3a C-3a-7, 84-4a AC-4 « jamais l'heure système » ; les `DEFAULT C
 servent qu'aux insertions SQL directes des tests ; `updated_at` reste celui du serveur (technique).
 
 **Ordre unique des verrous (C-0-8, précisé par C-0-13)**, pris **par le dépôt lui-même** (prendre deux fois la sentinelle
-dans une transaction est sans effet, si bien qu'une route qui l'a déjà prise reste juste) : 1) ligne `companies` de la
-société, `FOR UPDATE` (`bank_accounts::acquire_company_sentinel_lock`, `bank_accounts.rs:2165`) ; 2) ligne `vat_years
-(company_id, year)`, `FOR UPDATE` (aucune ligne : verrou d'intervalle, sans effet utile ni nuisible) ; 3) **pour le dépôt
+dans une transaction est sans effet, si bien qu'une route qui l'a déjà prise reste juste) : **rang 1** ligne `companies` de la
+société, `FOR UPDATE` (`bank_accounts::acquire_company_sentinel_lock`, `bank_accounts.rs:2165`) ; **rang 2** ligne `vat_years
+(company_id, year)`, `FOR UPDATE` (aucune ligne : verrou d'intervalle, sans effet utile ni nuisible) ; **rang 3** **pour le dépôt
 seulement**, les exercices qui chevauchent `[period_start, period_end]`, `FOR UPDATE`, par `start_date` croissant (ordre de
 la clôture ; 84-2, Dépendances 5), **avant** `vat_returns` (C-0-13) : un écrivain du journal tient l'exercice puis lit
 `vat_returns` en partagé ; un dépôt qui tiendrait la ligne du brouillon avant d'attendre l'exercice ferait avec lui un
-cycle certain, au lieu de simplement attendre que l'écrivain ait fini ; 4) **toutes** les versions `vat_returns
-(company_id, year, period)`, `FOR UPDATE` (dans l'ordre de l'index, sans exigence d'ordre entre elles : tout geste qui
-change un statut tient déjà la sentinelle, et les écrivains du journal ne lisent ces lignes qu'en partagé) ; 5) pour le
+cycle certain, au lieu de simplement attendre que l'écrivain ait fini ; **rang 4** **toutes** les versions `vat_returns
+(company_id, year, period)`, `FOR UPDATE` — **pour le dépôt d'une concordance `annual`, toutes les versions de l'année
+`(company_id, year)`**, périodes 1 à 12 comprises (C-0-16 : la regel des périodes rouvertes, `mark_reopened_refiled_in_tx`,
+les écrit sans verrou neuf, si bien que l'ordre reste une sous-suite — versions des autres périodes avant les écritures) — (dans l'ordre de l'index, sans exigence d'ordre entre elles : tout geste qui
+change un statut tient déjà la sentinelle, et les écrivains du journal ne lisent ces lignes qu'en partagé) ; **rang 5** pour le
 dépôt seulement, les écritures comptées (`journal_entries`, `FOR UPDATE`, par `id` croissant, lues par paquets bornés
 dans l'ordre). **Un geste saute les rangs qui ne le concernent pas, il ne les inverse jamais** (C-0-13 : sous-suite du
 même ordre) : seul le dépôt prend les rangs 3 et 5. **Aucune lecture consistante (sans verrou) avant la fin de ces
@@ -347,12 +356,13 @@ fait que figer la ligne. Un helper interne unique pose les rangs 1, 2, (3) et 4 
 
 | Fonction | Contrat |
 |---|---|
-| `lock_for_update_in_tx(tx, company_id, id) -> VatReturnRecord` | rangs 1, 2 et 4 de l'ordre ci-dessus (localisation de `(year, period)` par lecture verrouillante après la sentinelle), rend la ligne `id` verrouillée ; `NotFound` pour un `id` absent ou d'une autre société (la sentinelle prise, rien d'autre). Le nom qu'attend 84-6a (Dépendances) ; employé par toutes les transitions ci-dessous et par les routes qui contrôlent une version sur la ligne verrouillée (84-4a AC-8 étape 5) |
+| `lock_for_update_in_tx(tx, company_id, id) -> VatReturnRecord` | rangs 1, 2 et 4 de l'ordre ci-dessus ; elle prend **elle-même** la sentinelle (rang 1) : 84-6a et les autres appelants ne l'appellent pas séparément (localisation de `(year, period)` par lecture verrouillante après la sentinelle), rend la ligne `id` verrouillée ; `NotFound` pour un `id` absent ou d'une autre société (la sentinelle prise, rien d'autre). Le nom qu'attend 84-6a (Dépendances) ; employé par toutes les transitions ci-dessous et par les routes qui contrôlent une version sur la ligne verrouillée (84-4a AC-8 étape 5) |
 | `create_draft_in_tx(tx, company_id, user_id, created_at, kind, supersedes_id, &InstantaneDecompte, &[LigneInstantanee]) -> VatReturnRecord` | rangs 1, 2 et 4 (année et période **tirées de l'instantané**) ; version remplacée d'une autre société ou d'une autre période → `NotFound` (elle n'est pas parmi les versions verrouillées de la période, qui seules sont lues) ; `controler_creation` (AC-5.3) ; insère la ligne (année, période, bornes, réglages et arrondi **tirés de l'instantané**, jamais d'un second argument ; `created_at` de l'appelant) puis ses lignes, `company_id` de chaque ligne = celui du décompte ; l'unicité partielle reste une défense (`UniqueConstraintViolation`, inatteignable sous la sentinelle) |
 | `delete_draft_in_tx(tx, company_id, id, expected_version)` | `lock_for_update_in_tx` ; brouillon seulement (`Immuable`, `VAT_RETURN_IMMUTABLE`, sinon) ; version ; supprime ses lignes **puis** la ligne (FK `RESTRICT`, C-1-9) ; un brouillon portant une pièce est refusé par la FK (`ForeignKeyViolation`, 84-6a décide de l'en garder) |
-| `lock_for_filing_in_tx(tx, company_id, id, expected_version) -> VatReturnRecord` | rangs 1 à 4 (sentinelle, `vat_years`, **exercices chevauchant `[period_start, period_end]`** puis versions de la période, dans cet ordre) ; contrôle statut `draft` (`DejaDepose`, `VAT_RETURN_ALREADY_FILED`, sinon) et version ; puis rang 5 : écritures comptées (`journal_entries` des lignes du brouillon, lues en `LOCK IN SHARE MODE`, puis `FOR UPDATE`, `id` croissant). **Toutes ses lectures sont verrouillantes** : l'appelant (84-3a) l'appelle avant toute lecture ordinaire de la transaction, puis recalcule le formulaire sur la même transaction — une création codée concurrente, qui tient l'exercice de sa date, est soit commitée avant (vue par le recalcul), soit après (elle lit alors `filed` et refuse, 84-2). Ordre documenté au doc-comment (C-0-8 et C-0-13, qui remplacent C-1-13) |
+| `lock_for_filing_in_tx(tx, company_id, id, expected_version) -> VatReturnRecord` | rangs 1 à 5 : d'abord les rangs 1 à 4 (sentinelle, `vat_years`, **exercices chevauchant `[period_start, period_end]`** puis versions de la période — **toutes les versions de l'année `(company_id, year)` pour un décompte `annual`**, C-0-16 —, dans cet ordre) ; contrôle statut `draft` (`DejaDepose { existing_id = l'id visé, status, revision }`, `VAT_RETURN_ALREADY_FILED`, sinon) et version ; puis rang 5 : écritures comptées (`journal_entries` des lignes du brouillon, lues en `LOCK IN SHARE MODE`, puis `FOR UPDATE`, `id` croissant). **Toutes ses lectures sont verrouillantes** : l'appelant (84-3a) l'appelle avant toute lecture ordinaire de la transaction, puis recalcule le formulaire sur la même transaction — une création codée concurrente, qui tient l'exercice de sa date, est soit commitée avant (vue par le recalcul), soit après (elle lit alors `filed` et refuse, 84-2). Ordre documenté au doc-comment (C-0-8 et C-0-13, qui remplacent C-1-13) |
 | `mark_filed_in_tx(tx, company_id, id, user_id, filed_at: NaiveDateTime, xml_sha256: Option<&str>)` | à appeler après `lock_for_filing_in_tx` dans la même transaction, **sans s'y fier** : elle relit la ligne `FOR UPDATE` et ne pose le statut que par un `UPDATE … WHERE status = 'draft'` dont le nombre de lignes touchées est vérifié (un appel hors dépôt verrouillé ou rejoué rend `DejaDepose`, jamais un second dépôt) ; transition `Draft → Filed` par `peut_passer_a` ; si `supersedes_id` : la version remplacée passe **d'abord** `Reopened → Superseded` (même société, année, période ; sinon `NonCorrigeable`), **puis** le brouillon `Filed` (l'ordre tient l'unicité partielle) ; `filed_at` de l'appelant (horloge injectable, C-1-14), `filed_by`, `xml_sha256`, `version + 1` |
 | `mark_reopened_in_tx(tx, company_id, id, expected_version, user_id, reopened_at: NaiveDateTime, reason)` | `lock_for_update_in_tx` ; `controler_reouverture` (AC-5.3 bis : `filed` de genre `initial` ou `correction` seulement, `NonRouvrable` sinon) ; version ; motif non blanc (`MotifRequis` sinon ; la route le refuse avant en `400`, 84-4a AC-2) ; `reopened_at` de l'appelant, `reopened_by`, `reopen_reason`, `version + 1` (pour 84-4a ; le rôle Administrateur est de la route) |
+| `mark_reopened_refiled_in_tx(tx, company_id, year, annual_id) -> Vec<VatReturnRecord>` | transition `Reopened → Filed` (C-0-16), appelée par 84-5 seule, au dépôt d'une concordance : **après** `lock_for_filing_in_tx` de ce décompte `annual` (dont le rang 4 a verrouillé toutes les versions de l'année) et `mark_filed_in_tx`, dans la même transaction, **sans verrou neuf** ; vérifie d'abord que `annual_id` désigne un décompte `filed` de genre `annual` de la même société et de la même année (relu sur la ligne déjà verrouillée), sinon refus typé (`NotFound` pour un `id` absent ou d'une autre société ; `DbError::VatReturnRefused` — `GenreIncompatible` pour un genre autre qu'`annual` ou une autre année, `Immuable { status }` pour une concordance non `filed`) ; puis `UPDATE vat_returns SET status = 'filed', version = version + 1 WHERE company_id = ? AND year = ? AND period >= 1 AND status = 'reopened'` (statuts par `VatReturnStatus::…as_str()`, jamais un littéral) ; `reopened_at`, `reopened_by`, `reopen_reason`, `filed_at`, `filed_by` **inchangés** (historique ; la borne `reopened_at > filed_at` du gel de 84-2) ; rend les versions regelées (vide si aucune), lues par une lecture verrouillante. Une version `filed` d'une autre période, une `superseded`, un brouillon et toute version d'une autre année ou société restent intacts |
 | `find_by_id(acq, company_id, id) -> Option<VatReturnRecord>` | |
 | `list_by_year(acq, company_id, year) -> Vec<VatReturnRecord>` | triée par `period`, puis `revision`, puis `id` |
 | `find_current_for_period(acq, company_id, year, period) -> Option<VatReturnRecord>` | la version `filed` ou `reopened` (au plus une, AC-2) |
@@ -364,8 +374,9 @@ d'une ligne non brouillon**, C-1-18) : « un décompte déposé ne se réécrit 
 modifie, sur une ligne `filed`, `reopened` ou `superseded`, ni l'instantané (`figures`, `rounding_5ct`, `method`,
 `periodicity`, `consideration`, lignes), ni la période (`year`, `period`, bornes), ni le dépôt (`kind`, `revision`,
 `supersedes_id`, `filed_at`, `filed_by`, `xml_sha256`, `created_*`), ni la réouverture une fois posée ; **seules**
-écritures admises après le dépôt : les deux transitions (`filed → reopened`, `reopened → superseded`, colonnes de
-statut, de réouverture et `version`), et les colonnes `rf_reference`, `amount_due` et `settlement_entry_id`, écrites par la
+écritures admises après le dépôt : les trois transitions (`filed → reopened`, `reopened → superseded`, et
+`reopened → filed` au dépôt d'une concordance annuelle, C-0-16 ; colonnes de statut, de réouverture — posées par la
+première, laissées telles par la troisième — et `version`), et les colonnes `rf_reference`, `amount_due` et `settlement_entry_id`, écrites par la
 story « Comptabiliser et payer » (hors de l'epic, C-0-3, C-0-11 ; aucune fonction de cet epic n'y touche). Toute fonction
 neuve qui écrit `vat_returns` s'inscrit à cet inventaire. Aucune ligne de `vat_return_lines` d'un non-brouillon ne
 s'écrit ni ne se supprime. Les lectures `_in_tx` prennent `&mut Transaction` ; les autres sont génériques en `Acquire`
@@ -475,6 +486,16 @@ qui ne touche que `roundPayableTo5ct` → `200` (le refus existait, il devient a
    la nouvelle `filed`, `find_current_for_period` rend la nouvelle, les lignes de l'ancienne sont **intactes**.
 4. **Multi-société** : chaque lecture et chaque mutation appelée avec la société B sur un décompte de A rend
    `None`/`NotFound` et ne change rien.
+4 bis. **Regel au dépôt d'une concordance (C-0-16)** : une année porte la période 1 `reopened` (motif, `reopened_at`),
+   la période 2 `filed`, la période 3 une version `superseded` et sa correction `filed`, un brouillon de la période 4,
+   et une version `reopened` de la **même période d'une autre année** et d'une **autre société** ; une concordance
+   `annual` en brouillon est verrouillée par `lock_for_filing_in_tx` (sonde `sonde_verrou_nowait` : la version de la
+   période 2 est tenue), passée `filed` par `mark_filed_in_tx`, puis `mark_reopened_refiled_in_tx` : elle rend
+   exactement la version rouverte de la période 1 de l'année —
+   statut `filed`, `version + 1`, `reopened_at`, `reopened_by`, `reopen_reason`, `filed_at` et `filed_by` relus égaux
+   aux valeurs d'avant — ; toutes les autres lignes sont intactes (colonne par colonne). Appel refusé, sans rien changer :
+   avec l'id d'un `initial` déposé, d'une concordance encore brouillon, d'une concordance d'une autre année
+   (`VatReturnRefused`, variante vérifiée) et d'une autre société (`NotFound`).
 5. **Index du gel** (les lectures sont de 84-2, AC-8) : `SHOW INDEX` de `vat_returns` et `vat_return_lines` porte
    `idx_vat_returns_company_status_period` sur `(company_id, status, period_start, period_end)`,
    `idx_vat_return_lines_company_entry` et `idx_vat_return_lines_company_category_date`, colonnes dans l'ordre.
@@ -548,7 +569,8 @@ la corrige). i18n : aucune clé. Audit : aucun geste. RBAC : aucune route. Captu
   `JURIDICTION_DU_FORMULAIRE` l. 50) ; assemblage `crates/kesh-api/src/services/formulaire_tva.rs:112-144`.
 - Gels : `crates/kesh-core/src/accounting/freezes.rs:186-193` (`Gel::VatReturnFiled`, inerte, que 84-2 remplace par
   `Gel::VatReturnFrozen` et `Gel::VatPeriodFiled`, C-2-1), l. 461-473
-  (`GelFacts.vat_returns_filed: Vec<(NaiveDate, NaiveDate)>`), l. 503-509 ; points d'accroche
+  (`GelFacts.vat_returns_filed: Vec<(NaiveDate, NaiveDate)>` — état du code lu ; 84-2 en change le type en
+  `Vec<FiledVatReturn>` et ajoute `vat_returns_counting` et `vat_periods_reopened`), l. 503-509 ; points d'accroche
   `crates/kesh-db/src/repositories/project_reassignment.rs:412,534` et `journal_entries.rs:1913-1941,2190` — **pour
   84-2**, non touchés ici.
 - Ordre des verrous du `PUT` d'une écriture : `journal_entries.rs:2446-2459` (« écriture → [sentinelle] → exercice →
@@ -574,10 +596,11 @@ la corrige). i18n : aucune clé. Audit : aucun geste. RBAC : aucune route. Captu
 
 ### Ordre des verrous (C-0-8 et C-0-13, qui remplacent C-1-13)
 
-Tout geste qui change le statut d'un décompte, dépôt compris : **société** (`companies FOR UPDATE`) → **`vat_years
-(company_id, year)`** → pour le dépôt, **exercices** chevauchant la période (`start_date` croissant) → **versions de la
-période** (`vat_returns`, `FOR UPDATE`) → pour le dépôt, **écritures comptées** (`id` croissant) → (84-3a recalcule le
-formulaire sur la même transaction et compare, `VAT_RETURN_STALE`) → `mark_filed_in_tx` (C-0-13 : les exercices avant
+Tout geste qui change le statut d'un décompte, dépôt compris : rang 1 **société** (`companies FOR UPDATE`) → rang 2
+**`vat_years (company_id, year)`** → rang 3, pour le dépôt, **exercices** chevauchant la période (`start_date`
+croissant) → rang 4 **versions de la période** (`vat_returns`, `FOR UPDATE` ; toutes les versions de l'année pour le
+dépôt d'une concordance `annual`, C-0-16) → rang 5, pour le dépôt, **écritures comptées** (`id` croissant) → (84-3a recalcule le
+formulaire sur la même transaction et compare, `VAT_RETURN_STALE` accusable, C-0-15) → `mark_filed_in_tx` (→ pour une concordance, `mark_reopened_refiled_in_tx`, sans verrou neuf, C-0-16) (C-0-13 : les exercices avant
 `vat_returns`, et un geste saute les rangs qui ne le concernent pas sans jamais les inverser). Garde
 d'écriture (84-2) : écriture (`FOR UPDATE`) → [sentinelle, seulement pour un projet neuf] → exercice → … →
 `vat_returns`/`vat_return_lines` **en partagé** (`journal_entries.rs:2446-2459`).
@@ -622,7 +645,7 @@ Le développement relance ce grep à la fin et vérifie que seule la première l
 
 | Chemin | Ce qu'il écrit | Statut |
 |---|---|---|
-| dépôt `repositories/vat_returns.rs` (cette story) | brouillon (création, suppression), transitions `draft → filed`, `filed → reopened`, `reopened → superseded` | gardé (C-0-8, refus typés, inventaire C-1-18) |
+| dépôt `repositories/vat_returns.rs` (cette story) | brouillon (création, suppression), transitions `draft → filed`, `filed → reopened`, `reopened → superseded`, `reopened → filed` (regel au dépôt d'une concordance, `mark_reopened_refiled_in_tx`, C-0-16) | gardé (C-0-8, refus typés, inventaire C-1-18) |
 | 84-6a (pièces) | `vat_return_documents` (insertion seule) ; aucune colonne de `vat_returns` (C-0-11) | inscrit à C-1-18 |
 | story « Comptabiliser et payer » (hors epic, C-0-11) | `rf_reference`, `amount_due`, `settlement_entry_id` | inscrit à C-1-18 |
 | import d'installation (`.keshbackup`) | remplace la base entière, trois tables comprises | angle mort assumé : l'état restauré est celui de la sauvegarde, cohérent |
@@ -662,6 +685,10 @@ demande) ; aucun E2E à jouer (aucune spec touchée — le déclarer). Ne décla
 9. `controler_reouverture` admet `annual` → tué par la table des douze couples (AC-5.3 bis) et AC-12.2.
 10. `mark_filed_in_tx` écrit `filed_at` par `CURRENT_TIMESTAMP(3)` au lieu de l'instant passé → tué par AC-12.2
     (instant relu).
+11. `mark_reopened_refiled_in_tx` sans le filtre `period >= 1` ou `year = ?` (ou qui efface `reopened_at`/`reopen_reason`)
+    → tué par AC-12.4 bis (version d'une autre année regelée, colonnes de réouverture relues) ; `peut_passer_a` qui refuse
+    `Reopened → Filed` → tué par le test exhaustif (AC-5.2) ; `lock_for_filing_in_tx` d'un `annual` qui ne verrouille
+    que la période 0 → tué par la sonde de l'AC-12.4 bis.
 
 ### Notes de version (à assembler à la release)
 
@@ -682,13 +709,13 @@ demande) ; aucun E2E à jouer (aucune spec touchée — le déclarer). Ne décla
 | De | Attendu exactement |
 |---|---|
 | 83-1a (sur la branche) | `FormulaireTva` et sous-types aux lignes citées ; `CodeDuFormulaire.lu.rate_category` ; `calculer_formulaire` ; générateur `vat_form_generateur` sous `test-support`. **Toute story de l'Epic 83 encore à fusionner (83-2b à 83-6) qui ajoute un champ à `FormulaireTva`** casse la compilation de la conversion (déstructuration sans `..`) : à la reprise de l'Epic 83, le champ se persiste dans `InstantaneDecompte` (`format` inchangé tant qu'aucun décompte n'est publié) ou se déclare écarté, ligne citée. |
-| 83-1b (sur la branche) | `vat_form::{lignes_codees_suisses, codes_des_lignes, taux_des_lignes, historique_des_taux}` (filtre `CH`) ; assemblage de `formulaire_tva_et_entree_sur`. 84-3a appelle `instantane_du_formulaire(&formulaire, &entree.codes)`. |
-| 83-5b (pas encore sur la branche) | `vers_vat_return(&FormulaireTva, &Entete)` lit `figures`, `suppliesPerRate`, `acquisitions`, `totals`, `consideration`, `period`, `roundPayableTo5ct`, `warnings` — tous portés par `InstantaneDecompte` et rendus par `formulaire_de_l_instantane` ; si 83-5b lit un autre champ, l'instantané le porte (même règle). |
+| 83-1b (sur la branche) | `vat_form::{lignes_codees_suisses, codes_des_lignes, taux_des_lignes, historique_des_taux}` (filtre `CH`) ; assemblage de `formulaire_tva_et_entree_sur`. 84-3a appelle `instantane_du_formulaire(&formulaire, &entree.codes, header)` (trois arguments, `header: EnteteFige`, AC-5.5). |
+| 83-5b (pas encore sur la branche) | `vers_vat_return(&FormulaireTva, &Entete)` lit `figures`, `suppliesPerRate`, `acquisitions`, `totals`, `consideration`, `period`, `roundPayableTo5ct`, `warnings` — tous portés par `InstantaneDecompte` et rendus par `formulaire_de_l_instantane` ; si 83-5b lit un autre champ, l'instantané le porte (même règle). La conversion de `EnteteFige` (stocké dans `InstantaneDecompte.header`) vers l'`Entete` de 83-5b est du code de 84-3a (`xml_de_l_instantane`) : 84-1 ne fait que stocker `EnteteFige`. |
 | 84-2 | **Écrit** dans le module de 84-1 `filed_freeze_facts_in_tx` (paramètre `Lecture`) et `counted_line_in_rate_range_in_tx` (AC-8, C-1-19), sur les index de l'AC-2 et de l'AC-3, statut par `VatReturnStatus::Filed.as_str()` ; `filed` seul, tous genres (C-2-8) ; remplit `GelFacts` aux deux points d'accroche avec `Gel::VatReturnFrozen` (rang 2) et `Gel::VatPeriodFiled` (rang 3) (C-2-1, qui remplacent `Gel::VatReturnFiled`) ; lit `vat_returns` **après** le verrou de l'écriture, en partagé ; s'appuie sur le verrou des exercices que `lock_for_filing_in_tx` prend (sa Dépendance 5 est livrée ici) ; tient compte des bases partielles des tests (`kesh-db/tests/common/mod.rs`) si la garde d'écriture y lit `vat_returns` (tables absentes des bases montées avant `20261211000001`). |
-| 84-3a | Appelle `create_draft_in_tx` (kind `initial`, `created_at` de l'horloge, instantané avec l'en-tête figé `EnteteFige`), `delete_draft_in_tx`, puis pour « J'ai déposé » : `lock_for_filing_in_tx` **avant toute lecture ordinaire** → recalcul sur la même transaction et comparaison (`VAT_RETURN_STALE`, lignes comparées par `instantane_du_formulaire` et `VatReturnLineRecord::ligne()`) → XML de l'instantané (`formulaire_de_l_instantane` + `i.header` + `vers_vat_return`) → `mark_filed_in_tx` avec `filed_at` de l'horloge et `xml_sha256`, le tout sous `retry_on_deadlock` ; rend les refus de `DbError::VatReturnRefused` avec ses messages (le bras générique de 84-1 rend déjà le code et les `details` de base) ; `NotFound` → `404 VAT_RETURN_NOT_FOUND` (C-0-10) ; `amount_due` reste `NULL` (C-0-9) ; trace `vat_return.created`, `vat_return.draft_deleted`, `vat_return.filed` ; corrige `api-external.md:2607`. Aucun remplacement d'instantané en place (C-3a-4 : supprimer puis recréer). |
-| 84-4a | `lock_for_update_in_tx` (contrôle de la version de la version rouverte sur la ligne verrouillée), `mark_reopened_in_tx` (Administrateur, motif ; `NonRouvrable` → `409 VAT_RETURN_NOT_REOPENABLE` avec sa `reason`, `annual` compris), `create_draft_in_tx` (kind `correction`, `supersedes_id`, révision rendue ; `NonCorrigeable` → `409 VAT_RETURN_NOT_CORRECTABLE`, `BrouillonExistant` → `409 VAT_RETURN_DRAFT_EXISTS`) — ces fonctions, non des sœurs (`reopen`, `create_correction`) ; delta par chiffre lu dans `InstantaneDecompte.figures` des deux versions. |
-| 84-5 | Construit un `InstantaneDecompte` de période `0` (genre `annual`) et ses lignes, et l'écrit par `create_draft_in_tx` ; `period_start`/`period_end` = bornes qu'elle choisit (année civile ou exercice : à elle de trancher) ; une seule concordance déposée par année (unicité et `controler_creation`) ; une concordance ne se rouvre pas (`controler_reouverture`). |
-| 84-6a | Écrit `vat_return_documents` (schéma de l'AC-4, figé), son entité est `VatReturnDocumentRecord` ; verrouille le décompte par `lock_for_update_in_tx` (C-0-8) ; n'écrit **aucune** colonne de `vat_returns` (`rf_reference` et `amount_due` sont sortis de l'epic, C-0-11 : `NULL` partout, inscrits à l'inventaire C-1-18 pour la story « Comptabiliser et payer ») ; la lecture des fichiers par la sauvegarde est **livrée ici** (AC-9.7 ; son AC-18 n'a plus que le test de restauration de bout en bout) ; décide si une pièce peut être ajoutée à un brouillon (la FK interdit alors sa suppression). |
+| 84-3a | Appelle `create_draft_in_tx` (kind `initial`, `created_at` de l'horloge, instantané avec l'en-tête figé `EnteteFige`), `delete_draft_in_tx`, puis pour « J'ai déposé » : `lock_for_filing_in_tx` **avant toute lecture ordinaire** → recalcul sur la même transaction et comparaison (`VAT_RETURN_STALE` — un avertissement accusable et non un refus de certitude : le dépôt d'un brouillon périmé reste toujours possible avec `acknowledgeStale`, `acknowledgeable` toujours `true`, C-0-15 —, lignes comparées par `instantane_du_formulaire` et `VatReturnLineRecord::ligne()`) → XML de l'instantané (`formulaire_de_l_instantane` + `i.header` + `vers_vat_return`) → `mark_filed_in_tx` avec `filed_at` de l'horloge et `xml_sha256`, le tout sous `retry_on_deadlock` ; rend les refus de `DbError::VatReturnRefused` avec ses messages (le bras générique de 84-1 rend déjà le code et les `details` de base ; 84-3a démêle avant lui `DejaDepose`, `BrouillonExistant` et `Immuable`, dont sa fiche fixe le corps ; au dépôt d'un non-brouillon, `DejaDepose.existing_id` = l'id visé) ; `NotFound` → `404 VAT_RETURN_NOT_FOUND` (C-0-10) ; `amount_due` reste `NULL` (C-0-9, C-0-11) ; trace `vat_return.created`, `vat_return.draft_deleted`, `vat_return.filed` ; corrige `api-external.md:2607`. Aucun remplacement d'instantané en place (C-3a-4 : supprimer puis recréer). |
+| 84-4a | `lock_for_update_in_tx` (contrôle de la version de la version rouverte sur la ligne verrouillée), `mark_reopened_in_tx` (Administrateur, motif ; `NonRouvrable { status, kind }` → `409 VAT_RETURN_NOT_REOPENABLE`, `annual` compris), `create_draft_in_tx` (kind `correction`, `supersedes_id`, révision rendue ; `NonCorrigeable { status, kind, revision }` → `409 VAT_RETURN_NOT_CORRECTABLE`, `BrouillonExistant` → `409 VAT_RETURN_DRAFT_EXISTS`). Les refus `NonRouvrable` et `NonCorrigeable` ne portent pas de `reason` : 84-4a les démêle avant le bras générique et calcule `details.reason` à partir du statut et du genre (`not_filed`, `already_reopened`, `superseded`, `annual_not_correctable` ; `not_reopened`), comme 84-3a démêle `DejaDepose`, `BrouillonExistant` et `Immuable` — ces fonctions, non des sœurs (`reopen`, `create_correction`) ; delta par chiffre lu dans `InstantaneDecompte.figures` des deux versions. |
+| 84-5 | Construit un `InstantaneDecompte` de période `0` (genre `annual`) et ses lignes, et l'écrit par `create_draft_in_tx` ; `period_start`/`period_end` = bornes qu'elle choisit (année civile ou exercice : à elle de trancher) ; une seule concordance déposée par année (unicité et `controler_creation`) ; une concordance ne se rouvre pas (`controler_reouverture`). Au dépôt de la concordance (C-0-16), dans la même transaction : `lock_for_filing_in_tx` (rang 4 = toutes les versions de l'année), puis `mark_filed_in_tx`, puis `mark_reopened_refiled_in_tx(tx, company_id, year, annual_id)`, dont elle liste les versions rendues à l'audit (`refiled`). |
+| 84-6a | Écrit `vat_return_documents` (schéma de l'AC-4, figé), son entité est `VatReturnDocumentRecord` ; verrouille le décompte par `lock_for_update_in_tx` (C-0-8), qui prend elle-même la sentinelle — aucun appel séparé à `acquire_company_sentinel_lock` ; n'écrit **aucune** colonne de `vat_returns` (`rf_reference` et `amount_due` sont sortis de l'epic, C-0-11 : `NULL` partout, inscrits à l'inventaire C-1-18 pour la story « Comptabiliser et payer ») ; la lecture des fichiers par la sauvegarde est **livrée ici** (AC-9.7 ; son AC-18 n'a plus que le test de restauration de bout en bout) ; décide si une pièce peut être ajoutée à un brouillon (la FK interdit alors sa suppression). |
 
 ## Choix autonomes et questions produit
 
@@ -747,7 +774,8 @@ demande) ; aucun E2E à jouer (aucune spec touchée — le déclarer). Ne décla
 - **C-1-18** (validation P1) — Inventaire clos des écritures d'une ligne non brouillon (doc-comment du module et
   § Chemins d'écriture) : transitions, puis `rf_reference`, `amount_due` et `settlement_entry_id` (story « Comptabiliser et payer », hors epic,
   C-0-11) ; rien d'autre. Motif : « ne se réécrit jamais » doit être vérifiable et ne pas interdire ce que la story de
-  paiement doit faire.
+  paiement doit faire. *(Complété par C-0-16 / harmonisation de l'epic : l'inventaire compte une troisième transition,
+  `reopened → filed`, au dépôt d'une concordance annuelle, par `mark_reopened_refiled_in_tx`.)*
 - **C-1-19** (validation P1) — Les lectures des faits du gel sont écrites par 84-2 (une requête, `Lecture`
   verrouillante ou conseil, ses types), dans le module de 84-1 ; 84-1 livre les index et la constante de statut.
   Motif : DRY — 84-2 en a besoin sans verrou pour l'écran. Alternative : trois lectures verrouillantes ici, plus une
@@ -828,3 +856,20 @@ demande) ; aucun E2E à jouer (aucune spec touchée — le déclarer). Ne décla
   découpage : aucun (sévérité en baisse, de 2 HIGH à 0 HIGH ; la taille de la fiche est signalée à l'orchestrateur).
   Rapport : `kesh-gate-logs/epic-tva/epic-84/84-1-validate-p2.md` (hors dépôt). Statut `drafted` (des MEDIUM ont été
   trouvés : passe suivante requise).
+- **2026-12-07 — Harmonisation de l'epic (orchestrateur)** — Alignement sur la table des interfaces de l'harmonisation
+  et sur C-0-15 et C-0-16 du registre. (1) **C-0-16 / arbitrage A1** : quatrième transition `Reopened → Filed`, au seul
+  dépôt d'une concordance annuelle (AC-5.2, test exhaustif des seize couples ajusté : quatre vrais) ; fonction neuve
+  `mark_reopened_refiled_in_tx(tx, company_id, year, annual_id) -> Vec<VatReturnRecord>` au tableau de l'AC-7 (après
+  `lock_for_filing_in_tx` d'un `annual`, sans verrou neuf, `UPDATE` gardé `status = 'reopened'`, `period >= 1`,
+  `version + 1`, colonnes de réouverture et de dépôt inchangées, `annual_id` contrôlé, refus typé sinon) ; rang 4 de
+  `lock_for_filing_in_tx` = toutes les versions de l'année pour un `annual` (AC-7, Dev Notes) ; inventaire clos C-1-18
+  (doc-comment, § Chemins d'écriture, annotation de C-1-18) complété de `reopened → filed` ; test AC-12.4 bis et
+  mutation 11 ; dépendance de 84-5 complétée. (2) `GelFacts.vat_returns_filed` : état du code lu, type changé par 84-2
+  (`Vec<FiledVatReturn>`, plus `vat_returns_counting` et `vat_periods_reopened`). (3) `instantane_du_formulaire` à
+  trois arguments dans les Dépendances. (4) La conversion `EnteteFige` → `Entete` de 83-5b est du code de 84-3a
+  (`xml_de_l_instantane`) ; 84-1 stocke seulement. (5) `amount_due` `NULL` : C-0-9 et C-0-11 ; `VAT_RETURN_STALE`
+  accusable, non un refus de certitude (C-0-15, arbitrage A5). (6) `NonRouvrable`/`NonCorrigeable` sans `reason` :
+  84-4a démêle et calcule `details.reason` ; 84-3a démêle `DejaDepose`, `BrouillonExistant`, `Immuable` ; au dépôt d'un
+  non-brouillon, `DejaDepose.existing_id` = l'id visé (AC-5.3 bis, AC-7). (7) Ordre des verrous écrit en rangs 1 à 5
+  comme la table (AC-7, Dev Notes) ; `lock_for_filing_in_tx` déclaré « rangs 1 à 5 » ; `lock_for_update_in_tx` prend
+  elle-même la sentinelle, 84-6a ne l'appelle pas séparément. Statut inchangé (`drafted`).

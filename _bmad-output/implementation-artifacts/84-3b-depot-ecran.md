@@ -21,8 +21,9 @@ le brouillon, et qu'il me propose de verrouiller la période sans me l'imposer**
 - Epic **84** (« Les décomptes TVA déposés », TVA-4 de la conception), story **84-3b** du découpage du kickoff
   (C-0-6) : l'écran du dépôt ; le serveur est 84-3a. Fichier d'epic : `_bmad-output/planning-artifacts/epic-84-decomptes-deposes.md`.
 - **Aucune migration**. **Aucun changement de contrat de l'API** (l'écran consomme les routes de 84-3a, le verrou
-  de période existant et `editPermission` de 84-2), sauf le repli de D-1 (b) si 84-3a ne livre pas le libellé de
-  l'auteur — alors un champ ajouté en lecture, documenté dans `docs/api-external.md` (D-1 (b)).
+  de période existant et `editPermission` de 84-2) ; tout ce qu'il lit (libellés d'auteur, périodicité, refus) est
+  livré par 84-3a (D-1). Aucun fichier de `crates/kesh-api/` ni `docs/api-external.md` n'est touché (seuls
+  les catalogues de `kesh-i18n` côté `crates/`).
 - **Aucune issue rattachée** ; commits en `refs` seulement s'il y a lieu.
 - **Contrôles visibles** : oui — captures d'écran de chaque état (AC-14).
 - Modules : voir « Règle de splitting » (deux modules, aucune dérogation).
@@ -130,18 +131,21 @@ d'epic (noms partagés, principes 1, 2, 4, 5, 7) ; fiche 84-3a (routes, réponse
   `acquisitions`, `totals`, `roundPayableTo5ct` ; même sérialisation que `FormulaireTva`, `MontantDuChiffre` et
   `TotauxDuFormulaire`, `crates/kesh-core/src/accounting/vat_form.rs:749`, `:771`). Si 83-2b a déjà livré un tel
   composant, il est réemployé. Motif : DRY ; un instantané rendu par un second gabarit divergerait du formulaire.
+  La vue d'une version déposée est un composant propre, `VatReturnFiledView.svelte` (`vat-returns/`, prop
+  `vatReturn`), livré ici et réemployé par 84-4b pour une version passée (arbitrage A4 de l'harmonisation, AC-8).
 - **C-3b-5 — Le panneau d'un brouillon est générique sur `kind`.** Télécharger, déposer, supprimer valent pour tout
   brouillon (`initial` ici, `correction` créé par 84-4b) : 84-4b n'ajoute que la réouverture, *Préparer le
-  rectificatif*, le delta et l'historique. Le panneau laisse deux repères (`<!-- 84-4b : … -->`,
+  rectificatif*, le delta et l'historique. Le panneau laisse deux repères (`<!-- 84-4b : rouvrir, historique -->`,
   `<!-- 84-6b : pièces -->`). Alternative : panneau réservé à `initial` ; écartée (84-4b recopierait le dépôt).
 - **C-3b-6 — Le brouillon périmé se découvre au geste « J'ai déposé ».** Le serveur ne le signale qu'au dépôt (84-3a
   AC-10) : le dialogue envoie sans accusé ; sur `409 VAT_RETURN_STALE`, il passe à l'état « brouillon périmé » qui
-  liste les écarts et offre **toujours** une case explicite « Je dépose les chiffres du brouillon, que j'ai envoyés »
-  qui seule active *Déposer* (renvoi avec `acknowledgeStale: true`) — **C-0-15** (registre de l'epic : le dépôt
+  liste les écarts et offre **toujours** une case explicite « J'ai déposé les chiffres du brouillon ; je les enregistre
+  tels quels. » qui seule active le bouton *Enregistrer le dépôt* (renvoi avec `acknowledgeStale: true` ; textes de
+  l'AC-7) — **C-0-15** (registre de l'epic : le dépôt
   enregistre un fait ; un brouillon dont le XML est parti au portail se dépose sur son instantané, que le grand livre
-  ou le réglage de l'année ait changé ; le serveur écrit l'avertissement à l'audit). Le champ `acknowledgeable` n'est
-  **pas lu** : une réponse qui le porterait à `false` (serveur d'avant C-0-15) est traitée comme `true`, et un refus
-  qui suit l'accusé s'affiche comme toute autre erreur, sans boucle. Aucune comparaison recalculée côté client. Réversible (une route de
+  ou le réglage de l'année ait changé ; le serveur écrit l'avertissement à l'audit). Le champ `acknowledgeable` reste
+  au corps de `VAT_RETURN_STALE`, toujours `true` (C-0-15, arbitrage A5 de l'harmonisation) ; l'écran **ne le lit
+  pas**, et un refus qui suit l'accusé s'affiche comme toute autre erreur, sans boucle. Aucune comparaison recalculée côté client. Réversible (une route de
   contrôle préalable pourrait s'ajouter).
 - **C-3b-7 — Le verrou proposé une fois, juste après le dépôt.** Si la réponse porte `booksLock.canAdvance`, le
   dialogue passe à l'étape « Avancer le verrou de période jusqu'au … ? » : *Avancer le verrou* appelle `lockBooks`
@@ -175,30 +179,33 @@ réponses de 84-3a AC-5, AC-7, AC-9, AC-10 ; les types de chiffres réemploient 
 `vat-returns.api.ts` (`listVatReturns(year)`, `getVatReturn(id)`, `createVatReturn(year, period)`,
 `fileVatReturn(id, version, acknowledgeStale)`, `deleteVatReturn(id, version)`, `downloadVatReturnXml(id)`),
 `vat-returns-labels.ts` (`vatReturnStatusLabel`, `vatReturnKindLabel` — `switch` littéraux, C-3b-8),
-`VatFilingSection.svelte`, `VatFilingYearOverview.svelte`, `VatFilingPanel.svelte`, `VatReturnFileDialog.svelte`,
-`VatBooksLockProposal.svelte`, `VatReturnDeleteDialog.svelte`, `vat-returns-access.ts`.
+`VatFilingSection.svelte`, `VatFilingYearOverview.svelte`, `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`,
+`VatReturnFileDialog.svelte`, `VatBooksLockProposal.svelte`, `VatReturnDeleteDialog.svelte`, `vat-returns-access.ts`.
 `VatFormScreen.svelte` (83-2b) monte **une** balise `VatFilingSection` (C-3b-1, C-3b-3), seul propriétaire de la liste
 de l'année (AC-2), qui rend la vue d'ensemble sous les sélecteurs dès qu'une année réglée est choisie, puis le
 panneau dès qu'une période est choisie, **hors** de la branche du formulaire servi, avec les propriétés `year`,
-`period`, `periodicity`, `formState: { served: boolean, blocking: boolean, provisional: boolean, unavailableReason:
-string | null }`. Aucun `{@html}` dans le dossier (`grep -rn '@html' frontend/src/lib/features/vat-returns` vide, au
+`period`, `formState: { served: boolean, blocking: boolean, provisional: boolean, unavailableReason:
+string | null }` (la périodicité se lit en tête de la réponse de `listVatReturns`, D-1 (c)). Aucun `{@html}` dans le dossier (`grep -rn '@html' frontend/src/lib/features/vat-returns` vide, au
 Dev Agent Record).
 **Surfaces laissées aux fiches sœurs** *(validation P1 ; attendues par 84-4b D-3, 84-5 D-5, 84-6b « Dépendances »)*,
-chacune testée en Vitest : `canWriteVatReturns(role)` (`vat-returns-access.ts` : `Admin` ou `Comptable`), **seule**
-condition d'écriture du dossier (aucune copie en ligne du test de rôle) ; `vatReturnStatusLabel` couvre aussi
+chacune testée en Vitest : `canWriteVatReturns(role)`, **exporté** de `vat-returns-access.ts` (`Admin` ou
+`Comptable`), **seule** condition d'écriture du dossier (aucune copie en ligne du test de rôle) ;
+`VatReturnFiledView.svelte` (prop `vatReturn`, AC-8), vue en lecture seule d'une version déposée, réemployée par
+84-4b pour une version passée (arbitrage A4) ; `vatReturnStatusLabel` couvre aussi
 `superseded` (« Remplacée », pour l'historique de 84-4b) et `vatReturnKindLabel` les trois `kind` (`annual` :
 « Concordance annuelle ») ; `VatBooksLockProposal.svelte` (props `booksLock`, `onDone`), l'étape 3 de l'AC-7,
 réemployable par 84-4b et 84-5 ; `VatReturnFileDialog` accepte un `notice` facultatif (snippet rendu à l'étape 1,
 pour la phrase du rectificatif de 84-4b) ; `VatFilingPanel` passe aux panneaux insérés aux repères (84-6b) les
 rappels `onUpdated(vatReturn)` (remplace le décompte affiché) et `onStale()` (relit la liste puis le décompte) ;
 l'aide E2E `fileVatReturnViaApi(ctx, year, period)` (module d'aides de D-6 (e), `frontend/tests/e2e/helpers/vat-form-fixtures.ts`, où 84-4b, 84-5 et 84-6b l'importent), qui prépare et dépose un décompte par
-l'API et rend son identifiant.
+l'API et rend son identifiant — **seule** aide E2E « décompte déposé » de l'epic (aucun `helpers/vat-returns.ts`).
 
 **AC-2 — La liste de l'année, lue une fois par année.** `listVatReturns(year)` (`GET /api/v1/vat-returns?year=`) à
 chaque changement d'**année** de l'état, et après chaque geste réussi ou refusé d'une manière qui change l'état
 (création, dépôt, suppression, `409 VAT_RETURN_DRAFT_EXISTS`, `409 VAT_RETURN_ALREADY_FILED`,
 `409 VAT_RETURN_IMMUTABLE`, `409 OPTIMISTIC_LOCK_CONFLICT`, et **tout `404`** d'une route `…/vat-returns/{id}` :
-décompte disparu, supprimé dans un autre onglet — D-1 (e), sans dépendre du code) ; jamais au changement de période seule ni à l'ouverture d'un détail de chiffre.
+décompte disparu, supprimé dans un autre onglet — 84-3a rend `404 VAT_RETURN_NOT_FOUND`, D-1 (e) ; l'écran ne
+dépend pas du code) ; jamais au changement de période seule ni à l'ouverture d'un détail de chiffre.
 **Réponse tardive ignorée** : une réponse dont l'année n'est plus celle de l'état est ignorée (jeton de requête,
 patron `listSeq` de `OpenItemsScreen.svelte:103`). `getVatReturn(id)` lit le décompte courant de la période
 (`currentReturnId`, ou `draftId` pour le brouillon) quand la période change ou après un geste ; même garde. Tests
@@ -209,7 +216,7 @@ dernière → seule la seconde s'affiche ; un geste réussi relit la liste puis 
 
 **AC-3 — Le statut de chaque période.** `VatFilingYearOverview` liste les `periods` de la réponse (84-3a AC-7), dans
 leur ordre : le libellé de la période (`vatFormPeriodLabel(periodicity, number, year)`, fonction exportée de 83-2b,
-périodicité lue à la réponse de `GET /vat-periods/{year}` ou ajoutée par 84-3a à la sienne, D-1 (c)), le statut
+périodicité lue au champ de tête `periodicity` de la réponse de `GET /vat-returns?year=`, D-1 (c)), le statut
 (`filing.status` : `none` → « Non déposée », `draft` → « Brouillon », `filed` → « Déposée », `reopened` →
 « Rouverte » ; une valeur inconnue s'affiche brute), la date du dépôt (`filedAt`, forme suisse) pour `filed` et
 `reopened`, la révision quand elle dépasse 1 (« version 2 », même mot que 84-4b), et la mention « brouillon en cours » quand
@@ -243,7 +250,9 @@ appel et corps ; succès ; chaque refus affiché ; Lecteur sans bouton. **Mutati
 les **chiffres du brouillon** en lecture seule par `VatFormFigures` (`interactive: false`, C-3b-4) dans une section
 dépliable (repliée par défaut, intitulé « Chiffres figés dans le brouillon »), le montant dû ou à recevoir de
 l'instantané (`totals.payableRounded`, au signe dit en toutes lettres : « à payer à l'AFC » / « à recevoir de
-l'AFC » ; C-0-9 : `amountDue` reste nul au dépôt et n'est pas affiché ici). Actions, rôle `Admin` ou `Comptable` :
+l'AFC » ; `amountDue` reste nul dans tout l'epic et n'est pas affiché ici : C-0-9, le montant confirmé ne s'écrit
+qu'à la confirmation de l'utilisateur, et C-0-11, cette confirmation appartient à la story « Comptabiliser et payer »,
+hors epic). Actions, rôle `Admin` ou `Comptable` :
 - *Télécharger le XML* (AC-6) — aussi pour le Lecteur ;
 - *J'ai déposé ce décompte* (AC-7) ;
 - *Supprimer le brouillon* (AC-9).
@@ -305,35 +314,47 @@ formulaire (`…/vat-periods/{year}/{period}/xml`) → le test de l'URL rougit.
    Sans `canAdvance`, le dialogue se ferme sur le succès — **sauf** si la réponse porte `staleAcknowledged: true`
    (C-0-15) : il montre alors, avant de se fermer (et au-dessus de la proposition du verrou quand `canAdvance`),
    l'avertissement `vat-returns-stale-rectificatif-probable` de l'étape 2 et *Fermer*, pour que l'utilisateur le lise.
+   **Avis du dépôt** : quand la réponse du dépôt porte des `notices` non vides (forme `[{ code, params }]`, rendues
+   par 84-4a pour un rectificatif et par 84-5 pour une concordance), le dialogue les affiche de la même façon
+   (`role="status"`, avant de se fermer, au-dessus de la proposition du verrou), chacune par `vatReturnNoticeLabel`
+   de 84-4b si cette fonction existe, sinon en repli par son `message` s'il en porte un, à défaut par son code brut.
 Tout `409 OPTIMISTIC_LOCK_CONFLICT`, `409 VAT_RETURN_ALREADY_FILED` ou `404` (brouillon disparu, D-1 (e)) ferme le
 dialogue sur le message du serveur et relit la liste (AC-2) ; toute autre erreur reste dans le dialogue
 (`role="alert"`). Fermer le dialogue (Échap,
 *Annuler*) n'envoie rien. Tests Vitest : textes de l'étape 1 (les trois gels et le « reste permis ») ; envoi sans
 accusé ; 409 périmé → écarts listés, bouton désactivé puis actif après la case, renvoi avec
 `acknowledgeStale: true` ; 409 périmé `settingsChanged: true` (listes vides ou absentes) et 409 avec `reason` →
-phrase du réglage ou motif, **même case, même bouton** ; `acknowledgeable: false` dans les détails → traité comme
-`true` ; refus après l'accusé → message dans le dialogue, pas de nouvel envoi ; 200 avec `staleAcknowledged: true`
-→ avertissement visible (avec et sans `canAdvance`) ; 200 avec `canAdvance` → étape 3,
+phrase du réglage ou motif, **même case, même bouton** ; `acknowledgeable` (toujours `true`) n'est pas lu ; refus
+après l'accusé → message dans le dialogue, pas de nouvel envoi ; 200 avec `staleAcknowledged: true`
+→ avertissement visible (avec et sans `canAdvance`) ; 200 avec une `notice` → affichée (libellé de
+`vatReturnNoticeLabel` s'il existe, sinon le repli) avant la fermeture, `notices` vide → rien ; 200 avec `canAdvance` → étape 3,
 *Avancer* appelle `lockBooks` avec `proposedThrough`, *Pas maintenant* n'appelle rien ; 200 sans `canAdvance` →
 fermeture ; refus de `lockBooks` affiché ; `404` → dialogue fermé, liste relue. **Mutations prescrites** : (a) envoyer `acknowledgeStale: true` dès la
 première demande → le test « envoi sans accusé » rougit ; (b) activer *Enregistrer le dépôt* sans la case → le test
 du bouton désactivé rougit ; (c) appeler `lockBooks` à la réussite du dépôt sans passer par l'étape 3 → le test
 « *Pas maintenant* n'appelle rien » rougit.
 
-**AC-8 — Le décompte déposé, en lecture seule.** Statut `filed` (et `reopened`, AC-10) : titre « Décompte déposé »
+**AC-8 — Le décompte déposé, en lecture seule.** Statut `filed` (et `reopened`, AC-10) : `VatFilingPanel` rend
+`VatReturnFiledView.svelte` (prop `vatReturn` : le détail de `GET /vat-returns/{id}` ; arbitrage A4), vue en lecture
+seule d'une **version déposée**, sans appel réseau propre hors le téléchargement, réemployée telle quelle par 84-4b
+pour une version passée. Elle porte : le statut (`vatReturnStatusLabel`, donc aussi « Remplacée ») ; le titre
+« Décompte déposé »
 (révision > 1 : « Rectificatif déposé — version { $revision } ») ; « Déposé le { $date } par { $author } » (`filedAt`
-date et heure suisses, `filedByLabel`, C-3b-11 ; libellé nul — utilisateur supprimé — : « Déposé le { $date } »,
+date et heure suisses, `filedByLabel` rendu par 84-3a au détail, D-1 (b), C-3b-11 ; libellé nul — utilisateur supprimé — : « Déposé le { $date } »,
 clé à part, jamais un identifiant brut) ; empreinte du fichier (`xmlSha256`, police à chasse fixe, raccourcie aux
 douze premiers caractères avec la valeur entière en `title` et lisible au lecteur d'écran) ; les **chiffres de
 l'instantané** par `VatFormFigures` (`interactive: false`), **dépliés**, sous l'intitulé « Chiffres déposés » ; le
-montant de l'instantané (comme AC-5) ; *Télécharger le XML* (AC-6) pour tous les rôles ; la phrase « Ce décompte ne
+montant de l'instantané (comme AC-5) ; *Télécharger le XML* (AC-6) pour tous les rôles. Autour de la vue, le
+panneau ajoute, pour la version courante seulement : la phrase « Ce décompte ne
 se modifie plus et ne se supprime pas. Les écritures qu'il compte sont gelées. » et un renvoi « Verrou de période :
 *Paramètres* → *Verrou de période* » (lien rendu aux seuls rôles qui ont accès à la page des paramètres, condition
 relevée au code à l'étape 0). Aucun bouton d'écriture (ni dépôt, ni suppression). Repères `<!-- 84-4b : rouvrir,
 historique -->` et `<!-- 84-6b : pièces -->` à la suite. Le formulaire du grand livre de 83-2b reste affiché
 au-dessous (il peut différer : c'est l'état courant des livres) ; une phrase `vat-returns-filed-ledger-note` le dit
 au-dessus du formulaire : « Le formulaire ci-dessous est calculé depuis vos livres actuels ; les chiffres déposés
-sont ceux ci-dessus. ». Tests Vitest : chaque élément ; aucun bouton d'écriture pour aucun rôle ; chiffres de
+sont ceux ci-dessus. ». Tests Vitest (`VatReturnFiledView.test.ts` pour la vue, `VatFilingPanel` pour l'entourage) :
+chaque élément ; la vue rendue seule avec un `vatReturn` `superseded` (usage de 84-4b) ; aucun bouton d'écriture pour
+aucun rôle ; chiffres de
 l'instantané rendus (et non ceux du formulaire, fixture aux valeurs différentes). **Mutation prescrite** : rendre les
 chiffres du formulaire au lieu de ceux de l'instantané → le test aux valeurs différentes rougit.
 
@@ -352,8 +373,9 @@ aucun bouton de suppression sur `filed`, ni sur la version rouverte d'une pério
 porte le bouton).
 
 **AC-10 — Période rouverte (affichage seul).** Statut `reopened` (posé par 84-4a) : badge « Rouverte », la version
-rouverte en lecture seule comme l'AC-8, plus « Rouverte le { $date } par { $author } : { $reason } » (`reopenedAt`,
-`reopenedByLabel` — nul : variante sans auteur, comme l'AC-8 —, `reopenReason` rendu échappé) et « Les écritures de la période se corrigent ; le dépôt du
+rouverte en lecture seule par `VatReturnFiledView` comme l'AC-8, plus « Rouverte le { $date } par { $author } : { $reason } » (`reopenedAt`,
+`reopenedByLabel` — rendu par 84-3a au détail, D-1 (b) ; nul : variante sans auteur, comme l'AC-8 —, `reopenReason`
+rendu échappé) et « Les écritures de la période se corrigent ; le dépôt du
 rectificatif la refigera. » ; un brouillon présent (`draftId`) s'affiche au-dessus par l'AC-5 (C-3b-5). Aucun geste
 de réouverture ni de rectificatif ici (84-4b). Tests Vitest : fixture `reopened` sans et avec `draftId`.
 
@@ -392,8 +414,8 @@ le dossier (chiffres libellés par les fonctions de 83-2b ; `grep -rnE "\b[2-9][
 hors tests trié au Dev Agent Record).
 
 **AC-13 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** `rapports-comptables.tex`, sous-section « Déposer un
-décompte » de `sec:decompte-tva` (posée minimale par 84-3a ; complétée ici, ou créée si 84-3a ne l'a pas encore
-posée — un seul titre, `\label{sec:depot-tva}`) : le statut des périodes ; préparer le dépôt (période terminée,
+décompte », `\label{sec:depot-tva}`, sous `sec:decompte-tva` (créée par 84-3a avec ses règles ; complétée ici
+avec l'écran, sous ce seul titre et ce seul label — vérifié à l'étape 0, T0) : le statut des périodes ; préparer le dépôt (période terminée,
 avertissements à corriger d'abord) ; le brouillon fige les chiffres ; télécharger le XML **du brouillon** et le
 déposer sur le portail (le bouton *XML* du formulaire n'est qu'un aperçu des livres actuels, Q-3b-1) ; « J'ai déposé
 ce décompte » et **ce que le dépôt gèle** (écritures comptées quelle que soit leur date, période pour les lignes
@@ -461,13 +483,15 @@ personnelle ni nom réel dans les fixtures.
 
 - [ ] **T0 — Étape 0 : recontrôle des dépendances** (Change Log, ligne lue citée) : D-1 à D-7 ; si 83-2b n'est pas
       fusionnée dans `epic/tva-4-depots` : **arrêt**, signalé à l'orchestrateur (la story ne s'écrit pas sur la
-      fiche seule). Relever la condition d'accès à *Paramètres* (AC-8) et l'existence de `sec:verrou-periode` (AC-13).
+      fiche seule). Relever la condition d'accès à *Paramètres* (AC-8), l'existence de `sec:verrou-periode` et celle
+      de la sous-section « Déposer un décompte », `\label{sec:depot-tva}`, posée par 84-3a (AC-13).
 - [ ] **T1 — Tests d'abord** : Vitest du dossier `vat-returns/` (AC-2 à AC-10), `JournalEntryForm.vat-frozen.test.ts`
       (AC-11), test de non-régression de `VatFormFigures` (AC-4 de 83-2b inchangé) ; spec E2E (AC-15) ; tous rouges
       sans le code.
 - [ ] **T2 — Extraction `VatFormFigures.svelte`** (C-3b-4), sans changement de comportement ; tests de 83-2b verts sans
       changement d'assertion (déclaré au Change Log, nombre de tests aux deux bornes).
-- [ ] **T3 — Dossier `vat-returns/`** : types, API, libellés, vue d'ensemble, panneau, dialogues (AC-1 à AC-10) ;
+- [ ] **T3 — Dossier `vat-returns/`** : types, API, libellés, vue d'ensemble, panneau, vue en lecture seule
+      `VatReturnFiledView` (AC-8), dialogues (AC-1 à AC-10, avis du dépôt de l'AC-7) ;
       branchement dans `VatFormScreen.svelte` (une balise, un import) ; surfaces laissées aux fiches sœurs (AC-1).
 - [ ] **T4 — Formulaire d'écriture** (AC-11).
 - [ ] **T5 — i18n** quatre locales, `sitesTotal` relevé par la garde (AC-12).
@@ -478,8 +502,7 @@ personnelle ni nom réel dans les fixtures.
 - [ ] **T9 — Gates** au dernier commit de code : `front.sh 3b final` ; gate ciblé `binary(textes_coherents)` par
       `lourd.sh` (manuel, G25/G26/G29) ; E2E partiel `vat-returns.spec.ts`, `vat-form.spec.ts` (non-régression de
       l'extraction) et `journal-entry*.spec.ts` touchés par le formulaire, sous `place.sh 2` (`e2e.sh 3b final <port>
-      …`) ; nextest complète **seulement** si le repli D-1 (b) touche `kesh-api` (alors `place.sh 2 … nextest.sh 3b
-      final`). Chiffres déclarés tels qu'ils ont tourné. Notes de version reportées.
+      …`) ; aucune nextest complète (la story ne touche pas `crates/` hors catalogues i18n). Chiffres déclarés tels qu'ils ont tourné. Notes de version reportées.
 
 ## Dev Notes
 
@@ -518,14 +541,15 @@ J'ai déposé → POST /{id}/file {version}
 ### Fichiers
 - Neufs : `frontend/src/lib/features/vat-returns/{vat-returns.types.ts, vat-returns.api.ts, vat-returns-labels.ts,
   vat-returns-access.ts, VatFilingSection.svelte, VatFilingYearOverview.svelte, VatFilingPanel.svelte,
-  VatReturnFileDialog.svelte, VatBooksLockProposal.svelte, VatReturnDeleteDialog.svelte}` et leurs tests ; `frontend/src/lib/features/vat-form/VatFormFigures.svelte` (extrait, C-3b-4) ;
+  VatReturnFiledView.svelte, VatReturnFileDialog.svelte, VatBooksLockProposal.svelte, VatReturnDeleteDialog.svelte}` et leurs tests ; `frontend/src/lib/features/vat-form/VatFormFigures.svelte` (extrait, C-3b-4) ;
   `frontend/src/lib/features/journal-entries/JournalEntryForm.vat-frozen.test.ts` ;
   `frontend/tests/e2e/vat-returns.spec.ts` ; PNG `docs/manual/fr/screenshots/tva-depot-*.png`.
 - Modifiés : `frontend/src/lib/features/vat-form/VatFormScreen.svelte` (extraction, import, une balise) ;
   `JournalEntryForm.svelte` ; `crates/kesh-i18n/locales/*/messages.ftl` ; `frontend/src/lib/shared/i18n-keys.test.ts`
   (`sitesTotal`) ; `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `ecritures-comptables.tex` ; le
   module d'aides E2E (D-6 (e) ; `fileVatReturnViaApi`).
-- Repli seulement (D-1 (b)) : `crates/kesh-api/src/services/depots_tva.rs` (libellé de l'auteur), `docs/api-external.md`.
+- Non touchés : `crates/kesh-api/` (libellés d'auteur, périodicité, `404 VAT_RETURN_NOT_FOUND` livrés par 84-3a, D-1)
+  et `docs/api-external.md`.
 
 ### Tests
 - Vitest : `i18nMsg` simulé par son repli (patron des tests du formulaire) ; API simulée par `vi.mock` du module
@@ -537,11 +561,11 @@ J'ai déposé → POST /{id}/file {version}
 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
-| **D-1** | 84-3a | (a) Les routes et réponses de ses AC-1, AC-2, AC-5, AC-7, AC-9, AC-10, AC-13 : `GET /?year=` → `{ year, periods: [{ number, calendarFrom, calendarTill, from, till, provisional, available, unavailableReason, filing: { status, currentReturnId, revision, filedAt, draftId } }], returns: [...] }` ; `GET /{id}` → le décompte (camelCase, `figures`, `suppliesPerRate`, `acquisitions`, `totals`, `roundPayableTo5ct` **à la même forme que `…/form`**, `kind`, `revision`, `status`, `version`, `createdAt`, `filedAt`, `xmlSha256`, `reopenedAt`, `reopenReason`) ; `POST /` corps `{ year, period }` → 201 ; `POST /{id}/file` corps `{ version, acknowledgeStale? }` → `{ vatReturn, staleAcknowledged, booksLock: { current, proposedThrough, canAdvance } }` ; `409 VAT_RETURN_STALE` `details { figures: [{ box, snapshot, ledger }], rates, linesAdded, linesRemoved, linesChanged, header: { uid, organisationName }, settingsChanged, acknowledgeable?, reason? }` (`acknowledgeable` non lu, C-3b-6 ; `figures`, `rates` et comptes éventuellement vides si `settingsChanged`) ; **C-0-15 (validation P3)** : `POST /{id}/file` avec `acknowledgeStale: true` est accepté **quel que soit le motif du périmé** (réglage de l'année changé, recalcul impossible, inscription retirée, en-tête changé) : le refus `acknowledgeable: false` de 84-3a (C-3a-6, AC-10, Q-3a-4) n'existe donc plus, et 84-3a doit le retirer avant la fusion de 84-3b (écart signalé au registre, fiche 84-3a non modifiée ici) ; le refus de certitude (version optimiste périmée, décompte non brouillon, période déjà déposée) reste celui de 84-3a ; `200` du dépôt : `staleAcknowledged` lu (AC-7) ; `DELETE /{id}` corps `{ version }` → 204 ; `GET /{id}/xml` avec `Content-Disposition` et `Kesh-Vat-Xml-Report` portant `matchesFiledSha256`. (b) **Libellé de l'auteur** : `filedByLabel` et `reopenedByLabel` (nom d'utilisateur, patron `actorLabel` de l'audit) dans `GET /{id}` — **absent de la fiche 84-3a** (elle rend `filedBy`, un identifiant) : à ajouter par la validation de 84-3a ; sinon 84-3b l'ajoute dans `services/depots_tva.rs` (une jointure sur `users`), le documente dans `docs/api-external.md` et passe la nextest complète. (c) La **périodicité** de l'année dans la réponse de `GET /?year=` (champ de tête `periodicity`), pour libeller les périodes sans second appel ; à défaut, l'écran la lit dans la réponse de `GET /vat-periods/{year}` que 83-2b tient déjà (passée en propriété). (d) Les messages des refus traduits côté serveur dans les quatre locales (84-3a AC-16). (e) Écart d'erreur : introuvable = `404 VAT_RETURN_NOT_FOUND` (C-0-10, à aligner dans 84-3a qui écrit `404 NOT_FOUND`, C-3a-15) : l'écran traite tout `404` de ces routes comme « décompte disparu », relit la liste, sans dépendre du code. |
+| **D-1** | 84-3a | **Dépendances satisfaites par la fiche 84-3a** (harmonisation de l'epic ; à recontrôler au code à l'étape 0). (a) Les routes et réponses de ses AC-1, AC-2, AC-5, AC-7, AC-9, AC-10, AC-13 : `GET /?year=` → `{ year, periodicity, periods: [{ number, calendarFrom, calendarTill, from, till, provisional, available, unavailableReason, filing: { status, currentReturnId, revision, filedAt, draftId } }], returns: [...] }` ; `GET /{id}` → le décompte (camelCase, `figures`, `suppliesPerRate`, `acquisitions`, `totals`, `roundPayableTo5ct` **à la même forme que `…/form`**, `kind`, `revision`, `status`, `version`, `createdAt`, `filedAt`, `filedBy`, `filedByLabel`, `xmlSha256`, `reopenedAt`, `reopenedBy`, `reopenedByLabel`, `reopenReason`) ; `POST /` corps `{ year, period }` → 201 ; `POST /{id}/file` corps `{ version, acknowledgeStale? }` → `200 { vatReturn, staleAcknowledged, booksLock: { current, proposedThrough, canAdvance }, notices }` (`notices` = `[{ code, params }]`, vide pour un dépôt initial, rempli par 84-4a et 84-5 ; affichées par l'AC-7) ; `409 VAT_RETURN_STALE` `details { figures: [{ box, snapshot, ledger }], rates, linesAdded, linesRemoved, linesChanged, header: { uid, organisationName }, settingsChanged, reason?, acknowledgeable: true }` (`figures`, `rates` et comptes éventuellement vides si `settingsChanged`). **C-0-15, arbitrage A5** : `acknowledgeable` reste au corps, **toujours `true`** — 84-3a a retiré les cas `false` ; l'écran ne le lit pas (C-3b-6) ; `POST /{id}/file` avec `acknowledgeStale: true` est accepté **quel que soit le motif du périmé** (réglage de l'année changé, recalcul impossible, inscription retirée, en-tête changé) ; le refus de certitude (version optimiste périmée, décompte non brouillon, période déjà déposée) reste celui de 84-3a ; `200` du dépôt : `staleAcknowledged` lu (AC-7) ; `DELETE /{id}` corps `{ version }` → 204 ; `GET /{id}/xml` avec `Content-Disposition` et `Kesh-Vat-Xml-Report` portant `matchesFiledSha256`. (b) **Libellé de l'auteur** : `filedByLabel` et `reopenedByLabel` (nom d'utilisateur, patron `actorLabel` de l'audit, nuls pour un utilisateur supprimé) sont rendus par 84-3a au détail `GET /{id}` (et à la liste `returns[]` par 84-4a) ; 84-3b n'écrit rien côté serveur. (c) La **périodicité** de l'année est le champ de tête `periodicity` de `GET /?year=` : l'écran libelle les périodes sans second appel. (d) Les messages des refus traduits côté serveur dans les quatre locales (84-3a AC-16). (e) Introuvable ou d'une autre société : 84-3a rend `404 VAT_RETURN_NOT_FOUND { vatReturnId }` (C-0-10) ; l'écran traite tout `404` de ces routes comme « décompte disparu » et relit la liste, sans dépendre du code. |
 | **D-2** | 84-2 | `editPermission.vatAttributes` porte le verdict et la cause des gels de TVA (`VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED`, `details { vatReturnId, periodStart, periodEnd }`, plus `attempted` au refus HTTP de `VAT_PERIOD_FILED`, 84-2 AC-7) ; `FreezeCauseCode` et `freezeCauseLabel` (`edit-permission-messages.ts`) en ont les bras (84-2 AC-10) ; table de 84-2 AC-2 (écriture sans code dans une période déposée : `amounts` permis, `vatAttributes` refusé) ; `PUT` d'un montant d'une écriture comptée → `409 VAT_RETURN_FROZEN`, `PUT` du seul libellé → 200 (84-2 C-2-3). Si 84-2 n'est pas fusionnée au développement : AC-11 et le parcours (7) de l'E2E attendent (arrêt partiel signalé). |
 | **D-3** | 84-1 | Les trois tables inscrites à `TABLES_TO_TRUNCATE` (le `seedTestState` des E2E les vide) ; rien d'autre. |
 | **D-4** | 84-4a | Le statut `reopened`, `reopenedAt`, `reopenReason`, et un brouillon `correction` rendu par `filing.draftId` sur une période rouverte (84-3a AC-7) ; le dépôt d'un `correction` par `POST /{id}/file` (84-3a D-5). Cette story n'appelle aucune route de 84-4a. |
-| **D-5** | 84-4b, 84-6b | **Ce que 84-3b laisse** : le panneau générique sur `kind` (C-3b-5), les repères `<!-- 84-4b : rouvrir, historique -->` et `<!-- 84-6b : pièces -->` dans `VatFilingPanel.svelte` ; `VatFormFigures` (`interactive: false`) pour lire une version passée ; `VatReturnFileDialog` réemployé pour déposer un rectificatif (84-4b n'en écrit pas un second ; prop `notice`) ; les surfaces de l'AC-1 (`canWriteVatReturns`, libellés de statut et de `kind` complets, `VatBooksLockProposal` — aussi pour 84-5 —, rappels `onUpdated`/`onStale`, aide E2E `fileVatReturnViaApi`). 84-6b ajoute ses pièces à l'endroit du repère. Les décomptes `annual` (période `0`, 84-5) de `returns[]` ne sont pas affichés ici (aucune période ne les porte) : 84-5 les montre. |
+| **D-5** | 84-4b, 84-6b | **Ce que 84-3b laisse** : le panneau générique sur `kind` (C-3b-5), les repères `<!-- 84-4b : rouvrir, historique -->` et `<!-- 84-6b : pièces -->` dans `VatFilingPanel.svelte` ; `VatReturnFiledView.svelte` (prop `vatReturn`, rendue par `VatFormFigures` `interactive: false`) pour lire une version passée, sans extraction par 84-4b (arbitrage A4) ; `VatReturnFileDialog` réemployé pour déposer un rectificatif (84-4b n'en écrit pas un second ; prop `notice` ; il affiche les `notices` de la réponse du dépôt par `vatReturnNoticeLabel` de 84-4b dès qu'elle existe) ; les surfaces de l'AC-1 (`canWriteVatReturns` exporté de `vat-returns-access.ts`, libellés de statut et de `kind` complets, `VatBooksLockProposal` — aussi pour 84-5 —, rappels `onUpdated(vatReturn)`/`onStale()` passés par `VatFilingPanel`, aide E2E `fileVatReturnViaApi(ctx, year, period)` de `frontend/tests/e2e/helpers/vat-form-fixtures.ts`, seule aide « décompte déposé »). 84-6b ajoute ses pièces à l'endroit du repère. Les décomptes `annual` (période `0`, 84-5) de `returns[]` ne sont pas affichés ici (aucune période ne les porte) : 84-5 les montre. |
 | **D-6** | 83-2b | Fusionnée dans la branche avant le développement (reprise de `epic/tva-3-xml`). Attendus exacts : (a) `VatFormScreen.svelte` et la page `/vat` ; (b) `vat-form-url.ts` exportant `buildVatFormSearch` et `parseVatFormUrl` ; (c) `vat-form-labels.ts` exportant `vatFormPeriodLabel(periodicity, number, year)`, une fonction de libellé de **tout** chiffre (si seule la table `VAT_FORM_BOX_LABELS` et le renvoi interne à `formBoxLabel` existent, une fonction `vatFormBoxLabel(box)` s'y ajoute, dans `vat-form/`, sans clé neuve), et le libellé d'un motif d'indisponibilité (`VAT_FORM_UNAVAILABLE_LABELS` ou sa fonction) ; (d) `vat-form.types.ts` exportant les types de chiffres (`figures`, `suppliesPerRate`, `acquisitions`, `totals`) et de période ; (e) une mise en place E2E réutilisable (jeu suisse, inscription, année, exercice, écritures codées, codes par genre et chiffre) — si elle vit dans `vat-form.spec.ts`, elle en est extraite dans `frontend/tests/e2e/helpers/vat-form-fixtures.ts`, sans changer `vat-form.spec.ts` d'autre façon ; (f) l'état de la vue connu pour `formState` (servi, avertissement bloquant, provisoire, motif) et le lien vers les lignes non comptées (AC-6 de 83-2b) réemployable ; (g) le formulaire rendu par un bloc extractible en `VatFormFigures` (C-3b-4). |
 | **D-7** | 83-5b | Fusionnée avant le développement : la fonction de décodage de l'en-tête `Kesh-Vat-Xml-Report` et le composant (ou bloc) qui affiche le compte rendu (avertissements, remarque du portail), réemployés pour le XML d'un décompte (le type du rapport reçoit le champ facultatif `matchesFiledSha256` de 84-3a, AC-6 ci-dessus) ; si le compte rendu est écrit en ligne dans `VatFormScreen.svelte`, il en est extrait (`VatXmlReport.svelte`, `vat-form/`) sans changement de comportement (tests de 83-5b verts). Le bouton *XML* du formulaire reste celui de 83-5b (Q-3b-1). |
 
@@ -563,7 +587,7 @@ J'ai déposé → POST /{id}/file {version}
 
 *(Récrit à la validation P1, sur le décompte des reprises croisées de l'epic.)* Au sens de la règle (crates Rust,
 paquets npm), la story touche `frontend` (un paquet npm : dossiers `vat-returns/`, `vat-form/`, `journal-entries/`,
-spec E2E) et `kesh-i18n` (catalogues) — **deux modules**, trois au repli D-1 (b) (`kesh-api`) ; `docs/` n'est pas un
+spec E2E) et `kesh-i18n` (catalogues) — **deux modules** ; `docs/` n'est pas un
 module. Sous le seuil de cinq : ni dérogation ni découpage. La dispersion dans le frontend (trois dossiers) reste un
 point d'attention de la revue de code (passes ciblées par fichier en fin de boucle). *(La rédaction d'origine comptait
 les dossiers du frontend comme des modules — « cinq, six au repli » — et proposait un découpage 84-3b1 / 84-3b2,
@@ -600,7 +624,7 @@ Choix : C-3b-1 à C-3b-12 ci-dessus (à reporter au registre).
 - **Q-3b-5** *(validation P1, tranchée par C-0-15 à la validation P2)* — Un brouillon périmé dont le réglage de
   l'année a changé n'est plus refusé : le dépôt enregistre un fait (le fichier est déjà parti au portail), il se fait
   avec l'accusé, sur l'instantané, avec l'avertissement « rectificatif probable » (écrit à l'audit par le serveur,
-  84-3a à reprendre). Phrase `vat-returns-stale-already-sent` retirée au profit de
+  repris depuis par 84-3a, arbitrage A5). Phrase `vat-returns-stale-already-sent` retirée au profit de
   `vat-returns-stale-rectificatif-probable` ; plus de branche « non accusable » à l'écran.
 
 ## Dev Agent Record
@@ -646,3 +670,4 @@ Choix : C-3b-1 à C-3b-12 ci-dessus (à reporter au registre).
   l'avertissement. Axes P1 revérifiés justes : E2E réordonné (`freezes.rs:359`), mise en place, `404`, surfaces des
   sœurs, `:209-213`, `:74`, `lib.rs:762`, `:1606`, `vat_form.rs:749`/`:771`. Statut passé à `ready-for-dev`.
 - 2026-12-07 — **Validation P3** (passe ciblée sur la P2, modèle C) : contexte frais, une lentille, braquée sur les remédiations M1, M2 et L1 à L3 de la P2. **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM : la remédiation M1 (C-0-15, dépôt toujours possible avec accusé) change le contrat attendu de `POST /{id}/file` par 84-3a, sans que D-1 le formule comme une exigence de 84-3a (qui écrit encore le refus `acknowledgeable: false`, C-3a-6). Remédié : D-1 (a) énonce l'exigence (accusé accepté quel que soit le motif du périmé ; refus de certitude seul conservé) et son renvoi à 84-3a avant fusion. Vérifié sans écart : C-0-15 au registre (`epic-84-choix-autonomes.md:82`) ; ancienne phrase `vat-returns-stale-already-sent` et branche « non accusable » absentes de la fiche hors historique ; `acknowledgeable` lu nulle part (C-3b-6, AC-7, tests, D-1) ; `rectificatif-probable` cohérent entre AC-7, E2E (4) et Q-3b-5 ; AC-9 cohérent avec C-4a-6 et le statut `reopened` (84-4a AC-3). Axes non exercés : grep de la phrase du réglage dans les `.ftl` (pas de compilation, pas de test) ; contenu réel de 83-2b et 83-5b. Hors fiche, à reprendre : 84-3a (C-3a-6, Q-3a-4, AC-10, audit de l'avertissement) et 84-5 (C-5-8, `acknowledgeable: false` lignes 350, 357, 359, 671). Statut repassé à `drafted` (MEDIUM trouvé : une passe de plus).
+- **2026-12-07 — Harmonisation de l'epic (orchestrateur)** — alignement sur la table des interfaces de l'harmonisation. **D-1** récrite au présent comme dépendances satisfaites par 84-3a : `acknowledgeable` reste au corps de `VAT_RETURN_STALE`, toujours `true` (C-0-15, arbitrage A5), non lu ; `filedByLabel`/`reopenedByLabel` rendus au détail `GET /{id}` (et à `returns[]` par 84-4a) — le repli qui faisait écrire 84-3b dans le service de dépôt et `docs/api-external.md` est retiré (en-tête, Fichiers, T9 sans nextest, règle de splitting à deux modules) ; `periodicity` en tête de `GET /?year=` (AC-1 sans prop `periodicity`, AC-3) ; `404 VAT_RETURN_NOT_FOUND` (C-0-10 ; AC-2) ; `notices` dans la réponse du dépôt. **AC-5** : `amountDue` nul justifié par C-0-9 et C-0-11. **Arbitrage A4** : `VatReturnFiledView.svelte` (prop `vatReturn`) livrée ici, rendue par `VatFilingPanel` pour une période déposée ou rouverte, réemployée par 84-4b (C-3b-4, AC-1, AC-8, AC-10, D-5, T3, Fichiers, tests). **AC-7** : `VatReturnFileDialog` affiche les `notices` `[{ code, params }]` de la réponse du dépôt (84-4a, 84-5) par `vatReturnNoticeLabel` de 84-4b s'il existe, repli sur `message` ou code brut ; test ajouté ; le test « `acknowledgeable: false` traité comme `true` » devient « non lu ». **C-3b-6** alignée sur l'AC-7 (case « J'ai déposé les chiffres du brouillon ; je les enregistre tels quels. », bouton *Enregistrer le dépôt*) ; repère de C-3b-5 écrit `<!-- 84-4b : rouvrir, historique -->`. Exports nommés confirmés : `canWriteVatReturns` exporté de `vat-returns-access.ts`, rappels `onUpdated(vatReturn)`/`onStale()` de `VatFilingPanel`, `fileVatReturnViaApi(ctx, year, period)` seule aide E2E « décompte déposé ». Manuel : « Déposer un décompte », `\label{sec:depot-tva}`, créée par 84-3a et complétée ici (AC-13, T0). Q-3b-5 : reprise par 84-3a constatée. Statut inchangé (`drafted`).

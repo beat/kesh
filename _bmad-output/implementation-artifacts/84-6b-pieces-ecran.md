@@ -28,9 +28,10 @@ ajouter.
   n'appelle aucun `PUT …/payment`, ne lit pas `amountDue`, `rfReference`, `settlementEntryId` ni le montant attendu.
   Les colonnes `rf_reference` et `amount_due` restent `NULL`.
 - **Serveur (84-6a, fiche `84-6a-pieces-serveur.md`, réduite par C-0-11)** : `POST /api/v1/vat-returns/{id}/documents`
-  (multipart `kind` + `file`, réponse `201`, ou `200` avec `duplicate: true`, `xmlMatchesSnapshot`, `warnings`),
-  `GET …/documents` (liste), `GET …/documents/{docId}` (octets, `Content-Disposition`, `410` si le fichier n'est plus
-  la pièce, `404 VAT_RETURN_DOCUMENT_NOT_FOUND`). Pièces admises sur `filed`, `reopened`, `superseded` ; brouillon
+  (multipart `kind` + `file`, réponse `201`, ou `200` doublon, `{ document: VatReturnDocument, duplicate,
+  xmlMatchesSnapshot, warnings: [{ code, message, details? }] }`), `GET …/documents` (tableau nu de
+  `VatReturnDocument`), `GET …/documents/{docId}` (octets, `Content-Disposition`, `410 VAT_RETURN_DOCUMENT_GONE` si le
+  fichier n'est plus la pièce, `404 VAT_RETURN_DOCUMENT_NOT_FOUND`). Pièces admises sur `filed`, `reopened`, `superseded` ; brouillon
   refusé (`409 VAT_RETURN_NOT_FILED`). Pas de route de suppression (C-6a-4). Écriture : Comptable et Administrateur ;
   lecture : tout rôle.
 - **Écran du dépôt (84-3b, fiche `84-3b-depot-ecran.md`)** : le panneau de la période `VatFilingPanel.svelte`
@@ -53,14 +54,20 @@ ajouter.
 
 1. **AC-1 — Un panneau sur tout décompte non brouillon, période ou concordance.** `VatReturnDocumentsPanel.svelte`
    (`data-testid="vat-return-documents"`), propriétés `returnId`, `status`, `onStale` (aucune autre : le panneau lit
-   ses propres données). Quand `status` ∈ {`filed`, `reopened`, `superseded`}, il rend le panneau **Pièces du
+   ses propres données ; `onStale` est reçu de l'hôte : dans `VatFilingPanel`, le rappel `onStale()` que 84-3b passe
+   aux panneaux insérés — son `onUpdated(vatReturn)` n'est pas pris, joindre une pièce ne change pas le décompte ;
+   dans `VatAnnualReconciliation`, sa relecture de `…/annual-reconciliation`). Quand `status` ∈ {`filed`, `reopened`, `superseded`}, il rend le panneau **Pièces du
    dépôt** ; pour un brouillon (`draft`), pas de liste ni de formulaire : une phrase
    `vat-returns-documents-after-filing` (« Les pièces se joignent une fois le décompte déposé. »). Il est monté
    (une ligne chacun, C-6b-13) : (a) dans `VatFilingPanel.svelte` de 84-3b, au repère `<!-- 84-6b : pièces -->` de la
    lecture seule (décompte déposé ou rouvert, `returnId` = le décompte affiché, jamais le brouillon qui le
    surmonte), et dans la branche du brouillon (phrase) ; la lecture d'une version remplacée (84-4b, même vue) le rend
-   sans autre code ; (b) dans `VatAnnualReconciliation.svelte` de 84-5, sous le bandeau « Concordance déposée »
-   (`returnId` = `annual.filedId`, `status` = `filed`) et sous le brouillon de concordance (phrase) : une concordance
+   sans autre code ; (b) dans `VatAnnualReconciliation.svelte` de 84-5, au repère
+   `<!-- 84-6b : pièces (concordance) -->`, sous le bandeau « Concordance déposée »
+   (`returnId` = `annual.filedId`, `status` = `filed`, câblé : c'est juste, car une concordance déposée ne se rouvre
+   ni ne se remplace — aucun rectificatif d'un `annual`, aucune seconde concordance pour l'année, C-0-12 ; refus
+   `VAT_RETURN_NOT_REOPENABLE` `annual_not_correctable` de 84-4a —, si bien qu'elle reste toujours `filed`) et sous
+   le brouillon de concordance (phrase) : une concordance
    est un dépôt comme un autre (conception § 6.2 « chaque dépôt » ; 84-6a admet tout `kind`). Vitest : rendus pour
    les quatre statuts ; montage dans les deux vues hôtes (un rendu de chacune, fixture déposée → panneau présent,
    brouillon → phrase).
@@ -78,7 +85,7 @@ ajouter.
 3. **AC-3 — Colonnes.** Un tableau (`$lib/components/ui/table`), une ligne par pièce dans l'ordre de la réponse
    (`uploadedAt` puis `id`, tri du serveur, non retrié) : **genre** (libellé de `VAT_RETURN_DOCUMENT_KIND_LABELS` :
    « XML envoyé », « PDF du portail », « Autre pièce »), **nom** (`originalFilename`, texte échappé, aucun `@html`),
-   **taille** (`formatBackupSize(bytes, locale)`, `admin-backup/backup-format.ts:13`, unités décimales : la borne de
+   **taille** (`formatBackupSize(sizeBytes, locale)`, `admin-backup/backup-format.ts:13`, unités décimales : la borne de
    10 Mio s'y lit « 10,5 Mo », C-6b-12), **date** (`formatSwissDateTime`, `shared/utils/swiss-date.ts:79`, heure de
    Zurich — le formateur que 84-3b emploie dans le même panneau pour la date du dépôt, C-6b-14), **auteur**
    (`uploadedBy.username`), **empreinte** abrégée aux **12 premiers caractères** suivis de « … », l'empreinte entière
@@ -104,7 +111,8 @@ ajouter.
    traduction par refus, celle de 84-6a) : `410 VAT_RETURN_DOCUMENT_GONE` → message du serveur (la conduite à tenir —
    restaurer la sauvegarde complète — est au manuel, AC-14) ; `404 VAT_RETURN_DOCUMENT_NOT_FOUND` → message du serveur
    **et** relecture de la liste (la pièce n'est plus là pour cette vue) ; toute autre erreur de même.
-   Vitest : nom tiré de l'en-tête, repli sur le nom d'origine, `410`, `404` avec relecture, bouton inactif pendant
+   Vitest : nom tiré de l'en-tête, repli sur le nom d'origine, `410 VAT_RETURN_DOCUMENT_GONE`,
+   `404 VAT_RETURN_DOCUMENT_NOT_FOUND` avec relecture, bouton inactif pendant
    la lecture.
 
 ### Ajouter une pièce
@@ -121,9 +129,11 @@ ajouter.
    `vat-returns-documents-empty-file` ; un fichier de plus de `VAT_DOCUMENT_MAX_BYTES` (10 Mio = 10 × 1 048 576
    octets, constante exportée de `vat-return-documents.ts`) → `vat-returns-documents-too-large` (« Ce fichier
    dépasse { $max } : Kesh n'accepte pas de pièce plus grande. », `$max` = `formatBackupSize(VAT_DOCUMENT_MAX_BYTES,
-   locale)`) ; aucun appel réseau dans les deux cas. **Exactement** la borne : envoyé. Une **garde Vitest** lit la
-   source Rust de 84-6a (chemin recontrôlé à T0) et en extrait la déclaration `const VAT_DOCUMENT_MAX_BYTES` (toute
-   visibilité admise : rien, `pub`, `pub(crate)` ; type entier quelconque) : sa valeur est un produit d'entiers
+   locale)`) ; aucun appel réseau dans les deux cas. **Exactement** la borne : envoyé. Une **garde Vitest** lit
+   `crates/kesh-api/src/routes/vat_return_documents.rs` (fichier fixé par 84-6a, qui y déclare
+   `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` une seule fois ; présence recontrôlée à T0)
+   et en extrait la déclaration `const VAT_DOCUMENT_MAX_BYTES` (toute visibilité admise : rien, `pub`, `pub(crate)` ;
+   type entier quelconque — tolérance de la garde, la forme attendue reste celle de 84-6a) : sa valeur est un produit d'entiers
    littéraux (`10 * 1024 * 1024`, séparateurs `_` admis), évalué par la garde ; la garde **échoue** (elle ne saute
    jamais) si le fichier est introuvable, si le fichier ne porte pas **exactement une** telle déclaration, ou si sa
    valeur n'est pas un produit d'entiers littéraux, puis exige l'égalité avec la constante de l'écran (une borne qui
@@ -156,9 +166,9 @@ ajouter.
     l'écran ajoute `vat-returns-documents-invalid-type-hint` : « Vérifiez le genre choisi : un PDF du portail doit
     être un PDF, un XML envoyé un fichier XML. ») ; `409 VAT_RETURN_NOT_FILED` (cas défensif : aucune transition ne
     ramène un dépôt au brouillon, 84-6a AC-8 ; il ne naît que d'une vue désaccordée) → le décompte est relu par
-    `onStale` (AC-1 ; dans `VatFilingPanel`, sa relecture existante de la liste puis du décompte, 84-3b AC-2 ; dans
-    `VatAnnualReconciliation`, la relecture de `…/annual-reconciliation`, 84-5 AC-21) ; `400 VALIDATION_ERROR`, `404`,
-    autre → message tel quel. **Issue inconnue** (`isUnknownOutcome`, `shared/utils/unknown-outcome.ts:29` : délai,
+    `onStale` (AC-1 ; dans `VatFilingPanel`, le rappel `onStale()` que 84-3b passe aux panneaux insérés ; dans
+    `VatAnnualReconciliation`, la relecture de `…/annual-reconciliation`, 84-5 AC-21) ; `400 VALIDATION_ERROR`,
+    `404 VAT_RETURN_NOT_FOUND` (décompte introuvable ou d'une autre société), autre → message tel quel. **Issue inconnue** (`isUnknownOutcome`, `shared/utils/unknown-outcome.ts:29` : délai,
     coupure, 502, 504) : la pièce a peut-être été écrite ; la liste est **relue** et le message
     `vat-returns-documents-unknown-outcome` (« La réponse n'est pas arrivée. Vérifiez la liste : si la pièce n'y
     figure pas, joignez-la de nouveau (un même fichier ne se joint jamais deux fois). ») s'affiche sous le formulaire,
@@ -167,17 +177,15 @@ ajouter.
 
 ### Transverses
 
-11. **AC-11 — RBAC à l'écran.** Écriture des pièces = `Admin` ou `Comptable`, par **une** fonction d'accès du dossier
-    `vat-returns/` : celle que 84-3b aura exportée si elle existe au développement (sa fiche, telle qu'écrite, suit le
-    patron en ligne de `OpenItemsScreen.svelte:107-109` et n'en exporte pas) ; sinon `canWriteVatReturns(role)` dans
-    `vat-returns/vat-returns-access.ts`, neuf, que 84-3b, 84-4b et 84-5 peuvent réemployer — aucune copie en ligne de
-    plus dans ce panneau (la règle est déjà copiée, `exchange-rates-access.ts:16`, `accounts/freeze.ts:31`…). Rôle lu par
+11. **AC-11 — RBAC à l'écran.** Écriture des pièces = `Admin` ou `Comptable`, par `canWriteVatReturns(role)`, que
+    84-3b exporte de `vat-returns/vat-returns-access.ts` (surface commune) : réemployée, jamais recréée — aucune copie
+    en ligne de plus dans ce panneau (la règle est déjà copiée, `exchange-rates-access.ts:16`, `accounts/freeze.ts:31`…). Rôle lu par
     `authState.currentUser?.role` (`lib/app/stores/auth.svelte.ts:127`). Consultation : liste et téléchargement
     seulement, pas de formulaire d'ajout. Le serveur reste l'autorité (`403` affiché par `errorMessageOf` s'il
     arrive). Vitest : trois rôles. E2E : un utilisateur Consultation ne voit pas le formulaire d'ajout (test 3).
 12. **AC-12 — Multi-société.** Aucun identifiant de société dans les appels : la société est celle de la session.
     Après un changement de société, la vue de 84-3b est relue et le panneau avec elle (aucun cache propre). Un `404`
-    (décompte d'une autre société, URL recopiée) → message d'erreur du panneau, sans plantage.
+    `VAT_RETURN_NOT_FOUND` (décompte d'une autre société, URL recopiée) → message d'erreur du panneau, sans plantage.
 13. **AC-13 — i18n, quatre locales.** Toutes les clés neuves `vat-returns-documents-*` (préfixe du dossier
     `vat-returns/`, règle `frontend/scripts/lint-i18n-ownership.js:157-176`) dans
     `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc `# Story 84-6b` ; les tables exportées
@@ -190,15 +198,17 @@ ajouter.
     (`i18n-repli-divergent-actif.test.ts`).
 14. **AC-14 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** Dans `docs/manual/fr/chapitres/utilisateur/
     rapports-comptables.tex`, à la suite de la sous-section « Déposer un décompte » de 84-3b (`\label{sec:depot-tva}`,
-    sous `sec:decompte-tva`, `:521` à la tête lue ; 84-3b AC-13), une sous-section **« Conserver les pièces du
-    dépôt »** (label `sec:pieces-depot-tva`) : quoi joindre après le dépôt sur le portail (le XML envoyé, le PDF du
+    sous `sec:decompte-tva`, `:521` à la tête lue ; 84-3b AC-13), la sous-section **« Les pièces du dépôt »**
+    (`\label{sec:pieces-depot-tva}`, inchangé ; 84-6a la crée et y écrit les règles de conservation, cette story y
+    écrit l'écran) : quoi joindre après le dépôt sur le portail (le XML envoyé, le PDF du
     portail, toute autre pièce), pour une période comme pour la concordance annuelle, comment (genre, fichier,
     Joindre ; taille maximale de 10 Mio, soit environ 10,5 Mo ; type contrôlé par le contenu), le fichier déjà joint
     (jamais en double), l'avertissement d'un XML différent, le téléchargement, le fichier qui n'est plus la pièce
     conservée (restaurer la sauvegarde complète, renvoi au manuel d'administration), l'absence de suppression et son
     motif légal. **Ne parle ni de référence RF ni de montant à confirmer** (C-0-11 : « Comptabiliser et payer »).
     Fusionner avec le texte utilisateur de 84-6a AC-17 (aucun doublon : une seule description, l'écran la complète).
-    Renvois de `sec:depot-tva` et de la section de la concordance (84-5 AC-27) vers `sec:pieces-depot-tva`. Le PDF est
+    Renvois de `sec:depot-tva` et de « La concordance annuelle » (`\label{sec:concordance-tva}`, 84-5 AC-27) vers
+    `sec:pieces-depot-tva`. Le PDF est
     contrôlé à la release, non ici.
 15. **AC-15 — Captures (thème clair), hors dépôt**, sous `kesh-gate-logs/epic-tva/epic-84/e846b/captures/`, sur une
     base de démonstration jetable : (a) brouillon (phrase de l'AC-1) ; (b) déposé sans pièce (liste vide, formulaire
@@ -211,13 +221,15 @@ ajouter.
 ## Tasks / Subtasks
 
 - [ ] **T0 — Étape 0 (recontrôle des Dépendances)**, lignes lues citées au Change Log : forme livrée des réponses
-  de 84-6a après C-0-11 (`VatReturnDocument`, `duplicate`, `warnings` et leurs `details`, codes), chemin, nom et
-  forme de la constante `VAT_DOCUMENT_MAX_BYTES`, dossier et composants de 84-3b (`VatFilingPanel.svelte`, son
-  repère `<!-- 84-6b : pièces -->`, sa fonction de relecture qui servira d'`onStale`, une fonction d'accès exportée
-  ou non, l'abréviation de l'empreinte de son AC-8), la section de 84-5 (`VatAnnualReconciliation.svelte`, état
-  « concordance déposée », relecture), les aides E2E livrées (`helpers/vat-form-fixtures.ts` de 83-2b, et une mise
-  en place « décompte déposé par l'API » exportée ou écrite en ligne par 84-4b), section du manuel de 84-3b
-  (`sec:depot-tva`),
+  de 84-6a après C-0-11 (`{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot, warnings }` du `POST`,
+  tableau nu du `GET`, `sizeBytes`, `xmlMatchesSnapshot` de `VatReturnDocument`, `details` des avertissements, codes),
+  présence de `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` dans
+  `crates/kesh-api/src/routes/vat_return_documents.rs` (vérification, non incertitude), composants de 84-3b
+  (`VatFilingPanel.svelte`, son repère `<!-- 84-6b : pièces -->`, les rappels `onUpdated(vatReturn)` et `onStale()`
+  qu'il passe aux panneaux insérés, `canWriteVatReturns` exporté de `vat-returns-access.ts`), la section de 84-5
+  (`VatAnnualReconciliation.svelte`, repère `<!-- 84-6b : pièces (concordance) -->`, état « concordance déposée »,
+  relecture), l'aide E2E `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (84-3b),
+  sections du manuel `sec:depot-tva` (84-3b), `sec:pieces-depot-tva` (84-6a) et `sec:concordance-tva` (84-5),
   section `api-external.md` de 84-6a, présence des trois tables de 84-1 dans `TABLES_TO_TRUNCATE`
   (`kesh-db/src/backup.rs`, la remise à zéro de `seedTestState`). Toute divergence : adapter cette fiche au Change
   Log, sans toucher au serveur.
@@ -227,12 +239,13 @@ ajouter.
   `listVatReturnDocuments`, `addVatReturnDocument`, `downloadVatReturnDocument` ; types `VatReturnDocument`,
   `VatReturnDocumentKind`, `VatReturnWarning`. (AC-6, AC-9)
 - [ ] **T3 — Règles pures** : `vat-return-documents.ts` (constantes `VAT_DOCUMENT_MAX_BYTES` et
-  `VAT_DOCUMENT_UPLOAD_TIMEOUT_MS`, `checkDocumentFile`, `shortHash` (ou celle de 84-3b, C-6b-5), `defaultKind`,
-  `acceptFor`, tables de libellés) ; `vat-returns-access.ts` (`canWriteVatReturns`) si 84-3b n'exporte aucune
-  fonction d'accès. (AC-8, AC-9, AC-11)
+  `VAT_DOCUMENT_UPLOAD_TIMEOUT_MS`, `checkDocumentFile`, `shortHash` (ici, décidé : 84-3b n'en exporte pas, C-6b-5),
+  `defaultKind`, `acceptFor`, tables de libellés) ; `canWriteVatReturns` réemployé de `vat-returns-access.ts`
+  (84-3b), non recréé. (AC-8, AC-9, AC-11)
 - [ ] **T4 — Composant** `VatReturnDocumentsPanel.svelte` (props `returnId`, `status`, `onStale`) ; montage dans
-  `VatFilingPanel.svelte` (repère de la lecture seule, et branche du brouillon) et dans
-  `VatAnnualReconciliation.svelte` (concordance déposée, brouillon de concordance) — une ligne chacun. (AC-1 à AC-12)
+  `VatFilingPanel.svelte` (repère `<!-- 84-6b : pièces -->` de la lecture seule, et branche du brouillon ; `onStale`
+  = le rappel `onStale()` de l'hôte) et dans `VatAnnualReconciliation.svelte` (repère
+  `<!-- 84-6b : pièces (concordance) -->` : concordance déposée, brouillon de concordance) — une ligne chacun. (AC-1 à AC-12)
 - [ ] **T5 — i18n** quatre locales, `MOTIFS_DYNAMIQUES`, `sitesTotal` recompté (AC-13).
 - [ ] **T6 — E2E** `frontend/tests/e2e/vat-return-documents.spec.ts` (ci-dessous).
 - [ ] **T7 — Manuel** (AC-14).
@@ -248,7 +261,7 @@ ajouter.
 
 **Vitest — règles pures**
 - `checkDocumentFile` : 0 octet → `empty` ; `VAT_DOCUMENT_MAX_BYTES` → `ok` ; `+1` → `tooLarge`.
-- garde de borne : lit la source Rust de la constante serveur (chemin de T0), évalue le produit d'entiers et compare
+- garde de borne : lit `crates/kesh-api/src/routes/vat_return_documents.rs` (84-6a), évalue le produit d'entiers et compare
   à `VAT_DOCUMENT_MAX_BYTES` ; **échoue** sur fichier absent, déclaration absente ou d'une forme non évaluable
   (test de la garde elle-même sur trois textes synthétiques).
 - `shortHash` : 64 caractères → 12 + « … » ; chaîne plus courte rendue telle quelle.
@@ -256,7 +269,8 @@ ajouter.
 
 **Vitest — composant** (`@testing-library/svelte`, `fetch` simulé)
 - AC-1 quatre statuts ; AC-2 états et réponse périmée ; AC-3 colonnes et échappement ; AC-4 trois valeurs ;
-  AC-5 aucune action de suppression ; AC-6 téléchargement (nom, repli, `410`, `404`) ; AC-7 bouton inactif ; AC-8
+  AC-5 aucune action de suppression ; AC-6 téléchargement (nom, repli, `410 VAT_RETURN_DOCUMENT_GONE`,
+  `404 VAT_RETURN_DOCUMENT_NOT_FOUND`) ; AC-7 bouton inactif ; AC-8
   aucun appel au-dessus de la borne ; AC-9 `FormData` exact, options `retry: false` et délai, réponses `201` et
   `200` (genre différent, XML différent, code inconnu) ; AC-10 refus placés, `onStale`, issue inconnue ; AC-11 trois
   rôles ; AC-1 montage dans `VatFilingPanel` et `VatAnnualReconciliation` ; AC-2 `returnId` changé pendant un envoi
@@ -267,9 +281,8 @@ place **par l'API** comme celle de 84-4b AC-20 — `seedTestState('with-company'
 précédente par `todayInZurich` réglée `effective`, `quarterly`, `agreed`, une vente codée au T1, `POST
 /api/v1/vat-returns`, `POST …/{id}/file` ; la base — jeu suisse, inscription, année, exercice couvrant la date de la
 vente, codes retrouvés par genre, chiffre et catégorie — par `helpers/vat-form-fixtures.ts` (83-2b, 84-3b D-6 (e)) ;
-le brouillon et le dépôt par l'API par l'aide qu'aura exportée 84-4b ou 84-3b, sinon extraits de
-`vat-return-correction.spec.ts` (84-4b AC-20) dans `helpers/vat-returns.ts`, sans changer cette spec d'autre façon —
-jamais une seconde copie ; puis `/vat?year=…&period=1` pour atteindre le décompte déposé). `seedTestState` remet **toute** la base à zéro (`truncate_all`) :
+le brouillon et le dépôt par l'API par `fileVatReturnViaApi(ctx, year, period)` du même fichier (84-3b, rend l'id ;
+seule aide « décompte déposé », aucune `helpers/vat-returns.ts`, aucune copie en ligne) ; puis `/vat?year=…&period=1` pour atteindre le décompte déposé). `seedTestState` remet **toute** la base à zéro (`truncate_all`) :
 le dépôt laissé par la spec ne gêne aucune autre ; aucun nettoyage, et aucune année « propre » à chercher.
 1. **Ajouter le PDF du portail** : sur le détail du décompte déposé, choisir « PDF du portail », `setInputFiles` d'un
    PDF synthétique produit dans le test (octets `%PDF-1.4…`, aucune pièce réelle), Joindre → la ligne apparaît (genre,
@@ -339,7 +352,8 @@ le dépôt laissé par la spec ne gêne aucune autre ; aucun nettoyage, et aucun
   Le harnais (`e2e.sh`) pose `KESH_DOCUMENTS_DIR` et `KESH_TEST_MODE` ; l'hôte n'a pas besoin de pdfium (aucune
   lecture du PDF dans cette story).
 - **Manuel** : `rapports-comptables.tex:521` `sec:decompte-tva` (texte d'avant l'Epic 83, récrit par 83-6 ;
-  84-3b y pose `sec:depot-tva`, 84-5 la section de la concordance).
+  84-3b y pose `sec:depot-tva`, 84-6a « Les pièces du dépôt » `sec:pieces-depot-tva`, 84-5 « La concordance
+  annuelle » `sec:concordance-tva`).
 
 ### Ce qui doit être préservé
 
@@ -369,43 +383,43 @@ dynamiquement (chaîne calculée) ; contrôlé en revue.
 
 Modules touchés (décompte des reprises croisées : `frontend` est un paquet npm, `kesh-i18n` une crate, `docs/`
 n'est pas un module) : `frontend` (dossier `vat-returns/` de 84-3b, une ligne dans `VatFilingPanel` et une dans
-`VatAnnualReconciliation`, `i18n-keys.test.ts`, une spec E2E et son aide) et `kesh-i18n` (quatre catalogues) — deux
+`VatAnnualReconciliation`, `i18n-keys.test.ts`, une spec E2E) et `kesh-i18n` (quatre catalogues) — deux
 modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la story est plus petite depuis C-0-11.
 
 ### Dépendances (à recontrôler à la validation et à l'étape 0)
 
 - **84-6a** (serveur, après C-0-11) — attendu exactement :
   - `POST /api/v1/vat-returns/{id}/documents` multipart `kind` (`xml_sent|portal_pdf|other`) + `file` ; réponse
-    `201` ou `200` : `{ document: VatReturnDocument, duplicate: boolean, xmlMatchesSnapshot?: boolean | null,
-    warnings: [{ code, message, details? }] }` (si la pièce est à plat dans la réponse plutôt que sous `document`,
-    T0 adapte les types) ; avertissements `VAT_XML_SENT_DIFFERS` et `VAT_DOCUMENT_ALREADY_ATTACHED` (`details:
-    { existingKind, requestedKind }`) ; **aucun `paymentProposal`** ;
-  - `GET …/documents` : tableau (ou `{ items }`) de `{ id, kind, originalFilename, mimeType, sizeBytes, sha256,
-    uploadedAt, uploadedBy: { id, username }, xmlMatchesSnapshot? }` trié par le serveur ;
+    `201` ou `200` (doublon) : `{ document: VatReturnDocument, duplicate: boolean, xmlMatchesSnapshot: boolean | null,
+    warnings: [{ code, message, details? }] }` (arbitrage A6 : la pièce sous `document`) ; avertissements
+    `VAT_XML_SENT_DIFFERS` et `VAT_DOCUMENT_ALREADY_ATTACHED` (`details: { existingKind, requestedKind }`) ;
+    **aucun `paymentProposal`** ;
+  - `GET …/documents` : **tableau nu** (arbitrage A6, pas de `{ items }`) de `VatReturnDocument` = `{ id, kind,
+    originalFilename, mimeType, sizeBytes, sha256, uploadedAt, uploadedBy: { id, username }, xmlMatchesSnapshot }`
+    (`xmlMatchesSnapshot` `null` hors `xml_sent`) trié par le serveur ;
   - `GET …/documents/{docId}` : octets, `Content-Disposition` avec `filename*`, `410 VAT_RETURN_DOCUMENT_GONE`,
     `404 VAT_RETURN_DOCUMENT_NOT_FOUND` ;
   - codes `VAT_DOCUMENT_TOO_LARGE` (`413`), `VAT_DOCUMENT_INVALID_TYPE` (`400`, `details.detected`),
     `VAT_RETURN_NOT_FILED` (`409`), `VAT_RETURN_NOT_FOUND` (`404`) ;
-  - constante `VAT_DOCUMENT_MAX_BYTES` = 10 Mio, déclarée `[pub[(crate)]] const VAT_DOCUMENT_MAX_BYTES: <entier> =
-    10 * 1024 * 1024;` une seule fois dans une source Rust lisible par la garde (AC-8) — la fiche 84-6a (AC-2) la
-    nomme sans en fixer le fichier ni la forme : à reprendre (rapport P2) ; la réponse du `POST` (pièce sous
-    `document` ou à plat, place de `xmlMatchesSnapshot`) n'y est pas fixée non plus : T0 adapte les types ;
+  - constante `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` (10 Mio), déclarée une seule
+    fois dans `crates/kesh-api/src/routes/vat_return_documents.rs` (fixé par 84-6a), lue par la garde (AC-8) ;
   - messages d'erreur serveur dans les quatre locales (l'écran les affiche tels quels).
 - **84-3a / 84-1** — le détail `GET /api/v1/vat-returns/{id}` porte `status` et `version` ; les trois tables de 84-1
   sont dans `TABLES_TO_TRUNCATE`. **Aucun montant attendu ni champ de paiement n'est attendu** (C-0-11).
 - **84-3b** (écran du dépôt, fiche lue à la validation P2) — dossier `frontend/src/lib/features/vat-returns/`, clés
   `vat-returns-*` (C-3b-1) ; `VatFilingPanel.svelte` et son repère `<!-- 84-6b : pièces -->` dans la lecture seule
-  (AC-8, C-3b-5, D-5) ; sa relecture de la liste puis du décompte après un geste (AC-2), passée au panneau comme
-  `onStale` (84-3b n'expose aucun rappel de ce nom : cette story le branche à sa ligne de montage) ; aucune fonction
-  d'accès exportée (patron en ligne, d'où `canWriteVatReturns`, AC-11) ; l'empreinte abrégée de son AC-8 (C-6b-5) ;
-  aucune aide E2E « décompte déposé » (sa spec dépose par l'écran) ; la sous-section `sec:depot-tva` du manuel.
-- **84-5** (concordance annuelle) — `VatAnnualReconciliation.svelte` (AC-21) : état « concordance déposée »
-  (`annual.filedId`), brouillon de concordance, relecture de `…/annual-reconciliation` (rappel `onStale`) ; section
-  du manuel de la concordance (AC-27). Si 84-5 n'est pas fusionnée au développement : le montage (b) de l'AC-1 et la
+  (AC-8, C-3b-5, D-5) ; les rappels `onUpdated(vatReturn)` et `onStale()` qu'il passe aux panneaux insérés (le
+  panneau des pièces prend `onStale` seul) ; `canWriteVatReturns(role)` exporté de `vat-returns-access.ts`
+  (réemployé, AC-11) ; l'empreinte abrégée de son AC-8, sans fonction exportée (`shortHash` reste dans cette story,
+  C-6b-5) ; l'aide E2E `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (rend l'id) ; la
+  sous-section `sec:depot-tva` du manuel.
+- **84-5** (concordance annuelle) — `VatAnnualReconciliation.svelte` (AC-21) : repère
+  `<!-- 84-6b : pièces (concordance) -->`, état « concordance déposée » (`annual.filedId`, toujours `filed` :
+  C-0-12), brouillon de concordance, relecture de `…/annual-reconciliation` (rappel `onStale`) ; section du manuel
+  « La concordance annuelle », `\label{sec:concordance-tva}` (AC-27), qui renvoie à `sec:pieces-depot-tva`. Si 84-5 n'est pas fusionnée au développement : le montage (b) de l'AC-1 et la
   capture (j) attendent (arrêt partiel signalé au Dev Agent Record).
 - **84-4a / 84-4b** — statuts `reopened` et `superseded` ; 84-4b (D-3, D-7) montre le panneau à la lecture d'une
-  version passée par la même vue, sans le modifier ; sa spec `vat-return-correction.spec.ts` (AC-20) dépose par l'API
-  (source de l'aide E2E extraite, T6).
+  version passée par la même vue, sans le modifier.
 - **Epic 83** — 83-2b (page `/vat`) ; 83-5b (le XML de l'instantané servi, pour l'E2E 4 via `GET …/xml` de 84-3a).
   Aucune autre attente.
 
@@ -413,21 +427,20 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
 
 - Neufs : `frontend/src/lib/features/vat-returns/{VatReturnDocumentsPanel.svelte, vat-return-documents.ts,
   vat-return-documents.types.ts, vat-return-documents.api.ts}` et leurs `.test.ts` ;
-  `frontend/tests/e2e/vat-return-documents.spec.ts` ; éventuellement `frontend/tests/e2e/helpers/vat-returns.ts` et
-  `frontend/src/lib/features/vat-returns/vat-returns-access.ts`.
+  `frontend/tests/e2e/vat-return-documents.spec.ts` (aucune aide E2E neuve).
 - Modifiés : `VatFilingPanel.svelte` (84-3b) et `VatAnnualReconciliation.svelte` (84-5), une ligne chacun ;
-  éventuellement `vat-return-correction.spec.ts` (extraction de l'aide, sans autre changement) ;
   `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`,
-  `frontend/src/lib/shared/i18n-keys.test.ts`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (ou le
-  fichier de la section de 84-3b).
+  `frontend/src/lib/shared/i18n-keys.test.ts`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
+  (sous-section `sec:pieces-depot-tva`).
 - Aucun fichier Rust, aucune migration, aucun `CHANGELOG.md`, aucun PDF, `docs/api-external.md` inchangé.
 
 ### References
 
 - Conception finale § 0 (principes), § 6.2, § 12 TVA-4.2 ; `droit-tva.md` § 6 et § 8.
-- Fichier d'epic (noms partagés, ligne 84-6b) ; registre (C-0-3, C-0-5, C-0-10, C-0-11).
+- Fichier d'epic (noms partagés, ligne 84-6b) ; registre (C-0-3, C-0-5, C-0-10, C-0-11, C-0-12) ; table des
+  interfaces de l'harmonisation de l'epic (arbitrage A6).
 - Fiche `84-6a-pieces-serveur.md`, fiche `84-3b-depot-ecran.md` (AC-2, AC-8, AC-13, C-3b-5, D-5), fiche
-  `84-4b-rectificatif-ecran.md` (AC-20 : mise en place E2E ; D-3, D-7), fiche `84-5-concordance-annuelle.md` (AC-21,
+  `84-4b-rectificatif-ecran.md` (D-3, D-7), fiche `84-5-concordance-annuelle.md` (AC-21,
   AC-27).
 - `CLAUDE.md` § « Un appariement automatique propose, il ne crée jamais » (sans objet depuis C-0-11 : plus de
   lecture du PDF), § Recette visuelle, § E2E.
@@ -457,7 +470,9 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   Réversible.
 - **C-6b-5** — Empreinte abrégée à **12 caractères**, entière en infobulle et en libellé accessible — la forme de
   l'empreinte du XML de 84-3b AC-8 ; *(validation P2)* une seule fonction d'abréviation pour le dossier : celle de
-  84-3b si elle l'exporte, sinon `shortHash` de cette story, que 84-3b peut réemployer.
+  84-3b si elle l'exporte, sinon `shortHash` de cette story, que 84-3b peut réemployer. *(Remplacé par
+  l'harmonisation de l'epic : décidé — 84-3b n'exporte aucune abréviation ; `shortHash` vit dans
+  `vat-return-documents.ts` de cette story, forme de 84-3b AC-8 reprise.)*
 - **C-6b-6** — Genre présélectionné : le premier que le décompte n'a pas encore (XML, puis PDF, puis autre).
 - **C-6b-7** *(validation P1)* — **Périmètre réduit par C-0-11** : plus de panneau de paiement, de référence RF, de
   montant confirmé ni de proposition par le PDF ; elles reviennent avec « Comptabiliser et payer ». Motif : décision
@@ -476,7 +491,10 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   objet).
 - **C-6b-11** *(validation P1)* — La garde de la borne de taille **échoue** quand elle ne trouve pas ou ne sait pas
   évaluer la déclaration serveur : une garde qui saute est muette. La forme attendue est écrite aux Dépendances de cette fiche (section 84-6a) ; la fiche 84-6a ne la fixe pas encore
-  (rapport de la validation P2).
+  (rapport de la validation P2). *(Remplacé par l'harmonisation de l'epic : 84-6a fixe
+  `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` dans
+  `crates/kesh-api/src/routes/vat_return_documents.rs` ; la garde lit ce fichier et échoue toujours plutôt que de
+  sauter ; T0 en vérifie la présence.)*
 - **C-6b-12** *(validation P1)* — La taille s'affiche par `formatBackupSize` (unités décimales) : la borne de 10 Mio
   se lit « 10,5 Mo » à l'écran et au manuel (« 10 Mio, soit environ 10,5 Mo »). Alternative : un formateur binaire
   neuf, écarté (DRY, aucun besoin).
@@ -486,7 +504,10 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   Propriétés minimales (`returnId`, `status`, `onStale`) pour que les deux hôtes le montent sans adapter leurs
   données ; `onStale` est la relecture que chaque hôte possède déjà (84-3b n'expose aucun rappel de ce nom).
   Alternative : panneau réservé aux périodes, la concordance sans pièce à l'écran ; écartée (oubli de conservation).
-  Réversible.
+  Réversible. *(Remplacé en partie par l'harmonisation de l'epic : `VatFilingPanel` (84-3b) passe `onUpdated(vatReturn)`
+  et `onStale()` aux panneaux insérés ; le panneau des pièces reçoit `onStale` de l'hôte. Dans
+  `VatAnnualReconciliation` (repère `<!-- 84-6b : pièces (concordance) -->`), `status` = `filed` est câblé à juste
+  titre : une concordance ne se rouvre ni ne se remplace, C-0-12.)*
 - **C-6b-14** *(validation P2)* — La date d'une pièce par `formatSwissDateTime`, le formateur de la date du dépôt de
   84-3b dans le même panneau, plutôt que `formatInstant` de la rédaction d'origine : deux formats de date côte à côte
   divergeraient. Réversible.
@@ -543,3 +564,23 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   (forme et fichier de `VAT_DOCUMENT_MAX_BYTES`, enveloppe de la réponse du `POST`), 84-3b (fonction d'accès et
   abréviation exportées, relecture nommée), 84-5 (repère de montage, renvoi du manuel). Statut laissé `drafted`.
   Rapport : `84-6b-validate-p2.md`.
+- **2026-12-07 — Harmonisation de l'epic (orchestrateur)** — Alignement sur la table des interfaces de
+  l'harmonisation : (1) `VAT_DOCUMENT_MAX_BYTES` lue par la garde Vitest dans
+  `crates/kesh-api/src/routes/vat_return_documents.rs` (`pub(crate) const … : usize = 10 * 1024 * 1024;`, fixé par
+  84-6a) ; le chemin n'est plus une incertitude, T0 le vérifie seulement (AC-8, T0, tests, Dépendances, C-6b-11
+  annoté) ; (2) arbitrage A6 : `POST` → `{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot, warnings }`,
+  `GET …/documents` → tableau nu, `VatReturnDocument.xmlMatchesSnapshot` (`null` hors `xml_sent`), taille `sizeBytes`
+  partout ; les « T0 adapte » retirés (Contexte, AC-3, T0, Dépendances) ; (3) codes complets :
+  `410 VAT_RETURN_DOCUMENT_GONE`, `404 VAT_RETURN_NOT_FOUND` (C-0-10) et `404 VAT_RETURN_DOCUMENT_NOT_FOUND`
+  (Contexte, AC-6, AC-10, AC-12, tests) ; (4) surfaces communes de 84-3b : `canWriteVatReturns(role)` exporté de
+  `vat-returns-access.ts` réemployé, plus de création conditionnelle (AC-11, T3, Project Structure Notes) ;
+  `VatFilingPanel` passe `onUpdated(vatReturn)` et `onStale()` aux panneaux insérés, le panneau reçoit `onStale` de
+  l'hôte (AC-1, AC-10, T4, Dépendances, C-6b-13 annoté) ; `shortHash` décidé dans `vat-return-documents.ts` (T3,
+  C-6b-5 annoté) ; (5) E2E par `fileVatReturnViaApi(ctx, year, period)` de `helpers/vat-form-fixtures.ts` (84-3b),
+  aucune `helpers/vat-returns.ts` ni extraction depuis la spec de 84-4b (E2E, splitting, Dépendances 84-4b, Project
+  Structure Notes, References) ; (6) manuel : sous-section « Les pièces du dépôt », `\label{sec:pieces-depot-tva}`
+  inchangé, 84-6a y écrit les règles et cette story l'écran, renvoi depuis « La concordance annuelle »
+  (`sec:concordance-tva`, 84-5) (AC-14, Dev Notes, Dépendances 84-5) ; (7) concordance : repère
+  `<!-- 84-6b : pièces (concordance) -->` et `status` = `filed` câblé, justifié par C-0-12 (une concordance ne se
+  rouvre ni ne se remplace) (AC-1, T4, Dépendances 84-5). Aucune décision de produit changée ; statut laissé
+  `drafted`.
