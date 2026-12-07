@@ -172,8 +172,11 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
 1. `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`, point « La TVA facturée » (`:49-54`) : ajouter une
    phrase, après « Elle ne s'offre qu'en méthode effective … » (`:53-54`) — « Une TVA facturée déjà saisie qui cesse de
    s'offrir (code sans taux choisi ou proposé, méthode lue non effective) n'est pas envoyée~; l'assistant le dit à la
-   place du champ, et la reprend si le champ revient. » (insécable `~;` comme le reste du fichier ; la parenthèse
-   existante « (vente exonérée ou exportée) » reste, elle vaut pour une vente)
+   place du champ, et la reprend si le champ revient. » (insécable `~;` comme le reste du fichier). La parenthèse
+   existante « (vente exonérée ou exportée) » (`:54`) devient « (par exemple une vente exonérée ou exportée, ou un code
+   hors champ) » : le champ s'offre aux deux genres (`VatAssistant.svelte:528`, sans condition de genre) et, statut non
+   lu, l'assistant offre aussi les codes hors champ (`assistantCodes`, `vat-assistant.ts:204-208`) ; la parenthèse
+   d'aujourd'hui portait le symptôme retiré du texte `…-dropped-code` (§ *Textes*).
 2. `import-bancaire.tex:667` et `:671` dit déjà vrai pour D1 et D2 : **aucun changement** (relu à la fiche ; T0 le
    relit). Seul le `.tex` change ; aucun PDF commité.
 3. Manuels DE, IT, EN : `docs/manual/{de,it,en}/` ne contiennent qu'un `README.md` à `5aef1ff9c` — rien à traduire.
@@ -193,7 +196,8 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
    `VatProposalLine.test.ts`, `vat-assistant.test.ts`, `VatAssistant.test.ts`, `i18n-keys.test.ts`) ; `front.sh 6
    final` (check, lint-i18n-ownership, test:unit, build) ; E2E partiel des deux specs touchées (`e2e.sh 6 final <port>
    provider-vat-review.spec.ts vat-assistant.spec.ts`, port donné par l'orchestrateur) ; nextest ciblée
-   `-p kesh-i18n` (catalogues touchés) **et** `-p kesh-api -E 'binary(textes_coherents)'` (cette garde lit les `.tex` du manuel
+   `-p kesh-i18n` (catalogues touchés) **et** `-p kesh-api --test textes_coherents` (`--test` ne construit que ce
+   binaire, là où un filtre `-E` seul construirait tous ceux de `kesh-api` ; cette garde lit les `.tex` du manuel
    — `textes_coherents.rs:84-86`, `:1629` — et les catalogues : un `.tex` ou un catalogue modifié l'exige), sous
    `mem-guard.sh`, sans le verrou lourd. Aucun Rust de production changé : pas de nextest complète
    exigée par cette story ; la gate-ci et l'E2E complet se font à la fin de l'epic. Ne déclarer que ce qui a tourné,
@@ -210,9 +214,11 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
 | `journal-entries-vat-assistant-invoiced-vat-dropped-code` | TVA facturée saisie non reprise : le code affiché n’a pas de taux ; elle n’est pas envoyée. | Erfasste fakturierte MWST nicht übernommen: Der angezeigte Code hat keinen Satz; sie wird nicht gesendet. | IVA fatturata inserita non ripresa: il codice mostrato non ha aliquota; non è inviata. | Invoiced VAT entered not used: the code shown has no rate; it is not sent. |
 | `journal-entries-vat-assistant-invoiced-vat-dropped-method` | TVA facturée saisie non reprise : à cette date, la TVA n’est pas réglée en méthode effective ; elle n’est pas envoyée. | Erfasste fakturierte MWST nicht übernommen: An diesem Datum ist die MWST nicht auf die effektive Methode eingestellt; sie wird nicht gesendet. | IVA fatturata inserita non ripresa: a questa data l’IVA non è impostata sul metodo effettivo; non è inviata. | Invoiced VAT entered not used: at this date, VAT is not set to the effective method; it is not sent. |
 
-Le texte de la cause « code » ne nomme pas « vente exonérée ou exportée » : l'assistant offre aussi les codes hors champ
-(`assistantCodes`, `vat-assistant.ts:198-210`, filtre sur le seul genre opposé), sans catégorie de taux, et ce texte
-restait faux pour eux.
+Le texte de la cause « code » ne nomme pas « vente exonérée ou exportée » : le champ s'offre aussi à l'achat, et,
+statut non lu, l'assistant offre les codes hors champ, sans catégorie de taux (`assistantCodes`,
+`vat-assistant.ts:198-210` : jamais le genre opposé ; en méthode effective lue, le seul genre exact, `:208`) — ce texte
+restait faux pour eux. Même raison pour la parenthèse du manuel (AC-5.1) et pour celle du commentaire de
+`invoicedVatOffered` (`vat-assistant.ts:238`), à aligner quand T3 la réécrit sur `invoicedVatHiddenCause`.
 
 Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax-notice*`, `provider-vat-rate-missing*`,
 `journal-entries-vat-assistant-invoiced-vat*` de chaque catalogue) : T0 aligne un terme qui diffèrerait d'une sœur
@@ -227,7 +233,7 @@ Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax
 - [ ] T3 — AC-3 : `invoicedVatHiddenCause` (et `invoicedVatOffered` réécrite sur elle) ; avis dans `VatAssistant.svelte` ;
       tests.
 - [ ] T4 — AC-4 : quatre catalogues ; `sitesTotal` recompté par la garde ; lint.
-- [ ] T5 — AC-5 : phrase du manuel FR (`.tex` seul).
+- [ ] T5 — AC-5 : phrase et parenthèse du manuel FR (`.tex` seul).
 - [ ] T6 — AC-6 : E2E (règle simulée, avis de l'assistant si possible) ; captures ; gates ; Dev Agent Record ; ajouter
       `82-6-solde.md` à la liste des fiches du registre (`epic-82-choix-autonomes.md`, § *Choix des stories*).
 
@@ -239,8 +245,8 @@ Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax
 - **D1, forme et non statut** : la décision « sans code » vient de la forme (`vatLineForm`, `:107-114`), jumelle de la
   fonction d'envoi ; ne pas la recalculer à partir de `explicitChoiceRequired` seul (un code choisi rend la forme
   `proposed` et l'avis « sera refusée » redevient vrai).
-- **D2, une condition** : poser par exemple `const sansInvite = !offert;` pour les textes de la forme
-  `proposal-unchosen`, et garder `nonOffert` (liste lue, code absent) pour l'avis « non offert ; rechargez » et la ligne
+- **D2, une condition** : poser par exemple `const sansInvite = !offert;` pour les **lignes** de la forme
+  `proposal-unchosen` (l'avis de l'impôt préalable est à trois branches, AC-2.2), et garder `nonOffert` (liste lue, code absent) pour l'avis « non offert ; rechargez » et la ligne
   « TVA : nom (CODE) » de la forme `proposed`. Les clés de ligne `-not-offered` portent un nom plus étroit que leur
   usage : commentaire au site (C-82-6-2).
 - **D3, une règle** : `invoicedVatOffered` et `invoicedVatHiddenCause` ne doivent pas diverger — la première s'écrit sur
@@ -262,7 +268,7 @@ Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax
 
 *Correction.* **Revue des prestataires et rapprochement** : pour un achat dont la TVA déductible est seulement proposée,
 l'avis d'un taux absent ou d'un compte d'impôt préalable non désigné dit désormais que l'achat s'écrit sans code TVA
-(il n'annonçait à tort un refus) ; pendant le chargement de la liste des codes, la revue n'invite plus à choisir un code
+(il annonçait à tort un refus) ; pendant le chargement de la liste des codes, la revue n'invite plus à choisir un code
 qui n'est pas encore offert. **Assistant TVA** : une TVA facturée déjà saisie que le code affiché ou la méthode de la
 date ne lit pas n'est plus masquée sans un mot — l'assistant dit qu'elle n'est pas reprise.
 
@@ -338,3 +344,22 @@ Aucune.
   issues, aucune note de limite provisoire, noms et chemins personnels. Axes non exercés : exécution des tests et des
   gates ; relecture des traductions par un locuteur ; PDF du manuel ; Epic 88 (aucune dépendance). Statut `drafted` :
   des MEDIUM ont été rendus, une passe de plus s'impose.
+- 2026-12-07 — **Validation P3** (passe ciblée, une lentille : chasseur de régressions, sur la seule remédiation de P2,
+  `bb109f026` ; rapport hors dépôt `82-6-validate-p3.md`). Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  4 LOW**, origine : la remédiation de P2 (M1, L1, L2) et la fiche d'origine (L3, L4). (M1) AC-5.1 gardait la parenthèse
+  du manuel « (vente exonérée ou exportée) », « elle vaut pour une vente » : faux, le champ s'offre aux deux genres
+  (`VatAssistant.svelte:528`) et, statut non lu, aux codes hors champ (`vat-assistant.ts:204-208`) — c'est le symptôme
+  que M2 de P2 retirait du texte `…-dropped-code` ; la parenthèse devient « (par exemple une vente exonérée ou exportée,
+  ou un code hors champ) », T5 suit. (L1) la note sous § *Textes* disait que `assistantCodes` filtre « sur le seul genre
+  opposé » : en méthode effective lue, le seul genre exact (`:208`) ; précisé, et le commentaire de `invoicedVatOffered`
+  (`vat-assistant.ts:238`, même parenthèse) à aligner en T3. (L2) AC-6.3 : `-E 'binary(textes_coherents)'` construisait
+  tous les binaires de test de `kesh-api` : `--test textes_coherents`. (L3) Dev Notes D2 : `sansInvite` vaut pour les
+  **lignes**, l'avis est à trois branches (AC-2.2). (L4) notes de version : « il n'annonçait à tort » → « il annonçait à
+  tort ». Vérifié sans écart au code : `ProviderReviewPage.svelte:261` (définition) et `:683` (passage),
+  `ReconciliationProposals.svelte:907`, `VatProposalLine.test.ts:199-208`, `textes_coherents.rs:84-86` et `:1629`
+  (manuel lu assemblé, chapitres compris, `:60-63`), catalogues lus (`:172`, `:537-540`), `vat-assistant.ts:198-210`,
+  ordre des avis en forme `proposal-unchosen` (`vat-proposal.ts:320-331` : avis du statut en tête, quel que soit
+  `nonOffert`, d'où le cas « absent de la liste lue » de l'AC-1.4, qui rougit sans le correctif), insécable `~;` du
+  `.tex`. Aucun ancien nom de code, aucune note de limite provisoire. Axes non exercés : exécution des tests et gates ;
+  relecture des traductions par un locuteur ; existence, au jeu de démonstration, d'un code hors champ sans catégorie
+  (le type `VatCodeKind` l'admet, `vat-codes.types.ts:9`). Statut `drafted` : un MEDIUM rendu, une passe de plus.
