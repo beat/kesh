@@ -467,8 +467,14 @@ export function raisonSansProposition(reason: string): string {
 
 /** Cause de gel → `[suffixe de clé, repli français]` : le remède que l'écran ajoute au fait. */
 export const VAT_RECODING_REMEDY_LABELS: Record<string, [string, string]> = {
-	FISCAL_YEAR_CLOSED: ['fiscal-year-closed', 'Rouvrez l’exercice pour recoder cette écriture.'],
-	LATER_FISCAL_YEAR_CLOSED: ['later-fiscal-year-closed', 'Rouvrez l’exercice postérieur pour recoder cette écriture.'],
+	FISCAL_YEAR_CLOSED: [
+		'fiscal-year-closed',
+		'Pour recoder cette écriture, un administrateur doit rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.',
+	],
+	LATER_FISCAL_YEAR_CLOSED: [
+		'later-fiscal-year-closed',
+		'Pour recoder cette écriture, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
+	],
 	ACCOUNT_FROZEN_FULL: ['account-frozen-full', 'Levez le gel du compte pour la recoder.'],
 };
 
