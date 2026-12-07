@@ -199,7 +199,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 		await saisir(ctx, {
 			entryDate: `${prec}-05-10`,
 			journal: 'Ventes',
-			description: `Vente E2E ${k}`,
+			description: 'Vente de marchandises',
 			lines: [
 				{ accountId: tresorerie.id, debit: '1081.00', credit: '0.00' },
 				{ accountId: produit.id, debit: '0.00', credit: '1000.00', vat: vat(vente.id, 'base') },
@@ -209,7 +209,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 		await saisir(ctx, {
 			entryDate: `${prec}-05-20`,
 			journal: 'Ventes',
-			description: `Diminution E2E ${k}`,
+			description: 'Rabais accordé sur une vente',
 			lines: [
 				{ accountId: produit.id, debit: '100.00', credit: '0.00', vat: vat(diminution.id, 'base') },
 				{ accountId: tvaDue.id, debit: '8.10', credit: '0.00', vat: vat(diminution.id, 'tax') },
@@ -219,7 +219,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 		await saisir(ctx, {
 			entryDate: `${prec}-06-05`,
 			journal: 'Achats',
-			description: `Achat E2E ${k}`,
+			description: 'Achat de marchandises',
 			lines: [
 				{ accountId: charge.id, debit: '200.00', credit: '0.00', vat: vat(achat.id, 'base') },
 				{ accountId: prealable.id, debit: '16.20', credit: '0.00', vat: vat(achat.id, 'tax') },
@@ -230,7 +230,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 		venteHors = await saisir(ctx, {
 			entryDate: `${prec}-01-15`,
 			journal: 'Ventes',
-			description: `Vente hors inscription E2E ${k}`,
+			description: 'Vente avant l’inscription au registre',
 			lines: [
 				{ accountId: tresorerie.id, debit: '108.10', credit: '0.00' },
 				{ accountId: produit.id, debit: '0.00', credit: '100.00', vat: vat(vente.id, 'base') },
