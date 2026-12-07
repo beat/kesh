@@ -260,13 +260,16 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.locator(`[id="${prefixe}-listbox"]`)).toHaveCount(0);
 		await expect(page.getByTestId('vat-codes-dialog')).toBeVisible();
 
-		// Genre vente : les mêmes IPI*, sous « Autres codes… », dépliées d'office.
+		// Genre vente : les mêmes IPI*, sous « Autres codes… », dépliées d'office ; et, depuis la
+		// Story 83-4a, les acquisitions de la famille « investissements » (chiffre de déduction 405).
 		await page.getByTestId('vat-codes-field-kind').selectOption('sale');
 		await champ.click();
 		await champ.fill('405');
 		await expect(page.getByTestId(`${prefixe}-others`)).toBeVisible();
-		await expect(options).toHaveCount(3);
-		expect(await testIds()).toEqual(['IPI', 'IPIHEB', 'IPIRED'].map((c) => `${prefixe}-option-${c}`));
+		await expect(options).toHaveCount(5);
+		expect(await testIds()).toEqual(
+			['IPI', 'IPIHEB', 'IPIRED', 'APSETRI', 'APSETRIRED'].map((c) => `${prefixe}-option-${c}`),
+		);
 		await page.screenshot({ path: capturePath(testInfo, '81-1d-03-autres-codes-deplies') });
 
 		// Échap ferme la liste, puis le dialogue ; rien n'est enregistré.
