@@ -587,3 +587,29 @@ async fn un_ancien_nom_d_une_autre_forme_reste_intact(pool: MySqlPool) {
     );
     assert!(avant.0.0 && avant.1.0, "les deux restent actifs");
 }
+
+/// Story 83-4a (AC-14, revue de code P1, L2) — le retrait est borné à la
+/// société qui s'installe : le même ancien code d'une autre société reste actif,
+/// chiffre et version intacts.
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_retrait_ne_touche_pas_une_autre_societe(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    let b = societe(&pool, "B").await;
+    taux_2024(&pool, a).await;
+    taux_2024(&pool, b).await;
+    let chez_a = code_sql(&pool, a, "APSETR", "acquisition", None, Some("normal")).await;
+    let chez_b = code_sql(&pool, b, "APSETR", "acquisition", None, Some("normal")).await;
+    let avant_b = etat(&pool, chez_b).await;
+    let (_, _, version_a) = etat(&pool, chez_a).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(r.codes_retired, vec!["APSETR".to_string()]);
+    assert_eq!(etat(&pool, chez_a).await, (false, Some(400), version_a + 1));
+    assert_eq!(etat(&pool, chez_b).await, avant_b);
+    assert!(
+        avant_b.0 && avant_b.1.is_none(),
+        "l'autre société : actif, sans chiffre"
+    );
+}

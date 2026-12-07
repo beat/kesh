@@ -646,6 +646,20 @@ inutilisés).*
 - **C-4a-13** (développement de 83-4a) — La part non déductible groupe les lignes par (écriture, groupe, **code**) et non
   par (écriture, groupe) seul : un groupe à deux codes (refusé à la saisie, rang 9, possible par SQL) ne mélange pas deux
   parts déductibles. Réversible.
+- **C-4a-14** (revue de code P1 de 83-4a, décision du décideur TVA sur Q-4a-1, 2026-12-07) — Le formulaire **signale
+  sans bloquer** une TVA au taux d'une autre période : neuvième code `VAT_FORM_RATE_OF_OTHER_PERIOD`
+  (`est_bloquant() == false`), rendu par `ventes_anciennes_des_groupes` sans rien changer aux chiffres (décision L5
+  inchangée), avec `lineId` (première ligne `tax` du groupe), `category`, `date`, `expected` (taux de la date) et
+  `found` (taux trouvé). Déclencheurs, sur un groupe de vente `CH` d'une ligne de la période et d'un jour inscrit, dont
+  la TVA ne correspond pas au taux de la date (même tolérance que L5) : base **au crédit** et TVA à un **taux
+  antérieur** de la catégorie (porté ou non par la version du formulaire) ; ou, quel que soit le sens, TVA au **taux
+  qui suit** la date (« ou l'inverse »). La **contre-passation** est exemptée : `LigneCodeeLue.est_contre_passation`,
+  lu de `journal_entries.reverses_entry_id IS NOT NULL` par `lignes_codees_suisses` (une colonne de plus, aucune
+  migration). **Interprétation** : la diminution, au débit, d'une vente ancienne à son taux n'est pas avertie (Q-1-8 :
+  c'est le taux juste) ; seule la vente au crédit l'est pour l'ancien taux. Alternatives écartées : avertir aussi la
+  diminution (bruit sur une écriture juste) ; reconnaître la contre-passation par le libellé ou par
+  `lettering_origin = 'reversal'` (fragile, ou propre au lettrage). Réversible (un code de la liste fermée, sans effet
+  sur les chiffres ni le XML).
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 
@@ -656,6 +670,8 @@ inutilisés).*
   distingue pas une contre-passation d'une vente fausse (il ne lit pas la provenance d'une écriture). Faut-il un
   avertissement non bloquant pour un groupe au crédit routé au chiffre ancien ? Suivi : non (la concordance, 83-3a, ne
   voit pas d'écart puisque la TVA correspond à un taux ; l'écran montre le chiffre). Non bloquante.
+  **Tranchée le 2026-12-07 par le décideur TVA** : signaler sans bloquer, contre-passation exemptée ; appliquée à la
+  revue de code P1 de 83-4a (C-4a-14).
 - **Q-4a-2** (développement de 83-4a) — Le test e2e de la concordance de l'AC-7 (`vat_concordance_e2e.rs`) ne peut s'écrire
   ici : le fichier naît avec 83-3a, développée après 83-4a (ordre C-0-9). Suivi : reporté à 83-3a (à ajouter aux reprises
   croisées) ; l'extraction des unités ne change pas `avertissements_du_groupe` (tests de 81-4b inchangés et verts), et

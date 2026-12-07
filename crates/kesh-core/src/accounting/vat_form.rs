@@ -440,6 +440,11 @@ pub struct LigneCodeeLue {
     pub credit: Decimal,
     /// Base déclarée (CHF, positive) d'une ligne de TVA sans base dans l'écriture.
     pub vat_base_amount: Option<Decimal>,
+    /// L'écriture contre-passe une autre écriture (`journal_entries.reverses_entry_id`
+    /// renseigné) : elle reprend à dessein le taux de l'écriture qu'elle annule,
+    /// et n'est donc jamais avertie pour un taux d'une autre période (Story 83-4a,
+    /// décision Q-4a-1, C-4a-14).
+    pub est_contre_passation: bool,
 }
 
 /// Ce que le décompte lit d'un code : [`CodeLu`] (genre, juridiction, catégorie,
@@ -570,6 +575,13 @@ pub enum CodeAvertissementFormulaire {
     /// Story 83-4a (AC-5) — chiffre de correction de l'impôt préalable (410, 415,
     /// 420) négatif sur la période.
     CorrectionNegative,
+    /// Story 83-4a (décision Q-4a-1, C-4a-14) — la TVA d'un groupe de vente
+    /// correspond au taux d'une **autre période** que celle de sa date : une vente
+    /// (base au crédit) datée d'après un changement de taux, à l'ancien taux ; ou
+    /// une ligne datée d'avant un changement, au nouveau taux. La contre-passation
+    /// n'est jamais avertie ; la diminution d'une vente ancienne à son taux non plus
+    /// (Q-1-8).
+    RateOfOtherPeriod,
 }
 
 /// Code `VAT_FORM_FOREIGN_LINE_IGNORED`.
@@ -588,10 +600,12 @@ pub const VAT_FORM_LINE_OUTSIDE_REGISTRATION: &str = "VAT_FORM_LINE_OUTSIDE_REGI
 pub const VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT: &str = "VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT";
 /// Code `VAT_FORM_CORRECTION_NEGATIVE` (Story 83-4a).
 pub const VAT_FORM_CORRECTION_NEGATIVE: &str = "VAT_FORM_CORRECTION_NEGATIVE";
+/// Code `VAT_FORM_RATE_OF_OTHER_PERIOD` (Story 83-4a, Q-4a-1).
+pub const VAT_FORM_RATE_OF_OTHER_PERIOD: &str = "VAT_FORM_RATE_OF_OTHER_PERIOD";
 
 impl CodeAvertissementFormulaire {
-    /// Les huit codes, dans l'ordre de déclaration.
-    pub const ALL: [CodeAvertissementFormulaire; 8] = [
+    /// Les neuf codes, dans l'ordre de déclaration.
+    pub const ALL: [CodeAvertissementFormulaire; 9] = [
         Self::ForeignLineIgnored,
         Self::DeclaredBaseIgnored,
         Self::BoxUnresolved,
@@ -600,6 +614,7 @@ impl CodeAvertissementFormulaire {
         Self::LineOutsideRegistration,
         Self::NonDeductibleNotSplit,
         Self::CorrectionNegative,
+        Self::RateOfOtherPeriod,
     ];
 
     /// La constante du code (représentation JSON).
@@ -613,6 +628,7 @@ impl CodeAvertissementFormulaire {
             Self::LineOutsideRegistration => VAT_FORM_LINE_OUTSIDE_REGISTRATION,
             Self::NonDeductibleNotSplit => VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT,
             Self::CorrectionNegative => VAT_FORM_CORRECTION_NEGATIVE,
+            Self::RateOfOtherPeriod => VAT_FORM_RATE_OF_OTHER_PERIOD,
         }
     }
 
@@ -621,11 +637,13 @@ impl CodeAvertissementFormulaire {
     pub fn est_bloquant(&self) -> bool {
         match self {
             // Story 83-4a (AC-6) : les deux avertissements des corrections et de la
-            // part non déductible n'empêchent rien (C-4-10).
+            // part non déductible n'empêchent rien (C-4-10) ; celui du taux d'une
+            // autre période non plus (la ligne est comptée, Q-4a-1).
             Self::ForeignLineIgnored
             | Self::DeclaredBaseIgnored
             | Self::NonDeductibleNotSplit
-            | Self::CorrectionNegative => false,
+            | Self::CorrectionNegative
+            | Self::RateOfOtherPeriod => false,
             Self::BoxUnresolved
             | Self::RateMissingAtDate
             | Self::TaxOnUntaxedCode
@@ -939,7 +957,10 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
         .map(|l| (l.entry_id, l.vat_group))
         .collect();
 
-    let ventes_anciennes = ventes_anciennes_des_groupes(e);
+    let TauxDesGroupes {
+        anciens: ventes_anciennes,
+        avertissements: taux_d_une_autre_periode,
+    } = ventes_anciennes_des_groupes(e);
 
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
@@ -1072,6 +1093,8 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
     let corrections = corrections_des_lignes(&lines);
     let (non_deductible, avertissements) = parts_non_deductibles(e);
     warnings.extend(avertissements);
+    // Story 83-4a (Q-4a-1, C-4a-14) : taux d'une autre période, non bloquant.
+    warnings.extend(taux_d_une_autre_periode);
     let supplies_per_rate = lignes_par_taux(ventes);
     let acquisitions = lignes_par_taux(acquisitions);
     let acquisition_base = acquisitions.iter().map(|a| a.base).sum();
@@ -1481,8 +1504,19 @@ struct Groupe {
 /// tolérance) ; le taux de la date est testé d'abord et l'emporte. L'effet est de
 /// quelques centimes (`diminution_a_petite_base_le_taux_du_jour_l_emporte`).
 ///
+/// **Avertissement du taux d'une autre période** (décision Q-4a-1, C-4a-14) : la
+/// même comparaison rend aussi, sans rien changer au chiffre, un
+/// [`CodeAvertissementFormulaire::RateOfOtherPeriod`] non bloquant pour un groupe
+/// d'une ligne de la période et d'un jour inscrit dont la TVA ne correspond pas au
+/// taux de la date mais (même tolérance) à un **taux antérieur** quand la base est
+/// au crédit (une vente), ou à un **taux postérieur** quel que soit le sens. Jamais
+/// pour une contre-passation ([`LigneCodeeLue::est_contre_passation`], qui reprend
+/// à dessein le taux de l'écriture annulée) ; jamais pour une diminution au taux
+/// ancien (Q-1-8). L'avertissement nomme la première ligne `tax` du groupe, sa
+/// catégorie, sa date, le taux de la date (`expected`) et le taux trouvé (`found`).
+///
 /// [`VersionDesChiffres::porte_la_vente_ancienne`]: crate::accounting::vat_chiffres::VersionDesChiffres::porte_la_vente_ancienne
-fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u16, Decimal)> {
+fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> TauxDesGroupes {
     #[derive(Default)]
     struct Sommes {
         date: Option<NaiveDate>,
@@ -1492,6 +1526,8 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u1
         declaree: Decimal,
         lignes_declarees: usize,
         impot: Decimal,
+        premiere_tva: Option<i64>,
+        contre_passation: bool,
     }
     let mut groupes: BTreeMap<(i64, i16), Sommes> = BTreeMap::new();
     for l in &e.lignes {
@@ -1517,11 +1553,13 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u1
         let s = groupes.entry((l.entry_id, l.vat_group)).or_default();
         s.date = Some(l.entry_date);
         s.categorie = Some(categorie);
+        s.contre_passation |= l.est_contre_passation;
         let net = l.credit - l.debit;
         if l.vat_role == VatLineRole::Base {
             s.base += net;
             s.lignes_de_base += 1;
         } else {
+            s.premiere_tva.get_or_insert(l.line_id);
             s.impot += net;
             if let Some(b) = l.vat_base_amount {
                 s.declaree += if l.credit > l.debit { b } else { -b };
@@ -1529,7 +1567,7 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u1
             }
         }
     }
-    let mut sortie = HashMap::new();
+    let mut sortie = TauxDesGroupes::default();
     for (cle, s) in groupes {
         let (Some(date), Some(categorie)) = (s.date, s.categorie) else {
             continue;
@@ -1558,12 +1596,8 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u1
         let correspond = |taux: Decimal| {
             (tva_attendue(base.abs(), taux, None) - s.impot * sens).abs() <= tolerance
         };
-        if e.taux
-            .get(&(categorie.clone(), date))
-            .copied()
-            .flatten()
-            .is_some_and(correspond)
-        {
+        let taux_de_la_date = e.taux.get(&(categorie.clone(), date)).copied().flatten();
+        if taux_de_la_date.is_some_and(correspond) {
             continue;
         }
         let mut anciens: Vec<&TauxHistorique> = e
@@ -1572,16 +1606,53 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u1
             .filter(|h| h.categorie == categorie && h.au.is_some_and(|au| au < date))
             .collect();
         anciens.sort_by_key(|h| Reverse(h.du));
-        let trouve = anciens.into_iter().find_map(|h| {
+        let trouve = anciens.iter().find_map(|h| {
             let chiffre = version_a_la_date(h.au?)?.chiffre_de_vente(&categorie)?;
             (version.porte_la_vente_ancienne(chiffre) && correspond(h.taux))
                 .then_some((chiffre, h.taux))
         });
         if let Some(t) = trouve {
-            sortie.insert(cle, t);
+            sortie.anciens.insert(cle, t);
+        }
+        // Q-4a-1 (C-4a-14) : avertir, sans rien changer au chiffre.
+        let comptee = date >= e.periode.du
+            && date <= e.periode.au
+            && inscription_a_la_date(&e.inscriptions, date).is_some();
+        if !comptee || s.contre_passation {
+            continue;
+        }
+        let ancien = (base > Decimal::ZERO)
+            .then(|| anciens.iter().find(|h| correspond(h.taux)))
+            .flatten()
+            .map(|h| h.taux);
+        let posterieur = || {
+            e.historique_des_taux
+                .iter()
+                .filter(|h| h.categorie == categorie && h.du > date)
+                .min_by_key(|h| h.du)
+                .filter(|h| correspond(h.taux))
+                .map(|h| h.taux)
+        };
+        if let Some(trouve) = ancien.or_else(posterieur) {
+            sortie.avertissements.push(AvertissementFormulaire {
+                line_id: s.premiere_tva,
+                category: Some(categorie),
+                date: Some(date),
+                expected: taux_de_la_date.map(crate::types::format_two_decimals),
+                found: Some(crate::types::format_two_decimals(trouve)),
+                ..AvertissementFormulaire::nouveau(CodeAvertissementFormulaire::RateOfOtherPeriod)
+            });
         }
     }
     sortie
+}
+
+/// Ce que [`ventes_anciennes_des_groupes`] rend : le chiffre et le taux anciens
+/// des groupes qui en relèvent, et les avertissements du taux d'une autre période.
+#[derive(Debug, Default)]
+struct TauxDesGroupes {
+    anciens: HashMap<(i64, i16), (u16, Decimal)>,
+    avertissements: Vec<AvertissementFormulaire>,
 }
 
 /// Ce qu'apporte une ligne `CH` d'un jour inscrit, de rôle `base` ou `tax`

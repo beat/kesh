@@ -627,6 +627,12 @@ non l'écran du décompte (83-2b) ; aucune garde de 83-2b ne la lit.
   chiffre de sa déduction (un `formBox` 383 est refusé, `FormBoxNotAllowed`) ; `atDate.formBox` reste le chiffre de
   la dette. `GET /api/v1/vat-codes/proposal` rend `acquisitionCodeId` ; `POST /api/v1/vat-codes/swiss-set` rend
   `codesRetired`.
+- **Modifié** — Au formulaire de TVA, une vente dont la TVA correspond à un **ancien taux** va au chiffre de l'ancien
+  taux (302, 312, 342), qu'elle soit au crédit (vente) ou au débit (diminution), et non au chiffre du taux de la date.
+- **Ajouté** — Le formulaire de TVA **signale, sans bloquer**, une vente datée d'après un changement de taux mais
+  saisie à l'ancien taux, et une ligne datée d'avant un changement mais saisie au nouveau taux
+  (`VAT_FORM_RATE_OF_OTHER_PERIOD`). Une contre-passation n'est jamais signalée : elle reprend à dessein le taux de
+  l'écriture qu'elle annule ; la diminution d'une vente ancienne à son taux non plus.
 - **À savoir** — Une installation qui portait les anciens codes `APSETR` ou `APSETRRED` (versions de développement)
   les voit désactivés par *Installer le jeu suisse*, leurs écritures intactes et déduites au 400 comme avant.
 
@@ -785,6 +791,18 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-83/e834a/` (hors dépôt) : `t8-roug
 - Une édition de `vat_lines_tests.rs` (deux insertions de champ, T8) a été faite par un court script Python au lieu
   de l'outil d'édition — contenu identique à ce que l'outil aurait produit ; toutes les autres éditions par l'outil.
 - `codesRetired` n'est pas affiché à l'écran (C-4a-9) ; `acquisitionCodeId` facultatif dans le type TS (C-4a-10).
+- **Décision L5 (C-4a-12, Q-4a-1) : écart à l'AC-11, hors des attentes qu'elle liste** — la règle des ventes à l'ancien
+  taux (`ventes_anciennes_des_groupes`) compare désormais la TVA à la base **dans le sens de la base** : une vente au
+  crédit dont la TVA correspond à un ancien taux va au chiffre de l'ancien taux (302, 312, 342), comme une diminution, et
+  non au chiffre du taux de la date. L'attente de 83-1a `diminution_au_chiffre_de_la_date_sinon` en est changée. Écrit
+  ici à la revue de code P1 (M1). Q-4a-1, remontée au décideur TVA sous le principe 5 de la conception (« avertir sur
+  le discutable »), est tranchée le 2026-12-07 : le formulaire **signale sans bloquer**
+  (`VAT_FORM_RATE_OF_OTHER_PERIOD`, contre-passation exemptée, C-4a-14), appliqué à la revue de code P1.
+- **Q-4a-1 appliquée à la revue de code P1, hors des AC écrites** : neuvième code d'avertissement
+  `VAT_FORM_RATE_OF_OTHER_PERIOD` (non bloquant), lu par `ventes_anciennes_des_groupes` sans rien changer aux
+  chiffres ; `LigneCodeeLue.est_contre_passation` (de `journal_entries.reverses_entry_id`, lu par
+  `lignes_codees_suisses`) ; titre `vat-form-warning-rate-of-other-period` aux quatre catalogues. 83-2b (écran du
+  formulaire, non développée) doit compter **neuf** entrées à `VAT_FORM_WARNING_LABELS`, non huit (reprise croisée).
 
 **Gates réellement exécutés** (serveur dev2, place 1) :
 
@@ -972,3 +990,30 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-83/e834a/` (hors dépôt) : `t8-roug
   ciblée par paquet de T8 à T11 non jouée (file du verrou partagé), remplacée par les runs `kesh-core` et clippy ;
   détail au Dev Agent Record. Choix C-4a-6 à C-4a-13, questions Q-4a-1, Q-4a-2. Gates : nextest complète 7938/7939
   (l'échec, un décompte du jeu, corrigé ; binaire rejoué 18/18), Vitest 7415/7415, E2E partiel 10/10. Statut `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle B, lecture seule ; rapport
+  `kesh-gate-logs/epic-tva/epic-83/83-4a-review-p1.md`) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW**. Prémisses relues au
+  code, toutes justes. Corrigés : **M1** (décision L5 hors des AC sans texte pour le lecteur) — écart au Dev Agent
+  Record, note de version, phrase au guide d'API (section du formulaire) et ligne des limites du contrôle des factures
+  (`api-external.md:737`) ; **M2** (famille en tête du sélecteur sans test) — trois tests Vitest du formulaire
+  d'écriture (`JournalEntryForm.vat.test.ts` : APSETRM en tête sans sélection ; ordre reçu sans proposition ; famille
+  oubliée au changement de compte) et une étape de `journal-entry-vat-codes.spec.ts` avec la capture
+  `05b-famille-d-acquisition-en-tete` ; **L1** (famille de l'ancien compte gardée) — remise à `null` en tête
+  d'`afterAccountChange` ; **L2** — `le_retrait_ne_touche_pas_une_autre_societe` ; **L4** — `montant_des_cotes`, seule
+  écriture de `|Σ (débit − crédit)|`, réemployée par `montant` et `unites_de_comparaison` (`parts_non_deductibles`
+  garde son `net` signé, qui n'est pas un montant absolu) ; **L5** — « ou à un chiffre hors règle » au guide ;
+  **L6** — ligne `tax` `DE` non scindée dans l'e2e de l'AC-8 (vraie sonde) et `invariant_des_corrections` dans l'e2e de
+  l'AC-11. **L7** (édition par script) : noté ; même écart à cette remédiation, déclaré : le test de dépôt
+  `la_lecture_marque_les_lignes_d_une_contre_passation` a été ajouté en fin de `vat_form_repository.rs` par une
+  redirection du shell (ajout pur, aucun remplacement), toutes les autres éditions par l'outil. **L3** (ancien code
+  383 de 81-1a proposé comme famille) : hors périmètre, déjà en issue. Rejeté : aucun.
+  **Décision Q-4a-1 du décideur TVA (2026-12-07), appliquée ici** (C-4a-14) : neuvième code non bloquant
+  `VAT_FORM_RATE_OF_OTHER_PERIOD` (vente au crédit datée d'après un changement à l'ancien taux, ou ligne datée d'avant
+  un changement au nouveau taux), sans effet sur les chiffres ; contre-passation exemptée par
+  `LigneCodeeLue.est_contre_passation` (de `journal_entries.reverses_entry_id`, une colonne lue de plus par
+  `lignes_codees_suisses`, aucune migration) ; diminution à l'ancien taux non avertie (Q-1-8). Tests :
+  `vente_a_l_ancien_taux_signalee_sans_bloquer` (TVA-0005 tenue), `taux_d_une_autre_periode_ni_diminution_ni_taux_du_jour`,
+  `vente_au_nouveau_taux_avant_le_changement_signalee`, contre-passation marquée dans
+  `contre_passation_d_une_diminution_ancienne_au_chiffre_ancien`, codes à neuf, e2e HTTP
+  `la_vente_a_l_ancien_taux_signalee_la_contre_passation_non`, dépôt `la_lecture_marque_les_lignes_d_une_contre_passation` ;
+  titres aux quatre catalogues (G33 (c)), guide d'API, note de version ; reprise croisée pour 83-2b (neuf entrées).
+  Gates : voir l'entrée suivante.

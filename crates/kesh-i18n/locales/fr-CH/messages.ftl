@@ -5398,5 +5398,7 @@ vat-form-warning-line-outside-registration = Ligne de TVA d’un jour non inscri
 # titres sans variable des deux avertissements des corrections de l’impôt préalable.
 vat-form-warning-non-deductible-not-split = Impôt préalable déduit au-delà de la part déductible
 vat-form-warning-correction-negative = Chiffre de correction de l’impôt préalable négatif
+# Story 83-4a (décision Q-4a-1) — TVA au taux d’une autre période que la date de la ligne.
+vat-form-warning-rate-of-other-period = TVA au taux d’une autre période que la date de l’écriture
 vat-codes-form-box-acquisition = { $box } aujourd’hui, déduction au { $deduction }
 vat-codes-form-box-acquisition-by-rate = chiffre déduit du taux à la date, déduction au { $deduction }

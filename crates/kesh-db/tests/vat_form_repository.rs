@@ -841,3 +841,32 @@ fn un_chiffre_fixe_inconvertible_est_un_invariant() {
     ));
     assert!(matches!(vat_lines::code_lu(&c), Err(DbError::Invariant(_))));
 }
+
+/// Story 83-4a (Q-4a-1, C-4a-14) — la lecture marque les lignes d'une
+/// contre-passation (`reverses_entry_id` de l'écriture renseigné), et elles
+/// seules.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_lecture_marque_les_lignes_d_une_contre_passation(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code(
+        &pool,
+        s.company_id,
+        ("V", "CH"),
+        "sale",
+        None,
+        Some("normal"),
+    )
+    .await;
+    let (annulee, b1, t1) = vente(&pool, &s, x, 1, d(2025, 5, 2)).await;
+    let (contre, b2, t2) = vente(&pool, &s, x, 2, d(2025, 5, 3)).await;
+    sqlx::query("UPDATE journal_entries SET reverses_entry_id = ? WHERE id = ?")
+        .bind(annulee)
+        .bind(contre)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let lues = lire(&pool, s.company_id, d(2025, 5, 1), d(2025, 5, 31)).await;
+    assert_eq!(ids(&lues), vec![b1, t1, b2, t2]);
+    let marquees: Vec<bool> = lues.iter().map(|l| l.est_contre_passation).collect();
+    assert_eq!(marquees, vec![false, false, true, true]);
+}

@@ -5317,5 +5317,7 @@ vat-form-warning-line-outside-registration = VAT line on a day not registered
 # titles without variables of the two warnings on input-tax corrections.
 vat-form-warning-non-deductible-not-split = Input tax deducted beyond the deductible share
 vat-form-warning-correction-negative = Input-tax correction box negative
+# Story 83-4a (decision Q-4a-1) — VAT at the rate of another period than the line's date.
+vat-form-warning-rate-of-other-period = VAT at the rate of a period other than the entry date
 vat-codes-form-box-acquisition = { $box } today, deduction in box { $deduction }
 vat-codes-form-box-acquisition-by-rate = box derived from the rate at the date, deduction in box { $deduction }

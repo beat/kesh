@@ -1265,6 +1265,8 @@ fn codes_d_avertissement_dans_les_deux_sens_et_bloquants() {
         // Story 83-4a (AC-6) : deux codes neufs, non bloquants.
         (VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT, false),
         (VAT_FORM_CORRECTION_NEGATIVE, false),
+        // Story 83-4a (Q-4a-1, C-4a-14) : taux d'une autre période, non bloquant.
+        (VAT_FORM_RATE_OF_OTHER_PERIOD, false),
     ];
     assert_eq!(CodeAvertissementFormulaire::ALL.len(), attendus.len());
     for (code, (s, bloquant)) in CodeAvertissementFormulaire::ALL.iter().zip(attendus) {
@@ -2754,6 +2756,7 @@ fn les_chiffres_ne_dependent_pas_de_la_part_deductible() {
 /// Décision L5 du décideur TVA (2026-12-06) — « le chiffre suit le taux
 /// réellement appliqué » : la contre-passation en 2024 d'une diminution de 2023
 /// (base au crédit, TVA à 7,7 %) va au chiffre et au taux anciens, comme au débit.
+/// Story 83-4a (Q-4a-1, C-4a-14) : une contre-passation n'est pas avertie.
 #[test]
 fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
     let jour = d(2024, 3, 1);
@@ -2761,8 +2764,16 @@ fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
         an_2024(),
         vec![c(1, Sale, None, Some("normal"))],
         vec![
-            base(1, 1, jour, 1, dec!(0), dec!(1000)),
-            tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+            contre_passee(base(1, 1, jour, 1, dec!(0), dec!(1000))),
+            contre_passee(tax(
+                2,
+                1,
+                jour,
+                1,
+                dec!(0),
+                dec!(77),
+                AccountRole::VatPayable,
+            )),
         ],
     );
     let ancien = chiffre_du_code(Sale, None, Some("normal"), d(2023, 6, 1)).unwrap();
@@ -2791,4 +2802,111 @@ fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
         par_taux(&f.supplies_per_rate, du_jour),
         vec![(dec!(8.1), dec!(1000), dec!(81))]
     );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+}
+
+/// Marque une ligne de fixture comme ligne d'une contre-passation.
+fn contre_passee(mut l: LigneCodeeLue) -> LigneCodeeLue {
+    l.est_contre_passation = true;
+    l
+}
+
+/// Story 83-4a, décision Q-4a-1 (C-4a-14) — une **vente** de 2024 au crédit dont
+/// la TVA est à l'ancien taux (7,7 %), sans être une contre-passation : le chiffre
+/// suit le taux appliqué (décision L5, inchangé), et le formulaire le **signale**
+/// sans bloquer (première ligne `tax`, catégorie, date, taux de la date et taux
+/// trouvé). TVA-0005 tient.
+#[test]
+fn vente_a_l_ancien_taux_signalee_sans_bloquer() {
+    let jour = d(2024, 3, 1);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(0), dec!(1000)),
+            tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+        ],
+    );
+    let ancien = chiffre_du_code(Sale, None, Some("normal"), d(2023, 6, 1)).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, ancien),
+        vec![(dec!(7.7), dec!(1000), dec!(77))]
+    );
+    assert_eq!(
+        ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE),
+        dec!(1000),
+        "TVA-0005"
+    );
+    let bases: Decimal = f.supplies_per_rate.iter().map(|l| l.base).sum();
+    assert_eq!(ch(&f, 299), bases, "TVA-0005");
+    assert_eq!(f.warnings.len(), 1, "{:?}", f.warnings);
+    let w = &f.warnings[0];
+    assert_eq!(w.code, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert!(!w.blocking);
+    assert_eq!(w.line_id, Some(2));
+    assert_eq!(w.category.as_deref(), Some("normal"));
+    assert_eq!(w.date, Some(jour));
+    assert_eq!(w.expected.as_deref(), Some("8.10"));
+    assert_eq!(w.found.as_deref(), Some("7.70"));
+}
+
+/// Q-4a-1 : la diminution, en 2024, d'une vente de 2023 à son taux (base au débit,
+/// Q-1-8) n'est pas avertie ; une vente au taux de la date non plus ; une ligne
+/// hors de la période non plus.
+#[test]
+fn taux_d_une_autre_periode_ni_diminution_ni_taux_du_jour() {
+    let jour = d(2024, 3, 1);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(1000), dec!(0)),
+            tax(2, 1, jour, 1, dec!(77), dec!(0), AccountRole::VatPayable),
+            base(3, 2, jour, 1, dec!(0), dec!(1000)),
+            tax(4, 2, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+        ],
+    );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+    let f = calcul(
+        pc(d(2024, 1, 1), d(2024, 2, 28)),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(0), dec!(1000)),
+            tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+        ],
+    );
+    assert!(avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty());
+}
+
+/// Q-4a-1, « ou l'inverse » : une vente datée de 2023 (avant le changement) dont la
+/// TVA est au nouveau taux (8,1 %) est signalée sans bloquer ; elle garde le chiffre
+/// et le taux de sa date. Une contre-passation au même taux ne l'est pas.
+#[test]
+fn vente_au_nouveau_taux_avant_le_changement_signalee() {
+    let jour = d(2023, 11, 15);
+    let an_2023 = pc(d(2023, 1, 1), d(2023, 12, 31));
+    let lignes = vec![
+        base(1, 1, jour, 1, dec!(0), dec!(1000)),
+        tax(2, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+    ];
+    let f = calcul(
+        an_2023,
+        vec![c(1, Sale, None, Some("normal"))],
+        lignes.clone(),
+    );
+    let w = avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert_eq!(w.len(), 1, "{:?}", f.warnings);
+    assert_eq!(w[0].expected.as_deref(), Some("7.70"));
+    assert_eq!(w[0].found.as_deref(), Some("8.10"));
+    let du_jour = chiffre_du_code(Sale, None, Some("normal"), jour).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, du_jour),
+        vec![(dec!(7.7), dec!(1000), dec!(81))]
+    );
+    let f = calcul(
+        an_2023,
+        vec![c(1, Sale, None, Some("normal"))],
+        lignes.into_iter().map(contre_passee).collect(),
+    );
+    assert!(avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty());
 }

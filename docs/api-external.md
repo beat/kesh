@@ -734,7 +734,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 - **Avoir** : il reprend les taux de la facture créditée et les juge **à la date de cette facture**, non à la sienne (un avoir de 2024 sur une facture de 2023 à 7,7 % est accepté) ; il est refusé si l'un d'eux n'y était pas en vigueur, ou a été **désactivé** depuis la validation. `basis = "invoiceDate"`, `date` = date de la facture. La réactivation d'un taux ne se fait que par `PUT /vat-rates/{id}` avec `active: true`, route d'**administration** (un Administrateur en session ; une clé d'API reçoit `403 API_KEY_ADMIN_FORBIDDEN`), qui **remplace le taux en entier** : renvoyez son `label`, son `validTo` et sa `version` actuels, lus par `GET /vat-rates?history=true` — un `validTo` omis rend le taux valide sans fin. Elle est refusée (`400 VALIDATION_ERROR`, chevauchement) si un autre taux actif de la catégorie couvre déjà la période du taux.
 - **Article** : un taux **non échu au jour** (horloge de Zurich) — actif, `validTo` absente ou postérieure à aujourd'hui ; un taux futur est admis —, le prédicat de `GET /vat-rates` sans paramètre ; contrôlé à chaque enregistrement, même pour un changement de nom. `basis = "today"`, `date` = aujourd'hui.
 - `rates` : les taux refusés, en chaînes d'au moins deux décimales, sans arrondi (`"8.10"`, `"8.101"`), en ordre croissant.
-- **Limites** : les factures fournisseur et l'assistant d'achat ne sont pas contrôlés côté serveur (à venir avec les documents codés). Le taux se juge à la **date de la facture** : une prestation effectuée avant un changement de taux et facturée après ne peut pas porter l'ancien taux. L'abandon de créance (`POST /invoices/{id}/write-off`) ne contrôle pas les taux.
+- **Limites** : les factures fournisseur et l'assistant d'achat ne sont pas contrôlés côté serveur (à venir avec les documents codés). Le taux se juge à la **date de la facture** : une prestation effectuée avant un changement de taux et facturée après ne peut pas porter l'ancien taux (limite du contrôle de la facture : une *écriture* saisie à l'ancien taux, elle, est admise et va au chiffre de l'ancien taux au formulaire de TVA, qui la signale sans bloquer). L'abandon de créance (`POST /invoices/{id}/write-off`) ne contrôle pas les taux.
 
 ### Dévalider une facture — `POST /api/v1/invoices/{id}/unvalidate`
 
@@ -1976,8 +1976,18 @@ chaque chiffre, si bien que le décompte se reproduit depuis le grand livre. Les
 montants sont des chaînes décimales en CHF. Un avertissement `blocking` signale
 une ligne (ou le solde) que le formulaire ne compte pas. Le côté impôt préalable
 d'une acquisition va au **chiffre de déduction de son code** (`formBox` 400 ou 405 ;
-400 pour un code de développement antérieur sans chiffre), sa dette au chiffre de
-l'impôt sur les acquisitions de la date (*Story 83-4a*).
+400 pour un code de développement antérieur sans chiffre, ou à un chiffre hors
+règle), sa dette au chiffre de l'impôt sur les acquisitions de la date (*Story
+83-4a*). Une vente dont la TVA correspond à un **ancien taux**, au crédit comme au
+débit (diminution), va au chiffre de l'ancien taux (302, 312, 342), non au chiffre
+du taux de la date. Le formulaire le **signale sans bloquer** par
+`VAT_FORM_RATE_OF_OTHER_PERIOD` (`lineId` : la première ligne de TVA du groupe,
+`category`, `date`, `expected` : le taux de la date, `found` : le taux trouvé)
+quand une vente (base au crédit) datée d'après un changement de taux porte une TVA
+à l'ancien taux, ou quand une ligne datée d'avant un changement porte une TVA au
+nouveau taux (elle garde alors le chiffre et le taux de sa date). Une
+**contre-passation** n'est jamais signalée : elle reprend à dessein le taux de
+l'écriture qu'elle annule ; la diminution d'une vente ancienne à son taux non plus.
 
 **Corrections et part non déductible** (*Story 83-4a*, information **sans effet
 sur les chiffres**, toujours présentes, listes vides comprises) :

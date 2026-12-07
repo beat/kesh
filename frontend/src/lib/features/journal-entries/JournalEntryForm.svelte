@@ -585,6 +585,8 @@
 
 	/** Le compte de la ligne a changé : rôle re-dérivé (groupe gardé), puis proposition (AC-3, AC-7). */
 	function afterAccountChange(index: number) {
+		// La famille d'acquisition est celle du compte précédent : jamais gardée (83-4a, revue P1).
+		famillesAcquisition[uidOf(index)] = null;
 		if (lines[index]?.vat?.codeId != null) lines = rederiveRole(lines, index, accounts);
 		requestProposal(index);
 	}

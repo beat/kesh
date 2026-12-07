@@ -5311,5 +5311,7 @@ vat-form-warning-line-outside-registration = MWST-Zeile eines nicht eingetragene
 # Titel ohne Variable der zwei Warnungen zu den Korrekturen der Vorsteuer.
 vat-form-warning-non-deductible-not-split = Vorsteuer über den abziehbaren Anteil hinaus abgezogen
 vat-form-warning-correction-negative = Ziffer der Vorsteuerkorrektur negativ
+# Story 83-4a (Entscheid Q-4a-1) — MWST zum Satz einer anderen Periode als das Datum der Zeile.
+vat-form-warning-rate-of-other-period = MWST zum Satz einer anderen Periode als das Buchungsdatum
 vat-codes-form-box-acquisition = heute { $box }, Abzug in Ziffer { $deduction }
 vat-codes-form-box-acquisition-by-rate = aus dem Satz zum Datum abgeleitet, Abzug in Ziffer { $deduction }

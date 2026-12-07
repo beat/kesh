@@ -442,9 +442,16 @@ pub fn controle_tva_requis<'a>(
 
 /// Le montant d'une ligne, ou d'un ensemble de lignes : `|Σ (débit − crédit)|`.
 fn montant<'a>(lignes: impl IntoIterator<Item = &'a LigneACoder>) -> Decimal {
-    lignes
+    montant_des_cotes(lignes.into_iter().map(|l| (l.debit, l.credit)))
+}
+
+/// `|Σ (débit − crédit)|` de couples (débit, crédit) : **seule écriture** du
+/// calcul du montant, que [`montant`] et [`unites_de_comparaison`] réemploient
+/// (Story 83-4a, revue de code P1, L4).
+fn montant_des_cotes(cotes: impl IntoIterator<Item = (Decimal, Decimal)>) -> Decimal {
+    cotes
         .into_iter()
-        .map(|l| l.debit - l.credit)
+        .map(|(debit, credit)| debit - credit)
         .sum::<Decimal>()
         .abs()
 }
@@ -731,11 +738,7 @@ pub struct UniteDeComparaison {
 /// Un groupe sans ligne `tax` n'a aucune unité (chaque appelant le traite).
 pub fn unites_de_comparaison(lignes: &[LigneDeComparaison]) -> Vec<UniteDeComparaison> {
     let bases: Vec<&LigneDeComparaison> = lignes.iter().filter(|l| !l.est_impot).collect();
-    let base_des_lignes = bases
-        .iter()
-        .map(|l| l.debit - l.credit)
-        .sum::<Decimal>()
-        .abs();
+    let base_des_lignes = montant_des_cotes(bases.iter().map(|l| (l.debit, l.credit)));
     let mut unites = Vec::new();
     for (i, l) in lignes.iter().enumerate() {
         if let (true, Some(base)) = (l.est_impot, l.base_declaree) {

@@ -250,6 +250,7 @@ pub fn ligne_de_fixture(
         debit,
         credit,
         vat_base_amount: None,
+        est_contre_passation: false,
     }
 }
 

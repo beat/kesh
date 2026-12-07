@@ -5312,5 +5312,7 @@ vat-form-warning-line-outside-registration = Riga IVA di un giorno non iscritto 
 # titoli senza variabile dei due avvisi delle correzioni dell'imposta precedente.
 vat-form-warning-non-deductible-not-split = Imposta precedente dedotta oltre la quota deducibile
 vat-form-warning-correction-negative = Cifra di correzione dell’imposta precedente negativa
+# Story 83-4a (decisione Q-4a-1) — IVA all’aliquota di un altro periodo rispetto alla data della riga.
+vat-form-warning-rate-of-other-period = IVA all’aliquota di un periodo diverso dalla data della registrazione
 vat-codes-form-box-acquisition = { $box } oggi, deduzione alla cifra { $deduction }
 vat-codes-form-box-acquisition-by-rate = cifra dedotta dall'aliquota alla data, deduzione alla cifra { $deduction }

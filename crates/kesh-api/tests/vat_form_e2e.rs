@@ -1324,6 +1324,78 @@ async fn la_diminution_d_une_vente_ancienne_au_chiffre_ancien(pool: MySqlPool) {
     );
 }
 
+/// Story 83-4a, décision Q-4a-1 (C-4a-14) — par HTTP : une vente de 2024 dont la
+/// TVA est à l'ancien taux (posée par SQL) est signalée par
+/// `VAT_FORM_RATE_OF_OTHER_PERIOD`, non bloquant, sur sa ligne `tax` ; la
+/// contre-passation en 2024 d'une diminution de 2023 (base au crédit, même taux
+/// ancien, `reverses_entry_id` posé par `reverse`) ne l'est pas. Les deux vont au
+/// chiffre ancien (décision L5) et TVA-0005 tient.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_vente_a_l_ancien_taux_signalee_la_contre_passation_non(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    let a = c.seeded.accounts.clone();
+    taux_2018_2023(&pool, cid).await;
+    inscrire(
+        &pool,
+        cid,
+        d(2020, 1, 1),
+        &[effective_trimestrielle(2023), effective_trimestrielle(2024)],
+    )
+    .await;
+    let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    // Diminution de 2023 au débit, à son taux, puis contre-passée en 2024.
+    let diminution = saisir(
+        &c,
+        ecriture(
+            "2023-11-10",
+            "diminution 2023",
+            json!([
+                { "accountId": a["3000"], "debit": "100.00", "credit": "0", "vat": vat(normal, "base", 1) },
+                { "accountId": c.tva_due, "debit": "7.70", "credit": "0", "vat": vat(normal, "tax", 1) },
+                { "accountId": a["1100"], "debit": "0", "credit": "107.70" },
+            ]),
+        ),
+    )
+    .await;
+    let contre = journal_entries::reverse(
+        &pool,
+        cid,
+        diminution,
+        Acteur::utilisateur(c.seeded.admin_user_id),
+        d(2024, 2, 10),
+    )
+    .await
+    .expect("contre-passation");
+    // Vente de 2024 saisie à tort à 7,7 %.
+    let fausse = poser_sql(
+        &c,
+        d(2024, 2, 12),
+        &[
+            (a["1100"], "200.00", "0", None),
+            (a["3000"], "0", "200.00", Some((normal, "base", 1))),
+            (c.tva_due, "0", "15.40", Some((normal, "tax", 1))),
+        ],
+    )
+    .await;
+    let f = formulaire(&c, 2024, 1).await;
+    invariants(&f);
+    let w = avertissements_de(&f, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert_eq!(w.len(), 1, "{f}");
+    assert_eq!(w[0]["lineId"], json!(fausse[2]));
+    assert_eq!(w[0]["blocking"], json!(false));
+    assert_eq!(w[0]["category"], json!("normal"));
+    assert_eq!(w[0]["expected"], json!("8.10"));
+    assert_eq!(w[0]["found"], json!("7.70"));
+    assert_ne!(w[0]["lineId"], json!(ligne_tax(&f, contre.entry.id)));
+    let ancien = chiffre_de_vente(d(2023, 11, 10), "normal");
+    assert_eq!(
+        par_taux(&f, "suppliesPerRate"),
+        vec![(ancien, dec!(7.7), dec!(300), dec!(23.1))]
+    );
+    assert_eq!(chiffre(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE), dec!(300));
+}
+
 /// Deux acquisitions de catégories `normal` et `reduced` : deux lignes au
 /// chiffre des acquisitions, et `merge_acquisitions` en voit deux taux.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1824,7 +1896,11 @@ async fn corrections_et_part_non_deductible_par_http(pool: MySqlPool) {
         d(2025, 5, 20),
         &[
             (a["4000"], "500.00", "0", Some((de, "base", 1))),
-            (a["2000"], "0", "500.00", None),
+            // Une ligne `tax` `DE` non scindée (8,1 % de 500 déduits en entier sur
+            // un code à 50 %) : si le code `DE` fuyait, elle lèverait
+            // `NON_DEDUCTIBLE_NOT_SPLIT` ; sonde de la revue de code P1 (L6).
+            (c.impot_prealable, "40.50", "0", Some((de, "tax", 1))),
+            (a["2000"], "0", "540.50", None),
         ],
     )
     .await;
@@ -1968,6 +2044,7 @@ async fn une_acquisition_au_chiffre_de_deduction_de_son_code(pool: MySqlPool) {
     let x = famille["id"].as_i64().unwrap();
     saisir(&c, acquisition(&c, "2025-05-02", x, "8.10")).await;
     let f = formulaire(&c, 2025, 2).await;
+    invariant_des_corrections(&f);
     assert_eq!(chiffre(&f, CHIFFRE_PREALABLE_INVESTISSEMENTS), dec!(8.10));
     assert_eq!(chiffre(&f, CHIFFRE_PREALABLE_CHARGES), dec!(0));
     let dette = chiffre_d_acquisition(d(2025, 5, 2));
