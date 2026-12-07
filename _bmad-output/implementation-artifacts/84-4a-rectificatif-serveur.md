@@ -103,7 +103,7 @@ N, la dernière déposée »).
 
 **AC-4 — L'effet de la réouverture.** Dans **une** transaction : `status` `filed → reopened`, `reopened_at` (instant de
 l'horloge de l'application, jamais l'heure système, **lu dans la transaction, après la prise des verrous de l'AC-13** et
-non à l'entrée de la requête, C-4a-16), `reopened_by` (utilisateur), `reopen_reason` (motif trimé), `version + 1` ;
+non à l'entrée de la requête, C-4a-16 ; si la concordance de l'année est déjà déposée et que cet instant ne lui est pas strictement postérieur, `reopened_at` est porté à son `filed_at` + 1 ms, même règle), `reopened_by` (utilisateur), `reopen_reason` (motif trimé), `version + 1` ;
 **rien d'autre** ne change dans la ligne ni dans ses `vat_return_lines` et `vat_return_documents` (un décompte déposé ne
 se réécrit jamais : figures, `xml_sha256`, `filed_at`, `filed_by` intacts — test qui compare la ligne avant et après,
 colonne par colonne, hors `status`, `reopened_at`, `reopened_by`, `reopen_reason`, `version` et la colonne technique
@@ -182,8 +182,8 @@ ne gèle rien. Conséquences, chacune testée de bout en bout (`kesh-api/tests`)
    déposé tant que la période est rouverte, et **avec** elle après le dépôt du rectificatif ;
 5. **concordance annuelle déposée** (C-0-12, 84-2 Q-2-5) : T1 rouvert après elle → une ligne codée datée du T1 et le
    recodage d'une ligne du T1 passent (la concordance ne gèle pas les dates d'une période rouverte après son dépôt,
-   `reopened_at > filed_at`, 84-2, C-0-16 ; **l'horloge injectable des tests avance d'au moins une milliseconde** entre
-   le dépôt de la concordance et la réouverture, sans quoi l'égalité des instants fait échouer la comparaison stricte) ; une ligne codée
+   `reopened_at > filed_at`, 84-2, C-0-16 ; **test de la borne (C-4a-16) : l'horloge injectable est figée sur le `filed_at`
+   de la concordance** ; la réouverture reçoit `filed_at` + 1 ms, jamais l'égalité) ; une ligne codée
    datée du T2 (période non rouverte) reste refusée ; une écriture comptée par la seule concordance **et datée du T2**
    reste refusée (`409 VAT_RETURN_FROZEN`) ; après le dépôt du rectificatif du T1, une ligne codée datée du T1 est de
    nouveau refusée (`409 VAT_PERIOD_FILED`, par le rectificatif déposé).
@@ -727,6 +727,12 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   C-0-16 écarte). Option retenue : l'instant se lit dans la transaction, après `lock_for_update_in_tx`. Alternative :
   borne `>=` côté 84-2 ; écartée (égalité des instants : une période regelée avant la réouverture ne se distinguerait
   plus). Réversible avant le développement. Pour 84-2 et 84-5 : aucune action, hors du test d'horloge (AC-7 (5)).
+  *Validation P5 (MEDIUM) : l'ordre des verrous ne garantit pas l'ordre des instants au millième près. La sentinelle est
+  rendue au commit de la concordance ; une réouverture qui lit l'horloge dans la même milliseconde que ce `filed_at`
+  aurait un `reopened_at` égal, non strictement postérieur, et resterait gelée. Borne ajoutée à l'AC-4 : si la
+  concordance de l'année est déjà déposée (lue dans la transaction, sentinelle tenue) et que l'instant lu ne lui est pas
+  strictement postérieur, `reopened_at = filed_at + 1 ms`. Une réouverture antérieure au dépôt n'est pas touchée (elle
+  est regelée, C-0-16). Test : horloge figée sur le `filed_at` (AC-4, AC-7 (5)).*
 - **Q-4a-1 — Annuler une réouverture sans déposer.** La conception ne prévoit aucun geste qui regèle une période
   rouverte sans nouveau dépôt ; un Administrateur qui rouvre par erreur laisse la période dégelée jusqu'au dépôt d'un
   rectificatif. Proposition : un geste « annuler la réouverture » (Administrateur, motif), permis seulement si
@@ -883,3 +889,12 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   `admin_pat_denied_e2e.rs:46/112/825`, `vat_form.rs:109`, `model.rs:69`, `fiscal_years.rs:549-579`, `securite.tex:70`,
   `rapports-comptables.tex:521`). Incohérences d'autres fiches : voir le rapport. Statut : `drafted` (deux MEDIUM
   rendus : une passe de plus est requise, § Review Iteration Rule).
+- 2026-12-07 — **Validation P5 (ciblée sur la P4)** — passe ciblée, modèle C : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW**
+  au-dessus de LOW. MEDIUM : la borne `reopened_at > filed_at` (AC-4, AC-7 (5), C-4a-16) est posée comme invariant
+  absolu, alors que la sentinelle est rendue au commit de la concordance et que l'horloge n'a qu'une précision de la
+  milliseconde (DATETIME(3)) : une réouverture dans la même milliseconde aurait `reopened_at = filed_at`, non strictement
+  postérieur, et resterait gelée. Remédié : borne `filed_at + 1 ms` lue dans la transaction (AC-4), test à horloge figée
+  sur le `filed_at` (AC-4, AC-7 (5)), C-4a-16 annoté. Les autres remédiations de la P4 ont été relues au code et aux
+  fiches (`creer_brouillon_in_tx` 84-3a L217-222 rend des `AppError` ; `C-0-14`, `A12` dans `interfaces-partagees.md`
+  L140 ; `84-2` L149 et L760) : justes, sans défaut introduit. Incohérences d'autres fiches signalées au rapport, non
+  remédiées ici. Statut : `drafted` (un MEDIUM rendu : une passe de plus est requise, § Review Iteration Rule).
