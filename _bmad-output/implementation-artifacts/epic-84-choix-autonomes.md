@@ -152,6 +152,23 @@ produit sont écrites à part, et le développement suit la proposition de la co
   lecture verrouillante après la sentinelle ; un seul ordre, tenu en un seul endroit.
 - **C-1-23** (84-1, validation P1) — La sauvegarde lit les fichiers des pièces dès cette story (`read_referenced_files`,
   `ParsedBackup::referenced_files`, garde de l'inventaire clos) ; 84-6a l'accepte (AC-18).
+- **C-1-24** (84-1, développement) — `RefusDecompte::NonCorrigeable { status, kind, revision }` porte des `Option` :
+  une correction sans version remplacée (`supersedes_id` absent) n'a ni statut, ni genre, ni révision à dire ; le
+  bras générique rend alors `details` à `null`. Les noms de la table des interfaces sont tenus ; 84-4a, qui part
+  toujours d'une version rouverte, lit `Some(…)`. Réversible avant la fusion.
+- **C-1-25** (84-1, développement) — `formulaire_de_l_instantane` est **infaillible** : les codes d'avertissement (et
+  toutes les énumérations de l'instantané) sont contrôlés à la **lecture** de l'instantané
+  (`InstantaneDecompte::depuis_json`, `VatReturnRecord::instantane`), un code inconnu y est une erreur
+  (`ErreurInstantane::Lecture`, `DbError::Invariant`), jamais un défaut. `CodeAvertissementFormulaire` a désormais un
+  `FromStr` (Epic 83) : il est employé, `vat_form.rs` n'est pas modifié.
+- **C-1-26** (84-1, développement) — Les trois appels de `year_has_filed_period` des routes des réglages passent à la
+  forme sur connexion `year_has_filed_period_on` (C-3-31, préventif : le corps lit désormais la base).
+- **C-1-27** (84-1, développement) — Gardes d'inventaire de `journal_entries_modification.rs` : la clé
+  `vat_returns.settlement_entry_id` est triée comme « déclarée, jamais écrite dans l'Epic 84 » (C-0-3) ; la story
+  « Comptabiliser et payer » devra la classer dans `DocumentKind` / `document_owners` quand elle l'écrira. Les
+  colonnes `vat_return_lines.journal_entry_id` / `journal_entry_line_id` sont déclarées sans clé (instantané par
+  valeur, C-1-2 ; le gel est de 84-2). La sauvegarde ne lit `vat_return_documents` que si la table est à
+  l'inventaire lu (sauvegarde d'avant mise à jour d'une base antérieure).
 
 **84-2 — gel des décomptes déposés** (`84-2-gel-decomptes-deposes.md`)
 

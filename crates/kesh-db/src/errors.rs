@@ -1715,6 +1715,16 @@ pub enum DbError {
     #[error("Recodage refusé ({})", .0.code())]
     VatRecodingRefused(RefusRecodage),
 
+    /// Un refus de règle d'un décompte de TVA (Story 84-1, C-1-17) : création
+    /// d'un brouillon, suppression, dépôt, réouverture. Le refus typé porte son
+    /// code stable (`RefusDecompte::as_str`) et ses données ; jamais
+    /// [`DbError::IllegalStateTransition`], dont le `Display` est log-only.
+    /// Mappé vers HTTP **409** par le bras générique `vat_return_db_refusal`
+    /// de `kesh-api` ; les routes démêlent avant lui ceux dont leur fiche fixe
+    /// le corps.
+    #[error("Décompte de TVA refusé ({})", .0.as_str())]
+    VatReturnRefused(kesh_core::accounting::vat_returns::RefusDecompte),
+
     /// Un code de devise hors de la liste ISO 4217 embarquée (Story 37-1,
     /// AC-4). Mappé vers HTTP **400** `CURRENCY_UNKNOWN`, `details: { value }`.
     #[error("Devise inconnue : {value:?}")]
@@ -3380,6 +3390,7 @@ impl DbError {
             Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
             Self::VatLineRefused(refus) => refus.code.as_str(),
             Self::VatRecodingRefused(refus) => refus.code(),
+            Self::VatReturnRefused(refus) => refus.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
             Self::RateUnavailable { .. } => "RATE_UNAVAILABLE",
             Self::AccountCurrencyLocked => "ACCOUNT_CURRENCY_LOCKED",
