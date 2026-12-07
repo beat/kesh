@@ -2221,6 +2221,55 @@ pub(crate) fn vat_recoding_db_refusal(
     })
 }
 
+/// Story 84-1 (AC-7, C-1-17) — statut, code, message et `details` **de base**
+/// d'un refus de décompte de TVA ([`DbError::VatReturnRefused`]) ; `None` pour
+/// toute autre variante. **Une** table : `409`, `code` = `refus.as_str()`,
+/// `details` tirés des données du refus (`existingId`, `status`, `kind`,
+/// `revision`, en camelCase), message par la clé existante `error-illegal-state`.
+/// Les routes (84-3a, 84-4a) démêlent avant ce bras les refus dont leur fiche
+/// fixe le message et les `details` complémentaires.
+pub(crate) fn vat_return_db_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_core::accounting::vat_returns::RefusDecompte as R;
+    let DbError::VatReturnRefused(r) = e else {
+        return None;
+    };
+    let details = match r {
+        R::GenreIncompatible | R::PeriodeDifferente | R::MotifRequis => serde_json::json!({}),
+        R::DejaDepose {
+            existing_id,
+            status,
+            revision,
+        } => serde_json::json!({
+            "existingId": existing_id,
+            "status": status.as_str(),
+            "revision": revision,
+        }),
+        R::NonCorrigeable {
+            status,
+            kind,
+            revision,
+        } => serde_json::json!({
+            "status": status.map(|s| s.as_str()),
+            "kind": kind.map(|k| k.as_str()),
+            "revision": revision,
+        }),
+        R::BrouillonExistant { existing_id } => serde_json::json!({ "existingId": existing_id }),
+        R::Immuable { status } => serde_json::json!({ "status": status.as_str() }),
+        R::NonRouvrable { status, kind } => serde_json::json!({
+            "status": status.as_str(),
+            "kind": kind.as_str(),
+        }),
+    };
+    Some((
+        StatusCode::CONFLICT,
+        r.as_str(),
+        t("error-illegal-state", "Transition d'état interdite"),
+        details,
+    ))
+}
+
 /// Story 82-3b (AC-4, C-82-3b-6) — les `details` d'un **élément refusé** du lot
 /// de recodage, pris à la **même** source que la réponse d'erreur unitaire de
 /// chaque code : aucune table recopiée. `None` pour un refus sans `details`
@@ -7967,6 +8016,13 @@ impl IntoResponse for AppError {
                         .expect("vat_recoding_db_refusal couvre VatRecodingRefused");
                     coded_response(status, code, message, details)
                 }
+                // Story 84-1 (AC-7, C-1-17) — le bras générique des refus d'un
+                // décompte de TVA : une table, `vat_return_db_refusal`.
+                e @ DbError::VatReturnRefused(_) => {
+                    let (status, code, message, details) = vat_return_db_refusal(&e)
+                        .expect("vat_return_db_refusal couvre VatReturnRefused");
+                    coded_response(status, code, message, details)
+                }
                 // Story 43-6 (#823, #1167) — une facture réglée dans un groupe :
                 // son écriture porte aussi la banque et les autres factures.
                 // Le message vient d'ici ; l'écran l'affiche tel quel.
@@ -8983,6 +9039,88 @@ mod tests {
         let bytes = body.collect().await.expect("body collect").to_bytes();
         let json: serde_json::Value = serde_json::from_slice(&bytes).expect("body should be JSON");
         (parts.status, json)
+    }
+
+    /// Story 84-1 (AC-7) — le bras générique de `DbError::VatReturnRefused` :
+    /// `409`, le code du refus et ses `details` de base, par refus.
+    #[tokio::test]
+    async fn vat_return_refused_rend_409_le_code_et_les_details() {
+        use kesh_core::accounting::vat_returns::{
+            RefusDecompte as R, VatReturnKind as K, VatReturnStatus as S,
+        };
+        let cas: Vec<(R, &str, serde_json::Value)> = vec![
+            (
+                R::GenreIncompatible,
+                "VAT_RETURN_KIND_MISMATCH",
+                serde_json::json!({}),
+            ),
+            (
+                R::DejaDepose {
+                    existing_id: 12,
+                    status: S::Filed,
+                    revision: 2,
+                },
+                "VAT_RETURN_ALREADY_FILED",
+                serde_json::json!({ "existingId": 12, "status": "filed", "revision": 2 }),
+            ),
+            (
+                R::NonCorrigeable {
+                    status: Some(S::Filed),
+                    kind: Some(K::Initial),
+                    revision: Some(1),
+                },
+                "VAT_RETURN_NOT_CORRECTABLE",
+                serde_json::json!({ "status": "filed", "kind": "initial", "revision": 1 }),
+            ),
+            (
+                R::NonCorrigeable {
+                    status: None,
+                    kind: None,
+                    revision: None,
+                },
+                "VAT_RETURN_NOT_CORRECTABLE",
+                serde_json::json!({ "status": null, "kind": null, "revision": null }),
+            ),
+            (
+                R::PeriodeDifferente,
+                "VAT_RETURN_PERIOD_MISMATCH",
+                serde_json::json!({}),
+            ),
+            (
+                R::BrouillonExistant { existing_id: 5 },
+                "VAT_RETURN_DRAFT_EXISTS",
+                serde_json::json!({ "existingId": 5 }),
+            ),
+            (
+                R::Immuable {
+                    status: S::Superseded,
+                },
+                "VAT_RETURN_IMMUTABLE",
+                serde_json::json!({ "status": "superseded" }),
+            ),
+            (
+                R::NonRouvrable {
+                    status: S::Filed,
+                    kind: K::Annual,
+                },
+                "VAT_RETURN_NOT_REOPENABLE",
+                serde_json::json!({ "status": "filed", "kind": "annual" }),
+            ),
+            (
+                R::MotifRequis,
+                "VAT_RETURN_REOPEN_REASON_REQUIRED",
+                serde_json::json!({}),
+            ),
+        ];
+        for (refus, code, details) in cas {
+            let db = DbError::VatReturnRefused(refus.clone());
+            assert_eq!(db.error_code(), code);
+            let (status, json) = response_body(AppError::Database(db).into_response()).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{code}");
+            assert_eq!(json["error"]["code"], code);
+            assert_eq!(json["error"]["details"], details, "{code}");
+            assert!(json["error"]["message"].is_string());
+        }
     }
 
     /// Story 50-solde (#1492, AC-2) — le refus de doublon que la couche base

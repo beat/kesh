@@ -32,6 +32,7 @@ pub mod vat_form;
 pub mod vat_form_generateur;
 pub mod vat_lines;
 pub mod vat_recoding;
+pub mod vat_returns;
 pub mod vat_settings;
 
 pub use balance::{
