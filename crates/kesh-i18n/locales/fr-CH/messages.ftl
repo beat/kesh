@@ -5645,8 +5645,8 @@ vat-recoding-reason-received-mode = Année en contre-prestations reçues : pas e
 vat-recoding-reason-net-rate-vat-line = En TDFN ou au taux forfaitaire, une écriture ne porte pas de ligne de TVA : ses lignes de TVA sont à revoir dans l’écriture.
 vat-recoding-reason-vat-line-to-pair = Sa ligne de TVA se rattache par l’appariement.
 vat-recoding-reason-entry-partly-coded = L’écriture porte déjà des lignes codées : choisissez le code à la main.
-vat-recoding-remedy-fiscal-year-closed = Rouvrez l’exercice pour recoder cette écriture.
-vat-recoding-remedy-later-fiscal-year-closed = Rouvrez l’exercice postérieur pour recoder cette écriture.
+vat-recoding-remedy-fiscal-year-closed = Pour recoder cette écriture, un administrateur doit rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.
+vat-recoding-remedy-later-fiscal-year-closed = Pour recoder cette écriture, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
 vat-recoding-remedy-account-frozen-full = Levez le gel du compte pour la recoder.
 
 # Story 82-2b — « Modifier les attributs » sur la fiche d'une écriture.

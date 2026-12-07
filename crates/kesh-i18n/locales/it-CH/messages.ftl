@@ -5555,8 +5555,8 @@ vat-recoding-reason-received-mode = Anno secondo le controprestazioni ricevute: 
 vat-recoding-reason-net-rate-vat-line = Con l’aliquota saldo o forfettaria, una registrazione non porta una riga IVA: le sue righe IVA vanno riviste nella registrazione.
 vat-recoding-reason-vat-line-to-pair = La sua riga IVA si collega con l’abbinamento.
 vat-recoding-reason-entry-partly-coded = La registrazione porta già righe codificate: scegliete il codice a mano.
-vat-recoding-remedy-fiscal-year-closed = Riaprite l’esercizio per ricodificare questa registrazione.
-vat-recoding-remedy-later-fiscal-year-closed = Riaprite l’esercizio successivo per ricodificare questa registrazione.
+vat-recoding-remedy-fiscal-year-closed = Per ricodificare questa registrazione, un amministratore deve riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
+vat-recoding-remedy-later-fiscal-year-closed = Per ricodificare questa registrazione, un amministratore deve riaprire gli esercizi successivi chiusi, cominciando dal più recente.
 vat-recoding-remedy-account-frozen-full = Togliete il congelamento del conto per ricodificarla.
 
 # Story 82-2b — « Modifica gli attributi » sulla scheda di una scrittura.

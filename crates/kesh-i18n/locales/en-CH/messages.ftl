@@ -5560,8 +5560,8 @@ vat-recoding-reason-received-mode = Year on consideration received: not yet supp
 vat-recoding-reason-net-rate-vat-line = Under the net tax rate or flat rate, an entry carries no VAT line: its VAT lines must be reviewed in the entry.
 vat-recoding-reason-vat-line-to-pair = Its VAT line is linked by the pairing.
 vat-recoding-reason-entry-partly-coded = The entry already carries coded lines: choose the code by hand.
-vat-recoding-remedy-fiscal-year-closed = Reopen the fiscal year to recode this entry.
-vat-recoding-remedy-later-fiscal-year-closed = Reopen the later fiscal year to recode this entry.
+vat-recoding-remedy-fiscal-year-closed = Before this entry can be recoded, an administrator must reopen the closed fiscal years down to this one, starting with the most recent.
+vat-recoding-remedy-later-fiscal-year-closed = Before this entry can be recoded, an administrator must reopen the later closed fiscal years, starting with the most recent.
 vat-recoding-remedy-account-frozen-full = Lift the freeze of the account to recode it.
 
 # Story 82-2b — "Edit attributes" on the sheet of an entry.
