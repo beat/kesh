@@ -130,6 +130,10 @@ pub struct CodeLu {
     pub active: bool,
     /// Part déductible de l'impôt préalable, en pourcent (100 = tout).
     pub deductible_pct: Decimal,
+    /// Le chiffre posé du code (`VatCode::form_box_u16`, seule conversion),
+    /// `None` sans chiffre. Pour une acquisition, le chiffre de sa **déduction**
+    /// (Story 83-4a, AC-11, C-4a-5 : lu par la proposition et le formulaire).
+    pub form_box: Option<u16>,
 }
 
 impl CodeLu {
@@ -184,6 +188,10 @@ impl SourceProposition {
 pub struct Proposition {
     pub code_id: Option<i64>,
     pub source: Option<SourceProposition>,
+    /// Story 83-4a (AC-15) — le code d'acquisition de la même famille que le
+    /// code proposé (même chiffre de déduction, même catégorie), mis en tête du
+    /// groupe des acquisitions par l'écran ; jamais sélectionné d'office.
+    pub acquisition: Option<i64>,
 }
 
 impl Proposition {
@@ -191,6 +199,7 @@ impl Proposition {
     pub const AUCUNE: Proposition = Proposition {
         code_id: None,
         source: None,
+        acquisition: None,
     };
 }
 
@@ -207,6 +216,9 @@ pub struct EntreeProposition<'a> {
     /// Les équivalences du défaut : méthode, code cible, et ce qu'on lit du
     /// code cible.
     pub equivalences: &'a [(VatMethod, i64, CodeLu)],
+    /// Story 83-4a (AC-15) — les codes d'acquisition de la société : identifiant,
+    /// code court (départage), et ce qu'on en lit.
+    pub acquisitions: &'a [(i64, String, CodeLu)],
     /// Le statut TVA de la société à la date.
     pub statut: &'a StatutTva,
 }
@@ -221,10 +233,20 @@ pub struct EntreeProposition<'a> {
 /// [`controler_lignes`] refuseraient (C-4b-v1-3) — hors code saisi ou
 /// d'article, rendus tels quels ; les rangs 5 à 10 tiennent à la ligne et à
 /// l'écriture, non au code, et ne se prévoient pas ici.
+///
+/// Story 83-4a (AC-15, C-4a-2) — au rang « compte » ou « équivalence », société
+/// assujettie, quand le code proposé est un code `purchase` `CH`, la proposition
+/// porte aussi ([`Proposition::acquisition`]) le code d'acquisition actif, `CH`,
+/// valide pour la méthode, dont le chiffre de déduction
+/// ([`chiffre_de_deduction`](crate::accounting::vat_chiffres::chiffre_de_deduction))
+/// égale le chiffre du code proposé et de même catégorie ; le plus petit par code
+/// court s'il y en a plusieurs. La règle ne lit que genre, chiffre, catégorie,
+/// juridiction et méthode, jamais un nom.
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
         source: Some(source),
+        acquisition: None,
     };
     if let Some(id) = entree.saisi {
         return propose(id, SourceProposition::Saisi);
@@ -245,8 +267,12 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
         }
         StatutTva::Assujetti { reglage, .. } => {
             let methode = reglage.method;
+            let avec_famille = |id: i64, source, propose_lu: &CodeLu| Proposition {
+                acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),
+                ..propose(id, source)
+            };
             if defaut.active && defaut.methods.contains(methode) {
-                return propose(defaut_id, SourceProposition::Compte);
+                return avec_famille(defaut_id, SourceProposition::Compte, defaut);
             }
             entree
                 .equivalences
@@ -254,11 +280,37 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
                 .find(|(m, _, cible)| {
                     *m == methode && cible.active && cible.methods.contains(methode)
                 })
-                .map_or(Proposition::AUCUNE, |(_, id, _)| {
-                    propose(*id, SourceProposition::Equivalence)
+                .map_or(Proposition::AUCUNE, |(_, id, cible)| {
+                    avec_famille(*id, SourceProposition::Equivalence, cible)
                 })
         }
     }
+}
+
+/// Le code d'acquisition de la famille d'un code d'achat proposé (AC-15) ;
+/// `None` si le code proposé n'est pas un achat `CH` à chiffre.
+fn acquisition_de_la_famille(
+    propose: &CodeLu,
+    acquisitions: &[(i64, String, CodeLu)],
+    methode: VatMethod,
+) -> Option<i64> {
+    use crate::accounting::vat_chiffres::chiffre_de_deduction;
+    if propose.kind != VatCodeKind::Purchase || !propose.jurisdiction.est_suisse() {
+        return None;
+    }
+    let chiffre = propose.form_box?;
+    acquisitions
+        .iter()
+        .filter(|(_, _, a)| {
+            a.kind == VatCodeKind::Acquisition
+                && a.active
+                && a.jurisdiction.est_suisse()
+                && a.methods.contains(methode)
+                && a.rate_category == propose.rate_category
+                && chiffre_de_deduction(a.kind, a.form_box) == Some(chiffre)
+        })
+        .min_by(|(_, x, _), (_, y, _)| x.cmp(y))
+        .map(|(id, _, _)| *id)
 }
 
 /// Le motif d'un refus de fond d'une ligne codée (AC-4), dans l'ordre des rangs.

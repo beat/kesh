@@ -68,10 +68,12 @@ impl VatCodeKind {
     /// décompte suisse** : cette liste fermée (205 à 910) ne s'élargit jamais pour
     /// une juridiction étrangère (Story 81-1c, AC-4).
     ///
-    /// Pour les genres de [`chiffre_facultatif`], l'absence de chiffre est admise
-    /// en plus : le chiffre se déduit alors du taux à la date
-    /// (`vat_chiffres::chiffre_du_code`). `acquisition` n'a **aucun** chiffre
-    /// fixe : un chiffre posé y est refusé ([`VatCodeRuleError::FormBoxDerived`]).
+    /// Pour les genres de [`chiffre_facultatif`] (`sale`), l'absence de chiffre est
+    /// admise en plus : le chiffre se déduit alors du taux à la date
+    /// (`vat_chiffres::chiffre_du_code`). Pour `acquisition` (Story 83-4a, AC-12),
+    /// le chiffre posé est celui de sa **déduction** (400 ou 405, obligatoire) ;
+    /// le chiffre de sa dette (382, 383) se déduit toujours de la date
+    /// (`vat_chiffres::chiffre_de_deduction`, `chiffre_du_code`).
     ///
     /// Le chiffre **200** (total des contre-prestations) n'est le chiffre d'aucun
     /// code : c'est un total que le décompte calcule à partir des autres codes
@@ -81,7 +83,7 @@ impl VatCodeKind {
         match self {
             Self::Sale => &[205, 220, 221, 225, 230, 235, 280],
             Self::Purchase => &[400, 405],
-            Self::Acquisition => &[],
+            Self::Acquisition => &[400, 405],
             Self::Outside => &[900, 910],
             Self::Correction => &[410, 415, 420],
         }
@@ -89,11 +91,11 @@ impl VatCodeKind {
 }
 
 /// `true` pour un genre qui admet l'absence de chiffre (Story 81-1c, AC-10) :
-/// `sale` (vente imposable, chiffre déduit du taux) et `acquisition` (chiffre
-/// toujours déduit du taux). [`valider_code`] et la garde G31 de l'écran la
-/// lisent.
+/// `sale` seul (vente imposable, chiffre déduit du taux). Depuis la Story 83-4a
+/// (AC-12), une acquisition porte obligatoirement le chiffre de sa déduction.
+/// [`valider_code`] et la garde G31 de l'écran la lisent.
 pub fn chiffre_facultatif(kind: VatCodeKind) -> bool {
-    matches!(kind, VatCodeKind::Sale | VatCodeKind::Acquisition)
+    matches!(kind, VatCodeKind::Sale)
 }
 
 impl fmt::Display for VatCodeKind {
@@ -253,10 +255,6 @@ pub enum VatCodeRuleError {
     /// Chiffre absent alors que le genre en exige un.
     #[error("le genre « {0} » exige un chiffre du formulaire")]
     FormBoxRequired(VatCodeKind),
-    /// Chiffre posé sur un genre dont le chiffre se déduit du taux à la date
-    /// (`acquisition`, Story 81-1c, AC-10).
-    #[error("le chiffre du genre « {0} » se déduit du taux à la date : n'en posez pas")]
-    FormBoxDerived(VatCodeKind),
     /// Catégorie de taux absente alors que le code en exige une.
     #[error("ce code exige une catégorie de taux")]
     RateCategoryRequired,
@@ -285,9 +283,7 @@ impl VatCodeRuleError {
     /// Le champ JSON de l'API en cause.
     pub fn champ(&self) -> &'static str {
         match self {
-            Self::FormBoxNotAllowed { .. } | Self::FormBoxRequired(_) | Self::FormBoxDerived(_) => {
-                "formBox"
-            }
+            Self::FormBoxNotAllowed { .. } | Self::FormBoxRequired(_) => "formBox",
             Self::RateCategoryRequired | Self::RateCategoryForbidden | Self::ExemptCategory => {
                 "rateCategory"
             }
@@ -304,7 +300,6 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
     match (kind, form_box) {
         (Sale, None) | (Sale, Some(205)) | (Sale, Some(235)) => Some(true),
         (Sale, Some(_)) => Some(false),
-        (Acquisition, None) => Some(true),
         (Purchase, Some(_)) | (Acquisition, Some(_)) => Some(true),
         (Correction, Some(415)) => Some(true),
         (Outside, Some(_)) | (Correction, Some(_)) => Some(false),
@@ -319,7 +314,7 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
 /// | `sale` | aucun (vente imposable, chiffre déduit du taux), 205 (option) ou 235 (diminution de la contre-prestation) | obligatoire |
 /// | `sale` | 220, 221, 225, 230, 280 (200, total calculé par le décompte, refusé : Story 81-6) | interdite |
 /// | `purchase` | 400, 405 | obligatoire |
-/// | `acquisition` | aucun (chiffre déduit du taux : 382 puis 383) ; un chiffre posé est refusé (`FormBoxDerived`) | obligatoire |
+/// | `acquisition` | 400 ou 405, obligatoire : le chiffre de sa **déduction** (Story 83-4a, AC-12) ; celui de sa dette (382 puis 383) se déduit de la date | obligatoire |
 /// | `outside` | 900, 910 | interdite |
 /// | `correction` | 415 | obligatoire |
 /// | `correction` | 410, 420 | interdite |
@@ -330,9 +325,6 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
 /// Le chiffre est, pour tout code, le chiffre du **décompte suisse**.
 pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     match c.form_box {
-        Some(_) if c.kind.form_boxes().is_empty() => {
-            return Err(VatCodeRuleError::FormBoxDerived(c.kind));
-        }
         Some(fb) if !c.kind.form_boxes().contains(&fb) => {
             return Err(VatCodeRuleError::FormBoxNotAllowed {
                 kind: c.kind,
@@ -427,10 +419,12 @@ use VatCodeKind as K;
 const EFF: MethodSet = MethodSet::EFFECTIVE;
 const TOUTES: MethodSet = MethodSet::ALL;
 
-/// Le jeu suisse définitif : **vingt-sept** codes lisibles et stables (Story 81-1c,
-/// AC-8, liste arrêtée ; choix C-1c-17). Le nom d'un code ne porte plus de chiffre :
-/// le chiffre du formulaire est **fixe** (`form_box` posé) ou **déduit** du taux à
-/// la date (`TVA*`, `APSETR*`, `vat_chiffres`). Les méthodes « les trois »
+/// Le jeu suisse définitif : **vingt-neuf** codes lisibles et stables (Story 81-1c,
+/// AC-8, liste arrêtée ; choix C-1c-17 ; Story 83-4a, AC-13 : deux familles
+/// d'acquisitions). Le nom d'un code ne porte plus de chiffre : le chiffre du
+/// formulaire est **fixe** (`form_box` posé) ou **déduit** du taux à la date
+/// (`TVA*` ; la dette des `APSETR*`, dont le `form_box` est le chiffre de la
+/// déduction ; `vat_chiffres`). Les méthodes « les trois »
 /// relèvent d'une lecture du droit à confirmer (questions Q-1-2, Q-1c-2, Q-1c-6) ;
 /// ce sont des données, modifiables par l'utilisateur.
 pub const JEU_SUISSE: &[CodeDuJeu] = &[
@@ -554,22 +548,41 @@ pub const JEU_SUISSE: &[CodeDuJeu] = &[
         None,
         TOUTES,
     ),
-    // Impôt sur les acquisitions (chiffre déduit du taux).
+    // Impôt sur les acquisitions : deux familles (Story 83-4a, AC-13, décision
+    // Q-1-4) ; `form_box` = chiffre de la déduction, la dette se déduit du taux.
     c(
-        "APSETR",
-        "vat-code-std-apsetr",
-        "vat-code-std-apsetr-description",
+        "APSETRM",
+        "vat-code-std-apsetrm",
+        "vat-code-std-apsetrm-description",
         K::Acquisition,
-        None,
+        Some(400),
         Some("normal"),
         TOUTES,
     ),
     c(
-        "APSETRRED",
-        "vat-code-std-apsetrred",
-        "vat-code-std-apsetrred-description",
+        "APSETRMRED",
+        "vat-code-std-apsetrmred",
+        "vat-code-std-apsetrmred-description",
         K::Acquisition,
-        None,
+        Some(400),
+        Some("reduced"),
+        TOUTES,
+    ),
+    c(
+        "APSETRI",
+        "vat-code-std-apsetri",
+        "vat-code-std-apsetri-description",
+        K::Acquisition,
+        Some(405),
+        Some("normal"),
+        TOUTES,
+    ),
+    c(
+        "APSETRIRED",
+        "vat-code-std-apsetrired",
+        "vat-code-std-apsetrired-description",
+        K::Acquisition,
+        Some(405),
         Some("reduced"),
         TOUTES,
     ),
@@ -685,6 +698,15 @@ pub const JEU_SUISSE: &[CodeDuJeu] = &[
         TOUTES,
     ),
 ];
+
+/// Les codes **retirés** du jeu (Story 83-4a, AC-14) : `(ancien, remplaçant)`.
+/// Données du catalogue, comme [`JEU_SUISSE`] : la logique ne lit jamais ces
+/// noms. L'installation du jeu (`install_swiss_set_in_tx`) pose sur l'ancien
+/// code présent **dans la forme qu'installait la Story 81-1c** (genre
+/// `acquisition`, aucun chiffre) le chiffre de déduction de son remplaçant, et le
+/// désactive ; ses lignes restent intactes et lisibles.
+pub const CODES_RETIRES_DU_JEU: &[(&str, &str)] =
+    &[("APSETR", "APSETRM"), ("APSETRRED", "APSETRMRED")];
 
 /// Les chiffres **fixes** du formulaire que le jeu doit couvrir (Story 81-1c,
 /// AC-8) : ceux du § 1.1 de la conception, sauf 200 (total que le rapport
@@ -874,34 +896,43 @@ mod tests {
         }
     }
 
-    // Story 81-1c (AC-10) — réécrit : l'acquisition n'a plus de chiffre fixe.
+    // Story 83-4a (AC-12) — réécrit : le chiffre d'une acquisition est celui de
+    // sa déduction (400 ou 405), obligatoire ; la catégorie reste exigée.
     #[test]
-    fn acquisition_383_exige_une_categorie() {
-        assert_eq!(
-            valider_code(&r(K::Acquisition, None, Some("normal"))),
-            Ok(())
-        );
-        assert_eq!(
-            valider_code(&r(K::Acquisition, None, None)),
-            Err(VatCodeRuleError::RateCategoryRequired)
-        );
+    fn acquisition_exige_une_categorie() {
+        for fb in [400, 405] {
+            assert_eq!(
+                valider_code(&r(K::Acquisition, Some(fb), Some("normal"))),
+                Ok(())
+            );
+            assert_eq!(
+                valider_code(&r(K::Acquisition, Some(fb), None)),
+                Err(VatCodeRuleError::RateCategoryRequired)
+            );
+        }
     }
 
     #[test]
-    fn acquisition_sans_chiffre_admise() {
-        assert!(chiffre_facultatif(K::Acquisition));
-        assert!(K::Acquisition.form_boxes().is_empty());
-        assert_eq!(
-            valider_code(&r(K::Acquisition, None, Some("reduced"))),
-            Ok(())
-        );
+    fn acquisition_sans_chiffre_refusee() {
+        assert!(!chiffre_facultatif(K::Acquisition));
+        assert_eq!(K::Acquisition.form_boxes(), &[400, 405]);
+        let e = valider_code(&r(K::Acquisition, None, Some("reduced"))).unwrap_err();
+        assert_eq!(e, VatCodeRuleError::FormBoxRequired(K::Acquisition));
+        assert_eq!(e.champ(), "formBox");
     }
 
     #[test]
-    fn acquisition_chiffre_pose_refuse() {
-        for fb in [383, 382, 400] {
+    fn acquisition_chiffre_hors_regle_refuse() {
+        for fb in [383, 382, 410] {
             let e = valider_code(&r(K::Acquisition, Some(fb), Some("normal"))).unwrap_err();
-            assert_eq!(e, VatCodeRuleError::FormBoxDerived(K::Acquisition), "{fb}");
+            assert_eq!(
+                e,
+                VatCodeRuleError::FormBoxNotAllowed {
+                    kind: K::Acquisition,
+                    form_box: fb
+                },
+                "{fb}"
+            );
             assert_eq!(e.champ(), "formBox");
         }
     }
@@ -944,7 +975,7 @@ mod tests {
             .into_iter()
             .filter(|k| chiffre_facultatif(*k))
             .collect();
-        assert_eq!(attendus, [K::Sale, K::Acquisition]);
+        assert_eq!(attendus, [K::Sale]);
     }
 
     #[test]
@@ -958,9 +989,8 @@ mod tests {
         }
     }
 
-    // Story 81-1c (AC-10) — réécrit : un chiffre posé sur une acquisition rend
-    // `FormBoxDerived` (test `acquisition_chiffre_pose_refuse`), non plus
-    // `FormBoxNotAllowed`.
+    // Story 83-4a (AC-12) : un chiffre hors règle d'une acquisition est au test
+    // `acquisition_chiffre_hors_regle_refuse`.
     #[test]
     fn chiffre_hors_de_son_genre_refuse() {
         let cas = [
@@ -985,8 +1015,8 @@ mod tests {
     }
 
     #[test]
-    fn chiffre_absent_hors_vente_et_acquisition_refuse() {
-        for kind in [K::Purchase, K::Outside, K::Correction] {
+    fn chiffre_absent_hors_vente_refuse() {
+        for kind in [K::Purchase, K::Acquisition, K::Outside, K::Correction] {
             assert_eq!(
                 valider_code(&r(kind, None, Some("normal"))),
                 Err(VatCodeRuleError::FormBoxRequired(kind))
@@ -1041,7 +1071,7 @@ mod tests {
             valider_code(&c),
             Err(VatCodeRuleError::DeductibleOutOfRange)
         );
-        let mut a = r(K::Acquisition, None, Some("normal"));
+        let mut a = r(K::Acquisition, Some(405), Some("normal"));
         a.deductible_pct = dec!(80);
         assert_eq!(valider_code(&a), Ok(()));
         for (kind, fb, cat) in [
@@ -1061,8 +1091,8 @@ mod tests {
     }
 
     #[test]
-    fn jeu_suisse_vingt_sept_codes_valides_et_uniques() {
-        assert_eq!(JEU_SUISSE.len(), 27);
+    fn jeu_suisse_vingt_neuf_codes_valides_et_uniques() {
+        assert_eq!(JEU_SUISSE.len(), 29);
         let mut codes = BTreeSet::new();
         let mut cles = BTreeSet::new();
         for c in JEU_SUISSE {
@@ -1093,8 +1123,10 @@ mod tests {
                 "TRANSF",
                 "EXCLU",
                 "DIVERS",
-                "APSETR",
-                "APSETRRED",
+                "APSETRM",
+                "APSETRMRED",
+                "APSETRI",
+                "APSETRIRED",
                 "IPM",
                 "IPMRED",
                 "IPMHEB",
@@ -1145,7 +1177,9 @@ mod tests {
     }
 
     /// AC-8 — à toute date d'une version, chacun des chiffres dérivés de cette
-    /// version est rendu par au moins un code du jeu.
+    /// version est rendu par au moins un code du jeu. Story 83-4a (AC-13) : un
+    /// code « dont le chiffre se déduit du taux » est une vente sans chiffre, ou
+    /// une acquisition quel que soit son `form_box` (chiffre de sa déduction).
     #[test]
     fn jeu_suisse_couvre_les_chiffres_derives() {
         use crate::accounting::vat_chiffres::{VERSIONS_DES_CHIFFRES, chiffre_du_code};
@@ -1157,7 +1191,7 @@ mod tests {
             for date in dates {
                 let rendus: BTreeSet<u16> = JEU_SUISSE
                     .iter()
-                    .filter(|c| c.form_box.is_none())
+                    .filter(|c| c.form_box.is_none() || c.kind == K::Acquisition)
                     .filter_map(|c| chiffre_du_code(c.kind, c.form_box, c.rate_category, date))
                     .collect();
                 let attendus: BTreeSet<u16> = v.chiffres().into_iter().collect();
@@ -1182,6 +1216,43 @@ mod tests {
             assert_eq!(c.rate_category, None);
         }
         assert!(JEU_SUISSE.iter().all(|c| c.rate_category != Some("exempt")));
+    }
+
+    /// Story 83-4a (AC-13) — les deux familles d'acquisitions : chiffre de
+    /// déduction et catégorie de chacune.
+    #[test]
+    fn jeu_suisse_deux_familles_d_acquisitions() {
+        let acquisitions: Vec<_> = JEU_SUISSE
+            .iter()
+            .filter(|c| c.kind == K::Acquisition)
+            .map(|c| (c.code, c.form_box, c.rate_category, c.methods))
+            .collect();
+        assert_eq!(
+            acquisitions,
+            [
+                ("APSETRM", Some(400), Some("normal"), TOUTES),
+                ("APSETRMRED", Some(400), Some("reduced"), TOUTES),
+                ("APSETRI", Some(405), Some("normal"), TOUTES),
+                ("APSETRIRED", Some(405), Some("reduced"), TOUTES),
+            ]
+        );
+    }
+
+    /// Story 83-4a (AC-14) — chaque ancien code retiré a son remplaçant dans le
+    /// jeu, et n'y figure plus lui-même.
+    #[test]
+    fn codes_retires_ont_un_remplacant_dans_le_jeu() {
+        assert_eq!(
+            CODES_RETIRES_DU_JEU,
+            &[("APSETR", "APSETRM"), ("APSETRRED", "APSETRMRED")]
+        );
+        for (ancien, remplacant) in CODES_RETIRES_DU_JEU {
+            assert!(JEU_SUISSE.iter().all(|c| c.code != *ancien), "{ancien}");
+            let r = JEU_SUISSE.iter().find(|c| c.code == *remplacant);
+            let r = r.unwrap_or_else(|| panic!("{remplacant} absent du jeu"));
+            assert_eq!(r.kind, K::Acquisition);
+            assert!(r.form_box.is_some());
+        }
     }
 
     #[test]
