@@ -19,8 +19,9 @@ le brouillon et le dépôt, et que le dépôt gèle ce qu'il compte**.
   (C-0-6) : serveur seul ; l'écran est 84-3b. Fichier d'epic : `_bmad-output/planning-artifacts/epic-84-decomptes-deposes.md`.
 - **Modules touchés** (règle de splitting préventif) : `kesh-api` (routes, service, erreurs, registres, tests),
   `kesh-i18n` (quatre catalogues), `docs/` (`api-external.md`, manuel FR). `kesh-db` seulement si 84-1 ne livre pas une
-  lecture attendue (D-1, alors nextest complète). `kesh-core`, `kesh-vat` et le frontend ne changent pas. **Trois
-  modules, quatre au plus** : sous le seuil, sans dérogation.
+  lecture attendue (D-1, alors nextest complète), et le module de l'instantané de 84-1 (`kesh-core` ou `kesh-db`)
+  seulement si l'en-tête figé n'y est pas (C-3a-20, D-1). `kesh-vat` et le frontend ne changent pas. **Trois modules,
+  cinq au plus** dans le pire cas : sous le seuil, sans dérogation.
 - **Aucune migration** (celle de l'epic est 84-1). **Contrat de l'API** : routes neuves seulement (aucune route
   existante ne change de comportement dans cette story ; le gel, qui en change, est 84-2).
 - **Aucune issue rattachée** ; commits en `refs` seulement s'il y a lieu.
@@ -92,8 +93,14 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `:5103`) ; `tests/services_motif.rs` (`TABLE_DES_TRACES`, `:439`).
 - **SHA-256** : `sha2 = "0.10"` (`crates/kesh-api/Cargo.toml:55`), patron `format!("{:x}", Sha256::digest(bytes))`
   (`document_storage.rs:433`).
-- **Verrou de société** : `SELECT id FROM companies WHERE id = ? FOR UPDATE` (patron `verrouiller_societe`,
-  `kesh-db/src/repositories/mcp_prompts.rs:315`).
+- **Verrou de société** : `bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id)`
+  (`kesh-db/src/repositories/bank_accounts.rs:2165`, `SELECT id FROM companies WHERE id = ? FOR UPDATE`), la sentinelle
+  publique que prennent déjà les écritures des réglages de TVA (`routes/vat_settings.rs:662`, `:724`, `:792`, `:856`,
+  `:937`) — non `verrouiller_societe` (`mcp_prompts.rs:315`, privée). ⚠️ **Les écrivains du journal ne prennent pas
+  cette sentinelle** : création, `PUT` et suppression verrouillent d'abord l'**exercice** (`fiscal_years … FOR UPDATE`,
+  `journal_entries.rs:689-691`, `:2604-2606`, `:3047-3052`) et lisent `books_locked_through` sans verrou (`:741`). Ce
+  qui sérialise un dépôt avec eux est donc le verrou des **exercices de la période** (84-2, item 5 de ses
+  Dépendances), non celui de la société.
 - **Documentation** : `docs/api-external.md` § 7 (tableau des ressources, ligne « Décompte de TVA », `:246`) ;
   manuel `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` § `sec:decompte-tva` (`:521`) ;
   `docs/manual/fr/chapitres/administration/securite.tex` (rôles et actions d'audit, ex. `:122`).
@@ -101,8 +108,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
 ## Décisions de la fiche (C-3a-k : à reporter au registre par l'orchestrateur)
 
 - **C-3a-1 — Le brouillon fige tout ce qui fait le XML.** À sa création, Kesh calcule le formulaire (même calcul que
-  `…/form`) **et** l'en-tête du XML (UID, nom de la société, instant de génération = instant de la création,
-  `productVersion` du binaire, texte du chiffre 280), et les fige dans l'instantané (D-1). Le XML de l'instantané est
+  `…/form`) **et** l'en-tête du XML (UID, nom de la société, instant de génération = instant de l'**horloge de
+  l'application** au moment de la création — non `created_at`, posé par la base —, `productVersion` du binaire, texte
+  du chiffre 280), et les fige dans l'instantané (D-1, C-3a-20). Le XML de l'instantané est
   donc **déterministe** : deux téléchargements, avant ou après le dépôt, rendent les mêmes octets, et le
   `xml_sha256` calculé au dépôt est celui du fichier que l'utilisateur a téléchargé. Alternatives : recalculer l'en-tête
   à chaque téléchargement (le `sha256` changerait à chaque fois avec `generationTime`) ; garder les octets en base
@@ -116,8 +124,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
 - **C-3a-3 — Période non finie : refusée à la création** (`409 VAT_RETURN_PERIOD_NOT_ENDED`, code neuf, motivé :
   absent des noms partagés). Une période est finie quand `est_provisoire(fin assujettie, aujourd'hui)` est faux, c'est-à-dire
   quand le jour de Zurich est **postérieur** à son dernier jour assujetti. Certitude : le dépôt gèlerait la période
-  (`VAT_PERIOD_FILED`, 84-2) alors que des opérations y sont encore à saisir ; le portail n'accepte pas un décompte
-  d'une période en cours. Le formulaire et le XML de 83-5b restent servis pour une période provisoire (aperçu).
+  (`VAT_PERIOD_FILED`, 84-2) alors que des opérations y sont encore à saisir ; et la loi place la remise du décompte
+  **après** l'expiration de la période (« dans les 60 jours qui suivent l'expiration de la période de décompte »,
+  art. 71 al. 1 LTVA, `droit-tva.md` § délais). Le formulaire et le XML de 83-5b restent servis pour une période provisoire (aperçu).
   Le contrôle est rejoué au dépôt (défense : il ne peut qu'être vrai, le temps avançant). Question Q-3a-1.
 - **C-3a-4 — Un seul brouillon par période** : une seconde création pour une période qui a déjà un brouillon (tout
   `kind`) → `409 VAT_RETURN_DRAFT_EXISTS` (code neuf, motivé : absent des noms partagés), `details.existingId`. Pour
@@ -129,31 +138,49 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `409 VAT_RETURN_ALREADY_FILED`, `details: { existingId, status, revision }` (la correction passe par la réouverture,
   84-4a).
 - **C-3a-6 — Brouillon périmé : accusé explicite, refus seulement sur certitude.** Au dépôt, Kesh recalcule le
-  formulaire de la période **sur la connexion de la transaction**, après avoir verrouillé le brouillon, et le compare à
+  formulaire de la période **sur la connexion de la transaction**, après **tous** les verrous de C-3a-11 (la vue de
+  lecture de la transaction ne doit s'ouvrir qu'après eux, AC-9), et le compare à
   l'instantané (chiffres, lignes par taux, ensemble des lignes comptées et de leurs valeurs) et à l'en-tête figé (UID,
   nom). Écart → `409 VAT_RETURN_STALE` (`acknowledgeable: true`, écarts listés) tant que la demande ne porte pas
   `acknowledgeStale: true` ; avec l'accusé, le dépôt se fait **sur l'instantané** (ce qui a été envoyé), l'audit écrit
   l'accusé et les écarts. **Certitude** (refus sans accusé possible, `acknowledgeable: false`) : le réglage de l'année
-  a changé (méthode, périodicité ou mode de l'instantané différents du réglage actuel) ou le formulaire n'est plus
-  servi (`VAT_FORM_UNAVAILABLE` au recalcul) — l'instantané ne décrit plus la période selon le réglage qui gouverne
+  a changé (méthode, périodicité ou mode de l'instantané différents du réglage actuel, **jugé avant tout recalcul**) ou
+  le recalcul refuse (`409 VAT_FORM_UNAVAILABLE`, `404 VAT_PERIOD_NOT_FOUND`) — l'instantané ne décrit plus la période selon le réglage qui gouverne
   (§ 0.4). Alternative : refus systématique ; écartée par la consigne « signaler, jamais bloquer, sauf certitude ».
 - **C-3a-7 — `filed_at` est l'instant du geste** (horloge de l'application, `maintenant()`), non une date saisie : le
   geste dit « j'ai déposé », la quittance du portail (pièce de 84-6a) dit quand. Alternative : date saisie ; écartée
   (aucune source, et rien ne la contrôle). Réversible (champ facultatif ajoutable).
-- **C-3a-8 — `amount_due` = `payableTax` du XML** (500 positif, 510 négatif, au `rounding_5ct` du brouillon), fixé à
-  la création : c'est le montant que l'AFC calcule depuis le fichier (C-5b-3). 84-6a le fait confirmer depuis le PDF
-  du portail (`PUT …/payment`).
+- **C-3a-8 — *Remplacé par C-0-9 (orchestrateur), validation P1.*** `amount_due` reste **`NULL`** à la création et
+  au dépôt ; seule la confirmation de l'utilisateur l'écrit (`PUT …/payment`, 84-6a ; 84-1 C-1-8). Le montant que
+  Kesh calcule vit dans l'instantané (`totals.payableRounded`, 500 positif, 510 négatif) et se rend à part
+  (`computedAmountDue`, C-3a-18). *(La rédaction d'origine fixait `amount_due` au `payableTax` du XML dès la
+  création.)*
 - **C-3a-9 — `rounding_5ct`** : champ facultatif `roundPayableTo5ct` de la création, défaut le réglage de l'année
   (`FormulaireTva.round_payable_to_5ct`) ; il gouverne le XML de l'instantané, sans paramètre au téléchargement.
+  *(Validation P1.)* Comme 84-1 tire l'arrondi **de l'instantané** (jamais d'un second argument), un choix différent du
+  réglage s'applique **au formulaire avant sa conversion** : `round_payable_to_5ct` remplacé et `totals.payable_rounded`
+  recalculé par `vat_form::arrondir_solde(payable, choix)` (`kesh-core/src/accounting/vat_form.rs:924`, la seule
+  écriture de la règle), dans une fonction pure `avec_arrondi(FormulaireTva, bool) -> Result<FormulaireTva, AppError>`
+  de `services/depots_tva.rs`. Le recalcul du dépôt (AC-10) passe par la **même** fonction avec l'arrondi de
+  l'instantané : l'arrondi n'est jamais une cause de péremption.
 - **C-3a-10 — `businessReferenceId` du XML d'un dépôt** : `kesh-<from>_<till>-<type>-<id>` (patron de C-5b-9 plus
   l'identifiant du dépôt, comme C-5b-9 le prévoit), ≤ 48 caractères ; calculé, non stocké (l'identifiant n'existe
   qu'après l'insertion). `typeOfSubmission` par `kind` : `initial` → 1, `correction` → 2, `annual` → 3 (contenu de
   delta servi par 84-5 ; jusque-là `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`, inatteignable ici puisque `POST /` ne crée
   pas d'`annual`). `match` exhaustif, sans joker.
-- **C-3a-11 — Sérialisation par un verrou de société** : la création et le dépôt prennent d'abord
-  `SELECT id FROM companies WHERE id = ? FOR UPDATE` (patron `verrouiller_societe`), puis la ligne du décompte
-  `FOR UPDATE` (dépôt, suppression). Deux créations concurrentes de la même période ne font donc pas deux brouillons,
-  et deux dépôts concurrents pas deux versions déposées, sans contrainte unique partielle (que MariaDB n'a pas).
+- **C-3a-11 — Sérialisation : l'ordre unique de C-0-8** *(récrit à la validation P1 ; la rédaction d'origine ne
+  prenait que la société puis le décompte)*. Création, dépôt et suppression prennent, dans cet ordre : 1) la
+  sentinelle de société (`acquire_company_sentinel_lock`) ; 2) la ligne `vat_years (company_id, year)` en
+  `SELECT … FOR UPDATE` (même si elle manque : le verrou de l'intervalle suffit, et le refus `year_not_set` suit) ;
+  3) les lignes `vat_returns` visées (par les fonctions de 84-1, `id` croissant) ; 4) au dépôt seulement, les
+  **exercices** qui chevauchent la période puis les **écritures comptées** (`lock_for_filing_in_tx`, 84-1 et 84-2).
+  Deux créations concurrentes de la même période ne font donc pas deux brouillons, et deux dépôts concurrents pas deux
+  versions déposées ; l'unicité partielle de 84-1 (`uq_vat_returns_slot`) le garde en plus. La sentinelle et
+  `vat_years` sérialisent avec les réglages de TVA (qui prennent la même sentinelle) ; **les exercices** sérialisent
+  avec les écrivains du journal (qui ne la prennent pas, Contexte). Le dépôt est enveloppé dans
+  `retry_app_on_deadlock` (opération `vat_returns::file`, `crates/kesh-api/src/retry.rs:40`) : le cycle « dépôt tient
+  `vat_returns` puis attend l'exercice ; `PUT` tient l'écriture et l'exercice puis lit `vat_returns` » est rejoué
+  (84-1 C-1-13, 84-4a AC-13).
 - **C-3a-12 — Lectures par un service, écritures au handler.** `services/depots_tva.rs` (neuf) porte les lectures
   (liste, détail, lignes, XML) avec leurs `Exigence`s, et les fonctions **pures** (instantané ↔ formulaire, écarts,
   type de dépôt). `routes/vat_returns.rs` (neuf) porte les trois écritures (transaction, dépôt 84-1, audit), comme
@@ -166,15 +193,41 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `GET /vat-periods/{year}`). Alternative : ne pas tracer ; écartée (tout export de Kesh se trace).
 - **C-3a-14 — `year` obligatoire à `GET /`** (`400 VALIDATION_ERROR` sinon) : la réponse porte, pour chaque période
   de l'année, son statut de dépôt, ce qui n'a de sens que par année. Réversible (un appel sans année listerait tout).
-- **C-3a-15 — Introuvable = `404 NOT_FOUND`** générique (`DbError::NotFound`), y compris pour le décompte d'une autre
-  société : pas de code neuf, et aucune fuite d'existence.
+- **C-3a-15 — Introuvable = `404 VAT_RETURN_NOT_FOUND`** *(récrit à la validation P1, C-0-10)*, y compris pour le
+  décompte d'une autre société (aucune fuite d'existence), `details: { vatReturnId }`. Kesh donne un code dédié aux
+  ressources qui en ont un (`FISCAL_YEAR_NOT_FOUND`, `crates/kesh-api/src/errors.rs:6017` ; `VAT_PERIOD_NOT_FOUND`,
+  `:4934` ; `RECONCILIATION_RULE_NOT_FOUND`, `:5959`), et 84-6a l'attend (son AC-4). Variante `AppError::
+  VatReturnNotFound { vat_return_id }`, rendue par le service et les handlers sur `None`/`DbError::NotFound` des
+  lectures et des fonctions de 84-1. *(La rédaction d'origine rendait `404 NOT_FOUND` générique.)*
 - **C-3a-16 — La suppression d'un brouillon est physique** (ligne et ses lignes d'instantané) : un brouillon n'est
   pas un dépôt et n'a rien à conserver ; l'audit `vat_return.draft_deleted` garde l'essentiel (année, période, `kind`,
-  `revision`, `amount_due`, chiffres 500/510). Verrou optimiste par corps `{ version }`.
+  `revision`, montant calculé `computed_amount_due`, chiffres 500/510). Verrou optimiste par corps `{ version }`.
 - **C-3a-17 — Le XML d'un dépôt relu après une mise à jour du binaire** est régénéré depuis l'instantané (en-tête
   figé, `productVersion` compris) ; si l'écrivain de la crate a changé, les octets peuvent différer : le compte rendu
   du téléchargement porte `matchesFiledSha256` (vrai, faux, ou `null` pour un brouillon), et le manuel le dit. La pièce
   `xml_sent` (84-6a) reste la preuve. Question Q-3a-2.
+- **C-3a-18** *(validation P1)* — **Le montant calculé se rend à part, `amount_due` restant celui que l'utilisateur
+  confirme** (C-0-9) : fonction pure publique `montant_calcule(&InstantaneDecompte) -> Decimal` (`services/depots_tva.rs`)
+  = `totals.payableRounded` de l'instantané (signé : 500 positif, 510 négatif ; à l'arrondi de l'instantané), rendue
+  par `GET /{id}` et `GET /` sous `computedAmountDue`, et écrite à l'audit sous `computed_amount_due`. C'est
+  « l'accesseur » qu'attend 84-6a (son AC-14) pour comparer le montant confirmé. Le `payableTax` du XML (calculé par la
+  crate, C-5b-3) reste au compte rendu du téléchargement et à l'audit du dépôt (`xml_payable_tax`). Alternative : un
+  champ calculé depuis le XML à chaque lecture ; écartée (génération à chaque `GET`). Réversible.
+- **C-3a-19** *(validation P1)* — **Une seule fonction construit un brouillon depuis le formulaire**, paramétrable par
+  `kind` et `supersedes_id` (la `revision` est rendue par `controler_creation` de 84-1) :
+  `creer_brouillon_in_tx(tx, acces, horloge, year, period, kind, supersedes_id, arrondi) -> Result<VatReturnRecord,
+  AppError>` dans `services/depots_tva.rs` (verrous 1 à 3 de C-3a-11, formulaire sur la transaction, période finie,
+  en-tête figé, XML d'essai, conversion 84-1, `create_draft_in_tx`) ; `POST /` l'appelle avec `initial`, 84-4a
+  (`POST /{id}/corrections`) avec `correction` (sa D-3). Elle n'écrit ni n'audite elle-même hors de la transaction
+  passée (l'audit et le commit restent au handler, règle R4). Alternative : la création au handler ; écartée (84-4a
+  la recopierait).
+- **C-3a-20** *(validation P1)* — **L'en-tête figé vit dans l'instantané persisté** (`figures`, format de 84-1),
+  sous une clé `header` : `uid`, `organisationName`, `generationTime` (instant de l'horloge de l'application à la
+  création, ISO 8601 UTC à la milliseconde), `productVersion`, `variousDeductionText` (texte du 280). 84-1 ne le
+  prévoit pas encore (son AC-5 item 4 : `InstantaneDecompte` sans en-tête) : demandé à 84-1 (rapport de validation) ;
+  si 84-1 est fusionnée sans lui, T0 l'ajoute à `InstantaneDecompte` (champ obligatoire, format `1` inchangé : aucune
+  donnée publiée) et ses tests de fidélité, **nextest complète**. `created_at` (défaut de la base) n'est jamais lu pour
+  le XML : sous une horloge arrêtée, il diffère de l'horloge de l'application.
 
 ## Critères d'acceptation
 
@@ -188,11 +241,12 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `DELETE /api/v1/vat-returns/{id}`.
 Chaque service exige sa constante (règle R3) : `EXIGENCE_LIRE_DEPOT` (`Role::Consultation`, `portee_mcp: None`) ;
 `EXIGENCE_DEPOSER` (`Role::Comptable`, `portee_mcp: None`), contrôlée aussi par les handlers d'écriture avant toute
-lecture. Société : `current_user.company_id`, jamais un paramètre ; un décompte d'une autre société → `404 NOT_FOUND`
-(C-3a-15). Aucun outil MCP. Tests e2e (`crates/kesh-api/tests/vat_returns_e2e.rs`, neuf) : Consultation lit (200)
-et reçoit `403` sur les trois écritures ; Comptable et Administrateur écrivent ; clé `read` : `GET` 200, `POST` 403 ;
-clé `read-write` d'un Comptable : `POST` 201 ; société B ne voit ni ne dépose ni ne supprime un décompte de la
-société A (404), et `GET /?year=` de B ne le liste pas.
+lecture. Société : `current_user.company_id`, jamais un paramètre ; un décompte d'une autre société → `404
+VAT_RETURN_NOT_FOUND` (C-3a-15). Aucun outil MCP. Tests e2e (`crates/kesh-api/tests/vat_returns_e2e.rs`, neuf) :
+Consultation lit (200) et reçoit `403` sur les trois écritures ; Comptable et Administrateur écrivent ; clé `read` :
+`GET` 200, `POST` et `DELETE` `403 API_KEY_READ_ONLY` (`middleware/auth.rs:145`) ; clé `read-write` d'un Comptable :
+`POST` 201 ; société B ne voit ni ne dépose ni ne supprime un décompte de la société A (`404 VAT_RETURN_NOT_FOUND`,
+même corps qu'un identifiant inconnu), et `GET /?year=` de B ne le liste pas.
 
 ### Créer le brouillon
 
@@ -200,7 +254,8 @@ société A (404), et `GET /?year=` de B ne le liste pas.
 (extraction par un extracteur de validation du dépôt, `impl_validation_extractor!`, pour un `400 VALIDATION_ERROR`
 au format de l'API). **Ordre des contrôles**, chacun testé :
 1. forme du corps (`400`) ; `kind` ≠ `initial` → `400` qui nomme `kind` (C-3a-5) ;
-2. transaction ; verrou de société (C-3a-11) ;
+2. transaction ; verrous 1 et 2 de C-3a-11 (sentinelle de société, puis `vat_years (company_id, year)`) ; les étapes
+   3 à 7 sont celles de `creer_brouillon_in_tx` (C-3a-19), que 84-4a réemploie ;
 3. **exactement** les refus du formulaire, par `formulaire_tva_et_entree_sur(&mut *tx, …)` — `409
    VAT_FORM_UNAVAILABLE` (`year_not_set`, `not_registered`, `method_not_served` pour une année en TDFN ou en taux
    forfaitaire, avec `details.method`, `consideration_not_served`), `404 VAT_PERIOD_NOT_FOUND` ; aucun contrôle
@@ -210,9 +265,12 @@ au format de l'API). **Ordre des contrôles**, chacun testé :
    (C-3a-4, C-3a-5) ;
 6. avertissement bloquant → `409 VAT_XML_FORM_NOT_FILEABLE`, refus de conversion ou de crate → `422
    VAT_XML_REJECTED`, **mêmes corps** que 83-5b (même fonction, D-3) ;
-7. insertion par le dépôt de 84-1 (brouillon `status = draft`, `kind = initial`, `revision = 1`, réglages de
-   l'instantané, `figures`, lignes, `rounding_5ct`, `amount_due`), audit `vat_return.created`, commit ; `201`, corps =
-   le décompte (AC-5), en-tête `Location`.
+7. insertion par `create_draft_in_tx` de 84-1 (brouillon `status = draft`, `kind = initial`, `revision = 1`,
+   réglages de l'instantané, `figures` avec l'en-tête figé (C-3a-20), lignes, `rounding_5ct` ; **`amount_due` `NULL`**,
+   C-0-9), audit `vat_return.created`, commit ; `201`, corps = le décompte (AC-5), en-tête `Location`. Les refus de
+   84-1 se rendent par leur code (`IllegalStateTransition("VAT_RETURN_DRAFT_EXISTS" | "VAT_RETURN_ALREADY_FILED")` →
+   les variantes de l'AC-14, avec `existingId` relu) ; une `UniqueConstraintViolation` (course sur
+   `uq_vat_returns_slot`, impossible sous les verrous) → `409 VAT_RETURN_DRAFT_EXISTS`, jamais un 500.
 Aucun refus n'écrit de trace ni de ligne. Tests e2e : chaque refus, dans l'ordre (un corps fautif sur une année non
 réglée rend `400`, non `409`) ; une année en TDFN → `409 VAT_FORM_UNAVAILABLE` `method_not_served` (même corps que
 `GET …/form`, comparé) ; une période en cours (horloge arrêtée sur son dernier jour, `common::horloge::avec_horloge`)
@@ -221,40 +279,48 @@ VAT_RETURN_DRAFT_EXISTS` avec `existingId`.
 
 **AC-3 — L'instantané est le formulaire de `…/form`, ligne pour ligne.** Après création, pour la même période et la
 même horloge : `GET /{id}` porte les chiffres, lignes par taux, acquisitions et totaux **égaux** à ceux de
-`GET /api/v1/vat-periods/{year}/{period}/form` ; `GET /{id}/lines` porte une ligne d'instantané par contribution des
-lignes du formulaire (ou la forme que 84-1 livre, D-1), avec `journal_entry_id`, `journal_entry_line_id`,
-`entry_date`, `account_number`, `vat_code`, `vat_role`, `amount`, `base_amount`, `form_box`, `rate` égaux aux valeurs
-du formulaire. Test e2e : ventes à deux taux, achat, acquisition, diminution (235), une ligne `DE` ignorée (absente de
+`GET /api/v1/vat-periods/{year}/{period}/form` ; `GET /{id}/lines` porte les lignes d'instantané **telles que 84-1
+les définit** (son AC-3 et C-1-1 : une ligne par couple (ligne d'écriture comptée, chiffre, taux), `amount` = Σ des
+parts impôt, `base_amount` = Σ des parts base, et **une** ligne `form_box = null`, montants nuls, pour une ligne comptée
+sans contribution), rendues en camelCase (`journalEntryId`, `journalEntryLineId`, `entryNumber`, `entryDate`,
+`accountId`, `accountNumber`, `vatCodeId`, `vatCode`, `rateCategory`, `vatRole`, `lineAmount`, `formBox`, `rate`,
+`amount`, `baseAmount`), égales aux valeurs du formulaire *(précisé à la validation P1 : la rédaction d'origine
+disait « une par contribution »)*. Test e2e : ventes à deux taux, achat, acquisition, diminution (235), une ligne `DE` ignorée (absente de
 l'instantané). **Mutation prescrite** : faire lire au service le formulaire par `formulaire_tva_et_entree` (autre
 connexion, hors transaction) au lieu de `…_sur(&mut *tx, …)` — le test de cohérence de l'AC-8 (écriture concurrente)
 doit rougir.
 
 **AC-4 — L'en-tête figé (C-3a-1).** L'instantané garde UID (inscription suisse qui couvre le dernier jour assujetti,
 `numero_tva_a_la_date`, lue sur la connexion de la transaction par `vat_settings::load_for_company_on`), nom de la
-société, instant de génération (= `created_at`, horloge de l'application, jamais `Utc::now()` — garde
+société, instant de génération (instant de l'horloge de l'application à la création, `horloge.maintenant()`, figé
+sous `header.generationTime` — **jamais** `created_at`, posé par la base, C-3a-20 ; jamais `Utc::now()` — garde
 `date_du_jour_garde.rs`), `productVersion` (`env!("CARGO_PKG_VERSION")`) et texte du 280 (C-5b-11, fonction de 83-5b).
 Un `None` d'UID est un invariant rompu (`AppError::Internal`, comme C-5b-7). Test e2e : changer le nom de la société
-après la création ne change pas un octet du XML du brouillon ; `generationTime` = instant de la création.
+après la création ne change pas un octet du XML du brouillon ; sous une horloge arrêtée
+(`common::horloge::avec_horloge`), `generationTime` du XML = l'instant de cette horloge à la création.
 
 ### Lire
 
 **AC-5 — `GET /{id}` : le décompte.** JSON camelCase : `id, year, period, periodStart, periodEnd, kind, revision,
 status, method, periodicity, consideration, roundPayableTo5ct` (celui du brouillon, `rounding_5ct`), `figures`
 (`[{ box, amount }]` dans l'ordre de `CHIFFRES_DU_FORMULAIRE`), `suppliesPerRate`, `acquisitions`, `totals`,
-`amountDue, xmlSha256, rfReference, filedAt, filedBy, supersedesId, settlementEntryId, reopenedAt, reopenedBy,
-reopenReason, version, createdAt, createdBy, updatedAt` ; montants en chaînes (convention de Kesh). Les champs
-d'autres stories (`rfReference`, `reopen*`, `settlementEntryId`) sont rendus tels que la base les porte (nuls ici).
-Lecture sans trace. Test : chaque champ ; `404` pour un identifiant inconnu et pour une autre société.
+`computedAmountDue` (C-3a-18), `amountDue, xmlSha256, rfReference, filedAt, filedBy, supersedesId, settlementEntryId,
+reopenedAt, reopenedBy, reopenReason, version, createdAt, createdBy, updatedAt` ; montants en chaînes (convention de
+Kesh). Les champs d'autres stories (`amountDue` et `rfReference` — 84-6a —, `reopen*`, `settlementEntryId`) sont
+rendus tels que la base les porte (nuls ici : `amountDue` reste `null` après le dépôt, C-0-9). Lecture sans trace.
+Test : chaque champ ; `amountDue` `null` et `computedAmountDue` = 500 (ou −510) de l'instantané, avant et après le
+dépôt ; `404 VAT_RETURN_NOT_FOUND` pour un identifiant inconnu et pour une autre société.
 
-**AC-6 — `GET /{id}/lines` : les lignes de l'instantané**, triées par `entry_date`, `journal_entry_id`,
-`journal_entry_line_id`, `form_box` ; toutes rendues (pas de pagination : même volume que les `lines` du
-formulaire). Lecture sans trace.
+**AC-6 — `GET /{id}/lines` : les lignes de l'instantané**, dans l'ordre de `list_lines` de 84-1 (`entry_date`,
+`entry_number`, `journal_entry_line_id`, `form_box` — `null` en dernier —, `rate` décroissant ; aucun second tri
+écrit ici) ; toutes rendues (pas de pagination : même volume que les `lines` du formulaire). Lecture sans trace ;
+`404 VAT_RETURN_NOT_FOUND` comme l'AC-5.
 
 **AC-7 — `GET /?year=` : les décomptes de l'année et le statut de chaque période.** `year` obligatoire (`400`
 sinon, C-3a-14), jugé par `annee_du_chemin`. Réponse `{ year, periods: [...], returns: [...] }` :
 - `returns` : tous les décomptes de la société dont `year` est l'année (brouillons, déposés, rouverts, remplacés),
-  forme courte (`id, period, kind, revision, status, amountDue, filedAt, createdAt, version`), triés par période puis
-  révision ;
+  forme courte (`id, period, kind, revision, status, computedAmountDue, amountDue, filedAt, createdAt, version`),
+  triés par période puis révision (ordre de `list_by_year` de 84-1) ;
 - `periods` : pour une année réglée, les périodes de `periodes_de_l_annee_tva` (83-1b, réemployée telle quelle : bornes,
   `provisional`, `available`, `unavailableReason`), chacune avec `filing: { status, currentReturnId, revision,
   filedAt, draftId }` où `status` ∈ `none | draft | filed | reopened` : `filed`/`reopened` d'après la version la plus
@@ -269,7 +335,8 @@ mensuelle (douze périodes) ; année en TDFN : `periods` aux `unavailableReason 
 ### Le XML de l'instantané
 
 **AC-8 — `GET /{id}/xml`.** Rend le XML **de l'instantané**, jamais du grand livre courant : le service reconstruit
-le `FormulaireTva` de l'instantané (fonction pure `formulaire_de_l_instantane`, D-1) et l'`Entete` figé, puis appelle
+le `FormulaireTva` de l'instantané (fonction pure de 84-1 `formulaire_de_l_instantane(&InstantaneDecompte) ->
+FormulaireTva`, D-1) et l'`Entete` depuis l'en-tête figé (`header`, C-3a-20), puis appelle
 la production pure de 83-5b (D-3) avec `typeOfSubmission` par `kind` (C-3a-10), `businessReferenceId` de C-3a-10,
 l'arrondi `rounding_5ct`. Réponse comme 83-5b : `200`, `application/xml; charset=utf-8`, `Content-Disposition` au nom
 de la fonction de 83-5b (bornes du fichier, suffixe `-rectificatif` pour `kind = correction`), en-tête
@@ -291,21 +358,37 @@ et le suffixe `-rectificatif` ;
 **AC-9 — `POST /{id}/file` : « J'ai déposé ce décompte ».** Corps `{ version: i32, acknowledgeStale?: bool }`.
 Ordre, chacun testé :
 1. forme (`400`) ;
-2. transaction ; verrou de société, puis `SELECT … FROM vat_returns WHERE id = ? AND company_id = ? FOR UPDATE`
-   (**avant** tout recalcul : D-2) ; absent → `404` ; `status ≠ draft` → `409 VAT_RETURN_ALREADY_FILED`
-   (`details: { status }`) ; `version` ≠ → `409 OPTIMISTIC_LOCK_CONFLICT` ;
+2. transaction (dans `retry_app_on_deadlock`, opération `vat_returns::file`) ; les verrous de C-3a-11 **dans cet
+   ordre** : sentinelle de société ; `vat_years (company_id, year)` `FOR UPDATE` (l'année, immuable, se lit **avant**
+   la transaction, par `find_by_id` sur le pool — absent → `404` sans transaction ; une lecture dans la transaction
+   prendrait `vat_returns` avant `vat_years`, ou ouvrirait la vue trop tôt ; `lock_for_filing_in_tx` relit ensuite la
+   ligne sous verrou : disparue → `404`) ;
+   `lock_for_filing_in_tx` de 84-1 (lignes `vat_returns`, puis les **exercices** qui chevauchent la période — 84-2,
+   item 5 —, puis les écritures comptées) ; absent → `404 VAT_RETURN_NOT_FOUND` ; `status ≠ draft` → `409
+   VAT_RETURN_ALREADY_FILED` (`details: { status }`) ; `version` ≠ → `409 OPTIMISTIC_LOCK_CONFLICT`.
+   ⛔ **Aucune lecture ordinaire (non verrouillante) avant la fin de ces verrous** : en `REPEATABLE READ`, la première
+   lecture ordinaire fixe la vue de la transaction ; ouverte plus tôt, elle cacherait au recalcul une écriture codée
+   commise par un écrivain qui tenait l'exercice pendant que le dépôt l'attendait — le décompte serait déposé sans elle
+   et **sans** `VAT_RETURN_STALE`, puis la ligne gelée par `VAT_PERIOD_FILED` (écart muet). Si
+   `lock_for_filing_in_tx` livrée par 84-1 commence par une lecture ordinaire, T0 la signale et la fait remplacer par
+   une lecture verrouillante (À reprendre de 84-1) ;
 3. une autre version déposée de la période (statut `filed` ou `reopened` hors chaîne `supersedes_id` de ce
    brouillon) → `409 VAT_RETURN_ALREADY_FILED` (défense : C-3a-4/C-3a-5 l'empêchent à la création) ;
 4. période non finie → `409 VAT_RETURN_PERIOD_NOT_ENDED` (défense) ;
 5. recalcul et comparaison (AC-10) ; périmé sans accusé → `409 VAT_RETURN_STALE` ;
 6. génération du XML de l'instantané (même fonction que l'AC-8), `xml_sha256` = SHA-256 hexadécimal minuscule de
    ses octets ;
-7. dépôt 84-1 : `status = filed`, `filed_at` = instant de l'horloge (C-3a-7), `filed_by`, `xml_sha256`, `version`
-   + 1 ; pour un `correction`, la version précédente passe `superseded` (transition livrée par 84-1, appelée ici sans
-   autre logique ; règle propre à 84-4a) ; audit `vat_return.filed` ; commit.
+7. `mark_filed_in_tx` de 84-1 : `status = filed`, `filed_at` = instant de l'horloge passé par l'appelant (C-3a-7,
+   84-1 C-1-14), `filed_by`, `xml_sha256`, `version` + 1 ; `amount_due` non touché (`NULL`, C-0-9) ; pour un
+   `correction`, la version précédente passe `superseded` (transition livrée par 84-1, appelée ici sans autre logique ;
+   règle propre à 84-4a) ; audit `vat_return.filed` ; commit.
 Réponse `200` : `{ vatReturn: <AC-5>, staleAcknowledged: bool, booksLock: { current, proposedThrough, canAdvance } }`
 (AC-11). Tests e2e : dépôt nominal ; double dépôt (`409 VAT_RETURN_ALREADY_FILED`) ; version périmée (`409
-OPTIMISTIC_LOCK_CONFLICT`) ; clé `read-write` → `actor_type = 'api_key'` à l'audit.
+OPTIMISTIC_LOCK_CONFLICT`) ; clé `read-write` → `actor_type = 'api_key'` à l'audit ; **vue de lecture tardive** : une
+seconde connexion crée une écriture codée datée de la période et tient sa transaction ouverte (exercice verrouillé) ;
+le dépôt, lancé alors, attend (`attendre_une_requete_en_cours`) ; la seconde connexion commit ; le dépôt rend `409
+VAT_RETURN_STALE` (`linesAdded: 1`), non `200`. **Mutation prescrite** : placer une lecture ordinaire du décompte avant
+le verrou des exercices → ce test rougit.
 
 **AC-10 — Brouillon périmé (C-3a-6).** La comparaison est une **fonction pure**
 `ecarts(&instantane, &FormulaireTva recalculé, &EnteteActuel) -> Ecarts` (`services/depots_tva.rs`), qui rend :
@@ -313,8 +396,12 @@ OPTIMISTIC_LOCK_CONFLICT`) ; clé `read-write` → `actor_type = 'api_key'` à l
 compris par `totals`), `rates` (lignes par taux qui diffèrent), `linesAdded`, `linesRemoved`, `linesChanged` (comptes,
 et au plus vingt identifiants de ligne chacun), `header: { uid, organisationName }` (booléens) ; `settingsChanged`
 (méthode, périodicité ou mode de l'instantané ≠ réglage actuel). Refus `409 VAT_RETURN_STALE`, `details: { ...Ecarts,
-acknowledgeable }`. `acknowledgeable: false` si `settingsChanged`, ou si le recalcul rend `409 VAT_FORM_UNAVAILABLE`
-(alors `details.reason` reprend son motif, `figures` vide) — refus même avec `acknowledgeStale: true`. Sinon, avec
+acknowledgeable }`. **Ordre** *(validation P1)* : le réglage de l'année est lu sous le verrou de `vat_years` et comparé
+à l'instantané **avant** tout recalcul ; s'il diffère, `settingsChanged: true` et aucun recalcul (une périodicité
+changée peut ne plus connaître le numéro de la période). Sinon le recalcul, appliqué à l'arrondi de l'instantané
+(`avec_arrondi`, C-3a-9). `acknowledgeable: false` si `settingsChanged`, ou si le recalcul refuse (`409
+VAT_FORM_UNAVAILABLE` ou `404 VAT_PERIOD_NOT_FOUND` : alors `details.reason` reprend son code et son motif, `figures`
+vide ; ces refus ne remontent **jamais** tels quels du dépôt) — refus même avec `acknowledgeStale: true`. Sinon, avec
 `acknowledgeStale: true`, le dépôt se fait sur l'instantané, `staleAcknowledged: true`, et l'audit porte
 `stale_acknowledged: true` et les écarts. Aucun écart : `acknowledgeStale` est sans effet (`staleAcknowledged:
 false`). La même fonction donne le delta par chiffre de 84-4a (`ecart_des_chiffres`, publique dans le module).
@@ -323,9 +410,12 @@ Tests unitaires (sans base) : chaque nature d'écart seule ; une ligne au même 
 exacts). Tests e2e : (i) écriture comptée modifiée après la création → `409 VAT_RETURN_STALE`
 (`acknowledgeable: true`, `linesChanged: 1`, chiffre 200 listé) ; avec accusé → `200`, `xmlSha256` = celui de
 l'instantané (non du grand livre), audit à `stale_acknowledged: true` ; (ii) écriture codée neuve datée de la période
-→ `linesAdded: 1` ; (iii) réglage de l'année passé en TDFN après la création → `409 VAT_RETURN_STALE`
-`acknowledgeable: false` même avec accusé ; (iv) nom de la société changé seul → `header.organisationName: true`,
-accusé requis. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
+→ `linesAdded: 1` ; (iii) réglage de l'année passé en TDFN (périodicité semestrielle, la période 3 n'existant plus)
+après la création → `409 VAT_RETURN_STALE` `acknowledgeable: false`, `settingsChanged: true`, même avec accusé — jamais
+`404 VAT_PERIOD_NOT_FOUND` ; (iv) nom de la société changé seul → `header.organisationName: true`, accusé requis ;
+(v) inscription retirée après la création (réglage inchangé) → `acknowledgeable: false`, `reason` =
+`VAT_FORM_UNAVAILABLE` ; (vi) brouillon créé avec `roundPayableTo5ct` contraire au réglage, rien changé au grand livre
+→ dépôt `200` sans accusé, `staleAcknowledged: false`. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
 `settingsChanged` → (iii) rougit.
 
 **AC-11 — Le verrou de période proposé, jamais posé.** `booksLock.current` = `books_locked_through` (lu dans la
@@ -341,15 +431,20 @@ l'appel à `books-lock` avec `proposedThrough` → `200`. **Mutation prescrite**
 la création d'une ligne codée datée de la période → `409 VAT_PERIOD_FILED` (codes de 84-2). Test e2e de bout en bout
 dans `vat_returns_e2e.rs`, écrit dans cette story ; si 84-2 n'est pas encore fusionnée au moment du développement,
 il est écrit et marqué `#[ignore = "84-2"]`, et l'orchestrateur le retire à l'intégration (écrit au Dev Agent Record).
-**Verrou** (D-2) : test à deux connexions — la transaction de dépôt tient la ligne du décompte (`FOR UPDATE`, pas
-encore commise) ; une seconde connexion à `innodb_lock_wait_timeout = 1` tente la garde d'écriture d'une ligne datée
-de la période → elle attend puis échoue en 1205 (verrou), elle ne passe pas.
+**Verrou** (D-2, *récrit à la validation P1*) : test à deux connexions — la transaction de dépôt a passé
+`lock_for_filing_in_tx` (exercices de la période tenus `FOR UPDATE`, pas encore commise) ; une seconde connexion à
+`innodb_lock_wait_timeout = 1` tente la création d'une écriture codée datée de la période → elle attend sur
+l'**exercice** puis échoue en 1205, elle ne passe pas. ⚠️ Le verrou de la seule ligne du **brouillon** ne suffirait
+pas : la garde de 84-2 ne lit, en partagé, que les décomptes `filed` (`filed_returns_covering_in_tx` de 84-1), et ne
+touche donc pas la ligne `draft` que le dépôt tient ; c'est le verrou des exercices qui sérialise (sonde négative :
+dépôt sans le verrou des exercices → la seconde connexion passe).
 
 ### Supprimer
 
-**AC-13 — `DELETE /{id}`.** Corps `{ version: i32 }`. Brouillon seulement : `status ≠ draft` → `409
-VAT_RETURN_IMMUTABLE` (`details: { status }`) ; `version` ≠ → `409 OPTIMISTIC_LOCK_CONFLICT` ; absent → `404`.
-Suppression physique (C-3a-16) par le dépôt 84-1, audit `vat_return.draft_deleted`, `204`. Après suppression, une
+**AC-13 — `DELETE /{id}`.** Corps `{ version: i32 }`. Verrous 1 à 3 de C-3a-11 (année lue avant la transaction,
+comme l'AC-9). Brouillon seulement : `status ≠ draft` → `409 VAT_RETURN_IMMUTABLE` (`details: { status }`) ; `version`
+≠ → `409 OPTIMISTIC_LOCK_CONFLICT` ; absent → `404 VAT_RETURN_NOT_FOUND`.
+Suppression physique (C-3a-16) par `delete_draft_in_tx` de 84-1, audit `vat_return.draft_deleted`, `204`. Après suppression, une
 nouvelle création de la période est admise. Tests e2e : chaque cas ; un dépôt déposé, rouvert ou remplacé (posés par
 SQL direct pour les deux derniers) → `409 VAT_RETURN_IMMUTABLE`, la ligne et ses lignes d'instantané restent.
 **Mutation prescrite** : retirer le contrôle de statut → le test du déposé rougit.
@@ -360,17 +455,19 @@ SQL direct pour les deux derniers) → `409 VAT_RETURN_IMMUTABLE`, la ligne et s
 `VatFormUnavailable`, `errors.rs:4905`) : `VatReturnAlreadyFiled { existing_id, status, revision }` (409
 `VAT_RETURN_ALREADY_FILED`), `VatReturnDraftExists { existing_id }` (409 `VAT_RETURN_DRAFT_EXISTS`),
 `VatReturnPeriodNotEnded { year, period, till }` (409 `VAT_RETURN_PERIOD_NOT_ENDED`), `VatReturnStale(Ecarts)` (409
-`VAT_RETURN_STALE`), `VatReturnImmutable { status }` (409 `VAT_RETURN_IMMUTABLE`). Si 84-1 ou 84-2 déclare déjà l'une
+`VAT_RETURN_STALE`), `VatReturnImmutable { status }` (409 `VAT_RETURN_IMMUTABLE`), `VatReturnNotFound {
+vat_return_id }` (404 `VAT_RETURN_NOT_FOUND`, C-3a-15 ; 84-6a la réemploie). Si 84-1 ou 84-2 déclare déjà l'une
 de ces variantes (`VAT_RETURN_IMMUTABLE` est partagé avec 84-6a), elle est réemployée, non doublée (T0). Messages
 traduits (AC-16).
 
 **AC-15 — Audit.** Trois actions, entité `vat_return`, `entity_id` = id du décompte, acteur par `for_actor`
 (clé comprise), écrites **dans la transaction** de l'écriture :
 - `vat_return.created` : `{ year, period, kind, revision, period_start, period_end, method, periodicity,
-  consideration, rounding_5ct, amount_due, lines }` (nombre de lignes de l'instantané) ;
-- `vat_return.filed` : `{ year, period, kind, revision, period_start, period_end, xml_sha256, amount_due,
-  stale_acknowledged, stale }` (`stale` : les écarts de l'AC-10, ou `null`) ;
-- `vat_return.draft_deleted` : `{ year, period, kind, revision, amount_due }`.
+  consideration, rounding_5ct, computed_amount_due, lines }` (nombre de lignes de l'instantané) ;
+- `vat_return.filed` : `{ year, period, kind, revision, period_start, period_end, xml_sha256, computed_amount_due,
+  xml_payable_tax, stale_acknowledged, stale }` (`stale` : les écarts de l'AC-10, ou `null`) ;
+- `vat_return.draft_deleted` : `{ year, period, kind, revision, computed_amount_due }`.
+(`computed_amount_due` : C-3a-18 ; aucune clé `amount_due`, colonne que seule la confirmation de 84-6a écrit, C-0-9.)
 Snake_case ; aucune donnée personnelle. `audit_labels.rs` : `vat_return` à `ENTITY_TYPES` et les trois actions à
 `ACTIONS` (ordre trié) ; clés `audit-log-entity-vat-return`, `audit-log-action-vat-return-created`, `-filed`,
 `-draft-deleted` dans les quatre catalogues ; la garde `tests/audit_label_registry.rs` reste verte.
@@ -379,12 +476,16 @@ SansEcritureAuJournal)`, `("post", "vat_returns::file_vat_return", …)`, `("del
 …)`, commentaire de story ; **compteurs recomptés à la source** (`traced`, partitions de
 `the_registry_partition_is_what_the_story_declares` et `the_replay_partition_is_what_the_story_declares`, messages et
 commentaires datés) — jamais additionnés de confiance (l'ordre de fusion avec l'Epic 83 et les autres stories de
-l'epic décide des nombres). Rejeu : la classification (enveloppe `retry_app_on_deadlock` ou non) se décide au
-patron de `routes/vat_settings.rs` et s'écrit au tuple. Tests e2e : une trace par geste réussi, aucune sur refus, la
+l'epic décide des nombres). Rejeu *(précisé à la validation P1)* : les trois routes n'écrivent pas au journal des
+écritures, d'où `SansEcritureAuJournal` (`enum Rejeu`, `audit_route_registry.rs:504-518`) ; le dépôt est enveloppé
+(C-3a-11), donc il entre à la liste des routes `SansEcritureAuJournal` rejouées quand même, point (vi) du doc-comment
+(`:173`, « quarante-deux » à la tête, nombre et liste **recomptés** à la source après la fusion), avec son opération
+`vat_returns::file` et son motif (cycle avec le `PUT`). La création et la suppression ne sont pas enveloppées (aucun
+cycle : ni exercice ni écriture verrouillés). Tests e2e : une trace par geste réussi, aucune sur refus, la
 trace d'un geste refusé après le verrou (stale, already filed) absente (rollback).
 
 **AC-16 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc `# Story 84-3a`) :
-`error-vat-return-already-filed`, `error-vat-return-draft-exists`, `error-vat-return-period-not-ended` (variables
+`error-vat-return-not-found`, `error-vat-return-already-filed`, `error-vat-return-draft-exists`, `error-vat-return-period-not-ended` (variables
 `$year`, `$period`, `$till` en date suisse), `error-vat-return-stale`, `error-vat-return-stale-not-acknowledgeable`,
 `error-vat-return-immutable`, et les quatre clés d'audit de l'AC-15. Textes FR : phrases pour l'utilisateur, qui disent
 quoi faire (« Supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre » ; « Un décompte déposé
@@ -398,8 +499,11 @@ frontend n'est pas touché : `sitesTotal` d'`i18n-keys.test.ts` inchangé (véri
 du décompte de 83-1b/83-5b) : les sept routes, leurs corps et réponses, rangs et clés, ordre des contrôles, refus et
 codes, le brouillon figé, le XML de l'instantané (déterministe, `businessReferenceId`, `matchesFiledSha256`), le
 brouillon périmé et l'accusé, le verrou proposé (et l'appel à `books-lock`), la trace d'un téléchargement ;
-« (*depuis la release de l'Epic 84*) ». Ligne neuve au tableau des ressources (§ 7, à côté de `:246`). Gardes G25,
-G26 (`textes_coherents.rs`) vertes.
+« (*depuis la release de l'Epic 84*) ». Ligne neuve au tableau des ressources (§ 7, à côté de `:246`). La ligne de
+`409 VAT_YEAR_FILED` (`docs/api-external.md:2607`) perd « Les dépôts n'existent pas encore : ce refus ne se produit
+pas avant leur arrivée » et dit qu'il suit un décompte déposé, rouvert ou remplacé (84-1 C-1-16), avec un renvoi à la
+section neuve *(validation P1 ; 84-1 l'attend de cette story)*. Les codes neufs (`VAT_RETURN_NOT_FOUND`, refus de
+l'AC-14) entrent au tableau des codes d'erreur. Gardes G25, G26 (`textes_coherents.rs`) vertes.
 
 **AC-18 — Manuel FR (section serveur minimale ; `.tex` seul, aucun PDF).**
 `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` : sous-section « Déposer un décompte » dans
@@ -425,8 +529,9 @@ un texte fautif. Les chiffres se nomment par les constantes de `vat_form.rs`.
 - [ ] **T1 — Tests d'abord** : `vat_returns_e2e.rs` (AC-1 à AC-15), tests unitaires de `depots_tva.rs` (AC-7, AC-10,
       C-3a-10), garde de source (AC-19) ; tous rouges sans le code.
 - [ ] **T2 — Service** `services/depots_tva.rs` : exigences, lectures (liste + statut des périodes, détail, lignes,
-      XML tracé), fonctions pures (`formulaire_de_l_instantane` si 84-1 ne la livre pas, `ecarts`,
-      `ecart_des_chiffres`, `statut_de_la_periode`, `type_de_depot`, `reference_metier`). (AC-5 à AC-8, AC-10)
+      XML tracé), `creer_brouillon_in_tx` (C-3a-19, réemployée par 84-4a), fonctions pures (`avec_arrondi`,
+      `montant_calcule`, `ecarts`, `ecart_des_chiffres`, `statut_de_la_periode`, `type_de_depot`, `reference_metier` ;
+      les conversions de l'instantané sont celles de 84-1, jamais réécrites ici). (AC-2, AC-5 à AC-8, AC-10)
 - [ ] **T3 — Routes** `routes/vat_returns.rs` + montage `lib.rs` (AC-1, AC-2, AC-9, AC-11, AC-13).
 - [ ] **T4 — Erreurs** (`errors.rs`) et **i18n** quatre locales (AC-14, AC-16).
 - [ ] **T5 — Audit et registres** : `audit_labels.rs`, `audit_route_registry.rs`, `services_motif.rs`
@@ -448,23 +553,30 @@ un texte fautif. Les chiffres se nomment par les constantes de `vat_form.rs`.
 ### Séquence de la création (transaction unique)
 ```text
 tx = pool.begin()
-verrou société FOR UPDATE                                   (C-3a-11)
+acquire_company_sentinel_lock ; vat_years (company_id, year) FOR UPDATE           (C-3a-11, C-0-8)
+-- creer_brouillon_in_tx (C-3a-19) --
 (entree, form) = formulaire_tva_et_entree_sur(&mut *tx, acces, aujourd_hui, year, period_str)   (refus du formulaire)
+form = avec_arrondi(form, roundPayableTo5ct ou réglage)                            (C-3a-9)
 période finie ?                                              (C-3a-3)
-dépôts de la période (84-1, sur tx) → already_filed / draft_exists
-entete = { uid (load_for_company_on + numero_tva_a_la_date), nom société, now (horloge), version, texte 280 }
-produire le XML (83-5b, pur) → 409/422 ; amount_due = payable_tax
-84-1 : inserer_brouillon(tx, …, instantané(form, entete), lignes(form))
+versions de la période (lecture 84-1 sur tx) → controler_creation (84-1, pur) → already_filed / draft_exists
+entete = { uid (load_for_company_on + numero_tva_a_la_date), nom société, horloge.maintenant(), version, texte 280 }
+produire le XML (83-5b, pur) → 409/422 (rien n'est gardé ; amount_due reste NULL, C-0-9)
+(instantane, lignes) = instantane_du_formulaire(&form, &entree.codes) (84-1) + header = entete (C-3a-20)
+create_draft_in_tx(tx, …, initial, None, &instantane, &lignes) (84-1 : refait controler_creation sous ses verrous)
+-- fin --
 audit vat_return.created (for_actor) ; commit
 ```
 `period` du chemin est un `u32` dans le corps : il est passé à `formulaire_tva_et_entree_sur` en chaîne
 (`period.to_string()`), pour réemployer `periode_du_chemin` sans second contrôle.
 
 ### Séquence du dépôt
-Verrou de société, puis la ligne du décompte, **puis** le recalcul (D-2 : la lecture de la garde de 84-2 est
-verrouillante et attend notre commit ; une écriture commise avant notre verrou est vue par notre recalcul, car la vue
-de lecture de la transaction ne s'ouvre qu'à sa première lecture non verrouillante, qui suit le verrou). Le recalcul
-se fait sur `&mut *tx`.
+*(Récrit à la validation P1.)* `year` lu avant la transaction (pool) ; puis, dans `retry_app_on_deadlock` : sentinelle
+de société, `vat_years` `FOR UPDATE`, `lock_for_filing_in_tx` (décompte, exercices de la période, écritures comptées),
+**puis** seulement les lectures ordinaires : réglage comparé (`settingsChanged`), recalcul sur `&mut *tx`, écarts.
+Ce qui sérialise avec les écrivains du journal, c'est le verrou des **exercices** : un écrivain qui le tenait a commis
+avant que le dépôt ne l'obtienne, et la vue de lecture, ouverte après, voit sa ligne (→ `VAT_RETURN_STALE`) ; un
+écrivain qui arrive après attend le commit du dépôt, puis voit `filed` par sa lecture verrouillante (84-2) et refuse.
+La garde de 84-2 ne lit que les décomptes `filed` : le verrou de la seule ligne `draft` ne bloque personne.
 
 ### Fichiers
 - Neufs : `crates/kesh-api/src/services/depots_tva.rs`, `crates/kesh-api/src/routes/vat_returns.rs`,
@@ -495,11 +607,11 @@ se fait sur `&mut *tx`.
 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
-| **D-1** | 84-1 | (a) tables et colonnes des noms partagés, dont `figures` JSON, `rounding_5ct`, `amount_due`, `xml_sha256`, `filed_at`, `filed_by`, `revision`, `version`, `supersedes_id` ; un index `(company_id, year, period)` ; (b) un **instantané** dans `figures` qui permet de **reconstruire** un `FormulaireTva` (période avec bornes calendaires et assujetties, `consideration`, `round_payable_to_5ct`, `figures`, `supplies_per_rate`, `acquisitions`, `totals` ; `lines` et `warnings` vides) **et** l'en-tête figé du XML (UID, nom, instant de génération, `productVersion`, texte du 280) — par une fonction aller et une fonction retour **uniques** (`instantane_du_formulaire(&FormulaireTva, &EnteteFige) -> serde_json::Value` et `formulaire_de_l_instantane(&VatReturn) -> Result<(FormulaireTva, EnteteFige), DbError>`, noms au choix de 84-1) ; si 84-1 ne livre que le stockage, ces deux fonctions s'écrivent dans `services/depots_tva.rs`, une seule fois ; (c) les lignes d'instantané depuis `FormulaireTva.lines` (une par contribution, `form_box` = `Contribution.chiffre`) ; (d) dépôt sur transaction : `inserer_brouillon_in_tx`, `trouver_pour_maj_in_tx` (`FOR UPDATE`, société), `lister_de_la_periode_in_tx`, `lister_de_l_annee`, `trouver`, `lignes`, `deposer_in_tx` (draft → filed, `version` + 1, et `superseded` de la version précédente pour un `correction`), `supprimer_brouillon_in_tx` (refus hors `draft`) — transitions gardées au dépôt ; (e) `year_has_filed_period` branchée. Noms livrés font foi. |
-| **D-2** | 84-2 | Codes `409 VAT_RETURN_FROZEN` et `409 VAT_PERIOD_FILED` sur `PUT`/`DELETE` et création de ligne codée ; la garde lit les dépôts de la période par une **lecture verrouillante partagée** (`LOCK IN SHARE MODE`, ou `FOR UPDATE`) sur `vat_returns`, de sorte qu'elle attende le commit d'un dépôt en cours (AC-12, verrou) ; seuls les statuts `filed` gèlent (un `draft` ne gèle rien). Si 84-2 choisit un autre mécanisme de sérialisation, T0 adapte la séquence du dépôt et le test du verrou. |
+| **D-1** | 84-1 | *(Aligné sur la fiche 84-1 à la validation P1 ; ses noms font foi, ceux livrés au code davantage.)* (a) tables et colonnes de son AC-2 et AC-3, dont `figures` JSON, `rounding_5ct`, `amount_due` (`NULL` jusqu'à 84-6a, C-1-8), `xml_sha256`, `filed_at`, `filed_by`, `revision`, `version`, `supersedes_id`, l'unicité `uq_vat_returns_slot` ; (b) `InstantaneDecompte` (persisté dans `figures`) et `LigneInstantanee`, conversions pures `instantane_du_formulaire(&FormulaireTva, &HashMap<i64, CodeDuFormulaire>) -> Result<(InstantaneDecompte, Vec<LigneInstantanee>), ErreurInstantane>` et `formulaire_de_l_instantane(&InstantaneDecompte) -> FormulaireTva` (lignes vides) ; **plus l'en-tête figé** `header` (C-3a-20), que la fiche 84-1 ne porte pas encore — demandé à 84-1, sinon ajouté par T0 ; (c) les lignes d'instantané de son AC-3 (une par (ligne, chiffre, taux), une ligne `form_box = NULL` pour une ligne sans contribution) ; (d) le dépôt `vat_returns.rs` : `controler_creation` (pur), `create_draft_in_tx`, `delete_draft_in_tx`, `lock_for_filing_in_tx` (qui doit **ne faire aucune lecture ordinaire** avant ses verrous, AC-9, et prendre les exercices de la période, 84-2 item 5), `mark_filed_in_tx` (horodatage de l'appelant), `find_by_id`, `list_by_year`, `list_lines`, refus en `IllegalStateTransition(code)` ; `replace_draft_snapshot_in_tx` **n'est pas appelée** par cette story (C-3a-4 : supprimer puis recréer) ; (e) `year_has_filed_period` branchée (C-1-16). |
+| **D-2** | 84-2 | *(Récrit à la validation P1.)* Codes `409 VAT_RETURN_FROZEN` et `409 VAT_PERIOD_FILED` sur `PUT`/`DELETE` et création de ligne codée ; la garde des écrivains lit les décomptes `filed` en `LOCK IN SHARE MODE` **après** le verrou de l'exercice qu'ils tiennent ; la transition « déposer » prend la sentinelle puis les **exercices** qui chevauchent la période `FOR UPDATE` (84-2, item 5 de ses Dépendances, dans `lock_for_filing_in_tx`) — c'est ce verrou qui sérialise le dépôt avec une création codée concurrente (AC-12) ; seuls les statuts `filed` gèlent (un `draft` ne gèle rien, et sa ligne verrouillée ne bloque pas la garde). Si 84-2 livre un autre mécanisme, T0 adapte la séquence du dépôt et les deux tests de concurrence (AC-9, AC-12). |
 | **D-3** | 83-5b | Dans `crates/kesh-api/src/services/vat_xml.rs`, rendus `pub(crate)` : (a) `Entete` (UID, nom, instant, type, forme, application, référence, texte du 280) constructible ; (b) `vers_vat_return(&FormulaireTva, &Entete) -> Result<VatReturn, Vec<ConstatKesh>>` ; (c) le texte du 280 depuis le formulaire et son entrée (C-5b-11) ; (d) une production **pure** séparée de la lecture : `(FormulaireTva, Entete, Rounding) -> Result<(Declaration, CompteRendu), AppError>` rendant `409 VAT_XML_FORM_NOT_FILEABLE` / `422 VAT_XML_REJECTED` et le compte rendu (`ledgerPayable`, avertissements, remarque) ; si 83-5b l'a livrée fondue dans `xml_tva`, T0 l'en extrait **sans changer son comportement** (tests de 83-5b verts) ; (e) le codage de `Kesh-Vat-Xml-Report` (bornes C-5b-20) et la fonction de nom de fichier (suffixes, C-5b-22) ; (f) les variantes `AppError` `VatXmlFormNotFileable`, `VatXmlRejected`, `VatXmlSubmissionTypeNotServed` ; (g) la fonction de trace du XML (C-5b-16), à élargir pour C-3a-13 ; (h) les constantes `manufacturer`/`product` de `sendingApplication` (C-5b-8). |
 | D-4 | 83-1b | `formulaire_tva_et_entree_sur` (`formulaire_tva.rs:112`) et `periodes_de_l_annee_tva` (`:216`) inchangées dans leur contrat (existantes). |
-| D-5 | 84-4a, 84-5, 84-6a | 84-4a crée les `correction` (`POST /{id}/corrections`) et les dépose par `POST /{id}/file` de cette story (la transition `superseded` est au dépôt 84-1) ; elle réemploie `ecart_des_chiffres`. 84-5 élargit `POST /` à `annual` (période `0`) et sert le type 3. 84-6a réemploie `VAT_RETURN_IMMUTABLE` pour les pièces et peut garder le XML de l'instantané comme pièce `xml_sent` au dépôt (Q-3a-3). 84-3b consomme les réponses de l'AC-5, AC-7, AC-9 (dont `booksLock`), AC-10. |
+| D-5 | 84-4a, 84-5, 84-6a | 84-4a crée les `correction` (`POST /{id}/corrections`) par `creer_brouillon_in_tx` (C-3a-19) et les dépose par `POST /{id}/file` de cette story (la transition `superseded` est au dépôt 84-1) ; elle réemploie `ecart_des_chiffres`. 84-5 élargit `POST /` à `annual` (période `0`) et sert le type 3. 84-6a réemploie `VAT_RETURN_IMMUTABLE` et `VAT_RETURN_NOT_FOUND` pour les pièces, et `montant_calcule` (C-3a-18) pour le montant attendu et peut garder le XML de l'instantané comme pièce `xml_sent` au dépôt (Q-3a-3). 84-3b consomme les réponses de l'AC-5, AC-7, AC-9 (dont `booksLock`), AC-10. |
 
 ## Inventaire des sites non résolus (AC qui ferment une classe)
 
@@ -524,10 +636,10 @@ se fait sur `&mut *tx`.
 
 ## Choix autonomes et questions produit
 
-Choix : C-3a-1 à C-3a-17 ci-dessus (à reporter au registre).
+Choix : C-3a-1 à C-3a-20 ci-dessus (à reporter au registre ; C-3a-8 remplacé par C-0-9, C-3a-11 et C-3a-15 récrits sur C-0-8 et C-0-10).
 
 - **Q-3a-1** — Refuser le brouillon et le dépôt d'une période non terminée (C-3a-3), ou les admettre avec un
-  avertissement ? Suivi : refus (certitude : le portail ne le prend pas, et le gel bloquerait la saisie de la fin de
+  avertissement ? Suivi : refus (certitude : la remise suit l'expiration de la période, art. 71 al. 1 LTVA, et le gel bloquerait la saisie de la fin de
   période).
 - **Q-3a-2** — Le XML d'un dépôt régénéré après une mise à jour peut différer de l'empreinte enregistrée si l'écrivain
   a changé (C-3a-17). Suffit-il de le signaler (`matchesFiledSha256`), la pièce `xml_sent` faisant foi ? Suivi : oui.
@@ -550,3 +662,22 @@ Choix : C-3a-1 à C-3a-17 ci-dessus (à reporter au registre).
 ## Change Log
 
 - 2026-12-07 — Fiche créée (`drafted`), en autonomie.
+- 2026-12-07 — **Validation P1** (passe complète, modèle A) : **0 CRITICAL, 1 HIGH, 6 MEDIUM, 7 LOW**, tous de la
+  fiche d'origine (aucun recyclage : première passe). Remédiés dans la fiche :
+  H1 sérialisation du dépôt (le verrou de la ligne `draft` ne bloque pas la garde de 84-2, qui ne lit que les `filed` ;
+  les écrivains du journal tiennent l'exercice, non la sentinelle de société, `journal_entries.rs:689-691`) → ordre
+  C-0-8 avec `vat_years` et les exercices de la période, vue de lecture ouverte après les verrous, `retry_app_on_deadlock`,
+  tests de concurrence AC-9 et AC-12 récrits (C-3a-11, AC-9, AC-12, D-2, Dev Notes) ;
+  M1 `amount_due` aligné sur C-0-9/C-1-8 (`NULL` jusqu'à 84-6a), montant calculé rendu à part (C-3a-8 remplacé,
+  C-3a-18, AC-2, AC-5, AC-7, AC-15) ; M2 `404 VAT_RETURN_NOT_FOUND` (C-0-10, `errors.rs:6017`, `:4934`, `:5959` ;
+  C-3a-15, AC-1, AC-5, AC-6, AC-9, AC-13, AC-14, AC-16) ; M3 en-tête figé absent de l'instantané de 84-1 et
+  `generationTime = created_at` (défaut de la base) contraire à l'horloge arrêtée (C-3a-1, C-3a-20, AC-4, D-1) ;
+  M4 arrondi choisi à la création sans recalcul de `payable_rounded`, cause de péremption systématique
+  (C-3a-9, `avec_arrondi` sur `arrondir_solde`, `vat_form.rs:924`, AC-10 (vi)) ; M5 fonction unique de construction du
+  brouillon attendue par 84-4a (sa D-3) absente (C-3a-19, AC-2, T2, D-5) ; M6 recalcul du dépôt qui pouvait rendre
+  `404 VAT_PERIOD_NOT_FOUND` tel quel après un changement de périodicité (réglage jugé avant le recalcul, AC-10 (iii),
+  (v)) ; L1 granularité et tri des lignes alignés sur 84-1 (AC-3, AC-6) ; L2 `api-external.md:2607` (AC-17) ;
+  L3 motif de C-3a-3 sourcé (art. 71 al. 1 LTVA) ; L4 sentinelle publique `acquire_company_sentinel_lock` ;
+  L5 `403 API_KEY_READ_ONLY` nommé (AC-1) ; L6 point (vi) du registre de rejeu (AC-15) ; L7 `UniqueConstraintViolation`
+  → `409 VAT_RETURN_DRAFT_EXISTS` (AC-2). Signal de découpage : aucun (trois à quatre modules). Statut laissé
+  `drafted` (findings au-dessus de LOW). Rapport : hors dépôt.
