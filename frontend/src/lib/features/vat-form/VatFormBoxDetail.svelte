@@ -3,8 +3,9 @@
   contribution porte ce chiffre (et ce taux, pour une ligne 3xx/38x), dans l'ordre de `lines`, et
   leur contribution — deux colonnes (base, impôt) et deux totaux pour une ligne par taux, une
   colonne et un total pour un autre chiffre. Les totaux sont des sommes de contrôle exactes
-  (`sumAmounts`) : ils s'affichent, ne remplacent aucun chiffre. 83-3b y ajoute le motif des
-  410/415/420 sans réécrire ce composant.
+  (`sumAmounts`) : ils s'affichent, ne remplacent aucun chiffre. 83-3b y monte, au-dessus des
+  lignes, le tableau des corrections du chiffre (`VatFormCorrections`, chiffres reconnus à la
+  réponse), sans réécrire ce composant.
 -->
 <script module lang="ts">
 	import { VAT_FORM_TOTAL_BOXES } from './vat-form-labels';

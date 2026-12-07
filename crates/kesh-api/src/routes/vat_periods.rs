@@ -301,6 +301,18 @@ fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> 
         acquisition_mixed_rates: t("vat-form-acquisition-mixed-rates"),
         payable_rounded: t("vat-form-payable-rounded"),
         warnings,
+        // Story 83-3b (AC-10) — les mêmes clés que l'écran (C-2-13).
+        corrections_title: t("vat-form-corrections-title"),
+        column_entry: t("vat-form-column-entry"),
+        non_deductible_title: t("vat-form-non-deductible-title"),
+        non_deductible_note: t("vat-form-non-deductible-note"),
+        non_deductible_pct: t("vat-form-non-deductible-column-pct"),
+        non_deductible_base: t("vat-form-non-deductible-column-base"),
+        expected_tax: t("vat-form-non-deductible-column-expected-tax"),
+        expected_deductible: t("vat-form-non-deductible-column-expected-deductible"),
+        expected_non_deductible: t("vat-form-non-deductible-column-expected-non-deductible"),
+        deducted_tax: t("vat-form-non-deductible-column-deducted-tax"),
+        unknown_rate: t("vat-form-non-deductible-unknown-rate"),
     }
 }
 
@@ -311,10 +323,12 @@ mod tests {
         CHIFFRE_ACQUISITION_2024 as ACQUISITION, CHIFFRE_VENTE_NORMAL_2024 as VENTE_NORMAL,
         CHIFFRE_VENTE_REDUIT_2024 as VENTE_REDUIT,
     };
+    use kesh_core::accounting::vat_codes::VatCodeKind;
     use kesh_core::accounting::vat_codes::VatMethod;
     use kesh_core::accounting::vat_form::{
-        AvertissementFormulaire, CHIFFRES_DU_FORMULAIRE, LigneParTaux, MontantDuChiffre,
-        TotauxDuFormulaire,
+        AvertissementFormulaire, CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_DEGREVEMENT_ULTERIEUR,
+        CHIFFRE_PREALABLE_CHARGES, CHIFFRES_DU_FORMULAIRE, CorrectionDuFormulaire, LigneParTaux,
+        MontantDuChiffre, PartNonDeductible, TotauxDuFormulaire,
     };
     use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
     use rust_decimal::Decimal;
@@ -395,9 +409,56 @@ mod tests {
                 .iter()
                 .map(|c| AvertissementFormulaire::nouveau(*c))
                 .collect(),
-            corrections: Vec::new(),
-            non_deductible: Vec::new(),
+            corrections: corrections_de_test(),
+            non_deductible: parts_non_deductibles_de_test(),
         }
+    }
+
+    /// Story 83-3b (AC-10) — deux corrections (dont un motif long, à saut de
+    /// ligne), pour que les libellés neufs du PDF passent les contrôles cp1252.
+    fn corrections_de_test() -> Vec<CorrectionDuFormulaire> {
+        [
+            (CHIFFRE_DEGREVEMENT_ULTERIEUR, "Dégrèvement ultérieur"),
+            (
+                CHIFFRE_CORRECTION_PREALABLE,
+                "Part privée du véhicule d’entreprise, usage mixte\nselon le carnet de bord de l’exercice",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (chiffre, reason))| CorrectionDuFormulaire {
+            chiffre,
+            entry_id: 10 + i as i64,
+            entry_number: 1234 + i as i64,
+            entry_date: d(2025, 5, 12),
+            vat_code_id: 3,
+            vat_code: "COR".into(),
+            reason: reason.into(),
+            amount: Decimal::new(-123_456, 2),
+        })
+        .collect()
+    }
+
+    /// Story 83-3b (AC-10) — une part non déductible à taux connu, une à taux
+    /// inconnu (attendus `null`).
+    fn parts_non_deductibles_de_test() -> Vec<PartNonDeductible> {
+        [Some(Decimal::new(810, 2)), None]
+            .into_iter()
+            .map(|rate| PartNonDeductible {
+                vat_code_id: 5,
+                vat_code: "IPM50".into(),
+                kind: VatCodeKind::Purchase,
+                chiffre: Some(CHIFFRE_PREALABLE_CHARGES),
+                category: Some("normal".into()),
+                rate,
+                deductible_pct: Decimal::new(50, 0),
+                base: Decimal::new(123_456_789, 2),
+                expected_tax: rate.map(|_| Decimal::new(9_999_999, 2)),
+                expected_deductible: rate.map(|_| Decimal::new(4_999_999, 2)),
+                expected_non_deductible: rate.map(|_| Decimal::new(5_000_000, 2)),
+                deducted_tax: Decimal::new(9_876_543, 2),
+            })
+            .collect()
     }
 
     /// Tous les textes des libellés.
@@ -421,6 +482,17 @@ mod tests {
             l.acquisition_total.clone(),
             l.acquisition_mixed_rates.clone(),
             l.payable_rounded.clone(),
+            l.corrections_title.clone(),
+            l.column_entry.clone(),
+            l.non_deductible_title.clone(),
+            l.non_deductible_note.clone(),
+            l.non_deductible_pct.clone(),
+            l.non_deductible_base.clone(),
+            l.expected_tax.clone(),
+            l.expected_deductible.clone(),
+            l.expected_non_deductible.clone(),
+            l.deducted_tax.clone(),
+            l.unknown_rate.clone(),
         ];
         v.extend(l.boxes.values().cloned());
         v.extend(l.supplies.iter().cloned());
@@ -510,6 +582,104 @@ mod tests {
         assert!(nom("en-CH", false, "csv").starts_with("kesh-vat-settlement-"));
         assert!(nom("it-CH", true, "csv").contains("rendiconto-iva"));
         assert!(nom("it-CH", true, "csv").ends_with("-provvisorio.csv"));
+    }
+
+    /// Story 83-3b (AC-10, C-3b-6) — avec les **vrais** libellés des quatre
+    /// locales, le PDF d'un formulaire à corrections et à part non déductible
+    /// (dont une entrée à taux inconnu) porte ses deux sections, et, sur chaque
+    /// ligne qui finit par un montant, le texte du libellé finit avant
+    /// l'abscisse du montant (abscisses relues par `poses`, largeurs par
+    /// `kesh_qrbill::largeur_mm`, corps du texte du PDF : 10 pt).
+    #[test]
+    fn les_vrais_libelles_des_quatre_locales_tiennent_avant_les_montants() {
+        use kesh_report::PdfContext;
+        use kesh_report::texte_pdf::{TextePose, poses};
+        const CORPS_PT: f32 = 10.0;
+        // L'extracteur décode en Latin-1 : les octets 0x80 à 0x9F de WinAnsi s'y lisent en
+        // caractères de contrôle, que `largeur_mm` compterait zéro. On les rend à cp1252.
+        const C1: [char; 32] = [
+            '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8D}', 'Ž',
+            '\u{8F}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ',
+            '\u{9D}', 'ž', 'Ÿ',
+        ];
+        let en_cp1252 = |t: &str| -> String {
+            t.chars()
+                .map(|c| match c as u32 {
+                    0x80..=0x9F => C1[(c as u32 - 0x80) as usize],
+                    _ => c,
+                })
+                .collect()
+        };
+        let est_montant = |t: &str| {
+            let t = t.strip_prefix('-').unwrap_or(t);
+            t.split_once('.').is_some_and(|(e, f)| {
+                f.len() == 2
+                    && f.chars().all(|c| c.is_ascii_digit())
+                    && !e.is_empty()
+                    && e.chars().all(|c| c.is_ascii_digit() || c == '\'')
+            })
+        };
+        let i18n = bundle();
+        let mut fautes = Vec::new();
+        for code in LOCALES {
+            let locale = Locale::from(code);
+            let form = formulaire_complet();
+            let l = libelles_du_pdf(&i18n, &locale, &form);
+            let pdf = render_vat_form_pdf(
+                &form,
+                &PdfContext::fr_ch_default("Societe Test"),
+                &VatFormPdfEntete {
+                    vat_number: None,
+                    established_on: d(2025, 7, 10),
+                },
+                &l,
+            )
+            .expect("rendu");
+            let p = poses(&pdf);
+            // L'extracteur décode en Latin-1 (l'apostrophe WinAnsi `0x92` s'y lit
+            // `\u{92}`) : la comparaison porte sur les seules lettres et chiffres ASCII.
+            let ascii =
+                |t: &str| -> String { t.chars().filter(char::is_ascii_alphanumeric).collect() };
+            let textes: Vec<String> = p.iter().map(|x| ascii(&x.texte)).collect();
+            for attendu in [&l.corrections_title, &l.non_deductible_title] {
+                assert!(
+                    textes.iter().any(|t| t.contains(&ascii(attendu))),
+                    "{code} : {attendu} absent"
+                );
+            }
+            // Les lignes : poses consécutives de même ordonnée.
+            let mut groupes: Vec<Vec<&TextePose>> = Vec::new();
+            for x in &p {
+                match groupes.last_mut() {
+                    Some(g) if (g[0].y_pt - x.y_pt).abs() < 0.01 => g.push(x),
+                    _ => groupes.push(vec![x]),
+                }
+            }
+            let mut vues = 0;
+            for g in &groupes {
+                let Some(dernier) = g.last() else { continue };
+                if g.len() < 2 || !est_montant(&dernier.texte) {
+                    continue;
+                }
+                vues += 1;
+                for x in &g[..g.len() - 1] {
+                    if est_montant(&x.texte) {
+                        continue;
+                    }
+                    let fin = x.x_pt
+                        + kesh_qrbill::largeur_mm(&en_cp1252(&x.texte), CORPS_PT, false) * 72.0
+                            / 25.4;
+                    if fin >= dernier.x_pt {
+                        fautes.push(format!(
+                            "{code} : « {} » déborde sur « {} »",
+                            x.texte, dernier.texte
+                        ));
+                    }
+                }
+            }
+            assert!(vues > 20, "{code} : {vues} lignes à montant relues");
+        }
+        assert!(fautes.is_empty(), "{fautes:#?}");
     }
 
     #[test]

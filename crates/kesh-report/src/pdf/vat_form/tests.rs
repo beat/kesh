@@ -59,6 +59,17 @@ fn labels(form: &FormulaireTva) -> VatFormPdfLabels {
             .iter()
             .map(|c| (*c, format!("TITRE{}", c.as_str())))
             .collect(),
+        corrections_title: "TITRECORRECTIONS".into(),
+        column_entry: "ECRITURE".into(),
+        non_deductible_title: "TITRENONDED".into(),
+        non_deductible_note: "NOTENONDED".into(),
+        non_deductible_pct: "PARTCODE".into(),
+        non_deductible_base: "LIBNDBASE".into(),
+        expected_tax: "LIBTVAATT".into(),
+        expected_deductible: "LIBDEDATT".into(),
+        expected_non_deductible: "LIBNONDEDATT".into(),
+        deducted_tax: "LIBDEDUIT".into(),
+        unknown_rate: "TAUXINCONNU".into(),
     }
 }
 
@@ -408,4 +419,245 @@ fn l_avoir_et_le_solde_arrondi() {
     );
     assert!(!contient(&l, &format!("{CHIFFRE_IMPOT_DU} LIBC")), "{l:?}");
     assert!(contient(&l, "SOLDEARRONDI 510.05"), "{l:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Story 83-3b (AC-10) — corrections de l'impôt préalable et part non déductible
+// ---------------------------------------------------------------------------
+
+use kesh_core::accounting::vat_codes::VatCodeKind;
+use kesh_core::accounting::vat_form::{
+    CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_DEGREVEMENT_ULTERIEUR, CHIFFRE_PREALABLE_CHARGES,
+    CorrectionDuFormulaire, PartNonDeductible,
+};
+
+fn correction(chiffre: u16, n: i64, reason: &str, amount: Decimal) -> CorrectionDuFormulaire {
+    CorrectionDuFormulaire {
+        chiffre,
+        entry_id: 900 + n,
+        entry_number: 70 + n,
+        entry_date: d(2025, 6, 3),
+        vat_code_id: 4,
+        vat_code: "CORR".into(),
+        reason: reason.into(),
+        amount,
+    }
+}
+
+fn part(code: &str, rate: Option<Decimal>) -> PartNonDeductible {
+    let attendu = |v: Decimal| rate.map(|_| v);
+    PartNonDeductible {
+        vat_code_id: 5,
+        vat_code: code.into(),
+        kind: VatCodeKind::Purchase,
+        chiffre: Some(CHIFFRE_PREALABLE_CHARGES),
+        category: Some("normal".into()),
+        rate,
+        deductible_pct: dec!(50),
+        base: dec!(1234.50),
+        expected_tax: attendu(dec!(99.99)),
+        expected_deductible: attendu(dec!(49.99)),
+        expected_non_deductible: attendu(dec!(50.01)),
+        deducted_tax: dec!(98.76),
+    }
+}
+
+/// Un formulaire à deux corrections au 415, une au 410, et deux parts non
+/// déductibles (dont une à taux inconnu).
+fn formulaire_avec_corrections() -> FormulaireTva {
+    let mut form = formulaire_a_montants_uniques(ventes(), Vec::new());
+    form.corrections = vec![
+        correction(
+            CHIFFRE_DEGREVEMENT_ULTERIEUR,
+            1,
+            "MOTIFDEGREVEMENT",
+            dec!(12.34),
+        ),
+        correction(CHIFFRE_CORRECTION_PREALABLE, 2, "MOTIFPRIVE", dec!(-30.21)),
+        correction(CHIFFRE_CORRECTION_PREALABLE, 3, "MOTIFMIXTE", dec!(-20.43)),
+    ];
+    form.non_deductible = vec![part("CODEND", Some(dec!(8.10))), part("CODEINC", None)];
+    form
+}
+
+/// Les lignes du PDF, le tiret cadratin rendu lisible : l'extracteur décode en
+/// Latin-1, où le `0x97` de WinAnsi se lit `\u{97}`.
+fn lignes_tirets(pdf: &[u8]) -> Vec<String> {
+    lignes(pdf)
+        .into_iter()
+        .map(|l| l.replace('\u{97}', "—"))
+        .collect()
+}
+
+#[test]
+fn les_corrections_par_chiffre_avec_motif_et_montant() {
+    let l = lignes_tirets(&rendre(&formulaire_avec_corrections()));
+    assert!(contient(&l, "TITRECORRECTIONS"), "{l:?}");
+    let rang = |t: &str| {
+        l.iter()
+            .position(|x| x.contains(t))
+            .unwrap_or_else(|| panic!("{t} : {l:?}"))
+    };
+    // Le titre de section après les chiffres (section III comprise).
+    assert!(rang("SECTIONIII") < rang("TITRECORRECTIONS"));
+    // Chaque chiffre par son libellé, dans l'ordre des entrées.
+    let entete = |c: u16| format!("{c} LIBC{c}");
+    let i410 = l
+        .iter()
+        .rposition(|x| x == &entete(CHIFFRE_DEGREVEMENT_ULTERIEUR))
+        .expect("en-tête du 410");
+    let i415 = l
+        .iter()
+        .rposition(|x| x == &entete(CHIFFRE_CORRECTION_PREALABLE))
+        .expect("en-tête du 415");
+    assert!(i410 < i415);
+    assert!(contient(
+        &l,
+        "03.06.2025, ECRITURE 71, CORR — MOTIFDEGREVEMENT 12.34"
+    ));
+    assert!(contient(
+        &l,
+        "03.06.2025, ECRITURE 72, CORR — MOTIFPRIVE -30.21"
+    ));
+    assert!(contient(&l, "MOTIFMIXTE -20.43"));
+    assert!(rang("MOTIFPRIVE") > i415 && rang("MOTIFDEGREVEMENT") > i410);
+}
+
+#[test]
+fn la_part_non_deductible_et_le_taux_inconnu() {
+    let l = lignes_tirets(&rendre(&formulaire_avec_corrections()));
+    let rang = |t: &str| {
+        l.iter()
+            .position(|x| x.contains(t))
+            .unwrap_or_else(|| panic!("{t} : {l:?}"))
+    };
+    assert!(rang("TITRECORRECTIONS") < rang("TITRENONDED"));
+    assert!(contient(&l, "NOTENONDED"));
+    assert!(
+        contient(&l, "CODEND — 8.10 % — PARTCODE : 50.00 %"),
+        "{l:?}"
+    );
+    for t in [
+        "LIBNDBASE 1'234.50",
+        "LIBTVAATT 99.99",
+        "LIBDEDATT 49.99",
+        "LIBNONDEDATT 50.01",
+        "LIBDEDUIT 98.76",
+    ] {
+        assert!(contient(&l, t), "{t} : {l:?}");
+    }
+    // Taux inconnu : la mention au lieu des trois attendus ; base et déduit imprimés.
+    let i = rang("CODEINC — TAUXINCONNU — PARTCODE : 50.00 %");
+    let suite = &l[i + 1..i + 6];
+    assert!(suite[0].starts_with("LIBNDBASE"), "{suite:?}");
+    for (j, lib) in ["LIBTVAATT", "LIBDEDATT", "LIBNONDEDATT"]
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(suite[j + 1], format!("{lib} : TAUXINCONNU"), "{suite:?}");
+    }
+    assert!(suite[4].starts_with("LIBDEDUIT 98.76"), "{suite:?}");
+}
+
+#[test]
+fn sans_correction_ni_part_non_deductible_aucune_des_deux_sections() {
+    let l = lignes(&rendre(&formulaire_a_montants_uniques(
+        ventes(),
+        Vec::new(),
+    )));
+    assert!(!contient(&l, "TITRECORRECTIONS") && !contient(&l, "TITRENONDED"));
+}
+
+/// AC-10 (c) — rien à écrire : le bloc des avertissements de 83-2a imprime les
+/// titres des deux avertissements de 83-4a.
+#[test]
+fn les_deux_avertissements_de_83_4a_au_bloc() {
+    let mut form = formulaire_avec_corrections();
+    form.warnings = vec![
+        AvertissementFormulaire::nouveau(CodeAvertissementFormulaire::NonDeductibleNotSplit),
+        AvertissementFormulaire::nouveau(CodeAvertissementFormulaire::CorrectionNegative),
+    ];
+    let l = lignes(&rendre(&form));
+    assert!(
+        contient(&l, "TITREVAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT 1"),
+        "{l:?}"
+    );
+    assert!(contient(&l, "TITREVAT_FORM_CORRECTION_NEGATIVE 1"), "{l:?}");
+}
+
+/// Un motif de 500 caractères en mots passe à la ligne ; le montant reste dans
+/// sa colonne (même abscisse qu'avec un motif court), sur la dernière ligne, et
+/// aucune ligne du libellé ne déborde sur lui — libellés de test de 60 caractères.
+#[test]
+fn un_motif_long_passe_a_la_ligne_sans_deplacer_le_montant() {
+    let rendu = |motif: &str| {
+        let mut form = formulaire_a_montants_uniques(ventes(), Vec::new());
+        form.corrections = vec![correction(
+            CHIFFRE_CORRECTION_PREALABLE,
+            1,
+            motif,
+            dec!(-777.77),
+        )];
+        let mut lb = labels(&form);
+        lb.column_entry = "E".repeat(60);
+        lb.corrections_title = "T".repeat(60);
+        let pdf = render_vat_form_pdf(
+            &form,
+            &PdfContext::fr_ch_default("Societe Test"),
+            &entete(),
+            &lb,
+        )
+        .unwrap();
+        poses(&pdf)
+    };
+    let montant = |p: &[crate::texte_pdf::TextePose]| {
+        p.iter()
+            .find(|x| x.texte == "-777.77")
+            .expect("montant")
+            .clone()
+    };
+    let court = rendu("court");
+    let long_motif = "Motif ".repeat(84).trim().to_string();
+    assert!(long_motif.chars().count() >= 500);
+    let long = rendu(&long_motif);
+    let (m_court, m_long) = (montant(&court), montant(&long));
+    assert!(
+        (m_court.x_pt - m_long.x_pt).abs() < 0.01,
+        "abscisse du montant"
+    );
+    let morceaux: Vec<_> = long.iter().filter(|x| x.texte.contains("Motif")).collect();
+    assert!(
+        morceaux.len() >= 3,
+        "le motif passe à la ligne : {morceaux:?}"
+    );
+    assert!((morceaux.last().unwrap().y_pt - m_long.y_pt).abs() < 0.01);
+    for m in long
+        .iter()
+        .filter(|x| x.texte.contains("Motif") || x.texte.contains("EEEE"))
+    {
+        let fin = m.x_pt + largeur_mm(&m.texte, FONT_SIZE_PT, false) * 72.0 / 25.4;
+        if (m.y_pt - m_long.y_pt).abs() < 0.01 || m.y_pt > m_long.y_pt {
+            assert!(fin < m_long.x_pt, "{m:?} déborde");
+        }
+    }
+}
+
+/// Le motif est un texte libre : un saut de ligne, une tabulation et un
+/// caractère hors cp1252 ne font jamais échouer le rendu.
+#[test]
+fn un_motif_a_emoji_et_saut_de_ligne_rend_un_pdf_valide() {
+    let mut form = formulaire_a_montants_uniques(ventes(), Vec::new());
+    form.corrections = vec![correction(
+        CHIFFRE_CORRECTION_PREALABLE,
+        1,
+        "Part\nprivée\tdu 🚗 véhicule",
+        dec!(-5),
+    )];
+    let pdf = rendre(&form);
+    assert!(pdf.starts_with(b"%PDF-1."));
+    let l = lignes(&pdf);
+    assert!(
+        contient(&l, "Part priv"),
+        "sauts de ligne en espaces : {l:?}"
+    );
 }
