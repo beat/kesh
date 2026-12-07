@@ -1017,3 +1017,12 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-83/e834a/` (hors dépôt) : `t8-roug
   `la_vente_a_l_ancien_taux_signalee_la_contre_passation_non`, dépôt `la_lecture_marque_les_lignes_d_une_contre_passation` ;
   titres aux quatre catalogues (G33 (c)), guide d'API, note de version ; reprise croisée pour 83-2b (neuf entrées).
   Gates : voir l'entrée suivante.
+- 2026-12-07 — **Revue de code P1, gates réellement exécutés** (serveur dev2, place 1) : `cargo nextest run -p kesh-core`
+  sans verrou **673/673** (`core-q4a1.log`, avant le commit) ; clippy du workspace rouge une fois
+  (`clone_on_copy` dans un test neuf, corrigé), puis **vert** (`clippy-p1b.log`) ; `cargo fmt --check` vert ; au commit
+  `49d784e08` : **nextest complète** (profil ci) **7945/7945 passés, 24 ignorés** (`final2.log`) ; gate frontend
+  (`front.sh 4a final2`) : check 0, lint-i18n-ownership 0, **Vitest 7418/7418 (417 fichiers)**, build 0. Au commit
+  suivant (spec E2E seule : défilement jusqu'au groupe des acquisitions avant la capture) : E2E partiel
+  `journal-entry-vat-codes.spec.ts` **1/1** (`e2e-p1b`, port 3834 ; premier passage `e2e-p1` 1/1 au commit
+  `49d784e08`, capture sans le groupe visible) ; capture `e834a/captures/05b-famille-d-acquisition-en-tete.png` (thème
+  clair : APSETRM en tête du groupe *Acquisitions*, champ « Selon compte », rien de choisi). Validation XSD : sans objet.

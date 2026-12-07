@@ -279,6 +279,8 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await champCode(page, 0).click();
 	const acquisitions = page.locator('[data-testid^="journal-entry-line-0-vat-code-option-APSET"]');
 	await expect(acquisitions.first()).toHaveAttribute('data-testid', 'journal-entry-line-0-vat-code-option-APSETRM');
+	// La capture montre le groupe des acquisitions, plus bas dans la liste.
+	await acquisitions.first().scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '05b-famille-d-acquisition-en-tete'), fullPage: true });
 	await page.keyboard.press('Escape');
 
