@@ -360,7 +360,7 @@ async fn un_code_desactive_est_lu(pool: MySqlPool) {
         (c.id, c.code.as_str(), c.label.as_str()),
         (x, "V", "Libellé")
     );
-    assert_eq!(c.form_box, None);
+    assert_eq!(c.lu.form_box, None);
     assert!(!c.lu.active);
     assert_eq!(c.lu.kind, VatCodeKind::Sale);
     assert_eq!(c.lu.jurisdiction, Juridiction::CH);
@@ -806,7 +806,8 @@ async fn l_historique_des_taux_suisses(pool: MySqlPool) {
 
 /// `code_du_formulaire` : chiffre fixe converti par `form_box_u16` ; une valeur
 /// que la conversion ne rend pas (la base l'interdit : code construit en
-/// mémoire) est un invariant, jamais un code sans chiffre fixe.
+/// mémoire) est un invariant, jamais un code sans chiffre fixe. Story 83-4a
+/// (C-4a-5) : la conversion vit dans `code_lu`, le chiffre se lit de `lu`.
 #[test]
 fn un_chiffre_fixe_inconvertible_est_un_invariant() {
     let t = NaiveDateTime::default();
@@ -829,13 +830,14 @@ fn un_chiffre_fixe_inconvertible_est_un_invariant() {
         jurisdiction: "CH".into(),
     };
     let lu = vat_lines::code_du_formulaire(&c).unwrap();
-    assert_eq!((lu.id, lu.form_box), (7, Some(220)));
+    assert_eq!((lu.id, lu.lu.form_box), (7, Some(220)));
     assert_eq!(lu.lu, vat_lines::code_lu(&c).unwrap());
     c.form_box = None;
-    assert_eq!(vat_lines::code_du_formulaire(&c).unwrap().form_box, None);
+    assert_eq!(vat_lines::code_du_formulaire(&c).unwrap().lu.form_box, None);
     c.form_box = Some(-1);
     assert!(matches!(
         vat_lines::code_du_formulaire(&c),
         Err(DbError::Invariant(_))
     ));
+    assert!(matches!(vat_lines::code_lu(&c), Err(DbError::Invariant(_))));
 }

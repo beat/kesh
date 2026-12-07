@@ -41,7 +41,9 @@ use rust_decimal::Decimal;
 use serde::{Serialize, Serializer};
 
 use crate::accounting::balance::Journal;
-use crate::accounting::vat_chiffres::{VERSIONS_DES_CHIFFRES, chiffre_du_code, version_a_la_date};
+use crate::accounting::vat_chiffres::{
+    VERSIONS_DES_CHIFFRES, chiffre_de_deduction, chiffre_du_code, version_a_la_date,
+};
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_lines::{
     CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_base_par_taux, tva_attendue,
@@ -79,7 +81,10 @@ pub const CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE: u16 = 299;
 /// Impôt préalable sur le matériel et les prestations de services.
 pub const CHIFFRE_PREALABLE_CHARGES: u16 = 400;
 /// Impôt préalable des acquisitions (côté `VatRecoverable` d'une ligne de TVA d'un
-/// code d'acquisition) : **à confirmer** contre le formulaire de l'AFC (Q-1-4).
+/// code d'acquisition) : depuis la Story 83-4a (décision Q-1-4), le chiffre de
+/// déduction vient du code ([`chiffre_de_deduction`], 400 ou 405) ; cette
+/// constante n'est plus que le **repli** d'un code antérieur sans chiffre ou à
+/// chiffre hors règle (C-4a-1, C-4a-4).
 pub const CHIFFRE_PREALABLE_DES_ACQUISITIONS: u16 = CHIFFRE_PREALABLE_CHARGES;
 /// Impôt préalable sur les investissements et autres charges d'exploitation.
 pub const CHIFFRE_PREALABLE_INVESTISSEMENTS: u16 = 405;
@@ -424,10 +429,12 @@ pub struct LigneCodeeLue {
 }
 
 /// Ce que le décompte lit d'un code : [`CodeLu`] (genre, juridiction, catégorie,
-/// méthodes, part déductible) et, en plus, l'identifiant, le code court, le
-/// libellé (non lu par le calcul, porté pour le texte du 280 du XML, C-1a-11) et
-/// le chiffre fixe. **Choix de la Story 83-1a** : `CodeLu` est inchangé et
-/// enveloppé ici (champ `lu`) ; le dépôt construit `lu` par `code_lu`.
+/// méthodes, part déductible, chiffre posé) et, en plus, l'identifiant, le code
+/// court et le libellé (non lu par le calcul, porté pour le texte du 280 du XML,
+/// C-1a-11). **Choix de la Story 83-1a** : `CodeLu` est enveloppé ici (champ
+/// `lu`) ; le dépôt construit `lu` par `code_lu`. Story 83-4a (C-4a-5) : le
+/// chiffre posé se lit de `lu.form_box` (une seule construction d'un code lu),
+/// non plus d'un champ en double.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeDuFormulaire {
     pub id: i64,
@@ -435,10 +442,7 @@ pub struct CodeDuFormulaire {
     pub code: String,
     /// Le libellé.
     pub label: String,
-    /// Le chiffre fixe du code (`VatCode::form_box_u16`), `None` pour un chiffre
-    /// déduit du taux à la date.
-    pub form_box: Option<u16>,
-    /// Ce que les contrôles des lignes lisent du code.
+    /// Ce que les contrôles des lignes lisent du code, chiffre posé compris.
     pub lu: CodeLu,
 }
 
@@ -1144,7 +1148,7 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> HashMap<(i64, i16), (u1
             continue;
         };
         let a_un_chiffre_par_taux = matches!(
-            code.form_box,
+            code.lu.form_box,
             None | Some(CHIFFRE_OPTION) | Some(CHIFFRE_DIMINUTIONS)
         );
         if !code.lu.jurisdiction.est_suisse()
@@ -1230,7 +1234,7 @@ fn contributions_de_ligne(
     let est_base = l.vat_role == VatLineRole::Base;
     let date = l.entry_date;
     let categorie = code.lu.rate_category.as_deref();
-    let fixe = code.form_box;
+    let fixe = code.lu.form_box;
     // Le taux n'est lu que là où il sert : contributions 3xx et 38x (AC-5).
     let taux_a_la_date = || -> Result<Decimal, AvertissementFormulaire> {
         categorie
@@ -1334,18 +1338,20 @@ fn contributions_de_ligne(
         }
         VatCodeKind::Acquisition => {
             if !est_base && est_cote_impot_prealable(l.account_role) {
-                // Côté de l'impôt préalable : sans taux, base déclarée ignorée.
+                // Côté de l'impôt préalable : sans taux, base déclarée ignorée ;
+                // au chiffre de déduction du code (Story 83-4a, AC-11 : 400 ou
+                // 405, la constante pour un code antérieur).
+                let chiffre =
+                    chiffre_de_deduction(VatCodeKind::Acquisition, fixe).ok_or_else(non_resolu)?;
                 vec![Contribution {
-                    chiffre: CHIFFRE_PREALABLE_DES_ACQUISITIONS,
+                    chiffre,
                     rate: None,
                     part: PartContribution::Tax,
                     amount: SENS_PREALABLE.montant(l.debit, l.credit),
                 }]
             } else {
-                if fixe.is_some() {
-                    // Une acquisition n'a pas de chiffre fixe (refusé à la saisie).
-                    return Err(non_resolu());
-                }
+                // La dette : le 38x de la date, jamais le `form_box` (chiffre de
+                // la déduction, Story 83-4a).
                 let chiffre = chiffre_du_code(VatCodeKind::Acquisition, None, categorie, date)
                     .ok_or_else(non_resolu)?;
                 let rate = taux_a_la_date()?;

@@ -84,13 +84,11 @@ pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
 /// l'identifiant, le code court et le libellé. **Seule construction** de
 /// `CodeDuFormulaire` hors des tests ; fonction pure.
 pub fn code_du_formulaire(c: &VatCode) -> Result<CodeDuFormulaire, DbError> {
-    let lu = code_lu(c)?;
     Ok(CodeDuFormulaire {
         id: c.id,
         code: c.code.clone(),
         label: c.label.clone(),
-        form_box: lu.form_box,
-        lu,
+        lu: code_lu(c)?,
     })
 }
 

@@ -553,6 +553,75 @@ fn acquisition_deux_lignes_de_tva_de_sens_opposes() {
     assert_eq!(f.totals.acquisition_tax, dec!(81));
 }
 
+/// Story 83-4a (AC-11) — le côté impôt préalable d'une acquisition va au chiffre
+/// de déduction de son code (400 ou 405) ; un code antérieur sans chiffre, ou à
+/// chiffre hors règle (383), retombe au 400 ; la dette reste au 38x de la date,
+/// jamais « non résolue », et aucune contribution d'impôt préalable n'est au 383.
+#[test]
+fn acquisition_au_chiffre_de_deduction_du_code() {
+    let jour = d(2024, 5, 2);
+    let lignes = || {
+        vec![
+            avec_base_declaree(
+                tax(1, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+                dec!(1000),
+            ),
+            avec_base_declaree(
+                tax(
+                    2,
+                    1,
+                    jour,
+                    1,
+                    dec!(81),
+                    dec!(0),
+                    AccountRole::VatRecoverable,
+                ),
+                dec!(1000),
+            ),
+        ]
+    };
+    for (fb, prealable_attendu) in [
+        (
+            Some(CHIFFRE_PREALABLE_INVESTISSEMENTS),
+            CHIFFRE_PREALABLE_INVESTISSEMENTS,
+        ),
+        (Some(CHIFFRE_PREALABLE_CHARGES), CHIFFRE_PREALABLE_CHARGES),
+        (None, CHIFFRE_PREALABLE_DES_ACQUISITIONS),
+        (Some(383), CHIFFRE_PREALABLE_DES_ACQUISITIONS),
+    ] {
+        let f = calcul(
+            an_2024(),
+            vec![c(1, Acquisition, fb, Some("normal"))],
+            lignes(),
+        );
+        assert!(f.warnings.is_empty(), "{fb:?} : {:?}", f.warnings);
+        assert_eq!(
+            par_taux(&f.acquisitions, 383),
+            vec![(dec!(8.1), dec!(1000), dec!(81))],
+            "{fb:?}"
+        );
+        assert_eq!(ch(&f, prealable_attendu), dec!(81), "{fb:?}");
+        let autre = if prealable_attendu == CHIFFRE_PREALABLE_CHARGES {
+            CHIFFRE_PREALABLE_INVESTISSEMENTS
+        } else {
+            CHIFFRE_PREALABLE_CHARGES
+        };
+        assert_eq!(ch(&f, autre), dec!(0), "{fb:?}");
+        assert_eq!(
+            ligne(&f, 2).contributions,
+            vec![Contribution {
+                chiffre: prealable_attendu,
+                rate: None,
+                part: PartContribution::Tax,
+                amount: dec!(81),
+            }],
+            "{fb:?}"
+        );
+        assert_eq!(f.totals.input_tax, dec!(81));
+        assert_eq!(f.totals.tax_due, dec!(81));
+    }
+}
+
 #[test]
 fn lignes_differees_jamais_comptees() {
     let jour = d(2024, 5, 2);
@@ -719,13 +788,16 @@ fn ligne_hors_de_la_periode_ignoree_sans_avertissement() {
     assert!(f.supplies_per_rate.is_empty());
 }
 
-/// C-1a-20 : une acquisition à chiffre fixe, un achat ou une correction dont le
-/// chiffre n'est pas de son genre, un code hors champ sans 900/910 ne comptent
-/// nulle part et portent l'avertissement bloquant (aucune contribution).
+/// C-1a-20 : une vente, un achat ou une correction dont le chiffre n'est pas de
+/// son genre, un code hors champ sans 900/910 ne comptent nulle part et portent
+/// l'avertissement bloquant (aucune contribution). Story 83-4a (AC-11) : une
+/// acquisition à chiffre posé n'est plus « non résolue » (son chiffre est celui de
+/// sa déduction : `acquisition_au_chiffre_de_deduction_du_code`) ; le cas 1 est
+/// désormais une vente à chiffre d'achat.
 #[test]
 fn chiffre_fixe_etranger_au_genre_non_resolu() {
     let codes = vec![
-        c(1, Acquisition, Some(400), None),
+        c(1, Sale, Some(400), None),
         c(2, Purchase, Some(410), None),
         c(3, Correction, Some(400), None),
         c(4, Outside, None, None),
@@ -1873,7 +1945,7 @@ fn cas_de_la_table(l: &LigneCodeeLue, e: &EntreeFormulaire) -> Option<&'static s
         Some("normal" | "reduced" | "special")
     );
     Some(match code.lu.kind {
-        Sale => match code.form_box {
+        Sale => match code.lu.form_box {
             Some(b) if CHIFFRES_NON_IMPOSABLES.contains(&b) => {
                 if est_base {
                     "vente non imposable, base"
