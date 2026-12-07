@@ -1,6 +1,6 @@
 # Story 82-4b : Recodage — l'onglet « Lignes de TVA à apparier »
 
-Status: review
+Status: done
 
 <!-- Fille de `82-4-recodage-appariement-tva.md` (mère `split`, 2026-12-05, choix C-82-4-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -753,3 +753,12 @@ Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e824b/` : `clippy.l
   complet 7930/7930 (437 fichiers) ; `npm run build` vert ; E2E partiel (`vat-pairing.spec.ts`,
   `vat-recoding.spec.ts`, port 3832, serveur dev4) 2/2, rejoué 2/2 après le retrait d'un défilement qui faisait
   chevaucher l'en-tête collant dans la capture 08. Captures : `e824b/captures-p1/` (huit de 82-4b).
+- 2026-12-07 — **Revue de code P2** (passe ciblée, une lentille, modèle B ; sur `f9db5a6f0`). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 3 LOW**. (L-P2-1) un onglet compte comme « affiché » dès l'envoi du formulaire, même si le
+  chargement échoue : la phrase « relancez l'affichage » peut apparaître sur un onglet vide ; (L-P2-3) la phrase, en
+  `role="status"`, est rendue dans un panneau masqué et n'est pas annoncée à l'ouverture de l'onglet ; (L-P2-2) une
+  course préexistante (chargement en vol pendant l'application de l'autre onglet). **Non corrigés dans la story**
+  (le correctif toucherait l'écran et rouvrirait la boucle ; le plafond de la story de solde est atteint) : tracés en
+  issues à ouvrir (registre). **Boucle de revue close** : P1 0/0/2/8 → P2 ciblée 0/0/0/3. Gates du dernier commit de
+  code (`f9db5a6f0`) : fmt, clippy, nextest `-p kesh-i18n` 43/43, binaires sans base 101/101, Vitest 7930, check,
+  lint, build verts ; E2E partiel 2/2. Statut : **`done`**.

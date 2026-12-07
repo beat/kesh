@@ -447,3 +447,8 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - Garde `fx-filtre-comptes` : une exemption couvre tout le fichier au lieu d'une déclaration
   (`fx-account-filter-inventory.test.ts:56-59`) ; rattacher l'exemption à la déclaration qui la suit. P3,
   `technical-debt` (82-5b, revue P1, L6).
+- Recodage de la TVA, onglets (82-4b, revue P2, L-P2-1 et L-P2-3) : la phrase « relancez l'affichage » peut s'afficher
+  sur un onglet dont le chargement avait échoué, et elle n'est pas annoncée à l'ouverture de l'onglet (région de statut
+  dans un panneau masqué). P4, `bug`.
+- Recodage de la TVA, onglets (82-4b, revue P2, L-P2-2) : un chargement encore en vol quand l'autre onglet applique
+  peut afficher les résultats tardifs avec la phrase « périmé ». P4, `bug`.
