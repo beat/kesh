@@ -58,6 +58,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
   NULL. Motif : 84-6a touchait plus de cinq modules ; la découper portait l'epic à onze stories, au-delà de la borne
   de dix. Les PDF du portail (quittance, bulletin de versement) restent conservés comme pièces. Question Q-0-3.
 
+- **C-0-12** (orchestrateur, question soulevée par la validation P1 de 84-4a) — Une **concordance annuelle déposée ne
+  ferme pas** la réouverture d'une période de l'année : une erreur trouvée après elle se corrige par le décompte
+  rectificatif de sa période jusqu'à la prescription (conception § 4, ligne « Erreur plus ancienne » ; art. 72 al. 2
+  LTVA), avec un **avertissement** qui le dit. Ce qui ne se corrige plus, c'est la concordance elle-même (aucun
+  rectificatif d'un `annual`, aucune seconde concordance déposée pour l'année). Le gel tenu par une concordance
+  porte sur ses propres lignes comptées et se lève comme les autres par la réouverture de la période concernée.
+  Remplace tout refus de réouverture « après concordance » des premières fiches. Question Q-0-4.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
@@ -66,3 +74,5 @@ produit sont écrites à part, et le développement suit la proposition de la co
   suivante ? Suivi : hors de l'epic (C-0-3).
 - **Q-0-3** (orchestrateur) — Référence RF et montant confirmés : avec « Comptabiliser et payer » (C-0-11) plutôt
   qu'avec les pièces. Suivi : oui.
+- **Q-0-4** (orchestrateur) — Après une concordance annuelle déposée, une période de l'année reste rectifiable
+  (erreur plus ancienne, avertissement) ; la concordance ne se corrige plus. Suivi : oui (C-0-12).
