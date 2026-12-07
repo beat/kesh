@@ -1661,7 +1661,7 @@ fn tva_declaree(compte: i64, x: i64, (debit, credit): (&str, &str), base: &str) 
 }
 
 /// Les avertissements d'un code.
-fn avertissements_de<'a>(f: &'a Value, code: CodeAvertissementFormulaire) -> Vec<&'a Value> {
+fn avertissements_de(f: &Value, code: CodeAvertissementFormulaire) -> Vec<&Value> {
     f["warnings"]
         .as_array()
         .unwrap()
