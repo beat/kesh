@@ -1640,6 +1640,18 @@ development_status:
   83-5b-route-xml: ready-for-dev  # 2026-12-06 fiche créée ; validations P1 (0/0/12/10), P2 (0/0/4/16), P3 ciblée (0/0/0/4) ; ready-for-dev ; dépend de 83-1b, 83-2a, 83-4a et 83-5a
   83-6-retrait-manuel-solde: ready-for-dev  # 2026-12-06 validations P1 (0/0/9/9), P2 (0/0/5/4), P3 ciblée (0/0/1/6), P4 ciblée (0/0/0/4) ; ready-for-dev ; ancien rapport retiré (ex-83-2c), manuel, solde plafonné à 3 issues ; dépend de toutes les autres
   epic-83-retrospective: optional
+  epic-84: in-progress  # 2026-12-07 kickoff (branche epic/tva-4-depots, partie de epic/tva-3-xml e01e7419b ; epic/82-saisie-recodage fusionnée, C-0-1) ; dix stories, une migration ; plafond du solde 3 issues
+  84-1-schema-persistance: backlog
+  84-2-gel-decomptes-deposes: backlog
+  84-3a-depot-serveur: backlog
+  84-3b-depot-ecran: backlog
+  84-4a-rectificatif-serveur: backlog
+  84-4b-rectificatif-ecran: backlog
+  84-5-concordance-annuelle: backlog
+  84-6a-pieces-serveur: backlog
+  84-6b-pieces-ecran: backlog
+  84-7-solde: backlog
+  epic-84-retrospective: optional
 
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; UNE MIGRATION additive à la 89-1 (variante (b), décision du Project Lead du 2026-12-04) ;
