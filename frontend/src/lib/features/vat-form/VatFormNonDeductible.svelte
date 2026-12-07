@@ -74,12 +74,12 @@
 					{#each liste as e, i (i)}
 						<tr class="border-b" data-testid="vat-form-non-deductible-row">
 							<td class="px-2 py-1">{e.vatCode}</td>
-							<td class="px-2 py-1 text-right tabular-nums"
+							<td class="px-2 py-1 text-right tabular-nums {e.rate === null ? '' : 'whitespace-nowrap'}"
 								>{e.rate === null
 									? i18nMsg('vat-form-non-deductible-unknown-rate', 'taux inconnu à la date')
 									: `${formatReportAmount(e.rate)} %`}</td
 							>
-							<td class="px-2 py-1 text-right tabular-nums">{formatReportAmount(e.deductiblePct)} %</td>
+							<td class="px-2 py-1 text-right tabular-nums whitespace-nowrap">{formatReportAmount(e.deductiblePct)} %</td>
 							{#each COLONNES as c (c)}
 								<td class="px-2 py-1 text-right tabular-nums">{e[c] === null ? '' : montant(e[c])}</td>
 							{/each}

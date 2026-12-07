@@ -235,8 +235,7 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 		expect(Number(pied)).toBe(Number(difference));
 		expect(Number(difference)).not.toBe(0);
 		await expect(section.getByTestId('vat-concordance-uncoded-help')).toBeVisible();
-		await section.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: capturePath(testInfo, '01-concordance-ecarts'), fullPage: true });
+		await section.screenshot({ path: capturePath(testInfo, '01-concordance-ecarts') });
 		await sansCode.locator('a').first().click();
 		await expect(page).toHaveURL(/\/journal-entries\/\d+\?lineId=\d+/);
 		await expect(page.getByTestId('entry-line-highlighted')).toBeVisible();
@@ -245,15 +244,13 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 		await page.goto(`/vat?year=${prec}&period=3`);
 		await expect(page.getByTestId('vat-concordance-status')).toHaveAttribute('data-status', 'balanced');
 		await expect(page.getByTestId('vat-concordance-status')).toContainText('concordent');
-		await page.getByTestId('vat-concordance').scrollIntoViewIfNeeded();
-		await page.screenshot({ path: capturePath(testInfo, '02-concordance-equilibree'), fullPage: true });
+		await page.getByTestId('vat-concordance').screenshot({ path: capturePath(testInfo, '02-concordance-equilibree') });
 
 		// (3) T1 : écarts base × taux seulement ; correction 415 et son motif ; part non déductible ;
 		//     avertissement de la part non scindée, message détaillé et lien.
 		await page.goto(`/vat?year=${prec}&period=1`);
 		await expect(page.getByTestId('vat-concordance-status')).toHaveAttribute('data-status', 'amount_deviations_only');
-		await page.getByTestId('vat-concordance').scrollIntoViewIfNeeded();
-		await page.screenshot({ path: capturePath(testInfo, '03-concordance-ecarts-base-fois-taux'), fullPage: true });
+		await page.getByTestId('vat-concordance').screenshot({ path: capturePath(testInfo, '03-concordance-ecarts-base-fois-taux') });
 		const groupe = page.getByTestId('vat-form-warning-group-VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT');
 		await expect(groupe).toBeVisible();
 		await expect(groupe.getByTestId('vat-form-warning-detail')).toContainText('dépasse la part déductible attendue');
@@ -266,11 +263,13 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 		const corrections = page.getByTestId('vat-form-corrections');
 		await expect(corrections).toBeVisible();
 		await expect(corrections.getByTestId('vat-form-correction-reason')).toHaveText(motif415);
-		await corrections.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: capturePath(testInfo, '05-detail-correction-415'), fullPage: true });
+		await page.getByTestId('vat-form-detail').screenshot({ path: capturePath(testInfo, '05-detail-correction-415') });
 		const pdf = page.waitForEvent('download');
 		await page.getByTestId('vat-form-export-pdf').click();
-		expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
+		const fichierPdf = await pdf;
+		expect(fichierPdf.suggestedFilename()).toMatch(/\.pdf$/);
+		// Le PDF (sections corrections et part non déductible) rejoint les captures de la recette.
+		await fichierPdf.saveAs(capturePath(testInfo, '07-pdf-corrections-part-non-deductible').replace(/\.png$/, '.pdf'));
 
 		// (4) Compte désigné différent du compte de rôle : l'avis, avec ses numéros.
 		const ctx2 = await authedApiContext(page);
@@ -284,8 +283,7 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 		await expect(avis).toContainText(`n° ${autreTvaDue.number}`);
 		await expect(avis).toContainText(`n° ${tvaDue.number}`);
 		await expect(page.getByTestId('vat-concordance-designated-link')).toHaveAttribute('href', '/settings/invoicing');
-		await page.getByTestId('vat-concordance').scrollIntoViewIfNeeded();
-		await page.screenshot({ path: capturePath(testInfo, '06-avis-comptes-designes'), fullPage: true });
+		await page.getByTestId('vat-concordance').screenshot({ path: capturePath(testInfo, '06-avis-comptes-designes') });
 	} finally {
 		const ctx3 = await authedApiContext(page);
 		try {
