@@ -42,6 +42,11 @@ import {
 	VAT_FORM_UNAVAILABLE_LABELS,
 	VAT_FORM_WARNING_LABELS,
 } from '$lib/features/vat-form/vat-form-labels';
+import {
+	CONCORDANCE_KIND_LABELS,
+	CONCORDANCE_REASON_LABELS,
+	CONCORDANCE_STATUS_LABELS,
+} from '$lib/features/vat-form/vat-concordance-labels';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1517,7 +1522,12 @@ const ATTENDU = {
 	// par `i18nKey`, `FAMILLES_RESOLUES['nav-']`), relevé par la garde (« expected 4517 to be 4449 »),
 	// ventilé par `grep -o "i18nMsg("`. Périmètre : de la base de la branche (`b98f13f9b`, 4449) au
 	// commit du code.
-	sitesTotal: 4517,
+	// Story 83-3b (AC-12) : **4517 → 4574** (+57 : `VatConcordanceSection.svelte` +31,
+	// `VatFormNonDeductible.svelte` +12, `VatFormCorrections.svelte` +7, `vat-concordance-labels.ts` +4
+	// — dont les trois gabarits —, `VatFormWarningDetail.svelte` +3), relevé par la garde (« expected 4574
+	// to be 4517 »), ventilé par `grep -o "i18nMsg("`. Périmètre : de la base de la branche (`77f313f78`,
+	// 4517) au commit du code.
+	sitesTotal: 4574,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1548,13 +1558,20 @@ const ATTENDU = {
 	// à clé composée, un site chacune : `vat-form-box-`, `vat-form-warning-`, `vat-form-unavailable-`
 	// et `vat-form-period-` (seul site du libellé d'une période, `vatFormPeriodLabel`), relevé par
 	// la garde.
-	sitesGabarit: 22,
+	// Story 83-3b (AC-12) : **22 → 25** — `lib/features/vat-form/vat-concordance-labels.ts`, trois
+	// tables à clé composée, un site chacune : `vat-form-concordance-kind-`, `…-reason-` et
+	// `…-status-`, liées au serveur par G33 (g).
+	sitesGabarit: 25,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 20 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 23 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ *
+ * (Story 83-3b : 20 → 23, avec `vat-form-concordance-kind-`, `vat-form-concordance-reason-` et
+ * `vat-form-concordance-status-` — les listes fermées de la concordance ; ce qui les lie au
+ * serveur est G33 (g) de `crates/kesh-api/tests/textes_coherents.rs`.)
  *
  * (Story 83-2b : 16 → 20, avec `vat-form-box-`, `vat-form-warning-`, `vat-form-unavailable-` et
  * `vat-form-period-` — les tables de l'écran *Décompte TVA* ; ce qui lie les trois premières au
@@ -1680,7 +1697,14 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'correction-negative', 'rate-of-other-period'
 	],
 	'vat-form-unavailable-': ['year-not-set', 'not-registered', 'method-not-served', 'consideration-not-served'],
-	'vat-form-period-': ['monthly', 'quarterly', 'half-yearly', 'yearly']
+	'vat-form-period-': ['monthly', 'quarterly', 'half-yearly', 'yearly'],
+	// Story 83-3b (AC-12) — `lib/features/vat-form/vat-concordance-labels.ts`.
+	'vat-form-concordance-kind-': [
+		'uncoded-line-on-vat-account', 'coded-line-not-counted', 'tax-line-off-vat-account',
+		'tax-line-on-other-side', 'tax-amount-deviation'
+	],
+	'vat-form-concordance-reason-': ['foreign-code', 'deferred-role', 'base-role', 'form-warning'],
+	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies']
 };
 
 /**
@@ -1774,7 +1798,11 @@ const CARDINALITES: Record<string, number> = {
 	'vat-form-box-': Object.keys(VAT_FORM_BOX_LABELS).length,
 	'vat-form-warning-': Object.keys(VAT_FORM_WARNING_LABELS).length,
 	'vat-form-unavailable-': Object.keys(VAT_FORM_UNAVAILABLE_LABELS).length,
-	'vat-form-period-': Object.keys(VAT_FORM_PERIOD_LABELS).length
+	'vat-form-period-': Object.keys(VAT_FORM_PERIOD_LABELS).length,
+	// Story 83-3b (AC-12) : LUES depuis la production, comme les précédentes.
+	'vat-form-concordance-kind-': Object.keys(CONCORDANCE_KIND_LABELS).length,
+	'vat-form-concordance-reason-': Object.keys(CONCORDANCE_REASON_LABELS).length,
+	'vat-form-concordance-status-': Object.keys(CONCORDANCE_STATUS_LABELS).length
 };
 
 /**
@@ -1848,7 +1876,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 22 sites de gabarit, **confrontés et non produits**.
+ * Les 25 sites de gabarit, **confrontés et non produits**.
+ *
+ * (Story 83-3b : 22 → 25, les trois tables de `vat-concordance-labels.ts`.)
  *
  * (Story 83-2b : 18 → 22, les quatre tables de `vat-form-labels.ts`.)
  *
@@ -1887,7 +1917,10 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-form/vat-form-labels.ts  vat-form-box-',
 	'lib/features/vat-form/vat-form-labels.ts  vat-form-warning-',
 	'lib/features/vat-form/vat-form-labels.ts  vat-form-unavailable-',
-	'lib/features/vat-form/vat-form-labels.ts  vat-form-period-'
+	'lib/features/vat-form/vat-form-labels.ts  vat-form-period-',
+	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-kind-',
+	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-reason-',
+	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-status-'
 ];
 
 /**
@@ -2092,7 +2125,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 20 préfixes dynamiques sont déclarés, et leurs 22 sites confrontés', () => {
+	it('les 23 préfixes dynamiques sont déclarés, et leurs 25 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

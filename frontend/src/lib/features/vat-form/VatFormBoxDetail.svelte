@@ -50,6 +50,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import VatFormLinesTable, { type ContributionCells } from './VatFormLinesTable.svelte';
+	import VatFormCorrections from './VatFormCorrections.svelte';
 	import { vatFormBoxLabel, vatFormRateLineLabel } from './vat-form-labels';
 	import { sumAmounts } from './vat-form-sum';
 	import type { VatFormLine } from './vat-form.types';
@@ -116,6 +117,7 @@
 			onclick={onClose}>{i18nMsg('vat-form-detail-close', 'Fermer le détail')}</button
 		>
 	</div>
+	<VatFormCorrections corrections={form.corrections} {box} />
 	{#if lignes.length === 0}
 		<p class="text-sm text-muted-foreground">
 			{i18nMsg('vat-form-detail-empty', 'Aucune ligne ne contribue à ce chiffre.')}

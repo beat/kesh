@@ -30,6 +30,8 @@
 	import VatFormWarnings from './VatFormWarnings.svelte';
 	import VatFormBoxDetail, { detailTarget } from './VatFormBoxDetail.svelte';
 	import VatFormUncounted from './VatFormUncounted.svelte';
+	import VatFormNonDeductible from './VatFormNonDeductible.svelte';
+	import VatConcordanceSection from './VatConcordanceSection.svelte';
 	import { downloadVatForm, getVatForm, getVatPeriods } from './vat-form.api';
 	import { buildVatFormSearch, parseVatFormUrl, rateEquals, type VatFormUrlState } from './vat-form-url';
 	import {
@@ -687,6 +689,8 @@
 						</table>
 					</section>
 
+					<VatFormNonDeductible entries={form.nonDeductible} />
+
 					<section class="mb-6" data-testid="vat-form-section-other">
 						<h3 class="mb-2 font-semibold">{i18nMsg('vat-form-section-other', 'III. Autres flux de fonds')}</h3>
 						<table class="w-full text-sm">
@@ -715,7 +719,7 @@
 
 					<VatFormUncounted {form} bind:open={uncountedOpen} />
 
-					<!-- 83-3b : section Concordance -->
+					<VatConcordanceSection year={form.period.year} period={form.period.number} />
 				</div>
 			{:else}
 				<p data-testid="vat-form-loading">{i18nMsg('common-loading', 'Chargement…')}</p>

@@ -115,4 +115,30 @@ describe('VatFormBoxDetail', () => {
 		expect(detailTarget(form, 399, null)).toBeNull();
 		expect(detailTarget(form, 200, '8.1')).toBeNull();
 	});
+
+	it('83-3b : le détail d’un chiffre de correction montre le tableau « Corrections » au-dessus des lignes', () => {
+		const base = formulaire();
+		const form = formulaire({
+			lines: [
+				...base.lines,
+				ligne({ lineId: 40, entryId: 30, vatRole: 'tax', credit: '5.00', contributions: [{ box: 415, rate: null, part: 'tax', amount: '-5.00' }] }),
+			],
+			corrections: [
+				{ box: 415, entryId: 30, entryNumber: 31, entryDate: '2025-06-01', vatCodeId: 9, vatCode: 'COR', reason: 'Part privée', amount: '-5.00' },
+			],
+		});
+		render(VatFormBoxDetail, { form, box: 415, rate: null, onClose: vi.fn() });
+		const detail = screen.getByTestId('vat-form-detail');
+		const corrections = screen.getByTestId('vat-form-corrections');
+		expect(detail.contains(corrections)).toBe(true);
+		expect(corrections.textContent).toContain('Part privée');
+		// Au-dessus du tableau des lignes de 83-2b, inchangé.
+		const lignes = screen.getByTestId('vat-form-detail-table');
+		expect(corrections.compareDocumentPosition(lignes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('83-3b : le détail d’un chiffre sans correction n’a pas de tableau « Corrections »', () => {
+		render(VatFormBoxDetail, { form: formulaire(), box: 200, rate: null, onClose: vi.fn() });
+		expect(screen.queryByTestId('vat-form-corrections')).toBeNull();
+	});
 });
