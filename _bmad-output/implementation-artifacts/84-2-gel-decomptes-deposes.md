@@ -71,14 +71,14 @@ silence dans une période déjà déclarée** (art. 70 al. 1 LTVA ; conception �
   `:616-676`), par l'exposition (`period_exposure_in_tx`, `:304`) et par la réaffectation.
 - `crates/kesh-db/src/repositories/vat_recoding.rs` — la page du recodage lit le verdict `VatAttributes` par
   `screen_freeze_facts_many` (`:536-546`, `:699`) ; ses applications passent par `line_attributes::apply_in_tx`
-  (`:1561`, `:1775`) ; `refus_d_element` (`:1185`) classe les refus d'élément du lot.
+  (`:1561`, `:1775`) ; `refus_d_element` (`:1184`) classe les refus d'élément du lot.
 - `crates/kesh-db/src/repositories/vat_rates.rs` — `create_for_company` (`:602`), `update_for_company` (`:637`,
   champs `label`, `valid_to`, `active` ; `rate` et `category` figés), `deactivate_for_company` (`:681`) ; appelés par
   `crates/kesh-api/src/routes/vat.rs` (`:358`, `:450`, `:497`) sous la sentinelle de société, et par l'installation du
   jeu suisse (`vat_codes.rs:654`). Le décompte lit les taux en portée `Historique` (actif ou non, `:85-95`).
-- `crates/kesh-api/src/routes/journal_entries.rs` — `FreezeCauseResponse::from(&Gel)` (`:369`, bras
+- `crates/kesh-api/src/routes/journal_entries.rs` — `FreezeCauseResponse::from(&Gel)` (`:372`, bras
   `VatReturnFiled => None` `:385`).
-- `crates/kesh-api/src/errors.rs` — `details_d_element` (`:2225`), `account_frozen_details` (`:2645`),
+- `crates/kesh-api/src/errors.rs` — `details_d_element` (`:2229`), `account_frozen_details` (`:2645`),
   `account_frozen_message` (`:2666`).
 - Lots : `routes/reconciliation.rs` (`account_frozen_failed_proposal` `:686`, bras `:930`, `:3824`, `:5042`),
   `routes/provider_accept.rs:1586`, `repositories/grouped_settlements.rs` (`GroupRefusal::AccountFrozen` `:284`,
@@ -131,9 +131,11 @@ ligne codée, car le geste ferait porter un code à une ligne de la période.
 **AC-3 — Les faits et l'état (`GelFacts`, `EtatEcriture`, `gels_from_facts`).**
 
 - Nouveau type `pub struct FiledVatReturn { pub id: i64, pub period_start: NaiveDate, pub period_end: NaiveDate,
-  pub annual: bool }` (`annual` = genre `annual`, la concordance) ; `GelFacts.vat_periods_reopened: Vec<(NaiveDate,
-  NaiveDate)>` (nouveau, vide par défaut) — les bornes des versions de période `reopened` qui couvrent les dates
-  jugées (Q-2-5).
+  pub annual: bool, pub filed_at: NaiveDateTime }` (`annual` = genre `annual`, la concordance ; `filed_at` : l'instant
+  du dépôt, lu par l'exception ci-dessous) ; `GelFacts.vat_periods_reopened: Vec<ReopenedVatPeriod>` (nouveau, vide
+  par défaut), avec `pub struct ReopenedVatPeriod { pub period_start: NaiveDate, pub period_end: NaiveDate, pub
+  reopened_at: NaiveDateTime }` — les versions de période `reopened` (genre `initial` ou `correction`) qui couvrent
+  les dates jugées (Q-2-5).
 - `GelFacts.vat_returns_filed: Vec<FiledVatReturn>` — les décomptes **déposés** dont la période peut couvrir les
   dates des états jugés (portée b) ; `GelFacts.vat_returns_counting: Vec<FiledVatReturn>` (nouveau) — les décomptes
   **déposés** qui comptent l'écriture (portée a). Les deux vides par défaut.
@@ -143,7 +145,13 @@ ligne codée, car le geste ferait porter un code à une ligne de la période.
   `vat_returns_counting` (**sans** condition de date) ; puis un `VatPeriodFiled` par décompte de `vat_returns_filed`
   dont `period_start <= etat.date <= period_end` (**bornes incluses**), `lignes_codees = etat.coded` ; puis les gels
   de compte et le verrou, inchangés. Exception (Q-2-5) : un décompte `annual` n'émet ni `VatReturnFrozen` ni
-  `VatPeriodFiled` pour un état dont la date tombe dans l'une des `vat_periods_reopened` (bornes incluses).
+  `VatPeriodFiled` pour un état dont la date tombe (bornes incluses) dans une `vat_periods_reopened` **rouverte après le
+  dépôt de cette concordance** (`reopened_at > annual.filed_at`, comparaison stricte) ; une période rouverte **avant** ce
+  dépôt et restée rouverte ne lève rien : la concordance a déclaré ses corrections (84-5, C-5-3 et AC-17 (a)).
+  **Ordre des gels de même rang** (déterministe : il décide de la cause rendue et de son remède) : les décomptes de
+  période (`annual = false`) d'abord, par `period_start` puis `id` croissants, la concordance en dernier — la
+  réouverture d'un décompte de période est un remède, celle d'une concordance n'existe pas (84-4a) ; la lecture de
+  l'AC-5 trie ses deux listes ainsi, en Rust.
 - Le doc-comment de `GelFacts` ne dit plus « toujours vide » ; celui d'`edit_permission` (« Points d'accroche »,
   `:398-405`) dit où les faits se remplissent (AC-5).
 
@@ -160,32 +168,39 @@ déposé les distingue. `is_no_op_change` reste juste (il exige déjà `vat_colu
 
 ### Les faits, lus en base (kesh-db)
 
-**AC-5 — Deux lectures de 84-1, trois lectrices.** Les lectures sont celles du dépôt de 84-1
-(`crates/kesh-db/src/repositories/vat_returns.rs`, fiche 84-1 AC-7 et AC-8), sous leurs noms :
+**AC-5 — Une lecture, écrite ici dans le module de 84-1, trois lectrices.** 84-1 ne livre pas les lectures du gel
+(84-1 AC-8, C-1-19 : trois lectures verrouillantes de plus auraient fait deux codes de la même requête) : 84-2 les écrit,
+**une fois**, dans `crates/kesh-db/src/repositories/vat_returns.rs`, sur les index et la constante de statut de 84-1 :
 
-- `filed_returns_counting_entries_in_tx(tx, company_id, entry_ids: &[i64]) -> BTreeMap<i64, Vec<DepotCouvrant>>` —
-  par écriture de `entry_ids`, les décomptes **au statut `filed`** dont `vat_return_lines` porte une ligne de cette
-  écriture (`journal_entry_id`, jamais `journal_entry_line_id` — C-2-3) : faits `vat_returns_counting` ;
-- `filed_returns_covering_in_tx(tx, company_id, dates: &[NaiveDate]) -> Vec<DepotCouvrant>` — les décomptes **au
-  statut `filed`** dont `[period_start, period_end]` contient l'une des `dates` (bornes incluses) : faits
-  `vat_returns_filed`.
-
-`DepotCouvrant { id, kind, year, period, period_start, period_end }` se convertit en `FiledVatReturn` (AC-3) par une
-fonction, une fois. 84-2 leur ajoute un paramètre `lecture: Lecture` (`Verrouillante` pour les écrivains et le geste,
-`Conseil` pour l'écran — patron `freeze_bounds_in_tx`) si 84-1 ne l'a pas posé : une fonction par lecture, jamais une
-copie « d'écran ».
+- `filed_freeze_facts_in_tx(conn, company_id, entry_ids: &[i64], dates: &[NaiveDate], lecture: Lecture) ->
+  Result<VatFreezeFacts, DbError>`, avec `VatFreezeFacts { filed: Vec<FiledVatReturn>, counting: BTreeMap<i64,
+  Vec<FiledVatReturn>>, reopened: Vec<ReopenedVatPeriod> }` : (i) `filed` — les décomptes **au statut `filed`** dont
+  `[period_start, period_end]` contient l'une des `dates` (bornes incluses) : faits `vat_returns_filed` ; (ii)
+  `counting` — par écriture de `entry_ids`, les décomptes **au statut `filed`** dont `vat_return_lines` porte une ligne
+  de cette écriture (`journal_entry_id`, jamais `journal_entry_line_id` — C-2-3) : faits `vat_returns_counting` ;
+  (iii) `reopened` — les versions de période **au statut `reopened`** qui couvrent l'une des `dates` : faits
+  `vat_periods_reopened`. `FiledVatReturn` et `ReopenedVatPeriod` sont les types de `kesh-core` (AC-3) : aucune
+  conversion intermédiaire ; les listes sont triées en Rust (AC-3, ordre des gels de même rang).
+- `Lecture::Verrouillante` pour les écrivains et le geste, `Lecture::Conseil` pour l'écran (patron
+  `freeze_bounds_in_tx`) : une fonction, jamais une copie « d'écran ».
+- Index attendus de 84-1 : `idx_vat_returns_company_status_period (company_id, status, period_start, period_end)` et
+  `idx_vat_return_lines_company_entry (company_id, journal_entry_id)`.
+- Si, à l'étape 0, la fiche 84-1 fusionnée porte déjà des lectures du gel sous d'autres noms
+  (`filed_returns_covering_in_tx`, `filed_returns_counting_entries_in_tx`, noms de 84-1 à la validation P1 de cette
+  story, que 84-3a et 84-4a citent encore), 84-2 les remplace par celle-ci (une requête, un code) et l'écrit au
+  Change Log, ligne lue citée.
 
 **Ce que rend le statut** : seul `filed` gèle ; `draft`, `reopened`, `superseded` ne sont **jamais** un gel (une
 réouverture dégèle par son seul statut — 84-4a n'a rien à appeler). Tous les genres (`initial`, `correction`,
 `annual`) sont lus de même (C-2-8), à une exception près, jugée dans `gels_from_facts` (AC-3) : une concordance
-(`annual`) déposée ne gèle pas un état daté d'une période dont la version courante est `reopened` (Q-2-5) — les
-bornes de ces périodes rouvertes sortent de la même lecture verrouillante (`GelFacts.vat_periods_reopened`). Deux
+(`annual`) déposée ne gèle pas un état daté d'une période rouverte **après** son dépôt (Q-2-5) — les périodes
+rouvertes sortent de la même lecture verrouillante (`GelFacts.vat_periods_reopened`, avec `reopened_at`). Deux
 requêtes au plus, par `IN (…)` ; aucune lecture sans écriture ni date ; filtre `company_id` sur chaque table lue (M7).
 
 ⛔ **Ce que verrouille la lecture `Verrouillante` (C-0-8, C-2-11) — et pourquoi le filtre de statut ne s'écrit pas
 seul dans le SQL.** Un dépôt, une réouverture ou un rectificatif en cours tient **sa** ligne `vat_returns` `FOR UPDATE`
 (rang 3 de C-0-8 ; le brouillon tant qu'il n'est pas encore `filed`) avant de recalculer l'instantané. Une lecture
-`WHERE status = 'filed'` servie par `idx_vat_returns_company_status_start (company_id, status, period_start)` ne
+`WHERE status = 'filed'` servie par `idx_vat_returns_company_status_period (company_id, status, period_start, period_end)` ne
 touche **pas** la ligne de ce brouillon : elle ne l'attend pas, ne voit rien de déposé, et une ligne codée créée
 pendant le dépôt échapperait **à la fois** à l'instantané (calculé avant son `COMMIT`) et au gel. La lecture
 verrouillante porte donc sur les statuts **susceptibles de changer** — `status IN ('draft', 'filed', 'reopened')`,
@@ -196,11 +211,28 @@ brouillon en partagé, le dépôt l'attend et son recalcul voit la ligne codée 
 (`filed` → `reopened`, l'écrivain attend et lit `reopened` : permis) et pour la lecture par écriture (la jointure
 verrouille les lignes `vat_returns` des décomptes qui comptent l'écriture, brouillon compris). La lecture `Conseil`
 filtre `status = 'filed'` directement. **Si 84-1 a écrit le filtre `filed` dans le SQL de sa lecture verrouillante,
-84-2 le corrige à cet endroit unique** (M10). Ses lectrices :
+84-2 l'écrit correctement dès l'origine** (M10).
+
+**Pourquoi elle reste nécessaire avec le verrou des exercices du dépôt (C-0-13).** `lock_for_filing_in_tx` verrouille les
+exercices de la période **avant** la ligne `vat_returns` : un écrivain qui tient l'exercice de sa date attend le dépôt
+(ou le précède et le fait attendre) sans passer par la ligne du brouillon — c'est ce verrou qui sérialise création,
+`PUT` et suppression avec un dépôt. La lecture verrouillante des statuts garde trois rôles : (a) la **réouverture**
+(`filed` → `reopened`) ne prend aucun exercice : l'écrivain doit attendre sa ligne et lire `reopened` ; (b) l'écrivain
+dont la date tombe hors des exercices que le dépôt a verrouillés (écriture comptée datée d'un autre exercice, geste
+« attributs ») ; (c) la défense en profondeur si l'ordre de 84-1 dérivait. **Empreinte de verrous** : sous REPEATABLE
+READ la lecture parcourt, par `status IN (…)`, les entrées d'index jusqu'à `period_start <= date` et y pose des
+verrous partagés (quelques lignes par société : quatre périodes par an au plus) ; la jointure aux lignes en pose sur
+`vat_return_lines` (immuables après le dépôt) — coût accepté, écrit ici pour que la revue ne le découvre pas.
+**Attente de 84-1** : l'ordre est exercices **puis** lignes `vat_returns`. La fiche 84-1 à la validation P2 de cette
+story prend les versions (rang 3) puis les exercices : ce serait un interblocage **certain** à chaque chevauchement
+(l'écrivain tient l'exercice et attend la ligne du brouillon, le dépôt tient la ligne et attend l'exercice), non plus
+aléatoire — signalé à 84-1, et testé ici (AC-6, concurrence : aucun rejeu requis). Ses lectrices :
 
 1. les **écrivains** du journal (AC-6), sous le verrou de l'exercice qu'ils tiennent déjà ;
 2. `entry_gel_facts_in_tx` (`project_reassignment.rs:414`), qui remplit `vat_returns_filed`,
-   `vat_returns_counting` et `vat_periods_reopened` de chaque `EntryGelFacts` (dates : la date de l'écriture) ; `EntryGelFacts` reçoit le
+   `vat_returns_counting` et `vat_periods_reopened` de chaque `EntryGelFacts` (dates : la date de l'écriture) — y compris
+   pour la réaffectation analytique et l'exposition, qui ne jugent que `OtherAttributes` (permis par les deux gels) :
+   une lecture partagée de plus, acceptée, pour une seule fonction (C-2-18) ; `EntryGelFacts` reçoit le
    drapeau `coded` de l'écriture **avant** le geste, lu sur les lignes déjà verrouillées (`LockedLine` reçoit
    `vat_code_id`, même `SELECT … FOR UPDATE`, sans seconde lecture) ;
 3. `screen_freeze_facts` / `screen_freeze_facts_many` (`journal_entries.rs:2073`, `:2098`), en `Conseil` ;
@@ -255,7 +287,7 @@ ligne dans `error_code()` (`:3474`) :
 Dates en ISO dans `details`, en forme suisse dans le `message` (traduit, AC-12). **Un seul constructeur** chacune :
 `refusal_of` (`journal_entries.rs:1917`), dont le bras `Invariant` disparaît (et le test `:4114` attend désormais les
 deux refus). `kesh-api/src/errors.rs` : une fonction `vat_freeze_details(&DbError) -> Option<Value>`, seule source des
-`details` pour la réponse HTTP, `details_d_element` (`:2225`) et les lots (AC-8). Pour tout acteur, Administrateur et
+`details` pour la réponse HTTP, `details_d_element` (`:2229`) et les lots (AC-8). Pour tout acteur, Administrateur et
 clés compris (aucun accusé ne lève ces gels : seule la réouverture du décompte, 84-4a).
 
 **AC-8 — Le geste « attributs de ligne », le recodage, les lots.**
@@ -265,7 +297,7 @@ clés compris (aucun accusé ne lève ces gels : seule la réouverture du décom
   comptée → `VAT_RETURN_FROZEN` ; coder une ligne d'une écriture de la période déposée → `VAT_PERIOD_FILED` ; ne changer
   que le libellé ou un compte analytique d'une écriture comptée → permis. La clé d'ex æquo (`:664`) reste celle du rang.
 - Recodage (route de lot, `vat_recoding`) : ses applications passent par `apply_in_tx` (aucune garde à ajouter) ;
-  `refus_d_element` (`vat_recoding.rs:1185`) classe `VatReturnFrozen` et `VatPeriodFiled` en refus d'élément
+  `refus_d_element` (`vat_recoding.rs:1184`) classe `VatReturnFrozen` et `VatPeriodFiled` en refus d'élément
   (`failed[]` avec le code et `details` de l'AC-7, jamais une erreur de requête) ; la page et l'appariement lisent le
   verdict `VatAttributes` par les faits d'écran (AC-5) : une écriture de la période déposée y est annoncée refusée,
   cause `VAT_PERIOD_FILED` (la table la refuse sans ligne codée, AC-2), sans attendre le clic.
@@ -276,7 +308,7 @@ clés compris (aucun accusé ne lève ces gels : seule la réouverture du décom
   l'étape 0 par `grep -rn "AccountFrozen" crates/kesh-api/src crates/kesh-db/src` (hors tests) :
   `reconciliation.rs:930`, `:3824`, `:5042` ; `provider_accept.rs:1586` ; `grouped_settlements.rs:1314` → variante
   neuve `GroupRefusal::VatFrozen { error: …, }` (une variante portant le code et les champs de l'AC-7, ou deux —
-  choix du développement, écrit au Change Log), rang 28 (et 29) dans `reconciliation_group.rs:1097`, ligne au test
+  choix du développement, écrit au Change Log), rang 28 (et 29) dans `reconciliation_group.rs:1097` et son bras de conversion en `FailedProposal` (`:518`), ligne au test
   `every_refusal_has_its_code_and_details`. Les autres occurrences (`letterings.rs:860`, `:2636`,
   `accounts.rs:4708`, `vat_recoding.rs:1833`, `journal_entries.rs:4097`) sont des constructions ou des tests,
   classées comme telles au Change Log. Aucun refus d'une proposition n'escalade en erreur HTTP de la requête.
@@ -302,21 +334,23 @@ décompte), tout changement d'un taux qui modifierait le taux résolu à la date
 
 Raccourcir la validité d'un taux **après** la dernière ligne comptée reste permis : c'est le geste d'un changement de
 taux légal (Q-2-2). Le contrôle vit **dans les trois fonctions du dépôt**, après la lecture du taux et la vérification
-de version, avant l'`UPDATE`/`INSERT` — la lecture de 84-1 `filed_lines_exist_for_category_in_tx(tx, company_id,
-rate_category, from, to: Option<NaiveDate>)` (bornes **incluses**, index `idx_vat_return_lines_company_category_date`),
-qui ne lit pas `vat_rates` (garde `vat_rates_acces_garde.rs` inchangée). Deux ajustements, faits dans cette fonction
-unique si 84-1 ne les a pas posés : (i) elle rend la **première** ligne comptée (plus petite date, puis plus petit
+de version, avant l'`UPDATE`/`INSERT` — la lecture `counted_line_in_rate_range_in_tx(tx, company_id,
+rate_category, from, to: Option<NaiveDate>)` (écrite par 84-2 dans le module de 84-1, AC-5 : bornes **incluses**,
+`Lecture::Verrouillante`, index `idx_vat_return_lines_company_category_date`), qui ne lit pas `vat_rates` (garde
+`vat_rates_acces_garde.rs` inchangée). Elle (i) rend la **première** ligne comptée (plus petite date, puis plus petit
 décompte) — `Option<LigneCompteeDuTaux { vat_return_id, period_start, period_end, entry_date }>` — et non un booléen,
-faute de quoi les `details` de `VAT_RATE_FROZEN` ne se remplissent pas ; (ii) l'intervalle des taux, semi-ouvert
-(`[valid_from, valid_to)`, `vat_rates.rs:16-17`), se convertit une fois en bornes incluses (`to = fin − 1 jour`,
-`None` pour `+∞`) par une fonction pure testée (veille et jour de la fin). Les routes `vat.rs` ne changent pas, sinon leur
+faute de quoi les `details` de `VAT_RATE_FROZEN` ne se remplissent pas ; (ii) reçoit l'intervalle des taux, semi-ouvert
+(`[valid_from, valid_to)`, `vat_rates.rs:16-17`), converti une fois en bornes incluses (`to = fin − 1 jour`, `None`
+pour `+∞`) par une fonction pure testée (veille et jour de la fin). Les trois fonctions du dépôt s'appellent **après la
+sentinelle** que leurs routes prennent en début de transaction (`routes/vat.rs`) : la lecture verrouillante attend un
+dépôt ou une réouverture concurrents, qui tiennent la même sentinelle. Les routes `vat.rs` ne changent pas, sinon leur
 documentation. Les codes TVA comptés sont déjà gardés : un code employé ne change ni de genre, ni de chiffre, ni de
 catégorie (`409 VAT_CODE_IN_USE`, `routes/vat_codes.rs:747-756`) — rien à ajouter, écrit à l'inventaire (AC-11).
 
 ### L'écran
 
 **AC-10 — La cause montrée par `editPermission`.** `modification_state` et la page du recodage passent l'état
-`coded` lu (AC-5) ; `FreezeCauseResponse::from` (`routes/journal_entries.rs:369`) rend, pour les deux gels, `label:
+`coded` lu (AC-5) ; `FreezeCauseResponse::from` (`routes/journal_entries.rs:372`) rend, pour les deux gels, `label:
 null` et `details { "vatReturnId", "periodStart", "periodEnd" }`. **Aucun motif** neuf de `modificationBlockedBy` :
 comme sous gel des montants, *Modifier* reste offert (journal, libellé et comptes analytiques modifiables) et
 `editPermission.amounts` dit que les montants ne changent plus (C-2-6). Frontend, le strict nécessaire pour rester
@@ -328,6 +362,17 @@ juste et vert (le formulaire qui grise aussi la TVA est de 84-3b) :
 - `editPermissionNotice` (`:126-146`) : une cause `VAT_RETURN_FROZEN` ou `VAT_PERIOD_FILED` sur écriture modifiable
   dit « Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes
   TVA. » (clé neuve), jamais la phrase qui annonce le code TVA corrigeable ;
+- `editRefusalOutcome` (`form-helpers.ts:174`) : `VAT_RETURN_FROZEN` et `VAT_PERIOD_FILED` → `stay` (la saisie ou
+  la date est en cause ; recharger la fiche perdrait la saisie), comme `ACCOUNT_FROZEN` ; le message du serveur
+  (AC-12) dit le motif ;
+- `failedProposalLabel` (`reconciliation/failed-proposal-label.ts`, `case 'ACCOUNT_FROZEN'` `:415`) : deux bras,
+  `VAT_PERIOD_FILED` (une acceptation par lot datée d'une période déposée : le cas réel) et `VAT_RETURN_FROZEN`
+  (défensif), qui lisent `details.periodStart` et `details.periodEnd` en date suisse, avec un repli sans dates ;
+  `failed-proposal-label.test.ts` et le décompte des codes en commentaire se **recomptent** (le relevé des littéraux
+  de `reconciliation.rs` gagne les deux codes de `vat_freeze_failed_proposal`) ;
+- dévalidations (`supplier-invoice-unvalidate.ts`, `invoice-cancel.ts` et la page de la facture) : la dévalidation
+  qui rend `409 VAT_RETURN_FROZEN` montre le message du serveur ; si un bras exhaustif (`never`) force un cas, il le
+  reçoit — relevé à l'étape 0, ligne lue citée ; les prédictions de lecture restent un angle mort (AC-11) ;
 - `vat-recoding.ts` : `causeDeRefus` reconnaît les deux codes quand `details` porte les dates (phrase de la cause) ;
   `remedeGel` rend `null` pour eux (le remède, rouvrir le décompte, vient avec 84-4b) ; `vat-recoding.test.ts:421`
   suit.
@@ -376,7 +421,13 @@ valeur fr-CH, garde G9 de `textes_coherents.rs`) :
   ligne codée datée du { $attempted } ne s'y crée, ne s'y modifie ni ne s'y recode. Datez la correction dans une
   période ouverte, ou faites rouvrir le décompte par un administrateur. »), `vat-rate-frozen` (« Ce taux sert à une
   ligne comptée dans le décompte de TVA déposé du { $periodStart } au { $periodEnd } (écriture du { $entryDate }) :
-  ce changement modifierait ce décompte. »);
+  ce changement modifierait ce décompte. ») ;
+- lots (`failed[]`, libellés de l'écran de rapprochement) : `reconciliation-failed-vat-period-filed` (« La période de
+  TVA du { $start } au { $end } est déposée : aucune écriture codée ne peut y être datée. »),
+  `reconciliation-failed-vat-period-filed-generic` (« Cette date tombe dans une période de TVA déposée : aucune
+  écriture codée ne peut y être datée. »), `reconciliation-failed-vat-return-frozen` et
+  `reconciliation-failed-vat-return-frozen-generic` (« Cette écriture est comptée dans un décompte de TVA déposé : elle
+  ne se modifie plus. ») — le patron des clés `reconciliation-failed-account-frozen(-generic)` ;
 - écran : `journal-entries-freeze-vat-return-filed` **renommée** `journal-entries-freeze-vat-return-frozen` (« Le
   décompte de TVA déposé du { $start } au { $end } compte cette écriture. ») — jamais affichée jusqu'ici (C-2-12) ;
   `journal-entries-freeze-vat-period-filed` (« La période de TVA du { $start } au { $end } est déposée : une ligne
@@ -390,7 +441,8 @@ valeur fr-CH, garde G9 de `textes_coherents.rs`) :
   leurs `details`) ; le tableau des refus du `PUT` (`:488-493`) et la note de changement de contrat (`:499`) reçoivent
   `409 VAT_RETURN_FROZEN` et `409 VAT_PERIOD_FILED`, avec leur position ; la suppression, la création, le
   `PATCH …/line-attributes`, le lot de recodage (`failed[]`) et les lots de rapprochement de même ; les routes
-  `/vat-rates` (`POST`, `PUT`, `DELETE`) reçoivent `409 VAT_RATE_FROZEN`. ⚠️ Changement de contrat (des gestes qui
+  `/vat-rates` (`POST`, `PUT`, `DELETE`) reçoivent `409 VAT_RATE_FROZEN`, et la dévalidation d'une facture et d'une
+  facture fournisseur (qui supprime l'écriture) `409 VAT_RETURN_FROZEN` / `VAT_PERIOD_FILED` à leur tableau de refus. ⚠️ Changement de contrat (des gestes qui
   réussissaient sont refusés), *depuis la release de l'Epic 84*.
 - Manuel FR (`.tex` seul, **sans PDF**) : `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`, § « Pourquoi
   une écriture est en lecture seule » (`:332-397`) — une ligne « Décompte de TVA déposé » au tableau des gels
@@ -398,7 +450,9 @@ valeur fr-CH, garde G9 de `textes_coherents.rs`) :
   `:359-361` (« n'est pas encore en vigueur ») récrit : les deux portées, l'écriture sans code permise, la correction
   par une écriture datée d'une période ouverte ; la phrase de la fiche. Le chapitre des taux (s'il en a un : `grep -rn
   "taux" docs/manual/fr/chapitres/administration/*.tex`) dit le refus `VAT_RATE_FROZEN` et le geste permis
-  (raccourcir après la dernière ligne comptée). `securite.tex` : à recontrôler (il liste des codes `409`).
+  (raccourcir après la dernière ligne comptée). `securite.tex` : un point « Un décompte de TVA déposé » à côté de celui du gel de compte (`:122`), et la liste des
+  refus de la dévalidation (`:77`) reçoit `409 VAT_RETURN_FROZEN` ; les sections de la dévalidation du manuel
+  utilisateur de même (`grep -rn "verrou de période" docs/manual/fr/chapitres/utilisateur/*.tex` pour les relever).
 - Contrôle du PDF : non régénéré ici (release seulement) ; la passe de revue contrôle le `.tex`.
 
 **AC-14 — Captures d'écran** (thème clair, base de démonstration jetable, décompte posé par le dépôt de 84-1 ou par
@@ -413,7 +467,9 @@ fermées, libellé ouvert) ; page du recodage avec une écriture refusée `VAT_P
 - [ ] T0 — Étape 0 : recontrôler au code chaque ligne citée (Change Log, ligne lue citée) ; lire la fiche de 84-1
   telle que fusionnée (noms, index, fonction de dépôt et ses verrous — Dépendances) ; `grep -rn "VatReturnFiled\|
   vat_returns_filed\|VAT_RETURN_FILED" crates frontend/src docs` ; `grep -rn "AccountFrozen" crates/kesh-api/src
-  crates/kesh-db/src` ; `grep -rn "CancellationDating::OriginDate" crates/kesh-db/src crates/kesh-api/src`.
+  crates/kesh-db/src` ; `grep -rn "CancellationDating::OriginDate" crates/kesh-db/src crates/kesh-api/src` ; relire les sites frontend du
+  code `ACCOUNT_FROZEN` (`grep -rn "ACCOUNT_FROZEN" frontend/src --include=*.ts --include=*.svelte`) : chacun reçoit les
+  deux codes neufs ou se classe au Change Log (AC-10).
 - [ ] T1 — Tests d'abord (rouges sans le code) : `freezes.rs` (AC-1 à AC-3), dépôt (AC-5, AC-6, AC-8, AC-9), API
   (AC-7, AC-8, AC-10), inventaire (AC-11), Vitest (AC-10).
 - [ ] T2 — Série 1 : table et faits (AC-1 à AC-4), lecture (AC-5), écrivains (AC-6), refus (AC-7), geste et lots
@@ -434,8 +490,10 @@ faux (AC-2) ; `gels_from_facts` : borne de début, borne de fin, veille et lende
 `AccountFrozenFull` → le décompte ; `VatPeriodFiled` + `PeriodLocked` → la période ; `FiscalYearClosed` +
 `VatReturnFrozen` → l'exercice ; `edit_permission` sous `VatReturnFrozen` + gel des montants : `OtherAttributes`
 permis, `VatAttributes` refusé par le décompte ; concordance (`annual: true`) et état daté d'une période de
-`vat_periods_reopened` → aucun gel du décompte annuel, mais un décompte de période déposé sur la même date gèle
-toujours ; état hors des périodes rouvertes → gel annuel émis. Le test `verdict_of_the_eighteen_cells`
+`vat_periods_reopened` rouverte **après** `filed_at` → aucun gel du décompte annuel, mais un décompte de période
+déposé sur la même date gèle toujours ; période rouverte **avant** `filed_at` (instants égaux compris) ou état hors
+des périodes rouvertes → gel annuel émis ; ordre des gels de même rang : décomptes de période par `period_start`
+puis `id`, la concordance en dernier (la cause rendue par `edit_permission` est celle du décompte de période). Le test `verdict_of_the_eighteen_cells`
 (`freezes.rs:883`) change de nom et de compte avec la table.
 
 **kesh-db (`crates/kesh-db/tests/vat_return_freezes.rs`, neuf ; décomptes posés par le dépôt de 84-1)** :
@@ -452,13 +510,19 @@ décompte avant gel complet et verrou de période, et, au `PUT`, `VatReturnFroze
 (code inactif dans le corps) ; taux (AC-9) : fin raccourcie avant une ligne comptée → `VatRateFrozen`, après la
 dernière → permis, libellé seul → permis, désactivation → refusée, création couvrant une ligne comptée → refusée,
 autre catégorie ou juridiction → permis, décompte `reopened` → permis. **Concurrence** (aides
-`test_fixtures::attendre_une_requete_en_cours`, `sonde_verrou_nowait`) : un brouillon verrouillé par
-`lock_for_filing_in_tx` non commité fait **attendre** la création d'une ligne codée datée de sa période, qui rend
-`VatPeriodFiled` après le `COMMIT` du dépôt ; une création codée qui tient la ligne du brouillon en partagé fait
-attendre `lock_for_filing_in_tx` ; une réouverture non commitée fait attendre un `PUT` d'une écriture comptée, qui
-passe après son `COMMIT`. **Concordance** : concordance déposée puis période rouverte → ligne codée de cette période
-permise, écriture comptée par la seule concordance et datée de cette période permise ; hors de la période rouverte →
-refusée. Tests de précédence existants (88-1b, 88-2) verts **sans changement d'assertion** (AC-4).
+`test_fixtures::attendre_une_requete_en_cours`, `sonde_verrou_nowait`) : un dépôt (`lock_for_filing_in_tx` non
+commité, qui tient les exercices de la période puis le brouillon) fait **attendre** la création d'une ligne codée datée
+de sa période, qui rend `VatPeriodFiled` après le `COMMIT` du dépôt ; une création codée qui tient l'exercice fait
+attendre `lock_for_filing_in_tx` (le recalcul de 84-3a voit alors la ligne) ; un dépôt et une création codée de la même
+période, lancés ensemble, se terminent **sans interblocage** (aucun rejeu : l'ordre C-0-13 est tenu) ; un brouillon
+verrouillé par `lock_for_update_in_tx` **sans** les exercices (suppression d'un brouillon, rectificatif) fait attendre
+la création d'une ligne codée datée de sa période (la lecture verrouillante des statuts, rôle (c) de l'AC-5) ; une
+réouverture non commitée (aucun exercice) fait attendre un `PUT` d'une écriture comptée, qui passe après son `COMMIT` ;
+un `PUT` d'une écriture comptée et le dépôt qui la verrouille, lancés ensemble : l'un des deux est rejoué (cycle
+écriture/exercice rompu par InnoDB, `retry_on_deadlock`), l'état final est celui d'un ordre sériel. **Concordance** : concordance déposée puis période rouverte **après** → ligne codée de cette période permise,
+écriture comptée par la seule concordance et datée de cette période permise ; période rouverte **avant** le dépôt et
+restée rouverte → ligne codée refusée `VAT_PERIOD_FILED`, écriture comptée par la seule concordance refusée
+`VAT_RETURN_FROZEN` ; hors de toute période rouverte → refusée. Tests de précédence existants (88-1b, 88-2) verts **sans changement d'assertion** (AC-4).
 
 **kesh-api (`crates/kesh-api/tests/vat_return_freezes_e2e.rs`, neuf)** : `409 VAT_RETURN_FROZEN` et `details` au
 `PUT` et au `DELETE` ; `409 VAT_PERIOD_FILED` au `POST /journal-entries` et au `PATCH …/line-attributes` ; lot de
@@ -477,8 +541,11 @@ suisses) ; `vat-recoding.test.ts` (`causeDeRefus`, `remedeGel`) ; `i18n-keys.tes
 de la période refusée) ; M6 `lignes_codees` ignoré par la table (montants toujours permis sous `VatPeriodFiled`) ;
 M7 filtre `company_id` retiré de la lecture des faits ; M8 contrôle du taux sur la seule nouvelle fin (au lieu de
 l'intervalle entre les deux fins) ; M9 l'appel 6-bis-tva déplacé après 6-ter (le test de précédence du `PUT` rougit) ;
-M10 la lecture verrouillante filtre `status = 'filed'` dans le SQL (le test de concurrence du brouillon verrouillé
-rougit) ; M11 l'exception de la concordance retirée (le test « concordance puis période rouverte » rougit).
+M10 la lecture verrouillante filtre `status = 'filed'` dans le SQL (le test du brouillon verrouillé par
+`lock_for_update_in_tx` sans les exercices rougit) ; M11 l'exception de la concordance retirée (le test « concordance
+puis période rouverte après » rougit) ; M12 la comparaison `reopened_at > filed_at` devenue `>=` ou retirée (le test de
+la période rouverte avant le dépôt de la concordance rougit) ; M13 l'ordre des gels de même rang inversé (la
+concordance avant le décompte de période : le test d'ordre rougit).
 
 ## Dépendances
 
@@ -489,22 +556,22 @@ rougit) ; M11 l'exception de la concordance retirée (le test « concordance pui
    (`vat_return_id`, `company_id`, `journal_entry_id`, `journal_entry_line_id`, `entry_number`, `entry_date`,
    `vat_code_id`, `rate_category` — colonne ajoutée par 84-1, C-1-1, lue par l'AC-9) ;
 2. **les index de 84-1** : `idx_vat_return_lines_company_entry (company_id, journal_entry_id)` (portée a),
-   `idx_vat_returns_company_status_start (company_id, status, period_start)` (portée b, lu par `status IN (…)`, AC-5)
+   `idx_vat_returns_company_status_period (company_id, status, period_start, period_end)` (portée b, lu par `status IN (…)`, AC-5)
    et `idx_vat_return_lines_company_category_date (company_id, rate_category, entry_date)` (AC-9) — sans eux chaque
    `PUT` balaie les instantanés, et la lecture verrouillante poserait ses verrous sur toute la table ;
 3. `journal_entry_line_id` documenté comme **informatif** (il peut désigner une ligne remplacée par un `PUT`
    d'attributs permis, ou réécrite après une réouverture) : le gel lit `journal_entry_id` ;
 4. le module `crates/kesh-db/src/repositories/vat_returns.rs`, avec de quoi **créer un brouillon et le déposer** dans
    un test (`create_draft_in_tx`, `lock_for_filing_in_tx`, `mark_filed_in_tx`, `mark_reopened_in_tx` ; les tests de
-   84-2 n'emploient aucune route) et les trois lectures de son AC-7 (`filed_returns_covering_in_tx`,
-   `filed_returns_counting_entries_in_tx`, `filed_lines_exist_for_category_in_tx`), que 84-2 ajuste à leur endroit
-   unique (paramètre `Lecture`, statuts verrouillés, retour de la troisième : AC-5, AC-9) ;
-5. **l'ordre unique des verrous** (C-0-8 du registre, qui remplace C-2-11 première manière, C-1-13, C-3a-11 et
-   C-4a-4) : tout geste qui change le statut d'un décompte prend 1) la ligne `companies` (sentinelle), 2) la ligne
-   `vat_years (company_id, year)`, 3) la ou les lignes `vat_returns` visées `FOR UPDATE`, 4) s'il le faut, les
-   exercices puis les écritures — et **recalcule l'instantané après le rang 3**, sur une vue ouverte après ce verrou
-   (84-3a, *Séquence du dépôt*). 84-2 n'exige **pas** que le dépôt verrouille les exercices : la sérialisation avec
-   les écrivains passe par la ligne du brouillon, que leur lecture verrouillante attend (AC-5) ;
+   84-2 n'emploient aucune route), **sans** les lectures du gel : 84-1 les laisse à 84-2 (84-1 AC-8, C-1-19), qui y
+   écrit `filed_freeze_facts_in_tx` (AC-5) et `counted_line_in_rate_range_in_tx` (AC-9) ;
+5. **l'ordre unique des verrous** (C-0-8 précisé par C-0-13) : tout geste qui change le statut d'un décompte prend 1) la
+   ligne `companies` (sentinelle), 2) la ligne `vat_years (company_id, year)`, 3) pour le dépôt, les exercices qui
+   chevauchent la période (`FOR UPDATE`, par `start_date`), 4) la ou les lignes `vat_returns` visées `FOR UPDATE`, 5) les
+   écritures comptées — et **recalcule l'instantané après**, sur une vue ouverte après ces verrous (84-3a, *Séquence
+   du dépôt*). 84-2 **exige** le verrou des exercices par le dépôt, **avant** les lignes `vat_returns` : c'est lui qui
+   sérialise création, `PUT` et suppression avec un dépôt ; la lecture verrouillante des statuts (AC-5) couvre la
+   réouverture (aucun exercice) et les dates hors des exercices verrouillés ;
 6. le type d'entité du statut (`VatReturnStatus`, 84-1 AC-6) avec sa chaîne SQL, pour que les statuts lus s'écrivent
    par la constante et non en littéral.
 
@@ -541,21 +608,24 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   des dates de période, non une périodicité).
 - **Le gel par écriture** (conception § 1.3) : la portée (a) se lit par `journal_entry_id` ; une écriture comptée par
   une seule de ses lignes est figée entière.
-- **Ordre des verrous** inchangé chez les écrivains, et sa place dans C-0-8 : la création tient l'exercice
-  `FOR UPDATE` (`journal_entries.rs:689-691`) **sans** prendre la sentinelle de société (elle ne la prend que par la
-  validation des projets, `:681-684`, avant l'exercice) ; le `PUT` tient l'écriture, puis la sentinelle si des projets sont nouveaux,
-  puis l'exercice (`:2446-2459`) ; la suppression, l'écriture jointe à l'exercice ; le geste « attributs », la
-  sentinelle puis les exercices (`entry_gel_facts_in_tx`). La lecture des faits de TVA vient **après** ces verrous,
-  en partagé — la prémisse de C-0-8 (« après la sentinelle qu'ils prennent déjà ») n'est vraie que du geste
-  « attributs » et du `PUT` à projets neufs ; elle n'est pas nécessaire : la lecture verrouillante attend la ligne
-  du décompte en cours (AC-5) ; l'écrivain qui prend la sentinelle la prend avant tout le reste, comme le dépôt, et
-  aucun écrivain ne prend `vat_years` : aucun cycle ne passe par les rangs 1 et 2. **Cycle connu** : un dépôt de 84-1 tient le brouillon puis verrouille les
-  écritures comptées (`lock_for_filing_in_tx`), un `PUT` ou une suppression tient l'écriture puis attend le
-  brouillon — InnoDB le rompt (1213) et les deux côtés rejouent (`retry_on_deadlock` : `routes/journal_entries.rs:1900`
-  pour le `PUT` ; recontrôler à l'étape 0 la suppression, la création et le geste « attributs », et l'écrire au
-  Change Log). La lecture ne fait pas naître l'instantané `REPEATABLE READ` de la création (lecture verrouillante,
-  comme les bornes de gel de 88-1b) — la placer avec la lecture des bornes de compte (`:700-716` de la création,
-  `freeze_bounds_in_tx`), non avant l'étape 0-bis.
+- **Ordre des verrous (C-0-8, C-0-13)** : société → `vat_years (company_id, year)` → exercices qui chevauchent la
+  période (`FOR UPDATE`, par `start_date`) → lignes `vat_returns` → écritures. Les écrivains du journal tiennent déjà
+  l'exercice avant de lire `vat_returns` : la création tient l'exercice `FOR UPDATE` (`journal_entries.rs:689-691`)
+  **sans** prendre la sentinelle (elle ne la prend que par la validation des projets, `:681-684`, avant l'exercice) ; le
+  `PUT` tient l'écriture, puis la sentinelle si des projets sont nouveaux, puis l'exercice (`:2446-2459`) ; la
+  suppression, l'écriture jointe à l'exercice ; le geste « attributs », la sentinelle puis les exercices
+  (`entry_gel_facts_in_tx`). La lecture des faits de TVA vient **après** ces verrous, en partagé : sous-suite de
+  l'ordre, aucun cycle ne passe par `vat_returns` ni `vat_years` (aucun écrivain ne prend `vat_years`). Les rôles du
+  verrou des exercices du dépôt et de la lecture verrouillante des statuts sont à l'AC-5. **Cycle connu, sur les
+  écritures et non sur `vat_returns`** : un dépôt tient les exercices puis verrouille les écritures comptées
+  (`lock_for_filing_in_tx`), un `PUT`, une suppression ou une contre-passation tient l'écriture puis demande
+  l'exercice — InnoDB le rompt (1213) et les deux côtés rejouent (`retry_on_deadlock` : `PUT`
+  `routes/journal_entries.rs:1900`, geste « attributs » `:2119`, suppression `:2167`, création `:1251`, contre-passation
+  `:763` et `:800` — lignes lues à la validation P2 ; recontrôler à l'étape 0, et le rejeu du dépôt de 84-3a). Les
+  autres appelants de `create_in_tx` (règlements, lots, prestataires) ne tiennent aucune écriture existante avant
+  l'exercice : hors du cycle. La lecture ne fait pas naître l'instantané `REPEATABLE READ` de la création (lecture
+  verrouillante, comme les bornes de gel de 88-1b) — la placer avec la lecture des bornes de compte (`:700-716` de la
+  création, `freeze_bounds_in_tx`), non avant l'étape 0-bis.
 - **Audit** : aucun geste neuf n'écrit ; un refus n'écrit rien (rollback). **RBAC** : aucune route neuve ; les refus
   valent pour tout rôle et toute clé. **Multi-société** : chaque lecture filtre `company_id` (M7).
 - **Gates** : tout patch `kesh-db` impose une nextest complète ; la base se remet à zéro avant (script `nextest.sh`).
@@ -591,7 +661,8 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
 - **C-2-4** — `update_gesture` distingue `VatAttributes` par `vat_columns_match`, sans changer `classify_update` :
   la comparaison des colonnes de TVA est déjà écrite dans `kesh-db` (DRY).
 - **C-2-5** — `GelFacts.vat_returns_filed` change de type (`FiledVatReturn`) et `vat_returns_counting` s'ajoute,
-  plutôt qu'un seul champ : les deux faits ne se lisent pas de la même façon (date / écriture).
+  plutôt qu'un seul champ : les deux faits ne se lisent pas de la même façon (date / écriture). `vat_periods_reopened`
+  porte `reopened_at` (Q-2-5).
 - **C-2-6** — Aucun motif neuf de `modificationBlockedBy` : *Modifier* reste offert, comme sous gel des montants ;
   `editPermission` dit ce qui est figé.
 - **C-2-7** — « Ligne codée » = `vat_code_id` présent (corps : `vat.is_some()`), le prédicat de
@@ -608,7 +679,10 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   la ligne d'un décompte en cours de dépôt, de réouverture ou de rectificatif, que C-0-8 fait verrouiller au rang 3
   avant le recalcul. Alternative écartée (première rédaction) : faire verrouiller par le dépôt les exercices de la
   période — contraire à l'ordre de C-0-8 côté écrivains (exercice puis `vat_returns`) et absent de 84-1 et 84-3a.
-  Réversible avant la release.
+  *(Annoté à la validation P2 : C-0-13 a tranché dans l'autre sens — société → `vat_years` → exercices → `vat_returns` →
+  écritures, le dépôt verrouille les exercices **avant** ses lignes ; la lecture verrouillante des statuts reste, pour
+  la réouverture, les dates hors des exercices verrouillés et la défense en profondeur, AC-5.)* Réversible avant la
+  release.
 - **C-2-12** — La clé d'écran réservée est renommée (`…-vat-return-frozen`), jamais affichée jusqu'ici ; deux clés
   écran et trois clés serveur s'ajoutent.
 - **C-2-13** — `label` `None`, dates dans `details` : l'écran met les dates en forme suisse, comme le verrou de
@@ -619,6 +693,15 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   tests HTTP en Rust couvrent la frontière, l'E2E vient avec 84-3b.
 - **C-2-16** — L'inventaire clos des écrivains reçoit un statut de TVA par entrée, plutôt qu'un second test : un seul
   registre, un site neuf se classe pour les deux gels à la fois.
+- **C-2-17** (validation P2) — Les lectures du gel (`filed_freeze_facts_in_tx`, `counted_line_in_rate_range_in_tx`) sont
+  écrites par 84-2 dans le module de 84-1, **une** requête de faits à trois listes et un retour de la première ligne
+  comptée, comme 84-1 AC-8 et C-1-19 le disent ; la première rédaction de cette fiche les attendait de 84-1 sous
+  d'autres noms (84-1 les a retirées depuis). Alternative écartée : trois lectures dans 84-1, plus une sans verrou ici
+  (deux codes d'une même requête). Réversible avant la fusion de 84-1.
+- **C-2-18** (validation P2) — Gels de même rang : décomptes de période d'abord, concordance en dernier ; la réaffectation
+  analytique et l'exposition lisent les faits de TVA comme les autres lectrices, bien qu'elles ne jugent que
+  `OtherAttributes` (permis) : une fonction, une lecture partagée de plus. Alternative écartée : un paramètre « sans
+  TVA » à `entry_gel_facts_in_tx` (deux comportements d'une fonction que 88-1b et 82-2a tiennent pour unique).
 
 **Questions produit** (tranchées comme le dirait la conception ; le développement suit la proposition) :
 
@@ -634,13 +717,19 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   84-2 n'y ajoute rien. Suivi : résolu par l'existant (réécrit à la validation P1 : la première rédaction le disait
   non résolu et demandait une issue).
 - **Q-2-5** — Une concordance annuelle déposée ferme toute l'année aux lignes codées (« elle ne se corrige plus »,
-  art. 72 LTVA), **sauf** sur les dates d'une période dont la version courante est **rouverte** après elle : la
-  conception (§ 4, dernière ligne : « erreur plus ancienne → décompte rectificatif de la période, jusqu'à
-  prescription », art. 72 al. 2 et art. 42 LTVA) garde cette voie ouverte après la concordance, que le gel ne doit
-  pas murer. Règle, écrite une fois à la conversion des faits (AC-5) : un décompte de genre `annual` ne produit aucun
-  fait — ni `vat_returns_filed` ni `vat_returns_counting` — pour un état dont la date est couverte par une version
-  `reopened` d'une période de la société (statut lu par la même lecture verrouillante, AC-5). Les versions de période
-  déposées gèlent comme avant. Suivi : oui, avec cette exception (complétée à la validation P1).
+  art. 72 LTVA), **sauf** sur les dates d'une période **rouverte après son dépôt** : la conception (§ 4, dernière ligne :
+  « erreur plus ancienne → décompte rectificatif de la période, jusqu'à prescription », art. 72 al. 2 et art. 42 LTVA)
+  garde cette voie ouverte après la concordance, que le gel ne doit pas murer (C-0-12 : la période se rouvre, avec
+  avertissement). Une période déjà rouverte **avant** le dépôt de la concordance et restée rouverte (84-5, C-5-3 : ses
+  corrections sont déclarées par le delta) reste fermée par la concordance : sans quoi une ligne codée ajoutée ensuite
+  serait absente du delta déclaré, et le rectificatif de la période la déclarerait avec ce que la concordance a déjà
+  déclaré (le double compte que C-0-14 demande d'éviter). Règle, écrite une fois à la conversion des faits (AC-3) : un
+  décompte de genre `annual` ne produit aucun fait — ni gel de période ni gel d'écriture — pour un état dont la date
+  est couverte par une version `reopened` de période dont `reopened_at` est **strictement postérieur** à
+  `annual.filed_at`. Les versions de période déposées gèlent comme avant. Les deux instants viennent de l'horloge
+  injectable de l'API (84-1, C-1-14) ; les tests posent des instants distincts. Suivi : oui, avec cette exception
+  (complétée aux validations P1 et P2 ; la seconde fixe la borne temporelle, que 84-4a AC-7 (5) et 84-5 AC-17 (a)
+  supposent toutes deux).
 - **Q-2-6** — La désactivation d'un taux ne change pas le formulaire (portée `Historique`) ; elle est pourtant refusée
   quand le taux couvre une ligne comptée (« ne se supprime plus »). Proposé : refus, la voie étant de raccourcir la
   validité. Suivi : refus.
@@ -680,6 +769,25 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   § 4, dernière ligne) → Q-2-5, AC-3 (`annual`, `vat_periods_reopened`), AC-5, tests, M11 ; (L1) lignes citées
   (`freezes.rs:471-472`, `journal-entries.types.ts:261-268`) ; (L2) juridiction d'une ligne codée → Q-2-7 ; (L3) nom
   du test de la table. Statut : `drafted` (findings au-dessus de LOW).
+
+- 2026-12-07 — **Validation P2** (passe complète, modèle B) : **0 CRITICAL, 0 HIGH, 5 MEDIUM, 3 LOW**. Recyclage : trois
+  des cinq MEDIUM viennent de la remédiation P1 (M1 : lectures attendues de 84-1 sous des noms que 84-1 a retirés
+  depuis ; M2 : ordre des verrous écrit avant C-0-13 ; M3 : exception de la concordance sans borne temporelle) ; deux
+  viennent de la fiche d'origine (M4 ordre des gels de même rang, M5 frontend et libellés des lots). Remédiés :
+  (M1) AC-5 réécrit — une lecture `filed_freeze_facts_in_tx` à trois listes (déposés couvrant, comptés par écriture,
+  périodes rouvertes), écrite ici dans le module de 84-1 (84-1 AC-8, C-1-19), AC-9 `counted_line_in_rate_range_in_tx`,
+  index `idx_vat_returns_company_status_period`, Dépendances 2 et 4, C-2-17 ; (M2) Dépendance 5, AC-5 (rôles du verrou
+  des exercices et de la lecture des statuts, empreinte de verrous), Dev Notes (ordre C-0-13, cycle écriture/exercice,
+  `retry_on_deadlock` lus), tests de concurrence, M10, C-2-11 annoté ; (M3) Q-2-5, AC-3 (`ReopenedVatPeriod`,
+  `FiledVatReturn.filed_at`), AC-5, tests, M12, C-2-5 — période rouverte avant le dépôt de la concordance : fermée
+  (84-5 AC-17 (a)), après : ouverte (84-4a AC-7 (5)) ; (M4) AC-3 (ordre déterministe), tests, M13, C-2-18 ; (M5)
+  AC-10 (`editRefusalOutcome`, `failedProposalLabel`, dévalidations), AC-12 (quatre clés `reconciliation-failed-vat-*`),
+  AC-13 (`securite.tex`, dévalidation à `api-external.md`), T0 ; (L1) lignes citées (`refus_d_element` `:1184`,
+  `FreezeCauseResponse::from` `:372`, `details_d_element` `:2229`) et site de conversion `reconciliation_group.rs:518` ;
+  (L2) lecture des taux appelée après la sentinelle, verrouillante (AC-9) ; (L3) réaffectation lisant les faits de TVA
+  (C-2-18). Valeurs des symptômes grepées dans toute la fiche après les patches (`filed_returns_`,
+  `idx_vat_returns_company_status_start`, `filed_lines_exist`, `n'exige **pas**`). Statut : `drafted` (des MEDIUM ont
+  été trouvés : passe P3 requise). Rapport : `kesh-gate-logs/epic-tva/epic-84/84-2-validate-p2.md` (hors dépôt).
 
 ## Dev Agent Record
 
