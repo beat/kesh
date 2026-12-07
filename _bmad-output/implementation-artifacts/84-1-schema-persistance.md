@@ -934,6 +934,8 @@ Gate frontend et E2E : non requis (aucun fichier `frontend/` ni `.ftl` touché, 
 dérogation à la ligne « gate frontend » de la fiche actée par l'orchestrateur à la revue de code P1 (voir Change Log).
 Captures : aucun contrôle visible.
 
+**Mutations (précision P2).** Les deux tests `kesh-db` neufs de la revue P1 (`un_instantane_incoherent_est_refuse_sans_ecriture`, `la_sentinelle_et_l_annee_precedent_la_ligne_du_decompte`) ne sont **pas mutés individuellement** : seules les mutations `kesh-core` de la P1 ont été rejouées.
+
 ### File List
 
 - `crates/kesh-db/migrations/20261211000001_vat_returns.sql` (neuf)
@@ -1061,3 +1063,5 @@ Captures : aucun contrôle visible.
   23 passés ; nextest **complète** (un fichier de `kesh-db` touché), profil ci, place 2, base remise à zéro :
   **8463 exécutés, 8463 passés (7 lents), 25 ignorés** (`review-p1.log`, 1586 s ; 8460 + les trois tests neufs).
   Gate frontend, E2E : non lancés (voir M2). Boucle : P1 rend deux MEDIUM, une passe de plus est requise.
+
+- **Revue de code P2** (passe ciblée sur la remédiation P1 ; passe complète, modèle B). Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW. **Corrigé** : (L1) `PeriodeInstantanee::controler_coherence` ne recopie plus le nombre de périodes par périodicité (12/4/2/1) : il réemploie `periode()` et `periodes_de_l_annee()` de `vat_form.rs` (comportement identique) ; la phrase « aucun autre site à contrôler » de l'entrée P1 était inexacte (`vat_form.rs` portait déjà `12 / mois_par_periode`) — cette entrée, relevé daté, n'est pas réécrite, la rectification est ici. (L2) l'entrée C-0-18 est inscrite au registre de la branche `epic/tva-4-depots`, pas encore dans cette branche : « existe désormais au registre » de l'entrée P1 valait pour ce registre-là, non pour celui de ce worktree. (L3) Dev Agent Record : les deux tests `kesh-db` neufs ne sont pas mutés individuellement (écrit). **Rejeté** : aucun. **Renvoyé en issue** : aucun (le `refs #1` du corps du commit P1 se réécrit au squash, hors périmètre). Fichiers de production touchés : oui (`kesh-core/src/accounting/vat_returns.rs`, aucun fichier de `kesh-db`). **Gates réellement passés** (dernier commit de code) : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy-p2.log`) ; nextest `kesh-core vat_returns` 23 passés (`core-p2.log`) ; nextest **complète**, profil ci, place 2, base remise à zéro : **8463 exécutés, 8463 passés (7 lents), 25 ignorés** (`review-p2.log`, 1605 s). Gate frontend, E2E : non lancés (aucun fichier `frontend/` ni `.ftl`, dérogation M2 de la P1). Boucle : P2 ne rend aucun finding au-dessus de LOW ; ses LOW sont corrigés, dont un touche la production (une passe ciblée de ce seul correctif reste due par la règle du lot de LOW).

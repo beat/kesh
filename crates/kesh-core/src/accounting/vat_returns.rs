@@ -37,7 +37,8 @@ use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_form::{
     AvertissementFormulaire, CodeAvertissementFormulaire, CodeDuFormulaire, Contribution,
     CorrectionDuFormulaire, FormulaireTva, LigneDuFormulaire, LigneParTaux, MontantDuChiffre,
-    PartContribution, PartNonDeductible, PeriodeDuFormulaire, TotauxDuFormulaire,
+    PartContribution, PartNonDeductible, PeriodeDuFormulaire, TotauxDuFormulaire, periode,
+    periodes_de_l_annee,
 };
 use crate::accounting::vat_lines::VatLineRole;
 use crate::accounting::vat_settings::{VatConsideration, VatPeriodicity};
@@ -662,13 +663,8 @@ impl PeriodeInstantanee {
         if self.number == 0 {
             return Ok(());
         }
-        let par_an: u32 = match self.periodicity {
-            VatPeriodicity::Monthly => 12,
-            VatPeriodicity::Quarterly => 4,
-            VatPeriodicity::HalfYearly => 2,
-            VatPeriodicity::Yearly => 1,
-        };
-        if self.number > par_an {
+        if periode(self.year, self.periodicity, self.number).is_none() {
+            let par_an = periodes_de_l_annee(self.year, self.periodicity).len();
             return incoherente(format!(
                 "période {} hors de la périodicité {} ({} par an)",
                 self.number,
