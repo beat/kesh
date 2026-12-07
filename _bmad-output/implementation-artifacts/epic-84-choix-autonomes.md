@@ -437,6 +437,14 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
   période est regelée ; la création rend `409 VAT_RETURN_NOT_CORRECTABLE` (`not_reopened`) ; rouvrir de nouveau (C-0-12).
 
 
+- **C-0-17** (orchestrateur, question de la validation P3 de 84-5) — Les versions regelées au dépôt d'une concordance
+  (C-0-16) ne reçoivent pas d'action d'audit propre : l'audit `vat_return.filed` de la concordance porte dans ses
+  `details` la liste des versions regelées (`refiled_return_ids`, avec leur `reopened_at` et `reopen_reason`).
+  Motif : un seul geste de l'utilisateur, une seule entrée ; aucune action neuve au registre d'audit.
+- **C-0-18** (orchestrateur) — Tous les instants d'un geste de statut (`filed_at`, `reopened_at`, `created_at`)
+  se lisent dans la transaction, **après** les verrous (84-3a, 84-4a, 84-5) ; les tests de la borne
+  `reopened_at > filed_at` emploient des instants distincts et un cas d'égalité (84-4a C-4a-16).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
