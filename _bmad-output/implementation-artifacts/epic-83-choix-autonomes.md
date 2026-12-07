@@ -227,6 +227,42 @@ produit sont écrites à part, et le développement suit la proposition de la co
   (±7,9·10^28, hors de portée de `DECIMAL(19,4)`) ; garder chaque `+=` exigerait un type de somme fautif pour aucun cas
   atteignable. (c) `est_chiffre_d_acquisition` route par numéro, toutes versions confondues : limite écrite.
   (d) La garde des numéros 3xx compare la valeur d'un littéral entier (suffixe, `_`) et non la longueur du jeton.
+- **C-1b-1** (développement de 83-1b) — Le corps de la lecture est public sur une connexion reçue :
+  `formulaire_tva_et_entree_sur(conn, acces, aujourd_hui, year, period)` ; `formulaire_tva_et_entree` (connexion prise
+  une fois au pool, jour de l'horloge de la `Lecture`) et `formulaire_tva` en sont les enveloppes. 83-3a y passe la
+  connexion de son instantané sans extraire le corps (ce que son AC-10 prévoyait). Toutes exigent
+  `EXIGENCES_FORMULAIRE_TVA.affichage`. Alternative : laisser 83-3a l'extraire. Réversible.
+- **C-1b-2** (développement de 83-1b) — Lectures du dépôt `vat_form` génériques sur l'exécuteur, sauf
+  `taux_des_lignes`, qui fait plusieurs requêtes et prend `&mut MySqlConnection` ; la liste des périodes s'appelle
+  `periodes_de_l_annee_tva` (service) et rend `PeriodesDeLAnnee` / `PeriodeDeLaListe`. Sans effet sur le
+  comportement. Réversible.
+- **C-1b-3** (développement de 83-1b, décision Q-1-8) — `historique_des_taux` lit **tous** les taux `CH` de la
+  société, actifs et désactivés (`vat_rates::historique_du_decompte`, `jurisdiction = ?` lié), `au` = veille de
+  `valid_to` (exclue en base, incluse dans `TauxHistorique`). Cohérent avec la lecture historique des taux (un taux
+  désactivé après coup a servi à des écritures). Alternative : actifs seuls (une diminution d'une vente passée à un
+  taux depuis désactivé serait comptée au taux du jour). Réversible.
+- **C-1b-4** (développement de 83-1b) — `code_du_formulaire(&VatCode)` vit dans `repositories/vat_lines.rs`, à côté de
+  `code_lu` ; les codes se lisent par `vat_codes::find_by_ids_for_company` (neuve, sans filtre `active`), le SQL des
+  codes restant dans `vat_codes.rs`. Réversible.
+- **C-1b-5** (développement de 83-1b) — La trace d'une période de TVA a **deux** fonctions d'audit neuves
+  (`emit_vat_period_report_audit`, `emit_vat_period_report_export_audit`), non une seule : l'action reste un littéral
+  à chaque `NewAuditLogEntry::for_actor(` (garde `audit_label_registry.rs`). Variante `DetailsTrace::PeriodeTva {
+  report_type, year, period, period_start, period_end }` (83-3a y met `vat-concordance`). Les phrases de dénombrement
+  (« dix fonctions d'audit », « dix services ») suivent.
+- **C-1b-6** (développement de 83-1b, reprise 83-3a AC-10 / C-3a-10) — `services_motif.rs` : `Svc::FormulaireTva` entre
+  dans `SERVICES` (dix éléments), bras explicites (`dem_defaut` → `Dem::PeriodeTva`, `portee_exigee`, `jouer`, cas
+  (c)) ; `usage_export` rend `Option<Usg>`, `Some(Usg::Pdf)` pour le formulaire (son export se joue au service, sans
+  route) ; les boucles d'export sautent un `None` ; cas (c-val) sans objet (`continue`), cas (c-lec) période `9`
+  (champ `Params::periode_inexistante`) ; ligne 20 de la table (affichage seul, la route d'export n'existe pas) ; les
+  deux handlers de `routes/vat_periods.rs` entrent dans `HANDLERS_MIGRES`. 83-3a n'ajoute que la concordance.
+- **C-1b-7** (développement de 83-1b) — `kesh-vat` en dev-dépendance de `kesh-api` (crate du dépôt, déjà au
+  `Cargo.lock`) pour le test `merge_acquisitions` de l'AC-9.
+- **C-1b-8** (développement de 83-1b) — Le `409 year_not_set` de la route du formulaire porte `period` tel qu'écrit
+  (chaîne), celui de la liste `null` ; `method` n'est présent que pour `method_not_served`.
+- **C-1b-9** (développement de 83-1b) — Les tests e2e créent leurs acquisitions **sans** `form_box` : 83-1a refuse
+  aujourd'hui une acquisition à chiffre posé (C-1a-20) ; 83-4a, qui retire ce refus et rend `formBox` obligatoire, les
+  adapte à son étape 0 (reprise 83-4a P4). Les écritures que les contrôles de fond refusent (jour non inscrit) sont
+  posées par SQL direct, comme le prévoit l'AC-4.
 
 - **C-0-7** (regroupement, 2026-12-06) — Les filles d'écran **83-3b** (section « Concordance » de l'écran du décompte,
   E2E, captures, manuel) et **83-4b** (corrections et part non déductible à l'écran, au PDF, au manuel) sont réunies

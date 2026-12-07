@@ -5251,3 +5251,11 @@ journal-entries-vat-warning-amount-deviation = Zeile { $line }: erwartete MWST {
 journal-entries-vat-warning-rate-missing-at-date = Zeile { $line }: kein Satz der Kategorie { $category } an diesem Datum
 journal-entries-vat-role-tax = MWST
 journal-entries-vat-entry-base = Deklarierte Grundlage { $amount }
+
+## Story 83-1b (Epic 83) — das MWST-Abrechnungsformular: Ablehnungen der API
+## (`409 VAT_FORM_UNAVAILABLE`, eine Meldung je Grund; `404 VAT_PERIOD_NOT_FOUND`).
+error-vat-form-unavailable-year-not-set = Dieses Jahr ist in den MWST-Einstellungen nicht eingerichtet: Legen Sie Methode und Periodizität fest, bevor Sie seine Abrechnung lesen.
+error-vat-form-unavailable-not-registered = Kein Tag dieser Periode ist durch einen Eintrag im Register der Steuerpflichtigen gedeckt: Es ist keine Abrechnung zu erstellen.
+error-vat-form-unavailable-method-not-served = Das Abrechnungsformular wird nur nach der effektiven Methode geliefert: Die für dieses Jahr eingestellte Methode wird noch nicht unterstützt.
+error-vat-form-unavailable-consideration-not-served = Das Abrechnungsformular wird nur nach vereinbarten Entgelten geliefert: Die Abrechnung nach vereinnahmten Entgelten wird noch nicht unterstützt.
+error-vat-period-not-found = Diese MWST-Periode gibt es für die Periodizität des Jahres nicht.

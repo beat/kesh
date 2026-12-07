@@ -241,6 +241,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
+| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période) (*depuis la release de l'Epic 83*) | — |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
 | Imports bancaires | `GET /bank-imports`, `GET /bank-imports/{id}` | `POST /bank-imports/preview`, `POST /bank-imports` ⁸ ; `POST /bank-imports/manual/preview`, `POST /bank-imports/manual` (relevé saisi à la main, *depuis la v0.17.0*) ; `POST /paypal-imports` (relevé CSV d'un compte PayPal, *depuis la v0.20.0*, § « Le compte PayPal ») ; `POST /wise-imports` (relevés CSV d'un compte Wise, *depuis la v0.20.0*, § « Le compte Wise ») |
 | Rapprochement PayPal | `GET /paypal/review` (*depuis la v0.20.0*, § « Rapprocher un compte PayPal ») | `POST /paypal/accept` |
@@ -1914,6 +1915,68 @@ réponse ne change pas. Une inscription d'une autre juridiction ou d'un autre r�
 en Suisse, et sa modification ou sa suppression par ces routes rend `404`. Le
 réglage par année (`vat_years`) est celui du **décompte suisse**.
 
+¹ᵉ **Décompte de TVA** *(depuis la release de l'Epic 83,
+[#390](https://github.com/guycorbaz/kesh/issues/390),
+[#391](https://github.com/guycorbaz/kesh/issues/391),
+[#1605](https://github.com/guycorbaz/kesh/issues/1605))*. Le formulaire de décompte
+de l'AFC (méthode effective) se calcule depuis les **lignes codées du grand livre**
+(§ « Lignes codées TVA ») : chaque chiffre est une somme de lignes d'écriture datées
+de la période, quelle que soit leur provenance (document, journal, saisie) ; le
+statut et le type des documents ne sont pas lus. Seules les lignes **codées** et de
+juridiction suisse (`jurisdiction` `CH`) comptent ; une diminution de
+contre-prestation compte dans la période de son écriture. Lecture seule, tous
+rôles, clés d'API comprises ; la société est celle de l'utilisateur.
+
+`GET /vat-periods/{year}` rend la liste des périodes d'une année **réglée**
+(§ ¹ᵈ) : `{ year, method, periodicity, consideration, roundPayableTo5ct, periods:
+[{ number, calendarFrom, calendarTill, from, till, provisional, available,
+unavailableReason }] }`. `number` va de 1 au nombre de périodes de la périodicité
+(12, 4, 2 ou 1) ; `calendarFrom` et `calendarTill` sont les bornes calendaires
+(incluses) ; `from` et `till`, les premier et dernier jours de la période couverts
+par une inscription (`null` si aucun jour ne l'est) ; `provisional` est vrai tant
+que le dernier jour de la période (`till`, ou `calendarTill` sans inscription)
+n'est pas passé — au jour de Zurich ; `available` dit si le formulaire de la
+période est servi, et, s'il ne l'est pas, `unavailableReason` en donne la raison,
+celle que rendrait la route du formulaire (`not_registered`, `method_not_served`,
+`consideration_not_served`). Aucune entrée au journal d'audit.
+
+`GET /vat-periods/{year}/{period}/form` rend le formulaire d'une période : `{
+period: { year, number, periodicity, calendarFrom, calendarTill, from, till,
+provisional }, method, consideration, roundPayableTo5ct, figures: [{ box, amount
+}], suppliesPerRate: [{ box, category, rate, base, tax }], acquisitions: [{ box,
+category, rate, base, tax }], totals: { taxDue, inputTax, payable,
+payableRounded, acquisitionBase, acquisitionTax }, lines: [{ lineId, entryId,
+entryNumber, entryDate, journal, description, accountId, accountNumber,
+accountName, vatCodeId, vatCode, vatRole, vatGroup, debit, credit,
+declaredBase, contributions: [{ box, rate, part, amount }] }], warnings: [{ code,
+lineId?, category?, date?, box?, expected?, found?, blocking }] }`. `figures` porte
+les chiffres 200 à 910 du formulaire, dans son ordre ; les ventes imposables et
+les acquisitions se détaillent par chiffre et par taux (le chiffre d'une vente ou
+d'une acquisition suit la version du formulaire à la date de l'écriture) ;
+`lines` liste chaque ligne codée suisse de la période avec ce qu'elle apporte à
+chaque chiffre, si bien que le décompte se reproduit depuis le grand livre. Les
+montants sont des chaînes décimales en CHF. Un avertissement `blocking` signale
+une ligne (ou le solde) que le formulaire ne compte pas. Chaque consultation écrit
+une entrée `report.generated` au journal d'audit (`report_type` `vat-form`, `year`,
+`period`, `period_start` et `period_end` : les bornes calendaires).
+
+`year` : de 1000 à 9999, sinon `400 VALIDATION_ERROR` qui nomme `year`. Le
+formulaire n'est servi que pour une période d'une année réglée en méthode
+effective et en contre-prestations convenues, dont au moins un jour est couvert
+par une inscription : sinon `409 VAT_FORM_UNAVAILABLE`, `details: { reason, year,
+period }` (`period` tel qu'écrit dans le chemin, `null` pour la liste), `reason`
+valant `year_not_set` (année non réglée), `not_registered` (aucun jour couvert),
+`method_not_served` (méthode des taux de la dette fiscale nette ou des taux
+forfaitaires, `details.method` en plus) ou `consideration_not_served`
+(contre-prestations reçues) ; jamais de formulaire vide, qui se lirait comme
+« rien à déclarer ». `period` qui n'est pas une suite de chiffres (signe et blanc
+compris ; `01` vaut 1) ou hors de 1 au nombre de périodes : `404
+VAT_PERIOD_NOT_FOUND`, `details: { year, period, periodicity, count }`. Les
+contrôles se font dans l'ordre : `year`, année réglée, numéro de période, méthode,
+mode, couverture ; aucun refus n'écrit au journal d'audit.
+<!-- 83-2 : retirer la phrase suivante avec l'ancien rapport. -->
+L'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace.
+
 ---
 
 ## 8. Sécurité & bonnes pratiques
@@ -2008,6 +2071,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
+| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
+| `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |

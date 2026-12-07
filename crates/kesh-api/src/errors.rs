@@ -1046,6 +1046,32 @@ pub enum AppError {
     #[error("Le code TVA {id} est employé")]
     VatCodeInUse { id: i64 },
 
+    /// Story 83-1b (AC-2, C-1-3) — le formulaire de décompte de la TVA (ou la
+    /// liste des périodes) n'est pas servi pour cette année ou cette période :
+    /// `409 VAT_FORM_UNAVAILABLE`, `details: { reason, year, period }` (et
+    /// `method` pour `method_not_served`). `reason` est la chaîne de
+    /// [`MotifFormulaireIndisponible`](kesh_core::accounting::vat_form::MotifFormulaireIndisponible) ;
+    /// `period` est le segment du chemin tel qu'écrit, `None` pour la liste.
+    /// Pas de formulaire vide : il se lirait comme « rien à déclarer ».
+    #[error("Formulaire de TVA indisponible ({reason})")]
+    VatFormUnavailable {
+        reason: kesh_core::accounting::vat_form::MotifFormulaireIndisponible,
+        year: i32,
+        period: Option<String>,
+        method: Option<&'static str>,
+    },
+
+    /// Story 83-1b (AC-2) — numéro de période illisible ou hors de `1..=count`
+    /// pour la périodicité de l'année : `404 VAT_PERIOD_NOT_FOUND`, `details: {
+    /// year, period, periodicity, count }` (`period` tel qu'écrit, en chaîne).
+    #[error("Période de TVA introuvable : {year}/{period}")]
+    VatPeriodNotFound {
+        year: i32,
+        period: String,
+        periodicity: &'static str,
+        count: u32,
+    },
+
     /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
     /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
     /// (mode « contre-prestations reçues ») → `400
@@ -2212,6 +2238,35 @@ fn vat_code_reference_response(
         ),
     };
     build_response(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &message)
+}
+
+/// Story 83-1b (AC-2, D-1b-2) — la clé Fluent et le repli français du message
+/// de `409 VAT_FORM_UNAVAILABLE`, **un par motif** (quatre locales,
+/// `error-vat-form-unavailable-<motif avec tirets>`). Exhaustif sur
+/// [`MotifFormulaireIndisponible`](kesh_core::accounting::vat_form::MotifFormulaireIndisponible) :
+/// un motif ajouté sans message ne compile pas.
+pub fn message_formulaire_indisponible(
+    motif: kesh_core::accounting::vat_form::MotifFormulaireIndisponible,
+) -> (&'static str, &'static str) {
+    use kesh_core::accounting::vat_form::MotifFormulaireIndisponible as M;
+    match motif {
+        M::YearNotSet => (
+            "error-vat-form-unavailable-year-not-set",
+            "Cette année n’est pas réglée dans les paramètres TVA : réglez sa méthode et sa périodicité avant de lire son décompte.",
+        ),
+        M::NotRegistered => (
+            "error-vat-form-unavailable-not-registered",
+            "Aucun jour de cette période n’est couvert par une inscription au registre des assujettis : il n’y a pas de décompte à établir.",
+        ),
+        M::MethodNotServed => (
+            "error-vat-form-unavailable-method-not-served",
+            "Le formulaire de décompte n’est servi qu’en méthode effective : la méthode réglée pour cette année n’est pas encore prise en charge.",
+        ),
+        M::ConsiderationNotServed => (
+            "error-vat-form-unavailable-consideration-not-served",
+            "Le formulaire de décompte n’est servi que selon les contre-prestations convenues : le décompte selon les contre-prestations reçues n’est pas encore pris en charge.",
+        ),
+    }
 }
 
 /// Une `Response` JSON structurée **avec** `details` :
@@ -4392,6 +4447,48 @@ impl IntoResponse for AppError {
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
             }
+            // ----- Story 83-1b — le formulaire de décompte -----
+            AppError::VatFormUnavailable {
+                reason,
+                year,
+                period,
+                method,
+            } => {
+                let (cle, repli) = message_formulaire_indisponible(reason);
+                let mut details = serde_json::json!({
+                    "reason": reason.as_str(),
+                    "year": year,
+                    "period": period,
+                });
+                if let Some(m) = method {
+                    details["method"] = serde_json::json!(m);
+                }
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_FORM_UNAVAILABLE",
+                    t(cle, repli),
+                    details,
+                )
+            }
+            AppError::VatPeriodNotFound {
+                year,
+                period,
+                periodicity,
+                count,
+            } => coded_response(
+                StatusCode::NOT_FOUND,
+                "VAT_PERIOD_NOT_FOUND",
+                t(
+                    "error-vat-period-not-found",
+                    "Cette période de TVA n’existe pas pour la périodicité de l’année.",
+                ),
+                serde_json::json!({
+                    "year": year,
+                    "period": period,
+                    "periodicity": periodicity,
+                    "count": count,
+                }),
+            ),
             // ----- Story tva1-4a — la ligne codée -----
             AppError::VatRoleDeferredNotSupported { line } => coded_response(
                 StatusCode::BAD_REQUEST,

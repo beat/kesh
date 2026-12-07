@@ -81,8 +81,10 @@
 //!
 //! # Inventaire clos des écritures sur les chemins de lecture des pilotes
 //!
-//! 1. Les **sept** fonctions d'audit des rapports (`rapports.rs`), dix-huit
-//!    sites d'appel — un par handler de rapport —, toutes sur la `Trace`.
+//! 1. Les fonctions d'audit des rapports (`rapports.rs`, **dix** depuis la
+//!    Story 83-1b, une par forme de rapport et par usage), un site d'appel par
+//!    handler de rapport — dix-neuf, la route du formulaire de TVA comprise —,
+//!    toutes sur la `Trace`.
 //! 2. `api_keys::touch_last_used` (`auth/api_key.rs`), écrite par le
 //!    **middleware** sur `AppState::pool` pour une requête par clé d'API — hors
 //!    service, inchangée. La clé MCP écrit la sienne
@@ -331,6 +333,25 @@
 //! vers `/mcp` avant l'authentification) **déroge** aux règles R1, R2 et R7 :
 //! aucune portée ne s'y applique, d'où ni `ContexteAcces`, ni `exiger`, ni
 //! test de refus. `serveur_mcp::etat` (l'outil `kesh_version`) suit le motif.
+//!
+//! # Le formulaire de décompte de la TVA — Story 83-1b
+//!
+//! `formulaire_tva::{formulaire_tva_et_entree, formulaire_tva_et_entree_sur,
+//! formulaire_tva, periodes_de_l_annee_tva}` : des lectures sans trace qui
+//! rendent directement (R5). Le formulaire se lit sur **un seul instantané de
+//! lecture** pris une fois au pool de la `Lecture` (le réglage, les
+//! inscriptions, les lignes, les codes et les taux se lisent sur lui ;
+//! `formulaire_tva_et_entree_sur` reçoit la connexion de l'instantané de
+//! l'appelant) ; `periodes_de_l_annee_tva` lit le réglage et les inscriptions
+//! sans instantané.
+//!
+//! Le calcul est celui, pur, de `kesh_core::accounting::vat_form` : aucun
+//! chiffre n'est calculé dans le service. La version tracée est
+//! `rapports::formulaire_tva_rapport` (dixième service de rapport, générique
+//! sur l'usage). Les dépôts lus (`vat_settings::load_for_company_on`,
+//! `vat_form::*`, `vat_codes::find_by_ids_for_company`,
+//! `vat_rates::{find_for_category_at_date_historique, historique_du_decompte}`)
+//! ne font que des `SELECT`.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
@@ -342,6 +363,7 @@ pub mod envois_mcp;
 pub mod exercices;
 pub mod factures;
 pub mod factures_fournisseur;
+pub mod formulaire_tva;
 pub mod pieces;
 pub mod plan_comptable;
 pub mod poignees;

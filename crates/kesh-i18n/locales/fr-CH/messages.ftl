@@ -5337,3 +5337,11 @@ journal-entries-vat-warning-amount-deviation = Ligne { $line } : TVA attendue { 
 journal-entries-vat-warning-rate-missing-at-date = Ligne { $line } : aucun taux de la catégorie { $category } à cette date
 journal-entries-vat-role-tax = TVA
 journal-entries-vat-entry-base = Base déclarée { $amount }
+
+## Story 83-1b (Epic 83) — le formulaire de décompte de la TVA : refus de l’API
+## (`409 VAT_FORM_UNAVAILABLE`, un message par motif ; `404 VAT_PERIOD_NOT_FOUND`).
+error-vat-form-unavailable-year-not-set = Cette année n’est pas réglée dans les paramètres TVA : réglez sa méthode et sa périodicité avant de lire son décompte.
+error-vat-form-unavailable-not-registered = Aucun jour de cette période n’est couvert par une inscription au registre des assujettis : il n’y a pas de décompte à établir.
+error-vat-form-unavailable-method-not-served = Le formulaire de décompte n’est servi qu’en méthode effective : la méthode réglée pour cette année n’est pas encore prise en charge.
+error-vat-form-unavailable-consideration-not-served = Le formulaire de décompte n’est servi que selon les contre-prestations convenues : le décompte selon les contre-prestations reçues n’est pas encore pris en charge.
+error-vat-period-not-found = Cette période de TVA n’existe pas pour la périodicité de l’année.

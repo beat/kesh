@@ -5252,3 +5252,11 @@ journal-entries-vat-warning-amount-deviation = Riga { $line }: IVA attesa { $exp
 journal-entries-vat-warning-rate-missing-at-date = Riga { $line }: nessuna aliquota della categoria { $category } a questa data
 journal-entries-vat-role-tax = IVA
 journal-entries-vat-entry-base = Base dichiarata { $amount }
+
+## Story 83-1b (Epic 83) — il modulo di rendiconto IVA: rifiuti dell’API
+## (`409 VAT_FORM_UNAVAILABLE`, un messaggio per motivo; `404 VAT_PERIOD_NOT_FOUND`).
+error-vat-form-unavailable-year-not-set = Questo anno non è impostato nei parametri IVA: impostatene il metodo e la periodicità prima di leggerne il rendiconto.
+error-vat-form-unavailable-not-registered = Nessun giorno di questo periodo è coperto da un’iscrizione nel registro dei contribuenti: non vi è alcun rendiconto da allestire.
+error-vat-form-unavailable-method-not-served = Il modulo di rendiconto è fornito solo con il metodo effettivo: il metodo impostato per questo anno non è ancora supportato.
+error-vat-form-unavailable-consideration-not-served = Il modulo di rendiconto è fornito solo secondo le controprestazioni convenute: il rendiconto secondo le controprestazioni ricevute non è ancora supportato.
+error-vat-period-not-found = Questo periodo IVA non esiste per la periodicità dell’anno.
