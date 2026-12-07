@@ -82,6 +82,27 @@ produit sont écrites à part, et la préparation suit la proposition de la conc
   tests). Passe ciblée : le gate d'intégration final (gardes vertes). Leçon : une story qui ne compile pas Rust joue
   quand même `cargo nextest run -p kesh-i18n` et `--test textes_coherents` (sans base, sans verrou) dès qu'elle
   touche un catalogue — appliqué à 82-6 et 82-4b.
+- **C-82-0-17** (agent d'intégration, fusion de `main` v0.25.0, `7c439d020`) — La migration de la 81-1c,
+  `20261205000001_vat_jurisdiction`, portait la **même version** que `20261205000001_payment_batch_pain001_download`,
+  publiée par la 89-1 en v0.25.0 : sqlx indexe `_sqlx_migrations` par version, et une base 0.25.0 aurait refusé de
+  démarrer (`VersionMismatch`, checksum différent pour une version déjà appliquée). Option retenue : renuméroter la
+  migration **jamais publiée**, en `20261205000002_vat_jurisdiction` (contenu inchangé, hors la version de la ligne
+  `DELETE FROM _sqlx_migrations` de son commentaire de retour) ; `migrations.sha384`, `backup.rs` (absences admises),
+  l'audit des migrations, le squash, les commentaires de tests suivent. Alternative écartée : toucher la migration
+  publiée (P8). Conséquence : les bases de dev qui portent l'ancienne version doivent être recréées, et la branche
+  `epic/tva-1-codes` porte encore l'ancien nom (même renumérotation à faire à sa propre reprise de `main`).
+  Réversible tant que l'Epic 81 n'est pas publié.
+- **C-82-0-18** (agent d'intégration, même fusion) — Page des articles : la tva1-2b (#395) gardait le taux d'un
+  article hors de la liste par défaut, marqué « (hors vigueur) », et refusait l'enregistrement ; la 89-7 (#1854, P1,
+  publiée) vide le champ, affiche un avis et marque la ligne « Taux désactivé ». Les deux refusent d'enregistrer sans
+  un taux de la liste et ne remplacent jamais le taux en silence : la présentation de la 89-7 est retenue (publiée,
+  documentée, couverte par ses tests et son E2E), la liste par défaut (taux actifs non échus) et la création
+  provisoire de la tva1-2b sont gardées ; l'option « (hors vigueur) », son refus et leurs deux clés sont retirés.
+  Question ouverte : Q-82-0-4. Réversible.
+- **C-82-0-19** (agent d'intégration, même fusion) — Écran des taux : le cache des taux est vidé à chaque `load()`
+  (89-7, #1933) **et** à la fin de chaque tentative de mutation (tva1-2b, AC-1 — seul chemin qui couvre une
+  création refusée, sans relecture de la liste) ; le test tva1-2b « aucune mutation : cache intact » contredisait la
+  89-7 et est retiré, les autres remettent l'espion à zéro après l'ouverture. Réversible.
 
 ### Choix des stories
 
@@ -421,6 +442,10 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   avant 82 dans `main`, ou fusionner `epic/tva-8-gels` dans la branche de l'Epic 82 au démarrage de 82-2 ?
 - **Q-82-0-3** — Dérogation à la borne de six stories : douze stories (onze filles et la solde), par découpage
   préventif, comme pour l'Epic 81.
+- **Q-82-0-4** (fusion de la v0.25.0, C-82-0-18) — Un article dont le taux est **échu** (date de fin passée) suit
+  désormais la présentation de la 89-7, dont l'avis dit « a été désactivé » et la marque « Taux désactivé » : faut-il
+  un texte qui couvre aussi l'échéance (« n'est plus en vigueur »), dans les quatre locales, à l'écran et à l'E2E ?
+  La préparation garde les textes publiés de la 89-7 ; le manuel dit « désactivé (ou échu) ».
 
 ### Questions produit des fiches (la préparation suit la proposition de la conception ou de la fiche)
 
