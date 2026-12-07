@@ -1496,7 +1496,7 @@ development_status:
   82-5-prestataires-regles-codes: split  # 2026-12-05 découpée dès la fiche en 82-5a et 82-5b ; refs #1605
   82-5a-prestataires-regles-codes-serveur: done  # 2026-12-06 revue de code close (P1 0/0/0/4 → P2 ciblée 0/0/0/2), code 0945bbbd4 : nextest 7986/7986, Vitest 7341 ; 2026-12-05 développée (dernier commit de code 4410eaee4) : fmt, clippy, nextest complète 7882/7882 ; revue de code à faire ; validation : P1 0/0/7/15 → P2 0/1/4/4 → P3 0/0/5/7 → P4 0/0/4/2 → P5 0/0/3/6 → P6 ciblée 0/0/0/5 ; dépend de 81-3, 81-4a, 81-4b (82-1a : fonctions partagées)
   82-5b-prestataires-regles-codes-ecrans: done  # 2026-12-07 revue de code close (P1 0/0/1/8 → P2 0/0/0/3), code 21fd64164 : nextest 8089/8089, Vitest 7766, E2E 12/12 ; 2026-12-06 développement terminé (gates de fin de story au Dev Agent Record), recontrôle T0 fait (securite.tex:121 réécrite) ; validation close au plafond (P8) ; P1 0/1/7/5 → P2 0/0/4/10 → P3 0/0/4/3 → P4 0/0/6/3 → P5 0/0/5/3 → P6 0/0/1/4 → P7 ciblée 0/0/1/1 → P8 ciblée 0/0/1/1 ; dépend de 82-5a, 81-1b, 81-5a
-  82-6-solde: backlog  # plafond 3 issues
+  82-6-solde: drafted  # 2026-12-07 fiche écrite, validation P1 (auteur) 0/0/2/6 remédiée, validation indépendante à faire ; plafond 3 issues : 82-5b P2 L1 et L3, 82-1b P2 L-2 (registre, Issues à ouvrir) ; frontend et kesh-i18n, aucune migration
   epic-82-retrospective: optional
   # 2026-12-03 — Epic 88 « Gels de compte et emboîtement des gels » (numéro provisoire), partie indépendante :
   # une migration DDL non breaking (88-1a) ; release b ; fichier epic-88-gels.md ; branche epic/tva-8-gels.
