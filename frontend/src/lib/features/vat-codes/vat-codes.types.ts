@@ -94,6 +94,8 @@ export type SwissSetSkipReason = 'exists' | 'overlap';
 export type SwissSetReport = {
 	codesInstalled: string[];
 	codesSkipped: string[];
+	/** Story 83-4a (AC-14) : les anciens codes d'acquisition retirés (désactivés) ; vide d'ordinaire. */
+	codesRetired: string[];
 	ratesInstalled: SwissSetRate[];
 	ratesSkipped: (SwissSetRate & { reason: SwissSetSkipReason })[];
 };
@@ -107,4 +109,10 @@ export type VatCodeProposal = {
 	vatCodeId: number | null;
 	source: 'account' | 'equivalence' | null;
 	method: VatMethod | null;
+	/**
+	 * Story 83-4a (AC-15) : le code d'acquisition de la famille du code proposé, mis en tête du
+	 * groupe des acquisitions par le sélecteur (jamais choisi d'office) ; `null` sinon. Toujours
+	 * rendu par le serveur ; facultatif ici pour les réponses simulées antérieures (absent = `null`).
+	 */
+	acquisitionCodeId?: number | null;
 };

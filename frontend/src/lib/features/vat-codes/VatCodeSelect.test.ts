@@ -190,14 +190,18 @@ describe('VatCodeSelect — « Autres codes… »', () => {
 });
 
 describe('VatCodeSelect — recherche dans le champ', () => {
-	it('« 405 » : les trois IPI* ; « Aucune » retirée pendant la recherche, offerte champ vidé', async () => {
+	// Story 83-4a : « 405 » trouve aussi les acquisitions de la famille « investissements » (chiffre
+	// de déduction 405), après l'impôt préalable (ordre des groupes).
+	it('« 405 » : les trois IPI* et les APSETRI* ; « Aucune » retirée pendant la recherche, offerte champ vidé', async () => {
 		render(Harness, { codes: JEU, accountType: 'Expense' });
 		await fireEvent.click(champ());
 		expect(screen.getByTestId('h-vat-code-none')).toBeTruthy();
 		await fireEvent.input(champ(), { target: { value: '405' } });
 		expect(screen.queryByTestId('h-vat-code-none')).toBeNull();
 		const codes = optionsVisibles().filter((x) => !x.endsWith('-others'));
-		expect(codes).toEqual(['IPI', 'IPIHEB', 'IPIRED'].map((c) => `h-vat-code-opt-${id(c)}`));
+		expect(codes).toEqual(
+			['IPI', 'IPIHEB', 'IPIRED', 'APSETRI', 'APSETRIRED'].map((c) => `h-vat-code-opt-${id(c)}`),
+		);
 		await fireEvent.input(champ(), { target: { value: '' } });
 		expect(screen.getByTestId('h-vat-code-none')).toBeTruthy();
 	});

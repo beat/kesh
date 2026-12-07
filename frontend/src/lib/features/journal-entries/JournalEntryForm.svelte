@@ -409,6 +409,11 @@
 	const tableColCount = $derived(4 + (showProjectColumn ? 1 : 0) + (showVatColumn ? 1 : 0));
 	/** Les codes du sélecteur : la liste datée reçue, sinon celle de la page (sans `atDate`). */
 	const selectCodes = $derived(vat.codes.etat === 'loaded' ? vat.codes.liste : vatCodes);
+	/**
+	 * Story 83-4a (AC-15) — par ligne (`uid`), l'acquisition de la famille du code proposé
+	 * (`acquisitionCodeId`), que le sélecteur met en tête du groupe des acquisitions.
+	 */
+	let famillesAcquisition = $state<Record<number, number | null>>({});
 	/** Ce que le bouton et l'écart lisent : statut et liste de la date courante (AC-2). */
 	const vatCtx = $derived<TaxLineContext>({
 		date: entryDate,
@@ -562,6 +567,7 @@
 			vat.propose(uid, line.accountId, date, (r) => onProposal(uid, date, r));
 		} else {
 			vat.cancel(uid);
+			famillesAcquisition[uid] = null;
 			proposeCode(uid, null, null);
 		}
 	}
@@ -572,6 +578,7 @@
 		if (date !== untrack(() => entryDate)) return;
 		const i = lines.findIndex((l) => l.uid === uid);
 		if (i < 0 || !isProposable(i)) return;
+		famillesAcquisition[uid] = r?.acquisitionCodeId ?? null;
 		if (r && r.vatCodeId !== null) proposeCode(uid, r.vatCodeId, r.source);
 		else proposeCode(uid, null, null);
 	}
@@ -1491,6 +1498,7 @@
 								provenance={line.vat?.source === 'proposed' ? line.vat.provenance : null}
 								stored={line.vat?.storedCodeId ?? null}
 								accountDefault={lineAccount?.defaultVatCodeId ?? null}
+								acquisitionEnTete={line.uid === undefined ? null : (famillesAcquisition[line.uid] ?? null)}
 								disabled={isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null}
 								hint={isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null
 									? i18nMsg(

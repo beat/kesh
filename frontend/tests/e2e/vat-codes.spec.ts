@@ -15,10 +15,11 @@ import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
  * La société du préréglage `with-company` ne porte pas le jeu suisse (C-1-18 de tva1-1a)
  * et ses quatre taux sont ceux de 2024 : la spec l'installe d'abord par l'écran.
  *
- * Story 81-1c (AC-17) : le jeu définitif de vingt-sept codes lisibles, rangés dans l'ordre du
- * serveur (genre, puis code octet par octet : les ventes s'ouvrent sur `DIMCP`) ; la ligne
- * `TVA` porte le chiffre « déduit du taux (303 aujourd'hui) » et sa description ; une
- * acquisition ne se voit proposer aucun chiffre ; un compte se crée avec le rôle
+ * Story 81-1c (AC-17) : le jeu définitif de codes lisibles (vingt-neuf depuis la Story 83-4a),
+ * rangés dans l'ordre du serveur (genre, puis code octet par octet : les ventes s'ouvrent sur
+ * `DIMCP`) ; la ligne `TVA` porte le chiffre « déduit du taux (303 aujourd'hui) » et sa
+ * description ; une acquisition montre sa dette du jour et sa déduction (« 383 aujourd'hui,
+ * déduction au 405 ») et son dialogue propose 400 et 405 (Story 83-4a) ; un compte se crée avec le rôle
  * `ForeignVatPayable` à l'écran des comptes. Captures (thème clair) dans
  * `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le dossier de sortie du test.
  *
@@ -92,7 +93,7 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.getByTestId('vat-codes-new')).toBeVisible();
 
 		await installer(page);
-		expect(await nombre(page, 'vat-codes-report-codes-installed')).toBe(27);
+		expect(await nombre(page, 'vat-codes-report-codes-installed')).toBe(29);
 		expect(await nombre(page, 'vat-codes-report-codes-skipped')).toBe(0);
 		expect(await nombre(page, 'vat-codes-report-rates-installed')).toBe(4);
 		expect(await nombre(page, 'vat-codes-report-rates-skipped')).toBe(0);
@@ -100,7 +101,7 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await page.getByTestId('vat-codes-report-close').click();
 
 		const lignes = page.locator('[data-testid^="vat-codes-row-"]');
-		await expect(lignes).toHaveCount(27);
+		await expect(lignes).toHaveCount(29);
 		// L'ordre du serveur : genre, puis code octet par octet (les ventes sur `DIMCP`).
 		const ordre = await page
 			.getByTestId('vat-codes-group-sale')
@@ -112,20 +113,27 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		// Le chiffre déduit du taux, à la date du jour (303 depuis 2024), et la description.
 		await expect(page.getByTestId('vat-codes-form-box-TVA')).toContainText('303');
 		await expect(page.getByTestId('vat-codes-description-TVA')).not.toBeEmpty();
-		await expect(page.getByTestId('vat-codes-form-box-APSETR')).toContainText('383');
+		// Story 83-4a (AC-16) : une acquisition, sa dette du jour et sa déduction.
+		await expect(page.getByTestId('vat-codes-form-box-APSETRI')).toContainText('383');
+		await expect(page.getByTestId('vat-codes-form-box-APSETRI')).toContainText('405');
+		await expect(page.getByTestId('vat-codes-form-box-APSETRM')).toContainText('400');
 		// Story 81-6 (AC-7) : le libellé de la méthode est celui des réglages, au singulier
 		// (`EXPORT` couvre les trois méthodes ; `TVA`, la seule méthode effective).
 		await expect(page.getByTestId('vat-codes-row-EXPORT')).toContainText(/Taux forfaitaire(?!s)/);
 		await page.screenshot({ path: capturePath(testInfo, '01-liste-des-codes'), fullPage: true });
 	});
 
-	test('une acquisition : aucun chiffre proposé, catégorie montrée', async ({ page }, testInfo) => {
+	// Story 83-4a (AC-12, AC-16) : le dialogue d'une acquisition propose 400 et 405 (le chiffre
+	// de sa déduction) et en exige un ; la catégorie est montrée.
+	test('une acquisition : 400 et 405 proposés, catégorie montrée', async ({ page }, testInfo) => {
 		await ouvrirEcran(page);
 		await page.getByTestId('vat-codes-new').click();
 		await page.getByTestId('vat-codes-field-kind').selectOption('acquisition');
 		await expect(page.getByTestId('vat-codes-field-category')).toBeVisible();
-		await expect(page.getByTestId('vat-codes-field-form-box').locator('option')).toHaveCount(1);
-		await expect(page.getByTestId('vat-codes-field-form-box')).toHaveValue('');
+		await expect(page.getByTestId('vat-codes-field-form-box').locator('option')).toHaveCount(2);
+		await expect(page.getByTestId('vat-codes-field-form-box')).toHaveValue('400');
+		await page.getByTestId('vat-codes-field-form-box').selectOption('405');
+		await expect(page.getByTestId('vat-codes-field-form-box')).toHaveValue('405');
 		await page.screenshot({ path: capturePath(testInfo, '02-dialogue-acquisition') });
 		await page.keyboard.press('Escape');
 	});

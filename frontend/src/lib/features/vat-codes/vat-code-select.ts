@@ -60,6 +60,12 @@ export type ParametresDuSelecteur = {
 	value: number | null;
 	/** Un identifiant jamais offert (le code édité). */
 	exclude: number | null;
+	/**
+	 * Story 83-4a (AC-15) — le code d'acquisition de la famille du code proposé
+	 * (`acquisitionCodeId` de `GET /vat-codes/proposal`) : mis **en tête du groupe des
+	 * acquisitions**, jamais sélectionné d'office. Absent ou `null` : l'ordre reçu.
+	 */
+	acquisitionEnTete?: number | null;
 };
 
 /** Juridiction d'un code ; `CH` s'il ne la porte pas. */
@@ -93,6 +99,12 @@ function grouper(codes: VatCodeResponse[], method: VatMethod | null, enTete: Vat
 	return [...groupes.entries()].filter(([, l]) => l.length > 0).map(([kind, options]) => ({ kind, options }));
 }
 
+/** Le groupe des acquisitions, l'option `id` en tête (les autres dans l'ordre reçu). */
+function acquisitionEnTete(g: GroupeDOptions, id: number): GroupeDOptions {
+	const tete = g.options.filter((o) => o.code.id === id);
+	return { kind: g.kind, options: [...tete, ...g.options.filter((o) => o.code.id !== id)] };
+}
+
 /**
  * Les options du sélecteur (AC-1.2).
  *
@@ -121,11 +133,16 @@ export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: Paramet
 	const estPrincipal = (c: VatCodeResponse) =>
 		juridictionDe(c) === juridictionPrincipale && (genres === null || genres.includes(c.kind));
 
-	const principales = grouper(offerts.filter(estPrincipal), p.method, null);
-	const autres = grouper(
-		offerts.filter((c) => !estPrincipal(c)),
-		p.method,
-		p.kind,
+	const enTete = p.acquisitionEnTete ?? null;
+	const famille = (groupes: GroupeDOptions[]) =>
+		enTete === null ? groupes : groupes.map((g) => (g.kind === 'acquisition' ? acquisitionEnTete(g, enTete) : g));
+	const principales = famille(grouper(offerts.filter(estPrincipal), p.method, null));
+	const autres = famille(
+		grouper(
+			offerts.filter((c) => !estPrincipal(c)),
+			p.method,
+			p.kind,
+		),
 	);
 
 	const idsOfferts = new Set(offerts.map((c) => c.id));
@@ -179,7 +196,9 @@ export function libelleOption(code: VatCodeResponse, locale: string): string {
 			jurisdiction: juridiction,
 		});
 	}
-	const box = code.atDate ? code.atDate.formBox : code.formBox;
+	// Story 83-4a (AC-16) : le `formBox` posé d'une acquisition est le chiffre de sa déduction,
+	// non celui du code ; sans date, une acquisition n'affiche aucun chiffre.
+	const box = code.atDate ? code.atDate.formBox : code.kind === 'acquisition' ? null : code.formBox;
 	switch (true) {
 		case taux !== null && box !== null:
 			return i18nMsg('vat-codes-select-option', '{ $name }, { $rate } % ({ $code } · { $box })', {

@@ -1502,8 +1502,10 @@ const ATTENDU = {
 	// `[id]/+page.svelte` +3 — en-tête, rôle « TVA », base déclarée), relevé par la garde
 	// (« expected 4450 to be 4430 »). Périmètre : de la base de la branche (l'epic après la
 	// fusion de 81-1c et 81-1d, 4430) au commit du code. Après la fusion de 81-6 (4427) :
-	// 4427 + 20 = **4447**, relevé par la garde.
-	sitesTotal: 4447,
+	// 4427 + 20 = **4447**, relevé par la garde. Story 83-4a (AC-16) : **4447 → 4449** (+2 :
+	// `formBoxDisplay` d'une acquisition, `vat-codes-form-box-acquisition` et `…-by-rate`), relevé
+	// par la garde (« expected 4449 to be 4447 »).
+	sitesTotal: 4449,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1628,7 +1630,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'vat-method-': ['effective', 'net-tax-rate', 'flat-rate'],
 	// Story 81-5a (AC-6) — `lib/features/journal-entries/vat-entry-warnings.ts`.
 	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date'],
-	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de l'acquisition se déduit du taux).
+	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se
+	// déduit du taux ; celui de sa déduction, 400 ou 405, a déjà son libellé — Story 83-4a).
 	// Story 81-6 (AC-2) : 200 retiré (total que le décompte calcule, chiffre d'aucun code).
 	'vat-codes-box-': [
 		'205', '220', '221', '225', '230', '235', '280', '400', '405', '410', '415', '420', '900',
@@ -1676,17 +1679,19 @@ const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:
  * la colonne `vat_codes.label` (une clé `vat-code-std-…` pour un code du jeu suisse, un texte
  * libre sinon). Site unique de l'écran des codes, épinglé à la ligne comme le précédent.
  * (`:86` → `:72` le 2026-12-05, Story 81-6 : la table des méthodes et `methodLabel`, quatorze
- * lignes, retirées au profit de l'assistant partagé `vat-method-label.ts`.)
+ * lignes, retirées au profit de l'assistant partagé `vat-method-label.ts`.) (`:72` → `:73` le
+ * 2026-12-07, Story 83-4a : l'import de `isFormBoxAllowed` pour `formBoxDisplay`.)
  */
-const ANGLE_MORT_LIBELLE_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:72';
+const ANGLE_MORT_LIBELLE_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:73';
 
 /**
  * ⚠️ **CINQUIÈME ensemble ouvert, de la même sorte** (Story 81-1c, AC-13) : la description d'un
  * code du jeu, `codeDescription`, écrit `i18nMsg(cle, '')` où `cle` est le libellé du code
  * (colonne `vat_codes.label`) suivi de `-description`. Second site non résolu de l'écran des
- * codes, épinglé à la ligne. (`:104` → `:90` le 2026-12-05, Story 81-6, même retrait.)
+ * codes, épinglé à la ligne. (`:104` → `:90` le 2026-12-05, Story 81-6, même retrait ; `:90` →
+ * `:91` le 2026-12-07, Story 83-4a, même import.)
  */
-const ANGLE_MORT_DESCRIPTION_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:90';
+const ANGLE_MORT_DESCRIPTION_DE_CODE = 'lib/features/vat-codes/vat-codes-labels.ts:91';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs

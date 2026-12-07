@@ -193,7 +193,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	const champCharge = page.getByTestId('account-edit-dialog-vat-default-vat-code');
 	await champCharge.click();
 	const opt = (c: string) => page.getByTestId(`account-edit-dialog-vat-default-vat-code-option-${c}`);
-	for (const c of ['IPI', 'IPM', 'APSETR', 'COR']) await expect(opt(c)).toBeVisible();
+	for (const c of ['IPI', 'IPM', 'APSETRM', 'APSETRI', 'COR']) await expect(opt(c)).toBeVisible();
 	await expect(opt('TVA')).toHaveCount(0);
 	await expect(page.getByTestId('account-edit-dialog-vat-default-vat-code-others')).toBeVisible();
 	await page.screenshot({ path: capturePath(testInfo, '02b-selecteur-compte-de-charge') });

@@ -1,5 +1,6 @@
 /**
- * Story 81-1d — le jeu suisse de vingt-sept codes, tel que `GET /vat-codes` le rend (genre
+ * Story 81-1d — le jeu suisse de vingt-neuf codes (Story 83-4a : deux familles d'acquisitions),
+ * tel que `GET /vat-codes` le rend (genre
  * dans l'ordre de déclaration, puis code), et sa lecture à une date (`atDate`), pour les tests
  * du sélecteur de code TVA.
  *
@@ -28,8 +29,10 @@ const JEU: [string, VatCodeKind, number | null, string | null, VatMethod[]][] = 
 	['TRANSF', 'sale', 225, null, TOUTES],
 	['EXCLU', 'sale', 230, null, TOUTES],
 	['DIVERS', 'sale', 280, null, TOUTES],
-	['APSETR', 'acquisition', null, 'normal', TOUTES],
-	['APSETRRED', 'acquisition', null, 'reduced', TOUTES],
+	['APSETRM', 'acquisition', 400, 'normal', TOUTES],
+	['APSETRMRED', 'acquisition', 400, 'reduced', TOUTES],
+	['APSETRI', 'acquisition', 405, 'normal', TOUTES],
+	['APSETRIRED', 'acquisition', 405, 'reduced', TOUTES],
 	['IPM', 'purchase', 400, 'normal', EFF],
 	['IPMRED', 'purchase', 400, 'reduced', EFF],
 	['IPMHEB', 'purchase', 400, 'special', EFF],
@@ -62,7 +65,7 @@ export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; cod
 	};
 }
 
-/** Les vingt-sept codes, identifiants 1 à 27 dans l'ordre de `JEU_SUISSE`, triés comme le serveur. */
+/** Les vingt-neuf codes, identifiants 1 à 29 dans l'ordre de `JEU_SUISSE`, triés comme le serveur. */
 export function jeuSuisse(): VatCodeResponse[] {
 	const codes = JEU.map(([code, kind, formBox, rateCategory, methods], i) =>
 		codeDeFixture({ id: i + 1, code, kind, formBox, rateCategory, methods: [...methods] }),
@@ -89,7 +92,8 @@ export function aLaDate(codes: VatCodeResponse[], date: string): VatCodeResponse
 		const rate = c.rateCategory ? (TAUX[c.rateCategory]?.[i] ?? null) : null;
 		let formBox = c.formBox;
 		if (formBox === null && c.kind === 'sale' && c.rateCategory) formBox = CHIFFRE_DE_VENTE[c.rateCategory][i];
-		if (formBox === null && c.kind === 'acquisition') formBox = i === 1 ? 383 : 382;
+		// Story 83-4a : le `formBox` posé d'une acquisition est sa déduction ; à la date, la dette.
+		if (c.kind === 'acquisition') formBox = i === 1 ? 383 : 382;
 		return { ...c, atDate: { date, rate, formBox } };
 	});
 }
