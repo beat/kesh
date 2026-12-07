@@ -1,6 +1,6 @@
 # Story 83-4a — Corrections de l'impôt préalable et part déductible : le calcul et l'API
 
-Status: review
+Status: done
 
 <!-- Fiche fille de 83-4 (`83-4-corrections-impot-prealable.md`, `split`), écrite par bmad-create-story le
 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 rédigée, en validation, non développée).
@@ -1026,3 +1026,11 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-83/e834a/` (hors dépôt) : `t8-roug
   `journal-entry-vat-codes.spec.ts` **1/1** (`e2e-p1b`, port 3834 ; premier passage `e2e-p1` 1/1 au commit
   `49d784e08`, capture sans le groupe visible) ; capture `e834a/captures/05b-famille-d-acquisition-en-tete.png` (thème
   clair : APSETRM en tête du groupe *Acquisitions*, champ « Selon compte », rien de choisi). Validation XSD : sans objet.
+
+- **Revue de code P2** (2026-12-07, passe ciblée sur la remédiation `b126f52d9..ee37e3737`, modèle A) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW — boucle de revue terminée. Lot des LOW par l'orchestrateur : L1 (manuel : le chiffre suit
+  le taux réellement appliqué, avertissement sans blocage, contre-passation non signalée) et L2 (guide d'API : « tant
+  que la version du formulaire porte ce chiffre ») corrigés en texte ; L3 (test de la branche « taux postérieur, base
+  au débit ») renvoyé au solde 83-6 ; L4 sans objet. Gates : `textes_coherents` 51/51 après le lot ; nextest complète
+  7945/7945 et front.sh vert à `49d784e08` (dernier commit de code), E2E partiel 1/1. Trend : P1 complète 0/0/2/7 →
+  P2 ciblée 0/0/0/4. Statut : done.

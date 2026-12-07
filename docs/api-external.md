@@ -1980,7 +1980,8 @@ d'une acquisition va au **chiffre de déduction de son code** (`formBox` 400 ou 
 règle), sa dette au chiffre de l'impôt sur les acquisitions de la date (*Story
 83-4a*). Une vente dont la TVA correspond à un **ancien taux**, au crédit comme au
 débit (diminution), va au chiffre de l'ancien taux (302, 312, 342), non au chiffre
-du taux de la date. Le formulaire le **signale sans bloquer** par
+du taux de la date, **tant que la version du formulaire en vigueur porte ce chiffre**
+(au-delà, la ligne garde le chiffre de sa date). Le formulaire le **signale sans bloquer** par
 `VAT_FORM_RATE_OF_OTHER_PERIOD` (`lineId` : la première ligne de TVA du groupe,
 `category`, `date`, `expected` : le taux de la date, `found` : le taux trouvé)
 quand une vente (base au crédit) datée d'après un changement de taux porte une TVA
