@@ -58,6 +58,8 @@
 	interface Props {
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
+		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
+		onRetryAccounts: () => void;
 		onApply: (result: VatAssistantResult) => void;
 		/** Story 37-3b (S5) — société multi-devises : un des comptes peut être en devise. */
 		multiCurrency?: boolean;
@@ -74,6 +76,7 @@
 	let {
 		accounts,
 		accountsLoadError,
+		onRetryAccounts,
 		onApply,
 		multiCurrency = false,
 		entryDate = '',
@@ -266,8 +269,11 @@
 		}
 		return null;
 	});
+	// Story 89-8 (reportée de l'ancien assistant d'achat à la fusion de la v0.25.0) : liste des
+	// comptes en échec, rien ne s'insère (comme le reste du formulaire).
 	const canInsert = $derived(
-		reason === null &&
+		!accountsLoadError &&
+			reason === null &&
 			amountReading.usable &&
 			invoicedIssue === null &&
 			!twoCurrencies &&
@@ -469,6 +475,7 @@
 						accounts={accountOptions}
 						value={accountId}
 						loadError={accountsLoadError}
+						onRetry={onRetryAccounts}
 						excludeForeignCurrency={!multiCurrency}
 						onSelect={(id) => (accountId = id)}
 					/>
@@ -616,6 +623,7 @@
 						accounts={counterpartyOptions}
 						value={counterpartyAccountId}
 						loadError={accountsLoadError}
+						onRetry={onRetryAccounts}
 						excludeForeignCurrency={!multiCurrency}
 						onSelect={(id) => (counterpartyAccountId = id)}
 					/>

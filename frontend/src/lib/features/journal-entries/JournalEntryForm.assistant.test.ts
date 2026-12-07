@@ -67,6 +67,7 @@ async function saisieAvecModale() {
 		props: {
 			accounts: [account(1, '1000'), account(2, '2000')],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			onSuccess: vi.fn(),
 			onCancel: vi.fn()
 		}
@@ -187,7 +188,7 @@ describe('JournalEntryForm — journal et `settled` de l’Assistant TVA (82-1b)
 
 	it('vente : le journal passe à « Ventes »', async () => {
 		render(JournalEntryForm, {
-			props: { accounts: [account(1, '1000'), account(2, '2000')], accountsLoadError: false, onSuccess: vi.fn(), onCancel: vi.fn() }
+			props: { accounts: [account(1, '1000'), account(2, '2000')], accountsLoadError: false, onRetryAccounts: () => {}, onSuccess: vi.fn(), onCancel: vi.fn() }
 		});
 		await fireEvent.click(screen.getByTestId('stub-vat-apply-sale'));
 		await tick();

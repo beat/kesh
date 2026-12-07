@@ -620,7 +620,18 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `vatAccountLabel` de `failed-proposal-label.ts` (le refus d'un compte de TVA par côté et par
 // motif), tous par `i18nMsg` ; 215 (`conforme` 191, `ecartee` 24) sur sa branche avant la reprise de
 // l'epic, 213 + 4 = **217** après (`conforme` **192**, `ecartee` **25**), relevés par la garde.
-const CANDIDATES_ATTENDUES = 217;
+// Côté `main` (v0.25.0), de la base commune (186, `conforme` 165, `ecartee` 21) :
+// **189** (Story 89-1, #1873) : + 3 — `declarationLabel` (fiche d'un lot), `settlementCancelBaseText`
+// et `settlementCancelBatchWarning` (fiche d'une facture fournisseur), chacune un appel `i18nMsg`
+// littéral ; `conforme` **168**, `ecartee` **21**, relevés par la garde (« expected 189 to be 186 »,
+// `kesh-gate-logs/e89/89-1/logs/front-unit.log`).
+// **191** (Story 89-1, revue de code P2, MEDIUM-1) : + 2 — `releaseWarningText` et
+// `releaseAttestationLabel` (fiche d'un lot) ; `conforme` **169**, `ecartee` **22**, relevés par
+// la garde (« expected 191 to be 189 », vitest ciblé du 2026-12-05).
+// **222** (fusion de `main` — v0.25.0 — dans epic/82-saisie-recodage, 2026-12-07) : 217 + 5
+// (89-1 : 186 → 191, +4 conformes, +1 écartée) ; `conforme` **196**, `ecartee` **26**, relevés
+// par la garde.
+const CANDIDATES_ATTENDUES = 222;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1137,7 +1148,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 25, conforme: 192 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 196 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

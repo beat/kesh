@@ -1587,6 +1587,16 @@ const ATTENDU = {
 	// la ligne d'onglet de la coque (1) et le lien de la raison `VAT_LINE_TO_PAIR` (1) ; la note
 	// de 82-3c déplacée dans son constructeur de phrase ne change pas son site.
 	// Fusion de 82-4b dans epic/82-saisie-recodage (2026-12-07) : 4708 + 6 (82-6) + 38 (82-4b) = **4752**, à confirmer par la garde.
+	// Côté `main` (v0.25.0), de la base commune (4233) : Story 89-1 (#1873, #1913) — la fiche et la
+	// liste des lots, le dialogue à case et la consigne de la fiche d'une facture fournisseur, puis
+	// ses revues P1 à P3 : **4271** sur sa branche ; Story 89-7 (#1854) : +3 dans
+	// `products/+page.svelte` (`product-form-vat-choose`, `product-form-vat-disabled-help`,
+	// `product-list-vat-disabled-badge`) ; Story 89-8 (#1938) : +3 dans `AccountAutocomplete.svelte`
+	// (`account-autocomplete-load-failed`, `-value-kept`, `-retry`) ; Story 90-1 (#1874) : +2
+	// (`invoice-form-total-ht`, `credit-notes-col-total-ttc`) ; **4279** sur `main`.
+	// Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage (2026-12-07) : les deux côtés gardés,
+	// moins les deux sites « (hors vigueur) » de la page des articles (tva1-2b), que la présentation
+	// de la 89-7 remplace ; relevé par la garde.
 	sitesTotal: 4752,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
@@ -1781,9 +1791,11 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:60` le
  * 2026-12-04, tva1-1b : `categoryLabel` (cinq lignes) retiré au profit de l'assistant partagé,
  * deux lignes d'import ajoutées, relevé par la garde après le retrait ; `:60` → `:64` le
- * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes.)
+ * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes ;
+ * `:64` → `:65` le 2026-12-07, fusion de la v0.25.0 : l'import unique de la 89-7 (#1933), par
+ * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:65';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :

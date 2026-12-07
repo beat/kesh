@@ -6528,7 +6528,7 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
 }
 
 /// Story 81-1c (AC-15) — une sauvegarde **antérieure** à la migration
-/// `20261205000001` (simulée : les quatre colonnes de juridiction et de régime
+/// `20261205000002` (simulée : les quatre colonnes de juridiction et de régime
 /// retirées du manifeste et des données) se réimporte : 200, colonnes à leur
 /// défaut (`CH`, `domestic`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

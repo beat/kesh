@@ -37,7 +37,7 @@
 --       DROP COLUMN jurisdiction;
 --   ALTER TABLE vat_codes DROP CONSTRAINT chk_vat_codes_jurisdiction,
 --       DROP COLUMN jurisdiction;
---   DELETE FROM _sqlx_migrations WHERE version = 20261205000001;
+--   DELETE FROM _sqlx_migrations WHERE version = 20261205000002;
 --
 -- Story 81-1c (Epic 81, refs #394) — la juridiction des codes, des taux et des
 -- inscriptions ; structure seulement (note sur la TVA étrangère, TVA-1.1 à

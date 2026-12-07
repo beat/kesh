@@ -261,25 +261,26 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Table("vat_registrations"),
         migration: 20261203000003,
     },
-    // Story 81-1c (AC-15) — `20261205000001_vat_jurisdiction` : la juridiction
+    // Story 81-1c (AC-15) — `20261205000002_vat_jurisdiction` (renumérotée à la
+    // fusion de la v0.25.0, dont la 89-1 avait publié `20261205000001`) : la juridiction
     // des codes, des taux et des inscriptions, et le régime des inscriptions.
     // Une sauvegarde antérieure se réimporte, colonnes à leur défaut (`CH`,
     // `domestic`).
     AbsenceAdmise {
         absence: Absence::Colonne("vat_codes", "jurisdiction"),
-        migration: 20261205000001,
+        migration: 20261205000002,
     },
     AbsenceAdmise {
         absence: Absence::Colonne("vat_rates", "jurisdiction"),
-        migration: 20261205000001,
+        migration: 20261205000002,
     },
     AbsenceAdmise {
         absence: Absence::Colonne("vat_registrations", "jurisdiction"),
-        migration: 20261205000001,
+        migration: 20261205000002,
     },
     AbsenceAdmise {
         absence: Absence::Colonne("vat_registrations", "scheme"),
-        migration: 20261205000001,
+        migration: 20261205000002,
     },
 ];
 

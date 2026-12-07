@@ -26,8 +26,9 @@
 	} from '$lib/features/vat-rates/vat-rates.api';
 	// Story tva1-2b (#395, AC-1, C-2-11) : après toute tentative de mutation, quelle qu'en soit
 	// l'issue, le cache des taux des formulaires est vidé — une bascule à moitié faite (PUT
-	// réussi, POST refusé ou d'issue inconnue) a changé l'état des taux.
-	import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';
+	// réussi, POST refusé ou d'issue inconnue) a changé l'état des taux. Story 89-7 (#1933) :
+	// `load()` le vide aussi, à l'ouverture et à chaque relecture.
+	import { resetVatRatesCache } from '$lib/features/vat-rates';
 	import {
 		decimalOf,
 		validateRateInput,
@@ -82,6 +83,11 @@
 	});
 
 	async function load() {
+		// Story 89-7 (#1933) — `load()` court à l'ouverture et après chaque mutation (créer,
+		// changer le taux, désactiver, y compris le `catch` de `submitChange`) : le cache de
+		// session des taux actifs (`getVatRates`) se vide ici, à ce seul site, pour que les
+		// écrans ouverts ensuite dans le même onglet (Catalogue, factures) relisent les taux.
+		resetVatRatesCache();
 		loading = true;
 		loadError = null;
 		try {
@@ -326,6 +332,7 @@
 											variant="ghost"
 											size="sm"
 											onclick={() => (mode = { kind: 'deactivate', rate: r })}
+											data-testid="vat-rate-deactivate"
 										>
 											{i18nMsg('vat-rates-deactivate', 'Désactiver')}
 										</Button>

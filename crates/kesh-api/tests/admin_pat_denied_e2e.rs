@@ -43,11 +43,11 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **67 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **69 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
-/// un), un par couple
+/// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -63,6 +63,9 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/profile/mode"),
     // Story 66-1a (#1771) — l'e-mail d'essai de l'Administrateur.
     ("POST", "/api/v1/admin/email-test"),
+    // Story 89-1 (#1873, #1913) — libérer une facture d'un lot, annuler un lot téléchargé.
+    ("POST", "/api/v1/payment-batches/1/items/1/release"),
+    ("POST", "/api/v1/payment-batches/1/cancel-declared"),
     ("GET", "/api/v1/users"),
     ("POST", "/api/v1/users"),
     ("GET", "/api/v1/users/1"),
@@ -819,7 +822,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 67 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 69 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -916,7 +919,10 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // deux `DELETE` des réglages TVA sont arrêtés par le gate de portée.
         // (15, 51) → (15, 52) : Story 88-1a, à la fusion de l'Epic 88 — le
         // `POST` de la levée d'un gel de compte est arrêté par le gate de portée.
-        (15, 52),
+        // (15, 52) → (15, 54) : Story 89-1 (refs #1873), à la fusion de la v0.25.0 —
+        // les `POST` de la libération d'une facture d'un lot et de l'annulation d'un
+        // lot téléchargé sont arrêtés par le gate de portée.
+        (15, 54),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

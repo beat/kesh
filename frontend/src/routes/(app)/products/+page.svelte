@@ -106,11 +106,12 @@
 	let formRevenueAccountId = $state<number | null>(null);
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
+	// Story 89-8 (D1-bis) : vrai au PREMIER chargement réussi seulement. Tant qu'il est
+	// faux (attente ou échec), l'article ne s'enregistre pas : un compte de produit
+	// invisible partirait avec la fiche (#1938).
+	let accountsLoaded = $state(false);
 	let formSubmitting = $state(false);
 	let formError = $state('');
-	// Revue P1 (L-2) : le refus « taux hors vigueur » posé par une soumission (touche Entrée,
-	// bouton désactivé), gardé pour l'effacer dès qu'un taux en vigueur est choisi.
-	let refusTauxPose = $state('');
 	// Revue P1 (L-1) : en création ouverte avant la fin du chargement, le taux du formulaire
 	// est provisoire ; il est repointé sur le premier taux de la liste à son arrivée.
 	let tauxProvisoire = $state(false);
@@ -146,21 +147,24 @@
 		try {
 			accounts = await fetchAccounts(true);
 			accountsLoadError = false;
+			accountsLoaded = true;
 		} catch {
-			// `loadError` bascule le sélecteur en saisie d'id brut plutôt qu'en
-			// champ vide et muet — même motif que ci-dessus.
-			accountsLoadError = true;
-			// ⚠️ Le bascule seule ne suffit PAS : elle change la NATURE du champ
-			// sans le dire. L'utilisateur trouve, à la place de l'autocomplétion,
-			// une saisie d'identifiant TECHNIQUE, et peut y taper un numéro de
-			// compte en croyant bien faire — `3200` est alors envoyé comme `id`.
-			// Le signaler coûte une ligne. *(Passe 1 de revue.)*
-			notifyError(
-				i18nMsg(
-					'product-form-revenue-account-load-error',
-					'Impossible de charger le plan comptable. Le compte de produit devra être saisi par son identifiant, ou rechargez la page.'
-				)
-			);
+			// Story 89-8 (#1938) : un échec bascule le champ en lecture seule (plus aucune
+			// saisie ne devient un identifiant), avec son motif et « Réessayer ». Un
+			// échec tardif d'un nouvel essai ne rebloque pas un champ déjà rouvert, et
+			// le toast ne part qu'au premier échec.
+			if (!accountsLoaded) {
+				const premierEchec = !accountsLoadError;
+				accountsLoadError = true;
+				if (premierEchec) {
+					notifyError(
+						i18nMsg(
+							'product-form-revenue-account-load-error',
+							"Impossible de charger le plan comptable : le compte de produit ne peut pas être choisi et l'enregistrement est suspendu jusqu'à son chargement."
+						)
+					);
+				}
+			}
 		}
 	}
 
@@ -296,7 +300,6 @@
 		formPrice = '';
 		formVatRate = vatOptions[0]?.value ?? '8.10';
 		tauxProvisoire = vatOptions.length === 0;
-		refusTauxPose = '';
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
 		// survivent à la fermeture du dialogue. Et rien ne le signalerait —
@@ -321,18 +324,54 @@
 		} catch {
 			formPrice = p.unitPrice;
 		}
-		// Story tva1-2b (#395, AC-4, validation P1, M-4 ; P5, L-8) : le taux de l'article est
-		// TOUJOURS posé, que la liste soit chargée ou non — jamais remplacé en silence (#882).
-		// Absent de la liste par défaut (échu ou désactivé), il est marqué « (hors vigueur) » et
-		// l'enregistrement refusé (`vatRateExpired`, dérivé de la liste une fois chargée).
+		// Story 89-7 (#1854, P1) : la valeur enregistrée, TOUJOURS — jamais une option de
+		// remplacement. Si ce taux n'est plus dans la liste par défaut (taux actifs non échus,
+		// Story tva1-2b, #395 : échu ou désactivé), le `$effect` ci-dessous vide le champ une fois
+		// les taux chargés, et l'avis demande un choix. Fusion de la v0.25.0 : la présentation de
+		// la 89-7 (champ vidé, avis) remplace l'option « (hors vigueur) » de la tva1-2b ; les deux
+		// refusent d'enregistrer sans un taux de la liste.
 		formVatRate = p.vatRate;
 		tauxProvisoire = false;
-		refusTauxPose = '';
 		formRevenueAccountId = p.defaultRevenueAccountId;
 		formError = '';
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
 		formTouched = true;
 		formOpen = true;
+	}
+
+	/** Vrai si `rate` n'est porté par aucun taux actif chargé (comparaison de chaînes : les deux
+	 *  colonnes sont des `DECIMAL(5,2)` sérialisés de la même façon). */
+	function notAnActiveRate(rate: string): boolean {
+		return !vatOptions.some((o) => o.value === rate);
+	}
+
+	/**
+	 * Story 89-7 (#1854, P1) — le taux enregistré de l'article en modification n'est plus actif.
+	 * Ne se juge qu'une fois les taux actifs chargés (`'ready'`) : pendant le chargement ou après
+	 * un échec, rien n'est dérivé, et la garde de `submitForm` refuse l'envoi (patron #882).
+	 */
+	let vatRateDisabled = $derived(
+		editing !== null && vatLoadState === 'ready' && notAnActiveRate(editing.vatRate)
+	);
+
+	// Le champ se VIDE (jamais une option de remplacement) tant qu'il porte encore le taux
+	// désactivé. Réactif, sans drapeau d'ouverture : il joue aussi quand les taux arrivent
+	// après l'ouverture, et quand on rouvre le même article après *Annuler*.
+	$effect(() => {
+		if (vatRateDisabled && formVatRate === editing?.vatRate) formVatRate = '';
+	});
+
+	// L'avis disparaît dès qu'un taux actif est choisi (`vatRateDisabled`, lui, reste vrai).
+	let showVatNotice = $derived(vatRateDisabled && formVatRate === '');
+
+	// En modification, les taux chargés, *Enregistrer* exige une valeur parmi les taux actifs.
+	let vatChoiceMissing = $derived(
+		editing !== null && vatLoadState === 'ready' && notAnActiveRate(formVatRate)
+	);
+
+	/** Marque de la liste (AC7) : article ACTIF (un archivé ne se modifie plus) à taux désactivé. */
+	function rowVatRateDisabled(p: ProductResponse): boolean {
+		return p.active && vatLoadState === 'ready' && notAnActiveRate(p.vatRate);
 	}
 
 	// Story 48-10 (#1173, D1) — le refus du prix, affiché SOUS LE CHAMP (D3 de la 36-18a) : un
@@ -368,49 +407,25 @@
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
 		if (priceMessage) return priceMessage;
-		if (vatRateExpired) return vatRateExpiredMessage();
 		return '';
 	});
 
-	/**
-	 * Story tva1-2b (#395, AC-4) — le taux du formulaire n'est pas dans la liste par défaut
-	 * (taux non échus) une fois celle-ci chargée : échu ou désactivé (l'écran ne sait pas
-	 * lequel, d'où « hors vigueur »). Marqué dans la liste, il bloque l'enregistrement.
-	 */
-	let vatRateExpired = $derived(
-		vatLoadState === 'ready' && !vatOptions.some((o) => o.value === formVatRate)
-	);
-	// Revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux provisoire
-	// passe au premier taux reçu (jamais un taux « hors vigueur » que l'utilisateur n'a pas choisi).
+	// Story tva1-2b, revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux
+	// provisoire passe au premier taux reçu (jamais un taux hors de la liste que l'utilisateur
+	// n'a pas choisi).
 	$effect(() => {
 		if (tauxProvisoire && vatLoadState === 'ready') {
 			if (editing === null && vatOptions.length > 0) formVatRate = vatOptions[0].value;
 			tauxProvisoire = false;
 		}
 	});
-	// Revue P1 (L-2) : un taux en vigueur choisi efface le refus « hors vigueur » qui restait posé.
-	$effect(() => {
-		if (refusTauxPose !== '' && !vatRateExpired) {
-			if (formError === refusTauxPose) formError = '';
-			refusTauxPose = '';
-		}
-	});
-	function vatRateExpiredMessage(): string {
-		return i18nMsg(
-			'product-vat-rate-expired-error',
-			'Le taux de TVA { $rate }% n’est plus en vigueur. Choisissez un taux en vigueur.',
-			{ rate: formVatRate }
-		);
-	}
 
 	/**
 	 * Les messages du pied qui ne viennent PAS du prix : le nom (vide, trop long, doublon refusé
-	 * par le serveur) et les taux de TVA (chargement, échec, taux hors vigueur). Une saisie du
-	 * prix ne les efface pas.
+	 * par le serveur) et les taux de TVA (chargement, échec). Une saisie du prix ne les efface pas.
 	 */
 	function nonPriceMessages(): string[] {
 		return [
-			vatRateExpiredMessage(),
 			i18nMsg('product-error-name-required', 'Le nom est obligatoire'),
 			i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères'),
 			i18nMsg('product-error-name-duplicate', 'Un produit avec ce nom existe déjà'),
@@ -441,6 +456,9 @@
 	}
 
 	async function submitForm() {
+		// Story 89-8 (D1-bis) : rien ne s'enregistre tant que les comptes ne sont pas chargés
+		// (Entrée comprise). Sans message : le motif est déjà sous le champ.
+		if (!accountsLoaded) return;
 		// Garde anti double-submit : la touche Entrée peut déclencher le form
 		// même si le bouton est `disabled`.
 		if (formSubmitting) return;
@@ -461,8 +479,13 @@
 				);
 			return;
 		}
+		// Story 89-7 (AC4) — garde défensive (le bouton est déjà désactivé) : en modification,
+		// aucun envoi sans un taux actif choisi. L'avis sous le champ dit déjà quoi faire.
+		if (vatChoiceMissing) {
+			document.getElementById('form-vat-rate')?.focus();
+			return;
+		}
 		formError = formValidation;
-		refusTauxPose = vatRateExpired && formError === vatRateExpiredMessage() ? formError : '';
 		if (formError) return;
 		// Story 48-10 (D1) : la charge d'une lecture claire (« 1'250 » → `1250`, « 10,50 » →
 		// `10.50`). `formValidation` vide garantit qu'elle existe ; la garde reste, défensive.
@@ -673,7 +696,17 @@
 							<td class="px-3 py-2">{p.name}</td>
 							<td class="px-3 py-2 text-muted-foreground">{p.description ?? ''}</td>
 							<td class="px-3 py-2 text-right font-mono">{formatPrice(p.unitPrice)}</td>
-							<td class="px-3 py-2 text-right font-mono">{formatVatRate(p.vatRate)}</td>
+							<td class="px-3 py-2 text-right font-mono">
+								{formatVatRate(p.vatRate)}
+								{#if rowVatRateDisabled(p)}
+									<span
+										class="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs text-amber-900"
+										data-testid="product-list-vat-disabled-badge"
+									>
+										{i18nMsg('product-list-vat-disabled-badge', 'Taux désactivé')}
+									</span>
+								{/if}
+							</td>
 							<td class="px-3 py-2 text-right">
 								{#if p.active}
 									<Button
@@ -681,6 +714,7 @@
 										size="sm"
 										onclick={() => openEdit(p)}
 										aria-label={i18nMsg('product-list-edit', 'Modifier')}
+										data-testid="product-list-edit"
 									>
 										<Pencil class="w-4 h-4" />
 									</Button>
@@ -791,27 +825,34 @@
 					id="form-vat-rate"
 					bind:value={formVatRate}
 					disabled={vatOptions.length === 0}
+					aria-describedby={showVatNotice ? 'form-vat-rate-notice' : 'form-vat-rate-help'}
 					class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
 				>
+					<!-- Story 89-7 : invite non sélectionnable, seulement quand le champ est vide. -->
+					{#if formVatRate === ''}
+						<option value="" disabled>{i18nMsg('product-form-vat-choose', 'Choisir un taux')}</option>
+					{/if}
 					{#each vatOptions as opt (opt.value)}
 						<option value={opt.value}>{i18nMsg(opt.labelKey, opt.fallback)}</option>
 					{/each}
-					<!-- Story tva1-2b (#395, AC-4) : le taux de l'article, absent de la liste, reste
-					     proposé (marqué « (hors vigueur) » une fois la liste chargée) — jamais remplacé
-					     en silence, même ouvert avant la fin du chargement. -->
-					{#if formVatRate && !vatOptions.some((o) => o.value === formVatRate)}
-						<option value={formVatRate}>
-							{vatRateExpired
-								? i18nMsg('product-vat-rate-expired-option', '{ $rate }% (hors vigueur)', {
-										rate: formVatRate
-									})
-								: `${formVatRate}%`}
-						</option>
-					{/if}
 				</select>
-				<p class="text-xs text-muted-foreground mt-1">
-					{i18nMsg('product-form-vat-help', 'Taux suisses en vigueur depuis le 01.01.2024')}
-				</p>
+				{#if showVatNotice}
+					<p
+						id="form-vat-rate-notice"
+						class="mt-1 text-xs text-amber-900"
+						data-testid="product-form-vat-disabled-help"
+					>
+						{i18nMsg(
+							'product-form-vat-disabled-help',
+							'Le taux de cet article ({ $rate }%) a été désactivé : choisissez-en un.',
+							{ rate: editing?.vatRate ?? '' }
+						)}
+					</p>
+				{:else}
+					<p id="form-vat-rate-help" class="text-xs text-muted-foreground mt-1">
+						{i18nMsg('product-form-vat-help', 'Taux suisses en vigueur depuis le 01.01.2024')}
+					</p>
+				{/if}
 			</div>
 
 			<div>
@@ -835,6 +876,7 @@
 					{accounts}
 					value={formRevenueAccountId}
 					loadError={accountsLoadError}
+					onRetry={() => void loadAccounts()}
 					allowClear
 					requiredAccountType="Revenue"
 					onSelect={(id) => (formRevenueAccountId = id)}
@@ -865,7 +907,11 @@
 				<Button type="button" variant="outline" onclick={() => (formOpen = false)}>
 					{i18nMsg('product-form-cancel', 'Annuler')}
 				</Button>
-				<Button type="submit" disabled={formSubmitting || !!formValidation}>
+				<Button
+					type="submit"
+					disabled={formSubmitting || !!formValidation || vatChoiceMissing || !accountsLoaded}
+					data-testid="product-form-submit"
+				>
 					{editing
 						? i18nMsg('product-form-submit-edit', 'Enregistrer')
 						: i18nMsg('product-form-submit-create', 'Créer')}

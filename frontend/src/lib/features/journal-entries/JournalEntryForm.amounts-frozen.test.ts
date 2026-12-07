@@ -113,6 +113,7 @@ function monter(e: JournalEntryDetailResponse) {
 		props: {
 			accounts: [account(1, '1000'), account(2, '2000')],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			initialEntry: e,
 			entryFiscalYear: { startDate: '2026-01-01', endDate: '2026-12-31' },
 			onSuccess: vi.fn(),

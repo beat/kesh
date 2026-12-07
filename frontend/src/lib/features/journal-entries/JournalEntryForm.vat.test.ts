@@ -129,6 +129,7 @@ function mount(props: Record<string, unknown> = {}) {
 		props: {
 			accounts: ACCOUNTS,
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			vatCodes: JEU,
 			onSuccess: vi.fn(),
 			onCancel: vi.fn(),

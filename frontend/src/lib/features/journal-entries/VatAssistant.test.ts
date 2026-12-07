@@ -121,6 +121,7 @@ function mount(p: Props = {}) {
 	const props = {
 		accounts: ACCOUNTS,
 		accountsLoadError: false,
+		onRetryAccounts: () => {},
 		onApply,
 		entryDate: DATE,
 		vatCodes: CODES,
@@ -943,5 +944,36 @@ describe('devise (AC-5)', () => {
 		expect(screen.queryByTestId('vat-assistant-invoiced-vat-currency')).toBeNull();
 		await pick('Compte de contrepartie', '1022');
 		expect(screen.getByTestId('vat-assistant-invoiced-vat-currency').textContent).toBe('USD');
+	});
+});
+
+// Story 89-8 (#1938, L-1), reportée de l'ancien assistant d'achat à la fusion de la v0.25.0 :
+// la liste des comptes en échec grise « Insérer les lignes », même avec une saisie complète,
+// et « Réessayer » relaie au formulaire (`onRetryAccounts`).
+describe('liste des comptes en échec (89-8, reportée à la fusion de la v0.25.0)', () => {
+	it('insertion refusée tant que la liste manque, même saisie complète', async () => {
+		const { onApply, rerender } = mount();
+		await achat();
+		// Témoin : tout est saisi, la liste est chargée, l'insertion est permise.
+		await waitFor(() => expect(insert().disabled).toBe(false));
+
+		// La liste se relit puis échoue : l'insertion est refusée.
+		await rerender({ accounts: [], accountsLoadError: true });
+		expect(insert().disabled).toBe(true);
+		await fireEvent.click(insert());
+		await tick();
+		expect(postMock).not.toHaveBeenCalled();
+		expect(onApply).not.toHaveBeenCalled();
+	});
+
+	it('« Réessayer » des deux champs de compte relaie au formulaire', async () => {
+		const onRetryAccounts = vi.fn();
+		mount({ accounts: [], accountsLoadError: true, onRetryAccounts });
+		await ouvrir();
+		const boutons = screen.getAllByTestId('account-retry');
+		expect(boutons).toHaveLength(2);
+		await fireEvent.click(boutons[0]);
+		await fireEvent.click(boutons[1]);
+		expect(onRetryAccounts).toHaveBeenCalledTimes(2);
 	});
 });

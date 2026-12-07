@@ -17,6 +17,8 @@
  * tentative de mutation des taux (écran *Taux de TVA*, installation du jeu suisse sur
  * l'écran *Codes TVA*). Une mutation faite hors de ces écrans (clé d'API, autre navigateur)
  * n'invalide pas le cache d'une session ouverte : le refus du serveur reste l'arbitre.
+ * Story 89-7 (#1933) : `load()` de l'écran *Taux de TVA* (`settings/vat-rates/+page.svelte`)
+ * le vide aussi, à l'ouverture et à chaque relecture.
  */
 
 import { listVatRates } from './vat-rates.api';
@@ -47,6 +49,8 @@ function remember(key: string, rates: VatRateResponse[]): void {
  * Retourne les taux TVA de la company de l'user courant : la liste par défaut (taux actifs
  * non échus) sans argument, ou les taux valides à `date` (`AAAA-MM-JJ`). Cache de session
  * par clé — un seul fetch par clé tant que le cache n'est pas vidé.
+ * Vidé au logout, après toute tentative de mutation et par `load()` de l'écran *Taux de TVA*
+ * (#1933).
  *
  * Sous concurrence (deux mounts simultanés), retourne la même promesse pour la même clé.
  * Si un `resetVatRatesCache()` intervient pendant le fetch, le résultat est rendu à
@@ -84,6 +88,7 @@ export async function getVatRates(date?: string): Promise<VatRateResponse[]> {
  * Invalide le cache des taux TVA, toutes clés comprises. À appeler au logout (un
  * utilisateur suivant sur le même navigateur n'hérite pas des taux du précédent) et après
  * toute tentative de mutation des taux (les formulaires rechargent alors leurs listes).
+ * Appelée aussi par `load()` de l'écran *Taux de TVA* (#1933).
  *
  * Incrémente la génération pour neutraliser toute promesse en vol qui
  * tenterait d'écrire dans le cache après le reset.

@@ -115,6 +115,8 @@
 	interface Props {
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
+		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
+		onRetryAccounts: () => void;
 		/** Projets analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
 		projects?: ProjectResponse[];
 		/**
@@ -175,6 +177,7 @@
 	let {
 		accounts,
 		accountsLoadError,
+		onRetryAccounts,
 		projects = [],
 		booksLockedThrough = null,
 		initialEntry = null,
@@ -994,6 +997,10 @@
 
 	const canSubmit = $derived.by(() => {
 		if (submitting) return false;
+		// Story 89-8 (D1-bis, décision de Guy du 2026-12-06) : rien ne s'enregistre tant que la
+		// liste des comptes n'est pas chargée. `canSubmit` porte le bouton, Ctrl+S,
+		// `handleSubmit` et la relance `fetchMissingMonth`.
+		if (accountsLoadError) return false;
 		// Story 78-3 (#1655, D3) : modale de remplacement ouverte, rien ne part.
 		if (pendingAssistant !== null) return false;
 		// Story 53-1a : à la création, l'envoi ne part que des états de saisie.
@@ -1363,6 +1370,7 @@
 		<VatAssistant
 			{accounts}
 			{accountsLoadError}
+			{onRetryAccounts}
 			onApply={handleAssistantApply}
 			{multiCurrency}
 			{entryDate}
@@ -1424,6 +1432,7 @@
 									accounts={accountsForLine(i)}
 									value={line.accountId}
 									loadError={accountsLoadError}
+									onRetry={onRetryAccounts}
 									excludeForeignCurrency={!multiCurrency}
 									disabled={amountsFrozen}
 									onSelect={(id) => selectAccount(i, id)}
