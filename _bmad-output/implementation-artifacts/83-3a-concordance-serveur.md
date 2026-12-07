@@ -1,6 +1,6 @@
 # Story 83-3a — La concordance réelle : calcul et route
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en
 validation, non développée). Fille de 83-3 (`83-3-concordance.md`, `split`), qui porte les choix C-3-1 à C-3-11 et
@@ -865,3 +865,10 @@ Aucune nouvelle.
   `services_motif.rs` (onzième service sans export), montage e2e mis en commun, tests (purs, propriétés, dépôt, e2e,
   gardes de source), `api-external.md`. Sondes de mutation de l'AC-11 jouées (rouges), non commitées. Choix C-3a-11 à
   C-3a-16. Gates au dernier commit de code : nextest complète 7992/7992, front vert (Vitest 7418). Statut `review`.
+
+- **Revue de code P1** (2026-12-07, passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW — boucle de
+  revue terminée sur sa première passe. Lot des LOW par l'orchestrateur : LOW-2 (commentaire de `services_motif.rs` :
+  onze émetteurs, la concordance a son propre handler) corrigé ; LOW-1 (500 `LigneInclassable` sur une donnée
+  corrompue d'une autre société) proposé en issue P3 ; LOW-3 (test pur vrai d'avance, cas `VatRecoverableDeferred`)
+  renvoyé au solde 83-6 ; LOW-4 sans objet (écarts déjà déclarés). Gates : nextest complète 7992/7992 et front.sh
+  vert à `33065160b` (dernier commit de code ; le lot ne touche qu'un commentaire de test). Statut : done.

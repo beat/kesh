@@ -2104,9 +2104,9 @@ async fn auteur_de_la_derniere_trace(pool: &MySqlPool) -> (String, Option<i64>, 
     )
 }
 
-/// AC-8 — en table, les vingt-trois lignes (donc les dix émetteurs : l'export du
+/// AC-8 — en table, les vingt-trois lignes (donc les onze émetteurs : l'export du
 /// formulaire de TVA a sa route depuis la Story 83-2a ; la concordance de la
-/// Story 83-3a passe par l'émetteur du formulaire), par la route :
+/// Story 83-3a a son propre handler, onzième service), par la route :
 /// sous une clé d'API, `actor_type = api_key` et le bon `actor_api_key_id` ; sous
 /// une session, `user` et rien. Dans les deux cas, ni `channel` ni `mcp_key_id` :
 /// c'est la colonne qui dit la clé d'API.
