@@ -292,7 +292,8 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.getByTestId('vat-codes-report-codes-installed').locator('dd')).toHaveText(
 			'TVA',
 		);
-		expect(await nombre(page, 'vat-codes-report-codes-skipped')).toBe(26);
+		// Les vingt-huit autres codes du jeu (vingt-neuf depuis la Story 83-4a).
+		expect(await nombre(page, 'vat-codes-report-codes-skipped')).toBe(28);
 		expect(await nombre(page, 'vat-codes-report-rates-installed')).toBe(0);
 		expect(await nombre(page, 'vat-codes-report-rates-skipped')).toBe(4);
 		await expect(page.getByTestId('vat-codes-report-skip-exists')).toHaveCount(4);
