@@ -193,6 +193,28 @@ describe('VatProposalLine — impôt préalable calculé (explicitChoiceRequired
 		expect(texte(r)).not.toContain('choisissez ce code');
 		expect(texte(r)).toContain('ce code n’est pas offert');
 	});
+
+	// Revue de code P1 (M1) : le serveur pose `explicitChoiceRequired` aussi sur un taux absent et
+	// un compte d'impôt préalable non désigné ; l'écran ne présélectionne alors pas le code.
+	it.each([
+		['rate_missing', { status: 'rate_missing' as const, taxLine: undefined, role: undefined }, 'Aucun taux à cette date'],
+		['vat_account_missing', { status: 'vat_account_missing' as const, taxLine: undefined }, 'Aucun compte d’impôt préalable utilisable'],
+	])('%s d’un impôt préalable proposé : « Aucune » présélectionnée, sans montant vide, avis du statut', (_s, over, avis) => {
+		const r = achat({ vat: { ...ACHAT_CALCULE, ...over } });
+		expect(champ(r)?.value).toBe('Aucune');
+		expect(texte(r)).toContain('choisissez ce code pour l’écrire');
+		expect(texte(r)).not.toMatch(/déductible\s+CHF/);
+		expect(texte(r)).toContain(avis);
+		expect(texte(r)).toContain('à comparer à la pièce');
+	});
+
+	// Revue de code P1 (L1) : liste des codes en vol — rien n'invite à recharger.
+	it('liste en vol : ni « ce code n’est pas offert », ni « rechargez la revue »', () => {
+		const r = achat({ codes: [], codesPending: true });
+		expect(texte(r)).not.toContain('n’est pas offert');
+		expect(texte(r)).not.toContain('rechargez');
+		expect(texte(r)).toContain('à comparer à la pièce');
+	});
 });
 
 describe('VatProposalLine — société non assujettie à qui un code est proposé', () => {

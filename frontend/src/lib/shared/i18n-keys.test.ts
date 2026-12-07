@@ -1559,8 +1559,10 @@ const ATTENDU = {
 	// 4553 ») — 48 sites neufs, un par clé : 24 `provider-vat-*` (`vat-proposal.ts`,
 	// `VatAcceptWarnings.svelte`) et 24 `reconciliation-failed-vat-*` (`failed-proposal-label.ts`) ;
 	// la réécriture de `reconciliation-cancel-confirm-vat` ne change pas son site. Reprise de
-	// l'epic (82-2b, 82-3b) : 4586 + 48 = **4634**, relevé par la garde.
-	sitesTotal: 4634,
+	// l'epic (82-2b, 82-3b) : 4586 + 48 = **4634**, relevé par la garde. Revue de code P1 de 82-5b
+	// (M1) : **4636**, relevé par la garde (« expected 4636 to be 4634 ») — deux sites neufs,
+	// `provider-vat-proposed-input-tax-no-amount` et `-no-amount-not-offered` (`vat-proposal.ts`).
+	sitesTotal: 4636,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

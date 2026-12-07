@@ -660,46 +660,55 @@ pub fn vue_de_revue(
         category: lu.rate_category.clone(),
         role: None,
     };
+    // Impôt préalable calculé proposé (C-82-5-22, C-82-5-36) : le choix
+    // explicite se demande quel que soit le jugement — aussi sur
+    // `rate_missing` et `vat_account_missing`, dont la cause peut être levée
+    // entre la revue et l'acceptation (revue de code P1 de 82-5b, M1).
+    vue.explicit_choice_required = codage.confirmation_requise;
     match juge {
         Ok(j) => match j.provenance {
-            Provenance::ForeignCounterparty => vue.status = "foreign_counterparty",
-            Provenance::KindNotAutomated => vue.status = "kind_not_automated",
+            // Aucun code ne s'y écrit : rien à choisir.
+            Provenance::ForeignCounterparty => {
+                vue.status = "foreign_counterparty";
+                vue.explicit_choice_required = false;
+            }
+            Provenance::KindNotAutomated => {
+                vue.status = "kind_not_automated";
+                vue.explicit_choice_required = false;
+            }
             Provenance::None | Provenance::InputTaxNeedsConfirmation => return None,
-            Provenance::Account | Provenance::Equivalence | Provenance::Override => {
-                vue.explicit_choice_required = codage.confirmation_requise;
-                match &j.plan {
-                    PlanCodage::SansCode => return None,
-                    PlanCodage::BaseSeule { montant, .. } => {
-                        vue.base_amount = Some(format_two_decimals(*montant));
-                    }
-                    PlanCodage::BaseEtTva {
-                        base,
-                        tva,
-                        non_deductible,
-                        compte_tva,
-                        ..
-                    } => {
-                        vue.base_amount = Some(format_two_decimals(*base));
-                        vue.tax_line = j.compte_tva_id.map(|account_id| VatTaxLineView {
-                            account_id,
-                            amount: format_two_decimals(*tva),
-                            computed: true,
-                        });
-                        if *non_deductible > Decimal::ZERO {
-                            vue.non_deductible_amount = Some(format_two_decimals(*non_deductible));
-                        }
-                        vue.role = Some(compte_tva.role_du_compte().as_str());
-                    }
-                    PlanCodage::BaseEtNonDeductible {
-                        base,
-                        non_deductible,
-                        ..
-                    } => {
-                        vue.base_amount = Some(format_two_decimals(*base));
+            Provenance::Account | Provenance::Equivalence | Provenance::Override => match &j.plan {
+                PlanCodage::SansCode => return None,
+                PlanCodage::BaseSeule { montant, .. } => {
+                    vue.base_amount = Some(format_two_decimals(*montant));
+                }
+                PlanCodage::BaseEtTva {
+                    base,
+                    tva,
+                    non_deductible,
+                    compte_tva,
+                    ..
+                } => {
+                    vue.base_amount = Some(format_two_decimals(*base));
+                    vue.tax_line = j.compte_tva_id.map(|account_id| VatTaxLineView {
+                        account_id,
+                        amount: format_two_decimals(*tva),
+                        computed: true,
+                    });
+                    if *non_deductible > Decimal::ZERO {
                         vue.non_deductible_amount = Some(format_two_decimals(*non_deductible));
                     }
+                    vue.role = Some(compte_tva.role_du_compte().as_str());
                 }
-            }
+                PlanCodage::BaseEtNonDeductible {
+                    base,
+                    non_deductible,
+                    ..
+                } => {
+                    vue.base_amount = Some(format_two_decimals(*base));
+                    vue.non_deductible_amount = Some(format_two_decimals(*non_deductible));
+                }
+            },
         },
         Err(r) => match r.code {
             "VAT_RATE_MISSING_AT_DATE" => {

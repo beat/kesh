@@ -537,7 +537,9 @@ fn vue_par_statut() {
             "baseAmount": "50.00", "category": "normal", "role": "VatRecoverable",
         })
     );
-    // Taux manquant.
+    // Taux manquant : l'impôt préalable proposé exige toujours le choix
+    // explicite (revue de code P1 de 82-5b, M1 — la cause peut être levée
+    // entre la revue et l'acceptation).
     let mut t = c.clone();
     t.taux = None;
     let vue = vue_de_revue(&t, &juger_codage(&t, dec!(54.05), false)).unwrap();
@@ -546,9 +548,16 @@ fn vue_par_statut() {
         serde_json::json!({
             "status": "rate_missing", "vatCodeId": 7, "code": "C7", "label": "Code 7",
             "source": "account", "method": "effective", "category": "normal",
+            "explicitChoiceRequired": true,
         })
     );
-    // Compte de TVA manquant.
+    // Compte de TVA manquant, impôt préalable proposé : choix explicite (M1).
+    let mut mp = c.clone();
+    mp.compte_tva = Some(CompteTvaDesigne::NonDesigne);
+    let vue = vue_de_revue(&mp, &juger_codage(&mp, dec!(54.05), false)).unwrap();
+    assert_eq!(vue.status, "vat_account_missing");
+    assert!(vue.explicit_choice_required);
+    // Compte de TVA manquant, sans confirmation requise : rien à confirmer.
     let mut m = c.clone();
     m.confirmation_requise = false;
     m.compte_tva = Some(CompteTvaDesigne::NonDesigne);
@@ -556,9 +565,12 @@ fn vue_par_statut() {
     assert_eq!(vue.status, "vat_account_missing");
     assert_eq!(vue.role, Some("VatRecoverable"));
     assert!(vue.tax_line.is_none() && vue.base_amount.is_none());
-    // Devise, genre non automatisé.
+    assert!(!vue.explicit_choice_required);
+    // Devise, genre non automatisé : aucun code ne s'écrit, aucun choix
+    // demandé, même sur un impôt préalable proposé.
     let vue = vue_de_revue(&c, &juger_codage(&c, dec!(54.05), true)).unwrap();
     assert_eq!(vue.status, "foreign_counterparty");
+    assert!(!vue.explicit_choice_required);
     let k = codage(
         ChoixTva::Proposition,
         VatCodeKind::Acquisition,

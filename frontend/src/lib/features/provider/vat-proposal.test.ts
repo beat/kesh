@@ -120,6 +120,10 @@ describe('vatCodeIdToSend et vatLineForm — le tableau de l’AC-2', () => {
 		['sans choix, rate_missing', vue({ status: 'rate_missing', taxLine: undefined }), undefined, VENTE_NORMALE.id, 'proposed'],
 		['sans choix, vat_account_missing', vue({ status: 'vat_account_missing', taxLine: undefined }), undefined, VENTE_NORMALE.id, 'proposed'],
 		['sans choix, explicitChoiceRequired', ACHAT_CALCULE, undefined, null, 'proposal-unchosen'],
+		// Revue de code P1 (M1) : impôt préalable proposé à taux absent ou compte non désigné.
+		['sans choix, rate_missing + explicitChoiceRequired', { ...ACHAT_CALCULE, status: 'rate_missing', taxLine: undefined }, undefined, null, 'proposal-unchosen'],
+		['sans choix, vat_account_missing + explicitChoiceRequired', { ...ACHAT_CALCULE, status: 'vat_account_missing', taxLine: undefined }, undefined, null, 'proposal-unchosen'],
+		['code choisi, rate_missing + explicitChoiceRequired', { ...ACHAT_CALCULE, status: 'rate_missing', taxLine: undefined }, ACHAT_NORMAL.id, ACHAT_NORMAL.id, 'proposed'],
 		['« Aucune » choisie, explicitChoiceRequired', ACHAT_CALCULE, null, null, 'proposal-unchosen'],
 		['code choisi, explicitChoiceRequired', ACHAT_CALCULE, ACHAT_NORMAL.id, ACHAT_NORMAL.id, 'proposed'],
 		['sans choix, foreign_counterparty', vue({ status: 'foreign_counterparty' }), undefined, null, 'not-coded'],
@@ -195,6 +199,13 @@ describe('vatChoiceOffered', () => {
 		expect(
 			vatChoiceOffered({ ...base, vat: undefined, codes: JEU.map((c) => ({ ...c, active: false })) }),
 		).toBe(false);
+	});
+
+	// Revue de code P1 (L4) : jugé sur la liste du sélecteur, non sur la liste lue.
+	it('sans vat, aucun code actif offrable (acquisition, correction, autre juridiction) : non offert', () => {
+		const nonOffrables = [ACQUISITION, CORRECTION, { ...VENTE_NORMALE, jurisdiction: 'DE' }];
+		expect(vatChoiceOffered({ ...base, vat: undefined, codes: nonOffrables })).toBe(false);
+		expect(vatChoiceOffered({ ...base, vat: undefined, codes: [...nonOffrables, HORS_CHAMP] })).toBe(true);
 	});
 
 	it('sans vat, contrepartie en devise : jamais ; compte absent de la liste : offert', () => {
@@ -318,6 +329,32 @@ describe('vatLineText — ce que la ligne dit', () => {
 			const codes = JEU.map((c) => (c.id === ACHAT_NORMAL.id ? etranger : c));
 			const r = vatLineText(achat({ codes, selectorCodes: selectorCodes(codes, ACHAT_CALCULE) }));
 			expect(tout(r)).not.toContain('choisissez ce code');
+		});
+
+		// Revue de code P1 (M1) : aucun montant calculé — la ligne ne dit pas « TVA déductible  CHF ».
+		it('rate_missing ou vat_account_missing : « Proposé » sans montant, avis du statut puis avis de l’impôt préalable', () => {
+			for (const [over, avis] of [
+				[{ status: 'rate_missing', taxLine: undefined, category: 'normal' }, 'Aucun taux à cette date'],
+				[{ status: 'vat_account_missing', taxLine: undefined }, 'Aucun compte d’impôt préalable utilisable'],
+			] as const) {
+				const v = { ...ACHAT_CALCULE, ...over } as VatProposalView;
+				const r = vatLineText(achat({ vat: v, selectorCodes: selectorCodes(JEU, v) }));
+				expect(r.lines[0]).toContain('Proposé :');
+				expect(r.lines[0]).toContain('choisissez ce code pour l’écrire');
+				expect(r.lines[0]).not.toMatch(/déductible\s+CHF/);
+				expect(r.notices[0]).toContain(avis);
+				expect(r.notices[1]).toContain('elle n’est écrite que si vous choisissez ce code');
+			}
+		});
+
+		// Revue de code P1 (L1) : liste des codes en vol — ni « non offert », ni « TVA : nom (CODE) ».
+		it('liste en vol : le code n’est pas dit absent', () => {
+			const r = vatLineText(achat({ codes: [], selectorCodes: [], codesPending: true }));
+			expect(tout(r)).not.toContain('n’est pas offert');
+			expect(tout(r)).not.toContain('rechargez');
+			const c = vatLineText(ctx({ codes: [], selectorCodes: [], codesPending: true }));
+			expect(tout(c)).not.toContain('TVA :');
+			expect(tout(c)).toContain('dont TVA 8.10 CHF');
 		});
 
 		it('le code choisi : « dont TVA déductible … à comparer à la pièce », sans « n’est écrite que si »', () => {

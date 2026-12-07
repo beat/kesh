@@ -13,7 +13,9 @@
  *
  * Montage par l'API dans chaque cas (base partagée, `workers: 1`) : jeu suisse, comptes de rôle de
  * TVA désignés dans les réglages de facturation (rétablis ensuite), inscription et année 2026 en
- * méthode effective (retirées ensuite), comptes neufs à numéro unique portant le défaut. **Aucun
+ * méthode effective (retirées ensuite), comptes neufs à numéro unique portant le défaut ; le
+ * rapprochement accepté est annulé au nettoyage (contre-passation, avant le retrait de
+ * l'inscription). **Aucun
  * nom de code écrit en dur** : codes retrouvés par `GET /vat-codes?date=` (genre, catégorie,
  * chiffre). Chaque nettoyage a son `try` ; l'erreur du parcours n'est jamais masquée.
  *
@@ -258,6 +260,17 @@ async function supprimerRegle(ctx: APIRequestContext, ruleId: number | null): Pr
 	if (!res.ok()) throw new Error(`suppression de la règle : statut ${res.status()}`);
 }
 
+/**
+ * Annule le rapprochement d'une transaction acceptée (contre-passation, revue de code P1, L8) : les
+ * écritures 2026 codées ne restent pas seules sur la base partagée — la contre-passation les
+ * annule pour toute spec ultérieure qui lirait un décompte de 2026. `null` : rien d'accepté.
+ */
+async function annulerRapprochement(ctx: APIRequestContext, txId: number | null): Promise<void> {
+	if (txId === null) return;
+	const res = await ctx.post(`/api/v1/reconciliation/transactions/${txId}/cancel`, { data: {} });
+	if (!res.ok()) throw new Error(`annulation du rapprochement : statut ${res.status()} ${await res.text()}`);
+}
+
 /** Les nettoyages, chacun dans son `try` ; un échec n'est rapporté que si le parcours a réussi. */
 async function nettoyer(etapes: [string, () => Promise<void>][], parcoursReussi: boolean): Promise<void> {
 	const echecs: string[] = [];
@@ -293,6 +306,7 @@ async function parcoursRapprochement(
 	let ruleId: number | null = null;
 	let importId: number | null = null;
 	let original: BankAccount | null = null;
+	let accepteeTx: number | null = null;
 	let reussi = false;
 	try {
 		m = await monter(ctx);
@@ -318,19 +332,21 @@ async function parcoursRapprochement(
 		expect(r.status(), await r.text()).toBe(200);
 		const corps = r.request().postDataJSON() as { proposals: { vatCodeId?: number | null }[] };
 		const res = (await r.json()) as { accepted: { journalEntryId: number }[]; failed: unknown[] };
+		if (res.accepted.length > 0) accepteeTx = imp.txId;
 		expect(res.failed).toEqual([]);
 		cas.verifier(corps, await lignesDe(ctx, res.accepted[0].journalEntryId), m);
 		reussi = true;
 	} finally {
 		await nettoyer(
 			[
+				['rapprochement', () => annulerRapprochement(ctx, accepteeTx)],
 				['règle', () => supprimerRegle(ctx, ruleId)],
 				[
 					'import',
 					async () => {
 						if (importId === null) return;
 						const res = await ctx.delete(`/api/v1/bank-imports/${importId}`);
-						// 409 attendu après une acceptation : l'import porte une transaction rapprochée.
+						// 409 toléré : l'import peut garder la trace d'une transaction rapprochée puis annulée.
 						if (res.status() !== 409 && !res.ok()) throw new Error(`statut ${res.status()}`);
 					},
 				],
@@ -416,6 +432,7 @@ test('(3) revue PayPal CHF : achat, code choisi au sélecteur — base codée et
 	const ctx = await authedApiContext(page);
 	let m: Montage | null = null;
 	let ruleId: number | null = null;
+	let accepteeTx: number | null = null;
 	let reussi = false;
 	try {
 		m = await monter(ctx);
@@ -461,6 +478,7 @@ test('(3) revue PayPal CHF : achat, code choisi au sélecteur — base codée et
 		const corps = r.request().postDataJSON() as { proposals: { type: string; vatCodeId?: number | null }[] };
 		expect(corps.proposals).toEqual([expect.objectContaining({ type: 'rule', vatCodeId: m.achat.id })]);
 		const res = (await r.json()) as { accepted: { journalEntryIds: number[] }[]; failed: unknown[] };
+		if (res.accepted.length > 0) accepteeTx = txId;
 		expect(res.failed).toEqual([]);
 		const lignes = await lignesDe(ctx, res.accepted[0].journalEntryIds[0]);
 		const codees = lignes.filter((l) => l.vat?.codeId === m!.achat.id);
@@ -472,6 +490,7 @@ test('(3) revue PayPal CHF : achat, code choisi au sélecteur — base codée et
 	} finally {
 		await nettoyer(
 			[
+				['rapprochement', () => annulerRapprochement(ctx, accepteeTx)],
 				['règle', () => supprimerRegle(ctx, ruleId)],
 				['état TVA', () => demonter(ctx)],
 				['contexte', () => disposeContextSafe(ctx)],

@@ -158,9 +158,11 @@ export function vatChoiceOffered(p: {
 		return p.codes.length > 0 && showVatCodeField({ carriesCode: true, hasActiveCode: true, registration: p.registration });
 	}
 	if (p.counterparty !== undefined && isForeignCurrencyAccount(p.counterparty)) return false;
+	// Jugé sur la liste du sélecteur, non sur la liste lue (revue de code P1, L4) : une liste dont
+	// aucun code actif n'est offrable n'ouvre pas un sélecteur réduit à « Aucune ».
 	return showVatCodeField({
 		carriesCode: false,
-		hasActiveCode: p.codes.some((c) => c.active),
+		hasActiveCode: selectorCodes(p.codes, undefined).some((c) => c.active),
 		registration: p.registration,
 	});
 }
@@ -180,6 +182,12 @@ export interface VatLineContext {
 	codes: readonly VatCodeResponse[];
 	/** La liste passée au sélecteur (`selectorCodes`) : un code proposé absent n'est pas offert. */
 	selectorCodes: readonly VatCodeResponse[];
+	/**
+	 * La liste des codes est encore en vol (revue de code P1, L1) : rien n'est dit de l'absence du
+	 * code proposé (ni « TVA : nom (CODE) », ni « ce code n'est pas offert ») tant qu'elle n'est
+	 * pas lue. Absent : lue (ou lecture en échec, `[]`).
+	 */
+	codesPending?: boolean;
 	accounts: readonly AccountResponse[];
 	/** La devise de la transaction : hors CHF, un `fee` ou une `rule` est pris au cours du mois. */
 	transactionCurrency: string;
@@ -273,25 +281,45 @@ export function vatLineText(ctx: VatLineContext): VatLineTexts {
 			: [];
 	const montant = v.taxLine ? chf(v.taxLine.amount) : '';
 
+	// Liste en vol : le code n'est pas dit absent (L1) ; il le sera, ou sera offert, à son arrivée.
+	const nonOffert = !offert && ctx.codesPending !== true;
+
 	if (forme === 'proposal-unchosen') {
 		const libelle = offert ? libelleOption(offert, ctx.locale) : nomDuCodeAbsent(v);
+		// Taux absent ou compte de TVA non désigné (revue de code P1, M1) : aucun montant n'est
+		// calculé, la ligne ne le dit pas, et l'avis du statut précède celui de l'impôt préalable.
+		const avis = avisDuStatut(v);
+		let ligne: string;
+		if (v.taxLine) {
+			ligne = nonOffert
+				? i18nMsg(
+						'provider-vat-proposed-input-tax-not-offered',
+						'Proposé : { $code }, TVA déductible { $amount } CHF calculée du montant payé — à comparer à la pièce',
+						{ code: libelle, amount: montant },
+					)
+				: i18nMsg(
+						'provider-vat-proposed-input-tax',
+						'Proposé : { $code }, TVA déductible { $amount } CHF calculée du montant payé — à comparer à la pièce ; choisissez ce code pour l’écrire',
+						{ code: libelle, amount: montant },
+					);
+		} else {
+			ligne = nonOffert
+				? i18nMsg(
+						'provider-vat-proposed-input-tax-no-amount-not-offered',
+						'Proposé : { $code }, TVA déductible calculée du montant payé — à comparer à la pièce',
+						{ code: libelle },
+					)
+				: i18nMsg(
+						'provider-vat-proposed-input-tax-no-amount',
+						'Proposé : { $code }, TVA déductible calculée du montant payé — à comparer à la pièce ; choisissez ce code pour l’écrire',
+						{ code: libelle },
+					);
+		}
 		return {
-			lines: [
-				offert
-					? i18nMsg(
-							'provider-vat-proposed-input-tax',
-							'Proposé : { $code }, TVA déductible { $amount } CHF calculée du montant payé — à comparer à la pièce ; choisissez ce code pour l’écrire',
-							{ code: libelle, amount: montant },
-						)
-					: i18nMsg(
-							'provider-vat-proposed-input-tax-not-offered',
-							'Proposé : { $code }, TVA déductible { $amount } CHF calculée du montant payé — à comparer à la pièce',
-							{ code: libelle, amount: montant },
-						),
-				...auCoursDuMois,
-			],
+			lines: [ligne, ...(v.taxLine ? auCoursDuMois : [])],
 			notices: [
-				offert
+				...(avis === null ? [] : [avis]),
+				!nonOffert
 					? i18nMsg(
 							'provider-vat-input-tax-notice',
 							'TVA déductible calculée du montant payé — à comparer à la pièce : elle n’est écrite que si vous choisissez ce code.',
@@ -305,7 +333,7 @@ export function vatLineText(ctx: VatLineContext): VatLineTexts {
 	}
 
 	const lines: string[] = [];
-	if (!offert) lines.push(i18nMsg('provider-vat-code-absent', 'TVA : { $name } ({ $code })', { name: codeLabel({ label: v.label }), code: v.code }));
+	if (nonOffert) lines.push(i18nMsg('provider-vat-code-absent', 'TVA : { $name } ({ $code })', { name: codeLabel({ label: v.label }), code: v.code }));
 	const notices: string[] = [];
 	const avis = avisDuStatut(v);
 	if (avis !== null) notices.push(avis);

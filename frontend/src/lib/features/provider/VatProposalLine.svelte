@@ -41,6 +41,8 @@
 		vat?: VatProposalView;
 		/** La liste des codes lue (`GET /vat-codes`, sans date) ; `[]` : lecture en échec. */
 		codes: readonly VatCodeResponse[];
+		/** La liste des codes est encore en vol : rien n'est dit de l'absence du code proposé. */
+		codesPending?: boolean;
 		/**
 		 * Les comptes du plan chargés par la page (compte de TVA, compte de contrepartie).
 		 * fx-filtre-comptes : exempté — liste de lecture, jamais offerte au choix : le compte en
@@ -68,6 +70,7 @@
 		kind,
 		vat = undefined,
 		codes,
+		codesPending = false,
 		accounts,
 		counterpartyAccountId,
 		registration,
@@ -92,6 +95,7 @@
 			choice,
 			codes,
 			selectorCodes: offerts,
+			codesPending,
 			accounts,
 			transactionCurrency,
 			locale: i18nLocale(),

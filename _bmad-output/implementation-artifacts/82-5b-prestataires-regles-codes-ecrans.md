@@ -1092,3 +1092,46 @@ Registres : `epic-82-choix-autonomes.md`, `sprint-status.yaml`, cette fiche.
   (`VatAcceptWarnings`), phrase d'annulation réécrite (quatre locales, repli, tests, E2E, deux manuels), manuel FR
   (« Le code TVA à l'acceptation »), 48 clés i18n, E2E réels et simulés, quatorze captures. Choix C-82-5b-1 à
   C-82-5b-8. Gates au Dev Agent Record. Statut : `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A : Blind Hunter, Edge Case Hunter, Acceptance Auditor ;
+  rapport hors dépôt). Décompte : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW**. Prémisses relues au code avant correction.
+  - **M1 corrigé à la source, côté serveur** — prémisse confirmée : `vue_de_revue` ne posait
+    `explicit_choice_required = codage.confirmation_requise` que dans la branche `Ok(j)`
+    (`contrepartie_tva.rs:669` avant correction), alors que `completer_codage` pose `confirmation_requise` avant le
+    contrôle du taux et du compte (`:357-367`) ; la branche `Err(r)` (`rate_missing`, `vat_account_missing`) gardait
+    `false`, et l'écran envoyait alors le code proposé (`vat-proposal.ts:79-80`). Correction : l'affectation est faite
+    avant le `match` sur le jugement, et remise à `false` sur `foreign_counterparty` et `kind_not_automated` (aucun code
+    ne s'y écrit, un code renvoyé y serait refusé). Test serveur `vue_par_statut` : `rate_missing` attendu avec
+    `"explicitChoiceRequired": true` (le JSON exact rougit sans la correction), `vat_account_missing` d'un impôt préalable
+    proposé (vrai), sans confirmation requise (faux), `foreign_counterparty` (faux). Écran : sans montant calculé, la
+    ligne « Proposé » disait « TVA déductible  CHF » — deux clés neuves (`provider-vat-proposed-input-tax-no-amount`,
+    `-no-amount-not-offered`, quatre locales), et l'avis du statut (taux absent, compte non désigné) précède celui de
+    l'impôt préalable. Tests Vitest : table de l'AC-2 (trois cas : corps `null`, forme `proposal-unchosen` ; code choisi →
+    `proposed`), textes, et composant (« Aucune » présélectionnée sur les deux statuts, aucun montant vide). Doc :
+    `VatProposalView` (`provider_review.rs`), type `VatProposalView` de l'écran, `docs/api-external.md` (`explicitChoiceRequired`
+    décrit, statuts compris), manuel (§ « L'impôt préalable d'un achat » : une phrase pour le taux absent et le compte non
+    désigné).
+  - **LOW du périmètre, corrigés en un lot** : (L1) liste des codes en vol — prop `codesPending` (vraie tant que la
+    première lecture des codes et inscriptions n'est pas arrivée, `vatRegistrations === 'pending'`, les deux étant posées
+    ensemble) : ni « TVA : nom (CODE) », ni « ce code n'est pas offert ; rechargez la revue » ; (L2) manuel, § « D'où vient
+    le code » : le sélecteur offert sans code proposé (société inscrite, contrepartie non tenue en devise, « Aucune »
+    présélectionnée) et le filtre de méthode limité au cas d'un code proposé ; (L3) libellé de `VAT_CODE_NOT_REGISTERED`
+    élargi au code de vente non imposable (repli et quatre locales) ; (L4) offre du choix sans `vat` jugée sur
+    `selectorCodes`, test des codes non offrables ; (L5) `taxLine.computed` typé `true` (le serveur ne rend que des lignes
+    calculées, `docs/api-external.md`), ce qui fonde la mention « calculée du montant payé » — un `computed` variable
+    changerait le type et le texte ; un test du rapprochement aligné (`true as const`) ; (L8) E2E
+    `reconciliation-vat-rule.spec.ts` : le rapprochement accepté est annulé au nettoyage
+    (`POST …/reconciliation/transactions/{id}/cancel`, avant le retrait de l'inscription), aux cas du rapprochement et
+    de PayPal.
+  - **Renvoyé en issue** (texte proposé à l'orchestrateur, aucune issue ouverte ici) : L6, exemption
+    `fx-filtre-comptes` de portée fichier (`fx-account-filter-inventory.test.ts`). **Déjà au registre** : L7
+    (C-82-5b-8). **Rejeté** : aucun.
+  - Symptômes grepés : `explicitChoiceRequired` / `explicit_choice_required` (code, tests, `docs/`), la phrase de
+    `VAT_CODE_NOT_REGISTERED` dans les quatre locales et le repli, « rechargez la revue » et « n'est pas offert » dans le
+    manuel FR, `computed: boolean` (aucune autre occurrence). Compteur : `sitesTotal` **4634 → 4636**, relevé par la
+    garde (deux sites neufs).
+  - Gates réellement passés, au code de ce commit : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets
+    -D warnings` vert ; nextest **complète** (place 2, base remise à zéro) **8089 exécutés, 8089 passés, 21 ignorés** ;
+    `front.sh` : check 0 erreur (31 avertissements, existants), `lint-i18n-ownership` vert, Vitest **7766 / 7766**
+    (430 fichiers), build vert (un premier passage avait rougi sur `sitesTotal`, corrigé puis rejoué) ; E2E partiel
+    (port 3828) `provider-vat-review`, `reconciliation-vat-rule`, `reconciliation-cancel` : **12 passés**, aucun
+    nettoyage incomplet.

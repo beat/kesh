@@ -256,6 +256,9 @@
 	// absente = aucun choix, `null` = « Aucune »), remis à zéro à chaque relecture.
 	let vatCodes = $state<VatCodeResponse[]>([]);
 	let vatRegistrations = $state<VatRegistrationsRead>('pending');
+	// Codes et inscriptions arrivent ensemble : tant que la première lecture est en vol, la ligne
+	// ne dit rien de l'absence du code proposé (revue de code P1, L1).
+	const vatCodesPending = $derived(vatRegistrations === 'pending');
 	const vatChoices = new SvelteMap<string, number | null>();
 
 	// Acceptation
@@ -677,6 +680,7 @@
 											kind={p.type}
 											vat={p.vat}
 											codes={vatCodes}
+											codesPending={vatCodesPending}
 											{accounts}
 											counterpartyAccountId={counterpartyAccountOf(p as Parameters<typeof counterpartyAccountOf>[0])}
 											registration={registrationAt(vatRegistrations, p.transaction.date)}

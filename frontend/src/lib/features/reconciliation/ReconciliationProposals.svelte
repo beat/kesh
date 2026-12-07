@@ -159,6 +159,9 @@
 	// rechargement ; (AC-4) les avertissements des règles acceptées du dernier lot.
 	let vatCodes = $state<VatCodeResponse[]>([]);
 	let vatRegistrations = $state<VatRegistrationsRead>('pending');
+	// Codes et inscriptions arrivent ensemble : tant que la première lecture est en vol, la ligne
+	// ne dit rien de l'absence du code proposé (revue de code P1, L1).
+	const vatCodesPending = $derived(vatRegistrations === 'pending');
 	const vatChoices = new SvelteMap<string, number | null>();
 	let acceptedWarnings = $state<{ warning: VatEntryWarning; journalEntryId: number | null }[]>([]);
 
@@ -901,6 +904,7 @@
 										kind="rule"
 										vat={p.candidates[0].vat}
 										codes={vatCodes}
+										codesPending={vatCodesPending}
 										{accounts}
 										counterpartyAccountId={p.candidates[0].counterpartyAccountId}
 										registration={registrationAt(vatRegistrations, p.transaction.valueDate ?? p.transaction.bookingDate)}

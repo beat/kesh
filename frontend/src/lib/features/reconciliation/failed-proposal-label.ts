@@ -699,7 +699,7 @@ export function failedProposalLabel(
 		case 'VAT_CODE_NOT_REGISTERED':
 			return i18nMsg(
 				'reconciliation-failed-vat-code-not-registered',
-				'La société n’est pas assujettie à la TVA à cette date, ou l’année n’est pas réglée dans Paramètres → TVA : choisissez un code hors champ, ou « Aucune ».'
+				'La société n’est pas assujettie à la TVA à cette date, ou l’année n’est pas réglée dans Paramètres → TVA : choisissez un code hors champ ou de vente non imposable, ou « Aucune ».'
 			);
 		case 'VAT_CODE_NOT_VALID_FOR_METHOD':
 			return i18nMsg(

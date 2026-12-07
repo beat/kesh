@@ -67,9 +67,16 @@ export interface VatProposalView {
 	source?: 'account' | 'equivalence';
 	/** Méthode de l'année ; absente hors assujettissement (année non réglée comprise). */
 	method?: 'effective' | 'net_tax_rate' | 'flat_rate';
-	/** La ligne de TVA du plan, **calculée** du montant payé (`computed`). */
-	taxLine?: { accountId: number; amount: string; computed: boolean };
-	/** Ligne d'impôt préalable écrite seulement sur un `vatCodeId` explicite (C-82-5-22). */
+	/**
+	 * La ligne de TVA du plan, **calculée** du montant payé : le serveur ne rend que `computed: true`
+	 * (`docs/api-external.md`), d'où le littéral, qui fonde la mention « calculée du montant payé »
+	 * de la ligne (revue de code P1, L5). Une ligne lue d'une pièce changerait ce type et ce texte.
+	 */
+	taxLine?: { accountId: number; amount: string; computed: true };
+	/**
+	 * Ligne d'impôt préalable écrite seulement sur un `vatCodeId` explicite (C-82-5-22) ; posé
+	 * aussi sur `rate_missing` et `vat_account_missing` d'un impôt préalable proposé.
+	 */
 	explicitChoiceRequired?: boolean;
 	nonDeductibleAmount?: string;
 	baseAmount?: string;
