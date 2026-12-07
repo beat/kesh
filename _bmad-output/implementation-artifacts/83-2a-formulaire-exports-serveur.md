@@ -1,6 +1,6 @@
 # Story 83-2a — Le formulaire : exports PDF et CSV (serveur)
 
-Status: review
+Status: done
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
 autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, non développée). Lignes citées : ce commit.
@@ -660,3 +660,9 @@ Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-83/e832a/` (`report-t1`, `
   `cargo fmt --all -- --check` vert ; clippy du workspace (`-D warnings`) vert ; nextest ciblée
   `binary(vat_form_export_e2e)` : 7 passés, 1 ignoré (aucun fichier de `kesh-db` touché ; ni gate frontend, ni E2E
   Playwright : aucun écran touché). Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2a-review-p1.md`.
+
+- **Clôture de la revue** (orchestrateur, 2026-12-07) : revue de code P1 complète 0/0/0/10 ; lot des LOW du périmètre
+  (`a86b9bad1`, tests et guide d'API seulement, aucune ligne de production) ; trois LOW hors périmètre proposés en
+  issues (catégorie au CSV, cp1252 des libellés dynamiques, `span.enter()` des exports). Gate final : nextest complète
+  7906/7906 à `bb46a542d` (dernier commit de code de production), clippy vert et `vat_form_export_e2e` 7/7 à
+  `a86b9bad1`, front.sh vert à `bb46a542d`. Statut : done.
