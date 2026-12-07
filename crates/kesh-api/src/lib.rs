@@ -1380,6 +1380,12 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-periods/{year}/{period}/form",
             get(routes::vat_periods::get_vat_period_form),
         )
+        // Story 83-2a : les exports du formulaire (PDF dans la langue de la
+        // comptabilité, CSV des lignes comptées) ; tout rôle, clés d'API comprises.
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/form/export",
+            get(routes::vat_periods::export_vat_period_form),
+        )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
         .route(

@@ -35,6 +35,7 @@
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -3015,10 +3016,14 @@ const G25_DOCUMENTS: [&str; 5] = [
 ];
 
 /// Les sources Rust dont les seuls **littéraux de chaîne** sont lus (hors modules de
-/// test) : messages de refus de `/api/v1/projects`, libellés du PDF des rapports.
-const G25_SOURCES_RUST: [&str; 2] = [
-    "crates/kesh-api/src/routes/projects.rs",
-    "crates/kesh-report/src/pdf.rs",
+/// test) : messages de refus de `/api/v1/projects`, libellés du PDF des rapports
+/// (et de son module enfant, le formulaire de TVA : Story 83-2a), chacune avec le
+/// nombre de littéraux au-dessus duquel elle n'est pas lue à vide (le module du
+/// formulaire n'écrit aucun libellé : ses littéraux sont des gabarits de format).
+const G25_SOURCES_RUST: [(&str, usize); 3] = [
+    ("crates/kesh-api/src/routes/projects.rs", 10),
+    ("crates/kesh-report/src/pdf.rs", 10),
+    ("crates/kesh-report/src/pdf/vat_form.rs", 3),
 ];
 
 /// Une exception de G25 : un « projet » au sens courant, **par extrait de texte** (comparé
@@ -3483,11 +3488,11 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
     }
 
     // 3. Littéraux de chaîne des deux sources Rust, hors modules de test.
-    for chemin in G25_SOURCES_RUST {
+    for (chemin, plancher) in G25_SOURCES_RUST {
         let source = sans_modules_de_test(&lire(chemin));
         let litteraux = litteraux_de_chaine(&source);
         assert!(
-            litteraux.len() > 10,
+            litteraux.len() > plancher,
             "G25 — {chemin} : littéraux lus à vide"
         );
         for (n, t) in litteraux {
@@ -5240,6 +5245,87 @@ fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
     assert!(
         ecarts.is_empty(),
         "G32 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G33 — les libellés du formulaire de décompte de la TVA, côté catalogue
+// (Story 83-2a, AC-8 ; 83-2b l'étend à la table de l'écran, (e) et (f))
+// ---------------------------------------------------------------------------
+
+/// **G33** (a) à (d) — voir le tableau d'en-tête. Les listes viennent du code
+/// (`CHIFFRES_DU_FORMULAIRE`, `CHIFFRES_COUVERTS` lu tel quel, les deux totaux de
+/// `kesh-report`, `VatPeriodicity::ALL`, `CodeAvertissementFormulaire::ALL`),
+/// jamais d'un nombre écrit ici ; assertion positive adossée (listes non vides,
+/// catalogues lus).
+#[test]
+fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
+    use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
+    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+    use kesh_core::accounting::vat_form::{CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire};
+    use kesh_core::accounting::vat_settings::VatPeriodicity;
+    use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
+    use std::collections::BTreeSet;
+
+    assert!(!CHIFFRES_DU_FORMULAIRE.is_empty() && !CHIFFRES_COUVERTS.is_empty());
+    assert!(!CodeAvertissementFormulaire::ALL.is_empty());
+
+    // (a) et (b) : les clés attendues, et les clés `vat-form-box-` qu'elles nomment.
+    let mut sans_variable: Vec<String> = Vec::new();
+    let mut boites_attendues: BTreeSet<String> = BTreeSet::new();
+    for c in CHIFFRES_DU_FORMULAIRE {
+        if CHIFFRES_COUVERTS.contains(&c) {
+            sans_variable.push(format!("vat-codes-box-{c}"));
+        } else {
+            boites_attendues.insert(format!("vat-form-box-{c}"));
+        }
+    }
+    for total in [CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
+        boites_attendues.insert(format!("vat-form-box-{total}"));
+    }
+    sans_variable.extend(boites_attendues.iter().cloned());
+    let periodes: Vec<String> = VatPeriodicity::ALL
+        .iter()
+        .map(|p| format!("vat-form-period-{}", p.as_str().replace('_', "-")))
+        .collect();
+    // (c) : les titres d'avertissement, sans variable.
+    let titres: BTreeSet<String> = CodeAvertissementFormulaire::ALL
+        .iter()
+        .map(|c| cle_du_titre_d_avertissement(c.as_str()))
+        .collect();
+    assert_eq!(titres.len(), CodeAvertissementFormulaire::ALL.len());
+
+    let mut ecarts = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        for cle in sans_variable.iter().chain(&titres) {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) if !variables_fluent(v).is_empty() => {
+                    ecarts.push(format!("{locale} : {cle} porte une variable"))
+                }
+                Some(_) => {}
+            }
+        }
+        for cle in &periodes {
+            if !cat.contains_key(cle) {
+                ecarts.push(format!("{locale} : clé {cle} absente"));
+            }
+        }
+        // (d) : aucune clé orpheline, dans les deux familles.
+        for cle in cat.keys() {
+            if cle.starts_with("vat-form-box-") && !boites_attendues.contains(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+            if cle.starts_with("vat-form-warning-") && !titres.contains(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G33 — écarts :\n  - {}",
         ecarts.join("\n  - ")
     );
 }

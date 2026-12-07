@@ -5345,3 +5345,46 @@ error-vat-form-unavailable-not-registered = Aucun jour de cette période n’est
 error-vat-form-unavailable-method-not-served = Le formulaire de décompte n’est servi qu’en méthode effective : la méthode réglée pour cette année n’est pas encore prise en charge.
 error-vat-form-unavailable-consideration-not-served = Le formulaire de décompte n’est servi que selon les contre-prestations convenues : le décompte selon les contre-prestations reçues n’est pas encore pris en charge.
 error-vat-period-not-found = Cette période de TVA n’existe pas pour la périodicité de l’année.
+
+## Story 83-2a (Epic 83) — le formulaire de décompte de la TVA : PDF et nom des fichiers
+## exportés (le PDF est dans la langue de la comptabilité ; l’écran de 83-2b emploie les
+## mêmes clés). Titres d’avertissement sans variable : `vat-form-warning-<suffixe>`.
+vat-form-filename = decompte-tva
+vat-form-filename-provisional = provisoire
+vat-form-pdf-title = Décompte TVA — méthode effective
+vat-form-pdf-not-fileable = Ce décompte laisse des lignes non comptées : à corriger avant le dépôt.
+vat-form-provisional = Provisoire — la période n’est pas terminée
+vat-form-period-label = Période
+vat-form-section-turnover = I. Chiffre d’affaires
+vat-form-section-tax = II. Calcul de l’impôt
+vat-form-section-other = III. Autres flux de fonds
+vat-form-column-box = Chiffre
+vat-form-column-rate = Taux
+vat-form-column-base = Prestations
+vat-form-column-tax = Impôt
+vat-form-column-amount = Montant
+vat-form-box-200 = Total des contre-prestations convenues
+vat-form-box-289 = Total des déductions
+vat-form-box-299 = Chiffre d’affaires imposable
+vat-form-box-399 = Total de l’impôt dû
+vat-form-box-479 = Total de l’impôt préalable
+vat-form-box-500 = Montant à payer
+vat-form-box-510 = Avoir de l’assujetti
+vat-form-supply-rate = Prestations imposables — { $category }
+vat-form-acquisition-rate = Impôt sur les acquisitions — { $category }
+vat-form-acquisition-total = Ligne unique du chiffre, telle que le portail la reçoit
+vat-form-acquisition-mixed-rates = taux différents réunis
+vat-form-payable-rounded = Solde arrondi à 5 centimes
+vat-form-period-monthly = Mois { $number } de { $year }
+vat-form-period-quarterly = Trimestre { $number } de { $year }
+vat-form-period-half-yearly = Semestre { $number } de { $year }
+vat-form-period-yearly = Année { $year }
+vat-form-warnings-count = Avertissements bloquants : { $blocking } ; autres : { $other }
+vat-form-uid = Numéro TVA
+vat-form-established-on = Établi le
+vat-form-warning-foreign-line-ignored = Ligne d’une autre juridiction, non comptée
+vat-form-warning-declared-base-ignored = Base déclarée non comptée (le groupe porte une ligne de base)
+vat-form-warning-box-unresolved = Chiffre du formulaire non résolu
+vat-form-warning-rate-missing-at-date = Aucun taux de la catégorie à la date de la ligne
+vat-form-warning-tax-on-untaxed-code = Ligne de TVA sur un code sans impôt
+vat-form-warning-line-outside-registration = Ligne de TVA d’un jour non inscrit au registre

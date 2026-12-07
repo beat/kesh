@@ -28,7 +28,8 @@ use kesh_core::accounting::vat_form::{
     bornes_assujetties, calculer_formulaire, est_provisoire, motif_d_indisponibilite, periode,
     periodes_de_l_annee,
 };
-use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee};
+use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee, inscription_a_la_date};
+use kesh_db::entities::VatRegistration;
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{vat_form, vat_settings};
 use kesh_db::snapshot::ReadSnapshot;
@@ -248,4 +249,129 @@ pub async fn periodes_de_l_annee_tva(
         round_payable_to_5ct: reglage.round_payable_to_5ct,
         periods,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Story 83-2a — ce que l'export (et le XML de 83-5b) lit à côté du formulaire
+// ---------------------------------------------------------------------------
+
+/// Les inscriptions **suisses** de la société (`CH`, régime `domestic` : le
+/// filtre de `vat_settings::load_for_company`), lues sans trace (C-2-19).
+/// Exige `EXIGENCES_FORMULAIRE_TVA.affichage`. L'export du PDF y choisit le
+/// numéro TVA ; le XML de 83-5b, l'UID.
+pub async fn inscriptions_suisses(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+) -> Result<Vec<VatRegistration>, AppError> {
+    acces.exiger(EXIGENCES_FORMULAIRE_TVA.affichage)?;
+    let (registrations, _) =
+        vat_settings::load_for_company(lecture.pool(), acces.company_id()).await?;
+    Ok(registrations)
+}
+
+/// Le numéro TVA de l'inscription qui couvre `date`, ou `None`. La couverture
+/// se juge par `inscription_a_la_date` (83-1a) appliquée aux vues
+/// `VatRegistration::inscription()` — aucune seconde écriture du prédicat ;
+/// deux inscriptions ne se chevauchent pas (`VAT_REGISTRATION_OVERLAP`), une
+/// seule couvre une date.
+pub fn numero_tva_a_la_date(registrations: &[VatRegistration], date: NaiveDate) -> Option<&str> {
+    let vues: Vec<Inscription> = registrations.iter().map(|r| r.inscription()).collect();
+    let couvrante = inscription_a_la_date(&vues, date)?;
+    let rang = vues.iter().position(|v| std::ptr::eq(v, couvrante))?;
+    Some(registrations[rang].vat_number.as_str())
+}
+
+/// La clé du **titre** d'un code d'avertissement du formulaire (C-2-21) :
+/// `vat-form-warning-<suffixe>`, le suffixe étant le code sans son préfixe
+/// `VAT_FORM_` ou, à défaut, `VAT_`, en minuscules, `_` → `-`
+/// (`VAT_FORM_BOX_UNRESOLVED` → `vat-form-warning-box-unresolved`,
+/// `VAT_RATE_MISSING_AT_DATE` → `vat-form-warning-rate-missing-at-date`).
+/// **Seule** écriture de la règle : le PDF, la garde G33 et le XML de 83-5b
+/// l'appellent.
+pub fn cle_du_titre_d_avertissement(code: &str) -> String {
+    let suffixe = code
+        .strip_prefix("VAT_FORM_")
+        .or_else(|| code.strip_prefix("VAT_"))
+        .unwrap_or(code);
+    format!(
+        "vat-form-warning-{}",
+        suffixe.to_lowercase().replace('_', "-")
+    )
+}
+
+#[cfg(test)]
+mod tests_83_2a {
+    use chrono::NaiveDateTime;
+    use kesh_core::accounting::vat_form::CodeAvertissementFormulaire;
+
+    use super::*;
+
+    fn inscription(id: i64, du: NaiveDate, au: Option<NaiveDate>, numero: &str) -> VatRegistration {
+        VatRegistration {
+            id,
+            company_id: 1,
+            registered_from: du,
+            registered_to: au,
+            vat_number: numero.into(),
+            version: 1,
+            created_at: NaiveDateTime::default(),
+            updated_at: NaiveDateTime::default(),
+            jurisdiction: "CH".into(),
+            scheme: "domestic".into(),
+        }
+    }
+
+    fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, j).unwrap()
+    }
+
+    #[test]
+    fn le_numero_de_l_inscription_qui_couvre_la_date() {
+        let regs = vec![
+            inscription(1, d(2020, 1, 1), Some(d(2023, 12, 31)), "CHE111111111"),
+            inscription(2, d(2024, 3, 1), None, "CHE222222222"),
+        ];
+        assert_eq!(
+            numero_tva_a_la_date(&regs, d(2023, 12, 31)),
+            Some("CHE111111111")
+        );
+        assert_eq!(
+            numero_tva_a_la_date(&regs, d(2025, 6, 30)),
+            Some("CHE222222222")
+        );
+        assert_eq!(
+            numero_tva_a_la_date(&regs, d(2024, 2, 1)),
+            None,
+            "non couverte"
+        );
+        assert_eq!(numero_tva_a_la_date(&[], d(2024, 2, 1)), None);
+    }
+
+    #[test]
+    fn la_cle_du_titre_de_chaque_code() {
+        assert_eq!(
+            cle_du_titre_d_avertissement("VAT_FORM_BOX_UNRESOLVED"),
+            "vat-form-warning-box-unresolved"
+        );
+        assert_eq!(
+            cle_du_titre_d_avertissement("VAT_RATE_MISSING_AT_DATE"),
+            "vat-form-warning-rate-missing-at-date"
+        );
+        let cles: std::collections::BTreeSet<String> = CodeAvertissementFormulaire::ALL
+            .iter()
+            .map(|c| cle_du_titre_d_avertissement(c.as_str()))
+            .collect();
+        assert_eq!(
+            cles.len(),
+            CodeAvertissementFormulaire::ALL.len(),
+            "clés distinctes"
+        );
+        for cle in &cles {
+            assert!(
+                cle.starts_with("vat-form-warning-")
+                    && cle.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+                "{cle}"
+            );
+        }
+    }
 }

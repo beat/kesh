@@ -192,9 +192,10 @@ pub const EXIGENCES_BALANCE_AGEE: ExigencesRapport = ExigencesRapport {
     },
 };
 
-/// Exigence de [`identite_societe`] : le plus bas des rôles des neuf routes
-/// d'export qu'elle sert (règle R3) ; jamais servie au MCP — le contexte PDF ne
-/// sert qu'aux exports.
+/// Exigence de [`identite_societe`] : le plus bas des rôles des dix routes
+/// d'export qu'elle sert (règle R3 ; la dixième, l'export du formulaire de
+/// décompte de la TVA, depuis la Story 83-2a) ; jamais servie au MCP — le
+/// contexte PDF ne sert qu'aux exports.
 pub const EXIGENCE_IDENTITE_SOCIETE: Exigence = Exigence {
     role_api: Role::Consultation,
     portee_mcp: None,
