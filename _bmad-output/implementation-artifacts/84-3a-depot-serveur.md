@@ -968,7 +968,7 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
   vue de lecture « ici », alors que l'étape 3 lit déjà le formulaire dans la transaction — corrigé (étape 3). Vérifié juste :
   le démêlage `NonCorrigeable` de la P4 (AC-9 étape 7, AC-14, `reason: "not_reopened"`) est cohérent avec 84-4a AC-8 (3) et
   son ajout de la validation P4, et avec `mark_filed_in_tx` (84-1, table : `NonCorrigeable` sur une correction dont la
-  version remplacée n'est pas `reopened`). Grep des valeurs : `entete_fige_de_la_societe` (sept occurrences dans la fiche,
+  version remplacée n'est pas `reopened`). Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences dans la fiche,
   toutes alignées), `jamais réécrite`, `s'ouvre`. Hors de cette fiche, à reprendre : 84-5 (l. 215, 389, 769, 1142, forme à
   trois arguments) et la table des interfaces partagées (§ A3, même forme). Statut laissé `drafted` (un MEDIUM : une P6
   ciblée est requise sur ce seul commit). Rapport : hors dépôt.
