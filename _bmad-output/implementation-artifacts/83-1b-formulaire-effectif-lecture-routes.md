@@ -1,6 +1,6 @@
 # Story 83-1b — Le formulaire effectif : la lecture et les routes
 
-Status: review
+Status: done
 
 <!-- Fiche fille, née le 2026-12-06 du découpage de la fiche 83-1 (`83-1-formulaire-effectif-calcul.md`, statut
 `split`), validée en P1 et P2 avant découpage ; décision de l'orchestrateur au registre (C-0-6). Contexte relu au code
@@ -756,3 +756,6 @@ ou e2e apparaît sur deux lignes, chacune sa part.
   commentaires seulement ; P2-3 (exigence extérieure de `formulaire_tva_et_entree` non éprouvée seule, car
   `formulaire_tva_et_entree_sur` re-exige) accepté tel quel : pas de trou, la double exigence est voulue. Trend : P1
   complète 0/0/1/7 → P2 ciblée 0/0/0/3. Gate final : voir l'entrée suivante.
+- **Gate final** (2026-12-07, à `8fd3de4d1`, après la remédiation P1 et le lot P2, commentaires seulement) : nextest
+  complète, place 1, 7874/7874, 23 ignorés ; clippy du workspace vert à `aec93dae4` ; front.sh vert à `716e0b0a5`
+  (frontend inchangé depuis). Statut : done.
