@@ -2170,6 +2170,14 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
 async fn s901_le_tri_total_ttc_suit_le_ttc_dans_la_liste_et_l_echeancier(pool: MySqlPool) {
     let s = societe(&pool).await;
     let client = poser_contact_client(&pool, s.company_id, "Client TTC SA").await;
+    // Fusion de la v0.25.0 : depuis la tva1-2a (#395), la validation contrôle les taux à la
+    // date de la facture ; les deux taux du jeu (8,10 % et 0 %) sont déclarés dès 2018,
+    // comme dans `poser_factures` — le taux n'est pas l'objet de ce tri.
+    for taux in [dec!(8.10), dec!(0)] {
+        kesh_db::test_fixtures::declare_custom_vat_rate(&pool, s.company_id, taux)
+            .await
+            .expect("taux déclaré dès 2018");
+    }
     let jours = (
         NaiveDate::from_ymd_opt(2021, 3, 1).unwrap(),
         NaiveDate::from_ymd_opt(2021, 3, 31).unwrap(),
