@@ -1,6 +1,6 @@
 # Story 82-6 : Solde de l'Epic 82 — trois avis de TVA qui disent vrai
 
-Status: ready-for-dev
+Status: review
 
 <!-- Story de solde de l'Epic 82 (fichier d'epic, § « Story de solde — plafond » : 3 issues). Fiche écrite le 2026-12-07
      par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage` à
@@ -227,14 +227,14 @@ Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax
 
 ## Tasks / Subtasks
 
-- [ ] T0 — Relire les lignes citées (Contexte, AC-5) ; écarts au Change Log.
-- [ ] T1 — AC-1 : `avisDuStatut` avec la forme ; trois textes ; tests (`vat-proposal.test.ts`, `VatProposalLine.test.ts`).
-- [ ] T2 — AC-2 : condition « sans invitation » = non offert **ou** liste en vol ; avis `-pending` ; tests.
-- [ ] T3 — AC-3 : `invoicedVatHiddenCause` (et `invoicedVatOffered` réécrite sur elle) ; avis dans `VatAssistant.svelte` ;
+- [x] T0 — Relire les lignes citées (Contexte, AC-5) ; écarts au Change Log.
+- [x] T1 — AC-1 : `avisDuStatut` avec la forme ; trois textes ; tests (`vat-proposal.test.ts`, `VatProposalLine.test.ts`).
+- [x] T2 — AC-2 : condition « sans invitation » = non offert **ou** liste en vol ; avis `-pending` ; tests.
+- [x] T3 — AC-3 : `invoicedVatHiddenCause` (et `invoicedVatOffered` réécrite sur elle) ; avis dans `VatAssistant.svelte` ;
       tests.
-- [ ] T4 — AC-4 : quatre catalogues ; `sitesTotal` recompté par la garde ; lint.
-- [ ] T5 — AC-5 : phrase et parenthèse du manuel FR (`.tex` seul).
-- [ ] T6 — AC-6 : E2E (règle simulée, avis de l'assistant si possible) ; captures ; gates ; Dev Agent Record ; ajouter
+- [x] T4 — AC-4 : quatre catalogues ; `sitesTotal` recompté par la garde ; lint.
+- [x] T5 — AC-5 : phrase et parenthèse du manuel FR (`.tex` seul).
+- [x] T6 — AC-6 : E2E (règle simulée, avis de l'assistant si possible) ; captures ; gates ; Dev Agent Record ; ajouter
       `82-6-solde.md` à la liste des fiches du registre (`epic-82-choix-autonomes.md`, § *Choix des stories*).
 
 ## Dev Notes
@@ -293,11 +293,68 @@ Aucune.
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 82 (`bmad-dev-story`, mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-82/e826/` : `vitest-rouge.log` (tests d'abord), `vitest-vert.log`,
+`i18n-keys-1.log` / `-2.log`, `cible1*.log` et `cible2-i18n.log` (nextest ciblée), `final/` (gate frontend),
+`e2e-final/` (E2E partiel), `captures/` (82-6-*.png).
 
 ### Completion Notes List
 
+- **Tests d'abord** : tests des AC-1 à AC-3 écrits avant le code ; Vitest ciblé (`vat-proposal.test.ts`,
+  `VatProposalLine.test.ts`, `vat-assistant.test.ts`, `VatAssistant.test.ts`) : **12 rouges, 159 verts (171)** avant le
+  code — tous les rouges sont les tests neufs ou étendus ; les deux tests de non-régression (vente et code choisi en
+  forme `proposed`, liste arrivée, changement de genre) passaient déjà, comme attendu. Après le code : **171/171**.
+- **AC-1** : `avisDuStatut(vat, nonChoisi)` ; en forme `proposal-unchosen`, `avisDuStatutNonChoisi` rend les trois
+  textes neufs (compte : une seule clé quel que soit `role`, commentaire citant `contrepartie_tva.rs:359`). Forme
+  `proposed` : cinq avis d'aujourd'hui, inchangés.
+- **AC-2** : lignes de `proposal-unchosen` sur `sansInvite = !offert` (clés `-not-offered` réemployées, commentaire
+  C-82-6-2) ; avis de l'impôt préalable à trois branches (offert / en vol → `provider-vat-input-tax-notice-pending` /
+  absent de la liste lue). `nonOffert` reste pour l'avis « rechargez » et la ligne « TVA : nom (CODE) » de `proposed`.
+- **AC-3** : `invoicedVatHiddenCause` (`'method'` puis `'code'`, sinon `null`) ; `invoicedVatOffered` réécrite sur elle
+  (signature et résultat inchangés, tests existants verts sans retouche) ; avis `vat-assistant-invoiced-vat-dropped`
+  (`role="status"`) à la place du champ masqué quand la valeur n'est pas vide après `trim()`. Corps envoyé inchangé.
+- **AC-4** : six clés, quatre locales (blocs sœurs) ; `sitesTotal` **4708 → 4714**, relevé par la garde (« expected
+  4714 to be 4708 ») ; `lint-i18n-ownership` vert.
+- **AC-5** : phrase et parenthèse de `ecritures-comptables.tex` ; `import-bancaire.tex:667`, `:671` relus, inchangés ;
+  aucun PDF.
+- **AC-6** : E2E — `provider-vat-review.spec.ts` gagne la règle 9 (impôt préalable proposé, non choisi, `rate_missing`,
+  `role: 'VatRecoverable'`) et un cas « liste des codes en vol » (réponse de `GET /vat-settings` retenue, C-82-6-7) ;
+  `vat-assistant.spec.ts` gagne l'avis de l'AC-3 (le jeu de démonstration offre une vente sans taux, retrouvée par
+  genre, catégorie nulle et chiffre 220, comme le cas existant). **Captures** (thème clair) :
+  `82-6-revue-achat-non-choisi-taux-absent.png`, `82-6-revue-liste-en-vol.png` (l'état a pu être tenu),
+  `82-6-assistant-tva-facturee-non-reprise.png`.
+- **Gates réellement exécutés, au dernier commit de code (`949394e8c`)** :
+  - `front.sh 6 final` : check 0 erreur (31 avertissements préexistants), lint-i18n-ownership vert, **Vitest
+    7891/7891 (435 fichiers)**, build vert.
+  - E2E partiel (`place.sh 1 e2e.sh 6 e2e-final 3833 provider-vat-review.spec.ts vat-assistant.spec.ts`) : **15
+    passés, 0 échec**.
+  - `cargo fmt --all -- --check` vert.
+  - nextest ciblée (place 1, sans le verrou lourd) : `-p kesh-api --test textes_coherents` **50/50** ;
+    `-p kesh-i18n` **38 passés, 2 échecs** sur 43 (40 lancés, arrêt au premier échec), relancé une fois : même
+    résultat (39/41). Les deux échecs — `les_prescriptions_de_reouverture_disent_l_ordre` et
+    `les_prescriptions_de_reouverture_sont_bornees` — portent sur la clé `vat-recoding-remedy-fiscal-year-closed`
+    (« Rouvrez l’exercice pour recoder cette écriture. »), écrite par 82-3c (`00c436163`), que cette story ne touche
+    pas (`git diff 02dbea5bd -- crates/kesh-i18n | grep -c vat-recoding` : 0) : **hors périmètre, préexistant sur
+    `epic/82-saisie-recodage`**, à tracer (rapport à l'orchestrateur).
+  - **Non exécutés** : `cargo clippy` du workspace (aucun Rust changé, seuls des `.ftl`) ; nextest complète (aucun
+    patch dans `crates/kesh-db/`, aucun Rust de production ; AC-6.3) ; E2E complet et gate-ci (fin d'epic).
+- **Écart de méthode** : deux assertions de `VatProposalLine.test.ts` ont été insérées par un court script Python au
+  lieu de l'outil d'édition (contenu identique à ce qu'aurait produit l'outil) ; tout le reste par l'outil d'édition.
+- Choix de développement : C-82-6-5 à C-82-6-8 (registre). Questions produit : aucune.
+
 ### File List
+
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`
+- `frontend/src/lib/features/provider/vat-proposal.ts`, `vat-proposal.test.ts`, `VatProposalLine.test.ts`
+- `frontend/src/lib/features/journal-entries/vat-assistant.ts`, `vat-assistant.test.ts`, `VatAssistant.svelte`,
+  `VatAssistant.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/provider-vat-review.spec.ts`, `frontend/tests/e2e/vat-assistant.spec.ts`
+- `_bmad-output/implementation-artifacts/epic-82-choix-autonomes.md`, `82-6-solde.md`, `sprint-status.yaml`
 
 ## Change Log
 
@@ -378,3 +435,21 @@ Aucune.
   exercés : exécution des tests et gates ; relecture des traductions par un locuteur ; existence, au jeu de
   démonstration, d'un code hors champ sans catégorie de taux ; PDF. Statut `ready-for-dev` : aucun finding au-dessus
   de LOW.
+- 2026-12-07 — **T0 (étape 0, agent de développement)** sur `02dbea5bd`. Lignes relues, sans écart :
+  `contrepartie_tva.rs:357-366` (« `UsageCodage::Ecriture => { codage.provenance =
+  Provenance::InputTaxNeedsConfirmation; return Ok(()); }` »), `:359` (« `&& compte_exige ==
+  Some(RoleCompteTva::Prealable)` »), `:367` (« `UsageCodage::Revue => codage.confirmation_requise = true` »), `:679`
+  (« `Provenance::None | Provenance::InputTaxNeedsConfirmation => return None` ») ; `vat-proposal.ts:77-81`, `:212-243`,
+  `:285` (« `const nonOffert = !offert && ctx.codesPending !== true;` ») ; `ProviderReviewPage.svelte:261` et `:683`,
+  `ReconciliationProposals.svelte:907` ; `vat-assistant.ts:139-141`, `:198-210`, `:238` (parenthèse « vente exonérée
+  ou exportée », réécrite sur `invoicedVatHiddenCause`), `:241-245` ; `VatAssistant.svelte:95`, `:178`, `:189-195`,
+  `:280`, `:528` ; `ecritures-comptables.tex:49-54` ; `import-bancaire.tex:667` (« sans ce choix, l'achat s'écrit sans
+  code. Il en va de même quand la revue signale un taux absent ou un compte d'impôt préalable non désigné ») et `:671`,
+  vrais, inchangés ; `i18n-keys.test.ts:1580` (`sitesTotal: 4708`). Traductions : vocabulaire des clés sœurs conforme
+  (« Fakturierte MWST », « Administration → Fakturierung », « IVA fatturata », « Amministrazione → Fatturazione »,
+  « Invoiced VAT », « input-VAT account ») ; aucun alignement nécessaire.
+- 2026-12-07 — **Développement** (agent de développement) : T1 à T6 ; tests d'abord (12 rouges), puis code ; gates au
+  Dev Agent Record. Commits `e5531c36f` (code, tests unitaires, catalogues), `949394e8c` (E2E, dernier commit de code),
+  `cb748cab7` (manuel, registre). Écart à la fiche : aucun sur le produit ; méthode, voir Dev Agent Record. Hors
+  périmètre relevé : deux tests de `kesh-i18n` rouges sur `vat-recoding-remedy-fiscal-year-closed` (82-3c). Statut
+  `review`.
