@@ -297,3 +297,11 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - Assistant TVA : une TVA facturée tapée avant l'arrivée d'une proposition de code sans catégorie de taux disparaît
   de l'écran sans avis (elle n'est pas envoyée ; aucune écriture faussée). Dire pourquoi le champ disparaît, ou garder
   la valeur saisie (revue de code P2 de 82-1b, L-2). P4, `bug`.
+- Revue des prestataires (82-5b, revue P2, L1) : en forme `proposal-unchosen`, l'avis de statut dit « l'acceptation
+  sera refusée » alors qu'un corps `vatCodeId: null` passe sans code ; dire que la ligne s'écrira sans TVA. P4, `bug`
+  (candidate à la story de solde 82-6).
+- Revue des prestataires (82-5b, revue P2, L3) : pendant le chargement de la liste des codes, « choisissez ce code
+  pour l'écrire » s'affiche avant que le sélecteur soit offert. P4, `bug` (candidate à la story de solde 82-6).
+- Garde `fx-filtre-comptes` : une exemption couvre tout le fichier au lieu d'une déclaration
+  (`fx-account-filter-inventory.test.ts:56-59`) ; rattacher l'exemption à la déclaration qui la suit. P3,
+  `technical-debt` (82-5b, revue P1, L6).

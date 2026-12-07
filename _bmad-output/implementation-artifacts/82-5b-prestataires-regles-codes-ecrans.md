@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: review — développement terminé le 2026-12-06 (gates de fin de story au Dev Agent Record) ; recontrôle T0 de la validation close au plafond fait (Change Log)
+Status: done
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -1135,3 +1135,12 @@ Registres : `epic-82-choix-autonomes.md`, `sprint-status.yaml`, cette fiche.
     (430 fichiers), build vert (un premier passage avait rougi sur `sitesTotal`, corrigé puis rejoué) ; E2E partiel
     (port 3828) `provider-vat-review`, `reconciliation-vat-rule`, `reconciliation-cancel` : **12 passés**, aucun
     nettoyage incomplet.
+- 2026-12-07 — **Revue de code P2** (passe complète braquée sur `21fd64164`, modèle B). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 3 LOW**. (L1) en forme `proposal-unchosen`, l'avis de statut dit « l'acceptation sera refusée »
+  alors qu'un corps `vatCodeId: null` passe sans code (texte trompeur, aucune écriture fausse) ; (L3) pendant
+  `codesPending`, « choisissez ce code pour l'écrire » s'affiche avant que le sélecteur soit offert (transitoire) :
+  **non corrigés dans la story** (le correctif toucherait l'écran et rouvrirait la boucle), confiés à la story de solde
+  82-6 (registre, issues à ouvrir). (L2) la remise à faux de `explicit_choice_required` sur `kind_not_automated`
+  n'est exercée par aucun test (cas défensif, inatteignable aujourd'hui) : noté. **Boucle de revue close** : P1
+  0/0/1/8 → P2 0/0/0/3. Gates du dernier commit de code (`21fd64164`) : nextest 8089/8089, Vitest 7766, E2E 12/12.
+  Statut : **`done`**.
