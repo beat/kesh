@@ -1,6 +1,6 @@
 # Story 84-6a : Les pièces du dépôt, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-07 en mode non
 interactif ; les choix sont écrits sous « Choix autonomes et questions produit » (C-6a-k, Q-6a-k), à reporter au
@@ -711,3 +711,5 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   (interdits par les consignes), fiches 84-2, 84-3a, 84-3b, 84-4a, 84-4b, 84-5, 84-6b. **Recontrôle à l'étape 0 du
   développement** (ligne lue : 84-6a, AC-5 et test 1, à recontrôler contre le code livré par 84-1 pour la source de
   l'horloge). Statut laissé `drafted` : un MEDIUM, remédié sans toucher la production ; passe suivante à demander.
+
+- **Clôture de la validation au plafond (orchestrateur, 2026-12-07)** — Huit passes faites ; la P8 a rendu un MEDIUM (test de la source de `uploaded_at`) remédié dans la fiche sans toucher la production. Clôture au plafond selon la règle du `CLAUDE.md` (« une validation peut se clore au plafond de huit passes sur des MEDIUM corrigés ») : **recontrôle obligatoire à l'étape 0 du développement**, ligne lue citée au Change Log — test 1 (`uploaded_at` égal à l'horloge arrêtée) et mutation 9, confrontés au code livré par 84-1 (règle des horodatages). Statut `ready-for-dev`.
