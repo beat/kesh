@@ -1,6 +1,6 @@
 # Story 84-2 : Le gel des décomptes déposés
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite le 2026-12-07 par l'agent de fiche de l'Epic 84 (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -229,14 +229,15 @@ servent l'exception de la concordance), `status = 'filed'` pour la requête par 
 exercices de la période **avant** la ligne `vat_returns` : un écrivain qui tient l'exercice de sa date attend le dépôt
 (ou le précède et le fait attendre) sans passer par la ligne du brouillon — c'est ce verrou qui sérialise création,
 `PUT` et suppression avec un dépôt. La lecture verrouillante des statuts garde trois rôles : (a) la **réouverture**
-(`filed` → `reopened`) ne prend aucun exercice : l'écrivain doit attendre sa ligne et lire `reopened` ; de même la
-**regel** d'une période par le dépôt de la concordance (`reopened` → `filed`, C-0-16 ; `lock_for_filing_in_tx` d'un
-`annual` verrouille au rang 4 toutes les versions de l'année) : l'écrivain qui lit la ligne `reopened` en partagé fait
-attendre ce dépôt, ou l'attend et lit `filed` ; (b) l'écrivain
+(`filed` → `reopened`) ne prend aucun exercice : l'écrivain doit attendre sa ligne et lire `reopened` ; la
+**regel** d'une période par le dépôt de la concordance (`reopened` → `filed`, C-0-16) en prend, elle : ce dépôt tient
+les exercices de l'année (rang 3) et, au rang 4, toutes les versions de l'année (`lock_for_filing_in_tx` d'un `annual`) ;
+la lecture verrouillante n'y ajoute qu'une défense pour une date hors de ces exercices (rôle (b)), et le test de la regel
+attend par les exercices comme par la ligne, sans distinguer les deux ; (b) l'écrivain
 dont la date tombe hors des exercices que le dépôt a verrouillés (écriture comptée datée d'un autre exercice, geste
 « attributs ») ; (c) la défense en profondeur si l'ordre de 84-1 dérivait. **Empreinte de verrous** : sous REPEATABLE
 READ la lecture parcourt, par `status IN (…)`, les entrées d'index jusqu'à `period_start <= date` et y pose des
-verrous partagés (quelques lignes par société : douze périodes par an au plus, en périodicité mensuelle, plus la concordance) ; la jointure aux lignes en pose sur
+verrous partagés (quelques lignes par société : au plus deux versions non remplacées par période — la rouverte et son brouillon rectificatif —, douze périodes par an au plus en périodicité mensuelle, plus la concordance) ; la jointure aux lignes en pose sur
 `vat_return_lines` (immuables après le dépôt) — coût accepté, écrit ici pour que la revue ne le découvre pas.
 **Attente de 84-1** : l'ordre est exercices (rang 3) **puis** lignes `vat_returns` (rang 4). La fiche 84-1 y est
 désormais alignée (`lock_for_filing_in_tx` : rangs 1 à 5) ; l'ordre inverse serait un interblocage **certain** à chaque
@@ -559,7 +560,7 @@ suisses) ; `vat-recoding.test.ts` (`causeDeRefus`, `remedeGel`) ; `i18n-keys.tes
 
 **Mutations prescrites** (chacune doit rougir au moins un test nommé au Change Log) : M1 `gels_from_facts` ignore
 `vat_returns_counting` ; M2 borne de fin exclusive (`<` au lieu de `<=`) ; M3 `update_gesture` ne rend jamais
-`VatAttributes` ; M4 le filtre de statut admet `reopened` ; M5 `lignes_codees` toujours vrai (une écriture sans code
+`VatAttributes` ; M4 le filtre de statut de la liste `filed` admet `reopened` ; M5 `lignes_codees` toujours vrai (une écriture sans code
 de la période refusée) ; M6 `lignes_codees` ignoré par la table (montants toujours permis sous `VatPeriodFiled`) ;
 M7 filtre `company_id` retiré de la lecture des faits ; M8 contrôle du taux sur la seule nouvelle fin (au lieu de
 l'intervalle entre les deux fins) ; M9 l'appel 6-bis-tva déplacé après 6-ter (le test de précédence du `PUT` rougit) ;
@@ -727,7 +728,7 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   registre, un site neuf se classe pour les deux gels à la fois.
 - **C-2-17** (validation P2) — Les lectures du gel (`filed_freeze_facts_in_tx`, `counted_line_in_rate_range_in_tx`) sont
   écrites par 84-2 dans le module de 84-1, **une** fonction de faits à trois listes (deux requêtes SQL au plus, AC-5) et un retour de la première ligne
-  comptée, comme 84-1 AC-8 et C-1-19 le disent ; la première rédaction de cette fiche les attendait de 84-1 sous
+  comptée, comme 84-1 AC-8 et C-1-19 le disent (ces deux textes écrivent « une requête » : la fonction est une, les requêtes deux, à aligner dans 84-1) ; la première rédaction de cette fiche les attendait de 84-1 sous
   d'autres noms (84-1 les a retirées depuis). Alternative écartée : trois lectures dans 84-1, plus une sans verrou ici
   (deux codes d'une même requête). Réversible avant la fusion de 84-1.
 - **C-2-18** (validation P2) — Gels de même rang : décomptes de période d'abord, concordance en dernier ; la réaffectation
@@ -845,6 +846,26 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   `reopened` ; par écriture : `counting`, omise sans écriture) — C-2-17 aligné ; la lecture `Conseil` lit aussi
   `reopened` par dates (l'exception de la concordance en a besoin à l'écran) ; C-2-12 recompté depuis AC-12 : neuf
   clés neuves (trois serveur, quatre de lots, deux d'écran) et une renommée, par locale.
+
+- **2026-12-07 — Validation P3 (ciblée sur l'harmonisation)** — passe ciblée, modèle C, une lentille : la remédiation
+  de l'harmonisation de l'epic (`5bad6c58a`) et, avant elle, celle de P2, relues contre le code (inchangé depuis la P2 :
+  `git diff --stat ddbaccc5e HEAD -- crates frontend/src` vide ; `freezes.rs:190`, `:218`, `:472`, `:503`,
+  `bank_accounts.rs:2165`, `retry_on_deadlock` `routes/journal_entries.rs:763`, `:800`, `:1251`, `:1900` relus), la table des
+  interfaces partagées, C-0-8 à C-0-16, 84-1, 84-4a et 84-5. **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW**, aucun recyclage
+  au-dessus de LOW. Noms, formes et propriétaires de la fiche conformes à la table (§ 2 et les lignes de 84-2 des
+  autres sections : `Gel::VatReturnFrozen` / `VatPeriodFiled`, `FiledVatReturn`, `ReopenedVatPeriod`,
+  `filed_freeze_facts_in_tx`, `counted_line_in_rate_range_in_tx`, codes `409` et `details`, lecture `Conseil` A8,
+  règle de la concordance C-0-16 / Q-2-5). Valeurs des symptômes grepées dans toute la fiche (`VatReturnFiled`,
+  `VAT_RETURN_FILED`, `filed_returns_`, `rang 3`, `restée rouverte`) : les occurrences restantes sont des états du code
+  lu, des renvois historiques annotés ou le rang 3 des exercices. Remédiés (LOW, dans la fiche) : (L1) empreinte de
+  verrous — « douze périodes » ignorait le brouillon rectificatif à côté de la version rouverte ; (L2) rôle (a) de la
+  lecture verrouillante — la regel par une concordance ne « prend aucun exercice » : ce dépôt tient les exercices de
+  l'année et toutes les versions, la lecture n'y ajoute qu'une défense ; (L3) C-2-17 attribuait à 84-1 « une fonction de
+  faits à trois listes, deux requêtes » alors que 84-1 écrit « une requête » ; (L4) mutation M4 précisée (liste `filed`,
+  la lecture `Conseil` lisant `reopened` par dates). À reprendre dans d'autres fiches : 84-1 AC-8 et C-1-19 (« une
+  requête » → une fonction, deux requêtes SQL au plus), ligne 84-2 de ses Dépendances (« `filed` seul » : la lecture
+  rend aussi la liste `reopened`, qui ne gèle pas). Statut : `ready-for-dev`. Rapport :
+  `kesh-gate-logs/epic-tva/epic-84/84-2-validate-p3.md` (hors dépôt).
 
 ## Dev Agent Record
 
