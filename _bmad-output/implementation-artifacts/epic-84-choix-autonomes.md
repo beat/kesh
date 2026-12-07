@@ -86,6 +86,16 @@ produit sont écrites à part, et le développement suit la proposition de la co
   déposée. Remplace le refus « sans accusé possible si le réglage a changé » de 84-3a (C-3a-6, Q-3a-4) ; la
   concordance annuelle suit la même règle (84-5 C-5-8 à revoir).
 
+- **C-0-16** (orchestrateur, impasse relevée par la validation P2 de 84-5) — **Au dépôt de la concordance annuelle,
+  les versions de l'année encore `reopened` repassent `filed`** dans la même transaction (audit : leurs corrections
+  sont déclarées par la concordance ; `reopened_at` et `reopen_reason` restent pour l'historique). La période est
+  alors regelée, comme après un rectificatif. Une erreur trouvée ensuite se corrige en la rouvrant de nouveau
+  (C-0-12) : `reopened_at > filed_at` de la concordance, donc le gel par date de la concordance ne s'applique pas à
+  elle (règle de 84-2), et son rectificatif est signalé comme pouvant recouper ce que la concordance a déclaré. Aucune
+  période ne reste donc murée. Remplace C-5-15 et C-5-16 de 84-5 sur ce point. C'est une transition `reopened →
+  filed` de plus, à déclarer dans 84-1 (transitions gardées) et à inventorier au registre des écritures sur un
+  décompte déposé (C-1-18).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
