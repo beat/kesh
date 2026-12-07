@@ -88,7 +88,7 @@ produit sont écrites à part, et le développement suit la proposition de la co
 
 - **C-0-16** (orchestrateur, impasse relevée par la validation P2 de 84-5) — **Au dépôt de la concordance annuelle,
   les versions de l'année encore `reopened` repassent `filed`** dans la même transaction (audit : leurs corrections
-  sont déclarées par la concordance ; `reopened_at` et `reopen_reason` restent pour l'historique). La période est
+  sont déclarées par la concordance ; `reopened_at` et `reopen_reason` restent jusqu'à une éventuelle réouverture suivante, qui les remplace — l'audit `vat_return.reopened` de celle-ci consigne l'instant et le motif remplacés ; annoté après la validation P4 de 84-1). La période est
   alors regelée, comme après un rectificatif. Une erreur trouvée ensuite se corrige en la rouvrant de nouveau
   (C-0-12) : `reopened_at > filed_at` de la concordance, donc le gel par date de la concordance ne s'applique pas à
   elle (règle de 84-2), et son rectificatif est signalé comme pouvant recouper ce que la concordance a déclaré. Aucune
