@@ -61,7 +61,7 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
   (`provider-vat-input-tax-notice`, `:321-326`).
 - Or le sélecteur n'est pas encore offert : `vatChoiceOffered` exige une liste lue non vide
   (`:158`, `return p.codes.length > 0 && showVatCodeField(…)`), et la liste est `[]` tant qu'elle est en vol.
-- Les deux écrans passent `codesPending` : `ProviderReviewPage.svelte:261` et `:683`, et
+- Les deux écrans passent `codesPending` : `ProviderReviewPage.svelte:683` (valeur définie à `:261`, `vatRegistrations === 'pending'`), et
   `ReconciliationProposals.svelte` (`codesPending={vatCodesPending}`, sous le candidat de règle, `:907`). Le correctif
   est donc dans `vatLineText` seul et sert les deux.
 - Le test actuel de la liste en vol (`vat-proposal.test.ts:351-358`, `VatProposalLine.test.ts:212`) ne vérifie que
@@ -103,9 +103,13 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
    avis existants sont **inchangés** (le code part, le refus est réel).
 4. **Tests qui rougissent sans le correctif** (`vat-proposal.test.ts`) : pour `ACHAT_CALCULE` (`explicitChoiceRequired`)
    en `rate_missing` avec catégorie, sans catégorie, et en `vat_account_missing` (avec `role: 'VatRecoverable'` **et**
-   avec `role` absent), sans choix : `notices[0]` ne contient pas « sera refusée », contient « s’écrit sans code TVA » ;
+   avec `role` absent), sans choix : `notices[0]` ne contient pas « sera refusée », contient « s’écrit sans code TVA » ; et,
+   code proposé **absent de la liste lue** (`selectorCodes` sans lui, `codesPending` faux), `notices[0]` est le même texte
+   neuf (la phrase « sans votre choix » reste vraie : l'achat s'écrit sans code ; l'avis « non offert » vient après) ;
    et une vente en `rate_missing` (forme `proposed`) garde « l’acceptation sera refusée » (non-régression). Le même
-   achat avec le code **choisi** (forme `proposed`) garde aussi l'avis « sera refusée ».
+   achat avec le code **choisi** (forme `proposed`) garde aussi l'avis « sera refusée ». `VatProposalLine.test.ts` : l'`it.each`
+   du taux absent et du compte non désigné d'un impôt préalable proposé (`:199-208`) vérifie en plus, sur le rendu,
+   l'absence de « sera refusée » et la présence de « s’écrit sans code TVA ».
 
 ### AC-2 — D2 : liste des codes en vol, aucune invitation à choisir
 
@@ -113,8 +117,13 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
    prend les textes **sans invitation** déjà existants (`provider-vat-proposed-input-tax-not-offered` et
    `-no-amount-not-offered`, textes neutres « Proposé : …, TVA déductible … — à comparer à la pièce »), par la **même**
    condition que le cas non offert (un seul site d'appel par clé ; aucune clé de ligne neuve).
-2. L'avis de l'impôt préalable devient un **texte neuf** `provider-vat-input-tax-notice-pending` : il dit que la TVA
-   n'est écrite que sur un code choisi et que la liste des codes se charge, sans « choisissez ce code » ni « rechargez ».
+2. L'avis de l'impôt préalable (forme `proposal-unchosen`) prend **trois états** : code offert →
+   `provider-vat-input-tax-notice` (inchangé) ; code absent **et** liste en vol → **texte neuf**
+   `provider-vat-input-tax-notice-pending`, qui dit que la TVA n'est écrite que sur un code choisi et que la liste des
+   codes se charge, sans « choisissez ce code » ni « rechargez » ; code absent de la liste **lue** →
+   `provider-vat-input-tax-notice-not-offered` (inchangé, « rechargez la revue »). La condition « sans invitation » des
+   **lignes** est `!offert` ; celle de l'avis est à trois branches — ne pas lui appliquer `!offert` seul (le texte
+   « se charge » serait faux liste lue).
 3. À l'arrivée de la liste (code offert), la ligne et l'avis redeviennent ceux d'aujourd'hui (« choisissez ce code pour
    l’écrire », « elle n’est écrite que si vous choisissez ce code ») ; code absent de la liste lue : textes « non
    offert » d'aujourd'hui.
@@ -161,8 +170,10 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
 ### AC-5 — Manuel utilisateur FR
 
 1. `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`, point « La TVA facturée » (`:49-54`) : ajouter une
-   phrase — « Une TVA facturée déjà saisie qui cesse de s'offrir (code sans taux choisi ou proposé, méthode lue non
-   effective) n'est pas envoyée ; l'assistant le dit sous le montant, et la reprend si le champ revient. »
+   phrase, après « Elle ne s'offre qu'en méthode effective … » (`:53-54`) — « Une TVA facturée déjà saisie qui cesse de
+   s'offrir (code sans taux choisi ou proposé, méthode lue non effective) n'est pas envoyée~; l'assistant le dit à la
+   place du champ, et la reprend si le champ revient. » (insécable `~;` comme le reste du fichier ; la parenthèse
+   existante « (vente exonérée ou exportée) » reste, elle vaut pour une vente)
 2. `import-bancaire.tex:667` et `:671` dit déjà vrai pour D1 et D2 : **aucun changement** (relu à la fiche ; T0 le
    relit). Seul le `.tex` change ; aucun PDF commité.
 3. Manuels DE, IT, EN : `docs/manual/{de,it,en}/` ne contiennent qu'un `README.md` à `5aef1ff9c` — rien à traduire.
@@ -182,7 +193,9 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
    `VatProposalLine.test.ts`, `vat-assistant.test.ts`, `VatAssistant.test.ts`, `i18n-keys.test.ts`) ; `front.sh 6
    final` (check, lint-i18n-ownership, test:unit, build) ; E2E partiel des deux specs touchées (`e2e.sh 6 final <port>
    provider-vat-review.spec.ts vat-assistant.spec.ts`, port donné par l'orchestrateur) ; nextest ciblée
-   `-p kesh-i18n` (catalogues touchés) sous `mem-guard.sh`. Aucun Rust de production changé : pas de nextest complète
+   `-p kesh-i18n` (catalogues touchés) **et** `-p kesh-api -E 'binary(textes_coherents)'` (cette garde lit les `.tex` du manuel
+   — `textes_coherents.rs:84-86`, `:1629` — et les catalogues : un `.tex` ou un catalogue modifié l'exige), sous
+   `mem-guard.sh`, sans le verrou lourd. Aucun Rust de production changé : pas de nextest complète
    exigée par cette story ; la gate-ci et l'E2E complet se font à la fin de l'epic. Ne déclarer que ce qui a tourné,
    avec ses chiffres.
 
@@ -194,8 +207,12 @@ sans un mot — afin de **ne pas décider sur la foi d'un texte faux**.
 | `provider-vat-rate-missing-no-category-unchosen` | Aucun taux à cette date pour ce code : sans votre choix, l’achat s’écrit sans code TVA ; ce code serait refusé tant que le taux n’est pas réglé. | Kein Satz für diesen Code an diesem Datum: Ohne Ihre Wahl wird der Einkauf ohne MWST-Code gebucht; dieser Code würde abgelehnt, solange der Satz nicht festgelegt ist. | Nessuna aliquota a questa data per questo codice: senza la vostra scelta, l’acquisto è registrato senza codice IVA; questo codice sarebbe rifiutato finché l’aliquota non è impostata. | No rate at this date for this code: without your choice, the purchase is posted without a VAT code; this code would be refused until the rate is set. |
 | `provider-vat-account-missing-recoverable-unchosen` | Aucun compte d’impôt préalable utilisable n’est désigné : sans votre choix, l’achat s’écrit sans code TVA ; ce code serait refusé tant qu’un administrateur n’a pas désigné le compte dans Administration → Facturation. | Kein verwendbares Vorsteuerkonto ist festgelegt: Ohne Ihre Wahl wird der Einkauf ohne MWST-Code gebucht; dieser Code würde abgelehnt, bis ein Administrator das Konto unter Administration → Fakturierung festgelegt hat. | Nessun conto d’imposta precedente utilizzabile è designato: senza la vostra scelta, l’acquisto è registrato senza codice IVA; questo codice sarebbe rifiutato finché un amministratore non ha designato il conto in Amministrazione → Fatturazione. | No usable input-VAT account is designated: without your choice, the purchase is posted without a VAT code; this code would be refused until an administrator designates the account in Administration → Invoicing. |
 | `provider-vat-input-tax-notice-pending` | TVA déductible calculée du montant payé — à comparer à la pièce : elle n’est écrite que sur un code choisi ; la liste des codes se charge. | Abziehbare MWST aus dem bezahlten Betrag berechnet — mit dem Beleg zu vergleichen: Sie wird nur mit einem gewählten Code gebucht; die Liste der Codes wird geladen. | IVA deducibile calcolata dall’importo pagato — da confrontare con il giustificativo: è registrata solo con un codice scelto; l’elenco dei codici si sta caricando. | Deductible VAT computed from the amount paid — to compare with the voucher: it is posted only with a chosen code; the list of codes is loading. |
-| `journal-entries-vat-assistant-invoiced-vat-dropped-code` | TVA facturée saisie non reprise : le code affiché n’a pas de taux (vente exonérée ou exportée) ; elle n’est pas envoyée. | Erfasste fakturierte MWST nicht übernommen: Der angezeigte Code hat keinen Satz (befreiter oder exportierter Verkauf); sie wird nicht gesendet. | IVA fatturata inserita non ripresa: il codice mostrato non ha aliquota (vendita esente o esportata); non è inviata. | Invoiced VAT entered not used: the code shown has no rate (exempt or exported sale); it is not sent. |
+| `journal-entries-vat-assistant-invoiced-vat-dropped-code` | TVA facturée saisie non reprise : le code affiché n’a pas de taux ; elle n’est pas envoyée. | Erfasste fakturierte MWST nicht übernommen: Der angezeigte Code hat keinen Satz; sie wird nicht gesendet. | IVA fatturata inserita non ripresa: il codice mostrato non ha aliquota; non è inviata. | Invoiced VAT entered not used: the code shown has no rate; it is not sent. |
 | `journal-entries-vat-assistant-invoiced-vat-dropped-method` | TVA facturée saisie non reprise : à cette date, la TVA n’est pas réglée en méthode effective ; elle n’est pas envoyée. | Erfasste fakturierte MWST nicht übernommen: An diesem Datum ist die MWST nicht auf die effektive Methode eingestellt; sie wird nicht gesendet. | IVA fatturata inserita non ripresa: a questa data l’IVA non è impostata sul metodo effettivo; non è inviata. | Invoiced VAT entered not used: at this date, VAT is not set to the effective method; it is not sent. |
+
+Le texte de la cause « code » ne nomme pas « vente exonérée ou exportée » : l'assistant offre aussi les codes hors champ
+(`assistantCodes`, `vat-assistant.ts:198-210`, filtre sur le seul genre opposé), sans catégorie de taux, et ce texte
+restait faux pour eux.
 
 Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax-notice*`, `provider-vat-rate-missing*`,
 `journal-entries-vat-assistant-invoiced-vat*` de chaque catalogue) : T0 aligne un terme qui diffèrerait d'une sœur
@@ -211,7 +228,8 @@ Les traductions suivent le vocabulaire des clés sœurs (`provider-vat-input-tax
       tests.
 - [ ] T4 — AC-4 : quatre catalogues ; `sitesTotal` recompté par la garde ; lint.
 - [ ] T5 — AC-5 : phrase du manuel FR (`.tex` seul).
-- [ ] T6 — AC-6 : E2E (règle simulée, avis de l'assistant si possible) ; captures ; gates ; Dev Agent Record.
+- [ ] T6 — AC-6 : E2E (règle simulée, avis de l'assistant si possible) ; captures ; gates ; Dev Agent Record ; ajouter
+      `82-6-solde.md` à la liste des fiches du registre (`epic-82-choix-autonomes.md`, § *Choix des stories*).
 
 ## Dev Notes
 
@@ -302,3 +320,21 @@ Aucune.
   Axes non exercés : traductions DE, IT, EN relues par un locuteur ; PDF du manuel (non régénéré, `.tex` seul) ;
   présence, dans le jeu de démonstration E2E, d'un code de vente sans taux (renvoyée au développement, AC-6.2). Statut `drafted` : la validation
   indépendante suit.
+- 2026-12-07 — **Validation P2** (première validation indépendante, passe complète, modèle B ; rapport hors dépôt
+  `82-6-validate-p2.md`). Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW**, origine : conception de
+  la fiche, aucun recyclage d'une remédiation de P1. (M1) la gate de l'AC-6.3 ne lançait pas `textes_coherents`
+  (`kesh-api`), qui lit le manuel `.tex` et les catalogues : ajoutée ; (M2) le texte de la cause « code » disait « vente
+  exonérée ou exportée », faux pour un code hors champ d'un achat (`assistantCodes` ne filtre que le genre opposé,
+  `vat-assistant.ts:198-210`) : parenthèse retirée dans les quatre locales, raison écrite sous § *Textes* ; (L1) l'avis
+  de l'impôt préalable de l'AC-2 est à trois états explicites (offert, en vol, absent de la liste lue), la condition
+  `!offert` des lignes ne s'applique pas à l'avis ; (L2) AC-1 : cas du code absent de la liste lue (l'avis « sans votre
+  choix » reste vrai) ajouté aux tests ; (L3) AC-1 : assertion sur le rendu (`VatProposalLine.test.ts:199-208`) ;
+  (L4) `ProviderReviewPage.svelte:261` est la définition de `vatCodesPending`, le passage est `:683` ; (L5) phrase du
+  manuel : place et insécable précisées ; (L6) la fiche `82-6-solde.md` à ajouter à la liste du registre (T6). Axes
+  exercés : les trois défauts relus au code, ligne citée (`vat-proposal.ts:77-81, 212-243, 285-333`,
+  `contrepartie_tva.rs:249-262, 357-367, 640-730`, `VatAssistant.svelte:95-197, 280, 528`), forme `proposal-unchosen`
+  contre `exige_un_compte_tva` (impôt préalable seul, méthode effective seule), tests existants qui resteraient verts,
+  quatre catalogues et leurs sœurs, `sitesTotal` et compteurs de la garde i18n, manuel FR, aucune migration, plafond de 3
+  issues, aucune note de limite provisoire, noms et chemins personnels. Axes non exercés : exécution des tests et des
+  gates ; relecture des traductions par un locuteur ; PDF du manuel ; Epic 88 (aucune dépendance). Statut `drafted` :
+  des MEDIUM ont été rendus, une passe de plus s'impose.
