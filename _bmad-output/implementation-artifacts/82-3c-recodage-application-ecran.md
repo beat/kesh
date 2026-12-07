@@ -872,3 +872,28 @@ rejeu, confirmation du rejeu. La première série a montré le libellé du code 
     `shared`, liste des écritures) 53 fichiers, 829 tests verts ; `front.sh 3c review-p1` : check 0 erreur
     (31 avertissements, aucun dans la feature), `lint-i18n-ownership` vert, test:unit **432 fichiers, 7767 tests
     verts**, build vert. Non exécutés : nextest, clippy, gardes Rust des catalogues, E2E partiel.
+- **Revue de code P2** (2026-12-07, passe ciblée sur la remédiation de P1 et la fusion de la 82-2b, modèle B) :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, tous du périmètre, prémisses vérifiées au code et corrigées en un lot
+  (C-82-3c-30).
+  - **L1 corrigé** (`vat-recoding-envoi.ts`, `cumulerRapports` l. 142 : `precedent.refusees.filter((r) =>
+    !rejouees.has(r.entryId))` retirait toute écriture rejouée, alors que `envoyerLots` l. 48-52 n'inscrit nulle part
+    celles d'un lot en erreur globale, perdu ou non envoyé) : seul un refus rejoué **traité** par le rejeu (recodé ou
+    refusé de nouveau) est remplacé ; les autres gardent leur refus et « Confirmer et réessayer ». Tests : unitaire
+    (erreur globale après un premier lot, réponse perdue) et écran (rejeu en 500 : « Écritures recodées : 1 · refusées :
+    1 », refus et rejeu toujours là).
+  - **L2 corrigé** (`VatRecodingLinesTab.svelte` l. 388 : `disabled={ctx.envoiEnCours || cochesEffectives.size === 0}`,
+    alors que `charger` l. 149 sort sur `if (chargement) return;`) : « Recoder la sélection » désactivé pendant un
+    chargement, et `recoder` refuse de même. Test : chargement en vol, bouton désactivé, aucun envoi.
+  - **L3 corrigé** (même fichier l. 353 : `disabled={chargement || …}` sans `ctx.envoiEnCours`) : « Afficher » désactivé
+    pendant un envoi, et `afficher` refuse de même. Test : envoi en vol, bouton désactivé, aucun chargement.
+  - Manuel (`ecritures-comptables.tex`, `.tex` seul) : une phrase sur le compte rendu du rejeu, qui reprend l'envoi et
+    garde le refus d'une écriture que le rejeu n'a pas pu envoyer (omission relevée par la passe).
+  - Symptômes grepés : `cumulerRapports` et « refus rejoués » (feature, fiche, registre, manuel) ; `envoiEnCours` dans
+    la feature (les autres onglets n'existent pas dans ce worktree). Aucun libellé i18n touché.
+  - Rejeté : aucun. Renvoyé en issue : aucun.
+  - Tests rouges sans le correctif : les deux fichiers de production remis à leur état d'avant → les 4 tests neufs
+    rouges, 53 autres verts (57).
+  - Gates (frontend seul — aucune compilation Rust ni E2E, consigne de l'orchestrateur) : Vitest ciblé
+    (`VatRecodingReport.test.ts`, `VatRecodingScreen.test.ts`) 2 fichiers, 57 tests verts ; `front.sh 3c review-p2` :
+    check 0 erreur (31 avertissements, aucun dans la feature), `lint-i18n-ownership` vert, test:unit **432 fichiers,
+    7771 tests verts**, build vert. Non exécutés : nextest, clippy, gardes Rust des textes du manuel, E2E partiel.

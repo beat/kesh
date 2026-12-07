@@ -193,7 +193,7 @@
 	}
 
 	function afficher() {
-		if (!ctx.periode.from || !ctx.periode.to) return;
+		if (ctx.envoiEnCours || !ctx.periode.from || !ctx.periode.to) return;
 		void charger(filtreSaisi(limit), null, [null]);
 	}
 
@@ -274,7 +274,7 @@
 	}
 
 	function recoder() {
-		if (ctx.envoiEnCours || cochesEffectives.size === 0) return;
+		if (chargement || ctx.envoiEnCours || cochesEffectives.size === 0) return;
 		const selection = { coches: new Set(cochesEffectives), choix: new Map(choix) };
 		const lots = corpsApplication(selection, entries);
 		const envoyees = new Set(lots.flatMap((l) => l.entries.map((x) => x.entryId)));
@@ -350,7 +350,13 @@
 			</div>
 		</fieldset>
 
-		<Button type="submit" disabled={chargement || !ctx.periode.from || !ctx.periode.to} data-testid="vat-recoding-show">
+		<!-- Désactivé pendant un envoi : une autre page remplacerait celle dont le compte rendu lit
+		     les numéros d'écriture. -->
+		<Button
+			type="submit"
+			disabled={chargement || ctx.envoiEnCours || !ctx.periode.from || !ctx.periode.to}
+			data-testid="vat-recoding-show"
+		>
 			{i18nMsg('vat-recoding-show', 'Afficher')}
 		</Button>
 
@@ -383,9 +389,11 @@
 						{ lines: compteur.lignes, entries: compteur.ecritures, warned: compteur.avecAvertissement },
 					)}
 				</p>
+				<!-- Désactivé pendant un chargement : la relecture qui suit l'application serait
+				     ignorée (`charger` ne relit pas pendant un autre chargement). -->
 				<Button
 					onclick={recoder}
-					disabled={ctx.envoiEnCours || cochesEffectives.size === 0}
+					disabled={chargement || ctx.envoiEnCours || cochesEffectives.size === 0}
 					data-testid="vat-recoding-apply"
 				>
 					{i18nMsg('vat-recoding-apply', 'Recoder la sélection')}

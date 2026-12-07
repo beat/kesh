@@ -93,6 +93,33 @@ describe('cumulerRapports (rejeu)', () => {
 		const rejeu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
 		expect(cumulerRapports(premier, rejeu, new Set())).toMatchObject({ recodees: 1, reponsePerdue: true, erreurGlobale: null });
 	});
+
+	it('rejeu en erreur globale ou perdu : les écritures rejouées non traitées gardent leur refus rejouable', () => {
+		const accuse = { entryCount: 1, fiscalYears: [], lockedThrough: null };
+		const premier = construireRapport(
+			{
+				accepted: [{ entryId: 3, version: 2, lines: [] }],
+				failed: [
+					{ entryId: 2, errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD', details: accuse },
+					{ entryId: 5, errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD', details: accuse },
+				],
+				...sans,
+			},
+			info,
+		);
+		// Le rejeu a traité 2 (premier lot), puis une erreur globale a arrêté le lot de 5.
+		const rejeu = construireRapport(
+			{ accepted: [{ entryId: 2, version: 3, lines: [] }], failed: [], ...sans, erreurGlobale: 'Erreur interne.' },
+			info,
+		);
+		const cumul = cumulerRapports(premier, rejeu, new Set([2, 5]));
+		expect(cumul.recodees).toBe(2);
+		expect(cumul.refusees.map((r) => [r.entryId, r.rejouable])).toEqual([[5, true]]);
+		expect(cumul.erreurGlobale).toBe('Erreur interne.');
+		// Réponse perdue sans rien de traité : les deux refus restent.
+		const perdu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
+		expect(cumulerRapports(premier, perdu, new Set([2, 5])).refusees.map((r) => r.entryId)).toEqual([2, 5]);
+	});
 });
 
 describe('envoyerLots', () => {

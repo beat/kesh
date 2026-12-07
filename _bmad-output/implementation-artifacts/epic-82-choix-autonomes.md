@@ -239,6 +239,12 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   du refus à blanc et la pastille « à confirmer ». Un verdict `refused` sans cause (non attendu du serveur) affiche le
   code du verdict, comme une cause inconnue affiche son code. Le compte rendu s'annonce par une région vivante
   (`role="status"`) tenue par la coque, toujours montée.
+- **C-82-3c-30** *(revue P2, L1 à L3)* — Précise C-82-3c-27 : le cumul ne retire un refus rejoué que si le rejeu l'a
+  **traité** (recodé ou refusé de nouveau) ; une écriture rejouée restée sans réponse (lot en erreur globale, réponse
+  perdue, lot non envoyé) garde son refus d'origine et « Confirmer et réessayer ». Alternative : la compter à part
+  (« non envoyée »). « Recoder la sélection » est désactivé pendant un chargement de page (la relecture qui suit
+  l'application serait sinon ignorée) et « Afficher » pendant un envoi (le compte rendu lit les numéros de la page
+  envoyée). Alternative : mettre la relecture en file, figer les numéros à l'envoi. Réversible.
 
 #### Choix de développement de la 82-2b (2026-12-06, agent de développement)
 

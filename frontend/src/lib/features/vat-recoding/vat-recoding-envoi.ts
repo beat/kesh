@@ -130,16 +130,23 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
 
 /**
  * Le compte rendu d'un rejeu **cumulé** à celui de l'envoi qu'il complète : les écritures
- * recodées au premier envoi restent comptées, les refus rejoués sont remplacés par le résultat
- * du rejeu, et une paire n'est plus « recodée d'un seul côté » si l'autre côté l'a été à l'un
- * ou l'autre envoi. Les erreurs (globale, réponse perdue, lots non envoyés) sont celles du rejeu.
+ * recodées au premier envoi restent comptées, les refus rejoués **que le rejeu a traités**
+ * (recodés ou refusés de nouveau) sont remplacés par son résultat, et une paire n'est plus
+ * « recodée d'un seul côté » si l'autre côté l'a été à l'un ou l'autre envoi. Une écriture
+ * rejouée que le rejeu n'a pas traitée (lot en erreur globale, réponse perdue, lot non envoyé)
+ * garde son refus d'origine, et donc « Confirmer et réessayer ». Les erreurs (globale, réponse
+ * perdue, lots non envoyés) sont celles du rejeu.
  */
 export function cumulerRapports(precedent: Rapport, rejeu: Rapport, rejouees: ReadonlySet<number>): Rapport {
 	const recodes = new Set([...precedent.idsRecodes, ...rejeu.idsRecodes]);
+	const traitees = new Set([...rejeu.idsRecodes, ...rejeu.refusees.map((r) => r.entryId)]);
 	return {
 		recodees: precedent.recodees + rejeu.recodees,
 		idsRecodes: [...precedent.idsRecodes, ...rejeu.idsRecodes],
-		refusees: [...precedent.refusees.filter((r) => !rejouees.has(r.entryId)), ...rejeu.refusees],
+		refusees: [
+			...precedent.refusees.filter((r) => !(rejouees.has(r.entryId) && traitees.has(r.entryId))),
+			...rejeu.refusees,
+		],
 		avertissements: [...precedent.avertissements, ...rejeu.avertissements],
 		pairesUnCote: [...precedent.pairesUnCote, ...rejeu.pairesUnCote].filter((p) => !recodes.has(p.partenaireId)),
 		erreurGlobale: rejeu.erreurGlobale,

@@ -654,6 +654,36 @@ describe('envoi, accusé, compte rendu (AC-4 à AC-6)', () => {
 		expect(screen.queryByTestId('vat-recoding-report-refused-401')).toBeNull();
 	});
 
+	it('rejeu en erreur globale : l’écriture rejouée garde son refus et « Confirmer et réessayer »', async () => {
+		api.listRecodingLines.mockResolvedValue(pageDe([ecriture(401), ecriture(402)]));
+		api.applyRecoding
+			.mockResolvedValueOnce({
+				accepted: [{ entryId: 402, version: 4, lines: [] }],
+				failed: [
+					{
+						entryId: 401,
+						errorCode: 'LINE_ATTRIBUTES_CLOSED_PERIOD',
+						details: { entryCount: 1, fiscalYears: ['Exercice 2024'], lockedThrough: '2024-06-30' },
+					},
+				],
+			})
+			.mockRejectedValueOnce(erreur('INTERNAL_ERROR', 500, undefined, 'Erreur interne.'));
+		render(VatRecodingScreen);
+		await afficher();
+		await pret(4010);
+		await fireEvent.click(caseDe(4010));
+		await fireEvent.click(caseDe(4020));
+		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
+		await screen.findByTestId('vat-recoding-report-refused-401');
+		await fireEvent.click(screen.getByTestId('vat-recoding-report-replay'));
+		await fireEvent.click(await screen.findByTestId('vat-recoding-ack-confirm'));
+		await waitFor(() => expect(api.applyRecoding).toHaveBeenCalledTimes(2));
+		expect((await screen.findByTestId('vat-recoding-report-global-error')).textContent).toContain('Erreur interne.');
+		expect(screen.getByTestId('vat-recoding-report-summary').textContent).toBe('Écritures recodées : 1 · refusées : 1');
+		expect(screen.queryByTestId('vat-recoding-report-refused-401')).not.toBeNull();
+		expect(screen.queryByTestId('vat-recoding-report-replay')).not.toBeNull();
+	});
+
 	it('région vivante du compte rendu montée avant lui : le compte rendu y apparaît', async () => {
 		render(VatRecodingScreen);
 		const region = screen.getByTestId('vat-recoding-report-live');
@@ -853,6 +883,42 @@ describe('pagination (AC-7)', () => {
 		expect(screen.queryByTestId('vat-recoding-page-confirm')).toBeNull();
 		await pret(4010);
 		expect(caseDe(4010).checked).toBe(false);
+	});
+
+	it('pendant un chargement, « Recoder la sélection » est désactivé (la relecture serait ignorée)', async () => {
+		render(VatRecodingScreen);
+		await afficher();
+		await pret(4010);
+		await fireEvent.click(caseDe(4010));
+		const apply = screen.getByTestId('vat-recoding-apply');
+		expect(apply.hasAttribute('disabled')).toBe(false);
+		let resoudre: (v: unknown) => void = () => {};
+		api.listRecodingLines.mockImplementationOnce(() => new Promise((r) => (resoudre = r)));
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await waitFor(() => expect(api.listRecodingLines).toHaveBeenCalledTimes(2));
+		expect(screen.getByTestId('vat-recoding-apply').hasAttribute('disabled')).toBe(true);
+		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
+		expect(api.applyRecoding).not.toHaveBeenCalled();
+		resoudre(pageDe([ecriture(401)]));
+		await waitFor(() => expect((screen.getByTestId('vat-recoding-show') as HTMLButtonElement).disabled).toBe(false));
+	});
+
+	it('pendant un envoi, « Afficher » est désactivé (le compte rendu lit les numéros de la page envoyée)', async () => {
+		let resoudre: (v: unknown) => void = () => {};
+		api.applyRecoding.mockImplementationOnce(() => new Promise((r) => (resoudre = r)));
+		render(VatRecodingScreen);
+		await afficher();
+		await pret(4010);
+		await fireEvent.click(caseDe(4010));
+		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
+		await waitFor(() => expect(api.applyRecoding).toHaveBeenCalledTimes(1));
+		const show = screen.getByTestId('vat-recoding-show');
+		expect(show.hasAttribute('disabled')).toBe(true);
+		await fireEvent.click(show);
+		expect(api.listRecodingLines).toHaveBeenCalledTimes(1);
+		resoudre({ accepted: [{ entryId: 401, version: 4, lines: [] }], failed: [] });
+		await waitFor(() => expect(screen.getByTestId('vat-recoding-report-summary').textContent).toContain('Écritures recodées : 1'));
+		await waitFor(() => expect(screen.getByTestId('vat-recoding-show').hasAttribute('disabled')).toBe(false));
 	});
 });
 
