@@ -1,6 +1,6 @@
 # Story 82-5b : Prestataires et règles de rapprochement codés — écrans
 
-Status: ready-for-dev — validation PA7 (passe ciblée sur la remédiation de la PA6) : 0 au-dessus de LOW ; la validation d'origine s'était close au plafond (P8), recontrôle à T0
+Status: done
 
 <!-- Fille de `82-5-prestataires-regles-codes.md` (mère `split`, 2026-12-05, choix C-82-5-1). Les lignes citées valent
      à `4b904e8f6` (branche `epic/82-saisie-recodage`). Ce qui n'existe pas encore se cite par la fiche qui le
@@ -659,11 +659,79 @@ Questions :
 
 ### Agent Model Used
 
+Agent de développement (mode non interactif), 2026-12-06.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-82/e825b/` : `final.log` (nextest), `fmt-final.log`,
+`clippy-final.log`, `final2/front-*.log` (gate frontend), `e2e-final/e2e.log` (E2E partiel), `e2e-dev/e2e.log`
+(premier passage E2E), captures `captures/82-5b-*.png` (thème clair, quatorze).
 
 ### Completion Notes List
 
+**Gates réellement exécutés** (place 2, serveur dev4) :
+
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert — au commit
+  `0bb7a9037` (reprise de l'epic) ; le dernier commit de code (`42d3137f5`) ne touche que le frontend.
+- **nextest complète** (`nextest.sh 5b final`, profil ci, base remise à zéro) au commit `0bb7a9037` : **8089 exécutés,
+  8089 passés, 21 ignorés** (1529,6 s). Aucun fichier Rust modifié par la story ; les catalogues `kesh-i18n` et le
+  manuel, que des gardes Rust lisent, l'étaient. Non rejouée après `42d3137f5` (frontend seul).
+- **Gate frontend** (`front.sh 5b final2`) au dernier commit de code `42d3137f5` : `check` 0 erreur (31
+  avertissements préexistants, aucun dans les fichiers de la story), `lint-i18n-ownership` vert, **Vitest 430
+  fichiers, 7757 tests passés**, `build` vert. Le passage précédent (`final`, à `0bb7a9037`) rendait 30 rouges — tests
+  des trois pages de prestataires (mock d'i18n sans `i18nLocale`, corps sans `vatCodeId`) et garde
+  `fx-account-filter-inventory` (deux props `accounts` sans exemption) —, corrigés par `42d3137f5`.
+- **E2E partiel** (`e2e.sh 5b e2e-final`) à `42d3137f5` : **34 passés, 0 échec** — neuves `provider-vat-review.spec.ts`
+  (4) et `reconciliation-vat-rule.spec.ts` (4), touchée `reconciliation-cancel.spec.ts` (4), et les specs des écrans
+  modifiés : `reconciliation-priority`, `reconciliation-rules`, `paypal-import`, `stripe-import`, `wise-import`. Le
+  premier passage (`e2e-dev`) rendait 4 rouges, tous du test (montant relu `"8.1000"` comparé à `"8.10"` ; `DELETE`
+  d'une règle en `204` lu comme du JSON), corrigés dans `cd45f3e2c`.
+
+**Tests d'abord** : tests des fonctions pures (`vat-proposal.test.ts`, `registrationAt`), des constructeurs de corps,
+de la page commune (`ProviderReviewPage.vat.test.ts`), du rapprochement et des libellés de refus écrits avant le code
+et constatés rouges ; le test du composant `VatProposalLine` a été écrit juste après lui (écart, sans effet).
+
+**Écarts à la fiche** :
+
+- Libellé de la méthode : `vatMethodLabel` (`shared/utils/vat-method-label.ts`, 81-6) ; le `methodLabel` de
+  `vat-settings-labels.ts:84` cité n'existe plus.
+- Refus libellés : 67 codes au module (53 + 14), 66 au test `EXPECTED_KEYS` (C-82-5b-1) ; onze refus de fond, rang
+  6 bis de 81-1c compris (C-82-5b-2).
+- Les lectures de la liste des codes et des inscriptions ne retardent pas la revue (C-82-5b-4).
+- E2E : comptes neufs portant le défaut, non un défaut posé puis effacé (C-82-5b-7) ; états de l'AC-7 sur revue
+  simulée (C-82-5b-8) ; scénario (4) au rapprochement (sans choix), scénario (3) PayPal CHF sur l'achat au code
+  choisi. La capture TDFN, sur revue simulée, montre la marque « (hors méthode) » du code de fixture (le serveur
+  proposerait l'équivalent pour la méthode).
+- Compteurs recomptés par les gardes : `sitesTotal` 4553 → 4601 sur la branche, **4634** après reprise de l'epic
+  (4586 + 48) ; `CANDIDATES_ATTENDUES` 211 → 215, **217** après reprise (`conforme` 192, `ecartee` 25).
+- Garde de 81-5a (§ 10) : rien à classer — 82-5a documente ses refus hors du tableau (`vat-refusals.test.ts:31-35`).
+- `docs/api-external.md` inchangé : aucun contrat neuf (la § « Le code TVA de la contrepartie à l'acceptation » de
+  82-5a décrit déjà `vat`, `vatCodeId` et les refus).
+
+**Choix** : C-82-5b-1 à C-82-5b-8 au registre de l'epic.
+
 ### File List
+
+Frontend :
+- `frontend/src/lib/features/provider/vat-proposal.ts`, `vat-proposal.test.ts`, `VatProposalLine.svelte`,
+  `VatProposalLine.test.ts`, `VatAcceptWarnings.svelte`, `ProviderReviewPage.vat.test.ts` (neufs) ;
+  `ProviderReviewPage.svelte`, `provider-review.types.ts`
+- `frontend/src/lib/features/{paypal,stripe,wise}/*-review.ts`, `*-review.test.ts`, `*.types.ts`
+- `frontend/src/lib/features/reconciliation/{ReconciliationProposals.svelte,ReconciliationProposals.test.ts,reconciliation.types.ts,failed-proposal-label.ts,failed-proposal-label.test.ts,CancelReconciliationDialog.svelte,CancelReconciliationDialog.test.ts}`
+- `frontend/src/lib/features/vat-codes/{vat-code-visibility.ts,vat-code-visibility.test.ts}`
+- `frontend/src/lib/shared/{i18n-keys.test.ts,i18n-libelle-en-dur.test.ts}`
+- `frontend/src/routes/(app)/reconciliation/{paypal,stripe,wise}/+page.svelte` et leurs `*-page.test.ts`
+- `frontend/tests/e2e/provider-vat-review.spec.ts`, `reconciliation-vat-rule.spec.ts` (neufs),
+  `reconciliation-cancel.spec.ts`
+
+Catalogues : `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (bloc `## Story 82-5b`, 48 clés ;
+`reconciliation-cancel-confirm-vat` réécrite).
+
+Manuel FR (`.tex` seul) : `utilisateur/import-bancaire.tex` (§ « Le code TVA à l'acceptation »,
+`sec:tva-acceptation` ; quatre phrases « aucun code TVA » réécrites), `utilisateur/reconciliation-bancaire.tex`
+(code TVA d'une règle ; phrase d'annulation), `administration/securite.tex` (phrase d'annulation).
+
+Registres : `epic-82-choix-autonomes.md`, `sprint-status.yaml`, cette fiche.
 
 ## Change Log
 
@@ -983,3 +1051,96 @@ Questions :
   doc) → `:239-262` (code), `:236-243` → `:239-245`, et l'absence de code saisi ou d'article au site d'appel citée ; (L3) Notes de
   version : « d'exportation » → « de vente non imposable (exportation, exonération…) » (le prédicat couvre tout `sale` sans
   catégorie). Relevé `grep -nE "\bVN\b|400N|provisoire"` sur la remédiation : rien de neuf. Statut : `ready-for-dev` (0 au-dessus de LOW).
+- 2026-12-06 — **T0 (étape 0 du développement), lignes lues** sur la branche partie de `7ec063969`, l'epic repris
+  (`42c4d434a`) :
+  - 82-5a : `VatProposalView` (`crates/kesh-reconciliation/src/provider_review.rs:537-558`, `category` et `role`
+    présents ; `explicit_choice_required` omis faux) ; `vue_de_revue` (`crates/kesh-api/src/routes/contrepartie_tva.rs:640-725`) ;
+    refus : `configuration_requise` (`:409-417`, `CONFIGURATION_REQUIRED`, `details { role, reason }`, `reason` ∈
+    `not_configured`, `wrong_role`, `account_unusable`, `:491-501`), `VALIDATION_ERROR` `vat_code_on_foreign_counterparty`
+    (`:435-441`), `VAT_CODE_KIND_NOT_AUTOMATED` (`:466`, `details.kind`), `VAT_RATE_MISSING_AT_DATE` (`:477`,
+    `{ vatCodeId, category, date }`) ; refus de fond par `vat_line_db_refusal` (`provider_accept.rs:1615-1618`) ;
+    `warnings` des acceptées (`provider_accept.rs:661`, `reconciliation.rs:616`) ; `vatCodeId` des corps à trois états,
+    omis de la revue (`provider_review.rs:309-351`, `skip_serializing_if`), candidat de règle `vat` (`reconciliation.rs:262`) ;
+    champs de contrepartie : `feeAccountId` (`fee`), `counterpartyAccountId` (`rule`, `card_group`) aux trois prestataires.
+  - `registration` : 81-5a n'expose aucune fonction de correspondance depuis les inscriptions → `registrationAt` posé
+    dans `vat-code-visibility.ts` (C-82-5-38) ; 82-2b, reprise ensuite, y ajoute `registrationOfStatus` (statut d'une
+    date) : les deux gardées.
+  - `vat-entry-warnings.ts` exporte `vatWarningText(w, sentIndexes)` : appelé avec `[]`, `formIndexOfServerLine` rend
+    `null` (`fx-lines.ts:506-509`) et le rang `line` est pris tel quel — aucune fonction neuve ni second site de gabarit.
+  - Libellé de catégorie : `vatCategoryLabel` (`shared/utils/vat-category-label.ts`) ; de méthode : `vatMethodLabel`
+    (`shared/utils/vat-method-label.ts`, 81-6 — écart : la fiche citait `methodLabel` de `vat-settings-labels.ts:84`).
+  - 81-1d : `VatCodeSelect.svelte:39-66` (props), `data-testid` `${champId}-option-${code}`, `-none`, `-others`
+    (`:261-265`) ; `libelleOption` (`vat-code-select.ts:162`), `texteDeValeur` (`:264`) ; 81-1b : `codeLabel`
+    (`vat-codes-labels.ts:71`), `listVatCodes` (`vat-codes.api.ts:30`).
+  - Garde de 81-5a : `vat-refusals.test.ts` relève les lignes `^\| \`\d{3}\` \| \`(VAT_…)\` \|` de la § 10 ; ni
+    `VAT_CODE_KIND_NOT_AUTOMATED` ni `VAT_RATE_MISSING_AT_DATE` n'y figurent au titre de 82-5a (commentaire
+    `vat-refusals.test.ts:31-35`) : **rien à classer**.
+  - Compteurs à T0 : `sitesTotal` 4553 (`i18n-keys.test.ts:1550`), `CANDIDATES_ATTENDUES` 211
+    (`i18n-libelle-en-dur.test.ts:613`), `EXPECTED_KEYS` 53 (`failed-proposal-label.test.ts:138`).
+  - **Recontrôle de la validation close au plafond (P8)** — `grep -rnF "porte le compte d'impôt préalable" frontend/src
+    frontend/tests docs/manual crates/kesh-i18n` et `grep -rnF "ne change la TVA que si" docs/manual frontend/src` ont
+    rendu : catalogue `fr-CH:1067` (et `de-CH`, `it-CH`, `en-CH` `:1005` par leur clé), repli
+    `CancelReconciliationDialog.svelte:264`, commentaire `:252-258`, test `CancelReconciliationDialog.test.ts:142`, E2E
+    `reconciliation-cancel.spec.ts:203`, `utilisateur/reconciliation-bancaire.tex:309`, et
+    `administration/securite.tex:121` (ligne lue : « Le rapprochement d'une écriture propre (éclatement, règle,
+    rapprochement manuel ou écriture saisie au journal) ne change la TVA que si cette écriture porte le compte d'impôt
+    préalable. » — `:120` dans la fiche). **Chaque site réécrit** (« porte une ligne de TVA ou un code TVA ») ; relevé
+    refait après : plus aucune occurrence de l'ancienne phrase.
+- 2026-12-06 — **Développement** (agent de développement) : AC-1 à AC-8 livrés — composant `VatProposalLine`
+  (sélecteur partagé de 81-1d), fonctions pures `vat-proposal.ts`, `vatCodeId` toujours envoyé (trois prestataires et
+  règle du rapprochement), libellés des refus de TVA (`failedProposalLabel`, 67 codes), avertissements des acceptées
+  (`VatAcceptWarnings`), phrase d'annulation réécrite (quatre locales, repli, tests, E2E, deux manuels), manuel FR
+  (« Le code TVA à l'acceptation »), 48 clés i18n, E2E réels et simulés, quatorze captures. Choix C-82-5b-1 à
+  C-82-5b-8. Gates au Dev Agent Record. Statut : `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A : Blind Hunter, Edge Case Hunter, Acceptance Auditor ;
+  rapport hors dépôt). Décompte : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW**. Prémisses relues au code avant correction.
+  - **M1 corrigé à la source, côté serveur** — prémisse confirmée : `vue_de_revue` ne posait
+    `explicit_choice_required = codage.confirmation_requise` que dans la branche `Ok(j)`
+    (`contrepartie_tva.rs:669` avant correction), alors que `completer_codage` pose `confirmation_requise` avant le
+    contrôle du taux et du compte (`:357-367`) ; la branche `Err(r)` (`rate_missing`, `vat_account_missing`) gardait
+    `false`, et l'écran envoyait alors le code proposé (`vat-proposal.ts:79-80`). Correction : l'affectation est faite
+    avant le `match` sur le jugement, et remise à `false` sur `foreign_counterparty` et `kind_not_automated` (aucun code
+    ne s'y écrit, un code renvoyé y serait refusé). Test serveur `vue_par_statut` : `rate_missing` attendu avec
+    `"explicitChoiceRequired": true` (le JSON exact rougit sans la correction), `vat_account_missing` d'un impôt préalable
+    proposé (vrai), sans confirmation requise (faux), `foreign_counterparty` (faux). Écran : sans montant calculé, la
+    ligne « Proposé » disait « TVA déductible  CHF » — deux clés neuves (`provider-vat-proposed-input-tax-no-amount`,
+    `-no-amount-not-offered`, quatre locales), et l'avis du statut (taux absent, compte non désigné) précède celui de
+    l'impôt préalable. Tests Vitest : table de l'AC-2 (trois cas : corps `null`, forme `proposal-unchosen` ; code choisi →
+    `proposed`), textes, et composant (« Aucune » présélectionnée sur les deux statuts, aucun montant vide). Doc :
+    `VatProposalView` (`provider_review.rs`), type `VatProposalView` de l'écran, `docs/api-external.md` (`explicitChoiceRequired`
+    décrit, statuts compris), manuel (§ « L'impôt préalable d'un achat » : une phrase pour le taux absent et le compte non
+    désigné).
+  - **LOW du périmètre, corrigés en un lot** : (L1) liste des codes en vol — prop `codesPending` (vraie tant que la
+    première lecture des codes et inscriptions n'est pas arrivée, `vatRegistrations === 'pending'`, les deux étant posées
+    ensemble) : ni « TVA : nom (CODE) », ni « ce code n'est pas offert ; rechargez la revue » ; (L2) manuel, § « D'où vient
+    le code » : le sélecteur offert sans code proposé (société inscrite, contrepartie non tenue en devise, « Aucune »
+    présélectionnée) et le filtre de méthode limité au cas d'un code proposé ; (L3) libellé de `VAT_CODE_NOT_REGISTERED`
+    élargi au code de vente non imposable (repli et quatre locales) ; (L4) offre du choix sans `vat` jugée sur
+    `selectorCodes`, test des codes non offrables ; (L5) `taxLine.computed` typé `true` (le serveur ne rend que des lignes
+    calculées, `docs/api-external.md`), ce qui fonde la mention « calculée du montant payé » — un `computed` variable
+    changerait le type et le texte ; un test du rapprochement aligné (`true as const`) ; (L8) E2E
+    `reconciliation-vat-rule.spec.ts` : le rapprochement accepté est annulé au nettoyage
+    (`POST …/reconciliation/transactions/{id}/cancel`, avant le retrait de l'inscription), aux cas du rapprochement et
+    de PayPal.
+  - **Renvoyé en issue** (texte proposé à l'orchestrateur, aucune issue ouverte ici) : L6, exemption
+    `fx-filtre-comptes` de portée fichier (`fx-account-filter-inventory.test.ts`). **Déjà au registre** : L7
+    (C-82-5b-8). **Rejeté** : aucun.
+  - Symptômes grepés : `explicitChoiceRequired` / `explicit_choice_required` (code, tests, `docs/`), la phrase de
+    `VAT_CODE_NOT_REGISTERED` dans les quatre locales et le repli, « rechargez la revue » et « n'est pas offert » dans le
+    manuel FR, `computed: boolean` (aucune autre occurrence). Compteur : `sitesTotal` **4634 → 4636**, relevé par la
+    garde (deux sites neufs).
+  - Gates réellement passés, au code de ce commit : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets
+    -D warnings` vert ; nextest **complète** (place 2, base remise à zéro) **8089 exécutés, 8089 passés, 21 ignorés** ;
+    `front.sh` : check 0 erreur (31 avertissements, existants), `lint-i18n-ownership` vert, Vitest **7766 / 7766**
+    (430 fichiers), build vert (un premier passage avait rougi sur `sitesTotal`, corrigé puis rejoué) ; E2E partiel
+    (port 3828) `provider-vat-review`, `reconciliation-vat-rule`, `reconciliation-cancel` : **12 passés**, aucun
+    nettoyage incomplet.
+- 2026-12-07 — **Revue de code P2** (passe complète braquée sur `21fd64164`, modèle B). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 3 LOW**. (L1) en forme `proposal-unchosen`, l'avis de statut dit « l'acceptation sera refusée »
+  alors qu'un corps `vatCodeId: null` passe sans code (texte trompeur, aucune écriture fausse) ; (L3) pendant
+  `codesPending`, « choisissez ce code pour l'écrire » s'affiche avant que le sélecteur soit offert (transitoire) :
+  **non corrigés dans la story** (le correctif toucherait l'écran et rouvrirait la boucle), confiés à la story de solde
+  82-6 (registre, issues à ouvrir). (L2) la remise à faux de `explicit_choice_required` sur `kind_not_automated`
+  n'est exercée par aucun test (cas défensif, inatteignable aujourd'hui) : noté. **Boucle de revue close** : P1
+  0/0/1/8 → P2 0/0/0/3. Gates du dernier commit de code (`21fd64164`) : nextest 8089/8089, Vitest 7766, E2E 12/12.
+  Statut : **`done`**.

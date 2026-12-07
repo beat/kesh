@@ -529,7 +529,9 @@ pub struct ReviewProposal<P = Proposal> {
 ///   (genre non automatisé, l'écriture passerait sans code) ;
 /// - `tax_line` : la ligne de TVA du plan, **calculée** du montant payé ;
 /// - `explicit_choice_required` : ligne d'impôt préalable, écrite seulement
-///   sur un `vatCodeId` explicite (C-82-5-22) ;
+///   sur un `vatCodeId` explicite (C-82-5-22) ; posé aussi sur `rate_missing`
+///   et `vat_account_missing` d'un impôt préalable proposé, jamais sur
+///   `foreign_counterparty` ni `kind_not_automated` ;
 /// - `category`, `role` : la catégorie de taux du code et le rôle du compte de
 ///   TVA que le plan exige (C-82-5-29).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -615,7 +615,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // au format suisse ou `''` —, sans texte à traduire) ; `conforme` **188**, `ecartee` **25**, relevés
 // par la garde (« expected 213 to be 211 »). Périmètre : de la base de la branche (`7ec063969`, 211)
 // au commit du code.
-const CANDIDATES_ATTENDUES = 213;
+// **217** (Story 82-5b, AC-5, 2026-12-06) : + 4 — `vatLineText`, `cardGroupNoteText` et
+// `vatSelectLabelText` de `provider/vat-proposal.ts` (la ligne du code TVA d'une proposition), et
+// `vatAccountLabel` de `failed-proposal-label.ts` (le refus d'un compte de TVA par côté et par
+// motif), tous par `i18nMsg` ; 215 (`conforme` 191, `ecartee` 24) sur sa branche avant la reprise de
+// l'epic, 213 + 4 = **217** après (`conforme` **192**, `ecartee` **25**), relevés par la garde.
+const CANDIDATES_ATTENDUES = 217;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1132,7 +1137,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 25, conforme: 188 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 25, conforme: 192 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
