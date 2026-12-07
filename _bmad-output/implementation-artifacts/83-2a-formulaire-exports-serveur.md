@@ -1,6 +1,6 @@
 # Story 83-2a — Le formulaire : exports PDF et CSV (serveur)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de 83-2 (`83-2-formulaire-ecran-pdf.md`, découpage C-2-1), écrite par bmad-create-story le 2026-12-06 en
 autonomie, sur `epic/tva-3-xml` (tête 7e80b426e ; 83-1 en validation, non développée). Lignes citées : ce commit.
@@ -290,27 +290,27 @@ Aucune garde de textes ne rougit (G25, G26).
 
 ## Tâches
 
-- [ ] T1 — `kesh-report` : `render_vat_form_pdf`, `VatFormPdfEntete`, `VatFormPdfLabels`, sections en fonctions
+- [x] T1 — `kesh-report` : `render_vat_form_pdf`, `VatFormPdfEntete`, `VatFormPdfLabels`, sections en fonctions
   séparées, aide de retour à la ligne, fusion des acquisitions par `merge_acquisitions` (dépendance `kesh-vat` ajoutée à
   `crates/kesh-report/Cargo.toml`, `Cargo.lock` régénéré, C-2-23), `CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`, `est_cp1252` rendu
   `pub` (AC-4, AC-5) ; `render_vat_form_csv` et l'aide des montants exacts (AC-6) ; re-exports dans `lib.rs` (bloc
   `// Story 83-2a`) ; tests unitaires (extracteur `texte_pdf`).
-- [ ] T2 — `kesh-api` : handler `export_vat_form` dans `routes/vat_periods.rs` (`annee_du_chemin` avant le service ; sa requête `{ format }` propre) ; `validate_format`,
+- [x] T2 — `kesh-api` : handler `export_vat_form` dans `routes/vat_periods.rs` (`annee_du_chemin` avant le service ; sa requête `{ format }` propre) ; `validate_format`,
   `load_pdf_context`, `render_csv_to_vec`, `mesurer` partagés ; `build_filename` et
   `build_export_response_with_locale` à deux dates (AC-2) ; remplissage de `VatFormPdfLabels` depuis `kesh-i18n`,
   marques d'isolation retirées (AC-5) ; `cle_du_titre_d_avertissement` (AC-7) ; le commentaire de `EXIGENCE_IDENTITE_SOCIETE` (« neuf routes d'export », `services/rapports.rs`) recompté, cette route
   étant une dixième ; lecture des inscriptions suisses et
   choix du numéro TVA dans `services/formulaire_tva.rs` (couche `services/`, jamais dans le handler, règle de la
   32-3 ; C-2-19) ; montage `lib.rs` ; appel de `rapports::formulaire_tva_rapport` en `Export(format)` (83-1b).
-- [ ] T3 — Catalogues (AC-7), G33 côté catalogue (AC-8), test cp1252 des libellés des quatre locales (AC-5).
-- [ ] T4 — Tests e2e `crates/kesh-api/tests/vat_form_export_e2e.rs` (AC-1 à AC-6 : refus, en-têtes, nom, trace,
+- [x] T3 — Catalogues (AC-7), G33 côté catalogue (AC-8), test cp1252 des libellés des quatre locales (AC-5).
+- [x] T4 — Tests e2e `crates/kesh-api/tests/vat_form_export_e2e.rs` (AC-1 à AC-6 : refus, en-têtes, nom, trace,
   avertissement bloquant → 200, `DE` absent du CSV, CSV sommé contre le JSON de `…/form` de la même période, PDF de-CH
   et fr-CH) ; lignes 21 et 22 de `services_motif.rs` et effectifs recomptés.
-- [ ] T5 — `docs/api-external.md` (AC-9).
-- [ ] T6 — Captures : le PDF d'une période close avec 303 à deux taux et une acquisition à deux taux, celui d'une
+- [x] T5 — `docs/api-external.md` (AC-9).
+- [x] T6 — Captures : le PDF d'une période close avec 303 à deux taux et une acquisition à deux taux, celui d'une
   période provisoire avec un avertissement bloquant, et un PDF en `de-CH`, rendus en PNG (`pdftoppm -png -r 80`), dans
   `kesh-gate-logs/epic-tva/epic-83/e832a/captures/` ; joints au Dev Agent Record et au prompt de revue.
-- [ ] T7 — Gates au dernier commit de code : nextest complète (`nextest.sh 2a final`), gate frontend (`front.sh`,
+- [x] T7 — Gates au dernier commit de code : nextest complète (`nextest.sh 2a final`), gate frontend (`front.sh`,
   pour les catalogues et `i18n-keys.test.ts`), pas d'E2E Playwright (aucun écran) ; `sitesTotal`
   (`i18n-keys.test.ts:1506`) recompté depuis la source par le test (aucun site frontend neuf attendu : il ne doit pas
   bouger).
@@ -453,11 +453,107 @@ Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ;
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 83 (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-83/e832a/` (`report-t1`, `e2e-rouge`, `clippy2`, `cible2`,
+`final*`, `front-final`, `e2e-final`). Captures : `kesh-gate-logs/epic-tva/epic-83/e832a/captures/`.
+
+### Étape 0 — dépendances relues au code (ligne lue citée)
+
+- 83-1a : `pub struct FormulaireTva` (`kesh-core/src/accounting/vat_form.rs:755`, champs `period`, `figures`,
+  `supplies_per_rate`, `acquisitions`, `totals`, `lines`, `warnings`) ; `pub const CHIFFRES_DU_FORMULAIRE: [u16; 19]`
+  (`:104`) ; `CHIFFRE_PREALABLE_CHARGES = 400` (`:80`), `CHIFFRE_IMPOT_DU`, `CHIFFRE_AVOIR`, `CHIFFRE_SUBVENTIONS`,
+  `CHIFFRE_AUTRES_FONDS` (`:93-99`) ; `CodeAvertissementFormulaire::ALL: [_; 6]` (`:566`), `as_str`, `est_bloquant` ;
+  `AvertissementFormulaire.line_id: Option<i64>` (`:630`) ; `PeriodeDuFormulaire.from/till: Option<NaiveDate>`
+  (`:687-688`) ; `inscription_a_la_date` (`vat_settings.rs:550`). Conforme à la fiche.
+- 83-1b : `rapports::formulaire_tva_rapport<U: Usage>(acces, lecture, year, period: &str, usage)`
+  (`services/rapports.rs:1009`, bras export de la trace `:737`) — `period` est un `&str` (segment brut), non un nombre ;
+  `EXIGENCES_FORMULAIRE_TVA` (`:173`) ; `annee_du_chemin` déjà `pub(crate)` (importé par `routes/vat_periods.rs:24`) ;
+  ligne 20 et `Svc::FormulaireTva` de `services_motif.rs` (`:627`, `:372`), effectifs « vingt lignes pour dix-neuf
+  couples » (`:873`) et en-tête « dix-neuf handlers » (`:4`, et non « dix-huit » comme l'écrit l'AC-3 : 83-1b l'avait
+  déjà recompté).
+- 83-5a : `merge_acquisitions(&[RatedTurnover]) -> Result<Option<MergedAcquisition>, Overflow>` (`kesh-vat/src/tax.rs:264`),
+  `MergedAcquisition { line, rates, original_tax, merged_tax }` (`:247`).
+- 81-3 : `load_for_company` filtre déjà `CH`/`domestic` (`kesh-db/src/repositories/vat_settings.rs:71-77`).
+
+### Gates réellement exécutés (dernier commit de code `bb46a542d`)
+
+- `cargo fmt --all -- --check` : vert. `cargo clippy --workspace --all-targets -- -D warnings` : vert, 0 avertissement
+  (`clippy2`, après correction de deux erreurs du test e2e au premier passage `clippy`).
+- Rouge constaté avant le handler : `vat_form_export_e2e` 6/6 en échec (`404`, `e2e-rouge`).
+- Ciblé `kesh-report` (`report-t1`) : 21/21. Ciblé `cible2` (e2e de l'export, `services_motif`, `textes_coherents`,
+  `vat_form_e2e`, lib `kesh-api`, `kesh-i18n`, `kesh-report`) : **1417 passés**, 7 ignorés (le premier passage, `cible1`,
+  avait un rouge du test cp1252 lui-même — le slug anglais `vat-settlement` pris pour une clé brute —, corrigé).
+- **nextest complète** (`final`, base remise à zéro, place 1) : **7906 passés**, 24 ignorés, 0 échec (5 lents).
+- **Gate frontend** (`front-final`) : `check`, `lint-i18n-ownership`, `test:unit` (**7413** tests, 417 fichiers),
+  `build` — tous `rc=0` ; `sitesTotal` non touché (aucun site frontend neuf), vérifié par le test.
+- Pas d'E2E Playwright : aucun écran, aucune spec touchée (T7).
+- Test ignoré `captures_de_la_recette_visuelle` joué à part (`captures`, 1/1) pour les PDF de la recette visuelle.
+
+### Reprises croisées appliquées (`reprises-croisees.md`)
+
+- « six codes → huit » : 83-4a n'est pas encore développée (ordre C-0-9) ; le remplissage, le PDF, le CSV et G33 lisent
+  `CodeAvertissementFormulaire::ALL` (six aujourd'hui), jamais un nombre — rien à changer quand 83-4a ajoutera ses deux
+  codes, sinon leurs titres aux quatre catalogues (G33 (c) l'exigera).
+- `grep -c 'num:'` → commande de 83-1b : recompte `grep -cE '^        num: [0-9]+,' crates/kesh-api/tests/services_motif.rs`
+  = **22** ; l'assertion des couples est désormais calculée (`BTreeSet` des (service, usage)) = 21.
+- Nom de fichier aux bornes calendaires (C-2-5) contre bornes assujetties du XML (C-5b-18) : appliqué, écrit à
+  `docs/api-external.md`.
+- Base 383 du XML ≠ total PDF à plusieurs taux (Q-2-6 / C-2-23) : la ligne unique imprimée est celle de
+  `merge_acquisitions` (test d'égalité à la crate) ; `totals.acquisitionBase` n'est imprimée nulle part.
+- Fonction de nom de fichier avec suffixe (`-rectificatif` de 83-5b, C-5b-22) : `BornesDuFichier.suffixe` (C-2a-4).
+- `acquisition_fusionnee` publique (83-5b P2) : `kesh_report::acquisition_fusionnee`, et sa conversion
+  `ligne_fusionnee_en_decimal` (reprise 83-5b l. 350-352).
+- Retour à la ligne qui coupe dans le mot en dernier recours (83-3b P3) : `couper_en_lignes`, testé.
+- Décision Q-2-1 (PDF dans la langue de la comptabilité) : appliquée (`companies.accounting_language`).
 
 ### Completion Notes List
 
+- Route `GET /api/v1/vat-periods/{year}/{period}/form/export?format=pdf|csv` (`export_vat_period_form`) : format, puis
+  `year`, puis le service tracé de 83-1b en `Export(format)` ; identité de la société et inscriptions suisses lues
+  avant `exporter` ; rendu, libellés, numéro TVA et nom de fichier dans la fermeture.
+- `kesh-report` : module enfant `pdf/vat_form.rs` (sections en fonctions séparées, `couper_en_lignes`, ligne unique
+  d'acquisition par `merge_acquisitions`, constantes 399/479), `est_cp1252` public (une définition), `render_vat_form_csv`
+  (un enregistrement par contribution, montants exacts, avertissements par ligne) ; dépendance `kesh-vat`.
+- `kesh-api` : `validate_format`, `attendu`, `mesurer`, `load_pdf_context`, `render_csv_to_vec`,
+  `build_export_response_with_locale` et `build_filename` partagés (`pub(crate)`), ces deux derniers à
+  `impl Into<BornesDuFichier>` ; `inscriptions_suisses`, `numero_tva_a_la_date`, `cle_du_titre_d_avertissement` ;
+  remplissage des libellés (marques d'isolation retirées) ; commentaire « dix routes d'export ».
+- Catalogues : 39 clés `vat-form-*` par locale (`grep -c '^vat-form-'`, chaque catalogue) (bloc `## Story 83-2a`). G33 (a)–(d). G25 lit le module neuf.
+- `services_motif.rs` : lignes 21 et 22, effectifs 22/21, en-tête « vingt handlers ».
+- `docs/api-external.md` : paragraphe de l'export, ligne du tableau des ressources.
+- Ordre « tests d'abord » : les e2e de `vat_form_export_e2e.rs` ont été écrits et constatés **rouges** avant le
+  handler (6/6 en échec, `404`, journal `e2e-rouge`) ; pour `kesh-report`, tests et code ont été écrits ensemble
+  (pas de constat rouge préalable) — écart à la consigne, déclaré.
+- **Écarts à la fiche** : (1) handler nommé `export_vat_period_form` (et non `export_vat_form`), au patron de
+  `get_vat_period_form` ; (2) lignes de total par l'aide de ligne du module et non `draw_totals_footer` (C-2a-2) ;
+  (3) ligne unique d'acquisition dès deux lignes, mention seulement à deux taux (C-2a-3) ; (4) la capture « 303 à deux
+  taux » montre deux taux de vente (normal et réduit, 303 et 313) : en 2025 le calcul ne met pas deux taux au même
+  chiffre normal (le changement de taux de 2024 envoie l'ancien taux au chiffre ancien, Q-1-8) — la fixture du test PDF,
+  elle, porte deux taux au même chiffre ; (5) aucun manuel touché : la fiche n'en prescrit pas (l'écran et le manuel
+  sont 83-2b) ; (6) aucun E2E Playwright : aucun écran (T7).
+- **Captures** (thème clair, `pdftoppm -png -r 80`, hors dépôt, produites par le test ignoré
+  `captures_de_la_recette_visuelle` sous `KESH_CAPTURES_DIR`) : `close-fr-1.png` (période close, deux taux de vente,
+  acquisition à deux taux et sa ligne unique 132.10 / 10.70 au taux de 8.10 %), `close-de-1.png` (même période,
+  comptabilité en allemand), `provisoire-avertie-fr-1.png` (période provisoire, avertissement bloquant
+  `VAT_TAX_ON_UNTAXED_CODE`, mention du dépôt).
+- **Sonde négative G33** : `vat-form-box-479` retirée du catalogue `it-CH` → G33 rouge (« it-CH : clé vat-form-box-479
+  absente », journal `sonde-g33`) ; remise → verte (`sonde-g33-retour`).
+- Une édition de `kesh-report/src/lib.rs` a été faite par un court script (insertion du module de test et du bloc de
+  re-exports) au lieu de l'outil d'édition — écart à la consigne, déclaré ; contenu relu.
+
 ### File List
+
+- `Cargo.lock`, `crates/kesh-report/Cargo.toml`
+- `crates/kesh-report/src/{lib.rs, pdf.rs, csv.rs, vat_form_fixture.rs}`, `crates/kesh-report/src/pdf/vat_form.rs`,
+  `crates/kesh-report/src/pdf/vat_form/tests.rs`
+- `crates/kesh-api/src/{lib.rs, routes/reports.rs, routes/vat_periods.rs, services/formulaire_tva.rs, services/rapports.rs}`
+- `crates/kesh-api/tests/{vat_form_export_e2e.rs, services_motif.rs, textes_coherents.rs, vat_form_e2e.rs}`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-2a-1 à C-2a-8)
 
 ## Change Log
 
@@ -540,3 +636,9 @@ Voir la fiche mère (une seule entrée pour 83-2a, 83-2b et le retrait de 83-6 ;
   diminution d'une vente ancienne au chiffre et au taux anciens tant que le formulaire les porte — Dev Notes : le PDF
   rend toute ligne de `suppliesPerRate`, chiffre ancien compris. Aucun AC ajouté ; aucune mention « Q-1-8 ouverte » ni
   « diminution d'une exportation au 235 » n'était dans la fiche. Statut inchangé.
+- 2026-12-07 — **Développement** (modèle A) : étape 0 (dépendances de 83-1a, 83-1b, 83-5a relues au code, lignes citées
+  au Dev Agent Record ; écart relevé : l'en-tête de `services_motif.rs` disait déjà « dix-neuf handlers », non
+  « dix-huit »), reprises croisées appliquées ; route d'export, PDF (module enfant `pdf/vat_form.rs`), CSV, catalogues
+  (39 clés par locale), G33, lignes 21 et 22, `docs/api-external.md`. Choix C-2a-1 à C-2a-8 au registre. Gates au
+  dernier commit de code `bb46a542d` : nextest complète 7906/7906, gate frontend vert (7413 tests), clippy et fmt verts ;
+  pas d'E2E Playwright (aucun écran). Statut `review`.

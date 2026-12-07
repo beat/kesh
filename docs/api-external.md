@@ -241,7 +241,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
-| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période) (*depuis la release de l'Epic 83*) | — |
+| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`) (*depuis la release de l'Epic 83*) | — |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
 | Imports bancaires | `GET /bank-imports`, `GET /bank-imports/{id}` | `POST /bank-imports/preview`, `POST /bank-imports` ⁸ ; `POST /bank-imports/manual/preview`, `POST /bank-imports/manual` (relevé saisi à la main, *depuis la v0.17.0*) ; `POST /paypal-imports` (relevé CSV d'un compte PayPal, *depuis la v0.20.0*, § « Le compte PayPal ») ; `POST /wise-imports` (relevés CSV d'un compte Wise, *depuis la v0.20.0*, § « Le compte Wise ») |
 | Rapprochement PayPal | `GET /paypal/review` (*depuis la v0.20.0*, § « Rapprocher un compte PayPal ») | `POST /paypal/accept` |
@@ -1974,6 +1974,37 @@ compris ; `01` vaut 1) ou hors de 1 au nombre de périodes : `404
 VAT_PERIOD_NOT_FOUND`, `details: { year, period, periodicity, count }`. Les
 contrôles se font dans l'ordre : `year`, année réglée, numéro de période, méthode,
 mode, couverture ; aucun refus n'écrit au journal d'audit.
+
+`GET /vat-periods/{year}/{period}/form/export?format=pdf|csv` télécharge le
+formulaire de la période : en **PDF**, présenté comme le formulaire de l'AFC
+(sections I, II et III, période aux bornes assujetties, numéro TVA de
+l'inscription qui couvre le dernier jour assujetti, date d'établissement, mention
+« provisoire » tant que la période n'est pas terminée, compte des avertissements
+et, s'il y en a un bloquant, la mention d'un décompte à corriger avant le dépôt ;
+un chiffre d'acquisition à plusieurs taux y porte, après ses lignes par taux, la
+ligne unique que le portail reçoit, au taux le plus élevé), **dans la langue de la
+comptabilité** de la société ; en **CSV**, les lignes du grand livre comptées,
+chiffre par chiffre. `format` vaut `pdf` ou `csv` en minuscules, sinon `400
+VALIDATION_ERROR` qui nomme `format` ; il se contrôle **avant** `year`, puis
+viennent exactement les refus de la route du formulaire, dans le même ordre.
+L'export n'est jamais refusé pour un avertissement, même bloquant. Le fichier se
+nomme `kesh-<type>-<société>-<début>_<fin>[-<provisoire>].pdf|csv` : type
+traduit (`decompte-tva`, `mwst-abrechnung`, `rendiconto-iva`, `vat-settlement`),
+bornes **calendaires** de la période, suffixe traduit (`provisoire`…) si elle n'est
+pas terminée ; `Content-Disposition` porte la langue (`filename*=UTF-8'fr-CH'…`).
+Le CSV (UTF-8 avec BOM, `;`, fins de ligne CRLF, en-têtes français) a pour
+colonnes `Chiffre;Taux;Partie;Montant;Date;Écriture;Journal;Compte;Intitulé;Code
+TVA;Rôle;Groupe;Débit;Crédit;Base déclarée;Libellé;Avertissement;ID ligne;ID
+écriture` : **un enregistrement par contribution** d'une ligne à un chiffre (une
+ligne qui contribue au 200 et à un chiffre de vente en donne deux ; `Partie` vaut
+`base` ou `tax`, `Taux` est vide hors des chiffres par taux), dans l'ordre du
+formulaire, puis un enregistrement par ligne **sans contribution** (`Chiffre` à
+`Montant` vides). Les montants sont **exacts** (deux à quatre décimales, sans
+arrondi), si bien que la somme des `Montant` par chiffre, taux et partie redonne
+le formulaire ; aucune ligne de total. `Avertissement` porte, sur chaque
+enregistrement d'une ligne, les codes des avertissements qui la nomment, séparés
+par `, `. Chaque export réussi écrit une entrée `report.exported` au journal
+d'audit (mêmes clés que la consultation, plus `format`) ; aucun refus n'en écrit.
 <!-- 83-2 : retirer la phrase suivante avec l'ancien rapport. -->
 L'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace.
 
