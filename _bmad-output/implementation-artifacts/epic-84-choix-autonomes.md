@@ -79,6 +79,13 @@ produit sont écrites à part, et le développement suit la proposition de la co
   pendant une réouverture. Au dépôt de la concordance, 84-5 dit ce que deviennent les périodes de l'année encore
   rouvertes, de sorte qu'un rectificatif ultérieur ne compte pas deux fois ce que la concordance a déjà déclaré.
 
+- **C-0-15** (orchestrateur, Q-3b-5) — « J'ai déposé ce décompte » **enregistre un fait** : un brouillon dont le XML a
+  été envoyé au portail se dépose toujours sur son instantané, **avec accusé**, même si le grand livre ou le réglage
+  de l'année a changé depuis ; Kesh avertit qu'un rectificatif sera probablement nécessaire (et l'écrit à l'audit).
+  Seul un refus de certitude demeure : version optimiste périmée, décompte qui n'est plus un brouillon, période déjà
+  déposée. Remplace le refus « sans accusé possible si le réglage a changé » de 84-3a (C-3a-6, Q-3a-4) ; la
+  concordance annuelle suit la même règle (84-5 C-5-8 à revoir).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
