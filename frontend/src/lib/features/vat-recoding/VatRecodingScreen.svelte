@@ -31,9 +31,10 @@
 	import VatRecodingAcknowledgeDialog from './VatRecodingAcknowledgeDialog.svelte';
 	import VatRecodingReport from './VatRecodingReport.svelte';
 	import VatRecodingLinesTab from './VatRecodingLinesTab.svelte';
+	import VatPairingTab from './VatPairingTab.svelte';
 
 	interface Props {
-		/** Les onglets ; par défaut le seul « Lignes sans code » (82-4b ajoute le sien). */
+		/** Les onglets ; par défaut « Lignes sans code » et « Lignes de TVA à apparier » (82-4b). */
 		onglets?: Onglet[];
 	}
 
@@ -42,6 +43,12 @@
 			id: 'lignes',
 			libelle: () => i18nMsg('vat-recoding-tab-lines', 'Lignes sans code'),
 			composant: VatRecodingLinesTab,
+		},
+		// Story 82-4b (AC-1) — le second onglet, `?vue=appariement`.
+		{
+			id: 'appariement',
+			libelle: () => i18nMsg('vat-recoding-pairing-tab', 'Lignes de TVA à apparier'),
+			composant: VatPairingTab,
 		},
 	];
 
@@ -142,7 +149,7 @@
 		envoiEnCours = true;
 		try {
 			const res = await envoyerLots(lots, demande.envoyer);
-			const rapport = construireRapport(res, demande.info);
+			const rapport = construireRapport(res, demande.info, demande.avertir);
 			rapports[onglet] = {
 				rapport: cumul ? cumulerRapports(cumul.precedent, rapport, cumul.rejouees) : rapport,
 				libelles: demande.libelles,

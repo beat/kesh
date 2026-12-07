@@ -5552,6 +5552,37 @@ vat-recoding-reason-entry-partly-coded = La registrazione porta già righe codif
 vat-recoding-remedy-fiscal-year-closed = Riaprite l’esercizio per ricodificare questa registrazione.
 vat-recoding-remedy-later-fiscal-year-closed = Riaprite l’esercizio successivo per ricodificare questa registrazione.
 vat-recoding-remedy-account-frozen-full = Togliete il congelamento del conto per ricodificarla.
+# Story 82-4b — la scheda «Righe IVA da abbinare» della schermata di ricodifica.
+vat-recoding-refusal-pairing-no-longer-matches = Riga IVA { $line }: la proposta è cambiata dalla visualizzazione: ricaricate la pagina.
+vat-recoding-refusal-pairing-no-longer-matches-no-line = La proposta è cambiata dalla visualizzazione: ricaricate la pagina.
+vat-recoding-pairing-link = Abbinare le righe IVA
+vat-recoding-pairing-tab = Righe IVA da abbinare
+vat-recoding-pairing-stale = Nell’altra scheda sono state ricodificate delle registrazioni: rilanciate la visualizzazione.
+vat-recoding-pairing-total = Righe IVA senza codice in questo periodo: { $n }
+vat-recoding-pairing-codes-unavailable = Le denominazioni dei codici non hanno potuto essere lette: sono visualizzati gli identificativi.
+vat-recoding-pairing-empty = Nessuna registrazione da abbinare in questa pagina.
+vat-recoding-pairing-hide-empty = Nascondere le registrazioni senza proposta (pagina corrente)
+vat-recoding-pairing-counter = Collegamenti selezionati: { $links } · registrazioni: { $entries } · di cui con avvertenza: { $warned }
+vat-recoding-pairing-apply = Abbinare la selezione
+vat-recoding-pairing-check-refused = Abbinamento rifiutato: { $reason } Collegate l’IVA dalla scheda della registrazione.
+vat-recoding-pairing-col-line = Riga
+vat-recoding-pairing-check = Abbinare l’IVA della riga { $line } della registrazione n. { $number }
+vat-recoding-pairing-pair = IVA riga { $tax } ↔ base riga/e { $bases }: { $code } — IVA { $vat }, base { $base }
+vat-recoding-pairing-new-base = Anche la base riceverà questo codice (riga/e { $lines }).
+vat-recoding-pairing-partial = I collegamenti non spuntati di questa registrazione non saranno più proposti dopo l’applicazione: si collegheranno a mano dalla scheda della registrazione.
+vat-recoding-pairing-pair-elsewhere = Lo stesso collegamento dello storno n. { $number } non ha potuto essere spuntato con questo: abbinatelo a parte.
+vat-recoding-pairing-attach = IVA riga { $line }: { $reason }
+vat-recoding-pairing-open-entry = Aprire la scheda della registrazione n. { $number }
+vat-recoding-pairing-note-group-without-tax = Riga { $line }: nessuna riga IVA è collegata a questo gruppo (attesa: { $expected }). Se una delle righe IVA della registrazione gli spetta, collegatela a mano dalla scheda della registrazione.
+vat-recoding-pairing-report-paired = Registrazioni abbinate: { $n }
+vat-recoding-pairing-report-pair-one-side = Lo storno n. { $number } non è stato abbinato.
+vat-recoding-pairing-reason-ambiguous = Più letture possibili tra questa riga IVA e le basi: collegatela a mano dalla scheda della registrazione (con il modulo se è ancora modificabile, altrimenti con «Modifica gli attributi»).
+vat-recoding-pairing-reason-no-match = Nessuna base corrisponde a questo importo IVA (base × aliquota, al centesimo): collegatela a mano dalla scheda della registrazione (con il modulo se è ancora modificabile, altrimenti con «Modifica gli attributi»).
+vat-recoding-pairing-reason-no-base = Nessuna riga di base può portare questa IVA: collegatela a mano dalla scheda della registrazione (con il modulo se è ancora modificabile, altrimenti con «Modifica gli attributi»); la base di un’IVA all’importazione vi si dichiara.
+vat-recoding-pairing-reason-several-codes = Una sola riga IVA per più codici: se la registrazione è stata immessa a mano, correggetela per suddividere la riga; quella di un documento (fattura, fattura fornitore) non si corregge: collegate a mano la sua IVA a una delle basi dalla scheda, lo scarto sarà segnalato.
+vat-recoding-pairing-reason-rate-missing = Nessuna aliquota IVA a questa data: completate le aliquote.
+vat-recoding-pairing-reason-deferred-vat-account = Riga su un conto IVA differita: non ancora supportato da Kesh.
+vat-recoding-pairing-reason-not-assessed = Data fuori dall’assoggettamento, o anno IVA non impostato: una riga IVA non vi trova posto — verificate la data della registrazione o impostate l’anno nei parametri IVA; se era l’anno a non essere impostato, la registrazione torna abbinabile una volta impostato l’anno.
 
 # Story 82-2b — « Modifica gli attributi » sulla scheda di una scrittura.
 journal-entries-line-attributes-open = Modifica gli attributi

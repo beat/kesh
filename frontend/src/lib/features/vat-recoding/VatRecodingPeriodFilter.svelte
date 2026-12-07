@@ -27,9 +27,21 @@
 		/** Appelé après le bouton de borne (l'onglet efface le refus). */
 		onBorne?: () => void;
 		disabled?: boolean;
+		/**
+		 * Préfixe des `id` et `data-testid` (Story 82-4b) : les onglets restent tous montés, deux
+		 * filtres ne doivent pas porter les mêmes identifiants. Défaut : celui de 82-3c.
+		 */
+		prefixe?: string;
 	}
 
-	let { periode, refusBorne = null, sansAnnee = false, onBorne, disabled = false }: Props = $props();
+	let {
+		periode,
+		refusBorne = null,
+		sansAnnee = false,
+		onBorne,
+		disabled = false,
+		prefixe = 'vat-recoding',
+	}: Props = $props();
 
 	/** Pose le 1er janvier de l'année de la borne, et le 31 décembre si `to` la précède. */
 	function poserBorne(annee: number) {
@@ -40,58 +52,58 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-3" data-testid="vat-recoding-period">
+<div class="flex flex-wrap items-end gap-3" data-testid="{prefixe}-period">
 	<div>
-		<label class="mb-1 block text-sm font-medium" for="vat-recoding-from">
+		<label class="mb-1 block text-sm font-medium" for="{prefixe}-from">
 			{i18nMsg('vat-recoding-from', 'Du')}
 		</label>
 		<Input
-			id="vat-recoding-from"
+			id="{prefixe}-from"
 			type="date"
 			value={periode.from}
 			required
 			{disabled}
 			onchange={(e: Event) => saisieDeFiltre(e, (d) => (periode.from = d))}
 			onblur={(e: Event) => sortieDeFiltre(e, periode.from)}
-			aria-describedby={refusBorne !== null ? 'vat-recoding-bound' : undefined}
-			data-testid="vat-recoding-from"
+			aria-describedby={refusBorne !== null ? `${prefixe}-bound` : undefined}
+			data-testid="{prefixe}-from"
 		/>
 	</div>
 	<div>
-		<label class="mb-1 block text-sm font-medium" for="vat-recoding-to">
+		<label class="mb-1 block text-sm font-medium" for="{prefixe}-to">
 			{i18nMsg('vat-recoding-to', 'Au')}
 		</label>
 		<Input
-			id="vat-recoding-to"
+			id="{prefixe}-to"
 			type="date"
 			value={periode.to}
 			required
 			{disabled}
 			onchange={(e: Event) => saisieDeFiltre(e, (d) => (periode.to = d))}
 			onblur={(e: Event) => sortieDeFiltre(e, periode.to)}
-			data-testid="vat-recoding-to"
+			data-testid="{prefixe}-to"
 		/>
 	</div>
 	{#if periode.from && periode.to}
-		<p class="text-sm text-text-muted" data-testid="vat-recoding-period-swiss">
+		<p class="text-sm text-text-muted" data-testid="{prefixe}-period-swiss">
 			{formatSwissDate(periode.from)} – {formatSwissDate(periode.to)}
 		</p>
 	{/if}
 </div>
 
 {#if refusBorne !== null}
-	<div class="mt-2 space-y-1 text-sm" id="vat-recoding-bound" role="alert" data-testid="vat-recoding-bound">
+	<div class="mt-2 space-y-1 text-sm" id="{prefixe}-bound" role="alert" data-testid="{prefixe}-bound">
 		<p>{motifRefus('VAT_RECODING_BEFORE_FIRST_YEAR', { firstAssessedYear: refusBorne })}</p>
-		<Button size="sm" variant="outline" onclick={() => refusBorne !== null && poserBorne(refusBorne)} data-testid="vat-recoding-bound-apply">
+		<Button size="sm" variant="outline" onclick={() => refusBorne !== null && poserBorne(refusBorne)} data-testid="{prefixe}-bound-apply">
 			{i18nMsg('vat-recoding-bound-apply', 'Commencer au { $date }', { date: formatSwissDate(`${refusBorne}-01-01`) })}
 		</Button>
 	</div>
 {/if}
 
 {#if sansAnnee}
-	<div class="mt-2 space-y-1 text-sm" role="status" data-testid="vat-recoding-no-year">
+	<div class="mt-2 space-y-1 text-sm" role="status" data-testid="{prefixe}-no-year">
 		<p>{motifRefus('VAT_RECODING_BEFORE_FIRST_YEAR', { firstAssessedYear: null })}</p>
-		<a class="text-primary underline" href="/settings/vat" data-testid="vat-recoding-no-year-link">
+		<a class="text-primary underline" href="/settings/vat" data-testid="{prefixe}-no-year-link">
 			{i18nMsg('vat-recoding-settings-link', 'Régler les années et les inscriptions dans Paramètres → TVA')}
 		</a>
 	</div>

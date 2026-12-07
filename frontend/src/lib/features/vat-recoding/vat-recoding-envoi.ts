@@ -11,8 +11,31 @@
 
 import { isApiError } from '$lib/shared/utils/api-error';
 import { errorMessageOf } from '$lib/shared/utils/error-message';
+import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 import { avertissementApercu, motifRefus, type Avertissement } from './vat-recoding';
-import type { CorpsApplication, EcritureRecodee, EcritureRefusee, ReponseApplication } from './vat-recoding.types';
+import type { EcritureRecodee, EcritureRefusee } from './vat-recoding.types';
+
+/**
+ * Un lot, quel que soit l'onglet (Story 82-4b : élargi par les types seuls, sans changement de
+ * comportement) : le corps du recodage (`CorpsApplication`) comme celui de l'appariement
+ * (`CorpsAppariement`).
+ */
+export interface CorpsLot {
+	entries: { entryId: number }[];
+	acknowledgeClosedPeriods: boolean;
+}
+
+/** Ce que le compte rendu lit d'une écriture acceptée, quel que soit l'onglet. */
+export interface ElementAccepte {
+	entryId: number;
+	warnings?: VatEntryWarning[];
+}
+
+/** La réponse `200` d'un lot, quel que soit l'onglet. */
+export interface ReponseLot {
+	accepted: ElementAccepte[];
+	failed: EcritureRefusee[];
+}
 
 /** Le seul refus d'élément qui se rejoue avec l'accusé (AC-5). */
 export const CODE_REJOUABLE = 'LINE_ATTRIBUTES_CLOSED_PERIOD';
@@ -32,9 +55,9 @@ export function sansErreur(e: ErreursEnvoi): boolean {
 	return e.erreurGlobale === null && !e.reponsePerdue && !e.lotsNonEnvoyes;
 }
 
-/** Ce que l'envoi de tous les lots a rendu. */
-export interface ResultatEnvoi extends ErreursEnvoi {
-	accepted: EcritureRecodee[];
+/** Ce que l'envoi de tous les lots a rendu (élément accepté : celui du recodage par défaut). */
+export interface ResultatEnvoi<A extends ElementAccepte = EcritureRecodee> extends ErreursEnvoi {
+	accepted: A[];
 	failed: EcritureRefusee[];
 }
 
@@ -44,11 +67,11 @@ function estPerdue(err: unknown): boolean {
 }
 
 /** Envoie les lots l'un après l'autre ; s'arrête à la première erreur globale ou réponse perdue. */
-export async function envoyerLots(
-	lots: readonly CorpsApplication[],
-	envoyer: (corps: CorpsApplication) => Promise<ReponseApplication>,
-): Promise<ResultatEnvoi> {
-	const r: ResultatEnvoi = { accepted: [], failed: [], erreurGlobale: null, reponsePerdue: false, lotsNonEnvoyes: false };
+export async function envoyerLots<C extends CorpsLot>(
+	lots: readonly C[],
+	envoyer: (corps: C) => Promise<ReponseLot>,
+): Promise<ResultatEnvoi<ElementAccepte>> {
+	const r: ResultatEnvoi<ElementAccepte> = { accepted: [], failed: [], erreurGlobale: null, reponsePerdue: false, lotsNonEnvoyes: false };
 	for (let i = 0; i < lots.length; i++) {
 		try {
 			const rep = await envoyer(lots[i]);
@@ -102,8 +125,16 @@ export interface Rapport extends ErreursEnvoi {
 	erreursRejeu: ErreursEnvoi | null;
 }
 
-/** Le compte rendu d'un envoi : motifs traduits, avertissements, paires recodées d'un seul côté. */
-export function construireRapport(res: ResultatEnvoi, info: (entryId: number) => InfoEcriture | null): Rapport {
+/**
+ * Le compte rendu d'un envoi : motifs traduits, avertissements, paires recodées d'un seul côté.
+ * `avertir` (Story 82-4b, C-82-4b-10) : la mise en texte d'un avertissement, par défaut celle
+ * de cet écran (`avertissementApercu`) ; l'appariement passe la sienne (sa note neutre).
+ */
+export function construireRapport<A extends ElementAccepte>(
+	res: ResultatEnvoi<A>,
+	info: (entryId: number) => InfoEcriture | null,
+	avertir: (w: VatEntryWarning) => Avertissement = (w) => avertissementApercu(w),
+): Rapport {
 	const acceptees = new Set(res.accepted.map((a) => a.entryId));
 	const pairesUnCote: Rapport['pairesUnCote'] = [];
 	for (const a of res.accepted) {
@@ -133,7 +164,7 @@ export function construireRapport(res: ResultatEnvoi, info: (entryId: number) =>
 			.map((a) => ({
 				entryId: a.entryId,
 				numero: info(a.entryId)?.numero ?? null,
-				textes: (a.warnings ?? []).map(avertissementApercu),
+				textes: (a.warnings ?? []).map((w) => avertir(w)),
 			})),
 		pairesUnCote,
 		erreurGlobale: res.erreurGlobale,

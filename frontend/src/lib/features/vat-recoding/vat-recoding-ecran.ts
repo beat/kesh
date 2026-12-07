@@ -9,8 +9,9 @@
 import type { Component } from 'svelte';
 import type { VatMethod } from '$lib/features/vat-codes/vat-codes.types';
 import type { CodesParDate } from './vat-recoding-codes.svelte';
-import type { InfoEcriture } from './vat-recoding-envoi';
-import type { CorpsApplication, ReponseApplication } from './vat-recoding.types';
+import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
+import type { Avertissement } from './vat-recoding';
+import type { CorpsLot, InfoEcriture, ReponseLot } from './vat-recoding-envoi';
 
 /** La période partagée par les onglets (dates `AAAA-MM-JJ`). */
 export interface Periode {
@@ -43,17 +44,28 @@ export interface AccuseAnnonce {
 	au: string;
 }
 
-/** Ce qu'un onglet confie à la coque pour appliquer sa sélection. */
-export interface DemandeApplication {
+/**
+ * Ce qu'un onglet confie à la coque pour appliquer sa sélection. Générique sur le corps du lot
+ * (Story 82-4b : le recodage, `CorpsApplication` par défaut ; l'appariement, `CorpsAppariement`).
+ */
+export interface DemandeApplication<C extends CorpsLot = CorpsLot> {
 	/** Les lots, sans accusé (la coque le pose après la confirmation). */
-	lots: CorpsApplication[];
+	lots: C[];
 	/** L'accusé annoncé par l'aperçu, ou `null` si aucune écriture ne l'exige. */
 	accuse: AccuseAnnonce | null;
-	/** L'appel d'un lot. */
-	envoyer: (corps: CorpsApplication) => Promise<ReponseApplication>;
+	/**
+	 * L'appel d'un lot. Écrit en méthode (paramètre bivariant) : une demande d'un corps précis
+	 * se range parmi les demandes de la coque.
+	 */
+	envoyer(corps: C): Promise<ReponseLot>;
 	/** Ce que l'onglet sait d'une écriture envoyée. */
 	info: (entryId: number) => InfoEcriture | null;
 	libelles: LibellesRapport;
+	/**
+	 * La mise en texte d'un avertissement au compte rendu ; absente : celle du recodage
+	 * (`avertissementApercu`). L'appariement passe la sienne (C-82-4b-10).
+	 */
+	avertir?: (w: VatEntryWarning) => Avertissement;
 	/** Relit la page affichée après le compte rendu. */
 	relire: () => void | Promise<void>;
 }
@@ -71,7 +83,7 @@ export interface ContexteRecodage {
 	/** Vrai pendant tout un envoi (aucun double envoi). */
 	readonly envoiEnCours: boolean;
 	/** Envoie la sélection d'un onglet : accusé, lots, compte rendu, relecture. */
-	appliquer: (onglet: string, demande: DemandeApplication) => Promise<void>;
+	appliquer: <C extends CorpsLot>(onglet: string, demande: DemandeApplication<C>) => Promise<void>;
 }
 
 /** Les propriétés d'un composant d'onglet. */

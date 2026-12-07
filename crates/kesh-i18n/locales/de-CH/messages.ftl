@@ -5551,6 +5551,37 @@ vat-recoding-reason-entry-partly-coded = Die Buchung trägt bereits codierte Zei
 vat-recoding-remedy-fiscal-year-closed = Öffnen Sie das Geschäftsjahr wieder, um diese Buchung umzucodieren.
 vat-recoding-remedy-later-fiscal-year-closed = Öffnen Sie das spätere Geschäftsjahr wieder, um diese Buchung umzucodieren.
 vat-recoding-remedy-account-frozen-full = Heben Sie die Sperre des Kontos auf, um sie umzucodieren.
+# Story 82-4b — der Reiter «MWST-Zeilen zuordnen» des Umcodierungsbildschirms.
+vat-recoding-refusal-pairing-no-longer-matches = MWST-Zeile { $line }: Der Vorschlag hat sich seit der Anzeige geändert: Laden Sie die Seite neu.
+vat-recoding-refusal-pairing-no-longer-matches-no-line = Der Vorschlag hat sich seit der Anzeige geändert: Laden Sie die Seite neu.
+vat-recoding-pairing-link = MWST-Zeilen zuordnen
+vat-recoding-pairing-tab = MWST-Zeilen zuordnen
+vat-recoding-pairing-stale = Im anderen Reiter wurden Buchungen umcodiert: Zeigen Sie die Liste erneut an.
+vat-recoding-pairing-total = MWST-Zeilen ohne Code in diesem Zeitraum: { $n }
+vat-recoding-pairing-codes-unavailable = Die Bezeichnungen der Codes konnten nicht gelesen werden: Die Kennungen werden angezeigt.
+vat-recoding-pairing-empty = Keine zuzuordnende Buchung auf dieser Seite.
+vat-recoding-pairing-hide-empty = Buchungen ohne Vorschlag ausblenden (aktuelle Seite)
+vat-recoding-pairing-counter = Ausgewählte Verknüpfungen: { $links } · Buchungen: { $entries } · davon mit Warnung: { $warned }
+vat-recoding-pairing-apply = Auswahl zuordnen
+vat-recoding-pairing-check-refused = Zuordnung abgelehnt: { $reason } Verknüpfen Sie die MWST über die Buchungsansicht.
+vat-recoding-pairing-col-line = Zeile
+vat-recoding-pairing-check = MWST der Zeile { $line } der Buchung Nr. { $number } zuordnen
+vat-recoding-pairing-pair = MWST Zeile { $tax } ↔ Basis Zeile(n) { $bases }: { $code } — MWST { $vat }, Basis { $base }
+vat-recoding-pairing-new-base = Die Basis erhält ebenfalls diesen Code (Zeile(n) { $lines }).
+vat-recoding-pairing-partial = Die nicht angekreuzten Verknüpfungen dieser Buchung werden nach der Anwendung nicht mehr vorgeschlagen: Sie werden von Hand über die Buchungsansicht verknüpft.
+vat-recoding-pairing-pair-elsewhere = Dieselbe Verknüpfung der Stornobuchung Nr. { $number } konnte nicht mit dieser angekreuzt werden: Ordnen Sie sie separat zu.
+vat-recoding-pairing-attach = MWST Zeile { $line }: { $reason }
+vat-recoding-pairing-open-entry = Ansicht der Buchung Nr. { $number } öffnen
+vat-recoding-pairing-note-group-without-tax = Zeile { $line }: Dieser Gruppe ist keine MWST-Zeile zugeordnet (erwartet: { $expected }). Gehört ihr eine der MWST-Zeilen der Buchung, verknüpfen Sie sie von Hand über die Buchungsansicht.
+vat-recoding-pairing-report-paired = Zugeordnete Buchungen: { $n }
+vat-recoding-pairing-report-pair-one-side = Die Stornobuchung Nr. { $number } wurde nicht zugeordnet.
+vat-recoding-pairing-reason-ambiguous = Mehrere Lesarten zwischen dieser MWST-Zeile und den Basen möglich: Verknüpfen Sie sie von Hand über die Buchungsansicht (mit dem Formular, wenn sie noch änderbar ist, sonst mit «Attribute ändern»).
+vat-recoding-pairing-reason-no-match = Keine Basis entspricht diesem MWST-Betrag (Basis × Satz, auf einen Rappen genau): Verknüpfen Sie sie von Hand über die Buchungsansicht (mit dem Formular, wenn sie noch änderbar ist, sonst mit «Attribute ändern»).
+vat-recoding-pairing-reason-no-base = Keine Basiszeile kann diese MWST tragen: Verknüpfen Sie sie von Hand über die Buchungsansicht (mit dem Formular, wenn sie noch änderbar ist, sonst mit «Attribute ändern»); die Basis einer Einfuhrsteuer wird dort deklariert.
+vat-recoding-pairing-reason-several-codes = Eine einzige MWST-Zeile für mehrere Codes: Wurde die Buchung von Hand erfasst, korrigieren Sie sie, um die Zeile aufzuteilen; jene eines Belegs (Rechnung, Lieferantenrechnung) wird nicht korrigiert: Verknüpfen Sie ihre MWST von Hand über die Ansicht mit einer der Basen, die Abweichung wird gemeldet.
+vat-recoding-pairing-reason-rate-missing = Kein MWST-Satz an diesem Datum: Ergänzen Sie die Sätze.
+vat-recoding-pairing-reason-deferred-vat-account = Zeile auf einem Konto für aufgeschobene MWST: von Kesh noch nicht unterstützt.
+vat-recoding-pairing-reason-not-assessed = Datum ausserhalb der Steuerpflicht oder MWST-Jahr nicht eingestellt: Eine MWST-Zeile hat dort keinen Platz — prüfen Sie das Datum der Buchung oder stellen Sie das Jahr in den MWST-Einstellungen ein; war das Jahr nicht eingestellt, wird die Buchung wieder zuordenbar, sobald es eingestellt ist.
 
 # Story 82-2b — « Attribute ändern » auf dem Blatt einer Buchung.
 journal-entries-line-attributes-open = Attribute ändern
