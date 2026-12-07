@@ -49,7 +49,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 
 use chrono::NaiveDate;
-use kesh_core::accounting::freezes::{self, EtatEcriture, Gesture, Verdict};
+use kesh_core::accounting::freezes::{Gesture, Verdict};
 use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_lines::{
@@ -1807,7 +1807,7 @@ mod tests {
     use crate::errors::ClosedPeriodExposure;
     use crate::repositories::journal_entries;
     use crate::test_fixtures::{SeededCompany, chf_line, seed_accounting_company};
-    use kesh_core::accounting::freezes::FreezeLevel;
+    use kesh_core::accounting::freezes::{self, EtatEcriture, FreezeLevel};
     use kesh_core::accounting::vat_lines::CodeRefusTva;
     use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
     use rust_decimal::Decimal;

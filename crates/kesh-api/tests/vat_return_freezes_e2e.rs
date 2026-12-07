@@ -212,9 +212,16 @@ async fn deposer_t1(pool: &MySqlPool, s: &SeededCompany, entry_id: i64) -> VatRe
     vr::lock_for_filing_in_tx(&mut tx, s.company_id, v.id, v.version)
         .await
         .unwrap();
-    let v = vr::mark_filed_in_tx(&mut tx, s.company_id, v.id, s.admin_user_id, instant(), None)
-        .await
-        .unwrap();
+    let v = vr::mark_filed_in_tx(
+        &mut tx,
+        s.company_id,
+        v.id,
+        s.admin_user_id,
+        instant(),
+        None,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     v
 }
@@ -401,7 +408,10 @@ async fn les_refus_du_journal_par_session_et_par_cle(pool: MySqlPool) {
         .await;
     let p = &b["editPermission"];
     assert_eq!(p["amounts"]["verdict"], "allowed", "{p}");
-    assert_eq!(p["vatAttributes"]["cause"]["code"], "VAT_PERIOD_FILED", "{p}");
+    assert_eq!(
+        p["vatAttributes"]["cause"]["code"], "VAT_PERIOD_FILED",
+        "{p}"
+    );
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

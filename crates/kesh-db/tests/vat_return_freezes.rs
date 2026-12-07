@@ -808,10 +808,13 @@ async fn taux(pool: &MySqlPool, s: &SeededCompany, categorie: &str) -> kesh_db::
     .fetch_one(pool)
     .await
     .unwrap();
-    vat_rates::find_by_id_for_company(pool, s.company_id, id)
+    let mut tx = pool.begin().await.unwrap();
+    let r = vat_rates::find_by_id_for_company(&mut tx, s.company_id, id)
         .await
         .unwrap()
-        .unwrap()
+        .unwrap();
+    tx.rollback().await.unwrap();
+    r
 }
 
 async fn changer_taux(
@@ -1091,6 +1094,7 @@ async fn une_creation_codee_fait_attendre_le_depot(pool: MySqlPool) {
         s.fiscal_year_id,
         admin(&s),
         corps(&s, d(2026, 2, 1), dec!(1), Some(x)),
+        true,
     )
     .await
     .expect("la création précède le dépôt");
