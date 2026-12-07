@@ -245,6 +245,10 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
   (« non envoyée »). « Recoder la sélection » est désactivé pendant un chargement de page (la relecture qui suit
   l'application serait sinon ignorée) et « Afficher » pendant un envoi (le compte rendu lit les numéros de la page
   envoyée). Alternative : mettre la relecture en file, figer les numéros à l'envoi. Réversible.
+- **C-82-3c-31** *(revue P5, L1, orchestrateur)* — Une réponse perdue au rejeu n'est dite que jusqu'au rejeu suivant ;
+  si ce lot avait été appliqué, le rejeu suivant le refuse pour version périmée et le résumé ne le compte pas comme
+  recodé. Comportement assumé et dit au manuel (relire la page pour vérifier). Alternative écartée : garder collante la
+  seule réponse perdue d'un rejeu (complique le modèle tout juste stabilisé). Réversible.
 
 #### Choix de développement de la 82-2b (2026-12-06, agent de développement)
 

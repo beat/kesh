@@ -1,6 +1,6 @@
 # Story 82-3c : Recodage — l'écran « Recoder la TVA des écritures »
 
-Status: review
+Status: done
 
 <!-- Fille de `82-3-recodage-defauts-application.md` (mère `split`, 2026-12-05, choix C-82-3-1). Fiche écrite le
      2026-12-05 par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage`
@@ -942,3 +942,13 @@ rejeu, confirmation du rejeu. La première série a montré le libellé du code 
     E2E partiel `vat-recoding.spec.ts`, `journal-entries.spec.ts`, `vat-settings.spec.ts` : **28 passés, 0 échec,
     6 ignorés** (les `test.skip` déjà présents de `journal-entries.spec.ts`). Non exécutés (consigne de l'orchestrateur : rien d'autre compilé côté Rust) : fmt/clippy, nextest
     (`kesh-i18n` touché par les seuls catalogues `.ftl`).
+- 2026-12-07 — **Revue de code P5** (passe ciblée, une lentille, modèle A ; sur `6369c5705`). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW**. (L1) une réponse perdue au rejeu n'est plus dite au rejeu suivant ; si le lot avait été
+  appliqué, le rejeu suivant le refuse pour version périmée : **comportement assumé**, écrit au manuel (relire la page
+  pour vérifier) et au registre (C-82-3c-31). (L3) titre d'un test qui disait « s'ajoutent » : corrigé. (L4) manuel
+  « qui la remplace » : « qui la remplace ou l'efface s'il aboutit ». (L2) aucun test d'affichage de l'alerte
+  `replay-lost` : noté, couvert par le modèle (test à trois envois). Remédiation hors code de production (un titre de
+  test, le manuel, le registre). **Boucle de revue close** : P1 0/0/1/10 → P2 0/0/0/3 → P3 ciblée 0/0/1/0 → P4 ciblée
+  0/0/1/2 → P5 ciblée 0/0/0/4. Gates du dernier commit de code (`6369c5705`) : Vitest 7773, check, lint, build verts ;
+  E2E partiel 28/28 (port 3831). Les gardes Rust des catalogues sont rejouées au gate d'intégration de l'epic.
+  Statut : **`done`**.

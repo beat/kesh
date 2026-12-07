@@ -88,7 +88,7 @@ describe('cumulerRapports (rejeu)', () => {
 		expect(cumul.pairesUnCote).toEqual([]);
 	});
 
-	it('les erreurs du rejeu s’ajoutent à celles de l’envoi initial, qui ne s’effacent pas', () => {
+	it('les erreurs du rejeu sont tenues à part de celles de l’envoi initial, qui ne s’effacent pas', () => {
 		const premier = construireRapport({ accepted: [{ entryId: 3, version: 2, lines: [] }], failed: [], ...sans }, info);
 		const rejeu = construireRapport({ accepted: [], failed: [], ...sans, reponsePerdue: true }, info);
 		expect(cumulerRapports(premier, rejeu, new Set())).toMatchObject({
