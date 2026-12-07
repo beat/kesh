@@ -362,7 +362,8 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-6-10** — L4 : en forme `proposal-unchosen`, code absent de la liste **lue** (impossible à choisir), l'avis du
   statut (« ce code serait refusé tant que… ») ne se dit plus ; seul reste « non offert ; rechargez la revue ».
   Liste en vol : il se dit (le code peut devenir offert). Alternative écartée : trois textes de plus sans la clause
-  « serait refusé » (douze traductions pour une information que le rechargement rend de toute façon). Écart à la
+  « serait refusé » (douze traductions pour une information sans effet : un code non offert n'est pas écrit, et
+  l'avis sur le taux ou le compte n'influe pas sur l'issue ; revue P2, L-P2-2). Écart à la
   lettre de l'AC-1.4, qui gardait l'avis en tête. Réversible : une condition.
 - **C-82-6-11** — L5 : la région `role="status"` de l'avis de l'Assistant TVA est montée vide avec le panneau, et
   sort du flux de la grille tant qu'elle est vide (`sr-only`) ; l'avis s'y insère. Réversible.

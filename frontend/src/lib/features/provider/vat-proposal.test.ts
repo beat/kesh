@@ -38,8 +38,8 @@ function trouver(pred: (c: VatCodeResponse) => boolean): VatCodeResponse {
 	return c;
 }
 const VENTE_NORMALE = trouver((c) => c.kind === 'sale' && c.rateCategory === 'normal' && c.formBox === null);
-const ACHAT_NORMAL = trouver((c) => c.kind === 'purchase' && c.rateCategory === 'normal' && c.formBox === 400);
-const VENTE_SANS_TAUX = trouver((c) => c.kind === 'sale' && c.rateCategory === null && c.formBox === 220);
+const ACHAT_NORMAL = trouver((c) => c.kind === 'purchase' && c.rateCategory === 'normal');
+const VENTE_SANS_TAUX = trouver((c) => c.kind === 'sale' && c.rateCategory === null);
 const HORS_CHAMP = trouver((c) => c.kind === 'outside');
 const ACQUISITION = trouver((c) => c.kind === 'acquisition');
 const CORRECTION = trouver((c) => c.kind === 'correction');

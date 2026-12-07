@@ -1,6 +1,6 @@
 # Story 82-6 : Solde de l'Epic 82 — trois avis de TVA qui disent vrai
 
-Status: review
+Status: done
 
 <!-- Story de solde de l'Epic 82 (fichier d'epic, § « Story de solde — plafond » : 3 issues). Fiche écrite le 2026-12-07
      par l'agent de fiche de l'Epic 82 (bmad-create-story, mode non interactif), sur `epic/82-saisie-recodage` à
@@ -487,3 +487,10 @@ Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-82/e826/` : `vitest-rouge.l
   (`provider-vat-review.spec.ts`, `vat-assistant.spec.ts`, port 3833) : 14 passés, 1 échec à `page.goto('/login')`
   (`net::ERR_ABORTED`) sur un test non touché (`vat-assistant.spec.ts:304`), puis `vat-assistant.spec.ts` rejouée
   seule : 10/10. Nextest complète non requise (aucun fichier de `crates/kesh-db/`).
+- 2026-12-07 — **Revue de code P2** (passe ciblée, une lentille, modèle C ; sur `ea38f5553`). Décompte : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW**. (L-P2-1) `vat-proposal.test.ts:41-42` retrouvait encore deux codes par chiffre de
+  formulaire : critères ramenés au genre et à la catégorie (test seul ; 54/54). (L-P2-2) la justification de
+  C-82-6-10 au registre est récrite (texte seul). Remédiation hors code de production. **Boucle de revue close** :
+  P1 0/0/0/8 → P2 ciblée 0/0/0/2. Gates du dernier commit de code (`ea38f5553`) : `front.sh` vert (7890 tests),
+  nextest `-p kesh-i18n` 43/43, `textes_coherents` 50/50, E2E partiel 14/15 puis `vat-assistant.spec.ts` 10/10
+  (échec de connexion `ERR_ABORTED` hors story). Statut : **`done`**.
