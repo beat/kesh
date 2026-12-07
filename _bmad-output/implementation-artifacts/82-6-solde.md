@@ -284,6 +284,7 @@ date ne lit pas n'est plus masquée sans un mot — l'assistant dit qu'elle n'es
   C-82-1b-19 (la route refuserait), le vider perdrait la saisie quand le champ revient. Réversible.
 - **C-82-6-4** — D3 : l'avis couvre aussi la cause « méthode » (même silence, même correctif), au-delà de la lettre du
   relevé L-2, qui ne nommait que le code. Coût : une clé. Réversible.
+- **C-82-6-9 à C-82-6-11** (revue de code P1 : L1, L4, L5) : au registre de l'epic.
 
 ### Questions produit
 
@@ -453,3 +454,36 @@ Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-82/e826/` : `vitest-rouge.l
   `cb748cab7` (manuel, registre). Écart à la fiche : aucun sur le produit ; méthode, voir Dev Agent Record. Hors
   périmètre relevé : deux tests de `kesh-i18n` rouges sur `vat-recoding-remedy-fiscal-year-closed` (82-3c). Statut
   `review`.
+- 2026-12-07 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW**. Avant les
+  correctifs, reprise de `epic/82-saisie-recodage` (commit de fusion `c408bd639`, porte `12466b3b1` de la 82-3c) :
+  `sitesTotal` recompté par la garde, inchangé à 4714 (`i18n-keys.test.ts`, 11/11) ; `cargo nextest run -p kesh-i18n`
+  43/43 vert. Prémisses relues au code ; correctifs en un lot :
+  - **L1** (`vat-assistant.ts:256-259`, « `export function invoicedVatOffered(` », sans appelant de production) :
+    retirée ; ses cas passent au test de `invoicedVatHiddenCause` (`status(), null` → `null` ajouté) ; commentaire de
+    `VatAssistant.svelte` réécrit (C-82-6-9).
+  - **L3** (`provider-vat-review.spec.ts`, `lacher();` hors `finally`) : `revuePaypal` et les assertions de la liste en
+    vol dans un `try { … } finally { lacher(); }`.
+  - **L4** (`vat-proposal.ts:325`, « `const avis = avisDuStatut(v, true);` » quel que soit `nonOffert`) : code absent
+    de la liste lue, l'avis « serait refusé » ne se dit plus, seul reste « non offert ; rechargez la revue » ; liste en
+    vol, il se dit. Écart à la lettre de l'AC-1.4 (C-82-6-10) ; test `vat-proposal.test.ts` réécrit (une seule notice,
+    sans « serait refusé » ; liste en vol, l'avis du statut en tête) — rouge sans le correctif (deux notices).
+  - **L5** (`VatAssistant.svelte`, `<p role="status">` inséré déjà rempli dans `{:else if invoicedDropped !== null}`) :
+    région `role="status"` (`vat-assistant-invoiced-vat-status`) montée vide avec le panneau, hors flux de la grille
+    tant qu'elle est vide (`sr-only`), l'avis s'y insère (C-82-6-11) ; Vitest (même nœud vide puis rempli) et E2E
+    (région vide avant la saisie) — rouges sans le correctif (aucune région).
+  - **L7** (`vat-assistant.spec.ts:348`, et `:324` du test voisin, « `codeDe(ctx, 'sale', null, 220)` ») : code
+    retrouvé par genre et catégorie de taux seulement, sans chiffre de formulaire ni nom de code.
+  - **L8** (ligne `invoicedDropped` trop longue) : coupée.
+  - **L2** (méthode, assertions insérées par script) et **L6** (`kesh-i18n` rouge, 82-3c) : rien de plus que la reprise
+    de l'epic, `kesh-i18n` vert depuis.
+  Rejeté : aucun. Renvoyé en issue : aucun (texte proposé au rapport pour le chiffre de formulaire `400` du montage de
+  `provider-vat-review.spec.ts:93`, antérieur à la story). Copies du symptôme grepées (`invoicedVatOffered`, « serait
+  refusé », `220`, `formBox`) : seules restent les mentions historiques de la fiche et du registre, et les passes
+  passées du Change Log, laissées telles quelles ; manuel `import-bancaire.tex:667` toujours vrai. Gates (au commit de
+  ce correctif) : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (aucun fichier
+  Rust touché) ; Vitest ciblé 6 fichiers, 185/185 ; `npm run check` 0 erreur (31 avertissements, aucun dans les
+  fichiers touchés) ; `front.sh 6 review-p1` vert (check, lint-i18n-ownership, test:unit 435 fichiers / 7890 tests,
+  build) ; nextest `-p kesh-i18n` 43/43, `-p kesh-api --test textes_coherents` 50/50 ; E2E partiel
+  (`provider-vat-review.spec.ts`, `vat-assistant.spec.ts`, port 3833) : 14 passés, 1 échec à `page.goto('/login')`
+  (`net::ERR_ABORTED`) sur un test non touché (`vat-assistant.spec.ts:304`), puis `vat-assistant.spec.ts` rejouée
+  seule : 10/10. Nextest complète non requise (aucun fichier de `crates/kesh-db/`).

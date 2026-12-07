@@ -322,7 +322,11 @@ export function vatLineText(ctx: VatLineContext): VatLineTexts {
 		const libelle = offert ? libelleOption(offert, ctx.locale) : nomDuCodeAbsent(v);
 		// Taux absent ou compte de TVA non désigné (revue de code P1, M1) : aucun montant n'est
 		// calculé, la ligne ne le dit pas, et l'avis du statut précède celui de l'impôt préalable.
-		const avis = avisDuStatut(v, true);
+		// Revue de code P1 de la 82-6 (L4) : code absent de la liste lue, donc impossible à choisir —
+		// l'avis du statut (« ce code serait refusé tant que… ») ne se dit pas ; seul reste l'avis
+		// « non offert ; rechargez la revue », le seul geste possible. Liste en vol : il se dit, le
+		// code pouvant devenir offert à l'arrivée de la liste.
+		const avis = nonOffert ? null : avisDuStatut(v, true);
 		// Story 82-6 (AC-2) : une ligne n'invite à choisir le code que s'il est offert — ni absent de
 		// la liste lue, ni liste encore en vol (le sélecteur n'est pas là). Les clés `-not-offered`
 		// portent un nom plus étroit que leur usage : textes neutres, sans invitation (C-82-6-2).

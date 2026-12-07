@@ -418,17 +418,21 @@ test('liste des codes en vol : aucune invitation à choisir, « la liste des cod
 		await retenue;
 		await route.fallback();
 	});
-	await revuePaypal(page, [
-		regle(1, d.charge.id, {
-			vat: vue(d.achat, { taxLine: { accountId: d.impot.id, amount: '8.10', computed: true }, explicitChoiceRequired: true, role: 'VatRecoverable' }),
-		}),
-	]);
 	const bloc = page.getByTestId('provider-vat-rule-1-vat');
-	await expect(bloc).toContainText('la liste des codes se charge');
-	await expect(bloc).not.toContainText('choisissez ce code');
-	await expect(bloc).not.toContainText('rechargez');
-	await bloc.screenshot({ path: capturePath(testInfo, '82-6-revue-liste-en-vol') });
-	lacher();
+	// Revue de code P1 (L3) : la requête retenue est relâchée même si une assertion échoue avant.
+	try {
+		await revuePaypal(page, [
+			regle(1, d.charge.id, {
+				vat: vue(d.achat, { taxLine: { accountId: d.impot.id, amount: '8.10', computed: true }, explicitChoiceRequired: true, role: 'VatRecoverable' }),
+			}),
+		]);
+		await expect(bloc).toContainText('la liste des codes se charge');
+		await expect(bloc).not.toContainText('choisissez ce code');
+		await expect(bloc).not.toContainText('rechargez');
+		await bloc.screenshot({ path: capturePath(testInfo, '82-6-revue-liste-en-vol') });
+	} finally {
+		lacher();
+	}
 	await expect(bloc).toContainText('choisissez ce code pour l’écrire');
 	await expect(bloc).not.toContainText('se charge');
 });

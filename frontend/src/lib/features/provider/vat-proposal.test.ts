@@ -401,11 +401,16 @@ describe('vatLineText — ce que la ligne dit', () => {
 				expect(r.notices[0]).toContain('serait refusé');
 				expect(r.notices[0]).not.toContain('sera refusée');
 				expect(r.notices[0]).not.toContain('choisissez « Aucune »');
-				// Code absent de la liste lue : le même avis en tête, puis « non offert ».
+				// Code absent de la liste lue, impossible à choisir (revue de code P1, L4) : l'avis
+				// « serait refusé » ne se dit pas ; seul reste « non offert ; rechargez la revue ».
 				const codes = JEU.filter((c) => c.id !== ACHAT_NORMAL.id);
 				const absent = vatLineText(achat({ vat: v, codes, selectorCodes: selectorCodes(codes, v), codesPending: false }));
-				expect(absent.notices[0]).toBe(r.notices[0]);
-				expect(absent.notices[1]).toContain('rechargez la revue');
+				expect(absent.notices).toHaveLength(1);
+				expect(absent.notices[0]).toContain('rechargez la revue');
+				expect(tout(absent)).not.toContain('serait refusé');
+				// Liste en vol : le code peut devenir offert, l'avis du statut se dit.
+				const enVol = vatLineText(achat({ vat: v, codes: [], selectorCodes: [], codesPending: true }));
+				expect(enVol.notices[0]).toBe(r.notices[0]);
 			});
 
 			it('code choisi (forme proposed) : l’avis « sera refusée » reste', () => {

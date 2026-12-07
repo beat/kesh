@@ -354,6 +354,19 @@ Fiches : `82-1-assistant-tva-serveur.md`, `82-1a-…`, `82-1b-…`, `82-2-attrib
 - **C-82-6-8** — L'avis de l'AC-3 prend le style des avis de la revue des prestataires (bordure et fond ambrés,
   `role="status"`), à la place du champ masqué. Réversible : une classe.
 
+#### Choix de la revue de code P1 de la 82-6 (2026-12-07, agent de remédiation)
+
+- **C-82-6-9** — L1 : `invoicedVatOffered`, sans appelant de production, est retirée ; ses cas passent au test de
+  `invoicedVatHiddenCause` (`null` = offerte). Remplace la seconde moitié de C-82-6-5. Sans effet sur le comportement ;
+  réversible.
+- **C-82-6-10** — L4 : en forme `proposal-unchosen`, code absent de la liste **lue** (impossible à choisir), l'avis du
+  statut (« ce code serait refusé tant que… ») ne se dit plus ; seul reste « non offert ; rechargez la revue ».
+  Liste en vol : il se dit (le code peut devenir offert). Alternative écartée : trois textes de plus sans la clause
+  « serait refusé » (douze traductions pour une information que le rechargement rend de toute façon). Écart à la
+  lettre de l'AC-1.4, qui gardait l'avis en tête. Réversible : une condition.
+- **C-82-6-11** — L5 : la région `role="status"` de l'avis de l'Assistant TVA est montée vide avec le panneau, et
+  sort du flux de la grille tant qu'elle est vide (`sr-only`) ; l'avis s'y insère. Réversible.
+
 ## Questions produit
 
 - **Q-82-0-1** — Publier les Epics 81 et 82 dans la même release (conception § 13, question 13) ? La préparation le

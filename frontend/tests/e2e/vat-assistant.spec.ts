@@ -321,7 +321,9 @@ test('vente exonérée (code sans TVA) : deux lignes, TVA facturée masquée', a
 	const ctx = await authedApiContext(page);
 	let exonere: Code;
 	try {
-		exonere = await codeDe(ctx, 'sale', null, 220);
+		// Revue de code P1 de la 82-6 (L7) : par genre et catégorie de taux seulement — le chiffre du
+		// formulaire devient daté (81-1c) ; tout code de vente sans catégorie de taux convient.
+		exonere = await codeDe(ctx, 'sale', null);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -345,18 +347,22 @@ test('TVA facturée saisie puis code sans taux choisi : avis « non reprise », 
 	const ctx = await authedApiContext(page);
 	let exonere: Code;
 	try {
-		exonere = await codeDe(ctx, 'sale', null, 220);
+		// Revue de code P1 (L7) : par genre et catégorie de taux, sans chiffre de formulaire ni nom de code.
+		exonere = await codeDe(ctx, 'sale', null);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
 	const panel = await ouvrir(page);
 	await panel.getByTestId('vat-assistant-kind-sale').check();
 	await compte(page, panel, 0, m.produit.number);
+	// Revue de code P1 (L5) : la région d'annonce est montée vide avant l'avis, qui s'y insère.
+	const region = panel.getByTestId('vat-assistant-invoiced-vat-status');
+	await expect(region).toHaveAttribute('role', 'status');
+	await expect(region).toHaveText('');
 	await panel.getByTestId('vat-assistant-invoiced-vat').fill('8.15');
 	await choisirCode(panel, exonere.code);
 	await expect(panel.getByTestId('vat-assistant-invoiced-vat')).toHaveCount(0);
-	const avis = panel.getByTestId('vat-assistant-invoiced-vat-dropped');
-	await expect(avis).toHaveAttribute('role', 'status');
+	const avis = region.getByTestId('vat-assistant-invoiced-vat-dropped');
 	await expect(avis).toContainText('le code affiché n’a pas de taux');
 	await page.screenshot({ path: capturePath(testInfo, '82-6-assistant-tva-facturee-non-reprise'), fullPage: true });
 	await choisirCode(panel, m.vente.code);

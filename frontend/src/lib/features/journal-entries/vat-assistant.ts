@@ -253,11 +253,6 @@ export function invoicedVatHiddenCause(
 	return null;
 }
 
-/** La TVA facturée est-elle offerte ? Une seule règle : `invoicedVatHiddenCause` (DRY). */
-export function invoicedVatOffered(known: VatStatusResponse | null, shownCode: VatCodeResponse | null): boolean {
-	return invoicedVatHiddenCause(known, shownCode) === null;
-}
-
 // ---------------------------------------------------------------------------
 // Requête (AC-3)
 // ---------------------------------------------------------------------------

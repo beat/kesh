@@ -29,7 +29,6 @@ import {
 	buildAssistantRequest,
 	codeSelectorShown,
 	invoicedVatHiddenCause,
-	invoicedVatOffered,
 	invoicedVatProblem,
 	knownStatus,
 	readAssistantAmount,
@@ -246,21 +245,13 @@ describe('codes offerts (AC-1, C-82-1b-12)', () => {
 		expect(assistantMethod(null)).toBeNull();
 	});
 
-	it('TVA facturée : effective ou inconnu ; jamais pour un code choisi sans catégorie', () => {
-		const exonere = codeDe('sale', null);
-		const imposable = codeDe('sale', 'normal');
-		expect(invoicedVatOffered(status(), null)).toBe(true);
-		expect(invoicedVatOffered(null, null)).toBe(true);
-		expect(invoicedVatOffered(status({ method: 'net_tax_rate' }), null)).toBe(false);
-		expect(invoicedVatOffered(NON_ASSUJETTIE, null)).toBe(false);
-		expect(invoicedVatOffered(status(), exonere)).toBe(false);
-		expect(invoicedVatOffered(status(), imposable)).toBe(true);
-	});
-
-	// Story 82-6 (AC-3) : la cause d'une TVA facturée masquée, même ordre que invoicedVatOffered.
+	// Story 82-6 (AC-3) : la cause d'une TVA facturée masquée ; `null` = offerte (effective ou
+	// statut inconnu, sans code affiché ou avec un code à catégorie de taux). Seule règle depuis
+	// la revue de code P1 (L1), qui a retiré `invoicedVatOffered`, devenue sans appelant.
 	it('cause du masquage : méthode, puis code sans catégorie ; null si offerte', () => {
 		const exonere = codeDe('sale', null);
 		const imposable = codeDe('sale', 'normal');
+		expect(invoicedVatHiddenCause(status(), null)).toBeNull();
 		expect(invoicedVatHiddenCause(status({ method: 'net_tax_rate' }), null)).toBe('method');
 		expect(invoicedVatHiddenCause(NON_ASSUJETTIE, null)).toBe('method');
 		expect(invoicedVatHiddenCause(status(), exonere)).toBe('code');
