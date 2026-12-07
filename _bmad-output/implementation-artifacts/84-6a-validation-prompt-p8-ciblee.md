@@ -16,7 +16,7 @@ Mission :
    « Validation P8 (ciblée sur la P7) », décompte, modèle (« passe ciblée, modèle C »). Si 0 finding au-dessus de
    LOW : statut `ready-for-dev` ; sinon `drafted`.
 4. Versionne ce prompt dans `_bmad-output/implementation-artifacts/84-6a-validation-prompt-p8-ciblee.md` en
-   retirant le préfixe de station des chemins (aucun `/home/...`). Commit : `docs(84-6a) : validation P8 ciblée`
+   retirant le préfixe de station des chemins (aucun chemin absolu de station). Commit : `docs(84-6a) : validation P8 ciblée`
    (fiche et prompt, chemins exacts ; si `index.lock`, attends 10 s). Pas de Co-Authored-By, aucun push. Aucune
    compilation, aucun test, aucun script du dépôt.
 
