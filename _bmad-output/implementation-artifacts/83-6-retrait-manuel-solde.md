@@ -686,8 +686,8 @@ solde export en vol (`vitest-rouge-c7.log`).
   zéro par `nextest.sh`.
 - **gate frontend** (`final/`) : check, lint-i18n-ownership, test:unit (**7554 tests, 431 fichiers**), build verts.
 - **E2E partiel** (`e2e-final/`) : `reports.spec.ts`, `reports-navigation.spec.ts`, `reports-currency.spec.ts`,
-  `invoice-write-off.spec.ts`, `vat-form.spec.ts` — **31 passés** ; complément des autres `reports-*.spec.ts`
-  (`e2e-final-2/`) : voir ci-dessous.
+  `invoice-write-off.spec.ts`, `vat-form.spec.ts` — **31 passés** ; complément des sept autres `reports-*.spec.ts`
+  (`e2e-final-2/`) — **11 passés**, aucun échec.
 - `bash scripts/tests/recette-montee.test.sh` vert (`recette-test-final.log`) ; scénarios **45 → 48** (`grep -c
   '^scenario '` : −1 `S10 rapport TVA vide`, +4 `S19a`–`S19d`) ; `S3g` reporté sur la réponse d'une facture
   (C-6-5), `S3a` renommé.
