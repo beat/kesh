@@ -170,8 +170,13 @@
 //!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
-//! - **(vi)** **quarante-trois routes `SansEcritureAuJournal` sont rejouées quand
-//!   même** (Story 84-3a : + 1, `vat_returns::file_vat_return`, enveloppe
+//! - **(vi)** **quarante-cinq routes `SansEcritureAuJournal` sont rejouées quand
+//!   même** (Story 84-4a : + 2, `vat_returns::reopen_vat_return` et
+//!   `vat_returns::create_vat_return_correction`, enveloppe `AppError`
+//!   `retry_app_on_deadlock`, opérations `vat_returns::reopen` et
+//!   `vat_returns::create_correction` — mêmes verrous que le dépôt, rangs 1, 2
+//!   et 4 de C-0-13 ;
+//!   Story 84-3a : + 1, `vat_returns::file_vat_return`, enveloppe
 //!   `AppError` `retry_app_on_deadlock`, opération `vat_returns::file` — une
 //!   défense : le dépôt prend ses verrous dans l'ordre unique de C-0-13, un ordre
 //!   rompu par une story voisine formerait un cycle avec le `PUT` d'une écriture ;
@@ -556,6 +561,13 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "vat_returns::create_vat_return", Traced, SansEcritureAuJournal),
     ("post", "vat_returns::file_vat_return", Traced, SansEcritureAuJournal),
     ("delete", "vat_returns::delete_vat_return", Traced, SansEcritureAuJournal),
+    // Story 84-4a — la réouverture (`vat_return.reopened`) et le brouillon
+    // rectificatif (`vat_return.created`), dans la transaction ; aucune écriture
+    // au journal des écritures ; enveloppées de `retry_app_on_deadlock`
+    // (opérations `vat_returns::reopen`, `vat_returns::create_correction`,
+    // point (vi)).
+    ("post", "vat_returns::reopen_vat_return", Traced, SansEcritureAuJournal),
+    ("post", "vat_returns::create_vat_return_correction", Traced, SansEcritureAuJournal),
     ("put", "company_dunning_settings::update_dunning_settings", Traced, SansEcritureAuJournal),
     ("post", "dunning_levels::create_dunning_level", Traced, SansEcritureAuJournal),
     ("put", "dunning_levels::update_dunning_level", Traced, SansEcritureAuJournal),

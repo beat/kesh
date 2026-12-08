@@ -340,3 +340,105 @@ fn avec_arrondi_ne_touche_que_le_solde_arrondi() {
     let centime = avec_arrondi(cinq, false);
     assert_eq!(centime.totals.payable_rounded, dec!(81.07));
 }
+
+// ---------------------------------------------------------------------------
+// Story 84-4a — raisons de refus, prescription, instant, delta pour l'audit
+// ---------------------------------------------------------------------------
+
+#[test]
+fn les_raisons_de_non_reouverture_et_leur_priorite() {
+    use VatReturnKind as K;
+    use VatReturnStatus as S;
+    assert_eq!(raison_de_non_reouverture(S::Filed, K::Initial), None);
+    assert_eq!(raison_de_non_reouverture(S::Filed, K::Correction), None);
+    assert_eq!(
+        raison_de_non_reouverture(S::Draft, K::Correction),
+        Some("not_filed")
+    );
+    assert_eq!(
+        raison_de_non_reouverture(S::Reopened, K::Initial),
+        Some("already_reopened")
+    );
+    assert_eq!(
+        raison_de_non_reouverture(S::Superseded, K::Initial),
+        Some("superseded")
+    );
+    // Le genre `annual` d'abord, quel que soit le statut.
+    for s in [S::Draft, S::Filed, S::Reopened, S::Superseded] {
+        assert_eq!(
+            raison_de_non_reouverture(s, K::Annual),
+            Some("annual_not_correctable")
+        );
+    }
+}
+
+#[test]
+fn la_prescription_relative_puis_absolue() {
+    assert!(notice_de_prescription(2025, d(2030, 12, 31)).is_none());
+    let n = notice_de_prescription(2025, d(2031, 1, 1)).unwrap();
+    assert_eq!(n.code, NOTICE_PRESCRIPTION_LIKELY);
+    assert_eq!(
+        n.params,
+        serde_json::json!({ "year": 2025, "prescribedFrom": "2031-01-01" })
+    );
+    let n = notice_de_prescription(2025, d(2035, 12, 31)).unwrap();
+    assert_eq!(n.code, NOTICE_PRESCRIPTION_LIKELY);
+    let n = notice_de_prescription(2025, d(2036, 1, 1)).unwrap();
+    assert_eq!(n.code, NOTICE_PRESCRIPTION_ABSOLUTE);
+    assert_eq!(
+        n.params,
+        serde_json::json!({ "year": 2025, "absolutelyPrescribedFrom": "2036-01-01" })
+    );
+    assert!(!n.message.is_empty());
+}
+
+#[test]
+fn l_instant_de_reouverture_suit_strictement_la_concordance() {
+    let t = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S%.f").unwrap();
+    let maintenant = t("2025-07-15 10:00:00.123456");
+    assert_eq!(
+        instant_de_reouverture(maintenant, None),
+        t("2025-07-15 10:00:00.123")
+    );
+    // Concordance antérieure : l'instant lu.
+    assert_eq!(
+        instant_de_reouverture(maintenant, Some(t("2025-07-15 10:00:00.122"))),
+        t("2025-07-15 10:00:00.123")
+    );
+    // Égale (à la milliseconde) ou postérieure : filed_at + 1 ms.
+    assert_eq!(
+        instant_de_reouverture(maintenant, Some(t("2025-07-15 10:00:00.123"))),
+        t("2025-07-15 10:00:00.124")
+    );
+    assert_eq!(
+        instant_de_reouverture(maintenant, Some(t("2025-07-15 10:00:01.000"))),
+        t("2025-07-15 10:00:01.001")
+    );
+}
+
+#[test]
+fn les_cles_des_notices_et_le_delta_pour_l_audit() {
+    assert_eq!(
+        cle_de_la_notice(NOTICE_ANNUAL_RECONCILIATION_FILED),
+        "vat-return-notice-annual-reconciliation-filed"
+    );
+    assert_eq!(NOTICE_CODES.len(), 5);
+    let a = instantane(dec!(10));
+    let b = instantane(dec!(12.5));
+    let v = delta_totals_pour_audit(&delta_entre_instantanes(&a, &b));
+    let cles: Vec<&String> = v.as_object().unwrap().keys().collect();
+    assert_eq!(cles.len(), 6);
+    for cle in [
+        "tax_due",
+        "input_tax",
+        "payable",
+        "payable_rounded",
+        "acquisition_base",
+        "acquisition_tax",
+    ] {
+        assert!(v[cle]["previous"].is_string(), "{cle}");
+        assert!(v[cle]["current"].is_string(), "{cle}");
+        assert!(v[cle]["delta"].is_string(), "{cle}");
+    }
+    assert!(v.get("taxDue").is_none(), "snake_case seulement");
+}

@@ -43,11 +43,12 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **69 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **70 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
-/// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux), un par couple
+/// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux —, 69 avant
+/// la 84-4a, qui en ajoute un), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -110,6 +111,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     // Story v0190-nom-societe (#1097) : le nom de la société.
     ("PUT", "/api/v1/companies/current/name"),
     ("POST", "/api/v1/fiscal-years/1/reopen"),
+    // Story 84-4a : rouvrir un décompte de TVA déposé, comme un exercice.
+    ("POST", "/api/v1/vat-returns/1/reopen"),
     // Story 24-4c (#380) : DÉVERROUILLER une période. Admin-only, comme la
     // réouverture d'exercice ci-dessus et pour la même raison — la POSE, elle,
     // vit dans `comptable_routes` et n'a pas à figurer ici.
@@ -822,7 +825,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 69 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 70 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test

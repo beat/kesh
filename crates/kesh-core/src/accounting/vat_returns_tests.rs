@@ -956,3 +956,80 @@ fn delta_se_serialise_en_camel_case_sans_montant_du() {
     assert!(v.get("suppliesPerRate").is_some());
     assert!(v.get("amountDue").is_none());
 }
+
+// ---------------------------------------------------------------------------
+// Story 84-4a (AC-11) — propriétés du delta sur le générateur de 83-1a.
+// ---------------------------------------------------------------------------
+
+/// Les montants d'un delta, à plat : `(previous, current, delta)` de chaque
+/// chiffre, ligne par taux (base et impôt) et total.
+fn triplets(d: &DeltaDecompte) -> Vec<(Decimal, Decimal, Decimal)> {
+    let mut v: Vec<_> = d
+        .figures
+        .iter()
+        .map(|c| (c.previous, c.current, c.delta))
+        .collect();
+    for p in d.supplies_per_rate.iter().chain(&d.acquisitions) {
+        v.push((p.previous_base, p.current_base, p.delta_base));
+        v.push((p.previous_tax, p.current_tax, p.delta_tax));
+    }
+    let t = &d.totals;
+    for x in [
+        &t.tax_due,
+        &t.input_tax,
+        &t.payable,
+        &t.payable_rounded,
+        &t.acquisition_base,
+        &t.acquisition_tax,
+    ] {
+        v.push((x.previous, x.current, x.delta));
+    }
+    v
+}
+
+#[test]
+fn delta_proprietes_sur_le_generateur() {
+    let entrees: Vec<EntreeFormulaire> = (0..JEUX_DES_PROPRIETES / 25).map(tirer_entree).collect();
+    for paire in entrees.windows(2) {
+        let a = instantane_de(&paire[0]);
+        let b = instantane_de(&paire[1]);
+        // `previous + delta = current`, élément par élément.
+        let ab = delta_entre_instantanes(&a, &b);
+        for (p, c, d) in triplets(&ab) {
+            assert_eq!(p + d, c);
+        }
+        // `delta(a, a) = 0`.
+        assert!(delta_entre_instantanes(&a, &a).est_nul());
+        // `delta(a, b) = −delta(b, a)`, mêmes clés dans le même ordre.
+        let ba = delta_entre_instantanes(&b, &a);
+        let (x, y) = (triplets(&ab), triplets(&ba));
+        assert_eq!(x.len(), y.len());
+        for ((p1, c1, d1), (p2, c2, d2)) in x.into_iter().zip(y) {
+            assert_eq!((p1, c1, d1), (c2, p2, -d2));
+        }
+    }
+}
+
+#[test]
+fn delta_d_une_ligne_par_taux_presente_d_un_seul_cote() {
+    let courant = instantane_de(&entree_ecrite());
+    let mut precedent = courant.clone();
+    let retiree = precedent.supplies_per_rate.remove(0);
+    let delta = delta_entre_instantanes(&precedent, &courant);
+    let p = delta
+        .supplies_per_rate
+        .iter()
+        .find(|p| {
+            p.chiffre == retiree.chiffre
+                && p.category == retiree.category
+                && p.rate == retiree.rate.normalize()
+        })
+        .expect("la clé de l'union");
+    assert_eq!(p.previous_base, Decimal::ZERO);
+    assert_eq!(p.delta_base, retiree.base);
+    assert_eq!(p.delta_tax, retiree.tax);
+    assert_eq!(
+        delta.supplies_per_rate.len(),
+        courant.supplies_per_rate.len()
+    );
+}
