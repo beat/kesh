@@ -1,6 +1,6 @@
 # Story 84-2 : Le gel des décomptes déposés
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite le 2026-12-07 par l'agent de fiche de l'Epic 84 (bmad-create-story, mode non interactif).
      Statut `drafted` jusqu'à la clôture de la boucle de validation ; `ready-for-dev` ensuite. -->
@@ -480,20 +480,20 @@ fermées, libellé ouvert) ; page du recodage avec une écriture refusée `VAT_P
 
 ## Tasks / Subtasks
 
-- [ ] T0 — Étape 0 : recontrôler au code chaque ligne citée (Change Log, ligne lue citée) ; lire la fiche de 84-1
+- [x] T0 — Étape 0 : recontrôler au code chaque ligne citée (Change Log, ligne lue citée) ; lire la fiche de 84-1
   telle que fusionnée (noms, index, fonction de dépôt et ses verrous — Dépendances) ; `grep -rn "VatReturnFiled\|
   vat_returns_filed\|VAT_RETURN_FILED" crates frontend/src docs` ; `grep -rn "AccountFrozen" crates/kesh-api/src
   crates/kesh-db/src` ; `grep -rn "CancellationDating::OriginDate" crates/kesh-db/src crates/kesh-api/src` ; relire les sites frontend du
   code `ACCOUNT_FROZEN` (`grep -rn "ACCOUNT_FROZEN" frontend/src --include=*.ts --include=*.svelte`) : chacun reçoit les
   deux codes neufs ou se classe au Change Log (AC-10).
-- [ ] T1 — Tests d'abord (rouges sans le code) : `freezes.rs` (AC-1 à AC-3), dépôt (AC-5, AC-6, AC-8, AC-9), API
+- [x] T1 — Tests d'abord (rouges sans le code) : `freezes.rs` (AC-1 à AC-3), dépôt (AC-5, AC-6, AC-8, AC-9), API
   (AC-7, AC-8, AC-10), inventaire (AC-11), Vitest (AC-10).
-- [ ] T2 — Série 1 : table et faits (AC-1 à AC-4), lecture (AC-5), écrivains (AC-6), refus (AC-7), geste et lots
+- [x] T2 — Série 1 : table et faits (AC-1 à AC-4), lecture (AC-5), écrivains (AC-6), refus (AC-7), geste et lots
   (AC-8), inventaire (AC-11).
-- [ ] T3 — Série 2 : taux (AC-9), écran et frontend (AC-10), i18n (AC-12), documentation (AC-13), captures (AC-14).
-- [ ] T4 — Mutations prescrites (ci-dessous), chacune rouge puis défaite ; propagation du symptôme (grep des codes et
+- [x] T3 — Série 2 : taux (AC-9), écran et frontend (AC-10), i18n (AC-12), documentation (AC-13), captures (AC-14).
+- [x] T4 — Mutations prescrites (ci-dessous), chacune rouge puis défaite ; propagation du symptôme (grep des codes et
   du nom renommé sur tout le dépôt, quatre locales, manuel).
-- [ ] T5 — Gates au dernier commit de code : nextest **complète** (patch `kesh-db`), `front.sh`, `fmt` + `clippy`
+- [x] T5 — Gates au dernier commit de code : nextest **complète** (patch `kesh-db`), `front.sh`, `fmt` + `clippy`
   workspace ; E2E partiel `journal-entry-freezes.spec.ts`, `journal-entry-line-attributes.spec.ts`,
   `vat-recoding.spec.ts` (non-régression ; aucune spec neuve — C-2-15).
 
@@ -903,13 +903,127 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   - `reprises-croisees.md` (lignes 10, 11, 22, 32, 41, 42, 48, 52, 57, 59) et `interfaces-partagees.md` (§ 2,
     A8) : noms et formes suivis tels quels ; la borne `reopened_at > filed_at` testée à la milliseconde
     (instants égaux compris).
+- **2026-12-08 — Développement terminé (`review`)** — deux séries de commits (code et tests `67ca4d2bb`, docs
+  `daf793911`), deux fusions de `story/84-1-schema-persistance` sans conflit (`b87a4fd66`, `a34d9aed9`), puis les
+  corrections des gates (`13d1f6d37`, `3450b45e0`, `5e4c49db9`, `f7c905cea`, `f3e90a803`). Gates : nextest complète
+  8492/8492 (place 1, après l'incident de la place 2), front.sh vert (8030 tests), E2E partiel 5/5, mutations M1 à
+  M13 (M10 survit, expliqué au Dev Agent Record). Choix C-2-19 à C-2-23 au Dev Agent Record.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 84 (mode non interactif).
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-84/e842/` : `clippy4.log`, `cible3.log`, `cible4.log`,
+`final2.log` (nextest complète), `final2/front-*.log`, `e2e-final/e2e.log`, mutations `m1…m13.log`, `m10b.log`.
+
+**Incident de station (2026-12-08, ~00:47)** : manque de mémoire global du noyau — `kesh-mariadb-dev4` (place 2)
+tué, gestionnaire systemd de l'utilisateur arrêté, `/tmp` en dépassement de quota. Travail suspendu jusqu'au
+rétablissement ; **changement de place autorisé par l'orchestrateur : toutes les exécutions avec base ont tourné sur
+la place 1 (`kesh-mariadb-dev2`, port 3307)**, avec `TMPDIR=/home/beat/claude/kesh-targets/tmp-e842`.
 
 ### Completion Notes List
 
+**Gates réellement exécutés** :
+
+- `cargo fmt --all -- --check` : vert (à chaque commit de code).
+- `clippy --workspace --all-targets -D warnings` (`clippy4`, après les deux fusions de 84-1, au commit `a34d9aed9`) :
+  rc=0. Les commits suivants ne touchent que des tests et `kesh-i18n/src/loader.rs` (module de test) : compilés et
+  passés par la nextest complète.
+- **nextest complète, profil `ci`, place 1** (`final2`, au commit `f7c905cea`) : **8492 exécutés, 8492 passés, 25
+  ignorés**. La première nextest complète (`final`, au commit `5e4c49db9`) avait rendu 11 rouges, tous du fait de la
+  story : 9 tests de montée de schéma (`migrations_upgrade_path`, `lettering_documents_backfill`,
+  `grouped_settlements::the_upgrade_keeps_…`) qui sèment par le dépôt courant sur une base d'avant la 84-1 — les
+  écrivains lisent désormais `vat_returns` (corrigé : tables posées le temps du semis, `tests/common/mod.rs`,
+  `tables_decomptes_tva`, patron de `colonne_miroir`) — et 2 gardes i18n (`les_prescriptions_de_reouverture_*` :
+  « faites rouvrir le décompte » n'est pas une réouverture d'exercice → les deux clés exemptées, comme
+  `bank-accounts-*`). Nextest ciblée `cible4` sur ces binaires : 129/129.
+- Nextest ciblée `cible3` (avant ces corrections) : 811/813 — deux rouges corrigés : `RANGS` du test des refus de
+  groupe (28 → 30) et une écriture identique refusée par la règle anti-doublon dans `seul_le_statut_depose_gele`
+  (montant distinct).
+- **front.sh** (`final2`, au commit `f3e90a803`, dernier commit de code) : check, lint-i18n-ownership, test:unit
+  (**441 fichiers, 8030 tests**), build — tous rc=0. Le premier passage avait rendu 2 rouges de `vat-refusals.test.ts`
+  (les trois codes neufs au tableau de la § 10) : liste close complétée.
+- **E2E partiel, place 1** (`e2e-final`, port 3842) : `journal-entry-freezes.spec.ts` (2), `journal-entry-line-
+  attributes.spec.ts` (1), `vat-recoding.spec.ts` (1) et la spec de captures temporaire : **5/5**.
+- Vitest ciblé (5 fichiers) : 276/276 ; `sitesTotal` recompté par la garde : 4798 → **4805** (+7).
+
+**Mutations** (chacune posée par l'outil d'édition puis retirée, arbre vérifié propre) :
+
+| Mutation | Rouge |
+|---|---|
+| M1 comptage ignoré | 5 tests kesh-core (`the_counting_return_freezes_whatever_the_date`, …) |
+| M2 borne de fin exclusive | `the_filed_period_is_inclusive_and_carries_the_coded_state`, `gels_from_facts_builds_every_freeze` |
+| M3 jamais `VatAttributes` | `le_put_d_une_ecriture_comptee`, `le_put_dans_une_periode_deposee`, `les_precedences` |
+| M4 `reopened` admis dans `filed` | `seul_le_statut_depose_gele`, `la_concordance_…`, `une_reouverture_en_cours_…` |
+| M5 `lignes_codees` toujours vrai | `a_writer_creates_an_uncoded_entry_in_a_filed_period` (+2) |
+| M6 table ignore `lignes_codees` | `verdict_of_the_twenty_four_cells` (+2) |
+| M7 filtre `company_id` retiré | `seul_le_statut_depose_gele` |
+| M8 seule la nouvelle fin | `les_taux_figes`, `les_taux_figes_par_http` (+ test pur `la_plage_va_…`) |
+| M9 6-bis-tva après 6-ter | `les_precedences` |
+| M10 `filed` filtré dans le SQL verrouillant | **survit** au test du brouillon verrouillé (voir écart) ; ne rougit que `la_concordance_…` quand la liste perd aussi `reopened` |
+| M11 exception de la concordance retirée | `the_annual_return_spares_a_period_reopened_after_it` |
+| M12 `>=` | `the_annual_return_freezes_a_period_reopened_before_or_at_its_filing` |
+| M13 ordre inversé | `same_rank_order_puts_period_returns_first_and_the_annual_return_last` |
+
+**Tests neufs** (de la base de la branche à `HEAD`) : kesh-core `freezes` 26 tests (dont 10 neufs, 1 renommé) ;
+`kesh-db/tests/vat_return_freezes.rs` 14 ; `kesh-db` `vat_rates::taux_figes` 2 ; `kesh-api/tests/
+vat_return_freezes_e2e.rs` 2 ; `reconciliation.rs` 1 ; lignes ajoutées aux tests des rangs de groupe, de `refusal_of`,
+de l'inventaire et de G9 ; Vitest : `edit-permission-messages` (+5 cas), `form-helpers` (+2), `failed-proposal-label`
+(+3), `vat-recoding` (+1).
+
+**Écarts à la fiche** :
+
+- T1 « tests d'abord » : les tests de `kesh-core` ont été écrits avec le code ; leur pouvoir de rougir est établi par
+  les mutations M1, M2, M5, M6, M11 à M13. Les tests de dépôt et d'API ont tourné pour la première fois après le
+  code (la station a été indisponible) ; leur pouvoir de rougir est établi par M3, M4, M7 à M9.
+- **M10 survit au test du brouillon verrouillé** : sur une table de test minuscule, la lecture verrouillante parcourt
+  la clé primaire (`ORDER BY id`) et pose son verrou partagé sur la ligne du brouillon même quand le statut est
+  filtré dans le SQL ; l'écrivain attend donc dans les deux cas. Le test a été renforcé (l'écrivain doit attendre
+  jusqu'au `ROLLBACK`), mais il ne distingue pas M10. La forme « statuts susceptibles de changer, `filed` gardé en
+  Rust » reste celle du code ; le risque ne vaut que pour un plan d'exécution par l'index de statut (table chargée).
+- Non testés : `invoices::unvalidate` côté dépôt (la garde vit dans `delete_in_tx`, que la route teste) ; les
+  concurrences « `PUT` d'une écriture comptée contre le dépôt qui la verrouille » (rejeu) et la regel attendue par la
+  lecture ; le lot de recodage et l'acceptation de rapprochement par HTTP (couverts par les tests unitaires des
+  constructeurs `vat_freeze_failed_proposal`, `GroupRefusal` et par `refus_d_element`).
+- Capture de la page du recodage avec une écriture refusée : non faite (année de TVA à monter sur la base E2E) ; les
+  trois autres captures sont faites.
+- `Lecture` passe de `pub(crate)` à `pub` (réexportée par `vat_returns` pour les lectures publiques du gel).
+
+**Choix** (à reporter au registre) :
+
+- C-2-19 — `reconciliation-failed-vat-return-frozen` porte les dates (`{ $start }`, `{ $end }`) ; la variante
+  `-generic` non (patron des clés `account-frozen`).
+- C-2-20 — Sous un décompte déposé, la phrase de ce qui reste permis ne dit jamais le code TVA corrigeable : « ni les
+  montants ni les codes TVA » si l'écriture est modifiable ou le bouton des attributs offert, « lecture seule » sinon.
+- C-2-21 — L'exposition de la réaffectation (`period_exposure_in_tx`) ne retient que les gels qui ne permettent pas
+  `OtherAttributes` : un décompte déposé ne l'expose pas.
+- C-2-22 — `GroupRefusal` reçoit **deux** variantes (`VatReturnFrozen`, `VatPeriodFiled`, rangs 28 et 29), miroir des
+  deux `DbError`.
+- C-2-23 — Les tests de montée de schéma posent `vat_returns` et `vat_return_lines` réduites aux colonnes lues le
+  temps d'un semis (patron des colonnes de `colonne_miroir`).
+
+**Captures** (thème clair, base E2E jetable, décompte posé par SQL puis retiré) :
+`kesh-gate-logs/epic-tva/epic-84/84-2/captures/` — `1-fiche-ecriture-comptee.png` (cause, phrase de ce qui reste
+permis, « Aussi : » la période), `2-fiche-ecriture-sans-code-periode-deposee.png`,
+`3-dialogue-attributs-ecriture-comptee.png` (cellules de TVA fermées avec leur cause, libellé ouvert).
+
 ### File List
+
+- `crates/kesh-core/src/accounting/freezes.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/{journal_entries,project_reassignment,line_attributes,vat_recoding,vat_rates,vat_returns,grouped_settlements,accounts}.rs`
+- `crates/kesh-db/tests/{vat_return_freezes.rs (neuf), edit_permission_writers.rs, common/mod.rs}`
+- `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/routes/{journal_entries,reconciliation,provider_accept,reconciliation_group}.rs`
+- `crates/kesh-api/tests/{vat_return_freezes_e2e.rs (neuf), journal_frozen_inventory.rs, textes_coherents.rs}`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, `crates/kesh-i18n/src/loader.rs`
+- `frontend/src/lib/features/journal-entries/{journal-entries.types.ts,edit-permission-messages.ts,edit-permission-messages.test.ts,form-helpers.ts,form-helpers.test.ts,JournalEntryForm.svelte,vat-refusals.test.ts}`
+- `frontend/src/lib/features/reconciliation/{failed-proposal-label.ts,failed-proposal-label.test.ts}`
+- `frontend/src/lib/features/vat-recoding/{vat-recoding.ts,vat-recoding.test.ts}`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`
+- `docs/api-external.md`, `docs/manual/fr/chapitres/administration/securite.tex`,
+  `docs/manual/fr/chapitres/utilisateur/{ecritures-comptables,facturation,factures-fournisseurs-et-paiements}.tex`
+- `_bmad-output/implementation-artifacts/84-2-gel-decomptes-deposes.md`
