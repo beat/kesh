@@ -1,6 +1,6 @@
 # Story 83-5b — La route `…/xml` : le décompte de TVA au format eCH-0217 2.0.0
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 40f1fe303 ; 83-1a,
 83-1b, 83-2a, 83-2b, 83-4a en fiches non validées, non développées ; 83-5a done). Lignes citées : ce commit. Les
@@ -891,3 +891,10 @@ l'avertissement d'écart.
   `api-external.md` traités. Gates au dernier commit de code : fmt ; clippy du workspace vert ; nextest complète
   **8033/8033** (26 ignorés) ; gate frontend 427 fichiers, **7527/7527**, check, lint-i18n-ownership et build verts ;
   E2E `vat-form.spec.ts` 1/1. Journaux `e835b/final4*`.
+
+- **Revue de code P2** (2026-12-08, passe ciblée sur `64bd342d9`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW —
+  boucle de revue terminée. Lot des LOW par l'orchestrateur : L1 (AC-5 : paramètres `box, element, rate, value`) et
+  L4 (manuel : « première limite », « seconde limite ») corrigés en texte ; L2 (G34 compare des noms de règle, non des
+  couples) et L3 (refus d'une ligne par taux sans chiffre nommé pour une acquisition) proposés en issues P3. Trend :
+  P1 complète 0/0/2/7 → P2 ciblée 0/0/0/4. Gate final au dernier commit de code `64bd342d9` : nextest complète
+  8033/8033, clippy vert, front.sh vert (Vitest 7527), E2E vat-form 1/1, XSD local 2/2. Statut : done.
