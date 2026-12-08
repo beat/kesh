@@ -775,7 +775,7 @@ inutilisés).*
   français) — écartée, la 83-3b ayant fixé l'autre forme. Sans effet sur les livres. Réversible. *(Annoté le
   2026-12-08 : le correctif, d'abord fait, a été retiré par un commit de retour — le mainteneur avait fait entrer
   #1692 et #1849 dans le plafond de trois du solde (C-6-15) —, puis **rétabli** (`eaa3d6079`, C-6-16) : la règle est
-  appliquée. Revue P1 : l'en-tête commun « Période: » s'y aligne aussi, pour tous les rapports PDF.)*
+  appliquée. Revue P1 : la ligne « Période » de l'en-tête du seul PDF du décompte s'y aligne aussi ; l'en-tête des autres rapports garde « Période : » (exports figés par la NFR-46-1).)*
 - **C-6-9** (développement de 83-6, AC-15) — Le solde retient, par la règle de tri de l'AC-15 (bug avant test ou dette,
   puis priorité, puis coût ; modules hors des six exclus) : (1) l'export en vol qui grise les boutons de la période
   suivante (83-2b P3-L2, P4, `bug`), (2) le deux-points du PDF (83-3b L1, P4, `bug` cosmétique), (3) le test de la

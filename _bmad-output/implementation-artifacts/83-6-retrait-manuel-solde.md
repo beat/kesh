@@ -561,7 +561,7 @@ tête si elles changent le contrat de l'API.
 - **Corrigé (83-6, solde)** — À l'écran du décompte, un export PDF ou CSV encore en cours ne grise plus les boutons
   d'export de la période choisie entre-temps.
 - **Corrigé (83-6, solde)** — PDF du décompte : le deux-points s'écrit collé au mot, sur les lignes *Numéro TVA*,
-  *Établi le* et *Période*, comme le reste du formulaire.
+  *Établi le* et *Période* du PDF du décompte, comme le reste du formulaire.
 - **Documentation (83-6, solde)** — Le manuel dit ce que le décompte de TVA ne lit pas (lignes sans code, autre
   juridiction, TVA différée, jours non inscrits, documents non codés, méthodes et mode non servis) (#1692).
 - **À savoir** —
@@ -658,8 +658,8 @@ C-6-16), car un LOW du périmètre se corrige dans la story (règle du 27.11) ; 
 correctifs — #1692, l'export en vol, le deux-points du PDF, le test « taux postérieur, base au débit » — et le plafond
 de trois est dépassé de deux (C-6-16). S'y ajoute, à la même règle, le LOW-3 de la 83-3a (test pur de la concordance
 rendu vrai d'avance par son montage, cas `VatRecoverableDeferred` manquant), corrigé par la remédiation P1, qui en
-tire aussi le deux-points d'en-tête commun, l'annotation du texte du dialogue de rapprochement et quelques LOW du
-manuel.)*
+tire aussi le deux-points de la ligne « Période » du PDF du décompte, le texte du dialogue de rapprochement et
+quelques LOW du manuel.)*
 
 ### AC-3 — Les tests supprimés, et ce qui survit
 
@@ -682,6 +682,15 @@ manuel.)*
 `epic/tva-3-xml` (83-5b, `c66827d75`) ; `e217bd71b` partie B ; `a84f0d480`, `02466b38f` retours (C-6-15) ;
 `ed41aa3a5` #1692. **Dernier commit de code : `02466b38f`** (les suivants ne touchent que le manuel, le registre et
 cette fiche) ; gates finaux à `ed41aa3a5` (`final-head.txt`).
+
+*(Annoté le 2026-12-08, revue de code P1 — état final. **Dernier commit de code : `9dc5f7271`** (remédiation P1 :
+`05ed3d567`, `9dc5f7271`). Gates réellement exécutés à ce commit (journaux `e836/`, étiquettes `final2`, `final2b`,
+`clippy-final2`, `e2e-final2`) : fmt vert ; clippy du workspace `-D warnings` vert (`clippy-final2.log`) ; **nextest
+complète, profil ci : 7994 passés, 26 ignorés** (`final2b.log`, base remise à zéro ; la première exécution, `final2.log`,
+à `05ed3d567`, avait rougi quatre tests d'export figés par la NFR-46-1 — le deux-points commun —, corrigé à
+`9dc5f7271`) ; **gate frontend** (`final2/`, à `05ed3d567`, le frontend n'ayant pas changé depuis) : check,
+lint-i18n-ownership, test:unit **7554 tests, 431 fichiers**, build verts ; **E2E partiel : 47 passés** (douze `reports-*`,
+`invoice-write-off`, `vat-form`, `reconciliation-cancel`). Ces chiffres remplacent ceux de `ed41aa3a5` ci-dessous.)*
 
 **Rouges constatés avant le code** : AC-1 (`rouge-ac1.log` : « (a) session /api/v1/reports/vat … left: 200 right:
 404 ») ; AC-4 (`vitest-rouge-ac4.log` : deux cas `tab=vat` rouges, `tab=journals` vert) ; AC-5 (`recette-test-rouge.log` :
@@ -914,3 +923,22 @@ Modifiés : `crates/kesh-api/src/lib.rs`, `src/routes/reports.rs`, `src/services
   `02466b38f` et `a84f0d480` sont **rétablis** par des retours des retours (`6239495cd`, test « taux postérieur, base
   au débit » ; `eaa3d6079`, deux-points du PDF), sans `reset` ; les issues proposées 3 et 4 sont retirées de la liste.
   Plafond du solde dépassé de deux (C-6-16). Ces deux rétablissements entrent dans le périmètre de la revue P1.
+
+- 2026-12-08 — **Revue de code P1** (passe complète, modèle A ; rapport `83-6-review-p1.md`). Décompte : 0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 6 LOW. Prémisses relues au code : toutes vraies. **Corrigés** — M1 : gates rejoués au dernier commit de
+  code (chiffres ci-dessus, Dev Agent Record) ; M2 : fiche (AC-15, Completion Notes), registre (C-6-8, C-6-16) et notes
+  de version (ligne « Corrigé » du deux-points du PDF) alignés sur les rétablissements, par annotations datées ; M3 :
+  message `reconciliation-cancel-confirm-vat` des quatre locales, phrase de `reconciliation-bancaire.tex`, phrase de
+  `securite.tex` (même symptôme, trouvée au grep) et commentaire et tests du dialogue (Vitest, E2E) réécrits sur les
+  lignes codées ; L1, L2 : § du décompte sans la triple répétition de la limite TDFN / forfaitaire / reçues, parenthèse
+  des lignes non comptées replacée ; L3 : « Période: » collé au mot dans l'en-tête du seul PDF du décompte
+  (`draw_header_with_colon`, test ajusté) — l'en-tête commun garde « Période : », figé par les exports de la NFR-46-1
+  (une première version qui le changeait pour tous a rougi quatre tests de cette garde à la nextest, puis a été
+  reprise) ; L4 : champ `format` mort de `exporting` retiré ; L5 : mutation jouée (garde `base > 0` sur `posterieur`,
+  `vat_form.rs`) : le test rétabli rougit (`mut-l5.log`, `vat_form_e2e.rs:1037`), code restauré ; L6 : LOW-3 de la 83-3a
+  corrigé dans la story (`vat_concordance_tests.rs` : grand livre non filtré, cas `VatRecoverableDeferred` et
+  `ForeignVatRecoverable`, `ROLES_AJOUTES` à huit ; mutation de `du_role` : deux tests rouges, `mut-l6.log`), retiré de
+  la liste des issues. **Rejetés** : aucun. **Renvoyés en issue** : aucun LOW hors périmètre nouveau. Code de production
+  touché : oui (catalogues i18n, `pdf.rs`, `pdf/vat_form.rs`, `VatFormScreen.svelte`, `CancelReconciliationDialog.svelte`).
+  Gates : voir les Completion Notes (nextest 7994 passés, Vitest 7554, E2E 47, clippy vert). Une passe ciblée de ce seul
+  lot reste à faire (règle de clôture).
