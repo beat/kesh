@@ -1,6 +1,6 @@
 # Story 83-5b — La route `…/xml` : le décompte de TVA au format eCH-0217 2.0.0
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 40f1fe303 ; 83-1a,
 83-1b, 83-2a, 83-2b, 83-4a en fiches non validées, non développées ; 83-5a done). Lignes citées : ce commit. Les
@@ -507,24 +507,24 @@ déclarer que ce qui a tourné, avec ses chiffres.
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : relire les types **livrés** par 83-1a, 83-1b, 83-2a, 83-2b et 83-4a contre la section
+- [x] T0 — Étape 0 : relire les types **livrés** par 83-1a, 83-1b, 83-2a, 83-2b et 83-4a contre la section
   « Dépendances » ; tout écart au Change Log, ligne lue citée (noms de champs de `FormulaireTva`, bornes assujetties,
   service non tracé, exigences, fonction de nom de fichier, variante de trace, place réservée de l'écran,
   `inscriptions_suisses`/`numero_tva_a_la_date`/`cle_du_titre_d_avertissement`, conversion publique du solde de 83-1a,
   feature `test-support`, numéro de la ligne de `TABLE_DES_TRACES`, constantes `CHIFFRE_*` de 83-1a pour 220, 221,
   225, 230 et 280 (C-5b-21), `acquisition_fusionnee` de `kesh-report` (visibilité, nom : AC-11), paramètre de suffixes
   de la fonction de nom (C-5b-22), banc `jouer` de `services_motif.rs` (AC-10)).
-- [ ] T1 — Tests d'abord : unitaires de la conversion (AC-6) et de l'en-tête (AC-4) ; e2e de l'AC-1 à l'AC-11
+- [x] T1 — Tests d'abord : unitaires de la conversion (AC-6) et de l'en-tête (AC-4) ; e2e de l'AC-1 à l'AC-11
   (rouges) ; tests ignorés de l'AC-12.
-- [ ] T2 — `kesh-api` : `kesh-vat` aux dépendances de `crates/kesh-api/Cargo.toml` (sans modifier `kesh-vat`),
+- [x] T2 — `kesh-api` : `kesh-vat` aux dépendances de `crates/kesh-api/Cargo.toml` (sans modifier `kesh-vat`),
   `quick-xml` en dev-dépendance, `kesh-core` avec la feature `test-support` en dev-dépendance (générateur, AC-6) ; `services/vat_xml.rs` (service, conversion, compte rendu, comparaison 500) ;
   fonction d'audit (C-5b-16) ; variantes d'`AppError` (`VatXmlSubmissionTypeNotServed`, `VatXmlFormNotFileable`,
   `VatXmlRejected`) avec leur statut et `details` ; handler `export_vat_xml` dans `routes/vat_periods.rs` ; montage
   dans `lib.rs`.
-- [ ] T3 — `kesh-i18n` : clés de l'AC-9 et de l'AC-13, quatre catalogues ; garde de textes (AC-9).
-- [ ] T4 — Frontend : bouton, case, compte rendu (AC-13), tests Vitest, cas E2E, captures.
-- [ ] T5 — `docs/api-external.md` (AC-14), manuel FR (AC-15).
-- [ ] T6 — Gates (AC-16), tests XSD au gate local, journal.
+- [x] T3 — `kesh-i18n` : clés de l'AC-9 et de l'AC-13, quatre catalogues ; garde de textes (AC-9).
+- [x] T4 — Frontend : bouton, case, compte rendu (AC-13), tests Vitest, cas E2E, captures.
+- [x] T5 — `docs/api-external.md` (AC-14), manuel FR (AC-15).
+- [x] T6 — Gates (AC-16), tests XSD au gate local, journal.
 
 ## Dev Notes
 
@@ -669,11 +669,113 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
 
 ### Agent Model Used
 
+Agent de développement (bmad-dev-story, mode non interactif), 2026-12-07 et 2026-12-08.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-83/e835b/` (hors dépôt) : `cible1` à `cible4` (nextest ciblées), `xsd`
+(tests ignorés de l'AC-12), `final` puis `final2` (nextest complète), `final/` puis `final2/` (gate frontend),
+`e2e-final/` (Playwright), `clippy-ws.log`, `manuel-user.log`, captures sous `captures/`.
 
 ### Completion Notes List
 
+**Étape 0 (T0), lignes lues** — écarts à la section « Dépendances » :
+- `formulaire_tva_et_entree(acces, lecture, year: i32, period: &str)` livré (`services/formulaire_tva.rs:150`) ;
+  `inscriptions_suisses` (`:262`), `numero_tva_a_la_date` (`:277`), `cle_du_titre_d_avertissement` (`:291`) livrés.
+- `PeriodeDuFormulaire { from, till: Option<NaiveDate> }` (`kesh-core/src/accounting/vat_form.rs:742-743`).
+- La conversion du solde est publique sous le nom `arrondir_solde(solde: Decimal, cinq_centimes: bool)`
+  (`vat_form.rs:924`) : un booléen, non un `Rounding` ; employée telle quelle.
+- **83-1a livre des constantes pour 220, 221, 225, 230 et 280** (`vat_form.rs:66-76` : `CHIFFRE_EXONEREES`,
+  `CHIFFRE_A_L_ETRANGER`, `CHIFFRE_PROCEDURE_DE_DECLARATION`, `CHIFFRE_EXCLUES`, `CHIFFRE_DIVERS`) : importées, aucune
+  constante locale (clause de T0 de C-5b-21).
+- `acquisition_fusionnee` est publique et réexportée (`kesh-report/src/lib.rs:124`), rend `Option<MergedAcquisition>`.
+- La fonction de nom de 83-2a n'acceptait qu'un suffixe (`routes/reports.rs:1235`, `suffixe: Option<String>`) : élargie
+  en `suffixes: Vec<String>` (C-5b-22, C-5b-25) ; les noms du PDF et du CSV ne changent pas (tests de 83-2a verts).
+- `kesh-vat` n'était qu'une dev-dépendance (`crates/kesh-api/Cargo.toml:165`) : passée en dépendance normale ;
+  `kesh-core` avec `test-support` était déjà en dev-dépendance (`:162`).
+- `TABLE_DES_TRACES` : 23 lignes, la dernière `num: 23` (`tests/services_motif.rs:661`) → ligne neuve `num: 24`.
+- `EXIGENCES_FORMULAIRE_TVA = EXIGENCES_TVA` (`services/rapports.rs:173`) : export tous rôles, sans MCP.
+- Repère de l'écran : `VatFormScreen.svelte:543` ; `usage_export(Svc::FormulaireTva) = Some(Usg::Pdf)`
+  (`services_motif.rs:1061`), compatible avec le bras neuf de `jouer`.
+
+**Reprises croisées appliquées** (`reprises-croisees.md`) :
+- Manuel = `chapitres/utilisateur/rapports-comptables.tex` ; repère `<!-- 83-5b : bouton XML -->` ; « autres langues »
+  sans objet — suivis.
+- « La ligne du taux au PDF » pour un seul taux, réemploi de `acquisition_fusionnee` : `les_scenarios_par_la_route`
+  (deux taux) et `l_element_383_a_un_seul_taux` appellent la fonction, sans recalcul.
+- Fonction de nom avec paramètre de suffixes : faite ici (C-5b-25).
+- L6 (220 ou 302 négatif) : scénarios « base d'un taux négative » et « exportation négative », **valides contre le
+  XSD** — Q-5b-8 ne naît pas.
+- Q-5b-1, Q-5b-2 : limites déjà aux notes de version de la fiche.
+- Q-4a-1 : le neuvième code (`VAT_FORM_RATE_OF_OTHER_PERIOD`) est non bloquant, compté à `formWarnings`, sans effet
+  sur le XML.
+- 83-6 AC-5 (codes `KESH_*` et `FindingCode`) : documentation laissée à 83-6 ; voir l'écart 6.
+
+**Livré** : route `GET /api/v1/vat-periods/{year}/{period}/xml` (`export_vat_xml`) ; service `services/vat_xml.rs`
+(`xml_tva`, conversion pure `vers_vat_return`, `TABLE_DES_CHIFFRES`, texte du 280, clés par (code, règle), compte
+rendu encodé, comparaison du 500) ; trace `tracer_export_xml_tva` ; trois variantes d'`AppError` ; messages des quatre
+catalogues ; garde G34 ; `VatFormXmlExport.svelte` et `vat-xml.api.ts` ; `api-external.md` ; manuel FR
+(§ `sec:decompte-tva-xml`).
+
+**Écarts à la fiche** :
+1. Le nom du fichier est composé par le handler, depuis les éléments que porte `XmlTva` (C-5b-23).
+2. Les provocations de l'AC-9 vivent dans `tests/common/constats_xml.rs`, lu par G34 (C-5b-27).
+3. Vitest de l'AC-13 dans `VatFormXmlExport.test.ts` et `vat-xml.api.test.ts`, deux cas dans `VatFormScreen.test.ts` ;
+   une ligne d'import hors du repère de `VatFormScreen.svelte` (C-5b-28).
+4. Encodage de l'en-tête réduit aux contrôles, à l'espace, à `%` et au non-ASCII (C-5b-26) : avec l'ensemble
+   d'`encodeURI`, le pire cas dépassait 3 072 octets (constaté par le test).
+5. Clé neuve `vat-form-xml-warning-generic` ; `sitesTotal` 4517 → 4524.
+6. Gardes existantes complétées : `configuration_transmise.rs` (les codes `KESH_*` ne sont pas des variables
+   fantômes ; liste lue de `CodeKesh::ALL`), `vat-refusals.test.ts` (trois refus `VAT_XML_*` au tableau des codes),
+   `services_motif.rs` (vingt fichiers sous `services/`).
+7. Numéro TVA de la fixture de `services_motif.rs` → UID fictif valide (C-5b-30).
+8. Méthode : deux modifications faites par script (`services/mod.rs`, un bloc de `vat_xml_e2e.rs`) avant le rappel de
+   la consigne ; tout le reste par l'outil d'édition. Les tests Rust ont été écrits avec le code, non constatés rouges
+   avant lui ; les tests Vitest et e2e ont, eux, rougi puis été corrigés au fil du développement.
+
+**`CALCULATION_OVERFLOW` exempté de l'inventaire de G34** : aucune entrée construite ne l'atteint
+(`crates/kesh-vat/src/tax.rs`, `tax_of` : base `i64` × taux ≤ 10 000 × 10⁶ en `i128` ; entrées bornées par
+`MAX_ABS_CENTS`, `checks.rs:71`).
+
+**Garde de l'AC-7** : `grep -rn "business_checks: false" crates/kesh-api/src` → 0 ligne ; garde de source et témoin
+verts.
+
+**Q-1-8 (AC-8)** : la diminution 2024 d'une vente 2023 paraît au taux ancien (7.7, −100.00) et ne produit **pas**
+l'avertissement d'écart.
+
+**Gates réellement exécutés** (place 1, serveur dev2) :
+- `cargo fmt --all -- --check` : vert.
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert à `9930a79ea` (les deux commits suivants ne touchent
+  que des tests, recompilés par la nextest complète).
+- nextest complète (profil `ci`, base remise à zéro) au dernier commit de code `038db7919` : **8033 exécutés, 8033
+  passés, 26 ignorés**. Passage précédent à `9930a79ea` : 8032/8033, rouge `configuration_transmise::fantomes`,
+  corrigé en `7501ef95f` (binaire rejoué 35/35).
+- Tests XSD (`--run-ignored only`, `KESH_ECH0217_DIR`, lxml) : 2/2 — onze scénarios « valide : » et la sonde négative
+  refusée, sortie nommant `totalConsideration`.
+- `front.sh` : check, lint-i18n-ownership, test:unit **427 fichiers, 7525 tests**, build — verts.
+- E2E `vat-form.spec.ts` (port 3838) : 1/1 passé, cas XML compris.
+- Manuel : PDF régénéré hors dépôt, `pdftotext` aplati : « Le fichier XML pour le portail de l’AFC », « Cet
+  avertissement est connu et faux », « Cochez Décompte rectificatif pour remplacer » trouvés.
+
+**Captures (thème clair)**, `kesh-gate-logs/epic-tva/epic-83/e835b/captures/` : `09-xml-bouton-au-repos.png`,
+`10-xml-compte-rendu.png`, `11-xml-refus-422.png`, `12-xml-non-deposable.png`.
+
 ### File List
+
+- `Cargo.lock`, `crates/kesh-api/Cargo.toml`
+- `crates/kesh-api/src/errors.rs`, `src/lib.rs`, `src/routes/reports.rs`, `src/routes/vat_periods.rs`,
+  `src/services/mod.rs`, `src/services/rapports.rs`, `src/services/vat_xml.rs` (neuf), `src/services/vat_xml_tests.rs`
+  (neuf)
+- `crates/kesh-api/tests/common/mod.rs`, `tests/common/xml_tva.rs` (neuf), `tests/common/constats_xml.rs` (neuf),
+  `tests/vat_xml_e2e.rs` (neuf), `tests/vat_xml_xsd.rs` (neuf), `tests/services_motif.rs`, `tests/textes_coherents.rs`,
+  `tests/configuration_transmise.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/vat-form/VatFormXmlExport.svelte` (neuf), `VatFormXmlExport.test.ts` (neuf),
+  `vat-xml.api.ts` (neuf), `vat-xml.api.test.ts` (neuf), `VatFormScreen.svelte`, `VatFormScreen.test.ts`
+- `frontend/src/lib/features/journal-entries/vat-refusals.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/vat-form.spec.ts`
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md`, cette fiche
 
 ## Change Log
 
@@ -765,3 +867,10 @@ Si une fiche livrée diverge (noms, champs), le développement suit le code livr
   (et sa présence si le formulaire ne porte plus le chiffre ancien), au cas livré par 83-1a ; Q-5b-7 sans objet.
   Dépendance 83-4a complétée (partie B : le 405 porte aussi la déduction des acquisitions « investissements »).
   Statut inchangé.
+- 2026-12-08 — **Développement** (bmad-dev-story) : route, service, conversion, compte rendu, messages, garde G34,
+  écran minimal, documentation et manuel ; commits `9930a79ea` (code et tests), `b1dcf30d4` (docs), `7501ef95f` et
+  `038db7919` (deux gardes existantes complétées). Étape 0 et reprises croisées au Dev Agent Record, lignes lues
+  citées (constantes 220 à 280 livrées par 83-1a : importées ; `arrondir_solde` à booléen ; fonction de nom élargie
+  à une liste de suffixes). Choix neufs C-5b-23 à C-5b-30 au registre. Gates : nextest complète 8033/8033, XSD 11
+  scénarios valides et sonde négative, gate frontend 7525/7525, E2E `vat-form.spec.ts` 1/1, clippy du workspace
+  vert. Q-5b-8 ne naît pas (base négative et exportation négative acceptées par le XSD). Statut `review`.
