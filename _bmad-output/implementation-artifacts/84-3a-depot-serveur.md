@@ -1,6 +1,6 @@
 # Story 84-3a — Le dépôt, côté serveur : `…/vat-returns`
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés ; 83-5b en fiche `ready-for-dev`, non développée).
@@ -904,8 +904,23 @@ périmé (dont la vue tardive) ; (3) lecture ordinaire avant `lock_for_filing_in
 `la_vue_du_recalcul_s_ouvre_apres_les_verrous` seul (1/27). Mutation de l'AC-3 non jouée telle quelle : un recalcul
 sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue tardive est tenue par la mutation (3).
 
-**Gates** (au dernier commit de code, chiffres tels qu'ils ont tourné) : voir le rapport `done/dev-3a.md` (reportés
-ci-dessous à la fin).
+**Gates** (chiffres tels qu'ils ont tourné) :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert, 0 avertissement
+  (`clippy-final2.log`, au commit `9c65bc664`, dernier commit de code Rust).
+- **nextest complète** (place 1, profil ci, base remise à zéro) au commit `9c65bc664` : **8640/8640**, 27 ignorés,
+  aucun rejeu (`final2.log`). Le passage précédent (`final.log`, au commit `308823cd2`) rendait 8631/8640 : les
+  gardes `date_du_jour_garde` (littéral d'heure système dans la garde de source) et les deux gardes de réouverture de
+  `kesh-i18n`, corrigées au commit `9c65bc664`.
+- Gate frontend (`front.sh 3a final`, sur `9c65bc664`) : `check` vert (0 erreur), `lint-i18n-ownership` vert,
+  `build` vert ; `test:unit` rouge (2/8179) sur la garde du § 10 de `api-external.md` (`vat-refusals.test.ts` : les
+  sept codes `VAT_RETURN_*` neufs absents de `AUTRES_CODES_VAT`), corrigé au commit `9866067c6` ; **Vitest complet
+  rejoué** sur `9866067c6` (`vitest-final.log`) : **8179/8179**, 456 fichiers. `sitesTotal` inchangé par cette story
+  (4938, relevé par la garde à la fusion de 84-2).
+- Gates ciblés pendant le développement : `cible3.log` (84/84, `vat_returns_e2e` et `textes_coherents`), `cible1.log`
+  (`services_motif`, `audit_route_registry`, `audit_label_registry`, `vat_xml_e2e`, `vat_return_freezes`, lib
+  `kesh-api` verts).
+- Aucun E2E Playwright : aucune spec touchée ni neuve (l'écran est 84-3b). Aucune capture d'écran : aucun contrôle
+  visible.
 
 ### File List
 
@@ -917,6 +932,7 @@ ci-dessous à la fin).
   services_motif.rs}`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs`,
   `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
   `docs/manual/fr/chapitres/administration/securite.tex`, `frontend/src/lib/shared/i18n-keys.test.ts` (fusion de 84-2),
+  `frontend/src/lib/features/journal-entries/vat-refusals.test.ts` (garde du § 10),
   `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md`.
 
 ## Change Log
@@ -1054,3 +1070,8 @@ ci-dessous à la fin).
   Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences, alignées), `EnteteActuel`, `header.uid`. Hors de cette
   fiche, à reprendre : 84-5 (forme à trois arguments) et la table des interfaces partagées. Statut `ready-for-dev`. Rapport :
   hors dépôt.
+- **2026-12-08 — Développement** (bmad-dev-story, en autonomie) : fusion de 84-2 (deux fois), service `depots_tva`,
+  routes `vat_returns`, delta entre instantanés (kesh-core, C-3a-23), production pure du XML extraite de 83-5b
+  (C-3a-25), lectures `*_on` de `kesh-db` (handlers `Send`), erreurs et i18n quatre locales, audit et registres,
+  ligne 25 de la table des traces, manuel FR et `api-external.md` ; tests e2e (27), unitaires, garde de source ;
+  mutations AC-8, AC-9, AC-10, AC-11, AC-13 jouées. Gates : Dev Agent Record. Statut `review`.
