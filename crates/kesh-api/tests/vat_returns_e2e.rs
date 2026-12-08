@@ -517,11 +517,10 @@ async fn le_xml_du_brouillon_est_celui_de_l_instantane(pool: MySqlPool) {
         valeur(&avant, "businessReferenceId").unwrap(),
         format!("kesh-2025-01-01_2025-03-31-1-{id}")
     );
-    assert_eq!(
-        valeur(&avant, "uid")
-            .map(|u| u.replace(['-', '.'], ""))
-            .is_some(),
-        true
+    // L'UID figé : celui de l'inscription, à la graphie près.
+    assert!(
+        avant.contains(UID_FICTIF.trim_start_matches("CHE")),
+        "UID figé absent : {avant}"
     );
 
     // (a) le grand livre change, le nom de la société aussi : le XML du
