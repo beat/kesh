@@ -34,11 +34,10 @@ use kesh_report::project_report::{ProjectPeriodMode, resolve_scope};
 use kesh_report::{
     AccountSummary, AgedReceivables, BalanceSheet, GeneralLedger, HomepageSummary, IncomeStatement,
     JournalReport, LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT, ProjectExpensesReport,
-    ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance, VatReport,
-    generate_account_summary, generate_aged_receivables, generate_balance_sheet,
-    generate_general_ledger, generate_homepage_summary, generate_income_statement,
-    generate_journal_report, generate_project_expenses, generate_project_return,
-    generate_trial_balance, generate_vat_report,
+    ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance, generate_account_summary,
+    generate_aged_receivables, generate_balance_sheet, generate_general_ledger,
+    generate_homepage_summary, generate_income_statement, generate_journal_report,
+    generate_project_expenses, generate_project_return, generate_trial_balance,
 };
 
 use crate::errors::AppError;
@@ -166,11 +165,11 @@ pub const EXIGENCES_COMPTE_DE_RESULTAT: ExigencesRapport = LIVRES;
 pub const EXIGENCES_BALANCE: ExigencesRapport = LIVRES;
 /// Exigences des journaux.
 pub const EXIGENCES_JOURNAUX: ExigencesRapport = LIVRES;
-/// Exigences du rapport de TVA.
-pub const EXIGENCES_TVA: ExigencesRapport = LIVRES;
 /// Exigences du formulaire de décompte de la TVA et de la liste des périodes
-/// (Story 83-1b, C-1-13) : celles du rapport de TVA, sous un nom propre.
-pub const EXIGENCES_FORMULAIRE_TVA: ExigencesRapport = EXIGENCES_TVA;
+/// (Story 83-1b, C-1-13) : les livres, comme les autres rapports (l'ancien
+/// rapport par taux, dont elles reprenaient l'exigence, est retiré par la
+/// Story 83-6).
+pub const EXIGENCES_FORMULAIRE_TVA: ExigencesRapport = LIVRES;
 /// Exigences du grand livre.
 pub const EXIGENCES_GRAND_LIVRE: ExigencesRapport = LIVRES;
 /// Exigences des dépenses par projet.
@@ -193,8 +192,10 @@ pub const EXIGENCES_BALANCE_AGEE: ExigencesRapport = ExigencesRapport {
 };
 
 /// Exigence de [`identite_societe`] : le plus bas des rôles des dix routes
-/// d'export qu'elle sert (règle R3 ; la dixième, l'export du formulaire de
-/// décompte de la TVA, depuis la Story 83-2a) ; jamais servie au MCP — le
+/// d'export qu'elle sert (règle R3 ; dont l'export du formulaire de décompte de
+/// la TVA, depuis la Story 83-2a, et son fichier XML, depuis la Story 83-5b ;
+/// l'export de l'ancien rapport par taux est retiré par la Story 83-6) ;
+/// jamais servie au MCP — le
 /// contexte PDF ne sert qu'aux exports.
 pub const EXIGENCE_IDENTITE_SOCIETE: Exigence = Exigence {
     role_api: Role::Consultation,
@@ -205,7 +206,7 @@ pub const EXIGENCE_IDENTITE_SOCIETE: Exigence = Exigence {
 // Demandes
 // ===========================================================================
 
-/// Demande d'un rapport à période (bilan, compte de résultat, balance, TVA).
+/// Demande d'un rapport à période (bilan, compte de résultat, balance).
 #[derive(Debug, Clone, Copy)]
 pub struct DemandePeriode {
     /// Exercice (`fiscalYearId`), strictement positif.
@@ -440,7 +441,7 @@ pub struct DemandeProjet {
 /// Les détails d'une trace, selon la forme du rapport.
 #[derive(Debug, Clone)]
 enum DetailsTrace {
-    /// Rapport à période (bilan, compte de résultat, balance, journaux, TVA).
+    /// Rapport à période (bilan, compte de résultat, balance, journaux).
     Periode {
         report_type: &'static str,
         fiscal_year_id: i64,
@@ -980,21 +981,6 @@ pub async fn journaux<U: Usage>(
             .await?;
     let journal_filter = demande.journal.map(|j| j.as_str().to_string());
     let details = details_periode("journals", &demande.periode, &period, journal_filter);
-    Ok(Rapport::nouveau(contenu, details, acces, usage))
-}
-
-/// Le rapport de TVA.
-pub async fn tva<U: Usage>(
-    acces: &ContexteAcces,
-    lecture: &Lecture,
-    demande: DemandePeriode,
-    usage: U,
-) -> Result<Rapport<VatReport, U>, AppError> {
-    acces.exiger(EXIGENCES_TVA.pour(&usage))?;
-    validate_fiscal_year_id(demande.fiscal_year_id)?;
-    let period = resoudre_periode(acces, lecture, &demande).await?;
-    let contenu = generate_vat_report(lecture.pool(), acces.company_id(), &period).await?;
-    let details = details_periode("vat", &demande, &period, None);
     Ok(Rapport::nouveau(contenu, details, acces, usage))
 }
 

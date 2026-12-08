@@ -1004,7 +1004,7 @@ reconciliation-cancel-loading = Lecture du rapprochement…
 reconciliation-cancel-confirm-entry = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », et la transaction redeviendra à rapprocher.
 reconciliation-cancel-confirm-invoice = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.
 reconciliation-cancel-confirm-supplier-invoice = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.
-reconciliation-cancel-confirm-vat = Si cette écriture porte le compte d'impôt préalable, la TVA de sa période change : si cette période a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.
+reconciliation-cancel-confirm-vat = Si cette écriture porte des lignes codées de TVA, le décompte de sa période change : si cette période a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.
 reconciliation-cancel-confirm-submit = Confirmer l'annulation
 reconciliation-cancel-dismiss = Fermer
 reconciliation-cancel-done = Rapprochement annulé.
@@ -2377,18 +2377,6 @@ reports-total-debit = Total débit
 reports-total-credit = Total crédit
 reports-net-result = Résultat net
 reports-grand-total = Total général
-# Rapport TVA (Story 11-2)
-reports-vat = TVA
-reports-vat-column-rate = Taux
-reports-vat-column-base-ht = Chiffre d'affaires HT
-reports-vat-column-vat-due = TVA due
-reports-vat-total-base-ht = Total CA HT
-reports-vat-recoverable = TVA récupérable
-reports-vat-balance = Solde
-reports-vat-write-off-title = Diminutions de contre-prestation (soldes)
-reports-vat-total-write-off = Total TVA des soldes
-reports-vat-due-net = TVA due nette
-reports-vat-reconciliation-warning = Le décompte ne correspond pas aux écritures comptables (écart : { $delta }). Vérifiez les écritures validées modifiées manuellement.
 
 # Filtres (4)
 reports-filter-period = Période
@@ -2467,7 +2455,6 @@ reports-filename-balance-sheet = bilan
 reports-filename-income-statement = compte-resultat
 reports-filename-trial-balance = balance-comptes
 reports-filename-journals = journaux
-reports-filename-vat = decompte-tva
 reports-filename-project-expenses = depenses-par-compte-analytique
 reports-filename-project-return = rendement-par-compte-analytique
 reports-filename-general-ledger = grand-livre
@@ -4735,8 +4722,6 @@ reports-nav-heading-part = Du { $from } au { $to } (partie de l’exercice { $fi
 reports-nav-heading-part-named = Du { $from } au { $to } (partie de « { $name } »)
 reports-nav-heading-several = Du { $from } au { $to } (exercices { $fiscalYears })
 reports-nav-heading-outside = Du { $from } au { $to } (hors exercice)
-# Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
-reports-nav-vat-accounts = Comptes au grand livre :
 # Story 55-3b (Epic 55, D9 à D12) — les justificatifs d'une écriture, depuis le Journal et le Grand livre.
 reports-nav-documents-title = Justificatifs de l'écriture n° { $number }
 reports-nav-documents-kind-invoice = Facture

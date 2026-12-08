@@ -1648,13 +1648,6 @@ pub fn build_router_avec_registre(
             "/api/v1/reports/journals/export",
             get(routes::reports::export_journal_report),
         )
-        // Story 11-2 : rapport TVA (JSON + export PDF/CSV). DOIT rester dans
-        // `authenticated_routes` AVANT le `;` (anti-IDOR cross-tenant, cf. BH-H1).
-        .route("/api/v1/reports/vat", get(routes::reports::get_vat_report))
-        .route(
-            "/api/v1/reports/vat/export",
-            get(routes::reports::export_vat_report),
-        )
         // Story 19-6a : rapport « Dépenses par projet » (JSON + export PDF/CSV).
         // DOIT rester dans `authenticated_routes` AVANT le `;` (anti-IDOR, BH-H1).
         .route(

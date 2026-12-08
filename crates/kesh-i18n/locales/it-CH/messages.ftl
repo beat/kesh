@@ -942,7 +942,7 @@ reconciliation-cancel-loading = Lettura della riconciliazione…
 reconciliation-cancel-confirm-entry = Verrà registrata una scrittura di storno con la data del { $date } (data della scrittura della riconciliazione) nell'esercizio «{ $fiscalYear }», e la transazione tornerà da riconciliare.
 reconciliation-cancel-confirm-invoice = Verrà registrata una scrittura di storno con la data del { $date } (data della scrittura della riconciliazione) nell'esercizio «{ $fiscalYear }», il pagamento della fattura { $invoice } verrà rimosso e la fattura tornerà da pagare; la transazione tornerà da riconciliare.
 reconciliation-cancel-confirm-supplier-invoice = Verrà registrata una scrittura di storno con la data del { $date } (data della scrittura della riconciliazione) nell'esercizio «{ $fiscalYear }», il pagamento della fattura fornitore { $invoice } verrà rimosso e la fattura tornerà convalidata, da pagare; la transazione tornerà da riconciliare.
-reconciliation-cancel-confirm-vat = Se questa scrittura porta il conto dell'imposta precedente, l'IVA del suo periodo cambia: se questo periodo è già stato dichiarato, fate prima bloccare il periodo — l'annullamento sarà allora rifiutato, il che protegge la dichiarazione.
+reconciliation-cancel-confirm-vat = Se questa scrittura porta righe codificate IVA, il rendiconto IVA del suo periodo cambia: se questo periodo è già stato dichiarato, fate prima bloccare il periodo — l'annullamento sarà allora rifiutato, il che protegge la dichiarazione.
 reconciliation-cancel-confirm-submit = Conferma l'annullamento
 reconciliation-cancel-dismiss = Chiudi
 reconciliation-cancel-done = Riconciliazione annullata.
@@ -2290,18 +2290,6 @@ reports-total-debit = Totale dare
 reports-total-credit = Totale avere
 reports-net-result = Risultato netto
 reports-grand-total = Totale generale
-# Rapporto IVA (Story 11-2)
-reports-vat = IVA
-reports-vat-column-rate = Aliquota
-reports-vat-column-base-ht = Cifra d'affari netta
-reports-vat-column-vat-due = IVA dovuta
-reports-vat-total-base-ht = Totale cifra d'affari netta
-reports-vat-recoverable = IVA recuperabile
-reports-vat-balance = Saldo
-reports-vat-write-off-title = Diminuzioni della controprestazione (saldi)
-reports-vat-total-write-off = Totale IVA dei saldi
-reports-vat-due-net = IVA dovuta netta
-reports-vat-reconciliation-warning = Il rendiconto non corrisponde alle registrazioni contabili (scarto: { $delta }). Verificare le registrazioni convalidate modificate manualmente.
 
 reports-filter-period = Periodo
 reports-filter-fiscal-year = Esercizio
@@ -2377,7 +2365,6 @@ reports-filename-balance-sheet = bilancio
 reports-filename-income-statement = conto-economico
 reports-filename-trial-balance = bilancio-verifica
 reports-filename-journals = giornali
-reports-filename-vat = rendiconto-iva
 reports-filename-project-expenses = spese-per-conto-analitico
 reports-filename-project-return = rendimento-per-conto-analitico
 reports-filename-general-ledger = libro-mastro
@@ -4655,8 +4642,6 @@ reports-nav-heading-part = Dal { $from } al { $to } (parte dell’esercizio { $f
 reports-nav-heading-part-named = Dal { $from } al { $to } (parte di «{ $name }»)
 reports-nav-heading-several = Dal { $from } al { $to } (esercizi { $fiscalYears })
 reports-nav-heading-outside = Dal { $from } al { $to } (fuori esercizio)
-# Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
-reports-nav-vat-accounts = Conti nel libro mastro:
 # Story 55-3b (Epic 55, D9 à D12) — i giustificativi di una registrazione, dal giornale e dal libro mastro.
 reports-nav-documents-title = Giustificativi della registrazione n. { $number }
 reports-nav-documents-kind-invoice = Fattura

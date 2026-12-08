@@ -942,7 +942,7 @@ reconciliation-cancel-loading = Reading the reconciliation…
 reconciliation-cancel-confirm-entry = A reversing entry dated { $date } (the date of the reconciliation's entry) will be posted in fiscal year “{ $fiscalYear }”, and the transaction will be back to reconcile.
 reconciliation-cancel-confirm-invoice = A reversing entry dated { $date } (the date of the reconciliation's entry) will be posted in fiscal year “{ $fiscalYear }”, the settlement of invoice { $invoice } will be removed and the invoice will be back to pay; the transaction will be back to reconcile.
 reconciliation-cancel-confirm-supplier-invoice = A reversing entry dated { $date } (the date of the reconciliation's entry) will be posted in fiscal year “{ $fiscalYear }”, the payment of supplier invoice { $invoice } will be removed and the invoice will be back to validated, to be paid; the transaction will be back to reconcile.
-reconciliation-cancel-confirm-vat = If this entry carries the input VAT account, the VAT of its period changes: if that period has already been declared, have the period locked first — the cancellation will then be refused, which protects the declaration.
+reconciliation-cancel-confirm-vat = If this entry carries VAT-coded lines, the VAT return of its period changes: if that period has already been declared, have the period locked first — the cancellation will then be refused, which protects the declaration.
 reconciliation-cancel-confirm-submit = Confirm the cancellation
 reconciliation-cancel-dismiss = Close
 reconciliation-cancel-done = Reconciliation cancelled.
@@ -2290,18 +2290,6 @@ reports-total-debit = Total Debit
 reports-total-credit = Total Credit
 reports-net-result = Net Result
 reports-grand-total = Grand Total
-# VAT report (Story 11-2)
-reports-vat = VAT
-reports-vat-column-rate = Rate
-reports-vat-column-base-ht = Net turnover
-reports-vat-column-vat-due = VAT due
-reports-vat-total-base-ht = Total net turnover
-reports-vat-recoverable = Recoverable VAT
-reports-vat-balance = Balance
-reports-vat-write-off-title = Reductions in consideration (write-offs)
-reports-vat-total-write-off = Total VAT on write-offs
-reports-vat-due-net = Net VAT due
-reports-vat-reconciliation-warning = The VAT return does not match the accounting entries (difference: { $delta }). Check validated entries modified manually.
 
 reports-filter-period = Period
 reports-filter-fiscal-year = Fiscal Year
@@ -2377,7 +2365,6 @@ reports-filename-balance-sheet = balance-sheet
 reports-filename-income-statement = income-statement
 reports-filename-trial-balance = trial-balance
 reports-filename-journals = journals
-reports-filename-vat = vat-return
 reports-filename-project-expenses = expenses-by-analytical-account
 reports-filename-project-return = return-by-analytical-account
 reports-filename-general-ledger = general-ledger
@@ -4660,8 +4647,6 @@ reports-nav-heading-part = From { $from } to { $to } (part of fiscal year { $fis
 reports-nav-heading-part-named = From { $from } to { $to } (part of “{ $name }”)
 reports-nav-heading-several = From { $from } to { $to } (fiscal years { $fiscalYears })
 reports-nav-heading-outside = From { $from } to { $to } (outside fiscal years)
-# Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
-reports-nav-vat-accounts = Ledger accounts:
 # Story 55-3b (Epic 55, D9 à D12) — the supporting documents of an entry, from the Journal and the General ledger.
 reports-nav-documents-title = Supporting documents of entry no. { $number }
 reports-nav-documents-kind-invoice = Invoice
