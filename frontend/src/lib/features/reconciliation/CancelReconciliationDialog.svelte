@@ -253,7 +253,8 @@
 	 * (`kind === 'entry'` : éclatement, règle, rapprochement manuel, écriture saisie au journal)
 	 * ne change la TVA de sa période que si l'écriture porte des lignes codées de TVA : le décompte lit les
 	 * lignes codées du grand livre (Epic 83 ; l'ancien calcul par taux, depuis les factures, est retiré
-	 * par la Story 83-6). Un règlement
+	 * par la Story 83-6) — et, depuis la Story 82-5b, une règle codée écrit une ligne de TVA due ou une
+	 * base codée, et plus seulement le compte d'impôt préalable (C-82-5-44). Un règlement
 	 * client, un paiement fournisseur ou un règlement groupé ne portent aucune ligne de TVA : leurs
 	 * seuls effets sont les soldes de la période (contrepartie, débiteurs ou créanciers) — aucune
 	 * phrase de TVA n'est montrée. Jamais pour un retrait seul (aucune écriture inverse).

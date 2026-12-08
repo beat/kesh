@@ -77,8 +77,11 @@ pub const ACTIONS: &[&str] = &[
     "account.archived",
     "account.chart_loaded",
     "account.created",
+    "account.freeze_restored",
+    "account.frozen",
     "account.reactivated",
     "account.retyped",
+    "account.unfrozen",
     "account.updated",
     "admin.backup_downloaded",
     "admin.backup_run",
@@ -171,6 +174,8 @@ pub const ACTIONS: &[&str] = &[
     "journal_entry.created",
     "journal_entry.deleted",
     "journal_entry.duplicate_confirmed",
+    // Story 82-2a — le geste « attributs de ligne ».
+    "journal_entry.line_attributes_changed",
     "journal_entry.reversed",
     "journal_entry.updated",
     "lettering.created",
@@ -191,6 +196,10 @@ pub const ACTIONS: &[&str] = &[
     "payment_batch.cancelled",
     "payment_batch.confirmed",
     "payment_batch.generated",
+    // Story 89-1 (#1873, #1913) — la libération d'une facture d'un lot, et chaque
+    // téléchargement du fichier (`details.first` au premier, qui le fige).
+    "payment_batch.item_released",
+    "payment_batch.pain001_downloaded",
     // Story 38-12a — le téléchargement par l'API PayPal (une entrée par
     // téléchargement, en plus de `bank_import.created` par devise).
     "paypal_download.created",

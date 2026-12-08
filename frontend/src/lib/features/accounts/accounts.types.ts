@@ -104,6 +104,13 @@ export interface AccountResponse {
 	 * pas. Proposé à la saisie, jamais imposé.
 	 */
 	defaultVatCodeId?: number;
+	/**
+	 * Story 88-1a (AC-7) — gel complet jusqu'à cette date incluse (`AAAA-MM-JJ`) ;
+	 * **absent** pour un compte non gelé.
+	 */
+	frozenFullThrough?: string;
+	/** Story 88-1a (AC-7) — gel des montants jusqu'à cette date incluse ; absent sans gel. */
+	frozenAmountsThrough?: string;
 	version: number;
 	createdAt: string;
 	updatedAt: string;
@@ -288,4 +295,98 @@ export interface ReactivateAccountRequest {
 	 * proposé par l'UI après ce refus.
 	 */
 	clearRole?: boolean;
+}
+
+/**
+ * Story 88-1a (AC-7) — corps de `POST /accounts/{id}/freeze` : seuls les champs
+ * saisis partent (absent = ne pas toucher ; `null` est refusé par le serveur).
+ */
+export interface FreezeAccountRequest {
+	fullThrough?: string;
+	amountsThrough?: string;
+}
+
+/**
+ * Story 88-1a (AC-7) — corps de `POST /accounts/{id}/freeze/release` : absent =
+ * garder la borne, `null` = la retirer, une date = la reculer. Motif obligatoire.
+ */
+export interface UnfreezeAccountRequest {
+	fullThrough?: string | null;
+	amountsThrough?: string | null;
+	motif: string;
+}
+
+// ---------------------------------------------------------------------------
+// Story 82-3a (AC-7) — les codes TVA par défaut proposés pour les comptes
+// ---------------------------------------------------------------------------
+
+/** La règle de la proposition (`kesh_core::accounting::vat_defaults::DefautPropose`). */
+export type VatDefaultRule =
+	| 'sale'
+	| 'excluded'
+	| 'material'
+	| 'investment'
+	| 'outsideSubsidy'
+	| 'outsideDonation'
+	| 'none';
+
+/** Pourquoi la proposition ne porte pas de code. */
+export type VatDefaultReason = 'BALANCE_SHEET' | 'PLAN' | 'NO_MATCHING_CODE';
+
+/** La proposition d'un compte, telle que la rend `GET /accounts/vat-defaults/proposals`. */
+export interface VatDefaultProposal {
+	rule: VatDefaultRule;
+	source: 'plan' | 'type';
+	vatCodeId: number | null;
+	/** Présent seulement quand `vatCodeId` est `null`. */
+	reason?: VatDefaultReason;
+}
+
+/** Un compte sans défaut, proposé. */
+export interface VatDefaultProposalAccount {
+	accountId: number;
+	number: string;
+	name: string;
+	accountType: AccountType;
+	version: number;
+	proposal: VatDefaultProposal;
+}
+
+/** Les comptes comptés mais non listés (une catégorie par compte). */
+export interface VatDefaultExcluded {
+	withDefault: number;
+	vatAccounts: number;
+	notPostable: number;
+	archived: number;
+}
+
+/** Réponse de `GET /accounts/vat-defaults/proposals`. */
+export interface VatDefaultProposalsResponse {
+	accounts: VatDefaultProposalAccount[];
+	excluded: VatDefaultExcluded;
+}
+
+/** Un élément du lot : le compte, sa `version` lue à l'affichage, le code. */
+export interface VatDefaultItem {
+	accountId: number;
+	version: number;
+	vatCodeId: number;
+}
+
+/** Corps de `POST /accounts/vat-defaults`. */
+export interface ApplyVatDefaultsRequest {
+	accounts: VatDefaultItem[];
+}
+
+/** Un élément refusé du lot (code constant, `details` structuré). */
+export interface FailedVatDefault {
+	accountId: number;
+	errorCode: string;
+	details: Record<string, unknown> | null;
+}
+
+/** Réponse `200` de `POST /accounts/vat-defaults`. */
+export interface ApplyVatDefaultsResponse {
+	accepted: { accountId: number; version: number; defaultVatCodeId: number | null }[];
+	failed: FailedVatDefault[];
 }

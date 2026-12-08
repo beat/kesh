@@ -2,8 +2,10 @@
  * Le montant de TVA d'une ligne, sans autre dépendance que la lecture des montants.
  *
  * Module à part (Story 81-5a, revue de code P1, L-3) : `vat-lines.ts` le lisait dans
- * `vat-purchase.ts`, qui importe `fx-lines.ts`, qui importe `vat-lines.ts` — un cycle
- * d'import à l'exécution. `vat-purchase.ts` le réexporte pour ses appelants.
+ * l'ancien module de l'assistant d'achat, qui importait `fx-lines.ts`, qui importe
+ * `vat-lines.ts` — un cycle d'import à l'exécution. Story 82-1b (AC-4) : ce module ayant
+ * disparu avec le calcul frontal de l'assistant, ses appelants (`vat-lines.ts`, facture
+ * fournisseur) l'importent ici ; il ne déménage pas dans `vat-lines.ts`, pour la même raison.
  *
  * **Parité backend (DC-c2)** : réplique EXACTEMENT
  * `kesh_core::accounting::line_vat_amount(base_ht, rate_percent)` —

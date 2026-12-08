@@ -1,5 +1,5 @@
 //! Story 81-1c (AC-1) — les contraintes de la migration
-//! `20261205000001_vat_jurisdiction`, éprouvées en SQL direct sur le schéma de
+//! `20261205000002_vat_jurisdiction`, éprouvées en SQL direct sur le schéma de
 //! test (le squash, tenu égal au schéma des migrations par
 //! `test_schema_guard.rs`) :
 //!

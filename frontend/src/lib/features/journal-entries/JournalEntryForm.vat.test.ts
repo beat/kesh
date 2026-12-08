@@ -2,7 +2,8 @@
 // colonne conditionnée au statut TVA de la date, sélecteur de 81-1d par ligne, proposition
 // du compte, bouton « Ajouter la ligne de TVA » (jamais de ligne sans clic, jamais de
 // recalcul), scission, écart, envoi au `POST` comme au `PUT`, refus sous la ligne,
-// avertissements après l'envoi, assistant non codé. Codes du jeu définitif de 81-1c.
+// avertissements après l'envoi, lignes codées de l'Assistant TVA (82-1b, qui remplace l'AC-9 de
+// 81-5a). Codes du jeu définitif de 81-1c.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/svelte';
@@ -36,7 +37,7 @@ vi.mock('$lib/shared/utils/notify', () => ({ notifyMissingFiscalYearOrFallback: 
 vi.mock('$lib/shared/utils/local-date', () => ({ todayLocal: () => '2026-03-15', todayInZurich: () => '2026-03-15' }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatStatus: statusMock }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: listMock, proposeVatCode: proposeMock }));
-vi.mock('./VatPurchaseAssistant.svelte', async () => ({
+vi.mock('./VatAssistant.svelte', async () => ({
 	default: (await import('./test-stubs/VatAssistantStub.svelte')).default,
 }));
 
@@ -128,6 +129,7 @@ function mount(props: Record<string, unknown> = {}) {
 		props: {
 			accounts: ACCOUNTS,
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			vatCodes: JEU,
 			onSuccess: vi.fn(),
 			onCancel: vi.fn(),
@@ -598,26 +600,89 @@ describe('refus et avertissements', () => {
 });
 
 // ---------------------------------------------------------------------------
-// AC-9 — assistant TVA achat, non codé
+// AC-9 de 81-5a, remplacé par 82-1b (AC-3, AC-9) — les lignes de l'Assistant TVA arrivent
+// codées par la route, leur code « choisi ». Le test « insertion sous une colonne affichée :
+// aucune ligne codée, aucune proposition » (81-5a AC-9, codage tardif) est retiré par 82-1b ;
+// les deux tests de lignes NON codées codées ensuite à la main restent (le formulaire les
+// reçoit encore d'une saisie, l'assistant n'en pose plus).
 // ---------------------------------------------------------------------------
 
-describe('assistant TVA achat', () => {
-	it('insertion sous une colonne affichée : aucune ligne codée, aucune proposition', async () => {
-		mount();
+describe('Assistant TVA (82-1b) : lignes insérées', () => {
+	const ACHAT = JEU.find((c) => c.kind === 'purchase' && c.rateCategory === 'normal' && c.deductiblePct === '100.00')!;
+	afterEach(() => {
+		delete (globalThis as { __vatAssistantStubLines?: unknown[] }).__vatAssistantStubLines;
+		delete (globalThis as { __vatAssistantStubSettled?: unknown }).__vatAssistantStubSettled;
+	});
+	function lignesCodees() {
+		(globalThis as { __vatAssistantStubLines?: unknown[] }).__vatAssistantStubLines = [
+			{
+				accountId: CHARGE,
+				debit: '100.00',
+				credit: '',
+				projectId: null,
+				vat: { codeId: ACHAT.id, role: 'base', group: 1, baseAmount: '', source: 'chosen', provenance: 'account', storedCodeId: null },
+			},
+			{
+				accountId: IMPOT_PREALABLE,
+				debit: '8.10',
+				credit: '',
+				projectId: null,
+				vat: { codeId: ACHAT.id, role: 'tax', group: 1, baseAmount: '', source: 'chosen', provenance: 'account', storedCodeId: null },
+			},
+			{ accountId: BANQUE, debit: '', credit: '108.10', projectId: null },
+		];
+	}
+
+	it('codes « choisis » : aucune proposition, un changement de compte ne les retire pas ; envoyés', async () => {
+		lignesCodees();
+		mount({ recoverableAccountId: IMPOT_PREALABLE });
 		await settle();
-		expect(enTete()).not.toBeNull();
 		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
 		await settle();
 		expect(proposeMock).not.toHaveBeenCalled();
-		expect(champCode(0).value).toBe('Aucune');
-		expect(champCode(1).value).toBe('Aucune');
+		expect(champCode(0).value).toContain(ACHAT.code);
+		expect(champCode(0).value).not.toMatch(/^Selon compte/);
+		await pick(0, '3000');
+		expect(champCode(0).value).toContain(ACHAT.code);
+		await pick(0, '4000');
+		await libelle('Achat');
+		await valider();
+		const body = createMock.mock.calls[0][0];
+		expect(body.lines[0].vat).toEqual({ codeId: ACHAT.id, role: 'base', group: 1 });
+		expect(body.lines[1].vat).toEqual({ codeId: ACHAT.id, role: 'tax', group: 1 });
+		expect(body.lines[2].vat).toBeUndefined();
 	});
 
-	// Revue de code P1, M-1 (AC-9) : charge de l'insertion codée ensuite à la main, avec le
-	// compte désigné avec et sans le rôle ; puis la ligne d'impôt préalable codée à la main.
-	afterEach(() => {
-		delete (globalThis as { __vatAssistantStubLines?: unknown[] }).__vatAssistantStubLines;
+	it('changement de date : les codes « choisis » ne sont ni reproposés ni retirés (revue P1, L-7 b)', async () => {
+		statusMock.mockImplementation(async (d: string) => statut({ date: d }));
+		lignesCodees();
+		mount({ recoverableAccountId: IMPOT_PREALABLE });
+		await settle();
+		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
+		await settle();
+		proposeMock.mockClear();
+		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2026-04-01');
+		await new Promise((r) => setTimeout(r, 350));
+		await settle();
+		expect(proposeMock).not.toHaveBeenCalled();
+		expect(champCode(0).value).toContain(ACHAT.code);
+		expect(champCode(0).value).not.toMatch(/^Selon compte/);
+		expect(champCode(1).value).toContain(ACHAT.code);
 	});
+
+	it('`settled(true)` à l’insertion directe', async () => {
+		const settled = vi.fn();
+		(globalThis as { __vatAssistantStubSettled?: unknown }).__vatAssistantStubSettled = settled;
+		mount();
+		await settle();
+		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
+		await settle();
+		expect(settled).toHaveBeenCalledWith(true);
+		expect(settled).toHaveBeenCalledTimes(1);
+	});
+
+	// Revue de code P1 de 81-5a, M-1 : lignes non codées codées ensuite à la main, avec le
+	// compte désigné avec et sans le rôle ; puis la ligne d'impôt préalable codée à la main.
 	function lignesAssistant(compteImpot: number) {
 		(globalThis as { __vatAssistantStubLines?: unknown[] }).__vatAssistantStubLines = [
 			{ accountId: CHARGE, debit: '100.00', credit: '', projectId: null },

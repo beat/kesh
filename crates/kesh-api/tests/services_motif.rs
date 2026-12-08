@@ -2445,6 +2445,20 @@ const EXCEPTIONS_V1: &[(&str, &str)] = &[
         "main.rs",
         "let pool = match kesh_db::pool::avec_remise_a_zero_de_session(MySqlPoolOptions::new())",
     ),
+    // Story 82-3a, revue de code P1 (M-2) — le même faux rouge : le chemin du
+    // module `kesh_db::pool` (la transaction `READ COMMITTED` du lot des codes
+    // TVA par défaut), non l'accesseur `pool` d'une poignée.
+    (
+        "routes/accounts.rs",
+        "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
+    ),
+    // Story 82-3b — le même faux rouge : la transaction `READ COMMITTED` du lot
+    // du recodage des lignes sans code TVA ; depuis la 82-4a (revue de code P1,
+    // L2), la tentative générique qu'emprunte aussi le lot de l'appariement.
+    (
+        "routes/vat_recoding.rs",
+        "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
+    ),
 ];
 
 /// Les six fabriques de poignées, au câblage de `lib.rs` (v-2) — trois
@@ -2824,16 +2838,21 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         // `conversion_refusal` (aide privée, réécrit la réponse d'un refus) — 8 / 9.
         // Story 55-3a : + `get_journal_entry_documents`, sur le service
         // `ecritures::justificatifs` (aucun `state.pool`) — 9 / 10.
+        // Story 82-1a : + `vat_assistant` (handler, pool : une transaction de
+        // lecture terminée par `rollback`, qui n'écrit rien) — 10 / 11.
+        // Story 82-2a : + `patch_line_attributes` (handler, pool) — 11 / 12.
         "routes/journal_entries.rs",
-        9,
-        10,
+        11,
+        12,
         &[
             "create_conversion",
             "create_journal_entry",
             "delete_journal_entry",
+            "patch_line_attributes",
             "reverse_journal_entry",
             "reverse_journal_entry_at_next_fiscal_year_start",
             "update_journal_entry",
+            "vat_assistant",
         ],
         &[],
     ),

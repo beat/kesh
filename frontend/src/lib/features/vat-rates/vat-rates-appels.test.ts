@@ -9,8 +9,8 @@
  * deux pages de facture fournisseur), **chaque** appel porte un argument — un appel vide y
  * ramènerait la liste non datée sans que la liste des fichiers le voie. Le chargeur daté
  * n'a qu'un appel, `lancer(cle)`. Les formulaires datés (`InvoiceForm`,
- * `SupplierInvoiceForm`, `VatPurchaseAssistant`) passent par le chargeur : un appel direct
- * dans l'un d'eux rougit.
+ * `SupplierInvoiceForm`) passent par le chargeur : un appel direct dans l'un d'eux rougit.
+ * (Story 82-1b : l'Assistant TVA ne charge plus de taux, il a quitté la liste.)
  *
  * Angles morts assumés (revue P1, L-3) : la garde lit du texte. Elle ne voit ni un appel par
  * alias (`const f = getVatRates; f()`), ni un `getVatRates(undefined)` écrit dans une page
@@ -27,7 +27,7 @@ const RACINE = 'src';
 const SITES: Record<string, 'date' | 'sans-date'> = {
 	// Le store : `listVatRates(false, date)` — la date, ou `undefined` pour la liste par défaut.
 	'src/lib/features/vat-rates/vat-rates.store.svelte.ts': 'sans-date',
-	// Le chargeur daté des trois formulaires datés : un seul appel, `getVatRates(cle)`.
+	// Le chargeur daté des deux formulaires datés : un seul appel, `getVatRates(cle)`.
 	'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts': 'date',
 	// Pages de facture fournisseur : la liste de la date initiale du formulaire.
 	'src/routes/(app)/supplier-invoices/new/+page.svelte': 'date',
@@ -43,7 +43,6 @@ const SITES: Record<string, 'date' | 'sans-date'> = {
 const FORMULAIRES_DATES = [
 	'src/lib/components/invoices/InvoiceForm.svelte',
 	'src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte',
-	'src/lib/features/journal-entries/VatPurchaseAssistant.svelte',
 ];
 
 function fichiers(dir: string): string[] {

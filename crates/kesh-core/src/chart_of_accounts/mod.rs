@@ -178,6 +178,27 @@ impl AccountRole {
         }
     }
 
+    /// `true` pour un rôle de compte de TVA : due, récupérable, leurs variantes
+    /// différées et la TVA étrangère due et récupérable (les six). Un tel compte
+    /// ne porte jamais de code TVA par défaut (conception § 1.2).
+    ///
+    /// **La seule liste de `kesh-core`** (Story 82-3a, AC-2) : les contrôles de
+    /// ligne (`vat_lines`) l'appellent. Sa jumelle est
+    /// `kesh_db::entities::account::AccountRole::is_vat_account` ; le test
+    /// `is_vat_account_identique_dans_les_deux_enums` (crate `kesh-db`) compare
+    /// les quatorze rôles des deux enums.
+    pub fn is_vat_account(&self) -> bool {
+        matches!(
+            self,
+            Self::VatPayable
+                | Self::VatRecoverable
+                | Self::VatPayableDeferred
+                | Self::VatRecoverableDeferred
+                | Self::ForeignVatPayable
+                | Self::ForeignVatRecoverable
+        )
+    }
+
     /// `true` si `account_type` (PascalCase : `"Asset"`, `"Liability"`,
     /// `"Revenue"`, `"Expense"`) peut porter ce rôle.
     ///
@@ -272,6 +293,46 @@ impl WriteOffNature {
     }
 }
 
+/// Indication de **code TVA par défaut** d'une entrée du plan livré (Story
+/// 82-3a, AC-2), clé JSON `vatDefault`.
+///
+/// Comme `roundingDifference` et `writeOffNature`, c'est une **indication** et
+/// non un rôle : elle ne propose rien seule, elle **affine** la règle générique
+/// du type (`accounting::vat_defaults::proposer_defaut` : produit → vente au
+/// taux normal, charge → impôt préalable sur le matériel, bilan → aucun). Une
+/// indication ne sert donc qu'à dire **autre chose** que le type. Elle ne nomme
+/// **aucun code** : elle désigne une règle, que `DefautPropose::criteres`
+/// traduit en genre, chiffre posé et catégorie — un renommage du jeu ou d'un code
+/// ne touche ni les plans ni la règle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IndicationTva {
+    /// Immobilisation : impôt préalable sur les investissements (405).
+    Investment,
+    /// Aucun code (salaires, assurances, amortissements, produits financiers…).
+    #[serde(rename = "none")]
+    NoVat,
+    /// Prestation exclue (230), p. ex. cotisations des membres d'une association.
+    Excluded,
+    /// Hors champ : subventions (900).
+    OutsideSubsidy,
+    /// Hors champ : dons (910).
+    OutsideDonation,
+}
+
+impl IndicationTva {
+    /// La graphie JSON.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Investment => "investment",
+            Self::NoVat => "none",
+            Self::Excluded => "excluded",
+            Self::OutsideSubsidy => "outsideSubsidy",
+            Self::OutsideDonation => "outsideDonation",
+        }
+    }
+}
+
 /// Libellés d'un compte désigné par marqueur, pour les messages de
 /// [`validate_designated_account`].
 struct DesignatedAccountLabel {
@@ -328,6 +389,12 @@ pub struct ChartEntry {
     /// par nature, et jamais deux marqueurs sur une même entrée.
     #[serde(default)]
     pub write_off_nature: Option<WriteOffNature>,
+    /// Indication de code TVA par défaut (Story 82-3a, [`IndicationTva`]).
+    /// **N'est pas** un marqueur exclusif : une entrée qui porte
+    /// `writeOffNature` ou `roundingDifference` peut aussi la porter (6900,
+    /// 6940). `None` par défaut : la règle du type s'applique.
+    #[serde(default)]
+    pub vat_default: Option<IndicationTva>,
 }
 
 /// Résout le nom d'un compte dans la langue demandée, avec fallback FR.
@@ -454,6 +521,8 @@ fn validate_chart(entries: &[ChartEntry]) -> Result<(), CoreError> {
         )));
     }
 
+    validate_vat_defaults(entries)?;
+
     validate_designated_account(
         entries.iter().filter(|e| e.rounding_difference),
         &parents,
@@ -467,6 +536,47 @@ fn validate_chart(entries: &[ChartEntry]) -> Result<(), CoreError> {
             &parents,
             &nature.account_label(),
         )?;
+    }
+    Ok(())
+}
+
+/// Story 82-3a (AC-2) — les indications `vatDefault` d'un plan : `investment`
+/// sur un actif seulement ; `excluded`, `outsideSubsidy`, `outsideDonation` sur
+/// un produit seulement ; aucune indication sur un compte de TVA (qui n'a
+/// jamais de défaut, `AccountRole::is_vat_account`). `none` est admis partout.
+fn validate_vat_defaults(entries: &[ChartEntry]) -> Result<(), CoreError> {
+    for entry in entries {
+        let Some(indication) = entry.vat_default else {
+            continue;
+        };
+        if let Some(role) = entry.role
+            && role.is_vat_account()
+        {
+            return Err(CoreError::InvalidChart(format!(
+                "compte {} : un compte de TVA ({}) ne porte pas d'indication de code TVA ({})",
+                entry.number,
+                role.as_str(),
+                indication.as_str()
+            )));
+        }
+        let attendu = match indication {
+            IndicationTva::NoVat => None,
+            IndicationTva::Investment => Some(AccountType::Asset),
+            IndicationTva::Excluded
+            | IndicationTva::OutsideSubsidy
+            | IndicationTva::OutsideDonation => Some(AccountType::Revenue),
+        };
+        if let Some(t) = attendu
+            && entry.account_type != t
+        {
+            return Err(CoreError::InvalidChart(format!(
+                "compte {} : l'indication de code TVA {} exige un compte {}, pas {}",
+                entry.number,
+                indication.as_str(),
+                t.as_str(),
+                entry.account_type.as_str()
+            )));
+        }
     }
     Ok(())
 }
@@ -733,6 +843,7 @@ mod tests {
             postable: None,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         };
         assert_eq!(resolve_name(&entry, "de"), "Kasse");
         assert_eq!(resolve_name(&entry, "DE"), "Kasse");
@@ -749,6 +860,7 @@ mod tests {
             postable: None,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         };
         assert_eq!(resolve_name(&entry, "de"), "Caisse");
     }
@@ -764,6 +876,7 @@ mod tests {
             postable: None,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         };
         assert_eq!(resolve_name(&entry, "fr"), "1000");
     }
@@ -780,6 +893,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
             ChartEntry {
                 number: "1000".to_string(),
@@ -790,6 +904,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
         ];
         let err = validate_chart(&entries).unwrap_err();
@@ -807,6 +922,7 @@ mod tests {
             postable: None,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         }];
         let err = validate_chart(&entries).unwrap_err();
         assert!(err.to_string().contains("parent inexistant"));
@@ -876,6 +992,7 @@ mod tests {
             postable: None,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         };
 
         // Deux comptes portant Receivable (singleton) → rejet.
@@ -955,6 +1072,7 @@ mod tests {
             postable: None,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         }];
         let err = validate_chart(&entries).expect_err("Payable sur une charge doit être rejeté");
         let msg = format!("{err:?}");
@@ -1071,6 +1189,7 @@ mod tests {
             postable,
             rounding_difference: false,
             write_off_nature: None,
+            vat_default: None,
         }
     }
 
@@ -1447,5 +1566,191 @@ mod tests {
         };
         let err = validate_chart(&[both_on_an_asset]).unwrap_err();
         assert!(err.to_string().contains("deux marqueurs"), "{err}");
+    }
+
+    // ----- Story 82-3a (AC-2) : l'indication `vatDefault` -----
+
+    fn vat_entry(number: &str, t: AccountType, i: IndicationTva) -> ChartEntry {
+        ChartEntry {
+            account_type: t,
+            vat_default: Some(i),
+            ..entry_24_5(number, None, None)
+        }
+    }
+
+    #[test]
+    fn l_indication_se_lit_en_camel_case() {
+        for (json, attendu) in [
+            ("investment", IndicationTva::Investment),
+            ("none", IndicationTva::NoVat),
+            ("excluded", IndicationTva::Excluded),
+            ("outsideSubsidy", IndicationTva::OutsideSubsidy),
+            ("outsideDonation", IndicationTva::OutsideDonation),
+        ] {
+            let e: ChartEntry = serde_json::from_str(&format!(
+                r#"{{"number":"1","name":{{"fr":"x"}},"type":"Asset","parentNumber":null,"vatDefault":"{json}"}}"#
+            ))
+            .unwrap();
+            assert_eq!(e.vat_default, Some(attendu));
+            assert_eq!(attendu.as_str(), json);
+        }
+    }
+
+    #[test]
+    fn validate_chart_refuse_une_indication_hors_de_son_type() {
+        for t in [
+            AccountType::Liability,
+            AccountType::Revenue,
+            AccountType::Expense,
+        ] {
+            let err =
+                validate_chart(&[vat_entry("1500", t, IndicationTva::Investment)]).unwrap_err();
+            assert!(err.to_string().contains("investment"), "{t:?} : {err}");
+        }
+        for i in [
+            IndicationTva::Excluded,
+            IndicationTva::OutsideSubsidy,
+            IndicationTva::OutsideDonation,
+        ] {
+            for t in [
+                AccountType::Asset,
+                AccountType::Liability,
+                AccountType::Expense,
+            ] {
+                let err = validate_chart(&[vat_entry("3000", t, i)]).unwrap_err();
+                assert!(err.to_string().contains(i.as_str()), "{i:?} {t:?} : {err}");
+            }
+            assert!(validate_chart(&[vat_entry("3000", AccountType::Revenue, i)]).is_ok());
+        }
+        assert!(
+            validate_chart(&[vat_entry(
+                "1500",
+                AccountType::Asset,
+                IndicationTva::Investment
+            )])
+            .is_ok()
+        );
+        for t in AccountType::ALL {
+            assert!(
+                validate_chart(&[vat_entry("5000", t, IndicationTva::NoVat)]).is_ok(),
+                "{t:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_chart_refuse_une_indication_sur_un_compte_de_tva() {
+        for role in AccountRole::ALL.into_iter().filter(|r| r.is_vat_account()) {
+            let e = ChartEntry {
+                role: Some(role),
+                ..vat_entry("1170", AccountType::Asset, IndicationTva::NoVat)
+            };
+            let err = validate_chart(&[e]).unwrap_err();
+            assert!(
+                err.to_string().contains("compte de TVA"),
+                "{role:?} : {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn les_six_roles_de_tva() {
+        let tva: Vec<&str> = AccountRole::ALL
+            .into_iter()
+            .filter(|r| r.is_vat_account())
+            .map(|r| r.as_str())
+            .collect();
+        assert_eq!(
+            tva,
+            [
+                "VatRecoverable",
+                "VatPayable",
+                "VatPayableDeferred",
+                "VatRecoverableDeferred",
+                "ForeignVatPayable",
+                "ForeignVatRecoverable"
+            ]
+        );
+    }
+
+    /// L'indication n'est pas un marqueur exclusif : 6900 porte `writeOffNature`
+    /// et `vatDefault`, 6940 `roundingDifference` et `vatDefault`.
+    #[test]
+    fn l_indication_n_est_pas_un_marqueur_exclusif() {
+        let frais = ChartEntry {
+            vat_default: Some(IndicationTva::NoVat),
+            ..write_off_entry("6900", WriteOffNature::BankFees)
+        };
+        let arrondi = ChartEntry {
+            vat_default: Some(IndicationTva::NoVat),
+            ..rounding_entry("6940", AccountType::Expense)
+        };
+        assert!(validate_chart(&[frais, arrondi]).is_ok());
+    }
+
+    /// Les numéros indiqués de chaque plan livré, recopiés du tableau de l'AC-2
+    /// de la fiche 82-3a : un plan modifié sans la fiche rougit.
+    #[test]
+    fn les_indications_des_trois_plans_sont_celles_de_la_fiche() {
+        use IndicationTva as I;
+        type ParIndication<'a> = &'a [(I, &'a [&'a str])];
+        let attendu: [(&str, ParIndication); 3] = [
+            (
+                "pme",
+                &[
+                    (I::Investment, &["1500", "1510", "1520"]),
+                    (
+                        I::NoVat,
+                        &[
+                            "3900", "5000", "5700", "5800", "6000", "6300", "6800", "6900", "6940",
+                            "6950", "8000", "8010", "8900",
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "independant",
+                &[
+                    (I::Investment, &["1500", "1510", "1520", "1600"]),
+                    (
+                        I::NoVat,
+                        &[
+                            "5000", "5700", "5800", "5900", "6000", "6030", "6300", "6800", "6900",
+                            "6940", "6950", "8000", "8010", "8900",
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "association",
+                &[
+                    (I::Investment, &["1500", "1510", "1520"]),
+                    (I::Excluded, &["3000"]),
+                    (I::OutsideDonation, &["3100"]),
+                    (I::OutsideSubsidy, &["3200"]),
+                    (
+                        I::NoVat,
+                        &[
+                            "5000", "5700", "5800", "5900", "6000", "6300", "6800", "6900", "6940",
+                            "6950", "8000", "8010", "8900",
+                        ],
+                    ),
+                ],
+            ),
+        ];
+        for (org, par_indication) in attendu {
+            let chart = load_chart(org).unwrap();
+            let mut reel: Vec<(I, String)> = chart
+                .iter()
+                .filter_map(|e| e.vat_default.map(|i| (i, e.number.clone())))
+                .collect();
+            reel.sort_by(|a, b| (a.0.as_str(), &a.1).cmp(&(b.0.as_str(), &b.1)));
+            let mut voulu: Vec<(I, String)> = par_indication
+                .iter()
+                .flat_map(|(i, nums)| nums.iter().map(|n| (*i, n.to_string())))
+                .collect();
+            voulu.sort_by(|a, b| (a.0.as_str(), &a.1).cmp(&(b.0.as_str(), &b.1)));
+            assert_eq!(reel, voulu, "plan {org}");
+        }
     }
 }

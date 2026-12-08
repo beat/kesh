@@ -47,6 +47,12 @@ import {
 	CONCORDANCE_REASON_LABELS,
 	CONCORDANCE_STATUS_LABELS,
 } from '$lib/features/vat-form/vat-concordance-labels';
+import {
+	VAT_RECODING_REASON_LABELS,
+	VAT_RECODING_REFUSAL_LABELS,
+	VAT_RECODING_REMEDY_LABELS,
+} from '$lib/features/vat-recoding/vat-recoding';
+import { VAT_PAIRING_REASON_LABELS } from '$lib/features/vat-recoding/vat-pairing';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1487,11 +1493,37 @@ const ATTENDU = {
 	// *Aucun*, phrase du compte de TVA ; `GeneralLedgerView` +1, branche `vat` de `columnLabel` ;
 	// `JournalReportView` +1, nom de la cellule du code), relevé par la garde (« expected 4414 to
 	// be 4409 »). Périmètre : de la base de la branche (`c5c545b94`, 4409) au commit du code.
+	// Story 88-1a (gel de compte) : **4114 → 4147** (+33 : le dialogue de pose +13, celui de la levée +11,
+	// la page du plan comptable +9 — deux marques, deux libellés d'action en `aria-label` et `title`, deux
+	// confirmations, l'erreur inattendue), relevé par la garde (« expected 4147 to be 4114 ») ;
+	// `sitesNonResolus` inchangé.
+	// Remédiation de la revue de code P1 de la 88-1a : **4147 → 4150** (+3 : la phrase de date hors
+	// limites, deux fois au dialogue de pose — un champ chacun — et une fois au dialogue de la levée),
+	// relevé par la garde (« expected 4150 to be 4147 ») ; `sitesNonResolus` inchangé.
+	// Story 88-1b : **4150 → 4153** (+3 : le refus `ACCOUNT_FROZEN` d'un lot, avec et sans
+	// compte nommé, dans `failed-proposal-label.ts`, et la prévision du délettrage d'un groupe
+	// gelé dans `open-items-labels.ts`), relevé par la garde (« expected 4153 to be 4150 ») ;
+	// `sitesNonResolus` inchangé. Revue de code P1 de 88-1b : **4153 → 4154** (+1 : le refus
+	// `ACCOUNT_FROZEN` du repassage en brouillon d'une facture fournisseur), relevé par la garde
+	// (« expected 4154 to be 4153 »).
+	// Reprise de `main` (a3edf190c) par l'Epic 88 (2026-12-05) : les deux côtés gardés ; 4233 (main) + 40
+	// (Epic 88 : 4114 → 4154) = **4273**, à confirmer par la garde.
+	// Story 88-2 : **4273 → 4284** (+11 : le motif `ACCOUNT_FROZEN_FULL` de
+	// `blocker-messages.ts`, les neuf phrases des gels de `edit-permission-messages.ts` —
+	// six causes, deux « ce qui reste permis », « Aussi : » — et l'explication du formulaire
+	// sous gel des montants, `JournalEntryForm.svelte`), relevé par la garde (« expected 4284
+	// to be 4273 ») ; `sitesNonResolus` inchangé.
+	// Fusion de l'Epic 88 dans epic/82-saisie-recodage (2026-12-05) : les deux côtés gardés ;
+	// 4414 (Epic 81) + 51 (Epic 88 : 4233 → 4284) = **4465**, à confirmer par la garde ;
+	// `sitesNonResolus` **32** (celui de l'Epic 81, l'Epic 88 n'en ajoute aucun).
 	// Story 81-1c (AC-13, AC-14) : **4414 → 4416** (+2 : `formBoxDisplay` — chiffre déduit du
 	// jour et chiffre déduit sans valeur — et `codeDescription` dans `vat-codes-labels.ts`, le
 	// site « selon le taux » de la page des codes passant à `formBoxDisplay`), relevé par la garde
 	// (« expected 4416 to be 4414 »). Périmètre : de la base de la branche (l'epic après la fusion
 	// de 81-4b et 81-5b, 4414) au commit du code.
+	// Fusion de la 81-1c dans epic/82-saisie-recodage (2026-12-05) : les deux côtés gardés ;
+	// 4465 + 2 (81-1c : 4414 → 4416) = **4467**, à confirmer par la garde ; `sitesNonResolus`
+	// **33** (celui de la 81-1c).
 	// Story 81-1d (AC-6) : **4416 → 4430** (+14 : `vat-code-select.ts` +12 — six gabarits d'option,
 	// « Aucune », « (inactif) », « (hors méthode) », « Selon compte », « Selon compte, équivalent »,
 	// « (défaut du compte) » ; `VatCodeSelect.svelte` +5 — « Aucune », « Autres codes… », « Masquer
@@ -1499,6 +1531,13 @@ const ATTENDU = {
 	// *Aucun* retiré ; `VatCodeDialog` −2, « Aucune » et « (inactif) » des `<select>` retirés),
 	// relevé par la garde (« expected 4430 to be 4416 »). Périmètre : de la base de la branche
 	// (`27d124020`, 4416) au commit du code.
+	// Fusion de la 81-1d dans epic/82-saisie-recodage (2026-12-05) : 4467 + 14 (81-1d : 4416 → 4430) = **4481**.
+	// Story 82-3a (AC-7) : **4481 → 4518** (+37 : la page « Codes TVA par défaut » et ses messages,
+	// le bouton du plan comptable), relevé par la garde (« expected 4518 to be 4481 »). Périmètre :
+	// de la base de la branche (`eeb4bc518`, 4481) au commit du code ; à recompter après la fusion.
+	// Revue de code P1 de la 82-3a : **4518 → 4520** (+2 : le message d'échec de la liste des codes
+	// et « Chargement… » de la proposition en vol, `vat-defaults/+page.svelte`), relevé par la garde
+	// (« expected 4520 to be 4518 »).
 	// Story 81-6 (AC-6) : **4430 → 4427** (−3 : les trois appels littéraux `vat-settings-method-…`
 	// de `methodLabel`, `vat-settings-labels.ts`, retirés ; le gabarit `vat-codes-method-` de
 	// `vat-codes-labels.ts` remplacé par le gabarit `vat-method-` de l'assistant partagé
@@ -1513,7 +1552,8 @@ const ATTENDU = {
 	// `[id]/+page.svelte` +3 — en-tête, rôle « TVA », base déclarée), relevé par la garde
 	// (« expected 4450 to be 4430 »). Périmètre : de la base de la branche (l'epic après la
 	// fusion de 81-1c et 81-1d, 4430) au commit du code. Après la fusion de 81-6 (4427) :
-	// 4427 + 20 = **4447**, relevé par la garde. Story 83-4a (AC-16) : **4447 → 4449** (+2 :
+	// 4427 + 20 = **4447**, relevé par la garde.
+	// — Côté Epic 83 (epic/tva-3-xml), de 4447 : Story 83-4a (AC-16) : **4447 → 4449** (+2 :
 	// `formBoxDisplay` d'une acquisition, `vat-codes-form-box-acquisition` et `…-by-rate`), relevé
 	// par la garde (« expected 4449 to be 4447 »).
 	// Story 83-2b (AC-12) : **4449 → 4517** (+68 : `VatFormScreen.svelte` +35, `VatFormLinesTable.svelte`
@@ -1542,7 +1582,69 @@ const ATTENDU = {
 	// fusion (« expected 4582 to be +0 »), non additionné — il égale 4575 + 7.
 	// Fusion de l'epic (83-5b compris) dans la branche de 83-6 : **4568**, relevé par la garde après la
 	// fusion, non additionné.
-	sitesTotal: 4568,
+	// — Côté Epic 82 (epic/82-saisie-recodage), de 4447 :
+	// Fusion de epic/tva-1-codes (81-5a, 81-6) dans epic/82-saisie-recodage (2026-12-06) : depuis la
+	// base commune (4430), +90 côté 82 (4520) et +17 côté TVA-1 (4447) : 4430 + 90 + 17 = **4537**,
+	// à confirmer par la garde.
+	// Story 82-1b (AC-7) : **4552**, relevé par la garde (« expected 4552 to be 4537 ») sur sa branche,
+	// après reprise de l'epic à `554326e1e` — l'ancien assistant d'achat et ses sites `vat-purchase-*`
+	// retirés, `VatAssistant.svelte` et `vat-assistant.ts` ajoutés (23 clés neuves, les deux messages
+	// de lecture réemployés sous le montant et sous la TVA facturée). La part de la base (4537, « à
+	// confirmer ») n'a pas été remesurée séparément.
+	// Story 82-1b, revue de code P1 (L-1) : **4553**, relevé par la garde (« expected 4553 to be
+	// 4552 ») — un site neuf, le motif « saisissez le cours » du bouton de l'assistant
+	// (`journal-entries-vat-assistant-fx-rate-missing`, vingt-quatrième clé de la story).
+	// Story 82-2b (AC-1) : **4537 → 4570** (+33 : `LineAttributesDialog.svelte` +30 — titre,
+	// introduction, phrases des verdicts et de la pièce, avis des comptes et des codes, libellés des
+	// champs, débit et crédit, groupe, rôle « TVA », base déclarée, avertissement d'accusé, refus,
+	// boutons ; fiche `[id]/+page.svelte` +2 — bouton « Modifier les attributs » et message
+	// d'enregistrement ; `edit-permission-messages.ts` +1 — la phrase `remaining` du bouton), relevé
+	// par la garde (« expected 4570 to be 4537 »). Périmètre : de la base de la branche
+	// (`7ec063969`, 4537) au commit du code, l'epic repris (`554326e1e`, aucun site du frontend).
+	// Fusion de 82-2b dans epic/82-saisie-recodage (2026-12-07) : 4537 + 16 (82-1b) + 33 (82-2b) = **4586**.
+	// Story 82-5b (AC-5) : **4601** sur sa branche, relevé par la garde (« expected 4601 to be
+	// 4553 ») — 48 sites neufs, un par clé : 24 `provider-vat-*` (`vat-proposal.ts`,
+	// `VatAcceptWarnings.svelte`) et 24 `reconciliation-failed-vat-*` (`failed-proposal-label.ts`) ;
+	// la réécriture de `reconciliation-cancel-confirm-vat` ne change pas son site. Reprise de
+	// l'epic (82-2b, 82-3b) : 4586 + 48 = **4634**, relevé par la garde. Revue de code P1 de 82-5b
+	// (M1) : **4636**, relevé par la garde (« expected 4636 to be 4634 ») — deux sites neufs,
+	// `provider-vat-proposed-input-tax-no-amount` et `-no-amount-not-offered` (`vat-proposal.ts`).
+	// Story 82-3c (AC-8) : **4626**, relevé par la garde (« expected 4626 to be 4553 ») sur sa
+	// branche, à `c700434bd` de l'epic : +73 sites, l'écran du recodage (feature `vat-recoding`, dont
+	// trois sites de gabarit), le bouton de la liste des écritures et le lien de Paramètres → TVA.
+	// Reprise de l'epic (82-2b) dans la branche de 82-3c (2026-12-06) : **4659**, relevé par la garde
+	// après la fusion (4586 de l'epic + 73 de la 82-3c).
+	// Story 82-3c, revue de code P1 (L4) : **4658**, relevé par la garde (« expected 4658 to be
+	// 4659 ») — la ligne d'un refus et le bouton du rejeu deviennent des libellés du compte rendu,
+	// fournis par l'onglet : trois sites retirés de `VatRecodingReport.svelte`, deux ajoutés à
+	// `VatRecodingLinesTab.svelte`.
+	// Fusion de 82-3c dans epic/82-saisie-recodage (2026-12-07) : 4586 + 50 (82-5b) + 72 (82-3c) = **4708**, à confirmer par la garde.
+	// Story 82-6 (AC-4) : **4714**, relevé par la garde (« expected 4714 to be 4708 ») — six sites
+	// neufs : trois avis du statut d'une proposition non choisie et l'avis « la liste se charge »
+	// (`vat-proposal.ts`), deux avis d'une TVA facturée masquée (`VatAssistant.svelte`).
+	// Story 82-4b (AC-6) : **4746** sur sa branche, relevé par la garde (« expected 4746 to be
+	// 4708 ») à `5aef1ff9c` de l'epic : +38 sites — l'onglet de l'appariement (`VatPairingTab.svelte`
+	// 14, `VatPairingEntry.svelte` 20, `vat-pairing.ts` 2, dont le site de gabarit des raisons),
+	// la ligne d'onglet de la coque (1) et le lien de la raison `VAT_LINE_TO_PAIR` (1) ; la note
+	// de 82-3c déplacée dans son constructeur de phrase ne change pas son site.
+	// Fusion de 82-4b dans epic/82-saisie-recodage (2026-12-07) : 4708 + 6 (82-6) + 38 (82-4b) = **4752**, à confirmer par la garde.
+	// Côté `main` (v0.25.0), de la base commune (4233) : Story 89-1 (#1873, #1913) — la fiche et la
+	// liste des lots, le dialogue à case et la consigne de la fiche d'une facture fournisseur, puis
+	// ses revues P1 à P3 : **4271** sur sa branche ; Story 89-7 (#1854) : +3 dans
+	// `products/+page.svelte` (`product-form-vat-choose`, `product-form-vat-disabled-help`,
+	// `product-list-vat-disabled-badge`) ; Story 89-8 (#1938) : +3 dans `AccountAutocomplete.svelte`
+	// (`account-autocomplete-load-failed`, `-value-kept`, `-retry`) ; Story 90-1 (#1874) : +2
+	// (`invoice-form-total-ht`, `credit-notes-col-total-ttc`) ; **4279** sur `main`.
+	// Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage (2026-12-07) : les deux côtés gardés,
+	// moins les deux sites « (hors vigueur) » de la page des articles (tva1-2b), que la présentation
+	// de la 89-7 remplace : 4752 + 46 − 2 = **4796**, relevé par la garde (« expected 4796 to be
+	// 4752 », Vitest complet du 2026-12-07).
+	// Fusion de epic/82-saisie-recodage (4796) dans epic/tva-3-xml (4568) (Epic 83, 2026-12-08) : les
+	// deux côtés gardés, puis le lien de la concordance vers le recodage (83-3b L7, +1,
+	// `vat-form-concordance-uncoded-link`) : **4918**, relevé par la garde après la fusion (« expected
+	// 4918 to be 4917 », 4917 = 4796 + 121, la part de l'Epic 83 depuis 4447), non additionné de
+	// confiance.
+	sitesTotal: 4918,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1576,7 +1678,15 @@ const ATTENDU = {
 	// Story 83-3b (AC-12) : **22 → 25** — `lib/features/vat-form/vat-concordance-labels.ts`, trois
 	// tables à clé composée, un site chacune : `vat-form-concordance-kind-`, `…-reason-` et
 	// `…-status-`, liées au serveur par G33 (g).
-	sitesGabarit: 25,
+	// Story 82-1b (AC-7) : **18 → 17** — l'entrée `vat-category-` de l'ancien assistant d'achat
+	// (`rateLabel`) part avec lui ; le préfixe reste déclaré (page des taux, assistant partagé).
+	// Story 82-3c (AC-8) : **17 → 20** — `lib/features/vat-recoding/vat-recoding.ts`, un site par
+	// table close (`vat-recoding-refusal-`, `vat-recoding-reason-`, `vat-recoding-remedy-`).
+	// Story 82-4b (AC-6) : **20 → 21** — `lib/features/vat-recoding/vat-pairing.ts`
+	// (`vat-recoding-pairing-reason-`), la table close des raisons à rattacher.
+	// Fusion de epic/82-saisie-recodage (21) dans epic/tva-3-xml (25) : 18 + 7 (Epic 83) − 1 + 4
+	// (Epic 82) = **28**, relevé par la garde.
+	sitesGabarit: 28,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
@@ -1719,7 +1829,32 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'tax-line-on-other-side', 'tax-amount-deviation'
 	],
 	'vat-form-concordance-reason-': ['foreign-code', 'deferred-role', 'base-role', 'form-warning'],
-	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies']
+	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies'],
+	// Story 82-3c (AC-6, AC-8) — `lib/features/vat-recoding/vat-recoding.ts`, trois tables closes :
+	// les motifs de refus (ensemble clos des `errorCode` de 82-3b, deux variantes comprises), les
+	// sept raisons sans proposition, les remèdes aux gels.
+	'vat-recoding-refusal-': [
+		'not-found', 'optimistic-lock-conflict', 'fiscal-year-closed', 'later-fiscal-year-closed',
+		'account-frozen', 'fx-revaluation', 'closed-period', 'closed-period-admin-only', 'unknown-line',
+		'code-not-found', 'code-inactive', 'code-not-registered', 'code-not-registered-year-not-set',
+		'code-not-valid-for-method', 'tax-line-not-allowed', 'tax-line-not-on-vat-account',
+		'tax-line-jurisdiction-mismatch', 'base-line-on-vat-account', 'sale-code-on-expense-debit',
+		'group-mixed-codes', 'tax-line-without-base', 'role-deferred-not-supported', 'before-first-year',
+		'before-first-year-no-year', 'line-already-coded', 'received-mode', 'net-rate-vat-line',
+		// Story 82-4b (AC-4, AC-6) — le code d'élément de l'appariement (82-4a) et sa variante sans rang.
+		'pairing-no-longer-matches', 'pairing-no-longer-matches-no-line'
+	],
+	'vat-recoding-reason-': [
+		'no-default', 'not-assessed', 'default-not-valid', 'received-mode', 'net-rate-vat-line',
+		'vat-line-to-pair', 'entry-partly-coded'
+	],
+	'vat-recoding-remedy-': ['fiscal-year-closed', 'later-fiscal-year-closed', 'account-frozen-full'],
+	// Story 82-4b (AC-6) — `lib/features/vat-recoding/vat-pairing.ts`, table close des sept raisons
+	// « à rattacher » propres à l'appariement (les deux partagées délèguent à `vat-recoding-reason-`).
+	'vat-recoding-pairing-reason-': [
+		'ambiguous', 'no-match', 'no-base', 'several-codes', 'rate-missing', 'deferred-vat-account',
+		'not-assessed'
+	]
 };
 
 /**
@@ -1738,9 +1873,11 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:60` le
  * 2026-12-04, tva1-1b : `categoryLabel` (cinq lignes) retiré au profit de l'assistant partagé,
  * deux lignes d'import ajoutées, relevé par la garde après le retrait ; `:60` → `:64` le
- * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes.)
+ * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes ;
+ * `:64` → `:65` le 2026-12-07, fusion de la v0.25.0 : l'import unique de la 89-7 (#1933), par
+ * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:65';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :
@@ -1817,7 +1954,13 @@ const CARDINALITES: Record<string, number> = {
 	// Story 83-3b (AC-12) : LUES depuis la production, comme les précédentes.
 	'vat-form-concordance-kind-': Object.keys(CONCORDANCE_KIND_LABELS).length,
 	'vat-form-concordance-reason-': Object.keys(CONCORDANCE_REASON_LABELS).length,
-	'vat-form-concordance-status-': Object.keys(CONCORDANCE_STATUS_LABELS).length
+	'vat-form-concordance-status-': Object.keys(CONCORDANCE_STATUS_LABELS).length,
+	// Story 82-3c (AC-8) : LUES depuis la production, comme les précédentes.
+	'vat-recoding-refusal-': Object.keys(VAT_RECODING_REFUSAL_LABELS).length,
+	'vat-recoding-reason-': Object.keys(VAT_RECODING_REASON_LABELS).length,
+	'vat-recoding-remedy-': Object.keys(VAT_RECODING_REMEDY_LABELS).length,
+	// Story 82-4b (AC-6) : LUE depuis la production, comme les précédentes.
+	'vat-recoding-pairing-reason-': Object.keys(VAT_PAIRING_REASON_LABELS).length
 };
 
 /**
@@ -1892,7 +2035,13 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 25 sites de gabarit, **confrontés et non produits**.
+ * Les 28 sites de gabarit, **confrontés et non produits**.
+ *
+ * (Fusion de l'Epic 82 dans l'Epic 83 : 17 de la base commune, + 7 de l'Epic 83, + 4 de
+ * l'Epic 82 = 28.)
+ *
+ * (Story 82-3c : 17 → 20, les trois tables de `vat-recoding.ts` ; Story 82-4b : 20 → 21,
+ * `vat-pairing.ts`.)
  *
  * (Story 83-3b : 22 → 25, les trois tables de `vat-concordance-labels.ts`.)
  *
@@ -1905,7 +2054,8 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
  * `vat-settings-labels.ts` (17 à la reprise de l'Epic 81). Story 81-6 : l'entrée
  * `vat-codes-method-` de `vat-codes-labels.ts` remplacée par l'assistant partagé
  * `vat-method-label.ts`. Story 81-5a : 17 → 18, `vat-entry-warnings.ts` ; ce commentaire disait
- * « 15 » depuis la reprise de l'Epic 81, recompté sur la liste.)
+ * « 15 » depuis la reprise de l'Epic 81, recompté sur la liste. Story 82-1b : 18 → 17,
+ * l'entrée `vat-category-` de l'ancien assistant d'achat retirée avec lui.)
  *
  * ⚠️ Le développeur ne doit pas *fabriquer* cette liste par l'extraction — c'est elle
  * qui a déjà échoué cinq fois. Il la *compare*. Un simple compte laisserait d'ailleurs
@@ -1914,7 +2064,6 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/bank-import/BankImportUpload.svelte  bank-import-info-',
 	'lib/features/journal-entries/JournalEntryForm.svelte  journal-',
-	'lib/features/journal-entries/VatPurchaseAssistant.svelte  vat-category-',
 	'lib/features/reminders/reminder-error-label.ts  reminders-error-',
 	'lib/features/reports/reports.api.ts  reports-filename-',
 	'routes/(app)/accounts/+page.svelte  account-type-',
@@ -1936,7 +2085,13 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-form/vat-form-labels.ts  vat-form-period-',
 	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-kind-',
 	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-reason-',
-	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-status-'
+	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-status-',
+	// Story 82-3c (AC-8) — un site de gabarit par table close de l'écran du recodage.
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-refusal-',
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-reason-',
+	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-remedy-',
+	// Story 82-4b (AC-6) — le site de gabarit de `raisonARattacher`.
+	'lib/features/vat-recoding/vat-pairing.ts  vat-recoding-pairing-reason-'
 ];
 
 /**
@@ -2141,7 +2296,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 23 préfixes dynamiques sont déclarés, et leurs 25 sites confrontés', () => {
+	it('les 27 préfixes dynamiques sont déclarés, et leurs 28 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

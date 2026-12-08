@@ -41,6 +41,7 @@ pub mod journal_entry_conversions;
 pub(crate) mod journal_entry_fx;
 pub mod journal_entry_number_sequences;
 pub mod letterings;
+pub mod line_attributes;
 pub mod mcp_keys;
 pub mod mcp_prompts;
 pub mod mcp_sends;
@@ -67,6 +68,7 @@ pub mod vat_concordance;
 pub mod vat_form;
 pub mod vat_lines;
 pub mod vat_rates;
+pub mod vat_recoding;
 pub mod vat_settings;
 
 /// Limite haute pour les appels `list()` : évite les OOM par `fetch_all`

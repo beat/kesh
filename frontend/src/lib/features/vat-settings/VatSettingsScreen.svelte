@@ -487,6 +487,12 @@
 						{/each}
 					</tbody>
 				</table>
+				<!-- Story 82-3c (AC-1) : le recodage des écritures passées, sous Écritures comptables. -->
+				<p class="mt-3 text-sm">
+					<a class="text-primary underline" href="/journal-entries/vat-recoding" data-testid="vat-settings-recoding-link">
+						{i18nMsg('vat-settings-recoding-link', 'Recoder la TVA des écritures')}
+					</a>
+				</p>
 			{/if}
 		</section>
 	{/if}

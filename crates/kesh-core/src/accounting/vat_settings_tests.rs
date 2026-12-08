@@ -1491,3 +1491,39 @@ fn statut_a_la_date_les_sept_cas() {
     // Année réglée sans inscription.
     assert_eq!(statut_a_la_date(&i, &annees, d(2029, 5, 1)), hors);
 }
+
+// ---------------------------------------------------------------------------
+// Story 82-3b (AC-1) — la première année assujettie réglée
+// ---------------------------------------------------------------------------
+
+#[test]
+fn premiere_annee_sans_annee_reglee() {
+    assert_eq!(premiere_annee_assujettie_reglee(&toujours(), &[]), None);
+}
+
+#[test]
+fn premiere_annee_reglee_sans_inscription() {
+    assert_eq!(
+        premiere_annee_assujettie_reglee(&[], &[an(2024, E, Q)]),
+        None
+    );
+}
+
+#[test]
+fn premiere_annee_inscription_commencee_en_cours_d_annee() {
+    let i = vec![ins(1, d(2024, 7, 1), None)];
+    assert_eq!(
+        premiere_annee_assujettie_reglee(&i, &[an(2025, E, Q), an(2024, E, Q)]),
+        Some(2024),
+        "une année partiellement couverte compte"
+    );
+}
+
+#[test]
+fn premiere_annee_la_premiere_reglee_non_couverte() {
+    let i = vec![ins(1, d(2025, 1, 1), None)];
+    assert_eq!(
+        premiere_annee_assujettie_reglee(&i, &[an(2023, E, Q), an(2025, T, S)]),
+        Some(2025)
+    );
+}

@@ -337,6 +337,11 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
         // Story tva1-4a (AC-7) : le code TVA par défaut, en fin de ligne (vide
         // = aucun).
         "default_vat_code_id",
+        // Story 88-1a (AC-2) : les deux bornes de gel, en fin de ligne après
+        // le miroir (`AAAA-MM-JJ`, vide = aucun gel) — et, depuis la fusion
+        // des Epics 81 et 88, après le code TVA par défaut.
+        "frozen_full_through",
+        "frozen_amounts_through",
     ])
     .map_err(|e| map_csv_err("accounts", e))?;
     for a in rows {
@@ -358,6 +363,8 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
             fmt_dt(a.updated_at),
             fmt_opt_i64(a.mirror_account_id),
             fmt_opt_i64(a.default_vat_code_id),
+            fmt_opt_date(a.frozen_full_through),
+            fmt_opt_date(a.frozen_amounts_through),
         ])
         .map_err(|e| map_csv_err("accounts", e))?;
     }
@@ -1680,6 +1687,11 @@ pub fn serialize_payment_batches_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 89-1 (#1873) — en fin d'en-tête. Ni `pain001_download_tracked`
+        // (état technique que la restauration réécrit), ni `pain001_xml` (le
+        // fichier, déjà téléchargé, multiligne).
+        "pain001_first_downloaded_at",
+        "cancel_declaration",
     ])
     .map_err(|e| map_csv_err("payment_batches", e))?;
     for b in rows {
@@ -1696,6 +1708,8 @@ pub fn serialize_payment_batches_csv<W: Write>(
             b.version.to_string(),
             fmt_dt(b.created_at),
             fmt_dt(b.updated_at),
+            fmt_opt_dt(b.pain001_first_downloaded_at),
+            fmt_opt_str(&b.cancel_declaration),
         ])
         .map_err(|e| map_csv_err("payment_batches", e))?;
     }
@@ -1717,6 +1731,8 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
         "end_to_end_id",
         "amount",
         "created_at",
+        // Story 89-1 (#1873) — la libération de la ligne, en fin d'en-tête.
+        "released_at",
     ])
     .map_err(|e| map_csv_err("payment_batch_items", e))?;
     for it in rows {
@@ -1728,6 +1744,7 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
             txt(it.end_to_end_id.clone()),
             fmt_decimal_scale(it.amount, DEC_19_4),
             fmt_dt(it.created_at),
+            fmt_opt_dt(it.released_at),
         ])
         .map_err(|e| map_csv_err("payment_batch_items", e))?;
     }
@@ -2132,6 +2149,8 @@ mod tests {
             fx_loss_account_id: None,
             mirror_account_id: None,
             default_vat_code_id: None,
+            frozen_full_through: None,
+            frozen_amounts_through: None,
             version: 1,
             created_at: naive_dt(2026, 1, 1, 0, 0, 0),
             updated_at: naive_dt(2026, 1, 2, 12, 30, 45),
@@ -2478,8 +2497,9 @@ mod tests {
             lines.next().unwrap(),
             "id;company_id;number;name;account_type;parent_id;active;role;postable;\
              currency;fx_gain_account_id;fx_loss_account_id;version;created_at;updated_at;\
-             mirror_account_id;default_vat_code_id",
-            "en-tête CSV des comptes (17 colonnes depuis la Story tva1-4a)"
+             mirror_account_id;default_vat_code_id;frozen_full_through;frozen_amounts_through",
+            "en-tête CSV des comptes (19 colonnes depuis la fusion des Epics 81 et 88 : \
+             17 depuis la Story tva1-4a, 18 depuis la Story 88-1a, 16 depuis la 47-1)"
         );
 
         let row = lines.next().unwrap();
@@ -2494,45 +2514,87 @@ mod tests {
         );
     }
 
-    /// Story 47-1 (AC-13) — un compte lié à un miroir : la cellule en fin de
-    /// ligne porte l'identifiant du miroir ; vide sans miroir.
+    /// Cellules d'un CSV de comptes, lues par le nom de leur colonne (index
+    /// tiré de l'en-tête) : une table par compte.
+    fn accounts_csv_cells(rows: &[Account]) -> Vec<std::collections::HashMap<String, String>> {
+        let mut buf = Vec::new();
+        serialize_accounts_csv(rows, &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let mut rdr = csv::ReaderBuilder::new()
+            .delimiter(b';')
+            .from_reader(text.as_bytes());
+        let en_tete: Vec<String> = rdr.headers().unwrap().iter().map(String::from).collect();
+        rdr.records()
+            .map(|r| {
+                let r = r.unwrap();
+                en_tete
+                    .iter()
+                    .cloned()
+                    .zip(r.iter().map(String::from))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Story 47-1 (AC-13) — un compte lié à un miroir : la cellule porte
+    /// l'identifiant du miroir ; vide sans miroir. Story 88-1a : la colonne
+    /// n'est plus la dernière, elle se lit à son index tiré de l'en-tête.
     #[test]
     fn serialize_accounts_csv_carries_the_mirror_account() {
         let mut compte = sample_account();
         compte.mirror_account_id = Some(42);
-        let mut buf = Vec::new();
-        serialize_accounts_csv(&[compte, sample_account()], &mut buf).expect("serialize ok");
-        let text = std::str::from_utf8(&buf[3..]).unwrap();
-        let mut lines = text.split("\r\n");
-        let header: Vec<&str> = lines.next().unwrap().split(';').collect();
-        // Story tva1-4a : le code TVA par défaut suit le miroir, en fin de ligne.
+        let cellules = accounts_csv_cells(&[compte, sample_account()]);
+        assert_eq!(cellules[0]["mirror_account_id"], "42");
         assert_eq!(
-            &header[header.len() - 2..],
-            &["mirror_account_id", "default_vat_code_id"]
+            cellules[1]["mirror_account_id"], "",
+            "cellule vide sans miroir"
         );
-        let liee = lines.next().unwrap();
-        assert!(
-            liee.ends_with(";42;"),
-            "miroir avant la dernière cellule : {liee}"
-        );
-        let sans = lines.next().unwrap();
-        assert!(sans.ends_with(";;"), "cellules vides sans miroir : {sans}");
     }
 
-    /// Story tva1-4a (AC-7) — le code TVA par défaut, dernière cellule de la
-    /// ligne ; vide sans défaut.
+    /// Story 88-1a (AC-2) — les deux bornes de gel, en fin de ligne après
+    /// `mirror_account_id` : `AAAA-MM-JJ`, ou cellule vide sans borne.
+    #[test]
+    fn serialize_accounts_csv_carries_the_freeze_bounds() {
+        let mut compte = sample_account();
+        compte.frozen_full_through = NaiveDate::from_ymd_opt(2025, 12, 31);
+        compte.frozen_amounts_through = NaiveDate::from_ymd_opt(2026, 3, 31);
+        let mut buf = Vec::new();
+        serialize_accounts_csv(&[compte.clone(), sample_account()], &mut buf).expect("ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let header: Vec<&str> = text.split("\r\n").next().unwrap().split(';').collect();
+        // Fusion des Epics 81 et 88 : le code TVA par défaut (tva1-4a) suit le
+        // miroir, les deux bornes de gel le suivent.
+        assert_eq!(
+            &header[header.len() - 4..],
+            &[
+                "mirror_account_id",
+                "default_vat_code_id",
+                "frozen_full_through",
+                "frozen_amounts_through"
+            ],
+            "les deux colonnes en fin de ligne, après le miroir et le code TVA par défaut"
+        );
+        let cellules = accounts_csv_cells(&[compte, sample_account()]);
+        assert_eq!(cellules[0]["frozen_full_through"], "2025-12-31");
+        assert_eq!(cellules[0]["frozen_amounts_through"], "2026-03-31");
+        assert_eq!(cellules[1]["frozen_full_through"], "");
+        assert_eq!(cellules[1]["frozen_amounts_through"], "");
+    }
+
+    /// Story tva1-4a (AC-7) — le code TVA par défaut, à son index tiré de
+    /// l'en-tête ; vide sans défaut.
     #[test]
     fn serialize_accounts_csv_carries_the_default_vat_code() {
         let mut compte = sample_account();
         compte.default_vat_code_id = Some(9);
         let mut buf = Vec::new();
-        serialize_accounts_csv(&[compte], &mut buf).expect("serialize ok");
+        serialize_accounts_csv(&[compte.clone()], &mut buf).expect("serialize ok");
         let text = std::str::from_utf8(&buf[3..]).unwrap();
-        let mut lines = text.split("\r\n");
-        let header: Vec<&str> = lines.next().unwrap().split(';').collect();
-        assert_eq!(header.len(), 17);
-        assert_eq!(header.last(), Some(&"default_vat_code_id"));
-        assert!(lines.next().unwrap().ends_with(";9"));
+        let header: Vec<&str> = text.split("\r\n").next().unwrap().split(';').collect();
+        assert_eq!(header.len(), 19);
+        let cellules = accounts_csv_cells(&[compte, sample_account()]);
+        assert_eq!(cellules[0]["default_vat_code_id"], "9");
+        assert_eq!(cellules[1]["default_vat_code_id"], "", "vide sans défaut");
     }
 
     /// Story 37-1 (AC-6) — un compte en devise avec comptes de différence
@@ -3230,6 +3292,16 @@ mod tests {
     /// leur motif. Chacune est une colonne **technique** : aucune ne porte une
     /// information que l'export ne dirait pas déjà ailleurs.
     const COLONNES_HORS_EXPORT: &[(&str, &str, &str)] = &[
+        (
+            "payment_batches",
+            "pain001_xml",
+            "fichier pain.001 gardé au premier téléchargement (Story 89-1, M-1) : un ordre de paiement, que le CSV ne doit jamais porter (décision de la fiche, B2-P2 MEDIUM-3) ; la date du premier téléchargement est exportée",
+        ),
+        (
+            "payment_batches",
+            "pain001_download_tracked",
+            "marque technique du suivi des téléchargements (Story 89-1, M-8) : son état se lit dans `pain001_first_downloaded_at` (exporté) ; hors CSV par décision de la fiche (B2-P2 MEDIUM-3)",
+        ),
         (
             "fiscal_years",
             "supplier_invoice_next_number",

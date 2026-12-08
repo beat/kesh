@@ -766,6 +766,31 @@ inutilisés).*
   devient un UID fictif valide (`CHE100000012`) : la ligne 24 (XML) l'exige. Réversible.
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
+- **C-0-13** (intégration de fin d'epic, 2026-12-08, après la fusion de l'Epic 82) — **#1849 (P4) traitée** : le
+  dialogue « Remplacer le brouillon ? » de l'assistant TVA, désormais monté par `JournalEntryForm.svelte` pour
+  `VatAssistant` (82-1b), disait encore « Continuer écrasera le brouillon actuel » (`vat-purchase-replace-message`, les
+  quatre locales et le repli), alors que `applyAssistant` remplace les lignes et le journal et garde un libellé déjà
+  saisi (`if (description.trim() === '') { description = result.description; }`, ligne lue). Phrase corrigée dans
+  les quatre locales et le repli : « Continuer remplacera les lignes et le journal ; un libellé déjà saisi est
+  gardé. » Le manuel (`ecritures-comptables.tex`, § « Remplacer le brouillon ») le disait déjà juste (« remplace les
+  lignes, passe le journal … et garde un libellé déjà saisi ») : inchangé. Test :
+  `JournalEntryForm.assistant.test.ts` (phrase lue dans le dialogue, libellé « Vente 1 » gardé après *Remplacer*). La
+  clé garde son nom `vat-purchase-*` (renommer toucherait les gardes i18n sans effet visible). Réversible.
+- **C-0-14** (intégration de fin d'epic, 2026-12-08) — Deux interactions sans conflit de texte entre les Epics 82 et
+  83, résolues à la fusion : (1) **deux fonctions de tolérance identiques** — `tolerance_base_par_taux` (83-1a) et
+  `tolerance_tva` (82-4a), toutes deux « seule écriture » de `0,01 × max(1, n)` — fondues en `tolerance_tva` (la
+  83-1a l'appelait aussi depuis `vat_form.rs`) ; (2) **la phrase d'annulation d'un rapprochement**
+  (`reconciliation-cancel-confirm-vat`), réécrite par les deux epics (82-5b : « une ligne de TVA ou un code TVA, la TVA
+  de sa période » ; 83-6 : « des lignes codées de TVA, le décompte de sa période ») : la forme de l'Epic 83 est
+  gardée, elle dit la même chose depuis que le décompte lit les lignes codées, et l'explication de la 82-5b (une
+  règle codée écrit une ligne de TVA due ou une base codée) passe au commentaire et au manuel. Journal :
+  `fusions.md` de l'epic. Réversible.
+- **C-0-15** (intégration de fin d'epic, 2026-12-08) — Le lien de la phrase des documents non codés de la concordance
+  (83-3b, AC-6, L7) vers l'écran du recodage de l'Epic 82 (`/journal-entries/vat-recoding`) n'est montré qu'à
+  l'Administrateur et au Comptable, les seuls rôles que cet écran admet (sa garde de route renvoie la Consultation à
+  la liste des écritures). Clé neuve `vat-form-concordance-uncoded-link` (quatre locales), manuel complété, tests
+  `VatConcordanceSection.test.ts`. Alternative : le lien pour tous — écartée, il mènerait la Consultation à une
+  redirection muette. Réversible.
 
 - **C-6-8** (développement de 83-6, solde ; revue P2 de 83-3b, L1) — **Règle du PDF du décompte : le deux-points
   s'écrit collé au mot qui le précède (« Numéro TVA: CHE-… », « Établi le: 10.07.2025 »), en dur dans le code, jamais
