@@ -258,7 +258,7 @@ async fn la_creation_fige_le_formulaire_ligne_pour_ligne(pool: MySqlPool) {
         ("status", json!("draft")),
         ("kind", json!("initial")),
         ("revision", json!(1)),
-        ("version", json!(1)),
+        ("version", json!(0)),
         ("year", json!(2025)),
         ("period", json!(1)),
         ("periodStart", json!("2025-01-01")),
@@ -571,7 +571,7 @@ async fn le_xml_d_un_depot_rend_son_empreinte_et_se_trace(pool: MySqlPool) {
     let (_, cle) = create_key_via_http(&c.client, &c.base_url, &c.admin, "Clé", "read").await;
     let r = creer(&c, 2025, 1).await;
     let id = r["id"].as_i64().unwrap();
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert_eq!(s, 200, "{b}");
     let sha = b["vatReturn"]["xmlSha256"].as_str().unwrap().to_string();
     let avant = nombre_de_traces(&pool).await;
@@ -663,7 +663,7 @@ async fn le_depot_nominal_propose_le_verrou_sans_le_poser(pool: MySqlPool) {
         &cle,
         reqwest::Method::POST,
         &format!("/api/v1/vat-returns/{id}/file"),
-        Some(json!({ "version": 1 })),
+        Some(json!({ "version": 0 })),
     )
     .await;
     assert_eq!(s, 200, "{b}");
@@ -675,7 +675,7 @@ async fn le_depot_nominal_propose_le_verrou_sans_le_poser(pool: MySqlPool) {
     );
     let v = &b["vatReturn"];
     assert_eq!(v["status"], "filed");
-    assert_eq!(v["version"], 2);
+    assert_eq!(v["version"], 1);
     assert_eq!(v["amountDue"], Value::Null);
     assert_eq!(v["computedAmountDue"], r["computedAmountDue"]);
     assert_eq!(v["filedAt"], "2025-04-15T10:00:00");
@@ -700,7 +700,7 @@ async fn le_depot_nominal_propose_le_verrou_sans_le_poser(pool: MySqlPool) {
     assert_eq!(t[0].2["computed_amount_due"], r["computedAmountDue"]);
     assert!(t[0].2["xml_payable_tax"].is_string());
     // Double dépôt : refusé, sans trace.
-    let (s, b) = deposer(&c, id, 2, false).await;
+    let (s, b) = deposer(&c, id, 1, false).await;
     assert_eq!(
         (s, code_erreur(&b)),
         (409, "VAT_RETURN_ALREADY_FILED"),
@@ -743,7 +743,7 @@ async fn le_verrou_deja_au_dela_n_est_pas_propose(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(
         b["booksLock"],
@@ -773,7 +773,7 @@ async fn une_ecriture_comptee_modifiee_rend_le_brouillon_perime(pool: MySqlPool)
     )
     .await;
     assert_eq!(s, 200, "{b}");
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_STALE"), "{b}");
     let d = &b["error"]["details"];
     assert_eq!(d["acknowledgeable"], true);
@@ -795,7 +795,7 @@ async fn une_ecriture_comptee_modifiee_rend_le_brouillon_perime(pool: MySqlPool)
     assert_eq!(d["settingsChanged"], false);
     assert_eq!(traces(&pool, "vat_return.filed").await.len(), 0);
     // Avec l'accusé : déposé sur l'instantané.
-    let (s, b) = deposer(&c, id, 1, true).await;
+    let (s, b) = deposer(&c, id, 0, true).await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["staleAcknowledged"], true);
     assert_eq!(
@@ -817,7 +817,7 @@ async fn une_ecriture_codee_neuve_compte_une_ligne_ajoutee(pool: MySqlPool) {
         vente_sans_tva(&c, "2025-03-10", k.exportation, "300.00"),
     )
     .await;
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_STALE"), "{b}");
     assert_eq!(b["error"]["details"]["linesAdded"], 1);
     assert_eq!(
@@ -830,8 +830,17 @@ async fn une_ecriture_codee_neuve_compte_une_ligne_ajoutee(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn un_reglage_change_ou_supprime_se_depose_avec_accuse(pool: MySqlPool) {
-    for supprime in [false, true] {
+async fn un_reglage_change_se_depose_avec_accuse(pool: MySqlPool) {
+    reglage_change_ou_supprime(pool, false).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_reglage_supprime_se_depose_avec_accuse(pool: MySqlPool) {
+    reglage_change_ou_supprime(pool, true).await;
+}
+
+async fn reglage_change_ou_supprime(pool: MySqlPool, supprime: bool) {
+    {
         let (c, k) = monter(&pool).await;
         ecritures_t1(&c, &k).await;
         let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
@@ -847,7 +856,7 @@ async fn un_reglage_change_ou_supprime_se_depose_avec_accuse(pool: MySqlPool) {
             .execute(&pool)
             .await
             .unwrap();
-        let (s, b) = deposer(&c, id, 1, false).await;
+        let (s, b) = deposer(&c, id, 0, false).await;
         assert_eq!(
             (s, code_erreur(&b)),
             (409, "VAT_RETURN_STALE"),
@@ -855,7 +864,7 @@ async fn un_reglage_change_ou_supprime_se_depose_avec_accuse(pool: MySqlPool) {
         );
         assert_eq!(b["error"]["details"]["settingsChanged"], true);
         assert_eq!(b["error"]["details"]["acknowledgeable"], true);
-        let (s, b) = deposer(&c, id, 1, true).await;
+        let (s, b) = deposer(&c, id, 0, true).await;
         assert_eq!(s, 200, "{supprime} {b}");
         assert_eq!(b["staleAcknowledged"], true);
         assert_eq!(
@@ -870,7 +879,7 @@ async fn un_reglage_change_ou_supprime_se_depose_avec_accuse(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn le_nom_change_l_inscription_retiree_et_l_arrondi(pool: MySqlPool) {
+async fn le_nom_change_seul_se_depose_avec_accuse(pool: MySqlPool) {
     // (iv) le nom de la société seul.
     let (c, k) = monter(&pool).await;
     ecritures_t1(&c, &k).await;
@@ -880,14 +889,17 @@ async fn le_nom_change_l_inscription_retiree_et_l_arrondi(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_STALE"), "{b}");
     assert_eq!(
         b["error"]["details"]["header"],
         json!({ "uid": false, "organisationName": true })
     );
-    assert_eq!(deposer(&c, id, 1, true).await.0, 200);
+    assert_eq!(deposer(&c, id, 0, true).await.0, 200);
+}
 
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_inscription_retiree_se_depose_avec_accuse(pool: MySqlPool) {
     // (v) l'inscription retirée (réglage inchangé) : le recalcul refuse.
     let (c, k) = monter(&pool).await;
     ecritures_t1(&c, &k).await;
@@ -897,15 +909,18 @@ async fn le_nom_change_l_inscription_retiree_et_l_arrondi(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_STALE"), "{b}");
     assert_eq!(
         b["error"]["details"]["reason"]["code"],
         "VAT_FORM_UNAVAILABLE"
     );
     assert_eq!(b["error"]["details"]["acknowledgeable"], true);
-    assert_eq!(deposer(&c, id, 1, true).await.0, 200);
+    assert_eq!(deposer(&c, id, 0, true).await.0, 200);
+}
 
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_arrondi_contraire_au_reglage_n_est_pas_un_ecart(pool: MySqlPool) {
     // (vi) un arrondi contraire au réglage n'est jamais une cause de péremption.
     let (c, k) = monter(&pool).await;
     saisir(&c, vente(&c, "2025-02-03", k.normal, "100.70", "8.16")).await;
@@ -918,7 +933,7 @@ async fn le_nom_change_l_inscription_retiree_et_l_arrondi(pool: MySqlPool) {
     assert_eq!(s, 201, "{r}");
     assert_eq!(r["roundPayableTo5ct"], true);
     assert_eq!(r["computedAmountDue"], "8.15");
-    let (s, b) = deposer(&c, r["id"].as_i64().unwrap(), 1, false).await;
+    let (s, b) = deposer(&c, r["id"].as_i64().unwrap(), 0, false).await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["staleAcknowledged"], false);
 }
@@ -982,7 +997,7 @@ async fn la_vue_du_recalcul_s_ouvre_apres_les_verrous(pool: MySqlPool) {
         let resp = client
             .post(url)
             .bearer_auth(jeton)
-            .json(&json!({ "version": 1 }))
+            .json(&json!({ "version": 0 }))
             .send()
             .await
             .unwrap();
@@ -1009,7 +1024,7 @@ async fn le_depot_gele_l_ecriture_et_la_periode(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
     let vente_normale = ecritures_t1(&c, &k).await;
     let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
-    assert_eq!(deposer(&c, id, 1, false).await.0, 200);
+    assert_eq!(deposer(&c, id, 0, false).await.0, 200);
     let mut put = vente(&c, "2025-02-03", k.normal, "1100.00", "89.10");
     put["version"] = json!(1);
     let (s, b) = req(
@@ -1040,7 +1055,7 @@ async fn la_transaction_de_depot_serialise_les_ecrivains(pool: MySqlPool) {
     ecritures_t1(&c, &k).await;
     let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
     let mut tx = pool.begin().await.unwrap();
-    vr::lock_for_filing_in_tx(&mut tx, c.seeded.company_id, id, 1)
+    vr::lock_for_filing_in_tx(&mut tx, c.seeded.company_id, id, 0)
         .await
         .unwrap();
     // Une seconde connexion à `innodb_lock_wait_timeout = 1` : l'écrivain du
@@ -1079,7 +1094,7 @@ async fn la_transaction_de_depot_serialise_les_ecrivains(pool: MySqlPool) {
         kesh_db::entities::journal_entry::NewJournalEntry {
             company_id: c.seeded.company_id,
             entry_date: d(2025, 3, 25),
-            journal: kesh_core::accounting::balance::Journal::OD,
+            journal: kesh_db::entities::Journal::OD,
             description: "concurrente".into(),
             project_id: None,
             lines: vec![ligne(a["1100"], cent, zero), ligne(a["3000"], zero, cent)],
@@ -1099,7 +1114,7 @@ async fn la_transaction_de_depot_serialise_les_ecrivains(pool: MySqlPool) {
         kesh_db::entities::journal_entry::NewJournalEntry {
             company_id: c.seeded.company_id,
             entry_date: d(2025, 3, 25),
-            journal: kesh_core::accounting::balance::Journal::OD,
+            journal: kesh_db::entities::Journal::OD,
             description: "concurrente".into(),
             project_id: None,
             lines: vec![ligne(a["1100"], cent, zero), ligne(a["3000"], zero, cent)],
@@ -1141,7 +1156,7 @@ async fn seul_un_brouillon_se_supprime(pool: MySqlPool) {
         (409, "OPTIMISTIC_LOCK_CONFLICT"),
         "{b}"
     );
-    let (s, _) = supprimer(id, 1).await;
+    let (s, _) = supprimer(id, 0).await;
     assert_eq!(s, 204);
     let t = traces(&pool, "vat_return.draft_deleted").await;
     assert_eq!(t.len(), 1);
@@ -1156,15 +1171,18 @@ async fn seul_un_brouillon_se_supprime(pool: MySqlPool) {
     assert_eq!(n, 0);
     // Une nouvelle création est admise ; déposée, elle ne se supprime plus.
     let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
-    assert_eq!(deposer(&c, id, 1, false).await.0, 200);
+    assert_eq!(deposer(&c, id, 0, false).await.0, 200);
     for statut in ["filed", "reopened", "superseded"] {
-        sqlx::query("UPDATE vat_returns SET status = ? WHERE id = ?")
-            .bind(statut)
-            .bind(id)
-            .execute(&pool)
-            .await
-            .unwrap();
-        let (s, b) = supprimer(id, 2).await;
+        sqlx::query(
+            "UPDATE vat_returns SET status = ?, reopened_at = filed_at, \
+             reopened_by = filed_by, reopen_reason = 'Motif fictif' WHERE id = ?",
+        )
+        .bind(statut)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (s, b) = supprimer(id, 1).await;
         assert_eq!(
             (s, code_erreur(&b)),
             (409, "VAT_RETURN_IMMUTABLE"),
@@ -1188,16 +1206,19 @@ async fn un_rectificatif_dont_la_version_n_est_plus_rouverte(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
     ecritures_t1(&c, &k).await;
     let a = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
-    assert_eq!(deposer(&c, a, 1, false).await.0, 200);
+    assert_eq!(deposer(&c, a, 0, false).await.0, 200);
     let cid = c.seeded.company_id;
     // La version A rouverte, un rectificatif B posé par le dépôt de 84-1, puis A
     // remise à `filed` (construction directe : la course est impossible sous
     // les verrous).
-    sqlx::query("UPDATE vat_returns SET status = 'reopened' WHERE id = ?")
-        .bind(a)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE vat_returns SET status = 'reopened', reopened_at = filed_at, \
+         reopened_by = filed_by, reopen_reason = 'Motif fictif' WHERE id = ?",
+    )
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
     let ra = vr::find_by_id(&pool, cid, a).await.unwrap().unwrap();
     let i = ra.instantane().unwrap();
     let lignes: Vec<_> = vr::list_lines(&pool, cid, a)
@@ -1225,7 +1246,7 @@ async fn un_rectificatif_dont_la_version_n_est_plus_rouverte(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let (s, corps) = deposer(&c, b.id, 1, true).await;
+    let (s, corps) = deposer(&c, b.id, 0, true).await;
     assert_eq!(
         (s, code_erreur(&corps)),
         (409, "VAT_RETURN_NOT_CORRECTABLE"),
@@ -1263,12 +1284,12 @@ async fn rangs_cles_et_societes(pool: MySqlPool) {
         (
             reqwest::Method::POST,
             format!("/api/v1/vat-returns/{id}/file"),
-            json!({ "version": 1 }),
+            json!({ "version": 0 }),
         ),
         (
             reqwest::Method::DELETE,
             format!("/api/v1/vat-returns/{id}"),
-            json!({ "version": 1 }),
+            json!({ "version": 0 }),
         ),
     ];
     // Consultation : lit, n'écrit pas.
@@ -1422,7 +1443,7 @@ async fn rangs_cles_et_societes(pool: MySqlPool) {
         &rw,
         reqwest::Method::DELETE,
         &format!("/api/v1/vat-returns/{id}"),
-        Some(json!({ "version": 1 })),
+        Some(json!({ "version": 0 })),
     )
     .await;
     assert_eq!(s, 204);
@@ -1451,7 +1472,7 @@ async fn la_liste_et_le_statut_de_chaque_periode(pool: MySqlPool) {
     ecritures_t1(&c, &k).await;
     saisir(&c, vente(&c, "2025-05-03", k.normal, "100.00", "8.10")).await;
     let t1 = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
-    assert_eq!(deposer(&c, t1, 1, false).await.0, 200);
+    assert_eq!(deposer(&c, t1, 0, false).await.0, 200);
     let t2 = creer(&c, 2025, 2).await["id"].as_i64().unwrap();
     let (s, b) = get(&c, "/api/v1/vat-returns?year=2025").await;
     assert_eq!(s, 200, "{b}");
@@ -1534,7 +1555,7 @@ async fn enregistrer_un_instantane_construit_a_la_main(pool: MySqlPool) {
         .map(|l| l.ligne().unwrap())
         .collect();
     let mut tx = pool.begin().await.unwrap();
-    vr::delete_draft_in_tx(&mut tx, cid, id, 1).await.unwrap();
+    vr::delete_draft_in_tx(&mut tx, cid, id, 0).await.unwrap();
     let user = kesh_api::middleware::auth::CurrentUser {
         user_id: c.seeded.admin_user_id,
         role: Role::Admin,
@@ -1586,7 +1607,7 @@ async fn enregistrer_un_instantane_construit_a_la_main(pool: MySqlPool) {
     let mut refuse = i.clone();
     refuse.header.uid = "CHE100000013".into();
     let mut tx = pool.begin().await.unwrap();
-    vr::delete_draft_in_tx(&mut tx, cid, v.id, 1).await.unwrap();
+    vr::delete_draft_in_tx(&mut tx, cid, v.id, 0).await.unwrap();
     let e = depots_tva::enregistrer_brouillon_in_tx(
         &mut tx,
         &acces,
@@ -1756,7 +1777,7 @@ async fn depot_et_creation_concurrents_aboutissent_tous_deux(pool: MySqlPool) {
     ));
     // Le dépôt part pendant que l'écrivain tient l'exercice.
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    let (s, b) = deposer(&c, id, 1, false).await;
+    let (s, b) = deposer(&c, id, 0, false).await;
     assert!(ecrivain.await.unwrap(), "l'écrivain n'a pas abouti");
     assert!(
         s == 200 || (s == 409 && code_erreur(&b) == "VAT_RETURN_STALE"),
