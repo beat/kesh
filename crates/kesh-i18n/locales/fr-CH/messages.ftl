@@ -5497,3 +5497,4 @@ vat-form-non-deductible-column-deducted-tax = Impôt préalable déduit
 vat-form-non-deductible-unknown-rate = taux inconnu à la date
 vat-form-non-deductible-not-split-detail = L’impôt préalable déduit ({ $found }) dépasse la part déductible attendue ({ $expected }) : la part non déductible n’a peut-être pas été portée à la charge.
 vat-form-rate-of-other-period-detail = Taux attendu à la date de l’écriture : { $expected } % ; taux trouvé : { $found } %.
+vat-form-rate-of-other-period-detail-no-expected = Taux attendu à la date de l’écriture : aucun ; taux trouvé : { $found } %.

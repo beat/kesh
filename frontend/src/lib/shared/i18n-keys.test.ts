@@ -1527,7 +1527,9 @@ const ATTENDU = {
 	// — dont les trois gabarits —, `VatFormWarningDetail.svelte` +3), relevé par la garde (« expected 4574
 	// to be 4517 »), ventilé par `grep -o "i18nMsg("`. Périmètre : de la base de la branche (`77f313f78`,
 	// 4517) au commit du code.
-	sitesTotal: 4574,
+	// Revue de code P1 de 83-3b (L2) : **4574 → 4575** (+1 : `VatFormWarningDetail.svelte`, variante
+	// sans taux attendu), ventilé par `grep -o "i18nMsg("`.
+	sitesTotal: 4575,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

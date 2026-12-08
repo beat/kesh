@@ -5414,3 +5414,4 @@ vat-form-non-deductible-column-deducted-tax = Input tax deducted
 vat-form-non-deductible-unknown-rate = rate unknown at the date
 vat-form-non-deductible-not-split-detail = The input tax deducted ({ $found }) exceeds the expected deductible share ({ $expected }): the non-deductible share may not have been charged to expense.
 vat-form-rate-of-other-period-detail = Expected rate at the entry date: { $expected } %; rate found: { $found } %.
+vat-form-rate-of-other-period-detail-no-expected = Expected rate at the entry date: none; rate found: { $found } %.

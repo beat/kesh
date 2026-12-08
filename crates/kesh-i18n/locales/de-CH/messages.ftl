@@ -5408,3 +5408,4 @@ vat-form-non-deductible-column-deducted-tax = Abgezogene Vorsteuer
 vat-form-non-deductible-unknown-rate = Satz zum Datum unbekannt
 vat-form-non-deductible-not-split-detail = Die abgezogene Vorsteuer ({ $found }) übersteigt den erwarteten abziehbaren Anteil ({ $expected }): Der nicht abziehbare Anteil wurde vielleicht nicht dem Aufwand belastet.
 vat-form-rate-of-other-period-detail = Erwarteter Satz zum Buchungsdatum: { $expected } %; gefundener Satz: { $found } %.
+vat-form-rate-of-other-period-detail-no-expected = Erwarteter Satz zum Buchungsdatum: keiner; gefundener Satz: { $found } %.

@@ -131,9 +131,9 @@
 </script>
 
 <section class="mt-6 rounded border p-4" data-testid="vat-concordance" aria-labelledby="vat-concordance-heading">
-	<h2 id="vat-concordance-heading" class="mb-2 text-lg font-semibold">
+	<h3 id="vat-concordance-heading" class="mb-2 font-semibold">
 		{i18nMsg('vat-form-concordance-title', 'Concordance avec les comptes de TVA')}
-	</h2>
+	</h3>
 
 	{#if courant?.status === 'error'}
 		<p class="text-destructive" role="alert" data-testid="vat-concordance-error">{courant.message}</p>

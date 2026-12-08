@@ -5409,3 +5409,4 @@ vat-form-non-deductible-column-deducted-tax = Imposta precedente dedotta
 vat-form-non-deductible-unknown-rate = aliquota sconosciuta alla data
 vat-form-non-deductible-not-split-detail = L’imposta precedente dedotta ({ $found }) supera la quota deducibile attesa ({ $expected }): la quota non deducibile forse non è stata addebitata ai costi.
 vat-form-rate-of-other-period-detail = Aliquota attesa alla data della registrazione: { $expected } %; aliquota trovata: { $found } %.
+vat-form-rate-of-other-period-detail-no-expected = Aliquota attesa alla data della registrazione: nessuna; aliquota trovata: { $found } %.

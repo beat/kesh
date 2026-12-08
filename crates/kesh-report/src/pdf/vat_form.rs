@@ -655,6 +655,14 @@ fn dessiner_corrections(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFo
     }
 }
 
+/// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
+/// (« 8.10% ») : la coupe des lignes se fait aux espaces
+/// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
+/// doit jamais commencer une ligne.
+fn taux_colle(taux: &str) -> String {
+    taux.replace(' ', "")
+}
+
 /// Story 83-3b (AC-10, C-4-9, C-4-11, C-4-13) — la part non déductible
 /// (information), après les corrections : la phrase d'information, puis, par
 /// entrée, une ligne d'en-tête « code — taux — part déductible du code : n % »
@@ -680,15 +688,16 @@ fn dessiner_part_non_deductible(
         false,
     );
     for e in &form.non_deductible {
-        let taux = e
-            .rate
-            .map_or_else(|| labels.unknown_rate.clone(), format_rate);
+        let taux = e.rate.map_or_else(
+            || labels.unknown_rate.clone(),
+            |r| taux_colle(&format_rate(r)),
+        );
         let entete = format!(
-            "{} — {} — {} : {}",
+            "{} — {} — {}: {}",
             e.vat_code,
             taux,
             labels.non_deductible_pct,
-            format_rate(e.deductible_pct)
+            taux_colle(&format_rate(e.deductible_pct))
         );
         ligne(b, None, &entete, AMOUNT_RIGHT_MM, &[], true);
         let montant = |b: &mut PdfBuilder, libelle: &str, v: Decimal| {
@@ -712,7 +721,7 @@ fn dessiner_part_non_deductible(
                 None => ligne(
                     b,
                     None,
-                    &format!("{libelle} : {}", labels.unknown_rate),
+                    &format!("{libelle}: {}", labels.unknown_rate),
                     AMOUNT_RIGHT_MM,
                     &[],
                     false,

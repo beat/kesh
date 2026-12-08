@@ -28,6 +28,15 @@ describe('VatFormWarningDetail', () => {
 		expect(t).toContain('7.70');
 	});
 
+	it('taux d’une autre période sans taux attendu : variante sans tiret ni « % » orphelin', () => {
+		render(VatFormWarningDetail, {
+			warning: { code: 'VAT_FORM_RATE_OF_OTHER_PERIOD', lineId: 2, category: 'normal', date: '2024-02-01', found: '7.70', blocking: false },
+		});
+		const t = screen.getByTestId('vat-form-warning-detail').textContent ?? '';
+		expect(t).toBe('Taux attendu à la date de l’écriture : aucun ; taux trouvé : 7.70 %.');
+		expect(t).not.toContain('—');
+	});
+
 	it('un autre code : aucun message', () => {
 		render(VatFormWarningDetail, { warning: { code: 'VAT_FORM_BOX_UNRESOLVED', blocking: true } });
 		expect(screen.queryByTestId('vat-form-warning-detail')).toBeNull();

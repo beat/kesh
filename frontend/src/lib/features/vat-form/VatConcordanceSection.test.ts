@@ -39,6 +39,12 @@ describe('VatConcordanceSection — chargement', () => {
 		await screen.findByTestId('vat-concordance-status');
 	});
 
+	it('le titre de la section est de niveau 3, comme les sections voisines du formulaire', async () => {
+		await rendre(concordance());
+		const h = document.getElementById('vat-concordance-heading');
+		expect(h?.tagName).toBe('H3');
+	});
+
 	it('recharge quand la période change', async () => {
 		const r = await rendre(concordance());
 		m.getVatConcordance.mockResolvedValue(concordance({ status: 'balanced', discrepancies: [] }));

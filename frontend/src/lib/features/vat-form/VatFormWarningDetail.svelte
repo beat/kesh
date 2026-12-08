@@ -39,6 +39,14 @@
 							label: formBoxLabel(warning.box),
 						});
 			case 'VAT_FORM_RATE_OF_OTHER_PERIOD':
+				// Aucun taux attendu à la date (le serveur n'en rend pas) : variante sans taux attendu.
+				if (warning.expected === undefined) {
+					return i18nMsg(
+						'vat-form-rate-of-other-period-detail-no-expected',
+						'Taux attendu à la date de l’écriture : aucun ; taux trouvé : { $found } %.',
+						{ found: montant(warning.found) },
+					);
+				}
 				return i18nMsg(
 					'vat-form-rate-of-other-period-detail',
 					'Taux attendu à la date de l’écriture : { $expected } % ; taux trouvé : { $found } %.',

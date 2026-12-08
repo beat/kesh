@@ -590,6 +590,12 @@ mod tests {
     /// ligne qui finit par un montant, le texte du libellé finit avant
     /// l'abscisse du montant (abscisses relues par `poses`, largeurs par
     /// `kesh_qrbill::largeur_mm`, corps du texte du PDF : 10 pt).
+    ///
+    /// Périmètre exact (revue de code P1, L3) : toute pose est mesurée en police
+    /// **maigre**, ce qui est juste pour les lignes à montant des sections de
+    /// 83-3b (maigres) et n'est qu'une approximation, plus étroite que le gras,
+    /// pour les lignes de totaux de 83-2a ; une ligne par taux n'est comparée
+    /// qu'à son dernier montant, non à la colonne du taux.
     #[test]
     fn les_vrais_libelles_des_quatre_locales_tiennent_avant_les_montants() {
         use kesh_report::PdfContext;
