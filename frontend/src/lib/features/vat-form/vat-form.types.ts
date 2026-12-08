@@ -134,6 +134,26 @@ export interface VatFormCorrection {
 	amount: string;
 }
 
+/**
+ * La part non déductible d'un code d'achat partiellement déductible, à un taux (Story 83-4a,
+ * AC-3) ; 83-3b la montre pour information. `rate` et les trois attendus valent `null` sans taux
+ * de la catégorie à la date ; `deductiblePct` est la part du code **aujourd'hui** (C-4-13).
+ */
+export interface VatFormNonDeductible {
+	vatCodeId: number;
+	vatCode: string;
+	kind: string;
+	box: number | null;
+	category: string | null;
+	rate: string | null;
+	deductiblePct: string;
+	base: string;
+	expectedTax: string | null;
+	expectedDeductible: string | null;
+	expectedNonDeductible: string | null;
+	deductedTax: string;
+}
+
 /** Le formulaire de décompte d'une période (`GET …/{period}/form`). */
 export interface VatForm {
 	period: VatFormPeriod;
@@ -147,7 +167,7 @@ export interface VatForm {
 	lines: VatFormLine[];
 	warnings: VatFormWarning[];
 	corrections?: VatFormCorrection[];
-	nonDeductible?: unknown[];
+	nonDeductible?: VatFormNonDeductible[];
 }
 
 /** Format d'export du formulaire. */

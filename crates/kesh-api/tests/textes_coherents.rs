@@ -35,7 +35,7 @@
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
-//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -5535,5 +5535,167 @@ fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
         ecarts.is_empty(),
         "G33 (e)(f) — écarts :\n  - {}",
         ecarts.join("\n  - ")
+    );
+}
+
+/// Les libellés des listes fermées de la concordance (Story 83-3b, AC-12).
+const TABLE_DE_LA_CONCORDANCE_TVA: &str =
+    "frontend/src/lib/features/vat-form/vat-concordance-labels.ts";
+
+/// Les trois familles de G33 (g) : (déclaration de la table, préfixe des clés, valeurs du serveur
+/// dans l'ordre de leur `ALL`, lues de `kesh-core`).
+fn familles_de_la_concordance() -> Vec<(&'static str, &'static str, Vec<&'static str>)> {
+    use kesh_core::accounting::vat_concordance::{
+        GenreEcartConcordance, MotifNonCompte, StatutConcordance,
+    };
+    vec![
+        (
+            "export const CONCORDANCE_KIND_LABELS",
+            "vat-form-concordance-kind-",
+            GenreEcartConcordance::ALL
+                .iter()
+                .map(|v| v.as_str())
+                .collect(),
+        ),
+        (
+            "export const CONCORDANCE_REASON_LABELS",
+            "vat-form-concordance-reason-",
+            MotifNonCompte::ALL.iter().map(|v| v.as_str()).collect(),
+        ),
+        (
+            "export const CONCORDANCE_STATUS_LABELS",
+            "vat-form-concordance-status-",
+            StatutConcordance::ALL.iter().map(|v| v.as_str()).collect(),
+        ),
+    ]
+}
+
+/// Les écarts de G33 (g) d'une source TypeScript et de catalogues donnés (fonction pure, pour la
+/// sonde négative) : chaque table égale sa liste fermée, dans les deux sens ; chaque suffixe est la
+/// valeur en minuscules, `_` → `-` (règle de nommage écrite une fois) ; chaque clé dérivée est dans
+/// chaque catalogue ; aucune clé de la famille n'est orpheline. Une table illisible est un écart.
+fn ecarts_g33_g(source: &str, catalogues: &[(&str, HashMap<String, String>)]) -> Vec<String> {
+    use std::collections::BTreeSet;
+    let mut ecarts = Vec::new();
+    for (table, prefixe, serveur) in familles_de_la_concordance() {
+        assert!(!serveur.is_empty(), "{table} : liste du serveur vide");
+        let entrees = match cles_et_suffixes(source, table) {
+            Ok(e) => e,
+            Err(e) => {
+                ecarts.push(format!("{table} : {e}"));
+                continue;
+            }
+        };
+        let ecran: BTreeSet<&str> = entrees.iter().map(|(c, _)| c.as_str()).collect();
+        let attendu: BTreeSet<&str> = serveur.iter().copied().collect();
+        if ecran.len() != entrees.len() {
+            ecarts.push(format!("{table} : valeur en double"));
+        }
+        for v in attendu.difference(&ecran) {
+            ecarts.push(format!("{table} : valeur du serveur sans libellé {v}"));
+        }
+        for v in ecran.difference(&attendu) {
+            ecarts.push(format!("{table} : libellé sans valeur du serveur {v}"));
+        }
+        let cles: BTreeSet<String> = serveur
+            .iter()
+            .map(|v| format!("{prefixe}{}", v.to_lowercase().replace('_', "-")))
+            .collect();
+        for (valeur, suffixe) in &entrees {
+            let derive = valeur.to_lowercase().replace('_', "-");
+            if *suffixe != derive {
+                ecarts.push(format!(
+                    "{table} : {valeur} porte le suffixe {suffixe}, attendu {derive}"
+                ));
+            }
+        }
+        for (locale, cat) in catalogues {
+            for cle in &cles {
+                if !cat.contains_key(cle) {
+                    ecarts.push(format!("{locale} : clé {cle} absente"));
+                }
+            }
+            for cle in cat.keys() {
+                if cle.starts_with(prefixe) && !cles.contains(cle) {
+                    ecarts.push(format!("{locale} : clé orpheline {cle}"));
+                }
+            }
+        }
+    }
+    ecarts
+}
+
+/// **G33** (g) — Story 83-3b, AC-12 : les tables `CONCORDANCE_KIND_LABELS`,
+/// `CONCORDANCE_REASON_LABELS` et `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`)
+/// égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL` et `StatutConcordance::ALL`
+/// (formes JSON, `as_str`), dans les deux sens ; les clés `vat-form-concordance-kind-<valeur>`,
+/// `…-reason-<valeur>`, `…-status-<valeur>` (valeur en minuscules, `_` → `-`) sont dans les quatre
+/// catalogues, sans clé orpheline. Assertion positive adossée : tables et listes non vides.
+#[test]
+fn g33_les_tables_de_la_concordance_egalent_les_listes_fermees_du_serveur() {
+    let source = lire(TABLE_DE_LA_CONCORDANCE_TVA);
+    let catalogues: Vec<(&str, HashMap<String, String>)> = ["fr-CH", "de-CH", "it-CH", "en-CH"]
+        .into_iter()
+        .map(|l| (l, catalogue(l)))
+        .collect();
+    for (table, _, _) in familles_de_la_concordance() {
+        let n = cles_et_suffixes(&source, table)
+            .unwrap_or_else(|e| panic!("{TABLE_DE_LA_CONCORDANCE_TVA} : {e}"))
+            .len();
+        assert!(n > 0, "{table} vide");
+    }
+    let ecarts = ecarts_g33_g(&source, &catalogues);
+    assert!(
+        ecarts.is_empty(),
+        "G33 (g) — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Sonde négative de G33 (g) : une valeur retirée de la table, une valeur inventée, un suffixe
+/// faux, une clé absente d'un catalogue et une clé orpheline rougissent chacun.
+#[test]
+fn g33_g_sonde_negative() {
+    let source = lire(TABLE_DE_LA_CONCORDANCE_TVA);
+    let cat = || vec![("fr-CH", catalogue("fr-CH"))];
+    assert!(ecarts_g33_g(&source, &cat()).is_empty());
+
+    let sans_un_genre: String = source
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("TAX_LINE_ON_OTHER_SIDE:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        ecarts_g33_g(&sans_un_genre, &cat())
+            .iter()
+            .any(|e| e.contains("sans libellé TAX_LINE_ON_OTHER_SIDE"))
+    );
+    let invente = source.replacen(
+        "\tbase_role: [",
+        "\tnew_reason: ['new-reason', 'x'],\n\tbase_role: [",
+        1,
+    );
+    assert!(
+        ecarts_g33_g(&invente, &cat())
+            .iter()
+            .any(|e| e.contains("sans valeur du serveur new_reason"))
+    );
+    let suffixe_faux = source.replacen("['balanced',", "['equilibre',", 1);
+    assert!(
+        ecarts_g33_g(&suffixe_faux, &cat())
+            .iter()
+            .any(|e| e.contains("suffixe equilibre"))
+    );
+    let mut ampute = catalogue("fr-CH");
+    ampute.remove("vat-form-concordance-status-balanced");
+    ampute.insert("vat-form-concordance-kind-orpheline".into(), "x".into());
+    let e = ecarts_g33_g(&source, &[("fr-CH", ampute)]);
+    assert!(
+        e.iter()
+            .any(|x| x.contains("clé vat-form-concordance-status-balanced absente"))
+    );
+    assert!(
+        e.iter()
+            .any(|x| x.contains("orpheline vat-form-concordance-kind-orpheline"))
     );
 }

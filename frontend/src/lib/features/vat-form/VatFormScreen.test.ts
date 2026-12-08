@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 import { arriverSur, historique, naviguer, pageState, rechercheCourante, retour } from './vat-form-page.test-helper.svelte';
 import { differee, formulaire, trimestres } from './vat-form.test-helper';
+import { concordance } from './vat-concordance.test-helper';
 import type { VatForm, VatPeriodsResponse } from './vat-form.types';
 
 const m = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const m = vi.hoisted(() => ({
 	getVatPeriods: vi.fn(),
 	getVatForm: vi.fn(),
 	downloadVatForm: vi.fn(),
+	getVatConcordance: vi.fn(),
 	goto: vi.fn(),
 	messages: {} as Record<string, string>,
 }));
@@ -34,6 +36,9 @@ vi.mock('./vat-form.api', () => ({
 	getVatForm: m.getVatForm,
 	downloadVatForm: m.downloadVatForm,
 }));
+// Story 83-3b — la section de concordance montée par l'écran : sa requête est simulée.
+vi.mock('./vat-concordance.api', () => ({ getVatConcordance: m.getVatConcordance }));
+vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn().mockResolvedValue([]) }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (key: string, fallback: string, args?: Record<string, string | number>) => {
 		const raw = m.messages[key] ?? fallback;
@@ -70,7 +75,8 @@ function erreur(status: number, code: string, details?: Record<string, unknown>)
 let listes: Record<number, VatPeriodsResponse>;
 
 beforeEach(() => {
-	for (const f of [m.getVatSettings, m.getVatPeriods, m.getVatForm, m.downloadVatForm, m.goto]) f.mockReset();
+	for (const f of [m.getVatSettings, m.getVatPeriods, m.getVatForm, m.downloadVatForm, m.getVatConcordance, m.goto]) f.mockReset();
+	m.getVatConcordance.mockResolvedValue(concordance());
 	m.messages = {};
 	m.goto.mockImplementation(async (href: string, opts?: { replaceState?: boolean }) => {
 		naviguer(href, opts?.replaceState === true);
@@ -680,5 +686,54 @@ describe('VatFormScreen — revue de code P2 (83-2b)', () => {
 		export_.reject(erreur(500, 'INTERNAL'));
 		await new Promise((r) => setTimeout(r, 20));
 		expect(screen.queryByTestId('vat-form-export-error')).toBeNull();
+	});
+});
+
+describe('VatFormScreen — concordance et part non déductible (83-3b)', () => {
+	it('AC-2 : la section se charge sous le formulaire affiché, pour la période de l’écran', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		await screen.findByTestId('vat-concordance-status');
+		expect(m.getVatConcordance).toHaveBeenCalledWith(2025, 2);
+		expect(screen.getByTestId('vat-form-view').contains(screen.getByTestId('vat-concordance'))).toBe(true);
+	});
+
+	it('AC-2 : formulaire refusé en 409 → section non rendue, aucun appel à …/concordance', async () => {
+		m.getVatForm.mockRejectedValue(erreur(409, 'VAT_FORM_UNAVAILABLE', { reason: 'not_registered', year: 2025, period: '2' }));
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-unavailable');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.queryByTestId('vat-concordance')).toBeNull();
+		expect(m.getVatConcordance).not.toHaveBeenCalled();
+	});
+
+	it('AC-8 : la part non déductible suit la section II, avant la section III', async () => {
+		m.getVatForm.mockResolvedValue(
+			formulaire({
+				nonDeductible: [
+					{
+						vatCodeId: 5,
+						vatCode: 'N50',
+						kind: 'purchase',
+						box: 400,
+						category: 'normal',
+						rate: '8.10',
+						deductiblePct: '50.00',
+						base: '200.00',
+						expectedTax: '16.20',
+						expectedDeductible: '8.10',
+						expectedNonDeductible: '8.10',
+						deductedTax: '16.20',
+					},
+				],
+			}),
+		);
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		const nd = screen.getByTestId('vat-form-non-deductible');
+		const tax = screen.getByTestId('vat-form-section-tax');
+		const other = screen.getByTestId('vat-form-section-other');
+		expect(tax.compareDocumentPosition(nd) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(nd.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 });

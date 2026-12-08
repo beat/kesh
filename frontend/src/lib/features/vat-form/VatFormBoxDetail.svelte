@@ -3,8 +3,9 @@
   contribution porte ce chiffre (et ce taux, pour une ligne 3xx/38x), dans l'ordre de `lines`, et
   leur contribution — deux colonnes (base, impôt) et deux totaux pour une ligne par taux, une
   colonne et un total pour un autre chiffre. Les totaux sont des sommes de contrôle exactes
-  (`sumAmounts`) : ils s'affichent, ne remplacent aucun chiffre. 83-3b y ajoute le motif des
-  410/415/420 sans réécrire ce composant.
+  (`sumAmounts`) : ils s'affichent, ne remplacent aucun chiffre. 83-3b y monte, au-dessus des
+  lignes, le tableau des corrections du chiffre (`VatFormCorrections`, chiffres reconnus à la
+  réponse), sans réécrire ce composant.
 -->
 <script module lang="ts">
 	import { VAT_FORM_TOTAL_BOXES } from './vat-form-labels';
@@ -50,6 +51,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import VatFormLinesTable, { type ContributionCells } from './VatFormLinesTable.svelte';
+	import VatFormCorrections from './VatFormCorrections.svelte';
 	import { vatFormBoxLabel, vatFormRateLineLabel } from './vat-form-labels';
 	import { sumAmounts } from './vat-form-sum';
 	import type { VatFormLine } from './vat-form.types';
@@ -116,6 +118,7 @@
 			onclick={onClose}>{i18nMsg('vat-form-detail-close', 'Fermer le détail')}</button
 		>
 	</div>
+	<VatFormCorrections corrections={form.corrections} {box} />
 	{#if lignes.length === 0}
 		<p class="text-sm text-muted-foreground">
 			{i18nMsg('vat-form-detail-empty', 'Aucune ligne ne contribue à ce chiffre.')}

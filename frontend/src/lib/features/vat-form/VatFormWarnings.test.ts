@@ -98,4 +98,37 @@ describe('VatFormWarnings', () => {
 		expect(groupes[1].textContent).toContain('VAT_FORM_SOMETHING_NEW');
 		expect(groupes[0].textContent).toContain('TVA au taux d’une autre période');
 	});
+
+	it('83-3b : les deux codes de 83-4a portent leur message détaillé et le lien de leur entrée', () => {
+		rendre([
+			{ code: 'VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT', lineId: 7, expected: '8.10', found: '16.20', blocking: false },
+			{ code: 'VAT_FORM_CORRECTION_NEGATIVE', box: 415, lineId: 2, blocking: false },
+		]);
+		expect(screen.getByTestId('vat-form-warnings').getAttribute('role')).toBe('status');
+		const nd = screen.getByTestId('vat-form-warning-group-VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT');
+		expect(nd.textContent).toContain('Impôt préalable déduit au-delà de la part déductible');
+		expect(nd.querySelector('[data-testid="vat-form-warning-detail"]')?.textContent).toContain('(16.20) dépasse la part déductible attendue (8.10)');
+		expect(nd.querySelector('a')?.getAttribute('href')).toBe('/journal-entries/12?lineId=7');
+		const neg = screen.getByTestId('vat-form-warning-group-VAT_FORM_CORRECTION_NEGATIVE');
+		expect(neg.querySelector('[data-testid="vat-form-warning-detail"]')?.textContent).toContain('Le chiffre 415');
+		expect(neg.querySelectorAll('a')).toHaveLength(1);
+	});
+
+	it('83-3b : deux avertissements du même code → deux entrées, chacune son message ; sans lineId → message et « ne vise aucune ligne »', () => {
+		rendre([
+			{ code: 'VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT', lineId: 7, expected: '8.10', found: '16.20', blocking: false },
+			{ code: 'VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT', expected: '1.00', found: '2.00', blocking: false },
+		]);
+		const entrees = screen.getAllByTestId('vat-form-warning-entry');
+		expect(entrees).toHaveLength(2);
+		expect(entrees[0].textContent).toContain('(16.20)');
+		expect(entrees[1].textContent).toContain('(2.00)');
+		expect(entrees[1].querySelector('a')).toBeNull();
+		expect(entrees[1].textContent).toContain('ne vise aucune ligne du formulaire');
+	});
+
+	it('83-3b : un avertissement d’un autre code n’a aucun message détaillé', () => {
+		rendre([{ code: 'VAT_FORM_DECLARED_BASE_IGNORED', lineId: 9, blocking: false }]);
+		expect(screen.queryByTestId('vat-form-warning-detail')).toBeNull();
+	});
 });

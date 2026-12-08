@@ -1,6 +1,6 @@
 # Story 83-3b — Concordance et corrections à l'écran
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fiche écrite le 2026-12-06, en autonomie, sur `epic/tva-3-xml`, par regroupement de deux filles d'écran non
 validées : `83-3b-concordance-ecran.md` (fille de 83-3, 9 AC) et `83-4b-corrections-impot-prealable-ecran-pdf.md`
@@ -334,7 +334,7 @@ déductible). Prises par les specs de l'AC-13 (`capturePath`), rangées sous
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : relire au code l'écran de 83-2b (dossier, vue, commentaire repère, détail par chiffre, liste
+- [x] T0 — Étape 0 : relire au code l'écran de 83-2b (dossier, vue, commentaire repère, détail par chiffre, liste
   des avertissements, format des montants, liens d'écriture), le PDF et le CSV de 83-2a (`render_vat_form_pdf`,
   `VatFormPdfLabels`, retour à la ligne, forme des clés d'avertissement), la réponse réelle de 83-3a (un appel e2e)
   et les champs de 83-4a (`corrections`, `nonDeductible`, avertissements) ; vérifier que les titres
@@ -343,17 +343,17 @@ déductible). Prises par les specs de l'AC-13 (`capturePath`), rangées sous
   sinon les ajouter) ; relire les noms **réels** des composants de 83-2b (`VatFormScreen`, `VatFormWarnings`,
   `VatFormBoxDetail`, `VatFormLinesTable`, `VatFormUncounted`) et de leurs propriétés ; écrire au Change Log les noms
   retenus et tout écart, ligne lue citée.
-- [ ] T1 — Types et clients d'API : `ConcordanceTva` et son client (AC-1) ; types du formulaire de 83-2b complétés
+- [x] T1 — Types et clients d'API : `ConcordanceTva` et son client (AC-1) ; types du formulaire de 83-2b complétés
   de `corrections`, `nonDeductible` et des champs optionnels des avertissements (`expected`, `found`, `box`).
-- [ ] T2 — Section de concordance (AC-2 à AC-6), montage dans la vue de 83-2b (deux lignes).
-- [ ] T3 — Écran du formulaire : `VatFormCorrections` au détail des chiffres (AC-7, dans `VatFormBoxDetail`),
+- [x] T2 — Section de concordance (AC-2 à AC-6), montage dans la vue de 83-2b (deux lignes).
+- [x] T3 — Écran du formulaire : `VatFormCorrections` au détail des chiffres (AC-7, dans `VatFormBoxDetail`),
   `VatFormNonDeductible` (AC-8, dans `VatFormScreen`), `VatFormWarningDetail` (AC-9, appelé depuis `VatFormWarnings`).
-- [ ] T4 — Catalogues i18n ×4, un bloc, `sitesTotal` recompté ; G33 (g) et sa sonde négative (AC-12).
-- [ ] T5 — PDF (AC-10, `kesh-report` et libellés dans `kesh-api`, fixture du test cp1252 de 83-2a AC-5 étendue) et
+- [x] T4 — Catalogues i18n ×4, un bloc, `sitesTotal` recompté ; G33 (g) et sa sonde négative (AC-12).
+- [x] T5 — PDF (AC-10, `kesh-report` et libellés dans `kesh-api`, fixture du test cp1252 de 83-2a AC-5 étendue) et
   test du CSV (AC-11).
-- [ ] T6 — Vitest et E2E (AC-13).
-- [ ] T7 — Manuel et captures (AC-14, AC-15).
-- [ ] T8 — Gates : `cargo fmt --all -- --check` et clippy du workspace (`lourd.sh`), nextest complète (le PDF touche
+- [x] T6 — Vitest et E2E (AC-13).
+- [x] T7 — Manuel et captures (AC-14, AC-15).
+- [x] T8 — Gates : `cargo fmt --all -- --check` et clippy du workspace (`lourd.sh`), nextest complète (le PDF touche
   `kesh-report` et `kesh-api`), `front.sh` (check,
   lint-i18n-ownership, test:unit, build), E2E partiel (specs neuves et specs de l'écran du décompte de 83-2b).
 
@@ -468,11 +468,148 @@ avertissements posés par 83-4a), C-2-13 et C-2-21 (83-2a, 83-2b), C-0-7 (regrou
 
 ### Agent Model Used
 
+Agent de développement (modèle A), mode non interactif, 2026-12-07.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-83/e833b/` (hors dépôt) : `vitest-*.log`, `check.log`, `clippy.log`,
+`report-rouge.log` (rouge constaté), `report-vert.log`, `report-csv.log`, `api-cible*.log`, et ceux des gates finals
+(cités sous « Gates réellement exécutés »).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — relu au code, noms retenus et écarts** :
+- Écran de 83-2b : `VatFormScreen.svelte` (repère `<!-- 83-3b : section Concordance -->`, dans la branche
+  `{:else if form && sections && payable}` du formulaire affiché, sous `VatFormUncounted`), `VatFormBoxDetail.svelte`
+  (propriétés `form`, `box`, `rate`, `onClose` : le formulaire entier, donc `corrections` sans attribut de plus),
+  `VatFormWarnings.svelte` (entrée unique `{#each g.liste as w, i (i)}`, `data-testid="vat-form-warning-entry"`),
+  `VatFormLinesTable.svelte` et `VatFormUncounted.svelte` (inchangés). Surface exportée : `vatFormWarningTitle`
+  (`vat-form-labels.ts`), `sumAmounts` (`vat-form-sum.ts`, quatre décimales), type `VatFormPeriod`
+  (`vat-form.types.ts:49`) réemployé par `vat-concordance.types.ts`.
+- **Écart de nom** : la clé « ne vise aucune ligne » est `vat-form-warnings-no-line` (catalogue `fr-CH`, bloc 83-2b),
+  non `vat-form-warning-no-line` comme l'écrit l'AC-9 ; réemployée telle quelle.
+- Titres des deux avertissements de 83-4a aux quatre catalogues (`vat-form-warning-non-deductible-not-split`,
+  `vat-form-warning-correction-negative`, bloc « Story 83-4a ») et leurs entrées dans `VAT_FORM_WARNING_LABELS`
+  (`vat-form-labels.ts`, neuf entrées, posées par 83-2b selon C-0-9) : présents, rien à ajouter.
+- Liste fermée des statuts de 83-3a : `StatutConcordance::ALL` (`kesh-core/src/accounting/vat_concordance.rs:211`,
+  macro `liste_fermee!`, `as_str` = forme JSON), à côté de `GenreEcartConcordance::ALL` et `MotifNonCompte::ALL` :
+  G33 (g) les lit, `kesh-core` non touché.
+- PDF de 83-2a : `render_vat_form_pdf`, `VatFormPdfLabels` (`kesh-report/src/pdf/vat_form.rs`), aide unique
+  `couper_en_lignes` et `ligne` ; libellés remplis par `libelles_du_pdf` (`kesh-api/src/routes/vat_periods.rs`) :
+  `kesh-api` reste un module touché (cinq modules, compte de la fiche).
+- Emplacement de `VatFormNonDeductible` : après la `</section>` de « II. Calcul de l'impôt » (dont la dernière ligne
+  est le solde 500/510 puis l'arrondi), avant « III. Autres flux de fonds ».
+- Écran de recodage de l'Epic 82 : absent de la branche (`frontend/src/routes/(app)/` sans route de recodage) — AC-6
+  sans lien (C-3b-13).
+- Change Log de la fiche : aucun point renvoyé « à l'étape 0 » hors ceux de T0 ci-dessus (les entrées P3/P4 renvoient
+  à l'étape 0 la constante `ALL` des statuts et les entrées de `VAT_FORM_WARNING_LABELS` : vérifiées ci-dessus).
+
+**Reprises croisées (`reprises-croisees.md`) appliquées** :
+- « titres d'avertissement toujours posés par 83-4a ; noms des composants de 83-2b » : vérifié (T0).
+- « nommer `sumAmounts`, `vatFormWarningTitle`, une balise dans l'entrée de `VatFormWarnings`, type `VatFormPeriod` » :
+  appliqué (pied de la concordance et des corrections par `sumAmounts` ; titre de l'avertissement du motif
+  `form_warning` par `vatFormWarningTitle` ; `<VatFormWarningDetail warning={w} />` dans l'entrée).
+- « garde de réponse tardive sans le piège de 83-2b P4 M1 » : le jeton de la section n'est remplacé que par sa propre
+  lecture suivante (aucun autre geste ne l'invalide) ; test à deux requêtes en vol.
+- « 83-3b : le message détaillé de `VAT_FORM_RATE_OF_OTHER_PERIOD` s'ajoute aux siens » : appliqué
+  (`vat-form-rate-of-other-period-detail`, C-3b-10).
+- « 83-3a : numéros des comptes désignés (option, C-3b-5) » : résolus à l'écran par `fetchAccounts(true)`.
+- « 83-3a AC-7 : type fermé des statuts et constante `ALL` » : acquis, lu par G33 (g).
+- Fin d'epic (`onRetryAccounts`) : sans objet (aucun `AccountAutocomplete` monté par cette story).
+
+**Ce qui a été fait** :
+- AC-1 à AC-6 : `VatConcordanceSection.svelte`, `vat-concordance.api.ts`, `vat-concordance.types.ts`,
+  `vat-concordance-labels.ts` (trois tables, clés dérivées). Diff de `VatFormScreen.svelte` pour la concordance :
+  `+ import VatConcordanceSection from './VatConcordanceSection.svelte';` et le repère remplacé par
+  `<VatConcordanceSection year={form.period.year} period={form.period.number} />` (deux lignes).
+- AC-7 : `VatFormCorrections.svelte`, monté dans `VatFormBoxDetail.svelte` par `import VatFormCorrections …` et
+  `<VatFormCorrections corrections={form.corrections} {box} />` (au-dessus du tableau des lignes) ; commentaire
+  d'en-tête de 83-2b reformulé (il citait « 410/415/420 », que le grep de l'AC-7 relève).
+  `grep -nE "\b4(10|15|20)\b"` des fichiers ajoutés ou modifiés hors tests et fixtures : **vide**.
+- AC-8 : `VatFormNonDeductible.svelte`, monté dans `VatFormScreen.svelte` (`import` + balise).
+- AC-9 : `VatFormWarningDetail.svelte`, appelé dans l'entrée de `VatFormWarnings.svelte` (`import` + balise), pour
+  les deux codes de 83-4a et `VAT_FORM_RATE_OF_OTHER_PERIOD`.
+- AC-10 : `dessiner_corrections`, `dessiner_part_non_deductible` (`kesh-report`), appelées après les sections de
+  83-2a ; onze libellés neufs dans `VatFormPdfLabels`, remplis par `libelles_du_pdf` depuis les clés de l'écran.
+- AC-11 : test `le_motif_d_une_correction_se_lit_au_csv` (rien à ajouter au CSV).
+- AC-12 : bloc `# Story 83-3b` aux quatre catalogues (48 clés chacun, recomptées par `awk` sur le bloc) ; G33 (g)
+  (`g33_les_tables_de_la_concordance_egalent_les_listes_fermees_du_serveur`) et sa **sonde négative**
+  (`g33_g_sonde_negative` : valeur retirée, valeur inventée, suffixe faux, clé absente, clé orpheline — chacun rouge) ;
+  `sitesTotal` 4517 → **4574** relevé par la garde ; `sitesGabarit` 22 → 25 ; préfixes dynamiques 20 → 23 ;
+  `i18n-libelle-en-dur` 209 → 212 candidates (`conforme` 190).
+- AC-13 : Vitest (section, client, composants, hôtes), tests `kesh-report` et `kesh-api`, spec E2E
+  `vat-concordance.spec.ts`.
+- AC-14 : manuel `rapports-comptables.tex` (sous-section Concordance, paragraphes Corrections, Part non déductible,
+  limites), `docs/api-external.md` (PDF du formulaire).
+
+**Tests d'abord** : côté Rust, les tests du PDF ont été écrits avant le code et constatés **rouges**
+(`report-rouge.log` : 13 erreurs de compilation, champs absents de `VatFormPdfLabels`), puis verts. Côté écran, les
+tests Vitest ont été écrits avec les composants, avant leur premier lancement, et ont passé au premier run : le
+rouge n'y a **pas** été constaté (écart à la consigne, déclaré). G33 (g) est verte dès son écriture (tables et clés
+posées avant) : sa sonde négative atteste qu'elle sait rougir.
+
+**Gates réellement exécutés** (journaux sous `kesh-gate-logs/epic-tva/epic-83/e833b/`) :
+- en cours : `cargo fmt --all -- --check` vert à chaque commit Rust ; Vitest `src/lib/features/vat-form/` **13
+  fichiers, 128 tests verts** (`vitest-ecran.log`) ; Vitest `src/lib/shared/` + `vat-form/` **59 fichiers, 718 tests
+  verts** et `lint-i18n-ownership` vert (`vitest-i18n-2.log`, après recompte des gardes) ; `npm run check` **0 erreur**
+  (31 avertissements, aucun dans les fichiers de la story, `check.log`) ; `kesh-report` : rouge constaté
+  (`report-rouge.log`), puis **19/19** tests `vat_form` (`report-vert.log`) et **57/57** tests CSV
+  (`report-csv.log`) ; nextest ciblée `kesh-api` (`textes_coherents` + `routes::vat_periods::tests`) : **58/59** au
+  premier passage (`api-cible.log`, le test de largeur comparait des chaînes WinAnsi décodées en Latin-1 — corrigé),
+  puis **59/59** (`api-cible-2.log`) ; E2E partiel `vat-concordance.spec.ts` + `vat-form.spec.ts` : **2 passés, 0
+  échec** (`e2e-1/`, au commit `c6064fbb6`) ;
+- nextest complète au commit `9fa23ec65` : **8002/8004, 2 échecs** (`final.log`) — la garde des chemins cités par les
+  catalogues (lien « Paramètres → Facturation », lieu inexistant) et la garde cp1252 du code de production du PDF
+  (échappements `\u{2014}`) : corrigés au commit `c490b744a`, puis `leger` : **21/21** (`fix-cp1252.log`) ;
+- **au dernier commit de code `c490b744a`** : clippy du workspace **vert** (`clippy-final-2.log`) ; **nextest complète
+  8004/8004 verts, 24 ignorés** (`final-2.log`, place 1) ; gate frontend : `check` **vert**, `lint-i18n-ownership`
+  **vert**, `test:unit` et `build` **en échec d'infrastructure** (`final-2/front-test-unit.log` : « Failed to connect
+  to user scope bus via local transport » — le gestionnaire systemd utilisateur de la station a redémarré à 00:47:49
+  et `systemd-run --user` est refusé depuis ; `mem-guard.sh` ne peut plus poser son cgroup) ; **E2E final non
+  rejoué** (`e2e-final/` : `cp` du frontend construit vers `/tmp` refusé, « Disk quota exceeded »). Ces deux gates
+  (`front.sh 3b final`, `e2e.sh 3b e2e-final 3837 tests/e2e/vat-concordance.spec.ts tests/e2e/vat-form.spec.ts`)
+  restent **à rejouer** quand la station le permettra : les commits `9fa23ec65` et `c490b744a` ne touchent, côté
+  écran, que deux classes CSS (`whitespace-nowrap`), le repli d'un lien et les captures de la spec. Rien d'autre n'est
+  déclaré vert.
+
+**Captures (AC-15)** : prises par `vat-concordance.spec.ts` au passage `e2e-1` (au commit `c6064fbb6`), rangées sous
+`kesh-gate-logs/epic-tva/epic-83/e833b/captures/` (hors dépôt) : `01-concordance-ecarts`, `02-concordance-equilibree`,
+`03-concordance-ecarts-base-fois-taux`, `04-part-non-deductible-et-avertissement`, `05-detail-correction-415`,
+`06-avis-comptes-designes` (et celles de 83-2b). Le passage final, qui les reprend en captures de section et y joint
+le PDF (`07-pdf-corrections-part-non-deductible.pdf`), n'a pas tourné (ci-dessus) ; il a effacé les captures du
+premier passage au démarrage (chaîne `chaine-finale-2.sh`) — **elles sont à reprendre** avec l'E2E final. Les deux
+captures du manuel (`tva-decompte-concordance-ecarts.png`, `tva-decompte-part-non-deductible.png`) sont citées par le
+`.tex` mais **pas encore versées** dans `docs/manual/fr/screenshots/` pour la même raison. L'état « taux inconnu » de la
+part non déductible n'a pas de capture d'écran (non constructible par l'API sur une base de démonstration) : couvert par
+Vitest et par le test du PDF.
+
 ### File List
+
+Ajoutés :
+- `frontend/src/lib/features/vat-form/VatConcordanceSection.svelte` (+ `.test.ts`)
+- `frontend/src/lib/features/vat-form/VatFormCorrections.svelte` (+ `.test.ts`)
+- `frontend/src/lib/features/vat-form/VatFormNonDeductible.svelte` (+ `.test.ts`)
+- `frontend/src/lib/features/vat-form/VatFormWarningDetail.svelte` (+ `.test.ts`)
+- `frontend/src/lib/features/vat-form/vat-concordance-labels.ts`
+- `frontend/src/lib/features/vat-form/vat-concordance.api.ts` (+ `.test.ts`)
+- `frontend/src/lib/features/vat-form/vat-concordance.types.ts`
+- `frontend/src/lib/features/vat-form/vat-concordance.test-helper.ts`
+- `frontend/tests/e2e/vat-concordance.spec.ts`
+- *(à verser avec l'E2E final)* `docs/manual/fr/screenshots/tva-decompte-concordance-ecarts.png`,
+  `tva-decompte-part-non-deductible.png`
+
+Modifiés (fichiers de 83-2 : diffs cités sous « Ce qui a été fait ») :
+- `frontend/src/lib/features/vat-form/VatFormScreen.svelte` (deux imports, deux balises), `VatFormBoxDetail.svelte`
+  (un import, une balise, commentaire d'en-tête), `VatFormWarnings.svelte` (un import, une balise),
+  `vat-form.types.ts` (type `VatFormNonDeductible`)
+- `frontend/src/lib/features/vat-form/VatFormScreen.test.ts`, `VatFormBoxDetail.test.ts`, `VatFormWarnings.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `crates/kesh-report/src/pdf/vat_form.rs`, `crates/kesh-report/src/pdf/vat_form/tests.rs`, `crates/kesh-report/src/csv.rs`
+- `crates/kesh-api/src/routes/vat_periods.rs`, `crates/kesh-api/tests/textes_coherents.rs`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-3b-9 à C-3b-13)
+- `_bmad-output/implementation-artifacts/83-3b-concordance-corrections-ecran.md`
 
 ## Change Log
 
@@ -555,3 +692,39 @@ avertissements posés par 83-4a), C-2-13 et C-2-21 (83-2a, 83-2b), C-0-7 (regrou
   emplacement de `VatFormNonDeductible` (83-2b AC-4, l. 103-107 : 500/510 puis arrondi, puis section III), réponse
   tardive des comptes (AC-5, l. 132 cohérente), grep hors tests, motif en mots (83-2a l. 111, coupure aux espaces),
   titres posés par 83-4a (AC-10 de 83-4a), « trois tests de `kesh-api` ». Aucun choix neuf. Statut `ready-for-dev`.
+- 2026-12-07 — **Développement** (modèle A, `bmad-dev-story`, non interactif). Étape 0 : lignes lues citées au Dev
+  Agent Record (repère et branche du formulaire de `VatFormScreen.svelte`, propriétés de `VatFormBoxDetail`, entrée de
+  `VatFormWarnings`, `StatutConcordance::ALL` à `vat_concordance.rs:211`, entrées de `VAT_FORM_WARNING_LABELS` et
+  titres de 83-4a présents, écran de recodage absent). Écran (AC-1 à AC-9), PDF et CSV (AC-10, AC-11), catalogues et
+  G33 (g) avec sonde négative (AC-12), Vitest, tests Rust et E2E (AC-13), manuel et `api-external.md` (AC-14),
+  captures (AC-15). Écarts : clé réelle `vat-form-warnings-no-line` ; lien de l'avis vers « Administration →
+  Facturation » (lieu réel du menu, garde `les_chemins_cites_aux_catalogues_existent`), non « Paramètres →
+  Facturation » ; AC-6 sans lien (C-3b-13) ; capture d'une entrée de part non déductible à taux inconnu non prise à
+  l'écran (aucune donnée de ce cas ne se crée par l'API sur une base de démonstration : couverte par Vitest et par le
+  test du PDF) ; rouge constaté côté Rust, non côté Vitest. Choix C-3b-9 à C-3b-13 au registre. Gates au dernier commit de code `c490b744a` : clippy et nextest complète
+  (8004/8004) verts ; `test:unit`, `build` et E2E final bloqués par la station (bus systemd utilisateur refusé depuis
+  00:47, quota de `/tmp`), à rejouer avec les captures. Statut `in-progress` (T7 et T8 non cochés) : passe à `review`
+  quand ces trois gates auront tourné verts.
+
+- **Revue de code P1 — remédiation** (passe complète, modèle A ; 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW).
+  - **M1** (gates et recette au dernier commit) : rejoués. `front.sh 3b final4` : check, lint-i18n-ownership, `test:unit`
+    (430 fichiers, 7548 tests), build verts ; E2E partiel `vat-concordance.spec.ts` et `vat-form.spec.ts` :
+    2 passés ; les deux PNG du manuel (`tva-decompte-concordance-ecarts.png`, `tva-decompte-part-non-deductible.png`)
+    versés depuis les captures de ce passage ; T7 et T8 cochés, statut `review`.
+  - **L1** corrigé (PDF : deux-points sans espace avant, en dur plus dans une locale) ; **L2** corrigé (variante
+    `vat-form-rate-of-other-period-detail-no-expected` ×4 locales, test Vitest) ; **L3** corrigé (énoncé du test de largeur
+    restreint à ce qu'il vérifie) ; **L4** corrigé (taux collé au signe dans l'en-tête du PDF, test adapté) ;
+    **L5** corrigé (manuel : « par ligne de base ») ; **L6** corrigé (`h3`, test de balise).
+  - **L7** (AC-6 sans lien vers le recodage) : hors périmètre, à porter au registre des reprises de l'intégration.
+  - Découvert au gate : la garde de l'Epic 37 `fx-account-filter-inventory` rougissait sur `VatConcordanceSection`
+    (lecture de comptes) ; exemption justifiée écrite en commentaire de la section (recherche des numéros, pas un
+    sélecteur). `sitesTotal` 4574 → 4575.
+  - Rien de rejeté. Gates au dernier commit de code `0ea0c8531` : fmt vert ; clippy du workspace vert ; nextest
+    complète 8004 passés, 24 ignorés (`final3`, lancée au même contenu de code) ; Vitest ciblé après l'exemption
+    145/145 puis complet 7548/7548.
+
+
+- **Revue de code P2** (2026-12-08, passe ciblée sur `6bab80465..ce1139c8e`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  2 LOW — boucle de revue terminée. L1 (deux-points avec espace aux sections de 83-2a du PDF) renvoyé au solde 83-6 ;
+  L2 sans action. Trend : P1 complète 0/0/1/7 → P2 ciblée 0/0/0/2. Gate final au dernier commit de code
+  `0ea0c8531` : nextest complète 8004/8004, front.sh vert (Vitest 7548), E2E partiel 2/2, PNG versés. Statut : done.

@@ -15,6 +15,7 @@
 	import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { VAT_FORM_WARNING_LABELS, vatFormWarningTitle } from './vat-form-labels';
+	import VatFormWarningDetail from './VatFormWarningDetail.svelte';
 	import type { VatFormLine, VatFormWarning } from './vat-form.types';
 
 	interface Props {
@@ -91,6 +92,7 @@
 								{:else}
 									<span>{avant}{i18nMsg('vat-form-warnings-no-line', 'ne vise aucune ligne du formulaire')}</span>
 								{/if}
+								<VatFormWarningDetail warning={w} />
 							</li>
 						{/each}
 					</ul>

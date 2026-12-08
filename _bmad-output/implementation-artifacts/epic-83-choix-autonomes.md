@@ -485,6 +485,22 @@ Les entrées ci-dessous figurent dans les fiches et n'étaient pas au registre ;
   s'ouvre en issue.
 - **C-3b-8** (83-3b, validation P2) — Table des écarts = composant de la section, fichiers propres
   (`vat-concordance-labels.ts`, `.types.ts`, `.api.ts`) ; `VatFormLinesTable` non réemployé.
+- **C-3b-9** (83-3b, développement) — Pluriel de « N écarts » : la clé du statut `discrepancies`
+  (`vat-form-concordance-status-discrepancies`, `{ $count }`) porte le pluriel, le singulier une clé hors de la famille
+  gardée par G33 (g) (`vat-form-concordance-discrepancies-one`), choisie dans `concordanceStatusLabel` (règle du dépôt :
+  deux clés, aucun sélecteur Fluent côté écran). Alternative : `…-status-discrepancies-one` (orpheline pour G33 (g)).
+  Réversible.
+- **C-3b-10** (83-3b, développement, reprise croisée Q-4a-1) — Le message détaillé de `VAT_FORM_RATE_OF_OTHER_PERIOD`
+  (`vat-form-rate-of-other-period-detail`, `{ $expected }`, `{ $found }`) ne répète ni la date ni la catégorie, déjà
+  écrites à l'entrée de 83-2b. Réversible.
+- **C-3b-11** (83-3b, développement) — PDF de la part non déductible : l'en-tête d'une entrée se compose dans
+  `kesh-report` (« code — taux — part déductible du code : n % ») depuis des libellés sans variable ; un attendu sans
+  taux s'imprime « libellé : taux inconnu à la date », sans colonne de montant (la mention n'a pas à tenir dans la
+  colonne des montants). Alternative : clé Fluent à variables par entrée. Réversible.
+- **C-3b-12** (83-3b, développement) — Avis des comptes désignés : huit clés (deux côtés × rôle présent ou absent ×
+  avec ou sans numéros) ; la phrase est sans numéro dès qu'un des deux identifiants ne se résout pas. Réversible.
+- **C-3b-13** (83-3b, développement) — AC-6 sans lien : l'écran de recodage de l'Epic 82 n'est pas dans la branche
+  (`epic/tva-3-xml`) ; à relire à l'intégration des Epics 81 à 83. Réversible.
 
 **83-4a (corrections et impôt préalable, serveur)**
 - **C-4-13** (83-4a, validation P1) — Part déductible = celle du code aujourd'hui (`deductible_pct`), aucune
