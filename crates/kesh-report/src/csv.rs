@@ -3614,6 +3614,32 @@ mod tests_formulaire_tva {
         assert_eq!(l2[12], "-12.50", "un montant négatif reste un nombre");
     }
 
+    /// Story 83-3b (AC-11) — rien à ajouter au CSV : une ligne contributive à un
+    /// chiffre de correction porte le libellé de son écriture, qui est le motif
+    /// de la correction.
+    #[test]
+    fn le_motif_d_une_correction_se_lit_au_csv() {
+        use kesh_core::accounting::vat_form::CHIFFRE_CORRECTION_PREALABLE;
+        let mut l = ligne(
+            1,
+            "1170",
+            VatLineRole::Tax,
+            (Decimal::ZERO, dec!(8.10)),
+            vec![contribution(
+                CHIFFRE_CORRECTION_PREALABLE,
+                None,
+                TAX,
+                dec!(-8.10),
+            )],
+        );
+        l.description = "Part privée du véhicule, art. 31 LTVA".into();
+        let (_, recs) = lire(&formulaire_depuis_les_lignes(vec![l], Vec::new()));
+        let r = recs.iter().find(|r| r[17] == "1").expect("ligne 1");
+        assert_eq!(r[0], CHIFFRE_CORRECTION_PREALABLE.to_string());
+        assert_eq!(r[3], "-8.10");
+        assert_eq!(r[15], "Part privée du véhicule, art. 31 LTVA");
+    }
+
     #[test]
     fn format_montant_exact_sans_arrondi() {
         assert_eq!(format_montant_exact(dec!(10)), "10.00");

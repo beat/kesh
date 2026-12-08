@@ -29,18 +29,12 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
-use std::sync::Arc;
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use kesh_api::auth::jwt::Claims;
-use kesh_api::config::Config;
+use chrono::NaiveDate;
 use kesh_api::middleware::auth::CurrentUser;
 use kesh_api::services::acces::ContexteAcces;
 use kesh_api::services::poignees::{Lecture, Trace};
 use kesh_api::services::rapports::{self, Export, FormatExport};
-use kesh_api::{AppState, build_router};
 use kesh_core::accounting::vat_chiffres::version_a_la_date;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_form::{
@@ -50,384 +44,20 @@ use kesh_core::accounting::vat_form::{
     CHIFFRE_PREALABLE_INVESTISSEMENTS, CHIFFRE_REDUCTION_DEDUCTION, CHIFFRES_DE_CORRECTION,
     CHIFFRES_DES_DEDUCTIONS, CodeAvertissementFormulaire, MotifFormulaireIndisponible,
 };
-use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
+use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
 use kesh_db::entities::audit_log::Acteur;
-use kesh_db::entities::{NewUser, Role, VatRegistrationFields};
-use kesh_db::repositories::{journal_entries, users, vat_settings};
-use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
+use kesh_db::entities::{NewUser, Role};
+use kesh_db::repositories::{journal_entries, users};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
-const TEST_ADMIN_PASSWORD: &str = "admin123";
+use common::tva::*;
 
 // ---------------------------------------------------------------------------
-// Montage
+// Montage : `common::tva` (mis en commun par la Story 83-3a, AC-12)
 // ---------------------------------------------------------------------------
-
-struct Ctx {
-    pool: MySqlPool,
-    seeded: SeededCompany,
-    base_url: String,
-    client: reqwest::Client,
-    /// Jeton de session de l'administrateur.
-    admin: String,
-    /// Compte de TVA due (`VatPayable`).
-    tva_due: i64,
-    /// Compte d'impôt préalable (`VatRecoverable`).
-    impot_prealable: i64,
-}
-
-fn test_config() -> Config {
-    Config::from_fields_for_test(
-        "mysql://test:test@localhost:3306/test".to_string(),
-        "admin".to_string(),
-        TEST_ADMIN_PASSWORD.to_string(),
-        String::from_utf8(TEST_JWT_SECRET.to_vec()).unwrap(),
-        TimeDelta::minutes(15),
-        TimeDelta::days(30),
-        TimeDelta::minutes(15),
-        100,
-        TimeDelta::minutes(30),
-        12,
-    )
-}
-
-fn bundle() -> Arc<kesh_i18n::I18nBundle> {
-    Arc::new(
-        kesh_i18n::I18nBundle::load(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .unwrap()
-                .join("kesh-i18n/locales")
-                .as_path(),
-        )
-        .expect("load test i18n"),
-    )
-}
-
-/// Un compte d'un rôle donné ; rend son identifiant.
-async fn compte(pool: &MySqlPool, company_id: i64, numero: &str, typ: &str, role: &str) -> i64 {
-    sqlx::query_scalar(
-        "INSERT INTO accounts (company_id, number, name, account_type, role) \
-         VALUES (?, ?, 'Compte fictif', ?, ?) RETURNING id",
-    )
-    .bind(company_id)
-    .bind(numero)
-    .bind(typ)
-    .bind(role)
-    .fetch_one(pool)
-    .await
-    .unwrap()
-}
-
-/// Lance un serveur sur `state` ; rend son adresse.
-async fn servir(state: AppState) -> String {
-    let app = build_router(state, "nonexistent-static-dir".to_string());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr: SocketAddr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        axum::serve(
-            listener,
-            app.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await
-        .unwrap();
-    });
-    format!("http://{addr}")
-}
-
-fn etat(pool: &MySqlPool, instant: Option<DateTime<Utc>>) -> AppState {
-    let config = test_config();
-    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
-    let i18n = bundle();
-    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
-    let state =
-        AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(rate_limiter), i18n);
-    match instant {
-        Some(i) => common::horloge::avec_horloge(state, i),
-        None => state,
-    }
-}
-
-async fn setup(pool: &MySqlPool) -> Ctx {
-    let seeded = seed_accounting_company(pool).await.expect("seed");
-    mark_onboarding_complete(pool).await.expect("onboarding");
-    let tva_due = compte(pool, seeded.company_id, "2200", "Liability", "VatPayable").await;
-    let impot_prealable = compte(pool, seeded.company_id, "1170", "Asset", "VatRecoverable").await;
-    let base_url = servir(etat(pool, None)).await;
-    let client = reqwest::Client::new();
-    let resp = client
-        .post(format!("{base_url}/api/v1/auth/login"))
-        .json(&json!({ "username": "admin", "password": TEST_ADMIN_PASSWORD }))
-        .send()
-        .await
-        .unwrap();
-    let body: Value = resp.json().await.unwrap();
-    let admin = body["accessToken"].as_str().expect("jeton").to_string();
-    Ctx {
-        pool: pool.clone(),
-        seeded,
-        base_url,
-        client,
-        admin,
-        tva_due,
-        impot_prealable,
-    }
-}
-
-fn d(y: i32, m: u32, j: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, j).unwrap()
-}
-
-fn instant(s: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
-}
-
-fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
-    let now = Utc::now().timestamp();
-    let claims = Claims {
-        sub: user_id.to_string(),
-        role: role.to_string(),
-        company_id,
-        iat: now,
-        exp: now + 3600,
-    };
-    jsonwebtoken::encode(
-        &Header::new(Algorithm::HS256),
-        &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
-    )
-    .unwrap()
-}
-
-/// Un code TVA ; rend son identifiant. Valide pour les trois méthodes.
-async fn code(
-    pool: &MySqlPool,
-    company_id: i64,
-    (code, juridiction): (&str, &str),
-    kind: &str,
-    form_box: Option<i16>,
-    categorie: Option<&str>,
-) -> i64 {
-    sqlx::query_scalar(
-        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
-         rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate) \
-         VALUES (?, ?, ?, 'Libellé fictif', ?, ?, ?, TRUE, TRUE, TRUE) RETURNING id",
-    )
-    .bind(company_id)
-    .bind(juridiction)
-    .bind(code)
-    .bind(kind)
-    .bind(form_box)
-    .bind(categorie)
-    .fetch_one(pool)
-    .await
-    .unwrap()
-}
-
-/// Le réglage d'une année : (année, méthode, périodicité, mode).
-type Annee = (i32, VatMethod, VatPeriodicity, VatConsideration);
-
-fn effective_trimestrielle(year: i32) -> Annee {
-    (
-        year,
-        VatMethod::Effective,
-        VatPeriodicity::Quarterly,
-        VatConsideration::Agreed,
-    )
-}
-
-/// Inscrit la société de `du` à `au` et règle les années, par le dépôt.
-async fn inscrire(pool: &MySqlPool, company_id: i64, du: NaiveDate, annees: &[Annee]) {
-    let mut tx = pool.begin().await.unwrap();
-    vat_settings::create_registration_in_tx(
-        &mut tx,
-        company_id,
-        &VatRegistrationFields {
-            registered_from: du,
-            registered_to: None,
-            vat_number: "CHE123456789".into(),
-        },
-    )
-    .await
-    .unwrap();
-    for (year, method, periodicity, consideration) in annees {
-        let recu = *consideration == VatConsideration::Received;
-        vat_settings::create_year_in_tx(
-            &mut tx,
-            company_id,
-            &ReglageAnnee {
-                year: *year,
-                method: *method,
-                periodicity: *periodicity,
-                consideration: *consideration,
-                received_authorized_on: recu.then(|| d(*year - 1, 12, 1)),
-                afc_reference: recu.then(|| "Décision fictive".to_string()),
-                prices_include_vat: false,
-                round_payable_to_5ct: false,
-            },
-        )
-        .await
-        .unwrap();
-    }
-    tx.commit().await.unwrap();
-}
-
-/// Les taux suisses 2018-2023 de fixture (normal 7,7 %, réduit 2,5 %), jointifs
-/// avec ceux du semis (dès 2024).
-async fn taux_2018_2023(pool: &MySqlPool, company_id: i64) {
-    for (cat, taux) in [("normal", "7.70"), ("reduced", "2.50")] {
-        sqlx::query(
-            "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
-             VALUES (?, ?, 'Taux fictif 2018', ?, '2018-01-01', '2024-01-01')",
-        )
-        .bind(company_id)
-        .bind(cat)
-        .bind(taux)
-        .execute(pool)
-        .await
-        .unwrap();
-    }
-}
-
-fn vat(code_id: i64, role: &str, group: i64) -> Value {
-    json!({ "codeId": code_id, "role": role, "group": group })
-}
-
-/// Une vente : débiteur 1100, produit 3000 (base), TVA due (tax).
-fn vente(c: &Ctx, date: &str, x: i64, base: &str, tva: &str) -> Value {
-    let a = &c.seeded.accounts;
-    let total = base.parse::<Decimal>().unwrap() + tva.parse::<Decimal>().unwrap();
-    json!({
-        "entryDate": date,
-        "journal": "OD",
-        "description": format!("vente {date}"),
-        "lines": [
-            { "accountId": a["1100"], "debit": total.to_string(), "credit": "0" },
-            { "accountId": a["3000"], "debit": "0", "credit": base, "vat": vat(x, "base", 1) },
-            { "accountId": c.tva_due, "debit": "0", "credit": tva, "vat": vat(x, "tax", 1) },
-        ],
-    })
-}
-
-/// Une vente sans TVA (exportation : base seule).
-fn vente_sans_tva(c: &Ctx, date: &str, x: i64, base: &str) -> Value {
-    let a = &c.seeded.accounts;
-    json!({
-        "entryDate": date,
-        "journal": "OD",
-        "description": format!("vente sans TVA {date}"),
-        "lines": [
-            { "accountId": a["1100"], "debit": base, "credit": "0" },
-            { "accountId": a["3000"], "debit": "0", "credit": base, "vat": vat(x, "base", 1) },
-        ],
-    })
-}
-
-/// Une acquisition de 100 : charge 4000 (base), impôt préalable et TVA due
-/// (deux lignes `tax` du même groupe).
-fn acquisition(c: &Ctx, date: &str, x: i64, tva: &str) -> Value {
-    let a = &c.seeded.accounts;
-    json!({
-        "entryDate": date,
-        "journal": "OD",
-        "description": format!("acquisition {date}"),
-        "lines": [
-            { "accountId": a["4000"], "debit": "100.00", "credit": "0", "vat": vat(x, "base", 1) },
-            { "accountId": c.impot_prealable, "debit": tva, "credit": "0", "vat": vat(x, "tax", 1) },
-            { "accountId": c.tva_due, "debit": "0", "credit": tva, "vat": vat(x, "tax", 1) },
-            { "accountId": a["2000"], "debit": "0", "credit": "100.00" },
-        ],
-    })
-}
-
-/// Saisit une écriture par l'API ; rend son identifiant.
-async fn saisir(c: &Ctx, corps: Value) -> i64 {
-    let resp = c
-        .client
-        .post(format!("{}/api/v1/journal-entries", c.base_url))
-        .bearer_auth(&c.admin)
-        .json(&corps)
-        .send()
-        .await
-        .unwrap();
-    let status = resp.status().as_u16();
-    let body: Value = resp.json().await.unwrap();
-    assert_eq!(status, 201, "saisie refusée : {body}");
-    body["id"].as_i64().unwrap()
-}
-
-/// Une ligne posée par SQL : `(compte, débit, crédit, tva)`, la TVA étant
-/// `(code, rôle, groupe)`.
-type LigneSql<'a> = (i64, &'a str, &'a str, Option<(i64, &'a str, i16)>);
-
-/// Une écriture posée par **SQL direct** (montage que les contrôles de fond
-/// refusent : jour non inscrit) ; rend les identifiants des lignes.
-async fn poser_sql(c: &Ctx, date: NaiveDate, lignes: &[LigneSql<'_>]) -> Vec<i64> {
-    let numero: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(entry_number), 0) + 1000 FROM journal_entries \
-         WHERE company_id = ? AND fiscal_year_id = ?",
-    )
-    .bind(c.seeded.company_id)
-    .bind(c.seeded.fiscal_year_id)
-    .fetch_one(&c.pool)
-    .await
-    .unwrap();
-    let e: i64 = sqlx::query_scalar(
-        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
-         journal, description) VALUES (?, ?, ?, ?, 'OD', 'Écriture fictive') RETURNING id",
-    )
-    .bind(c.seeded.company_id)
-    .bind(c.seeded.fiscal_year_id)
-    .bind(numero)
-    .bind(date)
-    .fetch_one(&c.pool)
-    .await
-    .unwrap();
-    let mut ids = Vec::new();
-    for (rang, (compte, debit, credit, tva)) in lignes.iter().enumerate() {
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
-             vat_code_id, vat_role, vat_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        )
-        .bind(e)
-        .bind(compte)
-        .bind(rang as i32 + 1)
-        .bind(*debit)
-        .bind(*credit)
-        .bind(tva.map(|t| t.0))
-        .bind(tva.map(|t| t.1))
-        .bind(tva.map(|t| t.2))
-        .fetch_one(&c.pool)
-        .await
-        .unwrap();
-        ids.push(id);
-    }
-    ids
-}
-
-async fn get_avec(c: &Ctx, base_url: &str, bearer: &str, chemin: &str) -> (u16, Value) {
-    let resp = c
-        .client
-        .get(format!("{base_url}{chemin}"))
-        .bearer_auth(bearer)
-        .send()
-        .await
-        .unwrap();
-    let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap();
-    (
-        status,
-        serde_json::from_str(&text).unwrap_or(Value::String(text)),
-    )
-}
-
-async fn get(c: &Ctx, chemin: &str) -> (u16, Value) {
-    get_avec(c, &c.base_url, &c.admin, chemin).await
-}
 
 /// Le formulaire d'une période, `200` exigé, invariants vérifiés.
 async fn formulaire(c: &Ctx, year: i32, period: u32) -> Value {
@@ -435,14 +65,6 @@ async fn formulaire(c: &Ctx, year: i32, period: u32) -> Value {
     assert_eq!(s, 200, "{f}");
     invariants(&f);
     f
-}
-
-fn dec_de(v: &Value) -> Decimal {
-    v.as_str()
-        .unwrap_or_else(|| panic!("montant attendu en chaîne : {v}"))
-        .parse::<Decimal>()
-        .unwrap()
-        .normalize()
 }
 
 /// Le montant d'un chiffre de `figures`.
@@ -558,17 +180,6 @@ fn lignes_listees(f: &Value) -> Vec<i64> {
         .iter()
         .map(|l| l["lineId"].as_i64().unwrap())
         .collect()
-}
-
-fn code_erreur(b: &Value) -> &str {
-    b["error"]["code"].as_str().unwrap_or("")
-}
-
-async fn nombre_de_traces(pool: &MySqlPool) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
-        .fetch_one(pool)
-        .await
-        .unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -1556,24 +1167,6 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
 // AC-7 — la route, la trace, les droits
 // ---------------------------------------------------------------------------
 
-/// La dernière trace : `(action, actor_type, actor_api_key_id, details)`.
-async fn derniere_trace(pool: &MySqlPool) -> (String, String, Option<i64>, Value) {
-    let (action, actor_type, cle, details): (String, String, Option<i64>, Vec<u8>) =
-        sqlx::query_as(
-            "SELECT action, actor_type, actor_api_key_id, details_json FROM audit_log \
-             ORDER BY id DESC LIMIT 1",
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap();
-    (
-        action,
-        actor_type,
-        cle,
-        serde_json::from_slice(&details).unwrap(),
-    )
-}
-
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_consultation_trace_report_generated(pool: MySqlPool) {
     let c = setup(&pool).await;
@@ -1702,35 +1295,6 @@ async fn le_bras_export_du_service(pool: MySqlPool) {
 // dans un fichier neuf : le montage de ce fichier sert tel quel, sans copie
 // (choix C-4a-6).
 // ---------------------------------------------------------------------------
-
-/// Une requête de l'administrateur ; rend `(statut, corps)`.
-async fn envoyer(c: &Ctx, methode: reqwest::Method, chemin: &str, corps: Value) -> (u16, Value) {
-    let resp = c
-        .client
-        .request(methode, format!("{}{chemin}", c.base_url))
-        .bearer_auth(&c.admin)
-        .json(&corps)
-        .send()
-        .await
-        .unwrap();
-    let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap();
-    (
-        status,
-        serde_json::from_str(&text).unwrap_or(Value::String(text)),
-    )
-}
-
-/// Une écriture de libellé `description` au jour `date`.
-fn ecriture(date: &str, description: &str, lignes: Value) -> Value {
-    json!({ "entryDate": date, "journal": "OD", "description": description, "lines": lignes })
-}
-
-/// Une ligne de TVA à base déclarée sur le compte `compte`.
-fn tva_declaree(compte: i64, x: i64, (debit, credit): (&str, &str), base: &str) -> Value {
-    json!({ "accountId": compte, "debit": debit, "credit": credit,
-        "vat": { "codeId": x, "role": "tax", "group": 1, "baseAmount": base } })
-}
 
 /// Les avertissements d'un code.
 fn avertissements_de(f: &Value, code: CodeAvertissementFormulaire) -> Vec<&Value> {

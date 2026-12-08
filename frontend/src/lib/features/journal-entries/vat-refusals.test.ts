@@ -45,6 +45,10 @@ const AUTRES_CODES_VAT = [
 	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),
 	// tous deux de 82-5a ; `VAT_DEFAULT_ALREADY_SET` de 82-3a (ligne « — (`failed[]`) »). Les
 	// nommer ici rougirait la garde (`absentsDuTableau`).
+	// Story 83-5b : les refus du fichier XML du décompte (`…/xml`).
+	'VAT_XML_SUBMISSION_TYPE_NOT_SERVED',
+	'VAT_XML_FORM_NOT_FILEABLE',
+	'VAT_XML_REJECTED',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

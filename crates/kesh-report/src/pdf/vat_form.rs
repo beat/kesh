@@ -105,6 +105,26 @@ pub struct VatFormPdfLabels {
     pub payable_rounded: String,
     /// Titre de chaque code d'avertissement présent.
     pub warnings: BTreeMap<CodeAvertissementFormulaire, String>,
+    /// Story 83-3b (AC-10) — titre de la section des corrections de l'impôt
+    /// préalable (`vat-form-corrections-title`).
+    pub corrections_title: String,
+    /// Le mot qui précède le numéro d'écriture d'une correction
+    /// (`vat-form-column-entry`).
+    pub column_entry: String,
+    /// Titre de la section de la part non déductible.
+    pub non_deductible_title: String,
+    /// Phrase « information, part déductible du code aujourd'hui ».
+    pub non_deductible_note: String,
+    /// Libellé de la part déductible du code (en-tête d'une entrée).
+    pub non_deductible_pct: String,
+    /// Libellés des cinq lignes d'une entrée de part non déductible.
+    pub non_deductible_base: String,
+    pub expected_tax: String,
+    pub expected_deductible: String,
+    pub expected_non_deductible: String,
+    pub deducted_tax: String,
+    /// Mention « taux inconnu à la date ».
+    pub unknown_rate: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -586,6 +606,132 @@ fn dessiner_section_autres_flux(
     }
 }
 
+/// Story 83-3b (AC-10, C-3b-6) — les corrections de l'impôt préalable, après
+/// les chiffres : regroupées **par chiffre des entrées** (ordre de première
+/// apparition, celui de la réponse), chaque chiffre par son libellé
+/// (`vat-codes-box-<n>`, aucun numéro écrit ici), puis une ligne par correction :
+/// « date, écriture n, code — motif », qui passe à la ligne, et son montant à
+/// droite. Le motif est un texte libre : ses sauts de ligne et tabulations
+/// deviennent des espaces ([`couper_en_lignes`] coupe aux blancs). Rien sans
+/// correction.
+fn dessiner_corrections(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFormPdfLabels) {
+    if form.corrections.is_empty() {
+        return;
+    }
+    titre_de_section(b, &labels.corrections_title);
+    let mut chiffres: Vec<u16> = Vec::new();
+    for c in &form.corrections {
+        if !chiffres.contains(&c.chiffre) {
+            chiffres.push(c.chiffre);
+        }
+    }
+    for chiffre in chiffres {
+        ligne(
+            b,
+            Some(chiffre),
+            libelle_du_chiffre(labels, chiffre),
+            AMOUNT_RIGHT_MM,
+            &[],
+            true,
+        );
+        for c in form.corrections.iter().filter(|c| c.chiffre == chiffre) {
+            let libelle = format!(
+                "{}, {} {}, {} — {}",
+                format_swiss_date(c.entry_date),
+                labels.column_entry,
+                c.entry_number,
+                c.vat_code,
+                c.reason
+            );
+            ligne(
+                b,
+                None,
+                &libelle,
+                FIN_LIBELLE_MONTANT_MM,
+                &[(format_swiss_amount(c.amount), AMOUNT_RIGHT_MM)],
+                false,
+            );
+        }
+    }
+}
+
+/// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
+/// (« 8.10% ») : la coupe des lignes se fait aux espaces
+/// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
+/// doit jamais commencer une ligne.
+fn taux_colle(taux: &str) -> String {
+    taux.replace(' ', "")
+}
+
+/// Story 83-3b (AC-10, C-4-9, C-4-11, C-4-13) — la part non déductible
+/// (information), après les corrections : la phrase d'information, puis, par
+/// entrée, une ligne d'en-tête « code — taux — part déductible du code : n % »
+/// et cinq lignes libellé-montant (base, TVA attendue, part déductible attendue,
+/// part non déductible attendue, impôt préalable déduit). Taux inconnu : la
+/// mention au lieu du taux, et au lieu des trois montants attendus (« libellé :
+/// mention ») ; base et déduit restent imprimés. Rien sans entrée.
+fn dessiner_part_non_deductible(
+    b: &mut PdfBuilder,
+    form: &FormulaireTva,
+    labels: &VatFormPdfLabels,
+) {
+    if form.non_deductible.is_empty() {
+        return;
+    }
+    titre_de_section(b, &labels.non_deductible_title);
+    ligne(
+        b,
+        None,
+        &labels.non_deductible_note,
+        AMOUNT_RIGHT_MM,
+        &[],
+        false,
+    );
+    for e in &form.non_deductible {
+        let taux = e.rate.map_or_else(
+            || labels.unknown_rate.clone(),
+            |r| taux_colle(&format_rate(r)),
+        );
+        let entete = format!(
+            "{} — {} — {}: {}",
+            e.vat_code,
+            taux,
+            labels.non_deductible_pct,
+            taux_colle(&format_rate(e.deductible_pct))
+        );
+        ligne(b, None, &entete, AMOUNT_RIGHT_MM, &[], true);
+        let montant = |b: &mut PdfBuilder, libelle: &str, v: Decimal| {
+            ligne(
+                b,
+                None,
+                libelle,
+                FIN_LIBELLE_MONTANT_MM,
+                &[(format_swiss_amount(v), AMOUNT_RIGHT_MM)],
+                false,
+            );
+        };
+        montant(b, &labels.non_deductible_base, e.base);
+        for (libelle, valeur) in [
+            (&labels.expected_tax, e.expected_tax),
+            (&labels.expected_deductible, e.expected_deductible),
+            (&labels.expected_non_deductible, e.expected_non_deductible),
+        ] {
+            match valeur {
+                Some(v) => montant(b, libelle, v),
+                None => ligne(
+                    b,
+                    None,
+                    &format!("{libelle}: {}", labels.unknown_rate),
+                    AMOUNT_RIGHT_MM,
+                    &[],
+                    false,
+                ),
+            }
+        }
+        montant(b, &labels.deducted_tax, e.deducted_tax);
+    }
+}
+
 /// Le PDF du formulaire de décompte d'une période (AC-4). Un formulaire tout à
 /// zéro s'imprime avec ses zéros (il se dépose) ; jamais refusé pour un
 /// avertissement (C-2-6) ; les lignes du grand livre n'y sont pas (le CSV les
@@ -603,6 +749,8 @@ pub fn render_vat_form_pdf(
     dessiner_section_chiffre_d_affaires(&mut b, form, labels);
     dessiner_section_impot(&mut b, form, labels);
     dessiner_section_autres_flux(&mut b, form, labels);
+    dessiner_corrections(&mut b, form, labels);
+    dessiner_part_non_deductible(&mut b, form, labels);
     b.finalize()
 }
 

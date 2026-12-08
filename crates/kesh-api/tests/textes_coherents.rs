@@ -35,7 +35,8 @@
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
-//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
+//! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -47,6 +48,9 @@ use sha2::{Digest, Sha256};
 #[path = "common/manuel.rs"]
 mod manuel;
 use manuel::normaliser;
+
+#[path = "common/constats_xml.rs"]
+mod constats_xml;
 
 /// Racine du dépôt.
 fn racine() -> PathBuf {
@@ -5362,4 +5366,555 @@ fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
         "G33 — écarts :\n  - {}",
         ecarts.join("\n  - ")
     );
+}
+
+/// Les libellés et les nombres de structure de l'écran *Décompte TVA* (Story 83-2b, AC-12).
+const TABLE_DU_FORMULAIRE_TVA: &str = "frontend/src/lib/features/vat-form/vat-form-labels.ts";
+
+/// Une constante entière TypeScript **sur une ligne** (`export const NOM = 399;`, type facultatif),
+/// de la même famille que [`liste_sur_une_ligne`] et qui échoue aussi fort (Story 83-2b, AC-12) :
+/// la déclaration en début de ligne, la valeur entière seule avant `;`. Erreur si la déclaration est
+/// introuvable (absente, ou écrite sur plusieurs lignes) ou si la valeur est illisible.
+fn constante_entiere(source: &str, ouverture: &str) -> Result<i64, String> {
+    let declaration = Regex::new(&format!(r"(?m)^{}[:= ][^\n]*$", regex::escape(ouverture)))
+        .expect("motif valide");
+    let ligne = declaration
+        .find(source)
+        .map(|m| m.as_str())
+        .ok_or_else(|| format!("constante `{ouverture}` introuvable sur une ligne"))?;
+    let valeur = Regex::new(r"=\s*(-?\d+);[ \t]*$").expect("motif valide");
+    let c = valeur
+        .captures(ligne)
+        .ok_or_else(|| format!("valeur de `{ouverture}` illisible : {ligne}"))?;
+    c[1].parse::<i64>()
+        .map_err(|e| format!("valeur de `{ouverture}` illisible : {e}"))
+}
+
+/// Les entrées `CODE: ['suffixe', …]` d'une table de libellés : (clé, suffixe), par l'extracteur
+/// unique ([`entrees_d_une_table`]).
+fn cles_et_suffixes(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)'").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|mut g| {
+            let suffixe = g.remove(1);
+            (g.remove(0), suffixe)
+        })
+        .collect())
+}
+
+#[test]
+fn g33_le_lecteur_de_constante_entiere() {
+    let source = "/** `export const VAT_FORM_BOX_TAX_DUE = 1;` en commentaire */\nexport const VAT_FORM_BOX_TAX_DUE = 399;\nexport const VAT_FORM_BOX_TAX_DUE_V2 = 7;\nexport const AVEC_TYPE: number = 479;\nexport const MULTI =\n\t500;\nexport const TEXTE = 'a';\n";
+    assert_eq!(
+        constante_entiere(source, "export const VAT_FORM_BOX_TAX_DUE"),
+        Ok(399)
+    );
+    assert_eq!(constante_entiere(source, "export const AVEC_TYPE"), Ok(479));
+    // Témoins rouges : absente, sur plusieurs lignes, valeur illisible.
+    assert!(constante_entiere(source, "export const ABSENTE").is_err());
+    assert!(constante_entiere(source, "export const MULTI").is_err());
+    assert!(constante_entiere(source, "export const TEXTE").is_err());
+    let table = "export const T: R = {\n\tVAT_FORM_X: ['x', 'a'],\n\t'200': ['200', 'b'],\n};\n";
+    assert_eq!(
+        cles_et_suffixes(table, "export const T"),
+        Ok(vec![
+            ("VAT_FORM_X".to_string(), "x".to_string()),
+            ("200".to_string(), "200".to_string())
+        ])
+    );
+    assert!(cles_et_suffixes("export const T = {\n\tX: 'x',\n};\n", "export const T").is_err());
+}
+
+/// **G33** (e) et (f) — Story 83-2b, AC-12 : la table de l'écran.
+///
+/// (e) les clés de `VAT_FORM_BOX_LABELS` égalent (`CHIFFRES_DU_FORMULAIRE` privé de
+/// `CHIFFRES_COUVERTS`, lu tel quel) ∪ {`CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`},
+/// dans les deux sens, chaque suffixe égal à sa clé ; les constantes de structure de l'écran égalent
+/// les `CHIFFRE_*` de `kesh-core` et de `kesh-report` qu'elles reflètent.
+///
+/// (f) les clés de `VAT_FORM_WARNING_LABELS` égalent `CodeAvertissementFormulaire::ALL`, dans
+/// les deux sens, chaque suffixe égal à celui de `cle_du_titre_d_avertissement` ; celles de
+/// `VAT_FORM_UNAVAILABLE_LABELS` égalent `MotifFormulaireIndisponible::ALL`, chacune sa clé
+/// `vat-form-unavailable-<motif en kebab>` dans les quatre catalogues. Assertion positive adossée :
+/// tables non vides.
+#[test]
+fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
+    use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
+    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_AUTRES_FONDS, CHIFFRE_AVOIR, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+        CHIFFRE_DEDUCTIONS, CHIFFRE_IMPOT_DU, CHIFFRE_PREALABLE_CHARGES, CHIFFRE_SUBVENTIONS,
+        CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire, MotifFormulaireIndisponible,
+    };
+    use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DU_FORMULAIRE_TVA);
+    let mut ecarts = Vec::new();
+
+    // (e) — la table des totaux.
+    let boites = cles_et_suffixes(&source, "export const VAT_FORM_BOX_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!boites.is_empty());
+    let mut attendues: BTreeSet<String> = CHIFFRES_DU_FORMULAIRE
+        .iter()
+        .filter(|c| !CHIFFRES_COUVERTS.contains(c))
+        .map(|c| c.to_string())
+        .collect();
+    attendues.insert(CHIFFRE_TOTAL_IMPOT_DU.to_string());
+    attendues.insert(CHIFFRE_TOTAL_IMPOT_PREALABLE.to_string());
+    let table: BTreeSet<String> = boites.iter().map(|(c, _)| c.clone()).collect();
+    assert_eq!(table.len(), boites.len(), "clé en double : {boites:?}");
+    for c in attendues.difference(&table) {
+        ecarts.push(format!("VAT_FORM_BOX_LABELS : chiffre sans libellé {c}"));
+    }
+    for c in table.difference(&attendues) {
+        ecarts.push(format!("VAT_FORM_BOX_LABELS : libellé sans chiffre {c}"));
+    }
+    for (c, s) in &boites {
+        if c != s {
+            ecarts.push(format!("VAT_FORM_BOX_LABELS : {c} porte le suffixe {s}"));
+        }
+    }
+
+    // (e) — les constantes de structure.
+    for (nom, attendu) in [
+        ("VAT_FORM_BOX_TAX_DUE", CHIFFRE_TOTAL_IMPOT_DU),
+        ("VAT_FORM_BOX_INPUT_TAX", CHIFFRE_TOTAL_IMPOT_PREALABLE),
+        ("VAT_FORM_BOX_PAYABLE", CHIFFRE_IMPOT_DU),
+        ("VAT_FORM_BOX_CREDIT", CHIFFRE_AVOIR),
+        ("VAT_FORM_TAX_SECTION_FIRST_BOX", CHIFFRE_PREALABLE_CHARGES),
+    ] {
+        match constante_entiere(&source, &format!("export const {nom}")) {
+            Ok(v) if v == i64::from(attendu) => {}
+            Ok(v) => ecarts.push(format!("{nom} vaut {v}, attendu {attendu}")),
+            Err(e) => panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"),
+        }
+    }
+    for (nom, attendu) in [
+        (
+            "VAT_FORM_OTHER_FLOWS_BOXES",
+            vec![CHIFFRE_SUBVENTIONS, CHIFFRE_AUTRES_FONDS],
+        ),
+        (
+            "VAT_FORM_TOTAL_BOXES",
+            vec![
+                CHIFFRE_DEDUCTIONS,
+                CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+                CHIFFRE_IMPOT_DU,
+                CHIFFRE_AVOIR,
+            ],
+        ),
+    ] {
+        let lue = liste_sur_une_ligne(&source, &format!("export const {nom}"))
+            .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+        let attendu: Vec<String> = attendu.iter().map(u16::to_string).collect();
+        if lue != attendu {
+            ecarts.push(format!("{nom} vaut {lue:?}, attendu {attendu:?}"));
+        }
+    }
+
+    // (f) — les avertissements.
+    let avertissements = cles_et_suffixes(&source, "export const VAT_FORM_WARNING_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!avertissements.is_empty() && !CodeAvertissementFormulaire::ALL.is_empty());
+    let serveur: Vec<&str> = CodeAvertissementFormulaire::ALL
+        .iter()
+        .map(|c| c.as_str())
+        .collect();
+    let ecran: Vec<&str> = avertissements.iter().map(|(c, _)| c.as_str()).collect();
+    if ecran != serveur {
+        ecarts.push(format!(
+            "VAT_FORM_WARNING_LABELS : codes {ecran:?}, attendus (ordre de ALL) {serveur:?}"
+        ));
+    }
+    for (code, suffixe) in &avertissements {
+        let cle = cle_du_titre_d_avertissement(code);
+        if cle != format!("vat-form-warning-{suffixe}") {
+            ecarts.push(format!("{code} : suffixe {suffixe}, titre attendu {cle}"));
+        }
+    }
+
+    // (f) — les motifs d'indisponibilité, et leurs clés dans les quatre catalogues.
+    let motifs = cles_et_suffixes(&source, "export const VAT_FORM_UNAVAILABLE_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!motifs.is_empty());
+    let serveur: BTreeSet<&str> = MotifFormulaireIndisponible::ALL
+        .iter()
+        .map(|m| m.as_str())
+        .collect();
+    let ecran: BTreeSet<&str> = motifs.iter().map(|(m, _)| m.as_str()).collect();
+    assert_eq!(ecran.len(), motifs.len(), "motif en double : {motifs:?}");
+    for m in serveur.difference(&ecran) {
+        ecarts.push(format!(
+            "VAT_FORM_UNAVAILABLE_LABELS : motif sans libellé {m}"
+        ));
+    }
+    for m in ecran.difference(&serveur) {
+        ecarts.push(format!(
+            "VAT_FORM_UNAVAILABLE_LABELS : libellé sans motif {m}"
+        ));
+    }
+    for (motif, suffixe) in &motifs {
+        if *suffixe != motif.replace('_', "-") {
+            ecarts.push(format!("{motif} : suffixe {suffixe}"));
+        }
+        let cle = format!("vat-form-unavailable-{suffixe}");
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            if !catalogue(locale).contains_key(&cle) {
+                ecarts.push(format!("{locale} : clé {cle} absente"));
+            }
+        }
+    }
+
+    assert!(
+        ecarts.is_empty(),
+        "G33 (e)(f) — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Les libellés des listes fermées de la concordance (Story 83-3b, AC-12).
+const TABLE_DE_LA_CONCORDANCE_TVA: &str =
+    "frontend/src/lib/features/vat-form/vat-concordance-labels.ts";
+
+/// Les trois familles de G33 (g) : (déclaration de la table, préfixe des clés, valeurs du serveur
+/// dans l'ordre de leur `ALL`, lues de `kesh-core`).
+fn familles_de_la_concordance() -> Vec<(&'static str, &'static str, Vec<&'static str>)> {
+    use kesh_core::accounting::vat_concordance::{
+        GenreEcartConcordance, MotifNonCompte, StatutConcordance,
+    };
+    vec![
+        (
+            "export const CONCORDANCE_KIND_LABELS",
+            "vat-form-concordance-kind-",
+            GenreEcartConcordance::ALL
+                .iter()
+                .map(|v| v.as_str())
+                .collect(),
+        ),
+        (
+            "export const CONCORDANCE_REASON_LABELS",
+            "vat-form-concordance-reason-",
+            MotifNonCompte::ALL.iter().map(|v| v.as_str()).collect(),
+        ),
+        (
+            "export const CONCORDANCE_STATUS_LABELS",
+            "vat-form-concordance-status-",
+            StatutConcordance::ALL.iter().map(|v| v.as_str()).collect(),
+        ),
+    ]
+}
+
+/// Les écarts de G33 (g) d'une source TypeScript et de catalogues donnés (fonction pure, pour la
+/// sonde négative) : chaque table égale sa liste fermée, dans les deux sens ; chaque suffixe est la
+/// valeur en minuscules, `_` → `-` (règle de nommage écrite une fois) ; chaque clé dérivée est dans
+/// chaque catalogue ; aucune clé de la famille n'est orpheline. Une table illisible est un écart.
+fn ecarts_g33_g(source: &str, catalogues: &[(&str, HashMap<String, String>)]) -> Vec<String> {
+    use std::collections::BTreeSet;
+    let mut ecarts = Vec::new();
+    for (table, prefixe, serveur) in familles_de_la_concordance() {
+        assert!(!serveur.is_empty(), "{table} : liste du serveur vide");
+        let entrees = match cles_et_suffixes(source, table) {
+            Ok(e) => e,
+            Err(e) => {
+                ecarts.push(format!("{table} : {e}"));
+                continue;
+            }
+        };
+        let ecran: BTreeSet<&str> = entrees.iter().map(|(c, _)| c.as_str()).collect();
+        let attendu: BTreeSet<&str> = serveur.iter().copied().collect();
+        if ecran.len() != entrees.len() {
+            ecarts.push(format!("{table} : valeur en double"));
+        }
+        for v in attendu.difference(&ecran) {
+            ecarts.push(format!("{table} : valeur du serveur sans libellé {v}"));
+        }
+        for v in ecran.difference(&attendu) {
+            ecarts.push(format!("{table} : libellé sans valeur du serveur {v}"));
+        }
+        let cles: BTreeSet<String> = serveur
+            .iter()
+            .map(|v| format!("{prefixe}{}", v.to_lowercase().replace('_', "-")))
+            .collect();
+        for (valeur, suffixe) in &entrees {
+            let derive = valeur.to_lowercase().replace('_', "-");
+            if *suffixe != derive {
+                ecarts.push(format!(
+                    "{table} : {valeur} porte le suffixe {suffixe}, attendu {derive}"
+                ));
+            }
+        }
+        for (locale, cat) in catalogues {
+            for cle in &cles {
+                if !cat.contains_key(cle) {
+                    ecarts.push(format!("{locale} : clé {cle} absente"));
+                }
+            }
+            for cle in cat.keys() {
+                if cle.starts_with(prefixe) && !cles.contains(cle) {
+                    ecarts.push(format!("{locale} : clé orpheline {cle}"));
+                }
+            }
+        }
+    }
+    ecarts
+}
+
+/// **G33** (g) — Story 83-3b, AC-12 : les tables `CONCORDANCE_KIND_LABELS`,
+/// `CONCORDANCE_REASON_LABELS` et `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`)
+/// égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL` et `StatutConcordance::ALL`
+/// (formes JSON, `as_str`), dans les deux sens ; les clés `vat-form-concordance-kind-<valeur>`,
+/// `…-reason-<valeur>`, `…-status-<valeur>` (valeur en minuscules, `_` → `-`) sont dans les quatre
+/// catalogues, sans clé orpheline. Assertion positive adossée : tables et listes non vides.
+#[test]
+fn g33_les_tables_de_la_concordance_egalent_les_listes_fermees_du_serveur() {
+    let source = lire(TABLE_DE_LA_CONCORDANCE_TVA);
+    let catalogues: Vec<(&str, HashMap<String, String>)> = ["fr-CH", "de-CH", "it-CH", "en-CH"]
+        .into_iter()
+        .map(|l| (l, catalogue(l)))
+        .collect();
+    for (table, _, _) in familles_de_la_concordance() {
+        let n = cles_et_suffixes(&source, table)
+            .unwrap_or_else(|e| panic!("{TABLE_DE_LA_CONCORDANCE_TVA} : {e}"))
+            .len();
+        assert!(n > 0, "{table} vide");
+    }
+    let ecarts = ecarts_g33_g(&source, &catalogues);
+    assert!(
+        ecarts.is_empty(),
+        "G33 (g) — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G34 — les messages du fichier XML du décompte (Story 83-5b, AC-9)
+// ---------------------------------------------------------------------------
+
+/// **G34** — voir le tableau d'en-tête. Les constatations de la crate sont
+/// **provoquées** (`common/constats_xml.rs`), non recopiées : la garde lit leurs
+/// valeurs rendues. Assertion positive adossée : inventaire clos des codes et
+/// des couples (code, règle), catalogues lus.
+#[test]
+fn g34_les_messages_du_fichier_xml_dans_les_quatre_catalogues() {
+    use kesh_api::services::vat_xml::{
+        CodeKesh, PREFIXE_DES_CLES, cle_de_kesh, cle_de_regle, cle_de_repli_de_la_crate,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let provoquees = constats_xml::constatations_provoquees();
+    assert!(!provoquees.is_empty());
+
+    // (c) Inventaire clos des codes et des couples provoqués.
+    let codes: BTreeSet<usize> = provoquees
+        .iter()
+        .map(|(_, f)| constats_xml::rang(f.code))
+        .collect();
+    for code in constats_xml::TOUS_LES_CODES {
+        let exempte = constats_xml::CODES_EXEMPTES.contains(&code);
+        assert_eq!(
+            codes.contains(&constats_xml::rang(code)),
+            !exempte,
+            "G34 (c) : {code} {} provoqué",
+            if exempte {
+                "ne doit pas être"
+            } else {
+                "doit être"
+            }
+        );
+    }
+    let couples: BTreeSet<(usize, String)> = provoquees
+        .iter()
+        .filter_map(|(_, f)| {
+            constats_xml::regle(f).map(|r| (constats_xml::rang(f.code), r.to_string()))
+        })
+        .collect();
+    let releve: BTreeSet<(usize, String)> = constats_xml::COUPLES_DE_LA_CRATE
+        .iter()
+        .map(|(c, r)| (constats_xml::rang(*c), r.to_string()))
+        .collect();
+    assert_eq!(
+        couples, releve,
+        "G34 (c) : couples (code, règle) provoqués = relevé"
+    );
+    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les valeurs de
+    // `rule` écrites au source de la crate — `.with("rule", "…")` — sont, une à une,
+    // celles du relevé. Une règle ajoutée à la crate rougit ici, sans qu'aucun
+    // côté de l'égalité ci-dessus ne l'ait vue.
+    let mut du_source: BTreeSet<String> = BTreeSet::new();
+    let motif = regex::Regex::new(r#"\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#).unwrap();
+    let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kesh-vat/src");
+    for entree in std::fs::read_dir(&dossier).expect("sources de kesh-vat") {
+        let chemin = entree.unwrap().path();
+        if chemin.extension().is_some_and(|e| e == "rs") {
+            let source = std::fs::read_to_string(&chemin).unwrap();
+            du_source.extend(motif.captures_iter(&source).map(|c| c[1].to_string()));
+        }
+    }
+    let regles_du_releve: BTreeSet<String> = constats_xml::COUPLES_DE_LA_CRATE
+        .iter()
+        .map(|(_, r)| (*r).to_string())
+        .collect();
+    assert!(!du_source.is_empty(), "G34 (c) : montage, aucune règle lue");
+    assert_eq!(
+        du_source, regles_du_releve,
+        "G34 (c) : règles du source de la crate = relevé"
+    );
+
+    // Les valeurs communes de chaque code, sur toutes ses constatations provoquées.
+    let mut communes: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+    for (_, f) in &provoquees {
+        let noms: BTreeSet<String> = f.params.iter().map(|(n, _)| (*n).to_string()).collect();
+        communes
+            .entry(constats_xml::rang(f.code))
+            .and_modify(|c| *c = c.intersection(&noms).cloned().collect())
+            .or_insert(noms);
+    }
+
+    // Les clés attendues : repli de chaque code de la crate, règles relevées, Kesh.
+    let mut attendues: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for code in constats_xml::TOUS_LES_CODES {
+        let admises = communes
+            .get(&constats_xml::rang(code))
+            .cloned()
+            .unwrap_or_default();
+        attendues.insert(cle_de_repli_de_la_crate(code).to_string(), admises);
+    }
+    for (_, f) in &provoquees {
+        if let Some(r) = constats_xml::regle(f) {
+            let noms: BTreeSet<String> = f.params.iter().map(|(n, _)| (*n).to_string()).collect();
+            let cle = cle_de_regle(cle_de_repli_de_la_crate(f.code), r);
+            attendues
+                .entry(cle)
+                .and_modify(|a| *a = a.intersection(&noms).cloned().collect())
+                .or_insert(noms);
+        }
+    }
+    for code in CodeKesh::ALL {
+        attendues.insert(
+            cle_de_kesh(code),
+            code.params().iter().map(|p| (*p).to_string()).collect(),
+        );
+    }
+    assert_eq!(
+        attendues.len(),
+        constats_xml::TOUS_LES_CODES.len()
+            + constats_xml::COUPLES_DE_LA_CRATE.len()
+            + CodeKesh::ALL.len(),
+        "G34 : clés distinctes"
+    );
+    let sans_variable = [
+        "error-vat-xml-submission-type-not-served",
+        "error-vat-xml-form-not-fileable",
+        "error-vat-xml-rejected",
+        "vat-xml-filename-corrective",
+    ];
+
+    let mut ecarts = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        // (a) et (b)
+        for (cle, admises) in &attendues {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) => {
+                    for var in variables_fluent(v) {
+                        if !admises.contains(&var) {
+                            ecarts.push(format!(
+                                "{locale} : {cle} emploie ${var}, absente des valeurs {admises:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // (d)
+        for cle in cat.keys() {
+            if cle.starts_with(PREFIXE_DES_CLES) && !attendues.contains_key(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+        }
+        // (e)
+        for cle in sans_variable {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) if !variables_fluent(v).is_empty() => {
+                    ecarts.push(format!("{locale} : {cle} porte une variable"))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G34 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Sonde négative de G33 (g) : une valeur retirée de la table, une valeur inventée, un suffixe
+/// faux, une clé absente d'un catalogue et une clé orpheline rougissent chacun.
+#[test]
+fn g33_g_sonde_negative() {
+    let source = lire(TABLE_DE_LA_CONCORDANCE_TVA);
+    let cat = || vec![("fr-CH", catalogue("fr-CH"))];
+    assert!(ecarts_g33_g(&source, &cat()).is_empty());
+
+    let sans_un_genre: String = source
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("TAX_LINE_ON_OTHER_SIDE:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        ecarts_g33_g(&sans_un_genre, &cat())
+            .iter()
+            .any(|e| e.contains("sans libellé TAX_LINE_ON_OTHER_SIDE"))
+    );
+    let invente = source.replacen(
+        "\tbase_role: [",
+        "\tnew_reason: ['new-reason', 'x'],\n\tbase_role: [",
+        1,
+    );
+    assert!(
+        ecarts_g33_g(&invente, &cat())
+            .iter()
+            .any(|e| e.contains("sans valeur du serveur new_reason"))
+    );
+    let suffixe_faux = source.replacen("['balanced',", "['equilibre',", 1);
+    assert!(
+        ecarts_g33_g(&suffixe_faux, &cat())
+            .iter()
+            .any(|e| e.contains("suffixe equilibre"))
+    );
+    let mut ampute = catalogue("fr-CH");
+    ampute.remove("vat-form-concordance-status-balanced");
+    ampute.insert("vat-form-concordance-kind-orpheline".into(), "x".into());
+    let e = ecarts_g33_g(&source, &[("fr-CH", ampute)]);
+    assert!(
+        e.iter()
+            .any(|x| x.contains("clé vat-form-concordance-status-balanced absente"))
+    );
+    assert!(
+        e.iter()
+            .any(|x| x.contains("orpheline vat-form-concordance-kind-orpheline"))
+    );
+}
+
+/// G34 — témoin : une clé dont la variable n'est pas une valeur de la
+/// constatation est vue (la garde n'est pas vraie par construction).
+#[test]
+fn g34_temoin_une_variable_hors_des_valeurs_est_vue() {
+    assert_eq!(
+        variables_fluent("Taux de { $rate } % ({ $inconnue })"),
+        vec!["inconnue".to_string(), "rate".to_string()]
+    );
+    let provoquees = constats_xml::constatations_provoquees();
+    let taux = provoquees
+        .iter()
+        .find(|(_, f)| f.code == kesh_vat::FindingCode::Tva0007)
+        .expect("TVA-0007 provoqué");
+    assert!(taux.1.params.iter().any(|(n, _)| *n == "rate"));
+    assert!(!taux.1.params.iter().any(|(n, _)| *n == "inconnue"));
 }

@@ -278,6 +278,14 @@ pub mod jour;
 /// Fixer l'horloge d'un état de test (Story 35-5a).
 pub mod horloge;
 
+/// Le montage des tests par HTTP du décompte de la TVA (Story 83-3a, extrait de
+/// `vat_form_e2e.rs`).
+pub mod tva;
+
+/// Le fichier XML du décompte : requêtes, lecture du XML, scénarios (Story
+/// 83-5b).
+pub mod xml_tva;
+
 /// La capture générique de `tracing`, tous niveaux et toutes cibles (Story
 /// 32-6a, AC-a14).
 pub mod capture_trace;

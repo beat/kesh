@@ -1983,6 +1983,7 @@ dependencies = [
  "percent-encoding",
  "printpdf",
  "proc-macro2",
+ "quick-xml",
  "quote",
  "regex",
  "reqwest",

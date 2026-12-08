@@ -1074,6 +1074,28 @@ pub enum AppError {
         count: u32,
     },
 
+    /// Story 83-5b (C-5b-4) — le type de dépôt 3 (concordance annuelle, un
+    /// delta contre les décomptes déposés) n'est pas servi avant l'Epic 84 :
+    /// `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`, `details: { submissionType,
+    /// reason: "needs_filed_returns" }`.
+    #[error("Type de dépôt {submission_type} non servi")]
+    VatXmlSubmissionTypeNotServed { submission_type: u8 },
+
+    /// Story 83-5b (AC-3) — le formulaire porte au moins un avertissement
+    /// bloquant : `409 VAT_XML_FORM_NOT_FILEABLE`, `details: { warnings: [{
+    /// code, title, lineId, count }] }` (une entrée par code).
+    #[error("Formulaire de TVA non déposable")]
+    VatXmlFormNotFileable { warnings: Vec<serde_json::Value> },
+
+    /// Story 83-5b (AC-5) — refus de la conversion du formulaire ou de la crate
+    /// `kesh-vat`, tous réunis : `422 VAT_XML_REJECTED`, `details: { errors:
+    /// [{ code, message, params }], warnings: [...] }`.
+    #[error("Fichier XML de la TVA refusé")]
+    VatXmlRejected {
+        errors: Vec<crate::services::vat_xml::ConstatRendu>,
+        warnings: Vec<crate::services::vat_xml::ConstatRendu>,
+    },
+
     /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
     /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
     /// (mode « contre-prestations reçues ») → `400
@@ -4991,6 +5013,37 @@ impl IntoResponse for AppError {
                     "periodicity": periodicity,
                     "count": count,
                 }),
+            ),
+            // ----- Story 83-5b — le fichier XML du décompte -----
+            AppError::VatXmlSubmissionTypeNotServed { submission_type } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_XML_SUBMISSION_TYPE_NOT_SERVED",
+                t(
+                    "error-vat-xml-submission-type-not-served",
+                    "Le décompte de concordance annuelle (type 3) n’est pas encore produit : il exige les décomptes déposés.",
+                ),
+                serde_json::json!({
+                    "submissionType": submission_type,
+                    "reason": "needs_filed_returns",
+                }),
+            ),
+            AppError::VatXmlFormNotFileable { warnings } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_XML_FORM_NOT_FILEABLE",
+                t(
+                    "error-vat-xml-form-not-fileable",
+                    "Le formulaire laisse des lignes non comptées : corrigez-les (détail à l’écran du décompte) avant de produire le fichier XML.",
+                ),
+                serde_json::json!({ "warnings": warnings }),
+            ),
+            AppError::VatXmlRejected { errors, warnings } => coded_response(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VAT_XML_REJECTED",
+                t(
+                    "error-vat-xml-rejected",
+                    "Le fichier XML ne peut pas être produit : l’AFC le refuserait pour les raisons listées.",
+                ),
+                serde_json::json!({ "errors": errors, "warnings": warnings }),
             ),
             // ----- Story tva1-4a — la ligne codée -----
             AppError::VatRoleDeferredNotSupported { line } => coded_response(

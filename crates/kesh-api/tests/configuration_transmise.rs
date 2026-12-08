@@ -1172,13 +1172,28 @@ fn jetons_kesh(texte: &str) -> Vec<(String, bool)> {
     out
 }
 
+/// Story 83-5b — les codes de constatation du fichier XML de la TVA qui portent le
+/// préfixe `KESH_` (refus de la conversion : `KESH_AMOUNT_NOT_IN_CENTS`…). Ce ne
+/// sont pas des variables d'environnement ; la liste est **lue du code**
+/// (`CodeKesh::ALL`), jamais recopiée, si bien qu'un code ajouté y entre seul.
+fn codes_de_constatation_kesh() -> Vec<&'static str> {
+    kesh_api::services::vat_xml::CodeKesh::ALL
+        .iter()
+        .map(|c| c.as_str())
+        .filter(|c| c.starts_with("KESH_"))
+        .collect()
+}
+
 fn controle_fantomes(corpus: &[(String, String)], lues: &BTreeSet<&str>) -> Vec<String> {
     let familles = noms_familles();
+    let codes = codes_de_constatation_kesh();
+    assert_eq!(codes.len(), 3, "montage : trois codes KESH_ du fichier XML");
     let connues: BTreeSet<&str> = lues
         .iter()
         .copied()
         .chain(HOTE.iter().copied())
         .chain(VARIABLES_DE_TEST.iter().copied())
+        .chain(codes)
         .chain(familles.iter().map(String::as_str))
         .collect();
     let mut erreurs = BTreeSet::new();

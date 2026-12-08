@@ -1453,11 +1453,23 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-periods/{year}/{period}/form",
             get(routes::vat_periods::get_vat_period_form),
         )
+        // Story 83-3a : la concordance de la TVA d'une période (tout rôle, clés
+        // d'API comprises ; lecture seule, aucun outil MCP).
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/concordance",
+            get(routes::vat_periods::get_vat_period_concordance),
+        )
         // Story 83-2a : les exports du formulaire (PDF dans la langue de la
         // comptabilité, CSV des lignes comptées) ; tout rôle, clés d'API comprises.
         .route(
             "/api/v1/vat-periods/{year}/{period}/form/export",
             get(routes::vat_periods::export_vat_period_form),
+        )
+        // Story 83-5b : le décompte au format XML du portail de l'AFC (eCH-0217) ;
+        // tout rôle, clés d'API comprises, aucun outil MCP ; trace `report.exported`.
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/xml",
+            get(routes::vat_periods::export_vat_xml),
         )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.

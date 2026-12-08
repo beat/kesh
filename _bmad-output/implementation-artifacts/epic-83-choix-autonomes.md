@@ -485,6 +485,22 @@ Les entrées ci-dessous figurent dans les fiches et n'étaient pas au registre ;
   s'ouvre en issue.
 - **C-3b-8** (83-3b, validation P2) — Table des écarts = composant de la section, fichiers propres
   (`vat-concordance-labels.ts`, `.types.ts`, `.api.ts`) ; `VatFormLinesTable` non réemployé.
+- **C-3b-9** (83-3b, développement) — Pluriel de « N écarts » : la clé du statut `discrepancies`
+  (`vat-form-concordance-status-discrepancies`, `{ $count }`) porte le pluriel, le singulier une clé hors de la famille
+  gardée par G33 (g) (`vat-form-concordance-discrepancies-one`), choisie dans `concordanceStatusLabel` (règle du dépôt :
+  deux clés, aucun sélecteur Fluent côté écran). Alternative : `…-status-discrepancies-one` (orpheline pour G33 (g)).
+  Réversible.
+- **C-3b-10** (83-3b, développement, reprise croisée Q-4a-1) — Le message détaillé de `VAT_FORM_RATE_OF_OTHER_PERIOD`
+  (`vat-form-rate-of-other-period-detail`, `{ $expected }`, `{ $found }`) ne répète ni la date ni la catégorie, déjà
+  écrites à l'entrée de 83-2b. Réversible.
+- **C-3b-11** (83-3b, développement) — PDF de la part non déductible : l'en-tête d'une entrée se compose dans
+  `kesh-report` (« code — taux — part déductible du code : n % ») depuis des libellés sans variable ; un attendu sans
+  taux s'imprime « libellé : taux inconnu à la date », sans colonne de montant (la mention n'a pas à tenir dans la
+  colonne des montants). Alternative : clé Fluent à variables par entrée. Réversible.
+- **C-3b-12** (83-3b, développement) — Avis des comptes désignés : huit clés (deux côtés × rôle présent ou absent ×
+  avec ou sans numéros) ; la phrase est sans numéro dès qu'un des deux identifiants ne se résout pas. Réversible.
+- **C-3b-13** (83-3b, développement) — AC-6 sans lien : l'écran de recodage de l'Epic 82 n'est pas dans la branche
+  (`epic/tva-3-xml`) ; à relire à l'intégration des Epics 81 à 83. Réversible.
 
 **83-4a (corrections et impôt préalable, serveur)**
 - **C-4-13** (83-4a, validation P1) — Part déductible = celle du code aujourd'hui (`deductible_pct`), aucune
@@ -660,6 +676,94 @@ inutilisés).*
   diminution (bruit sur une écriture juste) ; reconnaître la contre-passation par le libellé ou par
   `lettering_origin = 'reversal'` (fragile, ou propre au lettrage). Réversible (un code de la liste fermée, sans effet
   sur les chiffres ni le XML).
+- **C-3a-11** (développement de 83-3a) — Le service de la concordance vit dans un **fichier neuf**
+  `services/concordance_tva.rs` (non à côté du formulaire dans `services/formulaire_tva.rs`) : les gardes de source de la
+  concordance (documents, noms de codes, un seul instantané) lisent un fichier qui ne porte qu'elle. La garde de comptage
+  `ac10_vi` passe de 17 à 18 fichiers. Le service ne résout pas la société par une lecture (la société est celle du
+  contexte, comme le formulaire) : la seule lecture du pool est l'ouverture du `ReadSnapshot`. Le service tracé prend
+  l'usage `Affichage` en type concret (pas d'export). Réversible.
+- **C-3a-12** (développement de 83-3a) — Une cinquième variante d'`InvariantConcordance`, `LigneInclassable { line_id }`,
+  porte le cas (4) de l'AC-4 (ligne dont le mouvement diffère de l'effet, ni sans code, ni non comptée, ni de l'autre
+  côté, ni hors compte de TVA) et la ligne `tax` suisse sans contribution ni avertissement bloquant (AC-5) ; les quatre
+  variantes de l'AC-2 ne nomment pas ces cas. Alternative : les ranger sous `ResiduNonNul` (faux : aucun résidu).
+  Réversible.
+- **C-3a-13** (développement de 83-3a) — La comparaison base × taux de la concordance groupe les lignes par (écriture,
+  groupe, **code**) et non par (écriture, groupe) seul (patron C-4a-13) : un groupe aux codes mêlés (refusé par la
+  saisie, rang 9 ; possible par SQL ou contre-passation d'un état ancien) se compare code par code, chacun à son taux,
+  au lieu d'être comparé au taux d'un seul code. Réversible.
+- **C-3a-14** (développement de 83-3a) — Le côté où tombe une contribution d'impôt se lit en appliquant
+  `effet_sur_les_totaux` à la contribution **ramenée à un montant unité** : le côté reste défini pour un montant nul et
+  aucun numéro de chiffre n'est relu. Réversible.
+- **C-3a-15** (développement de 83-3a) — Le montage commun des tests par HTTP du décompte (`Ctx`, `setup`, `setup_a` à
+  horloge arrêtée, `inscrire`, `code`, `saisir`, `poser_sql`, `get`, `envoyer`, traces…) est extrait de
+  `vat_form_e2e.rs` vers `tests/common/tva.rs` (AC-12) ; `vat_form_export_e2e.rs`, qui en recopie une partie (issue
+  proposée par 83-4a), n'est pas touché ici. Réversible.
+- **C-3a-16** (développement de 83-3a) — Dans `vat_concordance_e2e.rs`, la TVA d'un code d'achat au crédit de la TVA due
+  (`TAX_LINE_ON_OTHER_SIDE`) est posée par SQL direct et non saisie par l'API, pour ne pas dépendre de l'ordre des refus
+  de fond de la saisie ; l'état est celui qu'admet le rang 6. Réversible.
+
+- **C-2b-1** (développement de 83-2b) — Les deux clés d'écran du bloc des avertissements s'écrivent
+  `vat-form-warnings-no-line` et `vat-form-warnings-show-uncounted` (pluriel, comme `vat-form-warnings-count` de 83-2a)
+  et non `vat-form-warning-…` comme les nommait la fiche : la famille `vat-form-warning-` est celle des **titres**,
+  et G33 (d) refuse toute clé de ce préfixe qui n'est pas le titre d'un code (`cle_du_titre_d_avertissement`) ; un code
+  futur `VAT_FORM_NO_LINE` y entrerait aussi en collision. Alternative : une exception nommée dans G33 (d). Sans effet
+  sur le comportement. Réversible.
+- **C-2b-2** (développement de 83-2b) — Période par défaut (AC-3, C-2-9) : « la plus récente des périodes disponibles
+  (provisoire) » se lit **la plus récente déjà commencée** au jour de Zurich. Une période future est provisoire et
+  disponible (inscription ouverte) ; la lire à la lettre choisirait le dernier trimestre de l'année, encore à venir.
+  Même règle dans la période par défaut d'une année et dans le calcul de l'E2E. Alternative : la lettre (trimestre
+  futur). Réversible.
+- **C-2b-3** (développement de 83-2b) — Une période d'adresse absente de la liste de son année, ou rendue
+  `404 VAT_PERIOD_NOT_FOUND`, se normalise vers la période par défaut **de cette année** (règle de l'AC-3 restreinte à
+  elle, comme au changement d'année) et non par la recherche sur toutes les années : l'année est valide et choisie.
+  Alternative : relancer la recherche globale. Réversible.
+- **C-2b-4** (développement de 83-2b) — Clés ajoutées à la liste de l'AC-12, faute de texte existant :
+  `vat-form-detail-close` (bouton *Fermer le détail*), `vat-form-no-year-link` (texte du lien vers *Paramètres → TVA*)
+  et `vat-form-column-note` (colonne de la mention des lignes non comptées) ; la colonne du libellé d'un chiffre réemploie
+  `vat-form-column-description`. Sans effet sur le comportement. Réversible.
+- **C-2b-5** (développement de 83-2b) — Sur une ligne 3xx/38x, le bouton du détail est le montant de l'**impôt** (nom
+  accessible : chiffre, libellé, taux) ; la base reste un texte. Un seul bouton par ligne. Alternative : la base, ou les
+  deux. Réversible.
+- **C-2b-6** (développement de 83-2b) — L'E2E règle l'année TDFN sur l'année **suivante** (permis par l'AC-14) : l'année
+  antérieure ne serait pas couverte par l'inscription de la recette (ouverte au 1er janvier de l'année précédente), et
+  son motif serait `not_registered` au lieu de `method_not_served`. Réversible.
+- **C-2b-7** (développement de 83-2b) — Les listes de périodes sont gardées par l'écran pour sa durée de vie (leur
+  lecture n'écrit aucune trace) ; le formulaire ne l'est jamais (C-2-35). Les en-têtes (méthode, périodicité, mode,
+  jours inscrits) se lisent de la liste, qui porte les mêmes valeurs que le formulaire, si bien qu'une période
+  indisponible a aussi son en-tête. Réversible.
+- **C-2b-8** (développement de 83-2b) — Fermer le détail **pousse** une entrée d'historique, comme l'ouvrir (Retour
+  rouvre le détail fermé). Alternative : remplacer l'entrée. Réversible.
+- **C-2b-9** (développement de 83-2b) — La rangée des exports se montre pour toute période choisie, boutons désactivés
+  tant que le formulaire n'est pas affiché (chargement, période indisponible, erreur) ; le repère `<!-- 83-5b : bouton
+  XML -->` y est posé. `VatFormScreen` reçoit `isAdmin` (lu de la session par la page) et `today` (jour de Zurich par
+  défaut, donné par les tests). Réversible.
+- **C-5b-23** (développement de 83-5b) — `XmlTva` porte les **éléments** du nom du fichier (bornes assujetties, provisoire,
+  rectificatif, nom et langue de la société) ; le handler compose le nom par la fonction unique de 83-2a
+  (`nom_du_fichier_aux_bornes` puis `build_filename`), la couche de services ne dépendant d'aucun module `routes`.
+  Alternative : composer le nom dans le service (dépendance services → routes). Réversible.
+- **C-5b-24** (développement de 83-5b) — La société se lit par `rapports::identite_societe` (nom et langue de la
+  comptabilité, la même lecture que l'export PDF) plutôt que `companies::find_by_id`. Réversible.
+- **C-5b-25** (développement de 83-5b, mécanisme de C-5b-22) — `BornesDuFichier.suffixe: Option<String>` devient
+  `suffixes: Vec<String>` (chacun slugifié à part, dans l'ordre) ; les noms du PDF et du CSV ne changent pas (tests de
+  83-2a inchangés et verts). Réversible.
+- **C-5b-26** (développement de 83-5b) — Encodage de l'en-tête `Kesh-Vat-Xml-Report` : pourcent-encodage UTF-8 des seuls
+  caractères de contrôle, de l'espace, de `%` et de tout octet non ASCII ; la ponctuation du JSON reste telle quelle
+  (ASCII visible, admis dans un en-tête). Motif mesuré : avec l'ensemble d'`encodeURI` (guillemets et accolades encodés),
+  le pire cas de l'AC-4 dépassait 3 072 octets et perdait ses messages. Décodé par `decodeURIComponent`. Réversible.
+- **C-5b-27** (développement de 83-5b) — Les constatations de la crate sont provoquées dans `tests/common/constats_xml.rs`
+  (appels directs à `generate`), lu par la garde G34 de `textes_coherents.rs` (qui en a besoin pour comparer variables
+  et valeurs), et non dans le module de test de `vat_xml.rs` comme l'écrit l'AC-9 : une seule écriture des
+  provocations. Réversible.
+- **C-5b-28** (développement de 83-5b) — L'écran passe par un composant `VatFormXmlExport.svelte` monté au repère
+  `<!-- 83-5b : bouton XML -->` dans un `{#key}` sur (année, période) ; `VatFormScreen.svelte` ne reçoit que ce montage
+  et une ligne d'import (hors repère, inévitable). Ses tests Vitest vivent dans `VatFormXmlExport.test.ts` et
+  `vat-xml.api.test.ts`, deux cas d'intégration dans `VatFormScreen.test.ts`. Réversible.
+- **C-5b-29** (développement de 83-5b) — `CodeKesh::params` est la seule écriture des noms de valeurs d'une constatation
+  de Kesh (constructeurs et garde G34). Clé neuve `vat-form-xml-warning-generic` pour un message omis par la borne de
+  l'en-tête (C-5b-20). Réversible.
+- **C-5b-30** (développement de 83-5b, reprise L6) — Scénario « exportation négative » (220 et 200 négatifs) ajouté aux
+  scénarios de l'AC-11 (onze), validé contre le XSD comme les autres. Le numéro TVA de la fixture de `services_motif.rs`
+  devient un UID fictif valide (`CHE100000012`) : la ligne 24 (XML) l'exige. Réversible.
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 

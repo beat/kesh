@@ -1027,6 +1027,34 @@ pub async fn formulaire_tva_rapport<U: Usage>(
     Ok(Rapport::nouveau(contenu, details, acces, usage))
 }
 
+/// Story 83-3a (AC-10) — la concordance de la TVA d'une période, **tracée** :
+/// affichage seul (la concordance n'a pas d'export), trace `report.generated`,
+/// `report_type` `vat-concordance`, bornes calendaires de la période.
+///
+/// Exige `EXIGENCES_FORMULAIRE_TVA.affichage`, puis lit et calcule par
+/// [`concordance_tva`](crate::services::concordance_tva::concordance_tva) (un
+/// seul instantané de lecture). `year` est déjà contrôlée par le handler ;
+/// `period` est le segment brut du chemin.
+pub async fn concordance_tva_rapport(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    year: i32,
+    period: &str,
+    usage: Affichage,
+) -> Result<Rapport<kesh_core::accounting::vat_concordance::ConcordanceTva, Affichage>, AppError> {
+    acces.exiger(EXIGENCES_FORMULAIRE_TVA.pour(&usage))?;
+    let contenu =
+        crate::services::concordance_tva::concordance_tva(acces, lecture, year, period).await?;
+    let details = DetailsTrace::PeriodeTva {
+        report_type: "vat-concordance",
+        year: contenu.period.year,
+        period: contenu.period.number,
+        period_start: contenu.period.calendar_from,
+        period_end: contenu.period.calendar_till,
+    };
+    Ok(Rapport::nouveau(contenu, details, acces, usage))
+}
+
 /// Le grand livre — deux régimes : l'affichage lit `offset` et borne `limit`
 /// (défaut et plafond `MAX_LEDGER_LIMIT`) ; l'export rend le livre **entier**
 /// (`offset` 0, aucune borne, `focus_entry_id` ignoré) : un export tronqué
@@ -1734,5 +1762,66 @@ async fn emit_vat_period_report_export_audit(
     .await;
     if let Err(e) = result {
         tracing::warn!(error = ?e, user_id = auteur.user_id, report_type, format, year, period, "audit insert failed (report.exported vat period) — non-blocking");
+    }
+}
+
+/// Story 83-5b (C-5b-15) — ce que la trace d'un fichier XML du décompte ajoute
+/// aux clés de l'export du formulaire : le type de dépôt, l'arrondi et le 500
+/// du fichier. Bornes **calendaires** de la période (`period_start`,
+/// `period_end`), au même sens que l'affichage et les exports PDF et CSV.
+#[derive(Debug, Clone)]
+pub struct DetailsExportXml {
+    pub year: i32,
+    pub period: u32,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub submission_type: u8,
+    pub rounding: &'static str,
+    pub payable_tax: String,
+}
+
+/// Story 83-5b (C-5b-16) — audit best-effort `report.exported` d'un fichier XML
+/// du décompte de la TVA (`report_type` `vat-form`, `format` `xml`), appelé par
+/// le service XML **après** une génération réussie : la trace suit le rendu,
+/// comme [`Rapport::exporter`]. `FormatExport` n'est pas étendu (il reste
+/// `Pdf | Csv`). L'auteur est celui du contexte (une clé d'API écrit
+/// `actor_type = 'api_key'`).
+pub async fn tracer_export_xml_tva(trace: &Trace, acces: &ContexteAcces, d: DetailsExportXml) {
+    let auteur = Auteur::de(acces);
+    let mut details = details_periode_tva(
+        "vat-form",
+        Some("xml"),
+        d.year,
+        d.period,
+        d.period_start,
+        d.period_end,
+    );
+    details["submission_type"] = serde_json::json!(d.submission_type);
+    details["rounding"] = serde_json::json!(d.rounding);
+    details["payable_tax"] = serde_json::json!(d.payable_tax);
+    let result = async {
+        let mut tx = trace
+            .pool()
+            .begin()
+            .await
+            .map_err(kesh_db::errors::map_db_error)?;
+        kesh_db::repositories::audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::for_actor(
+                auteur.user_id,
+                auteur.cle_api(),
+                "report.exported",
+                "report",
+                AUDIT_ENTITY_ID_NONE,
+                Some(auteur.detail(details)),
+            ),
+        )
+        .await?;
+        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
+        Ok::<(), kesh_db::errors::DbError>(())
+    }
+    .await;
+    if let Err(e) = result {
+        tracing::warn!(error = ?e, user_id = auteur.user_id, year = d.year, period = d.period, "audit insert failed (report.exported vat xml) — non-blocking");
     }
 }

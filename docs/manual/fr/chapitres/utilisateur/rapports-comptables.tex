@@ -520,65 +520,79 @@ Un écart déjà enregistré n'exige pas de nouveau un motif : seuls les avertis
 
 \subsection{Décompte TVA}\label{sec:decompte-tva}
 
-\emph{Mensuel} → \emph{Rapports} → \emph{TVA}. Produit le décompte de la TVA pour la période sélectionnée. L'assujettissement, la méthode et la périodicité de chaque année se règlent dans \emph{Paramètres} → \emph{TVA} (\S\ref{sec:parametres-tva}). La TVA due est calculée \textbf{à partir des factures} validées de la période --- et non du grand livre ---, la TVA récupérable à partir du compte d'impôt préalable.
+\emph{Mensuel} → \emph{Décompte TVA}. L'écran montre, pour l'année et la période que vous choisissez, le \textbf{formulaire de décompte de l'AFC} (méthode effective) rempli depuis vos livres, et, pour chaque chiffre, les lignes du grand livre qui le font. Il est ouvert à tous les rôles. L'assujettissement, la méthode et la périodicité de chaque année se règlent dans \emph{Paramètres} → \emph{TVA} (\S\ref{sec:parametres-tva}).
 
+\paragraph{Ce que le décompte lit.} Les \textbf{lignes codées} du grand livre --- celles qui portent un code TVA (\S\ref{sec:codes-tva}) --- datées dans la période et dans les jours couverts par une inscription. Chaque ligne apporte sa base et son impôt aux chiffres de son code ; aucun montant n'est repris des factures. Une facture validée dont l'écriture n'est pas codée ne compte donc à \textbf{aucun} chiffre : c'est le code de la ligne qui la fait entrer au décompte. Les lignes d'un code d'une TVA étrangère n'entrent pas au décompte suisse ; un avertissement non bloquant les signale.
+
+\paragraph{Choisir la période.} Deux listes, \emph{Année} (les années réglées) et \emph{Période} (celles de la périodicité de l'année : mois, trimestre, semestre ou année). À l'ouverture, Kesh choisit la dernière période \textbf{terminée} de l'année la plus récente qui en a une ; à défaut, la période en cours, et, si aucune période n'est servie, la dernière période commencée, avec le motif pour lequel elle ne l'est pas. L'année et la période s'écrivent dans l'adresse de la page : la touche Retour du navigateur revient à la période précédente, et une adresse copiée rouvre le même décompte. Une période \textbf{en cours} est marquée « provisoire » par un bandeau et dans son titre : ses chiffres changent tant que la période n'est pas terminée.
+
+\paragraph{Les périodes indisponibles.} Une période dont Kesh ne produit pas le décompte reste dans la liste, grisée, avec son motif ; choisie, elle affiche ce motif à la place du formulaire. Les motifs sont : l'année n'est pas réglée ; aucun jour de la période n'est couvert par une inscription au registre ; la méthode de l'année est la TDFN ou le taux forfaitaire ; l'année se décompte selon les contre-prestations reçues. Pour les deux derniers, Kesh ne produit \textbf{pas encore} le décompte. Sans aucune année réglée, l'écran le dit et renvoie l'administrateur à \emph{Paramètres} → \emph{TVA}.
+
+\keshscreenshot{tva-decompte-formulaire-periode-close.png}{Décompte TVA d'un trimestre terminé : chiffre d'affaires, calcul de l'impôt par taux, impôt préalable et montant à payer.}
+
+\paragraph{Le formulaire.} Trois sections, comme le formulaire de l'AFC et le PDF : \emph{I.~Chiffre d'affaires} (chiffres 200 à 299), \emph{II.~Calcul de l'impôt} (les prestations imposables par chiffre et par taux, les acquisitions, le total de l'impôt dû au 399, l'impôt préalable et ses corrections, son total au 479, puis le \textbf{montant à payer} au 500 ou l'\textbf{avoir} au 510 --- et, si l'arrondi aux 5~centimes est réglé, le solde arrondi), \emph{III.~Autres flux de fonds} (900 et 910). En tête, la méthode, la périodicité, le mode, et les jours inscrits quand ils ne couvrent qu'une partie de la période. Un chiffre d'acquisition qui réunit plusieurs taux garde une ligne par taux ; le portail de l'AFC n'en reçoit qu'une, qui figure au PDF et au XML.
+
+\textbf{TVA due} : la TVA facturée sur les ventes, lue sur leurs lignes de TVA codées et rangée par chiffre et par taux (8.1\%, 3.8\%, 2.6\% ; une vente à 0\% n'a pas de ligne de TVA). L'\textbf{impôt préalable} se lit de même sur les lignes de TVA des achats, au 400 ou au 405 selon le code.
+
+\paragraph{Le détail d'un chiffre.} Chaque chiffre qui n'est pas un total est un bouton, même à zéro (le détail est alors vide) ; sur une ligne par taux (3xx, 38x), c'est l'\emph{impôt} qui est le bouton. Il ouvre, sous le formulaire, la liste des lignes qui font ce chiffre --- date, numéro d'écriture, journal, compte, code TVA, rôle (base ou TVA), débit, crédit, base déclarée, libellé --- et leur \textbf{contribution}. Pour une ligne par taux, la contribution se lit en deux colonnes, base et impôt ; le pied du détail en donne la somme, égale au chiffre. Le numéro d'écriture ouvre l'écriture, la ligne surlignée ; Retour ramène au même détail. Les totaux (289, 299, 399, 479, 500, 510) ne sont pas des boutons.
+
+\keshscreenshot{tva-decompte-detail-chiffre-3xx.png}{Détail d'une ligne de prestations imposables : lignes de base et de TVA, contributions et totaux.}
+
+\paragraph{Avertissements et lignes non comptées.} Un bloc en tête du formulaire réunit les avertissements, un par sorte, avec leur nombre et, selon l'avertissement, la date, la catégorie et, quand une ligne est visée, le lien vers son écriture (la ligne étrangère n'en a pas, voir ci-dessous). Un avertissement \textbf{bloquant} laisse une ligne hors du décompte (chiffre non résolu, taux absent à la date, TVA sur un code sans impôt, ligne d'un jour non inscrit) : le décompte est alors à corriger avant le dépôt, et le lien « voir les lignes non comptées » ouvre la section du même nom. Un avertissement non bloquant (base déclarée non comptée, part non déductible non scindée, correction négative, taux d'une autre période) laisse la ligne comptée et vous invite à la vérifier. L'avertissement de la \textbf{ligne étrangère} est d'une autre sorte : la ligne d'une TVA étrangère est écartée du décompte suisse, elle n'est pas une ligne du formulaire, et l'avertissement n'a donc pas de lien vers elle. La section \emph{Lignes codées non comptées}, repliée par défaut, liste toute ligne codée qui n'apporte rien au formulaire, avec l'avertissement qui la nomme --- ou, s'il n'y en a pas, la mention qu'elle ne se déclare pas : base d'un achat ou d'une correction (l'impôt préalable se lit sur sa ligne de TVA), ou ligne datée hors des jours d'inscription. Une période sans aucune ligne codée affiche le formulaire à zéro, avec une phrase qui le dit.
+
+\keshscreenshot{tva-decompte-avertissement-bloquant-et-lignes-non-comptees.png}{Un avertissement bloquant en tête, et la ligne qu'il vise dans les lignes non comptées.}
+
+\paragraph{Corrections de l'impôt préalable.} Les chiffres 410 (dégrèvement ultérieur), 415 (corrections de l'impôt préalable, double affectation par exemple) et 420 (réductions de la déduction, subventions par exemple) se remplissent par des écritures codées aux codes de correction (\texttt{DEGR}, \texttt{COR}, \texttt{CORRED}, \texttt{REDDED}). Le \textbf{motif} d'une correction est le \textbf{libellé de son écriture} : écrivez-le comme vous le justifieriez, par exemple « Part privée du véhicule, art.~31 LTVA » pour la part privée d'un véhicule d'entreprise, dont la TVA se reprend au 415 (ligne de TVA au crédit du compte d'impôt préalable, au code \texttt{COR}, contrepartie sans code). Le détail d'un chiffre de correction montre, au-dessus de ses lignes, un tableau \emph{Corrections de l'impôt préalable} : une ligne par écriture et par code, avec la date, le numéro d'écriture (un lien), le code, le motif en entier et le montant, et un total égal au chiffre. Le PDF imprime les mêmes corrections, chiffre par chiffre, après les chiffres du formulaire. Kesh ne \textbf{calcule} pas les corrections : il additionne celles que vous saisissez. Un chiffre de correction négatif pour la période est signalé par un avertissement non bloquant, avec le chiffre et son libellé.
+
+\paragraph{Part non déductible.} Un code d'achat partiellement déductible (part déductible inférieure à 100\%) attend que la part non déductible de la TVA soit portée à la charge, sans code, par la saisie scindée (\S\ref{sec:code-tva-lignes}). La section \emph{Part non déductible (information)}, sous le calcul de l'impôt, donne pour chaque code et chaque taux la base, la TVA attendue (base × taux), sa part déductible et sa part non déductible attendues, et l'impôt préalable effectivement déduit ; elle n'apparaît que s'il y a un tel code dans la période. C'est une \textbf{information} : elle ne change aucun chiffre du décompte. Quand l'impôt préalable déduit dépasse la part déductible attendue, un avertissement non bloquant le dit, avec les deux montants et le lien vers l'écriture : la part non déductible n'a sans doute pas été scindée. Un taux absent à la date s'affiche « taux inconnu à la date », sans montants attendus. Le PDF imprime la même section.
+
+\keshscreenshot{tva-decompte-part-non-deductible.png}{La part non déductible d'un achat à 50~\% non scindé, et l'avertissement qui la signale.}
+
+\paragraph{Limites des corrections et de la part non déductible.} Les factures fournisseur n'entrent au décompte que par leurs écritures codées. La part déductible lue est celle du code \textbf{aujourd'hui} : la changer modifie cette information, et les écarts base × taux de la concordance, pour les périodes passées, jamais leurs chiffres. Les acquisitions partiellement déductibles ne se scindent pas à la saisie.
+
+\paragraph{PDF et CSV.} Les boutons \emph{PDF} et \emph{CSV} téléchargent le formulaire de la période (PDF dans la langue de la comptabilité) ou ses lignes comptées, sous le nom que donne Kesh. Ils restent actifs avec un avertissement bloquant : le PDF le mentionne. Ils sont inactifs pour une période indisponible. Le CSV porte le libellé de l'écriture de chaque ligne : le motif d'une correction s'y lit.
+
+\keshscreenshot{tva-decompte-periode-indisponible.png}{Une période d'une année en TDFN : option grisée et motif à la place du formulaire.}
+
+\paragraph{Ce que Kesh ne fait pas encore.} Kesh ne tient pas de décompte \textbf{déposé} : un décompte relu plus tard reflète les livres du moment. Conservez vos décomptes déposés hors de Kesh.
+
+\subsubsection{Concordance}\label{sec:decompte-tva-concordance}
+
+Sous le formulaire, la section \emph{Concordance avec les comptes de TVA} compare l'impôt du formulaire au \textbf{mouvement complet} des comptes de TVA de la période : le compte qui porte le rôle \emph{TVA due} et celui qui porte le rôle \emph{Impôt préalable} (\emph{Plan comptable}). Elle n'existe que là où le formulaire est servi : méthode effective, contre-prestations convenues, période couverte par une inscription --- ni TDFN, ni taux forfaitaire, ni contre-prestations reçues. Elle lit la période calendaire entière.
+
+\paragraph{Le résumé.} Un tableau donne, pour la TVA due et l'impôt préalable, le montant du formulaire, celui des comptes de TVA et la \textbf{différence} (comptes moins formulaire). Sous lui, une phrase : les comptes concordent ; ou ils concordent, mais certaines TVA s'écartent de base × taux ; ou \emph{n} écarts sont à examiner. Les comptes lus suivent, chacun avec un lien vers son grand livre sur la période.
+
+\paragraph{Les écarts.} Une table liste chaque ligne d'écriture qui explique la différence --- date, numéro d'écriture (un lien vers l'écriture, la ligne surlignée), journal, libellé, compte, code, débit, crédit, effet sur la TVA due, effet sur l'impôt préalable et genre de l'écart --- et son pied en fait la somme, qui égale la différence : c'est l'\textbf{invariant} de la concordance. Les cinq genres :
 \begin{itemize}
-    \item \textbf{TVA due} : la TVA facturée sur les ventes, ventilée par taux (8.1\%, 3.8\%, 2.6\%, 0\%). Elle est comptabilisée automatiquement lors de la validation de chaque facture de vente (compte \emph{TVA due}, p.~ex. 2200).
-    \item \textbf{TVA récupérable} (impôt préalable) : la TVA payée sur les achats, lue des \textbf{mouvements de la période} du compte d'impôt préalable (débit moins crédit, p.~ex. 1171), sans son solde d'ouverture. Elle s'alimente notamment par l'Assistant TVA de la saisie d'une écriture (cf. \emph{Saisie d'une écriture}), dont la ligne d'impôt préalable porte la TVA calculée par Kesh ou prise de la pièce.
-    \item \textbf{Diminutions de contre-prestation (soldes)} : la TVA corrigée par les \emph{soldes} (escompte accordé, perte sur débiteur --- \S\ref{sec:reglement-client}) datés dans la période, ventilée par taux. La section n'apparaît que s'il y a de tels soldes, suivie de la \textbf{TVA due nette} (TVA due − TVA des soldes).
-    \item \textbf{Solde net dû à l'AFC} : TVA due \textbf{nette} − TVA récupérable. Un solde négatif signifie un crédit d'impôt en votre faveur.
+  \item \emph{TVA sans code sur un compte de TVA} : une ligne sans code sur l'un des deux comptes ; elle n'entre pas au formulaire ;
+  \item \emph{Ligne codée non comptée} : une ligne codée sur un compte de TVA que le formulaire ne compte pas en impôt, avec son motif (code d'une autre juridiction, TVA différée, ligne de base sur un compte de TVA, ou ligne nommée par un avertissement bloquant, dont le titre suit) ;
+  \item \emph{TVA comptée hors des comptes de TVA} : une ligne comptée en impôt sur un compte qui ne porte plus le rôle --- rôle retiré ou changé après coup ;
+  \item \emph{TVA comptée sur le compte de l'autre côté} : la TVA d'un achat sur le compte de TVA due, ou l'inverse ;
+  \item \emph{TVA qui s'écarte de base × taux} : la TVA d'un groupe s'écarte de la base multipliée par le taux de plus d'un centime par ligne de base (pour un code partiellement déductible, de la part déductible) ; « attendu » et « trouvé » le montrent ; sans effet sur la différence.
 \end{itemize}
+Une écriture peut porter plusieurs lignes, et une ligne deux écarts (un écart de mouvement, puis un écart base × taux) ; deux écarts de signes opposés peuvent laisser une différence nulle.
 
-\paragraph{Les comptes au grand livre.} Sous le décompte, la ligne «~Comptes au grand livre~» donne le compte
-de \emph{TVA due} et celui d'\emph{impôt préalable} désignés dans \emph{Administration} → \emph{Facturation}~;
-chaque numéro ouvre le grand livre du compte sur la période du décompte. Un compte non désigné n'y figure pas.
-Le \textbf{total des mouvements} de la période du compte d'impôt préalable égale la TVA récupérable~; son solde
-de clôture y ajoute l'ouverture. La TVA due, elle, vient des factures~: le grand livre du compte de TVA due peut
-s'en écarter (voir l'avertissement ci-dessous).
+\paragraph{Les documents non codés.} Tant que les factures et les avoirs ne sont pas codés, leur TVA paraît comme TVA sans code : \textbf{recodez ces écritures} pour qu'elles entrent au formulaire. \textbf{Ne recodez pas} la TVA reportée par l'écriture d'ouverture : elle n'appartient pas à la période, et la coder la ferait entrer au formulaire, qu'elle fausserait. Une phrase sous la liste le rappelle dès qu'un écart sans code existe.
 
-\paragraph{Alerte d'écart --- ce qu'elle voit, et ce qu'elle ne voit pas.} Kesh compare le
-montant de TVA due nette calculé depuis les factures et les soldes aux écritures comptables de ces mêmes factures et de ces mêmes soldes.
-Si la ligne de TVA d'une facture a été \textbf{retouchée à la main} et ne correspond plus à la
-TVA facturée, un \textbf{bandeau d'alerte} affiche l'écart. L'alerte est informative --- elle
-ne bloque pas le rapport. Le décompte et l'écart figurent aussi dans les exports PDF et CSV.
+\paragraph{Les comptes désignés.} Les factures et les factures fournisseur passent leur TVA sur les comptes désignés dans \emph{Administration} → \emph{Facturation}. Si l'un d'eux n'est pas le compte qui porte le rôle correspondant, un avis le dit, avec les deux numéros (ou sans numéro si un compte ne se retrouve pas), et renvoie à \emph{Administration} → \emph{Facturation} : la TVA de ces documents est passée hors de la concordance. L'avis ne change ni le statut ni les montants.
 
-\begin{keshwarning}[title=\faExclamationTriangle\ Cette alerte ne rapproche pas le décompte du grand livre]
-Le contrôle porte sur les écritures \textbf{des factures et des soldes retenus par le décompte}, et non sur
-le \textbf{solde du compte de TVA due}. Il applique donc le même filtre des deux côtés : une
-facture qui sort du décompte sort aussi de la comparaison, et l'écart n'apparaît pas.
+\paragraph{Ce que la concordance ne lit pas.} Ni les comptes de TVA différée (contre-prestations reçues), ni ceux d'une TVA étrangère, ni aucun document : elle ne lit que les écritures.
 
-\medskip
-\noindent Le cas le plus courant est celui de l'\textbf{avoir}. Émettre un avoir annule la
-facture d'origine : elle quitte le décompte de sa période --- y compris si cette période a
-déjà été déclarée --- et la contre-passation est datée du jour de l'avoir, où le décompte ne
-la reprend pas non plus. Le grand livre, lui, est juste dans les deux périodes.
-\textbf{L'alerte n'en dira rien}, et affichera même que tout concorde.
+\keshscreenshot{tva-decompte-concordance-ecarts.png}{La concordance d'un trimestre : la TVA d'une facture non codée en écart, le pied égal à la différence.}
 
-\medskip
-\noindent Le \textbf{solde annulé} ne suit plus ce chemin depuis la version~0.21.0. Annuler un
-escompte ou une perte retire sa diminution de la période du solde, et la contre-passation est
-\textbf{datée du solde}, dans cette même période~: décompte et grand livre y disent la même chose,
-période par période. Si la période du solde a déjà été déclarée, elle change pourtant --- Kesh ne
-tient aucun décompte déposé~: seul le verrou de période la protège (faites-la verrouiller avant
-d'annuler~; l'annulation est alors refusée). Pour l'annuler quand même, l'administrateur fait
-reculer le verrou~: le décompte de la période change, et l'écart se corrige auprès de l'AFC, par
-une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire.
-\textbf{Un solde annulé avant la version~0.21.0}
-garde l'ancien défaut~: sa contre-passation, datée du jour de l'annulation, n'est reprise
-nulle part, \textbf{la TVA reprise n'apparaît dans aucun décompte}, et l'alerte reste muette~;
-reportez-la à la main. N'apparaissent pas non plus les parts d'un solde sans TVA (lignes
-exonérées, ou part trop petite pour porter un centime de TVA).
+\subsubsection{Le fichier XML pour le portail de l'AFC}\label{sec:decompte-tva-xml}
 
-\medskip
-\noindent \textbf{Conséquence pratique.} Un décompte relancé plus tard peut donner un autre
-chiffre que celui qui a été déposé, sans que Kesh le signale. \textbf{Conservez vos décomptes
-déposés hors de Kesh} et rapprochez-les vous-même du solde du compte de TVA due --- c'est ce
-que la concordance annuelle exige (art.~72 al.~1 LTVA), et Kesh ne l'outille pas aujourd'hui.
-\end{keshwarning}
+\paragraph{Télécharger.} Le bouton \emph{XML}, à côté de \emph{PDF} et \emph{CSV}, télécharge le décompte de la période au format que le portail de l'AFC importe (eCH-0217 2.0.0), rempli depuis le formulaire de l'écran : aucun chiffre n'est recalculé. Le fichier porte la période aux \textbf{jours inscrits} : une inscription commencée le 15~avril donne un décompte du 15~avril au 30~juin, que le portail signale comme une période inhabituelle, ce qui est admis au début ou à la fin de l'assujettissement. Le numéro TVA est celui de l'inscription qui couvre le dernier jour inscrit de la période ; si le numéro a changé en cours de période, le fichier ne porte que celui du dernier jour (première limite). Seconde limite : le numéro est lu à part du formulaire ; si vous modifiez vos réglages TVA à l'instant même du téléchargement, Kesh peut répondre par une erreur du serveur (\texttt{500}) sans rien avoir écrit, et il suffit de relancer le téléchargement. Sous les boutons, un compte rendu s'affiche après chaque téléchargement : les points à vérifier, puis, toujours, la remarque sur le portail (ci-dessous). Une période \textbf{en cours} se télécharge, avec l'avertissement que le décompte est provisoire et le mot « provisoire » dans le nom du fichier.
 
-\begin{quote}
-\small \emph{Limitation actuelle (v0.3)} : le format de décompte officiel AFC (e-décompte ESTV) et la méthode des taux de la dette fiscale nette (TDFN) ne sont pas encore couverts. Le décompte de Kesh fournit les montants (due, récupérable, solde net) à reporter manuellement sur le formulaire AFC.
-\end{quote}
+\paragraph{Décompte rectificatif.} Cochez \emph{Décompte rectificatif} pour remplacer un décompte déjà déposé pour la période : le fichier porte la période \textbf{entière}, non la seule différence, et son nom se termine par « rectificatif ». Kesh ne vérifie pas qu'un premier décompte a été déposé. Le décompte de concordance annuelle, qui ne porte que les différences avec les décomptes déposés, viendra avec une version ultérieure de Kesh, quand elle conservera les décomptes déposés. Aucune page de l'AFC ne confirme que le portail importe un décompte rectificatif ou une concordance : s'il les refuse, saisissez-les à la main en suivant le PDF.
+
+\paragraph{Ce que Kesh refuse, et pourquoi.} Le bouton est inactif quand le formulaire laisse des lignes non comptées (un avertissement bloquant) : corrigez-les d'abord (\emph{voir les lignes non comptées}). Kesh refuse aussi un fichier que l'AFC refuserait, en listant tous les motifs qu'il a trouvés : un chiffre qui porte des \textbf{fractions de centime} (une écriture saisie à quatre décimales, par exemple une base déclarée de 100.0050) --- Kesh ne l'arrondit jamais, car le fichier déclarerait alors un montant que vos livres ne portent pas ; le refus nomme le chiffre (ou la ligne au taux concernée) ; ouvrez le détail de ce chiffre : les montants qui portent une fraction de centime y paraissent à quatre décimales, et une écriture de correction au centime règle le refus ---, un taux que l'AFC ne publie pas, un numéro IDE au chiffre de contrôle faux (à corriger dans \emph{Paramètres} → \emph{TVA}). Quand Kesh refuse un chiffre à fractions de centime, le contrôle de l'AFC n'est pas encore joué : un second motif, comme ceux du contrôle de l'AFC, ne paraît qu'une fois ce refus corrigé, au téléchargement suivant.
+
+\paragraph{Le faux avertissement du portail sur le 500 ou le 510.} Le portail de l'AFC peut afficher un avertissement d'écart sur le chiffre 500 ou 510 à l'import de ce fichier. Cet avertissement est connu et faux : le montant du fichier est égal à la somme des chiffres, calculée selon la norme eCH-0217. Kesh le rappelle dans chaque compte rendu.
+
+\paragraph{La ligne des acquisitions.} Le portail ne reçoit qu'une ligne d'impôt sur les acquisitions. Le fichier et le PDF portent la même : à un seul taux, la somme de ses bases ; à plusieurs taux, une ligne au taux le plus élevé, dont la base est l'impôt total rapporté à ce taux --- elle diffère donc de la somme des bases par taux de l'écran, et le compte rendu le signale.
+
+\paragraph{Le 500 du fichier et celui du grand livre.} Le fichier ne porte que des bases et des taux : l'AFC en recalcule l'impôt (base × taux), et le 500 du fichier est ce calcul. Si une ligne de TVA de vos livres s'écarte de base × taux (d'un centime, par exemple), le 500 du grand livre diffère de celui du fichier : le compte rendu l'avertit, avec l'écart, sans refuser le fichier. L'écart se lit à la concordance de la période, et se corrige par une écriture.
 
 \subsection{Codes TVA}\label{sec:codes-tva}
 

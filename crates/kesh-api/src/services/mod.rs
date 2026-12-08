@@ -355,12 +355,34 @@
 //! `vat_form::*`, `vat_codes::find_by_ids_for_company`,
 //! `vat_rates::{find_for_category_at_date_historique, historique_du_decompte}`)
 //! ne font que des `SELECT`.
+//!
+//! # La concordance de la TVA — Story 83-3a
+//!
+//! `concordance_tva::concordance_tva` : lecture sans trace qui rend directement
+//! (R5). Le formulaire et son entrée (`formulaire_tva_et_entree_sur`), le grand
+//! livre et les comptes désignés (`vat_concordance::*`, des `SELECT`) se lisent
+//! sur **un** instantané de lecture pris une fois au pool de la `Lecture` ; le
+//! calcul est celui, pur, de `kesh_core::accounting::vat_concordance`. La version
+//! tracée est `rapports::concordance_tva_rapport` (onzième service de rapport,
+//! affichage seul).
+//!
+//! # Le fichier XML du décompte de la TVA — Story 83-5b
+//!
+//! `vat_xml::xml_tva` : le formulaire et son entrée par le service non tracé
+//! `formulaire_tva_et_entree`, la société (`rapports::identite_societe`), les
+//! inscriptions suisses (`formulaire_tva::inscriptions_suisses`) et l'instant
+//! de l'horloge de la `Lecture` ; la conversion est pure
+//! (`vat_xml::vers_vat_return`), le contrôle et l'écriture du fichier ceux de
+//! `kesh_vat::generate`. Trace `report.exported` (format `xml`,
+//! `rapports::tracer_export_xml_tva`) après une génération réussie ; aucun refus
+//! tracé. Jamais servi au MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 pub mod acces;
 pub mod carnet;
 pub mod cles_mcp;
+pub mod concordance_tva;
 pub mod ecritures;
 pub mod envois_mcp;
 pub mod exercices;
@@ -374,3 +396,4 @@ pub mod postes_ouverts;
 pub mod prompts_mcp;
 pub mod rapports;
 pub mod serveur_mcp;
+pub mod vat_xml;
