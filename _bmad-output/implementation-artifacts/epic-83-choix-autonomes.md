@@ -808,6 +808,8 @@ inutilisés).*
   **quatre** catalogues (traduit : « MWST-Bericht », « Rapporto IVA », « VAT report »), non dans le seul fr-CH : retiré
   des quatre, avec le commentaire de `reports-nav-vat-accounts` (« Story 55-2 (AC-6) … »). Sans effet. Réversible.
 
+- **C-6-16** (orchestrateur, 2026-12-08) — Plafond du solde de 83-6 (trois issues) dépassé de deux : le deux-points du PDF (83-3b L1) et le test « taux postérieur, base au débit » (83-4a L3) sont des LOW du périmètre de l'epic, corrigés dans la story selon la règle du mainteneur du 27.11 (un LOW du périmètre se corrige dans la story ou la PR ; seuls les LOW hors périmètre vont en issue). Rétablis par `6239495cd` et `eaa3d6079` après leur retrait.
+
 ## Questions produit
 
 - **Q-4a-1** (développement de 83-4a, C-4a-12) — Avec la décision L5, une **vente** de 2024 au crédit dont la TVA est

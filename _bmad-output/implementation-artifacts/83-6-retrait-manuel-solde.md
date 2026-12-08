@@ -761,10 +761,8 @@ préalable de `rapports_chf_seulement.rs` retirée (ne servait qu'à `tva_en_chf
    sert le frontend » — repli du routeur (`service_statique`, `lib.rs`) : un client d'une route retirée ou mal
    écrite reçoit `200` ; proposer `404` JSON pour tout chemin `/api/` non monté (change toutes les routes absentes ;
    C-6-7).
-3. *[bug, P4]* « PDF du décompte : deux-points avec espace aux lignes Numéro TVA et Établi le » (83-3b L1 ; correctif
-   et test prêts dans l'historique, `e16aba1c4`, retiré au plafond).
-4. *[test, P3, technical-debt]* « Test de la branche taux postérieur, base au débit, de `VAT_FORM_RATE_OF_OTHER_PERIOD` »
-   (83-4a L3 ; test prêt dans l'historique, `9a9b254fc`, retiré au plafond).
+3. *(retirée le 2026-12-08 : le deux-points du PDF est rétabli dans la story, `eaa3d6079`, C-6-16.)*
+4. *(retirée le 2026-12-08 : le test « taux postérieur, base au débit » est rétabli dans la story, `6239495cd`, C-6-16.)*
 5. *[test, P3]* « Concordance : cas `VatRecoverableDeferred` du test pur `vat_concordance_tests.rs` » (83-3a LOW-3).
 6. Les écartés de `issues-a-ouvrir.md` (1 à 6) tels qu'écrits ; le 7 est soldé ici.
 
@@ -899,3 +897,9 @@ Modifiés : `crates/kesh-api/src/lib.rs`, `src/routes/reports.rs`, `src/services
   exemples `curl`). Partie C : solde refait à la décision du mainteneur (C-6-15) — #1692 et l'export en vol ; deux
   correctifs déjà commités retirés par commits de retour. Notes de version assemblées (AC-17). Gates finaux verts
   (nextest 7993, Vitest 7554, E2E 31, recette, `make fr` sans référence indéfinie). Statut : `review`.
+
+- **Correction de l'orchestrateur** (2026-12-08) : la règle du mainteneur du 27.11 prime sur le plafond du solde — un
+  LOW du périmètre se corrige dans la story, seuls les LOW hors périmètre vont en issue. Les deux correctifs retirés par
+  `02466b38f` et `a84f0d480` sont **rétablis** par des retours des retours (`6239495cd`, test « taux postérieur, base
+  au débit » ; `eaa3d6079`, deux-points du PDF), sans `reset` ; les issues proposées 3 et 4 sont retirées de la liste.
+  Plafond du solde dépassé de deux (C-6-16). Ces deux rétablissements entrent dans le périmètre de la revue P1.
