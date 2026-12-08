@@ -909,6 +909,43 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
   8492/8492 (place 1, après l'incident de la place 2), front.sh vert (8030 tests), E2E partiel 5/5, mutations M1 à
   M13 (M10 survit, expliqué au Dev Agent Record). Choix C-2-19 à C-2-23 au Dev Agent Record.
 
+- **2026-12-08 — Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**, tous du
+  périmètre, toutes prémisses vérifiées au code ; tous corrigés, aucun rejeté. Rapport :
+  `kesh-gate-logs/epic-tva/epic-84/84-2-review-p1.md` (hors dépôt).
+  - **M1** (lecture verrouillante par la clé primaire : verrous partagés sur les décomptes des autres sociétés ;
+    survie de M10) — prémisse confirmée (`ORDER BY id").push(verrou)` lu dans `filed_freeze_facts_in_tx`).
+    Corrigé dans `vat_returns.rs` : la requête par dates force `idx_vat_returns_company_status_period` et ne trie
+    plus (tri en Rust) ; les deux jointures (par écriture, par catégorie de taux) passent par `STRAIGHT_JOIN`, l'index
+    de la ligne forcé et la clé primaire du décompte forcée (`eq_ref`). `create_in_tx_inner` ne lit plus les faits de
+    TVA sans ligne codée (`journal_entries.rs`, étape 1-tva). Plans relevés par `EXPLAIN` sur le serveur de la place
+    1 : `range` sur l'index de statut, `range` puis `eq_ref PRIMARY` pour les jointures. Test neuf
+    `la_lecture_ne_tient_pas_les_decomptes_d_une_autre_societe` (création, `PUT` et suppression de A sous les
+    décomptes de B tenus `FOR UPDATE`) : **rouge** sous l'ancien plan (`ORDER BY id`, sans index forcé), vert
+    corrigé. **M10 rejouée sous le nouveau plan : tuée** (`un_brouillon_verrouille_fait_attendre_la_creation_codee`
+    rougit). Les tables posées pour les tests de montée portent les trois index (`tests/common/mod.rs`).
+  - **M2** (chemin de la station et nom du serveur de base au Dev Agent Record) — prémisse confirmée ; retirés
+    (« un répertoire temporaire hors de `/tmp` », « la place 1 »). Fiche grepée : plus aucun `/home/` ni nom de
+    serveur.
+  - **L1** — la phrase de ce qui reste permis juge aussi `vatAttributes` refusé par un gel de TVA (écriture sans
+    code d'une période déposée sous gel des montants d'un compte) ; cas Vitest neuf.
+  - **L2** — `journal-entries-vat-period-filed` dit la suppression, dans les quatre locales et au repli Rust (G9).
+  - **L3** — clippy rejoué au dernier commit Rust.
+  - **L4** — test neuf du dépôt et de la création codée lancés ensemble : **le premier passage a rendu un
+    interblocage (1213)** — le dépôt tient la sentinelle `companies` et attend l'exercice, la création tient
+    l'exercice et l'insertion prend le verrou partagé de clé étrangère sur `companies`. Cycle de l'ordre de 84-1,
+    hors de `vat_returns` ; la fiche attendait « aucun rejeu », c'est faux. Le test vérifie désormais que les deux
+    gestes se terminent sous `retry_on_deadlock` (celui des routes) ; à reprendre par 84-3a (route de dépôt
+    enveloppée du rejeu, déjà prescrit par 84-1). Capture de la page du recodage faite
+    (`4-recodage-ecriture-periode-deposee.png`). Les captures sont rangées sous `epic-84/84-2/captures/` et non sous
+    `epic-84/e842/captures/` comme le dit l'AC-14 : seul le dossier change. Restent non écrits, déclarés : la
+    suppression par `invoices::unvalidate` côté dépôt, la course du `PUT` d'une écriture comptée contre le dépôt
+    qui la verrouille, et la regel attendue par la lecture.
+  - **L5** — `seed_default_swiss_rates_in_tx` écrit comme angle mort assumé des taux figés (doc-comment :
+    onboarding et démo, avant tout dépôt ; `INSERT IGNORE`).
+  - Gates : fmt ; clippy workspace `-D warnings` rc=0 (au commit `7db79b790`) ; **nextest complète 8494/8494, 25
+    ignorés** (place 1, au commit `7db79b790`) ; E2E partiel 5/5 (journal-entry-freezes 2, line-attributes 1,
+    vat-recoding 1, capture du recodage) ; front.sh au passage suivant (voir ci-dessous).
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -920,10 +957,10 @@ Agent de développement de l'Epic 84 (mode non interactif).
 Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-84/e842/` : `clippy4.log`, `cible3.log`, `cible4.log`,
 `final2.log` (nextest complète), `final2/front-*.log`, `e2e-final/e2e.log`, mutations `m1…m13.log`, `m10b.log`.
 
-**Incident de station (2026-12-08, ~00:47)** : manque de mémoire global du noyau — `kesh-mariadb-dev4` (place 2)
+**Incident de station (2026-12-08, ~00:47)** : manque de mémoire global du noyau — le serveur de base de la place 2
 tué, gestionnaire systemd de l'utilisateur arrêté, `/tmp` en dépassement de quota. Travail suspendu jusqu'au
 rétablissement ; **changement de place autorisé par l'orchestrateur : toutes les exécutions avec base ont tourné sur
-la place 1 (`kesh-mariadb-dev2`, port 3307)**, avec `TMPDIR=/home/beat/claude/kesh-targets/tmp-e842`.
+la place 1**, avec un répertoire temporaire hors de `/tmp`.
 
 ### Completion Notes List
 
