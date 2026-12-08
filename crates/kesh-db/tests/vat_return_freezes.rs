@@ -606,7 +606,7 @@ async fn un_depot_et_une_creation_codee_ensemble_se_terminent_sous_le_rejeu(pool
         let (fy, acteur) = (s.fiscal_year_id, admin(&s));
         tokio::spawn(async move {
             kesh_db::retry::retry_on_deadlock("test::creation", || {
-                journal_entries::create(&pool, fy, acteur.clone(), c.clone())
+                journal_entries::create(&pool, fy, acteur, c.clone())
             })
             .await
         })
