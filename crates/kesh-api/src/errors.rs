@@ -5300,7 +5300,7 @@ impl IntoResponse for AppError {
                 "VAT_RETURN_IMMUTABLE",
                 t(
                     "error-vat-return-immutable",
-                    "Un décompte déposé ne se supprime pas ; pour le corriger, rouvrez-le.",
+                    "Un décompte déposé ne se supprime pas ; pour le corriger, un administrateur le rouvre.",
                 ),
                 serde_json::json!({ "status": status }),
             ),
