@@ -495,6 +495,15 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
   83-5b, et toutes les stories suivantes dépendent de 84-3a. La reprise de fin d'Epic 83 (83-6) se fera comme prévu,
   avant les gates de fin d'epic. Gates de la fusion : nextest 8561/8561, frontend vert (Vitest 8166).
 
+- **C-0-20** (orchestrateur, revue de code P1 de 84-3a, M1 ; amende C-0-15) — Le dépôt accusé d'un brouillon périmé
+  reste possible quand **le grand livre** a changé ; il est **refusé** (refus de certitude, non accusable) quand **le
+  réglage de l'année** a changé depuis le brouillon (méthode, périodicité, mode, ou année supprimée) : la période de
+  l'instantané n'existe plus dans le réglage courant, et le dépôt rendrait l'année « déposée » (`VAT_YEAR_FILED`) sur
+  un réglage qu'on ne pourrait plus rétablir. L'utilisateur rétablit le réglage (permis tant que rien n'est déposé),
+  puis dépose ; s'il a déjà envoyé le fichier au portail avec l'ancien réglage, c'est ce réglage qui est le bon.
+  Refus `409 VAT_RETURN_STALE` avec `reason: settings_changed` et `acknowledgeable: false`. 84-3b, 84-4a, 84-5
+  s'alignent.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
