@@ -430,7 +430,9 @@ async fn seul_le_statut_depose_gele(pool: MySqlPool) {
     );
     // v2 rouvert à son tour : v1 `superseded` seul reste, il ne gèle pas.
     rouvrir(&pool, &s, &v2, t(2, 3, 9, 0)).await;
-    creer(&pool, &s, corps(&s, d(2026, 2, 1), dec!(1), Some(x)))
+    // Un autre montant : la règle anti-doublon refuserait l'écriture identique
+    // créée plus haut, après tout refus de gel.
+    creer(&pool, &s, corps(&s, d(2026, 2, 1), dec!(2), Some(x)))
         .await
         .expect("remplacé : aucun gel");
     // T3 déposé par une AUTRE société.
@@ -878,6 +880,13 @@ async fn les_taux_figes(pool: MySqlPool) {
         .await,
         &t1,
         "fin raccourcie avant la ligne",
+    );
+    // La ligne tombe ENTRE l'ancienne fin (+∞) et la nouvelle (M8 : l'intervalle,
+    // non la seule nouvelle fin).
+    attendu_taux(
+        changer_taux(&pool, &s, &normal, &normal.label, Some(d(2026, 2, 1)), true).await,
+        &t1,
+        "fin raccourcie bien avant la ligne",
     );
     changer_taux(
         &pool,

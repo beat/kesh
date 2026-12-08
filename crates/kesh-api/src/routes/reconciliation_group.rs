@@ -1093,7 +1093,8 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    const RANGS: usize = 28;
+    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé.
+    const RANGS: usize = 30;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
