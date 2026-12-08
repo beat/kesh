@@ -924,8 +924,8 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
     corrigé. **M10 rejouée sous le nouveau plan : tuée** (`un_brouillon_verrouille_fait_attendre_la_creation_codee`
     rougit). Les tables posées pour les tests de montée portent les trois index (`tests/common/mod.rs`).
   - **M2** (chemin de la station et nom du serveur de base au Dev Agent Record) — prémisse confirmée ; retirés
-    (« un répertoire temporaire hors de `/tmp` », « la place 1 »). Fiche grepée : plus aucun `/home/` ni nom de
-    serveur.
+    (« un répertoire temporaire hors de `/tmp` », « la place 1 »). Fiche grepée : plus aucun chemin de la station ni
+    nom de serveur.
   - **L1** — la phrase de ce qui reste permis juge aussi `vatAttributes` refusé par un gel de TVA (écriture sans
     code d'une période déposée sous gel des montants d'un compte) ; cas Vitest neuf.
   - **L2** — `journal-entries-vat-period-filed` dit la suppression, dans les quatre locales et au repli Rust (G9).
@@ -944,7 +944,9 @@ désactivé compte encore ; aucune attente neuve. **Epic 88, Epic 82** : le code
     onboarding et démo, avant tout dépôt ; `INSERT IGNORE`).
   - Gates : fmt ; clippy workspace `-D warnings` rc=0 (au commit `7db79b790`) ; **nextest complète 8494/8494, 25
     ignorés** (place 1, au commit `7db79b790`) ; E2E partiel 5/5 (journal-entry-freezes 2, line-attributes 1,
-    vat-recoding 1, capture du recodage) ; front.sh au passage suivant (voir ci-dessous).
+    vat-recoding 1, capture du recodage) ; **front.sh vert** au commit `7db79b790` (check, lint-i18n-ownership,
+    build ; test:unit 441 fichiers, **8031 tests**). Un premier passage de front.sh avait rougi sur la garde
+    `e2e-selecteurs-traduits` à cause de la spec de capture temporaire (non commitée, supprimée) : relancé sans elle.
 
 ## Dev Agent Record
 
