@@ -740,6 +740,37 @@ inutilisés).*
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
 
+- **C-6-8** (développement de 83-6, solde ; revue P2 de 83-3b, L1) — **Règle du PDF du décompte : le deux-points
+  s'écrit collé au mot qui le précède (« Numéro TVA: CHE-… », « Établi le: 10.07.2025 »), en dur dans le code, jamais
+  dans une locale** — comme les sections de la 83-3b. Les deux lignes d'en-tête de la 83-2a (`pdf/vat_form.rs`, numéro
+  TVA et date d'établissement) s'y alignent. Hors de la règle : l'en-tête commun des rapports (`draw_header_with`,
+  « Période : … »), partagé par tous les PDF, non touché. Alternative : l'espace insécable avant « : » partout (usage
+  français) — écartée, la 83-3b ayant fixé l'autre forme. Sans effet sur les livres. Réversible.
+- **C-6-9** (développement de 83-6, AC-15) — Le solde retient, par la règle de tri de l'AC-15 (bug avant test ou dette,
+  puis priorité, puis coût ; modules hors des six exclus) : (1) l'export en vol qui grise les boutons de la période
+  suivante (83-2b P3-L2, P4, `bug`), (2) le deux-points du PDF (83-3b L1, P4, `bug` cosmétique), (3) le test de la
+  branche « taux postérieur, base au débit » (83-4a P2 L3, P3, test manquant), écrit **dans `kesh-api`** (par HTTP)
+  et non dans `kesh-core`, hors des six modules. Écartés : le CSV sans catégorie (#1 de `issues-a-ouvrir.md`, exige
+  `kesh-core`), la concordance en 500 sur donnée corrompue (#6, `kesh-core` et `kesh-db`), le code d'acquisition de
+  développement (#5, `kesh-db`), le test `VatRecoverableDeferred` (83-3a LOW-3, test pur de `kesh-core`), les libellés
+  cp1252 (#2, issue antérieure #943), `span.enter()` (#3) et le montage e2e commun (#4) (dette, au-delà du plafond).
+  Réversible (le mainteneur peut échanger un retenu contre un écarté).
+- **C-6-10** (développement de 83-6, AC-4) — La redirection de `/reports?tab=vat…` se fait dans l'effet qui applique
+  l'adresse, **avant** `parseReportUrl` (qui ignorerait l'onglet inconnu et ouvrirait le Bilan), par
+  `goto('/vat', { replaceState: true })` ; un E2E la joue de plus (`reports.spec.ts`). Réversible.
+- **C-6-11** (développement de 83-6, AC-5) — Les scénarios neufs du test de la recette s'appellent `S19a` à `S19d`
+  (`S18` était déjà pris par « identite.txt ») ; la sonde lit `.year` sur un `200` et `.error.code` sur un `409`, et
+  son échec est un code 12 (phase 2). Le contrôle « aucun exercice ne couvre le jour », qui ne servait qu'à la requête
+  de l'ancien rapport, part avec elle. Réversible.
+- **C-6-12** (développement de 83-6, solde) — L'export en vol de l'écran du décompte porte la période qu'il exporte
+  (`$state.raw`, identité d'objet) : il ne grise que les boutons de sa période, et sa fin ne libère que lui. Réversible.
+- **C-6-13** (développement de 83-6, AC-1) — Le test de l'AC-1 vit dans un fichier dédié court,
+  `crates/kesh-api/tests/ancienne_route_tva_e2e.rs`, et non dans `vat_form_export_e2e.rs` (montage différent : deux
+  serveurs, dont un sur un dossier statique réel). Réversible.
+- **C-6-14** (développement de 83-6, AC-2) — Le commentaire d'en-tête du groupe des clés `reports-vat*` existait dans les
+  **quatre** catalogues (traduit : « MWST-Bericht », « Rapporto IVA », « VAT report »), non dans le seul fr-CH : retiré
+  des quatre, avec le commentaire de `reports-nav-vat-accounts` (« Story 55-2 (AC-6) … »). Sans effet. Réversible.
+
 ## Questions produit
 
 - **Q-4a-1** (développement de 83-4a, C-4a-12) — Avec la décision L5, une **vente** de 2024 au crédit dont la TVA est

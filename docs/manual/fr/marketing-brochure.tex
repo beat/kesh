@@ -406,9 +406,9 @@ Kesh est en développement actif. Voici la feuille de route publique au \keshRel
 \textbf{\color{keshSuccess}\faCheckCircle\ TVA Suisse (v0.3, livré)}
 
 \begin{itemize}
-    \item Configuration des taux + calcul et rapport de TVA par période.
+    \item Configuration des taux et des codes TVA, lignes d'écriture codées.
     \item Comptabilisation de la TVA due aux ventes + impôt préalable sur les achats.
-    \item Décompte TVA (solde net dû à l'AFC), avec contrôle de cohérence entre le décompte et les écritures des factures qu'il retient. \emph{(Format de décompte officiel e-décompte ESTV et taux de la dette fiscale nette à venir ; le rapprochement du décompte avec le solde du compte de TVA reste à la charge de l'utilisateur.)}
+    \item Décompte TVA de l'AFC (méthode effective) tiré du grand livre, chiffre par chiffre, avec sa concordance avec les comptes de TVA et son fichier XML (eCH-0217) à importer au portail de l'AFC. \emph{(Taux de la dette fiscale nette, taux forfaitaires et contre-prestations reçues à venir.)}
 \end{itemize}
 
 \vspace{0.4cm}
@@ -486,7 +486,7 @@ Kesh est en développement actif. Voici la feuille de route publique au \keshRel
 
 \begin{itemize}
     \item Signature électronique qualifiée (QES) sur les exports.
-    \item Décompte TVA officiel AFC (e-décompte ESTV).
+    \item Décompte TVA selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires, et selon les contre-prestations reçues.
     \item Factures, factures fournisseur et relevés bancaires en devise pour les PME à l'export (la comptabilité multi-devises est livrée depuis la v0.19.0).
     \item Format PDF/A (ISO 19005) pour l'archivage durable.
     \item Traductions DE/IT/EN des manuels.

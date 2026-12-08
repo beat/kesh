@@ -1,15 +1,16 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Rapports comptables}
 
-\paragraph{Choisir la période.} Le bilan, le compte de résultat, la balance, les journaux, la TVA et les deux
-rapports par compte analytique se règlent par le même bandeau~: le menu \emph{Exercice}, puis \emph{Du} et
+\paragraph{Choisir la période.} Le bilan, le compte de résultat, la balance, les journaux et les deux
+rapports par compte analytique se règlent par le même bandeau (le décompte TVA, qui a sa propre page, se
+règle par année et par période de TVA, \S\ref{sec:decompte-tva})~: le menu \emph{Exercice}, puis \emph{Du} et
 \emph{Au}. Le menu montre l'exercice seul, en gras~: ses années («~2025~», ou «~2025/2026~» pour un exercice
 décalé) si son nom est celui que Kesh lui a donné, sinon le nom que vous lui avez donné~; deux exercices qui
 s'écriraient de même reçoivent leurs bornes («~2025 (01.03--30.06)~»). Les dates sont toujours remplies~:
 choisir un exercice met \emph{Du} et \emph{Au} à ses bornes. Vous pouvez ensuite les changer à la main~: si
 elles restent dans le même exercice, le menu le montre toujours, et le lien \emph{Exercice entier} remet ses
 bornes~; si elles tombent dans deux exercices, le menu affiche \emph{Plusieurs}, et si l'une d'elles est hors de
-tout exercice, \emph{Hors exercice}. Le bilan, le compte de résultat, la balance, les journaux, la TVA et les
+tout exercice, \emph{Hors exercice}. Le bilan, le compte de résultat, la balance, les journaux et les
 rapports par compte analytique en mode \emph{Exercice} ne portent que sur \textbf{un seul exercice}~: avec
 \emph{Plusieurs} ou \emph{Hors exercice}, rien n'est chargé, le rapport affiché est retiré de l'écran et un
 message le dit~; revenir à deux dates du même exercice le recharge. Une date de début postérieure à la date de
@@ -32,7 +33,7 @@ L'en-tête du rapport dit la \textbf{période réelle} du rapport affiché~: «~
 31.12.2025~», «~Du 01.01.2026 au 31.03.2026 (partie de l'exercice 2025/2026)~», ou, pour le grand livre qui
 franchit la borne, «~(exercices 2024/2025 et 2025/2026)~» et «~(hors exercice)~». Les exports PDF et CSV portent
 sur le rapport \textbf{affiché}~: ils sont indisponibles pendant un chargement~; pour le bilan, le compte de
-résultat, la balance, les journaux et la TVA, aussi tant que les dates saisies ne sont pas encore celles du
+résultat, la balance et les journaux, aussi tant que les dates saisies ne sont pas encore celles du
 rapport. Le grand livre et les rapports par compte analytique, qui gardent \emph{Générer}, exportent le rapport
 affiché même si vous avez changé les dates sans le régénérer~; un rapport retiré de l'écran (\emph{Plusieurs},
 \emph{Hors exercice}) ne s'exporte pas.
@@ -352,8 +353,8 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           — une caisse créditrice, un fournisseur débiteur — est signalé. C'est une alerte, pas
           une erreur : elle mérite un regard.
     \item \textbf{Accès direct depuis tous les rapports} : dans le bilan, le compte de résultat, la
-          balance, les journaux et les comptes de TVA du décompte, le numéro de compte est un lien
-          qui ouvre son grand livre sur la même période~; dans le grand livre, chaque
+          balance, les journaux et la concordance du décompte TVA (ses comptes de TVA), le numéro de
+          compte est un lien qui ouvre son grand livre sur la même période~; dans le grand livre, chaque
           \textbf{contrepartie} ouvre le sien, et le numéro en tête d'un compte aussi quand plusieurs
           comptes sont affichés. Le retour arrière du navigateur ramène au rapport d'où vous veniez,
           avec son exercice et sa période, sans le recharger. Un lien se reconnaît à son
@@ -452,7 +453,7 @@ comme en PDF, et ses exports CSV avec les mêmes colonnes (seul l'échappement d
           au centime, le cours est écrit par unité (de quatre à dix décimales).
     \item \textbf{Journal.} À l'écran, une ligne en devise porte sous elle son montant et son cours~;
           le PDF et le CSV du journal ne changent pas.
-    \item \textbf{Restent en CHF}~: l'accueil, les rapports par compte analytique, le rapport TVA et la balance
+    \item \textbf{Restent en CHF}~: l'accueil, les rapports par compte analytique, le décompte TVA et la balance
           âgée --- une écriture en devise y compte pour son montant en CHF ---, ainsi que les postes
           ouverts et le lettrage.
 \end{itemize}
@@ -762,7 +763,8 @@ Tous les rapports se \textbf{consultent à l'écran}. Pour les emporter :
 
 \begin{itemize}
     \item \textbf{PDF et CSV} — bilan, compte de résultat, balance des comptes, grand livre,
-          journal des écritures, décompte TVA, et les deux rapports par compte analytique.
+          journal des écritures, et les deux rapports par compte analytique. Le décompte TVA
+          s'exporte depuis sa page (\S\ref{sec:decompte-tva}).
     \item \textbf{CSV seulement} — la \textbf{balance âgée des créances}, dont l'export est de
           surcroît réservé aux rôles \emph{Comptable} et \emph{Administrateur}.
 \end{itemize}
@@ -784,7 +786,7 @@ les décimales l'une sous l'autre, totaux compris~; au bilan et au compte de ré
 devise («~USD 1'233.57~») l'est dans sa propre colonne. Les secondes lignes en petit du grand livre
 et de la balance, qui sont des phrases, restent alignées à gauche.
 Le titre du rapport, dans les propriétés du fichier PDF, garde ses accents («~Compte de
-résultat~», «~Décompte TVA~»).
+résultat~»).
 \end{keshnote}
 
 \paragraph{Le bilan, le compte de résultat et la balance par groupes.} L'export du bilan, du

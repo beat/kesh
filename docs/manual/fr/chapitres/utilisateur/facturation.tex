@@ -821,7 +821,7 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} soldent le reste. % R291
     \item Le montant n'est pas saisi~: c'est le reste dû exact, aux quatre décimales s'il porte une fraction de centime. Cette fraction va au compte de différences d'arrondi. % R292 % R298
     \item Une facture payée ou non validée ne se solde pas. % R293
-    \item L'escompte et la perte corrigent la TVA due au prorata des taux, retranchée au décompte de la période (\S\ref{sec:decompte-tva}). Les frais bancaires et le reste d'arrondi, non. % R294 % R295
+    \item L'escompte et la perte corrigent la TVA due au prorata des taux, sur le compte de TVA due. Les frais bancaires et le reste d'arrondi, non. L'écriture du solde n'est pas codée~: elle n'entre au décompte TVA (\S\ref{sec:decompte-tva}) qu'une fois recodée, et la concordance la montre d'ici là comme TVA sans code. % R294 % R295
     \item Sans compte désigné pour la nature, le dialogue le signale. % R296
     \item Le \emph{Reste d'arrondi} n'est proposé que sous 5~centimes. % R297
     \item La liste des règlements montre le solde (\emph{Solde --- escompte accordé}). La fiche distingue \emph{Déjà réglé} et \emph{Soldé}. % R299
@@ -1063,7 +1063,7 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item La facture passe \emph{Annulée}. Son écriture reste intacte, hors la marque de lettrage qui la rattache à l'avoir. % R375
     \item Le PDF porte «~Avoir~» et la référence de la facture, sans section de paiement. % R376
     \item Sur la fiche, le compte de chaque ligne mène à son grand livre, lignes de la contre-passation surlignées. % R377
-    \item Le décompte TVA de la période exclut la TVA de la facture annulée. % R378
+    \item Ni l'écriture de la facture ni sa contre-passation ne sont codées~: le décompte TVA (\S\ref{sec:decompte-tva}) ne les compte qu'une fois recodées~; d'ici là, la concordance montre leur TVA comme TVA sans code, chacune dans sa période. % R378
     \item L'avoir est total, et unique par facture. % R379 % R380
     \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). % R381
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382

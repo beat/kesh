@@ -350,7 +350,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | `open` | identifiants de comptes de groupe ouverts à la main, séparés par des virgules | aucun |
 | `closed` | identifiants de comptes de groupe fermés à la main, séparés par des virgules | aucun |
 
-Refus `400 VALIDATION_ERROR`, message qui nomme le paramètre : `detailLevel` qui n'est ni un entier de `1` à `20`, ni `all`, ni `flat` (`0`, `-1`, `21`, `2.5`, `ALL`, `FLAT`, vide) ; `subtotalPosition`, `open` ou `closed` **sans** `detailLevel` (routes JSON) ou **avec** `detailLevel=flat` (routes JSON et exports) ; `subtotalPosition` autre que `header` ou `footer` ; un élément de liste qui n'est pas un entier (élément vide compris, `open=` aussi) ; un même identifiant dans `open` **et** dans `closed` ; plus de 500 identifiants dans une liste ; un de ces quatre paramètres répété (`open=1&open=2` : une liste s'écrit `open=1,2`). Un identifiant inconnu, d'une autre société, ou qui n'est pas un groupe de l'arbre affiché du rapport (un groupe de cet arbre compte, qu'il soit visible ou caché — sous un ancêtre fermé, ou parce que nul) est **ignoré** sans erreur, et retiré de l'écho. La balance (`GET /reports/trial-balance`, plus bas) les lit et les refuse de même ; son export aussi (plus bas) ; les autres routes les ignorent, même répétés : `GET /reports/vat`, et les exports des journaux et de la TVA.
+Refus `400 VALIDATION_ERROR`, message qui nomme le paramètre : `detailLevel` qui n'est ni un entier de `1` à `20`, ni `all`, ni `flat` (`0`, `-1`, `21`, `2.5`, `ALL`, `FLAT`, vide) ; `subtotalPosition`, `open` ou `closed` **sans** `detailLevel` (routes JSON) ou **avec** `detailLevel=flat` (routes JSON et exports) ; `subtotalPosition` autre que `header` ou `footer` ; un élément de liste qui n'est pas un entier (élément vide compris, `open=` aussi) ; un même identifiant dans `open` **et** dans `closed` ; plus de 500 identifiants dans une liste ; un de ces quatre paramètres répété (`open=1&open=2` : une liste s'écrit `open=1,2`). Un identifiant inconnu, d'une autre société, ou qui n'est pas un groupe de l'arbre affiché du rapport (un groupe de cet arbre compte, qu'il soit visible ou caché — sous un ancêtre fermé, ou parce que nul) est **ignoré** sans erreur, et retiré de l'écho. La balance (`GET /reports/trial-balance`, plus bas) les lit et les refuse de même ; son export aussi (plus bas) ; les autres routes les ignorent, même répétés : les exports des journaux.
 
 Les groupes sont ceux de l'arbre du plan comptable (le compte parent de chaque compte, jamais son numéro), **dans** chaque section légale : Actifs, Dettes, Fonds propres au bilan, Produits, Charges au compte de résultat. Un groupe dont les comptes à solde tombent dans **plusieurs** sections n'est affiché dans **aucune** : ses enfants remontent d'un cran (au plan PME, `2 Passifs` dès qu'un compte de fonds propres a un solde ; au compte de résultat, `6`, `7`, `70`, `8` et `80` dès que produits et charges y ont un solde). La profondeur `1` est donc celle des racines de chaque section.
 
@@ -413,7 +413,7 @@ Exemple — bilan du plan PME au niveau 2 (`GET /reports/balance-sheet?fiscalYea
 
 ⚠️ **Évolution de la v1** *(depuis la v0.20.0)* : jusqu'ici, un export du bilan, du compte de résultat ou de la balance **sans paramètre** rendait le rapport à plat, à l'octet près l'export d'avant la v0.20.0. Par dérogation à la règle des versions de l'API, décision du mainteneur du 2026-11-26, ce changement reste sous `/api/v1` : il rend désormais la présentation par groupes de l'écran (`detailLevel=all`, sous-totaux sur le titre, colonnes `Niveau;TypeLigne` au CSV, montants arrondis au centime, ligne du niveau « Tous les comptes » au PDF), pour que l'export par l'API et l'export lancé depuis l'écran rendent la même chose. Un client qui lit le CSV à plat ajoute `detailLevel=flat` à sa requête et retrouve l'export d'avant, à l'octet — à un détail près, commun à tous les rapports depuis la v0.20.0 ([#1245](https://github.com/guycorbaz/kesh/issues/1245)) : un montant qui porte une fraction de centime s'y arrondit au centime, l'équidistant loin de zéro (`10.0050` s'écrit `10.01`, non plus `10.00`), au CSV comme au PDF. Un export qui portait `subtotalPosition`, `open` ou `closed` sans `detailLevel` était ignoré jusqu'ici (la v0.19.1 n'en lisait aucun) ; il est désormais lu, et l'export est groupé au niveau `all`. Les routes JSON (`GET /reports/balance-sheet`, `/income-statement`, `/trial-balance`) et les outils MCP ne changent pas de défaut : sans `detailLevel`, ils restent à plat (la sortie MCP gagne seulement `groupes: null`).
 
-L'export des journaux et de la TVA ignore ces paramètres, même répétés.
+L'export des journaux ignore ces paramètres, même répétés.
 
 **Au serveur MCP** *(depuis la v0.20.0)* : les outils `kesh_bilan` et `kesh_compte_de_resultat` acceptent les mêmes quatre arguments, aux mêmes noms, avec les mêmes refus ; `open` et `closed` y sont des **tableaux JSON** d'entiers (`"open": [1, 2]`), non des listes séparées par des virgules, et `detailLevel` un entier JSON ou la chaîne `"all"`. Tout refus rend le texte fixe « Arguments invalides. », sans nommer l'argument. Avec `detailLevel`, la sortie porte un champ `groupes` — l'écho (`niveau`, `null` pour `all`, `tousLesNiveaux`, `positionSousTotaux`, `profondeurMax`, `ouverts`, `fermes`) et, par section (`actifs`, `passifs`, `fondsPropres` ; `produits`, `charges`), les lignes groupées (`genre` aux valeurs de `kind`, `profondeur`, `compteId`, `numero`, `nom`, `solde`, `devise`, `soldeDevise`, `ouvert`) — et ses listes plates sont **vides** ; sans `detailLevel`, la sortie est celle d'avant au seul champ `groupes` près, qui vaut `null`. Pas de pagination : au-delà d'environ 60 lignes groupées, la réponse est refusée pour sa taille. L'outil `kesh_balance` accepte les mêmes quatre arguments ; avec `detailLevel`, sa sortie porte `groupes` — le même écho, et `groupes.lignes`, les lignes groupées (`genre`, `profondeur`, `compteId`, `numero`, `nom`, `ouverture`, `debit`, `credit`, `solde`, `cloture`, leurs cinq homologues suffixés `Devise`, `devise`, `ouvert`) — et sa liste plate `lignes` est vide ; la **tranche** (`limit`, `offset`) porte alors sur les lignes groupées, que `total` compte, et un groupe et son sous-total en pied peuvent tomber dans deux tranches. Sans `detailLevel`, la sortie est celle d'avant au seul champ `groupes: null` près. Les outils MCP reflètent les routes JSON, non les exports : ils restent **à plat** sans `detailLevel` (le MCP n'exporte pas de fichier), et ne connaissent pas la valeur `flat`, sans objet pour eux.
 
@@ -2131,8 +2131,22 @@ n'entre pas au formulaire avant d'être recodée), comme la TVA reportée par
 l'écriture d'ouverture. Chaque consultation écrit une entrée `report.generated` au
 journal d'audit (`report_type` `vat-concordance`, `year`, `period`, `period_start`
 et `period_end` : les bornes calendaires). Aucun outil MCP n'expose la concordance.
-<!-- 83-2 : retirer la phrase suivante avec l'ancien rapport. -->
-L'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace.
+⚠️ **Changement de contrat — l'ancien rapport de TVA par taux est retiré** *(depuis la
+release des Epics 81 à 83)*. `GET /reports/vat` et `GET /reports/vat/export` n'existent
+plus, sans période de transition ni `/api/v2` : la route absente rend `404`, ou, là où
+Kesh sert l'application (l'image publiée), **la page de l'application en `200`
+`text/html`** — un client doit lire le corps (et son `Content-Type`), non le seul code
+d'état. L'ancien rapport calculait la TVA due depuis les factures validées ; il ne se
+reproduisait pas depuis le grand livre
+([#390](https://github.com/guycorbaz/kesh/issues/390)) et perdait les avoirs d'une
+période déjà passée ([#391](https://github.com/guycorbaz/kesh/issues/391)). Le décompte
+qui le remplace lit les **lignes codées du grand livre**, non les factures. Correspondance
+des usages : la TVA due par taux → `suppliesPerRate` de `…/form` ; la TVA récupérable →
+les chiffres 400 et 405 de `figures`, et `totals.inputTax` ; le solde → les chiffres 500
+et 510, et `totals.payable` ; l'export PDF ou CSV → `…/form/export?format=pdf|csv` ; le
+fichier à importer au portail de l'AFC → `GET /vat-periods/{year}/{period}/xml`. La
+période n'est plus un intervalle libre dans un exercice, mais une période de TVA de
+l'année réglée (`GET /vat-periods/{year}`).
 
 ---
 
