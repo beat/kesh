@@ -243,6 +243,17 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 				{ accountId: tvaDue.id, debit: '0.00', credit: '8.10', vat: vat(vente.id, 'tax') },
 			],
 		});
+		// Story 83-5b : 4e trimestre, une vente à base déclarée de quatre décimales — le fichier
+		// XML la refuse (`422 VAT_XML_REJECTED`, `KESH_AMOUNT_NOT_IN_CENTS`).
+		await saisir(ctx, {
+			entryDate: `${prec}-11-10`,
+			journal: 'Ventes',
+			description: 'Vente à base déclarée',
+			lines: [
+				{ accountId: tresorerie.id, debit: '8.10', credit: '0.00' },
+				{ accountId: tvaDue.id, debit: '0.00', credit: '8.10', vat: { ...vat(vente.id, 'tax'), baseAmount: '100.0050' } },
+			],
+		});
 		const reglages = (await (await ctx.get('/api/v1/vat-settings')).json()) as {
 			registrations: { id: number; version: number }[];
 		};
@@ -338,6 +349,27 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	const contenu = readFileSync((await fichierCsv.path())!, 'utf8');
 	expect(contenu.startsWith('﻿Chiffre;Taux;Partie;Montant')).toBe(true);
 
+	// (6 bis) Story 83-5b — XML : téléchargement sous un nom en .xml, compte rendu avec la remarque
+	// du portail sur 500/510 ; puis un trimestre refusé (422), la liste des refus.
+	const boutonXml = page.getByTestId('vat-form-export-xml');
+	await expect(boutonXml).toBeEnabled();
+	await capturer(page, testInfo, '09-xml-bouton-au-repos');
+	const xml = page.waitForEvent('download');
+	await boutonXml.click();
+	const fichierXml = await xml;
+	expect(fichierXml.suggestedFilename()).toMatch(/\.xml$/);
+	expect(readFileSync((await fichierXml.path())!, 'utf8')).toContain('VATDeclaration');
+	await expect(page.getByTestId('vat-form-xml-report')).toBeVisible();
+	await expect(page.getByTestId('vat-form-xml-notice')).toContainText('connu et faux');
+	await page.screenshot({ path: capturePath(testInfo, '10-xml-compte-rendu'), fullPage: true });
+	await page.goto(`/vat?year=${prec}&period=4`);
+	await expect(page.getByTestId('vat-form-view')).toBeVisible();
+	await page.getByTestId('vat-form-export-xml').click();
+	const refus = page.getByTestId('vat-form-xml-rejected');
+	await expect(refus).toBeVisible();
+	await expect(refus.getByTestId('vat-form-xml-rejection').first()).toContainText('totalConsideration');
+	await page.screenshot({ path: capturePath(testInfo, '11-xml-refus-422'), fullPage: true });
+
 	// (4) Période en cours de l'année du jour : bandeau provisoire.
 	const trimestre = Math.floor((Number(aujourdhui.slice(5, 7)) - 1) / 3) + 1;
 	await page.goto(`/vat?year=${annee}&period=${trimestre}`);
@@ -354,6 +386,10 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await expect(nonComptees).toHaveAttribute('open', '');
 	await expect(nonComptees.locator(`a[href^="/journal-entries/${venteHors}?"]`).first()).toBeVisible();
 	await capturer(page, testInfo, '04-avertissement-bloquant-et-lignes-non-comptees');
+	// Story 83-5b : non déposable — le bouton XML est inactif, sa raison en infobulle accessible.
+	await expect(page.getByTestId('vat-form-export-xml')).toBeDisabled();
+	await expect(page.getByTestId('vat-form-xml-blocked-reason')).toContainText('non comptées');
+	await capturer(page, testInfo, '12-xml-non-deposable');
 
 	// (7) L'année TDFN : option désactivée, motif ; adresse forcée → même motif.
 	await page.getByTestId('vat-form-year-select').selectOption(String(suiv));

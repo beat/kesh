@@ -5415,3 +5415,43 @@ vat-form-non-deductible-unknown-rate = rate unknown at the date
 vat-form-non-deductible-not-split-detail = The input tax deducted ({ $found }) exceeds the expected deductible share ({ $expected }): the non-deductible share may not have been charged to expense.
 vat-form-rate-of-other-period-detail = Expected rate at the entry date: { $expected } %; rate found: { $found } %.
 vat-form-rate-of-other-period-detail-no-expected = Expected rate at the entry date: none; rate found: { $found } %.
+# Story 83-5b (Epic 83) — the VAT return in the XML format of the FTA portal (eCH-0217).
+vat-xml-filename-corrective = corrective
+error-vat-xml-submission-type-not-served = The annual reconciliation (type 3) is not produced yet: it needs the filed returns.
+error-vat-xml-form-not-fileable = The form leaves lines uncounted: correct them (details on the VAT return screen) before producing the XML file.
+error-vat-xml-rejected = The XML file cannot be produced: the FTA would reject it for the reasons listed.
+vat-xml-finding-form = { $element }: form rejected by the FTA schema.
+vat-xml-finding-form-length = { $element }: { $length } characters, { $min } to { $max } allowed.
+vat-xml-finding-form-xml-char = { $element }: character not allowed in an XML file ({ $codepoint }).
+vat-xml-finding-form-period-order = { $element }: the period starts after it ends.
+vat-xml-finding-form-amount-bound = { $element }: the amount { $amount } exceeds fifteen integer digits.
+vat-xml-finding-form-max-lines = { $element }: { $lines } lines, one hundred at most.
+vat-xml-finding-tva-0003 = Unusual period from { $from } to { $till }: allowed only by FTA dispensation.
+vat-xml-finding-tva-0003-month-bounds = The period from { $from } to { $till } does not start on the 1st or end on the last day of a month: allowed only when tax liability starts or ends.
+vat-xml-finding-tva-0003-duration = Period of { $months } months ({ $from } to { $till }): the method expects { $allowed } months, unless the FTA grants a dispensation.
+vat-xml-finding-tva-0005 = Taxable turnover (200 − 289) of { $taxable }, but the turnover per rate adds up to { $supplies }.
+vat-xml-finding-tva-0006 = Tax { $payable } miscalculated: the calculation gives { $cent } (to the cent) or { $five_cents } (to 5 cents).
+vat-xml-finding-tva-0007 = Rate of { $rate } % not published by the FTA.
+vat-xml-finding-uid-check-digit = The check digit of the UID { $uid } is wrong: correct the number in Settings → VAT.
+vat-xml-finding-activity-id = Activity code { $activity } rejected.
+vat-xml-finding-activity-id-unknown-technical-id = Unknown technical activity code { $activity }.
+vat-xml-finding-activity-id-technical-rate = The technical activity code { $activity } carries the rate of { $expected_rate } %, not { $rate } %.
+vat-xml-finding-simple-method-before-2025 = Simplified method for a period starting on { $from }: reserved for periods from 1 January 2025.
+vat-xml-finding-duplicate-rate = Two lines at the rate of { $rate } %: they must be added together.
+vat-xml-finding-portal-383-mixed-rates = The portal receives a single acquisition tax line: the rates { $rates } are merged into one line at { $rate } %, base { $turnover }; tax difference { $difference } francs.
+vat-xml-finding-portal-500-510-false-difference = The FTA portal may show a difference warning on box 500 or 510 when this file is imported. This warning is known and false: the amount of the file equals the sum of the boxes, calculated according to the eCH-0217 standard.
+vat-xml-finding-calculation-overflow = The tax calculation exceeds the numbers that can be represented.
+vat-xml-finding-kesh-amount-not-in-cents = { $box ->
+        [none] Line at the rate of { $rate } % ({ $element })
+       *[other] Box { $box } ({ $element })
+    }: the amount { $value } has fractions of a cent, which the file cannot write. The lines with four decimals are shown in the detail of the VAT return screen.
+vat-xml-finding-kesh-rate-not-in-hundredths = The rate of { $rate } % is not a whole number of hundredths of a percent.
+vat-xml-finding-kesh-uid-format = The VAT number « { $value } » is not a UID (CHE followed by nine digits).
+vat-xml-finding-vat-xml-payable-differs-from-ledger = The tax of the file ({ $xml }) differs from the general ledger ({ $ledger }) by { $difference }: the FTA recalculates the tax from the bases; the difference shows in the reconciliation.
+vat-xml-finding-vat-xml-period-provisional = The period is not over: this return is provisional.
+vat-form-export-xml = XML
+vat-form-xml-corrective = Corrective return
+vat-form-xml-corrective-help = Replaces a return already filed for this period; the file covers the whole period.
+vat-form-xml-report-title = XML file
+vat-form-xml-not-fileable = The form leaves lines uncounted: the XML file cannot be produced.
+vat-form-xml-warning-generic = Point to check (details not transmitted).

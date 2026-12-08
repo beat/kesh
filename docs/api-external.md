@@ -241,7 +241,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
-| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA) (*depuis la release de l'Epic 83*) | — |
+| Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la release de l'Epic 83*) | — |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
 | Imports bancaires | `GET /bank-imports`, `GET /bank-imports/{id}` | `POST /bank-imports/preview`, `POST /bank-imports` ⁸ ; `POST /bank-imports/manual/preview`, `POST /bank-imports/manual` (relevé saisi à la main, *depuis la v0.17.0*) ; `POST /paypal-imports` (relevé CSV d'un compte PayPal, *depuis la v0.20.0*, § « Le compte PayPal ») ; `POST /wise-imports` (relevés CSV d'un compte Wise, *depuis la v0.20.0*, § « Le compte Wise ») |
 | Rapprochement PayPal | `GET /paypal/review` (*depuis la v0.20.0*, § « Rapprocher un compte PayPal ») | `POST /paypal/accept` |
@@ -2071,6 +2071,69 @@ enregistrement d'une ligne, les codes des avertissements qui la nomment, sépar�
 par `, `. Chaque export réussi écrit une entrée `report.exported` au journal
 d'audit (mêmes clés que la consultation, plus `format`) ; aucun refus n'en écrit.
 
+**Fichier XML pour le portail de l'AFC** (*depuis la release de l'Epic 83*).
+`GET /vat-periods/{year}/{period}/xml` télécharge le décompte de la période au
+format **eCH-0217 2.0.0** que le portail de l'AFC importe, rempli depuis le
+formulaire de la période (aucun chiffre recalculé ; méthode effective seule).
+Paramètres, facultatifs : `submissionType` — `1` (premier dépôt, défaut) ou `2`
+(décompte **rectificatif** : la période entière, qui remplace le dépôt précédent ;
+Kesh ne contrôle pas qu'un premier dépôt a eu lieu) ; `3` (concordance annuelle,
+un **delta** contre les décomptes déposés, que Kesh ne conserve pas encore) est
+refusé jusqu'à l'Epic 84 : `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`, `details: {
+submissionType: 3, reason: "needs_filed_returns" }` ; toute autre valeur → `400
+VALIDATION_ERROR` qui nomme `submissionType`. `rounding` — `cent` ou `fiveCents`
+(arrondi de 500/510 aux 5 centimes en faveur de l'assujetti) ; absent, l'arrondi
+réglé pour l'année ; autre valeur → `400` qui nomme `rounding`. **Ordre des
+contrôles** : forme des paramètres (`400`, un paramètre répété compris), type 3 (`409`), puis exactement les
+refus de la route du formulaire (`400` sur `year`, `409 VAT_FORM_UNAVAILABLE`, `404
+VAT_PERIOD_NOT_FOUND`), puis un formulaire qui porte un avertissement **bloquant**
+→ `409 VAT_XML_FORM_NOT_FILEABLE`, `details: { warnings: [{ code, title, lineId,
+count }] }` (une entrée par code ; `lineId` est la première ligne nommée, `null` si
+aucune) ; puis les refus du fichier, **tous réunis** → `422 VAT_XML_REJECTED`,
+`details: { errors: [{ code, message, params }], warnings: [...] }`. Les refus de
+Kesh (`KESH_AMOUNT_NOT_IN_CENTS` : un chiffre porte des fractions de centime, jamais
+arrondi — `params.box` (le numéro du chiffre, `"none"` pour une ligne par taux),
+`params.element` (l'élément de la norme), `params.rate` (le taux de la ligne, `"none"`
+pour un chiffre), `params.value` ; `KESH_RATE_NOT_IN_HUNDREDTHS` ;
+`KESH_UID_FORMAT`) précèdent ceux du contrôle de l'AFC (`FORM`, `TVA-0005`,
+`TVA-0006`, `TVA-0007` — taux non publié —, `UID_CHECK_DIGIT`, `ACTIVITY_ID`,
+`SIMPLE_METHOD_BEFORE_2025`, `DUPLICATE_RATE`, `CALCULATION_OVERFLOW`) : si Kesh
+refuse, le contrôle de l'AFC n'est pas joué, et ses refus ne paraissent qu'une fois
+les refus de Kesh corrigés. Les messages sont traduits dans la langue de l'installation. **Succès** :
+`200`, corps = le fichier (UTF-8 sans BOM), `Content-Type: application/xml;
+charset=utf-8`, nommé `kesh-<type>-<société>-<début>_<fin>[-<provisoire>][-<rectificatif>].xml`
+aux bornes **assujetties** de la période (celles que le fichier déclare ; une
+inscription commencée en cours de période donne un début au jour de l'inscription,
+que le portail signale par `TVA-0003`), suffixes traduits. Le compte rendu voyage
+dans l'en-tête **`Kesh-Vat-Xml-Report`** : un objet JSON **encodé en pourcent**
+(UTF-8 ; à décoder par `decodeURIComponent`), `{ submissionType, rounding,
+payableTax, ledgerPayable, warnings: [{ code, message, params }], notices: [...],
+formWarnings: { <code>: <nombre> } }` — `payableTax` le 500 (positif) ou 510
+(négatif) du fichier, `ledgerPayable` l'impôt du grand livre au même arrondi,
+montants en chaînes à deux décimales ; `warnings` porte ceux du contrôle de l'AFC
+(`TVA-0003`, `PORTAL_383_MIXED_RATES` : les acquisitions de taux différents sont
+réunies en une seule ligne, au taux le plus élevé, comme au PDF) puis ceux de Kesh
+(`VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER`, `VAT_XML_PERIOD_PROVISIONAL`) ; `notices`
+porte **toujours** `PORTAL_500_510_FALSE_DIFFERENCE` ; `formWarnings` décompte les
+avertissements non bloquants du formulaire. L'en-tête est borné à 3 072 octets :
+au-delà, les `message` des avertissements sont omis (le code reste) — la borne
+vaut pour le pire cas des quatre langues, que les tests mesurent, non pour un
+compte rendu quelconque. **Le 500 du
+fichier n'est pas celui du grand livre** : l'AFC recalcule l'impôt sur les bases
+(base × taux), si bien que Kesh écrit le 500 ainsi calculé ; s'il diffère de
+l'impôt passé au grand livre (une ligne de TVA d'un centime au-dessus de base ×
+taux), le compte rendu l'avertit (`VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER`, `params:
+{ ledger, xml, difference }`, `difference = xml − ledger`), sans refuser le
+fichier ; l'écart se lit à la concordance. **Le portail de l'AFC affiche à
+l'import un avertissement d'écart sur 500 ou 510 qui est connu et faux** : le
+montant du fichier est la somme des chiffres, calculée selon la norme. L'import
+des types 2 et 3 par le portail n'est confirmé par aucune page de l'AFC. Chaque
+téléchargement réussi écrit une entrée `report.exported` au journal d'audit
+(`report_type` `vat-form`, `format` `xml`, `year`, `period`, `period_start`,
+`period_end` — bornes calendaires —, `submission_type`, `rounding`,
+`payable_tax`) ; aucun refus n'en écrit. Tous rôles, clés d'API comprises ;
+aucun outil MCP.
+
 **Concordance** ([#392](https://github.com/guycorbaz/kesh/issues/392), *depuis la
 release de l'Epic 83*). `GET /vat-periods/{year}/{period}/concordance` met en regard
 l'impôt du formulaire de la période et le **mouvement complet** des comptes de TVA
@@ -2229,7 +2292,10 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
 | `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, et la concordance `…/concordance`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
-| `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` (et son export, et `…/concordance`) : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
+| `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` (et son export, et `…/concordance`, et `…/xml`) : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
+| `409` | `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` | `GET /vat-periods/{year}/{period}/xml?submissionType=3` : la concordance annuelle (un delta contre les décomptes déposés) attend l'Epic 84. Contrôlé avant l'année. `details: { submissionType: 3, reason: "needs_filed_returns" }`. *(depuis la release de l'Epic 83.)* |
+| `409` | `VAT_XML_FORM_NOT_FILEABLE` | `GET /vat-periods/{year}/{period}/xml` : le formulaire porte au moins un avertissement bloquant (ligne non comptée). `details: { warnings: [{ code, title, lineId, count }] }`, une entrée par code. *(depuis la release de l'Epic 83.)* |
+| `422` | `VAT_XML_REJECTED` | `GET /vat-periods/{year}/{period}/xml` : le fichier ne peut pas être produit ; tous les refus réunis, ceux de Kesh (`KESH_AMOUNT_NOT_IN_CENTS`, `KESH_RATE_NOT_IN_HUNDREDTHS`, `KESH_UID_FORMAT`) ou, s'il n'y en a pas, ceux du contrôle de l'AFC (`FORM`, `TVA-0005`, `TVA-0006`, `TVA-0007`, `UID_CHECK_DIGIT`, `ACTIVITY_ID`, `SIMPLE_METHOD_BEFORE_2025`, `DUPLICATE_RATE`, `CALCULATION_OVERFLOW`). `details: { errors: [{ code, message, params }], warnings: [...] }`. *(depuis la release de l'Epic 83.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |

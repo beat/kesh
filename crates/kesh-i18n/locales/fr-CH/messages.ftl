@@ -5498,3 +5498,44 @@ vat-form-non-deductible-unknown-rate = taux inconnu à la date
 vat-form-non-deductible-not-split-detail = L’impôt préalable déduit ({ $found }) dépasse la part déductible attendue ({ $expected }) : la part non déductible n’a peut-être pas été portée à la charge.
 vat-form-rate-of-other-period-detail = Taux attendu à la date de l’écriture : { $expected } % ; taux trouvé : { $found } %.
 vat-form-rate-of-other-period-detail-no-expected = Taux attendu à la date de l’écriture : aucun ; taux trouvé : { $found } %.
+# Story 83-5b (Epic 83) — le décompte au format XML du portail de l’AFC (eCH-0217) : nom du
+# fichier rectificatif, refus de l’API, constatations (crate kesh-vat et Kesh), écran.
+vat-xml-filename-corrective = rectificatif
+error-vat-xml-submission-type-not-served = Le décompte de concordance annuelle (type 3) n’est pas encore produit : il exige les décomptes déposés.
+error-vat-xml-form-not-fileable = Le formulaire laisse des lignes non comptées : corrigez-les (détail à l’écran du décompte) avant de produire le fichier XML.
+error-vat-xml-rejected = Le fichier XML ne peut pas être produit : l’AFC le refuserait pour les raisons listées.
+vat-xml-finding-form = { $element } : forme refusée par le schéma de l’AFC.
+vat-xml-finding-form-length = { $element } : { $length } caractères, de { $min } à { $max } admis.
+vat-xml-finding-form-xml-char = { $element } : caractère interdit dans un fichier XML ({ $codepoint }).
+vat-xml-finding-form-period-order = { $element } : le début de la période suit sa fin.
+vat-xml-finding-form-amount-bound = { $element } : le montant { $amount } dépasse quinze chiffres entiers.
+vat-xml-finding-form-max-lines = { $element } : { $lines } lignes, cent au plus.
+vat-xml-finding-tva-0003 = Période du { $from } au { $till } inhabituelle : admise seulement par dérogation de l’AFC.
+vat-xml-finding-tva-0003-month-bounds = La période du { $from } au { $till } ne commence pas un 1er ou ne finit pas le dernier jour d’un mois : admis seulement au début ou à la fin de l’assujettissement.
+vat-xml-finding-tva-0003-duration = Période de { $months } mois (du { $from } au { $till }) : la méthode attend { $allowed } mois, sauf dérogation de l’AFC.
+vat-xml-finding-tva-0005 = Chiffre d’affaires imposable (200 − 289) de { $taxable }, mais la somme des chiffres d’affaires par taux vaut { $supplies }.
+vat-xml-finding-tva-0006 = Impôt { $payable } mal calculé : le calcul donne { $cent } (au centime) ou { $five_cents } (aux 5 centimes).
+vat-xml-finding-tva-0007 = Taux de { $rate } % non publié par l’AFC.
+vat-xml-finding-uid-check-digit = Le chiffre de contrôle du numéro IDE { $uid } est faux : corrigez le numéro dans Paramètres → TVA.
+vat-xml-finding-activity-id = Code d’activité { $activity } refusé.
+vat-xml-finding-activity-id-unknown-technical-id = Code d’activité technique { $activity } inconnu.
+vat-xml-finding-activity-id-technical-rate = Le code d’activité technique { $activity } porte le taux de { $expected_rate } %, non { $rate } %.
+vat-xml-finding-simple-method-before-2025 = Méthode simple pour une période qui commence le { $from } : réservée aux périodes dès le 1er janvier 2025.
+vat-xml-finding-duplicate-rate = Deux lignes au taux de { $rate } % : elles doivent être cumulées.
+vat-xml-finding-portal-383-mixed-rates = Le portail ne reçoit qu’une ligne d’impôt sur les acquisitions : les taux { $rates } sont réunis en une ligne à { $rate } %, de base { $turnover } ; écart d’impôt { $difference } franc.
+vat-xml-finding-portal-500-510-false-difference = Le portail de l’AFC peut afficher un avertissement d’écart sur le chiffre 500 ou 510 à l’import de ce fichier. Cet avertissement est connu et faux : le montant du fichier est égal à la somme des chiffres, calculée selon la norme eCH-0217.
+vat-xml-finding-calculation-overflow = Le calcul de l’impôt dépasse les nombres représentables.
+vat-xml-finding-kesh-amount-not-in-cents = { $box ->
+        [none] Ligne au taux de { $rate } % ({ $element })
+       *[other] Chiffre { $box } ({ $element })
+    } : le montant { $value } porte des fractions de centime, que le fichier ne peut pas écrire. Les lignes à quatre décimales se lisent au détail de l’écran du décompte.
+vat-xml-finding-kesh-rate-not-in-hundredths = Le taux de { $rate } % n’est pas un nombre de centièmes de pour cent.
+vat-xml-finding-kesh-uid-format = Le numéro TVA « { $value } » n’a pas la forme d’un numéro IDE (CHE suivi de neuf chiffres).
+vat-xml-finding-vat-xml-payable-differs-from-ledger = L’impôt du fichier ({ $xml }) diffère de celui du grand livre ({ $ledger }) de { $difference } : l’AFC recalcule l’impôt sur les bases ; l’écart se lit à la concordance.
+vat-xml-finding-vat-xml-period-provisional = La période n’est pas terminée : ce décompte est provisoire.
+vat-form-export-xml = XML
+vat-form-xml-corrective = Décompte rectificatif
+vat-form-xml-corrective-help = Remplace un décompte déjà déposé pour cette période ; le fichier porte la période entière.
+vat-form-xml-report-title = Fichier XML
+vat-form-xml-not-fileable = Le formulaire laisse des lignes non comptées : le fichier XML ne peut pas être produit.
+vat-form-xml-warning-generic = Point à vérifier (détail non transmis).
