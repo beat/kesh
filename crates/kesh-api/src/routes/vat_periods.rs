@@ -277,9 +277,21 @@ fn nom_du_xml(i18n: &I18nBundle, f: &XmlTva) -> (String, String) {
 /// La réponse du fichier XML : le corps nu, son type, sa disposition et le
 /// compte rendu encodé en pourcent.
 fn reponse_du_xml(i18n: &I18nBundle, f: XmlTva) -> Result<Response, AppError> {
+    let en_tete = vat_xml::valeur_de_l_en_tete(&f.compte_rendu);
+    reponse_du_xml_avec(i18n, f, en_tete)
+}
+
+/// [`reponse_du_xml`], la valeur de l'en-tête du compte rendu donnée (Story
+/// 84-3a : le XML d'un décompte déposé y ajoute ses propres champs) ; même nom
+/// de fichier, même type, même disposition.
+pub(crate) fn reponse_du_xml_avec(
+    i18n: &I18nBundle,
+    f: XmlTva,
+    en_tete: String,
+) -> Result<Response, AppError> {
     let (nom, locale) = nom_du_xml(i18n, &f);
     let disposition = crate::util::build_content_disposition(&nom, &locale)?;
-    let compte_rendu = HeaderValue::from_str(&vat_xml::valeur_de_l_en_tete(&f.compte_rendu))
+    let compte_rendu = HeaderValue::from_str(&en_tete)
         .map_err(|e| AppError::Internal(format!("en-tête du compte rendu : {e}")))?;
     Response::builder()
         .status(StatusCode::OK)

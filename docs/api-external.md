@@ -244,6 +244,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
 | Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la release de l'Epic 83*) | — |
+| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés ») | `POST /vat-returns` (brouillon), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement) — Comptable et Administrateur |
 | Recodage TVA | `GET /vat-recoding/lines` (lignes sans code TVA et code proposé ; clés d'un Administrateur ou d'un Comptable, § « Recoder les écritures sans code TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Appariement TVA | `GET /vat-recoding/pairings` (lignes de TVA sans code et lien base ↔ TVA proposé ; clés d'un Administrateur ou d'un Comptable, § « Apparier les lignes de TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/pairings/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
@@ -2632,6 +2633,121 @@ et `period_end` : les bornes calendaires). Aucun outil MCP n'expose la concordan
 <!-- 83-2 : retirer la phrase suivante avec l'ancien rapport. -->
 L'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace.
 
+### Les décomptes déposés — `/api/v1/vat-returns`
+
+*(depuis la release de l'Epic 84.)* Un décompte de TVA se **fige** dans un brouillon,
+se télécharge en XML depuis ce qui a été figé, puis s'enregistre comme **déposé** ;
+un dépôt ne se réécrit ni ne se supprime jamais (art. 70 LTVA). Lectures : tous les
+rôles, clés d'API `read` comprises ; écritures (`POST`, `DELETE`) : Comptable et
+Administrateur, clés `read-write` du même rang (une clé `read` reçoit `403
+API_KEY_READ_ONLY`). La société est celle de la session ; un décompte d'une autre
+société rend `404 VAT_RETURN_NOT_FOUND`, `details { vatReturnId }`, comme un
+identifiant inconnu. Aucun outil MCP.
+
+| Route | Rôle | Effet |
+|---|---|---|
+| `GET /vat-returns?year=` | tous | `{ year, periodicity, periods, returns }` |
+| `GET /vat-returns/{id}` | tous | le décompte |
+| `GET /vat-returns/{id}/lines` | tous | les lignes de l'instantané |
+| `GET /vat-returns/{id}/xml` | tous | le XML de l'instantané, trace `report.exported` |
+| `POST /vat-returns` | Comptable, Administrateur | crée le brouillon d'une période, `201` |
+| `POST /vat-returns/{id}/file` | Comptable, Administrateur | « J'ai déposé ce décompte », `200` |
+| `DELETE /vat-returns/{id}` | Comptable, Administrateur | supprime un brouillon, `204` |
+
+**La liste d'une année** (`GET /vat-returns?year=`, `year` obligatoire, `400
+VALIDATION_ERROR` sinon) : `periodicity` (`monthly`, `quarterly`, `half_yearly`,
+`yearly` ; `null` pour une année non réglée) ; `periods` : les périodes de `GET
+/vat-periods/{year}` (mêmes champs), chacune avec `filing: { status, currentReturnId,
+revision, filedAt, draftId }` — `status` vaut `filed` ou `reopened` d'après la version
+la plus haute non remplacée, `draft` si seul un brouillon existe, `none` sinon ;
+`draftId` dès qu'un brouillon existe. Une année non réglée rend `periods: []` (pas de
+`409`). `returns` : tous les décomptes de l'année, forme courte `{ id, period, kind,
+revision, status, computedAmountDue, amountDue, filedAt, createdAt, version }`, triés
+par période puis révision. Lecture sans trace.
+
+**Le décompte** (`GET /vat-returns/{id}`) : `id, year, period, periodStart, periodEnd`
+(bornes calendaires), `kind` (`initial`, `correction`, `annual`), `revision` (numéro
+de version du décompte de la période), `status` (`draft`, `filed`, `reopened`,
+`superseded`), `method, periodicity, consideration, roundPayableTo5ct`, puis
+`figures`, `suppliesPerRate`, `acquisitions` et `totals` **à la forme de `GET
+/vat-periods/{year}/{period}/form`**, `computedAmountDue` (le solde calculé par Kesh :
+`totals.payableRounded` de l'instantané, positif pour le 500, négatif pour le 510),
+`amountDue` (toujours `null` dans cette release), `xmlSha256`, `rfReference`,
+`filedAt`, `filedBy`, `filedByLabel` (le nom de l'utilisateur, `null` s'il a
+disparu), `supersedesId`, `settlementEntryId`, `reopenedAt`, `reopenedBy`,
+`reopenedByLabel`, `reopenReason`, `version` (verrou optimiste), `createdAt`,
+`createdBy`, `updatedAt`. Montants en chaînes. **Les lignes** (`…/lines`) : une par
+(ligne d'écriture comptée, chiffre, taux), `{ journalEntryId, journalEntryLineId,
+entryNumber, entryDate, accountId, accountNumber, vatCodeId, vatCode, rateCategory,
+vatRole, lineAmount, formBox, rate, amount, baseAmount }` ; une ligne comptée sans
+contribution donne une ligne `formBox: null`, montants nuls. Lectures sans trace.
+
+**Créer le brouillon** (`POST /vat-returns`, corps `{ year, period, kind?,
+roundPayableTo5ct? }`). Refus, **dans cet ordre** : forme du corps → `400
+VALIDATION_ERROR` (`kind` autre qu'`initial` : un rectificatif se crée depuis la
+version rouverte ; `period` hors de 1 à 12) ; puis exactement les refus du formulaire
+(`409 VAT_FORM_UNAVAILABLE`, dont `method_not_served` pour une année en taux de la
+dette fiscale nette ou en taux forfaitaires ; `404 VAT_PERIOD_NOT_FOUND`) ; période non
+terminée → `409 VAT_RETURN_PERIOD_NOT_ENDED`, `details { year, period, till }` (la
+période se dépose dès le lendemain de son dernier jour inscrit) ; une version déjà
+déposée de la période → `409 VAT_RETURN_ALREADY_FILED`, `details { existingId, status,
+revision }` ; un brouillon existant → `409 VAT_RETURN_DRAFT_EXISTS`, `details {
+existingId }` (pour reprendre les chiffres du grand livre, supprimez-le et recréez-le) ;
+un formulaire non déposable → `409 VAT_XML_FORM_NOT_FILEABLE`, un fichier que l'AFC
+refuserait → `422 VAT_XML_REJECTED` (mêmes corps que `…/xml` d'une période). Réponse
+`201`, le décompte, en-tête `Location`. Le brouillon **fige** le formulaire, ses lignes
+comptées et l'en-tête du XML (numéro TVA de l'inscription qui couvre le dernier jour
+inscrit, nom de la société, instant de la création à la seconde, version de Kesh,
+texte du 280). `roundPayableTo5ct` (défaut : le réglage de l'année) fixe l'arrondi du
+solde du brouillon et de son fichier. Trace `vat_return.created`.
+
+**Le XML de l'instantané** (`GET /vat-returns/{id}/xml`) : tiré de ce qui a été figé,
+**jamais du grand livre courant** — deux téléchargements, avant ou après le dépôt,
+rendent les mêmes octets. `typeOfSubmission` `1` pour `initial`, `2` pour
+`correction` (nom de fichier suffixé « rectificatif ») ; `businessReferenceId`
+`kesh-<du>_<au>-<type>-<id>`. Même réponse que le XML d'une période (type, nom du
+fichier, remarque `PORTAL_500_510_FALSE_DIFFERENCE`), le compte rendu
+`Kesh-Vat-Xml-Report` augmenté de `vatReturnId`, `status` et `matchesFiledSha256`
+(vrai si le SHA-256 du fichier égale celui du dépôt, faux sinon, `null` pour un
+brouillon : après une mise à jour de Kesh qui change l'écriture du fichier, les
+octets régénérés peuvent différer de ceux déposés ; la pièce `xml_sent` jointe au
+dépôt reste la preuve). Chaque téléchargement réussi écrit `report.exported`
+(`report_type` `vat-return`, `format` `xml`, `vat_return_id`, `year`, `period`,
+`kind`, `revision`, `status`, `submission_type`) ; aucun refus n'en écrit.
+
+**Déposer** (`POST /vat-returns/{id}/file`, corps `{ version, acknowledgeStale? }`).
+Refus, dans cet ordre : identifiant inconnu → `404 VAT_RETURN_NOT_FOUND` ; décompte qui
+n'est plus un brouillon → `409 VAT_RETURN_ALREADY_FILED` (`existingId` = l'id visé) ;
+`version` périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; une autre version déposée de la
+période → `409 VAT_RETURN_ALREADY_FILED` ; période non terminée → `409
+VAT_RETURN_PERIOD_NOT_ENDED` ; **brouillon périmé** → `409 VAT_RETURN_STALE`. Kesh
+recalcule la période et la compare au brouillon : `details { figures: [{ box, snapshot,
+ledger }], rates: [{ list, box, category, rate, snapshotBase, ledgerBase, snapshotTax,
+ledgerTax }], linesAdded, linesRemoved, linesChanged, lineIds: { added, removed, changed
+} (vingt identifiants de ligne d'écriture au plus chacun), header: { uid,
+organisationName } (booléens), settingsChanged, reason?, acknowledgeable: true }`. Un
+réglage de l'année changé ou supprimé donne `settingsChanged: true` sans recalcul ; un
+recalcul refusé (inscription retirée…) donne `reason: { code, reason? }`. **Le dépôt
+enregistre un fait** : avec `acknowledgeStale: true`, tout brouillon périmé se dépose
+**sur ce qui a été figé** (`staleAcknowledged: true` ; l'audit porte l'accusé et les
+écarts) ; une écriture ajoutée depuis le brouillon est alors gelée par la période mais
+absente du décompte, qui se corrige par un rectificatif. Réponse `200` : `{ vatReturn,
+staleAcknowledged, booksLock: { current, proposedThrough, canAdvance }, notices }` —
+`xmlSha256` est le SHA-256 (hexadécimal minuscule) du fichier de l'instantané ; `notices`
+est vide pour un décompte initial. `booksLock` **propose** d'avancer le verrou de période
+à la fin de la période (`proposedThrough`) si la borne actuelle est nulle ou antérieure
+et que cette fin est passée ; le dépôt **n'écrit pas** la borne : l'avancer est `POST
+/companies/current/books-lock` avec `{ "through": proposedThrough }`. Le dépôt **gèle** ce
+qu'il compte (`409 VAT_RETURN_FROZEN`, `409 VAT_PERIOD_FILED`, ci-dessus). Trace
+`vat_return.filed`. Rejoué sur interblocage.
+
+**Supprimer un brouillon** (`DELETE /vat-returns/{id}`, corps `{ version }`) : `404
+VAT_RETURN_NOT_FOUND` ; un décompte déposé, rouvert ou remplacé → `409
+VAT_RETURN_IMMUTABLE`, `details { status }` (un dépôt ne se supprime jamais ; il se
+rouvre pour être corrigé) ; `version` périmée → `409 OPTIMISTIC_LOCK_CONFLICT`.
+Suppression physique du brouillon et de ses lignes, trace `vat_return.draft_deleted`,
+`204`. Une nouvelle création de la période est alors admise.
+
 ---
 
 ## 8. Sécurité & bonnes pratiques
@@ -2734,6 +2850,13 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` | `GET /vat-periods/{year}/{period}/xml?submissionType=3` : la concordance annuelle (un delta contre les décomptes déposés) attend l'Epic 84. Contrôlé avant l'année. `details: { submissionType: 3, reason: "needs_filed_returns" }`. *(depuis la release de l'Epic 83.)* |
 | `409` | `VAT_XML_FORM_NOT_FILEABLE` | `GET /vat-periods/{year}/{period}/xml` : le formulaire porte au moins un avertissement bloquant (ligne non comptée). `details: { warnings: [{ code, title, lineId, count }] }`, une entrée par code. *(depuis la release de l'Epic 83.)* |
 | `422` | `VAT_XML_REJECTED` | `GET /vat-periods/{year}/{period}/xml` : le fichier ne peut pas être produit ; tous les refus réunis, ceux de Kesh (`KESH_AMOUNT_NOT_IN_CENTS`, `KESH_RATE_NOT_IN_HUNDREDTHS`, `KESH_UID_FORMAT`) ou, s'il n'y en a pas, ceux du contrôle de l'AFC (`FORM`, `TVA-0005`, `TVA-0006`, `TVA-0007`, `UID_CHECK_DIGIT`, `ACTIVITY_ID`, `SIMPLE_METHOD_BEFORE_2025`, `DUPLICATE_RATE`, `CALCULATION_OVERFLOW`). `details: { errors: [{ code, message, params }], warnings: [...] }`. *(depuis la release de l'Epic 83.)* |
+| `404` | `VAT_RETURN_NOT_FOUND` | `/vat-returns/{id}…` : décompte inconnu ou d'une autre société. `details { vatReturnId }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_ALREADY_FILED` | `POST /vat-returns` : la période a déjà une version déposée ; `POST /vat-returns/{id}/file` : le décompte n'est plus un brouillon, ou une autre version de la période est déposée. `details { existingId, status, revision }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_DRAFT_EXISTS` | `POST /vat-returns` : un brouillon existe déjà pour la période. `details { existingId }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` sans `acknowledgeStale: true` : le brouillon diffère du grand livre ou du réglage de l'année ; toujours accusable (`acknowledgeable: true`). `details` : les écarts (§ « Les décomptes déposés »). *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* *Depuis la release de l'Epic 82*, aussi `POST /journal-entries/vat-assistant` pour un `vatCodeId` inconnu ou d'une autre société, avec `details.field = "vatCodeId"` et sans `details.line` (§ « Assistant de TVA ») ; les refus de ligne qui suivent y sont rendus avec `details.part` en plus. |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |
@@ -2759,7 +2882,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `VAT_FLAT_RATE_NOT_ALLOWED` | `PUT /vat-settings/years/{year}` : méthode des taux forfaitaires pour une société dont le type (`orgType`) n'est pas `Association`, à la création de l'année ou au passage à cette méthode. La loi réserve cette méthode aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA ; art. 97 OTVA) ; Kesh, qui ne modélise pas les deux autres, ne l'offre aujourd'hui qu'aux sociétés de type `Association`. *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_SETTINGS_REASON_REQUIRED` | Mutation réelle d'un réglage TVA dont un avertissement rendu est de nature `exception`, sans `reason` (texte non blanc). Rien n'est écrit. `details.warnings`. Jamais rendu par `?dryRun=true`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_REGISTRATION_OVERLAP` | `POST`, `PUT /vat-settings/registrations…` : l'inscription chevauche une autre inscription de la société (bornes incluses). `details.otherRegistrationId`. *(depuis la release de l'Epic 81.)* |
-| `409` | `VAT_YEAR_FILED` | Mutation d'un réglage TVA qui toucherait une année portant une période déposée : création ou suppression de l'année, changement de sa méthode, de sa périodicité, de son mode ou de son autorisation, ou d'une inscription qui change sa couverture (les deux conventions restent modifiables). `details.year`. Les dépôts n'existent pas encore : ce refus ne se produit pas avant leur arrivée. *(depuis la release de l'Epic 81.)* |
+| `409` | `VAT_YEAR_FILED` | Mutation d'un réglage TVA qui toucherait une année portant une période déposée : création ou suppression de l'année, changement de sa méthode, de sa périodicité, de son mode ou de son autorisation, ou d'une inscription qui change sa couverture (les deux conventions restent modifiables). `details.year`. L'année est « déposée » dès qu'un de ses décomptes a été déposé, qu'il soit depuis rouvert ou remplacé (§ « Les décomptes déposés »). *(depuis la release de l'Epic 81 ; les dépôts depuis celle de l'Epic 84.)* |
 | `400` | `VAT_RECODING_BEFORE_FIRST_YEAR` | Recodage : `GET /vat-recoding/lines` dont `from` précède le 1er janvier de la première année de TVA réglée (réponse de la requête), ou écriture du lot `POST /vat-recoding/apply` datée avant elle (élément de `failed[]`, la réponse restant `200`). `details.firstAssessedYear` (`null` dans `failed[]` quand aucune année n'est réglée). *(Depuis la release de l'Epic 82.)* |
 | `409` | `VAT_RECODING_LINE_ALREADY_CODED` | Recodage, élément de `failed[]` (la réponse reste `200`) : une ligne citée porte déjà un code TVA. `details.lineId`. *(Depuis la release de l'Epic 82.)* |
 | `409` | `VAT_RECODING_RECEIVED_MODE` | Recodage, élément de `failed[]` : l'année de l'écriture est décomptée selon les contre-prestations reçues. *(Depuis la release de l'Epic 82.)* |

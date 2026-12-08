@@ -1,0 +1,1253 @@
+//! Les décomptes de TVA déposés — Story 84-3a (Epic 84, TVA-4 de la
+//! conception, § 6.1) : le brouillon figé, son XML, le brouillon périmé.
+//!
+//! **Lectures** (règles R1 à R7) : la liste d'une année et le statut de dépôt
+//! de chaque période ([`depots_de_l_annee`]), le détail
+//! ([`detail_du_depot`]), les lignes de l'instantané ([`lignes_du_depot`]) et
+//! le XML de l'instantané ([`xml_du_depot`], tracé `report.exported`). Toutes
+//! exigent [`EXIGENCE_LIRE_DEPOT`] avant toute lecture.
+//!
+//! **Construction d'un brouillon et recalcul du dépôt** : des fonctions qui
+//! reçoivent la **transaction d'écriture du handler** (`*_in_tx`) et n'y font
+//! que des lectures, puis — pour [`enregistrer_brouillon_in_tx`] — l'insertion
+//! par le dépôt `kesh-db` de 84-1. *Dérogation écrite à R4* : ces fonctions
+//! n'ouvrent aucune connexion et n'écrivent ni trace ni commit ; l'audit et le
+//! commit restent au handler (`routes/vat_returns.rs`, C-3a-12, C-3a-19). Elles
+//! exigent [`EXIGENCE_DEPOSER`].
+//!
+//! **Un seul chemin du XML d'un dépôt** : [`xml_de_l_instantane`], appelé par
+//! le téléchargement, par l'essai de la création et par le dépôt ; il lit
+//! l'instantané par `formulaire_de_l_instantane` (84-1) et produit le fichier
+//! par `vat_xml::produire_xml` (83-5b) — jamais depuis le grand livre courant.
+//!
+//! **Fonctions pures** : [`avec_arrondi`], [`montant_calcule`],
+//! [`type_de_depot`], [`reference_metier`], [`statut_de_la_periode`],
+//! [`ecarts`]. Aucun nom de code du jeu suisse ; les chiffres se nomment par
+//! les constantes de `vat_form`.
+
+use std::collections::BTreeMap;
+
+use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::vat_form::{
+    FormulaireTva, MotifFormulaireIndisponible, arrondir_solde, est_provisoire,
+};
+use kesh_core::accounting::vat_returns::{
+    DemandeCreation, EnteteFige, InstantaneDecompte, LigneInstantanee, RefusDecompte,
+    VatReturnKind, VatReturnStatus, VersionExistante, VersionRemplacee, controler_creation,
+    delta_entre_instantanes, formulaire_de_l_instantane, instantane_du_formulaire,
+};
+use kesh_core::horloge::Horloge;
+use kesh_db::entities::Role;
+use kesh_db::entities::vat_return::VatReturnRecord;
+use kesh_db::errors::{DbError, map_db_error};
+use kesh_db::repositories::{bank_accounts, users, vat_returns, vat_settings};
+use kesh_vat::{SubmissionType, Timestamp};
+use rust_decimal::Decimal;
+use serde::Serialize;
+use sqlx::{MySql, Transaction};
+
+use crate::errors::AppError;
+use crate::services::acces::{ContexteAcces, Exigence};
+use crate::services::formulaire_tva::{
+    PeriodeDeLaListe, formulaire_tva_et_entree_sur, numero_tva_a_la_date, periodes_de_l_annee_tva,
+};
+use crate::services::poignees::{Lecture, Trace};
+use crate::services::rapports::{
+    DetailsExportXmlDepot, identite_societe, tracer_export_xml_depot_tva,
+};
+use crate::services::vat_xml::{
+    self, Arrondi, Entete, Traduire, VERSION_DU_PRODUIT, XmlProduit, XmlTva, date_de_la_crate,
+    produire_xml, reference_du_depot, texte_du_280, traduire_par_l_installation,
+};
+
+// ---------------------------------------------------------------------------
+// Exigences (règle R3)
+// ---------------------------------------------------------------------------
+
+/// Lire les décomptes, leurs lignes et leur XML : tous rôles (comme le
+/// formulaire) ; jamais servi au MCP.
+pub const EXIGENCE_LIRE_DEPOT: Exigence = Exigence {
+    role_api: Role::Consultation,
+    portee_mcp: None,
+};
+
+/// Créer un brouillon, le déposer, le supprimer : Comptable et Administrateur
+/// (RBAC de `comptable_routes`) ; jamais servi au MCP.
+pub const EXIGENCE_DEPOSER: Exigence = Exigence {
+    role_api: Role::Comptable,
+    portee_mcp: None,
+};
+
+/// Nombre maximal d'identifiants de ligne rendus par nature d'écart (AC-10).
+pub const IDENTIFIANTS_MAX: usize = 20;
+
+// ---------------------------------------------------------------------------
+// Fonctions pures
+// ---------------------------------------------------------------------------
+
+/// Le formulaire à l'arrondi `cinq_centimes` (C-3a-9) : `round_payable_to_5ct`
+/// remplacé et `totals.payable_rounded` recalculé par `arrondir_solde` (la
+/// seule écriture de la règle). Les chiffres 500 et 510 de `figures` sont le
+/// solde **exact** et ne changent pas. Hors de portée, le solde exact est gardé
+/// (l'avertissement `BoxUnresolved` posé par le calcul refuse déjà le XML).
+pub fn avec_arrondi(mut form: FormulaireTva, cinq_centimes: bool) -> FormulaireTva {
+    form.round_payable_to_5ct = cinq_centimes;
+    form.totals.payable_rounded =
+        arrondir_solde(form.totals.payable, cinq_centimes).unwrap_or(form.totals.payable);
+    form
+}
+
+/// Le montant calculé par Kesh (C-3a-18) : `totals.payableRounded` de
+/// l'instantané (500 positif, 510 négatif, à l'arrondi de l'instantané).
+pub fn montant_calcule(i: &InstantaneDecompte) -> Decimal {
+    i.totals.payable_rounded
+}
+
+/// `typeOfSubmission` d'un décompte par son genre (C-3a-10) : `match`
+/// exhaustif, sans joker. Le type 3 (concordance) est servi par 84-5.
+pub fn type_de_depot(kind: VatReturnKind) -> Result<SubmissionType, AppError> {
+    match kind {
+        VatReturnKind::Initial => Ok(SubmissionType::FirstFiling),
+        VatReturnKind::Correction => Ok(SubmissionType::Corrective),
+        VatReturnKind::Annual => Err(AppError::VatXmlSubmissionTypeNotServed {
+            submission_type: SubmissionType::AnnualReconciliation.code(),
+        }),
+    }
+}
+
+/// `businessReferenceId` du XML d'un dépôt (C-3a-10) : le patron de 83-5b,
+/// `kesh-<du>_<au>-<type>`, suivi de `-<id>` ; sans identifiant (XML d'essai de
+/// la création, avant l'insertion), le patron seul. Au plus 48 caractères.
+pub fn reference_metier(
+    du: NaiveDate,
+    au: NaiveDate,
+    type_de_depot: SubmissionType,
+    id: Option<i64>,
+) -> String {
+    let base = reference_du_depot(du, au, type_de_depot);
+    match id {
+        Some(id) => format!("{base}-{id}"),
+        None => base,
+    }
+}
+
+/// Une version d'une période, ce que la règle du statut en lit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VatReturnResume {
+    pub id: i64,
+    pub status: VatReturnStatus,
+    pub revision: i32,
+    pub filed_at: Option<NaiveDateTime>,
+}
+
+/// Le statut de dépôt d'une période (`GET /?year=`, AC-7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatutDepot {
+    /// `none`, `draft`, `filed` ou `reopened`.
+    pub status: &'static str,
+    pub current_return_id: Option<i64>,
+    pub revision: Option<i32>,
+    pub filed_at: Option<NaiveDateTime>,
+    pub draft_id: Option<i64>,
+}
+
+/// La règle du statut d'une période (AC-7), pure : `filed`/`reopened` d'après
+/// la version la plus haute non `superseded` ; `draft` si seul un brouillon
+/// existe ; `none` sinon. `draftId` dès qu'un brouillon existe (un rectificatif
+/// en préparation d'une période rouverte donne `reopened` et `draftId`).
+pub fn statut_de_la_periode(versions: &[VatReturnResume]) -> StatutDepot {
+    let courante = versions
+        .iter()
+        .filter(|v| matches!(v.status, VatReturnStatus::Filed | VatReturnStatus::Reopened))
+        .max_by_key(|v| (v.revision, v.id));
+    let brouillon = versions
+        .iter()
+        .find(|v| v.status == VatReturnStatus::Draft)
+        .map(|v| v.id);
+    match courante {
+        Some(v) => StatutDepot {
+            status: v.status.as_str(),
+            current_return_id: Some(v.id),
+            revision: Some(v.revision),
+            filed_at: v.filed_at,
+            draft_id: brouillon,
+        },
+        None => StatutDepot {
+            status: if brouillon.is_some() { "draft" } else { "none" },
+            current_return_id: None,
+            revision: None,
+            filed_at: None,
+            draft_id: brouillon,
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Le brouillon périmé (AC-10)
+// ---------------------------------------------------------------------------
+
+/// L'en-tête du XML tel qu'il serait aujourd'hui (AC-10, C-3a-22) : l'UID de
+/// l'inscription qui couvre la fin assujettie du formulaire recalculé (`None`
+/// si aucune), le nom de la société.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnteteActuel {
+    pub uid: Option<String>,
+    pub organisation_name: String,
+}
+
+/// Un chiffre qui diffère.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EcartDuChiffre {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub snapshot: Decimal,
+    pub ledger: Decimal,
+}
+
+/// Une ligne par taux qui diffère (`list` : `suppliesPerRate` ou
+/// `acquisitions`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcartParTaux {
+    pub list: &'static str,
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub category: String,
+    pub rate: Decimal,
+    pub snapshot_base: Decimal,
+    pub ledger_base: Decimal,
+    pub snapshot_tax: Decimal,
+    pub ledger_tax: Decimal,
+}
+
+/// Les identifiants des lignes d'écriture qui diffèrent, au plus
+/// [`IDENTIFIANTS_MAX`] par nature (C-3a-24).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct IdentifiantsDesLignes {
+    pub added: Vec<i64>,
+    pub removed: Vec<i64>,
+    pub changed: Vec<i64>,
+}
+
+/// L'en-tête : vrai pour chaque champ qui a changé.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcartsDeLEnTete {
+    pub uid: bool,
+    pub organisation_name: bool,
+}
+
+/// Les écarts entre le brouillon et le grand livre (`details` de `409
+/// VAT_RETURN_STALE`, AC-10 ; `acknowledgeable` est ajouté par la réponse,
+/// toujours vrai, C-0-15).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ecarts {
+    pub figures: Vec<EcartDuChiffre>,
+    pub rates: Vec<EcartParTaux>,
+    pub lines_added: usize,
+    pub lines_removed: usize,
+    pub lines_changed: usize,
+    pub line_ids: IdentifiantsDesLignes,
+    pub header: EcartsDeLEnTete,
+    pub settings_changed: bool,
+    /// Le refus du recalcul (`{ code, reason? }`), informatif.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<serde_json::Value>,
+}
+
+impl Ecarts {
+    /// `true` si le brouillon décrit encore la période (aucun écart).
+    pub fn est_vide(&self) -> bool {
+        self.figures.is_empty()
+            && self.rates.is_empty()
+            && self.lines_added == 0
+            && self.lines_removed == 0
+            && self.lines_changed == 0
+            && !self.header.uid
+            && !self.header.organisation_name
+            && !self.settings_changed
+            && self.reason.is_none()
+    }
+
+    /// Les écarts sans recalcul (réglage changé ou disparu, recalcul refusé) :
+    /// seul le nom de la société se compare (C-3a-22).
+    pub fn sans_recalcul(
+        instantane: &InstantaneDecompte,
+        organisation_name: &str,
+        settings_changed: bool,
+        reason: Option<serde_json::Value>,
+    ) -> Self {
+        Self {
+            header: EcartsDeLEnTete {
+                uid: false,
+                organisation_name: instantane.header.organisation_name != organisation_name,
+            },
+            settings_changed,
+            reason,
+            ..Self::default()
+        }
+    }
+
+    /// Les écarts tels que l'audit les écrit (`stale` de `vat_return.filed`) :
+    /// **snake_case**, comme tout `details` d'audit (AC-15).
+    pub fn pour_audit(&self) -> serde_json::Value {
+        serde_json::json!({
+            "figures": self.figures.iter().map(|f| serde_json::json!({
+                "box": f.chiffre,
+                "snapshot": f.snapshot.to_string(),
+                "ledger": f.ledger.to_string(),
+            })).collect::<Vec<_>>(),
+            "rates": self.rates.iter().map(|r| serde_json::json!({
+                "list": r.list,
+                "box": r.chiffre,
+                "category": r.category,
+                "rate": r.rate.to_string(),
+                "snapshot_base": r.snapshot_base.to_string(),
+                "ledger_base": r.ledger_base.to_string(),
+                "snapshot_tax": r.snapshot_tax.to_string(),
+                "ledger_tax": r.ledger_tax.to_string(),
+            })).collect::<Vec<_>>(),
+            "lines_added": self.lines_added,
+            "lines_removed": self.lines_removed,
+            "lines_changed": self.lines_changed,
+            "line_ids": {
+                "added": self.line_ids.added,
+                "removed": self.line_ids.removed,
+                "changed": self.line_ids.changed,
+            },
+            "header": {
+                "uid": self.header.uid,
+                "organisation_name": self.header.organisation_name,
+            },
+            "settings_changed": self.settings_changed,
+            "reason": self.reason,
+        })
+    }
+}
+
+/// Clé d'une ligne d'écriture comptée : `(écriture, rang de la ligne parmi les
+/// lignes comptées de l'écriture, par identifiant croissant)`. Un `PUT` réécrit
+/// les lignes d'une écriture sous des identifiants neufs (C-3a-24) : le rang,
+/// non l'identifiant, les apparie.
+type CleDeLigne = (i64, usize);
+
+/// Les lignes d'instantané par ligne d'écriture : la clé, l'identifiant de la
+/// ligne et ses lignes d'instantané **sans** leur identifiant (informatif,
+/// 84-1), triées.
+fn par_ligne(lignes: &[LigneInstantanee]) -> BTreeMap<CleDeLigne, (i64, Vec<LigneInstantanee>)> {
+    let mut par_id: BTreeMap<(i64, i64), Vec<LigneInstantanee>> = BTreeMap::new();
+    for l in lignes {
+        let mut sans_id = l.clone();
+        sans_id.journal_entry_line_id = 0;
+        par_id
+            .entry((l.journal_entry_id, l.journal_entry_line_id))
+            .or_default()
+            .push(sans_id);
+    }
+    let mut out = BTreeMap::new();
+    let mut rang: BTreeMap<i64, usize> = BTreeMap::new();
+    for ((ecriture, ligne), mut v) in par_id {
+        v.sort_by(|a, b| {
+            (a.form_box, a.rate, a.amount, a.base_amount).cmp(&(
+                b.form_box,
+                b.rate,
+                b.amount,
+                b.base_amount,
+            ))
+        });
+        let r = rang.entry(ecriture).or_default();
+        out.insert((ecriture, *r), (ligne, v));
+        *r += 1;
+    }
+    out
+}
+
+/// La comparaison du brouillon et du grand livre recalculé (AC-10), **pure** :
+/// `recalcule` et `lignes_recalculees` sont le formulaire recalculé converti
+/// par `instantane_du_formulaire` (84-1) ; le delta par chiffre est celui de
+/// `delta_entre_instantanes` (seule fonction de delta de l'epic), ses éléments
+/// nuls écartés. Les lignes se comparent par [`CleDeLigne`], toutes leurs
+/// valeurs comprises sauf l'identifiant de ligne ; au plus [`IDENTIFIANTS_MAX`]
+/// identifiants par nature, les comptes exacts.
+pub fn ecarts(
+    instantane: &InstantaneDecompte,
+    lignes_figees: &[LigneInstantanee],
+    recalcule: &InstantaneDecompte,
+    lignes_recalculees: &[LigneInstantanee],
+    actuel: &EnteteActuel,
+) -> Ecarts {
+    let delta = delta_entre_instantanes(instantane, recalcule);
+    let figures = delta
+        .figures
+        .iter()
+        .filter(|c| !c.delta.is_zero())
+        .map(|c| EcartDuChiffre {
+            chiffre: c.chiffre,
+            snapshot: c.previous,
+            ledger: c.current,
+        })
+        .collect();
+    let mut rates = Vec::new();
+    for (list, v) in [
+        ("suppliesPerRate", &delta.supplies_per_rate),
+        ("acquisitions", &delta.acquisitions),
+    ] {
+        rates.extend(
+            v.iter()
+                .filter(|p| !p.delta_base.is_zero() || !p.delta_tax.is_zero())
+                .map(|p| EcartParTaux {
+                    list,
+                    chiffre: p.chiffre,
+                    category: p.category.clone(),
+                    rate: p.rate,
+                    snapshot_base: p.previous_base,
+                    ledger_base: p.current_base,
+                    snapshot_tax: p.previous_tax,
+                    ledger_tax: p.current_tax,
+                }),
+        );
+    }
+    let figees = par_ligne(lignes_figees);
+    let courantes = par_ligne(lignes_recalculees);
+    let (mut added, mut removed, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    for (cle, (id, v)) in &courantes {
+        match figees.get(cle) {
+            None => added.push(*id),
+            Some((_, w)) if w != v => changed.push(*id),
+            Some(_) => {}
+        }
+    }
+    for (cle, (id, _)) in &figees {
+        if !courantes.contains_key(cle) {
+            removed.push(*id);
+        }
+    }
+    let (lines_added, lines_removed, lines_changed) = (added.len(), removed.len(), changed.len());
+    for v in [&mut added, &mut removed, &mut changed] {
+        v.truncate(IDENTIFIANTS_MAX);
+    }
+    Ecarts {
+        figures,
+        rates,
+        lines_added,
+        lines_removed,
+        lines_changed,
+        line_ids: IdentifiantsDesLignes {
+            added,
+            removed,
+            changed,
+        },
+        header: EcartsDeLEnTete {
+            uid: actuel.uid.as_deref() != Some(instantane.header.uid.as_str()),
+            organisation_name: actuel.organisation_name != instantane.header.organisation_name,
+        },
+        settings_changed: false,
+        reason: None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Le XML de l'instantané (AC-8)
+// ---------------------------------------------------------------------------
+
+/// Le XML d'un instantané, **pur** : le formulaire reconstruit par
+/// `formulaire_de_l_instantane` (84-1), l'en-tête depuis l'en-tête figé
+/// (C-3a-20), le type par le genre (C-3a-10), la référence métier avec
+/// l'identifiant s'il existe, l'arrondi de l'instantané ; puis la production
+/// de 83-5b (`produire_xml`). Seul chemin du XML d'un dépôt (téléchargement,
+/// essai de la création, dépôt).
+pub fn xml_de_l_instantane(
+    id: Option<i64>,
+    kind: VatReturnKind,
+    instantane: &InstantaneDecompte,
+    traduire: Traduire<'_>,
+) -> Result<XmlProduit, AppError> {
+    let type_de_depot = type_de_depot(kind)?;
+    let form = formulaire_de_l_instantane(instantane);
+    let (Some(du), Some(au)) = (form.period.from, form.period.till) else {
+        return Err(AppError::Internal(
+            "instantané sans bornes assujetties".to_string(),
+        ));
+    };
+    let h = &instantane.header;
+    let entete = Entete {
+        uid: h.uid.clone(),
+        organisation_name: h.organisation_name.clone(),
+        generation_time: Timestamp::from_unix_seconds(h.generation_time)
+            .map_err(|e| AppError::Internal(format!("horodatage figé : {}", e.0)))?,
+        du: date_de_la_crate(du)?,
+        au: date_de_la_crate(au)?,
+        type_de_depot,
+        business_reference_id: reference_metier(du, au, type_de_depot, id),
+        texte_280: h.text280.clone().unwrap_or_default(),
+        product_version: h.product_version.clone(),
+    };
+    produire_xml(
+        &form,
+        &entete,
+        Arrondi::de_l_annee(instantane.round_payable_to_5ct),
+        traduire,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Lectures (AC-5 à AC-8)
+// ---------------------------------------------------------------------------
+
+/// Une période de l'année et son statut de dépôt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodeEtDepot {
+    #[serde(flatten)]
+    pub periode: PeriodeDeLaListe,
+    pub filing: StatutDepot,
+}
+
+/// Un décompte, forme courte (liste).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeDuDepot {
+    pub id: i64,
+    pub period: i16,
+    pub kind: String,
+    pub revision: i32,
+    pub status: String,
+    pub computed_amount_due: Decimal,
+    pub amount_due: Option<Decimal>,
+    pub filed_at: Option<NaiveDateTime>,
+    pub created_at: NaiveDateTime,
+    pub version: i32,
+}
+
+/// `GET /api/v1/vat-returns?year=` (AC-7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DepotsDeLAnnee {
+    pub year: i32,
+    /// La périodicité du réglage de l'année ; `None` pour une année non réglée.
+    pub periodicity: Option<&'static str>,
+    pub periods: Vec<PeriodeEtDepot>,
+    pub returns: Vec<ResumeDuDepot>,
+}
+
+fn instantane_de(v: &VatReturnRecord) -> Result<InstantaneDecompte, AppError> {
+    v.instantane().map_err(AppError::Database)
+}
+
+fn resume(v: &VatReturnRecord) -> Result<ResumeDuDepot, AppError> {
+    Ok(ResumeDuDepot {
+        id: v.id,
+        period: v.period,
+        kind: v.kind.clone(),
+        revision: v.revision,
+        status: v.status.clone(),
+        computed_amount_due: montant_calcule(&instantane_de(v)?),
+        amount_due: v.amount_due,
+        filed_at: v.filed_at,
+        created_at: v.created_at,
+        version: v.version,
+    })
+}
+
+/// Les décomptes d'une année et le statut de chaque période (AC-7). Une année
+/// non réglée rend `periods: []` et `periodicity: null` (pas de `409` : un
+/// dépôt passé reste lisible si le réglage disparaissait). Lecture sans trace.
+pub async fn depots_de_l_annee(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    year: i32,
+) -> Result<DepotsDeLAnnee, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    let periodes = match periodes_de_l_annee_tva(acces, lecture, year).await {
+        Ok(p) => Some(p),
+        Err(AppError::VatFormUnavailable {
+            reason: MotifFormulaireIndisponible::YearNotSet,
+            ..
+        }) => None,
+        Err(e) => return Err(e),
+    };
+    let versions = vat_returns::list_by_year(lecture.pool(), acces.company_id(), year).await?;
+    let mut returns = Vec::with_capacity(versions.len());
+    for v in &versions {
+        returns.push(resume(v)?);
+    }
+    let mut periods = Vec::new();
+    let mut periodicity = None;
+    if let Some(p) = periodes {
+        periodicity = Some(p.periodicity);
+        for periode in p.periods {
+            let mut de_la_periode = Vec::new();
+            for v in versions
+                .iter()
+                .filter(|v| u32::try_from(v.period).ok() == Some(periode.number))
+            {
+                de_la_periode.push(VatReturnResume {
+                    id: v.id,
+                    status: v.status()?,
+                    revision: v.revision,
+                    filed_at: v.filed_at,
+                });
+            }
+            periods.push(PeriodeEtDepot {
+                filing: statut_de_la_periode(&de_la_periode),
+                periode,
+            });
+        }
+    }
+    Ok(DepotsDeLAnnee {
+        year,
+        periodicity,
+        periods,
+        returns,
+    })
+}
+
+/// Le détail d'un décompte (AC-5) : les champs de la ligne, et les chiffres,
+/// lignes par taux, acquisitions et totaux de l'instantané **à la forme de
+/// `…/form`** (sérialisés depuis `formulaire_de_l_instantane`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailDuDepot {
+    pub id: i64,
+    pub year: i16,
+    pub period: i16,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub kind: String,
+    pub revision: i32,
+    pub status: String,
+    pub method: String,
+    pub periodicity: String,
+    pub consideration: String,
+    #[serde(rename = "roundPayableTo5ct")]
+    pub round_payable_to_5ct: bool,
+    pub figures: serde_json::Value,
+    pub supplies_per_rate: serde_json::Value,
+    pub acquisitions: serde_json::Value,
+    pub totals: serde_json::Value,
+    pub computed_amount_due: Decimal,
+    pub amount_due: Option<Decimal>,
+    pub xml_sha256: Option<String>,
+    pub rf_reference: Option<String>,
+    pub filed_at: Option<NaiveDateTime>,
+    pub filed_by: Option<i64>,
+    pub filed_by_label: Option<String>,
+    pub supersedes_id: Option<i64>,
+    pub settlement_entry_id: Option<i64>,
+    pub reopened_at: Option<NaiveDateTime>,
+    pub reopened_by: Option<i64>,
+    pub reopened_by_label: Option<String>,
+    pub reopen_reason: Option<String>,
+    pub version: i32,
+    pub created_at: NaiveDateTime,
+    pub created_by: i64,
+    pub updated_at: NaiveDateTime,
+}
+
+/// Un décompte de la société, ou `404 VAT_RETURN_NOT_FOUND` (autre société
+/// comprise, C-3a-15).
+async fn trouver(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    id: i64,
+) -> Result<VatReturnRecord, AppError> {
+    vat_returns::find_by_id(lecture.pool(), acces.company_id(), id)
+        .await?
+        .ok_or(AppError::VatReturnNotFound { vat_return_id: id })
+}
+
+/// Le nom d'utilisateur d'un auteur (C-3a-21 a), `None` s'il a disparu.
+async fn libelle(
+    lecture: &Lecture,
+    company_id: i64,
+    user_id: Option<i64>,
+) -> Result<Option<String>, AppError> {
+    let Some(id) = user_id else {
+        return Ok(None);
+    };
+    Ok(users::find_by_id_in_company(lecture.pool(), id, company_id)
+        .await?
+        .map(|u| u.username))
+}
+
+/// `GET /api/v1/vat-returns/{id}` (AC-5) : lecture sans trace.
+pub async fn detail_du_depot(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    id: i64,
+) -> Result<DetailDuDepot, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    let v = trouver(acces, lecture, id).await?;
+    detail_de(acces, lecture, &v).await
+}
+
+/// Le détail d'un décompte déjà lu (le handler du dépôt le rend après commit).
+async fn detail_de(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    v: &VatReturnRecord,
+) -> Result<DetailDuDepot, AppError> {
+    let i = instantane_de(v)?;
+    let f = serde_json::to_value(formulaire_de_l_instantane(&i))
+        .map_err(|e| AppError::Internal(format!("instantané : {e}")))?;
+    let filed_by_label = libelle(lecture, acces.company_id(), v.filed_by).await?;
+    let reopened_by_label = libelle(lecture, acces.company_id(), v.reopened_by).await?;
+    Ok(DetailDuDepot {
+        id: v.id,
+        year: v.year,
+        period: v.period,
+        period_start: v.period_start,
+        period_end: v.period_end,
+        kind: v.kind.clone(),
+        revision: v.revision,
+        status: v.status.clone(),
+        method: v.method.clone(),
+        periodicity: v.periodicity.clone(),
+        consideration: v.consideration.clone(),
+        round_payable_to_5ct: v.rounding_5ct,
+        figures: f["figures"].clone(),
+        supplies_per_rate: f["suppliesPerRate"].clone(),
+        acquisitions: f["acquisitions"].clone(),
+        totals: f["totals"].clone(),
+        computed_amount_due: montant_calcule(&i),
+        amount_due: v.amount_due,
+        xml_sha256: v.xml_sha256.clone(),
+        rf_reference: v.rf_reference.clone(),
+        filed_at: v.filed_at,
+        filed_by: v.filed_by,
+        filed_by_label,
+        supersedes_id: v.supersedes_id,
+        settlement_entry_id: v.settlement_entry_id,
+        reopened_at: v.reopened_at,
+        reopened_by: v.reopened_by,
+        reopened_by_label,
+        reopen_reason: v.reopen_reason.clone(),
+        version: v.version,
+        created_at: v.created_at,
+        created_by: v.created_by,
+        updated_at: v.updated_at,
+    })
+}
+
+/// `GET /api/v1/vat-returns/{id}/lines` (AC-6) : les lignes de l'instantané,
+/// dans l'ordre de `list_lines` (84-1), toutes ; lecture sans trace.
+pub async fn lignes_du_depot(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    id: i64,
+) -> Result<Vec<LigneInstantanee>, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    trouver(acces, lecture, id).await?;
+    let lignes = vat_returns::list_lines(lecture.pool(), acces.company_id(), id).await?;
+    lignes
+        .iter()
+        .map(|l| l.ligne().map_err(AppError::Database))
+        .collect()
+}
+
+/// Le XML d'un décompte et ce que son compte rendu ajoute (AC-8).
+#[derive(Debug, Clone)]
+pub struct XmlDuDepot {
+    /// Le fichier, son nom et le compte rendu de 83-5b.
+    pub fichier: XmlTva,
+    pub vat_return_id: i64,
+    pub status: String,
+    /// `sha256(corps) == xml_sha256` ; `None` pour un brouillon (C-3a-17).
+    pub matches_filed_sha256: Option<bool>,
+}
+
+/// Le compte rendu du téléchargement d'un dépôt : celui de 83-5b, augmenté.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompteRenduDuDepot<'a> {
+    #[serde(flatten)]
+    pub compte_rendu: &'a vat_xml::CompteRendu,
+    pub vat_return_id: i64,
+    pub status: &'a str,
+    pub matches_filed_sha256: Option<bool>,
+}
+
+impl XmlDuDepot {
+    /// La valeur de l'en-tête `Kesh-Vat-Xml-Report` (mêmes bornes que 83-5b).
+    pub fn valeur_de_l_en_tete(&self) -> String {
+        vat_xml::valeur_de_l_en_tete_de(&self.fichier.compte_rendu, |cr| {
+            serde_json::to_value(CompteRenduDuDepot {
+                compte_rendu: cr,
+                vat_return_id: self.vat_return_id,
+                status: &self.status,
+                matches_filed_sha256: self.matches_filed_sha256,
+            })
+            .expect("compte rendu sérialisable")
+        })
+    }
+}
+
+/// `GET /api/v1/vat-returns/{id}/xml` (AC-8) : le XML **de l'instantané**,
+/// jamais du grand livre courant ; trace `report.exported` après un rendu
+/// réussi (C-3a-13).
+pub async fn xml_du_depot(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    trace: &Trace,
+    id: i64,
+) -> Result<XmlDuDepot, AppError> {
+    xml_du_depot_avec(acces, lecture, trace, id, &traduire_par_l_installation).await
+}
+
+/// [`xml_du_depot`], la traduction des messages donnée.
+pub async fn xml_du_depot_avec(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    trace: &Trace,
+    id: i64,
+    traduire: Traduire<'_>,
+) -> Result<XmlDuDepot, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    let v = trouver(acces, lecture, id).await?;
+    let i = instantane_de(&v)?;
+    let kind = v.kind()?;
+    let produit = xml_de_l_instantane(Some(v.id), kind, &i, traduire)?;
+    let (company_name, accounting_language) = identite_societe(acces, lecture).await?;
+    let sha = crate::exports::metadata::sha256_hex(produit.xml.as_bytes());
+    let matches_filed_sha256 = v.xml_sha256.as_deref().map(|s| s == sha);
+    let status = v.status()?;
+    let (Some(du), Some(au)) = (i.period.from, i.period.till) else {
+        return Err(AppError::Internal(
+            "instantané sans bornes assujetties".to_string(),
+        ));
+    };
+    tracer_export_xml_depot_tva(
+        trace,
+        acces,
+        DetailsExportXmlDepot {
+            vat_return_id: v.id,
+            year: i.period.year,
+            period: i.period.number,
+            kind: kind.as_str(),
+            revision: v.revision,
+            status: status.as_str(),
+            submission_type: produit.compte_rendu.submission_type,
+        },
+    )
+    .await;
+    Ok(XmlDuDepot {
+        fichier: XmlTva {
+            xml: produit.xml,
+            company_name,
+            accounting_language,
+            du,
+            au,
+            provisoire: i.period.provisional,
+            rectificatif: kind == VatReturnKind::Correction,
+            compte_rendu: produit.compte_rendu,
+        },
+        vat_return_id: v.id,
+        status: status.as_str().to_string(),
+        matches_filed_sha256,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Construction d'un brouillon (AC-2, AC-4 ; C-3a-19, C-3a-22, arbitrage A3)
+// ---------------------------------------------------------------------------
+
+/// Les refus de 84-1 dont cette story fixe le corps (AC-14) : `DejaDepose`,
+/// `BrouillonExistant`, `Immuable` ; les autres restent au bras générique.
+pub fn demeler_refus(r: RefusDecompte) -> AppError {
+    match r {
+        RefusDecompte::DejaDepose {
+            existing_id,
+            status,
+            revision,
+        } => AppError::VatReturnAlreadyFiled {
+            existing_id,
+            status: status.as_str(),
+            revision,
+        },
+        RefusDecompte::BrouillonExistant { existing_id } => {
+            AppError::VatReturnDraftExists { existing_id }
+        }
+        RefusDecompte::Immuable { status } => AppError::VatReturnImmutable {
+            status: status.as_str(),
+        },
+        autre => AppError::Database(DbError::VatReturnRefused(autre)),
+    }
+}
+
+/// Une erreur du dépôt `kesh-db` sur le décompte `id` : `NotFound` →
+/// `404 VAT_RETURN_NOT_FOUND`, refus de 84-1 démêlés ([`demeler_refus`]).
+pub fn erreur_du_depot(e: DbError, id: i64) -> AppError {
+    match e {
+        DbError::NotFound => AppError::VatReturnNotFound { vat_return_id: id },
+        DbError::VatReturnRefused(r) => demeler_refus(r),
+        autre => AppError::Database(autre),
+    }
+}
+
+/// Le nom de la société, lu sur la connexion de la transaction.
+async fn nom_de_la_societe(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+) -> Result<String, AppError> {
+    let nom: String = sqlx::query_scalar("SELECT name FROM companies WHERE id = ?")
+        .bind(company_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    Ok(nom)
+}
+
+/// L'en-tête figé du XML (AC-4, C-3a-20, C-3a-22) : l'UID de l'inscription
+/// suisse qui couvre `jour` (absent : invariant rompu, `AppError::Internal`),
+/// le nom de la société lu sur la transaction, l'instant de l'horloge de
+/// l'application à la seconde, la version du binaire et le texte du 280 donné
+/// par l'appelant.
+pub async fn entete_fige_de_la_societe(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    horloge: &(dyn Horloge + 'static),
+    jour: NaiveDate,
+    texte_280: Option<String>,
+) -> Result<EnteteFige, AppError> {
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    let (inscriptions, _) = vat_settings::load_for_company_on(tx, acces.company_id()).await?;
+    let uid = numero_tva_a_la_date(&inscriptions, jour)
+        .ok_or_else(|| {
+            AppError::Internal(format!(
+                "aucune inscription suisse ne couvre le dernier jour assujetti {jour}"
+            ))
+        })?
+        .to_string();
+    let organisation_name = nom_de_la_societe(tx, acces.company_id()).await?;
+    Ok(EnteteFige {
+        uid,
+        organisation_name,
+        generation_time: horloge.maintenant().timestamp(),
+        product_version: VERSION_DU_PRODUIT.to_string(),
+        text280: texte_280,
+    })
+}
+
+/// La fin de la construction d'un brouillon (arbitrage A3, C-3a-19) :
+/// l'instantané reçu porte déjà son en-tête figé ; le XML d'essai en est tiré
+/// (refus `409 VAT_XML_FORM_NOT_FILEABLE`, `422 VAT_XML_REJECTED` ; la
+/// référence métier sans identifiant), puis `create_draft_in_tx` (84-1, rangs
+/// 1, 2 et 4) insère, `created_at` de l'horloge. Ne lit ni ne calcule le
+/// formulaire ; n'écrit ni audit ni commit. 84-5 l'appelle pour la
+/// concordance.
+pub async fn enregistrer_brouillon_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    horloge: &(dyn Horloge + 'static),
+    kind: VatReturnKind,
+    supersedes_id: Option<i64>,
+    instantane: &InstantaneDecompte,
+    lignes: &[LigneInstantanee],
+) -> Result<VatReturnRecord, AppError> {
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    xml_de_l_instantane(None, kind, instantane, &traduire_par_l_installation)?;
+    let created_at = horloge.maintenant().naive_utc();
+    match vat_returns::create_draft_in_tx(
+        tx,
+        acces.company_id(),
+        acces.user_id(),
+        created_at,
+        kind,
+        supersedes_id,
+        instantane,
+        lignes,
+    )
+    .await
+    {
+        Ok(v) => Ok(v),
+        Err(DbError::UniqueConstraintViolation(_)) => {
+            // Défense (impossible sous les verrous) : jamais un 500.
+            Err(occupant_de_la_periode(tx, acces.company_id(), instantane).await)
+        }
+        Err(DbError::NotFound) => Err(AppError::VatReturnNotFound {
+            vat_return_id: supersedes_id.unwrap_or_default(),
+        }),
+        Err(e) => Err(erreur_du_depot(e, 0)),
+    }
+}
+
+/// Le refus d'une course sur l'unicité `uq_vat_returns_slot` : le brouillon
+/// ou la version déposée qui occupe la période.
+async fn occupant_de_la_periode(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    instantane: &InstantaneDecompte,
+) -> AppError {
+    let p = &instantane.period;
+    let versions = match vat_returns::list_by_year_on(tx, company_id, p.year).await {
+        Ok(v) => v,
+        Err(e) => return AppError::Database(e),
+    };
+    let mut de_la_periode = Vec::new();
+    for v in versions
+        .iter()
+        .filter(|v| u32::try_from(v.period).ok() == Some(p.number))
+    {
+        match v.status() {
+            Ok(s) => de_la_periode.push((v, s)),
+            Err(e) => return AppError::Database(e),
+        }
+    }
+    if let Some((b, _)) = de_la_periode
+        .iter()
+        .find(|(_, s)| *s == VatReturnStatus::Draft)
+    {
+        return AppError::VatReturnDraftExists { existing_id: b.id };
+    }
+    match de_la_periode
+        .iter()
+        .filter(|(_, s)| *s != VatReturnStatus::Superseded)
+        .max_by_key(|(v, _)| v.revision)
+    {
+        Some((v, s)) => AppError::VatReturnAlreadyFiled {
+            existing_id: v.id,
+            status: s.as_str(),
+            revision: v.revision,
+        },
+        None => AppError::VatReturnDraftExists { existing_id: 0 },
+    }
+}
+
+/// La fin assujettie d'une période, à défaut la fin calendaire (C-3a-3).
+fn fin_assujettie(till: Option<NaiveDate>, calendar_till: NaiveDate) -> NaiveDate {
+    till.unwrap_or(calendar_till)
+}
+
+/// Construit un brouillon depuis le formulaire de la période (C-3a-19 ; AC-2
+/// étapes 2 à 7) : rang 1 (sentinelle), formulaire **sur la transaction**
+/// (ses refus tels quels), arrondi choisi (`avec_arrondi`), période finie,
+/// `controler_creation` de 84-1 selon le genre, en-tête figé, conversion de
+/// 84-1, puis [`enregistrer_brouillon_in_tx`]. 84-4a l'appelle pour un
+/// rectificatif (`Correction`, `supersedes_id`). La révision vient de
+/// `controler_creation`.
+#[allow(clippy::too_many_arguments)]
+pub async fn creer_brouillon_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    horloge: &(dyn Horloge + 'static),
+    year: i32,
+    period: u32,
+    kind: VatReturnKind,
+    supersedes_id: Option<i64>,
+    arrondi: Option<bool>,
+) -> Result<VatReturnRecord, AppError> {
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    let company_id = acces.company_id();
+    // Rang 1 (C-0-13) ; les rangs 2 et 4 sont pris par `create_draft_in_tx`.
+    bank_accounts::acquire_company_sentinel_lock(tx, company_id).await?;
+    let (entree, form) =
+        formulaire_tva_et_entree_sur(tx, acces, horloge.aujourd_hui(), year, &period.to_string())
+            .await?;
+    let cinq_centimes = arrondi.unwrap_or(form.round_payable_to_5ct);
+    let form = avec_arrondi(form, cinq_centimes);
+    let fin = fin_assujettie(form.period.till, form.period.calendar_till);
+    if form.period.provisional {
+        return Err(AppError::VatReturnPeriodNotEnded {
+            year,
+            period,
+            till: fin,
+        });
+    }
+    // `controler_creation` de 84-1 (lecture ordinaire ; `create_draft_in_tx`
+    // le refait sous ses verrous).
+    let versions = vat_returns::list_by_year_on(tx, company_id, year).await?;
+    let de_la_periode: Vec<&VatReturnRecord> = versions
+        .iter()
+        .filter(|v| u32::try_from(v.period).ok() == Some(period))
+        .collect();
+    let mut existants = Vec::with_capacity(de_la_periode.len());
+    for v in &de_la_periode {
+        existants.push(VersionExistante {
+            id: v.id,
+            status: v.status()?,
+            revision: v.revision,
+        });
+    }
+    let remplacee = match supersedes_id {
+        None => None,
+        Some(sid) => {
+            let v = de_la_periode
+                .iter()
+                .find(|v| v.id == sid)
+                .ok_or(AppError::VatReturnNotFound { vat_return_id: sid })?;
+            Some(VersionRemplacee {
+                id: v.id,
+                status: v.status()?,
+                kind: v.kind()?,
+                year: i32::from(v.year),
+                period,
+                revision: v.revision,
+            })
+        }
+    };
+    controler_creation(
+        &DemandeCreation {
+            kind,
+            year,
+            period,
+            remplacee,
+        },
+        &existants,
+    )
+    .map_err(demeler_refus)?;
+    let texte = texte_du_280(&form, &entree.codes);
+    let entete = entete_fige_de_la_societe(
+        tx,
+        acces,
+        horloge,
+        fin,
+        (!texte.is_empty()).then_some(texte),
+    )
+    .await?;
+    let (instantane, lignes) = instantane_du_formulaire(&form, &entree.codes, entete)
+        .map_err(|e| AppError::Internal(format!("instantané du décompte : {e}")))?;
+    enregistrer_brouillon_in_tx(
+        tx,
+        acces,
+        horloge,
+        kind,
+        supersedes_id,
+        &instantane,
+        &lignes,
+    )
+    .await
+}
+
+// ---------------------------------------------------------------------------
+// Le recalcul du dépôt (AC-9 étapes 3 à 5, AC-10)
+// ---------------------------------------------------------------------------
+
+/// Une autre version déposée de la période, hors de la chaîne du brouillon
+/// (AC-9 étape 3, défense) : `409 VAT_RETURN_ALREADY_FILED`. À appeler après
+/// `lock_for_filing_in_tx`.
+pub async fn controler_periode_libre_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    v: &VatReturnRecord,
+) -> Result<(), AppError> {
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    let versions = vat_returns::list_by_year_on(tx, acces.company_id(), i32::from(v.year)).await?;
+    for autre in versions
+        .iter()
+        .filter(|a| a.period == v.period && a.id != v.id && Some(a.id) != v.supersedes_id)
+    {
+        let status = autre.status()?;
+        if matches!(status, VatReturnStatus::Filed | VatReturnStatus::Reopened) {
+            return Err(AppError::VatReturnAlreadyFiled {
+                existing_id: autre.id,
+                status: status.as_str(),
+                revision: autre.revision,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// La période du brouillon est-elle terminée au jour de l'horloge (AC-9 étape
+/// 4, défense) ? `409 VAT_RETURN_PERIOD_NOT_ENDED` sinon.
+pub fn controler_periode_finie(
+    instantane: &InstantaneDecompte,
+    aujourd_hui: NaiveDate,
+) -> Result<(), AppError> {
+    let p = &instantane.period;
+    let fin = fin_assujettie(p.till, p.calendar_till);
+    if est_provisoire(fin, aujourd_hui) {
+        return Err(AppError::VatReturnPeriodNotEnded {
+            year: p.year,
+            period: p.number,
+            till: fin,
+        });
+    }
+    Ok(())
+}
+
+/// Recalcule la période d'un brouillon **sur la transaction du dépôt**, après
+/// `lock_for_filing_in_tx`, et rend ses écarts (AC-10). Ordre : le réglage de
+/// l'année est comparé avant tout recalcul — changé ou disparu, aucun recalcul
+/// (`settingsChanged`) ; sinon le formulaire, à l'arrondi de l'instantané
+/// (`avec_arrondi`), converti par `instantane_du_formulaire` ; un refus du
+/// recalcul (`VAT_FORM_UNAVAILABLE`, `VAT_PERIOD_NOT_FOUND`) devient `reason`,
+/// jamais l'erreur du dépôt.
+pub async fn ecarts_du_brouillon_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    horloge: &(dyn Horloge + 'static),
+    v: &VatReturnRecord,
+    instantane: &InstantaneDecompte,
+) -> Result<Ecarts, AppError> {
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    let company_id = acces.company_id();
+    let (inscriptions, annees) = vat_settings::load_for_company_on(tx, company_id).await?;
+    let nom = nom_de_la_societe(tx, company_id).await?;
+    let p = &instantane.period;
+    let reglage = annees
+        .iter()
+        .find(|a| i32::from(a.year) == p.year)
+        .and_then(|a| a.reglage());
+    let reglage_change = match &reglage {
+        None => true,
+        Some(r) => {
+            r.method != instantane.method
+                || r.periodicity != p.periodicity
+                || r.consideration != instantane.consideration
+        }
+    };
+    if reglage_change {
+        return Ok(Ecarts::sans_recalcul(instantane, &nom, true, None));
+    }
+    let lu = formulaire_tva_et_entree_sur(
+        tx,
+        acces,
+        horloge.aujourd_hui(),
+        p.year,
+        &p.number.to_string(),
+    )
+    .await;
+    let (entree, form) = match lu {
+        Ok(lu) => lu,
+        Err(AppError::VatFormUnavailable { reason, .. }) => {
+            let raison = serde_json::json!({
+                "code": "VAT_FORM_UNAVAILABLE",
+                "reason": reason.as_str(),
+            });
+            return Ok(Ecarts::sans_recalcul(instantane, &nom, false, Some(raison)));
+        }
+        Err(AppError::VatPeriodNotFound { .. }) => {
+            let raison = serde_json::json!({ "code": "VAT_PERIOD_NOT_FOUND" });
+            return Ok(Ecarts::sans_recalcul(instantane, &nom, false, Some(raison)));
+        }
+        Err(e) => return Err(e),
+    };
+    let form = avec_arrondi(form, instantane.round_payable_to_5ct);
+    let jour = fin_assujettie(form.period.till, form.period.calendar_till);
+    let (recalcule, lignes_recalculees) =
+        instantane_du_formulaire(&form, &entree.codes, instantane.header.clone())
+            .map_err(|e| AppError::Internal(format!("instantané recalculé : {e}")))?;
+    let lignes = vat_returns::list_lines_on(tx, company_id, v.id).await?;
+    let mut figees = Vec::with_capacity(lignes.len());
+    for l in &lignes {
+        figees.push(l.ligne()?);
+    }
+    let actuel = EnteteActuel {
+        uid: numero_tva_a_la_date(&inscriptions, jour).map(str::to_string),
+        organisation_name: nom,
+    };
+    Ok(ecarts(
+        instantane,
+        &figees,
+        &recalcule,
+        &lignes_recalculees,
+        &actuel,
+    ))
+}
+
+#[cfg(test)]
+#[path = "depots_tva_tests.rs"]
+mod tests;

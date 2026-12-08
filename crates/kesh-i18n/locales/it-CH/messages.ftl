@@ -5870,3 +5870,15 @@ vat-form-xml-corrective-help = Sostituisce un rendiconto già inoltrato per ques
 vat-form-xml-report-title = File XML
 vat-form-xml-not-fileable = Il modulo lascia righe non conteggiate: il file XML non può essere prodotto.
 vat-form-xml-warning-generic = Punto da verificare (dettaglio non trasmesso).
+# Story 84-3a — i rendiconti IVA depositati (rifiuti dell'API, audit)
+error-vat-return-not-found = Questo rendiconto IVA non esiste.
+error-vat-return-already-filed = Questo rendiconto IVA è già depositato; per correggerlo, un amministratore lo riapre.
+error-vat-return-draft-exists = Esiste già una bozza di rendiconto per questo periodo. Eliminate la bozza e ricreatela per riprendere le cifre del libro mastro.
+error-vat-return-period-not-ended = Il periodo { $period } del { $year } non è terminato: il suo rendiconto si deposita dopo il { $till }.
+error-vat-return-stale = I vostri libri sono cambiati dopo la bozza: verificate le differenze, poi registrate il deposito con la conferma, oppure eliminate la bozza e ricreatela per riprendere le cifre del libro mastro.
+error-vat-return-immutable = Un rendiconto depositato non si elimina; per correggerlo, riapritelo.
+error-vat-return-not-correctable = La versione che questo rendiconto correttivo sostituisce non è più riaperta: riapritela di nuovo prima di depositare una correzione.
+audit-log-entity-vat-return = Rendiconto IVA
+audit-log-action-vat-return-created = Bozza di rendiconto IVA creata
+audit-log-action-vat-return-filed = Rendiconto IVA depositato
+audit-log-action-vat-return-draft-deleted = Bozza di rendiconto IVA eliminata

@@ -165,6 +165,9 @@ struct Livres {
     seeded: SeededCompany,
     /// Le projet portant une écriture imputée.
     projet_id: i64,
+    /// Story 84-3a — le brouillon de décompte de `ANNEE_TVA`/`PERIODE_TVA`
+    /// (ligne 25 de la table : son XML).
+    depot_tva: i64,
 }
 
 impl Livres {
@@ -309,7 +312,34 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         tx.commit().await.unwrap();
     }
 
-    Livres { seeded, projet_id }
+    // Story 84-3a : le brouillon du décompte de la période (terminée au jour de
+    // l'horloge de test), figé par le service de création — sans audit (le
+    // handler l'écrit).
+    let depot_tva = {
+        let acces = api_societe(seeded.company_id, seeded.admin_user_id, Role::Admin);
+        let horloge = kesh_api::horloge::horloge_de_test();
+        let mut tx = pool.begin().await.unwrap();
+        let v = kesh_api::services::depots_tva::creer_brouillon_in_tx(
+            &mut tx,
+            &acces,
+            &*horloge,
+            ANNEE_TVA,
+            PERIODE_TVA.parse().unwrap(),
+            kesh_core::accounting::vat_returns::VatReturnKind::Initial,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        v.id
+    };
+
+    Livres {
+        seeded,
+        projet_id,
+        depot_tva,
+    }
 }
 
 /// Une écriture équilibrée au journal des achats, le 2026-06-01.
@@ -376,6 +406,11 @@ enum Svc {
     /// Story 83-3a — la concordance de la TVA d'une période (affichage seul,
     /// sans export : `usage_export` rend `None`).
     ConcordanceTva,
+    /// Story 84-3a — le XML d'un décompte déposé (ligne 25 seulement). Hors de
+    /// `SERVICES` : jamais servi au MCP (`portee_mcp: None`), il n'entre pas aux
+    /// cas par portée de l'AC8 ; son refus et son contrôle positif sont dans
+    /// `vat_returns_e2e.rs`.
+    DepotTva,
 }
 
 /// Usage d'une ligne.
@@ -687,6 +722,17 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         action: "report.exported",
         details: r#"{"report_type": "vat-form", "format": "xml", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31", "submission_type": 1, "rounding": "cent", "payable_tax": "0.00"}"#,
     },
+    Ligne {
+        num: 25,
+        // Story 84-3a (C-3a-13) : le XML d'un décompte déposé (ici le brouillon de
+        // `poser_livres`), `report_type` `vat-return`, sans bornes.
+        nom: "depot_tva_export_xml",
+        svc: Svc::DepotTva,
+        usage: Usg::Xml,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-return", "format": "xml", "vat_return_id": "$vrid", "year": 2026, "period": 1, "kind": "initial", "revision": 1, "status": "draft", "submission_type": 1}"#,
+    },
 ];
 
 /// Les valeurs des symboles d'une ligne.
@@ -699,11 +745,14 @@ struct Symboles {
     compte: i64,
     pid: i64,
     asof: String,
+    /// Story 84-3a — l'identifiant du brouillon de `poser_livres`.
+    vrid: i64,
 }
 
 impl Symboles {
     fn valeur(&self, symbole: &str) -> Value {
         match symbole {
+            "$vrid" => json!(self.vrid),
             "$fy" => json!(self.fy),
             "$debut" => json!(self.debut),
             "$fin" => json!(self.fin),
@@ -826,6 +875,10 @@ fn requete(ligne: &Ligne, livres: &Livres) -> String {
     // Story 83-1b : le formulaire de TVA vit sous `/vat-periods` ; son export
     // (Story 83-2a) sous `…/form/export?format=…`. Story 83-3a : la
     // concordance sous `…/concordance`, sans export.
+    // Story 84-3a : le XML d'un décompte déposé, sous `/vat-returns/{id}/xml`.
+    if ligne.svc == Svc::DepotTva {
+        return format!("/api/v1/vat-returns/{}/xml", livres.depot_tva);
+    }
     if let Dem::PeriodeTva = ligne.dem {
         let periode = format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}");
         // Story 83-5b : le fichier XML sous `…/xml`, **sans** `format=` (C-5b-16).
@@ -917,13 +970,14 @@ fn symboles_route(ligne: &Ligne, livres: &Livres, asof: NaiveDate) -> Symboles {
         compte: livres.compte(),
         pid: livres.projet_id,
         asof: asof.format("%Y-%m-%d").to_string(),
+        vrid: livres.depot_tva,
     }
 }
 
-/// AC9 (b′) — pour chacune des vingt-quatre lignes (la 24, le fichier XML du
-/// décompte, Story 83-5b), la requête de sa route, puis exactement une trace
-/// neuve égale à la ligne. Seul volet qui voie un handler appeler le mauvais
-/// service.
+/// AC9 (b′) — pour chacune des vingt-cinq lignes (la 24, le fichier XML du
+/// décompte, Story 83-5b ; la 25, le XML d'un décompte déposé, Story 84-3a), la
+/// requête de sa route, puis exactement une trace neuve égale à la ligne. Seul
+/// volet qui voie un handler appeler le mauvais service.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let livres = poser_livres(&pool).await;
@@ -931,14 +985,14 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let jwt = forge_jwt(livres.user_id(), "Admin", livres.company_id());
     assert_eq!(
         TABLE_DES_TRACES.len(),
-        24,
-        "vingt-quatre lignes pour vingt-trois couples (service, usage)"
+        25,
+        "vingt-cinq lignes pour vingt-quatre couples (service, usage)"
     );
     let couples: BTreeSet<(u8, u8)> = TABLE_DES_TRACES
         .iter()
         .map(|l| (l.svc as u8, l.usage as u8))
         .collect();
-    assert_eq!(couples.len(), 23, "vingt-trois couples (service, usage)");
+    assert_eq!(couples.len(), 24, "vingt-quatre couples (service, usage)");
 
     let mut echecs = Vec::new();
     for ligne in TABLE_DES_TRACES {
@@ -1099,6 +1153,8 @@ struct Params {
     gl_inverse: bool,
     /// Formulaire de TVA : numéro de période hors de `1..=n` (Story 83-1b).
     periode_inexistante: bool,
+    /// Story 84-3a — le brouillon de décompte de `poser_livres`.
+    depot_tva: i64,
 }
 
 impl Params {
@@ -1109,6 +1165,7 @@ impl Params {
             compte: livres.compte(),
             gl_inverse: false,
             periode_inexistante: false,
+            depot_tva: livres.depot_tva,
         }
     }
 
@@ -1401,6 +1458,16 @@ async fn jouer(
                     panic!("la concordance n'a pas d'export ({usage:?})")
                 }
             }
+        }
+        Svc::DepotTva => {
+            // Story 84-3a (C-3a-13) : le XML d'un décompte déposé, appelé comme
+            // la route ; le service trace lui-même un succès.
+            assert_eq!(usage, Usg::Xml, "décompte déposé : XML seulement");
+            let Fin::Tracer(t) = fin else {
+                panic!("XML : seule la fin Tracer a un sens (le service trace son succès)");
+            };
+            kesh_api::services::depots_tva::xml_du_depot(a, l, t, p.depot_tva).await?;
+            Releve::default()
         }
         Svc::BalanceAgee => match usage {
             Usg::Affichage => {
@@ -2091,6 +2158,7 @@ async fn ac9_b_table_des_traces_au_service(pool: MySqlPool) {
             compte: p.compte,
             pid: p.pid,
             asof: jour(rel.as_of),
+            vrid: p.depot_tva,
         };
         let traces = traces_depuis(&pool, livres.user_id(), repere).await;
         if let Err(e) = verifier_trace(
@@ -2798,6 +2866,11 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/vat_periods.rs", "get_vat_period_concordance"),
     // Story 83-5b : le fichier XML du décompte.
     ("routes/vat_periods.rs", "export_vat_xml"),
+    // Story 84-3a : les quatre lectures des décomptes déposés.
+    ("routes/vat_returns.rs", "list_vat_returns"),
+    ("routes/vat_returns.rs", "get_vat_return"),
+    ("routes/vat_returns.rs", "get_vat_return_lines"),
+    ("routes/vat_returns.rs", "export_vat_return_xml"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -3288,12 +3361,12 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        20,
-        "services/ : vingt fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        22,
+        "services/ : vingt-deux fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
          formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \
-         vat_xml_tests.rs de la 83-5b), {:?}",
+         vat_xml_tests.rs de la 83-5b, depots_tva.rs et depots_tva_tests.rs de la 84-3a), {:?}",
         services.iter().map(|(f, _)| f).collect::<Vec<_>>()
     );
     assert_eq!(

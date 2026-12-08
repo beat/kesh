@@ -262,6 +262,28 @@ produit sont écrites à part, et le développement suit la proposition de la co
   couvrant `jour` (`None` : `AppError::Internal` à la création, écart accusable au dépôt). 84-5 donne le dernier jour de
   l'année et le texte du 280 du delta (C-5-20). Alternatives écartées : recevoir le formulaire ; trois fonctions.
   Réversible.
+- **C-3a-23** (84-3a, développement) — `delta_entre_instantanes` et `DeltaDecompte` (84-4a AC-11, C-4a-13) sont
+  **livrés par 84-3a** dans `kesh-core/src/accounting/vat_returns.rs`, à la forme que fixe la fiche 84-4a (figures dans
+  l'ordre de `CHIFFRES_DU_FORMULAIRE` puis croissant, `suppliesPerRate`/`acquisitions` par `(box, category, rate)`,
+  six totaux, aucun `amountDue`), avec ses tests : le brouillon périmé en a besoin avant 84-4a. 84-4a la réemploie au
+  lieu de l'écrire (reprise croisée). Alternative écartée : une comparaison propre à 84-3a (contraire à « une seule
+  fonction de delta »). Réversible.
+- **C-3a-24** (84-3a, développement) — Les lignes du brouillon périmé se comparent par **(écriture, rang de la ligne
+  parmi ses lignes comptées)**, toutes valeurs comprises sauf l'identifiant de ligne : un `PUT` réécrit les lignes sous
+  des identifiants neufs (`journal_entry_line_id` est informatif, 84-1), et ne compte donc pas comme « ajoutée +
+  retirée ». Forme de `details` : `linesAdded`, `linesRemoved`, `linesChanged` (nombres de lignes d'écriture) et
+  `lineIds: { added, removed, changed }` (au plus vingt identifiants chacun) ; `rates[]` porte `list`
+  (`suppliesPerRate`/`acquisitions`) ; `reason` = `{ code, reason? }`. Une écriture dont deux lignes codées changent
+  compte deux lignes modifiées. Réversible.
+- **C-3a-25** (84-3a, développement) — `vat_xml::Entete` gagne `product_version` (83-5b y met `VERSION_DU_PRODUIT`,
+  le dépôt la version figée) et la production du XML est extraite en `vat_xml::produire_xml` (pure) ; le compte rendu
+  enveloppé passe par `valeur_de_l_en_tete_de` (mêmes bornes). Comportement de 83-5b inchangé. La trace du XML d'un
+  dépôt est une **sœur** de celle de 83-5b (`tracer_export_xml_depot_tva`), l'insertion commune
+  (`inserer_export_xml`) ; ligne 25 de `TABLE_DES_TRACES` (service `DepotTva`, hors de `SERVICES` : jamais servi au
+  MCP).
+- **C-3a-26** (84-3a, développement) — `VAT_RETURN_NOT_CORRECTABLE` est déclaré ici (`AppError::VatReturnNotCorrectable`,
+  clé `error-vat-return-not-correctable`, quatre locales) pour le démêlage du dépôt (AC-14) ; 84-4a le réemploie à la
+  création d'un rectificatif.
 
 **84-3b — dépôt, écran** (`84-3b-depot-ecran.md`)
 

@@ -43,6 +43,7 @@ fn entete() -> Entete {
             SubmissionType::FirstFiling,
         ),
         texte_280: String::new(),
+        product_version: VERSION_DU_PRODUIT.to_string(),
     }
 }
 

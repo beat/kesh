@@ -5875,3 +5875,15 @@ vat-form-xml-corrective-help = Replaces a return already filed for this period; 
 vat-form-xml-report-title = XML file
 vat-form-xml-not-fileable = The form leaves lines uncounted: the XML file cannot be produced.
 vat-form-xml-warning-generic = Point to check (details not transmitted).
+# Story 84-3a — the filed VAT returns (API refusals, audit)
+error-vat-return-not-found = This VAT return does not exist.
+error-vat-return-already-filed = This VAT return has already been filed; to correct it, an administrator reopens it.
+error-vat-return-draft-exists = A draft return already exists for this period. Delete the draft and create it again to take over the figures of the general ledger.
+error-vat-return-period-not-ended = Period { $period } of { $year } has not ended: its return is filed after { $till }.
+error-vat-return-stale = Your books have changed since the draft: check the differences, then record the filing with the acknowledgement, or delete the draft and create it again to take over the figures of the general ledger.
+error-vat-return-immutable = A filed return is not deleted; to correct it, reopen it.
+error-vat-return-not-correctable = The version this corrective return replaces is no longer reopened: reopen it again before filing a correction.
+audit-log-entity-vat-return = VAT return
+audit-log-action-vat-return-created = VAT return draft created
+audit-log-action-vat-return-filed = VAT return filed
+audit-log-action-vat-return-draft-deleted = VAT return draft deleted

@@ -86,7 +86,7 @@ use kesh_core::accounting::vat_returns::{
     DemandeCreation, InstantaneDecompte, LigneInstantanee, RefusDecompte, VatReturnKind,
     VatReturnStatus, VersionExistante, VersionRemplacee, controler_creation, controler_reouverture,
 };
-use sqlx::{Acquire, MySql, QueryBuilder, Transaction};
+use sqlx::{Acquire, MySql, MySqlConnection, QueryBuilder, Transaction};
 
 use crate::entities::vat_return::{VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord};
 use crate::errors::{DbError, map_db_error};
@@ -715,13 +715,25 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_by_year_on(&mut conn, company_id, year).await
+}
+
+/// [`list_by_year`] sur une connexion donnée (Story 84-3a) : la forme non
+/// générique que lit une transaction d'écriture (`&mut **tx`) ; la forme
+/// générique sur `Acquire` rend non `Send` le futur d'un handler qui l'appelle
+/// sur une transaction (borne sur toute durée de vie).
+pub async fn list_by_year_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i32,
+) -> Result<Vec<VatReturnRecord>, DbError> {
     sqlx::query_as::<_, VatReturnRecord>(&format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? \
          ORDER BY period, revision, id"
     ))
     .bind(company_id)
     .bind(year)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }
@@ -764,6 +776,16 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_lines_on(&mut conn, company_id, vat_return_id).await
+}
+
+/// [`list_lines`] sur une connexion donnée (Story 84-3a, motif de
+/// [`list_by_year_on`]).
+pub async fn list_lines_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    vat_return_id: i64,
+) -> Result<Vec<VatReturnLineRecord>, DbError> {
     sqlx::query_as::<_, VatReturnLineRecord>(&format!(
         "SELECT {COLONNES_LIGNES} FROM vat_return_lines \
          WHERE vat_return_id = ? AND company_id = ? \
@@ -772,7 +794,7 @@ where
     ))
     .bind(vat_return_id)
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }

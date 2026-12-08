@@ -594,6 +594,22 @@ Une écriture peut porter plusieurs lignes, et une ligne deux écarts (un écart
 
 \paragraph{Le 500 du fichier et celui du grand livre.} Le fichier ne porte que des bases et des taux : l'AFC en recalcule l'impôt (base × taux), et le 500 du fichier est ce calcul. Si une ligne de TVA de vos livres s'écarte de base × taux (d'un centime, par exemple), le 500 du grand livre diffère de celui du fichier : le compte rendu l'avertit, avec l'écart, sans refuser le fichier. L'écart se lit à la concordance de la période, et se corrige par une écriture.
 
+\subsubsection{Déposer un décompte}\label{sec:depot-tva}
+
+\emph{(Depuis la version qui introduit le dépôt des décomptes ; l'écran viendra avec la version suivante, qui complète cette section. Les gestes ci-dessous passent aujourd'hui par l'API, \texttt{/api/v1/vat-returns}.)}
+
+\paragraph{Un décompte figé.} Une fois la période \textbf{terminée} --- le lendemain de son dernier jour inscrit ---, Kesh fige son décompte dans un \textbf{brouillon} : les chiffres, les lignes par taux, les totaux et chaque ligne comptée sont recopiés tels qu'ils sont ce jour-là, avec le numéro TVA, le nom de la société, l'instant et la version de Kesh qu'écrit le fichier XML. Une période en cours ne se fige pas : elle se consulte, et son fichier se télécharge, comme décompte provisoire (ci-dessus). Un seul brouillon par période : pour reprendre les chiffres du grand livre, supprimez le brouillon et recréez-le. L'arrondi aux 5~centimes du solde est celui de l'année, sauf choix contraire à la création ; il s'applique au fichier du brouillon.
+
+\paragraph{Le fichier XML du décompte.} Le fichier d'un brouillon ou d'un dépôt est tiré de ce qui a été figé, jamais du grand livre courant : téléchargé deux fois, avant ou après le dépôt, il est identique à l'octet près. Après une mise à jour de Kesh, le fichier d'un ancien dépôt est réécrit depuis ce qui a été figé, version de Kesh comprise ; si la manière d'écrire le fichier a changé entre-temps, ses octets peuvent différer de ceux déposés, et le compte rendu du téléchargement le dit (\texttt{matchesFiledSha256}). Le fichier réellement envoyé, joint au dépôt comme pièce, reste la preuve.
+
+\paragraph{« J'ai déposé ce décompte ».} Quand vous avez transmis le fichier au portail de l'AFC, enregistrez le dépôt : Kesh garde l'empreinte du fichier (SHA-256), l'instant et l'auteur, et le décompte ne change plus jamais. Le dépôt \textbf{gèle} ce qu'il compte : une écriture comptée ne se modifie plus, et aucune ligne codée ne se crée plus dans la période. Kesh \textbf{propose} alors d'avancer le verrou de période à la fin de la période déposée, sans le faire : c'est votre geste (\emph{verrou de période}), que vous pouvez faire ou non.
+
+\paragraph{Le brouillon périmé.} Si le grand livre a changé depuis le brouillon --- une écriture comptée modifiée ou supprimée, une écriture codée ajoutée dans la période, le nom de la société ou l'inscription changés, ou le réglage TVA de l'année ---, Kesh le signale au dépôt et liste les écarts. Le dépôt enregistre un fait : si vous avez déjà envoyé le fichier du brouillon, vous l'enregistrez tel quel, en le confirmant explicitement, et Kesh inscrit cet accusé et les écarts au journal d'audit. \keshAttention\ \emph{Une écriture ajoutée après le brouillon dans la période est alors gelée par le dépôt, mais elle \textbf{n'est pas} dans le décompte déposé : elle se déclare par un décompte rectificatif.} Si vous n'avez rien envoyé, supprimez plutôt le brouillon et recréez-le.
+
+\paragraph{Ce qui ne se supprime pas.} Seul un brouillon se supprime. Un décompte déposé, rouvert ou remplacé ne se supprime jamais (art.~70 LTVA, conservation) ; pour le corriger, il se rouvre.
+
+\paragraph{Limites.} Une année en méthode des taux de la dette fiscale nette ou des taux forfaitaires ne se dépose pas encore, comme son formulaire.
+
 \subsection{Codes TVA}\label{sec:codes-tva}
 
 \emph{Paramètres} → \emph{Codes TVA}, réservé aux administrateurs. Un \textbf{code TVA} dit ce
