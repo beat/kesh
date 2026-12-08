@@ -490,6 +490,11 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
   se lisent dans la transaction, **après** les verrous (84-3a, 84-4a, 84-5) ; les tests de la borne
   `reopened_at > filed_at` emploient des instants distincts et un cas d'égalité (84-4a C-4a-16).
 
+- **C-0-19** (orchestrateur, 2026-12-08) — `epic/tva-3-xml` est reprise dans `epic/tva-4-depots` **dès la fusion de
+  83-5b** (`c66827d75`, fusion `17277f491`), avant la fin de l'Epic 83 : 84-3a réemploie la production du XML de
+  83-5b, et toutes les stories suivantes dépendent de 84-3a. La reprise de fin d'Epic 83 (83-6) se fera comme prévu,
+  avant les gates de fin d'epic. Gates de la fusion : nextest 8561/8561, frontend vert (Vitest 8166).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Pièces du dépôt : table propre maintenant (C-0-5), rattachées au modèle de l'Epic 41 quand il
