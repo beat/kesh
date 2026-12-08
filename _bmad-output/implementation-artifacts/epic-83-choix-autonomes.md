@@ -809,7 +809,7 @@ inutilisés).*
   **quatre** catalogues (traduit : « MWST-Bericht », « Rapporto IVA », « VAT report »), non dans le seul fr-CH : retiré
   des quatre, avec le commentaire de `reports-nav-vat-accounts` (« Story 55-2 (AC-6) … »). Sans effet. Réversible.
 
-- **C-6-16** (orchestrateur, 2026-12-08) — Plafond du solde de 83-6 (trois issues) dépassé de deux : le deux-points du PDF (83-3b L1) et le test « taux postérieur, base au débit » (83-4a L3) sont des LOW du périmètre de l'epic, corrigés dans la story selon la règle du mainteneur du 27.11 (un LOW du périmètre se corrige dans la story ou la PR ; seuls les LOW hors périmètre vont en issue). Rétablis par `6239495cd` et `eaa3d6079` après leur retrait.
+- **C-6-16** (orchestrateur, 2026-12-08) — Plafond du solde de 83-6 (trois issues) dépassé de deux : le deux-points du PDF (83-3b L1) et le test « taux postérieur, base au débit » (83-4a L3) sont des LOW du périmètre de l'epic, corrigés dans la story selon la règle du mainteneur du 27.11 (un LOW du périmètre se corrige dans la story ou la PR ; seuls les LOW hors périmètre vont en issue). Rétablis par `6239495cd` et `eaa3d6079` après leur retrait. *(Annoté le 2026-12-08 : avec le LOW-3 de la 83-3a, corrigé à la même règle, le plafond est dépassé de **trois**.)*
   *(Annoté le 2026-12-08, revue de code P1 : même règle, le LOW-3 de la 83-3a — test pur de la concordance rendu vrai
   d'avance par le filtre de son montage, cas `VatRecoverableDeferred` absent — est corrigé dans la story
   (`vat_concordance_tests.rs`, `kesh-core`, hors des six modules : un test seul, aucune ligne de production), et sort de

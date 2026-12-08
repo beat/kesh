@@ -1,6 +1,6 @@
 # Story 83-6 — L'ancien rapport retiré, le manuel achevé, le solde de l'epic
 
-Status: review
+Status: done
 
 <!-- Écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 40f1fe303 ; le code est
 celui de 7e80b426e : aucun commit hors `_bmad-output/` depuis). Regroupe l'ex-83-2c (retrait de l'ancien rapport,
@@ -942,3 +942,11 @@ Modifiés : `crates/kesh-api/src/lib.rs`, `src/routes/reports.rs`, `src/services
   touché : oui (catalogues i18n, `pdf.rs`, `pdf/vat_form.rs`, `VatFormScreen.svelte`, `CancelReconciliationDialog.svelte`).
   Gates : voir les Completion Notes (nextest 7994 passés, Vitest 7554, E2E 47, clippy vert). Une passe ciblée de ce seul
   lot reste à faire (règle de clôture).
+
+- **Revue de code P2** (2026-12-08, passe ciblée sur `6b7001113..ea0eb8095`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  3 LOW — boucle de revue terminée. L-a : le plafond du solde est dépassé de **trois** en tout (deux rétablissements
+  et le LOW-3 de la 83-3a), C-6-16 annoté au registre ; L-b : l'ajout de `VatRecoverableDeferred` à `ROLES_AJOUTES`
+  reste inerte dans la propriété (filtre de la ligne 998), le test à grand livre entier le couvre — noté ; L-c :
+  phrase d'origine gardée avec son annotation datée, sans objet. Trend : P1 complète 0/0/3/6 → P2 ciblée 0/0/0/3.
+  Gate final au dernier commit de code `9dc5f7271` : nextest complète 7994/7994, clippy vert, front vert (Vitest 7554),
+  E2E partiel 47/47. Statut : done.
