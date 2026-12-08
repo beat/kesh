@@ -842,11 +842,82 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 84 (modèle A), en autonomie.
+
 ### Debug Log References
+
+Journaux hors dépôt, `epic-84/e843a/` : `core-rouge.log` (tests du delta rouges avant le code), `core-vert.log`,
+`cible1.log` à `cible3.log` (gates ciblés), `mutation1.log` à `mutation3.log`, `clippy-final2.log`, `final.log` puis
+`final2.log` (nextest complète), `front-*.log` (gate frontend).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — lignes lues et ce qui en est fait.**
+- D-1 (84-1, `crates/kesh-db/src/repositories/vat_returns.rs`) : `lock_for_filing_in_tx` (l. 432) prend bien la
+  sentinelle puis `vat_years`, les **exercices** (rang 3) puis les versions (rang 4) et les écritures (rang 5), ses
+  lectures toutes verrouillantes (`LOCK IN SHARE MODE` pour localiser la ligne, `verrouiller_rangs_2_a_4`) ;
+  `create_draft_in_tx` (l. 273) reprend la sentinelle et rejoue `controler_creation` sous verrous ; `delete_draft_in_tx`
+  contrôle le statut puis la version ; `mark_filed_in_tx` prend `filed_at` de l'appelant et rend `NonCorrigeable` pour
+  un rectificatif dont la version remplacée n'est pas rouverte. `EnteteFige` et `instantane_du_formulaire(f, codes,
+  header)` (kesh-core, l. 430 et 834) sont livrés. Rien à réordonner. **Écart** : `list_by_year` et `list_lines`,
+  génériques sur `Acquire`, rendent non `Send` le futur d'un handler qui les appelle sur une transaction (les handlers
+  `POST` refusaient de compiler) : ajout de `list_by_year_on` et `list_lines_on` (connexion donnée), les génériques
+  les appellent (DRY) — patch `kesh-db`, d'où la nextest complète.
+- D-2 (84-2) : fusionnée deux fois (`a8fb0c9e8`, puis jusqu'à `76c6145b9`) ; `filed_freeze_facts_in_tx`,
+  `Gel::VatReturnFrozen` / `VatPeriodFiled` en place ; le test AC-12 n'est donc pas `#[ignore]`.
+- D-3 (83-5b, `services/vat_xml.rs`) : la production était fondue dans `xml_tva_avec` : extraite en
+  `produire_xml(form, entete, arrondi, traduire) -> XmlProduit` sans changer 83-5b (refus, compte rendu, trace) ;
+  `Entete` gagne `product_version` (C-3a-25) ; `date_de_la_crate` rendue publique ; en-tête enveloppé par
+  `valeur_de_l_en_tete_de` ; réponse par `routes::vat_periods::reponse_du_xml_avec`.
+- Reprises croisées et table des interfaces : C-0-18 (`filed_at` lu après les verrous : fait), arbitrage A3
+  (`entete_fige_de_la_societe` à cinq arguments, `enregistrer_brouillon_in_tx` : fait), `delta_entre_instantanes`
+  attendue de 84-4a mais absente : **livrée ici** (C-3a-23). La table des interfaces cite encore
+  `entete_fige_de_la_societe(tx, acces, horloge)` à trois arguments : la forme livrée est celle de C-3a-22.
+- Message de l'orchestrateur (84-2) : le dépôt et une création d'écriture s'interbloquent réellement : la route de
+  dépôt est sous `retry_app_on_deadlock` et le test `depot_et_creation_concurrents_aboutissent_tous_deux` est ajouté.
+
+**Choix** (registre, par union) : C-3a-23 (delta livré par 84-3a), C-3a-24 (lignes comparées par écriture et rang ;
+forme de `VAT_RETURN_STALE` : `linesAdded/Removed/Changed` nombres, `lineIds`, `rates[].list`, `reason { code,
+reason? }`), C-3a-25 (extraction de la production du XML, `product_version`, trace sœur, ligne 25 de
+`TABLE_DES_TRACES`), C-3a-26 (`VAT_RETURN_NOT_CORRECTABLE` déclaré ici).
+
+**Écarts à la fiche.**
+- AC-10 (i) : la modification d'une vente change sa base **et** sa TVA : deux lignes d'écriture modifiées
+  (`linesChanged: 2`), non une.
+- AC-12 (verrou) : la sonde à `innodb_lock_wait_timeout = 1` passe par `journal_entries::create` d'une écriture **sans**
+  ligne codée (même premier verrou : l'exercice) ; elle échoue pendant la transaction de dépôt et passe après.
+- `avec_arrondi` rend `FormulaireTva` (aucune erreur possible), non `Result`.
+- Le `version` d'un brouillon neuf vaut **0** (défaut de la colonne de 84-1), non 1.
+- Message de `VAT_RETURN_IMMUTABLE` : « … un administrateur le rouvre » (la garde G9 de `textes_coherents.rs` interdit
+  « rouvrez-le »), et les trois refus qui prescrivent une réouverture ajoutés aux exemptions des gardes de
+  `kesh-i18n` (patron de 84-2 : objet décompte, aucun exercice ni ordre).
+- `crates/kesh-db/tests/vat_return_freezes.rs` : le `clone()` d'un `Acteur` (`Copy`) relevé par clippy après la première
+  fusion venait de 84-2 ; corrigé par sa propre remédiation, reprise à la seconde fusion.
+- Inventaire AC-8 : `grep -n "formulaire_tva_et_entree" depots_tva.rs vat_returns.rs` rend l'import et **deux** sites
+  (création, recalcul du dépôt), aucun dans les routes.
+
+**Mutations jouées (T7)**, code rétabli après chacune : (1) XML du service tiré du grand livre (AC-8), borne écrite au
+dépôt (AC-11), contrôle de statut de la suppression retiré (AC-13) → rouges
+`le_xml_du_brouillon_est_celui_de_l_instantane`, `le_depot_nominal_propose_le_verrou_sans_le_poser`,
+`seul_un_brouillon_se_supprime` (3/27) ; (2) `ecarts` vide et réglage changé ignoré (AC-10) → rouges les six tests du
+périmé (dont la vue tardive) ; (3) lecture ordinaire avant `lock_for_filing_in_tx` (AC-9) → rouge
+`la_vue_du_recalcul_s_ouvre_apres_les_verrous` seul (1/27). Mutation de l'AC-3 non jouée telle quelle : un recalcul
+sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue tardive est tenue par la mutation (3).
+
+**Gates** (au dernier commit de code, chiffres tels qu'ils ont tourné) : voir le rapport `done/dev-3a.md` (reportés
+ci-dessous à la fin).
+
 ### File List
+
+- Neufs : `crates/kesh-api/src/services/depots_tva.rs`, `crates/kesh-api/src/services/depots_tva_tests.rs`,
+  `crates/kesh-api/src/routes/vat_returns.rs`, `crates/kesh-api/tests/vat_returns_e2e.rs`.
+- Modifiés : `crates/kesh-core/src/accounting/vat_returns.rs` (+ `_tests.rs`), `crates/kesh-db/src/repositories/vat_returns.rs`,
+  `crates/kesh-api/src/{lib.rs, errors.rs, audit_labels.rs, routes/mod.rs, routes/vat_periods.rs, services/mod.rs,
+  services/rapports.rs, services/vat_xml.rs, services/vat_xml_tests.rs}`, `crates/kesh-api/tests/{audit_route_registry.rs,
+  services_motif.rs}`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs`,
+  `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
+  `docs/manual/fr/chapitres/administration/securite.tex`, `frontend/src/lib/shared/i18n-keys.test.ts` (fusion de 84-2),
+  `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md`.
 
 ## Change Log
 

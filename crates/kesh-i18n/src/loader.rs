@@ -1284,8 +1284,8 @@ mod tests {
         // 28-4a, #642 — aucun exercice, aucun ordre ; et les quatre clés d'écran de la
         // Story 28-4b, même objet : l'action « Rouvrir », les deux dialogues, le refus
         // d'une proposition de rapprochement ; Story 84-2 : rouvrir un DÉCOMPTE DE
-        // TVA déposé, aucun exercice, aucun ordre).
-        const EXEMPTEES: [&str; 17] = [
+        // TVA déposé, aucun exercice, aucun ordre ; Story 84-3a : ses trois refus).
+        const EXEMPTEES: [&str; 20] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1303,6 +1303,11 @@ mod tests {
             "reconciliation-failed-bank-account-closed",
             "journal-entries-vat-return-frozen",
             "journal-entries-vat-period-filed",
+            // Story 84-3a : rouvrir un DÉCOMPTE DE TVA déposé (aucun exercice,
+            // aucun ordre).
+            "error-vat-return-already-filed",
+            "error-vat-return-immutable",
+            "error-vat-return-not-correctable",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1402,7 +1407,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 17] = [
+        const EXEMPTEES: [&str; 20] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1420,6 +1425,11 @@ mod tests {
             "reconciliation-failed-bank-account-closed",
             "journal-entries-vat-return-frozen",
             "journal-entries-vat-period-filed",
+            // Story 84-3a : rouvrir un DÉCOMPTE DE TVA déposé (aucun exercice,
+            // aucun ordre).
+            "error-vat-return-already-filed",
+            "error-vat-return-immutable",
+            "error-vat-return-not-correctable",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =
