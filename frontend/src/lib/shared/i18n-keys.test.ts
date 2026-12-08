@@ -1530,10 +1530,19 @@ const ATTENDU = {
 	// Revue de code P1 de 83-3b (L2) : **4574 → 4575** (+1 : `VatFormWarningDetail.svelte`, variante
 	// sans taux attendu), ventilé par `grep -o "i18nMsg("`.
 	// Story 83-6 (AC-2) : **4575 → 4561** (−14 : la vue de l'onglet TVA des Rapports, l'ancien rapport
-	// par taux, supprimée), relevé par la garde (« expected 4561 to be 4575 »), ventilé par
-	// `grep -o "i18nMsg("` (14 dans la vue au commit de base ; `+page.svelte` et `reports.api.ts`
-	// inchangés). `sitesNonResolus`, `relais`, `sitesGabarit` inchangés.
-	sitesTotal: 4561,
+	// par taux, supprimée), relevé par la garde (« expected 4561 to be 4575 »), sur sa propre branche,
+	// ventilé par `grep -o "i18nMsg("` (14 dans la vue au commit de base ; `+page.svelte` et
+	// `reports.api.ts` inchangés). `sitesNonResolus`, `relais`, `sitesGabarit` inchangés.
+	// Story 83-5b (AC-13, 2026-12-07) : **4517 → 4524** (+7 : `VatFormXmlExport.svelte` — case et aide
+	// du décompte rectificatif, bouton XML, raison de l'inactivité, titre du compte rendu, message
+	// générique d'un message omis, renvoi aux lignes non comptées), relevé par la garde (« expected
+	// 4524 to be 4517 »), sur sa propre branche. Périmètre : de la base de la branche (`77f313f78`,
+	// 4517) au commit du code.
+	// Fusion de 83-5b dans l'epic (après 83-3b, 4575) : **4582**, relevé par la garde après la
+	// fusion (« expected 4582 to be +0 »), non additionné — il égale 4575 + 7.
+	// Fusion de l'epic (83-5b compris) dans la branche de 83-6 : **4568**, relevé par la garde après la
+	// fusion, non additionné.
+	sitesTotal: 4568,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

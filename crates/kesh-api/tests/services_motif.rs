@@ -36,6 +36,7 @@ use kesh_api::services::rapports::{
     self, Affichage, DemandeGrandLivre, DemandeJournaux, DemandePeriode, DemandeProjet, Export,
     FormatExport, ModeProjet, Rapport,
 };
+use kesh_api::services::vat_xml;
 use kesh_api::{AppState, build_router};
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
@@ -284,7 +285,9 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
             &VatRegistrationFields {
                 registered_from: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
                 registered_to: None,
-                vat_number: "CHE123456789".into(),
+                // Story 83-5b : un UID fictif valide (chiffre de contrôle
+                // calculé), que le fichier XML de la ligne 22 exige.
+                vat_number: "CHE100000012".into(),
             },
         )
         .await
@@ -382,6 +385,9 @@ enum Usg {
     Affichage,
     Pdf,
     Csv,
+    /// Story 83-5b — le fichier XML du décompte : pas un `Rapport` (C-5b-16,
+    /// `FormatExport` reste `Pdf | Csv`), joué par un bras propre de `jouer`.
+    Xml,
 }
 
 impl Usg {
@@ -390,6 +396,7 @@ impl Usg {
             Usg::Affichage => None,
             Usg::Pdf => Some("pdf"),
             Usg::Csv => Some("csv"),
+            Usg::Xml => Some("xml"),
         }
     }
 }
@@ -655,6 +662,18 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         action: "report.generated",
         details: r#"{"report_type": "vat-concordance", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
     },
+    Ligne {
+        num: 22,
+        // Story 83-5b (AC-10, C-5b-15) : le fichier XML du décompte, demande sans
+        // paramètre (type 1, arrondi de l'année) ; clés de l'export plus le type,
+        // l'arrondi et le 500 du fichier ; bornes calendaires.
+        nom: "formulaire_tva_export_xml",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Xml,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-form", "format": "xml", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31", "submission_type": 1, "rounding": "cent", "payable_tax": "0.00"}"#,
+    },
 ];
 
 /// Les valeurs des symboles d'une ligne.
@@ -796,6 +815,11 @@ fn requete(ligne: &Ligne, livres: &Livres) -> String {
     // concordance sous `…/concordance`, sans export.
     if let Dem::PeriodeTva = ligne.dem {
         let periode = format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}");
+        // Story 83-5b : le fichier XML sous `…/xml`, **sans** `format=` (C-5b-16).
+        if ligne.usage == Usg::Xml {
+            assert_eq!(ligne.svc, Svc::FormulaireTva, "seul le formulaire a un XML");
+            return format!("{periode}/xml");
+        }
         return match (ligne.svc, ligne.usage.format()) {
             (Svc::FormulaireTva, None) => format!("{periode}/form"),
             (Svc::FormulaireTva, Some(f)) => format!("{periode}/form/export?format={f}"),
@@ -882,9 +906,10 @@ fn symboles_route(ligne: &Ligne, livres: &Livres, asof: NaiveDate) -> Symboles {
     }
 }
 
-/// AC9 (b′) — pour chacune des vingt et une lignes, la requête de sa route, puis
-/// exactement une trace neuve égale à la ligne. Seul volet qui voie un handler
-/// appeler le mauvais service.
+/// AC9 (b′) — pour chacune des vingt-deux lignes (la 22, le fichier XML du
+/// décompte, Story 83-5b ; les deux de l'ancien rapport par taux retirées par la
+/// Story 83-6), la requête de sa route, puis exactement une trace neuve égale à
+/// la ligne. Seul volet qui voie un handler appeler le mauvais service.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let livres = poser_livres(&pool).await;
@@ -892,14 +917,14 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let jwt = forge_jwt(livres.user_id(), "Admin", livres.company_id());
     assert_eq!(
         TABLE_DES_TRACES.len(),
-        21,
-        "vingt et une lignes pour vingt couples (service, usage)"
+        22,
+        "vingt-deux lignes pour vingt et un couples (service, usage)"
     );
     let couples: BTreeSet<(u8, u8)> = TABLE_DES_TRACES
         .iter()
         .map(|l| (l.svc as u8, l.usage as u8))
         .collect();
-    assert_eq!(couples.len(), 20, "vingt couples (service, usage)");
+    assert_eq!(couples.len(), 21, "vingt et un couples (service, usage)");
 
     let mut echecs = Vec::new();
     for ligne in TABLE_DES_TRACES {
@@ -1191,6 +1216,7 @@ fn format_de(usage: Usg) -> FormatExport {
         Usg::Pdf => FormatExport::Pdf,
         Usg::Csv => FormatExport::Csv,
         Usg::Affichage => panic!("pas de format en affichage"),
+        Usg::Xml => panic!("le XML n'est pas un FormatExport (C-5b-16)"),
     }
 }
 
@@ -1226,6 +1252,7 @@ macro_rules! servir {
                 }
                 rel
             }
+            Usg::Xml => panic!("le XML n'est pas un Rapport : bras propre de `jouer`"),
         }
     }};
 }
@@ -1289,6 +1316,38 @@ async fn jouer(
                 matches!(dem, Dem::PeriodeTva),
                 "formulaire de TVA : demande {dem:?}"
             );
+            if usage == Usg::Xml {
+                // Story 83-5b (AC-10) : le service XML, appelé comme la route ;
+                // il trace lui-même un succès sur la `Trace` donnée.
+                let Fin::Tracer(t) = fin else {
+                    panic!("XML : seule la fin Tracer a un sens (le service trace son succès)");
+                };
+                vat_xml::xml_tva(
+                    a,
+                    l,
+                    t,
+                    vat_xml::DemandeXml {
+                        year: ANNEE_TVA,
+                        period: p.periode_tva().to_string(),
+                        type_de_depot: kesh_vat::SubmissionType::FirstFiling,
+                        arrondi: None,
+                    },
+                )
+                .await?;
+                // Bornes calendaires de la période (symboles `$debut`/`$fin`), par
+                // la fonction pure de 83-1a.
+                let n: u32 = p.periode_tva().parse().expect("période numérique");
+                let cal = kesh_core::accounting::vat_form::periode(
+                    ANNEE_TVA,
+                    kesh_core::accounting::vat_settings::VatPeriodicity::Quarterly,
+                    n,
+                )
+                .expect("période de l'année trimestrielle");
+                return Ok(Releve {
+                    periode: Some((cal.du, cal.au)),
+                    ..Releve::default()
+                });
+            }
             servir!(usage, fin, |u| rapports::formulaire_tva_rapport(
                 a,
                 l,
@@ -1318,7 +1377,9 @@ async fn jouer(
                     }
                     rel
                 }
-                Usg::Pdf | Usg::Csv => panic!("la concordance n'a pas d'export ({usage:?})"),
+                Usg::Pdf | Usg::Csv | Usg::Xml => {
+                    panic!("la concordance n'a pas d'export ({usage:?})")
+                }
             }
         }
         Svc::BalanceAgee => match usage {
@@ -1350,6 +1411,7 @@ async fn jouer(
                 rel.as_of_contenu = vu;
                 rel
             }
+            Usg::Xml => panic!("la balance âgée n'a pas de XML"),
         },
     };
     Ok(rel)
@@ -2077,10 +2139,11 @@ async fn auteur_de_la_derniere_trace(pool: &MySqlPool) -> (String, Option<i64>, 
     )
 }
 
-/// AC-8 — en table, les vingt et une lignes (donc les dix émetteurs : l'export du
+/// AC-8 — en table, les vingt-deux lignes (donc les dix émetteurs : l'export du
 /// formulaire de TVA a sa route depuis la Story 83-2a ; la concordance de la
-/// Story 83-3a a son propre handler ; l'ancien rapport par taux est retiré par
-/// la Story 83-6), par la route :
+/// Story 83-3a a son propre handler ; le fichier XML de la Story 83-5b trace par
+/// sa propre fonction d'audit ; l'ancien rapport par taux est retiré par la
+/// Story 83-6), par la route :
 /// sous une clé d'API, `actor_type = api_key` et le bon `actor_api_key_id` ; sous
 /// une session, `user` et rien. Dans les deux cas, ni `channel` ni `mcp_key_id` :
 /// c'est la colonne qui dit la clé d'API.
@@ -2693,6 +2756,8 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/vat_periods.rs", "get_vat_period_form"),
     // Story 83-3a : la concordance de la TVA.
     ("routes/vat_periods.rs", "get_vat_period_concordance"),
+    // Story 83-5b : le fichier XML du décompte.
+    ("routes/vat_periods.rs", "export_vat_xml"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -3178,11 +3243,12 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        18,
-        "services/ : dix-huit fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        20,
+        "services/ : vingt fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
-         formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a), {:?}",
+         formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \
+         vat_xml_tests.rs de la 83-5b), {:?}",
         services.iter().map(|(f, _)| f).collect::<Vec<_>>()
     );
     assert_eq!(

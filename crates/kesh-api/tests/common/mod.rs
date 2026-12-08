@@ -282,6 +282,10 @@ pub mod horloge;
 /// `vat_form_e2e.rs`).
 pub mod tva;
 
+/// Le fichier XML du décompte : requêtes, lecture du XML, scénarios (Story
+/// 83-5b).
+pub mod xml_tva;
+
 /// La capture générique de `tracing`, tous niveaux et toutes cibles (Story
 /// 32-6a, AC-a14).
 pub mod capture_trace;

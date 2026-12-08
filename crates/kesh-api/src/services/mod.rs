@@ -362,6 +362,17 @@
 //! calcul est celui, pur, de `kesh_core::accounting::vat_concordance`. La version
 //! tracée est `rapports::concordance_tva_rapport` (onzième service de rapport,
 //! affichage seul).
+//!
+//! # Le fichier XML du décompte de la TVA — Story 83-5b
+//!
+//! `vat_xml::xml_tva` : le formulaire et son entrée par le service non tracé
+//! `formulaire_tva_et_entree`, la société (`rapports::identite_societe`), les
+//! inscriptions suisses (`formulaire_tva::inscriptions_suisses`) et l'instant
+//! de l'horloge de la `Lecture` ; la conversion est pure
+//! (`vat_xml::vers_vat_return`), le contrôle et l'écriture du fichier ceux de
+//! `kesh_vat::generate`. Trace `report.exported` (format `xml`,
+//! `rapports::tracer_export_xml_tva`) après une génération réussie ; aucun refus
+//! tracé. Jamais servi au MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
@@ -382,3 +393,4 @@ pub mod postes_ouverts;
 pub mod prompts_mcp;
 pub mod rapports;
 pub mod serveur_mcp;
+pub mod vat_xml;

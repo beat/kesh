@@ -1392,6 +1392,12 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-periods/{year}/{period}/form/export",
             get(routes::vat_periods::export_vat_period_form),
         )
+        // Story 83-5b : le décompte au format XML du portail de l'AFC (eCH-0217) ;
+        // tout rôle, clés d'API comprises, aucun outil MCP ; trace `report.exported`.
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/xml",
+            get(routes::vat_periods::export_vat_xml),
+        )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
         .route(

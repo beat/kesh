@@ -380,11 +380,18 @@ mod tests {
     /// `entryCount` (nombre Fluent) : le dialogue partagé affiche `err.message` ou
     /// ses propres clés plates (`projects-reassign-warning-entries-one|-other`),
     /// jamais cette clé.
+    ///
+    /// `vat-xml-finding-kesh-amount-not-in-cents` (Story 83-5b, revue P1 M2) l'est par
+    /// `rendre_kesh` de `kesh-api/src/services/vat_xml.rs`, via `traduire_par_l_installation`
+    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `box` (`none`
+    /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
+    /// jamais cette clé dans son dictionnaire.
     const SELECTEURS_RESOLUS_COTE_SERVEUR: &[&str] = &[
         "contact-payment-terms-days-label",
         "error-account-not-postable",
         "error-designated-account-not-postable",
         "error-project-reassignment-closed-period",
+        "vat-xml-finding-kesh-amount-not-in-cents",
     ];
 
     /// Les clés d'un `.ftl` dont la valeur contient une expression **`select`**.

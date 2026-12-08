@@ -1142,26 +1142,30 @@ pub(crate) fn build_filename(
     let slug_company = crate::util::slugify(company_name, "company");
     let period_start = bornes.du.format("%Y-%m-%d").to_string();
     let period_end = bornes.au.format("%Y-%m-%d").to_string();
-    let suffixe = bornes
-        .suffixe
-        .as_deref()
+    // Story 83-5b (C-5b-22) : les suffixes dans l'ordre donné (`-provisoire`, puis
+    // `-rectificatif`), chacun slugifié à part.
+    let suffixes: String = bornes
+        .suffixes
+        .iter()
         .map(|s| crate::util::slugify_max(s, "", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE))
         .filter(|s| !s.is_empty())
         .map(|s| format!("-{s}"))
-        .unwrap_or_default();
-    format!("kesh-{slug_type}-{slug_company}-{period_start}_{period_end}{suffixe}.{ext}")
+        .collect();
+    format!("kesh-{slug_type}-{slug_company}-{period_start}_{period_end}{suffixes}.{ext}")
 }
 
 /// Les bornes d'un nom de fichier d'export (premier et dernier jour, inclus) et
-/// son suffixe facultatif, non encore slugifié (Story 83-2a, AC-2).
+/// ses suffixes, non encore slugifiés (Story 83-2a, AC-2 ; une liste depuis la
+/// Story 83-5b, C-5b-22 : `-provisoire` puis `-rectificatif`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BornesDuFichier {
     /// Premier jour.
     pub du: NaiveDate,
     /// Dernier jour.
     pub au: NaiveDate,
-    /// Suffixe (`provisoire`, traduit), slugifié par [`build_filename`].
-    pub suffixe: Option<String>,
+    /// Suffixes (`provisoire`, `rectificatif`, traduits), dans l'ordre du nom,
+    /// slugifiés par [`build_filename`] ; vide pour les rapports.
+    pub suffixes: Vec<String>,
 }
 
 impl From<&ReportPeriod> for BornesDuFichier {
@@ -1169,7 +1173,7 @@ impl From<&ReportPeriod> for BornesDuFichier {
         Self {
             du: period.start_date,
             au: period.end_date,
-            suffixe: None,
+            suffixes: Vec::new(),
         }
     }
 }
