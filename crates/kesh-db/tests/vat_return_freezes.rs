@@ -1159,6 +1159,13 @@ async fn un_brouillon_verrouille_fait_attendre_la_creation_codee(pool: MySqlPool
         .await,
         "la création n'a pas attendu le brouillon verrouillé"
     );
+    // Toujours en attente un instant plus tard : une requête vue en passant ne
+    // suffit pas (M10, filtre `filed` dans le SQL : la création n'attendrait pas).
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    assert!(
+        !ecrivain.is_finished(),
+        "la création doit attendre le brouillon verrouillé jusqu'à son ROLLBACK"
+    );
     verrou.rollback().await.unwrap();
     ecrivain
         .await
