@@ -5887,3 +5887,16 @@ audit-log-entity-vat-return = VAT return
 audit-log-action-vat-return-created = VAT return draft created
 audit-log-action-vat-return-filed = VAT return filed
 audit-log-action-vat-return-draft-deleted = VAT return draft deleted
+# Story 84-4a — the corrective return (reopening, correction, notices, audit)
+error-vat-return-not-reopenable-not-filed = A draft is not reopened: edit or delete it.
+error-vat-return-not-reopenable-already-reopened = This return is already reopened: prepare its corrective return.
+error-vat-return-not-reopenable-superseded = This version was replaced by a corrective return: reopen the latest filed version of the period.
+error-vat-return-not-reopenable-annual-not-correctable = A filed annual reconciliation is neither reopened nor corrected; correct the period concerned with a corrective return.
+error-vat-return-reopen-motif-empty = The reason for reopening is required.
+error-vat-return-reopen-motif-too-long = The reason for reopening is too long (500 characters at most).
+vat-return-notice-books-lock-covers-period = The period lock still covers the period up to { $date }: to post the correction, an administrator lifts it; Kesh does not lift it.
+vat-return-notice-fiscal-year-closed-in-period = A fiscal year covering the period is closed ({ $names }): reopen it to post the correction.
+vat-return-notice-annual-reconciliation-filed = The { $year } annual reconciliation is filed: the corrective return declares the whole difference with the replaced version, including what the reconciliation already declared for the period; do not declare the same difference twice.
+vat-return-notice-prescription-likely = The { $year } tax period ended more than five years ago: the claim is probably time-barred since { $date } (art. 42 para. 1 VAT Act), unless interrupted.
+vat-return-notice-prescription-absolute = The { $year } tax period ended more than ten years ago: absolutely time-barred since { $date } (art. 42 para. 6 VAT Act).
+audit-log-action-vat-return-reopened = VAT return reopened

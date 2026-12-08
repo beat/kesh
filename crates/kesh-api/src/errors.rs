@@ -1152,6 +1152,18 @@ pub enum AppError {
         revision: Option<i32>,
     },
 
+    /// Story 84-4a (AC-3) — la version visée ne se rouvre pas : `409
+    /// VAT_RETURN_NOT_REOPENABLE`, `details: { reason, year, period, revision }`,
+    /// `reason` dans la liste close `not_filed`, `already_reopened`,
+    /// `superseded`, `annual_not_correctable` ; message traduit par raison.
+    #[error("Décompte de TVA non rouvrable ({reason})")]
+    VatReturnNotReopenable {
+        reason: &'static str,
+        year: i16,
+        period: i16,
+        revision: i32,
+    },
+
     /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
     /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
     /// (mode « contre-prestations reçues ») → `400
@@ -5323,6 +5335,43 @@ impl IntoResponse for AppError {
                     "revision": revision,
                 }),
             ),
+            // ----- Story 84-4a — la réouverture -----
+            AppError::VatReturnNotReopenable {
+                reason,
+                year,
+                period,
+                revision,
+            } => {
+                let (cle, defaut) = match reason {
+                    "not_filed" => (
+                        "error-vat-return-not-reopenable-not-filed",
+                        "Un brouillon ne se rouvre pas : modifiez-le ou supprimez-le.",
+                    ),
+                    "already_reopened" => (
+                        "error-vat-return-not-reopenable-already-reopened",
+                        "Ce décompte est déjà rouvert : préparez son décompte rectificatif.",
+                    ),
+                    "superseded" => (
+                        "error-vat-return-not-reopenable-superseded",
+                        "Cette version a été remplacée par un rectificatif : rouvrez la dernière version déposée de la période.",
+                    ),
+                    _ => (
+                        "error-vat-return-not-reopenable-annual-not-correctable",
+                        "Une concordance annuelle déposée ne se rouvre ni ne se corrige ; corrigez la période concernée par un décompte rectificatif.",
+                    ),
+                };
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_RETURN_NOT_REOPENABLE",
+                    t(cle, defaut),
+                    serde_json::json!({
+                        "reason": reason,
+                        "year": year,
+                        "period": period,
+                        "revision": revision,
+                    }),
+                )
+            }
             // ----- Story tva1-4a — la ligne codée -----
             AppError::VatRoleDeferredNotSupported { line } => coded_response(
                 StatusCode::BAD_REQUEST,

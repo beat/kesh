@@ -344,6 +344,19 @@ produit sont écrites à part, et le développement suit la proposition de la co
   si la concordance de l'année est déjà déposée et que l'instant lu ne lui est pas strictement postérieur,
   `reopened_at = filed_at + 1 ms`. Motif : la borne stricte `reopened_at > filed_at` de 84-2 (Q-2-5). Alternative écartée :
   borne `>=` côté 84-2.
+- **C-4a-17** (84-4a, développement) — Chaque notice porte en plus `message`, son texte traduit dans la langue de
+  l'installation (clés `vat-return-notice-*`, quatre locales) : `[{ code, params, message }]`, ajout de champ seulement.
+  Motif : AC-6 et AC-21 demandent des messages traduits côté serveur ; l'écran (84-4b) peut retraduire par `code`.
+  Alternative : `{ code, params }` seul, clés serveur inutilisées ; écartée. Réversible avant publication.
+- **C-4a-18** (84-4a, développement) — `declaredDelta` de `ANNUAL_RECONCILIATION_FILED` vaut `[]` tant que 84-5 n'a pas
+  écrit `InstantaneDecompte.annual` ; la fonction `notices_d_etat` est le seul site à compléter. Le test « `declaredDelta`
+  non vide » (AC-8) passe à 84-5.
+- **C-4a-19** (84-4a, développement) — Les tests de bout en bout du rectificatif (`vat_returns_corrections_e2e.rs`) posent
+  la concordance annuelle par SQL (84-5 absente) et recopient quatre petits assistants de requête de
+  `vat_returns_e2e.rs` plutôt que de les déplacer dans `common/` (84-3a encore en développement : éviter un conflit).
+  À regrouper dans `common::tva` à la fusion de l'epic.
+- **C-4a-20** (84-4a, développement) — Le motif de la réouverture est contrôlé par la route (clés
+  `error-vat-return-reopen-motif-*`) avant la transaction ; `mark_reopened_in_tx` (84-1) le recontrôle en défense.
 
 **84-4b — rectificatif, écran** (`84-4b-rectificatif-ecran.md`)
 
