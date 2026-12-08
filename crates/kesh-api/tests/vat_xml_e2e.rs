@@ -463,6 +463,19 @@ async fn l_ordre_des_controles(pool: MySqlPool) {
             "VALIDATION_ERROR",
             "rounding",
         ),
+        // Un paramètre répété : refus dans le corps de l'API, non en texte brut (L4 de la P1).
+        (
+            "/api/v1/vat-periods/2025/1/xml?submissionType=1&submissionType=2",
+            400,
+            "VALIDATION_ERROR",
+            "submissionType",
+        ),
+        (
+            "/api/v1/vat-periods/2025/1/xml?rounding=cent&rounding=fiveCents",
+            400,
+            "VALIDATION_ERROR",
+            "rounding",
+        ),
         // Puis l'année, puis les refus du formulaire.
         (
             "/api/v1/vat-periods/abc/1/xml",
@@ -662,6 +675,29 @@ async fn une_base_declaree_a_quatre_decimales(pool: MySqlPool) {
         "{elements:?}"
     );
     assert_eq!(errors.len(), 2, "tous rendus : {b}");
+    // Revue P1 (M2) : le chiffre ou le taux, dans les valeurs et dans le message rendu.
+    let du_chiffre = errors
+        .iter()
+        .find(|e| e["params"]["element"] == "totalConsideration")
+        .unwrap();
+    assert_eq!(du_chiffre["params"]["box"], "200", "{b}");
+    assert_eq!(du_chiffre["params"]["rate"], "none", "{b}");
+    assert!(
+        du_chiffre["message"].as_str().unwrap().contains("200"),
+        "{b}"
+    );
+    let de_la_ligne = errors
+        .iter()
+        .find(|e| e["params"]["element"] == "suppliesPerTaxRate")
+        .unwrap();
+    assert_eq!(de_la_ligne["params"]["box"], "none", "{b}");
+    assert!(
+        de_la_ligne["message"]
+            .as_str()
+            .unwrap()
+            .contains(de_la_ligne["params"]["rate"].as_str().unwrap()),
+        "{b}"
+    );
     assert_eq!(b["error"]["details"]["warnings"], json!([]));
     assert_eq!(nombre_de_traces(&pool).await, traces, "aucune trace");
 }

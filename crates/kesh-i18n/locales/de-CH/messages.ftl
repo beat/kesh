@@ -5384,7 +5384,10 @@ vat-xml-finding-duplicate-rate = Zwei Zeilen zum Satz von { $rate } %: Sie sind 
 vat-xml-finding-portal-383-mixed-rates = Das Portal erhält nur eine Zeile der Bezugsteuer: Die Sätze { $rates } werden in einer Zeile zu { $rate } % mit Basis { $turnover } zusammengefasst; Steuerdifferenz { $difference } Franken.
 vat-xml-finding-portal-500-510-false-difference = Das ESTV-Portal kann beim Import dieser Datei eine Differenzwarnung zu Ziffer 500 oder 510 anzeigen. Diese Warnung ist bekannt und falsch: Der Betrag der Datei entspricht der nach der Norm eCH-0217 berechneten Summe der Ziffern.
 vat-xml-finding-calculation-overflow = Die Steuerberechnung übersteigt die darstellbaren Zahlen.
-vat-xml-finding-kesh-amount-not-in-cents = { $element }: Der Betrag { $value } enthält Rappenbruchteile, die die Datei nicht schreiben kann. Die Zeilen mit vier Dezimalstellen sind in der Abrechnungsansicht ersichtlich.
+vat-xml-finding-kesh-amount-not-in-cents = { $box ->
+        [none] Zeile zum Satz von { $rate } % ({ $element })
+       *[other] Ziffer { $box } ({ $element })
+    }: Der Betrag { $value } enthält Rappenbruchteile, die die Datei nicht schreiben kann. Die Zeilen mit vier Dezimalstellen sind in der Abrechnungsansicht ersichtlich.
 vat-xml-finding-kesh-rate-not-in-hundredths = Der Satz von { $rate } % ist keine Zahl von Hundertstelprozent.
 vat-xml-finding-kesh-uid-format = Die MWST-Nummer « { $value } » hat nicht die Form einer UID (CHE gefolgt von neun Ziffern).
 vat-xml-finding-vat-xml-payable-differs-from-ledger = Die Steuer der Datei ({ $xml }) weicht von jener des Hauptbuchs ({ $ledger }) um { $difference } ab: Die ESTV berechnet die Steuer aus den Basen neu; die Differenz zeigt die Abstimmung.

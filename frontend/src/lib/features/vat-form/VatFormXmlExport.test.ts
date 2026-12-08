@@ -121,6 +121,21 @@ describe('VatFormXmlExport', () => {
 		expect(refus.map((r) => r.textContent)).toEqual(['Chiffre de contrôle faux', 'Taux de 5 % non publié']);
 	});
 
+	it('422 : les avertissements qui accompagnent le refus sont affichés (revue P1, L6)', async () => {
+		m.downloadVatXml.mockRejectedValue(
+			erreur(422, 'VAT_XML_REJECTED', {
+				errors: [{ code: 'UID_CHECK_DIGIT', message: 'Chiffre de contrôle faux', params: {} }],
+				warnings: [{ code: 'TVA-0003', message: 'Début de période au jour de l’inscription', params: {} }],
+			}),
+		);
+		monter();
+		await fireEvent.click(screen.getByTestId('vat-form-export-xml'));
+		await screen.findByTestId('vat-form-xml-rejected');
+		const avertissements = screen.getAllByTestId('vat-form-xml-rejection-warning');
+		expect(avertissements.map((r) => r.textContent)).toEqual(['Début de période au jour de l’inscription']);
+		expect(avertissements[0].getAttribute('data-code')).toBe('TVA-0003');
+	});
+
 	it('409 non déposable : message et renvoi aux lignes non comptées', async () => {
 		m.downloadVatXml.mockRejectedValue(erreur(409, 'VAT_XML_FORM_NOT_FILEABLE', { warnings: [] }));
 		const voir = monter();

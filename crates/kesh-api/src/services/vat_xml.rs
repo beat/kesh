@@ -323,13 +323,26 @@ impl CodeKesh {
     /// garde des messages (G34) lit.
     pub fn params(self) -> &'static [&'static str] {
         match self {
-            Self::AmountNotInCents => &["element", "value"],
+            Self::AmountNotInCents => &["box", "element", "rate", "value"],
             Self::RateNotInHundredths => &["rate"],
             Self::UidFormat => &["value"],
             Self::PayableDiffersFromLedger => &["ledger", "xml", "difference"],
             Self::PeriodProvisional => &[],
         }
     }
+}
+
+/// La valeur d'un paramètre sans objet pour la constatation (p. ex. `box` d'une
+/// ligne par taux) : les messages la reconnaissent par un sélecteur.
+pub const SANS_VALEUR: &str = "none";
+
+/// Où se lit un montant refusé : un chiffre du formulaire, ou une ligne par taux.
+#[derive(Debug, Clone, Copy)]
+enum Siege<'a> {
+    /// Le numéro du chiffre du formulaire.
+    Chiffre(u16),
+    /// Le taux de la ligne, tel qu'écrit à l'écran du décompte.
+    LigneAuTaux(&'a str),
 }
 
 /// Une constatation de Kesh : code, valeurs nommées, message de repli français.
@@ -351,13 +364,28 @@ impl ConstatKesh {
         }
     }
 
-    fn montant_hors_centimes(element: &str, valeur: Decimal) -> Self {
+    /// Un montant à fractions de centime : soit un chiffre du formulaire
+    /// (`Siege::Chiffre`), soit une ligne par taux (`Siege::LigneAuTaux`). Le
+    /// paramètre absent vaut [`SANS_VALEUR`] (le sélecteur des messages).
+    fn montant_hors_centimes(siege: Siege<'_>, element: &str, valeur: Decimal) -> Self {
+        let (chiffre, taux, etiquette) = match siege {
+            Siege::Chiffre(c) => (
+                c.to_string(),
+                SANS_VALEUR.to_string(),
+                format!("chiffre {c} ({element})"),
+            ),
+            Siege::LigneAuTaux(t) => (
+                SANS_VALEUR.to_string(),
+                t.to_string(),
+                format!("ligne au taux de {t} % ({element})"),
+            ),
+        };
         Self::de(
             CodeKesh::AmountNotInCents,
-            vec![element.to_string(), valeur.to_string()],
+            vec![chiffre, element.to_string(), taux, valeur.to_string()],
             format!(
-                "{element} : le montant {valeur} porte des fractions de centime, que le fichier \
-                 ne peut pas écrire"
+                "{etiquette} : le montant {valeur} porte des fractions de centime, que le \
+                 fichier ne peut pas écrire"
             ),
         )
     }
@@ -578,7 +606,11 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
                 montants.insert(chiffre, ecrit.then_some(a));
             }
             None => {
-                refus.push(ConstatKesh::montant_hors_centimes(element.nom(), valeur));
+                refus.push(ConstatKesh::montant_hors_centimes(
+                    Siege::Chiffre(chiffre),
+                    element.nom(),
+                    valeur,
+                ));
                 montants.insert(chiffre, None);
             }
         }
@@ -610,7 +642,8 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
                 turnover,
             }),
             None => refus.push(ConstatKesh::montant_hors_centimes(
-                &format!("{ELEMENT_LIGNE_DE_VENTE} {} %", taux.normalize()),
+                Siege::LigneAuTaux(&taux.normalize().to_string()),
+                ELEMENT_LIGNE_DE_VENTE,
                 *base,
             )),
         }
@@ -626,7 +659,8 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
         let base = en_centimes(l.base);
         if base.is_none() {
             refus.push(ConstatKesh::montant_hors_centimes(
-                &format!("{ELEMENT_LIGNE_D_ACQUISITION} {} %", l.rate.normalize()),
+                Siege::LigneAuTaux(&l.rate.normalize().to_string()),
+                ELEMENT_LIGNE_D_ACQUISITION,
                 l.base,
             ));
         }
@@ -989,7 +1023,8 @@ pub async fn xml_tva_avec(
 
 /// Les avertissements bloquants d'un formulaire, une entrée par code (AC-3) :
 /// `{ code, title, lineId, count }`, le titre traduit par la clé de 83-2a, le
-/// premier `lineId` renseigné (ordre des avertissements) ou `null`.
+/// premier `lineId` renseigné (ordre des `lines` du formulaire, que suivent ses
+/// avertissements) ou `null`.
 pub fn avertissements_bloquants(form: &FormulaireTva) -> Vec<serde_json::Value> {
     let mut par_code: BTreeMap<&'static str, (Option<i64>, usize)> = BTreeMap::new();
     let mut ordre: Vec<&'static str> = Vec::new();

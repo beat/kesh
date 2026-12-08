@@ -337,6 +337,35 @@ fn les_milliemes_sont_refuses_tous_reunis() {
     assert!(elements.contains(&"totalConsideration"), "{elements:?}");
     assert!(elements.contains(&"inputTaxMaterialAndServices"));
     assert!(elements.iter().any(|e| e.starts_with("suppliesPerTaxRate")));
+    // Revue P1 (M2) : le chiffre nommé, ou le taux de la ligne — jamais les deux.
+    let valeur = |c: &ConstatKesh, nom: &str| {
+        c.params
+            .iter()
+            .find(|(n, _)| *n == nom)
+            .unwrap_or_else(|| panic!("{nom} : {c:?}"))
+            .1
+            .clone()
+    };
+    let du_chiffre = refus
+        .iter()
+        .find(|c| valeur(c, "element") == "totalConsideration")
+        .unwrap();
+    assert_eq!(
+        valeur(du_chiffre, "box"),
+        CHIFFRE_CONTRE_PRESTATIONS.to_string()
+    );
+    assert_eq!(valeur(du_chiffre, "rate"), SANS_VALEUR);
+    assert!(du_chiffre.message.contains("chiffre 200"), "{du_chiffre:?}");
+    let de_la_ligne = refus
+        .iter()
+        .find(|c| valeur(c, "element") == "suppliesPerTaxRate")
+        .unwrap();
+    assert_eq!(valeur(de_la_ligne, "box"), SANS_VALEUR);
+    assert_eq!(valeur(de_la_ligne, "rate"), "8.1");
+    assert!(
+        de_la_ligne.message.contains("taux de 8.1 %"),
+        "{de_la_ligne:?}"
+    );
 
     let mut admis = formulaire();
     poser(&mut admis, CHIFFRE_CONTRE_PRESTATIONS, dec!(100.01));

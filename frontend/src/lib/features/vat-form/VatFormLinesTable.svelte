@@ -18,7 +18,9 @@
 <script lang="ts">
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import Big from 'big.js';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
+	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { VatFormLine } from './vat-form.types';
 
@@ -38,11 +40,20 @@
 
 	let { lines, mode, contribution, totals, note, testId }: Props = $props();
 
-	/** Un montant affiché : vide pour une contribution absente, tiret pour une somme illisible. */
+	/**
+	 * Un montant affiché : vide pour une contribution absente, tiret pour une somme illisible ;
+	 * au centime, ou **à quatre décimales** quand il porte un reste sous le centime (`100.0050`,
+	 * que le fichier XML refuse : revue P1 83-5b, M1) — jamais arrondi à l'écran.
+	 */
 	function montant(v: string | null | undefined): string {
 		if (v === undefined) return '';
 		if (v === null) return '—';
-		return formatReportAmount(v);
+		try {
+			const big = new Big(v);
+			return big.eq(big.round(2)) ? formatReportAmount(v) : formatSwissAmount(big, 4);
+		} catch {
+			return formatReportAmount(v);
+		}
 	}
 
 	function role(r: string): string {

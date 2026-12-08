@@ -17,7 +17,7 @@ kesh-seed = { path = "../kesh-seed" }
 # XML, crate pure du dépôt, déjà au Cargo.lock) ; elle n'est pas modifiée (C-5b-1).
 kesh-vat = { path = "../kesh-vat" }
 
-axum ={ version = "0.8", features = ["multipart"] }
+axum = { version = "0.8", features = ["multipart"] }
 # Story 10-5 — extracteur CookieJar pour les cookies HttpOnly d'auth.
 axum-extra = { version = "0.12", features = ["typed-header", "cookie"] }
 # Story 10-5 — `time::Duration` pour Cookie::max_age (cookie crate dépend de time, pas chrono).

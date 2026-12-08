@@ -2079,7 +2079,7 @@ submissionType: 3, reason: "needs_filed_returns" }` ; toute autre valeur → `40
 VALIDATION_ERROR` qui nomme `submissionType`. `rounding` — `cent` ou `fiveCents`
 (arrondi de 500/510 aux 5 centimes en faveur de l'assujetti) ; absent, l'arrondi
 réglé pour l'année ; autre valeur → `400` qui nomme `rounding`. **Ordre des
-contrôles** : forme des paramètres (`400`), type 3 (`409`), puis exactement les
+contrôles** : forme des paramètres (`400`, un paramètre répété compris), type 3 (`409`), puis exactement les
 refus de la route du formulaire (`400` sur `year`, `409 VAT_FORM_UNAVAILABLE`, `404
 VAT_PERIOD_NOT_FOUND`), puis un formulaire qui porte un avertissement **bloquant**
 → `409 VAT_XML_FORM_NOT_FILEABLE`, `details: { warnings: [{ code, title, lineId,
@@ -2087,12 +2087,14 @@ count }] }` (une entrée par code ; `lineId` est la première ligne nommée, `nu
 aucune) ; puis les refus du fichier, **tous réunis** → `422 VAT_XML_REJECTED`,
 `details: { errors: [{ code, message, params }], warnings: [...] }`. Les refus de
 Kesh (`KESH_AMOUNT_NOT_IN_CENTS` : un chiffre porte des fractions de centime, jamais
-arrondi — `params.element`, `params.value` ; `KESH_RATE_NOT_IN_HUNDREDTHS` ;
+arrondi — `params.box` (le numéro du chiffre, `"none"` pour une ligne par taux),
+`params.element` (l'élément de la norme), `params.rate` (le taux de la ligne, `"none"`
+pour un chiffre), `params.value` ; `KESH_RATE_NOT_IN_HUNDREDTHS` ;
 `KESH_UID_FORMAT`) précèdent ceux du contrôle de l'AFC (`FORM`, `TVA-0005`,
 `TVA-0006`, `TVA-0007` — taux non publié —, `UID_CHECK_DIGIT`, `ACTIVITY_ID`,
 `SIMPLE_METHOD_BEFORE_2025`, `DUPLICATE_RATE`, `CALCULATION_OVERFLOW`) : si Kesh
-refuse, le contrôle de l'AFC n'est pas joué, et ses refus paraissent à la demande
-suivante. Les messages sont traduits dans la langue de l'installation. **Succès** :
+refuse, le contrôle de l'AFC n'est pas joué, et ses refus ne paraissent qu'une fois
+les refus de Kesh corrigés. Les messages sont traduits dans la langue de l'installation. **Succès** :
 `200`, corps = le fichier (UTF-8 sans BOM), `Content-Type: application/xml;
 charset=utf-8`, nommé `kesh-<type>-<société>-<début>_<fin>[-<provisoire>][-<rectificatif>].xml`
 aux bornes **assujetties** de la période (celles que le fichier déclare ; une
@@ -2108,8 +2110,10 @@ montants en chaînes à deux décimales ; `warnings` porte ceux du contrôle de 
 réunies en une seule ligne, au taux le plus élevé, comme au PDF) puis ceux de Kesh
 (`VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER`, `VAT_XML_PERIOD_PROVISIONAL`) ; `notices`
 porte **toujours** `PORTAL_500_510_FALSE_DIFFERENCE` ; `formWarnings` décompte les
-avertissements non bloquants du formulaire. L'en-tête reste sous 3 072 octets :
-au-delà, les `message` des avertissements sont omis (le code reste). **Le 500 du
+avertissements non bloquants du formulaire. L'en-tête est borné à 3 072 octets :
+au-delà, les `message` des avertissements sont omis (le code reste) — la borne
+vaut pour le pire cas des quatre langues, que les tests mesurent, non pour un
+compte rendu quelconque. **Le 500 du
 fichier n'est pas celui du grand livre** : l'AFC recalcule l'impôt sur les bases
 (base × taux), si bien que Kesh écrit le 500 ainsi calculé ; s'il diffère de
 l'impôt passé au grand livre (une ligne de TVA d'un centime au-dessus de base ×

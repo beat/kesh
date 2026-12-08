@@ -5592,6 +5592,29 @@ fn g34_les_messages_du_fichier_xml_dans_les_quatre_catalogues() {
         couples, releve,
         "G34 (c) : couples (code, règle) provoqués = relevé"
     );
+    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les valeurs de
+    // `rule` écrites au source de la crate — `.with("rule", "…")` — sont, une à une,
+    // celles du relevé. Une règle ajoutée à la crate rougit ici, sans qu'aucun
+    // côté de l'égalité ci-dessus ne l'ait vue.
+    let mut du_source: BTreeSet<String> = BTreeSet::new();
+    let motif = regex::Regex::new(r#"\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#).unwrap();
+    let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kesh-vat/src");
+    for entree in std::fs::read_dir(&dossier).expect("sources de kesh-vat") {
+        let chemin = entree.unwrap().path();
+        if chemin.extension().is_some_and(|e| e == "rs") {
+            let source = std::fs::read_to_string(&chemin).unwrap();
+            du_source.extend(motif.captures_iter(&source).map(|c| c[1].to_string()));
+        }
+    }
+    let regles_du_releve: BTreeSet<String> = constats_xml::COUPLES_DE_LA_CRATE
+        .iter()
+        .map(|(_, r)| (*r).to_string())
+        .collect();
+    assert!(!du_source.is_empty(), "G34 (c) : montage, aucune règle lue");
+    assert_eq!(
+        du_source, regles_du_releve,
+        "G34 (c) : règles du source de la crate = relevé"
+    );
 
     // Les valeurs communes de chaque code, sur toutes ses constatations provoquées.
     let mut communes: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();

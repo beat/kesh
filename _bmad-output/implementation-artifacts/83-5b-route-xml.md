@@ -874,3 +874,20 @@ l'avertissement d'écart.
   à une liste de suffixes). Choix neufs C-5b-23 à C-5b-30 au registre. Gates : nextest complète 8033/8033, XSD 11
   scénarios valides et sonde négative, gate frontend 7525/7525, E2E `vat-form.spec.ts` 1/1, clippy du workspace
   vert. Q-5b-8 ne naît pas (base négative et exportation négative acceptées par le XSD). Statut `review`.
+- 2026-12-08 — **Revue de code P1** (passe complète, modèle A ; rapport `kesh-gate-logs/epic-tva/epic-83/83-5b-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW**. Prémisses relues au code avant correction. **Corrigés** : M1 (le détail du
+  chiffre affiche à quatre décimales un montant à reste sous le centime, à deux sinon — `VatFormLinesTable.svelte`,
+  test Vitest `100.0050`) ; M2 (le refus `KESH_AMOUNT_NOT_IN_CENTS` porte `box` et `rate` en plus de `element` et
+  `value`, `none` quand sans objet ; quatre messages à sélecteur sur `box` ; clé inscrite à
+  `SELECTEURS_RESOLUS_COTE_SERVEUR` de `kesh-i18n` — premier gate nextest rouge sur ce garde, le seul échec de 8033 ;
+  `api-external.md`, tests unitaire et e2e) ; L1 (ligne `axum` de `Cargo.toml` rétablie) ; L2 (G34 compare les
+  valeurs de `rule` lues au source de `kesh-vat` au relevé) ; L3 (pire cas mesuré avec l'en-tête `date` et un nom de
+  société au slug de 20 caractères ; `api-external.md` ne promet plus l'absolu) ; L4 (paramètre répété : `400
+  VALIDATION_ERROR` au corps de l'API, test e2e) ; L5 (manuel : seconde limite de l'UID ; `api-external.md` : « une
+  fois les refus de Kesh corrigés ») ; L6 (écran : `details.warnings` d'un `422` affichés, test Vitest) ; L7
+  (doc-commentaire aligné sur l'ordre des `lines`). **Rejetés** : aucun. **Renvoyé en issue** : le doublon
+  `caractere_xml` de la règle `xml_char` privée de `kesh-vat` (la crate n'est pas modifiée, C-5b-1) — texte proposé
+  au rapport de remédiation. Valeurs grepées (`quatre décimales`, `params.element`, `element`) : manuel et
+  `api-external.md` traités. Gates au dernier commit de code : fmt ; clippy du workspace vert ; nextest complète
+  **8033/8033** (26 ignorés) ; gate frontend 427 fichiers, **7527/7527**, check, lint-i18n-ownership et build verts ;
+  E2E `vat-form.spec.ts` 1/1. Journaux `e835b/final4*`.

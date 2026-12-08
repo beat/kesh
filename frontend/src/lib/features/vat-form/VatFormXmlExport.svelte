@@ -31,7 +31,11 @@
 	let corrective = $state(false);
 	let loading = $state(false);
 	let report = $state<VatXmlReport | null>(null);
-	let rejected = $state<{ message: string; errors: VatXmlFinding[] } | null>(null);
+	let rejected = $state<{
+		message: string;
+		errors: VatXmlFinding[];
+		warnings: VatXmlFinding[];
+	} | null>(null);
 	let notFileable = $state<string | null>(null);
 	let error = $state<string | null>(null);
 
@@ -59,6 +63,12 @@
 		return Array.isArray(errs) ? (errs as VatXmlFinding[]) : [];
 	}
 
+	/** Les avertissements qui accompagnent un refus (`details.warnings`, revue P1 83-5b, L6). */
+	function warningsOf(details: Record<string, unknown> | undefined): VatXmlFinding[] {
+		const ws = details?.warnings;
+		return Array.isArray(ws) ? (ws as VatXmlFinding[]) : [];
+	}
+
 	async function exporterXml(): Promise<void> {
 		if (disabled) return;
 		loading = true;
@@ -72,7 +82,11 @@
 			if (isApiError(e) && e.status === 409 && e.code === 'VAT_XML_FORM_NOT_FILEABLE') {
 				notFileable = errorMessageOf(e);
 			} else if (isApiError(e) && e.status === 422 && e.code === 'VAT_XML_REJECTED') {
-				rejected = { message: errorMessageOf(e), errors: errorsOf(e.details) };
+				rejected = {
+					message: errorMessageOf(e),
+					errors: errorsOf(e.details),
+					warnings: warningsOf(e.details),
+				};
 			} else {
 				error = errorMessageOf(e);
 			}
@@ -140,6 +154,13 @@
 						<li data-code={r.code} data-testid="vat-form-xml-rejection">{messageOf(r)}</li>
 					{/each}
 				</ul>
+				{#if rejected.warnings.length > 0}
+					<ul class="list-disc pl-5 text-muted-foreground" data-testid="vat-form-xml-rejection-warnings">
+						{#each rejected.warnings as w, i (`${w.code}-${i}`)}
+							<li data-code={w.code} data-testid="vat-form-xml-rejection-warning">{messageOf(w)}</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
 		{/if}
 		{#if error}

@@ -80,6 +80,30 @@ describe('VatFormBoxDetail', () => {
 		expect(screen.getByTestId('vat-form-detail').textContent).toContain('302');
 	});
 
+	it('un montant à reste sous le centime se lit à quatre décimales, un autre à deux (revue P1, M1)', () => {
+		const form = formulaire({
+			lines: [
+				ligne({
+					lineId: 1,
+					entryId: 5,
+					declaredBase: '100.0050',
+					debit: '12.3000',
+					contributions: [{ box: 200, rate: null, part: 'base', amount: '100.0050' }],
+				}),
+			],
+		});
+		render(VatFormBoxDetail, { form, box: 200, rate: null, onClose: vi.fn() });
+		const rang = screen.getByTestId('vat-form-detail').querySelector('tbody tr')!;
+		const texte = rang.textContent ?? '';
+		// La base déclarée et la contribution gardent le centième de centime…
+		expect(texte).toContain('100.0050');
+		expect(texte).not.toMatch(/100\.01(?!\d)/);
+		// …un débit au centime reste à deux décimales.
+		expect(texte).toContain('12.30');
+		expect(texte).not.toContain('12.3000');
+		expect(screen.getByTestId('vat-form-detail-total').textContent).toContain('100.0050');
+	});
+
 	it('valeur illisible → tiret au pied, sans plantage', () => {
 		const form = formulaire({
 			lines: [

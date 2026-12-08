@@ -5390,7 +5390,10 @@ vat-xml-finding-duplicate-rate = Two lines at the rate of { $rate } %: they must
 vat-xml-finding-portal-383-mixed-rates = The portal receives a single acquisition tax line: the rates { $rates } are merged into one line at { $rate } %, base { $turnover }; tax difference { $difference } francs.
 vat-xml-finding-portal-500-510-false-difference = The FTA portal may show a difference warning on box 500 or 510 when this file is imported. This warning is known and false: the amount of the file equals the sum of the boxes, calculated according to the eCH-0217 standard.
 vat-xml-finding-calculation-overflow = The tax calculation exceeds the numbers that can be represented.
-vat-xml-finding-kesh-amount-not-in-cents = { $element }: the amount { $value } has fractions of a cent, which the file cannot write. The lines with four decimals are shown in the detail of the VAT return screen.
+vat-xml-finding-kesh-amount-not-in-cents = { $box ->
+        [none] Line at the rate of { $rate } % ({ $element })
+       *[other] Box { $box } ({ $element })
+    }: the amount { $value } has fractions of a cent, which the file cannot write. The lines with four decimals are shown in the detail of the VAT return screen.
 vat-xml-finding-kesh-rate-not-in-hundredths = The rate of { $rate } % is not a whole number of hundredths of a percent.
 vat-xml-finding-kesh-uid-format = The VAT number « { $value } » is not a UID (CHE followed by nine digits).
 vat-xml-finding-vat-xml-payable-differs-from-ledger = The tax of the file ({ $xml }) differs from the general ledger ({ $ledger }) by { $difference }: the FTA recalculates the tax from the bases; the difference shows in the reconciliation.

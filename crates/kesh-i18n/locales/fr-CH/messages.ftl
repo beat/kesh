@@ -5473,7 +5473,10 @@ vat-xml-finding-duplicate-rate = Deux lignes au taux de { $rate } % : elles doiv
 vat-xml-finding-portal-383-mixed-rates = Le portail ne reçoit qu’une ligne d’impôt sur les acquisitions : les taux { $rates } sont réunis en une ligne à { $rate } %, de base { $turnover } ; écart d’impôt { $difference } franc.
 vat-xml-finding-portal-500-510-false-difference = Le portail de l’AFC peut afficher un avertissement d’écart sur le chiffre 500 ou 510 à l’import de ce fichier. Cet avertissement est connu et faux : le montant du fichier est égal à la somme des chiffres, calculée selon la norme eCH-0217.
 vat-xml-finding-calculation-overflow = Le calcul de l’impôt dépasse les nombres représentables.
-vat-xml-finding-kesh-amount-not-in-cents = { $element } : le montant { $value } porte des fractions de centime, que le fichier ne peut pas écrire. Les lignes à quatre décimales se lisent au détail de l’écran du décompte.
+vat-xml-finding-kesh-amount-not-in-cents = { $box ->
+        [none] Ligne au taux de { $rate } % ({ $element })
+       *[other] Chiffre { $box } ({ $element })
+    } : le montant { $value } porte des fractions de centime, que le fichier ne peut pas écrire. Les lignes à quatre décimales se lisent au détail de l’écran du décompte.
 vat-xml-finding-kesh-rate-not-in-hundredths = Le taux de { $rate } % n’est pas un nombre de centièmes de pour cent.
 vat-xml-finding-kesh-uid-format = Le numéro TVA « { $value } » n’a pas la forme d’un numéro IDE (CHE suivi de neuf chiffres).
 vat-xml-finding-vat-xml-payable-differs-from-ledger = L’impôt du fichier ({ $xml }) diffère de celui du grand livre ({ $ledger }) de { $difference } : l’AFC recalcule l’impôt sur les bases ; l’écart se lit à la concordance.

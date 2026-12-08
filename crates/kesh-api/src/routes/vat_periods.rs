@@ -182,10 +182,9 @@ pub async fn export_vat_period_form(
 }
 
 /// Paramètres du fichier XML (Story 83-5b, AC-1) : extraits en **chaînes** et
-/// jugés à la main (un `Query` typé ferait refuser `submissionType=x` par
-/// l'extracteur, hors du corps de l'API).
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// jugés à la main (un `Query` typé ferait refuser `submissionType=x`, ou un
+/// paramètre répété, par l'extracteur, hors du corps de l'API).
+#[derive(Debug, Default)]
 pub struct XmlTvaQuery {
     /// `1` (défaut) ou `2` ; `3` refusé (`409`).
     pub submission_type: Option<String>,
@@ -193,12 +192,33 @@ pub struct XmlTvaQuery {
     pub rounding: Option<String>,
 }
 
+impl XmlTvaQuery {
+    /// Lit les paires brutes de la requête ; un paramètre connu répété est
+    /// refusé (`400` au corps de l'API), un paramètre inconnu est ignoré.
+    fn lire(paires: Vec<(String, String)>) -> Result<Self, AppError> {
+        let mut lu = Self::default();
+        for (nom, valeur) in paires {
+            let place = match nom.as_str() {
+                "submissionType" => &mut lu.submission_type,
+                "rounding" => &mut lu.rounding,
+                _ => continue,
+            };
+            if place.replace(valeur).is_some() {
+                return Err(AppError::Validation(format!(
+                    "{nom} : le paramètre ne peut être donné qu'une fois"
+                )));
+            }
+        }
+        Ok(lu)
+    }
+}
+
 /// Le type MIME du fichier XML.
 const TYPE_DU_XML: &str = "application/xml; charset=utf-8";
 
 /// GET /api/v1/vat-periods/{year}/{period}/xml (Story 83-5b, AC-1).
 ///
-/// Ordre des contrôles : forme des paramètres (`400`), type 3 (`409`), année
+/// Ordre des contrôles : forme des paramètres (`400`, y compris répétés), type 3 (`409`), année
 /// du chemin (`400`), puis le service (`vat_xml::xml_tva`), qui rend
 /// exactement les refus du formulaire, puis les siens. Le handler n'assemble
 /// que la réponse : le nom du fichier aux bornes du fichier (C-5b-18), le
@@ -207,8 +227,9 @@ pub async fn export_vat_xml(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path((year, period)): Path<(String, String)>,
-    Query(query): Query<XmlTvaQuery>,
+    Query(paires): Query<Vec<(String, String)>>,
 ) -> Result<Response, AppError> {
+    let query = XmlTvaQuery::lire(paires)?;
     let type_de_depot = vat_xml::lire_type_de_depot(query.submission_type.as_deref())?;
     let arrondi = vat_xml::lire_arrondi(query.rounding.as_deref())?;
     let year = annee_du_chemin(&year)?;
@@ -837,15 +858,20 @@ mod tests {
                 "{locale} : {} octets",
                 valeur.len()
             );
-            let f = xml_tva(langue, true, true, cr);
+            let mut f = xml_tva(langue, true, true, cr);
+            // Le nom de société le plus long : le slug du nom de société est borné à
+            // 20 caractères (revue P1, L3).
+            f.company_name = "Société Fictive Anonyme Suisse Romande Holding SA".into();
             let reponse = reponse_du_xml(&i18n, f).unwrap();
             let mut total = 0;
             for (nom, v) in reponse.headers() {
                 total += nom.as_str().len() + v.len() + 4;
             }
-            // `Content-Length`, que le serveur ajoute : le corps est au plus de
-            // quelques dizaines de kilo-octets (sept chiffres comptés).
+            // `Content-Length` et `Date`, que le serveur ajoute : le corps est au plus de
+            // quelques dizaines de kilo-octets (sept chiffres comptés) ; la date, de
+            // la forme `Sun, 06 Nov 1994 08:49:37 GMT`, fait 29 octets.
             total += "content-length".len() + 7 + 4;
+            total += "date".len() + "Sun, 06 Nov 1994 08:49:37 GMT".len() + 4;
             assert!(
                 total <= BORNE_DES_EN_TETES,
                 "{locale} : en-têtes de {total} octets"
