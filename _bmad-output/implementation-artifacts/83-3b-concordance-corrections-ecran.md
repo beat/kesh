@@ -1,6 +1,6 @@
 # Story 83-3b — Concordance et corrections à l'écran
 
-Status: review
+Status: done
 
 <!-- Fiche écrite le 2026-12-06, en autonomie, sur `epic/tva-3-xml`, par regroupement de deux filles d'écran non
 validées : `83-3b-concordance-ecran.md` (fille de 83-3, 9 AC) et `83-4b-corrections-impot-prealable-ecran-pdf.md`
@@ -723,3 +723,8 @@ Modifiés (fichiers de 83-2 : diffs cités sous « Ce qui a été fait ») :
     complète 8004 passés, 24 ignorés (`final3`, lancée au même contenu de code) ; Vitest ciblé après l'exemption
     145/145 puis complet 7548/7548.
 
+
+- **Revue de code P2** (2026-12-08, passe ciblée sur `6bab80465..ce1139c8e`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  2 LOW — boucle de revue terminée. L1 (deux-points avec espace aux sections de 83-2a du PDF) renvoyé au solde 83-6 ;
+  L2 sans action. Trend : P1 complète 0/0/1/7 → P2 ciblée 0/0/0/2. Gate final au dernier commit de code
+  `0ea0c8531` : nextest complète 8004/8004, front.sh vert (Vitest 7548), E2E partiel 2/2, PNG versés. Statut : done.
