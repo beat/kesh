@@ -772,7 +772,9 @@ inutilisés).*
   dans une locale** — comme les sections de la 83-3b. Les deux lignes d'en-tête de la 83-2a (`pdf/vat_form.rs`, numéro
   TVA et date d'établissement) s'y alignent. Hors de la règle : l'en-tête commun des rapports (`draw_header_with`,
   « Période : … »), partagé par tous les PDF, non touché. Alternative : l'espace insécable avant « : » partout (usage
-  français) — écartée, la 83-3b ayant fixé l'autre forme. Sans effet sur les livres. Réversible.
+  français) — écartée, la 83-3b ayant fixé l'autre forme. Sans effet sur les livres. Réversible. *(Annoté le
+  2026-12-08 : le correctif, d'abord fait, est **retiré** par un commit de retour — le mainteneur a fait entrer #1692
+  et #1849 dans le plafond de trois du solde (C-6-15) ; la règle reste proposée, à porter avec l'issue à ouvrir.)*
 - **C-6-9** (développement de 83-6, AC-15) — Le solde retient, par la règle de tri de l'AC-15 (bug avant test ou dette,
   puis priorité, puis coût ; modules hors des six exclus) : (1) l'export en vol qui grise les boutons de la période
   suivante (83-2b P3-L2, P4, `bug`), (2) le deux-points du PDF (83-3b L1, P4, `bug` cosmétique), (3) le test de la
@@ -781,7 +783,15 @@ inutilisés).*
   `kesh-core`), la concordance en 500 sur donnée corrompue (#6, `kesh-core` et `kesh-db`), le code d'acquisition de
   développement (#5, `kesh-db`), le test `VatRecoverableDeferred` (83-3a LOW-3, test pur de `kesh-core`), les libellés
   cp1252 (#2, issue antérieure #943), `span.enter()` (#3) et le montage e2e commun (#4) (dette, au-delà du plafond).
-  Réversible (le mainteneur peut échanger un retenu contre un écarté).
+  Réversible (le mainteneur peut échanger un retenu contre un écarté). *(Annoté le 2026-12-08 : remplacé par
+  C-6-15.)*
+- **C-6-15** (développement de 83-6, AC-15, décision du mainteneur transmise par l'orchestrateur le 2026-12-08) — Le
+  mainteneur fait entrer **#1692** (P3, le manuel ne dit pas ce que le décompte ne lit pas) et **#1849** (P4, texte
+  du dialogue de l'assistant TVA, traitée par l'orchestrateur après la fusion de l'Epic 82) **dans** le plafond de
+  trois. Le solde de 83-6 garde donc #1692 (paragraphe « Ce que le décompte ne lit pas » du § du décompte, partie B)
+  et le premier de son propre tri, l'export en vol (83-2b P3-L2) ; le deux-points du PDF (83-3b L1) et le test de la
+  branche « taux postérieur, base au débit » (83-4a L3), déjà commités, sont retirés par deux commits de retour
+  (jamais de `reset`) et restent en issues à ouvrir. Réversible.
 - **C-6-10** (développement de 83-6, AC-4) — La redirection de `/reports?tab=vat…` se fait dans l'effet qui applique
   l'adresse, **avant** `parseReportUrl` (qui ignorerait l'onglet inconnu et ouvrirait le Bilan), par
   `goto('/vat', { replaceState: true })` ; un E2E la joue de plus (`reports.spec.ts`). Réversible.
