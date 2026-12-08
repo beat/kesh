@@ -344,11 +344,12 @@ fn dessiner_en_tete(
     let au = form.period.till.unwrap_or(form.period.calendar_till);
     draw_header_with(b, ctx, &labels.title, du, au, Some(&labels.period_name));
     // `draw_header_with` laisse une ligne d'espace : le numéro et la date la
-    // suivent, puis une autre.
+    // suivent, puis une autre. Story 83-6 (solde, 83-3b L1) : « : » sans espace
+    // avant, comme les sections de la 83-3b (règle au registre, C-6-8).
     b.cursor_y += LINE_HEIGHT_MM;
     if let Some(numero) = &entete.vat_number {
         b.write_line(
-            &format!("{} : {numero}", labels.uid),
+            &format!("{}: {numero}", labels.uid),
             FONT_SIZE_PT,
             false,
             0.0,
@@ -356,7 +357,7 @@ fn dessiner_en_tete(
     }
     b.write_line(
         &format!(
-            "{} : {}",
+            "{}: {}",
             labels.established_on,
             format_swiss_date(entete.established_on)
         ),
