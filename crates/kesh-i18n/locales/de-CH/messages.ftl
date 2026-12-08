@@ -2290,18 +2290,6 @@ reports-total-debit = Total Soll
 reports-total-credit = Total Haben
 reports-net-result = Periodenergebnis
 reports-grand-total = Gesamttotal
-# MWST-Bericht (Story 11-2)
-reports-vat = MWST
-reports-vat-column-rate = Satz
-reports-vat-column-base-ht = Umsatz (netto)
-reports-vat-column-vat-due = Geschuldete MWST
-reports-vat-total-base-ht = Total Umsatz netto
-reports-vat-recoverable = Vorsteuer
-reports-vat-balance = Saldo
-reports-vat-write-off-title = Entgeltsminderungen (Ausbuchungen)
-reports-vat-total-write-off = Total MWST der Ausbuchungen
-reports-vat-due-net = Geschuldete MWST netto
-reports-vat-reconciliation-warning = Die Abrechnung stimmt nicht mit den Buchungen überein (Differenz: { $delta }). Prüfen Sie manuell geänderte validierte Buchungen.
 
 reports-filter-period = Periode
 reports-filter-fiscal-year = Geschäftsjahr
@@ -2377,7 +2365,6 @@ reports-filename-balance-sheet = bilanz
 reports-filename-income-statement = erfolgsrechnung
 reports-filename-trial-balance = kontensaldenliste
 reports-filename-journals = journale
-reports-filename-vat = mwst-abrechnung
 reports-filename-project-expenses = ausgaben-pro-analytisches-konto
 reports-filename-project-return = rendite-pro-analytisches-konto
 reports-filename-general-ledger = hauptbuch
@@ -4654,8 +4641,6 @@ reports-nav-heading-part = Vom { $from } bis { $to } (Teil des Geschäftsjahres 
 reports-nav-heading-part-named = Vom { $from } bis { $to } (Teil von «{ $name }»)
 reports-nav-heading-several = Vom { $from } bis { $to } (Geschäftsjahre { $fiscalYears })
 reports-nav-heading-outside = Vom { $from } bis { $to } (ausserhalb der Geschäftsjahre)
-# Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
-reports-nav-vat-accounts = Konten im Hauptbuch:
 # Story 55-3b (Epic 55, D9 à D12) — die Belege einer Buchung, aus dem Journal und dem Hauptbuch.
 reports-nav-documents-title = Belege der Buchung Nr. { $number }
 reports-nav-documents-kind-invoice = Rechnung

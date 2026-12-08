@@ -251,8 +251,9 @@
 	/**
 	 * Story 53-6a (#1674, D4), corrigée par la 63-1 — la contre-passation d'une **écriture propre**
 	 * (`kind === 'entry'` : éclatement, règle, rapprochement manuel, écriture saisie au journal)
-	 * ne change la TVA de sa période que si l'écriture porte le compte d'impôt préalable : le
-	 * rapport lit ce compte au grand livre (`vat_report.rs`, `recoverable_balance`). Un règlement
+	 * ne change la TVA de sa période que si l'écriture porte une ligne de TVA : le décompte lit les
+	 * lignes codées du grand livre (Epic 83 ; l'ancien calcul par taux, depuis les factures, est retiré
+	 * par la Story 83-6). Un règlement
 	 * client, un paiement fournisseur ou un règlement groupé ne portent aucune ligne de TVA : leurs
 	 * seuls effets sont les soldes de la période (contrepartie, débiteurs ou créanciers) — aucune
 	 * phrase de TVA n'est montrée. Jamais pour un retrait seul (aucune écriture inverse).
