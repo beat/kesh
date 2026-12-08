@@ -1544,7 +1544,7 @@ pub async fn notices_de_reouverture(
             serde_json::json!({ "fiscalYearNames": clos }),
             &[("names", noms.clone())],
             &format!(
-                "Un exercice qui couvre la période est clos ({noms}) : rouvrez-le pour y écrire la correction."
+                "Un exercice qui couvre la période est clos ({noms}) : pour y écrire la correction, un administrateur doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent."
             ),
         ));
     }

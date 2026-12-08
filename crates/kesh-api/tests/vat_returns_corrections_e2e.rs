@@ -899,8 +899,8 @@ async fn le_degel_ne_touche_que_la_periode_rouverte(pool: MySqlPool) {
         Some(put_vente(&c, &k, "2025-02-03", "2.00", "0.16", version)),
     )
     .await;
-    assert_eq!(s, 409, "{b}");
-    assert_ne!(code_erreur(&b), "VAT_RETURN_FROZEN", "{b}");
+    // Sa propre cause (le verrou de période), jamais celle du décompte.
+    assert_eq!((s, code_erreur(&b)), (400, "PERIOD_LOCKED"), "{b}");
     sqlx::query("UPDATE companies SET books_locked_through = NULL WHERE id = ?")
         .bind(cid)
         .execute(&pool)
