@@ -92,7 +92,13 @@
 	let readToken: object | null = null;
 
 	let uncountedOpen = $state(false);
-	let exporting = $state<VatFormExportFormat | null>(null);
+	/**
+	 * L'export en vol, avec la période (`key`) qu'il exporte. Story 83-6 (solde, 83-2b P3-L2) : il ne grise
+	 * que les boutons de SA période — un changement de période les rend aussitôt ; sa fin ne libère que lui
+	 * (identité de l'objet), jamais un export lancé depuis sur la nouvelle période.
+	 */
+	// `$state.raw` : l'objet n'est pas mandaté (proxy), l'identité `exporting === moi` tient.
+	let exporting = $state.raw<{ format: VatFormExportFormat; key: string | null } | null>(null);
 	let exportError = $state<string | null>(null);
 
 	const listInFlight = new Map<number, Promise<VatPeriodsResponse>>();
@@ -113,7 +119,7 @@
 	const payable = $derived(form ? payableFigure(form.figures) : null);
 	const target = $derived(form && box !== null ? detailTarget(form, box, rate) : null);
 	const provisional = $derived(form ? form.period.provisional : (periodInfo?.provisional ?? false));
-	const exportable = $derived(form !== null && exporting === null);
+	const exportable = $derived(form !== null && (exporting === null || exporting.key !== currentKey));
 
 	// ---------------------------------------------------------------- lectures
 
@@ -370,7 +376,8 @@
 	async function exporter(format: VatFormExportFormat): Promise<void> {
 		if (year === null || period === null) return;
 		const key = cle(year, period);
-		exporting = format;
+		const moi = { format, key };
+		exporting = moi;
 		exportError = null;
 		try {
 			await downloadVatForm(year, period, format);
@@ -378,7 +385,7 @@
 			// Un export dont le couple n'est plus courant n'écrit rien sur la période affichée.
 			if (cle(year, period) === key) exportError = errorMessageOf(e);
 		} finally {
-			exporting = null;
+			if (exporting === moi) exporting = null;
 		}
 	}
 
