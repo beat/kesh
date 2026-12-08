@@ -2194,6 +2194,27 @@ n'entre pas au formulaire avant d'être recodée), comme la TVA reportée par
 l'écriture d'ouverture. Chaque consultation écrit une entrée `report.generated` au
 journal d'audit (`report_type` `vat-concordance`, `year`, `period`, `period_start`
 et `period_end` : les bornes calendaires). Aucun outil MCP n'expose la concordance.
+
+**Exemples** (une clé en lecture suffit ; deuxième trimestre 2025) :
+
+```sh
+# Les périodes de l'année
+curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
+     https://kesh.example.ch/api/v1/vat-periods/2025
+# Le formulaire d'une période
+curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
+     https://kesh.example.ch/api/v1/vat-periods/2025/2/form
+# Son export PDF (ou CSV : format=csv)
+curl -OJ -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
+     "https://kesh.example.ch/api/v1/vat-periods/2025/2/form/export?format=pdf"
+# La concordance avec les comptes de TVA
+curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
+     https://kesh.example.ch/api/v1/vat-periods/2025/2/concordance
+# Le fichier XML pour le portail de l'AFC, avec son compte rendu (en-tête Kesh-Vat-Xml-Report)
+curl -OJ -D - -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
+     "https://kesh.example.ch/api/v1/vat-periods/2025/2/xml?submissionType=1"
+```
+
 ⚠️ **Changement de contrat — l'ancien rapport de TVA par taux est retiré** *(depuis la
 release des Epics 81 à 83)*. `GET /reports/vat` et `GET /reports/vat/export` n'existent
 plus, sans période de transition ni `/api/v2` : la route absente rend `404`, ou, là où
@@ -2305,7 +2326,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la release de l'Epic 81.)* |
 | `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
-| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, et la concordance `…/concordance`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
+| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, la concordance `…/concordance` et le fichier XML `…/xml`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
 | `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` (et son export, et `…/concordance`, et `…/xml`) : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
 | `409` | `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` | `GET /vat-periods/{year}/{period}/xml?submissionType=3` : la concordance annuelle (un delta contre les décomptes déposés) attend l'Epic 84. Contrôlé avant l'année. `details: { submissionType: 3, reason: "needs_filed_returns" }`. *(depuis la release de l'Epic 83.)* |
 | `409` | `VAT_XML_FORM_NOT_FILEABLE` | `GET /vat-periods/{year}/{period}/xml` : le formulaire porte au moins un avertissement bloquant (ligne non comptée). `details: { warnings: [{ code, title, lineId, count }] }`, une entrée par code. *(depuis la release de l'Epic 83.)* |
