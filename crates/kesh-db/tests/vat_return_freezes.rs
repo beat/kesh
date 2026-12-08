@@ -436,23 +436,7 @@ async fn seul_le_statut_depose_gele(pool: MySqlPool) {
         .await
         .expect("remplacé : aucun gel");
     // T3 déposé par une AUTRE société.
-    let b: i64 = sqlx::query_scalar(
-        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
-         VALUES ('Société B', 'Rue 2, 1000 Lausanne', 'Pme', 'FR', 'FR') RETURNING id",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let ub = sqlx::query(
-        "INSERT INTO users (username, password_hash, role, active, company_id) \
-         VALUES ('admin_b', '$argon2id$v=19$m=19456,t=2,p=1$QUJDRA$YWJjZGVmZ2hpams', 'Admin', \
-         TRUE, ?)",
-    )
-    .bind(b)
-    .execute(&pool)
-    .await
-    .unwrap()
-    .last_insert_id() as i64;
+    let (b, ub) = societe_b(&pool).await;
     let mut tx = pool.begin().await.unwrap();
     let vb = vr::create_draft_in_tx(
         &mut tx,
@@ -476,6 +460,165 @@ async fn seul_le_statut_depose_gele(pool: MySqlPool) {
     creer(&pool, &s, corps(&s, d(2026, 8, 1), dec!(1), Some(x)))
         .await
         .expect("le décompte d'une autre société ne gèle rien");
+}
+
+/// Une seconde société et son utilisateur.
+async fn societe_b(pool: &MySqlPool) -> (i64, i64) {
+    let b: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Société B', 'Rue 2, 1000 Lausanne', 'Pme', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let ub = sqlx::query(
+        "INSERT INTO users (username, password_hash, role, active, company_id) \
+         VALUES ('admin_b', '$argon2id$v=19$m=19456,t=2,p=1$QUJDRA$YWJjZGVmZ2hpams', 'Admin', \
+         TRUE, ?)",
+    )
+    .bind(b)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    (b, ub)
+}
+
+/// Revue de code P1 (M1) — l'empreinte de la lecture verrouillante : les
+/// décomptes d'une AUTRE société, tenus `FOR UPDATE` (un dépôt, une réouverture
+/// de cette société), ne font attendre ni la création codée, ni le `PUT`, ni la
+/// suppression d'une écriture de la société A. Sous un parcours de la clé
+/// primaire, l'écrivain les attendrait.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_lecture_ne_tient_pas_les_decomptes_d_une_autre_societe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code_hors_champ(&pool, &s, "X", true).await;
+    // Une écriture de A, comptée par un décompte de A déposé (T1) : la lecture
+    // par écriture et par dates a quelque chose à parcourir.
+    let e = creer(&pool, &s, corps(&s, d(2026, 2, 10), dec!(100), Some(x)))
+        .await
+        .unwrap();
+    depose(&pool, &s, 1, &[(e, d(2026, 2, 10))]).await;
+    let (b, ub) = societe_b(&pool).await;
+    // B : un brouillon et un décompte déposé de T2.
+    let mut tx = pool.begin().await.unwrap();
+    let vb1 = vr::create_draft_in_tx(
+        &mut tx,
+        b,
+        ub,
+        t(1, 1, 8, 0),
+        VatReturnKind::Initial,
+        None,
+        &instantane(2026, 2),
+        &[],
+    )
+    .await
+    .unwrap();
+    vr::lock_for_filing_in_tx(&mut tx, b, vb1.id, vb1.version)
+        .await
+        .unwrap();
+    vr::mark_filed_in_tx(&mut tx, b, vb1.id, ub, t(1, 10, 10, 0), None)
+        .await
+        .unwrap();
+    let vb2 = vr::create_draft_in_tx(
+        &mut tx,
+        b,
+        ub,
+        t(1, 1, 8, 0),
+        VatReturnKind::Initial,
+        None,
+        &instantane(2026, 3),
+        &[],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    // B tient ses deux décomptes `FOR UPDATE`.
+    let mut verrou = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM vat_returns WHERE id IN (?, ?) FOR UPDATE")
+        .bind(vb1.id)
+        .bind(vb2.id)
+        .execute(&mut *verrou)
+        .await
+        .unwrap();
+    let delai = std::time::Duration::from_secs(10);
+    let cree = tokio::time::timeout(
+        delai,
+        creer(&pool, &s, corps(&s, d(2026, 5, 3), dec!(7), Some(x))),
+    )
+    .await
+    .expect("la création codée de A n'attend pas les décomptes de B")
+    .unwrap();
+    tokio::time::timeout(
+        delai,
+        modifier(&pool, &s, cree, corps(&s, d(2026, 8, 3), dec!(8), Some(x))),
+    )
+    .await
+    .expect("le PUT de A n'attend pas les décomptes de B")
+    .unwrap();
+    tokio::time::timeout(
+        delai,
+        journal_entries::delete_by_id(&pool, s.company_id, cree, admin(&s)),
+    )
+    .await
+    .expect("la suppression de A n'attend pas les décomptes de B")
+    .unwrap();
+    verrou.rollback().await.unwrap();
+}
+
+/// Revue de code P1 (L4) — un dépôt et une création codée de la même période,
+/// lancés **ensemble**, se terminent, chacun sous le rejeu de sa route
+/// (`retry_on_deadlock`) : le dépôt réussit, la création passe avant lui ou est
+/// refusée `VAT_PERIOD_FILED` après lui.
+///
+/// ⚠️ La fiche attendait « sans interblocage, aucun rejeu » ; le premier passage
+/// de ce test a rendu un 1213 au dépôt. Le cycle ne passe pas par `vat_returns` :
+/// le dépôt tient la sentinelle `companies` (rang 1) et attend l'exercice ; la
+/// création tient l'exercice et l'insertion de l'écriture prend le verrou partagé
+/// de clé étrangère sur la même ligne `companies`. Cycle de l'ordre de 84-1
+/// (`vat_returns.rs`, « Les cycles restants … toute route qui appelle une
+/// fonction de statut s'enveloppe de `retry_on_deadlock` ») : le rejeu le rompt.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_depot_et_une_creation_codee_ensemble_se_terminent_sous_le_rejeu(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code_hors_champ(&pool, &s, "X", true).await;
+    let v = brouillon(&pool, &s, VatReturnKind::Initial, None, (2026, 1), &[]).await;
+    let depot = {
+        let pool = pool.clone();
+        let (c, u, id, version) = (s.company_id, s.admin_user_id, v.id, v.version);
+        tokio::spawn(async move {
+            kesh_db::retry::retry_on_deadlock("test::depot", || {
+                let pool = pool.clone();
+                async move {
+                    let mut tx = pool.begin().await.unwrap();
+                    vr::lock_for_filing_in_tx(&mut tx, c, id, version).await?;
+                    vr::mark_filed_in_tx(&mut tx, c, id, u, t(1, 10, 10, 0), None).await?;
+                    tx.commit().await.unwrap();
+                    Ok::<(), DbError>(())
+                }
+            })
+            .await
+        })
+    };
+    let creation = {
+        let pool = pool.clone();
+        let c = corps(&s, d(2026, 2, 1), dec!(1), Some(x));
+        let (fy, acteur) = (s.fiscal_year_id, admin(&s));
+        tokio::spawn(async move {
+            kesh_db::retry::retry_on_deadlock("test::creation", || {
+                journal_entries::create(&pool, fy, acteur.clone(), c.clone())
+            })
+            .await
+        })
+    };
+    depot
+        .await
+        .unwrap()
+        .expect("le dépôt aboutit (rejoué au besoin)");
+    match creation.await.unwrap() {
+        Ok(_) | Err(DbError::VatPeriodFiled { .. }) => {}
+        autre => panic!("création : passée avant le dépôt ou refusée après lui, reçu {autre:?}"),
+    }
 }
 
 // ---------------------------------------------------------------------------

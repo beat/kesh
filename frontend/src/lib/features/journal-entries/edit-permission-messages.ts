@@ -139,8 +139,16 @@ export function editPermissionNotice(
 	}
 	const amountsFrozen = cause.code === 'ACCOUNT_FROZEN_AMOUNTS';
 	// Story 84-2 (AC-10) — un décompte de TVA déposé fige aussi les codes TVA :
-	// jamais la phrase qui les annonce corrigeables.
-	const vatFrozen = cause.code === 'VAT_RETURN_FROZEN' || cause.code === 'VAT_PERIOD_FILED';
+	// jamais la phrase qui les annonce corrigeables. Revue de code P1 (L1) : jugé
+	// sur le geste « attributs de TVA » (refusé par un gel de TVA), non sur la
+	// seule cause des montants — une écriture sans code d'une période déposée,
+	// sous gel des montants d'un compte, a pour cause des montants le compte.
+	const deTva = (code: string | undefined) =>
+		code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED';
+	const vatFrozen =
+		deTva(cause.code) ||
+		(permission.vatAttributes.verdict !== 'allowed' &&
+			deTva(permission.vatAttributes.cause?.code));
 	let remaining: string | null;
 	if (vatFrozen && (entry.modifiable || buttonOffered)) {
 		remaining = i18nMsg(

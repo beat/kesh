@@ -152,6 +152,20 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		}
 	);
 
+	it('écriture sans code d’une période déposée sous gel des montants : jamais le code TVA corrigeable (84-2, revue P1, L1)', () => {
+		const p: EditPermission = {
+			...permission(MONTANTS, [PERIODE, MONTANTS]),
+			vatAttributes: { verdict: 'refused', cause: PERIODE },
+		};
+		for (const offert of [false, true]) {
+			const n = editPermissionNotice(fiche(true, null, p), offert)!;
+			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
+			expect(n.remaining).toBe(
+				'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+			);
+		}
+	});
+
 	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED'] as const)(
 		'gel des montants et motif %s, bouton des attributs offert : la phrase du bouton (C-82-2-32)',
 		(motif) => {

@@ -869,6 +869,12 @@ pub(crate) const DEFAULT_SWISS_RATES: [(&str, &str, i64); 4] = [
 /// `exempt`) — sinon le défaut `'custom'` casserait la continuité par catégorie.
 /// **N'écrit pas elle-même d'audit** : l'appelant `finalize` écrit un
 /// `vat_rate.created` par taux rendu (Story 15-7a2).
+///
+/// Story 84-2 (AC-9, AC-11 ; revue de code P1, L5) — **angle mort assumé** des
+/// taux figés : cet écrivain ne passe pas par `refuser_si_ligne_comptee`. Il ne
+/// sert qu'à l'onboarding (`routes/onboarding.rs`) et à la démo (`kesh-seed`),
+/// avant tout dépôt de décompte, et `INSERT IGNORE` laisse un taux déjà présent
+/// tel quel (clé `(company_id, jurisdiction, rate, valid_from)`).
 pub async fn seed_default_swiss_rates_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,

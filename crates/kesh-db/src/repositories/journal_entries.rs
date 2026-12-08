@@ -723,15 +723,22 @@ async fn create_in_tx_inner(
     // changer), qui ne fait pas naître l'instantané de l'étape 0-bis et attend
     // un dépôt, une réouverture ou un rectificatif en cours. Ordre des verrous :
     // exercice, comptes, puis `vat_returns` en partagé (sous-suite de C-0-13).
-    // Jugée à la position du verrou (étape 1-ter).
-    let faits_tva = vat_gel_facts(
-        tx,
-        new.company_id,
-        None,
-        &[new.entry_date],
-        Lecture::Verrouillante,
-    )
-    .await?;
+    // Jugée à la position du verrou (étape 1-ter). Revue de code P1 (M1) : lue
+    // seulement si l'écriture porte une ligne codée — sans elle, aucun gel de
+    // TVA ne refuse une création (montants permis par `VatPeriodFiled`) et
+    // aucune de ses lignes n'entre dans un instantané : ni lecture ni verrou.
+    let faits_tva = if ligne_codee {
+        vat_gel_facts(
+            tx,
+            new.company_id,
+            None,
+            &[new.entry_date],
+            Lecture::Verrouillante,
+        )
+        .await?
+    } else {
+        GelFacts::default()
+    };
 
     // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
     // **après** le verrou de l'exercice (Story 53-1a, D3).

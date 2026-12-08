@@ -2834,7 +2834,7 @@ fn vat_freeze_message(e: &DbError) -> Option<String> {
             Some(t_args(
                 "journal-entries-vat-period-filed",
                 &format!(
-                    "La période de TVA du {debut} au {fin} est déposée : aucune ligne codée datée du {tentee} ne s'y crée, ne s'y modifie ni ne s'y recode. Datez la correction dans une période ouverte, ou faites rouvrir le décompte par un administrateur."
+                    "La période de TVA du {debut} au {fin} est déposée : aucune ligne codée datée du {tentee} ne s'y crée, ne s'y modifie, ne s'y supprime ni ne s'y recode. Datez la correction dans une période ouverte, ou faites rouvrir le décompte par un administrateur."
                 ),
                 &args,
             ))

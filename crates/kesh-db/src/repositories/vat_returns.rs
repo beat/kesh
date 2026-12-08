@@ -913,7 +913,10 @@ fn decompte_depose(l: &LigneGel) -> Result<FiledVatReturn, DbError> {
 /// Empreinte : sous REPEATABLE READ la lecture par dates pose des verrous
 /// partagés sur les entrées d'index parcourues (quelques versions par
 /// société et par période) ; la jointure en pose sur `vat_return_lines`
-/// (immuables après le dépôt) — coût accepté (fiche 84-2, AC-5).
+/// (immuables après le dépôt) — coût accepté (fiche 84-2, AC-5). Les deux
+/// requêtes **forcent** leur index et ne trient pas (tri en Rust) : un parcours
+/// de la clé primaire verrouillerait les décomptes des autres sociétés (revue de
+/// code P1, M1 ; test `la_lecture_ne_tient_pas_les_decomptes_d_une_autre_societe`).
 pub async fn filed_freeze_facts_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -940,7 +943,8 @@ pub async fn filed_freeze_facts_in_tx(
     if !dates.is_empty() {
         let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
             "SELECT id, period_start, period_end, kind, status, filed_at, reopened_at \
-             FROM vat_returns WHERE company_id = ",
+             FROM vat_returns FORCE INDEX (idx_vat_returns_company_status_period) \
+             WHERE company_id = ",
         );
         qb.push_bind(company_id).push(" AND status IN (");
         let mut sep = qb.separated(", ");
@@ -958,7 +962,10 @@ pub async fn filed_freeze_facts_in_tx(
                 .push_bind(*date)
                 .push(")");
         }
-        qb.push(") ORDER BY id").push(verrou);
+        // Ni `ORDER BY` (les listes se trient en Rust) ni autre index : un
+        // parcours de la clé primaire, sous `LOCK IN SHARE MODE`, verrouillerait
+        // les lignes de toutes les sociétés (revue de code P1, M1).
+        qb.push(")").push(verrou);
         let lignes: Vec<LigneGel> = qb
             .build_query_as()
             .fetch_all(&mut *conn)
@@ -993,10 +1000,11 @@ pub async fn filed_freeze_facts_in_tx(
             Lecture::Conseil => &[VatReturnStatus::Filed],
         };
         let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
-            "SELECT r.id, r.period_start, r.period_end, r.kind, r.status, r.filed_at, \
-             r.reopened_at, l.journal_entry_id \
-             FROM vat_return_lines l \
-             JOIN vat_returns r ON r.id = l.vat_return_id AND r.company_id = l.company_id \
+            "SELECT STRAIGHT_JOIN r.id, r.period_start, r.period_end, r.kind, r.status, \
+             r.filed_at, r.reopened_at, l.journal_entry_id \
+             FROM vat_return_lines l FORCE INDEX (idx_vat_return_lines_company_entry) \
+             JOIN vat_returns r FORCE INDEX (PRIMARY) \
+             ON r.id = l.vat_return_id AND r.company_id = l.company_id \
              WHERE l.company_id = ",
         );
         qb.push_bind(company_id)
@@ -1012,7 +1020,10 @@ pub async fn filed_freeze_facts_in_tx(
         for s in statuts_ecriture {
             sep.push_bind(s.as_str());
         }
-        qb.push(") ORDER BY l.journal_entry_id, r.id").push(verrou);
+        // Les lignes par l'index de l'écriture, puis chaque décompte par sa clé
+        // primaire (`STRAIGHT_JOIN`) : seuls les décomptes qui comptent ces
+        // écritures sont lus, donc verrouillés (revue de code P1, M1).
+        qb.push(")").push(verrou);
         type LigneEcriture = (
             i64,
             NaiveDate,
@@ -1074,9 +1085,10 @@ pub async fn counted_line_in_rate_range_in_tx(
     to: Option<NaiveDate>,
 ) -> Result<Option<LigneCompteeDuTaux>, DbError> {
     let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
-        "SELECT r.id, r.period_start, r.period_end, l.entry_date \
-         FROM vat_return_lines l \
-         JOIN vat_returns r ON r.id = l.vat_return_id AND r.company_id = l.company_id \
+        "SELECT STRAIGHT_JOIN r.id, r.period_start, r.period_end, l.entry_date \
+         FROM vat_return_lines l FORCE INDEX (idx_vat_return_lines_company_category_date) \
+         JOIN vat_returns r FORCE INDEX (PRIMARY) \
+         ON r.id = l.vat_return_id AND r.company_id = l.company_id \
          WHERE l.company_id = ",
     );
     qb.push_bind(company_id)

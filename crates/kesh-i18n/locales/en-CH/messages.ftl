@@ -567,7 +567,7 @@ journal-entries-account-frozen-full = Account { $accountNumber } is frozen throu
 journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: an entry dated { $attempted } cannot be created or deleted on it, nor change its date, account or amounts; only its journal, description and analytical accounts can still be changed.
 # Story 84-2 — filed VAT returns: server refusals (dates in Swiss format).
 journal-entries-vat-return-frozen = This entry is counted in the filed VAT return from { $periodStart } to { $periodEnd }: neither its amounts nor its VAT codes can change, and it cannot be deleted. Correct it with an entry dated in an open period, or have an administrator reopen the return.
-journal-entries-vat-period-filed = The VAT period from { $periodStart } to { $periodEnd } is filed: no coded line dated { $attempted } can be created, changed or recoded there. Date the correction in an open period, or have an administrator reopen the return.
+journal-entries-vat-period-filed = The VAT period from { $periodStart } to { $periodEnd } is filed: no coded line dated { $attempted } can be created, changed, deleted or recoded there. Date the correction in an open period, or have an administrator reopen the return.
 vat-rate-frozen = This rate is used by a line counted in the filed VAT return from { $periodStart } to { $periodEnd } (entry dated { $entryDate }): this change would alter that return.
 # Story 88-2 — the strictest wins: the cause of a freeze on the entry page, what remains allowed.
 journal-entries-modify-blocked-account-frozen-full = Account { $account } of this entry is fully frozen: the entry stays fixed. Correct it with a reversal, or ask an administrator to lift the freeze.
