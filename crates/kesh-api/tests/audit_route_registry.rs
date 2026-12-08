@@ -1465,9 +1465,10 @@ fn the_registry_partition_is_what_the_story_declares() {
         // 82-3a (Epic 82) : 185 (le lot des codes TVA par défaut) ; 82-3b (Epic 82) :
         // 186 (le lot du recodage) ; 82-4a (Epic 82) : 187 (le lot de l'appariement) ;
         // à la fusion de la v0.25.0 : 89-1 (Epic 89) : 189 ; 90-3 (route de test) : 190 ;
-        // 84-3a (Epic 84) : 193 (les trois écritures d'un décompte de TVA).
+        // 84-3a (Epic 84) : 193 (les trois écritures d'un décompte de TVA) ;
+        // 84-4a (Epic 84) : 195 (la réouverture et le rectificatif).
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        193,
+        195,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
