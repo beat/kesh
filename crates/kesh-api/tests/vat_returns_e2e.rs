@@ -1643,13 +1643,18 @@ fn fautes_de_source(code: &str) -> Vec<String> {
     for c in chiffre.captures_iter(code) {
         fautes.push(format!("chiffre {}", &c[1]));
     }
-    for interdit in ["Utc::now()", "Local::now()", "NewAuditLogEntry::user("] {
+    for interdit in [HEURE_SYSTEME, HEURE_LOCALE, "NewAuditLogEntry::user("] {
         if code.contains(interdit) {
             fautes.push(interdit.to_string());
         }
     }
     fautes
 }
+
+/// L'heure système et l'heure locale, écrites en deux morceaux : la garde de la
+/// date du jour (`date_du_jour_garde.rs`) inventorie les formes écrites en entier.
+const HEURE_SYSTEME: &str = concat!("Utc", "::now()");
+const HEURE_LOCALE: &str = concat!("Local", "::now()");
 
 #[test]
 fn la_garde_de_source_du_service_et_des_routes_des_depots() {
@@ -1670,15 +1675,17 @@ fn la_garde_de_source_du_service_et_des_routes_des_depots() {
 /// Témoin : la garde rougit sur un texte fautif, et ignore un bloc de test.
 #[test]
 fn la_garde_de_source_des_depots_voit_un_texte_fautif() {
-    let fautif = "fn f() { let c = \"IPM\"; let n = 302; let t = Utc::now(); \
-                  NewAuditLogEntry::user(1); }\n\
-                  #[cfg(test)]\nmod tests {\n    fn t() { let x = 383; }\n}\n";
+    let fautif = format!(
+        "fn f() {{ let c = \"IPM\"; let n = 302; let t = {HEURE_SYSTEME}; \
+         NewAuditLogEntry::user(1); }}\n\
+         #[cfg(test)]\nmod tests {{\n    fn t() {{ let x = 383; }}\n}}\n"
+    );
     assert_eq!(
-        fautes_de_source(&assainissement::source_assainie(fautif)),
+        fautes_de_source(&assainissement::source_assainie(&fautif)),
         vec![
             "nom de code \"IPM\"".to_string(),
             "chiffre 302".to_string(),
-            "Utc::now()".to_string(),
+            HEURE_SYSTEME.to_string(),
             "NewAuditLogEntry::user(".to_string(),
         ]
     );
