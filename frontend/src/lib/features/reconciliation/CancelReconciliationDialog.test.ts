@@ -137,9 +137,9 @@ describe('CancelReconciliationDialog', () => {
 		expect(t).toContain("dans l'exercice « FY 2025 »");
 		expect(t).not.toContain("aujourd'hui");
 		const tva = (await findByTestId('reconciliation-cancel-vat')).textContent ?? '';
-		// Story 63-1 (revue P3, M2) — une écriture propre ne change la TVA que si elle porte le
-		// compte d'impôt préalable : la phrase est conditionnelle, jamais « TVA comprise ».
-		expect(tva).toContain("Si cette écriture porte le compte d'impôt préalable");
+		// Story 63-1 (revue P3, M2) — une écriture propre ne change le décompte de TVA que si
+		// elle porte des lignes codées de TVA : la phrase est conditionnelle, jamais « TVA comprise ».
+		expect(tva).toContain("Si cette écriture porte des lignes codées de TVA");
 		expect(tva).not.toContain('TVA comprise');
 		// Revue P1, L2 — le conseil dit aussi ce qui s'ensuit : un refus, qui protège la déclaration.
 		expect(tva).toContain("l'annulation sera alors refusée, ce qui protège la déclaration");

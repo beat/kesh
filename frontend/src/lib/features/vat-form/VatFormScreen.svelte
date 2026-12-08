@@ -99,7 +99,7 @@
 	 * (identité de l'objet), jamais un export lancé depuis sur la nouvelle période.
 	 */
 	// `$state.raw` : l'objet n'est pas mandaté (proxy), l'identité `exporting === moi` tient.
-	let exporting = $state.raw<{ format: VatFormExportFormat; key: string | null } | null>(null);
+	let exporting = $state.raw<{ key: string | null } | null>(null);
 	let exportError = $state<string | null>(null);
 
 	const listInFlight = new Map<number, Promise<VatPeriodsResponse>>();
@@ -377,7 +377,7 @@
 	async function exporter(format: VatFormExportFormat): Promise<void> {
 		if (year === null || period === null) return;
 		const key = cle(year, period);
-		const moi = { format, key };
+		const moi = { key };
 		exporting = moi;
 		exportError = null;
 		try {

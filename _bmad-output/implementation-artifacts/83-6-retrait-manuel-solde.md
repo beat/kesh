@@ -560,6 +560,8 @@ tête si elles changent le contrat de l'API.
   période en cours). Décompte rectificatif (type 2) servi.
 - **Corrigé (83-6, solde)** — À l'écran du décompte, un export PDF ou CSV encore en cours ne grise plus les boutons
   d'export de la période choisie entre-temps.
+- **Corrigé (83-6, solde)** — PDF du décompte : le deux-points s'écrit collé au mot, sur les lignes *Numéro TVA*,
+  *Établi le* et *Période*, comme le reste du formulaire.
 - **Documentation (83-6, solde)** — Le manuel dit ce que le décompte de TVA ne lit pas (lignes sans code, autre
   juridiction, TVA différée, jours non inscrits, documents non codés, méthodes et mode non servis) (#1692).
 - **À savoir** —
@@ -651,6 +653,14 @@ deux-points du PDF (`e16aba1c4`, test rouge constaté : `rouge-pdf-deuxpoints.lo
 base au débit » (`9a9b254fc`, vert d'emblée, aucune mutation jouée) sont **retirés** par les commits de retour
 `02466b38f` et `a84f0d480` et passent aux issues à ouvrir (ci-dessous).
 
+*(Annoté le 2026-12-08, revue de code P1 — état final : ces deux correctifs sont **rétablis** (`6239495cd`, `eaa3d6079`,
+C-6-16), car un LOW du périmètre se corrige dans la story (règle du 27.11) ; le solde compte donc **quatre**
+correctifs — #1692, l'export en vol, le deux-points du PDF, le test « taux postérieur, base au débit » — et le plafond
+de trois est dépassé de deux (C-6-16). S'y ajoute, à la même règle, le LOW-3 de la 83-3a (test pur de la concordance
+rendu vrai d'avance par son montage, cas `VatRecoverableDeferred` manquant), corrigé par la remédiation P1, qui en
+tire aussi le deux-points d'en-tête commun, l'annotation du texte du dialogue de rapprochement et quelques LOW du
+manuel.)*
+
 ### AC-3 — Les tests supprimés, et ce qui survit
 
 | Fichier | Test | Prouvait | Sort |
@@ -668,7 +678,7 @@ base au débit » (`9a9b254fc`, vert d'emblée, aucune mutation jouée) sont **r
 ### Completion Notes List
 
 **Commits** (de `6c848c3b8`) : `2e3477fbe` partie A (tests rouges puis code) ; `a114232ac` solde, export en vol ;
-`e16aba1c4`, `9a9b254fc` solde retiré ensuite ; `d8849f8b2` docs du retrait ; `06325de51` fusion de
+`e16aba1c4`, `9a9b254fc` solde retiré ensuite *(annoté le 2026-12-08 : rétabli par `eaa3d6079` et `6239495cd`, C-6-16 ; voir AC-15)* ; `d8849f8b2` docs du retrait ; `06325de51` fusion de
 `epic/tva-3-xml` (83-5b, `c66827d75`) ; `e217bd71b` partie B ; `a84f0d480`, `02466b38f` retours (C-6-15) ;
 `ed41aa3a5` #1692. **Dernier commit de code : `02466b38f`** (les suivants ne touchent que le manuel, le registre et
 cette fiche) ; gates finaux à `ed41aa3a5` (`final-head.txt`).
@@ -763,7 +773,8 @@ préalable de `rapports_chf_seulement.rs` retirée (ne servait qu'à `tva_en_chf
    C-6-7).
 3. *(retirée le 2026-12-08 : le deux-points du PDF est rétabli dans la story, `eaa3d6079`, C-6-16.)*
 4. *(retirée le 2026-12-08 : le test « taux postérieur, base au débit » est rétabli dans la story, `6239495cd`, C-6-16.)*
-5. *[test, P3]* « Concordance : cas `VatRecoverableDeferred` du test pur `vat_concordance_tests.rs` » (83-3a LOW-3).
+5. *(retirée le 2026-12-08 : le LOW-3 de la 83-3a est un LOW du périmètre de l'epic, corrigé dans la story par la
+   revue de code P1 ; C-6-16.)*
 6. Les écartés de `issues-a-ouvrir.md` (1 à 6) tels qu'écrits ; le 7 est soldé ici.
 
 **Questions produit** : Q-2-4 (garder la redirection au-delà de la release ?) et Q-2-5 (perte de la sonde « lecteur
