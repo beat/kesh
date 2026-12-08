@@ -768,7 +768,9 @@ fn draw_header(
 }
 
 /// [`draw_header`], et, si `detail` est donné, une ligne de plus sous la
-/// période (Story 46-3 : le niveau d'un rapport groupé).
+/// période (Story 46-3 : le niveau d'un rapport groupé). Le deux-points de la
+/// ligne de période garde son espace (« Période : »), que les exports des
+/// rapports figent (NFR-46-1).
 fn draw_header_with(
     builder: &mut PdfBuilder,
     ctx: &PdfContext,
@@ -777,16 +779,31 @@ fn draw_header_with(
     period_end: NaiveDate,
     detail: Option<&str>,
 ) {
+    draw_header_with_colon(builder, ctx, title, period_start, period_end, detail, " :");
+}
+
+/// [`draw_header_with`] avec le deux-points de la ligne de période au choix :
+/// `" :"` (usage français, rapports) ou `":"` (collé au mot, formulaire de TVA,
+/// Story 83-6, C-6-8).
+fn draw_header_with_colon(
+    builder: &mut PdfBuilder,
+    ctx: &PdfContext,
+    title: &str,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+    detail: Option<&str>,
+    colon: &str,
+) {
     // Company name (gras, taille 14)
     builder.write_line(&ctx.company_name, FONT_SIZE_HEADER_PT, true, 0.0);
     // Title (gras, taille 12)
     builder.write_line(title, 12.0, true, 0.0);
-    // Période (taille 10) : « : » collé au mot, comme les sections du formulaire de TVA
-    // (Story 83-6, C-6-8).
+    // Période (taille 10)
     builder.write_line(
         &format!(
-            "{}: {} – {}",
+            "{}{} {} – {}",
             ctx.section_labels.header_period,
+            colon,
             format_swiss_date(period_start),
             format_swiss_date(period_end)
         ),

@@ -35,7 +35,7 @@ use rust_decimal::prelude::ToPrimitive;
 
 use super::{
     AMOUNT_RIGHT_MM, FONT_SIZE_PT, LINE_HEIGHT_MM, MARGIN_LEFT_MM, PdfBuilder, PdfContext,
-    draw_header_with, format_rate, format_swiss_amount, format_swiss_date, largeur_mm,
+    draw_header_with_colon, format_rate, format_swiss_amount, format_swiss_date, largeur_mm,
 };
 use crate::errors::ReportError;
 
@@ -342,8 +342,16 @@ fn dessiner_en_tete(
 ) {
     let du = form.period.from.unwrap_or(form.period.calendar_from);
     let au = form.period.till.unwrap_or(form.period.calendar_till);
-    draw_header_with(b, ctx, &labels.title, du, au, Some(&labels.period_name));
-    // `draw_header_with` laisse une ligne d'espace : le numéro et la date la
+    draw_header_with_colon(
+        b,
+        ctx,
+        &labels.title,
+        du,
+        au,
+        Some(&labels.period_name),
+        ":",
+    );
+    // `draw_header_with_colon` laisse une ligne d'espace : le numéro et la date la
     // suivent, puis une autre. Story 83-6 (solde, 83-3b L1) : « : » sans espace
     // avant, comme les sections de la 83-3b (règle au registre, C-6-8).
     b.cursor_y += LINE_HEIGHT_MM;

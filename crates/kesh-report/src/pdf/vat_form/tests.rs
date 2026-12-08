@@ -137,7 +137,7 @@ fn signature_et_chaque_chiffre_avec_son_libelle_et_son_montant() {
     for texte in [
         "TITREFORM",
         "NOMPERIODE",
-        // Story 83-6 (revue P1, L3) : l'en-tête commun écrit lui aussi « : » collé au mot.
+        // Story 83-6 (revue P1, L3) : la ligne « Période » de l'en-tête a aussi son « : » collé au mot.
         "Période: ",
         // Story 83-6 (solde, 83-3b L1) : « : » sans espace avant, comme le reste du PDF
         // (C-3b : deux-points en dur, non dans une locale).
