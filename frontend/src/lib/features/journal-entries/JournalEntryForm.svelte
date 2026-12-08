@@ -1255,6 +1255,10 @@
 					// Story 88-1b — le message nomme le compte gelé, sa borne et ce
 					// que le niveau laisse modifier (dates en forme suisse).
 					case 'ACCOUNT_FROZEN':
+					// Story 84-2 — le message nomme le décompte de TVA déposé et
+					// sa période (dates en forme suisse).
+					case 'VAT_RETURN_FROZEN':
+					case 'VAT_PERIOD_FILED':
 					case 'VALIDATION_ERROR':
 						toast.error(err.message);
 						break;

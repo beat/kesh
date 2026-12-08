@@ -559,11 +559,17 @@ journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lo
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Le compte { $accountNumber } est gelé jusqu'au { $frozenThrough } : aucune écriture datée du { $attempted } ne peut le toucher, ni se créer, ni se modifier, ni se supprimer.
 journal-entries-account-frozen-amounts = Les montants du compte { $accountNumber } sont gelés jusqu'au { $frozenThrough } : une écriture datée du { $attempted } ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.
+# Story 84-2 — les décomptes de TVA déposés : refus du serveur (dates en forme suisse).
+journal-entries-vat-return-frozen = Cette écriture est comptée dans le décompte de TVA déposé du { $periodStart } au { $periodEnd } : ni ses montants ni ses codes TVA ne se modifient, et elle ne se supprime pas. Corrigez par une écriture datée d'une période ouverte, ou faites rouvrir le décompte par un administrateur.
+journal-entries-vat-period-filed = La période de TVA du { $periodStart } au { $periodEnd } est déposée : aucune ligne codée datée du { $attempted } ne s'y crée, ne s'y modifie, ne s'y supprime ni ne s'y recode. Datez la correction dans une période ouverte, ou faites rouvrir le décompte par un administrateur.
+vat-rate-frozen = Ce taux sert à une ligne comptée dans le décompte de TVA déposé du { $periodStart } au { $periodEnd } (écriture du { $entryDate }) : ce changement modifierait ce décompte.
 # Story 88-2 — le plus strict l'emporte : la cause d'un gel à la fiche d'écriture, ce qui reste permis.
 journal-entries-modify-blocked-account-frozen-full = Le compte { $account } de cette écriture est gelé complètement : elle reste figée. Corrigez-la par une contre-passation, ou demandez à un administrateur de lever le gel.
 journal-entries-freeze-fiscal-year-closed = L’exercice { $name } est clôturé.
 journal-entries-freeze-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture.
-journal-entries-freeze-vat-return-filed = Un décompte de TVA déposé couvre cette écriture.
+journal-entries-freeze-vat-return-frozen = Le décompte de TVA déposé du { $start } au { $end } compte cette écriture.
+journal-entries-freeze-vat-period-filed = La période de TVA du { $start } au { $end } est déposée : une ligne codée n'y entre plus.
+journal-entries-freeze-remaining-other-attributes = Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.
 journal-entries-freeze-account-full = Le compte { $account } est gelé complètement jusqu’au { $date }.
 journal-entries-freeze-period-locked = La période est verrouillée jusqu’au { $date }.
 journal-entries-freeze-account-amounts = Les montants du compte { $account } sont gelés jusqu’au { $date }.
@@ -1836,6 +1842,10 @@ reconciliation-failed-period-locked = La date de cette transaction tombe dans la
 # Story 88-1b — un compte de l'écriture est gelé à la date de la transaction.
 reconciliation-failed-account-frozen = Le compte { $account } est gelé jusqu'au { $through } : aucune écriture ne peut y être datée jusqu'à cette date.
 reconciliation-failed-account-frozen-generic = Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée.
+reconciliation-failed-vat-period-filed = La période de TVA du { $start } au { $end } est déposée : aucune écriture codée ne peut y être datée.
+reconciliation-failed-vat-period-filed-generic = Cette date tombe dans une période de TVA déposée : aucune écriture codée ne peut y être datée.
+reconciliation-failed-vat-return-frozen = Cette écriture est comptée dans le décompte de TVA déposé du { $start } au { $end } : elle ne se modifie plus.
+reconciliation-failed-vat-return-frozen-generic = Cette écriture est comptée dans un décompte de TVA déposé : elle ne se modifie plus.
 reconciliation-failed-project-archived = Le compte analytique est archivé.
 reconciliation-failed-project-not-found = Compte analytique introuvable.
 reconciliation-failed-currency-mismatch = Seules les transactions en CHF peuvent être rapprochées d’une facture ou d’une règle.

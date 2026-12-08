@@ -30,10 +30,19 @@ export function freezeCauseLabel(cause: FreezeCause): string {
 				'L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture.',
 				{ name }
 			);
-		case 'VAT_RETURN_FILED':
+		// Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé, dates
+		// en forme suisse.
+		case 'VAT_RETURN_FROZEN':
 			return i18nMsg(
-				'journal-entries-freeze-vat-return-filed',
-				'Un décompte de TVA déposé couvre cette écriture.'
+				'journal-entries-freeze-vat-return-frozen',
+				'Le décompte de TVA déposé du { $start } au { $end } compte cette écriture.',
+				{ start: formatSwissDate(d.periodStart ?? ''), end: formatSwissDate(d.periodEnd ?? '') }
+			);
+		case 'VAT_PERIOD_FILED':
+			return i18nMsg(
+				'journal-entries-freeze-vat-period-filed',
+				"La période de TVA du { $start } au { $end } est déposée : une ligne codée n'y entre plus.",
+				{ start: formatSwissDate(d.periodStart ?? ''), end: formatSwissDate(d.periodEnd ?? '') }
 			);
 		case 'ACCOUNT_FROZEN_FULL':
 			return i18nMsg(
@@ -97,6 +106,11 @@ export interface EditPermissionNotice {
  * - (b) **gel des montants**, écriture **modifiable** : « seuls le journal, le
  *   libellé, le code TVA et les comptes analytiques restent modifiables »,
  *   *Modifier* restant offert, quel que soit le prédicat ;
+ * - (b bis) **décompte de TVA déposé** (Story 84-2), écriture modifiable ou
+ *   bouton offert : « seuls le journal, le libellé et les comptes analytiques
+ *   restent modifiables : ni les montants ni les codes TVA » — jamais la phrase
+ *   qui annonce le code TVA corrigeable ; sinon « l'écriture est en lecture
+ *   seule » ;
  * - (c) gel des montants, écriture **non modifiable** (pièce, lettrage,
  *   réévaluation, contre-passation) : bouton offert → la phrase de (a) ; non
  *   offert → rien, la phrase n'annonçant rien qui ne soit offert.
@@ -124,8 +138,29 @@ export function editPermissionNotice(
 		return others === null ? null : { cause: null, remaining: null, others };
 	}
 	const amountsFrozen = cause.code === 'ACCOUNT_FROZEN_AMOUNTS';
+	// Story 84-2 (AC-10) — un décompte de TVA déposé fige aussi les codes TVA :
+	// jamais la phrase qui les annonce corrigeables. Revue de code P1 (L1) : jugé
+	// sur le geste « attributs de TVA » (refusé par un gel de TVA), non sur la
+	// seule cause des montants — une écriture sans code d'une période déposée,
+	// sous gel des montants d'un compte, a pour cause des montants le compte.
+	const deTva = (code: string | undefined) =>
+		code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED';
+	const vatFrozen =
+		deTva(cause.code) ||
+		(permission.vatAttributes.verdict !== 'allowed' &&
+			deTva(permission.vatAttributes.cause?.code));
 	let remaining: string | null;
-	if (amountsFrozen && entry.modifiable) {
+	if (vatFrozen && (entry.modifiable || buttonOffered)) {
+		remaining = i18nMsg(
+			'journal-entries-freeze-remaining-other-attributes',
+			'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+		);
+	} else if (vatFrozen) {
+		remaining = i18nMsg(
+			'journal-entries-freeze-remaining-read-only',
+			'L’écriture est en lecture seule.'
+		);
+	} else if (amountsFrozen && entry.modifiable) {
 		remaining = i18nMsg(
 			'journal-entries-freeze-remaining-attributes',
 			'Seuls le journal, le libellé, le code TVA et les comptes analytiques restent modifiables : on n’y supprime ni ne déplace rien.'

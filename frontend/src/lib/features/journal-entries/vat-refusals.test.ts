@@ -40,6 +40,12 @@ const AUTRES_CODES_VAT = [
 	'VAT_ASSISTANT_RATE_MISSING',
 	'VAT_ASSISTANT_VAT_NOT_BELOW_GROSS',
 	'VAT_ASSISTANT_TAX_ACCOUNT_MISSING',
+	// Story 84-2 — les gels d'un décompte de TVA déposé (`409`) : l'écriture comptée,
+	// la période déposée, le taux d'une ligne comptée ; ce ne sont pas des refus de
+	// ligne du formulaire.
+	'VAT_RETURN_FROZEN',
+	'VAT_PERIOD_FILED',
+	'VAT_RATE_FROZEN',
 	// Hors relevé de la garde (aucune ligne `| \`<statut>\` | \`VAT_…\` |` au § 10), donc hors liste :
 	// `VAT_RATE_MISSING_AT_DATE` (avertissement après l'envoi, tableau des avertissements du § 10 ;
 	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),

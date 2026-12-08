@@ -367,8 +367,9 @@ function entier(v: unknown): number | null {
 
 /**
  * L'adaptateur des `details` d'un refus du lot vers une `FreezeCause` de 88-2, pour que la
- * phrase du fait vienne de `freezeCauseLabel` : `LATER_FISCAL_YEAR_CLOSED` (`fiscalYearName`)
- * et `ACCOUNT_FROZEN` (`accountNumber`, `frozenThrough`, `level` `full` | `amounts`). Rend
+ * phrase du fait vienne de `freezeCauseLabel` : `LATER_FISCAL_YEAR_CLOSED` (`fiscalYearName`),
+ * `ACCOUNT_FROZEN` (`accountNumber`, `frozenThrough`, `level` `full` | `amounts`) et, depuis la
+ * Story 84-2, `VAT_RETURN_FROZEN` et `VAT_PERIOD_FILED` (`periodStart`, `periodEnd`). Rend
  * `null` dès qu'un champ employé par la phrase manque, et pour tout autre code (C-82-3c-13).
  */
 export function causeDeRefus(code: string, details: Record<string, unknown> | null | undefined): FreezeCause | null {
@@ -386,6 +387,19 @@ export function causeDeRefus(code: string, details: Record<string, unknown> | nu
 			code: level === 'full' ? 'ACCOUNT_FROZEN_FULL' : 'ACCOUNT_FROZEN_AMOUNTS',
 			label: null,
 			details: { accountNumber: account, through },
+		};
+	}
+	// Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé, quand
+	// `details` porte la période.
+	if (code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED') {
+		const periodStart = texte(d.periodStart);
+		const periodEnd = texte(d.periodEnd);
+		if (periodStart === null || periodEnd === null) return null;
+		const vatReturnId = entier(d.vatReturnId);
+		return {
+			code,
+			label: null,
+			details: { periodStart, periodEnd, ...(vatReturnId === null ? {} : { vatReturnId }) },
 		};
 	}
 	return null;
@@ -445,6 +459,12 @@ export function phraseDeGel(cause: FreezeCause | null): string {
 		case 'ACCOUNT_FROZEN_AMOUNTS':
 			if (compte === null || texte(d.through) === null) return motifRefus('ACCOUNT_FROZEN', null);
 			break;
+		// Story 84-2 — sans sa période, la cause s'affiche par son code (jamais
+		// une phrase à trou).
+		case 'VAT_RETURN_FROZEN':
+		case 'VAT_PERIOD_FILED':
+			if (texte(d.periodStart) === null || texte(d.periodEnd) === null) return cause.code;
+			break;
 	}
 	const phrase = freezeCauseLabel(cause);
 	return phrase === '' ? cause.code : phrase;
@@ -484,7 +504,10 @@ export const VAT_RECODING_REMEDY_LABELS: Record<string, [string, string]> = {
 	ACCOUNT_FROZEN_FULL: ['account-frozen-full', 'Levez le gel du compte pour la recoder.'],
 };
 
-/** Le remède d'une cause de gel ; `null` sans remède (décompte déposé, cause inconnue). */
+/**
+ * Le remède d'une cause de gel ; `null` sans remède (décompte de TVA déposé — `VAT_RETURN_FROZEN`,
+ * `VAT_PERIOD_FILED` : rouvrir le décompte vient avec la Story 84-4b —, cause inconnue).
+ */
 export function remedeGel(code: string): string | null {
 	const entry = VAT_RECODING_REMEDY_LABELS[code];
 	return entry ? i18nMsg(`vat-recoding-remedy-${entry[0]}`, entry[1]) : null;
