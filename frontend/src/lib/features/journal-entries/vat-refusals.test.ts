@@ -55,6 +55,15 @@ const AUTRES_CODES_VAT = [
 	'VAT_XML_SUBMISSION_TYPE_NOT_SERVED',
 	'VAT_XML_FORM_NOT_FILEABLE',
 	'VAT_XML_REJECTED',
+	// Story 84-3a — les refus des décomptes déposés (`/vat-returns`) : ce ne sont pas
+	// des refus de ligne d'écriture.
+	'VAT_RETURN_NOT_FOUND',
+	'VAT_RETURN_ALREADY_FILED',
+	'VAT_RETURN_DRAFT_EXISTS',
+	'VAT_RETURN_PERIOD_NOT_ENDED',
+	'VAT_RETURN_STALE',
+	'VAT_RETURN_IMMUTABLE',
+	'VAT_RETURN_NOT_CORRECTABLE',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */
