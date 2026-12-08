@@ -432,6 +432,7 @@ mod tests {
             methods: MethodSet::EFFECTIVE,
             active: true,
             deductible_pct: dec!(100),
+            form_box: None,
         }
     }
 

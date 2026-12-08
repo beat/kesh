@@ -71,6 +71,7 @@ fn code(id: i64, kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> (VatCode
         },
         active: true,
         deductible_pct: pct,
+        form_box: None,
     };
     (c, lu)
 }

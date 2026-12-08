@@ -898,6 +898,11 @@ fn entree_du_compte<'a>(
         article: None,
         defaut,
         equivalences,
+        // Intégration des Epics 82 et 83 : la famille d'acquisition (83-4a, AC-15) n'est qu'un
+        // ordre d'affichage du sélecteur de la saisie ; elle ne choisit aucun code
+        // (`proposer_code` n'en tire que `Proposition::acquisition`), et le recodage ne
+        // l'affiche pas — aucune lecture des acquisitions ici.
+        acquisitions: &[],
         statut,
     }
 }

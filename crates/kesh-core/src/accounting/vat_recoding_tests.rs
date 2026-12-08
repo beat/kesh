@@ -224,6 +224,7 @@ fn code(methods: MethodSet, active: bool, cat: Option<&str>) -> CodeLu {
         methods,
         active,
         deductible_pct: dec!(100),
+        form_box: None,
     }
 }
 
@@ -233,6 +234,7 @@ fn classer(defaut: Option<(i64, &CodeLu)>, statut: &StatutTva) -> Option<RaisonS
         article: None,
         defaut,
         equivalences: &[],
+        acquisitions: &[],
         statut,
     };
     let p = proposer_code(entree);
@@ -248,6 +250,7 @@ fn candidate_proposee() {
         article: None,
         defaut: Some((5, &c)),
         equivalences: &[],
+        acquisitions: &[],
         statut: &effective(),
     };
     assert_eq!(
