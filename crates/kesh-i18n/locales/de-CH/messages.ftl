@@ -565,11 +565,17 @@ journal-entries-period-locked = Die Buchungen sind bis zum { $lockedThrough } ge
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Das Konto { $accountNumber } ist bis zum { $frozenThrough } gesperrt: Keine Buchung vom { $attempted }, die es betrifft, kann erstellt, geändert oder gelöscht werden.
 journal-entries-account-frozen-amounts = Die Beträge des Kontos { $accountNumber } sind bis zum { $frozenThrough } gesperrt: Eine Buchung vom { $attempted } kann darauf weder erstellt noch gelöscht werden, und Datum, Konto und Beträge bleiben unverändert; nur Journal, Text und analytische Konten bleiben änderbar.
+# Story 84-2 — eingereichte MWST-Abrechnungen: Ablehnungen des Servers (Daten im Schweizer Format).
+journal-entries-vat-return-frozen = Diese Buchung ist in der eingereichten MWST-Abrechnung vom { $periodStart } bis { $periodEnd } erfasst: Weder ihre Beträge noch ihre MWST-Codes lassen sich ändern, und sie kann nicht gelöscht werden. Korrigieren Sie mit einer Buchung in einer offenen Periode, oder lassen Sie die Abrechnung von einem Administrator wieder öffnen.
+journal-entries-vat-period-filed = Die MWST-Periode vom { $periodStart } bis { $periodEnd } ist eingereicht: Keine codierte Zeile vom { $attempted } kann dort erstellt, geändert, gelöscht oder umcodiert werden. Datieren Sie die Korrektur in einer offenen Periode, oder lassen Sie die Abrechnung von einem Administrator wieder öffnen.
+vat-rate-frozen = Dieser Satz dient einer Zeile, die in der eingereichten MWST-Abrechnung vom { $periodStart } bis { $periodEnd } erfasst ist (Buchung vom { $entryDate }): Diese Änderung würde diese Abrechnung verändern.
 # Story 88-2 — die strengste Sperre gilt: der Grund einer Sperre auf der Buchungsseite, was erlaubt bleibt.
 journal-entries-modify-blocked-account-frozen-full = Das Konto { $account } dieser Buchung ist vollständig gesperrt: Sie bleibt fixiert. Korrigieren Sie sie durch eine Stornobuchung, oder bitten Sie einen Administrator, die Sperre aufzuheben.
 journal-entries-freeze-fiscal-year-closed = Das Geschäftsjahr { $name } ist abgeschlossen.
 journal-entries-freeze-later-fiscal-year-closed = Das spätere Geschäftsjahr { $name } ist abgeschlossen, und seine Bilanz übernimmt diese Buchung.
-journal-entries-freeze-vat-return-filed = Eine eingereichte MWST-Abrechnung deckt diese Buchung ab.
+journal-entries-freeze-vat-return-frozen = Die eingereichte MWST-Abrechnung vom { $start } bis { $end } erfasst diese Buchung.
+journal-entries-freeze-vat-period-filed = Die MWST-Periode vom { $start } bis { $end } ist eingereicht: Eine codierte Zeile kommt dort nicht mehr hinzu.
+journal-entries-freeze-remaining-other-attributes = Nur Journal, Text und analytische Konten bleiben änderbar: weder die Beträge noch die MWST-Codes.
 journal-entries-freeze-account-full = Das Konto { $account } ist bis zum { $date } vollständig gesperrt.
 journal-entries-freeze-period-locked = Die Periode ist bis zum { $date } gesperrt.
 journal-entries-freeze-account-amounts = Die Beträge des Kontos { $account } sind bis zum { $date } gesperrt.
@@ -1752,6 +1758,10 @@ reconciliation-failed-period-locked = Das Datum dieser Transaktion liegt in der 
 # Story 88-1b — un compte de l'écriture est gelé à la date de la transaction.
 reconciliation-failed-account-frozen = Das Konto { $account } ist bis zum { $through } gesperrt: Bis zu diesem Datum kann dort keine Buchung datiert werden.
 reconciliation-failed-account-frozen-generic = Ein Konto der Buchung ist am Datum dieser Transaktion gesperrt: Dort kann keine Buchung datiert werden.
+reconciliation-failed-vat-period-filed = Die MWST-Periode vom { $start } bis { $end } ist eingereicht: Dort kann keine codierte Buchung datiert werden.
+reconciliation-failed-vat-period-filed-generic = Dieses Datum fällt in eine eingereichte MWST-Periode: Dort kann keine codierte Buchung datiert werden.
+reconciliation-failed-vat-return-frozen = Diese Buchung ist in der eingereichten MWST-Abrechnung vom { $start } bis { $end } erfasst: Sie lässt sich nicht mehr ändern.
+reconciliation-failed-vat-return-frozen-generic = Diese Buchung ist in einer eingereichten MWST-Abrechnung erfasst: Sie lässt sich nicht mehr ändern.
 reconciliation-failed-project-archived = Das analytische Konto ist archiviert.
 reconciliation-failed-project-not-found = Analytisches Konto nicht gefunden.
 reconciliation-failed-currency-mismatch = Nur Transaktionen in CHF können mit einer Rechnung oder einer Regel abgeglichen werden.

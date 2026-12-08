@@ -71,12 +71,17 @@
 //!
 //! # Lectures du gel
 //!
-//! Écrites par la Story 84-2 dans ce module (C-1-19), sur les index
+//! Écrites par la Story 84-2 dans ce module (C-1-19, C-2-17), sur les index
 //! `idx_vat_returns_company_status_period` et `idx_vat_return_lines_*` de la
 //! migration ; le statut se lie par [`VatReturnStatus::as_str`], jamais par un
-//! littéral. Seul `filed` gèle.
+//! littéral. Seul `filed` gèle : [`filed_freeze_facts_in_tx`] (faits des
+//! écrivains, du geste « attributs de ligne » et de l'écran) et
+//! [`counted_line_in_rate_range_in_tx`] (les taux figés).
+
+use std::collections::BTreeMap;
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::freezes::{FiledVatReturn, ReopenedVatPeriod, ordre_des_decomptes};
 use kesh_core::accounting::vat_returns::{
     DemandeCreation, InstantaneDecompte, LigneInstantanee, RefusDecompte, VatReturnKind,
     VatReturnStatus, VersionExistante, VersionRemplacee, controler_creation, controler_reouverture,
@@ -86,6 +91,7 @@ use sqlx::{Acquire, MySql, QueryBuilder, Transaction};
 use crate::entities::vat_return::{VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::bank_accounts::acquire_company_sentinel_lock;
+pub use crate::repositories::journal_entries::Lecture;
 
 /// Les colonnes lues d'un décompte (`current_slot` n'est pas lue).
 const COLONNES: &str = "id, company_id, year, period, period_start, period_end, kind, revision, \
@@ -823,4 +829,292 @@ where
     .fetch_all(&mut *conn)
     .await
     .map_err(map_db_error)
+}
+
+// --- Lectures du gel (Story 84-2, AC-5, AC-9 ; C-1-19, C-2-17) ----------------
+
+/// Les faits de gel des décomptes de TVA, lus par [`filed_freeze_facts_in_tx`]
+/// (Story 84-2, AC-5) — les types de `kesh-core`, sans conversion
+/// intermédiaire ; chaque liste triée par [`ordre_des_decomptes`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VatFreezeFacts {
+    /// Les décomptes **déposés** dont la période contient l'une des dates
+    /// (bornes incluses) : faits `vat_returns_filed` (portée b).
+    pub filed: Vec<FiledVatReturn>,
+    /// Par écriture, les décomptes **déposés** qui la comptent (une ligne de
+    /// `vat_return_lines` la désigne par `journal_entry_id`, jamais par
+    /// `journal_entry_line_id`, informatif — C-2-3) : faits
+    /// `vat_returns_counting` (portée a). Une écriture que rien ne compte
+    /// manque à la table.
+    pub counting: BTreeMap<i64, Vec<FiledVatReturn>>,
+    /// Les versions de **période** au statut `reopened` qui couvrent l'une des
+    /// dates : faits `vat_periods_reopened` (exception de la concordance,
+    /// Q-2-5). Elles ne gèlent rien.
+    pub reopened: Vec<ReopenedVatPeriod>,
+}
+
+impl VatFreezeFacts {
+    /// Les décomptes qui comptent l'écriture `entry_id` (vide sinon).
+    pub fn counting_of(&self, entry_id: i64) -> Vec<FiledVatReturn> {
+        self.counting.get(&entry_id).cloned().unwrap_or_default()
+    }
+}
+
+/// Une ligne lue par [`filed_freeze_facts_in_tx`].
+type LigneGel = (
+    i64,
+    NaiveDate,
+    NaiveDate,
+    String,
+    String,
+    Option<NaiveDateTime>,
+    Option<NaiveDateTime>,
+);
+
+/// Le décompte déposé d'une ligne lue ; `Invariant` si un `filed` n'a pas
+/// d'instant de dépôt (contrainte `chk_vat_returns_filed`).
+fn decompte_depose(l: &LigneGel) -> Result<FiledVatReturn, DbError> {
+    let (id, period_start, period_end, kind, _, filed_at, _) = l;
+    Ok(FiledVatReturn {
+        id: *id,
+        period_start: *period_start,
+        period_end: *period_end,
+        annual: kind == VatReturnKind::Annual.as_str(),
+        filed_at: filed_at.ok_or_else(|| {
+            DbError::Invariant(format!("vat_returns {id} : déposé sans instant de dépôt"))
+        })?,
+    })
+}
+
+/// **La** lecture des faits de gel des décomptes de TVA (Story 84-2, AC-5) :
+/// une fonction, **deux requêtes SQL au plus**, par `IN (…)`, filtre
+/// `company_id` sur chaque table lue (M7) :
+///
+/// 1. par les `dates`, sur `vat_returns` (index
+///    `idx_vat_returns_company_status_period`) — les listes `filed` et
+///    `reopened`, triées par statut en Rust ; omise sans date ;
+/// 2. par les `entry_ids`, jointure `vat_return_lines` → `vat_returns` (index
+///    `idx_vat_return_lines_company_entry`) — la liste `counting` ; omise sans
+///    écriture (création).
+///
+/// ⛔ **Ce que verrouille [`Lecture::Verrouillante`]** (écrivains du journal,
+/// geste « attributs de ligne » — C-0-8, C-2-11) : les statuts **susceptibles
+/// de changer**, `draft`, `filed` et `reopened`, en `LOCK IN SHARE MODE`, et le
+/// statut `filed` se garde **après** la lecture, en Rust. Un filtre
+/// `status = 'filed'` dans le SQL ne toucherait pas la ligne d'un brouillon en
+/// cours de dépôt : l'écrivain ne l'attendrait pas, et une ligne codée créée
+/// pendant le dépôt échapperait à l'instantané et au gel. Ainsi un écrivain
+/// arrivé avant le verrou d'un dépôt, d'une réouverture ou d'un rectificatif le
+/// fait attendre, et un écrivain arrivé après attend son `COMMIT` et lit le
+/// statut posé. `superseded` est terminal. [`Lecture::Conseil`] (l'écran) ne
+/// verrouille rien et filtre dans le SQL : `filed` et `reopened` par dates,
+/// `filed` par écriture (A8).
+///
+/// Empreinte : sous REPEATABLE READ la lecture par dates pose des verrous
+/// partagés sur les entrées d'index parcourues (quelques versions par
+/// société et par période) ; la jointure en pose sur `vat_return_lines`
+/// (immuables après le dépôt) — coût accepté (fiche 84-2, AC-5). Les deux
+/// requêtes **forcent** leur index et ne trient pas (tri en Rust) : un parcours
+/// de la clé primaire verrouillerait les décomptes des autres sociétés (revue de
+/// code P1, M1 ; test `la_lecture_ne_tient_pas_les_decomptes_d_une_autre_societe`).
+pub async fn filed_freeze_facts_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entry_ids: &[i64],
+    dates: &[NaiveDate],
+    lecture: Lecture,
+) -> Result<VatFreezeFacts, DbError> {
+    let (statuts, verrou): (&[VatReturnStatus], &str) = match lecture {
+        Lecture::Verrouillante => (
+            &[
+                VatReturnStatus::Draft,
+                VatReturnStatus::Filed,
+                VatReturnStatus::Reopened,
+            ],
+            " LOCK IN SHARE MODE",
+        ),
+        Lecture::Conseil => (&[VatReturnStatus::Filed, VatReturnStatus::Reopened], ""),
+    };
+    let mut faits = VatFreezeFacts::default();
+
+    let mut dates = dates.to_vec();
+    dates.sort_unstable();
+    dates.dedup();
+    if !dates.is_empty() {
+        let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
+            "SELECT id, period_start, period_end, kind, status, filed_at, reopened_at \
+             FROM vat_returns FORCE INDEX (idx_vat_returns_company_status_period) \
+             WHERE company_id = ",
+        );
+        qb.push_bind(company_id).push(" AND status IN (");
+        let mut sep = qb.separated(", ");
+        for s in statuts {
+            sep.push_bind(s.as_str());
+        }
+        qb.push(") AND (");
+        for (i, date) in dates.iter().enumerate() {
+            if i > 0 {
+                qb.push(" OR ");
+            }
+            qb.push("(period_start <= ")
+                .push_bind(*date)
+                .push(" AND period_end >= ")
+                .push_bind(*date)
+                .push(")");
+        }
+        // Ni `ORDER BY` (les listes se trient en Rust) ni autre index : un
+        // parcours de la clé primaire, sous `LOCK IN SHARE MODE`, verrouillerait
+        // les lignes de toutes les sociétés (revue de code P1, M1).
+        qb.push(")").push(verrou);
+        let lignes: Vec<LigneGel> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        for l in &lignes {
+            let status = l.4.as_str();
+            if status == VatReturnStatus::Filed.as_str() {
+                faits.filed.push(decompte_depose(l)?);
+            } else if status == VatReturnStatus::Reopened.as_str()
+                && l.3 != VatReturnKind::Annual.as_str()
+            {
+                let reopened_at = l.6.ok_or_else(|| {
+                    DbError::Invariant(format!("vat_returns {} : rouvert sans instant", l.0))
+                })?;
+                faits.reopened.push(ReopenedVatPeriod {
+                    period_start: l.1,
+                    period_end: l.2,
+                    reopened_at,
+                });
+            }
+        }
+        faits.filed.sort_by_key(ordre_des_decomptes);
+    }
+
+    let mut ids = entry_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if !ids.is_empty() {
+        let statuts_ecriture: &[VatReturnStatus] = match lecture {
+            Lecture::Verrouillante => statuts,
+            Lecture::Conseil => &[VatReturnStatus::Filed],
+        };
+        let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
+            "SELECT STRAIGHT_JOIN r.id, r.period_start, r.period_end, r.kind, r.status, \
+             r.filed_at, r.reopened_at, l.journal_entry_id \
+             FROM vat_return_lines l FORCE INDEX (idx_vat_return_lines_company_entry) \
+             JOIN vat_returns r FORCE INDEX (PRIMARY) \
+             ON r.id = l.vat_return_id AND r.company_id = l.company_id \
+             WHERE l.company_id = ",
+        );
+        qb.push_bind(company_id)
+            .push(" AND r.company_id = ")
+            .push_bind(company_id)
+            .push(" AND l.journal_entry_id IN (");
+        let mut sep = qb.separated(", ");
+        for id in &ids {
+            sep.push_bind(*id);
+        }
+        qb.push(") AND r.status IN (");
+        let mut sep = qb.separated(", ");
+        for s in statuts_ecriture {
+            sep.push_bind(s.as_str());
+        }
+        // Les lignes par l'index de l'écriture, puis chaque décompte par sa clé
+        // primaire (`STRAIGHT_JOIN`) : seuls les décomptes qui comptent ces
+        // écritures sont lus, donc verrouillés (revue de code P1, M1).
+        qb.push(")").push(verrou);
+        type LigneEcriture = (
+            i64,
+            NaiveDate,
+            NaiveDate,
+            String,
+            String,
+            Option<NaiveDateTime>,
+            Option<NaiveDateTime>,
+            i64,
+        );
+        let lignes: Vec<LigneEcriture> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        for (id, debut, fin, kind, status, filed_at, reopened_at, entry_id) in lignes {
+            if status != VatReturnStatus::Filed.as_str() {
+                continue;
+            }
+            let d = decompte_depose(&(id, debut, fin, kind, status, filed_at, reopened_at))?;
+            let liste = faits.counting.entry(entry_id).or_default();
+            if !liste.iter().any(|x| x.id == d.id) {
+                liste.push(d);
+            }
+        }
+        for liste in faits.counting.values_mut() {
+            liste.sort_by_key(ordre_des_decomptes);
+        }
+    }
+    Ok(faits)
+}
+
+/// La première ligne comptée qui relève d'un taux (Story 84-2, AC-9) : la
+/// plus petite date, puis le plus petit décompte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneCompteeDuTaux {
+    pub vat_return_id: i64,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub entry_date: NaiveDate,
+}
+
+/// La **première** ligne comptée d'un décompte **déposé** de la société dont
+/// la `rate_category` (colonne par valeur de l'instantané, C-1-1 : `vat_codes`
+/// n'est pas relu) est `rate_category` et dont la date est dans
+/// `[from, to]` (bornes **incluses**, `None` = +∞), ou `None` (Story 84-2,
+/// AC-9). Ne lit pas `vat_rates` (garde `vat_rates_acces_garde.rs`).
+///
+/// [`Lecture::Verrouillante`] (`LOCK IN SHARE MODE`), index
+/// `idx_vat_return_lines_company_category_date`. Le filtre `filed` s'écrit dans
+/// le SQL : les trois appelants (`vat_rates`) tiennent la sentinelle de la
+/// société, que prennent aussi le dépôt, la réouverture et le rectificatif
+/// (rang 1) — aucun statut ne change pendant la lecture.
+pub async fn counted_line_in_rate_range_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    rate_category: &str,
+    from: NaiveDate,
+    to: Option<NaiveDate>,
+) -> Result<Option<LigneCompteeDuTaux>, DbError> {
+    let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
+        "SELECT STRAIGHT_JOIN r.id, r.period_start, r.period_end, l.entry_date \
+         FROM vat_return_lines l FORCE INDEX (idx_vat_return_lines_company_category_date) \
+         JOIN vat_returns r FORCE INDEX (PRIMARY) \
+         ON r.id = l.vat_return_id AND r.company_id = l.company_id \
+         WHERE l.company_id = ",
+    );
+    qb.push_bind(company_id)
+        .push(" AND r.company_id = ")
+        .push_bind(company_id)
+        .push(" AND l.rate_category = ")
+        .push_bind(rate_category)
+        .push(" AND l.entry_date >= ")
+        .push_bind(from);
+    if let Some(to) = to {
+        qb.push(" AND l.entry_date <= ").push_bind(to);
+    }
+    qb.push(" AND r.status = ")
+        .push_bind(VatReturnStatus::Filed.as_str())
+        .push(" ORDER BY l.entry_date, r.id LIMIT 1 LOCK IN SHARE MODE");
+    let ligne: Option<(i64, NaiveDate, NaiveDate, NaiveDate)> = qb
+        .build_query_as()
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    Ok(ligne.map(
+        |(vat_return_id, period_start, period_end, entry_date)| LigneCompteeDuTaux {
+            vat_return_id,
+            period_start,
+            period_end,
+            entry_date,
+        },
+    ))
 }

@@ -2324,6 +2324,7 @@ pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
         DbError::EntryIsFxRevaluation => fx_db_refusal(e).map(|r| r.3),
         DbError::VatLineRefused(_) => vat_line_db_refusal(e).map(|r| r.3),
         DbError::VatRecodingRefused(_) => vat_recoding_db_refusal(e).map(|r| r.3),
+        DbError::VatReturnFrozen { .. } | DbError::VatPeriodFiled { .. } => vat_freeze_details(e),
         _ => None,
     }
 }
@@ -2763,6 +2764,126 @@ fn account_frozen_message(
             ),
             &args,
         ),
+    }
+}
+
+/// Story 84-2 (AC-7, AC-9) — les `details` d'un refus de décompte de TVA
+/// déposé (`VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED`, `VAT_RATE_FROZEN`), dates
+/// en ISO : **la seule source** des `details` pour la réponse HTTP, le lot du
+/// recodage ([`details_d_element`]) et les lots de rapprochement
+/// (`routes::reconciliation::vat_freeze_failed_proposal`). `None` pour toute
+/// autre variante.
+pub(crate) fn vat_freeze_details(e: &DbError) -> Option<serde_json::Value> {
+    match e {
+        DbError::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        } => Some(serde_json::json!({
+            "vatReturnId": vat_return_id,
+            "periodStart": period_start.to_string(),
+            "periodEnd": period_end.to_string(),
+        })),
+        DbError::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        } => Some(serde_json::json!({
+            "vatReturnId": vat_return_id,
+            "periodStart": period_start.to_string(),
+            "periodEnd": period_end.to_string(),
+            "attempted": attempted.to_string(),
+        })),
+        DbError::VatRateFrozen {
+            vat_rate_id,
+            vat_return_id,
+            period_start,
+            period_end,
+            entry_date,
+        } => Some(serde_json::json!({
+            "vatRateId": vat_rate_id,
+            "vatReturnId": vat_return_id,
+            "periodStart": period_start.to_string(),
+            "periodEnd": period_end.to_string(),
+            "entryDate": entry_date.to_string(),
+        })),
+        _ => None,
+    }
+}
+
+/// Story 84-2 (AC-12) — le message traduit d'un refus de décompte de TVA
+/// déposé, dates en forme suisse ; `None` pour toute autre variante. Trois
+/// clés (`journal-entries-vat-return-frozen`, `journal-entries-vat-period-filed`,
+/// `vat-rate-frozen`), dont les replis égalent la valeur fr-CH (garde G9 de
+/// `textes_coherents.rs`).
+fn vat_freeze_message(e: &DbError) -> Option<String> {
+    let mut args = FluentArgs::new();
+    match e {
+        DbError::VatReturnFrozen {
+            period_start,
+            period_end,
+            ..
+        } => {
+            let (debut, fin) = (
+                kesh_i18n::format_date(period_start),
+                kesh_i18n::format_date(period_end),
+            );
+            args.set("periodStart", debut.clone());
+            args.set("periodEnd", fin.clone());
+            Some(t_args(
+                "journal-entries-vat-return-frozen",
+                &format!(
+                    "Cette écriture est comptée dans le décompte de TVA déposé du {debut} au {fin} : ni ses montants ni ses codes TVA ne se modifient, et elle ne se supprime pas. Corrigez par une écriture datée d'une période ouverte, ou faites rouvrir le décompte par un administrateur."
+                ),
+                &args,
+            ))
+        }
+        DbError::VatPeriodFiled {
+            period_start,
+            period_end,
+            attempted,
+            ..
+        } => {
+            let (debut, fin, tentee) = (
+                kesh_i18n::format_date(period_start),
+                kesh_i18n::format_date(period_end),
+                kesh_i18n::format_date(attempted),
+            );
+            args.set("periodStart", debut.clone());
+            args.set("periodEnd", fin.clone());
+            args.set("attempted", tentee.clone());
+            Some(t_args(
+                "journal-entries-vat-period-filed",
+                &format!(
+                    "La période de TVA du {debut} au {fin} est déposée : aucune ligne codée datée du {tentee} ne s'y crée, ne s'y modifie, ne s'y supprime ni ne s'y recode. Datez la correction dans une période ouverte, ou faites rouvrir le décompte par un administrateur."
+                ),
+                &args,
+            ))
+        }
+        DbError::VatRateFrozen {
+            period_start,
+            period_end,
+            entry_date,
+            ..
+        } => {
+            let (debut, fin, jour) = (
+                kesh_i18n::format_date(period_start),
+                kesh_i18n::format_date(period_end),
+                kesh_i18n::format_date(entry_date),
+            );
+            args.set("periodStart", debut.clone());
+            args.set("periodEnd", fin.clone());
+            args.set("entryDate", jour.clone());
+            Some(t_args(
+                "vat-rate-frozen",
+                &format!(
+                    "Ce taux sert à une ligne comptée dans le décompte de TVA déposé du {debut} au {fin} (écriture du {jour}) : ce changement modifierait ce décompte."
+                ),
+                &args,
+            ))
+        }
+        _ => None,
     }
 }
 
@@ -8020,6 +8141,22 @@ impl IntoResponse for AppError {
                                 frozen_through,
                                 attempted,
                             ),
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                // Story 84-2 (AC-7, AC-9) — les décomptes de TVA déposés : `409`,
+                // pour tout acteur (aucun accusé ne les lève). Message traduit,
+                // dates en forme suisse ; `details` en ISO, la même source que
+                // les lots (`vat_freeze_details`).
+                e @ (DbError::VatReturnFrozen { .. }
+                | DbError::VatPeriodFiled { .. }
+                | DbError::VatRateFrozen { .. }) => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": e.error_code(),
+                            "message": vat_freeze_message(&e).unwrap_or_default(),
+                            "details": vat_freeze_details(&e),
                         }
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()

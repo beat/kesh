@@ -418,9 +418,23 @@ describe('remedeGel et phraseDeGel (AC-3)', () => {
 			'Pour recoder cette écriture, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
 		);
 		expect(remedeGel('ACCOUNT_FROZEN_FULL')).toBe('Levez le gel du compte pour la recoder.');
-		expect(remedeGel('VAT_RETURN_FILED')).toBeNull();
+		// Story 84-2 — le remède du décompte déposé (le rouvrir) vient avec 84-4b.
+		expect(remedeGel('VAT_RETURN_FROZEN')).toBeNull();
+		expect(remedeGel('VAT_PERIOD_FILED')).toBeNull();
 		expect(remedeGel('INCONNU')).toBeNull();
 		expect(Object.keys(VAT_RECODING_REMEDY_LABELS)).toHaveLength(3);
+	});
+	it('Story 84-2 — causeDeRefus reconnaît les deux gels de TVA quand `details` porte la période', () => {
+		const details = { vatReturnId: 5, periodStart: '2026-01-01', periodEnd: '2026-03-31', attempted: '2026-02-15' };
+		expect(causeDeRefus('VAT_PERIOD_FILED', details)).toEqual({
+			code: 'VAT_PERIOD_FILED',
+			label: null,
+			details: { periodStart: '2026-01-01', periodEnd: '2026-03-31', vatReturnId: 5 },
+		});
+		expect(causeDeRefus('VAT_RETURN_FROZEN', details)?.code).toBe('VAT_RETURN_FROZEN');
+		expect(causeDeRefus('VAT_PERIOD_FILED', { periodStart: '2026-01-01' })).toBeNull();
+		expect(motifRefus('VAT_PERIOD_FILED', details)).toContain('01.01.2026 au 31.03.2026');
+		expect(phraseDeGel({ code: 'VAT_RETURN_FROZEN', label: null, details: null })).toBe('VAT_RETURN_FROZEN');
 	});
 	it('la phrase de la cause par freezeCauseLabel, sans trou quand le nom manque', () => {
 		expect(phraseDeGel(CLOS.cause)).toBe('L’exercice 2023 est clôturé.');

@@ -1637,7 +1637,14 @@ const ATTENDU = {
 	// fusion (« expected 4582 to be +0 »), non additionné — il égale 4575 + 7.
 	// Fusion de epic/tva-3-xml (83-5b) dans epic/tva-4-depots (2026-12-08) : les deux côtés
 	// gardés, **4931**, relevé par la garde (« expected 4931 to be +0 »).
-	sitesTotal: 4931,
+	// Story 84-2 (AC-10, AC-12) : +7 — `edit-permission-messages.ts` (la cause renommée
+	// `…-vat-return-frozen` remplace `…-vat-return-filed`, + `…-vat-period-filed`,
+	// + `…-remaining-other-attributes`, + un second site de `…-remaining-read-only`) et
+	// `failed-proposal-label.ts` (les quatre `reconciliation-failed-vat-*`) : **4805**, relevé
+	// par la garde (« expected 4805 to be 4798 »).
+	// Fusion de story/84-2 dans story/84-3a (2026-12-08) : les deux côtés gardés, **4938**,
+	// relevé par la garde.
+	sitesTotal: 4938,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
