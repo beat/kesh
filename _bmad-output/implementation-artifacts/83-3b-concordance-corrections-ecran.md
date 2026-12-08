@@ -1,6 +1,6 @@
 # Story 83-3b — Concordance et corrections à l'écran
 
-Status: in-progress
+Status: review
 
 <!-- Fiche écrite le 2026-12-06, en autonomie, sur `epic/tva-3-xml`, par regroupement de deux filles d'écran non
 validées : `83-3b-concordance-ecran.md` (fille de 83-3, 9 AC) et `83-4b-corrections-impot-prealable-ecran-pdf.md`
@@ -352,8 +352,8 @@ déductible). Prises par les specs de l'AC-13 (`capturePath`), rangées sous
 - [x] T5 — PDF (AC-10, `kesh-report` et libellés dans `kesh-api`, fixture du test cp1252 de 83-2a AC-5 étendue) et
   test du CSV (AC-11).
 - [x] T6 — Vitest et E2E (AC-13).
-- [ ] T7 — Manuel et captures (AC-14, AC-15).
-- [ ] T8 — Gates : `cargo fmt --all -- --check` et clippy du workspace (`lourd.sh`), nextest complète (le PDF touche
+- [x] T7 — Manuel et captures (AC-14, AC-15).
+- [x] T8 — Gates : `cargo fmt --all -- --check` et clippy du workspace (`lourd.sh`), nextest complète (le PDF touche
   `kesh-report` et `kesh-api`), `front.sh` (check,
   lint-i18n-ownership, test:unit, build), E2E partiel (specs neuves et specs de l'écran du décompte de 83-2b).
 
@@ -705,3 +705,21 @@ Modifiés (fichiers de 83-2 : diffs cités sous « Ce qui a été fait ») :
   (8004/8004) verts ; `test:unit`, `build` et E2E final bloqués par la station (bus systemd utilisateur refusé depuis
   00:47, quota de `/tmp`), à rejouer avec les captures. Statut `in-progress` (T7 et T8 non cochés) : passe à `review`
   quand ces trois gates auront tourné verts.
+
+- **Revue de code P1 — remédiation** (passe complète, modèle A ; 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW).
+  - **M1** (gates et recette au dernier commit) : rejoués. `front.sh 3b final4` : check, lint-i18n-ownership, `test:unit`
+    (430 fichiers, 7548 tests), build verts ; E2E partiel `vat-concordance.spec.ts` et `vat-form.spec.ts` :
+    2 passés ; les deux PNG du manuel (`tva-decompte-concordance-ecarts.png`, `tva-decompte-part-non-deductible.png`)
+    versés depuis les captures de ce passage ; T7 et T8 cochés, statut `review`.
+  - **L1** corrigé (PDF : deux-points sans espace avant, en dur plus dans une locale) ; **L2** corrigé (variante
+    `vat-form-rate-of-other-period-detail-no-expected` ×4 locales, test Vitest) ; **L3** corrigé (énoncé du test de largeur
+    restreint à ce qu'il vérifie) ; **L4** corrigé (taux collé au signe dans l'en-tête du PDF, test adapté) ;
+    **L5** corrigé (manuel : « par ligne de base ») ; **L6** corrigé (`h3`, test de balise).
+  - **L7** (AC-6 sans lien vers le recodage) : hors périmètre, à porter au registre des reprises de l'intégration.
+  - Découvert au gate : la garde de l'Epic 37 `fx-account-filter-inventory` rougissait sur `VatConcordanceSection`
+    (lecture de comptes) ; exemption justifiée écrite en commentaire de la section (recherche des numéros, pas un
+    sélecteur). `sitesTotal` 4574 → 4575.
+  - Rien de rejeté. Gates au dernier commit de code `0ea0c8531` : fmt vert ; clippy du workspace vert ; nextest
+    complète 8004 passés, 24 ignorés (`final3`, lancée au même contenu de code) ; Vitest ciblé après l'exemption
+    145/145 puis complet 7548/7548.
+
