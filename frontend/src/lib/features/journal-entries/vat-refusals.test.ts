@@ -23,6 +23,10 @@ const AUTRES_CODES_VAT = [
 	// Story 83-1b : les refus du formulaire de décompte (routes `/vat-periods`).
 	'VAT_FORM_UNAVAILABLE',
 	'VAT_PERIOD_NOT_FOUND',
+	// Story 83-5b : les refus du fichier XML du décompte (`…/xml`).
+	'VAT_XML_SUBMISSION_TYPE_NOT_SERVED',
+	'VAT_XML_FORM_NOT_FILEABLE',
+	'VAT_XML_REJECTED',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */
