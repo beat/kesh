@@ -847,3 +847,33 @@ Non touchés : `crates/kesh-api/`, `docs/api-external.md`, `sprint-status.yaml`,
   d'assertion (seul un `vi.mock` de la section du dépôt ajouté à `VatFormScreen.test.ts`). Mutations de T8 jouées,
   dix rouges. Gates, écarts (huit) et choix C-3b-15 à C-3b-18 au Dev Agent Record. Commits `075c06c49` (feat),
   `df1a5e504` (fix), `1356829a1` (docs et spec E2E), `92d747dc9` (fix, gardes de `kesh-i18n`). Statut `review`.
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 10 LOW**. Prémisses
+  relues au code ; remédiation au commit `231d57e51` (production touchée), captures du manuel au commit suivant.
+  - **M1** (prémisse juste : `VatReturnFileDialog.svelte`, *Annuler* sans `disabled`, `surFermeture` sans garde,
+    `VatFilingPanel.svelte` démonte le dialogue) — corrigé : pendant l'envoi, *Annuler* est désactivé et sans effet
+    (`annuler()`), Échap, le clic hors du dialogue et la croix ne ferment plus (`onEscapeKeydown`,
+    `onInteractOutside`, `showCloseButton={!busy}`, `surFermeture` gardée). Test « pendant l'envoi, Annuler est inactif
+    et Échap ne ferme pas » : **rouge constaté** sans la garde d'`annuler` (`vitest-p1-mut`), vert avec.
+  - **L1** corrigé : un refus du recalcul sans motif de 83-2b (`VAT_PERIOD_NOT_FOUND`) prend la phrase
+    `vat-returns-stale-reason-other` (quatre locales), jamais le code brut ; test.
+  - **L2** corrigé : `formState.error` (facultatif, posé par `VatFormScreen` sur une lecture du formulaire en erreur)
+    → raison `vat-returns-prepare-form-error` sous *Préparer* ; le chargement seul reste sans texte ; test.
+  - **L3** corrigé (l'issue proposée au développement est retirée) : `requestProposal` ne propose rien sous `vatFrozen`.
+    Tests « période déposée : aucune proposition sur une ligne ajoutée » (**rouge constaté** sans la garde,
+    `vitest-p1-mut2`) et son témoin sans gel.
+  - **L4** corrigé : au changement d'étape, le focus va au titre de l'étape (`data-step-title`, `tabindex=-1`) ; test.
+  - **L5** corrigé : `VatXmlReport.svelte` prend un `testIdPrefix` (défaut `vat-form-xml`, inchangé pour le formulaire) ;
+    le bouton du décompte rend `vat-returns-xml-*` ; Vitest et E2E suivent. Grep de `vat-form-xml-report` : seuls les
+    sites du formulaire restent.
+  - **L6** corrigé : manuel — « un clic sur le nom d'une période » ; « (par l'API seulement : l'écran n'offre pas ce
+    choix) ».
+  - **L7** corrigé : l'E2E dépose le 1er trimestre par `fileVatReturnViaApi` et lit « Déposée » dans la vue d'ensemble.
+  - **L8** corrigé : captures 05, 06, 07 du dialogue seul (`dialogue.screenshot`), recopiées au manuel.
+  - **L9** rejeté (motif) : les deux avis disent deux choses distinctes — la liste de ce qui est figé (montants) et la
+    cause du gel de TVA ; l'un sans l'autre ne dit pas tout pour une écriture sans code d'une période déposée (montants
+    libres, TVA figée), où seul le second paraît.
+  - **L10** traité : E2E partiel rejoué au dernier commit de code (ci-dessous).
+  - Gates à `231d57e51` : `cargo fmt --check` vert ; clippy workspace vert ; **nextest complète** (`.ftl` touchés) :
+    **8646/8646, 27 ignorés** ; `front.sh 3b review-p1` : check 0, lint vert, **test:unit 8278/8278** (465 fichiers),
+    build vert ; `sitesTotal` 5019 → **5021**, relevé par la garde ; **E2E partiel** des cinq specs (`vat-returns`,
+    `vat-form`, `journal-entry-vat-codes`, `journal-entry-freezes`, `journal-entries`) : **30 passés, 6 ignorés, 0 échec**.
