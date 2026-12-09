@@ -1075,3 +1075,26 @@ sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue t
   (C-3a-25), lectures `*_on` de `kesh-db` (handlers `Send`), erreurs et i18n quatre locales, audit et registres,
   ligne 25 de la table des traces, manuel FR et `api-external.md` ; tests e2e (27), unitaires, garde de source ;
   mutations AC-8, AC-9, AC-10, AC-11, AC-13 jouées. Gates : Dev Agent Record. Statut `review`.
+- **2026-12-09 — Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 10 LOW**. Prémisses
+  vérifiées au code, toutes justes. Corrigés (commit `ee9bbff7d`) :
+  M1 (décision **C-0-20** de l'orchestrateur, amende C-0-15) : un réglage de l'année changé ou disparu depuis le
+  brouillon refuse le dépôt, même accusé — `409 VAT_RETURN_STALE`, `acknowledgeable: false`, `reason: { code:
+  "settings_changed" }`, message `error-vat-return-stale-settings-changed` (quatre locales) ; `Ecarts::acknowledgeable()`
+  seule règle (C-3a-27) ; tests (iii) récrits (refus avec et sans accusé, rien d'écrit, puis réglage rétabli → `200`
+  sans accusé) et unitaire ; manuel (« Le réglage TVA de l'année a changé ») et `api-external.md` (§ des dépôts et
+  tableau des codes) alignés. Cette décision remplace, pour le réglage, la règle de l'harmonisation (AC-10 (iii),
+  mutation « `acknowledgeable: false` quand `settingsChanged` » désormais attendue).
+  M2 : tests par la route de `409 VAT_XML_FORM_NOT_FILEABLE` et `422 VAT_XML_REJECTED` à la création, corps égaux à
+  ceux de `GET …/xml`, aucune ligne ni trace.
+  LOW : L1 appariement des lignes par identifiant resté le même puis par rang (C-3a-28, test unitaire) ; L2
+  commentaires du rejeu (moyen, non défense : cycle réel) dans la route et au point (vi) du registre ; L3 oracles des
+  deux tests de concurrence précisés dans leurs doc-comments ; L4 aucun identifiant `0` (Internal journalisé, ou
+  l'identifiant remplacé) ; L5 année du corps bornée par `annee_du_chemin` (cas ajouté) ; L6 `delete_draft_in_tx` rend
+  le brouillon supprimé (kesh-db), la route ne verrouille plus deux fois ; L7 une version d'une autre périodicité ne se
+  range sous aucune période de `GET /?year=` (assertion ajoutée) ; L8 détail rendu depuis l'enregistrement lu dans la
+  transaction (`detail_de_l_enregistrement`) ; L9 sans changement (écart déjà écrit au Dev Agent Record) ; L10 test
+  unitaire de `demeler_refus` sur un refus non démêlé. Rejeté : aucun. Renvoyé en issue : aucun (la remarque hors
+  périmètre de L2, les autres écrivains en concurrence d'un dépôt, est proposée en texte d'issue au rapport).
+  Gates (au commit `ee9bbff7d`) : fmt vert ; clippy workspace `-D warnings` vert, 0 avertissement ; **nextest
+  complète 8645/8645**, 27 ignorés (`kesh-db` touché) ; `front.sh 3a review-p1` : check (0 erreur), lint-i18n-ownership,
+  test:unit **8179/8179** (456 fichiers), build — tous verts.
