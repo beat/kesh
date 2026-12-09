@@ -22,7 +22,11 @@
 //! du service ; le dépôt ne lit rien dans sa transaction avant
 //! `lock_for_filing_in_tx` (rangs 1 à 5), qui ouvre ainsi la vue de lecture du
 //! recalcul **après** ses verrous. Il est enveloppé dans
-//! `retry_app_on_deadlock` (opération `vat_returns::file`) en défense.
+//! `retry_app_on_deadlock` (opération `vat_returns::file`), et ce rejeu est un
+//! **moyen**, non une défense : un écrivain du journal tient l'exercice puis prend
+//! le verrou partagé de la clé étrangère sur `companies`, quand le dépôt tient la
+//! sentinelle de société puis attend l'exercice — un cycle réel (1213), dont la
+//! victime est rejouée.
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -235,12 +239,14 @@ pub async fn create_vat_return(
     acces.exiger(EXIGENCE_DEPOSER)?;
     let kind = genre_de_la_creation(body.kind.as_deref())?;
     let period = periode_du_corps(body.period)?;
+    // L'année, bornée comme celle de `GET /?year=` (revue P1, L5).
+    let year = annee_du_chemin(&body.year.to_string())?;
     let mut tx = begin(&state).await?;
     let v = creer_brouillon_in_tx(
         &mut tx,
         &acces,
         &*state.horloge,
-        body.year,
+        year,
         period,
         kind,
         None,
@@ -271,7 +277,8 @@ pub async fn create_vat_return(
     )
     .await?;
     commit(tx).await?;
-    let detail = depots_tva::detail_du_depot(&acces, &state.lecture(), v.id).await?;
+    // Le détail bâti depuis l'enregistrement lu dans la transaction (revue P1, L8).
+    let detail = depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &v).await?;
     let location = HeaderValue::from_str(&format!("/api/v1/vat-returns/{}", v.id))
         .map_err(|e| AppError::Internal(format!("en-tête Location : {e}")))?;
     let mut reponse = (StatusCode::CREATED, Json(detail)).into_response();
@@ -283,10 +290,12 @@ pub async fn create_vat_return(
 struct Depose {
     stale_acknowledged: bool,
     books_locked_through: Option<NaiveDate>,
-    period_end: NaiveDate,
+    /// L'enregistrement déposé, lu dans la transaction (revue P1, L8).
+    deposee: VatReturnRecord,
 }
 
-/// La transaction du dépôt (AC-9), rejouée en défense sur interblocage.
+/// La transaction du dépôt (AC-9), rejouée sur interblocage (cycle réel avec les
+/// écrivains du journal, doc-comment du module).
 async fn deposer(
     state: &AppState,
     user: &CurrentUser,
@@ -318,7 +327,9 @@ async fn deposer(
         }
     };
     let perime = !ecarts.est_vide();
-    if perime && body.acknowledge_stale != Some(true) {
+    // C-0-20 : un réglage de l'année changé ou disparu refuse le dépôt, accusé ou
+    // non ; seul un grand livre changé se dépose avec l'accusé.
+    if perime && (!ecarts.acknowledgeable() || body.acknowledge_stale != Some(true)) {
         return Err(AppError::VatReturnStale(Box::new(ecarts)));
     }
     // Étape 6 : le XML de l'instantané et son empreinte.
@@ -382,7 +393,7 @@ async fn deposer(
     Ok(Depose {
         stale_acknowledged: perime,
         books_locked_through,
-        period_end: deposee.period_end,
+        deposee,
     })
 }
 
@@ -419,10 +430,11 @@ pub async fn file_vat_return(
     .await?;
     let propose = verrou_propose(
         depose.books_locked_through,
-        depose.period_end,
+        depose.deposee.period_end,
         state.horloge.aujourd_hui(),
     );
-    let detail = depots_tva::detail_du_depot(&acces, &state.lecture(), id).await?;
+    let detail =
+        depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &depose.deposee).await?;
     Ok(Json(serde_json::json!({
         "vatReturn": detail,
         "staleAcknowledged": depose.stale_acknowledged,
@@ -447,11 +459,9 @@ pub async fn delete_vat_return(
     acces.exiger(EXIGENCE_DEPOSER)?;
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
-    // Rangs 1, 2 et 4 (84-1) ; la ligne relue pour l'audit.
-    let v = vat_returns::lock_for_update_in_tx(&mut tx, company_id, id)
-        .await
-        .map_err(|e| erreur_du_depot(e, id))?;
-    vat_returns::delete_draft_in_tx(&mut tx, company_id, id, body.version)
+    // Rangs 1, 2 et 4 (84-1, par `lock_for_update_in_tx`) ; le brouillon rendu,
+    // lu sous verrou, sert à l'audit (revue P1, L6).
+    let v = vat_returns::delete_draft_in_tx(&mut tx, company_id, id, body.version)
         .await
         .map_err(|e| erreur_du_depot(e, id))?;
     let mut details = details_communs(&v);

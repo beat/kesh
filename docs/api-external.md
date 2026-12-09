@@ -2725,11 +2725,16 @@ recalcule la période et la compare au brouillon : `details { figures: [{ box, s
 ledger }], rates: [{ list, box, category, rate, snapshotBase, ledgerBase, snapshotTax,
 ledgerTax }], linesAdded, linesRemoved, linesChanged, lineIds: { added, removed, changed
 } (vingt identifiants de ligne d'écriture au plus chacun), header: { uid,
-organisationName } (booléens), settingsChanged, reason?, acknowledgeable: true }`. Un
-réglage de l'année changé ou supprimé donne `settingsChanged: true` sans recalcul ; un
-recalcul refusé (inscription retirée…) donne `reason: { code, reason? }`. **Le dépôt
-enregistre un fait** : avec `acknowledgeStale: true`, tout brouillon périmé se dépose
-**sur ce qui a été figé** (`staleAcknowledged: true` ; l'audit porte l'accusé et les
+organisationName } (booléens), settingsChanged, reason?, acknowledgeable }`. Un
+recalcul refusé (inscription retirée…) donne `reason: { code, reason? }`. **Un réglage de
+l'année changé ou supprimé depuis le brouillon** (méthode, périodicité, mode) donne
+`settingsChanged: true`, `reason: { code: "settings_changed" }` et **`acknowledgeable:
+false`** : c'est un refus de certitude, que l'accusé ne lève pas — le dépôt rendrait
+l'année « déposée » (`VAT_YEAR_FILED`) sur un réglage qu'on ne pourrait plus rétablir.
+Rétablissez le réglage (permis tant que rien n'est déposé), puis déposez ; ou supprimez
+le brouillon et recréez-le selon le réglage actuel. Sinon, **le dépôt enregistre un
+fait** : avec `acknowledgeStale: true`, un brouillon périmé (`acknowledgeable: true`) se
+dépose **sur ce qui a été figé** (`staleAcknowledged: true` ; l'audit porte l'accusé et les
 écarts) ; une écriture ajoutée depuis le brouillon est alors gelée par la période mais
 absente du décompte, qui se corrige par un rectificatif. Réponse `200` : `{ vatReturn,
 staleAcknowledged, booksLock: { current, proposedThrough, canAdvance }, notices }` —
@@ -2854,7 +2859,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_ALREADY_FILED` | `POST /vat-returns` : la période a déjà une version déposée ; `POST /vat-returns/{id}/file` : le décompte n'est plus un brouillon, ou une autre version de la période est déposée. `details { existingId, status, revision }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_DRAFT_EXISTS` | `POST /vat-returns` : un brouillon existe déjà pour la période. `details { existingId }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` sans `acknowledgeStale: true` : le brouillon diffère du grand livre ou du réglage de l'année ; toujours accusable (`acknowledgeable: true`). `details` : les écarts (§ « Les décomptes déposés »). *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |

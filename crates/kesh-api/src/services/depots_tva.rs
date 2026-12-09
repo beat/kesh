@@ -239,8 +239,9 @@ pub struct EcartsDeLEnTete {
 }
 
 /// Les écarts entre le brouillon et le grand livre (`details` de `409
-/// VAT_RETURN_STALE`, AC-10 ; `acknowledgeable` est ajouté par la réponse,
-/// toujours vrai, C-0-15).
+/// VAT_RETURN_STALE`, AC-10 ; `acknowledgeable` est ajouté par la réponse, par
+/// [`Ecarts::acknowledgeable`] : faux quand le réglage de l'année a changé,
+/// C-0-20 amendant C-0-15).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ecarts {
@@ -290,6 +291,14 @@ impl Ecarts {
         }
     }
 
+    /// Le brouillon périmé peut-il se déposer avec l'accusé ? Oui quand seul le
+    /// grand livre (ou l'en-tête) a changé ; **non** quand le réglage de l'année a
+    /// changé ou disparu depuis le brouillon (C-0-20, amende C-0-15) : le dépôt
+    /// rendrait l'année « déposée » sur un réglage qu'on ne pourrait plus rétablir.
+    pub fn acknowledgeable(&self) -> bool {
+        !self.settings_changed
+    }
+
     /// Les écarts tels que l'audit les écrit (`stale` de `vat_return.filed`) :
     /// **snake_case**, comme tout `details` d'audit (AC-15).
     pub fn pour_audit(&self) -> serde_json::Value {
@@ -327,17 +336,13 @@ impl Ecarts {
     }
 }
 
-/// Clé d'une ligne d'écriture comptée : `(écriture, rang de la ligne parmi les
-/// lignes comptées de l'écriture, par identifiant croissant)`. Un `PUT` réécrit
-/// les lignes d'une écriture sous des identifiants neufs (C-3a-24) : le rang,
-/// non l'identifiant, les apparie.
-type CleDeLigne = (i64, usize);
+/// Une ligne d'écriture comptée : `(écriture, identifiant de ligne)`.
+type CleDeLigne = (i64, i64);
 
-/// Les lignes d'instantané par ligne d'écriture : la clé, l'identifiant de la
-/// ligne et ses lignes d'instantané **sans** leur identifiant (informatif,
-/// 84-1), triées.
-fn par_ligne(lignes: &[LigneInstantanee]) -> BTreeMap<CleDeLigne, (i64, Vec<LigneInstantanee>)> {
-    let mut par_id: BTreeMap<(i64, i64), Vec<LigneInstantanee>> = BTreeMap::new();
+/// Les lignes d'instantané par ligne d'écriture, **sans** leur identifiant de
+/// ligne (informatif, 84-1), triées.
+fn par_ligne(lignes: &[LigneInstantanee]) -> BTreeMap<CleDeLigne, Vec<LigneInstantanee>> {
+    let mut par_id: BTreeMap<CleDeLigne, Vec<LigneInstantanee>> = BTreeMap::new();
     for l in lignes {
         let mut sans_id = l.clone();
         sans_id.journal_entry_line_id = 0;
@@ -346,9 +351,7 @@ fn par_ligne(lignes: &[LigneInstantanee]) -> BTreeMap<CleDeLigne, (i64, Vec<Lign
             .or_default()
             .push(sans_id);
     }
-    let mut out = BTreeMap::new();
-    let mut rang: BTreeMap<i64, usize> = BTreeMap::new();
-    for ((ecriture, ligne), mut v) in par_id {
+    for v in par_id.values_mut() {
         v.sort_by(|a, b| {
             (a.form_box, a.rate, a.amount, a.base_amount).cmp(&(
                 b.form_box,
@@ -357,18 +360,61 @@ fn par_ligne(lignes: &[LigneInstantanee]) -> BTreeMap<CleDeLigne, (i64, Vec<Lign
                 b.base_amount,
             ))
         });
-        let r = rang.entry(ecriture).or_default();
-        out.insert((ecriture, *r), (ligne, v));
-        *r += 1;
     }
-    out
+    par_id
+}
+
+/// L'appariement des lignes du brouillon et du grand livre (C-3a-24, revue P1
+/// L1) : d'abord par identifiant de ligne resté le même ; puis, dans chaque
+/// écriture, les lignes restantes par **rang** (un `PUT` réécrit les lignes sous
+/// des identifiants neufs, dans le même ordre). Rend les identifiants ajoutés
+/// (grand livre), retirés (brouillon) et modifiés (grand livre).
+fn apparier(
+    figees: &BTreeMap<CleDeLigne, Vec<LigneInstantanee>>,
+    courantes: &BTreeMap<CleDeLigne, Vec<LigneInstantanee>>,
+) -> (Vec<i64>, Vec<i64>, Vec<i64>) {
+    let (mut added, mut removed, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    // Les lignes restées sous le même identifiant.
+    for (cle, v) in courantes {
+        if let Some(w) = figees.get(cle)
+            && w != v
+        {
+            changed.push(cle.1);
+        }
+    }
+    // Les autres, écriture par écriture, par rang.
+    let mut restes: BTreeMap<i64, (Vec<CleDeLigne>, Vec<CleDeLigne>)> = BTreeMap::new();
+    for cle in figees.keys().filter(|c| !courantes.contains_key(c)) {
+        restes.entry(cle.0).or_default().0.push(*cle);
+    }
+    for cle in courantes.keys().filter(|c| !figees.contains_key(c)) {
+        restes.entry(cle.0).or_default().1.push(*cle);
+    }
+    for (anciennes, neuves) in restes.values() {
+        for k in 0..anciennes.len().max(neuves.len()) {
+            match (anciennes.get(k), neuves.get(k)) {
+                (Some(a), Some(n)) => {
+                    if figees[a] != courantes[n] {
+                        changed.push(n.1);
+                    }
+                }
+                (Some(a), None) => removed.push(a.1),
+                (None, Some(n)) => added.push(n.1),
+                (None, None) => {}
+            }
+        }
+    }
+    for v in [&mut added, &mut removed, &mut changed] {
+        v.sort_unstable();
+    }
+    (added, removed, changed)
 }
 
 /// La comparaison du brouillon et du grand livre recalculé (AC-10), **pure** :
 /// `recalcule` et `lignes_recalculees` sont le formulaire recalculé converti
 /// par `instantane_du_formulaire` (84-1) ; le delta par chiffre est celui de
 /// `delta_entre_instantanes` (seule fonction de delta de l'epic), ses éléments
-/// nuls écartés. Les lignes se comparent par [`CleDeLigne`], toutes leurs
+/// nuls écartés. Les lignes s'apparient par [`apparier`], toutes leurs
 /// valeurs comprises sauf l'identifiant de ligne ; au plus [`IDENTIFIANTS_MAX`]
 /// identifiants par nature, les comptes exacts.
 pub fn ecarts(
@@ -409,21 +455,8 @@ pub fn ecarts(
                 }),
         );
     }
-    let figees = par_ligne(lignes_figees);
-    let courantes = par_ligne(lignes_recalculees);
-    let (mut added, mut removed, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    for (cle, (id, v)) in &courantes {
-        match figees.get(cle) {
-            None => added.push(*id),
-            Some((_, w)) if w != v => changed.push(*id),
-            Some(_) => {}
-        }
-    }
-    for (cle, (id, _)) in &figees {
-        if !courantes.contains_key(cle) {
-            removed.push(*id);
-        }
-    }
+    let (mut added, mut removed, mut changed) =
+        apparier(&par_ligne(lignes_figees), &par_ligne(lignes_recalculees));
     let (lines_added, lines_removed, lines_changed) = (added.len(), removed.len(), changed.len());
     for v in [&mut added, &mut removed, &mut changed] {
         v.truncate(IDENTIFIANTS_MAX);
@@ -579,10 +612,13 @@ pub async fn depots_de_l_annee(
         periodicity = Some(p.periodicity);
         for periode in p.periods {
             let mut de_la_periode = Vec::new();
-            for v in versions
-                .iter()
-                .filter(|v| u32::try_from(v.period).ok() == Some(periode.number))
-            {
+            // Une version d'une autre périodicité (réglage changé depuis le
+            // brouillon) ne se range sous aucune période (revue P1, L7) ; elle
+            // reste dans `returns`.
+            for v in versions.iter().filter(|v| {
+                u32::try_from(v.period).ok() == Some(periode.number)
+                    && v.periodicity == p.periodicity
+            }) {
                 de_la_periode.push(VatReturnResume {
                     id: v.id,
                     status: v.status()?,
@@ -683,7 +719,19 @@ pub async fn detail_du_depot(
     detail_de(acces, lecture, &v).await
 }
 
-/// Le détail d'un décompte déjà lu (le handler du dépôt le rend après commit).
+/// Le détail d'un décompte **déjà lu** dans la transaction d'écriture (création,
+/// dépôt) : rendu après le commit sans relire la ligne (revue P1, L8) ; seuls
+/// les libellés d'auteur se lisent encore.
+pub async fn detail_de_l_enregistrement(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    v: &VatReturnRecord,
+) -> Result<DetailDuDepot, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    detail_de(acces, lecture, v).await
+}
+
+/// Le détail d'un décompte déjà lu.
 async fn detail_de(
     acces: &ContexteAcces,
     lecture: &Lecture,
@@ -966,10 +1014,17 @@ pub async fn enregistrer_brouillon_in_tx(
             // Défense (impossible sous les verrous) : jamais un 500.
             Err(occupant_de_la_periode(tx, acces.company_id(), instantane).await)
         }
-        Err(DbError::NotFound) => Err(AppError::VatReturnNotFound {
-            vat_return_id: supersedes_id.unwrap_or_default(),
+        // `NotFound` : la version remplacée n'est plus de la période (84-4a) ; sans
+        // version remplacée, un invariant rompu — jamais un identifiant 0 (revue
+        // P1, L4).
+        Err(DbError::NotFound) => Err(match supersedes_id {
+            Some(sid) => AppError::VatReturnNotFound { vat_return_id: sid },
+            None => AppError::Internal(
+                "création d'un brouillon : NotFound sans version remplacée".to_string(),
+            ),
         }),
-        Err(e) => Err(erreur_du_depot(e, 0)),
+        Err(DbError::VatReturnRefused(r)) => Err(demeler_refus(r)),
+        Err(e) => Err(AppError::Database(e)),
     }
 }
 
@@ -1011,7 +1066,15 @@ async fn occupant_de_la_periode(
             status: s.as_str(),
             revision: v.revision,
         },
-        None => AppError::VatReturnDraftExists { existing_id: 0 },
+        None => {
+            tracing::error!(
+                company_id,
+                year = p.year,
+                period = p.number,
+                "unicité de la période violée sans version qui l'occupe"
+            );
+            AppError::Internal("unicité de la période violée sans occupant".to_string())
+        }
     }
 }
 
@@ -1200,7 +1263,9 @@ pub async fn ecarts_du_brouillon_in_tx(
         }
     };
     if reglage_change {
-        return Ok(Ecarts::sans_recalcul(instantane, &nom, true, None));
+        // C-0-20 : refus de certitude, non accusable (`reason.code` `settings_changed`).
+        let raison = serde_json::json!({ "code": "settings_changed" });
+        return Ok(Ecarts::sans_recalcul(instantane, &nom, true, Some(raison)));
     }
     let lu = formulaire_tva_et_entree_sur(
         tx,

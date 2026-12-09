@@ -5881,3 +5881,5 @@ audit-log-entity-vat-return = MWST-Abrechnung
 audit-log-action-vat-return-created = Entwurf einer MWST-Abrechnung erstellt
 audit-log-action-vat-return-filed = MWST-Abrechnung eingereicht
 audit-log-action-vat-return-draft-deleted = Entwurf einer MWST-Abrechnung gelöscht
+# Story 84-3a — Code-Review P1 (C-0-20)
+error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.

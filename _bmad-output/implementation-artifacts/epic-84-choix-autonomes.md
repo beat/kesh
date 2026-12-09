@@ -284,6 +284,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-3a-26** (84-3a, développement) — `VAT_RETURN_NOT_CORRECTABLE` est déclaré ici (`AppError::VatReturnNotCorrectable`,
   clé `error-vat-return-not-correctable`, quatre locales) pour le démêlage du dépôt (AC-14) ; 84-4a le réemploie à la
   création d'un rectificatif.
+- **C-3a-27** (84-3a, revue de code P1, application de C-0-20) — Le refus de certitude d'un réglage changé ou disparu
+  garde le code `VAT_RETURN_STALE` et la forme des écarts ; `reason` y vaut l'objet `{ "code": "settings_changed" }`
+  (même forme que les autres raisons, `{ code, reason? }`), `acknowledgeable: false`, message propre
+  (`error-vat-return-stale-settings-changed`, quatre locales). `Ecarts::acknowledgeable()` en est la seule règle.
+  Alternative écartée : `reason` en chaîne nue (deux formes pour un même champ). Réversible.
+- **C-3a-28** (84-3a, revue de code P1, L1) — L'appariement des lignes du brouillon périmé (C-3a-24) passe d'abord par
+  l'identifiant de ligne resté le même, puis, pour les lignes restantes de chaque écriture, par leur rang : une ligne
+  retirée d'une écriture qui en garde d'autres est « retirée » sous son propre identifiant.
 
 **84-3b — dépôt, écran** (`84-3b-depot-ecran.md`)
 

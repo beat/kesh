@@ -5887,3 +5887,5 @@ audit-log-entity-vat-return = VAT return
 audit-log-action-vat-return-created = VAT return draft created
 audit-log-action-vat-return-filed = VAT return filed
 audit-log-action-vat-return-draft-deleted = VAT return draft deleted
+# Story 84-3a — code review P1 (C-0-20)
+error-vat-return-stale-settings-changed = The VAT setting of the year has changed since the draft: restore it before filing, or delete the draft and create it again under the current setting.

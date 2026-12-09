@@ -5882,3 +5882,5 @@ audit-log-entity-vat-return = Rendiconto IVA
 audit-log-action-vat-return-created = Bozza di rendiconto IVA creata
 audit-log-action-vat-return-filed = Rendiconto IVA depositato
 audit-log-action-vat-return-draft-deleted = Bozza di rendiconto IVA eliminata
+# Story 84-3a — revisione del codice P1 (C-0-20)
+error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.

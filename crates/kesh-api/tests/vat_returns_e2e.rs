@@ -373,6 +373,8 @@ async fn l_ordre_des_refus_de_la_creation(pool: MySqlPool) {
             400,
             "VALIDATION_ERROR",
         ),
+        // L'année bornée comme celle de `GET /?year=` (revue P1, L5).
+        (json!({ "year": 999, "period": 1 }), 400, "VALIDATION_ERROR"),
         (
             json!({ "year": 2019, "period": 1 }),
             409,
@@ -434,6 +436,98 @@ async fn l_ordre_des_refus_de_la_creation(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(n, 1);
+}
+
+/// Le nombre de décomptes en base.
+async fn nombre_de_decomptes(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM vat_returns")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// AC-2 étape 6 (revue P1, M2) : un formulaire non déposable — une ligne de TVA
+/// datée d'un jour non inscrit — refuse la création en `409
+/// VAT_XML_FORM_NOT_FILEABLE`, **même corps** que `GET …/xml` de la période, sans
+/// ligne ni trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_formulaire_non_deposable_refuse_la_creation(pool: MySqlPool) {
+    let c = setup_a(&pool, Some(instant("2025-07-15T10:00:00Z"))).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2025, 5, 1), &[effective_trimestrielle(2025)]).await;
+    common::xml_tva::uid_valide(&pool, cid).await;
+    let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    let a = c.seeded.accounts.clone();
+    saisir(&c, vente(&c, "2025-05-10", normal, "100.00", "8.10")).await;
+    poser_sql(
+        &c,
+        d(2025, 4, 10),
+        &[
+            (a["1100"], "108.10", "0", None),
+            (a["3000"], "0", "100.00", Some((normal, "base", 1))),
+            (c.tva_due, "0", "8.10", Some((normal, "tax", 1))),
+        ],
+    )
+    .await;
+    let (s_xml, attendu) = get(&c, &chemin_xml(2025, 2, "")).await;
+    assert_eq!(s_xml, 409, "{attendu}");
+    let traces_avant = nombre_de_traces(&pool).await;
+    let (s, b) = post(
+        &c,
+        "/api/v1/vat-returns",
+        json!({ "year": 2025, "period": 2 }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (409, "VAT_XML_FORM_NOT_FILEABLE"),
+        "{b}"
+    );
+    assert_eq!(b, attendu, "même corps que GET …/xml");
+    assert_eq!(nombre_de_decomptes(&pool).await, 0);
+    assert_eq!(nombre_de_traces(&pool).await, traces_avant, "aucune trace");
+}
+
+/// AC-2 étape 6 (revue P1, M2) : un fichier que l'AFC refuserait (UID au chiffre
+/// de contrôle faux, taux non publié) refuse la création en `422
+/// VAT_XML_REJECTED`, mêmes motifs que `GET …/xml`, sans ligne ni trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_fichier_refuse_refuse_la_creation(pool: MySqlPool) {
+    let c = setup_a(&pool, Some(instant("2025-07-15T10:00:00Z"))).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
+    common::xml_tva::poser_uid(&pool, cid, common::xml_tva::UID_CONTROLE_FAUX).await;
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from) \
+         VALUES (?, 'essai', 'Taux fictif', 5.00, '2020-01-01')",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let aq = code(
+        &pool,
+        cid,
+        ("AQE", "CH"),
+        "acquisition",
+        Some(400),
+        Some("essai"),
+    )
+    .await;
+    saisir(&c, acquisition(&c, "2025-05-02", aq, "5.00")).await;
+    let (s_xml, attendu) = get(&c, &chemin_xml(2025, 2, "")).await;
+    assert_eq!(s_xml, 422, "{attendu}");
+    let traces_avant = nombre_de_traces(&pool).await;
+    let (s, b) = post(
+        &c,
+        "/api/v1/vat-returns",
+        json!({ "year": 2025, "period": 2 }),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&b)), (422, "VAT_XML_REJECTED"), "{b}");
+    assert_eq!(b, attendu, "même corps que GET …/xml");
+    assert_eq!(nombre_de_decomptes(&pool).await, 0);
+    assert_eq!(nombre_de_traces(&pool).await, traces_avant, "aucune trace");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -828,13 +922,16 @@ async fn une_ecriture_codee_neuve_compte_une_ligne_ajoutee(pool: MySqlPool) {
     );
 }
 
+/// C-0-20 (amende C-0-15) : un réglage de l'année changé depuis le brouillon
+/// refuse le dépôt, même avec l'accusé ; rétabli, le dépôt passe.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn un_reglage_change_se_depose_avec_accuse(pool: MySqlPool) {
+async fn un_reglage_change_refuse_le_depot_meme_accuse(pool: MySqlPool) {
     reglage_change_ou_supprime(pool, false).await;
 }
 
+/// C-0-20 : de même pour l'année de réglage supprimée, puis recréée.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn un_reglage_supprime_se_depose_avec_accuse(pool: MySqlPool) {
+async fn un_reglage_supprime_refuse_le_depot_meme_accuse(pool: MySqlPool) {
     reglage_change_ou_supprime(pool, true).await;
 }
 
@@ -861,19 +958,62 @@ async fn reglage_change_ou_supprime(pool: MySqlPool, supprime: bool) {
             (409, "VAT_RETURN_STALE"),
             "{supprime} {b}"
         );
-        assert_eq!(b["error"]["details"]["settingsChanged"], true);
-        assert_eq!(b["error"]["details"]["acknowledgeable"], true);
+        let d = &b["error"]["details"];
+        assert_eq!(d["settingsChanged"], true);
+        assert_eq!(d["acknowledgeable"], false, "{d}");
+        assert_eq!(d["reason"]["code"], "settings_changed", "{d}");
+        // L'accusé ne lève pas ce refus de certitude ; rien n'est écrit.
         let (s, b) = deposer(&c, id, 0, true).await;
+        assert_eq!(
+            (s, code_erreur(&b)),
+            (409, "VAT_RETURN_STALE"),
+            "{supprime} {b}"
+        );
+        assert_eq!(b["error"]["details"]["acknowledgeable"], false);
+        assert!(traces(&pool, "vat_return.filed").await.is_empty());
+        let statut: String = sqlx::query_scalar("SELECT status FROM vat_returns WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(statut, "draft");
+        // Le réglage rétabli (permis : rien n'est déposé), le dépôt passe sans accusé.
+        if supprime {
+            let mut tx = pool.begin().await.unwrap();
+            kesh_db::repositories::vat_settings::create_year_in_tx(
+                &mut tx,
+                c.seeded.company_id,
+                &kesh_core::accounting::vat_settings::ReglageAnnee {
+                    year: 2025,
+                    method: kesh_core::accounting::vat_codes::VatMethod::Effective,
+                    periodicity: kesh_core::accounting::vat_settings::VatPeriodicity::Quarterly,
+                    consideration: kesh_core::accounting::vat_settings::VatConsideration::Agreed,
+                    received_authorized_on: None,
+                    afc_reference: None,
+                    prices_include_vat: false,
+                    round_payable_to_5ct: false,
+                },
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        } else {
+            sqlx::query(
+                "UPDATE vat_years SET method = 'effective', periodicity = 'quarterly' \
+                 WHERE company_id = ? AND year = 2025",
+            )
+            .bind(c.seeded.company_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let (s, b) = deposer(&c, id, 0, false).await;
         assert_eq!(s, 200, "{supprime} {b}");
-        assert_eq!(b["staleAcknowledged"], true);
+        assert_eq!(b["staleAcknowledged"], false);
         assert_eq!(
             b["vatReturn"]["xmlSha256"].as_str().unwrap(),
             sha256(&du_brouillon)
         );
-        let t = traces(&pool, "vat_return.filed").await;
-        let derniere = &t.last().unwrap().2;
-        assert_eq!(derniere["stale"]["settings_changed"], true);
-        assert_eq!(derniere["stale_acknowledged"], true);
     }
 }
 
@@ -938,8 +1078,13 @@ async fn un_arrondi_contraire_au_reglage_n_est_pas_un_ecart(pool: MySqlPool) {
 }
 
 /// AC-9 — la vue de lecture tardive : une écriture codée tenue ouverte par une
-/// seconde connexion (exercice verrouillé) est vue par le recalcul du dépôt,
-/// qui l'attend.
+/// seconde connexion (exercice verrouillé, puis verrou partagé de la clé
+/// étrangère sur `companies` par son `INSERT`) est vue par le recalcul du dépôt,
+/// qui l'attend. ⚠️ Ce que le test prouve, et seulement cela : le dépôt n'ouvre
+/// pas sa vue avant ses verrous (mutation « lecture ordinaire avant
+/// `lock_for_filing_in_tx` » → rouge). Il attend ici dès la **sentinelle** (rang 1,
+/// bloquée par le verrou de la clé étrangère), non l'exercice (rang 3) : il
+/// resterait vert sans le rang 3 (revue P1, L3).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_vue_du_recalcul_s_ouvre_apres_les_verrous(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
@@ -1516,6 +1661,12 @@ async fn la_liste_et_le_statut_de_chaque_periode(pool: MySqlPool) {
         .unwrap();
     let (_, b) = get(&c, "/api/v1/vat-returns?year=2025").await;
     assert_eq!(b["periods"].as_array().unwrap().len(), 12);
+    // Les versions trimestrielles ne se rangent sous aucune période mensuelle
+    // (revue P1, L7) ; elles restent dans `returns`.
+    for p in b["periods"].as_array().unwrap() {
+        assert_eq!(p["filing"]["status"], "none", "{p}");
+    }
+    assert_eq!(b["returns"].as_array().unwrap().len(), 2);
     sqlx::query("UPDATE vat_years SET method = 'net_tax_rate', periodicity = 'half_yearly' WHERE company_id = ?")
         .bind(c.seeded.company_id)
         .execute(&pool)
@@ -1696,6 +1847,9 @@ fn la_garde_de_source_des_depots_voit_un_texte_fautif() {
 /// (1213, constaté par 84-2) : le dépôt est rejoué (`retry_app_on_deadlock`),
 /// l'écrivain aussi ; les deux aboutissent — le dépôt en `200`, ou en `409
 /// VAT_RETURN_STALE` s'il voit l'écriture commise avant lui —, jamais en `500`.
+/// ⚠️ L'écrivain écrit par SQL brut, **sans** la garde de 84-2 : le test ne prouve
+/// que l'absence de 500 et l'aboutissement des deux gestes, non le gel (que tient
+/// `le_depot_gele_l_ecriture_et_la_periode`) (revue P1, L3).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn depot_et_creation_concurrents_aboutissent_tous_deux(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;

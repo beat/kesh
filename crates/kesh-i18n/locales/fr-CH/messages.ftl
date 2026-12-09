@@ -5979,3 +5979,5 @@ audit-log-entity-vat-return = Décompte de TVA
 audit-log-action-vat-return-created = Brouillon de décompte TVA créé
 audit-log-action-vat-return-filed = Décompte TVA déposé
 audit-log-action-vat-return-draft-deleted = Brouillon de décompte TVA supprimé
+# Story 84-3a — revue de code P1 (C-0-20)
+error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.
