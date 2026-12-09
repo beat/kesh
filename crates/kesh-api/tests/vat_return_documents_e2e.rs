@@ -361,13 +361,22 @@ async fn piece_identique_et_decompte_inconnu(pool: MySqlPool) {
     assert_eq!(s, 200, "jamais 500 : {b}");
     assert_eq!(b["duplicate"], true);
     assert_eq!(b["document"]["kind"], "xml_sent");
+    // La pièce existante est un `xml_sent` qui n'est pas le XML de l'instantané :
+    // le doublon suit son genre (AC-7) et porte aussi `VAT_XML_SENT_DIFFERS`.
+    assert_eq!(b["xmlMatchesSnapshot"], false);
     assert_eq!(
         b["warnings"],
-        json!([{
-            "code": "VAT_DOCUMENT_ALREADY_ATTACHED",
-            "message": b["warnings"][0]["message"],
-            "details": { "existingKind": "xml_sent", "requestedKind": "other" },
-        }])
+        json!([
+            {
+                "code": "VAT_DOCUMENT_ALREADY_ATTACHED",
+                "message": b["warnings"][0]["message"],
+                "details": { "existingKind": "xml_sent", "requestedKind": "other" },
+            },
+            {
+                "code": "VAT_XML_SENT_DIFFERS",
+                "message": b["warnings"][1]["message"],
+            },
+        ])
     );
     assert!(b["warnings"][0]["message"].as_str().unwrap().len() > 10);
     assert_eq!(nombre_de_pieces(&pool).await, 2);
@@ -1075,10 +1084,10 @@ async fn sauvegarde_complete_emporte_les_pieces(pool: MySqlPool) {
         (400, "INVALID_BACKUP_STRUCTURE"),
         "{b}"
     );
-    assert!(
-        b["error"]["message"].as_str().unwrap().contains(&nom),
-        "la pièce est nommée : {b}"
-    );
+    // Le refus est celui de l'import existant, au message générique : la pièce
+    // n'est nommée qu'au journal du serveur (`verifier_piece`, « intégrité
+    // SHA-256 invalide pour le fichier files/<empreinte>.pdf »).
+    assert!(!b["error"]["message"].as_str().unwrap().is_empty(), "{b}");
     assert!(fichiers(docs.path()).is_empty());
     // L'archive intacte : la pièce est restaurée et se télécharge.
     let (s, b) = importer(&neuve, &a.client, &jwt, archive).await;

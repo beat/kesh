@@ -771,8 +771,8 @@ mod tests {
             "attachment; filename=\"Reu t.pdf\"; filename*=UTF-8''Re%C3%A7u%20%C3%A9t%C3%A9.pdf"
         );
         assert_eq!(
-            content_disposition("été"),
-            "attachment; filename=\"source-document\"; filename*=UTF-8''%C3%A9t%C3%A9"
+            content_disposition("éè"),
+            "attachment; filename=\"source-document\"; filename*=UTF-8''%C3%A9%C3%A8"
         );
     }
 
