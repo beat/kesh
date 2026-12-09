@@ -111,6 +111,7 @@
 	} from './vat-lines';
 	import { isVatCodeReferenceRefusal, isVatRefusalCode } from './vat-refusals';
 	import { vatWarningText } from './vat-entry-warnings';
+	import { freezeCauseLabel } from './edit-permission-messages';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -210,6 +211,27 @@
 		isEdit &&
 			initialEntry?.editPermission !== undefined &&
 			initialEntry.editPermission.amounts.verdict !== 'allowed'
+	);
+
+	/**
+	 * Story 84-3b (AC-11) — écriture sous **gel des attributs de TVA** (décompte de TVA
+	 * déposé, 84-2 : écriture comptée `VAT_RETURN_FROZEN`, ou datée d'une période
+	 * déposée `VAT_PERIOD_FILED`) : le code TVA, la base déclarée et l'ajout d'une ligne
+	 * de TVA sont figés, avec la cause. Même forme qu'`amountsFrozen`, à côté : les deux
+	 * gels se combinent (une écriture sans code d'une période déposée garde ses montants
+	 * modifiables). La forme `!== 'allowed'` fige aussi la TVA sous verrou de période ou
+	 * gel complet, que le serveur refuse déjà pour un écrivain. Le serveur reste juge.
+	 */
+	const vatFrozen = $derived(
+		isEdit &&
+			initialEntry?.editPermission !== undefined &&
+			initialEntry.editPermission.vatAttributes.verdict !== 'allowed'
+	);
+	/** La phrase de la cause du gel de TVA (`freezeCauseLabel`), ou `''` sans cause. */
+	const vatFrozenCause = $derived(
+		vatFrozen && initialEntry?.editPermission?.vatAttributes.cause
+			? freezeCauseLabel(initialEntry.editPermission.vatAttributes.cause)
+			: ''
 	);
 
 	const JOURNALS: Journal[] = ['Achats', 'Ventes', 'Banque', 'Caisse', 'OD'];
@@ -1335,6 +1357,18 @@
 			)}
 		</p>
 	{/if}
+	{#if vatFrozen}
+		<!-- Story 84-3b (AC-11) — sous gel des attributs de TVA, la cause (décompte déposé). -->
+		<p class="text-sm text-text-muted" data-testid="journal-entry-vat-frozen">
+			{#if vatFrozenCause}
+				{i18nMsg('journal-entries-form-vat-frozen', 'Les codes TVA de cette écriture ne se modifient pas : { $cause }', {
+					cause: vatFrozenCause
+				})}
+			{:else}
+				{i18nMsg('journal-entries-form-vat-frozen-no-cause', 'Les codes TVA de cette écriture ne se modifient pas.')}
+			{/if}
+		</p>
+	{/if}
 	<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 		<div>
 			<label for="entry-date" class="block text-sm font-medium mb-1">
@@ -1571,7 +1605,7 @@
 								stored={line.vat?.storedCodeId ?? null}
 								accountDefault={lineAccount?.defaultVatCodeId ?? null}
 								acquisitionEnTete={line.uid === undefined ? null : (famillesAcquisition[line.uid] ?? null)}
-								disabled={isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null}
+								disabled={vatFrozen || (isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null)}
 								hint={isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null
 									? i18nMsg(
 											'journal-entries-vat-deferred-hint',
@@ -1592,6 +1626,7 @@
 										class="h-7 w-28 tabular-nums text-right"
 										data-testid="journal-entries-vat-declared-base-{i}"
 										value={line.vat?.baseAmount ?? ''}
+										disabled={vatFrozen}
 										oninput={(e) => setDeclaredBase(i, (e.currentTarget as HTMLInputElement).value)}
 										placeholder="0.00"
 									/>
@@ -1614,7 +1649,7 @@
 									)}
 								</p>
 							{/if}
-							{#if offer}
+							{#if offer && !vatFrozen}
 								<Button
 									type="button"
 									variant="outline"

@@ -1,0 +1,294 @@
+<!--
+  Story 84-3b (AC-4 à AC-10) — le panneau du dépôt de la période choisie, générique sur `kind`
+  (C-3b-5) :
+
+  - **aucun dépôt** (`none`) : *Préparer le dépôt*, désactivé avec sa raison (C-3b-9) ;
+  - **brouillon** (`draft`, ou `reopened` avec `draftId`) : chiffres figés, *Télécharger le XML*,
+    *J'ai déposé ce décompte*, *Supprimer le brouillon* (ce dernier décidé sur le statut **du
+    décompte lu**, jamais sur celui de la période) ;
+  - **déposée** ou **rouverte** : la version courante en lecture seule (`VatReturnFiledView`),
+    entourée de ce qui ne vaut que pour elle.
+
+  Le serveur reste juge : tout refus s'affiche par son message traduit. `onUpdated(vatReturn)`
+  remplace le décompte affiché, `onStale()` relit la liste puis le décompte ; les deux sont passés
+  aux panneaux insérés aux repères (84-4b, 84-6b).
+-->
+<script lang="ts">
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+	import VatFormFigures from '$lib/features/vat-form/VatFormFigures.svelte';
+	import { vatFormUnavailableLabel } from '$lib/features/vat-form/vat-form-labels';
+	import VatReturnFiledView from './VatReturnFiledView.svelte';
+	import VatReturnXmlButton from './VatReturnXmlButton.svelte';
+	import VatReturnFileDialog from './VatReturnFileDialog.svelte';
+	import VatReturnDeleteDialog from './VatReturnDeleteDialog.svelte';
+	import { createVatReturn } from './vat-returns.api';
+	import { vatReturnPayablePhrase } from './vat-returns-labels';
+	import type { VatFilingFormState, VatFilingPeriod, VatReturnDetail } from './vat-returns.types';
+
+	interface Props {
+		year: number;
+		/** La période de la liste de l'année, avec son statut de dépôt. */
+		filingPeriod: VatFilingPeriod;
+		/** Le décompte courant (déposé ou rouvert), lu par `getVatReturn(currentReturnId)`. */
+		current: VatReturnDetail | null;
+		/** Le brouillon de la période, lu par `getVatReturn(draftId)`. */
+		draft: VatReturnDetail | null;
+		/** L'état du formulaire de la période (C-3b-3). */
+		formState: VatFilingFormState;
+		/** Le rôle peut préparer, déposer, supprimer (`canWriteVatReturns`). */
+		canWrite: boolean;
+		/** Remplace le décompte affiché. */
+		onUpdated: (vatReturn: VatReturnDetail) => void;
+		/** Relit la liste de l'année, puis le décompte. */
+		onStale: () => void;
+		/** Ouvre les lignes non comptées du formulaire (83-2b). */
+		onShowUncounted?: () => void;
+	}
+
+	let { year, filingPeriod, current, draft, formState, canWrite, onUpdated, onStale, onShowUncounted }: Props =
+		$props();
+
+	let preparing = $state(false);
+	let prepareError = $state<string | null>(null);
+	/** Message d'un refus qui a fermé un dialogue (la liste est relue). */
+	let message = $state<string | null>(null);
+	let fileOpen = $state(false);
+	let deleteOpen = $state(false);
+
+	const status = $derived(filingPeriod.filing.status);
+	const hasDraft = $derived(filingPeriod.filing.draftId !== null);
+	const showsFiled = $derived(status === 'filed' || status === 'reopened');
+
+	/** La raison qui désactive *Préparer le dépôt* (C-3b-9), ou `null`. */
+	const prepareBlock = $derived.by<{ kind: 'provisional' | 'unavailable' | 'blocking' | 'loading'; text: string } | null>(() => {
+		if (formState.provisional)
+			return {
+				kind: 'provisional',
+				text: i18nMsg(
+					'vat-returns-prepare-provisional',
+					'La période n’est pas terminée : le dépôt se prépare dès le lendemain de son dernier jour.',
+				),
+			};
+		if (!formState.served)
+			return formState.unavailableReason
+				? { kind: 'unavailable', text: vatFormUnavailableLabel(formState.unavailableReason) }
+				: { kind: 'loading', text: '' };
+		if (formState.blocking)
+			return {
+				kind: 'blocking',
+				text: i18nMsg('vat-returns-prepare-blocking', 'Le formulaire porte un avertissement à corriger avant le dépôt.'),
+			};
+		return null;
+	});
+
+	const RELIRE_APRES_REFUS = new Set(['VAT_RETURN_DRAFT_EXISTS', 'VAT_RETURN_ALREADY_FILED']);
+
+	async function preparer(): Promise<void> {
+		if (preparing || prepareBlock !== null) return;
+		preparing = true;
+		prepareError = null;
+		message = null;
+		try {
+			await createVatReturn(year, filingPeriod.number);
+			onStale();
+		} catch (e) {
+			prepareError = errorMessageOf(e);
+			if (isApiError(e) && RELIRE_APRES_REFUS.has(e.code)) onStale();
+		} finally {
+			preparing = false;
+		}
+	}
+
+	function surDepot(): void {
+		fileOpen = false;
+		onStale();
+	}
+
+	function surSuppression(): void {
+		deleteOpen = false;
+		onStale();
+	}
+
+	function surConflit(m: string): void {
+		fileOpen = false;
+		deleteOpen = false;
+		message = m;
+		onStale();
+	}
+</script>
+
+<section class="space-y-4 rounded border p-4" data-testid="vat-returns-panel" data-status={status}>
+	{#if message}
+		<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-message">{message}</p>
+	{/if}
+
+	{#if status === 'none' && !hasDraft}
+		{#if canWrite}
+			<div class="space-y-2" data-testid="vat-returns-prepare-block">
+				<p class="text-sm">
+					{i18nMsg(
+						'vat-returns-prepare-help',
+						'Préparer le dépôt fige les chiffres de la période dans un brouillon, dont vous téléchargerez le fichier XML à déposer sur le portail de l’AFC.',
+					)}
+				</p>
+				<button
+					type="button"
+					class="rounded border bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-50"
+					data-testid="vat-returns-prepare"
+					disabled={preparing || prepareBlock !== null}
+					aria-describedby={prepareBlock && prepareBlock.text ? 'vat-returns-prepare-reason' : undefined}
+					onclick={preparer}>{i18nMsg('vat-returns-prepare', 'Préparer le dépôt')}</button
+				>
+				{#if prepareBlock && prepareBlock.text}
+					<p id="vat-returns-prepare-reason" class="text-sm text-muted-foreground" data-testid="vat-returns-prepare-reason" data-reason={prepareBlock.kind}>
+						{prepareBlock.text}
+						{#if prepareBlock.kind === 'blocking' && onShowUncounted}
+							<button type="button" class="underline" data-testid="vat-returns-prepare-show-uncounted" onclick={onShowUncounted}
+								>{i18nMsg('vat-form-warnings-show-uncounted', 'voir les lignes non comptées')}</button
+							>
+						{/if}
+					</p>
+				{/if}
+				{#if prepareError}
+					<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-prepare-error">{prepareError}</p>
+				{/if}
+			</div>
+		{:else}
+			<p class="text-sm" data-testid="vat-returns-none-readonly">{i18nMsg('vat-returns-none-readonly', 'Aucun dépôt pour cette période.')}</p>
+		{/if}
+	{/if}
+
+	{#if hasDraft}
+		{#if draft}
+			<div class="space-y-3" data-testid="vat-returns-draft">
+				<h3 class="text-lg font-semibold" data-testid="vat-returns-draft-title">
+					{#if draft.kind === 'correction'}
+						{i18nMsg('vat-returns-draft-title-correction', 'Brouillon du rectificatif — version { $revision }', {
+							revision: draft.revision,
+						})}
+					{:else}
+						{i18nMsg('vat-returns-draft-title', 'Brouillon de dépôt')}
+					{/if}
+				</h3>
+				<p class="text-sm" data-testid="vat-returns-draft-created">
+					{i18nMsg('vat-returns-draft-created', 'Créé le { $date }', { date: formatSwissDateTime(draft.createdAt) })}
+				</p>
+				<p class="text-sm font-medium" data-testid="vat-returns-draft-amount">{vatReturnPayablePhrase(draft.totals.payableRounded)}</p>
+				<p class="text-sm text-muted-foreground">
+					{i18nMsg(
+						'vat-returns-draft-help',
+						'Le brouillon fige les chiffres au moment de sa création. Si vous modifiez la période ensuite, Kesh vous le signalera au dépôt.',
+					)}
+				</p>
+				<details class="rounded border p-3" data-testid="vat-returns-draft-figures-details">
+					<summary class="cursor-pointer font-medium">{i18nMsg('vat-returns-draft-figures', 'Chiffres figés dans le brouillon')}</summary>
+					<div class="mt-3">
+						<VatFormFigures
+							figures={draft.figures}
+							suppliesPerRate={draft.suppliesPerRate}
+							acquisitions={draft.acquisitions}
+							totals={draft.totals}
+							roundPayableTo5ct={draft.roundPayableTo5ct}
+							interactive={false}
+							testIdPrefix="vat-returns-draft-figures"
+						/>
+					</div>
+				</details>
+				<div class="flex flex-wrap items-start gap-2">
+					<VatReturnXmlButton vatReturnId={draft.id} onGone={onStale} />
+					{#if canWrite && draft.status === 'draft'}
+						<button
+							type="button"
+							class="rounded border bg-primary px-3 py-1 text-sm text-primary-foreground"
+							data-testid="vat-returns-file"
+							onclick={() => {
+								message = null;
+								fileOpen = true;
+							}}>{i18nMsg('vat-returns-file', 'J’ai déposé ce décompte')}</button
+						>
+						<button
+							type="button"
+							class="rounded border px-3 py-1 text-sm"
+							data-testid="vat-returns-delete"
+							onclick={() => {
+								message = null;
+								deleteOpen = true;
+							}}>{i18nMsg('vat-returns-delete', 'Supprimer le brouillon')}</button
+						>
+					{/if}
+				</div>
+				<!-- 84-6b : pièces (brouillon) -->
+			</div>
+			{#if fileOpen}
+				<VatReturnFileDialog vatReturn={draft} onCancel={() => (fileOpen = false)} onFiled={surDepot} onConflict={surConflit} />
+			{/if}
+			{#if deleteOpen}
+				<VatReturnDeleteDialog
+					vatReturn={draft}
+					onCancel={() => (deleteOpen = false)}
+					onDeleted={surSuppression}
+					onConflict={surConflit}
+				/>
+			{/if}
+		{:else}
+			<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+		{/if}
+	{/if}
+
+	{#if showsFiled}
+		{#if current}
+			{#if status === 'reopened'}
+				<div class="space-y-1 rounded border border-amber-500 bg-amber-50 p-3 text-sm" data-testid="vat-returns-reopened">
+					<p data-testid="vat-returns-reopened-by">
+						{#if current.reopenedByLabel}
+							{i18nMsg('vat-returns-reopened-on-by', 'Rouverte le { $date } par { $author } : { $reason }', {
+								date: current.reopenedAt ? formatSwissDateTime(current.reopenedAt) : '',
+								author: current.reopenedByLabel,
+								reason: current.reopenReason ?? '',
+							})}
+						{:else}
+							{i18nMsg('vat-returns-reopened-on', 'Rouverte le { $date } : { $reason }', {
+								date: current.reopenedAt ? formatSwissDateTime(current.reopenedAt) : '',
+								reason: current.reopenReason ?? '',
+							})}
+						{/if}
+					</p>
+					<p>
+						{i18nMsg(
+							'vat-returns-reopened-help',
+							'Les écritures de la période se corrigent ; le dépôt du rectificatif la refigera.',
+						)}
+					</p>
+				</div>
+			{/if}
+			<VatReturnFiledView vatReturn={current} onGone={onStale} />
+			{#if status === 'filed'}
+				<p class="text-sm" data-testid="vat-returns-filed-immutable">
+					{i18nMsg(
+						'vat-returns-filed-immutable',
+						'Ce décompte ne se modifie plus et ne se supprime pas. Les écritures qu’il compte sont gelées.',
+					)}
+				</p>
+			{/if}
+			<p class="text-sm" data-testid="vat-returns-books-lock-link">
+				{i18nMsg('vat-returns-books-lock-link-label', 'Verrou de période :')}
+				<a class="text-primary underline" href="/settings"
+					>{i18nMsg('vat-returns-books-lock-link', 'Paramètres → Verrou de période')}</a
+				>
+			</p>
+			<!-- 84-4b : rouvrir, historique -->
+			<!-- 84-6b : pièces -->
+			<p class="text-sm text-muted-foreground" data-testid="vat-returns-filed-ledger-note">
+				{i18nMsg(
+					'vat-returns-filed-ledger-note',
+					'Le formulaire ci-dessous est calculé depuis vos livres actuels ; les chiffres déposés sont ceux ci-dessus.',
+				)}
+			</p>
+		{:else}
+			<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+		{/if}
+	{/if}
+</section>

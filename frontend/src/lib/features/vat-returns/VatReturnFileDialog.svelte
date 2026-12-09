@@ -1,0 +1,294 @@
+<!--
+  Story 84-3b (AC-7) — « J'ai déposé ce décompte » : un seul dialogue, trois étapes.
+
+  1. **Confirmation** : ce que le dépôt gèle et ce qui reste permis ; l'envoi part **sans accusé**.
+  2. **Brouillon périmé** (`409 VAT_RETURN_STALE`, C-3b-6) : les écarts que rend le serveur (aucune
+     comparaison recalculée ici). `acknowledgeable` se lit **en premier** (C-0-20) : `false` (réglage
+     de l'année changé) → la phrase du serveur (`message` du corps), ni case ni bouton ; sinon une
+     case explicite active seule *Enregistrer le dépôt*, qui renvoie avec `acknowledgeStale: true`
+     (C-0-15 : le dépôt enregistre un fait).
+  3. **Après le dépôt** : l'avertissement « rectificatif probable » si l'accusé a servi, les
+     `notices` de la réponse (`vatReturnNoticeLabel`), puis la proposition du verrou de période si
+     la réponse la porte (C-3b-7) ; sinon le dialogue se ferme sur le succès.
+
+  `409 OPTIMISTIC_LOCK_CONFLICT`, `409 VAT_RETURN_ALREADY_FILED` et tout `404` ferment le dialogue
+  sur le message du serveur (la section relit la liste) ; toute autre erreur reste dans le dialogue,
+  la case cochée ne se perd pas. Fermer (Échap, *Annuler*) n'envoie rien. Générique sur `kind` :
+  84-4b le réemploie pour un rectificatif (prop `notice`).
+-->
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import { formatReportAmount } from '$lib/features/reports/reports.api';
+	import {
+		vatFormBoxLabel,
+		vatFormRateLineLabel,
+		vatFormUnavailableLabel,
+	} from '$lib/features/vat-form/vat-form-labels';
+	import VatBooksLockProposal from './VatBooksLockProposal.svelte';
+	import { fileVatReturn } from './vat-returns.api';
+	import { vatReturnNoticeLabel } from './vat-returns-labels';
+	import type { VatReturnDetail, VatReturnFiled, VatReturnStaleDetails } from './vat-returns.types';
+
+	interface Props {
+		/** Le brouillon à déposer. */
+		vatReturn: VatReturnDetail;
+		/** Phrase propre au geste, rendue à l'étape 1 (rectificatif de 84-4b). */
+		notice?: Snippet;
+		/** Fermeture sans dépôt (Annuler, Échap). */
+		onCancel: () => void;
+		/** Le dépôt est enregistré (le dialogue se ferme) : la section relit la liste. */
+		onFiled: (result: VatReturnFiled) => void;
+		/** Refus qui ferme le dialogue (version périmée, déjà déposé, `404`) : message du serveur. */
+		onConflict: (message: string) => void;
+	}
+
+	let { vatReturn, notice, onCancel, onFiled, onConflict }: Props = $props();
+
+	type Etape = 'confirm' | 'stale' | 'after';
+	let etape = $state<Etape>('confirm');
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+	let stale = $state<VatReturnStaleDetails | null>(null);
+	/** Le `message` du corps de `VAT_RETURN_STALE` (phrase du réglage changé, C-0-20). */
+	let staleMessage = $state('');
+	let ack = $state(false);
+	let result = $state<VatReturnFiled | null>(null);
+
+	const acknowledgeable = $derived(stale?.acknowledgeable !== false);
+	const motif = $derived.by<string | null>(() => {
+		if (!stale) return null;
+		if (stale.settingsChanged) return staleMessage;
+		if (stale.reason) return vatFormUnavailableLabel(stale.reason.reason ?? stale.reason.code);
+		return null;
+	});
+
+	const FERMANTS = new Set(['OPTIMISTIC_LOCK_CONFLICT', 'VAT_RETURN_ALREADY_FILED']);
+
+	async function envoyer(acknowledgeStale: boolean): Promise<void> {
+		if (busy) return;
+		busy = true;
+		error = null;
+		try {
+			const r = await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale);
+			result = r;
+			if (!r.booksLock.canAdvance && !r.staleAcknowledged && r.notices.length === 0) {
+				onFiled(r);
+				return;
+			}
+			etape = 'after';
+		} catch (e) {
+			if (isApiError(e) && e.status === 409 && e.code === 'VAT_RETURN_STALE' && !acknowledgeStale) {
+				stale = (e.details ?? {}) as VatReturnStaleDetails;
+				staleMessage = errorMessageOf(e);
+				ack = false;
+				etape = 'stale';
+			} else if (isApiError(e) && (e.status === 404 || (e.status === 409 && FERMANTS.has(e.code)))) {
+				onConflict(errorMessageOf(e));
+			} else {
+				error = errorMessageOf(e);
+			}
+		} finally {
+			busy = false;
+		}
+	}
+
+	function fermerApres(): void {
+		if (result) onFiled(result);
+	}
+
+	function montant(v: string): string {
+		return formatReportAmount(v);
+	}
+
+	function libelleDuTaux(list: string, category: string): string {
+		return vatFormRateLineLabel(list === 'acquisitions' ? 'acquisition' : 'supply', category);
+	}
+
+	function surFermeture(open: boolean): void {
+		if (open) return;
+		if (etape === 'after') fermerApres();
+		else onCancel();
+	}
+</script>
+
+{#snippet avertissementRectificatif()}
+	<p class="rounded border border-amber-500 bg-amber-50 p-3" role="status" data-testid="vat-returns-stale-rectificatif-probable">
+		{i18nMsg(
+			'vat-returns-stale-rectificatif-probable',
+			'Ces chiffres diffèrent de vos livres : un décompte rectificatif sera probablement nécessaire. Gardez une copie du fichier que vous avez envoyé à l’AFC.',
+		)}
+	</p>
+{/snippet}
+
+<Dialog.Root open={true} onOpenChange={surFermeture}>
+	<Dialog.Content data-testid="vat-returns-file-dialog" data-step={etape}>
+		{#if etape === 'confirm'}
+			<Dialog.Header>
+				<Dialog.Title>{i18nMsg('vat-returns-file-title', 'J’ai déposé ce décompte')}</Dialog.Title>
+			</Dialog.Header>
+			<div class="space-y-2 text-sm" data-testid="vat-returns-file-confirm">
+				{@render notice?.()}
+				<p class="font-medium">
+					{i18nMsg('vat-returns-file-only-after', 'Confirmez seulement après avoir déposé le fichier XML sur le portail de l’AFC.')}
+				</p>
+				<p>{i18nMsg('vat-returns-file-freezes', 'Le dépôt gèle :')}</p>
+				<ul class="list-disc pl-5" data-testid="vat-returns-file-freezes">
+					<li>
+						{i18nMsg(
+							'vat-returns-file-freeze-entries',
+							'les écritures comptées dans ce décompte : ni leurs montants ni leurs codes TVA ne se modifient, et elles ne se suppriment plus, quelle que soit leur date ;',
+						)}
+					</li>
+					<li>
+						{i18nMsg(
+							'vat-returns-file-freeze-period',
+							'la période du { $start } au { $end } : aucune ligne codée n’y entre plus, ne s’y modifie ni ne s’y recode ;',
+							{ start: formatSwissDate(vatReturn.periodStart), end: formatSwissDate(vatReturn.periodEnd) },
+						)}
+					</li>
+					<li>{i18nMsg('vat-returns-file-freeze-rates', 'les taux de TVA appliqués à ces écritures.')}</li>
+				</ul>
+				<p data-testid="vat-returns-file-allowed">
+					{i18nMsg(
+						'vat-returns-file-allowed',
+						'Restent permis : le journal, le libellé, les comptes analytiques et le lettrage ; une écriture correctrice datée d’une période ouverte.',
+					)}
+				</p>
+				<p>
+					{i18nMsg(
+						'vat-returns-file-how-to-correct',
+						'En cas d’erreur, un administrateur peut rouvrir le décompte pour déposer un rectificatif.',
+					)}
+				</p>
+				{#if error}
+					<p class="text-destructive" role="alert" data-testid="vat-returns-file-error">{error}</p>
+				{/if}
+			</div>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={onCancel} data-testid="vat-returns-file-cancel">
+					{i18nMsg('vat-returns-cancel', 'Annuler')}
+				</Button>
+				<Button onclick={() => envoyer(false)} disabled={busy} data-testid="vat-returns-file-confirm-button">
+					{i18nMsg('vat-returns-file-confirm', 'J’ai déposé ce décompte')}
+				</Button>
+			</Dialog.Footer>
+		{:else if etape === 'stale' && stale}
+			<Dialog.Header>
+				<Dialog.Title>{i18nMsg('vat-returns-stale-title', 'Vos livres ont changé depuis le brouillon')}</Dialog.Title>
+			</Dialog.Header>
+			<div class="space-y-2 text-sm" data-testid="vat-returns-stale">
+				{#if !acknowledgeable}
+					<p data-testid="vat-returns-stale-not-acknowledgeable">{staleMessage}</p>
+				{:else}
+					{#if motif !== null}
+						<p data-testid="vat-returns-stale-reason">{motif}</p>
+					{:else}
+						{#if (stale.figures ?? []).length > 0}
+							<ul class="list-disc pl-5" data-testid="vat-returns-stale-figures">
+								{#each stale.figures ?? [] as f (f.box)}
+									<li data-box={f.box} data-testid="vat-returns-stale-figure">
+										{i18nMsg(
+											'vat-returns-stale-figure',
+											'{ $box } { $label } : brouillon { $snapshot }, grand livre { $ledger }',
+											{ box: f.box, label: vatFormBoxLabel(f.box), snapshot: montant(f.snapshot), ledger: montant(f.ledger) },
+										)}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if (stale.rates ?? []).length > 0}
+							<ul class="list-disc pl-5" data-testid="vat-returns-stale-rates">
+								{#each stale.rates ?? [] as r, i (`${r.list}-${r.box}-${r.category}-${r.rate}-${i}`)}
+									<li data-testid="vat-returns-stale-rate">
+										{i18nMsg(
+											'vat-returns-stale-rate',
+											'{ $box } { $label } { $rate } % : base brouillon { $snapshotBase }, grand livre { $ledgerBase } ; impôt brouillon { $snapshotTax }, grand livre { $ledgerTax }',
+											{
+												box: r.box,
+												label: libelleDuTaux(r.list, r.category),
+												rate: montant(r.rate),
+												snapshotBase: montant(r.snapshotBase),
+												ledgerBase: montant(r.ledgerBase),
+												snapshotTax: montant(r.snapshotTax),
+												ledgerTax: montant(r.ledgerTax),
+											},
+										)}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if (stale.linesAdded ?? 0) + (stale.linesRemoved ?? 0) + (stale.linesChanged ?? 0) > 0}
+							<p data-testid="vat-returns-stale-lines">
+								{i18nMsg(
+									'vat-returns-stale-lines',
+									'Lignes codées : { $added } ajoutée(s), { $removed } retirée(s), { $changed } modifiée(s).',
+									{ added: stale.linesAdded ?? 0, removed: stale.linesRemoved ?? 0, changed: stale.linesChanged ?? 0 },
+								)}
+							</p>
+						{/if}
+						{#if stale.header?.uid}
+							<p data-testid="vat-returns-stale-header-uid">{i18nMsg('vat-returns-stale-header-uid', 'Le numéro TVA a changé.')}</p>
+						{/if}
+						{#if stale.header?.organisationName}
+							<p data-testid="vat-returns-stale-header-name">
+								{i18nMsg('vat-returns-stale-header-name', 'Le nom de la société a changé.')}
+							</p>
+						{/if}
+					{/if}
+					<p data-testid="vat-returns-stale-later">
+						{i18nMsg(
+							'vat-returns-stale-later',
+							'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
+						)}
+					</p>
+					{@render avertissementRectificatif()}
+					<label class="flex items-start gap-2">
+						<input type="checkbox" class="mt-1" data-testid="vat-returns-stale-ack" bind:checked={ack} />
+						<span>{i18nMsg('vat-returns-stale-ack', 'J’ai déposé les chiffres du brouillon ; je les enregistre tels quels.')}</span>
+					</label>
+				{/if}
+				{#if error}
+					<p class="text-destructive" role="alert" data-testid="vat-returns-file-error">{error}</p>
+				{/if}
+			</div>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={onCancel} data-testid="vat-returns-file-cancel">
+					{i18nMsg('vat-returns-cancel', 'Annuler')}
+				</Button>
+				{#if acknowledgeable}
+					<Button onclick={() => envoyer(true)} disabled={!ack || busy} data-testid="vat-returns-stale-submit">
+						{i18nMsg('vat-returns-stale-submit', 'Enregistrer le dépôt')}
+					</Button>
+				{/if}
+			</Dialog.Footer>
+		{:else if etape === 'after' && result}
+			<Dialog.Header>
+				<Dialog.Title>{i18nMsg('vat-returns-file-after-title', 'Dépôt enregistré')}</Dialog.Title>
+			</Dialog.Header>
+			<div class="space-y-3 text-sm" data-testid="vat-returns-file-after">
+				{#if result.staleAcknowledged}
+					{@render avertissementRectificatif()}
+				{/if}
+				{#each result.notices as n, i (`${n.code}-${i}`)}
+					<p class="rounded border p-3" role="status" data-code={n.code} data-testid="vat-returns-file-notice">
+						{vatReturnNoticeLabel(n)}
+					</p>
+				{/each}
+				{#if result.booksLock.canAdvance}
+					<VatBooksLockProposal booksLock={result.booksLock} onDone={fermerApres} />
+				{/if}
+			</div>
+			{#if !result.booksLock.canAdvance}
+				<Dialog.Footer>
+					<Button onclick={fermerApres} data-testid="vat-returns-file-close">{i18nMsg('vat-returns-close', 'Fermer')}</Button>
+				</Dialog.Footer>
+			{/if}
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
