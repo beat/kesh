@@ -139,6 +139,22 @@ describe('étape 1 — confirmation', () => {
 	});
 });
 
+describe('Story 84-4b, revue P1 (L5) — brouillon périmé d’un rectificatif', () => {
+	it('la phrase « les écarts » propre au rectificatif, non celle d’un décompte initial', async () => {
+		m.fileVatReturn.mockRejectedValueOnce(erreur(409, 'VAT_RETURN_STALE', PERIME));
+		render(VatReturnFileDialog, {
+			vatReturn: decompte({ version: 4, kind: 'correction', revision: 2 }),
+			onCancel,
+			onFiled,
+			onConflict,
+		});
+		await confirmer();
+		const t = (await screen.findByTestId('vat-returns-stale-later')).textContent ?? '';
+		expect(t).toContain('nouveau rectificatif');
+		expect(t).not.toContain('période suivante');
+	});
+});
+
 describe('étape 2 — brouillon périmé', () => {
 	it('écarts listés ; bouton désactivé, actif après la case ; renvoi avec l’accusé', async () => {
 		await jusquAuPerime();

@@ -1286,9 +1286,10 @@ mod tests {
         // d'une proposition de rapprochement ; Story 84-2 : rouvrir un DÉCOMPTE DE
         // TVA déposé, aucun exercice, aucun ordre ; Story 84-3a : ses trois refus ;
         // Story 84-4a : les refus et le motif de cette réouverture, même objet ;
-        // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ;
-        // Story 84-5 : rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 28] = [
+        // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
+        // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
+        // rouvrir une période après la concordance annuelle, même objet).
+        const EXEMPTEES: [&str; 39] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1324,6 +1325,20 @@ mod tests {
             // Story 84-5 : rouvrir une PÉRIODE DE TVA après la concordance annuelle
             // (dialogue de dépôt) — aucun exercice, aucun ordre.
             "vat-returns-annual-file-irreversible",
+            // Story 84-4b : l'écran de la réouverture d'un DÉCOMPTE DE TVA (bouton,
+            // phrase du Comptable, dialogue, historique) et le remède du gel de TVA
+            // (fiche d'écriture, recodage) — aucun exercice, aucun ordre.
+            "vat-returns-reopen",
+            "vat-returns-reopen-ask-admin",
+            "vat-returns-reopen-title",
+            "vat-returns-reopen-effect-refile",
+            "vat-returns-reopen-effect-annual",
+            "vat-returns-reopen-confirm",
+            "vat-returns-history-col-reopened",
+            "journal-entries-freeze-vat-return-remedy",
+            "vat-recoding-remedy-vat-return-frozen",
+            "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1423,7 +1438,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 28] = [
+        const EXEMPTEES: [&str; 39] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1457,6 +1472,18 @@ mod tests {
             "vat-returns-file-how-to-correct",
             // Story 84-5 : rouvrir une période après la concordance annuelle.
             "vat-returns-annual-file-irreversible",
+            // Story 84-4b : l'écran de la réouverture d'un décompte et le remède du gel.
+            "vat-returns-reopen",
+            "vat-returns-reopen-ask-admin",
+            "vat-returns-reopen-title",
+            "vat-returns-reopen-effect-refile",
+            "vat-returns-reopen-effect-annual",
+            "vat-returns-reopen-confirm",
+            "vat-returns-history-col-reopened",
+            "journal-entries-freeze-vat-return-remedy",
+            "vat-recoding-remedy-vat-return-frozen",
+            "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

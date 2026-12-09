@@ -34,6 +34,7 @@
 	import VatFormXmlExport from './VatFormXmlExport.svelte';
 	import VatFormFigures from './VatFormFigures.svelte';
 	import VatFilingSection from '$lib/features/vat-returns/VatFilingSection.svelte';
+	import { getVatReturn } from '$lib/features/vat-returns/vat-returns.api';
 	import { downloadVatForm, getVatForm, getVatPeriods } from './vat-form.api';
 	import { buildVatFormSearch, parseVatFormUrl, rateEquals, type VatFormUrlState } from './vat-form-url';
 	import { vatFormPeriodLabel, vatFormUnavailableLabel } from './vat-form-labels';
@@ -61,6 +62,10 @@
 	let period = $state<number | null>(null);
 	let box = $state<number | null>(null);
 	let rate = $state<string | null>(null);
+	/** Story 84-4b (AC-14) — la version de décompte lue (`returnId`), ou `null`. */
+	let returnId = $state<number | null>(null);
+	/** Story 84-4b (AC-14) — `returnId` seul : la version introuvable. */
+	let returnIdError = $state<string | null>(null);
 	/** Recherche de la période par défaut en cours, et son erreur. */
 	let searching = $state(false);
 	let searchError = $state<string | null>(null);
@@ -254,11 +259,58 @@
 		if (!detailTarget(form, box, rate)) write({ year, period, box: null, rate: null }, true);
 	}
 
+	/**
+	 * Story 84-4b (AC-14) — `/vat?returnId=<id>` seul (lien de la fiche d'écriture) : l'écran lit la
+	 * version, en déduit l'année et la période (aucune pour une concordance, période 0) et les écrit
+	 * dans l'adresse sans entrée d'historique en plus ; la section décide ensuite de la vue.
+	 */
+	let resolving: number | null = null;
+	function resolveReturnId(id: number): void {
+		if (resolving === id) return;
+		resolving = id;
+		returnIdError = null;
+		getVatReturn(id).then(
+			(d) => {
+				if (resolving !== id) return;
+				resolving = null;
+				write({ year: d.year, period: d.period > 0 ? d.period : null, box: null, rate: null, returnId: id }, true);
+			},
+			(e: unknown) => {
+				if (resolving !== id) return;
+				resolving = null;
+				returnIdError = errorMessageOf(e);
+				write({ year: null, period: null, box: null, rate: null }, true);
+			},
+		);
+	}
+
+	/** Écrit `returnId` dans l'adresse courante (la section de 84-3b le décide). */
+	function writeReturnId(id: number | null, replace: boolean): void {
+		write({ year, period, box, rate, returnId: id }, replace);
+	}
+
 	/** Applique l'adresse (chargement, Retour, lien, ou geste de l'écran). */
 	function applyUrl(sp: URLSearchParams): void {
 		const annees = years;
 		if (annees === null || annees.length === 0) return;
 		const p = parseVatFormUrl(sp);
+		returnId = p.returnId ?? null;
+		if (p.year === null && returnId !== null) {
+			resolveReturnId(returnId);
+			return;
+		}
+		// `returnId` d'une concordance : l'année seule, sans période par défaut.
+		if (p.year !== null && p.period === null && returnId !== null && annees.includes(p.year)) {
+			searchToken = null;
+			searching = false;
+			year = p.year;
+			period = null;
+			box = null;
+			rate = null;
+			requestedKey = null;
+			if (!periodLists[p.year]) void loadList(p.year).catch((e: unknown) => (listErrors[p.year as number] = errorMessageOf(e)));
+			return;
+		}
 		if (p.year === null || !annees.includes(p.year)) {
 			requestedKey = null;
 			void startDefaultSearch(annees);
@@ -470,9 +522,20 @@
 			</div>
 		</div>
 
+		{#if returnIdError}
+			<!-- Story 84-4b (AC-14) : la version désignée par l'adresse est introuvable (message du serveur). -->
+			<p class="text-destructive" role="alert" data-testid="vat-form-return-id-error">{returnIdError}</p>
+		{/if}
 		<!-- Story 84-3b (C-3b-1, C-3b-3) : le dépôt de l'année et de la période, hors de la branche du formulaire servi. -->
 		{#if year !== null}
-			<VatFilingSection {year} {period} formState={filingFormState} onShowUncounted={showUncounted} />
+			<VatFilingSection
+				{year}
+				{period}
+				formState={filingFormState}
+				onShowUncounted={showUncounted}
+				{returnId}
+				onReturnIdChange={writeReturnId}
+			/>
 		{/if}
 
 		{#if searchError}

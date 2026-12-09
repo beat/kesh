@@ -30,6 +30,9 @@ import {
 	fileVatReturn,
 	getVatReturn,
 	listVatReturns,
+	listVatReturnsOfPeriod,
+	reopenVatReturn,
+	createVatReturnCorrection,
 } from './vat-returns.api';
 
 beforeEach(() => {
@@ -107,5 +110,22 @@ describe('vat-returns.api', () => {
 		expect(m.trigger.mock.calls[0][1]).toBe(VAT_RETURN_XML_FALLBACK_FILENAME);
 		expect(VAT_RETURN_XML_FALLBACK_FILENAME).toBe('kesh-vat-return.xml');
 		expect(r).toBeNull();
+	});
+
+	// Story 84-4b (AC-3, AC-6, AC-12) — réouverture, rectificatif, versions d'une période.
+	it('réouverture : corps { version, motif trimé }, jamais revision, sans rejeu', async () => {
+		m.post.mockResolvedValue({});
+		await reopenVatReturn(8, { version: 3, motif: '  Erreur de taux  ' });
+		expect(m.post).toHaveBeenCalledWith('/api/v1/vat-returns/8/reopen', { version: 3, motif: 'Erreur de taux' }, { retry: false });
+		expect(m.post.mock.calls[0][1]).not.toHaveProperty('revision');
+	});
+
+	it('rectificatif : corps { version }, sans rejeu ; versions d’une période', async () => {
+		m.post.mockResolvedValue({});
+		m.get.mockResolvedValue({});
+		await createVatReturnCorrection(8, 4);
+		expect(m.post).toHaveBeenCalledWith('/api/v1/vat-returns/8/corrections', { version: 4 }, { retry: false });
+		await listVatReturnsOfPeriod(2025, 2);
+		expect(m.get).toHaveBeenCalledWith('/api/v1/vat-returns?year=2025&period=2');
 	});
 });

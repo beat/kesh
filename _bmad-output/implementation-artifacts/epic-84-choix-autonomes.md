@@ -391,6 +391,20 @@ produit sont écrites à part, et le développement suit la proposition de la co
   l'extraire.
 - **C-4b-14** (84-4b) — *Remplacé par C-0-16.* Règle vivante : l'avertissement du dialogue et la phrase avant *Préparer le
   rectificatif* se déduisent de la présence d'une concordance `filed` dans `returns[]` ; signaux, jamais refus.
+- **C-4b-15** (84-4b, développement) — Libellés des totaux de l'écart : impôt dû 399, préalable 479, montant à payer 500
+  (510 « avoir » quand le montant courant est négatif), et le montant arrondi sous le même libellé suivi de « (arrondi) ».
+  Alternative : un libellé fixe par total ; écartée (un avoir se nomme avoir). Réversible.
+- **C-4b-16** (84-4b, développement) — Refus `already_reopened` : le dialogue se ferme et le message du serveur s'affiche
+  dans le panneau (tableau de l'AC-10), la période relue « Rouverte » ; l'étape 7 de l'AC-20 (« message dans le
+  dialogue ») suit le tableau. Les refus qui gardent le dialogue ouvert : `not_filed`, `superseded` (avec « Ouvrir la
+  version déposée ») et toute raison inconnue. Réversible.
+- **C-4b-17** (84-4b, développement) — Les notices sont rendues par un composant commun `VatReturnNotices.svelte`
+  (phrase, `declaredDelta`, lien), employé aussi par l'étape « après le dépôt » de `VatReturnFileDialog` (DRY ; ses
+  `data-testid` gardés). Le verrou envoyé à la réouverture est relu par `GET /{id}` à l'ouverture du dialogue.
+- **C-4b-18** (84-4b, développement) — La vue d'une version passée est rendue par la section (`VatFilingSection`), qui
+  réemploie `VatReturnFiledView` et `VatReturnDelta` sans composant parallèle ; l'historique se lit lui-même
+  (`listVatReturnsOfPeriod`) et se relit à chaque relecture de la section. `/vat?returnId=<id>` seul est résolu par
+  `VatFormScreen` (lecture de la version, année et période écrites sans entrée d'historique).
 
 **84-5 — concordance annuelle** (`84-5-concordance-annuelle.md`)
 

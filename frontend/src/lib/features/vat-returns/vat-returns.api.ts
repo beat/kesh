@@ -15,6 +15,7 @@ import {
 	type VatXmlReport,
 } from '$lib/features/vat-form/vat-xml.api';
 import type {
+	ReopenVatReturnRequest,
 	VatAnnualCreated,
 	VatAnnualReconciliation,
 	VatReturnDetail,
@@ -71,6 +72,35 @@ export function getAnnualReconciliation(year: number): Promise<VatAnnualReconcil
 /** Story 84-5 (AC-11) — prépare le brouillon de la concordance annuelle (arrondi = réglage de l'année). */
 export function createAnnualReconciliation(year: number): Promise<VatAnnualCreated> {
 	return apiClient.post<VatAnnualCreated>(BASE, { year, period: 0, kind: 'annual' }, { retry: false });
+}
+
+/**
+ * Story 84-4b (AC-12) — les versions d'une période (`?year=&period=`, 84-4a AC-16), dans l'ordre
+ * servi (révision croissante).
+ */
+export function listVatReturnsOfPeriod(year: number, period: number): Promise<VatReturnsOfYear> {
+	return apiClient.get<VatReturnsOfYear>(`${BASE}?year=${year}&period=${period}`);
+}
+
+/**
+ * Story 84-4b (AC-3) — rouvre la dernière version déposée d'une période (Administrateur). Corps
+ * `{ version, motif }` : `version` est le verrou optimiste (jamais `revision`, C-0-4), le motif
+ * part **trimé**. Réponse : le détail et ses `notices`.
+ */
+export function reopenVatReturn(id: number, req: ReopenVatReturnRequest): Promise<VatReturnDetail> {
+	return apiClient.post<VatReturnDetail>(
+		`${BASE}/${id}/reopen`,
+		{ version: req.version, motif: req.motif.trim() },
+		{ retry: false },
+	);
+}
+
+/**
+ * Story 84-4b (AC-6) — le brouillon rectificatif d'une version rouverte (`201` : détail, `delta`,
+ * `notices`).
+ */
+export function createVatReturnCorrection(id: number, version: number): Promise<VatReturnDetail> {
+	return apiClient.post<VatReturnDetail>(`${BASE}/${id}/corrections`, { version }, { retry: false });
 }
 
 /** Supprime un brouillon (`204`). */

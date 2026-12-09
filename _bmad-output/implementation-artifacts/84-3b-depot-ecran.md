@@ -1,6 +1,6 @@
 # Story 84-3b — Le dépôt, l'écran
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 680a8a9b3 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés). L'écran du décompte (83-2b) et la route XML (83-5b)
