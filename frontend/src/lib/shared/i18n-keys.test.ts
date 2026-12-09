@@ -1650,7 +1650,14 @@ const ATTENDU = {
 	// Revue de code P1 de 84-3b : **5021** (+2 : `vat-returns-stale-reason-other`,
 	// `vat-returns-prepare-form-error`), relevé par la garde (« expected 5021 to be 5019 »).
 	// Story 84-4a : aucun site frontend neuf ; fusion de 84-3b dans l'epic relevée par la garde.
-	sitesTotal: 5021,
+	// Story 84-4b (AC-17, 2026-12-09) : **5021 → 5087** — les sites `vat-returns-*` du dialogue de
+	// réouverture, de l'écart, de l'historique, des notices et de la vue d'une version,
+	// `journal-entries-freeze-vat-return-*` de la fiche d'écriture. Relevé par la garde
+	// (« expected 5087 to be 5021 »), sur la branche de la story ; aucun site de gabarit neuf.
+	// Revue de code P1 de 84-4b : **5090** (+3 : `vat-returns-reopen-description`,
+	// `vat-returns-delta-sign-change`, `vat-returns-stale-later-correction`), relevé par la garde
+	// (« expected 5090 to be 5087 »).
+	sitesTotal: 5090,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1842,7 +1849,14 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'no-default', 'not-assessed', 'default-not-valid', 'received-mode', 'net-rate-vat-line',
 		'vat-line-to-pair', 'entry-partly-coded'
 	],
-	'vat-recoding-remedy-': ['fiscal-year-closed', 'later-fiscal-year-closed', 'account-frozen-full'],
+	// Story 84-4b (AC-15) : + les deux gels d'un décompte de TVA déposé.
+	'vat-recoding-remedy-': [
+		'fiscal-year-closed',
+		'later-fiscal-year-closed',
+		'account-frozen-full',
+		'vat-return-frozen',
+		'vat-period-filed'
+	],
 	// Story 82-4b (AC-6) — `lib/features/vat-recoding/vat-pairing.ts`, table close des sept raisons
 	// « à rattacher » propres à l'appariement (les deux partagées délèguent à `vat-recoding-reason-`).
 	'vat-recoding-pairing-reason-': [

@@ -33,7 +33,7 @@
 	} from '$lib/features/vat-form/vat-form-labels';
 	import VatBooksLockProposal from './VatBooksLockProposal.svelte';
 	import { fileVatReturn } from './vat-returns.api';
-	import { vatReturnNoticeLabel } from './vat-returns-labels';
+	import VatReturnNotices from './VatReturnNotices.svelte';
 	import type { VatReturnDetail, VatReturnFiled, VatReturnStaleDetails } from './vat-returns.types';
 
 	interface Props {
@@ -281,10 +281,18 @@
 						{/if}
 					{/if}
 					<p data-testid="vat-returns-stale-later">
-						{i18nMsg(
-							'vat-returns-stale-later',
-							'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
-						)}
+						{#if vatReturn.kind === 'correction'}
+							<!-- Story 84-4b, revue de code P1 (L5) : un rectificatif se corrige par un autre. -->
+							{i18nMsg(
+								'vat-returns-stale-later-correction',
+								'Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.',
+							)}
+						{:else}
+							{i18nMsg(
+								'vat-returns-stale-later',
+								'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
+							)}
+						{/if}
 					</p>
 					{@render avertissementRectificatif()}
 					<label class="flex items-start gap-2">
@@ -314,11 +322,13 @@
 				{#if result.staleAcknowledged}
 					{@render avertissementRectificatif()}
 				{/if}
-				{#each result.notices as n, i (`${n.code}-${i}`)}
-					<p class="rounded border p-3" role="status" data-code={n.code} data-testid="vat-returns-file-notice">
-						{vatReturnNoticeLabel(n)}
-					</p>
-				{/each}
+				<!-- Story 84-4b (AC-5) : phrases, ce que la concordance a déclaré et liens d'action, par le composant commun. -->
+				<VatReturnNotices
+					notices={result.notices}
+					testId="vat-returns-file-notices"
+					itemTestId="vat-returns-file-notice"
+					statusPerItem
+				/>
 				{#if result.booksLock.canAdvance}
 					<VatBooksLockProposal booksLock={result.booksLock} onDone={fermerApres} />
 				{/if}

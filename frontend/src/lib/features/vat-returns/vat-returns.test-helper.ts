@@ -11,7 +11,9 @@ import type {
 	VatFilingFormState,
 	VatFilingPeriod,
 	VatPeriodFiling,
+	VatReturnDelta,
 	VatReturnDetail,
+	VatReturnSummary,
 	VatReturnsOfYear,
 } from './vat-returns.types';
 
@@ -112,6 +114,76 @@ export function depose(p: Partial<VatReturnDetail> = {}): VatReturnDetail {
 		xmlSha256: 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
 		version: 1,
 		...p,
+	});
+}
+
+/** Story 84-4b — une entrée de `returns[]` (version 8, initiale, déposée, T2 2025). */
+export function resume(p: Partial<VatReturnSummary> = {}): VatReturnSummary {
+	return {
+		id: 8,
+		period: 2,
+		kind: 'initial',
+		revision: 1,
+		status: 'filed',
+		computedAmountDue: '338.89',
+		amountDue: null,
+		filedAt: '2025-07-10T09:30:00',
+		createdAt: '2025-07-03T08:15:00',
+		version: 1,
+		filedBy: 1,
+		filedByLabel: 'admin',
+		supersedesId: null,
+		supersededById: null,
+		reopenedAt: null,
+		reopenedBy: null,
+		reopenedByLabel: null,
+		reopenReason: null,
+		...p,
+	};
+}
+
+/** Un total du delta. */
+function total(previous: string, current: string, delta: string) {
+	return { previous, current, delta };
+}
+
+/** Story 84-4b — un `delta` servi (v1 → v2), un écart non nul au chiffre 200 et aux totaux. */
+export function deltaServi(p: Partial<VatReturnDelta> = {}): VatReturnDelta {
+	return {
+		supersededId: 8,
+		revision: 2,
+		previousRevision: 1,
+		figures: [
+			{ box: 200, previous: '4321.00', current: '4821.00', delta: '500.00' },
+			{ box: 400, previous: '11.11', current: '11.11', delta: '0.00' },
+		],
+		suppliesPerRate: [],
+		acquisitions: [],
+		totals: {
+			taxDue: total('350.00', '390.50', '40.50'),
+			inputTax: total('11.11', '11.11', '0.00'),
+			payable: total('338.89', '379.39', '40.50'),
+			payableRounded: total('338.89', '379.39', '40.50'),
+			acquisitionBase: total('0.00', '0.00', '0.00'),
+			acquisitionTax: total('0.00', '0.00', '0.00'),
+		},
+		...p,
+	};
+}
+
+/** Story 84-4b — un delta entièrement nul (rectificatif préparé sans correction). */
+export function deltaNul(): VatReturnDelta {
+	const zero = (v: string) => total(v, v, '0.00');
+	return deltaServi({
+		figures: [{ box: 200, previous: '4321.00', current: '4321.00', delta: '0.00' }],
+		totals: {
+			taxDue: zero('350.00'),
+			inputTax: zero('11.11'),
+			payable: zero('338.89'),
+			payableRounded: zero('338.89'),
+			acquisitionBase: zero('0.00'),
+			acquisitionTax: zero('0.00'),
+		},
 	});
 }
 

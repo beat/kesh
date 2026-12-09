@@ -59,6 +59,17 @@ export interface VatReturnSummary {
 	filedAt: string | null;
 	createdAt: string;
 	version: number;
+	// Story 84-4b (84-4a AC-16) — l'historique d'une période : champs livrés par 84-4a.
+	filedBy?: number | null;
+	/** Libellé de l'auteur du dépôt, rendu par le serveur ; `null` s'il a disparu (C-4b-10). */
+	filedByLabel?: string | null;
+	supersedesId?: number | null;
+	/** La version déposée qui remplace celle-ci, `null` sinon. */
+	supersededById?: number | null;
+	reopenedAt?: string | null;
+	reopenedBy?: number | null;
+	reopenedByLabel?: string | null;
+	reopenReason?: string | null;
 }
 
 /** `GET /api/v1/vat-returns?year=` (`DepotsDeLAnnee`). */
@@ -102,12 +113,74 @@ export interface VatReturnDetail {
 	reopenReason: string | null;
 	version: number;
 	createdAt: string;
+	/** Story 84-4b (84-4a AC-11) — l'écart d'un rectificatif ; `null` (ou absent) sinon. */
+	delta?: VatReturnDelta | null;
+	/** Story 84-4b — les notices de la réponse d'un geste (réouverture, rectificatif) ; absentes à la lecture. */
+	notices?: VatReturnNotice[];
+}
+
+/** Un chiffre des deux instantanés (`DeltaDuChiffre`, 84-4a AC-11) ; montants en chaînes. */
+export interface VatReturnDeltaFigure {
+	box: number;
+	previous: string;
+	current: string;
+	delta: string;
+}
+
+/** Une ligne par taux des deux instantanés (`DeltaParTaux`). */
+export interface VatReturnDeltaRate {
+	box: number;
+	category: string;
+	rate: string;
+	previousBase: string;
+	currentBase: string;
+	deltaBase: string;
+	previousTax: string;
+	currentTax: string;
+	deltaTax: string;
+}
+
+/** Un total des deux instantanés (`DeltaDuTotal`). */
+export interface VatReturnDeltaTotal {
+	previous: string;
+	current: string;
+	delta: string;
+}
+
+/**
+ * Le delta d'un rectificatif contre la version qu'il remplace (`DeltaDuDepot`, 84-4a AC-11).
+ * **Aucun `amountDue`** (C-0-9, C-0-11, C-4b-12) ; l'écran n'en calcule rien (C-4b-3).
+ */
+export interface VatReturnDelta {
+	/** La version comparée (= `supersedesId` du détail). */
+	supersededId: number;
+	revision: number;
+	previousRevision: number;
+	figures: VatReturnDeltaFigure[];
+	suppliesPerRate: VatReturnDeltaRate[];
+	acquisitions: VatReturnDeltaRate[];
+	totals: {
+		taxDue: VatReturnDeltaTotal;
+		inputTax: VatReturnDeltaTotal;
+		payable: VatReturnDeltaTotal;
+		payableRounded: VatReturnDeltaTotal;
+		acquisitionBase: VatReturnDeltaTotal;
+		acquisitionTax: VatReturnDeltaTotal;
+	};
+}
+
+/** Corps de `POST /api/v1/vat-returns/{id}/reopen` : `version` est le verrou optimiste (C-0-4). */
+export interface ReopenVatReturnRequest {
+	version: number;
+	motif: string;
 }
 
 /** Une notice de la réponse d'un dépôt (`[{ code, params }]`, 84-4a, 84-5). */
 export interface VatReturnNotice {
 	code: string;
 	params: Record<string, unknown>;
+	/** Texte traduit par le serveur (C-4a-17) ; l'écran garde ses phrases (C-4b-8). */
+	message?: string;
 }
 
 /** La proposition du verrou de période (`booksLock` de la réponse du dépôt). */
