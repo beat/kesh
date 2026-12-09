@@ -258,7 +258,7 @@ accounts-freeze-description = Lines of this account dated up to the bound can no
 accounts-freeze-full-label = Full freeze until
 accounts-freeze-full-help = No line of this account dated up to this date can be created, changed or deleted.
 accounts-freeze-amounts-label = Amounts freeze until
-accounts-freeze-amounts-help = Up to this date, amounts, accounts and dates are frozen; the description, the analytical account, the matching and the supporting documents remain editable.
+accounts-freeze-amounts-help = Up to this date, amounts, accounts and dates are frozen; the description, the VAT code, the analytical account, the matching and the supporting documents remain editable.
 accounts-freeze-current-none = This account is not frozen.
 accounts-freeze-current-full = Current full freeze: until { $date }
 accounts-freeze-current-amounts = Current amounts freeze: until { $date }
@@ -564,7 +564,7 @@ journal-entries-modify-blocked-lettered = This entry is matched: unmatch it firs
 journal-entries-period-locked = Entries are locked through { $lockedThrough }; this one is dated { $attempted }.
 # Story 88-1b — the ACCOUNT_FROZEN refusal, by freeze level.
 journal-entries-account-frozen-full = Account { $accountNumber } is frozen through { $frozenThrough }: no entry dated { $attempted } that touches it can be created, changed or deleted.
-journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: an entry dated { $attempted } cannot be created or deleted on it, nor change its date, account or amounts; only its journal, description and analytical accounts can still be changed.
+journal-entries-account-frozen-amounts = The amounts of account { $accountNumber } are frozen through { $frozenThrough }: an entry dated { $attempted } cannot be created or deleted on it, nor change its date, account or amounts; only its journal, description, VAT codes and analytical accounts can still be changed.
 # Story 88-2 — the strictest wins: the cause of a freeze on the entry page, what remains allowed.
 journal-entries-modify-blocked-account-frozen-full = Account { $account } of this entry is fully frozen: the entry stays fixed. Correct it with a reversal, or ask an administrator to lift the freeze.
 journal-entries-freeze-fiscal-year-closed = Fiscal year { $name } is closed.
@@ -576,7 +576,7 @@ journal-entries-freeze-account-amounts = The amounts of account { $account } are
 journal-entries-freeze-remaining-attributes = Only the journal, the description, the VAT code and the analytical accounts can still be changed: nothing is deleted or moved here.
 journal-entries-freeze-remaining-read-only = The entry is read-only.
 journal-entries-freeze-others = Also:
-journal-entries-form-amounts-frozen = The amounts of this entry are frozen: the date, the accounts, the amounts and the lines cannot be changed; the journal, the description and the analytical accounts can still be changed.
+journal-entries-form-amounts-frozen = The amounts of this entry are frozen: the date, the accounts, the amounts and the lines cannot be changed; the journal, the description, the VAT code and the analytical accounts can still be changed.
 settings-books-lock-title = Period lock
 settings-books-lock-none = No lock: any date within an open fiscal year is accepted.
 settings-books-lock-current = Books locked through { $date } inclusive.

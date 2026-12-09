@@ -202,8 +202,8 @@
 	 * Story 88-2 (AC-8) — écriture sous **gel des montants** (ou tout gel qui
 	 * refuse les montants sans fermer la modification) : la date, les comptes,
 	 * les montants, la partie en devise et l'ajout, le retrait ou l'ordre des
-	 * lignes sont figés, avec l'explication ; le journal, le libellé et les
-	 * comptes analytiques restent modifiables. Le serveur reste juge (`409
+	 * lignes sont figés, avec l'explication ; le journal, le libellé, le code
+	 * TVA et les comptes analytiques restent modifiables. Le serveur reste juge (`409
 	 * ACCOUNT_FROZEN`).
 	 */
 	const amountsFrozen = $derived(
@@ -1327,7 +1327,7 @@
 		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
 			{i18nMsg(
 				'journal-entries-form-amounts-frozen',
-				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé et les comptes analytiques restent modifiables.'
+				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé, le code TVA et les comptes analytiques restent modifiables.'
 			)}
 		</p>
 	{/if}

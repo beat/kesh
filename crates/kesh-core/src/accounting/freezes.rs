@@ -8,7 +8,8 @@
 //!   modification, ni suppression, ni geste sur ses attributs ;
 //! - **gel des montants** jusqu'à `amounts_through` : création, suppression et
 //!   toute modification du montant, du compte ou de la date refusées ; les
-//!   **attributs** (journal, libellé, comptes analytiques) restent modifiables.
+//!   **attributs** (journal, libellé, codes TVA, comptes analytiques) restent
+//!   modifiables.
 //!
 //! ⛔ **Le gel se juge au niveau de l'écriture**, non de la ligne : la
 //! modification d'une écriture remplace toutes ses lignes, un gel tenu par
@@ -550,7 +551,10 @@ pub struct LineAmounts<'a> {
 /// Classe la modification d'une écriture : `OtherAttributes` si la date, le
 /// nombre de lignes et, ligne à ligne **dans l'ordre**, le compte, le débit, le
 /// crédit et la partie en devise sont identiques ; sinon `Amounts` (Story 88-2 :
-/// un [`Gesture`] ; `VatAttributes` s'y ajoutera à l'intégration de TVA-1.4).
+/// un [`Gesture`]). Un `PUT` qui ne change que les codes TVA est classé
+/// `OtherAttributes`, non `VatAttributes` : sans effet sous les gels actifs, où les
+/// deux gestes ont le même verdict ; à distinguer quand le gel « décompte déposé »
+/// recevra ses faits (Epic 84).
 ///
 /// ⚠️ **Choix conservateur** : des lignes identiques dans un autre ordre
 /// comptent comme `Amounts` — l'ordre fait partie de l'écriture telle

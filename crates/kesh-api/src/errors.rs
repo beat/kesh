@@ -2710,7 +2710,7 @@ fn account_frozen_message(
         FreezeLevel::Amounts => t_args(
             "journal-entries-account-frozen-amounts",
             &format!(
-                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables."
+                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé, ses codes TVA et ses comptes analytiques restent modifiables."
             ),
             &args,
         ),
@@ -9774,7 +9774,7 @@ mod tests {
             ),
             (
                 FreezeLevel::Amounts,
-                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.",
+                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé, ses codes TVA et ses comptes analytiques restent modifiables.",
                 "amounts",
             ),
         ] {

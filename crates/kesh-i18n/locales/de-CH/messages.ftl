@@ -258,7 +258,7 @@ accounts-freeze-description = Die Zeilen dieses Kontos bis zur Grenze können ni
 accounts-freeze-full-label = Vollständige Sperre bis
 accounts-freeze-full-help = Keine Zeile dieses Kontos bis zu diesem Datum kann erstellt, geändert oder gelöscht werden.
 accounts-freeze-amounts-label = Sperre der Beträge bis
-accounts-freeze-amounts-help = Bis zu diesem Datum sind Beträge, Konten und Daten gesperrt; Text, analytisches Konto, Ausgleich und Belege bleiben änderbar.
+accounts-freeze-amounts-help = Bis zu diesem Datum sind Beträge, Konten und Daten gesperrt; Text, MWST-Code, analytisches Konto, Ausgleich und Belege bleiben änderbar.
 accounts-freeze-current-none = Dieses Konto ist nicht gesperrt.
 accounts-freeze-current-full = Aktuelle vollständige Sperre: bis { $date }
 accounts-freeze-current-amounts = Aktuelle Sperre der Beträge: bis { $date }
@@ -564,7 +564,7 @@ journal-entries-modify-blocked-lettered = Diese Buchung ist ausgeglichen: Heben 
 journal-entries-period-locked = Die Buchungen sind bis zum { $lockedThrough } gesperrt; diese ist auf den { $attempted } datiert.
 # Story 88-1b — le refus ACCOUNT_FROZEN, par niveau de gel.
 journal-entries-account-frozen-full = Das Konto { $accountNumber } ist bis zum { $frozenThrough } gesperrt: Keine Buchung vom { $attempted }, die es betrifft, kann erstellt, geändert oder gelöscht werden.
-journal-entries-account-frozen-amounts = Die Beträge des Kontos { $accountNumber } sind bis zum { $frozenThrough } gesperrt: Eine Buchung vom { $attempted } kann darauf weder erstellt noch gelöscht werden, und Datum, Konto und Beträge bleiben unverändert; nur Journal, Text und analytische Konten bleiben änderbar.
+journal-entries-account-frozen-amounts = Die Beträge des Kontos { $accountNumber } sind bis zum { $frozenThrough } gesperrt: Eine Buchung vom { $attempted } kann darauf weder erstellt noch gelöscht werden, und Datum, Konto und Beträge bleiben unverändert; nur Journal, Text, MWST-Codes und analytische Konten bleiben änderbar.
 # Story 88-2 — die strengste Sperre gilt: der Grund einer Sperre auf der Buchungsseite, was erlaubt bleibt.
 journal-entries-modify-blocked-account-frozen-full = Das Konto { $account } dieser Buchung ist vollständig gesperrt: Sie bleibt fixiert. Korrigieren Sie sie durch eine Stornobuchung, oder bitten Sie einen Administrator, die Sperre aufzuheben.
 journal-entries-freeze-fiscal-year-closed = Das Geschäftsjahr { $name } ist abgeschlossen.
@@ -576,7 +576,7 @@ journal-entries-freeze-account-amounts = Die Beträge des Kontos { $account } si
 journal-entries-freeze-remaining-attributes = Nur Journal, Text, MWST-Code und analytische Konten bleiben änderbar: Hier wird nichts gelöscht oder verschoben.
 journal-entries-freeze-remaining-read-only = Die Buchung ist schreibgeschützt.
 journal-entries-freeze-others = Ausserdem:
-journal-entries-form-amounts-frozen = Die Beträge dieser Buchung sind gesperrt: Datum, Konten, Beträge und Zeilen sind nicht änderbar; Journal, Text und analytische Konten bleiben änderbar.
+journal-entries-form-amounts-frozen = Die Beträge dieser Buchung sind gesperrt: Datum, Konten, Beträge und Zeilen sind nicht änderbar; Journal, Text, MWST-Code und analytische Konten bleiben änderbar.
 settings-books-lock-title = Periodensperre
 settings-books-lock-none = Keine Sperre: Alle Daten eines offenen Geschäftsjahres werden akzeptiert.
 settings-books-lock-current = Bücher gesperrt bis und mit { $date }.
