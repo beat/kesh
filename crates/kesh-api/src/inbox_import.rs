@@ -895,11 +895,12 @@ fn ext_of(name: &str) -> Option<String> {
 }
 
 /// Magic bytes cohérents avec l'extension déclarée (AC3 step 4) : la règle
-/// partagée `document_storage::detect_content_kind` (Story 84-6a, AC-12 a).
+/// partagée `document_storage::detect_signature` (Story 84-6a, AC-12 a) — les
+/// seules signatures : l'import n'admet pas de XML, il ne le lit pas.
 fn magic_matches(ext: &str, bytes: &[u8]) -> bool {
-    use crate::document_storage::{ContentKind, detect_content_kind};
+    use crate::document_storage::{ContentKind, detect_signature};
     matches!(
-        (ext, detect_content_kind(bytes)),
+        (ext, detect_signature(bytes)),
         ("pdf", ContentKind::Pdf) | ("png", ContentKind::Png) | ("jpg" | "jpeg", ContentKind::Jpeg)
     )
 }

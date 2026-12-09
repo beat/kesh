@@ -146,6 +146,12 @@ async fn lire_le_formulaire(mut multipart: Multipart) -> Result<Formulaire, AppE
                 fichier = Some((nom_d_origine, octets));
             }
             autre => {
+                // Revue P1, L6 : un champ sans nom se dit tel.
+                let autre = if autre.is_empty() {
+                    "(sans nom)"
+                } else {
+                    autre
+                };
                 return Err(AppError::Validation(format!(
                     "{autre} : champ inconnu (attendus : kind, file)"
                 )));

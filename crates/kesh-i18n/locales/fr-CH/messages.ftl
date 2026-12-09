@@ -6232,7 +6232,7 @@ vat-returns-delta-sign-change = { $previous } → { $current }
 vat-returns-stale-later-correction = Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.
 # Story 84-6a — les pièces du dépôt (refus de l'API, avertissements, audit)
 error-vat-return-not-filed = Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.
-error-vat-document-too-large = La pièce dépasse la taille maximale de 10 Mio.
+error-vat-document-too-large = La pièce dépasse la taille maximale de { $maxMib } Mio.
 error-vat-document-invalid-type = Le contenu de la pièce ne correspond pas à son genre : le XML envoyé doit être un XML bien formé, le PDF du portail un PDF, une autre pièce un PDF, une image PNG ou JPEG, ou un XML bien formé.
 error-vat-return-document-not-found = Cette pièce n’existe pas pour ce décompte.
 error-vat-return-document-gone = Le fichier de cette pièce est absent ou altéré dans le dossier des documents : restaurez la sauvegarde complète.

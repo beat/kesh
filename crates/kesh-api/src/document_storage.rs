@@ -128,14 +128,22 @@ const BOM_UTF8: &[u8] = &[0xEF, 0xBB, 0xBF];
 /// Le type d'un contenu, reconnu à ses octets de tête (PDF, PNG, JPEG), puis,
 /// à défaut, par la lecture complète d'un XML bien formé.
 pub fn detect_content_kind(bytes: &[u8]) -> ContentKind {
+    match detect_signature(bytes) {
+        ContentKind::Unknown if xml_bien_forme(bytes) => ContentKind::Xml,
+        autre => autre,
+    }
+}
+
+/// Le type d'un contenu reconnu à ses **seuls octets de tête** (PDF, PNG,
+/// JPEG), sans lire le contenu en XML : la règle de l'import de la boîte de
+/// réception, qui n'admet que ces trois types (revue P1, L4).
+pub fn detect_signature(bytes: &[u8]) -> ContentKind {
     if bytes.starts_with(SIGNATURE_PDF) {
         ContentKind::Pdf
     } else if bytes.starts_with(SIGNATURE_PNG) {
         ContentKind::Png
     } else if bytes.starts_with(SIGNATURE_JPEG) {
         ContentKind::Jpeg
-    } else if xml_bien_forme(bytes) {
-        ContentKind::Xml
     } else {
         ContentKind::Unknown
     }
@@ -147,7 +155,7 @@ pub fn detect_content_kind(bytes: &[u8]) -> ContentKind {
 /// - lu jusqu'à la fin par `quick-xml`, la vérification des balises fermantes
 ///   posée explicitement (`check_end_names`), aucune balise fermante orpheline ;
 /// - **un seul** élément racine, aucun texte ni CDATA hors de lui, une
-///   déclaration XML seulement en tête ;
+///   déclaration XML seulement en tête (aucun blanc avant elle) ;
 /// - **aucune déclaration `DOCTYPE`** (ferme aussi les bombes d'entités) ;
 /// - toute erreur d'échappement ou entité non définie compte comme mal formé :
 ///   `quick-xml` rend textes et valeurs d'attribut bruts et ne signale une
@@ -232,13 +240,11 @@ pub fn xml_bien_forme(bytes: &[u8]) -> bool {
             }
             Event::Text(t) => {
                 let brut = t.into_inner();
-                if profondeur == 0 {
-                    if !brut.trim().is_empty() {
-                        return false;
-                    }
-                    // Des blancs hors de la racine : permis, sans compter
-                    // comme contenu (la déclaration peut encore suivre).
-                    continue;
+                // Des blancs hors de la racine sont permis ; ils comptent comme
+                // contenu : une déclaration XML qui les suit est refusée (XML
+                // 1.0 § 2.8, `XMLDecl` en tête du document ; revue P1, L1).
+                if profondeur == 0 && !brut.trim().is_empty() {
+                    return false;
                 }
                 if quick_xml::escape::unescape(&brut).is_err() {
                     return false;
@@ -704,6 +710,9 @@ mod tests {
             ContentKind::Jpeg
         );
         assert_eq!(detect_content_kind(b"<a>texte</a>"), ContentKind::Xml);
+        // Revue P1, L4 : les signatures seules ne lisent pas le XML.
+        assert_eq!(detect_signature(b"<a>texte</a>"), ContentKind::Unknown);
+        assert_eq!(detect_signature(b"%PDF-1.7"), ContentKind::Pdf);
         assert_eq!(detect_content_kind(b"texte brut"), ContentKind::Unknown);
         assert_eq!(detect_content_kind(b""), ContentKind::Unknown);
         assert_eq!(ContentKind::Jpeg.ext(), Some("jpg"));
@@ -746,6 +755,8 @@ mod tests {
             b"texte<r/>",
             b"<r>\xFF</r>",
             b"<r/><?xml version=\"1.0\"?>",
+            // Revue P1, L1 : un blanc avant la déclaration.
+            b"\n<?xml version=\"1.0\"?><r/>",
             b"",
         ] {
             assert!(!xml_bien_forme(xml), "{}", String::from_utf8_lossy(xml));

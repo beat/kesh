@@ -6135,7 +6135,7 @@ vat-returns-delta-sign-change = { $previous } → { $current }
 vat-returns-stale-later-correction = Gli scarti si correggeranno con un nuovo correttivo del periodo, dopo questo deposito.
 # Story 84-6a — i documenti del deposito (rifiuti dell'API, avvertenze, audit)
 error-vat-return-not-filed = Un documento si allega solo a un rendiconto depositato, mai a una bozza.
-error-vat-document-too-large = Il documento supera la dimensione massima di 10 MiB.
+error-vat-document-too-large = Il documento supera la dimensione massima di { $maxMib } MiB.
 error-vat-document-invalid-type = Il contenuto del documento non corrisponde al suo genere: l'XML inviato deve essere un XML ben formato, il PDF del portale un PDF, un altro documento un PDF, un'immagine PNG o JPEG, o un XML ben formato.
 error-vat-return-document-not-found = Questo documento non esiste per questo rendiconto.
 error-vat-return-document-gone = Il file di questo documento manca nella cartella dei documenti o è stato alterato: ripristinate il backup completo.

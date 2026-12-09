@@ -6134,7 +6134,7 @@ vat-returns-delta-sign-change = { $previous } → { $current }
 vat-returns-stale-later-correction = Die Abweichungen werden nach dieser Einreichung durch eine neue Korrekturabrechnung der Periode korrigiert.
 # Story 84-6a — die Belege der Einreichung (API-Ablehnungen, Warnungen, Protokoll)
 error-vat-return-not-filed = Ein Beleg wird nur einer eingereichten Abrechnung beigefügt, nie einem Entwurf.
-error-vat-document-too-large = Der Beleg überschreitet die Höchstgrösse von 10 MiB.
+error-vat-document-too-large = Der Beleg überschreitet die Höchstgrösse von { $maxMib } MiB.
 error-vat-document-invalid-type = Der Inhalt des Belegs entspricht nicht seiner Art: Das gesendete XML muss ein wohlgeformtes XML sein, das PDF des Portals ein PDF, ein anderer Beleg ein PDF, ein PNG- oder JPEG-Bild oder ein wohlgeformtes XML.
 error-vat-return-document-not-found = Dieser Beleg existiert für diese Abrechnung nicht.
 error-vat-return-document-gone = Die Datei dieses Belegs fehlt im Dokumentenordner oder wurde verändert: Stellen Sie die vollständige Sicherung wieder her.

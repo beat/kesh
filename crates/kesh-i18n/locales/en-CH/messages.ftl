@@ -6140,7 +6140,7 @@ vat-returns-delta-sign-change = { $previous } → { $current }
 vat-returns-stale-later-correction = The differences will be corrected by a new corrective return of the period, after this filing.
 # Story 84-6a — the filing documents (API refusals, warnings, audit)
 error-vat-return-not-filed = A document is attached only to a filed return, never to a draft.
-error-vat-document-too-large = The document exceeds the maximum size of 10 MiB.
+error-vat-document-too-large = The document exceeds the maximum size of { $maxMib } MiB.
 error-vat-document-invalid-type = The document's content does not match its kind: the sent XML must be well-formed XML, the portal PDF a PDF, another document a PDF, a PNG or JPEG image, or well-formed XML.
 error-vat-return-document-not-found = This document does not exist for this return.
 error-vat-return-document-gone = This document's file is missing from the documents folder or has been altered: restore the full backup.

@@ -1900,7 +1900,10 @@ pub async fn pieces_du_depot(
 }
 
 /// Une pièce **déjà lue** dans la transaction d'écriture (`POST …/documents`),
-/// rendue après le commit ; seul le nom de son auteur se lit encore.
+/// rendue après le commit ; seul le nom de son auteur se lit encore. Une
+/// erreur de cette lecture ne fait pas annoncer en échec une pièce enregistrée
+/// (revue P1, L2) : le nom vaut alors `null`, et l'erreur va au journal du
+/// serveur.
 pub async fn piece_de_l_enregistrement(
     acces: &ContexteAcces,
     lecture: &Lecture,
@@ -1908,7 +1911,16 @@ pub async fn piece_de_l_enregistrement(
     xml_sha256: Option<&str>,
 ) -> Result<PieceDuDepot, AppError> {
     acces.exiger(EXIGENCE_LIRE_DEPOT)?;
-    let nom = libelle(lecture, acces.company_id(), Some(r.uploaded_by)).await?;
+    let nom = match libelle(lecture, acces.company_id(), Some(r.uploaded_by)).await {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!(
+                document_id = r.id,
+                "pièce de décompte enregistrée ; nom de l'auteur illisible : {e}"
+            );
+            None
+        }
+    };
     Ok(piece_publique(r, xml_sha256, nom))
 }
 

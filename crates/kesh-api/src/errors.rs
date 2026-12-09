@@ -5445,15 +5445,20 @@ impl IntoResponse for AppError {
                 ),
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
             ),
-            AppError::VatDocumentTooLarge { max_bytes } => coded_response(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "VAT_DOCUMENT_TOO_LARGE",
-                t(
-                    "error-vat-document-too-large",
-                    "La pièce dépasse la taille maximale de 10 Mio.",
-                ),
-                serde_json::json!({ "maxBytes": max_bytes }),
-            ),
+            AppError::VatDocumentTooLarge { max_bytes } => {
+                // La borne vient de la constante, jamais écrite dans le texte
+                // (revue P1, L3) : `{ $maxMib }`.
+                let mib = max_bytes / (1024 * 1024);
+                let fallback = format!("La pièce dépasse la taille maximale de {mib} Mio.");
+                let mut args = FluentArgs::new();
+                args.set("maxMib", mib);
+                coded_response(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "VAT_DOCUMENT_TOO_LARGE",
+                    t_args("error-vat-document-too-large", &fallback, &args),
+                    serde_json::json!({ "maxBytes": max_bytes }),
+                )
+            }
             AppError::VatDocumentInvalidType { kind, detected } => coded_response(
                 StatusCode::BAD_REQUEST,
                 "VAT_DOCUMENT_INVALID_TYPE",

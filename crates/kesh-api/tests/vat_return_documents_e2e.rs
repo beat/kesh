@@ -487,6 +487,12 @@ async fn taille_bornee(pool: MySqlPool) {
     trop.resize(MAX + 1, b' ');
     let (s, b) = poster(&a, id, "other", "gros.pdf", &trop).await;
     assert_eq!((s, code_erreur(&b)), (413, "VAT_DOCUMENT_TOO_LARGE"), "{b}");
+    assert_eq!(b["error"]["details"]["maxBytes"], MAX);
+    // Revue P1, L3 : la borne du message vient de la constante.
+    assert!(
+        b["error"]["message"].as_str().unwrap().contains("10 "),
+        "{b}"
+    );
     assert!(fichiers(a.docs.path()).is_empty());
     assert_eq!(nombre_de_pieces(&pool).await, 0);
     // Bien au-delà de l'enveloppe : la couche `DefaultBodyLimit` refuse aussi.
