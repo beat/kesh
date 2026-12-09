@@ -1,6 +1,6 @@
 # Story 84-4b — Le décompte rectificatif, l'écran
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 680a8a9b3 : Epics
 81, 82, la partie « gels » de l'Epic 88 et quatre stories de l'Epic 83 fusionnées ; fiches 84-1, 84-2, 84-3a, 84-4a,
@@ -469,7 +469,7 @@ inchangé.
 
 ## Tâches
 
-- [ ] **T0 — Étape 0 : recontrôler les Dépendances** au code de la branche (83-2b développée et fusionnée ? 84-3b ?
+- [x] **T0 — Étape 0 : recontrôler les Dépendances** au code de la branche (83-2b développée et fusionnée ? 84-3b ?
       84-4a ? noms livrés : dossier, fichiers, composants, types, clés) et écrire au Change Log, ligne lue citée,
       chaque écart et sa résolution. Si 84-3b ou 84-4a n'est pas fusionnée dans `epic/tva-4-depots` : **arrêt**,
       signalé à l'orchestrateur. À relever en particulier, ligne lue citée : (i) les libellés d'auteur `filedByLabel` et
@@ -484,28 +484,28 @@ inchangé.
       C-4b-13 ; absente : écart signalé, non extraite ici) ; (vii) les codes de notices et leurs `params` livrés par
       84-4a et 84-5 (AC-5 : `ANNUAL_RECONCILIATION_FILED { year, annualReturnId, filedAt, declaredDelta }`), et la regel
       des périodes rouvertes au dépôt de la concordance (C-0-16 ; AC-6, Q-4b-4). (tous AC)
-- [ ] **T1 — Tests d'abord** (rouges sans le code) : `vat-returns-correction.test.ts` (AC-1, AC-8 signe, AC-10,
+- [x] **T1 — Tests d'abord** (rouges sans le code) : `vat-returns-correction.test.ts` (AC-1, AC-8 signe, AC-10,
       AC-16), `vat-returns-labels.test.ts` de 84-3b étendu (AC-5 : les cinq codes de 84-4a, repli, `declaredDelta` vide et non vide ; le code de 84-5 s'y ajoute avec sa story, A7), `VatReturnReopenDialog.test.ts` (AC-2, AC-3, AC-11), `VatReturnDelta.test.ts` (AC-8),
       `VatReturnHistory.test.ts` (AC-12, AC-13), `vat-form-url.test.ts` étendu (AC-14), test de la page `/vat`
       (AC-4 à AC-9, AC-14), `edit-permission-messages.test.ts` (AC-15), `vat-recoding.test.ts` (AC-15), gardes i18n.
-- [ ] **T2 — Fonctions pures et API** : `vat-returns-correction.ts` (`periodCorrectionActions`,
+- [x] **T2 — Fonctions pures et API** : `vat-returns-correction.ts` (`periodCorrectionActions`,
       `correctionRefusalAction`, `formatSignedAmount`) ; `vatReturnNoticeLabel` et `VAT_RETURN_NOTICE_CODES` dans
       `vat-returns-labels.ts` de 84-3b (étendu) ; `vat-returns.api.ts`
       (`reopenVatReturn`, `createVatReturnCorrection`, `listVatReturnsOfPeriod`) ; types (`delta`, `notices`, champs de
       l'historique) dans `vat-returns.types.ts`, miroir exact de 84-4a. (AC-1, AC-3, AC-6, AC-8, AC-10, AC-12)
-- [ ] **T3 — Composants** : `VatReturnReopenDialog.svelte`, `VatReturnDelta.svelte`, `VatReturnHistory.svelte` ;
+- [x] **T3 — Composants** : `VatReturnReopenDialog.svelte`, `VatReturnDelta.svelte`, `VatReturnHistory.svelte` ;
       extension de `VatFilingPanel.svelte` de 84-3b (repère `<!-- 84-4b : rouvrir, historique -->`) et réemploi de
       `VatReturnFiledView.svelte` de 84-3b pour la vue d'une version (AC-6, AC-7, AC-9, AC-13, C-4b-13), sans composant
       parallèle. (AC-2 à AC-13)
-- [ ] **T4 — Adresse** : `returnId=` dans `vat-form-url.ts` (83-2b) et la page `/vat`. (AC-14)
-- [ ] **T5 — Remède** : fiche d'écriture (`vatReturnFreezeOf`, lien, phrase) et `VAT_RECODING_REMEDY_LABELS`. (AC-15)
-- [ ] **T6 — i18n** quatre locales, gardes et `sitesTotal` recompté. (AC-17)
-- [ ] **T7 — E2E et captures** : `vat-return-correction.spec.ts`, douze captures. (AC-19, AC-20)
-- [ ] **T8 — Manuel FR** (`.tex` et PNG, aucun PDF). (AC-18)
-- [ ] **T9 — `docs/api-external.md`** : relu contre ce que l'écran consomme ; aucune modification attendue (un écart
+- [x] **T4 — Adresse** : `returnId=` dans `vat-form-url.ts` (83-2b) et la page `/vat`. (AC-14)
+- [x] **T5 — Remède** : fiche d'écriture (`vatReturnFreezeOf`, lien, phrase) et `VAT_RECODING_REMEDY_LABELS`. (AC-15)
+- [x] **T6 — i18n** quatre locales, gardes et `sitesTotal` recompté. (AC-17)
+- [x] **T7 — E2E et captures** : `vat-return-correction.spec.ts`, douze captures. (AC-19, AC-20)
+- [x] **T8 — Manuel FR** (`.tex` et PNG, aucun PDF). (AC-18)
+- [x] **T9 — `docs/api-external.md`** : relu contre ce que l'écran consomme ; aucune modification attendue (un écart
       est un défaut de 84-4a, signalé, non corrigé ici).
-- [ ] **T10 — Mutations** jouées et consignées (rouge constaté, code rétabli).
-- [ ] **T11 — Gates** au dernier commit de code : `front.sh 4b final` (check, lint-i18n-ownership, test:unit, build) ;
+- [x] **T10 — Mutations** jouées et consignées (rouge constaté, code rétabli).
+- [x] **T11 — Gates** au dernier commit de code : `front.sh 4b final` (check, lint-i18n-ownership, test:unit, build) ;
       E2E partiel (`place.sh 2 … e2e.sh 4b final <port> vat-return-correction.spec.ts` et les specs touchées :
       `journal-entry-freezes.spec.ts`, `vat-recoding.spec.ts`, et, **si elles existent à T0**, la spec de 84-3b
       (`vat-returns.spec.ts`) et celle de 83-2b (`vat-form.spec.ts`) — ni l'une ni l'autre n'existe à la tête
@@ -723,11 +723,130 @@ Un contrôle non classé est un finding de revue.
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), mode non interactif, skill `bmad-dev-story`.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-84/e844b/` : `vitest-rouge.log`, `vitest-rouge2.log` (tests
+rouges), `vitest-vert1..3.log`, `check.log`, `mut1..12.log` (mutations), `i18n.log`, `final.log` (nextest à
+`2b685d0f9`), `final2.log` (nextest à `536164209`), `clippy.log`, `final/` et `final2/` (`front.sh`), `e2e-cible*`
+(itérations de la spec), `e2e-final/` (E2E partiel). Captures : `kesh-gate-logs/epic-tva/epic-84/84-4b/captures/`.
 
 ### Completion Notes List
 
+**Ce qui est livré** (frontend et catalogues ; aucune ligne Rust de production, aucune route, aucune migration) :
+
+- Règles pures `vat-returns-correction.ts` : `periodCorrectionActions(filing, current, role)` (table statut × rôle ×
+  genre, `canWriteVatReturns` pour le Comptable, Rouvrir réservé à l'Administrateur, jamais sur une concordance,
+  `reload` sur une version courante introuvable), `correctionRefusalAction(err)` (tableau de l'AC-10, raison inconnue
+  → `null`), `formatSignedAmount` (sur la chaîne, `+` explicite), `isNonZeroDelta`.
+- Client : `reopenVatReturn` (corps `{ version, motif trimé }`), `createVatReturnCorrection` (`{ version }`),
+  `listVatReturnsOfPeriod` ; types `VatReturnDelta*`, `notices` au détail, champs d'historique de `returns[]`.
+- Libellés : les cinq notices de 84-4a dans `vatReturnNoticeLabel` (`switch` littéral, repli inchangé),
+  `VAT_RETURN_NOTICE_CODES` (cinq codes), `vatReturnNoticeAction` (liens *Verrou de période*, *Exercices
+  comptables*, concordance par `returnId`), `vatReturnNoticeDeclaredDelta` (`declaredDelta`, libellé par
+  `vatFormBoxLabel`, montant suisse).
+- Composants : `VatReturnReopenDialog` (patron `AccountUnfreezeDialog`, motif en scalaires du motif trimé, reset à
+  chaque ouverture seulement), `VatReturnDelta` (delta servi, aucune soustraction), `VatReturnHistory` (lecture
+  propre par période, erreur locale, *Relire*), `VatReturnNotices` (commun au panneau et à l'étape « après le dépôt »
+  de `VatReturnFileDialog`).
+- `VatFilingPanel` (repère de 84-3b) : Rouvrir / phrase du Comptable / Préparer le rectificatif et sa phrase
+  « concordance », notices, conflit relu, issue inconnue et *Relire*, actions des refus ; brouillon rectificatif :
+  rappel de la version remplacée, écart au-dessus des chiffres, `notice` du dialogue de dépôt.
+- `VatFilingSection` : rôle, libellé de période et `returns[]` passés au panneau ; vue d'une version passée
+  (en-tête, réouverture, écart, `VatReturnFiledView` réemployée sans modification, *Retour à la période*) ;
+  historique monté dès qu'une version est déposée, relu après chaque geste ; *Relire* si la liste ne se lit pas.
+- Adresse : `returnId` dans `parseVatFormUrl` / `buildVatFormSearch` (fin de l'ordre canonique, indépendant de
+  `year`) ; `VatFormScreen` résout `/vat?returnId=<id>` seul (année et période écrites sans entrée d'historique ;
+  concordance : l'année seule) et passe `returnId` à la section.
+- Remède : `vatReturnFreezeOf` et `vatReturnFreezeRemedy` (`edit-permission-messages.ts`), lien et phrase sur la fiche
+  d'écriture (même bloc et mêmes rôles que les gels) ; `VAT_RECODING_REMEDY_LABELS` gagne les deux gels de TVA.
+- i18n : bloc `# Story 84-4b` dans les quatre locales (60 clés), `sitesTotal` 5021 → **5087** relevé par la garde,
+  cardinalité `vat-recoding-remedy-` 3 → 5, garde des libellés en dur 232 → **233** (`periodLabel`, écartée) ;
+  exemptions G8/G9 de `kesh-i18n/src/loader.rs` (test) : +10 clés (réouverture d'un décompte, non d'un exercice).
+- Manuel FR : `sec:decompte-tva-corriger` complétée (l'écran : rouvrir, corriger et préparer, l'historique, après
+  la concordance, limites), quatre figures `tva-rectificatif-0{1,4,5,7}-….png` ; une phrase au chapitre des écritures.
+- E2E neuf `vat-return-correction.spec.ts` (un test séquentiel, neuf étapes de l'AC-20), douze captures.
+
+**Gates réellement exécutés** :
+- `cargo fmt --all -- --check` : vert (à `536164209`).
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy.log`, à `536164209`).
+- nextest complète, profil ci, place 1 : à `2b685d0f9` **8667 exécutés, 8664 passés, 3 échecs, 27 ignorés** —
+  les trois gardes de `kesh-i18n` (`les_chemins_cites_aux_catalogues_existent`,
+  `les_prescriptions_de_reouverture_disent_l_ordre`, `…_sont_bornees`) sur mes clés, corrigées par `536164209` ;
+  à `536164209` **8667 exécutés, 8667 passés, 27 ignorés** (`final2.log`). `cargo nextest run -p kesh-i18n` entre
+  les deux : 43/43.
+- `front.sh 4b final` (à `536164209`) : `check` vert (0 erreur), `lint-i18n-ownership` vert, `build` vert,
+  `test:unit` **8364/8366** — deux échecs de `i18n-libelle-en-dur.test.ts` (compte 232 → 233), corrigés par
+  `1fcf9fd98` ; `front.sh 4b final2` (à `1fcf9fd98`) : voir la ligne ajoutée ci-dessous.
+- E2E partiel (place 1, port 3847, à `536164209`) : **6/6 passés** — `vat-return-correction.spec.ts`,
+  `journal-entry-freezes.spec.ts` (2), `vat-recoding.spec.ts`, `vat-returns.spec.ts`, `vat-form.spec.ts`.
+- Vitest ciblé pendant le développement : 113 → 517 → 3326 tests (dossiers touchés), rouges puis verts.
+
+**Mutations (T10)** — douze prescrites, onze jouées en Vitest, chacune rouge puis code rétabli : M1 (Rouvrir au
+Comptable : 2 tests rouges, table et panneau), M2 (Rouvrir sur `annual` : table), M3 (`motif.length` : test émoji
+du dialogue), M4 (motif non trimé : `vat-returns.api.test.ts`), M5 (`revision` au corps : idem), M6 (écart recalculé :
+`VatReturnDelta.test.ts`), M7 (`Number` dans `formatSignedAmount` : test à 17 chiffres), M8 (motif effacé après
+conflit : dialogue et panneau, 2 rouges), M10 (« Aussi » ignoré : 2 rouges), M11 (concordance qui cache Rouvrir :
+panneau), M12 (clé brute de `PRESCRIPTION_ABSOLUTE` : libellés). **M9 non jouée** en Vitest : le XML d'une version
+passe par `VatReturnXmlButton` de 84-3b, inchangé ; gardée par l'étape 6 de l'E2E (type 1 et `sha256 = xmlSha256`
+de v1).
+
+**Inventaire des sites non résolus** (gestes d'écriture du dossier, `onclick`/`onConfirm`) : Rouvrir — gardé par
+`periodCorrectionActions` (`filed`, non `annual`, Admin) ; Préparer le rectificatif — gardé (`reopened` sans
+brouillon, `canWriteVatReturns`) ; Déposer / Supprimer le brouillon — 84-3b, brouillon seul (`draft.status`) ;
+Télécharger le XML — lecture, tout statut ; vue d'une version (`superseded`, `annual`) — aucun geste (test de la
+section) ; lien de la fiche d'écriture — lecture ; boutons des refus (« Ouvrir la version déposée », « Voir le
+brouillon ») et *Relire* — relecture seule. Aucun angle mort assumé. `grep -rn '@html'
+frontend/src/lib/features/vat-returns/` : deux commentaires seulement, aucun rendu.
+
+**Écarts à la fiche et aux consignes** :
+1. Quelques modifications de fichiers par script (Python ou ajout `>>`) au lieu de l'outil d'édition :
+   `vat-returns.types.ts` (types), la fin de `edit-permission-messages.test.ts` et de `vat-returns.api.test.ts` ;
+   diff relu. Le reste par l'outil d'édition.
+2. Tests de `vat-returns-correction.ts` écrits avant le code mais lancés après lui (rouge non constaté pour ce
+   fichier) ; les autres tests ont été constatés rouges (14 puis 27 échecs) avant le code ; les mutations
+   apportent la preuve de rougeur pour ces règles.
+3. Refus `already_reopened` : dialogue fermé, message dans le panneau (tableau de l'AC-10), au lieu du « message
+   dans le dialogue » de l'étape 7 de l'AC-20 (C-4b-16) ; capture 03 = le panneau rouvert avec le refus.
+4. La partie Consultation de l'E2E se joue dans une page neuve : la page du test épuisait ses ressources après trois
+   téléchargements et quatre connexions (`net::ERR_INSUFFICIENT_RESOURCES` au chargement de `/login`, deux fois).
+5. La vue d'une version est rendue par `VatFilingSection` (aucun fichier neuf), non par un composant à part
+   (C-4b-18) ; `installReturnScroll` n'est pas employé : Retour suit l'entrée d'historique poussée par *Lire*.
+6. Les notices s'affichent en tête du panneau (au-dessus de la version), non strictement « sous le statut ».
+7. Libellés des totaux de l'écart : 500 ou 510 selon le signe, « (arrondi) » pour `payableRounded` (C-4b-15).
+8. Notice `FISCAL_YEAR_CLOSED_IN_PERIOD` : la phrase dit « rouvrir les exercices clôturés jusqu'à celui-ci, en
+   commençant par le plus récent » (gardes G8/G9) ; libellé du lien *Paramètres → Exercices comptables* (garde des
+   chemins cités).
+9. La réouverture après une concordance déposée n'est testée qu'en Vitest (D-5, 84-5).
+
+**Choix** (registre, par union) : C-4b-15 à C-4b-18.
+
+**Questions produit** : aucune neuve.
+
 ### File List
+
+- `frontend/src/lib/features/vat-returns/vat-returns-correction.ts` (neuf) et `.test.ts` (neuf)
+- `frontend/src/lib/features/vat-returns/VatReturnReopenDialog.svelte` (neuf) et `.test.ts` (neuf)
+- `frontend/src/lib/features/vat-returns/VatReturnDelta.svelte` (neuf) et `.test.ts` (neuf)
+- `frontend/src/lib/features/vat-returns/VatReturnHistory.svelte` (neuf) et `.test.ts` (neuf)
+- `frontend/src/lib/features/vat-returns/VatReturnNotices.svelte` (neuf)
+- `frontend/src/lib/features/vat-returns/VatFilingPanel.correction.test.ts` (neuf)
+- `frontend/src/lib/features/vat-returns/VatFilingSection.correction.test.ts` (neuf)
+- `frontend/src/lib/features/vat-returns/VatFilingPanel.svelte`, `VatFilingSection.svelte`, `VatReturnFileDialog.svelte`
+- `frontend/src/lib/features/vat-returns/vat-returns.api.ts` (+ `.test.ts`), `vat-returns.types.ts`,
+  `vat-returns-labels.ts` (+ `.test.ts`), `vat-returns.test-helper.ts`
+- `frontend/src/lib/features/vat-form/vat-form-url.ts` (+ `.test.ts`), `VatFormScreen.svelte`
+- `frontend/src/lib/features/journal-entries/edit-permission-messages.ts` (+ `.test.ts`)
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+- `frontend/src/lib/features/vat-recoding/vat-recoding.ts` (+ `.test.ts`)
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/vat-return-correction.spec.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs` (tests)
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `ecritures-comptables.tex`,
+  `docs/manual/fr/screenshots/tva-rectificatif-01-periode-deposee-bouton-rouvrir.png`, `…-04-…`, `…-05-…`, `…-07-…`
+- `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md` (C-4b-15 à C-4b-18)
+- `_bmad-output/implementation-artifacts/84-4b-rectificatif-ecran.md` (cette fiche)
 
 ## Change Log
 
@@ -797,3 +916,35 @@ Un contrôle non classé est un finding de revue.
   (AC-20, T0, Fichiers, D-3). Références : C-0-10 et C-0-16 ajoutés. Statut inchangé (`drafted`).
 - 2026-12-07 — **Validation P3 (ciblée sur l'harmonisation)**, passe ciblée, modèle C. **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW** avant remédiation. Axes exercés : les huit remédiations de l'harmonisation (C-0-16 dans l'AC-6, l'AC-18, T0 (vii), D-1 et Q-4b-4 ; A2 `ANNUAL_RECONCILIATION_FILED { year, annualReturnId, filedAt, declaredDelta }` dans l'AC-5 et D-1, reprise dans 84-4a AC-6 et 84-5 ; 404 `VAT_RETURN_NOT_FOUND` ; A4 `VatReturnFiledView` relevée dans 84-3b, lignes 134, 182, 193, 338 ; `filedByLabel` et `reopenedByLabel` relevés dans 84-3a et 84-3b, lignes 390 et 166 ; aide `fileVatReturnViaApi` relevée dans 84-3b, ligne 200) ; grep de la valeur de chaque symptôme sur toute la fiche (`reopenedBeforeFiling`, `plus de réouverture`, `ne se rouvre plus`, `404 NOT_FOUND`, `filedAt`, `reopenedAt`, `supersedesId`, `returnId`, `declaredDelta`, `PERIOD_REOPENED`, `A7`, `cinq codes`) ; cohérence avec la table des interfaces partagées (noms, formes, propriétaires) et avec le registre C-0-10, C-0-12, C-0-14, C-0-16. Axes non exercés : aucune compilation ni test (consignes du prompt) ; `docs/manual/` non rouvert ; code réel non relu (la branche ne contient pas encore `vat-returns/`, 84-3b n'étant pas développée) ; les lignes citées de `lib.rs` et de `AccountUnfreezeDialog.svelte` ne sont pas relues à nouveau. Remédié : (M1) **A7 absent de la fiche** — 84-5 ajoute `PERIOD_REOPENED` à la liste `VAT_RETURN_NOTICE_CODES` de 84-4b (arbitrage A7 de la table), mais l'AC-5 et le T1 testaient « les cinq codes » sans le dire : une fiche qui suit l'harmonisation écrit la règle, ajoutée à l'AC-5 et au T1 (AC-5). (L1, non remédié, laissé à la validation suivante) : les Notes de version disent « une période se rouvre encore » sans dire qu'une période encore rouverte au dépôt de la concordance est regelée (C-0-16) ; le manuel (AC-18 (4)) le dit. Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW. Statut laissé à `drafted` (un MEDIUM trouvé : une passe de plus, conformément à la règle de clôture).
 - 2026-12-07 — **Validation P4 (ciblée sur la P3)**, passe ciblée, modèle C. **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation. Axes exercés : la remédiation de la P3 (arbitrage A7 de l'AC-5 et du T1) lue au code de la table des interfaces (ligne A7), de 84-4a AC-6 (cinq codes) et de 84-5 (AC-21 point 9 : `PERIOD_REOPENED` et `vat-returns-notice-period-reopened` ajoutés par 84-5, « 84-4b garde ses cinq codes ») ; cohérence avec la phrase générique `vat-returns-notice-unknown` de 84-3b (ligne 320) ; grep de la valeur (`PERIOD_REOPENED`, `VAT_RETURN_NOTICE_CODES`, `cinq codes`, `A7`) sur la fiche : aucune copie restante contradictoire. Axes non exercés : compilation et tests (consignes) ; `docs/manual/` ; code réel (84-3b non développée). Remédiés (LOW, fiche seule) : (L1) la condition temporelle « tant que 84-5 n'est pas fusionnée » rendait le test de la liste non décidable : remplacée par un littéral de cinq codes que 84-5 met à jour ; (L2, reprise du L1 de la P3) Notes de version : la regel d'une période encore rouverte au dépôt de la concordance est dite. Aucune incohérence à reprendre dans une autre fiche. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW. Statut : `ready-for-dev`.
+- 2026-12-09 — **Développement** (bmad-dev-story, non interactif, branche `story/84-4b-rectificatif-ecran` partie de
+  `epic/tva-4-depots` à `0e1ba8e8c` : 84-1, 84-2, 84-3a, 84-3b, 84-4a fusionnées). **Étape 0 (T0), lignes lues** :
+  (i) libellés d'auteur livrés au détail et dans `returns[]` — `crates/kesh-api/src/services/depots_tva.rs:552-575`
+  (`ResumeDuDepot` : `filed_by_label`, `superseded_by_id`, `reopened_by_label`, `reopen_reason`) et `:701-740`
+  (`DetailDuDepot`) : employés, aucune variante sans nom propre à cette story (celle de 84-3b,
+  `vat-returns-reopened-on`, réemployée) ; (ii) libellé d'un chiffre — `vat-form-labels.ts:86` `vatFormBoxLabel`
+  (chiffres et totaux) et `:93` `vatFormRateLineLabel` (lignes 3xx/38x, par catégorie) : employés, aucune seconde
+  sélection ; constantes `VAT_FORM_BOX_TAX_DUE/INPUT_TAX/PAYABLE/CREDIT` `:28-34` ; (iii) forme du delta —
+  `depots_tva.rs:1709-1715` `DeltaDuDepot { superseded_id, revision, previous_revision, #[serde(flatten)] delta }`,
+  `kesh-core/src/accounting/vat_returns.rs:1176` `DeltaDecompte` sans `amountDue` : type miroir écrit ; (iv) 84-3b
+  n'a posé aucun paramètre d'adresse de version (`VatFilingYearOverview.svelte:30` n'écrit que `year`, `period`) :
+  `returnId` ajouté ; (v) `VAT_RETURN_DRAFT_EXISTS { existingId }` — `interfaces-partagees.md` § 3, ligne « refus » :
+  géré ; (vi) surfaces de 84-3b — `vat-returns-access.ts:10`, `vat-returns-labels.ts` (`vatReturnStatusLabel`,
+  `vatReturnKindLabel`, `vatReturnNoticeLabel` réduit au repli, `VAT_RETURN_NOTICE_CODES` vide), `VatFilingPanel.svelte`
+  (repère `<!-- 84-4b : rouvrir, historique -->`, `onUpdated`, `onStale`), `VatReturnFileDialog.svelte` (prop
+  `notice`), `VatBooksLockProposal`, `VatReturnFiledView.svelte`, `helpers/vat-form-fixtures.ts:66`
+  `fileVatReturnViaApi` : tous présents, étendus ou réemployés sans copie ; (vii) notices — `depots_tva.rs:1396-1415`
+  (`NOTICE_CODES`, cinq codes, ordre), `:1594-1598` (`ANNUAL_RECONCILIATION_FILED` avec `declaredDelta: []`),
+  `:1630`, `:1652`, `:1472`, `:1482` (paramètres) ; chaque notice porte aussi `message` (C-4a-17), l'écran garde ses
+  phrases (C-4b-8). **Reprises croisées lues** (`reprises-croisees.md`) : l. 13 (codes stables, textes à l'écran :
+  appliqué), l. 14 (dossier et préfixe : appliqué), l. 29 et l. 37 (surfaces de 84-3b : réemployées), l. 30 (libellés
+  d'auteur : appliqué), l. 31 (`returnId` : appliqué), l. 34 (quatre raisons, cinq notices, `fiscalYearNames` en liste :
+  appliqué), l. 43 (paramètres d'`ANNUAL_RECONCILIATION_FILED` : appliqué), l. 44 (notices du dépôt affichées par le
+  dialogue de 84-3b : rendues par `VatReturnNotices`), l. 45 (vue en lecture seule isolée : réemployée), l. 46 et
+  l. 53 (sous-section du manuel complétée ; `vatReturnNoticeLabel` étendu, liste partie vide), l. 64-67 (C-0-20 :
+  le dépôt d'un rectificatif passe par le dialogue de 84-3b, qui lit `acknowledgeable` — rien à changer ici).
+  **Interfaces partagées lues** : § 4 (routes, refus, notices de 84-4a : noms et formes employés tels quels), § 7
+  (surfaces de 84-3b), § 5 (`PERIOD_REOPENED` laissé à 84-5, A7). Aucune contradiction avec le registre C-0-*.
+  **T9** : `docs/api-external.md` l. 247, 2661-2786 décrivent `reopen`, `corrections`, le filtre `period`, les champs
+  de l'historique et le delta comme l'écran les consomme ; aucune modification. **Tests d'abord** : rouges constatés
+  (14 échecs, puis 27 ; `vitest-rouge*.log`), puis le code. Gates, mutations, écarts et choix : Dev Agent Record.
+  Statut : `review`.
