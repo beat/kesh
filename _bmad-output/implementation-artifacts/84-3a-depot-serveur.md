@@ -1,6 +1,6 @@
 # Story 84-3a — Le dépôt, côté serveur : `…/vat-returns`
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés ; 83-5b en fiche `ready-for-dev`, non développée).
@@ -166,7 +166,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `409 VAT_RETURN_STALE` avec `acknowledgeable: true` (le champ reste au contrat, toujours vrai) ; `settingsChanged`
   et `reason` restent informatifs ; avec `acknowledgeStale: true`, le dépôt se fait sur l'instantané,
   `staleAcknowledged: true`, audit `stale_acknowledged`/`stale`. Seuls refus de certitude au dépôt : version optimiste
-  périmée, décompte qui n'est plus un brouillon, période déjà déposée.)*
+  périmée, décompte qui n'est plus un brouillon, période déjà déposée.)* *(**Amendé par C-0-20**, revue de code P1 : le
+  réglage de l'année changé ou disparu redevient un refus de certitude, `acknowledgeable: false`, `reason: { code:
+  "settings_changed" }` ; règle vivante à l'AC-10.)*
 - **C-3a-7 — `filed_at` est l'instant du geste** (horloge de l'application, `maintenant()`), non une date saisie : le
   geste dit « j'ai déposé », la quittance du portail (pièce de 84-6a) dit quand. Alternative : date saisie ; écartée
   (aucune source, et rien ne la contrôle). Réversible (champ facultatif ajoutable).
@@ -567,6 +569,23 @@ VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, puis `200` avec accusé ; (iv) no
 → dépôt `200` sans accusé, `staleAcknowledged: false`. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
 `settingsChanged` (le réglage changé n'est plus un écart) → (iii) rougit ; rendre `acknowledgeable: false` quand
 `settingsChanged` ou `reason` → (iii) et (v) rougissent.
+**Amendé par C-0-20** *(revue de code P1, décision de l'orchestrateur ; amende C-0-15 et l'arbitrage A5 pour le seul
+réglage)* — la règle vivante est celle-ci, et elle remplace, dans ce qui précède, « `acknowledgeable` est toujours
+`true` », « `settingsChanged` et `reason` sont informatifs » et « tout écart — réglage changé ou disparu … compris — se
+dépose » : un réglage de l'année **changé ou disparu** depuis le brouillon (méthode, périodicité, mode, année supprimée)
+est un **refus de certitude** : `409 VAT_RETURN_STALE`, `settingsChanged: true`, `reason: { code: "settings_changed" }`
+(C-3a-27), **`acknowledgeable: false`**, message `error-vat-return-stale-settings-changed` ; l'accusé ne le lève pas
+(rien n'est écrit). Tous les autres écarts — grand livre, en-tête, recalcul qui refuse (`reason` =
+`VAT_FORM_UNAVAILABLE`, `VAT_PERIOD_NOT_FOUND`) — restent accusables (`acknowledgeable: true`). Les refus de certitude
+du dépôt sont donc : version optimiste périmée, décompte qui n'est plus un brouillon, période déjà déposée, réglage
+changé ou disparu. **Test (iii) amendé** : réglage changé (TDFN, semestriel) ou année supprimée → `409` non accusable,
+avec et sans accusé, aucune trace ni dépôt ; le réglage rétabli, `200` sans accusé ; de même un **mode** changé seul et
+un réglage changé **avec** un grand livre changé (revue P2, L-3). **Test (v) inchangé** (accusable). **Mutation
+prescrite amendée** : rendre `acknowledgeable: true` quand `settingsChanged` (ou ignorer `settingsChanged`) → (iii)
+rougit. **Appariement des lignes** (C-3a-24, C-3a-28) : d'abord par identifiant de ligne resté le même, puis, dans
+chaque écriture, par rang parmi les lignes restantes ; il est **approximatif** quand un `PUT` réécrit une écriture en
+retirant une de ses lignes (identifiants neufs) : la ligne retirée n'est pas identifiable, et l'écart se lit
+« modifiée » et « retirée » sur les identifiants de rang (revue P2, L-4). Les comptes signalent toujours l'écart.
 
 **AC-11 — Le verrou de période proposé, jamais posé.** `booksLock.current` = `books_locked_through` (lu dans la
 transaction) ; `proposedThrough` = `period_end` du décompte si `current` est nul ou antérieur, **et** si
@@ -836,17 +855,106 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
 - **Q-3a-4** — Un brouillon périmé se dépose sur l'instantané avec accusé (C-3a-6) ; un changement de réglage de
   l'année le refuse sans accusé. Convient-il ? Suivi : oui (conception § 0.4 et « signaler, jamais bloquer, sauf
   certitude »). *(Remplacé par C-0-15 / harmonisation de l'epic, arbitrage A5 : le changement de réglage ne refuse
-  plus ; le brouillon périmé se dépose toujours avec accusé, `acknowledgeable` toujours `true`.)*
+  plus ; le brouillon périmé se dépose toujours avec accusé, `acknowledgeable` toujours `true`.)* *(**Amendée par
+  C-0-20**, revue de code P1 : le réglage de l'année changé ou disparu refuse de nouveau le dépôt sans accusé possible
+  (`acknowledgeable: false`) ; un grand livre changé reste accusable. Suivi : C-0-20.)*
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Agent de développement de l'Epic 84 (modèle A), en autonomie.
+
 ### Debug Log References
+
+Journaux hors dépôt, `epic-84/e843a/` : `core-rouge.log` (tests du delta rouges avant le code), `core-vert.log`,
+`cible1.log` à `cible3.log` (gates ciblés), `mutation1.log` à `mutation3.log`, `clippy-final2.log`, `final.log` puis
+`final2.log` (nextest complète), `front-*.log` (gate frontend).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — lignes lues et ce qui en est fait.**
+- D-1 (84-1, `crates/kesh-db/src/repositories/vat_returns.rs`) : `lock_for_filing_in_tx` (l. 432) prend bien la
+  sentinelle puis `vat_years`, les **exercices** (rang 3) puis les versions (rang 4) et les écritures (rang 5), ses
+  lectures toutes verrouillantes (`LOCK IN SHARE MODE` pour localiser la ligne, `verrouiller_rangs_2_a_4`) ;
+  `create_draft_in_tx` (l. 273) reprend la sentinelle et rejoue `controler_creation` sous verrous ; `delete_draft_in_tx`
+  contrôle le statut puis la version ; `mark_filed_in_tx` prend `filed_at` de l'appelant et rend `NonCorrigeable` pour
+  un rectificatif dont la version remplacée n'est pas rouverte. `EnteteFige` et `instantane_du_formulaire(f, codes,
+  header)` (kesh-core, l. 430 et 834) sont livrés. Rien à réordonner. **Écart** : `list_by_year` et `list_lines`,
+  génériques sur `Acquire`, rendent non `Send` le futur d'un handler qui les appelle sur une transaction (les handlers
+  `POST` refusaient de compiler) : ajout de `list_by_year_on` et `list_lines_on` (connexion donnée), les génériques
+  les appellent (DRY) — patch `kesh-db`, d'où la nextest complète.
+- D-2 (84-2) : fusionnée deux fois (`a8fb0c9e8`, puis jusqu'à `76c6145b9`) ; `filed_freeze_facts_in_tx`,
+  `Gel::VatReturnFrozen` / `VatPeriodFiled` en place ; le test AC-12 n'est donc pas `#[ignore]`.
+- D-3 (83-5b, `services/vat_xml.rs`) : la production était fondue dans `xml_tva_avec` : extraite en
+  `produire_xml(form, entete, arrondi, traduire) -> XmlProduit` sans changer 83-5b (refus, compte rendu, trace) ;
+  `Entete` gagne `product_version` (C-3a-25) ; `date_de_la_crate` rendue publique ; en-tête enveloppé par
+  `valeur_de_l_en_tete_de` ; réponse par `routes::vat_periods::reponse_du_xml_avec`.
+- Reprises croisées et table des interfaces : C-0-18 (`filed_at` lu après les verrous : fait), arbitrage A3
+  (`entete_fige_de_la_societe` à cinq arguments, `enregistrer_brouillon_in_tx` : fait), `delta_entre_instantanes`
+  attendue de 84-4a mais absente : **livrée ici** (C-3a-23). La table des interfaces cite encore
+  `entete_fige_de_la_societe(tx, acces, horloge)` à trois arguments : la forme livrée est celle de C-3a-22.
+- Message de l'orchestrateur (84-2) : le dépôt et une création d'écriture s'interbloquent réellement : la route de
+  dépôt est sous `retry_app_on_deadlock` et le test `depot_et_creation_concurrents_aboutissent_tous_deux` est ajouté.
+
+**Choix** (registre, par union) : C-3a-23 (delta livré par 84-3a), C-3a-24 (lignes comparées par écriture et rang ;
+forme de `VAT_RETURN_STALE` : `linesAdded/Removed/Changed` nombres, `lineIds`, `rates[].list`, `reason { code,
+reason? }`), C-3a-25 (extraction de la production du XML, `product_version`, trace sœur, ligne 25 de
+`TABLE_DES_TRACES`), C-3a-26 (`VAT_RETURN_NOT_CORRECTABLE` déclaré ici).
+
+**Écarts à la fiche.**
+- AC-10 (i) : la modification d'une vente change sa base **et** sa TVA : deux lignes d'écriture modifiées
+  (`linesChanged: 2`), non une.
+- AC-12 (verrou) : la sonde à `innodb_lock_wait_timeout = 1` passe par `journal_entries::create` d'une écriture **sans**
+  ligne codée (même premier verrou : l'exercice) ; elle échoue pendant la transaction de dépôt et passe après.
+- `avec_arrondi` rend `FormulaireTva` (aucune erreur possible), non `Result`.
+- Le `version` d'un brouillon neuf vaut **0** (défaut de la colonne de 84-1), non 1.
+- Message de `VAT_RETURN_IMMUTABLE` : « … un administrateur le rouvre » (la garde G9 de `textes_coherents.rs` interdit
+  « rouvrez-le »), et les trois refus qui prescrivent une réouverture ajoutés aux exemptions des gardes de
+  `kesh-i18n` (patron de 84-2 : objet décompte, aucun exercice ni ordre).
+- `crates/kesh-db/tests/vat_return_freezes.rs` : le `clone()` d'un `Acteur` (`Copy`) relevé par clippy après la première
+  fusion venait de 84-2 ; corrigé par sa propre remédiation, reprise à la seconde fusion.
+- Inventaire AC-8 : `grep -n "formulaire_tva_et_entree" depots_tva.rs vat_returns.rs` rend l'import et **deux** sites
+  (création, recalcul du dépôt), aucun dans les routes.
+
+**Mutations jouées (T7)**, code rétabli après chacune : (1) XML du service tiré du grand livre (AC-8), borne écrite au
+dépôt (AC-11), contrôle de statut de la suppression retiré (AC-13) → rouges
+`le_xml_du_brouillon_est_celui_de_l_instantane`, `le_depot_nominal_propose_le_verrou_sans_le_poser`,
+`seul_un_brouillon_se_supprime` (3/27) ; (2) `ecarts` vide et réglage changé ignoré (AC-10) → rouges les six tests du
+périmé (dont la vue tardive) ; (3) lecture ordinaire avant `lock_for_filing_in_tx` (AC-9) → rouge
+`la_vue_du_recalcul_s_ouvre_apres_les_verrous` seul (1/27). Mutation de l'AC-3 non jouée telle quelle : un recalcul
+sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue tardive est tenue par la mutation (3).
+
+**Gates** (chiffres tels qu'ils ont tourné) :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert, 0 avertissement
+  (`clippy-final2.log`, au commit `9c65bc664`, dernier commit de code Rust).
+- **nextest complète** (place 1, profil ci, base remise à zéro) au commit `9c65bc664` : **8640/8640**, 27 ignorés,
+  aucun rejeu (`final2.log`). Le passage précédent (`final.log`, au commit `308823cd2`) rendait 8631/8640 : les
+  gardes `date_du_jour_garde` (littéral d'heure système dans la garde de source) et les deux gardes de réouverture de
+  `kesh-i18n`, corrigées au commit `9c65bc664`.
+- Gate frontend (`front.sh 3a final`, sur `9c65bc664`) : `check` vert (0 erreur), `lint-i18n-ownership` vert,
+  `build` vert ; `test:unit` rouge (2/8179) sur la garde du § 10 de `api-external.md` (`vat-refusals.test.ts` : les
+  sept codes `VAT_RETURN_*` neufs absents de `AUTRES_CODES_VAT`), corrigé au commit `9866067c6` ; **Vitest complet
+  rejoué** sur `9866067c6` (`vitest-final.log`) : **8179/8179**, 456 fichiers. `sitesTotal` inchangé par cette story
+  (4938, relevé par la garde à la fusion de 84-2).
+- Gates ciblés pendant le développement : `cible3.log` (84/84, `vat_returns_e2e` et `textes_coherents`), `cible1.log`
+  (`services_motif`, `audit_route_registry`, `audit_label_registry`, `vat_xml_e2e`, `vat_return_freezes`, lib
+  `kesh-api` verts).
+- Aucun E2E Playwright : aucune spec touchée ni neuve (l'écran est 84-3b). Aucune capture d'écran : aucun contrôle
+  visible.
+
 ### File List
+
+- Neufs : `crates/kesh-api/src/services/depots_tva.rs`, `crates/kesh-api/src/services/depots_tva_tests.rs`,
+  `crates/kesh-api/src/routes/vat_returns.rs`, `crates/kesh-api/tests/vat_returns_e2e.rs`.
+- Modifiés : `crates/kesh-core/src/accounting/vat_returns.rs` (+ `_tests.rs`), `crates/kesh-db/src/repositories/vat_returns.rs`,
+  `crates/kesh-api/src/{lib.rs, errors.rs, audit_labels.rs, routes/mod.rs, routes/vat_periods.rs, services/mod.rs,
+  services/rapports.rs, services/vat_xml.rs, services/vat_xml_tests.rs}`, `crates/kesh-api/tests/{audit_route_registry.rs,
+  services_motif.rs}`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs`,
+  `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
+  `docs/manual/fr/chapitres/administration/securite.tex`, `frontend/src/lib/shared/i18n-keys.test.ts` (fusion de 84-2),
+  `frontend/src/lib/features/journal-entries/vat-refusals.test.ts` (garde du § 10),
+  `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md`.
 
 ## Change Log
 
@@ -983,3 +1091,43 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
   Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences, alignées), `EnteteActuel`, `header.uid`. Hors de cette
   fiche, à reprendre : 84-5 (forme à trois arguments) et la table des interfaces partagées. Statut `ready-for-dev`. Rapport :
   hors dépôt.
+- **2026-12-08 — Développement** (bmad-dev-story, en autonomie) : fusion de 84-2 (deux fois), service `depots_tva`,
+  routes `vat_returns`, delta entre instantanés (kesh-core, C-3a-23), production pure du XML extraite de 83-5b
+  (C-3a-25), lectures `*_on` de `kesh-db` (handlers `Send`), erreurs et i18n quatre locales, audit et registres,
+  ligne 25 de la table des traces, manuel FR et `api-external.md` ; tests e2e (27), unitaires, garde de source ;
+  mutations AC-8, AC-9, AC-10, AC-11, AC-13 jouées. Gates : Dev Agent Record. Statut `review`.
+- **2026-12-09 — Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 10 LOW**. Prémisses
+  vérifiées au code, toutes justes. Corrigés (commit `ee9bbff7d`) :
+  M1 (décision **C-0-20** de l'orchestrateur, amende C-0-15) : un réglage de l'année changé ou disparu depuis le
+  brouillon refuse le dépôt, même accusé — `409 VAT_RETURN_STALE`, `acknowledgeable: false`, `reason: { code:
+  "settings_changed" }`, message `error-vat-return-stale-settings-changed` (quatre locales) ; `Ecarts::acknowledgeable()`
+  seule règle (C-3a-27) ; tests (iii) récrits (refus avec et sans accusé, rien d'écrit, puis réglage rétabli → `200`
+  sans accusé) et unitaire ; manuel (« Le réglage TVA de l'année a changé ») et `api-external.md` (§ des dépôts et
+  tableau des codes) alignés. Cette décision remplace, pour le réglage, la règle de l'harmonisation (AC-10 (iii),
+  mutation « `acknowledgeable: false` quand `settingsChanged` » désormais attendue).
+  M2 : tests par la route de `409 VAT_XML_FORM_NOT_FILEABLE` et `422 VAT_XML_REJECTED` à la création, corps égaux à
+  ceux de `GET …/xml`, aucune ligne ni trace.
+  LOW : L1 appariement des lignes par identifiant resté le même puis par rang (C-3a-28, test unitaire) ; L2
+  commentaires du rejeu (moyen, non défense : cycle réel) dans la route et au point (vi) du registre ; L3 oracles des
+  deux tests de concurrence précisés dans leurs doc-comments ; L4 aucun identifiant `0` (Internal journalisé, ou
+  l'identifiant remplacé) ; L5 année du corps bornée par `annee_du_chemin` (cas ajouté) ; L6 `delete_draft_in_tx` rend
+  le brouillon supprimé (kesh-db), la route ne verrouille plus deux fois ; L7 une version d'une autre périodicité ne se
+  range sous aucune période de `GET /?year=` (assertion ajoutée) ; L8 détail rendu depuis l'enregistrement lu dans la
+  transaction (`detail_de_l_enregistrement`) ; L9 sans changement (écart déjà écrit au Dev Agent Record) ; L10 test
+  unitaire de `demeler_refus` sur un refus non démêlé. Rejeté : aucun. Renvoyé en issue : aucun (la remarque hors
+  périmètre de L2, les autres écrivains en concurrence d'un dépôt, est proposée en texte d'issue au rapport).
+  Gates (au commit `ee9bbff7d`) : fmt vert ; clippy workspace `-D warnings` vert, 0 avertissement ; **nextest
+  complète 8645/8645**, 27 ignorés (`kesh-db` touché) ; `front.sh 3a review-p1` : check (0 erreur), lint-i18n-ownership,
+  test:unit **8179/8179** (456 fichiers), build — tous verts.
+- **2026-12-09 — Revue de code P2** (passe ciblée sur la remédiation P1, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM,
+  5 LOW** ; aucun défaut dans le code de production remédié. Corrigés (commit `28a72b874`, aucun changement de
+  comportement) : M1 — la fiche amendée pour C-0-20 (AC-10 : règle vivante, tests (iii) et mutation prescrite amendés,
+  (v) inchangé ; C-3a-6 et Q-3a-4 annotés « amendé par C-0-20 ») ; forme objet `reason: { code }` acceptée par
+  l'orchestrateur. L-1 doc-comment d'`Ecarts.reason` ; L-3 test e2e d'un mode changé seul puis d'un réglage changé avec
+  un grand livre changé (refus non accusables) ; L-4 l'appariement par rang dit approximatif après un `PUT` qui retire
+  une ligne (AC-10 et doc-comment d'`apparier`) ; L-5 nouvelle signature de `delete_draft_in_tx` annotée à la fiche
+  84-1 (table des fonctions). L-2 : sans correctif (journal de fmt désormais écrit, `fmt-p2.log` ; clippy rejoué après
+  le commit). M2 (fiches 84-3b et 84-5) : à l'orchestrateur. Gates (au commit `28a72b874`) : `cargo fmt --check` vert
+  (`fmt-p2.log`) ; clippy workspace `-D warnings` vert, 0 avertissement (`clippy-p2.log`, après le commit) ; nextest
+  ciblée (`binary(vat_returns_e2e)` et tests `depots_tva` de la lib) **48/48** (`review-p2.log`) ; aucun fichier
+  `kesh-db` ni `.ftl` touché.

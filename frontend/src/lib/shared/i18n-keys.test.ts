@@ -1641,7 +1641,8 @@ const ATTENDU = {
 	// `…-vat-return-frozen` remplace `…-vat-return-filed`, + `…-vat-period-filed`,
 	// + `…-remaining-other-attributes`, + un second site de `…-remaining-read-only`) et
 	// `failed-proposal-label.ts` (les quatre `reconciliation-failed-vat-*`) : 4798 → 4805 sur sa
-	// branche. Fusion de 84-2 dans epic/tva-4-depots : relevé par la garde après la fusion.
+	// branche. Fusion de 84-2 dans epic/tva-4-depots : **4938**, relevé par la garde après la
+	// fusion. Story 84-3a : aucun site neuf ; fusion dans l'epic relevée par la garde.
 	sitesTotal: 4938,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.

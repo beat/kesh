@@ -35,10 +35,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_form::{
-    AvertissementFormulaire, CodeAvertissementFormulaire, CodeDuFormulaire, Contribution,
-    CorrectionDuFormulaire, FormulaireTva, LigneDuFormulaire, LigneParTaux, MontantDuChiffre,
-    PartContribution, PartNonDeductible, PeriodeDuFormulaire, TotauxDuFormulaire, periode,
-    periodes_de_l_annee,
+    AvertissementFormulaire, CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire, CodeDuFormulaire,
+    Contribution, CorrectionDuFormulaire, FormulaireTva, LigneDuFormulaire, LigneParTaux,
+    MontantDuChiffre, PartContribution, PartNonDeductible, PeriodeDuFormulaire, TotauxDuFormulaire,
+    periode, periodes_de_l_annee,
 };
 use crate::accounting::vat_lines::VatLineRole;
 use crate::accounting::vat_settings::{VatConsideration, VatPeriodicity};
@@ -1104,6 +1104,206 @@ pub fn formulaire_de_l_instantane(i: &InstantaneDecompte) -> FormulaireTva {
                 deducted_tax: n.deducted_tax,
             })
             .collect(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Le delta entre deux instantanés (Story 84-3a, C-3a-23 ; forme de 84-4a AC-11)
+// ---------------------------------------------------------------------------
+
+/// Un chiffre des deux instantanés : `delta = current − previous`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeltaDuChiffre {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub previous: Decimal,
+    pub current: Decimal,
+    pub delta: Decimal,
+}
+
+/// Une ligne par taux `(box, category, rate)` des deux instantanés.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeltaParTaux {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub category: String,
+    pub rate: Decimal,
+    pub previous_base: Decimal,
+    pub current_base: Decimal,
+    pub delta_base: Decimal,
+    pub previous_tax: Decimal,
+    pub current_tax: Decimal,
+    pub delta_tax: Decimal,
+}
+
+/// Un total des deux instantanés.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeltaDuTotal {
+    pub previous: Decimal,
+    pub current: Decimal,
+    pub delta: Decimal,
+}
+
+impl DeltaDuTotal {
+    fn de(previous: Decimal, current: Decimal) -> Self {
+        Self {
+            previous,
+            current,
+            delta: current - previous,
+        }
+    }
+}
+
+/// Les totaux des deux instantanés.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeltaDesTotaux {
+    pub tax_due: DeltaDuTotal,
+    pub input_tax: DeltaDuTotal,
+    pub payable: DeltaDuTotal,
+    pub payable_rounded: DeltaDuTotal,
+    pub acquisition_base: DeltaDuTotal,
+    pub acquisition_tax: DeltaDuTotal,
+}
+
+/// Le delta entre deux instantanés ([`delta_entre_instantanes`]). Aucun champ
+/// `amountDue` : la colonne reste `NULL` dans l'Epic 84 (C-0-9, C-0-11) ; le
+/// montant calculé se lit dans `totals`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeltaDecompte {
+    pub figures: Vec<DeltaDuChiffre>,
+    pub supplies_per_rate: Vec<DeltaParTaux>,
+    pub acquisitions: Vec<DeltaParTaux>,
+    pub totals: DeltaDesTotaux,
+}
+
+impl DeltaDecompte {
+    /// `true` si aucun chiffre, aucune ligne par taux et aucun total ne change.
+    pub fn est_nul(&self) -> bool {
+        let t = &self.totals;
+        self.figures.iter().all(|c| c.delta.is_zero())
+            && self
+                .supplies_per_rate
+                .iter()
+                .chain(&self.acquisitions)
+                .all(|p| p.delta_base.is_zero() && p.delta_tax.is_zero())
+            && [
+                &t.tax_due,
+                &t.input_tax,
+                &t.payable,
+                &t.payable_rounded,
+                &t.acquisition_base,
+                &t.acquisition_tax,
+            ]
+            .iter()
+            .all(|d| d.delta.is_zero())
+    }
+}
+
+/// Clé d'une ligne par taux : `(box, category, rate)`.
+type CleParTaux = (u16, String, Decimal);
+
+/// Les lignes par taux de l'union des clés `(box, category, rate)`, triées par
+/// cette clé (le taux normalisé : `8.10` et `8.1` sont un seul taux).
+fn delta_par_taux(
+    precedent: &[ParTauxInstantane],
+    courant: &[ParTauxInstantane],
+) -> Vec<DeltaParTaux> {
+    let mut union: BTreeMap<CleParTaux, [Decimal; 4]> = BTreeMap::new();
+    for (cote, lignes) in [(0usize, precedent), (2usize, courant)] {
+        for p in lignes {
+            let e = union
+                .entry((p.chiffre, p.category.clone(), p.rate.normalize()))
+                .or_insert([Decimal::ZERO; 4]);
+            e[cote] += p.base;
+            e[cote + 1] += p.tax;
+        }
+    }
+    union
+        .into_iter()
+        .map(
+            |((chiffre, category, rate), [pb, pt, cb, ct])| DeltaParTaux {
+                chiffre,
+                category,
+                rate,
+                previous_base: pb,
+                current_base: cb,
+                delta_base: cb - pb,
+                previous_tax: pt,
+                current_tax: ct,
+                delta_tax: ct - pt,
+            },
+        )
+        .collect()
+}
+
+/// Le delta `courant − precedent` entre deux instantanés : **la seule** fonction
+/// de delta par chiffre de l'Epic 84 (84-4a AC-11, C-4a-13 ; livrée par 84-3a
+/// pour le brouillon périmé, C-3a-23 ; 84-4a et 84-5 la réemploient).
+///
+/// - `figures` : un élément par chiffre de l'union, dans l'ordre de
+///   [`CHIFFRES_DU_FORMULAIRE`], puis les autres chiffres croissants ; un chiffre
+///   absent d'un côté vaut `0` ;
+/// - `supplies_per_rate`, `acquisitions` : un élément par clé `(box, category,
+///   rate)` de l'union ;
+/// - `totals` : les six totaux.
+///
+/// Montants exacts, à l'échelle des instantanés, sans arrondi.
+pub fn delta_entre_instantanes(
+    precedent: &InstantaneDecompte,
+    courant: &InstantaneDecompte,
+) -> DeltaDecompte {
+    let mut montants: BTreeMap<u16, [Decimal; 2]> = BTreeMap::new();
+    for (cote, figures) in [(0usize, &precedent.figures), (1usize, &courant.figures)] {
+        for c in figures {
+            montants.entry(c.chiffre).or_insert([Decimal::ZERO; 2])[cote] += c.amount;
+        }
+    }
+    // Rang : ceux du formulaire dans leur ordre, puis les autres croissants.
+    let rang = |b: u16| {
+        CHIFFRES_DU_FORMULAIRE
+            .iter()
+            .position(|&x| x == b)
+            .map_or((1usize, b), |p| (0usize, p as u16))
+    };
+    let mut chiffres: Vec<u16> = CHIFFRES_DU_FORMULAIRE
+        .iter()
+        .copied()
+        .chain(montants.keys().copied())
+        .collect();
+    chiffres.sort_by_key(|&b| rang(b));
+    chiffres.dedup();
+    let figures = chiffres
+        .into_iter()
+        .map(|chiffre| {
+            let [previous, current] = montants
+                .get(&chiffre)
+                .copied()
+                .unwrap_or([Decimal::ZERO; 2]);
+            DeltaDuChiffre {
+                chiffre,
+                previous,
+                current,
+                delta: current - previous,
+            }
+        })
+        .collect();
+    let (p, c) = (&precedent.totals, &courant.totals);
+    DeltaDecompte {
+        figures,
+        supplies_per_rate: delta_par_taux(&precedent.supplies_per_rate, &courant.supplies_per_rate),
+        acquisitions: delta_par_taux(&precedent.acquisitions, &courant.acquisitions),
+        totals: DeltaDesTotaux {
+            tax_due: DeltaDuTotal::de(p.tax_due, c.tax_due),
+            input_tax: DeltaDuTotal::de(p.input_tax, c.input_tax),
+            payable: DeltaDuTotal::de(p.payable, c.payable),
+            payable_rounded: DeltaDuTotal::de(p.payable_rounded, c.payable_rounded),
+            acquisition_base: DeltaDuTotal::de(p.acquisition_base, c.acquisition_base),
+            acquisition_tax: DeltaDuTotal::de(p.acquisition_tax, c.acquisition_tax),
+        },
     }
 }
 

@@ -5967,3 +5967,17 @@ vat-form-xml-corrective-help = Remplace un décompte déjà déposé pour cette 
 vat-form-xml-report-title = Fichier XML
 vat-form-xml-not-fileable = Le formulaire laisse des lignes non comptées : le fichier XML ne peut pas être produit.
 vat-form-xml-warning-generic = Point à vérifier (détail non transmis).
+# Story 84-3a — les décomptes de TVA déposés (refus de l'API, audit)
+error-vat-return-not-found = Ce décompte de TVA n’existe pas.
+error-vat-return-already-filed = Ce décompte de TVA est déjà déposé ; pour le corriger, un administrateur le rouvre.
+error-vat-return-draft-exists = Un brouillon de décompte existe déjà pour cette période. Supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre.
+error-vat-return-period-not-ended = La période { $period } de { $year } n’est pas terminée : son décompte se dépose après le { $till }.
+error-vat-return-stale = Vos livres ont changé depuis le brouillon : vérifiez les écarts, puis enregistrez le dépôt avec l’accusé, ou supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre.
+error-vat-return-immutable = Un décompte déposé ne se supprime pas ; pour le corriger, un administrateur le rouvre.
+error-vat-return-not-correctable = La version que ce décompte rectificatif remplace n’est plus rouverte : rouvrez-la de nouveau avant de déposer une correction.
+audit-log-entity-vat-return = Décompte de TVA
+audit-log-action-vat-return-created = Brouillon de décompte TVA créé
+audit-log-action-vat-return-filed = Décompte TVA déposé
+audit-log-action-vat-return-draft-deleted = Brouillon de décompte TVA supprimé
+# Story 84-3a — revue de code P1 (C-0-20)
+error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.

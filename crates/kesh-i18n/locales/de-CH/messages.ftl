@@ -5869,3 +5869,17 @@ vat-form-xml-corrective-help = Ersetzt eine für diese Periode bereits eingereic
 vat-form-xml-report-title = XML-Datei
 vat-form-xml-not-fileable = Das Formular lässt Zeilen ungezählt: Die XML-Datei kann nicht erstellt werden.
 vat-form-xml-warning-generic = Zu prüfender Punkt (Einzelheiten nicht übermittelt).
+# Story 84-3a — die eingereichten MWST-Abrechnungen (API-Ablehnungen, Protokoll)
+error-vat-return-not-found = Diese MWST-Abrechnung existiert nicht.
+error-vat-return-already-filed = Diese MWST-Abrechnung ist bereits eingereicht; zur Korrektur öffnet ein Administrator sie wieder.
+error-vat-return-draft-exists = Für diese Periode besteht bereits ein Abrechnungsentwurf. Löschen Sie den Entwurf und erstellen Sie ihn neu, um die Zahlen des Hauptbuchs zu übernehmen.
+error-vat-return-period-not-ended = Die Periode { $period } von { $year } ist nicht abgeschlossen: Ihre Abrechnung wird nach dem { $till } eingereicht.
+error-vat-return-stale = Ihre Bücher haben sich seit dem Entwurf geändert: Prüfen Sie die Abweichungen und erfassen Sie die Einreichung mit der Bestätigung, oder löschen Sie den Entwurf und erstellen Sie ihn neu, um die Zahlen des Hauptbuchs zu übernehmen.
+error-vat-return-immutable = Eine eingereichte Abrechnung wird nicht gelöscht; zur Korrektur öffnet ein Administrator sie wieder.
+error-vat-return-not-correctable = Die Version, die diese Korrekturabrechnung ersetzt, ist nicht mehr wieder geöffnet: Öffnen Sie sie erneut, bevor Sie eine Korrektur einreichen.
+audit-log-entity-vat-return = MWST-Abrechnung
+audit-log-action-vat-return-created = Entwurf einer MWST-Abrechnung erstellt
+audit-log-action-vat-return-filed = MWST-Abrechnung eingereicht
+audit-log-action-vat-return-draft-deleted = Entwurf einer MWST-Abrechnung gelöscht
+# Story 84-3a — Code-Review P1 (C-0-20)
+error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.

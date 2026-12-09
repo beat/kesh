@@ -755,6 +755,22 @@ pub fn build_router_avec_registre(
             put(routes::journal_entries::update_journal_entry)
                 .delete(routes::journal_entries::delete_journal_entry),
         )
+        // Story 84-3a — les décomptes de TVA déposés : le brouillon, le dépôt et
+        // la suppression d'un brouillon (Admin + Comptable ; clé `read-write`).
+        // Mêmes chemins que les lectures (`authenticated_routes`) : méthodes
+        // disjointes, fusionnées au merge sans conflit.
+        .route(
+            "/api/v1/vat-returns",
+            post(routes::vat_returns::create_vat_return),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/file",
+            post(routes::vat_returns::file_vat_return),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}",
+            delete(routes::vat_returns::delete_vat_return),
+        )
         // Story 24-4c (#380) : POSER ou AVANCER le verrou de période.
         // ⛔ Admin + Comptable : verrouiller doit pouvoir se faire souvent et
         // sans cérémonie. La levée est Admin-only (cf. `admin` ci-dessus).
@@ -1470,6 +1486,25 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-periods/{year}/{period}/xml",
             get(routes::vat_periods::export_vat_xml),
+        )
+        // Story 84-3a : les décomptes de TVA déposés, en lecture (tout rôle, clés
+        // d'API comprises, aucun outil MCP) ; le XML de l'instantané trace
+        // `report.exported`. Les écritures sont aux `comptable_routes`.
+        .route(
+            "/api/v1/vat-returns",
+            get(routes::vat_returns::list_vat_returns),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}",
+            get(routes::vat_returns::get_vat_return),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/lines",
+            get(routes::vat_returns::get_vat_return_lines),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/xml",
+            get(routes::vat_returns::export_vat_return_xml),
         )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.

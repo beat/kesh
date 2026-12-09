@@ -1096,6 +1096,64 @@ pub enum AppError {
         warnings: Vec<crate::services::vat_xml::ConstatRendu>,
     },
 
+    /// Story 84-3a (AC-14, C-3a-15, C-0-10) — décompte de TVA introuvable, ou
+    /// d'une autre société (aucune fuite d'existence) : `404
+    /// VAT_RETURN_NOT_FOUND`, `details: { vatReturnId }`. 84-6a la réemploie.
+    #[error("Décompte de TVA introuvable : {vat_return_id}")]
+    VatReturnNotFound { vat_return_id: i64 },
+
+    /// Story 84-3a (AC-14) — une version de la période est déjà déposée (création
+    /// d'un décompte initial), ou le décompte visé n'est plus un brouillon
+    /// (dépôt) : `409 VAT_RETURN_ALREADY_FILED`, `details: { existingId, status,
+    /// revision }`.
+    #[error("Décompte de TVA déjà déposé : {existing_id}")]
+    VatReturnAlreadyFiled {
+        existing_id: i64,
+        status: &'static str,
+        revision: i32,
+    },
+
+    /// Story 84-3a (AC-14, C-3a-4) — un brouillon existe déjà pour la période :
+    /// `409 VAT_RETURN_DRAFT_EXISTS`, `details: { existingId }`.
+    #[error("Un brouillon de décompte existe déjà : {existing_id}")]
+    VatReturnDraftExists { existing_id: i64 },
+
+    /// Story 84-3a (AC-14, C-3a-3) — la période n'est pas terminée : `409
+    /// VAT_RETURN_PERIOD_NOT_ENDED`, `details: { year, period, till }`.
+    #[error("Période de TVA non terminée : {year}/{period}")]
+    VatReturnPeriodNotEnded {
+        year: i32,
+        period: u32,
+        till: chrono::NaiveDate,
+    },
+
+    /// Story 84-3a (AC-10, C-0-15 amendé par C-0-20) — le brouillon diffère du
+    /// grand livre ou du réglage de l'année : `409 VAT_RETURN_STALE`, `details` =
+    /// les écarts et `acknowledgeable` — vrai si seul le grand livre a changé (le
+    /// dépôt se fait alors avec `acknowledgeStale: true`), faux si le réglage de
+    /// l'année a changé ou disparu (`reason.code` `settings_changed`, refus de
+    /// certitude).
+    #[error("Brouillon de décompte périmé")]
+    VatReturnStale(Box<crate::services::depots_tva::Ecarts>),
+
+    /// Story 84-3a (AC-14, AC-13) — le décompte n'est pas un brouillon : il ne se
+    /// supprime pas (art. 70 LTVA) : `409 VAT_RETURN_IMMUTABLE`, `details: {
+    /// status }`. 84-6a la réemploie.
+    #[error("Décompte de TVA non modifiable ({status})")]
+    VatReturnImmutable { status: &'static str },
+
+    /// Story 84-3a (AC-14, validation P4) — au dépôt d'un rectificatif, la
+    /// version remplacée n'est plus rouverte : `409 VAT_RETURN_NOT_CORRECTABLE`,
+    /// `details: { reason: "not_reopened", status, kind, revision }` (corps de
+    /// 84-4a AC-8 (3), qui la réemploie à la création d'un rectificatif).
+    #[error("Version de décompte non corrigeable")]
+    VatReturnNotCorrectable {
+        reason: &'static str,
+        status: Option<&'static str>,
+        kind: Option<&'static str>,
+        revision: Option<i32>,
+    },
+
     /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
     /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
     /// (mode « contre-prestations reçues ») → `400
@@ -5165,6 +5223,110 @@ impl IntoResponse for AppError {
                     "Le fichier XML ne peut pas être produit : l’AFC le refuserait pour les raisons listées.",
                 ),
                 serde_json::json!({ "errors": errors, "warnings": warnings }),
+            ),
+            // ----- Story 84-3a — les décomptes déposés -----
+            AppError::VatReturnNotFound { vat_return_id } => coded_response(
+                StatusCode::NOT_FOUND,
+                "VAT_RETURN_NOT_FOUND",
+                t(
+                    "error-vat-return-not-found",
+                    "Ce décompte de TVA n’existe pas.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id }),
+            ),
+            AppError::VatReturnAlreadyFiled {
+                existing_id,
+                status,
+                revision,
+            } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_ALREADY_FILED",
+                t(
+                    "error-vat-return-already-filed",
+                    "Ce décompte de TVA est déjà déposé ; pour le corriger, un administrateur le rouvre.",
+                ),
+                serde_json::json!({
+                    "existingId": existing_id,
+                    "status": status,
+                    "revision": revision,
+                }),
+            ),
+            AppError::VatReturnDraftExists { existing_id } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_DRAFT_EXISTS",
+                t(
+                    "error-vat-return-draft-exists",
+                    "Un brouillon de décompte existe déjà pour cette période. Supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre.",
+                ),
+                serde_json::json!({ "existingId": existing_id }),
+            ),
+            AppError::VatReturnPeriodNotEnded { year, period, till } => {
+                let date = kesh_i18n::format_date(&till);
+                let mut args = FluentArgs::new();
+                args.set("year", year);
+                args.set("period", period);
+                args.set("till", date.clone());
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_RETURN_PERIOD_NOT_ENDED",
+                    t_args(
+                        "error-vat-return-period-not-ended",
+                        &format!(
+                            "La période {period} de {year} n’est pas terminée : son décompte se dépose après le {date}."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({
+                        "year": year,
+                        "period": period,
+                        "till": till.to_string(),
+                    }),
+                )
+            }
+            AppError::VatReturnStale(ecarts) => {
+                let mut details =
+                    serde_json::to_value(&*ecarts).unwrap_or_else(|_| serde_json::json!({}));
+                details["acknowledgeable"] = serde_json::json!(ecarts.acknowledgeable());
+                let message = if ecarts.acknowledgeable() {
+                    t(
+                        "error-vat-return-stale",
+                        "Vos livres ont changé depuis le brouillon : vérifiez les écarts, puis enregistrez le dépôt avec l’accusé, ou supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre.",
+                    )
+                } else {
+                    t(
+                        "error-vat-return-stale-settings-changed",
+                        "Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.",
+                    )
+                };
+                coded_response(StatusCode::CONFLICT, "VAT_RETURN_STALE", message, details)
+            }
+            AppError::VatReturnImmutable { status } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_IMMUTABLE",
+                t(
+                    "error-vat-return-immutable",
+                    "Un décompte déposé ne se supprime pas ; pour le corriger, un administrateur le rouvre.",
+                ),
+                serde_json::json!({ "status": status }),
+            ),
+            AppError::VatReturnNotCorrectable {
+                reason,
+                status,
+                kind,
+                revision,
+            } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_NOT_CORRECTABLE",
+                t(
+                    "error-vat-return-not-correctable",
+                    "La version que ce décompte rectificatif remplace n’est plus rouverte : rouvrez-la de nouveau avant de déposer une correction.",
+                ),
+                serde_json::json!({
+                    "reason": reason,
+                    "status": status,
+                    "kind": kind,
+                    "revision": revision,
+                }),
             ),
             // ----- Story tva1-4a — la ligne codée -----
             AppError::VatRoleDeferredNotSupported { line } => coded_response(

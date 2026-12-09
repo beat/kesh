@@ -862,3 +862,97 @@ fn la_coherence_de_la_periode_est_controlee() {
     c.calendar_from = d(2026, 4, 1);
     assert!(c.controler_coherence().is_err());
 }
+
+// ---------------------------------------------------------------------------
+// Story 84-3a (C-3a-23) — le delta entre deux instantanés, livré ici pour le
+// brouillon périmé (84-3a AC-10) ; 84-4a et 84-5 le réemploient.
+// ---------------------------------------------------------------------------
+
+fn instantane_de(e: &EntreeFormulaire) -> InstantaneDecompte {
+    let f = calculer_formulaire(e);
+    instantane_du_formulaire(&f, &e.codes, entete()).unwrap().0
+}
+
+#[test]
+fn delta_nul_entre_deux_instantanes_egaux() {
+    let i = instantane_de(&entree_ecrite());
+    let delta = delta_entre_instantanes(&i, &i);
+    assert!(delta.figures.iter().all(|c| c.delta.is_zero()));
+    assert!(
+        delta
+            .supplies_per_rate
+            .iter()
+            .all(|p| p.delta_base.is_zero() && p.delta_tax.is_zero())
+    );
+    assert!(
+        delta
+            .acquisitions
+            .iter()
+            .all(|p| p.delta_base.is_zero() && p.delta_tax.is_zero())
+    );
+    assert!(delta.totals.payable.delta.is_zero());
+    assert!(delta.est_nul());
+    // Un élément par chiffre du formulaire, dans son ordre.
+    let ordre: Vec<u16> = delta.figures.iter().map(|c| c.chiffre).collect();
+    assert_eq!(ordre, CHIFFRES_DU_FORMULAIRE.to_vec());
+}
+
+#[test]
+fn delta_courant_moins_precedent_par_chiffre_taux_et_total() {
+    let precedent = instantane_de(&entree_base_d_achat_seule());
+    let courant = instantane_de(&entree_ecrite());
+    let delta = delta_entre_instantanes(&precedent, &courant);
+    let du = |b: u16| {
+        delta
+            .figures
+            .iter()
+            .find(|c| c.chiffre == b)
+            .unwrap()
+            .clone()
+    };
+    let impot = du(CHIFFRE_IMPOT_DU);
+    assert_eq!(impot.delta, impot.current - impot.previous);
+    assert!(!impot.delta.is_zero(), "les ventes ajoutent de l'impôt dû");
+    // Les lignes par taux de l'union : absentes du précédent, `previous` nul.
+    assert!(!delta.supplies_per_rate.is_empty());
+    for p in &delta.supplies_per_rate {
+        assert_eq!(p.previous_base, Decimal::ZERO);
+        assert_eq!(p.delta_base, p.current_base);
+        assert_eq!(p.delta_tax, p.current_tax);
+    }
+    let t = &delta.totals.payable_rounded;
+    assert_eq!(t.delta, t.current - t.previous);
+    assert!(!delta.est_nul());
+    // Antisymétrie.
+    let inverse = delta_entre_instantanes(&courant, &precedent);
+    for (a, b) in delta.figures.iter().zip(&inverse.figures) {
+        assert_eq!(a.delta, -b.delta, "chiffre {}", a.chiffre);
+    }
+}
+
+#[test]
+fn delta_d_un_chiffre_hors_de_la_liste_trie_apres() {
+    let mut precedent = instantane_de(&entree_vide());
+    let courant = precedent.clone();
+    precedent.figures.push(ChiffreInstantane {
+        chiffre: 999,
+        amount: dec!(1.2345),
+    });
+    let delta = delta_entre_instantanes(&precedent, &courant);
+    let dernier = delta.figures.last().unwrap();
+    assert_eq!(dernier.chiffre, 999);
+    assert_eq!(dernier.previous, dec!(1.2345));
+    assert_eq!(dernier.current, Decimal::ZERO);
+    assert_eq!(dernier.delta, dec!(-1.2345), "aucun arrondi");
+}
+
+#[test]
+fn delta_se_serialise_en_camel_case_sans_montant_du() {
+    let i = instantane_de(&entree_ecrite());
+    let v = serde_json::to_value(delta_entre_instantanes(&i, &i)).unwrap();
+    assert!(v["figures"][0]["box"].is_number());
+    assert!(v["figures"][0]["delta"].is_string());
+    assert!(v["totals"]["payableRounded"]["previous"].is_string());
+    assert!(v.get("suppliesPerRate").is_some());
+    assert!(v.get("amountDue").is_none());
+}
