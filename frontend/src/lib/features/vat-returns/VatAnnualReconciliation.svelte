@@ -373,13 +373,17 @@
 
 		<!-- (3) Les notices. -->
 		{#if shown.notices.length > 0}
+			<!-- Le rôle `status` porte sur un conteneur : sur un `li` (ou sur la liste), il en romprait la
+			     sémantique de liste (axe, règle `list`). -->
+			<div role="status">
 			<ul class="space-y-2 text-sm" data-testid="vat-returns-annual-notices">
 				{#each shown.notices as n, i (`${n.code}-${i}`)}
-					<li class="rounded border p-3" role="status" data-code={n.code} data-testid="vat-returns-annual-notice">
+					<li class="rounded border p-3" data-code={n.code} data-testid="vat-returns-annual-notice">
 						{vatAnnualNoticeLabel(n)}
 					</li>
 				{/each}
 			</ul>
+			</div>
 		{/if}
 
 		<!-- (4) Le tableau par chiffre (zone imprimée). -->
