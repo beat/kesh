@@ -950,3 +950,39 @@ frontend/src/lib/features/vat-returns/` : deux commentaires seulement, aucun ren
   de l'historique et le delta comme l'écran les consomme ; aucune modification. **Tests d'abord** : rouges constatés
   (14 échecs, puis 27 ; `vitest-rouge*.log`), puis le code. Gates, mutations, écarts et choix : Dev Agent Record.
   Statut : `review`.
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW**. Chaque
+  prémisse vérifiée au code avant le correctif ; tests écrits d'abord, **10 rouges constatés** (`e844b/p1-rouge.log`),
+  puis verts. **Corrigés** (commit `cb3fc2042`) :
+  (M1) prémisse vraie — `VatFilingPanel.svelte`, `ouvrirReouverture` : un échec de `getVatReturn` autre que
+  404/403/conflit/issue inconnue laissait `reopenOpen` vrai avec `submitting={… || lockVersion === null}`, donc ni
+  Annuler, ni Échap, ni fermeture. Correctif : la lecture échouée ferme le dialogue et rend le refus dans le panneau
+  (*Rouvrir…* reste offert) ; le dialogue reçoit `loading` (seul *Rouvrir* attend le verrou), `submitting` ne vaut
+  plus que pendant l'envoi. Tests : « échec de la lecture (500) », « lecture en cours : Annuler reste actif ».
+  (M2) prémisse vraie — `VatFilingSection.reload()` vidait `details` : `current` repassait à `null`, le panneau
+  démontait le dialogue, le motif se perdait sur un conflit. Correctif : plus de vidage à la relecture (les décomptes
+  lus restent affichés jusqu'à l'arrivée des nouveaux). Test d'intégration Section + panneau, relecture asynchrone :
+  « conflit de version : … garde le motif ».
+  (L2) notices effacées au dépôt et à la suppression (`surDepot`, `surSuppression`) ; deux tests.
+  (L3) *Lire* masqué sur la version courante et le brouillon (`VatReturnHistory`, prop `shownIds`) ; un test.
+  (L4) libellé 500/510 : `-0.00` n'est pas un avoir (`isNonZeroDelta`), changement de signe dit par les deux libellés
+  (`vat-returns-delta-sign-change`) ; deux tests.
+  (L5) brouillon périmé d'un rectificatif : phrase propre (`vat-returns-stale-later-correction`) ; un test.
+  (L6) `Dialog.Description` (`vat-returns-reopen-description`), raison du *Rouvrir* désactivé dite dès l'ouverture
+  (`aria-describedby`, texte discret puis rouge une fois le champ touché) ; un test ; axe sur le dialogue ouvert
+  ajouté à l'étape 2 de l'E2E.
+  **Rejeté** : (L1) le manuel promet « les chiffres qu'elle a déclarés pour la période » alors que `declaredDelta` vaut
+  `[]` sur cette branche (`depots_tva.rs:1598`, prémisse vraie à ce commit) ; mais 84-5, livrée dans la même release,
+  le calcule — branche `story/84-5-concordance-annuelle` lue : `depots_tva.rs` `notices_d_etat` (`"declaredDelta":
+  declared`, par `delta_declare_de_la_periode`, `kesh-core/src/accounting/vat_annual.rs:748`), forme
+  `MontantDeclare { box: u16, amount: Decimal }` sérialisée `{ box, amount }` (Decimal en chaîne, `serde-str` de
+  `kesh-core/Cargo.toml:21`), chiffres non nuls seulement : **identique** à ce que lit `vatReturnNoticeDeclaredDelta`.
+  Le manuel décrit la release ; aucune modification.
+  **Renvoyé en issue** : le diagnostic de `ERR_INSUFFICIENT_RESOURCES` de l'E2E (point d'attention de la passe, hors
+  périmètre ; texte au rapport `done/84-4b-remed-p1.md`).
+  Symptômes grepés : `lockVersion === null`, `details = {}`, `stale-later`, `startsWith('-')`, `vat-return-history-open`
+  (code, tests, quatre locales, manuel) : aucune autre copie. Trois clés neuves aux quatre locales, `sitesTotal` 5087 →
+  **5090** relevé par la garde, `vat-returns-reopen-description` exemptée des gardes G8/G9 de `loader.rs` (37 → 38).
+  **Gates réellement passés** (à `cb3fc2042`) : `cargo fmt --check` vert ; clippy workspace vert ; nextest complète
+  (place 1) **8667/8667, 27 ignorés** ; `cargo nextest run -p kesh-i18n` 43/43 ; `front.sh 4b review-p1` : check
+  vert, lint-i18n-ownership vert, test:unit **8376/8376 (471 fichiers)**, build vert ; E2E partiel **2/2**
+  (`vat-return-correction.spec.ts`, `vat-returns.spec.ts`). Statut : `review`.
