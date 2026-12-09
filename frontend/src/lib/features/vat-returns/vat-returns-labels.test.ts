@@ -152,6 +152,10 @@ describe('vatReturnPayablePhrase', () => {
 		expect(vatReturnPayablePhrase('-0.00')).toBe('0.00 à payer à l’AFC');
 		expect(vatReturnPayablePhrase('-1250.50')).toBe('1’250.50 à recevoir de l’AFC');
 	});
+
+	it('Story 84-4b, revue P2 (L-7) : un zéro négatif écrit autrement (« -.00 ») reste « à payer » — règle commune de l’écart', () => {
+		expect(vatReturnPayablePhrase('-.00')).toBe('0.00 à payer à l’AFC');
+	});
 });
 
 describe('canWriteVatReturns', () => {

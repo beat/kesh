@@ -216,6 +216,40 @@ describe('AC-10, AC-11 — refus, conflit, issue inconnue', () => {
 	});
 });
 
+// Revue de code P2 (L-2, L-3) — le verrou après un conflit, et une lecture abandonnée qui répond tard.
+describe('Revue P2 — verrou du dialogue', () => {
+	it('L-2 : après un conflit, Rouvrir attend un détail relu d’une autre version (jamais la version refusée)', async () => {
+		m.reopenVatReturn.mockRejectedValue(erreur(409, 'OPTIMISTIC_LOCK_CONFLICT'));
+		const r = rendre({ current: depose({ version: 5 }) });
+		await ouvrirEtSaisir('Mon motif');
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-confirm'));
+		await screen.findByTestId('vat-return-reopen-info');
+		const bouton = () => screen.getByTestId('vat-return-reopen-confirm') as HTMLButtonElement;
+		expect(bouton().disabled).toBe(true);
+		await r.rerender({ current: depose({ version: 6 }) });
+		await waitFor(() => expect(bouton().disabled).toBe(false));
+		m.reopenVatReturn.mockResolvedValue({ ...versionRouverte(), notices: [] });
+		await fireEvent.click(bouton());
+		expect(m.reopenVatReturn).toHaveBeenLastCalledWith(8, { version: 6, motif: 'Mon motif' });
+	});
+
+	it('L-3 : la lecture d’un dialogue annulé qui échoue tard ne ferme pas le dialogue rouvert', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		m.getVatReturn.mockReturnValueOnce(new Promise((_, rej) => (rejeter = rej)));
+		rendre();
+		await fireEvent.click(screen.getByTestId('vat-return-reopen'));
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-cancel'));
+		await waitFor(() => expect(screen.queryByTestId('vat-return-reopen-dialog')).toBeNull());
+		m.getVatReturn.mockResolvedValueOnce(depose({ version: 5 }));
+		await fireEvent.click(screen.getByTestId('vat-return-reopen'));
+		await screen.findByTestId('vat-return-reopen-dialog');
+		rejeter(erreur(500, 'INTERNAL_ERROR', undefined, 'Erreur tardive.'));
+		await new Promise((x) => setTimeout(x, 20));
+		expect(screen.getByTestId('vat-return-reopen-dialog')).toBeTruthy();
+		expect(screen.queryByTestId('vat-returns-message')).toBeNull();
+	});
+});
+
 // Revue de code P1 (M1) — la lecture du verrou à l'ouverture du dialogue.
 describe('Revue P1 (M1) — lecture du verrou à l’ouverture', () => {
 	it('échec de la lecture (500) : le dialogue se ferme, le message du serveur dans le panneau, Rouvrir de nouveau offert', async () => {

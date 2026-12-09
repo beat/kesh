@@ -107,6 +107,13 @@ describe('AC-14 — la version désignée par returnId', () => {
 		expect(onReturnIdChange).toHaveBeenCalledWith(null, false);
 	});
 
+	it('revue P2 (L-4) : pendant la vue d’une version passée, Lire sur la version courante ramène à la période', async () => {
+		rendre(8);
+		await screen.findByTestId('vat-return-version');
+		await fireEvent.click(await screen.findByTestId('vat-return-history-open-9'));
+		expect(onReturnIdChange).toHaveBeenCalledWith(null, false);
+	});
+
 	it('un rectificatif déposé lu comme version : l’écart s’affiche', async () => {
 		m.listVatReturns.mockResolvedValue({
 			...anneeRectifiee(),
@@ -191,6 +198,39 @@ describe('AC-4, AC-9 — relecture après un geste', () => {
 		);
 		expect(m.listVatReturns).toHaveBeenCalledTimes(2);
 		await waitFor(() => expect(m.listVatReturnsOfPeriod).toHaveBeenCalledTimes(2));
+	});
+
+	it('revue P2 (L-1) — après la réouverture, l’ancien détail « déposé » n’est jamais rendu sous le statut « rouverte »', async () => {
+		const avant = {
+			...annee(2025, 'quarterly', { 2: { status: 'filed', currentReturnId: 8, revision: 1, filedAt: '2025-07-10T09:30:00' } }),
+			returns: [resume({ id: 8 })],
+		};
+		const apres = {
+			...annee(2025, 'quarterly', { 2: { status: 'reopened', currentReturnId: 8, revision: 1, filedAt: '2025-07-10T09:30:00' } }),
+			returns: [resume({ id: 8, status: 'reopened', reopenedAt: '2025-08-01T10:00:00', reopenReason: 'Oubli' })],
+		};
+		m.listVatReturns.mockResolvedValueOnce(avant).mockResolvedValue(apres);
+		m.listVatReturnsOfPeriod.mockResolvedValue(avant);
+		let lectures = 0;
+		let rendreRouverte: (v: unknown) => void = () => {};
+		m.getVatReturn.mockImplementation(() => {
+			lectures += 1;
+			// Le détail relu après la réouverture n'arrive qu'à la demande du test.
+			return lectures <= 2 ? Promise.resolve(depose()) : new Promise((r) => (rendreRouverte = r));
+		});
+		m.reopenVatReturn.mockResolvedValue({ ...depose({ status: 'reopened' }), notices: [] });
+		rendre(null);
+		await fireEvent.click(await screen.findByTestId('vat-return-reopen'));
+		await fireEvent.input(await screen.findByTestId('vat-return-reopen-motif'), { target: { value: 'Oubli' } });
+		await waitFor(() => expect((screen.getByTestId('vat-return-reopen-confirm') as HTMLButtonElement).disabled).toBe(false));
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-confirm'));
+		await waitFor(() => expect(m.listVatReturns).toHaveBeenCalledTimes(2));
+		await new Promise((x) => setTimeout(x, 20));
+		expect(screen.queryByTestId('vat-returns-reopened-by')).toBeNull();
+		rendreRouverte(
+			depose({ status: 'reopened', reopenedAt: '2025-08-01T10:00:00', reopenedByLabel: 'admin', reopenReason: 'Oubli' }),
+		);
+		await waitFor(() => expect(screen.getByTestId('vat-returns-reopened-by').textContent).toContain('par admin : Oubli'));
 	});
 
 	it('revue P1 (M2) — conflit de version : la section relit, le dialogue reste ouvert et garde le motif', async () => {

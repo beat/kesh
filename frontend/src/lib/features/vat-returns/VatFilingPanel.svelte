@@ -204,6 +204,10 @@
 	let reopenInfo = $state('');
 	/** Le verrou optimiste de la version, relu à l'ouverture du dialogue (jamais une lecture ancienne). */
 	let lockVersion = $state<number | null>(null);
+	/** Revue de code P2 (L-2) — la version refusée par un conflit : jamais renvoyée. */
+	let versionRefusee = $state<number | null>(null);
+	/** Revue de code P2 (L-3) — le jeton de la dernière ouverture du dialogue (réponse tardive ignorée). */
+	let reopenSeq = 0;
 
 	const PHRASE_CONFLIT = () =>
 		i18nMsg(
@@ -233,8 +237,13 @@
 		const texte = errorMessageOf(e);
 		switch (action?.kind) {
 			case 'conflict':
-				if (dansLeDialogue) reopenInfo = PHRASE_CONFLIT();
-				else conflict = PHRASE_CONFLIT();
+				if (dansLeDialogue) {
+					reopenInfo = PHRASE_CONFLIT();
+					// Revue de code P2 (L-2) : la version refusée ne repart pas ; *Rouvrir* attend le
+					// détail relu d'une autre version.
+					versionRefusee = lockVersion;
+					lockVersion = null;
+				} else conflict = PHRASE_CONFLIT();
 				onStale();
 				return dansLeDialogue;
 			case 'reload-user':
@@ -284,20 +293,31 @@
 		reopenError = '';
 		reopenInfo = '';
 		lockVersion = null;
+		versionRefusee = null;
 		reopenOpen = true;
+		const seq = ++reopenSeq;
 		try {
 			const v = await getVatReturn(current.id);
+			if (seq !== reopenSeq || !reopenOpen) return;
 			lockVersion = v.version;
 			if (v.status !== 'filed') {
 				reopenOpen = false;
 				onStale();
 			}
 		} catch (e) {
+			// Revue de code P2 (L-3) : la lecture d'un dialogue annulé ou rouvert depuis ne dit plus rien.
+			if (seq !== reopenSeq || !reopenOpen) return;
 			// Revue de code P1 (M1) : sans verrou lu, le dialogue n'a rien à confirmer ; il se ferme
 			// et le refus s'affiche dans le panneau, *Rouvrir…* restant offert.
 			reopenOpen = false;
 			surEchec(e, false);
 		}
+	}
+
+	/** Ferme le dialogue de réouverture (Annuler, Échap) : sa lecture en vol est oubliée. */
+	function fermerReouverture(): void {
+		reopenSeq++;
+		reopenOpen = false;
 	}
 
 	async function rouvrir(motif: string): Promise<void> {
@@ -324,7 +344,7 @@
 	$effect(() => {
 		if (!reopenOpen || reopenSubmitting || !current) return;
 		if (current.status !== 'filed') reopenOpen = false;
-		else if (reopenInfo !== '') lockVersion = current.version;
+		else if (reopenInfo !== '' && current.version !== versionRefusee) lockVersion = current.version;
 	});
 
 	async function preparerRectificatif(): Promise<void> {
@@ -611,7 +631,7 @@
 				<VatReturnReopenDialog
 					open={reopenOpen}
 					onOpenChange={(v) => {
-						if (!v && !reopenSubmitting) reopenOpen = false;
+						if (!v && !reopenSubmitting) fermerReouverture();
 					}}
 					{periodLabel}
 					{annualFiled}

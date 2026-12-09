@@ -30,7 +30,6 @@
 	const supplies = $derived(tauxChanges(delta.suppliesPerRate));
 	const acquisitions = $derived(tauxChanges(delta.acquisitions));
 
-	/** Le libellé du montant à payer : chiffre 500, ou 510 (avoir) quand le rectificatif rend un avoir. */
 	/** Le chiffre d'un montant à payer : 510 (avoir) s'il est négatif et non nul, 500 sinon. */
 	function chiffreAPayer(montant: string): number {
 		const m = montant.trim();

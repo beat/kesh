@@ -15,6 +15,7 @@ import { formatReportAmount } from '$lib/features/reports/reports.api';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { vatFormBoxLabel } from '$lib/features/vat-form/vat-form-labels';
 import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
+import { isNonZeroDelta } from './vat-returns-correction';
 import type { VatReturnNotice } from './vat-returns.types';
 
 /**
@@ -189,7 +190,8 @@ export function vatReturnNoticeDeclaredDelta(notice: VatReturnNotice): VatReturn
  */
 export function vatReturnPayablePhrase(payableRounded: string): string {
 	const brut = payableRounded.trim();
-	const negatif = brut.startsWith('-') && !/^-0+(?:\.0+)?$/.test(brut);
+	// Story 84-4b, revue de code P2 (L-7) : « négatif non nul » par la règle commune de l'écart.
+	const negatif = brut.startsWith('-') && isNonZeroDelta(brut);
 	const amount = formatReportAmount(brut.replace(/^-/, ''));
 	return negatif
 		? i18nMsg('vat-returns-amount-receivable', '{ $amount } à recevoir de l’AFC', { amount })

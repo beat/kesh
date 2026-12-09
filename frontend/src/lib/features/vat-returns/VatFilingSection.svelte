@@ -188,8 +188,27 @@
 
 	/** *Lire* depuis l'historique : la version courante ou le brouillon est déjà affiché. */
 	function ouvrirVersion(id: number): void {
-		if (shown && estDeLaPeriode(id, shown)) return;
+		if (shown && estDeLaPeriode(id, shown)) {
+			// Revue de code P2 (L-4) : depuis la vue d'une version passée, la version courante ou le
+			// brouillon se lit dans la vue de la période.
+			if (showsVersion) onReturnIdChange?.(null, false);
+			return;
+		}
 		onReturnIdChange?.(id, false);
+	}
+
+	/**
+	 * Revue de code P2 (L-1) — le détail lu d'une version, seulement s'il concorde avec ce que la
+	 * liste relue en dit (même statut, même révision) : entre l'arrivée de la liste et celle du
+	 * détail, l'ancien détail n'est jamais rendu sous le nouveau statut. Un conflit de version ne
+	 * change ni l'un ni l'autre : le panneau et son dialogue restent montés (M2 de la P1).
+	 */
+	function detailConcordant(id: number | null): VatReturnDetail | null {
+		if (id === null) return null;
+		const d = details[id];
+		if (!d) return null;
+		const r = shown?.returns.find((x) => x.id === id);
+		return r && (r.status !== d.status || r.revision !== d.revision) ? null : d;
 	}
 
 	function onUpdated(v: VatReturnDetail): void {
@@ -289,8 +308,8 @@
 				<VatFilingPanel
 					{year}
 					{filingPeriod}
-					current={currentId !== null ? (details[currentId] ?? null) : null}
-					draft={draftId !== null ? (details[draftId] ?? null) : null}
+					current={detailConcordant(currentId)}
+					draft={detailConcordant(draftId)}
 					{formState}
 					{canWrite}
 					{onUpdated}
