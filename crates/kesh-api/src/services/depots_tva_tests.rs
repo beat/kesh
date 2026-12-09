@@ -65,6 +65,7 @@ fn instantane(impot: Decimal) -> InstantaneDecompte {
             product_version: "0.0.0".into(),
             text280: None,
         },
+        annual: None,
     }
 }
 
@@ -293,10 +294,11 @@ fn type_de_depot_par_genre() {
         type_de_depot(VatReturnKind::Correction).unwrap(),
         SubmissionType::Corrective
     );
-    assert!(matches!(
-        type_de_depot(VatReturnKind::Annual),
-        Err(AppError::VatXmlSubmissionTypeNotServed { submission_type: 3 })
-    ));
+    // Story 84-5 (AC-14) : le type 3 est servi depuis une concordance.
+    assert_eq!(
+        type_de_depot(VatReturnKind::Annual).unwrap(),
+        SubmissionType::AnnualReconciliation
+    );
 }
 
 #[test]

@@ -23,6 +23,7 @@ pub mod fx_revaluation;
 pub mod juridiction;
 pub mod purchase;
 pub mod vat;
+pub mod vat_annual;
 pub mod vat_assistant;
 pub mod vat_chiffres;
 pub mod vat_codes;

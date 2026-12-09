@@ -30,6 +30,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::vat_annual::{BaseDeLaConcordance, delta_declare_de_la_periode};
 use kesh_core::accounting::vat_form::{
     FormulaireTva, MotifFormulaireIndisponible, arrondir_solde, est_provisoire,
 };
@@ -109,14 +110,13 @@ pub fn montant_calcule(i: &InstantaneDecompte) -> Decimal {
 }
 
 /// `typeOfSubmission` d'un décompte par son genre (C-3a-10) : `match`
-/// exhaustif, sans joker. Le type 3 (concordance) est servi par 84-5.
+/// exhaustif, sans joker. Le type 3 (concordance annuelle) est servi depuis la
+/// Story 84-5 : le XML d'une concordance est celui de son instantané, le delta.
 pub fn type_de_depot(kind: VatReturnKind) -> Result<SubmissionType, AppError> {
     match kind {
         VatReturnKind::Initial => Ok(SubmissionType::FirstFiling),
         VatReturnKind::Correction => Ok(SubmissionType::Corrective),
-        VatReturnKind::Annual => Err(AppError::VatXmlSubmissionTypeNotServed {
-            submission_type: SubmissionType::AnnualReconciliation.code(),
-        }),
+        VatReturnKind::Annual => Ok(SubmissionType::AnnualReconciliation),
     }
 }
 
@@ -264,6 +264,16 @@ pub struct Ecarts {
     /// qui rend le brouillon **non accusable** (C-0-20, [`Ecarts::acknowledgeable`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<serde_json::Value>,
+    /// Story 84-5 (AC-12.4) — concordance annuelle seulement : l'ensemble
+    /// `(période, version, révision)` des bases comptées a changé depuis le
+    /// brouillon (un rectificatif déposé entre-temps). Absent hors concordance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis_changed: Option<bool>,
+    /// Story 84-5 (AC-12.4) — concordance annuelle seulement : ce qui empêche
+    /// désormais de la préparer (`period_not_filed`, `period_draft_pending`),
+    /// `[{ code, params }]`. Absent hors concordance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocking: Option<Vec<serde_json::Value>>,
 }
 
 impl Ecarts {
@@ -278,6 +288,8 @@ impl Ecarts {
             && !self.header.organisation_name
             && !self.settings_changed
             && self.reason.is_none()
+            && self.basis_changed != Some(true)
+            && self.blocking.as_ref().is_none_or(Vec::is_empty)
     }
 
     /// Les écarts sans recalcul (réglage changé ou disparu, recalcul refusé) :
@@ -310,6 +322,18 @@ impl Ecarts {
     /// Les écarts tels que l'audit les écrit (`stale` de `vat_return.filed`) :
     /// **snake_case**, comme tout `details` d'audit (AC-15).
     pub fn pour_audit(&self) -> serde_json::Value {
+        let mut v = self.pour_audit_commun();
+        // Story 84-5 : les deux causes propres à la concordance, si présentes.
+        if let Some(b) = self.basis_changed {
+            v["basis_changed"] = serde_json::json!(b);
+        }
+        if let Some(b) = &self.blocking {
+            v["blocking"] = serde_json::json!(b);
+        }
+        v
+    }
+
+    fn pour_audit_commun(&self) -> serde_json::Value {
         serde_json::json!({
             "figures": self.figures.iter().map(|f| serde_json::json!({
                 "box": f.chiffre,
@@ -490,6 +514,8 @@ pub fn ecarts(
         },
         settings_changed: false,
         reason: None,
+        basis_changed: None,
+        blocking: None,
     }
 }
 
@@ -740,6 +766,10 @@ pub struct DetailDuDepot {
     /// Story 84-4a (AC-11) : le delta d'un rectificatif contre la version qu'il
     /// remplace ; `null` pour `initial` et `annual`.
     pub delta: Option<DeltaDuDepot>,
+    /// Story 84-5 (AC-13) : ce que la concordance a compté (`basis`,
+    /// `reopenedPeriods`), lu de son instantané ; absent hors concordance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub annual: Option<BaseDeLaConcordance>,
 }
 
 /// Un décompte de la société, ou `404 VAT_RETURN_NOT_FOUND` (autre société
@@ -860,6 +890,7 @@ async fn detail_de(
         created_by: v.created_by,
         updated_at: v.updated_at,
         delta,
+        annual: i.annual.clone(),
     })
 }
 
@@ -973,6 +1004,7 @@ pub async fn xml_du_depot_avec(
             au,
             provisoire: i.period.provisional,
             rectificatif: kind == VatReturnKind::Correction,
+            concordance: kind == VatReturnKind::Annual,
             compte_rendu: produit.compte_rendu,
         },
         vat_return_id: v.id,
@@ -1018,8 +1050,9 @@ pub fn erreur_du_depot(e: DbError, id: i64) -> AppError {
     }
 }
 
-/// Le nom de la société, lu sur la connexion de la transaction.
-async fn nom_de_la_societe(
+/// Le nom de la société, lu sur la connexion de la transaction (la concordance
+/// annuelle, 84-5, la lit aussi).
+pub(crate) async fn nom_de_la_societe(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
 ) -> Result<String, AppError> {
@@ -1440,7 +1473,9 @@ pub fn cle_de_la_notice(code: &str) -> String {
     )
 }
 
-fn notice(
+/// Une notice, son message traduit par la clé de [`cle_de_la_notice`] (la
+/// concordance annuelle, 84-5, l'emploie pour les siennes).
+pub(crate) fn notice(
     code: &'static str,
     params: serde_json::Value,
     args: &[(&str, String)],
@@ -1593,13 +1628,19 @@ pub async fn notices_d_etat(
         let filed_at = a.filed_at.ok_or_else(|| {
             AppError::Internal(format!("vat_returns {} : déposé sans instant", a.id))
         })?;
+        // Story 84-5 (AC-15) : ce que la concordance a déclaré pour la période,
+        // lu dans son instantané par la seule fonction de l'epic.
+        let declared = match (instantane_de(&a)?.annual, u32::try_from(v.period)) {
+            (Some(base), Ok(period)) => delta_declare_de_la_periode(&base, period),
+            _ => Vec::new(),
+        };
         notices.push(notice(
             NOTICE_ANNUAL_RECONCILIATION_FILED,
             serde_json::json!({
                 "year": year,
                 "annualReturnId": a.id,
                 "filedAt": filed_at,
-                "declaredDelta": [],
+                "declaredDelta": declared,
             }),
             &[("year", year.to_string())],
             &format!(

@@ -1520,6 +1520,13 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-returns",
             get(routes::vat_returns::list_vat_returns),
         )
+        // Story 84-5 (AC-10) : la concordance annuelle, route statique à côté de
+        // `{id}` (axum 0.8 : la route statique l'emporte, précédent
+        // `vat-codes/swiss-set`) ; lecture, tous rôles, clés `read` comprises.
+        .route(
+            "/api/v1/vat-returns/annual-reconciliation",
+            get(routes::vat_returns::get_annual_reconciliation),
+        )
         .route(
             "/api/v1/vat-returns/{id}",
             get(routes::vat_returns::get_vat_return),

@@ -1862,6 +1862,16 @@ fn la_garde_de_source_du_service_et_des_routes_des_depots() {
             "kesh-api/src/routes/vat_returns.rs",
             "pub async fn file_vat_return(",
         ),
+        // Story 84-5 (AC-20, revue de code P1 M6) : le calcul et le service de la
+        // concordance annuelle.
+        (
+            "kesh-core/src/accounting/vat_annual.rs",
+            "pub fn instantane_de_la_concordance(",
+        ),
+        (
+            "kesh-api/src/services/concordance_annuelle.rs",
+            "pub async fn concordance_annuelle_sur(",
+        ),
     ] {
         let brut = std::fs::read_to_string(assainissement::racine_crates().join(fichier)).unwrap();
         let code = assainissement::source_assainie(&brut);

@@ -17,10 +17,21 @@
 		itemTestId?: string;
 		/** `role="status"` sur chaque notice plutôt que sur le bloc (dialogue du dépôt de 84-3b). */
 		statusPerItem?: boolean;
+		/**
+		 * Story 84-5 (intégration) : la phrase d'une notice ; absente, `vatReturnNoticeLabel`. Le dépôt
+		 * d'une concordance annuelle y passe `vatAnnualNoticeLabel` (ses notices ne sont pas celles
+		 * d'une période) ; `declaredDelta` et le lien d'action restent ceux de ce composant.
+		 */
+		label?: (notice: VatReturnNotice) => string;
 	}
 
-	let { notices, testId = 'vat-return-reopen-notices', itemTestId = 'vat-return-notice', statusPerItem = false }: Props =
-		$props();
+	let {
+		notices,
+		testId = 'vat-return-reopen-notices',
+		itemTestId = 'vat-return-notice',
+		statusPerItem = false,
+		label = vatReturnNoticeLabel,
+	}: Props = $props();
 </script>
 
 {#if notices.length > 0}
@@ -34,7 +45,7 @@
 				data-code={n.code}
 				data-testid={itemTestId}
 			>
-				<p>{vatReturnNoticeLabel(n)}</p>
+				<p>{label(n)}</p>
 				{#if declare.length > 0}
 					<ul class="mt-1 list-disc pl-5" data-testid="vat-return-notice-declared">
 						{#each declare as d, j (`${d.box}-${j}`)}
