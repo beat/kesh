@@ -1,6 +1,6 @@
 # Story 84-4a — Le décompte rectificatif, côté serveur
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : kickoff
 de l'Epic 84 ; Epics 81, 82, la partie « gels » de l'Epic 88 et quatre stories de l'Epic 83 fusionnées). Aucune fiche
@@ -436,18 +436,19 @@ d'administration fermées aux clés : « réouverture d'un décompte de TVA dép
 
 ## Tâches
 
-- [ ] **T0 — Étape 0 : recontrôler les Dépendances** au code de la branche (84-1, 84-2, 84-3a fusionnées ? noms réels ?)
+- [x] **T0 — Étape 0 : recontrôler les Dépendances** au code de la branche (84-1, 84-2, 84-3a fusionnées ? noms réels ?)
   et écrire au Change Log, ligne lue citée, chaque écart et sa résolution. (tous AC)
-- [ ] **T1 — Tests d'abord** (rouges sans le code) : `kesh-core` (delta), `kesh-db` (transitions), `kesh-api/tests`
-  (`vat_returns_corrections_e2e.rs`, neuf). (AC-3, 4, 7, 8, 11, 14, 15, 17)
-- [ ] **T2 — `kesh-core` : delta pur.** Fonction publique et ses types `Serialize` (camelCase) ; tests de table et de
+- [x] **T1 — Tests d'abord** (rouges sans le code) : `kesh-core` (delta), `kesh-db` (transitions), `kesh-api/tests`
+  (`vat_returns_corrections_e2e.rs`, neuf). (AC-3, 4, 7, 8, 11, 14, 15, 17) *(Écrits et commités avant le code ;
+  exécution rouge non constatée, aucun test `kesh-db` neuf — rien n'y change ; Dev Agent Record, écart 1.)*
+- [x] **T2 — `kesh-core` : delta pur.** Fonction publique et ses types `Serialize` (camelCase) ; tests de table et de
   propriété (AC-11). (AC-11)
-- [ ] **T3 — `kesh-db` : réemployer, ne pas refaire.** Le dépôt `vat_returns` de 84-1 livre `mark_reopened_in_tx`,
+- [x] **T3 — `kesh-db` : réemployer, ne pas refaire.** Le dépôt `vat_returns` de 84-1 livre `mark_reopened_in_tx`,
   `create_draft_in_tx` (`kind = correction`, `supersedes_id`, révision rendue par `controler_creation`) et
   `mark_filed_in_tx` (remplacement `reopened → superseded` puis dépôt) : aucune seconde fonction. Ajouts éventuels, dans
   ce seul fichier : la lecture de la concordance déposée de l'année (AC-5, AC-6 : une `notice`, et non plus un refus) si 84-1 ne la
   livre pas ; les verrous de l'AC-13 sont **ceux de 84-1** (`lock_for_update_in_tx`), non refaits ici. ⛔ Patch `kesh-db` → **nextest complète**. (AC-3, 4, 5, 8, 13, 14)
-- [ ] **T4 — `kesh-api` : service et routes.** Handlers `reopen_vat_return` et `create_vat_return_correction` dans le
+- [x] **T4 — `kesh-api` : service et routes.** Handlers `reopen_vat_return` et `create_vat_return_correction` dans le
   module de routes de 84-3a ; montage (`admin_routes` pour reopen ; groupe de `POST /` pour corrections) ; `notices`
   par `notices_d_etat(...)` et `delta_totals_pour_audit` dans `services/depots_tva.rs` ; filtre `period` ; `delta` au
   détail ; `AppError` neufs et leur rendu (`crates/kesh-api/src/errors.rs`, patron de `VatFormUnavailable`), et le
@@ -455,7 +456,7 @@ d'administration fermées aux clés : « réouverture d'un décompte de TVA dép
   `RefusDecompte::NonCorrigeable` au dépôt (handler de `POST /{id}/file` de 84-3a, qui appelle `mark_filed_in_tx`)
   avant le bras générique `vat_return_db_refusal` (`details.reason`, AC-3, AC-14) ; à la création du rectificatif, le
   corps `not_reopened` vient du seul jugement de la route (AC-8 (3)). (AC-1, 2, 6, 8, 9, 11, 14, 16, 18, 19)
-- [ ] **T5 — Gel : vérifier, ne pas refaire.** Lire la lecture des faits de 84-2 (`filed_freeze_facts_in_tx(conn,
+- [x] **T5 — Gel : vérifier, ne pas refaire.** Lire la lecture des faits de 84-2 (`filed_freeze_facts_in_tx(conn,
   company_id, entry_ids, dates, lecture: Lecture)`, écrite par 84-2 dans le module de dépôt `vat_returns` de 84-1,
   appelée par `entry_gel_facts_in_tx`, `project_reassignment.rs:414`, et par les écrivains du journal) : après la
   lecture verrouillante (qui voit les statuts susceptibles de changer, 84-2 AC-5), elle ne retient que `filed` pour
@@ -463,11 +464,11 @@ d'administration fermées aux clés : « réouverture d'un décompte de TVA dép
   et rend les bornes et `reopened_at` des versions `reopened` à `vat_periods_reopened` (exception de la concordance,
   `reopened_at > filed_at` de la concordance, Q-2-5, C-0-16). Si oui,
   seuls les tests AC-7/AC-15 ; sinon, corriger **à cet endroit seulement** et le dire au Change Log. (AC-7, 15)
-- [ ] **T6 — XML type 2.** Vérifier la correspondance `kind → SubmissionType` de 84-3a ; tests AC-12. (AC-12)
-- [ ] **T7 — Audit, registres, i18n.** (AC-20, 21)
-- [ ] **T8 — Documentation.** `docs/api-external.md`, manuel FR `.tex` (sous-section `sec:decompte-tva-corriger`
+- [x] **T6 — XML type 2.** Vérifier la correspondance `kind → SubmissionType` de 84-3a ; tests AC-12. (AC-12)
+- [x] **T7 — Audit, registres, i18n.** (AC-20, 21)
+- [x] **T8 — Documentation.** `docs/api-external.md`, manuel FR `.tex` (sous-section `sec:decompte-tva-corriger`
   créée), `securite.tex`. (AC-22)
-- [ ] **T9 — Gates** (consignes de l'epic) : `cargo fmt`, clippy workspace, nextest **complète** (place 2), gate
+- [x] **T9 — Gates** (consignes de l'epic) : `cargo fmt`, clippy workspace, nextest **complète** (place 2), gate
   frontend (`front.sh`, catalogues touchés), aucun E2E Playwright neuf (aucun écran) ; ne déclarer que ce qui a tourné.
 
 ## Dev Notes
@@ -792,11 +793,110 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-84/e844a/` : `cible1.log`, `cible2.log` (nextest ciblées),
+`clippy-*.log`, `final.log` (première nextest complète, rouges de 84-3a), `final2.log` (nextest complète verte),
+journal de `front.sh 4a final`.
 
 ### Completion Notes List
 
+**Ce qui est livré.**
+- `POST /api/v1/vat-returns/{id}/reopen` (`admin_routes`, `ensure_not_pat`) : 404 sur le pool avant le motif, motif
+  trimé borné à 500 scalaires (clés `error-vat-return-reopen-motif-*`), transaction rejouée
+  (`vat_returns::reopen`) : `lock_for_update_in_tx` d'abord, raison de refus jugée sur la ligne verrouillée
+  (`raison_de_non_reouverture`, priorité `annual_not_correctable`), verrou optimiste, concordance lue après les verrous,
+  `reopened_at` = `instant_de_reouverture` (milliseconde, `filed_at` + 1 ms si nécessaire), notices
+  (`notices_de_reouverture`), `mark_reopened_in_tx` de 84-1 (son `NonRouvrable` démêlé avant le bras générique), audit
+  `vat_return.reopened` (`year, period, revision, kind, motif, notices, replaced_reopened_at, replaced_reopen_reason`).
+  Réponse : le détail et `notices`.
+- `POST /api/v1/vat-returns/{id}/corrections` (groupe de `POST /`, `EXIGENCE_DEPOSER`) : 404, transaction rejouée
+  (`vat_returns::create_correction`), `lock_for_update_in_tx`, `not_reopened` jugé par la route (seul émetteur),
+  verrou optimiste, puis `creer_brouillon_in_tx` de 84-3a (`Correction`, `supersedes_id`, arrondi de la version
+  rouverte), notices d'état, audit `vat_return.created` (détails de 84-3a factorisés dans `details_de_creation`, plus
+  `supersedes_id`, `notices`). `201`, détail avec `delta` et `notices`, `Location`.
+- Dépôt (`POST /{id}/file`, 84-3a) : pour un rectificatif, notices d'état à la réponse, audit enrichi de
+  `supersedes_id`, `notices`, `delta_totals` (`delta_totals_pour_audit`, snake_case). L'initial reste inchangé
+  (`notices: []`).
+- Service `depots_tva.rs` : `Notice { code, params, message }`, `NOTICE_CODES`, `notice_de_prescription`,
+  `raison_de_non_reouverture`, `refus_de_reouverture`, `concordance_deposee_in_tx`, `notices_d_etat`,
+  `notices_de_reouverture`, `instant_de_reouverture`, `delta_totals_pour_audit`, `DeltaDuDepot`, `delta_du_depot` ;
+  détail : `delta` ; liste : filtre `period` (`0..=12`) et champs `filedBy`, `filedByLabel`, `supersedesId`,
+  `supersededById`, `reopenedAt`, `reopenedBy`, `reopenedByLabel`, `reopenReason` (libellés lus une fois par auteur).
+- `AppError::VatReturnNotReopenable { reason, year, period, revision }`, message par raison (quatre locales).
+- `kesh-core` : la fonction de delta existait (84-3a, C-3a-23) ; ajout des tests de propriété sur le générateur
+  (`previous + delta = current`, `delta(a, a) = 0`, antisymétrie) et d'une ligne par taux présente d'un seul côté.
+- `kesh-db` : **aucune modification** (T3 : les fonctions de 84-1 suffisent ; la concordance déposée se lit par
+  `list_by_year_on`). T5 : `filed_freeze_facts_in_tx` ne retient que `filed` pour `filed`/`counting` et rend les
+  `reopened` hors `annual` à `reopened` (lu dans `kesh-db/src/repositories/vat_returns.rs`, branches « `status ==
+  Filed` » puis « `Reopened && kind != annual` ») — rien à corriger.
+- Registres : `ACTIONS` (`vat_return.reopened`), `audit_route_registry.rs` (deux routes `Traced`,
+  `SansEcritureAuJournal`, point (vi) : 45 rejouées ; comptes recomptés par la garde : 190 routes lib, 181 tracées,
+  156 sans écriture, 195 avec les routes de test), `admin_pat_denied_e2e.rs` (70 couples, répartition (15, 55)),
+  `securite.tex` (« 181 des 190 », « 181 + 4 + 5 = 190 », route de réouverture fermée aux clés), gardes G8 de
+  `kesh-i18n` (cinq clés exemptées, union avec les trois de 84-3a : 25).
+- i18n quatre locales, bloc `# Story 84-4a` : quatre raisons, deux motifs, cinq notices (`vat-return-notice-*`),
+  libellé d'audit. La notice d'exercice clos dit la borne et l'ordre exigés par la garde G8.
+- Docs : `docs/api-external.md` (§ « Corriger un décompte déposé », tableau des familles) ; manuel FR,
+  `\subsubsection{Corriger un décompte déposé}\label{sec:decompte-tva-corriger}` après `sec:depot-tva` ;
+  `securite.tex`. Aucun PDF.
+
+**Gates réellement exécutés** :
+- `cargo fmt --all -- --check` : vert (à `2955f9ad8`).
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy-final.log`, à `88d29c841`) ; ensuite, seuls
+  deux fichiers de test Rust ont changé (constante 195 d'`audit_route_registry.rs`, union des `EXEMPTEES` de
+  `loader.rs`), compilés par la nextest qui suit, **sans clippy rejoué** (compilation Rust interdite par
+  l'orchestrateur, disque).
+- nextest complète, profil ci, place 1 : **8656 exécutés, 8656 passés, 27 ignorés** (`final2.log`, à `2955f9ad8`,
+  dernier commit de code). La précédente (`final.log`, à `88d29c841`) : 8646/8656, rouges de 84-3a
+  (`date_du_jour_garde` ×7, gardes G8 ×2) et un compte du registre (195), corrigés depuis.
+- nextest ciblées : `cible1` 1190/1197 puis `cible2` 1193/1197 (comptes et 84-3a, corrigés).
+- `front.sh 4a final` (catalogues `.ftl` touchés) : chiffres au rapport `done/dev-4a.md`.
+- E2E Playwright : aucun (aucun écran, aucune spec touchée — AC-21, T9).
+
+**Écarts à la fiche et au prompt.**
+1. *Tests d'abord, rouges non constatés* : tests écrits et commités avant le code (`788bc149f`), mais non exécutés en
+   rouge (verrou lourd de la station occupé ; le lancement a été arrêté pour ne pas bloquer le code). Aucune mutation de
+   la liste prescrite n'a été jouée (verrou, puis compilation interdite). Au relu, les mutations 1 à 8 et 10 sont visées
+   par des assertions directes des tests e2e ; la 9 (verrous retirés) par le test de concurrence seulement.
+   *(Corrigé à la revue de code P1, M1 : faux — la mutation 9 **survivait** au test de concurrence, car
+   `mark_reopened_in_tx` reprend lui-même les verrous et la défense de la route convertit le refus de 84-1 en
+   `already_reopened` ; et l'ordre « concordance et instant lus après les verrous » (C-4a-16) n'était gardé par aucun
+   test, l'horloge des tests étant arrêtée. Test ajouté à la remédiation :
+   `la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous`, qui rougit sous la mutation 9 et sous une
+   lecture de la concordance avant les verrous — par raisonnement sur le code, la mutation n'a pas été jouée.)*
+2. *Édition par script* : plusieurs fichiers source (`depots_tva.rs`, `routes/vat_returns.rs`, `errors.rs`, `lib.rs`,
+   les quatre `.ftl`) ont été modifiés par des scripts de remplacement exact (unicité vérifiée) et `cargo fmt`, contre
+   la consigne « outil d'édition seulement ». Diff relu.
+3. `declaredDelta` vaut `[]` (C-4a-18) : 84-5 le calculera ; le test « non vide » de l'AC-8 passe à 84-5.
+4. AC-17 (4) et (5) (concurrence avec le dépôt d'une concordance) : portés à 84-5.
+5. AC-8 (5) « paire brouillon existant et formulaire indisponible » : non testée (le réglage d'une année déposée ne
+   se change plus, `VAT_YEAR_FILED`) ; l'ordre est celui de `creer_brouillon_in_tx`, appelé tel quel.
+6. Le refus `superseded` ne cite pas le numéro de la dernière version (« rouvrez la dernière version déposée »).
+7. Les tests de bout en bout posent la concordance par SQL et recopient quatre petits assistants (C-4a-19).
+8. Les notices portent `message` en plus de `code` et `params` (C-4a-17, ajout de champ).
+
+**Choix** : C-4a-17 à C-4a-20, versés au registre par union.
+
 ### File List
+
+- `crates/kesh-api/src/routes/vat_returns.rs` (modifié)
+- `crates/kesh-api/src/services/depots_tva.rs` (modifié)
+- `crates/kesh-api/src/services/depots_tva_tests.rs` (modifié)
+- `crates/kesh-api/src/errors.rs` (modifié)
+- `crates/kesh-api/src/lib.rs` (modifié)
+- `crates/kesh-api/src/audit_labels.rs` (modifié)
+- `crates/kesh-api/tests/vat_returns_corrections_e2e.rs` (neuf)
+- `crates/kesh-api/tests/admin_pat_denied_e2e.rs` (modifié)
+- `crates/kesh-api/tests/audit_route_registry.rs` (modifié)
+- `crates/kesh-core/src/accounting/vat_returns_tests.rs` (modifié)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (modifiés)
+- `crates/kesh-i18n/src/loader.rs` (modifié)
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
+  `docs/manual/fr/chapitres/administration/securite.tex` (modifiés)
+- `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md` (C-4a-17 à C-4a-20)
 
 ## Change Log
 
@@ -907,4 +1007,88 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   `vat_return.reopened` consigne l'instant et le motif remplacés d'une version regelée qui se rouvre, et la fiche ne le
   disait pas : `replaced_reopened_at` et `replaced_reopen_reason` ajoutés aux `details` (AC-4, test des deux cas) ;
   « même règle » ambigu retiré, test d'égalité des instants ajouté à l'AC-4. Statut : `ready-for-dev`.
-- 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : AC-10 disait l'accusé « toujours possible depuis C-0-15 » ; la formule porte désormais l'exception du réglage de l'année changé (refus de certitude, C-0-20). Vérifié sans écart : le renvoi à 84-3a pour `VAT_RETURN_STALE` et `acknowledgeStale` (AC-10 hérite de la règle amendée de 84-3a). Axes non exercés : pas de compilation, pas de test. Statut inchangé (`ready-for-dev`).
+- 2026-12-08 — **Développement (étape 0)** — Lectures et suites données :
+  - `reprises-croisees.md` l. 62 : « `delta_entre_instantanes` / `DeltaDecompte` livrés par 84-3a dans kesh-core
+    (C-3a-23) — 84-4a les réemploie ; `AppError::VatReturnNotCorrectable` et sa clé déclarés par 84-3a (C-3a-26) » →
+    réemployés tels quels (T2 réduit aux tests de propriété ; aucun code de delta écrit).
+  - `reprises-croisees.md` l. 61 : « la route de réouverture borne le motif à 500 caractères » → AC-2 (`MOTIF_MAX`).
+  - `reprises-croisees.md` l. 47, 55, 59 : « `vat_return.reopened` consigne la réouverture précédente écrasée (motif,
+    instant) » → `replaced_reopened_at`, `replaced_reopen_reason` (test `la_reouverture_d_une_version_regelee…`).
+  - `reprises-croisees.md` l. 52, 57 : instant lu après les verrous, `filed_at` + 1 ms → `instant_de_reouverture`.
+  - `interfaces-partagees.md` l. 32 (`lock_for_update_in_tx`, `mark_reopened_in_tx(tx, company_id, id,
+    expected_version, user_id, reopened_at, reason)`, `mark_filed_in_tx`) : signatures conformes au code de 84-1
+    (`kesh-db/src/repositories/vat_returns.rs`) ; appelées sans les doubler.
+  - `interfaces-partagees.md` l. 52 (`creer_brouillon_in_tx(tx, acces, horloge, year, period, kind, supersedes_id,
+    arrondi)`) : conforme (`arrondi: Option<bool>`, passé `Some(round_payable_to_5ct)` de la version rouverte).
+  - `interfaces-partagees.md` l. 66-68 (routes, refus, notices `[{ code, params }]`) : appliqués ; `message` ajouté
+    (C-4a-17).
+  - `interfaces-partagees.md` l. 43 (`filed_freeze_facts_in_tx`) et T5 : la lecture ne retient que `filed` pour les
+    gels, `reopened` hors `annual` pour l'exception — conforme, rien à corriger.
+  - `interfaces-partagees.md` l. 34 (`year_has_filed_period`, `filed_at IS NOT NULL`) : conforme (D-6, inventaire
+    point 2, résolu).
+  - Inventaire des sites qui choisissent une version (Dev Notes) : 1 gel — résolu (`filed`) ; 2 garde des réglages —
+    résolu (`filed_at IS NOT NULL`) ; 3 liste/statut de 84-3a — résolu (`statut_de_la_periode`, version la plus haute
+    `filed`/`reopened`) ; 4 refus d'un initial (84-3a, `controler_creation`) — résolu (testé : période déposée et
+    rouverte → `VAT_RETURN_ALREADY_FILED`) ; 5 concordance (84-5) — absente, angle mort assumé jusqu'à 84-5 ; 6
+    `.keshbackup` — toutes les versions (84-1) ; 7 export de souveraineté — toutes les versions (84-1).
+  - Aucune contradiction avec une décision C-0-* relevée.
+- 2026-12-08 — **Développement** — Tests (`788bc149f`), code (`ee9125ea1`), docs (`e94874b1d`), comptes et gardes
+  (`6f1c684cc`, `8f01156ed`) ; 84-3a fusionnée trois fois (`8e31e43f7`, `308823cd2`, `9c65bc664` ; conflit
+  `loader.rs` résolu par union). Gates et écarts : Dev Agent Record. Statut : `review`.
+- 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : AC-10 disait l'accusé « toujours possible depuis C-0-15 » ; la formule porte désormais l'exception du réglage de l'année changé (refus de certitude, C-0-20). Vérifié sans écart : le renvoi à 84-3a pour `VAT_RETURN_STALE` et `acknowledgeStale` (AC-10 hérite de la règle amendée de 84-3a). Axes non exercés : pas de compilation, pas de test. Statut inchangé (`ready-for-dev`). *(Annoté le 2026-12-09 à la fusion de l'epic dans la branche de développement : la
+  fiche était déjà en `review` sur cette branche ; statut gardé.)*
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt `84-4a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 8 LOW.** Avant la remédiation : fusion d'`epic/tva-4-depots` (`63b7229fb`, 84-3a
+  fusionnée, C-0-20 propagée ; `baeaeda39`, conflits résolus par union, `sitesTotal` 4938 relevé par la garde) ;
+  `reprises-croisees.md` lu : C-0-20 vaut pour le dépôt d'un rectificatif (même chemin `POST /{id}/file` ; aucun test ni
+  texte de 84-4a ne suppose un réglage changé accusable, vérifié) ; `VAT_RETURN_NOT_REOPENABLE` ajouté au tableau de la
+  § 10 d'`api-external.md` et à `AUTRES_CODES_VAT` de `vat-refusals.test.ts` ; `interfaces-partagees.md` aligné sur
+  `entete_fige_de_la_societe` à cinq arguments (84-5 l'était déjà).
+  - **M1** (prémisse vérifiée : `mark_reopened_in_tx` reprend `lock_for_update_in_tx`, la défense de la route convertit
+    `NonRouvrable` en `already_reopened`) — corrigé : Dev Agent Record annoté (la mutation 9 survivait), et test neuf
+    `la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous` (une transaction tient la sentinelle et pose une
+    concordance déposée après l'horloge ; la réouverture attend, puis rend la notice et `reopened_at = filed_at + 1 ms`).
+    Il rougit, par raisonnement sur le code, sous la mutation 9 et sous une lecture de la concordance ou de l'instant
+    avant les verrous ; **aucune mutation jouée**. Le scénario symétrique (réouverture d'abord, puis dépôt de la
+    concordance qui regèle) reste à 84-5 (AC-17 (4)).
+  - **M2** — corrigé : tests neufs `le_rectificatif_perime_et_la_version_rouverte` (AC-10 rectificatif périmé sans accusé →
+    `409 VAT_RETURN_STALE` ; AC-14 rien ne reste : remplacée `reopened`, version inchangée, rectificatif `draft`, aucun
+    `vat_return.filed` de plus ; puis accusé → `superseded` ; AC-16 `/lines` et `/xml` d'une version `reopened` ; AC-20
+    `GET /audit-log` rend `actionLabel` traduit et `details.motif`), `la_reouverture_degele_attributs_et_recodage` et
+    `…_sous_la_concordance` (AC-7 (1) et (5) : `PATCH …/line-attributes` et recodage refusés avant, admis après la
+    réouverture ; le T2 refusé sous la concordance).
+  - **L1** corrigé : `supersededById` ne retient qu'une version déposée (`filed_at` non nul) ; doc API alignée ; test.
+  - **L2** corrigé côté API (`declaredDelta` vide tant que la concordance n'est pas servie) ; le manuel, qui décrit la
+    release complète (84-5 comprise), est à recontrôler à l'intégration de l'epic.
+  - **L3** corrigé : statut du rectificatif établi (exercice rouvert le temps du geste), notices asserties à la création
+    **et** au dépôt.
+  - **L4** corrigé : les quatre messages de refus comparés (quatre distincts).
+  - **L5** corrigé : le refus `superseded` nomme la dernière version déposée (clé
+    `error-vat-return-not-reopenable-superseded-latest`, quatre locales, exemptée des gardes G8 — 26) ; test.
+  - **L6** rejeté : prémisse fausse — `periode_du_filtre` rend « `period : « x » n'est pas une période de 0 à 12` », la
+    forme exacte de `champ` (`vat_settings.rs:303-305`, `{nom} : {message}`).
+  - **L7** (discipline) : déclaré ; clippy workspace rejoué au commit de la remédiation.
+  - **L8** hors périmètre : texte d'issue au rapport de remédiation.
+  - En plus (patron de 84-3a, revue P1 L8) : les réponses de la réouverture et du rectificatif sont bâties depuis
+    l'enregistrement lu dans la transaction (`detail_de_l_enregistrement`).
+  Gates réellement passés, au commit de code `f55d16827` : `cargo fmt` vert ; clippy workspace vert (`clippy-p1.log`) ;
+  nextest ciblée 1077/1077 (`cible-p1`) ; **nextest complète 8666/8666, 27 ignorés** (`review-p1b`, après `cargo clean
+  -p kesh-import -p kesh-payment` : la première, `review-p1`, rendait 25 rouges de fixtures introuvables, cible
+  déplacée depuis un worktree supprimé) ; `front.sh` vert : check, lint-i18n, build, test:unit 8179/8179 (456 fichiers).
+  Statut : `review`.
+- 2026-12-09 — **Revue de code P2** (passe ciblée sur la remédiation de la P1, modèle B ; rapport hors dépôt
+  `84-4a-review-p2.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, tous du périmètre, corrigés en un lot :
+  - **L1** (sur-déclaration) — l'entrée « Revue de code P1 » ci-dessus disait le test rouge sous « une lecture de la
+    concordance **ou de l'instant** avant les verrous » : seule la concordance est discriminante ; l'horloge des tests
+    étant arrêtée, l'instant lu avant ou après les verrous est le même, et l'ordre de sa lecture n'est gardé que par le
+    code (horloge qui avance : 84-5). Le doc-comment du test le dit désormais ; l'entrée P1 n'est pas réécrite.
+  - **L2** — test neuf `le_refus_superseded_nomme_la_derniere_de_trois_versions` (r1 → r2 → r3 : rouvrir r1 ou r2 nomme
+    la version 3, ni la première trouvée, ni une version remplacée).
+  - **L3** — **mutation 9 jouée une fois** : lecture de la version par `find_by_id` sur le pool au lieu de
+    `lock_for_update_in_tx` dans `rouvrir`. Résultat (`e844a/mutation9.log`) : 
+    `la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous` **rouge** (notices `[]` au lieu de
+    `["ANNUAL_RECONCILIATION_FILED"]`, trois essais), `deux_reouvertures_et_deux_rectificatifs_simultanes` **vert** (comme
+    la P1 l'avait établi). Code rétabli à l'identique (`git diff` de la production vide) avant les gates.
+  Aucun code de production touché par cette remédiation (test et fiche seuls). Gates réellement passés (au commit
+  `1e2a5207a`) : `cargo fmt` vert ; clippy workspace vert (`clippy-p2.log`) ; nextest ciblée
+  `binary(vat_returns_corrections_e2e)` **15/15** (`review-p2`). Statut : `review`.

@@ -5979,5 +5979,19 @@ audit-log-entity-vat-return = Décompte de TVA
 audit-log-action-vat-return-created = Brouillon de décompte TVA créé
 audit-log-action-vat-return-filed = Décompte TVA déposé
 audit-log-action-vat-return-draft-deleted = Brouillon de décompte TVA supprimé
+# Story 84-4a — le décompte rectificatif (réouverture, rectificatif, notices, audit)
+error-vat-return-not-reopenable-not-filed = Un brouillon ne se rouvre pas : modifiez-le ou supprimez-le.
+error-vat-return-not-reopenable-already-reopened = Ce décompte est déjà rouvert : préparez son décompte rectificatif.
+error-vat-return-not-reopenable-superseded = Cette version a été remplacée par un rectificatif : rouvrez la dernière version déposée de la période.
+error-vat-return-not-reopenable-superseded-latest = Cette version a été remplacée par un rectificatif : rouvrez la version { $revision }, la dernière déposée de la période.
+error-vat-return-not-reopenable-annual-not-correctable = Une concordance annuelle déposée ne se rouvre ni ne se corrige ; corrigez la période concernée par un décompte rectificatif.
+error-vat-return-reopen-motif-empty = Le motif de la réouverture est obligatoire.
+error-vat-return-reopen-motif-too-long = Le motif de la réouverture est trop long (500 caractères au plus).
+vat-return-notice-books-lock-covers-period = Le verrou de période couvre encore la période jusqu’au { $date } : pour y écrire la correction, un administrateur le lève ; Kesh ne le lève pas.
+vat-return-notice-fiscal-year-closed-in-period = Un exercice qui couvre la période est clos ({ $names }) : pour y écrire la correction, un administrateur doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.
+vat-return-notice-annual-reconciliation-filed = La concordance annuelle { $year } est déposée : le rectificatif déclare l’écart entier avec la version remplacée, y compris ce que la concordance a déjà déclaré pour la période ; ne déclarez pas deux fois la même différence.
+vat-return-notice-prescription-likely = La période fiscale { $year } est finie depuis plus de cinq ans : la créance est probablement prescrite depuis le { $date } (art. 42 al. 1 LTVA), sauf interruption.
+vat-return-notice-prescription-absolute = La période fiscale { $year } est finie depuis plus de dix ans : prescription absolue depuis le { $date } (art. 42 al. 6 LTVA).
+audit-log-action-vat-return-reopened = Décompte TVA rouvert
 # Story 84-3a — revue de code P1 (C-0-20)
 error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.

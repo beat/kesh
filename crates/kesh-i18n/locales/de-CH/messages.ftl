@@ -5881,5 +5881,19 @@ audit-log-entity-vat-return = MWST-Abrechnung
 audit-log-action-vat-return-created = Entwurf einer MWST-Abrechnung erstellt
 audit-log-action-vat-return-filed = MWST-Abrechnung eingereicht
 audit-log-action-vat-return-draft-deleted = Entwurf einer MWST-Abrechnung gelöscht
+# Story 84-4a — die Korrekturabrechnung (Wiedereröffnung, Korrektur, Hinweise, Audit)
+error-vat-return-not-reopenable-not-filed = Ein Entwurf wird nicht wieder geöffnet: Ändern oder löschen Sie ihn.
+error-vat-return-not-reopenable-already-reopened = Diese Abrechnung ist bereits wieder geöffnet: Bereiten Sie ihre Korrekturabrechnung vor.
+error-vat-return-not-reopenable-superseded = Diese Version wurde durch eine Korrekturabrechnung ersetzt: Öffnen Sie die zuletzt eingereichte Version der Periode wieder.
+error-vat-return-not-reopenable-superseded-latest = Diese Version wurde durch eine Korrekturabrechnung ersetzt: Öffnen Sie die Version { $revision } wieder, die zuletzt eingereichte der Periode.
+error-vat-return-not-reopenable-annual-not-correctable = Eine eingereichte Jahresabstimmung wird weder wieder geöffnet noch korrigiert; korrigieren Sie die betroffene Periode mit einer Korrekturabrechnung.
+error-vat-return-reopen-motif-empty = Der Grund der Wiedereröffnung ist obligatorisch.
+error-vat-return-reopen-motif-too-long = Der Grund der Wiedereröffnung ist zu lang (höchstens 500 Zeichen).
+vat-return-notice-books-lock-covers-period = Die Periodensperre deckt die Periode noch bis zum { $date }: Um die Korrektur zu buchen, hebt ein Administrator sie auf; Kesh hebt sie nicht auf.
+vat-return-notice-fiscal-year-closed-in-period = Ein Geschäftsjahr, das die Periode abdeckt, ist abgeschlossen ({ $names }): Um die Korrektur zu buchen, muss ein Administrator die abgeschlossenen Geschäftsjahre bis zu diesem Geschäftsjahr wieder öffnen, beginnend mit dem neuesten.
+vat-return-notice-annual-reconciliation-filed = Die Jahresabstimmung { $year } ist eingereicht: Die Korrekturabrechnung deklariert die ganze Differenz zur ersetzten Version, auch was die Jahresabstimmung für die Periode bereits deklariert hat; deklarieren Sie dieselbe Differenz nicht zweimal.
+vat-return-notice-prescription-likely = Die Steuerperiode { $year } ist seit mehr als fünf Jahren abgelaufen: Die Forderung ist wahrscheinlich seit dem { $date } verjährt (Art. 42 Abs. 1 MWSTG), ausser bei Unterbrechung.
+vat-return-notice-prescription-absolute = Die Steuerperiode { $year } ist seit mehr als zehn Jahren abgelaufen: absolute Verjährung seit dem { $date } (Art. 42 Abs. 6 MWSTG).
+audit-log-action-vat-return-reopened = MWST-Abrechnung wieder geöffnet
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.

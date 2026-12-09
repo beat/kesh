@@ -32,9 +32,10 @@ use kesh_core::accounting::vat_form::{
     FormulaireTva, MotifFormulaireIndisponible, arrondir_solde, est_provisoire,
 };
 use kesh_core::accounting::vat_returns::{
-    DemandeCreation, EnteteFige, InstantaneDecompte, LigneInstantanee, RefusDecompte,
-    VatReturnKind, VatReturnStatus, VersionExistante, VersionRemplacee, controler_creation,
-    delta_entre_instantanes, formulaire_de_l_instantane, instantane_du_formulaire,
+    DeltaDecompte, DemandeCreation, EnteteFige, InstantaneDecompte, LigneInstantanee,
+    RefusDecompte, VatReturnKind, VatReturnStatus, VersionExistante, VersionRemplacee,
+    controler_creation, delta_entre_instantanes, formulaire_de_l_instantane,
+    instantane_du_formulaire,
 };
 use kesh_core::horloge::Horloge;
 use kesh_db::entities::Role;
@@ -559,6 +560,17 @@ pub struct ResumeDuDepot {
     pub filed_at: Option<NaiveDateTime>,
     pub created_at: NaiveDateTime,
     pub version: i32,
+    // Story 84-4a (AC-16) : l'historique d'une période — champs ajoutés.
+    pub filed_by: Option<i64>,
+    pub filed_by_label: Option<String>,
+    pub supersedes_id: Option<i64>,
+    /// La version **déposée** dont `supersedes_id` vaut celle-ci (dérivé ; un
+    /// brouillon rectificatif n'y figure pas), `None` sinon.
+    pub superseded_by_id: Option<i64>,
+    pub reopened_at: Option<NaiveDateTime>,
+    pub reopened_by: Option<i64>,
+    pub reopened_by_label: Option<String>,
+    pub reopen_reason: Option<String>,
 }
 
 /// `GET /api/v1/vat-returns?year=` (AC-7).
@@ -576,7 +588,17 @@ fn instantane_de(v: &VatReturnRecord) -> Result<InstantaneDecompte, AppError> {
     v.instantane().map_err(AppError::Database)
 }
 
-fn resume(v: &VatReturnRecord) -> Result<ResumeDuDepot, AppError> {
+/// La forme courte d'une version ; `versions` sont celles de l'année (pour
+/// `supersededById`), les libellés d'auteur lus une fois par utilisateur.
+async fn resume(
+    lecture: &Lecture,
+    company_id: i64,
+    v: &VatReturnRecord,
+    versions: &[VatReturnRecord],
+    libelles: &mut BTreeMap<i64, Option<String>>,
+) -> Result<ResumeDuDepot, AppError> {
+    let filed_by_label = libelle_en_cache(lecture, company_id, v.filed_by, libelles).await?;
+    let reopened_by_label = libelle_en_cache(lecture, company_id, v.reopened_by, libelles).await?;
     Ok(ResumeDuDepot {
         id: v.id,
         period: v.period,
@@ -588,16 +610,33 @@ fn resume(v: &VatReturnRecord) -> Result<ResumeDuDepot, AppError> {
         filed_at: v.filed_at,
         created_at: v.created_at,
         version: v.version,
+        filed_by: v.filed_by,
+        filed_by_label,
+        supersedes_id: v.supersedes_id,
+        // Un brouillon rectificatif ne remplace encore rien (revue P1, L1) : seule
+        // une version déposée (`filed`, puis éventuellement `reopened` ou
+        // `superseded`) compte.
+        superseded_by_id: versions
+            .iter()
+            .find(|w| w.supersedes_id == Some(v.id) && w.filed_at.is_some())
+            .map(|w| w.id),
+        reopened_at: v.reopened_at,
+        reopened_by: v.reopened_by,
+        reopened_by_label,
+        reopen_reason: v.reopen_reason.clone(),
     })
 }
 
 /// Les décomptes d'une année et le statut de chaque période (AC-7). Une année
 /// non réglée rend `periods: []` et `periodicity: null` (pas de `409` : un
 /// dépôt passé reste lisible si le réglage disparaissait). Lecture sans trace.
+/// `period` (84-4a AC-16, `0..=12`) ne garde que les versions de cette période
+/// et que cette période (aucune pour `0`, la concordance).
 pub async fn depots_de_l_annee(
     acces: &ContexteAcces,
     lecture: &Lecture,
     year: i32,
+    period: Option<u32>,
 ) -> Result<DepotsDeLAnnee, AppError> {
     acces.exiger(EXIGENCE_LIRE_DEPOT)?;
     let periodes = match periodes_de_l_annee_tva(acces, lecture, year).await {
@@ -609,15 +648,22 @@ pub async fn depots_de_l_annee(
         Err(e) => return Err(e),
     };
     let versions = vat_returns::list_by_year(lecture.pool(), acces.company_id(), year).await?;
+    let de_la_periode =
+        |v: &VatReturnRecord| period.is_none_or(|p| u32::try_from(v.period).ok() == Some(p));
     let mut returns = Vec::with_capacity(versions.len());
-    for v in &versions {
-        returns.push(resume(v)?);
+    let mut libelles = BTreeMap::new();
+    for v in versions.iter().filter(|v| de_la_periode(v)) {
+        returns.push(resume(lecture, acces.company_id(), v, &versions, &mut libelles).await?);
     }
     let mut periods = Vec::new();
     let mut periodicity = None;
     if let Some(p) = periodes {
         periodicity = Some(p.periodicity);
-        for periode in p.periods {
+        for periode in p
+            .periods
+            .into_iter()
+            .filter(|x| period.is_none_or(|n| n == x.number))
+        {
             let mut de_la_periode = Vec::new();
             // Une version d'une autre périodicité (réglage changé depuis le
             // brouillon) ne se range sous aucune période (revue P1, L7) ; elle
@@ -687,6 +733,9 @@ pub struct DetailDuDepot {
     pub created_at: NaiveDateTime,
     pub created_by: i64,
     pub updated_at: NaiveDateTime,
+    /// Story 84-4a (AC-11) : le delta d'un rectificatif contre la version qu'il
+    /// remplace ; `null` pour `initial` et `annual`.
+    pub delta: Option<DeltaDuDepot>,
 }
 
 /// Un décompte de la société, ou `404 VAT_RETURN_NOT_FOUND` (autre société
@@ -713,6 +762,24 @@ async fn libelle(
     Ok(users::find_by_id_in_company(lecture.pool(), id, company_id)
         .await?
         .map(|u| u.username))
+}
+
+/// [`libelle`], lu une fois par utilisateur (liste, 84-4a AC-16).
+async fn libelle_en_cache(
+    lecture: &Lecture,
+    company_id: i64,
+    user_id: Option<i64>,
+    cache: &mut BTreeMap<i64, Option<String>>,
+) -> Result<Option<String>, AppError> {
+    let Some(id) = user_id else {
+        return Ok(None);
+    };
+    if let Some(l) = cache.get(&id) {
+        return Ok(l.clone());
+    }
+    let l = libelle(lecture, company_id, Some(id)).await?;
+    cache.insert(id, l.clone());
+    Ok(l)
 }
 
 /// `GET /api/v1/vat-returns/{id}` (AC-5) : lecture sans trace.
@@ -749,6 +816,11 @@ async fn detail_de(
         .map_err(|e| AppError::Internal(format!("instantané : {e}")))?;
     let filed_by_label = libelle(lecture, acces.company_id(), v.filed_by).await?;
     let reopened_by_label = libelle(lecture, acces.company_id(), v.reopened_by).await?;
+    let remplacee = match v.supersedes_id {
+        Some(sid) => vat_returns::find_by_id(lecture.pool(), acces.company_id(), sid).await?,
+        None => None,
+    };
+    let delta = delta_du_depot(v, remplacee.as_ref())?;
     Ok(DetailDuDepot {
         id: v.id,
         year: v.year,
@@ -783,6 +855,7 @@ async fn detail_de(
         created_at: v.created_at,
         created_by: v.created_by,
         updated_at: v.updated_at,
+        delta,
     })
 }
 
@@ -1318,6 +1391,347 @@ pub async fn ecarts_du_brouillon_in_tx(
         &lignes_recalculees,
         &actuel,
     ))
+}
+
+// ---------------------------------------------------------------------------
+// Le rectificatif (Story 84-4a) : notices, delta, raisons de refus
+// ---------------------------------------------------------------------------
+
+/// Le verrou de période couvre encore une date de la période (84-4a AC-6).
+pub const NOTICE_BOOKS_LOCK_COVERS_PERIOD: &str = "BOOKS_LOCK_COVERS_PERIOD";
+/// Un exercice qui chevauche la période est clos.
+pub const NOTICE_FISCAL_YEAR_CLOSED_IN_PERIOD: &str = "FISCAL_YEAR_CLOSED_IN_PERIOD";
+/// La concordance annuelle de l'année est déposée (C-0-12).
+pub const NOTICE_ANNUAL_RECONCILIATION_FILED: &str = "ANNUAL_RECONCILIATION_FILED";
+/// La période fiscale est finie depuis plus de 5 ans (art. 42 al. 1 LTVA).
+pub const NOTICE_PRESCRIPTION_LIKELY: &str = "PRESCRIPTION_LIKELY";
+/// La période fiscale est finie depuis plus de 10 ans (art. 42 al. 6 LTVA).
+pub const NOTICE_PRESCRIPTION_ABSOLUTE: &str = "PRESCRIPTION_ABSOLUTE";
+
+/// La liste close des notices de 84-4a, dans l'ordre où elles sont rendues.
+pub const NOTICE_CODES: [&str; 5] = [
+    NOTICE_BOOKS_LOCK_COVERS_PERIOD,
+    NOTICE_FISCAL_YEAR_CLOSED_IN_PERIOD,
+    NOTICE_ANNUAL_RECONCILIATION_FILED,
+    NOTICE_PRESCRIPTION_LIKELY,
+    NOTICE_PRESCRIPTION_ABSOLUTE,
+];
+
+/// Un avertissement rendu à la réouverture, à la création d'un rectificatif
+/// et à son dépôt (AC-6) : signaler, jamais bloquer. `message` est le texte
+/// traduit dans la langue de l'installation (C-4a-17) ; l'écran peut le
+/// retraduire par `code` et `params`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Notice {
+    pub code: &'static str,
+    pub params: serde_json::Value,
+    pub message: String,
+}
+
+/// La clé i18n d'une notice : `vat-return-notice-<code en kebab>`.
+pub fn cle_de_la_notice(code: &str) -> String {
+    format!(
+        "vat-return-notice-{}",
+        code.to_lowercase().replace('_', "-")
+    )
+}
+
+fn notice(
+    code: &'static str,
+    params: serde_json::Value,
+    args: &[(&str, String)],
+    defaut: &str,
+) -> Notice {
+    let mut fluent = kesh_i18n::FluentArgs::new();
+    for (n, v) in args {
+        fluent.set(*n, v.clone());
+    }
+    Notice {
+        code,
+        params,
+        message: crate::errors::t_args(&cle_de_la_notice(code), defaut, &fluent),
+    }
+}
+
+/// Les codes des notices, tels que l'audit les écrit.
+pub fn codes_des_notices(notices: &[Notice]) -> serde_json::Value {
+    serde_json::json!(notices.iter().map(|n| n.code).collect::<Vec<_>>())
+}
+
+/// La notice de prescription d'une année de TVA au jour `aujourd_hui`, pure
+/// (AC-6, C-4a-12) : `PRESCRIPTION_ABSOLUTE` dès le 1er janvier de `year + 11`,
+/// sinon `PRESCRIPTION_LIKELY` dès le 1er janvier de `year + 6`, sinon rien.
+pub fn notice_de_prescription(year: i32, aujourd_hui: NaiveDate) -> Option<Notice> {
+    let premier_janvier = |a: i32| NaiveDate::from_ymd_opt(a, 1, 1);
+    let absolue = premier_janvier(year + 11)?;
+    let relative = premier_janvier(year + 6)?;
+    if aujourd_hui >= absolue {
+        let date = kesh_i18n::format_date(&absolue);
+        Some(notice(
+            NOTICE_PRESCRIPTION_ABSOLUTE,
+            serde_json::json!({ "year": year, "absolutelyPrescribedFrom": absolue }),
+            &[("year", year.to_string()), ("date", date.clone())],
+            &format!(
+                "La période fiscale {year} est finie depuis plus de dix ans : prescription absolue depuis le {date} (art. 42 al. 6 LTVA)."
+            ),
+        ))
+    } else if aujourd_hui >= relative {
+        let date = kesh_i18n::format_date(&relative);
+        Some(notice(
+            NOTICE_PRESCRIPTION_LIKELY,
+            serde_json::json!({ "year": year, "prescribedFrom": relative }),
+            &[("year", year.to_string()), ("date", date.clone())],
+            &format!(
+                "La période fiscale {year} est finie depuis plus de cinq ans : la créance est probablement prescrite depuis le {date} (art. 42 al. 1 LTVA), sauf interruption."
+            ),
+        ))
+    } else {
+        None
+    }
+}
+
+/// La raison pour laquelle une version ne se rouvre pas (AC-3), pure ; `None`
+/// si elle se rouvre. Priorité : `annual_not_correctable` (genre, quel que soit
+/// le statut), puis le statut.
+pub fn raison_de_non_reouverture(
+    status: VatReturnStatus,
+    kind: VatReturnKind,
+) -> Option<&'static str> {
+    if kind == VatReturnKind::Annual {
+        return Some("annual_not_correctable");
+    }
+    match status {
+        VatReturnStatus::Filed => None,
+        VatReturnStatus::Draft => Some("not_filed"),
+        VatReturnStatus::Reopened => Some("already_reopened"),
+        VatReturnStatus::Superseded => Some("superseded"),
+    }
+}
+
+/// Le refus de réouverture d'une version (corps de l'AC-3), ou `None`.
+/// `versions` sont les versions de sa période (lues sous les verrous) : pour
+/// `superseded`, le message nomme la dernière version déposée
+/// ([`derniere_revision_deposee`], revue P1, L5).
+pub fn refus_de_reouverture(
+    v: &VatReturnRecord,
+    versions: &[VatReturnRecord],
+) -> Result<Option<AppError>, AppError> {
+    let Some(reason) = raison_de_non_reouverture(v.status()?, v.kind()?) else {
+        return Ok(None);
+    };
+    let derniere_revision = if reason == "superseded" {
+        derniere_revision_deposee(v, versions)?
+    } else {
+        None
+    };
+    Ok(Some(AppError::VatReturnNotReopenable {
+        reason,
+        year: v.year,
+        period: v.period,
+        revision: v.revision,
+        derniere_revision,
+    }))
+}
+
+/// La révision de la version courante (`filed` ou `reopened`) de la période de
+/// `v`, parmi `versions` ; `None` s'il n'y en a pas.
+pub fn derniere_revision_deposee(
+    v: &VatReturnRecord,
+    versions: &[VatReturnRecord],
+) -> Result<Option<i32>, AppError> {
+    let mut derniere = None;
+    for w in versions
+        .iter()
+        .filter(|w| w.year == v.year && w.period == v.period)
+    {
+        if matches!(
+            w.status()?,
+            VatReturnStatus::Filed | VatReturnStatus::Reopened
+        ) {
+            derniere = derniere.max(Some(w.revision));
+        }
+    }
+    Ok(derniere)
+}
+
+/// La concordance annuelle **déposée** de l'année, lue sur la transaction
+/// (AC-5) : appelée après les verrous de l'AC-13, sentinelle tenue, elle dit
+/// l'état vrai à l'instant du geste.
+pub async fn concordance_deposee_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    year: i32,
+) -> Result<Option<VatReturnRecord>, AppError> {
+    let versions = vat_returns::list_by_year_on(tx, company_id, year).await?;
+    for v in versions {
+        if v.kind()? == VatReturnKind::Annual && v.status()? == VatReturnStatus::Filed {
+            return Ok(Some(v));
+        }
+    }
+    Ok(None)
+}
+
+/// Les notices **d'état** d'une version (AC-6) : `ANNUAL_RECONCILIATION_FILED`
+/// et `PRESCRIPTION_*`. Une seule fonction pour la réouverture, la création
+/// d'un rectificatif et son dépôt (DRY) ; à appeler dans la transaction, après
+/// les verrous. `declaredDelta` (les chiffres que la concordance a déclarés pour
+/// la période) est calculé par la concordance (84-5) depuis son instantané ;
+/// tant qu'il ne l'est pas, il vaut `[]`.
+pub async fn notices_d_etat(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    horloge: &(dyn Horloge + 'static),
+    v: &VatReturnRecord,
+) -> Result<Vec<Notice>, AppError> {
+    let year = i32::from(v.year);
+    let mut notices = Vec::new();
+    if let Some(a) = concordance_deposee_in_tx(tx, acces.company_id(), year).await? {
+        let filed_at = a.filed_at.ok_or_else(|| {
+            AppError::Internal(format!("vat_returns {} : déposé sans instant", a.id))
+        })?;
+        notices.push(notice(
+            NOTICE_ANNUAL_RECONCILIATION_FILED,
+            serde_json::json!({
+                "year": year,
+                "annualReturnId": a.id,
+                "filedAt": filed_at,
+                "declaredDelta": [],
+            }),
+            &[("year", year.to_string())],
+            &format!(
+                "La concordance annuelle {year} est déposée : le rectificatif déclare l’écart entier avec la version remplacée, y compris ce que la concordance a déjà déclaré pour la période ; ne déclarez pas deux fois la même différence."
+            ),
+        ));
+    }
+    notices.extend(notice_de_prescription(year, horloge.aujourd_hui()));
+    Ok(notices)
+}
+
+/// Les notices de la réouverture (AC-6) : le verrou de période et les exercices
+/// clos qui couvrent la période, puis les notices d'état ([`notices_d_etat`]).
+pub async fn notices_de_reouverture(
+    tx: &mut Transaction<'_, MySql>,
+    acces: &ContexteAcces,
+    horloge: &(dyn Horloge + 'static),
+    v: &VatReturnRecord,
+) -> Result<Vec<Notice>, AppError> {
+    let company_id = acces.company_id();
+    let mut notices = Vec::new();
+    let verrou: Option<NaiveDate> =
+        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
+            .bind(company_id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    if let Some(borne) = verrou.filter(|b| *b >= v.period_start) {
+        let date = kesh_i18n::format_date(&borne);
+        notices.push(notice(
+            NOTICE_BOOKS_LOCK_COVERS_PERIOD,
+            serde_json::json!({ "booksLockedThrough": borne, "periodEnd": v.period_end }),
+            &[("date", date.clone())],
+            &format!(
+                "Le verrou de période couvre encore la période jusqu’au {date} : pour y écrire la correction, un administrateur le lève ; Kesh ne le lève pas."
+            ),
+        ));
+    }
+    let clos: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM fiscal_years WHERE company_id = ? AND status = ? \
+         AND start_date <= ? AND end_date >= ? ORDER BY start_date",
+    )
+    .bind(company_id)
+    .bind(kesh_db::entities::FiscalYearStatus::Closed.as_str())
+    .bind(v.period_end)
+    .bind(v.period_start)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if !clos.is_empty() {
+        let noms = clos.join(", ");
+        notices.push(notice(
+            NOTICE_FISCAL_YEAR_CLOSED_IN_PERIOD,
+            serde_json::json!({ "fiscalYearNames": clos }),
+            &[("names", noms.clone())],
+            &format!(
+                "Un exercice qui couvre la période est clos ({noms}) : pour y écrire la correction, un administrateur doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent."
+            ),
+        ));
+    }
+    notices.extend(notices_d_etat(tx, acces, horloge, v).await?);
+    Ok(notices)
+}
+
+/// L'instant de la réouverture (AC-4, C-4a-16) : `maintenant`, tronqué à la
+/// milliseconde (`DATETIME(3)`) ; si la concordance de l'année est déposée et
+/// que cet instant ne lui est pas strictement postérieur, son `filed_at` +
+/// 1 ms. Pure.
+pub fn instant_de_reouverture(
+    maintenant: NaiveDateTime,
+    concordance_filed_at: Option<NaiveDateTime>,
+) -> NaiveDateTime {
+    use chrono::SubsecRound;
+    let lu = maintenant.trunc_subsecs(3);
+    match concordance_filed_at {
+        Some(f) if lu <= f => f + chrono::Duration::milliseconds(1),
+        _ => lu,
+    }
+}
+
+/// Les six totaux du delta, **snake_case**, tels que l'audit du dépôt d'un
+/// rectificatif les écrit (`delta_totals`, AC-14) — jamais la sérialisation
+/// camelCase de [`DeltaDecompte`].
+pub fn delta_totals_pour_audit(d: &DeltaDecompte) -> serde_json::Value {
+    let t = &d.totals;
+    let mut o = serde_json::Map::new();
+    for (cle, x) in [
+        ("tax_due", &t.tax_due),
+        ("input_tax", &t.input_tax),
+        ("payable", &t.payable),
+        ("payable_rounded", &t.payable_rounded),
+        ("acquisition_base", &t.acquisition_base),
+        ("acquisition_tax", &t.acquisition_tax),
+    ] {
+        o.insert(
+            cle.to_string(),
+            serde_json::json!({
+                "previous": x.previous.to_string(),
+                "current": x.current.to_string(),
+                "delta": x.delta.to_string(),
+            }),
+        );
+    }
+    serde_json::Value::Object(o)
+}
+
+/// Le delta d'un rectificatif contre la version qu'il remplace (AC-11), exposé
+/// au détail ; calculé à la lecture, jamais stocké.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeltaDuDepot {
+    pub superseded_id: i64,
+    pub revision: i32,
+    pub previous_revision: i32,
+    #[serde(flatten)]
+    pub delta: DeltaDecompte,
+}
+
+/// Le delta d'une version et de celle qu'elle remplace : `None` hors d'un
+/// rectificatif.
+pub fn delta_du_depot(
+    v: &VatReturnRecord,
+    remplacee: Option<&VatReturnRecord>,
+) -> Result<Option<DeltaDuDepot>, AppError> {
+    if v.kind()? != VatReturnKind::Correction {
+        return Ok(None);
+    }
+    let Some(r) = remplacee else {
+        return Ok(None);
+    };
+    Ok(Some(DeltaDuDepot {
+        superseded_id: r.id,
+        revision: v.revision,
+        previous_revision: r.revision,
+        delta: delta_entre_instantanes(&instantane_de(r)?, &instantane_de(v)?),
+    }))
 }
 
 #[cfg(test)]

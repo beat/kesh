@@ -64,6 +64,8 @@ const AUTRES_CODES_VAT = [
 	'VAT_RETURN_STALE',
 	'VAT_RETURN_IMMUTABLE',
 	'VAT_RETURN_NOT_CORRECTABLE',
+	// Story 84-4a — le refus de la réouverture d'un décompte déposé.
+	'VAT_RETURN_NOT_REOPENABLE',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

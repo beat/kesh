@@ -583,6 +583,13 @@ pub fn build_router_avec_registre(
             "/api/v1/fiscal-years/{id}/reopen",
             post(routes::fiscal_years::reopen_fiscal_year),
         )
+        // Story 84-4a : ROUVRIR un décompte de TVA déposé. Admin seul, motif
+        // obligatoire, fermé aux clés d'API (`ensure_not_pat`) — comme la
+        // réouverture d'exercice : rouvrir défait le gel d'une période déposée.
+        .route(
+            "/api/v1/vat-returns/{id}/reopen",
+            post(routes::vat_returns::reopen_vat_return),
+        )
         // Story 24-4c (#380) : RECULER ou RETIRER le verrou de période.
         // ⛔ Admin uniquement + motif obligatoire, exactement comme la
         // réouverture d'exercice ci-dessus — et pour la même raison :
@@ -766,6 +773,11 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/file",
             post(routes::vat_returns::file_vat_return),
+        )
+        // Story 84-4a : le brouillon rectificatif d'une version rouverte.
+        .route(
+            "/api/v1/vat-returns/{id}/corrections",
+            post(routes::vat_returns::create_vat_return_correction),
         )
         .route(
             "/api/v1/vat-returns/{id}",

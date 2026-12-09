@@ -12,6 +12,15 @@
 //!   supprime jamais, art. 70 LTVA). Comptable et Administrateur, clés
 //!   `read-write` du même rang.
 //!
+//! - `POST /vat-returns/{id}/reopen` (84-4a) : rouvre la dernière version
+//!   déposée d'une période, avec un motif ; Administrateur seul, fermée aux
+//!   clés d'API (`admin_routes`). `POST /vat-returns/{id}/corrections`
+//!   (84-4a) : le brouillon rectificatif d'une version rouverte ; Comptable et
+//!   Administrateur, comme `POST /vat-returns`. Toutes deux enveloppées dans
+//!   `retry_app_on_deadlock` (`vat_returns::reopen`,
+//!   `vat_returns::create_correction`) ; leur transaction prend d'abord
+//!   `lock_for_update_in_tx` (rangs 1, 2 et 4).
+//!
 //! Les lectures passent par `services::depots_tva` ; les trois écritures se
 //! font ici, en une transaction chacune, par le dépôt `kesh-db` de 84-1, avec
 //! leur audit (acteur par `for_actor`, clé d'API comprise) dans la même
@@ -43,16 +52,19 @@ use serde::Deserialize;
 use sqlx::{MySql, Transaction};
 
 use crate::AppState;
-use crate::errors::AppError;
+use crate::errors::{AppError, t};
 use crate::extractors::impl_validation_extractor;
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
+use crate::routes::api_keys::ensure_not_pat;
 use crate::routes::vat_periods::reponse_du_xml_avec;
 use crate::routes::vat_settings::annee_du_chemin;
 use crate::services::acces::ContexteAcces;
 use crate::services::depots_tva::{
-    self, EXIGENCE_DEPOSER, Ecarts, controler_periode_finie, controler_periode_libre_in_tx,
-    creer_brouillon_in_tx, ecarts_du_brouillon_in_tx, erreur_du_depot, montant_calcule,
+    self, EXIGENCE_DEPOSER, Ecarts, Notice, codes_des_notices, concordance_deposee_in_tx,
+    controler_periode_finie, controler_periode_libre_in_tx, creer_brouillon_in_tx, delta_du_depot,
+    delta_totals_pour_audit, ecarts_du_brouillon_in_tx, erreur_du_depot, instant_de_reouverture,
+    montant_calcule, notices_d_etat, notices_de_reouverture, refus_de_reouverture,
     xml_de_l_instantane,
 };
 use crate::services::vat_xml::traduire_par_l_installation;
@@ -104,6 +116,60 @@ pub struct DeleteVatReturnBody {
 
 impl_validation_extractor!(DeleteVatReturnExtractor, DeleteVatReturnBody, "version");
 
+/// Corps de `POST /vat-returns/{id}/reopen` (84-4a AC-1, C-4a-1).
+#[derive(Debug, Deserialize)]
+pub struct ReopenVatReturnBody {
+    pub version: i32,
+    pub motif: String,
+}
+
+impl_validation_extractor!(
+    ReopenVatReturnExtractor,
+    ReopenVatReturnBody,
+    "version, motif"
+);
+
+/// Corps de `POST /vat-returns/{id}/corrections` (84-4a AC-8).
+#[derive(Debug, Deserialize)]
+pub struct CreateCorrectionBody {
+    pub version: i32,
+}
+
+impl_validation_extractor!(CreateCorrectionExtractor, CreateCorrectionBody, "version");
+
+/// Borne du motif de réouverture, en scalaires Unicode (celle de la
+/// réouverture d'exercice, `REOPEN_MOTIF_MAX`).
+const MOTIF_MAX: usize = 500;
+
+/// Le motif de réouverture (84-4a AC-2) : trimé, non vide, au plus
+/// [`MOTIF_MAX`] scalaires Unicode.
+fn motif_de_reouverture(brut: &str) -> Result<String, AppError> {
+    let motif = brut.trim().to_string();
+    if motif.is_empty() {
+        return Err(AppError::Validation(t(
+            "error-vat-return-reopen-motif-empty",
+            "Le motif de la réouverture est obligatoire.",
+        )));
+    }
+    if motif.chars().count() > MOTIF_MAX {
+        return Err(AppError::Validation(t(
+            "error-vat-return-reopen-motif-too-long",
+            "Le motif de la réouverture est trop long (500 caractères au plus).",
+        )));
+    }
+    Ok(motif)
+}
+
+/// La période d'une requête `?period=` (84-4a AC-16) : un entier de 0 à 12.
+fn periode_du_filtre(brut: &str) -> Result<u32, AppError> {
+    match brut.parse::<u32>() {
+        Ok(p) if p <= 12 => Ok(p),
+        _ => Err(AppError::Validation(format!(
+            "period : « {brut} » n'est pas une période de 0 à 12"
+        ))),
+    }
+}
+
 /// Le genre demandé à la création (C-3a-5) : `initial` seul ici ; `correction`
 /// se crée par `POST /vat-returns/{id}/corrections` (84-4a), `annual` par 84-5.
 fn genre_de_la_creation(kind: Option<&str>) -> Result<VatReturnKind, AppError> {
@@ -140,7 +206,8 @@ fn periode_du_corps(period: u32) -> Result<u32, AppError> {
 // Lectures
 // ---------------------------------------------------------------------------
 
-/// `GET /api/v1/vat-returns?year=` (AC-7) : `year` obligatoire (C-3a-14).
+/// `GET /api/v1/vat-returns?year=&period=` (AC-7 ; `period` facultatif,
+/// 84-4a AC-16) : `year` obligatoire (C-3a-14).
 pub async fn list_vat_returns(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -159,9 +226,19 @@ pub async fn list_vat_returns(
         }
     };
     let year = annee_du_chemin(brut)?;
+    let mut periodes = paires.iter().filter(|(n, _)| n == "period");
+    let period = match (periodes.next(), periodes.next()) {
+        (None, _) => None,
+        (Some((_, v)), None) => Some(periode_du_filtre(v)?),
+        (Some(_), Some(_)) => {
+            return Err(AppError::Validation(
+                "period : le paramètre ne peut être donné qu'une fois".to_string(),
+            ));
+        }
+    };
     let acces = ContexteAcces::depuis_api(&current_user);
     Ok(Json(
-        depots_tva::depots_de_l_annee(&acces, &state.lecture(), year).await?,
+        depots_tva::depots_de_l_annee(&acces, &state.lecture(), year, period).await?,
     ))
 }
 
@@ -228,6 +305,39 @@ fn details_communs(v: &VatReturnRecord) -> serde_json::Value {
     })
 }
 
+/// Les `details` de `vat_return.created` (AC-15 ; 84-4a les complète pour un
+/// rectificatif).
+async fn details_de_creation(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    v: &VatReturnRecord,
+) -> Result<serde_json::Value, AppError> {
+    let i = v.instantane()?;
+    let lignes = vat_returns::list_lines_on(tx, company_id, v.id).await?;
+    let mut details = details_communs(v);
+    details["period_start"] = serde_json::json!(v.period_start.to_string());
+    details["period_end"] = serde_json::json!(v.period_end.to_string());
+    details["method"] = serde_json::json!(v.method);
+    details["periodicity"] = serde_json::json!(v.periodicity);
+    details["consideration"] = serde_json::json!(v.consideration);
+    details["rounding_5ct"] = serde_json::json!(v.rounding_5ct);
+    details["computed_amount_due"] = serde_json::json!(montant_calcule(&i).to_string());
+    details["lines"] = serde_json::json!(lignes.len());
+    Ok(details)
+}
+
+/// Le détail d'un décompte, augmenté de ses `notices` (84-4a AC-4, AC-8).
+fn avec_notices(
+    detail: depots_tva::DetailDuDepot,
+    notices: &[Notice],
+) -> Result<serde_json::Value, AppError> {
+    let mut v = serde_json::to_value(detail)
+        .map_err(|e| AppError::Internal(format!("détail du décompte : {e}")))?;
+    v["notices"] =
+        serde_json::to_value(notices).map_err(|e| AppError::Internal(format!("notices : {e}")))?;
+    Ok(v)
+}
+
 /// `POST /api/v1/vat-returns` (AC-2) : le brouillon d'une période terminée,
 /// figé par `creer_brouillon_in_tx` ; `201`, le décompte, `Location`.
 pub async fn create_vat_return(
@@ -253,17 +363,7 @@ pub async fn create_vat_return(
         body.round_payable_to_5ct,
     )
     .await?;
-    let i = v.instantane()?;
-    let lignes = vat_returns::list_lines_on(&mut tx, current_user.company_id, v.id).await?;
-    let mut details = details_communs(&v);
-    details["period_start"] = serde_json::json!(v.period_start.to_string());
-    details["period_end"] = serde_json::json!(v.period_end.to_string());
-    details["method"] = serde_json::json!(v.method);
-    details["periodicity"] = serde_json::json!(v.periodicity);
-    details["consideration"] = serde_json::json!(v.consideration);
-    details["rounding_5ct"] = serde_json::json!(v.rounding_5ct);
-    details["computed_amount_due"] = serde_json::json!(montant_calcule(&i).to_string());
-    details["lines"] = serde_json::json!(lignes.len());
+    let details = details_de_creation(&mut tx, current_user.company_id, &v).await?;
     auditer(
         &mut tx,
         NewAuditLogEntry::for_actor(
@@ -292,6 +392,9 @@ struct Depose {
     books_locked_through: Option<NaiveDate>,
     /// L'enregistrement déposé, lu dans la transaction (revue P1, L8).
     deposee: VatReturnRecord,
+    /// Les notices d'état d'un rectificatif déposé (84-4a AC-14) ; vide pour
+    /// un initial.
+    notices: Vec<Notice>,
 }
 
 /// La transaction du dépôt (AC-9), rejouée sur interblocage (cycle réel avec les
@@ -377,6 +480,22 @@ async fn deposer(
     } else {
         serde_json::Value::Null
     };
+    // 84-4a (AC-14) : un rectificatif ajoute `supersedes_id`, ses notices
+    // d'état et les six totaux du delta (snake_case).
+    let mut notices = Vec::new();
+    if let (VatReturnKind::Correction, Some(sid)) = (kind, deposee.supersedes_id) {
+        notices = notices_d_etat(&mut tx, acces, &*state.horloge, &deposee).await?;
+        let remplacee = vat_returns::list_by_year_on(&mut tx, company_id, i32::from(deposee.year))
+            .await?
+            .into_iter()
+            .find(|r| r.id == sid);
+        details["supersedes_id"] = serde_json::json!(sid);
+        details["notices"] = codes_des_notices(&notices);
+        details["delta_totals"] = match delta_du_depot(&deposee, remplacee.as_ref())? {
+            Some(d) => delta_totals_pour_audit(&d.delta),
+            None => serde_json::Value::Null,
+        };
+    }
     auditer(
         &mut tx,
         NewAuditLogEntry::for_actor(
@@ -394,6 +513,7 @@ async fn deposer(
         stale_acknowledged: perime,
         books_locked_through,
         deposee,
+        notices,
     })
 }
 
@@ -443,7 +563,7 @@ pub async fn file_vat_return(
             "proposedThrough": propose,
             "canAdvance": propose.is_some(),
         },
-        "notices": [],
+        "notices": depose.notices,
     })))
 }
 
@@ -484,6 +604,233 @@ pub async fn delete_vat_return(
         .status(StatusCode::NO_CONTENT)
         .body(Body::empty())
         .map_err(|e| AppError::Internal(format!("response build: {e}")))
+}
+
+// ---------------------------------------------------------------------------
+// Story 84-4a — la réouverture et le rectificatif
+// ---------------------------------------------------------------------------
+
+/// Ce que rend la transaction d'un geste de 84-4a.
+struct Geste {
+    /// L'enregistrement écrit, lu dans la transaction : la réponse en est bâtie
+    /// (`detail_de_l_enregistrement`, patron de 84-3a, revue P1 L8).
+    enregistrement: VatReturnRecord,
+    notices: Vec<Notice>,
+}
+
+/// La transaction de la réouverture (AC-4), rejouée sur interblocage : verrous
+/// (rangs 1, 2, 4) d'abord, puis l'état, la version, l'instant lu **après** les
+/// verrous (C-4a-16), les notices, l'écriture et l'audit.
+async fn rouvrir(
+    state: &AppState,
+    user: &CurrentUser,
+    acces: &ContexteAcces,
+    id: i64,
+    version: i32,
+    motif: &str,
+) -> Result<Geste, AppError> {
+    let company_id = user.company_id;
+    let mut tx = begin(state).await?;
+    let v = vat_returns::lock_for_update_in_tx(&mut tx, company_id, id)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    // Les versions de la période, verrouillées ci-dessus (rang 4) : le refus
+    // `superseded` nomme la dernière version déposée.
+    let versions: Vec<VatReturnRecord> =
+        vat_returns::list_by_year_on(&mut tx, company_id, i32::from(v.year))
+            .await?
+            .into_iter()
+            .filter(|w| w.period == v.period)
+            .collect();
+    if let Some(refus) = refus_de_reouverture(&v, &versions)? {
+        return Err(refus);
+    }
+    if v.version != version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    let concordance = concordance_deposee_in_tx(&mut tx, company_id, i32::from(v.year)).await?;
+    let reopened_at = instant_de_reouverture(
+        state.horloge.maintenant().naive_utc(),
+        concordance.and_then(|c| c.filed_at),
+    );
+    let notices = notices_de_reouverture(&mut tx, acces, &*state.horloge, &v).await?;
+    let rouverte = vat_returns::mark_reopened_in_tx(
+        &mut tx,
+        company_id,
+        id,
+        version,
+        user.user_id,
+        reopened_at,
+        motif,
+    )
+    .await
+    .map_err(|e| match e {
+        // Défense (jugé ci-dessus sous les mêmes verrous) : le corps de l'AC-3.
+        DbError::VatReturnRefused(RefusDecompte::NonRouvrable { .. }) => {
+            match refus_de_reouverture(&v, &versions) {
+                Ok(Some(refus)) => refus,
+                Ok(None) => AppError::VatReturnNotReopenable {
+                    reason: "already_reopened",
+                    year: v.year,
+                    period: v.period,
+                    revision: v.revision,
+                    derniere_revision: None,
+                },
+                Err(e) => e,
+            }
+        }
+        autre => erreur_du_depot(autre, id),
+    })?;
+    let mut details = details_communs(&rouverte);
+    details["motif"] = serde_json::json!(motif);
+    details["notices"] = codes_des_notices(&notices);
+    details["replaced_reopened_at"] = serde_json::json!(v.reopened_at);
+    details["replaced_reopen_reason"] = serde_json::json!(v.reopen_reason);
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "vat_return.reopened",
+            "vat_return",
+            id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Geste {
+        enregistrement: rouverte,
+        notices,
+    })
+}
+
+/// `POST /api/v1/vat-returns/{id}/reopen` (84-4a AC-1 à AC-6) : Administrateur
+/// seul (`admin_routes`), fermée aux clés d'API ; `404` avant le motif.
+pub async fn reopen_vat_return(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    ReopenVatReturnExtractor(body): ReopenVatReturnExtractor,
+) -> Result<Json<serde_json::Value>, AppError> {
+    ensure_not_pat(&current_user)?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    if vat_returns::find_by_id(&state.pool, current_user.company_id, id)
+        .await?
+        .is_none()
+    {
+        return Err(AppError::VatReturnNotFound { vat_return_id: id });
+    }
+    let motif = motif_de_reouverture(&body.motif)?;
+    let geste = retry_app_on_deadlock("vat_returns::reopen", || {
+        rouvrir(&state, &current_user, &acces, id, body.version, &motif)
+    })
+    .await?;
+    let detail =
+        depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &geste.enregistrement)
+            .await?;
+    Ok(Json(avec_notices(detail, &geste.notices)?))
+}
+
+/// La transaction de la création d'un rectificatif (AC-8), rejouée sur
+/// interblocage : verrous (rangs 1, 2, 4), version **rouverte** (seul émetteur
+/// du corps `not_reopened`), verrou optimiste, puis `creer_brouillon_in_tx` de
+/// 84-3a (ses refus, dans son ordre), à l'arrondi de la version rouverte.
+async fn corriger(
+    state: &AppState,
+    user: &CurrentUser,
+    acces: &ContexteAcces,
+    id: i64,
+    version: i32,
+) -> Result<Geste, AppError> {
+    let company_id = user.company_id;
+    let mut tx = begin(state).await?;
+    let v = vat_returns::lock_for_update_in_tx(&mut tx, company_id, id)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    let status = v.status()?;
+    if status != kesh_core::accounting::vat_returns::VatReturnStatus::Reopened {
+        return Err(AppError::VatReturnNotCorrectable {
+            reason: "not_reopened",
+            status: Some(status.as_str()),
+            kind: Some(v.kind()?.as_str()),
+            revision: Some(v.revision),
+        });
+    }
+    if v.version != version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    let period = u32::try_from(v.period)
+        .map_err(|_| AppError::Internal(format!("vat_returns {id} : période {}", v.period)))?;
+    let arrondi = v.instantane()?.round_payable_to_5ct;
+    let brouillon = creer_brouillon_in_tx(
+        &mut tx,
+        acces,
+        &*state.horloge,
+        i32::from(v.year),
+        period,
+        VatReturnKind::Correction,
+        Some(id),
+        Some(arrondi),
+    )
+    .await?;
+    let notices = notices_d_etat(&mut tx, acces, &*state.horloge, &brouillon).await?;
+    let mut details = details_de_creation(&mut tx, company_id, &brouillon).await?;
+    details["supersedes_id"] = serde_json::json!(id);
+    details["notices"] = codes_des_notices(&notices);
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "vat_return.created",
+            "vat_return",
+            brouillon.id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Geste {
+        enregistrement: brouillon,
+        notices,
+    })
+}
+
+/// `POST /api/v1/vat-returns/{id}/corrections` (84-4a AC-8) : le brouillon
+/// rectificatif d'une version rouverte ; `201`, le décompte (avec `delta`) et
+/// ses `notices`, `Location`.
+pub async fn create_vat_return_correction(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    CreateCorrectionExtractor(body): CreateCorrectionExtractor,
+) -> Result<Response, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    if vat_returns::find_by_id(&state.pool, current_user.company_id, id)
+        .await?
+        .is_none()
+    {
+        return Err(AppError::VatReturnNotFound { vat_return_id: id });
+    }
+    let geste = retry_app_on_deadlock("vat_returns::create_correction", || {
+        corriger(&state, &current_user, &acces, id, body.version)
+    })
+    .await?;
+    let detail =
+        depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &geste.enregistrement)
+            .await?;
+    let location =
+        HeaderValue::from_str(&format!("/api/v1/vat-returns/{}", geste.enregistrement.id))
+            .map_err(|e| AppError::Internal(format!("en-tête Location : {e}")))?;
+    let mut reponse = (
+        StatusCode::CREATED,
+        Json(avec_notices(detail, &geste.notices)?),
+    )
+        .into_response();
+    reponse.headers_mut().insert(header::LOCATION, location);
+    Ok(reponse)
 }
 
 #[cfg(test)]

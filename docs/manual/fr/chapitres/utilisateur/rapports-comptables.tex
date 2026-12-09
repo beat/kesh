@@ -612,6 +612,26 @@ Une écriture peut porter plusieurs lignes, et une ligne deux écarts (un écart
 
 \paragraph{Limites.} Une année en méthode des taux de la dette fiscale nette ou des taux forfaitaires ne se dépose pas encore, comme son formulaire.
 
+\subsubsection{Corriger un décompte déposé}\label{sec:decompte-tva-corriger}
+
+\emph{(Depuis la version qui introduit le dépôt des décomptes ; l'écran viendra avec la version suivante, qui complète cette section. Les gestes ci-dessous passent aujourd'hui par l'API, \texttt{/api/v1/vat-returns/\{id\}/reopen} et \texttt{…/corrections}.)}
+
+\paragraph{Erreur ou ajustement ?} Une \textbf{erreur} trouvée dans un décompte déposé --- une vente oubliée, un taux faux --- ne se reporte pas dans le décompte suivant : elle se corrige par un \textbf{décompte rectificatif} de la période (art.~129 OTVA). Un \textbf{ajustement} de contre-prestation --- un escompte, une perte sur débiteur, un avoir --- n'est pas une erreur : il s'écrit dans la période où il est comptabilisé, sans rien rouvrir (art.~41 LTVA).
+
+\paragraph{La réouverture.} Seul un \textbf{administrateur} rouvre un décompte déposé, avec un \textbf{motif}, inscrit au journal d'audit avec l'instant et l'auteur. Seule la dernière version déposée d'une période se rouvre ; un brouillon se modifie ou se supprime, une version remplacée ne se rouvre plus. La réouverture \textbf{dégèle} les écritures que cette version comptait et la période, \textbf{et seulement elles} : les autres périodes déposées restent gelées. Les autres protections ne sont pas levées pour autant : si le verrou de période ou un exercice clos couvre la période, Kesh le signale à la réouverture, et c'est à vous de lever ce verrou ou de rouvrir l'exercice pour y écrire la correction (« le plus strict l'emporte »). Rien ne change dans la version rouverte : ses chiffres, ses lignes, son fichier et ses pièces restent ceux du dépôt.
+
+\paragraph{La correction, à sa vraie date.} Pendant la réouverture, écrivez ou corrigez les écritures \textbf{à leur date réelle dans la période}, comme toute écriture.
+
+\paragraph{Le décompte rectificatif.} Préparez ensuite le rectificatif depuis la version rouverte : Kesh fige un brouillon de la \textbf{période entière}, tiré du grand livre du jour, à l'arrondi de la version qu'il remplace. Son fichier XML porte le type \og{}2\fg{} (décompte rectificatif) et remplit la période entière, comme lors du premier dépôt. Kesh montre l'\textbf{écart}, chiffre par chiffre, entre la version remplacée et le rectificatif ; il ne le comptabilise pas. Supprimer le brouillon rectificatif laisse la période rouverte.
+
+\paragraph{Le dépôt du rectificatif.} Quand vous avez transmis le rectificatif au portail, enregistrez son dépôt comme celui d'un décompte ordinaire : la version précédente passe \og{}remplacée\fg{} et la période est de nouveau \textbf{gelée}. La version remplacée reste lisible, avec son fichier et ses pièces ; une écriture qu'elle seule comptait (dédatée pendant la réouverture, par exemple) n'est plus gelée par elle. Une correction peut à son tour se corriger : la dernière version déposée fait foi.
+
+\paragraph{Après la concordance annuelle.} Une période se rouvre \textbf{même après} le dépôt de la concordance annuelle de l'année, pour corriger une erreur plus ancienne, jusqu'à la prescription. \keshAttention\ \emph{Le rectificatif déclare alors l'écart \textbf{entier} entre le grand livre et la version remplacée, y compris ce que la concordance a pu déclarer déjà pour la période. Kesh vous avertit et rappelle les chiffres que la concordance a déclarés pour la période : à vous de ne pas déclarer deux fois la même différence.} La concordance elle-même ne se rouvre ni ne se corrige. Une période restée rouverte au dépôt de la concordance est regelée par ce dépôt : ses corrections sont déclarées par la concordance.
+
+\paragraph{La prescription.} Kesh signale, sans rien refuser, une période fiscale finie depuis plus de cinq ans --- la créance est \textbf{probablement prescrite} (art.~42 al.~1 LTVA), sauf interruption que Kesh ne connaît pas --- et, au-delà de dix ans, la \textbf{prescription absolue} (art.~42 al.~6 LTVA), qu'aucune interruption ne prolonge.
+
+\paragraph{Limites.} Une réouverture ne s'annule pas sans déposer de rectificatif : rouvrir par erreur laisse la période dégelée jusqu'au dépôt d'un rectificatif.
+
 \subsection{Codes TVA}\label{sec:codes-tva}
 
 \emph{Paramètres} → \emph{Codes TVA}, réservé aux administrateurs. Un \textbf{code TVA} dit ce

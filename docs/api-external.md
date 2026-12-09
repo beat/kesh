@@ -244,7 +244,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
 | Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la release de l'Epic 83*) | — |
-| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés ») | `POST /vat-returns` (brouillon), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement) — Comptable et Administrateur |
+| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés ») | `POST /vat-returns` (brouillon), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif) — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
 | Recodage TVA | `GET /vat-recoding/lines` (lignes sans code TVA et code proposé ; clés d'un Administrateur ou d'un Comptable, § « Recoder les écritures sans code TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Appariement TVA | `GET /vat-recoding/pairings` (lignes de TVA sans code et lien base ↔ TVA proposé ; clés d'un Administrateur ou d'un Comptable, § « Apparier les lignes de TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/pairings/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
@@ -2753,6 +2753,110 @@ rouvre pour être corrigé) ; `version` périmée → `409 OPTIMISTIC_LOCK_CONFL
 Suppression physique du brouillon et de ses lignes, trace `vat_return.draft_deleted`,
 `204`. Une nouvelle création de la période est alors admise.
 
+#### Corriger un décompte déposé — réouverture et rectificatif
+
+*(depuis la release de l'Epic 84.)* Une **erreur** dans un décompte déposé ne se reporte
+pas au décompte suivant (art. 129 OTVA) : la période se **rouvre**, la correction s'écrit
+à sa vraie date, puis un **décompte rectificatif de la période entière** se dépose et
+remplace la version précédente, qui reste lisible avec son XML et ses pièces. Un
+**ajustement** de contre-prestation (art. 41 LTVA) n'est pas une erreur : il s'écrit dans
+la période où il est comptabilisé, sans réouverture.
+
+| Route | Rôle | Effet |
+|---|---|---|
+| `POST /vat-returns/{id}/reopen` | Administrateur seul, **fermée aux clés d'API** (`403 API_KEY_ADMIN_FORBIDDEN`) | rouvre la dernière version déposée, `200` |
+| `POST /vat-returns/{id}/corrections` | Comptable, Administrateur (clés `read-write` du même rang, comme `POST /vat-returns`) | crée le brouillon rectificatif, `201` |
+
+**Rouvrir** (corps `{ version, motif }`). Refus, dans cet ordre : rôle ou clé → `403` ;
+identifiant inconnu ou d'une autre société → `404 VAT_RETURN_NOT_FOUND` (avant le
+motif) ; motif vide après `trim()` ou de plus de 500 caractères → `400
+VALIDATION_ERROR` ; puis, sous les verrous, la version qui ne se rouvre pas → `409
+VAT_RETURN_NOT_REOPENABLE`, `details { reason, year, period, revision }`, `reason` dans
+la liste close `not_filed` (un brouillon : il se modifie ou se supprime),
+`already_reopened`, `superseded` (seule la dernière version déposée se rouvre),
+`annual_not_correctable` (une concordance annuelle ne se corrige plus) ; enfin `version`
+périmée → `409 OPTIMISTIC_LOCK_CONFLICT`. Effet : `status` `filed → reopened`,
+`reopenedAt` (l'instant du serveur), `reopenedBy`, `reopenReason` (le motif trimé),
+`version + 1` ; rien d'autre ne change (chiffres, lignes, pièces, `xmlSha256`,
+`filedAt`). La réouverture **dégèle** les écritures que la version comptait et les
+lignes codées datées de la période, **et seulement elles** ; un autre gel (verrou de
+période, exercice clos, gel de compte) refuse toujours avec sa propre cause. Réponse
+`200` : le décompte (forme de `GET /vat-returns/{id}`) et `notices`. Trace
+`vat_return.reopened` (`year, period, revision, kind, motif, notices,
+replaced_reopened_at, replaced_reopen_reason` — les deux derniers disent la
+réouverture précédente d'une version regelée par la concordance, `null` sinon).
+
+**Une période se rouvre même après la concordance annuelle déposée**, jusqu'à la
+prescription, avec un avertissement : le rectificatif déclare l'écart **entier** entre le
+grand livre et la version remplacée, y compris ce que la concordance a pu déclarer déjà
+pour la période — à vous de ne pas déclarer deux fois la même différence.
+
+**Les `notices`** (avertissements, jamais des refus) : `[{ code, params, message }]`,
+liste close :
+
+| `code` | `params` | Sens |
+|---|---|---|
+| `BOOKS_LOCK_COVERS_PERIOD` | `{ booksLockedThrough, periodEnd }` | le verrou de période couvre encore une date de la période ; pour y écrire la correction, un administrateur le lève (`POST /companies/current/books-lock/release`) — Kesh ne le lève pas |
+| `FISCAL_YEAR_CLOSED_IN_PERIOD` | `{ fiscalYearNames }` | un exercice qui chevauche la période est clos ; la correction exige sa réouverture |
+| `ANNUAL_RECONCILIATION_FILED` | `{ year, annualReturnId, filedAt, declaredDelta }` | une concordance annuelle est déposée pour l'année ; `declaredDelta` = `[{ box, amount }]`, les chiffres qu'elle a déclarés pour la période — tableau vide tant que Kesh ne sert pas encore le dépôt de la concordance annuelle |
+| `PRESCRIPTION_LIKELY` | `{ year, prescribedFrom }` | la période fiscale est finie depuis plus de 5 ans : la créance est probablement prescrite (art. 42 al. 1 LTVA), sauf interruption |
+| `PRESCRIPTION_ABSOLUTE` | `{ year, absolutelyPrescribedFrom }` | plus de 10 ans : prescription absolue (art. 42 al. 6 LTVA) ; remplace la précédente |
+
+La réouverture rend les cinq ; la création d'un rectificatif et son dépôt rendent les
+notices d'état (`ANNUAL_RECONCILIATION_FILED`, `PRESCRIPTION_*`).
+
+**Créer le rectificatif** (corps `{ version }`, la version de la version **rouverte**).
+Refus, dans cet ordre : rôle → `403` ; forme du corps → `400` ; identifiant inconnu ou
+d'une autre société → `404 VAT_RETURN_NOT_FOUND` ; la version visée n'est pas rouverte →
+`409 VAT_RETURN_NOT_CORRECTABLE`, `details { reason: "not_reopened", status, kind,
+revision }` ; `version` périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; puis exactement les
+refus de `POST /vat-returns` (formulaire, `VAT_RETURN_DRAFT_EXISTS` si un brouillon
+existe, XML). `POST /vat-returns` refuse `kind: "correction"` (`400`) : un rectificatif
+naît toujours d'une version rouverte. Effet : un brouillon `kind = correction`,
+`revision` = celle de la version rouverte + 1, `supersedesId` = la version rouverte,
+**instantané neuf de la période entière** tiré du grand livre, à l'arrondi de la version
+rouverte. Réponse `201` : le décompte, son `delta` et `notices`. Trace
+`vat_return.created` (+ `supersedes_id`, `notices`). Supprimer le brouillon
+rectificatif laisse la période rouverte ; le suivant reprend la même révision. Le
+brouillon rectificatif suit le chemin commun (lectures, XML, brouillon périmé,
+suppression).
+
+**Le XML d'un rectificatif** (`GET /vat-returns/{id}/xml`) porte `typeOfSubmission = 2`
+et le décompte **entier** de la période ; à en-tête égal, il ne diffère du XML de la
+version remplacée que par le type, `generationTime`, `businessReferenceId` et les
+montants qui ont changé.
+
+**Le dépôt d'un rectificatif** (`POST /vat-returns/{id}/file`, inchangé) passe, dans sa
+transaction, la version remplacée `reopened → superseded`, puis le rectificatif `filed` :
+la période est de nouveau gelée, et ce que la version remplacée comptait seule (une
+écriture dédatée pendant la réouverture, par exemple) n'est plus gelé par elle. Si la
+version remplacée n'est plus rouverte → `409 VAT_RETURN_NOT_CORRECTABLE`. La réponse
+porte les `notices` d'état ; la trace `vat_return.filed` ajoute `supersedes_id`,
+`notices` et `delta_totals` (`tax_due, input_tax, payable, payable_rounded,
+acquisition_base, acquisition_tax`, chacun `{ previous, current, delta }`).
+
+**Le delta** : `GET /vat-returns/{id}` d'un rectificatif (brouillon, déposé ou remplacé)
+porte `delta: { supersededId, revision, previousRevision, figures: [{ box, previous,
+current, delta }], suppliesPerRate, acquisitions: [{ box, category, rate, previousBase,
+currentBase, deltaBase, previousTax, currentTax, deltaTax }], totals: { taxDue,
+inputTax, payable, payableRounded, acquisitionBase, acquisitionTax } }` — chacun des
+totaux `{ previous, current, delta }`, `delta = courant − précédent`, montants exacts en
+chaînes ; `delta: null` pour un initial ou une concordance. Calculé à la lecture, jamais
+comptabilisé ici.
+
+**L'historique d'une période** : `GET /vat-returns?year=&period=` (`period` de 0 à 12,
+`400 VALIDATION_ERROR` sinon) ne rend que les versions de la période (et `periods` que
+cette période ; vide pour `0`), brouillon compris, triées par révision. La forme courte
+des `returns` (avec ou sans `period`) porte aussi `filedBy`, `filedByLabel`,
+`supersedesId`, `supersededById` (la version **déposée** qui la remplace, `null` sinon ; un
+brouillon rectificatif n'y figure pas),
+`reopenedAt`, `reopenedBy`, `reopenedByLabel`, `reopenReason`. Une version rouverte ou
+remplacée se lit (détail, lignes, XML) comme une version déposée.
+
+**Limites** : une concordance annuelle ne se rouvre pas ; une réouverture ne s'annule pas
+sans déposer de rectificatif ; les prescriptions sont signalées, non contrôlées ; le
+delta n'est pas comptabilisé.
+
 ---
 
 ## 8. Sécurité & bonnes pratiques
@@ -2861,7 +2965,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_REOPENABLE` | `POST /vat-returns/{id}/reopen` d'une version qui ne se rouvre pas. `details { reason, year, period, revision }`, `reason` : `not_filed`, `already_reopened`, `superseded`, `annual_not_correctable`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* *Depuis la release de l'Epic 82*, aussi `POST /journal-entries/vat-assistant` pour un `vatCodeId` inconnu ou d'une autre société, avec `details.field = "vatCodeId"` et sans `details.line` (§ « Assistant de TVA ») ; les refus de ligne qui suivent y sont rendus avec `details.part` en plus. |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |

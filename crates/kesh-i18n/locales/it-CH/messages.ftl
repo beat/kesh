@@ -5882,5 +5882,19 @@ audit-log-entity-vat-return = Rendiconto IVA
 audit-log-action-vat-return-created = Bozza di rendiconto IVA creata
 audit-log-action-vat-return-filed = Rendiconto IVA depositato
 audit-log-action-vat-return-draft-deleted = Bozza di rendiconto IVA eliminata
+# Story 84-4a — il rendiconto correttivo (riapertura, correzione, avvisi, audit)
+error-vat-return-not-reopenable-not-filed = Una bozza non si riapre: modificatela o eliminatela.
+error-vat-return-not-reopenable-already-reopened = Questo rendiconto è già riaperto: preparate il suo rendiconto correttivo.
+error-vat-return-not-reopenable-superseded = Questa versione è stata sostituita da un rendiconto correttivo: riaprite l’ultima versione depositata del periodo.
+error-vat-return-not-reopenable-superseded-latest = Questa versione è stata sostituita da un rendiconto correttivo: riaprite la versione { $revision }, l’ultima depositata del periodo.
+error-vat-return-not-reopenable-annual-not-correctable = Una concordanza annuale depositata non si riapre né si corregge; correggete il periodo interessato con un rendiconto correttivo.
+error-vat-return-reopen-motif-empty = Il motivo della riapertura è obbligatorio.
+error-vat-return-reopen-motif-too-long = Il motivo della riapertura è troppo lungo (al massimo 500 caratteri).
+vat-return-notice-books-lock-covers-period = Il blocco dei periodi copre ancora il periodo fino al { $date }: per registrarvi la correzione, un amministratore lo toglie; Kesh non lo toglie.
+vat-return-notice-fiscal-year-closed-in-period = Un esercizio che copre il periodo è chiuso ({ $names }): per registrarvi la correzione, un amministratore deve riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
+vat-return-notice-annual-reconciliation-filed = La concordanza annuale { $year } è depositata: il rendiconto correttivo dichiara l’intera differenza con la versione sostituita, compreso quanto la concordanza ha già dichiarato per il periodo; non dichiarate due volte la stessa differenza.
+vat-return-notice-prescription-likely = Il periodo fiscale { $year } è terminato da più di cinque anni: il credito è probabilmente prescritto dal { $date } (art. 42 cpv. 1 LIVA), salvo interruzione.
+vat-return-notice-prescription-absolute = Il periodo fiscale { $year } è terminato da più di dieci anni: prescrizione assoluta dal { $date } (art. 42 cpv. 6 LIVA).
+audit-log-action-vat-return-reopened = Rendiconto IVA riaperto
 # Story 84-3a — revisione del codice P1 (C-0-20)
 error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.
