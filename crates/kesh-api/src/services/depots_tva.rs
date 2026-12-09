@@ -253,7 +253,10 @@ pub struct Ecarts {
     pub line_ids: IdentifiantsDesLignes,
     pub header: EcartsDeLEnTete,
     pub settings_changed: bool,
-    /// Le refus du recalcul (`{ code, reason? }`), informatif.
+    /// La raison d'un écart sans recalcul (`{ code, reason? }`) : le refus du
+    /// recalcul (`VAT_FORM_UNAVAILABLE`, `VAT_PERIOD_NOT_FOUND`), informatif et
+    /// accusable ; ou `settings_changed`, le réglage de l'année changé ou disparu,
+    /// qui rend le brouillon **non accusable** (C-0-20, [`Ecarts::acknowledgeable`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<serde_json::Value>,
 }
@@ -367,7 +370,11 @@ fn par_ligne(lignes: &[LigneInstantanee]) -> BTreeMap<CleDeLigne, Vec<LigneInsta
 /// L'appariement des lignes du brouillon et du grand livre (C-3a-24, revue P1
 /// L1) : d'abord par identifiant de ligne resté le même ; puis, dans chaque
 /// écriture, les lignes restantes par **rang** (un `PUT` réécrit les lignes sous
-/// des identifiants neufs, dans le même ordre). Rend les identifiants ajoutés
+/// des identifiants neufs, dans le même ordre). ⚠️ Approximatif quand un `PUT`
+/// réécrit une écriture **en retirant** une de ses lignes : sans identité stable,
+/// la ligne retirée n'est pas identifiable et l'écart se lit « modifiée » et
+/// « retirée » sur les identifiants de rang ; les comptes signalent toujours
+/// l'écart (revue P2, L-4). Rend les identifiants ajoutés
 /// (grand livre), retirés (brouillon) et modifiés (grand livre).
 fn apparier(
     figees: &BTreeMap<CleDeLigne, Vec<LigneInstantanee>>,

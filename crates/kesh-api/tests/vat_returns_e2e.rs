@@ -1017,6 +1017,53 @@ async fn reglage_change_ou_supprime(pool: MySqlPool, supprime: bool) {
     }
 }
 
+/// C-0-20 (revue P2, L-3) : un **mode** changé seul, puis un réglage changé
+/// **avec** un grand livre changé, refusent le dépôt sans accusé possible.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_mode_change_seul_ou_avec_le_grand_livre_refuse_le_depot(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    ecritures_t1(&c, &k).await;
+    let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
+    let refuse = |b: &Value| {
+        assert_eq!(code_erreur(b), "VAT_RETURN_STALE", "{b}");
+        assert_eq!(b["error"]["details"]["acknowledgeable"], false, "{b}");
+        assert_eq!(
+            b["error"]["details"]["reason"]["code"], "settings_changed",
+            "{b}"
+        );
+    };
+    // Le mode seul.
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = '2024-12-01', \
+         afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2025",
+    )
+    .bind(c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, b) = deposer(&c, id, 0, true).await;
+    assert_eq!(s, 409, "{b}");
+    refuse(&b);
+    // Le mode rétabli, la méthode changée, et une écriture codée neuve.
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'agreed', received_authorized_on = NULL, \
+         afc_reference = NULL, method = 'net_tax_rate' WHERE company_id = ? AND year = 2025",
+    )
+    .bind(c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    saisir(
+        &c,
+        vente_sans_tva(&c, "2025-03-10", k.exportation, "300.00"),
+    )
+    .await;
+    let (s, b) = deposer(&c, id, 0, true).await;
+    assert_eq!(s, 409, "{b}");
+    refuse(&b);
+    assert!(traces(&pool, "vat_return.filed").await.is_empty());
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn le_nom_change_seul_se_depose_avec_accuse(pool: MySqlPool) {
     // (iv) le nom de la société seul.

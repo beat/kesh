@@ -166,7 +166,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `409 VAT_RETURN_STALE` avec `acknowledgeable: true` (le champ reste au contrat, toujours vrai) ; `settingsChanged`
   et `reason` restent informatifs ; avec `acknowledgeStale: true`, le dépôt se fait sur l'instantané,
   `staleAcknowledged: true`, audit `stale_acknowledged`/`stale`. Seuls refus de certitude au dépôt : version optimiste
-  périmée, décompte qui n'est plus un brouillon, période déjà déposée.)*
+  périmée, décompte qui n'est plus un brouillon, période déjà déposée.)* *(**Amendé par C-0-20**, revue de code P1 : le
+  réglage de l'année changé ou disparu redevient un refus de certitude, `acknowledgeable: false`, `reason: { code:
+  "settings_changed" }` ; règle vivante à l'AC-10.)*
 - **C-3a-7 — `filed_at` est l'instant du geste** (horloge de l'application, `maintenant()`), non une date saisie : le
   geste dit « j'ai déposé », la quittance du portail (pièce de 84-6a) dit quand. Alternative : date saisie ; écartée
   (aucune source, et rien ne la contrôle). Réversible (champ facultatif ajoutable).
@@ -567,6 +569,23 @@ VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, puis `200` avec accusé ; (iv) no
 → dépôt `200` sans accusé, `staleAcknowledged: false`. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
 `settingsChanged` (le réglage changé n'est plus un écart) → (iii) rougit ; rendre `acknowledgeable: false` quand
 `settingsChanged` ou `reason` → (iii) et (v) rougissent.
+**Amendé par C-0-20** *(revue de code P1, décision de l'orchestrateur ; amende C-0-15 et l'arbitrage A5 pour le seul
+réglage)* — la règle vivante est celle-ci, et elle remplace, dans ce qui précède, « `acknowledgeable` est toujours
+`true` », « `settingsChanged` et `reason` sont informatifs » et « tout écart — réglage changé ou disparu … compris — se
+dépose » : un réglage de l'année **changé ou disparu** depuis le brouillon (méthode, périodicité, mode, année supprimée)
+est un **refus de certitude** : `409 VAT_RETURN_STALE`, `settingsChanged: true`, `reason: { code: "settings_changed" }`
+(C-3a-27), **`acknowledgeable: false`**, message `error-vat-return-stale-settings-changed` ; l'accusé ne le lève pas
+(rien n'est écrit). Tous les autres écarts — grand livre, en-tête, recalcul qui refuse (`reason` =
+`VAT_FORM_UNAVAILABLE`, `VAT_PERIOD_NOT_FOUND`) — restent accusables (`acknowledgeable: true`). Les refus de certitude
+du dépôt sont donc : version optimiste périmée, décompte qui n'est plus un brouillon, période déjà déposée, réglage
+changé ou disparu. **Test (iii) amendé** : réglage changé (TDFN, semestriel) ou année supprimée → `409` non accusable,
+avec et sans accusé, aucune trace ni dépôt ; le réglage rétabli, `200` sans accusé ; de même un **mode** changé seul et
+un réglage changé **avec** un grand livre changé (revue P2, L-3). **Test (v) inchangé** (accusable). **Mutation
+prescrite amendée** : rendre `acknowledgeable: true` quand `settingsChanged` (ou ignorer `settingsChanged`) → (iii)
+rougit. **Appariement des lignes** (C-3a-24, C-3a-28) : d'abord par identifiant de ligne resté le même, puis, dans
+chaque écriture, par rang parmi les lignes restantes ; il est **approximatif** quand un `PUT` réécrit une écriture en
+retirant une de ses lignes (identifiants neufs) : la ligne retirée n'est pas identifiable, et l'écart se lit
+« modifiée » et « retirée » sur les identifiants de rang (revue P2, L-4). Les comptes signalent toujours l'écart.
 
 **AC-11 — Le verrou de période proposé, jamais posé.** `booksLock.current` = `books_locked_through` (lu dans la
 transaction) ; `proposedThrough` = `period_end` du décompte si `current` est nul ou antérieur, **et** si
@@ -836,7 +855,9 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
 - **Q-3a-4** — Un brouillon périmé se dépose sur l'instantané avec accusé (C-3a-6) ; un changement de réglage de
   l'année le refuse sans accusé. Convient-il ? Suivi : oui (conception § 0.4 et « signaler, jamais bloquer, sauf
   certitude »). *(Remplacé par C-0-15 / harmonisation de l'epic, arbitrage A5 : le changement de réglage ne refuse
-  plus ; le brouillon périmé se dépose toujours avec accusé, `acknowledgeable` toujours `true`.)*
+  plus ; le brouillon périmé se dépose toujours avec accusé, `acknowledgeable` toujours `true`.)* *(**Amendée par
+  C-0-20**, revue de code P1 : le réglage de l'année changé ou disparu refuse de nouveau le dépôt sans accusé possible
+  (`acknowledgeable: false`) ; un grand livre changé reste accusable. Suivi : C-0-20.)*
 
 ## Dev Agent Record
 
