@@ -1,6 +1,6 @@
 # Story 84-7 : Solde de l'Epic 84
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-09 en mode non
 interactif, sur le contenu retenu par l'orchestrateur (trois entrées de la liste des issues proposées de l'epic,
@@ -267,7 +267,7 @@ et ses notes de version prêtes pour la release**.
 | `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` | même fichier | l'enveloppe de `vat_returns::file` (M2) |
 | `depot_et_creation_concurrents_aboutissent_tous_deux` (refondu) | même fichier | — (garde d'absence de 500 par la route réelle ; ne prétend pas discriminer) |
 | `concordance_signale_le_brouillon_rectificatif_orphelin` | `crates/kesh-api/tests/vat_annual_e2e.rs` | la notice (M3) ; le champ d'audit |
-| `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (deux volets, **ordre commun** : la concordance annuelle est créée **avant** le brouillon rectificatif — créée après, elle est refusée en `VAT_ANNUAL_RECONCILIATION_NOT_READY` (`period_draft_pending`, `services/concordance_annuelle.rs:497-511`) ; **dans les deux volets** le dépôt de la concordance se fait avec `acknowledgeIrreversible: true` **et** `acknowledgeStale: true` (`routes/vat_returns.rs:543`, `:557`) : le brouillon en attente est à lui seul un écart (`blocking: period_draft_pending`, `est_vide` faux, C-5-8, `vat_annual_e2e.rs:988`), sans eux le dépôt est refusé (`VatAnnualIrreversible` ou `VAT_RETURN_STALE`) avant la regel et ni la notice ni le refus ne sont atteints ; volet 1, brouillon à jour — puis réouverture sans suppression et dépôt `200` (AC-11) ; volet 2, brouillon rendu périmé par une écriture codée datée de la période, saisie **après** la création du brouillon, **avant** le dépôt de la concordance, période encore rouverte (C-0-20 : écart accusable, le réglage de l'année n'a pas changé) ; après la regel, le gel de 84-2 refuserait une écriture dans la période (`VAT_PERIOD_FILED`) ; le refus du brouillon reste `not_reopened`, non `VAT_RETURN_STALE`) | même fichier | `annualReturnId` et le message (M4) ; la détection avant le recalcul |
+| `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (deux volets, **ordre commun** : montage `annee_avec_t2_corrige` (`vat_annual_e2e.rs:282` : T1 à T4 déposés, T2 rouvert, puis une vente codée saisie dans le T2 — sans elle, le delta est nul et la création de la concordance est refusée en `VAT_ANNUAL_RECONCILIATION_NOT_READY` (`no_difference`, `services/concordance_annuelle.rs:510-515`)) ; la concordance annuelle est créée **avant** le brouillon rectificatif — créée après, elle est refusée en `VAT_ANNUAL_RECONCILIATION_NOT_READY` (`period_draft_pending`, `services/concordance_annuelle.rs:497-511`) ; **dans les deux volets** le dépôt de la concordance se fait avec `acknowledgeIrreversible: true` **et** `acknowledgeStale: true` (`routes/vat_returns.rs:543`, `:557`) : le brouillon en attente est à lui seul un écart (`blocking: period_draft_pending`, `est_vide` faux, C-5-8, `vat_annual_e2e.rs:988`), sans eux le dépôt est refusé (`VatAnnualIrreversible` ou `VAT_RETURN_STALE`) avant la regel et ni la notice ni le refus ne sont atteints ; volet 1, brouillon à jour — puis réouverture sans suppression et dépôt `200` (AC-11) ; volet 2, brouillon rendu périmé par une écriture codée datée de la période, saisie **après** la création du brouillon, **avant** le dépôt de la concordance, période encore rouverte (C-0-20 : écart accusable, le réglage de l'année n'a pas changé) ; après la regel, le gel de 84-2 refuserait une écriture dans la période (`VAT_PERIOD_FILED`) ; le refus du brouillon reste `not_reopened`, non `VAT_RETURN_STALE`) | même fichier | `annualReturnId` et le message (M4) ; la détection avant le recalcul |
 | `le_brouillon_orphelin_se_supprime_puis_la_periode_se_corrige` | même fichier | — (bout en bout : suppression `204`, réouverture `200`, nouveau rectificatif `201`, dépôt `200`) |
 | volet seconde société dans les deux tests de l'AC-8 / AC-10 | même fichier | un filtre `company_id` absent |
 | `notices_rangent_le_brouillon_orphelin_apres_les_periodes_rouvertes` (pur) | `crates/kesh-core/src/accounting/vat_annual.rs` (tests) | le rang de `NOTICE_CODES` |
@@ -541,3 +541,19 @@ dernier commit de code, comme pour toute story).
   de période en attente est refusée (`concordance_annuelle.rs:497-511`) — elle se crée donc **avant** le brouillon ;
   et ce brouillon en attente rend le dépôt périmé (`blocking`, `est_vide`) dans le volet 1 aussi, qui exige les deux
   accusés (C-5-8). Ligne réécrite (ordre commun, accusés dans les deux volets). Statut laissé à `drafted` (MEDIUM trouvé).
+- 2026-12-09 — **Validation P5 (ciblée sur la P4)** (passe ciblée, modèle C) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW**.
+  Remédiation P4 vérifiée juste au code : création d'une concordance avec un brouillon de période en attente refusée
+  (`services/concordance_annuelle.rs:497-508`, `period_draft_pending`) ; `blocking` non vide rend `est_vide` faux
+  (`services/depots_tva.rs:288`, rempli par `ecarts_de_la_concordance_in_tx`, `concordance_annuelle.rs:691-703`) et
+  `acknowledgeable()` ne dépend que du réglage (`depots_tva.rs:314`) : les deux accusés sont exigés dans les deux volets
+  (`routes/vat_returns.rs:543`, `:557`). Scénario déroulé au code, sans refus intermédiaire : rectificatif créé avec une
+  concordance en brouillon (`201`, comme `vat_annual_e2e.rs:988`) ; écriture du volet 2 admise (le gel ne retient que
+  `filed`, `kesh-db vat_returns.rs:999` ; le T2 `reopened` et la concordance `draft` ne gèlent rien) ; regel
+  (`mark_reopened_refiled_in_tx`, `kesh-db vat_returns.rs:635-685`, version de T2 incrémentée, brouillon intact) ; dépôt
+  du brouillon : `lock_for_filing_in_tx` passe (brouillon, version inchangée), détection placée avant
+  `controler_periode_libre_in_tx` et le recalcul ; volet 1, réouverture de la version regelée permise
+  (`refus_de_reouverture`, `depots_tva.rs:1550`, aucun refus pour un brouillon en attente) puis dépôt `200`
+  (`mark_filed_in_tx` : version remplacée `reopened`). (L1) La ligne ne disait pas que la concordance exige un delta non
+  nul (`no_difference`, `concordance_annuelle.rs:510-515`) : montage `annee_avec_t2_corrige` (`vat_annual_e2e.rs:282`,
+  vente saisie dans le T2 rouvert) nommé. Grep des symptômes (« ordre commun », « acknowledgeStale », « period_draft_pending ») :
+  aucun résidu vivant contradictoire. Validation terminée : statut `ready-for-dev`.
