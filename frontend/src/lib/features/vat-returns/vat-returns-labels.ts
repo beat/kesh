@@ -94,7 +94,7 @@ export function vatReturnNoticeLabel(notice: VatReturnNotice): string {
 		case 'FISCAL_YEAR_CLOSED_IN_PERIOD':
 			return i18nMsg(
 				'vat-returns-notice-fiscal-year-closed-in-period',
-				'Un exercice qui couvre la période est clôturé ({ $names }) : pour corriger ses écritures, rouvrez d’abord cet exercice.',
+				'Un exercice qui couvre la période est clôturé ({ $names }) : pour corriger ses écritures, un administrateur doit d’abord rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.',
 				{ names: Array.isArray(p.fiscalYearNames) ? p.fiscalYearNames.map(texte).join(', ') : texte(p.fiscalYearNames) },
 			);
 		case 'ANNUAL_RECONCILIATION_FILED':
@@ -142,7 +142,7 @@ export function vatReturnNoticeAction(notice: VatReturnNotice): VatReturnNoticeL
 		case 'FISCAL_YEAR_CLOSED_IN_PERIOD':
 			return {
 				href: '/settings/fiscal-years',
-				label: i18nMsg('vat-returns-notice-fiscal-years-link', 'Paramètres → Exercices'),
+				label: i18nMsg('vat-returns-notice-fiscal-years-link', 'Paramètres → Exercices comptables'),
 			};
 		case 'ANNUAL_RECONCILIATION_FILED': {
 			const id = notice.params?.annualReturnId;
