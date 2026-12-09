@@ -267,7 +267,7 @@ et ses notes de version prêtes pour la release**.
 | `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` | même fichier | l'enveloppe de `vat_returns::file` (M2) |
 | `depot_et_creation_concurrents_aboutissent_tous_deux` (refondu) | même fichier | — (garde d'absence de 500 par la route réelle ; ne prétend pas discriminer) |
 | `concordance_signale_le_brouillon_rectificatif_orphelin` | `crates/kesh-api/tests/vat_annual_e2e.rs` | la notice (M3) ; le champ d'audit |
-| `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (deux volets : brouillon à jour — puis réouverture sans suppression et dépôt `200` (AC-11) ; brouillon rendu périmé par une écriture codée datée de la période, saisie **après** la création du brouillon et **avant** le dépôt de la concordance, période encore rouverte — après la regel, le gel de 84-2 la refuserait (`VAT_PERIOD_FILED`) ; le refus reste `not_reopened`, non `VAT_RETURN_STALE`) | même fichier | `annualReturnId` et le message (M4) ; la détection avant le recalcul |
+| `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (deux volets : brouillon à jour — puis réouverture sans suppression et dépôt `200` (AC-11) ; brouillon rendu périmé par une écriture codée datée de la période, saisie **après** la création du brouillon **et** de la concordance annuelle, **avant** son dépôt, période encore rouverte ; le dépôt de la concordance passe alors avec `acknowledgeStale: true` **et** `acknowledgeIrreversible: true` (C-0-20 ; sans eux, il est refusé en `VAT_RETURN_STALE` ou `VatAnnualIrreversible` (`routes/vat_returns.rs:543`, `:557`), avant la regel, et la notice et le refus ne sont jamais atteints) ; après la regel, le gel de 84-2 refuserait une écriture dans la période (`VAT_PERIOD_FILED`) ; le refus du brouillon reste `not_reopened`, non `VAT_RETURN_STALE`) | même fichier | `annualReturnId` et le message (M4) ; la détection avant le recalcul |
 | `le_brouillon_orphelin_se_supprime_puis_la_periode_se_corrige` | même fichier | — (bout en bout : suppression `204`, réouverture `200`, nouveau rectificatif `201`, dépôt `200`) |
 | volet seconde société dans les deux tests de l'AC-8 / AC-10 | même fichier | un filtre `company_id` absent |
 | `notices_rangent_le_brouillon_orphelin_apres_les_periodes_rouvertes` (pur) | `crates/kesh-core/src/accounting/vat_annual.rs` (tests) | le rang de `NOTICE_CODES` |
@@ -513,3 +513,23 @@ dernier commit de code, comme pour toute story).
   période rouverte, avant la concordance, sinon le gel la refuse) ; test de l'AC-11 nommé (réouverture sans
   suppression) ; AC-14 (parenthèse tautologique, `setup_a(pool, None)` hors `HorlogeFixe`) et lignes du test de
   `NOTICE_CODES` (T5, `vat_annual_tests.rs:1301-1336`). Statut laissé à `drafted` (MEDIUM trouvé).
+- 2026-12-09 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle C) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW**.
+  Remédiations P2 vérifiées justes au code : (M1) définition de « résolu » et relevé attendu réécrits sur les rangs 2 à 5
+  (C-0-13 : société → `vat_years` → exercices → `vat_returns` → écritures, `epic-84-choix-autonomes.md`) ; (L1) verrou direct
+  sur `companies` : `fiscal_years.rs:367` (`LOCK IN SHARE MODE`), `opening_complement.rs:580`, `companies.rs:1223`,
+  `journal_entries.rs:1372`, `project_reassignment.rs:112` (`FOR UPDATE`), chacun pris en tête de sa fonction ; (L2) création
+  d'un brouillon par `acquire_company_sentinel_lock` en tête de `creer_brouillon_in_tx` (`services/depots_tva.rs:1218-1220`)
+  puis `create_draft_in_tx` (`kesh-db vat_returns.rs:290-291`), création d'une concordance (`services/concordance_annuelle.rs:535`),
+  suppression par `lock_for_update_in_tx` (`kesh-db vat_returns.rs:393`), dépôt par `lock_for_filing_in_tx` (`:432-439`) ;
+  (L3, L4) AC-11 : réouverture de la version regelée permise (`refus_de_reouverture`, `depots_tva.rs:1550`, et
+  `controler_reouverture`, `kesh-core` : statut `filed`, non annuelle) ; (L5) `setup_a` monte son serveur par `servir(etat(…))`
+  (`tests/common/tva.rs:124-135`) et `etat(pool, None)` garde l'horloge de `AppState::new_for_tests`. Lignes de
+  `NOTICE_CODES` et de `les_notices_dans_l_ordre` (`kesh-core/src/accounting/vat_annual_tests.rs:1301`) et phrases par code
+  (`services/concordance_annuelle.rs:933-948`) vérifiées. Grep des symptômes corrigés (« ni aucune écriture », « en une
+  ligne », « SQL brut », « 1307 », « setup_a(pool, None) ») : aucun résidu dans le texte vivant ; ne restent que les entrées
+  datées du Change Log, qui restent telles qu'écrites.
+  (M1) Second volet de l'AC-10 (table des tests, ligne `le_brouillon_orphelin_se_refuse…`) : l'écriture rend la concordance
+  elle-même périmée dès qu'elle est saisie après la création de la concordance ; le dépôt de celle-ci, sans
+  `acknowledgeStale: true` et `acknowledgeIrreversible: true`, est refusé (`routes/vat_returns.rs:543` `VatAnnualIrreversible`,
+  `:557` `VatReturnStale`) avant la regel : le refus `not_reopened` du brouillon n'était jamais atteint. Précisé dans la
+  ligne (ordre : concordance créée puis écriture, dépôt avec les deux accusés). Statut laissé à `drafted` (MEDIUM trouvé).
