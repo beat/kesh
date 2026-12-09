@@ -643,7 +643,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **229** (fusion de epic/82-saisie-recodage dans epic/tva-3-xml, Epic 83, 2026-12-08) : les deux
 // côtés gardés — 222 de l'Epic 82 et +7 de l'Epic 83 (83-2b +4, 83-3b +3, toutes conformes) ;
 // `conforme` **203**, `ecartee` **26**, relevés par la garde après la fusion.
-const CANDIDATES_ATTENDUES = 229;
+// Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 230 (229 + 1, conforme), relevé par la garde.
+const CANDIDATES_ATTENDUES = 230;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1160,7 +1161,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 203 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 204 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -10,6 +10,7 @@
   Conflit de version ou code supprimé entre-temps : message du serveur, puis rechargement.
 -->
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '$lib/components/ui/button';
@@ -209,25 +210,24 @@
 </svelte:head>
 
 <div class="mx-auto max-w-5xl space-y-6 p-4">
-	<header class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-semibold">{i18nMsg('vat-codes-title', 'Codes TVA')}</h1>
-			<p class="text-sm text-text-muted">
-				{i18nMsg(
-					'vat-codes-subtitle',
-					"Un code dit ce qu'est une opération pour le décompte de TVA ; le taux en découle à la date de l'opération, par la catégorie du code.",
-				)}
-			</p>
-		</div>
-		<div class="flex gap-2">
-			<Button variant="outline" onclick={() => (installOpen = true)} data-testid="vat-codes-install">
-				{i18nMsg('vat-codes-install', 'Installer le jeu suisse')}
-			</Button>
-			<Button onclick={openCreate} data-testid="vat-codes-new">
-				{i18nMsg('vat-codes-new', 'Nouveau code')}
-			</Button>
-		</div>
-	</header>
+	<PageHeader
+		title={i18nMsg('vat-codes-title', 'Codes TVA')}
+		description={i18nMsg(
+			'vat-codes-subtitle',
+			"Un code dit ce qu'est une opération pour le décompte de TVA ; le taux en découle à la date de l'opération, par la catégorie du code.",
+		)}
+	>
+		{#snippet actions()}
+			<div class="flex gap-2">
+				<Button variant="outline" onclick={() => (installOpen = true)} data-testid="vat-codes-install">
+					{i18nMsg('vat-codes-install', 'Installer le jeu suisse')}
+				</Button>
+				<Button onclick={openCreate} data-testid="vat-codes-new">
+					{i18nMsg('vat-codes-new', 'Nouveau code')}
+				</Button>
+			</div>
+		{/snippet}
+	</PageHeader>
 
 	<label class="flex items-center gap-2 text-sm">
 		<input type="checkbox" bind:checked={showInactive} data-testid="vat-codes-show-inactive" />

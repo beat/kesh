@@ -1644,7 +1644,10 @@ const ATTENDU = {
 	// `vat-form-concordance-uncoded-link`) : **4918**, relevé par la garde après la fusion (« expected
 	// 4918 to be 4917 », 4917 = 4796 + 121, la part de l'Epic 83 depuis 4447), non additionné de
 	// confiance.
-	sitesTotal: 4918,
+	// Fusion de la v0.26.0 (`e2a8c9f53`) dans la release des Epics 81 à 83 : **4953**, relevé par la
+	// garde (« expected 4953 to be 4918 »), après les reprises (pastille, en-têtes de page, deux-points
+	// dans les clés) ; `sitesNonResolus` 33 inchangé.
+	sitesTotal: 4953,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

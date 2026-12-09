@@ -264,6 +264,13 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
       message: msg,
       status: 400,
     });
+    // Fusion de la v0.26.0 (Story 96-11) : une facture réglée n'ouvre plus la confirmation de
+    // l'avoir ; le refus du taux se joue sur une facture sans règlement.
+    getInvoiceMock.mockResolvedValue(
+      invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00" }),
+    );
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
     const { findByTestId, getByTestId } = render(Page);
     await fireEvent.click(await findByTestId("invoice-credit-note-button"));
     await fireEvent.click(getByTestId("invoice-credit-note-confirm"));

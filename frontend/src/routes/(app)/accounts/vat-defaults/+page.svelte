@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	/**
 	 * Story 82-3a (AC-7) — « Codes TVA par défaut » : Kesh propose un code par compte qui n'en a
 	 * pas (`GET /api/v1/accounts/vat-defaults/proposals`) ; l'utilisateur accepte (laisse),
@@ -129,12 +130,13 @@
 	<title>{i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')} - Kesh</title>
 </svelte:head>
 
-<div class="mb-4 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')}</h1>
-	<Button variant="outline" href="/accounts" data-testid="account-vat-defaults-back">
-		{i18nMsg('accounts-vat-defaults-back', 'Retour au plan comptable')}
-	</Button>
-</div>
+<PageHeader title={i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')}>
+	{#snippet actions()}
+		<Button variant="outline" href="/accounts" data-testid="account-vat-defaults-back">
+			{i18nMsg('accounts-vat-defaults-back', 'Retour au plan comptable')}
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <p class="mb-4 max-w-3xl text-sm text-text-muted">
 	{i18nMsg(
