@@ -1076,3 +1076,19 @@ journal de `front.sh 4a final`.
   -p kesh-import -p kesh-payment` : la première, `review-p1`, rendait 25 rouges de fixtures introuvables, cible
   déplacée depuis un worktree supprimé) ; `front.sh` vert : check, lint-i18n, build, test:unit 8179/8179 (456 fichiers).
   Statut : `review`.
+- 2026-12-09 — **Revue de code P2** (passe ciblée sur la remédiation de la P1, modèle B ; rapport hors dépôt
+  `84-4a-review-p2.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, tous du périmètre, corrigés en un lot :
+  - **L1** (sur-déclaration) — l'entrée « Revue de code P1 » ci-dessus disait le test rouge sous « une lecture de la
+    concordance **ou de l'instant** avant les verrous » : seule la concordance est discriminante ; l'horloge des tests
+    étant arrêtée, l'instant lu avant ou après les verrous est le même, et l'ordre de sa lecture n'est gardé que par le
+    code (horloge qui avance : 84-5). Le doc-comment du test le dit désormais ; l'entrée P1 n'est pas réécrite.
+  - **L2** — test neuf `le_refus_superseded_nomme_la_derniere_de_trois_versions` (r1 → r2 → r3 : rouvrir r1 ou r2 nomme
+    la version 3, ni la première trouvée, ni une version remplacée).
+  - **L3** — **mutation 9 jouée une fois** : lecture de la version par `find_by_id` sur le pool au lieu de
+    `lock_for_update_in_tx` dans `rouvrir`. Résultat (`e844a/mutation9.log`) : 
+    `la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous` **rouge** (notices `[]` au lieu de
+    `["ANNUAL_RECONCILIATION_FILED"]`, trois essais), `deux_reouvertures_et_deux_rectificatifs_simultanes` **vert** (comme
+    la P1 l'avait établi). Code rétabli à l'identique (`git diff` de la production vide) avant les gates.
+  Aucun code de production touché par cette remédiation (test et fiche seuls). Gates réellement passés (au commit
+  `1e2a5207a`) : `cargo fmt` vert ; clippy workspace vert (`clippy-p2.log`) ; nextest ciblée
+  `binary(vat_returns_corrections_e2e)` **15/15** (`review-p2`). Statut : `review`.
