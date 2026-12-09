@@ -1158,12 +1158,15 @@ pub enum AppError {
     /// VAT_RETURN_NOT_REOPENABLE`, `details: { reason, year, period, revision }`,
     /// `reason` dans la liste close `not_filed`, `already_reopened`,
     /// `superseded`, `annual_not_correctable` ; message traduit par raison.
+    /// `derniere_revision` (pour `superseded`) : la version à rouvrir, nommée
+    /// par le message seulement, hors des `details`.
     #[error("Décompte de TVA non rouvrable ({reason})")]
     VatReturnNotReopenable {
         reason: &'static str,
         year: i16,
         period: i16,
         revision: i32,
+        derniere_revision: Option<i32>,
     },
 
     /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
@@ -5346,7 +5349,24 @@ impl IntoResponse for AppError {
                 year,
                 period,
                 revision,
+                derniere_revision,
             } => {
+                // `superseded` avec la dernière version connue : le message la
+                // nomme (« rouvrez la version N », revue P1, L5).
+                let message_nomme = match (reason, derniere_revision) {
+                    ("superseded", Some(n)) => {
+                        let mut args = FluentArgs::new();
+                        args.set("revision", n);
+                        Some(t_args(
+                            "error-vat-return-not-reopenable-superseded-latest",
+                            &format!(
+                                "Cette version a été remplacée par un rectificatif : rouvrez la version {n}, la dernière déposée de la période."
+                            ),
+                            &args,
+                        ))
+                    }
+                    _ => None,
+                };
                 let (cle, defaut) = match reason {
                     "not_filed" => (
                         "error-vat-return-not-reopenable-not-filed",
@@ -5368,7 +5388,7 @@ impl IntoResponse for AppError {
                 coded_response(
                     StatusCode::CONFLICT,
                     "VAT_RETURN_NOT_REOPENABLE",
-                    t(cle, defaut),
+                    message_nomme.unwrap_or_else(|| t(cle, defaut)),
                     serde_json::json!({
                         "reason": reason,
                         "year": year,

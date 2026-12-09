@@ -612,7 +612,9 @@ pub async fn delete_vat_return(
 
 /// Ce que rend la transaction d'un geste de 84-4a.
 struct Geste {
-    id: i64,
+    /// L'enregistrement écrit, lu dans la transaction : la réponse en est bâtie
+    /// (`detail_de_l_enregistrement`, patron de 84-3a, revue P1 L8).
+    enregistrement: VatReturnRecord,
     notices: Vec<Notice>,
 }
 
@@ -632,7 +634,15 @@ async fn rouvrir(
     let v = vat_returns::lock_for_update_in_tx(&mut tx, company_id, id)
         .await
         .map_err(|e| erreur_du_depot(e, id))?;
-    if let Some(refus) = refus_de_reouverture(&v)? {
+    // Les versions de la période, verrouillées ci-dessus (rang 4) : le refus
+    // `superseded` nomme la dernière version déposée.
+    let versions: Vec<VatReturnRecord> =
+        vat_returns::list_by_year_on(&mut tx, company_id, i32::from(v.year))
+            .await?
+            .into_iter()
+            .filter(|w| w.period == v.period)
+            .collect();
+    if let Some(refus) = refus_de_reouverture(&v, &versions)? {
         return Err(refus);
     }
     if v.version != version {
@@ -657,13 +667,14 @@ async fn rouvrir(
     .map_err(|e| match e {
         // Défense (jugé ci-dessus sous les mêmes verrous) : le corps de l'AC-3.
         DbError::VatReturnRefused(RefusDecompte::NonRouvrable { .. }) => {
-            match refus_de_reouverture(&v) {
+            match refus_de_reouverture(&v, &versions) {
                 Ok(Some(refus)) => refus,
                 Ok(None) => AppError::VatReturnNotReopenable {
                     reason: "already_reopened",
                     year: v.year,
                     period: v.period,
                     revision: v.revision,
+                    derniere_revision: None,
                 },
                 Err(e) => e,
             }
@@ -688,7 +699,10 @@ async fn rouvrir(
     )
     .await?;
     commit(tx).await?;
-    Ok(Geste { id, notices })
+    Ok(Geste {
+        enregistrement: rouverte,
+        notices,
+    })
 }
 
 /// `POST /api/v1/vat-returns/{id}/reopen` (84-4a AC-1 à AC-6) : Administrateur
@@ -712,7 +726,9 @@ pub async fn reopen_vat_return(
         rouvrir(&state, &current_user, &acces, id, body.version, &motif)
     })
     .await?;
-    let detail = depots_tva::detail_du_depot(&acces, &state.lecture(), geste.id).await?;
+    let detail =
+        depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &geste.enregistrement)
+            .await?;
     Ok(Json(avec_notices(detail, &geste.notices)?))
 }
 
@@ -776,7 +792,7 @@ async fn corriger(
     .await?;
     commit(tx).await?;
     Ok(Geste {
-        id: brouillon.id,
+        enregistrement: brouillon,
         notices,
     })
 }
@@ -802,9 +818,12 @@ pub async fn create_vat_return_correction(
         corriger(&state, &current_user, &acces, id, body.version)
     })
     .await?;
-    let detail = depots_tva::detail_du_depot(&acces, &state.lecture(), geste.id).await?;
-    let location = HeaderValue::from_str(&format!("/api/v1/vat-returns/{}", geste.id))
-        .map_err(|e| AppError::Internal(format!("en-tête Location : {e}")))?;
+    let detail =
+        depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &geste.enregistrement)
+            .await?;
+    let location =
+        HeaderValue::from_str(&format!("/api/v1/vat-returns/{}", geste.enregistrement.id))
+            .map_err(|e| AppError::Internal(format!("en-tête Location : {e}")))?;
     let mut reponse = (
         StatusCode::CREATED,
         Json(avec_notices(detail, &geste.notices)?),

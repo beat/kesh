@@ -5891,6 +5891,7 @@ audit-log-action-vat-return-draft-deleted = VAT return draft deleted
 error-vat-return-not-reopenable-not-filed = A draft is not reopened: edit or delete it.
 error-vat-return-not-reopenable-already-reopened = This return is already reopened: prepare its corrective return.
 error-vat-return-not-reopenable-superseded = This version was replaced by a corrective return: reopen the latest filed version of the period.
+error-vat-return-not-reopenable-superseded-latest = This version was replaced by a corrective return: reopen version { $revision }, the latest filed for the period.
 error-vat-return-not-reopenable-annual-not-correctable = A filed annual reconciliation is neither reopened nor corrected; correct the period concerned with a corrective return.
 error-vat-return-reopen-motif-empty = The reason for reopening is required.
 error-vat-return-reopen-motif-too-long = The reason for reopening is too long (500 characters at most).

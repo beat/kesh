@@ -1286,7 +1286,7 @@ mod tests {
         // d'une proposition de rapprochement ; Story 84-2 : rouvrir un DÉCOMPTE DE
         // TVA déposé, aucun exercice, aucun ordre ; Story 84-3a : ses trois refus ;
         // Story 84-4a : les refus et le motif de cette réouverture, même objet).
-        const EXEMPTEES: [&str; 25] = [
+        const EXEMPTEES: [&str; 26] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1312,6 +1312,7 @@ mod tests {
             // Story 84-4a : les refus et le motif de cette réouverture.
             "error-vat-return-not-reopenable-not-filed",
             "error-vat-return-not-reopenable-superseded",
+            "error-vat-return-not-reopenable-superseded-latest",
             "error-vat-return-not-reopenable-annual-not-correctable",
             "error-vat-return-reopen-motif-empty",
             "error-vat-return-reopen-motif-too-long",
@@ -1414,7 +1415,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 25] = [
+        const EXEMPTEES: [&str; 26] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1440,6 +1441,7 @@ mod tests {
             // Story 84-4a : les refus et le motif de cette réouverture.
             "error-vat-return-not-reopenable-not-filed",
             "error-vat-return-not-reopenable-superseded",
+            "error-vat-return-not-reopenable-superseded-latest",
             "error-vat-return-not-reopenable-annual-not-correctable",
             "error-vat-return-reopen-motif-empty",
             "error-vat-return-reopen-motif-too-long",

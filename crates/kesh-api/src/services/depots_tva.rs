@@ -564,7 +564,8 @@ pub struct ResumeDuDepot {
     pub filed_by: Option<i64>,
     pub filed_by_label: Option<String>,
     pub supersedes_id: Option<i64>,
-    /// La version dont `supersedes_id` vaut celle-ci (dérivé), `None` sinon.
+    /// La version **déposée** dont `supersedes_id` vaut celle-ci (dérivé ; un
+    /// brouillon rectificatif n'y figure pas), `None` sinon.
     pub superseded_by_id: Option<i64>,
     pub reopened_at: Option<NaiveDateTime>,
     pub reopened_by: Option<i64>,
@@ -612,9 +613,12 @@ async fn resume(
         filed_by: v.filed_by,
         filed_by_label,
         supersedes_id: v.supersedes_id,
+        // Un brouillon rectificatif ne remplace encore rien (revue P1, L1) : seule
+        // une version déposée (`filed`, puis éventuellement `reopened` ou
+        // `superseded`) compte.
         superseded_by_id: versions
             .iter()
-            .find(|w| w.supersedes_id == Some(v.id))
+            .find(|w| w.supersedes_id == Some(v.id) && w.filed_at.is_some())
             .map(|w| w.id),
         reopened_at: v.reopened_at,
         reopened_by: v.reopened_by,
@@ -1505,17 +1509,49 @@ pub fn raison_de_non_reouverture(
 }
 
 /// Le refus de réouverture d'une version (corps de l'AC-3), ou `None`.
-pub fn refus_de_reouverture(v: &VatReturnRecord) -> Result<Option<AppError>, AppError> {
-    Ok(
-        raison_de_non_reouverture(v.status()?, v.kind()?).map(|reason| {
-            AppError::VatReturnNotReopenable {
-                reason,
-                year: v.year,
-                period: v.period,
-                revision: v.revision,
-            }
-        }),
-    )
+/// `versions` sont les versions de sa période (lues sous les verrous) : pour
+/// `superseded`, le message nomme la dernière version déposée
+/// ([`derniere_revision_deposee`], revue P1, L5).
+pub fn refus_de_reouverture(
+    v: &VatReturnRecord,
+    versions: &[VatReturnRecord],
+) -> Result<Option<AppError>, AppError> {
+    let Some(reason) = raison_de_non_reouverture(v.status()?, v.kind()?) else {
+        return Ok(None);
+    };
+    let derniere_revision = if reason == "superseded" {
+        derniere_revision_deposee(v, versions)?
+    } else {
+        None
+    };
+    Ok(Some(AppError::VatReturnNotReopenable {
+        reason,
+        year: v.year,
+        period: v.period,
+        revision: v.revision,
+        derniere_revision,
+    }))
+}
+
+/// La révision de la version courante (`filed` ou `reopened`) de la période de
+/// `v`, parmi `versions` ; `None` s'il n'y en a pas.
+pub fn derniere_revision_deposee(
+    v: &VatReturnRecord,
+    versions: &[VatReturnRecord],
+) -> Result<Option<i32>, AppError> {
+    let mut derniere = None;
+    for w in versions
+        .iter()
+        .filter(|w| w.year == v.year && w.period == v.period)
+    {
+        if matches!(
+            w.status()?,
+            VatReturnStatus::Filed | VatReturnStatus::Reopened
+        ) {
+            derniere = derniere.max(Some(w.revision));
+        }
+    }
+    Ok(derniere)
 }
 
 /// La concordance annuelle **déposée** de l'année, lue sur la transaction

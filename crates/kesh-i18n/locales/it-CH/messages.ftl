@@ -5886,6 +5886,7 @@ audit-log-action-vat-return-draft-deleted = Bozza di rendiconto IVA eliminata
 error-vat-return-not-reopenable-not-filed = Una bozza non si riapre: modificatela o eliminatela.
 error-vat-return-not-reopenable-already-reopened = Questo rendiconto è già riaperto: preparate il suo rendiconto correttivo.
 error-vat-return-not-reopenable-superseded = Questa versione è stata sostituita da un rendiconto correttivo: riaprite l’ultima versione depositata del periodo.
+error-vat-return-not-reopenable-superseded-latest = Questa versione è stata sostituita da un rendiconto correttivo: riaprite la versione { $revision }, l’ultima depositata del periodo.
 error-vat-return-not-reopenable-annual-not-correctable = Una concordanza annuale depositata non si riapre né si corregge; correggete il periodo interessato con un rendiconto correttivo.
 error-vat-return-reopen-motif-empty = Il motivo della riapertura è obbligatorio.
 error-vat-return-reopen-motif-too-long = Il motivo della riapertura è troppo lungo (al massimo 500 caratteri).

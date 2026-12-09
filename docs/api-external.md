@@ -2798,7 +2798,7 @@ liste close :
 |---|---|---|
 | `BOOKS_LOCK_COVERS_PERIOD` | `{ booksLockedThrough, periodEnd }` | le verrou de période couvre encore une date de la période ; pour y écrire la correction, un administrateur le lève (`POST /companies/current/books-lock/release`) — Kesh ne le lève pas |
 | `FISCAL_YEAR_CLOSED_IN_PERIOD` | `{ fiscalYearNames }` | un exercice qui chevauche la période est clos ; la correction exige sa réouverture |
-| `ANNUAL_RECONCILIATION_FILED` | `{ year, annualReturnId, filedAt, declaredDelta }` | une concordance annuelle est déposée pour l'année ; `declaredDelta` = `[{ box, amount }]`, les chiffres qu'elle a déclarés pour la période |
+| `ANNUAL_RECONCILIATION_FILED` | `{ year, annualReturnId, filedAt, declaredDelta }` | une concordance annuelle est déposée pour l'année ; `declaredDelta` = `[{ box, amount }]`, les chiffres qu'elle a déclarés pour la période — tableau vide tant que Kesh ne sert pas encore le dépôt de la concordance annuelle |
 | `PRESCRIPTION_LIKELY` | `{ year, prescribedFrom }` | la période fiscale est finie depuis plus de 5 ans : la créance est probablement prescrite (art. 42 al. 1 LTVA), sauf interruption |
 | `PRESCRIPTION_ABSOLUTE` | `{ year, absolutelyPrescribedFrom }` | plus de 10 ans : prescription absolue (art. 42 al. 6 LTVA) ; remplace la précédente |
 
@@ -2848,7 +2848,8 @@ comptabilisé ici.
 `400 VALIDATION_ERROR` sinon) ne rend que les versions de la période (et `periods` que
 cette période ; vide pour `0`), brouillon compris, triées par révision. La forme courte
 des `returns` (avec ou sans `period`) porte aussi `filedBy`, `filedByLabel`,
-`supersedesId`, `supersededById` (la version qui la remplace, `null` sinon),
+`supersedesId`, `supersededById` (la version **déposée** qui la remplace, `null` sinon ; un
+brouillon rectificatif n'y figure pas),
 `reopenedAt`, `reopenedBy`, `reopenedByLabel`, `reopenReason`. Une version rouverte ou
 remplacée se lit (détail, lignes, XML) comme une version déposée.
 
@@ -2964,7 +2965,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_REOPENABLE` | `POST /vat-returns/{id}/reopen` d'une version qui ne se rouvre pas. `details { reason, year, period, revision }`, `reason` : `not_filed`, `already_reopened`, `superseded`, `annual_not_correctable`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la release de l'Epic 81.)* *Depuis la release de l'Epic 82*, aussi `POST /journal-entries/vat-assistant` pour un `vatCodeId` inconnu ou d'une autre société, avec `details.field = "vatCodeId"` et sans `details.line` (§ « Assistant de TVA ») ; les refus de ligne qui suivent y sont rendus avec `details.part` en plus. |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la release de l'Epic 81.)* |

@@ -585,6 +585,8 @@ async fn les_refus_de_la_reouverture(pool: MySqlPool) {
         b["error"]["details"],
         json!({ "reason": "not_filed", "year": 2025, "period": 2, "revision": 1 })
     );
+    // Les messages des quatre raisons, comparés en fin de test (revue P1, L4).
+    let mut messages = vec![b["error"]["message"].clone()];
     // Une première réouverture, puis la seconde → already_reopened (avant la version).
     assert_eq!(rouvrir(&c, r1, v1, "Erreur").await.0, 200);
     let (s, b) = rouvrir(&c, r1, v1, "Encore").await;
@@ -593,6 +595,7 @@ async fn les_refus_de_la_reouverture(pool: MySqlPool) {
         (409, Some("already_reopened")),
         "{b}"
     );
+    messages.push(b["error"]["message"].clone());
     // AC-17 (2) : le brouillon rectificatif → not_filed.
     let (s, r) = corriger(&c, r1, v1 + 1).await;
     assert_eq!(s, 201, "{r}");
@@ -611,6 +614,10 @@ async fn les_refus_de_la_reouverture(pool: MySqlPool) {
         json!({ "reason": "superseded", "year": 2025, "period": 1, "revision": 1 }),
         "{s} {b}"
     );
+    // Le message nomme la dernière version déposée, la 2 (revue P1, L5).
+    let message = b["error"]["message"].as_str().unwrap();
+    assert!(message.contains("version 2"), "{message}");
+    messages.push(b["error"]["message"].clone());
     // Une concordance → annual_not_correctable, quel que soit son statut.
     let annuel = poser_concordance(&pool, r1, INSTANT_SQL).await;
     let (s, b) = rouvrir(&c, annuel, 1, "Erreur").await;
@@ -619,7 +626,14 @@ async fn les_refus_de_la_reouverture(pool: MySqlPool) {
         (409, Some("annual_not_correctable")),
         "{b}"
     );
-    // Quatre messages distincts, une raison par refus.
+    messages.push(b["error"]["message"].clone());
+    // Quatre messages distincts, une raison par refus ; une seule réouverture
+    // tracée.
+    let distincts: std::collections::BTreeSet<String> = messages
+        .iter()
+        .map(|m| m.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(distincts.len(), 4, "{messages:?}");
     assert_eq!(traces(&pool, "vat_return.reopened").await.len(), 1);
 
     // AC-19 : Comptable, Consultation → 403 ; clé d'API (même Admin) → 403 API_KEY_ADMIN_FORBIDDEN.
@@ -1152,12 +1166,33 @@ async fn les_notices_de_la_reouverture(pool: MySqlPool) {
         b["notices"][2]["params"],
         json!({ "year": 2025, "prescribedFrom": "2031-01-01" })
     );
-    // Le rectificatif ne rend que les notices d'état.
+    // Le rectificatif et son dépôt ne rendent que les notices d'état (revue P1,
+    // L3 : statut établi, exercice rouvert le temps du geste).
+    let ouvrir = |statut: &'static str| {
+        let (pool, exercice) = (pool.clone(), exercice.clone());
+        async move {
+            sqlx::query("UPDATE fiscal_years SET status = ? WHERE company_id = ? AND name = ?")
+                .bind(statut)
+                .bind(cid)
+                .bind(exercice)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    ouvrir("Open").await;
     let (s, r) = corriger(&c, r1, v1 + 1).await;
-    // L'exercice clos refuse peut-être la création ; seules les notices comptent ici.
-    if s == 201 {
-        assert_eq!(codes_des_notices(&r), ["PRESCRIPTION_LIKELY"]);
-    }
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(codes_des_notices(&r), ["PRESCRIPTION_LIKELY"]);
+    let (s, d) = deposer(
+        &c,
+        r["id"].as_i64().unwrap(),
+        r["version"].as_i64().unwrap(),
+    )
+    .await;
+    assert_eq!(s, 200, "{d}");
+    assert_eq!(codes_des_notices(&d), ["PRESCRIPTION_LIKELY"]);
+    ouvrir("Closed").await;
     // Le verrou de période qui ne couvre plus la période : aucune notice.
     sqlx::query("UPDATE companies SET books_locked_through = '2025-03-31' WHERE id = ?")
         .bind(cid)
@@ -1217,4 +1252,272 @@ async fn deux_reouvertures_et_deux_rectificatifs_simultanes(pool: MySqlPool) {
             .unwrap();
     assert_eq!(brouillons, 1);
     invariant(&pool).await;
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — M1 : l'instant et la concordance lus APRÈS les verrous
+// ---------------------------------------------------------------------------
+
+/// AC-4, AC-5, C-4a-16, AC-17 (4) « concordance d'abord » : une transaction
+/// tient la sentinelle de la société et pose une concordance déposée **plus
+/// tard** que l'horloge (arrêtée) du serveur ; la réouverture attend la
+/// sentinelle (rang 1 de `lock_for_update_in_tx`), puis voit la concordance :
+/// notice présente et `reopened_at = filed_at + 1 ms`. Si la route lisait la
+/// concordance ou l'instant avant ses verrous — ou ne prenait pas ses verrous
+/// en tête (mutation 9) —, la concordance, non encore validée, lui échapperait :
+/// aucune notice, et `reopened_at` vaudrait l'instant de l'horloge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let cid = c.seeded.company_id;
+    saisir(&c, vente(&c, "2025-02-03", k.normal, "1000.00", "81.00")).await;
+    let (r1, v1) = deposer_initial(&c, 1).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::bank_accounts::acquire_company_sentinel_lock(&mut tx, cid)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, filed_at, \
+         filed_by, version, created_by) \
+         SELECT company_id, year, 0, '2025-01-01', '2025-12-31', 'annual', 1, 'filed', method, \
+         periodicity, consideration, figures, rounding_5ct, '2025-07-15 10:00:05.000', \
+         created_by, 1, created_by FROM vat_returns WHERE id = ?",
+    )
+    .bind(r1)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    let (url, jeton) = (c.base_url.clone(), c.admin.clone());
+    let reouverture = tokio::spawn(async move {
+        let resp = reqwest::Client::new()
+            .post(format!("{url}/api/v1/vat-returns/{r1}/reopen"))
+            .bearer_auth(jeton)
+            .json(&json!({ "version": v1, "motif": "Erreur plus ancienne" }))
+            .send()
+            .await
+            .unwrap();
+        (resp.status().as_u16(), resp.json::<Value>().await.unwrap())
+    });
+    let vu = kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["companies", "FOR UPDATE"],
+        || reouverture.is_finished(),
+    )
+    .await;
+    assert!(vu, "la réouverture n'a pas attendu la sentinelle");
+    tx.commit().await.unwrap();
+    let (s, b) = reouverture.await.unwrap();
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(codes_des_notices(&b), ["ANNUAL_RECONCILIATION_FILED"]);
+    let (reouvert,): (String,) =
+        sqlx::query_as("SELECT CAST(reopened_at AS CHAR) FROM vat_returns WHERE id = ?")
+            .bind(r1)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reouvert, "2025-07-15 10:00:05.001");
+    invariant(&pool).await;
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — M2 : rectificatif périmé, lectures d'une version rouverte,
+// motif au journal d'audit, `supersededById`
+// ---------------------------------------------------------------------------
+
+async fn deposer_sans_accuse(c: &Ctx, id: i64, version: i64) -> (u16, Value) {
+    post(
+        c,
+        &format!("/api/v1/vat-returns/{id}/file"),
+        json!({ "version": version }),
+    )
+    .await
+}
+
+async fn version_et_statut(pool: &MySqlPool, id: i64) -> (i32, String) {
+    sqlx::query_as("SELECT version, status FROM vat_returns WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_rectificatif_perime_et_la_version_rouverte(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    saisir(&c, vente(&c, "2025-02-03", k.normal, "1000.00", "81.00")).await;
+    let (r1, v1) = deposer_initial(&c, 1).await;
+    assert_eq!(rouvrir(&c, r1, v1, "  Taux erroné  ").await.0, 200);
+
+    // AC-16 : une version rouverte se lit comme une version déposée.
+    for chemin in [
+        format!("/api/v1/vat-returns/{r1}"),
+        format!("/api/v1/vat-returns/{r1}/lines"),
+        format!("/api/v1/vat-returns/{r1}/xml"),
+    ] {
+        let (s, b) = req(&c, &c.admin, reqwest::Method::GET, &chemin, None).await;
+        assert_eq!(s, 200, "{chemin} : {b}");
+    }
+    let (_, lignes) = get(&c, &format!("/api/v1/vat-returns/{r1}/lines")).await;
+    assert!(!lignes.as_array().unwrap().is_empty());
+
+    // AC-20 : le journal d'audit rend l'action traduite et le motif.
+    let (s, journal) = get(&c, "/api/v1/audit-log?action=vat_return.reopened").await;
+    assert_eq!(s, 200, "{journal}");
+    let entree = &journal["items"][0];
+    assert_eq!(entree["action"], "vat_return.reopened");
+    assert_eq!(entree["actionLabel"], "Décompte TVA rouvert", "{entree}");
+    assert_eq!(entree["entityId"], json!(r1));
+    assert_eq!(entree["details"]["motif"], "Taux erroné", "{entree}");
+
+    // Le rectificatif en brouillon ne « remplace » encore rien (revue P1, L1).
+    let (s, r) = corriger(&c, r1, v1 + 1).await;
+    assert_eq!(s, 201, "{r}");
+    let r2 = r["id"].as_i64().unwrap();
+    let (_, h) = get(&c, "/api/v1/vat-returns?year=2025&period=1").await;
+    assert_eq!(h["returns"][0]["id"], json!(r1));
+    assert_eq!(h["returns"][0]["supersededById"], Value::Null, "{h}");
+
+    // AC-10 : une écriture ajoutée dans la période rend le rectificatif périmé.
+    saisir(&c, vente(&c, "2025-03-12", k.normal, "100.00", "8.10")).await;
+    let (s, b) = deposer_sans_accuse(&c, r2, r["version"].as_i64().unwrap()).await;
+    assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_STALE"), "{b}");
+    assert_eq!(b["error"]["details"]["acknowledgeable"], true, "{b}");
+    assert!(
+        b["error"]["details"]["linesAdded"].as_i64().unwrap() >= 1,
+        "{b}"
+    );
+    // AC-14 : rien n'est resté — la remplacée toujours rouverte, version inchangée ;
+    // le rectificatif toujours brouillon ; aucun `vat_return.filed` de plus.
+    assert_eq!(
+        version_et_statut(&pool, r1).await,
+        (i32::try_from(v1 + 1).unwrap(), "reopened".to_string())
+    );
+    assert_eq!(version_et_statut(&pool, r2).await.1, "draft");
+    assert_eq!(traces(&pool, "vat_return.filed").await.len(), 1);
+    invariant(&pool).await;
+    // Avec l'accusé : déposé sur ce qui a été figé, la remplacée `superseded`.
+    let (s, b) = deposer(&c, r2, r["version"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["staleAcknowledged"], true);
+    assert_eq!(version_et_statut(&pool, r1).await.1, "superseded");
+    let (_, h) = get(&c, "/api/v1/vat-returns?year=2025&period=1").await;
+    assert_eq!(h["returns"][0]["supersededById"], json!(r2), "{h}");
+    invariant(&pool).await;
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — M2 : AC-7 (1) et (5), attributs de ligne et recodage
+// ---------------------------------------------------------------------------
+
+/// Une écriture **sans code** au jour `date` (débiteur 1100, produit 3000) ;
+/// rend `(identifiant, version, ligne du produit)`.
+async fn ecriture_sans_code(c: &Ctx, date: &str) -> (i64, i64, i64) {
+    let a = &c.seeded.accounts;
+    let id = saisir(
+        c,
+        ecriture(
+            date,
+            "vente sans code",
+            json!([
+                { "accountId": a["1100"], "debit": "100.00", "credit": "0" },
+                { "accountId": a["3000"], "debit": "0", "credit": "100.00" },
+            ]),
+        ),
+    )
+    .await;
+    let (s, b) = get(c, &format!("/api/v1/journal-entries/{id}")).await;
+    assert_eq!(s, 200, "{b}");
+    let ligne = b["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["accountId"] == a["3000"])
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    (id, b["version"].as_i64().unwrap(), ligne)
+}
+
+async fn attribuer(c: &Ctx, (id, version, ligne): (i64, i64, i64), code: i64) -> (u16, Value) {
+    req(
+        c,
+        &c.admin,
+        reqwest::Method::PATCH,
+        &format!("/api/v1/journal-entries/{id}/line-attributes"),
+        Some(json!({
+            "version": version,
+            "lines": [ { "lineId": ligne, "vat": { "codeId": code, "role": "base", "group": 1 } } ]
+        })),
+    )
+    .await
+}
+
+async fn recoder(c: &Ctx, (id, version, ligne): (i64, i64, i64), code: i64) -> (u16, Value) {
+    post(
+        c,
+        "/api/v1/vat-recoding/apply",
+        json!({ "entries": [ { "entryId": id, "version": version,
+            "lines": [ { "lineId": ligne, "vatCodeId": code } ] } ] }),
+    )
+    .await
+}
+
+/// Le dégel des attributs de TVA et du recodage dans le T1 rouvert, sans
+/// concordance (AC-7 (1)) ou sous une concordance déposée avant la réouverture
+/// (AC-7 (5)) ; le T2 reste refusé quand la concordance le couvre.
+async fn degel_des_attributs(pool: &MySqlPool, avec_concordance: bool) {
+    let (c, k) = monter(pool).await;
+    let cid = c.seeded.company_id;
+    let exportation = code(pool, cid, ("EXP", "CH"), "sale", Some(220), None).await;
+    saisir(&c, vente(&c, "2025-02-03", k.normal, "1000.00", "81.00")).await;
+    let a = ecriture_sans_code(&c, "2025-02-10").await;
+    let b = ecriture_sans_code(&c, "2025-02-11").await;
+    let t2 = ecriture_sans_code(&c, "2025-05-10").await;
+    let (r1, v1) = deposer_initial(&c, 1).await;
+    if avec_concordance {
+        poser_concordance(pool, r1, "2025-07-15 09:00:00.000").await;
+    }
+    // Avant la réouverture : refusés.
+    let (s, corps) = attribuer(&c, a, exportation).await;
+    assert_eq!(
+        (s, code_erreur(&corps)),
+        (409, "VAT_PERIOD_FILED"),
+        "{corps}"
+    );
+    let (s, corps) = recoder(&c, b, exportation).await;
+    assert_eq!(s, 200, "{corps}");
+    assert_eq!(corps["accepted"], json!([]), "{corps}");
+    assert_eq!(corps["failed"].as_array().unwrap().len(), 1, "{corps}");
+
+    assert_eq!(rouvrir(&c, r1, v1, "Erreur").await.0, 200);
+    // Après : le T1 rouvert admet l'attribut et le recodage.
+    let (s, corps) = attribuer(&c, a, exportation).await;
+    assert_eq!(s, 200, "{corps}");
+    let (s, corps) = recoder(&c, b, exportation).await;
+    assert_eq!(s, 200, "{corps}");
+    assert_eq!(corps["accepted"].as_array().unwrap().len(), 1, "{corps}");
+    // Le T2 : libre sans concordance, refusé sous elle (la période n'est pas rouverte).
+    let (s, corps) = attribuer(&c, t2, exportation).await;
+    if avec_concordance {
+        assert_eq!(
+            (s, code_erreur(&corps)),
+            (409, "VAT_PERIOD_FILED"),
+            "{corps}"
+        );
+    } else {
+        assert_eq!(s, 200, "{corps}");
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_reouverture_degele_attributs_et_recodage(pool: MySqlPool) {
+    degel_des_attributs(&pool, false).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_reouverture_degele_attributs_et_recodage_sous_la_concordance(pool: MySqlPool) {
+    degel_des_attributs(&pool, true).await;
 }

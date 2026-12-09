@@ -5885,6 +5885,7 @@ audit-log-action-vat-return-draft-deleted = Entwurf einer MWST-Abrechnung gelös
 error-vat-return-not-reopenable-not-filed = Ein Entwurf wird nicht wieder geöffnet: Ändern oder löschen Sie ihn.
 error-vat-return-not-reopenable-already-reopened = Diese Abrechnung ist bereits wieder geöffnet: Bereiten Sie ihre Korrekturabrechnung vor.
 error-vat-return-not-reopenable-superseded = Diese Version wurde durch eine Korrekturabrechnung ersetzt: Öffnen Sie die zuletzt eingereichte Version der Periode wieder.
+error-vat-return-not-reopenable-superseded-latest = Diese Version wurde durch eine Korrekturabrechnung ersetzt: Öffnen Sie die Version { $revision } wieder, die zuletzt eingereichte der Periode.
 error-vat-return-not-reopenable-annual-not-correctable = Eine eingereichte Jahresabstimmung wird weder wieder geöffnet noch korrigiert; korrigieren Sie die betroffene Periode mit einer Korrekturabrechnung.
 error-vat-return-reopen-motif-empty = Der Grund der Wiedereröffnung ist obligatorisch.
 error-vat-return-reopen-motif-too-long = Der Grund der Wiedereröffnung ist zu lang (höchstens 500 Zeichen).

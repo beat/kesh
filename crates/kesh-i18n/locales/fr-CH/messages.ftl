@@ -5983,6 +5983,7 @@ audit-log-action-vat-return-draft-deleted = Brouillon de décompte TVA supprimé
 error-vat-return-not-reopenable-not-filed = Un brouillon ne se rouvre pas : modifiez-le ou supprimez-le.
 error-vat-return-not-reopenable-already-reopened = Ce décompte est déjà rouvert : préparez son décompte rectificatif.
 error-vat-return-not-reopenable-superseded = Cette version a été remplacée par un rectificatif : rouvrez la dernière version déposée de la période.
+error-vat-return-not-reopenable-superseded-latest = Cette version a été remplacée par un rectificatif : rouvrez la version { $revision }, la dernière déposée de la période.
 error-vat-return-not-reopenable-annual-not-correctable = Une concordance annuelle déposée ne se rouvre ni ne se corrige ; corrigez la période concernée par un décompte rectificatif.
 error-vat-return-reopen-motif-empty = Le motif de la réouverture est obligatoire.
 error-vat-return-reopen-motif-too-long = Le motif de la réouverture est trop long (500 caractères au plus).
