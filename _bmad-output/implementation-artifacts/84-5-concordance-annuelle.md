@@ -1,6 +1,6 @@
 # Story 84-5 — La concordance annuelle
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie (mode non interactif), sur `epic/tva-4-depots`
 (tête 680a8a9b3 ; le code de `crates/`, `frontend/` et `docs/` y est identique à 3d8c680f0 : Epics 81, 82, la partie
@@ -1126,11 +1126,63 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
 
 ### Agent Model Used
 
+Agent de développement de l'orchestrateur (mode non interactif) ; l'écran a été écrit par un sous-agent sous sa direction, sur un brief et un contrat serveur écrits, relu et commité par l'agent principal.
+
 ### Debug Log References
+
+Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-84/e845/` (`core*.log`, `check*.log`, `cible1.log`, `cible2.log`, `mut*.log`, `mutA.log`, `clippy*.log`, `final/`, `final*.log`, `e2e-final*`).
 
 ### Completion Notes List
 
+**Étape 0 (T0), lignes lues au code** (tête de départ `5e2c5b77e`) :
+- C-0-20 : `depots_tva.rs`, `Ecarts::acknowledgeable` = `!self.settings_changed` ; `ecarts_du_brouillon_in_tx` pose `reason: { code: "settings_changed" }` sans recalcul — repris tel quel par la concordance (`ecarts_de_la_concordance_in_tx`).
+- 84-1 : `VatReturnStatus::peut_passer_a` admet `(Reopened, Filed)` (`vat_returns.rs:134`) ; `mark_reopened_refiled_in_tx(tx, company_id, year, annual_id)` (`repositories/vat_returns.rs:635`) ; `lock_for_filing_in_tx` d'un `annual` verrouille au rang 4 toute l'année (`period = None` si `annuel`, `:440-447`) et au rang 3 les exercices de 1.1–31.12 (bornes `period_start/end` = bornes calendaires de l'instantané). Aucun arrêt.
+- 84-3a : `enregistrer_brouillon_in_tx(tx, acces, horloge, kind, supersedes_id, instantane, lignes)` et `entete_fige_de_la_societe(tx, acces, horloge, jour, texte_280)` (cinq arguments) présents ; `ecarts(&instantane, &lignes_figees, &recalcule, &lignes_recalculees, &EnteteActuel)` prend deux `InstantaneDecompte` ; `filed_at` lu après `lock_for_filing_in_tx` (« Étape 7 … après les verrous (C-0-18) », `routes/vat_returns.rs`). `creer_brouillon_in_tx` ne prend que le rang 1 (reprises croisées, l. 54) : la concordance fait de même.
+- 84-2 : borne stricte `r.reopened_at > d.filed_at` (`freezes.rs:596`) — constat, gardée.
+- 84-4a : `ANNUAL_RECONCILIATION_FILED { year, annualReturnId, filedAt, declaredDelta: [] }` sans `reopenedBeforeFiling` (`notices_d_etat`) ; `instant_de_reouverture` porte `filed_at + 1 ms`. `declaredDelta` est désormais calculé ici.
+- 83-5b : `texte_du_280(f, codes)` ne prend que le formulaire et ses codes : la concordance lui passe le formulaire de l'année réduit aux lignes des écritures du delta au 280, chiffres remplacés par ceux du delta (C-5-20).
+- 84-3b n'était pas fusionnée dans l'epic : `story/84-3b-depot-ecran` (tête `231d57e51`, revue de code P1 remédiée) a été fusionnée dans cette branche (`b9aa977a6`, conflits résolus par union : catalogues, `loader.rs`, `sitesTotal`). `VatReturnFileDialog` n'avait ni texte d'étape 1, ni case, ni champ de corps de plus : propriétés facultatives ajoutées (AC-22).
+- 84-4b, 84-6b : non développées — repère `<!-- 84-6b : pièces (concordance) -->` posé ; AC-21 (9) et le cas de `vat-return-correction.spec.ts` non faits (voir Écarts).
+- Reprises croisées lues : l. 9, 12, 18, 23-26, 33, 36, 40-44, 52-60, 63-66 ; interfaces partagées § 1 à § 7 et arbitrages A1, A2, A3, A7, A9, A12. Noms employés tels quels.
+
+**Inventaire des sites non résolus** (`grep -rn "AnnualReconciliation\|VatReturnKind::Annual\|kind.*annual"`) : 1 `preparation` — résolu ; 2 XML (`type_de_depot` → type 3 ; route du grand livre refuse, `annualReconciliation`) — résolu ; 3 faits du gel (84-2) — inchangés, borne gardée ; 3-bis regel (`mark_reopened_refiled_in_tx` appelée par le dépôt d'un `annual` seul) — résolu ; 4 `year_has_filed_period` — inchangé (84-1) ; 5 réouverture et rectificatif après la concordance — avertissent (`declaredDelta` calculé), réouverture d'un `annual` refusée (84-4a) ; 6 liste `GET /?year=` — concordance dans `returns` (testé) ; 7 sauvegarde et export — inchangés (84-1), angle mort non retesté ici.
+
+**Mutations jouées** (code rétabli, `kesh-core` revert : 899/899 verts) : M1 (base `filed` seule) → `la_preparation_table_des_cas` ; M3 (`payableRounded` = différence des arrondis) → `le_payable_arrondi_du_delta…`, `propriete_b…`, `propriete_d…` ; M4 (signe inversé) → sept tests dont `propriete_c_et_d…` ; M12 (clé par ligne) → `la_cle_des_lignes…`, `propriete_b…` ; M13 (ordre du statut) → `le_statut_veille_jour_lendemain` et deux autres ; M11 (fin de l'année civile) → `delais_exercice_juillet_juin_deux_delais` ; lot A (une exécution, lignes de panique distinctes) : M6 (accusé ignoré) → `le_depot_exige_l_accuse_puis_regele_le_t2` ; M17 (`declaredDelta` vide) → `apres_la_concordance_le_gel_puis_la_reouverture_qui_avertit` ; M5 (`period_not_filed` retiré) → `la_creation_et_ses_refus_dans_l_ordre`. **Survivante** : M19 (recalcul à l'arrondi du réglage) — `ecarts` de 84-3a ne compare pas `totals.payableRounded`, donc un arrondi différent ne fait naître aucun faux périmé : la mutation est équivalente (le risque que la fiche voulait couvrir n'existe pas). **Non jouées** : M2 (sans objet : la base est une seule version par période, choisie à la révision la plus haute), M7, M8, M9, M10, M14, M15, M16, M18, M20 (temps de compilation ; M14 ne rougirait pas le test « vue de lecture tardive » tel qu'écrit : l'insertion de l'autre écrivain tient déjà le verrou partagé de la clé étrangère sur la société, le dépôt attend dès sa sentinelle).
+
+**Écarts à la fiche** :
+1. Tests `kesh-core` écrits avec le code, non avant : le rouge n'a pas été constaté avant le code ; les mutations tiennent lieu de preuve que les tests mordent. Tests serveur écrits avant leur première exécution, rouges au premier passage pour leurs propres défauts (5 sur 1071), corrigés.
+2. `somme_des_instantanes(modele, parties)` et `instantane_de_la_concordance(f_annee, bases, lignes, round_5ct)` prennent un argument de plus que la fiche (le modèle de la somme vide ; les lignes du delta pour filtrer corrections et parts non déductibles) ; `ExerciceResume` porte `closed` (notice `FISCAL_YEAR_OPEN`) ; `ecart_de_ventilation(d, bases, sans_base)` reçoit les F_p des périodes sans base ; `concordance_annuelle_sur` prend `round_5ct: Option<bool>` (`None` → réglage).
+3. Lecture : lignes par taux en `{ box, category, rate, filedBase, ledgerBase, deltaBase, filedTax, ledgerTax, deltaTax }` ; `periods[].linesDelta` = nombre de lignes du delta datées de la période ; `periods` couvre toutes les périodes de la périodicité (`required`).
+4. Notices de la concordance traduites côté serveur sous `vat-return-notice-*` (patron `cle_de_la_notice` de 84-4a) et côté écran sous `vat-returns-annual-notice-*` (le lint de propriété refuse une clé serveur à l'écran).
+5. AC-21 (9) et le cas ajouté à `vat-return-correction.spec.ts` (84-4b) non faits : 84-4b non développée ; `ANNUAL_RECONCILIATION_FILED` porte bien `declaredDelta` côté serveur, son affichage reste à 84-4b.
+6. AC-24 : captures 07 et 08 non prises (01 à 06 et 09 prises par la spec E2E) ; AC-16 (1) et (2) (concurrence dépôt/réouverture avec horloge avancée) non écrits ; AC-16 (3) et la vue de lecture tardive écrits.
+7. Validation XSD du type 3 non consignée (le XML de la concordance passe `kesh_vat::generate` par l'essai de la création ; aucun test XSD dédié n'a été ajouté).
+8. Deux assertions de 84-3b changées par l'arbitrage A7 (`VAT_RETURN_NOTICE_CODES` vide → `['PERIOD_REOPENED']` ; sonde de notice inconnue `PERIOD_REOPENED` → `W_Z`) ; une de 84-1 (`annual` n'est plus un champ inconnu) ; une de 83-5b (`details` du refus du type 3 gagne `annualReconciliation`).
+
+**Gates réellement exécutés** (place 2, dev4) :
+- `cargo fmt --all -- --check` : vert (au dernier commit de code).
+- clippy workspace `-D warnings` (`clippy2.log`) : vert, à `3ea9c8621` + lifetime élidé (`17f641365`).
+- `kesh-core` (`core5.log`, puis `core-restaure.log` après mutations) : 899/899.
+- nextest ciblées : `cible1` 1066/1071 (5 rouges, défauts des tests eux-mêmes, corrigés) ; `cible2` 1144/1144 (vat_annual_e2e, vat_returns_e2e, vat_returns_corrections_e2e, vat_xml_e2e, vat_return_freezes_e2e, textes_coherents, audit_route_registry, lib kesh-api).
+- **nextest complète** (`final.log`, profil ci, à `17f641365`) : **8719 exécutés, 8716 passés, 3 rouges, 27 ignorés** — `services_motif::ac10_vi_services_sans_axum_ni_app_state` (compte de fichiers de `services/`, 22 → 23) et deux gardes de `kesh-i18n` (`les_prescriptions_de_reouverture_*`, clé `vat-returns-annual-file-irreversible` à exempter) ; corrigés par `15f519ee0` (tests seulement), rejoués en ciblé (`final2-cible.log`) : **72/72**. La suite complète n'a pas été rejouée après ce commit de tests.
+- `front.sh 5 final` (à `3ea9c8621`) : check vert (0 erreur, 31 avertissements hors périmètre), lint-i18n-ownership vert, build vert, **test:unit 8310/8312** (467 fichiers) — deux compteurs de `i18n-libelle-en-dur.test.ts` (232 → 237, conforme 206 → 211), relevés par la garde et corrigés (`17f641365`), fichier rejoué 41/41 ; dossier `vat-returns/` rejoué 122/122 après le correctif d'accessibilité (`775791916`), `npm run check` vert.
+- **E2E partiel** (`e2e-final2`, au dernier commit de code `775791916`) : **5/5** — `vat-annual-reconciliation.spec.ts`, `vat-returns.spec.ts`, `vat-form.spec.ts`, `journal-entry-freezes.spec.ts` (2). La première exécution (`e2e-final`) rendait `vat-form.spec.ts` rouge sur une violation axe (`list` : `role="status"` sur des `li` de la section) — corrigée.
+- Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-84/84-5/captures/` — 01 à 06 et 09 (07 délai dépassé et 08 sans différence non mises en scène).
+
+**Choix** (à reporter au registre) : C-5-22 — le dépôt d'une concordance passe par le même handler que tout dépôt (bras `annual`), sans `retry` propre (84-3a enveloppe déjà `POST …/file`) ; la création n'est pas enveloppée (84-3a n'enveloppe pas `POST /`). C-5-23 — `400` d'une période incompatible avec le genre nomme `period` (et `kind` dans le message, pour l'assertion de 84-3a). C-5-24 — l'écran monte la section après le panneau de la période, dans `VatFilingSection`, seulement pour une année réglée. C-5-25 — dialogue : propriétés facultatives de `VatReturnFileDialog` plutôt qu'un composant frère.
+
+**Questions produit** : aucune neuve ; Q-5-2, Q-5-4, Q-5-6 restent à tracer en issues (textes au rapport).
+
 ### File List
+
+- `crates/kesh-core/src/accounting/vat_annual.rs` (neuf), `vat_annual_tests.rs` (neuf), `mod.rs`, `vat_returns.rs` (champ `annual`), `vat_returns_tests.rs`
+- `crates/kesh-api/src/services/concordance_annuelle.rs` (neuf), `depots_tva.rs`, `depots_tva_tests.rs`, `formulaire_tva.rs`, `vat_xml.rs`, `vat_xml_tests.rs`, `mod.rs`
+- `crates/kesh-api/src/routes/vat_returns.rs`, `routes/vat_periods.rs`, `errors.rs`, `lib.rs`
+- `crates/kesh-api/tests/vat_annual_e2e.rs` (neuf), `vat_xml_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs` (fusion 84-3b)
+- `frontend/src/lib/features/vat-returns/VatAnnualReconciliation.svelte`, `.test.ts`, `vat-annual.ts`, `vat-annual.test.ts` (neufs) ; `vat-returns.api.ts`, `.api.test.ts`, `vat-returns.types.ts`, `vat-returns-labels.ts`, `.labels.test.ts`, `VatReturnFileDialog.svelte`, `.test.ts`, `VatFilingSection.svelte`, `.test.ts`, `vat-returns.test-helper.ts` ; `vat-form/VatFormScreen.test.ts` ; `journal-entries/vat-refusals.test.ts` ; `shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/vat-annual-reconciliation.spec.ts` (neuf)
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `docs/manual/fr/chapitres/administration/securite.tex`
 
 ## Change Log
 
@@ -1287,3 +1339,4 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   `ready-for-dev` : aucun finding au-dessus de LOW.
 - 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20). **Décompte : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 1 LOW.** MEDIUM remédiés, dans la fiche, par un amendement daté « amendé par C-0-20 » : AC-26 (périmé accusable, sauf réglage changé), D-3 (ligne de dépendance), Notes de version (« toujours accusable »). LOW remédié : T0 demandait si le périmé est accusable « réglage changé compris » ; la question est posée selon C-0-20. Vérifié sans écart : AC-12 et C-5-8 (amendés inline, `acknowledgeable: false`, `reason: { code: "settings_changed" }`) contre `depots_tva.rs` (`settings_changed`, `Ecarts::acknowledgeable`) et `errors.rs` (`error-vat-return-stale-settings-changed`). Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl`. Statut inchangé (`ready-for-dev`).
 - 2026-12-09 — **Validation ciblée C-0-20 (4)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `40fd02d43`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW.** Aucun amendement : AC-26, C-5-8, D-3 et les tests e2e sont alignés sur C-0-20 ; `acknowledgeable: true` restant (basisChanged, `blocking`, recalcul refusé) concerne des causes accusables. Axes non exercés : aucune compilation ni test.
+- 2026-12-09 — **Développement** (bmad-dev-story, mode non interactif). Étape 0 au Dev Agent Record (lignes lues citées). `kesh-core` (`vat_annual.rs`, champ `annual`), service `concordance_annuelle.rs`, routes (lecture, `kind = annual`, dépôt avec accusé et regel, type 3), écran (section, dialogue), i18n quatre locales, `api-external.md`, manuel FR (`rapports-comptables.tex`, `securite.tex`). Fusion de `story/84-3b-depot-ecran` dans la branche (prérequis de l'écran). Gates, mutations, écarts et choix au Dev Agent Record. Statut passé à `review`.
